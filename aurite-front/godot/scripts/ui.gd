@@ -2,7 +2,8 @@ class_name UI
 extends Control
 const Cutscenes := preload("res://scripts/cutscenes.gd")  # no class_name: an installed shell would not know a new global class
 const Squads := preload("res://scripts/squads.gd")
-## All screen UI, built in code: HUD, side panel, overlays. Game logic lives in main.gd.
+const Radial := preload("res://scripts/radial.gd")   # the corner wheel and the ring menus around structures
+## All screen UI, built in code: HUD, corner wheel and structure rings (scripts/radial.gd), overlays. Game logic lives in main.gd.
 
 const C_BG := Color("0b0f12")
 const C_PANEL := Color("141a1e")
@@ -40,6 +41,15 @@ static func glow(ci: CanvasItem, c: Vector2, r: Vector2, col: Color) -> void:
 const C_OK := Color("7fd68e")
 const C_BAD := Color("ff5a52")
 const PANEL_W := 188.0
+const RADAR_TINT := """shader_type canvas_item;
+uniform sampler2D scr : hint_screen_texture, filter_linear_mipmap;
+uniform float k = 0.0;
+void fragment() {
+	vec3 c = texture(scr, SCREEN_UV).rgb;
+	float g = dot(c, vec3(0.3, 0.59, 0.11));
+	vec3 t = vec3(g) * vec3(0.66, 0.84, 0.78) + vec3(0.02, 0.05, 0.045);
+	COLOR = vec4(mix(c, t, 0.6 * k) * (1.0 - 0.2 * k), 1.0);
+}"""
 
 var main  # main.gd
 var f_disp: FontFile
@@ -70,19 +80,22 @@ var radio_who: Label
 var radio_l: Label
 var radio_q: Array = []   # lines waiting: [who, line, warn]
 var radio_t := 0.0        # time left on the line showing
-var cmd_row: VBoxContainer
-var cmd_top: HBoxContainer
-var cmd_bot: HBoxContainer
+var cmd_row: VBoxContainer     # the thumb dock at the bottom of the side column: squads, then Attack / Stop / ✕
+var cmd_top: GridContainer     # type chips of a mixed selection (two per row)
+var cmd_bot: GridContainer     # squad chips (two per row)
+var panel_top: VBoxContainer   # the part of the side column above the dock (header, build list, orders); folds away
 var btn := {}
-var selinfo: Label
-var mode_btn: ModeDial
-var place_bar: HBoxContainer
+var left_hand := false         # the side column (every button) on the left, the map thumb on the right
+var place_bar: VBoxContainer  # while placing a building: its hint, Build here and Cancel, in the dock's place
 var place_hint: Label
-var panel: PanelContainer
-var mini: Control
-var big_map: Control      # enlarged minimap floating over the view (MAP button)
+var panel: PanelContainer     # the old side column: no longer shown; it keeps the build items and order buttons the radial controls read
+var wheel: Control            # Radial.Wheel: the corner wheel under the action thumb
+var ring: Control             # Radial.Ring: the ring menu around a selected structure
+var plates: VBoxContainer     # above the wheel: what is picked, type chips, JOIN, Launch, ✕
+var plate_row: HBoxContainer
+var radar_tint: ColorRect  # greys and cools the 3D view while zoomed out to radar (main.gd sets its "k")
 var prod_chips := {}      # building type -> ProdChip in the top bar: what that kind of producer is making
-var chip_box: HBoxContainer
+var chip_box: VBoxContainer  # the producer shortcut column, on the side away from the wheel
 var ctx_box: Plate        # side panel header: what is selected
 var ctx_kick: Label
 var ctx_name: Label
@@ -134,6 +147,7 @@ func build() -> void:
 	_wide_fonts()
 	_build_hud()
 	_build_panel()
+	_build_radial()
 	_build_overlays()
 
 static func sb(bg: Color, border := Color(0, 0, 0, 0), bw := 1, rad := 3, pad := 6.0) -> StyleBoxFlat:
@@ -203,6 +217,10 @@ func _build_hud() -> void:
 	hud = Control.new(); hud.name = "HUD"; hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.anchor_right = 1; hud.anchor_bottom = 1; hud.offset_right = -PANEL_W
 	add_child(hud)
+	# radar: a screen pass under every HUD control that greys the view as the camera pulls back
+	radar_tint = ColorRect.new(); radar_tint.set_anchors_preset(Control.PRESET_FULL_RECT); radar_tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var rs := Shader.new(); rs.code = RADAR_TINT; var rm := ShaderMaterial.new(); rm.shader = rs; radar_tint.material = rm
+	radar_tint.visible = false; hud.add_child(radar_tint)
 	var draw := HudDraw.new(); draw.ui = self; draw.set_anchors_preset(Control.PRESET_FULL_RECT); draw.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(draw); hud.set_meta("draw", draw)
 	var top := HBoxContainer.new(); top.position = Vector2(8, 8); top.add_theme_constant_override("separation", 6); top.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -232,14 +250,10 @@ func _build_hud() -> void:
 	var sv := _stat(sh, "SKYFALL"); sw_name = sv.get_child(0); sw_time = lbl("0:00", f_disp7, 18, Color("ffd0cc")); sv.add_child(sw_time); sw_box.visible = false
 	var sp := Control.new(); sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL; sp.mouse_filter = Control.MOUSE_FILTER_IGNORE; top.add_child(sp)
 	# one chip per kind of producer you own (Yard, Barracks, ...): what it is making; tap to select it
-	chip_box = HBoxContainer.new(); chip_box.add_theme_constant_override("separation", 6); chip_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top.add_child(chip_box)
-	var mp := mkbtn("Map", func(): main.toggle_big_map(), 56, 48, 12, "map"); top.add_child(mp); btn["map"] = mp
+	chip_box = VBoxContainer.new(); chip_box.add_theme_constant_override("separation", 6); chip_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(chip_box)
 	var pb := mkbtn("", func(): main.toggle_panel(), 48, 48, 13, "hide"); top.add_child(pb); btn["panel"] = pb
 	var mb := mkbtn("", func(): main.open_menu(), 48, 48, 16, "pause"); top.add_child(mb); btn["pause"] = mb
-	big_map = MiniMap.new(); big_map.ui = self; big_map.src = true
-	big_map.anchor_left = 1; big_map.anchor_right = 1; big_map.offset_left = -8 - 280; big_map.offset_right = -8; big_map.offset_top = 64; big_map.offset_bottom = 64 + 280
-	big_map.visible = false; hud.add_child(big_map)
 	# the objective shows for a few seconds, then folds into this button (tap the box to fold it sooner)
 	obj_btn = mkbtn("Objective", func(): main.show_objective(), 0, 40, 11, "obj"); obj_btn.position = Vector2(8, 70); obj_btn.visible = false
 	hud.add_child(obj_btn)
@@ -270,51 +284,6 @@ func _build_hud() -> void:
 	radio_box.anchor_left = 0.5; radio_box.anchor_right = 0.5; radio_box.offset_top = 66; radio_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	radio_box.visible = false; hud.add_child(radio_box)
 	hud.move_child(obj_box, -1)
-	# two rows in the bottom-left corner, close to the thumb: the squad strip at the bottom, orders above
-	cmd_row = VBoxContainer.new(); cmd_row.add_theme_constant_override("separation", 6); cmd_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	cmd_row.anchor_top = 1; cmd_row.anchor_bottom = 1; cmd_row.offset_left = 8; cmd_row.offset_bottom = -8
-	cmd_row.grow_vertical = Control.GROW_DIRECTION_BEGIN; cmd_row.alignment = BoxContainer.ALIGNMENT_END
-	hud.add_child(cmd_row)
-	cmd_top = HBoxContainer.new(); cmd_top.add_theme_constant_override("separation", 6); cmd_top.mouse_filter = Control.MOUSE_FILTER_IGNORE; cmd_row.add_child(cmd_top)
-	cmd_bot = HBoxContainer.new(); cmd_bot.add_theme_constant_override("separation", 6); cmd_bot.mouse_filter = Control.MOUSE_FILTER_IGNORE; cmd_row.add_child(cmd_bot)
-	var fb := mkbtn("Formation", func(): main.toggle_formation(), 150.0, 48.0, 12, "form"); cmd_bot.add_child(fb); btn["form"] = fb
-	var gap := Rule.new(); gap.vertical = true; gap.custom_minimum_size = Vector2(6, 0); cmd_bot.add_child(gap)
-	# squad strip: ALL, squads 1 to 5 (only those that exist), NEW (units in no squad). See scripts/squads.gd.
-	for n in range(0, Squads.MAX + 2):
-		var key := n if n <= Squads.MAX else -1
-		var c := SquadChip.new(); c.ui = self; c.key = key; c.focus_mode = Control.FOCUS_NONE
-		c.custom_minimum_size = Vector2(76 if key == 0 else (84 if key == -1 else 100), 48)
-		for st in ["normal", "hover", "pressed", "disabled", "focus"]: c.add_theme_stylebox_override(st, StyleBoxEmpty.new())
-		c.pressed.connect(func(): main.squad_tap(key))
-		c.visible = false
-		cmd_bot.add_child(c); btn["sq_all" if key == 0 else ("sq_new" if key == -1 else "sq%d" % key)] = c
-	# what the selection can do lives in the side panel (`_build_panel`); this row keeps the orders every army needs
-	for pair in [["sw", "Launch", "launch"], ["amove", "Attack", "atk"], ["stop", "Stop", "stop"], ["desel", "", "x"]]:
-		var k: String = pair[0]
-		var b := mkbtn(pair[1], func(): main.cmd_btn(k), 0, 44, 12, pair[2]); cmd_top.add_child(b); btn[k] = b; b.visible = false
-	set_on(btn.sw, true)
-	selinfo = lbl("", f_body6, 12, W_SAND); selinfo.size_flags_vertical = Control.SIZE_SHRINK_CENTER; cmd_top.add_child(selinfo)
-	selinfo.add_theme_constant_override("outline_size", 4); selinfo.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
-	for i in 4:
-		var tb := mkbtn("", func(): main.type_btn(type_btns[i].get_meta("type", "")), 0, 40, 11); tb.visible = false
-		cmd_top.add_child(tb); type_btns.append(tb)
-	var jb := mkbtn("Join", func(): main.join_btn(), 0, 44, 12, "all"); jb.visible = false; set_on(jb, true)
-	cmd_top.add_child(jb); btn["join"] = jb
-	mode_btn = ModeDial.new(); mode_btn.ui = self; mode_btn.focus_mode = Control.FOCUS_NONE; mode_btn.custom_minimum_size = Vector2(88, 88)
-	for st in ["normal", "hover", "pressed", "focus", "disabled"]: mode_btn.add_theme_stylebox_override(st, StyleBoxEmpty.new())
-	mode_btn.anchor_left = 1; mode_btn.anchor_right = 1; mode_btn.anchor_top = 1; mode_btn.anchor_bottom = 1
-	mode_btn.offset_left = -98; mode_btn.offset_right = -10; mode_btn.offset_top = -98; mode_btn.offset_bottom = -10
-	mode_btn.pressed.connect(func(): main.toggle_mode())
-	hud.add_child(mode_btn)
-	place_bar = HBoxContainer.new(); place_bar.add_theme_constant_override("separation", 8)
-	place_bar.anchor_left = 0.5; place_bar.anchor_right = 0.5; place_bar.anchor_top = 1; place_bar.anchor_bottom = 1
-	place_bar.offset_top = -56; place_bar.offset_bottom = -8; place_bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	var hb := Plate.new(); hb.add_theme_stylebox_override("panel", plate_sb(10.0)); place_hint = lbl("Drag to position · tap it to build", f_body6, 13, W_KHAKI)
-	place_hint.size_flags_vertical = Control.SIZE_SHRINK_CENTER; hb.add_child(place_hint); place_bar.add_child(hb)
-	var bp := mkbtn("Build here", func(): main.confirm_place(), 0, 48, 13, "build"); set_on(bp, true); place_bar.add_child(bp)
-	place_bar.add_child(mkbtn("Cancel", func(): main.end_placing(), 0, 48, 13, "x"))
-	place_bar.visible = false; hud.add_child(place_bar)
-	update_mode(false)
 
 ## A titled stat inside a plate: small sand caption, then whatever the caller adds.
 func _stat(par: Control, title: String) -> VBoxContainer:
@@ -345,10 +314,6 @@ func _left_bar(c: Color) -> StyleBoxFlat:
 	s.border_width_left = 3; s.border_color = C_LINE
 	var s2 := s.duplicate(); s2.border_color = c; s2.border_width_top = 0; s2.border_width_right = 0; s2.border_width_bottom = 0
 	return s2
-
-func update_mode(box: bool) -> void:
-	mode_btn.tooltip_text = "drag to box units" if box else "tap for Select"
-	mode_btn.box = box; mode_btn.queue_redraw()
 
 var toast_g: Glyph
 func toast(msg: String, kind := "") -> void:
@@ -409,8 +374,9 @@ func _build_panel() -> void:
 	panel.anchor_left = 1; panel.anchor_right = 1; panel.anchor_bottom = 1; panel.offset_left = -PANEL_W
 	panel.draw.connect(_draw_panel_bg)
 	add_child(panel)
-	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 6); panel.add_child(v)
-	mini = MiniMap.new(); mini.ui = self; mini.custom_minimum_size = Vector2(PANEL_W - 16, PANEL_W - 60); v.add_child(mini)
+	var col := VBoxContainer.new(); col.add_theme_constant_override("separation", 8); panel.add_child(col)
+	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 6); v.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	col.add_child(v); panel_top = v
 	# header: what is selected (the Yard when nothing is), its health and one line about it
 	ctx_box = Plate.new(); ctx_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ctx_box.add_theme_stylebox_override("panel", plate_sb(7.0, H_BG, W_LINE, W_BRASS)); v.add_child(ctx_box)
@@ -446,11 +412,108 @@ func _build_panel() -> void:
 	# what the selection can do: building orders, and unit orders
 	ctx_acts = GridContainer.new(); ctx_acts.columns = 3; ctx_acts.add_theme_constant_override("h_separation", 4); ctx_acts.add_theme_constant_override("v_separation", 6)
 	v.add_child(ctx_acts)
-	for pair in [["upgrade", "Upgrade", "up"], ["repair", "Repair", "repair"], ["muster", "Muster", "inf"], ["fuse", "Fuse", "inf"], ["sell", "Sell", "sell"]]:
+	# building orders, then unit orders (stances for every army, then each army's own)
+	for pair in [["loop", "Loop", "loop"], ["rally", "Rally", "move"], ["upgrade", "Upgrade", "up"], ["repair", "Repair", "repair"], ["muster", "Muster", "inf"], ["sell", "Sell", "sell"],
+			["hold", "Hold", "hold"], ["nofire", "No fire", "nofire"], ["scatter", "Scatter", "scatter"], ["home", "To base", "home"],
+			["jump", "Jump", "jump"], ["strip", "Strip", "strip"], ["fuse", "Fuse", "fuse"]]:
 		var k: String = pair[0]
 		var b := mkbtn("", func(): main.cmd_btn(k), 0, 46, 11, pair[2]); b.custom_minimum_size.x = (PANEL_W - 16 - 8) / 3.0
 		b.cap = String(pair[1]).to_upper(); b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		ctx_acts.add_child(b); btn[k] = b; b.visible = false
+	_build_dock(col)
+
+## Two thumbs (Guillaume 2026-11-28: "one thumb for moving and the other for actions"): the map has no buttons; every
+## button lives in the side column, and the ones used most sit at its bottom, under the thumb: Launch and JOIN, the type
+## chips of a mixed selection, the squads (two per row), then Attack / Stop / ✕. The dock stays when the panel is hidden.
+func _build_dock(col: VBoxContainer) -> void:
+	cmd_row = VBoxContainer.new(); cmd_row.add_theme_constant_override("separation", 6); cmd_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(cmd_row)
+	var sw := mkbtn("Launch", func(): main.cmd_btn("sw"), 0, 44, 12, "launch"); set_on(sw, true); sw.visible = false; cmd_row.add_child(sw); btn["sw"] = sw
+	var jb := mkbtn("Join", func(): main.join_btn(), 0, 44, 12, "all"); jb.visible = false; set_on(jb, true)
+	cmd_row.add_child(jb); btn["join"] = jb
+	cmd_top = GridContainer.new(); cmd_top.columns = 2; cmd_top.add_theme_constant_override("h_separation", 6); cmd_top.add_theme_constant_override("v_separation", 6)
+	cmd_top.mouse_filter = Control.MOUSE_FILTER_IGNORE; cmd_row.add_child(cmd_top)
+	for i in 4:
+		var tb := mkbtn("", func(): main.type_btn(type_btns[i].get_meta("type", "")), 0, 40, 10); tb.visible = false
+		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL; tb.custom_minimum_size.x = 0; tb.clip_text = true
+		cmd_top.add_child(tb); type_btns.append(tb)
+	# squads: ALL, NEW (units in no squad), squads 1 to 5 (only those that exist). See scripts/squads.gd.
+	cmd_bot = GridContainer.new(); cmd_bot.columns = 2; cmd_bot.add_theme_constant_override("h_separation", 6); cmd_bot.add_theme_constant_override("v_separation", 6)
+	cmd_bot.mouse_filter = Control.MOUSE_FILTER_IGNORE; cmd_row.add_child(cmd_bot)
+	for key in [0, -1] + range(1, Squads.MAX + 1):
+		var c := SquadChip.new(); c.ui = self; c.key = key; c.focus_mode = Control.FOCUS_NONE
+		c.custom_minimum_size = Vector2(0, 48); c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		for st in ["normal", "hover", "pressed", "disabled", "focus"]: c.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+		c.pressed.connect(func(): main.squad_tap(key))
+		c.visible = false
+		cmd_bot.add_child(c); btn["sq_all" if key == 0 else ("sq_new" if key == -1 else "sq%d" % key)] = c
+	# the orders every army needs, last, right under the thumb
+	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 6); row.mouse_filter = Control.MOUSE_FILTER_IGNORE; cmd_row.add_child(row)
+	for pair in [["amove", "Attack", "atk"], ["stop", "Stop", "stop"], ["desel", "", "x"]]:
+		var k: String = pair[0]
+		var b := mkbtn(pair[1], func(): main.cmd_btn(k), 0, 56, 12, pair[2]); row.add_child(b); btn[k] = b; b.visible = false
+	for k in ["amove", "stop"]:   # glyph over a caption, so both fit the column's width
+		var b: Button = btn[k]
+		b.cap = b.text; b.text = ""; b.custom_minimum_size.x = 0; b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn.amove.size_flags_stretch_ratio = 1.5
+	btn.desel.custom_minimum_size.x = 48
+	place_bar = VBoxContainer.new(); place_bar.add_theme_constant_override("separation", 6)
+	var hb := Plate.new(); hb.add_theme_stylebox_override("panel", plate_sb(8.0)); place_hint = lbl("Drag to position · tap it to build", f_body6, 12, W_KHAKI)
+	place_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; place_hint.custom_minimum_size.x = 140
+	hb.add_child(place_hint); place_bar.add_child(hb)
+	var bp := mkbtn("Build here", func(): main.confirm_place(), 0, 56, 13, "build"); set_on(bp, true); place_bar.add_child(bp)
+	place_bar.add_child(mkbtn("Cancel", func(): main.end_placing(), 0, 48, 13, "x"))
+	place_bar.visible = false; col.add_child(place_bar)
+
+## Radial controls (Guillaume 2026-11-28): the ring around a structure, the corner wheel, and over the wheel the plates
+## that go with a pick. The buttons they show come from the side column, which is now always hidden.
+func _build_radial() -> void:
+	ring = Radial.Ring.new(); ring.ui = self; ring.set_anchors_preset(Control.PRESET_FULL_RECT); hud.add_child(ring)
+	hud.move_child(ring, 2)   # over the 3D view and the HUD drawing, under every button
+	wheel = Radial.Wheel.new(); wheel.ui = self
+	wheel.custom_minimum_size = Vector2(Radial.Wheel.W, Radial.Wheel.H); hud.add_child(wheel)
+	plates = VBoxContainer.new(); plates.add_theme_constant_override("separation", 6); plates.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plates.alignment = BoxContainer.ALIGNMENT_END; hud.add_child(plates)
+	ctx_box.reparent(plates)
+	ctx_box.custom_minimum_size.x = 190
+	# the type plates, NEW and JOIN stay in the hidden side column: the simpler corner has no place for them
+	plate_row = HBoxContainer.new(); plate_row.add_theme_constant_override("separation", 6); plate_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plates.add_child(plate_row)
+	for k in ["sw", "desel"]:
+		var b: Button = btn[k]; b.reparent(plate_row); b.custom_minimum_size = Vector2(48, 42)
+	place_bar.reparent(hud); place_bar.custom_minimum_size.x = 180
+	panel.visible = false
+	_place_radial()
+
+## The wheel, its plates and the placing bar sit in the action thumb's corner: bottom right, bottom left when left-handed.
+func _place_radial() -> void:
+	if wheel == null: return
+	var L := left_hand
+	for c in [wheel, plates, place_bar]:
+		c.anchor_left = 0.0 if L else 1.0; c.anchor_right = c.anchor_left; c.anchor_top = 1.0; c.anchor_bottom = 1.0
+		c.grow_horizontal = Control.GROW_DIRECTION_END if L else Control.GROW_DIRECTION_BEGIN
+		c.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		c.offset_left = 0; c.offset_right = 0; c.offset_top = 0; c.offset_bottom = 0
+	plates.offset_bottom = -(Radial.Wheel.H + 8)
+	# the producer shortcuts: a column on the other side, under the top bar
+	var R := not prod_col_left()
+	chip_box.anchor_left = 1.0 if R else 0.0; chip_box.anchor_right = chip_box.anchor_left; chip_box.anchor_top = 0.0; chip_box.anchor_bottom = 0.0
+	chip_box.grow_horizontal = Control.GROW_DIRECTION_BEGIN if R else Control.GROW_DIRECTION_END
+	chip_box.offset_left = 0; chip_box.offset_right = 0; chip_box.offset_top = 66; chip_box.offset_bottom = 66
+	plate_row.alignment = BoxContainer.ALIGNMENT_BEGIN if L else BoxContainer.ALIGNMENT_END
+	for c in [ctx_box]: c.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN if L else Control.SIZE_SHRINK_END
+	wheel.queue_redraw()
+
+## The producer shortcut column sits on the side away from the wheel.
+func prod_col_left() -> bool:
+	return not left_hand
+
+## Does the dock show anything? A hidden panel folds down to the dock, or goes away when the dock is empty too.
+func dock_used() -> bool:
+	if place_bar.visible: return true
+	for c in [btn.sw, btn.join, btn.amove, btn.stop, btn.desel] + type_btns: if c.visible: return true
+	for c in cmd_bot.get_children(): if c.visible: return true
+	return false
 
 ## Side panel backdrop: dark olive steel with a faint map grid and a brass seam along its inner edge.
 func _draw_panel_bg() -> void:
@@ -463,10 +526,12 @@ func _draw_panel_bg() -> void:
 	var x := 0.0
 	while x < s.x:
 		panel.draw_line(Vector2(x, 0), Vector2(x, s.y), Color(0.85, 0.8, 0.64, 0.03), 1.0); x += g
-	panel.draw_rect(Rect2(0, 0, 2, s.y), Color(W_BRASS, 0.55))
-	panel.draw_rect(Rect2(2, 0, 1, s.y), Color(0, 0, 0, 0.6))
+	var ex := s.x - 2.0 if left_hand else 0.0   # the brass seam runs along the edge that faces the map
+	panel.draw_rect(Rect2(ex, 0, 2, s.y), Color(W_BRASS, 0.55))
+	if not panel_open: panel.draw_rect(Rect2(0, 0, s.x, 2), Color(W_BRASS, 0.55))
+	panel.draw_rect(Rect2(s.x - 3.0 if left_hand else 2.0, 0, 1, s.y), Color(0, 0, 0, 0.6))
 	for yy in [10.0, s.y - 10.0]:
-		panel.draw_circle(Vector2(9, yy), 2.0, Color(W_BRASS, 0.5))
+		panel.draw_circle(Vector2(s.x - 9.0 if left_hand else 9.0, yy), 2.0, Color(W_BRASS, 0.5))
 
 func set_tab(cat: String) -> void:
 	for c in tabs:
@@ -525,10 +590,6 @@ var ins_b := 0.0
 func set_insets(l: float, t: float, r: float, b: float) -> void:
 	ins_l = l; ins_t = t; ins_r = r; ins_b = b
 	_place_hud()
-	panel.offset_left = -PANEL_W - r
-	var ps := sb(C_PANEL, C_LINE, 0, 0, 8)
-	ps.content_margin_right = 8 + r; ps.content_margin_top = 8 + t; ps.content_margin_bottom = 8 + b
-	panel.add_theme_stylebox_override("panel", ps)
 	for k in overlays:
 		var o: Control = overlays[k]
 		if not o.has_meta("mc"): continue   # the splash places itself
@@ -541,24 +602,40 @@ func set_insets(l: float, t: float, r: float, b: float) -> void:
 
 var panel_open := true
 
-## Width the side panel takes on screen (0 when hidden), safe-area margin included.
+## Width the side panel takes out of the 3D view (0 when hidden: it folds down to the dock), safe-area margin included.
 func panel_px() -> float:
-	return (PANEL_W if panel_open else 0.0) + ins_r
+	return 0.0
 
-## Show or hide the side panel; the HUD and the 3D view's centre follow.
-func set_panel(open: bool) -> void:
-	panel_open = open; panel.visible = open
-	btn.panel.text = "" if open else "BUILD"
-	btn.panel.glyph = "hide" if open else "build"
-	btn.panel.custom_minimum_size.x = 48 if open else 104
-	restyle(btn.panel)
+## Show or hide the side panel; the HUD and the 3D view's centre follow. Hidden, it folds down to the thumb dock.
+func set_panel(_open: bool) -> void:
+	panel_open = false; panel_top.visible = false   # the radial controls replaced the side column (2026-11-28)
+	btn.panel.visible = false
 	_place_hud()
 
+## The side column goes on the right, or on the left for left-handed players; open it runs the full height, folded it
+## is only as tall as the dock, at the bottom.
+func _place_panel() -> void:
+	var side := ins_l if left_hand else ins_r
+	panel.anchor_left = 0.0 if left_hand else 1.0; panel.anchor_right = panel.anchor_left
+	panel.offset_left = 0.0 if left_hand else -PANEL_W - side; panel.offset_right = PANEL_W + side if left_hand else 0.0
+	panel.anchor_top = 0.0 if panel_open else 1.0; panel.anchor_bottom = 1.0
+	panel.offset_bottom = 0.0; panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	panel.grow_horizontal = Control.GROW_DIRECTION_END if left_hand else Control.GROW_DIRECTION_BEGIN
+	panel.offset_top = 0.0 if panel_open else -panel.get_combined_minimum_size().y
+	var ps := sb(C_PANEL, C_LINE, 0, 0, 8)
+	if left_hand: ps.content_margin_left = 8 + side
+	else: ps.content_margin_right = 8 + side
+	ps.content_margin_top = 8 + (ins_t if panel_open else 0.0); ps.content_margin_bottom = 8 + ins_b
+	panel.add_theme_stylebox_override("panel", ps)
+
 func _place_hud() -> void:
-	var pw := (PANEL_W if panel_open else 0.0)
-	hud.offset_left = ins_l; hud.offset_top = ins_t; hud.offset_right = -pw - ins_r; hud.offset_bottom = -ins_b
+	var pw := 0.0
+	hud.offset_left = ins_l + (pw if left_hand else 0.0); hud.offset_top = ins_t
+	hud.offset_right = -ins_r - (0.0 if left_hand else pw); hud.offset_bottom = -ins_b
 	var dr: Control = hud.get_meta("draw")
-	dr.offset_left = -ins_l; dr.offset_top = -ins_t; dr.offset_right = pw + ins_r; dr.offset_bottom = ins_b
+	dr.offset_left = -hud.offset_left; dr.offset_top = -ins_t; dr.offset_right = -hud.offset_right; dr.offset_bottom = ins_b
+	if panel != null: _place_panel()
+	_place_radial()
 
 func _fit_margins(o: Control) -> void:
 	var mc: MarginContainer = o.get_meta("mc")
@@ -703,7 +780,7 @@ func _build_overlays() -> void:
 	var d := frame(c, 10)
 	d.add_child(eyebrow("Field manual  //  standing orders"))
 	d.add_child(title("Controls", 40))
-	for row in [["TOUCH", "Drag to move the map, pinch to zoom · tap a unit to select it, then tap the ground to move there or an enemy to attack it · tap another of your units to switch to it · hold, then drag to box-select (with units selected, start the hold on one of your units; held on open ground it faces a formation instead) · double-tap a unit to grab every unit of that type on screen · hold and let go, or ✕, to deselect."], ["MOUSE", "Click to select or command, drag to box-select, double-click a unit for all of its type, right-drag to face a formation, middle-drag or WASD to scroll, wheel to zoom."], ["PANEL", "The side panel shows what you selected: with nothing selected, the Yard's structures; select a Barracks, Landing Zone, Workshop or Garden to train its units; select a building or units for their orders (Upgrade, Repair, Sell, Muster, Fuse). The chips in the top bar are your Yard and producers: tap one to select it (again: the next one), tap a ready building to place it. » hides the panel for a wider view; it slides back while a building is selected. MAP opens a large minimap."], ["BUILD", "Tap to order, hold a unit to order five, tap the corner ✕ to cancel one (or long-press a building). Drag a ready building out of the menu and let go where it should stand; it is drawn above your finger."], ["SQUADS", "Select two or more units and give them an order: they become a squad on the bottom strip. Tap a squad to select it, tap again to jump to it (keys 1 to 5 on a keyboard). Order part of a squad to split it off, order whole squads together to merge them. NEW holds units in no squad; with a squad selected, JOIN sends them to it. ALL selects everyone without changing squads. A mixed selection shows its unit types above the strip: tap one to keep only those. The objective folds away after a few seconds; tap OBJECTIVE to see it again."]]:
+	for row in [["TOUCH", "One thumb for the map, the other for the buttons in the corner. Drag to move the map, pinch to zoom (pinch far out for the radar: see RADAR) · tap a unit to select it, then tap the ground to move there or an enemy to attack it · swipe across your units, starting on one of them, to pick every unit your finger passes over (it works with units already selected too) · double-tap a unit to grab every unit of that type on screen · ✕ (N PICKED, over the corner buttons) deselects. The buttons sit bottom left, under the thumb that does not select (Pause > Wheel: right moves them)."], ["MOUSE", "Click to select or command, drag to box-select, double-click a unit for all of its type, right-drag to face a formation, middle-drag or WASD to scroll, wheel to zoom."], ["CORNER", "Three big buttons in the corner under your thumb, with units picked: ATTACK (tap it, then a spot: they fight their way there), STOP, and their special when they have one: JUMP (Jump Troopers: tap where to land), STRIP (Scrappers strip wrecks instead of reviving them) or FUSE (Thralls). Beside them, ALL ARMY picks every fighting unit you have; tap it again to bring them into view. ✕ N PICKED, over the buttons, drops the pick."],  ["SHORTCUTS", "The column on the other side holds your producers (the Yard, Barracks, Workshop...): what each is making, its queue and READY. Tap one: its whole menu opens as the half ring (see MENUS), without moving the map or touching your selection, so you can queue while your army stays picked. Slide a finger along the half ring to turn it like a dial and bring the rest into view (the brass arc shows where you are; a chevron marks an end with more). Tap the shortcut again, or tap the map, to close it. A READY structure also drags straight off its shortcut onto the map."], ["MENUS", "Every structure's menu is the same big half ring beside the shortcut column. Tap one of your structures on the map: its half ring opens with what it makes and its orders (Rally: tap it, then where new units gather; Upgrade, Repair, Loop, Muster, Sell). Tap to order, hold a unit to order five, tap the ✕ or ×N badge to cancel one (or hold a structure). Slide along the arc to turn it; a READY structure comes first: drag it out and let go where it should stand (it is drawn above your finger). Tap the map to close it."],  ["RADAR", "Pinch far out: the whole map shows, units become icons and each squad a numbered badge (how many, their health, ! under fire). Tap badges to add their squads to the selection (tap again to drop one), then tap where they should go or what to attack. Drag a badge to send that squad alone. One finger drags a selection box (from one of your icons it swipes them up instead); two fingers pan and zoom. Pinch in to dive back down. Red rings mark fights."]]:
 		var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 12); d.add_child(h)
 		var k := lbl(row[0], f_wide, 11, W_BRASS); k.custom_minimum_size.x = 60; h.add_child(k)
 		var t := lbl(row[1], f_body, 13, Color("d6cfba")); t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; t.size_flags_horizontal = Control.SIZE_EXPAND_FILL; h.add_child(t)
@@ -721,6 +798,7 @@ func _build_overlays() -> void:
 	var r1 := HBoxContainer.new(); r1.add_theme_constant_override("separation", 8); d.add_child(r1)
 	btn.sound = ghost("Sound: on", func(): main.toggle_sound()); btn.sound.size_flags_horizontal = Control.SIZE_EXPAND_FILL; r1.add_child(btn.sound)
 	btn.music = ghost("Music: on", func(): main.toggle_music()); btn.music.size_flags_horizontal = Control.SIZE_EXPAND_FILL; r1.add_child(btn.music)
+	btn.voice = ghost("Voice: on", func(): main.toggle_voice()); btn.voice.size_flags_horizontal = Control.SIZE_EXPAND_FILL; r1.add_child(btn.voice)
 	var r2 := HBoxContainer.new(); r2.add_theme_constant_override("separation", 8); d.add_child(r2)
 	var rs := ghost("Restart", func(): main.restart()); rs.size_flags_horizontal = Control.SIZE_EXPAND_FILL; r2.add_child(rs)
 	var mm := ghost("Main menu", func(): main.quit_to_menu()); mm.size_flags_horizontal = Control.SIZE_EXPAND_FILL; r2.add_child(mm)
@@ -729,7 +807,10 @@ func _build_overlays() -> void:
 	btn.tut_mode = ghost("Tutorial: full", func(): main.tut.cycle_mode()); btn.tut_mode.size_flags_horizontal = Control.SIZE_EXPAND_FILL; r3.add_child(btn.tut_mode)
 	var fmu := ghost("Field manual", func(): main.tut.open_manual("menu")); fmu.size_flags_horizontal = Control.SIZE_EXPAND_FILL; r3.add_child(fmu)
 	# graphics level (scripts/gfx.gd): High, Medium, Low; main.cycle_gfx() rebuilds the battle at the new level
-	btn.gfx = ghost("Graphics: high", func(): main.cycle_gfx()); btn.gfx.size_flags_horizontal = Control.SIZE_EXPAND_FILL; d.add_child(btn.gfx)
+	var r4 := HBoxContainer.new(); r4.add_theme_constant_override("separation", 8); d.add_child(r4)
+	btn.gfx = ghost("Graphics: high", func(): main.cycle_gfx()); btn.gfx.size_flags_horizontal = Control.SIZE_EXPAND_FILL; r4.add_child(btn.gfx)
+	# which side the buttons go: the other thumb has the map to itself
+	btn.hand = ghost("Wheel: left", func(): main.toggle_hand()); btn.hand.size_flags_horizontal = Control.SIZE_EXPAND_FILL; r4.add_child(btn.hand)
 	# ---- end
 	c = _overlay("end", 700)
 	d = frame(c, 12)
@@ -1808,46 +1889,6 @@ class HudDraw extends Control:
 	func _draw() -> void:
 		if ui.main: ui.main.draw_hud(self)
 
-class MiniMap extends Control:
-	var ui
-	var src := false   # draws the side panel minimap's texture (the enlarged copy)
-	var tex: ImageTexture
-	var img: Image
-	var dragging := false
-	func _ready() -> void:
-		mouse_filter = Control.MOUSE_FILTER_STOP
-		img = Image.create(64, 64, false, Image.FORMAT_RGBA8)
-		tex = ImageTexture.create_from_image(img)
-	func _draw() -> void:
-		var r := Rect2(Vector2.ZERO, size)
-		if src: draw_rect(r.grow(4), Color(0.055, 0.062, 0.045, 0.94))
-		draw_rect(r, Color.BLACK)
-		draw_texture_rect(ui.mini.tex if src else tex, r, false)
-		# plotting-table grid and a light vignette
-		for i in range(1, 8):
-			var x := size.x * i / 8.0; var y := size.y * i / 8.0
-			draw_line(Vector2(x, 0), Vector2(x, size.y), Color(0.85, 0.8, 0.64, 0.07), 1.0)
-			draw_line(Vector2(0, y), Vector2(size.x, y), Color(0.85, 0.8, 0.64, 0.07), 1.0)
-		for k in 3:
-			draw_rect(r.grow(-k * 2.0), Color(0, 0, 0, 0.22 - k * 0.06), false, 2.0)
-		if ui.main: ui.main.draw_mini_overlay(self)
-		draw_rect(r, Color("4a5238"), false, 1.0)
-		# brass corner brackets and a north mark
-		var L := 14.0; var b := Color("d9a441"); var o := r.grow(3)
-		for q in [[o.position, 1, 1], [Vector2(o.end.x, o.position.y), -1, 1], [o.end, -1, -1], [Vector2(o.position.x, o.end.y), 1, -1]]:
-			var p: Vector2 = q[0]
-			draw_line(p, p + Vector2(q[1] * L, 0), b, 2.0); draw_line(p, p + Vector2(0, q[2] * L), b, 2.0)
-		draw_colored_polygon(PackedVector2Array([Vector2(size.x / 2 - 5, -3), Vector2(size.x / 2 + 5, -3), Vector2(size.x / 2, 5)]), b)
-	func _gui_input(ev: InputEvent) -> void:
-		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
-			dragging = ev.pressed
-			if ev.pressed: _go(ev.position)
-			accept_event()
-		elif ev is InputEventMouseMotion and dragging:
-			_go(ev.position); accept_event()
-	func _go(p: Vector2) -> void:
-		ui.main.mini_go(p / size)
-
 class BuildItem extends Control:
 	var ui
 	var cat := ""
@@ -1963,11 +2004,34 @@ class ProdChip extends Control:
 	var n := 0
 	var is_ready := false
 	var lit := false  # that building is selected
+	var loop := false # LOOP is on for it
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_STOP
+	var down := false
+	var down_at := Vector2()
+	var dragging := false
+	## A tap opens the building's half ring. A READY structure (Guillaume 2026-11-28: "drag a built structure directly
+	## from the side menu") also drags straight off the shortcut onto the map and is built where it is let go.
 	func _gui_input(ev: InputEvent) -> void:
-		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and not ev.pressed:
-			ui.main.prod_chip_tap(bt); accept_event()
+		var m = ui.main
+		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
+			accept_event()
+			if ev.pressed:
+				down = true; down_at = ev.position; dragging = false; return
+			if not down: return
+			down = false
+			if dragging:
+				dragging = false
+				m.drag_build_end(get_global_transform() * ev.position); return
+			ui.ring.toggle_dock(bt); m.sfx("click"); m.buzz(8)
+		elif ev is InputEventMouseMotion and down:
+			accept_event()
+			if dragging:
+				m.drag_build_move(get_global_transform() * ev.position); return
+			if is_ready and cat == "bld" and type != "" and ev.position.distance_to(down_at) > 10:
+				dragging = true
+				if ui.ring.docked != "": ui.ring.toggle_dock(ui.ring.docked)
+				m.drag_build_start(type, get_global_transform() * ev.position); m.buzz(10)
 	func _draw() -> void:
 		draw_style_box(ui.hsb("normal", lit, 6, 6), Rect2(Vector2.ZERO, size))
 		if is_ready: draw_style_box(UI.cut(Color(0, 0, 0, 0), UI.C_AUR, 2, 7, 0), Rect2(Vector2.ZERO, size))
@@ -1989,14 +2053,20 @@ class ProdChip extends Control:
 			var br := Rect2(size.x - 22, 3, 19, 14)
 			draw_style_box(UI.cut(Color("d9a441"), Color(0, 0, 0, 0), 0, 4, 0), br)
 			draw_string(ui.f_disp7, Vector2(br.position.x, br.position.y + 11.5), str(n), HORIZONTAL_ALIGNMENT_CENTER, br.size.x, 11, Color("1a1408"))
-		if is_ready: UI.ready_banner(self, ui, Rect2(0, size.y / 2 - 9, size.x, 16))
+		if loop: UI.glyph(self, "loop", Rect2(4, 3, 14, 14), Color("8fcf7a"))
+		if is_ready:
+			UI.ready_banner(self, ui, Rect2(0, size.y / 2 - 9, size.x, 16))
+			if cat == "bld":   # it drags out towards the map: an arrow on that side
+				var l: bool = not ui.prod_col_left()
+				var x := -2.0 if l else size.x + 2.0; var y := size.y / 2; var dx := -7.0 if l else 7.0
+				draw_colored_polygon(PackedVector2Array([Vector2(x + dx, y), Vector2(x, y - 7), Vector2(x, y + 7)]), UI.C_AUR)
 
 ## Builds the top-bar chips for this match's producers (list of building types, the Yard first).
 func set_producers(list: Array) -> void:
 	for c in chip_box.get_children(): c.queue_free()
 	prod_chips.clear()
 	for bt in list:
-		var pc := ProdChip.new(); pc.ui = self; pc.bt = bt; pc.custom_minimum_size = Vector2(58, 48); pc.visible = false
+		var pc := ProdChip.new(); pc.ui = self; pc.bt = bt; pc.custom_minimum_size = Vector2(64, 54); pc.visible = false
 		chip_box.add_child(pc); prod_chips[bt] = pc
 
 ## READY strip across a build card or chip: hazard stripes behind white text, blinking.
@@ -2106,6 +2176,45 @@ static func glyph(c: CanvasItem, k: String, r: Rect2, col: Color, lw := 2.0) -> 
 		"obj":  # pennant on a pole
 			c.draw_line(P.call(0.22, 0.04), P.call(0.22, 0.98), col, lw)
 			c.draw_colored_polygon(_pts(r, [0.22, 0.06, 0.9, 0.2, 0.64, 0.33, 0.9, 0.48, 0.22, 0.48]), col)
+		"loop":  # two arrows chasing round a circle
+			var ctr: Vector2 = P.call(0.5, 0.5); var rad := r.size.x * 0.34
+			c.draw_arc(ctr, rad, 0.3, PI - 0.3, 12, col, lw + 0.5, true)
+			c.draw_arc(ctr, rad, PI + 0.3, TAU - 0.3, 12, col, lw + 0.5, true)
+			for a in [PI - 0.3, TAU - 0.3]:
+				var tip: Vector2 = ctr + Vector2.from_angle(a) * rad; var tg := Vector2.from_angle(a + PI / 2)
+				c.draw_colored_polygon(PackedVector2Array([tip + tg * r.size.x * 0.16, tip + Vector2.from_angle(a) * r.size.x * 0.14, tip - Vector2.from_angle(a) * r.size.x * 0.14]), col)
+		"hold":  # shield
+			c.draw_colored_polygon(_pts(r, [0.5, 0.04, 0.88, 0.18, 0.84, 0.56, 0.5, 0.96, 0.16, 0.56, 0.12, 0.18]), col)
+			c.draw_colored_polygon(_pts(r, [0.5, 0.18, 0.74, 0.27, 0.71, 0.54, 0.5, 0.8]), dk)
+		"nofire":  # crosshair struck through
+			var ctr: Vector2 = P.call(0.5, 0.5)
+			c.draw_arc(ctr, r.size.x * 0.34, 0, TAU, 24, col, lw, true)
+			for d in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
+				c.draw_line(ctr + d * r.size.x * 0.2, ctr + d * r.size.x * 0.48, col, lw)
+			c.draw_line(P.call(0.12, 0.88), P.call(0.88, 0.12), Color("ff5a52"), lw + 1.0, true)
+		"scatter":  # four arrows out from the middle
+			var ctr: Vector2 = P.call(0.5, 0.5)
+			for kk in 4:
+				var dv := Vector2.from_angle(PI / 4 + kk * PI / 2)
+				var tip := ctr + dv * r.size.x * 0.48; var base := ctr + dv * r.size.x * 0.14
+				c.draw_line(base, tip, col, lw, true)
+				c.draw_colored_polygon(PackedVector2Array([tip, tip - dv * r.size.x * 0.2 + dv.orthogonal() * r.size.x * 0.1, tip - dv * r.size.x * 0.2 - dv.orthogonal() * r.size.x * 0.1]), col)
+		"home":  # house
+			c.draw_colored_polygon(_pts(r, [0.5, 0.06, 0.96, 0.46, 0.84, 0.46, 0.84, 0.94, 0.16, 0.94, 0.16, 0.46, 0.04, 0.46]), col)
+			c.draw_rect(Rect2(P.call(0.42, 0.62), r.size * Vector2(0.16, 0.32)), dk)
+		"jump":  # arc with an arrow at its end
+			c.draw_arc(P.call(0.5, 0.8), r.size.x * 0.4, PI, TAU - 0.35, 18, col, lw + 0.5, true)
+			c.draw_colored_polygon(_pts(r, [0.98, 0.66, 0.72, 0.62, 0.9, 0.42]), col)
+			c.draw_rect(Rect2(P.call(0.04, 0.82), r.size * Vector2(0.92, 0.08)), dk)
+		"strip":  # pickaxe
+			c.draw_line(P.call(0.2, 0.92), P.call(0.66, 0.34), col, lw + 1.0, true)
+			c.draw_arc(P.call(0.6, 0.48), r.size.x * 0.42, -PI * 0.95, -PI * 0.2, 14, col, lw + 1.5, true)
+		"fuse":  # three dots drawn into one
+			for kk in 3:
+				var a := -PI / 2 + kk * TAU / 3
+				c.draw_circle(P.call(0.5, 0.52) + Vector2.from_angle(a) * r.size.x * 0.36, r.size.x * 0.11, dk)
+				c.draw_line(P.call(0.5, 0.52) + Vector2.from_angle(a) * r.size.x * 0.24, P.call(0.5, 0.52) + Vector2.from_angle(a) * r.size.x * 0.12, col, lw)
+			c.draw_circle(P.call(0.5, 0.52), r.size.x * 0.17, col)
 		"lock":
 			c.draw_arc(P.call(0.5, 0.42), r.size.x * 0.2, PI, TAU, 12, col, lw)
 			c.draw_line(P.call(0.3, 0.42), P.call(0.3, 0.5), col, lw); c.draw_line(P.call(0.7, 0.42), P.call(0.7, 0.5), col, lw)
@@ -2227,21 +2336,6 @@ class SquadChip extends Button:
 		var bw := size.x - 16
 		draw_rect(Rect2(8, size.y - 8, bw, 3), Color("2a2f22"))
 		draw_rect(Rect2(8, size.y - 8, bw * hp, 3), Color("8fcf7a") if hp > 0.5 else (Color("f0b93f") if hp > 0.25 else Color("ff5a52")))
-
-## Round MOVE / SELECT toggle (hidden by default since select is a hold-and-drag).
-class ModeDial extends Button:
-	var ui
-	var box := false
-	func _draw() -> void:
-		var c := size / 2; var r := minf(size.x, size.y) / 2 - 2
-		var ring: Color = Color("e5483f") if box else Color("d9a441")
-		draw_circle(c + Vector2(0, 2), r, Color(0, 0, 0, 0.35))
-		draw_circle(c, r, Color(0.055, 0.062, 0.045, 0.92))
-		draw_arc(c, r - 1, 0, TAU, 40, ring, 2.0, true)
-		draw_arc(c, r - 6, 0, TAU, 40, Color(ring, 0.3), 1.0, true)
-		UI.glyph(self, "box" if box else "move", Rect2(c.x - 10, c.y - 30, 20, 20), ring)
-		draw_string(ui.f_disp7, Vector2(0, c.y + 8), "SELECT" if box else "MOVE", HORIZONTAL_ALIGNMENT_CENTER, size.x, 15, Color("ffd0cc") if box else Color("d8cba3"))
-		draw_string(ui.f_body, Vector2(0, c.y + 22), "drag to box" if box else "tap for Select", HORIZONTAL_ALIGNMENT_CENTER, size.x, 9, Color("a99c78"))
 
 ## Power use against supply as ten segments; red when the base is short of power.
 class PowerMeter extends Control:

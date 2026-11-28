@@ -43,6 +43,12 @@ func _initialize() -> void:
 	g.save_path = tmp
 	g.rng.seed = 7
 	root.add_child(g)
+	await frames(2)
+	# a crew of every kind, two sails and the grapple, so the shots show them
+	g.s.crew = {"sabre": 2, "pistolet": 1, "fusil": 1, "grenade": 1}
+	g.s.up.voiles = 2
+	g.s.hook = true
+	g.rebuild_player()
 	await frames(30)
 	g.P.h = 2.6
 	g.throttle = 0.8
@@ -81,6 +87,15 @@ func _initialize() -> void:
 		_mouse(ac + di.normalized() * Hud.AIM_R, true, true)
 		await process_frame
 	await shot("3-aim-ile")
+	# a shot: the balls leave the guns and fly at the red line's target
+	for i in 6:
+		var d3 := e.xz() - g.P.xz()
+		_mouse(ac + d3.normalized() * Hud.AIM_R, true, true)
+		await process_frame
+	g.P.rl = {}
+	_mouse(ac, false)
+	await frames(3)
+	await shot("3-tir")
 	_mouse(ac, false)
 	# the purple grapple line, then a boarding
 	var hc := g.hud.hook_center()

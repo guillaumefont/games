@@ -26,12 +26,16 @@ var sub_l: Label
 var hangar: Control
 var hangar_panel: PanelContainer
 var results: Control
+## The ending's credits roll (`Credits`).
+var credits: Credits
 var hangar_scrap: Label
 var hangar_best: Label
 var update_btn: Button
 var version_btn: Button
 ## Wipes the progress; the first tap arms it, a second within `RESET_ARM` s confirms.
 var reset_btn: Button
+## The hangar's "Voice on/off" switch for the radio callouts.
+var voice_btn: Button
 var reset_armed := false
 const RESET_ARM := 4.0
 ## On the pause screen: quits the run back to the hangar, with the same two-tap confirmation.
@@ -77,6 +81,8 @@ func _ready() -> void:
 	build_hangar()
 	build_results()
 	build_quit()
+	credits = Credits.new()
+	add_child(credits)
 	get_viewport().size_changed.connect(fit_hangar)
 	hangar_panel.resized.connect(fit_hangar)
 	# wrapped lines settle their height once the panel has its width: refit then
@@ -146,6 +152,28 @@ func button(text: String, col: Color, size := 28) -> Button:
 	return b
 
 
+## The hangar's ‹ › world arrows: a light chevron in a thin ring, no solid block (still a 64 px tap).
+func chevron(text: String) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(64, 64)
+	b.add_theme_font_size_override("font_size", 38)
+	for st in ["normal", "hover", "pressed", "disabled", "focus"]:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(1, 1, 1, 0.14 if st == "pressed" else 0.0)
+		sb.draw_center = st == "pressed"
+		sb.border_color = Color(1, 1, 1, 0.08 if st == "disabled" else 0.22)
+		sb.set_border_width_all(0 if st == "focus" else 1)
+		sb.set_corner_radius_all(32)
+		sb.anti_aliasing = true
+		b.add_theme_stylebox_override(st, sb)
+	for c in ["font_color", "font_hover_color", "font_pressed_color"]:
+		b.add_theme_color_override(c, INK)
+	b.add_theme_color_override("font_disabled_color", Color(1, 1, 1, 0.18))
+	return b
+
+
 # ---------------------------------------------------------------- hangar
 
 func build_hangar() -> void:
@@ -192,6 +220,21 @@ func build_hangar() -> void:
 	h.text = "Hangar"
 	h.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.reparent(head)
+	# the radio callouts' switch, on the hangar's title row so the footer keeps its width
+	voice_btn = Button.new()
+	voice_btn.flat = true
+	voice_btn.focus_mode = Control.FOCUS_NONE
+	voice_btn.custom_minimum_size = Vector2(0, 44)
+	voice_btn.add_theme_font_size_override("font_size", 22)
+	for c in ["font_color", "font_hover_color", "font_pressed_color"]:
+		voice_btn.add_theme_color_override(c, DIM)
+	voice_btn.pressed.connect(func() -> void:
+		game.toggle_voice()
+		refresh_voice())
+	head.add_child(voice_btn)
+	var gap_v := Control.new()
+	gap_v.custom_minimum_size = Vector2(20, 0)
+	head.add_child(gap_v)
 	hangar_scrap = label(32, GOLD, HORIZONTAL_ALIGNMENT_RIGHT, 750)
 	hangar_scrap.reparent(head)
 	for key: String in Rules.ORDER:
@@ -232,6 +275,16 @@ func build_hangar() -> void:
 	hangar_best.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	hangar_best.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hangar_best.reparent(foot)
+	var credits_btn := Button.new()
+	credits_btn.flat = true
+	credits_btn.focus_mode = Control.FOCUS_NONE
+	credits_btn.custom_minimum_size = Vector2(0, 48)
+	credits_btn.add_theme_font_size_override("font_size", 22)
+	for c in ["font_color", "font_hover_color", "font_pressed_color"]:
+		credits_btn.add_theme_color_override(c, DIM)
+	credits_btn.text = "Credits"
+	credits_btn.pressed.connect(func() -> void: game.start_credits())
+	foot.add_child(credits_btn)
 	reset_btn = Button.new()
 	reset_btn.flat = true
 	reset_btn.focus_mode = Control.FOCUS_NONE
@@ -266,6 +319,10 @@ func reset_tap() -> void:
 	refresh_hangar()
 
 
+func refresh_voice() -> void:
+	voice_btn.text = "Voice on" if bool(game.s.voice) else "Voice off"
+
+
 func refresh_reset() -> void:
 	reset_btn.text = "Tap again to wipe all" if reset_armed else "Reset progress"
 	for c in ["font_color", "font_hover_color", "font_pressed_color"]:
@@ -279,16 +336,14 @@ func build_campaign(v: VBoxContainer) -> void:
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 12)
 	v.add_child(top)
-	world_prev = button("‹", Color(1, 1, 1, 0.85), 40)
-	world_prev.custom_minimum_size = Vector2(72, 64)
+	world_prev = chevron("‹")
 	world_prev.pressed.connect(func() -> void: step_world(-1))
 	top.add_child(world_prev)
 	world_l = label(30, INK, HORIZONTAL_ALIGNMENT_CENTER, 800)
 	world_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	world_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	world_l.reparent(top)
-	world_next = button("›", Color(1, 1, 1, 0.85), 40)
-	world_next.custom_minimum_size = Vector2(72, 64)
+	world_next = chevron("›")
 	world_next.pressed.connect(func() -> void: step_world(1))
 	top.add_child(world_next)
 	# the level nodes on a track
@@ -410,6 +465,7 @@ func hangar_panel_top() -> float:
 func refresh_hangar() -> void:
 	var s := game.s
 	hangar_scrap.text = "◆ " + Rules.fmt(s.scrap)
+	refresh_voice()
 	refresh_campaign()
 	for key: String in Rules.ORDER:
 		var r: Dictionary = rows[key]
@@ -439,6 +495,14 @@ func show_hangar() -> void:
 	refresh_hangar()
 	hangar.visible = true
 	results.visible = false
+	credits.visible = false
+
+
+func show_credits() -> void:
+	hangar.visible = false
+	results.visible = false
+	credits.visible = true
+	credits.roll(0.0)
 
 
 func show_play() -> void:
@@ -478,7 +542,9 @@ func show_results() -> void:
 	hangar.visible = false
 	results.visible = true
 	var last: bool = int(r.level) % Campaign.PER_WORLD == Campaign.PER_WORLD - 1
-	res_title.text = ("WORLD CLEAR" if last else "LEVEL CLEAR") if r.cleared else "SHOT DOWN"
+	var ending: bool = r.cleared and int(r.level) == Campaign.count() - 1
+	res_title.text = "CAMPAIGN COMPLETE" if ending else ("WORLD CLEAR" if last else "LEVEL CLEAR") if r.cleared else "SHOT DOWN"
+	res_hint.text = "Tap for the credits" if ending else "Tap to return to the hangar"
 	res_title.add_theme_color_override("font_color", CY if r.cleared else RED)
 	var lines := ["%s  ·  %s" % [Campaign.code(r.level), Campaign.level_name(r.level)],
 		"Score  %s%s" % [Rules.fmt(r.score), "  (best!)" if r.new_best else ""],
@@ -568,7 +634,7 @@ func sync() -> void:
 	back_t = maxf(0.0, back_t - dt)
 	if back_t <= 0.0 or game.phase != "hangar":
 		back_armed = false
-	var playing := game.phase not in ["hangar", "results"]
+	var playing := game.phase not in ["hangar", "results", "credits"]
 	quit_btn.visible = game.paused() and game.started
 	if not quit_btn.visible and quit_armed:
 		quit_armed = false
@@ -601,21 +667,23 @@ func _draw() -> void:
 			k = 1.0 - smoothstep(0.0, 0.8, game.phase_t)
 		draw_locks()
 		draw_reticle(game.aim, k)
-	if game.phase not in ["hangar", "results"]:
-		# hull pips
+	if game.phase not in ["hangar", "results", "credits"]:
+		# hull pips: small rounded cells, hollow once lost (a gauge, not buttons)
 		var mx := Rules.max_hp(game.s)
 		for i in mx:
-			var r := Rect2(30 + i * 42, 34, 32, 32)
-			draw_rect(r, Color(1, 1, 1, 0.16), true)
+			var r := Rect2(30 + i * 26, 32, 20, 20)
 			if i < game.hp:
-				draw_rect(r.grow(-5), CY if game.hp > 1 else RED, true)
-		# power: the in-level spread, a bar of steps under the hull (pulses when it changes)
+				pill(r, CY if game.hp > 1 else RED, true)
+			else:
+				pill(r, Color(1, 1, 1, 0.35), false)
+		draw_string(FONT, Vector2(34 + mx * 26, 48), "HULL", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(INK, 0.6))
+		# power: the in-level spread, a slim bar of steps under the hull (pulses when it changes)
 		for i in Rules.POWER_MAX:
-			var r := Rect2(30 + i * 30, 76, 24, 12)
-			draw_rect(r.grow(power_t * 6.0), Color(1, 1, 1, 0.16 + power_t * 0.5), true)
-			if i < game.power:
-				draw_rect(r, POWER if game.power < Rules.POWER_MAX else INK, true)
-		draw_string(FONT, Vector2(36 + Rules.POWER_MAX * 30, 89), "MAX" if game.power >= Rules.POWER_MAX else "POWER", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(INK, 0.7 + power_t * 0.6))
+			var r := Rect2(30 + i * 20, 62, 16, 6)
+			if power_t > 0.0:
+				pill(r.grow(power_t * 5.0), Color(1, 1, 1, power_t * 0.5), true)
+			pill(r, (POWER if game.power < Rules.POWER_MAX else INK) if i < game.power else Color(1, 1, 1, 0.2), true)
+		draw_string(FONT, Vector2(34 + Rules.POWER_MAX * 20, 70), "MAX" if game.power >= Rules.POWER_MAX else "POWER", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(INK, 0.6 + power_t * 0.6))
 		# boss / reactor bar
 		var bar := game.boss_bar()
 		if not bar.is_empty():
@@ -638,6 +706,22 @@ func _draw() -> void:
 
 
 ## Before the first touch of a level, "Touch to start". Then, the finger is lifted: the screen dims as time slows, and once it stops, a pulsing hint.
+## A rounded HUD cell (filled, or just its outline), with a soft drop shadow like the labels.
+func pill(r: Rect2, col: Color, filled: bool) -> void:
+	var sb := StyleBoxFlat.new()
+	sb.set_corner_radius_all(int(minf(r.size.x, r.size.y) * 0.3))
+	sb.anti_aliasing = true
+	if filled:
+		sb.bg_color = col
+		sb.shadow_color = Color(0, 0, 0, 0.3)
+		sb.shadow_size = 3
+	else:
+		sb.draw_center = false
+		sb.border_color = col
+		sb.set_border_width_all(2)
+	draw_style_box(sb, r)
+
+
 func draw_pause(v: Vector2) -> void:
 	if not game.pausable():
 		return

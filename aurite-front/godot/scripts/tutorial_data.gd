@@ -39,7 +39,7 @@ const CARDS := {
 		"who": "brann", "say": "Short trips, fat profits. Build it by the ore.", "home": ["ashen", 1]},
 	"crawler": {"job": "Slow armoured miner. Hauls aurite home. No gun.", "tip": "Tap aurite to send it mining", "gw": "No weapon, heavy armour",
 		"who": "brann", "say": "My Crawlers. Scratch the paint, I scratch you.", "home": ["ashen", 1]},
-	"workshop": {"job": "Builds vehicles. Needs a Smelter.", "tip": "Select it and tap the map to set a rally", "gw": "No weapon",
+	"workshop": {"job": "Builds vehicles. Needs a Smelter.", "tip": "Tap it, RALLY, then the map to set a rally", "gw": "No weapon",
 		"who": "brann", "say": "The Workshop's warm. Let's make something heavy.", "home": ["ashen", 1]},
 	# ---- mission 3: Dust and Ore
 	"scorpion": {"job": "Pact battle tank. Slow, thick, hits like a hammer.", "tip": "Send infantry with it to handle rifles",
@@ -53,8 +53,8 @@ const CARDS := {
 	# ---- mission 4: Refugee Road
 	"truck": {"job": "Carries the families. No gun. Two must arrive.", "tip": "Clear the road first, then move the trucks", "gw": "No weapon, heavy armour",
 		"who": "vey", "say": "Every truck is forty people. Guard it like it's me.", "home": ["ashen", 3]},
-	"l_groups": {"name": "Squads", "job": "Order a few units together: they become a squad.", "tip": "Tap a squad's chip to select, again to jump", "gw": "",
-		"who": "foreman", "say": "Move them as one and they're a squad. Number one!", "home": ["ashen", 3], "glyph": "all"},
+	"l_groups": {"name": "All army", "job": "ALL ARMY, in the corner, picks every fighting unit you have.", "tip": "Tap ALL ARMY, then a spot; tap it again to find them", "gw": "",
+		"who": "foreman", "say": "Everybody, boss. One tap, the whole lot moves!", "home": ["ashen", 3], "glyph": "all"},
 	# ---- mission 5: Ironpine Pass
 	"flak": {"job": "Anti-air guns. Shreds aircraft, ignores the ground.", "tip": "Build two so they cover each other", "gw": "Hits aircraft only",
 		"who": "foreman", "say": "Flak Nest! Gunships hate it. Tanks don't care.", "home": ["ashen", 4]},
@@ -271,13 +271,13 @@ const ENEMY := {
 ##   the step is skipped when the player already has one).
 ## ptr: {"hero"} own hero · {"unit": type} first own unit of a type · {"enemy"} nearest enemy in sight · {"ahead"} a spot
 ##   up the map from the hero · {"view"} the middle of the map view · {"ui": name} a HUD control (power, ready, place, sw) ·
-##   {"item": "cat:type"} a build button (or the top-bar chip of the building that makes it, or the panel button while hidden) · {"bld": type} own building.
+##   {"item": "cat:type"} its sector on an open ring (or its category), else the building that makes it, else that producer on the corner wheel or its top-bar chip · {"bld": type} own building.
 ## done: {"ev": name, ...} an event (see Tutor.ev) · {"t": seconds} after a while.
 const LESSONS := {
 	"controls": {"who": "foreman", "steps": [
 		{"hint": "Tap Vey to select her", "say": "Tap the lady with the goggles, boss.", "ptr": {"hero": true}, "done": {"ev": "select", "hero": true}},
 		{"hint": "Tap the ground to move", "say": "Now tap where you want her. Simple!", "ptr": {"ahead": true}, "done": {"ev": "move"}},
-		{"hint": "Hold, then drag over the squad to select it", "say": "Hold your finger, then drag. Grab the lot!", "ptr": {"unit": "militia"}, "done": {"ev": "box"}},
+		{"hint": "Swipe across the squad to pick it", "say": "Start on one of them and run your finger over the lot!", "ptr": {"unit": "militia"}, "done": {"ev": "box"}},
 		{"hint": "Tap an enemy to attack", "say": "That's a Vanguard picket. Tap it. Hard.", "ptr": {"enemy": true}, "done": {"ev": "attack"}, "when": "enemy_seen"},
 		{"hint": "Double-tap a unit to pick every one of its type", "say": "Double-tap a rifle, get all the rifles.", "ptr": {"unit": "militia"}, "done": {"ev": "dbl"}},
 		{"hint": "Drag to look around, pinch to zoom", "say": "Drag the map to look about. Pinch for close-ups.", "ptr": {"view": true}, "done": {"ev": "cam"}},
@@ -285,15 +285,15 @@ const LESSONS := {
 	"base": {"who": "foreman", "steps": [
 		{"hint": "Furnaces burn aurite to make power", "say": "See the power bar? Feed the Furnaces, keep it green.", "ptr": {"ui": "power"}, "done": {"t": 7.0}},
 		{"hint": "Hearths house your army. Watch UNITS", "say": "Out of bunks, no more troops. Build a Hearth, boss.", "ptr": {"ui": "power"}, "done": {"t": 7.0}},
-		{"hint": "Tap a building to start it", "say": "Tap the Workshop. Brann's lads do the rest.", "ptr": {"item": "bld:workshop"}, "done": {"ev": "order", "type": "workshop"}, "skip_if": "workshop"},
+		{"hint": "Tap the Yard, then the Workshop", "say": "Tap the Workshop. Brann's lads do the rest.", "ptr": {"item": "bld:workshop"}, "done": {"ev": "order", "type": "workshop"}, "skip_if": "workshop"},
 		{"hint": "When it is ready, drag it onto the map", "say": "It's ready! Drag it out where you want it.", "ptr": {"item": "bld:workshop"}, "done": {"ev": "placing"}, "when": "bld_ready", "skip_if": "workshop"},
 		{"hint": "Tap it to build there", "say": "Tap it again to drop it. Bang. Workshop.", "ptr": {"ui": "place"}, "done": {"ev": "made", "type": "workshop"}, "skip_if": "workshop"},
-		{"hint": "Select the Muster Hall, tap the map: rally", "say": "Pick the Muster Hall, tap the map. Recruits go there.", "ptr": {"bld": "muster"}, "done": {"ev": "rally"}},
-		{"hint": "Hold a unit button to queue five", "say": "Hold the button to order five at once!", "ptr": {"item": "inf:militia"}, "done": {"ev": "queue5"}},
+		{"hint": "Tap the Muster Hall, RALLY, then the map", "say": "Muster Hall, RALLY, then tap the map. Recruits go there.", "ptr": {"bld": "muster"}, "done": {"ev": "rally"}},
+		{"hint": "Hold a unit on the ring to queue five", "say": "Hold it down to order five at once!", "ptr": {"item": "inf:militia"}, "done": {"ev": "queue5"}},
 	]},
 	"signal": {"who": "dace", "steps": [
 		{"hint": "Blue rings are Signal. Prefabs land only inside", "say": "Signal is the leash, Captain. Stay on it.", "ptr": {"bld": "hq"}, "done": {"t": 7.0}, "when": "has:hq"},
-		{"hint": "Tap the Signal Mast to order one", "say": "Order a Mast. It drops from orbit, ready-made.", "ptr": {"item": "bld:sigmast"}, "done": {"ev": "order", "type": "sigmast"}},
+		{"hint": "Tap the Yard, then the Signal Mast", "say": "Order a Mast. It drops from orbit, ready-made.", "ptr": {"item": "bld:sigmast"}, "done": {"ev": "order", "type": "sigmast"}},
 		{"hint": "When it is ready, drag it onto the map", "say": "", "ptr": {"item": "bld:sigmast"}, "done": {"ev": "placing"}, "when": "bld_ready"},
 		{"hint": "Tap inside a blue ring to land it", "say": "Inside the ring. It lands in eight seconds.", "ptr": {"ui": "place"}, "done": {"ev": "made", "type": "sigmast"}},
 		{"hint": "UNITS is Command. Every Mast adds ten", "say": "Every Mast is ten more seats at the table.", "ptr": {"ui": "cap"}, "done": {"t": 7.0}},
@@ -302,7 +302,7 @@ const LESSONS := {
 	]},
 	"hum": {"who": "choir_hq", "steps": [
 		{"hint": "The green ring is the Hum. Growths go inside it", "say": "Hear it? Inside the ring we mend.", "ptr": {"bld": "hq"}, "done": {"t": 7.0}},
-		{"hint": "Tap the Garden to start one", "say": "A Garden first. Always a Garden first.", "ptr": {"item": "bld:garden"}, "done": {"ev": "order", "type": "garden"}},
+		{"hint": "Tap your Yard, then the Garden", "say": "A Garden first. Always a Garden first.", "ptr": {"item": "bld:garden"}, "done": {"ev": "order", "type": "garden"}},
 		{"hint": "When it is ready, drag it onto the map", "say": "", "ptr": {"item": "bld:garden"}, "done": {"ev": "placing"}, "when": "bld_ready"},
 		{"hint": "Root it beside the aurite, in the Hum or out of it", "say": "Beside the crystal. It needs to hear it.", "ptr": {"ui": "place"}, "done": {"ev": "made", "type": "garden"}},
 		{"hint": "PODS: each Garden ripens one every 15 seconds", "say": "A Pod, a body. No Pod, no body.", "ptr": {"ui": "cap"}, "done": {"t": 8.0}},
@@ -333,7 +333,7 @@ const MISSIONS := {
 			{"text": "Build a second Ore Crawler", "check": {"have": "crawler", "n": 2}},
 			{"text": "Wipe out a buggy raid", "check": {"raid": true}}]},
 		{"cards": ["l_groups"], "drills": [
-			{"text": "Order squad 1, then call it with its chip", "check": {"ev": "group_recall", "i": 0}},
+			{"text": "Pick your whole army with ALL ARMY", "check": {"ev": "all_army"}},
 			{"text": "Bring all three trucks home", "check": {"arrived": 3}}]},
 		{"cards": ["l_upgrades"], "drills": [
 			{"text": "Shell a column with a Big Howler", "check": {"ev": "kill", "by": "howler"}},
@@ -354,7 +354,7 @@ const MISSIONS := {
 		{"cards": ["l_aegis"], "drills": [
 			{"text": "Pick off a guard with a Ranger", "check": {"ev": "kill", "by": "ranger"}, "ptr": "ranger"}]},
 		{"cards": ["l_recover"], "drills": [
-			{"text": "Call squad 1 with its chip", "check": {"ev": "group_recall", "i": 0}}]},
+			{"text": "Pick your whole army with ALL ARMY", "check": {"ev": "all_army"}}]},
 		{"drills": [
 			{"text": "Run two Deep Drills at once", "check": {"have": "drill", "n": 2}},
 			{"text": "Fly in a Warden Tank", "check": {"ev": "made", "type": "tank"}}]},

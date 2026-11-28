@@ -54,7 +54,7 @@
 - Living fields: `Sim.vit` (0..100 per ore tile), `ore0` (start amount), `touch_t`. Take ore only through
   `Sim.take_ore(i, n, drain)`: an earner's `drain` is the vitality lost for emptying a whole tile (harvester and garden
   20 today; negative heals). Rested tiles (`D.FIELD.rest`) regrow up to `ore0 * vit / 100`. At 0 a tile is dead for good
-  (`field_dead`): grey stumps in `View3D.upd_ore`, grey on the minimap. `AF_MODE=fields` shoots fresh, tired and dead fields.
+  (`field_dead`): grey stumps in `View3D.upd_ore`. `AF_MODE=fields` shoots fresh, tired and dead fields.
 - `groundwork_tests()` in `tests/sim_test.gd` checks each faction's rules and field drain, death and regrowth. A test that
   changes `D.RULES` or `D.BLD` must restore them after itself.
 - Ashen Pact (phase 3): `RULES.ashen` has `cap` (Hearths +10, the Yard +20) and `swap`. With `swap` on, the shared type
@@ -225,6 +225,12 @@ godot --headless tests/sim_test.tscn   # must end with SIM TEST DONE and no SCRI
   Guillaume tried +9 to +20 dB louder (PR #4) and asked for the original levels back (2026-11-13).
   To check that the game makes sound without a sound card, record a run with `--write-movie out.avi --fixed-fps 20`
   and measure the audio track with ffmpeg.
+- Voice alerts (announcer, Guillaume 2026-11-28): lines in `tools/voice_lines.tsv`, rendered by `tools/voice.py`
+  (Kokoro TTS + ffmpeg, setup in the script's header) to `voice/<faction>/<key>.ogg`, which are committed. Priorities,
+  cooldowns and the anti-spam rules are in `scripts/voice.gd` (tested headless by `voice_tests`, `AF_ONLY=voice`);
+  `GameAudio.say` plays them on the "Voice" bus for the player's faction, and the Sim asks through `host.say(key, x, y)`.
+  No in-game credit for the voice model (Guillaume: only where a licence requires it). `AF_MODE=voice` plays a short
+  demo of each announcer for a `--write-movie` recording.
 - `main.gd _on_resize` scales the UI on mobile from the screen DPI (`content_scale_factor`, about 180 UI units per
   inch, so about ×1.25 on a 2410×1080 phone; Guillaume found ×1.5 too big). Test a phone layout with `AF_DPI=400 ... --resolution 2410x1080`.
 
@@ -248,8 +254,17 @@ in your PR, keep it short, and mention the change in the PR description.
   fuse, sell) live in `UI.ctx_acts` in the panel; the bottom-left `cmd_top` keeps Launch, Attack, Stop, deselect and the
   squad strip's type chips. With the panel hidden, selecting a building (or Thralls that can fuse) "peeks" it open
   (`peek`, `_show_panel`) until the selection clears. `AF_MODE=ctx` (AF_FAC=one) shoots every context per army.
+- Unit orders in the panel (phase 2, same day): stances `Ent.hold` (Hold ground: auto-targets only within weapon range
+  and walks back to its spot, via the leash in `Sim.upd_unit`) and `Ent.nofire` (no auto targets; an attack order still
+  fires), Scatter, To base (the Yard's rally point), JUMP (`main.jump_aim`, then `Sim.jump_to`, 12 s cooldown shown on
+  the button), STRIP (`Ent.strip`: a Scrapper strips even a revivable wreck) and FUSE. `main._unit_btns` shows the ones
+  the selection can use; an army's own button acts only on the units that have it. The AI never sets these.
+  `order_tests` in `tests/sim_test.gd` (`AF_ONLY=orders`).
+- LOOP (Guillaume 2026-11-27, "build units loops"): a selected producer's LOOP button sets `tm.loop[building type]`;
+  `Sim.upd_prod` puts a finished unit back at the end of its line while it is on (never one-of-a-kind units). Paid per
+  unit as usual; waits when broke or capped (the header says UNIT CAP FULL). The top-bar chip shows a loop mark.
 - Phone HUD extras (2026-11-14): producer chips in the top bar (`UI.ProdChip`, one per kind of producer you own,
-  `main.producers` from `_setup_producers`, `_prod_chips`, `prod_chip_tap(bt)` selects it, 2026-11-27), MAP = enlarged minimap (`UI.big_map`, draws the panel minimap's texture), army groups
+  `main.producers` from `_setup_producers`, `_prod_chips`, `prod_chip_tap(bt)` selects it, 2026-11-27), army groups
   (`main.groups`, `group_btn`), objective auto-hide (`obj_t`, `OBJ_SHOW`), drag-to-build from `BuildItem`
   (`drag_build_*`, `GHOST_LIFT`), hold a unit item = queue five, corner ✕ cancels. `AF_INPUT=1` replays all of them.
 - HUD look (2026-11-14, "UI too simple, keep low poly but increase quality"): HUD buttons are `UI.HudBtn` made by `mkbtn(text, cb, w, h, size, glyph)`;
@@ -312,11 +327,86 @@ in your PR, keep it short, and mention the change in the PR description.
 
 ## Squads (Guillaume 2026-11-27: "auto groups that would merge the bottom and numbered group")
 
-- One squad strip at the bottom left replaces the old army groups 1-4 (left edge, hold to store) and the
-  ALL/INF/VEH/AIR/IDLE buttons. Rules live in `scripts/squads.gd` (preloaded as `Squads`, no class_name):
+- The squad chips (in the side column's dock since the two-thumb layout, see below) replace the old army groups 1-4
+  (left edge, hold to store) and the ALL/INF/VEH/AIR/IDLE buttons. Rules live in `scripts/squads.gd` (preloaded as `Squads`, no class_name):
   a selection of 2+ units that gets an order (`main.command` calls `_squad_order`) becomes a squad; a unit is in one
   squad; part of a squad splits off, whole squads merge into the lowest number; five squads at most; deaths only shrink.
   A selection made by ALL (`main.sel_src == "all"`) never reshuffles squads.
-- Chips: `UI.SquadChip` (key > 0 squad, 0 ALL, -1 NEW). JOIN (`U.btn.join`) and type chips (`U.type_btns`) sit in
-  cmd_top. Tutorial drills use the `group_recall` event (a squad chip selecting squad i + 1).
+- Chips: `UI.SquadChip` (key > 0 squad, 0 ALL, -1 NEW) in `U.cmd_bot`. JOIN (`U.btn.join`) and type chips
+  (`U.type_btns`, `U.cmd_top`) sit above them. A box or a swipe sets `sel_src = ""`, so part of ALL picked by hand
+  forms a squad on its next order. Tutorial drills use the `group_recall` event (a squad chip selecting squad i + 1).
 - `squad_tests()` in `tests/sim_test.gd`; `AF_MODE=squads` shoots the strip, JOIN and type chips at phone size.
+
+## Radar (Guillaume 2026-11-27: "a radar mode by zooming out, you can then handle units in bulk")
+
+- It REPLACES the minimap and the MAP button (both removed), and opens by pinching only: Guillaume asked for no
+  button. Proposal mock-up: project files `aurite-overhaul/radar/`.
+- Camera (`view3d.gd`): `cam_z` now goes down to `Z_MIN` (whole 64x64 map in view). Past `Z_NEAR` (today's old limit)
+  `radar_pull()` tilts the camera toward `PITCH_TOP` and `clamp_cam` draws it toward the map centre; `radar_k()` is 0 at
+  `Z_NEAR` and 1 at `Z_RADAR`. From `radar_k() >= 0.6`, `radar_on`: `ents_root` (every unit and building model),
+  trees, rocks, bushes and sun shadows are hidden, so the whole-map view is cheaper than normal play. A cutscene
+  camera (`cine`) never counts as radar.
+- Drawing: `scripts/radar.gd` (preloaded as `Radar`, no class_name), called from `main.draw_hud` (health bars are
+  skipped in radar). `UI.radar_tint` is a screen-reading ColorRect under the HUD that greys the view by `k`.
+  Icons: circle infantry, square vehicle, triangle air, diamond harvester; buildings are footprints (star = a `yard`);
+  enemies follow the fog. Squads get a ring, a badge (`Radar.badges`, used for taps) and a heading line (red to an
+  attacked enemy, pale to a move destination); hits pulse red; `S.ping` (the old minimap alert) pulses too.
+- Input (`main.gd`, only while `radar_k() >= 0.5`): tapping a badge calls `radar_badge` (adds or drops that squad
+  while the selection is whole squads, else selects it alone); a tap right on an enemy icon beats a badge. Squads
+  picked together have `sel_src == "multi"`, and `_squad_order` skips "multi" like "all", so ordering them keeps
+  their numbers (outside the radar, ordering whole squads together still merges them). Dragging a badge
+  (`bpending`/`bdrag` gestures) sends that squad alone (`radar_send`) and keeps the selection. One finger on open
+  ground draws a box (no hold needed); from one of your icons it swipes them up. No double-tap dive any more (its
+  first tap had already sent the army there, 2026-11-28): pinch in to come back down.
+  Picking uses small radii in radar (14 own, 20 enemy).
+- `AF_MODE=radar AF_SHOT=dir` shoots near / blend / radar, then replays badge taps, an attack, a badge drag, a box
+  a double-tap (no dive) and a swipe with real touch events, printing RADAR lines. Software rendering runs at ~4 fps here, so the dive is
+  sent straight to `tap()`.
+
+## Two-thumb controls (Guillaume 2026-11-28: "one thumb for moving and the other for actions")
+
+- He ended up selecting ALL every time because picking part of the army was too hard. Plan and mock-ups: project
+  files `aurite-overhaul/controls/`. Portrait was discussed and set aside (landscape first).
+- Map thumb (`main.gd` input): no buttons on the map. One finger on open ground drags the map; a finger that lands on
+  one of your units and moves is a swipe (`gest.mode == "paint"`, `_paint`): every unit within `BRUSH` (34 UI units,
+  `BRUSH_RADAR` 18 in radar) of the finger's path is picked, live, harvesters only if nothing else was swept. Tap,
+  double-tap, pinch and the radar badges are unchanged. Removed on touch: hold-then-drag box, hold-drag formation
+  facing, hold-and-release deselect (`_check_long_press`), the radar double-tap dive. The mouse keeps left-drag box and
+  right-drag facing. Formation is always on (its button is gone; `S.formation` stays for tests).
+- Action thumb: radial controls (`scripts/radial.gd`; he asked for "radial controls on the bottom right corner",
+  "sectors instead of points", "ring menus around structures", "the structure visible in the middle, 8 sectors max").
+  - `Radial.Wheel` (`U.wheel`) is no longer a wheel (Guillaume 2026-11-28: "I hate the left menu ... unusable", "don't
+    hesitate to simplify it"; he picked "B: three big buttons" from three mock-ups): in the BOTTOM-LEFT corner by
+    default (prefs `wheel`, Pause > Wheel: right mirrors it), a column of big buttons from the corner up: ATTACK
+    (amove; absent for an unarmed pick), STOP, and the pick's special (first visible of Jump/Strip/Fuse). ALL ARMY
+    (`squad_tap(0)`, tutorial event `all_army`) sits beside ATTACK, also with nothing picked. Cut from the touch UI:
+    the squad chips 1-5 and NEW, JOIN, the type plates, Hold, No fire, Scatter, To base (their logic and keys stay;
+    squads still form and show as radar badges).
+  - Producer shortcuts ("on the right add a shortcut menu for producing buildings"; after build 215 he asked for the
+    half rings back as "the only one I need", "scrollable with big sectors"): `U.chip_box`, a column of ProdChips on the
+    side away from the wheel (`U.prod_col_left`). A tap is `Ring.toggle_dock(bt)`: that building type's whole menu as a
+    half ring beside the column (`docked`, `_dock`), selection and map untouched; a tap on the map closes it. One flat
+    strip (`dock_list`: READY first, free items, orders, locked ones), no categories or ADVANCED; `vis` (3-4) big
+    sectors in view, `scroll` in sectors. A drag along the arc turns it (`_layout` cuts and fades the end sectors, it
+    springs back past the ends and settles on a whole sector); a drag outward from a READY sector places the
+    structure. A READY structure also drags straight off its shortcut (`ProdChip._gui_input` -> `main.drag_build_*`,
+    he asked 2026-11-28; a brass arrow on the chip's map side hints it). The wheel's YARD hub opens the Yard's. The rings around structures on the map still work.
+  - `Radial.Ring` (`U.ring`): the ONLY structure menu (Guillaume 2026-11-28: "keep only the half ring"; the full rings
+    around structures, their categories and the Yard's ADVANCED split are gone). A single selected structure of yours
+    opens the same half ring as its shortcut, plus its orders (`ui.btn` rally/upgrade/repair/loop/muster/sell that are
+    visible); a shortcut (`docked`) shows only LOOP as an order since it leaves the selection alone. A tap on the map
+    with a shortcut open closes it; on one of your structures it goes on to select that one. A READY sector always
+    drags its structure out (never scrolls); other sectors scroll when dragged along the arc.
+  - Both draw state they read from the old side column, which is built but never shown (`panel_px()` is 0,
+    `set_panel` keeps it shut): `U.items` (BuildItem state from `refresh_panel`), `U.btn` visibility/on/cap from
+    `update_cmd`, the SquadChips from `_squad_chips`, `U.prod_chips`. Game logic did not move.
+  - Over the corner buttons (`U.plates`): the selection header (`ctx_box`, hidden for a mixed pick) and a row of
+    Launch / "N PICKED ✕". While placing, `U.place_bar` (hint, Build here, Cancel) takes the wheel's corner.
+  - Tutorial `{"item"}` pointers: the ring sector (or its category), else the producing building on the map, else its
+    wheel sector, else the top chip.
+- Pause > "Wheel: left/right" (`main.toggle_hand`, prefs `wheel`, default left) mirrors the wheel, plates and place
+  bar (`U._place_radial`).
+- `AF_MODE=ctx` shoots each faction's Yard ring, a category, producers' rings, an order-only building and a unit pick.
+- `AF_INPUT=1 AF_SHOT=dir` prints INPUT lines for the swipe (from ALL), a hold-drag that now just pans, real touches on
+  the wheel (hub ATTACK, ALL), a READY structure dragged out of the Yard's ring, and the rest.
+

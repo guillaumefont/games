@@ -7,6 +7,8 @@ const CutscenePlayer := preload("res://scripts/cutscene.gd")
 const Tutor := preload("res://scripts/tutorial.gd")   # in-campaign tutorial: unit cards, lessons, drills
 const Squads := preload("res://scripts/squads.gd")  # squads on the bottom strip
 const GFX := preload("res://scripts/gfx.gd")    # graphics level: Low, Medium, High
+const Radar := preload("res://scripts/radar.gd")
+const Radial := preload("res://scripts/radial.gd")   # the corner wheel and the structure rings  # radar mode: the whole map as icons when zoomed far out
 
 var S: Sim
 var V: View3D
@@ -15,8 +17,9 @@ var A: GameAudio
 var paused := true
 var placing = null  # {type, tx, ty, ldx, ldy}
 var amove := false
-var box_mode := false
 var sw_aim := false
+var rally_aim := false  # RALLY on a structure's ring: the next tap on the map is its rally point
+var jump_aim := false   # JUMP pressed: the next tap is where the Jump Troopers land
 var diff := "normal"
 var sk_fac := "vanguard"
 var sk_enemy := "random"
@@ -31,10 +34,12 @@ var icons_for := ""
 var headless := false
 var cut: CutscenePlayer
 var tut: Tutor
-## Fingers that drag the map. 1 (Guillaume's pick after trying both, 2026-11-14): one-finger drag pans,
-## hold then drag draws a selection box (or faces a formation). 2: two-finger drag pans and a plain
-## one-finger drag draws the box.
-const PAN_FINGERS := 1
+## One finger on open ground drags the map (Guillaume's pick, 2026-11-14). A drag that starts on one of your units is
+## a swipe: every unit the finger passes over is picked (`paint`, Guillaume 2026-11-28: picking part of the army was
+## so hard he played with ALL). No hold gestures: they were hidden, and a hold-drag with units selected gave a formation
+## order instead of a box.
+const BRUSH := 34.0        # a swipe picks units within this many UI units of the finger's path (a fingertip is ~30)
+const BRUSH_RADAR := 18.0  # radar icons sit close together
 
 # input state
 var ptrs := {}
@@ -43,7 +48,7 @@ var keys := {}
 var last_tap := {"id": 0, "t": 0}
 var shown_cr := 0.0
 var panel_t := 0.0
-var mini_t := 0.0
+var rd := Radar.new()            # radar drawing and its squad badges (scripts/radar.gd)
 var preview_slots: Array = []
 var pv_from = null
 var pv_to = null
@@ -65,12 +70,13 @@ func _ready() -> void:
 	var layer := CanvasLayer.new(); add_child(layer)
 	U = UI.new(); U.main = self; layer.add_child(U); U.build()
 	A = GameAudio.new(); add_child(A)
+	A.voice_on = _load_prefs().get("voice", true); U.btn.voice.text = voice_label()
 	cut = CutscenePlayer.new(); cut.main = self; layer.add_child(cut); cut.build(U, V)
 	tut = Tutor.new(); tut.main = self; add_child(tut); tut.build()
 	U.btn.gfx.text = gfx_label()
 	U.set_panel(_load_prefs().get("panel", true))
 	V.panel_px = U.panel_px()
-	U.mode_btn.visible = false  # box selection is a hold-and-drag (or a plain drag with PAN_FINGERS 2)
+	U.left_hand = _load_prefs().get("wheel", "left") == "left"; V.panel_left = U.left_hand; _hand_label()
 	show_start()
 	if not headless and OS.get_environment("AF_SHOT") == "": _boot_splash()
 	if not headless: render_icons("vanguard")
@@ -129,8 +135,8 @@ func toggle_panel() -> void:
 
 func _show_panel(open: bool) -> void:
 	if open == U.panel_open: return
-	var anchor := Vector2(100, V.view_rect().size.y / 2); var w := V.s2w(anchor.x, anchor.y)
-	U.set_panel(open); V.panel_px = U.panel_px()
+	var anchor := V.view_rect().position + Vector2(100, V.view_rect().size.y / 2); var w := V.s2w(anchor.x, anchor.y)
+	U.set_panel(open); V.panel_px = U.panel_px(); _fit_dock()
 	var w2 := V.s2w(anchor.x, anchor.y)  # keep the map still on screen while the view widens
 	V.cam_x += w.x - w2.x; V.cam_y += w.y - w2.y; V.clamp_cam()
 	if U.panel_open: refresh_panel(true)
@@ -184,7 +190,8 @@ func _prod_chips(tm: Dictionary) -> void:
 				if mine.is_empty() and not cur_mine: continue
 				pc.n += mine.size() + (1 if cur_mine else 0)
 				if pc.type == "": pc.cat = cat; pc.type = q.cur if cur_mine else mine[0]; pc.prog = q.prog if cur_mine else 0.0
-		pc.lit = sb != null and (sb.type == bt)
+		pc.lit = U.ring.docked == bt or (U.ring.docked == "" and sb != null and sb.type == bt)
+		pc.loop = tm.get("loop", {}).get(bt, false)
 		if pc.visible: pc.queue_redraw()
 
 ## A producer chip: place a ready building, else select that kind of building (again: the next one of that kind).
@@ -199,7 +206,7 @@ func prod_chip_tap(bt: String) -> void:
 	if S.sel.size() == 1 and own.has(S.sel[0]): i = (own.find(S.sel[0]) + 1) % own.size()
 	var b: Ent = own[i]
 	S.set_sel([b])
-	if not V.on_screen(b.x, b.y) or own.size() > 1: V.center_on(b.x, b.y)
+	if not V.on_screen(b.x, b.y, -40): V.center_on(b.x, b.y)   # the map moves only to bring an off-screen one into view
 	tut.ev("chip", bt)
 
 ## Hold a unit button: queue five of it.
@@ -249,6 +256,35 @@ func squad_tap(n: int) -> void:
 		var on := units.any(func(e): return V.on_screen(e.x, e.y))
 		if not on: V.center_on(units[0].x, units[0].y)
 	if n > 0: tut.ev("group_recall", n - 1)
+	elif n == 0: tut.ev("all_army")
+
+## Radar: a squad badge was tapped. While the selection is made of whole squads (picked on the radar or the strip),
+## the tap adds that squad, or drops it if it is already in; otherwise the squad alone is selected. Squads picked
+## together this way keep their numbers when they get an order (`_squad_order` skips "multi").
+func radar_badge(n: int) -> void:
+	var mem := sq.members(S, n).filter(func(e): return e.intun <= 0)
+	if mem.is_empty(): return
+	var cur: Array = S.sel.filter(func(e): return e.kind == "u") if sel_src in ["sq", "multi"] else []
+	if cur.size() and mem.all(func(e): return e.sel): cur = cur.filter(func(e): return not mem.has(e))
+	else:
+		for e in mem:
+			if not cur.has(e): cur.append(e)
+	S.set_sel(cur)
+	sel_src = "sq" if sq.matching(S, cur) > 0 else ("multi" if cur.size() else ""); sel_set = cur.duplicate()
+	sfx("click"); buzz(8); _squad_chips(); update_cmd()
+
+## Radar: a squad badge dragged and let go: that squad alone gets the order there; the selection is left as it was.
+func radar_send(n: int, p: Vector2) -> void:
+	var mem := sq.members(S, n).filter(func(e): return e.intun <= 0)
+	if mem.is_empty() or not _in_view(p): return
+	var w := V.s2w(p.x, p.y)
+	var hit := pick(p.x, p.y, w.x, w.y)
+	if hit != null and hit.team == 0: hit = null
+	var keep_src := sel_src; var keep_set := sel_set; var keep := S.sel.duplicate()
+	sel_src = "multi"   # the squad keeps its number and nobody else's changes
+	command(hit, w.x, w.y, mem)
+	sel_src = keep_src; sel_set = keep_set
+	if S.sel != keep: S.set_sel(keep.filter(func(e): return e.alive))
 
 ## The selection is a squad and fresh units wait: JOIN sends them to it.
 func join_btn() -> void:
@@ -273,7 +309,7 @@ func type_btn(t: String) -> void:
 
 ## Units of a selection that just got an order become (or stay) a squad.
 func _squad_order(units: Array) -> void:
-	if sel_src == "all": return
+	if sel_src == "all" or sel_src == "multi": return   # squads picked together on the radar keep their numbers
 	var before := sq.matching(S, units)
 	var n := sq.formed(S, units)
 	if n == -1:
@@ -289,7 +325,8 @@ func _squad_chips() -> void:
 		var b = U.btn["sq%d" % n]
 		var st := sq.status(S, n) if sq.find(n) != null else {}
 		b.visible = not st.is_empty()
-		b.set_state(st, lit == n)
+		var all_in := sel_src == "multi" and not st.is_empty() and sq.members(S, n).all(func(e): return e.sel)
+		b.set_state(st, lit == n or all_in)
 	var all := S.ents.filter(func(e): return Squads.eligible(e) and not e.d.eng)
 	U.btn.sq_all.visible = all.size() > 0
 	U.btn.sq_all.set_state({"n": all.size()}, sel_src == "all" and S.sel.size() == all.size())
@@ -297,17 +334,25 @@ func _squad_chips() -> void:
 	U.btn.sq_new.visible = fr.size() > 0
 	U.btn.sq_new.set_state({"n": fr.size()}, sel_src == "new" and S.sel.size() == fr.size())
 
+## LOOP for a kind of producer: it repeats its queue.
+func toggle_loop(bt: String) -> void:
+	if prod_cats(bt).is_empty(): return
+	var lp: Dictionary = S.teams[0].get("loop", {}); S.teams[0].loop = lp
+	lp[bt] = not lp.get(bt, false)
+	toast(("Loop on: the %s repeats its queue" if lp[bt] else "Loop off: the %s stops after its queue") % D.BLD[bt].name)
+	sfx("click"); refresh_panel(true); update_cmd()
+
+## Structures that send what they make to a rally point.
+func _rallies(b: Ent) -> bool:
+	return b.d.get("door", false) or b.d.get("yard", false) or b.d.get("pad", false) or b.type == "mast"
+
 ## A short vibration on phones to confirm an order or a selection.
 func buzz(ms: int) -> void:
 	if OS.has_feature("mobile"): Input.vibrate_handheld(ms)
 
-# ---------------- enlarged minimap ----------------
-func toggle_big_map() -> void:
-	U.big_map.visible = not U.big_map.visible
-	U.set_on(U.btn.map, U.big_map.visible); sfx("click")
-
 ## While the panel is hidden its button lights up when a building is ready to place.
 func _panel_alert() -> void:
+	return   # no side panel to call out any more: the wheel hub says READY (radial controls, 2026-11-28)
 	var ready: bool = not U.panel_open and S.teams.size() > 0 and S.teams[0].prod.bld.ready
 	U.set_on(U.btn.panel, ready)
 	if not U.panel_open:
@@ -320,6 +365,11 @@ func toast(msg: String, kind := "") -> void:
 
 func radio(who: String, line: String, warn := false) -> void:
 	U.radio(who, line, warn)
+
+## The announcer (scripts/voice.gd): a spoken line for an event of the player's side. x, y: where it happens.
+func say(key: String, x = null, y = null) -> void:
+	if S == null or headless: return
+	A.say(key, Vector2(x, y) if x != null else null)
 
 func sfx(n: String, x = null, y = null) -> void:
 	if S == null or paused and n != "click": return
@@ -360,6 +410,7 @@ func end_game(win: bool) -> void:
 	U.set_debrief(M.get("debrief", {}).get("win" if win else "loss", []) if M else [])
 	U.radio_q.clear()
 	tut.stop()
+	A.say("won" if win else "lost")
 	if M and win: camp_save(M.camp, M.idx)
 	var last: bool = M != null and M.idx == D.camp(M.camp).missions.size() - 1
 	var sequel := _sequel(M.camp) if M else ""
@@ -515,14 +566,14 @@ func start_cutscene(id: String, done: Callable) -> void:
 	_cine_mark(id)
 	var sc := Cutscenes.scene(id)
 	var M: Dictionary = D.camp(sc.camp).missions[sc.map]
-	placing = null; amove = false; box_mode = false; sw_aim = false; gest = null; ptrs.clear()
+	placing = null; amove = false; sw_aim = false; jump_aim = false; gest = null; ptrs.clear()
 	U.show_overlay(""); U.hud.visible = false; U.panel.visible = false
 	S.new_game("normal", {"mission": M, "level": camp_level(), "cine": true, "bare": sc.get("bare", false)})
 	V.build_world(); V.panel_px = 0.0
 	S.update_vision()
 	paused = false; A.set_paused(false)
 	cut.start(sc, Cutscenes.setup(S, sc), func():
-		U.hud.visible = true; U.panel.visible = U.panel_open; V.panel_px = U.panel_px()
+		U.hud.visible = true; V.panel_px = U.panel_px()
 		paused = true
 		done.call())
 	A.music_start()
@@ -555,7 +606,7 @@ func play(opt: Dictionary) -> void:
 	A.set_paused(false)
 
 func new_game(d: String, opt: Dictionary) -> void:
-	placing = null; amove = false; box_mode = false; sw_aim = false; gest = null; ptrs.clear()
+	placing = null; amove = false; sw_aim = false; jump_aim = false; gest = null; ptrs.clear()
 	sq.reset(); sel_src = ""; sel_set = []; sq_full_t = -99.0; obj_t = OBJ_SHOW; obj_gi = -1
 	S.new_game(d, opt)
 	diff = S.diff
@@ -569,8 +620,9 @@ func new_game(d: String, opt: Dictionary) -> void:
 	tut.start(S.mission)
 	if S.mission: toast(S.mission.title, "gold")
 	else:
-		toast("Two fingers move the map · drag one finger to box-select" if PAN_FINGERS == 2 else "Drag to move the map · hold, then drag to box-select", "gold")
+		toast("Drag to move the map · swipe across your units to pick them", "gold")
 		get_tree().create_timer(3.5).timeout.connect(func(): if S.time < 20 and not S.over: toast(("Grow a Garden beside the aurite: it earns, and it hatches your army" if S.lacks(0, "power") else "Build a " + D.BLD[S.tr_t(0, "power")].name + ", then a " + D.BLD[D.sub(S.teams[0].fac, "refinery")].name), "gold"))
+	A.voice_start(S.teams[0].fac)
 	A.music_start()
 
 func open_menu() -> void:
@@ -588,6 +640,15 @@ func quit_to_menu() -> void:
 
 func toggle_sound() -> void:
 	A.muted = not A.muted; U.btn.sound.text = "SOUND: " + ("OFF" if A.muted else "ON")
+
+func voice_label() -> String:
+	return "VOICE: " + ("ON" if A.voice_on else "OFF")
+
+## Pause menu: the announcer on or off, saved in prefs.
+func toggle_voice() -> void:
+	A.voice_on = not A.voice_on; U.btn.voice.text = voice_label()
+	if not A.voice_on: A.voice.stop()
+	var p := _load_prefs(); p.voice = A.voice_on; _save_prefs(p)
 
 func gfx_label() -> String:
 	return "GRAPHICS: " + GFX.NAMES[GFX.level].to_upper()
@@ -657,9 +718,7 @@ func show_ctx() -> void:
 		refresh_panel(true)
 	_ctx_head(key, b, units, sel)
 	# a hidden panel peeks out while the selection has something in it to use
-	var want: bool = (key.begins_with("b") or (b != null and b.type == "hq" and b.team == 0)) or (key == "u" and U.btn.fuse.visible)
-	if want and not U.panel_open and placing == null: peek = true; _show_panel(true)
-	elif peek and not want: peek = false; _show_panel(false)
+	U.ctx_box.visible = sel.size() > 0 and not U.type_btns.any(func(t): return t.visible)
 
 ## The panel header: what is selected, its health and one line about it.
 func _ctx_head(key: String, b: Ent, units: Array, sel: Array) -> void:
@@ -699,6 +758,9 @@ func _ctx_head(key: String, b: Ent, units: Array, sel: Array) -> void:
 			var n := 0
 			for c in cats: n += S.teams[0].prod[c].queue.filter(func(t): return S.unit_from(0, t) == b.type).size() + (1 if S.teams[0].prod[c].cur != "" and S.unit_from(0, S.teams[0].prod[c].cur) == b.type else 0)
 			if n > 0: sub = "%d in queue · %s" % [n, sub]
+			if S.teams[0].get("loop", {}).get(b.type, false): sub = "LOOP · " + sub
+			var head: Array = cats.map(func(c): return S.teams[0].prod[c]).filter(func(q): return q.cur == "" and q.queue.size() > 0 and S.unit_from(0, q.queue[0]) == b.type)
+			if head.any(func(q): return S.cap_full(0, q.queue[0])): sub = "UNIT CAP FULL · " + sub
 	if U.ctx_kick.text != kick: U.ctx_kick.text = kick
 	if U.ctx_name.text != nm:
 		U.ctx_name.text = nm; U.ctx_name.add_theme_font_size_override("font_size", 15 if nm.length() <= 15 else (13 if nm.length() <= 18 else 11))
@@ -802,13 +864,11 @@ func hud_tick(dt: float) -> void:
 			obj_t -= dt
 			if obj_t <= 0: _obj_vis()
 	panel_t -= dt
-	if panel_t <= 0: panel_t = .12; refresh_panel(); _upg_btn()
-	mini_t -= dt
-	if mini_t <= 0: mini_t = .15; render_mini()
+	if panel_t <= 0: panel_t = .12; refresh_panel(); _upg_btn(); _unit_btns()
 
 # ---------------- placement ----------------
 func start_placing(type: String) -> void:
-	var d: Dictionary = D.BLD[type]; var c := V.s2w(V.view_rect().size.x / 2, V.view_rect().size.y / 2)
+	var d: Dictionary = D.BLD[type]; var vc := V.view_rect().get_center(); var c := V.s2w(vc.x, vc.y)
 	var q: Dictionary = S.teams[0].prod.bld
 	if d.kit and not q.left: q.left = d.kit
 	placing = {"type": type, "tx": int(round(c.x / T - d.w / 2.0)), "ty": int(round(c.y / T - d.h / 2.0)), "ldx": 0, "ldy": 0}
@@ -819,7 +879,7 @@ func start_placing(type: String) -> void:
 				var dd: float = (x - placing.tx) * (x - placing.tx) + (y - placing.ty) * (y - placing.ty)
 				if dd < bd: bd = dd; best = Vector2i(x, y)
 	if best != null: placing.tx = best.x; placing.ty = best.y
-	U.place_bar.visible = true; U.cmd_row.visible = false; place_hint()
+	U.place_bar.visible = true; place_hint(); _fit_dock()
 	tut.ev("placing")
 
 ## Drag a ready building out of the menu: it follows the finger, drawn GHOST_LIFT above it so the
@@ -846,11 +906,9 @@ func drag_build_end(p: Vector2) -> void:
 func place_hint() -> void:
 	var q: Dictionary = S.teams[0].prod.bld
 	U.place_hint.text = ("Barrier: %d left · tap it to build" % q.left) if (placing != null and D.BLD[placing.type].kit) else "Drag to position · tap it to build"
-	U.place_bar.reset_size()
-	U.place_bar.offset_left = -U.place_bar.size.x / 2; U.place_bar.offset_right = U.place_bar.size.x / 2
 
 func end_placing() -> void:
-	placing = null; U.place_bar.visible = false; U.cmd_row.visible = true
+	placing = null; U.place_bar.visible = false; _fit_dock()
 
 func confirm_place() -> void:
 	if placing == null: return
@@ -865,6 +923,7 @@ func confirm_place() -> void:
 		else: toast("Can't build there. Stay close to your base, off rock, water and aurite.", "warn")
 		return
 	var b := S.add_building(0, placing.type, placing.tx, placing.ty)
+	S.clear_footprint(b)
 	tut.ev("made", placing.type)
 	for k in 8: S.parts.append({"k": "smoke", "x": b.tx * T + randf() * b.w * T, "y": (b.ty + b.h) * T - 4, "vx": (randf() - .5) * 30, "vy": -randf() * 10, "life": .8, "max": .8, "s": 5.0, "c": Color8(150, 140, 120)})
 	sfx("place")
@@ -883,9 +942,14 @@ func confirm_place() -> void:
 	end_placing(); refresh_panel(true)
 
 # ---------------- commands ----------------
-func toggle_formation() -> void:
-	S.formation = not S.formation; sfx("click"); update_cmd()
-	toast("Formation moves on" if S.formation else "Formation off: units go straight to the spot")
+## Pause menu: which side the buttons go (the other thumb keeps the map). Remembered between games.
+func toggle_hand() -> void:
+	U.left_hand = not U.left_hand; V.panel_left = U.left_hand
+	U._place_hud(); V.panel_px = U.panel_px(); _hand_label(); sfx("click")
+	var p := _load_prefs(); p.wheel = "left" if U.left_hand else "right"; _save_prefs(p)
+
+func _hand_label() -> void:
+	U.btn.hand.text = ("Wheel: left" if U.left_hand else "Wheel: right").to_upper()
 
 func cmd_btn(k: String) -> void:
 	match k:
@@ -900,6 +964,50 @@ func cmd_btn(k: String) -> void:
 					u.path = []; u.order = "none"; u.target = null; u.guard = Vector2(u.x, u.y); u.face = null
 					if u.d.harv: u.hs = "idle"
 		"desel": S.set_sel([])
+		"hold", "nofire":
+			var us := _my_units().filter(func(u): return u.d.dmg > 0)
+			if us.is_empty(): return
+			var on: bool = not us.all(func(u): return u.get(k))
+			for u in us:
+				u.set(k, on)
+				if on and k == "hold": u.guard = Vector2(u.x, u.y)
+				if on and k == "nofire" and u.auto: u.target = null; u.auto = false
+			toast(("Holding ground: they fight only what is in reach" if on else "Free to chase again") if k == "hold" else ("Holding fire" if on else "Weapons free"))
+			sfx("click"); update_cmd()
+		"scatter":
+			var us := _my_units()
+			if us.is_empty(): return
+			var c := Vector2()
+			for u in us: c += Vector2(u.x, u.y)
+			c /= us.size()
+			for u in us:
+				var dv := Vector2(u.x, u.y) - c
+				if dv.length() < 4: dv = Vector2.from_angle(randf() * TAU)
+				var to: Vector2 = Vector2(u.x, u.y) + dv.normalized().rotated(randf_range(-0.4, 0.4)) * T * randf_range(2.5, 3.5)
+				S.group_move([u], clampf(to.x, T, D.WW - T), clampf(to.y, T, D.WH - T), "move")
+			sfx("ack"); buzz(12); update_cmd()
+		"home":
+			var us := _my_units()
+			var hq := S.find_hq(0)
+			if us.is_empty() or hq == null: return
+			var to: Vector2 = hq.rally if hq.rally != null else Vector2(hq.x, hq.y + T * 3)
+			S.group_move(us, to.x, to.y, "move"); ring(to.x, to.y, Color("7fd68e"))
+			sfx("ack"); buzz(12); update_cmd()
+		"loop":
+			var b: Ent = S.sel[0] if S.sel.size() else null
+			if b == null or b.kind != "b" or b.team != 0 or prod_cats(b.type).is_empty(): return
+			toggle_loop(b.type)
+		"jump":
+			jump_aim = not jump_aim; amove = false; sfx("click"); update_cmd()
+		"rally":
+			rally_aim = not rally_aim; sfx("click"); update_cmd()
+		"strip":
+			var us := _my_units().filter(func(u): return u.d.get("scrap", false))
+			if us.is_empty(): return
+			var on: bool = not us.all(func(u): return u.strip)
+			for u in us: u.strip = on
+			toast("Strip every wreck for aurite" if on else "Revive wrecks that still hold together")
+			sfx("click"); update_cmd()
 		"fuse":
 			var ids := S.sel.map(func(e): return e.id)
 			var knot = S.fuse(0, S.sel)
@@ -947,16 +1055,18 @@ func _squad_cmd(units: Array) -> void:
 		b.visible = order.size() > 1 and i < order.size()
 		if b.visible:
 			var t: String = order[i]
-			b.set_meta("type", t); b.text = "%s %d" % [String(D.UN[t].name).get_slice(" ", String(D.UN[t].name).get_slice_count(" ") - 1).to_upper(), by[t]]
+			b.set_meta("type", t); b.text = "%d %s" % [by[t], String(D.UN[t].name).get_slice(" ", String(D.UN[t].name).get_slice_count(" ") - 1).to_upper()]   # count first: a long name clips, the count stays
 
-func toggle_mode() -> void:
-	box_mode = not box_mode; update_cmd(); sfx("click")
+func _my_units() -> Array:
+	return S.sel.filter(func(e): return e.alive and e.kind == "u" and e.team == 0)
 
 func update_cmd() -> void:
 	if U == null: return
 	var units: Array = S.sel.filter(func(e): return e.kind == "u")
 	var combat := units.filter(func(u): return u.d.dmg > 0)
 	U.btn.amove.visible = combat.size() > 0; U.btn.stop.visible = units.size() > 0; U.btn.desel.visible = S.sel.size() > 0
+	var dt := ("%d PICKED" % units.size()) if units.size() > 1 else ""
+	if U.btn.desel.text != dt: U.btn.desel.text = dt; U.restyle(U.btn.desel)
 	var swb: Ent = null
 	for e in S.ents:
 		if e.alive and e.team == 0 and e.kind == "b" and e.rdy: swb = e; break
@@ -966,18 +1076,47 @@ func update_cmd() -> void:
 	U.btn.repair.visible = sb != null; U.btn.sell.visible = sb != null and sb.type != "hq"
 	if sb: U.set_on(U.btn.repair, sb.repairing)
 	_upg_btn()
+	if sb == null or not _rallies(sb): rally_aim = false
+	U.btn.rally.visible = sb != null and _rallies(sb)
+	U.set_on(U.btn.rally, rally_aim)
+	U.btn.loop.visible = sb != null and not prod_cats(sb.type).is_empty()
+	if U.btn.loop.visible: U.set_on(U.btn.loop, S.teams[0].get("loop", {}).get(sb.type, false))
 	U.btn.muster.visible = sb != null and sb.d.get("muster", 0) > 0 and not S.teams[0].get("mustered", false)
 	U.btn.fuse.visible = units.filter(func(u): return u.team == 0 and u.d.fuse != "").size() >= D.HUM.fuse
+	_unit_btns()
 	U.set_on(U.btn.amove, amove)
-	U.set_on(U.btn.form, S.formation); U.btn.form.text = "FORMATION " + ("ON" if S.formation else "OFF")
 	_squad_cmd(units)
-	U.update_mode(box_mode)
-	# a building's line is in the panel header; the row by the squads only counts units
-	var mine := S.sel.filter(func(e): return e.kind == "u")
-	U.selinfo.visible = mine.size() > 0
-	if mine.size() == 1: U.selinfo.text = sel_line(mine[0], true)
-	elif mine.size() > 1: U.selinfo.text = "%d units" % mine.size()
 	show_ctx()
+	_fit_dock()
+
+## A hidden panel folds down to the dock, and goes away while the dock has nothing to show.
+func _fit_dock() -> void:
+	U.panel.visible = false
+	var show: bool = placing == null
+	U.wheel.visible = show; U.plates.visible = show
+
+## Unit orders in the panel: stances for every army (Hold ground, Hold fire), Scatter, To base, then each army's own
+## (Jump for Jump Troopers, Strip for Scrappers, Fuse for Thralls). A stance lights while every unit that fights has it.
+func _unit_btns() -> void:
+	var us := _my_units()
+	var fighters := us.filter(func(u): return u.d.dmg > 0)
+	for k in ["hold", "nofire"]:
+		U.btn[k].visible = fighters.size() > 0
+		U.set_on(U.btn[k], fighters.size() > 0 and fighters.all(func(u): return u.get(k)))
+	U.btn.scatter.visible = us.size() > 0
+	U.btn.home.visible = us.size() > 0 and S.find_hq(0) != null
+	var jumpers := us.filter(func(u): return u.d.jump > 0)
+	U.btn.jump.visible = jumpers.size() > 0
+	if jumpers.size():
+		var wait: float = jumpers.map(func(u): return u.jump_t - S.time).min()
+		var cap := "JUMP" if wait <= 0 else "JUMP %ds" % ceili(wait)
+		if U.btn.jump.cap != cap: U.btn.jump.cap = cap; U.btn.jump.queue_redraw()
+		U.btn.jump.modulate.a = 1.0 if wait <= 0 else 0.55
+	if jump_aim and jumpers.is_empty(): jump_aim = false
+	U.set_on(U.btn.jump, jump_aim)
+	var scr := us.filter(func(u): return u.d.get("scrap", false))
+	U.btn.strip.visible = scr.size() > 0
+	U.set_on(U.btn.strip, scr.size() > 0 and scr.all(func(u): return u.strip))
 
 ## One line about a selected unit or building: what it does, or what is wrong with it. full: with its name first.
 func sel_line(e: Ent, full := false) -> String:
@@ -988,7 +1127,7 @@ func sel_line(e: Ent, full := false) -> String:
 		if e.team == 0 and not S.upg_def(e).is_empty():
 			var u := S.upg_def(e)
 			t = (("%d Pods · " % e.pods) if d.grow else "") + ("upgrading: " if e.upg >= 0 else "upgrade %d: " % u.cost) + u.say
-		else: t = "tap the map to set a rally point" if (d.get("door", false) or d.get("yard", false) or d.get("pad", false) or e.type == "mast") else ("park vehicles beside it" if e.type == "repair" else "")
+		else: t = "RALLY on its ring sets where units gather" if (d.get("door", false) or d.get("yard", false) or d.get("pad", false) or e.type == "mast") else ("park vehicles beside it" if e.type == "repair" else "")
 		if d.grow and S.upg_def(e).is_empty(): t = "%d Pods · sings to the field around it" % e.pods
 		elif d.thorn > 0: nm = "Thornglass"; t = "cuts infantry that touch it"
 		elif e.dark: t = "NO SIGNAL: build a Signal Mast near it"
@@ -1027,7 +1166,9 @@ func pick(sx: float, sy: float, wx: float, wy: float) -> Ent:
 		if p.z < 0: continue
 		var q := V.w2s(e.x + T, e.y, h); var o := V.w2s(e.x, e.y, h); var ppt: float = abs(q.x - o.x)
 		# generous: a fingertip is about 30 UI units wide, small infantry far less
-		var rad: float = max(32.0, e.r / T * ppt * 1.8); var dd := Vector2(p.x - sx, p.y - sy).length()
+		var rad: float = max(32.0, e.r / T * ppt * 1.8)
+		if V.radar_on: rad = 14.0 if e.team == 0 else 20.0   # icons sit close together: tapping near your own should still order
+		var dd := Vector2(p.x - sx, p.y - sy).length()
 		if dd < rad and dd < bd: bd = dd; best = e
 	if best: return best
 	var rr := V.ray(sx, sy); var ro: Vector3 = rr[0]; var rn: Vector3 = rr[1]
@@ -1058,7 +1199,25 @@ func tap(sx: float, sy: float, right: bool) -> void:
 			placing.tx = int(round(wx / T - d.w / 2.0)); placing.ty = int(round(wy / T - d.h / 2.0))
 		return
 	var hit := pick(sx, sy, wx, wy)
+	if V.radar_k() >= 0.5 and not right:
+		# a badge, unless the tap lands right on an enemy icon (badges sit where the fighting is)
+		var n := rd.badge_at(Vector2(sx, sy))
+		if n > 0 and hit != null and hit.team != 0:
+			var hp3 := V.w2s(hit.x, hit.y, S.h_at(hit.x, hit.y))
+			if Vector2(hp3.x, hp3.y).distance_to(Vector2(sx, sy)) < 10: n = 0
+		if n > 0: radar_badge(n); return
+	if U.ring.docked != "" and not right:   # a tap outside a shortcut's menu closes it; on one of your structures it
+		U.ring.toggle_dock(U.ring.docked)   # goes on to select it (its own half ring opens), else it does nothing more
+		if hit == null or hit.team != 0 or hit.kind != "b": return
 	var sel_u: Array = S.sel.filter(func(e): return e.kind == "u")
+	if jump_aim and not right:
+		jump_aim = false
+		var n := 0
+		for u in sel_u:
+			if S.jump_to(u, wx, wy): n += 1
+		if n > 0: ring(wx, wy, Color("7fd68e")); sfx("ack"); buzz(12); tut.ev("jump")
+		else: toast("Jets still cooling down", "warn")
+		update_cmd(); return
 	if sw_aim and not right:
 		var b: Ent = null
 		for e in S.ents:
@@ -1084,7 +1243,7 @@ func tap(sx: float, sy: float, right: bool) -> void:
 			if last_tap.id == hit.id and now - last_tap.t < 380:
 				# double-tap / double-click: every unit of that type on screen
 				var same := S.ents.filter(func(e): return e.alive and e.kind == "u" and e.team == 0 and e.type == hit.type and V.on_screen(e.x, e.y))
-				S.set_sel(same); last_tap.id = 0
+				sel_src = ""; S.set_sel(same); last_tap.id = 0
 				if same.size() > 1: toast("%d × %s" % [same.size(), hit.d.name])
 				tut.ev("dbl")
 			else:
@@ -1095,9 +1254,11 @@ func tap(sx: float, sy: float, right: bool) -> void:
 		sfx("click"); return
 	if sel_u.size():
 		command(hit, wx, wy, sel_u); return
+	# a tap outside a structure's ring closes it (Guillaume 2026-11-28); its rally point is set through RALLY on the ring
 	var sb: Ent = S.sel[0] if S.sel.size() else null
-	if sb and sb.kind == "b" and (sb.d.get("door", false) or sb.d.get("yard", false) or sb.d.get("pad", false) or sb.type == "mast"):
-		sb.rally = Vector2(wx, wy); ring(wx, wy, Color("7fd68e")); sfx("click"); tut.ev("rally"); return
+	if rally_aim and sb and sb.kind == "b" and _rallies(sb):
+		rally_aim = false; sb.rally = Vector2(wx, wy); ring(wx, wy, Color("7fd68e")); sfx("click"); tut.ev("rally"); update_cmd(); return
+	rally_aim = false
 	S.set_sel([])
 
 func command(hit: Ent, wx: float, wy: float, units: Array, face = null, width := 0.0) -> void:
@@ -1111,7 +1272,7 @@ func command(hit: Ent, wx: float, wy: float, units: Array, face = null, width :=
 	if wk != null:
 		# Scrappers sent to a wreck: rebuild it while it holds together, otherwise strip it for aurite
 		S.scrap_order(scr, wk); ring(wk.x, wk.y, Color("f0b93f")); sfx("click")
-		toast("Reviving the " + D.UN[wk.type].name if wk.intact >= D.WRECK.revive else "Stripping the wreck")
+		toast("Reviving the " + D.UN[wk.type].name if (wk.intact >= D.WRECK.revive and not scr.all(func(u): return u.strip)) else "Stripping the wreck")
 		units = units.filter(func(u): return not u.d.scrap)
 		if units.is_empty(): update_cmd(); return
 		combat = units.filter(func(u): return u.d.dmg > 0); harvs = units.filter(func(u): return u.d.harv); others = others.filter(func(u): return not u.d.scrap)
@@ -1134,8 +1295,27 @@ func box_select(x0: float, y0: float, x1: float, y1: float) -> void:
 	var us := _box_units(Vector2(x0, y0), Vector2(x1, y1))
 	var cb := us.filter(func(u): return not u.d.harv)
 	if cb.size(): us = cb
+	sel_src = ""   # part of ALL or of a squad, picked by hand: its next order makes it a squad
 	S.set_sel(us)
 	if us.size(): sfx("click"); buzz(8); tut.ev("box"); tut.ev("select", us)
+
+## A swipe that started on one of your units: every unit of yours within BRUSH of the finger's path from a to b is
+## added to the pick, and the selection follows live (harvesters only when nothing else was swept).
+func _paint(a: Vector2, b: Vector2) -> void:
+	V.update_cam()
+	var rad := BRUSH_RADAR if V.radar_on else BRUSH
+	var grew := false
+	for e in S.ents:
+		if not e.alive or e.kind != "u" or e.team != 0 or e.captive or e.intun > 0 or gest.picked.has(e.id): continue
+		var p3 := V.w2s(e.x, e.y, S.h_at(e.x, e.y) + (D.ALT if e.d.air else 0.0) + (0.0 if V.radar_on else D.UH[e.type] * .45))
+		if p3.z < 0: continue
+		var q := Geometry2D.get_closest_point_to_segment(Vector2(p3.x, p3.y), a, b)
+		if q.distance_to(Vector2(p3.x, p3.y)) < rad: gest.picked[e.id] = e; grew = true
+	if not grew: return
+	var us: Array = gest.picked.values().filter(func(u): return u.alive)
+	var cb := us.filter(func(u): return not u.d.harv)
+	if cb.size(): us = cb
+	sel_src = ""; S.set_sel(us); buzz(4)
 
 func _box_units(a: Vector2, b: Vector2) -> Array:
 	V.update_cam()
@@ -1175,6 +1355,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 		if ev.pressed and ev.keycode == KEY_ESCAPE:
 			if placing != null: end_placing()
 			elif amove: amove = false; update_cmd()
+			elif rally_aim: rally_aim = false; update_cmd()
 			else: S.set_sel([])
 
 func _zoom_at(p: Vector2, f: float) -> void:
@@ -1195,7 +1376,14 @@ func _down(id: int, p: Vector2, mouse: bool, button: int) -> void:
 		_clear_preview(); return
 	if ptrs.size() > 2: return
 	gest = {"mode": "pending", "s": p, "e": p, "l": p, "mouse": mouse, "btn": button, "t0": Time.get_ticks_msec()}
+	if V.radar_k() >= 0.5 and placing == null and (not mouse or button == MOUSE_BUTTON_LEFT):
+		var n := rd.badge_at(p)
+		if n > 0: gest.mode = "bpending"; gest.n = n; return
 	if mouse and (button == MOUSE_BUTTON_MIDDLE or button == MOUSE_BUTTON_RIGHT): gest.mode = "rpending"
+	elif not mouse and placing == null:
+		# a finger that lands on one of your units swipes them up if it moves; elsewhere it drags the map
+		var w := V.s2w(p.x, p.y); var h := pick(p.x, p.y, w.x, w.y)
+		gest.own = h != null and h.team == 0 and h.kind == "u"
 
 func _sel_movers() -> Array:
 	return S.sel.filter(func(e): return e.kind == "u" and not e.d.harv)
@@ -1224,22 +1412,23 @@ func _move(id: int, p: Vector2) -> void:
 		if gest.mouse: gest.mode = "box"
 		elif placing != null:
 			gest.mode = "ghost"; gest.g0 = Vector2(placing.tx, placing.ty); gest.w0 = V.s2w(gest.s.x, gest.s.y)
-		elif box_mode or PAN_FINGERS == 2: gest.mode = "box"
+		elif gest.get("own", false):
+			gest.mode = "paint"; gest.picked = {}; gest.trail = [gest.s]; _paint(gest.s, gest.s)
+		elif V.radar_k() >= 0.5: gest.mode = "box"   # radar: nothing to scroll, one finger boxes
 		else: gest.mode = "pan"
+	elif gest.mode == "bpending" and moved: gest.mode = "bdrag"
 	elif gest.mode == "rpending" and moved:
 		gest.mode = "face" if (gest.btn == MOUSE_BUTTON_RIGHT and _sel_movers().size() and placing == null) else "pan"
 		if gest.mode == "face": gest.from = V.s2w(gest.s.x, gest.s.y)
-	elif gest.mode == "lp" and moved:
-		# hold then drag: a box, unless units are selected and the hold began on open ground, which
-		# sets a formation's facing; starting on one of your units always boxes
-		if _sel_movers().size() and placing == null and not gest.get("own", false):
-			gest.mode = "face"; gest.from = V.s2w(gest.s.x, gest.s.y)
-		else: gest.mode = "box"
 	match gest.mode:
 		"pan":
 			var a := V.s2w(gest.l.x, gest.l.y); var b := V.s2w(p.x, p.y)
 			V.cam_x += a.x - b.x; V.cam_y += a.y - b.y; V.clamp_cam()
-		"box": gest.e = p
+		"box", "bdrag": gest.e = p
+		"paint":
+			_paint(gest.l, p); gest.e = p
+			if gest.trail.back().distance_to(p) > 6: gest.trail.append(p)
+			if gest.trail.size() > 48: gest.trail.pop_front()
 		"ghost":
 			# the building moves with the finger from where it was, so it can be dragged from below without hiding it
 			var dw: Vector2 = (V.s2w(p.x, p.y) - gest.w0) / T
@@ -1283,18 +1472,20 @@ func _up(id: int, p: Vector2, cancel: bool) -> void:
 		return
 	if cancel: gest = null; _clear_preview(); return
 	match gest.mode:
-		"pending": tap(p.x, p.y, false)
+		"pending", "bpending": tap(p.x, p.y, false)
+		"bdrag": radar_send(gest.n, p)
 		"rpending":
 			if placing != null: end_placing()
 			elif gest.btn == MOUSE_BUTTON_RIGHT: tap(p.x, p.y, true)
-		"lp": S.set_sel([])
+		"paint":
+			_paint(gest.l, p)
+			if S.sel.size(): sfx("click"); buzz(8); tut.ev("box"); tut.ev("select", S.sel)
 		"box":
 			var sz: Vector2 = (gest.e - gest.s).abs()
 			if not gest.mouse and _box_units(gest.s, gest.e).is_empty():
 				# an empty box from a finger keeps the selection; a short one was a shaky tap
 				if sz.x < 48 and sz.y < 48: tap(gest.s.x, gest.s.y, false)
 			else: box_select(gest.s.x, gest.s.y, gest.e.x, gest.e.y)
-			if box_mode and not gest.mouse: box_mode = false; update_cmd()
 		"face":
 			var fp = _face_params()
 			var units := S.sel.filter(func(e): return e.kind == "u")
@@ -1303,13 +1494,6 @@ func _up(id: int, p: Vector2, cancel: bool) -> void:
 				var mid: Vector2 = (fp.from + fp.to) / 2
 				command(null, mid.x, mid.y, units, fp.ang, fp.width)
 	gest = null; _clear_preview()
-
-func _check_long_press() -> void:
-	if gest != null and gest.mode == "pending" and not gest.mouse and placing == null and Time.get_ticks_msec() - gest.t0 > 450:
-		gest.mode = "lp"
-		var w := V.s2w(gest.s.x, gest.s.y); var h := pick(gest.s.x, gest.s.y, w.x, w.y)
-		gest.own = h != null and h.team == 0 and h.kind == "u"
-		Input.vibrate_handheld(15)
 
 func key_pan(dt: float) -> void:
 	var s := 700.0 / V.cam_z * dt; var mv := false
@@ -1345,9 +1529,17 @@ func _draw_hum(c: Control) -> void:
 
 # ---------------- HUD drawing ----------------
 func draw_hud(c: Control) -> void:
-	if S.teams.is_empty() or U.overlays.start.visible: return
+	if S.teams.is_empty() or U.overlays.start.visible:
+		U.radar_tint.visible = false; return
 	var f: Font = U.f_disp
+	var rk := V.radar_k()
+	U.radar_tint.visible = rk > 0.0
+	if rk > 0.0: (U.radar_tint.material as ShaderMaterial).set_shader_parameter("k", rk)
+	rd.drag_n = gest.n if gest != null and gest.mode == "bdrag" else 0
+	if rd.drag_n: rd.drag_p = gest.e
+	rd.draw(c, self, rk)
 	for e in S.ents:
+		if V.radar_on: break   # radar: icons and badges instead of health bars
 		if not e.alive or not (e.sel or e.hit_t > 0 or (e.sh_max > 0 and e.sh < e.sh_max) or (e.kind == "b" and (e.repairing or (e.upg >= 0 and e.team == 0)))): continue
 		if e.team != 0 and not S.visible_to_player(e): continue
 		var is_b: bool = e.kind == "b"
@@ -1385,10 +1577,15 @@ func draw_hud(c: Control) -> void:
 	if gest != null and gest.mode == "box":
 		var r := Rect2(Vector2(min(gest.s.x, gest.e.x), min(gest.s.y, gest.e.y)), Vector2(abs(gest.e.x - gest.s.x), abs(gest.e.y - gest.s.y)))
 		c.draw_rect(r, Color(.5, .84, .56, .12)); c.draw_rect(r, Color("7fd68e"), false, 1.5)
-	if gest != null and gest.mode == "lp":
-		c.draw_arc(gest.s, 22, 0, TAU, 32, Color("7fd68e"), 2)
+	if gest != null and gest.mode == "paint" and gest.trail.size() > 0:
+		# the swipe's brush: a soft wide stroke behind the finger
+		var pts := PackedVector2Array(gest.trail + [gest.e])
+		if pts.size() > 1: c.draw_polyline(pts, Color(.94, .77, .33, .28), (BRUSH_RADAR if V.radar_on else BRUSH) * 2.0, true)
+		c.draw_circle(gest.e, 10, Color(1, .88, .54, .6))
 	if sw_aim: _order_banner(c, "launch", "SUPERWEAPON: TAP A TARGET", Color(.94, .73, .25))
 	elif amove: _order_banner(c, "atk", "ATTACK-MOVE: TAP A DESTINATION", Color(.95, .32, .28))
+	elif jump_aim: _order_banner(c, "jump", "JUMP: TAP WHERE TO LAND", Color(.56, .84, .48))
+	elif rally_aim: _order_banner(c, "move", "RALLY: TAP WHERE NEW UNITS GATHER", Color(.56, .84, .48))
 	elif gest != null and gest.mode == "face" and pv_from != null: _order_banner(c, "form", "RELEASE TO FORM UP FACING THIS WAY", Color(.56, .84, .48))
 
 ## Health bar over a unit or building: dark frame, team-coloured cap, fill from green to red, quarter ticks.
@@ -1403,11 +1600,11 @@ func _hp_bar(c: Control, r: Rect2, fr: float, team: Color, big: bool) -> void:
 		for i in range(1, n): c.draw_rect(Rect2(r.position.x + r.size.x * i / n, r.position.y, 1, r.size.y), Color(0, 0, 0, .55))
 	c.draw_rect(Rect2(r.position.x - 1.5, r.position.y - 1.5, 3, r.size.y + 3), team)
 
-## A plate centred above the command buttons naming the order the next tap gives.
+## A plate at the bottom centre naming the order the next tap gives.
 func _order_banner(c: Control, g: String, txt: String, col: Color) -> void:
 	var vr := V.view_rect(); var f: Font = U.f_disp
 	var tw := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
-	var w := tw + 52; var r := Rect2(maxf(8.0, vr.size.x / 2 - w / 2), U.cmd_row.get_global_rect().position.y - 42, w, 32)
+	var w := tw + 52; var r := Rect2(maxf(8.0, vr.size.x / 2 - w / 2), vr.end.y - U.ins_b - 48, w, 32)
 	c.draw_style_box(UI.cut(Color(0.055, 0.062, 0.045, 0.9), Color(col, 0.8), 1, 8, 0), r)
 	c.draw_rect(Rect2(r.position.x, r.position.y + 8, 3, r.size.y - 8), col)
 	UI.glyph(c, g, Rect2(r.position.x + 14, r.position.y + 8, 16, 16), col)
@@ -1454,61 +1651,6 @@ func _draw_mission_marks(c: Control) -> void:
 		var tw: float = U.f_disp.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
 		c.draw_string_outline(U.f_disp, Vector2(q.x - tw / 2, q.y), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 4, Color(0, 0, 0, .75))
 		c.draw_string(U.f_disp, Vector2(q.x - tw / 2, q.y), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("f0b93f"))
-
-# ---------------- minimap ----------------
-func render_mini() -> void:
-	var m = U.mini; var img: Image = m.img
-	var data := PackedByteArray(); data.resize(64 * 64 * 4)
-	for i in 64 * 64:
-		var v: int = S.vis[i]; var k := i * 4
-		if v == 0:
-			data[k] = 4; data[k + 1] = 6; data[k + 2] = 8; data[k + 3] = 255; continue
-		var col: Color = D.tcol(S.theme)[S.terr[i]] * 0.9
-		if S.ore[i]: col = Color8(220, 170, 60)
-		elif S.field_dead(i): col = Color8(120, 116, 108)
-		if v == 1: col = col * 0.55
-		data[k] = int(col.r * 255); data[k + 1] = int(col.g * 255); data[k + 2] = int(col.b * 255); data[k + 3] = 255
-	for e in S.ents:
-		if not e.alive or (e.team != 0 and not S.visible_to_player(e)): continue
-		var c: Color = D.MINI_COL[e.team]
-		var r := Rect2i(e.tx, e.ty, e.w, e.h) if e.kind == "b" else Rect2i(int(e.x / T), int(e.y / T), 1, 1)
-		for y in range(r.position.y, r.end.y):
-			for x in range(r.position.x, r.end.x):
-				if x < 0 or y < 0 or x > 63 or y > 63: continue
-				var k := (y * 64 + x) * 4
-				data[k] = int(c.r * 255); data[k + 1] = int(c.g * 255); data[k + 2] = int(c.b * 255)
-	img.set_data(64, 64, false, Image.FORMAT_RGBA8, data)
-	m.tex.update(img)
-	m.queue_redraw()
-	if U.big_map.visible: U.big_map.queue_redraw()
-
-func draw_mini_overlay(c: Control) -> void:
-	if S.teams.is_empty(): return
-	var s := c.size / 64.0
-	var vr := V.view_rect()
-	var cs := [Vector2(0, 0), Vector2(vr.size.x, 0), Vector2(vr.size.x, vr.size.y), Vector2(0, vr.size.y)].map(func(p): return (V.s2w(p.x, p.y) / T * s).clamp(Vector2.ZERO, c.size))
-	cs.append(cs[0])
-	c.draw_polyline(PackedVector2Array(cs), Color.WHITE, 1.0)
-	var pulse := 0.6 + 0.4 * sin(S.time * 4)
-	for m in S.marks():
-		var col: Color = [Color("f0b93f"), Color("7fd68e"), Color("ff5a52"), Color("f0b93f")][m[3] + 1]
-		c.draw_arc(Vector2(m[0] + .5, m[1] + .5) * s, max(3.0, m[2] * s.x), 0, TAU, 20, Color(col, pulse), 1.5)
-	var g = S.goal()
-	if g != null and (g.k == "kill" or g.k == "capture"):
-		for e in S.goal_targets(g):
-			if e.kind == "b" or S.visible_to_player(e):
-				var q := Vector2(e.x / T, e.y / T) * s
-				c.draw_colored_polygon(PackedVector2Array([q + Vector2(0, -4), q + Vector2(4, 0), q + Vector2(0, 4), q + Vector2(-4, 0)]), Color(Color("ff5a52") if g.k == "kill" else Color("f0b93f"), pulse))
-	for e in S.ents:
-		if e.alive and e.captive:
-			c.draw_circle(Vector2(e.x / T, e.y / T) * s, 2.5, Color(Color("f0b93f"), pulse))
-	if S.ping != null and S.time - S.ping.t < 4:
-		var f := fmod(S.time - S.ping.t, 1.0)
-		c.draw_arc(Vector2(S.ping.x, S.ping.y) / T * s, 4 + f * 14, 0, TAU, 24, Color(1, .35, .32, 1 - f), 2)
-
-func mini_go(f: Vector2) -> void:
-	if S.teams.is_empty(): return
-	V.center_on(f.x * D.WW, f.y * D.WH)
 
 # ---------------- build icons ----------------
 func render_icons(fac: String) -> void:
@@ -1560,7 +1702,6 @@ func _process(delta: float) -> void:
 			S.step(dt)
 			if placing != null and not S.teams[0].prod.bld.ready: end_placing()
 		elif S.over: S.upd_parts(dt)
-		_check_long_press()
 		key_pan(dt)
 		A.intensity = A.intensity + (S.combat - A.intensity) * min(1.0, dt * 0.5)
 		V.render(dt, placing, preview_slots, pv_from, pv_to)
@@ -1572,6 +1713,25 @@ func _process(delta: float) -> void:
 	safe_t += dt
 	if safe_t > 0.5:
 		safe_t = 0.0; _apply_safe()
+
+## AF_MODE=voice: each army's announcer over a few events, for a recording (--write-movie). The unit-ready line
+## right after "not enough aurite" is meant to be dropped by the anti-spam rules.
+func _voice_demo(dir: String) -> void:
+	var ev := [[0.8, "Construction complete", "gold", "ready", "built"], [3.2, "Units under attack", "warn", "alert", "units_attack"],
+		[6.0, "Insufficient aurite", "warn", "", "no_aurite"], [6.6, "Rifle ready", "", "ready", "unit_ready"],
+		[9.0, "Base under attack", "warn", "alert", "base_attack"]]
+	for fac in ["vanguard", "ashen", "choir"]:
+		play({"fac": fac, "enemy": "", "diff": "normal"})
+		var t0 := 0.0
+		for e in ev:
+			await get_tree().create_timer(e[0] - t0).timeout; t0 = e[0]
+			toast(e[1], e[2])
+			if e[3] != "": sfx(e[3])
+			A.say(e[4])
+		await get_tree().create_timer(3.0).timeout
+	open_menu()
+	await get_tree().create_timer(0.5).timeout
+	await _shot(dir + "/pause_menu.png")
 
 # ---------------- automated screenshot test (AF_SHOT=dir) ----------------
 func _autotest(dir: String) -> void:
@@ -1598,6 +1758,8 @@ func _autotest(dir: String) -> void:
 		await _field_shots(dir); get_tree().quit(); return
 	if mode == "squads":
 		await _squad_shots(dir); get_tree().quit(); return
+	if mode == "radar":
+		await _radar_shots(dir); get_tree().quit(); return
 	if mode == "ctx":
 		await _ctx_shots(dir); get_tree().quit(); return
 	if mode == "themes":
@@ -1608,6 +1770,8 @@ func _autotest(dir: String) -> void:
 		await _tut_shots(dir); get_tree().quit(); return
 	if mode == "cine":
 		await _cine_shots(dir); get_tree().quit(); return
+	if mode == "voice":
+		await _voice_demo(dir); get_tree().quit(); return
 	if OS.get_environment("AF_CAMP") != "": camp_id = OS.get_environment("AF_CAMP")
 	if mode.begins_with("m"):
 		open_brief(int(mode.substr(1)))
@@ -1955,6 +2119,7 @@ func _ctx_shots(dir: String) -> void:
 	var facs := [OS.get_environment("AF_FAC")] if OS.get_environment("AF_FAC") != "" else ["ashen", "vanguard", "choir"]
 	for fac in facs:
 		play({"fac": fac, "enemy": "choir" if fac != "choir" else "ashen", "diff": "normal"})
+		await get_tree().create_timer(6.0).timeout   # the build icons render a couple of frames each
 		for i in 20 * 240:
 			S.step(0.05)
 			if i % 20 == 0: S.ai_think(S.teams[0])
@@ -1962,7 +2127,6 @@ func _ctx_shots(dir: String) -> void:
 		S.teams[0].credits = 9000
 		var hq := S.find_hq(0)
 		V.cam_z = 1.0; V.center_on(hq.x + 40, hq.y + 20)
-		if not U.panel_open: toggle_panel()
 		S.set_sel([]); update_cmd()
 		var bq := ""
 		for k in U.items:
@@ -1971,22 +2135,41 @@ func _ctx_shots(dir: String) -> void:
 		for i in 30: S.step(0.05)
 		refresh_panel(true)
 		await get_tree().create_timer(0.5).timeout
-		print("CTX ", fac, " yard: ", _ctx_items())
+		if placing != null: end_placing()   # a structure that finished early waits as READY instead
+		S.set_sel([hq]); update_cmd()
+		await get_tree().create_timer(0.5).timeout
+		print("CTX ", fac, " yard ring: ", U.ring.secs.map(func(s): return s.key))
 		await _shot(dir + "/%s_1_yard.png" % fac)
+		S.set_sel([]); update_cmd()
+		await get_tree().create_timer(0.3).timeout
+		await _shot(dir + "/%s_1c_none.png" % fac)
 		var n := 2
 		for bt in producers:
 			if bt == "hq": continue
 			var own := S.ents.filter(func(e): return e.alive and e.team == 0 and e.kind == "b" and e.type == bt)
 			if own.is_empty(): print("CTX ", fac, " ", bt, ": none built"); continue
 			prod_chip_tap(bt)
+			if n == 2: cmd_btn("loop")
 			for k in U.items:
 				var it = U.items[k]
 				if it.visible and not it.locked and it.cat != "bld": click_item(it.cat, it.type); click_item(it.cat, it.type); break
 			for i in 10: S.step(0.05)
 			refresh_panel(true)
 			await get_tree().create_timer(0.4).timeout
-			print("CTX ", fac, " ", bt, " tabs=", prod_cats(bt), ": ", _ctx_items(), " head=", U.ctx_name.text, " / ", U.ctx_sub.text)
+			print("CTX ", fac, " ", bt, " tabs=", prod_cats(bt), ": ", U.ring.secs.map(func(s): return s.key), " head=", U.ctx_name.text, " / ", U.ctx_sub.text)
 			await _shot(dir + "/%s_%d_%s.png" % [fac, n, bt]); n += 1
+		# a producer shortcut: the Yard's half ring with the selection and the map left alone, caught mid-turn
+		S.set_sel([]); update_cmd()
+		U.ring.toggle_dock("hq")
+		await get_tree().create_timer(0.4).timeout
+		print("CTX ", fac, " shortcut hq: ", U.ring.secs.map(func(s): return s.key))
+		await _shot(dir + "/%s_%d_shortcut_yard.png" % [fac, n]); n += 1
+		U.ring.scroll_to = U.ring._max_scroll(); U.ring.scroll = U.ring.scroll_to - 0.45   # caught mid-turn
+		await RenderingServer.frame_post_draw
+		U.ring.scrolling = true; U.ring.scroll = U.ring.scroll_to - 0.45; U.ring._layout()
+		await _shot(dir + "/%s_%d_shortcut_yard_turning.png" % [fac, n]); n += 1
+		U.ring.scrolling = false
+		U.ring.toggle_dock("hq")
 		# a building with orders of its own (Hearth: Muster; else an upgradable one)
 		var other: Ent = null
 		for e in S.ents:
@@ -1994,33 +2177,131 @@ func _ctx_shots(dir: String) -> void:
 		if other:
 			S.set_sel([other]); V.center_on(other.x, other.y); update_cmd()
 			await get_tree().create_timer(0.4).timeout
-			print("CTX ", fac, " building ", other.type, " acts=", U.ctx_acts.get_children().filter(func(b): return b.visible).map(func(b): return b.cap))
+			print("CTX ", fac, " building ", other.type, " ring=", U.ring.secs.map(func(s): return s.key))
 			await _shot(dir + "/%s_%d_building.png" % [fac, n]); n += 1
 		# units: a few of the main infantry (Thralls: enough to fuse)
 		var inf: String = S.tr_t(0, "rifle")
+		var special: String = {"vanguard": "jump", "ashen": "scrapper", "choir": "thrall"}[fac]
 		var us := []
-		for i in 4: us.append(S.spawn_unit(0, inf, hq.x + 60 + i * 12, hq.y + 70))
-		S.set_sel(us.filter(func(e): return e != null)); V.center_on(hq.x + 60, hq.y + 60); update_cmd()
+		for i in 3: us.append(S.spawn_unit(0, inf, hq.x + 60 + i * 12, hq.y + 70))
+		for i in 2: us.append(S.spawn_unit(0, special, hq.x + 60 + i * 12, hq.y + 86))
+		us = us.filter(func(e): return e != null)
+		S.set_sel(us); V.center_on(hq.x + 60, hq.y + 60); update_cmd()
+		cmd_btn("hold")
+		if fac == "vanguard": cmd_btn("jump")
 		await get_tree().create_timer(0.4).timeout
-		print("CTX ", fac, " units head=", U.ctx_name.text, " acts=", U.ctx_acts.get_children().filter(func(b): return b.visible).map(func(b): return b.cap))
+		print("CTX ", fac, " units head=", U.ctx_name.text, " wheel=", U.wheel.secs.map(func(s): return s.key))
 		await _shot(dir + "/%s_%d_units.png" % [fac, n]); n += 1
-		# hidden panel: selecting a building peeks it out, deselecting puts it away
-		toggle_panel(); S.set_sel([]); update_cmd()
-		await get_tree().create_timer(0.3).timeout
-		await _shot(dir + "/%s_%d_hidden.png" % [fac, n]); n += 1
-		prod_chip_tap(producers[1] if producers.size() > 1 else "hq")
-		await get_tree().create_timer(0.4).timeout
-		print("CTX ", fac, " peek open=", U.panel_open, " peek=", peek)
-		await _shot(dir + "/%s_%d_peek.png" % [fac, n]); n += 1
+		print("CTX ", fac, " hold=", us.filter(func(u): return u.hold).size(), " jump_aim=", jump_aim)
+		if jump_aim:
+			var jt := us.filter(func(u): return u.d.jump > 0)
+			var p0 := Vector2(jt[0].x, jt[0].y)
+			var sp := V.w2s(p0.x + 5 * T, p0.y, S.h_at(p0.x + 5 * T, p0.y)); tap(sp.x, sp.y, false)
+			for i in 30: S.step(0.05)
+			print("CTX jump moved ", Vector2(jt[0].x, jt[0].y).distance_to(p0) / T, " tiles, cooldown cap ", U.btn.jump.cap)
+		cmd_btn("scatter"); cmd_btn("hold")
 		S.set_sel([]); update_cmd()
-		print("CTX ", fac, " after deselect open=", U.panel_open)
-		toggle_panel()
 
 func _ctx_items() -> Array:
 	var out := []
 	for k in U.items:
 		if U.items[k].visible: out.append(U.items[k].type)
 	return out
+
+## AF_MODE=radar: radar mode. A skirmish with five squads spread over the map and enemies at two of them; shots from
+## today's closest zoom out to the whole map (near, the blend, radar), then real touches: tap badge 2, tap badge 3 (both
+## selected, squads unchanged), tap the enemy (both attack, still squads 2 and 3), drag badge 1 elsewhere (only squad
+## 1 moves, the selection stays), a one-finger box, a double-tap (no dive), a swipe from an icon. The log lines start with RADAR.
+func _radar_shots(dir: String) -> void:
+	seed(7)
+	play({"fac": OS.get_environment("AF_FAC") if OS.get_environment("AF_FAC") != "" else "ashen", "enemy": "vanguard", "diff": "normal"})
+	for i in 20 * 240:
+		S.step(0.05)
+		if i % 20 == 0: S.ai_think(S.teams[0])
+	S.teams[0].auto = false
+	var types := {}
+	for e in S.ents:
+		if Squads.eligible(e) and not e.d.eng: types[e.type] = true
+	var pk: Array = types.keys()
+	if pk.size() < 2: pk = ["rifle", "brute", "grenadier", "boars", "scorpion"].filter(func(t): return D.UN.has(t) and not D.UN[t].get("no", []).has(S.fac_of(0)))
+	var etypes := ["tank", "lancer", "rifle", "buggy"]
+	var spots := [Vector2(22 * T, 30 * T), Vector2(38 * T, 40 * T), Vector2(14 * T, 38 * T), Vector2(30 * T, 18 * T), Vector2(46 * T, 50 * T)]
+	var sizes := [9, 7, 5, 6, 4]
+	for g in 5:
+		var part := []
+		for i in sizes[g]:
+			var u := S.spawn_unit(0, pk[(g + i) % pk.size()], spots[g].x + randf_range(-50, 50), spots[g].y + randf_range(10, 90))
+			if u != null: part.append(u)
+		S.set_sel(part); sel_src = ""; command(null, spots[g].x, spots[g].y, part)
+	var foes := []
+	for i in 6: foes.append(S.spawn_unit(1, etypes[i % 4], 30 * T + randf_range(-40, 40), 13 * T + randf_range(-40, 40)))
+	for i in 4: foes.append(S.spawn_unit(1, etypes[i % 4], 47 * T + randf_range(-40, 40), 44 * T + randf_range(-40, 40)))
+	for i in 20 * 8: S.step(0.05)
+	S.set_sel([]); _squad_chips(); update_cmd()
+	print("RADAR squads ", sq.list.map(func(q): return [q.n, q.ids.size()]))
+	var shots := [["1_near", 0.5], ["2_blend", 0.42], ["3_radar", V.Z_MIN]]
+	for z in shots:
+		V.cam_z = z[1]; V.center_on(28 * T, 34 * T)
+		await get_tree().create_timer(0.5).timeout
+		await _shot(dir + "/radar_" + z[0] + ".png")
+		print("RADAR zoom ", z[1], " k=", V.radar_k(), " on=", V.radar_on, " badges ", rd.badges.size())
+	var bpos := func(n: int) -> Vector2:
+		for b in rd.badges:
+			if b.n == n: return (b.rect as Rect2).get_center()
+		return Vector2(-1, -1)
+	var tap_at := func(p: Vector2) -> void:
+		_touch(0, p, true); await get_tree().process_frame; _touch(0, p, false); await get_tree().process_frame
+	await tap_at.call(bpos.call(2)); await get_tree().create_timer(0.45).timeout
+	await tap_at.call(bpos.call(3)); await get_tree().create_timer(0.45).timeout
+	var n2 := sq.members(S, 2).size(); var n3 := sq.members(S, 3).size()
+	print("RADAR badges 2+3 selected ", S.sel.size(), " of ", n2 + n3, " src ", sel_src)
+	await get_tree().create_timer(0.3).timeout
+	await _shot(dir + "/radar_4_two_squads.png")
+	var f: Ent = foes.filter(func(e): return e != null and e.alive)[0]
+	f.x = sq.members(S, 2)[0].x; f.y = sq.members(S, 2)[0].y + 120
+	for i in 10: S.step(0.05)
+	var fp3 := V.w2s(f.x, f.y, S.h_at(f.x, f.y)); var fp := Vector2(fp3.x, fp3.y)
+	print("RADAR enemy visible ", S.visible_to_player(f))
+	await tap_at.call(fp); await get_tree().create_timer(0.45).timeout
+	print("RADAR order on enemy: orders ", S.sel.map(func(e): return e.order), " squads ", sq.list.map(func(q): return [q.n, q.ids.size()]), " sel ", S.sel.size())
+	# drag badge 1 to an empty spot: only squad 1 moves, the selection stays on squads 2 and 3
+	var b1: Vector2 = bpos.call(1); var to := b1 + Vector2(-60, 80); var keep := S.sel.size()
+	_touch(0, b1, true); await get_tree().process_frame
+	for i in 6:
+		_drag(0, b1.lerp(to, (i + 1) / 6.0)); await get_tree().process_frame
+	await _shot(dir + "/radar_5_drag_badge.png")
+	_touch(0, to, false); await get_tree().process_frame
+	print("RADAR drag badge 1: squad 1 orders ", sq.members(S, 1).map(func(e): return e.order), " sel kept ", S.sel.size() == keep, " squads ", sq.list.map(func(q): return [q.n, q.ids.size()]))
+	for i in 20: S.step(0.05)
+	await get_tree().create_timer(0.3).timeout
+	await _shot(dir + "/radar_6_orders.png")
+	# one finger drags a box around squad 4
+	var c4 := Vector2(); var m4 := sq.members(S, 4)
+	for e in m4:
+		var q := V.w2s(e.x, e.y, S.h_at(e.x, e.y)); c4 += Vector2(q.x, q.y)
+	c4 /= max(1, m4.size())
+	var a := c4 + Vector2(-45, -40); var bb := c4 + Vector2(45, 40)
+	_touch(0, a, true); await get_tree().process_frame
+	for i in 6:
+		_drag(0, a.lerp(bb, (i + 1) / 6.0)); await get_tree().process_frame
+	_touch(0, bb, false); await get_tree().process_frame
+	print("RADAR box: sel ", S.sel.size(), " squad 4 has ", m4.size())
+	# double-tap open ground: no dive any more (its first tap sent the army there); pinching in is the way down
+	var g3 := V.w2s(8 * T, 12 * T, 0.0); var g := Vector2(g3.x, g3.y)
+	var z0 := V.cam_z
+	tap(g.x, g.y, false); tap(g.x, g.y, false)   # straight to tap(): the software renderer here is too slow for real double-taps
+	await get_tree().create_timer(0.8).timeout
+	print("RADAR double-tap: cam_z ", z0, " -> ", V.cam_z, " radar ", V.radar_on)
+	# a swipe from one of squad 2's icons picks the icons it passes over
+	var m2 := sq.members(S, 2).filter(func(e): return e.alive)
+	if m2.size():
+		var q2 := V.w2s(m2[0].x, m2[0].y, S.h_at(m2[0].x, m2[0].y)); var s0 := Vector2(q2.x, q2.y)
+		_touch(0, s0, true); await get_tree().process_frame
+		for i in 6:
+			_drag(0, s0 + Vector2(8 * (i + 1), 4 * (i + 1))); await get_tree().process_frame
+		_touch(0, s0 + Vector2(48, 24), false); await get_tree().process_frame
+		print("RADAR swipe from an icon: sel ", S.sel.size(), " src '", sel_src, "'")
+	await _shot(dir + "/radar_7_swipe.png")
 
 ## AF_MODE=squads: the squad strip. Three squads formed by orders (one under fire, one idle), fresh units in NEW,
 ## squad 1 selected with JOIN showing, then a mixed selection with its type chips. AF_FAC picks the army.
@@ -2090,7 +2371,7 @@ func _field_shots(dir: String) -> void:
 		for i in fields[k]:
 			if k == 1: S.take_ore(i, S.ore[i] * 6 / 10, 80.0)
 			if k == 2: S.take_ore(i, S.ore[i], 100.0)
-	V.upd_ore(); render_mini()
+	V.upd_ore()
 	for k in mini(3, fields.size()):
 		var c: int = fields[k][fields[k].size() / 2]
 		V.cam_z = 1.6; V.center_on((c % D.MW) * T + 16.0, (c / D.MW) * T + 16.0)
@@ -2532,38 +2813,25 @@ func _input_test() -> void:
 	var g := p + Vector2(150, -60)
 	_touch(0, g, true); await get_tree().process_frame; _touch(0, g, false); await get_tree().process_frame
 	print("INPUT move order: ", S.sel.map(func(e): return e.order))
-	# hold then drag = formation facing
-	var a := p + Vector2(-40, -120)
-	_touch(0, a, true)
-	await get_tree().create_timer(1.0).timeout
-	for k in 6:
-		_drag(0, a + Vector2(30 * (k + 1), 0)); await get_tree().process_frame
-	print("INPUT face gesture mode=", gest.mode if gest else "none", " preview=", preview_slots.size())
-	_touch(0, a + Vector2(180, 0), false); await get_tree().process_frame
-	print("INPUT face order: ", S.sel.map(func(e): return [e.order, snappedf(e.face if e.face != null else -9.0, 0.01)]))
-	# one-finger drag over the map pans (PAN_FINGERS 1)
+	# a swipe from one rifle picks the rifles the finger passes over, even with all of them already selected
+	var rifles0 := S.ents.filter(func(e): return e.alive and e.team == 0 and e.type == "rifle")
+	S.set_sel(rifles0); sel_src = "all"; sel_set = rifles0
+	var rp3 := V.w2s(r.x, r.y, S.h_at(r.x, r.y) + .2); var rp := Vector2(rp3.x, rp3.y)
+	_touch(0, rp, true); await get_tree().process_frame
+	for k in 4:
+		_drag(0, rp + Vector2(6 * (k + 1), 3 * (k + 1))); await get_tree().process_frame
+	print("INPUT swipe mode=", gest.mode if gest else "none", " sel=", S.sel.size(), " of ", rifles0.size())
+	await _shot(OS.get_environment("AF_SHOT") + "/02b_swipe.png")
+	_touch(0, rp + Vector2(24, 12), false); await get_tree().process_frame
+	print("INPUT swipe sel=", S.sel.map(func(e): return e.type), " src '", sel_src, "' (empty: its next order makes a squad)")
+	# a hold on open ground, then a drag, just pans (no hidden hold gestures any more)
 	var cx := V.cam_x; var nsel := S.sel.size()
-	_touch(0, Vector2(400, 300), true); await get_tree().process_frame
+	_touch(0, Vector2(400, 300), true); await get_tree().create_timer(0.7).timeout
 	for k in 5:
 		_drag(0, Vector2(400 - 40 * (k + 1), 300 + 4 * k)); await get_tree().process_frame
-	print("INPUT one-finger drag mode=", gest.mode if gest else "none")
+	print("INPUT hold then drag on ground mode=", gest.mode if gest else "none")
 	_touch(0, Vector2(200, 316), false); await get_tree().process_frame
-	print("INPUT one-finger drag pan dx=", V.cam_x - cx, " sel ", nsel, " -> ", S.sel.size())
-	# hold on a rifle, then drag: box (even with units selected)
-	var rp3 := V.w2s(r.x, r.y, S.h_at(r.x, r.y) + .2)
-	S.set_sel([r])
-	_touch(0, Vector2(rp3.x, rp3.y), true); await get_tree().create_timer(0.7).timeout
-	for k in 4:
-		_drag(0, Vector2(rp3.x + 30 * (k + 1), rp3.y + 30 * (k + 1))); await get_tree().process_frame
-	print("INPUT hold-drag from own unit mode=", gest.mode if gest else "none")
-	_touch(0, Vector2(rp3.x + 120, rp3.y + 120), false); await get_tree().process_frame
-	print("INPUT hold-box sel=", S.sel.map(func(e): return e.type))
-	S.set_sel([])
-	_touch(0, Vector2(rp3.x - 60, rp3.y - 60), true); await get_tree().create_timer(0.7).timeout
-	for k in 4:
-		_drag(0, Vector2(rp3.x - 60 + 30 * (k + 1), rp3.y - 60 + 30 * (k + 1))); await get_tree().process_frame
-	_touch(0, Vector2(rp3.x + 60, rp3.y + 60), false); await get_tree().process_frame
-	print("INPUT box sel=", S.sel.map(func(e): return e.type))
+	print("INPUT hold-drag pan dx=", V.cam_x - cx, " sel ", nsel, " -> ", S.sel.size())
 	# two-finger drag pans, without zooming
 	var z0 := V.cam_z
 	_touch(0, Vector2(380, 280), true); _touch(1, Vector2(420, 320), true); await get_tree().process_frame
@@ -2572,13 +2840,26 @@ func _input_test() -> void:
 		_drag(0, Vector2(380, 280) + o); _drag(1, Vector2(420, 320) + o + Vector2(k, 0)); await get_tree().process_frame
 	_touch(0, Vector2(180, 280), false); _touch(1, Vector2(224, 320), false); await get_tree().process_frame
 	print("INPUT two-finger pan dx=", V.cam_x - cx, " zoom ", z0, " -> ", V.cam_z)
-	# hide and show the side panel
-	var vw := V.view_rect().size.x
-	toggle_panel(); await get_tree().process_frame
-	print("INPUT panel hidden: view ", vw, " -> ", V.view_rect().size.x, " panel=", U.panel.visible, " btn=", U.btn.panel.text)
-	await _shot(OS.get_environment("AF_SHOT") + "/03_panel_hidden.png")
-	toggle_panel(); await get_tree().process_frame
-	print("INPUT panel shown: view ", V.view_rect().size.x, " panel=", U.panel.visible)
+	# the corner wheel: with rifles picked its hub is ATTACK; tap it (a real touch), then its squad ALL sector
+	var rif := S.ents.filter(func(e): return e.alive and e.team == 0 and e.type == "rifle")
+	S.set_sel(rif); update_cmd(); U.wheel.rebuild()
+	var hr = U.wheel.rect_of("amove")
+	if hr != null:
+		_touch(0, hr.get_center(), true); await get_tree().process_frame; _touch(0, hr.get_center(), false); await get_tree().process_frame
+	print("INPUT wheel hub ATTACK amove=", amove, " gest=", gest.mode if gest else "none")
+	await _shot(OS.get_environment("AF_SHOT") + "/03_wheel_attack.png")
+	if amove: cmd_btn("amove")
+	var ar = U.wheel.rect_of("sq_all")
+	S.set_sel([]); update_cmd(); U.wheel.rebuild(); ar = U.wheel.rect_of("sq_all")
+	if ar != null:
+		_touch(0, ar.get_center(), true); await get_tree().process_frame; _touch(0, ar.get_center(), false); await get_tree().process_frame
+	print("INPUT wheel ALL sel=", S.sel.size(), " src=", sel_src)
+	U.wheel.rebuild()
+	print("INPUT corner buttons: ", U.wheel.secs.map(func(s2): return s2.key))
+	var srr = U.wheel.rect_of("stop")
+	if srr != null and not S.sel.is_empty():
+		_touch(0, srr.get_center(), true); await get_tree().process_frame; _touch(0, srr.get_center(), false); await get_tree().process_frame
+		print("INPUT corner STOP tapped: sel=", S.sel.size())
 	# pinch
 	var z := V.cam_z
 	_touch(0, Vector2(300, 300), true); _touch(1, Vector2(500, 300), true); await get_tree().process_frame
@@ -2593,20 +2874,28 @@ func _input_test() -> void:
 	print("INPUT placing=", placing)
 	confirm_place()
 	print("INPUT reactors=", S.count(0, "power"))
-	# drag a ready reactor out of the menu onto the map (touch on the panel item, emulated mouse)
+	# drag a ready structure out of the Yard's ring onto the map (a real touch on its READY sector)
 	V.cam_z = 1.0; V.center_on(S.p0.x * T + 16, (S.p0.y - 1) * T)
-	click_item("bld", "power")
-	for i in 20 * 9: S.step(0.05)
-	refresh_panel(true); await get_tree().process_frame
-	var it = U.items["bld:power"]; var ic: Vector2 = it.get_global_rect().get_center()
+	var pt := ""
+	for t2 in D.CATS.bld:
+		if S.avail(0, t2) and S.has_req(0, D.BLD[t2].req) and not D.BLD[t2].get("kit", 0) and not D.BLD[t2].get("onore", false) and not D.BLD[t2].get("shore", false): pt = t2; break
+	click_item("bld", pt)
+	for i in 20 * 30: S.step(0.05)
+	S.set_sel([S.find_hq(0)]); update_cmd(); refresh_panel(true)
+	for k in 3: await get_tree().process_frame
+	U.ring.rebuild()
+	var rsec = U.ring._find("i:bld:" + pt)
+	var ic: Vector2 = U.ring.get_global_transform() * Radial.mid(U.ring.c, rsec.r0, rsec.r1, rsec.a0, rsec.a1) if rsec != null else Vector2()
+	print("INPUT ring for yard: ", U.ring.secs.map(func(s2): return s2.key), " ready ", pt, " sector ", ic)
+	await _shot(OS.get_environment("AF_SHOT") + "/03b_yard_ring.png")
 	var dst := V.s2w(300, 330 - GHOST_LIFT)
 	_touch(0, ic, true); await get_tree().process_frame
 	for k in 8:
 		_drag(0, ic.lerp(Vector2(300, 330), (k + 1) / 8.0)); await get_tree().process_frame
 	print("INPUT drag-build placing=", placing)
 	_touch(0, Vector2(300, 330), false); await get_tree().process_frame
-	var rs := S.ents.filter(func(e): return e.alive and e.team == 0 and e.type == "power")
-	print("INPUT drag-build reactors=", rs.size(), " last at ", rs.back().x if rs.size() else 0, ",", rs.back().y if rs.size() else 0, " aimed ", dst)
+	var rs := S.ents.filter(func(e): return e.alive and e.team == 0 and e.type == pt)
+	print("INPUT drag-build ", pt, "=", rs.size(), " last at ", rs.back().x if rs.size() else 0, ",", rs.back().y if rs.size() else 0, " aimed ", dst)
 	end_placing()
 	# hold-to-queue five, groups, hidden panel with production chips and the big map
 	S.teams[0].credits = 9000
@@ -2621,9 +2910,82 @@ func _input_test() -> void:
 	V.center_on(D.WW / 2.0, D.WH / 2.0); squad_tap(1)
 	print("INPUT squad 1 recentre: cam ", Vector2(V.cam_x, V.cam_y), " squad at ", Vector2(rifles[0].x, rifles[0].y))
 	click_item("bld", "power"); S.step(0.5)
-	if U.panel_open: toggle_panel()
-	toggle_big_map(); refresh_panel(true); render_mini()
+	refresh_panel(true)
 	await get_tree().create_timer(0.3).timeout
 	print("INPUT chips: ", U.prod_chips.keys().filter(func(c): return U.prod_chips[c].visible))
 	await _shot(OS.get_environment("AF_SHOT") + "/04_chips_map_groups.png")
-	toggle_big_map(); toggle_panel()
+	# a structure's ring: a tap outside it closes it; RALLY then a tap sets the rally point
+	var bk: Ent = null
+	for e in S.ents:
+		if e.alive and e.team == 0 and e.kind == "b" and _rallies(e): bk = e; break
+	if bk:
+		V.cam_z = 1.0; V.center_on(bk.x, bk.y); S.set_sel([bk]); update_cmd()
+		for k in 3: await get_tree().process_frame
+		var out := Vector2(V.view_rect().size.x / 2, 70)
+		print("INPUT ring open for ", bk.type, ": ", U.ring.secs.size(), " sectors in view, centre ", U.ring.c, " keys ", U.ring.dock_list.map(func(s2): return s2.key))
+		_touch(0, out, true); await get_tree().process_frame; _touch(0, out, false); await get_tree().process_frame
+		print("INPUT tap outside the ring: sel=", S.sel.size())
+		S.set_sel([bk]); update_cmd(); cmd_btn("rally")
+		for k in 2: await get_tree().process_frame
+		print("INPUT rally aim=", rally_aim, " ring hidden=", U.ring.secs.is_empty() or U.ring.bld == null)
+		_touch(0, out, true); await get_tree().process_frame; _touch(0, out, false); await get_tree().process_frame
+		print("INPUT rally set=", bk.rally, " sel=", S.sel.size(), " aim=", rally_aim)
+	# a producer shortcut: the half ring opens by the column, a finger turns it along the arc, a tap orders, a tap on the
+	# map closes it, and neither the selection nor the map moves
+	S.set_sel([]); update_cmd()
+	var cam0 := Vector2(V.cam_x, V.cam_y)
+	var pcy = U.prod_chips.get("hq")
+	if pcy != null:
+		var cp: Vector2 = pcy.get_global_rect().get_center()
+		_touch(0, cp, true); await get_tree().process_frame; _touch(0, cp, false)
+		for k in 3: await get_tree().process_frame
+		var rg = U.ring; var gt: Transform2D = rg.get_global_transform()
+		print("INPUT dock open=", rg.docked, " sectors in view=", rg.secs.size(), " of ", rg.dock_list.size(), " first=", rg.secs.map(func(s2): return s2.key).slice(0, 2))
+		var rm: float = (rg.r0 + rg.r1) / 2; var sp: float = PI / rg.vis; var dir := -1.0 if rg.a_start > 0 else 1.0
+		var a0: float = -PI / 2 + dir * sp * 2.5
+		var steps := 8
+		for i in steps + 1:
+			var a: float = a0 - dir * sp * 2.0 * float(i) / steps   # drag two sectors' worth towards the top
+			var q: Vector2 = gt * (rg.c + Vector2(cos(a), sin(a)) * rm)
+			if i == 0: _touch(0, q, true)
+			else: _drag(0, q)
+			await get_tree().process_frame
+		_touch(0, gt * (rg.c + Vector2(cos(a0 - dir * sp * 2.0), sin(a0 - dir * sp * 2.0)) * rm), false)
+		await get_tree().create_timer(0.5).timeout
+		print("INPUT dock scrolled to=", rg.scroll_to, " scroll=", snappedf(rg.scroll, 0.01), " first=", rg.secs.map(func(s2): return s2.key).slice(0, 2), " queued=", S.teams[0].prod.bld.cur)
+		var s0 = null
+		for s2 in rg.secs:
+			if s2.kind == "item" and not U.items[s2.cat + ":" + s2.type].locked and s2.vf > 0.9: s0 = s2; break
+		if s0 != null:
+			var tp: Vector2 = gt * Radial.mid(rg.c, s0.r0, s0.r1, s0.a0, s0.a1)
+			_touch(0, tp, true); await get_tree().process_frame; _touch(0, tp, false)
+			for k in 2: await get_tree().process_frame
+			print("INPUT dock tap ", s0.type, ": building=", S.teams[0].prod.bld.cur, " queued=", U.items["bld:" + s0.type].n, " active=", U.items["bld:" + s0.type].active, " sel=", S.sel.size())
+		var out2 := Vector2(V.view_rect().size.x / 3, V.view_rect().size.y / 2)
+		_touch(0, out2, true); await get_tree().process_frame; _touch(0, out2, false); await get_tree().process_frame
+		print("INPUT dock tap outside: open=", rg.docked != "", " sel=", S.sel.size(), " map moved=", Vector2(V.cam_x, V.cam_y).distance_to(cam0) > 1)
+	# a READY structure dragged straight off its shortcut onto the map
+	var pt2 := ""
+	for t2 in D.CATS.bld:
+		if S.avail(0, t2) and S.has_req(0, D.BLD[t2].req) and not D.BLD[t2].get("kit", 0) and not D.BLD[t2].get("onore", false) and not D.BLD[t2].get("shore", false) and not S.at_limit(0, t2): pt2 = t2; break
+	var q2: Dictionary = S.teams[0].prod.bld
+	q2.cur = ""; q2.ready = false
+	V.cam_z = 1.0; V.center_on(S.p0.x * T + 16, (S.p0.y - 1) * T)
+	click_item("bld", pt2)
+	for i in 20 * 40: S.step(0.05)
+	for k in 3: await get_tree().process_frame
+	var hc = U.prod_chips.get("hq")
+	var n0: int = S.count(0, pt2)
+	await _shot(OS.get_environment("AF_SHOT") + "/09_shortcut_ready.png")
+	print("INPUT shortcut ready ", pt2, "=", q2.ready, " chip ready=", hc.is_ready if hc else null)
+	if hc != null:
+		var c0: Vector2 = hc.get_global_rect().get_center()
+		var to := Vector2(460, 420)   # clear of the structure the drag test above put at (300, 330)
+		_touch(0, c0, true); await get_tree().process_frame
+		for k in 8:
+			_drag(0, c0.lerp(to, (k + 1) / 8.0)); await get_tree().process_frame
+		print("INPUT shortcut drag placing=", placing != null, " half ring open=", U.ring.docked != "")
+		_touch(0, to, false); await get_tree().process_frame
+		for k in 2: await get_tree().process_frame
+		print("INPUT shortcut drag-build ", pt2, " ", n0, " -> ", S.count(0, pt2), " placing=", placing != null)
+

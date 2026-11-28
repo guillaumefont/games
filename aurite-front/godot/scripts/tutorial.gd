@@ -364,7 +364,7 @@ func _show_enemy(key: String) -> void:
 	enemy_tt.show_model("u" if D.UN.has(t) else "b", t, 1, S.teams[1].fac, false)
 	enemy_box.visible = true; enemy_t = ENEMY_SHOW
 	enemy_box.reset_size()
-	main.sfx("alert")
+	main.sfx("alert"); main.say("new_enemy")
 
 # ---------------- pointer lessons ----------------
 func _lesson_tick(dt: float) -> void:
@@ -466,17 +466,19 @@ func _ptr_of(p: Dictionary):
 			"sw": c = U.btn.sw if U.btn.sw.visible else null
 		return ["r", c.get_global_rect()] if c != null and c.is_visible_in_tree() else null
 	if p.has("item"):
-		if not U.panel_open: return ["r", U.btn.panel.get_global_rect()]
-		var cat: String = p.item.split(":")[0]
+		# the sector on the open ring or shortcut menu (or the category that holds it); else the producer's shortcut;
+		# else the building that makes it, on the map
+		var r = U.ring.rect_of_item(p.item)
+		if r != null: return ["r", r]
 		var it: Control = U.items.get(p.item)
 		if it == null: return null
-		if not it.is_visible_in_tree():
-			# the panel shows something else: point at the building that makes it (its top-bar chip), or its sub-tab
-			var bt: String = "hq" if cat == "bld" else S.unit_from(0, it.type)
-			if U.tabs.has(cat) and U.tabs[cat].is_visible_in_tree(): return ["r", U.tabs[cat].get_global_rect()]
-			var pc = U.prod_chips.get(bt)
-			return ["r", pc.get_global_rect()] if pc != null and pc.is_visible_in_tree() else null
-		return ["r", it.get_global_rect()]
+		var cat: String = p.item.split(":")[0]
+		var bt: String = "hq" if cat == "bld" else S.unit_from(0, it.type)
+		var pc = U.prod_chips.get(bt)
+		if pc != null and pc.is_visible_in_tree(): return ["r", pc.get_global_rect()]   # its producer shortcut
+		for e in S.ents:
+			if e.alive and e.team == 0 and e.kind == "b" and e.type == bt and V.on_screen(e.x, e.y, -30): return ["w", _ent_pt(e)]
+		return null
 	return null
 
 # ---------------- controls ----------------

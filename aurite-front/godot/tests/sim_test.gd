@@ -7,6 +7,7 @@ class Host:
 	func toast(m, k = ""): log.append(m)
 	func radio(who, m, warn = false): log.append(who + ": " + m)
 	func sfx(n, x = null, y = null): pass
+	func say(k, x = null, y = null): log.append("SAY " + k)
 	func on_world_changed(): pass
 	func on_sel_changed(): pass
 	func on_vision(): pass
@@ -134,8 +135,12 @@ func _ready():
 		print("ONLY ", choir_tests(s, h, OS.get_environment("AF_ONLY") == "choirsoak")); get_tree().quit(0); return
 	if OS.get_environment("AF_ONLY") == "vanguard":
 		print("ONLY ", vanguard_tests(s, h)); get_tree().quit(0); return
+	if OS.get_environment("AF_ONLY") == "orders":
+		print("ONLY ", order_tests(s, h)); get_tree().quit(0); return
 	if OS.get_environment("AF_ONLY") == "gfx":
 		print("ONLY ", gfx_tests()); get_tree().quit(0); return
+	if OS.get_environment("AF_ONLY") == "voice":
+		print("ONLY ", voice_tests(s, h)); get_tree().quit(0); return
 	s.new_game("hard", {"fac": "ashen"})
 	print("setup ms ", Time.get_ticks_msec() - t0, " ents ", s.ents.size())
 	t0 = Time.get_ticks_msec()
@@ -205,7 +210,9 @@ func _ready():
 	if not cutscene_tests(s, h): get_tree().quit(1); return
 	if not tutorial_tests(s, h): get_tree().quit(1); return
 	if not squad_tests(s, h): get_tree().quit(1); return
+	if not order_tests(s, h): get_tree().quit(1); return
 	if not gfx_tests(): get_tree().quit(1); return
+	if not voice_tests(s, h): get_tree().quit(1); return
 	print("SIM TEST DONE")
 	get_tree().quit()
 
@@ -577,7 +584,7 @@ func tutorial_tests(s, h) -> bool:
 		if not D.SPEAKERS.has(TD.LESSONS[id].who): return _tfail("lesson " + id + " unknown speaker")
 		for st in TD.LESSONS[id].steps:
 			if st.hint.length() > 60 or st.get("say", "").length() > 64: return _tfail("lesson " + id + " line too long: " + st.hint)
-	var kinds := ["kill", "heal", "made", "rally", "group_recall", "upgrade", "eng_fix", "revive", "launch"]
+	var kinds := ["kill", "heal", "made", "rally", "group_recall", "all_army", "upgrade", "eng_fix", "revive", "launch"]
 	var seen := {}
 	var late := []
 	for camp in TD.MISSIONS:
@@ -1098,4 +1105,142 @@ func squad_tests(s, h) -> bool:
 	var st: Dictionary = q.status(s, 1)
 	if st.n != 6 or st.hp <= 0.9 or st.name == "": return _qfail("bad status for squad 1: " + str(st))
 	print("squads ok")
+	return true
+
+func _ofail(msg: String) -> bool:
+	print("ORDER TEST FAILED: ", msg); return false
+
+## Unit orders from the side panel: Hold ground (fights only what is in reach), Hold fire, JUMP and the Scrapper's strip.
+func order_tests(s, h) -> bool:
+	s.new_game("normal", {"fac": "vanguard", "enemy": "ashen", "seed": 91})
+	for e in s.ents:
+		if e.team == 1: e.alive = false
+	s.ents = s.ents.filter(func(e): return e.alive)
+	var x := 20.0 * D.T + 16; var y := 30.0 * D.T + 16
+	# an enemy in sight but out of reach: a free rifle goes for it, a holding one stays put
+	var free = s.spawn_unit(0, "rifle", x, y); var held = s.spawn_unit(0, "rifle", x, y + 0.6 * D.T); var quiet = s.spawn_unit(0, "rifle", x, y - 0.6 * D.T)
+	held.hold = true; quiet.nofire = true
+	var foe = s.spawn_unit(1, "militia", x + (free.d.range + free.d.sight) / 2.0 * D.T, y)
+	foe.post = true; foe.d = foe.d.duplicate(); foe.d.dmg = 0; foe.d.spd = 0.0
+	var h0 := Vector2(held.x, held.y)
+	for i in 60: s.step(0.05)
+	print("orders: free moved ", snappedf(Vector2(free.x, free.y).distance_to(Vector2(x, y)) / D.T, 0.1), " held moved ", snappedf(Vector2(held.x, held.y).distance_to(h0) / D.T, 0.1), " quiet target ", quiet.target != null)
+	if free.target != foe: return _ofail("a free rifle did not take the enemy in sight")
+	if Vector2(held.x, held.y).distance_to(h0) > D.T * 0.6: return _ofail("a rifle holding ground chased an enemy out of reach")
+	if quiet.target != null: return _ofail("a rifle holding fire picked a target")
+	# JUMP: a Jump Trooper leaps toward the spot at once, then must wait for its jets
+	var j = s.spawn_unit(0, "jump", x, y + 8 * D.T)
+	var j0 := Vector2(j.x, j.y)
+	if not s.jump_to(j, x + 10 * D.T, y + 8 * D.T): return _ofail("jump_to refused a ready Jump Trooper")
+	for i in 20: s.step(0.05)
+	if Vector2(j.x, j.y).distance_to(j0) < 3 * D.T: return _ofail("the Jump Trooper did not leap")
+	if s.jump_to(j, x, y + 8 * D.T): return _ofail("a second jump went off during the cooldown")
+	# Strip: a Scrapper set to strip takes a fresh wreck apart for aurite instead of reviving it
+	s.new_game("normal", {"fac": "ashen", "enemy": "vanguard", "seed": 92})
+	var sc = s.spawn_unit(0, "scrapper", x, y)
+	sc.strip = true
+	var tank = s.spawn_unit(1, "tank", x + D.T, y)
+	s.kill(tank)
+	if s.wrecks.is_empty(): return _ofail("a destroyed tank left no wreck")
+	var w: Dictionary = s.wrecks[-1]
+	if w.intact < D.WRECK.revive: return _ofail("the fresh wreck could not be revived anyway")
+	var c0: float = s.teams[0].credits; var n0: int = s.count(0, w.type)
+	s.scrap_order([sc], w)
+	for i in 20 * 30: s.step(0.05)
+	print("orders: strip credits +", int(s.teams[0].credits - c0), " ", w.type, " ", n0, " -> ", s.count(0, w.type), " wreck left ", s.wrecks.has(w))
+	if s.wrecks.has(w) or s.count(0, w.type) > n0: return _ofail("a stripping Scrapper revived the wreck or left it")
+	# LOOP on the Barracks: a finished Trooper goes back into the line; off: the line empties
+	s.new_game("normal", {"fac": "vanguard", "enemy": "ashen", "seed": 93})
+	var tm: Dictionary = s.teams[0]
+	if s.count(0, "barracks") == 0: s.add_building(0, "barracks", 12, 44)
+	tm.credits = 5000; tm.loop = {"barracks": true}
+	tm.prod.inf.queue = ["rifle"]
+	var r0: int = s.count(0, "rifle")
+	for i in 20 * 12: s.step(0.05)
+	var made: int = s.count(0, "rifle") - r0
+	print("orders: loop made ", made, " queue ", tm.prod.inf.queue, " cur ", tm.prod.inf.cur)
+	if made < 2 or (tm.prod.inf.cur == "" and tm.prod.inf.queue.is_empty()): return _ofail("LOOP did not keep the Barracks training")
+	tm.loop = {}
+	for i in 20 * 12: s.step(0.05)
+	if tm.prod.inf.cur != "" or tm.prod.inf.queue.size(): return _ofail("the line kept going after LOOP was turned off")
+	# building on your own units: they no longer block placement and step out of the footprint; enemies still block
+	s.new_game("normal", {"fac": "ashen", "enemy": "vanguard", "seed": 94})
+	var hq: Ent = s.find_hq(0)
+	var spot := Vector2i(-1, -1)
+	for dy in range(-6, 7):
+		for dx in range(-6, 7):
+			if spot.x < 0 and s.can_place(0, "hearth", hq.tx + dx, hq.ty + dy, false): spot = Vector2i(hq.tx + dx, hq.ty + dy)
+	if spot.x < 0: return _ofail("no spot for a Hearth near the Yard")
+	var mine = s.spawn_unit(0, "militia", (spot.x + 1) * D.T, (spot.y + 1) * D.T)
+	if not s.can_place(0, "hearth", spot.x, spot.y, false): return _ofail("an own unit still blocks placement")
+	var hb = s.add_building(0, "hearth", spot.x, spot.y)
+	s.clear_footprint(hb)
+	for i in 40: s.step(0.05)
+	var mx := int(mine.x / D.T); var my := int(mine.y / D.T)
+	print("orders: unit under a new Hearth walked to ", Vector2i(mx, my), " footprint ", Rect2i(spot.x, spot.y, hb.w, hb.h))
+	if Rect2i(spot.x, spot.y, hb.w, hb.h).has_point(Vector2i(mx, my)): return _ofail("the unit stayed inside the new building")
+	var spot2 := Vector2i(-1, -1)
+	for dy in range(-7, 8):
+		for dx in range(-7, 8):
+			if spot2.x < 0 and s.can_place(0, "hearth", hq.tx + dx, hq.ty + dy, false): spot2 = Vector2i(hq.tx + dx, hq.ty + dy)
+	var foe2 = s.spawn_unit(1, "rifle", (spot2.x + 1) * D.T, (spot2.y + 1) * D.T)
+	if s.can_place(0, "hearth", spot2.x, spot2.y, false): return _ofail("an enemy unit no longer blocks placement")
+	print("ORDER TESTS OK")
+	return true
+
+# ---------------- announcer (voice alerts, scripts/voice.gd) ----------------
+func _vofail(msg: String) -> bool:
+	print("VOICE TEST FAILED: ", msg)
+	return false
+
+func voice_tests(s, h) -> bool:
+	var A = preload("res://scripts/voice.gd").new()
+	# every event has a clip for each faction that has a line for it, and every clip has an event
+	for fac in ["vanguard", "ashen", "choir"]:
+		var n := 0
+		for k in A.EV:
+			if ResourceLoader.exists("res://voice/%s/%s.ogg" % [fac, k]): n += 1
+		if n < 18: return _vofail("only %d clips for %s" % [n, fac])
+	for k in ["base_attack", "units_attack", "no_aurite", "built", "unit_ready", "won", "lost"]:
+		for fac in ["vanguard", "ashen", "choir"]:
+			if not ResourceLoader.exists("res://voice/%s/%s.ogg" % [fac, k]): return _vofail("missing " + fac + "/" + k)
+	# a line plays, then the same line is held back by its cooldown
+	if A.request("built", 0.0) != "play": return _vofail("first line should play")
+	A.started(0.0, 1.5)
+	if A.request("built", 1.0) != "": return _vofail("cooldown ignored")
+	# priority 3 while talking or just after: dropped
+	if A.request("unit_ready", 1.0) != "": return _vofail("priority 3 should drop while talking")
+	if A.request("unit_ready", 3.0) != "": return _vofail("priority 3 should drop in the quiet gap")
+	# priority 2 while talking waits, and plays once the gap is over
+	if A.request("no_aurite", 1.0) != "wait": return _vofail("priority 2 should wait")
+	if A.poll(2.0) != "": return _vofail("waiting line started too early")
+	if A.request("cap", 1.2) != "": return _vofail("only one line may wait")
+	# priority 1 replaces a waiting priority 2
+	if A.request("bld_lost", 1.2) != "wait": return _vofail("priority 1 should take the waiting slot")
+	if A.poll(1.6) != "bld_lost": return _vofail("priority 1 should start right after the current line")
+	A.started(1.6, 1.0)
+	# priority 1 skips the quiet gap
+	A.reset(); A.started(0.0, 1.0)
+	if A.request("base_attack", 1.5, Vector2(100, 100)) != "play": return _vofail("priority 1 should skip the gap")
+	A.started(1.5, 1.5)
+	# a long siege in one spot stays quiet past the cooldown; a new spot gets its warning
+	for t in [10.0, 20.0, 29.0, 40.0, 55.0]:
+		if A.request("base_attack", t, Vector2(140, 120)) != "": return _vofail("same fight warned again at %s" % t)
+	if A.request("base_attack", 60.0, Vector2(2000, 1800)) != "play": return _vofail("attack on a new spot should warn")
+	# a waiting line goes stale
+	A.reset(); A.started(0.0, 3.0)
+	A.request("wave", 1.0)
+	if A.poll(9.0) != "": return _vofail("stale line still played")
+	# once-per-match lines
+	A.reset()
+	if A.request("won", 0.0) != "play" or A.request("won", 100.0) != "": return _vofail("won should play once")
+	# the simulation asks for lines through the host
+	h.log.clear()
+	s.new_game("normal", {"fac": "ashen", "enemy": "vanguard", "seed": 77})
+	var hq = s.find_hq(0)
+	if hq == null: return _vofail("no Yard to hit")
+	s.last_alert = -100.0
+	s.damage(hq, 1.0, "bullet", null)
+	if not h.log.has("SAY base_attack"): return _vofail("hitting the base did not ask for base_attack: " + str(h.log.slice(-3)))
+	print("voice tests ok")
 	return true

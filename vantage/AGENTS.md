@@ -132,6 +132,10 @@ Design so far (prototype, 2026-11-23; Guillaume's calls in the PR #122 thread):
 - The pause screen (finger lifted) has a "Main menu" button (Guillaume, 2026-11-24), shown only once time has
   fully stopped, under the PAUSED title and its hint. Two taps (`RESET_ARM` s) quit the run
   to the hangar (`Game.quit_run`): scrap picked up is kept, nothing else counts.
+- The ending (release audit, 2026-11-27): when 5-3's fortress breaks up (`Game.finale`), a
+  `FINALE_T` s victory flight under a VICTORY banner, then the results say CAMPAIGN COMPLETE and a tap
+  rolls the credits (`Credits`, phase "credits") over the land flying by, back to the hangar at the end
+  or on a tap. The hangar's footer has a "Credits" button too (engine and font licence notices live there).
 - A level starts on "Touch to start" (`Game.started` false until the first touch), not on the pause screen
   (Guillaume, 2026-11-24): no dimming, no PAUSED, no Main menu.
 - First-run hint (2026-11-27): until the save has `hinted`, "Touch to start" also shows `Hud.HINTS` (drag to
@@ -169,6 +173,7 @@ under an `## AGENTS.md` heading in the PR body.
 godot --headless --path . --import
 godot --headless --path . --script tests/game_test.gd   # rules, controls, pause menu, in-level power, readable bullets, mid-boss sections, fortress chase (final boss), ramming, death, results, world edges
 godot --headless --path . --script tests/campaign_test.gd  # worlds and levels, unlocks, level select, progress reset, world looks, a full level, every mid-boss and fortress
+godot --headless --path . --script tests/voice_test.gd  # radio callouts: clips, one at a time, priorities, cooldowns, music ducking, hooks
 godot --headless --path . --script tests/foes_test.gd   # campaign foes: one new kind a level, kept after; each comes in off-screen, attacks, flashes, goes down
 godot --headless --path . --script tests/update_test.gd  # self-update: pack download, checks, APK offer
 godot --headless --path . --script tests/icon_test.gd   # project icon and Android launcher layers
@@ -178,6 +183,7 @@ godot --headless --path . --script tests/bosses_test.gd # final bosses: one a le
 godot --headless --path . --script tests/clearance_test.gd # every fortress's whole fight: the ship never passes through its meshes, ship and camera never jump
 godot --headless --path . --script tests/relief_test.gd # the land's set pieces: course, seams, depth, moving parts, ground foes' footing
 godot --headless --path . --script tests/power_test.gd  # battery: frame rate cap by moment, 3D resolution cap
+godot --headless --path . --script tests/ending_test.gd # the ending: victory flight after 5-3, CAMPAIGN COMPLETE, credits back to the hangar
 ```
 
 Screenshots (needs a display; one per key moment of a full run):
@@ -197,6 +203,8 @@ Scenery close-ups with no HUD or foes (top view and a low view per stretch of co
 `xvfb-run -a godot --path . --rendering-method gl_compatibility --resolution 540x960 --script tools/scenery.gd -- /tmp/scenery [theme]`
 
 In-level power (start, a core, full power): same command with `tools/power_shots.gd -- /tmp/power`.
+
+The ending (victory flight, CAMPAIGN COMPLETE, credits): same command with `tools/ending_shots.gd -- /tmp/ending`.
 
 Every campaign foe in play over its world: same command with `tools/foe_shots.gd -- /tmp/foes`. Every
 gun tower in every world: `tools/tower_shots.gd -- /tmp/towers`.
@@ -377,6 +385,12 @@ Icons: `python3 tools/icon.py` (Pillow) writes `icon.png`, `icons/` and `store/i
   props keep out (`Relief.in_town`), and elsewhere they come in groups: groves and fields in some 12 m cells, rocks
   as outcrops (`Models.rocks`: one big rock about the ship's size, smaller ones on its sides; Guillaume found lone
   mid-size boulders unrealistic). Look at them with `tools/town_shots.gd -- /tmp/towns`.
+- Cliff dwellings (Guillaume, 2026-11-27: "in the sandy desert I want more houses hidden around in the mountain
+  flanks"): `scripts/dwellings.gd` (`Dwellings`), Ember Dunes only. Hamlets (some 16 m cells) of small mud-brick
+  houses down the flanks of the canyon, mesas and crater: on ledges at least `DEPTH` below the plain with rock
+  rising behind, backs set into the face, a footing down to the ledge, often a second storey, a ladder and a thin
+  brow of the cliff's rock over the roof, so they half hide. `Dwellings.build` runs per chunk after `Towns.build`
+  (~10% of a desert chunk's build); tested in `relief_test.gd`; look with `tools/dwelling_shots.gd -- /tmp/dwellings`.
 - `scripts/game.gd` (`Game`): phases (`hangar`, `vert`, `approach`, `pov`, `core`, `escape`,
   `down`, `clear`, `results`), every moving thing as a `Game.Obj`, collisions, effects, camera.
   Vertical objects with `rel = true` move with the scroll frame (`frame_z`); collisions are flat (x, z)
@@ -398,6 +412,16 @@ and rerun it rather than editing the files (`compose.py city ice` renders only t
 so untouched files aren't re-encoded). Music loops through `loop=true` in its
 `.import` file. `scripts/sound.gd` (`Sound`, `Game.sound`) crossfades the tracks on the "Music" bus and plays
 effects from a pool on "Sfx", each with its own level and a minimum gap (the cannon fires many times a second).
+
+Radio callouts (Guillaume, 2026-11-28: "Add voice effects"; plan approved: a calm squadron controller on a field
+radio, free TTS): `tools/audio/voice_lines.tsv` lists the lines (variants are `key_2`, `key_3`...),
+`tools/audio/voice.py` renders them with Kokoro-82M (Apache 2.0, through kokoro-onnx, the same pipeline as
+aurite-front) plus a radio band and squelch to `audio/voice/<key>.ogg`. The model downloads from GitHub releases
+(see the script's header); huggingface.co is blocked in the cloud sessions. `Sound.speak(key)` plays one line at a
+time on the "Voice" bus and dips the music under it: priority 1 (down, hull critical, victory) cuts in as soon as
+the radio is free, 2 waits its turn (one waits at most, stale after 4 s), 3 (chatter: new foe, section down,
+power) is dropped when the radio is busy. The hooks sit next to the matching `say()` banners. The hangar's
+"Voice on/off" button (`Game.toggle_voice`) sets `Sound.voice_on` from the save's `voice`, kept through a progress reset.
 
 ## Self-update (Android)
 

@@ -68,7 +68,7 @@ var save_path := Rules.SAVE_PATH
 var rng := RandomNumberGenerator.new()
 var s: Dictionary
 
-## hangar, vert, approach, pov, core, escape, down, clear, results
+## hangar, vert, approach, pov, core, escape, down, clear, results, credits
 var phase := "hangar"
 var phase_t := 0.0
 var stage_t := 0.0
@@ -339,6 +339,7 @@ void sky() {
 	add_child(trails)
 	sound = Sound.new()
 	add_child(sound)
+	sound.voice_on = bool(s.voice)
 	blasts = Blasts.new()
 	blasts.cam = cam
 	add_child(blasts)
@@ -401,6 +402,7 @@ func to_hangar() -> void:
 	ppos = Vector3(0, Rules.PY, frame_z + prel.y)
 	update_chunks()
 	hud.show_hangar()
+	sound.hush()
 	sound.music(world.theme, true)
 	if not driven and not checked_update:
 		checked_update = true
@@ -518,6 +520,7 @@ func launch(lv := -1) -> void:
 	hud.show_play()
 	say("LEVEL " + Campaign.code(level), "%s · %s" % [world.name, Campaign.level_name(level)])
 	sound.play("launch")
+	sound.speak("launch")
 	sound.music(world.theme)
 
 
@@ -591,9 +594,21 @@ func buy(key: String) -> bool:
 ## Wipes the save back to a new pilot: no scrap, no upgrades, only 1-1 open, no grades, no best
 ## score. Asked for to replay the difficulty curve from scratch (Guillaume, 2026-11-24).
 func reset_progress() -> void:
+	var voice: bool = s.voice   # a preference, not progress: it survives the wipe
 	s = Rules.fresh()
+	s.voice = voice
 	Rules.save_game(s, save_path)
 	pick_level(0)
+	sound.play("tap")
+
+
+## The hangar's voice switch: the radio callouts on or off, saved.
+func toggle_voice() -> void:
+	s.voice = not bool(s.voice)
+	sound.voice_on = s.voice
+	if not s.voice:
+		sound.hush()
+	Rules.save_game(s, save_path)
 	sound.play("tap")
 
 
@@ -626,6 +641,47 @@ func end_run(cleared: bool) -> void:
 	if cleared:
 		sound.play("clear")
 	sound.music(world.theme, true)
+
+
+# ---------------------------------------------------------------- the ending
+
+## The finale's victory flight after the last fortress breaks up (seconds), before the results.
+const FINALE_T := 7.0
+
+
+## The level being flown is the campaign's last (5-3): clearing it ends the game.
+func finale() -> bool:
+	return level == Campaign.count() - 1
+
+
+## A tap on the results: after the campaign's last level, the credits; otherwise the hangar.
+func after_results() -> void:
+	if run.get("cleared", false) and int(run.get("level", -1)) == Campaign.count() - 1:
+		start_credits()
+	else:
+		to_hangar()
+
+
+## The credits roll over the land flying by (the ending, or the hangar's Credits button).
+func start_credits() -> void:
+	clear_all()
+	phase = "credits"
+	phase_t = 0.0
+	time_k = 1.0
+	set_cam("top", 0.0)
+	hud.show_credits()
+	sound.music(world.theme)   # the world flown last, at full volume
+
+
+func step_credits(dt: float) -> void:
+	frame_z -= Rules.SCROLL * dt
+	# low on the screen, under the names rolling up
+	prel = Vector2(sin(phase_t * 0.35) * 2.0, maxf(view_bot - 6.0, 4.0) + sin(phase_t * 0.6) * 0.6)
+	ppos = Vector3(prel.x, Rules.PY, frame_z + prel.y)
+	bank = -cos(phase_t * 0.35) * 0.25
+	hud.credits.roll(phase_t)
+	if hud.credits.done(phase_t):
+		to_hangar()
 
 
 func clear_all() -> void:
@@ -716,7 +772,7 @@ func _notification(what: int) -> void:
 ## The Android back button (Escape on a keyboard): in flight it pauses at once; on the pause
 ## screen it works the Main menu button (a second press within `Hud.RESET_ARM` s quits the run);
 ## a level still on "Touch to start" goes straight back to the hangar; the results go to the
-## hangar; in the hangar a first press asks ("Press back again to quit") and a second one quits.
+## hangar, and so do the credits; in the hangar a first press asks ("Press back again to quit") and a second one quits.
 ## The cut-scenes between (the fortress breaking up, the escape) ignore it.
 func go_back() -> void:
 	if phase == "hangar":
@@ -725,6 +781,8 @@ func go_back() -> void:
 	elif phase == "results":
 		if phase_t > 0.8:
 			to_hangar()
+	elif phase == "credits":
+		to_hangar()
 	elif pausable():
 		if not started:
 			quit_run()
@@ -789,6 +847,8 @@ func handle(event: InputEvent) -> void:
 		touching = event.pressed
 		last_touch = event.position
 		if event.pressed and phase == "results" and phase_t > 0.8:
+			after_results()
+		elif event.pressed and phase == "credits" and phase_t > Credits.SKIP_AFTER:
 			to_hangar()
 	elif event is InputEventMouseMotion and touching:
 		drag_by(event.position - last_touch)
@@ -828,7 +888,7 @@ func keys(dt: float) -> void:
 	if phase == "hangar" and Input.is_key_pressed(KEY_ENTER):
 		launch()
 	if phase == "results" and phase_t > 0.8 and (Input.is_key_pressed(KEY_ENTER) or Input.is_key_pressed(KEY_SPACE)):
-		to_hangar()
+		after_results()
 
 
 func view_size() -> Vector2:
@@ -869,7 +929,7 @@ func step(dt: float) -> void:
 			# the final boss went down: fly on over the coast, then the results
 			ppos.z -= Rules.RAIL * dt
 			frame_z = ppos.z - 6.0
-			if phase_t > 3.0:
+			if phase_t > (FINALE_T if finale() else 3.0):
 				end_run(true)
 		"clear":
 			frame_z -= Rules.SCROLL * dt
@@ -879,6 +939,8 @@ func step(dt: float) -> void:
 				end_run(true)
 		"results":
 			frame_z -= 2.0 * dt
+		"credits":
+			step_credits(dt)
 	if phase in ["vert", "approach", "pov", "core", "escape", "clear"]:
 		update_objs(dt)
 	elif phase == "down":
@@ -966,6 +1028,7 @@ func level_clear() -> void:
 		b.dead = true
 	run.score += 2000
 	say("LEVEL CLEAR", "%s  +2,000" % Campaign.level_name(level), 3.0)
+	sound.speak("clear")
 
 
 func new_foe(kind: String, mesh: Mesh) -> Obj:
@@ -1041,6 +1104,7 @@ func spawn_vert(kind: String, x: float, i: int, n: int, from := "top") -> void:
 			open_section()
 			say("WARNING", mid.title)
 			sound.play("warning")
+			sound.speak("warning")
 			sound.music("boss")
 		_:
 			Foes.spawn(self, kind, x, i, n, from)
@@ -1048,6 +1112,7 @@ func spawn_vert(kind: String, x: float, i: int, n: int, from := "top") -> void:
 			if kind == Campaign.debut(level) and not debuted:
 				debuted = true
 				say("NEW FOE", Foes.NAMES[kind], 2.4)
+				sound.speak("new_foe")
 
 
 ## The land's noise value at (x, z): below zero is the sea (or a canal), and where a ground foe
@@ -1518,6 +1583,7 @@ func open_section() -> void:
 		boss_parts.append(f)
 	if boss_sec > 0:
 		say(sec.name, "Section %d of %d" % [boss_sec + 1, mid.sections.size()], 1.8)
+		sound.speak("section")
 
 
 ## A part of the boss: rides on the hull, turns to the player, fires its pattern.
@@ -1944,6 +2010,7 @@ func kill(f: Obj) -> void:
 		stage_t = float(waves[wave_i].t) + 0.5
 		run.score += 3000
 		say("%s DOWN" % mid.name.to_upper(), "+3,000")
+		sound.speak("boss_down")
 	if f == core:
 		begin_escape()
 
@@ -2048,6 +2115,7 @@ func power_up() -> void:
 		return
 	power += 1
 	hud.ping_power()
+	sound.speak("power_max" if power >= Rules.POWER_MAX else "power")
 
 
 ## Whether the ship is on its way between the fortress's sections (the swoop in, a glide on to the
@@ -2070,8 +2138,11 @@ func hurt() -> void:
 	shake = 0.5
 	hud.flash_hurt()
 	sound.play("hurt")
+	if hp == 1:
+		sound.speak("critical")
 	if hp <= 0:
 		sound.play("down")
+		sound.speak("down")
 		pop(ppos, 3.0, Models.AMBER)
 		ship.visible = false
 		var was_pov := pov_mode()
@@ -2374,6 +2445,7 @@ func spawn_fortress() -> void:
 			spawn_gun(i, g)
 	say("FORTRESS AHEAD", fort.title)
 	sound.play("warning")
+	sound.speak("fortress")
 	sound.music("fortress")
 
 
@@ -2460,6 +2532,7 @@ func begin_approach() -> void:
 	set_cam("chase", 2.4)
 	say("INTERCEPT", "Take the fortress apart")
 	sound.play("swoop")
+	sound.speak("intercept")
 
 
 func step_approach(dt: float) -> void:
@@ -2516,6 +2589,8 @@ func open_fort_section() -> void:
 	for p in fort_parts:
 		fort_max += p.max_hp * (float(world.tough) if p.kind != "core" else 1.0)
 	say(sec.name, "Section %d of %d" % [fort_sec + 1, fort.sections.size()], 1.8)
+	if fort_sec > 0:
+		sound.speak("section")
 
 
 ## A fortress part went down: once its section is cleared, its superstructure breaks off and the
@@ -2650,7 +2725,13 @@ func step_pov(dt: float) -> void:
 			phase = "clear"
 			phase_t = 0.0
 			run.score += 5000
-			say("WORLD CLEAR" if level % Campaign.PER_WORLD == Campaign.PER_WORLD - 1 else "LEVEL CLEAR", "Fortress destroyed  +5,000", 3.0)
+			if finale():
+				say("VICTORY", "The last fortress is down  +5,000", FINALE_T)
+				sound.speak("victory")
+			else:
+				var world_end := level % Campaign.PER_WORLD == Campaign.PER_WORLD - 1
+				say("WORLD CLEAR" if world_end else "LEVEL CLEAR", "Fortress destroyed  +5,000", 3.0)
+				sound.speak("world_clear" if world_end else "clear")
 			return
 	else:
 		drone_t -= dt
@@ -3011,6 +3092,7 @@ func begin_escape() -> void:
 	blasts.chain(pts, 4.2, 1.6, fx_carry())
 	shake = 1.2
 	say("REACTOR DOWN", "The fortress is breaking up")
+	sound.speak("reactor")
 	sound.play("crash", 3.0)
 
 
