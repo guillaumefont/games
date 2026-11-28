@@ -230,6 +230,7 @@ class Ring extends Control:
 	func _has_point(p: Vector2) -> bool:
 		if dragging: return true
 		if not visible or bld == null or secs.is_empty(): return false
+		if not scrolling and press == null and (p.x - c.x) * dir < 0: return false   # the half under the column: chips first
 		return scrolling or press != null or Radial.hit(secs, c, p) != null
 
 	## The structure the ring is for: one of yours, alone in the selection, while nothing is being placed.
@@ -277,24 +278,17 @@ class Ring extends Control:
 			_layout()
 		queue_redraw()
 
-	## Where the wheel sits: a big wheel whose middle is off the screen beside the shortcut column, so only its band shows,
-	## overflowing the screen edge (Guillaume 2026-11-28: "I meant the wheel overflows on the right"), at the side's middle
-	## height ("keep it on the middle height"), the band running from the top of the screen to the bottom.
+	## Where the half ring sits: beside the shortcut column, in the middle of the screen, opening towards the map. It is a
+	## whole wheel: the half towards the map is the menu, the other half runs on under the column and off the screen edge
+	## (Guillaume 2026-11-28: "the wheel overflows on the right"; "look like before, only overflow").
 	func _dock() -> void:
-		var h: float = size.y / 2.0 - 26.0          # half the band's height in view
-		r1 = h * 2.4                                # a big wheel: it curves, but most of it is past the edge
-		r0 = r1 - minf(200.0, r1 * 0.5)             # a deep band: big sectors
-		var half := asin(h / r1)                    # the half angle of the band in view
+		r1 = minf(300.0, (size.y - 72.0) / 2.0); r0 = r1 * 0.34
 		var right: bool = not ui.prod_col_left()
-		var cw: float = ui.chip_box.size.x + 8.0    # the band's ends stay clear of the column
-		var ox: float = r0 * cos(asin(minf(h / r0, 1.0)))   # inner edge at the band's ends
-		c = Vector2(size.x - cw + ox if right else cw - ox, size.y / 2.0)
+		var cw: float = ui.chip_box.size.x + 8.0   # beside the column, never over it
+		c = Vector2(size.x - cw if right else cw, clampf(size.y / 2.0, 36 + r1, size.y - r1))   # at the side's middle height
 		a_start = PI / 2 if right else -PI / 2
-		arc = 2.0 * half
-		# past the window, the band goes on until its inner edge has left the screen
-		ext = clampf((asin(minf((size.y / 2.0 + 4.0) / r0, 1.0)) - half) / (arc / 3.0), 0.0, 0.7)
-		if right: top = PI + half; dir = -1.0   # from the top end, down the left of the middle
-		else: top = -half; dir = 1.0
+		arc = PI; top = -PI / 2
+		dir = -1.0 if right else 1.0   # right column: the half opens to the left, top to bottom anticlockwise
 
 	## The angle of position x along the strip in view (0 the top end, vis the bottom end).
 	func ang(x: float) -> float:
@@ -344,7 +338,8 @@ class Ring extends Control:
 		dock_list = ([ready] if ready != null else []) + free + orders + locked
 		for s2 in dock_list:
 			if s2.kind == "item": s2.key = "i:" + s2.cat + ":" + s2.type
-		vis = 3   # three big sectors in view
+		vis = clampi(dock_list.size(), 3, 4)
+		ext = clampf((dock_list.size() - vis) / 2.0, 0.0, vis / 2.0)   # the rest of the wheel, past the half's ends
 		if not _wraps():
 			scroll_to = clampf(scroll_to, 0.0, _max_scroll())
 			if not scrolling: scroll = clampf(scroll, -0.5, _max_scroll() + 0.5)
@@ -484,7 +479,7 @@ class Ring extends Control:
 			var down: bool = press != null and press == s.key and not scrolling
 			var p := Radial.mid(c, s.r0, s.r1, s.a0, s.a1)
 			var vf: float = s.get("vf", 1.0)
-			var pa := 0.55 + 0.45 * vf                     # a sector turning out of view fades
+			var pa := 0.35 + 0.65 * vf                     # a sector turning out of view fades
 			var ca := clampf((vf - 0.45) / 0.45, 0.0, 1.0)  # and its words go before it is cut
 			match s.kind:
 				"item":
@@ -535,11 +530,8 @@ class Ring extends Control:
 						var u: Dictionary = ui.main.S.upg_def(bld)
 						if not u.is_empty(): Radial.text(self, ui.f_disp7, p + Vector2(0, 32) * k, str(u.cost), int(10 * k), Color(UI.C_AUR, ca), 60 * k)
 		if _max_scroll() > 0: _draw_scrollbar()
-		# its name, on a tab just outside the band's middle (the wheel's own middle is off the screen)
-		var tp := c + Vector2(cos(ang(vis / 2.0)), sin(ang(vis / 2.0))) * (r1 + 22) + Vector2(dir * 50.0, 0)
-		var tw: float = minf(ui.f_wide.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 16, 110)
-		draw_rect(Rect2(tp - Vector2(tw / 2, 11), Vector2(tw, 20)), Color(0.05, 0.06, 0.04, 0.78))
-		Radial.text(self, ui.f_wide, tp + Vector2(0, 4), title, 11, KH, 100)
+		# its name, upright in the open middle
+		Radial.text(self, ui.f_wide, c + Vector2(dir * r0 * 0.5, 4), title, 11, KH, r0 * 0.9)
 
 	## Along the half ring's outer edge: a brass thumb for the part of the strip in view, and a chevron at each end that
 	## still has more beyond it.
@@ -561,8 +553,8 @@ class Ring extends Control:
 				draw_line(c + Vector2(cos(a), sin(a)) * (r0 + 2), c + Vector2(cos(a), sin(a)) * (r1 + 12), BR, 4.0, true)
 		for e in [[0, wrap or scroll > 0.05], [1, wrap or scroll < _max_scroll() - 0.05]]:
 			if not e[1]: continue
-			var a := ang(0.12 if e[0] == 0 else vis - 0.12)
-			var tip := c + Vector2(cos(a), sin(a)) * (r1 + 24)   # just outside the band, by the end that has more
+			var a := ang(0.5 if e[0] == 0 else vis - 0.5)
+			var tip := c + Vector2(cos(a), sin(a)) * (r0 * 0.62)   # in the open middle, by the end that has more
 			var up := -1.0 if e[0] == 0 else 1.0
 			var pts := PackedVector2Array([tip + Vector2(-10, -up * 5), tip + Vector2(0, up * 5), tip + Vector2(10, -up * 5)])
 			draw_polyline(pts, Color(BR, 0.9 + 0.1 * sin(Time.get_ticks_msec() / 200.0)), 3.0, true)
