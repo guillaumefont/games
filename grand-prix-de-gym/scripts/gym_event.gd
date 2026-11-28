@@ -1,0 +1,110 @@
+class_name GymEvent
+extends RefCounted
+## One routine on one apparatus. Pure game logic (no nodes): the game feeds it time, taps and
+## swipes, and reads back the cards, the scores and the pose of the gymnast.
+## Swipe directions: "U", "D", "L", "R".
+
+var kind := ""
+var lv := 0
+var diff := 1
+var cards: Array[Dictionary] = []
+var idx := 0
+var phase := ""
+var d_score := 0.0          ## difficulty (D)
+var e_score := 10.0         ## execution (E), out of 10
+var best_d := 0.0           ## highest D this level can give
+var notes: PackedStringArray = []
+var fell := false
+var fail := ""              ## set when the try doesn't count at all
+var result_in := -1.0       ## > 0: seconds left before the result is shown
+var t := 0.0
+## Things the game should show or play this frame; it empties them.
+var said: Array[Dictionary] = []
+var sounds: PackedStringArray = []
+
+
+func spd() -> float:
+	return Rules.DIFFS[diff].spd
+
+
+func tm() -> float:
+	return Rules.DIFFS[diff].tol
+
+
+static func card(d: Dictionary) -> Dictionary:
+	var c := d.duplicate()
+	c.merge({"done": false, "missed": false, "flash": 0.0, "was_in": false})
+	return c
+
+
+func current() -> Dictionary:
+	return cards[idx] if idx < cards.size() else {}
+
+
+func penalty(v: float, why: String) -> void:
+	e_score = maxf(0.0, e_score - v)
+	notes.append("%s : −%s" % [why, ("%.1f" % v).replace(".", ",")])
+
+
+func say(text: String, color: Color = Color.WHITE) -> void:
+	said.append({"text": text, "color": color})
+
+
+func sound(name: String) -> void:
+	sounds.append(name)
+
+
+func wrong(cd: Dictionary, why := "Mauvais geste") -> void:
+	cd.flash = 0.4
+	penalty(0.3, why)
+	say(why, Rules.BAD)
+	sound("bad")
+
+
+func good(text: String) -> void:
+	say(text, Rules.GOLD)
+	sound("good")
+
+
+func finish(delay := 1.3) -> void:
+	if phase == "done":
+		return
+	phase = "done"
+	result_in = delay
+
+
+func is_done() -> bool:
+	return phase == "done"
+
+
+func total() -> float:
+	return d_score + e_score
+
+
+## Ticks the routine. Subclasses do the apparatus part in _step().
+func update(dt: float) -> void:
+	t += dt
+	for c: Dictionary in cards:
+		if c.flash > 0.0:
+			c.flash = maxf(0.0, c.flash - dt)
+	if result_in > 0.0:
+		result_in -= dt
+	_step(dt)
+
+
+func _step(_dt: float) -> void:
+	pass
+
+
+func gesture(_dir: String) -> void:
+	pass
+
+
+## A tap (no swipe). lx is the logical x of the finger (0-800).
+func tap(_lx: float) -> void:
+	pass
+
+
+## The pose the 3D gymnast should take. See Gymnast.apply().
+func pose() -> Dictionary:
+	return {}

@@ -1,0 +1,132 @@
+class_name BarsEvent
+extends GymEvent
+## Barres asymétriques: the gymnast circles the bar; each move is a swipe made while her body
+## passes through the move's zone (up top or out in front). Three late passes in a row: a fall.
+
+const LOW := Vector2(330.0, 236.0)
+const HIGH := Vector2(468.0, 150.0)
+const LAND_X := 650.0
+
+var bar := "low"
+var theta := 0.3            ## body angle around the bar, 0 = hanging straight down
+var omega := 2.5
+var misses := 0
+var anim: Dictionary = {}
+var fly: Dictionary = {}
+
+
+func _init(level: int, difficulty: int) -> void:
+	kind = "bars"
+	lv = level
+	diff = difficulty
+	phase = "swing"
+	d_score = 1.0
+	best_d = Rules.max_d(kind, lv)
+	omega = (2.5 - lv * 0.04) * spd()
+	for k: String in Rules.BARS_LEVELS[lv]:
+		var c := card(Rules.MOVES[k])
+		c.key = k
+		cards.append(c)
+
+
+func bar_pos() -> Vector2:
+	return LOW if bar == "low" else HIGH
+
+
+func zone_tol() -> float:
+	return 0.6 * tm()
+
+
+func in_zone() -> bool:
+	var cd := current()
+	return not cd.is_empty() and Rules.ang_diff(theta, Rules.ZONES[cd.zone]) < zone_tol()
+
+
+func gesture(dir: String) -> void:
+	var cd := current()
+	if cd.is_empty() or phase != "swing":
+		return
+	if dir != cd.dir:
+		wrong(cd)
+		return
+	if not in_zone():
+		wrong(cd, "Pas au bon moment")
+		return
+	cd.done = true
+	idx += 1
+	d_score += float(cd.val)
+	misses = 0
+	good(cd.name + " !")
+	match cd.key:
+		"pirouette":
+			anim = {"type": "vrille", "t": 0.0, "dur": 0.5}
+		"tour":
+			anim = {"type": "glow", "t": 0.0, "dur": 0.5}
+		"lacher":
+			phase = "fly"
+			fly = {"t": 0.0, "dur": 0.55}
+		"sortie":
+			var h := bar_pos()
+			var a0 := theta
+			phase = "dismount"
+			fly = {"t": 0.0, "dur": 1.0, "cx": h.x + 39.0 * sin(theta), "cy": h.y + 39.0 * cos(theta),
+				"a0": a0, "a1": ceilf(a0 / TAU) * TAU + TAU}
+
+
+func _step(dt: float) -> void:
+	if not anim.is_empty():
+		anim.t += dt
+		if anim.t >= anim.dur:
+			anim = {}
+	match phase:
+		"swing", "fly":
+			theta += omega * dt
+			var cd := current()
+			if phase == "swing" and not cd.is_empty():
+				if in_zone():
+					cd.was_in = true
+				elif cd.was_in:
+					cd.was_in = false
+					misses += 1
+					penalty(0.2, "Hésitation")
+					say("Trop tard ! Au prochain tour…", Rules.BAD)
+					sound("bad")
+					if misses >= 3:
+						fell = true
+						penalty(1.0, "Chute")
+						phase = "falling"
+						finish(1.5)
+						phase = "done"
+			if phase == "fly":
+				fly.t += dt
+				if fly.t >= fly.dur:
+					phase = "swing"
+					bar = "high"
+					fly = {}
+		"dismount":
+			fly.t += dt
+			if fly.t >= fly.dur:
+				phase = "landed"
+				say("Réception !", Rules.GOOD)
+				finish(1.3)
+
+
+func pose() -> Dictionary:
+	if phase == "swing":
+		var h := bar_pos()
+		var tw := 0.0
+		if not anim.is_empty() and anim.type == "vrille":
+			tw = anim.t / anim.dur
+		return {"type": "hands", "x": h.x, "y": h.y, "a": -theta, "twist": tw}
+	if phase == "fly":
+		var k: float = fly.t / fly.dur
+		return {"type": "hands", "x": lerpf(LOW.x, HIGH.x, k), "y": lerpf(LOW.y, HIGH.y, k) - sin(k * PI) * 45.0, "a": -theta}
+	if not fell and not fly.is_empty():
+		var k := clampf(fly.t / fly.dur, 0.0, 1.0)
+		return {"type": "center", "x": lerpf(fly.cx, LAND_X, k),
+			"y": lerpf(fly.cy, Rules.GROUND - 12.0 - 39.0, k) - sin(k * PI) * 90.0,
+			"a": -lerpf(fly.a0, fly.a1, k), "tuck": k > 0.15 and k < 0.85, "salute": k >= 1.0}
+	if fell:
+		return {"type": "ragdoll"}
+	var h2 := bar_pos()
+	return {"type": "hands", "x": h2.x, "y": h2.y, "a": -theta}

@@ -1,0 +1,59 @@
+# Notes for coding agents
+
+Grand Prix de Gym is a landscape 3D gymnastics game in Godot 4.7, designed with Constance (Guillaume's
+daughter, 9) and Guillaume on 2026-11-27/28. It started as a single-page web prototype (Three.js) and was
+ported to Godot on 2026-11-28 with the same rules and numbers. Keep it simple and readable for a child:
+French text, big shapes, short words.
+
+## The game
+
+- Four apparatus ("agrès"), each a real competition event, ten levels each, four difficulty settings
+  (`Rules.DIFFS`: Facile, Moyen, Difficile, Très difficile: speed and timing-window multipliers).
+- You play with **gestures**: swipes up/down/left/right shown on cards ("pancartes") at the bottom, done in
+  order and at the right moment. Taps only for the vault's run-up. Keyboard: arrows, space.
+- Score like real gymnastics: D (difficulty, sum of the figures done) + E (execution out of 10, minus
+  deductions listed on the result). The last level of every apparatus is worth D = 10 (tested).
+  Gold/silver/bronze from the note against the best possible one (`Rules.medal`); a medal without a fall
+  unlocks the next level.
+- Levels add figures; from Constance (2026-11-28): "plus ça monte, plus ça ralentit un tout petit peu" so
+  there is time to do everything. Guillaume wants it to stay genuinely hard ("l'intérêt d'un jeu c'est aussi
+  de tomber sur des morceaux difficiles"): that is what the difficulty setting is for. Don't make the game
+  easier across the board.
+
+Per apparatus (`scripts/vault.gd`, `bars.gd`, `floor_event.gd`, `beam.gd`, all `GymEvent`):
+- **Vault**: tap fast to run (speed bar), swipe up on the springboard (it lights up), swipe up to push off
+  the table, then the figures in the air (salto up, twists left/right), swipe down to land. A faster run
+  and a good push give a longer flight. Figures not finished in the air: a fall.
+- **Uneven bars**: she circles the bar; swipe while her body is in the green arc (up top or in front).
+  Lâcher flies to the high bar, Sortie salto lands on the mat. Three late passes: a fall (ragdoll).
+- **Floor**: in music, seen from above at an angle. Cards scroll to a frame on the beat
+  (`FloorEvent.WINDOW`, `PERFECT`); the routine follows the music's clock (`Music.song_time`).
+- **Beam**: she walks by herself; each figure is swiped on its spot (coloured pad, light column, sign with
+  the arrow). No balance to keep: Constance asked for that (2026-11-28) after trying a balance gauge.
+
+## Code
+
+- `rules.gd`: all data (figures, levels, difficulty), medals, saves (`user://grand_prix_de_gym.json`,
+  temp file + backup).
+- `gym_event.gd` + one file per apparatus: pure logic, no nodes. `pose()` tells the gymnast where to be.
+  Positions use the prototype's 800 x 400 side view (`Rules.GROUND` is the floor); `Gymnast.x3/y3` map
+  them to metres.
+- `gymnast.gd`: the body (simple shapes, long-sleeved leotard, face, ponytail), springy joints
+  (`sp()`), landing kicks, pointed toes, real shapes (split leap, straddle, arch, arms crossed in
+  twists, crown, salute), and a Verlet ragdoll for falls.
+- `arena.gd`: hall, crowd (MultiMesh), apparatus, beam spots, bars arc, springboard light.
+- `hud.gd`: menu, result, score boxes, cards / rhythm track, pop-up words (drawn in the 800 x 400 space,
+  letterboxed). `game.gd`: states, camera, input. `music.gd`: everything synthesised in an
+  AudioStreamGenerator (one loop per apparatus, effects), no audio files.
+
+## Tests and shots
+
+- `tests/game_test.gd`: every apparatus played well (first and last level, Moyen and Très difficile:
+  full D, no deduction, gold), played badly, timing, difficulty, saves.
+- `tests/body_test.gd`: the gymnast through every routine (no NaN, no jumps, ends standing on the floor),
+  a ragdoll fall that rests on the mat, beam spots, music.
+- `tools/shots.gd`: screenshots of the real game. Needs a display:
+  `xvfb-run -s "-screen 0 1280x640x24" godot --rendering-driver opengl3 --fixed-fps 60 --path . --script tools/shots.gd -- out_dir`
+- `tools/icon.py` draws the icons (Pillow).
+
+No self-update yet (unlike Vantage): the Android preset has no internet permission.
