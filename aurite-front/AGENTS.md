@@ -436,3 +436,24 @@ in your PR, keep it short, and mention the change in the PR description.
   hashed per tile, so only changed tiles change.
 - Lab mission: `Campaign.labs().terrain` (not in a campaign; `D.norm_mission` fills it). `map_tests()` in
   tests/sim_test.gd (`AF_ONLY=maps`); `AF_MODE=terrain AF_SHOT=dir` shoots it closed, open and after the cliffs fall.
+
+## Mission scripting and checkpoints (story overhaul phase 3, 2026-11-28)
+
+- `mission.triggers`: `[{"id", "when": cond, "do": [act], "every"?}]`, run each mission tick (`Sim.run_triggers`).
+  Conditions and actions are listed above `Sim.run_triggers`/`cond`/`act`. `mission.patches` names terrain patches
+  for the `terrain` action. Flags (`Sim.flags`) link triggers and the `flag` goal.
+- Enemy wake levels: posts take `"wake": "asleep" | "guard" | "hunt"` and `"tag"` (now set on the post's units too).
+  Asleep units are not updated until woken (`wake` action, `Sim.wake_tag`) or hit (a hit wakes the whole tag to
+  guard). Hunters leave their post and go for the player. Posts may `"patrol": [[x, y], ...]`.
+- Goal kinds added: `own` (n player-owned targets), `signal` (Vanguard signal reaches a tile), `fire` (the player
+  fires a superweapon within r of a tile), `any` (`"of"`: goals as conditions, first met wins, `gst.which`), `flag`.
+  `reach` takes `"who"`: any, hero, or a tag (a carrier). Any goal may set `"min"` with `"tag"`: lose when fewer
+  tagged player units are left. `goal_targets`: a tag without types matches anything tagged; types also match the
+  faction's stand-ins (`tr_t`).
+- `{"air": false}` grounds dropships (`Sim.held_drops` wait), `{"air": true}` flies them.
+- Checkpoints: the `checkpoint` action calls `Sim.save_checkpoint(act)`: `snapshot()` packs every script variable of
+  the sim (entities by id, `d` by table name unless mutated) in memory. `restore_checkpoint()` rebuilds entities,
+  pathing and solids; `main.retry_checkpoint()` rebuilds the view. The defeat screen shows FROM CHECKPOINT when one
+  exists. A new script variable on Sim or Ent is saved automatically; add it to `SNAP_SKIP` if it holds objects that
+  must be rebuilt instead.
+- `Campaign.labs().script` and `script_tests()` (`AF_ONLY=script`).

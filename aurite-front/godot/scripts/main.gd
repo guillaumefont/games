@@ -396,6 +396,30 @@ func on_sel_changed() -> void:
 func on_vision() -> void:
 	V.upd_fog()
 
+## An act break saved the battle (Sim.save_checkpoint).
+func on_checkpoint(act_name: String) -> void:
+	toast("Checkpoint: " + act_name, "gold")
+
+## Defeat screen: back to the last act break instead of the mission start.
+func retry_checkpoint() -> void:
+	if not S.restore_checkpoint(): return
+	U.show_overlay("")
+	placing = null; amove = false; sw_aim = false; jump_aim = false; gest = null; ptrs.clear()
+	sq.reset(); sel_src = ""; sel_set = []
+	V.build_world(); S.update_vision()
+	var hq = S.find_hq(0)
+	var h = S._hero_alive(0)
+	var c = hq if hq != null else h
+	if c != null: V.center_on(c.x, c.y)
+	_setup_producers(); ctx_key = ""; refresh_panel(true); update_cmd(); end_placing()
+	paused = false; A.set_paused(false); A.music_start()
+	toast("Back to the checkpoint: " + str(S.checkpoint.get("@act", "")), "gold")
+
+## A mission trigger asks for a cutscene mid-mission. Played as an in-engine scene when one exists; the battle
+## waits under it (phase 4 brings act-break scenes; until then the line is skipped).
+func play_scene(_id: String) -> void:
+	pass
+
 ## A region opened (Sim.unlock_region): the fog lifts there at once.
 func on_region(_id: String) -> void:
 	V.upd_fog(); V.clamp_cam()
@@ -426,6 +450,8 @@ func end_game(win: bool) -> void:
 	U.btn.next.text = ("BEGIN " + D.camp(sequel).name.to_upper()) if (last and sequel != "") else "NEXT MISSION"
 	if last and win and sequel != "": toast("Campaign complete. %s is unlocked" % D.camp(sequel).name, "gold")
 	U.btn.again.text = ("REPLAY" if win else "RETRY") if M else "PLAY AGAIN"
+	U.btn.ckpt.visible = M != null and not win and S.has_checkpoint()
+	if U.btn.ckpt.visible: U.btn.again.text = "FROM START"
 	A.music_stop()
 	U.set_end_stats([["Time", D.fmt(S.time)], ["Aurite mined", Sim._thousands(S.stats.mined)], ["Units trained", S.stats.built], ["Enemies destroyed", S.stats.killed], ["Losses", S.stats.lost]])
 	get_tree().create_timer(1.2).timeout.connect(func(): U.show_overlay("end"))

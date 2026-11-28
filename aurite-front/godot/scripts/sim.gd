@@ -78,6 +78,10 @@ var cine := false              # a cutscene runs on this sim: no AI, no goals or
 ## Tutorial hooks (scripts/tutorial.gd): tut_cb(kind, a, b) hears kills, heals, units trained, upgrades and launches.
 var tut_cb := Callable()
 var last_hurt := -99.0         # when one of the player's things last took damage (tutorial cards wait for calm)
+var trig_done := {}            # mission triggers already fired (id -> time)
+var flags := {}                # mission flags set by triggers ("flag" action), read by "flag" conditions
+var held_drops: Array = []     # dropship orders waiting while flights are grounded: [team, type, Landing Zone id]
+var fired_at = null            # where the player last fired a superweapon: {x, y, type, t} (the "fire" goal)
 var raids: Array = []          # ids of the enemy units each scripted event sent, one array per event
 var vit := PackedByteArray()      # living fields: vitality of each tile's ore, 0..100 (D.FIELD)
 var ore0 := PackedInt32Array()    # ore each tile started with (what it can regrow to)
@@ -299,9 +303,10 @@ func init_astar() -> void:
 	for y in MH:
 		for x in MW:
 			var t: int = terr[y * MW + x]
-			astar.set_point_solid(Vector2i(x, y), t >= D.ROCK)
-			astar_w.set_point_solid(Vector2i(x, y), t != D.WATER)
-			astar_h.set_point_solid(Vector2i(x, y), t == D.ROCK)
+			var lk: bool = lock.size() > 0 and lock[y * MW + x] != 0
+			astar.set_point_solid(Vector2i(x, y), t >= D.ROCK or lk)
+			astar_w.set_point_solid(Vector2i(x, y), t != D.WATER or lk)
+			astar_h.set_point_solid(Vector2i(x, y), t == D.ROCK or lk)
 			if t == D.SAND: astar.set_point_weight_scale(Vector2i(x, y), 1.15)
 
 func _sync_solid(tx: int, ty: int, w: int, h: int) -> void:
@@ -434,7 +439,7 @@ func new_game(d: String, opt: Dictionary) -> void:
 			"fac": pf if id == 0 else ef, "pmade": 0, "pused": 0, "rally": null,
 			"wave": 5, "waveT": 0, "wn": 0, "prod": prod, "noFundsT": 0.0, "earned": 0.0})
 	if D.set_team_colors(teams[0].fac, teams[1].fac): Models.cache.clear()
-	gi = 0; g_t0 = 0.0; gst = {}; wst = {}; ev_done = {}; m_t = 1.0; end_why = ""
+	gi = 0; g_t0 = 0.0; gst = {}; wst = {}; ev_done = {}; m_t = 1.0; end_why = ""; trig_done = {}; flags = {}; fired_at = null; checkpoint = {}; held_drops = []
 	var A := Vector2i(MW - 1 - D.P0.x, MH - 1 - D.P0.y)
 	if M:
 		p0 = Vector2i(M.map.p0[0], M.map.p0[1])
@@ -508,6 +513,11 @@ func mission_setup(M: Dictionary) -> void:
 		for u in squad(tm, pst.get("u", []), pst.at[0], pst.at[1]):
 			u.post = true
 			u.guard = Vector2(u.x, u.y)
+			u.tag = pst.get("tag", u.tag)
+			u.wake = WAKE.find(pst.get("wake", "guard"))
+			u.pat = pst.get("patrol", [])
+	for pst in M.posts:
+		if pst.get("wake", "guard") == "hunt": wake_tag(pst.get("tag", ""), 2)
 	for cp in M.captives:
 		for u in squad(0, cp.u, cp.at[0], cp.at[1]):
 			u.captive = true; u.tag = "captive"; u.ang = randf() * TAU
@@ -1434,6 +1444,9 @@ func damage(t: Ent, dmg: float, w: String, src) -> void:
 		var a: float = min(t.sh, dealt * drain); t.sh -= a; dealt -= a / drain
 	if t.sh_max > 0: t.sh_t = time
 	t.hp -= dealt; t.hit_t = 3.0
+	if t.wake == 0:
+		if t.tag != "": wake_tag(t.tag, 1)
+		else: t.wake = 1
 	if t.team == 0: combat = min(1.0, combat + 0.05); last_hurt = time
 	if src != null and src.alive and t.kind == "u" and t.target == null and t.order == "none" and t.d.dmg > 0 and can_hit(t.d, src):
 		t.target = src; t.auto = true
@@ -2137,7 +2150,7 @@ func launch_sw(b: Ent, x: float, y: float) -> void:
 	strikes.append({"x": x, "y": y, "t": 0.0, "kind": b.type, "team": b.team, "hit": 0, "done": false})
 	if b.team == 1:
 		host.toast("Enemy " + d.name + " launched!", "warn"); ping = {"x": x, "y": y, "t": time}; host.say("sw_enemy_launch")
-	else: host.toast(d.name + " launched", "gold"); _tut("launch", b.type)
+	else: host.toast(d.name + " launched", "gold"); _tut("launch", b.type); fired_at = {"x": x, "y": y, "type": b.type, "t": time}
 	host.sfx("siren"); host.on_sel_changed()
 
 func upd_strikes(dt: float) -> void:
@@ -2359,6 +2372,10 @@ func edge_near(x: float, y: float) -> Vector2:
 ## Vanguard delivery: a dropship leaves the map edge with the order on board and sets it down at the Landing Zone.
 func send_dropship(tm: Dictionary, type: String, b: Ent) -> Ent:
 	var d: Dictionary = D.UN[type]
+	if flags.has("grounded"):   # a storm: the order waits on the deck until the weather breaks ("air" action)
+		held_drops.append([tm.id, type, b.id])
+		if tm.id == 0: host.toast(d.name + " waits: dropships are grounded", "warn")
+		return null
 	var e := edge_near(b.x, b.y)
 	var u := spawn_unit(tm.id, "dropship", e.x, e.y)
 	u.x = e.x; u.y = e.y
@@ -2970,11 +2987,17 @@ func _goal_name(g: Dictionary) -> String:
 		"rescue": return "free the " + g.label
 		"capture": return "capture the " + g.label
 		"mine": return "deliver aurite"
+		"own": return "take the " + g.label
+		"signal": return "carry the signal to the " + g.label
+		"fire": return "fire on the " + g.label
+		"any", "flag": return g.label
 	return g.get("verb", "Destroy the").to_lower() + " " + g.label
 
-## The goal's targets: entities with its tag (if any) and of its types (buildings when it names none). team -1: any side.
+## The goal's targets: entities with its tag (if any) and of its types (buildings when it names neither). team -1: any side.
 func goal_targets(g: Dictionary, team := 1) -> Array:
-	return ents.filter(func(e): return e.alive and (team < 0 or e.team == team) and not e.captive and (g.tag == "" or e.tag == g.tag) and (g.types.has(e.type) if g.types.size() else e.kind == "b"))
+	var types: Array = g.get("types", []); var tag: String = g.get("tag", "")
+	# types name shared types (rifle, turret): a faction's own stand-ins count too; a tag without types means anything tagged
+	return ents.filter(func(e): return e.alive and (team < 0 or e.team == team) and not e.captive and (tag == "" or e.tag == tag) and ((types.has(e.type) or types.any(func(t): return tr_t(e.team, t) == e.type)) if types.size() else (tag != "" or e.kind == "b")))
 
 ## Who stands in a zone: 0 the player, 1 the enemy, -1 nobody, 2 contested.
 func zone_owner(z: Array, r: float) -> int:
@@ -3002,6 +3025,9 @@ func mission_tick() -> void:
 		var ev: Dictionary = M.events[i]
 		if not ev_done.has(i) and time >= ev.t:
 			ev_done[i] = true; run_event(ev)
+	run_triggers()
+	if over: return
+	walk_patrols()
 	var g = goal()
 	if g == null: return
 	if g.waves != null: do_waves(g.waves, time - g_t0)
@@ -3034,7 +3060,7 @@ func mission_tick() -> void:
 			if time - g_t0 >= g.t: goal_done(g)
 		"reach":
 			for e in ents:
-				if e.alive and e.team == 0 and e.kind == "u" and not e.captive and (g.who != "hero" or e.d.hero) and _in_zone(e, g.at, g.r):
+				if e.alive and e.team == 0 and e.kind == "u" and not e.captive and (g.who == "any" or (g.who == "hero" and e.d.hero) or e.tag == g.who) and _in_zone(e, g.at, g.r):
 					goal_done(g); return
 		"hold":
 			var all_ok := true
@@ -3057,6 +3083,225 @@ func mission_tick() -> void:
 			var tg := goal_targets(g, -1)
 			if tg.any(func(e): return e.team == 0): goal_done(g)
 			elif tg.is_empty(): lose("The %s was destroyed" % g.label)
+		"own":
+			if goal_targets(g, 0).size() >= g.n: goal_done(g)
+		"signal":
+			if in_signal(0, g.at[0] * T + 16, g.at[1] * T + 16): goal_done(g)
+		"fire":
+			if fired_at != null and fired_at.t >= g_t0 and Vector2(fired_at.x, fired_at.y).distance_to(Vector2(g.at[0] * T + 16, g.at[1] * T + 16)) <= g.r * T: goal_done(g)
+		"any":
+			for sub in g.of:
+				if cond(sub): gst.which = sub.get("id", ""); goal_done(g); return
+		"flag":
+			if flags.has(g.tag): goal_done(g)
+	if g.has("min") and g.min > 0 and g.tag != "" and not over:
+		if ents.filter(func(e): return e.alive and e.team == 0 and e.tag == g.tag).size() < g.min: lose("Too many of them were lost")
+
+# ---------------- mission scripting: triggers, wake levels, patrols, checkpoints ----------------
+const WAKE := ["asleep", "guard", "hunt"]
+var checkpoint := {}           # the last act break saved (snapshot()); restore_checkpoint() goes back to it
+
+## mission.triggers = [{"id", "when": condition, "do": [action, ...], "every"?: seconds}]. Without "every" a
+## trigger fires once. Conditions (cond): {"t": s} · {"after": [trigger id, s]} · {"goal": n} (goal n is done) ·
+## {"enter": [x, y, r], "who"?: "any" | "hero" | tag} · {"count": {"team", "types"? | "tag"?, "le"? | "ge"?}} ·
+## {"dead": tag} (every unit and building with that tag) · {"seen": tag} · {"spotted": light tag, "r"?} ·
+## {"flag": name} · {"region": id} (open) · {"spare": n} (the player's spare power) · {"all": [..]} · {"any": [..]} ·
+## {"not": cond}.
+## Actions (act): {"say", "who"?} · {"spawn": [groups]} · {"unlock": region id} · {"terrain": patch name in
+## mission.patches, or a patch} · {"wake": tag, "to": "guard" | "hunt"} · {"ai": {"aiBuild"?, "aiProd"?}} ·
+## {"credits": n} · {"tech": [types]} · {"flag": name} · {"scene": cutscene id} · {"checkpoint": act name} ·
+## {"air": false | true} (dropships grounded or flying) · {"win": true} · {"lose": reason} · {"goal": "next"}.
+func run_triggers() -> void:
+	for tr in mission.get("triggers", []):
+		var id: String = tr.id
+		var last = trig_done.get(id, null)
+		if last != null and (not tr.has("every") or time - last < tr.every): continue
+		if not cond(tr.when): continue
+		trig_done[id] = time
+		for a in tr.get("do", []):
+			act(a)
+			if over: return
+
+func cond(c: Dictionary) -> bool:
+	if c.has("all"): return c.all.all(func(x): return cond(x))
+	if c.has("any"): return c.any.any(func(x): return cond(x))
+	if c.has("not"): return not cond(c.not)
+	if c.has("t"): return time >= c.t
+	if c.has("after"): return trig_done.has(c.after[0]) and time - trig_done[c.after[0]] >= c.after[1]
+	if c.has("goal"): return gi > c.goal
+	if c.has("flag"): return flags.has(c.flag)
+	if c.has("region"): return region_open(c.region)
+	if c.has("enter"):
+		var who: String = c.get("who", "any")
+		return ents.any(func(e): return e.alive and e.team == 0 and e.kind == "u" and not e.captive and (who == "any" or (who == "hero" and e.d.hero) or e.tag == who) and _in_zone(e, c.enter, c.enter[2]))
+	if c.has("count"):
+		var q: Dictionary = c.count
+		var n := ents.filter(func(e): return e.alive and e.team == q.get("team", 0) and not e.captive and (q.get("tag", "") == "" or e.tag == q.tag) and (not q.has("types") or q.types.has(e.type))).size()
+		if q.has("ge") and n < q.ge: return false
+		if q.has("le") and n > q.le: return false
+		return true
+	if c.has("dead"): return not ents.any(func(e): return e.alive and e.tag == c.dead)
+	if c.has("seen"): return ents.any(func(e): return e.alive and e.tag == c.seen and visible_to_player(e))
+	if c.has("spotted"): return spotted(c.spotted, c.get("r", 3.0))
+	if c.has("spare"): return spare_power(0) >= c.spare
+	if c.has("k"):   # a goal used as a condition (inside an "any" goal)
+		match c.k:
+			"kill": return goal_targets(c).is_empty()
+			"reach": return ents.any(func(e): return e.alive and e.team == 0 and e.kind == "u" and not e.captive and (c.get("who", "any") == "any" or e.tag == c.who or (c.who == "hero" and e.d.hero)) and _in_zone(e, c.at, c.get("r", 2.5)))
+			"own": return goal_targets(c, 0).size() >= c.get("n", 1)
+	return false
+
+func act(a: Dictionary) -> void:
+	if a.has("say"): say(a, a.get("warn", false))
+	for sp in a.get("spawn", []):
+		var us := spawn_group(sp)
+		if sp.has("tag"):
+			for u in us: u.tag = sp.tag
+	if a.has("unlock"): unlock_region(a.unlock)
+	if a.has("terrain"): change_terrain(mission.get("patches", {})[a.terrain] if a.terrain is String else a.terrain)
+	if a.has("wake"): wake_tag(a.wake, WAKE.find(a.get("to", "guard")))
+	if a.has("ai"):
+		for k in a.ai: mission[k] = a.ai[k]
+	if a.has("credits"): teams[0].credits += a.credits
+	if a.has("tech") and mission.tech != null:
+		for t in a.tech:
+			if not mission.tech.has(t): mission.tech.append(t)
+	if a.has("flag"): flags[a.flag] = time
+	if a.has("air"):
+		if a.air:
+			flags.erase("grounded")
+			for hd in held_drops:
+				var b = by_id.get(hd[2], null)
+				if b != null and b.alive: send_dropship(teams[hd[0]], hd[1], b)
+			held_drops = []
+		else: flags["grounded"] = time
+	if a.has("scene") and host.has_method("play_scene"): host.play_scene(a.scene)
+	if a.has("checkpoint"): save_checkpoint(a.checkpoint)
+	if a.get("goal", "") == "next" and goal() != null: goal_done(goal())
+	if a.get("win", false) and not over: over = true; host.end_game(true)
+	if a.has("lose"): lose(a.lose)
+
+## Wakes every enemy with a tag to a level (1 guard, 2 hunt). Hunters set off for the player.
+func wake_tag(tag: String, level: int) -> void:
+	if tag == "" or level < 0: return
+	var hunters: Array = []
+	for e in ents:
+		if not e.alive or e.tag != tag or e.team == 0 or e.wake >= level: continue
+		e.wake = level
+		if level == 2 and e.kind == "u": e.post = false; e.pat = []; hunters.append(e)
+	if hunters.size(): send_group(hunters, "base")
+
+## Patrols walk their loop while idle; a patrol that is fighting finishes first.
+func walk_patrols() -> void:
+	for e in ents:
+		if not e.alive or e.kind != "u" or e.pat.is_empty() or e.wake != 1 or e.target != null or e.path.size(): continue
+		var p: Array = e.pat[e.pat_i % e.pat.size()]
+		if Vector2(e.x, e.y).distance_to(Vector2(p[0] * T + 16, p[1] * T + 16)) < T * 1.2: e.pat_i += 1; p = e.pat[e.pat_i % e.pat.size()]
+		e.order = "move"; e.guard = Vector2(p[0] * T + 16, p[1] * T + 16); set_path(e, p[0], p[1])
+
+## A player unit standing in the light: near a light-tagged enemy (a Signal Mast's pool) or close to a patrol.
+## Burrowed and cloaked units are never spotted.
+func spotted(light_tag: String, r: float) -> bool:
+	for e in ents:
+		if not e.alive or e.team == 0 or e.wake == 0: continue
+		var rr: float = r if e.tag == light_tag else (2.5 if not e.pat.is_empty() else -1.0)
+		if rr < 0: continue
+		for u in ents:
+			if u.alive and u.team == 0 and u.kind == "u" and not u.under and not u.cloak and not u.captive and Vector2(u.x - e.x, u.y - e.y).length() <= rr * T: return true
+	return false
+
+## Power made beyond what is used (the Pact's surplus).
+func spare_power(team: int) -> int:
+	return int(teams[team].pmade - teams[team].pused)
+
+# ---------------- checkpoints ----------------
+## The whole battle, as plain data: every script variable of the sim, entities by id. Pathing grids and the host
+## are rebuilt, not saved. Restoring it puts the battle back exactly where the checkpoint was taken.
+const SNAP_SKIP := ["host", "astar", "astar_w", "astar_h", "checkpoint", "by_id"]
+
+func snapshot() -> Dictionary:
+	var out := {}
+	for p in get_property_list():
+		if not (p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE) or SNAP_SKIP.has(p.name): continue
+		out[p.name] = _pack(get(p.name), 0)
+	out["@size"] = [MW, MH]
+	return out
+
+func _pack(v, depth: int):
+	if v is Ent:
+		return {"@e": v.id}
+	if v is Dictionary:
+		var o := {}
+		for k in v: o[k] = _pack(v[k], depth + 1)
+		return o
+	if v is Array:
+		return v.map(func(x): return _pack(x, depth + 1))
+	if v is PackedByteArray or v is PackedInt32Array or v is PackedFloat32Array: return v.duplicate()
+	return v
+
+func _ent_data(e: Ent) -> Dictionary:
+	var o := {}
+	for p in e.get_property_list():
+		if not (p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE): continue
+		if p.name == "d":
+			o["@d"] = _def_ref(e)
+			if o["@d"] == null: o.d = e.d.duplicate(true)
+			continue
+		o[p.name] = _pack(e.get(p.name), 1)
+	return o
+
+func _def_ref(e: Ent):
+	for tbl in [["UN", D.UN], ["BLD", D.BLD], ["BLD2", D.BLD2], ["BLD3", D.BLD3]]:
+		if tbl[1].has(e.type) and is_same(tbl[1][e.type], e.d): return tbl[0]
+	return null
+
+func save_checkpoint(act_name: String) -> void:
+	var snap := snapshot()
+	snap["@ents"] = ents.map(func(e): return _ent_data(e))
+	snap["@act"] = act_name
+	checkpoint = snap
+	if host and host.has_method("on_checkpoint"): host.on_checkpoint(act_name)
+
+func has_checkpoint() -> bool:
+	return not checkpoint.is_empty()
+
+## Back to the last checkpoint. The host rebuilds the view after it.
+func restore_checkpoint() -> bool:
+	if checkpoint.is_empty(): return false
+	var snap: Dictionary = checkpoint
+	set_size(snap["@size"][0], snap["@size"][1])
+	var made := {}
+	for od in snap["@ents"]:
+		var e := Ent.new(); made[od.id] = e
+	for od in snap["@ents"]:
+		var e: Ent = made[od.id]
+		for k in od:
+			if k == "@d" or k == "d": continue
+			e.set(k, _unpack(od[k], made))
+		if od.get("@d") != null: e.d = ({"UN": D.UN, "BLD": D.BLD, "BLD2": D.BLD2, "BLD3": D.BLD3}[od["@d"]])[e.type]
+		else: e.d = od.d.duplicate(true)
+	for k in snap:
+		if k.begins_with("@"): continue
+		set(k, _unpack(snap[k], made))
+	ents = snap["@ents"].map(func(od): return made[od.id])
+	by_id = {}
+	for e in ents: by_id[e.id] = e
+	init_astar()
+	for e in ents:
+		if e.alive and e.kind == "b": _sync_solid(e.tx, e.ty, e.w, e.h)
+	checkpoint = snap
+	return true
+
+func _unpack(v, made: Dictionary):
+	if v is Dictionary:
+		if v.size() == 1 and v.has("@e"): return made.get(v["@e"], null)
+		var o := {}
+		for k in v: o[k] = _unpack(v[k], made)
+		return o
+	if v is Array:
+		return v.map(func(x): return _unpack(x, made))
+	if v is PackedByteArray or v is PackedInt32Array or v is PackedFloat32Array: return v.duplicate()
+	return v
 
 ## Wave plan {first, every, n, from, to, list: [[type, base, per wave, from wave]]}; t is seconds since the plan started.
 func do_waves(W: Dictionary, t: float) -> void:
@@ -3155,7 +3400,7 @@ func step(dt: float) -> void:
 	for tm in teams: upd_prod(tm, dt)
 	for e in ents:
 		if not e.alive: continue
-		if lock[t_idx(e)]: continue   # asleep in a region that has not opened yet
+		if lock[t_idx(e)] or e.wake == 0: continue   # asleep: in a region that has not opened yet, or a post not woken
 		if e.kind == "u": upd_unit(e, dt)
 		else: upd_bld(e, dt)
 	separate(); upd_proj(dt); upd_parts(dt); upd_fields(dt); upd_auras(dt); upd_field_life(dt); upd_wrecks(dt)
