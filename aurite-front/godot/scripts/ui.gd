@@ -825,6 +825,7 @@ func _build_overlays() -> void:
 	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 8); d.add_child(row)
 	btn.next = cta("Next mission", func(): main.next_mission()); btn.next.size_flags_horizontal = Control.SIZE_EXPAND_FILL; row.add_child(btn.next)
 	btn.again = cta("Play again", func(): main.play(main.last_opt)); btn.again.size_flags_horizontal = Control.SIZE_EXPAND_FILL; row.add_child(btn.again)
+	btn.ckpt = cta("From checkpoint", func(): main.retry_checkpoint()); btn.ckpt.size_flags_horizontal = Control.SIZE_EXPAND_FILL; btn.ckpt.visible = false; row.add_child(btn.ckpt)
 	var em := ghost("Main menu", func(): main.show_start(), 52); em.size_flags_horizontal = Control.SIZE_EXPAND_FILL; row.add_child(em)
 	# ---- briefing dossier: story on the left, objectives on the right, then difficulty and the buttons
 	c = _overlay("brief", 940)

@@ -393,7 +393,7 @@ func norm_mission(m: Dictionary, camp_id: String, fac: String, i: int) -> void:
 			["events", []], ["efac", ""], ["keep", []], ["limit", 0.0], ["credits", [3000, 3000]], ["diff", "normal"], ["heroes", []], ["theatre", ""], ["pvip", []]]:
 		if not m.has(kv[0]): m[kv[0]] = kv[1]
 	for g in m.goals:
-		for kv in [["waves", null], ["done", null], ["label", ""], ["r", 2.5], ["who", "any"], ["need", 1], ["t", 0.0], ["types", []], ["tag", ""], ["protect", []], ["zone", null], ["zones", []], ["at", null], ["n", 0]]:
+		for kv in [["waves", null], ["done", null], ["label", ""], ["r", 2.5], ["who", "any"], ["need", 1], ["t", 0.0], ["types", []], ["tag", ""], ["protect", []], ["zone", null], ["zones", []], ["at", null], ["n", 0], ["of", []], ["min", 0]]:
 			if not g.has(kv[0]): g[kv[0]] = kv[1]
 
 func camp(id: String) -> Dictionary:

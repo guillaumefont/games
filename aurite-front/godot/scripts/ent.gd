@@ -78,6 +78,9 @@ var dump := 0.0  # aurite delivered in the current unload
 var tag := ""          # mission tag: "vip", "hero", a post tag such as "guns"
 var captive := false   # a prisoner: does nothing, cannot be hurt or selected until a friendly unit reaches it
 var post := false      # holds its position: the AI never pulls it into an attack wave
+var wake := 1          # mission enemies: 0 asleep (does nothing until hit or woken), 1 guards its spot, 2 hunts the player
+var pat: Array = []    # patrol: tiles it walks between, in a loop, while nothing else is going on
+var pat_i := 0
 var face = null  # Vector2 facing to adopt when the move ends (formation drag)
 # Hollow Choir
 var under := false     # burrowed (a moving sapper, or a unit in a tunnel): cannot be seen by the enemy, targeted or hurt

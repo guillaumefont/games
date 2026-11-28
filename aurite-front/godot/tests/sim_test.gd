@@ -139,6 +139,8 @@ func _ready():
 		print("ONLY ", order_tests(s, h)); get_tree().quit(0); return
 	if OS.get_environment("AF_ONLY") == "gfx":
 		print("ONLY ", gfx_tests()); get_tree().quit(0); return
+	if OS.get_environment("AF_ONLY") == "script":
+		print("ONLY ", script_tests(s, h)); get_tree().quit(0); return
 	if OS.get_environment("AF_ONLY") == "maps":
 		print("ONLY ", map_tests(s, h)); get_tree().quit(0); return
 	if OS.get_environment("AF_ONLY") == "voice":
@@ -216,6 +218,7 @@ func _ready():
 	if not gfx_tests(): get_tree().quit(1); return
 	if not voice_tests(s, h): get_tree().quit(1); return
 	if not map_tests(s, h): get_tree().quit(1); return
+	if not script_tests(s, h): get_tree().quit(1); return
 	print("SIM TEST DONE")
 	get_tree().quit()
 
@@ -1288,4 +1291,59 @@ func map_tests(s, h) -> bool:
 	if not s.walk(int(w.x / D.T), int(w.y / D.T)): return _tfail("a unit was left inside the fallen rock")
 	print("map tests ok")
 	Sim.set_size(64, 64)
+	return true
+
+## Mission scripting (Campaign.labs().script): triggers, wake levels, patrols, "any" and "flag" goals, checkpoints,
+## grounded dropships.
+func script_tests(s, h) -> bool:
+	var M: Dictionary = Campaign.labs().script
+	D.norm_mission(M, "lab", "vanguard", 0)
+	s.new_game("normal", {"mission": M})
+	var camp = s.ents.filter(func(e): return e.tag == "camp")
+	if camp.size() != 3 or camp.any(func(e): return e.wake != 0): return _tfail("camp not asleep")
+	var watch = s.ents.filter(func(e): return e.tag == "watch")
+	var wy0: float = watch[0].y
+	var cx: float = camp[0].x
+	for i in 200: s.step(0.05)
+	if absf(camp[0].x - cx) > D.T * 0.5: return _tfail("a sleeping unit moved")
+	if absf(watch[0].y - wy0) < D.T: return _tfail("the patrol did not walk")
+	if s.trig_done.has("gate"): return _tfail("gate fired early")
+	var u = s.ents.filter(func(e): return e.team == 0 and e.kind == "u" and e.type == "tank")[0]
+	u.x = 20 * D.T + 16; u.y = 24 * D.T + 16; u.path = []
+	s.mission_tick()
+	if not s.trig_done.has("gate") or not s.region_open("east") or not s.has_checkpoint(): return _tfail("gate trigger did not run its actions")
+	var t_ck: float = s.time; var n_ck: int = s.ents.size()
+	for i in 60: s.step(0.05)
+	s.mission_tick()
+	if not camp.all(func(e): return e.wake == 2): return _tfail("the camp did not wake to hunt")
+	for i in 60: s.step(0.05)
+	if absf(camp[0].x - cx) < D.T: return _tfail("hunters did not set off")
+	for e in camp: s.kill(e)
+	for i in 30: s.step(0.05)
+	s.mission_tick(); s.mission_tick()
+	if s.gi < 1: return _tfail("the any goal did not complete on the camp")
+	if not s.flags.has("clear"): return _tfail("flag not set")
+	s.mission_tick()
+	if not h.log.has("END true"): return _tfail("flag goal did not win: " + str(h.log.slice(-4)))
+	# back to the checkpoint: the time, the units and the goal are what they were, and the battle runs on
+	if not s.restore_checkpoint(): return _tfail("no checkpoint to restore")
+	if absf(s.time - t_ck) > 0.01 or s.ents.size() != n_ck or s.over or s.gi != 0: return _tfail("checkpoint state differs: t %.2f/%.2f ents %d/%d gi %d" % [s.time, t_ck, s.ents.size(), n_ck, s.gi])
+	if not s.region_open("east") or s.lock[24 * 80 + 66] != 0: return _tfail("region state lost in the checkpoint")
+	var camp2 = s.ents.filter(func(e): return e.tag == "camp")
+	if camp2.size() != 3 or not camp2.all(func(e): return e.alive): return _tfail("the camp is not back")
+	for e in s.ents:
+		if e.target != null and not s.ents.has(e.target): return _tfail("a restored unit targets a stale entity")
+	for i in 200: s.step(0.05)
+	s.mission_tick()
+	if not camp2.all(func(e): return e.wake == 2): return _tfail("after restore the alarm did not fire again")
+	# a second restore works too (the checkpoint is not used up)
+	if not s.restore_checkpoint() or s.ents.size() != n_ck: return _tfail("second restore failed")
+	# grounded dropships wait for the weather
+	var lz = s.add_building(0, "lz", 10, 30)
+	s.act({"air": false})
+	if s.send_dropship(s.teams[0], "tank", lz) != null or s.held_drops.size() != 1: return _tfail("a dropship flew while grounded")
+	var n0: int = s.ents.size()
+	s.act({"air": true})
+	if s.held_drops.size() != 0 or s.ents.size() != n0 + 1: return _tfail("held dropship not sent when the weather broke")
+	print("script tests ok")
 	return true
