@@ -103,7 +103,27 @@ func _initialize() -> void:
 	g.inv = 0.0
 	g.hurt()
 	check(snd.said.back() == "down", "getting shot down is called")
+
+	# the hangar's switch, saved, kept through a progress reset
+	g.to_hangar()
+	check(g.hud.voice_btn.text == "Voice on" and g.s.voice and snd.voice_on, "the hangar shows the voice on by default")
+	g.hud.voice_btn.pressed.emit()
+	check(g.hud.voice_btn.text == "Voice off" and not snd.voice_on, "tapping it switches the callouts off")
+	check(not Rules.load_game(SAVE).voice, "the choice is saved")
+	g.reset_progress()
+	check(not g.s.voice, "resetting progress keeps the voice choice")
 	g.queue_free()
+	await process_frame
+	var again: Game = load("res://scenes/main.tscn").instantiate()
+	again.save_path = SAVE
+	again.driven = true
+	root.add_child(again)
+	await process_frame
+	check(not again.sound.voice_on, "a new session starts with the voice off as saved")
+	again.toggle_voice()
+	check(again.sound.voice_on and Rules.load_game(SAVE).voice, "and it switches back on")
+	check(Rules.migrate({"runs": 3}).voice, "an older save gets the voice on")
+	again.queue_free()
 	await process_frame
 	print("ALL PASSED" if fails == 0 else "%d FAILED" % fails)
 	quit(1 if fails else 0)
