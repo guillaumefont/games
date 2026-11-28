@@ -416,3 +416,23 @@ in your PR, keep it short, and mention the change in the PR description.
 - `AF_INPUT=1 AF_SHOT=dir` prints INPUT lines for the swipe (from ALL), a hold-drag that now just pans, real touches on
   the wheel (hub ATTACK, ALL), a READY structure dragged out of the Yard's ring, and the rest.
 
+
+## Maps of any size, regions, levels, terrain that changes (story overhaul phase 2, 2026-11-28)
+
+- Plan: Claude Doc "Aurite Front: story and campaigns build plan"; scripts: "Aurite Front: episode scripts".
+- Map size is per mission: `"map": {"size": [w, h]}` (64 x 64 when absent). `Sim.set_size(w, h)` (called in
+  `new_game` before anything is allocated) sets `Sim.MW/MH`, the height grid `Sim.HW/HH` (2 samples per tile + 1),
+  `D.MW/MH/WW/WH` and the shader global `af_map` (project.godot `[shader_globals]`). Never write 64 for the map:
+  use `D.MW` / `Sim.MW` in code and `af_map` in shaders.
+- Regions: `"regions": [{"id", "rect": [x0, y0, x1, y1]} or {"id", "c": [x, y, r]}, "open"?]`. A closed region is
+  `Sim.lock` (region number + 1 per tile): not walkable or flyable, never seen (black in the fog), its units and
+  buildings are not updated (asleep), and the camera stays in `Sim.open_rect`. `Sim.unlock_region(id)` opens it
+  (host `on_region`).
+- Raised ground: `"levels": [{"rect" | "c" | "pts" + "w", "z"}]` add `Sim.elev` (0.9 per z) to the heights; the upper
+  edge of a level becomes rock marked in `Sim.cliff` (drawn as a slope); `"ramps": [[x, y, r]]` are the ways up.
+- Terrain that changes: `Sim.change_terrain(patch)` draws a patch with `MapGen.patch` ("fill", ridges, mesas, rivers,
+  lakes, gaps, roads, levels) on the ground as it is, rebuilds heights and pathing, moves units off closed ground
+  (buildings under rock or water are destroyed) and calls host `on_terrain` (`View3D.rebuild_terrain`). Decor is
+  hashed per tile, so only changed tiles change.
+- Lab mission: `Campaign.labs().terrain` (not in a campaign; `D.norm_mission` fills it). `map_tests()` in
+  tests/sim_test.gd (`AF_ONLY=maps`); `AF_MODE=terrain AF_SHOT=dir` shoots it closed, open and after the cliffs fall.

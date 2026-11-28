@@ -22,11 +22,12 @@ const LIT_SHADER := """
 shader_type spatial;
 render_mode diffuse_lambert, %SPEC%;
 uniform sampler2D fog_tex : filter_linear, repeat_disable;
+global uniform vec2 af_map;
 uniform float fog_on = 1.0;
 %LOOK%
 void fragment() {
 	vec3 wp = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	float f = mix(1.0, texture(fog_tex, wp.xz / 64.0).r, fog_on);
+	float f = mix(1.0, texture(fog_tex, wp.xz / af_map).r, fog_on);
 	float sh = look_shade(wp, normalize(wn), fog_on, TIME);
 	ALBEDO = look_paint(COLOR.rgb, UV) * COLOR.a * f * sh;
 	EMISSION = (COLOR.rgb * (1.0 - COLOR.a) + look_rim(NORMAL, VIEW, COLOR.rgb) * COLOR.a * fog_on) * f;
@@ -40,13 +41,14 @@ const CUT_SHADER := """
 shader_type spatial;
 render_mode diffuse_lambert, %SPEC%, cull_disabled;
 uniform sampler2D fog_tex : filter_linear, repeat_disable;
+global uniform vec2 af_map;
 uniform float fog_on = 1.0;
 uniform float cut_y = 100.0;
 %LOOK%
 void fragment() {
 	vec3 wp = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	if (wp.y > cut_y) discard;
-	float f = mix(1.0, texture(fog_tex, wp.xz / 64.0).r, fog_on);
+	float f = mix(1.0, texture(fog_tex, wp.xz / af_map).r, fog_on);
 	float seam = 1.0 - smoothstep(0.0, 0.045, cut_y - wp.y);
 	ALBEDO = mix(look_paint(COLOR.rgb, UV) * COLOR.a, vec3(0.0), seam * 0.6) * f * look_shade(wp, normalize(wn), fog_on, TIME);
 	EMISSION = (COLOR.rgb * (1.0 - COLOR.a) + vec3(1.0, 0.5, 0.12) * seam * 0.85) * f;
