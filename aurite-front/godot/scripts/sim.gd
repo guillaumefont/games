@@ -4,10 +4,18 @@ extends RefCounted
 ## Rendering, UI and audio are reached through `host`.
 
 const T := 32
-const MW := 64
-const MH := 64
+## Map size in tiles (set_size). HW x HH is the height grid: two samples per tile plus one.
+static var MW := 64
+static var MH := 64
 const TAU := PI * 2.0
-const HN := MW * 2 + 1
+static var HW := 129
+static var HH := 129
+
+## Sets the map size everywhere (Sim, D, the shaders' af_map). Call before anything is allocated.
+static func set_size(w: int, h: int) -> void:
+	MW = w; MH = h; HW = w * 2 + 1; HH = h * 2 + 1
+	D.MW = w; D.MH = h; D.WW = w * D.T; D.WH = h * D.T
+	RenderingServer.global_shader_parameter_set("af_map", Vector2(w, h))
 
 var host  # main.gd
 var time := 0.0
@@ -18,6 +26,11 @@ var ore := PackedInt32Array()
 var bmap := PackedInt32Array()
 var vis := PackedByteArray()
 var H := PackedFloat32Array()  # height grid, 2 samples per tile
+var elev := PackedFloat32Array()  # extra ground height per tile (terraces, plateaus: a mission's "levels")
+var cliff := PackedByteArray()    # rock tiles that are only a level's edge: drawn as a slope, not a rock pile
+var lock := PackedByteArray()     # regions not open yet: region number + 1 on each locked tile, 0 open
+var regions: Array = []           # a mission's regions: {id, open, tiles}; see unlock_region()
+var open_rect := Rect2i(0, 0, 64, 64)   # tiles the camera may show: the bounding box of every open tile
 var proj: Array = []
 var parts: Array = []
 var wrecks: Array = []  # Pact salvage: {id, type, team, x, y, ang, intact} left by destroyed vehicles
@@ -113,12 +126,12 @@ static func inb(x: int, y: int) -> bool:
 	return x >= 0 and y >= 0 and x < MW and y < MH
 
 func walk(x: int, y: int) -> bool:
-	return x >= 0 and y >= 0 and x < MW and y < MH and terr[y * MW + x] < D.ROCK and bmap[y * MW + x] == 0
+	return x >= 0 and y >= 0 and x < MW and y < MH and terr[y * MW + x] < D.ROCK and bmap[y * MW + x] == 0 and lock[y * MW + x] == 0
 
 ## Movement classes (UN "mob"): 0 land, 1 water (boats), 2 land or water (hovercraft).
 func passable(m: int, x: int, y: int) -> bool:
 	if m == 0: return walk(x, y)
-	if x < 0 or y < 0 or x >= MW or y >= MH or bmap[y * MW + x] != 0: return false
+	if x < 0 or y < 0 or x >= MW or y >= MH or bmap[y * MW + x] != 0 or lock[y * MW + x] != 0: return false
 	var t: int = terr[y * MW + x]
 	if m == 1: return t == D.WATER
 	return t == D.WATER or t < D.ROCK
@@ -141,11 +154,11 @@ func t_idx(e) -> int:
 
 func h_at(x: float, y: float) -> float:
 	if H.is_empty(): return 0.0
-	var gx: float = clamp(x / T * 2.0, 0.0, HN - 1.001)
-	var gy: float = clamp(y / T * 2.0, 0.0, HN - 1.001)
+	var gx: float = clamp(x / T * 2.0, 0.0, HW - 1.001)
+	var gy: float = clamp(y / T * 2.0, 0.0, HH - 1.001)
 	var i := int(gx); var j := int(gy)
 	var fx := gx - i; var fy := gy - j
-	return (H[j * HN + i] * (1 - fx) + H[j * HN + i + 1] * fx) * (1 - fy) + (H[(j + 1) * HN + i] * (1 - fx) + H[(j + 1) * HN + i + 1] * fx) * fy
+	return (H[j * HW + i] * (1 - fx) + H[j * HW + i + 1] * fx) * (1 - fy) + (H[(j + 1) * HW + i] * (1 - fx) + H[(j + 1) * HW + i + 1] * fx) * fy
 
 func ud(e: Ent) -> Dictionary:
 	return e.d
@@ -245,26 +258,32 @@ func gen_map(sd: int) -> void:
 					elif terr[i] == D.WATER: terr[i] = D.SAND
 
 func gen_heights(sd: int) -> void:
-	H = PackedFloat32Array(); H.resize(HN * HN)
-	for j in HN:
-		for i in HN:
+	H = PackedFloat32Array(); H.resize(HW * HH)
+	for j in HH:
+		for i in HW:
 			var xs := [(i - 1) / 2] if i % 2 else [i / 2 - 1, i / 2]
 			var ys := [(j - 1) / 2] if j % 2 else [j / 2 - 1, j / 2]
 			var all_r := true; var all_w := true; var any_r := false; var any_w := false
 			for yy in ys:
 				for xx in xs:
-					var t: int = terr[clampi(yy, 0, MH - 1) * MW + clampi(xx, 0, MW - 1)]
+					var ti: int = clampi(yy, 0, MH - 1) * MW + clampi(xx, 0, MW - 1)
+					var t: int = terr[ti]
+					if t == D.ROCK and cliff[ti]: t = D.DIRT   # a level's edge: the slope between the two heights
 					if t == D.ROCK: any_r = true
 					else: all_r = false
 					if t == D.WATER: any_w = true
 					else: all_w = false
+			var ev := 0.0
+			for yy in ys:
+				for xx in xs: ev += elev[clampi(yy, 0, MH - 1) * MW + clampi(xx, 0, MW - 1)]
+			ev /= xs.size() * ys.size()
 			var n := fbm(i / 7.0, j / 7.0, sd + 21)
 			var h: float
 			if all_r: h = 0.6 + n * 1.3 + (0.3 if (i % 2 and j % 2) else 0.0) + hash2(i, j, sd + 3) * 0.25
 			elif all_w: h = -0.62 + hash2(i, j, sd + 4) * 0.1
 			elif any_w: h = -0.1
 			else: h = (n - 0.5) * 0.12 + (0.07 if any_r else 0.0)
-			H[j * HN + i] = h
+			H[j * HW + i] = h + ev
 
 func init_astar() -> void:
 	astar.region = Rect2i(0, 0, MW, MH)
@@ -292,6 +311,96 @@ func _sync_solid(tx: int, ty: int, w: int, h: int) -> void:
 				astar.set_point_solid(Vector2i(x, y), not walk(x, y))
 				astar_w.set_point_solid(Vector2i(x, y), not passable(1, x, y)); astar_h.set_point_solid(Vector2i(x, y), not passable(2, x, y))
 
+# ---------------- regions, levels, terrain that changes ----------------
+func elevent_reset() -> void:
+	elev = PackedFloat32Array(); elev.resize(MW * MH)
+	cliff = PackedByteArray(); cliff.resize(MW * MH)
+	lock = PackedByteArray(); lock.resize(MW * MH)
+	regions = []; open_rect = Rect2i(0, 0, MW, MH)
+
+## A mission's regions ("map": {"regions": [{"id", "rect": [x0, y0, x1, y1]} or {"id", "c": [x, y, r]}, "open"?]}).
+## A closed region is dark, cannot be walked or flown into, and whatever stands in it is asleep until unlock_region().
+## Rects are tiles, x1 and y1 excluded. A tile in several regions belongs to the first one listed.
+func init_regions(mp: Dictionary) -> void:
+	for rg in mp.get("regions", []):
+		var tiles := PackedInt32Array()
+		for i in MW * MH:
+			var x: int = i % MW; var y: int = i / MW
+			var inside := false
+			if rg.has("rect"): inside = x >= rg.rect[0] and y >= rg.rect[1] and x < rg.rect[2] and y < rg.rect[3]
+			elif rg.has("c"): inside = Vector2(x + 0.5 - rg.c[0], y + 0.5 - rg.c[1]).length() <= rg.c[2]
+			if inside and lock[i] == 0 and not regions.any(func(o): return o.tiles.has(i)): tiles.append(i)
+		var R := {"id": rg.id, "open": rg.get("open", false), "tiles": tiles}
+		regions.append(R)
+		if not R.open:
+			for i in tiles: lock[i] = regions.size()
+	calc_open_rect()
+
+func calc_open_rect() -> void:
+	var x0 := MW; var y0 := MH; var x1 := -1; var y1 := -1
+	for i in MW * MH:
+		if lock[i]: continue
+		var x: int = i % MW; var y: int = i / MW
+		x0 = mini(x0, x); y0 = mini(y0, y); x1 = maxi(x1, x); y1 = maxi(y1, y)
+	open_rect = Rect2i(0, 0, MW, MH) if x1 < 0 else Rect2i(x0, y0, x1 - x0 + 1, y1 - y0 + 1)
+
+func region_open(id: String) -> bool:
+	for R in regions:
+		if R.id == id: return R.open
+	return true
+
+## Opens a region: its tiles become walkable and visible, and what stands there wakes up.
+func unlock_region(id: String) -> bool:
+	var k := regions.find_custom(func(R): return R.id == id)
+	if k < 0 or regions[k].open: return false
+	regions[k].open = true
+	for i in regions[k].tiles:
+		if lock[i] == k + 1:
+			lock[i] = 0
+			var x: int = i % MW; var y: int = i / MW
+			astar.set_point_solid(Vector2i(x, y), not walk(x, y))
+			astar_w.set_point_solid(Vector2i(x, y), not passable(1, x, y)); astar_h.set_point_solid(Vector2i(x, y), not passable(2, x, y))
+	calc_open_rect()
+	if host and host.has_method("on_region"): host.on_region(id)
+	return true
+
+## Terrain that changes during a mission: a patch uses the map's own shapes ("ridges", "rivers", "lakes", "mesas",
+## "gaps", "roads", "fill") drawn on top of the ground as it is, plus "levels" (see MapGen.apply_levels). Cliffs that
+## fall, slag or water that rises, ice that freezes, a crater that opens. Pathing, heights and the view follow.
+## Units caught on ground that closed under them are moved to the nearest open tile; buildings caught under rock or
+## water are destroyed.
+func change_terrain(patch: Dictionary) -> void:
+	var before := terr.duplicate()
+	MapGen.patch(self, patch, seed)
+	gen_heights(seed)
+	for i in MW * MH:
+		if terr[i] == before[i]: continue
+		var x: int = i % MW; var y: int = i / MW
+		var t: int = terr[i]
+		astar.set_point_solid(Vector2i(x, y), not walk(x, y))
+		astar.set_point_weight_scale(Vector2i(x, y), 1.15 if t == D.SAND else 1.0)
+		astar_w.set_point_solid(Vector2i(x, y), not passable(1, x, y)); astar_h.set_point_solid(Vector2i(x, y), not passable(2, x, y))
+		if t >= D.ROCK or t == D.WATER: ore[i] = 0
+	for e in ents:
+		if not e.alive: continue
+		var i := t_idx(e)
+		if terr[i] == before[i]: continue
+		if e.kind == "b":
+			if terr[i] >= D.ROCK or (terr[i] == D.WATER and not e.d.get("shore", false)): kill(e)
+		elif not e.d.air and not passable(mob(e), i % MW, i / MW):
+			var to = nearest_open(i % MW, i / MW, mob(e))
+			if to != null: e.x = to.x * T + 16.0; e.y = to.y * T + 16.0; e.path = []
+			else: kill(e)
+	if host and host.has_method("on_terrain"): host.on_terrain()
+
+func nearest_open(tx: int, ty: int, m := 0):
+	for r in range(1, 12):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if maxi(absi(dx), absi(dy)) != r: continue
+				if passable(m, tx + dx, ty + dy): return Vector2i(tx + dx, ty + dy)
+	return null
+
 # ---------------- setup ----------------
 func new_game(d: String, opt: Dictionary) -> void:
 	var M = opt.get("mission", null)
@@ -310,10 +419,13 @@ func new_game(d: String, opt: Dictionary) -> void:
 	time = 0.0; ents = []; nid = 1; proj = []; parts = []; wrecks = []; sel = []; over = false; vis_t = 0.0; ai_t = 2.0; fields = []; aura_tick = 0.0
 	last_alert = -99.0; ping = null; stats = {"built": 0, "lost": 0, "killed": 0, "mined": 0}; radio_done = {}; strikes = []; combat = 0.0; delayed = []; by_id = {}
 	last_hurt = -99.0; raids = []
+	var sz: Array = M.map.get("size", [64, 64]) if M else [64, 64]
+	set_size(sz[0], sz[1])
 	terr = PackedByteArray(); terr.resize(MW * MH)
 	ore = PackedInt32Array(); ore.resize(MW * MH)
 	bmap = PackedInt32Array(); bmap.resize(MW * MH)
 	vis = PackedByteArray(); vis.resize(MW * MH)
+	elevent_reset()
 	teams = []
 	for id in [0, 1]:
 		var prod := {}
@@ -329,6 +441,7 @@ func new_game(d: String, opt: Dictionary) -> void:
 		e0 = Vector2i(M.map.e0[0], M.map.e0[1]) if M.map.get("e0", null) != null else null
 		theme = M.map.get("theme", "temperate"); dusk = M.map.get("dusk", false)
 		MapGen.generate(self, M.map, seed, mission_keys(M))
+		init_regions(M.map)
 	else:
 		p0 = D.P0; e0 = A; theme = "temperate"; dusk = false
 		gen_map(seed)
@@ -1575,7 +1688,7 @@ func jump_to(u: Ent, x: float, y: float) -> bool:
 	if n == null: return false
 	var land := Vector2(n.x * T + 16.0, n.y * T + 16.0)
 	u.hop = {"x0": u.x, "y0": u.y, "x1": land.x, "y1": land.y, "t": 0.0, "d": 0.7}
-	u.dest = Vector2i(clampi(int(x / T), 0, D.MW - 1), clampi(int(y / T), 0, D.MH - 1)) if v.length() > float(u.d.jump) * T else null
+	u.dest = Vector2i(clampi(int(x / T), 0, MW - 1), clampi(int(y / T), 0, MH - 1)) if v.length() > float(u.d.jump) * T else null
 	u.path = []; u.order = "move"; u.target = null; u.auto = false; u.guard = null
 	u.jump_t = time + 12.0; u.ang = v.angle(); _dig(u.x, u.y, 3)
 	host.sfx("flame", u.x, u.y)
@@ -2102,7 +2215,7 @@ func separate() -> void:
 
 func nudge(u: Ent, dx: float, dy: float) -> void:
 	var nx := u.x + dx; var ny := u.y + dy
-	var ok: bool = (nx > 4 and ny > 4 and nx < D.WW - 4 and ny < D.WH - 4) if u.d.air else passable(mob(u), int(nx / T), int(ny / T))
+	var ok: bool = (nx > 4 and ny > 4 and nx < D.WW - 4 and ny < D.WH - 4 and lock[int(ny / T) * MW + int(nx / T)] == 0) if u.d.air else passable(mob(u), int(nx / T), int(ny / T))
 	if ok: u.x = nx; u.y = ny
 
 func upd_proj(dt: float) -> void:
@@ -2168,7 +2281,7 @@ func update_vision() -> void:
 		for y in range(maxi(0, int(floor(cy - r))), mini(MH - 1, int(ceil(cy + r))) + 1):
 			for x in range(maxi(0, int(floor(cx - r))), mini(MW - 1, int(ceil(cx + r))) + 1):
 				var dx := x + 0.5 - cx; var dy := y + 0.5 - cy
-				if dx * dx + dy * dy <= r2: vis[y * MW + x] = 2
+				if dx * dx + dy * dy <= r2 and lock[y * MW + x] == 0: vis[y * MW + x] = 2
 	for b in ents:
 		if b.kind != "b" or b.team == 0 or b.seen or not b.alive: continue
 		for y in range(b.ty, b.ty + b.h):
@@ -2653,7 +2766,7 @@ func ai_ore(id: int, hq: Ent):
 	var best = null; var bd := 1e9
 	for i in MW * MH:
 		if ore[i] <= 0: continue
-		var x := i % MW; var y := i / MW
+		var x: int = i % MW; var y: int = i / MW
 		var dd := Vector2(x - hq.tx, y - hq.ty).length()
 		if dd >= bd: continue
 		var taken := false
@@ -3042,6 +3155,7 @@ func step(dt: float) -> void:
 	for tm in teams: upd_prod(tm, dt)
 	for e in ents:
 		if not e.alive: continue
+		if lock[t_idx(e)]: continue   # asleep in a region that has not opened yet
 		if e.kind == "u": upd_unit(e, dt)
 		else: upd_bld(e, dt)
 	separate(); upd_proj(dt); upd_parts(dt); upd_fields(dt); upd_auras(dt); upd_field_life(dt); upd_wrecks(dt)

@@ -199,6 +199,10 @@ class Ring extends Control:
 	var for_id := -1     # the structure it was opened for
 	var docked := ""     # a producer shortcut is open: that building type's menu (else: the selected structure's)
 	var a_start := 0.0
+	var top := 0.0   # angle of the wheel's top end on screen
+	var arc := PI    # angle of the wheel in view
+	var dir := -1.0  # which way the wheel runs from its top end
+	var ext := 0.0   # how far (in sectors) the band runs on past the window at each end, off the screen
 	# the half ring scrolls like a dial (Guillaume 2026-11-28: "scrollable with big sectors"): every item on one strip,
 	# `vis` big sectors in view, `scroll` the strip's position in sectors (fractional while a finger turns it)
 	var dock_list: Array = []
@@ -226,6 +230,7 @@ class Ring extends Control:
 	func _has_point(p: Vector2) -> bool:
 		if dragging: return true
 		if not visible or bld == null or secs.is_empty(): return false
+		if not scrolling and press == null and (p.x - c.x) * dir < 0: return false   # the half under the column: chips first
 		return scrolling or press != null or Radial.hit(secs, c, p) != null
 
 	## The structure the ring is for: one of yours, alone in the selection, while nothing is being placed.
@@ -273,16 +278,21 @@ class Ring extends Control:
 			_layout()
 		queue_redraw()
 
-	## Where the half ring sits: beside the shortcut column, in the middle of the screen, opening towards the map.
+	## Where the half ring sits: beside the shortcut column, in the middle of the screen, opening towards the map. It is a
+	## whole wheel: the half towards the map is the menu, the other half runs on under the column and off the screen edge
+	## (Guillaume 2026-11-28: "the wheel overflows on the right"; "look like before, only overflow").
 	func _dock() -> void:
 		r1 = minf(300.0, (size.y - 72.0) / 2.0); r0 = r1 * 0.34
-		var cc := Vector2()
 		var right: bool = not ui.prod_col_left()
 		var cw: float = ui.chip_box.size.x + 8.0   # beside the column, never over it
-		cc.x = size.x - cw if right else cw
-		cc.y = clampf((size.y + 60.0) / 2.0, 60 + r1, size.y - r1)   # the middle of the screen, under the top bar
-		c = cc
+		c = Vector2(size.x - cw if right else cw, clampf(size.y / 2.0, 36 + r1, size.y - r1))   # at the side's middle height
 		a_start = PI / 2 if right else -PI / 2
+		arc = PI; top = -PI / 2
+		dir = -1.0 if right else 1.0   # right column: the half opens to the left, top to bottom anticlockwise
+
+	## The angle of position x along the strip in view (0 the top end, vis the bottom end).
+	func ang(x: float) -> float:
+		return top + dir * x * arc / vis
 
 	## Open (or, for the one open, close) the shortcut menu of a building type.
 	func toggle_dock(bt: String) -> void:
@@ -329,13 +339,20 @@ class Ring extends Control:
 		for s2 in dock_list:
 			if s2.kind == "item": s2.key = "i:" + s2.cat + ":" + s2.type
 		vis = clampi(dock_list.size(), 3, 4)
-		scroll_to = clampf(scroll_to, 0.0, _max_scroll())
-		if not scrolling: scroll = clampf(scroll, -0.5, _max_scroll() + 0.5)
+		ext = clampf((dock_list.size() - vis) / 2.0, 0.0, vis / 2.0)   # the rest of the wheel, past the half's ends
+		if not _wraps():
+			scroll_to = clampf(scroll_to, 0.0, _max_scroll())
+			if not scrolling: scroll = clampf(scroll, -0.5, _max_scroll() + 0.5)
 		_layout()
 		return
 
 	func _max_scroll() -> float:
 		return maxf(0.0, float(dock_list.size() - vis))
+
+	## More than fits: the strip is an endless loop (Guillaume 2026-11-28: "make it an infinite wheel ... you can scroll
+	## back and forth"), the last sector followed by the first again.
+	func _wraps() -> bool:
+		return dock_list.size() > vis
 
 	## The half ring's sectors where the strip stands now: sector i sits at position i - scroll, from the top of the half
 	## (0) to its bottom (vis); one partly turned out of view is cut at the edge and fades (`vf`, its share in view).
@@ -343,16 +360,20 @@ class Ring extends Control:
 		secs = []
 		var n := dock_list.size()
 		if n == 0: return
-		var span := PI / vis
-		var dir := -1.0 if a_start > 0 else 1.0   # right column: the half opens to the left, top to bottom anticlockwise
 		var off := -(vis - n) / 2.0 if n < vis else 0.0
+		var wrap := _wraps()
 		for i in n:
 			var p0: float = i - scroll - off
-			var lo := maxf(p0, 0.0); var hi := minf(p0 + 1.0, float(vis))
+			if wrap:
+				p0 = fposmod(p0, float(n))
+				if p0 > vis + ext: p0 -= n   # the one turning in at the top
+			# a looping wheel runs on past the screen's top and bottom (it overflows): the sectors there are dimmed
+			var e := ext if wrap else 0.0
+			var lo := maxf(p0, -e); var hi := minf(p0 + 1.0, vis + e)
 			if hi - lo < 0.04: continue
 			var s: Dictionary = dock_list[i]
-			var x0 := -PI / 2 + dir * lo * span; var x1 := -PI / 2 + dir * hi * span
-			s.merge({"r0": r0, "r1": r1, "a0": minf(x0, x1), "a1": maxf(x0, x1), "vf": hi - lo}, true)
+			var x0 := ang(lo); var x1 := ang(hi)
+			s.merge({"r0": r0, "r1": r1, "a0": minf(x0, x1), "a1": maxf(x0, x1), "vf": maxf(0.0, minf(hi, float(vis)) - maxf(lo, 0.0))}, true)
 			secs.append(s)
 
 	func _find(key):
@@ -379,7 +400,8 @@ class Ring extends Control:
 				if s0 != null and s0.kind == "item": m.cancel_item(s0.cat, s0.type)
 				accept_event(); return
 			if ev.pressed and (ev.button_index == MOUSE_BUTTON_WHEEL_UP or ev.button_index == MOUSE_BUTTON_WHEEL_DOWN):
-				scroll_to = clampf(roundf(scroll_to) + (1.0 if ev.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1.0), 0.0, _max_scroll())
+				scroll_to = roundf(scroll_to) + (1.0 if ev.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1.0)
+				if not _wraps(): scroll_to = clampf(scroll_to, 0.0, _max_scroll())
 				accept_event(); return
 			if ev.button_index != MOUSE_BUTTON_LEFT: return
 			accept_event()
@@ -390,7 +412,7 @@ class Ring extends Control:
 				queue_redraw(); return
 			if scrolling:   # let go of the dial: it settles on the nearest whole sector
 				scrolling = false; press = null; hold_t = -1.0
-				scroll_to = clampf(roundf(scroll), 0.0, _max_scroll())
+				scroll_to = roundf(scroll) if _wraps() else clampf(roundf(scroll), 0.0, _max_scroll())
 				queue_redraw(); return
 			if dragging:
 				dragging = false; press = null; hold_t = -1.0
@@ -398,6 +420,10 @@ class Ring extends Control:
 			var k = press; press = null; hold_t = -1.0
 			var s = Radial.hit(secs, c, ev.position)
 			if did or k == null or s == null or s.key != k: queue_redraw(); return
+			if s.get("vf", 1.0) < 0.5:   # a sector running off the screen: a tap turns it into view
+				var p0: float = (Radial.mid(c, s.r0, s.r1, s.a0, s.a1) - c).angle()
+				scroll_to = roundf(scroll) + (-1.0 if wrapf(p0 - ang(vis / 2.0), -PI, PI) * dir < 0 else 1.0)
+				queue_redraw(); return
 			_act(s, ev.position)
 		elif ev is InputEventMouseMotion and press != null:
 			accept_event()
@@ -417,10 +443,10 @@ class Ring extends Control:
 			var out: float = absf(ev.position.distance_to(c) - press_at.distance_to(c))
 			if scrolling or (along > 12.0 and along > out and _max_scroll() > 0):
 				scrolling = true; did = true; hold_t = -1.0
-				var dir := -1.0 if a_start > 0 else 1.0
-				var sc: float = scroll0 - dir * da / (PI / vis)
+				var sc: float = scroll0 - dir * da / (arc / vis)
 				var mx := _max_scroll()
-				if sc < 0: sc *= 0.35   # past either end it gives a little, then springs back
+				if _wraps(): pass      # no ends: it keeps turning
+				elif sc < 0: sc *= 0.35   # past either end it gives a little, then springs back
 				elif sc > mx: sc = mx + (sc - mx) * 0.35
 				scroll = sc; _layout(); queue_redraw()
 				return
@@ -453,7 +479,7 @@ class Ring extends Control:
 			var down: bool = press != null and press == s.key and not scrolling
 			var p := Radial.mid(c, s.r0, s.r1, s.a0, s.a1)
 			var vf: float = s.get("vf", 1.0)
-			var pa := 0.55 + 0.45 * vf                     # a sector turning out of view fades
+			var pa := 0.35 + 0.65 * vf                     # a sector turning out of view fades
 			var ca := clampf((vf - 0.45) / 0.45, 0.0, 1.0)  # and its words go before it is cut
 			match s.kind:
 				"item":
@@ -505,23 +531,29 @@ class Ring extends Control:
 						if not u.is_empty(): Radial.text(self, ui.f_disp7, p + Vector2(0, 32) * k, str(u.cost), int(10 * k), Color(UI.C_AUR, ca), 60 * k)
 		if _max_scroll() > 0: _draw_scrollbar()
 		# its name, upright in the open middle
-		var dir := -1.0 if a_start > 0 else 1.0
 		Radial.text(self, ui.f_wide, c + Vector2(dir * r0 * 0.5, 4), title, 11, KH, r0 * 0.9)
 
 	## Along the half ring's outer edge: a brass thumb for the part of the strip in view, and a chevron at each end that
 	## still has more beyond it.
 	func _draw_scrollbar() -> void:
 		var n := float(dock_list.size())
-		var dir := -1.0 if a_start > 0 else 1.0
 		var r := r1 + 9.0
-		var x0 := -PI / 2 + dir * 0.04; var x1 := -PI / 2 + dir * (PI - 0.04)
+		var x0 := ang(0.03); var x1 := ang(vis - 0.03)
 		draw_polyline(Radial.arc_pts(c, r, minf(x0, x1), maxf(x0, x1)), Color(LINE, 0.9), 4.0, true)
-		var f0: float = clampf(scroll / n, 0.0, 1.0); var f1: float = clampf((scroll + vis) / n, 0.0, 1.0)
-		var t0 := lerpf(x0, x1, f0); var t1 := lerpf(x0, x1, f1)
-		draw_polyline(Radial.arc_pts(c, r, minf(t0, t1), maxf(t0, t1)), BR, 4.0, true)
-		for e in [[0, scroll > 0.05], [1, scroll < _max_scroll() - 0.05]]:
+		var wrap := _wraps()
+		var f0: float = fposmod(scroll, n) / n if wrap else clampf(scroll / n, 0.0, 1.0)
+		var f1: float = f0 + vis / n if wrap else clampf((scroll + vis) / n, 0.0, 1.0)
+		for part in ([[f0, minf(f1, 1.0)], [0.0, f1 - 1.0]] if f1 > 1.0 else [[f0, f1]]):   # a loop: the thumb wraps too
+			var t0 := lerpf(x0, x1, part[0]); var t1 := lerpf(x0, x1, part[1])
+			if absf(t1 - t0) > 0.005: draw_polyline(Radial.arc_pts(c, r, minf(t0, t1), maxf(t0, t1)), BR, 4.0, true)
+		if wrap:   # where the loop starts again: a brass seam before the first sector
+			var ps: float = fposmod(-scroll, n)
+			if ps > 0.02 and ps < vis - 0.02:
+				var a := ang(ps)
+				draw_line(c + Vector2(cos(a), sin(a)) * (r0 + 2), c + Vector2(cos(a), sin(a)) * (r1 + 12), BR, 4.0, true)
+		for e in [[0, wrap or scroll > 0.05], [1, wrap or scroll < _max_scroll() - 0.05]]:
 			if not e[1]: continue
-			var a := -PI / 2 + dir * (0.5 if e[0] == 0 else PI - 0.5)
+			var a := ang(0.5 if e[0] == 0 else vis - 0.5)
 			var tip := c + Vector2(cos(a), sin(a)) * (r0 * 0.62)   # in the open middle, by the end that has more
 			var up := -1.0 if e[0] == 0 else 1.0
 			var pts := PackedVector2Array([tip + Vector2(-10, -up * 5), tip + Vector2(0, up * 5), tip + Vector2(10, -up * 5)])

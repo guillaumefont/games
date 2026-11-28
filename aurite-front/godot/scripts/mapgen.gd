@@ -1,11 +1,8 @@
 class_name MapGen
 extends RefCounted
 ## Campaign maps: noise ground plus the hand-placed shapes of a mission's "map" (see campaign.gd).
-## Writes Sim.terr and Sim.ore. Every key point (bases, objectives, posts, spawn points) ends up reachable
+## Writes Sim.terr, Sim.ore and Sim.elev. A map may be any size ("size": [w, h], 64 x 64 when absent). Every key point (bases, objectives, posts, spawn points) ends up reachable
 ## from the player's start: where it is not, a ford or a pass is cut.
-
-const MW := 64
-const MH := 64
 
 static func _seg_dist(p: Vector2, a: Vector2, b: Vector2) -> float:
 	var ab := b - a
@@ -28,8 +25,8 @@ static func generate(S, mp: Dictionary, sd: int, keys: Array) -> void:
 	var rock_th: float = mp.get("rock", 0.72)
 	var dirt_th: float = mp.get("dirt", 0.6)
 	var sea = mp.get("sea", null)
-	for y in MH:
-		for x in MW:
+	for y in Sim.MH:
+		for x in Sim.MW:
 			var p := Vector2(x, y)
 			var n1 := Sim.fbm(x / 8.0, y / 8.0, s + 1); var n2 := Sim.fbm(x / 5.0, y / 5.0, s + 2)
 			var wob := (Sim.fbm(x / 6.0, y / 6.0, s + 7) - 0.5) * 1.6
@@ -40,9 +37,9 @@ static func generate(S, mp: Dictionary, sd: int, keys: Array) -> void:
 				var e := 0.0
 				match sea.edge:
 					"n": e = y
-					"s": e = MH - 1 - y
+					"s": e = Sim.MH - 1 - y
 					"w": e = x
-					"e": e = MW - 1 - x
+					"e": e = Sim.MW - 1 - x
 				var dd: float = e - sea.d - wob * 1.5
 				if dd < 0: t = D.WATER
 				elif dd < 1.6: t = D.SAND
@@ -66,14 +63,15 @@ static func generate(S, mp: Dictionary, sd: int, keys: Array) -> void:
 				if _poly_dist(p, rd) < 0.95:
 					if t == D.WATER: t = D.SAND
 					elif t != D.SAND: t = D.DIRT
-			terr[y * MW + x] = t
+			terr[y * Sim.MW + x] = t
 	var clear := func(cx: int, cy: int, r: float) -> void:
 		for y in range(cy - int(r) - 1, cy + int(r) + 2):
 			for x in range(cx - int(r) - 1, cx + int(r) + 2):
 				if not Sim.inb(x, y): continue
 				if Vector2(x - cx, y - cy).length() <= r:
-					var i := y * MW + x
+					var i := y * Sim.MW + x
 					if terr[i] >= D.ROCK: terr[i] = D.GRASS
+	apply_levels(S, mp, s)
 	clear.call(mp.p0[0], mp.p0[1], 7.0)
 	if mp.get("e0", null) != null: clear.call(mp.e0[0], mp.e0[1], 6.5)
 	for c in mp.get("clear", []): clear.call(c[0], c[1], c[2])
@@ -84,7 +82,7 @@ static func generate(S, mp: Dictionary, sd: int, keys: Array) -> void:
 			for x in range(fx - 5, fx + 6):
 				if not Sim.inb(x, y): continue
 				var dd := Vector2(x - fx, y - fy).length() + (Sim.hash2(x, y, s + 5) - 0.5) * 1.3
-				var i := y * MW + x
+				var i := y * Sim.MW + x
 				if dd < r:
 					if terr[i] >= D.ROCK: terr[i] = D.DIRT
 					ore[i] = int(round((160 + (1 - dd / r) * 340) / 20.0)) * 20
@@ -94,25 +92,25 @@ static func generate(S, mp: Dictionary, sd: int, keys: Array) -> void:
 		if k == null: continue
 		for attempt in 4:
 			var seen := _flood(terr, mp.p0[0], mp.p0[1])
-			var ki: int = clampi(k[1], 0, MH - 1) * MW + clampi(k[0], 0, MW - 1)
+			var ki: int = clampi(k[1], 0, Sim.MH - 1) * Sim.MW + clampi(k[0], 0, Sim.MW - 1)
 			if seen[ki]: break
 			var best := -1; var bd := 1e9
-			for i in MW * MH:
+			for i in Sim.MW * Sim.MH:
 				if not seen[i]: continue
-				var dd := Vector2(i % MW - k[0], i / MW - k[1]).length()
+				var dd := Vector2(i % Sim.MW - k[0], i / Sim.MW - k[1]).length()
 				if dd < bd: bd = dd; best = i
-			_carve(terr, best % MW, best / MW, k[0], k[1])
+			_carve(terr, best % Sim.MW, best / Sim.MW, k[0], k[1])
 
 static func _flood(terr: PackedByteArray, sx: int, sy: int) -> PackedByteArray:
-	var seen := PackedByteArray(); seen.resize(MW * MH)
-	var q := [sy * MW + sx]; seen[q[0]] = 1
+	var seen := PackedByteArray(); seen.resize(Sim.MW * Sim.MH)
+	var q := [sy * Sim.MW + sx]; seen[q[0]] = 1
 	while q.size() > 0:
 		var c: int = q.pop_back()
-		var cx := c % MW; var cy := c / MW
+		var cx := c % Sim.MW; var cy := c / Sim.MW
 		for dxy in [[1, 0], [-1, 0], [0, 1], [0, -1]]:
 			var nx: int = cx + dxy[0]; var ny: int = cy + dxy[1]
 			if not Sim.inb(nx, ny): continue
-			var n := ny * MW + nx
+			var n := ny * Sim.MW + nx
 			if seen[n] or terr[n] >= D.ROCK: continue
 			seen[n] = 1; q.append(n)
 	return seen
@@ -125,6 +123,91 @@ static func _carve(terr: PackedByteArray, ax: int, ay: int, bx: int, by: int) ->
 		for dy in range(-1, 2):
 			for dx in range(-1, 2):
 				if not Sim.inb(x + dx, y + dy): continue
-				var i := (y + dy) * MW + x + dx
+				var i := (y + dy) * Sim.MW + x + dx
 				if terr[i] == D.ROCK: terr[i] = D.DIRT
 				elif terr[i] == D.WATER: terr[i] = D.SAND
+
+static func _tile_in(x: int, y: int, sh: Dictionary) -> bool:
+	if sh.has("rect"): return x >= sh.rect[0] and y >= sh.rect[1] and x < sh.rect[2] and y < sh.rect[3]
+	if sh.has("c"): return Vector2(x + 0.5 - sh.c[0], y + 0.5 - sh.c[1]).length() <= sh.c[2]
+	if sh.has("pts"): return _poly_dist(Vector2(x + 0.5, y + 0.5), sh.pts) <= sh.get("w", 1.5)
+	return false
+
+## Raised ground: "levels": [{"rect" | "c" | "pts" + "w", "z": height in tiles}] stack up (a plateau on a terrace),
+## "ramps": [[x, y, r]] are the ways up. Where a level ends without a ramp its upper edge becomes cliff (rock).
+static func apply_levels(S, mp: Dictionary, s: int) -> void:
+	var lv: Array = mp.get("levels", [])
+	if lv.is_empty(): return
+	var MW: int = Sim.MW; var MH: int = Sim.MH
+	var terr: PackedByteArray = S.terr
+	var add := PackedFloat32Array(); add.resize(MW * MH)
+	for L in lv:
+		for i in MW * MH:
+			if _tile_in(i % MW, i / MW, L): add[i] += float(L.z) * 0.9
+	var ramp := PackedByteArray(); ramp.resize(MW * MH)
+	for r in mp.get("ramps", []):
+		for i in MW * MH:
+			if Vector2(i % MW + 0.5 - r[0], i / MW + 0.5 - r[1]).length() <= r[2]: ramp[i] = 1
+	# ramps: blur the step so the ground slopes up
+	for pass_n in 6:
+		var nx := add.duplicate()
+		for i in MW * MH:
+			if not ramp[i]: continue
+			var x: int = i % MW; var y: int = i / MW; var sum := 0.0; var n := 0
+			for dy in range(-1, 2):
+				for dx in range(-1, 2):
+					if Sim.inb(x + dx, y + dy): sum += add[(y + dy) * MW + x + dx]; n += 1
+			nx[i] = sum / n
+		add = nx
+	for i in MW * MH:
+		S.elev[i] += add[i]
+		if ramp[i]:
+			if terr[i] >= D.ROCK: terr[i] = D.DIRT
+			continue
+		var x: int = i % MW; var y: int = i / MW
+		for dxy in [[1, 0], [-1, 0], [0, 1], [0, -1]]:
+			var ax: int = x + dxy[0]; var ay: int = y + dxy[1]
+			if not Sim.inb(ax, ay): continue
+			var j := ay * MW + ax
+			if add[i] - add[j] >= 0.45 and not ramp[j]:
+				if terr[i] != D.ROCK: S.cliff[i] = 1
+				terr[i] = D.ROCK; break
+
+## Draws a patch on the ground as it is, without noise (Sim.change_terrain): "fill": [{shape, "t"}] with t one of
+## grass, dirt, sand, water, rock; "ridges", "mesas" (rock); "rivers", "lakes" (water, sand banks); "gaps" (a ford or
+## a pass); "roads"; "levels" and "ramps" (raise or lower ground). Ore under new rock or water is gone.
+static func patch(S, pt: Dictionary, sd: int) -> void:
+	var MW: int = Sim.MW; var MH: int = Sim.MH
+	var terr: PackedByteArray = S.terr
+	var s := sd % 9973
+	var TN := {"grass": D.GRASS, "dirt": D.DIRT, "sand": D.SAND, "water": D.WATER, "rock": D.ROCK}
+	for y in MH:
+		for x in MW:
+			var i := y * MW + x
+			var p := Vector2(x, y)
+			var wob := (Sim.fbm(x / 6.0, y / 6.0, s + 7) - 0.5) * 1.6
+			var t: int = terr[i]
+			for f in pt.get("fill", []):
+				if _tile_in(x, y, f): t = TN[f.t]
+			for l in pt.get("lakes", []):
+				var dd: float = p.distance_to(Vector2(l[0], l[1])) - l[2] - wob
+				if dd < 0: t = D.WATER
+				elif dd < 1.2 and t != D.WATER and t != D.ROCK: t = D.SAND
+			for rv in pt.get("rivers", []):
+				var dd: float = _poly_dist(p, rv.pts) + wob * 0.5
+				if dd < rv.w: t = D.WATER
+				elif dd < rv.w + 1.0 and t != D.ROCK and t != D.WATER: t = D.SAND
+			for rg in pt.get("ridges", []):
+				if _poly_dist(p, rg.pts) + wob * 0.6 < rg.w: t = D.ROCK
+			for m in pt.get("mesas", []):
+				if p.distance_to(Vector2(m[0], m[1])) + wob < m[2]: t = D.ROCK
+			for g in pt.get("gaps", []):
+				if p.distance_to(Vector2(g[0], g[1])) < g[2]:
+					if t == D.WATER: t = D.SAND
+					elif t == D.ROCK: t = D.DIRT
+			for rd in pt.get("roads", []):
+				if _poly_dist(p, rd) < 0.95:
+					if t == D.WATER: t = D.SAND
+					elif t != D.SAND: t = D.DIRT
+			terr[i] = t
+	apply_levels(S, pt, s)

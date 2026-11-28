@@ -387,7 +387,13 @@ in your PR, keep it short, and mention the change in the PR description.
     side away from the wheel (`U.prod_col_left`). A tap is `Ring.toggle_dock(bt)`: that building type's whole menu as a
     half ring beside the column (`docked`, `_dock`), selection and map untouched; a tap on the map closes it. One flat
     strip (`dock_list`: READY first, free items, orders, locked ones), no categories or ADVANCED; `vis` (3-4) big
-    sectors in view, `scroll` in sectors. A drag along the arc turns it (`_layout` cuts and fades the end sectors, it
+    sectors in view, `scroll` in sectors; with more than fits it is an endless loop (`_wraps`, his "infinite wheel":
+    no ends, a brass seam before the first sector, the scroll thumb wraps), centred at the side's middle height. He then
+    said "the wheel overflows on the right" and, after a big off-screen wheel (build 235), "I want it to look like
+    before, only overflow": the half ring keeps its look and place, and a looping one draws the rest of its wheel
+    dimmed past the half's ends, under the shortcut column and off the screen edge (`ext` sectors each way, up to
+    vis / 2). That side never takes touches (`_has_point`), so the chips stay usable. `ang(x)` gives the angle of strip
+    position x; use it in tests instead of hand-made angles. A drag along the arc turns it (`_layout` cuts and fades the end sectors, it
     springs back past the ends and settles on a whole sector); a drag outward from a READY sector places the
     structure. A READY structure also drags straight off its shortcut (`ProdChip._gui_input` -> `main.drag_build_*`,
     he asked 2026-11-28; a brass arrow on the chip's map side hints it). The wheel's YARD hub opens the Yard's. The rings around structures on the map still work.
@@ -410,3 +416,23 @@ in your PR, keep it short, and mention the change in the PR description.
 - `AF_INPUT=1 AF_SHOT=dir` prints INPUT lines for the swipe (from ALL), a hold-drag that now just pans, real touches on
   the wheel (hub ATTACK, ALL), a READY structure dragged out of the Yard's ring, and the rest.
 
+
+## Maps of any size, regions, levels, terrain that changes (story overhaul phase 2, 2026-11-28)
+
+- Plan: Claude Doc "Aurite Front: story and campaigns build plan"; scripts: "Aurite Front: episode scripts".
+- Map size is per mission: `"map": {"size": [w, h]}` (64 x 64 when absent). `Sim.set_size(w, h)` (called in
+  `new_game` before anything is allocated) sets `Sim.MW/MH`, the height grid `Sim.HW/HH` (2 samples per tile + 1),
+  `D.MW/MH/WW/WH` and the shader global `af_map` (project.godot `[shader_globals]`). Never write 64 for the map:
+  use `D.MW` / `Sim.MW` in code and `af_map` in shaders.
+- Regions: `"regions": [{"id", "rect": [x0, y0, x1, y1]} or {"id", "c": [x, y, r]}, "open"?]`. A closed region is
+  `Sim.lock` (region number + 1 per tile): not walkable or flyable, never seen (black in the fog), its units and
+  buildings are not updated (asleep), and the camera stays in `Sim.open_rect`. `Sim.unlock_region(id)` opens it
+  (host `on_region`).
+- Raised ground: `"levels": [{"rect" | "c" | "pts" + "w", "z"}]` add `Sim.elev` (0.9 per z) to the heights; the upper
+  edge of a level becomes rock marked in `Sim.cliff` (drawn as a slope); `"ramps": [[x, y, r]]` are the ways up.
+- Terrain that changes: `Sim.change_terrain(patch)` draws a patch with `MapGen.patch` ("fill", ridges, mesas, rivers,
+  lakes, gaps, roads, levels) on the ground as it is, rebuilds heights and pathing, moves units off closed ground
+  (buildings under rock or water are destroyed) and calls host `on_terrain` (`View3D.rebuild_terrain`). Decor is
+  hashed per tile, so only changed tiles change.
+- Lab mission: `Campaign.labs().terrain` (not in a campaign; `D.norm_mission` fills it). `map_tests()` in
+  tests/sim_test.gd (`AF_ONLY=maps`); `AF_MODE=terrain AF_SHOT=dir` shoots it closed, open and after the cliffs fall.
