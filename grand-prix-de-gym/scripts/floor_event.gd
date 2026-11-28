@@ -74,10 +74,13 @@ func near_beat() -> bool:
 func _step(dt: float) -> void:
 	if phase != "play":
 		return
+	clock += dt
 	if music_clock >= 0.0:
-		clock = maxf(clock, music_clock)
+		# follow the music's clock gently; ignore it if it is way off (no audio device, a stall)
+		var d := music_clock - clock
+		if absf(d) < 0.25:
+			clock += clampf(d, -0.02, 0.02)
 	else:
-		clock += dt
 		var b := floori(clock / beat)
 		if b != last_beat:
 			last_beat = b

@@ -113,6 +113,14 @@ func _init() -> void:
 	var fast := Game.make_event("beam", 0, 1) as BeamEvent
 	check(slow.speed < fast.speed, "levels with more figures go a little slower")
 
+	var synced := Game.make_event("floor", 0, 1) as FloorEvent
+	synced.music_clock = 50.0
+	synced.update(DT)
+	check(synced.clock < 0.1, "floor: a music clock that is way off is ignored")
+	synced.music_clock = synced.clock + 0.1
+	synced.update(DT)
+	check(synced.clock > DT * 2.0 and synced.clock < synced.music_clock, "floor: the routine eases toward the music's clock")
+
 	print("saves")
 	for p: String in [SAVE, SAVE + ".tmp", SAVE + ".bak"]:
 		DirAccess.remove_absolute(p)
