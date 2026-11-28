@@ -420,8 +420,8 @@ aurite-front) plus a radio band and squelch to `audio/voice/<key>.ogg`. The mode
 (see the script's header); huggingface.co is blocked in the cloud sessions. `Sound.speak(key)` plays one line at a
 time on the "Voice" bus and dips the music under it: priority 1 (down, hull critical, victory) cuts in as soon as
 the radio is free, 2 waits its turn (one waits at most, stale after 4 s), 3 (chatter: new foe, section down,
-power) is dropped when the radio is busy. The hooks sit next to the matching `say()` banners. `Sound.voice_on`
-switches them off.
+power) is dropped when the radio is busy. The hooks sit next to the matching `say()` banners. The hangar's
+"Voice on/off" button (`Game.toggle_voice`) sets `Sound.voice_on` from the save's `voice`, kept through a progress reset.
 
 ## Self-update (Android)
 

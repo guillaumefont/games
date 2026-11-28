@@ -339,6 +339,7 @@ void sky() {
 	add_child(trails)
 	sound = Sound.new()
 	add_child(sound)
+	sound.voice_on = bool(s.voice)
 	blasts = Blasts.new()
 	blasts.cam = cam
 	add_child(blasts)
@@ -593,9 +594,21 @@ func buy(key: String) -> bool:
 ## Wipes the save back to a new pilot: no scrap, no upgrades, only 1-1 open, no grades, no best
 ## score. Asked for to replay the difficulty curve from scratch (Guillaume, 2026-11-24).
 func reset_progress() -> void:
+	var voice: bool = s.voice   # a preference, not progress: it survives the wipe
 	s = Rules.fresh()
+	s.voice = voice
 	Rules.save_game(s, save_path)
 	pick_level(0)
+	sound.play("tap")
+
+
+## The hangar's voice switch: the radio callouts on or off, saved.
+func toggle_voice() -> void:
+	s.voice = not bool(s.voice)
+	sound.voice_on = s.voice
+	if not s.voice:
+		sound.hush()
+	Rules.save_game(s, save_path)
 	sound.play("tap")
 
 

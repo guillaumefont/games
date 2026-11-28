@@ -34,6 +34,8 @@ var update_btn: Button
 var version_btn: Button
 ## Wipes the progress; the first tap arms it, a second within `RESET_ARM` s confirms.
 var reset_btn: Button
+## The hangar's "Voice on/off" switch for the radio callouts.
+var voice_btn: Button
 var reset_armed := false
 const RESET_ARM := 4.0
 ## On the pause screen: quits the run back to the hangar, with the same two-tap confirmation.
@@ -196,6 +198,21 @@ func build_hangar() -> void:
 	h.text = "Hangar"
 	h.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.reparent(head)
+	# the radio callouts' switch, on the hangar's title row so the footer keeps its width
+	voice_btn = Button.new()
+	voice_btn.flat = true
+	voice_btn.focus_mode = Control.FOCUS_NONE
+	voice_btn.custom_minimum_size = Vector2(0, 44)
+	voice_btn.add_theme_font_size_override("font_size", 22)
+	for c in ["font_color", "font_hover_color", "font_pressed_color"]:
+		voice_btn.add_theme_color_override(c, DIM)
+	voice_btn.pressed.connect(func() -> void:
+		game.toggle_voice()
+		refresh_voice())
+	head.add_child(voice_btn)
+	var gap_v := Control.new()
+	gap_v.custom_minimum_size = Vector2(20, 0)
+	head.add_child(gap_v)
 	hangar_scrap = label(32, GOLD, HORIZONTAL_ALIGNMENT_RIGHT, 750)
 	hangar_scrap.reparent(head)
 	for key: String in Rules.ORDER:
@@ -278,6 +295,10 @@ func reset_tap() -> void:
 	reset_armed = false
 	game.reset_progress()
 	refresh_hangar()
+
+
+func refresh_voice() -> void:
+	voice_btn.text = "Voice on" if bool(game.s.voice) else "Voice off"
 
 
 func refresh_reset() -> void:
@@ -424,6 +445,7 @@ func hangar_panel_top() -> float:
 func refresh_hangar() -> void:
 	var s := game.s
 	hangar_scrap.text = "◆ " + Rules.fmt(s.scrap)
+	refresh_voice()
 	refresh_campaign()
 	for key: String in Rules.ORDER:
 		var r: Dictionary = rows[key]
