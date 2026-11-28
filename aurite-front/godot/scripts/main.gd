@@ -2941,31 +2941,31 @@ func _input_test() -> void:
 		for k in 3: await get_tree().process_frame
 		var rg = U.ring; var gt: Transform2D = rg.get_global_transform()
 		print("INPUT dock open=", rg.docked, " sectors in view=", rg.secs.size(), " of ", rg.dock_list.size(), " first=", rg.secs.map(func(s2): return s2.key).slice(0, 2))
-		var rm: float = (rg.r0 + rg.r1) / 2; var sp: float = PI / rg.vis; var dir := -1.0 if rg.a_start > 0 else 1.0
-		var a0: float = -PI / 2 + dir * sp * 2.5
+		var rm: float = (rg.r0 + rg.r1) / 2
 		var steps := 8
 		for i in steps + 1:
-			var a: float = a0 - dir * sp * 2.0 * float(i) / steps   # drag two sectors' worth towards the top
+			var a: float = rg.ang(2.5 - 2.0 * float(i) / steps)   # drag two sectors' worth towards the top
 			var q: Vector2 = gt * (rg.c + Vector2(cos(a), sin(a)) * rm)
 			if i == 0: _touch(0, q, true)
 			else: _drag(0, q)
 			await get_tree().process_frame
-		_touch(0, gt * (rg.c + Vector2(cos(a0 - dir * sp * 2.0), sin(a0 - dir * sp * 2.0)) * rm), false)
+		_touch(0, gt * (rg.c + Vector2(cos(rg.ang(0.5)), sin(rg.ang(0.5))) * rm), false)
 		await get_tree().create_timer(0.5).timeout
 		print("INPUT dock scrolled to=", rg.scroll_to, " scroll=", snappedf(rg.scroll, 0.01), " first=", rg.secs.map(func(s2): return s2.key).slice(0, 2), " queued=", S.teams[0].prod.bld.cur)
 		# the other way, past the start: the loop brings the last sectors in at the top
-		var b0: float = -PI / 2 + dir * sp * 0.5
-		for i in steps + 1:
-			var a: float = b0 + dir * sp * 3.0 * float(i) / steps
-			var q: Vector2 = gt * (rg.c + Vector2(cos(a), sin(a)) * rm)
-			if i == 0: _touch(0, q, true)
-			else: _drag(0, q)
-			await get_tree().process_frame
-		_touch(0, gt * (rg.c + Vector2(cos(b0 + dir * sp * 3.0), sin(b0 + dir * sp * 3.0)) * rm), false)
-		await get_tree().create_timer(0.5).timeout
+		for rep in 2:   # two sectors back twice: past the start
+			for i in steps + 1:
+				var a: float = rg.ang(0.3 + 2.4 * float(i) / steps)
+				var q: Vector2 = gt * (rg.c + Vector2(cos(a), sin(a)) * rm)
+				if i == 0: _touch(0, q, true)
+				else: _drag(0, q)
+				await get_tree().process_frame
+			_touch(0, gt * (rg.c + Vector2(cos(rg.ang(2.7)), sin(rg.ang(2.7))) * rm), false)
+			await get_tree().create_timer(0.5).timeout
 		var tops: Array = rg.secs.filter(func(s2): return s2.vf > 0.9)
-		tops.sort_custom(func(x, y): return absf(x.a0 + PI / 2) < absf(y.a0 + PI / 2))
+		tops.sort_custom(func(x, y): return Radial.mid(rg.c, x.r0, x.r1, x.a0, x.a1).y < Radial.mid(rg.c, y.r0, y.r1, y.a0, y.a1).y)
 		print("INPUT dock wrapped to=", rg.scroll_to, " top=", tops.map(func(s2): return s2.key).slice(0, 2), " last=", rg.dock_list[-1].key)
+		rg.scroll_to = 0.0; rg.scroll = 0.0; rg._layout()   # back to the start for the tap
 		var s0 = null
 		for s2 in rg.secs:
 			if s2.kind == "item" and not U.items[s2.cat + ":" + s2.type].locked and s2.vf > 0.9: s0 = s2; break

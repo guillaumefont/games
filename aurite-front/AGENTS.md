@@ -388,7 +388,11 @@ in your PR, keep it short, and mention the change in the PR description.
     half ring beside the column (`docked`, `_dock`), selection and map untouched; a tap on the map closes it. One flat
     strip (`dock_list`: READY first, free items, orders, locked ones), no categories or ADVANCED; `vis` (3-4) big
     sectors in view, `scroll` in sectors; with more than fits it is an endless loop (`_wraps`, his "infinite wheel":
-    no ends, a brass seam before the first sector, the scroll thumb wraps), centred at the side's middle height. A drag along the arc turns it (`_layout` cuts and fades the end sectors, it
+    no ends, a brass seam before the first sector, the scroll thumb wraps), centred at the side's middle height. Since
+    his "I meant the wheel overflows on the right" it is a big wheel (`_dock`: r1 = 2.4 x half the screen height, a
+    200-unit band) whose centre sits off the screen past the column: only its band shows, three big sectors (`vis` 3)
+    in the window, and a looping one runs on dimmed past the screen's top and bottom (`ext`; a tap there turns that
+    sector in). `ang(x)` gives the angle of strip position x; use it in tests instead of hand-made angles. A drag along the arc turns it (`_layout` cuts and fades the end sectors, it
     springs back past the ends and settles on a whole sector); a drag outward from a READY sector places the
     structure. A READY structure also drags straight off its shortcut (`ProdChip._gui_input` -> `main.drag_build_*`,
     he asked 2026-11-28; a brass arrow on the chip's map side hints it). The wheel's YARD hub opens the Yard's. The rings around structures on the map still work.
