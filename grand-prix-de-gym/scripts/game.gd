@@ -176,8 +176,9 @@ func _update_camera(dt: float, kind: String) -> void:
 			var p := gymnast.pelvis_pos()
 			var tx := clampf(p.x, -2.6 if kind == "vault" else -2.2, 2.8 if kind == "vault" else 3.4)
 			var up := maxf(0.0, p.y - 0.9)
-			pos = Vector3(tx - 0.7, 1.7 + up * 0.7, 4.2 * far + up * 0.8)
-			look = Vector3(tx + 0.2, 0.8 + up * 0.8, 0)
+			# high in the air (vault flight, dismounts) the camera rises and looks at her
+			pos = Vector3(tx - 0.7, 1.7 + up * 0.9, 4.2 * far + up * 0.5)
+			look = Vector3(tx + 0.2, maxf(0.8, p.y - 0.15), 0)
 			if ev == null:
 				pos.x += sin(t * 0.3) * 1.2
 	if not _cam_set:
