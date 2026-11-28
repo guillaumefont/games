@@ -7,9 +7,6 @@ const Ground := preload("res://scripts/ground.gd")
 const Nature := preload("res://scripts/nature.gd")
 
 const T := 32
-const MW := 64
-const MH := 64
-const HN := MW * 2 + 1
 const PITCH := 0.95
 ## Radar (Guillaume 2026-11-27: "a radar mode by zooming out, to handle units in bulk"). Pinching out past Z_NEAR keeps
 ## pulling the camera back and tilting it toward top-down until the whole map fits at Z_MIN. Between Z_NEAR and Z_RADAR
@@ -69,11 +66,12 @@ const PART_SHADER := """
 shader_type spatial;
 render_mode %s;
 uniform sampler2D fog_tex : filter_linear, repeat_disable;
+global uniform vec2 af_map;
 uniform vec4 tint : source_color = vec4(1.0);
 uniform float use_fog = 1.0;
 void fragment() {
 	vec3 wp = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	float f = mix(1.0, texture(fog_tex, wp.xz / 64.0).r, use_fog);
+	float f = mix(1.0, texture(fog_tex, wp.xz / af_map).r, use_fog);
 	ALBEDO = COLOR.rgb * tint.rgb * f;
 	%s
 }
@@ -83,8 +81,9 @@ const WATER_SHADER := """
 shader_type spatial;
 render_mode diffuse_lambert, specular_schlick_ggx, cull_disabled, depth_draw_opaque;
 uniform sampler2D fog_tex : filter_linear, repeat_disable;
-uniform sampler2D height_tex : filter_linear, repeat_disable;   // terrain height grid (HN x HN), for depth and shore foam
-uniform float hn = 129.0;
+global uniform vec2 af_map;
+uniform sampler2D height_tex : filter_linear, repeat_disable;   // terrain height grid (HW x HH), for depth and shore foam
+uniform vec2 hn = vec2(129.0);
 uniform vec4 water_col : source_color = vec4(0.227, 0.525, 0.659, 0.84);
 uniform float glow = 0.0;
 varying vec3 wpos;
@@ -95,7 +94,7 @@ void vertex() {
 }
 void fragment() {
 	NORMAL = normalize(cross(dFdy(VERTEX), dFdx(VERTEX)));
-	float f = texture(fog_tex, wpos.xz / 64.0).r;
+	float f = texture(fog_tex, wpos.xz / af_map).r;
 	// how much water lies over the terrain here: shallows are lighter, with foam at the shore
 	float bed = texture(height_tex, (wpos.xz * 2.0 + 0.5) / hn).r;
 	float depth = clamp(wpos.y - bed, 0.0, 10.0);
@@ -115,7 +114,7 @@ void fragment() {
 """
 
 func _ready() -> void:
-	fog_img = Image.create(MW, MH, false, Image.FORMAT_L8)
+	fog_img = Image.create(Sim.MW, Sim.MH, false, Image.FORMAT_L8)
 	fog_img.fill(Color(1, 1, 1))
 	fog_tex = ImageTexture.create_from_image(fog_img)
 	Models.init_materials(fog_tex)
@@ -153,7 +152,7 @@ func _ready() -> void:
 	add_child(world); add_child(ents_root); add_child(marks_root)
 	under = MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(600, 600); under.mesh = pm
 	var um := StandardMaterial3D.new(); um.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; um.albedo_color = Color("10161a"); under.material_override = um
-	under.position = Vector3(MW / 2.0, -0.9, MH / 2.0); add_child(under)
+	under.position = Vector3(Sim.MW / 2.0, -0.9, Sim.MH / 2.0); add_child(under)
 	_init_batches()
 	tracers.mesh = tracer_mesh
 	var tm := StandardMaterial3D.new(); tm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; tm.vertex_color_use_as_albedo = true
@@ -301,29 +300,51 @@ func build_world() -> void:
 	for id in wrecks_n: wrecks_n[id].queue_free()
 	recs.clear(); scorches.clear(); wrecks_n.clear()
 	radar_on = false; ents_root.visible = true
+	fog_img = Image.create(Sim.MW, Sim.MH, false, Image.FORMAT_L8); fog_img.fill(Color(1, 1, 1)); fog_tex.set_image(fog_img)
 	var TH: Dictionary = D.THEMES[S.theme]
 	_apply_light(TH)
-	ground_mi = Ground.build(S, fog_tex, MW, MH, HN); world.add_child(ground_mi)
+	ground_mi = Ground.build(S, fog_tex, Sim.MW, Sim.MH, Sim.HW, Sim.HH); world.add_child(ground_mi)
 	var sd: int = S.seed
 	# water
-	var wm := PlaneMesh.new(); wm.size = Vector2(MW, MH); wm.subdivide_width = 40; wm.subdivide_depth = 40
-	var water := MeshInstance3D.new(); water.mesh = wm; water.position = Vector3(MW / 2.0, -0.24, MH / 2.0)
+	var wm := PlaneMesh.new(); wm.size = Vector2(Sim.MW, Sim.MH); wm.subdivide_width = 40; wm.subdivide_depth = 40
+	var water := MeshInstance3D.new(); water.mesh = wm; water.position = Vector3(Sim.MW / 2.0, -0.24, Sim.MH / 2.0)
 	var wsh := Shader.new(); wsh.code = WATER_SHADER; water_mat = ShaderMaterial.new(); water_mat.shader = wsh; water_mat.set_shader_parameter("fog_tex", fog_tex)
 	var wc: Array = TH.water
 	water_mat.set_shader_parameter("water_col", Color(wc[0], wc[1], wc[2], wc[3])); water_mat.set_shader_parameter("glow", 0.9 if TH.get("lava", false) else 0.0)
-	var himg := Image.create_from_data(HN, HN, false, Image.FORMAT_RF, S.H.to_byte_array())
-	water_mat.set_shader_parameter("height_tex", ImageTexture.create_from_image(himg)); water_mat.set_shader_parameter("hn", float(HN))
+	var himg := Image.create_from_data(Sim.HW, Sim.HH, false, Image.FORMAT_RF, S.H.to_byte_array())
+	water_mat.set_shader_parameter("height_tex", ImageTexture.create_from_image(himg)); water_mat.set_shader_parameter("hn", Vector2(Sim.HW, Sim.HH))
 	water.material_override = water_mat; water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	world.add_child(water)
-	# decor
-	var R := RandomNumberGenerator.new(); R.seed = sd + 77
+	_build_decor(TH)
+	# ore
+	ore_list = []
+	for i in Sim.MW * Sim.MH:
+		if S.ore[i]: ore_list.append(i)
+	var om: Mesh = Nature.crystals()
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.mesh = om; mm.instance_count = max(1, ore_list.size() * 3)
+	var zb := PackedFloat32Array(); zb.resize(mm.instance_count * 16); mm.buffer = zb; mm.visible_instance_count = 0
+	ore_mm = MultiMeshInstance3D.new(); ore_mm.multimesh = mm; ore_mm.material_override = lit_mat(); world.add_child(ore_mm)
+	refresh_decor(); upd_ore()
+	mark_key = "-"
+
+func lit_mat() -> Material:
+	return Models.material
+
+## Trees, rocks and bushes. Each tile draws its own from a hash of its place, so ground that changes mid-mission
+## (Sim.change_terrain) moves only the decor where it changed.
+func _build_decor(TH: Dictionary) -> void:
+	for k in ["trunk", "crown", "rk", "bu"]:
+		if decor.has(k) and is_instance_valid(decor[k]): decor[k].queue_free()
+	var sd: int = S.seed
+	var R := RandomNumberGenerator.new()
 	var trees: Array = []; var rocks: Array = []; var bushes: Array = []
 	var A := Vector2(S.e0) if S.e0 != null else Vector2(-99, -99)
 	var tden: float = TH.tden; var bden: float = tden + TH.bden
-	for ty in MH:
-		for tx in MW:
-			var i := ty * MW + tx; var t: int = S.terr[i]
+	for ty in Sim.MH:
+		for tx in Sim.MW:
+			var i := ty * Sim.MW + tx; var t: int = S.terr[i]
 			if S.ore[i]: continue
+			R.seed = sd * 7919 + i * 31 + t
 			var near := Vector2(tx, ty).distance_to(Vector2(S.p0)) < 6 or Vector2(tx, ty).distance_to(A) < 6
 			if t == D.GRASS and not near:
 				var r := R.randf()
@@ -341,16 +362,15 @@ func build_world() -> void:
 		"crown": _wbatch(crown_m, lit, trees.size() * 2),
 		"rk": _wbatch(Nature.rock(), lit, rocks.size()),
 		"bu": _wbatch(Nature.bush(), lit, bushes.size())}
-	# ore
-	ore_list = []
-	for i in MW * MH:
-		if S.ore[i]: ore_list.append(i)
-	var om: Mesh = Nature.crystals()
-	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.mesh = om; mm.instance_count = max(1, ore_list.size() * 3)
-	var zb := PackedFloat32Array(); zb.resize(mm.instance_count * 16); mm.buffer = zb; mm.visible_instance_count = 0
-	ore_mm = MultiMeshInstance3D.new(); ore_mm.multimesh = mm; ore_mm.material_override = lit; world.add_child(ore_mm)
+
+## The ground changed under a running mission (Sim.change_terrain): new ground mesh, water depth and decor.
+func rebuild_terrain() -> void:
+	if ground_mi: ground_mi.queue_free()
+	ground_mi = Ground.build(S, fog_tex, Sim.MW, Sim.MH, Sim.HW, Sim.HH); world.add_child(ground_mi)
+	var himg := Image.create_from_data(Sim.HW, Sim.HH, false, Image.FORMAT_RF, S.H.to_byte_array())
+	water_mat.set_shader_parameter("height_tex", ImageTexture.create_from_image(himg))
+	_build_decor(D.THEMES[S.theme])
 	refresh_decor(); upd_ore()
-	mark_key = "-"
 
 func _apply_light(TH: Dictionary) -> void:
 	var L: Dictionary = D.DUSK if S.dusk else TH
@@ -399,7 +419,7 @@ func _xf(x: float, y: float, z: float, sx: float, sy: float, sz: float, rx := 0.
 
 func refresh_decor() -> void:
 	if decor.is_empty(): return
-	if ground_mi: Ground.update_occ(ground_mi, S, MW, MH)
+	if ground_mi: Ground.update_occ(ground_mi, S, Sim.MW, Sim.MH)
 	var TH: Dictionary = D.THEMES[S.theme]
 	var tc: Array = TH.tcol.map(func(h): return Color(h))
 	var trunk_c := Color(TH.trunk).srgb_to_linear(); var rock_c := Color(TH.stone).srgb_to_linear(); var bush_c := Color(TH.bush).srgb_to_linear()
@@ -407,7 +427,7 @@ func refresh_decor() -> void:
 	var tr: MultiMesh = decor.trunk.multimesh; var cr: MultiMesh = decor.crown.multimesh; var rk: MultiMesh = decor.rk.multimesh; var bu: MultiMesh = decor.bu.multimesh
 	var k := 0
 	for t in decor.trees:
-		var s: float = 0.001 if S.bmap[t.ty * MW + t.tx] else t.s
+		var s: float = 0.001 if S.bmap[t.ty * Sim.MW + t.tx] else t.s
 		var y := S.h_at(t.x * T, t.z * T)
 		var c: Color = tc[int(t.c * 4)].srgb_to_linear()
 		if style != "broad": c = c.lerp(Color(0.32, 0.42, 0.2), 0.3)   # firs a little lighter, so tiers read from above
@@ -433,11 +453,11 @@ func refresh_decor() -> void:
 		k += 1
 	k = 0
 	for t in decor.rocks:
-		var s: float = 0.001 if S.bmap[t.ty * MW + t.tx] else t.s
+		var s: float = 0.001 if S.bmap[t.ty * Sim.MW + t.tx] else t.s
 		rk.set_instance_transform(k, _xf(t.x, S.h_at(t.x * T, t.z * T) + s * .3, t.z, s, s * .7, s, t.ry, t.ry * 2)); rk.set_instance_color(k, rock_c); k += 1
 	k = 0
 	for t in decor.bushes:
-		var s: float = 0.001 if S.bmap[t.ty * MW + t.tx] else t.s
+		var s: float = 0.001 if S.bmap[t.ty * Sim.MW + t.tx] else t.s
 		bu.set_instance_transform(k, _xf(t.x, S.h_at(t.x * T, t.z * T) - s * .05, t.z, s * 1.1, s * .95, s * 1.1, 0, k))
 		bu.set_instance_color(k, bush_c); k += 1
 
@@ -451,7 +471,7 @@ func upd_ore() -> void:
 		if (a == 0 and not dead) or S.vis[i] == 0: continue
 		if dead: a = 60   # one small grey stub
 		var c := dull if dead else gc.lerp(dull, (100 - S.vit[i]) / 140.0)
-		var tx: int = i % MW; var ty: int = i / MW
+		var tx: int = i % Sim.MW; var ty: int = i / Sim.MW
 		# a few crystal clusters per tile, bigger while the tile is rich; a dead tile keeps one grey stub
 		var cnt := 1 if dead else mini(3, 1 + a / 170)
 		for k in cnt:
@@ -471,10 +491,11 @@ func add_scorch(x: float, y: float, r: float) -> void:
 	if scorches.size() > 60: scorches.pop_front().queue_free()
 
 func upd_fog() -> void:
-	var data := PackedByteArray(); data.resize(MW * MH)
+	var data := PackedByteArray(); data.resize(Sim.MW * Sim.MH)
 	var V := S.vis
-	for i in MW * MH: data[i] = 255 if V[i] == 2 else (118 if V[i] == 1 else 14)
-	fog_img.set_data(MW, MH, false, Image.FORMAT_L8, data)
+	var L := S.lock
+	for i in Sim.MW * Sim.MH: data[i] = 0 if L[i] else (255 if V[i] == 2 else (118 if V[i] == 1 else 14))
+	fog_img.set_data(Sim.MW, Sim.MH, false, Image.FORMAT_L8, data)
 	fog_tex.update(fog_img)
 
 func fog_clear(on: bool) -> void:
@@ -503,8 +524,12 @@ func set_cine_look(on: bool) -> void:
 func clamp_cam() -> void:
 	cam_z = clamp(cam_z, Z_MIN, 2.4)
 	# zoomed far out, the view is drawn toward the middle of the map so the whole of it stays in sight
-	var m: float = radar_pull() * (D.WW / 2.0 - T * 4)
-	cam_x = clamp(cam_x, T + m, D.WW - T - m); cam_y = clamp(cam_y, T * 2 + m, D.WH - T - m)
+	# only the open part of the map (Sim.open_rect: regions that have not opened stay out of the frame)
+	var o: Rect2i = S.open_rect if S and S.lock.size() else Rect2i(0, 0, Sim.MW, Sim.MH)
+	var x0: float = o.position.x * T; var y0: float = o.position.y * T; var x1: float = o.end.x * T; var y1: float = o.end.y * T
+	var mx: float = radar_pull() * maxf(0.0, (x1 - x0) / 2.0 - T * 4); var my: float = radar_pull() * maxf(0.0, (y1 - y0) / 2.0 - T * 4)
+	cam_x = clamp(cam_x, minf(x0 + T + mx, (x0 + x1) / 2.0), maxf(x1 - T - mx, (x0 + x1) / 2.0))
+	cam_y = clamp(cam_y, minf(y0 + T * 2 + my, (y0 + y1) / 2.0), maxf(y1 - T - my, (y0 + y1) / 2.0))
 
 ## 0 at Z_NEAR and closer, 1 at Z_MIN: how far into the radar zoom range the camera is (pitch, centring).
 func radar_pull() -> float:
@@ -868,7 +893,7 @@ func _bld_idle(e: Ent, r: Dictionary, t: float) -> void:
 func _top_at(x: float, y: float) -> float:
 	var tx := int(x / T); var ty := int(y / T)
 	if not Sim.inb(tx, ty): return .15
-	var id: int = S.bmap[ty * MW + tx]
+	var id: int = S.bmap[ty * Sim.MW + tx]
 	if id and S.by_id.has(id): return D.BH[S.by_id[id].type] * .8
 	return S.h_at(x, y) + .15
 
@@ -965,7 +990,7 @@ func draw_parts() -> void:
 	# shard fields: crystals rise fast, then sink as the field runs out
 	for fl in S.fields:
 		var tx := int(fl.x / T); var ty := int(fl.y / T)
-		if not Sim.inb(tx, ty) or S.vis[ty * MW + tx] == 0: continue
+		if not Sim.inb(tx, ty) or S.vis[ty * Sim.MW + tx] == 0: continue
 		var age: float = fl.max - fl.life
 		var g: float = clamp(age / .3, 0.0, 1.0) * clamp(fl.life / 1.5, 0.0, 1.0)
 		var n := int(fl.r / T * 9)

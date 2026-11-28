@@ -396,6 +396,14 @@ func on_sel_changed() -> void:
 func on_vision() -> void:
 	V.upd_fog()
 
+## A region opened (Sim.unlock_region): the fog lifts there at once.
+func on_region(_id: String) -> void:
+	V.upd_fog(); V.clamp_cam()
+
+## The ground changed (Sim.change_terrain): redraw it.
+func on_terrain() -> void:
+	V.rebuild_terrain(); V.upd_fog()
+
 func add_scorch(x: float, y: float, r: float) -> void:
 	V.add_scorch(x, y, r)
 
@@ -1183,7 +1191,7 @@ func pick(sx: float, sy: float, wx: float, wy: float) -> Ent:
 	if bb: return bb
 	var tx := int(wx / T); var ty := int(wy / T)
 	if not Sim.inb(tx, ty): return null
-	var id: int = S.bmap[ty * 64 + tx]
+	var id: int = S.bmap[ty * D.MW + tx]
 	if id and S.by_id.has(id):
 		var b: Ent = S.by_id[id]
 		if b.alive and S.visible_to_player(b): return b
@@ -1281,7 +1289,7 @@ func command(hit: Ent, wx: float, wy: float, units: Array, face = null, width :=
 		if hit.kind == "b" and engs.size(): S.eng_order(engs, hit); ring(hit.x, hit.y, Color("7fd68e")); sfx("click")
 		if others.size(): S.group_move(others, hit.x, hit.y, "move")
 		buzz(12); amove = false; update_cmd(); tut.ev("attack"); return
-	var ti := clampi(int(wy / T), 0, 63) * 64 + clampi(int(wx / T), 0, 63)
+	var ti := clampi(int(wy / T), 0, D.MH - 1) * D.MW + clampi(int(wx / T), 0, D.MW - 1)
 	if harvs.size() and S.ore[ti] > 0:
 		for h in harvs: h.pref = ti; h.hs = "find"
 		ring(wx, wy, Color("f0b93f"))
@@ -1621,7 +1629,7 @@ func _draw_mission_marks(c: Control) -> void:
 		var hero: bool = e.kind == "u" and e.d.hero
 		if not (hero or e.captive or e.tag == "vip" or tg.has(e)): continue
 		if e.team != 0 and not S.visible_to_player(e): continue
-		if e.captive and S.vis[int(e.y / T) * 64 + int(e.x / T)] == 0: continue
+		if e.captive and S.vis[int(e.y / T) * D.MW + int(e.x / T)] == 0: continue
 		var top: float = (D.BH[e.type] + .55) if e.kind == "b" else (D.UH[e.type] + .5 + (D.ALT if e.d.air else 0.0))
 		var p := V.w2s(e.x, e.y, S.h_at(e.x, e.y) + top)
 		if p.z < 0: continue
@@ -1772,6 +1780,8 @@ func _autotest(dir: String) -> void:
 		await _cine_shots(dir); get_tree().quit(); return
 	if mode == "voice":
 		await _voice_demo(dir); get_tree().quit(); return
+	if mode == "terrain":
+		await _terrain_shots(dir); get_tree().quit(); return
 	if OS.get_environment("AF_CAMP") != "": camp_id = OS.get_environment("AF_CAMP")
 	if mode.begins_with("m"):
 		open_brief(int(mode.substr(1)))
@@ -2072,6 +2082,37 @@ func _camp_shots(dir: String) -> void:
 			await _shot(dir + "/%s_%d_wide.png" % [C.id, i + 1])
 			paused = true
 
+## AF_MODE=terrain: the terrain lab (Campaign.labs()): a 96 x 48 map with a plateau and a terrace, the east region
+## closed, then open, then cliffs falling across the pass. Shots near and zoomed out at each step.
+func _terrain_shots(dir: String) -> void:
+	var M: Dictionary = Campaign.labs().terrain
+	D.norm_mission(M, "lab", "vanguard", 0)
+	play({"mission": M, "level": "normal"})
+	for k in 40: S.step(0.05)
+	var wide := func(name: String) -> void:
+		for i in S.vis.size(): S.vis[i] = 0 if S.lock[i] else 2
+		V.upd_fog()
+		V.cam_z = 0.45; V.center_on(D.WW / 2.0, D.WH / 2.0)
+		await get_tree().create_timer(0.8).timeout
+		await _shot(dir + "/" + name + "_wide.png")
+	paused = true
+	await wide.call("1_closed")
+	V.cam_z = 1.0; V.center_on(30 * T, 24 * T)
+	await get_tree().create_timer(0.6).timeout
+	await _shot(dir + "/1_closed_near.png")
+	S.unlock_region("east")
+	await wide.call("2_open")
+	for i in S.vis.size(): S.vis[i] = 2
+	V.upd_fog()
+	V.cam_z = 1.0; V.center_on(70 * T, 26 * T)
+	await get_tree().create_timer(0.6).timeout
+	await _shot(dir + "/2_plateau_near.png")
+	S.change_terrain(M.fall)
+	V.cam_z = 1.0; V.center_on(34 * T, 24 * T)
+	await get_tree().create_timer(0.6).timeout
+	await _shot(dir + "/3_cliffs_fallen.png")
+	await wide.call("3_after")
+
 ## AF_MODE=battle: two armies meet in the open; shots a few moments apart show muzzle flashes, smoke, fire and wrecks.
 func _battle_shots(dir: String) -> void:
 	play({"fac": "vanguard", "enemy": "ashen", "diff": "normal", "seed": 4242})
@@ -2105,7 +2146,7 @@ func _theme_shots(dir: String) -> void:
 		var best := Vector2(-1, -1); var bd := 1e9
 		for i in S.terr.size():
 			if S.terr[i] == D.WATER:
-				var p := Vector2(i % 64, i / 64); var dd := p.distance_to(Vector2(hq.tx, hq.ty))
+				var p := Vector2(i % D.MW, i / D.MW); var dd := p.distance_to(Vector2(hq.tx, hq.ty))
 				if dd < bd: bd = dd; best = p
 		if best.x >= 0:
 			V.cam_z = 1.6; V.center_on(best.x * T, best.y * T)
@@ -2611,12 +2652,12 @@ func _pact_shots(dir: String) -> void:
 	await _shot(dir + "/p5_charge_wreck.png")
 	# the river: a Slipway on the shore and a River Ironclad afloat
 	var best := -1; var bd := 1e9
-	for i in S.MW * S.MH:
+	for i in D.MW * D.MH:
 		if S.terr[i] == D.WATER:
-			var dd := Vector2(i % S.MW - hq.tx, i / S.MW - hq.ty).length()
+			var dd := Vector2(i % D.MW - hq.tx, i / D.MW - hq.ty).length()
 			if dd < bd: bd = dd; best = i
 	if best >= 0:
-		var wx: int = best % S.MW; var wy: int = best / S.MW
+		var wx: int = best % D.MW; var wy: int = best / D.MW
 		for v in S.vis.size(): S.vis[v] = 2
 		for r in range(1, 6):
 			var placed := false

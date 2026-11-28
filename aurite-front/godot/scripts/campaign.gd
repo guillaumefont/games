@@ -496,3 +496,25 @@ static func choir() -> Array:
 		 "eheroes": ["vey"], "eunits": [["scorpion", 3], ["arcc", 2], ["pyro", 3], ["wasp", 2], ["rifle", 4]],
 		 "goals": [{"k": "kill", "types": ["rift", "hq"], "label": "Rift Engine and Command Yard"}]},
 	]
+
+# =====================================================================================
+# Test missions (not in any campaign): engine features shown and tested on their own.
+# =====================================================================================
+## "terrain": a 96 x 48 map with raised ground (a plateau with a terrace on top, ramps), a closed east region and a
+## patch that drops cliffs across the pass ("fall"). Used by AF_MODE=terrain and map_tests() in tests/sim_test.gd.
+static func labs() -> Dictionary:
+	return {
+		"terrain": {"title": "Terrain lab", "tag": "Map size, regions, levels", "seed": 9101, "diff": "easy", "credits": [3000, 0],
+		 "map": {"size": [96, 48], "theme": "snow", "p0": [8, 24], "e0": null, "rock": 0.8,
+			"ridges": [{"pts": [[30, 0], [34, 18]], "w": 2.2}, {"pts": [[34, 30], [30, 47]], "w": 2.2}],
+			"lakes": [[18, 8, 4], [20, 40, 3.5]], "roads": [[[8, 24], [24, 24], [44, 24], [62, 26]]],
+			"levels": [{"rect": [60, 6, 92, 42], "z": 1}, {"c": [78, 24, 8], "z": 1}],
+			"ramps": [[61, 26, 3], [71, 24, 2.5]],
+			"ore": [[14, 30, 3], [48, 12, 3], [84, 14, 3]],
+			"regions": [{"id": "east", "rect": [56, 0, 96, 48]}]},
+		 "fall": {"ridges": [{"pts": [[34, 17], [34, 31]], "w": 1.6}]},
+		 "phq": false, "tech": [], "aiTech": [], "aiBuild": false, "aiProd": false, "ehq": "",
+		 "punits": [["rifle", 4], ["tank", 2]],
+		 "posts": [{"at": [80, 24], "u": [["rifle", 3]]}],
+		 "goals": [{"k": "reach", "at": [50, 24], "r": 2.5, "label": "the pass"}]},
+	}

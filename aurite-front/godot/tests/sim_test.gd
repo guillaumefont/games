@@ -139,6 +139,8 @@ func _ready():
 		print("ONLY ", order_tests(s, h)); get_tree().quit(0); return
 	if OS.get_environment("AF_ONLY") == "gfx":
 		print("ONLY ", gfx_tests()); get_tree().quit(0); return
+	if OS.get_environment("AF_ONLY") == "maps":
+		print("ONLY ", map_tests(s, h)); get_tree().quit(0); return
 	if OS.get_environment("AF_ONLY") == "voice":
 		print("ONLY ", voice_tests(s, h)); get_tree().quit(0); return
 	s.new_game("hard", {"fac": "ashen"})
@@ -213,6 +215,7 @@ func _ready():
 	if not order_tests(s, h): get_tree().quit(1); return
 	if not gfx_tests(): get_tree().quit(1); return
 	if not voice_tests(s, h): get_tree().quit(1); return
+	if not map_tests(s, h): get_tree().quit(1); return
 	print("SIM TEST DONE")
 	get_tree().quit()
 
@@ -1243,4 +1246,46 @@ func voice_tests(s, h) -> bool:
 	s.damage(hq, 1.0, "bullet", null)
 	if not h.log.has("SAY base_attack"): return _vofail("hitting the base did not ask for base_attack: " + str(h.log.slice(-3)))
 	print("voice tests ok")
+	return true
+
+## Maps of any size, regions that open, raised ground and terrain that changes (Campaign.labs().terrain).
+func map_tests(s, h) -> bool:
+	var M: Dictionary = Campaign.labs().terrain
+	D.norm_mission(M, "lab", "vanguard", 0)
+	s.new_game("normal", {"mission": M})
+	if D.MW != 96 or D.MH != 48 or Sim.MW != 96 or s.terr.size() != 96 * 48 or s.H.size() != 193 * 97:
+		return _tfail("map size not applied: %d x %d, %d tiles" % [D.MW, D.MH, s.terr.size()])
+	if D.WW != 96 * D.T: return _tfail("world width not applied")
+	# raised ground: the plateau stands higher than the plain, and has a cliff edge with a ramp
+	var hp: float = s.h_at(84 * D.T, 36 * D.T); var hl: float = s.h_at(46 * D.T, 36 * D.T)
+	if hp < hl + 0.6: return _tfail("plateau not raised: %.2f vs %.2f" % [hp, hl])
+	if s.h_at(78 * D.T + 16, 24 * D.T + 16) < hp + 0.5: return _tfail("terrace not raised on the plateau")
+	if s.terr[30 * 96 + 60] != D.ROCK: return _tfail("no cliff on the plateau's edge")
+	if s.terr[26 * 96 + 61] == D.ROCK: return _tfail("the ramp is rock")
+	# the east region is closed: not walkable, not seen, and its post sleeps
+	if s.walk(70, 24) or s.lock[24 * 96 + 70] == 0: return _tfail("east region open at start")
+	if s.open_rect.end.x > 56: return _tfail("open rect includes the closed region: " + str(s.open_rect))
+	var foe = s.ents.filter(func(e): return e.team == 1 and e.kind == "u")
+	if foe.is_empty(): return _tfail("no post in the east region")
+	var fx: float = foe[0].x
+	foe[0].order = "move"; s.set_path(foe[0], 66, 24)
+	for i in 40: s.step(0.05)
+	if foe[0].x != fx: return _tfail("a unit in a closed region moved")
+	if s.vis[24 * 96 + 70] != 0: return _tfail("a closed region was seen")
+	var u = s.ents.filter(func(e): return e.team == 0 and e.kind == "u" and not e.d.air)[0]
+	s.group_move([u], 70 * D.T, 24 * D.T, "move")
+	if not s.unlock_region("east"): return _tfail("unlock_region failed")
+	if not s.walk(70, 24) or s.open_rect.end.x != 96: return _tfail("east region still closed after unlock")
+	if s.unlock_region("east"): return _tfail("unlock_region opened twice")
+	for i in 40: s.step(0.05)
+	# terrain that changes: cliffs fall across the pass; a unit standing there is moved off, pathing follows
+	var w = s.ents.filter(func(e): return e.team == 0 and e.kind == "u" and not e.d.air)[1]
+	w.x = 34 * D.T + 16; w.y = 24 * D.T + 16; w.path = []
+	if s.terr[24 * 96 + 34] >= D.ROCK: return _tfail("the pass is closed before the fall")
+	s.change_terrain(M.fall)
+	if s.terr[24 * 96 + 34] != D.ROCK: return _tfail("the cliffs did not fall")
+	if not s.astar.is_point_solid(Vector2i(34, 24)): return _tfail("pathing did not follow the fall")
+	if not s.walk(int(w.x / D.T), int(w.y / D.T)): return _tfail("a unit was left inside the fallen rock")
+	print("map tests ok")
+	Sim.set_size(64, 64)
 	return true
