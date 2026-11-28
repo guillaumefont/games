@@ -152,6 +152,28 @@ func button(text: String, col: Color, size := 28) -> Button:
 	return b
 
 
+## The hangar's ‹ › world arrows: a light chevron in a thin ring, no solid block (still a 64 px tap).
+func chevron(text: String) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(64, 64)
+	b.add_theme_font_size_override("font_size", 38)
+	for st in ["normal", "hover", "pressed", "disabled", "focus"]:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(1, 1, 1, 0.14 if st == "pressed" else 0.0)
+		sb.draw_center = st == "pressed"
+		sb.border_color = Color(1, 1, 1, 0.08 if st == "disabled" else 0.22)
+		sb.set_border_width_all(0 if st == "focus" else 1)
+		sb.set_corner_radius_all(32)
+		sb.anti_aliasing = true
+		b.add_theme_stylebox_override(st, sb)
+	for c in ["font_color", "font_hover_color", "font_pressed_color"]:
+		b.add_theme_color_override(c, INK)
+	b.add_theme_color_override("font_disabled_color", Color(1, 1, 1, 0.18))
+	return b
+
+
 # ---------------------------------------------------------------- hangar
 
 func build_hangar() -> void:
@@ -314,16 +336,14 @@ func build_campaign(v: VBoxContainer) -> void:
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 12)
 	v.add_child(top)
-	world_prev = button("‹", Color(1, 1, 1, 0.85), 40)
-	world_prev.custom_minimum_size = Vector2(72, 64)
+	world_prev = chevron("‹")
 	world_prev.pressed.connect(func() -> void: step_world(-1))
 	top.add_child(world_prev)
 	world_l = label(30, INK, HORIZONTAL_ALIGNMENT_CENTER, 800)
 	world_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	world_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	world_l.reparent(top)
-	world_next = button("›", Color(1, 1, 1, 0.85), 40)
-	world_next.custom_minimum_size = Vector2(72, 64)
+	world_next = chevron("›")
 	world_next.pressed.connect(func() -> void: step_world(1))
 	top.add_child(world_next)
 	# the level nodes on a track
@@ -648,20 +668,22 @@ func _draw() -> void:
 		draw_locks()
 		draw_reticle(game.aim, k)
 	if game.phase not in ["hangar", "results", "credits"]:
-		# hull pips
+		# hull pips: small rounded cells, hollow once lost (a gauge, not buttons)
 		var mx := Rules.max_hp(game.s)
 		for i in mx:
-			var r := Rect2(30 + i * 42, 34, 32, 32)
-			draw_rect(r, Color(1, 1, 1, 0.16), true)
+			var r := Rect2(30 + i * 26, 32, 20, 20)
 			if i < game.hp:
-				draw_rect(r.grow(-5), CY if game.hp > 1 else RED, true)
-		# power: the in-level spread, a bar of steps under the hull (pulses when it changes)
+				pill(r, CY if game.hp > 1 else RED, true)
+			else:
+				pill(r, Color(1, 1, 1, 0.35), false)
+		draw_string(FONT, Vector2(34 + mx * 26, 48), "HULL", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(INK, 0.6))
+		# power: the in-level spread, a slim bar of steps under the hull (pulses when it changes)
 		for i in Rules.POWER_MAX:
-			var r := Rect2(30 + i * 30, 76, 24, 12)
-			draw_rect(r.grow(power_t * 6.0), Color(1, 1, 1, 0.16 + power_t * 0.5), true)
-			if i < game.power:
-				draw_rect(r, POWER if game.power < Rules.POWER_MAX else INK, true)
-		draw_string(FONT, Vector2(36 + Rules.POWER_MAX * 30, 89), "MAX" if game.power >= Rules.POWER_MAX else "POWER", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(INK, 0.7 + power_t * 0.6))
+			var r := Rect2(30 + i * 20, 62, 16, 6)
+			if power_t > 0.0:
+				pill(r.grow(power_t * 5.0), Color(1, 1, 1, power_t * 0.5), true)
+			pill(r, (POWER if game.power < Rules.POWER_MAX else INK) if i < game.power else Color(1, 1, 1, 0.2), true)
+		draw_string(FONT, Vector2(34 + Rules.POWER_MAX * 20, 70), "MAX" if game.power >= Rules.POWER_MAX else "POWER", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(INK, 0.6 + power_t * 0.6))
 		# boss / reactor bar
 		var bar := game.boss_bar()
 		if not bar.is_empty():
@@ -684,6 +706,22 @@ func _draw() -> void:
 
 
 ## Before the first touch of a level, "Touch to start". Then, the finger is lifted: the screen dims as time slows, and once it stops, a pulsing hint.
+## A rounded HUD cell (filled, or just its outline), with a soft drop shadow like the labels.
+func pill(r: Rect2, col: Color, filled: bool) -> void:
+	var sb := StyleBoxFlat.new()
+	sb.set_corner_radius_all(int(minf(r.size.x, r.size.y) * 0.3))
+	sb.anti_aliasing = true
+	if filled:
+		sb.bg_color = col
+		sb.shadow_color = Color(0, 0, 0, 0.3)
+		sb.shadow_size = 3
+	else:
+		sb.draw_center = false
+		sb.border_color = col
+		sb.set_border_width_all(2)
+	draw_style_box(sb, r)
+
+
 func draw_pause(v: Vector2) -> void:
 	if not game.pausable():
 		return
