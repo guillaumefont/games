@@ -517,4 +517,20 @@ static func labs() -> Dictionary:
 		 "punits": [["rifle", 4], ["tank", 2]],
 		 "posts": [{"at": [80, 24], "u": [["rifle", 3]]}],
 		 "goals": [{"k": "reach", "at": [50, 24], "r": 2.5, "label": "the pass"}]},
+		## "script": triggers, a sleeping camp woken in steps, a patrol, a checkpoint at the act break, an "any" goal.
+		"script": {"title": "Script lab", "tag": "Triggers and checkpoints", "seed": 9102, "diff": "easy", "credits": [3000, 0],
+		 "map": {"size": [80, 48], "theme": "temperate", "p0": [8, 24], "e0": null, "rock": 0.85,
+			"regions": [{"id": "east", "rect": [56, 0, 80, 48]}], "ore": [[14, 30, 3]]},
+		 "phq": false, "tech": [], "aiTech": [], "aiBuild": false, "aiProd": false, "ehq": "",
+		 "punits": [["rifle", 4], ["tank", 2]],
+		 "posts": [{"at": [44, 24], "u": [["rifle", 3]], "tag": "camp", "wake": "asleep"},
+			{"at": [30, 12], "u": [["rifle", 2]], "tag": "watch", "patrol": [[30, 12], [30, 36]]},
+			{"at": [66, 24], "u": [["rifle", 2]], "tag": "east"}],
+		 "triggers": [
+			{"id": "gate", "when": {"enter": [20, 24, 3]}, "do": [{"say": "Through the gate. The east is open.", "who": "harrow"}, {"unlock": "east"}, {"checkpoint": "The east"}]},
+			{"id": "alarm", "when": {"after": ["gate", 2]}, "do": [{"wake": "camp", "to": "hunt"}]},
+			{"id": "clear", "when": {"all": [{"dead": "camp"}, {"after": ["alarm", 0]}]}, "do": [{"flag": "clear"}]}],
+		 "goals": [
+			{"k": "any", "label": "Reach the pass or break the camp", "of": [{"id": "pass", "k": "reach", "at": [50, 24], "r": 2.5}, {"id": "camp", "k": "kill", "tag": "camp"}]},
+			{"k": "flag", "tag": "clear", "label": "Clear the camp"}]},
 	}
