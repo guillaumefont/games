@@ -288,6 +288,15 @@ const LESSONS := {
 		{"hint": "Double-tap a unit to pick every one of its type", "say": "Double-tap a rifle, get all the rifles.", "ptr": {"unit": "militia"}, "done": {"ev": "dbl"}},
 		{"hint": "Drag to look around, pinch to zoom", "say": "Drag the map to look about. Pinch for close-ups.", "ptr": {"view": true}, "done": {"ev": "cam"}},
 	]},
+	## Campaign I opens here now (Iron Tide first): the same first steps, told by Harrow over her Ranger team.
+	"controls_v": {"who": "harrow", "steps": [
+		{"hint": "Tap Harrow to select her", "say": "Commander. Tap me and I move.", "ptr": {"hero": true}, "done": {"ev": "select", "hero": true}},
+		{"hint": "Tap the ground to move", "say": "Tap where you want me. I'll be there.", "ptr": {"ahead": true}, "done": {"ev": "move"}},
+		{"hint": "Swipe across the squad to pick it", "say": "Start on one trooper and run your finger over the team.", "ptr": {"unit": "ranger"}, "done": {"ev": "box"}},
+		{"hint": "Tap an enemy to attack", "say": "Pact picket. Tap it and we open fire.", "ptr": {"enemy": true}, "done": {"ev": "attack"}, "when": "enemy_seen"},
+		{"hint": "Double-tap a unit to pick every one of its type", "say": "Double-tap a Ranger and you have all of them.", "ptr": {"unit": "ranger"}, "done": {"ev": "dbl"}},
+		{"hint": "Drag to look around, pinch to zoom", "say": "Drag the map to look ahead. Pinch to get close.", "ptr": {"view": true}, "done": {"ev": "cam"}},
+	]},
 	"base": {"who": "foreman", "steps": [
 		{"hint": "Furnaces burn aurite to make power", "say": "See the power bar? Feed the Furnaces, keep it green.", "ptr": {"ui": "power"}, "done": {"t": 7.0}},
 		{"hint": "Hearths house your army. Watch UNITS", "say": "Out of bunks, no more troops. Build a Hearth, boss.", "ptr": {"ui": "power"}, "done": {"t": 7.0}},
@@ -329,7 +338,7 @@ const LESSON_ONLY := ["hq", "power", "barracks", "kiln", "muster", "dropship"]
 const DRILL_BONUS := 200
 const MISSIONS := {
 	"ashen": [
-		{"lesson": "controls", "drills": [
+		{"drills": [
 			{"text": "Burn a picket with your Pyros", "check": {"ev": "kill", "by": "pyro"}, "ptr": "pyro"},
 			{"text": "Let the Medic patch up Vey", "check": {"ev": "heal", "target": "vey"}, "ptr": "medic"}]},
 		{"lesson": "base", "cards": ["l_surplus"], "drills": [
@@ -354,11 +363,13 @@ const MISSIONS := {
 			{"text": "Fire the Rift Engine", "check": {"ev": "launch"}}]},
 	],
 	"vanguard": [
-		{"lesson": "signal", "cards": ["l_signal"], "drills": [
+		{"lesson": "controls_v", "cards": ["l_aegis"], "drills": [
 			{"text": "Take a shot with Captain Harrow", "check": {"ev": "kill", "by": "harrow"}, "ptr": "harrow"},
-			{"text": "Land a Deep Drill on a field", "check": {"ev": "made", "type": "drill"}}]},
-		{"cards": ["l_aegis"], "drills": [
-			{"text": "Pick off a guard with a Ranger", "check": {"ev": "kill", "by": "ranger"}, "ptr": "ranger"}]},
+			{"text": "Pick off a guard with a Ranger", "check": {"ev": "kill", "by": "ranger"}, "ptr": "ranger"},
+			{"text": "Fly in a Warden Tank", "check": {"ev": "made", "type": "tank"}}]},
+		{"lesson": "signal", "cards": ["l_signal"], "drills": [
+			{"text": "Land a Deep Drill on a field", "check": {"ev": "made", "type": "drill"}},
+			{"text": "Capture the relay with an Engineer", "check": {"ev": "capture"}, "ptr": "engineer"}]},
 		{"cards": ["l_recover"], "drills": [
 			{"text": "Pick your whole army with ALL ARMY", "check": {"ev": "all_army"}}]},
 		{"drills": [

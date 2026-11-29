@@ -510,3 +510,21 @@ Rule changes from the memo, all tuned in `scripts/data.gd` (`COLONY`, `SURPLUS`,
   power numbers.
 - Cards: `seed`, `l_colony` (Choir lesson "hum"), `l_surplus` (Ashen mission 2). Tests: `rules_tests`
   (`AF_ONLY=rules`), plus the AI soak `AF_ONLY=choirsoak`.
+
+## Campaign I, Iron Tide (story overhaul phase 6, 2026-11-29)
+
+- Story order: `Campaign.all()` lists Iron Tide (id "vanguard") as I, Embers of the Pact (id "ashen") as II, the Hollow
+  Song as III. Ids did not change, so saved progress stays with its campaign; `main.camp_open` also opens any campaign
+  the player has already played. `Campaign.mood`: Iron Tide pulpy until I-5 (`CRACK`), Embers cracked, Choir grim.
+- A mission's `"ep": "I-1"` plays that episode's news and briefing (`bc.play`) between the campaign opening and the
+  mission's intro scene (`main.begin_mission`). `AF_MODE=flow AF_CAMP=vanguard AF_I=1` records that whole start
+  (add `--write-movie`).
+- Story lines in missions: `{"line": "i_1_10"}` works wherever a mission says something (triggers, events, goal
+  `done`, `radio` cues). `scripts/story_lines.gd` finds the speaker and words in `story_data.gd`; the radio box plays
+  `voice/story/<key>.ogg` (`GameAudio.story_line`) and stays up while it speaks. New radio portraits in
+  `D.SPEAKERS`: roe, quill, cantor, prisoner, driller, old_woman.
+- Episodes are built on the phase 2 and 3 tools (map size, levels and ramps, regions, triggers, wake levels,
+  checkpoints). Goal kinds `signal`, `own`, `fire`, `flag` and `any` now have objective text and map marks, and the
+  mission win test (`AF_ONLY=missions` path) knows how to complete them. `iron_tests()` (`AF_ONLY=iron`) plays each
+  rebuilt episode through its goals and checks its voiced lines, regions and checkpoints.
+- Tutorial: Campaign I opens on the `controls_v` lesson (Harrow and her Rangers); Embers keeps its base lesson.

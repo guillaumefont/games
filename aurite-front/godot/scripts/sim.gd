@@ -4,6 +4,7 @@ extends RefCounted
 ## Rendering, UI and audio are reached through `host`.
 
 const T := 32
+const StoryLines := preload("res://scripts/story_lines.gd")
 ## Map size in tiles (set_size). HW x HH is the height grid: two samples per tile plus one.
 static var MW := 64
 static var MH := 64
@@ -1971,7 +1972,7 @@ func upd_eng(u: Ent, dt: float) -> void:
 				cancel_upgrade(t)
 				t.team = u.team; t.seen = true; t.target = null; t.rally = null; t.hp = max(t.hp, t.max_hp * 0.5); calc_power()
 				if u.team == 0:
-					host.toast(t.d.name + " captured", "gold"); host.sfx("ready"); host.say("captured"); stats.killed += 1
+					host.toast(t.d.name + " captured", "gold"); host.sfx("ready"); host.say("captured"); stats.killed += 1; _tut("capture", t)
 				elif was == 0:
 					host.toast(t.d.name + " lost to engineers", "warn"); host.sfx("alert"); host.say("bld_stolen", t.x, t.y)
 				if sel.has(t): set_sel(sel.filter(func(x): return x != t))
@@ -2912,6 +2913,7 @@ func send_group(us: Array, go) -> void:
 			"vip": tgt = _nearest(0, from, func(e): return e.tag == "vip")
 			"hero": tgt = _nearest(0, from, func(e): return e.kind == "u" and e.d.hero)
 			"comms": tgt = _nearest(0, from, func(e): return e.type == "comms")
+			"mast": tgt = _nearest(0, from, func(e): return e.type == "sigmast")
 			"none": return
 	var dest: Vector2
 	if go is Array: dest = Vector2(go[0] * T + 16, go[1] * T + 16)
@@ -2936,6 +2938,12 @@ func spawn_group(sp: Dictionary) -> Array:
 ## A line of mission talk: on the radio panel with the speaker's portrait when it names one ("who", see
 ## Data.SPEAKERS), else as a toast like before.
 func say(line: Dictionary, warn: bool) -> void:
+	if line.has("line"):   # a story line: speaker, words and voice from the script
+		var sl: Dictionary = StoryLines.line(line.line)
+		if sl.is_empty(): push_warning("unknown story line " + line.line); return
+		host.radio(sl.who, sl.say, warn, sl.key)
+		host.sfx("alert" if warn else "ready")
+		return
 	if line.get("who", "") != "": host.radio(line.who, line.say, warn)
 	else: host.toast(line.say, "warn" if warn else "gold")
 	host.sfx("alert" if warn else "ready")
@@ -2949,7 +2957,7 @@ func radio_cue(on: String) -> void:
 		if r.on == on: say(r, on == "hero_hurt" or on == "bld_lost")
 
 func run_event(ev: Dictionary, warn := true) -> void:
-	if ev.has("say"): say(ev, warn)
+	if ev.has("say") or ev.has("line"): say(ev, warn)
 	var sent: Array = []
 	for sp in ev.get("spawn", []):
 		for u in spawn_group(sp):
@@ -2977,12 +2985,12 @@ func goal_done(g: Dictionary) -> void:
 			for t in dn.tech:
 				if not mission.tech.has(t): mission.tech.append(t)
 		for sp in dn.get("spawn", []): spawn_group(sp)
-		if dn.has("say"): say(dn, false)
+		if dn.has("say") or dn.has("line"): say(dn, false)
 	gi += 1; g_t0 = time; gst = {}; wst = {}
 	var nx = goal()
 	if nx == null:
 		over = true; host.end_game(true)
-	elif dn == null or not dn.has("say"):
+	elif dn == null or not (dn.has("say") or dn.has("line")):
 		host.toast("Objective complete. Next: " + _goal_name(nx), "gold"); host.sfx("ready"); host.say("objective")
 
 func lose(why: String) -> void:
@@ -3098,7 +3106,7 @@ func mission_tick() -> void:
 		"own":
 			if goal_targets(g, 0).size() >= g.n: goal_done(g)
 		"signal":
-			if in_signal(0, g.at[0] * T + 16, g.at[1] * T + 16): goal_done(g)
+			if in_signal(0, g.at[0] + 0.5, g.at[1] + 0.5): goal_done(g)   # tile coordinates
 		"fire":
 			if fired_at != null and fired_at.t >= g_t0 and Vector2(fired_at.x, fired_at.y).distance_to(Vector2(g.at[0] * T + 16, g.at[1] * T + 16)) <= g.r * T: goal_done(g)
 		"any":
@@ -3164,7 +3172,7 @@ func cond(c: Dictionary) -> bool:
 	return false
 
 func act(a: Dictionary) -> void:
-	if a.has("say"): say(a, a.get("warn", false))
+	if a.has("say") or a.has("line"): say(a, a.get("warn", false))
 	for sp in a.get("spawn", []):
 		var us := spawn_group(sp)
 		if sp.has("tag"):
@@ -3508,6 +3516,10 @@ func obj_text() -> String:
 		"rescue":
 			s = "Free the %s: %d still held (marked on the map)" % [g.label, ents.filter(func(e): return e.alive and e.captive).size()]
 		"capture": s = "Capture the %s with %s. Do not destroy it" % [g.label, "a Scrapper" if fac_of(0) == "ashen" else "an Engineer"]
+		"signal": s = "Carry the Signal to the %s (gold marker): plant Signal Masts" % g.label
+		"own": s = "Take the %s: %d of %d" % [g.label, goal_targets(g, 0).size(), g.get("n", 1)]
+		"fire": s = "Fire the superweapon on the %s (gold marker)" % g.label
+		"flag", "any": s = g.label.substr(0, 1).to_upper() + g.label.substr(1)
 	s = step + s + _sw_line()
 	var keep: Array = []
 	for t in M.keep:
@@ -3522,6 +3534,8 @@ func marks() -> Array:
 	var out: Array = []
 	match g.k:
 		"reach", "escort": out.append([g.at[0], g.at[1], g.r, -1])
+		"signal": out.append([g.at[0], g.at[1], 2.0, -1])
+		"fire": out.append([g.at[0], g.at[1], g.get("r", 3.0), -1])
 		"hold":
 			for z in g.zones: out.append([z[0], z[1], g.r, zone_owner(z, g.r)])
 		"survive":

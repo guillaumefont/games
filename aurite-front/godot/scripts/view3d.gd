@@ -357,7 +357,7 @@ func _build_decor(TH: Dictionary) -> void:
 	var crown_m: Mesh = _mesh_from("cone", {"seg": 5})
 	if TH.trees in ["pine", "snowpine"]: crown_m = Nature.fir()
 	elif TH.trees == "broad": crown_m = Nature.crown()
-	decor = {"trees": trees, "rocks": rocks, "bushes": bushes,
+	decor = {"trees": trees, "rocks": rocks, "bushes": bushes, "mw": Sim.MW, "mh": Sim.MH,
 		"trunk": _wbatch(_mesh_from("cyl", {"rt": .7, "seg": 5}), lit, trees.size()),
 		"crown": _wbatch(crown_m, lit, trees.size() * 2),
 		"rk": _wbatch(Nature.rock(), lit, rocks.size()),
@@ -418,7 +418,7 @@ func _xf(x: float, y: float, z: float, sx: float, sy: float, sz: float, rx := 0.
 	return Transform3D(Basis.from_euler(Vector3(rx, ry, rz)) * Basis.from_scale(Vector3(sx, sy, sz)), Vector3(x, y, z))
 
 func refresh_decor() -> void:
-	if decor.is_empty(): return
+	if decor.is_empty() or decor.mw != Sim.MW or decor.mh != Sim.MH: return   # the last map's decor, before build_world
 	if ground_mi: Ground.update_occ(ground_mi, S, Sim.MW, Sim.MH)
 	var TH: Dictionary = D.THEMES[S.theme]
 	var tc: Array = TH.tcol.map(func(h): return Color(h))

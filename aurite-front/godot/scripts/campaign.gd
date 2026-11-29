@@ -1,12 +1,14 @@
 class_name Campaign
 extends RefCounted
-## The three campaigns. Campaign I is played as the Ashen Pact (red), campaign II, a year later, as the Vanguard (blue).
-## Campaign III is the Hollow Choir (green) during the Iron Tide war. It opens once campaign II is won,
-## and its missions name their enemy army ("efac": the Vanguard or the Pact).
-## Mood (the story's descent; a mission can set "mood" itself): 0 pulpy for campaign I, 1 cracked for campaign II
-## from mission 5 (CRACK), 2 grim for campaign III. Menu, logo and later music and grading follow it.
+## The three campaigns, in story order (Guillaume's memo, 2026-11-28): I Iron Tide as the Vanguard (blue), II Embers
+## of the Pact as the Ashen Pact (red), the same war from the other side, III The Hollow Song as the Choir (green),
+## opened once II is won; its missions name their enemy army ("efac"). Ids are kept from the old order, so saved
+## progress stays with its campaign. A mission's "ep" (I-1 ...) plays that episode's news and briefing
+## (scripts/broadcast.gd) before it, and {"line": key} anywhere a mission says something speaks that script line.
+## Mood (the story's descent; a mission can set "mood" itself): 0 pulpy for campaign I up to I-4, 1 cracked from
+## I-5 (CRACK) and through campaign II, 2 grim for campaign III. Menu, logo and later music and grading follow it.
 ##
-## Map coordinates are tiles on the 64×64 grid: x grows east, y grows south. A mission's map is drawn by MapGen
+## Map coordinates are tiles (64×64 unless the map sets "size"): x grows east, y grows south. A mission's map is drawn by MapGen
 ## from the primitives in "map" (rivers, lakes, ridges, mesas, gaps, roads, ore fields, sea) on top of noise.
 ## Goals run one after the other; see Sim.goal_tick() for every kind:
 ##   destroy_all · kill (types or tag) · mine (n, t limit) · survive (t) · reach (at, who) · hold (zones, t)
@@ -21,19 +23,20 @@ const CHO_EARLY := ["garden", "burrow", "spire", "thorn", "thrall", "sapper", "s
 
 static func all() -> Array:
 	return [
-		{"id": "ashen", "fac": "ashen", "num": "I", "name": "Embers of the Pact",
-		 "tag": "Play the Ashen Pact. The Vanguard lands in the Sable valley and the foundry towns rise.", "missions": ashen()},
-		{"id": "vanguard", "fac": "vanguard", "num": "II", "name": "Iron Tide",
-		 "tag": "The sequel. A year after Embers, the Directorate returns to break the Pact and its new Rift Engines. Play the Vanguard.", "missions": vanguard()},
+		{"id": "vanguard", "fac": "vanguard", "num": "I", "name": "Iron Tide",
+		 "tag": "Play the Vanguard. The Directorate lands in the Sable valley to bring the Concession back under lawful administration.", "missions": vanguard()},
+		{"id": "ashen", "fac": "ashen", "num": "II", "name": "Embers of the Pact",
+		 "tag": "The same war from the other side. The foundry towns rise against the Iron Tide. Play the Ashen Pact.", "missions": ashen()},
 		{"id": "choir", "fac": "choir", "num": "III", "name": "The Hollow Song",
 		 "tag": "Play the Hollow Choir. While the Iron Tide breaks over the valley, the miners who stayed below wake up and sing.", "missions": choir()},
 	]
 
-const CRACK := 4   # index of campaign II's mission 5, where the tone cracks
+const CRACK := 4   # index of I-5 (Redrock), where the news and the briefing stop agreeing
 
 static func mood(camp_id: String, idx: int) -> int:
 	match camp_id:
 		"vanguard": return 1 if idx >= CRACK else 0
+		"ashen": return 1
 		"choir": return 2
 	return 0
 
@@ -44,7 +47,7 @@ static func _plus(a: Array, b: Array) -> Array:
 	return r
 
 # =====================================================================================
-# Campaign I: Embers of the Pact (Ashen Pact)
+# Campaign II: Embers of the Pact (Ashen Pact); rewritten for the new story in phase 7
 # =====================================================================================
 static func ashen() -> Array:
 	var t2 := _plus(ASH_EARLY, ["factory", "raider", "boars"])
@@ -194,7 +197,7 @@ static func ashen() -> Array:
 	]
 
 # =====================================================================================
-# Campaign II: Iron Tide (Vanguard)
+# Campaign I: Iron Tide (Vanguard), episodes I-1 to I-8 of aurite-front/story/c1.md
 # =====================================================================================
 static func vanguard() -> Array:
 	var t1 := _plus(VAN_EARLY, ["factory", "buggy", "tank", "k9"])
@@ -203,43 +206,67 @@ static func vanguard() -> Array:
 	var ash_ai := ["power", "refinery", "barracks", "factory", "turret", "rifle", "lancer", "medic", "pyro", "raider", "scorpion", "harv", "comms"]
 	var ash_ai2 := _plus(ash_ai, ["flak", "repair", "arty", "helipad", "wasp", "tech", "arcc", "pylon"])
 	return [
-		# ---- 1: land, set up, silence the shore guns
-		{"title": "Second Landfall", "tag": "Silence the shore guns", "seed": 2101, "diff": "easy", "credits": [0, 2000],
-		 "theatre": "Gull Strand, south coast of the valley · morning",
-		 "brief": "A year ago the Pact burned our Skyfall at Sable Mouth and threw us into the sea. Since then they have built Rift Engines, and the Directorate is back, with Captain Ilse Harrow leading the first wave. Get ashore, secure the landing zone so the barges can drop a Command Yard, then knock out the Pact shore guns before they sink the rest of the fleet.",
-		 "obj": ["Reach the landing zone", "Destroy the four Pact shore guns", "Ilse Harrow must survive", "Hero: Ilse Harrow's rail rifle cuts through infantry and cracks walls"],
+		# ---- I-1 Landfall: no base, the bunker, then the Landing Zone and the guns on the cliffs
+		{"title": "Landfall", "tag": "Get me a beach", "ep": "I-1", "seed": 2101, "diff": "easy", "credits": [0, 0],
+		 "theatre": "Gull Strand, the south coast · morning",
+		 "brief": "Three Pact guns on the cliffs over Gull Strand keep the fleet off the coast. Harrow goes in first with a Ranger team, no base and no help. Clear the bunker on the flat ground and Marshal Dace drops a Landing Zone. Then fly in armour, go up the gullies and silence the guns from behind.",
+		 "obj": ["Destroy the Pact bunker on the flat ground", "Then destroy the three guns on the cliffs", "Ilse Harrow must survive", "New: the Landing Zone flies vehicles in"],
 		 "heroes": ["harrow"],
-		 "map": {"theme": "temperate", "p0": [10, 55], "e0": [50, 12], "rock": 0.74, "sea": {"edge": "s", "d": 4},
-			"rivers": [{"pts": [[26, 0], [30, 20], [24, 36]], "w": 1.4}], "gaps": [[29, 14, 2], [26, 30, 2]],
-			"ore": [[22, 44, 3], [12, 36, 3], [36, 36, 3], [44, 22, 3], [56, 30, 2.8]]},
-		 "phq": false, "tech": t1, "aiTech": ash_ai, "aiBuild": false, "aiFirst": 380,
-		 "pheroes": ["harrow"], "punits": [["rifle", 4], ["lancer", 2], ["buggy", 2]], "keep": ["harrow"],
-		 "ehq": "hq", "ebase": ["power", "power", "refinery", "barracks", "factory", "turret"], "eunits": [["rifle", 3], ["raider", 2]],
-		 "posts": [{"at": [32, 50], "b": ["turret", "turret", "power"], "u": [["rifle", 3], ["pyro", 1]], "tag": "guns"},
-			{"at": [52, 44], "b": ["turret", "turret", "power"], "u": [["rifle", 2], ["lancer", 2]], "tag": "guns"}],
-		 "goals": [
-			{"k": "reach", "at": [20, 46], "r": 3, "who": "any", "label": "landing zone",
-			 "done": {"say": "Landing zone secure. The barges are dropping a Command Yard.", "base": [20, 46], "pbase": ["power", "barracks"], "credits": 3000,
-				"spawn": [{"team": 0, "at": [16, 56], "u": [["tank", 2], ["rifle", 3]]}]}},
-			{"k": "kill", "tag": "guns", "types": ["turret"], "label": "shore guns"}]},
-		# ---- 2: commando raid at night
-		{"title": "Night Wires", "tag": "Cut the relay masts", "seed": 2202, "diff": "normal", "credits": [0, 0],
-		 "theatre": "The Reedmarsh · night",
-		 "brief": "The Pact learned its lesson at Silent Wires. Now it runs three relay masts through the Reedmarsh to warn its forges. Harrow, take a Ranger team and two Engineers in under the fog and take all three masts down. Destroy them or capture them, but no base and no backup.",
-		 "obj": ["Destroy or capture all three Pact relay masts (Comms Arrays)", "Ilse Harrow must survive", "Engineers can capture a mast, which also counts"],
-		 "heroes": ["harrow"],
-		 "map": {"theme": "marsh", "dusk": true, "p0": [6, 56], "e0": null, "rock": 0.78,
-			"lakes": [[16, 30, 4], [30, 22, 4], [28, 44, 4], [44, 36, 4], [52, 24, 3], [40, 54, 3.5], [10, 12, 3]],
-			"ore": [[22, 54, 2.4], [56, 10, 2.4]]},
+		 "map": {"size": [72, 56], "theme": "temperate", "p0": [12, 50], "e0": null, "rock": 0.86, "sea": {"edge": "s", "d": 4},
+			"levels": [{"rect": [0, 0, 72, 24], "z": 1}], "ramps": [[16, 24, 2.6], [56, 24, 2.6]],
+			"roads": [[[12, 50], [24, 42], [36, 36], [50, 40], [56, 26], [52, 14]]],
+			"ore": [[22, 44, 2.6], [48, 46, 2.6], [36, 10, 3]],
+			"regions": [{"id": "cliff", "rect": [0, 0, 72, 24]}]},
 		 "phq": false, "tech": [], "aiTech": [], "aiBuild": false, "aiProd": false, "ehq": "",
-		 "pheroes": ["harrow"], "punits": [["ranger", 3], ["engineer", 2], ["medic", 1]], "keep": ["harrow"],
-		 "posts": [{"at": [18, 16], "b": ["comms", "power"], "u": [["pyro", 2], ["rifle", 2]], "tag": "relay"},
-			{"at": [44, 22], "b": ["comms", "power", "turret"], "u": [["rifle", 3]], "tag": "relay"},
-			{"at": [52, 46], "b": ["comms", "power"], "u": [["pyro", 2], ["lancer", 1], ["raider", 1]], "tag": "relay"},
-			{"at": [32, 34], "u": [["rifle", 3]]}],
-		 "events": [{"t": 220, "say": "Wasp drones sweeping the marsh", "spawn": [{"at": [60, 4], "u": [["wasp", 2]], "go": "hero"}]},
-			{"t": 420, "say": "Pact riders are hunting you", "spawn": [{"at": [62, 60], "u": [["raider", 3]], "go": "hero"}]}],
-		 "goals": [{"k": "kill", "tag": "relay", "types": ["comms"], "label": "relay masts"}]},
+		 "pheroes": ["harrow"], "punits": [["ranger", 3], ["rifle", 3], ["medic", 1]], "keep": ["harrow"],
+		 "posts": [{"at": [36, 36], "b": ["turret", "barracks"], "u": [["rifle", 3], ["pyro", 1]], "tag": "bunker"},
+			{"at": [24, 40], "u": [["rifle", 2]], "tag": "picket", "wake": "guard"},
+			{"at": [16, 20], "b": ["turret"], "u": [["rifle", 2]], "tag": "guns"},
+			{"at": [36, 18], "b": ["turret", "power"], "u": [["rifle", 2], ["lancer", 1]], "tag": "guns"},
+			{"at": [56, 20], "b": ["turret"], "u": [["rifle", 2], ["pyro", 1]], "tag": "guns"},
+			{"at": [40, 8], "b": ["barracks", "power"], "u": [["rifle", 3], ["raider", 2]], "tag": "camp", "wake": "asleep"}],
+		 "triggers": [
+			{"id": "ashore", "when": {"t": 2}, "do": [{"line": "i_1_10"}]},
+			{"id": "bunker_seen", "when": {"any": [{"seen": "bunker"}, {"t": 25}]}, "do": [{"line": "i_1_11"}]},
+			{"id": "lz", "when": {"goal": 0}, "do": [{"unlock": "cliff"}, {"tech": ["factory", "buggy", "tank", "lancer", "rifle", "barracks", "power"]}, {"checkpoint": "The guns"}]},
+			{"id": "up", "when": {"after": ["lz", 9]}, "do": [{"line": "i_1_13"}]},
+			{"id": "camp", "when": {"after": ["lz", 70]}, "do": [{"wake": "camp", "to": "hunt"}, {"say": "Pact riders coming down the gullies", "warn": true}]},
+			{"id": "gun1", "when": {"all": [{"after": ["lz", 0]}, {"count": {"team": 1, "tag": "guns", "types": ["turret"], "le": 2}}]}, "do": [{"line": "i_1_14"}]}],
+		 "goals": [
+			{"k": "kill", "tag": "bunker", "types": ["turret", "barracks"], "label": "bunker",
+			 "done": {"line": "i_1_12", "base": [24, 46], "pbase": ["factory"], "credits": 2500,
+				"spawn": [{"team": 0, "at": [18, 50], "u": [["tank", 2], ["buggy", 1]]}]}},
+			{"k": "kill", "tag": "guns", "types": ["turret"], "label": "cliff guns", "done": {"line": "i_1_15"}}]},
+		# ---- I-2 The Long Signal: Signal Masts island by island across the Reedmarsh to the relay station
+		{"title": "The Long Signal", "tag": "Carry the signal", "ep": "I-2", "seed": 2202, "diff": "easy", "credits": [5000, 0],
+		 "theatre": "The Reedmarsh · fog season",
+		 "brief": "No signal, no army. Vanguard structures land and work only inside Signal, and the Reedmarsh is a chain of islands in the fog. Plant Signal Masts island by island up to the old Concession relay station, guard them from the raiders in the reeds, and take the relay with an Engineer.",
+		 "obj": ["Carry the Signal to the middle islands, then the far islands", "Capture the relay station with an Engineer", "Keep your Command Yard standing", "New: Signal Masts, Deep Drills, Engineers"],
+		 "heroes": ["harrow"],
+		 "map": {"size": [96, 48], "theme": "marsh", "p0": [9, 24], "e0": null, "rock": 0.86,
+			"rivers": [{"pts": [[31, 0], [29, 16], [32, 32], [30, 47]], "w": 1.8}, {"pts": [[61, 0], [63, 14], [60, 30], [62, 47]], "w": 1.8}],
+			"gaps": [[29, 12, 1.6], [31, 36, 1.6], [62, 18, 1.6], [61, 30, 1.4]],
+			"lakes": [[18, 8, 3], [20, 40, 3], [46, 24, 3.5], [74, 10, 3], [76, 38, 3], [90, 6, 2.5]],
+			"ore": [[16, 30, 3], [44, 12, 3], [48, 38, 3], [72, 26, 3]],
+			"regions": [{"id": "mid", "rect": [33, 0, 62, 48]}, {"id": "far", "rect": [63, 0, 96, 48]}]},
+		 "tech": ["power", "refinery", "barracks", "turret", "rifle", "lancer", "medic", "ranger", "engineer", "factory", "buggy"], "aiTech": [], "aiBuild": false, "aiProd": false, "ehq": "",
+		 "pbase": [], "pheroes": ["harrow"], "punits": [["rifle", 4], ["engineer", 2], ["buggy", 2]], "keep": ["hq"],
+		 "posts": [{"at": [44, 30], "u": [["rifle", 3]], "tag": "reeds"},
+			{"at": [64, 30], "b": ["turret", "power"], "u": [["rifle", 2], ["lancer", 1]], "tag": "causeway"},
+			{"at": [80, 16], "u": [["rifle", 3], ["pyro", 1]]},
+			{"at": [86, 26], "b": ["tech", "power", "turret"], "u": [["rifle", 3]], "tag": "relay"}],
+		 "radio": [{"on": "bld_lost", "line": "i_2_10"}],
+		 "triggers": [
+			{"id": "mid", "when": {"goal": 0}, "do": [{"unlock": "mid"}, {"line": "i_2_08"}, {"checkpoint": "The middle islands"}]},
+			{"id": "raid1", "when": {"after": ["mid", 45]}, "do": [{"line": "i_2_09"}, {"spawn": [{"at": [46, 2], "u": [["raider", 2], ["rifle", 2]], "go": "mast"}]}]},
+			{"id": "raid2", "when": {"after": ["mid", 150]}, "do": [{"spawn": [{"at": [40, 46], "u": [["raider", 3]], "go": "mast"}]}]},
+			{"id": "far", "when": {"goal": 1}, "do": [{"unlock": "far"}, {"line": "i_2_08"}, {"checkpoint": "The far islands"}]},
+			{"id": "cut", "when": {"all": [{"region": "far"}, {"seen": "causeway"}]}, "do": [{"line": "i_2_11"}]},
+			{"id": "raid3", "when": {"after": ["far", 60]}, "do": [{"spawn": [{"at": [94, 46], "u": [["raider", 3], ["pyro", 2]], "go": "mast"}]}]}],
+		 "goals": [
+			{"k": "signal", "at": [34, 22], "label": "middle islands"},
+			{"k": "signal", "at": [65, 22], "label": "far islands"},
+			{"k": "capture", "tag": "relay", "types": ["works"], "label": "relay station", "done": {"line": "i_2_12"}}]},
 		# ---- 3: free prisoners, then walk them out
 		{"title": "Chainbreak", "tag": "Free the miners", "seed": 2303, "diff": "normal", "credits": [0, 0],
 		 "theatre": "Redrock labour camp, the Dust Flats · noon",

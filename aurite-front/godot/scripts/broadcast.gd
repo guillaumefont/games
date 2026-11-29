@@ -132,6 +132,9 @@ var t_all := 0.0
 var tv: Control              # the programme (studio, panels, lower third), drawn by _draw_tv
 var face: TextureRect
 var face_mat: ShaderMaterial
+var clip: VideoStreamPlayer  # the line's lip-synced clip (video/story/<key>.ogv) over the still portrait
+var clip_mat: ShaderMaterial
+var has_clip := false
 var crt: ColorRect
 var crt_mat: ShaderMaterial
 var over: Control            # lower third and ticker, over the face
@@ -156,6 +159,10 @@ func build(ui) -> void:
 	face.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	face_mat = ShaderMaterial.new(); face_mat.shader = Shader.new(); face_mat.shader.code = PORTRAIT_SHADER; face.material = face_mat
 	tv.add_child(face)
+	clip = VideoStreamPlayer.new(); clip.expand = true; clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	clip.set_anchors_preset(Control.PRESET_FULL_RECT); clip.volume_db = -80.0
+	clip_mat = ShaderMaterial.new(); clip_mat.shader = face_mat.shader; clip.material = clip_mat
+	face.add_child(clip)
 	over = Control.new(); over.mouse_filter = Control.MOUSE_FILTER_IGNORE; over.set_anchors_preset(Control.PRESET_FULL_RECT); tv.add_child(over)
 	over.draw.connect(_draw_over)
 	crt = ColorRect.new(); crt.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -175,6 +182,9 @@ static func episode(id: String) -> Dictionary:
 		for e in c.eps:
 			if e.id == id: return e
 	return {}
+
+func has_ep(id: String) -> bool:
+	return not episode(id).is_empty()
 
 static func speaker(w: String) -> String:
 	return StoryData.SCRIPT.get("names", {}).get(w, w.capitalize())
@@ -210,7 +220,7 @@ func play(ep_id: String, done: Callable, kinds := ["news", "brief"]) -> void:
 	_layout()
 
 func skip() -> void:
-	if active and not leaving: leaving = true; voice.stop()
+	if active and not leaving: leaving = true; voice.stop(); clip.stop()
 
 func _gui_input(ev: InputEvent) -> void:
 	if not active or leaving: return
@@ -248,6 +258,7 @@ func _next() -> void:
 				face_mat.set_shader_parameter("mouth_w", float(fc.mouth_w)); face_mat.set_shader_parameter("jaw", float(fc.jaw))
 				face_mat.set_shader_parameter("eyes", Vector4(fc.eyes[0], fc.eyes[1], fc.eyes[2], fc.eyes[3]))
 		face_mat.set_shader_parameter("ghost", 1.0 if look == "overheard" else 0.0)
+		clip_mat.set_shader_parameter("ghost", 1.0 if look == "overheard" else 0.0)
 		var L: Dictionary = LOOK[look]
 		crt_mat.set_shader_parameter("jam", L.jam); crt_mat.set_shader_parameter("tint", Vector3(L.tint.r, L.tint.g, L.tint.b))
 		_layout()
@@ -256,6 +267,11 @@ func _next() -> void:
 	var st := _res("res://voice/story/%s.ogg" % l.key) as AudioStream
 	voice.stop()
 	if st and not (main and main.A.muted): voice.stream = st; voice.play()
+	# the lip-synced clip when there is one (its own blinks and sway); the live-animated portrait otherwise
+	var vs := _res("res://video/story/%s.ogv" % l.key) as VideoStream if face.visible else null
+	clip.stop(); has_clip = vs != null
+	if has_clip: clip.stream = vs; clip.play()
+	clip.visible = has_clip
 	sub_who.text = speaker(l.who).to_upper(); sub_line.text = l.say
 	tv.queue_redraw(); over.queue_redraw()
 
@@ -275,7 +291,9 @@ func _process(dt: float) -> void:
 	var o := 0.0
 	if lt < line_len and k < track.length(): o = float(track.unicode_at(k) - 48) / 9.0
 	open_s = lerpf(open_s, o, minf(1.0, dt * 22.0))
-	face_mat.set_shader_parameter("open_px", open_s * 15.0)
+	if has_clip and not clip.is_playing(): has_clip = false; clip.visible = false   # back to the still between lines
+	face.self_modulate.a = 0.0 if has_clip else 1.0
+	face_mat.set_shader_parameter("open_px", 0.0 if has_clip else open_s * 15.0)
 	blink_t -= dt
 	if blink_t <= 0.0: blink_a = 1.0; blink_t = randf_range(2.4, 4.8)
 	blink_a = maxf(0.0, blink_a - dt * 7.0)
@@ -283,7 +301,9 @@ func _process(dt: float) -> void:
 	# the head sways and breathes; a little nod on loud syllables
 	var ang := 0.8 * sin(t_all * 0.9) + 0.4 * sin(t_all * 2.3)
 	face.pivot_offset = Vector2(face.size.x * 0.5, face.size.y * 0.8)
-	face.rotation = deg_to_rad(ang); face.scale = Vector2.ONE * (1.0 + 0.006 * sin(t_all * 0.6) + open_s * 0.004)
+	var clips := ResourceLoader.exists("res://video/story/%s.ogv" % _line().get("key", ""))
+	if clips: ang = 0.0   # clips sway on their own and start and end still
+	face.rotation = deg_to_rad(ang); face.scale = Vector2.ONE * (1.0 if clips else 1.0 + 0.006 * sin(t_all * 0.6) + open_s * 0.004)
 	burst = maxf(0.0, burst - dt * 2.5)
 	crt_mat.set_shader_parameter("burst", burst)
 	tick_x += dt * 60.0
@@ -294,7 +314,7 @@ func _process(dt: float) -> void:
 func _finish() -> void:
 	active = false; leaving = false; visible = false
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	voice.stop()
+	voice.stop(); clip.stop()
 	var cb := on_done; on_done = Callable()
 	if cb.is_valid(): cb.call()
 
