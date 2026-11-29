@@ -115,6 +115,7 @@ var camp_pane: VBoxContainer
 var camp_scroll: ScrollContainer
 var press_scroll := 0
 var sk_pane: VBoxContainer
+var sk_map_lbl: Label = null
 var seg_btns := {}
 
 func _init() -> void:
@@ -695,6 +696,12 @@ func seg(par: Control, group: String, opts: Array, cur: String, cb: Callable) ->
 	_seg_pick(group, cur)
 	return h
 
+## The line under the map picker: the map's name and what it asks of you.
+func _map_note() -> void:
+	if sk_map_lbl == null: return
+	var k: String = main.sk_map
+	sk_map_lbl.text = "A different battlefield each game." if k == "random" else "%s: %s." % Sim.MAP_INFO[k]
+
 func _seg_pick(group: String, val: String) -> void:
 	for k in seg_btns[group]:
 		var on: bool = k == val
@@ -775,8 +782,11 @@ func _build_overlays() -> void:
 	seg(sk_pane, "enemy", [["random", "Random"], ["vanguard", "Vanguard"], ["ashen", "Ashen"], ["choir", "Choir"]], "random", func(f): main.sk_enemy = f)
 	sk_pane.add_child(eyebrow("Enemy strength", W_SAND))
 	seg(sk_pane, "diff", [["easy", "Easy"], ["normal", "Normal"], ["hard", "Hard"]], "normal", func(dd): main.diff = dd)
+	sk_pane.add_child(eyebrow("Battlefield", W_SAND))
+	seg(sk_pane, "map", [["crossing", "Crossing"], ["twin", "Coasts"], ["archi", "Islands"], ["delta", "Delta"], ["high", "Lakes"], ["random", "Random"]], "crossing", func(m): main.sk_map = m; _map_note())
+	sk_map_lbl = lbl("", f_body, 13, Color("d6cfba")); sk_map_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; sk_pane.add_child(sk_map_lbl); _map_note()
 	var skr := HBoxContainer.new(); skr.add_theme_constant_override("separation", 8); sk_pane.add_child(skr)
-	var dep := cta("Deploy", func(): main.play({"fac": main.sk_fac, "enemy": main.sk_enemy, "diff": main.diff})); dep.size_flags_horizontal = Control.SIZE_EXPAND_FILL; skr.add_child(dep)
+	var dep := cta("Deploy", func(): main.play({"fac": main.sk_fac, "enemy": main.sk_enemy, "diff": main.diff, "map": main.sk_map})); dep.size_flags_horizontal = Control.SIZE_EXPAND_FILL; skr.add_child(dep)
 	var sb2 := ghost("Back", func(): main.show_start(), 52); sb2.custom_minimum_size.x = 130; skr.add_child(sb2)
 	# ---- field manual (controls)
 	c = _overlay("manual", 640)

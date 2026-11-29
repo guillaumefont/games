@@ -664,3 +664,13 @@ Rule changes from the memo, all tuned in `scripts/data.gd` (`COLONY`, `SURPLUS`,
   Easy and Recruit (`ai_soft()`) never land or raid. Transports, bombers, fighters and ships stay out of the waves
   (`ai_special`); on an island map the waves are only aircraft, hovercraft and units already ashore. Tests:
   `_naval_ai` (island lab `_isle_mission`); AI duels on it: `AF_ONLY=duel AF_MAP=isle`.
+- Phase 6, skirmish maps (`sim.gd`): the setup screen's Battlefield row (`main.sk_map`, `opt.map`) picks one of
+  `Sim.SKIRMISH_MAPS` or Random (`Sim.smap` holds the one in play; `MAP_INFO` names it). "crossing" is the river map
+  (`gen_map`), now with its fords as shallows and a reef either side of the middle ford; the others are `SEA_MAPS`
+  specs for MapGen given for the player's half (`sea_map()` adds the mirror images) and `gen_sea_map()` copies that
+  half onto the enemy's, middle line included, then lays a causeway base to base if a walkable map has no land
+  route. Twin Coasts (lake chain down the middle, open flanks), Archipelago (`keepSea`, an island each), Delta
+  (shallow channels and islands, a plateau by each base), Highland Lakes (lakes and two plateaus each). `SEA_HINT`
+  tells the AI how much each map is about the sea. Ore under rock is cleared with `== D.ROCK` (water sorts after
+  rock: `>=` would wipe the reefs). Text view: `AF_ONLY=maps`; screenshots: `AF_MODE=seamaps`; duels on a map:
+  `AF_ONLY=duel AF_MAP=twin`.

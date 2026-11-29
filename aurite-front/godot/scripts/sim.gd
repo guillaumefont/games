@@ -78,6 +78,7 @@ var by_id := {}
 # mission state
 var p0 := Vector2i(9, 53)     # player start (tile)
 var e0 = null                 # enemy base (Vector2i) or null
+var smap := ""                # the skirmish map (SKIRMISH_MAPS), "" in a mission
 var theme := "temperate"
 var dusk := false
 var gi := 0                   # current goal
@@ -244,8 +245,13 @@ func gen_map(sd: int) -> void:
 			if dv < 1.6: t = D.WATER
 			elif dv < 2.6 and t != D.ROCK: t = D.SAND
 			for f in [31, 63, 95]:
-				if abs(sv - f) <= 3 and (t == D.WATER or t == D.ROCK): t = D.SAND
+				if abs(sv - f) <= 3 and (t == D.WATER or t == D.ROCK):
+					# Crossing (naval and air phase 6): a ford is shallows you wade, and boats still pass
+					if t == D.WATER: shal[y * MW + x] = 1
+					t = D.SAND
 			terr[y * MW + x] = t
+			# and one reef mid-river on each side of the middle ford, that pays whoever holds the river
+			if t == D.WATER and abs(sv - 79) <= 2: ore[y * MW + x] = int(round(420 * D.REEF.rich / 20.0)) * 20
 	var clear := func(cx: int, cy: int, r: int) -> void:
 		for y in range(cy - r, cy + r + 1):
 			for x in range(cx - r, cx + r + 1):
@@ -268,9 +274,9 @@ func gen_map(sd: int) -> void:
 					terr[i] = D.DIRT
 	for y in MH:
 		for x in MW:
-			if y < x:
+			if y < x or (y == x and x >= MW / 2):   # the middle line too, so the halves match exactly
 				var i := y * MW + x; var j := (MH - 1 - y) * MW + (MW - 1 - x)
-				terr[i] = terr[j]; ore[i] = ore[j]
+				terr[i] = terr[j]; ore[i] = ore[j]; shal[i] = shal[j]
 	# connectivity check base to base
 	var seen := PackedByteArray(); seen.resize(MW * MH)
 	var q := [D.P0.y * MW + D.P0.x]; seen[q[0]] = 1
@@ -297,7 +303,80 @@ func gen_map(sd: int) -> void:
 	if MW == 64 and MH == 64:
 		MapGen.apply_levels(self, skirmish_levels(sd), s)
 		for k in MW * MH:
-			if terr[k] >= D.ROCK: ore[k] = 0
+			if terr[k] == D.ROCK: ore[k] = 0   # (reefs stay: water sorts after rock)
+
+## Skirmish maps (naval and air phase 6): "crossing" is the river map (gen_map); the rest are drawn by MapGen from
+## SEA_MAPS, given for the player's half and mirrored onto the enemy's (the bases are D.P0 and its mirror).
+const SKIRMISH_MAPS := ["crossing", "twin", "archi", "delta", "high"]
+## How much each skirmish map is about the sea, for the AI (ai_sea).
+const SEA_HINT := {"crossing": 0.25, "twin": 0.85, "archi": 1.0, "delta": 0.5, "high": 0.15}
+const MAP_INFO := {
+	"crossing": ["Crossing", "A river with three fords you wade and a reef mid-river"],
+	"twin": ["Twin Coasts", "Two facing shores, land bridges on the flanks, reefs in the middle"],
+	"archi": ["Archipelago", "Each base on its own island: transports and aircraft are the only way in"],
+	"delta": ["Delta", "A river delta of islands and shallows, high ground inland"],
+	"high": ["Highland Lakes", "Plateaus and lakes: aircraft see over the cliffs"],
+}
+const SEA_MAPS := {
+	"twin": {"rock": 0.76, "shelf": 1.0, "lakes": [[16, 16, 8.5], [22, 22, 9.0], [28, 28, 9.0], [34, 34, 9.0], [40, 40, 9.0], [46, 46, 8.5]],
+		"reefs": [[25, 30, 2.6], [17, 22, 2.2]],
+		"ore": [[18, 52, 3.4], [8, 41, 3.0], [22, 44, 3.0], [8, 30, 3.0], [31, 57, 2.8]]},
+	"archi": {"rock": 0.8, "keepSea": true, "shelf": 1.3, "lakes": [[32, 32, 70]],
+		"isles": [[9, 53, 12.5], [24, 40, 4.5], [13, 32, 4.0], [32, 50, 4.0], [31, 31, 4.5]],
+		"reefs": [[21, 46, 2.6], [40, 55, 2.4], [24, 24, 2.6]],
+		"ore": [[16, 57, 3.0], [5, 45, 2.6], [24, 40, 2.2], [13, 32, 2.0], [32, 50, 2.0], [31, 31, 2.2]]},
+	"delta": {"rock": 0.78, "shelf": 2.0, "lakes": [[4, 4, 8.0], [10, 10, 8.0], [16, 16, 8.0], [22, 22, 8.0], [28, 28, 8.0], [34, 34, 8.0], [40, 40, 8.0], [46, 46, 8.0], [52, 52, 8.0], [58, 58, 8.0]],
+		"rivers": [{"pts": [[0, 14], [24, 30], [36, 50]], "w": 1.6}],
+		"isles": [[22, 25, 3.5], [33, 37, 3.0], [11, 15, 3.0]], "shallows": [[18, 30, 2.5], [40, 46, 2.5]],
+		"reefs": [[27, 31, 2.2], [15, 20, 2.0]],
+		"levels": [{"c": [17, 42, 5], "z": 1}], "ramps": [[21, 38, 2.2], [13, 46, 2.2]],
+		"ore": [[17, 42, 2.6], [8, 42, 3.0], [22, 54, 3.2], [33, 57, 2.8], [8, 28, 2.8]]},
+	"high": {"rock": 0.8, "lakes": [[24, 44, 4.5], [10, 26, 4.0], [38, 54, 3.5], [32, 32, 5.0]],
+		"reefs": [[30, 34, 2.0]],
+		"levels": [{"c": [21, 34, 5.5], "z": 1}, {"c": [33, 47, 4], "z": 1}],
+		"ramps": [[16, 38, 2.2], [25, 29, 2.0], [29, 50, 2.0], [37, 44, 2.0]],
+		"ore": [[18, 53, 3.2], [9, 40, 3.0], [21, 34, 2.6], [30, 58, 2.6], [33, 47, 2.0]]},
+}
+
+## The MapGen spec of a sea map: its player-half shapes plus their mirror images (shapes that straddle the middle
+## line need both), the bases and the theme.
+func sea_map(name: String) -> Dictionary:
+	var src: Dictionary = SEA_MAPS[name]
+	var mp := {"p0": [D.P0.x, D.P0.y], "e0": [MW - 1 - D.P0.x, MH - 1 - D.P0.y], "theme": "temperate"}
+	for k in src:
+		var v = src[k]
+		if not v is Array: mp[k] = v; continue
+		var out: Array = []
+		for a in v:
+			out.append(a)
+			if a is Dictionary and a.has("pts"):
+				var b: Dictionary = a.duplicate(true); b.pts = a.pts.map(func(p): return [63 - p[0], 63 - p[1]]); out.append(b)
+			elif a is Dictionary:
+				var b: Dictionary = a.duplicate(true); b.c = [64 - a.c[0], 64 - a.c[1], a.c[2]]; out.append(b)
+			else:
+				# MapGen measures lakes, isles, ore and reefs from tile corners, shallows and ramps from tile centres
+				var m := 64 if k in ["shallows", "ramps"] else 63
+				var b: Array = a.duplicate(); b[0] = m - a[0]; b[1] = m - a[1]; out.append(b)
+		mp[k] = out
+	return mp
+
+func gen_sea_map(name: String, sd: int) -> void:
+	MapGen.generate(self, sea_map(name), sd, [])
+	# the enemy's half is the player's turned about, so both sides get the same ground
+	for y in MH:
+		for x in MW:
+			if y < x or (y == x and x >= MW / 2):
+				var i := y * MW + x; var j := (MH - 1 - y) * MW + (MW - 1 - x)
+				terr[i] = terr[j]; ore[i] = ore[j]; shal[i] = shal[j]; elev[i] = elev[j]; cliff[i] = cliff[j]
+	# a map meant to be crossed on foot gets a straight causeway base to base when the shapes left none (the line is
+	# its own mirror image, so the halves still match)
+	var mp: Dictionary = SEA_MAPS[name]
+	if not mp.get("keepSea", false):
+		var seen := MapGen._flood(terr, D.P0.x, D.P0.y)
+		if not seen[(MH - 1 - D.P0.y) * MW + (MW - 1 - D.P0.x)]:
+			MapGen._carve(terr, D.P0.x, D.P0.y, MW - 1 - D.P0.x, MH - 1 - D.P0.y)
+	for k in MW * MH:
+		if terr[k] == D.ROCK: ore[k] = 0
 
 ## High ground on a skirmish map: one of three layouts by seed, laid on the player's half and mirrored, so both
 ## sides get the same climb. Every plateau has two ramps.
@@ -492,6 +571,8 @@ func new_game(d: String, opt: Dictionary) -> void:
 	lvl = opt.get("level", "normal") if M else "normal"
 	diff = (D.DIFF_ORDER[clampi(D.DIFF_ORDER.find(M.diff) + D.LEVELS[lvl].shift, 0, D.DIFF_ORDER.size() - 1)]) if M else d
 	seed = M.seed if M else opt.get("seed", int(Time.get_ticks_msec() % 100000) + randi() % 1000)
+	smap = "" if M else opt.get("map", "crossing")
+	if smap == "random": smap = SKIRMISH_MAPS[randi() % SKIRMISH_MAPS.size()]
 	var pf: String = M.fac if M else opt.get("fac", "vanguard")
 	var ef: String = opt.get("enemy", "") if not M else M.efac   # a mission may name its enemy army (campaign III fights both)
 	if ef == "random":
@@ -530,7 +611,8 @@ func new_game(d: String, opt: Dictionary) -> void:
 		init_regions(M.map)
 	else:
 		p0 = D.P0; e0 = A; theme = "temperate"; dusk = false
-		gen_map(seed)
+		if SEA_MAPS.has(smap): gen_sea_map(smap, seed)
+		else: gen_map(seed)
 	gen_heights(seed)
 	init_fields()
 	init_astar()
@@ -3260,6 +3342,8 @@ func ai_sea(id: int) -> Dictionary:
 		var i := int(p.y) * MW + int(p.x)
 		if terr[i] == D.WATER and not brg[i]: wtr += 1
 	r.sea = 1.0 if r.island else clampf(float(wtr) / steps * 1.6 + mini(r.reefs, 40) / 100.0, 0.0, 1.0)
+	# a skirmish map says how much it is about the sea (Highland Lakes has water between the bases, but only lakes)
+	if not r.island and SEA_HINT.has(smap): r.sea = SEA_HINT[smap]
 	return r
 
 ## The enemy tile the AI fights toward: its Command Yard, else its nearest building, else its nearest unit.

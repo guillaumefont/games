@@ -25,6 +25,7 @@ var unload_aim := false # UNLOAD pressed: the next tap is where the picked trans
 var diff := "normal"
 var sk_fac := "vanguard"
 var sk_enemy := "random"
+var sk_map := "crossing"   # skirmish map (Sim.SKIRMISH_MAPS or "random")
 var last_opt := {"fac": "vanguard"}
 var cur_tab := "inf"   # sub-tab of a producer that makes several kinds (Landing Zone, Garden)
 var ctx_key := ""      # what the side panel shows now: "yard", "b<id>" (a building), "u" (units), "e<id>" (enemy)
@@ -2005,6 +2006,8 @@ func _autotest(dir: String) -> void:
 		await _sea_van_shots(dir); get_tree().quit(); return
 	if mode == "seachoir":
 		await _sea_choir_shots(dir); get_tree().quit(); return
+	if mode == "seamaps":
+		await _sea_map_shots(dir); get_tree().quit(); return
 	if mode == "story":
 		await _story_shots(dir); get_tree().quit(); return
 	if OS.get_environment("AF_CAMP") != "": camp_id = OS.get_environment("AF_CAMP")
@@ -2613,6 +2616,23 @@ func _sea_van_shots(dir: String) -> void:
 
 ## AF_MODE=seachoir: the Choir at sea in the sea lab: a Reef Garden on the north reef with its Hum over the water, a
 ## Leviathan and Undertows, Drowned Thralls on the sea floor, Shrike flocks and Bloats over a Pact flotilla.
+## AF_MODE=seamaps: the skirmish setup with its map picker, then each skirmish map from high up, fog lifted.
+func _sea_map_shots(dir: String) -> void:
+	U.show_overlay("skirmish")
+	await get_tree().create_timer(0.6).timeout
+	await _shot(dir + "/0_picker.png")
+	var n := 1
+	for k in Sim.SKIRMISH_MAPS:
+		play({"fac": "vanguard", "enemy": "ashen", "diff": "normal", "seed": 5150, "map": k})
+		tut.set_mode("off")
+		for i in 20: S.step(0.05)
+		paused = true; U.visible = false
+		S.vis.fill(2); V.upd_fog()
+		V.cam_z = 0.42; V.center_on(D.WW / 2.0, D.WH / 2.0)
+		await get_tree().create_timer(0.9).timeout
+		await _shot(dir + "/%d_%s.png" % [n, k]); n += 1
+		U.visible = true; paused = false
+
 func _sea_choir_shots(dir: String) -> void:
 	var M: Dictionary = Campaign.labs().sea.duplicate(true); M.tech = null
 	D.norm_mission(M, "lab", "choir", 0)
