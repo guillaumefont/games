@@ -21,6 +21,7 @@ var amove := false
 var sw_aim := false
 var rally_aim := false  # RALLY on a structure's ring: the next tap on the map is its rally point
 var jump_aim := false   # JUMP pressed: the next tap is where the Jump Troopers land
+var unload_aim := false # UNLOAD pressed: the next tap is where the picked transports set everyone down
 var diff := "normal"
 var sk_fac := "vanguard"
 var sk_enemy := "random"
@@ -158,7 +159,10 @@ func _save_prefs(p: Dictionary) -> void:
 
 ## The kinds of producer this faction has: the Yard, then each building that trains units (Barracks, Landing Zone,
 ## Workshop, Slipway, Garden...), in the order of the old INF / VEH / AIR tabs.
+var _prod_tech := -2   # the mission tech list's size when the producer shortcuts were last worked out
+
 func _setup_producers() -> void:
+	_prod_tech = _tech_size()
 	producers = ["hq"]
 	for cat in ["inf", "veh", "air"]:
 		for t in D.CATS[cat]:
@@ -175,8 +179,14 @@ func prod_cats(bt: String) -> Array:
 			if S.avail(0, t) and S.unit_from(0, t) == bt: out.append(cat); break
 	return out
 
+## The mission's tech list size (-1 when everything is allowed): a mission that unlocks tech as it goes (I-1 Landfall gives
+## Barracks and the Landing Zone's units after the bunker falls) needs the producer shortcuts worked out again.
+func _tech_size() -> int:
+	return S.mission.tech.size() if S.mission and S.mission.tech != null else -1
+
 ## The top-bar chips: one per kind of producer you own (the Yard while it stands or anything is being built).
 func _prod_chips(tm: Dictionary) -> void:
+	if _tech_size() != _prod_tech: _setup_producers()   # tech unlocked mid-mission: new kinds of producer (2026-11-29 bug)
 	var sb: Ent = S.sel[0] if (S.sel.size() == 1 and S.sel[0].kind == "b" and S.sel[0].team == 0) else null
 	for bt in U.prod_chips:
 		var pc = U.prod_chips[bt]
@@ -408,7 +418,7 @@ func on_checkpoint(act_name: String) -> void:
 func retry_checkpoint() -> void:
 	if not S.restore_checkpoint(): return
 	U.show_overlay("")
-	placing = null; amove = false; sw_aim = false; jump_aim = false; gest = null; ptrs.clear()
+	placing = null; amove = false; sw_aim = false; jump_aim = false; unload_aim = false; gest = null; ptrs.clear()
 	sq.reset(); sel_src = ""; sel_set = []
 	V.build_world(); S.update_vision()
 	var hq = S.find_hq(0)
@@ -426,7 +436,7 @@ func play_scene(id: String) -> void:
 	var sc := Cutscenes.scene(id)
 	if not sc.get("live", false): return
 	var back := [V.cam_x, V.cam_y, V.cam_z]
-	placing = null; amove = false; sw_aim = false; jump_aim = false; gest = null; ptrs.clear()
+	placing = null; amove = false; sw_aim = false; jump_aim = false; unload_aim = false; gest = null; ptrs.clear()
 	U.hud.visible = false; U.panel.visible = false
 	S.hold = true
 	cut.start(sc, Cutscenes.setup(S, sc), func():
@@ -601,11 +611,89 @@ func begin_mission() -> void:
 		var rest: Array = reel.slice(first.size())
 		play_reel(first, func():
 			U.show_overlay(""); U.hud.visible = false; U.panel.visible = false
+			stage_footage(ep)
 			bc.play(ep, func():
+				end_footage()
 				U.hud.visible = true
 				play_reel(rest, func(): play(opt))))
 		return
 	play_reel(reel, func(): play(opt))
+
+# ---------------- broadcast footage ----------------
+## The news's battlefield shots (3D story scenes): a fight staged on the episode's own map, filmed by the game's view
+## while the broadcast shows it through its screen. Empty when nothing is staged.
+var footage := {}
+
+func ep_mission(ep: String) -> Dictionary:
+	for c in D.CAMPAIGNS:
+		for m in c.missions:
+			if m.get("ep", "") == ep: return m
+	return {}
+
+func stage_footage(ep: String) -> void:
+	footage = {}
+	var M := ep_mission(ep)
+	if M.is_empty() or headless: return
+	placing = null; amove = false; gest = null; ptrs.clear()
+	S.new_game("normal", {"mission": M, "level": camp_level(), "cine": true, "bare": true})
+	V.build_world(); V.panel_px = 0.0
+	# where: halfway from the player's landing toward the enemy (or the middle of the map), on open ground
+	var a := Vector2(S.p0); var b: Vector2 = Vector2(S.e0) if S.e0 != null else Vector2(S.MW, S.MH) * 0.5
+	var dir := (b - a).normalized() if b.distance_to(a) > 1.0 else Vector2.RIGHT
+	var c := _open_tile(a.lerp(b, 0.5))
+	var sides := [_open_tile(Vector2(c) - dir * 6.0), _open_tile(Vector2(c) + dir * 6.0)]
+	var kinds := []
+	for t in 2:
+		var F: Dictionary = D.FACS.get(S.teams[t].fac, D.FACS.vanguard)
+		var inf: Array = F.get("ai_inf", ["rifle"]); var veh: Array = F.get("ai_veh", [])
+		kinds.append([[inf[0], 3], [inf[mini(1, inf.size() - 1)], 2]] + ([[veh[mini(1, veh.size() - 1)], 1]] if veh.size() else []))
+	footage = {"c": c, "sides": sides, "kinds": kinds, "t": 0.0, "eye": Vector2(c), "units": [[], []]}
+	for t in 2: _footage_wave(t)
+	S.update_vision()
+	paused = false; A.set_paused(false)
+	V.set_cine_look(true)
+	footage_cam(0, 0.0, 1.0)
+
+func _open_tile(p: Vector2) -> Vector2i:
+	var q := Vector2i(clampi(int(p.x), 2, S.MW - 3), clampi(int(p.y), 2, S.MH - 3))
+	for r in 12:
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				var t := q + Vector2i(dx, dy)
+				if S.passable(0, t.x, t.y) and S.passable(0, t.x + 1, t.y) and S.passable(0, t.x, t.y + 1): return t
+	return q
+
+## A side's squad walks in from its edge of the fight and attacks across it.
+func _footage_wave(t: int) -> void:
+	var sd: Vector2i = footage.sides[t]
+	var us: Array = S.squad(t, footage.kinds[t], sd.x, sd.y)
+	footage.units[t].append_array(us)
+	var c: Vector2i = footage.c
+	S.group_move(us, c.x * T + 16, c.y * T + 16, "amove")
+
+func footage_tick(dt: float) -> void:
+	footage.t += dt
+	for t in 2:
+		footage.units[t] = footage.units[t].filter(func(e): return e.alive)
+		if footage.units[t].size() < 4 and fmod(footage.t, 3.0) < dt: _footage_wave(t)
+
+## Films the fight: each battlefield shot (i) from its own side, drifting slowly, on the middle of the fighting.
+func footage_cam(i: int, lt: float, dt: float) -> void:
+	if footage.is_empty(): return
+	var p := Vector2(); var n := 0
+	for t in 2:
+		for e in footage.units[t]:
+			if e.alive: p += Vector2(e.x, e.y) / T; n += 1
+	var at: Vector2 = p / n if n else Vector2(footage.c)
+	footage.eye = (footage.eye as Vector2).lerp(at, minf(1.0, dt * 1.5))
+	var dist := 6.5 + (i % 3) * 1.5 - lt * 0.15
+	V.cam_x = footage.eye.x * T + 16; V.cam_y = footage.eye.y * T + 16; V.cam_z = 19.0 / maxf(1.0, dist)
+	V.cine = {"yaw": deg_to_rad(35.0 + i * 110.0 + lt * 3.0), "pitch": deg_to_rad(16.0 + (i % 2) * 6.0)}
+
+func end_footage() -> void:
+	if footage.is_empty(): return
+	footage = {}
+	V.cine = null; V.set_cine_look(false)
 
 # ---------------- cutscenes ----------------
 func cine_seen(id: String) -> bool:
@@ -628,7 +716,7 @@ func start_cutscene(id: String, done: Callable) -> void:
 	_cine_mark(id)
 	var sc := Cutscenes.scene(id)
 	var M: Dictionary = D.camp(sc.camp).missions[sc.map]
-	placing = null; amove = false; sw_aim = false; jump_aim = false; gest = null; ptrs.clear()
+	placing = null; amove = false; sw_aim = false; jump_aim = false; unload_aim = false; gest = null; ptrs.clear()
 	U.show_overlay(""); U.hud.visible = false; U.panel.visible = false
 	S.new_game("normal", {"mission": M, "level": camp_level(), "cine": true, "bare": sc.get("bare", false)})
 	V.build_world(); V.panel_px = 0.0
@@ -668,7 +756,7 @@ func play(opt: Dictionary) -> void:
 	A.set_paused(false)
 
 func new_game(d: String, opt: Dictionary) -> void:
-	placing = null; amove = false; sw_aim = false; jump_aim = false; gest = null; ptrs.clear()
+	placing = null; amove = false; sw_aim = false; jump_aim = false; unload_aim = false; gest = null; ptrs.clear()
 	sq.reset(); sel_src = ""; sel_set = []; sq_full_t = -99.0; obj_t = OBJ_SHOW; obj_gi = -1
 	U.radio_q.clear(); U.radio_t = 0.0   # no radio from the last battle
 	S.new_game(d, opt)
@@ -1063,7 +1151,9 @@ func cmd_btn(k: String) -> void:
 			if b == null or b.kind != "b" or b.team != 0 or prod_cats(b.type).is_empty(): return
 			toggle_loop(b.type)
 		"jump":
-			jump_aim = not jump_aim; amove = false; sfx("click"); update_cmd()
+			jump_aim = not jump_aim; unload_aim = false; amove = false; sfx("click"); update_cmd()
+		"unload":
+			unload_aim = not unload_aim; jump_aim = false; amove = false; sfx("click"); update_cmd()
 		"rally":
 			rally_aim = not rally_aim; sfx("click"); update_cmd()
 		"strip":
@@ -1179,6 +1269,14 @@ func _unit_btns() -> void:
 		U.btn.jump.modulate.a = 1.0 if wait <= 0 else 0.55
 	if jump_aim and jumpers.is_empty(): jump_aim = false
 	U.set_on(U.btn.jump, jump_aim)
+	# transports with someone aboard: UNLOAD (tap it, then where to set them down)
+	var full := us.filter(func(u): return u.d.hold > 0 and u.pax.size() > 0)
+	U.btn.unload.visible = full.size() > 0
+	if full.size():
+		var cap := "UNLOAD %d" % full.reduce(func(a, u): return a + u.pax.size(), 0)
+		if U.btn.unload.cap != cap: U.btn.unload.cap = cap; U.btn.unload.queue_redraw()
+	if unload_aim and full.is_empty(): unload_aim = false
+	U.set_on(U.btn.unload, unload_aim)
 	var scr := us.filter(func(u): return u.d.get("scrap", false))
 	U.btn.strip.visible = scr.size() > 0
 	U.set_on(U.btn.strip, scr.size() > 0 and scr.all(func(u): return u.strip))
@@ -1276,6 +1374,12 @@ func tap(sx: float, sy: float, right: bool) -> void:
 		U.ring.toggle_dock(U.ring.docked)   # goes on to select it (its own half ring opens), else it does nothing more
 		if hit == null or hit.team != 0 or hit.kind != "b": return
 	var sel_u: Array = S.sel.filter(func(e): return e.kind == "u")
+	if unload_aim and not right:
+		unload_aim = false
+		var nu := S.unload_order(sel_u.filter(func(u): return u.d.hold > 0), wx, wy)
+		if nu > 0: ring(wx, wy, Color("7fd68e")); sfx("ack"); buzz(12)
+		else: toast("Nowhere to land them there", "warn")
+		update_cmd(); return
 	if jump_aim and not right:
 		jump_aim = false
 		var n := 0
@@ -1304,6 +1408,7 @@ func tap(sx: float, sy: float, right: bool) -> void:
 			S.group_move(sel_u.filter(func(u): return u.d.armor != "inf"), hit.x, hit.y, "move"); ring(hit.x, hit.y, Color("7fd68e")); sfx("click"); return
 		if hit.kind == "b" and hit.hp < hit.max_hp and sel_u.any(func(u): return u.d.eng):
 			S.eng_order(sel_u.filter(func(u): return u.d.eng), hit); ring(hit.x, hit.y, Color("7fd68e")); sfx("click"); return
+		if hit.kind == "u" and hit.team == 0 and _board_tap(hit, sel_u): return
 		if hit.kind == "u":
 			var now := Time.get_ticks_msec()
 			if last_tap.id == hit.id and now - last_tap.t < 380:
@@ -1355,7 +1460,42 @@ func command(hit: Ent, wx: float, wy: float, units: Array, face = null, width :=
 	if combat.size() or others.size():
 		S.group_move(combat + others, wx, wy, "amove" if (amove and combat.size()) else "move", face, width)
 		ring(wx, wy, Color("ff5a52") if amove else Color("7fd68e"))
+		_no_way_across(combat + others, wx, wy)
 	sfx("ack"); buzz(12); amove = false; update_cmd(); tut.ev("move")
+
+## Transports (naval and air plan): with units picked, a tap on one of your transports sends them aboard; with only
+## transports picked, a tap on one of your units fetches it. True when the tap was taken that way.
+func _board_tap(hit: Ent, sel_u: Array) -> bool:
+	if hit.d.hold > 0:
+		var riders := sel_u.filter(func(u): return u != hit and S.bulk(u) > 0)
+		if riders.is_empty(): return false
+		var n := S.board_order(riders, hit)
+		if n > 0:
+			ring(hit.x, hit.y, Color("7fd68e")); sfx("ack"); buzz(12); toast("%d boarding the %s" % [n, hit.d.name])
+		else: toast("No room aboard the " + hit.d.name, "warn")
+		update_cmd(); return true
+	var ts := sel_u.filter(func(u): return u.d.hold > 0)
+	if ts.is_empty() or ts.size() != sel_u.size() or S.bulk(hit) <= 0: return false
+	for t in ts:
+		if S.board_order([hit], t) > 0:
+			ring(hit.x, hit.y, Color("7fd68e")); sfx("ack"); buzz(12); toast(hit.d.name + " boarding the " + t.d.name)
+			update_cmd(); return true
+	toast("No room aboard", "warn"); update_cmd(); return true
+
+## A move order that land units cannot walk to (water in the way): say so, and point at a transport if there is one.
+func _no_way_across(units: Array, wx: float, wy: float) -> void:
+	var gx := clampi(int(wx / T), 0, D.MW - 1); var gy := clampi(int(wy / T), 0, D.MH - 1)
+	var gi := gy * D.MW + gx
+	var walkers := units.filter(func(u): return not u.d.air and S.mob(u) == 0 and u.intun <= 0)
+	var stuck := walkers.filter(func(u): return u.path.is_empty() or Vector2(u.path[-1].x - gx, u.path[-1].y - gy).length() > 4.0)
+	if stuck.is_empty(): return
+	if S.terr[gi] == D.ROCK: return   # a cliff tap: they go as near as they can, as before
+	var t: Ent = null
+	for e in S.ents:
+		if e.alive and e.team == 0 and e.kind == "u" and e.d.hold > 0: t = e; break
+	if S.terr[gi] == D.WATER and S.shal[gi] == 0 and stuck.size() == walkers.size():
+		toast("They can't swim: " + (("tap the " + t.d.name + " to board it") if t != null else "pick a spot on land"), "warn"); return
+	toast(("No way across: tap the " + t.d.name + " to board it") if t != null else "No way across from here: they need a transport", "warn")
 
 func box_select(x0: float, y0: float, x1: float, y1: float) -> void:
 	var us := _box_units(Vector2(x0, y0), Vector2(x1, y1))
@@ -1651,6 +1791,7 @@ func draw_hud(c: Control) -> void:
 	if sw_aim: _order_banner(c, "launch", "SUPERWEAPON: TAP A TARGET", Color(.94, .73, .25))
 	elif amove: _order_banner(c, "atk", "ATTACK-MOVE: TAP A DESTINATION", Color(.95, .32, .28))
 	elif jump_aim: _order_banner(c, "jump", "JUMP: TAP WHERE TO LAND", Color(.56, .84, .48))
+	elif unload_aim: _order_banner(c, "unload", "UNLOAD: TAP WHERE TO SET THEM DOWN", Color(.56, .84, .48))
 	elif rally_aim: _order_banner(c, "move", "RALLY: TAP WHERE NEW UNITS GATHER", Color(.56, .84, .48))
 	elif gest != null and gest.mode == "face" and pv_from != null: _order_banner(c, "form", "RELEASE TO FORM UP FACING THIS WAY", Color(.56, .84, .48))
 
@@ -1756,6 +1897,12 @@ func render_icons(fac: String) -> void:
 # ---------------- loop ----------------
 func _process(delta: float) -> void:
 	var dt: float = min(.05, delta)
+	if bc.active and not footage.is_empty():
+		S.step(dt)
+		footage_tick(dt)
+		V.render(dt, null, [], null, null)
+		U.tick(dt)
+		return
 	if cut.active:
 		S.step(dt)
 		A.intensity = A.intensity + (S.combat - A.intensity) * min(1.0, dt * 0.5)
@@ -1850,6 +1997,8 @@ func _autotest(dir: String) -> void:
 		await _height_shots(dir); get_tree().quit(); return
 	if mode == "levels":
 		await _levels_shots(dir); get_tree().quit(); return
+	if mode == "sea":
+		await _sea_shots(dir); get_tree().quit(); return
 	if mode == "story":
 		await _story_shots(dir); get_tree().quit(); return
 	if OS.get_environment("AF_CAMP") != "": camp_id = OS.get_environment("AF_CAMP")
@@ -2123,7 +2272,10 @@ func _story_shots(dir: String) -> void:
 	U.show_overlay(""); U.hud.visible = false; U.panel.visible = false
 	for ep in eps:
 		var done := [false]
-		bc.play(ep, func(): done[0] = true)
+		stage_footage(ep)
+		bc.play(ep, func():
+			end_footage()
+			done[0] = true)
 		var last := -1
 		while bc.active:
 			await get_tree().process_frame
@@ -2265,6 +2417,54 @@ func _terrain_shots(dir: String) -> void:
 	await get_tree().create_timer(0.6).timeout
 	await _shot(dir + "/3_cliffs_fallen.png")
 	await wide.call("3_after")
+
+## AF_MODE=sea: the sea lab (Campaign.labs().sea): the bay wide, the coastal shelf and a reef near, then a Hydrofoil
+## made a transport for the shot taking rifles aboard, the UNLOAD order, and the landing on the island.
+func _sea_shots(dir: String) -> void:
+	var M: Dictionary = Campaign.labs().sea
+	D.norm_mission(M, "lab", "vanguard", 0)
+	D.UN.hydrofoil.hold = 8   # a stand-in transport until the faction phases add real ones
+	play({"mission": M, "level": "normal"})
+	tut.set_mode("off")
+	for i in S.vis.size(): S.vis[i] = 2
+	for k in 20: S.step(0.05)
+	V.upd_fog()
+	V.cam_z = 0.42; V.center_on(D.WW / 2.0, D.WH / 2.0)
+	await get_tree().create_timer(1.0).timeout
+	await _shot(dir + "/1_bay_wide.png")
+	var sh := -1
+	for x in range(20, 40):
+		if S.shal[24 * D.MW + x]: sh = x; break
+	var rs: Array = S.ents.filter(func(e): return e.team == 0 and e.type == "rifle")
+	var boat := S.spawn_unit(0, "hydrofoil", (sh + 2) * T + 16, 24 * T + 16)
+	for k in 3:   # three rifles wading along the shelf
+		rs[k].x = (sh + 0.5) * T; rs[k].y = (20 + k * 1.2) * T; rs[k].lx = rs[k].x; rs[k].ly = rs[k].y
+	S.group_move(rs.slice(0, 3), (sh + 0.5) * T, 15 * T, "move")
+	for k in 30: S.step(0.05)
+	V.cam_z = 1.1; V.center_on((sh + 3) * T, 20 * T)
+	await get_tree().create_timer(0.8).timeout
+	await _shot(dir + "/2_shelf_wading.png")
+	S.board_order(rs, boat)
+	for k in 30: S.step(0.05)
+	V.cam_z = 1.2; V.center_on(boat.x - T * 3, boat.y)
+	await get_tree().create_timer(0.6).timeout
+	await _shot(dir + "/3_boarding.png")
+	for k in 900:
+		S.step(0.05)
+		if boat.pax.size() == rs.size(): break
+	S.set_sel([boat]); update_cmd()
+	unload_aim = true; update_cmd()
+	await get_tree().create_timer(0.6).timeout
+	await _shot(dir + "/4_unload_order.png")
+	unload_aim = false
+	S.unload_order([boat], 60 * T, 24 * T)
+	for k in 1200:
+		S.step(0.05)
+		if boat.pax.is_empty(): break
+	for k in 40: S.step(0.05)
+	V.cam_z = 1.0; V.center_on(boat.x + T * 2, boat.y)
+	await get_tree().create_timer(0.8).timeout
+	await _shot(dir + "/5_landed.png")
 
 ## AF_MODE=battle: two armies meet in the open; shots a few moments apart show muzzle flashes, smoke, fire and wrecks.
 func _battle_shots(dir: String) -> void:

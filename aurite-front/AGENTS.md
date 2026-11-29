@@ -600,3 +600,30 @@ Rule changes from the memo, all tuned in `scripts/data.gd` (`COLONY`, `SURPLUS`,
   level is drawn a touch lighter. The first time the player is shot from higher ground, `Sim.damage` shows a hint
   once per match (`hg_tip`). `sight_of` skips rays when no higher ground is in reach. `AF_ONLY=perf` prints the cost
   of vision on every mission with raised ground.
+
+## Naval and air warfare (Guillaume 2026-11-29: "naval and air war to take much more space")
+
+- Plan (8 phases, approved 2026-11-29): Claude Doc "Aurite Front: naval and air warfare plan". Phase 1 is the
+  groundwork below; the faction phases add the real units and structures on top of it.
+- Shallows: `Sim.shal` (1 per tile) on SAND tiles. Land units wade (`D.SHALLOW_SPD`, path cost `D.SHALLOW_COST`),
+  boats (`mob` 1) sail them, deep hulls (`d.deep`, `Sim.mob` 3, grid `astar_d`) do not. `Sim.wet(i)` is water or
+  shallows; `Sim._resolid(x, y)` keeps all four grids right after any terrain change. Map keys: `"shelf": n` (water
+  within n tiles of land), `"shallows": [[x, y, r]]`, `"fords": "shallow"` (gaps become fords), `"isles": [[x, y, r]]`,
+  `"keepSea": true` (do not carve land paths to key points: islands need a transport). `MapGen.patch` fill
+  `"shallow"`.
+- Reefs: `"reefs": [[x, y, r]]` put aurite on water or shallows, `D.REEF.rich` times a land field, resting and
+  regrowing by `D.REEF.rest` / `grow`. Harvesters look for ore by their own movement class (`find_ore`).
+- Sea structures: `d.sea` buildings go on wet tiles only (anywhere seen, as shore buildings), drawn at `D.SEA_Y`;
+  land buildings refuse shallows; a terrain change that dries a sea structure's tile destroys it.
+- Transports: `d.hold` (room), `Sim.bulk(u)` (infantry 1, others 4, `d.bulk` overrides; 0 = cannot board). Ent fields
+  `pax` (ids aboard), `abd` (the transport), `board`, `unl`. `board_order`, `unload_order`, `drop_pax` (ground within
+  `D.DROP_R`), `_spill` (a transport lost at sea or in the air takes everyone with it; in the shallows or on land they
+  get out). Passengers are hidden with `intun = 1e9` and `under`. Touch: with units picked, tap your transport to board
+  (with only transports picked, tap a unit to fetch it); UNLOAD then a tap sets them down (`unload_aim`). A land move
+  that can't get there toasts "No way across".
+- Bombers (`d.bomber`): `bomber_tick` flies through the target, drops, flies on `D.BOMB_RUN` tiles and comes round.
+  Fighters (`d.aaOnly`): `can_hit` aircraft only, guarding out to `D.GUARD_R`.
+- Radar: boats and deep hulls are long hull icons.
+- Lab: `Campaign.labs().sea`; `naval_tests()` (`AF_ONLY=naval`) uses test-only types (`t_barge`, `t_deep`, `t_bomber`,
+  `t_fighter`, `t_rig`) removed afterwards; `AF_MODE=sea AF_SHOT=dir` shoots the bay, wading, boarding, UNLOAD and the
+  landing (a Hydrofoil made a transport for the shot).

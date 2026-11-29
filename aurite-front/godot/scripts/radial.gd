@@ -145,7 +145,7 @@ class Wheel extends Control:
 		if not us.is_empty():
 			if B.amove.visible: col.append({"key": "amove", "g": "atk", "cap": "ATTACK", "lit": m.amove})
 			col.append({"key": "stop", "g": "stop", "cap": "STOP", "lit": false})
-			for k in ["jump", "strip", "fuse"]:
+			for k in ["unload", "jump", "strip", "fuse"]:
 				if B[k].visible:
 					var cap: String = B[k].cap if B[k].cap != "" else String(B[k].text)
 					col.append({"key": k, "g": B[k].glyph, "cap": cap.to_upper(), "lit": B[k].get_meta("on", false), "dim": B[k].modulate.a < 0.9})

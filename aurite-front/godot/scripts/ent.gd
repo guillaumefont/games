@@ -133,3 +133,10 @@ var jam_t := -99.0     # jammed by a Keener's cry until this time: cannot fire
 var cry_t := 0.0       # Keener: seconds until it can cry again
 var sight_key := -1    # height vision: the tile, sight and level version the cached sight list was made for
 var sight_tiles := PackedInt32Array()   # tiles this entity sees from there (Sim.sight_of)
+# sea and air (naval and air plan)
+var pax: Array = []    # transport: ids of the units aboard (ids, not Ents: no reference cycle with abd)
+var abd: Ent = null    # aboard this transport: hidden, carried, cannot be hurt until set down
+var board: Ent = null  # walking to this transport to get in
+var unl = null         # transport: Vector2 where it is taking its passengers to set them down, or null
+var run := 0           # bomber: 0 lining up on the target, 1 flying on past it after the drop
+var run_to = null      # bomber: Vector2 it flies on to after a drop before it comes round again

@@ -203,6 +203,8 @@ func _ready():
 		print("ONLY ", iron_tests(s, h)); get_tree().quit(0); return
 	if OS.get_environment("AF_ONLY") == "script":
 		print("ONLY ", script_tests(s, h)); get_tree().quit(0); return
+	if OS.get_environment("AF_ONLY") == "naval":
+		print("ONLY ", naval_tests(s, h)); get_tree().quit(0); return
 	if OS.get_environment("AF_ONLY") == "maps":
 		print("ONLY ", map_tests(s, h)); get_tree().quit(0); return
 	if OS.get_environment("AF_ONLY") == "voice":
@@ -285,6 +287,7 @@ func _ready():
 	if not voice_tests(s, h): get_tree().quit(1); return
 	if not map_tests(s, h): get_tree().quit(1); return
 	if not skirmish_height_tests(s): get_tree().quit(1); return
+	if not naval_tests(s, h): get_tree().quit(1); return
 	if not script_tests(s, h): get_tree().quit(1); return
 	if not story_tests(s, h): get_tree().quit(1); return
 	if not rules_tests(s, h): get_tree().quit(1); return
@@ -1445,6 +1448,133 @@ func skirmish_height_tests(s) -> bool:
 			if s.hl[ey * 64 + ex + dx] != s.hl[ey * 64 + ex + dx + 1] and s.can_place(0, "power", ex + dx, ey, false):
 				return _tfail("seed %d: a building straddles a cliff" % sd)
 	print("skirmish height tests ok")
+	return true
+
+## Naval and air groundwork (Campaign.labs().sea): shallows, reefs, deep hulls, sea structures, transports that board,
+## unload and spill, bomber runs and fighters. Test-only unit and structure types stand in until the faction phases.
+func naval_tests(s, h) -> bool:
+	var M: Dictionary = Campaign.labs().sea
+	D.norm_mission(M, "lab", "vanguard", 0)
+	var mk := func(base: String, k: String, extra: Dictionary) -> void:
+		var d: Dictionary = D.UN[base].duplicate(true); d.merge(extra, true); d.type = k; d.retired = true; D.UN[k] = d
+	mk.call("hydrofoil", "t_barge", {"name": "Test Barge", "hold": 8, "weapon": "", "dmg": 0})
+	mk.call("hydrofoil", "t_deep", {"name": "Test Dreadnought", "deep": true})
+	mk.call("zeppelin", "t_bomber", {"name": "Test Bomber", "bomber": true, "spd": 3.0})
+	mk.call("hornets", "t_fighter", {"name": "Test Fighter", "aaOnly": true})
+	var bd: Dictionary = D.BLD["power"].duplicate(true); bd.sea = true; bd.type = "t_rig"; D.BLD["t_rig"] = bd
+	var ok := _naval_body(s, M)
+	for k in ["t_barge", "t_deep", "t_bomber", "t_fighter"]: D.UN.erase(k)
+	D.BLD.erase("t_rig")
+	Sim.set_size(64, 64)
+	if ok: print("naval tests ok")
+	return ok
+
+func _naval_body(s, M: Dictionary) -> bool:
+	s.new_game("normal", {"mission": M})
+	var MW: int = Sim.MW
+	# shallows: a coastal shelf of wadeable sand, open to boats, closed to deep hulls
+	var sh := -1; var deep := -1
+	for x in range(20, 40):
+		var i: int = 24 * MW + x
+		if sh < 0 and s.shal[i]: sh = i
+		if sh >= 0 and deep < 0 and s.terr[i] == D.WATER and not s.shal[i] and x > sh % MW + 2: deep = i
+	if sh < 0 or deep < 0: return _tfail("no shelf then open water on the west coast")
+	var shv := Vector2i(sh % MW, sh / MW)
+	if s.terr[sh] != D.SAND: return _tfail("a shallow tile is not sand")
+	if not s.passable(0, shv.x, shv.y) or not s.passable(1, shv.x, shv.y) or s.passable(3, shv.x, shv.y): return _tfail("shallows passability wrong")
+	if s.astar.is_point_solid(shv) or s.astar_w.is_point_solid(shv) or not s.astar_d.is_point_solid(shv): return _tfail("shallows grids wrong")
+	if s.h_at(shv.x * D.T + 16, shv.y * D.T + 16) > -0.2: return _tfail("shallows floor not under the water")
+	if s.shal.count(1) < 40: return _tfail("too few shallow tiles: %d" % s.shal.count(1))
+	# the island is held, and nothing on foot can walk there
+	var isle := Vector2i(60, 24)
+	if s.terr[24 * MW + 60] >= D.ROCK: return _tfail("no island")
+	var r0 = s.ents.filter(func(e): return e.team == 0 and e.type == "rifle")[0]
+	if not s.route(r0, isle.x, isle.y).is_empty() and s.route(r0, isle.x, isle.y)[-1].distance_to(isle) < 3: return _tfail("the island can be walked to")
+	# reefs: aurite on the sea floor, richer than land fields, regrowing
+	var reef := 0; var rmax := 0
+	for i in s.ore.size():
+		if s.ore[i] > 0 and (s.terr[i] == D.WATER or s.shal[i]): reef += 1; rmax = maxi(rmax, s.ore[i])
+	if reef < 8: return _tfail("no reef tiles: %d" % reef)
+	if rmax <= 500: return _tfail("reefs not richer than land: %d" % rmax)
+	# wading: slower in the shallows than on grass
+	var w = s.ents.filter(func(e): return e.team == 0 and e.type == "rifle")[1]
+	var spd_at := func(tx: int, ty: int) -> float:
+		w.x = tx * D.T + 16; w.y = ty * D.T + 16; w.path = [Vector2i(tx, ty - 3)]; w.dest = Vector2i(tx, ty - 3); w.order = "move"; w.fspd = 0.0
+		var y0: float = w.y
+		for k in 10: s.move_unit(w, 0.05)
+		return y0 - w.y
+	var on_sh: float = spd_at.call(shv.x, shv.y); var on_gr: float = spd_at.call(10, 20)
+	if on_sh >= on_gr * 0.8: return _tfail("wading not slower: %.1f vs %.1f" % [on_sh, on_gr])
+	w.path = []; w.order = "none"; w.x = 10 * D.T + 16; w.y = 20 * D.T + 16
+	# a deep hull keeps out of the shallows
+	var dn = s.spawn_unit(0, "t_deep", (deep % MW) * D.T + 16, 24 * D.T + 16)
+	if s.mob(dn) != 3: return _tfail("deep hull mob wrong")
+	for p in s.route(dn, shv.x, shv.y):
+		if s.shal[p.y * MW + p.x]: return _tfail("a deep hull routed into the shallows")
+	s.kill(dn)
+	# sea structures: on water only
+	s.vis.fill(2)
+	var wt := -1
+	for i in s.terr.size():
+		if s.terr[i] == D.WATER and s.ore[i] == 0 and s.vis[i] != 0 and i % MW > 30 and i % MW < 40:
+			var ok2 := true
+			for dy in 3:
+				for dx in 3:
+					var j: int = i + dy * MW + dx
+					if j >= s.terr.size() or s.terr[j] != D.WATER or s.ore[j] > 0 or s.vis[j] == 0: ok2 = false
+			if ok2: wt = i; break
+	if wt < 0: return _tfail("no seen open water for a sea structure")
+	if not s.can_place(0, "t_rig", wt % MW, wt / MW, false): return _tfail("sea structure refused on water")
+	if s.can_place(0, "t_rig", 12, 16, false): return _tfail("sea structure placed on dry land")
+	if s.can_place(0, "power", shv.x, shv.y, false): return _tfail("land building placed in the shallows")
+	# transports: four rifles board a barge, it crosses, sets them down on the island
+	var bg = s.spawn_unit(0, "t_barge", (sh % MW + 1) * D.T + 16, 24 * D.T + 16)
+	var rs: Array = s.ents.filter(func(e): return e.team == 0 and e.type == "rifle").slice(0, 4)
+	var tk = s.ents.filter(func(e): return e.team == 0 and e.type == "tank")
+	if s.bulk(rs[0]) != 1 or s.bulk(tk[0]) != 4 or s.bulk(bg) != 0: return _tfail("bulk wrong")
+	if s.board_order(rs + tk, bg) != 5: return _tfail("board order should take 4 rifles and one tank (8 room)")
+	for k in 600:
+		s.step(0.05)
+		if bg.pax.size() == 5: break
+	if bg.pax.size() != 5: return _tfail("only %d boarded" % bg.pax.size())
+	if s.visible_to_player(rs[0]) and not s.hid(rs[0]): return _tfail("a passenger is not hidden")
+	if s.board_order([tk[1]], bg) != 0: return _tfail("a full barge took more")
+	var shore := Vector2i(-1, -1)
+	for x in range(48, 60):
+		if s.terr[24 * MW + x] < D.ROCK and not s.shal[24 * MW + x]: shore = Vector2i(x + 2, 24); break
+	if s.unload_order([bg], isle.x * D.T + 16, isle.y * D.T + 16) != 1: return _tfail("unload order refused")
+	for k in 1600:
+		s.step(0.05)
+		if bg.pax.is_empty(): break
+	if not bg.pax.is_empty(): return _tfail("the barge never set them down (at %.0f, %.0f)" % [bg.x / D.T, bg.y / D.T])
+	for r in rs:
+		if r.alive and (r.abd != null or s.terr[int(r.y / D.T) * MW + int(r.x / D.T)] >= D.ROCK): return _tfail("a rifle landed badly")
+	if rs.filter(func(r): return r.alive and Vector2(r.x / D.T, r.y / D.T).distance_to(Vector2(isle)) < 9).size() < 3: return _tfail("they were not set down on the island")
+	# spill: aboard a barge sunk in open water, everyone is lost; in the shallows they scramble out
+	var b2 = s.spawn_unit(0, "t_barge", (deep % MW) * D.T + 16, 24 * D.T + 16)
+	var r2 = s.spawn_unit(0, "rifle", 10 * D.T, 26 * D.T); s._embark(r2, b2)
+	b2.x = (deep % MW) * D.T + 16; b2.y = 24 * D.T + 16
+	s.kill(b2)
+	if r2.alive: return _tfail("a passenger survived a sinking at sea")
+	var b3 = s.spawn_unit(0, "t_barge", shv.x * D.T + 16, shv.y * D.T + 16)
+	var r3 = s.spawn_unit(0, "rifle", 10 * D.T, 26 * D.T); s._embark(r3, b3)
+	b3.x = shv.x * D.T + 16; b3.y = shv.y * D.T + 16
+	s.kill(b3)
+	if not r3.alive or r3.abd != null or r3.intun > 0: return _tfail("a passenger was lost in the shallows")
+	# bombers fly through their target and come round; fighters hit aircraft only
+	var foe = s.spawn_unit(1, "tank", 20 * D.T, 8 * D.T)
+	var bm = s.spawn_unit(0, "t_bomber", 12 * D.T, 8 * D.T)
+	bm.target = foe; bm.order = "attack"; bm.auto = false
+	var runs := 0; var hp0: float = foe.hp
+	for k in 400:
+		var was: int = bm.run
+		s.step(0.05)
+		if bm.run == 1 and was == 0: runs += 1
+		if not foe.alive: break
+	if runs < 1 or (foe.alive and foe.hp >= hp0): return _tfail("no bomber run (runs %d)" % runs)
+	var fd: Dictionary = D.UN.t_fighter
+	if s.can_hit(fd, tk[1]): return _tfail("a fighter can hit a tank")
+	if not s.can_hit(fd, bm): return _tfail("a fighter cannot hit a bomber")
 	return true
 
 ## Mission scripting (Campaign.labs().script): triggers, wake levels, patrols, "any" and "flag" goals, checkpoints,
