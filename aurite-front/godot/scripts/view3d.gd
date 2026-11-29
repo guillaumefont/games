@@ -630,7 +630,7 @@ func _mk_rec(e: Ent) -> Dictionary:
 			r.doors.append([n.find_child("doorL%d" % i, true, false), n.find_child("doorR%d" % i, true, false), [-.8, 0.0, .8][i]])
 			r.tips.append(n.find_child("tip%d" % i, true, false))
 	if e.kind == "b":
-		n.position = Vector3(e.tx + e.w / 2.0, S.h_at(e.x, e.y), e.ty + e.h / 2.0)
+		n.position = Vector3(e.tx + e.w / 2.0, (D.SEA_Y if e.d.sea else S.h_at(e.x, e.y)), e.ty + e.h / 2.0)   # a sea structure stands on the water
 	return r
 
 func sync_ents(t: float) -> void:
@@ -780,10 +780,10 @@ func _anim_build(e: Ent, r: Dictionary, t: float) -> void:
 		# a Vanguard prefab comes down from the sky and thumps into place
 		if e.born < -5 or age >= DROP_T:
 			if r.get("anim", "") == "drop":
-				r.n.position.y = S.h_at(e.x, e.y); r.anim = ""; _dust(e, 14)
+				r.n.position.y = (D.SEA_Y if e.d.sea else S.h_at(e.x, e.y)); r.anim = ""; _dust(e, 14)
 			return
 		r.anim = "drop"
-		r.n.position.y = S.h_at(e.x, e.y) + pow(1.0 - clamp(age / DROP_T, 0.0, 1.0), 2.0) * 7.0
+		r.n.position.y = (D.SEA_Y if e.d.sea else S.h_at(e.x, e.y)) + pow(1.0 - clamp(age / DROP_T, 0.0, 1.0), 2.0) * 7.0
 		return
 	if e.born < -5 or age >= BUILD_T:
 		if r.get("anim", "") == "build": _cut_off(r)
@@ -1017,12 +1017,13 @@ func upd_ghost(placing) -> void:
 		add_child(ghost)
 	var d: Dictionary = D.BLD[placing.type]
 	var ok := S.can_place(0, placing.type, placing.tx, placing.ty, false)
-	ghost.visible = true; ghost.position = Vector3(placing.tx + d.w / 2.0, .02, placing.ty + d.h / 2.0)
+	ghost.visible = true; ghost.position = Vector3(placing.tx + d.w / 2.0, (D.SEA_Y if d.sea else .02), placing.ty + d.h / 2.0)
 	for c in ghost.find_children("*", "MeshInstance3D", true, false): c.material_override = Models.ghost_ok if ok else Models.ghost_bad
 	var okc := Color("7fd68e"); var bad := Color("ff5a52")
 	for y in range(placing.ty, placing.ty + d.h):
 		for x in range(placing.tx, placing.tx + d.w):
-			_put(ghost_tiles, x + .5, S.h_at(x * T + 16, y * T + 16) + .06, y + .5, 1, 1, 1, 0, 0, 0, okc if (S.tile_ok(x, y) and ok) else bad)
+			var tok: bool = (S.inb(x, y) and S.wet(y * Sim.MW + x) and S.vis[y * Sim.MW + x] != 0 and S.bmap[y * Sim.MW + x] == 0) if d.sea else S.tile_ok(x, y)
+			_put(ghost_tiles, x + .5, max(S.h_at(x * T + 16, y * T + 16), D.SEA_Y + .04) + .06, y + .5, 1, 1, 1, 0, 0, 0, okc if (tok and ok) else bad)
 	_flush(ghost_tiles)
 
 func upd_rally() -> void:
