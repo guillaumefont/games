@@ -2008,6 +2008,8 @@ func _autotest(dir: String) -> void:
 		await _sea_choir_shots(dir); get_tree().quit(); return
 	if mode == "seamaps":
 		await _sea_map_shots(dir); get_tree().quit(); return
+	if mode == "seamissions":
+		await _sea_mission_shots(dir); get_tree().quit(); return
 	if mode == "story":
 		await _story_shots(dir); get_tree().quit(); return
 	if OS.get_environment("AF_CAMP") != "": camp_id = OS.get_environment("AF_CAMP")
@@ -2616,6 +2618,27 @@ func _sea_van_shots(dir: String) -> void:
 
 ## AF_MODE=seachoir: the Choir at sea in the sea lab: a Reef Garden on the north reef with its Hum over the water, a
 ## Leviathan and Undertows, Drowned Thralls on the sea floor, Shrike flocks and Bloats over a Pact flotilla.
+## AF_MODE=seamissions: the retuned campaign missions at their sea moments, fog lifted: I-1 in the Mantas under
+## the Sea Forts, I-3's Pontoon Bridge and Ironclads, II-7's Dreadnought and the Aegis Cruisers, III-8's reefs.
+func _sea_mission_shots(dir: String) -> void:
+	var shots := [["I-1", 20, 0.0, [30, 50], 0.8], ["I-3", 20, 0.0, [50, 31], 0.8], ["II-7", 80, 0.0, [46, 46], 0.65], ["III-8", 20, 0.0, [32, 60], 0.5], ["II-4", 40, 0.0, [40, 32], 0.8]]
+	for sh in shots:
+		var M: Dictionary = {}
+		for C in D.CAMPAIGNS:
+			for m in C.missions:
+				if m.ep == sh[0]: M = m
+		play({"mission": M, "level": "normal"})
+		tut.set_mode("off")
+		for i in sh[1]: S.step(0.05)
+		paused = true; U.visible = false
+		S.vis.fill(2)
+		for e in S.ents: e.seen = true
+		V.upd_fog()
+		V.cam_z = sh[4]; V.center_on(sh[3][0] * T, sh[3][1] * T)
+		await get_tree().create_timer(0.9).timeout
+		await _shot(dir + "/%s.png" % sh[0])
+		U.visible = true; paused = false
+
 ## AF_MODE=seamaps: the skirmish setup with its map picker, then each skirmish map from high up, fog lifted.
 func _sea_map_shots(dir: String) -> void:
 	U.show_overlay("skirmish")

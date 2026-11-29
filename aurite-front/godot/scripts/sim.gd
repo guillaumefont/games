@@ -644,7 +644,9 @@ func mission_keys(M: Dictionary) -> Array:
 		if g.done != null:
 			if g.done.has("base"): k.append([g.done.base[0], g.done.base[1], 5.0])
 			for sp in g.done.get("spawn", []): k.append([sp.at[0], sp.at[1], 2.0])
-	for p in M.posts: k.append([p.at[0], p.at[1], 3.5])
+	for p in M.posts:
+		# a post out on the water stays water, one reached only by air ("lift") gets no road carved to it
+		if not p.get("sea", false) and not p.get("lift", false): k.append([p.at[0], p.at[1], 3.5])
 	for c in M.captives: k.append([c.at[0], c.at[1], 2.5])
 	for ev in M.events:
 		for sp in ev.get("spawn", []): k.append([sp.at[0], sp.at[1], 2.0])
@@ -659,6 +661,8 @@ func mission_setup(M: Dictionary) -> void:
 		for u in squad(0, [[h, 1]], c.x, c.y): u.tag = "hero"
 	if M.punits.size(): squad(0, M.punits, c.x, c.y)
 	for u in squad(0, M.pvip, c.x, c.y): u.tag = "vip"
+	board_start(M)
+	for bd in M.get("bridges", []): lay_bridge(int(bd.get("team", 1)), int(bd.at[0]), int(bd.at[1]), bd.get("tag", ""))
 	if e0 != null and M.ehq != "":
 		add_building(1, M.ehq, e0.x - 1, e0.y - 1)
 		if M.ebase.size(): prebuild(1, M.ebase)
@@ -704,7 +708,8 @@ func place_near(team: int, type: String, cx: int, cy: int) -> Ent:
 						continue
 					var i := y * MW + x
 					if bmap[i]: ok = false
-					elif inside and (terr[i] >= D.ROCK or ore[i] > 0): ok = false
+					elif inside and d.sea and (not wet(i) or (ore[i] > 0 and not d.onore)): ok = false   # a sea structure: on the water
+					elif inside and not d.sea and (terr[i] >= D.ROCK or ore[i] > 0 or shal[i]): ok = false
 				if not ok: break
 			if not ok: continue
 			var sc := Vector2(tx + d.w / 2.0 - cx, ty + d.h / 2.0 - cy).length() + randf() * 0.5
@@ -758,10 +763,69 @@ func squad(team: int, list: Array, cx: int, cy: int) -> Array:
 	var out: Array = []
 	for pair in list:
 		for k in pair[1]:
+			var ud: Dictionary = D.UN[pair[0]]
+			var m: int = 0 if ud.air else (3 if ud.get("deep", false) else int(ud.get("mob", 0)))
+			if m == 1 or m == 3:
+				# a boat goes on the water near the spot, clear of the others
+				var w = _sea_slot(cx, cy, m)
+				var q: Vector2i = w if w != null else Vector2i(cx, cy)
+				out.append(spawn_unit(team, pair[0], q.x * T + 16, q.y * T + 16)); continue
 			var sl := slots_around(cx, cy, 12 + k)
 			var p: Vector2i = sl[randi() % sl.size()] if sl.size() else Vector2i(cx, cy)
 			out.append(spawn_unit(team, pair[0], p.x * T + 16, p.y * T + 16))
 	return out
+
+## The water tile nearest (cx, cy) that a hull of movement class m can sit on, with no other boat on it.
+func _sea_slot(cx: int, cy: int, m: int):
+	for r in 10:
+		for y in range(cy - r, cy + r + 1):
+			for x in range(cx - r, cx + r + 1):
+				if max(abs(x - cx), abs(y - cy)) != r or not passable(m, x, y) or walk(x, y) and not shal[y * MW + x]: continue
+				var free := true
+				for e in ents:
+					if e.alive and e.kind == "u" and not e.d.air and int(e.x / T) == x and int(e.y / T) == y: free = false; break
+				if free: return Vector2i(x, y)
+	return null
+
+## A Pontoon Bridge across a river (a mission's "bridges": [{"at": [x, y], "team"?, "tag"?}]): pontoons two tiles
+## wide from bank to bank down columns x and x + 1, through the water nearest (x, y). An odd span gets one bank row
+## turned to shallows so the pontoons cover it.
+func lay_bridge(team: int, x: int, y: int, tag: String) -> void:
+	var col := func(yy: int) -> bool: return inb(x, yy) and inb(x + 1, yy) and (wet(yy * MW + x) or wet(yy * MW + x + 1))
+	var cy := -1
+	for r in 6:
+		if col.call(y + r): cy = y + r; break
+		if col.call(y - r): cy = y - r; break
+	if cy < 0: return
+	var y0 := cy; var y1 := cy
+	while col.call(y0 - 1): y0 -= 1
+	while col.call(y1 + 1): y1 += 1
+	if (y1 - y0 + 1) % 2 == 1: y1 += 1
+	for yy in range(y0, y1 + 1):
+		for xx in [x, x + 1]:
+			var i: int = yy * MW + xx
+			if inb(xx, yy) and not wet(i) and terr[i] < D.ROCK: terr[i] = D.SAND; shal[i] = 1; _resolid(xx, yy)
+	for yy in range(y0, y1 + 1, 2):
+		if bmap[yy * MW + x] or bmap[yy * MW + x + 1] or bmap[(yy + 1) * MW + x] or bmap[(yy + 1) * MW + x + 1]: continue
+		var b := add_building(team, "pontoon", x, yy)
+		b.tag = tag; b.born = -9.0
+
+## A mission that opens at sea ("pboard": {"t": transport type, "n": how many, "at": [x, y]}): the player's starting
+## units go aboard that many transports waiting on the water, heroes first, and the landing is the player's to make.
+func board_start(M: Dictionary) -> void:
+	var pb: Dictionary = M.get("pboard", {})
+	if pb.is_empty(): return
+	var ts: Array = []
+	for k in int(pb.get("n", 1)):
+		# on the water even for a hovercraft or an aircraft (it waits offshore)
+		var w = _sea_slot(int(pb.at[0]), int(pb.at[1]), 1)
+		var q: Vector2i = w if w != null else Vector2i(int(pb.at[0]), int(pb.at[1]))
+		ts.append(spawn_unit(0, pb.t, q.x * T + 16, q.y * T + 16))
+	var us: Array = ents.filter(func(e): return e.alive and e.team == 0 and e.kind == "u" and bulk(e) > 0)
+	us.sort_custom(func(a, b): return a.d.hero and not b.d.hero)
+	for u in us:
+		for t in ts:
+			if room(t) >= bulk(u): _embark(u, t); break
 
 # ---------------- entities ----------------
 func add_building(team: int, type: String, tx: int, ty: int) -> Ent:
@@ -3900,7 +3964,7 @@ func mission_tick() -> void:
 			if time - g_t0 >= g.t: goal_done(g)
 		"reach":
 			for e in ents:
-				if e.alive and e.team == 0 and e.kind == "u" and not e.captive and (g.who == "any" or (g.who == "hero" and e.d.hero) or e.tag == g.who) and _in_zone(e, g.at, g.r):
+				if e.alive and e.team == 0 and e.kind == "u" and not e.captive and e.abd == null and (g.who == "any" or (g.who == "hero" and e.d.hero) or (g.who == "ground" and not e.d.air) or e.tag == g.who) and _in_zone(e, g.at, g.r):
 					goal_done(g); return
 		"hold":
 			var all_ok := true
@@ -3977,7 +4041,7 @@ func cond(c: Dictionary) -> bool:
 	if c.has("region"): return region_open(c.region)
 	if c.has("enter"):
 		var who: String = c.get("who", "any")
-		return ents.any(func(e): return e.alive and e.team == 0 and e.kind == "u" and not e.captive and (who == "any" or (who == "hero" and e.d.hero) or e.tag == who) and _in_zone(e, c.enter, c.enter[2]))
+		return ents.any(func(e): return e.alive and e.team == 0 and e.kind == "u" and not e.captive and e.abd == null and (who == "any" or (who == "hero" and e.d.hero) or (who == "ground" and not e.d.air) or e.tag == who) and _in_zone(e, c.enter, c.enter[2]))
 	if c.has("count"):
 		var q: Dictionary = c.count
 		var n := ents.filter(func(e): return e.alive and e.team == q.get("team", 0) and not e.captive and (q.get("tag", "") == "" or e.tag == q.tag) and (not q.has("types") or q.types.has(e.type))).size()
@@ -3994,7 +4058,7 @@ func cond(c: Dictionary) -> bool:
 	if c.has("k"):   # a goal used as a condition (inside an "any" goal)
 		match c.k:
 			"kill": return goal_targets(c).is_empty()
-			"reach": return ents.any(func(e): return e.alive and e.team == 0 and e.kind == "u" and not e.captive and (c.get("who", "any") == "any" or e.tag == c.who or (c.who == "hero" and e.d.hero)) and _in_zone(e, c.at, c.get("r", 2.5)))
+			"reach": return ents.any(func(e): return e.alive and e.team == 0 and e.kind == "u" and not e.captive and e.abd == null and (c.get("who", "any") == "any" or e.tag == c.who or (c.who == "hero" and e.d.hero) or (c.who == "ground" and not e.d.air)) and _in_zone(e, c.at, c.get("r", 2.5)))
 			"own": return goal_targets(c, 0).size() >= c.get("n", 1)
 	return false
 

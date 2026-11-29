@@ -1487,12 +1487,56 @@ func naval_tests(s, h) -> bool:
 	mk.call("zeppelin", "t_bomber", {"name": "Test Bomber", "bomber": true, "spd": 3.0})
 	mk.call("hornets", "t_fighter", {"name": "Test Fighter", "aaOnly": true})
 	var bd: Dictionary = D.BLD["power"].duplicate(true); bd.sea = true; bd.type = "t_rig"; D.BLD["t_rig"] = bd
-	var ok := _naval_body(s, M) and _naval_pact(s, M) and _naval_vanguard(s, M) and _naval_choir(s, M) and _naval_ai(s) and _sea_maps(s)
+	var ok := _naval_body(s, M) and _naval_pact(s, M) and _naval_vanguard(s, M) and _naval_choir(s, M) and _naval_ai(s) and _sea_maps(s) and _naval_missions(s)
 	for k in ["t_barge", "t_deep", "t_bomber", "t_fighter"]: D.UN.erase(k)
 	D.BLD.erase("t_rig")
 	Sim.set_size(64, 64)
 	if ok: print("naval tests ok")
 	return ok
+
+## Phase 7: the nine campaign missions retuned for sea and air set up what they promise.
+func _ep(id: String) -> Dictionary:
+	for C in D.CAMPAIGNS:
+		for m in C.missions:
+			if m.ep == id: return m
+	return {}
+
+func _naval_missions(s) -> bool:
+	var of := func(team: int, t: String) -> Array: return s.ents.filter(func(e): return e.alive and e.team == team and e.type == t)
+	var reefs := func() -> int:
+		var n := 0
+		for i in s.ore.size():
+			if s.ore[i] > 0 and s.wet(i): n += 1
+		return n
+	s.new_game("normal", {"mission": _ep("I-1")})
+	var mt: Array = of.call(0, "manta")
+	if mt.size() != 2 or s.ents.any(func(e): return e.alive and e.team == 0 and e.kind == "u" and e.d.hold == 0 and e.abd == null): return _tfail("I-1: the army is not aboard two Mantas")
+	if not mt.all(func(e): return s.wet(s.t_idx(e))) or of.call(1, "seafort").size() != 2: return _tfail("I-1: Mantas not at sea or Sea Forts missing")
+	s.new_game("normal", {"mission": _ep("I-3")})
+	if of.call(1, "pontoon").size() < 2 or of.call(1, "ironclad").size() != 2: return _tfail("I-3: %d pontoons, %d ironclads" % [of.call(1, "pontoon").size(), of.call(1, "ironclad").size()])
+	if not of.call(1, "ironclad").all(func(e): return s.wet(s.t_idx(e))): return _tfail("I-3: an Ironclad on land")
+	s.new_game("normal", {"mission": _ep("I-7")})
+	var p7: Array = s.find_path(12, 54, 72, 46)
+	if not p7.is_empty() and Vector2(p7[-1]).distance_to(Vector2(72, 46)) < 3: return _tfail("I-7: the plateau can be walked onto")
+	s.new_game("normal", {"mission": _ep("II-4")})
+	for k in 40: s.step(0.05)
+	if of.call(0, "barge").size() != 1: return _tfail("II-4: no Landing Barge")
+	var p4: Array = s.find_path(6, 32, 60, 31)
+	if not p4.is_empty() and Vector2(p4[-1]).distance_to(Vector2(60, 31)) < 3: return _tfail("II-4: the convoy can drive round the river")
+	s.new_game("normal", {"mission": _ep("II-7")})
+	for k in 60: s.step(0.05)
+	if of.call(0, "dread").size() != 1 or of.call(1, "aegis").size() != 2: return _tfail("II-7: Dreadnought or Aegis Cruisers missing")
+	for ep in ["III-3", "III-6", "III-8", "II-1"]:
+		s.new_game("normal", {"mission": _ep(ep)})
+		var wet := 0
+		for i in s.terr.size():
+			if s.terr[i] == D.WATER: wet += 1
+		if wet < 40: return _tfail("%s: no river" % ep)
+	s.new_game("normal", {"mission": _ep("III-6")})
+	if reefs.call() == 0: return _tfail("III-6: no reefs")
+	s.new_game("normal", {"mission": _ep("III-8")})
+	if reefs.call() < 20: return _tfail("III-8: too few reefs")
+	return true
 
 ## Phase 6: the skirmish maps. Each is mirrored, keeps the bases on dry ground with aurite near them, has water,
 ## and only the Archipelago needs a transport; the AI reads each one.
@@ -2176,7 +2220,12 @@ func iron_tests(s, h) -> bool:
 	if s.find_hq(0) != null: return _tfail("I-1: a base from the start")
 	for i in 60: s.step(0.05)
 	s.mission_tick()
-	if not h.log.any(func(l): return l.ends_with("[i_1_10]")): return _tfail("I-1: Harrow's first line not voiced: " + str(h.log))
+	if not h.log.any(func(l): return "Mantas" in l): return _tfail("I-1: no radio line about the Mantas: " + str(h.log))
+	for i in 1900:
+		s.step(0.05)
+		if i % 20 == 0: s.mission_tick()
+		if h.log.any(func(l): return l.ends_with("[i_1_10]")): break
+	if not h.log.any(func(l): return l.ends_with("[i_1_10]")): return _tfail("I-1: Harrow's first line not voiced after landing time: " + str(h.log))
 	for e in s.ents.filter(func(e): return e.alive and e.tag == "bunker"): s.kill(e)
 	s.mission_tick(); s.mission_tick()
 	if s.gi != 1: return _tfail("I-1: the bunker goal did not complete")
