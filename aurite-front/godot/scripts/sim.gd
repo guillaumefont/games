@@ -3398,6 +3398,10 @@ func ai_lands() -> bool:
 func ai_soft() -> bool:
 	return diff == "easy" or diff == "recruit"
 
+## Bomber raids: never on a soft AI, and never in a campaign episode the player picked Easy for.
+func ai_raids() -> bool:
+	return not ai_soft() and not (mission and mission.get("ep", "") and lvl == "easy")
+
 ## What the map asks of team `id`, read at the start and again every minute (bridges come and go):
 ## "island" when no path on foot reaches the enemy, "sea" (0..1) how much the fight is about water (the water on the
 ## line between the bases, the reefs), "reefs" the live reef tiles, "goal" the enemy tile it fights toward and
@@ -3525,7 +3529,7 @@ func ai_sea_air(id: int, F: Dictionary, pick: Callable) -> String:
 		if e.d.hold > 0: nl += 1
 	var a := ""
 	if time - tm.get("air_seen", -999.0) < 120.0 and randf() < 0.6: a = pick.call(F.get("ai_ftr", []))
-	if a == "" and not ai_soft() and nb < (3 if hard else 2) and randf() < 0.5: a = pick.call(F.get("ai_bomb", []))
+	if a == "" and ai_raids() and nb < (3 if hard else 2) and randf() < 0.5: a = pick.call(F.get("ai_bomb", []))
 	if a == "" and S.island and ai_lands() and nl == 0: a = pick.call(F.get("ai_lift", []).filter(func(t): return D.UN[t].cat == "air"))
 	return a
 
@@ -3549,7 +3553,7 @@ func ai_sea_think(tm: Dictionary, hq: Ent, first: float) -> void:
 	if air_in != null and Vector2(air_in.x - hq.x, air_in.y - hq.y).length() < 18 * T and ftr.size():
 		attack_order(ftr, air_in); ftr = []
 	# raids: bombers on harvesters, power and production, with fighters along on Normal and Hard
-	if not ai_soft() and time > first and time >= tm.get("raid_t", 0.0):
+	if ai_raids() and time > first and time >= tm.get("raid_t", 0.0):
 		var bmb := mine.filter(func(e): return (e.d.bomber or (e.d.suicide and e.d.air)) and idle.call(e))
 		if bmb.size() >= (2 if hard else 1):
 			var tgt = _ai_raid_target(id, hq, bmb[0])
