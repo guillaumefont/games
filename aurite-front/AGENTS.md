@@ -577,6 +577,18 @@ Rule changes from the memo, all tuned in `scripts/data.gd` (`COLONY`, `SURPLUS`,
 - `AF_ONLY=normal` plays every episode on Normal for 4 minutes with an idle player and fails if one is lost within
   2 minutes (III-8's Skyfall used to start half charged and killed the Cantor at 2:02).
 
+## High ground (Guillaume 2026-11-29: "real 3D terrain ... you can see what's below, not what's above")
+
+- Plan (approved, 4 phases): Claude Doc https://claude.ai/artifact/Xkcjrkg2JKWNHfCZddNR9v.
+- A map's `"levels"` raise ground by `Sim.LVL_H` (2.0) per level; `Sim.hl` holds each tile's level (`calc_levels`,
+  run by `gen_heights`, so terrain changes follow). A ramp tile counts as the level below until near its top.
+- Vision (`Sim.update_vision`): a viewer sees its own level and below, never higher ground nor the ground behind
+  it (`sight_of`, cached per entity in `Ent.sight_key` / `sight_tiles`). Aircraft and Jump Troopers in a hop see
+  every level (`lvl_of`). A viewer on the highest level, and every viewer on a flat map, uses the plain circle.
+- Anything that fires at the player shows, with the 3 x 3 tiles around it, for `Sim.SHOT_REVEAL` seconds.
+- `height_tests()` (inside `map_tests`) checks it. `AF_MODE=height` shoots the rules on the terrain lab plateau,
+  `AF_MODE=levels` every campaign mission with raised ground (whole map and its first ramp).
+
 ## Naval and air warfare (Guillaume 2026-11-29: "naval and air war to take much more space")
 
 - Plan (8 phases, approved 2026-11-29): Claude Doc "Aurite Front: naval and air warfare plan". Phase 1 is the
