@@ -270,6 +270,7 @@ func _ready():
 	if not gfx_tests(): get_tree().quit(1); return
 	if not voice_tests(s, h): get_tree().quit(1); return
 	if not map_tests(s, h): get_tree().quit(1); return
+	if not skirmish_height_tests(s): get_tree().quit(1); return
 	if not naval_tests(s, h): get_tree().quit(1); return
 	if not script_tests(s, h): get_tree().quit(1); return
 	if not story_tests(s, h): get_tree().quit(1); return
@@ -1399,6 +1400,34 @@ func height_tests(s) -> bool:
 	if not s.seen_by(1, hi): return _tfail("an enemy on the high ground does not share its sight")
 	for e in [hi, lo, up2]: e.alive = false
 	print("height tests ok")
+	return true
+
+## Skirmish maps get mirrored high ground: each layout raises the same hills on both sides, the bases stay on the
+## plain, each base reaches the other and every hill is reachable by its ramps. Buildings never straddle two levels.
+func skirmish_height_tests(s) -> bool:
+	for sd in [3000, 3001, 3002]:
+		s.new_game("normal", {"fac": "vanguard", "seed": sd})
+		var L: Dictionary = s.skirmish_levels(sd)
+		for l in L.levels:
+			var i: int = int(l.c[1]) * 64 + int(l.c[0])
+			if s.hl[i] != l.z: return _tfail("seed %d: no hill at %s" % [sd, str(l.c)])
+		var p := D.P0; var a := Vector2i(63 - p.x, 63 - p.y)
+		if s.hl[p.y * 64 + p.x] != 0 or s.hl[a.y * 64 + a.x] != 0: return _tfail("seed %d: a base is on a hill" % sd)
+		# from just outside each Command Yard (a path cannot start inside a building)
+		var po := p + Vector2i(3, 3); var ao := a - Vector2i(3, 3)
+		if s.find_path(po.x, po.y, ao.x, ao.y).is_empty(): return _tfail("seed %d: the bases cannot reach each other" % sd)
+		for l in L.levels:
+			var c := Vector2i(int(l.c[0]), int(l.c[1]))
+			var from := po if c.y > c.x else ao
+			if s.find_path(from.x, from.y, c.x, c.y).is_empty() or s.hl[c.y * 64 + c.x] != l.z or not s.walk(c.x, c.y): return _tfail("seed %d: hill %s cannot be climbed" % [sd, str(l.c)])
+		# a footprint across the hill's edge is refused
+		var c0: Array = L.levels[0].c
+		var ex: int = int(c0[0] + c0[2]) - 1; var ey: int = int(c0[1])
+		s.vis.fill(2)
+		for dx in range(-3, 3):
+			if s.hl[ey * 64 + ex + dx] != s.hl[ey * 64 + ex + dx + 1] and s.can_place(0, "power", ex + dx, ey, false):
+				return _tfail("seed %d: a building straddles a cliff" % sd)
+	print("skirmish height tests ok")
 	return true
 
 ## Naval and air groundwork (Campaign.labs().sea): shallows, reefs, deep hulls, sea structures, transports that board,

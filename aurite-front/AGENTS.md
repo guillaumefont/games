@@ -592,6 +592,10 @@ Rule changes from the memo, all tuned in `scripts/data.gd` (`COLONY`, `SURPLUS`,
   player unit that fires at it shows for `SHOT_REVEAL`). `seen_by(team, e)` is the one check for targeting: use it in
   any new targeting code. The enemy always knows where buildings stand; on flat maps `seen_by` for the enemy is
   always true (its sight radius already limits it).
+- Skirmish maps (64 x 64) get mirrored hills: `Sim.SKIRMISH_HILLS` (three layouts, picked by seed), laid by
+  `skirmish_levels()` on the player's half and mirrored for the enemy. `skirmish_height_tests()` checks them.
+- A building never stands across two levels (`can_place`), and the AI puts its guns on the highest ground near
+  its base (`ai_spot`).
 
 ## Naval and air warfare (Guillaume 2026-11-29: "naval and air war to take much more space")
 

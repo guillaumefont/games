@@ -293,6 +293,27 @@ func gen_map(sd: int) -> void:
 					var i := (y + dy) * MW + x + dx
 					if terr[i] == D.ROCK: terr[i] = D.GRASS
 					elif terr[i] == D.WATER: terr[i] = D.SAND
+	if MW == 64 and MH == 64:
+		MapGen.apply_levels(self, skirmish_levels(sd), s)
+		for k in MW * MH:
+			if terr[k] >= D.ROCK: ore[k] = 0
+
+## High ground on a skirmish map: one of three layouts by seed, laid on the player's half and mirrored, so both
+## sides get the same climb. Every plateau has two ramps.
+const SKIRMISH_HILLS := [
+	{"levels": [{"c": [22, 38, 6], "z": 1}], "ramps": [[17, 43, 2.4], [27, 33, 2.2]]},   # an ore field up on a hill
+	{"levels": [{"c": [14, 30, 5], "z": 1}], "ramps": [[17, 35, 2.2], [11, 25, 2.2]]},   # a watch hill over the west fields
+	{"levels": [{"c": [22, 38, 6], "z": 1}, {"c": [36, 50, 4], "z": 1}], "ramps": [[17, 43, 2.4], [27, 33, 2.2], [32, 52, 2.0], [40, 47, 2.0]]},
+]
+
+func skirmish_levels(sd: int) -> Dictionary:
+	var L: Dictionary = SKIRMISH_HILLS[sd % SKIRMISH_HILLS.size()]
+	var lv: Array = []; var rp: Array = []
+	for l in L.levels:
+		lv.append(l); lv.append({"c": [64 - l.c[0], 64 - l.c[1], l.c[2]], "z": l.z})
+	for r in L.ramps:
+		rp.append(r); rp.append([64 - r[0], 64 - r[1], r[2]])
+	return {"levels": lv, "ramps": rp}
 
 func gen_heights(sd: int) -> void:
 	H = PackedFloat32Array(); H.resize(HW * HH)
@@ -2872,6 +2893,7 @@ func can_place(team: int, type: String, tx: int, ty: int, gap: bool) -> bool:
 				# a sea structure stands in open water or the shallows, never on dry land
 				if not wet(i) or (ore[i] > 0 and not d.onore) or bmap[i] or lock[i]: return false
 			elif terr[i] >= D.ROCK or shal[i] or (ore[i] > 0 and not d.onore) or bmap[i]: return false
+			if hl.size() == MW * MH and hl[i] != hl[ty * MW + tx] and not d.sea: return false   # never across a cliff or up a ramp
 			if team == 0 and vis[i] == 0: return false
 	if d.shore and not water_beside(tx, ty, d.w, d.h): return false
 	if d.onore and live_ore(tx + d.w / 2.0, ty + d.h / 2.0, 2.5) == 0: return false
@@ -3239,7 +3261,9 @@ func ai_spot(id: int, type: String, hq: Ent, home := false):
 					var dd := Vector2(o % MW - mx, o / MW - my).length()
 					if dd < s: s = dd
 				s += randf() * 2
-			elif d.weapon != "": s = Vector2(mx - MW / 2.0, my - MH / 2.0).length() + randf() * 4
+			elif d.weapon != "":
+				# guns face the middle, and take the high ground when there is some
+				s = Vector2(mx - MW / 2.0, my - MH / 2.0).length() + randf() * 4 - hl[ty * MW + tx] * 6.0
 			elif d.shore: s = Vector2(mx - hq.tx, my - hq.ty).length() + randf() * 2
 			else: s = Vector2(mx - cx, my - cy).length() + randf() * 3
 			if s < bs: bs = s; best = Vector2i(tx, ty)
