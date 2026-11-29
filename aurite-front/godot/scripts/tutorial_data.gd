@@ -35,6 +35,8 @@ const CARDS := {
 		"who": "vey", "say": "Walls don't win fights. They pick where fights happen.", "home": ["ashen", 1]},
 	"hearth": {"job": "Houses your army: +10 units. Can muster Militia.", "tip": "Tap MUSTER once a battle: 3 free Militia each", "gw": "No weapon",
 		"who": "foreman", "say": "No Hearth, no bunks, no army. Build more, boss!", "home": ["ashen", 1]},
+	"l_surplus": {"name": "Surplus power", "job": "Spare power speeds up building and turret fire.", "tip": "Build a Furnace more than you need: the + by power shows it", "gw": "",
+		"who": "brann", "say": "Furnaces running hot? Good. Everything works faster.", "home": ["ashen", 1], "glyph": "up"},
 	"smelter": {"job": "Turns aurite into money. Comes with a Crawler.", "tip": "Build it close to an ore field", "gw": "No weapon",
 		"who": "brann", "say": "Short trips, fat profits. Build it by the ore.", "home": ["ashen", 1]},
 	"crawler": {"job": "Slow armoured miner. Hauls aurite home. No gun.", "tip": "Tap aurite to send it mining", "gw": "No weapon, heavy armour",
@@ -169,7 +171,7 @@ const CARDS := {
 	"l_mutation": {"name": "Mutation", "job": "A form's third kill changes it for good.", "tip": "Keep your killers alive: crystal marks the changed", "gw": "",
 		"who": "choir_hq", "say": "What kills, grows. Let it grow.", "home": ["choir", 0], "glyph": "up"},
 	# ---- mission 2: Gardens of Glass
-	"garden": {"job": "Earns aurite, ripens Pods, spreads the Hum.", "tip": "Root it beside aurite. Tap UPGRADE to age it", "gw": "No weapon",
+	"garden": {"job": "Earns aurite, ripens Pods, buds new growths.", "tip": "Root it beside aurite. Tap UPGRADE to age it", "gw": "No weapon",
 		"who": "choir_hq", "say": "Plant us by the crystal. We will sing it awake.", "home": ["choir", 1]},
 	"skitter": {"job": "Fast six-legged scout with a shard gun.", "tip": "Use it to find fields for new Gardens",
 		"who": "choir_hq", "say": "Small, quick, hungry. It finds the way.", "home": ["choir", 1]},
@@ -183,6 +185,10 @@ const CARDS := {
 		"who": "choir_hq", "say": "Inside the ring we mend. Outside we fade.", "home": ["choir", 1], "glyph": "info"},
 	"l_pods": {"name": "Pods", "job": "Each Garden ripens a Pod every 15 seconds, holds 3.", "tip": "Every form hatches from a Pod: more Gardens, more army", "gw": "",
 		"who": "choir_hq", "say": "A Pod, a body. No Pod, no body.", "home": ["choir", 1], "glyph": "all"},
+	"seed": {"job": "Walking Garden seed. Roots itself at a fresh field.", "tip": "Walk it to aurite with no Garden near and leave it still", "gw": "No weapon",
+		"who": "choir_hq", "say": "A seed goes looking. Where it stops, we grow.", "home": ["choir", 1]},
+	"l_colony": {"name": "Colonies", "job": "Each Garden feeds 5 growths. Past that they fall dormant.", "tip": "A drained field starves its colony: send Seeds onward", "gw": "",
+		"who": "choir_hq", "say": "The crystal feeds us. Where it ends, we sleep.", "home": ["choir", 1], "glyph": "info"},
 	# ---- mission 3: Under the Wall
 	"keener": {"job": "Its cry jams guns and drops shields for 4 seconds.", "tip": "Walk it into their tanks just as you attack", "gw": "Jams machines and guns · Weak weapon",
 		"who": "choir_hq", "say": "It opens its throat and their engines forget.", "home": ["choir", 2]},
@@ -326,7 +332,7 @@ const MISSIONS := {
 		{"lesson": "controls", "drills": [
 			{"text": "Burn a picket with your Pyros", "check": {"ev": "kill", "by": "pyro"}, "ptr": "pyro"},
 			{"text": "Let the Medic patch up Vey", "check": {"ev": "heal", "target": "vey"}, "ptr": "medic"}]},
-		{"lesson": "base", "drills": [
+		{"lesson": "base", "cards": ["l_surplus"], "drills": [
 			{"text": "Train two Grenadiers", "check": {"ev": "made", "type": "grenadier", "n": 2}},
 			{"text": "Set a rally point", "check": {"ev": "rally"}}]},
 		{"drills": [
@@ -372,7 +378,7 @@ const MISSIONS := {
 		{"cards": ["l_mutation"], "drills": [
 			{"text": "Break a drill with a Burster", "check": {"ev": "kill", "by": "sapper"}, "ptr": "sapper"},
 			{"text": "Fuse four Thralls into a Knot", "check": {"have": "knot", "n": 1}, "ptr": "thrall"}]},
-		{"lesson": "hum", "cards": ["l_hum", "l_pods"], "drills": [
+		{"lesson": "hum", "cards": ["l_hum", "l_pods", "l_colony"], "drills": [
 			{"text": "Grow three Gardens", "check": {"have": "garden", "n": 3}},
 			{"text": "Age a Garden into a Bloom", "check": {"ev": "upgrade", "type": "garden"}}]},
 		{"cards": ["l_hollowing"], "drills": [

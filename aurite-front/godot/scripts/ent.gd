@@ -119,6 +119,12 @@ var dry := false       # Deep Drill: nothing left to pump
 # Hollow Choir (redesign)
 var pods := 0          # Garden: ripe Pods waiting to hatch
 var pod_t := 0.0       # Garden: seconds toward the next Pod
+var dorm := false      # Choir building beyond what its Garden's field can feed, or a Garden on a dead field: dark
+var tiles := 0         # Garden: living ore tiles in its field (sets the colony size)
+var bud_t := 0.0       # Garden: seconds toward the next budded Spire or Burrow
+var buds := 0          # Garden: buildings it has budded
+var seed_t := 0.0      # Garden: seconds toward the next Seed
+var feed_t := 0.0      # Choir unit: seconds standing still on living ore
 var spread_t := 0.0    # Garden: seconds toward the next tile of crystal
 var inhum := false     # a Choir form inside the Hum: heals and hurries
 var kills := 0         # kills made (a Choir form mutates after a few)
