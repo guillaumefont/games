@@ -651,12 +651,12 @@ func sync_ents(t: float) -> void:
 		if e.kind == "u":
 			var air: bool = e.d.air
 			var gy: float = S.h_at(e.x, e.y)
-			if not air and e.d.mob > 0: gy = max(gy, -0.27) + ((0.08 + sin(t * 3 + e.id) * .015) if e.d.mob == 2 else 0.0)   # boats ride the water, hover craft float over anything
+			if not air and e.d.mob > 0 and not (e.d.seafloor and gy < -0.3): gy = max(gy, -0.27) + ((0.08 + sin(t * 3 + e.id) * .015) if e.d.mob == 2 else 0.0)   # boats ride the water, hover craft float over anything
 			if e.hop != null: gy += sin(PI * clamp(e.hop.t / e.hop.d, 0.0, 1.0)) * 1.5
 			n.position = Vector3(e.x / T, (max(S.h_at(e.x, e.y), 0.0) + D.ALT + sin(t * 2 + e.id) * .06) if air else gy, e.y / T)
 			n.rotation.y = -e.ang
 			# a cloaked unit of the player's own shows as a pale ghost (the enemy's is simply not drawn)
-			if e.d.cloak > 0 and e.cloak != r.get("ghosted", false):
+			if (e.d.cloak > 0 or e.d.stealth > 0) and e.cloak != r.get("ghosted", false):
 				r.ghosted = e.cloak
 				if not r.has("um"): r.um = n.find_children("*", "MeshInstance3D", true, false).filter(func(mi): return not r.sel.is_ancestor_of(mi))
 				for mi in r.um: mi.material_override = Models._ghost_mat(Color(0.6, 0.95, 1.0, 0.35)) if e.cloak else null
@@ -669,7 +669,7 @@ func sync_ents(t: float) -> void:
 				r.sel.position.y = -D.ALT + .04
 				if r.has("wingL"):
 					r.wingL.rotation.x = sin(t * 18 + e.id) * .45; r.wingR.rotation.x = -r.wingL.rotation.x
-			elif e.under: n.position.y -= .3   # a burrowing sapper: only its back shows above the dirt
+			elif e.under: n.position.y -= .3   # a burrowing sapper: only its back shows above the dirt (Drowned Thralls sink out of sight)
 			if r.has("halo"): r.halo.rotation.z = t * 1.5
 			if r.has("orb"): r.orb.scale = Vector3.ONE * .08 * (1 + .15 * sin(t * 8 + e.id))
 			if r.has("tur"): r.tur.rotation.y = -(e.tang - e.ang)
