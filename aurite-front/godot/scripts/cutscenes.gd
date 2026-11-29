@@ -80,7 +80,7 @@ static func _scenes() -> Dictionary:
 			"cast": [
 				{"id": "smoke", "team": 1, "b": ["power"], "at": [40, 25]},
 				{"id": "post", "team": 1, "b": ["uplink", "turret"], "at": [53, 10]},
-				{"id": "guard", "team": 1, "u": [["rifle", 3]], "at": [41, 27]},
+				{"id": "guard", "team": 1, "u": [["rifle", 3]], "at": [44, 24]},   # out of reach of the seam: no fight in the opening
 				{"id": "seam", "team": 0, "u": [["thrall", 6]], "at": [33, 38]},
 				{"id": "cantor", "team": 0, "u": [["cantor", 1]], "at": [31, 39]}],
 			"shots": [

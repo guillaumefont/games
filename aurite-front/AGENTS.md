@@ -588,6 +588,10 @@ Rule changes from the memo, all tuned in `scripts/data.gd` (`COLONY`, `SURPLUS`,
 - Anything that fires at the player shows, with the 3 x 3 tiles around it, for `Sim.SHOT_REVEAL` seconds.
 - `height_tests()` (inside `map_tests`) checks it. `AF_MODE=height` shoots the rules on the terrain lab plateau,
   `AF_MODE=levels` every campaign mission with raised ground (whole map and its first ramp).
+- The enemy has its own sight on maps with raised ground (`Sim.vis1`, `enemy_vision()`, same height rule, and a
+  player unit that fires at it shows for `SHOT_REVEAL`). `seen_by(team, e)` is the one check for targeting: use it in
+  any new targeting code. The enemy always knows where buildings stand; on flat maps `seen_by` for the enemy is
+  always true (its sight radius already limits it).
 
 ## Naval and air warfare (Guillaume 2026-11-29: "naval and air war to take much more space")
 

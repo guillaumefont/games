@@ -30,6 +30,7 @@ var terr := PackedByteArray()
 var ore := PackedInt32Array()
 var bmap := PackedInt32Array()
 var vis := PackedByteArray()
+var vis1 := PackedByteArray()   # what the enemy sees right now (1), on maps with raised ground: see enemy_vision()
 var H := PackedFloat32Array()  # height grid, 2 samples per tile
 var elev := PackedFloat32Array()  # extra ground height per tile (terraces, plateaus: a mission's "levels")
 var cliff := PackedByteArray()    # rock tiles that are only a level's edge: drawn as a slope, not a rock pile
@@ -484,6 +485,7 @@ func new_game(d: String, opt: Dictionary) -> void:
 	ore = PackedInt32Array(); ore.resize(MW * MH)
 	bmap = PackedInt32Array(); bmap.resize(MW * MH)
 	vis = PackedByteArray(); vis.resize(MW * MH)
+	vis1 = PackedByteArray(); vis1.resize(MW * MH); vis1.fill(1)
 	shal = PackedByteArray(); shal.resize(MW * MH)
 	brg = PackedByteArray(); brg.resize(MW * MH)
 	elevent_reset()
@@ -1381,7 +1383,7 @@ func find_target(src: Ent, rng: float) -> Ent:
 	var bld_src := src.kind == "b"
 	for o in ents:
 		if not o.alive or o.team == src.team or o.captive or hid(o): continue
-		if src.team == 0 and not visible_to_player(o): continue
+		if not seen_by(src.team, o): continue
 		if not can_hit(sd, o): continue
 		var dd := dist_to_ent(src.x, src.y, o)
 		if dd > rng: continue
@@ -1697,7 +1699,7 @@ func upd_unit(u: Ent, dt: float) -> void:
 		upd_harv(u, dt); u.moving = move_unit(u, dt); return
 	if d.heal: upd_medic(u, dt); return
 	if d.eng: upd_eng(u, dt); return
-	if u.target != null and (not u.target.alive or hid(u.target) or not can_hit(d, u.target) or (u.team == 0 and not visible_to_player(u.target) and u.order != "attack")):
+	if u.target != null and (not u.target.alive or hid(u.target) or not can_hit(d, u.target) or (not seen_by(u.team, u.target) and u.order != "attack")):
 		u.target = null
 		if u.order == "attack": u.order = "none"; u.path = []
 		if u.order == "amove" and u.dest != null: set_path(u, u.dest.x, u.dest.y)
@@ -2257,7 +2259,7 @@ func upd_bld(b: Ent, dt: float) -> void:
 	if d.needPower and low_power(b.team):
 		b.target = null; return
 	b.cd -= dt * (0.4 if low_power(b.team) else 1.0)
-	if b.target != null and (not b.target.alive or hid(b.target) or dist_to_ent(b.x, b.y, b.target) > d.range * T or (b.team == 0 and not visible_to_player(b.target)) or not has_shot(b, b.target, dt)):
+	if b.target != null and (not b.target.alive or hid(b.target) or dist_to_ent(b.x, b.y, b.target) > d.range * T or not seen_by(b.team, b.target) or not has_shot(b, b.target, dt)):
 		b.target = null
 	b.scan -= dt
 	if b.target == null and b.scan <= 0:
@@ -2407,9 +2409,10 @@ func upd_parts(dt: float) -> void:
 
 func update_vision() -> void:
 	if cine:
-		vis.fill(2)
+		vis.fill(2); vis1.fill(1)
 		for b in ents: b.seen = true
 		host.on_vision(); return
+	enemy_vision()
 	for i in vis.size():
 		if vis[i] == 2: vis[i] = 1
 	for e in ents:
@@ -2440,6 +2443,40 @@ func update_vision() -> void:
 			for x in range(b.tx, b.tx + b.w):
 				if vis[y * MW + x] == 2: b.seen = true
 	host.on_vision()
+
+## The enemy's own sight, on maps with raised ground only (on flat ground the AI's sight radius already limits it):
+## the same height rule as the player's, and a player unit that fires at the enemy shows for a moment.
+func enemy_vision() -> void:
+	if hl_max == hl_min:
+		return
+	vis1.fill(0)
+	for e in ents:
+		if not e.alive or e.team == 0: continue
+		var r: float = e.d.sight if e.kind == "u" else e.d.sight + e.w / 2.0
+		var lv := lvl_of(e)
+		if lv >= hl_max:
+			var cx: float = e.x / T; var cy: float = e.y / T; var r2 := r * r
+			for y in range(maxi(0, int(floor(cy - r))), mini(MH - 1, int(ceil(cy + r))) + 1):
+				for x in range(maxi(0, int(floor(cx - r))), mini(MW - 1, int(ceil(cx + r))) + 1):
+					var dx := x + 0.5 - cx; var dy := y + 0.5 - cy
+					if dx * dx + dy * dy <= r2: vis1[y * MW + x] = 1
+		else:
+			for i in sight_of(e, r, lv): vis1[i] = 1
+	for e in ents:
+		if not e.alive or e.team != 0 or time - e.fired_t >= SHOT_REVEAL: continue
+		if e.target == null or not is_instance_valid(e.target) or e.target.team == 0: continue
+		var tx := int(e.x / T); var ty := int(e.y / T)
+		for y in range(ty - 1, ty + 2):
+			for x in range(tx - 1, tx + 2):
+				if inb(x, y): vis1[y * MW + x] = 1
+
+## Whether a team can see (and so target) an entity. The enemy always knows where buildings stand.
+func seen_by(team: int, o: Ent) -> bool:
+	if team == 0: return visible_to_player(o)
+	if o.team != 0: return true
+	if o.kind == "u" and hid(o): return false
+	if o.kind == "b" or hl_max == hl_min or vis1.size() != MW * MH: return true
+	return vis1[t_idx(o)] == 1
 
 ## Tiles seen by a viewer below the highest ground: its own level and below, never higher ground nor what lies
 ## behind it. Cached per entity until it changes tile, sight or the levels change.

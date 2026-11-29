@@ -1384,6 +1384,20 @@ func height_tests(s) -> bool:
 	s.vis.fill(0); s.update_vision()
 	if not s.visible_to_player(foe): return _tfail("an aircraft does not see onto high ground")
 	air.alive = false; foe.alive = false; foe2.alive = false
+	# the enemy obeys the same rule: from below it cannot see or target a player unit on the cliff top
+	var hi = s.spawn_unit(0, "rifle", 62 * D.T + 16, 20 * D.T + 16)
+	var lo = s.spawn_unit(1, "rifle", 58 * D.T + 16, 20 * D.T + 16)
+	s.update_vision()
+	if s.seen_by(1, hi) or s.find_target(lo, 6 * D.T) != null: return _tfail("the enemy sees up onto the high ground")
+	if not s.seen_by(0, lo) or s.find_target(hi, 6 * D.T) != lo: return _tfail("the player's high ground does not see the enemy below")
+	hi.fired_t = s.time; hi.target = lo
+	s.update_vision()
+	if not s.seen_by(1, hi) or s.find_target(lo, 6 * D.T) != hi: return _tfail("the enemy cannot answer a shot from high ground")
+	var up2 = s.spawn_unit(1, "rifle", 64 * D.T + 16, 22 * D.T + 16)
+	hi.fired_t = -99.0
+	s.update_vision()
+	if not s.seen_by(1, hi): return _tfail("an enemy on the high ground does not share its sight")
+	for e in [hi, lo, up2]: e.alive = false
 	print("height tests ok")
 	return true
 
