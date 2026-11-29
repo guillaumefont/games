@@ -150,7 +150,12 @@ func _ready():
 		var wins := [0, 0, 0]; var n: int = maxi(1, int(OS.get_environment("AF_N")))
 		var mins: int = int(OS.get_environment("AF_MIN")) if OS.get_environment("AF_MIN") != "" else 20
 		for g in n:
-			s.new_game("normal", {"fac": fa, "enemy": fb, "seed": 1000 + g * 77})
+			if OS.get_environment("AF_MAP") == "isle":
+				# the island lab with both sides building (until the sea maps come): the second army holds the island
+				var IM := _isle_mission(fb, "normal"); IM.aiBuild = true; IM.aiProd = true; IM.aiFirst = -1; IM.credits = [3000, 3000]; IM.tech = null; IM.aiTech = null
+				D.norm_mission(IM, "lab", fa, 0)
+				s.new_game("normal", {"mission": IM})
+			else: s.new_game("normal", {"fac": fa, "enemy": fb, "seed": 1000 + g * 77})
 			for i in 20 * 60 * mins:
 				s.step(0.05)
 				if i % 20 == 0: s.ai_think(s.teams[0])
@@ -1443,12 +1448,112 @@ func naval_tests(s, h) -> bool:
 	mk.call("zeppelin", "t_bomber", {"name": "Test Bomber", "bomber": true, "spd": 3.0})
 	mk.call("hornets", "t_fighter", {"name": "Test Fighter", "aaOnly": true})
 	var bd: Dictionary = D.BLD["power"].duplicate(true); bd.sea = true; bd.type = "t_rig"; D.BLD["t_rig"] = bd
-	var ok := _naval_body(s, M) and _naval_pact(s, M) and _naval_vanguard(s, M) and _naval_choir(s, M)
+	var ok := _naval_body(s, M) and _naval_pact(s, M) and _naval_vanguard(s, M) and _naval_choir(s, M) and _naval_ai(s)
 	for k in ["t_barge", "t_deep", "t_bomber", "t_fighter"]: D.UN.erase(k)
 	D.BLD.erase("t_rig")
 	Sim.set_size(64, 64)
 	if ok: print("naval tests ok")
 	return ok
+
+## Phase 5: the enemy reads the map, lands armies over the water, raids with bombers, answers aircraft, sails its
+## fleet and builds on reefs. An island lab: the enemy holds an island off the player's coast.
+func _isle_mission(efac: String, d: String) -> Dictionary:
+	var IM := {"title": "Isle AI lab", "seed": 9104, "diff": d, "credits": [3000, 9000],
+		"map": {"size": [64, 48], "theme": "temperate", "p0": [8, 24], "e0": [53, 24], "rock": 0.95, "keepSea": true,
+			"sea": {"edge": "e", "d": 30}, "isles": [[53, 24, 9]], "reefs": [[42, 10, 2.5]], "ore": [[14, 32, 3], [56, 29, 2]]},
+		"phq": true, "ehq": "hq", "efac": efac, "tech": [], "aiTech": [], "aiBuild": false, "aiProd": false, "aiSea": true, "aiFirst": 0,
+		"goals": [{"k": "destroy_all", "label": "test"}]}
+	D.norm_mission(IM, "lab", "vanguard", 0)
+	return IM
+
+func _isle_ground(s, team: int, cx: int, cy: int, n: int) -> Array:
+	var out: Array = []
+	for r in range(1, 8):
+		for y in range(cy - r, cy + r + 1):
+			for x in range(cx - r, cx + r + 1):
+				if out.size() < n and s.walk(x, y) and s.bmap[y * Sim.MW + x] == 0 and not out.has(Vector2i(x, y)): out.append(Vector2i(x, y))
+	return out
+
+func _naval_ai(s) -> bool:
+	# map reading: a dry skirmish map is not an island; the lab is, and it has a reef
+	s.new_game("normal", {"fac": "vanguard", "seed": 3000})
+	var S0: Dictionary = s.ai_sea(1)
+	if S0.island or S0.sea > 0.6: return _tfail("a skirmish map read as a sea map (sea %.2f)" % S0.sea)
+	var IM := _isle_mission("ashen", "normal")
+	s.new_game("normal", {"mission": IM})
+	var S: Dictionary = s.ai_sea(1)
+	if not S.island or S.sea < 0.99 or S.reefs <= 0: return _tfail("the island lab not read as an island (%s, %.2f, %d reefs)" % [S.island, S.sea, S.reefs])
+	# what it builds: a transport first for a landing, then a Dredger for the reef
+	var F: Dictionary = D.FACS.ashen
+	var first := func(l: Array) -> String: return l[0] if l.size() else ""
+	var yes := func(t: String) -> bool: return true
+	if s.ai_sea_veh(1, F, first, yes) != "barge": return _tfail("no Landing Barge picked for an island fight")
+	var hq = s.find_hq(1)
+	var wt = s.shore_near(hq)
+	var bg = s.spawn_unit(1, "barge", wt.x * D.T + 16, wt.y * D.T + 16)
+	if s.ai_sea_veh(1, F, first, yes) != "dredger": return _tfail("no Dredger picked for the reef")
+	# a landing: six idle Militia on the island board the barge, it sails, and they come ashore on the player's side
+	var ms: Array = []
+	for c in _isle_ground(s, 1, hq.tx + 1, hq.ty + 4, 6): ms.append(s.spawn_unit(1, "militia", c.x * D.T + 16, c.y * D.T + 16))
+	var landed := false
+	for k in 4000:
+		s.step(0.05)
+		var n := 0
+		for m in ms:
+			if m.alive and m.abd == null and m.x < 30 * D.T: n += 1
+		if n >= 4: landed = true; break
+	if not landed: return _tfail("no landing: barge order %s, pax %d, land %s" % [bg.order, bg.pax.size(), str(s.teams[1].get("land"))])
+	print("   landing ashore after %.0f s" % s.time)
+	# a raid: an idle bomber goes for the player's power (a Vanguard Signal Mast), not its Command Yard
+	s.new_game("normal", {"mission": IM})
+	s.vis.fill(2)
+	var pw = null
+	for y in range(14, 34):
+		for x in range(12, 24):
+			if pw == null and s.can_place(0, "power", x, y, false): pw = s.add_building(0, "power", x, y)
+	var zp = s.spawn_unit(1, "zeppelin", 50 * D.T, 24 * D.T)
+	s.time = 300.0; s.ai_think(s.teams[1])
+	if zp.target != pw: return _tfail("the bomber did not raid the power plant (target %s)" % (zp.target.type if zp.target else "none"))
+	# an answer: an enemy aircraft over its island is noted, and fighters come first (Vanguard: Lance)
+	var IV := _isle_mission("vanguard", "normal")
+	s.new_game("normal", {"mission": IV})
+	hq = s.find_hq(1)
+	s.spawn_unit(0, "skyhawk", hq.x - D.T * 3, hq.y)
+	s.time = 10.0; s.ai_think(s.teams[1])
+	if s.teams[1].get("air_seen", -999.0) < 9.0: return _tfail("the AI did not notice an aircraft over its base")
+	var got := false
+	for k in 30:
+		if s.ai_sea_air(1, D.FACS.vanguard, first) == "lance": got = true; break
+	if not got: return _tfail("no fighter picked after seeing aircraft")
+	# its fleet: three idle Ironclads sail on a player building in reach of the water
+	s.new_game("normal", {"mission": IM})
+	hq = s.find_hq(1)
+	var shipsx: Array = []
+	for k in 3: shipsx.append(s.spawn_unit(1, "ironclad", (40 + k) * D.T, 30 * D.T))
+	s.vis.fill(2)
+	var cb = null
+	for y in range(10, 40):
+		for x in range(22, 34):
+			if cb == null and s.tile_ok(x, y) and s.tile_ok(x + 1, y) and s.tile_ok(x, y + 1) and s.tile_ok(x + 1, y + 1) and s.nearest_walk(x, y, x, y, 1) != null and Vector2(s.nearest_walk(x, y, x, y, 1) - Vector2i(x, y)).length() < 4: cb = s.add_building(0, "power", x, y)
+	if cb == null: return _tfail("no coastal spot for the fleet target")
+	s.time = 300.0; s.ai_think(s.teams[1])
+	if shipsx.filter(func(e): return e.order == "amove").size() < 3: return _tfail("the fleet did not sail")
+	# a Reef Garden for the Choir
+	var IC := _isle_mission("choir", "normal")
+	s.new_game("normal", {"mission": IC})
+	s.teams[1].credits = 9000
+	if s.ai_sea_build(1, D.FACS.choir, s.find_hq(1), yes) != "reefg": return _tfail("the Choir did not plan a Reef Garden")
+	# Easy: no landing and no raid
+	var IE := _isle_mission("ashen", "easy")
+	s.new_game("easy", {"mission": IE})
+	hq = s.find_hq(1)
+	wt = s.shore_near(hq)
+	bg = s.spawn_unit(1, "barge", wt.x * D.T + 16, wt.y * D.T + 16)
+	for c in _isle_ground(s, 1, hq.tx + 1, hq.ty + 4, 6): s.spawn_unit(1, "militia", c.x * D.T + 16, c.y * D.T + 16)
+	zp = s.spawn_unit(1, "zeppelin", 50 * D.T, 24 * D.T)
+	s.time = 300.0; s.ai_think(s.teams[1])
+	if bg.order != "none" or zp.target != null or s.teams[1].get("land") != null: return _tfail("Easy landed or raided")
+	return true
 
 func _naval_body(s, M: Dictionary) -> bool:
 	s.new_game("normal", {"mission": M})
