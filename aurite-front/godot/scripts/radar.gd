@@ -147,6 +147,10 @@ func _icon(c: Control, e, p: Vector2, col: Color, a: float) -> void:
 		poly = PackedVector2Array([p + Vector2(0, -s - 1), p + Vector2(s + 1, 0), p + Vector2(0, s + 1), p + Vector2(-s - 1, 0)])
 	elif e.d.air:
 		poly = PackedVector2Array([p + Vector2(0, -s - 1), p + Vector2(s + 0.5, s * 0.8), p + Vector2(-s - 0.5, s * 0.8)])
+	elif not e.d.air and int(e.d.get("mob", 0)) == 1 or e.d.get("deep", false):
+		# ships: a long pointed hull (bigger for deep hulls) so a fleet reads apart from tanks
+		var k := 1.25 if e.d.get("deep", false) else 1.0
+		poly = PackedVector2Array([p + Vector2(0, -s * 1.5 * k), p + Vector2(s * 0.8 * k, -s * 0.3), p + Vector2(s * 0.62 * k, s * 1.1 * k), p + Vector2(-s * 0.62 * k, s * 1.1 * k), p + Vector2(-s * 0.8 * k, -s * 0.3)])
 	elif e.d.get("cat", "") == "inf":
 		c.draw_circle(p, s * 0.82 + 1.0, dark)
 		c.draw_circle(p, s * 0.82, fill)

@@ -418,7 +418,7 @@ func _build_panel() -> void:
 	# building orders, then unit orders (stances for every army, then each army's own)
 	for pair in [["loop", "Loop", "loop"], ["rally", "Rally", "move"], ["upgrade", "Upgrade", "up"], ["repair", "Repair", "repair"], ["muster", "Muster", "inf"], ["sell", "Sell", "sell"],
 			["hold", "Hold", "hold"], ["nofire", "No fire", "nofire"], ["scatter", "Scatter", "scatter"], ["home", "To base", "home"],
-			["jump", "Jump", "jump"], ["strip", "Strip", "strip"], ["fuse", "Fuse", "fuse"]]:
+			["jump", "Jump", "jump"], ["strip", "Strip", "strip"], ["fuse", "Fuse", "fuse"], ["unload", "Unload", "unload"]]:
 		var k: String = pair[0]
 		var b := mkbtn("", func(): main.cmd_btn(k), 0, 46, 11, pair[2]); b.custom_minimum_size.x = (PANEL_W - 16 - 8) / 3.0
 		b.cap = String(pair[1]).to_upper(); b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -2210,6 +2210,10 @@ static func glyph(c: CanvasItem, k: String, r: Rect2, col: Color, lw := 2.0) -> 
 			c.draw_arc(P.call(0.5, 0.8), r.size.x * 0.4, PI, TAU - 0.35, 18, col, lw + 0.5, true)
 			c.draw_colored_polygon(_pts(r, [0.98, 0.66, 0.72, 0.62, 0.9, 0.42]), col)
 			c.draw_rect(Rect2(P.call(0.04, 0.82), r.size * Vector2(0.92, 0.08)), dk)
+		"unload":  # a hull with an arrow down out of it
+			c.draw_colored_polygon(_pts(r, [0.06, 0.18, 0.94, 0.18, 0.78, 0.44, 0.22, 0.44]), col)
+			c.draw_line(P.call(0.5, 0.46), P.call(0.5, 0.78), col, lw + 0.5, true)
+			c.draw_colored_polygon(_pts(r, [0.28, 0.68, 0.72, 0.68, 0.5, 0.96]), col)
 		"strip":  # pickaxe
 			c.draw_line(P.call(0.2, 0.92), P.call(0.66, 0.34), col, lw + 1.0, true)
 			c.draw_arc(P.call(0.6, 0.48), r.size.x * 0.42, -PI * 0.95, -PI * 0.2, 14, col, lw + 1.5, true)
