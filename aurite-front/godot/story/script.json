@@ -136,6 +136,25 @@
         "End: the Directorate flag goes up on the clifftop as the barges land."
        ],
        "src": ""
+      },
+      {
+       "kind": "play",
+       "label": "Field",
+       "meta": "radio during play",
+       "lines": [
+        {
+         "who": "HARROW",
+         "say": "Guns on the cliff. You only see one when it fires.",
+         "key": "i_1_16"
+        },
+        {
+         "who": "DACE",
+         "say": "Kites can lift tanks straight onto the clifftop. Your call.",
+         "key": "i_1_17"
+        }
+       ],
+       "notes": [],
+       "src": "radio during play"
       }
      ]
     },
@@ -246,6 +265,30 @@
         "End: the relay mast lights up and a line of signal glows across the fog."
        ],
        "src": ""
+      },
+      {
+       "kind": "play",
+       "label": "Field",
+       "meta": "radio during play",
+       "lines": [
+        {
+         "who": "DACE",
+         "say": "The far islands have no causeway. Land a Sea Pad.",
+         "key": "i_2_13"
+        },
+        {
+         "who": "HARROW",
+         "say": "Reefs out there. An Offshore Rig pays better than land.",
+         "key": "i_2_14"
+        },
+        {
+         "who": "HARROW",
+         "say": "Mudskippers in the reeds. Water means nothing to them.",
+         "key": "i_2_15"
+        }
+       ],
+       "notes": [],
+       "src": "radio during play"
       }
      ]
     },
@@ -367,6 +410,25 @@
         "End: Kettleford's chimneys go cold one by one."
        ],
        "src": ""
+      },
+      {
+       "kind": "play",
+       "label": "Field",
+       "meta": "radio during play",
+       "lines": [
+        {
+         "who": "HARROW",
+         "say": "The town sits high. We see their guns only when they fire.",
+         "key": "i_3_13"
+        },
+        {
+         "who": "DACE",
+         "say": "Put a Spotter Drone over the river. It sees every level.",
+         "key": "i_3_14"
+        }
+       ],
+       "notes": [],
+       "src": "radio during play"
       }
      ]
     },
@@ -511,6 +573,25 @@
         "End: transports lifting into a red sky over dead grey fields."
        ],
        "src": ""
+      },
+      {
+       "kind": "play",
+       "label": "Field",
+       "meta": "radio during play",
+       "lines": [
+        {
+         "who": "DACE",
+         "say": "The two tables have rich fields. One ramp each. Hold it.",
+         "key": "i_4_16"
+        },
+        {
+         "who": "DACE",
+         "say": "Zeppelin on the flats. Lances, guard the drills.",
+         "key": "i_4_17"
+        }
+       ],
+       "notes": [],
+       "src": "radio during play"
       }
      ]
     },
@@ -655,6 +736,25 @@
         "End: the engineers walk out; Harrow looks back at the plugged Shaft 9."
        ],
        "src": ""
+      },
+      {
+       "kind": "play",
+       "label": "Field",
+       "meta": "radio during play",
+       "lines": [
+        {
+         "who": "HARROW",
+         "say": "Watch post on the rim. If it sees us, they all know.",
+         "key": "i_5_16"
+        },
+        {
+         "who": "HARROW",
+         "say": "We've been seen. Riders coming.",
+         "key": "i_5_17"
+        }
+       ],
+       "notes": [],
+       "src": "radio during play"
       }
      ]
     },
@@ -790,6 +890,30 @@
         "End: from the third spire, a glow on the far horizon over Emberhold."
        ],
        "src": ""
+      },
+      {
+       "kind": "play",
+       "label": "Field",
+       "meta": "radio during play",
+       "lines": [
+        {
+         "who": "DACE",
+         "say": "Hold the tops, Commander, not the slopes.",
+         "key": "i_6_16"
+        },
+        {
+         "who": "DACE",
+         "say": "Guns on the north ridge. A Talon can find them.",
+         "key": "i_6_17"
+        },
+        {
+         "who": "DACE",
+         "say": "Zeppelins over the valley. Get your flak up.",
+         "key": "i_6_18"
+        }
+       ],
+       "notes": [],
+       "src": "radio during play"
       }
      ]
     },
@@ -943,6 +1067,25 @@
         "End: dropships rise through the clearing storm over the fortress."
        ],
        "src": ""
+      },
+      {
+       "kind": "play",
+       "label": "Field",
+       "meta": "radio during play",
+       "lines": [
+        {
+         "who": "HARROW",
+         "say": "Their guns sit on the rim. We go round, or we go over.",
+         "key": "i_7_16"
+        },
+        {
+         "who": "DACE",
+         "say": "Flak on the plateau. Send Lances with the Kites.",
+         "key": "i_7_17"
+        }
+       ],
+       "notes": [],
+       "src": "radio during play"
       }
      ]
     },
@@ -1107,6 +1250,30 @@
         "End: the flag on the terraces; cut to Redrock, the drill bit dropping into black, a low hum."
        ],
        "src": ""
+      },
+      {
+       "kind": "play",
+       "label": "Field",
+       "meta": "radio during play",
+       "lines": [
+        {
+         "who": "DACE",
+         "say": "Ironclads hold the Cinder. Aegis Cruisers can force it.",
+         "key": "i_8_18"
+        },
+        {
+         "who": "DACE",
+         "say": "Their guns on each terrace see the crossing. Not the sky.",
+         "key": "i_8_19"
+        },
+        {
+         "who": "DACE",
+         "say": "Zeppelins over your base. Get Lances up.",
+         "key": "i_8_20"
+        }
+       ],
+       "notes": [],
+       "src": "radio during play"
       }
      ]
     }

@@ -2328,6 +2328,7 @@ func _near(s, seen: PackedByteArray, x: float, y: float, r: float) -> bool:
 
 func route_tests(s) -> bool:
 	if not campaign_rule_tests(s): return false
+	if not iron_terrain_tests(s): return false
 	var bad: Array = []
 	for C in D.CAMPAIGNS:
 		for m in C.missions:
@@ -2429,3 +2430,42 @@ func _dump_map(s) -> void:
 			l += c
 		rows.append(l)
 	print("\n".join(rows))
+
+## Campaign I on high ground, sea and air: the far islands of I-2 take a Sea Pad, I-3's town looks down on the river,
+## I-4's raids go for the drills on Normal (not on Easy), I-5's rim watch posts see you, I-6's spires stand on hills,
+## I-8's river is held by a fleet and the enemy plays the sky.
+func iron_terrain_tests(s) -> bool:
+	s.new_game("normal", {"mission": _ep("I-2")})
+	s.unlock_region("mid")
+	var m = s.add_building(0, "sigmast", 56, 22)
+	s.calc_signal(); s.update_vision()
+	var pad := false
+	for y in range(14, 30):
+		for x in range(57, 64):
+			if s.can_place(0, "seapad", x, y, false): pad = true
+	if not pad: return _tfail("I-2: no room for a Sea Pad on the far river")
+	if s.walk(64, 22) and not s.find_path(9, 24, 70, 22).is_empty() and Vector2(s.find_path(9, 24, 70, 22)[-1]).distance_to(Vector2(70, 22)) < 2:
+		return _tfail("I-2: the far islands can be walked to")
+	s.new_game("normal", {"mission": _ep("I-3")})
+	var town: Array = s.ents.filter(func(e): return e.alive and e.team == 1 and e.tag == "town" and e.kind == "b")
+	if town.is_empty() or not town.all(func(e): return s.hl[s.t_idx(e)] == 1): return _tfail("I-3: the town is not on its terrace")
+	for lv in ["easy", "normal"]:
+		s.new_game("normal", {"mission": _ep("I-4"), "level": lv})
+		s.add_building(0, "sigmast", 12, 14)
+		s.time = 241.0; s.run_triggers()
+		var g: Array = s.ents.filter(func(e): return e.alive and e.team == 1 and e.type == "gyro")
+		if lv == "easy" and g.size(): return _tfail("I-4: a raid on Easy")
+		if lv == "normal" and (g.is_empty() or g[0].target == null): return _tfail("I-4: no gyro raid on Normal")
+	s.new_game("normal", {"mission": _ep("I-5")})
+	if s.cond({"watched": "watch"}): return _tfail("I-5: watched at the start")
+	var hp = s.ents.filter(func(e): return e.alive and e.team == 0 and e.d.hero)[0]
+	hp.x = 21 * D.T + 16; hp.y = 18 * D.T + 16
+	if not s.cond({"watched": "watch"}): return _tfail("I-5: the rim watch post does not see Harrow beside it")
+	s.new_game("normal", {"mission": _ep("I-6")})
+	for z in [[22, 26], [33, 30], [44, 18]]:
+		if s.hl[z[1] * s.MW + z[0]] != 1: return _tfail("I-6: a spire is not on a hill")
+	s.new_game("normal", {"mission": _ep("I-8")})
+	if s.ents.filter(func(e): return e.alive and e.team == 1 and e.tag == "river" and s.wet(s.t_idx(e))).size() != 2: return _tfail("I-8: the river fleet is missing")
+	if not s.sea_ai(s.mission): return _tfail("I-8: the enemy does not play the sea")
+	print("iron terrain tests ok")
+	return true
