@@ -2003,6 +2003,8 @@ func _autotest(dir: String) -> void:
 		await _sea_pact_shots(dir); get_tree().quit(); return
 	if mode == "seavan":
 		await _sea_van_shots(dir); get_tree().quit(); return
+	if mode == "seachoir":
+		await _sea_choir_shots(dir); get_tree().quit(); return
 	if mode == "story":
 		await _story_shots(dir); get_tree().quit(); return
 	if OS.get_environment("AF_CAMP") != "": camp_id = OS.get_environment("AF_CAMP")
@@ -2593,6 +2595,50 @@ func _sea_van_shots(dir: String) -> void:
 	V.cam_z = 1.2; V.center_on(kt.x, kt.y)
 	await get_tree().create_timer(0.6).timeout
 	await _shot(dir + "/5_kite_loaded.png")
+
+## AF_MODE=seachoir: the Choir at sea in the sea lab: a Reef Garden on the north reef with its Hum over the water, a
+## Leviathan and Undertows, Drowned Thralls on the sea floor, Shrike flocks and Bloats over a Pact flotilla.
+func _sea_choir_shots(dir: String) -> void:
+	var M: Dictionary = Campaign.labs().sea.duplicate(true); M.tech = null
+	D.norm_mission(M, "lab", "choir", 0)
+	play({"mission": M, "level": "normal", "fac": "choir"})
+	tut.set_mode("off"); seed(6)
+	S.teams[0].credits = 50000
+	for i in S.vis.size(): S.vis[i] = 2
+	S.add_building(0, "hq", 12, 20).born = -9.0
+	S.add_building(0, "garden", 16, 28).born = -9.0
+	var rg: Ent = null
+	for y in range(8, 16):
+		for x in range(38, 46):
+			if rg == null and S.can_place(0, "reefg", x, y, false): rg = S.add_building(0, "reefg", x, y)
+	if rg: rg.born = -9.0
+	var wet_at := func(x0: int, y0: int, m: int) -> Vector2:
+		var w = S.nearest_walk(x0, y0, x0, y0, m)
+		return Vector2(w.x * T + 16, w.y * T + 16) if w != null else Vector2(x0 * T, y0 * T)
+	var put := func(t: String, at: Vector2, ang: float, team := 0) -> Ent:
+		var u := S.spawn_unit(team, t, at.x, at.y); u.ang = ang; u.tang = ang; return u
+	put.call("leviathan", wet_at.call(44, 20, 3), 0.3)
+	for k in 2: put.call("undertow", wet_at.call(40 + k * 3, 26, 1), 0.0)
+	for k in 3: put.call("thrall", wet_at.call(36 + k * 2, 30 + k % 2, 3), 0.0).fired_t = -10.0
+	put.call("thrall", wet_at.call(37, 33, 3), 0.0).fired_t = 1e9   # one surfacing to strike
+	for k in 2: put.call("shrike", Vector2((46 + k * 2) * T, (28 + k) * T), 0.4)
+	put.call("bloat", Vector2(50 * T, 33 * T), 0.6)
+	put.call("ironclad", wet_at.call(52, 34, 1), PI, 1); put.call("flakb", wet_at.call(55, 31, 1), PI, 1)
+	for k in 20: S.step(0.05)
+	S.update_vision(); V.upd_fog()
+	V.cam_z = 0.6; V.center_on(44 * T, 24 * T)
+	await get_tree().create_timer(1.2).timeout
+	await _shot(dir + "/1_choir_sea_wide.png")
+	if rg:
+		V.cam_z = 1.2; V.center_on(rg.x, rg.y + T * 2)
+		await get_tree().create_timer(0.8).timeout
+		await _shot(dir + "/2_reef_garden_leviathan.png")
+	V.cam_z = 1.2; V.center_on(38 * T, 30 * T)
+	await get_tree().create_timer(0.8).timeout
+	await _shot(dir + "/3_drowned_thralls.png")
+	V.cam_z = 1.1; V.center_on(50 * T, 31 * T)
+	await get_tree().create_timer(0.6).timeout
+	await _shot(dir + "/4_shrikes_bloat.png")
 
 ## AF_MODE=battle: two armies meet in the open; shots a few moments apart show muzzle flashes, smoke, fire and wrecks.
 func _battle_shots(dir: String) -> void:

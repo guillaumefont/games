@@ -1013,6 +1013,26 @@ static func unit_model(type: String, team: int, fac: String, lv := 1) -> Node3D:
 			for z in [-.09, .09]: B.box(M.dark, .42, .02, .02, 0, -.16, z, body)
 			B.box(M.dark, .06, .12, .06, 0, .12, 0, body)
 			B.rotor(body, "rot", 0, .19, 0, .95); B.flash_mesh(body, .12, -.05, .24, .08)
+		# ---- naval and air, phase 4: the Choir's sea and sky
+		"leviathan":
+			# Leviathan: a crystal-backed whale that was once a ship's crew, its maw glowing green, seams of glass along its flanks
+			for k in 6:
+				var sx: float = .3 - abs(k - 1.5) * .045
+				B.ico(tm.dk if k % 2 else M.stone2, 1, .7 - k * .3, .1, 0, body, Vector3(sx + .05, sx * .55, sx * .9))
+			B.ico(M.glowG, 1, .9, .1, 0, body, Vector3(.06, .05, .12)); B.box(M.bone, .14, .02, .2, .86, .02, 0, body)
+			B.cluster(body, .2, .25, 0, 7, .6, 5); B.cluster(body, -.3, .22, .06, 5, .45, 9); B.cluster(body, -.75, .15, -.05, 3, .3, 2)
+			B.box(M.stone2, .14, .03, .42, -.95, .1, 0, body); B.box(tm.dk, .1, .02, .3, -.86, .11, 0, body)
+			B.flash_mesh(body, 1.0, .1, 0, .15, M.glowG)
+		"shrike":
+			# Shrike: once a gull, now glass: swept crystal wings and a glowing throat
+			B.ico(M.stone2, 1, 0, 0, 0, body, Vector3(.1, .04, .04)); B.gem(M.glowG, .03, .03, .03, .1, 0, 0, body)
+			for z in [-1, 1]: B.gem(M.cryst, .08, .02, .2, -.02, .02, z * .12, body, Vector3(0, z * .5, 0))
+			B.gem(M.crystD, .08, .02, .05, -.12, 0, 0, body)
+		"bloat":
+			# Bloat: a drifting bladder of crystal milk, spikes on top, tendrils hanging under it
+			B.ico(M.bone, 1, 0, .2, 0, body, Vector3(.28, .24, .28)); B.ico(M.glowG, 1, 0, .2, 0, body, Vector3(.2, .25, .2))
+			B.cluster(body, 0, .38, 0, 5, .25, 7)
+			for k in 5: B.box(M.stone2, .02, .3, .02, cos(k * 1.26) * .14, -.08, sin(k * 1.26) * .14, body, Vector3(sin(k) * .2, 0, cos(k) * .2))
 		# ---- naval and air, phase 3: the Vanguard's fleet and jets
 		"aegis":
 			# Aegis Cruiser: a long white hull, a stepped bridge, two rail turrets, point lasers and a shield mast
@@ -1102,7 +1122,7 @@ static func unit_model(type: String, team: int, fac: String, lv := 1) -> Node3D:
 				B.cyl(M.ashM2, .03, .03, .05, 6, xz[0], .02, xz[1], body)
 				B.rotor(body, "rot%d" % i, xz[0], .05, xz[1], .18, tm.dk); i += 1
 			B.box(M.dark, .14, .025, .025, .1, -.08, 0, body); B.flash_mesh(body, .2, -.08, 0, .06)
-	if type == "dread" or type == "aegis": body.scale *= 1.5   # a capital ship towers over the river boats
+	if type == "dread" or type == "aegis" or type == "leviathan": body.scale *= 1.5   # a capital ship towers over the river boats
 	elif type in ["barge", "dredger", "hauler", "manta"]: body.scale *= 1.2
 	# selection ring
 	var r: float = D.UN[type].r / 32.0 * 1.45
@@ -1348,6 +1368,12 @@ static func bld_model(type: String, team: int, fac: String, lv := 1) -> Node3D:
 			B.box(M.white, .12, .015, .7, -.22, .245, 0, body); B.box(M.white, .12, .015, .7, .22, .245, 0, body); B.box(M.white, .44, .015, .12, 0, .245, 0, body)
 			for k in 8: B.ico(M.cyan, .045, cos(k * PI / 4) * 1.25, .27, sin(k * PI / 4) * 1.25, body)
 			B.box(M.white, .1, .7, .1, 1.2, .55, -1.2, body); B.box(P.metal2, .7, .06, .08, .9, .9, -1.2, body)
+		"reefg":
+			# Reef Garden: a ring of crystal grown up out of the sea on a living reef, humming green
+			B.cyl(M.stone2, .6, .7, .2, 9, 0, 0, 0, body); B.cyl(M.moss, .5, .6, .06, 9, 0, .12, 0, body)
+			B.cluster(body, 0, .14, 0, 9, 1.1, 21); B.cluster(body, .4, .12, .3, 4, .5, 3); B.cluster(body, -.4, .12, -.2, 4, .6, 8)
+			var hrt := B.solo("heart", body, 0, .4, 0); B.ico(M.glowG, .14, 0, 0, 0, hrt)
+			body.scale = Vector3(1.4, 1.4, 1.4)
 		"pontoon":
 			# Pontoon Bridge: a timber deck on a row of iron floats, rope rails, a red marker post
 			for x in [-.6, 0, .6]: B.cyl(M.iron, .17, .17, 1.8, 8, x, -.02, 0, body, Vector3(PI / 2, 0, 0))
