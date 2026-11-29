@@ -528,3 +528,12 @@ Rule changes from the memo, all tuned in `scripts/data.gd` (`COLONY`, `SURPLUS`,
   mission win test (`AF_ONLY=missions` path) knows how to complete them. `iron_tests()` (`AF_ONLY=iron`) plays each
   rebuilt episode through its goals and checks its voiced lines, regions and checkpoints.
 - Tutorial: Campaign I opens on the `controls_v` lesson (Harrow and her Rangers); Embers keeps its base lesson.
+- The eight episodes: I-1 Landfall (bunker, then a base and the clifftop guns), I-2 The Long Signal (Signal island by
+  island, relay capture), I-3 Kettleford (cut the Furnaces on the spur and the town's Arc Pylons go dark), I-4 Glass
+  Flats (12,000 aurite; the silent drill at 8,000; every raider at dusk), I-5 Redrock (rims, freeing the engineers, the
+  Shaft 9 archive, the walk out), I-6 Three Spires (hold all three; Vey and the Furnace), I-7 Ironpine (plateau or
+  pylon line, the yards, Vey's tunnels, the cliffs fall and the storm grounds dropships), I-8 Emberhold (the river, the
+  first terrace, the Rift Engine, the ending). Lines after the last goal run on triggers and a final `flag` goal wins,
+  so the ending is heard before the debrief. Conditions added for them: `{"mined": n}`, `{"dry": true}`.
+- `AF_ONLY=win AF_CAMP=vanguard` runs only the mission win check for one campaign. `iron_tests` also checks that every
+  `line` a mission speaks exists and that every act, twist and ending line of its episode is spoken somewhere.

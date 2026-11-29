@@ -3125,7 +3125,8 @@ var checkpoint := {}           # the last act break saved (snapshot()); restore_
 ## trigger fires once. Conditions (cond): {"t": s} · {"after": [trigger id, s]} · {"goal": n} (goal n is done) ·
 ## {"enter": [x, y, r], "who"?: "any" | "hero" | tag} · {"count": {"team", "types"? | "tag"?, "le"? | "ge"?}} ·
 ## {"dead": tag} (every unit and building with that tag) · {"seen": tag} · {"spotted": light tag, "r"?} ·
-## {"flag": name} · {"region": id} (open) · {"spare": n} (the player's spare power) · {"all": [..]} · {"any": [..]} ·
+## {"flag": name} · {"region": id} (open) · {"spare": n} (the player's spare power) · {"mined": n} (aurite the player
+## has mined) · {"dry": true} (one of the player's Deep Drills has pumped its field dry) · {"all": [..]} · {"any": [..]} ·
 ## {"not": cond}.
 ## Actions (act): {"say", "who"?} · {"spawn": [groups]} · {"unlock": region id} · {"terrain": patch name in
 ## mission.patches, or a patch} · {"wake": tag, "to": "guard" | "hunt"} · {"ai": {"aiBuild"?, "aiProd"?}} ·
@@ -3164,6 +3165,8 @@ func cond(c: Dictionary) -> bool:
 	if c.has("seen"): return ents.any(func(e): return e.alive and e.tag == c.seen and visible_to_player(e))
 	if c.has("spotted"): return spotted(c.spotted, c.get("r", 3.0))
 	if c.has("spare"): return spare_power(0) >= c.spare
+	if c.has("mined"): return stats.mined >= c.mined
+	if c.has("dry"): return ents.any(func(e): return e.alive and e.team == 0 and e.kind == "b" and e.dry)
 	if c.has("k"):   # a goal used as a condition (inside an "any" goal)
 		match c.k:
 			"kill": return goal_targets(c).is_empty()
