@@ -37,6 +37,7 @@ var cliff := PackedByteArray()    # rock tiles that are only a level's edge: dra
 var hl := PackedInt32Array()      # ground level of each tile (0 the plain, 1 a terrace...): see calc_levels()
 var hl_min := 0
 var hl_max := 0
+var hg_tip := false              # the high-ground hint was shown this match
 var hl_ver := 0                   # bumped when the levels change: cached sight lists are rebuilt
 var lock := PackedByteArray()     # regions not open yet: region number + 1 on each locked tile, 0 open
 var regions: Array = []           # a mission's regions: {id, open, tiles}; see unlock_region()
@@ -507,6 +508,7 @@ func new_game(d: String, opt: Dictionary) -> void:
 	bmap = PackedInt32Array(); bmap.resize(MW * MH)
 	vis = PackedByteArray(); vis.resize(MW * MH)
 	vis1 = PackedByteArray(); vis1.resize(MW * MH); vis1.fill(1)
+	hg_tip = false
 	shal = PackedByteArray(); shal.resize(MW * MH)
 	brg = PackedByteArray(); brg.resize(MW * MH)
 	elevent_reset()
@@ -1534,6 +1536,10 @@ func ballistic_apex(p: Dictionary) -> float:
 
 func damage(t: Ent, dmg: float, w: String, src) -> void:
 	if not t.alive or t.captive or t.abd != null or (t.under and t.reveal_t < time): return
+	# the first time the player is shot from higher ground, say how to answer
+	if not hg_tip and t.team == 0 and src != null and src.team != 0 and src.kind == "u" and hl.size() == MW * MH and lvl_of(src) > lvl_of(t) and lvl_of(src) < 999:
+		hg_tip = true
+		if host and host.has_method("toast"): host.toast("Fire from the high ground. Climb a ramp, or send aircraft to see up there.", "warn")
 	var arm: String = "bld" if t.kind == "b" else t.d.armor
 	var m: float = D.MOD[w][arm]
 	if w == "bullet" and t.kind == "u": m *= 1.0 - t.d.tough   # Rivet Brutes shrug off rifle fire
@@ -2510,11 +2516,20 @@ func sight_of(e: Ent, r: float, lv: int) -> PackedInt32Array:
 	if e.sight_key == key: return e.sight_tiles
 	var out := PackedInt32Array()
 	var cx: float = tx + 0.5; var cy: float = ty + 0.5; var r2 := r * r
-	for y in range(maxi(0, int(floor(cy - r))), mini(MH - 1, int(ceil(cy + r))) + 1):
-		for x in range(maxi(0, int(floor(cx - r))), mini(MW - 1, int(ceil(cx + r))) + 1):
+	var y0 := maxi(0, int(floor(cy - r))); var y1 := mini(MH - 1, int(ceil(cy + r)))
+	var x0 := maxi(0, int(floor(cx - r))); var x1 := mini(MW - 1, int(ceil(cx + r)))
+	# no higher ground in reach (most of a big map): the plain circle, no rays
+	var higher := false
+	for y in range(y0, y1 + 1):
+		for x in range(x0, x1 + 1):
+			if hl[y * MW + x] > lv: higher = true; break
+		if higher: break
+	for y in range(y0, y1 + 1):
+		for x in range(x0, x1 + 1):
 			var dx := x + 0.5 - cx; var dy := y + 0.5 - cy
 			if dx * dx + dy * dy > r2: continue
 			var i := y * MW + x
+			if not higher: out.append(i); continue
 			if hl[i] > lv: continue
 			# higher ground on the way hides what is behind it
 			var n := int(ceil(maxf(absf(dx), absf(dy)) * 2.0))
