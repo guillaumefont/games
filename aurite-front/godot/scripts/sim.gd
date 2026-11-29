@@ -586,6 +586,12 @@ func prebuild(team: int, list: Array) -> void:
 		if sp != null:
 			var b := add_building(team, t, sp.x, sp.y)
 			b.born = -9.0
+		elif t == "burrow":
+			# the AI keeps Burrows for the front, so a prefab Burrow goes beside the base, each one further round
+			var k := count(team, "burrow")
+			var a := 0.8 + k * 2.1
+			var b = place_near(team, t, int(hq.tx + hq.w / 2.0 + cos(a) * 6), int(hq.ty + hq.h / 2.0 + sin(a) * 6))
+			if b != null: b.born = -9.0
 		if team == 0: update_vision()
 
 func squad(team: int, list: Array, cx: int, cy: int) -> Array:
@@ -1491,6 +1497,7 @@ func kill(e: Ent) -> void:
 	elif e.tag == "vip" and e.team == 0:
 		host.toast(e.d.name + " lost", "warn")
 	if e.team == 0: stats.lost += 1
+	if e.team == 0 and e.kind == "b": flags["fell_" + e.type] = time   # {"flag": "fell_garden"}: one of the player's Gardens fell
 	if e.team == 0 and e.kind == "b": radio_cue("bld_lost"); host.say("bld_lost", e.x, e.y)
 	else: stats.killed += 1
 	if e.kind == "b":
@@ -3136,12 +3143,15 @@ var checkpoint := {}           # the last act break saved (snapshot()); restore_
 ## {"enter": [x, y, r], "who"?: "any" | "hero" | tag} · {"count": {"team", "types"? | "tag"?, "le"? | "ge"?}} ·
 ## {"dead": tag} (every unit and building with that tag) · {"seen": tag} · {"spotted": light tag, "r"?} ·
 ## {"flag": name} · {"region": id} (open) · {"spare": n} (the player's spare power) · {"mined": n} (aurite the player
-## has mined) · {"dry": true} (one of the player's Deep Drills has pumped its field dry) · {"all": [..]} · {"any": [..]} ·
-## {"not": cond}.
+## has mined) · {"dry": true} (one of the player's Deep Drills has pumped its field dry) · {"dorm": true} (one of the
+## player's Gardens sleeps: its field is gone) · {"flag": "fell_<type>"} is set when a player building of that type
+## falls · {"all": [..]} · {"any": [..]} · {"not": cond}.
 ## Actions (act): {"say", "who"?} · {"spawn": [groups]} · {"unlock": region id} · {"terrain": patch name in
 ## mission.patches, or a patch} · {"wake": tag, "to": "guard" | "hunt"} · {"ai": {"aiBuild"?, "aiProd"?}} ·
 ## {"credits": n} · {"tech": [types]} · {"wreck": [[type, x, y], ...]} · {"flag": name} · {"scene": cutscene id} · {"checkpoint": act name} ·
-## {"air": false | true} (dropships grounded or flying) · {"win": true} · {"lose": reason} · {"goal": "next"}.
+## {"air": false | true} (dropships grounded or flying) · {"strike": [[x, y], ...], "kind"?: "skyfall"} (enemy
+## superweapon strikes on those tiles, III-5) · {"grey": true} (every field on the map dies and the player's army
+## stands still: III-8's ending) · {"win": true} · {"lose": reason} · {"goal": "next"}.
 func run_triggers() -> void:
 	for tr in mission.get("triggers", []):
 		var id: String = tr.id
@@ -3177,6 +3187,7 @@ func cond(c: Dictionary) -> bool:
 	if c.has("spare"): return spare_power(0) >= c.spare
 	if c.has("mined"): return stats.mined >= c.mined
 	if c.has("dry"): return ents.any(func(e): return e.alive and e.team == 0 and e.kind == "b" and e.dry)
+	if c.has("dorm"): return ents.any(func(e): return e.alive and e.team == 0 and e.kind == "b" and e.d.grow and e.dorm)
 	if c.has("k"):   # a goal used as a condition (inside an "any" goal)
 		match c.k:
 			"kill": return goal_targets(c).is_empty()
@@ -3209,6 +3220,11 @@ func act(a: Dictionary) -> void:
 				if b != null and b.alive: send_dropship(teams[hd[0]], hd[1], b)
 			held_drops = []
 		else: flags["grounded"] = time
+	for p in a.get("strike", []):
+		strikes.append({"x": p[0] * T + 16.0, "y": p[1] * T + 16.0, "t": 0.0, "kind": a.get("kind", "skyfall"), "team": 1, "hit": 0, "done": false})
+		ping = {"x": p[0] * T + 16.0, "y": p[1] * T + 16.0, "t": time}
+	if a.has("strike"): host.sfx("siren"); host.say("sw_enemy_launch")
+	if a.get("grey", false): go_grey()
 	if a.has("scene") and host.has_method("play_scene"): host.play_scene(a.scene)
 	if a.has("checkpoint"): save_checkpoint(a.checkpoint)
 	if a.get("goal", "") == "next" and goal() != null: goal_done(goal())
@@ -3366,6 +3382,16 @@ func well_kill(b: Ent) -> void:
 			if not inb(tx, ty) or Vector2(tx + 0.5 - cx, ty + 0.5 - cy).length() > R: continue
 			var i := ty * MW + tx
 			if ore0[i] > 0 or ore[i] > 0: ore[i] = 0; vit[i] = 0; ore0[i] = 0
+	if host: host.on_world_changed()
+
+## III-8's ending: the song runs up every seam and the whole valley goes grey. Every field dies for good, the
+## Gardens fall dormant and the player's forms stop where they stand.
+func go_grey() -> void:
+	for i in MW * MH:
+		if ore0[i] > 0 or ore[i] > 0: ore[i] = 0; vit[i] = 0; ore0[i] = 0
+	for e in ents:
+		if e.alive and e.team == 0 and e.kind == "u": e.path = []; e.order = "none"; e.target = null
+	flags["grey"] = time
 	if host: host.on_world_changed()
 
 ## Power made beyond what is used (the Pact's surplus).

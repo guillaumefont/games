@@ -16,7 +16,7 @@ extends RefCounted
 ##           {"boom": [x, y], "s": size}, {"sfx": name}
 ## Keep lines short (one line on a phone, about 60 characters) and few: the player reads them in the letterbox.
 
-const WHO := {"vey": "Kestrel Vey", "dace": "Marshal Dace", "harrow": "Ilse Harrow"}
+const WHO := {"vey": "Kestrel Vey", "dace": "Marshal Dace", "harrow": "Ilse Harrow", "cantor": "The Cantor"}
 
 static var _all := {}
 
@@ -73,6 +73,29 @@ static func _scenes() -> Dictionary:
 				{"d": 5.5, "cam": [33, 19, 12, -40, 26], "to": [33, 18, 15, -10, 32],
 				 "say": ["vey", "Light the fire, then hold until the militia comes."]},
 				{"d": 2.5, "cam": [33, 18, 15, -10, 32], "to": [9, 53, 19, 0, 54]},
+			]},
+
+		# ---------------- Campaign III opening (III-1 First Song): the crater at night, something moves at the seam
+		"choir_open": {"camp": "choir", "map": 0, "bare": true,
+			"cast": [
+				{"id": "smoke", "team": 1, "b": ["power"], "at": [40, 25]},
+				{"id": "post", "team": 1, "b": ["uplink", "turret"], "at": [53, 10]},
+				{"id": "guard", "team": 1, "u": [["rifle", 3]], "at": [41, 27]},
+				{"id": "seam", "team": 0, "u": [["thrall", 6]], "at": [33, 38]},
+				{"id": "cantor", "team": 0, "u": [["cantor", 1]], "at": [31, 39]}],
+			"shots": [
+				{"d": 7.0, "cam": [32, 36, 34, 0, 52], "to": [32, 36, 28, 15, 46],
+				 "title": ["Campaign III  ·  The Hollow Song", "The Hollow Song", ""], "place": "The Redrock crater · the night of the blast",
+				 "do": [{"t": 1.0, "boom": [40, 22], "s": 1.4}, {"t": 2.4, "boom": [26, 26], "s": 1.0}, {"t": 0.5, "sfx": "bigboom"}]},
+				{"d": 6.5, "cam": [33, 38, 9, 20, 18], "to": [32, 38, 7, -10, 14],
+				 "say": ["cantor", "We heard the charges again. This time the roof opened."]},
+				{"d": 6.0, "follow": "cantor", "cam": [0, 0, 8, 160, 20], "to": [0, 0, 10, 190, 24],
+				 "say": ["cantor", "We are few. We are hungry."],
+				 "do": [{"t": 2.0, "move": "seam", "to": [32, 32]}, {"t": 2.2, "move": "cantor", "to": [32, 31]}]},
+				{"d": 6.5, "cam": [50, 14, 14, -30, 24], "to": [52, 11, 12, -10, 20],
+				 "say": ["cantor", "Up there. The ones who lit the fire."]},
+				{"d": 6.5, "cam": [32, 36, 22, 0, 40], "to": [32, 34, 40, 10, 60],
+				 "title": ["The Hollow Song", "Something is singing", ""]},
 			]},
 
 		# ---------------- Campaign I opening (I-1 Landfall): the fleet off Gull Strand, Harrow wades ashore
