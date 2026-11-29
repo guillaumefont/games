@@ -4,6 +4,7 @@ extends Node
 const T := 32
 const Cutscenes := preload("res://scripts/cutscenes.gd")  # no class_name: an installed shell would not know a new global class
 const CutscenePlayer := preload("res://scripts/cutscene.gd")
+const Broadcast := preload("res://scripts/broadcast.gd")   # news broadcasts and briefings (story overhaul phase 4)
 const Tutor := preload("res://scripts/tutorial.gd")   # in-campaign tutorial: unit cards, lessons, drills
 const Squads := preload("res://scripts/squads.gd")  # squads on the bottom strip
 const GFX := preload("res://scripts/gfx.gd")    # graphics level: Low, Medium, High
@@ -33,6 +34,7 @@ var camp_id := "ashen"
 var icons_for := ""
 var headless := false
 var cut: CutscenePlayer
+var bc: Broadcast
 var tut: Tutor
 ## One finger on open ground drags the map (Guillaume's pick, 2026-11-14). A drag that starts on one of your units is
 ## a swipe: every unit the finger passes over is picked (`paint`, Guillaume 2026-11-28: picking part of the army was
@@ -72,6 +74,7 @@ func _ready() -> void:
 	A = GameAudio.new(); add_child(A)
 	A.voice_on = _load_prefs().get("voice", true); U.btn.voice.text = voice_label()
 	cut = CutscenePlayer.new(); cut.main = self; layer.add_child(cut); cut.build(U, V)
+	bc = Broadcast.new(); bc.main = self; layer.add_child(bc); bc.build(U)
 	tut = Tutor.new(); tut.main = self; add_child(tut); tut.build()
 	U.btn.gfx.text = gfx_label()
 	U.set_panel(_load_prefs().get("panel", true))
@@ -415,10 +418,21 @@ func retry_checkpoint() -> void:
 	paused = false; A.set_paused(false); A.music_start()
 	toast("Back to the checkpoint: " + str(S.checkpoint.get("@act", "")), "gold")
 
-## A mission trigger asks for a cutscene mid-mission. Played as an in-engine scene when one exists; the battle
-## waits under it (phase 4 brings act-break scenes; until then the line is skipped).
-func play_scene(_id: String) -> void:
-	pass
+## A mission trigger asks for a scene mid-mission ({"scene": id}). A "live" scene plays over the battle: the sim
+## holds its AI, triggers and goals (S.hold), the player watches, then the camera and the HUD come back.
+func play_scene(id: String) -> void:
+	if headless or not Cutscenes.has(id) or cut.active or bc.active: return
+	var sc := Cutscenes.scene(id)
+	if not sc.get("live", false): return
+	var back := [V.cam_x, V.cam_y, V.cam_z]
+	placing = null; amove = false; sw_aim = false; jump_aim = false; gest = null; ptrs.clear()
+	U.hud.visible = false; U.panel.visible = false
+	S.hold = true
+	cut.start(sc, Cutscenes.setup(S, sc), func():
+		S.hold = false
+		V.cam_x = back[0]; V.cam_y = back[1]; V.cam_z = back[2]; V.clamp_cam()
+		U.hud.visible = true; U.panel.visible = true; V.panel_px = U.panel_px()
+		ctx_key = ""; refresh_panel(true))
 
 ## A region opened (Sim.unlock_region): the fog lifts there at once.
 func on_region(_id: String) -> void:
@@ -1808,6 +1822,8 @@ func _autotest(dir: String) -> void:
 		await _voice_demo(dir); get_tree().quit(); return
 	if mode == "terrain":
 		await _terrain_shots(dir); get_tree().quit(); return
+	if mode == "story":
+		await _story_shots(dir); get_tree().quit(); return
 	if OS.get_environment("AF_CAMP") != "": camp_id = OS.get_environment("AF_CAMP")
 	if mode.begins_with("m"):
 		open_brief(int(mode.substr(1)))
@@ -2071,6 +2087,22 @@ func _cine_shots(dir: String) -> void:
 	await get_tree().create_timer(1.0).timeout
 	await _shot(dir + "/after_skip.png")
 	print("CINE game running=", not paused, " mission=", S.mission.title if S.mission else "")
+
+## AF_MODE=story: an episode's news and briefing (AF_EP=I-1,II-1 ...), one shot halfway through each line. With
+## --write-movie it records the whole reel with its voices.
+func _story_shots(dir: String) -> void:
+	var eps: Array = Array(OS.get_environment("AF_EP").split(",", false)) if OS.get_environment("AF_EP") != "" else ["I-1"]
+	U.show_overlay(""); U.hud.visible = false; U.panel.visible = false
+	for ep in eps:
+		var done := [false]
+		bc.play(ep, func(): done[0] = true)
+		var last := -1
+		while bc.active:
+			await get_tree().process_frame
+			if bc.li != last and bc.lt >= bc.line_len * 0.5:
+				last = bc.li
+				await _shot(dir + "/%s_%02d.png" % [ep, bc.li + 1])
+		print("STORY ", ep, " lines=", bc.lines.size(), " done=", done[0])
 
 ## AF_MODE=reset: a save with chapter III open, then the reset button (armed, then done) and the start screen after it.
 func _reset_shots(dir: String) -> void:

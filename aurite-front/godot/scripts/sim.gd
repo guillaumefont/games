@@ -75,6 +75,7 @@ var m_t := 1.0
 var end_why := ""
 var lvl := "normal"            # campaign difficulty (D.LEVELS)
 var cine := false              # a cutscene runs on this sim: no AI, no goals or win checks, the whole map in view
+var hold := false              # an act-break scene plays over the live battle: no AI, triggers, goals or win checks
 ## Tutorial hooks (scripts/tutorial.gd): tut_cb(kind, a, b) hears kills, heals, units trained, upgrades and launches.
 var tut_cb := Callable()
 var last_hurt := -99.0         # when one of the player's things last took damage (tutorial cards wait for calm)
@@ -410,7 +411,7 @@ func nearest_open(tx: int, ty: int, m := 0):
 func new_game(d: String, opt: Dictionary) -> void:
 	var M = opt.get("mission", null)
 	mission = M
-	cine = opt.get("cine", false)
+	cine = opt.get("cine", false); hold = false
 	ai_dry = {}; ai_aim = {}; risers = []; hums = [[], []]
 	lvl = opt.get("level", "normal") if M else "normal"
 	diff = (D.DIFF_ORDER[clampi(D.DIFF_ORDER.find(M.diff) + D.LEVELS[lvl].shift, 0, D.DIFF_ORDER.size() - 1)]) if M else d
@@ -3414,7 +3415,7 @@ func step(dt: float) -> void:
 	if vis_t <= 0: vis_t = 0.2; update_vision(); upd_sense(); calc_hum()
 	if risers.size(): upd_risers()
 	ai_t -= dt
-	if ai_t <= 0 and not cine:
+	if ai_t <= 0 and not cine and not hold:
 		ai_t = 1.0; ai_think(teams[1]); mission_tick(); check_end()
 	upd_strikes(dt); combat = max(0.0, combat - dt * 0.05)
 	var any_dead := false

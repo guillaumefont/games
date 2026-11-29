@@ -6,6 +6,9 @@ extends RefCounted
 ## mission intro. Map positions are tiles, like campaign.gd.
 ##
 ##   cast:  [{"id", "team", "u": [[type, n]], "at": [x, y]}  or  {"id", "team", "b": [types], "at"}]  ("go": [x, y] sets off at once)
+##          or {"id", "tag": name}: the living units and buildings of the battle with that mission tag (act-break scenes)
+##   "live": true plays the scene over the battle being fought (main.play_scene, asked by a mission trigger's
+##          {"scene": id}): no new map, the cast comes from tags, the camera returns where it was afterwards.
 ##   shots: {"d": seconds, "cam": [x, y, dist, yaw°, pitch°], "to": [... end of the move], "follow": cast id,
 ##           "say": [who, line], "title": [eyebrow, title, line], "place": "where · when", "do": [action, ...]}
 ##   yaw 0 looks north from the south; 90 looks west from the east. A shot without "cam" starts where the last one ended.
@@ -108,11 +111,13 @@ static func setup(S: Sim, sc: Dictionary) -> Dictionary:
 
 static func spawn(S: Sim, cast: Dictionary, c: Dictionary) -> void:
 	var got: Array = cast.get(c.id, [])
+	if c.has("tag"):
+		got.append_array(S.ents.filter(func(e): return e.alive and e.tag == c.tag))
 	for t in c.get("b", []):
 		var b := S.place_near(c.team, t, c.at[0], c.at[1])
 		if b != null:
 			b.born = -9.0; got.append(b)
-	if c.has("u"): got.append_array(S.squad(c.team, c.u, c.at[0], c.at[1]))
+	if c.has("u") and c.has("at"): got.append_array(S.squad(c.team, c.u, c.at[0], c.at[1]))
 	cast[c.id] = got
 	if c.has("go"): act(S, cast, {"move": c.id, "to": c.go})
 
