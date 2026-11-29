@@ -376,9 +376,10 @@ const MISSIONS := {
 			{"text": "Run two Deep Drills at once", "check": {"have": "drill", "n": 2}},
 			{"text": "Fly in a Warden Tank", "check": {"ev": "made", "type": "tank"}}]},
 		{"drills": [
-			{"text": "Raise a Shield Dome", "check": {"ev": "made", "type": "dome"}},
-			{"text": "Upgrade a Signal Mast", "check": {"ev": "upgrade", "type": "sigmast"}}]},
+			{"text": "Make a kill with a Jump Trooper", "check": {"ev": "kill", "by": "jump"}, "ptr": "jump"}]},
 		{"drills": [
+			{"text": "Raise a Shield Dome", "check": {"ev": "made", "type": "dome"}},
+			{"text": "Upgrade a Signal Mast", "check": {"ev": "upgrade", "type": "sigmast"}},
 			{"text": "Kill with a Railtank", "check": {"ev": "kill", "by": "railtank"}}]},
 		{"drills": [
 			{"text": "Find Kestrel Vey with a Spotter Drone", "check": {"spot": "vey", "by": "spotter"}}]},

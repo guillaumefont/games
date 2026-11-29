@@ -67,6 +67,14 @@ func solve(s, h) -> bool:
 			"own":
 				for e in s.goal_targets(g, -1).slice(0, g.get("n", 1)): e.team = 0
 			"flag": s.flags[g.tag] = s.time
+			"any":   # meet the last route (the first is often a reach the next steps cannot fake)
+				var sub: Dictionary = g.of[g.of.size() - 1]
+				match sub.k:
+					"kill":
+						for e in s.goal_targets(sub): s.kill(e)
+					"reach":
+						var u = s.ents.filter(func(e): return e.alive and e.team == 0 and e.kind == "u" and not e.captive)[0]
+						u.x = sub.at[0] * D.T + 16; u.y = sub.at[1] * D.T + 16; u.path = []
 		for i in 30:
 			s.step(0.05)
 			if s.over or s.gi != g0: break
@@ -78,6 +86,16 @@ func solve(s, h) -> bool:
 func _ready():
 	var t0 = Time.get_ticks_msec()
 	var s = Sim.new(); var h = Host.new(); s.host = h
+	if OS.get_environment("AF_ONLY") == "win":   # AF_CAMP=vanguard: the win check of one campaign's missions
+		for C in D.CAMPAIGNS:
+			if OS.get_environment("AF_CAMP") != "" and C.id != OS.get_environment("AF_CAMP"): continue
+			for m in C.missions:
+				h.log.clear()
+				s.new_game("normal", {"mission": m})
+				for i in 1200: s.step(0.05)
+				print(C.num, ".", m.idx + 1, " ", m.title, " | ", s.obj_text().replace("\n", " | "), " | over=", s.over)
+				if not solve(s, h): print("WIN TEST FAILED: ", m.title, " goal ", s.gi, " ", h.log.slice(-5)); get_tree().quit(1); return
+		print("ONLY true"); get_tree().quit(0); return
 	if OS.get_environment("AF_ONLY") == "missions":
 		for C in D.CAMPAIGNS:
 			for m in C.missions:
@@ -1521,6 +1539,15 @@ func iron_tests(s, h) -> bool:
 	for i in C.missions.size():
 		var ep: String = C.missions[i].get("ep", "")
 		if ep != "" and Broadcast.episode(ep).is_empty(): return _tfail("mission %d plays unknown episode %s" % [i + 1, ep])
+	# every story line a mission speaks is in the script, and every line of an episode's acts is spoken somewhere
+	var SL := preload("res://scripts/story_lines.gd")
+	for m in C.missions:
+		var keys: Array = []
+		_lines_in(m, keys)
+		for k in keys:
+			if SL.line(k).is_empty(): return _tfail("%s speaks unknown line %s" % [m.title, k])
+		for l in SL.of(m.get("ep", "")):
+			if not ["news", "brief", "scenes", "note"].has(l.seg) and not keys.has(l.key): return _tfail("%s never speaks %s (%s)" % [m.title, l.key, l.say])
 	# ---- I-1 Landfall
 	h.log.clear()
 	s.new_game("normal", {"mission": C.missions[0]})
@@ -1560,5 +1587,12 @@ func iron_tests(s, h) -> bool:
 	s.mission_tick(); s.mission_tick()
 	if not h.log.has("END true"): return _tfail("I-2: capturing the relay did not win")
 	if not h.log.any(func(l): return l.ends_with("[i_2_12]")): return _tfail("I-2: no relay line")
-	print("iron tide tests ok: I-1, I-2")
+	print("iron tide tests ok: every line spoken, I-1 and I-2 played through")
 	return true
+
+func _lines_in(v, out: Array) -> void:
+	if v is Dictionary:
+		if v.has("line") and v.line is String: out.append(v.line)
+		for k in v: _lines_in(v[k], out)
+	elif v is Array:
+		for x in v: _lines_in(x, out)
