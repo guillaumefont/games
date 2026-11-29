@@ -734,3 +734,8 @@ Rule changes from the memo, all tuned in `scripts/data.gd` (`COLONY`, `SURPLUS`,
   on Normal/Hard, III-6 the tower on a rise, `aiSea: "full"`, a Hydrofoil hunts the first Reef Garden (`go: "reef"`),
   III-7 the two Glass Flats tables of I-4, Talon raids, Zeppelin with Vey, III-8 the fortress two steps up the
   headland with Aegis Cruisers and Mantas in the harbour. `choir_terrain_tests` checks them.
+- Phase 5, balance: `ai_raids()` keeps AI bomber raids off when the player picks Easy in a campaign (a mission's
+  own `diff` only shifts one step, so a "hard" episode on Easy used to still raid). `AF_ONLY=normal AF_LVL=easy,normal,hard`
+  runs the idle check on each level and lists the enemy sea and air units met in the first 4 minutes. Field manual
+  card `home`s follow the unlock schedule (Sea Pad/Rig I-2, Lance I-4, Talon I-6, Aegis I-8, Mast/Gyro II-5,
+  Slipway/Dredger/Mudskipper II-6, Sea Fort/Pontoon/Dreadnought II-7, Zeppelins II-8, Shrike/Bloat III-5).

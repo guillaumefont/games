@@ -88,20 +88,28 @@ func solve(s, h) -> bool:
 func _ready():
 	var t0 = Time.get_ticks_msec()
 	var s = Sim.new(); var h = Host.new(); s.host = h
-	if OS.get_environment("AF_ONLY") == "normal":   # every episode on Normal: an idle player must not lose in the first 2 minutes
+	if OS.get_environment("AF_ONLY") == "normal":   # every episode (on Normal, or AF_LVL=easy,normal,hard): an idle player must not lose in the first 2 minutes
 		var bad: Array = []
+		var lvls: Array = (OS.get_environment("AF_LVL") if OS.get_environment("AF_LVL") != "" else "normal").split(",")
 		for C in D.CAMPAIGNS:
 			if OS.get_environment("AF_CAMP") != "" and C.id != OS.get_environment("AF_CAMP"): continue
 			for m in C.missions:
-				h.log.clear()
-				s.new_game("normal", {"mission": m, "level": "normal"})
-				var lost_at := -1.0
-				for i in 4800:
-					s.step(0.05)
-					if s.over: lost_at = s.time; break
-				var units: int = s.ents.filter(func(e): return e.alive and e.team == 0 and e.kind == "u").size()
-				print(C.num, ".", m.idx + 1, " ", m.title, " | idle 4:00: ", ("lost at %d s (%s)" % [lost_at, s.end_why]) if lost_at >= 0 else "standing", " | units left ", units)
-				if lost_at >= 0 and lost_at < 120: bad.append(m.title)
+				for lv in lvls:
+					h.log.clear()
+					s.new_game("normal", {"mission": m, "level": lv})
+					var lost_at := -1.0
+					var air := {}   # enemy aircraft and boats met in the first 4 minutes (raids, fleets)
+					for i in 4800:
+						s.step(0.05)
+						if i % 20 == 0:
+							for e in s.ents:
+								if e.alive and e.team == 1 and e.kind == "u" and (e.d.air or int(e.d.get("mob", 0)) == 1 or e.d.get("deep", false)): air[e.id] = e.type
+						if s.over: lost_at = s.time; break
+					var units: int = s.ents.filter(func(e): return e.alive and e.team == 0 and e.kind == "u").size()
+					var kinds := {}
+					for k in air: kinds[air[k]] = kinds.get(air[k], 0) + 1
+					print(C.num, ".", m.idx + 1, " ", m.title, " [", lv, "] | idle 4:00: ", ("lost at %d s (%s)" % [lost_at, s.end_why]) if lost_at >= 0 else "standing", " | units left ", units, " | enemy sea/air ", kinds)
+					if lost_at >= 0 and lost_at < 120: bad.append(m.title + " (" + lv + ")")
 		if bad.size(): print("NORMAL TEST FAILED: lost idle within 2 minutes: ", bad); get_tree().quit(1); return
 		print("ONLY true"); get_tree().quit(0); return
 	if OS.get_environment("AF_ONLY") == "win":   # AF_CAMP=vanguard: the win check of one campaign's missions
@@ -2406,6 +2414,9 @@ func campaign_rule_tests(s) -> bool:
 	if not s.ai_lands(): return _tfail("no landings on Hard")
 	s.lvl = "normal"
 	if s.ai_lands(): return _tfail("landings on Normal in a campaign mission")
+	if not s.ai_raids(): return _tfail("no bomber raids on Normal")
+	s.lvl = "easy"
+	if s.ai_raids(): return _tfail("bomber raids on Easy in a campaign mission")
 	print("campaign rule tests ok")
 	Sim.set_size(64, 64)
 	return true
