@@ -86,6 +86,17 @@ func say(key: String, pos = null) -> void:
 	if muted or not voice_on or not clips.has(key): return
 	if ann.request(key, _now(), pos) == "play": _speak(key)
 
+## A story line's voice (res://voice/story/<key>.ogg) on the voice channel, over the announcer. Returns its length.
+func story_line(key: String) -> float:
+	var path := "res://voice/story/%s.ogg" % key
+	if not ResourceLoader.exists(path): return 0.0
+	var st := load(path) as AudioStream
+	if st == null: return 0.0
+	if not muted and voice_on:
+		voice.stream = st; voice.play()
+		ann.started(_now(), st.get_length())
+	return st.get_length()
+
 func _speak(key: String) -> void:
 	voice.stream = clips[key]; voice.play()
 	ann.started(_now(), clips[key].get_length())

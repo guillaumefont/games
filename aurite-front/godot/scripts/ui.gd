@@ -78,8 +78,9 @@ var radio_box: Plate
 var radio_face: Portrait
 var radio_who: Label
 var radio_l: Label
-var radio_q: Array = []   # lines waiting: [who, line, warn]
+var radio_q: Array = []   # lines waiting: [who, line, warn, voice key]
 var radio_t := 0.0        # time left on the line showing
+var on_voice: Callable    # plays a story line's voice by key, returns its length (main sets it)
 var cmd_row: VBoxContainer     # the thumb dock at the bottom of the side column: squads, then Attack / Stop / ✕
 var cmd_top: GridContainer     # type chips of a mixed selection (two per row)
 var cmd_bot: GridContainer     # squad chips (two per row)
@@ -330,8 +331,8 @@ func toast(msg: String, kind := "") -> void:
 	toast_box.offset_left = -toast_box.size.x / 2; toast_box.offset_right = toast_box.size.x / 2
 
 ## A radio line: the speaker's portrait, name and role, the line typing out. Lines queue; each stays long enough to read.
-func radio(who: String, line: String, warn := false) -> void:
-	radio_q.append([who, line, warn])
+func radio(who: String, line: String, warn := false, voice := "") -> void:
+	radio_q.append([who, line, warn, voice])
 	if not radio_box.visible: _radio_next()
 
 func _radio_next() -> void:
@@ -345,6 +346,8 @@ func _radio_next() -> void:
 	radio_l.text = r[1]; radio_l.visible_ratio = 0.0
 	radio_box.add_theme_stylebox_override("panel", plate_sb(8.0, H_BG, W_LINE, C_BAD if r[2] else sp.flash)); radio_box.accent = C_BAD if r[2] else sp.flash
 	radio_box.visible = true; radio_t = 2.6 + r[1].length() * 0.055
+	if r.size() > 3 and r[3] != "" and on_voice.is_valid():   # a story line: its own voice, the box stays while it speaks
+		radio_t = maxf(radio_t, float(on_voice.call(r[3])) + 0.6)
 	radio_box.reset_size(); radio_box.offset_left = -radio_box.size.x / 2; radio_box.offset_right = radio_box.size.x / 2
 	toast_box.offset_top = 70 + radio_box.size.y + 8
 

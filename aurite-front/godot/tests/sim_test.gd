@@ -2,10 +2,11 @@ extends Node
 const Cutscenes := preload("res://scripts/cutscenes.gd")
 const Squads := preload("res://scripts/squads.gd")
 const TD := preload("res://scripts/tutorial_data.gd")  # no class_name: an installed shell would not know a new global class
+const Broadcast := preload("res://scripts/broadcast.gd")
 class Host:
 	var log := []
 	func toast(m, k = ""): log.append(m)
-	func radio(who, m, warn = false): log.append(who + ": " + m)
+	func radio(who, m, warn = false, voice = ""): log.append(who + ": " + m + (" [" + voice + "]" if voice != "" else ""))
 	func sfx(n, x = null, y = null): pass
 	func say(k, x = null, y = null): log.append("SAY " + k)
 	func on_world_changed(): pass
@@ -61,6 +62,11 @@ func solve(s, h) -> bool:
 					s.mission_tick()
 			"capture":
 				for e in s.goal_targets(g, -1): e.team = 0
+			"signal":
+				s.add_building(0, "sigmast", g.at[0], g.at[1]); s.calc_signal()
+			"own":
+				for e in s.goal_targets(g, -1).slice(0, g.get("n", 1)): e.team = 0
+			"flag": s.flags[g.tag] = s.time
 		for i in 30:
 			s.step(0.05)
 			if s.over or s.gi != g0: break
@@ -141,6 +147,8 @@ func _ready():
 		print("ONLY ", tutorial_tests(s, h)); get_tree().quit(0); return
 	if OS.get_environment("AF_ONLY") == "gfx":
 		print("ONLY ", gfx_tests()); get_tree().quit(0); return
+	if OS.get_environment("AF_ONLY") == "iron":
+		print("ONLY ", iron_tests(s, h)); get_tree().quit(0); return
 	if OS.get_environment("AF_ONLY") == "script":
 		print("ONLY ", script_tests(s, h)); get_tree().quit(0); return
 	if OS.get_environment("AF_ONLY") == "maps":
@@ -227,6 +235,7 @@ func _ready():
 	if not script_tests(s, h): get_tree().quit(1); return
 	if not story_tests(s, h): get_tree().quit(1); return
 	if not rules_tests(s, h): get_tree().quit(1); return
+	if not iron_tests(s, h): get_tree().quit(1); return
 	print("SIM TEST DONE")
 	get_tree().quit()
 
@@ -598,7 +607,7 @@ func tutorial_tests(s, h) -> bool:
 		if not D.SPEAKERS.has(TD.LESSONS[id].who): return _tfail("lesson " + id + " unknown speaker")
 		for st in TD.LESSONS[id].steps:
 			if st.hint.length() > 60 or st.get("say", "").length() > 64: return _tfail("lesson " + id + " line too long: " + st.hint)
-	var kinds := ["kill", "heal", "made", "rally", "group_recall", "all_army", "upgrade", "eng_fix", "revive", "launch"]
+	var kinds := ["kill", "heal", "made", "rally", "group_recall", "all_army", "upgrade", "eng_fix", "revive", "launch", "capture"]
 	var seen := {}
 	var late := []
 	for camp in TD.MISSIONS:
@@ -1502,4 +1511,54 @@ func script_tests(s, h) -> bool:
 	s.act({"air": true})
 	if s.held_drops.size() != 0 or s.ents.size() != n0 + 1: return _tfail("held dropship not sent when the weather broke")
 	print("script tests ok")
+	return true
+
+## Campaign I, Iron Tide: each episode played through by its goals (enemies removed by hand), checking its script
+## lines are voiced, its regions open, its checkpoints are taken and it ends in a win.
+func iron_tests(s, h) -> bool:
+	var C: Dictionary = D.camp("vanguard")
+	if D.CAMPAIGNS[0].id != "vanguard" or C.num != "I": return _tfail("Iron Tide is not campaign I")
+	for i in C.missions.size():
+		var ep: String = C.missions[i].get("ep", "")
+		if ep != "" and Broadcast.episode(ep).is_empty(): return _tfail("mission %d plays unknown episode %s" % [i + 1, ep])
+	# ---- I-1 Landfall
+	h.log.clear()
+	s.new_game("normal", {"mission": C.missions[0]})
+	if s.region_open("cliff"): return _tfail("I-1: the clifftop is open from the start")
+	if s.find_hq(0) != null: return _tfail("I-1: a base from the start")
+	for i in 60: s.step(0.05)
+	s.mission_tick()
+	if not h.log.any(func(l): return l.ends_with("[i_1_10]")): return _tfail("I-1: Harrow's first line not voiced: " + str(h.log))
+	for e in s.ents.filter(func(e): return e.alive and e.tag == "bunker"): s.kill(e)
+	s.mission_tick(); s.mission_tick()
+	if s.gi != 1: return _tfail("I-1: the bunker goal did not complete")
+	if s.find_hq(0) == null or not s.ents.any(func(e): return e.alive and e.team == 0 and e.type == "lz"): return _tfail("I-1: no base and Landing Zone after the bunker")
+	if not s.region_open("cliff") or not s.has_checkpoint(): return _tfail("I-1: the cliffs did not open with a checkpoint")
+	var guns = s.ents.filter(func(e): return e.alive and e.tag == "guns" and e.kind == "b" and e.d.weapon != "")
+	if guns.size() != 3: return _tfail("I-1: %d guns on the cliffs, not 3" % guns.size())
+	s.kill(guns[0]); s.mission_tick()
+	if not h.log.any(func(l): return l.ends_with("[i_1_14]")): return _tfail("I-1: no 'gun one silent' line")
+	s.kill(guns[1]); s.kill(guns[2]); s.mission_tick(); s.mission_tick()
+	if not h.log.has("END true"): return _tfail("I-1: not won after the guns: " + str(h.log.slice(-4)))
+	# ---- I-2 The Long Signal
+	h.log.clear()
+	s.new_game("normal", {"mission": C.missions[1]})
+	if s.region_open("mid") or s.region_open("far"): return _tfail("I-2: islands open from the start")
+	var hq = s.find_hq(0)
+	if hq == null: return _tfail("I-2: no Command Yard")
+	var masts := 0
+	for at in [[20, 22], [27, 22]]:
+		if s.add_building(0, "sigmast", at[0], at[1]) != null: masts += 1
+	s.calc_signal(); s.mission_tick(); s.mission_tick()
+	if s.gi != 1 or not s.region_open("mid"): return _tfail("I-2: the signal at the river did not open the middle islands (gi %d)" % s.gi)
+	for at in [[38, 20], [46, 18], [54, 20], [59, 22]]: s.add_building(0, "sigmast", at[0], at[1])
+	s.calc_signal(); s.mission_tick(); s.mission_tick()
+	if s.gi != 2 or not s.region_open("far"): return _tfail("I-2: the far islands did not open (gi %d)" % s.gi)
+	var relay = s.ents.filter(func(e): return e.alive and e.tag == "relay" and e.kind == "b" and e.type == "works")
+	if relay.size() != 1: return _tfail("I-2: no relay station")
+	relay[0].team = 0
+	s.mission_tick(); s.mission_tick()
+	if not h.log.has("END true"): return _tfail("I-2: capturing the relay did not win")
+	if not h.log.any(func(l): return l.ends_with("[i_2_12]")): return _tfail("I-2: no relay line")
+	print("iron tide tests ok: I-1, I-2")
 	return true

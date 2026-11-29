@@ -72,6 +72,7 @@ func _ready() -> void:
 	var layer := CanvasLayer.new(); add_child(layer)
 	U = UI.new(); U.main = self; layer.add_child(U); U.build()
 	A = GameAudio.new(); add_child(A)
+	U.on_voice = A.story_line
 	A.voice_on = _load_prefs().get("voice", true); U.btn.voice.text = voice_label()
 	cut = CutscenePlayer.new(); cut.main = self; layer.add_child(cut); cut.build(U, V)
 	bc = Broadcast.new(); bc.main = self; layer.add_child(bc); bc.build(U)
@@ -366,8 +367,8 @@ func _panel_alert() -> void:
 func toast(msg: String, kind := "") -> void:
 	U.toast(msg, kind)
 
-func radio(who: String, line: String, warn := false) -> void:
-	U.radio(who, line, warn)
+func radio(who: String, line: String, warn := false, voice := "") -> void:
+	U.radio(who, line, warn, voice)
 
 ## The announcer (scripts/voice.gd): a spoken line for an event of the player's side. x, y: where it happens.
 func say(key: String, x = null, y = null) -> void:
@@ -499,6 +500,7 @@ func camp_open(id: String) -> bool:
 	for i in range(1, D.CAMPAIGNS.size()):
 		if D.CAMPAIGNS[i].id == id:
 			if D.CAMPAIGNS[i].get("free", false): return true   # a side story: open from the start
+			if camp_prog(id) > 0: return true   # already played (saves from before the story order changed)
 			var prev: Dictionary = D.CAMPAIGNS[i - 1]
 			return camp_open(prev.id) and camp_prog(prev.id) >= prev.missions.size()
 	return true
@@ -535,7 +537,7 @@ func set_app_icon(st: int) -> void:
 ## cracked once campaign II reaches mission 5, pulpy before.
 func menu_stage() -> int:
 	if camp_open("choir"): return 2
-	return 1 if camp_prog("vanguard") >= Campaign.CRACK else 0
+	return 1 if camp_prog("vanguard") >= Campaign.CRACK or camp_prog("ashen") > 0 else 0
 
 func show_start() -> void:
 	tut.stop()
@@ -591,6 +593,17 @@ func begin_mission() -> void:
 	var op := Cutscenes.opening_of(camp_id)
 	if brief_i == 0 and Cutscenes.has(op) and not cine_seen(op): reel.append(op)
 	if Cutscenes.has(Cutscenes.intro_of(camp_id, brief_i)): reel.append(Cutscenes.intro_of(camp_id, brief_i))
+	var ep: String = opt.mission.get("ep", "")
+	if ep != "" and bc.has_ep(ep) and not headless:
+		# the campaign's opening, then the episode's news and briefing, then the mission's own intro
+		var first: Array = reel.slice(0, 1) if reel.size() and reel[0] == op else []
+		var rest: Array = reel.slice(first.size())
+		play_reel(first, func():
+			U.show_overlay(""); U.hud.visible = false; U.panel.visible = false
+			bc.play(ep, func():
+				U.hud.visible = true
+				play_reel(rest, func(): play(opt))))
+		return
 	play_reel(reel, func(): play(opt))
 
 # ---------------- cutscenes ----------------
@@ -656,6 +669,7 @@ func play(opt: Dictionary) -> void:
 func new_game(d: String, opt: Dictionary) -> void:
 	placing = null; amove = false; sw_aim = false; jump_aim = false; gest = null; ptrs.clear()
 	sq.reset(); sel_src = ""; sel_set = []; sq_full_t = -99.0; obj_t = OBJ_SHOW; obj_gi = -1
+	U.radio_q.clear(); U.radio_t = 0.0   # no radio from the last battle
 	S.new_game(d, opt)
 	diff = S.diff
 	V.build_world()
@@ -1817,6 +1831,8 @@ func _autotest(dir: String) -> void:
 		await _theme_shots(dir); get_tree().quit(); return
 	if mode == "battle":
 		await _battle_shots(dir); get_tree().quit(); return
+	if mode == "flow":
+		await _flow_shots(dir); get_tree().quit(); return
 	if mode == "colony":
 		await _colony_shots(dir); get_tree().quit(); return
 	if mode == "tut":
@@ -2129,18 +2145,21 @@ func _camp_shots(dir: String) -> void:
 		await get_tree().create_timer(0.4).timeout
 		await _shot(dir + "/%s_menu.png" % C.id)
 		for i in C.missions.size():
+			if OS.get_environment("AF_N") != "" and i >= int(OS.get_environment("AF_N")): break   # AF_N=2: the first two only
 			open_brief(i)
 			await get_tree().create_timer(0.3).timeout
 			await _shot(dir + "/%s_%d_brief.png" % [C.id, i + 1])
-			begin_mission()
+			play({"mission": C.missions[i], "level": camp_level()})   # straight in (begin_mission plays scenes first)
 			for k in 60:
 				S.step(0.05)
 			await get_tree().create_timer(1.0).timeout
 			await _shot(dir + "/%s_%d_start.png" % [C.id, i + 1])
 			paused = true
-			V.cam_z = 0.5; V.clamp_cam(); V.fog_clear(true)
+			V.cam_z = float(OS.get_environment("AF_ZOOM")) if OS.get_environment("AF_ZOOM") != "" else 0.5
+			V.clamp_cam(); V.fog_clear(true)
 			var m = S.marks()
-			if m.size(): V.center_on(m[0][0] * T, m[0][1] * T)
+			if OS.get_environment("AF_ZOOM") != "": V.center_on(D.WW / 2.0, D.WH / 2.0)   # the whole map
+			elif m.size(): V.center_on(m[0][0] * T, m[0][1] * T)
 			await get_tree().create_timer(0.5).timeout
 			await _shot(dir + "/%s_%d_wide.png" % [C.id, i + 1])
 			paused = true
@@ -2191,6 +2210,17 @@ func _battle_shots(dir: String) -> void:
 	for k in 4:
 		await get_tree().create_timer(1.2).timeout
 		await _shot(dir + "/battle_%d.png" % k)
+
+## AF_MODE=flow: a campaign mission started as a player starts it (AF_CAMP, AF_I from 1): the campaign opening, the
+## episode's news and briefing, the intro, then 12 s of the battle. Meant for --write-movie previews.
+func _flow_shots(dir: String) -> void:
+	camp_id = OS.get_environment("AF_CAMP") if OS.get_environment("AF_CAMP") != "" else "vanguard"
+	var i := int(OS.get_environment("AF_I")) - 1 if OS.get_environment("AF_I") != "" else 0
+	open_brief(i); begin_mission()
+	while S.mission == null or S.mission.get("ep", "") != D.camp(camp_id).missions[i].get("ep", "") or S.cine or bc.active or cut.active:
+		await get_tree().process_frame
+	await get_tree().create_timer(12.0).timeout
+	await _shot(dir + "/flow_%s_%d.png" % [camp_id, i + 1])
 
 ## AF_MODE=colony: a Choir colony past its field cap (dormant growths, a Seed, feeding Thralls) and the Pact surplus readout.
 func _colony_shots(dir: String) -> void:
