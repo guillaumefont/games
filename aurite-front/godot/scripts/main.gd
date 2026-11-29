@@ -1997,6 +1997,8 @@ func _autotest(dir: String) -> void:
 		await _sea_shots(dir); get_tree().quit(); return
 	if mode == "seapact":
 		await _sea_pact_shots(dir); get_tree().quit(); return
+	if mode == "seavan":
+		await _sea_van_shots(dir); get_tree().quit(); return
 	if mode == "story":
 		await _story_shots(dir); get_tree().quit(); return
 	if OS.get_environment("AF_CAMP") != "": camp_id = OS.get_environment("AF_CAMP")
@@ -2468,6 +2470,76 @@ func _sea_pact_shots(dir: String) -> void:
 	V.cam_z = 1.2; V.center_on(sw.x + T * 2, sw.y)
 	await get_tree().create_timer(0.6).timeout
 	await _shot(dir + "/5_drydock.png")
+
+## AF_MODE=seavan: the Vanguard's fleet in the sea lab: a Sea Pad with an Aegis Cruiser flown onto it, a Manta and a
+## Hydrofoil, an Offshore Drill Rig on a reef, Lance fighters, a Talon run and a Kite carrying troopers.
+func _sea_van_shots(dir: String) -> void:
+	var M: Dictionary = Campaign.labs().sea.duplicate(true); M.tech = null
+	D.norm_mission(M, "lab", "vanguard", 0)
+	play({"mission": M, "level": "normal", "fac": "vanguard"})
+	tut.set_mode("off"); seed(5)
+	S.teams[0].credits = 50000
+	for i in S.vis.size(): S.vis[i] = 2
+	S.add_building(0, "hq", 12, 20).born = -9.0
+	S.add_building(0, "lz", 10, 27).born = -9.0
+	S.add_building(0, "uplink", 16, 28).born = -9.0
+	for x in range(30, 14, -1):
+		if S.count(0, "sigmast") == 0 and S.tile_ok(x, 24): S.add_building(0, "sigmast", x, 24).born = -9.0
+	for x in range(30, 14, -1):
+		if S.count(0, "sigmast") < 2 and S.tile_ok(x, 14): S.add_building(0, "sigmast", x, 14).born = -9.0
+	var pad: Ent = null
+	for y in range(18, 30):
+		for x in range(28, 44):
+			if pad == null and S.can_place(0, "seapad", x, y, false) and S.terr[y * D.MW + x + 1] == D.WATER: pad = S.add_building(0, "seapad", x, y)
+	if pad: pad.born = -9.0
+	var rig := false   # on the north reef (a Relay Mast would carry Signal out there in a real game)
+	for y in range(9, 15):
+		for x in range(39, 46):
+			if not rig and S.wet(y * D.MW + x) and S.wet(y * D.MW + x + 1) and S.wet((y + 1) * D.MW + x) and S.wet((y + 1) * D.MW + x + 1) and S.live_ore(x + 1.0, y + 1.0, 2.5) > 0:
+				S.add_building(0, "rig", x, y).born = -9.0; rig = true
+	var wet_at := func(x0: int, y0: int, m: int) -> Vector2:
+		var w = S.nearest_walk(x0, y0, x0, y0, m)
+		return Vector2(w.x * T + 16, w.y * T + 16) if w != null else Vector2(x0 * T, y0 * T)
+	var put := func(t: String, at: Vector2, ang: float) -> Ent:
+		var u := S.spawn_unit(0, t, at.x, at.y); u.ang = ang; u.tang = ang; return u
+	var px: float = pad.x / T if pad else 36.0; var py: float = pad.y / T if pad else 24.0
+	put.call("aegis", wet_at.call(int(px) + 5, int(py), 3), 0.0)
+	put.call("hydrofoil", wet_at.call(int(px) + 4, int(py) + 5, 1), 0.3)
+	put.call("manta", wet_at.call(int(px) - 1, int(py) + 6, 2), -0.4)
+	for k in 3: put.call("lance", Vector2((px + 2 + k * 1.2) * T, (py - 6 - k * 0.6) * T), -0.3)
+	var kt: Ent = put.call("kite", Vector2((px - 6) * T, (py - 3) * T), 0.2)
+	var tl: Ent = put.call("talon", Vector2((px + 10) * T, (py - 2) * T), 0.0)
+	for k in 30: S.step(0.05)
+	S.update_vision(); V.upd_fog()
+	V.cam_z = 0.6; V.center_on((px + 3) * T, py * T)
+	await get_tree().create_timer(1.2).timeout
+	await _shot(dir + "/1_vanguard_fleet_wide.png")
+	V.cam_z = 1.2; V.center_on((px + 3) * T, py * T)
+	await get_tree().create_timer(0.8).timeout
+	await _shot(dir + "/2_seapad_aegis.png")
+	var rg := S.ents.filter(func(e): return e.type == "rig")
+	if rg.size():
+		V.cam_z = 1.2; V.center_on(rg[0].x, rg[0].y)
+		await get_tree().create_timer(0.8).timeout
+		await _shot(dir + "/3_rig.png")
+	# a Talon run on the island garrison, and a Kite lifting troopers
+	var isle := S.ents.filter(func(e): return e.team == 1 and e.alive)
+	if isle.size(): tl.target = isle[0]; tl.order = "attack"; tl.auto = false
+	var rs := S.ents.filter(func(e): return e.team == 0 and e.type == "rifle").slice(0, 6)
+	S.board_order(rs, kt)
+	for k in 200:
+		S.step(0.05)
+		if tl.run == 1: break
+	V.cam_z = 1.1; V.center_on(tl.x, tl.y)
+	await get_tree().create_timer(0.5).timeout
+	await _shot(dir + "/4_talon_run.png")
+	for k in 300:
+		S.step(0.05)
+		if kt.pax.size() >= rs.size(): break
+	S.set_sel([kt]); update_cmd()
+	V.cam_z = 1.2; V.center_on(kt.x, kt.y)
+	await get_tree().create_timer(0.6).timeout
+	await _shot(dir + "/5_kite_loaded.png")
 
 ## AF_MODE=battle: two armies meet in the open; shots a few moments apart show muzzle flashes, smoke, fire and wrecks.
 func _battle_shots(dir: String) -> void:

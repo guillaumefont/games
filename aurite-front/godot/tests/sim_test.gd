@@ -1351,6 +1351,7 @@ func map_tests(s, h) -> bool:
 ## Naval and air groundwork (Campaign.labs().sea): shallows, reefs, deep hulls, sea structures, transports that board,
 ## unload and spill, bomber runs and fighters. Test-only unit and structure types stand in until the faction phases.
 func naval_tests(s, h) -> bool:
+	seed(int(OS.get_environment("AF_SEED")) if OS.get_environment("AF_SEED") != "" else 4242)
 	var M: Dictionary = Campaign.labs().sea
 	D.norm_mission(M, "lab", "vanguard", 0)
 	var mk := func(base: String, k: String, extra: Dictionary) -> void:
@@ -1360,7 +1361,7 @@ func naval_tests(s, h) -> bool:
 	mk.call("zeppelin", "t_bomber", {"name": "Test Bomber", "bomber": true, "spd": 3.0})
 	mk.call("hornets", "t_fighter", {"name": "Test Fighter", "aaOnly": true})
 	var bd: Dictionary = D.BLD["power"].duplicate(true); bd.sea = true; bd.type = "t_rig"; D.BLD["t_rig"] = bd
-	var ok := _naval_body(s, M) and _naval_pact(s, M)
+	var ok := _naval_body(s, M) and _naval_pact(s, M) and _naval_vanguard(s, M)
 	for k in ["t_barge", "t_deep", "t_bomber", "t_fighter"]: D.UN.erase(k)
 	D.BLD.erase("t_rig")
 	Sim.set_size(64, 64)
@@ -1422,9 +1423,11 @@ func _naval_body(s, M: Dictionary) -> bool:
 					if j >= s.terr.size() or s.terr[j] != D.WATER or s.ore[j] > 0 or s.vis[j] == 0: ok2 = false
 			if ok2: wt = i; break
 	if wt < 0: return _tfail("no seen open water for a sea structure")
+	s.teams[0].fac = "ashen"   # placed by the Pact rule (anywhere seen); the Vanguard's needs Signal (phase 3 tests)
 	if not s.can_place(0, "t_rig", wt % MW, wt / MW, false): return _tfail("sea structure refused on water")
 	if s.can_place(0, "t_rig", 12, 16, false): return _tfail("sea structure placed on dry land")
 	if s.can_place(0, "power", shv.x, shv.y, false): return _tfail("land building placed in the shallows")
+	s.teams[0].fac = "vanguard"
 	# transports: four rifles board a barge, it crosses, sets them down on the island
 	var bg = s.spawn_unit(0, "t_barge", (sh % MW + 1) * D.T + 16, 24 * D.T + 16)
 	var rs: Array = s.ents.filter(func(e): return e.team == 0 and e.type == "rifle").slice(0, 4)
@@ -1434,7 +1437,7 @@ func _naval_body(s, M: Dictionary) -> bool:
 	for k in 600:
 		s.step(0.05)
 		if bg.pax.size() == 5: break
-	if bg.pax.size() != 5: return _tfail("only %d boarded" % bg.pax.size())
+	if bg.pax.size() != 5: return _tfail("only %d boarded: %s" % [bg.pax.size(), str((rs + tk).filter(func(u): return u.abd == null).map(func(u): return [u.type, u.x / D.T, u.y / D.T, u.board != null, u.alive, u.order]))])
 	if s.visible_to_player(rs[0]) and not s.hid(rs[0]): return _tfail("a passenger is not hidden")
 	if s.board_order([tk[1]], bg) != 0: return _tfail("a full barge took more")
 	var shore := Vector2i(-1, -1)
@@ -1557,6 +1560,80 @@ func _naval_pact(s, M: Dictionary) -> bool:
 		if zp.cn > 0 or (zp.run == 1 and s.proj.size() > n0): drops += 1
 		if zp.run == 1 and zp.cn == 0 and drops > 2: break
 	if drops < 3: return _tfail("no carpet run (%d): run %d cn %d at %.1f,%.1f foe %s %.0f at %.1f,%.1f tgt %s" % [drops, zp.run, zp.cn, zp.x / D.T, zp.y / D.T, foe.alive, foe.hp, foe.x / D.T, foe.y / D.T, zp.target.type if zp.target else "-"])
+	return true
+
+## Phase 3, the Vanguard: Sea Pad inside Signal, ships flown in onto it, the Offshore Drill Rig on a reef, Lance
+## fighters, the Talon's stealth strike, the Kite as a transport.
+func _naval_vanguard(s, M: Dictionary) -> bool:
+	var M2: Dictionary = M.duplicate(true); M2.tech = null
+	s.new_game("normal", {"mission": M2})
+	s.vis.fill(2); s.teams[0].credits = 50000
+	var MW: int = Sim.MW
+	var hq = s.add_building(0, "hq", 14, 22)
+	s.add_building(0, "lz", 10, 16)
+	for x in range(30, 14, -1):   # a Relay Mast on the shore spreads Signal over the bay
+		if s.count(0, "sigmast") == 0 and s.tile_ok(x, 24): s.add_building(0, "sigmast", x, 24)
+	# a Sea Pad needs open water inside Signal
+	var far := -1; var near := -1
+	for i in s.terr.size():
+		var x: int = i % MW; var y: int = i / MW
+		if x > MW - 4 or y > Sim.MH - 4: continue
+		if s.can_place(0, "seapad", x, y, false) and near < 0: near = i
+		if far < 0 and x > 44 and s.terr[i] == D.WATER and s.terr[i + 2] == D.WATER and s.terr[i + 2 * MW + 2] == D.WATER and s.ore[i] == 0 and not s.in_signal(0, x + 1.5, y + 1.5): far = i
+	if near < 0: return _tfail("no Sea Pad spot inside Signal")
+	if far >= 0 and s.can_place(0, "seapad", far % MW, far / MW, false): return _tfail("a Sea Pad placed outside Signal")
+	var sp = s.add_building(0, "seapad", near % MW, near / MW)
+	s.add_building(0, "uplink", 8, 28)
+	if s.unit_from(0, "aegis") != "seapad" or not s.has_req(0, D.UN.aegis.req): return _tfail("the Aegis is not made at the Sea Pad")
+	# an Aegis is flown in and set down on deep water by the pad
+	s.produce_done(s.teams[0], "aegis")
+	var ae = null
+	for k in 600:
+		s.step(0.05)
+		var a2 = s.ents.filter(func(e): return e.alive and e.type == "aegis")
+		if a2.size(): ae = a2[0]; break
+	if ae == null: return _tfail("the Aegis never arrived")
+	if s.shal[s.t_idx(ae)] or s.terr[s.t_idx(ae)] != D.WATER: return _tfail("the Aegis was set down off deep water")
+	if Vector2(ae.x - sp.x, ae.y - sp.y).length() > D.T * 6: return _tfail("the Aegis was set down far from its pad")
+	# its point lasers hit aircraft only; a Lance hits aircraft only
+	var gy = s.spawn_unit(1, "gyro", ae.x + D.T * 2, ae.y)
+	var g0: float = gy.hp
+	for k in 4: s.fire_w2(ae)
+	if gy.hp >= g0: return _tfail("the Aegis lasers missed the gyro")
+	if s.can_hit(D.UN.lance, s.spawn_unit(1, "scorpion", 10 * D.T, 10 * D.T)) or not s.can_hit(D.UN.lance, gy): return _tfail("the Lance should hit aircraft only")
+	# the Talon hits structures and ships only, and is hidden until it drops
+	var ta = s.spawn_unit(0, "talon", 12 * D.T, 40 * D.T)
+	s.step(0.05)
+	if not ta.cloak or not s.hid(ta): return _tfail("the Talon is not hidden")
+	if s.can_hit(D.UN.talon, s.spawn_unit(1, "militia", 12 * D.T, 40 * D.T)) or not s.can_hit(D.UN.talon, ae): return _tfail("the Talon should hit structures and ships only")
+	ta.fired_t = s.time
+	s.step(0.05)
+	if ta.cloak: return _tfail("the Talon stayed hidden after a drop")
+	# the Offshore Drill Rig pumps a reef
+	var rt := -1
+	for i in s.terr.size():
+		if rt < 0 and s.ore[i] > 0 and s.terr[i] == D.WATER:
+			for dy in range(-3, 3):
+				for dx in range(-3, 3):
+					var x: int = i % MW + dx; var y: int = i / MW + dy
+					if rt < 0 and x >= 0 and y >= 0 and s.can_place(0, "rig", x, y, false): rt = y * MW + x
+	if rt < 0:
+		# the reefs are outside Signal: put a relay beside the north reef
+		s.add_building(0, "sigmast", 34, 8)
+		for i in s.terr.size():
+			if rt < 0 and s.can_place(0, "rig", i % MW, i / MW, false): rt = i
+	if rt < 0: return _tfail("no spot for the Offshore Drill Rig on a reef")
+	var rg = s.add_building(0, "rig", rt % MW, rt / MW)
+	var c0: float = s.teams[0].credits
+	for k in 60: s.step(0.05)
+	if s.teams[0].credits <= c0: return _tfail("the rig pumped nothing")
+	# the Kite carries one vehicle or six soldiers
+	var kt = s.spawn_unit(0, "kite", 10 * D.T, 30 * D.T)
+	var inf: Array = []
+	for k in 7: inf.append(s.spawn_unit(0, "rifle", (8 + k % 3) * D.T, (32 + k / 3) * D.T))
+	if s.board_order(inf, kt) != 6: return _tfail("the Kite should take six soldiers")
+	var mt = s.spawn_unit(0, "manta", 10 * D.T, 20 * D.T)
+	if s.board_order([s.spawn_unit(0, "tank", 11 * D.T, 20 * D.T)], mt) != 1 or s.room(mt) != 1: return _tfail("the Manta should take one tank")
 	return true
 
 ## Mission scripting (Campaign.labs().script): triggers, wake levels, patrols, "any" and "flag" goals, checkpoints,
