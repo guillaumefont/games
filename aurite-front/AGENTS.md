@@ -377,15 +377,12 @@ in your PR, keep it short, and mention the change in the PR description.
   "sectors instead of points", "ring menus around structures", "the structure visible in the middle, 8 sectors max").
   - `Radial.Wheel` (`U.wheel`) is no longer a wheel (Guillaume 2026-11-28: "I hate the left menu ... unusable", "don't
     hesitate to simplify it"; he picked "B: three big buttons", then called those "big and ugly" and picked "C: small
-    quarter ring" from three in-game mock-ups): in the BOTTOM-LEFT corner by default (prefs `wheel`, Pause > Wheel:
-    right mirrors it), a quarter ring centred on the screen corner (`R0` hub, `R1` outer edge): sectors from the bottom
-    edge up to the side edge hold ATTACK (amove; absent for an unarmed pick), STOP, and the pick's special (first visible
-    of Jump/Strip/Fuse); the hub is ALL (`squad_tap(0)`, tutorial event `all_army`, a brass badge with the count),
-    shown also with nothing picked. `rect_of(key)` still gives each one's rect for tests and tutorial pointers.
-    After build 248 ("feels cramped. Draw the overflowing outline as well ... so the center is bigger") its centre sits
-    `INSET` in from the corner (`_centre()`), the hub is a full round ALL ARMY button and the rest of the wheel is drawn
-    dimmed in same-size sectors running off the screen edges, like the right half ring. Build 251 was "far too big":
-    same layout at about two thirds (INSET 38, R0 62, R1 160). Cut from the touch UI:
+    quarter ring", found it cramped, then too big, and finally picked "B: small half ring on the edge", 2026-11-29): a
+    small copy of the right half ring on the BOTTOM-LEFT screen edge by default (prefs `wheel`, Pause > Wheel: right
+    mirrors it), centred just past the edge (`CX`, `CY`, `R0`, `R1`). Same-size sectors (`SPAN`) centred on the
+    horizontal, top to bottom: ALL (`squad_tap(0)`, tutorial event `all_army`, brass count badge; shown also with
+    nothing picked), the pick's special (first visible of Jump/Strip/Fuse), STOP, ATTACK (amove; absent for an unarmed
+    pick). The rest of its wheel is drawn dimmed. `rect_of(key)` gives each one's rect for tests and tutorial pointers. Cut from the touch UI:
     the squad chips 1-5 and NEW, JOIN, the type plates, Hold, No fire, Scatter, To base (their logic and keys stay;
     squads still form and show as radar badges).
   - Producer shortcuts ("on the right add a shortcut menu for producing buildings"; after build 215 he asked for the
