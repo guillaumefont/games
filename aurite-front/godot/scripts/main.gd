@@ -30,7 +30,7 @@ var ctx_key := ""      # what the side panel shows now: "yard", "b<id>" (a build
 var producers: Array = []   # building types with a top-bar chip this match, the Yard ("hq") first
 var peek := false      # the panel is open only because the selection needs it (it was hidden)
 var brief_i := 0
-var camp_id := "ashen"
+var camp_id := "vanguard"
 var icons_for := ""
 var headless := false
 var cut: CutscenePlayer
@@ -549,6 +549,7 @@ func show_start() -> void:
 	for C in D.CAMPAIGNS:
 		if camp_open(C.id): cur = C
 		if camp_open(C.id) and camp_prog(C.id) < C.missions.size(): cur = C; break
+	camp_id = cur.id   # the Campaign tile opens the campaign list on the one the player is in
 	var dn := mini(camp_prog(cur.id), cur.missions.size())
 	var nxt: String = ("Next: " + cur.missions[dn].title) if dn < cur.missions.size() else "All won: replay any mission"
 	U.set_camp_tile(nxt, "%s · %s  ·  %d of %d secured" % [cur.num, cur.name, dn, cur.missions.size()])
