@@ -3865,6 +3865,7 @@ func send_group(us: Array, go) -> void:
 			"hero": tgt = _nearest(0, from, func(e): return e.kind == "u" and e.d.hero)
 			"comms": tgt = _nearest(0, from, func(e): return e.type == "comms")
 			"mast": tgt = _nearest(0, from, func(e): return e.type == "sigmast")
+			"reef": tgt = _nearest(0, from, func(e): return e.type == "reefg")
 			"raid":   # an air raid: harvesters, power and production, the least guarded first (as the AI's bombers)
 				var r = _ai_raid_target(us[0].team, find_hq(us[0].team) if find_hq(us[0].team) != null else us[0], us[0], true)   # a scripted raid was scouted
 				if r != null:

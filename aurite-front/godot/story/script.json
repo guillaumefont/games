@@ -2551,6 +2551,25 @@
         "End: from the rim, the whole valley spread out in the dark."
        ],
        "src": ""
+      },
+      {
+       "kind": "play",
+       "label": "Field",
+       "meta": "radio during play",
+       "lines": [
+        {
+         "who": "CANTOR",
+         "say": "They stand on the ledges. We see them only when they bite.",
+         "key": "iii_1_13"
+        },
+        {
+         "who": "CANTOR",
+         "say": "A small iron bird circles. What it sees, they shoot.",
+         "key": "iii_1_14"
+        }
+       ],
+       "notes": [],
+       "src": "radio during play"
       }
      ]
     },
@@ -2636,6 +2655,25 @@
        ],
        "notes": [],
        "src": ""
+      },
+      {
+       "kind": "play",
+       "label": "Field",
+       "meta": "radio during play",
+       "lines": [
+        {
+         "who": "CANTOR",
+         "say": "One hollow stands high. Root it there, and it is easy to keep.",
+         "key": "iii_2_11"
+        },
+        {
+         "who": "CANTOR",
+         "say": "An iron boat drinks the reefs. Walk the river bed. Stop it.",
+         "key": "iii_2_12"
+        }
+       ],
+       "notes": [],
+       "src": "radio during play"
       }
      ]
     },
@@ -2754,6 +2792,25 @@
         "Twist: an old woman in a doorway, a radio on the table, the Cantor before her."
        ],
        "src": ""
+      },
+      {
+       "kind": "play",
+       "label": "Field",
+       "meta": "radio during play",
+       "lines": [
+        {
+         "who": "CANTOR",
+         "say": "Their wall stands on the ridge. Its guns look down at us.",
+         "key": "iii_3_12"
+        },
+        {
+         "who": "CANTOR",
+         "say": "Their town sits higher still. Go under. Not over.",
+         "key": "iii_3_13"
+        }
+       ],
+       "notes": [],
+       "src": "radio during play"
       }
      ]
     },
@@ -2877,6 +2934,25 @@
         "End: Brann in the snow by the burning Furnace; the Cantor standing over him."
        ],
        "src": ""
+      },
+      {
+       "kind": "play",
+       "label": "Field",
+       "meta": "radio during play",
+       "lines": [
+        {
+         "who": "CANTOR",
+         "say": "The pens are down in the pit. The guards watch from the rim.",
+         "key": "iii_4_13"
+        },
+        {
+         "who": "CANTOR",
+         "say": "A flying hammer circles the quarry. Our shards can reach it.",
+         "key": "iii_4_14"
+        }
+       ],
+       "notes": [],
+       "src": "radio during play"
       }
      ]
     },
@@ -2981,6 +3057,30 @@
         "Act break: Skyfall missiles fall on an empty crater as the last Burrow closes."
        ],
        "src": ""
+      },
+      {
+       "kind": "play",
+       "label": "Field",
+       "meta": "radio during play",
+       "lines": [
+        {
+         "who": "CANTOR",
+         "say": "The aimers stand outside the rim, up high. Climb to them.",
+         "key": "iii_5_11"
+        },
+        {
+         "who": "CANTOR",
+         "say": "Iron birds hunt the Gardens between the fires.",
+         "key": "iii_5_12"
+        },
+        {
+         "who": "CANTOR",
+         "say": "Grow wings. Shrikes for their birds. Bloats for their walls.",
+         "key": "iii_5_13"
+        }
+       ],
+       "notes": [],
+       "src": "radio during play"
       }
      ]
     },
@@ -3096,6 +3196,25 @@
         "End: the grey dead field spreading around the Chorus Well."
        ],
        "src": ""
+      },
+      {
+       "kind": "play",
+       "label": "Field",
+       "meta": "radio during play",
+       "lines": [
+        {
+         "who": "CANTOR",
+         "say": "The tower stands on a rise. It sees every sinkhole.",
+         "key": "iii_6_11"
+        },
+        {
+         "who": "CANTOR",
+         "say": "Fast boats hunt our Reef Gardens. Guard the water.",
+         "key": "iii_6_12"
+        }
+       ],
+       "notes": [],
+       "src": "radio during play"
       }
      ]
     },
@@ -3211,6 +3330,30 @@
         "End: the Iron Saint burning among the crystal."
        ],
        "src": ""
+      },
+      {
+       "kind": "play",
+       "label": "Field",
+       "meta": "radio during play",
+       "lines": [
+        {
+         "who": "CANTOR",
+         "say": "Two tables of stone. From the top, we see them come.",
+         "key": "iii_7_13"
+        },
+        {
+         "who": "VEY",
+         "say": "Zeppelins, with me. Burn the glass from above.",
+         "key": "iii_7_14"
+        },
+        {
+         "who": "CANTOR",
+         "say": "Bombers. They burn Gardens from the sky. Shrikes, rise.",
+         "key": "iii_7_15"
+        }
+       ],
+       "notes": [],
+       "src": "radio during play"
       }
      ]
     },
@@ -3356,6 +3499,25 @@
         "Ending: grey spreading up the valley field by field; the fleet's lights on the sea; the Cantor alone."
        ],
        "src": ""
+      },
+      {
+       "kind": "play",
+       "label": "Field",
+       "meta": "radio during play",
+       "lines": [
+        {
+         "who": "CANTOR",
+         "say": "The fortress stands on the headland, two steps above the sea.",
+         "key": "iii_8_15"
+        },
+        {
+         "who": "CANTOR",
+         "say": "Their fleet waits in the harbour. Break it before they sail.",
+         "key": "iii_8_16"
+        }
+       ],
+       "notes": [],
+       "src": "radio during play"
       }
      ]
     }

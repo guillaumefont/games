@@ -728,3 +728,9 @@ Rule changes from the memo, all tuned in `scripts/data.gd` (`COLONY`, `SURPLUS`,
   `aiSea: "full"`, Hydrofoils hit the comms), II-7 a plateau over the Saint's road (Sea Fort, Pontoon, Dreadnought),
   II-8 two steps up to the Redrock rim (`aiSea: "air"`, Talon raids). `ashen_terrain_tests` checks them.
   Note: `levels` ADD up, so two overlapping rects of z 1 make level 2.
+- Phase 4, Campaign III: III-1 rim guards and an enemy Spotter Drone patrol over the crater, III-2 a raised field
+  (one ramp), river reefs and a Pact Dredger, III-3 the gun wall on a step and Kettleford a step higher, III-4 a
+  quarry pit (a level of z -1 inside a z 1 rect) with a Gyro patrol, III-5 Shrike and Bloat unlocked, Skyhawk raids
+  on Normal/Hard, III-6 the tower on a rise, `aiSea: "full"`, a Hydrofoil hunts the first Reef Garden (`go: "reef"`),
+  III-7 the two Glass Flats tables of I-4, Talon raids, Zeppelin with Vey, III-8 the fortress two steps up the
+  headland with Aegis Cruisers and Mantas in the harbour. `choir_terrain_tests` checks them.
