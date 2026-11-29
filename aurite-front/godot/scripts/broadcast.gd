@@ -10,6 +10,7 @@ extends Control
 ## Tap: next line. Skip: ends the whole reel. Esc/Space: skip.
 
 const StoryData := preload("res://scripts/story_data.gd")
+const S3 := preload("res://scripts/story3d.gd")
 const FPS := 25.0
 const GAP := 0.45          # silence after each line
 const FADE := 0.5
@@ -144,6 +145,18 @@ var skip_btn: Button
 var veil: ColorRect
 var voice: AudioStreamPlayer
 var tex := {}
+## 3D story scenes (phase 1: the Meridian news): the studio and its anchor in their own world, and the battlefield
+## cut-aways, which show the game's own view (main stages a fight on the episode's map, see main.stage_footage).
+const SET3D := ["meridian"]
+var stage: SubViewportContainer
+var stage_vp: SubViewport
+var stage_cam: Camera3D
+var set3d := {}               # look -> {"set": set dict, "who": person dict}
+var shot := ""                # "" (the portraits), "studio" or "field"
+var cam_a := "mid"
+var cam_b := "mid"
+var field_i := 0
+var bg: ColorRect
 
 func _init() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -152,9 +165,14 @@ func _init() -> void:
 
 func build(ui) -> void:
 	U = ui
-	var bg := ColorRect.new(); bg.color = Color.BLACK; bg.set_anchors_preset(Control.PRESET_FULL_RECT); bg.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(bg)
+	bg = ColorRect.new(); bg.color = Color.BLACK; bg.set_anchors_preset(Control.PRESET_FULL_RECT); bg.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(bg)
 	tv = Control.new(); tv.mouse_filter = Control.MOUSE_FILTER_IGNORE; tv.clip_contents = true; add_child(tv)
 	tv.draw.connect(_draw_tv)
+	stage = SubViewportContainer.new(); stage.stretch = true; stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stage.set_anchors_preset(Control.PRESET_FULL_RECT); stage.visible = false; tv.add_child(stage)
+	stage_vp = SubViewport.new(); stage_vp.own_world_3d = true; stage_vp.msaa_3d = Viewport.MSAA_4X
+	stage_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED; stage.add_child(stage_vp)
+	stage_cam = Camera3D.new(); stage_vp.add_child(stage_cam)
 	face = TextureRect.new(); face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; face.stretch_mode = TextureRect.STRETCH_SCALE
 	face.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	face_mat = ShaderMaterial.new(); face_mat.shader = Shader.new(); face_mat.shader.code = PORTRAIT_SHADER; face.material = face_mat
@@ -262,6 +280,7 @@ func _next() -> void:
 		var L: Dictionary = LOOK[look]
 		crt_mat.set_shader_parameter("jam", L.jam); crt_mat.set_shader_parameter("tint", Vector3(L.tint.r, L.tint.g, L.tint.b))
 		_layout()
+	_pick_shot(l)
 	var lp: Dictionary = StoryData.LIPS.get(l.key, {})
 	track = lp.get("o", ""); line_len = float(lp.get("len", maxf(1.6, l.say.length() * 0.07)))
 	var st := _res("res://voice/story/%s.ogg" % l.key) as AudioStream
@@ -274,6 +293,59 @@ func _next() -> void:
 	clip.visible = has_clip
 	sub_who.text = speaker(l.who).to_upper(); sub_line.text = l.say
 	tv.queue_redraw(); over.queue_redraw()
+
+## Studio or battlefield for this line. News opens and closes on the anchor; the lines between cut to the fight
+## staged on the episode's map (when main has one), with a studio line between every two of them.
+func _pick_shot(l: Dictionary) -> void:
+	var was := shot
+	shot = ""
+	if SET3D.has(look):
+		_build_set(look)
+		var i0 := li; while i0 > 0 and lines[i0 - 1].look == look: i0 -= 1
+		var i1 := li; while i1 < lines.size() - 1 and lines[i1 + 1].look == look: i1 += 1
+		var j := li - i0; var n := i1 - i0 + 1
+		var fight: bool = main != null and not main.footage.is_empty()
+		shot = "field" if fight and n >= 3 and j > 0 and j < n - 1 and (j - 1) % 3 != 2 else "studio"
+		if shot == "field": field_i += 1
+		cam_a = "wide" if j == 0 else ("close" if j % 2 == 0 and j < n - 1 else "mid")
+		cam_b = "mid" if j == 0 else cam_a
+		for k in set3d: set3d[k].root.visible = k == look
+	if shot != was and was != "": burst = maxf(burst, 0.35)
+	stage.visible = shot == "studio"
+	stage_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if shot == "studio" else SubViewport.UPDATE_DISABLED
+	face.visible = face.visible and shot == ""
+	clip.visible = clip.visible and shot == ""
+	bg.visible = shot != "field"
+	queue_redraw()
+
+func _build_set(k: String) -> void:
+	if set3d.has(k): return
+	var st: Dictionary = S3.meridian()
+	var w := Node3D.new(); w.add_child(st.root); S3.lights(w)
+	var p := S3.person("roe"); w.add_child(p.root)
+	p.root.position = st.anchor; p.root.scale = Vector3.ONE * float(st.scale)
+	stage_vp.add_child(w)
+	set3d[k] = {"root": w, "set": st, "who": p}
+
+## Black around the programme while the game's own view shows through it (battlefield shots).
+func _draw() -> void:
+	if shot != "field" or tv == null: return
+	var r := Rect2(tv.position, tv.size)
+	draw_rect(Rect2(0, 0, size.x, r.position.y), Color.BLACK); draw_rect(Rect2(0, r.end.y, size.x, size.y - r.end.y), Color.BLACK)
+	draw_rect(Rect2(0, r.position.y, r.position.x, r.size.y), Color.BLACK); draw_rect(Rect2(r.end.x, r.position.y, size.x - r.end.x, r.size.y), Color.BLACK)
+
+func _tick3d(dt: float) -> void:
+	if shot == "field" and main: main.footage_cam(field_i, lt, dt)
+	if not set3d.has(look): return
+	var S: Dictionary = set3d[look]
+	S3.animate(S.who, open_s, clampf(blink_a * 1.6, 0.0, 1.0), t_all, lt < line_len)
+	if shot != "studio": return
+	var A: Array = S.set.cams[cam_a]; var B: Array = S.set.cams[cam_b]
+	var k := smoothstep(0.0, 1.0, clampf(lt / maxf(1.0, line_len), 0.0, 1.0))
+	var tgt: Vector3 = (A[1] as Vector3).lerp(B[1], k)
+	var eye: Vector3 = (A[0] as Vector3).lerp(B[0], k)
+	eye = eye.lerp(tgt, 0.06 * k)   # a slow push in
+	stage_cam.position = eye; stage_cam.look_at(tgt); stage_cam.fov = lerpf(A[2], B[2], k); stage_cam.current = true
 
 func _process(dt: float) -> void:
 	if not active: return
@@ -307,6 +379,7 @@ func _process(dt: float) -> void:
 	burst = maxf(0.0, burst - dt * 2.5)
 	crt_mat.set_shader_parameter("burst", burst)
 	tick_x += dt * 60.0
+	_tick3d(dt)
 	over.queue_redraw()
 	veil.color.a = black
 	sub_who.modulate.a = 1.0 - black; sub_line.modulate.a = 1.0 - black
@@ -315,6 +388,7 @@ func _finish() -> void:
 	active = false; leaving = false; visible = false
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	voice.stop(); clip.stop()
+	shot = ""; stage.visible = false; stage_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED; bg.visible = true; field_i = 0
 	var cb := on_done; on_done = Callable()
 	if cb.is_valid(): cb.call()
 
@@ -337,7 +411,7 @@ func _layout() -> void:
 	sub_who.position = Vector2(l, h - sub_h); sub_who.size = Vector2(w - l - r, 18)
 	sub_line.position = Vector2(l, h - sub_h + 20); sub_line.size = Vector2(w - l - r, sub_h - 24)
 	skip_btn.position = Vector2(w - r - skip_btn.size.x, 10)
-	tv.queue_redraw(); over.queue_redraw()
+	tv.queue_redraw(); over.queue_redraw(); queue_redraw()
 
 func _L() -> Dictionary:
 	return LOOK.get(look, LOOK.meridian)
@@ -347,6 +421,7 @@ func _line() -> Dictionary:
 
 func _draw_tv() -> void:
 	var L := _L(); var s := tv.size
+	if shot != "": return
 	# backdrop: a vertical gradient
 	var n := 24
 	for i in n:
@@ -415,6 +490,8 @@ func _draw_over() -> void:
 			pts.append(Vector2(s.x * (0.55 + 0.4 * i / 63.0), mid + a))
 		over.draw_polyline(pts, Color(L.acc, 0.85), 2.0)
 		return
+	if shot == "field":
+		_txt(over, U.f_wide, "LIVE  ·  " + str(ln.get("place", "")).get_slice(",", 0).to_upper(), Vector2(s.x * 0.035, s.y * 0.085), s.x * 0.5, s.y * 0.032, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT)
 	# lower third
 	var y := s.y * 0.75; var hh := s.y * 0.115
 	over.draw_rect(Rect2(0, y, s.x, hh), Color(L.bar, 0.94))

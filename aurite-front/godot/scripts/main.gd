@@ -158,7 +158,10 @@ func _save_prefs(p: Dictionary) -> void:
 
 ## The kinds of producer this faction has: the Yard, then each building that trains units (Barracks, Landing Zone,
 ## Workshop, Slipway, Garden...), in the order of the old INF / VEH / AIR tabs.
+var _prod_tech := -2   # the mission tech list's size when the producer shortcuts were last worked out
+
 func _setup_producers() -> void:
+	_prod_tech = _tech_size()
 	producers = ["hq"]
 	for cat in ["inf", "veh", "air"]:
 		for t in D.CATS[cat]:
@@ -175,8 +178,14 @@ func prod_cats(bt: String) -> Array:
 			if S.avail(0, t) and S.unit_from(0, t) == bt: out.append(cat); break
 	return out
 
+## The mission's tech list size (-1 when everything is allowed): a mission that unlocks tech as it goes (I-1 Landfall gives
+## Barracks and the Landing Zone's units after the bunker falls) needs the producer shortcuts worked out again.
+func _tech_size() -> int:
+	return S.mission.tech.size() if S.mission and S.mission.tech != null else -1
+
 ## The top-bar chips: one per kind of producer you own (the Yard while it stands or anything is being built).
 func _prod_chips(tm: Dictionary) -> void:
+	if _tech_size() != _prod_tech: _setup_producers()   # tech unlocked mid-mission: new kinds of producer (2026-11-29 bug)
 	var sb: Ent = S.sel[0] if (S.sel.size() == 1 and S.sel[0].kind == "b" and S.sel[0].team == 0) else null
 	for bt in U.prod_chips:
 		var pc = U.prod_chips[bt]
@@ -601,11 +610,89 @@ func begin_mission() -> void:
 		var rest: Array = reel.slice(first.size())
 		play_reel(first, func():
 			U.show_overlay(""); U.hud.visible = false; U.panel.visible = false
+			stage_footage(ep)
 			bc.play(ep, func():
+				end_footage()
 				U.hud.visible = true
 				play_reel(rest, func(): play(opt))))
 		return
 	play_reel(reel, func(): play(opt))
+
+# ---------------- broadcast footage ----------------
+## The news's battlefield shots (3D story scenes): a fight staged on the episode's own map, filmed by the game's view
+## while the broadcast shows it through its screen. Empty when nothing is staged.
+var footage := {}
+
+func ep_mission(ep: String) -> Dictionary:
+	for c in D.CAMPAIGNS:
+		for m in c.missions:
+			if m.get("ep", "") == ep: return m
+	return {}
+
+func stage_footage(ep: String) -> void:
+	footage = {}
+	var M := ep_mission(ep)
+	if M.is_empty() or headless: return
+	placing = null; amove = false; gest = null; ptrs.clear()
+	S.new_game("normal", {"mission": M, "level": camp_level(), "cine": true, "bare": true})
+	V.build_world(); V.panel_px = 0.0
+	# where: halfway from the player's landing toward the enemy (or the middle of the map), on open ground
+	var a := Vector2(S.p0); var b: Vector2 = Vector2(S.e0) if S.e0 != null else Vector2(S.MW, S.MH) * 0.5
+	var dir := (b - a).normalized() if b.distance_to(a) > 1.0 else Vector2.RIGHT
+	var c := _open_tile(a.lerp(b, 0.5))
+	var sides := [_open_tile(Vector2(c) - dir * 6.0), _open_tile(Vector2(c) + dir * 6.0)]
+	var kinds := []
+	for t in 2:
+		var F: Dictionary = D.FACS.get(S.teams[t].fac, D.FACS.vanguard)
+		var inf: Array = F.get("ai_inf", ["rifle"]); var veh: Array = F.get("ai_veh", [])
+		kinds.append([[inf[0], 3], [inf[mini(1, inf.size() - 1)], 2]] + ([[veh[mini(1, veh.size() - 1)], 1]] if veh.size() else []))
+	footage = {"c": c, "sides": sides, "kinds": kinds, "t": 0.0, "eye": Vector2(c), "units": [[], []]}
+	for t in 2: _footage_wave(t)
+	S.update_vision()
+	paused = false; A.set_paused(false)
+	V.set_cine_look(true)
+	footage_cam(0, 0.0, 1.0)
+
+func _open_tile(p: Vector2) -> Vector2i:
+	var q := Vector2i(clampi(int(p.x), 2, S.MW - 3), clampi(int(p.y), 2, S.MH - 3))
+	for r in 12:
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				var t := q + Vector2i(dx, dy)
+				if S.passable(0, t.x, t.y) and S.passable(0, t.x + 1, t.y) and S.passable(0, t.x, t.y + 1): return t
+	return q
+
+## A side's squad walks in from its edge of the fight and attacks across it.
+func _footage_wave(t: int) -> void:
+	var sd: Vector2i = footage.sides[t]
+	var us: Array = S.squad(t, footage.kinds[t], sd.x, sd.y)
+	footage.units[t].append_array(us)
+	var c: Vector2i = footage.c
+	S.group_move(us, c.x * T + 16, c.y * T + 16, "amove")
+
+func footage_tick(dt: float) -> void:
+	footage.t += dt
+	for t in 2:
+		footage.units[t] = footage.units[t].filter(func(e): return e.alive)
+		if footage.units[t].size() < 4 and fmod(footage.t, 3.0) < dt: _footage_wave(t)
+
+## Films the fight: each battlefield shot (i) from its own side, drifting slowly, on the middle of the fighting.
+func footage_cam(i: int, lt: float, dt: float) -> void:
+	if footage.is_empty(): return
+	var p := Vector2(); var n := 0
+	for t in 2:
+		for e in footage.units[t]:
+			if e.alive: p += Vector2(e.x, e.y) / T; n += 1
+	var at: Vector2 = p / n if n else Vector2(footage.c)
+	footage.eye = (footage.eye as Vector2).lerp(at, minf(1.0, dt * 1.5))
+	var dist := 6.5 + (i % 3) * 1.5 - lt * 0.15
+	V.cam_x = footage.eye.x * T + 16; V.cam_y = footage.eye.y * T + 16; V.cam_z = 19.0 / maxf(1.0, dist)
+	V.cine = {"yaw": deg_to_rad(35.0 + i * 110.0 + lt * 3.0), "pitch": deg_to_rad(16.0 + (i % 2) * 6.0)}
+
+func end_footage() -> void:
+	if footage.is_empty(): return
+	footage = {}
+	V.cine = null; V.set_cine_look(false)
 
 # ---------------- cutscenes ----------------
 func cine_seen(id: String) -> bool:
@@ -1756,6 +1843,12 @@ func render_icons(fac: String) -> void:
 # ---------------- loop ----------------
 func _process(delta: float) -> void:
 	var dt: float = min(.05, delta)
+	if bc.active and not footage.is_empty():
+		S.step(dt)
+		footage_tick(dt)
+		V.render(dt, null, [], null, null)
+		U.tick(dt)
+		return
 	if cut.active:
 		S.step(dt)
 		A.intensity = A.intensity + (S.combat - A.intensity) * min(1.0, dt * 0.5)
@@ -2123,7 +2216,10 @@ func _story_shots(dir: String) -> void:
 	U.show_overlay(""); U.hud.visible = false; U.panel.visible = false
 	for ep in eps:
 		var done := [false]
-		bc.play(ep, func(): done[0] = true)
+		stage_footage(ep)
+		bc.play(ep, func():
+			end_footage()
+			done[0] = true)
 		var last := -1
 		while bc.active:
 			await get_tree().process_frame
