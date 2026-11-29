@@ -131,3 +131,5 @@ var kills := 0         # kills made (a Choir form mutates after a few)
 var mut := false       # mutated: d is this form's own changed copy of its def
 var jam_t := -99.0     # jammed by a Keener's cry until this time: cannot fire
 var cry_t := 0.0       # Keener: seconds until it can cry again
+var sight_key := -1    # height vision: the tile, sight and level version the cached sight list was made for
+var sight_tiles := PackedInt32Array()   # tiles this entity sees from there (Sim.sight_of)

@@ -1341,8 +1341,46 @@ func map_tests(s, h) -> bool:
 	if s.terr[24 * 96 + 34] != D.ROCK: return _tfail("the cliffs did not fall")
 	if not s.astar.is_point_solid(Vector2i(34, 24)): return _tfail("pathing did not follow the fall")
 	if not s.walk(int(w.x / D.T), int(w.y / D.T)): return _tfail("a unit was left inside the fallen rock")
+	if not height_tests(s): return false
 	print("map tests ok")
 	Sim.set_size(64, 64)
+	return true
+
+## High ground (terrain lab, east region open): levels per tile, no sight up a cliff nor past it, full sight down,
+## aircraft see everything, and a unit that fires at the player shows for a moment.
+func height_tests(s) -> bool:
+	var W := 96
+	if s.hl[36 * W + 46] != 0 or s.hl[36 * W + 84] != 1 or s.hl[24 * W + 78] != 2:
+		return _tfail("levels wrong: plain %d plateau %d terrace %d" % [s.hl[36 * W + 46], s.hl[36 * W + 84], s.hl[24 * W + 78]])
+	if s.h_at(84 * D.T, 36 * D.T) < s.h_at(46 * D.T, 36 * D.T) + Sim.LVL_H * 0.8: return _tfail("a level is not LVL_H high")
+	for e in s.ents:
+		if e.kind == "u": e.alive = false
+	var low = s.spawn_unit(0, "rifle", 57 * D.T + 16, 20 * D.T + 16)
+	var foe = s.spawn_unit(1, "rifle", 62 * D.T + 16, 20 * D.T + 16)
+	s.vis.fill(0); s.update_vision()
+	if s.vis[20 * W + 55] != 2: return _tfail("a unit does not see its own level")
+	if s.vis[20 * W + 62] == 2 or s.visible_to_player(foe): return _tfail("a unit below sees onto the high ground")
+	# the shot gives it away
+	foe.fired_t = s.time; foe.target = low
+	s.update_vision()
+	if not s.visible_to_player(foe): return _tfail("a unit firing from high ground stays hidden")
+	foe.fired_t = s.time - Sim.SHOT_REVEAL - 0.1
+	s.vis.fill(0); s.update_vision()
+	if s.visible_to_player(foe): return _tfail("the shot reveal does not wear off")
+	# from above: the plain below shows, the higher terrace and the ground behind it do not
+	var up = s.spawn_unit(0, "rifle", 63 * D.T + 16, 18 * D.T + 16)
+	var foe2 = s.spawn_unit(1, "rifle", 59 * D.T + 16, 17 * D.T + 16)
+	var mid = s.spawn_unit(0, "rifle", 68 * D.T + 16, 24 * D.T + 16)
+	s.vis.fill(0); s.update_vision()
+	if not s.visible_to_player(foe2) or s.vis[18 * W + 59] != 2: return _tfail("high ground does not see the plain below")
+	if s.vis[24 * W + 72] == 2: return _tfail("a unit sees up onto a higher terrace")
+	# aircraft see onto every level
+	for e in [low, up, mid]: e.alive = false
+	var air = s.spawn_unit(0, "skyhawk", 57 * D.T + 16, 20 * D.T + 16)
+	s.vis.fill(0); s.update_vision()
+	if not s.visible_to_player(foe): return _tfail("an aircraft does not see onto high ground")
+	air.alive = false; foe.alive = false; foe2.alive = false
+	print("height tests ok")
 	return true
 
 ## Mission scripting (Campaign.labs().script): triggers, wake levels, patrols, "any" and "flag" goals, checkpoints,
