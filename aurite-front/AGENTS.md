@@ -682,3 +682,15 @@ Rule changes from the memo, all tuned in `scripts/data.gd` (`COLONY`, `SURPLUS`,
   the reach/enter "who" accepts `"ground"`, and units aboard a transport never count for reach or enter. MapGen's
   start clear turns water within 7 tiles of p0 into grass: keep boat spawns further out. New field manual CARDS
   for every sea and air unit (`tutorial_data.gd`). Screenshots: `AF_MODE=seamissions`; test: `_naval_missions`.
+- Phase 8, look, sound and balance: boats leave foam wakes (`view3d._wake`, particle "foam" stretched along the
+  heading; spray off fast hulls); a ship destroyed on water lists and goes under (`_anim_sink`, its model kept
+  `SINK_T` after death) and `Sim.splash()` throws up white water and a foam ring (also shells and bombs that land in
+  the sea, instead of a scorch). Reefs glow amber through the water: the water shader reads `reef_tex` (one texel a
+  tile, refreshed with the ore in `upd_reefs`). Bombers whistle (`sfx/whistle`), boats sound a horn when ready
+  (`sfx/horn`, `splash`; `tools/synth.py`). New announcer keys `naval_ready`, `air_ready`, `transport_attack`
+  (rows in `tools/voice_lines.tsv`, rendered with `tools/voice.py --only ...`). Balance: the Vanguard AI plans the
+  next Deep Drill or Offshore Rig while a field still holds `D.AI_PUMP_LOW` (`_pump_lasts`), `ai_ore` only aims at
+  land fields joined to its base (`_land_from`), and it walks a Mast out to a reef for a rig; the Reef Garden's
+  rate is 18 like a Garden's (reefs are already richer). Screenshots: `AF_MODE=seafx`. Duels on every sea map
+  (both seats) after this: Ashen vs Vanguard 7:3 (Vanguard won 3 of 5 from the second seat), and the Choir wins
+  every pairing on every map, as it already did on the dry map before the naval work: a faction balance question.

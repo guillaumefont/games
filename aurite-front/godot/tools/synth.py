@@ -203,6 +203,18 @@ def sfx(name):
         wet = .3
         for f, v in ((440, .03), (554, .024), (660, .02)):
             tn(b, t, f, f * 1.01, .22, 'sine', v, .03)
+    elif name == 'horn':
+        # a ship's horn: two low detuned saws swelling and fading, a boat answering the yard (naval and air phase 8)
+        wet = .45
+        for f, v in ((116, .09), (117.5, .08), (174, .04)):
+            tn(b, t, f, f * .99, .9, 'sawtooth', v, .12)
+        b[:] = filt(b, 'lowpass', 900)
+    elif name == 'splash':
+        # water thrown up: a soft thud and a falling hiss (a shell into the sea, a ship going down)
+        wet = .35; tn(b, t, 110, 50, .18, 'sine', .3); nz(b, t, .6, 'bandpass', 1800, .3, 500, .7); nz(b, t + .08, .5, 'highpass', 3000, .06)
+    elif name == 'whistle':
+        # a bomb falling: a thin whistle that drops in pitch
+        wet = .3; tn(b, t, 1500, 620, .55, 'sine', .07); nz(b, t, .5, 'bandpass', 1400, .025, 700, 4)
     elif name == 'siren':
         wet = .4
         n = int(2.7 * SR); tt = np.arange(n) / SR
@@ -443,7 +455,7 @@ def main():
     root = sys.argv[1]
     os.makedirs(f'{root}/sfx', exist_ok=True); os.makedirs(f'{root}/music', exist_ok=True)
     names = ['gun', 'snipe', 'shell', 'heavy', 'mortar', 'rocket', 'flak', 'flame', 'arc', 'small', 'boom', 'bigboom', 'click', 'ack', 'ack_ashen', 'ready', 'alert', 'place', 'siren',
-             'shard', 'geode', 'burrow', 'ack_choir']
+             'shard', 'geode', 'burrow', 'ack_choir', 'horn', 'splash', 'whistle']
     peak = 0
     out = {}
     for n in names:

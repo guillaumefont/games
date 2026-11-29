@@ -29,7 +29,7 @@ var BLD := {
 	"turret": {"name": "Sentry Gun", "no": ["ashen", "vanguard", "choir"], "w": 1, "h": 1, "hp": 500, "cost": 500, "time": 8, "pwr": -15, "sight": 7, "req": ["barracks"], "weapon": "shell", "dmg": 30, "range": 6.0, "rof": 1.3},
 	"repair": {"name": "Repair Bay", "no": ["ashen", "vanguard", "choir"], "w": 3, "h": 3, "hp": 900, "cost": 900, "time": 11, "pwr": -25, "sight": 4, "req": ["factory"]},
 	# naval and air (phase 4): a Garden rooted on a sea reef; it pays, sings Hum over the water and grows the sea forms
-	"reefg": {"name": "Reef Garden", "fac": "choir", "w": 2, "h": 2, "hp": 950, "cost": 1100, "time": 12, "pwr": 0, "sight": 6, "req": ["garden"], "grow": true, "drain": -10.0, "hum": 6.0, "rate": 20.0, "field": true, "sea": true},
+	"reefg": {"name": "Reef Garden", "fac": "choir", "w": 2, "h": 2, "hp": 950, "cost": 1100, "time": 12, "pwr": 0, "sight": 6, "req": ["garden"], "grow": true, "drain": -10.0, "hum": 6.0, "rate": 18.0, "field": true, "sea": true},
 	"burrow": {"name": "Burrow", "fac": "choir", "w": 2, "h": 2, "hp": 450, "cost": 450, "time": 6, "pwr": 0, "sight": 6, "req": ["garden"], "tun": true},
 	"wall": {"name": "Barrier ×4", "no": ["choir"], "w": 1, "h": 1, "hp": 450, "cost": 160, "time": 4, "pwr": 0, "sight": 1, "req": ["barracks"], "kit": 4},
 	"flak": {"name": "Flak Nest", "no": ["vanguard", "choir"], "w": 1, "h": 1, "hp": 450, "cost": 600, "time": 8, "pwr": -20, "sight": 8, "req": ["barracks"], "weapon": "flak", "dmg": 24, "range": 7.5, "rof": 0.55, "antiAir": true},
@@ -296,6 +296,8 @@ const FIELD := {"tick": 2.0, "rest": 30.0, "ore": 0.02, "vit": 0.2}
 const SHALLOW_SPD := 0.5
 const SHALLOW_COST := 2.2
 const REEF := {"rich": 1.5, "rest": 0.6, "grow": 1.5}
+## The AI starts the next Deep Drill or Offshore Rig once a pump's field holds less than this (about 90 s of pumping).
+const AI_PUMP_LOW := 2200
 ## Transports: room a passenger takes (d.bulk overrides): infantry 1, anything else 4.
 const BULK := {"inf": 1, "veh": 4}
 const DROP_R := 2.5    # a transport sets its passengers down on ground at most this many tiles away

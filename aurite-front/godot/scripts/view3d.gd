@@ -86,6 +86,7 @@ uniform sampler2D height_tex : filter_linear, repeat_disable;   // terrain heigh
 uniform vec2 hn = vec2(129.0);
 uniform vec4 water_col : source_color = vec4(0.227, 0.525, 0.659, 0.84);
 uniform float glow = 0.0;
+uniform sampler2D reef_tex : filter_linear, repeat_disable;   // aurite reefs under the water (one texel a tile)
 varying vec3 wpos;
 void vertex() {
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -108,6 +109,9 @@ void fragment() {
 	ALBEDO = col * f * (1.0 - glow * 0.5);
 	EMISSION = water_col.rgb * glow * f * (0.75 + 0.25 * sin(TIME * 1.7 + wpos.x * 0.9 + wpos.z * 0.6)) * (1.0 + glow * (1.0 - deep) * 0.8);
 	ALPHA = mix(mix(0.55, 1.0, deep) * water_col.a + foam * 0.3, 1.0, glow);
+	// aurite reefs glow up through the water with a slow amber pulse
+	float rf = texture(reef_tex, wpos.xz / af_map).r;
+	EMISSION += vec3(1.0, 0.42, 0.06) * rf * f * (0.55 + 0.3 * sin(TIME * 1.6 + wpos.x * 0.7 + wpos.z * 0.9));
 	ROUGHNESS = 0.2 + glow * 0.6 + foam * 0.5;
 	SPECULAR = 0.65 * f * (1.0 - glow) * (1.0 - foam);
 }
@@ -256,12 +260,15 @@ func _init_batches() -> void:
 		"shard": _batch(_mesh_from("oct"), _pmat("unshaded", "", false), 120),
 		"field": _batch(_mesh_from("oct"), _pmat("unshaded", "", true), 420),
 		"shadow": _batch(disc, _pmat("unshaded, cull_disabled, depth_draw_never", "ALPHA = 0.28;", false), 80),
+		"foam": _batch(_disc_mesh(20), _pmat("unshaded, blend_add, cull_disabled, depth_draw_never", "ALPHA = 0.5;"), 300),
+		"bomb": _batch(ico, _pmat("unshaded", "", false), 60),
 	}
 	batches.shadow.mi.material_override.set_shader_parameter("tint", Color(0, 0, 0))
 	batches.shell.mi.material_override.set_shader_parameter("tint", Color("ffe9a8"))
 	batches.rocket.mi.material_override.set_shader_parameter("tint", Color("dadcd8"))
 	batches.heal.mi.material_override.set_shader_parameter("tint", Color("8af5a4"))
 	batches.missile.mi.material_override.set_shader_parameter("tint", Color("f2f2ee"))
+	batches.bomb.mi.material_override.set_shader_parameter("tint", Color("3a3c3a"))
 	batches.flash.mi.material_override.set_shader_parameter("tint", Color("ffc070"))
 	batches.gem.mi.material_override.set_shader_parameter("tint", Color("ffd25a"))
 	batches.shard.mi.material_override.set_shader_parameter("tint", Color("8dffad"))
@@ -461,8 +468,24 @@ func refresh_decor() -> void:
 		bu.set_instance_transform(k, _xf(t.x, S.h_at(t.x * T, t.z * T) - s * .05, t.z, s * 1.1, s * .95, s * 1.1, 0, k))
 		bu.set_instance_color(k, bush_c); k += 1
 
+var reef_img: Image
+var reef_tex: ImageTexture
+
+## The reef map for the water shader: a tile glows while it holds living aurite under the water.
+func upd_reefs() -> void:
+	if water_mat == null: return
+	if reef_img == null or reef_img.get_width() != Sim.MW or reef_img.get_height() != Sim.MH:
+		reef_img = Image.create(Sim.MW, Sim.MH, false, Image.FORMAT_L8); reef_tex = ImageTexture.create_from_image(reef_img)
+	water_mat.set_shader_parameter("reef_tex", reef_tex)
+	reef_img.fill(Color(0, 0, 0))
+	for i in ore_list:
+		if S.ore[i] > 0 and S.terr[i] == D.WATER and not S.field_dead(i):
+			reef_img.set_pixel(i % Sim.MW, i / Sim.MW, Color(1, 1, 1) * clampf(.4 + S.ore[i] / 500.0, .4, 1.0))
+	reef_tex.update(reef_img)
+
 func upd_ore() -> void:
 	if ore_mm == null: return
+	upd_reefs()
 	var mm := ore_mm.multimesh; var n := 0; var gc := Color("f0a83a").srgb_to_linear(); gc.a = 0.85   # deep amber, glow mostly in the tips
 	var dull := Color("8a8478").srgb_to_linear(); dull.a = 0.75   # tired crystal fades toward this; dead crystal is grey stumps
 	for i in ore_list:
@@ -649,7 +672,9 @@ func sync_ents(t: float) -> void:
 		r.sel.visible = e.sel
 		var n: Node3D = r.n
 		if e.kind == "u":
+			r.u = e
 			var air: bool = e.d.air
+			if not air and e.moving and frame_no % 3 == e.id % 3: _wake(e)
 			var gy: float = S.h_at(e.x, e.y)
 			if not air and e.d.mob > 0 and not (e.d.seafloor and gy < -0.3): gy = max(gy, -0.27) + ((0.08 + sin(t * 3 + e.id) * .015) if e.d.mob == 2 else 0.0)   # boats ride the water, hover craft float over anything
 			if e.hop != null: gy += sin(PI * clamp(e.hop.t / e.hop.d, 0.0, 1.0)) * 1.5
@@ -728,9 +753,49 @@ func sync_ents(t: float) -> void:
 		if rec.has("e") and rec.e.end_kind != "" and _anim_end(rec, t):
 			rec.n.visible = rec.e.team == 0 or rec.e.seen
 			continue
+		if rec.has("u") and _anim_sink(rec, t): continue
 		gone.append(id)
 	for id in gone:
 		recs[id].n.queue_free(); recs.erase(id)
+
+# ---------------- the sea: wakes, sinking ships (naval and air phase 8) ----------------
+const SINK_T := 2.6
+const WATER_Y := -0.24   # the water surface (D.SEA_Y is where a sea structure's base stands)
+
+## True when the unit floats on open water or shallows (boats, and hover craft while they cross the sea).
+func _afloat(e: Ent) -> bool:
+	var tx := int(e.x / T); var ty := int(e.y / T)
+	return Sim.inb(tx, ty) and S.wet(ty * Sim.MW + tx) and not e.d.seafloor and not e.d.air
+
+## Foam behind a moving boat: a fading ring off the stern, and spray off the bow of the fast ones.
+func _wake(e: Ent) -> void:
+	if not _afloat(e) or not on_screen(e.x, e.y, 60): return
+	var ca: float = cos(e.ang); var sa: float = sin(e.ang)
+	var back: float = e.r * .9
+	S.parts.append({"k": "foam", "x": e.x - ca * back + (randf() - .5) * 4, "y": e.y - sa * back + (randf() - .5) * 4, "life": 1.3, "max": 1.3, "s": e.r * .5, "len": 1.8, "rot": e.ang})
+	if e.d.spd >= 3.0 and randf() < .5:
+		var side := 1.0 if randf() < .5 else -1.0
+		S.parts.append({"k": "smoke", "x": e.x + ca * e.r * .7 - sa * side * e.r * .4, "y": e.y + sa * e.r * .7 + ca * side * e.r * .4, "vx": -sa * side * 18, "vy": ca * side * 18,
+			"life": .4, "max": .4, "s": 2.2, "c": Color8(236, 242, 246), "h0": WATER_Y + .05})
+
+## A destroyed ship does not vanish: it lists, settles and goes under in a ring of foam. False once it is gone.
+func _anim_sink(r: Dictionary, t: float) -> bool:
+	var e: Ent = r.u
+	if e.alive or e.d.air or not (S.mob(e) == 1 or S.mob(e) == 3) or not _afloat(e): return false
+	if not r.has("sink_t"):
+		if not r.n.visible: return false
+		r.sink_t = t; r.y0 = r.n.position.y; r.tilt = Vector2(randf() - .5, randf() - .5).normalized() * .7
+		r.sel.visible = false
+	var age: float = t - r.sink_t
+	if age >= SINK_T: return false
+	var k: float = age / SINK_T
+	r.n.position.y = r.y0 - (k * k) * (.35 + e.r / T * 1.3)
+	r.n.rotation = Vector3(r.tilt.x * k, r.n.rotation.y, r.tilt.y * k)
+	if frame_no % 4 == 0:
+		S.parts.append({"k": "foam", "x": e.x + (randf() - .5) * e.r, "y": e.y + (randf() - .5) * e.r, "life": 1.4, "max": 1.4, "s": e.r * (.6 + k * .5)})
+	if frame_no % 6 == 0 and k < .7:
+		S.parts.append({"k": "smoke", "x": e.x, "y": e.y, "vx": (randf() - .5) * 10, "vy": (randf() - .5) * 10, "life": 1.2, "max": 1.2, "s": 5.0, "c": Color8(60, 56, 52), "h0": WATER_Y + .3})
+	return true
 
 # ---------------- building life: assemble, dismantle, collapse ----------------
 const BUILD_T := 2.2
@@ -966,6 +1031,10 @@ func draw_parts() -> void:
 				var gr: bool = p.get("g", false)
 				_put(batches.rift, X, gh + .1 + kk * .5, Z, s, 1, s, 0, S.time * 3, 0, Color(.3 * f, f, .45 * f) if gr else Color(.6 * f, .4 * f, f))
 				_put(batches.rift, X, gh + .3 + kk * 1.2, Z, s * .6, 1, s * .6, 0, -S.time * 4, 0, Color(.55 * f, f, .6 * f) if gr else Color(.8 * f, .5 * f, f))
+			"foam":
+				# a flat ring of foam on the water that spreads and fades (wakes, splashes, sinking ships)
+				var s: float = p.s / T * (.6 + (1 - f) * .9); var c := Color(.5 * f, .55 * f, .58 * f)
+				_put(batches.foam, X, WATER_Y + .08, Z, s * p.get("len", 1.0), 1, s, 0, -p.get("rot", 0.0), 0, c)
 			"aura":
 				var s: float = p.R / T * (.35 + .65 * (1 - f)); var c := Color(.12 * f, .5 * f, .22 * f)
 				_put(batches.rift, X, S.h_at(p.x, p.y) + .06, Z, s, 1, s, 0, 0, 0, c)
@@ -978,7 +1047,9 @@ func draw_parts() -> void:
 		_put(batches.shadow, e.x / T, S.h_at(e.x, e.y) + .03, e.y / T, s, 1, s)
 	for p in S.proj:
 		var X: float = p.x / T; var Z: float = p.y / T
-		if p.w == "geode":
+		if p.w == "bomb":
+			_put(batches.bomb, X, p.h, Z, .07, .07, .14, 0, -p.ang, 0)
+		elif p.w == "geode":
 			_put(batches.shard, X, p.h, Z, .09, .12, .09, p.h * 3, 0, 0)
 		elif p.w == "spine":
 			_put(batches.shard, X, p.h, Z, .2, .03, .03, 0, -p.ang, 0)

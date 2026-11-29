@@ -476,6 +476,8 @@ func choir_tests(s, h, soak := true) -> bool:
 	if vr.hp >= 9.0 and vr.alive: return _fail("crystal did not cut a soldier")
 	if vt.hp < tk0: return _fail("crystal cut a tank")
 	vt.alive = false
+	# the tank spawned on the same tile can shove the soldier off the crystal: put it back for the rest of the cut
+	if vr.alive: vr.x = (ot % D.MW) * T + 16; vr.y = (ot / D.MW) * T + 16; vr.path = []
 	for i in 20 * 6: s.step(0.05)
 	var ws: Array = s.ents.filter(func(e): return e.alive and e.team == 0 and e.type == "wretch")
 	print("hollowing: soldier alive=", vr.alive, ", Wretches risen ", ws.size())
@@ -1487,7 +1489,7 @@ func naval_tests(s, h) -> bool:
 	mk.call("zeppelin", "t_bomber", {"name": "Test Bomber", "bomber": true, "spd": 3.0})
 	mk.call("hornets", "t_fighter", {"name": "Test Fighter", "aaOnly": true})
 	var bd: Dictionary = D.BLD["power"].duplicate(true); bd.sea = true; bd.type = "t_rig"; D.BLD["t_rig"] = bd
-	var ok := _naval_body(s, M) and _naval_pact(s, M) and _naval_vanguard(s, M) and _naval_choir(s, M) and _naval_ai(s) and _sea_maps(s) and _naval_missions(s)
+	var ok := _naval_body(s, M) and _naval_pact(s, M) and _naval_vanguard(s, M) and _naval_choir(s, M) and _naval_ai(s) and _sea_maps(s) and _naval_missions(s) and _naval_fx(s)
 	for k in ["t_barge", "t_deep", "t_bomber", "t_fighter"]: D.UN.erase(k)
 	D.BLD.erase("t_rig")
 	Sim.set_size(64, 64)
@@ -1566,6 +1568,35 @@ func _sea_maps(s) -> bool:
 
 ## Phase 5: the enemy reads the map, lands armies over the water, raids with bombers, answers aircraft, sails its
 ## fleet and builds on reefs. An island lab: the enemy holds an island off the player's coast.
+## Phase 8: the sea in the effects, the announcer, and the Vanguard AI's drills and rigs.
+func _naval_fx(s) -> bool:
+	s.new_game("normal", {"mission": _isle_mission("vanguard", "normal")})
+	var hq = s.find_hq(1)
+	# the AI's next field: one on its own island, never a reef or the player's mainland
+	var aim = s.ai_ore(1, hq)
+	if aim == null or s.wet(aim.y * Sim.MW + aim.x) or aim.x < 40: return _tfail("the Vanguard AI aimed its drills at %s (a reef or across the sea)" % [aim])
+	for i in Sim.MW * Sim.MH:
+		if i % Sim.MW >= 40 and not s.wet(i): s.ore[i] = 0
+	if s.ai_ore(1, hq) != null: return _tfail("the Vanguard AI still looks for land ore on a pumped-out island")
+	# a transport hit: its own warning
+	var wt = s.shore_near(s.find_hq(0))
+	var w = s.nearest_walk(wt.x, wt.y, wt.x, wt.y, 1)
+	var mt = s.spawn_unit(0, "manta", w.x * D.T + 16, w.y * D.T + 16)
+	s.host.log.clear(); s.last_alert = -100.0
+	s.damage(mt, 10, "bullet", null)
+	if not s.host.log.has("SAY transport_attack"): return _tfail("no 'Transport under attack' line: " + str(s.host.log))
+	# a ship sunk at sea leaves foam and no scorch
+	var ic = s.spawn_unit(1, "ironclad", w.x * D.T + 16, w.y * D.T + 16)
+	s.parts.clear()
+	s.damage(ic, 1e6, "shell", null)
+	if ic.alive or not s.parts.any(func(p): return p.k == "foam"): return _tfail("a sunk Ironclad threw up no foam")
+	# a shell into open water splashes
+	s.parts.clear()
+	s.splash(w.x * D.T + 16, w.y * D.T + 16, 12.0)
+	if s.parts.filter(func(p): return p.k == "foam").size() != 1: return _tfail("a splash left no ring of foam")
+	print("naval fx ok: AI field %s, transport warning, sinking foam" % [aim])
+	return true
+
 func _isle_mission(efac: String, d: String) -> Dictionary:
 	var IM := {"title": "Isle AI lab", "seed": 9104, "diff": d, "credits": [3000, 9000],
 		"map": {"size": [64, 48], "theme": "temperate", "p0": [8, 24], "e0": [53, 24], "rock": 0.95, "keepSea": true,

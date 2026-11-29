@@ -2010,6 +2010,8 @@ func _autotest(dir: String) -> void:
 		await _sea_map_shots(dir); get_tree().quit(); return
 	if mode == "seamissions":
 		await _sea_mission_shots(dir); get_tree().quit(); return
+	if mode == "seafx":
+		await _sea_fx_shots(dir); get_tree().quit(); return
 	if mode == "story":
 		await _story_shots(dir); get_tree().quit(); return
 	if OS.get_environment("AF_CAMP") != "": camp_id = OS.get_environment("AF_CAMP")
@@ -2697,6 +2699,40 @@ func _sea_choir_shots(dir: String) -> void:
 	V.cam_z = 1.1; V.center_on(50 * T, 31 * T)
 	await get_tree().create_timer(0.6).timeout
 	await _shot(dir + "/4_shrikes_bloat.png")
+
+## AF_MODE=seafx (naval and air phase 8): the sea lab in motion: wakes behind a squadron, a Dreadnought hit and
+## sinking, shell splashes, a Zeppelin bomb run, and the reefs glowing under the water.
+func _sea_fx_shots(dir: String) -> void:
+	var M: Dictionary = Campaign.labs().sea.duplicate(true); M.tech = null
+	D.norm_mission(M, "lab", "vanguard", 0)
+	play({"mission": M, "level": "normal", "fac": "vanguard"})
+	tut.set_mode("off"); seed(8)
+	for i in S.vis.size(): S.vis[i] = 2
+	var wet_at := func(x0: int, y0: int, m: int) -> Vector2:
+		var w = S.nearest_walk(x0, y0, x0, y0, m)
+		return Vector2(w.x * T + 16, w.y * T + 16) if w != null else Vector2(x0 * T, y0 * T)
+	var put := func(t: String, at: Vector2, ang: float, team := 0) -> Ent:
+		var u := S.spawn_unit(team, t, at.x, at.y); u.ang = ang; u.tang = ang; return u
+	var foils: Array = []
+	for k in 3: foils.append(put.call("hydrofoil", wet_at.call(38 + k * 2, 18 + k * 2, 1), 0.0))
+	for u in foils: S.set_path(u, int(u.x / T) + 12, int(u.y / T) + 2); u.order = "move"
+	put.call("aegis", wet_at.call(44, 30, 3), 0.0)
+	var dread: Ent = put.call("dread", wet_at.call(52, 30, 3), PI, 1)
+	dread.hp = dread.max_hp * 0.12
+	put.call("ironclad", wet_at.call(55, 33, 1), PI, 1)
+	var zep: Ent = put.call("zeppelin", Vector2(56 * T, 22 * T), PI, 1)
+	zep.target = foils[0]
+	S.update_vision(); V.fog_clear(true)
+	V.cam_z = 0.9; V.center_on(47 * T, 26 * T)
+	for k in 6:
+		await get_tree().create_timer(1.1 if k < 3 else 0.7).timeout
+		for i in S.vis.size(): S.vis[i] = 2
+		for e in S.ents: e.seen = true
+		await _shot(dir + "/seafx_%d.png" % k)
+		if k == 2 and dread.alive: S.damage(dread, 1e6, "shell", null)   # then it lists and goes under
+	V.cam_z = 1.3; V.center_on(42 * T, 13 * T)
+	await get_tree().create_timer(0.6).timeout
+	await _shot(dir + "/seafx_reef.png")
 
 ## AF_MODE=battle: two armies meet in the open; shots a few moments apart show muzzle flashes, smoke, fire and wrecks.
 func _battle_shots(dir: String) -> void:

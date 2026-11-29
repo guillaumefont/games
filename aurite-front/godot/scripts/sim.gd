@@ -1713,8 +1713,9 @@ func damage(t: Ent, dmg: float, w: String, src) -> void:
 		teams[t.team].stealth_hit = time
 	if t.team == 0 and time - last_alert > 20:
 		last_alert = time; ping = {"x": t.x, "y": t.y, "t": time}
-		host.toast("Base under attack" if t.kind == "b" else ("Harvester under attack" if t.d.harv else "Units under attack"), "warn"); host.sfx("alert")
-		host.say("base_attack" if t.kind == "b" else ("harv_attack" if t.d.harv else "units_attack"), t.x, t.y)
+		var lift: bool = t.kind == "u" and t.d.hold > 0
+		host.toast("Base under attack" if t.kind == "b" else ("Harvester under attack" if t.d.harv else ("Transport under attack" if lift else "Units under attack")), "warn"); host.sfx("alert")
+		host.say("base_attack" if t.kind == "b" else ("harv_attack" if t.d.harv else ("transport_attack" if lift else "units_attack")), t.x, t.y)
 	if t.team == 0 and t.kind == "u" and t.d.hero and t.hp > 0 and t.hp < t.max_hp * 0.35: radio_cue("hero_hurt")
 	if t.hp <= 0:
 		if t.team == 1: _tut("kill", t, src)
@@ -1762,7 +1763,9 @@ func kill(e: Ent) -> void:
 			parts.append({"k": "body", "x": e.x, "y": e.y, "life": 6.0, "max": 6.0, "c": D.TEAMC[e.team].dk, "rot": randf() * TAU})
 		else:
 			explode(e.x, e.y, e.r * 1.6)
-			if not e.d.air: host.add_scorch(e.x, e.y, e.r * 1.2)
+			var afloat: bool = not e.d.air and wet(t_idx(e)) and not e.d.seafloor
+			if afloat: splash(e.x, e.y, e.r * 1.4)   # a ship goes down (the view lets it list and sink)
+			elif not e.d.air: host.add_scorch(e.x, e.y, e.r * 1.2)
 			if not e.d.air and e.d.cat == "veh" and not e.d.hero and e.type != "kettle" and terr[t_idx(e)] < D.ROCK and not shal[t_idx(e)]:
 				wrecks.append({"id": wid, "type": e.type, "team": e.team, "x": e.x, "y": e.y, "ang": e.ang, "intact": D.WRECK.start, "cost": e.d.cost, "hold": 0.0,
 					"beacon": D.AEGIS.beacon if fac_of(e.team) == "vanguard" else 0.0}); wid += 1
@@ -2569,7 +2572,9 @@ func upd_proj(dt: float) -> void:
 				var a := randf() * TAU
 				parts.append({"k": "spark", "x": p.tx, "y": p.ty, "vx": cos(a) * 80, "vy": sin(a) * 80, "life": 0.2, "max": 0.2, "c": Color("#ffcf6a"), "s": 1.5, "h0": hh})
 			parts.append({"k": "smoke", "x": p.tx, "y": p.ty, "vx": 0.0, "vy": -10.0, "life": 0.6, "max": 0.6, "s": 5.0, "c": Color8(40, 38, 36) if p.w == "flak" else Color8(70, 64, 58), "h0": hh})
-			host.sfx("small", p.tx, p.ty)
+			var wi := clampi(int(p.ty / T), 0, MH - 1) * MW + clampi(int(p.tx / T), 0, MW - 1)
+			if wet(wi) and (p.splash > 0 or p.get("ground", false) or not tg.alive or tg.kind != "u" or tg.d.air): splash(p.tx, p.ty, 10.0 + p.splash * .3)
+			else: host.sfx("small", p.tx, p.ty)
 	proj = proj.filter(func(p): return not p.dead)
 
 func upd_parts(dt: float) -> void:
@@ -2841,11 +2846,20 @@ func bomber_tick(u: Ent, dt: float) -> bool:
 	var dist := Vector2(t.x - u.x, t.y - u.y).length()
 	if dist <= max(float(d.range), 0.6) * T and u.cd <= 0 and time >= u.jam_t:
 		fire(u, t, d); u.cd = d.rof; u.cn = int(d.carpet); u.ct = D.CARPET_GAP
+		host.sfx("whistle", u.x, u.y)
 		var to := Vector2(u.x, u.y) + Vector2.from_angle(u.ang) * T * D.BOMB_RUN
 		u.run_to = Vector2(clampf(to.x, T, D.WW - T), clampf(to.y, T, D.WH - T)); u.run = 1
 		return true
 	u.path = [Vector2i(clampi(int(t.x / T), 0, MW - 1), clampi(int(t.y / T), 0, MH - 1))]
 	return move_unit(u, dt)
+
+## A shell, bomb or wreck into the sea: white water thrown up and a ring of foam (naval and air phase 8).
+func splash(x: float, y: float, s: float) -> void:
+	for i in 5:
+		parts.append({"k": "smoke", "x": x + (randf() - 0.5) * s * 0.5, "y": y + (randf() - 0.5) * s * 0.5, "vx": 0.0, "vy": 0.0, "life": 0.5 + randf() * 0.3, "max": 0.8,
+			"s": s * 0.22, "c": Color8(232, 240, 245), "h0": -0.2})
+	parts.append({"k": "foam", "x": x, "y": y, "life": 1.6, "max": 1.6, "s": s})
+	host.sfx("splash", x, y)
 
 ## A bomb let go straight down on (x, y): it bursts where it lands, whoever is there (a carpet run's later bombs).
 func drop_bomb(s: Ent, x: float, y: float, d: Dictionary) -> void:
@@ -3026,7 +3040,10 @@ func produce_done(tm: Dictionary, type: String) -> void:
 				var s := slots_around(ex, ey + 1, 1 + randi() % 5)
 				var t: Vector2i = s[-1] if s.size() else Vector2i(ex, ey + 1)
 				set_path(u, t.x, t.y)
-	if tm.id == 0: host.toast(d.name + " ready"); host.sfx("ready"); host.say("unit_ready"); _tut("made", type)
+	if tm.id == 0:
+		var boat: bool = not d.air and (int(d.get("mob", 0)) == 1 or d.get("deep", false))
+		host.toast(d.name + " ready"); host.sfx("horn" if boat else "ready")
+		host.say("air_ready" if d.air else ("naval_ready" if boat else "unit_ready")); _tut("made", type)
 
 ## A building just went down on top of some of the team's own ground units: each walks straight out to the nearest
 ## free tile beside the footprint (Guillaume 2026-11-28: "allow building on a unit, it will move automatically").
@@ -3245,7 +3262,7 @@ func ai_think(tm: Dictionary) -> void:
 			var capb: String = F.get("cap_bld", "")
 			var drills := 0
 			for b in ents:
-				if b.alive and b.kind == "b" and b.team == id and b.d.pump > 0 and not b.dry: drills += 1
+				if b.alive and b.kind == "b" and b.team == id and _pump_lasts(b): drills += 1
 			var took := true
 			if pumps and drills < (2 if time < 240 else 3) + (1 if diff == "hard" else 0) and ok.call(dr) and (drills == 0 or tm.credits > 1200):
 				if ai_spot(id, dr, hq) != null: nxt = dr
@@ -3253,6 +3270,7 @@ func ai_think(tm: Dictionary) -> void:
 					# no live field inside Signal: walk a Mast out toward the nearest one
 					var aim = ai_ore(id, hq)
 					if aim != null and ok.call(tr_t(id, "power")): ai_aim[id] = aim; nxt = tr_t(id, "power")
+					elif aim == null: took = false   # its land is pumped dry: the sea (an Offshore Rig) and the rest of the build order
 			elif cm > 0 and cap_used(id) + 6 > cm and cm < 200 and ok.call(capb): nxt = capb
 			elif uses_power(id) and tm.pused + 20 > pm and count(id, pw) < 10 and avail(id, pw):
 				# an upgrade running on a reactor (or one it can start now) beats a new reactor
@@ -3421,6 +3439,11 @@ func _ai_goal(id: int, hq: Ent):
 		if dd < bd: bd = dd; best = e
 	return Vector2i(int(best.x / T), int(best.y / T)) if best != null else null
 
+## A drill or rig with more than about a minute and a half of pumping left in its field: the AI plans the next one
+## before this one runs dry, while there is still income to pay for it (naval and air phase 8 balance).
+func _pump_lasts(b: Ent) -> bool:
+	return b.d.pump > 0 and not b.dry and live_ore(b.x / T, b.y / T, 4.5) > D.AI_PUMP_LOW
+
 ## A unit the sea AI steers itself rather than sending with the army's waves: transports, bombers, fighters, ships.
 func ai_special(e: Ent) -> bool:
 	return e.d.hold > 0 or e.d.bomber or (e.d.suicide and e.d.air) or e.d.aaOnly or mob(e) == 1 or mob(e) == 3
@@ -3440,14 +3463,22 @@ func ai_sea_build(id: int, F: Dictionary, hq: Ent, ok: Callable) -> String:
 		if fl != "" and D.BLD.has(fl) and count(id, fl) < (3 if hard else 2) and ok.call(fl) and ai_spot(id, fl, hq) != null: return fl
 	var yard: String = F.get("yard", "")
 	var shore = shore_near(hq)
-	if yard != "" and shore != null and count(id, yard) == 0 and ok.call(yard) and (S.sea >= 0.3 or (D.BLD[yard].field and S.reefs > 0)):
+	if yard != "" and shore != null and count(id, yard) == 0 and ok.call(yard) and (S.sea >= 0.3 or (S.reefs > 0 and (D.BLD[yard].field or F.get("ai_reef_b", "") != ""))):
 		if ai_spot(id, yard, hq) != null: return yard
 		# a Vanguard sea structure needs Signal over the water: walk a Mast out to the shore first
 		var pw := tr_t(id, "power")
 		if D.BLD[yard].sea and D.BLD.has(pw) and D.BLD[pw].signal > 0 and not ai_aim.has(id) and count(id, pw) < 10 and ok.call(pw):
 			ai_aim[id] = shore; return pw
 	var rs: String = F.get("ai_reef_b", "")
-	if rs != "" and S.reefs > 0 and count(id, rs) < (2 if hard else 1) and ok.call(rs) and tm.credits >= D.BLD[rs].cost and ai_spot(id, rs, hq) != null: return rs
+	var live := 0   # pumps with a field left: with its land running dry, the Vanguard looks to the reefs harder
+	for b in ents:
+		if b.alive and b.kind == "b" and b.team == id and _pump_lasts(b): live += 1
+	if rs != "" and S.reefs > 0 and count(id, rs) < (2 if hard else 1) + (1 if live < 2 else 0) and ok.call(rs) and (live < 2 or tm.credits >= D.BLD[rs].cost):
+		if ai_spot(id, rs, hq) != null: return rs
+		# a rig needs Signal over its reef too: walk a Mast out toward the nearest one
+		var pw := tr_t(id, "power"); var rf = reef_near(hq)
+		if rf != null and D.BLD.has(pw) and D.BLD[pw].signal > 0 and not ai_aim.has(id) and count(id, pw) < 10 and ok.call(pw):
+			ai_aim[id] = rf; return pw
 	return ""
 
 ## The next vehicle-bay pick on the sea: transports for a landing, a reef harvester, warships by how wet the map is.
@@ -3671,8 +3702,10 @@ func shore_near(hq: Ent):
 ## The live ore tile nearest the HQ that none of the team's drills reaches yet (null when the map has none left).
 func ai_ore(id: int, hq: Ent):
 	var best = null; var bd := 1e9
+	# only fields a Mast chain can reach over land: never a reef (that is a rig's job) or another island
+	var land := _land_from(clampi(hq.tx, 0, MW - 1), clampi(hq.ty + hq.h, 0, MH - 1))
 	for i in MW * MH:
-		if ore[i] <= 0: continue
+		if ore[i] <= 0 or wet(i) or land[i] == 0 or field_dead(i): continue
 		var x: int = i % MW; var y: int = i / MW
 		var dd := Vector2(x - hq.tx, y - hq.ty).length()
 		if dd >= bd: continue
@@ -3681,6 +3714,24 @@ func ai_ore(id: int, hq: Ent):
 			if b.alive and b.kind == "b" and b.team == id and b.d.pump > 0 and Vector2(b.x / T - x, b.y / T - y).length() < 5.5: taken = true; break
 		if not taken: bd = dd; best = Vector2i(x, y)
 	return best
+
+## Tiles joined to (x, y) over open ground (buildings ignored): what a Mast chain could walk to.
+func _land_from(x: int, y: int) -> PackedByteArray:
+	var out := PackedByteArray(); out.resize(MW * MH)
+	var open := func(i: int) -> bool: return (terr[i] < D.ROCK or brg[i] != 0) and lock[i] == 0
+	var st: Array = []
+	var s = nearest_walk(x, y, x, y, 0)
+	if s != null: st.append(s.y * MW + s.x)
+	elif open.call(y * MW + x): st.append(y * MW + x)
+	for i in st: out[i] = 1
+	while st.size():
+		var i: int = st.pop_back(); var cx := i % MW; var cy := i / MW
+		for dv in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var nx: int = cx + dv.x; var ny: int = cy + dv.y
+			if nx < 0 or ny < 0 or nx >= MW or ny >= MH: continue
+			var j := ny * MW + nx
+			if out[j] == 0 and open.call(j): out[j] = 1; st.append(j)
+	return out
 
 func ai_spot(id: int, type: String, hq: Ent, home := false):
 	var d: Dictionary = D.BLD[type]; var best = null; var bs := 1e9
