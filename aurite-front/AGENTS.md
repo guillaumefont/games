@@ -384,7 +384,8 @@ in your PR, keep it short, and mention the change in the PR description.
     shown also with nothing picked. `rect_of(key)` still gives each one's rect for tests and tutorial pointers.
     After build 248 ("feels cramped. Draw the overflowing outline as well ... so the center is bigger") its centre sits
     `INSET` in from the corner (`_centre()`), the hub is a full round ALL ARMY button and the rest of the wheel is drawn
-    dimmed in same-size sectors running off the screen edges, like the right half ring. Cut from the touch UI:
+    dimmed in same-size sectors running off the screen edges, like the right half ring. Build 251 was "far too big":
+    same layout at about two thirds (INSET 38, R0 62, R1 160). Cut from the touch UI:
     the squad chips 1-5 and NEW, JOIN, the type plates, Hold, No fire, Scatter, To base (their logic and keys stay;
     squads still form and show as radar badges).
   - Producer shortcuts ("on the right add a shortcut menu for producing buildings"; after build 215 he asked for the

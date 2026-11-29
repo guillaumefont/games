@@ -97,9 +97,10 @@ class Wheel extends Control:
 	## After build 248 (2026-11-29: "the left one feels cramped. Draw the overflowing outline as well. And consider moving
 	## it so the center is bigger") its centre sits INSET in from the corner, so the hub is a bigger round button and the
 	## ring wider; the rest of the wheel shows dimmed, running off the screen edges like the right half ring.
-	const INSET := 56.0 # the centre, in from both edges of the corner
-	const R0 := 92.0    # the hub (ALL)
-	const R1 := 240.0   # the ring's outer edge
+	## Build 251 was "the spirit, but far too big" (2026-11-29): the same layout at about two thirds of the size.
+	const INSET := 38.0 # the centre, in from both edges of the corner
+	const R0 := 62.0    # the hub (ALL)
+	const R1 := 160.0   # the ring's outer edge
 	const W := INSET + R1 + 4
 	const H := INSET + R1 + 4
 	var secs: Array = []   # [{key, rect, g, cap, sub, lit, dim}]
@@ -162,10 +163,10 @@ class Wheel extends Control:
 			if not ui.left_hand: a0 = PI + f0 * PI / 2; a1 = PI + f1 * PI / 2
 			e.merge({"r0": r0, "r1": r1, "a0": minf(a0, a1), "a1": maxf(a0, a1)})
 			e.c = Radial.mid(o, r0, r1, e.a0, e.a1)
-			e.rect = Rect2(e.c - Vector2(40, 40), Vector2(80, 80)); secs.append(e)
+			e.rect = Rect2(e.c - Vector2(28, 28), Vector2(56, 56)); secs.append(e)
 		if all != null:
 			all.c = o; all.rad = r0 - 6; all.hub = true
-			all.rect = Rect2(o - Vector2(40, 40), Vector2(80, 80)); secs.append(all)
+			all.rect = Rect2(o - Vector2(28, 28), Vector2(56, 56)); secs.append(all)
 
 	## Global rect around a button (for the tutorial pointer and tests), or null.
 	func rect_of(key: String):
@@ -224,20 +225,20 @@ class Wheel extends Control:
 				var rad: float = s.rad - (2.0 if down else 0.0)
 				draw_circle(o, rad, ON0 if on else PL0)
 				draw_arc(o, rad, 0, TAU, 64, Color(RED if on else BR, 0.9), 2.5, true)
-				var hc := o + Vector2(0, -6)
-				UI.glyph(self, "all", Rect2(hc - Vector2(20, 30), Vector2(40, 40)), gc)
-				Radial.text(self, ui.f_disp7, hc + Vector2(0, 30), "ALL ARMY", 15, fg, rad * 1.6)
+				var hc := o + Vector2(0, -4)
+				UI.glyph(self, "all", Rect2(hc - Vector2(14, 20), Vector2(28, 28)), gc)
+				Radial.text(self, ui.f_disp7, hc + Vector2(0, 22), "ALL ARMY", 11, fg, rad * 1.7)
 				_count_badge(o + Vector2(cos(-PI / 4), sin(-PI / 4)) * rad if ui.left_hand else o + Vector2(cos(-PI * 0.75), sin(-PI * 0.75)) * rad, s.n)
 			else:
 				Radial.plate(self, o, s.r0, s.r1, s.a0, s.a1, on, Color(0, 0, 0, 0), al)
 				var p: Vector2 = s.c
-				UI.glyph(self, s.g, Rect2(p - Vector2(20, 32), Vector2(40, 40)), gc)
-				Radial.text(self, ui.f_disp7, p + Vector2(0, 24), s.cap, 18, fg, 120)
+				UI.glyph(self, s.g, Rect2(p - Vector2(14, 22), Vector2(28, 28)), gc)
+				Radial.text(self, ui.f_disp7, p + Vector2(0, 17), s.cap, 13, fg, 84)
 
 	## A small brass count (ALL ARMY's units) on a button's corner.
 	func _count_badge(p: Vector2, n: int) -> void:
-		draw_circle(p, 13, Color(0.1, 0.08, 0.03, 0.95)); draw_arc(p, 13, 0, TAU, 24, BR, 1.5, true)
-		draw_string(ui.f_disp7, p + Vector2(-13, 5), str(n), HORIZONTAL_ALIGNMENT_CENTER, 26, 13, KH)
+		draw_circle(p, 11, Color(0.1, 0.08, 0.03, 0.95)); draw_arc(p, 11, 0, TAU, 24, BR, 1.5, true)
+		draw_string(ui.f_disp7, p + Vector2(-13, 4), str(n), HORIZONTAL_ALIGNMENT_CENTER, 26, 11, KH)
 
 # =====================================================================================================================
 class Ring extends Control:
