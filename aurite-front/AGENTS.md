@@ -459,3 +459,34 @@ in your PR, keep it short, and mention the change in the PR description.
   exists. A new script variable on Sim or Ent is saved automatically; add it to `SNAP_SKIP` if it holds objects that
   must be rebuilt instead.
 - `Campaign.labs().script` and `script_tests()` (`AF_ONLY=script`).
+
+## News broadcasts, briefings and story voices (story overhaul phase 4, 2026-11-29)
+
+- The story's words live in `aurite-front/story/c1.md`..`c3.md` (Guillaume's memo turned into scripts: each episode
+  `### I-1 · Title`, a `*place*` line, segments `**News** (Meridian News · headline: X · ticker: a · b)`,
+  `**Briefing** (Marshal Dace · map: Y)`, `**Act 1 · ...**`, `**Twist**`, `**Scenes**`, lines `- SPEAKER: text`, 64 characters
+  at most). `godot/tools/story_av.py parse` turns them into `godot/story/script.json` and `scripts/story_data.gd`
+  (constants SCRIPT, LIPS, FACES; a .gd rather than JSON so it ships in self-update packs with no export filter).
+  Line keys are `<ep>_<nn>` (`i_1_02`), numbered through the episode: edit a line in the md, re-run parse, then voice.
+- Voices: `story_av.py voice` renders every line with one Kokoro voice per speaker (`SPEAKERS`: Roe am_michael,
+  Quill af_heart, Dace bm_lewis, Harrow bf_isabella, Brann bm_george, Vey bf_alice, the Cantor af_nicole slowed over a
+  low drone with the Choir's octave shadow) to `voice/story/<key>.ogg`, and writes each line's mouth track to
+  `story/lipsync.json` (25 digits a second, 0-9, from loudness and syllable onsets).
+- Faces (Guillaume chose AI video clips, 2026-11-28): one AI portrait per on-screen speaker in `art/story/<who>.png`
+  plus `<who>_blink.png` (DreamShaper 8 and its inpainting model, OpenRAIL-M; prompts and seeds in `PORTRAITS`), mouth and
+  eye positions from OpenCV Zoo's YuNet (`story/faces.json`). They are not video files: `scripts/broadcast.gd`'s
+  PORTRAIT_SHADER makes them speak live (jaw drop on the mouth track, mouth interior and teeth, blinks, head sway), which
+  looks like the video sample but costs ~4 MB instead of ~200 MB of Theora. Faces: Roe, Quill, Dace, Brann, Cantor;
+  other speakers in a news or briefing segment get "signal only" (waveform).
+- `scripts/broadcast.gd` (preload `Broadcast`, `main.bc`): `bc.play(ep_id, done, kinds := ["news", "brief"])`. Looks per
+  line (`reel_of`): news by Roe = "meridian" (clean studio, red LIVE tag, gold ticker), by Quill = "wire" (amber pirate
+  signal, more jamming), Campaign III or anyone else = "overheard" (violet, heavy jamming, ghosting picture); briefings
+  by Dace/Brann/Cantor = "dace"/"brann"/"cantor" (commander left, tactical map panel right with a sweep; the relief is a
+  placeholder until the campaign missions exist). CRT_SHADER reads the screen: scan lines, chroma split, tearing, snow;
+  `burst` is a channel-change flash when the look changes. Tap = next line, Skip/Esc = end.
+- Act-break scenes: a cutscene with `"live": true`, asked by a trigger's `{"scene": id}`, plays over the battle being
+  fought (`main.play_scene`): cast entries `{"id", "tag"}` take the battle's tagged units, `Sim.hold` stops AI, triggers,
+  goals and win checks while it plays, the camera and HUD come back after.
+- Check: `AF_SHOT=dir AF_MODE=story AF_EP=I-1,II-1 xvfb-run ... godot --path godot` (one shot per line; add
+  `--write-movie x.avi --fixed-fps 25` for a recording with the voices). `story_tests()` (`AF_ONLY=story`) checks 24
+  episodes, every line's voice and mouth track, every face, the looks, live casts by tag and the hold.

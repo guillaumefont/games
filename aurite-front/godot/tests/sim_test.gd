@@ -145,6 +145,8 @@ func _ready():
 		print("ONLY ", map_tests(s, h)); get_tree().quit(0); return
 	if OS.get_environment("AF_ONLY") == "voice":
 		print("ONLY ", voice_tests(s, h)); get_tree().quit(0); return
+	if OS.get_environment("AF_ONLY") == "story":
+		print("ONLY ", story_tests(s, h)); get_tree().quit(0); return
 	s.new_game("hard", {"fac": "ashen"})
 	print("setup ms ", Time.get_ticks_msec() - t0, " ents ", s.ents.size())
 	t0 = Time.get_ticks_msec()
@@ -219,6 +221,7 @@ func _ready():
 	if not voice_tests(s, h): get_tree().quit(1); return
 	if not map_tests(s, h): get_tree().quit(1); return
 	if not script_tests(s, h): get_tree().quit(1); return
+	if not story_tests(s, h): get_tree().quit(1); return
 	print("SIM TEST DONE")
 	get_tree().quit()
 
@@ -1295,6 +1298,50 @@ func map_tests(s, h) -> bool:
 
 ## Mission scripting (Campaign.labs().script): triggers, wake levels, patrols, "any" and "flag" goals, checkpoints,
 ## grounded dropships.
+## Story overhaul phase 4: the 24 episodes' lines, their voices and mouth tracks, the faces, and act-break scenes
+## over a live battle (the battle holds its AI and triggers while one plays).
+func story_tests(s, h) -> bool:
+	var BC := preload("res://scripts/broadcast.gd")
+	var SD := preload("res://scripts/story_data.gd")
+	var eps := 0; var n := 0
+	for c in SD.SCRIPT.camps:
+		for e in c.eps:
+			eps += 1
+			var news := BC.reel_of(e.id, ["news"]); var brief := BC.reel_of(e.id, ["brief"])
+			if news.is_empty() or brief.is_empty(): return _tfail("episode %s has no news or no briefing" % e.id)
+			for s_ in e.segs:
+				for l in s_.lines:
+					n += 1
+					if l.say.length() > 64: return _tfail("line over 64 characters: " + l.key)
+					if not ResourceLoader.exists("res://voice/story/%s.ogg" % l.key): return _tfail("no voice for " + l.key)
+					var lp: Dictionary = SD.LIPS.get(l.key, {})
+					if lp.is_empty() or lp.o.length() < int(lp.len * 25.0) - 1: return _tfail("no mouth track for " + l.key)
+	if eps != 24: return _tfail("expected 24 episodes, got %d" % eps)
+	for w in BC.FACE:
+		var f: String = BC.FACE[w]
+		if not ResourceLoader.exists("res://art/story/%s.png" % f) or not ResourceLoader.exists("res://art/story/%s_blink.png" % f) or not SD.FACES.has(f):
+			return _tfail("no portrait for " + w)
+	var looks := BC.reel_of("I-1", ["news", "brief"]).map(func(l): return l.look)
+	if looks[0] != "meridian" or looks[-1] != "dace": return _tfail("I-1 looks " + str(looks))
+	if BC.reel_of("II-1", ["news"]).map(func(l): return l.look) != ["meridian", "meridian", "wire", "wire"]: return _tfail("II-1 news does not switch to the Valley Wire")
+	if BC.reel_of("III-1", ["news", "brief"]).any(func(l): return not (l.look in ["overheard", "cantor"])): return _tfail("III-1 looks")
+	# a live scene's cast comes from mission tags, and the battle holds while it plays
+	var M: Dictionary = Campaign.labs().script
+	D.norm_mission(M, "lab", "vanguard", 0)
+	s.new_game("normal", {"mission": M})
+	var cast := Cutscenes.setup(s, {"cast": [{"id": "c", "tag": "camp"}]})
+	if cast.c.size() != 3: return _tfail("live cast by tag: %d" % cast.c.size())
+	var u = s.ents.filter(func(e): return e.team == 0 and e.kind == "u" and e.type == "tank")[0]
+	u.x = 20 * D.T + 16; u.y = 24 * D.T + 16; u.path = []
+	s.hold = true
+	for i in 60: s.step(0.05)
+	if s.trig_done.has("gate"): return _tfail("a trigger fired during a held scene")
+	s.hold = false
+	for i in 30: s.step(0.05)
+	if not s.trig_done.has("gate"): return _tfail("the trigger did not fire after the scene")
+	print("story tests ok: %d episodes, %d lines" % [eps, n])
+	return true
+
 func script_tests(s, h) -> bool:
 	var M: Dictionary = Campaign.labs().script
 	D.norm_mission(M, "lab", "vanguard", 0)
