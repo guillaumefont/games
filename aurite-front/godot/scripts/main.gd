@@ -2368,8 +2368,10 @@ func _height_shots(dir: String) -> void:
 ## AF_MODE=levels: every campaign mission with raised ground, fog lifted and the HUD hidden: the whole map, then
 ## close on its first ramp. A check that cliffs, ramps and decor read well at the current level height.
 func _levels_shots(dir: String) -> void:
+	# AF_EPS=I-2,I-3: only those episodes (with or without raised ground), no skirmish maps
+	var eps: Array = Array(OS.get_environment("AF_EPS").split(",", false))
 	# skirmish: each high-ground layout, whole map then close on the first hill
-	for sd in [3000, 3001, 3002]:
+	for sd in ([] if eps.size() else [3000, 3001, 3002]):
 		play({"fac": "vanguard", "enemy": "ashen", "diff": "normal", "seed": sd})
 		for k in 20: S.step(0.05)
 		paused = true; U.visible = false
@@ -2385,7 +2387,7 @@ func _levels_shots(dir: String) -> void:
 	if OS.get_environment("AF_SKIRMISH_ONLY") != "": return
 	for C in D.CAMPAIGNS:
 		for m in C.missions:
-			if not m.map.has("levels"): continue
+			if not (m.map.has("levels") if eps.is_empty() else eps.has(m.get("ep", ""))): continue
 			play({"mission": m, "level": "normal"})
 			for k in 20: S.step(0.05)
 			paused = true; U.visible = false

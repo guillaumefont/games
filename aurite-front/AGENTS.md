@@ -715,3 +715,10 @@ Rule changes from the memo, all tuned in `scripts/data.gd` (`COLONY`, `SURPLUS`,
 - `route_tests` (`AF_ONLY=routes`, also in the full run) checks every goal of every episode can be reached (on foot
   with regions open, by water when the player has boats or hovercraft, by air with Kites, Haulers or lift posts, by
   tunnel for the Choir) and prints the ground level of each target; `campaign_rule_tests` checks the tools above.
+- Phase 2, Campaign I: I-1 guns on the cliff edge, I-2 far islands cut off (Sea Pad, Mantas, Rig unlocked at the
+  middle islands; Mudskipper raid), I-3 Kettleford on a terrace (ramps at the ford and the bridgehead) with Gyro
+  Hammers, I-4 two climbable tables with rich fields and Gyro/Zeppelin raids (Lance unlocked), I-5 rim watch posts
+  (`watched` alarm), I-6 the spires on hills and artillery on the north ridge (Talon unlocked), I-7 guns on the
+  fortress rim and flak on the lift plateau, I-8 a wider Cinder River with an Ironclad and a Dreadnought, terrace
+  artillery and `aiSea: "full"` (Aegis unlocked). Their new radio lines are the `**Field**` segments of
+  `story/c1.md`. `iron_terrain_tests` checks them. `AF_MODE=levels AF_EPS=I-1,I-2` shoots only those episodes.
