@@ -1183,7 +1183,11 @@ func plan_tunnel(u: Ent, dest: Vector2i) -> void:
 		if c < db: db = c; B = b
 	if A == null or A == B: return
 	var direct := Vector2(dx - u.x, dy - u.y).length()
-	if da + db + T * 4 >= direct * 0.75: return
+	if da + db + T * 4 >= direct * 0.75:
+		# not much shorter: only worth it when there is no way on foot (water in the way: tunnels run under it)
+		var wp := route(u, dest.x, dest.y)
+		if wp.size() and Vector2(wp[-1]).distance_to(Vector2(dest)) < 3.0: return
+		if da + db >= direct * 1.6: return
 	u.tun = {"a": A, "b": B, "dest": dest, "order": u.order}
 	var ex := tun_exit(A)
 	u.path = route(u, ex.x, ex.y); u.stuck = 0; u.fspd = 0.0
@@ -1671,6 +1675,10 @@ func upd_unit(u: Ent, dt: float) -> void:
 			u.hop = null; _dig(u.x, u.y, 3)
 			if u.dest != null: set_path(u, u.dest.x, u.dest.y)
 		return
+	if d.seafloor and u.abd == null and u.intun <= 0:
+		# Drowned Thralls: hidden while they walk the floor of open water, seen again when they strike
+		var si := t_idx(u)
+		u.under = terr[si] == D.WATER and not shal[si] and not brg[si] and time - u.fired_t > 1.5
 	if d.stealth > 0: u.cloak = time - u.fired_t > d.stealth   # a stealth bomber shows itself only just after it drops
 	if d.cloak > 0:
 		if u.moving or time - u.fired_t < d.cloak: u.still_t = 0.0
@@ -1920,6 +1928,7 @@ func upd_sense() -> void:
 			for e in ents:
 				if not e.alive or e.team == o.team or e.captive: continue
 				var r: float = max(float(e.d.get("detect", 0.0)), 1.5 if o.cloak else 0.0)
+				if o.d.seafloor and e.kind == "u" and not e.d.air and (int(e.d.mob) == 1 or e.d.deep): r = max(r, 3.5)   # a ship's sonar
 				if r > 0 and dist_to_ent(o.x, o.y, e) < r * T:
 					o.reveal_t = time + 1.0; break
 		if o.d.mark > 0:

@@ -1414,7 +1414,7 @@ func naval_tests(s, h) -> bool:
 	mk.call("zeppelin", "t_bomber", {"name": "Test Bomber", "bomber": true, "spd": 3.0})
 	mk.call("hornets", "t_fighter", {"name": "Test Fighter", "aaOnly": true})
 	var bd: Dictionary = D.BLD["power"].duplicate(true); bd.sea = true; bd.type = "t_rig"; D.BLD["t_rig"] = bd
-	var ok := _naval_body(s, M) and _naval_pact(s, M) and _naval_vanguard(s, M)
+	var ok := _naval_body(s, M) and _naval_pact(s, M) and _naval_vanguard(s, M) and _naval_choir(s, M)
 	for k in ["t_barge", "t_deep", "t_bomber", "t_fighter"]: D.UN.erase(k)
 	D.BLD.erase("t_rig")
 	Sim.set_size(64, 64)
@@ -1687,6 +1687,67 @@ func _naval_vanguard(s, M: Dictionary) -> bool:
 	if s.board_order(inf, kt) != 6: return _tfail("the Kite should take six soldiers")
 	var mt = s.spawn_unit(0, "manta", 10 * D.T, 20 * D.T)
 	if s.board_order([s.spawn_unit(0, "tank", 11 * D.T, 20 * D.T)], mt) != 1 or s.room(mt) != 1: return _tfail("the Manta should take one tank")
+	return true
+
+## Phase 4, the Choir: a Reef Garden on a reef, the Leviathan, Drowned Thralls on the sea floor (hidden until a ship's
+## sonar finds them), tunnels under the water, Shrike flocks and the Bloat.
+func _naval_choir(s, M: Dictionary) -> bool:
+	var M2: Dictionary = M.duplicate(true); M2.tech = null
+	s.new_game("normal", {"mission": M2})
+	s.teams[0].fac = "choir"; s.vis.fill(2); s.teams[0].credits = 50000
+	var MW: int = Sim.MW
+	var hq = s.add_building(0, "hq", 12, 22)
+	s.add_building(0, "garden", 14, 30)
+	# a Reef Garden takes root on a reef (it needs live aurite under it, like any Garden)
+	var rt := -1
+	for i in s.terr.size():
+		if rt < 0 and s.ore[i] > 0 and s.terr[i] == D.WATER:
+			for dy in range(-3, 3):
+				for dx in range(-3, 3):
+					var x: int = i % MW + dx; var y: int = i / MW + dy
+					if rt < 0 and x >= 0 and y >= 0 and s.can_place(0, "reefg", x, y, false): rt = y * MW + x
+	if rt < 0: return _tfail("no spot for a Reef Garden on a reef")
+	var rg = s.add_building(0, "reefg", rt % MW, rt / MW)
+	if not s.in_hum(0, rg.x, rg.y - D.T * 4): return _tfail("no Hum over the water round the Reef Garden")
+	if s.unit_from(0, "leviathan") != "reefg" or not s.has_req(0, D.UN.leviathan.req): return _tfail("the Leviathan is not grown at the Reef Garden")
+	s.produce_done(s.teams[0], "leviathan")
+	var lv = s.ents.filter(func(e): return e.alive and e.type == "leviathan")
+	if lv.is_empty(): return _tfail("no Leviathan")
+	lv = lv[0]
+	if s.shal[s.t_idx(lv)] or s.terr[s.t_idx(lv)] != D.WATER: return _tfail("the Leviathan came out off deep water")
+	if D.UN.leviathan.hold != 8: return _tfail("the Leviathan should carry 8")
+	# Drowned Thralls walk across open water, hidden on the sea floor until a ship comes near
+	var th = s.spawn_unit(0, "thrall", 26 * D.T, 24 * D.T)
+	var deep := -1
+	for x in range(36, 48):
+		if deep < 0 and s.terr[24 * MW + x] == D.WATER and not s.shal[24 * MW + x]: deep = x
+	if s.route(th, deep, 24).is_empty() or s.route(th, deep, 24)[-1] != Vector2i(deep, 24): return _tfail("Thralls can't walk out on the sea floor")
+	th.x = deep * D.T + 16; th.y = 24 * D.T + 16; th.fired_t = -10.0; th.path = []
+	s.step(0.05)
+	if not th.under: return _tfail("a Thrall on the sea floor is not hidden")
+	var foe_inf = s.spawn_unit(1, "rifle", th.x + D.T * 2, th.y)
+	s.upd_sense()
+	if th.reveal_t > s.time: return _tfail("a soldier saw a Thrall on the sea floor")
+	s.kill(foe_inf)
+	var boat = s.spawn_unit(1, "hydrofoil", th.x + D.T * 2.5, th.y)
+	s.upd_sense()
+	if th.reveal_t <= s.time: return _tfail("a ship's sonar missed a Thrall on the sea floor")
+	s.kill(boat)
+	# tunnels run under the water: a Burrow on the island takes them across
+	s.add_building(0, "burrow", 58, 21)
+	var walker = s.spawn_unit(0, "skitter", 14 * D.T, 26 * D.T)
+	s.plan_tunnel(walker, Vector2i(60, 26))
+	if walker.tun == null: return _tfail("no tunnel under the water to the island")
+	# Shrikes hit aircraft only; a Bloat bursts into a crystal field
+	if s.can_hit(D.UN.shrike, s.spawn_unit(1, "rifle", 10 * D.T, 10 * D.T)) or D.UN.shrike.pack != 3: return _tfail("Shrikes wrong")
+	var bl = s.spawn_unit(0, "bloat", 10 * D.T, 36 * D.T)
+	var tg = s.spawn_unit(1, "militia", 12 * D.T, 36 * D.T)
+	bl.target = tg; bl.order = "attack"; bl.auto = false
+	var nf: int = s.fields.size()
+	for k in 200:
+		s.step(0.05)
+		if not bl.alive: break
+	if bl.alive or s.fields.size() <= nf: return _tfail("the Bloat did not burst into a field")
 	return true
 
 ## Mission scripting (Campaign.labs().script): triggers, wake levels, patrols, "any" and "flag" goals, checkpoints,

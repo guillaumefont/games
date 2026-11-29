@@ -634,3 +634,10 @@ Rule changes from the memo, all tuned in `scripts/data.gd` (`COLONY`, `SURPLUS`,
   Interceptor (`aaOnly`), Talon Strike Bomber (`d.stealth`: cloaked until it drops, visible that many seconds after;
   `d.strike`: structures and ships only), Kite Transport (`kite`, hold 6, the dropship's model). Every land unit,
   the Walker too, wades shallows.
+- Phase 4, the Choir (`AF_MODE=seachoir`, `_naval_choir`): the Reef Garden (`reefg`, a sea Garden on a reef: pays,
+  Pods, Hum over the water) grows the Leviathan (deep hull, hold 8, crystal spit at aircraft as an `"air"` w2).
+  Hollow Thralls are Drowned Thralls (`mob` 2 with `swim`, `d.seafloor`): on open water they walk the sea floor,
+  `under` (hidden, drawn sunk) until 1.5 s after they fire; a ship within 3.5 tiles finds them (`upd_sense`, sonar).
+  `plan_tunnel` also takes a tunnel when there is no way on foot (water), so Burrows link islands. Shrike Flock
+  (`aaOnly`, pack 3) and Bloat (air `suicide` with `shards`: bursts into a crystal field) grow at a Bloom Garden.
+  Stealth bombers show as ghosts to their owner like cloaked units.
