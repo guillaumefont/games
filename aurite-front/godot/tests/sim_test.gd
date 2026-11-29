@@ -144,6 +144,25 @@ func _ready():
 					if e.team == 1: foes[e.type] = true
 				print(C.id, " ", i + 1, " ", C.missions[i].title, ": ", fresh, " | enemy ", foes.keys())
 		get_tree().quit(0); return
+	if OS.get_environment("AF_ONLY") == "maps":
+		# each skirmish map as text: ~ water, : shallows, * aurite, # rock, ^ high ground, H a Yard
+		for k in Sim.SKIRMISH_MAPS:
+			s.new_game("normal", {"fac": "vanguard", "seed": int(OS.get_environment("AF_SEED")) if OS.get_environment("AF_SEED") != "" else 5150, "map": k})
+			print("== ", k)
+			for y in Sim.MH:
+				var row := ""
+				for x in Sim.MW:
+					var i: int = y * Sim.MW + x
+					var c := "."
+					if s.terr[i] == D.WATER: c = "~"
+					elif s.shal[i]: c = ":"
+					elif s.terr[i] == D.ROCK: c = "#"
+					elif s.hl[i] > 0: c = "^"
+					if s.ore[i] > 0: c = "*"
+					if s.bmap[i]: c = "H"
+					row += c
+				print(row)
+		get_tree().quit(0); return
 	if OS.get_environment("AF_ONLY") == "duel":
 		# AI against AI, for balance: AF_A and AF_B are the factions, AF_N the number of games, AF_MIN the length, AF_LOG=1 a line a minute
 		var fa := OS.get_environment("AF_A"); var fb := OS.get_environment("AF_B")
@@ -155,7 +174,7 @@ func _ready():
 				var IM := _isle_mission(fb, "normal"); IM.aiBuild = true; IM.aiProd = true; IM.aiFirst = -1; IM.credits = [3000, 3000]; IM.tech = null; IM.aiTech = null
 				D.norm_mission(IM, "lab", fa, 0)
 				s.new_game("normal", {"mission": IM})
-			else: s.new_game("normal", {"fac": fa, "enemy": fb, "seed": 1000 + g * 77})
+			else: s.new_game("normal", {"fac": fa, "enemy": fb, "seed": 1000 + g * 77, "map": OS.get_environment("AF_MAP") if OS.get_environment("AF_MAP") != "" else "crossing"})
 			for i in 20 * 60 * mins:
 				s.step(0.05)
 				if i % 20 == 0: s.ai_think(s.teams[0])
@@ -1468,12 +1487,38 @@ func naval_tests(s, h) -> bool:
 	mk.call("zeppelin", "t_bomber", {"name": "Test Bomber", "bomber": true, "spd": 3.0})
 	mk.call("hornets", "t_fighter", {"name": "Test Fighter", "aaOnly": true})
 	var bd: Dictionary = D.BLD["power"].duplicate(true); bd.sea = true; bd.type = "t_rig"; D.BLD["t_rig"] = bd
-	var ok := _naval_body(s, M) and _naval_pact(s, M) and _naval_vanguard(s, M) and _naval_choir(s, M) and _naval_ai(s)
+	var ok := _naval_body(s, M) and _naval_pact(s, M) and _naval_vanguard(s, M) and _naval_choir(s, M) and _naval_ai(s) and _sea_maps(s)
 	for k in ["t_barge", "t_deep", "t_bomber", "t_fighter"]: D.UN.erase(k)
 	D.BLD.erase("t_rig")
 	Sim.set_size(64, 64)
 	if ok: print("naval tests ok")
 	return ok
+
+## Phase 6: the skirmish maps. Each is mirrored, keeps the bases on dry ground with aurite near them, has water,
+## and only the Archipelago needs a transport; the AI reads each one.
+func _sea_maps(s) -> bool:
+	for k in Sim.SKIRMISH_MAPS:
+		s.new_game("normal", {"fac": "vanguard", "seed": 5150, "map": k})
+		if s.smap != k: return _tfail("map %s not chosen" % k)
+		var MW: int = Sim.MW; var MH: int = Sim.MH
+		for i in MW * MH:
+			var j: int = (MH - 1 - i / MW) * MW + (MW - 1 - i % MW)
+			if s.terr[i] != s.terr[j] or s.ore[i] != s.ore[j] or s.shal[i] != s.shal[j] or s.hl[i] != s.hl[j]: return _tfail("map %s not mirrored at %d,%d" % [k, i % MW, i / MW])
+		var wet := 0; var reef := 0; var land_ore := 0
+		for i in MW * MH:
+			if s.terr[i] == D.WATER: wet += 1
+			if s.ore[i] > 0 and s.wet(i): reef += 1
+			elif s.ore[i] > 0 and Vector2(i % MW - D.P0.x, i / MW - D.P0.y).length() < 16: land_ore += 1
+		if wet < 60 or reef == 0 or land_ore < 10: return _tfail("map %s: water %d, reef %d, ore by the base %d" % [k, wet, reef, land_ore])
+		var hq = s.find_hq(0)
+		if hq == null or s.find_hq(1) == null: return _tfail("map %s: a Yard is missing" % k)
+		var S: Dictionary = s.ai_sea(1)
+		if S.island != (k == "archi"): return _tfail("map %s read as island=%s" % [k, S.island])
+		if k in ["twin", "archi", "delta"] and S.sea < 0.3: return _tfail("map %s read as dry (%.2f)" % [k, S.sea])
+		print("   map %s: water %d, reef %d, sea %.2f" % [k, wet, reef, S.sea])
+	s.new_game("normal", {"fac": "vanguard", "seed": 5150, "map": "random"})
+	if not Sim.SKIRMISH_MAPS.has(s.smap): return _tfail("random map not one of the maps")
+	return true
 
 ## Phase 5: the enemy reads the map, lands armies over the water, raids with bombers, answers aircraft, sails its
 ## fleet and builds on reefs. An island lab: the enemy holds an island off the player's coast.
