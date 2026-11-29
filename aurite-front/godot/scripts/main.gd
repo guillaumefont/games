@@ -1993,6 +1993,10 @@ func _autotest(dir: String) -> void:
 		await _voice_demo(dir); get_tree().quit(); return
 	if mode == "terrain":
 		await _terrain_shots(dir); get_tree().quit(); return
+	if mode == "height":
+		await _height_shots(dir); get_tree().quit(); return
+	if mode == "levels":
+		await _levels_shots(dir); get_tree().quit(); return
 	if mode == "sea":
 		await _sea_shots(dir); get_tree().quit(); return
 	if mode == "seapact":
@@ -2320,6 +2324,55 @@ func _camp_shots(dir: String) -> void:
 			await get_tree().create_timer(0.5).timeout
 			await _shot(dir + "/%s_%d_wide.png" % [C.id, i + 1])
 			paused = true
+
+## AF_MODE=height: high-ground vision on the terrain lab plateau. 1: from below the cliff top stays dark; 2: from the
+## cliff top the plain below shows; 3: units on the cliff top that fire show for a moment.
+func _height_shots(dir: String) -> void:
+	var M: Dictionary = Campaign.labs().terrain
+	M.punits = []; M.posts = []
+	D.norm_mission(M, "lab", "vanguard", 0)
+	play({"mission": M, "level": "normal"})
+	S.unlock_region("east")
+	paused = true
+	var low := [[57, 19, "tank"], [56, 22, "tank"], [57, 17, "rifle"], [56, 15, "rifle"], [55, 20, "rifle"]]
+	var top := [[62, 17, "rifle"], [62, 19, "rifle"], [63, 21, "lancer"], [64, 15, "tank"], [63, 13, "rifle"]]
+	for step in ["1_below", "2_above", "3_fire"]:
+		for e in S.ents:
+			if e.kind == "u": e.alive = false
+		S.ents = S.ents.filter(func(e): return e.alive)
+		var mine: Array = []; var foes: Array = []
+		for k in 5:
+			var a: Array = top[k] if step == "2_above" else low[k]
+			var b: Array = low[k] if step == "2_above" else top[k]
+			var m = S.spawn_unit(0, a[2], a[0] * T + 16, a[1] * T + 16); m.ang = PI if step == "2_above" else 0.0; mine.append(m)
+			var f = S.spawn_unit(1, b[2], b[0] * T + 16, b[1] * T + 16); f.ang = 0.0 if step == "2_above" else PI; foes.append(f)
+		for e in S.ents: e.hold = true
+		if step == "3_fire":
+			for k in [0, 2]: foes[k].fired_t = S.time; foes[k].target = mine[k]
+		S.vis.fill(0); S.update_vision()
+		V.cam_z = 1.2; V.center_on(60 * T, 19 * T)
+		await get_tree().create_timer(0.8).timeout
+		await _shot(dir + "/" + step + ".png")
+
+## AF_MODE=levels: every campaign mission with raised ground, fog lifted and the HUD hidden: the whole map, then
+## close on its first ramp. A check that cliffs, ramps and decor read well at the current level height.
+func _levels_shots(dir: String) -> void:
+	for C in D.CAMPAIGNS:
+		for m in C.missions:
+			if not m.map.has("levels"): continue
+			play({"mission": m, "level": "normal"})
+			for k in 20: S.step(0.05)
+			paused = true; U.visible = false
+			S.vis.fill(2); V.upd_fog()
+			var tag: String = m.get("ep", C.id + str(m.idx + 1))
+			V.cam_z = 0.45; V.center_on(D.WW / 2.0, D.WH / 2.0)
+			await get_tree().create_timer(0.8).timeout
+			await _shot(dir + "/" + tag + "_wide.png")
+			var r: Array = m.map.get("ramps", [[D.MW / 2, D.MH / 2]])[0]
+			V.cam_z = 1.0; V.center_on(r[0] * T, r[1] * T)
+			await get_tree().create_timer(0.6).timeout
+			await _shot(dir + "/" + tag + "_ramp.png")
+			U.visible = true; paused = false
 
 ## AF_MODE=terrain: the terrain lab (Campaign.labs()): a 96 x 48 map with a plateau and a terrace, the east region
 ## closed, then open, then cliffs falling across the pass. Shots near and zoomed out at each step.

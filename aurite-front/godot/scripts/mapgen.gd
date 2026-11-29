@@ -177,7 +177,7 @@ static func _tile_in(x: int, y: int, sh: Dictionary) -> bool:
 	return false
 
 ## Raised ground: "levels": [{"rect" | "c" | "ring" | "pts" + "w", "z": height in tiles}] stack up (a plateau on a terrace),
-## "ramps": [[x, y, r]] are the ways up. Where a level ends without a ramp its upper edge becomes cliff (rock).
+## "ramps": [[x, y, r]] are the ways up. A level is Sim.LVL_H high, and height decides vision (Sim.update_vision). Where a level ends without a ramp its upper edge becomes cliff (rock).
 static func apply_levels(S, mp: Dictionary, s: int) -> void:
 	var lv: Array = mp.get("levels", [])
 	if lv.is_empty(): return
@@ -186,7 +186,7 @@ static func apply_levels(S, mp: Dictionary, s: int) -> void:
 	var add := PackedFloat32Array(); add.resize(MW * MH)
 	for L in lv:
 		for i in MW * MH:
-			if _tile_in(i % MW, i / MW, L): add[i] += float(L.z) * 0.9
+			if _tile_in(i % MW, i / MW, L): add[i] += float(L.z) * Sim.LVL_H
 	var ramp := PackedByteArray(); ramp.resize(MW * MH)
 	for r in mp.get("ramps", []):
 		for i in MW * MH:
@@ -212,7 +212,7 @@ static func apply_levels(S, mp: Dictionary, s: int) -> void:
 			var ax: int = x + dxy[0]; var ay: int = y + dxy[1]
 			if not Sim.inb(ax, ay): continue
 			var j := ay * MW + ax
-			if add[i] - add[j] >= 0.45 and not ramp[j]:
+			if add[i] - add[j] >= Sim.LVL_H * 0.5 and not ramp[j]:
 				if terr[i] != D.ROCK: S.cliff[i] = 1
 				terr[i] = D.ROCK; break
 
