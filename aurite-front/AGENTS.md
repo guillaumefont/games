@@ -537,3 +537,17 @@ Rule changes from the memo, all tuned in `scripts/data.gd` (`COLONY`, `SURPLUS`,
   so the ending is heard before the debrief. Conditions added for them: `{"mined": n}`, `{"dry": true}`.
 - `AF_ONLY=win AF_CAMP=vanguard` runs only the mission win check for one campaign. `iron_tests` also checks that every
   `line` a mission speaks exists and that every act, twist and ending line of its episode is spoken somewhere.
+
+## Campaign II, Embers of the Pact (story overhaul phase 7, 2026-11-29)
+
+- Episodes II-1 to II-8 of `story/c2.md`: II-1 Smoke on the River (stealth between the Signal Masts' light, `spotted`
+  brings hunters, light the fire, hold the Rise), II-2 Cold Furnaces (Scrappers take back four Furnaces, each one wakes
+  more of the garrison; the church mast feeds their buildings), II-3 The Boneyard (no Workshop: revive wrecks, the dust
+  lifts on a supply column), II-4 Refugee Road (the third truck holds the Rift Engine core), II-5 Ironpine Pass (ten
+  minutes on the wall, the cliffs fall and the lake freezes, Harrow's tape), II-6 Silent Wires (the Array, the codes,
+  Redrock under a Dome), II-7 The Iron Saint (the Saint patrols its road to the depot; after the kill, hold until the
+  slag rises over the crossings), II-8 Embers (light the grid, carry the marker up the railway, FIRE on the Dome, the
+  ending).
+- Engine: mission `"wrecks": [[type, x, y, team?, intact?]]` and the `wreck` action place wrecks (`Sim.add_wreck`);
+  `"swSurplus": true` makes the player's superweapon charge only on spare power (2.5 x `Sim.surplus`).
+- The win check completes `fire` goals too; `iron_tests` checks the story lines of every campaign's missions.
