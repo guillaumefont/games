@@ -761,7 +761,7 @@ static func choir() -> Array:
 			{"k": "kill", "types": ["saint"], "label": "Iron Saint", "done": {"line": "iii_7_11", "checkpoint": "The Command Yard"}},
 			{"k": "kill", "types": ["hq"], "label": "Vanguard Command Yard"}]},
 		# ---- III-8 The Last Chorus: field by field down the valley, three Wells, sing, and the valley goes grey
-		{"title": "The Last Chorus", "tag": "Sing", "ep": "III-8", "seed": 3808, "diff": "hard", "credits": [10000, 8000], "swCh": 120.0, "efac": "vanguard",
+		{"title": "The Last Chorus", "tag": "Sing", "ep": "III-8", "seed": 3808, "diff": "hard", "credits": [10000, 8000], "efac": "vanguard",
 		 "theatre": "Sable Mouth and the sea · dusk",
 		 "brief": "The last of them hold a fortress by the sea, and their fleet loads tonight. Spread down the valley field by field. Grow the great ones, raise three Chorus Wells on three fields, and then we sing.",
 		 "obj": ["Root Gardens down the valley (eight at once)", "Raise three Chorus Wells", "Sing: launch a Chorus Well on the fortress", "The Cantor must survive"],

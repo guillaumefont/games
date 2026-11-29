@@ -16,7 +16,7 @@ var combat: AudioStreamPlayer
 var music_level := 0.0
 var music_target := 0.0
 var intensity := 0.0
-var mood := 0   # story mood of the mission being played (Campaign.mood): picks the theme once the staged music lands
+var mood := 0   # story mood of the mission being played (Campaign.mood): picks the march, cracked or grim music
 var pan_bus := ["SfxL", "SfxC", "SfxR"]
 # Announcer (voice alerts, 2026-11-28): one voice per faction, rules in scripts/voice.gd, clips in res://voice/<fac>/.
 const Announcer := preload("res://scripts/voice.gd")
@@ -54,9 +54,7 @@ func _ready() -> void:
 		var p := AudioStreamPlayer.new(); add_child(p); pool.append(p)
 	calm = AudioStreamPlayer.new(); calm.bus = "Music"; add_child(calm)
 	combat = AudioStreamPlayer.new(); combat.bus = "Music"; add_child(combat)
-	if ResourceLoader.exists("res://music/march_calm.ogg"):
-		calm.stream = load("res://music/march_calm.ogg"); combat.stream = load("res://music/march_combat.ogg")
-		calm.stream.loop = true; combat.stream.loop = true
+	_load_music(0)
 	calm.volume_db = -80; combat.volume_db = -80
 	voice = AudioStreamPlayer.new(); voice.bus = "Voice"; voice.volume_db = VOICE_DB; add_child(voice)
 
@@ -104,8 +102,23 @@ func _speak(key: String) -> void:
 func _now() -> float:
 	return Time.get_ticks_msec() / 1000.0
 
+## The march for each step of the story's descent (Campaign.mood): march (pulpy), cracked, grim (tools/synth.py).
+const MUSIC := ["march", "cracked", "grim"]
+var music_mood := -1
+
+func _load_music(m: int) -> void:
+	var nm: String = MUSIC[clampi(m, 0, MUSIC.size() - 1)]
+	if not ResourceLoader.exists("res://music/%s_calm.ogg" % nm): nm = "march"
+	if not ResourceLoader.exists("res://music/%s_calm.ogg" % nm): return
+	music_mood = m
+	calm.stop(); combat.stop()
+	calm.stream = load("res://music/%s_calm.ogg" % nm); combat.stream = load("res://music/%s_combat.ogg" % nm)
+	calm.stream.loop = true; combat.stream.loop = true
+
 func music_start() -> void:
-	if not music_on or calm.stream == null: return
+	if not music_on: return
+	if mood != music_mood: _load_music(mood)
+	if calm.stream == null: return
 	if not calm.playing:
 		calm.play(); combat.play()
 	music_target = 1.0

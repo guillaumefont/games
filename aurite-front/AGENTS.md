@@ -566,3 +566,13 @@ Rule changes from the memo, all tuned in `scripts/data.gd` (`COLONY`, `SURPLUS`,
   Garden sleeps) and the flag `fell_<type>` (set when a player building of that type falls); actions
   `{"strike": [[x, y], ...]}` (enemy Skyfall strikes) and `{"grey": true}` (`Sim.go_grey`: every field dies, the
   player's army stands still).
+
+## Story polish (story overhaul phase 9, 2026-11-29)
+
+- Music follows the descent: `tools/synth.py` renders the two-layer march in three moods (`march_*` pulpy, `cracked_*`
+  slower with darker chords, a drone and horn notes that drop out, `grim_*` the Choir: a sung pad, crystal chimes and a
+  heartbeat, no snare or brass). `Audio.music_start` loads the set for `Audio.mood` (`Campaign.mood`). Re-render one
+  set with `python3 tools/synth.py <dir> cracked` and copy `music/` over (the effects it also writes are unchanged).
+- Store screenshots live in `aurite-front/store/screenshots` (`AF_MODE=store`, see `store/README.md`).
+- `AF_ONLY=normal` plays every episode on Normal for 4 minutes with an idle player and fails if one is lost within
+  2 minutes (III-8's Skyfall used to start half charged and killed the Cantor at 2:02).

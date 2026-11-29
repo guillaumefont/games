@@ -1835,6 +1835,8 @@ func _autotest(dir: String) -> void:
 		await _flow_shots(dir); get_tree().quit(); return
 	if mode == "colony":
 		await _colony_shots(dir); get_tree().quit(); return
+	if mode == "store":
+		await _store_shots(dir); get_tree().quit(); return
 	if mode == "tut":
 		await _tut_shots(dir); get_tree().quit(); return
 	if mode == "cine":
@@ -2221,6 +2223,62 @@ func _flow_shots(dir: String) -> void:
 		await get_tree().process_frame
 	await get_tree().create_timer(12.0).timeout
 	await _shot(dir + "/flow_%s_%d.png" % [camp_id, i + 1])
+
+## AF_MODE=store: the store screenshots in aurite-front/store (run at 1920x1080): the campaign menu, a news
+## broadcast, then a close battle for each army (no tutorial cards, the fog lifted).
+func _store_shots(dir: String) -> void:
+	tut.set_mode("off"); seed(7)
+	show_start(); pick_campaign("vanguard")
+	await get_tree().create_timer(0.6).timeout
+	await _shot(dir + "/1_campaigns.png")
+	camp_id = "vanguard"; open_brief(0); begin_mission()
+	while not bc.active: await get_tree().process_frame
+	await get_tree().create_timer(9.0).timeout
+	await _shot(dir + "/2_broadcast.png")
+	bc.skip()
+	while S.mission == null or S.cine or bc.active or cut.active: await get_tree().process_frame
+	# a close fight for each army: player below facing up, enemy above facing down, away from the bases
+	var fights := [
+		["3_iron_tide", "vanguard", "ashen", [["tank", "scorpion"], ["rifle", "pyro"], ["ranger", "rifle"]], 0],
+		["4_pact", "ashen", "vanguard", [["scorpion", "tank"], ["pyro", "rifle"], ["anvilf", "lancer"]], 1],
+		["5_choir", "choir", "vanguard", [["mantis", "tank"], ["thrall", "rifle"], ["knot", "rifle"]], 2]]
+	for f in fights:
+		play({"fac": f[1], "enemy": f[2], "diff": "normal", "seed": 4242})
+		A.mood = f[4]; S.time = 25.0; S.ai_t = 1e9
+		for v in S.vis.size(): S.vis[v] = 2
+		var hq: Ent = S.find_hq(0)
+		var x0: float = hq.x + T * 3; var y0: float = hq.y - T * 20
+		for i in 5:
+			for r in 3:
+				var pair: Array = f[3][r]
+				for side in 2:
+					var jx := randf_range(-0.35, 0.35) + (0.5 if r % 2 else 0.0); var jy := randf_range(-0.4, 0.4)
+					var u := S.spawn_unit(side, pair[side], x0 + (i + jx) * T * 1.2, y0 + (5.5 + r * 1.3 + jy if side == 0 else r * 1.3 + jy) * T)
+					if u: u.ang = -PI / 2 + randf_range(-.3, .3) if side == 0 else PI / 2 + randf_range(-.3, .3); u.tang = u.ang
+		S.update_vision(); V.fog_clear(true)
+		V.cam_z = 1.35; V.center_on(x0 + T * 2.5, y0 + T * 4)
+		await get_tree().create_timer(3.6).timeout
+		U.toast_box.visible = false
+		await _shot(dir + "/%s.png" % f[0])
+	# the Chorus Well sings on a Vanguard column
+	play({"fac": "choir", "enemy": "vanguard", "diff": "normal", "seed": 4242})
+	A.mood = 2; S.time = 25.0; S.ai_t = 1e9
+	for v in S.vis.size(): S.vis[v] = 2
+	var h2: Ent = S.find_hq(0)
+	var w: Ent = S.place_near(0, "chorus", h2.tx + 4, h2.ty - 4)
+	var cx: float = h2.x + T * 4; var cy: float = h2.y - T * 18
+	for i in 4:
+		S.spawn_unit(1, "tank", cx + (i - 1.5) * T * 1.4, cy - T)
+		S.spawn_unit(1, "rifle", cx + (i - 1.5) * T * 1.2, cy + T)
+	for i in 6:
+		var th := S.spawn_unit(0, "thrall", cx + (i - 2.5) * T, cy + T * 6)
+		if th: th.ang = -PI / 2; th.tang = th.ang
+	S.update_vision(); V.fog_clear(true)
+	V.cam_z = 1.05; V.center_on(cx, cy + T * 2)
+	if w: S.launch_sw(w, cx, cy)
+	await get_tree().create_timer(2.9).timeout
+	U.toast_box.visible = false
+	await _shot(dir + "/6_chorus.png")
 
 ## AF_MODE=colony: a Choir colony past its field cap (dormant growths, a Seed, feeding Thralls) and the Pact surplus readout.
 func _colony_shots(dir: String) -> void:
