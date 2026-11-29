@@ -139,6 +139,10 @@ func _ready():
 		print("ONLY ", order_tests(s, h)); get_tree().quit(0); return
 	if OS.get_environment("AF_ONLY") == "gfx":
 		print("ONLY ", gfx_tests()); get_tree().quit(0); return
+	if OS.get_environment("AF_ONLY") == "script":
+		print("ONLY ", script_tests(s, h)); get_tree().quit(0); return
+	if OS.get_environment("AF_ONLY") == "maps":
+		print("ONLY ", map_tests(s, h)); get_tree().quit(0); return
 	if OS.get_environment("AF_ONLY") == "voice":
 		print("ONLY ", voice_tests(s, h)); get_tree().quit(0); return
 	s.new_game("hard", {"fac": "ashen"})
@@ -213,6 +217,8 @@ func _ready():
 	if not order_tests(s, h): get_tree().quit(1); return
 	if not gfx_tests(): get_tree().quit(1); return
 	if not voice_tests(s, h): get_tree().quit(1); return
+	if not map_tests(s, h): get_tree().quit(1); return
+	if not script_tests(s, h): get_tree().quit(1); return
 	print("SIM TEST DONE")
 	get_tree().quit()
 
@@ -1243,4 +1249,101 @@ func voice_tests(s, h) -> bool:
 	s.damage(hq, 1.0, "bullet", null)
 	if not h.log.has("SAY base_attack"): return _vofail("hitting the base did not ask for base_attack: " + str(h.log.slice(-3)))
 	print("voice tests ok")
+	return true
+
+## Maps of any size, regions that open, raised ground and terrain that changes (Campaign.labs().terrain).
+func map_tests(s, h) -> bool:
+	var M: Dictionary = Campaign.labs().terrain
+	D.norm_mission(M, "lab", "vanguard", 0)
+	s.new_game("normal", {"mission": M})
+	if D.MW != 96 or D.MH != 48 or Sim.MW != 96 or s.terr.size() != 96 * 48 or s.H.size() != 193 * 97:
+		return _tfail("map size not applied: %d x %d, %d tiles" % [D.MW, D.MH, s.terr.size()])
+	if D.WW != 96 * D.T: return _tfail("world width not applied")
+	# raised ground: the plateau stands higher than the plain, and has a cliff edge with a ramp
+	var hp: float = s.h_at(84 * D.T, 36 * D.T); var hl: float = s.h_at(46 * D.T, 36 * D.T)
+	if hp < hl + 0.6: return _tfail("plateau not raised: %.2f vs %.2f" % [hp, hl])
+	if s.h_at(78 * D.T + 16, 24 * D.T + 16) < hp + 0.5: return _tfail("terrace not raised on the plateau")
+	if s.terr[30 * 96 + 60] != D.ROCK: return _tfail("no cliff on the plateau's edge")
+	if s.terr[26 * 96 + 61] == D.ROCK: return _tfail("the ramp is rock")
+	# the east region is closed: not walkable, not seen, and its post sleeps
+	if s.walk(70, 24) or s.lock[24 * 96 + 70] == 0: return _tfail("east region open at start")
+	if s.open_rect.end.x > 56: return _tfail("open rect includes the closed region: " + str(s.open_rect))
+	var foe = s.ents.filter(func(e): return e.team == 1 and e.kind == "u")
+	if foe.is_empty(): return _tfail("no post in the east region")
+	var fx: float = foe[0].x
+	foe[0].order = "move"; s.set_path(foe[0], 66, 24)
+	for i in 40: s.step(0.05)
+	if foe[0].x != fx: return _tfail("a unit in a closed region moved")
+	if s.vis[24 * 96 + 70] != 0: return _tfail("a closed region was seen")
+	var u = s.ents.filter(func(e): return e.team == 0 and e.kind == "u" and not e.d.air)[0]
+	s.group_move([u], 70 * D.T, 24 * D.T, "move")
+	if not s.unlock_region("east"): return _tfail("unlock_region failed")
+	if not s.walk(70, 24) or s.open_rect.end.x != 96: return _tfail("east region still closed after unlock")
+	if s.unlock_region("east"): return _tfail("unlock_region opened twice")
+	for i in 40: s.step(0.05)
+	# terrain that changes: cliffs fall across the pass; a unit standing there is moved off, pathing follows
+	var w = s.ents.filter(func(e): return e.team == 0 and e.kind == "u" and not e.d.air)[1]
+	w.x = 34 * D.T + 16; w.y = 24 * D.T + 16; w.path = []
+	if s.terr[24 * 96 + 34] >= D.ROCK: return _tfail("the pass is closed before the fall")
+	s.change_terrain(M.fall)
+	if s.terr[24 * 96 + 34] != D.ROCK: return _tfail("the cliffs did not fall")
+	if not s.astar.is_point_solid(Vector2i(34, 24)): return _tfail("pathing did not follow the fall")
+	if not s.walk(int(w.x / D.T), int(w.y / D.T)): return _tfail("a unit was left inside the fallen rock")
+	print("map tests ok")
+	Sim.set_size(64, 64)
+	return true
+
+## Mission scripting (Campaign.labs().script): triggers, wake levels, patrols, "any" and "flag" goals, checkpoints,
+## grounded dropships.
+func script_tests(s, h) -> bool:
+	var M: Dictionary = Campaign.labs().script
+	D.norm_mission(M, "lab", "vanguard", 0)
+	s.new_game("normal", {"mission": M})
+	var camp = s.ents.filter(func(e): return e.tag == "camp")
+	if camp.size() != 3 or camp.any(func(e): return e.wake != 0): return _tfail("camp not asleep")
+	var watch = s.ents.filter(func(e): return e.tag == "watch")
+	var wy0: float = watch[0].y
+	var cx: float = camp[0].x
+	for i in 200: s.step(0.05)
+	if absf(camp[0].x - cx) > D.T * 0.5: return _tfail("a sleeping unit moved")
+	if absf(watch[0].y - wy0) < D.T: return _tfail("the patrol did not walk")
+	if s.trig_done.has("gate"): return _tfail("gate fired early")
+	var u = s.ents.filter(func(e): return e.team == 0 and e.kind == "u" and e.type == "tank")[0]
+	u.x = 20 * D.T + 16; u.y = 24 * D.T + 16; u.path = []
+	s.mission_tick()
+	if not s.trig_done.has("gate") or not s.region_open("east") or not s.has_checkpoint(): return _tfail("gate trigger did not run its actions")
+	var t_ck: float = s.time; var n_ck: int = s.ents.size()
+	for i in 60: s.step(0.05)
+	s.mission_tick()
+	if not camp.all(func(e): return e.wake == 2): return _tfail("the camp did not wake to hunt")
+	for i in 60: s.step(0.05)
+	if absf(camp[0].x - cx) < D.T: return _tfail("hunters did not set off")
+	for e in camp: s.kill(e)
+	for i in 30: s.step(0.05)
+	s.mission_tick(); s.mission_tick()
+	if s.gi < 1: return _tfail("the any goal did not complete on the camp")
+	if not s.flags.has("clear"): return _tfail("flag not set")
+	s.mission_tick()
+	if not h.log.has("END true"): return _tfail("flag goal did not win: " + str(h.log.slice(-4)))
+	# back to the checkpoint: the time, the units and the goal are what they were, and the battle runs on
+	if not s.restore_checkpoint(): return _tfail("no checkpoint to restore")
+	if absf(s.time - t_ck) > 0.01 or s.ents.size() != n_ck or s.over or s.gi != 0: return _tfail("checkpoint state differs: t %.2f/%.2f ents %d/%d gi %d" % [s.time, t_ck, s.ents.size(), n_ck, s.gi])
+	if not s.region_open("east") or s.lock[24 * 80 + 66] != 0: return _tfail("region state lost in the checkpoint")
+	var camp2 = s.ents.filter(func(e): return e.tag == "camp")
+	if camp2.size() != 3 or not camp2.all(func(e): return e.alive): return _tfail("the camp is not back")
+	for e in s.ents:
+		if e.target != null and not s.ents.has(e.target): return _tfail("a restored unit targets a stale entity")
+	for i in 200: s.step(0.05)
+	s.mission_tick()
+	if not camp2.all(func(e): return e.wake == 2): return _tfail("after restore the alarm did not fire again")
+	# a second restore works too (the checkpoint is not used up)
+	if not s.restore_checkpoint() or s.ents.size() != n_ck: return _tfail("second restore failed")
+	# grounded dropships wait for the weather
+	var lz = s.add_building(0, "lz", 10, 30)
+	s.act({"air": false})
+	if s.send_dropship(s.teams[0], "tank", lz) != null or s.held_drops.size() != 1: return _tfail("a dropship flew while grounded")
+	var n0: int = s.ents.size()
+	s.act({"air": true})
+	if s.held_drops.size() != 0 or s.ents.size() != n0 + 1: return _tfail("held dropship not sent when the weather broke")
+	print("script tests ok")
 	return true

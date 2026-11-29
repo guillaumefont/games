@@ -418,3 +418,44 @@ in your PR, keep it short, and mention the change in the PR description.
 - `AF_INPUT=1 AF_SHOT=dir` prints INPUT lines for the swipe (from ALL), a hold-drag that now just pans, real touches on
   the wheel (hub ATTACK, ALL), a READY structure dragged out of the Yard's ring, and the rest.
 
+
+## Maps of any size, regions, levels, terrain that changes (story overhaul phase 2, 2026-11-28)
+
+- Plan: Claude Doc "Aurite Front: story and campaigns build plan"; scripts: "Aurite Front: episode scripts".
+- Map size is per mission: `"map": {"size": [w, h]}` (64 x 64 when absent). `Sim.set_size(w, h)` (called in
+  `new_game` before anything is allocated) sets `Sim.MW/MH`, the height grid `Sim.HW/HH` (2 samples per tile + 1),
+  `D.MW/MH/WW/WH` and the shader global `af_map` (project.godot `[shader_globals]`). Never write 64 for the map:
+  use `D.MW` / `Sim.MW` in code and `af_map` in shaders.
+- Regions: `"regions": [{"id", "rect": [x0, y0, x1, y1]} or {"id", "c": [x, y, r]}, "open"?]`. A closed region is
+  `Sim.lock` (region number + 1 per tile): not walkable or flyable, never seen (black in the fog), its units and
+  buildings are not updated (asleep), and the camera stays in `Sim.open_rect`. `Sim.unlock_region(id)` opens it
+  (host `on_region`).
+- Raised ground: `"levels": [{"rect" | "c" | "pts" + "w", "z"}]` add `Sim.elev` (0.9 per z) to the heights; the upper
+  edge of a level becomes rock marked in `Sim.cliff` (drawn as a slope); `"ramps": [[x, y, r]]` are the ways up.
+- Terrain that changes: `Sim.change_terrain(patch)` draws a patch with `MapGen.patch` ("fill", ridges, mesas, rivers,
+  lakes, gaps, roads, levels) on the ground as it is, rebuilds heights and pathing, moves units off closed ground
+  (buildings under rock or water are destroyed) and calls host `on_terrain` (`View3D.rebuild_terrain`). Decor is
+  hashed per tile, so only changed tiles change.
+- Lab mission: `Campaign.labs().terrain` (not in a campaign; `D.norm_mission` fills it). `map_tests()` in
+  tests/sim_test.gd (`AF_ONLY=maps`); `AF_MODE=terrain AF_SHOT=dir` shoots it closed, open and after the cliffs fall.
+
+## Mission scripting and checkpoints (story overhaul phase 3, 2026-11-28)
+
+- `mission.triggers`: `[{"id", "when": cond, "do": [act], "every"?}]`, run each mission tick (`Sim.run_triggers`).
+  Conditions and actions are listed above `Sim.run_triggers`/`cond`/`act`. `mission.patches` names terrain patches
+  for the `terrain` action. Flags (`Sim.flags`) link triggers and the `flag` goal.
+- Enemy wake levels: posts take `"wake": "asleep" | "guard" | "hunt"` and `"tag"` (now set on the post's units too).
+  Asleep units are not updated until woken (`wake` action, `Sim.wake_tag`) or hit (a hit wakes the whole tag to
+  guard). Hunters leave their post and go for the player. Posts may `"patrol": [[x, y], ...]`.
+- Goal kinds added: `own` (n player-owned targets), `signal` (Vanguard signal reaches a tile), `fire` (the player
+  fires a superweapon within r of a tile), `any` (`"of"`: goals as conditions, first met wins, `gst.which`), `flag`.
+  `reach` takes `"who"`: any, hero, or a tag (a carrier). Any goal may set `"min"` with `"tag"`: lose when fewer
+  tagged player units are left. `goal_targets`: a tag without types matches anything tagged; types also match the
+  faction's stand-ins (`tr_t`).
+- `{"air": false}` grounds dropships (`Sim.held_drops` wait), `{"air": true}` flies them.
+- Checkpoints: the `checkpoint` action calls `Sim.save_checkpoint(act)`: `snapshot()` packs every script variable of
+  the sim (entities by id, `d` by table name unless mutated) in memory. `restore_checkpoint()` rebuilds entities,
+  pathing and solids; `main.retry_checkpoint()` rebuilds the view. The defeat screen shows FROM CHECKPOINT when one
+  exists. A new script variable on Sim or Ent is saved automatically; add it to `SNAP_SKIP` if it holds objects that
+  must be rebuilt instead.
+- `Campaign.labs().script` and `script_tests()` (`AF_ONLY=script`).

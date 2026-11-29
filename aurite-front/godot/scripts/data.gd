@@ -3,10 +3,12 @@ extends Node
 ## Autoloaded as `D`. Every def is normalised so optional keys always exist.
 
 const T := 32
-const MW := 64
-const MH := 64
-const WW := MW * T
-const WH := MH * T
+## Map size in tiles and world units: 64 x 64 unless a mission sets its own ("map": {"size": [w, h]}).
+## Set through Sim.set_size(), which keeps these, Sim's own copies and the shaders' af_map in step.
+var MW := 64
+var MH := 64
+var WW := 64 * T
+var WH := 64 * T
 const GRASS := 0
 const DIRT := 1
 const SAND := 2
@@ -380,17 +382,19 @@ func _init() -> void:
 		if not d.has("capCost"): d.capCost = CAP_COST.get(d.cat, 1)
 	CAMPAIGNS = Campaign.all()
 	for c in CAMPAIGNS:
-		for i in c.missions.size():
-			var m: Dictionary = c.missions[i]
-			m.idx = i; m.camp = c.id; m.fac = c.fac
-			if not m.has("mood"): m.mood = Campaign.mood(c.id, i)
-			for kv in [["aiBuild", true], ["aiProd", true], ["aiFirst", -1], ["waves", null], ["swCh", 0.0], ["tech", null], ["aiTech", null], ["phq", true],
-					["pbase", []], ["punits", []], ["pheroes", []], ["ehq", "hq"], ["ebase", []], ["eunits", []], ["eheroes", []], ["posts", []], ["captives", []],
-					["events", []], ["efac", ""], ["keep", []], ["limit", 0.0], ["credits", [3000, 3000]], ["diff", "normal"], ["heroes", []], ["theatre", ""], ["pvip", []]]:
-				if not m.has(kv[0]): m[kv[0]] = kv[1]
-			for g in m.goals:
-				for kv in [["waves", null], ["done", null], ["label", ""], ["r", 2.5], ["who", "any"], ["need", 1], ["t", 0.0], ["types", []], ["tag", ""], ["protect", []], ["zone", null], ["zones", []], ["at", null], ["n", 0]]:
-					if not g.has(kv[0]): g[kv[0]] = kv[1]
+		for i in c.missions.size(): norm_mission(c.missions[i], c.id, c.fac, i)
+
+## Fills a mission's optional keys (campaign missions, and the test missions in Campaign.labs()).
+func norm_mission(m: Dictionary, camp_id: String, fac: String, i: int) -> void:
+	m.idx = i; m.camp = camp_id; m.fac = fac
+	if not m.has("mood"): m.mood = Campaign.mood(camp_id, i)
+	for kv in [["aiBuild", true], ["aiProd", true], ["aiFirst", -1], ["waves", null], ["swCh", 0.0], ["tech", null], ["aiTech", null], ["phq", true],
+			["pbase", []], ["punits", []], ["pheroes", []], ["ehq", "hq"], ["ebase", []], ["eunits", []], ["eheroes", []], ["posts", []], ["captives", []],
+			["events", []], ["efac", ""], ["keep", []], ["limit", 0.0], ["credits", [3000, 3000]], ["diff", "normal"], ["heroes", []], ["theatre", ""], ["pvip", []]]:
+		if not m.has(kv[0]): m[kv[0]] = kv[1]
+	for g in m.goals:
+		for kv in [["waves", null], ["done", null], ["label", ""], ["r", 2.5], ["who", "any"], ["need", 1], ["t", 0.0], ["types", []], ["tag", ""], ["protect", []], ["zone", null], ["zones", []], ["at", null], ["n", 0], ["of", []], ["min", 0]]:
+			if not g.has(kv[0]): g[kv[0]] = kv[1]
 
 func camp(id: String) -> Dictionary:
 	for c in CAMPAIGNS:

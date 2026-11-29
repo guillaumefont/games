@@ -32,7 +32,7 @@ void vertex() {
 float band(float x) { return smoothstep(0.30, 0.46, x) * (1.0 - smoothstep(0.47, 0.56, x)); }
 void fragment() {
 	vec2 uv = wp.xz / map_size;
-	float f = texture(fog_tex, wp.xz / 64.0).r;
+	float f = texture(fog_tex, wp.xz / map_size).r;
 	float n1 = texture(noise, wp.xz * 0.031).r;
 	float n2 = texture(noise, wp.xz * 0.19 + vec2(0.37, 0.11)).r;
 	float n3 = texture(noise, wp.xz * 0.83 + vec2(0.7, 0.2)).r;
@@ -91,23 +91,23 @@ static func _c(a: Array, desat := 0.0) -> Color:
 	return c
 
 ## Builds the terrain for the current map: a smooth mesh over the height grid and its material.
-static func build(S, fog_tex: Texture2D, MW: int, MH: int, HN: int) -> MeshInstance3D:
+static func build(S, fog_tex: Texture2D, MW: int, MH: int, HW: int, HH: int) -> MeshInstance3D:
 	var TH: Dictionary = D.THEMES[S.theme]
 	var H: PackedFloat32Array = S.H
-	var verts := PackedVector3Array(); verts.resize(HN * HN)
-	var norms := PackedVector3Array(); norms.resize(HN * HN)
-	for j in HN:
-		for i in HN:
-			var k := j * HN + i
+	var verts := PackedVector3Array(); verts.resize(HW * HH)
+	var norms := PackedVector3Array(); norms.resize(HW * HH)
+	for j in HH:
+		for i in HW:
+			var k := j * HW + i
 			verts[k] = Vector3(i / 2.0, H[k], j / 2.0)
-			var hl: float = H[k - 1] if i > 0 else H[k]; var hr: float = H[k + 1] if i < HN - 1 else H[k]
-			var hu: float = H[k - HN] if j > 0 else H[k]; var hd: float = H[k + HN] if j < HN - 1 else H[k]
-			var dx := (2.0 if i > 0 and i < HN - 1 else 1.0) / 2.0; var dz := (2.0 if j > 0 and j < HN - 1 else 1.0) / 2.0
+			var hl: float = H[k - 1] if i > 0 else H[k]; var hr: float = H[k + 1] if i < HW - 1 else H[k]
+			var hu: float = H[k - HW] if j > 0 else H[k]; var hd: float = H[k + HW] if j < HH - 1 else H[k]
+			var dx := (2.0 if i > 0 and i < HW - 1 else 1.0) / 2.0; var dz := (2.0 if j > 0 and j < HH - 1 else 1.0) / 2.0
 			norms[k] = Vector3((hl - hr) / dx, 1.0, (hu - hd) / dz).normalized()
 	var idx := PackedInt32Array()
-	for j in HN - 1:
-		for i in HN - 1:
-			var a := j * HN + i; var b := a + 1; var c := a + HN; var d := c + 1
+	for j in HH - 1:
+		for i in HW - 1:
+			var a := j * HW + i; var b := a + 1; var c := a + HW; var d := c + 1
 			# split along the flatter diagonal so ridges and banks keep their shape (clockwise for Godot)
 			if absf(H[a] - H[d]) < absf(H[b] - H[c]): idx.append_array([a, b, d, a, d, c])
 			else: idx.append_array([a, b, c, b, d, c])

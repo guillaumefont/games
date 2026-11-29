@@ -123,10 +123,12 @@ func _spos(S, V, e) -> Vector3:
 
 func _grid(c: Control, V, a: float) -> void:
 	var lc := Color(0.5, 0.89, 0.77, 0.11 * a)
-	for i in range(0, 64 / GRID + 1):
+	for i in range(0, D.MW / GRID + 1):
 		var u := float(i * GRID * T)
 		var p0: Vector3 = V.w2s(u, 0, 0); var p1: Vector3 = V.w2s(u, D.WH, 0)
 		if p0.z > 0 and p1.z > 0: c.draw_line(Vector2(p0.x, p0.y), Vector2(p1.x, p1.y), lc, 1.0)
+	for i in range(0, D.MH / GRID + 1):
+		var u := float(i * GRID * T)
 		var q0: Vector3 = V.w2s(0, u, 0); var q1: Vector3 = V.w2s(D.WW, u, 0)
 		if q0.z > 0 and q1.z > 0: c.draw_line(Vector2(q0.x, q0.y), Vector2(q1.x, q1.y), lc, 1.0)
 	var edge := PackedVector2Array()
