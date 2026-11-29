@@ -89,22 +89,21 @@ static func hit(secs: Array, c: Vector2, p: Vector2):
 
 # =====================================================================================================================
 class Wheel extends Control:
-	## The action thumb's corner (Guillaume 2026-11-28: "I hate the left menu ... don't hesitate to simplify it", then
-	## "redesign the left buttons that are big and ugly"; he picked "C: small quarter ring"): a quarter ring in the corner
-	## with ATTACK along the bottom edge, STOP, then the picked units' special (JUMP, STRIP or FUSE) up the side, and ALL
-	## (the whole army, with its count) in the hub. Squads, Hold, No fire, Scatter, To base and the type plates went.
+	## The action thumb's controls (Guillaume 2026-11-28: "I hate the left menu ... don't hesitate to simplify it"; then
+	## big buttons, then a quarter ring, each found too big): ALL, the picked units' special (JUMP, STRIP or FUSE), STOP
+	## and ATTACK. Squads, Hold, No fire, Scatter, To base and the type plates went.
 	var ui
-	## After build 248 (2026-11-29: "the left one feels cramped. Draw the overflowing outline as well. And consider moving
-	## it so the center is bigger") its centre sits INSET in from the corner, so the hub is a bigger round button and the
-	## ring wider; the rest of the wheel shows dimmed, running off the screen edges like the right half ring.
-	## Build 251 was "the spirit, but far too big" (2026-11-29): the same layout at about two thirds of the size.
-	var INSET := 38.0 # the centre, in from both edges of the corner
-	var R0 := 62.0    # the hub (ALL)
-	var R1 := 160.0   # the ring's outer edge
-	const W := 202.0
-	const H := 202.0
-	## Mock-ups (2026-11-29, "takes too much space, suggest other designs"): AF_LEFT = ring (now), slim, edge, fan.
-	var style := OS.get_environment("AF_LEFT") if OS.get_environment("AF_LEFT") != "" else "ring"
+	## Build 255 "takes too much space, suggest other designs" (2026-11-29): he picked "B: small half ring on the edge",
+	## a small copy of the right menu centred just past the screen edge at thumb height. Same-size sectors centred on the
+	## horizontal, top to bottom ALL (with the army's count), the special, STOP, ATTACK; the rest of its wheel is drawn
+	## dimmed, so with nothing picked only a small ALL sector shows.
+	const R0 := 34.0      # the inner edge
+	const R1 := 108.0     # the outer edge
+	const CY := 112.0     # the centre's height above the bottom
+	const CX := -16.0     # and its distance in from the edge (negative: past it)
+	const SPAN := PI / 4.5
+	const W := 112.0
+	const H := 232.0
 	var secs: Array = []   # [{key, rect, g, cap, sub, lit, dim}]
 	var press = null
 	var t := 0.0
@@ -129,8 +128,7 @@ class Wheel extends Control:
 
 	## The wheel's centre: in from the corner, so more than a quarter of it shows.
 	func _centre() -> Vector2:
-		if style == "edge": return _from(Vector2(-16, 112))
-		return _from(Vector2(INSET, INSET))
+		return _from(Vector2(CX, CY))
 
 	## A point `v` away from the corner, mirrored for the right hand.
 	func _from(v: Vector2) -> Vector2:
@@ -156,48 +154,20 @@ class Wheel extends Control:
 		var n: int = st.get("n", 0)
 		var all = null
 		if n > 0: all = {"key": "sq_all", "g": "all", "cap": "ALL ARMY", "n": n, "lit": B.sq_all.lit}
-		if style == "slim": INSET = 26.0; R0 = 40.0; R1 = 106.0
-		var o := _centre(); var r0 := R0; var r1 := R1
+		var o := _centre()
 		var L: bool = ui.left_hand
-		if style == "edge":
-			# a small half ring hugging the screen edge, like the right menu: ALL at the top, ATTACK at the bottom
-			var order: Array = []
-			if all != null: order.append(all)
-			for k2 in range(col.size() - 1, -1, -1): order.append(col[k2])
-			var ne := order.size()
-			for k2 in ne:
-				var e: Dictionary = order[k2]
-				var sp := PI / 4.5; var st0 := -sp * ne / 2.0   # same-size sectors centred on the horizontal
-				var x0 := st0 + sp * k2; var x1 := st0 + sp * (k2 + 1)
-				if not L: x0 = PI - st0 - sp * (k2 + 1); x1 = PI - st0 - sp * k2
-				e.merge({"r0": 34.0, "r1": 108.0, "a0": x0, "a1": x1})
-				e.c = Radial.mid(o, 34.0, 108.0, x0, x1)
-				e.rect = Rect2(e.c - Vector2(24, 24), Vector2(48, 48)); secs.append(e)
-			return
-		if style == "fan":
-			var hub := _from(Vector2(46, 46))
-			for k2 in col.size():
-				var e: Dictionary = col[k2]
-				var a := deg_to_rad([6.0, 45.0, 84.0][k2])
-				e.c = hub + Vector2(cos(a) * (1 if L else -1), -sin(a)) * 96.0; e.rad = 30.0
-				e.rect = Rect2(e.c - Vector2(30, 30), Vector2(60, 60)); secs.append(e)
-			if all != null:
-				all.c = hub; all.rad = 38.0; all.hub = true
-				all.rect = Rect2(hub - Vector2(30, 30), Vector2(60, 60)); secs.append(all)
-			return
-		var nq: int = maxi(col.size(), 1)
-		for k2 in col.size():
-			var e: Dictionary = col[k2]
-			# from the bottom edge up to the side edge; the first (ATTACK) along the bottom, under the thumb
-			var f0 := float(k2) / nq; var f1 := float(k2 + 1) / nq
-			var a0 := -f1 * PI / 2; var a1 := -f0 * PI / 2
-			if not L: a0 = PI + f0 * PI / 2; a1 = PI + f1 * PI / 2
-			e.merge({"r0": r0, "r1": r1, "a0": minf(a0, a1), "a1": maxf(a0, a1)})
-			e.c = Radial.mid(o, r0, r1, e.a0, e.a1)
-			e.rect = Rect2(e.c - Vector2(28, 28), Vector2(56, 56)); secs.append(e)
-		if all != null:
-			all.c = o; all.rad = r0 - 6; all.hub = true
-			all.rect = Rect2(o - Vector2(28, 28), Vector2(56, 56)); secs.append(all)
+		var order: Array = []
+		if all != null: order.append(all)
+		for k2 in range(col.size() - 1, -1, -1): order.append(col[k2])
+		var ne := order.size()
+		for k2 in ne:
+			var e: Dictionary = order[k2]
+			var sp := SPAN; var st0 := -sp * ne / 2.0   # same-size sectors centred on the horizontal
+			var x0 := st0 + sp * k2; var x1 := st0 + sp * (k2 + 1)
+			if not L: x0 = PI - st0 - sp * (k2 + 1); x1 = PI - st0 - sp * k2
+			e.merge({"r0": R0, "r1": R1, "a0": x0, "a1": x1})
+			e.c = Radial.mid(o, R0, R1, x0, x1)
+			e.rect = Rect2(e.c - Vector2(24, 24), Vector2(48, 48)); secs.append(e)
 
 	## Global rect around a button (for the tutorial pointer and tests), or null.
 	func rect_of(key: String):
@@ -253,26 +223,12 @@ class Wheel extends Control:
 			var on := lit or down
 			var fg: Color = Color(LIT_FG if on else KH, al)
 			var gc: Color = Color(LIT_FG if on else BR, al)
-			if s.has("rad"):   # a round button: the hub (ALL) or one of the fan's
-				var cc: Vector2 = s.c
-				var rad: float = s.rad - (2.0 if down else 0.0)
-				draw_circle(cc + Vector2(0, 2), rad, Color(0, 0, 0, 0.3))
-				draw_circle(cc, rad, ON0 if on else PL0)
-				draw_arc(cc, rad, 0, TAU, 64, Color(RED if on else (BR if s.get("hub", false) else LINE), 0.9), 2.5 if s.get("hub", false) else 2.0, true)
-				var k: float = clampf(rad / 56.0, 0.5, 1.0)
-				var cap: String = s.cap if rad > 45 else ("ALL" if s.key == "sq_all" else s.cap)
-				UI.glyph(self, s.g, Rect2(cc + Vector2(-14, -20) * k, Vector2(28, 28) * k), gc)
-				Radial.text(self, ui.f_disp7, cc + Vector2(0, 22 * k), cap, int(maxf(9.0, 11 * k)), fg, rad * 1.8)
-				if s.key == "sq_all":
-					var ba := -PI / 4 if ui.left_hand else -PI * 0.75
-					_count_badge(cc + Vector2(cos(ba), sin(ba)) * rad, s.n)
-			else:
-				Radial.plate(self, o, s.r0, s.r1, s.a0, s.a1, on, Color(0, 0, 0, 0), al)
-				var p: Vector2 = s.c
-				var k: float = clampf((s.r1 - s.r0) / 98.0, 0.7, 1.0)
-				UI.glyph(self, s.g, Rect2(p + Vector2(-14, -22) * k, Vector2(28, 28) * k), gc)
-				Radial.text(self, ui.f_disp7, p + Vector2(0, 17 * k), s.cap if s.key != "sq_all" else "ALL", int(13 * k), fg, 84 * k)
-				if s.key == "sq_all": _count_badge(p + Vector2(22, -22) * k, s.n)
+			Radial.plate(self, o, s.r0, s.r1, s.a0, s.a1, on, Color(0, 0, 0, 0), al)
+			var p: Vector2 = s.c
+			var k: float = clampf((s.r1 - s.r0) / 98.0, 0.7, 1.0)
+			UI.glyph(self, s.g, Rect2(p + Vector2(-14, -22) * k, Vector2(28, 28) * k), gc)
+			Radial.text(self, ui.f_disp7, p + Vector2(0, 17 * k), s.cap if s.key != "sq_all" else "ALL", int(13 * k), fg, 84 * k)
+			if s.key == "sq_all": _count_badge(p + Vector2(22, -22) * k, s.n)
 
 	## A small brass count (ALL ARMY's units) on a button's corner.
 	func _count_badge(p: Vector2, n: int) -> void:
