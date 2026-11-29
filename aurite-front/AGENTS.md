@@ -694,3 +694,24 @@ Rule changes from the memo, all tuned in `scripts/data.gd` (`COLONY`, `SURPLUS`,
   rate is 18 like a Garden's (reefs are already richer). Screenshots: `AF_MODE=seafx`. Duels on every sea map
   (both seats) after this: Ashen vs Vanguard 7:3 (Vanguard won 3 of 5 from the second seat), and the Choir wins
   every pairing on every map, as it already did on the dry map before the naval work: a faction balance question.
+
+## Campaigns on high ground, sea and air (Guillaume 2026-11-29: "adjust the campaigns to take advantage of the 3d terrain and the new naval/air capabilities")
+
+- Plan (approved, 5 phases: groundwork, then Campaign I, II, III, then balance): Claude Doc
+  https://claude.ai/artifact/CFvqeT7sGrFttX6R3y3qSA. Every episode keeps its story, lines and goal order; maps, enemy
+  setups and unlocks are redesigned so cliffs, the sea and the sky decide how it is won.
+- `"aiSea"` per mission: false (default), `"air"` (fighters, bombers and raids only: no yards, reef structures, fleet
+  or landings) or true / `"full"` (`sea_ai`, `sea_full`). In a campaign episode (a mission with `"ep"`) the enemy lands
+  troops only when the player picked Hard (`ai_lands`); skirmish and the test labs keep landing on Normal. Easy
+  (`ai_soft`) never raids or lands, as before.
+- Scripted air raids: a spawn group with `"go": "raid"` attacks what the AI's bombers would (`_ai_raid_target`,
+  harvesters, then power and production, the least guarded first), scouted (no sight needed).
+- Conditions: `{"lvl": "hard" | [levels]}` (the difficulty picked on the briefing) and `{"watched": tag, "r"?}` (an
+  awake enemy with that tag sees a player unit by the height rule: `Sim.sees(e, u, r)`), for rim watch posts that
+  raise the alarm.
+- New story lines for an episode go in a segment at the END of the episode in `story/c<n>.md` (after **Scenes**, e.g.
+  `**Field** (radio during play)`), so no existing key shifts (the 3D story scenes use them); render only those with
+  `story_av.py voice --model <dir> --only I-3 --missing`.
+- `route_tests` (`AF_ONLY=routes`, also in the full run) checks every goal of every episode can be reached (on foot
+  with regions open, by water when the player has boats or hovercraft, by air with Kites, Haulers or lift posts, by
+  tunnel for the Choir) and prints the ground level of each target; `campaign_rule_tests` checks the tools above.

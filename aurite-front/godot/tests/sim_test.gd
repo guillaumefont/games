@@ -235,6 +235,8 @@ func _ready():
 		print("ONLY ", voice_tests(s, h)); get_tree().quit(0); return
 	if OS.get_environment("AF_ONLY") == "rules":
 		print("ONLY ", rules_tests(s, h)); get_tree().quit(0); return
+	if OS.get_environment("AF_ONLY") == "routes":
+		print("ONLY ", route_tests(s)); get_tree().quit(0); return
 	if OS.get_environment("AF_ONLY") == "story":
 		print("ONLY ", story_tests(s, h)); get_tree().quit(0); return
 	s.new_game("hard", {"fac": "ashen"})
@@ -316,6 +318,7 @@ func _ready():
 	if not story_tests(s, h): get_tree().quit(1); return
 	if not rules_tests(s, h): get_tree().quit(1); return
 	if not iron_tests(s, h): get_tree().quit(1); return
+	if not route_tests(s): get_tree().quit(1); return
 	print("SIM TEST DONE")
 	get_tree().quit()
 
@@ -2297,3 +2300,132 @@ func _lines_in(v, out: Array) -> void:
 		for k in v: _lines_in(v[k], out)
 	elif v is Array:
 		for x in v: _lines_in(x, out)
+
+## Every goal of every episode can be got to (campaigns on high ground, sea and air, phase 1): from the player's start
+## over the ground (closed regions counted open, ramps the only way up), else over ground and water when the player
+## has boats or hovercraft, else by air (a Kite, Hauler or lift post) or under it (the Choir's Burrows). Prints the
+## ground level of each target, so a mission's use of height can be read at a glance.
+func _flood(s, sx: int, sy: int, sea: bool) -> PackedByteArray:
+	var seen := PackedByteArray(); seen.resize(s.MW * s.MH)
+	var st: Array = [Vector2i(sx, sy)]; seen[sy * s.MW + sx] = 1
+	while not st.is_empty():
+		var c: Vector2i = st.pop_back()
+		for dv in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var n: Vector2i = c + dv
+			if not s.inb(n.x, n.y) or seen[n.y * s.MW + n.x]: continue
+			var i: int = n.y * s.MW + n.x
+			var ok: bool = s.terr[i] < D.ROCK or s.brg[i] or (sea and s.wet(i))
+			if ok and not sea and s.wet(i) and s.shal[i] == 0 and not s.brg[i]: ok = false
+			if not ok: continue
+			seen[i] = 1; st.append(n)
+	return seen
+
+func _near(s, seen: PackedByteArray, x: float, y: float, r: float) -> bool:
+	for ty in range(int(y - r), int(y + r) + 1):
+		for tx in range(int(x - r), int(x + r) + 1):
+			if s.inb(tx, ty) and seen[ty * s.MW + tx] and Vector2(tx + 0.5 - x, ty + 0.5 - y).length() <= r: return true
+	return false
+
+func route_tests(s) -> bool:
+	if not campaign_rule_tests(s): return false
+	var bad: Array = []
+	for C in D.CAMPAIGNS:
+		for m in C.missions:
+			s.new_game("normal", {"mission": m})
+			var saved: PackedByteArray = s.lock.duplicate(); s.lock.fill(0)
+			var px := int(m.map.p0[0]); var py := int(m.map.p0[1])
+			var land := _flood(s, px, py, false); var sea := _flood(s, px, py, true)
+			var tech: Array = (m.tech as Array).duplicate() if m.tech != null else D.UN.keys()
+			for tr in m.get("triggers", []):   # units unlocked on the way count too
+				for a in tr.get("do", []): tech.append_array(a.get("tech", []))
+			var have := func(t: String) -> bool: return tech.has(t) or (m.punits as Array).any(func(p): return p[0] == t) or (m.get("pboard", {}) as Dictionary).get("t", "") == t
+			var boats: bool = ["manta", "barge", "landing", "leviathan", "mudskip", "hydrofoil"].any(func(t): return have.call(t)) or m.has("pboard") or str(m.get("triggers", [])).contains("\"barge\"")
+			var air: bool = ["kite", "hauler"].any(func(t): return have.call(t)) or (m.get("posts", []) as Array).any(func(p): return p.get("lift", false))
+			var under: bool = C.fac == "choir"
+			var parts: Array = []
+			for gi in m.goals.size():
+				var g: Dictionary = m.goals[gi]
+				var pts: Array = []   # [x, y, r] in tiles
+				match g.k:
+					"reach", "escort": pts.append([g.at[0] + 0.5, g.at[1] + 0.5, g.get("r", 2.5) + 1.0])
+					"hold": for z in g.zones: pts.append([z[0] + 0.5, z[1] + 0.5, g.r + 1.0])
+					"kill", "capture":
+						for e in s.goal_targets(g):
+							pts.append([e.x / D.T, e.y / D.T, (e.w / 2.0 + 1.5) if e.kind == "b" else 1.5])
+					"any":
+						for sub in g.of:
+							if sub.k == "reach": pts.append([sub.at[0] + 0.5, sub.at[1] + 0.5, sub.get("r", 2.5) + 1.0])
+				var lv: Array = []
+				for p in pts:
+					var i: int = int(p[1]) * s.MW + int(p[0])
+					lv.append(s.hl[i] if s.hl.size() == s.MW * s.MH else 0)
+					var how := "foot" if _near(s, land, p[0], p[1], p[2]) else ("sea" if boats and _near(s, sea, p[0], p[1], p[2]) else ("air" if air else ("tunnel" if under else "")))
+					if how == "":
+						bad.append("%s-%d goal %d (%s) at %d,%d" % [C.num, m.idx + 1, gi, g.k, int(p[0]), int(p[1])]); break
+				if lv.size(): parts.append("%s %s" % [g.k, str(lv)])
+			if OS.get_environment("AF_DUMP").split(",").has(m.ep): _dump_map(s)
+			s.lock = saved
+			print("ROUTES ", C.num, "-", m.idx + 1, " ", m.title, " | levels of targets: ", " · ".join(parts))
+	if bad.size():
+		print("ROUTE TEST FAILED: goals nobody can get to: ", bad); return false
+	print("route tests ok")
+	return true
+
+## The mission tools for the campaigns on high ground, sea and air: the "lvl" and "watched" conditions, air raids sent
+## with "go": "raid", and the enemy's "aiSea" levels.
+func campaign_rule_tests(s) -> bool:
+	var M: Dictionary = Campaign.labs().terrain
+	D.norm_mission(M, "lab", "vanguard", 0)
+	s.new_game("normal", {"mission": M, "level": "hard"})
+	s.unlock_region("east")
+	if not s.cond({"lvl": ["normal", "hard"]}) or s.cond({"lvl": "easy"}): return _tfail("lvl condition wrong on Hard")
+	for e in s.ents:
+		if e.kind == "u": e.alive = false
+	# a watch post on the cliff sees the plain below; guards on the plain never see the cliff top
+	var w = s.spawn_unit(1, "rifle", 62 * D.T + 16, 20 * D.T + 16); w.tag = "watch"; w.wake = 1
+	var me = s.spawn_unit(0, "rifle", 57 * D.T + 16, 20 * D.T + 16)
+	if not s.cond({"watched": "watch"}): return _tfail("a watch post on high ground does not see the plain")
+	w.x = 57 * D.T + 16; me.x = 62 * D.T + 16
+	if s.cond({"watched": "watch"}): return _tfail("a watch post below sees up the cliff")
+	w.wake = 0; w.x = 60 * D.T + 16; me.x = 61 * D.T + 16
+	if s.cond({"watched": "watch"}): return _tfail("an asleep watch post sees")
+	w.alive = false; me.alive = false
+	# an air raid goes for the harvesters first
+	var hv = s.spawn_unit(0, "harv", 30 * D.T + 16, 24 * D.T + 16)
+	var us: Array = s.spawn_group({"team": 1, "at": [10, 10], "u": [["zeppelin", 1]], "go": "raid"})
+	if us.is_empty() or us[0].target != hv: return _tfail("a raid did not go for the harvester: %s" % [str(us.map(func(u): return u.target))])
+	for e in us: e.alive = false
+	hv.alive = false
+	# aiSea: "air" plays the sky only; true or "full" the sea as well; landings in a campaign only on Hard
+	if not s.sea_ai({"aiSea": "air"}) or s.sea_full({"aiSea": "air"}) or not s.sea_full({"aiSea": true}) or s.sea_ai({"aiSea": false}):
+		return _tfail("aiSea levels wrong")
+	s.mission.aiSea = "full"; s.mission.ep = "I-0"; s.diff = "normal"
+	if not s.ai_lands(): return _tfail("no landings on Hard")
+	s.lvl = "normal"
+	if s.ai_lands(): return _tfail("landings on Normal in a campaign mission")
+	print("campaign rule tests ok")
+	Sim.set_size(64, 64)
+	return true
+
+## AF_DUMP=I-3,II-5 with AF_ONLY=routes: a text view of an episode's map (# rock or cliff, ~ water, , shallows,
+## digits the ground level, * ore, B building: P player, E enemy; 1 char a tile, x every 8 tiles on the ruler).
+func _dump_map(s) -> void:
+	var rows: Array = []
+	var head := "    "
+	for x in s.MW: head += ("|" if x % 8 == 0 else " ")
+	rows.append(head)
+	for y in s.MH:
+		var l := "%3d " % y
+		for x in s.MW:
+			var i: int = y * s.MW + x
+			var c := str(s.hl[i]) if s.hl.size() == s.MW * s.MH else "0"
+			if s.terr[i] == D.WATER: c = "~"
+			elif s.shal[i]: c = ","
+			elif s.terr[i] >= D.ROCK: c = "#"
+			if s.ore[i] > 0: c = "*"
+			if s.bmap[i] != 0:
+				var b = s.by_id.get(s.bmap[i]) if s.by_id.has(s.bmap[i]) else null
+				c = "P" if b != null and b.team == 0 else "E"
+			l += c
+		rows.append(l)
+	print("\n".join(rows))
