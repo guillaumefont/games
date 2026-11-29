@@ -484,7 +484,7 @@ func choir_tests(s, h, soak := true) -> bool:
 	for i in 20 * 6: s.step(0.05)
 	var ws: Array = s.ents.filter(func(e): return e.alive and e.team == 0 and e.type == "wretch")
 	print("hollowing: soldier alive=", vr.alive, ", Wretches risen ", ws.size())
-	if vr.alive or ws.size() != 1: return _fail("the dead soldier did not rise as one Wretch")
+	if vr.alive or ws.size() != 1: return _fail("the dead soldier did not rise as one Wretch (hp %s at %s vs %s, ore %d, hum %s, state %s)" % [vr.hp, s.t_idx(vr), ot, s.ore[ot], s.in_hum(0, vr.x, vr.y), vr.hs])
 	for w in ws: w.alive = false
 	# mutation: the third kill changes a form for good
 	var mt = s.spawn_unit(0, "thrall", g.x + 2 * T, g.y + 3 * T); mt.kills = D.HUM.mut - 1
@@ -2329,6 +2329,8 @@ func _near(s, seen: PackedByteArray, x: float, y: float, r: float) -> bool:
 func route_tests(s) -> bool:
 	if not campaign_rule_tests(s): return false
 	if not iron_terrain_tests(s): return false
+	if not ashen_terrain_tests(s): return false
+	if not choir_terrain_tests(s): return false
 	var bad: Array = []
 	for C in D.CAMPAIGNS:
 		for m in C.missions:
@@ -2406,6 +2408,83 @@ func campaign_rule_tests(s) -> bool:
 	if s.ai_lands(): return _tfail("landings on Normal in a campaign mission")
 	print("campaign rule tests ok")
 	Sim.set_size(64, 64)
+	return true
+
+## Campaign II on high ground, sea and air (phase 3 of the campaign retune).
+func ashen_terrain_tests(s) -> bool:
+	s.new_game("normal", {"mission": _ep("II-1")})
+	if s.hl[18 * s.MW + 33] != 1: return _tfail("II-1: the Rise is not raised")
+	s.new_game("normal", {"mission": _ep("II-2")})
+	var church: Array = s.ents.filter(func(e): return e.alive and e.team == 1 and e.tag == "church" and e.kind == "b")
+	if church.is_empty() or not church.all(func(e): return s.hl[s.t_idx(e)] == 1): return _tfail("II-2: the church is not on its hill")
+	var foil: Array = s.ents.filter(func(e): return e.alive and e.type == "hydrofoil" and e.tag == "river")
+	if foil.size() != 1 or not s.wet(s.t_idx(foil[0])): return _tfail("II-2: the river Hydrofoil is not on the water")
+	for w in foil[0].pat:
+		if not s.passable(1, w[0], w[1]): return _tfail("II-2: a Hydrofoil patrol point is on land")
+	s.new_game("normal", {"mission": _ep("II-4")})
+	var rng: Array = s.ents.filter(func(e): return e.alive and e.team == 1 and e.tag == "cliffs")
+	if rng.is_empty() or not rng.all(func(e): return s.hl[s.t_idx(e)] == 1): return _tfail("II-4: the rangers are not on the cliffs")
+	for lv in ["easy", "normal"]:
+		s.new_game("normal", {"mission": _ep("II-5"), "level": lv})
+		if not s.mission.tech.has("mast") or not s.mission.tech.has("gyro"): return _tfail("II-5: Mast and Gyro not unlocked")
+		s.time = 201.0; s.run_triggers()
+		var hk: Array = s.ents.filter(func(e): return e.alive and e.team == 1 and e.type == "skyhawk")
+		if lv == "easy" and hk.size(): return _tfail("II-5: a raid on Easy")
+		if lv == "normal" and hk.is_empty(): return _tfail("II-5: no Skyhawk raid on Normal")
+	s.new_game("normal", {"mission": _ep("II-6")})
+	if s.hl.size() and s.wet(24 * s.MW + 42): return _tfail("II-6: the comms isle is under water")
+	if not s.wet(24 * s.MW + 49): return _tfail("II-6: no lake around the comms isle")
+	if not s.sea_ai(s.mission): return _tfail("II-6: the enemy does not play the sea")
+	var fs: Array = s.spawn_group({"at": [49, 24], "u": [["hydrofoil", 2]], "go": "none"})
+	if fs.size() != 2 or not fs.all(func(e): return s.wet(s.t_idx(e))): return _tfail("II-6: the comms Hydrofoils do not land in the lake")
+	s.new_game("normal", {"mission": _ep("II-7")})
+	if not s.mission.tech.has("seafort") or not s.mission.tech.has("dread"): return _tfail("II-7: the sea tech is not unlocked")
+	s.new_game("normal", {"mission": _ep("II-8")})
+	if s.hl[20 * s.MW + 32] != 2 or s.hl[38 * s.MW + 32] != 1: return _tfail("II-8: the two rim steps are missing %s %s MW%d MH%d" % [s.hl[20 * s.MW + 32], s.hl[38 * s.MW + 32], s.MW, s.MH])
+	print("ashen terrain tests ok")
+	return true
+
+## Campaign III on high ground, sea and air (phase 4 of the campaign retune).
+func choir_terrain_tests(s) -> bool:
+	s.new_game("normal", {"mission": _ep("III-1")})
+	var eye: Array = s.ents.filter(func(e): return e.alive and e.team == 1 and e.tag == "eye")
+	if eye.size() != 1 or not eye[0].d.air or eye[0].pat.is_empty(): return _tfail("III-1: no Spotter Drone circling the crater")
+	s.new_game("normal", {"mission": _ep("III-2")})
+	if s.hl[42 * s.MW + 28] != 1: return _tfail("III-2: the raised field is missing")
+	s.time = 151.0; s.run_triggers()
+	var dr: Array = s.ents.filter(func(e): return e.alive and e.team == 1 and e.type == "dredger")
+	if dr.size() != 1 or not s.wet(s.t_idx(dr[0])): return _tfail("III-2: no Pact Dredger on the river")
+	s.new_game("normal", {"mission": _ep("III-3")})
+	var wall: Array = s.ents.filter(func(e): return e.alive and e.team == 1 and e.tag == "wall" and e.kind == "b")
+	if wall.is_empty() or not wall.all(func(e): return s.hl[s.t_idx(e)] == 1): return _tfail("III-3: the gun wall is not on the ridge step")
+	if s.hl[12 * s.MW + 26] != 2: return _tfail("III-3: the town is not on its terrace")
+	s.new_game("normal", {"mission": _ep("III-4")})
+	if s.hl[13 * s.MW + 50] != 0 or s.hl[16 * s.MW + 58] != 1: return _tfail("III-4: the quarry pit is missing")
+	if s.ents.filter(func(e): return e.alive and e.team == 1 and e.type == "gyro" and not e.pat.is_empty()).size() != 1: return _tfail("III-4: no Gyro patrol")
+	for lv in ["easy", "normal"]:
+		s.new_game("normal", {"mission": _ep("III-5"), "level": lv})
+		if not s.mission.tech.has("shrike") or not s.mission.tech.has("bloat"): return _tfail("III-5: Shrike and Bloat not unlocked")
+		s.time = 181.0; s.run_triggers()
+		var hk: Array = s.ents.filter(func(e): return e.alive and e.team == 1 and e.type == "skyhawk")
+		if lv == "easy" and hk.size(): return _tfail("III-5: a raid on Easy")
+		if lv == "normal" and hk.is_empty(): return _tfail("III-5: no Skyhawk raid on Normal")
+	s.new_game("normal", {"mission": _ep("III-6")})
+	var tw: Array = s.ents.filter(func(e): return e.alive and e.team == 1 and e.type == "uplink")
+	if tw.is_empty() or s.hl[s.t_idx(tw[0])] != 1: return _tfail("III-6: the tower is not on its rise")
+	if not s.sea_full(s.mission): return _tfail("III-6: the enemy does not play the sea")
+	var rg = s.add_building(0, "reefg", 46, 31)
+	if rg == null: return _tfail("III-6: no room for a Reef Garden in the east lake")
+	s.run_triggers()
+	var hf: Array = s.ents.filter(func(e): return e.alive and e.team == 1 and e.type == "hydrofoil")
+	if hf.is_empty() or not s.wet(s.t_idx(hf[0])): return _tfail("III-6: no Hydrofoil hunting the Reef Garden")
+	s.new_game("normal", {"mission": _ep("III-7")})
+	if s.hl[26 * s.MW + 24] != 1 or s.hl[40 * s.MW + 41] != 1: return _tfail("III-7: the two tables are missing")
+	if not s.sea_ai(s.mission) or s.sea_full(s.mission): return _tfail("III-7: the enemy should raid by air only")
+	s.new_game("normal", {"mission": _ep("III-8")})
+	var hq: Array = s.ents.filter(func(e): return e.alive and e.team == 1 and e.type == "hq")
+	if hq.is_empty() or s.hl[s.t_idx(hq[0])] != 2: return _tfail("III-8: the fortress is not two steps up")
+	if s.ents.filter(func(e): return e.alive and e.team == 1 and e.tag == "harbour" and e.type == "aegis" and s.wet(s.t_idx(e))).size() != 2: return _tfail("III-8: no Aegis Cruisers in the harbour")
+	print("choir terrain tests ok")
 	return true
 
 ## AF_DUMP=I-3,II-5 with AF_ONLY=routes: a text view of an episode's map (# rock or cliff, ~ water, , shallows,

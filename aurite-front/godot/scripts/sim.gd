@@ -3573,7 +3573,7 @@ func _ai_raid_target(id: int, hq: Ent, b: Ent, scouted := false):
 		if p < 0: continue
 		var aa := 0
 		for o in ents:
-			if o.alive and o.team == e.team and o.d.dmg > 0 and Vector2(o.x - e.x, o.y - e.y).length() < 7 * T and (can_hit(o.d, b) or (o.d.w2 != null and o.d.w2.get("air", false))): aa += 1
+			if o.alive and o.team == e.team and o.d.dmg > 0 and Vector2(o.x - e.x, o.y - e.y).length() < 7 * T and (can_hit(o.d, b) or (o.d.get("w2") != null and o.d.w2.get("air", false))): aa += 1
 		var s: float = p * 6.0 + aa * 4.0 + Vector2(e.x - hq.x, e.y - hq.y).length() / T * 0.15 + randf() * 2.0
 		if s < bs: bs = s; best = e
 	return best
@@ -3865,6 +3865,7 @@ func send_group(us: Array, go) -> void:
 			"hero": tgt = _nearest(0, from, func(e): return e.kind == "u" and e.d.hero)
 			"comms": tgt = _nearest(0, from, func(e): return e.type == "comms")
 			"mast": tgt = _nearest(0, from, func(e): return e.type == "sigmast")
+			"reef": tgt = _nearest(0, from, func(e): return e.type == "reefg")
 			"raid":   # an air raid: harvesters, power and production, the least guarded first (as the AI's bombers)
 				var r = _ai_raid_target(us[0].team, find_hq(us[0].team) if find_hq(us[0].team) != null else us[0], us[0], true)   # a scripted raid was scouted
 				if r != null:
