@@ -89,15 +89,15 @@ static func hit(secs: Array, c: Vector2, p: Vector2):
 
 # =====================================================================================================================
 class Wheel extends Control:
-	## The action thumb's corner (Guillaume 2026-11-28: "I hate the left menu ... don't hesitate to simplify it"; he
-	## picked "three big buttons"): ATTACK, STOP and the picked units' special (JUMP, STRIP or FUSE) stacked from the
-	## corner up, ALL ARMY beside ATTACK. Nothing else: squads, Hold, No fire, Scatter, To base and the type plates went.
+	## The action thumb's corner (Guillaume 2026-11-28: "I hate the left menu ... don't hesitate to simplify it", then
+	## "redesign the left buttons that are big and ugly"; he picked "C: small quarter ring"): a quarter ring in the corner
+	## with ATTACK along the bottom edge, STOP, then the picked units' special (JUMP, STRIP or FUSE) up the side, and ALL
+	## (the whole army, with its count) in the hub. Squads, Hold, No fire, Scatter, To base and the type plates went.
 	var ui
-	const BW := 150.0   # one button
-	const BH := 106.0
-	const G := 10.0
-	const W := BW * 2 + G
-	const H := BH * 3 + G * 2
+	const R0 := 74.0    # the hub (ALL)
+	const R1 := 196.0   # the ring's outer edge
+	const W := R1 + 4
+	const H := R1 + 4
 	var secs: Array = []   # [{key, rect, g, cap, sub, lit, dim}]
 	var press = null
 	var t := 0.0
@@ -116,11 +116,14 @@ class Wheel extends Control:
 		if t >= 0.1:
 			t = 0.0; rebuild(); queue_redraw()
 
-	## Column slot i (0 in the corner) and the slot beside the corner one.
-	func _slot(col: int, i: int) -> Rect2:
-		var L: bool = ui.left_hand
-		var x: float = (col * (BW + G)) if L else (size.x - BW - col * (BW + G))
-		return Rect2(x, size.y - BH - i * (BH + G), BW, BH)
+	## The corner the buttons grow from, in the control's own space.
+	func _corner() -> Vector2:
+		return Vector2(0.0 if ui.left_hand else size.x, size.y)
+
+	## A point `v` away from the corner, mirrored for the right hand.
+	func _from(v: Vector2) -> Vector2:
+		var o := _corner()
+		return Vector2(o.x + (v.x if ui.left_hand else -v.x), o.y - v.y)
 
 	func rebuild() -> void:
 		var m = ui.main
@@ -130,19 +133,31 @@ class Wheel extends Control:
 		var B: Dictionary = ui.btn
 		var col: Array = []
 		if not us.is_empty():
-			if B.amove.visible: col.append({"key": "amove", "g": "atk", "cap": "ATTACK", "sub": "tap, then a spot", "lit": m.amove})
+			if B.amove.visible: col.append({"key": "amove", "g": "atk", "cap": "ATTACK", "lit": m.amove})
 			col.append({"key": "stop", "g": "stop", "cap": "STOP", "lit": false})
 			for k in ["jump", "strip", "fuse"]:
 				if B[k].visible:
 					var cap: String = B[k].cap if B[k].cap != "" else String(B[k].text)
 					col.append({"key": k, "g": B[k].glyph, "cap": cap.to_upper(), "lit": B[k].get_meta("on", false), "dim": B[k].modulate.a < 0.9})
 					break
-		for i in col.size():
-			col[i].rect = _slot(0, i); secs.append(col[i])
 		var st: Dictionary = B.sq_all.st if B.sq_all.visible else {}
 		var n: int = st.get("n", 0)
-		if n > 0:
-			secs.append({"key": "sq_all", "g": "all", "cap": "ALL ARMY", "sub": "%d units" % n, "lit": B.sq_all.lit, "rect": _slot(1, 0)})
+		var all = null
+		if n > 0: all = {"key": "sq_all", "g": "all", "cap": "ALL ARMY", "n": n, "lit": B.sq_all.lit}
+		var o := _corner(); var r0 := R0; var r1 := R1
+		var nq: int = maxi(col.size(), 1)
+		for k2 in col.size():
+			var e: Dictionary = col[k2]
+			# from the bottom edge up to the side edge; the first (ATTACK) along the bottom, under the thumb
+			var f0 := float(k2) / nq; var f1 := float(k2 + 1) / nq
+			var a0 := -f1 * PI / 2; var a1 := -f0 * PI / 2
+			if not ui.left_hand: a0 = PI + f0 * PI / 2; a1 = PI + f1 * PI / 2
+			e.merge({"r0": r0, "r1": r1, "a0": minf(a0, a1), "a1": maxf(a0, a1)})
+			e.c = Radial.mid(o, r0, r1, e.a0, e.a1)
+			e.rect = Rect2(e.c - Vector2(40, 40), Vector2(80, 80)); secs.append(e)
+		if all != null:
+			all.c = o; all.rad = r0 - 6; all.hub = true
+			all.rect = Rect2(_from(Vector2(0, r0)) if ui.left_hand else _from(Vector2(r0, r0)), Vector2(r0, r0)); secs.append(all)
 
 	## Global rect around a button (for the tutorial pointer and tests), or null.
 	func rect_of(key: String):
@@ -153,7 +168,11 @@ class Wheel extends Control:
 
 	func _hit(p: Vector2):
 		for s in secs:
-			if s.rect.grow(4).has_point(p): return s
+			if s.has("r0"):
+				if Radial.hit([s], _corner(), p) != null: return s
+			elif s.has("rad"):
+				if p.distance_to(s.c) <= s.rad + 6: return s
+			elif s.rect.grow(4).has_point(p): return s
 		return null
 
 	func _gui_input(ev: InputEvent) -> void:
@@ -180,16 +199,30 @@ class Wheel extends Control:
 			var lit: bool = s.get("lit", false)
 			var down: bool = press != null and press == s.key
 			var al := 0.45 if s.get("dim", false) else 1.0
-			var r: Rect2 = s.rect
-			if down: r = r.grow(-3)
 			var on := lit or down
-			draw_style_box(UI.cut(ON0 if on else PL0, RED if on else LINE, 2, 12, 0), r)
-			draw_line(r.position + Vector2(14, 3), r.position + Vector2(r.size.x - 3, 3), Color(RED if on else BR, 0.7), 2.0)
-			var c := r.get_center()
-			var fg: Color = LIT_FG if on else KH
-			UI.glyph(self, s.g, Rect2(c - Vector2(19, 42), Vector2(38, 38)), Color(LIT_FG if on else BR, al))
-			Radial.text(self, ui.f_disp7, c + Vector2(0, 20), s.cap, 22, Color(fg, al), BW - 12)
-			if s.has("sub"): Radial.text(self, ui.f_body, c + Vector2(0, 40), s.sub, 12, Color(SAND, al), BW - 12)
+			var fg: Color = Color(LIT_FG if on else KH, al)
+			var gc: Color = Color(LIT_FG if on else BR, al)
+			var o := _corner()
+			if s.get("hub", false):
+				var pts := PackedVector2Array([o])
+				var a0 := -PI / 2 if ui.left_hand else PI; var a1 := 0.0 if ui.left_hand else PI * 1.5
+				pts.append_array(Radial.arc_pts(o, s.rad, a0, a1))
+				draw_colored_polygon(pts, ON0 if on else PL0)
+				draw_polyline(Radial.arc_pts(o, s.rad, a0, a1), Color(RED if on else BR, 0.9), 2.5, true)
+				var hc := _from(Vector2(s.rad * 0.42, s.rad * 0.5))
+				UI.glyph(self, "all", Rect2(hc - Vector2(13, 20), Vector2(26, 26)), gc)
+				Radial.text(self, ui.f_disp7, hc + Vector2(0, 18), "ALL", 13, fg, 50)
+				_count_badge(_from(Vector2(s.rad * 0.85, s.rad * 0.85)), s.n)
+			else:
+				Radial.plate(self, o, s.r0, s.r1, s.a0, s.a1, on, Color(0, 0, 0, 0), al)
+				var p: Vector2 = s.c
+				UI.glyph(self, s.g, Rect2(p - Vector2(16, 26), Vector2(32, 32)), gc)
+				Radial.text(self, ui.f_disp7, p + Vector2(0, 20), s.cap, 15, fg, 90)
+
+	## A small brass count (ALL ARMY's units) on a button's corner.
+	func _count_badge(p: Vector2, n: int) -> void:
+		draw_circle(p, 13, Color(0.1, 0.08, 0.03, 0.95)); draw_arc(p, 13, 0, TAU, 24, BR, 1.5, true)
+		draw_string(ui.f_disp7, p + Vector2(-13, 5), str(n), HORIZONTAL_ALIGNMENT_CENTER, 26, 13, KH)
 
 # =====================================================================================================================
 class Ring extends Control:
