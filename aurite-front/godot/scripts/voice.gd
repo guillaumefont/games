@@ -9,15 +9,15 @@ extends RefCounted
 const EV := {
 	"base_attack": [1, 30.0], "bld_lost": [1, 10.0], "sw_enemy_armed": [1, 20.0], "sw_enemy_launch": [1, 0.0],
 	"won": [1, -1.0], "lost": [1, -1.0],
-	"units_attack": [2, 25.0], "harv_attack": [2, 25.0], "no_aurite": [2, 15.0], "cap": [2, 20.0],
+	"units_attack": [2, 25.0], "harv_attack": [2, 25.0], "transport_attack": [2, 25.0], "no_aurite": [2, 15.0], "cap": [2, 20.0],
 	"low_power": [2, 30.0], "signal_lost": [2, 20.0], "wave": [2, 20.0], "new_enemy": [2, 20.0], "bld_stolen": [2, 15.0],
-	"built": [3, 4.0], "unit_ready": [3, 4.0], "landed": [3, 6.0], "upgraded": [3, 6.0], "sw_ready": [3, 20.0],
+	"built": [3, 4.0], "unit_ready": [3, 4.0], "naval_ready": [3, 4.0], "air_ready": [3, 4.0], "landed": [3, 6.0], "upgraded": [3, 6.0], "sw_ready": [3, 20.0],
 	"objective": [3, 6.0], "captured": [3, 6.0], "repaired": [3, 10.0], "muster": [3, -1.0], "fusion": [3, 10.0],
 }
 const GAP := 2.5          # quiet time after any line (priority 1 ignores it)
 const STALE := 6.0        # a waiting line older than this is no longer worth saying
 const NEAR := 12.0 * 32.0 # "under attack" again within this many world units of the last warning = the same fight
-const SIEGE := ["base_attack", "units_attack", "harv_attack"]
+const SIEGE := ["base_attack", "units_attack", "harv_attack", "transport_attack"]
 
 var last := {}            # key -> time it was last said (or queued)
 var spot := {}            # key -> Vector2 where an "under attack" line was last about
