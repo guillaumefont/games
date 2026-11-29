@@ -163,6 +163,8 @@ var UN := {
 	"harrow": {"name": "Ilse Harrow", "fac": "vanguard", "cat": "inf", "cost": 0, "time": 1, "hp": 420, "spd": 1.3, "range": 7.5, "sight": 9, "dmg": 58, "rof": 1.4, "weapon": "rail", "armor": "inf", "r": 7, "hero": true, "req": ["never"]},
 	"saint": {"name": "Iron Saint", "fac": "vanguard", "cat": "veh", "cost": 0, "time": 1, "hp": 1900, "spd": 1.15, "range": 5.6, "sight": 7, "dmg": 72, "rof": 1.3, "weapon": "shell", "armor": "heavy", "r": 17, "turret": true, "hero": true, "req": ["never"]},
 	"deepmaw": {"name": "The Deepmaw", "fac": "choir", "cat": "veh", "cost": 0, "time": 1, "hp": 1700, "spd": 1.4, "range": 4.6, "sight": 7, "dmg": 66, "rof": 1.5, "weapon": "spine", "armor": "heavy", "r": 17, "hero": true, "req": ["never"]},
+	# a Garden's Seed (story overhaul phase 5): no weapon; stopped on open ground beside a free ore field, it roots into a new Garden
+	"seed": {"name": "Garden Seed", "fac": "choir", "cat": "inf", "cost": 0, "time": 1, "hp": 160, "spd": 1.05, "sight": 5, "armor": "light", "r": 6, "req": ["never"], "root": true, "free": true},
 	"truck": {"name": "Convoy Truck", "cat": "veh", "cost": 0, "time": 1, "hp": 520, "spd": 1.6, "sight": 5, "armor": "heavy", "r": 13, "req": ["never"]},
 	"harv": {"name": "Harvester", "no": ["choir", "ashen", "vanguard"], "cat": "veh", "cost": 1200, "time": 14, "hp": 650, "spd": 1.35, "sight": 4, "armor": "heavy", "r": 14, "harv": true, "drain": 20.0, "req": ["factory", "refinery"]},
 }
@@ -221,9 +223,9 @@ const FAC_ORDER := ["vanguard", "ashen", "choir"]
 ##   cap:   a unit cap is on (buildings with capAdd raise it, every unit uses capCost).
 ##   prod:  the building that makes each unit category, when it is not D.PRODUCER's.
 var RULES := {
-	"vanguard": {"power": false, "place": "signal", "cap": true, "swap": true, "pods": false, "prod": {"veh": "lz", "air": "lz"}},
-	"ashen": {"power": true, "place": "near", "cap": true, "swap": true, "pods": false, "prod": {"inf": "muster", "veh": "workshop", "air": "mast"}},
-	"choir": {"power": false, "place": "hum", "cap": false, "swap": true, "pods": true, "prod": {"inf": "garden", "veh": "garden", "air": "garden"}},
+	"vanguard": {"power": false, "surplus": false, "place": "signal", "cap": true, "swap": true, "pods": false, "prod": {"veh": "lz", "air": "lz"}},
+	"ashen": {"power": true, "surplus": true, "place": "near", "cap": true, "swap": true, "pods": false, "prod": {"inf": "muster", "veh": "workshop", "air": "mast"}},
+	"choir": {"power": false, "surplus": false, "place": "hum", "cap": false, "swap": true, "pods": true, "prod": {"inf": "garden", "veh": "garden", "air": "garden"}},
 }
 func rule(fac: String, key: String):
 	return RULES[fac][key] if RULES.has(fac) else RULES.vanguard[key]
@@ -244,6 +246,17 @@ const FUEL_KEEP := 20.0
 ## Hollow Choir. Pods: each Garden ripens one every "pod" seconds and holds "hold". In the Hum its forms heal "heal" of their
 ## hp a second and move "haste" faster; living crystal cuts human infantry for "cut" hp a second; human infantry killed in
 ## the Hum rise as Wretches after "rise" seconds. A form mutates after "mut" kills. A Keener's cry lasts "jam" seconds, every "cry".
+## Pact surplus power (story overhaul phase 5): power made beyond what is used speeds the yards (every production
+## queue) and the guns (buildings' rate of fire), up to +prod / +gun at `full` spare power.
+const SURPLUS := {"full": 200, "prod": 0.5, "gun": 0.4}
+## Choir colonies (story overhaul phase 5). Feeding: a Choir unit standing still on living ore heals and sings aurite
+## home (`feed` a second each, never taking ore). A Garden's colony (its Choir buildings within its Hum) holds one
+## building per `per` living ore tiles of its field; beyond that the farthest fall dormant (dark). A Garden on a dead
+## field sleeps itself. Budding: a Garden below its cap grows a free Spire or Burrow every `bud` seconds (`buds` at
+## most). Seeds: every `seed` seconds a Garden sends a Seed (at most `seeds` on the map per army) that roots into a new
+## Garden where it stops beside a living field no other Garden holds (`apart` tiles). A Chorus Well that sings kills
+## every ore tile within `well` tiles for good.
+const COLONY := {"feed": 0.6, "feed_heal": 0.015, "per": 5, "bud": 45.0, "buds": 2, "seed": 80.0, "seeds": 2, "apart": 8.0, "well": 9.0}
 const HUM := {"pod": 15.0, "hold": 3, "heal": 0.02, "haste": 1.15, "cut": 6.0, "rise": 3.0, "mut": 3, "jam": 4.0, "cry": 15.0, "fuse": 4, "spread": 60.0}
 const AEGIS := {"regen": 0.10, "rest": 6.0, "arc": 2.0, "beacon": 30.0, "hold": 5.0, "back": 0.4, "prefab": 8.0, "mark": 1.25, "lost": 0.5}
 const WRECK := {"start": 0.6, "decay": 0.006, "revive": 0.3, "revive_t": 12.0, "strip_t": 8.0, "strip": 0.4, "fix": 25.0}
@@ -317,7 +330,7 @@ func tcol(theme: String) -> Array:
 	return _tcol[theme]
 
 const BH := {"thorn": 0.6, "sigmast": 2.2, "drill": 1.6, "lz": 0.4, "uplink": 2.0, "sentry": 0.7, "pdl": 0.9, "dome": 1.0, "kiln": 1.4, "hearth": 0.9, "smelter": 1.3, "muster": 1.0, "workshop": 1.3, "works": 1.3, "mast": 2.0, "slipway": 1.0, "hammer": 0.8, "hq": 1.55, "power": 1.25, "refinery": 1.3, "barracks": 0.95, "factory": 1.2, "turret": 0.7, "repair": 1.0, "wall": 0.6, "flak": 0.8, "comms": 2.2, "helipad": 0.5, "tech": 1.3, "bastion": 1.2, "pylon": 1.9, "skyfall": 1.0, "rift": 2.2, "garden": 1.3, "burrow": 0.7, "spire": 1.8, "chorus": 2.0}
-const UH := {"wretch": 0.45, "knot": 0.7, "keener": 0.55, "undertow": 0.3, "carillon": 1.4, "jump": 0.55, "k9": 0.35, "railtank": 0.5, "walker": 1.0, "spotter": 0.2, "hornets": 0.15, "hydrofoil": 0.45, "dropship": 0.5, "ironclad": 0.6, "militia": 0.5, "brute": 0.6, "grenadier": 0.55, "boars": 0.3, "scrapper": 0.5, "anvilf": 0.45, "anvila": 0.45, "kettle": 0.45, "howler": 0.6, "jugg": 0.8, "gyro": 0.4, "zeppelin": 0.5, "crawler": 0.58, "rifle": 0.5, "lancer": 0.55, "medic": 0.5, "engineer": 0.5, "ranger": 0.5, "pyro": 0.55, "buggy": 0.42, "raider": 0.45, "tank": 0.48, "scorpion": 0.4, "bulwark": 0.6, "arcc": 0.85, "arty": 0.55, "harv": 0.58, "skyhawk": 0.4, "wasp": 0.25, "vey": 0.62, "harrow": 0.62, "furnace": 0.95, "saint": 0.8, "truck": 0.6, "deepmaw": 0.9, "thrall": 0.48, "sapper": 0.45, "cantor": 0.7, "skitter": 0.4, "mantis": 0.6, "geode": 0.6, "moth": 0.25}
+const UH := {"seed": 0.35, "wretch": 0.45, "knot": 0.7, "keener": 0.55, "undertow": 0.3, "carillon": 1.4, "jump": 0.55, "k9": 0.35, "railtank": 0.5, "walker": 1.0, "spotter": 0.2, "hornets": 0.15, "hydrofoil": 0.45, "dropship": 0.5, "ironclad": 0.6, "militia": 0.5, "brute": 0.6, "grenadier": 0.55, "boars": 0.3, "scrapper": 0.5, "anvilf": 0.45, "anvila": 0.45, "kettle": 0.45, "howler": 0.6, "jugg": 0.8, "gyro": 0.4, "zeppelin": 0.5, "crawler": 0.58, "rifle": 0.5, "lancer": 0.55, "medic": 0.5, "engineer": 0.5, "ranger": 0.5, "pyro": 0.55, "buggy": 0.42, "raider": 0.45, "tank": 0.48, "scorpion": 0.4, "bulwark": 0.6, "arcc": 0.85, "arty": 0.55, "harv": 0.58, "skyhawk": 0.4, "wasp": 0.25, "vey": 0.62, "harrow": 0.62, "furnace": 0.95, "saint": 0.8, "truck": 0.6, "deepmaw": 0.9, "thrall": 0.48, "sapper": 0.45, "cantor": 0.7, "skitter": 0.4, "mantis": 0.6, "geode": 0.6, "moth": 0.25}
 
 const ALLB := ["thorn", "sigmast", "drill", "lz", "uplink", "sentry", "pdl", "dome", "power", "kiln", "hearth", "refinery", "smelter", "garden", "barracks", "muster", "burrow", "factory", "workshop", "slipway", "turret", "hammer", "flak", "wall", "repair", "comms", "helipad", "mast", "tech", "works", "bastion", "pylon", "spire", "skyfall", "rift", "chorus"]
 ## "DEF", "SW" and "TUN" are the faction's defence, superweapon and tunnel (skipped when it has none); shared types go through sub().
@@ -377,7 +390,7 @@ func _init() -> void:
 	for k in UN:
 		var d: Dictionary = UN[k]
 		d.type = k
-		for kv in [["fac", ""], ["weapon", ""], ["dmg", 0], ["range", 0.0], ["rof", 1.0], ["air", false], ["turret", false], ["heal", 0], ["eng", false], ["harv", false], ["minr", 0.0], ["splash", 0.0], ["antiAir", false], ["hero", false], ["no", []], ["burrow", false], ["lim", 0], ["aura", 0.0], ["drain", 0.0], ["mob", 0], ["from", ""], ["tough", 0.0], ["pack", 1], ["charge", 0.0], ["ram", 0.0], ["bldOnly", false], ["salvo", 1], ["w2", null], ["scrap", false], ["kit", ""], ["retired", false], ["sh", 0], ["cloak", 0.0], ["jump", 0.0], ["detect", 0.0], ["pierce", false], ["mark", 0.0], ["cargo", []], ["ship", false], ["hum", 0.0], ["mut", {}], ["cry", 0.0], ["suicide", false], ["wither", 0.0], ["fuse", ""], ["free", false]]:
+		for kv in [["fac", ""], ["weapon", ""], ["dmg", 0], ["range", 0.0], ["rof", 1.0], ["air", false], ["turret", false], ["heal", 0], ["eng", false], ["harv", false], ["minr", 0.0], ["splash", 0.0], ["antiAir", false], ["hero", false], ["no", []], ["burrow", false], ["lim", 0], ["aura", 0.0], ["drain", 0.0], ["mob", 0], ["from", ""], ["tough", 0.0], ["pack", 1], ["charge", 0.0], ["ram", 0.0], ["bldOnly", false], ["salvo", 1], ["w2", null], ["scrap", false], ["kit", ""], ["retired", false], ["sh", 0], ["cloak", 0.0], ["jump", 0.0], ["detect", 0.0], ["pierce", false], ["mark", 0.0], ["cargo", []], ["ship", false], ["hum", 0.0], ["mut", {}], ["cry", 0.0], ["suicide", false], ["wither", 0.0], ["fuse", ""], ["free", false], ["root", false]]:
 			if not d.has(kv[0]): d[kv[0]] = kv[1]
 		if not d.has("capCost"): d.capCost = CAP_COST.get(d.cat, 1)
 	CAMPAIGNS = Campaign.all()

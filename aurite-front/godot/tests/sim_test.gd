@@ -137,6 +137,8 @@ func _ready():
 		print("ONLY ", vanguard_tests(s, h)); get_tree().quit(0); return
 	if OS.get_environment("AF_ONLY") == "orders":
 		print("ONLY ", order_tests(s, h)); get_tree().quit(0); return
+	if OS.get_environment("AF_ONLY") == "tutorial":
+		print("ONLY ", tutorial_tests(s, h)); get_tree().quit(0); return
 	if OS.get_environment("AF_ONLY") == "gfx":
 		print("ONLY ", gfx_tests()); get_tree().quit(0); return
 	if OS.get_environment("AF_ONLY") == "script":
@@ -145,6 +147,8 @@ func _ready():
 		print("ONLY ", map_tests(s, h)); get_tree().quit(0); return
 	if OS.get_environment("AF_ONLY") == "voice":
 		print("ONLY ", voice_tests(s, h)); get_tree().quit(0); return
+	if OS.get_environment("AF_ONLY") == "rules":
+		print("ONLY ", rules_tests(s, h)); get_tree().quit(0); return
 	if OS.get_environment("AF_ONLY") == "story":
 		print("ONLY ", story_tests(s, h)); get_tree().quit(0); return
 	s.new_game("hard", {"fac": "ashen"})
@@ -222,6 +226,7 @@ func _ready():
 	if not map_tests(s, h): get_tree().quit(1); return
 	if not script_tests(s, h): get_tree().quit(1); return
 	if not story_tests(s, h): get_tree().quit(1); return
+	if not rules_tests(s, h): get_tree().quit(1); return
 	print("SIM TEST DONE")
 	get_tree().quit()
 
@@ -1298,6 +1303,110 @@ func map_tests(s, h) -> bool:
 
 ## Mission scripting (Campaign.labs().script): triggers, wake levels, patrols, "any" and "flag" goals, checkpoints,
 ## grounded dropships.
+## Story overhaul phase 5: Pact surplus power; Choir feeding, colonies sized by their field, dormancy, budding, Seeds,
+## and the Chorus Well killing its field.
+func rules_tests(s, h) -> bool:
+	var T: float = D.T
+	# --- Pact surplus: spare power speeds production and the guns
+	s.new_game("normal", {"fac": "ashen", "enemy": "vanguard", "seed": 4242})
+	s.ai_t = 1e9; s.teams[1].credits = 0
+	s.calc_power()
+	var sp0: float = s.surplus(0)
+	var hq = s.find_hq(0)
+	for k in 4:
+		var f = s.place_near(0, "power", hq.tx + 2, hq.ty + 6)
+		if f: f.born = -9.0
+	s.teams[0].credits = 99999
+	s.calc_power()
+	if s.surplus(0) <= sp0 or s.spare_power(0) <= 0: return _rfail("Furnaces gave no surplus: %d" % s.spare_power(0))
+	s.new_game("normal", {"fac": "vanguard", "enemy": "ashen", "seed": 4242})
+	s.calc_power()
+	if s.surplus(0) != 0.0: return _rfail("the Vanguard has a surplus")
+	# --- the Choir
+	s.new_game("normal", {"fac": "choir", "enemy": "vanguard", "seed": 4242})
+	s.teams[1].credits = 0; s.ai_t = 1e9
+	for i in D.MW * D.MH: s.vis[i] = 2
+	hq = s.find_hq(0)
+	var oi := -1
+	for i in D.MW * D.MH:
+		var dd := Vector2(i % D.MW - hq.tx, i / D.MW - hq.ty).length()
+		if s.ore[i] > 0 and dd < 16 and dd > 8: oi = i; break
+	var gp = null
+	for r in range(1, 5):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if gp == null and s.can_place(0, "garden", oi % D.MW + dx, oi / D.MW + dy, false): gp = Vector2i(oi % D.MW + dx, oi / D.MW + dy)
+	var g = s.add_building(0, "garden", gp.x, gp.y); g.born = -9.0
+	for i in 20 * 5: s.step(0.05)
+	if g.tiles <= 0: return _rfail("the Garden counted no living tiles")
+	# feeding: a still Thrall on living ore earns and takes nothing
+	var th = s.spawn_unit(0, "thrall", (oi % D.MW) * T + 16, (oi / D.MW) * T + 16)
+	th.path = []
+	var ore0: int = s.ore[oi]
+	var cr0: float = s.teams[0].credits
+	var gw: float = g.gt
+	g.dorm = true   # keep the Garden's own income out of the count
+	for i in 20 * 6: s.step(0.05)
+	g.dorm = false
+	if s.teams[0].credits - cr0 < D.COLONY.feed * 3: return _rfail("feeding gave %.1f" % (s.teams[0].credits - cr0))
+	if s.ore[oi] < ore0: return _rfail("feeding took ore")
+	th.alive = false
+	# colony cap: more buildings than the field feeds fall dormant, the nearest stay awake
+	var cap: int = s.colony_cap(g)
+	var built: Array = []
+	for k in cap + 2:
+		var b = s.place_near(0, "spire", g.tx + 1, g.ty + 1)
+		if b == null: break
+		b.born = -9.0; built.append(b)
+	s.upd_colonies(0)
+	var asleep := built.filter(func(b): return b.dorm)
+	if built.size() > cap and asleep.size() != built.size() - cap: return _rfail("cap %d, %d built, %d dormant" % [cap, built.size(), asleep.size()])
+	if asleep.size() and not asleep.all(func(b): return b.dark): return _rfail("a dormant building is not dark")
+	# the field dies: the Garden and its whole colony sleep, and wake when the ore comes back
+	var saved: PackedInt32Array = s.ore.duplicate(); var saved_v: PackedByteArray = s.vit.duplicate()
+	for i in D.MW * D.MH:
+		if Vector2(i % D.MW + 0.5 - (g.tx + 1), i / D.MW + 0.5 - (g.ty + 1)).length() <= g.d.hum + 1: s.ore[i] = 0; s.vit[i] = 0
+	for i in 20 * 5: s.step(0.05)
+	s.upd_colonies(0)
+	if not g.dorm or not g.dark or built.any(func(b): return not b.dorm): return _rfail("a dead field did not put its colony to sleep")
+	s.ore = saved; s.vit = saved_v
+	for i in 20 * 5: s.step(0.05)
+	s.upd_colonies(0)
+	if g.dorm: return _rfail("the Garden did not wake when its field came back")
+	for b in built: s.kill(b)
+	# budding: below its cap, a Garden grows a free Spire
+	s.upd_colonies(0)
+	var n0: int = s.ents.filter(func(e): return e.alive and e.team == 0 and e.type == "spire").size()
+	g.bud_t = D.COLONY.bud
+	s.upd_colonies(0)
+	if s.colony_cap(g) > 0 and s.ents.filter(func(e): return e.alive and e.team == 0 and e.type == "spire").size() != n0 + 1: return _rfail("no bud")
+	# Seeds: a Garden sends one; stopped beside a free field it roots into a new Garden
+	g.seed_t = D.COLONY.seed
+	s.upd_colonies(0)
+	var sd = s.ents.filter(func(e): return e.alive and e.team == 0 and e.type == "seed")
+	if sd.size() != 1: return _rfail("no Seed")
+	var far := -1
+	for i in D.MW * D.MH:
+		if s.ore[i] > 0 and s.vit[i] > 0 and Vector2(i % D.MW - g.tx, i / D.MW - g.ty).length() > D.COLONY.apart + 4 and Vector2(i % D.MW - hq.tx, i / D.MW - hq.ty).length() > 10: far = i; break
+	if far < 0: return _rfail("no free field on the test map")
+	var ng0: int = s.ents.filter(func(e): return e.alive and e.team == 0 and e.type == "garden").size()
+	sd[0].x = (far % D.MW) * T + 16; sd[0].y = (far / D.MW) * T + 16; sd[0].path = []; sd[0].feed_t = 3.0
+	s.upd_colonies(0)
+	if sd[0].alive or s.ents.filter(func(e): return e.alive and e.team == 0 and e.type == "garden").size() != ng0 + 1: return _rfail("the Seed did not root")
+	# the Chorus Well kills the ground it stands on
+	var w = s.place_near(0, "chorus", g.tx + 1, g.ty + 1)
+	if w == null: return _rfail("no room for a Chorus Well")
+	s.launch_sw(w, w.x + 20 * T, w.y)
+	if s.live_ore(w.tx + 1.5, w.ty + 1.5, D.COLONY.well - 1) > 0: return _rfail("the Well left living ore around it")
+	for i in 20 * 5: s.step(0.05)
+	s.upd_colonies(0)
+	if not g.dorm: return _rfail("the Garden on the Well's field is still awake")
+	print("rules tests ok: cap %d, %d dormant" % [cap, asleep.size()])
+	return true
+
+func _rfail(msg: String) -> bool:
+	print("RULES TEST FAILED: ", msg); return false
+
 ## Story overhaul phase 4: the 24 episodes' lines, their voices and mouth tracks, the faces, and act-break scenes
 ## over a live battle (the battle holds its AI and triggers while one plays).
 func story_tests(s, h) -> bool:

@@ -890,6 +890,8 @@ func hud_tick(dt: float) -> void:
 	if abs(tm.credits - shown_cr) < 1: shown_cr = tm.credits
 	U.credits_l.text = Sim._thousands(int(shown_cr))
 	U.power_l.text = "%d / %d" % [tm.pmade, tm.pused]
+	var sp := S.surplus(0)  # Ashen: spare power speeds production and turrets
+	if sp > 0.0: U.power_l.text += "  +%d%%" % int(round(sp * D.SURPLUS.prod * 100))
 	var lp := S.low_power(0)
 	U.power_bar.set_val(min(1.0, float(tm.pused) / tm.pmade if tm.pmade else 1.0), lp)
 	U.power_l.add_theme_color_override("font_color", UI.C_BAD if lp else UI.C_FG)
@@ -1176,7 +1178,8 @@ func sel_line(e: Ent, full := false) -> String:
 			var u := S.upg_def(e)
 			t = (("%d Pods · " % e.pods) if d.grow else "") + ("upgrading: " if e.upg >= 0 else "upgrade %d: " % u.cost) + u.say
 		else: t = "RALLY on its ring sets where units gather" if (d.get("door", false) or d.get("yard", false) or d.get("pad", false) or e.type == "mast") else ("park vehicles beside it" if e.type == "repair" else "")
-		if d.grow and S.upg_def(e).is_empty(): t = "%d Pods · sings to the field around it" % e.pods
+		if e.dorm: t = "DORMANT: too little living aurite near its Garden"
+		elif d.grow and S.upg_def(e).is_empty(): t = "%d Pods · sings to the field around it" % e.pods
 		elif d.thorn > 0: nm = "Thornglass"; t = "cuts infantry that touch it"
 		elif e.dark: t = "NO SIGNAL: build a Signal Mast near it"
 		elif e.dry: t = "field pumped dry: sell it and drill another"
@@ -1588,7 +1591,7 @@ func draw_hud(c: Control) -> void:
 	rd.draw(c, self, rk)
 	for e in S.ents:
 		if V.radar_on: break   # radar: icons and badges instead of health bars
-		if not e.alive or not (e.sel or e.hit_t > 0 or (e.sh_max > 0 and e.sh < e.sh_max) or (e.kind == "b" and (e.repairing or (e.upg >= 0 and e.team == 0)))): continue
+		if not e.alive or not (e.sel or e.hit_t > 0 or (e.sh_max > 0 and e.sh < e.sh_max) or (e.kind == "b" and (e.repairing or e.dorm or (e.upg >= 0 and e.team == 0)))): continue
 		if e.team != 0 and not S.visible_to_player(e): continue
 		var is_b: bool = e.kind == "b"
 		var top: float = D.BH[e.type] + .25 if is_b else D.UH[e.type] + .15 + (D.ALT if e.d.air else 0.0)
@@ -1601,8 +1604,8 @@ func draw_hud(c: Control) -> void:
 		if e.sh_max > 0:
 			# Aegis shield: a thin bright bar over the hull bar
 			c.draw_rect(Rect2(x - 1, y - 4, w + 2, 4), Color(0, 0, 0, .75)); c.draw_rect(Rect2(x, y - 3, w * e.sh / e.sh_max, 2), Color("9ff3ff"))
-		if is_b and e.dark and e.team == 0 and sin(S.time * 5) > -0.3:
-			c.draw_string(U.f_disp7, Vector2(p.x - 28, y - 8), "NO SIGNAL", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("ff6a5a"))
+		if is_b and e.dark and e.team == 0 and (e.dorm or sin(S.time * 5) > -0.3):
+			c.draw_string(U.f_disp7, Vector2(p.x - 28, y - 8), "DORMANT" if e.dorm else "NO SIGNAL", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("ff6a5a"))
 		if e.kind == "u" and e.d.harv and e.sel:
 			c.draw_rect(Rect2(x - 1, y + 4, w + 2, 4), Color(0, 0, 0, .75)); c.draw_rect(Rect2(x, y + 5, w * e.load / D.HARV_CAP, 2), Color("f0b93f"))
 		if is_b and e.upg >= 0 and (e.team == 0 or e.sel):
@@ -1814,6 +1817,8 @@ func _autotest(dir: String) -> void:
 		await _theme_shots(dir); get_tree().quit(); return
 	if mode == "battle":
 		await _battle_shots(dir); get_tree().quit(); return
+	if mode == "colony":
+		await _colony_shots(dir); get_tree().quit(); return
 	if mode == "tut":
 		await _tut_shots(dir); get_tree().quit(); return
 	if mode == "cine":
@@ -2186,6 +2191,43 @@ func _battle_shots(dir: String) -> void:
 	for k in 4:
 		await get_tree().create_timer(1.2).timeout
 		await _shot(dir + "/battle_%d.png" % k)
+
+## AF_MODE=colony: a Choir colony past its field cap (dormant growths, a Seed, feeding Thralls) and the Pact surplus readout.
+func _colony_shots(dir: String) -> void:
+	play({"fac": "choir", "enemy": "vanguard", "diff": "normal", "seed": 4242})
+	S.ai_t = 1e9
+	for v in S.vis.size(): S.vis[v] = 2
+	var hq: Ent = S.find_hq(0)
+	var oi := -1
+	for i in D.MW * D.MH:
+		var dd := Vector2(i % D.MW - hq.tx, i / D.MW - hq.ty).length()
+		if S.ore[i] > 0 and dd < 16 and dd > 8: oi = i; break
+	var g: Ent = S.place_near(0, "garden", oi % D.MW, oi / D.MW)
+	g.born = -9.0
+	for k in 9:
+		var b: Ent = S.place_near(0, "spire" if k % 2 else "burrow", g.tx, g.ty)
+		if b: b.born = -9.0
+	for k in 4:
+		var th := S.spawn_unit(0, "thrall", (oi % D.MW) * T + 16 + k * 10, (oi / D.MW) * T + 16)
+		th.path = []
+	S.spawn_unit(0, "seed", g.x + T * 3, g.y + T * 3)
+	S.upd_colonies(0)
+	S.update_vision(); V.fog_clear(true)
+	V.cam_z = 1.4; V.center_on(g.x, g.y)
+	await get_tree().create_timer(2.5).timeout
+	await _shot(dir + "/colony_choir.png")
+	play({"fac": "ashen", "enemy": "vanguard", "diff": "normal", "seed": 4242})
+	S.ai_t = 1e9
+	hq = S.find_hq(0)
+	for k in 4:
+		var f: Ent = S.place_near(0, "power", hq.tx + 2, hq.ty + 6)
+		if f: f.born = -9.0
+	S.calc_power()
+	for v in S.vis.size(): S.vis[v] = 2
+	S.update_vision(); V.fog_clear(true)
+	V.cam_z = 1.4; V.center_on(hq.x + T * 2, hq.y + T * 4)
+	await get_tree().create_timer(1.5).timeout
+	await _shot(dir + "/surplus_ashen.png")
 
 ## AF_MODE=themes: the same skirmish map drawn in each of the six map themes, near and zoomed out (ground and decor checks).
 func _theme_shots(dir: String) -> void:

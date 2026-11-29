@@ -491,3 +491,22 @@ in your PR, keep it short, and mention the change in the PR description.
 - Check: `AF_SHOT=dir AF_MODE=story AF_EP=I-1,II-1 xvfb-run ... godot --path godot` (one shot per line; add
   `--write-movie x.avi --fixed-fps 25` for a recording with the voices). `story_tests()` (`AF_ONLY=story`) checks 24
   episodes, every line's voice and mouth track, every face, the looks, live casts by tag and the hold.
+
+## Choir colonies and Ashen surplus (story overhaul phase 5, 2026-11-29)
+
+Rule changes from the memo, all tuned in `scripts/data.gd` (`COLONY`, `SURPLUS`, unit `seed`):
+- Choir colonies (`Sim.upd_colonies`, every 4 s per Choir team): each growth (not the HQ, kits or superweapons) belongs
+  to the nearest Garden within its Hum + 2. A Garden's field is the living aurite tiles near it (`_field_tiles`, kept in
+  `g.tiles`) and it feeds `tiles / COLONY.per` growths; the furthest ones past that cap go dormant (`b.dorm`, shown dark,
+  no fire, no production) and wake when the field grows back. A Garden on a dead field earns nothing and goes dormant
+  itself. Gardens under cap bud a Spire or Burrow beside them (`bud` s, `buds` each); every `seed` s a Garden sends out a
+  Seed (unit `seed`, `root`: free, unarmed, at most `seeds`), which roots a new Garden after 2 s still on a free field
+  (living aurite, no Garden within `apart`). The AI walks Seeds to the nearest free field. Chorus's blast kills the
+  enemy wells it hits (`well_kill`).
+- Choir feeding (`Sim.feed`): a form standing still 1 s on living aurite earns `COLONY.feed` a second and heals a little
+  (gem particles). Moving, fighting, rooted and withering forms do not feed.
+- Ashen surplus (`Sim.surplus`, RULES `"surplus"`): spare power (made minus used, full at `SURPLUS.full`) speeds
+  production by up to `SURPLUS.prod` and turret fire by up to `SURPLUS.gun`; the HUD shows it as `+N%` after the
+  power numbers.
+- Cards: `seed`, `l_colony` (Choir lesson "hum"), `l_surplus` (Ashen mission 2). Tests: `rules_tests`
+  (`AF_ONLY=rules`), plus the AI soak `AF_ONLY=choirsoak`.

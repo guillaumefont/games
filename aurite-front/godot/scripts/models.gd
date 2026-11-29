@@ -720,6 +720,12 @@ static func unit_model(type: String, team: int, fac: String, lv := 1) -> Node3D:
 					B.box(M.stone2, .025, .025, .14, x, 0, sign(side[1]) * .07, lg, Vector3(-sign(side[1]) * .5, 0, 0))
 					B.box(M.stone2, .022, .14, .022, x, -.07, sign(side[1]) * .14, lg)
 			B.box(M.dark, .12, .025, .025, .26, .15, 0, body); B.flash_mesh(body, .33, .15, 0, .06, M.glowG)
+		"seed":
+			# a Garden's Seed: a heavy crystal pod that drifts low over the ground on a ring of glowing shards
+			B.ico(M.stone2, 1, 0, .2, 0, body, Vector3(.14, .11, .14)); B.ico(tm.col, 1, 0, .27, 0, body, Vector3(.1, .06, .1))
+			B.gem(M.cryst, .05, .2, .05, 0, .38, 0, body, Vector3.ZERO)
+			for k in 3: B.gem(M.crystD if k % 2 else M.cryst, .03, .1, .03, cos(k * 2.1) * .1, .3, sin(k * 2.1) * .1, body, Vector3(sin(k * 2.1) * .5, 0, -cos(k * 2.1) * .5))
+			B.box(M.glowG, .2, .01, .2, 0, .08, 0, body)
 		"mantis":
 			# tall glass mantis: long abdomen, raised thorax, a spine launcher held in its forelimbs
 			B.ico(tm.dk, 1, -.2, .3, 0, body, Vector3(.2, .08, .11)); B.box(tm.col, .3, .1, .16, .02, .34, 0, body)

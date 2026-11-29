@@ -75,7 +75,8 @@ var m_t := 1.0
 var end_why := ""
 var lvl := "normal"            # campaign difficulty (D.LEVELS)
 var cine := false              # a cutscene runs on this sim: no AI, no goals or win checks, the whole map in view
-var hold := false              # an act-break scene plays over the live battle: no AI, triggers, goals or win checks
+var hold := false
+var colony_t := 0.0            # seconds to the next Choir colony pass (upd_colonies)              # an act-break scene plays over the live battle: no AI, triggers, goals or win checks
 ## Tutorial hooks (scripts/tutorial.gd): tut_cb(kind, a, b) hears kills, heals, units trained, upgrades and launches.
 var tut_cb := Callable()
 var last_hurt := -99.0         # when one of the player's things last took damage (tutorial cards wait for calm)
@@ -666,8 +667,8 @@ func calc_signal() -> void:
 	for b in ents:
 		if b.kind != "b" or not b.alive: continue
 		var was: bool = b.dark
-		b.dark = D.rule(fac_of(b.team), "place") == "signal" and b.d.signal <= 0 and not in_signal(b.team, b.x / T, b.y / T)
-		if b.dark != was and time > 0.5 and b.team == 0 and host:
+		b.dark = (D.rule(fac_of(b.team), "place") == "signal" and b.d.signal <= 0 and not in_signal(b.team, b.x / T, b.y / T)) or b.dorm
+		if b.dark != was and time > 0.5 and b.team == 0 and host and not b.dorm and not (was and fac_of(b.team) == "choir"):
 			host.toast(b.d.name + (" lost Signal" if b.dark else " back in Signal"), "warn" if b.dark else "")
 			if b.dark: host.say("signal_lost", b.x, b.y)
 		if b.d.dome > 0 and b.team < 2: domes[b.team].append(b)
@@ -1185,6 +1186,10 @@ func upd_auras(dt: float) -> void:
 ## Garden: it sings to the field around it. Every 4 s it pays its age's rate (less on a thin field), mends the field's
 ## vitality, ripens Pods, and now and then pushes the crystal one tile further out inside its Hum.
 func upd_garden(b: Ent, tm: Dictionary, dt: float) -> void:
+	if b.dorm:
+		b.gt += dt
+		if b.gt >= 4.0: b.gt = 0.0; b.tiles = _field_tiles(b)
+		return
 	b.pod_t += dt
 	if b.pods >= D.HUM.hold: b.pod_t = 0.0
 	elif b.pod_t >= D.HUM.pod:
@@ -1197,7 +1202,7 @@ func upd_garden(b: Ent, tm: Dictionary, dt: float) -> void:
 	if b.gt < 4.0: return
 	b.gt -= 4.0
 	var cx: float = b.tx + b.w / 2.0; var cy: float = b.ty + b.h / 2.0; var R: float = b.d.hum
-	var live := 0; var shown := 0
+	var live := 0; var shown := 0; var tiles := 0
 	for ty in range(int(cy - R), int(cy + R) + 1):
 		for tx in range(int(cx - R), int(cx + R) + 1):
 			if not inb(tx, ty): continue
@@ -1207,9 +1212,12 @@ func upd_garden(b: Ent, tm: Dictionary, dt: float) -> void:
 			if vit[i] > 0 and vit[i] < 100: vit[i] = mini(100, vit[i] + 1)
 			if vit[i] > 0 and ore[i] < ore0[i]: ore[i] = mini(ore0[i], ore[i] + 10)
 			live += ore[i]
+			if ore[i] > 0 and vit[i] > 0: tiles += 1
 			if ore[i] > 0 and shown < 3 and randf() < 0.15 and (b.team == 0 or visible_to_player(b)):
 				shown += 1
 				parts.append({"k": "gem", "x": tx * T + 16.0, "y": ty * T + 16.0, "bx": b.x, "by": b.y, "ah": h_at(tx * T + 16.0, ty * T + 16.0) + .05, "bh": h_at(b.x, b.y) + 1.0, "life": .9, "max": .9, "s": .07 + randf() * .04})
+	b.tiles = tiles
+	if tiles == 0: return
 	var amt: float = b.d.rate * 4.0 * b.d.yield * clamp(live / 2500.0, 0.4, 1.0)
 	tm.credits += amt * (D.DIFF[diff].inc if tm.ai else 1.0); tm.earned += amt
 	b.unload_t = time
@@ -1661,6 +1669,7 @@ func hum_tick(u: Ent, dt: float) -> bool:
 	var f := fac_of(u.team)
 	if f == "choir":
 		u.inhum = in_hum(u.team, u.x, u.y)
+		feed(u, dt)
 		if u.inhum:
 			if u.hp < u.max_hp: u.hp = min(u.max_hp, u.hp + u.max_hp * D.HUM.heal * dt)
 		elif u.d.wither > 0:
@@ -2111,6 +2120,7 @@ func upd_bld(b: Ent, dt: float) -> void:
 			parts.append({"k": "smoke", "x": b.tx * T + randf() * b.w * T, "y": b.ty * T + randf() * b.h * T, "vx": (randf() - 0.5) * 8, "vy": -14.0, "life": 1.5, "max": 1.5, "s": 5.0, "c": Color8(40, 36, 32) if b.hp < b.max_hp * 0.25 else Color8(90, 86, 80)})
 	aegis(b, dt)
 	if b.dark:
+		if d.grow and b.dorm: upd_garden(b, tm, dt)   # a sleeping Garden still feels its field come back
 		b.target = null; return
 	if b.upg >= 0: upd_upgrade(b, tm, dt)
 	if d.grow: upd_garden(b, tm, dt)
@@ -2143,11 +2153,12 @@ func upd_bld(b: Ent, dt: float) -> void:
 		var want := atan2(b.target.y - b.y, b.target.x - b.x)
 		b.tang = turn_to(b.tang, want, 4 * dt)
 		if b.cd <= 0 and time >= b.jam_t and ang_diff(b.tang, want) < 0.12:
-			fire(b, b.target, d); b.cd = d.rof
+			fire(b, b.target, d); b.cd = d.rof / (1.0 + D.SURPLUS.gun * surplus(b.team))
 
 func launch_sw(b: Ent, x: float, y: float) -> void:
 	var d := b.d
 	b.ch = 0.0; b.rdy = false
+	if b.type == "chorus": well_kill(b)
 	strikes.append({"x": x, "y": y, "t": 0.0, "kind": b.type, "team": b.team, "hit": 0, "done": false})
 	if b.team == 1:
 		host.toast("Enemy " + d.name + " launched!", "warn"); ping = {"x": x, "y": y, "t": time}; host.say("sw_enemy_launch")
@@ -2305,7 +2316,7 @@ func update_vision() -> void:
 
 # ---------------- production ----------------
 func upd_prod(tm: Dictionary, dt: float) -> void:
-	var mult: float = (0.5 if low_power(tm.id) else 1.0) * (D.DIFF[diff].prod if tm.ai else 1.0)
+	var mult: float = (0.5 if low_power(tm.id) else 1.0) * (D.DIFF[diff].prod if tm.ai else 1.0) * (1.0 + D.SURPLUS.prod * surplus(tm.id))
 	for cat in D.CAT_ORDER:
 		var q: Dictionary = tm.prod[cat]
 		if q.cur == "" and q.queue.size():
@@ -2735,7 +2746,7 @@ func ai_think(tm: Dictionary) -> void:
 					if p.alive and p.team != id and Vector2(p.x - o.x, p.y - o.y).length() < T * 3: sc += 3 if p.kind == "b" else 1
 				if sc > bs: bs = sc; best = o
 			if best != null: launch_sw(b, best.x, best.y)
-	var army := ents.filter(func(e): return e.alive and e.team == id and e.kind == "u" and not e.d.harv and not e.d.eng and not e.d.ship and not e.post and not (M and e.d.hero))
+	var army := ents.filter(func(e): return e.alive and e.team == id and e.kind == "u" and not e.d.harv and not e.d.eng and not e.d.ship and not e.d.root and not e.post and not (M and e.d.hero))
 	var idle := army.filter(func(u): return u.order == "none" and u.target == null)
 	var intr: Ent = null
 	for e in ents:
@@ -3211,9 +3222,138 @@ func spotted(light_tag: String, r: float) -> bool:
 			if u.alive and u.team == 0 and u.kind == "u" and not u.under and not u.cloak and not u.captive and Vector2(u.x - e.x, u.y - e.y).length() <= rr * T: return true
 	return false
 
+# ---------------- Choir colonies (story overhaul phase 5, D.COLONY) ----------------
+## Living ore tiles in a Garden's field (its Hum).
+func _field_tiles(b: Ent) -> int:
+	var cx: float = b.tx + b.w / 2.0; var cy: float = b.ty + b.h / 2.0; var R: float = b.d.hum; var n := 0
+	for ty in range(int(cy - R), int(cy + R) + 1):
+		for tx in range(int(cx - R), int(cx + R) + 1):
+			if inb(tx, ty) and ore[ty * MW + tx] > 0 and vit[ty * MW + tx] > 0 and Vector2(tx + 0.5 - cx, ty + 0.5 - cy).length() <= R: n += 1
+	return n
+
+## How many buildings a Garden's field feeds (besides the Garden).
+func colony_cap(g: Ent) -> int:
+	return int(g.tiles / D.COLONY.per)
+
+## Feeding: a Choir unit standing still on living ore heals and sings aurite home, without taking any.
+func feed(u: Ent, dt: float) -> void:
+	if u.d.root or u.d.wither > 0 or not u.path.is_empty() or u.target != null:
+		u.feed_t = 0.0 if not u.d.root else u.feed_t + dt; return
+	var i := t_idx(u)
+	if ore[i] <= 0 or vit[i] <= 0: u.feed_t = 0.0; return
+	u.feed_t += dt
+	if u.feed_t < 1.0: return
+	var tm: Dictionary = teams[u.team]
+	var amt: float = D.COLONY.feed * dt * (D.DIFF[diff].inc if tm.ai else 1.0)
+	tm.credits += amt; tm.earned += amt
+	if u.hp < u.max_hp: u.hp = min(u.max_hp, u.hp + u.max_hp * D.COLONY.feed_heal * dt)
+	if randf() < dt * 0.6 and (u.team == 0 or visible_to_player(u)):
+		parts.append({"k": "gem", "x": u.x + (randf() - 0.5) * 20, "y": u.y + (randf() - 0.5) * 20, "bx": u.x, "by": u.y, "ah": h_at(u.x, u.y) + .05, "bh": h_at(u.x, u.y) + .6, "life": .7, "max": .7, "s": .05})
+
+## Every few seconds for a Choir army: which buildings each Garden's field can feed (the rest sleep), budding, Seeds.
+func upd_colonies(team: int) -> void:
+	var gardens: Array = []; var others: Array = []; var seeds: Array = []
+	for e in ents:
+		if not e.alive or e.team != team: continue
+		if e.kind == "u":
+			if e.d.root: seeds.append(e)
+		elif e.d.grow: gardens.append(e)
+		elif e.type != "hq" and e.d.kit == 0 and not e.d.sw: others.append(e)
+	var col := {}
+	for g in gardens: col[g.id] = []
+	var changed := false
+	for b in others:
+		var best: Ent = null; var bd := 1e9
+		for g in gardens:
+			var dd := Vector2(b.x - g.x, b.y - g.y).length()
+			if dd <= (g.d.hum + 2.0) * T and dd < bd: bd = dd; best = g
+		if best == null:
+			if b.dorm: b.dorm = false; changed = true
+			continue
+		col[best.id].append([bd, b])
+	var slept := 0
+	for g in gardens:
+		g.tiles = _field_tiles(g)
+		var was: bool = g.dorm
+		g.dorm = g.tiles == 0
+		if g.dorm != was: changed = true
+		var list: Array = col[g.id]
+		list.sort_custom(func(a, b): return a[0] < b[0])
+		var cap := colony_cap(g)
+		for k in list.size():
+			var b: Ent = list[k][1]
+			var dz: bool = g.dorm or k >= cap
+			if dz != b.dorm:
+				b.dorm = dz; changed = true
+				if dz: slept += 1
+		if g.dorm: continue
+		# budding: a free Spire or Burrow while the field can feed more
+		if list.size() < cap and g.buds < D.COLONY.buds:
+			g.bud_t += 4.0
+			if g.bud_t >= D.COLONY.bud:
+				g.bud_t = 0.0
+				var bt := "spire" if g.buds % 2 == 0 else "burrow"
+				var nb := place_near(team, bt, g.tx + g.w / 2, g.ty + g.h / 2)
+				if nb != null:
+					g.buds += 1
+					if team == 0: host.toast("A Garden budded a " + nb.d.name, "gold")
+		# Seeds: a Garden sends one now and then, a few on the map at most
+		g.seed_t += 4.0
+		if g.seed_t >= D.COLONY.seed and seeds.size() < D.COLONY.seeds:
+			g.seed_t = 0.0
+			var sd := spawn_unit(team, "seed", g.x + T * 1.5, g.y + T * 1.5)
+			if sd != null:
+				seeds.append(sd)
+				if team == 0: host.toast("A Garden sent a Seed: stop it beside a free ore field to root a new Garden", "gold")
+	if changed:
+		calc_signal()
+		if team == 0 and slept > 0 and host: host.toast("The field is shrinking: %d building%s fell dormant" % [slept, "" if slept == 1 else "s"], "warn")
+	for sd in seeds: _seed_tick(sd, gardens)
+
+## A Seed roots where it has stood still for a moment beside a living field that no Garden holds yet. The AI walks
+## its Seeds to the nearest such field.
+func _seed_tick(sd: Ent, gardens: Array) -> void:
+	if not sd.alive or not sd.path.is_empty(): return
+	var cx: float = sd.x / T; var cy: float = sd.y / T
+	if sd.feed_t >= 2.0 and _free_field(cx, cy, gardens):
+		var g := place_near(sd.team, "garden", int(cx), int(cy))
+		if g != null:
+			sd.alive = false; _drop_sel(sd)
+			if sd.team == 0: host.toast("A Seed took root: a new Garden", "gold")
+			return
+	if teams[sd.team].ai and sd.feed_t >= 2.0:
+		var best := Vector2(-1, -1); var bd := 1e9
+		for i in ore.size():
+			if ore[i] <= 0 or vit[i] <= 0 or i % 7 != 0: continue
+			var p := Vector2(i % MW + 0.5, i / MW + 0.5)
+			var dd := p.distance_to(Vector2(cx, cy))
+			if dd < bd and not lock[i] and _free_field(p.x, p.y, gardens): bd = dd; best = p
+		if best.x >= 0: group_move([sd], best.x * T, best.y * T, "move")
+
+func _free_field(cx: float, cy: float, gardens: Array) -> bool:
+	if live_ore(cx, cy, 3.0) <= 0: return false
+	for g in gardens:
+		if g.alive and Vector2(g.x / T - cx, g.y / T - cy).length() < D.COLONY.apart: return false
+	return true
+
+## A Chorus Well that sings kills the field around it for good (III-6's warning, III-8's ending).
+func well_kill(b: Ent) -> void:
+	var cx: float = b.tx + b.w / 2.0; var cy: float = b.ty + b.h / 2.0; var R: float = D.COLONY.well
+	for ty in range(int(cy - R), int(cy + R) + 1):
+		for tx in range(int(cx - R), int(cx + R) + 1):
+			if not inb(tx, ty) or Vector2(tx + 0.5 - cx, ty + 0.5 - cy).length() > R: continue
+			var i := ty * MW + tx
+			if ore0[i] > 0 or ore[i] > 0: ore[i] = 0; vit[i] = 0; ore0[i] = 0
+	if host: host.on_world_changed()
+
 ## Power made beyond what is used (the Pact's surplus).
 func spare_power(team: int) -> int:
 	return int(teams[team].pmade - teams[team].pused)
+
+## Share of the surplus bonus this team gets, 0..1 (D.SURPLUS): only armies whose rules have "surplus" (the Pact).
+func surplus(team: int) -> float:
+	if team >= teams.size() or not D.rule(fac_of(team), "surplus"): return 0.0
+	return clampf(float(spare_power(team)) / D.SURPLUS.full, 0.0, 1.0)
 
 # ---------------- checkpoints ----------------
 ## The whole battle, as plain data: every script variable of the sim, entities by id. Pathing grids and the host
@@ -3417,6 +3557,11 @@ func step(dt: float) -> void:
 	ai_t -= dt
 	if ai_t <= 0 and not cine and not hold:
 		ai_t = 1.0; ai_think(teams[1]); mission_tick(); check_end()
+	colony_t -= dt
+	if colony_t <= 0:
+		colony_t = 4.0
+		for tm in teams:
+			if tm.fac == "choir": upd_colonies(tm.id)
 	upd_strikes(dt); combat = max(0.0, combat - dt * 0.05)
 	var any_dead := false
 	for e in ents:
