@@ -722,3 +722,9 @@ Rule changes from the memo, all tuned in `scripts/data.gd` (`COLONY`, `SURPLUS`,
   fortress rim and flak on the lift plateau, I-8 a wider Cinder River with an Ironclad and a Dreadnought, terrace
   artillery and `aiSea: "full"` (Aegis unlocked). Their new radio lines are the `**Field**` segments of
   `story/c1.md`. `iron_terrain_tests` checks them. `AF_MODE=levels AF_EPS=I-1,I-2` shoots only those episodes.
+- Phase 3, Campaign II: II-1 the Rise (level 1, hold it), II-2 the church on a hill and a Hydrofoil patrolling
+  the river, II-3 an ambush ridge, II-4 cliff ledges with rangers over the road, II-5 the wall on a step over the pass
+  (Mast and Gyro unlocked, Skyhawk raids on Normal/Hard), II-6 the Comms Array on an isle in a lake (Pact sea tech,
+  `aiSea: "full"`, Hydrofoils hit the comms), II-7 a plateau over the Saint's road (Sea Fort, Pontoon, Dreadnought),
+  II-8 two steps up to the Redrock rim (`aiSea: "air"`, Talon raids). `ashen_terrain_tests` checks them.
+  Note: `levels` ADD up, so two overlapping rects of z 1 make level 2.

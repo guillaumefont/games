@@ -2329,6 +2329,7 @@ func _near(s, seen: PackedByteArray, x: float, y: float, r: float) -> bool:
 func route_tests(s) -> bool:
 	if not campaign_rule_tests(s): return false
 	if not iron_terrain_tests(s): return false
+	if not ashen_terrain_tests(s): return false
 	var bad: Array = []
 	for C in D.CAMPAIGNS:
 		for m in C.missions:
@@ -2406,6 +2407,40 @@ func campaign_rule_tests(s) -> bool:
 	if s.ai_lands(): return _tfail("landings on Normal in a campaign mission")
 	print("campaign rule tests ok")
 	Sim.set_size(64, 64)
+	return true
+
+## Campaign II on high ground, sea and air (phase 3 of the campaign retune).
+func ashen_terrain_tests(s) -> bool:
+	s.new_game("normal", {"mission": _ep("II-1")})
+	if s.hl[18 * s.MW + 33] != 1: return _tfail("II-1: the Rise is not raised")
+	s.new_game("normal", {"mission": _ep("II-2")})
+	var church: Array = s.ents.filter(func(e): return e.alive and e.team == 1 and e.tag == "church" and e.kind == "b")
+	if church.is_empty() or not church.all(func(e): return s.hl[s.t_idx(e)] == 1): return _tfail("II-2: the church is not on its hill")
+	var foil: Array = s.ents.filter(func(e): return e.alive and e.type == "hydrofoil" and e.tag == "river")
+	if foil.size() != 1 or not s.wet(s.t_idx(foil[0])): return _tfail("II-2: the river Hydrofoil is not on the water")
+	for w in foil[0].pat:
+		if not s.passable(1, w[0], w[1]): return _tfail("II-2: a Hydrofoil patrol point is on land")
+	s.new_game("normal", {"mission": _ep("II-4")})
+	var rng: Array = s.ents.filter(func(e): return e.alive and e.team == 1 and e.tag == "cliffs")
+	if rng.is_empty() or not rng.all(func(e): return s.hl[s.t_idx(e)] == 1): return _tfail("II-4: the rangers are not on the cliffs")
+	for lv in ["easy", "normal"]:
+		s.new_game("normal", {"mission": _ep("II-5"), "level": lv})
+		if not s.mission.tech.has("mast") or not s.mission.tech.has("gyro"): return _tfail("II-5: Mast and Gyro not unlocked")
+		s.time = 201.0; s.run_triggers()
+		var hk: Array = s.ents.filter(func(e): return e.alive and e.team == 1 and e.type == "skyhawk")
+		if lv == "easy" and hk.size(): return _tfail("II-5: a raid on Easy")
+		if lv == "normal" and hk.is_empty(): return _tfail("II-5: no Skyhawk raid on Normal")
+	s.new_game("normal", {"mission": _ep("II-6")})
+	if s.hl.size() and s.wet(24 * s.MW + 42): return _tfail("II-6: the comms isle is under water")
+	if not s.wet(24 * s.MW + 49): return _tfail("II-6: no lake around the comms isle")
+	if not s.sea_ai(s.mission): return _tfail("II-6: the enemy does not play the sea")
+	var fs: Array = s.spawn_group({"at": [49, 24], "u": [["hydrofoil", 2]], "go": "none"})
+	if fs.size() != 2 or not fs.all(func(e): return s.wet(s.t_idx(e))): return _tfail("II-6: the comms Hydrofoils do not land in the lake")
+	s.new_game("normal", {"mission": _ep("II-7")})
+	if not s.mission.tech.has("seafort") or not s.mission.tech.has("dread"): return _tfail("II-7: the sea tech is not unlocked")
+	s.new_game("normal", {"mission": _ep("II-8")})
+	if s.hl[20 * s.MW + 32] != 2 or s.hl[38 * s.MW + 32] != 1: return _tfail("II-8: the two rim steps are missing %s %s MW%d MH%d" % [s.hl[20 * s.MW + 32], s.hl[38 * s.MW + 32], s.MW, s.MH])
+	print("ashen terrain tests ok")
 	return true
 
 ## AF_DUMP=I-3,II-5 with AF_ONLY=routes: a text view of an episode's map (# rock or cliff, ~ water, , shallows,
