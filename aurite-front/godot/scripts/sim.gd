@@ -527,6 +527,7 @@ func mission_setup(M: Dictionary) -> void:
 	if M.swCh > 0:
 		for e in ents:
 			if e.team == 1 and e.kind == "b" and e.d.sw: e.ch = M.swCh
+	for w in M.get("wrecks", []): add_wreck(w)
 	calc_power()
 
 ## Puts a building on free open ground as close as possible to a tile (enemy posts, mission bases).
@@ -1874,6 +1875,13 @@ func upd_drill(b: Ent, tm: Dictionary, dt: float) -> void:
 		parts.append({"k": "txt", "x": b.x, "y": b.y, "txt": "+%d" % got, "c": Color("f0b93f"), "life": 1.6, "max": 1.6, "h": 1.5})
 
 ## Wrecks slowly burn out: past the revive line they can only be stripped, and at zero they are gone.
+## A wreck placed by the mission (mission.wrecks or the "wreck" action): [type, x, y] or [type, x, y, team, intact].
+func add_wreck(w: Array) -> void:
+	var d: Dictionary = D.def_of(w[0])
+	wrecks.append({"id": wid, "type": w[0], "team": int(w[3]) if w.size() > 3 else 1, "x": w[1] * T + 16.0, "y": w[2] * T + 16.0, "ang": randf() * TAU,
+		"intact": float(w[4]) if w.size() > 4 else 1.0, "cost": d.cost, "hold": 0.0, "beacon": 0.0})
+	wid += 1
+
 func upd_wrecks(dt: float) -> void:
 	if wrecks.is_empty(): return
 	var keep: Array = []
@@ -2134,7 +2142,9 @@ func upd_bld(b: Ent, dt: float) -> void:
 			for u in ents:
 				if u.alive and u.kind == "u" and u.team != b.team and u.d.armor == "inf" and not u.d.air and not u.captive and dist_to_ent(u.x, u.y, b) < T * 0.7: damage(u, d.thorn * 0.5, "shard", null)
 	if d.sw:
-		b.ch = min(d.charge, b.ch + dt * (0.4 if low_power(b.team) else 1.0))
+		var rate := 0.4 if low_power(b.team) else 1.0
+		if b.team == 0 and mission and mission.get("swSurplus", false): rate = 2.5 * surplus(0)   # II-8: only spare power charges it
+		b.ch = min(d.charge, b.ch + dt * rate)
 		if b.ch >= d.charge and not b.rdy:
 			b.rdy = true
 			if b.team == 0:
@@ -3130,7 +3140,7 @@ var checkpoint := {}           # the last act break saved (snapshot()); restore_
 ## {"not": cond}.
 ## Actions (act): {"say", "who"?} · {"spawn": [groups]} · {"unlock": region id} · {"terrain": patch name in
 ## mission.patches, or a patch} · {"wake": tag, "to": "guard" | "hunt"} · {"ai": {"aiBuild"?, "aiProd"?}} ·
-## {"credits": n} · {"tech": [types]} · {"flag": name} · {"scene": cutscene id} · {"checkpoint": act name} ·
+## {"credits": n} · {"tech": [types]} · {"wreck": [[type, x, y], ...]} · {"flag": name} · {"scene": cutscene id} · {"checkpoint": act name} ·
 ## {"air": false | true} (dropships grounded or flying) · {"win": true} · {"lose": reason} · {"goal": "next"}.
 func run_triggers() -> void:
 	for tr in mission.get("triggers", []):
@@ -3181,6 +3191,7 @@ func act(a: Dictionary) -> void:
 		if sp.has("tag"):
 			for u in us: u.tag = sp.tag
 	if a.has("unlock"): unlock_region(a.unlock)
+	for w in a.get("wreck", []): add_wreck(w)
 	if a.has("terrain"): change_terrain(mission.get("patches", {})[a.terrain] if a.terrain is String else a.terrain)
 	if a.has("wake"): wake_tag(a.wake, WAKE.find(a.get("to", "guard")))
 	if a.has("ai"):

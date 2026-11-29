@@ -67,6 +67,7 @@ func solve(s, h) -> bool:
 			"own":
 				for e in s.goal_targets(g, -1).slice(0, g.get("n", 1)): e.team = 0
 			"flag": s.flags[g.tag] = s.time
+			"fire": s.fired_at = {"x": g.at[0] * D.T + 16, "y": g.at[1] * D.T + 16, "type": "sw", "t": s.time}
 			"any":   # meet the last route (the first is often a reach the next steps cannot fake)
 				var sub: Dictionary = g.of[g.of.size() - 1]
 				match sub.k:
@@ -1541,7 +1542,7 @@ func iron_tests(s, h) -> bool:
 		if ep != "" and Broadcast.episode(ep).is_empty(): return _tfail("mission %d plays unknown episode %s" % [i + 1, ep])
 	# every story line a mission speaks is in the script, and every line of an episode's acts is spoken somewhere
 	var SL := preload("res://scripts/story_lines.gd")
-	for m in C.missions:
+	for m in D.CAMPAIGNS.reduce(func(acc, CC): return acc + CC.missions, []):
 		var keys: Array = []
 		_lines_in(m, keys)
 		for k in keys:

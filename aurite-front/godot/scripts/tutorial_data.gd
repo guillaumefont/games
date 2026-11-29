@@ -67,7 +67,7 @@ const CARDS := {
 		"who": "brann", "say": "Same Hammer, bigger head. Pay me and watch.", "home": ["ashen", 4], "glyph": "up"},
 	# ---- mission 6: Silent Wires
 	"scrapper": {"job": "Revives wrecks or strips them. Welds vehicles.", "tip": "Tap a fresh wreck to rebuild it for your side", "gw": "No weapon · Captures enemy buildings (used up)",
-		"who": "brann", "say": "Nothing's dead till my Scrappers say so.", "home": ["ashen", 5]},
+		"who": "brann", "say": "Nothing's dead till my Scrappers say so.", "home": ["ashen", 1]},
 	"furnace": {"job": "Brann's hero tank. Arc cannon, huge armour.", "tip": "Lead with it: it soaks what others can't",
 		"who": "brann", "say": "Slow to start, slower to stop. Just point her.", "home": ["ashen", 5]},
 	# ---- mission 7: The Iron Saint
@@ -345,8 +345,7 @@ const MISSIONS := {
 			{"text": "Train two Grenadiers", "check": {"ev": "made", "type": "grenadier", "n": 2}},
 			{"text": "Set a rally point", "check": {"ev": "rally"}}]},
 		{"drills": [
-			{"text": "Build a second Ore Crawler", "check": {"have": "crawler", "n": 2}},
-			{"text": "Wipe out a buggy raid", "check": {"raid": true}}]},
+			{"text": "Revive a wreck with a Scrapper", "check": {"ev": "revive"}, "ptr": "scrapper"}]},
 		{"cards": ["l_groups"], "drills": [
 			{"text": "Pick your whole army with ALL ARMY", "check": {"ev": "all_army"}},
 			{"text": "Bring all three trucks home", "check": {"arrived": 3}}]},
@@ -355,7 +354,8 @@ const MISSIONS := {
 			{"text": "Shoot down a gunship", "check": {"ev": "kill", "by": "flak", "air": true}},
 			{"text": "Upgrade a Hammer Gun", "check": {"ev": "upgrade", "type": "hammer"}}]},
 		{"drills": [
-			{"text": "Revive a wreck with a Scrapper", "check": {"ev": "revive"}, "ptr": "scrapper"}]},
+			{"text": "Build a second Ore Crawler", "check": {"have": "crawler", "n": 2}},
+			{"text": "Wipe out a buggy raid", "check": {"raid": true}}]},
 		{"drills": [
 			{"text": "Find the Iron Saint with a Gyro Hammer", "check": {"spot": "saint", "by": "gyro"}},
 			{"text": "Build an Arc Pylon", "check": {"ev": "made", "type": "pylon"}}]},
