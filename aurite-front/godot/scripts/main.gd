@@ -158,7 +158,10 @@ func _save_prefs(p: Dictionary) -> void:
 
 ## The kinds of producer this faction has: the Yard, then each building that trains units (Barracks, Landing Zone,
 ## Workshop, Slipway, Garden...), in the order of the old INF / VEH / AIR tabs.
+var _prod_tech := -2   # the mission tech list's size when the producer shortcuts were last worked out
+
 func _setup_producers() -> void:
+	_prod_tech = _tech_size()
 	producers = ["hq"]
 	for cat in ["inf", "veh", "air"]:
 		for t in D.CATS[cat]:
@@ -175,8 +178,14 @@ func prod_cats(bt: String) -> Array:
 			if S.avail(0, t) and S.unit_from(0, t) == bt: out.append(cat); break
 	return out
 
+## The mission's tech list size (-1 when everything is allowed): a mission that unlocks tech as it goes (I-1 Landfall gives
+## Barracks and the Landing Zone's units after the bunker falls) needs the producer shortcuts worked out again.
+func _tech_size() -> int:
+	return S.mission.tech.size() if S.mission and S.mission.tech != null else -1
+
 ## The top-bar chips: one per kind of producer you own (the Yard while it stands or anything is being built).
 func _prod_chips(tm: Dictionary) -> void:
+	if _tech_size() != _prod_tech: _setup_producers()   # tech unlocked mid-mission: new kinds of producer (2026-11-29 bug)
 	var sb: Ent = S.sel[0] if (S.sel.size() == 1 and S.sel[0].kind == "b" and S.sel[0].team == 0) else null
 	for bt in U.prod_chips:
 		var pc = U.prod_chips[bt]
