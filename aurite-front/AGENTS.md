@@ -722,3 +722,20 @@ Rule changes from the memo, all tuned in `scripts/data.gd` (`COLONY`, `SURPLUS`,
   fortress rim and flak on the lift plateau, I-8 a wider Cinder River with an Ironclad and a Dreadnought, terrace
   artillery and `aiSea: "full"` (Aegis unlocked). Their new radio lines are the `**Field**` segments of
   `story/c1.md`. `iron_terrain_tests` checks them. `AF_MODE=levels AF_EPS=I-1,I-2` shoots only those episodes.
+- Phase 3, Campaign II: II-1 the Rise (level 1, hold it), II-2 the church on a hill and a Hydrofoil patrolling
+  the river, II-3 an ambush ridge, II-4 cliff ledges with rangers over the road, II-5 the wall on a step over the pass
+  (Mast and Gyro unlocked, Skyhawk raids on Normal/Hard), II-6 the Comms Array on an isle in a lake (Pact sea tech,
+  `aiSea: "full"`, Hydrofoils hit the comms), II-7 a plateau over the Saint's road (Sea Fort, Pontoon, Dreadnought),
+  II-8 two steps up to the Redrock rim (`aiSea: "air"`, Talon raids). `ashen_terrain_tests` checks them.
+  Note: `levels` ADD up, so two overlapping rects of z 1 make level 2.
+- Phase 4, Campaign III: III-1 rim guards and an enemy Spotter Drone patrol over the crater, III-2 a raised field
+  (one ramp), river reefs and a Pact Dredger, III-3 the gun wall on a step and Kettleford a step higher, III-4 a
+  quarry pit (a level of z -1 inside a z 1 rect) with a Gyro patrol, III-5 Shrike and Bloat unlocked, Skyhawk raids
+  on Normal/Hard, III-6 the tower on a rise, `aiSea: "full"`, a Hydrofoil hunts the first Reef Garden (`go: "reef"`),
+  III-7 the two Glass Flats tables of I-4, Talon raids, Zeppelin with Vey, III-8 the fortress two steps up the
+  headland with Aegis Cruisers and Mantas in the harbour. `choir_terrain_tests` checks them.
+- Phase 5, balance: `ai_raids()` keeps AI bomber raids off when the player picks Easy in a campaign (a mission's
+  own `diff` only shifts one step, so a "hard" episode on Easy used to still raid). `AF_ONLY=normal AF_LVL=easy,normal,hard`
+  runs the idle check on each level and lists the enemy sea and air units met in the first 4 minutes. Field manual
+  card `home`s follow the unlock schedule (Sea Pad/Rig I-2, Lance I-4, Talon I-6, Aegis I-8, Mast/Gyro II-5,
+  Slipway/Dredger/Mudskipper II-6, Sea Fort/Pontoon/Dreadnought II-7, Zeppelins II-8, Shrike/Bloat III-5).
