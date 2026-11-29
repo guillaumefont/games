@@ -1999,6 +1999,8 @@ func _autotest(dir: String) -> void:
 		await _levels_shots(dir); get_tree().quit(); return
 	if mode == "sea":
 		await _sea_shots(dir); get_tree().quit(); return
+	if mode == "seapact":
+		await _sea_pact_shots(dir); get_tree().quit(); return
 	if mode == "story":
 		await _story_shots(dir); get_tree().quit(); return
 	if OS.get_environment("AF_CAMP") != "": camp_id = OS.get_environment("AF_CAMP")
@@ -2450,6 +2452,75 @@ func _sea_shots(dir: String) -> void:
 	V.cam_z = 1.0; V.center_on(boat.x + T * 2, boat.y)
 	await get_tree().create_timer(0.8).timeout
 	await _shot(dir + "/5_landed.png")
+
+## AF_MODE=seapact: the Pact's navy in the sea lab: a Drydock, a Dreadnought shelling the island, Flak Barges, a
+## Landing Barge, a Dredger on a reef, a Sea Fort, a Pontoon Bridge, a Mudskipper, a Hauler and Ember Zeppelins.
+func _sea_pact_shots(dir: String) -> void:
+	var M: Dictionary = Campaign.labs().sea.duplicate(true); M.tech = null
+	D.norm_mission(M, "lab", "ashen", 0)
+	play({"mission": M, "level": "normal", "fac": "ashen"})
+	tut.set_mode("off")
+	S.teams[0].fac = "ashen"; S.teams[0].credits = 50000
+	for i in S.vis.size(): S.vis[i] = 2
+	var sw: Ent = null
+	for y in range(16, 34):
+		for x in range(16, 34):
+			if sw == null and S.can_place(0, "slipway", x, y, false) and S.water_beside(x, y, 2, 2): sw = S.add_building(0, "slipway", x, y)
+	sw.born = -9.0; S.finish_upgrade(sw)
+	var wet_at := func(x0: int, y0: int, m: int) -> Vector2:
+		var w = S.nearest_walk(x0, y0, x0, y0, m)
+		return Vector2(w.x * T + 16, w.y * T + 16) if w != null else Vector2(x0 * T, y0 * T)
+	var put := func(t: String, at: Vector2, ang: float) -> Ent:
+		var u := S.spawn_unit(0, t, at.x, at.y); u.ang = ang; u.tang = ang; return u
+	put.call("dread", wet_at.call(44, 22, 3), 0.0)
+	put.call("flakb", wet_at.call(41, 18, 1), 0.2); put.call("flakb", wet_at.call(41, 27, 1), -0.2)
+	var bg: Ent = put.call("barge", wet_at.call(36, 24, 1), 0.0)
+	var dr: Ent = put.call("dredger", wet_at.call(42, 12, 1), 0.5); dr.hs = "find"
+	put.call("ironclad", wet_at.call(46, 32, 1), -0.4)
+	put.call("mudskip", wet_at.call(34, 32, 2), 0.3)
+	var x0 := 0   # a bridge from the shore out along row 36
+	for x in range(20, 50):
+		if x0 == 0 and S.wet(36 * D.MW + x): x0 = x
+	for k in 4:
+		if S.can_place(0, "pontoon", x0 + k * 2, 35, false): S.add_building(0, "pontoon", x0 + k * 2, 35).born = -9.0
+	var fort := false   # a Sea Fort on the shelf north of the Slipway
+	for y in range(8, 20):
+		for x in range(20, 46):
+			if not fort and S.shal[y * D.MW + x] and S.shal[y * D.MW + x + 1] and S.can_place(0, "seafort", x, y, false):
+				S.add_building(0, "seafort", x, y).born = -9.0; fort = true
+	var hl: Ent = put.call("hauler", Vector2(30 * T, 20 * T), 0.0)
+	for k in 2: put.call("zeppelin", Vector2((48 + k * 2) * T, (18 + k * 3) * T), 0.0)
+	for k in 2: put.call("gyro", Vector2(38 * T, (14 + k * 2) * T), 0.0)
+	var ships := S.ents.filter(func(e): return e.team == 0 and e.kind == "u" and e.type == "scorpion")
+	for k in 15: S.step(0.05)
+	S.update_vision(); V.upd_fog()
+	V.cam_z = 0.55; V.center_on(42 * T, 24 * T)
+	await get_tree().create_timer(1.2).timeout
+	await _shot(dir + "/1_pact_fleet_wide.png")
+	V.cam_z = 1.15; V.center_on(42 * T, 23 * T)
+	await get_tree().create_timer(0.8).timeout
+	await _shot(dir + "/2_dreadnought.png")
+	V.cam_z = 1.1; V.center_on((x0 + 4) * T, 33 * T)
+	await get_tree().create_timer(0.8).timeout
+	await _shot(dir + "/3_bridge_mudskipper.png")
+	var sf := S.ents.filter(func(e): return e.type == "seafort")
+	if sf.size():
+		V.cam_z = 1.2; V.center_on(sf[0].x, sf[0].y)
+		await get_tree().create_timer(0.6).timeout
+		await _shot(dir + "/3b_seafort.png")
+	var isle := S.ents.filter(func(e): return e.team == 1 and e.alive)
+	for z in S.ents.filter(func(e): return e.team == 0 and e.type == "zeppelin"):
+		if isle.size(): z.target = isle[0]; z.order = "attack"; z.auto = false
+	for k in 400:
+		S.step(0.05)
+		if S.ents.any(func(e): return e.type == "zeppelin" and e.cn > 0 and e.cn < 3): break
+	var zz := S.ents.filter(func(e): return e.type == "zeppelin" and e.run == 1)
+	V.cam_z = 1.0; V.center_on(zz[0].x if zz.size() else 58 * T, zz[0].y if zz.size() else 24 * T)
+	await get_tree().create_timer(0.5).timeout
+	await _shot(dir + "/4_carpet_run.png")
+	V.cam_z = 1.2; V.center_on(sw.x + T * 2, sw.y)
+	await get_tree().create_timer(0.6).timeout
+	await _shot(dir + "/5_drydock.png")
 
 ## AF_MODE=battle: two armies meet in the open; shots a few moments apart show muzzle flashes, smoke, fire and wrecks.
 func _battle_shots(dir: String) -> void:

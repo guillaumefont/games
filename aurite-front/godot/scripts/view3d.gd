@@ -98,7 +98,7 @@ void fragment() {
 	// how much water lies over the terrain here: shallows are lighter, with foam at the shore
 	float bed = texture(height_tex, (wpos.xz * 2.0 + 0.5) / hn).r;
 	float depth = clamp(wpos.y - bed, 0.0, 10.0);
-	float deep = smoothstep(0.0, 0.9, depth);
+	float deep = smoothstep(0.06, 0.34, depth);   // shallows (a hand of water over sand) read light, open water dark
 	float wave = sin(wpos.x * 3.1 + wpos.z * 2.3 + TIME * 1.6) * 0.5 + 0.5;
 	float foam = (1.0 - smoothstep(0.01, 0.06 + wave * 0.05, depth)) * (1.0 - glow);
 	vec3 col = mix(water_col.rgb * 1.35 + vec3(0.04, 0.06, 0.05), water_col.rgb * 0.62, deep);
