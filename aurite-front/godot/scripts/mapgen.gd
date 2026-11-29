@@ -130,10 +130,13 @@ static func _carve(terr: PackedByteArray, ax: int, ay: int, bx: int, by: int) ->
 static func _tile_in(x: int, y: int, sh: Dictionary) -> bool:
 	if sh.has("rect"): return x >= sh.rect[0] and y >= sh.rect[1] and x < sh.rect[2] and y < sh.rect[3]
 	if sh.has("c"): return Vector2(x + 0.5 - sh.c[0], y + 0.5 - sh.c[1]).length() <= sh.c[2]
+	if sh.has("ring"):   # [cx, cy, r0, r1]: between two radii (a crater's terraces)
+		var dd := Vector2(x + 0.5 - sh.ring[0], y + 0.5 - sh.ring[1]).length()
+		return dd >= sh.ring[2] and dd <= sh.ring[3]
 	if sh.has("pts"): return _poly_dist(Vector2(x + 0.5, y + 0.5), sh.pts) <= sh.get("w", 1.5)
 	return false
 
-## Raised ground: "levels": [{"rect" | "c" | "pts" + "w", "z": height in tiles}] stack up (a plateau on a terrace),
+## Raised ground: "levels": [{"rect" | "c" | "ring" | "pts" + "w", "z": height in tiles}] stack up (a plateau on a terrace),
 ## "ramps": [[x, y, r]] are the ways up. Where a level ends without a ramp its upper edge becomes cliff (rock).
 static func apply_levels(S, mp: Dictionary, s: int) -> void:
 	var lv: Array = mp.get("levels", [])

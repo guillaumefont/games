@@ -551,3 +551,18 @@ Rule changes from the memo, all tuned in `scripts/data.gd` (`COLONY`, `SURPLUS`,
 - Engine: mission `"wrecks": [[type, x, y, team?, intact?]]` and the `wreck` action place wrecks (`Sim.add_wreck`);
   `"swSurplus": true` makes the player's superweapon charge only on spare power (2.5 x `Sim.surplus`).
 - The win check completes `fire` goals too; `iron_tests` checks the story lines of every campaign's missions.
+
+## Campaign III, The Hollow Song (story overhaul phase 8, 2026-11-29)
+
+- Episodes III-1 to III-8 of `story/c3.md`: III-1 First Song (the Redrock crater: feed at the seam, fuse a Knot, climb
+  the terrace and the rim, silence the fire-post), III-2 Gardens of Glass (Pact harvesters strip the fields: hold five
+  Gardens at once), III-3 Under the Wall (Burrow past the gun wall, put out Kettleford's Signal Masts, the old woman),
+  III-4 Chainsong (free three pens, break Brann's Furnace, Brann dying), III-5 The Hum Below (break the rim drills,
+  scripted Skyfall strikes on the crater, then the aiming Uplinks outside the rim), III-6 The Deepmaw (wake it, the
+  tower reads the names), III-7 Iron in the Garden (the Saint burns Gardens, Vey and Harrow march in one line),
+  III-8 The Last Chorus (64 x 96, eight Gardens down the valley, three Chorus Wells, sing on the fortress, the ending).
+- `choir_open` (cutscenes.gd) is the campaign's opening: the crater at night, the Cantor at the seam.
+- Engine: map levels take `{"ring": [cx, cy, r0, r1]}` (the crater's terraces); conditions `{"dorm": true}` (a player
+  Garden sleeps) and the flag `fell_<type>` (set when a player building of that type falls); actions
+  `{"strike": [[x, y], ...]}` (enemy Skyfall strikes) and `{"grey": true}` (`Sim.go_grey`: every field dies, the
+  player's army stands still).
