@@ -88,7 +88,7 @@ const CARDS := {
 		"who": "foreman", "say": "Rift's charged! Pick something big, boss.", "home": ["ashen", 7]},
 	"jugg": {"name": "Foundry Juggernaut", "job": "A rolling foundry. Two big guns, side flamers.", "tip": "Only one at a time: keep it alive",
 		"who": "brann", "say": "She's the whole foundry on tracks. Don't lose her.", "home": ["ashen", 7]},
-	"zeppelin": {"job": "Slow airship. Drops firebombs on what's below.", "tip": "Clear their flak first, then send it",
+	"zeppelin": {"job": "Slow bomber. Lays a line of firebombs each run.", "tip": "Clear their flak first, then send it",
 		"who": "vey", "say": "The Zeppelin's up. Everybody look busy below it.", "home": ["ashen", 7]},
 	# ================= campaign II: the Vanguard =================
 	# ---- mission 1: Second Landfall
