@@ -71,7 +71,8 @@ var ai_dry := {}   # AI teams that found no berth for a shipyard
 var astar_w := AStarGrid2D.new()  # boats: open water only
 var astar_h := AStarGrid2D.new()  # hovercraft and jump troops: land or water
 var astar_d := AStarGrid2D.new()  # capital ships (d.deep): deep water only, never the shallows
-var shal := PackedByteArray()     # shallows: land under shallow water (terr stays SAND): land units wade, every boat but a deep hull sails
+var shal := PackedByteArray()
+var brg := PackedByteArray()   # 1 under a Pontoon Bridge: land units cross the water there, boats cannot pass     # shallows: land under shallow water (terr stays SAND): land units wade, every boat but a deep hull sails
 var by_id := {}
 # mission state
 var p0 := Vector2i(9, 53)     # player start (tile)
@@ -144,11 +145,13 @@ static func inb(x: int, y: int) -> bool:
 	return x >= 0 and y >= 0 and x < MW and y < MH
 
 func walk(x: int, y: int) -> bool:
+	if x >= 0 and y >= 0 and x < MW and y < MH and brg[y * MW + x]: return lock[y * MW + x] == 0
 	return x >= 0 and y >= 0 and x < MW and y < MH and terr[y * MW + x] < D.ROCK and bmap[y * MW + x] == 0 and lock[y * MW + x] == 0
 
 ## Movement classes (UN "mob"): 0 land, 1 water (boats), 2 land or water (hovercraft).
 func passable(m: int, x: int, y: int) -> bool:
 	if m == 0: return walk(x, y)
+	if m == 2 and walk(x, y): return true   # a hovercraft goes wherever a tank can (bridges too)
 	if x < 0 or y < 0 or x >= MW or y >= MH or bmap[y * MW + x] != 0 or lock[y * MW + x] != 0: return false
 	var t: int = terr[y * MW + x]
 	if m == 1: return t == D.WATER or shal[y * MW + x] != 0
@@ -220,6 +223,7 @@ func can_hit(sd: Dictionary, t: Ent) -> bool:
 	if sd.get("bldOnly", false) and t.kind != "b": return false
 	if w == "toll" and not (t.kind == "u" and t.d.armor == "inf" and not t.d.air): return false
 	if sd.get("aaOnly", false) and not (t.kind == "u" and t.d.air): return false   # a fighter: aircraft only
+	if sd.get("strike", false) and not (t.kind == "b" or (t.kind == "u" and not t.d.air and (int(t.d.mob) == 1 or t.d.deep))): return false   # a strike bomber: structures and ships
 	if t.kind == "u" and t.d.air: return D.AIRW.has(w)
 	return not sd.antiAir
 
@@ -483,6 +487,7 @@ func new_game(d: String, opt: Dictionary) -> void:
 	vis = PackedByteArray(); vis.resize(MW * MH)
 	vis1 = PackedByteArray(); vis1.resize(MW * MH); vis1.fill(1)
 	shal = PackedByteArray(); shal.resize(MW * MH)
+	brg = PackedByteArray(); brg.resize(MW * MH)
 	elevent_reset()
 	teams = []
 	for id in [0, 1]:
@@ -666,14 +671,16 @@ func add_building(team: int, type: String, tx: int, ty: int) -> Ent:
 	if d.grow: b.pods = 1
 	b.sh_max = float(d.sh) + (500.0 if type == "hq" and fac_of(team) == "vanguard" else 0.0); b.sh = b.sh_max
 	for y in range(ty, ty + d.h):
-		for x in range(tx, tx + d.w): bmap[y * MW + x] = b.id
+		for x in range(tx, tx + d.w):
+			bmap[y * MW + x] = b.id
+			if d.bridge: brg[y * MW + x] = 1
 	_sync_solid(tx, ty, d.w, d.h)
 	ents.append(b); by_id[b.id] = b
 	for u in ents:
-		if u.kind != "u" or not u.alive or u.d.air: continue
+		if u.kind != "u" or not u.alive or u.d.air or (d.bridge and passable(mob(u), int(u.x / T), int(u.y / T))): continue
 		var ux := int(u.x / T); var uy := int(u.y / T)
 		if ux >= tx and ux < tx + d.w and uy >= ty and uy < ty + d.h:
-			var n = nearest_walk(ux, uy, ux, uy + d.h)
+			var n = nearest_walk(ux, uy, ux, uy + d.h, mob(u))
 			if n != null: u.x = n.x * T + 16; u.y = n.y * T + 16
 			u.path = []
 	if d.dock:
@@ -854,6 +861,10 @@ func upd_field_life(dt: float) -> void:
 func count(team: int, type: String) -> int:
 	type = tr_t(team, type)
 	var n := 0
+	if type == "drydock":   # an aged Slipway
+		for e in ents:
+			if e.alive and e.team == team and e.kind == "b" and e.type == "slipway" and e.lv >= 2: n += 1
+		return n
 	if type == "bloom" or type == "cathedral":
 		# an aged Garden counts as these
 		for e in ents:
@@ -1558,6 +1569,7 @@ func kill(e: Ent) -> void:
 			for x in range(e.tx, e.tx + e.w):
 				if bmap[y * MW + x] == e.id: bmap[y * MW + x] = 0
 		_sync_solid(e.tx, e.ty, e.w, e.h)
+		if e.d.bridge: _drop_bridge(e)
 		e.end_kind = "die"; e.end_t = time
 		if e.d.kit > 0:
 			explode(e.x, e.y, 10); calc_power(); _drop_sel(e); host.on_world_changed(); return
@@ -1609,6 +1621,7 @@ func move_unit(u: Ent, dt: float) -> bool:
 	if not d.air:
 		if shal[ti] and int(d.mob) == 0: gnd = D.SHALLOW_SPD   # wading
 		elif terr[ti] == D.SAND and not shal[ti]: gnd = 0.85
+		elif terr[ti] == D.WATER and not brg[ti]: gnd = float(d.swim)   # an amphibian swims slower than it drives
 	var sp: float = (u.fspd if u.fspd > 0 else d.spd) * T * dt * gnd * (D.HUM.haste if u.inhum else 1.0)
 	if dist > 1:
 		u.ang = turn_to(u.ang, want, (18.0 if inf else (7.0 if d.spd > 2 else 3.6)) * dt)
@@ -1658,6 +1671,7 @@ func upd_unit(u: Ent, dt: float) -> void:
 			u.hop = null; _dig(u.x, u.y, 3)
 			if u.dest != null: set_path(u, u.dest.x, u.dest.y)
 		return
+	if d.stealth > 0: u.cloak = time - u.fired_t > d.stealth   # a stealth bomber shows itself only just after it drops
 	if d.cloak > 0:
 		if u.moving or time - u.fired_t < d.cloak: u.still_t = 0.0
 		else: u.still_t += dt
@@ -1807,7 +1821,8 @@ func fire_w2(u: Ent) -> void:
 	var w: Dictionary = u.d.w2
 	var best: Ent = null; var bd: float = w.range * T
 	for o in ents:
-		if not o.alive or o.team == u.team or o.under or o.captive or (o.kind == "u" and o.d.air): continue
+		if not o.alive or o.team == u.team or o.under or o.captive or o.abd != null: continue
+		if (o.kind == "u" and o.d.air) != w.get("air", false): continue   # "air": a flak tub that only fires at aircraft
 		var dd := dist_to_ent(u.x, u.y, o)
 		if dd < bd: bd = dd; best = o
 	if best == null: return
@@ -2135,16 +2150,23 @@ func upd_harv(u: Ent, dt: float) -> void:
 				elif ore[i] == 0: u.hs = "find"
 		"ret":
 			var best: Ent = null; var bd := 1e9
+			var boat := mob(u) == 1 or mob(u) == 3
 			for b in ents:
-				if b.alive and b.kind == "b" and b.team == u.team and b.d.dock:
+				if b.alive and b.kind == "b" and b.team == u.team and (b.d.shore if boat else b.d.dock):
 					var dd := Vector2(b.x - u.x, b.y - u.y).length()
 					if dd < bd: bd = dd; best = b
 			if best == null: u.hs = "idle"; u.it = 4.0; return
-			u.ref = best; set_path(u, best.tx + best.w / 2, best.ty + best.h); u.hs = "toref"
+			u.ref = best
+			if boat:   # a Dredger unloads at the Slipway, from the water beside it
+				var wn = nearest_walk(best.tx + best.w / 2, best.ty + best.h / 2, int(u.x / T), int(u.y / T), mob(u))
+				if wn == null: u.hs = "idle"; u.it = 4.0; return
+				set_path(u, wn.x, wn.y)
+			else: set_path(u, best.tx + best.w / 2, best.ty + best.h)
+			u.hs = "toref"
 		"toref":
 			if u.ref == null or not u.ref.alive: u.hs = "ret"; return
 			if u.path.is_empty():
-				if dist_to_ent(u.x, u.y, u.ref) < T * 1.1: u.hs = "unload"; u.mt = 0.4; u.retry = 0
+				if dist_to_ent(u.x, u.y, u.ref) < T * (1.8 if mob(u) == 1 else 1.1): u.hs = "unload"; u.mt = 0.4; u.retry = 0
 				else:
 					u.retry += 1
 					if u.retry > 3: u.hs = "idle"; u.it = 3.0; u.retry = 0
@@ -2611,6 +2633,11 @@ func _spill(t: Ent) -> void:
 ## round again, until the target is gone or it gets another order.
 func bomber_tick(u: Ent, dt: float) -> bool:
 	var t: Ent = u.target; var d := u.d
+	if u.run == 1 and u.cn > 0:
+		# a carpet run (d.carpet): more bombs along the line it flies after the first
+		u.ct -= dt
+		if u.ct <= 0:
+			u.cn -= 1; u.ct = D.CARPET_GAP; drop_bomb(u, u.x, u.y, d)
 	if u.run == 1:
 		if u.run_to == null or Vector2(u.x - u.run_to.x, u.y - u.run_to.y).length() < T * 0.8:
 			u.run = 0; u.run_to = null
@@ -2619,12 +2646,20 @@ func bomber_tick(u: Ent, dt: float) -> bool:
 			return move_unit(u, dt)
 	var dist := Vector2(t.x - u.x, t.y - u.y).length()
 	if dist <= max(float(d.range), 0.6) * T and u.cd <= 0 and time >= u.jam_t:
-		fire(u, t, d); u.cd = d.rof
+		fire(u, t, d); u.cd = d.rof; u.cn = int(d.carpet); u.ct = D.CARPET_GAP
 		var to := Vector2(u.x, u.y) + Vector2.from_angle(u.ang) * T * D.BOMB_RUN
 		u.run_to = Vector2(clampf(to.x, T, D.WW - T), clampf(to.y, T, D.WH - T)); u.run = 1
 		return true
 	u.path = [Vector2i(clampi(int(t.x / T), 0, MW - 1), clampi(int(t.y / T), 0, MH - 1))]
 	return move_unit(u, dt)
+
+## A bomb let go straight down on (x, y): it bursts where it lands, whoever is there (a carpet run's later bombs).
+func drop_bomb(s: Ent, x: float, y: float, d: Dictionary) -> void:
+	var y0 := h_at(x, y) + muzzle_h(s)
+	var p := {"x": x, "y": y, "t": s, "ox": 0.0, "oy": 0.0, "tx": x + cos(s.ang) * 6, "ty": y + sin(s.ang) * 6, "w": d.weapon, "dmg": d.dmg * 0.6, "src": s, "src_team": s.team,
+		"spd": 120.0, "ang": s.ang, "fixed": true, "lob": false, "splash": max(float(d.splash), 40.0), "y0": y0, "y1": h_at(x, y) + 0.05, "aim": 0.05, "dead": false}
+	p.d0 = 6.0; p.apex = 0.0; p.h = y0
+	proj.append(p)
 
 # ---------------- production ----------------
 func upd_prod(tm: Dictionary, dt: float) -> void:
@@ -2741,10 +2776,11 @@ func roll_out(tm: Dictionary, type: String, b: Ent, px := -1.0, py := -1.0) -> v
 	if b != null and b.d.pad:
 		ex = b.tx + b.w / 2; ey = b.ty + b.h / 2
 	if d.mob == 1 and not d.air:
-		# a boat is set down on the nearest open water, however far that is
+		# a boat is set down on the nearest open water, however far that is (a capital ship: deep water)
 		var bd := 1e9; var w = null
+		var wm := 3 if d.deep else 1
 		for i in MW * MH:
-			if passable(1, i % MW, i / MW):
+			if passable(wm, i % MW, i / MW):
 				var dd := Vector2(i % MW - ex, i / MW - ey).length_squared()
 				if dd < bd: bd = dd; w = Vector2i(i % MW, i / MW)
 		if w == null:
@@ -2848,6 +2884,7 @@ func can_place(team: int, type: String, tx: int, ty: int, gap: bool) -> bool:
 		# a burrow, a shipyard, a sea structure or a Garden can go anywhere the team has seen, but not right under an enemy base
 		for b in ents:
 			if b.kind == "b" and b.alive and b.team != team and Vector2(b.x - (tx + d.w / 2.0) * T, b.y - (ty + d.h / 2.0) * T).length() < T * 7: return false
+		if d.sea and D.rule(fac_of(team), "place") == "signal": return in_signal(team, tx + d.w / 2.0, ty + d.h / 2.0)   # Vanguard prefabs: inside Signal
 		return true
 	if D.rule(fac_of(team), "place") == "signal": return in_signal(team, tx + d.w / 2.0, ty + d.h / 2.0)
 	if D.rule(fac_of(team), "place") == "hum": return in_hum(team, (tx + d.w / 2.0) * T, (ty + d.h / 2.0) * T)
@@ -2862,6 +2899,19 @@ func tile_ok(tx: int, ty: int) -> bool:
 	var i := ty * MW + tx
 	return terr[i] < D.ROCK and shal[i] == 0 and ore[i] == 0 and bmap[i] == 0 and vis[i] != 0
 
+## A Pontoon Bridge gone (shelled or sold): its water is water again, and whatever stood on it out in open water sinks
+## (in the shallows it wades on).
+func _drop_bridge(b: Ent) -> void:
+	for y in range(b.ty, b.ty + b.h):
+		for x in range(b.tx, b.tx + b.w):
+			brg[y * MW + x] = 0; _resolid(x, y)
+	for u in ents:
+		if u.kind != "u" or not u.alive or u.d.air or u.abd != null: continue
+		var ux := int(u.x / T); var uy := int(u.y / T)
+		if ux >= b.tx and ux < b.tx + b.w and uy >= b.ty and uy < b.ty + b.h and not passable(mob(u), ux, uy):
+			if u.team == 0: host.toast(u.d.name + " went down with the bridge", "warn")
+			kill(u)
+
 func sell(b: Ent) -> int:
 	var ref := int(floor(b.d.cost * 0.5 * b.hp / b.max_hp + max(b.upaid, 0.0)))
 	b.upg = -1.0; b.upaid = 0.0
@@ -2872,6 +2922,7 @@ func sell(b: Ent) -> int:
 		for x in range(b.tx, b.tx + b.w):
 			if bmap[y * MW + x] == b.id: bmap[y * MW + x] = 0
 	_sync_solid(b.tx, b.ty, b.w, b.h)
+	if b.d.bridge: _drop_bridge(b)
 	for k in 8: parts.append({"k": "smoke", "x": b.tx * T + randf() * b.w * T, "y": b.ty * T + randf() * b.h * T, "vx": (randf() - 0.5) * 30, "vy": -randf() * 10, "life": 0.7, "max": 0.7, "s": 3.5, "c": Color8(196, 184, 156)})
 	calc_power(); host.on_world_changed()
 	return ref
