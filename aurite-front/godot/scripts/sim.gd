@@ -4,6 +4,10 @@ extends RefCounted
 ## Rendering, UI and audio are reached through `host`.
 
 const T := 32
+## Height of one ground level ("levels" in a mission's map). Units see their own level and below, never up.
+const LVL_H := 2.0
+## How long a shot gives away a unit the player cannot see (on high ground), in seconds.
+const SHOT_REVEAL := 2.0
 const StoryLines := preload("res://scripts/story_lines.gd")
 ## Map size in tiles (set_size). HW x HH is the height grid: two samples per tile plus one.
 static var MW := 64
@@ -29,6 +33,10 @@ var vis := PackedByteArray()
 var H := PackedFloat32Array()  # height grid, 2 samples per tile
 var elev := PackedFloat32Array()  # extra ground height per tile (terraces, plateaus: a mission's "levels")
 var cliff := PackedByteArray()    # rock tiles that are only a level's edge: drawn as a slope, not a rock pile
+var hl := PackedInt32Array()      # ground level of each tile (0 the plain, 1 a terrace...): see calc_levels()
+var hl_min := 0
+var hl_max := 0
+var hl_ver := 0                   # bumped when the levels change: cached sight lists are rebuilt
 var lock := PackedByteArray()     # regions not open yet: region number + 1 on each locked tile, 0 open
 var regions: Array = []           # a mission's regions: {id, open, tiles}; see unlock_region()
 var open_rect := Rect2i(0, 0, 64, 64)   # tiles the camera may show: the bounding box of every open tile
@@ -312,6 +320,26 @@ func gen_heights(sd: int) -> void:
 			elif any_s: h = -0.17
 			else: h = (n - 0.5) * 0.12 + (0.07 if any_r else 0.0)
 			H[j * HW + i] = h + ev
+	calc_levels()
+
+## Ground level per tile from the raised ground. A ramp tile counts as the level below until it nears the top,
+## so a unit climbing a ramp sees onto the high ground only once it is up.
+func calc_levels() -> void:
+	hl = PackedInt32Array(); hl.resize(MW * MH)
+	hl_min = 0; hl_max = 0
+	if elev.size() == MW * MH:
+		for i in MW * MH:
+			var l := int(floor(elev[i] / LVL_H + 0.1))
+			hl[i] = l
+			if i == 0: hl_min = l; hl_max = l
+			else: hl_min = mini(hl_min, l); hl_max = maxi(hl_max, l)
+	hl_ver += 1
+
+## The level an entity stands on, for vision. Aircraft fly above every level.
+func lvl_of(e: Ent) -> int:
+	if e.kind == "u" and e.d.air: return 999
+	if e.kind == "u" and e.hop != null: return 999   # a Jump Trooper in the air
+	return hl[t_idx(e)] if hl.size() == MW * MH else 0
 
 func init_astar() -> void:
 	astar.region = Rect2i(0, 0, MW, MH)
@@ -2356,17 +2384,55 @@ func update_vision() -> void:
 	for e in ents:
 		if not e.alive or e.team != 0 or e.abd != null: continue
 		var r: float = e.d.sight if e.kind == "u" else e.d.sight + e.w / 2.0
-		var cx: float = e.x / T; var cy: float = e.y / T; var r2 := r * r
-		for y in range(maxi(0, int(floor(cy - r))), mini(MH - 1, int(ceil(cy + r))) + 1):
-			for x in range(maxi(0, int(floor(cx - r))), mini(MW - 1, int(ceil(cx + r))) + 1):
-				var dx := x + 0.5 - cx; var dy := y + 0.5 - cy
-				if dx * dx + dy * dy <= r2 and lock[y * MW + x] == 0: vis[y * MW + x] = 2
+		var lv := lvl_of(e)
+		if lv >= hl_max:
+			# nothing is higher than this viewer: a plain circle
+			var cx: float = e.x / T; var cy: float = e.y / T; var r2 := r * r
+			for y in range(maxi(0, int(floor(cy - r))), mini(MH - 1, int(ceil(cy + r))) + 1):
+				for x in range(maxi(0, int(floor(cx - r))), mini(MW - 1, int(ceil(cx + r))) + 1):
+					var dx := x + 0.5 - cx; var dy := y + 0.5 - cy
+					if dx * dx + dy * dy <= r2 and lock[y * MW + x] == 0: vis[y * MW + x] = 2
+		else:
+			for i in sight_of(e, r, lv):
+				if lock[i] == 0: vis[i] = 2
+	# a shot gives the shooter away: whatever fires at the player shows, with the ground around it, for a moment
+	for e in ents:
+		if not e.alive or e.team == 0 or time - e.fired_t >= SHOT_REVEAL: continue
+		if e.target == null or not is_instance_valid(e.target) or e.target.team != 0: continue
+		var tx := int(e.x / T); var ty := int(e.y / T)
+		for y in range(ty - 1, ty + 2):
+			for x in range(tx - 1, tx + 2):
+				if inb(x, y) and lock[y * MW + x] == 0: vis[y * MW + x] = 2
 	for b in ents:
 		if b.kind != "b" or b.team == 0 or b.seen or not b.alive: continue
 		for y in range(b.ty, b.ty + b.h):
 			for x in range(b.tx, b.tx + b.w):
 				if vis[y * MW + x] == 2: b.seen = true
 	host.on_vision()
+
+## Tiles seen by a viewer below the highest ground: its own level and below, never higher ground nor what lies
+## behind it. Cached per entity until it changes tile, sight or the levels change.
+func sight_of(e: Ent, r: float, lv: int) -> PackedInt32Array:
+	var tx := int(e.x / T); var ty := int(e.y / T)
+	var key := ((hl_ver * 4096 + int(r * 4.0)) * 1024 + lv + 8) * MW * MH + ty * MW + tx
+	if e.sight_key == key: return e.sight_tiles
+	var out := PackedInt32Array()
+	var cx: float = tx + 0.5; var cy: float = ty + 0.5; var r2 := r * r
+	for y in range(maxi(0, int(floor(cy - r))), mini(MH - 1, int(ceil(cy + r))) + 1):
+		for x in range(maxi(0, int(floor(cx - r))), mini(MW - 1, int(ceil(cx + r))) + 1):
+			var dx := x + 0.5 - cx; var dy := y + 0.5 - cy
+			if dx * dx + dy * dy > r2: continue
+			var i := y * MW + x
+			if hl[i] > lv: continue
+			# higher ground on the way hides what is behind it
+			var n := int(ceil(maxf(absf(dx), absf(dy)) * 2.0))
+			var ok := true
+			for k in range(1, n):
+				var f := float(k) / n
+				if hl[int(cy + dy * f) * MW + int(cx + dx * f)] > lv: ok = false; break
+			if ok: out.append(i)
+	e.sight_key = key; e.sight_tiles = out
+	return out
 
 # ---------------- transports and bombers (naval and air plan) ----------------
 ## Room a unit takes aboard a transport; 0 when it cannot board (aircraft, boats, transports, harvesters, dropships).
