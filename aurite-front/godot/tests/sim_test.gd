@@ -42,8 +42,9 @@ func solve(s, h) -> bool:
 			"mine": s.stats.mined += g.n
 			"survive": s.g_t0 -= g.t
 			"reach":
-				var u = s._hero_alive(0) if g.who == "hero" else s.ents.filter(func(e): return e.alive and e.team == 0 and e.kind == "u" and not e.captive)[0]
-				u.x = g.at[0] * D.T + 16; u.y = g.at[1] * D.T + 16; u.path = []
+				# several units, so one shot down on arrival (Under the Wall's guns) does not fail the goal
+				var us: Array = [s._hero_alive(0)] if g.who == "hero" else s.ents.filter(func(e): return e.alive and e.team == 0 and e.kind == "u" and not e.captive).slice(0, 3)
+				for u in us: u.x = g.at[0] * D.T + 16; u.y = g.at[1] * D.T + 16; u.path = []
 			"hold":
 				for e in s.ents.duplicate():
 					if e.alive and e.team == 1 and e.kind == "u": s.kill(e)
