@@ -596,3 +596,7 @@ Rule changes from the memo, all tuned in `scripts/data.gd` (`COLONY`, `SURPLUS`,
   `skirmish_levels()` on the player's half and mirrored for the enemy. `skirmish_height_tests()` checks them.
 - A building never stands across two levels (`can_place`), and the AI puts its guns on the highest ground near
   its base (`ai_spot`).
+- Look: `Ground.lip_image` draws a pale rim along the top of every cliff (`lip_tex` in the ground shader) and each
+  level is drawn a touch lighter. The first time the player is shot from higher ground, `Sim.damage` shows a hint
+  once per match (`hg_tip`). `sight_of` skips rays when no higher ground is in reach. `AF_ONLY=perf` prints the cost
+  of vision on every mission with raised ground.

@@ -179,6 +179,22 @@ func _ready():
 		print("ONLY ", vanguard_tests(s, h)); get_tree().quit(0); return
 	if OS.get_environment("AF_ONLY") == "orders":
 		print("ONLY ", order_tests(s, h)); get_tree().quit(0); return
+	if OS.get_environment("AF_ONLY") == "perf":   # cost of vision on every mission with raised ground (cached, and all sight lists rebuilt)
+		for C in D.CAMPAIGNS:
+			for m in C.missions:
+				if not m.map.has("levels"): continue
+				s.new_game("normal", {"mission": m})
+				for i in 200: s.step(0.05)
+				var n: int = s.ents.filter(func(e): return e.alive).size()
+				var tp := Time.get_ticks_usec()
+				for k in 5: s.update_vision()
+				var warm := (Time.get_ticks_usec() - tp) / 5
+				tp = Time.get_ticks_usec()
+				for k in 5:
+					s.hl_ver += 1; s.update_vision()
+				var cold := (Time.get_ticks_usec() - tp) / 5
+				print("PERF ", m.title, " ents ", n, " map ", Sim.MW, "x", Sim.MH, " cached us ", warm, " rebuilt us ", cold)
+		get_tree().quit(0); return
 	if OS.get_environment("AF_ONLY") == "tutorial":
 		print("ONLY ", tutorial_tests(s, h)); get_tree().quit(0); return
 	if OS.get_environment("AF_ONLY") == "gfx":
@@ -1366,6 +1382,10 @@ func height_tests(s) -> bool:
 	foe.fired_t = s.time; foe.target = low
 	s.update_vision()
 	if not s.visible_to_player(foe): return _tfail("a unit firing from high ground stays hidden")
+	# the first shot from above brings a hint, once
+	s.hg_tip = false
+	s.damage(low, 1.0, "bullet", foe); s.damage(low, 1.0, "bullet", foe)
+	if s.host.log.filter(func(l): return str(l).begins_with("Fire from the high ground")).size() != 1: return _tfail("no single high-ground hint")
 	foe.fired_t = s.time - Sim.SHOT_REVEAL - 0.1
 	s.vis.fill(0); s.update_vision()
 	if s.visible_to_player(foe): return _tfail("the shot reveal does not wear off")

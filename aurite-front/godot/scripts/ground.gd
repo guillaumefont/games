@@ -12,6 +12,7 @@ render_mode diffuse_lambert, specular_schlick_ggx;
 uniform sampler2D fog_tex : filter_linear, repeat_disable;
 uniform sampler2D splat : filter_linear, repeat_disable;     // R soil, G sand, B rock, A ore ground (map uv)
 uniform sampler2D occ_tex : filter_linear, repeat_disable;   // contact shadow under buildings (map uv)
+uniform sampler2D lip_tex : filter_linear, repeat_disable;   // the top edge of each cliff (map uv): a pale rim
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 uniform vec2 map_size = vec2(64.0, 64.0);
 uniform vec3 c_grass : source_color;
@@ -54,6 +55,10 @@ void fragment() {
 	float cl = 1.0 - smoothstep(0.62, 0.8, wn.y);
 	float strata = 0.88 + 0.12 * sin(wp.y * 9.0 + n2 * 3.0);
 	col = mix(col, c_cliff * strata * (0.9 + 0.15 * n3), cl);
+	// high ground reads at a glance: each level a touch lighter, a pale rim along the top of its cliffs
+	col *= 1.0 + 0.035 * clamp(wp.y, 0.0, 6.0) * (1.0 - cl);
+	float lip = texture(lip_tex, uv).r * (1.0 - cl * 0.7);
+	col = mix(col, col * 1.32 + vec3(0.05, 0.05, 0.04), clamp(lip * 1.4, 0.0, 1.0) * 0.75);
 	// wet ground at the bank, then the river bed
 	float wet = smoothstep(-0.03, -0.14, wp.y);
 	col = mix(col, mix(col, c_sand * 0.9, 0.5) * 0.78, wet);
@@ -121,6 +126,7 @@ static func build(S, fog_tex: Texture2D, MW: int, MH: int, HW: int, HH: int) -> 
 	m.set_shader_parameter("map_size", Vector2(MW, MH))
 	m.set_shader_parameter("splat", ImageTexture.create_from_image(splat_image(S, MW, MH)))
 	m.set_shader_parameter("occ_tex", ImageTexture.create_from_image(occ_image(S, MW, MH)))
+	m.set_shader_parameter("lip_tex", ImageTexture.create_from_image(lip_image(S, MW, MH)))
 	m.set_shader_parameter("c_grass", _c(TH.grass, 0.12))
 	m.set_shader_parameter("c_gvar", Vector3(TH.gvar[0], TH.gvar[1], TH.gvar[2]) * 0.6)
 	m.set_shader_parameter("c_dirt", _c(TH.dirt) * Color(0.86, 0.82, 0.8)); m.set_shader_parameter("c_sand", _c(TH.sand))
@@ -139,6 +145,35 @@ static func splat_image(S, MW: int, MH: int) -> Image:
 			var i := ty * MW + tx; var t: int = S.terr[i]
 			img.set_pixel(tx, ty, Color(1.0 if t == D.DIRT else 0.0, 1.0 if t == D.SAND or t == D.WATER else 0.0, 1.0 if t == D.ROCK else 0.0, 1.0 if S.ore[i] > 0 else 0.0))
 	img.resize(MW * SPLAT_RES, MH * SPLAT_RES, Image.INTERPOLATE_CUBIC)
+	return img
+
+## Cliff tops, SPLAT_RES pixels per tile: a thin band on the high side of every cliff tile (S.cliff), so the edge of
+## each level shows as a pale rim. Ramps have no cliff tiles, so they stay open.
+static func lip_image(S, MW: int, MH: int) -> Image:
+	var R := SPLAT_RES
+	var W := MW * R; var Hh := MH * R
+	var bytes := PackedByteArray(); bytes.resize(W * Hh)
+	if S.cliff.size() == MW * MH and S.hl.size() == MW * MH:
+		for ty in MH:
+			for tx in MW:
+				var i := ty * MW + tx
+				if S.cliff[i] == 0: continue
+				# the side of the cliff tile that touches its own level's flat top gets the rim
+				for d in [[1, 0], [-1, 0], [0, 1], [0, -1]]:
+					var nx: int = tx + d[0]; var ny: int = ty + d[1]
+					if nx < 0 or ny < 0 or nx >= MW or ny >= MH: continue
+					var j := ny * MW + nx
+					if S.cliff[j] or S.terr[j] >= D.ROCK or S.hl[j] < S.hl[i]: continue
+					for k in R:
+						for w in 2:
+							var px: int; var py: int
+							if d[0] != 0:
+								px = tx * R + (R - 1 - w if d[0] > 0 else w); py = ty * R + k
+							else:
+								px = tx * R + k; py = ty * R + (R - 1 - w if d[1] > 0 else w)
+							bytes[py * W + px] = 255
+	var img := Image.create(W, Hh, false, Image.FORMAT_L8)
+	img.set_data(W, Hh, false, Image.FORMAT_L8, bytes)
 	return img
 
 ## Soft shadow around building footprints (S.bmap), SPLAT_RES pixels per tile.
