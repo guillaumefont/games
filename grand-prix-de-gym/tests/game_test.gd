@@ -44,7 +44,7 @@ func play_well(ev: GymEvent) -> void:
 			if not cd.is_empty() and absf((ev as FloorEvent).clock - cd.time) < 0.006:
 				ev.gesture(cd.dir)
 		elif ev is BeamEvent:
-			if not cd.is_empty() and absf((ev as BeamEvent).x - cd.at) < 2.0:
+			if not cd.is_empty() and absf((ev as BeamEvent).s - cd.s) < 2.0:
 				ev.gesture(cd.dir)
 		ev.update(DT)
 
@@ -120,6 +120,56 @@ func _init() -> void:
 	synced.music_clock = synced.clock + 0.1
 	synced.update(DT)
 	check(synced.clock > DT * 2.0 and synced.clock < synced.music_clock, "floor: the routine eases toward the music's clock")
+
+	print("unlocking the next level")
+	check(is_equal_approx(Rules.target("vault", 0), 11.2), "vault level 1 asks for 11,2 (85 % of 13,2)")
+	check(is_equal_approx(Rules.target("beam", 8), snappedf(0.85 * (Rules.max_d("beam", 8) + 10.0), 0.1)), "the target follows the level's difficulty")
+	check(Rules.unlocks("vault", 0, 11.2, false), "reaching the target opens the next level")
+	check(not Rules.unlocks("vault", 0, 11.1, false), "just below it does not")
+	check(not Rules.unlocks("vault", 0, 13.2, true), "a failed try never opens it")
+	check(not Rules.unlocks("vault", 9, 20.0, false), "nothing to open after the last level")
+	var ok := Game.make_event("beam", 0, 1)
+	play_well(ok)
+	check(Rules.unlocks("beam", 0, ok.total(), ok.fail != ""), "a clean routine reaches the target")
+	var weak := Game.make_event("beam", 0, 1)
+	play_idle(weak)
+	check(not Rules.unlocks("beam", 0, weak.total(), weak.fail != ""), "doing nothing does not")
+
+	print("beam: there and back")
+	var tb := Game.make_event("beam", 9, 1) as BeamEvent
+	var dirs := {}
+	var turns := 0
+	var guard := 0
+	while not tb.is_done() and guard < 120 * 120:
+		guard += 1
+		dirs[BeamEvent.dir_at(tb.s)] = true
+		if not tb.anim.is_empty() and tb.anim.type == "turn" and tb.anim.t == 0.0:
+			turns += 1
+		var c2 := tb.current()
+		if not c2.is_empty() and absf(tb.s - c2.s) < 2.0:
+			tb.gesture(c2.dir)
+		tb.update(DT)
+	check(dirs.has(1) and dirs.has(-1), "she walks both ways along the beam")
+	check(turns == BeamEvent.PASSES - 1, "and turns round at each end (%d turns)" % turns)
+	var spots_ok := true
+	for c3: Dictionary in tb.cards:
+		for k in range(1, BeamEvent.PASSES):
+			if c3.key != "sortie" and absf(c3.s - k * BeamEvent.pass_len()) < BeamEvent.MARGIN - 0.1:
+				spots_ok = false
+	check(spots_ok, "no figure is placed in a turn")
+	check(is_equal_approx(tb.cards[-1].at, BeamEvent.END), "the dismount is at the end over the mat")
+
+	print("slow motion")
+	var sv := Game.make_event("vault", 0, 1) as VaultEvent
+	sv.tap(400.0)
+	check(not sv.in_window(), "vault: no slow motion during the run-up")
+	sv.x = VaultEvent.BOARD_X
+	check(sv.in_window(), "vault: slow motion on the springboard")
+	var sbars := Game.make_event("bars", 0, 1) as BarsEvent
+	sbars.theta = Rules.ZONES[sbars.current().zone]
+	check(sbars.in_window(), "bars: slow motion in the green arc")
+	check(not Game.make_event("floor", 0, 1).in_window(), "floor: no slow motion (it follows the music)")
+	check(Rules.DIFFS[0].slowmo < Rules.DIFFS[3].slowmo, "more slow motion in Facile than in Très difficile")
 
 	print("saves")
 	for p: String in [SAVE, SAVE + ".tmp", SAVE + ".bak"]:

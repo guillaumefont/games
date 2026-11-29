@@ -21,6 +21,7 @@ var cam_pos := Vector3(0, 2, 6)
 var cam_look := Vector3(0, 1, 0)
 var _cam_set := false
 var _down := {}                     ## finger: {pos, used}
+var time_scale := 1.0               ## < 1 during slow motion
 
 
 func _ready() -> void:
@@ -85,6 +86,7 @@ func _on_choice(what: String, value: Variant) -> void:
 func begin() -> void:
 	t = 0.0
 	ev = make_event(app, level, int(save.diff))
+	time_scale = 1.0
 	state = "play"
 	hud.show_play()
 	music.start_song(ev.kind, (ev as FloorEvent).beat if ev is FloorEvent else 0.0)
@@ -103,7 +105,8 @@ func show_result() -> void:
 	var tot := ev.total()
 	var medal := "" if ev.fail != "" else Rules.medal(tot, ev.best_d + 10.0)
 	var n := Rules.levels_of(app).size()
-	if ev.fail == "" and not ev.fell and medal != "" and level + 1 < n:
+	var opens := Rules.unlocks(app, level, tot, ev.fail != "")
+	if opens:
 		save.unlocked[app] = maxi(int(save.unlocked[app]), level + 2)
 	if ev.fail == "":
 		var best: Array = save.best[app]
@@ -116,10 +119,19 @@ func show_result() -> void:
 	var medal_text: String = ev.fail if ev.fail != "" else ({"or": "Médaille d'or", "argent": "Médaille d'argent", "bronze": "Médaille de bronze"}.get(medal, "Pour une médaille : moins d'erreurs de rythme."))
 	var medal_col: Color = {"or": Color("#d99a00"), "argent": Color("#7d8aa8"), "bronze": Color("#b06a2c")}.get(medal, Hud.MUTED)
 	var can_next: bool = level + 1 < n and int(save.unlocked[app]) >= level + 2
+	var goal := ""
+	if level + 1 < n:
+		var need := Rules.target(app, level)
+		if opens:
+			goal = "Niveau %d débloqué !" % (level + 2)
+		elif int(save.unlocked[app]) >= level + 2:
+			goal = "Niveau %d déjà ouvert (objectif %s)" % [level + 2, Rules.fmt1(need)]
+		else:
+			goal = "Il te faut %s pour débloquer le niveau %d." % [Rules.fmt1(need), level + 2]
 	hud.show_result(title, "—" if ev.fail != "" else Rules.fmt(tot),
 		"" if ev.fail != "" else "Difficulté " + Rules.fmt(ev.d_score),
 		"" if ev.fail != "" else "Exécution " + Rules.fmt(ev.e_score),
-		medal_text, medal_col, ev.notes, can_next)
+		medal_text, medal_col, ev.notes, can_next, goal, opens)
 	if medal != "":
 		music.sfx("fanfare")
 
@@ -129,7 +141,10 @@ func _process(dt: float) -> void:
 	if state == "play" and ev != null:
 		if ev is FloorEvent:
 			(ev as FloorEvent).music_clock = music.song_time() if music.song else -1.0
-		ev.update(dt)
+		# slow motion right when a gesture is due (eases in and out; the floor keeps the music's tempo)
+		var want: float = Rules.DIFFS[ev.diff].slowmo if ev.in_window() else 1.0
+		time_scale = lerpf(time_scale, want, 1.0 - exp(-dt * 12.0))
+		ev.update(dt * time_scale)
 		for s: Dictionary in ev.said:
 			hud.say(s.text, s.color)
 		ev.said.clear()
@@ -142,7 +157,7 @@ func _process(dt: float) -> void:
 	arena.show_only(kind)
 	arena.update(ev, t)
 	gymnast.set_color(Color(save.color))
-	gymnast.apply(ev.pose() if ev != null else _menu_pose(), dt)
+	gymnast.apply(ev.pose() if ev != null else _menu_pose(), dt * (time_scale if state == "play" else 1.0))
 	_update_camera(dt, kind)
 	hud.tick(dt)
 

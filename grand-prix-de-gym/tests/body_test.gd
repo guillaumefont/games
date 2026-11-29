@@ -61,7 +61,7 @@ func _initialize() -> void:
 			elif ev is FloorEvent:
 				if not cd.is_empty() and absf((ev as FloorEvent).clock - cd.time) < 0.02:
 					ev.gesture(cd.dir)
-			elif not cd.is_empty() and absf((ev as BeamEvent).x - cd.at) < 4.0:
+			elif not cd.is_empty() and absf((ev as BeamEvent).s - cd.s) < 4.0:
 				ev.gesture(cd.dir)
 			ev.update(DT)
 			arena.update(ev, steps * DT)

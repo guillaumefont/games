@@ -272,12 +272,12 @@ func apply(p: Dictionary, dt: float) -> void:
 			q = Quaternion(Vector3.BACK, -p.a)
 			c = Vector3(x3(p.x), y3(p.y), 0)
 		"center":
-			q = Quaternion(Vector3.BACK, -p.a)
+			q = Quaternion(Vector3.UP, p.get("yaw", 0.0)) * Quaternion(Vector3.BACK, -p.a)
 			c = Vector3(x3(p.x), y3(p.y), 0)
 			off_y = -0.40
 			grounded = cos(p.a) > 0.995 and c.y - 0.40 <= ground.call(c.x, 0.0, 9.0) + 0.03
 		"feet":
-			q = Quaternion(Vector3.BACK, -p.get("lean", 0.0))
+			q = Quaternion(Vector3.UP, p.get("yaw", 0.0)) * Quaternion(Vector3.BACK, -p.get("lean", 0.0))
 			c = Vector3(x3(p.x), y3(p.y), 0)
 			off_y = -0.81
 			grounded = true

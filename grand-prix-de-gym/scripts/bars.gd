@@ -42,6 +42,10 @@ func in_zone() -> bool:
 	return not cd.is_empty() and Rules.ang_diff(theta, Rules.ZONES[cd.zone]) < zone_tol()
 
 
+func in_window() -> bool:
+	return phase == "swing" and in_zone()
+
+
 func gesture(dir: String) -> void:
 	var cd := current()
 	if cd.is_empty() or phase != "swing":

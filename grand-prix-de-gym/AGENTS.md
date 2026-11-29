@@ -13,8 +13,11 @@ French text, big shapes, short words.
   order and at the right moment. Taps only for the vault's run-up. Keyboard: arrows, space.
 - Score like real gymnastics: D (difficulty, sum of the figures done) + E (execution out of 10, minus
   deductions listed on the result). The last level of every apparatus is worth D = 10 (tested).
-  Gold/silver/bronze from the note against the best possible one (`Rules.medal`); a medal without a fall
-  unlocks the next level.
+  Gold/silver/bronze from the note against the best possible one (`Rules.medal`). The next level opens
+  only at a target score (`Rules.target`: 85 % of the best possible note, shown in the menu, in the
+  score box during the routine and on the result). Guillaume's call, 2026-11-29.
+- Slow motion right when a gesture is due (`GymEvent.in_window()`, speed `Rules.DIFFS[].slowmo`: more
+  in Facile, little in Très difficile). Not on the floor, which follows the music. Guillaume, 2026-11-29.
 - Levels add figures; from Constance (2026-11-28): "plus ça monte, plus ça ralentit un tout petit peu" so
   there is time to do everything. Guillaume wants it to stay genuinely hard ("l'intérêt d'un jeu c'est aussi
   de tomber sur des morceaux difficiles"): that is what the difficulty setting is for. Don't make the game
@@ -28,8 +31,10 @@ Per apparatus (`scripts/vault.gd`, `bars.gd`, `floor_event.gd`, `beam.gd`, all `
   Lâcher flies to the high bar, Sortie salto lands on the mat. Three late passes: a fall (ragdoll).
 - **Floor**: in music, seen from above at an angle. Cards scroll to a frame on the beat
   (`FloorEvent.WINDOW`, `PERFECT`); the routine follows the music's clock (`Music.song_time`).
-- **Beam**: she walks by herself; each figure is swiped on its spot (coloured pad, light column, sign with
-  the arrow). No balance to keep: Constance asked for that (2026-11-28) after trying a balance gauge.
+- **Beam**: she walks by herself, there and back (`BeamEvent.PASSES` = 3, turning at each end, no
+  figure in a turn); each figure is swiped on its spot (coloured pad, light column, sign with the arrow),
+  the dismount at the end of the last pass over the mat. Positions along the passes are `s`, not `x`.
+  No balance to keep: Constance asked for that (2026-11-28) after trying a balance gauge.
 
 ## Code
 

@@ -192,6 +192,8 @@ func show_menu(save: Dictionary, app: String, level: int) -> void:
 			txt += " · " + Rules.fmt(float(best[i]))
 		var lv := i
 		_chip(r, txt, level == i, func() -> void: choice_changed.emit("level", lv), locked)
+	if level + 1 < Rules.levels_of(app).size():
+		_label(_menu_box, "Objectif pour ouvrir le niveau %d : %s points" % [level + 2, Rules.fmt1(Rules.target(app, level))], 15, PINK)
 	_label(_menu_box, "DIFFICULTÉ", 13, MUTED)
 	r = _row(_menu_box)
 	for i in Rules.DIFFS.size():
@@ -225,7 +227,7 @@ func show_play() -> void:
 	floats.clear()
 
 
-func show_result(title: String, score: String, d: String, e: String, medal: String, medal_color: Color, notes: PackedStringArray, can_next: bool) -> void:
+func show_result(title: String, score: String, d: String, e: String, medal: String, medal_color: Color, notes: PackedStringArray, can_next: bool, goal := "", opened := false) -> void:
 	for c in _result_box.get_children():
 		c.queue_free()
 	_label(_result_box, title, 32, BLUE)
@@ -233,6 +235,8 @@ func show_result(title: String, score: String, d: String, e: String, medal: Stri
 	if d != "":
 		_label(_result_box, d + "      " + e, 18, MUTED)
 	_label(_result_box, medal, 22, medal_color)
+	if goal != "":
+		_label(_result_box, goal, 20, Color("#2e9d4a") if opened else PINK)
 	for i in mini(6, notes.size()):
 		_label(_result_box, notes[i], 15, MUTED)
 	var r := _row(_result_box)
@@ -334,8 +338,10 @@ func _draw_board() -> void:
 func _draw_hud(ev: GymEvent) -> void:
 	_box(Rect2(12, 10, 330, 34), Color(1, 1, 1, 0.9), 12)
 	_text(Vector2(24, 33), "%s · niv. %d · %s" % [Rules.app_name(ev.kind), ev.lv + 1, Rules.DIFFS[ev.diff].name], 15, INK)
-	_box(Rect2(12, 50, 250, 30), Color(1, 1, 1, 0.9), 12)
-	_text(Vector2(24, 71), "D %s    E %s" % [Rules.fmt(ev.d_score), Rules.fmt(ev.e_score)], 15, INK)
+	_box(Rect2(12, 50, 330, 30), Color(1, 1, 1, 0.9), 12)
+	var last := ev.lv + 1 >= Rules.levels_of(ev.kind).size()
+	var goal := "" if last else "    Objectif %s" % Rules.fmt1(Rules.target(ev.kind, ev.lv))
+	_text(Vector2(24, 71), "D %s    E %s%s" % [Rules.fmt(ev.d_score), Rules.fmt(ev.e_score), goal], 15, INK)
 	if ev is VaultEvent:
 		var v := ev as VaultEvent
 		if v.phase in ["ready", "run"]:

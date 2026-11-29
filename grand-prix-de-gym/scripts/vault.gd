@@ -44,6 +44,22 @@ func board_window() -> float:
 	return 34.0 * tm()
 
 
+func in_window() -> bool:
+	var cd := current()
+	if cd.is_empty():
+		return false
+	match cd.kind:
+		"board":
+			return phase == "run" and absf(x - BOARD_X) < board_window()
+		"push":
+			return phase == "push"
+		"skill":
+			return phase == "flight" and anim.is_empty()
+		"land":
+			return phase == "flight" and (1.0 - u) * flight_dur < 0.38 * tm()
+	return false
+
+
 func tap(_lx: float) -> void:
 	if phase == "ready":
 		phase = "run"

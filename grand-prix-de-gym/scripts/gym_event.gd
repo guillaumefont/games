@@ -105,6 +105,12 @@ func tap(_lx: float) -> void:
 	pass
 
 
+## True while a gesture is due right now: the game slows time down a little (not on the floor,
+## which follows the music).
+func in_window() -> bool:
+	return false
+
+
 ## The pose the 3D gymnast should take. See Gymnast.apply().
 func pose() -> Dictionary:
 	return {}

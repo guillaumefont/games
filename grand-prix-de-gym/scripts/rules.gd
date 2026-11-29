@@ -14,11 +14,12 @@ const GOLD := Color("#ffd23f")
 const COLORS := ["#ff4f9a", "#3b82f6", "#8b5cf6", "#14b8a6", "#f4b400", "#e11d48"]
 
 ## Facile gives more time and wider windows; Très difficile is faster with tight windows.
+## slowmo: game speed while a gesture is due (slow motion right when you must act).
 const DIFFS := [
-	{"name": "Facile", "spd": 0.8, "tol": 1.4},
-	{"name": "Moyen", "spd": 1.0, "tol": 1.0},
-	{"name": "Difficile", "spd": 1.15, "tol": 0.75},
-	{"name": "Très difficile", "spd": 1.3, "tol": 0.55},
+	{"name": "Facile", "spd": 0.8, "tol": 1.4, "slowmo": 0.4},
+	{"name": "Moyen", "spd": 1.0, "tol": 1.0, "slowmo": 0.5},
+	{"name": "Difficile", "spd": 1.15, "tol": 0.75, "slowmo": 0.65},
+	{"name": "Très difficile", "spd": 1.3, "tol": 0.55, "slowmo": 0.8},
 ]
 
 # ---- vault ----
@@ -139,6 +140,20 @@ static func max_d(app: String, lv: int) -> float:
 	return base
 
 
+## Score needed on a level to open the next one: 85 % of the best possible note
+## (difficulty + 10), rounded to a tenth. Shown in the menu, during the routine and on the result.
+const TARGET := 0.85
+
+
+static func target(app: String, lv: int) -> float:
+	return snappedf(TARGET * (max_d(app, lv) + 10.0), 0.1)
+
+
+## True when this result opens the next level (a failed try never does).
+static func unlocks(app: String, lv: int, total: float, failed: bool) -> bool:
+	return not failed and lv + 1 < levels_of(app).size() and total >= target(app, lv) - 0.0005
+
+
 ## "or", "argent", "bronze" or "" from the final note against the best possible one.
 static func medal(total: float, best_possible: float) -> String:
 	var r := total / best_possible
@@ -154,6 +169,11 @@ static func medal(total: float, best_possible: float) -> String:
 static func ang_diff(a: float, b: float) -> float:
 	var d := fposmod(a - b, TAU)
 	return minf(d, TAU - d)
+
+
+## French score with one decimal: 11,2
+static func fmt1(n: float) -> String:
+	return ("%.1f" % n).replace(".", ",")
 
 
 ## French score with three decimals: 13,450
