@@ -674,3 +674,11 @@ Rule changes from the memo, all tuned in `scripts/data.gd` (`COLONY`, `SURPLUS`,
   tells the AI how much each map is about the sea. Ore under rock is cleared with `== D.ROCK` (water sorts after
   rock: `>=` would wipe the reefs). Text view: `AF_ONLY=maps`; screenshots: `AF_MODE=seamaps`; duels on a map:
   `AF_ONLY=duel AF_MAP=twin`.
+- Phase 7, campaign missions (`campaign.gd`, `sim.gd` mission setup): nine episodes now use the sea and the sky
+  (I-1, I-3, I-7, II-1, II-4, II-7, III-3, III-6, III-8). Mission keys: `"pboard"` starts the player's infantry
+  aboard transports (`board_start`, boats placed on water via `_sea_slot`); `"bridges": [{"at","team"?,"tag"?}]`
+  lays Pontoon Bridges (`lay_bridge`, after `board_start`); posts flagged `"sea"` sit on water and skip the key
+  carve, `"lift"` posts skip the carve too (I-7's plateau is reachable only by air). `squad` puts boats on water;
+  the reach/enter "who" accepts `"ground"`, and units aboard a transport never count for reach or enter. MapGen's
+  start clear turns water within 7 tiles of p0 into grass: keep boat spawns further out. New field manual CARDS
+  for every sea and air unit (`tutorial_data.gd`). Screenshots: `AF_MODE=seamissions`; test: `_naval_missions`.
