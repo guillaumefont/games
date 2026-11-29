@@ -87,6 +87,22 @@ func solve(s, h) -> bool:
 func _ready():
 	var t0 = Time.get_ticks_msec()
 	var s = Sim.new(); var h = Host.new(); s.host = h
+	if OS.get_environment("AF_ONLY") == "normal":   # every episode on Normal: an idle player must not lose in the first 2 minutes
+		var bad: Array = []
+		for C in D.CAMPAIGNS:
+			if OS.get_environment("AF_CAMP") != "" and C.id != OS.get_environment("AF_CAMP"): continue
+			for m in C.missions:
+				h.log.clear()
+				s.new_game("normal", {"mission": m, "level": "normal"})
+				var lost_at := -1.0
+				for i in 4800:
+					s.step(0.05)
+					if s.over: lost_at = s.time; break
+				var units: int = s.ents.filter(func(e): return e.alive and e.team == 0 and e.kind == "u").size()
+				print(C.num, ".", m.idx + 1, " ", m.title, " | idle 4:00: ", ("lost at %d s (%s)" % [lost_at, s.end_why]) if lost_at >= 0 else "standing", " | units left ", units)
+				if lost_at >= 0 and lost_at < 120: bad.append(m.title)
+		if bad.size(): print("NORMAL TEST FAILED: lost idle within 2 minutes: ", bad); get_tree().quit(1); return
+		print("ONLY true"); get_tree().quit(0); return
 	if OS.get_environment("AF_ONLY") == "win":   # AF_CAMP=vanguard: the win check of one campaign's missions
 		for C in D.CAMPAIGNS:
 			if OS.get_environment("AF_CAMP") != "" and C.id != OS.get_environment("AF_CAMP"): continue
