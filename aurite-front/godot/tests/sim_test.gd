@@ -1360,7 +1360,7 @@ func naval_tests(s, h) -> bool:
 	mk.call("zeppelin", "t_bomber", {"name": "Test Bomber", "bomber": true, "spd": 3.0})
 	mk.call("hornets", "t_fighter", {"name": "Test Fighter", "aaOnly": true})
 	var bd: Dictionary = D.BLD["power"].duplicate(true); bd.sea = true; bd.type = "t_rig"; D.BLD["t_rig"] = bd
-	var ok := _naval_body(s, M)
+	var ok := _naval_body(s, M) and _naval_pact(s, M)
 	for k in ["t_barge", "t_deep", "t_bomber", "t_fighter"]: D.UN.erase(k)
 	D.BLD.erase("t_rig")
 	Sim.set_size(64, 64)
@@ -1473,6 +1473,90 @@ func _naval_body(s, M: Dictionary) -> bool:
 	var fd: Dictionary = D.UN.t_fighter
 	if s.can_hit(fd, tk[1]): return _tfail("a fighter can hit a tank")
 	if not s.can_hit(fd, bm): return _tfail("a fighter cannot hit a bomber")
+	return true
+
+## Phase 2, the Pact's navy: Drydock, Dredger on a reef, Pontoon Bridge, Mudskipper, carpet runs, flak tubs, transports.
+func _naval_pact(s, M: Dictionary) -> bool:
+	var M2: Dictionary = M.duplicate(true); M2.tech = null
+	s.new_game("normal", {"mission": M2})
+	s.teams[0].fac = "ashen"; s.teams[0].credits = 50000; s.vis.fill(2)
+	var MW: int = Sim.MW
+	# a Slipway on the west shore; the Dreadnought needs it aged into a Drydock
+	var sw = null
+	for y in range(14, 34):
+		for x in range(14, 34):
+			if sw == null and s.can_place(0, "slipway", x, y, false) and s.water_beside(x, y, 2, 2): sw = s.add_building(0, "slipway", x, y)
+	if sw == null: return _tfail("no Slipway spot on the sea lab shore")
+	if s.unit_from(0, "dread") != "slipway" or s.unit_from(0, "dredger") != "slipway": return _tfail("Pact ships not from the Slipway")
+	if s.has_req(0, D.UN.dread.req): return _tfail("a Dreadnought without a Drydock")
+	s.finish_upgrade(sw)
+	if not s.has_req(0, D.UN.dread.req) or s.count(0, "drydock") != 1: return _tfail("an aged Slipway is not a Drydock")
+	var dn = s.spawn_unit(0, "dread", 40 * D.T, 24 * D.T)
+	if s.mob(dn) != 3: return _tfail("the Dreadnought is not a deep hull")
+	# its flak tubs fire at aircraft only
+	var gy = s.spawn_unit(1, "gyro", dn.x + D.T * 3, dn.y)
+	var tk = s.spawn_unit(1, "tank", dn.x + D.T * 3, dn.y + D.T)
+	var g0: float = gy.hp; var t0: float = tk.hp
+	dn.cd2 = 0.0
+	for k in 3: s.fire_w2(dn); s.upd_proj(0.5); s.upd_proj(0.5)
+	if gy.hp >= g0: return _tfail("the Dreadnought's flak did not hit the gyro")
+	s.kill(gy); s.kill(tk); s.kill(dn)
+	# a Dredger finds a reef, fills up and unloads at the Slipway
+	var dr = s.spawn_unit(0, "dredger", (sw.tx + 3) * D.T, (sw.ty + 1) * D.T)
+	dr.hs = "find"
+	var c0: float = s.teams[0].credits; var got := false
+	for k in 3000:
+		s.step(0.05)
+		if s.teams[0].credits > c0 + 100: got = true; break
+	if not got: return _tfail("the Dredger never brought reef aurite home (state %s, load %.0f)" % [dr.hs, dr.load])
+	# a Pontoon Bridge turns water into a land route, and drops everyone on it in open water when it goes
+	var wt := -1
+	for i in s.terr.size():
+		if s.terr[i] == D.WATER and not s.shal[i] and s.ore[i] == 0 and i % MW > 30 and i % MW < 40 and i / MW > 18 and s.can_place(0, "pontoon", i % MW, i / MW, false): wt = i; break
+	if wt < 0: return _tfail("no water for a pontoon")
+	var bx: int = wt % MW; var by: int = wt / MW
+	if s.walk(bx, by): return _tfail("open water walkable before the bridge")
+	var pb = s.add_building(0, "pontoon", bx, by)
+	if not s.walk(bx, by) or not s.walk(bx + 1, by + 1) or s.passable(1, bx, by): return _tfail("the bridge is not a land route, or boats pass it")
+	var r = s.spawn_unit(0, "rifle", bx * D.T + 16, by * D.T + 16)
+	r.x = bx * D.T + 16; r.y = by * D.T + 16
+	s.kill(pb)
+	if s.walk(bx, by) or r.alive: return _tfail("the bridge's water stayed walkable, or its rifle did not sink")
+	# the Mudskipper drives on land and swims slower
+	var ms = s.spawn_unit(0, "mudskip", 10 * D.T, 20 * D.T)
+	if s.mob(ms) != 2: return _tfail("the Mudskipper is not amphibious")
+	var spd_at := func(tx: int, ty: int) -> float:
+		ms.x = tx * D.T + 16; ms.y = ty * D.T + 16; ms.path = [Vector2i(tx, ty - 3)]; ms.dest = Vector2i(tx, ty - 3); ms.order = "move"; ms.fspd = 0.0
+		var y0: float = ms.y
+		for k in 10: s.move_unit(ms, 0.05)
+		return y0 - ms.y
+	var on_w: float = spd_at.call(48, 30); var on_l: float = spd_at.call(10, 20)
+	if on_w >= on_l * 0.7: return _tfail("the Mudskipper swims as fast as it drives: %.1f vs %.1f" % [on_w, on_l])
+	s.kill(ms)
+	# transports: the Landing Barge and the Hauler take two vehicles or a squad
+	var hl = s.spawn_unit(0, "hauler", 10 * D.T, 26 * D.T)
+	var sq: Array = []
+	for k in 2: sq.append(s.spawn_unit(0, "scorpion", (10 + k) * D.T, 28 * D.T))
+	sq.append(s.spawn_unit(0, "militia", 12 * D.T, 28 * D.T))
+	if s.board_order(sq, hl) != 3: return _tfail("the Hauler should take two vehicles and a soldier")
+	for k in 400:
+		s.step(0.05)
+		if hl.pax.size() == 3: break
+	if hl.pax.size() != 3: return _tfail("only %d boarded the Hauler" % hl.pax.size())
+	if s.room(hl) != 1 or D.UN.barge.hold != 8: return _tfail("transport room wrong")
+	s.kill(hl)
+	if sq.any(func(u): return u.alive): return _tfail("a Hauler shot down kept its passengers")
+	# the Ember Zeppelin lays a carpet: more than one burst per run
+	var zp = s.spawn_unit(0, "zeppelin", 12 * D.T, 8 * D.T)
+	var foe = s.add_building(1, "hammer", 20, 8)
+	zp.target = foe; zp.order = "attack"; zp.auto = false
+	var drops := 0
+	for k in 300:
+		var n0: int = s.proj.size()
+		s.step(0.05)
+		if zp.cn > 0 or (zp.run == 1 and s.proj.size() > n0): drops += 1
+		if zp.run == 1 and zp.cn == 0 and drops > 2: break
+	if drops < 3: return _tfail("no carpet run (%d): run %d cn %d at %.1f,%.1f foe %s %.0f at %.1f,%.1f tgt %s" % [drops, zp.run, zp.cn, zp.x / D.T, zp.y / D.T, foe.alive, foe.hp, foe.x / D.T, foe.y / D.T, zp.target.type if zp.target else "-"])
 	return true
 
 ## Mission scripting (Campaign.labs().script): triggers, wake levels, patrols, "any" and "flag" goals, checkpoints,

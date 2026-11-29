@@ -55,6 +55,10 @@ var BLD := {
 	"works": {"name": "Old Works", "fac": "ashen", "w": 2, "h": 2, "hp": 900, "cost": 1500, "time": 14, "pwr": -60, "sight": 5, "req": ["workshop"]},
 	"mast": {"name": "Mooring Mast", "fac": "ashen", "w": 2, "h": 2, "hp": 700, "cost": 1200, "time": 12, "pwr": -20, "sight": 6, "req": ["workshop"]},
 	"slipway": {"name": "Slipway", "fac": "ashen", "w": 2, "h": 2, "hp": 900, "cost": 1000, "time": 11, "pwr": -20, "sight": 6, "req": ["workshop"], "shore": true, "yard": true},
+	# naval and air (phase 2): the Pact's sea structures, placed on water. The Drydock is an aged Slipway ("drydock" only counts it).
+	"seafort": {"name": "Sea Fort", "fac": "ashen", "w": 2, "h": 2, "hp": 2000, "cost": 1400, "time": 16, "pwr": -25, "sight": 8, "req": ["slipway"], "sea": true, "weapon": "shell", "dmg": 80, "range": 9.0, "rof": 3.0, "splash": 30.0, "turret": true},
+	"pontoon": {"name": "Pontoon Bridge", "fac": "ashen", "w": 2, "h": 2, "hp": 650, "cost": 250, "time": 5, "pwr": 0, "sight": 3, "req": ["slipway"], "sea": true, "bridge": true},
+	"drydock": {"name": "Drydock", "fac": "ashen", "w": 2, "h": 2, "hp": 1, "cost": 0, "time": 1, "pwr": 0, "sight": 1, "req": ["never"], "retired": true},
 	"hammer": {"name": "Hammer Gun", "fac": "ashen", "w": 1, "h": 1, "hp": 700, "cost": 600, "time": 8, "pwr": -15, "sight": 6, "req": ["muster"], "weapon": "shell", "dmg": 60, "range": 5.0, "rof": 2.0},
 	# Vanguard (high tech): no power. Buildings are prefabs dropped inside Signal (the Yard and Signal Masts send it; outside it
 	# they go dark). Masts also raise Command (the unit cap). A Deep Drill pumps a field dry for good. Vehicles and aircraft
@@ -83,6 +87,7 @@ var UPG := {
 	"smelter": {"name": "Deep Smelter", "cost": 1000, "time": 15, "req": ["works"], "hp": 1400, "yield": 1.25, "say": "+25% aurite per load"},
 	"muster": {"name": "Drill Yard", "cost": 600, "time": 10, "req": ["workshop"], "hp": 1050, "speed": 1.35, "say": "infantry and beasts train 35% faster"},
 	"workshop": {"name": "Great Workshop", "cost": 1200, "time": 16, "req": ["works"], "hp": 1700, "speed": 1.3, "pwr": -40, "say": "vehicles build 30% faster"},
+	"slipway": {"name": "Drydock", "cost": 1400, "time": 18, "req": ["works"], "hp": 1500, "speed": 1.2, "say": "launches Dreadnoughts"},
 	"hammer": {"name": "Sledge Gun", "cost": 400, "time": 8, "req": ["workshop"], "hp": 950, "dmg": 85, "range": 5.5, "say": "harder hitting, longer reach"},
 	"sigmast": {"name": "Relay Mast", "cost": 350, "time": 10, "req": ["lz"], "hp": 700, "signal": 11.0, "capAdd": 16, "say": "wider Signal, +6 Command"},
 	"drill": {"name": "Deep Bore", "cost": 1000, "time": 15, "req": ["uplink"], "hp": 1300, "yield": 1.3, "say": "pumps 30% faster"},
@@ -154,7 +159,14 @@ var UN := {
 	"howler": {"name": "Big Howler", "fac": "ashen", "cat": "veh", "cost": 1100, "time": 14, "hp": 260, "spd": 1.1, "range": 8, "minr": 2.5, "sight": 6, "dmg": 90, "rof": 4.5, "weapon": "arty", "splash": 51, "armor": "light", "r": 13, "turret": true, "req": ["workshop", "works"]},
 	"jugg": {"name": "Foundry Juggernaut", "fac": "ashen", "cat": "veh", "cost": 3500, "time": 35, "hp": 2400, "spd": 0.8, "range": 5.0, "sight": 7, "dmg": 80, "rof": 2.0, "weapon": "shell", "armor": "heavy", "r": 20, "turret": true, "salvo": 2, "w2": {"weapon": "flame", "dmg": 18, "range": 2.5, "rof": 0.3, "splash": 0.0}, "lim": 1, "capCost": 6, "req": ["workshop", "works"]},
 	"gyro": {"name": "Gyro Hammer", "fac": "ashen", "cat": "air", "cost": 1100, "time": 12, "hp": 450, "spd": 2.2, "range": 4.0, "sight": 7, "dmg": 45, "rof": 1.6, "weapon": "shell", "armor": "heavy", "r": 12, "air": true, "req": ["mast"]},
-	"zeppelin": {"name": "Ember Zeppelin", "fac": "ashen", "cat": "air", "cost": 1800, "time": 20, "hp": 900, "spd": 0.9, "range": 0.8, "sight": 7, "dmg": 150, "rof": 4.0, "weapon": "bomb", "splash": 64, "armor": "light", "r": 18, "air": true, "req": ["mast", "works"]},
+	"zeppelin": {"name": "Ember Zeppelin", "fac": "ashen", "cat": "air", "cost": 1800, "time": 20, "hp": 900, "spd": 1.2, "range": 0.8, "sight": 7, "dmg": 150, "rof": 4.0, "weapon": "bomb", "splash": 64, "armor": "light", "r": 18, "air": true, "bomber": true, "carpet": 3, "req": ["mast", "works"]},
+	# naval and air (phase 2): the Pact's iron navy
+	"dread": {"name": "Dreadnought", "fac": "ashen", "cat": "veh", "from": "slipway", "mob": 1, "deep": true, "cost": 3500, "time": 35, "hp": 2600, "spd": 0.75, "range": 11.0, "minr": 2.5, "sight": 8, "dmg": 120, "rof": 4.0, "weapon": "arty", "splash": 50, "salvo": 2, "armor": "heavy", "r": 30, "turret": true, "w2": {"weapon": "flak", "dmg": 16, "range": 6.5, "rof": 0.6, "air": true}, "capCost": 4, "req": ["drydock"]},
+	"flakb": {"name": "Flak Barge", "fac": "ashen", "cat": "veh", "from": "slipway", "mob": 1, "cost": 700, "time": 10, "hp": 520, "spd": 1.8, "range": 7.5, "sight": 8, "dmg": 22, "rof": 0.5, "weapon": "flak", "antiAir": true, "armor": "light", "r": 14, "turret": true, "req": ["slipway"]},
+	"barge": {"name": "Landing Barge", "fac": "ashen", "cat": "veh", "from": "slipway", "mob": 1, "cost": 800, "time": 12, "hp": 850, "spd": 1.5, "sight": 6, "armor": "heavy", "r": 20, "hold": 8, "req": ["slipway"]},
+	"dredger": {"name": "Dredger", "fac": "ashen", "cat": "veh", "from": "slipway", "mob": 1, "cost": 1200, "time": 14, "hp": 900, "spd": 1.1, "sight": 5, "armor": "heavy", "r": 18, "harv": true, "drain": 20.0, "req": ["slipway"]},
+	"mudskip": {"name": "Mudskipper", "fac": "ashen", "cat": "veh", "mob": 2, "swim": 0.45, "cost": 1000, "time": 13, "hp": 650, "spd": 1.5, "range": 4.5, "sight": 6, "dmg": 40, "rof": 1.8, "weapon": "shell", "armor": "heavy", "r": 15, "turret": true, "req": ["workshop", "slipway"]},
+	"hauler": {"name": "Hauler Zeppelin", "fac": "ashen", "cat": "air", "cost": 1200, "time": 16, "hp": 1100, "spd": 1.3, "sight": 6, "armor": "heavy", "r": 22, "air": true, "hold": 10, "req": ["mast"]},
 	"ironclad": {"name": "River Ironclad", "fac": "ashen", "cat": "veh", "from": "slipway", "mob": 1, "cost": 1400, "time": 15, "hp": 900, "spd": 1.0, "range": 7.0, "minr": 2.0, "sight": 7, "dmg": 70, "rof": 3.5, "weapon": "arty", "splash": 45, "armor": "heavy", "r": 16, "turret": true, "w2": {"weapon": "flame", "dmg": 18, "range": 2.6, "rof": 0.3, "splash": 0.0}, "req": ["slipway"]},
 	"crawler": {"name": "Ore Crawler", "fac": "ashen", "cat": "veh", "cost": 1200, "time": 14, "hp": 750, "spd": 1.25, "sight": 4, "armor": "heavy", "r": 14, "harv": true, "drain": 20.0, "req": ["workshop", "smelter"]},
 	# heroes and mission-only units: never trained, a mission brings them
@@ -184,10 +196,10 @@ const MOD := {
 	"laser": {"inf": 0.9, "light": 0.9, "heavy": 0.9, "bld": 0.7}, "bite": {"inf": 1.4, "light": 0.6, "heavy": 0.12, "bld": 0.05},
 }
 const CATS := {
-	"bld": ["power", "sigmast", "kiln", "hearth", "drill", "refinery", "smelter", "garden", "barracks", "muster", "burrow", "factory", "lz", "workshop", "slipway", "turret", "sentry", "hammer", "flak", "pdl", "wall", "repair", "comms", "helipad", "mast", "tech", "uplink", "works", "dome", "bastion", "pylon", "spire", "thorn", "skyfall", "rift", "chorus"],
+	"bld": ["power", "sigmast", "kiln", "hearth", "drill", "refinery", "smelter", "garden", "barracks", "muster", "burrow", "factory", "lz", "workshop", "slipway", "seafort", "pontoon", "turret", "sentry", "hammer", "flak", "pdl", "wall", "repair", "comms", "helipad", "mast", "tech", "uplink", "works", "dome", "bastion", "pylon", "spire", "thorn", "skyfall", "rift", "chorus"],
 	"inf": ["rifle", "militia", "thrall", "keener", "lancer", "grenadier", "medic", "k9", "engineer", "scrapper", "ranger", "jump", "pyro", "brute", "boars", "sapper", "cantor"],
-	"veh": ["buggy", "raider", "skitter", "tank", "scorpion", "anvilf", "anvila", "mantis", "kettle", "arty", "howler", "geode", "undertow", "carillon", "bulwark", "railtank", "arcc", "walker", "jugg", "pk_strike", "harv", "crawler", "ironclad", "hydrofoil"],
-	"air": ["spotter", "hornets", "skyhawk", "pk_wing", "gyro", "zeppelin", "wasp", "moth"],
+	"veh": ["buggy", "raider", "skitter", "tank", "scorpion", "anvilf", "anvila", "mantis", "kettle", "arty", "howler", "geode", "undertow", "carillon", "bulwark", "railtank", "arcc", "walker", "jugg", "pk_strike", "harv", "crawler", "ironclad", "hydrofoil", "dread", "flakb", "barge", "dredger", "mudskip"],
+	"air": ["spotter", "hornets", "skyhawk", "pk_wing", "gyro", "zeppelin", "hauler", "wasp", "moth"],
 }
 const CAT_ORDER := ["bld", "inf", "veh", "air"]
 const PRODUCER := {"inf": "barracks", "veh": "factory", "air": "helipad"}
@@ -205,7 +217,7 @@ const FACS := {
 	"ashen": {"name": "Ashen Pact", "cap_bld": "hearth",
 		"ai_order": ["power", "refinery", "barracks", "refinery", "factory", "turret", "NAVAL", "flak", "power", "DEF", "turret", "helipad", "power", "tech", "DEF", "power", "flak", "SW", "power", "DEF", "turret", "power"], "lv": "raider", "mt": "scorpion", "ht": "arcc", "air": "gyro", "inf": "pyro", "def": "pylon", "sw": "rift",
 		"ai_inf": ["militia", "militia", "brute", "brute", "grenadier", "pyro", "boars"], "ai_veh": ["raider", "scorpion", "scorpion", "scorpion", "anvilf", "anvila", "scorpion", "howler", "arcc", "arcc", "jugg", "kettle"],
-		"ai_air": ["gyro", "gyro", "zeppelin"], "naval": "slipway", "ai_sea": ["ironclad"],
+		"ai_air": ["gyro", "gyro", "zeppelin"], "naval": "slipway", "ai_sea": ["ironclad", "ironclad", "flakb"],
 		"sub": {"rifle": "militia", "lancer": "grenadier", "medic": "", "engineer": "scrapper", "arty": "howler", "harv": "crawler", "refinery": "smelter",
 			"power": "kiln", "barracks": "muster", "factory": "workshop", "helipad": "mast", "comms": "", "repair": "", "tech": "works", "turret": "hammer",
 			"wasp": "gyro"}},
@@ -269,6 +281,7 @@ const REEF := {"rich": 1.5, "rest": 0.6, "grow": 1.5}
 ## Transports: room a passenger takes (d.bulk overrides): infantry 1, anything else 4.
 const BULK := {"inf": 1, "veh": 4}
 const DROP_R := 2.5    # a transport sets its passengers down on ground at most this many tiles away
+const CARPET_GAP := 0.3   # seconds between the bombs of a carpet run (d.carpet more after the first)
 const BOMB_RUN := 4.0  # a bomber flies on this many tiles past its target before it comes round
 const SEA_Y := -0.3     # height a sea structure's base stands at (the water surface is at -0.24)
 const GUARD_R := 9.0   # a fighter (aaOnly) left alone goes after aircraft this many tiles around it
@@ -340,10 +353,10 @@ func tcol(theme: String) -> Array:
 		_tcol[theme] = [c.call(TH.grass), c.call(TH.dirt), c.call(TH.sand), c.call(TH.rock), c.call(TH.water)]
 	return _tcol[theme]
 
-const BH := {"thorn": 0.6, "sigmast": 2.2, "drill": 1.6, "lz": 0.4, "uplink": 2.0, "sentry": 0.7, "pdl": 0.9, "dome": 1.0, "kiln": 1.4, "hearth": 0.9, "smelter": 1.3, "muster": 1.0, "workshop": 1.3, "works": 1.3, "mast": 2.0, "slipway": 1.0, "hammer": 0.8, "hq": 1.55, "power": 1.25, "refinery": 1.3, "barracks": 0.95, "factory": 1.2, "turret": 0.7, "repair": 1.0, "wall": 0.6, "flak": 0.8, "comms": 2.2, "helipad": 0.5, "tech": 1.3, "bastion": 1.2, "pylon": 1.9, "skyfall": 1.0, "rift": 2.2, "garden": 1.3, "burrow": 0.7, "spire": 1.8, "chorus": 2.0}
-const UH := {"seed": 0.35, "wretch": 0.45, "knot": 0.7, "keener": 0.55, "undertow": 0.3, "carillon": 1.4, "jump": 0.55, "k9": 0.35, "railtank": 0.5, "walker": 1.0, "spotter": 0.2, "hornets": 0.15, "hydrofoil": 0.45, "dropship": 0.5, "ironclad": 0.6, "militia": 0.5, "brute": 0.6, "grenadier": 0.55, "boars": 0.3, "scrapper": 0.5, "anvilf": 0.45, "anvila": 0.45, "kettle": 0.45, "howler": 0.6, "jugg": 0.8, "gyro": 0.4, "zeppelin": 0.5, "crawler": 0.58, "rifle": 0.5, "lancer": 0.55, "medic": 0.5, "engineer": 0.5, "ranger": 0.5, "pyro": 0.55, "buggy": 0.42, "raider": 0.45, "tank": 0.48, "scorpion": 0.4, "bulwark": 0.6, "arcc": 0.85, "arty": 0.55, "harv": 0.58, "skyhawk": 0.4, "wasp": 0.25, "vey": 0.62, "harrow": 0.62, "furnace": 0.95, "saint": 0.8, "truck": 0.6, "deepmaw": 0.9, "thrall": 0.48, "sapper": 0.45, "cantor": 0.7, "skitter": 0.4, "mantis": 0.6, "geode": 0.6, "moth": 0.25}
+const BH := {"seafort": 1.0, "pontoon": 0.15, "thorn": 0.6, "sigmast": 2.2, "drill": 1.6, "lz": 0.4, "uplink": 2.0, "sentry": 0.7, "pdl": 0.9, "dome": 1.0, "kiln": 1.4, "hearth": 0.9, "smelter": 1.3, "muster": 1.0, "workshop": 1.3, "works": 1.3, "mast": 2.0, "slipway": 1.0, "hammer": 0.8, "hq": 1.55, "power": 1.25, "refinery": 1.3, "barracks": 0.95, "factory": 1.2, "turret": 0.7, "repair": 1.0, "wall": 0.6, "flak": 0.8, "comms": 2.2, "helipad": 0.5, "tech": 1.3, "bastion": 1.2, "pylon": 1.9, "skyfall": 1.0, "rift": 2.2, "garden": 1.3, "burrow": 0.7, "spire": 1.8, "chorus": 2.0}
+const UH := {"dread": 0.9, "flakb": 0.45, "barge": 0.5, "dredger": 0.6, "mudskip": 0.45, "hauler": 0.6, "seed": 0.35, "wretch": 0.45, "knot": 0.7, "keener": 0.55, "undertow": 0.3, "carillon": 1.4, "jump": 0.55, "k9": 0.35, "railtank": 0.5, "walker": 1.0, "spotter": 0.2, "hornets": 0.15, "hydrofoil": 0.45, "dropship": 0.5, "ironclad": 0.6, "militia": 0.5, "brute": 0.6, "grenadier": 0.55, "boars": 0.3, "scrapper": 0.5, "anvilf": 0.45, "anvila": 0.45, "kettle": 0.45, "howler": 0.6, "jugg": 0.8, "gyro": 0.4, "zeppelin": 0.5, "crawler": 0.58, "rifle": 0.5, "lancer": 0.55, "medic": 0.5, "engineer": 0.5, "ranger": 0.5, "pyro": 0.55, "buggy": 0.42, "raider": 0.45, "tank": 0.48, "scorpion": 0.4, "bulwark": 0.6, "arcc": 0.85, "arty": 0.55, "harv": 0.58, "skyhawk": 0.4, "wasp": 0.25, "vey": 0.62, "harrow": 0.62, "furnace": 0.95, "saint": 0.8, "truck": 0.6, "deepmaw": 0.9, "thrall": 0.48, "sapper": 0.45, "cantor": 0.7, "skitter": 0.4, "mantis": 0.6, "geode": 0.6, "moth": 0.25}
 
-const ALLB := ["thorn", "sigmast", "drill", "lz", "uplink", "sentry", "pdl", "dome", "power", "kiln", "hearth", "refinery", "smelter", "garden", "barracks", "muster", "burrow", "factory", "workshop", "slipway", "turret", "hammer", "flak", "wall", "repair", "comms", "helipad", "mast", "tech", "works", "bastion", "pylon", "spire", "skyfall", "rift", "chorus"]
+const ALLB := ["thorn", "sigmast", "drill", "lz", "uplink", "sentry", "pdl", "dome", "power", "kiln", "hearth", "refinery", "smelter", "garden", "barracks", "muster", "burrow", "factory", "workshop", "slipway", "seafort", "pontoon", "turret", "hammer", "flak", "wall", "repair", "comms", "helipad", "mast", "tech", "works", "bastion", "pylon", "spire", "skyfall", "rift", "chorus"]
 ## "DEF", "SW" and "TUN" are the faction's defence, superweapon and tunnel (skipped when it has none); shared types go through sub().
 const AI_ORDER := ["power", "refinery", "barracks", "power", "factory", "TUN", "turret", "power", "refinery", "NAVAL", "flak", "comms", "repair", "TUN", "power", "DEF", "turret", "helipad", "power", "tech", "DEF", "TUN", "power", "flak", "SW", "power", "DEF", "turret", "power"]
 
@@ -387,7 +400,7 @@ func _init() -> void:
 	for k in BLD:
 		var d: Dictionary = BLD[k]
 		d.type = k
-		for kv in [["fac", ""], ["weapon", ""], ["dmg", 0], ["range", 0.0], ["rof", 1.0], ["antiAir", false], ["needPower", false], ["sw", false], ["charge", 0.0], ["kit", 0], ["splash", 0.0], ["minr", 0.0], ["air", false], ["heal", 0], ["eng", false], ["harv", false], ["turret", false], ["armor", "bld"], ["no", []], ["grow", false], ["tun", false], ["lim", 0], ["capAdd", 0], ["drain", 0.0], ["shore", false], ["yard", false], ["burn", 0.0], ["muster", 0], ["dock", false], ["door", false], ["signal", 0.0], ["pump", 0], ["onore", false], ["pad", false], ["dome", 0.0], ["sh", 0], ["hum", 0.0], ["rate", 0.0], ["field", false], ["thorn", 0.0], ["retired", false], ["sea", false]]:
+		for kv in [["fac", ""], ["weapon", ""], ["dmg", 0], ["range", 0.0], ["rof", 1.0], ["antiAir", false], ["needPower", false], ["sw", false], ["charge", 0.0], ["kit", 0], ["splash", 0.0], ["minr", 0.0], ["air", false], ["heal", 0], ["eng", false], ["harv", false], ["turret", false], ["armor", "bld"], ["no", []], ["grow", false], ["tun", false], ["lim", 0], ["capAdd", 0], ["drain", 0.0], ["shore", false], ["yard", false], ["burn", 0.0], ["muster", 0], ["dock", false], ["door", false], ["signal", 0.0], ["pump", 0], ["onore", false], ["pad", false], ["dome", 0.0], ["sh", 0], ["hum", 0.0], ["rate", 0.0], ["field", false], ["thorn", 0.0], ["retired", false], ["sea", false], ["bridge", false]]:
 			if not d.has(kv[0]): d[kv[0]] = kv[1]
 	for k in UPG:
 		var u: Dictionary = UPG[k]; var b: Dictionary = BLD[k].duplicate(true)
@@ -413,7 +426,7 @@ func _init() -> void:
 	for k in UN:
 		var d: Dictionary = UN[k]
 		d.type = k
-		for kv in [["fac", ""], ["weapon", ""], ["dmg", 0], ["range", 0.0], ["rof", 1.0], ["air", false], ["turret", false], ["heal", 0], ["eng", false], ["harv", false], ["minr", 0.0], ["splash", 0.0], ["antiAir", false], ["hero", false], ["no", []], ["burrow", false], ["lim", 0], ["aura", 0.0], ["drain", 0.0], ["mob", 0], ["from", ""], ["tough", 0.0], ["pack", 1], ["charge", 0.0], ["ram", 0.0], ["bldOnly", false], ["salvo", 1], ["w2", null], ["scrap", false], ["kit", ""], ["retired", false], ["sh", 0], ["cloak", 0.0], ["jump", 0.0], ["detect", 0.0], ["pierce", false], ["mark", 0.0], ["cargo", []], ["ship", false], ["hum", 0.0], ["mut", {}], ["cry", 0.0], ["suicide", false], ["wither", 0.0], ["fuse", ""], ["free", false], ["root", false], ["deep", false], ["hold", 0], ["bulk", 0], ["bomber", false], ["aaOnly", false]]:
+		for kv in [["fac", ""], ["weapon", ""], ["dmg", 0], ["range", 0.0], ["rof", 1.0], ["air", false], ["turret", false], ["heal", 0], ["eng", false], ["harv", false], ["minr", 0.0], ["splash", 0.0], ["antiAir", false], ["hero", false], ["no", []], ["burrow", false], ["lim", 0], ["aura", 0.0], ["drain", 0.0], ["mob", 0], ["from", ""], ["tough", 0.0], ["pack", 1], ["charge", 0.0], ["ram", 0.0], ["bldOnly", false], ["salvo", 1], ["w2", null], ["scrap", false], ["kit", ""], ["retired", false], ["sh", 0], ["cloak", 0.0], ["jump", 0.0], ["detect", 0.0], ["pierce", false], ["mark", 0.0], ["cargo", []], ["ship", false], ["hum", 0.0], ["mut", {}], ["cry", 0.0], ["suicide", false], ["wither", 0.0], ["fuse", ""], ["free", false], ["root", false], ["deep", false], ["hold", 0], ["bulk", 0], ["bomber", false], ["aaOnly", false], ["swim", 1.0], ["carpet", 0]]:
 			if not d.has(kv[0]): d[kv[0]] = kv[1]
 		if not d.has("capCost"): d.capCost = CAP_COST.get(d.cat, 1)
 	CAMPAIGNS = Campaign.all()
