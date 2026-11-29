@@ -222,6 +222,7 @@ func can_hit(sd: Dictionary, t: Ent) -> bool:
 	if sd.get("bldOnly", false) and t.kind != "b": return false
 	if w == "toll" and not (t.kind == "u" and t.d.armor == "inf" and not t.d.air): return false
 	if sd.get("aaOnly", false) and not (t.kind == "u" and t.d.air): return false   # a fighter: aircraft only
+	if sd.get("strike", false) and not (t.kind == "b" or (t.kind == "u" and not t.d.air and (int(t.d.mob) == 1 or t.d.deep))): return false   # a strike bomber: structures and ships
 	if t.kind == "u" and t.d.air: return D.AIRW.has(w)
 	return not sd.antiAir
 
@@ -1668,6 +1669,7 @@ func upd_unit(u: Ent, dt: float) -> void:
 			u.hop = null; _dig(u.x, u.y, 3)
 			if u.dest != null: set_path(u, u.dest.x, u.dest.y)
 		return
+	if d.stealth > 0: u.cloak = time - u.fired_t > d.stealth   # a stealth bomber shows itself only just after it drops
 	if d.cloak > 0:
 		if u.moving or time - u.fired_t < d.cloak: u.still_t = 0.0
 		else: u.still_t += dt
@@ -2737,10 +2739,11 @@ func roll_out(tm: Dictionary, type: String, b: Ent, px := -1.0, py := -1.0) -> v
 	if b != null and b.d.pad:
 		ex = b.tx + b.w / 2; ey = b.ty + b.h / 2
 	if d.mob == 1 and not d.air:
-		# a boat is set down on the nearest open water, however far that is
+		# a boat is set down on the nearest open water, however far that is (a capital ship: deep water)
 		var bd := 1e9; var w = null
+		var wm := 3 if d.deep else 1
 		for i in MW * MH:
-			if passable(1, i % MW, i / MW):
+			if passable(wm, i % MW, i / MW):
 				var dd := Vector2(i % MW - ex, i / MW - ey).length_squared()
 				if dd < bd: bd = dd; w = Vector2i(i % MW, i / MW)
 		if w == null:
@@ -2844,6 +2847,7 @@ func can_place(team: int, type: String, tx: int, ty: int, gap: bool) -> bool:
 		# a burrow, a shipyard, a sea structure or a Garden can go anywhere the team has seen, but not right under an enemy base
 		for b in ents:
 			if b.kind == "b" and b.alive and b.team != team and Vector2(b.x - (tx + d.w / 2.0) * T, b.y - (ty + d.h / 2.0) * T).length() < T * 7: return false
+		if d.sea and D.rule(fac_of(team), "place") == "signal": return in_signal(team, tx + d.w / 2.0, ty + d.h / 2.0)   # Vanguard prefabs: inside Signal
 		return true
 	if D.rule(fac_of(team), "place") == "signal": return in_signal(team, tx + d.w / 2.0, ty + d.h / 2.0)
 	if D.rule(fac_of(team), "place") == "hum": return in_hum(team, (tx + d.w / 2.0) * T, (ty + d.h / 2.0) * T)

@@ -623,3 +623,10 @@ Rule changes from the memo, all tuned in `scripts/data.gd` (`COLONY`, `SURPLUS`,
   structures from the Yard; a bridge (`d.bridge`) marks `Sim.brg`, which `walk()` treats as land and boats can't pass;
   when it goes (`_drop_bridge`) anything left on it over open water sinks. Sea structures have no concrete slab.
 - Water look: the shader's `deep` runs from 0.06 to 0.34 of depth, so shallows read light and open water dark.
+- Phase 3, the Vanguard (`AF_MODE=seavan`, `_naval_vanguard`): the Sea Pad (`seapad`, a sea `pad`) and the Offshore
+  Drill Rig (`rig`, a sea `pump` on a reef) go on water inside Signal (`can_place`: sea structures follow the
+  "signal" place rule). Aegis Cruiser (deep hull, rail, Aegis shield, point lasers as an `"air"` w2) and Manta
+  Hover-Lander (hold 5) are made at the Sea Pad and flown in onto it (`roll_out` sets deep hulls on deep water). Lance
+  Interceptor (`aaOnly`), Talon Strike Bomber (`d.stealth`: cloaked until it drops, visible that many seconds after;
+  `d.strike`: structures and ships only), Kite Transport (`kite`, hold 6, the dropship's model). Every land unit,
+  the Walker too, wades shallows.
