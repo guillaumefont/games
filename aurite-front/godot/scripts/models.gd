@@ -994,7 +994,7 @@ static func unit_model(type: String, team: int, fac: String, lv := 1) -> Node3D:
 			# Hornet Drone: a palm-sized dart with two rotors and a needle gun
 			B.prism(tm.col, .2, .04, .09, 0, 0, 0, body); B.box(M.cyan, .03, .02, .05, .06, .02, 0, body); B.box(M.dark, .12, .015, .015, .12, -.02, 0, body)
 			B.rotor(body, "rot0", 0, .04, .09, .16, tm.dk); B.rotor(body, "rot1", 0, .04, -.09, .16, tm.dk); B.flash_mesh(body, .2, -.02, 0, .04)
-		"dropship", "pk_wing":
+		"dropship", "pk_wing", "kite":
 			# Kite Dropship: a broad lifting body on four tilt fans with a cargo pod slung under it
 			B.box(tm.col, .7, .12, .34, 0, .02, 0, body); B.prism(M.white, .3, .1, .34, .42, .02, 0, body); B.box(M.glass, .08, .06, .26, .46, .07, 0, body); B.box(tm.dk, .2, .16, .1, -.38, .1, 0, body)
 			var i := 0
@@ -1013,6 +1013,107 @@ static func unit_model(type: String, team: int, fac: String, lv := 1) -> Node3D:
 			for z in [-.09, .09]: B.box(M.dark, .42, .02, .02, 0, -.16, z, body)
 			B.box(M.dark, .06, .12, .06, 0, .12, 0, body)
 			B.rotor(body, "rot", 0, .19, 0, .95); B.flash_mesh(body, .12, -.05, .24, .08)
+		# ---- naval and air, phase 4: the Choir's sea and sky
+		"leviathan":
+			# Leviathan: a crystal-backed whale that was once a ship's crew, its maw glowing green, seams of glass along its flanks
+			for k in 6:
+				var sx: float = .3 - abs(k - 1.5) * .045
+				B.ico(tm.dk if k % 2 else M.stone2, 1, .7 - k * .3, .1, 0, body, Vector3(sx + .05, sx * .55, sx * .9))
+			B.ico(M.glowG, 1, .9, .1, 0, body, Vector3(.06, .05, .12)); B.box(M.bone, .14, .02, .2, .86, .02, 0, body)
+			B.cluster(body, .2, .25, 0, 7, .6, 5); B.cluster(body, -.3, .22, .06, 5, .45, 9); B.cluster(body, -.75, .15, -.05, 3, .3, 2)
+			B.box(M.stone2, .14, .03, .42, -.95, .1, 0, body); B.box(tm.dk, .1, .02, .3, -.86, .11, 0, body)
+			B.flash_mesh(body, 1.0, .1, 0, .15, M.glowG)
+		"shrike":
+			# Shrike: once a gull, now glass: swept crystal wings and a glowing throat
+			B.ico(M.stone2, 1, 0, 0, 0, body, Vector3(.1, .04, .04)); B.gem(M.glowG, .03, .03, .03, .1, 0, 0, body)
+			for z in [-1, 1]: B.gem(M.cryst, .08, .02, .2, -.02, .02, z * .12, body, Vector3(0, z * .5, 0))
+			B.gem(M.crystD, .08, .02, .05, -.12, 0, 0, body)
+		"bloat":
+			# Bloat: a drifting bladder of crystal milk, spikes on top, tendrils hanging under it
+			B.ico(M.bone, 1, 0, .2, 0, body, Vector3(.28, .24, .28)); B.ico(M.glowG, 1, 0, .2, 0, body, Vector3(.2, .25, .2))
+			B.cluster(body, 0, .38, 0, 5, .25, 7)
+			for k in 5: B.box(M.stone2, .02, .3, .02, cos(k * 1.26) * .14, -.08, sin(k * 1.26) * .14, body, Vector3(sin(k) * .2, 0, cos(k) * .2))
+		# ---- naval and air, phase 3: the Vanguard's fleet and jets
+		"aegis":
+			# Aegis Cruiser: a long white hull, a stepped bridge, two rail turrets, point lasers and a shield mast
+			B.prism(M.white, 1.7, .16, .5, 0, .12, 0, body); B.box(P.metal2, 1.5, .1, .46, -.1, .22, 0, body); B.box(tm.col, 1.52, .03, .1, -.1, .28, .2, body); B.box(tm.col, 1.52, .03, .1, -.1, .28, -.2, body)
+			B.box(M.white, .46, .2, .34, -.2, .37, 0, body); B.box(M.white, .3, .14, .26, -.24, .53, 0, body); B.box(M.glass, .04, .08, .24, .05, .5, 0, body)
+			B.cyl(P.metal2, .03, .03, .5, 6, -.36, .8, 0, body); var ring := B.grp(body, "spin", Vector3(-.36, 1.0, 0)); B.torus(M.cyan, .13, .02, 4, 12, ring)
+			for z in [-.17, .17]: B.ico(M.white, .06, -.55, .33, z, body); B.box(M.cyan, .1, .02, .02, -.48, .35, z, body)
+			for tp in [[.45, "tur"], [-.72, "tur2"]]:
+				var t := B.grp(body, tp[1], Vector3(tp[0], .3, 0), Vector3(0, 0 if tp[0] > 0 else PI, 0))
+				B.cyl(tm.col, .12, .14, .08, 8, 0, .04, 0, t); B.box(M.white, .2, .07, .2, .02, .1, 0, t)
+				for z in [-.04, .04]: B.box(P.metal2, .5, .03, .03, .3, .1, z, t)
+				B.box(M.cyan, .3, .02, .05, .28, .1, 0, t)
+			B.flash_mesh(body, 1.0, .4, 0, .12, M.glowC)
+		"manta":
+			# Manta Hover-Lander: a wide flat hover skirt, a ramp in the bow, two big ducted fans aft
+			B.cyl(M.dark, .36, .4, .1, 10, 0, .06, 0, body)
+			B.box(tm.col, .62, .12, .46, 0, .17, 0, body); B.prism(M.white, .22, .1, .46, .36, .16, 0, body); B.box(M.glass, .1, .05, .16, .14, .26, .12, body)
+			for z in [-.14, .14]:
+				B.cyl(P.metal2, .12, .12, .05, 10, -.34, .3, z, body, Vector3(0, 0, PI / 2)); B.rotor(body, "rot%d" % int(z > 0), -.34, .3, z, .2, tm.dk, Vector3(0, 0, PI / 2))
+			B.box(M.gold, .64, .02, .48, 0, .11, 0, body)
+		"lance":
+			# Lance Interceptor: a needle-nosed delta jet with missiles under the wings and a blue exhaust
+			B.prism(tm.col, .5, .06, .12, .05, 0, 0, body); B.box(M.white, .34, .05, .1, -.15, 0, 0, body); B.box(M.glass, .1, .04, .06, .12, .04, 0, body)
+			B.box(tm.dk, .2, .015, .5, -.12, -.01, 0, body); B.box(tm.dk, .1, .015, .62, -.18, -.01, 0, body)
+			for z in [-1, 1]: B.box(M.white, .14, .02, .02, -.08, -.04, z * .2, body)
+			B.box(tm.dk, .1, .1, .015, -.3, .06, 0, body); B.box(M.glowC, .03, .04, .06, -.33, 0, 0, body)
+			B.flash_mesh(body, .3, 0, 0, .05)
+		"talon":
+			# Talon Strike Bomber: a black flying wing, a single cyan seam, the bomb bay glowing open
+			B.prism(M.dark, .5, .05, 1.1, 0, 0, 0, body); B.prism(tm.dk, .34, .08, .3, .06, .03, 0, body)
+			for z in [-1, 1]: B.box(M.dark, .12, .03, .2, -.22, 0, z * .42, body)
+			B.box(M.cyan, .02, .015, .8, .1, .03, 0, body); B.box(M.fire, .14, .01, .1, -.05, -.03, 0, body)
+		# ---- naval and air, phase 2: the Pact's iron navy and its Hauler
+		"dread":
+			# Dreadnought: a towering iron hull, three twin-gun turrets, a bridge tower, two great stacks and flak tubs
+			B.prism(M.iron, 2.0, .22, .62, 0, .14, 0, body); B.box(M.rust, 1.8, .14, .6, -.1, .28, 0, body); B.box(M.dark, 1.8, .03, .56, -.1, .36, 0, body); B.box(tm.col, 1.82, .05, .06, -.1, .37, .3, body); B.box(tm.col, 1.82, .05, .06, -.1, .37, -.3, body)
+			B.box(M.iron, .36, .34, .36, -.08, .55, 0, body); B.box(M.rust, .26, .18, .3, -.1, .8, 0, body); B.box(M.winLit, .02, .04, .24, .03, .82, 0, body); B.cyl(M.dark, .02, .02, .3, 5, -.12, 1.03, 0, body)
+			for x in [-.45, -.65]: B.cyl(M.iron, .08, .1, .5, 7, x, .6, 0, body); B.cyl(M.fire, .065, .065, .02, 7, x, .86, 0, body)
+			for z in [-.26, .26]:
+				B.cyl(M.iron, .06, .07, .06, 6, -.3, .42, z, body)
+				for k in 2: B.box(M.dark, .14, .02, .02, -.24, .46, z + (k - .5) * .04, body, Vector3(0, 0, .6))
+			for tp in [[.7, "tur", 0.0], [.36, "tur2", 0.0], [-.92, "tur3", PI]]:
+				var t := B.grp(body, tp[1], Vector3(tp[0], .4 + (.1 if tp[1] == "tur2" else 0.0), 0), Vector3(0, tp[2], 0))
+				B.cyl(M.iron, .15, .17, .1, 8, 0, .05, 0, t); B.box(M.rust, .26, .1, .24, .02, .12, 0, t)
+				for z in [-.05, .05]: B.cyl(M.dark, .03, .035, .4, 6, .3, .13, z, t, Vector3(0, 0, PI / 2))
+			B.flash_mesh(body, 1.1, .55, 0, .2, M.fire)
+		"flakb":
+			# Flak Barge: a squat armoured raft carrying a quad flak mount behind a shield
+			B.prism(M.iron, .64, .12, .32, 0, .08, 0, body); B.box(M.rust, .54, .06, .3, -.04, .17, 0, body); B.box(tm.col, .56, .03, .06, -.04, .21, 0, body)
+			var t := B.grp(body, "tur", Vector3(.02, .24, 0))
+			B.cyl(M.iron, .1, .12, .06, 6, 0, .03, 0, t); B.box(M.rust, .04, .14, .22, .1, .1, 0, t)
+			for z in [-.06, -.02, .02, .06]: B.box(M.dark, .26, .02, .02, .12, .16, z, t, Vector3(0, 0, .7))
+			B.flash_mesh(t, .22, .3, 0, .08)
+		"barge":
+			# Landing Barge: a blunt steel box with a bow ramp, an open well and a tank riding inside
+			B.box(M.iron, .9, .16, .5, 0, .1, 0, body); B.box(M.rust, .9, .08, .06, 0, .22, .22, body); B.box(M.rust, .9, .08, .06, 0, .22, -.22, body)
+			B.box(M.rust, .06, .2, .5, .46, .2, 0, body, Vector3(0, 0, -.25)); B.box(tm.col, .08, .03, .52, .48, .3, 0, body)
+			B.box(M.iron, .18, .2, .5, -.4, .3, 0, body); B.box(M.winLit, .02, .04, .3, -.3, .34, 0, body); B.cyl(M.iron, .04, .05, .2, 6, -.45, .5, .12, body)
+			B.box(M.ashM2, .4, .1, .26, .06, .24, 0, body); B.box(tm.dk, .2, .08, .18, .04, .32, 0, body); B.box(M.dark, .26, .03, .03, .26, .33, 0, body)
+		"dredger":
+			# Dredger: a slow hull with a bucket chain over the bow, scraping aurite off the reef
+			B.box(M.iron, .8, .16, .42, 0, .1, 0, body); B.box(M.rust, .3, .24, .38, -.24, .3, 0, body); B.box(tm.col, .32, .04, .4, -.24, .44, 0, body); B.cyl(M.iron, .04, .05, .24, 6, -.32, .55, 0, body)
+			B.box(M.dark, .36, .04, .32, .1, .2, 0, body); var cargo := B.solo("cargo", body, .1, .22, 0); B.box(M.goldGlow, .3, .08, .28, 0, 0, 0, cargo)
+			B.box(M.iron, .6, .04, .04, .4, .2, .08, body, Vector3(0, 0, -.7)); B.box(M.iron, .6, .04, .04, .4, .2, -.08, body, Vector3(0, 0, -.7))
+			for k in 4: B.box(M.rust, .06, .05, .12, .24 + k * .1, .38 - k * .1, 0, body)
+		"mudskip":
+			# Mudskipper: an amphibious tank, a boat-bowed hull on tracks, a snorkel and a short howitzer
+			tracks.call(.66, .22, .12)
+			B.prism(M.ashM2, .7, .14, .4, .02, .22, 0, body); B.box(tm.col, .5, .04, .38, -.06, .3, 0, body); B.cyl(M.dark, .03, .03, .3, 5, -.24, .45, .14, body)
+			var t := B.grp(body, "tur", Vector3(-.04, .32, 0))
+			B.cyl(M.ashM, .13, .15, .1, 7, 0, .05, 0, t); B.cyl(M.dark, .045, .05, .3, 6, .2, .07, 0, t, Vector3(0, 0, PI / 2))
+			B.flash_mesh(t, .37, .07, 0, .1)
+		"hauler":
+			# Hauler Zeppelin: a long ribbed gas bag over a crane gondola, a tank slung in chains below
+			B.ico(M.sandbag, 1, 0, .3, 0, body, Vector3(.85, .26, .26)); B.ico(tm.col, 1, 0, .3, 0, body, Vector3(.7, .265, .08))
+			for x in [-.45, -.15, .15, .45]: B.box(M.dark, .02, .54, .02, x, .3, 0, body)
+			B.box(M.rust, .6, .1, .2, 0, -.02, 0, body); B.box(M.winLit, .5, .03, .02, 0, 0, .1, body)
+			for z in [-.14, .14]: B.box(tm.dk, .16, .18, .02, -.8, .3, z, body)
+			B.rotor(body, "tr", -.92, .3, 0, .3, null, Vector3(0, 0, PI / 2))
+			for xz in [[-.15, -.08], [.15, -.08], [-.15, .08], [.15, .08]]: B.box(M.dark, .01, .2, .01, xz[0], -.16, xz[1], body)
+			B.box(M.ashM2, .36, .1, .22, 0, -.3, 0, body); B.box(tm.dk, .18, .07, .14, 0, -.22, 0, body)
 		"wasp":
 			B.ico(tm.col, 1, 0, 0, 0, body, Vector3(.15, .07, .12)); B.box(M.ashM2, .12, .04, .08, .06, -.06, 0, body); B.box(M.arc, .03, .03, .06, .13, 0, 0, body)
 			var i := 0
@@ -1021,6 +1122,8 @@ static func unit_model(type: String, team: int, fac: String, lv := 1) -> Node3D:
 				B.cyl(M.ashM2, .03, .03, .05, 6, xz[0], .02, xz[1], body)
 				B.rotor(body, "rot%d" % i, xz[0], .05, xz[1], .18, tm.dk); i += 1
 			B.box(M.dark, .14, .025, .025, .1, -.08, 0, body); B.flash_mesh(body, .2, -.08, 0, .06)
+	if type == "dread" or type == "aegis" or type == "leviathan": body.scale *= 1.5   # a capital ship towers over the river boats
+	elif type in ["barge", "dredger", "hauler", "manta"]: body.scale *= 1.2
 	# selection ring
 	var r: float = D.UN[type].r / 32.0 * 1.45
 	var ring := B.grp(g, "sel", Vector3(0, .035, 0)); ring.visible = false
@@ -1050,7 +1153,7 @@ static func bld_model(type: String, team: int, fac: String, lv := 1) -> Node3D:
 	var g := B.root
 	var body := B.grp(g, "body")
 	var d: Dictionary = D.BLD[type]; var w: float = d.w; var h: float = d.h
-	if type != "wall" and type != "helipad" and type != "thorn": B.box(P.conc, w - .1, .12, h - .1, 0, .06, 0, body)
+	if type != "wall" and type != "helipad" and type != "thorn" and not d.sea: B.box(P.conc, w - .1, .12, h - .1, 0, .06, 0, body)
 	var own: bool = fac == "choir" and type == "hq"
 	if own:
 		# the Choir's Yard is the old shaft the miners never left: a timber headframe over the pit, swallowed by one great bloom of crystal
@@ -1240,6 +1343,46 @@ static func bld_model(type: String, team: int, fac: String, lv := 1) -> Node3D:
 			for x in [-.75, .75]: B.box(M.rust, .08, 1.1, .08, x, .6, -.3, body)
 			B.box(M.rust, 1.6, .08, .1, 0, 1.15, -.3, body); B.box(tm.col, .3, .14, .16, .2, 1.08, -.3, body); B.box(M.dark, .02, .4, .02, .2, .85, -.3, body)
 			B.box(M.iron, .5, .35, .4, -.55, .3, -.65, body); B.box(tm.col, .52, .05, .42, -.55, .49, -.65, body)
+		"seafort":
+			# Sea Fort: a squat round tower of riveted iron standing in the shallows, one heavy gun on top
+			body.scale = Vector3(1.7, 1.7, 1.7)
+			B.cyl(M.ashC, .5, .58, .5, 10, 0, .1, 0, body); B.cyl(M.iron, .52, .52, .06, 10, 0, .38, 0, body); B.cyl(tm.col, .53, .53, .04, 10, 0, .3, 0, body)
+			for k in 6: B.box(M.winLit, .02, .05, .08, cos(k * 1.05) * .5, .24, sin(k * 1.05) * .5, body, Vector3(0, -k * 1.05, 0))
+			var t := B.grp(body, "tur", Vector3(0, .45, 0))
+			B.cyl(M.rust, .24, .28, .14, 8, 0, .07, 0, t); B.cyl(M.dark, .05, .06, .55, 6, .4, .1, 0, t, Vector3(0, 0, PI / 2))
+			B.flash_mesh(t, .7, .1, 0, .14, M.fire)
+		"rig":
+			# Offshore Drill Rig: a platform on four legs over a sea reef, a derrick and a glowing drill string
+			for xz in [[-.4, -.4], [-.4, .4], [.4, -.4], [.4, .4]]: B.cyl(P.metal2, .07, .08, .7, 6, xz[0], .1, xz[1], body)
+			B.box(P.metal, 1.05, .1, 1.05, 0, .45, 0, body); B.box(tm.col, 1.07, .04, 1.07, 0, .51, 0, body)
+			B.box(M.white, .36, .26, .3, -.25, .65, -.25, body); B.box(M.glass, .3, .06, .02, -.25, .7, -.09, body)
+			for xz in [[.05, .05], [.05, .45], [.45, .05], [.45, .45]]: B.pipe(P.metal2, Vector3(xz[0], .52, xz[1]), Vector3(.25, 1.5, .25), .025, body)
+			B.box(M.gold, .05, .9, .05, .25, .4, .25, body); B.ico(M.cyan, .05, .25, 1.52, .25, body)
+			B.box(M.olive2, .3, .03, .3, .3, .54, -.3, body); B.box(M.white, .22, .01, .22, .3, .56, -.3, body)
+			body.scale = Vector3(1.5, 1.5, 1.5)
+		"seapad":
+			# Sea Pad: a floating deck on four pontoons, a landing circle in Signal blue, guide lights and a mooring crane
+			for xz in [[-1.0, -1.0], [1.0, -1.0], [-1.0, 1.0], [1.0, 1.0]]: B.cyl(P.metal2, .32, .36, .3, 8, xz[0], -.02, xz[1], body)
+			B.box(P.metal, 2.8, .1, 2.8, 0, .18, 0, body); B.box(tm.col, 2.84, .04, 2.84, 0, .13, 0, body)
+			B.torus(M.white, .95, .045, 4, 24, B.grp(body, "ring", Vector3(0, .24, 0)))
+			B.box(M.white, .12, .015, .7, -.22, .245, 0, body); B.box(M.white, .12, .015, .7, .22, .245, 0, body); B.box(M.white, .44, .015, .12, 0, .245, 0, body)
+			for k in 8: B.ico(M.cyan, .045, cos(k * PI / 4) * 1.25, .27, sin(k * PI / 4) * 1.25, body)
+			B.box(M.white, .1, .7, .1, 1.2, .55, -1.2, body); B.box(P.metal2, .7, .06, .08, .9, .9, -1.2, body)
+		"reefg":
+			# Reef Garden: a ring of crystal grown up out of the sea on a living reef, humming green
+			B.cyl(M.stone2, .6, .7, .2, 9, 0, 0, 0, body); B.cyl(M.moss, .5, .6, .06, 9, 0, .12, 0, body)
+			B.cluster(body, 0, .14, 0, 9, 1.1, 21); B.cluster(body, .4, .12, .3, 4, .5, 3); B.cluster(body, -.4, .12, -.2, 4, .6, 8)
+			var hrt := B.solo("heart", body, 0, .4, 0); B.ico(M.glowG, .14, 0, 0, 0, hrt)
+			body.scale = Vector3(1.4, 1.4, 1.4)
+		"pontoon":
+			# Pontoon Bridge: a timber deck on a row of iron floats, rope rails, a red marker post
+			for x in [-.6, 0, .6]: B.cyl(M.iron, .17, .17, 1.8, 8, x, -.02, 0, body, Vector3(PI / 2, 0, 0))
+			B.box(M.timber, 1.9, .06, 1.92, 0, .14, 0, body)
+			for z in [-.6, -.2, .2, .6]: B.box(M.dark, 1.9, .015, .02, 0, .175, z, body)
+			for x in [-.92, .92]:
+				B.box(M.rust, .04, .04, 1.9, x, .26, 0, body)
+				for z in [-.85, 0, .85]: B.box(M.dark, .03, .14, .03, x, .2, z, body)
+			B.box(tm.col, .05, .3, .05, .92, .32, .92, body)
 		"hammer":
 			# Hammer Gun: a sandbagged emplacement with a short fat cannon
 			B.cyl(M.sandbag, .5, .55, .22, 8, 0, .23, 0, body)
