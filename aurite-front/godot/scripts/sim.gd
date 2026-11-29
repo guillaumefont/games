@@ -1562,6 +1562,9 @@ func damage(t: Ent, dmg: float, w: String, src) -> void:
 	if src != null and src.alive and t.kind == "u" and t.target == null and t.order == "none" and t.d.dmg > 0 and can_hit(t.d, src):
 		t.target = src; t.auto = true
 		if t.guard == null: t.guard = Vector2(t.x, t.y)
+	# the AI notes a ship lost to something it could not see coming (it builds more sonar hulls)
+	if src != null and t.kind == "u" and t.team < 2 and teams[t.team].ai and (mob(t) == 1 or mob(t) == 3) and src.kind == "u" and (src.d.cloak > 0 or src.d.stealth > 0 or src.d.seafloor):
+		teams[t.team].stealth_hit = time
 	if t.team == 0 and time - last_alert > 20:
 		last_alert = time; ping = {"x": t.x, "y": t.y, "t": time}
 		host.toast("Base under attack" if t.kind == "b" else ("Harvester under attack" if t.d.harv else "Units under attack"), "warn"); host.sfx("alert")
@@ -3047,6 +3050,7 @@ func ai_think(tm: Dictionary) -> void:
 	var ok := func(t: String) -> bool: return t != "" and avail(id, t) and has_req(id, D.def_of(t).req) and not at_limit(id, t)
 	# upgrades: always in skirmish, only on Hard in the campaigns (Normal stays as beatable as before)
 	var ai_ups: bool = (not M) or (M.aiBuild and lvl == "hard")
+	var seai := sea_ai(M)
 	if tm.fac == "choir" and (not M or M.aiBuild):
 		# the Choir's whole tech is the age of its Gardens: it always lets one age
 		# (an age is paid for as it grows, so it can start on a thin purse)
@@ -3096,6 +3100,7 @@ func ai_think(tm: Dictionary) -> void:
 			var drills := 0
 			for b in ents:
 				if b.alive and b.kind == "b" and b.team == id and b.d.pump > 0 and not b.dry: drills += 1
+			var took := true
 			if pumps and drills < (2 if time < 240 else 3) + (1 if diff == "hard" else 0) and ok.call(dr) and (drills == 0 or tm.credits > 1200):
 				if ai_spot(id, dr, hq) != null: nxt = dr
 				else:
@@ -3106,7 +3111,10 @@ func ai_think(tm: Dictionary) -> void:
 			elif uses_power(id) and tm.pused + 20 > pm and count(id, pw) < 10 and avail(id, pw):
 				# an upgrade running on a reactor (or one it can start now) beats a new reactor
 				if not (ai_ups and (_ai_upgrading(id, pw) or _ai_upgrade(tm, pw, 200))): nxt = pw
-			else:
+			else: took = false
+			# the sea and the sky come before the rest of the build order (on a dry map there is nothing to add)
+			if not took and seai and count(id, "factory") > 0: nxt = ai_sea_build(id, F, hq, ok)
+			if not took and nxt == "":
 				var need := {}
 				for t0 in F.get("ai_order", D.AI_ORDER):
 					var t: String = t0
@@ -3134,7 +3142,9 @@ func ai_think(tm: Dictionary) -> void:
 			elif tm.credits > 500 or q.cur == "":
 				var sea: Array = F.get("ai_sea", [])
 				var nv: String = F.get("naval", "")
-				var u: String = pick.call(sea) if (sea.size() and ((count(id, nv) > 0 and randf() < 0.3) if nv != "" else (randf() < 0.1 and shore_near(hq) != null))) else ""
+				var u: String = ""
+				if seai: u = ai_sea_veh(id, F, pick, ok)
+				else: u = pick.call(sea) if (sea.size() and ((count(id, nv) > 0 and randf() < 0.3) if nv != "" else (randf() < 0.1 and shore_near(hq) != null))) else ""
 				if u == "": u = pick.call(F.get("ai_veh", [F.lv, F.mt, F.mt, F.mt, D.sub(tm.fac, "arty"), F.ht, F.ht]))
 				if u != "": vq.queue.append(u)
 		if count(id, "barracks") and iq.cur == "" and iq.queue.is_empty() and (tm.credits > 300 or q.cur == ""):
@@ -3144,8 +3154,11 @@ func ai_think(tm: Dictionary) -> void:
 			if u != "":
 				iq.queue.append(u)
 		var airs: Array = F.get("ai_air", [F.air])
-		if count(id, "helipad") and aq.cur == "" and aq.queue.is_empty() and tm.credits > 900 and airs.reduce(func(n, t): return n + count(id, t), 0) < 4 + (2 if diff == "hard" else 0):
-			var a: String = pick.call(airs)
+		var nair: int = airs.reduce(func(n, t): return n + count(id, t), 0)
+		if seai: nair = ents.filter(func(e): return e.alive and e.team == id and e.kind == "u" and e.d.air and not e.d.ship).size() - 2
+		if count(id, "helipad") and aq.cur == "" and aq.queue.is_empty() and tm.credits > 900 and nair < 4 + (2 if diff == "hard" else 0):
+			var a: String = ai_sea_air(id, F, pick) if seai else ""
+			if a == "": a = pick.call(airs)
 			if a != "": aq.queue.append(a)
 	# superweapon
 	for b in ents:
@@ -3158,7 +3171,10 @@ func ai_think(tm: Dictionary) -> void:
 					if p.alive and p.team != id and Vector2(p.x - o.x, p.y - o.y).length() < T * 3: sc += 3 if p.kind == "b" else 1
 				if sc > bs: bs = sc; best = o
 			if best != null: launch_sw(b, best.x, best.y)
-	var army := ents.filter(func(e): return e.alive and e.team == id and e.kind == "u" and not e.d.harv and not e.d.eng and not e.d.ship and not e.d.root and not e.post and not (M and e.d.hero))
+	var first: float = ((M.aiFirst if M.aiFirst >= 0 else D.DIFF[diff].first) + D.LEVELS[lvl].first) if M else D.DIFF[diff].first
+	var S: Dictionary = ai_sea(id) if seai else {}
+	if seai: ai_sea_think(tm, hq, first)
+	var army := ents.filter(func(e): return e.alive and e.team == id and e.kind == "u" and not e.d.harv and not e.d.eng and not e.d.ship and not e.d.root and not e.post and not (M and e.d.hero) and e.abd == null and e.board == null and not (seai and ai_special(e)))
 	var idle := army.filter(func(u): return u.order == "none" and u.target == null)
 	var intr: Ent = null
 	for e in ents:
@@ -3171,7 +3187,8 @@ func ai_think(tm: Dictionary) -> void:
 			if (Vector2(u.x - intr.x, u.y - intr.y).length() < 20 * T and can_hit(u.d, intr)) or u.d.heal:
 				u.order = "amove"; set_path(u, int(intr.x / T), int(intr.y / T))
 		return
-	var first: float = ((M.aiFirst if M.aiFirst >= 0 else D.DIFF[diff].first) + D.LEVELS[lvl].first) if M else D.DIFF[diff].first
+	# over the water the waves are only what can get there: aircraft, hovercraft and whoever already landed
+	if seai and S.island and not ai_soft(): idle = idle.filter(func(u): return u.d.air or mob(u) == 2 or _on_comp(S, u))
 	if time > first and idle.size() >= tm.wave:
 		var tgt: Ent = null; var bd := 1e9
 		for e in ents:
@@ -3192,6 +3209,307 @@ func _ai_upgrade(tm: Dictionary, type: String, spare: float) -> bool:
 		if b.alive and b.team == tm.id and b.kind == "b" and b.type == type and upg_block(b) == "" and tm.credits >= upg_def(b).cost + spare:
 			return start_upgrade(b)
 	return false
+
+# ---------------- naval and air AI (naval and air plan, phase 5) ----------------
+## The enemy plays the sea and the sky in skirmish, and in a mission that sets "aiSea" (campaign missions keep
+## today's behaviour until they are retuned).
+func sea_ai(M) -> bool:
+	return (not M) or M.get("aiSea", false)
+
+## Easy (and Recruit): no landings and no raids.
+func ai_soft() -> bool:
+	return diff == "easy" or diff == "recruit"
+
+## What the map asks of team `id`, read at the start and again every minute (bridges come and go):
+## "island" when no path on foot reaches the enemy, "sea" (0..1) how much the fight is about water (the water on the
+## line between the bases, the reefs), "reefs" the live reef tiles, "goal" the enemy tile it fights toward and
+## "comp" the ground that can be walked to from that goal (1), so it knows who is on which shore.
+func ai_sea(id: int) -> Dictionary:
+	var tm: Dictionary = teams[id]
+	if tm.has("sea") and time < tm.sea.t: return tm.sea
+	var r := {"t": time + 60.0, "island": false, "sea": 0.0, "reefs": 0, "goal": null, "comp": PackedByteArray()}
+	tm.sea = r
+	for i in MW * MH:
+		if ore[i] > 0 and terr[i] == D.WATER: r.reefs += 1
+	var hq := find_hq(id)
+	if hq == null: return r
+	var g = _ai_goal(id, hq)
+	if g == null: return r
+	r.goal = g
+	var gw = nearest_walk(g.x, g.y, g.x, g.y)
+	var comp := PackedByteArray(); comp.resize(MW * MH)
+	if gw != null:
+		# flood the enemy's ground from the goal
+		var st: Array = [gw]; comp[gw.y * MW + gw.x] = 1
+		while not st.is_empty():
+			var c: Vector2i = st.pop_back()
+			for dv in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				var n: Vector2i = c + dv
+				if not inb(n.x, n.y) or comp[n.y * MW + n.x] or not (walk(n.x, n.y) or bmap[n.y * MW + n.x]): continue
+				comp[n.y * MW + n.x] = 1; st.append(n)
+	r.comp = comp
+	var home := false
+	for y in range(hq.ty - 1, hq.ty + hq.h + 1):
+		for x in range(hq.tx - 1, hq.tx + hq.w + 1):
+			if inb(x, y) and comp[y * MW + x]: home = true
+	r.island = not home
+	var p0 := Vector2(hq.tx + hq.w / 2.0, hq.ty + hq.h / 2.0); var p1 := Vector2(g.x + 0.5, g.y + 0.5)
+	var steps := maxi(int(p0.distance_to(p1)), 1); var wtr := 0
+	for k in steps:
+		var p := p0.lerp(p1, float(k) / steps)
+		var i := int(p.y) * MW + int(p.x)
+		if terr[i] == D.WATER and not brg[i]: wtr += 1
+	r.sea = 1.0 if r.island else clampf(float(wtr) / steps * 1.6 + mini(r.reefs, 40) / 100.0, 0.0, 1.0)
+	return r
+
+## The enemy tile the AI fights toward: its Command Yard, else its nearest building, else its nearest unit.
+func _ai_goal(id: int, hq: Ent):
+	var eh := find_hq(1 - id)
+	if eh != null: return Vector2i(eh.tx + eh.w / 2, eh.ty + eh.h / 2)
+	var best: Ent = null; var bd := 1e9
+	for e in ents:
+		if not e.alive or e.team != 1 - id or e.captive: continue
+		var dd := Vector2(e.x - hq.x, e.y - hq.y).length()
+		if dd < bd: bd = dd; best = e
+	return Vector2i(int(best.x / T), int(best.y / T)) if best != null else null
+
+## A unit the sea AI steers itself rather than sending with the army's waves: transports, bombers, fighters, ships.
+func ai_special(e: Ent) -> bool:
+	return e.d.hold > 0 or e.d.bomber or (e.d.suicide and e.d.air) or e.d.aaOnly or mob(e) == 1 or mob(e) == 3
+
+func _ai_fleet(id: int) -> Array:
+	return ents.filter(func(e): return e.alive and e.team == id and e.kind == "u" and (mob(e) == 1 or mob(e) == 3) and e.d.dmg > 0 and e.d.hold <= 0 and not e.d.harv)
+
+## The next sea-side building: anti-air once it has seen enemy aircraft, a shipyard on a wet map, a rig or Reef
+## Garden on a reef. "" when none is due.
+func ai_sea_build(id: int, F: Dictionary, hq: Ent, ok: Callable) -> String:
+	var tm: Dictionary = teams[id]; var S := ai_sea(id)
+	if time < tm.get("seab_t", 0.0): return ""
+	tm.seab_t = time + 4.0
+	var hard := diff == "hard"
+	if time - tm.get("air_seen", -999.0) < 120.0:
+		var fl := D.sub(tm.fac, "flak")
+		if fl != "" and D.BLD.has(fl) and count(id, fl) < (3 if hard else 2) and ok.call(fl) and ai_spot(id, fl, hq) != null: return fl
+	var yard: String = F.get("yard", "")
+	var shore = shore_near(hq)
+	if yard != "" and shore != null and count(id, yard) == 0 and ok.call(yard) and (S.sea >= 0.3 or (D.BLD[yard].field and S.reefs > 0)):
+		if ai_spot(id, yard, hq) != null: return yard
+		# a Vanguard sea structure needs Signal over the water: walk a Mast out to the shore first
+		var pw := tr_t(id, "power")
+		if D.BLD[yard].sea and D.BLD.has(pw) and D.BLD[pw].signal > 0 and not ai_aim.has(id) and count(id, pw) < 10 and ok.call(pw):
+			ai_aim[id] = shore; return pw
+	var rs: String = F.get("ai_reef_b", "")
+	if rs != "" and S.reefs > 0 and count(id, rs) < (2 if hard else 1) and ok.call(rs) and tm.credits >= D.BLD[rs].cost and ai_spot(id, rs, hq) != null: return rs
+	return ""
+
+## The next vehicle-bay pick on the sea: transports for a landing, a reef harvester, warships by how wet the map is.
+func ai_sea_veh(id: int, F: Dictionary, pick: Callable, ok: Callable) -> String:
+	var tm: Dictionary = teams[id]; var S := ai_sea(id); var hard := diff == "hard"
+	if S.island and not ai_soft():
+		var lifts := 0
+		for e in ents:
+			if e.alive and e.team == id and e.kind == "u" and e.d.hold > 0: lifts += 1
+		if lifts < (2 if hard else 1):
+			var l: String = pick.call(F.get("ai_lift", []).filter(func(t): return D.UN[t].cat == "veh"))
+			if l != "": return l
+	var rh: String = F.get("ai_reef_u", "")
+	if rh != "" and S.reefs > 0 and count(id, rh) < (2 if S.reefs > 30 else 1) and ok.call(rh): return rh
+	var ships := _ai_fleet(id).size()
+	var ch: float = S.sea * 0.6 + (0.3 if time - tm.get("stealth_hit", -999.0) < 90.0 else 0.0)
+	if (hard and S.sea > 0.2 and ships < 3) or randf() < ch: return pick.call(F.get("ai_fleet", []))
+	return ""
+
+## The next air-bay pick: fighters once it has seen enemy aircraft, bombers for raids (not on Easy), an air
+## transport when the enemy is over the water.
+func ai_sea_air(id: int, F: Dictionary, pick: Callable) -> String:
+	var tm: Dictionary = teams[id]; var S := ai_sea(id); var hard := diff == "hard"
+	var nb := 0; var nl := 0
+	for e in ents:
+		if not (e.alive and e.team == id and e.kind == "u" and e.d.air): continue
+		if e.d.bomber or e.d.suicide: nb += 1
+		if e.d.hold > 0: nl += 1
+	var a := ""
+	if time - tm.get("air_seen", -999.0) < 120.0 and randf() < 0.6: a = pick.call(F.get("ai_ftr", []))
+	if a == "" and not ai_soft() and nb < (3 if hard else 2) and randf() < 0.5: a = pick.call(F.get("ai_bomb", []))
+	if a == "" and S.island and not ai_soft() and nl == 0: a = pick.call(F.get("ai_lift", []).filter(func(t): return D.UN[t].cat == "air"))
+	return a
+
+## Once a second: watch the sky, guard the base with fighters, send raids, keep the fleet working, land armies.
+func ai_sea_think(tm: Dictionary, hq: Ent, first: float) -> void:
+	var id: int = tm.id; var S := ai_sea(id); var hard := diff == "hard"
+	var mine := ents.filter(func(e): return e.alive and e.team == id and e.kind == "u" and not e.captive and e.abd == null)
+	# enemy aircraft it can see
+	var air_in: Ent = null
+	for e in ents:
+		if not (e.alive and e.kind == "u" and e.d.air and e.team != id and e.team < 2 and not e.d.ship and not e.captive and seen_by(id, e)): continue
+		var near := Vector2(e.x - hq.x, e.y - hq.y).length() < 16 * T
+		if not near:
+			for o in ents:
+				if o.alive and o.team == id and Vector2(o.x - e.x, o.y - e.y).length() < (o.d.sight + 1.0) * T: near = true; break
+		if near:
+			tm.air_seen = time
+			if air_in == null or Vector2(e.x - hq.x, e.y - hq.y).length() < Vector2(air_in.x - hq.x, air_in.y - hq.y).length(): air_in = e
+	var idle := func(e): return e.order == "none" and e.target == null and e.board == null
+	var ftr := mine.filter(func(e): return e.d.aaOnly and idle.call(e))
+	if air_in != null and Vector2(air_in.x - hq.x, air_in.y - hq.y).length() < 18 * T and ftr.size():
+		attack_order(ftr, air_in); ftr = []
+	# raids: bombers on harvesters, power and production, with fighters along on Normal and Hard
+	if not ai_soft() and time > first and time >= tm.get("raid_t", 0.0):
+		var bmb := mine.filter(func(e): return (e.d.bomber or (e.d.suicide and e.d.air)) and idle.call(e))
+		if bmb.size() >= (2 if hard else 1):
+			var tgt = _ai_raid_target(id, hq, bmb[0])
+			if tgt != null:
+				attack_order(bmb, tgt)
+				group_move(ftr, tgt.x, tgt.y, "amove")
+				tm.raid_t = time + (90.0 if hard else 150.0)
+	_ai_fleet_tick(tm, hq, S, first)
+	if S.island and not ai_soft() and time > first: _ai_landing(tm, S)
+
+func _ai_raid_target(id: int, hq: Ent, b: Ent):
+	var best = null; var bs := 1e9
+	for e in ents:
+		if not e.alive or e.team == id or e.team >= 2 or e.captive or not can_hit(b.d, e) or not seen_by(id, e): continue
+		var p := -1
+		if e.kind == "u" and e.d.harv: p = 0
+		elif e.kind == "b" and e.type == "hq": continue   # the Yard is the army's job
+		elif e.kind == "b" and (e.d.dock or e.d.pump > 0 or e.d.grow): p = 1
+		elif e.kind == "b" and (e.d.pwr > 0 or e.d.signal > 0): p = 1   # power, or the Signal a Vanguard base stands in
+		elif e.kind == "b" and e.type in [tr_t(e.team, "factory"), tr_t(e.team, "barracks"), tr_t(e.team, "helipad")]: p = 2
+		if p < 0: continue
+		var aa := 0
+		for o in ents:
+			if o.alive and o.team == e.team and o.d.dmg > 0 and Vector2(o.x - e.x, o.y - e.y).length() < 7 * T and (can_hit(o.d, b) or (o.d.w2 != null and o.d.w2.get("air", false))): aa += 1
+		var s: float = p * 6.0 + aa * 4.0 + Vector2(e.x - hq.x, e.y - hq.y).length() / T * 0.15 + randf() * 2.0
+		if s < bs: bs = s; best = e
+	return best
+
+## Warships: on Hard three stay home as a standing fleet; the rest guard the team's reef or shore, and once three
+## (four on Easy) are idle they sail on the nearest enemy they can reach from the water.
+func _ai_fleet_tick(tm: Dictionary, hq: Ent, S: Dictionary, first: float) -> void:
+	var id: int = tm.id
+	var fl := _ai_fleet(id)
+	if fl.is_empty(): return
+	var idle := fl.filter(func(e): return e.order == "none" and e.target == null)
+	# where the fleet waits: its reef structure or harvester, else the water nearest the base
+	var gp = null
+	for e in ents:
+		if e.alive and e.team == id and ((e.kind == "b" and e.d.sea and (e.d.pump > 0 or e.d.grow)) or (e.kind == "u" and e.d.harv and mob(e) == 1)):
+			gp = Vector2(e.x, e.y); break
+	if gp == null:
+		var w = shore_near(hq)
+		if w != null: gp = Vector2(w.x * T + 16, w.y * T + 16)
+	var keep := 3 if diff == "hard" else 0
+	if time > first and idle.size() >= (4 if ai_soft() else 3) + (keep if fl.size() - idle.size() < keep else 0):
+		var go := idle.slice(0, idle.size() - (keep if fl.size() - idle.size() < keep else 0))
+		var m := mob(go[0]); var rg: float = go[0].d.range
+		var best = null; var bd := 1e9
+		for e in ents:
+			if not e.alive or e.team == id or e.team >= 2 or e.captive or not seen_by(id, e) or not can_hit(go[0].d, e): continue
+			var tx := int(e.x / T); var ty := int(e.y / T)
+			var w = e if (e.kind == "u" and passable(m, tx, ty)) else nearest_walk(tx, ty, tx, ty, m)
+			if w == null: continue
+			var wp: Vector2 = Vector2(w.x, w.y) if w is Ent else Vector2(w.x * T + 16, w.y * T + 16)
+			if wp.distance_to(Vector2(e.x, e.y)) > (rg + 1.0) * T: continue
+			var dd := wp.distance_to(Vector2(go[0].x, go[0].y))
+			if dd < bd: bd = dd; best = wp
+		if best != null:
+			group_move(go, best.x, best.y, "amove"); return
+	if gp != null:
+		var far := idle.filter(func(e): return Vector2(e.x - gp.x, e.y - gp.y).length() > 5 * T)
+		if far.size(): group_move(far, gp.x, gp.y, "amove")
+
+## A landing, when the only way to the enemy is over the water: the idle army on the home shore boards a transport,
+## it sails (or flies) to the beach the enemy guards least, sets them down, and they attack.
+func _ai_landing(tm: Dictionary, S: Dictionary) -> void:
+	var id: int = tm.id; var L = tm.get("land")
+	if L == null:
+		if time < tm.get("land_t", 0.0) or S.goal == null: return
+		var trs := ents.filter(func(e): return e.alive and e.team == id and e.kind == "u" and e.d.hold > 0 and e.pax.is_empty() and e.order == "none" and room(e) == int(e.d.hold))
+		if trs.is_empty(): return
+		var t: Ent = trs[0]
+		var ws := ents.filter(func(e): return e.alive and e.team == id and e.kind == "u" and bulk(e) > 0 and e.order == "none" and e.target == null and e.board == null and not e.d.harv and not e.post and not (mission and e.d.hero) and not _on_comp(S, e))
+		var need := mini(4, int(t.d.hold))
+		var tot := 0
+		for e in ws: tot += bulk(e)
+		if tot < need: return
+		ws.sort_custom(func(a, b): return Vector2(a.x - t.x, a.y - t.y).length() < Vector2(b.x - t.x, b.y - t.y).length())
+		if board_order(ws, t) > 0: tm.land = {"t": t.id, "ph": "load", "at": time, "tries": 0, "pax": []}
+		return
+	var t = by_id.get(L.t)
+	if t == null or not t.alive:
+		tm.land = null; tm.land_t = time + 30.0; return
+	var cd := 40.0 if diff == "hard" else 80.0
+	if L.ph == "load":
+		var coming := false
+		for e in ents:
+			if e.alive and e.board == t: coming = true; break
+		if t.pax.is_empty():
+			if not coming or time - L.at > 60.0: tm.land = null; tm.land_t = time + 10.0
+			return
+		if coming and time - L.at < 45.0: return
+		for e in ents:
+			if e.alive and e.board == t: e.board = null; e.order = "none"; e.path = []
+		L.pax = t.pax.duplicate(); L.ph = "sail"; L.at = time
+		if not _ai_sail(t, S, 0): drop_pax(t); tm.land = null; tm.land_t = time + cd
+		return
+	if t.pax.is_empty():
+		var us: Array = L.pax.map(func(i): return by_id.get(i)).filter(func(e): return e != null and e.alive and e.abd == null)
+		var g: Vector2i = S.goal
+		group_move(us, g.x * T + 16, g.y * T + 16, "amove")
+		tm.land = null; tm.land_t = time + cd
+	elif t.order != "unload" or time - L.at > 150.0:
+		L.tries += 1; L.at = time
+		if L.tries > 3 or not _ai_sail(t, S, L.tries):
+			drop_pax(t); tm.land = null; tm.land_t = time + cd
+
+func _on_comp(S: Dictionary, e: Ent) -> bool:
+	var c: PackedByteArray = S.comp
+	var i := int(e.y / T) * MW + int(e.x / T)
+	return c.size() == MW * MH and i >= 0 and i < c.size() and c[i] == 1
+
+## Sends a loaded transport to the enemy shore: the beach with the fewest enemy guns near it that it can reach,
+## nearer the goal breaking ties; `skip` passes over the best few after a failed try. False when there is none.
+func _ai_sail(t: Ent, S: Dictionary, skip: int) -> bool:
+	var c: PackedByteArray = S.comp
+	if c.size() != MW * MH or S.goal == null: return false
+	var m := mob(t); var g: Vector2i = S.goal
+	var guns: Array = ents.filter(func(e): return e.alive and e.team != t.team and e.team < 2 and e.d.dmg > 0 and not e.captive and seen_by(t.team, e))
+	var cands: Array = []
+	for y in range(1, MH - 1):
+		for x in range(1, MW - 1):
+			var i := y * MW + x
+			if not c[i] or not walk(x, y): continue
+			var coast: bool = t.d.air
+			if not coast:
+				for dv in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+					if passable(m, x + dv.x, y + dv.y) and not walk(x + dv.x, y + dv.y): coast = true; break
+			if not coast: continue
+			var thr := 0
+			for e in guns:
+				if Vector2(e.x / T - x, e.y / T - y).length() < maxf(7.0, e.d.range + 2.0): thr += 1
+			cands.append([thr * 10.0 + Vector2(x - g.x, y - g.y).length() * 0.3 + randf() * 2.0, Vector2i(x, y)])
+	cands.sort_custom(func(a, b): return a[0] < b[0])
+	var tried := 0; var looked := 0
+	for cd in cands:
+		var b: Vector2i = cd[1]
+		if not t.d.air:
+			looked += 1
+			if looked > 16: break
+			var p := find_path(int(t.x / T), int(t.y / T), b.x, b.y, m)
+			if p.is_empty() or Vector2(p[-1]).distance_to(Vector2(b)) > D.DROP_R: continue
+		tried += 1
+		if tried <= skip: continue
+		return unload_order([t], b.x * T + 16.0, b.y * T + 16.0) > 0
+	return false
+
+## The live reef tile (aurite under water) nearest the AI's HQ, or null.
+func reef_near(hq: Ent):
+	var best = null; var bd := 1e9
+	for i in MW * MH:
+		if ore[i] <= 0 or terr[i] != D.WATER: continue
+		var dd := Vector2(i % MW - hq.tx, i / MW - hq.ty).length_squared()
+		if dd < bd: bd = dd; best = Vector2i(i % MW, i / MW)
+	return best
 
 ## The water tile nearest the AI's HQ, or null on a dry map (no dice, so it doesn't shift the game's random rolls).
 func shore_near(hq: Ent):
@@ -3260,8 +3578,13 @@ func ai_spot(id: int, type: String, hq: Ent, home := false):
 		var f: float = clamp(0.3 + 0.12 * count(id, type), 0.3, 0.6)
 		fwd = Vector2(lerp(hq.x, en.x, f) / T, lerp(hq.y, en.y, f) / T)
 		cx = int(fwd.x); cy = int(fwd.y)
-	if d.shore:
-		# a shipyard goes out to the nearest bank, however far from the base that is
+	if d.sea and d.field:
+		# a Reef Garden goes out to the nearest reef
+		var w = reef_near(hq)
+		if w == null: return null
+		cx = w.x; cy = w.y
+	elif d.shore or d.sea:
+		# a shipyard or a sea structure goes out to the nearest bank, however far from the base that is
 		var w = shore_near(hq)
 		if w == null: return null
 		cx = w.x; cy = w.y

@@ -649,3 +649,18 @@ Rule changes from the memo, all tuned in `scripts/data.gd` (`COLONY`, `SURPLUS`,
   `plan_tunnel` also takes a tunnel when there is no way on foot (water), so Burrows link islands. Shrike Flock
   (`aaOnly`, pack 3) and Bloat (air `suicide` with `shards`: bursts into a crystal field) grow at a Bloom Garden.
   Stealth bombers show as ghosts to their owner like cloaked units.
+- Phase 5, the AI on the sea and in the air (`sim.gd`, "naval and air AI"): on only in skirmish and in a mission with
+  `aiSea: true` (`sea_ai(M)`), so campaign missions play as before until phase 7 retunes them. `ai_sea(id)` reads the
+  map once a minute: `island` (the AI's Yard is not on the ground that floods from the enemy goal, `comp`), `sea`
+  0..1 (water on the line between the bases, reefs) and `reefs`. `ai_sea_build` adds anti-air once it saw enemy
+  aircraft (`tm.air_seen`), the faction's `yard` on a wet map (Vanguard walks a Signal Mast to the shore first) and
+  its `ai_reef_b` (rig, Reef Garden) on a reef; `ai_sea_veh` picks transports (`ai_lift`) for island fights, the
+  Pact's Dredger (`ai_reef_u`) and warships (`ai_fleet`) by how wet the map is (more after a ship was lost to a
+  cloaked or sea-floor attacker, `tm.stealth_hit`); `ai_sea_air` picks fighters (`ai_ftr`) after seeing aircraft,
+  bombers (`ai_bomb`) and an air transport. `ai_sea_think` guards the base with fighters, raids harvesters, power
+  and production with bombers (`_ai_raid_target`, fighters escort; every 150 s, 90 s on Hard), runs the fleet
+  (`_ai_fleet_tick`: Hard keeps three home, groups of three sail on the nearest enemy in reach of the water) and
+  lands armies (`_ai_landing`: board, `_ai_sail` to the reachable beach with the fewest seen guns, unload, attack).
+  Easy and Recruit (`ai_soft()`) never land or raid. Transports, bombers, fighters and ships stay out of the waves
+  (`ai_special`); on an island map the waves are only aircraft, hovercraft and units already ashore. Tests:
+  `_naval_ai` (island lab `_isle_mission`); AI duels on it: `AF_ONLY=duel AF_MAP=isle`.

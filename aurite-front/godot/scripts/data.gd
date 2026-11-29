@@ -227,18 +227,21 @@ const FACS := {
 	"vanguard": {"name": "Vanguard", "lv": "buggy", "mt": "tank", "ht": "railtank", "air": "skyhawk", "inf": "ranger", "def": "bastion", "sw": "skyfall", "cap_bld": "sigmast",
 		"ai_inf": ["rifle", "rifle", "lancer", "lancer", "k9", "jump", "ranger", "medic"], "ai_veh": ["buggy", "tank", "tank", "tank", "railtank", "railtank", "walker", "pk_strike"],
 		"ai_air": ["skyhawk", "skyhawk", "hornets", "spotter"], "ai_sea": ["hydrofoil"],
+		"ai_fleet": ["hydrofoil", "hydrofoil", "aegis"], "ai_lift": ["manta", "kite"], "ai_bomb": ["talon"], "ai_ftr": ["lance"], "yard": "seapad", "ai_reef_b": "rig",
 		"sub": {"power": "sigmast", "refinery": "drill", "factory": "lz", "helipad": "lz", "comms": "", "repair": "", "tech": "uplink", "turret": "sentry", "flak": "pdl",
 			"harv": "", "arty": "railtank", "bulwark": "railtank", "wasp": "hornets"}},
 	"ashen": {"name": "Ashen Pact", "cap_bld": "hearth",
 		"ai_order": ["power", "refinery", "barracks", "refinery", "factory", "turret", "NAVAL", "flak", "power", "DEF", "turret", "helipad", "power", "tech", "DEF", "power", "flak", "SW", "power", "DEF", "turret", "power"], "lv": "raider", "mt": "scorpion", "ht": "arcc", "air": "gyro", "inf": "pyro", "def": "pylon", "sw": "rift",
 		"ai_inf": ["militia", "militia", "brute", "brute", "grenadier", "pyro", "boars"], "ai_veh": ["raider", "scorpion", "scorpion", "scorpion", "anvilf", "anvila", "scorpion", "howler", "arcc", "arcc", "jugg", "kettle"],
 		"ai_air": ["gyro", "gyro", "zeppelin"], "naval": "slipway", "ai_sea": ["ironclad", "ironclad", "flakb"],
+		"ai_fleet": ["ironclad", "ironclad", "flakb", "dread"], "ai_lift": ["barge", "hauler"], "ai_bomb": ["zeppelin"], "ai_ftr": [], "yard": "slipway", "ai_reef_u": "dredger",
 		"sub": {"rifle": "militia", "lancer": "grenadier", "medic": "", "engineer": "scrapper", "arty": "howler", "harv": "crawler", "refinery": "smelter",
 			"power": "kiln", "barracks": "muster", "factory": "workshop", "helipad": "mast", "comms": "", "repair": "", "tech": "works", "turret": "hammer",
 			"wasp": "gyro"}},
 	"choir": {"name": "Hollow Choir", "lv": "skitter", "mt": "mantis", "ht": "geode", "air": "moth", "inf": "sapper", "def": "spire", "sw": "chorus", "tun": "burrow", "hero": "cantor",
 		"ai_order": ["garden", "garden", "spire", "TUN", "spire", "TUN", "garden", "spire", "SW", "garden", "spire", "TUN", "spire"],
 		"ai_inf": ["thrall", "thrall", "sapper", "sapper", "keener", "keener"], "ai_veh": ["skitter", "mantis", "mantis", "mantis", "geode", "geode", "carillon"], "ai_air": ["moth"], "ai_sea": ["undertow"],
+		"ai_fleet": ["undertow", "undertow", "leviathan"], "ai_lift": ["leviathan"], "ai_bomb": ["bloat"], "ai_ftr": ["shrike"], "yard": "reefg", "ai_reef_b": "reefg",
 		"sub": {"refinery": "garden", "power": "", "barracks": "garden", "factory": "garden", "helipad": "garden", "comms": "", "repair": "", "tech": "", "turret": "spire", "flak": "spire",
 			"wall": "thorn", "rifle": "thrall", "lancer": "keener", "medic": "", "engineer": "", "arty": "geode", "harv": "", "wasp": "moth"}},
 }
@@ -452,7 +455,7 @@ func _init() -> void:
 func norm_mission(m: Dictionary, camp_id: String, fac: String, i: int) -> void:
 	m.idx = i; m.camp = camp_id; m.fac = fac
 	if not m.has("mood"): m.mood = Campaign.mood(camp_id, i)
-	for kv in [["aiBuild", true], ["aiProd", true], ["aiFirst", -1], ["waves", null], ["swCh", 0.0], ["tech", null], ["aiTech", null], ["phq", true],
+	for kv in [["aiBuild", true], ["aiProd", true], ["aiSea", false], ["aiFirst", -1], ["waves", null], ["swCh", 0.0], ["tech", null], ["aiTech", null], ["phq", true],
 			["pbase", []], ["punits", []], ["pheroes", []], ["ehq", "hq"], ["ebase", []], ["eunits", []], ["eheroes", []], ["posts", []], ["captives", []],
 			["events", []], ["efac", ""], ["keep", []], ["limit", 0.0], ["credits", [3000, 3000]], ["diff", "normal"], ["heroes", []], ["theatre", ""], ["pvip", []]]:
 		if not m.has(kv[0]): m[kv[0]] = kv[1]
