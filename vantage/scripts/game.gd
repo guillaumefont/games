@@ -2310,6 +2310,23 @@ func update_chunks() -> void:
 				var aoi := Models.instance(Models.ao_mesh, Models.ao_mat())
 				aoi.name = "ao"
 				mi.add_child(aoi)
+			if Models.cast_mesh:
+				# scenery shadows: the flattened scenery white in the mask, the scenery itself black
+				var ci := MeshInstance3D.new()
+				ci.mesh = Models.cast_mesh
+				ci.material_override = Models.shadow_mat()
+				ci.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				ci.layers = SHADOW_LAYER
+				ci.name = "cast"
+				mi.add_child(ci)
+				var oc := MeshInstance3D.new()
+				oc.mesh = mi.mesh
+				oc.set_surface_override_material(0, Models.mask_black())
+				oc.set_surface_override_material(1, Models.mask_skip())
+				oc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				oc.layers = SHADOW_LAYER
+				oc.name = "cast_block"
+				mi.add_child(oc)
 			# the city's fires and smoke, or the land's moving set pieces (falls, lava, eruptions...),
 			# animated in their shaders
 			var fx := City.fx_mesh() if Models.theme == "city" else Relief.fx_mesh(noise)

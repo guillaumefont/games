@@ -1704,11 +1704,10 @@ static func ground_chunk(noise: FastNoiseLite, z0: float, size: Vector2, cell: f
 		for i in gc.size():
 			gc[i] = City.calm(gc[i]) if gv[i].y > water_y else gc[i].lerp(City.calm(gc[i]), 0.55)
 	var mesh := b.commit() if b.n > 0 else ArrayMesh.new()
-	ao_mesh = ao_blobs(b.take_spots(), ground_h)
-	if theme == "city":
-		# the towers' contact patches smeared dark haze over the sunken streets (Guillaume,
-		# 2026-11-27: "dirty"); the baked street shadows and wall occlusion ground them instead
-		ao_mesh = null
+	# the scenery casts its own outline (through the shadow mask), not a stretched oval (Guillaume,
+	# 2026-11-29: "why blobs?"); the city's towers shade its streets their own way
+	ao_mesh = null
+	cast_mesh = scenery_cast(mesh, grid_h) if theme != "city" and b.n > 0 else null
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = gv
@@ -1717,6 +1716,65 @@ static func ground_chunk(noise: FastNoiseLite, z0: float, size: Vector2, cell: f
 	arr[Mesh.ARRAY_TEX_UV2] = gm
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	return mesh
+
+
+## How much longer the scenery's shadows reach than the sun alone would cast them (a lower sun for
+## the scenery: short props otherwise cast stubs; Guillaume picked "Real shapes, longer", 2026-11-29).
+const SCEN_LEAN := 1.6
+## The last `ground_chunk`'s scenery flattened along the sun onto the ground (white, for the
+## shadow mask), for `Game.update_chunks` to hang under it.
+static var cast_mesh: Mesh
+
+
+## Every vertex of the chunk's scenery slid down along the sun until it meets the ground (`gh`),
+## a hair above it: the scenery's own shape lying on the land, for the shadow mask.
+static func scenery_cast(m: ArrayMesh, gh: Callable) -> ArrayMesh:
+	var arr := m.surface_get_arrays(0)
+	var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var out := PackedVector3Array()
+	out.resize(vs.size())
+	var memo := {}
+	for i in vs.size():
+		var p := vs[i]
+		var key := Vector3i(roundi(p.x * 10.0), roundi(p.y * 10.0), roundi(p.z * 10.0))
+		if memo.has(key):
+			out[i] = memo[key]
+			continue
+		# one step along the sun: how high the vertex stands over the ground below it, then the ground
+		# where its shadow lands
+		var d := maxf(p.y - float(gh.call(p.x, p.z)), 0.0) * SCEN_LEAN
+		var x := p.x + d * sun_slide.x
+		var z := p.z + d * sun_slide.y
+		var q := Vector3(x, float(gh.call(x, z)) + 0.1, z)
+		memo[key] = q
+		out[i] = q
+	var a := []
+	a.resize(Mesh.ARRAY_MAX)
+	a[Mesh.ARRAY_VERTEX] = out
+	var r := ArrayMesh.new()
+	r.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	return r
+
+
+## The shadow mask's occluders: scenery drawn black, so a shadow never shows on the thing casting
+## it (or anything else standing in front of it); the ground surface is skipped.
+static func mask_black() -> StandardMaterial3D:
+	if not _cache.has("mask_black"):
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_color = Color.BLACK
+		_cache["mask_black"] = m
+	return _cache["mask_black"]
+
+
+static func mask_skip() -> ShaderMaterial:
+	if not _cache.has("mask_skip"):
+		var sh := Shader.new()
+		sh.code = "shader_type spatial;\nrender_mode unshaded, skip_vertex_transform;\nvoid vertex() { POSITION = vec4(2.0, 2.0, 2.0, 1.0); }\nvoid fragment() { ALBEDO = vec3(0.0); }\n"
+		var m := ShaderMaterial.new()
+		m.shader = sh
+		_cache["mask_skip"] = m
+	return _cache["mask_skip"]
 
 
 ## The last `ground_chunk`'s contact shadows (`ao_blobs`), for `Game.update_chunks` to hang under it.
