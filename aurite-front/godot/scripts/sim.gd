@@ -3573,7 +3573,7 @@ func _ai_raid_target(id: int, hq: Ent, b: Ent, scouted := false):
 		if p < 0: continue
 		var aa := 0
 		for o in ents:
-			if o.alive and o.team == e.team and o.d.dmg > 0 and Vector2(o.x - e.x, o.y - e.y).length() < 7 * T and (can_hit(o.d, b) or (o.d.w2 != null and o.d.w2.get("air", false))): aa += 1
+			if o.alive and o.team == e.team and o.d.dmg > 0 and Vector2(o.x - e.x, o.y - e.y).length() < 7 * T and (can_hit(o.d, b) or (o.d.get("w2") != null and o.d.w2.get("air", false))): aa += 1
 		var s: float = p * 6.0 + aa * 4.0 + Vector2(e.x - hq.x, e.y - hq.y).length() / T * 0.15 + randf() * 2.0
 		if s < bs: bs = s; best = e
 	return best
