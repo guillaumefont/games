@@ -261,6 +261,17 @@ const HUM := {"pod": 15.0, "hold": 3, "heal": 0.02, "haste": 1.15, "cut": 6.0, "
 const AEGIS := {"regen": 0.10, "rest": 6.0, "arc": 2.0, "beacon": 30.0, "hold": 5.0, "back": 0.4, "prefab": 8.0, "mark": 1.25, "lost": 0.5}
 const WRECK := {"start": 0.6, "decay": 0.006, "revive": 0.3, "revive_t": 12.0, "strip_t": 8.0, "strip": 0.4, "fix": 25.0}
 const FIELD := {"tick": 2.0, "rest": 30.0, "ore": 0.02, "vit": 0.2}
+## Sea and air (naval and air plan, 2026-11-29). Shallows: land units wade at SHALLOW_SPD (pathing weighs them SHALLOW_COST).
+## Reefs (aurite on the sea floor): start richer (MapGen "reefs": rich) and rest less / regrow more than land fields.
+const SHALLOW_SPD := 0.5
+const SHALLOW_COST := 2.2
+const REEF := {"rich": 1.5, "rest": 0.6, "grow": 1.5}
+## Transports: room a passenger takes (d.bulk overrides): infantry 1, anything else 4.
+const BULK := {"inf": 1, "veh": 4}
+const DROP_R := 2.5    # a transport sets its passengers down on ground at most this many tiles away
+const BOMB_RUN := 4.0  # a bomber flies on this many tiles past its target before it comes round
+const SEA_Y := -0.3     # height a sea structure's base stands at (the water surface is at -0.24)
+const GUARD_R := 9.0   # a fighter (aaOnly) left alone goes after aircraft this many tiles around it
 ## The faction's own version of a shared type: the Choir has gardens for refineries, thralls for riflemen.
 ## "" when the faction has none.
 static func sub(fac: String, t: String) -> String:
@@ -376,7 +387,7 @@ func _init() -> void:
 	for k in BLD:
 		var d: Dictionary = BLD[k]
 		d.type = k
-		for kv in [["fac", ""], ["weapon", ""], ["dmg", 0], ["range", 0.0], ["rof", 1.0], ["antiAir", false], ["needPower", false], ["sw", false], ["charge", 0.0], ["kit", 0], ["splash", 0.0], ["minr", 0.0], ["air", false], ["heal", 0], ["eng", false], ["harv", false], ["turret", false], ["armor", "bld"], ["no", []], ["grow", false], ["tun", false], ["lim", 0], ["capAdd", 0], ["drain", 0.0], ["shore", false], ["yard", false], ["burn", 0.0], ["muster", 0], ["dock", false], ["door", false], ["signal", 0.0], ["pump", 0], ["onore", false], ["pad", false], ["dome", 0.0], ["sh", 0], ["hum", 0.0], ["rate", 0.0], ["field", false], ["thorn", 0.0], ["retired", false]]:
+		for kv in [["fac", ""], ["weapon", ""], ["dmg", 0], ["range", 0.0], ["rof", 1.0], ["antiAir", false], ["needPower", false], ["sw", false], ["charge", 0.0], ["kit", 0], ["splash", 0.0], ["minr", 0.0], ["air", false], ["heal", 0], ["eng", false], ["harv", false], ["turret", false], ["armor", "bld"], ["no", []], ["grow", false], ["tun", false], ["lim", 0], ["capAdd", 0], ["drain", 0.0], ["shore", false], ["yard", false], ["burn", 0.0], ["muster", 0], ["dock", false], ["door", false], ["signal", 0.0], ["pump", 0], ["onore", false], ["pad", false], ["dome", 0.0], ["sh", 0], ["hum", 0.0], ["rate", 0.0], ["field", false], ["thorn", 0.0], ["retired", false], ["sea", false]]:
 			if not d.has(kv[0]): d[kv[0]] = kv[1]
 	for k in UPG:
 		var u: Dictionary = UPG[k]; var b: Dictionary = BLD[k].duplicate(true)
@@ -402,7 +413,7 @@ func _init() -> void:
 	for k in UN:
 		var d: Dictionary = UN[k]
 		d.type = k
-		for kv in [["fac", ""], ["weapon", ""], ["dmg", 0], ["range", 0.0], ["rof", 1.0], ["air", false], ["turret", false], ["heal", 0], ["eng", false], ["harv", false], ["minr", 0.0], ["splash", 0.0], ["antiAir", false], ["hero", false], ["no", []], ["burrow", false], ["lim", 0], ["aura", 0.0], ["drain", 0.0], ["mob", 0], ["from", ""], ["tough", 0.0], ["pack", 1], ["charge", 0.0], ["ram", 0.0], ["bldOnly", false], ["salvo", 1], ["w2", null], ["scrap", false], ["kit", ""], ["retired", false], ["sh", 0], ["cloak", 0.0], ["jump", 0.0], ["detect", 0.0], ["pierce", false], ["mark", 0.0], ["cargo", []], ["ship", false], ["hum", 0.0], ["mut", {}], ["cry", 0.0], ["suicide", false], ["wither", 0.0], ["fuse", ""], ["free", false], ["root", false]]:
+		for kv in [["fac", ""], ["weapon", ""], ["dmg", 0], ["range", 0.0], ["rof", 1.0], ["air", false], ["turret", false], ["heal", 0], ["eng", false], ["harv", false], ["minr", 0.0], ["splash", 0.0], ["antiAir", false], ["hero", false], ["no", []], ["burrow", false], ["lim", 0], ["aura", 0.0], ["drain", 0.0], ["mob", 0], ["from", ""], ["tough", 0.0], ["pack", 1], ["charge", 0.0], ["ram", 0.0], ["bldOnly", false], ["salvo", 1], ["w2", null], ["scrap", false], ["kit", ""], ["retired", false], ["sh", 0], ["cloak", 0.0], ["jump", 0.0], ["detect", 0.0], ["pierce", false], ["mark", 0.0], ["cargo", []], ["ship", false], ["hum", 0.0], ["mut", {}], ["cry", 0.0], ["suicide", false], ["wither", 0.0], ["fuse", ""], ["free", false], ["root", false], ["deep", false], ["hold", 0], ["bulk", 0], ["bomber", false], ["aaOnly", false]]:
 			if not d.has(kv[0]): d[kv[0]] = kv[1]
 		if not d.has("capCost"): d.capCost = CAP_COST.get(d.cat, 1)
 	CAMPAIGNS = Campaign.all()

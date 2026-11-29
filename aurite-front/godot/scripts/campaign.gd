@@ -831,4 +831,14 @@ static func labs() -> Dictionary:
 		 "goals": [
 			{"k": "any", "label": "Reach the pass or break the camp", "of": [{"id": "pass", "k": "reach", "at": [50, 24], "r": 2.5}, {"id": "camp", "k": "kill", "tag": "camp"}]},
 			{"k": "flag", "tag": "clear", "label": "Clear the camp"}]},
+		## "sea": the naval and air groundwork. A wide bay with a coastal shelf you can wade, a sandbank, an island held
+		## by a post (only a transport gets there: "keepSea"), and two aurite reefs on the sea floor.
+		"sea": {"title": "Sea lab", "tag": "Shallows, reefs, transports", "seed": 9103, "diff": "easy", "credits": [4000, 0],
+		 "map": {"size": [80, 48], "theme": "temperate", "p0": [8, 24], "e0": null, "rock": 0.9, "keepSea": true,
+			"lakes": [[52, 24, 21]], "isles": [[60, 24, 6]], "shelf": 1.5, "shallows": [[38, 41, 3]],
+			"reefs": [[42, 12, 2.5], [46, 35, 2.5]], "ore": [[14, 32, 3]]},
+		 "phq": false, "tech": [], "aiTech": [], "aiBuild": false, "aiProd": false, "ehq": "",
+		 "punits": [["rifle", 6], ["tank", 2]],
+		 "posts": [{"at": [60, 24], "u": [["rifle", 2]], "tag": "isle"}],
+		 "goals": [{"k": "kill", "tag": "isle", "label": "island garrison"}]},
 	}
