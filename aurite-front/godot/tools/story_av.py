@@ -18,7 +18,7 @@ Setup (once, outside the repo; CPU is enough, a portrait takes about two minutes
   curl -LO https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin
 Run from godot/:
   python3 tools/story_av.py parse
-  python3 tools/story_av.py voice --model <dir with the two Kokoro files> [--only I-1,II-3] [--who roe,quill]
+  python3 tools/story_av.py voice --model <dir with the two Kokoro files> [--only I-1,II-3] [--who roe,quill] [--missing]
   python3 tools/story_av.py portrait --yunet <face_detection_yunet_2023mar.onnx from OpenCV Zoo> [--who roe] [--keep]
 """
 import argparse, json, os, re, subprocess, tempfile
@@ -167,6 +167,7 @@ def voice(a):
             for s in e["segs"]:
                 for ln in s["lines"]:
                     if who and ln["who"] not in who: continue
+                    if a.missing and os.path.exists(os.path.join(out_dir, ln["key"] + ".ogg")): continue
                     v, speed, chain, _ = SPEAKERS[ln["who"]]
                     audio, sr = k.create(ln["say"].replace("...", ","), voice=v, speed=speed,
                                          lang="en-us" if v[0] == "a" else "en-gb")
@@ -256,6 +257,7 @@ if __name__ == "__main__":
     ap.add_argument("--model", default="")
     ap.add_argument("--only", default="")
     ap.add_argument("--who", default="")
+    ap.add_argument("--missing", action="store_true", help="voice: only lines with no .ogg yet (new lines added to an episode)")
     ap.add_argument("--keep", action="store_true", help="portrait: keep existing images, redo only the blink frames")
     ap.add_argument("--yunet", default="face_detection_yunet_2023mar.onnx", help="OpenCV Zoo face detector (portrait)")
     a = ap.parse_args()

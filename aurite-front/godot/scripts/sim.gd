@@ -3352,7 +3352,7 @@ func ai_think(tm: Dictionary) -> void:
 				u.order = "amove"; set_path(u, int(intr.x / T), int(intr.y / T))
 		return
 	# over the water the waves are only what can get there: aircraft, hovercraft and whoever already landed
-	if seai and S.island and not ai_soft(): idle = idle.filter(func(u): return u.d.air or mob(u) == 2 or _on_comp(S, u))
+	if seai and S.island and ai_lands(): idle = idle.filter(func(u): return u.d.air or mob(u) == 2 or _on_comp(S, u))
 	if time > first and idle.size() >= tm.wave:
 		var tgt: Ent = null; var bd := 1e9
 		for e in ents:
@@ -3375,10 +3375,24 @@ func _ai_upgrade(tm: Dictionary, type: String, spare: float) -> bool:
 	return false
 
 # ---------------- naval and air AI (naval and air plan, phase 5) ----------------
-## The enemy plays the sea and the sky in skirmish, and in a mission that sets "aiSea" (campaign missions keep
-## today's behaviour until they are retuned).
+## The enemy plays the sea and the sky in skirmish, and in a mission that sets "aiSea": "air" (fighters, bombers and
+## raids only) or true / "full" (also yards, reef structures, a fleet and landings; in a campaign mission, landings
+## only on Hard).
 func sea_ai(M) -> bool:
-	return (not M) or M.get("aiSea", false)
+	if not M: return true
+	var v = M.get("aiSea", false)
+	if v is bool: return v
+	return v == "air" or v == "full"
+
+func sea_full(M) -> bool:
+	if not M: return true
+	var v = M.get("aiSea", false)
+	if v is bool: return v
+	return v == "full"
+
+## Landings: skirmish (and test labs) on Normal and Hard; campaign episodes only when the player picked Hard.
+func ai_lands() -> bool:
+	return not ai_soft() and sea_full(mission) and (not mission or not mission.get("ep", "") or lvl == "hard")
 
 ## Easy (and Recruit): no landings and no raids.
 func ai_soft() -> bool:
@@ -3461,6 +3475,7 @@ func ai_sea_build(id: int, F: Dictionary, hq: Ent, ok: Callable) -> String:
 	if time - tm.get("air_seen", -999.0) < 120.0:
 		var fl := D.sub(tm.fac, "flak")
 		if fl != "" and D.BLD.has(fl) and count(id, fl) < (3 if hard else 2) and ok.call(fl) and ai_spot(id, fl, hq) != null: return fl
+	if not sea_full(mission): return ""
 	var yard: String = F.get("yard", "")
 	var shore = shore_near(hq)
 	if yard != "" and shore != null and count(id, yard) == 0 and ok.call(yard) and (S.sea >= 0.3 or (S.reefs > 0 and (D.BLD[yard].field or F.get("ai_reef_b", "") != ""))):
@@ -3484,7 +3499,8 @@ func ai_sea_build(id: int, F: Dictionary, hq: Ent, ok: Callable) -> String:
 ## The next vehicle-bay pick on the sea: transports for a landing, a reef harvester, warships by how wet the map is.
 func ai_sea_veh(id: int, F: Dictionary, pick: Callable, ok: Callable) -> String:
 	var tm: Dictionary = teams[id]; var S := ai_sea(id); var hard := diff == "hard"
-	if S.island and not ai_soft():
+	if not sea_full(mission): return ""
+	if S.island and ai_lands():
 		var lifts := 0
 		for e in ents:
 			if e.alive and e.team == id and e.kind == "u" and e.d.hold > 0: lifts += 1
@@ -3510,7 +3526,7 @@ func ai_sea_air(id: int, F: Dictionary, pick: Callable) -> String:
 	var a := ""
 	if time - tm.get("air_seen", -999.0) < 120.0 and randf() < 0.6: a = pick.call(F.get("ai_ftr", []))
 	if a == "" and not ai_soft() and nb < (3 if hard else 2) and randf() < 0.5: a = pick.call(F.get("ai_bomb", []))
-	if a == "" and S.island and not ai_soft() and nl == 0: a = pick.call(F.get("ai_lift", []).filter(func(t): return D.UN[t].cat == "air"))
+	if a == "" and S.island and ai_lands() and nl == 0: a = pick.call(F.get("ai_lift", []).filter(func(t): return D.UN[t].cat == "air"))
 	return a
 
 ## Once a second: watch the sky, guard the base with fighters, send raids, keep the fleet working, land armies.
@@ -3541,13 +3557,13 @@ func ai_sea_think(tm: Dictionary, hq: Ent, first: float) -> void:
 				attack_order(bmb, tgt)
 				group_move(ftr, tgt.x, tgt.y, "amove")
 				tm.raid_t = time + (90.0 if hard else 150.0)
-	_ai_fleet_tick(tm, hq, S, first)
-	if S.island and not ai_soft() and time > first: _ai_landing(tm, S)
+	if sea_full(mission): _ai_fleet_tick(tm, hq, S, first)
+	if S.island and ai_lands() and time > first: _ai_landing(tm, S)
 
-func _ai_raid_target(id: int, hq: Ent, b: Ent):
+func _ai_raid_target(id: int, hq: Ent, b: Ent, scouted := false):
 	var best = null; var bs := 1e9
 	for e in ents:
-		if not e.alive or e.team == id or e.team >= 2 or e.captive or not can_hit(b.d, e) or not seen_by(id, e): continue
+		if not e.alive or e.team == id or e.team >= 2 or e.captive or not can_hit(b.d, e) or not (scouted or seen_by(id, e)): continue
 		var p := -1
 		if e.kind == "u" and e.d.harv: p = 0
 		elif e.kind == "b" and e.type == "hq": continue   # the Yard is the army's job
@@ -3849,6 +3865,12 @@ func send_group(us: Array, go) -> void:
 			"hero": tgt = _nearest(0, from, func(e): return e.kind == "u" and e.d.hero)
 			"comms": tgt = _nearest(0, from, func(e): return e.type == "comms")
 			"mast": tgt = _nearest(0, from, func(e): return e.type == "sigmast")
+			"raid":   # an air raid: harvesters, power and production, the least guarded first (as the AI's bombers)
+				var r = _ai_raid_target(us[0].team, find_hq(us[0].team) if find_hq(us[0].team) != null else us[0], us[0], true)   # a scripted raid was scouted
+				if r != null:
+					attack_order(us.filter(func(u): return u.d.dmg > 0 and can_hit(u.d, r)), r)
+					group_move(us.filter(func(u): return not (u.d.dmg > 0 and can_hit(u.d, r))), r.x, r.y, "amove")
+					return
 			"none": return
 	var dest: Vector2
 	if go is Array: dest = Vector2(go[0] * T + 16, go[1] * T + 16)
@@ -4063,7 +4085,9 @@ var checkpoint := {}           # the last act break saved (snapshot()); restore_
 ## {"flag": name} · {"region": id} (open) · {"spare": n} (the player's spare power) · {"mined": n} (aurite the player
 ## has mined) · {"dry": true} (one of the player's Deep Drills has pumped its field dry) · {"dorm": true} (one of the
 ## player's Gardens sleeps: its field is gone) · {"flag": "fell_<type>"} is set when a player building of that type
-## falls · {"all": [..]} · {"any": [..]} · {"not": cond}.
+## falls · {"watched": tag, "r"?} (an awake enemy with that tag sees a player unit, by the height rule: a watch post on
+## a rim sees the canyon floor, guards on the floor never see the rim) · {"lvl": "hard" | [levels]} (the campaign
+## difficulty picked on the briefing) · {"all": [..]} · {"any": [..]} · {"not": cond}.
 ## Actions (act): {"say", "who"?} · {"spawn": [groups]} · {"unlock": region id} · {"terrain": patch name in
 ## mission.patches, or a patch} · {"wake": tag, "to": "guard" | "hunt"} · {"ai": {"aiBuild"?, "aiProd"?}} ·
 ## {"credits": n} · {"tech": [types]} · {"wreck": [[type, x, y], ...]} · {"flag": name} · {"scene": cutscene id} · {"checkpoint": act name} ·
@@ -4102,6 +4126,8 @@ func cond(c: Dictionary) -> bool:
 	if c.has("dead"): return not ents.any(func(e): return e.alive and e.tag == c.dead)
 	if c.has("seen"): return ents.any(func(e): return e.alive and e.tag == c.seen and visible_to_player(e))
 	if c.has("spotted"): return spotted(c.spotted, c.get("r", 3.0))
+	if c.has("watched"): return watched(c.watched, c.get("r", 0.0))
+	if c.has("lvl"): return c.lvl.has(lvl) if c.lvl is Array else lvl == c.lvl
 	if c.has("spare"): return spare_power(0) >= c.spare
 	if c.has("mined"): return stats.mined >= c.mined
 	if c.has("dry"): return ents.any(func(e): return e.alive and e.team == 0 and e.kind == "b" and e.dry)
@@ -4166,6 +4192,23 @@ func walk_patrols() -> void:
 		var p: Array = e.pat[e.pat_i % e.pat.size()]
 		if Vector2(e.x, e.y).distance_to(Vector2(p[0] * T + 16, p[1] * T + 16)) < T * 1.2: e.pat_i += 1; p = e.pat[e.pat_i % e.pat.size()]
 		e.order = "move"; e.guard = Vector2(p[0] * T + 16, p[1] * T + 16); set_path(e, p[0], p[1])
+
+## A player unit seen by an awake enemy with this tag, within r tiles (its own sight when r is 0), by the height
+## rule: it sees its own level and below, aircraft see everything. Burrowed, cloaked and boarded units are not seen.
+func watched(tag: String, r: float) -> bool:
+	for e in ents:
+		if not e.alive or e.team == 0 or e.tag != tag or e.wake == 0: continue
+		var rr: float = r if r > 0.0 else (e.d.sight if e.kind == "u" else e.d.sight + e.w / 2.0)
+		for u in ents:
+			if u.alive and u.team == 0 and u.kind == "u" and not u.captive and u.abd == null and not hid(u) and sees(e, u, rr): return true
+	return false
+
+## Whether viewer e sees unit u within r tiles, by the height rule (sight_of below the highest ground).
+func sees(e: Ent, u: Ent, r: float) -> bool:
+	if Vector2(u.x - e.x, u.y - e.y).length() > r * T: return false
+	var lv := lvl_of(e)
+	if hl_max == hl_min or lv >= hl_max: return true
+	return sight_of(e, r, lv).has(t_idx(u))
 
 ## A player unit standing in the light: near a light-tagged enemy (a Signal Mast's pool) or close to a patrol.
 ## Burrowed and cloaked units are never spotted.
