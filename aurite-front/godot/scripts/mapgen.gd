@@ -47,6 +47,10 @@ static func generate(S, mp: Dictionary, sd: int, keys: Array) -> void:
 				var dd: float = p.distance_to(Vector2(l[0], l[1])) - l[2] - wob
 				if dd < 0: t = D.WATER
 				elif dd < 1.2 and t != D.WATER: t = D.SAND
+			for il in mp.get("isles", []):   # [x, y, r]: an island of grass with a sand rim, out in the water
+				var di: float = p.distance_to(Vector2(il[0], il[1])) - il[2] - wob
+				if di < -1.3: t = D.GRASS if t == D.WATER or t == D.SAND else t
+				elif di < 0: t = D.SAND
 			for rv in mp.get("rivers", []):
 				var dd: float = _poly_dist(p, rv.pts) + wob * 0.5
 				if dd < rv.w: t = D.WATER
@@ -57,7 +61,9 @@ static func generate(S, mp: Dictionary, sd: int, keys: Array) -> void:
 				if p.distance_to(Vector2(m[0], m[1])) + wob < m[2]: t = D.ROCK
 			for g in mp.get("gaps", []) + mp.get("gaps2", []):
 				if p.distance_to(Vector2(g[0], g[1])) < g[2]:
-					if t == D.WATER: t = D.SAND
+					if t == D.WATER:
+						t = D.SAND
+						if mp.get("fords", "") == "shallow": S.shal[y * Sim.MW + x] = 1   # a ford you wade, and boats still pass
 					elif t == D.ROCK: t = D.DIRT
 			for rd in mp.get("roads", []):
 				if _poly_dist(p, rd) < 0.95:
@@ -71,6 +77,7 @@ static func generate(S, mp: Dictionary, sd: int, keys: Array) -> void:
 				if Vector2(x - cx, y - cy).length() <= r:
 					var i := y * Sim.MW + x
 					if terr[i] >= D.ROCK: terr[i] = D.GRASS
+	_shallows(S, mp)
 	apply_levels(S, mp, s)
 	clear.call(mp.p0[0], mp.p0[1], 7.0)
 	if mp.get("e0", null) != null: clear.call(mp.e0[0], mp.e0[1], 6.5)
@@ -87,8 +94,18 @@ static func generate(S, mp: Dictionary, sd: int, keys: Array) -> void:
 					if terr[i] >= D.ROCK: terr[i] = D.DIRT
 					ore[i] = int(round((160 + (1 - dd / r) * 340) / 20.0)) * 20
 					if terr[i] == D.GRASS: terr[i] = D.DIRT
-	# every key point reachable from the player start
-	for k in [mp.get("e0", null)] + keys:
+	# aurite reefs: fields on the sea floor (open water or shallows), richer than land fields (D.REEF)
+	for f in mp.get("reefs", []):
+		var fx: int = f[0]; var fy: int = f[1]; var r: float = f[2]
+		for y in range(fy - 6, fy + 7):
+			for x in range(fx - 6, fx + 7):
+				if not Sim.inb(x, y): continue
+				var i := y * Sim.MW + x
+				if not (terr[i] == D.WATER or S.shal[i]): continue
+				var dd := Vector2(x - fx, y - fy).length() + (Sim.hash2(x, y, s + 9) - 0.5) * 1.3
+				if dd < r: ore[i] = int(round((160 + (1 - dd / r) * 340) * D.REEF.rich / 20.0)) * 20
+	# every key point reachable from the player start (not on a sea map, "keepSea": islands are meant to need a transport)
+	for k in ([] if mp.get("keepSea", false) else [mp.get("e0", null)] + keys):
 		if k == null: continue
 		for attempt in 4:
 			var seen := _flood(terr, mp.p0[0], mp.p0[1])
@@ -100,6 +117,29 @@ static func generate(S, mp: Dictionary, sd: int, keys: Array) -> void:
 				var dd := Vector2(i % Sim.MW - k[0], i / Sim.MW - k[1]).length()
 				if dd < bd: bd = dd; best = i
 			_carve(terr, best % Sim.MW, best / Sim.MW, k[0], k[1])
+
+## Shallows (Sim.shal): "shelf": n turns open water within n tiles of dry land into shallows (a coast you can wade
+## along), "shallows": [[x, y, r]] turns the water in each circle into shallows (a sandbank, a reef top).
+static func _shallows(S, mp: Dictionary) -> void:
+	var terr: PackedByteArray = S.terr
+	var MW: int = Sim.MW; var MH: int = Sim.MH
+	var n: float = mp.get("shelf", 0.0)
+	if n > 0:
+		var mark := PackedByteArray(); mark.resize(MW * MH)
+		var r := int(ceil(n))
+		for i in MW * MH:
+			if terr[i] != D.WATER: continue
+			var x: int = i % MW; var y: int = i / MW
+			for dy in range(-r, r + 1):
+				for dx in range(-r, r + 1):
+					if not Sim.inb(x + dx, y + dy) or Vector2(dx, dy).length() > n: continue
+					var t: int = terr[(y + dy) * MW + x + dx]
+					if t != D.WATER and t != D.ROCK and not S.shal[(y + dy) * MW + x + dx]: mark[i] = 1
+		for i in MW * MH:
+			if mark[i]: terr[i] = D.SAND; S.shal[i] = 1
+	for c in mp.get("shallows", []):
+		for i in MW * MH:
+			if terr[i] == D.WATER and Vector2(i % MW + 0.5 - c[0], i / MW + 0.5 - c[1]).length() <= c[2]: terr[i] = D.SAND; S.shal[i] = 1
 
 static func _flood(terr: PackedByteArray, sx: int, sy: int) -> PackedByteArray:
 	var seen := PackedByteArray(); seen.resize(Sim.MW * Sim.MH)
@@ -183,15 +223,16 @@ static func patch(S, pt: Dictionary, sd: int) -> void:
 	var MW: int = Sim.MW; var MH: int = Sim.MH
 	var terr: PackedByteArray = S.terr
 	var s := sd % 9973
-	var TN := {"grass": D.GRASS, "dirt": D.DIRT, "sand": D.SAND, "water": D.WATER, "rock": D.ROCK}
+	var TN := {"grass": D.GRASS, "dirt": D.DIRT, "sand": D.SAND, "water": D.WATER, "rock": D.ROCK, "shallow": D.SAND}
 	for y in MH:
 		for x in MW:
 			var i := y * MW + x
 			var p := Vector2(x, y)
 			var wob := (Sim.fbm(x / 6.0, y / 6.0, s + 7) - 0.5) * 1.6
 			var t: int = terr[i]
+			var sh: int = S.shal[i]
 			for f in pt.get("fill", []):
-				if _tile_in(x, y, f): t = TN[f.t]
+				if _tile_in(x, y, f): t = TN[f.t]; sh = 1 if f.t == "shallow" else 0
 			for l in pt.get("lakes", []):
 				var dd: float = p.distance_to(Vector2(l[0], l[1])) - l[2] - wob
 				if dd < 0: t = D.WATER
@@ -213,4 +254,6 @@ static func patch(S, pt: Dictionary, sd: int) -> void:
 					if t == D.WATER: t = D.SAND
 					elif t != D.SAND: t = D.DIRT
 			terr[i] = t
+			S.shal[i] = sh if t == D.SAND else 0
+	_shallows(S, pt)
 	apply_levels(S, pt, s)
