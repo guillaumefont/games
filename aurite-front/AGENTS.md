@@ -351,17 +351,18 @@ in your PR, keep it short, and mention the change in the PR description.
   Icons: circle infantry, square vehicle, triangle air, diamond harvester; buildings are footprints (star = a `yard`);
   enemies follow the fog. Squads get a ring, a badge (`Radar.badges`, used for taps) and a heading line (red to an
   attacked enemy, pale to a move destination); hits pulse red; `S.ping` (the old minimap alert) pulses too.
-- Input (`main.gd`, only while `radar_k() >= 0.5`): tapping a badge calls `radar_badge` (adds or drops that squad
-  while the selection is whole squads, else selects it alone); a tap right on an enemy icon beats a badge. Squads
-  picked together have `sel_src == "multi"`, and `_squad_order` skips "multi" like "all", so ordering them keeps
-  their numbers (outside the radar, ordering whole squads together still merges them). Dragging a badge
-  (`bpending`/`bdrag` gestures) sends that squad alone (`radar_send`) and keeps the selection. One finger on open
-  ground draws a box (no hold needed); from one of your icons it swipes them up. No double-tap dive any more (its
-  first tap had already sent the army there, 2026-11-28): pinch in to come back down.
+- Input: the SAME gestures as near the ground (Guillaume 2026-11-30: going from the radar's controls to the map's was
+  fiddly, "both should be consistent"). One finger on open ground drags the map (no box), a tap on the ground moves
+  the pick, a tap on an enemy attacks, a swipe from one of your icons picks what it passes over. A squad badge counts
+  as that squad's units (`_badge_under`, used by `tap` and `_down`; an enemy icon right under the finger wins): a tap
+  selects that squad alone (`radar_badge`), a swipe from it starts with the whole squad and a swipe over another badge
+  adds that squad (`_paint`). Gone since then: the one-finger box, dragging a badge to send its squad, badge taps that
+  add or drop squads, and the double-tap dive (2026-11-28). Pinch in to come back down.
   Picking uses small radii in radar (14 own, 20 enemy).
-- `AF_MODE=radar AF_SHOT=dir` shoots near / blend / radar, then replays badge taps, an attack, a badge drag, a box
-  a double-tap (no dive) and a swipe with real touch events, printing RADAR lines. Software rendering runs at ~4 fps here, so the dive is
-  sent straight to `tap()`.
+- `AF_MODE=radar AF_SHOT=dir` shoots near / blend / radar, then replays with real touch events a badge tap, a swipe
+  across two badges, an attack, a drag on open ground (the map moves, the pick stays), a double-tap (no dive) and a
+  swipe from an icon, printing RADAR lines. Software rendering runs at ~4 fps here, so the double-tap goes straight to
+  `tap()`.
 
 ## Two-thumb controls (Guillaume 2026-11-28: "one thumb for moving and the other for actions")
 
