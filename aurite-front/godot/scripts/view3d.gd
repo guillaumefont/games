@@ -755,7 +755,12 @@ func sync_ents(t: float) -> void:
 				if not r.has("um"): r.um = n.find_children("*", "MeshInstance3D", true, false).filter(func(mi): return not r.sel.is_ancestor_of(mi))
 				for mi in r.um: mi.material_override = Models._ghost_mat(Color(0.6, 0.95, 1.0, 0.35)) if e.cloak else null
 			if air:
-				r.body.rotation.z = -.18 if e.moving else 0.0
+				if e.d.fly == "jet" or e.d.fly == "swoop":
+					# a plane banks into its turns instead of tipping its nose like a rotor craft
+					var da: float = wrapf(e.ang - r.get("pa", e.ang), -PI, PI); r.pa = e.ang
+					r.bank = lerpf(r.get("bank", 0.0), clampf(da * 14.0, -0.75, 0.75), 0.15)
+					r.body.rotation.x = r.bank; r.body.rotation.z = 0.0
+				else: r.body.rotation.z = -.18 if e.moving else 0.0
 				if r.has("rot"): r.rot.rotation.y = t * 25
 				if r.has("tr"): r.tr.rotation.y = t * 30
 				if r.has("rots"):
