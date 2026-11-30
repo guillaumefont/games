@@ -2994,6 +2994,11 @@ func bomber_tick(u: Ent, dt: float) -> bool:
 			u.path = [Vector2i(int(u.run_to.x / T), int(u.run_to.y / T))]
 			return move_unit(u, dt)
 	var dist := Vector2(t.x - u.x, t.y - u.y).length()
+	if d.fly == "jet" and u.ammo == 0:
+		# sent out again with an empty bay: home first
+		u.resume = t
+		if go_home(u): return true
+		u.ammo = D.AIR.runs; u.resume = null
 	if dist <= max(float(d.range), 0.6) * T and u.cd <= 0 and time >= u.jam_t:
 		fire(u, t, d); u.cd = d.rof; u.cn = int(d.carpet); u.ct = D.CARPET_GAP
 		host.sfx("whistle", u.x, u.y)
@@ -3071,6 +3076,9 @@ func pad_tick(u: Ent, dt: float) -> bool:
 			u.rearm_t -= dt
 			if u.rearm_t <= 0: u.ammo = D.AIR.runs
 		var ready: bool = u.ammo < 0 or u.ammo >= D.AIR.runs
+		if not ready and u.target != null and u.order == "attack":
+			# an attack order while the bay is being filled: it goes once it is full
+			u.resume = u.target; u.target = null; u.order = "none"
 		# an order (or the bomber's unfinished target) takes it off; a parked fighter scrambles at aircraft near the pad
 		if u.path.size() or (u.target != null and u.order == "attack"):
 			_take_off(u); return false
@@ -3164,7 +3172,8 @@ func jet_tick(u: Ent, dt: float) -> void:
 	if u.target != null:
 		var t: Ent = u.target
 		var dist := dist_to_ent(u.x, u.y, t)
-		var lost: bool = u.auto and dist > max(float(d.sight), D.GUARD_R if d.aaOnly else 0.0) * T * 1.6
+		# a pass carries a jet well past its target: it lets go only further out than that
+		var lost: bool = u.auto and dist > (max(float(d.sight), D.GUARD_R if d.aaOnly else 0.0) * 1.6 + jet_turn_r(u) * 2.2 + 2.0) * T
 		var leash: bool = u.order == "none" and u.auto and u.guard != null and Vector2(u.x - u.guard.x, u.y - u.guard.y).length() > 9 * T
 		if lost or leash:
 			u.target = null; u.auto = false; u.run = 0; u.run_to = null
@@ -3178,7 +3187,7 @@ func jet_tick(u: Ent, dt: float) -> void:
 		else:
 			u.run = 0
 			jet_fly(u, t.x, t.y, dt)
-			if dist < D.AIR.break * T or _jet_overshot(u, t, dist): _jet_run(u)
+			if dist < D.AIR["break"][d.fly] * T or _jet_overshot(u, t, dist): _jet_run(u)
 		if dist <= d.range * T and u.cd <= 0 and time >= u.jam_t and ang_diff(u.ang, atan2(t.y - u.y, t.x - u.x)) < D.AIR.aim and has_shot(u, t, dt):
 			fire(u, t, d); u.cd = d.rof * (0.9 + randf() * 0.2)
 		return
@@ -3891,7 +3900,8 @@ func ai_sea_think(tm: Dictionary, hq: Ent, first: float) -> void:
 		if near:
 			tm.air_seen = time
 			if air_in == null or Vector2(e.x - hq.x, e.y - hq.y).length() < Vector2(air_in.x - hq.x, air_in.y - hq.y).length(): air_in = e
-	var idle := func(e): return e.order == "none" and e.target == null and e.board == null
+	# a jet on its way home or filling its bay is not free for a new raid
+	var idle := func(e): return e.order == "none" and e.target == null and e.board == null and e.park != 1 and e.resume == null
 	var ftr := mine.filter(func(e): return e.d.aaOnly and idle.call(e))
 	if air_in != null and Vector2(air_in.x - hq.x, air_in.y - hq.y).length() < 18 * T and ftr.size():
 		attack_order(ftr, air_in); ftr = []

@@ -793,3 +793,12 @@ Note the duel's first seat is handicapped: team 0 can only build where it sees (
   `D.AIR.rearm` seconds and goes back to its target (`Ent.resume`). A pad lost under parked jets puts them in the air.
   No pad: jets keep circling. Recording: `AF_MODE=flight AF_SHOT=dir` with `--write-movie out.avi --fixed-fps 30`
   (hover craft over a cliff from the side, two Lances on a drone, then the pad).
+- Phase 4, AI and balance: passes cut how often a jet can fire, so the Lance fires a burst of two rockets twice as
+  often (`rof` 0.5, `salvo` 2) and the Shrike Flock fires faster (`rof` 0.15) and breaks off closer
+  (`D.AIR.break` per class: jet 1.4, swoop 0.6). Air fights of equal value (Lances against Gyros, Glassmoths,
+  Zeppelins, Shrikes, Hornets; Shrikes against Gyros, Skyhawks, Zeppelins) end within a few seconds and a few hundred
+  credits of the old hovering numbers. A jet lets go of a target only beyond its pass length past the old range, so a
+  pass does not drop it. The AI does not count a jet going home or filling its bay as free (`ai_sea_think` idle); an
+  attack order to a parked bomber that is still rearming waits for the full bay, and a bomber sent out empty goes
+  home first. All 24 episodes still hold 4 idle minutes on Normal; Vanguard against Ashen duels on Twin Coasts are
+  unchanged (the Pact wins them before and after: the Vanguard balance question stays open).
