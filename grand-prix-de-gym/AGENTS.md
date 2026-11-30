@@ -1,6 +1,6 @@
 # Notes for coding agents
 
-Grand Prix de Gym is a landscape 3D gymnastics game in Godot 4.7, designed with Constance (Guillaume's
+Grand Prix de Gym is a portrait 3D gymnastics game in Godot 4.7, designed with Constance (Guillaume's
 daughter, 9) and Guillaume on 2026-11-27/28. It started as a single-page web prototype (Three.js) and was
 ported to Godot on 2026-11-28 with the same rules and numbers. Keep it simple and readable for a child:
 French text, big shapes, short words.
@@ -50,8 +50,13 @@ Per apparatus (`scripts/vault.gd`, `bars.gd`, `floor_event.gd`, `beam.gd`, all `
   them when standing), and hanging from a bar she bends at the hips so her feet clear the mat.
   Guillaume, 2026-11-30: her feet sank into the mats up to the knees. Tested in `body_test.gd`.
 - `arena.gd`: hall, crowd (MultiMesh), apparatus, beam spots, bars arc, springboard light.
-- `hud.gd`: menu, result, score boxes, cards / rhythm track, pop-up words (drawn in the 800 x 400 space,
-  letterboxed). `game.gd`: states, camera, input. `music.gd`: everything synthesised in an
+- `hud.gd`: menu, result, score boxes, cards / rhythm track, pop-up words. The play overlay is drawn in
+  logical units with 400 on the short side (`frame()`, `lw` x `lh`: about 400 x 800 in portrait,
+  800 x 400 in landscape); long routines put their cards on two rows in portrait. `game.gd`: states, camera, input.
+- Portrait is the normal way (Guillaume, 2026-11-30): `project.godot` is 720 x 1280, orientation
+  portrait on Android. A landscape window (computer browser) still works: `Game._fit_window()` switches
+  the base size to 1280 x 640 and the camera uses its landscape framing. In portrait
+  `Game._portrait_camera()` uses a taller lens and follows her closer on every apparatus. `music.gd`: everything synthesised in an
   AudioStreamGenerator (one loop per apparatus, effects), no audio files.
 
 ## Tests and shots
