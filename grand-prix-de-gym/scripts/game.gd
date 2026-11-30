@@ -35,6 +35,8 @@ const STROKE_MAX := 2.5             ## seconds: a shape drawn longer than that n
 
 
 func _ready() -> void:
+	get_tree().root.size_changed.connect(_fit_window)
+	_fit_window()
 	save = Rules.load_game(SAVE_PATH)
 	arena = Arena.new()
 	add_child(arena)
@@ -67,6 +69,14 @@ func _ready() -> void:
 	hud.update_check_pressed.connect(version_tap)
 	to_menu()
 	check_update()
+
+
+## The game is made for portrait (720 x 1280). In a landscape window (a computer's browser) the
+## buttons and texts keep the same size by switching the base size to 1280 x 640.
+func _fit_window() -> void:
+	var win := get_tree().root
+	var sz := win.size
+	win.content_scale_size = Vector2i(1280, 640) if sz.x > sz.y else Vector2i(720, 1280)
 
 
 func _kind() -> String:
@@ -213,26 +223,32 @@ func _menu_pose() -> Dictionary:
 func _update_camera(dt: float, kind: String) -> void:
 	var vp := get_viewport().get_visible_rect().size
 	var aspect := vp.x / maxf(1.0, vp.y)
-	var far := maxf(1.0, 1.9 / aspect)
 	var pos: Vector3
 	var look: Vector3
-	match kind:
-		"floor":
-			pos = Vector3(0, 3.9 * far, 4.6 * far)
-			look = Vector3(0, 0, 0.35)
-		"bars":
-			var o := 0.0 if ev != null else sin(t * 0.3) * 1.2
-			pos = Vector3(0.6 + o, 1.6, 4.6 * far)
-			look = Vector3(0.2, 1.05, 0)
-		_:
-			var p := gymnast.pelvis_pos()
-			var tx := clampf(p.x, -2.6 if kind == "vault" else -2.2, 2.8 if kind == "vault" else 3.4)
-			var up := maxf(0.0, p.y - 0.9)
-			# high in the air (vault flight, dismounts) the camera rises and looks at her
-			pos = Vector3(tx - 0.7, 1.7 + up * 0.9, 4.2 * far + up * 0.5)
-			look = Vector3(tx + 0.2, maxf(0.8, p.y - 0.15), 0)
-			if ev == null:
-				pos.x += sin(t * 0.3) * 1.2
+	if aspect < 1.0:
+		_portrait_camera(aspect, kind)
+		pos = _want_pos
+		look = _want_look
+	else:
+		camera.fov = 40.0
+		var far := maxf(1.0, 1.9 / aspect)
+		match kind:
+			"floor":
+				pos = Vector3(0, 3.9 * far, 4.6 * far)
+				look = Vector3(0, 0, 0.35)
+			"bars":
+				var o := 0.0 if ev != null else sin(t * 0.3) * 1.2
+				pos = Vector3(0.6 + o, 1.6, 4.6 * far)
+				look = Vector3(0.2, 1.05, 0)
+			_:
+				var p := gymnast.pelvis_pos()
+				var tx := clampf(p.x, -2.6 if kind == "vault" else -2.2, 2.8 if kind == "vault" else 3.4)
+				var up := maxf(0.0, p.y - 0.9)
+				# high in the air (vault flight, dismounts) the camera rises and looks at her
+				pos = Vector3(tx - 0.7, 1.7 + up * 0.9, 4.2 * far + up * 0.5)
+				look = Vector3(tx + 0.2, maxf(0.8, p.y - 0.15), 0)
+				if ev == null:
+					pos.x += sin(t * 0.3) * 1.2
 	# in the air the camera follows her a little: it looks toward her, rises and comes closer
 	var flying := 0.0
 	if ev != null and state == "play":
@@ -324,6 +340,44 @@ func refresh_game() -> void:
 	else:
 		OS.set_restart_on_exit(true)
 		get_tree().quit()
+
+
+# ------------------------------------------------------------------ portrait camera
+
+## Portrait (the game's normal way, on a phone): a taller lens, and the camera stays closer to her
+## and follows her on every apparatus, since the screen is narrow. She sits a little above the middle
+## of the screen: the score boxes are at the top, the cards at the bottom.
+## dist(hw) is how far the camera must be to see hw metres either side of what it looks at.
+var _want_pos := Vector3.ZERO
+var _want_look := Vector3.ZERO
+
+
+func _portrait_camera(aspect: float, kind: String) -> void:
+	camera.fov = 58.0
+	var half_tan := tan(deg_to_rad(camera.fov) / 2.0)
+	var dist := func(hw: float) -> float: return hw / (aspect * half_tan)
+	var p := gymnast.pelvis_pos()
+	var sway := sin(t * 0.3) * 0.5 if ev == null else 0.0
+	match kind:
+		"floor":
+			# from above at an angle, the whole square across the screen
+			var d: float = dist.call(2.25)
+			_want_pos = Vector3(sway, d * 0.82, d * 0.55 + 0.35)
+			_want_look = Vector3(0, 0, 0.35)
+		"bars":
+			# both bars in view; follows her a little, and to the mat for the dismount
+			var tx := clampf(p.x, 0.0, 1.9)
+			var up := maxf(0.0, p.y - 1.9)
+			_want_pos = Vector3(tx + 0.1 + sway, 1.5 + up * 0.6, dist.call(1.75) + up * 0.4)
+			_want_look = Vector3(tx, 1.35 + up * 0.5, 0)
+		_:
+			# vault: a little ahead of her (she runs to the right); beam: on her (there and back)
+			var ahead := 0.25 if kind == "vault" else 0.0
+			var tx := clampf(p.x, -2.6 if kind == "vault" else -2.4, 2.8 if kind == "vault" else 3.4)
+			var up := maxf(0.0, p.y - 0.9)
+			# high in the air (vault flight, dismounts) the camera rises and looks at her
+			_want_pos = Vector3(tx - 0.2 + sway, 1.4 + up * 0.8, dist.call(1.4) + up * 0.3)
+			_want_look = Vector3(tx + ahead, maxf(0.75, p.y - 0.25), 0)
 
 
 # ------------------------------------------------------------------ input
