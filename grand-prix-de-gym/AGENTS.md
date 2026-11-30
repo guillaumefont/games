@@ -62,7 +62,8 @@ Per apparatus (`scripts/vault.gd`, `bars.gd`, `floor_event.gd`, `beam.gd`, all `
   a ragdoll fall that rests on the mat, beam spots, music.
 - `tools/shots.gd`: screenshots of the real game. Needs a display:
   `xvfb-run -s "-screen 0 1280x640x24" godot --rendering-driver opengl3 --fixed-fps 60 --path . --script tools/shots.gd -- out_dir`
-- `tools/icon.py` draws the icons (Pillow).
+- `tools/icon.py` draws the icons (Pillow): a gold medal on a pink ribbon with a white gymnast in a split
+  leap. Constance and Guillaume picked it on 2026-11-30 out of five proposals (she disliked the old one).
 
 ## Self-update (Android)
 
