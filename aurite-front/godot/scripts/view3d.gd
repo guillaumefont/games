@@ -642,6 +642,8 @@ func _mk_rec(e: Ent) -> Dictionary:
 				arr.append(c)
 			if arr.size(): r[pre] = arr
 		r.steam = n.get_meta("steam", PackedVector3Array()); r.stacks = n.get_meta("stacks", PackedVector3Array())
+	var aps := n.find_children("*", "AnimationPlayer", true, false)
+	if aps.size(): r.ap = aps[0]; r.anim = ""
 	var rots: Array = []
 	for i in 4:
 		var c := n.find_child("rot%d" % i, true, false)
@@ -699,7 +701,17 @@ func sync_ents(t: float) -> void:
 			if r.has("orb"): r.orb.scale = Vector3.ONE * .08 * (1 + .15 * sin(t * 8 + e.id))
 			if r.has("tur"): r.tur.rotation.y = -(e.tang - e.ang)
 			if r.has("flash"): r.flash.visible = e.flash > 0
-			if r.has("legL") and not air:
+			if r.has("ap"):
+				var want := "fire" if e.flash > 0 else ("walk" if e.moving else ("aim" if e.target != null and e.target.alive else "idle"))
+				if not (r.ap as AnimationPlayer).has_animation(want): want = "idle"
+				if want != r.anim:
+					var ap: AnimationPlayer = r.ap
+					if r.anim == "fire" and ap.is_playing() and want != "fire" and ap.current_animation_position < ap.current_animation_length * 0.8: pass
+					else:
+						ap.play(want, 0.12, 1.0 if want != "walk" else 1.0 + 0.1 * (e.id % 3))
+						if want != "fire": ap.seek(fmod(e.id * 0.37, ap.current_animation_length), true)
+						r.anim = want
+			elif r.has("legL") and not air:
 				var sw: float = sin(t * 14 + e.id) * .05 if e.moving else 0.0
 				r.legL.position.x = sw; r.legR.position.x = -sw
 				r.body.position.y = abs(sin(t * 14 + e.id)) * .025 if e.moving else 0.0

@@ -259,6 +259,46 @@ static func bevel_box(c: Vector3) -> Array:
 				out.append([vx.call(sx, sy, sz, 0), vx.call(sx, sy, sz, 1), vx.call(sx, sy, sz, 2), Vector3(sx, 0, 0), Vector3(0, sy, 0), Vector3(0, 0, sz)])
 	return out
 
+## Option A preview (soft people): a box of size sc with every edge rounded by r (world units), smooth normals,
+## in unit space as [a, b, c, na, nb, nc]. n is given as S * world normal so Builder.add's inverse-transpose lands it right.
+static func round_box(sc: Vector3, r: float, seg := 6) -> Array:
+	var h := sc / 2.0; r = minf(r, minf(h.x, minf(h.y, h.z)) * 0.98)
+	var inner := h - Vector3(r, r, r)
+	var pt := func(p: Vector3) -> Array:
+		var q := Vector3(clampf(p.x, -inner.x, inner.x), clampf(p.y, -inner.y, inner.y), clampf(p.z, -inner.z, inner.z))
+		var d := p - q
+		var n := d.normalized() if d.length() > 1e-6 else p.normalized()
+		var w := q + n * r
+		return [w / sc, n * sc]
+	var out: Array = []
+	for ax in 3:
+		for sg in [-1.0, 1.0]:
+			var grid: Array = []
+			for i in seg + 1:
+				var row: Array = []
+				for j in seg + 1:
+					var co := [0.0, 0.0, 0.0]; co[ax] = sg
+					co[(ax + 1) % 3] = -1.0 + 2.0 * i / seg; co[(ax + 2) % 3] = -1.0 + 2.0 * j / seg
+					row.append(pt.call(Vector3(co[0] * h.x, co[1] * h.y, co[2] * h.z)))
+				grid.append(row)
+			for i in seg:
+				for j in seg:
+					var a: Array = grid[i][j]; var b: Array = grid[i + 1][j]; var c: Array = grid[i + 1][j + 1]; var d: Array = grid[i][j + 1]
+					out.append([a[0], b[0], c[0], a[1], b[1], c[1]]); out.append([a[0], c[0], d[0], a[1], c[1], d[1]])
+	return out
+
+## Option A preview: a smooth sphere (unit radius) with normals, for heads and rounded parts.
+static func smooth_sphere(seg := 14) -> Array:
+	var out: Array = []
+	for i in seg:
+		for j in seg * 2:
+			var p := func(a: int, b: int) -> Vector3:
+				var th := PI * a / seg; var ph := TAU * b / (seg * 2)
+				return Vector3(sin(th) * cos(ph), cos(th), sin(th) * sin(ph))
+			var a: Vector3 = p.call(i, j); var b: Vector3 = p.call(i + 1, j); var c: Vector3 = p.call(i + 1, j + 1); var d: Vector3 = p.call(i, j + 1)
+			out.append([a, b, c, a, b, c]); out.append([a, c, d, a, c, d])
+	return out
+
 ## A unit cylinder (bottom radius 1, top radius rt) with smooth sides and flat caps, as [a, b, c, na, nb, nc].
 static func smooth_cyl(rt: float, seg: int) -> Array:
 	var out: Array = []
@@ -287,6 +327,7 @@ class Builder:
 	## (roofs more than sides), so team colour reads as paint and markings rather than the whole body.
 	var unit := false
 	var hull: Color
+	var soft := 0.0   # option A preview: > 0 rounds every box by this radius and makes balls smooth
 
 	func _init(t: int, fac: String) -> void:
 		team = t
@@ -323,7 +364,11 @@ class Builder:
 		# rounded boxes and smooth round cylinders; everything else stays faceted
 		var tris: Array
 		var bev := Models.GFX.bevel(smin)
-		if bev > 0.0 and kind == "box" and smin >= Models.GFX.bevel_min():
+		if soft > 0.0 and kind == "box":
+			tris = Models.round_box(sc, soft)
+		elif soft > 0.0 and kind == "ico":
+			tris = Models.smooth_sphere()
+		elif bev > 0.0 and kind == "box" and smin >= Models.GFX.bevel_min():
 			tris = Models.bevel_box(Vector3(minf(bev / sc.x, .25), minf(bev / sc.y, .25), minf(bev / sc.z, .25)))
 		elif bev > 0.0 and kind == "cyl" and int(prm.seg) >= Models.GFX.SMOOTH_SEG:
 			tris = Models.smooth_cyl(prm.rt, maxi(prm.seg, Models.GFX.round_seg()))
@@ -557,6 +602,60 @@ static func get_model(kind: String, type: String, team: int, fac: String, lv := 
 		cache[key] = unit_model(type, team, fac, lv) if kind == "u" else bld_model(type, team, fac, lv)
 	return cache[key].duplicate()
 
+# ---------------- rigged infantry (preview: AF_PEOPLE=1) ----------------
+## Smooth rigged soldiers built by tools/people (MakeHuman CC0 base) into art/people/u_<type>.glb: one skinned mesh,
+## walk / idle / fire actions. Vertex alpha 0 marks team paint, 0.5 marks glow; the rest is plain colour.
+const PEOPLE_UNIT_SHADER := """
+shader_type spatial;
+render_mode diffuse_lambert_wrap, specular_schlick_ggx;
+uniform sampler2D fog_tex : filter_linear, repeat_disable;
+global uniform vec2 af_map;
+uniform float fog_on = 1.0;
+uniform vec3 team_col : source_color;
+%LOOK%
+void fragment() {
+	vec3 wp = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float f = mix(1.0, texture(fog_tex, wp.xz / af_map).r, fog_on);
+	float team = 1.0 - step(0.25, COLOR.a);
+	float gl = step(0.25, COLOR.a) * (1.0 - step(0.75, COLOR.a));
+	vec3 c = mix(COLOR.rgb, team_col, team);
+	ALBEDO = c * (1.0 - gl) * f * look_shade(wp, normalize(wn), fog_on, TIME);
+	EMISSION = (c * gl * 1.6 + look_rim(NORMAL, VIEW, c) * (1.0 - gl) * fog_on * 1.6) * f;
+	ROUGHNESS = 0.6; SPECULAR = 0.3;
+}
+"""
+static var _pu_shader: Shader
+static var _pu_mats := {}
+
+## Preview branch: rigged people are on unless AF_PEOPLE=0 (AF_PEOPLE=soft shows option A in the briefings).
+static func people_on() -> bool:
+	return OS.get_environment("AF_PEOPLE") != "0" and OS.get_environment("AF_PEOPLE") != "soft"
+
+static func people_unit(type: String) -> bool:
+	return people_on() and ResourceLoader.exists("res://art/people/u_%s.glb" % type)
+
+static func people_unit_mat(team: int, tcol: Color) -> ShaderMaterial:
+	if not _pu_mats.has(team):
+		if _pu_shader == null: _pu_shader = Shader.new(); _pu_shader.code = shader_code(PEOPLE_UNIT_SHADER)
+		var m := ShaderMaterial.new(); m.shader = _pu_shader
+		m.set_shader_parameter("fog_tex", fog_texture); m.set_shader_parameter("team_col", tcol)
+		_pu_mats[team] = m
+	return _pu_mats[team]
+
+static func _people_body(B: Builder, b: Node3D, type: String) -> void:
+	var inst: Node3D = (load("res://art/people/u_%s.glb" % type) as PackedScene).instantiate()
+	var mi: MeshInstance3D = inst.find_children("*", "MeshInstance3D", true, false)[0]
+	mi.material_override = people_unit_mat(B.team, B.tm.col)
+	if OS.get_environment("AF_PDBG") == "1":
+		var sm := StandardMaterial3D.new(); sm.vertex_color_use_as_albedo = true; sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; mi.material_override = sm
+	var bb := mi.get_aabb()
+	var h: float = {"brute": 0.72, "thrall": 0.62}.get(type, 0.62)   # height on the map (old figures: about 0.6)
+	var s: float = h / bb.size.y
+	inst.scale = Vector3(s * 1.3, s, s * 1.3); inst.rotation.y = PI / 2; inst.position.y = -bb.position.y * s   # chunkier: reads at map zoom
+	inst.name = "rig"; b.add_child(inst)
+	var muzzle: Vector3 = {"brute": Vector3(.3, .3, .06), "thrall": Vector3(.22, .3, .05)}.get(type, Vector3(.32, .36, .05))
+	B.flash_mesh(b, muzzle.x, muzzle.y, muzzle.z, .06)
+
 static func infantry(B: Builder, b: Node3D, type: String) -> void:
 	var M := MAT; var tm := B.tm; var P := B.P
 	b.scale = Vector3.ONE * 1.6
@@ -708,7 +807,8 @@ static func unit_model(type: String, team: int, fac: String, lv := 1) -> Node3D:
 			for zz in [z, -z]: B.cyl(M.dark, .06, .06, .15, 6, x, .07, zz, body, Vector3(PI / 2, 0, 0))
 	match type:
 		"rifle", "lancer", "medic", "engineer", "ranger", "pyro", "vey", "harrow", "thrall", "sapper", "cantor", "keener", "wretch", "knot", "militia", "brute", "grenadier", "scrapper", "boars", "jump", "k9":
-			infantry(B, body, type)
+			if people_unit(type): _people_body(B, body, type)
+			else: infantry(B, body, type)
 		"skitter":
 			# six-legged crystal crawler with a shard gun under its chin
 			B.ico(tm.col, 1, 0, .2, 0, body, Vector3(.2, .075, .12)); B.ico(M.stone2, 1, .17, .2, 0, body, Vector3(.07, .055, .07))

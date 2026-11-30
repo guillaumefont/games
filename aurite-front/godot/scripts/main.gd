@@ -810,6 +810,7 @@ func new_game(d: String, opt: Dictionary) -> void:
 	if S.mission: toast(S.mission.title, "gold")
 	else:
 		toast("Drag to move the map · swipe across your units to pick them", "gold")
+		if Models.people_on() and not headless and OS.get_environment("AF_MODE") == "": _people_crowd()
 		get_tree().create_timer(3.5).timeout.connect(func(): if S.time < 20 and not S.over: toast(("Grow a Garden beside the aurite: it earns, and it hatches your army" if S.lacks(0, "power") else "Build a " + D.BLD[S.tr_t(0, "power")].name + ", then a " + D.BLD[D.sub(S.teams[0].fac, "refinery")].name), "gold"))
 	A.voice_start(S.teams[0].fac)
 	A.music_start()
@@ -2017,6 +2018,8 @@ func _autotest(dir: String) -> void:
 		await _theme_shots(dir); get_tree().quit(); return
 	if mode == "battle":
 		await _battle_shots(dir); get_tree().quit(); return
+	if mode == "people":
+		await _people_shots(dir); get_tree().quit(); return
 	if mode == "flow":
 		await _flow_shots(dir); get_tree().quit(); return
 	if mode == "colony":
@@ -2788,6 +2791,61 @@ func _battle_shots(dir: String) -> void:
 	for k in 4:
 		await get_tree().create_timer(1.2).timeout
 		await _shot(dir + "/battle_%d.png" % k)
+
+## AF_MODE=people (with AF_PEOPLE=1 for the rigged soldiers): a Vanguard squad, Pact Rivet Brutes and Choir Thralls
+## walk in, then trade fire. AF_N = soldiers per side (default 6; 60 for the crowd test).
+func _people_shots(dir: String) -> void:
+	play({"fac": "vanguard", "enemy": "ashen", "diff": "normal", "seed": 4242})
+	for v in S.vis.size(): S.vis[v] = 2
+	var hq: Ent = S.find_hq(0)
+	var x0: float = hq.x + T * 6; var y0: float = hq.y - T * 9
+	var n := int(OS.get_environment("AF_N")) if OS.get_environment("AF_N") != "" else 6
+	var mine: Array = []; var theirs: Array = []
+	for i in n:
+		var row := i / 6; var col := i % 6
+		mine.append(S.spawn_unit(0, "rifle", x0 + col * T * .7, y0 + T * (3.0 + row * .8)))
+		var ty := "brute" if i % 2 == 0 else "thrall"
+		theirs.append(S.spawn_unit(1, ty, x0 + col * T * .7, y0 - T * (2.5 + row * .8)))
+	for u in mine: u.ang = -PI / 2; u.tang = u.ang
+	for u in theirs: u.ang = PI / 2; u.tang = u.ang
+	S.update_vision(); V.fog_clear(true)
+	var near := 2.0 if n <= 6 else 1.2
+	V.cam_z = near; V.center_on(x0 + T * 1.8, y0 + T * 0.5)
+	S.group_move(mine, x0 + T * 1.8, y0 + T * 1.2, "move")
+	await get_tree().create_timer(0.6).timeout
+	await _shot(dir + "/people_0_walk.png")
+	V.cam_z = 2.4; V.center_on(x0 + T * 1.8, y0 + T * 2.0)
+	await get_tree().create_timer(0.5).timeout
+	await _shot(dir + "/people_1_walk_close.png")
+	for k in 3:
+		await get_tree().create_timer(1.4).timeout
+		V.cam_z = near if k < 2 else 2.4; V.center_on(x0 + T * 1.8, y0 + T * (0.5 if k < 2 else -1.5))
+		await _shot(dir + "/people_%d_fight.png" % (k + 2))
+	var fps := 0.0
+	for k in 60:
+		await get_tree().process_frame; fps += Engine.get_frames_per_second()
+	print("PEOPLE fps ", fps / 60.0, " units ", n * 2)
+
+## Preview build of the rigged soldiers: every skirmish opens with 60 Troopers against 30 Rivet Brutes and 30 Thralls
+## marching at each other in front of the player's base, and an FPS counter, to judge looks and speed on a phone.
+var _fps_lbl: Label = null
+func _people_crowd() -> void:
+	var hq: Ent = S.find_hq(0)
+	var x0: float = hq.x + T * 4; var y0: float = hq.y - T * 8
+	var mine: Array = []; var theirs: Array = []
+	for i in 60:
+		var r := i / 10; var c := i % 10
+		mine.append(S.spawn_unit(0, "rifle", x0 + c * T * .7, y0 + T * (2.0 + r * .7)))
+		theirs.append(S.spawn_unit(1, "brute" if i % 2 == 0 else "thrall", x0 + c * T * .7, y0 - T * (5.0 + r * .7)))
+	for u in mine: u.ang = -PI / 2; u.tang = u.ang
+	for u in theirs: u.ang = PI / 2; u.tang = u.ang
+	S.group_move(mine, x0 + T * 3, y0 - T * 1.5, "amove"); S.group_move(theirs, x0 + T * 3, y0 + T * 1.5, "amove")
+	V.cam_z = 1.4; V.center_on(x0 + T * 3, y0)
+	if _fps_lbl == null:
+		_fps_lbl = Label.new(); _fps_lbl.position = Vector2(12, 120); _fps_lbl.add_theme_font_size_override("font_size", 22)
+		_fps_lbl.add_theme_color_override("font_color", Color(1, 1, .6)); add_child(_fps_lbl)
+		var tm := Timer.new(); tm.wait_time = 0.5; tm.autostart = true; add_child(tm)
+		tm.timeout.connect(func(): _fps_lbl.text = "%d FPS · %d soldiers" % [Engine.get_frames_per_second(), S.ents.filter(func(e): return e.alive and e.kind == "u" and e.d.cat == "inf").size()])
 
 ## AF_MODE=flow: a campaign mission started as a player starts it (AF_CAMP, AF_I from 1): the campaign opening, the
 ## episode's news and briefing, the intro, then 12 s of the battle. Meant for --write-movie previews.
