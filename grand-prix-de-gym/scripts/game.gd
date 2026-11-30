@@ -240,9 +240,9 @@ func _update_camera(dt: float, kind: String) -> void:
 		var p := gymnast.pelvis_pos()
 		if kind == "floor":
 			# seen from above: just lean toward her and look up a little as she flies
-			var tf := Vector3(p.x - look.x, (p.y - 0.8) * 0.5, p.z - look.z) * 0.35 * air
+			var tf := (p - look) * 0.6 * air
 			look += tf
-			pos += Vector3(tf.x, tf.y, tf.z * 0.5)
+			pos += Vector3(tf.x * 0.4, tf.y * 0.7, 0.0)
 		else:
 			var follow := 0.5 if kind == "bars" else 0.35
 			var to := (p - look) * follow * air
