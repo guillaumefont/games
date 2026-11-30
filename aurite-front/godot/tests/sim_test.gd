@@ -2211,6 +2211,31 @@ func story_tests(s, h) -> bool:
 	if looks[0] != "meridian" or looks[-1] != "dace": return _tfail("I-1 looks " + str(looks))
 	if BC.reel_of("II-1", ["news"]).map(func(l): return l.look) != ["meridian", "meridian", "wire", "wire"]: return _tfail("II-1 news does not switch to the Valley Wire")
 	if BC.reel_of("III-1", ["news", "brief"]).any(func(l): return not (l.look in ["overheard", "cantor"])): return _tfail("III-1 looks")
+	# 3D story scenes: every news and briefing line has a set and its own speaker's figure, and both build
+	var S3 := preload("res://scripts/story3d.gd")
+	var sets := {}; var people := {}
+	for c in SD.SCRIPT.camps:
+		for e in c.eps:
+			for l in BC.reel_of(e.id, ["news", "brief"]):
+				if not S3.LOOKS.has(S3.person_id(l.who)) or S3.person_id(l.who) != l.who.to_lower(): return _tfail("no 3D figure for %s in %s" % [l.who, e.id])
+				sets[S3.set_for(l.look, l.who)] = true; people[l.who.to_lower()] = true
+	for k in sets:
+		var st: Dictionary = S3.set_of(k)
+		if st.root.get_child_count() == 0 or not st.cams.has("mid") or not st.cams.has("wide") or not st.cams.has("close"): return _tfail("3D set " + k)
+		st.root.free()
+	for k in people:
+		var p: Dictionary = S3.person(k)
+		for part in ["head", "lids", "mouth", "chin"]:
+			if p.get(part) == null: return _tfail("3D figure %s has no %s" % [k, part])
+		S3.animate(p, 0.7, 1.0, 2.0, true)
+		p.root.free()
+	if sets.size() != 5: return _tfail("expected 5 story sets, got %s" % str(sets.keys()))
+	# shots: a segment opens and closes on its speaker, and short ones still cut away
+	var bc = BC.new()
+	if bc._plan(0, 4, "field")[0][1] != "studio" or bc._plan(3, 4, "field")[0][1] != "studio" or bc._plan(1, 4, "field")[0][1] != "field": return _tfail("4-line news shots")
+	if bc._plan(0, 2, "map").size() != 2 or bc._plan(1, 2, "map")[-1][1] != "studio" or bc._plan(0, 1, "field").size() != 3: return _tfail("short segments do not cut away")
+	if bc._plan(1, 4, "") != [[0.0, "studio"]]: return _tfail("no cut-away without a staged map")
+	bc.free()
 	# a live scene's cast comes from mission tags, and the battle holds while it plays
 	var M: Dictionary = Campaign.labs().script
 	D.norm_mission(M, "lab", "vanguard", 0)

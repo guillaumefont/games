@@ -147,11 +147,12 @@ var voice: AudioStreamPlayer
 var tex := {}
 ## 3D story scenes (phase 1: the Meridian news): the studio and its anchor in their own world, and the battlefield
 ## cut-aways, which show the game's own view (main stages a fight on the episode's map, see main.stage_footage).
-const SET3D := ["meridian", "dace"]
+const SET3D := ["meridian", "wire", "overheard", "dace", "brann", "cantor"]
 var stage: SubViewportContainer
 var stage_vp: SubViewport
 var stage_cam: Camera3D
-var set3d := {}               # look -> {"set": set dict, "who": person dict}
+var set3d := {}               # set id -> {"root", "set": set dict, "people": {id: person}, "who": person}
+var cur_set := ""
 var shot := ""                # "" (the portraits), "studio" or "field"
 var cam_a := "mid"
 var cam_b := "mid"
@@ -309,7 +310,8 @@ func _plan(j: int, n: int, away: String) -> Array:
 func _pick_shot(l: Dictionary) -> void:
 	plan = [[0.0, ""]]
 	if SET3D.has(look):
-		_build_set(look)
+		cur_set = S3.set_for(look, l.who)
+		_build_set(cur_set)
 		var i0 := li; while i0 > 0 and lines[i0 - 1].look == look: i0 -= 1
 		var i1 := li; while i1 < lines.size() - 1 and lines[i1 + 1].look == look: i1 += 1
 		var j := li - i0; var n := i1 - i0 + 1
@@ -317,7 +319,7 @@ func _pick_shot(l: Dictionary) -> void:
 		plan = _plan(j, n, ("field" if l.seg == "news" else "map") if staged else "")
 		cam_a = "wide" if j == 0 else ("close" if j % 2 == 0 and j < n - 1 else "mid")
 		cam_b = "mid" if j == 0 else cam_a
-		for k in set3d: set3d[k].root.visible = k == look
+		for k in set3d: set3d[k].root.visible = k == cur_set
 		_who3d(l.who)
 		face.visible = false; clip.visible = false
 	_set_shot(plan[0][1])
@@ -346,7 +348,7 @@ func _build_set(k: String) -> void:
 	set3d[k] = {"root": w, "set": st, "people": {}, "who": {}}
 
 func _who3d(w: String) -> void:
-	var S: Dictionary = set3d[look]
+	var S: Dictionary = set3d[cur_set]
 	var id := S3.person_id(w)
 	if not S.people.has(id):
 		var p := S3.person(id)
@@ -373,8 +375,13 @@ func _tick3d(dt: float) -> void:
 	away_t += dt
 	if shot == "field" and main: main.footage_cam(away_i, away_t, dt)
 	if shot == "map" and main: main.map_cam(away_i, away_t, dt)
-	if not set3d.has(look): return
-	var S: Dictionary = set3d[look]
+	if not set3d.has(cur_set): return
+	var S: Dictionary = set3d[cur_set]
+	# Campaign III hears the humans through the crystal: the picture flickers and drifts
+	if look == "overheard":
+		var fl := 0.72 + 0.2 * sin(t_all * 23.0) * sin(t_all * 3.1) + (0.2 if randf() < 0.04 else 0.0)
+		stage.modulate = Color(0.8, 0.78, 1.1, clampf(fl, 0.3, 1.0))
+	else: stage.modulate = Color.WHITE
 	S3.animate(S.who, open_s, clampf(blink_a * 1.6, 0.0, 1.0), t_all, lt < line_len)
 	if shot != "studio": return
 	var A: Array = S.set.cams[cam_a]; var B: Array = S.set.cams[cam_b]
@@ -521,6 +528,15 @@ func _draw_over() -> void:
 		var x := m.position.x + fmod(t_all * 0.18, 1.0) * m.size.x
 		over.draw_rect(Rect2(x - 30, m.position.y, 30, m.size.y), Color(L.acc, 0.06))
 		over.draw_line(Vector2(x, m.position.y), Vector2(x, m.end.y), Color(L.acc, 0.5), 2.0)
+		return
+	if look == "overheard" and shot != "":
+		_txt(over, U.f_wide, "OVERHEARD  ·  SIGNAL THROUGH THE CRYSTAL", Vector2(s.x * 0.035, s.y * 0.085), s.x * 0.7, s.y * 0.03, L.acc, HORIZONTAL_ALIGNMENT_LEFT)
+		_txt(over, U.f_body6, ln.get("src", ""), Vector2(s.x * 0.035, s.y * 0.13), s.x * 0.7, s.y * 0.028, L.ink.darkened(0.2), HORIZONTAL_ALIGNMENT_LEFT)
+		var wy := s.y * 0.9; var wp := PackedVector2Array()
+		for i in 96:
+			var a := open_s * s.y * 0.05 * sin(i * 0.9 + t_all * 30.0) * (0.4 + 0.6 * sin(i * 0.31 + t_all * 3.0))
+			wp.append(Vector2(s.x * (0.05 + 0.9 * i / 95.0), wy + a))
+		over.draw_polyline(wp, Color(L.acc, 0.85), 2.0)
 		return
 	if look == "overheard":
 		# a waveform of the voice
