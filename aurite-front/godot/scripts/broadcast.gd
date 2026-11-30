@@ -147,7 +147,7 @@ var voice: AudioStreamPlayer
 var tex := {}
 ## 3D story scenes (phase 1: the Meridian news): the studio and its anchor in their own world, and the battlefield
 ## cut-aways, which show the game's own view (main stages a fight on the episode's map, see main.stage_footage).
-const SET3D := ["meridian"]
+const SET3D := ["meridian", "dace"]
 var stage: SubViewportContainer
 var stage_vp: SubViewport
 var stage_cam: Camera3D
@@ -155,7 +155,9 @@ var set3d := {}               # look -> {"set": set dict, "who": person dict}
 var shot := ""                # "" (the portraits), "studio" or "field"
 var cam_a := "mid"
 var cam_b := "mid"
-var field_i := 0
+var plan: Array = [[0.0, ""]]  # this line's shots, see _plan
+var away_i := 0               # cut-aways so far (each films from its own side)
+var away_t := 0.0
 var bg: ColorRect
 
 func _init() -> void:
@@ -294,48 +296,83 @@ func _next() -> void:
 	sub_who.text = speaker(l.who).to_upper(); sub_line.text = l.say
 	tv.queue_redraw(); over.queue_redraw()
 
-## Studio or battlefield for this line. News opens and closes on the anchor; the lines between cut to the fight
-## staged on the episode's map (when main has one), with a studio line between every two of them.
+## Which shots this line holds, as [[from (fraction of the line), shot], ...]. A segment opens and closes on its
+## speaker; between, news cuts to the fight staged on the episode's map ("field") and briefings to the tactical map
+## ("map"), with the speaker again after every two cut-aways. Short segments cut inside their lines.
+func _plan(j: int, n: int, away: String) -> Array:
+	if away == "": return [[0.0, "studio"]]
+	if n == 1: return [[0.0, "studio"], [0.35, away], [0.78, "studio"]]
+	if j == 0: return [[0.0, "studio"], [0.5, away]] if n == 2 else [[0.0, "studio"]]
+	if j == n - 1: return [[0.0, away], [0.55, "studio"]] if n == 2 else [[0.0, "studio"]]
+	return [[0.0, "studio" if (j - 1) % 3 == 2 else away]]
+
 func _pick_shot(l: Dictionary) -> void:
-	var was := shot
-	shot = ""
+	plan = [[0.0, ""]]
 	if SET3D.has(look):
 		_build_set(look)
 		var i0 := li; while i0 > 0 and lines[i0 - 1].look == look: i0 -= 1
 		var i1 := li; while i1 < lines.size() - 1 and lines[i1 + 1].look == look: i1 += 1
 		var j := li - i0; var n := i1 - i0 + 1
-		var fight: bool = main != null and not main.footage.is_empty()
-		shot = "field" if fight and n >= 3 and j > 0 and j < n - 1 and (j - 1) % 3 != 2 else "studio"
-		if shot == "field": field_i += 1
+		var staged: bool = main != null and not main.footage.is_empty()
+		plan = _plan(j, n, ("field" if l.seg == "news" else "map") if staged else "")
 		cam_a = "wide" if j == 0 else ("close" if j % 2 == 0 and j < n - 1 else "mid")
 		cam_b = "mid" if j == 0 else cam_a
 		for k in set3d: set3d[k].root.visible = k == look
-	if shot != was and was != "": burst = maxf(burst, 0.35)
+		_who3d(l.who)
+		face.visible = false; clip.visible = false
+	_set_shot(plan[0][1])
+
+func _set_shot(to: String) -> void:
+	if to == shot: return
+	if shot != "" and to != "": burst = maxf(burst, 0.35)
+	if to == "field" or to == "map": away_i += 1; away_t = 0.0
+	shot = to
 	stage.visible = shot == "studio"
 	stage_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if shot == "studio" else SubViewport.UPDATE_DISABLED
 	face.visible = face.visible and shot == ""
 	clip.visible = clip.visible and shot == ""
-	bg.visible = shot != "field"
-	queue_redraw()
+	bg.visible = not _away()
+	tv.queue_redraw(); queue_redraw()
 
+func _away() -> bool:
+	return shot == "field" or shot == "map"
+
+## The programme's set (built once) and its people, built as they first speak.
 func _build_set(k: String) -> void:
 	if set3d.has(k): return
-	var st: Dictionary = S3.meridian()
-	var w := Node3D.new(); w.add_child(st.root); S3.lights(w)
-	var p := S3.person("roe"); w.add_child(p.root)
-	p.root.position = st.anchor; p.root.scale = Vector3.ONE * float(st.scale)
+	var st: Dictionary = S3.set_of(k)
+	var w := Node3D.new(); w.add_child(st.root); S3.lights(w, st.get("key", Color("fff1dc")), st.get("rim", Color("6ea8ff")), st.get("env", {}))
 	stage_vp.add_child(w)
-	set3d[k] = {"root": w, "set": st, "who": p}
+	set3d[k] = {"root": w, "set": st, "people": {}, "who": {}}
 
-## Black around the programme while the game's own view shows through it (battlefield shots).
+func _who3d(w: String) -> void:
+	var S: Dictionary = set3d[look]
+	var id := S3.person_id(w)
+	if not S.people.has(id):
+		var p := S3.person(id)
+		S.root.add_child(p.root)
+		p.root.position = S.set.anchor; p.root.scale = Vector3.ONE * float(S.set.scale)
+		S.people[id] = p
+	for k in S.people: S.people[k].root.visible = k == id
+	S.who = S.people[id]
+
+## Black around the programme while the game's own view shows through it (battlefield and map shots).
 func _draw() -> void:
-	if shot != "field" or tv == null: return
+	if not _away() or tv == null: return
 	var r := Rect2(tv.position, tv.size)
 	draw_rect(Rect2(0, 0, size.x, r.position.y), Color.BLACK); draw_rect(Rect2(0, r.end.y, size.x, size.y - r.end.y), Color.BLACK)
 	draw_rect(Rect2(0, r.position.y, r.position.x, r.size.y), Color.BLACK); draw_rect(Rect2(r.end.x, r.position.y, size.x - r.end.x, r.size.y), Color.BLACK)
 
 func _tick3d(dt: float) -> void:
-	if shot == "field" and main: main.footage_cam(field_i, lt, dt)
+	if shot == "": return
+	var f := lt / maxf(0.5, line_len)
+	var want: String = plan[0][1]
+	for pk in plan:
+		if f >= pk[0]: want = pk[1]
+	_set_shot(want)
+	away_t += dt
+	if shot == "field" and main: main.footage_cam(away_i, away_t, dt)
+	if shot == "map" and main: main.map_cam(away_i, away_t, dt)
 	if not set3d.has(look): return
 	var S: Dictionary = set3d[look]
 	S3.animate(S.who, open_s, clampf(blink_a * 1.6, 0.0, 1.0), t_all, lt < line_len)
@@ -388,7 +425,7 @@ func _finish() -> void:
 	active = false; leaving = false; visible = false
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	voice.stop(); clip.stop()
-	shot = ""; stage.visible = false; stage_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED; bg.visible = true; field_i = 0
+	shot = ""; stage.visible = false; stage_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED; bg.visible = true; away_i = 0
 	var cb := on_done; on_done = Callable()
 	if cb.is_valid(): cb.call()
 
@@ -475,6 +512,9 @@ func _terrain(m: Rect2, L: Dictionary, ln: Dictionary) -> void:
 
 func _draw_over() -> void:
 	var L := _L(); var s := over.size; var ln := _line()
+	if look in ["dace", "brann", "cantor"] and shot != "":
+		_draw_brief3d(L, s, ln)
+		return
 	if look in ["dace", "brann", "cantor"]:
 		# a sweep across the map panel
 		var m := Rect2(s.x * 0.44, s.y * 0.1, s.x * 0.53, s.y * 0.8)
@@ -516,6 +556,67 @@ func _draw_over() -> void:
 	# live bug
 	over.draw_circle(Vector2(s.x * 0.88, s.y * 0.07), s.y * 0.013, Color("dc2828") if fmod(t_all, 1.2) < 0.8 else Color("5a1010"))
 	_txt(over, U.f_wide, "LIVE" if look == "meridian" else "ON AIR", Vector2(s.x * 0.9, s.y * 0.082), s.x * 0.1, s.y * 0.03, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT)
+
+## Briefing in 3D: the channel's tag and the episode over the commander; on the tactical map, the plan drawn over
+## the real ground: our landing, the enemy's posts, the objectives in order and the arrows joining them, which
+## draw themselves as the briefing goes on.
+func _draw_brief3d(L: Dictionary, s: Vector2, ln: Dictionary) -> void:
+	_txt(over, U.f_wide, L.tag, Vector2(s.x * 0.035, s.y * 0.085), s.x * 0.4, s.y * 0.03, L.acc, HORIZONTAL_ALIGNMENT_LEFT)
+	if shot == "studio":
+		var y := s.y * 0.8; var hh := s.y * 0.1
+		over.draw_rect(Rect2(0, y, s.x * 0.5, hh), Color(L.bar, 0.9))
+		over.draw_rect(Rect2(0, y, s.x * 0.008, hh), L.acc)
+		_txt(over, U.f_title, ln.get("title", "").to_upper(), Vector2(s.x * 0.03, y + hh * 0.62), s.x * 0.45, s.y * 0.05, L.ink, HORIZONTAL_ALIGNMENT_LEFT)
+		_txt(over, U.f_wide, str(ln.get("place", "")).get_slice(",", 0).to_upper(), Vector2(s.x * 0.03, y + hh * 0.92), s.x * 0.45, s.y * 0.022, L.acc, HORIZONTAL_ALIGNMENT_LEFT)
+		return
+	if not main or main.footage.is_empty(): return
+	var V = main.V
+	var o: Vector2 = tv.position
+	var fp: Dictionary = main.footage
+	# a blue wash and a grid, so the ground reads as a plan
+	over.draw_rect(Rect2(Vector2.ZERO, s), Color(L.bar, 0.38))
+	var g := 14
+	for i in g + 1:
+		over.draw_line(Vector2(s.x * i / g, 0), Vector2(s.x * i / g, s.y), Color(L.acc, 0.1), 1.0)
+		over.draw_line(Vector2(0, s.y * i / g), Vector2(s.x, s.y * i / g), Color(L.acc, 0.1), 1.0)
+	var at := func(t: Vector2) -> Vector2:
+		var q: Vector3 = V.w2s(t.x * 32 + 16, t.y * 32 + 16, maxf(main.S.h_at(t.x * 32 + 16, t.y * 32 + 16), 0.0))
+		return Vector2(q.x, q.y) - o
+	var fs := s.y * 0.026
+	# where we start
+	var p0: Vector2 = at.call(Vector2(fp.marks.p0))
+	over.draw_circle(p0, s.y * 0.018, Color("4d9cff")); over.draw_arc(p0, s.y * 0.03, 0, TAU, 24, Color("4d9cff"), 2.0)
+	_txt(over, U.f_wide, "US", p0 + Vector2(-60, -s.y * 0.04), 120, fs, Color("cfe4ff"))
+	# the enemy's posts
+	for e in fp.marks.posts:
+		var q: Vector2 = at.call(Vector2(e.at[0], e.at[1]))
+		var ph := fmod(t_all * 0.7 + e.at[0] * 0.13, 1.0)
+		over.draw_arc(q, 6.0 + ph * 24.0, 0, TAU, 24, Color(1, 0.3, 0.25, 1.0 - ph), 2.0)
+		var d := s.y * 0.016
+		over.draw_colored_polygon(PackedVector2Array([q + Vector2(0, -d), q + Vector2(d, 0), q + Vector2(0, d), q + Vector2(-d, 0)]), Color("ff4a3a"))
+	# objectives in order, with the route drawn up to the current point of the briefing
+	var route: Array = [p0]
+	var k := 1
+	for gl in fp.marks.goals:
+		var q: Vector2 = at.call(gl.at)
+		route.append(q)
+		for gp in gl.pts:
+			if gl.pts.size() > 1: over.draw_arc(at.call(gp), s.y * 0.03, 0, TAU, 24, Color(L.acc, 0.8), 2.0)
+		over.draw_arc(q, s.y * 0.045, 0, TAU, 32, L.acc, 3.0)
+		_txt(over, U.f_title, str(k), q + Vector2(-30, -s.y * 0.055), 60, s.y * 0.045, L.acc)
+		_txt(over, U.f_wide, str(gl.label).to_upper(), q + Vector2(-120, s.y * 0.08), 240, fs, L.ink)
+		k += 1
+	var prog := clampf(float(away_i - 1) + away_t / 2.5, 0.0, float(route.size() - 1))
+	for i in route.size() - 1:
+		var f := clampf(prog - i, 0.0, 1.0)
+		if f <= 0.0: break
+		var a: Vector2 = route[i]; var b: Vector2 = a.lerp(route[i + 1], f)
+		over.draw_line(a, b, Color(L.acc, 0.9), 4.0)
+		if f >= 1.0 or f > 0.05:
+			var dirv := (b - a).normalized(); var nv := Vector2(-dirv.y, dirv.x)
+			var hs := s.y * 0.025
+			over.draw_colored_polygon(PackedVector2Array([b, b - dirv * hs + nv * hs * 0.6, b - dirv * hs - nv * hs * 0.6]), L.acc)
+	_txt(over, U.f_wide, ("MAP  ·  " + ln.get("map", "")).to_upper(), Vector2(s.x * 0.035, s.y * 0.95), s.x * 0.6, s.y * 0.028, L.acc, HORIZONTAL_ALIGNMENT_LEFT)
 
 func _txt(c: CanvasItem, f: Font, t: String, pos: Vector2, w: float, fs: float, col: Color, al := HORIZONTAL_ALIGNMENT_CENTER) -> void:
 	if t == "": return
