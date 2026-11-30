@@ -22,7 +22,10 @@ const ALT := 1.6   # how high a hover craft flies over the ground (the low fligh
 ## its pad), "swoop" (low band, flies passes like a jet, never lands), "high" (airship: high band, may stop).
 ## The high band is level, top_pad over the tallest ground of the map (at least top_min). Height changes at most
 ## climb / sink per second; the low band reads the ground up to look tiles ahead, so a hover craft rises before a cliff.
-const AIR := {"climb": 2.5, "sink": 1.6, "jet_climb": 3.5, "look": 1.5, "top_pad": 1.2, "top_min": 3.4}
+const AIR := {"climb": 2.5, "sink": 1.6, "jet_climb": 3.5, "look": 1.5, "top_pad": 1.2, "top_min": 3.4,
+	# jets and swoopers: turn rate (radians a second), how close a pass gets before it breaks off, how far it flies on
+	# before coming round, the circle it flies over a spot it was sent to (tiles) and the speed there
+	"turn": {"jet": 2.4, "swoop": 3.4}, "break": 1.4, "pass": 3.0, "orbit": 1.6, "orbit_spd": 0.75, "aim": 0.35}
 
 var BLD := {
 	"hq": {"name": "Command Yard", "w": 3, "h": 3, "hp": 1600, "cost": 0, "time": 1, "pwr": 20, "sight": 7, "req": [], "capAdd": 20, "signal": 10.0, "hum": 6.0},
