@@ -469,7 +469,6 @@ func _init() -> void:
 ## Fills a mission's optional keys (campaign missions, and the test missions in Campaign.labs()).
 func norm_mission(m: Dictionary, camp_id: String, fac: String, i: int) -> void:
 	m.idx = i; m.camp = camp_id; m.fac = fac
-	if not m.has("mood"): m.mood = Campaign.mood(camp_id, i)
 	for kv in [["aiBuild", true], ["aiProd", true], ["aiSea", false], ["aiFirst", -1], ["waves", null], ["swCh", 0.0], ["tech", null], ["aiTech", null], ["phq", true],
 			["pbase", []], ["punits", []], ["pheroes", []], ["ehq", "hq"], ["ebase", []], ["eunits", []], ["eheroes", []], ["posts", []], ["captives", []],
 			["events", []], ["efac", ""], ["keep", []], ["limit", 0.0], ["credits", [3000, 3000]], ["diff", "normal"], ["heroes", []], ["theatre", ""], ["pvip", []]]:

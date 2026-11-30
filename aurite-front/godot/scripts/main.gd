@@ -565,7 +565,7 @@ func show_start() -> void:
 	U.set_camp_progress(cur.num, dn, cur.missions.size())
 	U.show_overlay("start")
 	paused = true
-	A.music_stop()
+	A.music_for("menu"); A.music_start()
 
 ## Wipes campaign progress and watched cutscenes (the difficulty stays), back to the start of chapter I:
 ## the menu, the splash and the home screen icon follow on the next start screen.
@@ -582,6 +582,7 @@ func show_campaigns() -> void:
 	if not camp_open(camp_id): camp_id = D.CAMPAIGNS[0].id
 	U.render_campaigns(_camp_rows(), camp_id)
 	U.show_overlay("campaign")
+	A.music_for("menu"); A.music_start()
 
 func open_brief(i: int) -> void:
 	brief_i = i
@@ -599,6 +600,7 @@ func open_brief(i: int) -> void:
 ## Begin on the briefing: the campaign's opening the first time its first mission starts, then the mission's own intro.
 func begin_mission() -> void:
 	var opt := {"mission": D.camp(camp_id).missions[brief_i], "level": camp_level()}
+	A.music_for(D.camp(camp_id).fac); A.music_stop()   # the menu theme fades; the scenes and the mission start the campaign's
 	var reel: Array = []
 	var op := Cutscenes.opening_of(camp_id)
 	if brief_i == 0 and Cutscenes.has(op) and not cine_seen(op): reel.append(op)
@@ -754,7 +756,7 @@ func start_cutscene(id: String, done: Callable) -> void:
 	_cine_mark(id)
 	var sc := Cutscenes.scene(id)
 	var M: Dictionary = D.camp(sc.camp).missions[sc.map]
-	A.mood = int(M.mood)   # the scene plays its campaign's music, not whatever the last mission played
+	A.music_for(D.camp(sc.camp).fac)   # the scene plays its campaign's music, not whatever played last
 	placing = null; amove = false; sw_aim = false; jump_aim = false; unload_aim = false; gest = null; ptrs.clear()
 	U.show_overlay(""); U.hud.visible = false; U.panel.visible = false
 	S.new_game("normal", {"mission": M, "level": camp_level(), "cine": true, "bare": sc.get("bare", false)})
@@ -789,7 +791,6 @@ func next_mission() -> void:
 
 func play(opt: Dictionary) -> void:
 	last_opt = opt
-	A.mood = int(opt.mission.mood) if opt.has("mission") else 0
 	U.show_overlay("")
 	new_game(opt.get("diff", diff), opt)
 	paused = false
@@ -814,6 +815,7 @@ func new_game(d: String, opt: Dictionary) -> void:
 		toast("Drag to move the map · swipe across your units to pick them", "gold")
 		get_tree().create_timer(3.5).timeout.connect(func(): if S.time < 20 and not S.over: toast(("Grow a Garden beside the aurite: it earns, and it hatches your army" if S.lacks(0, "power") else "Build a " + D.BLD[S.tr_t(0, "power")].name + ", then a " + D.BLD[D.sub(S.teams[0].fac, "refinery")].name), "gold"))
 	A.voice_start(S.teams[0].fac)
+	A.music_for(S.teams[0].fac)   # campaign or skirmish: the army the player leads
 	A.music_start()
 
 func open_menu() -> void:
@@ -2902,7 +2904,7 @@ func _store_shots(dir: String) -> void:
 		["5_choir", "choir", "vanguard", [["mantis", "tank"], ["thrall", "rifle"], ["knot", "rifle"]], 2]]
 	for f in fights:
 		play({"fac": f[1], "enemy": f[2], "diff": "normal", "seed": 4242})
-		A.mood = f[4]; S.time = 25.0; S.ai_t = 1e9
+		S.time = 25.0; S.ai_t = 1e9
 		for v in S.vis.size(): S.vis[v] = 2
 		var hq: Ent = S.find_hq(0)
 		var x0: float = hq.x + T * 3; var y0: float = hq.y - T * 20
@@ -2920,7 +2922,7 @@ func _store_shots(dir: String) -> void:
 		await _shot(dir + "/%s.png" % f[0])
 	# the Chorus Well sings on a Vanguard column
 	play({"fac": "choir", "enemy": "vanguard", "diff": "normal", "seed": 4242})
-	A.mood = 2; S.time = 25.0; S.ai_t = 1e9
+	S.time = 25.0; S.ai_t = 1e9
 	for v in S.vis.size(): S.vis[v] = 2
 	var h2: Ent = S.find_hq(0)
 	var w: Ent = S.place_near(0, "chorus", h2.tx + 4, h2.ty - 4)
