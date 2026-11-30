@@ -83,7 +83,9 @@ shader_type spatial;
 render_mode diffuse_lambert, specular_schlick_ggx, cull_disabled, depth_draw_opaque;
 uniform sampler2D fog_tex : filter_linear, repeat_disable;
 global uniform vec2 af_map;
-uniform sampler2D height_tex : filter_linear, repeat_disable;   // terrain height grid (HW x HH), for depth and shore foam
+// terrain height grid (HW x HH), for depth and shore foam. A float texture: phones often cannot filter those, which
+// drew the water in squares, so the shader blends the four samples itself (bed()).
+uniform sampler2D height_tex : filter_nearest, repeat_disable;
 uniform vec2 hn = vec2(129.0);
 uniform vec4 water_col : source_color = vec4(0.227, 0.525, 0.659, 0.84);
 uniform float glow = 0.0;
@@ -94,11 +96,19 @@ void vertex() {
 	VERTEX.y += sin(w.x * 1.3 + TIME * 1.4) * 0.035 + cos(w.z * 1.1 - TIME * 1.1) * 0.035;
 	wpos = w;
 }
+float bed_at(vec2 xz) {
+	vec2 g = clamp(xz * 2.0, vec2(0.0), hn - 1.001);
+	ivec2 i = ivec2(floor(g)); vec2 f = g - vec2(i);
+	float a = texelFetch(height_tex, i, 0).r, b = texelFetch(height_tex, i + ivec2(1, 0), 0).r;
+	float c = texelFetch(height_tex, i + ivec2(0, 1), 0).r, d = texelFetch(height_tex, i + ivec2(1, 1), 0).r;
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
 void fragment() {
 	NORMAL = normalize(cross(dFdy(VERTEX), dFdx(VERTEX)));
 	float f = texture(fog_tex, wpos.xz / af_map).r;
 	// how much water lies over the terrain here: shallows are lighter, with foam at the shore
-	float bed = texture(height_tex, (wpos.xz * 2.0 + 0.5) / hn).r;
+	float bed = bed_at(wpos.xz);
 	float depth = clamp(wpos.y - bed, 0.0, 10.0);
 	float deep = smoothstep(0.06, 0.34, depth);   // shallows (a hand of water over sand) read light, open water dark
 	float wave = sin(wpos.x * 3.1 + wpos.z * 2.3 + TIME * 1.6) * 0.5 + 0.5;

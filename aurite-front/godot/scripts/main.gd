@@ -273,33 +273,24 @@ func squad_tap(n: int) -> void:
 	if n > 0: tut.ev("group_recall", n - 1)
 	elif n == 0: tut.ev("all_army")
 
-## Radar: a squad badge was tapped. While the selection is made of whole squads (picked on the radar or the strip),
-## the tap adds that squad, or drops it if it is already in; otherwise the squad alone is selected. Squads picked
-## together this way keep their numbers when they get an order (`_squad_order` skips "multi").
+## Radar: the squad badge under a screen point, or 0. An enemy icon right under the finger wins (badges sit where the
+## fighting is), so it can still be attacked.
+func _badge_under(p: Vector2, hit: Ent) -> int:
+	if V.radar_k() < 0.5: return 0
+	var n := rd.badge_at(p)
+	if n > 0 and hit != null and hit.team != 0:
+		var q := V.w2s(hit.x, hit.y, S.h_at(hit.x, hit.y))
+		if Vector2(q.x, q.y).distance_to(p) < 10: return 0
+	return n
+
+## Radar: a squad badge was tapped. Like tapping one of your units, it picks that squad alone (Guillaume 2026-11-30:
+## radar and map controls should behave the same). To pick several squads, swipe across their badges or icons.
 func radar_badge(n: int) -> void:
 	var mem := sq.members(S, n).filter(func(e): return e.intun <= 0)
 	if mem.is_empty(): return
-	var cur: Array = S.sel.filter(func(e): return e.kind == "u") if sel_src in ["sq", "multi"] else []
-	if cur.size() and mem.all(func(e): return e.sel): cur = cur.filter(func(e): return not mem.has(e))
-	else:
-		for e in mem:
-			if not cur.has(e): cur.append(e)
-	S.set_sel(cur)
-	sel_src = "sq" if sq.matching(S, cur) > 0 else ("multi" if cur.size() else ""); sel_set = cur.duplicate()
-	sfx("click"); buzz(8); _squad_chips(); update_cmd()
-
-## Radar: a squad badge dragged and let go: that squad alone gets the order there; the selection is left as it was.
-func radar_send(n: int, p: Vector2) -> void:
-	var mem := sq.members(S, n).filter(func(e): return e.intun <= 0)
-	if mem.is_empty() or not _in_view(p): return
-	var w := V.s2w(p.x, p.y)
-	var hit := pick(p.x, p.y, w.x, w.y)
-	if hit != null and hit.team == 0: hit = null
-	var keep_src := sel_src; var keep_set := sel_set; var keep := S.sel.duplicate()
-	sel_src = "multi"   # the squad keeps its number and nobody else's changes
-	command(hit, w.x, w.y, mem)
-	sel_src = keep_src; sel_set = keep_set
-	if S.sel != keep: S.set_sel(keep.filter(func(e): return e.alive))
+	S.set_sel(mem)
+	sel_src = "sq"; sel_set = mem.duplicate()
+	sfx("click"); buzz(8); _squad_chips(); update_cmd(); tut.ev("select", mem)
 
 ## The selection is a squad and fresh units wait: JOIN sends them to it.
 func join_btn() -> void:
@@ -324,7 +315,7 @@ func type_btn(t: String) -> void:
 
 ## Units of a selection that just got an order become (or stay) a squad.
 func _squad_order(units: Array) -> void:
-	if sel_src == "all" or sel_src == "multi": return   # squads picked together on the radar keep their numbers
+	if sel_src == "all": return
 	var before := sq.matching(S, units)
 	var n := sq.formed(S, units)
 	if n == -1:
@@ -340,8 +331,7 @@ func _squad_chips() -> void:
 		var b = U.btn["sq%d" % n]
 		var st := sq.status(S, n) if sq.find(n) != null else {}
 		b.visible = not st.is_empty()
-		var all_in := sel_src == "multi" and not st.is_empty() and sq.members(S, n).all(func(e): return e.sel)
-		b.set_state(st, lit == n or all_in)
+		b.set_state(st, lit == n)
 	var all := S.ents.filter(func(e): return Squads.eligible(e) and not e.d.eng)
 	U.btn.sq_all.visible = all.size() > 0
 	U.btn.sq_all.set_state({"n": all.size()}, sel_src == "all" and S.sel.size() == all.size())
@@ -1413,12 +1403,8 @@ func tap(sx: float, sy: float, right: bool) -> void:
 			placing.tx = int(round(wx / T - d.w / 2.0)); placing.ty = int(round(wy / T - d.h / 2.0))
 		return
 	var hit := pick(sx, sy, wx, wy)
-	if V.radar_k() >= 0.5 and not right:
-		# a badge, unless the tap lands right on an enemy icon (badges sit where the fighting is)
-		var n := rd.badge_at(Vector2(sx, sy))
-		if n > 0 and hit != null and hit.team != 0:
-			var hp3 := V.w2s(hit.x, hit.y, S.h_at(hit.x, hit.y))
-			if Vector2(hp3.x, hp3.y).distance_to(Vector2(sx, sy)) < 10: n = 0
+	if not right:
+		var n := _badge_under(Vector2(sx, sy), hit)
 		if n > 0: radar_badge(n); return
 	if U.ring.docked != "" and not right:   # a tap outside a shortcut's menu closes it; on one of your structures it
 		U.ring.toggle_dock(U.ring.docked)   # goes on to select it (its own half ring opens), else it does nothing more
@@ -1557,16 +1543,23 @@ func box_select(x0: float, y0: float, x1: float, y1: float) -> void:
 
 ## A swipe that started on one of your units: every unit of yours within BRUSH of the finger's path from a to b is
 ## added to the pick, and the selection follows live (harvesters only when nothing else was swept).
-func _paint(a: Vector2, b: Vector2) -> void:
+func _paint(a: Vector2, b: Vector2, grew := false) -> void:
 	V.update_cam()
 	var rad := BRUSH_RADAR if V.radar_on else BRUSH
-	var grew := false
 	for e in S.ents:
 		if not e.alive or e.kind != "u" or e.team != 0 or e.captive or e.intun > 0 or gest.picked.has(e.id): continue
 		var p3 := V.w2s(e.x, e.y, S.h_at(e.x, e.y) + (D.ALT if e.d.air else 0.0) + (0.0 if V.radar_on else D.UH[e.type] * .45))
 		if p3.z < 0: continue
 		var q := Geometry2D.get_closest_point_to_segment(Vector2(p3.x, p3.y), a, b)
 		if q.distance_to(Vector2(p3.x, p3.y)) < rad: gest.picked[e.id] = e; grew = true
+	if V.radar_k() >= 0.5:
+		# radar: sweeping over a squad's badge picks the whole squad
+		for bd in rd.badges:
+			var r: Rect2 = bd.rect
+			var q := Geometry2D.get_closest_point_to_segment(r.get_center(), a, b)
+			if not r.grow(4).has_point(q): continue
+			for e in sq.members(S, bd.n):
+				if e.intun <= 0 and not gest.picked.has(e.id): gest.picked[e.id] = e; grew = true
 	if not grew: return
 	var us: Array = gest.picked.values().filter(func(u): return u.alive)
 	var cb := us.filter(func(u): return not u.d.harv)
@@ -1632,14 +1625,14 @@ func _down(id: int, p: Vector2, mouse: bool, button: int) -> void:
 		_clear_preview(); return
 	if ptrs.size() > 2: return
 	gest = {"mode": "pending", "s": p, "e": p, "l": p, "mouse": mouse, "btn": button, "t0": Time.get_ticks_msec()}
-	if V.radar_k() >= 0.5 and placing == null and (not mouse or button == MOUSE_BUTTON_LEFT):
-		var n := rd.badge_at(p)
-		if n > 0: gest.mode = "bpending"; gest.n = n; return
 	if mouse and (button == MOUSE_BUTTON_MIDDLE or button == MOUSE_BUTTON_RIGHT): gest.mode = "rpending"
 	elif not mouse and placing == null:
 		# a finger that lands on one of your units swipes them up if it moves; elsewhere it drags the map
 		var w := V.s2w(p.x, p.y); var h := pick(p.x, p.y, w.x, w.y)
 		gest.own = h != null and h.team == 0 and h.kind == "u"
+		# radar: a squad badge counts as that squad's units (tap picks it, a swipe from it starts with it)
+		gest.badge = _badge_under(p, h)
+		if gest.badge > 0: gest.own = true
 
 func _sel_movers() -> Array:
 	return S.sel.filter(func(e): return e.kind == "u" and not e.d.harv)
@@ -1669,10 +1662,11 @@ func _move(id: int, p: Vector2) -> void:
 		elif placing != null:
 			gest.mode = "ghost"; gest.g0 = Vector2(placing.tx, placing.ty); gest.w0 = V.s2w(gest.s.x, gest.s.y)
 		elif gest.get("own", false):
-			gest.mode = "paint"; gest.picked = {}; gest.trail = [gest.s]; _paint(gest.s, gest.s)
-		elif V.radar_k() >= 0.5: gest.mode = "box"   # radar: nothing to scroll, one finger boxes
-		else: gest.mode = "pan"
-	elif gest.mode == "bpending" and moved: gest.mode = "bdrag"
+			gest.mode = "paint"; gest.picked = {}; gest.trail = [gest.s]
+			for e in (sq.members(S, gest.badge) if gest.get("badge", 0) > 0 else []):
+				if e.intun <= 0: gest.picked[e.id] = e
+			_paint(gest.s, gest.s, true)
+		else: gest.mode = "pan"   # radar too: the same finger does the same thing at every zoom
 	elif gest.mode == "rpending" and moved:
 		gest.mode = "face" if (gest.btn == MOUSE_BUTTON_RIGHT and _sel_movers().size() and placing == null) else "pan"
 		if gest.mode == "face": gest.from = V.s2w(gest.s.x, gest.s.y)
@@ -1680,7 +1674,7 @@ func _move(id: int, p: Vector2) -> void:
 		"pan":
 			var a := V.s2w(gest.l.x, gest.l.y); var b := V.s2w(p.x, p.y)
 			V.cam_x += a.x - b.x; V.cam_y += a.y - b.y; V.clamp_cam()
-		"box", "bdrag": gest.e = p
+		"box": gest.e = p
 		"paint":
 			_paint(gest.l, p); gest.e = p
 			if gest.trail.back().distance_to(p) > 6: gest.trail.append(p)
@@ -1728,8 +1722,7 @@ func _up(id: int, p: Vector2, cancel: bool) -> void:
 		return
 	if cancel: gest = null; _clear_preview(); return
 	match gest.mode:
-		"pending", "bpending": tap(p.x, p.y, false)
-		"bdrag": radar_send(gest.n, p)
+		"pending": tap(p.x, p.y, false)
 		"rpending":
 			if placing != null: end_placing()
 			elif gest.btn == MOUSE_BUTTON_RIGHT: tap(p.x, p.y, true)
@@ -1791,8 +1784,6 @@ func draw_hud(c: Control) -> void:
 	var rk := V.radar_k()
 	U.radar_tint.visible = rk > 0.0
 	if rk > 0.0: (U.radar_tint.material as ShaderMaterial).set_shader_parameter("k", rk)
-	rd.drag_n = gest.n if gest != null and gest.mode == "bdrag" else 0
-	if rd.drag_n: rd.drag_p = gest.e
 	rd.draw(c, self, rk)
 	for e in S.ents:
 		if V.radar_on: break   # radar: icons and badges instead of health bars
@@ -2454,6 +2445,9 @@ func _levels_shots(dir: String) -> void:
 			await get_tree().create_timer(0.8).timeout
 			await _shot(dir + "/" + tag + "_wide.png")
 			var r: Array = m.map.get("ramps", [[D.MW / 2, D.MH / 2]])[0]
+			# AF_AT=x,y: the close shot looks at that tile instead of the first ramp
+			var at: PackedStringArray = OS.get_environment("AF_AT").split(",", false)
+			if at.size() == 2: r = [float(at[0]), float(at[1])]
 			V.cam_z = 1.0; V.center_on(r[0] * T, r[1] * T)
 			await get_tree().create_timer(0.6).timeout
 			await _shot(dir + "/" + tag + "_ramp.png")
@@ -3034,9 +3028,9 @@ func _ctx_items() -> Array:
 	return out
 
 ## AF_MODE=radar: radar mode. A skirmish with five squads spread over the map and enemies at two of them; shots from
-## today's closest zoom out to the whole map (near, the blend, radar), then real touches: tap badge 2, tap badge 3 (both
-## selected, squads unchanged), tap the enemy (both attack, still squads 2 and 3), drag badge 1 elsewhere (only squad
-## 1 moves, the selection stays), a one-finger box, a double-tap (no dive), a swipe from an icon. The log lines start with RADAR.
+## today's closest zoom out to the whole map (near, the blend, radar), then real touches, the same as on the map: tap badge
+## 2 (squad 2 alone), swipe from badge 2 across badge 3 (both), tap the enemy (they attack), drag open ground (the map
+## moves, the pick stays), a double-tap (no dive), a swipe from an icon. The log lines start with RADAR.
 func _radar_shots(dir: String) -> void:
 	seed(7)
 	play({"fac": OS.get_environment("AF_FAC") if OS.get_environment("AF_FAC") != "" else "ashen", "enemy": "vanguard", "diff": "normal"})
@@ -3076,10 +3070,16 @@ func _radar_shots(dir: String) -> void:
 		return Vector2(-1, -1)
 	var tap_at := func(p: Vector2) -> void:
 		_touch(0, p, true); await get_tree().process_frame; _touch(0, p, false); await get_tree().process_frame
-	await tap_at.call(bpos.call(2)); await get_tree().create_timer(0.45).timeout
-	await tap_at.call(bpos.call(3)); await get_tree().create_timer(0.45).timeout
 	var n2 := sq.members(S, 2).size(); var n3 := sq.members(S, 3).size()
-	print("RADAR badges 2+3 selected ", S.sel.size(), " of ", n2 + n3, " src ", sel_src)
+	await tap_at.call(bpos.call(2)); await get_tree().create_timer(0.45).timeout
+	print("RADAR tap badge 2: sel ", S.sel.size(), " of ", n2)
+	# a swipe from badge 2 across badge 3 picks both squads, as a swipe across units does on the map
+	var p2: Vector2 = bpos.call(2); var p3: Vector2 = bpos.call(3)
+	_touch(0, p2, true); await get_tree().process_frame
+	for i in 8:
+		_drag(0, p2.lerp(p3, (i + 1) / 8.0)); await get_tree().process_frame
+	_touch(0, p3, false); await get_tree().process_frame
+	print("RADAR swipe badges 2 to 3: sel ", S.sel.size(), " squads fully in ", sq.list.filter(func(q): return sq.members(S, q.n).all(func(e): return e.sel)).map(func(q): return q.n))
 	await get_tree().create_timer(0.3).timeout
 	await _shot(dir + "/radar_4_two_squads.png")
 	var f: Ent = foes.filter(func(e): return e != null and e.alive)[0]
@@ -3088,29 +3088,17 @@ func _radar_shots(dir: String) -> void:
 	var fp3 := V.w2s(f.x, f.y, S.h_at(f.x, f.y)); var fp := Vector2(fp3.x, fp3.y)
 	print("RADAR enemy visible ", S.visible_to_player(f))
 	await tap_at.call(fp); await get_tree().create_timer(0.45).timeout
-	print("RADAR order on enemy: orders ", S.sel.map(func(e): return e.order), " squads ", sq.list.map(func(q): return [q.n, q.ids.size()]), " sel ", S.sel.size())
-	# drag badge 1 to an empty spot: only squad 1 moves, the selection stays on squads 2 and 3
-	var b1: Vector2 = bpos.call(1); var to := b1 + Vector2(-60, 80); var keep := S.sel.size()
-	_touch(0, b1, true); await get_tree().process_frame
+	print("RADAR order on enemy: orders ", S.sel.map(func(e): return e.order), " sel ", S.sel.size())
+	# one finger on open ground drags the map, as it does near the ground: no box
+	var g0 := V.w2s(8 * T, 40 * T, 0.0); var o := Vector2(g0.x, g0.y); var cam0 := Vector2(V.cam_x, V.cam_y); var keep := S.sel.size()
+	_touch(0, o, true); await get_tree().process_frame
 	for i in 6:
-		_drag(0, b1.lerp(to, (i + 1) / 6.0)); await get_tree().process_frame
-	await _shot(dir + "/radar_5_drag_badge.png")
-	_touch(0, to, false); await get_tree().process_frame
-	print("RADAR drag badge 1: squad 1 orders ", sq.members(S, 1).map(func(e): return e.order), " sel kept ", S.sel.size() == keep, " squads ", sq.list.map(func(q): return [q.n, q.ids.size()]))
+		_drag(0, o + Vector2(-10 * (i + 1), -5 * (i + 1))); await get_tree().process_frame
+	_touch(0, o + Vector2(-60, -30), false); await get_tree().process_frame
+	print("RADAR drag on open ground: camera moved ", Vector2(V.cam_x, V.cam_y).distance_to(cam0) > 1.0, " sel kept ", S.sel.size() == keep)
 	for i in 20: S.step(0.05)
 	await get_tree().create_timer(0.3).timeout
 	await _shot(dir + "/radar_6_orders.png")
-	# one finger drags a box around squad 4
-	var c4 := Vector2(); var m4 := sq.members(S, 4)
-	for e in m4:
-		var q := V.w2s(e.x, e.y, S.h_at(e.x, e.y)); c4 += Vector2(q.x, q.y)
-	c4 /= max(1, m4.size())
-	var a := c4 + Vector2(-45, -40); var bb := c4 + Vector2(45, 40)
-	_touch(0, a, true); await get_tree().process_frame
-	for i in 6:
-		_drag(0, a.lerp(bb, (i + 1) / 6.0)); await get_tree().process_frame
-	_touch(0, bb, false); await get_tree().process_frame
-	print("RADAR box: sel ", S.sel.size(), " squad 4 has ", m4.size())
 	# double-tap open ground: no dive any more (its first tap sent the army there); pinching in is the way down
 	var g3 := V.w2s(8 * T, 12 * T, 0.0); var g := Vector2(g3.x, g3.y)
 	var z0 := V.cam_z

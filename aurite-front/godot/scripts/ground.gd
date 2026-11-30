@@ -52,7 +52,8 @@ void fragment() {
 	col = mix(col, c_rock * (0.88 + 0.22 * n2) * (0.9 + 0.12 * clamp(wp.y, 0.0, 2.0)), wr);
 	col *= 1.0 - 0.16 * rim * (1.0 - wr);
 	// steep ground is cliff, with soft horizontal strata
-	float cl = 1.0 - smoothstep(0.62, 0.8, wn.y);
+	// (from about 35 degrees, with rocky patches breaking through the soil on gentler slopes)
+	float cl = 1.0 - smoothstep(0.7 + (n3 - 0.5) * 0.1, 0.86, wn.y);
 	float strata = 0.88 + 0.12 * sin(wp.y * 9.0 + n2 * 3.0);
 	col = mix(col, c_cliff * strata * (0.9 + 0.15 * n3), cl);
 	// high ground reads at a glance: each level a touch lighter, a pale rim along the top of its cliffs
@@ -143,6 +144,8 @@ static func splat_image(S, MW: int, MH: int) -> Image:
 	for ty in MH:
 		for tx in MW:
 			var i := ty * MW + tx; var t: int = S.terr[i]
+			# a level's edge is a slope of soil and scree (the steep part shows as cliff rock in the shader)
+			if t == D.ROCK and S.cliff.size() == MW * MH and S.cliff[i]: t = D.DIRT
 			img.set_pixel(tx, ty, Color(1.0 if t == D.DIRT else 0.0, 1.0 if t == D.SAND or t == D.WATER else 0.0, 1.0 if t == D.ROCK else 0.0, 1.0 if S.ore[i] > 0 else 0.0))
 	img.resize(MW * SPLAT_RES, MH * SPLAT_RES, Image.INTERPOLATE_CUBIC)
 	return img

@@ -397,6 +397,8 @@ func skirmish_levels(sd: int) -> Dictionary:
 
 func gen_heights(sd: int) -> void:
 	H = PackedFloat32Array(); H.resize(HW * HH)
+	var EV := PackedFloat32Array(); EV.resize(HW * HH)
+	var dry := PackedByteArray(); dry.resize(HW * HH); dry.fill(1)
 	for j in HH:
 		for i in HW:
 			var xs := [(i - 1) / 2] if i % 2 else [i / 2 - 1, i / 2]
@@ -413,10 +415,15 @@ func gen_heights(sd: int) -> void:
 					else: all_w = false
 					if shal[ti]: any_s = true
 					elif t != D.WATER: all_wet = false
-			var ev := 0.0
+			# a cliff tile is drawn at the foot of its slope (soften_cliffs then runs the slope down from the top edge),
+			# so the flat top ends at the edge of the ground units walk on
+			var ev := 0.0; var ne := 0; var evc := 0.0
 			for yy in ys:
-				for xx in xs: ev += elev[clampi(yy, 0, MH - 1) * MW + clampi(xx, 0, MW - 1)]
-			ev /= xs.size() * ys.size()
+				for xx in xs:
+					var ti: int = clampi(yy, 0, MH - 1) * MW + clampi(xx, 0, MW - 1)
+					if cliff[ti]: evc = maxf(evc, cliff_foot(ti))
+					else: ev += elev[ti]; ne += 1
+			ev = ev / ne if ne else evc
 			var n := fbm(i / 7.0, j / 7.0, sd + 21)
 			var h: float
 			if all_r: h = 0.6 + n * 1.3 + (0.3 if (i % 2 and j % 2) else 0.0) + hash2(i, j, sd + 3) * 0.25
@@ -426,7 +433,98 @@ func gen_heights(sd: int) -> void:
 			elif any_s: h = -0.17
 			else: h = (n - 0.5) * 0.12 + (0.07 if any_r else 0.0)
 			H[j * HW + i] = h + ev
+			EV[j * HW + i] = ev
+			if any_w or any_s: dry[j * HW + i] = 0
+			if all_w or all_wet: dry[j * HW + i] = 2   # under water all round
+	soften_cliffs(EV, dry, sd)
+	soften_shores(dry)
 	calc_levels()
+
+## Shores without stair steps: the water tiles sit on the tile grid, so a river running at a slant would show square
+## notches where the water line meets the bank. A few blur passes over the band where wet meets dry ground turn the
+## notches into smooth curves. Only the look changes: what is water (terr) stays on the grid.
+func soften_shores(dry: PackedByteArray) -> void:
+	var band := PackedInt32Array()
+	for j in HH:
+		for i in HW:
+			var w := false; var d := false
+			for dj in range(-2, 3):
+				for di in range(-2, 3):
+					var ii := clampi(i + di, 0, HW - 1); var jj := clampi(j + dj, 0, HH - 1)
+					if dry[jj * HW + ii] == 1: d = true
+					else: w = true
+			if (w and d) or dry[j * HW + i] == 2: band.append(j * HW + i)   # the shore, and the river bed (no square pools)
+	if band.is_empty(): return
+	for pass_n in 3:
+		var nx := H.duplicate()
+		for k in band:
+			var i := k % HW; var j := k / HW; var sum := 0.0; var n := 0.0
+			for dj in range(-1, 2):
+				for di in range(-1, 2):
+					var ii := i + di; var jj := j + dj
+					if ii < 0 or ii >= HW or jj < 0 or jj >= HH: continue
+					var wgt := 1.0 if (di == 0 or dj == 0) else 0.6
+					sum += H[jj * HW + ii] * wgt; n += wgt
+			var v := sum / n
+			# ground with water all round stays under the surface (-0.24) and ground with none stays above it, so a
+			# one-tile channel stays open water and a one-tile spit stays dry; only the line between them curves
+			if dry[k] == 2: v = minf(v, -0.3)
+			elif dry[k] == 1: v = maxf(v, -0.19)
+			nx[k] = v
+		H = nx
+
+## The ground at the foot of a cliff tile: its lowest neighbour.
+func cliff_foot(ti: int) -> float:
+	var x := ti % MW; var y := ti / MW; var m: float = elev[ti]
+	for d in [[1, 0], [-1, 0], [0, 1], [0, -1]]:
+		if inb(x + d[0], y + d[1]): m = minf(m, elev[(y + d[1]) * MW + x + d[0]])
+	return m
+
+## Cliff faces as slopes, not walls: below each level's edge the ground rises in a talus, a concave slope about one
+## to two tiles wide whose foot wanders with noise, so a hill reads as rock and scree rather than a cut block. Only
+## the low side is raised (the flat tops stay where units stand), and only the look and the line of fire change:
+## levels (hl), paths and the rock tiles that block them come from elev and terr, not from H.
+func soften_cliffs(EV: PackedFloat32Array, dry: PackedByteArray, sd: int) -> void:
+	const R := 6   # samples (half tiles) a slope can reach at most
+	var add := PackedFloat32Array(); add.resize(HW * HH)
+	var mid := PackedFloat32Array(); mid.resize(HW * HH)   # 1 halfway down a slope, 0 at its top and foot
+	var reach := PackedFloat32Array(); reach.resize(HW * HH)
+	for j in HH:
+		for i in HW:
+			# how far the slope reaches from the top edge here: from a steep 1.2 tiles to 2.7, wandering along
+			# the cliff so its foot is never a straight line
+			reach[j * HW + i] = 2.4 + fbm(i / 4.0, j / 4.0, sd + 41) * 3.0
+	var any := false
+	for j in HH:
+		for i in HW:
+			var en: float = EV[j * HW + i]
+			# a source is a sample on a level's top edge: some neighbour lies well below it
+			var edge := false
+			for d in [[1, 0], [-1, 0], [0, 1], [0, -1]]:
+				var ii: int = i + d[0]; var jj: int = j + d[1]
+				if ii >= 0 and ii < HW and jj >= 0 and jj < HH and en - EV[jj * HW + ii] >= LVL_H * 0.2: edge = true; break
+			if not edge: continue
+			for dj in range(-R, R + 1):
+				var jj := j + dj
+				if jj < 0 or jj >= HH: continue
+				for di in range(-R, R + 1):
+					var ii := i + di
+					if ii < 0 or ii >= HW: continue
+					var k := jj * HW + ii
+					if dry[k] != 1: continue
+					var e: float = EV[k]
+					if en - e < LVL_H * 0.2: continue
+					var dd := sqrt(float(di * di + dj * dj)) / reach[k]
+					if dd >= 1.0: continue
+					# concave: steep near the top, flattening out at the foot
+					var v := (en - e) * pow(1.0 - dd, 1.8)
+					if v > add[k]: add[k] = v; mid[k] = sin(dd * PI); any = true
+	if not any: return
+	for k in HW * HH:
+		if add[k] <= 0.0: continue
+		var i := k % HW; var j := k / HW
+		# scree: the slope is lumpy, most of all halfway down
+		H[k] += add[k] + (fbm(i / 1.7, j / 1.7, sd + 43) - 0.5) * 0.45 * mid[k]
 
 ## Ground level per tile from the raised ground. A ramp tile counts as the level below until it nears the top,
 ## so a unit climbing a ramp sees onto the high ground only once it is up.
