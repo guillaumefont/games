@@ -739,3 +739,15 @@ Rule changes from the memo, all tuned in `scripts/data.gd` (`COLONY`, `SURPLUS`,
   runs the idle check on each level and lists the enemy sea and air units met in the first 4 minutes. Field manual
   card `home`s follow the unlock schedule (Sea Pad/Rig I-2, Lance I-4, Talon I-6, Aegis I-8, Mast/Gyro II-5,
   Slipway/Dredger/Mudskipper II-6, Sea Fort/Pontoon/Dreadnought II-7, Zeppelins II-8, Shrike/Bloat III-5).
+
+### Choir balance pass (2026-11-30)
+The Choir won every AI duel, on every map and from both seats, before and after the naval work. The cause is its colony
+snowball: each Garden budded free Spires and Burrows, sent Seeds that rooted free Gardens, and idle units "fed" aurite
+home, so by minute 5 an AI Choir had about 10 Gardens and 9 Spires. Tuned (all in `data.gd` unless noted):
+`COLONY` bud 45→90 s and 1 bud per Garden (was 2), Seed every 150 s and 1 on the map (was 80 s, 2), feed 0.6→0.35/s;
+Garden rate 18→14 (Reef Garden 14, Bloom 23→19, Cathedral 28→23); `upd_garden` floor 0.4→0.3 of full rate on a thin
+field; the AI plants up to min(6, 2 + t/150) Gardens counting Reef Gardens (was min(7, 2 + t/110)) and builds a second
+Reef Garden only for pump factions; Shard Spire 24→20 damage; Knot 700→600 HP. Duels after (normal, 30 games, every
+map, both seats): Choir–Ashen 6:4, Choir–Vanguard 8:2, Ashen–Vanguard 7:3, so the Vanguard is now the weakest.
+Fight lab: `AF_ONLY=armies AF_A AF_B AF_V AF_N [AF_HUM=1] [AF_SKIP=type,..]` (equal-value armies of each AI mix).
+Note the duel's first seat is handicapped: team 0 can only build where it sees (`can_place`), so compare both seats.

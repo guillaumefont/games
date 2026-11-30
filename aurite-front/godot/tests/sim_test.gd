@@ -171,6 +171,49 @@ func _ready():
 					row += c
 				print(row)
 		get_tree().quit(0); return
+	if OS.get_environment("AF_ONLY") == "armies":
+		# two armies of the same value (each side's AI unit mix) meet in the open: AF_A, AF_B, AF_V (credits),
+		# AF_N fights, AF_HUM=1 plants a Garden behind any Choir army. Prints what is left of each, by cost.
+		var fa := OS.get_environment("AF_A"); var fb := OS.get_environment("AF_B")
+		var val: float = float(OS.get_environment("AF_V")) if OS.get_environment("AF_V") != "" else 4000.0
+		var tot := [0.0, 0.0]; var wins := [0, 0]
+		for g in maxi(1, int(OS.get_environment("AF_N"))):
+			seed(500 + g)
+			s.new_game("normal", {"fac": fa, "enemy": fb, "seed": 2000 + g, "map": "high"})
+			for e in s.ents.duplicate():
+				if e.kind == "u": e.alive = false
+			s.ents = s.ents.filter(func(e): return e.alive)
+			var cy := int(Sim.MH * 0.5); var cx := int(Sim.MW * 0.5)
+			var armies := [[], []]
+			for t in 2:
+				var F: Dictionary = D.FACS[[fa, fb][t]]
+				var mix: Array = (F.ai_inf + F.ai_veh).filter(func(k): return D.UN.has(k) and D.UN[k].get("lim", 0) == 0 and not D.UN[k].get("free", false) and D.UN[k].cost < val * 0.4 and not (k in OS.get_environment("AF_SKIP").split(",")))
+				var spent := 0.0; var k := 0
+				while spent < val:
+					var ty: String = mix[k % mix.size()]; k += 1
+					for p in int(D.UN[ty].get("pack", 1)):
+						var x0: int = cx + (-7 if t == 0 else 7) + (k % 4) - 2; var y0: int = cy + (k * 3) % 11 - 5
+						var w = s.nearest_walk(x0, y0, x0, y0, 0)
+						var u = s.spawn_unit(t, ty, w.x * D.T + 16, w.y * D.T + 16)
+						armies[t].append(u)
+					spent += D.UN[ty].cost
+				if [fa, fb][t] == "choir" and OS.get_environment("AF_HUM") != "":
+					for dx in range(0, 6):
+						var gx: int = cx + (-12 - dx if t == 0 else 11 + dx)
+						if s.can_place(t, "garden", gx, cy - 1, true): s.add_building(t, "garden", gx, cy - 1).born = -9.0; break
+			for t in 2:
+				for u in armies[t]:
+					u.order = "amove"; u.dest = Vector2i(cx + (8 if t == 0 else -8), cy); s.set_path(u, u.dest.x, u.dest.y)
+			for i in 20 * 90: s.step(0.05)
+			var left := [0.0, 0.0]
+			for e in s.ents:
+				if e.alive and e.kind == "u" and e.team < 2: left[e.team] += (280.0 if e.type == "knot" else float(e.d.cost)) * (float(e.hp) / max(1.0, float(e.max_hp)))
+			tot[0] += left[0]; tot[1] += left[1]
+			if left[0] > left[1]: wins[0] += 1
+			else: wins[1] += 1
+			print("fight ", g, ": ", fa, " left ", int(left[0]), "  ", fb, " left ", int(left[1]))
+		print("ARMIES ", fa, " ", wins[0], " : ", wins[1], " ", fb, "  value left ", int(tot[0]), " vs ", int(tot[1]))
+		get_tree().quit(0); return
 	if OS.get_environment("AF_ONLY") == "duel":
 		# AI against AI, for balance: AF_A and AF_B are the factions, AF_N the number of games, AF_MIN the length, AF_LOG=1 a line a minute
 		var fa := OS.get_environment("AF_A"); var fb := OS.get_environment("AF_B")
@@ -508,7 +551,7 @@ func choir_tests(s, h, soak := true) -> bool:
 	if s.fuse(0, fs) != null: return _fail("three Thralls fused")
 	for i in 2: fs.append(s.spawn_unit(0, "thrall", hq.x + (4 + i) * T, hq.y + 5 * T))
 	var kn = s.fuse(0, fs)
-	if kn == null or kn.type != "knot" or kn.max_hp != 700 or fs.filter(func(u): return u.alive).size() != 1: return _fail("fusion")
+	if kn == null or kn.type != "knot" or kn.max_hp != D.UN.knot.hp or fs.filter(func(u): return u.alive).size() != 1: return _fail("fusion")
 	for u in fs: u.alive = false
 	# a Knot crushes what stands beside its target
 	var k1 = s.spawn_unit(1, "rifle", kn.x + T * 0.8, kn.y); var k2 = s.spawn_unit(1, "rifle", kn.x + T * 1.3, kn.y + 8)

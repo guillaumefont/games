@@ -1462,7 +1462,7 @@ func upd_garden(b: Ent, tm: Dictionary, dt: float) -> void:
 				parts.append({"k": "gem", "x": tx * T + 16.0, "y": ty * T + 16.0, "bx": b.x, "by": b.y, "ah": h_at(tx * T + 16.0, ty * T + 16.0) + .05, "bh": h_at(b.x, b.y) + 1.0, "life": .9, "max": .9, "s": .07 + randf() * .04})
 	b.tiles = tiles
 	if tiles == 0: return
-	var amt: float = b.d.rate * 4.0 * b.d.yield * clamp(live / 2500.0, 0.4, 1.0)
+	var amt: float = b.d.rate * 4.0 * b.d.yield * clamp(live / 2500.0, 0.3, 1.0)
 	tm.credits += amt * (D.DIFF[diff].inc if tm.ai else 1.0); tm.earned += amt
 	b.unload_t = time
 	if b.team == 0:
@@ -3222,7 +3222,7 @@ func ai_think(tm: Dictionary) -> void:
 				if b.alive and b.team == id and b.kind == "b" and b.d.grow and not upg_def(b).is_empty() and upg_block(b) == "" and tm.credits >= 300:
 					start_upgrade(b); break
 		# Gardens are its only income, so it keeps planting while there is living aurite to plant beside
-		tm.plant = q.cur == "" and not q.ready and count(id, "garden") < mini(7, 2 + int(time / 110.0)) and ok.call("garden") and ai_spot(id, "garden", hq) != null
+		tm.plant = q.cur == "" and not q.ready and count(id, "garden") + count(id, "reefg") < mini(6, 2 + int(time / 150.0)) and ok.call("garden") and ai_spot(id, "garden", hq) != null
 		if tm.plant and tm.credits >= 500:
 			q.cur = "garden"; tm.plant = false
 		# and four idle Thralls out of every six fuse into a Knot
@@ -3492,7 +3492,7 @@ func ai_sea_build(id: int, F: Dictionary, hq: Ent, ok: Callable) -> String:
 	var live := 0   # pumps with a field left: with its land running dry, the Vanguard looks to the reefs harder
 	for b in ents:
 		if b.alive and b.kind == "b" and b.team == id and _pump_lasts(b): live += 1
-	if rs != "" and S.reefs > 0 and count(id, rs) < (2 if hard else 1) + (1 if live < 2 else 0) and ok.call(rs) and (live < 2 or tm.credits >= D.BLD[rs].cost):
+	if rs != "" and S.reefs > 0 and count(id, rs) < (2 if hard else 1) + (1 if live < 2 and D.BLD[rs].pump > 0 else 0) and ok.call(rs) and (live < 2 or tm.credits >= D.BLD[rs].cost):
 		if ai_spot(id, rs, hq) != null: return rs
 		# a rig needs Signal over its reef too: walk a Mast out toward the nearest one
 		var pw := tr_t(id, "power"); var rf = reef_near(hq)
