@@ -32,6 +32,7 @@ var bmap := PackedInt32Array()
 var vis := PackedByteArray()
 var vis1 := PackedByteArray()   # what the enemy sees right now (1), on maps with raised ground: see enemy_vision()
 var H := PackedFloat32Array()  # height grid, 2 samples per tile
+var air_top := 3.4  # height of the high flight band (D.AIR): level, over the tallest ground of the map
 var elev := PackedFloat32Array()  # extra ground height per tile (terraces, plateaus: a mission's "levels")
 var cliff := PackedByteArray()    # rock tiles that are only a level's edge: drawn as a slope, not a rock pile
 var hl := PackedInt32Array()      # ground level of each tile (0 the plain, 1 a terrace...): see calc_levels()
@@ -439,6 +440,46 @@ func gen_heights(sd: int) -> void:
 	soften_cliffs(EV, dry, sd)
 	soften_shores(dry)
 	calc_levels()
+	calc_air_top()
+
+## The high flight band: level, D.AIR.top_pad over the tallest ground of the map.
+func calc_air_top() -> void:
+	var m := 0.0
+	for v in H: m = maxf(m, v)
+	air_top = maxf(m + D.AIR.top_pad, D.AIR.top_min)
+
+## Ground an aircraft flies over: the water surface at sea.
+func air_floor(x: float, y: float) -> float:
+	return maxf(h_at(x, y), 0.0)
+
+## Height an aircraft heads for (D.AIR): the high band, or the low band over the highest ground near it and ahead of it.
+func air_goal(u: Ent) -> float:
+	var f: String = u.d.fly
+	if f == "jet" or f == "high": return air_top
+	var g := air_floor(u.x, u.y)
+	var ca := cos(u.ang) * T; var sa := sin(u.ang) * T
+	var k := 0.5; var look: float = maxf(D.AIR.look, float(u.d.spd) * 0.8)   # faster craft read further ahead
+	while k <= look + 0.01:
+		g = maxf(g, air_floor(u.x + ca * k, u.y + sa * k))
+		k += 0.5
+	for o in [[0.6, 0.0], [-0.6, 0.0], [0.0, 0.6], [0.0, -0.6]]:
+		g = maxf(g, air_floor(u.x + o[0] * T, u.y + o[1] * T))
+	return g + D.ALT
+
+## Eases an aircraft's height toward air_goal at most D.AIR climb or sink per second: no jumps at cliffs.
+func upd_alt(u: Ent, dt: float) -> void:
+	var goal := air_goal(u)
+	if u.alt < -50.0:
+		u.alt = goal; return
+	var up: float = D.AIR.jet_climb if u.d.fly == "jet" else D.AIR.climb
+	u.alt = clampf(goal, u.alt - D.AIR.sink * dt, u.alt + up * dt)
+	u.alt = maxf(u.alt, air_floor(u.x, u.y) + 0.5)   # never into the ground, whatever the rate
+
+## How high a unit is over the ground under it: an aircraft's flying height, 0 for anything on the ground.
+func lift(e: Ent) -> float:
+	if e.kind != "u" or not e.d.air: return 0.0
+	if e.alt < -50.0: return D.ALT
+	return e.alt - h_at(e.x, e.y)
 
 ## Shores without stair steps: the water tiles sit on the tile grid, so a river running at a slant would show square
 ## notches where the water line meets the bank. A few blur passes over the band where wet meets dry ground turn the
@@ -1183,11 +1224,11 @@ func visible_to_player(e: Ent) -> bool:
 ## Height of the muzzle above the ground, and of the point a shooter aims at.
 func muzzle_h(s: Ent) -> float:
 	if s.kind == "b": return D.BH[s.type] * 0.75
-	return D.ALT if s.d.air else D.UH[s.type] * 0.6
+	return lift(s) if s.d.air else D.UH[s.type] * 0.6
 
 func aim_h(t: Ent) -> float:
 	if t.kind == "b": return D.BH[t.type] * 0.5
-	return D.ALT + 0.05 if t.d.air else D.UH[t.type] * 0.5
+	return lift(t) + 0.05 if t.d.air else D.UH[t.type] * 0.5
 
 ## True when no hill sits between the shooter and the target.
 func line_clear(ax: float, ay: float, ha: float, bx: float, by: float, hb: float) -> bool:
@@ -1987,6 +2028,8 @@ func upd_unit(u: Ent, dt: float) -> void:
 		if t != null:
 			u.target = t; u.auto = true; u.fspd = 0.0
 			if u.order == "none" and u.guard == null: u.guard = Vector2(u.x, u.y)
+	if is_jet(u):
+		jet_tick(u, dt); return
 	if d.bomber and u.target != null:
 		u.moving = bomber_tick(u, dt); return
 	var moving := false
@@ -2939,6 +2982,8 @@ func bomber_tick(u: Ent, dt: float) -> bool:
 		if u.run_to == null or Vector2(u.x - u.run_to.x, u.y - u.run_to.y).length() < T * 0.8:
 			u.run = 0; u.run_to = null
 		else:
+			if is_jet(u):
+				jet_fly(u, u.run_to.x, u.run_to.y, dt); return true
 			u.path = [Vector2i(int(u.run_to.x / T), int(u.run_to.y / T))]
 			return move_unit(u, dt)
 	var dist := Vector2(t.x - u.x, t.y - u.y).length()
@@ -2948,8 +2993,93 @@ func bomber_tick(u: Ent, dt: float) -> bool:
 		var to := Vector2(u.x, u.y) + Vector2.from_angle(u.ang) * T * D.BOMB_RUN
 		u.run_to = Vector2(clampf(to.x, T, D.WW - T), clampf(to.y, T, D.WH - T)); u.run = 1
 		return true
+	if is_jet(u):
+		# went past the target without the drop (or it is inside the turn): fly on and come round again
+		if _jet_overshot(u, t, dist): _jet_run(u)
+		else: jet_fly(u, t.x, t.y, dt)
+		return true
 	u.path = [Vector2i(clampi(int(t.x / T), 0, MW - 1), clampi(int(t.y / T), 0, MH - 1))]
 	return move_unit(u, dt)
+
+# ---------------- jets (D.AIR: planes never hover) ----------------
+## A plane (d.fly "jet") or a Choir flock that flies like one ("swoop"): always moving, turning on an arc.
+func is_jet(u: Ent) -> bool:
+	return u.d.fly == "jet" or u.d.fly == "swoop"
+
+## Flies a jet one step toward (px, py): turns at most its turn rate, always at speed k of its cruise speed.
+## It stays inside the map and out of regions that have not opened (it turns away instead).
+func jet_fly(u: Ent, px: float, py: float, dt: float, k := 1.0) -> void:
+	var want := atan2(py - u.y, px - u.x)
+	var tr: float = D.AIR.turn[u.d.fly] * dt
+	u.ang = turn_to(u.ang, want, tr)
+	var sp: float = u.d.spd * T * dt * k * (D.HUM.haste if u.inhum else 1.0)
+	var nx := u.x + cos(u.ang) * sp; var ny := u.y + sin(u.ang) * sp
+	var ok: bool = nx > T and ny > T and nx < D.WW - T and ny < D.WH - T and lock[int(ny / T) * MW + int(nx / T)] == 0
+	if not ok:
+		u.ang += tr * 1.5   # the edge of the world (or a closed region): bank away and try again next step
+		nx = u.x + cos(u.ang) * sp * 0.5; ny = u.y + sin(u.ang) * sp * 0.5
+		if not (nx > 4 and ny > 4 and nx < D.WW - 4 and ny < D.WH - 4 and lock[int(ny / T) * MW + int(nx / T)] == 0): return
+	u.x = nx; u.y = ny; u.moving = true
+
+## How wide a jet turns, in tiles.
+func jet_turn_r(u: Ent) -> float:
+	return float(u.d.spd) / float(D.AIR.turn[u.d.fly])
+
+## True when a jet can no longer line up on (t) without first flying on: it is past it, and so close that it would
+## only circle round it.
+func _jet_overshot(u: Ent, t: Ent, dist: float) -> bool:
+	return ang_diff(u.ang, atan2(t.y - u.y, t.x - u.x)) > PI * 0.5 and dist < jet_turn_r(u) * 2.2 * T
+
+## After a pass: fly straight on far enough to come round in one turn (at least D.AIR.pass tiles).
+func _jet_run(u: Ent) -> void:
+	var to := Vector2(u.x, u.y) + Vector2.from_angle(u.ang) * T * maxf(D.AIR.pass, jet_turn_r(u) * 2.2)
+	u.run_to = Vector2(clampf(to.x, T * 2, D.WW - T * 2), clampf(to.y, T * 2, D.WH - T * 2)); u.run = 1
+
+## Flies a circle of D.AIR.orbit tiles round (cx, cy), the way a plane waits over a spot.
+func jet_orbit(u: Ent, cx: float, cy: float, dt: float) -> void:
+	var R: float = D.AIR.orbit * T
+	var v := Vector2(u.x - cx, u.y - cy)
+	if v.length() < 1.0: v = Vector2.from_angle(u.ang + PI / 2)
+	var a := v.angle() + (0.9 if v.length() > R * 0.6 else 1.6)   # a point ahead on the circle (counter-clockwise on screen)
+	jet_fly(u, cx + cos(a) * R, cy + sin(a) * R, dt, D.AIR.orbit_spd)
+
+## A jet's whole turn: passes at its target (fixed guns fire only while its nose is on it), flies to where it was sent,
+## then circles there. Bombers drop on their passes (bomber_tick).
+func jet_tick(u: Ent, dt: float) -> void:
+	var d := u.d
+	u.moving = true
+	if u.target != null:
+		var t: Ent = u.target
+		var dist := dist_to_ent(u.x, u.y, t)
+		var lost: bool = u.auto and dist > max(float(d.sight), D.GUARD_R if d.aaOnly else 0.0) * T * 1.6
+		var leash: bool = u.order == "none" and u.auto and u.guard != null and Vector2(u.x - u.guard.x, u.y - u.guard.y).length() > 9 * T
+		if lost or leash:
+			u.target = null; u.auto = false; u.run = 0; u.run_to = null
+			if u.order == "amove" and u.dest != null: set_path(u, u.dest.x, u.dest.y)
+			return
+		if d.bomber:
+			bomber_tick(u, dt); return
+		if u.run == 1 and u.run_to != null:
+			jet_fly(u, u.run_to.x, u.run_to.y, dt)
+			if Vector2(u.x - u.run_to.x, u.y - u.run_to.y).length() < T * 0.8: u.run = 0; u.run_to = null
+		else:
+			u.run = 0
+			jet_fly(u, t.x, t.y, dt)
+			if dist < D.AIR.break * T or _jet_overshot(u, t, dist): _jet_run(u)
+		if dist <= d.range * T and u.cd <= 0 and time >= u.jam_t and ang_diff(u.ang, atan2(t.y - u.y, t.x - u.x)) < D.AIR.aim and has_shot(u, t, dt):
+			fire(u, t, d); u.cd = d.rof * (0.9 + randf() * 0.2)
+		return
+	u.run = 0; u.run_to = null
+	if u.path.size():
+		var l: Vector2i = u.path[-1]
+		var gx := l.x * T + 16.0; var gy := l.y * T + 16.0
+		jet_fly(u, gx, gy, dt)
+		if Vector2(u.x - gx, u.y - gy).length() < D.AIR.orbit * T:
+			u.path = []; u.order = "none"; u.guard = Vector2(gx, gy)
+		return
+	if u.order != "none": u.order = "none"
+	if u.guard == null: u.guard = Vector2(u.x, u.y) + Vector2.from_angle(u.ang) * D.AIR.orbit * T
+	jet_orbit(u, u.guard.x, u.guard.y, dt)
 
 ## A shell, bomb or wreck into the sea: white water thrown up and a ring of foam (naval and air phase 8).
 func splash(x: float, y: float, s: float) -> void:
@@ -4660,7 +4790,9 @@ func step(dt: float) -> void:
 	for e in ents:
 		if not e.alive: continue
 		if lock[t_idx(e)] or e.wake == 0: continue   # asleep: in a region that has not opened yet, or a post not woken
-		if e.kind == "u": upd_unit(e, dt)
+		if e.kind == "u":
+			upd_unit(e, dt)
+			if e.d.air: upd_alt(e, dt)
 		else: upd_bld(e, dt)
 	separate(); upd_proj(dt); upd_parts(dt); upd_fields(dt); upd_auras(dt); upd_field_life(dt); upd_wrecks(dt)
 	if delayed.size():

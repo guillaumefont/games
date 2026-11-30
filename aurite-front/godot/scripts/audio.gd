@@ -1,6 +1,6 @@
 class_name GameAudio
 extends Node
-## Pre-rendered synth effects (with reverb baked in) and a two-layer march that follows the fighting.
+## Pre-rendered synth effects (with reverb baked in) and two-layer faction themes that follow the fighting.
 
 const MINGAP := {"gun": .06, "snipe": .1, "small": .07, "shell": .08, "heavy": .1, "mortar": .12, "rocket": .09, "flak": .1, "flame": .12, "arc": .1, "boom": .1, "bigboom": .15, "click": .03, "ack": .12, "ready": .3, "alert": 1.0, "place": .2, "siren": 2.0, "shard": .06, "geode": .12, "burrow": .15, "horn": 1.5, "splash": .15, "whistle": .3}
 const NAMES := ["gun", "snipe", "shell", "heavy", "mortar", "rocket", "flak", "flame", "arc", "small", "boom", "bigboom", "click", "ack", "ack_ashen", "ready", "alert", "place", "siren", "shard", "geode", "burrow", "ack_choir", "horn", "splash", "whistle"]
@@ -16,7 +16,6 @@ var combat: AudioStreamPlayer
 var music_level := 0.0
 var music_target := 0.0
 var intensity := 0.0
-var mood := 0   # story mood of the mission being played (Campaign.mood): picks the march, cracked or grim music
 var pan_bus := ["SfxL", "SfxC", "SfxR"]
 # Announcer (voice alerts, 2026-11-28): one voice per faction, rules in scripts/voice.gd, clips in res://voice/<fac>/.
 const Announcer := preload("res://scripts/voice.gd")
@@ -54,7 +53,7 @@ func _ready() -> void:
 		var p := AudioStreamPlayer.new(); add_child(p); pool.append(p)
 	calm = AudioStreamPlayer.new(); calm.bus = "Music"; add_child(calm)
 	combat = AudioStreamPlayer.new(); combat.bus = "Music"; add_child(combat)
-	_load_music(0)
+	calm.finished.connect(_theme_ended)
 	calm.volume_db = -80; combat.volume_db = -80
 	voice = AudioStreamPlayer.new(); voice.bus = "Voice"; voice.volume_db = VOICE_DB; add_child(voice)
 
@@ -102,26 +101,51 @@ func _speak(key: String) -> void:
 func _now() -> float:
 	return Time.get_ticks_msec() / 1000.0
 
-## The march for each step of the story's descent (Campaign.mood): march (pulpy), cracked, grim (tools/synth.py).
-const MUSIC := ["march", "cracked", "grim"]
-var music_mood := -1
+## Music (2026-11-30): each faction has its own themes (tools/score.py), which take turns through a match: a theme
+## loops until it has played about MUSIC_TURN seconds, then the next one starts. Every theme has a calm and a battle
+## layer on one timeline (the battle layer fades in with the fighting); the menu theme is calm only. Campaigns play
+## their faction (I Vanguard, II Pact, III Choir), skirmish plays the player's faction, the menus play "menu".
+const MUSIC := {"vanguard": ["vanguard_1", "vanguard_2"], "ashen": ["pact_1", "pact_2"], "choir": ["choir_1", "choir_2"], "menu": ["menu"]}
+const MUSIC_TURN := 140.0
+var music_set := "menu"   # what music_start plays (music_for)
+var _set_loaded := ""
+var _turn := {}           # group -> index of its theme playing (or to play next)
+var _theme_t := 0.0       # seconds the current theme has played
 
-func _load_music(m: int) -> void:
-	var nm: String = MUSIC[clampi(m, 0, MUSIC.size() - 1)]
-	if not ResourceLoader.exists("res://music/%s_calm.ogg" % nm): nm = "march"
-	if not ResourceLoader.exists("res://music/%s_calm.ogg" % nm): return
-	music_mood = m
+## Picks the music for a faction ("vanguard", "ashen", "choir") or "menu"; music_start plays it.
+func music_for(group: String) -> void:
+	music_set = group if MUSIC.has(group) else "menu"
+
+func _load_theme(group: String, i: int) -> bool:
+	var nm: String = MUSIC[group][i % MUSIC[group].size()]
+	if not ResourceLoader.exists("res://music/%s_calm.ogg" % nm): return false
 	calm.stop(); combat.stop()
-	calm.stream = load("res://music/%s_calm.ogg" % nm); combat.stream = load("res://music/%s_combat.ogg" % nm)
-	calm.stream.loop = true; combat.stream.loop = true
+	calm.stream = load("res://music/%s_calm.ogg" % nm)
+	var cp := "res://music/%s_combat.ogg" % nm
+	combat.stream = load(cp) if ResourceLoader.exists(cp) else null
+	_set_loaded = group; _turn[group] = i % MUSIC[group].size(); _theme_t = 0.0
+	return true
 
 func music_start() -> void:
 	if not music_on: return
-	if mood != music_mood: _load_music(mood)
+	if music_set != _set_loaded:
+		# a new match or screen starts on the theme after the one heard last time
+		var nxt: int = (_turn[music_set] + 1) if _turn.has(music_set) else 0
+		if not _load_theme(music_set, nxt): return
 	if calm.stream == null: return
 	if not calm.playing:
-		calm.play(); combat.play()
+		calm.play()
+		if combat.stream: combat.play()
 	music_target = 1.0
+
+## End of one pass of the theme: loop it, or hand over to the faction's next theme once it has had its turn.
+func _theme_ended() -> void:
+	if music_target <= 0.0 or calm.stream == null: return
+	_theme_t += calm.stream.get_length()
+	if _theme_t >= MUSIC_TURN and MUSIC[_set_loaded].size() > 1:
+		_load_theme(_set_loaded, _turn[_set_loaded] + 1)
+	calm.play()
+	if combat.stream: combat.play()
 
 func music_stop() -> void:
 	music_target = 0.0
@@ -137,7 +161,7 @@ func _process(dt: float) -> void:
 		calm.volume_db = linear_to_db(max(0.0001, music_level * dip * 0.8 * (1.0 - w * 0.6)))
 		combat.volume_db = linear_to_db(max(0.0001, music_level * dip * 0.85 * w))
 		# keep the two layers locked together
-		if abs(combat.get_playback_position() - calm.get_playback_position()) > 0.08 and calm.get_playback_position() > 0.2:
+		if combat.playing and abs(combat.get_playback_position() - calm.get_playback_position()) > 0.08 and calm.get_playback_position() > 0.2:
 			combat.seek(calm.get_playback_position())
 		if music_level <= 0.0 and music_target <= 0.0:
 			calm.stop(); combat.stop()

@@ -565,7 +565,7 @@ func show_start() -> void:
 	U.set_camp_progress(cur.num, dn, cur.missions.size())
 	U.show_overlay("start")
 	paused = true
-	A.music_stop()
+	A.music_for("menu"); A.music_start()
 
 ## Wipes campaign progress and watched cutscenes (the difficulty stays), back to the start of chapter I:
 ## the menu, the splash and the home screen icon follow on the next start screen.
@@ -582,6 +582,7 @@ func show_campaigns() -> void:
 	if not camp_open(camp_id): camp_id = D.CAMPAIGNS[0].id
 	U.render_campaigns(_camp_rows(), camp_id)
 	U.show_overlay("campaign")
+	A.music_for("menu"); A.music_start()
 
 func open_brief(i: int) -> void:
 	brief_i = i
@@ -599,6 +600,7 @@ func open_brief(i: int) -> void:
 ## Begin on the briefing: the campaign's opening the first time its first mission starts, then the mission's own intro.
 func begin_mission() -> void:
 	var opt := {"mission": D.camp(camp_id).missions[brief_i], "level": camp_level()}
+	A.music_for(D.camp(camp_id).fac); A.music_stop()   # the menu theme fades; the scenes and the mission start the campaign's
 	var reel: Array = []
 	var op := Cutscenes.opening_of(camp_id)
 	if brief_i == 0 and Cutscenes.has(op) and not cine_seen(op): reel.append(op)
@@ -754,7 +756,7 @@ func start_cutscene(id: String, done: Callable) -> void:
 	_cine_mark(id)
 	var sc := Cutscenes.scene(id)
 	var M: Dictionary = D.camp(sc.camp).missions[sc.map]
-	A.mood = int(M.mood)   # the scene plays its campaign's music, not whatever the last mission played
+	A.music_for(D.camp(sc.camp).fac)   # the scene plays its campaign's music, not whatever played last
 	placing = null; amove = false; sw_aim = false; jump_aim = false; unload_aim = false; gest = null; ptrs.clear()
 	U.show_overlay(""); U.hud.visible = false; U.panel.visible = false
 	S.new_game("normal", {"mission": M, "level": camp_level(), "cine": true, "bare": sc.get("bare", false)})
@@ -789,7 +791,6 @@ func next_mission() -> void:
 
 func play(opt: Dictionary) -> void:
 	last_opt = opt
-	A.mood = int(opt.mission.mood) if opt.has("mission") else 0
 	U.show_overlay("")
 	new_game(opt.get("diff", diff), opt)
 	paused = false
@@ -814,6 +815,7 @@ func new_game(d: String, opt: Dictionary) -> void:
 		toast("Drag to move the map · swipe across your units to pick them", "gold")
 		get_tree().create_timer(3.5).timeout.connect(func(): if S.time < 20 and not S.over: toast(("Grow a Garden beside the aurite: it earns, and it hatches your army" if S.lacks(0, "power") else "Build a " + D.BLD[S.tr_t(0, "power")].name + ", then a " + D.BLD[D.sub(S.teams[0].fac, "refinery")].name), "gold"))
 	A.voice_start(S.teams[0].fac)
+	A.music_for(S.teams[0].fac)   # campaign or skirmish: the army the player leads
 	A.music_start()
 
 func open_menu() -> void:
@@ -1365,7 +1367,7 @@ func pick(sx: float, sy: float, wx: float, wy: float) -> Ent:
 	for e in S.ents:
 		if not e.alive or e.kind != "u" or e.captive or e.intun > 0: continue
 		if e.team != 0 and not S.visible_to_player(e): continue
-		var h: float = S.h_at(e.x, e.y) + (D.ALT if e.d.air else 0.0)
+		var h: float = S.h_at(e.x, e.y) + S.lift(e)
 		var p := V.w2s(e.x, e.y, h + D.UH[e.type] * .45)
 		if p.z < 0: continue
 		var q := V.w2s(e.x + T, e.y, h); var o := V.w2s(e.x, e.y, h); var ppt: float = abs(q.x - o.x)
@@ -1548,7 +1550,7 @@ func _paint(a: Vector2, b: Vector2, grew := false) -> void:
 	var rad := BRUSH_RADAR if V.radar_on else BRUSH
 	for e in S.ents:
 		if not e.alive or e.kind != "u" or e.team != 0 or e.captive or e.intun > 0 or gest.picked.has(e.id): continue
-		var p3 := V.w2s(e.x, e.y, S.h_at(e.x, e.y) + (D.ALT if e.d.air else 0.0) + (0.0 if V.radar_on else D.UH[e.type] * .45))
+		var p3 := V.w2s(e.x, e.y, S.h_at(e.x, e.y) + S.lift(e) + (0.0 if V.radar_on else D.UH[e.type] * .45))
 		if p3.z < 0: continue
 		var q := Geometry2D.get_closest_point_to_segment(Vector2(p3.x, p3.y), a, b)
 		if q.distance_to(Vector2(p3.x, p3.y)) < rad: gest.picked[e.id] = e; grew = true
@@ -1572,7 +1574,7 @@ func _box_units(a: Vector2, b: Vector2) -> Array:
 	var r := Rect2(Vector2(min(x0, x1), min(y0, y1)), Vector2(abs(x1 - x0), abs(y1 - y0))).grow(6)
 	return S.ents.filter(func(e):
 		if not e.alive or e.kind != "u" or e.team != 0 or e.captive or e.intun > 0: return false
-		var p := V.w2s(e.x, e.y, S.h_at(e.x, e.y) + .2 + (D.ALT if e.d.air else 0.0))
+		var p := V.w2s(e.x, e.y, S.h_at(e.x, e.y) + .2 + S.lift(e))
 		return p.z > 0 and r.has_point(Vector2(p.x, p.y)))
 
 # ---------------- input ----------------
@@ -1790,7 +1792,7 @@ func draw_hud(c: Control) -> void:
 		if not e.alive or not (e.sel or e.hit_t > 0 or (e.sh_max > 0 and e.sh < e.sh_max) or (e.kind == "b" and (e.repairing or e.dorm or (e.upg >= 0 and e.team == 0)))): continue
 		if e.team != 0 and not S.visible_to_player(e): continue
 		var is_b: bool = e.kind == "b"
-		var top: float = D.BH[e.type] + .25 if is_b else D.UH[e.type] + .15 + (D.ALT if e.d.air else 0.0)
+		var top: float = D.BH[e.type] + .25 if is_b else D.UH[e.type] + .15 + S.lift(e)
 		var p := V.w2s(e.x, e.y, S.h_at(e.x, e.y) + top)
 		if p.z < 0: continue
 		var q := V.w2s(e.x + T, e.y, S.h_at(e.x, e.y) + top); var ppt: float = abs(q.x - p.x)
@@ -1870,7 +1872,7 @@ func _draw_mission_marks(c: Control) -> void:
 		if not (hero or e.captive or e.tag == "vip" or tg.has(e)): continue
 		if e.team != 0 and not S.visible_to_player(e): continue
 		if e.captive and S.vis[int(e.y / T) * D.MW + int(e.x / T)] == 0: continue
-		var top: float = (D.BH[e.type] + .55) if e.kind == "b" else (D.UH[e.type] + .5 + (D.ALT if e.d.air else 0.0))
+		var top: float = (D.BH[e.type] + .55) if e.kind == "b" else (D.UH[e.type] + .5 + S.lift(e))
 		var p := V.w2s(e.x, e.y, S.h_at(e.x, e.y) + top)
 		if p.z < 0: continue
 		var bob := sin(S.time * 4 + e.id) * 2
@@ -2834,7 +2836,7 @@ func _store_shots(dir: String) -> void:
 		["5_choir", "choir", "vanguard", [["mantis", "tank"], ["thrall", "rifle"], ["knot", "rifle"]], 2]]
 	for f in fights:
 		play({"fac": f[1], "enemy": f[2], "diff": "normal", "seed": 4242})
-		A.mood = f[4]; S.time = 25.0; S.ai_t = 1e9
+		S.time = 25.0; S.ai_t = 1e9
 		for v in S.vis.size(): S.vis[v] = 2
 		var hq: Ent = S.find_hq(0)
 		var x0: float = hq.x + T * 3; var y0: float = hq.y - T * 20
@@ -2852,7 +2854,7 @@ func _store_shots(dir: String) -> void:
 		await _shot(dir + "/%s.png" % f[0])
 	# the Chorus Well sings on a Vanguard column
 	play({"fac": "choir", "enemy": "vanguard", "diff": "normal", "seed": 4242})
-	A.mood = 2; S.time = 25.0; S.ai_t = 1e9
+	S.time = 25.0; S.ai_t = 1e9
 	for v in S.vis.size(): S.vis[v] = 2
 	var h2: Ent = S.find_hq(0)
 	var w: Ent = S.place_near(0, "chorus", h2.tx + 4, h2.ty - 4)

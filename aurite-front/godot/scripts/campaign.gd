@@ -5,9 +5,8 @@ extends RefCounted
 ## opened once II is won; its missions name their enemy army ("efac"). Ids are kept from the old order, so saved
 ## progress stays with its campaign. A mission's "ep" (I-1 ...) plays that episode's news and briefing
 ## (scripts/broadcast.gd) before it, and {"line": key} anywhere a mission says something speaks that script line.
-## Mood (the story's descent; a mission can set "mood" itself): one per campaign, 0 pulpy for campaign I, 1 cracked
-## for campaign II, 2 grim for campaign III. It picks the music (Audio.mood). The menu and logo stage follow progress
-## instead (main.menu_stage), and turn at I-5 (CRACK).
+## Music: each campaign plays its faction's themes (Audio.MUSIC). The menu and logo stage follow progress
+## (main.menu_stage), and turn at I-5 (CRACK).
 ##
 ## Map coordinates are tiles (64×64 unless the map sets "size"): x grows east, y grows south. A mission's map is drawn by MapGen
 ## from the primitives in "map" (rivers, lakes, ridges, mesas, gaps, roads, ore fields, sea) on top of noise.
@@ -33,13 +32,6 @@ static func all() -> Array:
 	]
 
 const CRACK := 4   # index of I-5 (Redrock), where the news and the briefing stop agreeing
-
-static func mood(camp_id: String, idx: int) -> int:
-	match camp_id:
-		"vanguard": return 0
-		"ashen": return 1
-		"choir": return 2
-	return 0
 
 static func _plus(a: Array, b: Array) -> Array:
 	var r := a.duplicate()
