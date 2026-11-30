@@ -18,6 +18,7 @@ var last_beat := -1
 var wp := 0
 var anim: Dictionary = {}
 var end_time := 0.0
+var stroke_clock := 0.0     ## when the finger started drawing the current shape
 
 
 func _init(level: int, difficulty: int) -> void:
@@ -37,11 +38,21 @@ func _init(level: int, difficulty: int) -> void:
 	end_time = cards[-1].time + 2.0 * beat
 
 
+func timing_ok() -> bool:
+	return near_beat()
+
+
+func stroke_begin() -> void:
+	super.stroke_begin()
+	stroke_clock = clock
+
+
 func gesture(dir: String) -> void:
 	var cd := current()
 	if cd.is_empty() or phase != "play":
 		return
-	var d: float = clock - cd.time
+	# a drawn shape is on the beat when it starts on the beat
+	var d: float = (stroke_clock if stroke_in else clock) - cd.time
 	if d < -0.7:
 		return
 	if dir != cd.dir:
@@ -58,11 +69,12 @@ func gesture(dir: String) -> void:
 		penalty(0.1, "Presque en rythme")
 	cd.done = true
 	idx += 1
+	stroke_in = false
 	d_score += float(cd.val)
 	good(cd.name + (" parfaite !" if perfect else " !"))
 	if not anim.is_empty():
 		wp = anim.to
-	anim = {"type": cd.anim, "sense": cd.sense, "t": 0.0, "dur": 0.6 if cd.anim == "low" else 0.8,
+	anim = {"type": cd.anim, "sense": cd.sense, "t": 0.0, "dur": 0.6 if cd.anim == "low" else (1.0 if cd.anim == "double" else 0.8),
 		"from": wp, "to": (wp + 1) % PATH.size()}
 
 
@@ -91,7 +103,7 @@ func _step(dt: float) -> void:
 			wp = anim.to
 			anim = {}
 	var cd := current()
-	if not cd.is_empty() and clock > cd.time + WINDOW * tm():
+	if not cd.is_empty() and clock > cd.time + WINDOW * tm() and not stroke_in:
 		cd.done = true
 		cd.missed = true
 		idx += 1
@@ -119,6 +131,8 @@ func pose() -> Dictionary:
 					p.merge({"flip": -k * TAU, "h": 0.25 * arc, "arch": true}, true)
 			"high":
 				p.merge({"flip": k * TAU, "h": 1.1 * arc, "tuck": true}, true)
+			"double":
+				p.merge({"flip": k * 2.0 * TAU, "h": 1.5 * arc, "tuck": true}, true)
 			_:
 				p.merge({"flip": k * TAU, "twist": 2.0 * k, "h": 1.0 * arc, "cross": true}, true)
 		return p

@@ -1,11 +1,14 @@
 class_name BarsEvent
 extends GymEvent
-## Barres asymétriques: the gymnast circles the bar; each move is a swipe made while her body
-## passes through the move's zone (up top or out in front). Three late passes in a row: a fall.
+## Barres asymétriques: the gymnast circles the bar; each move is a gesture made while her body
+## passes through the move's zone. Most moves have three zones per turn (in front, up top, behind),
+## and the next zone is the first one far enough ahead, so the gestures follow each other quickly.
+## MAX_MISSES late passes in a row: a fall.
 
 const LOW := Vector2(330.0, 236.0)
 const HIGH := Vector2(468.0, 150.0)
 const LAND_X := 650.0
+const MAX_MISSES := 4
 
 var bar := "low"
 var theta := 0.3            ## body angle around the bar, 0 = hanging straight down
@@ -22,12 +25,34 @@ func _init(level: int, difficulty: int) -> void:
 	phase = "swing"
 	d_score = 1.0
 	best_d = Rules.max_d(kind, lv)
-	omega = (2.5 - lv * 0.04) * spd()
+	omega = (2.8 - lv * 0.04) * spd()
 	for k: String in Rules.BARS_LEVELS[lv]:
 		var c := card(Rules.MOVES[k])
 		c.key = k
 		cards.append(c)
+	_aim()
 
+
+## Picks the zone of the current move: the first of its spots far enough ahead to see it come.
+func _aim() -> void:
+	var cd := current()
+	if cd.is_empty():
+		return
+	var lead := zone_tol() + 0.35
+	var best := INF
+	for a: float in Rules.ZONES[cd.zone]:
+		var ahead := fposmod(a - theta, TAU)
+		if ahead < lead:
+			ahead += TAU
+		if ahead < best:
+			best = ahead
+			cd.zone_a = fposmod(a, TAU)
+	cd.was_in = false
+
+
+func zone_angle() -> float:
+	var cd := current()
+	return float(cd.get("zone_a", PI))
 
 func bar_pos() -> Vector2:
 	return LOW if bar == "low" else HIGH
@@ -39,7 +64,7 @@ func zone_tol() -> float:
 
 func in_zone() -> bool:
 	var cd := current()
-	return not cd.is_empty() and Rules.ang_diff(theta, Rules.ZONES[cd.zone]) < zone_tol()
+	return not cd.is_empty() and Rules.ang_diff(theta, float(cd.zone_a)) < zone_tol()
 
 
 func in_window() -> bool:
@@ -53,15 +78,18 @@ func gesture(dir: String) -> void:
 	if dir != cd.dir:
 		wrong(cd)
 		return
-	if not in_zone():
+	if not in_zone() and not stroke_in:
 		wrong(cd, "Pas au bon moment")
 		return
 	cd.done = true
 	idx += 1
 	d_score += float(cd.val)
 	misses = 0
+	stroke_in = false
 	good(cd.name + " !")
 	match cd.key:
+		"soleil":
+			anim = {"type": "glow", "t": 0.0, "dur": 0.5}
 		"pirouette":
 			anim = {"type": "vrille", "t": 0.0, "dur": 0.5}
 		"tour":
@@ -69,12 +97,13 @@ func gesture(dir: String) -> void:
 		"lacher":
 			phase = "fly"
 			fly = {"t": 0.0, "dur": 0.55}
-		"sortie":
+		"sortie", "sortieV":
 			var h := bar_pos()
 			var a0 := theta
 			phase = "dismount"
 			fly = {"t": 0.0, "dur": 1.0, "cx": h.x + 39.0 * sin(theta), "cy": h.y + 39.0 * cos(theta),
-				"a0": a0, "a1": ceilf(a0 / TAU) * TAU + TAU}
+				"a0": a0, "a1": ceilf(a0 / TAU) * TAU + TAU, "twist": cd.key == "sortieV"}
+	_aim()
 
 
 func _step(dt: float) -> void:
@@ -89,13 +118,14 @@ func _step(dt: float) -> void:
 			if phase == "swing" and not cd.is_empty():
 				if in_zone():
 					cd.was_in = true
-				elif cd.was_in:
+				elif cd.was_in and not stroke_in:
 					cd.was_in = false
 					misses += 1
 					penalty(0.2, "Hésitation")
-					say("Trop tard ! Au prochain tour…", Rules.BAD)
+					say("Trop tard ! Au prochain passage…", Rules.BAD)
 					sound("bad")
-					if misses >= 3:
+					_aim()
+					if misses >= MAX_MISSES:
 						fell = true
 						penalty(1.0, "Chute")
 						phase = "falling"
@@ -107,6 +137,7 @@ func _step(dt: float) -> void:
 					phase = "swing"
 					bar = "high"
 					fly = {}
+					_aim()
 		"dismount":
 			fly.t += dt
 			if fly.t >= fly.dur:
@@ -129,7 +160,9 @@ func pose() -> Dictionary:
 		var k := clampf(fly.t / fly.dur, 0.0, 1.0)
 		return {"type": "center", "x": lerpf(fly.cx, LAND_X, k),
 			"y": lerpf(fly.cy, Rules.GROUND - 12.0 - 39.0, k) - sin(k * PI) * 90.0,
-			"a": -lerpf(fly.a0, fly.a1, k), "tuck": k > 0.15 and k < 0.85, "salute": k >= 1.0}
+			"a": -lerpf(fly.a0, fly.a1, k), "tuck": k > 0.15 and k < 0.85 and not fly.twist,
+			"twist": clampf((k - 0.15) / 0.7, 0.0, 1.0) * 2.0 if fly.twist else 0.0, "cross": fly.twist and k > 0.15 and k < 0.85,
+			"salute": k >= 1.0}
 	if fell:
 		return {"type": "ragdoll"}
 	var h2 := bar_pos()
