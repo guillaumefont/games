@@ -108,7 +108,7 @@ func draw(c: Control, m, k: float) -> void:
 
 ## Where a unit's icon goes: on the ground under it (air units a little higher, so they float over their shadow).
 func _spos(S, V, e) -> Vector3:
-	return V.w2s(e.x, e.y, S.h_at(e.x, e.y) + (D.ALT if e.d.air else 0.0))
+	return V.w2s(e.x, e.y, S.h_at(e.x, e.y) + S.lift(e))
 
 func _grid(c: Control, V, a: float) -> void:
 	var lc := Color(0.5, 0.89, 0.77, 0.11 * a)

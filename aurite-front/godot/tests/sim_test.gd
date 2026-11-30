@@ -278,6 +278,8 @@ func _ready():
 		print("ONLY ", iron_tests(s, h)); get_tree().quit(0); return
 	if OS.get_environment("AF_ONLY") == "script":
 		print("ONLY ", script_tests(s, h)); get_tree().quit(0); return
+	if OS.get_environment("AF_ONLY") == "flight":
+		print("ONLY ", flight_tests(s, h)); get_tree().quit(0); return
 	if OS.get_environment("AF_ONLY") == "naval":
 		print("ONLY ", naval_tests(s, h)); get_tree().quit(0); return
 	if OS.get_environment("AF_ONLY") == "maps":
@@ -365,6 +367,7 @@ func _ready():
 	if not map_tests(s, h): get_tree().quit(1); return
 	if not skirmish_height_tests(s): get_tree().quit(1); return
 	if not naval_tests(s, h): get_tree().quit(1); return
+	if not flight_tests(s, h): get_tree().quit(1); return
 	if not script_tests(s, h): get_tree().quit(1); return
 	if not story_tests(s, h): get_tree().quit(1); return
 	if not rules_tests(s, h): get_tree().quit(1); return
@@ -2633,4 +2636,56 @@ func iron_terrain_tests(s) -> bool:
 	if s.ents.filter(func(e): return e.alive and e.team == 1 and e.tag == "river" and s.wet(s.t_idx(e))).size() != 2: return _tfail("I-8: the river fleet is missing")
 	if not s.sea_ai(s.mission): return _tfail("I-8: the enemy does not play the sea")
 	print("iron terrain tests ok")
+	return true
+
+# ---------------- flight (Guillaume 2026-11-30: aircraft do not jump at cliffs, planes do not hover) ----------------
+func _ftfail(msg: String) -> bool:
+	print("FLIGHT TEST FAILED: ", msg); return false
+
+## A low cliff edge on a skirmish map: a tile on the low ground with high ground 4 tiles east of it.
+func _cliff_spot(s) -> Vector2i:
+	for y in range(8, Sim.MH - 8):
+		for x in range(8, Sim.MW - 12):
+			if s.elev[y * Sim.MW + x] < 0.5 and s.elev[y * Sim.MW + x + 4] > 1.5 and s.lock[y * Sim.MW + x] == 0: return Vector2i(x, y)
+	return Vector2i(-1, -1)
+
+func flight_tests(s, h) -> bool:
+	s.new_game("normal", {"fac": "vanguard", "seed": 1, "map": "crossing"})
+	if s.air_top < 3.4 or s.air_top > 12.0: return _ftfail("high band at %.2f" % s.air_top)
+	var c: Vector2i = _cliff_spot(s)
+	if c.x < 0: return _ftfail("no cliff on the crossing map")
+	# hover craft cross the cliff both ways: the height never moves faster than the climb or sink rate, never touches the
+	# ground, and settles at the low band over the new ground
+	for type in ["gyro", "hornets", "skyhawk"]:
+		for dir in [1, -1]:
+			var x0: int = c.x - 3 if dir == 1 else c.x + 8; var x1: int = c.x + 8 if dir == 1 else c.x - 3
+			var u = s.spawn_unit(0, type, x0 * D.T + 16, c.y * D.T + 16)
+			for i in 10: s.step(0.05)
+			s.set_path(u, x1, c.y); u.order = "move"
+			var last: float = u.alt; var worst := 0.0; var low := 99.0
+			for i in 200:
+				s.step(0.05)
+				worst = maxf(worst, abs(u.alt - last) / 0.05); last = u.alt
+				low = minf(low, u.alt - s.air_floor(u.x, u.y))
+			var settle: float = u.alt - s.air_floor(u.x, u.y)
+			print("  ", type, " over the cliff (", dir, "): fastest change %.2f/s, lowest %.2f over the ground, ends %.2f over it" % [worst, low, settle])
+			if worst > D.AIR.climb + 0.01: return _ftfail(type + " jumped: %.2f per second" % worst)
+			if low < 0.5: return _ftfail(type + " touched the ground: %.2f" % low)
+			if abs(u.alt - s.air_goal(u)) > 0.05 or settle < D.ALT - 0.05: return _ftfail(type + " did not settle at the low band: %.2f" % settle)
+			s.kill(u)
+	# a jet and an airship fly level in the high band, whatever the ground below
+	for type in ["lance", "zeppelin"]:
+		var u = s.spawn_unit(0, type, (c.x - 3) * D.T + 16, c.y * D.T + 16)
+		for i in 80: s.step(0.05)
+		if abs(u.alt - s.air_top) > 0.01: return _ftfail(type + " not in the high band: %.2f" % u.alt)
+		s.set_path(u, c.x + 8, c.y); u.order = "move"
+		for i in 100:
+			s.step(0.05)
+			if abs(u.alt - s.air_top) > 0.01: return _ftfail(type + " left the high band over the cliff")
+		s.kill(u)
+	# shots leave an aircraft from where it is drawn
+	var g = s.spawn_unit(0, "gyro", c.x * D.T + 16, c.y * D.T + 16)
+	for i in 40: s.step(0.05)
+	if abs(s.h_at(g.x, g.y) + s.muzzle_h(g) - g.alt) > 0.01: return _ftfail("the muzzle is not at the aircraft")
+	print("flight tests ok")
 	return true
