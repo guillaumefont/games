@@ -2687,5 +2687,55 @@ func flight_tests(s, h) -> bool:
 	var g = s.spawn_unit(0, "gyro", c.x * D.T + 16, c.y * D.T + 16)
 	for i in 40: s.step(0.05)
 	if abs(s.h_at(g.x, g.y) + s.muzzle_h(g) - g.alt) > 0.01: return _ftfail("the muzzle is not at the aircraft")
+	s.kill(g)
+	if not _jet_tests(s): return false
 	print("flight tests ok")
+	return true
+
+## Phase 2: planes never hover. A jet sent somewhere circles there, a fighter makes passes at its target and fires
+## only with its nose on it, a strike bomber comes round until its target is gone.
+func _jet_tests(s) -> bool:
+	var cx := 32; var cy := 30
+	for e in s.ents.duplicate():
+		if e.alive and e.kind == "u" and e.team == 1: s.kill(e)
+	for type in ["lance", "talon", "shrike"]:
+		var u = s.spawn_unit(0, type, 20 * D.T + 16, cy * D.T + 16)
+		s.set_path(u, cx, cy); u.order = "move"
+		var slow := 99.0; var far := 0.0; var lx: float = u.x; var ly: float = u.y
+		for i in 400:
+			s.step(0.05)
+			slow = minf(slow, Vector2(u.x - lx, u.y - ly).length() / 0.05 / D.T); lx = u.x; ly = u.y
+			if i > 200: far = maxf(far, Vector2(u.x - (cx * D.T + 16), u.y - (cy * D.T + 16)).length() / D.T)
+		print("  ", type, ": slowest %.2f tiles/s, circles within %.2f tiles of the spot" % [slow, far])
+		if slow < u.d.spd * D.AIR.orbit_spd * 0.5: return _ftfail(type + " stopped in the air (%.2f tiles/s)" % slow)
+		if far > D.AIR.orbit * 2.2 or far < D.AIR.orbit * 0.4: return _ftfail(type + " does not circle the spot (%.2f)" % far)
+		s.kill(u)
+	# a fighter on hover craft: several passes, every shot fired with the nose on the target
+	var f = s.spawn_unit(0, "lance", 18 * D.T + 16, cy * D.T + 16)
+	var prey = s.spawn_unit(1, "hornets", cx * D.T + 16, cy * D.T + 16)
+	prey.hp = 1e6; prey.max_hp = 1e6; prey.nofire = true
+	s.attack_order([f], prey)
+	var passes := 0; var was_run := 0; var shots := 0; var bad := 0
+	for i in 600:
+		var cd0: float = f.cd
+		s.step(0.05)
+		if f.run == 1 and was_run == 0: passes += 1
+		was_run = f.run
+		if f.cd > cd0 + 0.01:
+			shots += 1
+			if Sim.ang_diff(f.ang, atan2(prey.y - f.y, prey.x - f.x)) > D.AIR.aim + 0.1: bad += 1
+	print("  lance on a drone: %d passes, %d shots, %d off the nose" % [passes, shots, bad])
+	if passes < 3 or shots < 3 or bad > 0: return _ftfail("the fighter does not fly passes")
+	s.kill(f); s.kill(prey)
+	# a strike bomber on a building: drops, flies on, comes round, until the building falls
+	var b = s.add_building(1, "power", cx, cy)
+	var tb = s.spawn_unit(0, "talon", 16 * D.T + 16, cy * D.T + 16)
+	s.attack_order([tb], b)
+	var hp0: float = b.hp; var t0: float = s.time
+	for i in 1200:
+		s.step(0.05)
+		if not b.alive: break
+	print("  talon on a power plant: %s after %.0f s" % ["down" if not b.alive else "%.0f%% left" % (100.0 * b.hp / hp0), s.time - t0])
+	if b.alive and b.hp > hp0 * 0.3: return _ftfail("the strike bomber did not bomb its target")
+	s.kill(tb)
 	return true

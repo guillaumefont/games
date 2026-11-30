@@ -773,3 +773,10 @@ Note the duel's first seat is handicapped: team 0 can only build where it sees (
   most `D.AIR.climb` (jets `jet_climb`) up and `sink` down a second. Everything that needs an aircraft's height uses
   `Sim.lift(e)` (height over the ground under it): `muzzle_h`/`aim_h`, picking, bars, badges, radar, tutorial
   arrows, the view. Tests: `flight_tests` (`AF_ONLY=flight`).
+- Phase 2, jets never hover: `is_jet(u)` units run `Sim.jet_tick` instead of the walk/hover code. `jet_fly` turns at
+  most `D.AIR.turn[fly]` a second at cruise speed (inside the map and out of closed regions); a sent jet flies to the
+  spot and circles it (`jet_orbit`, `D.AIR.orbit` tiles at `orbit_spd`); on a target it flies passes: fixed guns
+  fire only within `D.AIR.aim` of the nose, it breaks off at `D.AIR.break` tiles or once past the target
+  (`_jet_overshot`) and flies on far enough to come round in one turn (`_jet_run`, at least `D.AIR.pass` tiles or
+  2.2 turn radii, `jet_turn_r`). Bombers keep `bomber_tick` with the same arcs. The view banks jets into turns
+  (`r.bank` from the change of heading).
