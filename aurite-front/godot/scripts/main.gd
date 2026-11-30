@@ -638,6 +638,7 @@ func stage_footage(ep: String) -> void:
 	placing = null; amove = false; gest = null; ptrs.clear()
 	S.new_game("normal", {"mission": M, "level": camp_level(), "cine": true, "bare": true})
 	V.build_world(); V.panel_px = 0.0
+	for R in S.regions.duplicate(): S.unlock_region(R.id)   # the whole ground shows, closed areas too
 	# where: halfway from the player's landing toward the enemy (or the middle of the map), on open ground
 	var a := Vector2(S.p0); var b: Vector2 = Vector2(S.e0) if S.e0 != null else Vector2(S.MW, S.MH) * 0.5
 	var dir := (b - a).normalized() if b.distance_to(a) > 1.0 else Vector2.RIGHT
@@ -648,7 +649,7 @@ func stage_footage(ep: String) -> void:
 		var F: Dictionary = D.FACS.get(S.teams[t].fac, D.FACS.vanguard)
 		var inf: Array = F.get("ai_inf", ["rifle"]); var veh: Array = F.get("ai_veh", [])
 		kinds.append([[inf[0], 3], [inf[mini(1, inf.size() - 1)], 2]] + ([[veh[mini(1, veh.size() - 1)], 1]] if veh.size() else []))
-	footage = {"c": c, "sides": sides, "kinds": kinds, "t": 0.0, "eye": Vector2(c), "units": [[], []]}
+	footage = {"c": c, "sides": sides, "kinds": kinds, "t": 0.0, "eye": Vector2(c), "units": [[], []], "marks": _plan_marks(M)}
 	for t in 2: _footage_wave(t)
 	S.update_vision()
 	paused = false; A.set_paused(false)
@@ -690,6 +691,41 @@ func footage_cam(i: int, lt: float, dt: float) -> void:
 	var dist := 6.5 + (i % 3) * 1.5 - lt * 0.15
 	V.cam_x = footage.eye.x * T + 16; V.cam_y = footage.eye.y * T + 16; V.cam_z = 19.0 / maxf(1.0, dist)
 	V.cine = {"yaw": deg_to_rad(35.0 + i * 110.0 + lt * 3.0), "pitch": deg_to_rad(16.0 + (i % 2) * 6.0)}
+
+## What the briefing's tactical map shows: where we start, the enemy's posts, and the objectives in order.
+func _plan_marks(M: Dictionary) -> Dictionary:
+	var posts: Array = []
+	for pt in M.get("posts", []): posts.append({"at": pt.at, "tag": pt.get("tag", "")})
+	if S.e0 != null: posts.append({"at": [S.e0.x, S.e0.y], "tag": "base"})
+	var goals: Array = []
+	for g in M.get("goals", []):
+		var pts: Array = []
+		if g.get("at") != null: pts.append(Vector2(g.at[0], g.at[1]))
+		elif g.get("zones") != null and not g.zones.is_empty():
+			for z in g.zones: pts.append(Vector2(z[0], z[1]))
+		elif str(g.get("tag", "")) != "":
+			for pt in posts:
+				if pt.tag == g.tag: pts.append(Vector2(pt.at[0], pt.at[1]))
+		elif g.get("k", "") == "kill" and S.e0 != null: pts.append(Vector2(S.e0))
+		if pts.is_empty(): continue
+		var m := Vector2()
+		for q in pts: m += q
+		goals.append({"at": m / pts.size(), "pts": pts, "label": g.get("label", g.get("tag", ""))})
+	return {"p0": S.p0, "posts": posts, "goals": goals}
+
+## The tactical map: the whole ground from high above, turning a little.
+func map_cam(i: int, t: float, dt: float) -> void:
+	if footage.is_empty(): return
+	var mk: Dictionary = footage.marks
+	var lo := Vector2(mk.p0); var hi := Vector2(mk.p0)
+	for g in mk.goals:
+		for q in g.pts: lo = lo.min(q); hi = hi.max(q)
+	lo -= Vector2(5, 5); hi += Vector2(5, 7)
+	var mid := (lo + hi) * 0.5
+	var span := maxf(maxf(hi.x - lo.x, (hi.y - lo.y) * 1.78), 24.0)
+	var dist := span * 1.0 + 4.0 - t * 0.3
+	V.cam_x = mid.x * T + 16; V.cam_y = mid.y * T + 16; V.cam_z = 19.0 / maxf(1.0, dist)
+	V.cine = {"yaw": deg_to_rad(-6.0 + (i % 2) * 12.0 + t * 1.2), "pitch": deg_to_rad(64.0)}
 
 func end_footage() -> void:
 	if footage.is_empty(): return

@@ -203,15 +203,63 @@ static func meridian() -> Dictionary:
 		"cams": {"mid": [Vector3(.75, 1.4, 2.1), Vector3(.62, 1.12, -.45), 34.0], "close": [Vector3(.42, 1.42, 1.0), Vector3(.3, 1.22, -.45), 34.0],
 			"wide": [Vector3(-.6, 1.65, 3.6), Vector3(.6, 1.1, -1.2), 42.0]}}
 
-## Lights and sky for a set: a key, a fill and a cool rim.
-static func lights(par: Node3D, key := Color("fff1dc"), rim := Color("6ea8ff")) -> void:
+## The set of a programme's look, built.
+static func set_of(look: String) -> Dictionary:
+	match look:
+		"dace": return command_room()
+	return meridian()
+
+## Which figure speaks a line: the speaker's own when there is one.
+static func person_id(who: String) -> String:
+	var k := who.to_lower()
+	return k if LOOKS.has(k) else "roe"
+
+## The Directorate map room: steel walls, an emblem, wall plots and a glowing map table in front of the commander.
+static func command_room() -> Dictionary:
+	var B = Models.Builder.new(0, "vanguard")
+	var r: Node3D = B.root
+	var steel := c("2c3540"); var steel2 := c("212830"); var trim := c("4a5560"); var gold := c("d6b054")
+	var blue := c("7fb6e6", 0.8); var amber := c("ffb347", 0.85)
+	B.box(c("161b21"), 9, .05, 7, 0, -.025, -1.5, r)                        # floor
+	B.box(steel2, 9, 4, .1, 0, 2, -3.2, r)                                   # back wall, panelled
+	for k in 9: B.box(trim, .04, 3.6, .02, -4 + k, 1.9, -3.14, r)
+	B.box(trim, 9, .06, .03, 0, 3.0, -3.13, r); B.box(trim, 9, .06, .03, 0, .5, -3.13, r)
+	B.box(steel, 1.2, 4, 3, -4.2, 2, -1.8, r); B.box(steel, 1.2, 4, 3, 4.2, 2, -1.8, r)
+	# the Directorate's emblem behind the commander: a gold ring and a chevron
+	B.cyl(gold, .42, .42, .03, 20, -.1, 2.15, -3.12, r, Vector3(PI / 2, 0, 0))
+	B.cyl(steel2, .36, .36, .035, 20, -.1, 2.15, -3.11, r, Vector3(PI / 2, 0, 0))
+	B.box(gold, .4, .07, .04, -.22, 2.12, -3.09, r, Vector3(0, 0, .6)); B.box(gold, .4, .07, .04, .02, 2.12, -3.09, r, Vector3(0, 0, -.6))
+	# wall plots: dark screens with amber and blue traces
+	for sx in [1.4, 2.9]:
+		B.box(c("0b1016"), 1.3, .9, .04, sx, 1.85, -3.1, r)
+		for k in 5: B.box(amber if k % 2 == 0 else blue, .9 - k * .1, .015, .01, sx - .1 + k * .03, 1.6 + k * .12, -3.075, r, Vector3(0, 0, .15 - k * .08))
+	B.box(c("0b1016"), 1.1, .7, .04, -2.3, 1.7, -3.1, r)
+	for k in 6: B.box(blue, .015, .5, .01, -2.75 + k * .17, 1.7, -3.075, r)
+	# the map table: a steel frame with a glowing plan on top
+	B.box(steel, 2.2, .96, .9, 0, .48, .05, r)
+	B.box(trim, 2.26, .05, .96, 0, .985, .05, r)
+	B.box(c("2d6fb0", 0.55), 2.05, .012, .8, 0, 1.012, .05, r)
+	for k in 9: B.box(c("9fd0ff", 0.7), .006, .004, .8, -.96 + k * .24, 1.02, .05, r)
+	for k in 4: B.box(c("9fd0ff", 0.7), 2.05, .004, .006, 0, 1.02, -.3 + k * .23, r)
+	B.box(c("ff4a3a", 0.3), .06, .03, .06, .55, 1.03, .2, r); B.box(c("ff4a3a", 0.3), .06, .03, .06, .8, 1.03, -.1, r)
+	B.box(c("4d9cff", 0.3), .06, .03, .06, -.6, 1.03, .3, r)
+	# ceiling lamp over the table
+	B.box(c("ffe7b8", 0.9), 1.2, .03, .2, 0, 3.2, .1, r); B.box(steel2, 1.3, .08, .3, 0, 3.26, .1, r)
+	var root := bake(B)
+	return {"root": root, "anchor": Vector3(-.1, .78, -.48), "scale": 1.4, "key": Color("fff4e6"), "rim": Color("ffb347"),
+		"env": {"bg": Color("06090d"), "amb": Color("4a5666")},
+		"cams": {"mid": [Vector3(.65, 1.75, 2.2), Vector3(.5, 1.38, -.45), 34.0], "close": [Vector3(.35, 1.72, 1.05), Vector3(.2, 1.5, -.45), 34.0],
+			"wide": [Vector3(-.8, 2.1, 3.7), Vector3(.5, 1.3, -1.0), 42.0]}}
+
+## Lights and sky for a set: a key, a fill and a rim.
+static func lights(par: Node3D, key := Color("fff1dc"), rim := Color("6ea8ff"), ev := {}) -> void:
 	var k := DirectionalLight3D.new(); k.light_color = key; k.light_energy = 1.1; k.shadow_enabled = true
 	k.rotation_degrees = Vector3(-38, 28, 0); par.add_child(k)
 	var f := OmniLight3D.new(); f.light_color = Color("cfdcff"); f.light_energy = 0.7; f.omni_range = 6.0; f.position = Vector3(-1.6, 1.8, 1.4); par.add_child(f)
 	var r := OmniLight3D.new(); r.light_color = rim; r.light_energy = 1.6; r.omni_range = 4.0; r.position = Vector3(.8, 2.1, -1.6); par.add_child(r)
 	var we := WorldEnvironment.new(); var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR; env.background_color = Color("05080f")
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = Color("3a4a66"); env.ambient_light_energy = 0.55
+	env.background_mode = Environment.BG_COLOR; env.background_color = ev.get("bg", Color("05080f"))
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = ev.get("amb", Color("3a4a66")); env.ambient_light_energy = 0.55
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.glow_enabled = true; env.glow_intensity = 0.6; env.glow_bloom = 0.08
 	we.environment = env; par.add_child(we)
