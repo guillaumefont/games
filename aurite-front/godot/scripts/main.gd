@@ -2425,6 +2425,9 @@ func _levels_shots(dir: String) -> void:
 			await get_tree().create_timer(0.8).timeout
 			await _shot(dir + "/" + tag + "_wide.png")
 			var r: Array = m.map.get("ramps", [[D.MW / 2, D.MH / 2]])[0]
+			# AF_AT=x,y: the close shot looks at that tile instead of the first ramp
+			var at: PackedStringArray = OS.get_environment("AF_AT").split(",", false)
+			if at.size() == 2: r = [float(at[0]), float(at[1])]
 			V.cam_z = 1.0; V.center_on(r[0] * T, r[1] * T)
 			await get_tree().create_timer(0.6).timeout
 			await _shot(dir + "/" + tag + "_ramp.png")

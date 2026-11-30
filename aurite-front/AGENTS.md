@@ -602,6 +602,13 @@ Rule changes from the memo, all tuned in `scripts/data.gd` (`COLONY`, `SURPLUS`,
   once per match (`hg_tip`). `sight_of` skips rays when no higher ground is in reach. `AF_ONLY=perf` prints the cost
   of vision on every mission with raised ground.
 
+- Natural terrain (Guillaume 2026-11-30: "cliffs too steep", "too blocky"): `Sim.soften_cliffs` turns each level's
+  edge into a rocky slope (the cliff tile is drawn at the foot, the slope runs from the walkable top edge out 1.2 to
+  2.7 tiles, concave, lumpy), and `Sim.soften_shores` blurs the height grid along shores and river beds so water
+  lines curve. Both change H only (look and line of fire); terr, elev, hl and paths stay on the tile grid. The water
+  shader blends the float height texture itself (`bed_at`): phones often cannot filter float textures, which drew
+  the water in squares. `AF_AT=x,y` points the close shot of `AF_MODE=levels`.
+
 ## Naval and air warfare (Guillaume 2026-11-29: "naval and air war to take much more space")
 
 - Plan (8 phases, approved 2026-11-29): Claude Doc "Aurite Front: naval and air warfare plan". Phase 1 is the
