@@ -1353,6 +1353,14 @@ func _vofail(msg: String) -> bool:
 	return false
 
 func voice_tests(s, h) -> bool:
+	# music: each faction and the menu has themes, every theme has its calm layer (and a battle one, but the menu)
+	for C in D.CAMPAIGNS:
+		if not GameAudio.MUSIC.has(C.fac): return _vofail("no music for campaign " + C.id)
+	for g in GameAudio.MUSIC:
+		if GameAudio.MUSIC[g].is_empty(): return _vofail("no themes in " + g)
+		for nm in GameAudio.MUSIC[g]:
+			if not ResourceLoader.exists("res://music/%s_calm.ogg" % nm): return _vofail("missing music " + nm)
+			if g != "menu" and not ResourceLoader.exists("res://music/%s_combat.ogg" % nm): return _vofail("missing battle layer " + nm)
 	var A = preload("res://scripts/voice.gd").new()
 	# every event has a clip for each faction that has a line for it, and every clip has an event
 	for fac in ["vanguard", "ashen", "choir"]:

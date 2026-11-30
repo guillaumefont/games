@@ -7,8 +7,8 @@ crossfades with the fighting (Audio.intensity). Both loop seamlessly (the reverb
 
     python3 tools/score.py <vsco-2-ce dir> <out dir> [theme ...] [--preview]
 
-writes <theme>_calm.ogg and <theme>_combat.ogg; --preview also writes <theme>_preview.ogg (calm, then the battle
-layer fading in, the way a match sounds). Themes: see THEMES at the bottom."""
+writes <theme>_calm.ogg and <theme>_combat.ogg (the menu theme has no battle layer); --preview also writes <theme>_preview.ogg (calm, then the battle
+layer fading in, the way a match sounds). Themes: see THEMES at the bottom. Audio.MUSIC lists which ones each faction plays."""
 import os, sys, wave, subprocess
 import numpy as np
 from sampler import Inst, SR
@@ -481,12 +481,42 @@ def choir_deep():
     return mx
 
 
+# ================================================================== the menu (all three campaigns)
+MENU_PROG = ['Bbm', 'Gb', 'Db', 'Ab', 'Bbm', 'Gb', 'Ebm', 'F', 'Bbm', 'Gb', 'Db', 'Ab', 'Gb', 'Ebm', 'Fsus', 'F']
+
+
+def menu_title():
+    """The title: the Iron Tide's opening call turned minor, low strings breathing, the Choir's crystal underneath.
+    Calm only (the menu never fights)."""
+    bpb = 4; prog = MENU_PROG; mx = Mix(66, len(prog) * bpb)
+    call = [(0, 70, 1.5), (1.5, 65, .5), (2, 70, 1), (3, 73, 1), (4, 72, 3), (7, 68, 1), (8, 66, 1.5), (9.5, 68, .5),
+            (10, 70, 1), (11, 72, 1), (12, 73, 2), (14, 72, 2), (16, 70, 1.5), (17.5, 65, .5), (18, 70, 1), (19, 73, 1),
+            (20, 78, 3), (23, 77, 1), (24, 75, 2), (26, 73, 2), (28, 72, 4)]
+    for b, d, c in bars_of(prog, bpb):
+        bass, pcs = chord(c); bar = int(b // bpb)
+        mx.note('cb', b, near(bass, 29) + 12 * (near(bass, 29) < 31), d, .5, (.5, 0), -.2, .35, att=.3)
+        mx.note('vc', b, near(bass, 41), d, .45, (.4, 0), -.3, .45, att=.4)
+        for m in voicing(pcs, 56): mx.note('vla' if m < 64 else 'vln', b, m, d, .35, (.3, 0), .3, .6, att=.8)
+        if bar % 2 == 0: mx.note('timp', b, near(bass, 41), 3, .45, (.3, 0), 0, .5, hum=False)
+        if bar % 4 == 0:
+            for k, m in enumerate(voicing(pcs, 58)):
+                mx.put(b, voice(m, 4 * d * mx.spb, 'o'), (.18, 0), (-.5, 0, .5)[k % 3], .7)
+    tune(mx, 'hn', call, 0, .6, (.5, 0), -.2, .55, shift=-12)
+    tune(mx, 'vln', call, 32, .5, (.4, 0), .3, .6, att=.1)
+    tune(mx, 'fl', [(b, m, d) for b, m, d in call if b >= 16], 32, .45, (.2, 0), .4, .6)
+    for b, m, d in CHO_SONG[::2]:
+        mx.put(b + 8, crystal(m - 12 - 3, .6), (.3, 0), float(rng.uniform(-.6, .6)), .8)
+        mx.put(b + 40, crystal(m - 12 - 3, .6), (.3, 0), float(rng.uniform(-.6, .6)), .8)
+    return mx
+
+
 THEMES = {
     'vanguard_1': vanguard_march, 'vanguard_2': vanguard_landing,
     'pact_1': pact_embers, 'pact_2': pact_foundry,
     'choir_1': choir_song, 'choir_2': choir_deep,
+    'menu': menu_title,
 }
-IRS = {'vanguard': (2.4, 6500), 'pact': (2.2, 4200), 'choir': (4.5, 3800)}
+IRS = {'vanguard': (2.4, 6500), 'pact': (2.2, 4200), 'choir': (4.5, 3800), 'menu': (3.5, 4500)}
 
 
 def master(x, target):
@@ -501,7 +531,7 @@ def write_ogg(path, x):
     with wave.open(tmp, 'wb') as w:
         w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR)
         w.writeframes((np.clip(x, -1, 1) * 32767).astype('<i2').tobytes())
-    subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', tmp, '-c:a', 'libvorbis', '-q:a', '4', path], check=True)
+    subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', tmp, '-c:a', 'libvorbis', '-q:a', '3', path], check=True)
     os.remove(tmp)
 
 
@@ -517,7 +547,8 @@ def main():
         dur, damp = IRS[name.split('_')[0]]
         calm, combat = mx.render(hall(dur, damp))
         calm = master(calm, .085); combat = master(combat, .13)
-        write_ogg(f'{out}/{name}_calm.ogg', calm); write_ogg(f'{out}/{name}_combat.ogg', combat)
+        write_ogg(f'{out}/{name}_calm.ogg', calm)
+        if name != 'menu': write_ogg(f'{out}/{name}_combat.ogg', combat)   # the menu has no battle layer
         if '--preview' in sys.argv:
             # about 25 s calm, the battle comes in over 4 s, then the rest of the loop in battle (the game's crossfade)
             n = len(calm); t = np.arange(n) / SR

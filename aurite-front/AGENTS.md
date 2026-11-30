@@ -141,8 +141,7 @@ godot --headless tests/sim_test.tscn   # must end with SIM TEST DONE and no SCRI
   1, 4, 6, 8; trainable from mission 7); the Deepmaw (`deepmaw`, mission-only) joins in 6 to 8 and is never required.
   Enemy waves sent at `"harv"` also go for Crystal Gardens. Use Choir types in its data (`garden`, `thrall`), not `D.sub`.
   It has no cutscenes yet (Guillaume has not judged the style of the first batch).
-- Story mood (overhaul, 2026-11-17; one per campaign since 2026-11-30): `Campaign.mood(camp, idx)` is 0 pulpy (I),
-  1 cracked (II), 2 grim (III); each mission carries `mood`, and cutscenes set `Audio.mood` from their mission too. `main.menu_stage()` picks the menu and logo stage from
+- Story stage (overhaul, 2026-11-17): the music is per faction now (see "Music (faction themes)"). `main.menu_stage()` picks the menu and logo stage from
   progress and `UI.set_stage()` restyles the menus (`UI.stage`, read by WarBG, Insignia, TitleMark, DoorArt, Hazard).
   `AF_STAGE=0|1|2` forces a stage for screenshots.
 - Progress is saved per campaign in `user://campaigns.json`. Campaign II (the story sequel) stays locked until campaign I is won
@@ -516,7 +515,7 @@ Rule changes from the memo, all tuned in `scripts/data.gd` (`COLONY`, `SURPLUS`,
 
 - Story order: `Campaign.all()` lists Iron Tide (id "vanguard") as I, Embers of the Pact (id "ashen") as II, the Hollow
   Song as III. Ids did not change, so saved progress stays with its campaign; `main.camp_open` also opens any campaign
-  the player has already played. `Campaign.mood`: Iron Tide pulpy, Embers cracked, Choir grim (one music per campaign).
+  the player has already played.
 - A mission's `"ep": "I-1"` plays that episode's news and briefing (`bc.play`) between the campaign opening and the
   mission's intro scene (`main.begin_mission`). `AF_MODE=flow AF_CAMP=vanguard AF_I=1` records that whole start
   (add `--write-movie`).
@@ -570,10 +569,14 @@ Rule changes from the memo, all tuned in `scripts/data.gd` (`COLONY`, `SURPLUS`,
 
 ## Story polish (story overhaul phase 9, 2026-11-29)
 
-- Music follows the descent: `tools/synth.py` renders the two-layer march in three moods (`march_*` pulpy, `cracked_*`
-  slower with darker chords, a drone and horn notes that drop out, `grim_*` the Choir: a sung pad, crystal chimes and a
-  heartbeat, no snare or brass). `Audio.music_start` loads the set for `Audio.mood` (`Campaign.mood`). Re-render one
-  set with `python3 tools/synth.py <dir> cracked` and copy `music/` over (the effects it also writes are unchanged).
+- Music (faction themes, 2026-11-30): `tools/score.py` composes two themes per faction and a menu theme in code and
+  plays them with CC0 orchestral samples (VSCO 2 CE, `tools/sampler.py`; only the rendered OGGs ship, no credit needed)
+  plus synth voices. Each theme has a calm and a battle layer on one timeline (`<name>_calm/_combat.ogg`, the menu only
+  calm). `Audio.MUSIC` lists the themes per group (vanguard, ashen, choir, menu); `Audio.music_for(group)` then
+  `music_start()`. A match plays the player's faction (campaign or skirmish); the themes take turns every
+  `MUSIC_TURN` seconds (at a loop end), and each new match starts on the next one. Cutscenes play their campaign's
+  faction, the start and campaign screens the menu theme. Render: clone github.com/sgossner/VSCO-2-CE (5 GB, with
+  `GIT_LFS_SKIP_SMUDGE=1`), then `VSCO_CACHE=/tmp/vsco python3 tools/score.py <vsco dir> music [theme] [--preview]`.
 - Store screenshots live in `aurite-front/store/screenshots` (`AF_MODE=store`, see `store/README.md`).
 - `AF_ONLY=normal` plays every episode on Normal for 4 minutes with an idle player and fails if one is lost within
   2 minutes (III-8's Skyfall used to start half charged and killed the Cantor at 2:02).
