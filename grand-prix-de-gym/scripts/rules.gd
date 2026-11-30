@@ -196,7 +196,7 @@ static func fmt(n: float) -> String:
 
 static func fresh() -> Dictionary:
 	return {
-		"color": COLORS[0], "diff": 1,
+		"color": COLORS[0], "diff": 1, "name": "",
 		"unlocked": {"vault": 1, "bars": 1, "floor": 1, "beam": 1},
 		"best": {"vault": [], "bars": [], "floor": [], "beam": []},
 	}

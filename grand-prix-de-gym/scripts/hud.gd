@@ -23,7 +23,7 @@ const BLUE := Color("#1f4fb0")
 
 var game: Node                      ## the Game node (reads its state to draw)
 var board := Control.new()
-var menu := Control.new()
+var menu := MenuScreen.new()
 var result := Control.new()
 var tools := HBoxContainer.new()
 var b_menu: Button
@@ -31,7 +31,6 @@ var b_sound: Button
 var floats: Array[Dictionary] = []
 var font: Font
 var theme_ := Theme.new()
-var _menu_box: VBoxContainer
 var _result_box: VBoxContainer
 var shown := {}                     ## the card on screen
 var shown_t := 0.0                  ## seconds since it came in
@@ -60,7 +59,12 @@ func _init() -> void:
 	b_sound = _tool_button("Son : oui", sound_pressed)
 	add_child(tools)
 
-	_menu_box = _overlay(menu)
+	add_child(menu)
+	menu.start_pressed.connect(func() -> void: start_pressed.emit())
+	menu.sound_pressed.connect(func() -> void: sound_pressed.emit())
+	menu.update_pressed.connect(func() -> void: update_pressed.emit())
+	menu.update_check_pressed.connect(func() -> void: update_check_pressed.emit())
+	menu.choice_changed.connect(func(what: String, value: Variant) -> void: choice_changed.emit(what, value))
 	_result_box = _overlay(result)
 	result.visible = false
 
@@ -182,75 +186,21 @@ func _go(row: Container, text: String, cb: Callable) -> Button:
 
 # ------------------------------------------------------------------ menu
 
-func show_menu(save: Dictionary, app: String, level: int) -> void:
-	for c in _menu_box.get_children():
-		c.queue_free()
-	var title := _label(_menu_box, "Grand Prix de Gym", 40, BLUE)
-	title.add_theme_color_override("font_color", BLUE)
-	_label(_menu_box, "AGRÈS", 13, MUTED)
-	var r := _row(_menu_box)
-	for a: Dictionary in Rules.APPS:
-		var id: String = a.id
-		_chip(r, a.name, app == id, func() -> void: choice_changed.emit("app", id))
-	_label(_menu_box, "NIVEAU", 13, MUTED)
-	r = _row(_menu_box)
-	var best: Array = save.best[app]
-	for i in Rules.levels_of(app).size():
-		var locked: bool = i >= int(save.unlocked[app])
-		var txt := str(i + 1)
-		if i < best.size() and best[i] != null and float(best[i]) > 0.0:
-			txt += " · " + Rules.fmt(float(best[i]))
-		var lv := i
-		_chip(r, txt, level == i, func() -> void: choice_changed.emit("level", lv), locked)
-	if level + 1 < Rules.levels_of(app).size():
-		_label(_menu_box, "Objectif pour ouvrir le niveau %d : %s points" % [level + 2, Rules.fmt1(Rules.target(app, level))], 15, PINK)
-	_label(_menu_box, "DIFFICULTÉ", 13, MUTED)
-	r = _row(_menu_box)
-	for i in Rules.DIFFS.size():
-		var d := i
-		_chip(r, Rules.DIFFS[i].name, int(save.diff) == i, func() -> void: choice_changed.emit("diff", d))
-	_label(_menu_box, "JUSTAUCORPS", 13, MUTED)
-	r = _row(_menu_box)
-	for col: String in Rules.COLORS:
-		var b := _chip(r, "    ", save.color == col, func() -> void: choice_changed.emit("color", col))
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(col)
-		sb.set_corner_radius_all(16)
-		sb.set_border_width_all(4)
-		sb.border_color = PINK if save.color == col else Color.WHITE
-		for st: String in ["normal", "hover", "pressed"]:
-			b.add_theme_stylebox_override(st, sb)
-	for a: Dictionary in Rules.APPS:
-		if a.id == app:
-			_label(_menu_box, a.how, 15, MUTED)
-	var go := _row(_menu_box)
-	_go(go, "Entrer en piste", func() -> void: start_pressed.emit())
+## The menu is the athlete's badge (scripts/menu.gd). No level to pick: an event starts at its
+## highest open level. `app` and `level` are kept for callers; the badge does not need them.
+func show_menu(save: Dictionary, _app := "", _level := 0) -> void:
 	var nb = game.get("new_build") if game != null else null
-	if nb is int and nb > 0:
-		var up := _chip(_row(_menu_box), "Nouvelle version %d : touche pour relancer" % nb, false, func() -> void: update_pressed.emit())
-		up.add_theme_color_override("font_color", PINK)
 	var build: String = ProjectSettings.get_setting("application/config/version", "")
-	var vtxt := "Version " + (build if build != "" else "dev")
-	if not OS.has_feature("store"):
-		var note: String = str(game.get("version_note")) if game != null and game.get("version_note") != null else ""
-		vtxt += "  ·  " + (note if note != "" else "Chercher une mise à jour")
-	var vb := Button.new()
-	vb.text = vtxt
-	vb.flat = true
-	vb.focus_mode = Control.FOCUS_NONE
-	vb.add_theme_font_size_override("font_size", 13)
-	for st: String in ["font_color", "font_hover_color", "font_pressed_color"]:
-		vb.add_theme_color_override(st, MUTED)
-	vb.disabled = OS.has_feature("store")
-	vb.pressed.connect(func() -> void: update_check_pressed.emit())
-	_menu_box.add_child(vb)
+	var note = game.get("version_note") if game != null else null
+	menu.refresh(save, nb if nb is int else 0, build if build != "" else "dev", note if note is String else "")
 	menu.visible = true
 	result.visible = false
-	b_menu.visible = false
+	tools.visible = false
 
 
 func show_play() -> void:
 	menu.visible = false
+	tools.visible = true
 	result.visible = false
 	b_menu.visible = true
 	floats.clear()
@@ -276,11 +226,14 @@ func show_result(title: String, score: String, d: String, e: String, medal: Stri
 		_go(r, "Niveau suivant", func() -> void: next_pressed.emit())
 	_chip(r, "Menu", false, func() -> void: menu_pressed.emit())
 	result.visible = true
+	menu.visible = false
+	tools.visible = true
 	b_menu.visible = false
 
 
 func set_sound(on: bool) -> void:
 	b_sound.text = "Son : " + ("oui" if on else "non")
+	menu.set_sound(on)
 
 
 func say(text: String, color: Color) -> void:

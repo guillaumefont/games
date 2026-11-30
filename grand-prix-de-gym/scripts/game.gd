@@ -85,9 +85,9 @@ func _on_choice(what: String, value: Variant) -> void:
 	match what:
 		"app":
 			app = value
-			level = mini(level, int(save.unlocked[app]) - 1)
-		"level":
-			level = value
+			level = MenuScreen.level_of(save, app)
+		"name":
+			save.name = value
 		"diff":
 			save.diff = value
 		"color":
@@ -177,6 +177,10 @@ func _process(dt: float) -> void:
 	arena.update(ev, t)
 	gymnast.set_color(Color(save.color))
 	gymnast.apply(ev.pose() if ev != null else _menu_pose(), dt * (time_scale if state == "play" else 1.0))
+	if state == "menu":
+		# the badge's photo: a close-up of the gymnast
+		var p := gymnast.pelvis_pos()
+		hud.menu.photo_cam.look_at_from_position(p + Vector3(0.8, 0.5, 1.25), p + Vector3(0, 0.32, 0))
 	_update_camera(dt, kind)
 	_tick_strokes(dt)
 	hud.tick(dt)
@@ -327,7 +331,9 @@ func refresh_game() -> void:
 func _notification(what: int) -> void:
 	# Android back button: from a routine back to the menu, from the menu out of the app
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		if state == "menu":
+		if state == "menu" and hud.menu.help_open():
+			hud.menu.close_help()
+		elif state == "menu":
 			get_tree().quit()
 		else:
 			to_menu()
