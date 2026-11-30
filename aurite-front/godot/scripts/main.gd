@@ -365,19 +365,27 @@ func _panel_alert() -> void:
 		if U.btn.panel.text != t: U.btn.panel.text = t; U.restyle(U.btn.panel)
 
 # ---------------- host interface for the simulation ----------------
+## A cutscene or broadcast footage runs on a cine sim: no HUD in it, so no toasts, radio, announcer or alert chimes
+## (Guillaume 2026-11-30: no "units under attack" during the war scenes).
+func _hud_quiet() -> bool:
+	return S != null and S.cine
+
 func toast(msg: String, kind := "") -> void:
+	if _hud_quiet(): return
 	U.toast(msg, kind)
 
 func radio(who: String, line: String, warn := false, voice := "") -> void:
+	if _hud_quiet(): return
 	U.radio(who, line, warn, voice)
 
 ## The announcer (scripts/voice.gd): a spoken line for an event of the player's side. x, y: where it happens.
 func say(key: String, x = null, y = null) -> void:
-	if S == null or headless: return
+	if S == null or headless or _hud_quiet(): return
 	A.say(key, Vector2(x, y) if x != null else null)
 
 func sfx(n: String, x = null, y = null) -> void:
 	if S == null or paused and n != "click": return
+	if _hud_quiet() and n in ["alert", "ready", "siren", "place"]: return
 	var big := n == "bigboom" or n == "siren" or n == "alert" or n == "ready"
 	var pan := 0.0; var vol := 1.0
 	if x != null:
@@ -680,7 +688,10 @@ func footage_cam(i: int, lt: float, dt: float) -> void:
 	footage.eye = (footage.eye as Vector2).lerp(at, minf(1.0, dt * 1.5))
 	var dist := 6.5 + (i % 3) * 1.5 - lt * 0.15
 	V.cam_x = footage.eye.x * T + 16; V.cam_y = footage.eye.y * T + 16; V.cam_z = 19.0 / maxf(1.0, dist)
-	V.cine = {"yaw": deg_to_rad(35.0 + i * 110.0 + lt * 3.0), "pitch": deg_to_rad(16.0 + (i % 2) * 6.0)}
+	# look in toward the middle of the map, from a new angle each time, so open ground lies behind the fight
+	var out: Vector2 = footage.eye - Vector2(S.MW, S.MH) * 0.5
+	var base := rad_to_deg(atan2(out.x, out.y)) if out.length() > 3.0 else 35.0
+	V.cine = {"yaw": deg_to_rad(base + [0.0, -40.0, 40.0][i % 3] + lt * 3.0), "pitch": deg_to_rad(16.0 + (i % 2) * 6.0)}
 
 ## What the briefing's tactical map shows: where we start, the enemy's posts, and the objectives in order.
 func _plan_marks(M: Dictionary) -> Dictionary:
@@ -715,7 +726,7 @@ func map_cam(i: int, t: float, dt: float) -> void:
 	var span := maxf(maxf(hi.x - lo.x, (hi.y - lo.y) * 1.78), 24.0)
 	var dist := span * 1.0 + 4.0 - t * 0.3
 	V.cam_x = mid.x * T + 16; V.cam_y = mid.y * T + 16; V.cam_z = 19.0 / maxf(1.0, dist)
-	V.cine = {"yaw": deg_to_rad(-6.0 + (i % 2) * 12.0 + t * 1.2), "pitch": deg_to_rad(64.0)}
+	V.cine = {"yaw": deg_to_rad(-6.0 + (i % 2) * 12.0 + t * 1.2), "pitch": deg_to_rad(64.0), "fit": true}
 
 func end_footage() -> void:
 	if footage.is_empty(): return
@@ -748,6 +759,7 @@ func start_cutscene(id: String, done: Callable) -> void:
 	U.show_overlay(""); U.hud.visible = false; U.panel.visible = false
 	S.new_game("normal", {"mission": M, "level": camp_level(), "cine": true, "bare": sc.get("bare", false)})
 	V.build_world(); V.panel_px = 0.0
+	for R in S.regions.duplicate(): S.unlock_region(R.id)   # a scene shows the whole ground: no darkened closed areas
 	S.update_vision()
 	paused = false; A.set_paused(false)
 	cut.start(sc, Cutscenes.setup(S, sc), func():
@@ -1927,8 +1939,16 @@ func render_icons(fac: String) -> void:
 func _process(delta: float) -> void:
 	var dt: float = min(.05, delta)
 	if bc.active and not footage.is_empty():
-		S.step(dt)
-		footage_tick(dt)
+		# the fight is the news's: under the briefing's map the ground holds still
+		if bc._line().get("seg", "news") == "news":
+			S.step(dt)
+			footage_tick(dt)
+		elif not footage.get("cleared", false):
+			# the briefing's map shows the ground and the plan, not the news's fight
+			footage.cleared = true
+			for e in S.ents:
+				if e.kind == "u": e.alive = false
+			S.proj.clear(); S.parts.clear()
 		V.render(dt, null, [], null, null)
 		U.tick(dt)
 		return

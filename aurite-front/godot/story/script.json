@@ -32,6 +32,12 @@
          "who": "ROE",
          "say": "The valley's people can expect order, work and fair pay.",
          "key": "i_1_04"
+        },
+        {
+         "who": "ROE",
+         "say": "That was Meridian News. Order has come home. Good morning.",
+         "key": "i_1_end",
+         "end": true
         }
        ],
        "notes": [],
@@ -182,6 +188,12 @@
          "who": "ROE",
          "say": "A small number of criminals are said to hide in the marsh.",
          "key": "i_2_03"
+        },
+        {
+         "who": "ROE",
+         "say": "Stay tuned. Soon the relay will reach every home.",
+         "key": "i_2_end",
+         "end": true
         }
        ],
        "notes": [],
@@ -311,6 +323,12 @@
          "who": "ROE",
          "say": "Townspeople lined the roads to greet the Vanguard.",
          "key": "i_3_02"
+        },
+        {
+         "who": "ROE",
+         "say": "A happy day in Kettleford. This was Meridian News.",
+         "key": "i_3_end",
+         "end": true
         }
        ],
        "notes": [
@@ -451,6 +469,12 @@
          "who": "ROE",
          "say": "Each ton of aurite powers a thousand Aegis shields at home.",
          "key": "i_4_02"
+        },
+        {
+         "who": "ROE",
+         "say": "Progress, measured in tons. Meridian News, good night.",
+         "key": "i_4_end",
+         "end": true
         }
        ],
        "notes": [],
@@ -614,6 +638,12 @@
          "who": "ROE",
          "say": "The operation was swift and without incident.",
          "key": "i_5_02"
+        },
+        {
+         "who": "ROE",
+         "say": "That is all we are able to report. Good night.",
+         "key": "i_5_end",
+         "end": true
         }
        ],
        "notes": [],
@@ -777,6 +807,12 @@
          "who": "ROE",
          "say": "Remaining resistance is criminal, not military.",
          "key": "i_6_02"
+        },
+        {
+         "who": "ROE",
+         "say": "The valley is quiet. We are told it will stay that way.",
+         "key": "i_6_end",
+         "end": true
         }
        ],
        "notes": [],
@@ -936,6 +972,12 @@
          "who": "ROE",
          "say": "The rebel leader Kestrel Vey is believed dead.",
          "key": "i_7_02"
+        },
+        {
+         "who": "ROE",
+         "say": "A chapter closes. Meridian News, good night.",
+         "key": "i_7_end",
+         "end": true
         }
        ],
        "notes": [],
@@ -1108,6 +1150,12 @@
          "who": "ROE",
          "say": "The Marshal promises the war will be over by morning.",
          "key": "i_8_02"
+        },
+        {
+         "who": "ROE",
+         "say": "By morning, peace. We will be here to report it.",
+         "key": "i_8_end",
+         "end": true
         }
        ],
        "notes": [],
@@ -1311,6 +1359,12 @@
          "who": "QUILL",
          "say": "This is the Valley Wire. Look up at the Rise.",
          "key": "ii_1_04"
+        },
+        {
+         "who": "QUILL",
+         "say": "Valley Wire, signing off. Keep your radios low.",
+         "key": "ii_1_end",
+         "end": true
         }
        ],
        "notes": [],
@@ -1451,6 +1505,12 @@
          "who": "QUILL",
          "say": "One. And if you help, two.",
          "key": "ii_2_02"
+        },
+        {
+         "who": "QUILL",
+         "say": "Every chimney counts. This was the Valley Wire.",
+         "key": "ii_2_end",
+         "end": true
         }
        ],
        "notes": [],
@@ -1577,6 +1637,12 @@
          "who": "QUILL",
          "say": "Wrecks are Directorate property. You heard the man.",
          "key": "ii_3_03"
+        },
+        {
+         "who": "QUILL",
+         "say": "So take back what's yours. Valley Wire, out.",
+         "key": "ii_3_end",
+         "end": true
         }
        ],
        "notes": [],
@@ -1696,6 +1762,12 @@
          "who": "QUILL",
          "say": "Kettleford's families. Mothers, grandmothers, babies.",
          "key": "ii_4_02"
+        },
+        {
+         "who": "QUILL",
+         "say": "If you see the trucks, look away. Valley Wire, out.",
+         "key": "ii_4_end",
+         "end": true
         }
        ],
        "notes": [],
@@ -1830,6 +1902,12 @@
          "who": "QUILL",
          "say": "Here is the weather. Snow. More snow.",
          "key": "ii_5_02"
+        },
+        {
+         "who": "QUILL",
+         "say": "Stay warm, stay hidden. Valley Wire, out.",
+         "key": "ii_5_end",
+         "end": true
         }
        ],
        "notes": [],
@@ -1982,6 +2060,12 @@
          "who": "ROE",
          "say": "He will oversee the work in person.",
          "key": "ii_6_02"
+        },
+        {
+         "who": "ROE",
+         "say": "Order is close at hand. Meridian News, good night.",
+         "key": "ii_6_end",
+         "end": true
         }
        ],
        "notes": [],
@@ -2110,6 +2194,12 @@
          "who": "QUILL",
          "say": "They say a saint cannot burn. We will see.",
          "key": "ii_7_01"
+        },
+        {
+         "who": "QUILL",
+         "say": "Light a candle tonight. Valley Wire, out.",
+         "key": "ii_7_end",
+         "end": true
         }
        ],
        "notes": [],
@@ -2253,6 +2343,12 @@
          "who": "QUILL",
          "say": "The Concession enters a new era. Valley, stay awake.",
          "key": "ii_8_02"
+        },
+        {
+         "who": "QUILL",
+         "say": "Whatever happens tonight, remember it. Valley Wire, out.",
+         "key": "ii_8_end",
+         "end": true
         }
        ],
        "notes": [],
@@ -2449,6 +2545,12 @@
          "who": "QUILL",
          "say": "Anyone at all. Please.",
          "key": "iii_1_02"
+        },
+        {
+         "who": "QUILL",
+         "say": "If anyone hears this, answer. I will keep calling.",
+         "key": "iii_1_end",
+         "end": true
         }
        ],
        "notes": [],
@@ -2592,6 +2694,12 @@
          "who": "BRANN",
          "say": "Strip every field they touch.",
          "key": "iii_2_02"
+        },
+        {
+         "who": "BRANN",
+         "say": "Burn what they grow. Brann, out.",
+         "key": "iii_2_end",
+         "end": true
         }
        ],
        "notes": [],
@@ -2696,6 +2804,12 @@
          "who": "QUILL",
          "say": "I had family in Kettleford.",
          "key": "iii_3_02"
+        },
+        {
+         "who": "QUILL",
+         "say": "I will keep the signal on. Someone has to.",
+         "key": "iii_3_end",
+         "end": true
         }
        ],
        "notes": [],
@@ -2828,6 +2942,12 @@
          "who": "BRANN",
          "say": "They learn nothing from us. Burn the pens.",
          "key": "iii_4_01"
+        },
+        {
+         "who": "BRANN",
+         "say": "No more talk. Brann, out.",
+         "key": "iii_4_end",
+         "end": true
         }
        ],
        "notes": [],
@@ -2975,6 +3095,12 @@
          "who": "HARROW",
          "say": "Marshal, they are our miners.",
          "key": "iii_5_02"
+        },
+        {
+         "who": "HARROW",
+         "say": "I'm going down there. Harrow, out.",
+         "key": "iii_5_end",
+         "end": true
         }
        ],
        "notes": [],
@@ -3103,6 +3229,12 @@
          "who": "HARROW",
          "say": "Please answer.",
          "key": "iii_6_02"
+        },
+        {
+         "who": "HARROW",
+         "say": "We will keep listening. Harrow, out.",
+         "key": "iii_6_end",
+         "end": true
         }
        ],
        "notes": [],
@@ -3237,6 +3369,12 @@
          "who": "ROE",
          "say": "Nor I. Good evening, all of you.",
          "key": "iii_7_02"
+        },
+        {
+         "who": "ROE",
+         "say": "Meridian and the Wire, together. Good night, valley.",
+         "key": "iii_7_end",
+         "end": true
         }
        ],
        "notes": [],
@@ -3371,6 +3509,12 @@
          "who": "ROE",
          "say": "The last fortress holds. The fleet loads tonight.",
          "key": "iii_8_01"
+        },
+        {
+         "who": "ROE",
+         "say": "This is Halden Roe. I will stay on the air to the end.",
+         "key": "iii_8_end",
+         "end": true
         }
        ],
        "notes": [],
