@@ -736,7 +736,7 @@ func map_cam(i: int, t: float, dt: float) -> void:
 	var span := maxf(maxf(hi.x - lo.x, (hi.y - lo.y) * 1.78), 24.0)
 	var dist := span * 1.0 + 4.0 - t * 0.3
 	V.cam_x = mid.x * T + 16; V.cam_y = mid.y * T + 16; V.cam_z = 19.0 / maxf(1.0, dist)
-	V.cine = {"yaw": deg_to_rad(-6.0 + (i % 2) * 12.0 + t * 1.2), "pitch": deg_to_rad(64.0)}
+	V.cine = {"yaw": deg_to_rad(-6.0 + (i % 2) * 12.0 + t * 1.2), "pitch": deg_to_rad(64.0), "fit": true}
 
 func end_footage() -> void:
 	if footage.is_empty(): return

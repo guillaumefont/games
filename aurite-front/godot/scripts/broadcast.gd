@@ -324,8 +324,8 @@ func _pick_shot(l: Dictionary) -> void:
 	if SET3D.has(look):
 		cur_set = S3.set_for(look, l.who)
 		_build_set(cur_set)
-		var i0 := li; while i0 > 0 and lines[i0 - 1].look == look: i0 -= 1
-		var i1 := li; while i1 < lines.size() - 1 and lines[i1 + 1].look == look: i1 += 1
+		var i0 := li; while i0 > 0 and lines[i0 - 1].look == look and not lines[i0 - 1].get("card", false): i0 -= 1
+		var i1 := li; while i1 < lines.size() - 1 and lines[i1 + 1].look == look and not lines[i1 + 1].get("card", false): i1 += 1
 		var j := li - i0; var n := i1 - i0 + 1
 		var staged: bool = main != null and not main.footage.is_empty()
 		plan = _plan(j, n, ("field" if l.seg == "news" else "map") if staged else "")

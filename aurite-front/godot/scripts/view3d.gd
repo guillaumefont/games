@@ -575,11 +575,17 @@ func update_cam() -> void:
 		# never show the edge of the map (Guillaume 2026-11-30): the ground near the subject must be on the map (the
 		# camera slides inward when it is not), and the haze closes in before any line of sight leaves the map
 		var edge_t := INF; var far_moved := 0.0
-		for it in 12:
+		var fit: bool = cine.get("fit", false)   # a view from above (the briefing's map): only the map in frame
+		for it in (40 if fit else 12):
 			camera.position = Vector3(fx + sin(yw) * cos(p) * d, gy + sin(p) * d, fz + cos(yw) * cos(p) * d)
 			camera.look_at(Vector3(fx, gy, fz), Vector3.UP)
-			var ev := _edge_view(d * 1.6)
+			var ev := _edge_view(d * 1.6 if not fit else 1e8)
 			edge_t = ev[1]
+			if fit:
+				if ev[0] == Vector2.ZERO and edge_t == INF: break
+				fx += ev[0].x * 0.5; fz += ev[0].y * 0.5
+				if it % 2 == 1: d *= 0.95
+				continue
 			if ev[0] != Vector2.ZERO:
 				fx += ev[0].x; fz += ev[0].y; continue
 			# the haze must not swallow the subject: keep the first line of sight off the map well past it
@@ -587,7 +593,7 @@ func update_cam() -> void:
 			if edge_t >= want or far_moved >= d * 0.45: break
 			var step := minf((want - edge_t) * 0.6 + 0.3, d * 0.45 - far_moved)
 			fx += ev[2].x * step; fz += ev[2].y * step; far_moved += step
-		cam_x = fx * T; cam_y = fz * T
+		cam_x = fx * T; cam_y = fz * T; cam_z = 19.0 / d
 		cine_fog = edge_t
 	else:
 		var pk := radar_pull(); var pitch: float = lerpf(PITCH, PITCH_TOP, pk * pk * (3.0 - 2.0 * pk))
