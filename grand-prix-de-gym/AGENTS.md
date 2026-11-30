@@ -76,6 +76,8 @@ Same scheme as Vantage (Guillaume, 2026-11-30): `scenes/boot.tscn` (`scripts/boo
 checks `update.json` at launch and loads a newer `grand-prix-de-gym.pck` built for the same shell; a new shell
 (engine, `project.godot`, `export_presets.cfg`, the updater) offers the new APK instead, so avoid needless
 edits to those files. `boot.gd` must not use any game class. The menu also checks quietly (`Game.check_update`)
-and shows a "Nouvelle version N" button (`Game.refresh_game()`); the menu's last line is the build id.
+and shows a "Nouvelle version N" button (`Game.refresh_game()`); the menu's last line is the build id and a
+"Chercher une mise à jour" button (`Game.version_tap()`: looks now, says "c'est la dernière version" or
+"pas de connexion", restarts into a newer build). Guillaume asked for it, 2026-11-30.
 Tests load `scenes/main.tscn` directly; `tests/update_test.gd` covers the updater.
 The "Android Store" preset (feature tag `store`) never updates itself and asks for no network access.
