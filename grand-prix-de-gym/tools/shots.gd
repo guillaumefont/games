@@ -1,7 +1,8 @@
 extends SceneTree
 ## Screenshots of the real game (menu, a moment of each apparatus, a result) for PRs and reviews.
 ## Needs a display; on a server:
-##   xvfb-run -s "-screen 0 1280x640x24" godot --rendering-driver opengl3 --path . --script tools/shots.gd -- out_dir
+##   xvfb-run -s "-screen 0 1280x1600x24" godot --rendering-driver opengl3 --resolution 720x1440 --path . --script tools/shots.gd -- out_dir
+##   (portrait like a phone; --resolution 1280x640 for landscape)
 
 var game: Game
 var out := "user://shots"

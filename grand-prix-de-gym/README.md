@@ -11,4 +11,4 @@ Un jeu de gymnastique en 3D imaginé avec Constance : quatre agrès de compétit
 Dix niveaux par agrès, quatre difficultés, une note comme en vraie compétition (difficulté + exécution)
 et des médailles.
 
-Godot 4.7, paysage, Android et Web. Notes techniques : [AGENTS.md](AGENTS.md).
+Godot 4.7, portrait (Android et Web ; s'adapte aussi à un écran en paysage). Notes techniques : [AGENTS.md](AGENTS.md).

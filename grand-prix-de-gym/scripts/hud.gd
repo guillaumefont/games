@@ -2,7 +2,8 @@ class_name Hud
 extends CanvasLayer
 ## Everything drawn over the 3D view: the menu, the result card, the score boxes, the gesture
 ## cards ("pancartes") or the floor's rhythm track, and the words that pop up.
-## The play overlay is drawn in the original 800 x 400 logical space, letterboxed in the window.
+## The play overlay is drawn in logical units: the short side of the window is 400 units, so the
+## play area is 800 x 400 in landscape and about 400 x 800 in portrait (the game's normal way).
 
 signal start_pressed
 signal again_pressed
@@ -29,6 +30,8 @@ var floats: Array[Dictionary] = []
 var font: Font
 var theme_ := Theme.new()
 var _result_box: VBoxContainer
+var lw := 800.0                     ## logical size of the window this frame (see frame())
+var lh := 400.0
 
 
 func _init() -> void:
@@ -249,11 +252,28 @@ func tick(dt: float) -> void:
 
 # ------------------------------------------------------------------ play overlay
 
-## Letterbox of the 800 x 400 logical space in the window: [offset, scale].
+## The logical space in the window: [offset, scale]. It fills the window: 400 units on the short side
+## (at least 800 on the long one), so lw x lh is 800 x 400 in landscape, 400 x 800 in portrait.
 func frame() -> Array:
 	var sz := board.size
-	var s := minf(sz.x / Rules.W, sz.y / Rules.H)
-	return [(sz - Vector2(Rules.W, Rules.H) * s) / 2.0, s]
+	var s := minf(sz.x, sz.y) / 400.0
+	if sz.x >= sz.y:
+		s = minf(sz.x / 800.0, sz.y / 400.0)
+	else:
+		s = minf(sz.x / 400.0, sz.y / 800.0)
+	s = maxf(s, 0.01)
+	lw = sz.x / s
+	lh = sz.y / s
+	return [Vector2.ZERO, s]
+
+
+func portrait() -> bool:
+	return lh > lw
+
+
+## Top of the play overlay, under the Menu / Son buttons in portrait.
+func top() -> float:
+	return 40.0 if portrait() else 10.0
 
 
 func to_logical(p: Vector2) -> Vector2:
@@ -305,47 +325,65 @@ func _draw_board() -> void:
 		var y: float = fl.y - (1.2 - fl.life) * 30.0
 		var col: Color = fl.color
 		col.a = minf(1.0, fl.life * 2.0)
-		_text(Vector2(400, y), fl.text, 30, col, HORIZONTAL_ALIGNMENT_CENTER, 760.0, 10, Color(0.06, 0.1, 0.24, col.a))
+		_text(Vector2(lw / 2.0, y + top() - 10.0 + (60.0 if portrait() else 0.0)), fl.text, 30, col, HORIZONTAL_ALIGNMENT_CENTER, lw - 40.0, 10, Color(0.06, 0.1, 0.24, col.a))
 	board.draw_set_transform(Vector2.ZERO)
 
 
 func _draw_hud(ev: GymEvent) -> void:
-	_box(Rect2(12, 10, 330, 34), Color(1, 1, 1, 0.9), 12)
-	_text(Vector2(24, 33), "%s · niv. %d · %s" % [Rules.app_name(ev.kind), ev.lv + 1, Rules.DIFFS[ev.diff].name], 15, INK)
-	_box(Rect2(12, 50, 330, 30), Color(1, 1, 1, 0.9), 12)
+	var y0 := top()
+	var bw := minf(330.0, lw - 24.0)
+	_box(Rect2(12, y0, bw, 34), Color(1, 1, 1, 0.9), 12)
+	_text(Vector2(24, y0 + 23), "%s · niv. %d · %s" % [Rules.app_name(ev.kind), ev.lv + 1, Rules.DIFFS[ev.diff].name], 15, INK)
+	_box(Rect2(12, y0 + 40, bw, 30), Color(1, 1, 1, 0.9), 12)
 	var last := ev.lv + 1 >= Rules.levels_of(ev.kind).size()
 	var goal := "" if last else "    Objectif %s" % Rules.fmt1(Rules.target(ev.kind, ev.lv))
-	_text(Vector2(24, 71), "D %s    E %s%s" % [Rules.fmt(ev.d_score), Rules.fmt(ev.e_score), goal], 15, INK)
+	_text(Vector2(24, y0 + 61), "D %s    E %s%s" % [Rules.fmt(ev.d_score), Rules.fmt(ev.e_score), goal], 15, INK)
+	# in portrait the speed bar, the warnings and the big words go under the score boxes
+	var mid := lw / 2.0
+	var y1 := y0 + 80.0 if portrait() else 49.0
 	if ev is VaultEvent:
 		var v := ev as VaultEvent
 		if v.phase in ["ready", "run"]:
 			var q := clampf((v.v - 110.0) / 310.0, 0.0, 1.0)
-			_text(Vector2(400, 49), "VITESSE", 13, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 200.0)
-			_box(Rect2(290, 54, 220, 22), Color(1, 1, 1, 0.9), 11)
+			_text(Vector2(mid, y1 - 2), "VITESSE", 13, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 200.0, 6, BLUE)
+			_box(Rect2(mid - 110, y1 + 5, 220, 22), Color(1, 1, 1, 0.9), 11)
 			var col := Color("#2e9d4a") if q > 0.75 else (Color("#ffb81c") if q > 0.4 else PINK)
-			_box(Rect2(294, 58, maxf(10.0, 212.0 * q), 14), col, 7)
+			_box(Rect2(mid - 106, y1 + 9, maxf(10.0, 212.0 * q), 14), col, 7)
 			if v.phase == "ready" or v.x < 200.0:
 				var m := "Tape vite pour courir !" if v.phase == "ready" else "Tape, tape, tape !"
-				_text(Vector2(400, 125), m, 30, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 700.0, 10, BLUE)
+				_text(Vector2(mid, y1 + 76), m, 30, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, lw - 20.0, 10, BLUE)
 	if ev is BarsEvent:
 		var b := ev as BarsEvent
 		if b.misses > 0 and b.phase == "swing":
-			_text(Vector2(350, 33), "Hésitations : %d/3" % b.misses, 15, Color("#ff8a8a"))
+			if portrait():
+				_text(Vector2(mid, y1 + 10), "Hésitations : %d/3" % b.misses, 18, Color("#ff8a8a"), HORIZONTAL_ALIGNMENT_CENTER, lw, 6, BLUE)
+			else:
+				_text(Vector2(350, 33), "Hésitations : %d/3" % b.misses, 15, Color("#ff8a8a"))
 	if ev is FloorEvent:
 		var fe := ev as FloorEvent
 		if fe.phase == "play" and fe.clock < 4.0 * fe.beat:
 			var i := floori(fe.clock / fe.beat)
 			var m: String = ["Prête ?", "3", "2", "1"][clampi(i, 0, 3)]
-			_text(Vector2(400, 135), m, 44, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 400.0, 12, BLUE)
+			_text(Vector2(mid, y1 + 86), m, 44, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 400.0, 12, BLUE)
+
+
+## Bottom of the cards: a bit above the edge of the screen in portrait (thumbs, rounded corners).
+func _bottom() -> float:
+	return lh - (24.0 if portrait() else 8.0)
 
 
 func _draw_cards(ev: GymEvent) -> void:
 	var n := ev.cards.size()
-	var cw := minf(100.0, (Rules.W - 40.0) / n - 8.0)
 	var gap := 8.0
-	var x := (Rules.W - (n * cw + (n - 1) * gap)) / 2.0
-	var y := Rules.H - 64.0
+	# a narrow (portrait) screen puts long routines on two rows, so the cards stay big enough to read
+	var per_row := n if n * 72.0 <= lw - 40.0 else ceili(n / 2.0)
+	var rows := ceili(float(n) / per_row)
+	var cw := minf(100.0, (lw - 40.0) / per_row - gap)
 	for i in n:
+		var row := i / per_row
+		var in_row := mini(per_row, n - row * per_row)
+		var x := (lw - (in_row * cw + (in_row - 1) * gap)) / 2.0 + (i - row * per_row) * (cw + gap)
+		var y := _bottom() - 56.0 - (rows - 1 - row) * 66.0
 		var cd: Dictionary = ev.cards[i]
 		var cur := i == ev.idx and not ev.is_done()
 		var dy := -6.0 if cur else 0.0
@@ -357,19 +395,19 @@ func _draw_cards(ev: GymEvent) -> void:
 		var ac := Color("#2e9d4a") if cd.done else (PINK if cur else INK)
 		_arrow(Vector2(x + cw / 2.0, y + 20.0 + dy), cd.dir, 12.0, ac)
 		_text(Vector2(x + cw / 2.0, y + 48.0 + dy), cd.name, 11 if cw < 80.0 else 12, INK, HORIZONTAL_ALIGNMENT_CENTER, cw)
-		x += cw + gap
 
 
 func _draw_rhythm(ev: FloorEvent) -> void:
-	const HIT_X := 110.0
-	const SPEED := 230.0
-	var y := Rules.H - 64.0
-	_box(Rect2(24, y - 6, Rules.W - 48, 66), Color(0.04, 0.08, 0.19, 0.8), 14)
+	const HIT_X := 80.0
+	# the cards show about 2.8 s ahead whatever the width (so slower on a narrow portrait screen)
+	var speed := (lw - 40.0 - HIT_X) / 2.8
+	var y := _bottom() - 56.0
+	_box(Rect2(24, y - 6, lw - 48, 66), Color(0.04, 0.08, 0.19, 0.8), 14)
 	var near := ev.near_beat()
 	_box(Rect2(HIT_X - 46, y - 3, 92, 60), Color(0, 0, 0, 0), 12, Rules.GOOD if near else Color(1, 1, 1, 0.55), 5 if near else 3)
 	for cd: Dictionary in ev.cards:
-		var cx: float = HIT_X + (cd.time - ev.clock) * SPEED
-		if cx < 40.0 or cx > Rules.W - 40.0:
+		var cx: float = HIT_X + (cd.time - ev.clock) * speed
+		if cx < 40.0 or cx > lw - 40.0:
 			continue
 		if cd.done and not cd.missed:
 			continue
