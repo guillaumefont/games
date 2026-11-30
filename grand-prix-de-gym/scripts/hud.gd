@@ -13,6 +13,7 @@ signal next_pressed
 signal menu_pressed
 signal sound_pressed
 signal update_pressed
+signal update_check_pressed
 signal choice_changed(what: String, value: Variant)
 
 const INK := Color("#1d2a4d")
@@ -229,7 +230,20 @@ func show_menu(save: Dictionary, app: String, level: int) -> void:
 		var up := _chip(_row(_menu_box), "Nouvelle version %d : touche pour relancer" % nb, false, func() -> void: update_pressed.emit())
 		up.add_theme_color_override("font_color", PINK)
 	var build: String = ProjectSettings.get_setting("application/config/version", "")
-	_label(_menu_box, "Version " + (build if build != "" else "dev"), 11, MUTED)
+	var vtxt := "Version " + (build if build != "" else "dev")
+	if not OS.has_feature("store"):
+		var note: String = str(game.get("version_note")) if game != null and game.get("version_note") != null else ""
+		vtxt += "  ·  " + (note if note != "" else "Chercher une mise à jour")
+	var vb := Button.new()
+	vb.text = vtxt
+	vb.flat = true
+	vb.focus_mode = Control.FOCUS_NONE
+	vb.add_theme_font_size_override("font_size", 13)
+	for st: String in ["font_color", "font_hover_color", "font_pressed_color"]:
+		vb.add_theme_color_override(st, MUTED)
+	vb.disabled = OS.has_feature("store")
+	vb.pressed.connect(func() -> void: update_check_pressed.emit())
+	_menu_box.add_child(vb)
 	menu.visible = true
 	result.visible = false
 	b_menu.visible = false
