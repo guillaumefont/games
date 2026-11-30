@@ -35,6 +35,8 @@ const CARDS := {
 		"who": "vey", "say": "Walls don't win fights. They pick where fights happen.", "home": ["ashen", 1]},
 	"hearth": {"job": "Houses your army: +10 units. Can muster Militia.", "tip": "Tap MUSTER once a battle: 3 free Militia each", "gw": "No weapon",
 		"who": "foreman", "say": "No Hearth, no bunks, no army. Build more, boss!", "home": ["ashen", 1]},
+	"l_surplus": {"name": "Surplus power", "job": "Spare power speeds up building and turret fire.", "tip": "Build a Furnace more than you need: the + by power shows it", "gw": "",
+		"who": "brann", "say": "Furnaces running hot? Good. Everything works faster.", "home": ["ashen", 1], "glyph": "up"},
 	"smelter": {"job": "Turns aurite into money. Comes with a Crawler.", "tip": "Build it close to an ore field", "gw": "No weapon",
 		"who": "brann", "say": "Short trips, fat profits. Build it by the ore.", "home": ["ashen", 1]},
 	"crawler": {"job": "Slow armoured miner. Hauls aurite home. No gun.", "tip": "Tap aurite to send it mining", "gw": "No weapon, heavy armour",
@@ -65,16 +67,16 @@ const CARDS := {
 		"who": "brann", "say": "Same Hammer, bigger head. Pay me and watch.", "home": ["ashen", 4], "glyph": "up"},
 	# ---- mission 6: Silent Wires
 	"scrapper": {"job": "Revives wrecks or strips them. Welds vehicles.", "tip": "Tap a fresh wreck to rebuild it for your side", "gw": "No weapon · Captures enemy buildings (used up)",
-		"who": "brann", "say": "Nothing's dead till my Scrappers say so.", "home": ["ashen", 5]},
+		"who": "brann", "say": "Nothing's dead till my Scrappers say so.", "home": ["ashen", 1]},
 	"furnace": {"job": "Brann's hero tank. Arc cannon, huge armour.", "tip": "Lead with it: it soaks what others can't",
 		"who": "brann", "say": "Slow to start, slower to stop. Just point her.", "home": ["ashen", 5]},
 	# ---- mission 7: The Iron Saint
 	"works": {"name": "Old Works", "job": "Pre-war foundry. Unlocks the Pact's best weapons.", "tip": "Build a Furnace first", "gw": "No weapon · Uses 60 power",
 		"who": "brann", "say": "The Old Works. Don't touch anything that glows.", "home": ["ashen", 6]},
 	"mast": {"job": "Builds aircraft. Needs the Old Works.", "tip": "Set its rally away from enemy flak", "gw": "No weapon",
-		"who": "brann", "say": "A mast for the gyros. Mind your heads.", "home": ["ashen", 6]},
+		"who": "brann", "say": "A mast for the gyros. Mind your heads.", "home": ["ashen", 4]},
 	"gyro": {"job": "Heavy gyrocopter with a cannon. Hits the ground.", "tip": "Send it ahead to look before the army moves",
-		"who": "foreman", "say": "Gyro Hammers! Loud, slow, and they bite tanks.", "home": ["ashen", 6]},
+		"who": "foreman", "say": "Gyro Hammers! Loud, slow, and they bite tanks.", "home": ["ashen", 4]},
 	"arcc": {"job": "Heavy arc tank. Strong against almost all.", "tip": "Slow: escort it with Grenadiers",
 		"who": "vey", "say": "Lightning on tracks. Point them at the Saint.", "home": ["ashen", 6]},
 	"anvila": {"name": "Anvil Tank (arc coil)", "job": "Anvil with an arc coil. Chains between targets.", "tip": "Best into packed infantry",
@@ -86,7 +88,7 @@ const CARDS := {
 		"who": "foreman", "say": "Rift's charged! Pick something big, boss.", "home": ["ashen", 7]},
 	"jugg": {"name": "Foundry Juggernaut", "job": "A rolling foundry. Two big guns, side flamers.", "tip": "Only one at a time: keep it alive",
 		"who": "brann", "say": "She's the whole foundry on tracks. Don't lose her.", "home": ["ashen", 7]},
-	"zeppelin": {"job": "Slow airship. Drops firebombs on what's below.", "tip": "Clear their flak first, then send it",
+	"zeppelin": {"job": "Slow bomber. Lays a line of firebombs each run.", "tip": "Clear their flak first, then send it",
 		"who": "vey", "say": "The Zeppelin's up. Everybody look busy below it.", "home": ["ashen", 7]},
 	# ================= campaign II: the Vanguard =================
 	# ---- mission 1: Second Landfall
@@ -169,7 +171,7 @@ const CARDS := {
 	"l_mutation": {"name": "Mutation", "job": "A form's third kill changes it for good.", "tip": "Keep your killers alive: crystal marks the changed", "gw": "",
 		"who": "choir_hq", "say": "What kills, grows. Let it grow.", "home": ["choir", 0], "glyph": "up"},
 	# ---- mission 2: Gardens of Glass
-	"garden": {"job": "Earns aurite, ripens Pods, spreads the Hum.", "tip": "Root it beside aurite. Tap UPGRADE to age it", "gw": "No weapon",
+	"garden": {"job": "Earns aurite, ripens Pods, buds new growths.", "tip": "Root it beside aurite. Tap UPGRADE to age it", "gw": "No weapon",
 		"who": "choir_hq", "say": "Plant us by the crystal. We will sing it awake.", "home": ["choir", 1]},
 	"skitter": {"job": "Fast six-legged scout with a shard gun.", "tip": "Use it to find fields for new Gardens",
 		"who": "choir_hq", "say": "Small, quick, hungry. It finds the way.", "home": ["choir", 1]},
@@ -183,6 +185,10 @@ const CARDS := {
 		"who": "choir_hq", "say": "Inside the ring we mend. Outside we fade.", "home": ["choir", 1], "glyph": "info"},
 	"l_pods": {"name": "Pods", "job": "Each Garden ripens a Pod every 15 seconds, holds 3.", "tip": "Every form hatches from a Pod: more Gardens, more army", "gw": "",
 		"who": "choir_hq", "say": "A Pod, a body. No Pod, no body.", "home": ["choir", 1], "glyph": "all"},
+	"seed": {"job": "Walking Garden seed. Roots itself at a fresh field.", "tip": "Walk it to aurite with no Garden near and leave it still", "gw": "No weapon",
+		"who": "choir_hq", "say": "A seed goes looking. Where it stops, we grow.", "home": ["choir", 1]},
+	"l_colony": {"name": "Colonies", "job": "Each Garden feeds 5 growths. Past that they fall dormant.", "tip": "A drained field starves its colony: send Seeds onward", "gw": "",
+		"who": "choir_hq", "say": "The crystal feeds us. Where it ends, we sleep.", "home": ["choir", 1], "glyph": "info"},
 	# ---- mission 3: Under the Wall
 	"keener": {"job": "Its cry jams guns and drops shields for 4 seconds.", "tip": "Walk it into their tanks just as you attack", "gw": "Jams machines and guns · Weak weapon",
 		"who": "choir_hq", "say": "It opens its throat and their engines forget.", "home": ["choir", 2]},
@@ -206,12 +212,56 @@ const CARDS := {
 		"who": "choir_hq", "say": "All of us at once. Choose where.", "home": ["choir", 6]},
 	"deepmaw": {"job": "Huge burrowing beast. Its spines break armour.", "tip": "Lead with it: nothing else you have is this tough",
 		"who": "choir_hq", "say": "It slept under the valley. It follows the song.", "home": ["choir", 6]},
+	# ---- naval and air (phase 7): the sea and sky units, at the mission that first gives them
+	"manta": {"job": "Hover landing craft. Carries five over sea and sand.", "tip": "Pick it, tap UNLOAD, then tap the beach",
+		"who": "harrow", "say": "Mantas in. Ride them right onto the sand.", "home": ["vanguard", 0]},
+	"kite": {"job": "Air transport. Lifts six soldiers over anything.", "tip": "Mind the flak: whoever is aboard falls too",
+		"who": "dace", "say": "Kites are yours, Captain. Fly them in.", "home": ["vanguard", 0]},
+	"seapad": {"job": "Sea yard on the water, inside Signal. Builds ships.", "tip": "Walk a Signal Mast to the shore first", "gw": "No weapon",
+		"who": "van_hq", "say": "Sea Pad floated. The fleet starts here.", "home": ["vanguard", 1]},
+	"aegis": {"job": "Shielded cruiser. Rail guns, lasers for aircraft.", "tip": "Deep water only: it cannot use the shallows",
+		"who": "dace", "say": "An Aegis on the water. Let them come to it.", "home": ["vanguard", 7]},
+	"lance": {"job": "Interceptor. Hunts aircraft, ignores the ground.", "tip": "Park it over your base: it guards on its own",
+		"who": "van_hq", "say": "Lances up. Nothing flies over us now.", "home": ["vanguard", 3]},
+	"talon": {"job": "Stealth bomber. Hidden until it drops its load.", "tip": "Send it at buildings and ships, not troops",
+		"who": "dace", "say": "The Talon. They never see it coming.", "home": ["vanguard", 5]},
+	"rig": {"job": "Drill rig on a sea reef. Reefs pay more.", "tip": "Build it inside Signal, over aurite under water", "gw": "No weapon",
+		"who": "van_hq", "say": "Rig on the reef. Rich water, Marshal.", "home": ["vanguard", 1]},
+	"ironclad": {"job": "River monitor. Lobs shells, flames the bank.", "tip": "Keep it off the bank: it cannot shell up close",
+		"who": "brann", "say": "An ironclad on the Sable. Like the old days.", "home": ["ashen", 0]},
+	"flakb": {"job": "Flak raft. Shreds aircraft, nothing else.", "tip": "Keep it by your boats and your bridges",
+		"who": "foreman", "say": "Flak on the water! Let the gunships come, boss.", "home": ["ashen", 0]},
+	"barge": {"job": "Landing barge. Carries eight, trucks included.", "tip": "Load it, tap UNLOAD, then tap the far bank", "gw": "No weapon",
+		"who": "vey", "say": "Everyone on the barge. We cross together.", "home": ["ashen", 3]},
+	"dread": {"job": "Battleship. Huge guns, flak tubs. Deep water.", "tip": "Escort it: its big guns cannot hit close",
+		"who": "brann", "say": "The Dreadnought. Forty years in the dock.", "home": ["ashen", 6]},
+	"slipway": {"job": "Boat yard on the shore. Builds the Pact's boats.", "tip": "Put it where deep water reaches your base", "gw": "No weapon",
+		"who": "foreman", "say": "Slipway's down, boss. Boats next.", "home": ["ashen", 5]},
+	"dredger": {"job": "Harvester boat. Mines reefs, unloads at the yard.", "tip": "Reefs pay half again what land fields do", "gw": "No weapon",
+		"who": "foreman", "say": "Dredger's out. The sea floor's ours too.", "home": ["ashen", 5]},
+	"mudskip": {"job": "Amphibious tank. Swims slowly, shells the bank.", "tip": "Cross where they least expect it",
+		"who": "foreman", "say": "Mudskippers swim, boss. Slow, but they swim.", "home": ["ashen", 5]},
+	"hauler": {"job": "Cargo airship. Lifts ten, armour included.", "tip": "Fly it the long way round their flak", "gw": "No weapon",
+		"who": "brann", "say": "The Hauler carries a whole column.", "home": ["ashen", 7]},
+	"seafort": {"job": "Sea fort. A big gun out on the water.", "tip": "Build it off the coast you must hold",
+		"who": "foreman", "say": "A fort on the water! Let them try the beach.", "home": ["ashen", 6]},
+	"pontoon": {"job": "Floating bridge. Anyone walks across it.", "tip": "If it goes down, whoever is on it sinks", "gw": "No weapon",
+		"who": "vey", "say": "A bridge they didn't plan for.", "home": ["ashen", 6]},
+	"reefg": {"job": "A Garden rooted on a sea reef. Grows the deep ones.", "tip": "Root it on aurite under the water", "gw": "No weapon",
+		"who": "choir_hq", "say": "The sea floor sings too. Root us there.", "home": ["choir", 5]},
+	"leviathan": {"job": "Crystal whale. Carries eight, spits at aircraft.", "tip": "Carry an army across and set it down",
+		"who": "choir_hq", "say": "The oldest water remembers us. It carries.", "home": ["choir", 5]},
+	"shrike": {"job": "Flock of three. Tears aircraft from the sky.", "tip": "Keep them over the Gardens",
+		"who": "choir_hq", "say": "Let them look up. We are there too.", "home": ["choir", 4]},
+	"bloat": {"job": "Drifting sac. Bursts into a crystal field.", "tip": "Drift it over their army, not their walls",
+		"who": "choir_hq", "say": "It floats. It breaks. It cuts.", "home": ["choir", 4]},
 }
 
 ## Enemy cards ("Know your enemy"): shown once, the first time that enemy type is in sight. They do not pause.
 ## Keyed by campaign, then type.
 const ENEMY := {
 	"ashen": {
+		"aegis": {"text": "Vanguard cruiser. Rail guns and a shield.", "who": "brann", "say": "An Aegis Cruiser. Only the Dreadnought outreaches it."},
 		"rifle": {"name": "Vanguard Trooper", "text": "Same rifle as ours, blue coat. Pyros eat them.", "who": "foreman", "say": "Blue coats on the hill! Same rifles, worse manners."},
 		"buggy": {"text": "Quick gun buggy. Lancers and Sentries stop it.", "who": "foreman", "say": "Buggies! Quick little things. Lancers, boss!"},
 		"tank": {"text": "Main battle tank. Bullets bounce off. Use Lancers.", "who": "foreman", "say": "Tank! Rifles, back off. Lancers, forward!"},
@@ -224,6 +274,9 @@ const ENEMY := {
 		"skyfall": {"text": "Missile battery. Charges, then hits anywhere.", "who": "foreman", "say": "Watch the Skyfall timer. When it's low, scatter!"},
 	},
 	"vanguard": {
+		"seafort": {"text": "Pact sea fort. A big gun on the water.", "who": "van_hq", "say": "Sea Fort off the strand. Stay out of its reach."},
+		"ironclad": {"text": "River monitor. Shells the bank, flames up close.", "who": "van_hq", "say": "Ironclad on the river. Railtanks outrange it."},
+		"pontoon": {"text": "Pact floating bridge. Break it and it sinks.", "who": "harrow", "say": "A pontoon bridge. Shell it with them on it."},
 		"militia": {"name": "Pact Militia", "text": "Cheap rifles in a crowd. Rangers thin them out.", "who": "harrow", "say": "Militia. Brave, badly drilled. Rangers, take them."},
 		"pyro": {"text": "Flamer. Deadly up close, harmless at range.", "who": "harrow", "say": "Pyro! Drop him before he gets close."},
 		"grenadier": {"text": "Lobs pipe bombs. Hurts infantry and buildings.", "who": "harrow", "say": "Grenadiers. Spread out and close in."},
@@ -245,6 +298,7 @@ const ENEMY := {
 		"rift": {"text": "Superweapon. Charges, then tears a hole anywhere.", "who": "dace", "say": "The Rift Engine is charging. Break it."},
 	},
 	"choir": {
+		"ironclad": {"text": "An iron boat. It burns what stands on the bank.", "who": "choir_hq", "say": "Their boats are slow. Go under them."},
 		"rifle": {"name": "Vanguard Trooper", "text": "A soldier. The crystal cuts him, then he is ours.", "who": "choir_hq", "say": "They walk on us in boots. Let them."},
 		"drill": {"text": "It pumps a field until the field dies. Break it.", "who": "choir_hq", "say": "It drinks the crystal dry. It kills us. Break it."},
 		"sigmast": {"text": "Their buildings go dark without it.", "who": "choir_hq", "say": "Cut the mast and their machines sleep."},
@@ -281,6 +335,15 @@ const LESSONS := {
 		{"hint": "Tap an enemy to attack", "say": "That's a Vanguard picket. Tap it. Hard.", "ptr": {"enemy": true}, "done": {"ev": "attack"}, "when": "enemy_seen"},
 		{"hint": "Double-tap a unit to pick every one of its type", "say": "Double-tap a rifle, get all the rifles.", "ptr": {"unit": "militia"}, "done": {"ev": "dbl"}},
 		{"hint": "Drag to look around, pinch to zoom", "say": "Drag the map to look about. Pinch for close-ups.", "ptr": {"view": true}, "done": {"ev": "cam"}},
+	]},
+	## Campaign I opens here now (Iron Tide first): the same first steps, told by Harrow over her Ranger team.
+	"controls_v": {"who": "harrow", "steps": [
+		{"hint": "Tap Harrow to select her", "say": "Commander. Tap me and I move.", "ptr": {"hero": true}, "done": {"ev": "select", "hero": true}},
+		{"hint": "Tap the ground to move", "say": "Tap where you want me. I'll be there.", "ptr": {"ahead": true}, "done": {"ev": "move"}},
+		{"hint": "Swipe across the squad to pick it", "say": "Start on one trooper and run your finger over the team.", "ptr": {"unit": "ranger"}, "done": {"ev": "box"}},
+		{"hint": "Tap an enemy to attack", "say": "Pact picket. Tap it and we open fire.", "ptr": {"enemy": true}, "done": {"ev": "attack"}, "when": "enemy_seen"},
+		{"hint": "Double-tap a unit to pick every one of its type", "say": "Double-tap a Ranger and you have all of them.", "ptr": {"unit": "ranger"}, "done": {"ev": "dbl"}},
+		{"hint": "Drag to look around, pinch to zoom", "say": "Drag the map to look ahead. Pinch to get close.", "ptr": {"view": true}, "done": {"ev": "cam"}},
 	]},
 	"base": {"who": "foreman", "steps": [
 		{"hint": "Furnaces burn aurite to make power", "say": "See the power bar? Feed the Furnaces, keep it green.", "ptr": {"ui": "power"}, "done": {"t": 7.0}},
@@ -323,15 +386,14 @@ const LESSON_ONLY := ["hq", "power", "barracks", "kiln", "muster", "dropship"]
 const DRILL_BONUS := 200
 const MISSIONS := {
 	"ashen": [
-		{"lesson": "controls", "drills": [
+		{"drills": [
 			{"text": "Burn a picket with your Pyros", "check": {"ev": "kill", "by": "pyro"}, "ptr": "pyro"},
 			{"text": "Let the Medic patch up Vey", "check": {"ev": "heal", "target": "vey"}, "ptr": "medic"}]},
-		{"lesson": "base", "drills": [
+		{"lesson": "base", "cards": ["l_surplus"], "drills": [
 			{"text": "Train two Grenadiers", "check": {"ev": "made", "type": "grenadier", "n": 2}},
 			{"text": "Set a rally point", "check": {"ev": "rally"}}]},
 		{"drills": [
-			{"text": "Build a second Ore Crawler", "check": {"have": "crawler", "n": 2}},
-			{"text": "Wipe out a buggy raid", "check": {"raid": true}}]},
+			{"text": "Revive a wreck with a Scrapper", "check": {"ev": "revive"}, "ptr": "scrapper"}]},
 		{"cards": ["l_groups"], "drills": [
 			{"text": "Pick your whole army with ALL ARMY", "check": {"ev": "all_army"}},
 			{"text": "Bring all three trucks home", "check": {"arrived": 3}}]},
@@ -340,7 +402,8 @@ const MISSIONS := {
 			{"text": "Shoot down a gunship", "check": {"ev": "kill", "by": "flak", "air": true}},
 			{"text": "Upgrade a Hammer Gun", "check": {"ev": "upgrade", "type": "hammer"}}]},
 		{"drills": [
-			{"text": "Revive a wreck with a Scrapper", "check": {"ev": "revive"}, "ptr": "scrapper"}]},
+			{"text": "Build a second Ore Crawler", "check": {"have": "crawler", "n": 2}},
+			{"text": "Wipe out a buggy raid", "check": {"raid": true}}]},
 		{"drills": [
 			{"text": "Find the Iron Saint with a Gyro Hammer", "check": {"spot": "saint", "by": "gyro"}},
 			{"text": "Build an Arc Pylon", "check": {"ev": "made", "type": "pylon"}}]},
@@ -348,20 +411,23 @@ const MISSIONS := {
 			{"text": "Fire the Rift Engine", "check": {"ev": "launch"}}]},
 	],
 	"vanguard": [
-		{"lesson": "signal", "cards": ["l_signal"], "drills": [
+		{"lesson": "controls_v", "cards": ["l_aegis"], "drills": [
 			{"text": "Take a shot with Captain Harrow", "check": {"ev": "kill", "by": "harrow"}, "ptr": "harrow"},
-			{"text": "Land a Deep Drill on a field", "check": {"ev": "made", "type": "drill"}}]},
-		{"cards": ["l_aegis"], "drills": [
-			{"text": "Pick off a guard with a Ranger", "check": {"ev": "kill", "by": "ranger"}, "ptr": "ranger"}]},
+			{"text": "Pick off a guard with a Ranger", "check": {"ev": "kill", "by": "ranger"}, "ptr": "ranger"},
+			{"text": "Fly in a Warden Tank", "check": {"ev": "made", "type": "tank"}}]},
+		{"lesson": "signal", "cards": ["l_signal"], "drills": [
+			{"text": "Land a Deep Drill on a field", "check": {"ev": "made", "type": "drill"}},
+			{"text": "Capture the relay with an Engineer", "check": {"ev": "capture"}, "ptr": "engineer"}]},
 		{"cards": ["l_recover"], "drills": [
 			{"text": "Pick your whole army with ALL ARMY", "check": {"ev": "all_army"}}]},
 		{"drills": [
 			{"text": "Run two Deep Drills at once", "check": {"have": "drill", "n": 2}},
 			{"text": "Fly in a Warden Tank", "check": {"ev": "made", "type": "tank"}}]},
 		{"drills": [
-			{"text": "Raise a Shield Dome", "check": {"ev": "made", "type": "dome"}},
-			{"text": "Upgrade a Signal Mast", "check": {"ev": "upgrade", "type": "sigmast"}}]},
+			{"text": "Make a kill with a Jump Trooper", "check": {"ev": "kill", "by": "jump"}, "ptr": "jump"}]},
 		{"drills": [
+			{"text": "Raise a Shield Dome", "check": {"ev": "made", "type": "dome"}},
+			{"text": "Upgrade a Signal Mast", "check": {"ev": "upgrade", "type": "sigmast"}},
 			{"text": "Kill with a Railtank", "check": {"ev": "kill", "by": "railtank"}}]},
 		{"drills": [
 			{"text": "Find Kestrel Vey with a Spotter Drone", "check": {"spot": "vey", "by": "spotter"}}]},
@@ -372,7 +438,7 @@ const MISSIONS := {
 		{"cards": ["l_mutation"], "drills": [
 			{"text": "Break a drill with a Burster", "check": {"ev": "kill", "by": "sapper"}, "ptr": "sapper"},
 			{"text": "Fuse four Thralls into a Knot", "check": {"have": "knot", "n": 1}, "ptr": "thrall"}]},
-		{"lesson": "hum", "cards": ["l_hum", "l_pods"], "drills": [
+		{"lesson": "hum", "cards": ["l_hum", "l_pods", "l_colony"], "drills": [
 			{"text": "Grow three Gardens", "check": {"have": "garden", "n": 3}},
 			{"text": "Age a Garden into a Bloom", "check": {"ev": "upgrade", "type": "garden"}}]},
 		{"cards": ["l_hollowing"], "drills": [

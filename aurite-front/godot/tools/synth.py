@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Offline renderer for Aurite Front's sound: the web version's WebAudio synth recipes,
-rendered to WAV (effects) and OGG (two-layer march). Run: python3 tools/synth.py <project dir>"""
+rendered to WAV (effects) and OGG (two-layer march, in three moods). Run: python3 tools/synth.py <project dir> [march|cracked|grim]"""
 import sys, os, wave, subprocess
 import numpy as np
 
@@ -203,6 +203,18 @@ def sfx(name):
         wet = .3
         for f, v in ((440, .03), (554, .024), (660, .02)):
             tn(b, t, f, f * 1.01, .22, 'sine', v, .03)
+    elif name == 'horn':
+        # a ship's horn: two low detuned saws swelling and fading, a boat answering the yard (naval and air phase 8)
+        wet = .45
+        for f, v in ((116, .09), (117.5, .08), (174, .04)):
+            tn(b, t, f, f * .99, .9, 'sawtooth', v, .12)
+        b[:] = filt(b, 'lowpass', 900)
+    elif name == 'splash':
+        # water thrown up: a soft thud and a falling hiss (a shell into the sea, a ship going down)
+        wet = .35; tn(b, t, 110, 50, .18, 'sine', .3); nz(b, t, .6, 'bandpass', 1800, .3, 500, .7); nz(b, t + .08, .5, 'highpass', 3000, .06)
+    elif name == 'whistle':
+        # a bomb falling: a thin whistle that drops in pitch
+        wet = .3; tn(b, t, 1500, 620, .55, 'sine', .07); nz(b, t, .5, 'bandpass', 1400, .025, 700, 4)
     elif name == 'siren':
         wet = .4
         n = int(2.7 * SR); tt = np.arange(n) / SR
@@ -316,9 +328,46 @@ def strings(B, t, m, dur, v, acc):
     B.add(t, s, v, .12, .2)
 
 
-def render_march(I, bars=32, seed=3):
+# The story's descent (Campaign.mood): 0 the pulpy march, 1 cracked (slower, darker chords, a drone under it, horn
+# notes that drop out and sag), 2 grim (the Choir: slow, no snare or brass, a sung pad, crystal chimes, a heartbeat).
+MOODS = {0: {'bpm': 104, 'prog': PROG}, 1: {'bpm': 92, 'prog': [[38, 50, 53, 57], [34, 46, 50, 53], [31, 43, 46, 50], [33, 45, 49, 52],
+         [38, 50, 53, 57], [34, 46, 50, 53], [36, 48, 51, 55], [33, 45, 48, 52]]},
+         2: {'bpm': 70, 'prog': [[38, 50, 53, 57], [38, 50, 53, 57], [34, 50, 53, 58], [34, 50, 53, 58], [31, 50, 55, 58], [31, 50, 55, 58], [33, 49, 52, 57], [33, 48, 52, 57]]}}
+
+
+def pad(B, t, notes, dur, v):
+    """A wordless sung chord: detuned saws through a vowel-ish band, slow swell and vibrato."""
+    n = int((dur + .6) * SR); tt = np.arange(n) / SR; acc = np.zeros(n, np.float32)
+    for k, m in enumerate(notes):
+        f = mtof(m)
+        for dt in (-7, 0, 7):
+            ph = np.cumsum(f * 2 ** (dt / 1200) * (1 + .004 * np.sin(2 * np.pi * (4.6 + k * .3) * tt + k))) / SR
+            acc += (2 * (ph % 1) - 1).astype(np.float32)
+    s = filt(acc, 'bandpass', 700, None, .8) * .6 + filt(acc, 'lowpass', 400) * .4
+    e = np.clip(tt / .9, 0, 1) * np.clip(1 - (tt - dur) / .6, 0, 1)
+    B.add(t, (s * e).astype(np.float32), v, .7)
+
+
+def chime(B, t, m, v, pan):
+    f = mtof(m); n = int(2.6 * SR); tt = np.arange(n) / SR
+    s = (np.sin(2 * np.pi * f * tt) + .4 * np.sin(2 * np.pi * f * 2.76 * tt) * np.exp(-tt * 3)) * np.exp(-tt * 1.7)
+    B.add(t, s.astype(np.float32), v, .8, pan)
+
+
+def drone(B, t, m, dur, v):
+    f = mtof(m); n = int((dur + .3) * SR); tt = np.arange(n) / SR
+    s = np.sin(2 * np.pi * f * tt) + .3 * np.sin(2 * np.pi * f * 2.003 * tt)
+    e = np.clip(tt / .5, 0, 1) * np.clip(1 - (tt - dur) / .3, 0, 1)
+    B.add(t, (s * e * .5).astype(np.float32), v, .3)
+
+
+def render_march(I, bars=32, seed=3, mood=0):
     global rng
     rng = np.random.default_rng(seed)
+    SIXT = 60 / MOODS[mood]['bpm'] / 4
+    PROG = MOODS[mood]['prog']
+    if mood == 2:
+        return render_grim(I, bars, SIXT, PROG)
     total = bars * 16
     length = total * SIXT
     n = int((length + 3) * SR)
@@ -347,15 +396,47 @@ def render_march(I, bars=32, seed=3):
         if I > .3 and bar % 2 == 1 and s in (0, 3, 4, 12):
             brass(B, t, ch[1:], SIXT * (.8 if s == 3 else 2.5 if s == 4 else 2), .07 * lvl, .6 + I * .4)
         if ph == 0 and s == 0: motif = order[(bar // 8) % len(order)]
+        if mood == 1 and s == 0 and bar % 2 == 0: drone(B, t, ch[0] - 12, SIXT * 32, .16)
         if ph < 2:
             off = ph * 16 + s
             for oo, m, l in FANF[motif]:
-                if oo == off: horn(B, t, m, SIXT * l * .95, .09)
+                if oo == off and not (mood == 1 and rng.random() < .3): horn(B, t, m - (1 if mood == 1 and l >= 6 else 0), SIXT * l * .95, .09)
         if ph == 4 and I > .5:
             for oo, m, l in FANF[(motif + 1) % len(FANF)]:
                 if oo == s and oo < 16: horn(B, t, m + (0 if rng.random() < .5 else -12), SIXT * l * .95, .07)
     L = B.L + reverb_tail(B.wL); R = B.R + reverb_tail(B.wR)
     # wrap the tail past the loop point back to the start so the loop is seamless
+    ln = int(length * SR)
+    L[:n - ln] += L[ln:n]; R[:n - ln] += R[ln:n]
+    L = L[:ln]; R = R[:ln]
+    st = np.stack([L, R], 1)
+    st /= max(1e-6, np.abs(st).max()) / 0.8
+    return st
+
+
+def render_grim(I, bars, SIXT, PROG):
+    total = bars * 16
+    length = total * SIXT
+    n = int((length + 4) * SR)
+    B = Bus(n)
+    lvl = .5 + I * .5
+    for st in range(total):
+        t = st * SIXT
+        s = st % 16; bar = st // 16
+        ch = PROG[(bar >> 1) % len(PROG)]
+        if s == 0 and bar % 2 == 0:
+            pad(B, t, [m + 12 for m in ch[1:]], SIXT * 31, .05)
+            drone(B, t, ch[0] - 12, SIXT * 32, .2)
+        if s in (0, 3) and (bar % 2 == 0 or I > .5):
+            kick(B, t, (.4 if s == 0 else .24) * lvl)   # a heartbeat
+        if s == 0 and bar % 4 == 0: timp(B, t, ch[0], .35 * lvl, 2.0)
+        if rng.random() < (.05 + I * .05):
+            chime(B, t, ch[1 + int(rng.integers(0, 3))] + 24 + (12 if rng.random() < .3 else 0), .05, float(rng.uniform(-.7, .7)))
+        if I > .5:
+            o = OST[s]
+            if o: strings(B, t, ch[0] + (0 if s % 4 == 0 else 12), SIXT * (1.6 if s % 4 == 0 else .9), .1 * lvl, o == 2)
+            if s == 8 and bar % 2 == 1: timp(B, t, ch[0] + 7, .25, .8)
+    L = B.L + reverb_tail(B.wL); R = B.R + reverb_tail(B.wR)
     ln = int(length * SR)
     L[:n - ln] += L[ln:n]; R[:n - ln] += R[ln:n]
     L = L[:ln]; R = R[:ln]
@@ -374,7 +455,7 @@ def main():
     root = sys.argv[1]
     os.makedirs(f'{root}/sfx', exist_ok=True); os.makedirs(f'{root}/music', exist_ok=True)
     names = ['gun', 'snipe', 'shell', 'heavy', 'mortar', 'rocket', 'flak', 'flame', 'arc', 'small', 'boom', 'bigboom', 'click', 'ack', 'ack_ashen', 'ready', 'alert', 'place', 'siren',
-             'shard', 'geode', 'burrow', 'ack_choir']
+             'shard', 'geode', 'burrow', 'ack_choir', 'horn', 'splash', 'whistle']
     peak = 0
     out = {}
     for n in names:
@@ -385,8 +466,10 @@ def main():
         print(n, round(len(s) / SR, 2), 's')
     if '--no-music' in sys.argv:
         return
-    for nm, I in (('march_calm', .1), ('march_combat', .95)):
-        st = render_march(I)
+    for nm, I, md in (('march_calm', .1, 0), ('march_combat', .95, 0), ('cracked_calm', .1, 1), ('cracked_combat', .95, 1),
+                      ('grim_calm', .1, 2), ('grim_combat', .95, 2)):
+        if len(sys.argv) > 2 and sys.argv[2] != '--no-music' and not nm.startswith(sys.argv[2]): continue
+        st = render_march(I, mood=md) * (1.0, .7, .5)[md]   # held pads and drones sound louder than the march: level them
         tmp = f'/tmp/{nm}.wav'
         data = (np.clip(st, -1, 1) * 32767).astype('<i2')
         with wave.open(tmp, 'wb') as w:

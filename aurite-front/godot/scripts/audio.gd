@@ -2,8 +2,8 @@ class_name GameAudio
 extends Node
 ## Pre-rendered synth effects (with reverb baked in) and a two-layer march that follows the fighting.
 
-const MINGAP := {"gun": .06, "snipe": .1, "small": .07, "shell": .08, "heavy": .1, "mortar": .12, "rocket": .09, "flak": .1, "flame": .12, "arc": .1, "boom": .1, "bigboom": .15, "click": .03, "ack": .12, "ready": .3, "alert": 1.0, "place": .2, "siren": 2.0, "shard": .06, "geode": .12, "burrow": .15}
-const NAMES := ["gun", "snipe", "shell", "heavy", "mortar", "rocket", "flak", "flame", "arc", "small", "boom", "bigboom", "click", "ack", "ack_ashen", "ready", "alert", "place", "siren", "shard", "geode", "burrow", "ack_choir"]
+const MINGAP := {"gun": .06, "snipe": .1, "small": .07, "shell": .08, "heavy": .1, "mortar": .12, "rocket": .09, "flak": .1, "flame": .12, "arc": .1, "boom": .1, "bigboom": .15, "click": .03, "ack": .12, "ready": .3, "alert": 1.0, "place": .2, "siren": 2.0, "shard": .06, "geode": .12, "burrow": .15, "horn": 1.5, "splash": .15, "whistle": .3}
+const NAMES := ["gun", "snipe", "shell", "heavy", "mortar", "rocket", "flak", "flame", "arc", "small", "boom", "bigboom", "click", "ack", "ack_ashen", "ready", "alert", "place", "siren", "shard", "geode", "burrow", "ack_choir", "horn", "splash", "whistle"]
 
 var streams := {}
 var pool: Array = []
@@ -16,7 +16,7 @@ var combat: AudioStreamPlayer
 var music_level := 0.0
 var music_target := 0.0
 var intensity := 0.0
-var mood := 0   # story mood of the mission being played (Campaign.mood): picks the theme once the staged music lands
+var mood := 0   # story mood of the mission being played (Campaign.mood): picks the march, cracked or grim music
 var pan_bus := ["SfxL", "SfxC", "SfxR"]
 # Announcer (voice alerts, 2026-11-28): one voice per faction, rules in scripts/voice.gd, clips in res://voice/<fac>/.
 const Announcer := preload("res://scripts/voice.gd")
@@ -54,9 +54,7 @@ func _ready() -> void:
 		var p := AudioStreamPlayer.new(); add_child(p); pool.append(p)
 	calm = AudioStreamPlayer.new(); calm.bus = "Music"; add_child(calm)
 	combat = AudioStreamPlayer.new(); combat.bus = "Music"; add_child(combat)
-	if ResourceLoader.exists("res://music/march_calm.ogg"):
-		calm.stream = load("res://music/march_calm.ogg"); combat.stream = load("res://music/march_combat.ogg")
-		calm.stream.loop = true; combat.stream.loop = true
+	_load_music(0)
 	calm.volume_db = -80; combat.volume_db = -80
 	voice = AudioStreamPlayer.new(); voice.bus = "Voice"; voice.volume_db = VOICE_DB; add_child(voice)
 
@@ -86,6 +84,17 @@ func say(key: String, pos = null) -> void:
 	if muted or not voice_on or not clips.has(key): return
 	if ann.request(key, _now(), pos) == "play": _speak(key)
 
+## A story line's voice (res://voice/story/<key>.ogg) on the voice channel, over the announcer. Returns its length.
+func story_line(key: String) -> float:
+	var path := "res://voice/story/%s.ogg" % key
+	if not ResourceLoader.exists(path): return 0.0
+	var st := load(path) as AudioStream
+	if st == null: return 0.0
+	if not muted and voice_on:
+		voice.stream = st; voice.play()
+		ann.started(_now(), st.get_length())
+	return st.get_length()
+
 func _speak(key: String) -> void:
 	voice.stream = clips[key]; voice.play()
 	ann.started(_now(), clips[key].get_length())
@@ -93,8 +102,23 @@ func _speak(key: String) -> void:
 func _now() -> float:
 	return Time.get_ticks_msec() / 1000.0
 
+## The march for each step of the story's descent (Campaign.mood): march (pulpy), cracked, grim (tools/synth.py).
+const MUSIC := ["march", "cracked", "grim"]
+var music_mood := -1
+
+func _load_music(m: int) -> void:
+	var nm: String = MUSIC[clampi(m, 0, MUSIC.size() - 1)]
+	if not ResourceLoader.exists("res://music/%s_calm.ogg" % nm): nm = "march"
+	if not ResourceLoader.exists("res://music/%s_calm.ogg" % nm): return
+	music_mood = m
+	calm.stop(); combat.stop()
+	calm.stream = load("res://music/%s_calm.ogg" % nm); combat.stream = load("res://music/%s_combat.ogg" % nm)
+	calm.stream.loop = true; combat.stream.loop = true
+
 func music_start() -> void:
-	if not music_on or calm.stream == null: return
+	if not music_on: return
+	if mood != music_mood: _load_music(mood)
+	if calm.stream == null: return
 	if not calm.playing:
 		calm.play(); combat.play()
 	music_target = 1.0

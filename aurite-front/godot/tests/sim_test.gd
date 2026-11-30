@@ -2,10 +2,11 @@ extends Node
 const Cutscenes := preload("res://scripts/cutscenes.gd")
 const Squads := preload("res://scripts/squads.gd")
 const TD := preload("res://scripts/tutorial_data.gd")  # no class_name: an installed shell would not know a new global class
+const Broadcast := preload("res://scripts/broadcast.gd")
 class Host:
 	var log := []
 	func toast(m, k = ""): log.append(m)
-	func radio(who, m, warn = false): log.append(who + ": " + m)
+	func radio(who, m, warn = false, voice = ""): log.append(who + ": " + m + (" [" + voice + "]" if voice != "" else ""))
 	func sfx(n, x = null, y = null): pass
 	func say(k, x = null, y = null): log.append("SAY " + k)
 	func on_world_changed(): pass
@@ -41,8 +42,9 @@ func solve(s, h) -> bool:
 			"mine": s.stats.mined += g.n
 			"survive": s.g_t0 -= g.t
 			"reach":
-				var u = s._hero_alive(0) if g.who == "hero" else s.ents.filter(func(e): return e.alive and e.team == 0 and e.kind == "u" and not e.captive)[0]
-				u.x = g.at[0] * D.T + 16; u.y = g.at[1] * D.T + 16; u.path = []
+				# several units, so one shot down on arrival (Under the Wall's guns) does not fail the goal
+				var us: Array = [s._hero_alive(0)] if g.who == "hero" else s.ents.filter(func(e): return e.alive and e.team == 0 and e.kind == "u" and not e.captive).slice(0, 3)
+				for u in us: u.x = g.at[0] * D.T + 16; u.y = g.at[1] * D.T + 16; u.path = []
 			"hold":
 				for e in s.ents.duplicate():
 					if e.alive and e.team == 1 and e.kind == "u": s.kill(e)
@@ -61,6 +63,20 @@ func solve(s, h) -> bool:
 					s.mission_tick()
 			"capture":
 				for e in s.goal_targets(g, -1): e.team = 0
+			"signal":
+				s.add_building(0, "sigmast", g.at[0], g.at[1]); s.calc_signal()
+			"own":
+				for e in s.goal_targets(g, -1).slice(0, g.get("n", 1)): e.team = 0
+			"flag": s.flags[g.tag] = s.time
+			"fire": s.fired_at = {"x": g.at[0] * D.T + 16, "y": g.at[1] * D.T + 16, "type": "sw", "t": s.time}
+			"any":   # meet the last route (the first is often a reach the next steps cannot fake)
+				var sub: Dictionary = g.of[g.of.size() - 1]
+				match sub.k:
+					"kill":
+						for e in s.goal_targets(sub): s.kill(e)
+					"reach":
+						var u = s.ents.filter(func(e): return e.alive and e.team == 0 and e.kind == "u" and not e.captive)[0]
+						u.x = sub.at[0] * D.T + 16; u.y = sub.at[1] * D.T + 16; u.path = []
 		for i in 30:
 			s.step(0.05)
 			if s.over or s.gi != g0: break
@@ -72,6 +88,40 @@ func solve(s, h) -> bool:
 func _ready():
 	var t0 = Time.get_ticks_msec()
 	var s = Sim.new(); var h = Host.new(); s.host = h
+	if OS.get_environment("AF_ONLY") == "normal":   # every episode (on Normal, or AF_LVL=easy,normal,hard): an idle player must not lose in the first 2 minutes
+		var bad: Array = []
+		var lvls: Array = (OS.get_environment("AF_LVL") if OS.get_environment("AF_LVL") != "" else "normal").split(",")
+		for C in D.CAMPAIGNS:
+			if OS.get_environment("AF_CAMP") != "" and C.id != OS.get_environment("AF_CAMP"): continue
+			for m in C.missions:
+				for lv in lvls:
+					h.log.clear()
+					s.new_game("normal", {"mission": m, "level": lv})
+					var lost_at := -1.0
+					var air := {}   # enemy aircraft and boats met in the first 4 minutes (raids, fleets)
+					for i in 4800:
+						s.step(0.05)
+						if i % 20 == 0:
+							for e in s.ents:
+								if e.alive and e.team == 1 and e.kind == "u" and (e.d.air or int(e.d.get("mob", 0)) == 1 or e.d.get("deep", false)): air[e.id] = e.type
+						if s.over: lost_at = s.time; break
+					var units: int = s.ents.filter(func(e): return e.alive and e.team == 0 and e.kind == "u").size()
+					var kinds := {}
+					for k in air: kinds[air[k]] = kinds.get(air[k], 0) + 1
+					print(C.num, ".", m.idx + 1, " ", m.title, " [", lv, "] | idle 4:00: ", ("lost at %d s (%s)" % [lost_at, s.end_why]) if lost_at >= 0 else "standing", " | units left ", units, " | enemy sea/air ", kinds)
+					if lost_at >= 0 and lost_at < 120: bad.append(m.title + " (" + lv + ")")
+		if bad.size(): print("NORMAL TEST FAILED: lost idle within 2 minutes: ", bad); get_tree().quit(1); return
+		print("ONLY true"); get_tree().quit(0); return
+	if OS.get_environment("AF_ONLY") == "win":   # AF_CAMP=vanguard: the win check of one campaign's missions
+		for C in D.CAMPAIGNS:
+			if OS.get_environment("AF_CAMP") != "" and C.id != OS.get_environment("AF_CAMP"): continue
+			for m in C.missions:
+				h.log.clear()
+				s.new_game("normal", {"mission": m})
+				for i in 1200: s.step(0.05)
+				print(C.num, ".", m.idx + 1, " ", m.title, " | ", s.obj_text().replace("\n", " | "), " | over=", s.over)
+				if not solve(s, h): print("WIN TEST FAILED: ", m.title, " goal ", s.gi, " ", h.log.slice(-5)); get_tree().quit(1); return
+		print("ONLY true"); get_tree().quit(0); return
 	if OS.get_environment("AF_ONLY") == "missions":
 		for C in D.CAMPAIGNS:
 			for m in C.missions:
@@ -102,13 +152,80 @@ func _ready():
 					if e.team == 1: foes[e.type] = true
 				print(C.id, " ", i + 1, " ", C.missions[i].title, ": ", fresh, " | enemy ", foes.keys())
 		get_tree().quit(0); return
+	if OS.get_environment("AF_ONLY") == "maps":
+		# each skirmish map as text: ~ water, : shallows, * aurite, # rock, ^ high ground, H a Yard
+		for k in Sim.SKIRMISH_MAPS:
+			s.new_game("normal", {"fac": "vanguard", "seed": int(OS.get_environment("AF_SEED")) if OS.get_environment("AF_SEED") != "" else 5150, "map": k})
+			print("== ", k)
+			for y in Sim.MH:
+				var row := ""
+				for x in Sim.MW:
+					var i: int = y * Sim.MW + x
+					var c := "."
+					if s.terr[i] == D.WATER: c = "~"
+					elif s.shal[i]: c = ":"
+					elif s.terr[i] == D.ROCK: c = "#"
+					elif s.hl[i] > 0: c = "^"
+					if s.ore[i] > 0: c = "*"
+					if s.bmap[i]: c = "H"
+					row += c
+				print(row)
+		get_tree().quit(0); return
+	if OS.get_environment("AF_ONLY") == "armies":
+		# two armies of the same value (each side's AI unit mix) meet in the open: AF_A, AF_B, AF_V (credits),
+		# AF_N fights, AF_HUM=1 plants a Garden behind any Choir army. Prints what is left of each, by cost.
+		var fa := OS.get_environment("AF_A"); var fb := OS.get_environment("AF_B")
+		var val: float = float(OS.get_environment("AF_V")) if OS.get_environment("AF_V") != "" else 4000.0
+		var tot := [0.0, 0.0]; var wins := [0, 0]
+		for g in maxi(1, int(OS.get_environment("AF_N"))):
+			seed(500 + g)
+			s.new_game("normal", {"fac": fa, "enemy": fb, "seed": 2000 + g, "map": "high"})
+			for e in s.ents.duplicate():
+				if e.kind == "u": e.alive = false
+			s.ents = s.ents.filter(func(e): return e.alive)
+			var cy := int(Sim.MH * 0.5); var cx := int(Sim.MW * 0.5)
+			var armies := [[], []]
+			for t in 2:
+				var F: Dictionary = D.FACS[[fa, fb][t]]
+				var mix: Array = (F.ai_inf + F.ai_veh).filter(func(k): return D.UN.has(k) and D.UN[k].get("lim", 0) == 0 and not D.UN[k].get("free", false) and D.UN[k].cost < val * 0.4 and not (k in OS.get_environment("AF_SKIP").split(",")))
+				var spent := 0.0; var k := 0
+				while spent < val:
+					var ty: String = mix[k % mix.size()]; k += 1
+					for p in int(D.UN[ty].get("pack", 1)):
+						var x0: int = cx + (-7 if t == 0 else 7) + (k % 4) - 2; var y0: int = cy + (k * 3) % 11 - 5
+						var w = s.nearest_walk(x0, y0, x0, y0, 0)
+						var u = s.spawn_unit(t, ty, w.x * D.T + 16, w.y * D.T + 16)
+						armies[t].append(u)
+					spent += D.UN[ty].cost
+				if [fa, fb][t] == "choir" and OS.get_environment("AF_HUM") != "":
+					for dx in range(0, 6):
+						var gx: int = cx + (-12 - dx if t == 0 else 11 + dx)
+						if s.can_place(t, "garden", gx, cy - 1, true): s.add_building(t, "garden", gx, cy - 1).born = -9.0; break
+			for t in 2:
+				for u in armies[t]:
+					u.order = "amove"; u.dest = Vector2i(cx + (8 if t == 0 else -8), cy); s.set_path(u, u.dest.x, u.dest.y)
+			for i in 20 * 90: s.step(0.05)
+			var left := [0.0, 0.0]
+			for e in s.ents:
+				if e.alive and e.kind == "u" and e.team < 2: left[e.team] += (280.0 if e.type == "knot" else float(e.d.cost)) * (float(e.hp) / max(1.0, float(e.max_hp)))
+			tot[0] += left[0]; tot[1] += left[1]
+			if left[0] > left[1]: wins[0] += 1
+			else: wins[1] += 1
+			print("fight ", g, ": ", fa, " left ", int(left[0]), "  ", fb, " left ", int(left[1]))
+		print("ARMIES ", fa, " ", wins[0], " : ", wins[1], " ", fb, "  value left ", int(tot[0]), " vs ", int(tot[1]))
+		get_tree().quit(0); return
 	if OS.get_environment("AF_ONLY") == "duel":
 		# AI against AI, for balance: AF_A and AF_B are the factions, AF_N the number of games, AF_MIN the length, AF_LOG=1 a line a minute
 		var fa := OS.get_environment("AF_A"); var fb := OS.get_environment("AF_B")
 		var wins := [0, 0, 0]; var n: int = maxi(1, int(OS.get_environment("AF_N")))
 		var mins: int = int(OS.get_environment("AF_MIN")) if OS.get_environment("AF_MIN") != "" else 20
 		for g in n:
-			s.new_game("normal", {"fac": fa, "enemy": fb, "seed": 1000 + g * 77})
+			if OS.get_environment("AF_MAP") == "isle":
+				# the island lab with both sides building (until the sea maps come): the second army holds the island
+				var IM := _isle_mission(fb, "normal"); IM.aiBuild = true; IM.aiProd = true; IM.aiFirst = -1; IM.credits = [3000, 3000]; IM.tech = null; IM.aiTech = null
+				D.norm_mission(IM, "lab", fa, 0)
+				s.new_game("normal", {"mission": IM})
+			else: s.new_game("normal", {"fac": fa, "enemy": fb, "seed": 1000 + g * 77, "map": OS.get_environment("AF_MAP") if OS.get_environment("AF_MAP") != "" else "crossing"})
 			for i in 20 * 60 * mins:
 				s.step(0.05)
 				if i % 20 == 0: s.ai_think(s.teams[0])
@@ -137,10 +254,42 @@ func _ready():
 		print("ONLY ", vanguard_tests(s, h)); get_tree().quit(0); return
 	if OS.get_environment("AF_ONLY") == "orders":
 		print("ONLY ", order_tests(s, h)); get_tree().quit(0); return
+	if OS.get_environment("AF_ONLY") == "perf":   # cost of vision on every mission with raised ground (cached, and all sight lists rebuilt)
+		for C in D.CAMPAIGNS:
+			for m in C.missions:
+				if not m.map.has("levels"): continue
+				s.new_game("normal", {"mission": m})
+				for i in 200: s.step(0.05)
+				var n: int = s.ents.filter(func(e): return e.alive).size()
+				var tp := Time.get_ticks_usec()
+				for k in 5: s.update_vision()
+				var warm := (Time.get_ticks_usec() - tp) / 5
+				tp = Time.get_ticks_usec()
+				for k in 5:
+					s.hl_ver += 1; s.update_vision()
+				var cold := (Time.get_ticks_usec() - tp) / 5
+				print("PERF ", m.title, " ents ", n, " map ", Sim.MW, "x", Sim.MH, " cached us ", warm, " rebuilt us ", cold)
+		get_tree().quit(0); return
+	if OS.get_environment("AF_ONLY") == "tutorial":
+		print("ONLY ", tutorial_tests(s, h)); get_tree().quit(0); return
 	if OS.get_environment("AF_ONLY") == "gfx":
 		print("ONLY ", gfx_tests()); get_tree().quit(0); return
+	if OS.get_environment("AF_ONLY") == "iron":
+		print("ONLY ", iron_tests(s, h)); get_tree().quit(0); return
+	if OS.get_environment("AF_ONLY") == "script":
+		print("ONLY ", script_tests(s, h)); get_tree().quit(0); return
+	if OS.get_environment("AF_ONLY") == "naval":
+		print("ONLY ", naval_tests(s, h)); get_tree().quit(0); return
+	if OS.get_environment("AF_ONLY") == "maps":
+		print("ONLY ", map_tests(s, h)); get_tree().quit(0); return
 	if OS.get_environment("AF_ONLY") == "voice":
 		print("ONLY ", voice_tests(s, h)); get_tree().quit(0); return
+	if OS.get_environment("AF_ONLY") == "rules":
+		print("ONLY ", rules_tests(s, h)); get_tree().quit(0); return
+	if OS.get_environment("AF_ONLY") == "routes":
+		print("ONLY ", route_tests(s)); get_tree().quit(0); return
+	if OS.get_environment("AF_ONLY") == "story":
+		print("ONLY ", story_tests(s, h)); get_tree().quit(0); return
 	s.new_game("hard", {"fac": "ashen"})
 	print("setup ms ", Time.get_ticks_msec() - t0, " ents ", s.ents.size())
 	t0 = Time.get_ticks_msec()
@@ -213,6 +362,14 @@ func _ready():
 	if not order_tests(s, h): get_tree().quit(1); return
 	if not gfx_tests(): get_tree().quit(1); return
 	if not voice_tests(s, h): get_tree().quit(1); return
+	if not map_tests(s, h): get_tree().quit(1); return
+	if not skirmish_height_tests(s): get_tree().quit(1); return
+	if not naval_tests(s, h): get_tree().quit(1); return
+	if not script_tests(s, h): get_tree().quit(1); return
+	if not story_tests(s, h): get_tree().quit(1); return
+	if not rules_tests(s, h): get_tree().quit(1); return
+	if not iron_tests(s, h): get_tree().quit(1); return
+	if not route_tests(s): get_tree().quit(1); return
 	print("SIM TEST DONE")
 	get_tree().quit()
 
@@ -373,10 +530,12 @@ func choir_tests(s, h, soak := true) -> bool:
 	if vr.hp >= 9.0 and vr.alive: return _fail("crystal did not cut a soldier")
 	if vt.hp < tk0: return _fail("crystal cut a tank")
 	vt.alive = false
+	# the tank spawned on the same tile can shove the soldier off the crystal: put it back for the rest of the cut
+	if vr.alive: vr.x = (ot % D.MW) * T + 16; vr.y = (ot / D.MW) * T + 16; vr.path = []
 	for i in 20 * 6: s.step(0.05)
 	var ws: Array = s.ents.filter(func(e): return e.alive and e.team == 0 and e.type == "wretch")
 	print("hollowing: soldier alive=", vr.alive, ", Wretches risen ", ws.size())
-	if vr.alive or ws.size() != 1: return _fail("the dead soldier did not rise as one Wretch")
+	if vr.alive or ws.size() != 1: return _fail("the dead soldier did not rise as one Wretch (hp %s at %s vs %s, ore %d, hum %s, state %s)" % [vr.hp, s.t_idx(vr), ot, s.ore[ot], s.in_hum(0, vr.x, vr.y), vr.hs])
 	for w in ws: w.alive = false
 	# mutation: the third kill changes a form for good
 	var mt = s.spawn_unit(0, "thrall", g.x + 2 * T, g.y + 3 * T); mt.kills = D.HUM.mut - 1
@@ -392,7 +551,7 @@ func choir_tests(s, h, soak := true) -> bool:
 	if s.fuse(0, fs) != null: return _fail("three Thralls fused")
 	for i in 2: fs.append(s.spawn_unit(0, "thrall", hq.x + (4 + i) * T, hq.y + 5 * T))
 	var kn = s.fuse(0, fs)
-	if kn == null or kn.type != "knot" or kn.max_hp != 700 or fs.filter(func(u): return u.alive).size() != 1: return _fail("fusion")
+	if kn == null or kn.type != "knot" or kn.max_hp != D.UN.knot.hp or fs.filter(func(u): return u.alive).size() != 1: return _fail("fusion")
 	for u in fs: u.alive = false
 	# a Knot crushes what stands beside its target
 	var k1 = s.spawn_unit(1, "rifle", kn.x + T * 0.8, kn.y); var k2 = s.spawn_unit(1, "rifle", kn.x + T * 1.3, kn.y + 8)
@@ -584,7 +743,7 @@ func tutorial_tests(s, h) -> bool:
 		if not D.SPEAKERS.has(TD.LESSONS[id].who): return _tfail("lesson " + id + " unknown speaker")
 		for st in TD.LESSONS[id].steps:
 			if st.hint.length() > 60 or st.get("say", "").length() > 64: return _tfail("lesson " + id + " line too long: " + st.hint)
-	var kinds := ["kill", "heal", "made", "rally", "group_recall", "all_army", "upgrade", "eng_fix", "revive", "launch"]
+	var kinds := ["kill", "heal", "made", "rally", "group_recall", "all_army", "upgrade", "eng_fix", "revive", "launch", "capture"]
 	var seen := {}
 	var late := []
 	for camp in TD.MISSIONS:
@@ -1243,4 +1402,1235 @@ func voice_tests(s, h) -> bool:
 	s.damage(hq, 1.0, "bullet", null)
 	if not h.log.has("SAY base_attack"): return _vofail("hitting the base did not ask for base_attack: " + str(h.log.slice(-3)))
 	print("voice tests ok")
+	return true
+
+## Maps of any size, regions that open, raised ground and terrain that changes (Campaign.labs().terrain).
+func map_tests(s, h) -> bool:
+	var M: Dictionary = Campaign.labs().terrain
+	D.norm_mission(M, "lab", "vanguard", 0)
+	s.new_game("normal", {"mission": M})
+	if D.MW != 96 or D.MH != 48 or Sim.MW != 96 or s.terr.size() != 96 * 48 or s.H.size() != 193 * 97:
+		return _tfail("map size not applied: %d x %d, %d tiles" % [D.MW, D.MH, s.terr.size()])
+	if D.WW != 96 * D.T: return _tfail("world width not applied")
+	# raised ground: the plateau stands higher than the plain, and has a cliff edge with a ramp
+	var hp: float = s.h_at(84 * D.T, 36 * D.T); var hl: float = s.h_at(46 * D.T, 36 * D.T)
+	if hp < hl + 0.6: return _tfail("plateau not raised: %.2f vs %.2f" % [hp, hl])
+	if s.h_at(78 * D.T + 16, 24 * D.T + 16) < hp + 0.5: return _tfail("terrace not raised on the plateau")
+	if s.terr[30 * 96 + 60] != D.ROCK: return _tfail("no cliff on the plateau's edge")
+	if s.terr[26 * 96 + 61] == D.ROCK: return _tfail("the ramp is rock")
+	# the east region is closed: not walkable, not seen, and its post sleeps
+	if s.walk(70, 24) or s.lock[24 * 96 + 70] == 0: return _tfail("east region open at start")
+	if s.open_rect.end.x > 56: return _tfail("open rect includes the closed region: " + str(s.open_rect))
+	var foe = s.ents.filter(func(e): return e.team == 1 and e.kind == "u")
+	if foe.is_empty(): return _tfail("no post in the east region")
+	var fx: float = foe[0].x
+	foe[0].order = "move"; s.set_path(foe[0], 66, 24)
+	for i in 40: s.step(0.05)
+	if foe[0].x != fx: return _tfail("a unit in a closed region moved")
+	if s.vis[24 * 96 + 70] != 0: return _tfail("a closed region was seen")
+	var u = s.ents.filter(func(e): return e.team == 0 and e.kind == "u" and not e.d.air)[0]
+	s.group_move([u], 70 * D.T, 24 * D.T, "move")
+	if not s.unlock_region("east"): return _tfail("unlock_region failed")
+	if not s.walk(70, 24) or s.open_rect.end.x != 96: return _tfail("east region still closed after unlock")
+	if s.unlock_region("east"): return _tfail("unlock_region opened twice")
+	for i in 40: s.step(0.05)
+	# terrain that changes: cliffs fall across the pass; a unit standing there is moved off, pathing follows
+	var w = s.ents.filter(func(e): return e.team == 0 and e.kind == "u" and not e.d.air)[1]
+	w.x = 34 * D.T + 16; w.y = 24 * D.T + 16; w.path = []
+	if s.terr[24 * 96 + 34] >= D.ROCK: return _tfail("the pass is closed before the fall")
+	s.change_terrain(M.fall)
+	if s.terr[24 * 96 + 34] != D.ROCK: return _tfail("the cliffs did not fall")
+	if not s.astar.is_point_solid(Vector2i(34, 24)): return _tfail("pathing did not follow the fall")
+	if not s.walk(int(w.x / D.T), int(w.y / D.T)): return _tfail("a unit was left inside the fallen rock")
+	if not height_tests(s): return false
+	print("map tests ok")
+	Sim.set_size(64, 64)
+	return true
+
+## High ground (terrain lab, east region open): levels per tile, no sight up a cliff nor past it, full sight down,
+## aircraft see everything, and a unit that fires at the player shows for a moment.
+func height_tests(s) -> bool:
+	var W := 96
+	if s.hl[36 * W + 46] != 0 or s.hl[36 * W + 84] != 1 or s.hl[24 * W + 78] != 2:
+		return _tfail("levels wrong: plain %d plateau %d terrace %d" % [s.hl[36 * W + 46], s.hl[36 * W + 84], s.hl[24 * W + 78]])
+	if s.h_at(84 * D.T, 36 * D.T) < s.h_at(46 * D.T, 36 * D.T) + Sim.LVL_H * 0.8: return _tfail("a level is not LVL_H high")
+	for e in s.ents:
+		if e.kind == "u": e.alive = false
+	var low = s.spawn_unit(0, "rifle", 57 * D.T + 16, 20 * D.T + 16)
+	var foe = s.spawn_unit(1, "rifle", 62 * D.T + 16, 20 * D.T + 16)
+	s.vis.fill(0); s.update_vision()
+	if s.vis[20 * W + 55] != 2: return _tfail("a unit does not see its own level")
+	if s.vis[20 * W + 62] == 2 or s.visible_to_player(foe): return _tfail("a unit below sees onto the high ground")
+	# the shot gives it away
+	foe.fired_t = s.time; foe.target = low
+	s.update_vision()
+	if not s.visible_to_player(foe): return _tfail("a unit firing from high ground stays hidden")
+	# the first shot from above brings a hint, once
+	s.hg_tip = false
+	s.damage(low, 1.0, "bullet", foe); s.damage(low, 1.0, "bullet", foe)
+	if s.host.log.filter(func(l): return str(l).begins_with("Fire from the high ground")).size() != 1: return _tfail("no single high-ground hint")
+	foe.fired_t = s.time - Sim.SHOT_REVEAL - 0.1
+	s.vis.fill(0); s.update_vision()
+	if s.visible_to_player(foe): return _tfail("the shot reveal does not wear off")
+	# from above: the plain below shows, the higher terrace and the ground behind it do not
+	var up = s.spawn_unit(0, "rifle", 63 * D.T + 16, 18 * D.T + 16)
+	var foe2 = s.spawn_unit(1, "rifle", 59 * D.T + 16, 17 * D.T + 16)
+	var mid = s.spawn_unit(0, "rifle", 68 * D.T + 16, 24 * D.T + 16)
+	s.vis.fill(0); s.update_vision()
+	if not s.visible_to_player(foe2) or s.vis[18 * W + 59] != 2: return _tfail("high ground does not see the plain below")
+	if s.vis[24 * W + 72] == 2: return _tfail("a unit sees up onto a higher terrace")
+	# aircraft see onto every level
+	for e in [low, up, mid]: e.alive = false
+	var air = s.spawn_unit(0, "skyhawk", 57 * D.T + 16, 20 * D.T + 16)
+	s.vis.fill(0); s.update_vision()
+	if not s.visible_to_player(foe): return _tfail("an aircraft does not see onto high ground")
+	air.alive = false; foe.alive = false; foe2.alive = false
+	# the enemy obeys the same rule: from below it cannot see or target a player unit on the cliff top
+	var hi = s.spawn_unit(0, "rifle", 62 * D.T + 16, 20 * D.T + 16)
+	var lo = s.spawn_unit(1, "rifle", 58 * D.T + 16, 20 * D.T + 16)
+	s.update_vision()
+	if s.seen_by(1, hi) or s.find_target(lo, 6 * D.T) != null: return _tfail("the enemy sees up onto the high ground")
+	if not s.seen_by(0, lo) or s.find_target(hi, 6 * D.T) != lo: return _tfail("the player's high ground does not see the enemy below")
+	hi.fired_t = s.time; hi.target = lo
+	s.update_vision()
+	if not s.seen_by(1, hi) or s.find_target(lo, 6 * D.T) != hi: return _tfail("the enemy cannot answer a shot from high ground")
+	var up2 = s.spawn_unit(1, "rifle", 64 * D.T + 16, 22 * D.T + 16)
+	hi.fired_t = -99.0
+	s.update_vision()
+	if not s.seen_by(1, hi): return _tfail("an enemy on the high ground does not share its sight")
+	for e in [hi, lo, up2]: e.alive = false
+	print("height tests ok")
+	return true
+
+## Skirmish maps get mirrored high ground: each layout raises the same hills on both sides, the bases stay on the
+## plain, each base reaches the other and every hill is reachable by its ramps. Buildings never straddle two levels.
+func skirmish_height_tests(s) -> bool:
+	for sd in [3000, 3001, 3002]:
+		s.new_game("normal", {"fac": "vanguard", "seed": sd})
+		var L: Dictionary = s.skirmish_levels(sd)
+		for l in L.levels:
+			var i: int = int(l.c[1]) * 64 + int(l.c[0])
+			if s.hl[i] != l.z: return _tfail("seed %d: no hill at %s" % [sd, str(l.c)])
+		var p := D.P0; var a := Vector2i(63 - p.x, 63 - p.y)
+		if s.hl[p.y * 64 + p.x] != 0 or s.hl[a.y * 64 + a.x] != 0: return _tfail("seed %d: a base is on a hill" % sd)
+		# from just outside each Command Yard (a path cannot start inside a building)
+		var po := p + Vector2i(3, 3); var ao := a - Vector2i(3, 3)
+		if s.find_path(po.x, po.y, ao.x, ao.y).is_empty(): return _tfail("seed %d: the bases cannot reach each other" % sd)
+		for l in L.levels:
+			var c := Vector2i(int(l.c[0]), int(l.c[1]))
+			var from := po if c.y > c.x else ao
+			if s.find_path(from.x, from.y, c.x, c.y).is_empty() or s.hl[c.y * 64 + c.x] != l.z or not s.walk(c.x, c.y): return _tfail("seed %d: hill %s cannot be climbed" % [sd, str(l.c)])
+		# a footprint across the hill's edge is refused
+		var c0: Array = L.levels[0].c
+		var ex: int = int(c0[0] + c0[2]) - 1; var ey: int = int(c0[1])
+		s.vis.fill(2)
+		for dx in range(-3, 3):
+			if s.hl[ey * 64 + ex + dx] != s.hl[ey * 64 + ex + dx + 1] and s.can_place(0, "power", ex + dx, ey, false):
+				return _tfail("seed %d: a building straddles a cliff" % sd)
+	print("skirmish height tests ok")
+	return true
+
+## Naval and air groundwork (Campaign.labs().sea): shallows, reefs, deep hulls, sea structures, transports that board,
+## unload and spill, bomber runs and fighters. Test-only unit and structure types stand in until the faction phases.
+func naval_tests(s, h) -> bool:
+	seed(int(OS.get_environment("AF_SEED")) if OS.get_environment("AF_SEED") != "" else 4242)
+	var M: Dictionary = Campaign.labs().sea
+	D.norm_mission(M, "lab", "vanguard", 0)
+	var mk := func(base: String, k: String, extra: Dictionary) -> void:
+		var d: Dictionary = D.UN[base].duplicate(true); d.merge(extra, true); d.type = k; d.retired = true; D.UN[k] = d
+	mk.call("hydrofoil", "t_barge", {"name": "Test Barge", "hold": 8, "weapon": "", "dmg": 0})
+	mk.call("hydrofoil", "t_deep", {"name": "Test Dreadnought", "deep": true})
+	mk.call("zeppelin", "t_bomber", {"name": "Test Bomber", "bomber": true, "spd": 3.0})
+	mk.call("hornets", "t_fighter", {"name": "Test Fighter", "aaOnly": true})
+	var bd: Dictionary = D.BLD["power"].duplicate(true); bd.sea = true; bd.type = "t_rig"; D.BLD["t_rig"] = bd
+	var ok := _naval_body(s, M) and _naval_pact(s, M) and _naval_vanguard(s, M) and _naval_choir(s, M) and _naval_ai(s) and _sea_maps(s) and _naval_missions(s) and _naval_fx(s)
+	for k in ["t_barge", "t_deep", "t_bomber", "t_fighter"]: D.UN.erase(k)
+	D.BLD.erase("t_rig")
+	Sim.set_size(64, 64)
+	if ok: print("naval tests ok")
+	return ok
+
+## Phase 7: the nine campaign missions retuned for sea and air set up what they promise.
+func _ep(id: String) -> Dictionary:
+	for C in D.CAMPAIGNS:
+		for m in C.missions:
+			if m.ep == id: return m
+	return {}
+
+func _naval_missions(s) -> bool:
+	var of := func(team: int, t: String) -> Array: return s.ents.filter(func(e): return e.alive and e.team == team and e.type == t)
+	var reefs := func() -> int:
+		var n := 0
+		for i in s.ore.size():
+			if s.ore[i] > 0 and s.wet(i): n += 1
+		return n
+	s.new_game("normal", {"mission": _ep("I-1")})
+	var mt: Array = of.call(0, "manta")
+	if mt.size() != 2 or s.ents.any(func(e): return e.alive and e.team == 0 and e.kind == "u" and e.d.hold == 0 and e.abd == null): return _tfail("I-1: the army is not aboard two Mantas")
+	if not mt.all(func(e): return s.wet(s.t_idx(e))) or of.call(1, "seafort").size() != 2: return _tfail("I-1: Mantas not at sea or Sea Forts missing")
+	s.new_game("normal", {"mission": _ep("I-3")})
+	if of.call(1, "pontoon").size() < 2 or of.call(1, "ironclad").size() != 2: return _tfail("I-3: %d pontoons, %d ironclads" % [of.call(1, "pontoon").size(), of.call(1, "ironclad").size()])
+	if not of.call(1, "ironclad").all(func(e): return s.wet(s.t_idx(e))): return _tfail("I-3: an Ironclad on land")
+	s.new_game("normal", {"mission": _ep("I-7")})
+	var p7: Array = s.find_path(12, 54, 72, 46)
+	if not p7.is_empty() and Vector2(p7[-1]).distance_to(Vector2(72, 46)) < 3: return _tfail("I-7: the plateau can be walked onto")
+	s.new_game("normal", {"mission": _ep("II-4")})
+	for k in 40: s.step(0.05)
+	if of.call(0, "barge").size() != 1: return _tfail("II-4: no Landing Barge")
+	var p4: Array = s.find_path(6, 32, 60, 31)
+	if not p4.is_empty() and Vector2(p4[-1]).distance_to(Vector2(60, 31)) < 3: return _tfail("II-4: the convoy can drive round the river")
+	s.new_game("normal", {"mission": _ep("II-7")})
+	for k in 60: s.step(0.05)
+	if of.call(0, "dread").size() != 1 or of.call(1, "aegis").size() != 2: return _tfail("II-7: Dreadnought or Aegis Cruisers missing")
+	for ep in ["III-3", "III-6", "III-8", "II-1"]:
+		s.new_game("normal", {"mission": _ep(ep)})
+		var wet := 0
+		for i in s.terr.size():
+			if s.terr[i] == D.WATER: wet += 1
+		if wet < 40: return _tfail("%s: no river" % ep)
+	s.new_game("normal", {"mission": _ep("III-6")})
+	if reefs.call() == 0: return _tfail("III-6: no reefs")
+	s.new_game("normal", {"mission": _ep("III-8")})
+	if reefs.call() < 20: return _tfail("III-8: too few reefs")
+	return true
+
+## Phase 6: the skirmish maps. Each is mirrored, keeps the bases on dry ground with aurite near them, has water,
+## and only the Archipelago needs a transport; the AI reads each one.
+func _sea_maps(s) -> bool:
+	for k in Sim.SKIRMISH_MAPS:
+		s.new_game("normal", {"fac": "vanguard", "seed": 5150, "map": k})
+		if s.smap != k: return _tfail("map %s not chosen" % k)
+		var MW: int = Sim.MW; var MH: int = Sim.MH
+		for i in MW * MH:
+			var j: int = (MH - 1 - i / MW) * MW + (MW - 1 - i % MW)
+			if s.terr[i] != s.terr[j] or s.ore[i] != s.ore[j] or s.shal[i] != s.shal[j] or s.hl[i] != s.hl[j]: return _tfail("map %s not mirrored at %d,%d" % [k, i % MW, i / MW])
+		var wet := 0; var reef := 0; var land_ore := 0
+		for i in MW * MH:
+			if s.terr[i] == D.WATER: wet += 1
+			if s.ore[i] > 0 and s.wet(i): reef += 1
+			elif s.ore[i] > 0 and Vector2(i % MW - D.P0.x, i / MW - D.P0.y).length() < 16: land_ore += 1
+		if wet < 60 or reef == 0 or land_ore < 10: return _tfail("map %s: water %d, reef %d, ore by the base %d" % [k, wet, reef, land_ore])
+		var hq = s.find_hq(0)
+		if hq == null or s.find_hq(1) == null: return _tfail("map %s: a Yard is missing" % k)
+		var S: Dictionary = s.ai_sea(1)
+		if S.island != (k == "archi"): return _tfail("map %s read as island=%s" % [k, S.island])
+		if k in ["twin", "archi", "delta"] and S.sea < 0.3: return _tfail("map %s read as dry (%.2f)" % [k, S.sea])
+		print("   map %s: water %d, reef %d, sea %.2f" % [k, wet, reef, S.sea])
+	s.new_game("normal", {"fac": "vanguard", "seed": 5150, "map": "random"})
+	if not Sim.SKIRMISH_MAPS.has(s.smap): return _tfail("random map not one of the maps")
+	return true
+
+## Phase 5: the enemy reads the map, lands armies over the water, raids with bombers, answers aircraft, sails its
+## fleet and builds on reefs. An island lab: the enemy holds an island off the player's coast.
+## Phase 8: the sea in the effects, the announcer, and the Vanguard AI's drills and rigs.
+func _naval_fx(s) -> bool:
+	s.new_game("normal", {"mission": _isle_mission("vanguard", "normal")})
+	var hq = s.find_hq(1)
+	# the AI's next field: one on its own island, never a reef or the player's mainland
+	var aim = s.ai_ore(1, hq)
+	if aim == null or s.wet(aim.y * Sim.MW + aim.x) or aim.x < 40: return _tfail("the Vanguard AI aimed its drills at %s (a reef or across the sea)" % [aim])
+	for i in Sim.MW * Sim.MH:
+		if i % Sim.MW >= 40 and not s.wet(i): s.ore[i] = 0
+	if s.ai_ore(1, hq) != null: return _tfail("the Vanguard AI still looks for land ore on a pumped-out island")
+	# a transport hit: its own warning
+	var wt = s.shore_near(s.find_hq(0))
+	var w = s.nearest_walk(wt.x, wt.y, wt.x, wt.y, 1)
+	var mt = s.spawn_unit(0, "manta", w.x * D.T + 16, w.y * D.T + 16)
+	s.host.log.clear(); s.last_alert = -100.0
+	s.damage(mt, 10, "bullet", null)
+	if not s.host.log.has("SAY transport_attack"): return _tfail("no 'Transport under attack' line: " + str(s.host.log))
+	# a ship sunk at sea leaves foam and no scorch
+	var ic = s.spawn_unit(1, "ironclad", w.x * D.T + 16, w.y * D.T + 16)
+	s.parts.clear()
+	s.damage(ic, 1e6, "shell", null)
+	if ic.alive or not s.parts.any(func(p): return p.k == "foam"): return _tfail("a sunk Ironclad threw up no foam")
+	# a shell into open water splashes
+	s.parts.clear()
+	s.splash(w.x * D.T + 16, w.y * D.T + 16, 12.0)
+	if s.parts.filter(func(p): return p.k == "foam").size() != 1: return _tfail("a splash left no ring of foam")
+	print("naval fx ok: AI field %s, transport warning, sinking foam" % [aim])
+	return true
+
+func _isle_mission(efac: String, d: String) -> Dictionary:
+	var IM := {"title": "Isle AI lab", "seed": 9104, "diff": d, "credits": [3000, 9000],
+		"map": {"size": [64, 48], "theme": "temperate", "p0": [8, 24], "e0": [53, 24], "rock": 0.95, "keepSea": true,
+			"sea": {"edge": "e", "d": 30}, "isles": [[53, 24, 9]], "reefs": [[42, 10, 2.5]], "ore": [[14, 32, 3], [56, 29, 2]]},
+		"phq": true, "ehq": "hq", "efac": efac, "tech": [], "aiTech": [], "aiBuild": false, "aiProd": false, "aiSea": true, "aiFirst": 0,
+		"goals": [{"k": "destroy_all", "label": "test"}]}
+	D.norm_mission(IM, "lab", "vanguard", 0)
+	return IM
+
+func _isle_ground(s, team: int, cx: int, cy: int, n: int) -> Array:
+	var out: Array = []
+	for r in range(1, 8):
+		for y in range(cy - r, cy + r + 1):
+			for x in range(cx - r, cx + r + 1):
+				if out.size() < n and s.walk(x, y) and s.bmap[y * Sim.MW + x] == 0 and not out.has(Vector2i(x, y)): out.append(Vector2i(x, y))
+	return out
+
+func _naval_ai(s) -> bool:
+	# map reading: a dry skirmish map is not an island; the lab is, and it has a reef
+	s.new_game("normal", {"fac": "vanguard", "seed": 3000})
+	var S0: Dictionary = s.ai_sea(1)
+	if S0.island or S0.sea > 0.6: return _tfail("a skirmish map read as a sea map (sea %.2f)" % S0.sea)
+	var IM := _isle_mission("ashen", "normal")
+	s.new_game("normal", {"mission": IM})
+	var S: Dictionary = s.ai_sea(1)
+	if not S.island or S.sea < 0.99 or S.reefs <= 0: return _tfail("the island lab not read as an island (%s, %.2f, %d reefs)" % [S.island, S.sea, S.reefs])
+	# what it builds: a transport first for a landing, then a Dredger for the reef
+	var F: Dictionary = D.FACS.ashen
+	var first := func(l: Array) -> String: return l[0] if l.size() else ""
+	var yes := func(t: String) -> bool: return true
+	if s.ai_sea_veh(1, F, first, yes) != "barge": return _tfail("no Landing Barge picked for an island fight")
+	var hq = s.find_hq(1)
+	var wt = s.shore_near(hq)
+	var bg = s.spawn_unit(1, "barge", wt.x * D.T + 16, wt.y * D.T + 16)
+	if s.ai_sea_veh(1, F, first, yes) != "dredger": return _tfail("no Dredger picked for the reef")
+	# a landing: six idle Militia on the island board the barge, it sails, and they come ashore on the player's side
+	var ms: Array = []
+	for c in _isle_ground(s, 1, hq.tx + 1, hq.ty + 4, 6): ms.append(s.spawn_unit(1, "militia", c.x * D.T + 16, c.y * D.T + 16))
+	var landed := false
+	for k in 4000:
+		s.step(0.05)
+		var n := 0
+		for m in ms:
+			if m.alive and m.abd == null and m.x < 30 * D.T: n += 1
+		if n >= 4: landed = true; break
+	if not landed: return _tfail("no landing: barge order %s, pax %d, land %s" % [bg.order, bg.pax.size(), str(s.teams[1].get("land"))])
+	print("   landing ashore after %.0f s" % s.time)
+	# a raid: an idle bomber goes for the player's power (a Vanguard Signal Mast), not its Command Yard
+	s.new_game("normal", {"mission": IM})
+	s.vis.fill(2)
+	var pw = null
+	for y in range(14, 34):
+		for x in range(12, 24):
+			if pw == null and s.can_place(0, "power", x, y, false): pw = s.add_building(0, "power", x, y)
+	var zp = s.spawn_unit(1, "zeppelin", 50 * D.T, 24 * D.T)
+	s.time = 300.0; s.ai_think(s.teams[1])
+	if zp.target != pw: return _tfail("the bomber did not raid the power plant (target %s)" % (zp.target.type if zp.target else "none"))
+	# an answer: an enemy aircraft over its island is noted, and fighters come first (Vanguard: Lance)
+	var IV := _isle_mission("vanguard", "normal")
+	s.new_game("normal", {"mission": IV})
+	hq = s.find_hq(1)
+	s.spawn_unit(0, "skyhawk", hq.x - D.T * 3, hq.y)
+	s.time = 10.0; s.ai_think(s.teams[1])
+	if s.teams[1].get("air_seen", -999.0) < 9.0: return _tfail("the AI did not notice an aircraft over its base")
+	var got := false
+	for k in 30:
+		if s.ai_sea_air(1, D.FACS.vanguard, first) == "lance": got = true; break
+	if not got: return _tfail("no fighter picked after seeing aircraft")
+	# its fleet: three idle Ironclads sail on a player building in reach of the water
+	s.new_game("normal", {"mission": IM})
+	hq = s.find_hq(1)
+	var shipsx: Array = []
+	for k in 3: shipsx.append(s.spawn_unit(1, "ironclad", (40 + k) * D.T, 30 * D.T))
+	s.vis.fill(2)
+	var cb = null
+	for y in range(10, 40):
+		for x in range(22, 34):
+			if cb == null and s.tile_ok(x, y) and s.tile_ok(x + 1, y) and s.tile_ok(x, y + 1) and s.tile_ok(x + 1, y + 1) and s.nearest_walk(x, y, x, y, 1) != null and Vector2(s.nearest_walk(x, y, x, y, 1) - Vector2i(x, y)).length() < 4: cb = s.add_building(0, "power", x, y)
+	if cb == null: return _tfail("no coastal spot for the fleet target")
+	s.time = 300.0; s.ai_think(s.teams[1])
+	if shipsx.filter(func(e): return e.order == "amove").size() < 3: return _tfail("the fleet did not sail")
+	# a Reef Garden for the Choir
+	var IC := _isle_mission("choir", "normal")
+	s.new_game("normal", {"mission": IC})
+	s.teams[1].credits = 9000
+	if s.ai_sea_build(1, D.FACS.choir, s.find_hq(1), yes) != "reefg": return _tfail("the Choir did not plan a Reef Garden")
+	# Easy: no landing and no raid
+	var IE := _isle_mission("ashen", "easy")
+	s.new_game("easy", {"mission": IE})
+	hq = s.find_hq(1)
+	wt = s.shore_near(hq)
+	bg = s.spawn_unit(1, "barge", wt.x * D.T + 16, wt.y * D.T + 16)
+	for c in _isle_ground(s, 1, hq.tx + 1, hq.ty + 4, 6): s.spawn_unit(1, "militia", c.x * D.T + 16, c.y * D.T + 16)
+	zp = s.spawn_unit(1, "zeppelin", 50 * D.T, 24 * D.T)
+	s.time = 300.0; s.ai_think(s.teams[1])
+	if bg.order != "none" or zp.target != null or s.teams[1].get("land") != null: return _tfail("Easy landed or raided")
+	return true
+
+func _naval_body(s, M: Dictionary) -> bool:
+	s.new_game("normal", {"mission": M})
+	var MW: int = Sim.MW
+	# shallows: a coastal shelf of wadeable sand, open to boats, closed to deep hulls
+	var sh := -1; var deep := -1
+	for x in range(20, 40):
+		var i: int = 24 * MW + x
+		if sh < 0 and s.shal[i]: sh = i
+		if sh >= 0 and deep < 0 and s.terr[i] == D.WATER and not s.shal[i] and x > sh % MW + 2: deep = i
+	if sh < 0 or deep < 0: return _tfail("no shelf then open water on the west coast")
+	var shv := Vector2i(sh % MW, sh / MW)
+	if s.terr[sh] != D.SAND: return _tfail("a shallow tile is not sand")
+	if not s.passable(0, shv.x, shv.y) or not s.passable(1, shv.x, shv.y) or s.passable(3, shv.x, shv.y): return _tfail("shallows passability wrong")
+	if s.astar.is_point_solid(shv) or s.astar_w.is_point_solid(shv) or not s.astar_d.is_point_solid(shv): return _tfail("shallows grids wrong")
+	if s.h_at(shv.x * D.T + 16, shv.y * D.T + 16) > -0.2: return _tfail("shallows floor not under the water")
+	if s.shal.count(1) < 40: return _tfail("too few shallow tiles: %d" % s.shal.count(1))
+	# the island is held, and nothing on foot can walk there
+	var isle := Vector2i(60, 24)
+	if s.terr[24 * MW + 60] >= D.ROCK: return _tfail("no island")
+	var r0 = s.ents.filter(func(e): return e.team == 0 and e.type == "rifle")[0]
+	if not s.route(r0, isle.x, isle.y).is_empty() and s.route(r0, isle.x, isle.y)[-1].distance_to(isle) < 3: return _tfail("the island can be walked to")
+	# reefs: aurite on the sea floor, richer than land fields, regrowing
+	var reef := 0; var rmax := 0
+	for i in s.ore.size():
+		if s.ore[i] > 0 and (s.terr[i] == D.WATER or s.shal[i]): reef += 1; rmax = maxi(rmax, s.ore[i])
+	if reef < 8: return _tfail("no reef tiles: %d" % reef)
+	if rmax <= 500: return _tfail("reefs not richer than land: %d" % rmax)
+	# wading: slower in the shallows than on grass
+	var w = s.ents.filter(func(e): return e.team == 0 and e.type == "rifle")[1]
+	var spd_at := func(tx: int, ty: int) -> float:
+		w.x = tx * D.T + 16; w.y = ty * D.T + 16; w.path = [Vector2i(tx, ty - 3)]; w.dest = Vector2i(tx, ty - 3); w.order = "move"; w.fspd = 0.0
+		var y0: float = w.y
+		for k in 10: s.move_unit(w, 0.05)
+		return y0 - w.y
+	var on_sh: float = spd_at.call(shv.x, shv.y); var on_gr: float = spd_at.call(10, 20)
+	if on_sh >= on_gr * 0.8: return _tfail("wading not slower: %.1f vs %.1f" % [on_sh, on_gr])
+	w.path = []; w.order = "none"; w.x = 10 * D.T + 16; w.y = 20 * D.T + 16
+	# a deep hull keeps out of the shallows
+	var dn = s.spawn_unit(0, "t_deep", (deep % MW) * D.T + 16, 24 * D.T + 16)
+	if s.mob(dn) != 3: return _tfail("deep hull mob wrong")
+	for p in s.route(dn, shv.x, shv.y):
+		if s.shal[p.y * MW + p.x]: return _tfail("a deep hull routed into the shallows")
+	s.kill(dn)
+	# sea structures: on water only
+	s.vis.fill(2)
+	var wt := -1
+	for i in s.terr.size():
+		if s.terr[i] == D.WATER and s.ore[i] == 0 and s.vis[i] != 0 and i % MW > 30 and i % MW < 40:
+			var ok2 := true
+			for dy in 3:
+				for dx in 3:
+					var j: int = i + dy * MW + dx
+					if j >= s.terr.size() or s.terr[j] != D.WATER or s.ore[j] > 0 or s.vis[j] == 0: ok2 = false
+			if ok2: wt = i; break
+	if wt < 0: return _tfail("no seen open water for a sea structure")
+	s.teams[0].fac = "ashen"   # placed by the Pact rule (anywhere seen); the Vanguard's needs Signal (phase 3 tests)
+	if not s.can_place(0, "t_rig", wt % MW, wt / MW, false): return _tfail("sea structure refused on water")
+	if s.can_place(0, "t_rig", 12, 16, false): return _tfail("sea structure placed on dry land")
+	if s.can_place(0, "power", shv.x, shv.y, false): return _tfail("land building placed in the shallows")
+	s.teams[0].fac = "vanguard"
+	# transports: four rifles board a barge, it crosses, sets them down on the island
+	var bg = s.spawn_unit(0, "t_barge", (sh % MW + 1) * D.T + 16, 24 * D.T + 16)
+	var rs: Array = s.ents.filter(func(e): return e.team == 0 and e.type == "rifle").slice(0, 4)
+	var tk = s.ents.filter(func(e): return e.team == 0 and e.type == "tank")
+	if s.bulk(rs[0]) != 1 or s.bulk(tk[0]) != 4 or s.bulk(bg) != 0: return _tfail("bulk wrong")
+	if s.board_order(rs + tk, bg) != 5: return _tfail("board order should take 4 rifles and one tank (8 room)")
+	for k in 600:
+		s.step(0.05)
+		if bg.pax.size() == 5: break
+	if bg.pax.size() != 5: return _tfail("only %d boarded: %s" % [bg.pax.size(), str((rs + tk).filter(func(u): return u.abd == null).map(func(u): return [u.type, u.x / D.T, u.y / D.T, u.board != null, u.alive, u.order]))])
+	if s.visible_to_player(rs[0]) and not s.hid(rs[0]): return _tfail("a passenger is not hidden")
+	if s.board_order([tk[1]], bg) != 0: return _tfail("a full barge took more")
+	var shore := Vector2i(-1, -1)
+	for x in range(48, 60):
+		if s.terr[24 * MW + x] < D.ROCK and not s.shal[24 * MW + x]: shore = Vector2i(x + 2, 24); break
+	if s.unload_order([bg], isle.x * D.T + 16, isle.y * D.T + 16) != 1: return _tfail("unload order refused")
+	for k in 1600:
+		s.step(0.05)
+		if bg.pax.is_empty(): break
+	if not bg.pax.is_empty(): return _tfail("the barge never set them down (at %.0f, %.0f)" % [bg.x / D.T, bg.y / D.T])
+	for r in rs:
+		if r.alive and (r.abd != null or s.terr[int(r.y / D.T) * MW + int(r.x / D.T)] >= D.ROCK): return _tfail("a rifle landed badly")
+	if rs.filter(func(r): return r.alive and Vector2(r.x / D.T, r.y / D.T).distance_to(Vector2(isle)) < 9).size() < 3: return _tfail("they were not set down on the island")
+	# spill: aboard a barge sunk in open water, everyone is lost; in the shallows they scramble out
+	var b2 = s.spawn_unit(0, "t_barge", (deep % MW) * D.T + 16, 24 * D.T + 16)
+	var r2 = s.spawn_unit(0, "rifle", 10 * D.T, 26 * D.T); s._embark(r2, b2)
+	b2.x = (deep % MW) * D.T + 16; b2.y = 24 * D.T + 16
+	s.kill(b2)
+	if r2.alive: return _tfail("a passenger survived a sinking at sea")
+	var b3 = s.spawn_unit(0, "t_barge", shv.x * D.T + 16, shv.y * D.T + 16)
+	var r3 = s.spawn_unit(0, "rifle", 10 * D.T, 26 * D.T); s._embark(r3, b3)
+	b3.x = shv.x * D.T + 16; b3.y = shv.y * D.T + 16
+	s.kill(b3)
+	if not r3.alive or r3.abd != null or r3.intun > 0: return _tfail("a passenger was lost in the shallows")
+	# bombers fly through their target and come round; fighters hit aircraft only
+	var foe = s.spawn_unit(1, "tank", 20 * D.T, 8 * D.T)
+	var bm = s.spawn_unit(0, "t_bomber", 12 * D.T, 8 * D.T)
+	bm.target = foe; bm.order = "attack"; bm.auto = false
+	var runs := 0; var hp0: float = foe.hp
+	for k in 400:
+		var was: int = bm.run
+		s.step(0.05)
+		if bm.run == 1 and was == 0: runs += 1
+		if not foe.alive: break
+	if runs < 1 or (foe.alive and foe.hp >= hp0): return _tfail("no bomber run (runs %d)" % runs)
+	var fd: Dictionary = D.UN.t_fighter
+	if s.can_hit(fd, tk[1]): return _tfail("a fighter can hit a tank")
+	if not s.can_hit(fd, bm): return _tfail("a fighter cannot hit a bomber")
+	return true
+
+## Phase 2, the Pact's navy: Drydock, Dredger on a reef, Pontoon Bridge, Mudskipper, carpet runs, flak tubs, transports.
+func _naval_pact(s, M: Dictionary) -> bool:
+	var M2: Dictionary = M.duplicate(true); M2.tech = null
+	s.new_game("normal", {"mission": M2})
+	s.teams[0].fac = "ashen"; s.teams[0].credits = 50000; s.vis.fill(2)
+	var MW: int = Sim.MW
+	# a Slipway on the west shore; the Dreadnought needs it aged into a Drydock
+	var sw = null
+	for y in range(14, 34):
+		for x in range(14, 34):
+			if sw == null and s.can_place(0, "slipway", x, y, false) and s.water_beside(x, y, 2, 2): sw = s.add_building(0, "slipway", x, y)
+	if sw == null: return _tfail("no Slipway spot on the sea lab shore")
+	if s.unit_from(0, "dread") != "slipway" or s.unit_from(0, "dredger") != "slipway": return _tfail("Pact ships not from the Slipway")
+	if s.has_req(0, D.UN.dread.req): return _tfail("a Dreadnought without a Drydock")
+	s.finish_upgrade(sw)
+	if not s.has_req(0, D.UN.dread.req) or s.count(0, "drydock") != 1: return _tfail("an aged Slipway is not a Drydock")
+	var dn = s.spawn_unit(0, "dread", 40 * D.T, 24 * D.T)
+	if s.mob(dn) != 3: return _tfail("the Dreadnought is not a deep hull")
+	# its flak tubs fire at aircraft only
+	var gy = s.spawn_unit(1, "gyro", dn.x + D.T * 3, dn.y)
+	var tk = s.spawn_unit(1, "tank", dn.x + D.T * 3, dn.y + D.T)
+	var g0: float = gy.hp; var t0: float = tk.hp
+	dn.cd2 = 0.0
+	for k in 3: s.fire_w2(dn); s.upd_proj(0.5); s.upd_proj(0.5)
+	if gy.hp >= g0: return _tfail("the Dreadnought's flak did not hit the gyro")
+	s.kill(gy); s.kill(tk); s.kill(dn)
+	# a Dredger finds a reef, fills up and unloads at the Slipway
+	var dr = s.spawn_unit(0, "dredger", (sw.tx + 3) * D.T, (sw.ty + 1) * D.T)
+	dr.hs = "find"
+	var c0: float = s.teams[0].credits; var got := false
+	for k in 3000:
+		s.step(0.05)
+		if s.teams[0].credits > c0 + 100: got = true; break
+	if not got: return _tfail("the Dredger never brought reef aurite home (state %s, load %.0f)" % [dr.hs, dr.load])
+	# a Pontoon Bridge turns water into a land route, and drops everyone on it in open water when it goes
+	var wt := -1
+	for i in s.terr.size():
+		if s.terr[i] == D.WATER and not s.shal[i] and s.ore[i] == 0 and i % MW > 30 and i % MW < 40 and i / MW > 18 and s.can_place(0, "pontoon", i % MW, i / MW, false): wt = i; break
+	if wt < 0: return _tfail("no water for a pontoon")
+	var bx: int = wt % MW; var by: int = wt / MW
+	if s.walk(bx, by): return _tfail("open water walkable before the bridge")
+	var pb = s.add_building(0, "pontoon", bx, by)
+	if not s.walk(bx, by) or not s.walk(bx + 1, by + 1) or s.passable(1, bx, by): return _tfail("the bridge is not a land route, or boats pass it")
+	var r = s.spawn_unit(0, "rifle", bx * D.T + 16, by * D.T + 16)
+	r.x = bx * D.T + 16; r.y = by * D.T + 16
+	s.kill(pb)
+	if s.walk(bx, by) or r.alive: return _tfail("the bridge's water stayed walkable, or its rifle did not sink")
+	# the Mudskipper drives on land and swims slower
+	var ms = s.spawn_unit(0, "mudskip", 10 * D.T, 20 * D.T)
+	if s.mob(ms) != 2: return _tfail("the Mudskipper is not amphibious")
+	var spd_at := func(tx: int, ty: int) -> float:
+		ms.x = tx * D.T + 16; ms.y = ty * D.T + 16; ms.path = [Vector2i(tx, ty - 3)]; ms.dest = Vector2i(tx, ty - 3); ms.order = "move"; ms.fspd = 0.0
+		var y0: float = ms.y
+		for k in 10: s.move_unit(ms, 0.05)
+		return y0 - ms.y
+	var on_w: float = spd_at.call(48, 30); var on_l: float = spd_at.call(10, 20)
+	if on_w >= on_l * 0.7: return _tfail("the Mudskipper swims as fast as it drives: %.1f vs %.1f" % [on_w, on_l])
+	s.kill(ms)
+	# transports: the Landing Barge and the Hauler take two vehicles or a squad
+	var hl = s.spawn_unit(0, "hauler", 10 * D.T, 26 * D.T)
+	var sq: Array = []
+	for k in 2: sq.append(s.spawn_unit(0, "scorpion", (10 + k) * D.T, 28 * D.T))
+	sq.append(s.spawn_unit(0, "militia", 12 * D.T, 28 * D.T))
+	if s.board_order(sq, hl) != 3: return _tfail("the Hauler should take two vehicles and a soldier")
+	for k in 400:
+		s.step(0.05)
+		if hl.pax.size() == 3: break
+	if hl.pax.size() != 3: return _tfail("only %d boarded the Hauler" % hl.pax.size())
+	if s.room(hl) != 1 or D.UN.barge.hold != 8: return _tfail("transport room wrong")
+	s.kill(hl)
+	if sq.any(func(u): return u.alive): return _tfail("a Hauler shot down kept its passengers")
+	# the Ember Zeppelin lays a carpet: more than one burst per run
+	var zp = s.spawn_unit(0, "zeppelin", 12 * D.T, 8 * D.T)
+	var foe = s.add_building(1, "hammer", 20, 8)
+	zp.target = foe; zp.order = "attack"; zp.auto = false
+	var drops := 0
+	for k in 300:
+		var n0: int = s.proj.size()
+		s.step(0.05)
+		if zp.cn > 0 or (zp.run == 1 and s.proj.size() > n0): drops += 1
+		if zp.run == 1 and zp.cn == 0 and drops > 2: break
+	if drops < 3: return _tfail("no carpet run (%d): run %d cn %d at %.1f,%.1f foe %s %.0f at %.1f,%.1f tgt %s" % [drops, zp.run, zp.cn, zp.x / D.T, zp.y / D.T, foe.alive, foe.hp, foe.x / D.T, foe.y / D.T, zp.target.type if zp.target else "-"])
+	return true
+
+## Phase 3, the Vanguard: Sea Pad inside Signal, ships flown in onto it, the Offshore Drill Rig on a reef, Lance
+## fighters, the Talon's stealth strike, the Kite as a transport.
+func _naval_vanguard(s, M: Dictionary) -> bool:
+	var M2: Dictionary = M.duplicate(true); M2.tech = null
+	s.new_game("normal", {"mission": M2})
+	s.vis.fill(2); s.teams[0].credits = 50000
+	var MW: int = Sim.MW
+	var hq = s.add_building(0, "hq", 14, 22)
+	s.add_building(0, "lz", 10, 16)
+	for x in range(30, 14, -1):   # a Relay Mast on the shore spreads Signal over the bay
+		if s.count(0, "sigmast") == 0 and s.tile_ok(x, 24): s.add_building(0, "sigmast", x, 24)
+	# a Sea Pad needs open water inside Signal
+	var far := -1; var near := -1
+	for i in s.terr.size():
+		var x: int = i % MW; var y: int = i / MW
+		if x > MW - 4 or y > Sim.MH - 4: continue
+		if s.can_place(0, "seapad", x, y, false) and near < 0: near = i
+		if far < 0 and x > 44 and s.terr[i] == D.WATER and s.terr[i + 2] == D.WATER and s.terr[i + 2 * MW + 2] == D.WATER and s.ore[i] == 0 and not s.in_signal(0, x + 1.5, y + 1.5): far = i
+	if near < 0: return _tfail("no Sea Pad spot inside Signal")
+	if far >= 0 and s.can_place(0, "seapad", far % MW, far / MW, false): return _tfail("a Sea Pad placed outside Signal")
+	var sp = s.add_building(0, "seapad", near % MW, near / MW)
+	s.add_building(0, "uplink", 8, 28)
+	if s.unit_from(0, "aegis") != "seapad" or not s.has_req(0, D.UN.aegis.req): return _tfail("the Aegis is not made at the Sea Pad")
+	# an Aegis is flown in and set down on deep water by the pad
+	s.produce_done(s.teams[0], "aegis")
+	var ae = null
+	for k in 600:
+		s.step(0.05)
+		var a2 = s.ents.filter(func(e): return e.alive and e.type == "aegis")
+		if a2.size(): ae = a2[0]; break
+	if ae == null: return _tfail("the Aegis never arrived")
+	if s.shal[s.t_idx(ae)] or s.terr[s.t_idx(ae)] != D.WATER: return _tfail("the Aegis was set down off deep water")
+	if Vector2(ae.x - sp.x, ae.y - sp.y).length() > D.T * 6: return _tfail("the Aegis was set down far from its pad")
+	# its point lasers hit aircraft only; a Lance hits aircraft only
+	var gy = s.spawn_unit(1, "gyro", ae.x + D.T * 2, ae.y)
+	var g0: float = gy.hp
+	for k in 4: s.fire_w2(ae)
+	if gy.hp >= g0: return _tfail("the Aegis lasers missed the gyro")
+	if s.can_hit(D.UN.lance, s.spawn_unit(1, "scorpion", 10 * D.T, 10 * D.T)) or not s.can_hit(D.UN.lance, gy): return _tfail("the Lance should hit aircraft only")
+	# the Talon hits structures and ships only, and is hidden until it drops
+	var ta = s.spawn_unit(0, "talon", 12 * D.T, 40 * D.T)
+	s.step(0.05)
+	if not ta.cloak or not s.hid(ta): return _tfail("the Talon is not hidden")
+	if s.can_hit(D.UN.talon, s.spawn_unit(1, "militia", 12 * D.T, 40 * D.T)) or not s.can_hit(D.UN.talon, ae): return _tfail("the Talon should hit structures and ships only")
+	ta.fired_t = s.time
+	s.step(0.05)
+	if ta.cloak: return _tfail("the Talon stayed hidden after a drop")
+	# the Offshore Drill Rig pumps a reef
+	var rt := -1
+	for i in s.terr.size():
+		if rt < 0 and s.ore[i] > 0 and s.terr[i] == D.WATER:
+			for dy in range(-3, 3):
+				for dx in range(-3, 3):
+					var x: int = i % MW + dx; var y: int = i / MW + dy
+					if rt < 0 and x >= 0 and y >= 0 and s.can_place(0, "rig", x, y, false): rt = y * MW + x
+	if rt < 0:
+		# the reefs are outside Signal: put a relay beside the north reef
+		s.add_building(0, "sigmast", 34, 8)
+		for i in s.terr.size():
+			if rt < 0 and s.can_place(0, "rig", i % MW, i / MW, false): rt = i
+	if rt < 0: return _tfail("no spot for the Offshore Drill Rig on a reef")
+	var rg = s.add_building(0, "rig", rt % MW, rt / MW)
+	var c0: float = s.teams[0].credits
+	for k in 60: s.step(0.05)
+	if s.teams[0].credits <= c0: return _tfail("the rig pumped nothing")
+	# the Kite carries one vehicle or six soldiers
+	var kt = s.spawn_unit(0, "kite", 10 * D.T, 30 * D.T)
+	var inf: Array = []
+	for k in 7: inf.append(s.spawn_unit(0, "rifle", (8 + k % 3) * D.T, (32 + k / 3) * D.T))
+	if s.board_order(inf, kt) != 6: return _tfail("the Kite should take six soldiers")
+	var mt = s.spawn_unit(0, "manta", 10 * D.T, 20 * D.T)
+	if s.board_order([s.spawn_unit(0, "tank", 11 * D.T, 20 * D.T)], mt) != 1 or s.room(mt) != 1: return _tfail("the Manta should take one tank")
+	return true
+
+## Phase 4, the Choir: a Reef Garden on a reef, the Leviathan, Drowned Thralls on the sea floor (hidden until a ship's
+## sonar finds them), tunnels under the water, Shrike flocks and the Bloat.
+func _naval_choir(s, M: Dictionary) -> bool:
+	var M2: Dictionary = M.duplicate(true); M2.tech = null
+	s.new_game("normal", {"mission": M2})
+	s.teams[0].fac = "choir"; s.vis.fill(2); s.teams[0].credits = 50000
+	var MW: int = Sim.MW
+	var hq = s.add_building(0, "hq", 12, 22)
+	s.add_building(0, "garden", 14, 30)
+	# a Reef Garden takes root on a reef (it needs live aurite under it, like any Garden)
+	var rt := -1
+	for i in s.terr.size():
+		if rt < 0 and s.ore[i] > 0 and s.terr[i] == D.WATER:
+			for dy in range(-3, 3):
+				for dx in range(-3, 3):
+					var x: int = i % MW + dx; var y: int = i / MW + dy
+					if rt < 0 and x >= 0 and y >= 0 and s.can_place(0, "reefg", x, y, false): rt = y * MW + x
+	if rt < 0: return _tfail("no spot for a Reef Garden on a reef")
+	var rg = s.add_building(0, "reefg", rt % MW, rt / MW)
+	if not s.in_hum(0, rg.x, rg.y - D.T * 4): return _tfail("no Hum over the water round the Reef Garden")
+	if s.unit_from(0, "leviathan") != "reefg" or not s.has_req(0, D.UN.leviathan.req): return _tfail("the Leviathan is not grown at the Reef Garden")
+	s.produce_done(s.teams[0], "leviathan")
+	var lv = s.ents.filter(func(e): return e.alive and e.type == "leviathan")
+	if lv.is_empty(): return _tfail("no Leviathan")
+	lv = lv[0]
+	if s.shal[s.t_idx(lv)] or s.terr[s.t_idx(lv)] != D.WATER: return _tfail("the Leviathan came out off deep water")
+	if D.UN.leviathan.hold != 8: return _tfail("the Leviathan should carry 8")
+	# Drowned Thralls walk across open water, hidden on the sea floor until a ship comes near
+	var th = s.spawn_unit(0, "thrall", 26 * D.T, 24 * D.T)
+	var deep := -1
+	for x in range(36, 48):
+		if deep < 0 and s.terr[24 * MW + x] == D.WATER and not s.shal[24 * MW + x]: deep = x
+	if s.route(th, deep, 24).is_empty() or s.route(th, deep, 24)[-1] != Vector2i(deep, 24): return _tfail("Thralls can't walk out on the sea floor")
+	th.x = deep * D.T + 16; th.y = 24 * D.T + 16; th.fired_t = -10.0; th.path = []
+	s.step(0.05)
+	if not th.under: return _tfail("a Thrall on the sea floor is not hidden")
+	var foe_inf = s.spawn_unit(1, "rifle", th.x + D.T * 2, th.y)
+	s.upd_sense()
+	if th.reveal_t > s.time: return _tfail("a soldier saw a Thrall on the sea floor")
+	s.kill(foe_inf)
+	var boat = s.spawn_unit(1, "hydrofoil", th.x + D.T * 2.5, th.y)
+	s.upd_sense()
+	if th.reveal_t <= s.time: return _tfail("a ship's sonar missed a Thrall on the sea floor")
+	s.kill(boat)
+	# tunnels run under the water: a Burrow on the island takes them across
+	s.add_building(0, "burrow", 58, 21)
+	var walker = s.spawn_unit(0, "skitter", 14 * D.T, 26 * D.T)
+	s.plan_tunnel(walker, Vector2i(60, 26))
+	if walker.tun == null: return _tfail("no tunnel under the water to the island")
+	# Shrikes hit aircraft only; a Bloat bursts into a crystal field
+	if s.can_hit(D.UN.shrike, s.spawn_unit(1, "rifle", 10 * D.T, 10 * D.T)) or D.UN.shrike.pack != 3: return _tfail("Shrikes wrong")
+	var bl = s.spawn_unit(0, "bloat", 10 * D.T, 36 * D.T)
+	var tg = s.spawn_unit(1, "militia", 12 * D.T, 36 * D.T)
+	bl.target = tg; bl.order = "attack"; bl.auto = false
+	var nf: int = s.fields.size()
+	for k in 200:
+		s.step(0.05)
+		if not bl.alive: break
+	if bl.alive or s.fields.size() <= nf: return _tfail("the Bloat did not burst into a field")
+	return true
+
+## Mission scripting (Campaign.labs().script): triggers, wake levels, patrols, "any" and "flag" goals, checkpoints,
+## grounded dropships.
+## Story overhaul phase 5: Pact surplus power; Choir feeding, colonies sized by their field, dormancy, budding, Seeds,
+## and the Chorus Well killing its field.
+func rules_tests(s, h) -> bool:
+	var T: float = D.T
+	# --- Pact surplus: spare power speeds production and the guns
+	s.new_game("normal", {"fac": "ashen", "enemy": "vanguard", "seed": 4242})
+	s.ai_t = 1e9; s.teams[1].credits = 0
+	s.calc_power()
+	var sp0: float = s.surplus(0)
+	var hq = s.find_hq(0)
+	for k in 4:
+		var f = s.place_near(0, "power", hq.tx + 2, hq.ty + 6)
+		if f: f.born = -9.0
+	s.teams[0].credits = 99999
+	s.calc_power()
+	if s.surplus(0) <= sp0 or s.spare_power(0) <= 0: return _rfail("Furnaces gave no surplus: %d" % s.spare_power(0))
+	s.new_game("normal", {"fac": "vanguard", "enemy": "ashen", "seed": 4242})
+	s.calc_power()
+	if s.surplus(0) != 0.0: return _rfail("the Vanguard has a surplus")
+	# --- the Choir
+	s.new_game("normal", {"fac": "choir", "enemy": "vanguard", "seed": 4242})
+	s.teams[1].credits = 0; s.ai_t = 1e9
+	for i in D.MW * D.MH: s.vis[i] = 2
+	hq = s.find_hq(0)
+	var oi := -1
+	for i in D.MW * D.MH:
+		var dd := Vector2(i % D.MW - hq.tx, i / D.MW - hq.ty).length()
+		if s.ore[i] > 0 and dd < 16 and dd > 8: oi = i; break
+	var gp = null
+	for r in range(1, 5):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if gp == null and s.can_place(0, "garden", oi % D.MW + dx, oi / D.MW + dy, false): gp = Vector2i(oi % D.MW + dx, oi / D.MW + dy)
+	var g = s.add_building(0, "garden", gp.x, gp.y); g.born = -9.0
+	for i in 20 * 5: s.step(0.05)
+	if g.tiles <= 0: return _rfail("the Garden counted no living tiles")
+	# feeding: a still Thrall on living ore earns and takes nothing
+	var th = s.spawn_unit(0, "thrall", (oi % D.MW) * T + 16, (oi / D.MW) * T + 16)
+	th.path = []
+	var ore0: int = s.ore[oi]
+	var cr0: float = s.teams[0].credits
+	var gw: float = g.gt
+	g.dorm = true   # keep the Garden's own income out of the count
+	for i in 20 * 6: s.step(0.05)
+	g.dorm = false
+	if s.teams[0].credits - cr0 < D.COLONY.feed * 3: return _rfail("feeding gave %.1f" % (s.teams[0].credits - cr0))
+	if s.ore[oi] < ore0: return _rfail("feeding took ore")
+	th.alive = false
+	# colony cap: more buildings than the field feeds fall dormant, the nearest stay awake
+	var cap: int = s.colony_cap(g)
+	var built: Array = []
+	for k in cap + 2:
+		var b = s.place_near(0, "spire", g.tx + 1, g.ty + 1)
+		if b == null: break
+		b.born = -9.0; built.append(b)
+	s.upd_colonies(0)
+	var asleep := built.filter(func(b): return b.dorm)
+	if built.size() > cap and asleep.size() != built.size() - cap: return _rfail("cap %d, %d built, %d dormant" % [cap, built.size(), asleep.size()])
+	if asleep.size() and not asleep.all(func(b): return b.dark): return _rfail("a dormant building is not dark")
+	# the field dies: the Garden and its whole colony sleep, and wake when the ore comes back
+	var saved: PackedInt32Array = s.ore.duplicate(); var saved_v: PackedByteArray = s.vit.duplicate()
+	for i in D.MW * D.MH:
+		if Vector2(i % D.MW + 0.5 - (g.tx + 1), i / D.MW + 0.5 - (g.ty + 1)).length() <= g.d.hum + 1: s.ore[i] = 0; s.vit[i] = 0
+	for i in 20 * 5: s.step(0.05)
+	s.upd_colonies(0)
+	if not g.dorm or not g.dark or built.any(func(b): return not b.dorm): return _rfail("a dead field did not put its colony to sleep")
+	s.ore = saved; s.vit = saved_v
+	for i in 20 * 5: s.step(0.05)
+	s.upd_colonies(0)
+	if g.dorm: return _rfail("the Garden did not wake when its field came back")
+	for b in built: s.kill(b)
+	# budding: below its cap, a Garden grows a free Spire
+	s.upd_colonies(0)
+	var n0: int = s.ents.filter(func(e): return e.alive and e.team == 0 and e.type == "spire").size()
+	g.bud_t = D.COLONY.bud
+	s.upd_colonies(0)
+	if s.colony_cap(g) > 0 and s.ents.filter(func(e): return e.alive and e.team == 0 and e.type == "spire").size() != n0 + 1: return _rfail("no bud")
+	# Seeds: a Garden sends one; stopped beside a free field it roots into a new Garden
+	g.seed_t = D.COLONY.seed
+	s.upd_colonies(0)
+	var sd = s.ents.filter(func(e): return e.alive and e.team == 0 and e.type == "seed")
+	if sd.size() != 1: return _rfail("no Seed")
+	var far := -1
+	for i in D.MW * D.MH:
+		if s.ore[i] > 0 and s.vit[i] > 0 and Vector2(i % D.MW - g.tx, i / D.MW - g.ty).length() > D.COLONY.apart + 4 and Vector2(i % D.MW - hq.tx, i / D.MW - hq.ty).length() > 10: far = i; break
+	if far < 0: return _rfail("no free field on the test map")
+	var ng0: int = s.ents.filter(func(e): return e.alive and e.team == 0 and e.type == "garden").size()
+	sd[0].x = (far % D.MW) * T + 16; sd[0].y = (far / D.MW) * T + 16; sd[0].path = []; sd[0].feed_t = 3.0
+	s.upd_colonies(0)
+	if sd[0].alive or s.ents.filter(func(e): return e.alive and e.team == 0 and e.type == "garden").size() != ng0 + 1: return _rfail("the Seed did not root")
+	# the Chorus Well kills the ground it stands on
+	var w = s.place_near(0, "chorus", g.tx + 1, g.ty + 1)
+	if w == null: return _rfail("no room for a Chorus Well")
+	s.launch_sw(w, w.x + 20 * T, w.y)
+	if s.live_ore(w.tx + 1.5, w.ty + 1.5, D.COLONY.well - 1) > 0: return _rfail("the Well left living ore around it")
+	for i in 20 * 5: s.step(0.05)
+	s.upd_colonies(0)
+	if not g.dorm: return _rfail("the Garden on the Well's field is still awake")
+	print("rules tests ok: cap %d, %d dormant" % [cap, asleep.size()])
+	return true
+
+func _rfail(msg: String) -> bool:
+	print("RULES TEST FAILED: ", msg); return false
+
+## Story overhaul phase 4: the 24 episodes' lines, their voices and mouth tracks, the faces, and act-break scenes
+## over a live battle (the battle holds its AI and triggers while one plays).
+func story_tests(s, h) -> bool:
+	var BC := preload("res://scripts/broadcast.gd")
+	var SD := preload("res://scripts/story_data.gd")
+	var eps := 0; var n := 0
+	for c in SD.SCRIPT.camps:
+		for e in c.eps:
+			eps += 1
+			var news := BC.reel_of(e.id, ["news"]); var brief := BC.reel_of(e.id, ["brief"])
+			if news.is_empty() or brief.is_empty(): return _tfail("episode %s has no news or no briefing" % e.id)
+			for s_ in e.segs:
+				for l in s_.lines:
+					n += 1
+					if l.say.length() > 64: return _tfail("line over 64 characters: " + l.key)
+					if not ResourceLoader.exists("res://voice/story/%s.ogg" % l.key): return _tfail("no voice for " + l.key)
+					var lp: Dictionary = SD.LIPS.get(l.key, {})
+					if lp.is_empty() or lp.o.length() < int(lp.len * 25.0) - 1: return _tfail("no mouth track for " + l.key)
+	if eps != 24: return _tfail("expected 24 episodes, got %d" % eps)
+	for w in BC.FACE:
+		var f: String = BC.FACE[w]
+		if not ResourceLoader.exists("res://art/story/%s.png" % f) or not ResourceLoader.exists("res://art/story/%s_blink.png" % f) or not SD.FACES.has(f):
+			return _tfail("no portrait for " + w)
+	var looks := BC.reel_of("I-1", ["news", "brief"]).map(func(l): return l.look)
+	if looks[0] != "meridian" or looks[-1] != "dace": return _tfail("I-1 looks " + str(looks))
+	if BC.reel_of("II-1", ["news"]).map(func(l): return l.look) != ["meridian", "meridian", "wire", "wire", "wire"]: return _tfail("II-1 news does not switch to the Valley Wire")
+	if BC.reel_of("III-1", ["news", "brief"]).any(func(l): return not (l.look in ["overheard", "cantor"])): return _tfail("III-1 looks")
+	# 3D story scenes: every news and briefing line has a set and its own speaker's figure, and both build
+	var S3 := preload("res://scripts/story3d.gd")
+	var sets := {}; var people := {}
+	for c in SD.SCRIPT.camps:
+		for e in c.eps:
+			var rl := BC.reel_of(e.id, ["news", "brief"])
+			# the news signs off, then one card, then the briefing: never mixed
+			var cards := rl.filter(func(x): return x.get("card", false))
+			var ci := rl.find(cards[0]) if cards.size() == 1 else -1
+			if ci < 1 or not rl[ci - 1].get("end", false) or rl.slice(0, ci).any(func(x): return x.seg != "news") or rl.slice(ci + 1).any(func(x): return x.seg != "brief"):
+				return _tfail("%s: news, sign-off, card, then briefing" % e.id)
+			for l in rl:
+				if l.get("card", false): continue
+				if not S3.LOOKS.has(S3.person_id(l.who)) or S3.person_id(l.who) != l.who.to_lower(): return _tfail("no 3D figure for %s in %s" % [l.who, e.id])
+				sets[S3.set_for(l.look, l.who)] = true; people[l.who.to_lower()] = true
+	for k in sets:
+		var st: Dictionary = S3.set_of(k)
+		if st.root.get_child_count() == 0 or not st.cams.has("mid") or not st.cams.has("wide") or not st.cams.has("close"): return _tfail("3D set " + k)
+		st.root.free()
+	for k in people:
+		var p: Dictionary = S3.person(k)
+		for part in ["head", "lids", "mouth", "chin"]:
+			if p.get(part) == null: return _tfail("3D figure %s has no %s" % [k, part])
+		S3.animate(p, 0.7, 1.0, 2.0, true)
+		p.root.free()
+	if sets.size() != 5: return _tfail("expected 5 story sets, got %s" % str(sets.keys()))
+	# shots: a segment opens and closes on its speaker, and short ones still cut away
+	var bc = BC.new()
+	if bc._plan(0, 4, "field")[0][1] != "studio" or bc._plan(3, 4, "field")[0][1] != "studio" or bc._plan(1, 4, "field")[0][1] != "field": return _tfail("4-line news shots")
+	if bc._plan(0, 2, "map").size() != 2 or bc._plan(1, 2, "map")[-1][1] != "studio" or bc._plan(0, 1, "field").size() != 3: return _tfail("short segments do not cut away")
+	if bc._plan(1, 4, "") != [[0.0, "studio"]]: return _tfail("no cut-away without a staged map")
+	bc.free()
+	# a live scene's cast comes from mission tags, and the battle holds while it plays
+	var M: Dictionary = Campaign.labs().script
+	D.norm_mission(M, "lab", "vanguard", 0)
+	s.new_game("normal", {"mission": M})
+	var cast := Cutscenes.setup(s, {"cast": [{"id": "c", "tag": "camp"}]})
+	if cast.c.size() != 3: return _tfail("live cast by tag: %d" % cast.c.size())
+	var u = s.ents.filter(func(e): return e.team == 0 and e.kind == "u" and e.type == "tank")[0]
+	u.x = 20 * D.T + 16; u.y = 24 * D.T + 16; u.path = []
+	s.hold = true
+	for i in 60: s.step(0.05)
+	if s.trig_done.has("gate"): return _tfail("a trigger fired during a held scene")
+	s.hold = false
+	for i in 30: s.step(0.05)
+	if not s.trig_done.has("gate"): return _tfail("the trigger did not fire after the scene")
+	print("story tests ok: %d episodes, %d lines" % [eps, n])
+	return true
+
+func script_tests(s, h) -> bool:
+	var M: Dictionary = Campaign.labs().script
+	D.norm_mission(M, "lab", "vanguard", 0)
+	s.new_game("normal", {"mission": M})
+	var camp = s.ents.filter(func(e): return e.tag == "camp")
+	if camp.size() != 3 or camp.any(func(e): return e.wake != 0): return _tfail("camp not asleep")
+	var watch = s.ents.filter(func(e): return e.tag == "watch")
+	var wy0: float = watch[0].y
+	var cx: float = camp[0].x
+	for i in 200: s.step(0.05)
+	if absf(camp[0].x - cx) > D.T * 0.5: return _tfail("a sleeping unit moved")
+	if absf(watch[0].y - wy0) < D.T: return _tfail("the patrol did not walk")
+	if s.trig_done.has("gate"): return _tfail("gate fired early")
+	var u = s.ents.filter(func(e): return e.team == 0 and e.kind == "u" and e.type == "tank")[0]
+	u.x = 20 * D.T + 16; u.y = 24 * D.T + 16; u.path = []
+	s.mission_tick()
+	if not s.trig_done.has("gate") or not s.region_open("east") or not s.has_checkpoint(): return _tfail("gate trigger did not run its actions")
+	var t_ck: float = s.time; var n_ck: int = s.ents.size()
+	for i in 60: s.step(0.05)
+	s.mission_tick()
+	if not camp.all(func(e): return e.wake == 2): return _tfail("the camp did not wake to hunt")
+	for i in 60: s.step(0.05)
+	if absf(camp[0].x - cx) < D.T: return _tfail("hunters did not set off")
+	for e in camp: s.kill(e)
+	for i in 30: s.step(0.05)
+	s.mission_tick(); s.mission_tick()
+	if s.gi < 1: return _tfail("the any goal did not complete on the camp")
+	if not s.flags.has("clear"): return _tfail("flag not set")
+	s.mission_tick()
+	if not h.log.has("END true"): return _tfail("flag goal did not win: " + str(h.log.slice(-4)))
+	# back to the checkpoint: the time, the units and the goal are what they were, and the battle runs on
+	if not s.restore_checkpoint(): return _tfail("no checkpoint to restore")
+	if absf(s.time - t_ck) > 0.01 or s.ents.size() != n_ck or s.over or s.gi != 0: return _tfail("checkpoint state differs: t %.2f/%.2f ents %d/%d gi %d" % [s.time, t_ck, s.ents.size(), n_ck, s.gi])
+	if not s.region_open("east") or s.lock[24 * 80 + 66] != 0: return _tfail("region state lost in the checkpoint")
+	var camp2 = s.ents.filter(func(e): return e.tag == "camp")
+	if camp2.size() != 3 or not camp2.all(func(e): return e.alive): return _tfail("the camp is not back")
+	for e in s.ents:
+		if e.target != null and not s.ents.has(e.target): return _tfail("a restored unit targets a stale entity")
+	for i in 200: s.step(0.05)
+	s.mission_tick()
+	if not camp2.all(func(e): return e.wake == 2): return _tfail("after restore the alarm did not fire again")
+	# a second restore works too (the checkpoint is not used up)
+	if not s.restore_checkpoint() or s.ents.size() != n_ck: return _tfail("second restore failed")
+	# grounded dropships wait for the weather
+	var lz = s.add_building(0, "lz", 10, 30)
+	s.act({"air": false})
+	if s.send_dropship(s.teams[0], "tank", lz) != null or s.held_drops.size() != 1: return _tfail("a dropship flew while grounded")
+	var n0: int = s.ents.size()
+	s.act({"air": true})
+	if s.held_drops.size() != 0 or s.ents.size() != n0 + 1: return _tfail("held dropship not sent when the weather broke")
+	print("script tests ok")
+	return true
+
+## Campaign I, Iron Tide: each episode played through by its goals (enemies removed by hand), checking its script
+## lines are voiced, its regions open, its checkpoints are taken and it ends in a win.
+func iron_tests(s, h) -> bool:
+	var C: Dictionary = D.camp("vanguard")
+	if D.CAMPAIGNS[0].id != "vanguard" or C.num != "I": return _tfail("Iron Tide is not campaign I")
+	for i in C.missions.size():
+		var ep: String = C.missions[i].get("ep", "")
+		if ep != "" and Broadcast.episode(ep).is_empty(): return _tfail("mission %d plays unknown episode %s" % [i + 1, ep])
+	# every story line a mission speaks is in the script, and every line of an episode's acts is spoken somewhere
+	var SL := preload("res://scripts/story_lines.gd")
+	for m in D.CAMPAIGNS.reduce(func(acc, CC): return acc + CC.missions, []):
+		var keys: Array = []
+		_lines_in(m, keys)
+		for k in keys:
+			if SL.line(k).is_empty(): return _tfail("%s speaks unknown line %s" % [m.title, k])
+		for l in SL.of(m.get("ep", "")):
+			if not ["news", "brief", "scenes", "note"].has(l.seg) and not keys.has(l.key): return _tfail("%s never speaks %s (%s)" % [m.title, l.key, l.say])
+	# ---- I-1 Landfall
+	h.log.clear()
+	s.new_game("normal", {"mission": C.missions[0]})
+	if s.region_open("cliff"): return _tfail("I-1: the clifftop is open from the start")
+	if s.find_hq(0) != null: return _tfail("I-1: a base from the start")
+	for i in 60: s.step(0.05)
+	s.mission_tick()
+	if not h.log.any(func(l): return "Mantas" in l): return _tfail("I-1: no radio line about the Mantas: " + str(h.log))
+	for i in 1900:
+		s.step(0.05)
+		if i % 20 == 0: s.mission_tick()
+		if h.log.any(func(l): return l.ends_with("[i_1_10]")): break
+	if not h.log.any(func(l): return l.ends_with("[i_1_10]")): return _tfail("I-1: Harrow's first line not voiced after landing time: " + str(h.log))
+	for e in s.ents.filter(func(e): return e.alive and e.tag == "bunker"): s.kill(e)
+	s.mission_tick(); s.mission_tick()
+	if s.gi != 1: return _tfail("I-1: the bunker goal did not complete")
+	if s.find_hq(0) == null or not s.ents.any(func(e): return e.alive and e.team == 0 and e.type == "lz"): return _tfail("I-1: no base and Landing Zone after the bunker")
+	if not s.region_open("cliff") or not s.has_checkpoint(): return _tfail("I-1: the cliffs did not open with a checkpoint")
+	var guns = s.ents.filter(func(e): return e.alive and e.tag == "guns" and e.kind == "b" and e.d.weapon != "")
+	if guns.size() != 3: return _tfail("I-1: %d guns on the cliffs, not 3" % guns.size())
+	s.kill(guns[0]); s.mission_tick()
+	if not h.log.any(func(l): return l.ends_with("[i_1_14]")): return _tfail("I-1: no 'gun one silent' line")
+	s.kill(guns[1]); s.kill(guns[2]); s.mission_tick(); s.mission_tick()
+	if not h.log.has("END true"): return _tfail("I-1: not won after the guns: " + str(h.log.slice(-4)))
+	# ---- I-2 The Long Signal
+	h.log.clear()
+	s.new_game("normal", {"mission": C.missions[1]})
+	if s.region_open("mid") or s.region_open("far"): return _tfail("I-2: islands open from the start")
+	var hq = s.find_hq(0)
+	if hq == null: return _tfail("I-2: no Command Yard")
+	var masts := 0
+	for at in [[20, 22], [27, 22]]:
+		if s.add_building(0, "sigmast", at[0], at[1]) != null: masts += 1
+	s.calc_signal(); s.mission_tick(); s.mission_tick()
+	if s.gi != 1 or not s.region_open("mid"): return _tfail("I-2: the signal at the river did not open the middle islands (gi %d)" % s.gi)
+	for at in [[38, 20], [46, 18], [54, 20], [59, 22]]: s.add_building(0, "sigmast", at[0], at[1])
+	s.calc_signal(); s.mission_tick(); s.mission_tick()
+	if s.gi != 2 or not s.region_open("far"): return _tfail("I-2: the far islands did not open (gi %d)" % s.gi)
+	var relay = s.ents.filter(func(e): return e.alive and e.tag == "relay" and e.kind == "b" and e.type == "works")
+	if relay.size() != 1: return _tfail("I-2: no relay station")
+	relay[0].team = 0
+	s.mission_tick(); s.mission_tick()
+	if not h.log.has("END true"): return _tfail("I-2: capturing the relay did not win")
+	if not h.log.any(func(l): return l.ends_with("[i_2_12]")): return _tfail("I-2: no relay line")
+	print("iron tide tests ok: every line spoken, I-1 and I-2 played through")
+	return true
+
+func _lines_in(v, out: Array) -> void:
+	if v is Dictionary:
+		if v.has("line") and v.line is String: out.append(v.line)
+		for k in v: _lines_in(v[k], out)
+	elif v is Array:
+		for x in v: _lines_in(x, out)
+
+## Every goal of every episode can be got to (campaigns on high ground, sea and air, phase 1): from the player's start
+## over the ground (closed regions counted open, ramps the only way up), else over ground and water when the player
+## has boats or hovercraft, else by air (a Kite, Hauler or lift post) or under it (the Choir's Burrows). Prints the
+## ground level of each target, so a mission's use of height can be read at a glance.
+func _flood(s, sx: int, sy: int, sea: bool) -> PackedByteArray:
+	var seen := PackedByteArray(); seen.resize(s.MW * s.MH)
+	var st: Array = [Vector2i(sx, sy)]; seen[sy * s.MW + sx] = 1
+	while not st.is_empty():
+		var c: Vector2i = st.pop_back()
+		for dv in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var n: Vector2i = c + dv
+			if not s.inb(n.x, n.y) or seen[n.y * s.MW + n.x]: continue
+			var i: int = n.y * s.MW + n.x
+			var ok: bool = s.terr[i] < D.ROCK or s.brg[i] or (sea and s.wet(i))
+			if ok and not sea and s.wet(i) and s.shal[i] == 0 and not s.brg[i]: ok = false
+			if not ok: continue
+			seen[i] = 1; st.append(n)
+	return seen
+
+func _near(s, seen: PackedByteArray, x: float, y: float, r: float) -> bool:
+	for ty in range(int(y - r), int(y + r) + 1):
+		for tx in range(int(x - r), int(x + r) + 1):
+			if s.inb(tx, ty) and seen[ty * s.MW + tx] and Vector2(tx + 0.5 - x, ty + 0.5 - y).length() <= r: return true
+	return false
+
+func route_tests(s) -> bool:
+	if not campaign_rule_tests(s): return false
+	if not iron_terrain_tests(s): return false
+	if not ashen_terrain_tests(s): return false
+	if not choir_terrain_tests(s): return false
+	var bad: Array = []
+	for C in D.CAMPAIGNS:
+		for m in C.missions:
+			s.new_game("normal", {"mission": m})
+			var saved: PackedByteArray = s.lock.duplicate(); s.lock.fill(0)
+			var px := int(m.map.p0[0]); var py := int(m.map.p0[1])
+			var land := _flood(s, px, py, false); var sea := _flood(s, px, py, true)
+			var tech: Array = (m.tech as Array).duplicate() if m.tech != null else D.UN.keys()
+			for tr in m.get("triggers", []):   # units unlocked on the way count too
+				for a in tr.get("do", []): tech.append_array(a.get("tech", []))
+			var have := func(t: String) -> bool: return tech.has(t) or (m.punits as Array).any(func(p): return p[0] == t) or (m.get("pboard", {}) as Dictionary).get("t", "") == t
+			var boats: bool = ["manta", "barge", "landing", "leviathan", "mudskip", "hydrofoil"].any(func(t): return have.call(t)) or m.has("pboard") or str(m.get("triggers", [])).contains("\"barge\"")
+			var air: bool = ["kite", "hauler"].any(func(t): return have.call(t)) or (m.get("posts", []) as Array).any(func(p): return p.get("lift", false))
+			var under: bool = C.fac == "choir"
+			var parts: Array = []
+			for gi in m.goals.size():
+				var g: Dictionary = m.goals[gi]
+				var pts: Array = []   # [x, y, r] in tiles
+				match g.k:
+					"reach", "escort": pts.append([g.at[0] + 0.5, g.at[1] + 0.5, g.get("r", 2.5) + 1.0])
+					"hold": for z in g.zones: pts.append([z[0] + 0.5, z[1] + 0.5, g.r + 1.0])
+					"kill", "capture":
+						for e in s.goal_targets(g):
+							pts.append([e.x / D.T, e.y / D.T, (e.w / 2.0 + 1.5) if e.kind == "b" else 1.5])
+					"any":
+						for sub in g.of:
+							if sub.k == "reach": pts.append([sub.at[0] + 0.5, sub.at[1] + 0.5, sub.get("r", 2.5) + 1.0])
+				var lv: Array = []
+				for p in pts:
+					var i: int = int(p[1]) * s.MW + int(p[0])
+					lv.append(s.hl[i] if s.hl.size() == s.MW * s.MH else 0)
+					var how := "foot" if _near(s, land, p[0], p[1], p[2]) else ("sea" if boats and _near(s, sea, p[0], p[1], p[2]) else ("air" if air else ("tunnel" if under else "")))
+					if how == "":
+						bad.append("%s-%d goal %d (%s) at %d,%d" % [C.num, m.idx + 1, gi, g.k, int(p[0]), int(p[1])]); break
+				if lv.size(): parts.append("%s %s" % [g.k, str(lv)])
+			if OS.get_environment("AF_DUMP").split(",").has(m.ep): _dump_map(s)
+			s.lock = saved
+			print("ROUTES ", C.num, "-", m.idx + 1, " ", m.title, " | levels of targets: ", " · ".join(parts))
+	if bad.size():
+		print("ROUTE TEST FAILED: goals nobody can get to: ", bad); return false
+	print("route tests ok")
+	return true
+
+## The mission tools for the campaigns on high ground, sea and air: the "lvl" and "watched" conditions, air raids sent
+## with "go": "raid", and the enemy's "aiSea" levels.
+func campaign_rule_tests(s) -> bool:
+	var M: Dictionary = Campaign.labs().terrain
+	D.norm_mission(M, "lab", "vanguard", 0)
+	s.new_game("normal", {"mission": M, "level": "hard"})
+	s.unlock_region("east")
+	if not s.cond({"lvl": ["normal", "hard"]}) or s.cond({"lvl": "easy"}): return _tfail("lvl condition wrong on Hard")
+	for e in s.ents:
+		if e.kind == "u": e.alive = false
+	# a watch post on the cliff sees the plain below; guards on the plain never see the cliff top
+	var w = s.spawn_unit(1, "rifle", 62 * D.T + 16, 20 * D.T + 16); w.tag = "watch"; w.wake = 1
+	var me = s.spawn_unit(0, "rifle", 57 * D.T + 16, 20 * D.T + 16)
+	if not s.cond({"watched": "watch"}): return _tfail("a watch post on high ground does not see the plain")
+	w.x = 57 * D.T + 16; me.x = 62 * D.T + 16
+	if s.cond({"watched": "watch"}): return _tfail("a watch post below sees up the cliff")
+	w.wake = 0; w.x = 60 * D.T + 16; me.x = 61 * D.T + 16
+	if s.cond({"watched": "watch"}): return _tfail("an asleep watch post sees")
+	w.alive = false; me.alive = false
+	# an air raid goes for the harvesters first
+	var hv = s.spawn_unit(0, "harv", 30 * D.T + 16, 24 * D.T + 16)
+	var us: Array = s.spawn_group({"team": 1, "at": [10, 10], "u": [["zeppelin", 1]], "go": "raid"})
+	if us.is_empty() or us[0].target != hv: return _tfail("a raid did not go for the harvester: %s" % [str(us.map(func(u): return u.target))])
+	for e in us: e.alive = false
+	hv.alive = false
+	# aiSea: "air" plays the sky only; true or "full" the sea as well; landings in a campaign only on Hard
+	if not s.sea_ai({"aiSea": "air"}) or s.sea_full({"aiSea": "air"}) or not s.sea_full({"aiSea": true}) or s.sea_ai({"aiSea": false}):
+		return _tfail("aiSea levels wrong")
+	s.mission.aiSea = "full"; s.mission.ep = "I-0"; s.diff = "normal"
+	if not s.ai_lands(): return _tfail("no landings on Hard")
+	s.lvl = "normal"
+	if s.ai_lands(): return _tfail("landings on Normal in a campaign mission")
+	if not s.ai_raids(): return _tfail("no bomber raids on Normal")
+	s.lvl = "easy"
+	if s.ai_raids(): return _tfail("bomber raids on Easy in a campaign mission")
+	print("campaign rule tests ok")
+	Sim.set_size(64, 64)
+	return true
+
+## Campaign II on high ground, sea and air (phase 3 of the campaign retune).
+func ashen_terrain_tests(s) -> bool:
+	s.new_game("normal", {"mission": _ep("II-1")})
+	if s.hl[18 * s.MW + 33] != 1: return _tfail("II-1: the Rise is not raised")
+	s.new_game("normal", {"mission": _ep("II-2")})
+	var church: Array = s.ents.filter(func(e): return e.alive and e.team == 1 and e.tag == "church" and e.kind == "b")
+	if church.is_empty() or not church.all(func(e): return s.hl[s.t_idx(e)] == 1): return _tfail("II-2: the church is not on its hill")
+	var foil: Array = s.ents.filter(func(e): return e.alive and e.type == "hydrofoil" and e.tag == "river")
+	if foil.size() != 1 or not s.wet(s.t_idx(foil[0])): return _tfail("II-2: the river Hydrofoil is not on the water")
+	for w in foil[0].pat:
+		if not s.passable(1, w[0], w[1]): return _tfail("II-2: a Hydrofoil patrol point is on land")
+	s.new_game("normal", {"mission": _ep("II-4")})
+	var rng: Array = s.ents.filter(func(e): return e.alive and e.team == 1 and e.tag == "cliffs")
+	if rng.is_empty() or not rng.all(func(e): return s.hl[s.t_idx(e)] == 1): return _tfail("II-4: the rangers are not on the cliffs")
+	for lv in ["easy", "normal"]:
+		s.new_game("normal", {"mission": _ep("II-5"), "level": lv})
+		if not s.mission.tech.has("mast") or not s.mission.tech.has("gyro"): return _tfail("II-5: Mast and Gyro not unlocked")
+		s.time = 201.0; s.run_triggers()
+		var hk: Array = s.ents.filter(func(e): return e.alive and e.team == 1 and e.type == "skyhawk")
+		if lv == "easy" and hk.size(): return _tfail("II-5: a raid on Easy")
+		if lv == "normal" and hk.is_empty(): return _tfail("II-5: no Skyhawk raid on Normal")
+	s.new_game("normal", {"mission": _ep("II-6")})
+	if s.hl.size() and s.wet(24 * s.MW + 42): return _tfail("II-6: the comms isle is under water")
+	if not s.wet(24 * s.MW + 49): return _tfail("II-6: no lake around the comms isle")
+	if not s.sea_ai(s.mission): return _tfail("II-6: the enemy does not play the sea")
+	var fs: Array = s.spawn_group({"at": [49, 24], "u": [["hydrofoil", 2]], "go": "none"})
+	if fs.size() != 2 or not fs.all(func(e): return s.wet(s.t_idx(e))): return _tfail("II-6: the comms Hydrofoils do not land in the lake")
+	s.new_game("normal", {"mission": _ep("II-7")})
+	if not s.mission.tech.has("seafort") or not s.mission.tech.has("dread"): return _tfail("II-7: the sea tech is not unlocked")
+	s.new_game("normal", {"mission": _ep("II-8")})
+	if s.hl[20 * s.MW + 32] != 2 or s.hl[38 * s.MW + 32] != 1: return _tfail("II-8: the two rim steps are missing %s %s MW%d MH%d" % [s.hl[20 * s.MW + 32], s.hl[38 * s.MW + 32], s.MW, s.MH])
+	print("ashen terrain tests ok")
+	return true
+
+## Campaign III on high ground, sea and air (phase 4 of the campaign retune).
+func choir_terrain_tests(s) -> bool:
+	s.new_game("normal", {"mission": _ep("III-1")})
+	var eye: Array = s.ents.filter(func(e): return e.alive and e.team == 1 and e.tag == "eye")
+	if eye.size() != 1 or not eye[0].d.air or eye[0].pat.is_empty(): return _tfail("III-1: no Spotter Drone circling the crater")
+	s.new_game("normal", {"mission": _ep("III-2")})
+	if s.hl[42 * s.MW + 28] != 1: return _tfail("III-2: the raised field is missing")
+	s.time = 151.0; s.run_triggers()
+	var dr: Array = s.ents.filter(func(e): return e.alive and e.team == 1 and e.type == "dredger")
+	if dr.size() != 1 or not s.wet(s.t_idx(dr[0])): return _tfail("III-2: no Pact Dredger on the river")
+	s.new_game("normal", {"mission": _ep("III-3")})
+	var wall: Array = s.ents.filter(func(e): return e.alive and e.team == 1 and e.tag == "wall" and e.kind == "b")
+	if wall.is_empty() or not wall.all(func(e): return s.hl[s.t_idx(e)] == 1): return _tfail("III-3: the gun wall is not on the ridge step")
+	if s.hl[12 * s.MW + 26] != 2: return _tfail("III-3: the town is not on its terrace")
+	s.new_game("normal", {"mission": _ep("III-4")})
+	if s.hl[13 * s.MW + 50] != 0 or s.hl[16 * s.MW + 58] != 1: return _tfail("III-4: the quarry pit is missing")
+	if s.ents.filter(func(e): return e.alive and e.team == 1 and e.type == "gyro" and not e.pat.is_empty()).size() != 1: return _tfail("III-4: no Gyro patrol")
+	for lv in ["easy", "normal"]:
+		s.new_game("normal", {"mission": _ep("III-5"), "level": lv})
+		if not s.mission.tech.has("shrike") or not s.mission.tech.has("bloat"): return _tfail("III-5: Shrike and Bloat not unlocked")
+		s.time = 181.0; s.run_triggers()
+		var hk: Array = s.ents.filter(func(e): return e.alive and e.team == 1 and e.type == "skyhawk")
+		if lv == "easy" and hk.size(): return _tfail("III-5: a raid on Easy")
+		if lv == "normal" and hk.is_empty(): return _tfail("III-5: no Skyhawk raid on Normal")
+	s.new_game("normal", {"mission": _ep("III-6")})
+	var tw: Array = s.ents.filter(func(e): return e.alive and e.team == 1 and e.type == "uplink")
+	if tw.is_empty() or s.hl[s.t_idx(tw[0])] != 1: return _tfail("III-6: the tower is not on its rise")
+	if not s.sea_full(s.mission): return _tfail("III-6: the enemy does not play the sea")
+	var rg = s.add_building(0, "reefg", 46, 31)
+	if rg == null: return _tfail("III-6: no room for a Reef Garden in the east lake")
+	s.run_triggers()
+	var hf: Array = s.ents.filter(func(e): return e.alive and e.team == 1 and e.type == "hydrofoil")
+	if hf.is_empty() or not s.wet(s.t_idx(hf[0])): return _tfail("III-6: no Hydrofoil hunting the Reef Garden")
+	s.new_game("normal", {"mission": _ep("III-7")})
+	if s.hl[26 * s.MW + 24] != 1 or s.hl[40 * s.MW + 41] != 1: return _tfail("III-7: the two tables are missing")
+	if not s.sea_ai(s.mission) or s.sea_full(s.mission): return _tfail("III-7: the enemy should raid by air only")
+	s.new_game("normal", {"mission": _ep("III-8")})
+	var hq: Array = s.ents.filter(func(e): return e.alive and e.team == 1 and e.type == "hq")
+	if hq.is_empty() or s.hl[s.t_idx(hq[0])] != 2: return _tfail("III-8: the fortress is not two steps up")
+	if s.ents.filter(func(e): return e.alive and e.team == 1 and e.tag == "harbour" and e.type == "aegis" and s.wet(s.t_idx(e))).size() != 2: return _tfail("III-8: no Aegis Cruisers in the harbour")
+	print("choir terrain tests ok")
+	return true
+
+## AF_DUMP=I-3,II-5 with AF_ONLY=routes: a text view of an episode's map (# rock or cliff, ~ water, , shallows,
+## digits the ground level, * ore, B building: P player, E enemy; 1 char a tile, x every 8 tiles on the ruler).
+func _dump_map(s) -> void:
+	var rows: Array = []
+	var head := "    "
+	for x in s.MW: head += ("|" if x % 8 == 0 else " ")
+	rows.append(head)
+	for y in s.MH:
+		var l := "%3d " % y
+		for x in s.MW:
+			var i: int = y * s.MW + x
+			var c := str(s.hl[i]) if s.hl.size() == s.MW * s.MH else "0"
+			if s.terr[i] == D.WATER: c = "~"
+			elif s.shal[i]: c = ","
+			elif s.terr[i] >= D.ROCK: c = "#"
+			if s.ore[i] > 0: c = "*"
+			if s.bmap[i] != 0:
+				var b = s.by_id.get(s.bmap[i]) if s.by_id.has(s.bmap[i]) else null
+				c = "P" if b != null and b.team == 0 else "E"
+			l += c
+		rows.append(l)
+	print("\n".join(rows))
+
+## Campaign I on high ground, sea and air: the far islands of I-2 take a Sea Pad, I-3's town looks down on the river,
+## I-4's raids go for the drills on Normal (not on Easy), I-5's rim watch posts see you, I-6's spires stand on hills,
+## I-8's river is held by a fleet and the enemy plays the sky.
+func iron_terrain_tests(s) -> bool:
+	s.new_game("normal", {"mission": _ep("I-2")})
+	s.unlock_region("mid")
+	var m = s.add_building(0, "sigmast", 56, 22)
+	s.calc_signal(); s.update_vision()
+	var pad := false
+	for y in range(14, 30):
+		for x in range(57, 64):
+			if s.can_place(0, "seapad", x, y, false): pad = true
+	if not pad: return _tfail("I-2: no room for a Sea Pad on the far river")
+	if s.walk(64, 22) and not s.find_path(9, 24, 70, 22).is_empty() and Vector2(s.find_path(9, 24, 70, 22)[-1]).distance_to(Vector2(70, 22)) < 2:
+		return _tfail("I-2: the far islands can be walked to")
+	s.new_game("normal", {"mission": _ep("I-3")})
+	var town: Array = s.ents.filter(func(e): return e.alive and e.team == 1 and e.tag == "town" and e.kind == "b")
+	if town.is_empty() or not town.all(func(e): return s.hl[s.t_idx(e)] == 1): return _tfail("I-3: the town is not on its terrace")
+	for lv in ["easy", "normal"]:
+		s.new_game("normal", {"mission": _ep("I-4"), "level": lv})
+		s.add_building(0, "sigmast", 12, 14)
+		s.time = 241.0; s.run_triggers()
+		var g: Array = s.ents.filter(func(e): return e.alive and e.team == 1 and e.type == "gyro")
+		if lv == "easy" and g.size(): return _tfail("I-4: a raid on Easy")
+		if lv == "normal" and (g.is_empty() or g[0].target == null): return _tfail("I-4: no gyro raid on Normal")
+	s.new_game("normal", {"mission": _ep("I-5")})
+	if s.cond({"watched": "watch"}): return _tfail("I-5: watched at the start")
+	var hp = s.ents.filter(func(e): return e.alive and e.team == 0 and e.d.hero)[0]
+	hp.x = 21 * D.T + 16; hp.y = 18 * D.T + 16
+	if not s.cond({"watched": "watch"}): return _tfail("I-5: the rim watch post does not see Harrow beside it")
+	s.new_game("normal", {"mission": _ep("I-6")})
+	for z in [[22, 26], [33, 30], [44, 18]]:
+		if s.hl[z[1] * s.MW + z[0]] != 1: return _tfail("I-6: a spire is not on a hill")
+	s.new_game("normal", {"mission": _ep("I-8")})
+	if s.ents.filter(func(e): return e.alive and e.team == 1 and e.tag == "river" and s.wet(s.t_idx(e))).size() != 2: return _tfail("I-8: the river fleet is missing")
+	if not s.sea_ai(s.mission): return _tfail("I-8: the enemy does not play the sea")
+	print("iron terrain tests ok")
 	return true

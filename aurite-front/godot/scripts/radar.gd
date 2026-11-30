@@ -8,7 +8,8 @@ extends RefCounted
 ##   square vehicle, triangle air, diamond harvester), enemies only where the fog lets the player see them;
 ## - each squad as a ring and a numbered badge (size, health, "!" under fire), with a line to where it is heading;
 ## - red rings where the player's units or buildings are being hit, and the last "under attack" alert.
-## main.gd asks `badge_at` on taps and drags: a badge tap adds or drops that squad, dragging one sends it.
+## main.gd asks `badge_at` on taps and swipes: a badge works like that squad's units (a tap picks the squad, a swipe
+## over it adds it), so the radar is controlled exactly like the map.
 
 const Squads := preload("res://scripts/squads.gd")
 const T := 32
@@ -17,8 +18,6 @@ const ICON := 3.6        # half size of a unit icon, UI units
 const BADGE := Vector2(36, 19)
 
 var badges: Array = []   # [{n, rect, c (ring centre), r (ring radius)}], filled by draw for taps
-var drag_n := 0          # squad whose badge is being dragged, and where the finger is
-var drag_p := Vector2()
 
 static func team_col(team: int) -> Color:
 	return D.MINI_COL[team] if team < D.MINI_COL.size() else Color("c9c3b0")
@@ -106,16 +105,6 @@ func draw(c: Control, m, k: float) -> void:
 		var f := fmod(S.time - S.ping.t, 1.0)
 		var q: Vector3 = V.w2s(S.ping.x, S.ping.y, S.h_at(S.ping.x, S.ping.y))
 		if q.z > 0: c.draw_arc(Vector2(q.x, q.y), 8 + f * 30, 0, TAU, 32, Color(1, .35, .32, (1 - f) * a), 2.0, true)
-	# a badge being dragged: a line from it to the finger, and the badge there
-	if drag_n > 0:
-		for b in badges:
-			if b.n != drag_n: continue
-			var from: Vector2 = (b.rect as Rect2).get_center()
-			c.draw_dashed_line(from, drag_p, Color("f3c74b"), 2.0, 6.0)
-			c.draw_arc(drag_p, 10, 0, TAU, 24, Color("f3c74b"), 2.0, true)
-			var g := Rect2(drag_p + Vector2(-BADGE.x / 2, -BADGE.y - 16), BADGE)
-			c.draw_rect(g, Color(0.08, 0.09, 0.07, 0.85)); c.draw_rect(g, Color("f3c74b"), false, 1.5)
-			c.draw_string(U.f_disp7, g.position + Vector2(6, 15), str(drag_n), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("f3c74b"))
 
 ## Where a unit's icon goes: on the ground under it (air units a little higher, so they float over their shadow).
 func _spos(S, V, e) -> Vector3:
@@ -123,10 +112,12 @@ func _spos(S, V, e) -> Vector3:
 
 func _grid(c: Control, V, a: float) -> void:
 	var lc := Color(0.5, 0.89, 0.77, 0.11 * a)
-	for i in range(0, 64 / GRID + 1):
+	for i in range(0, D.MW / GRID + 1):
 		var u := float(i * GRID * T)
 		var p0: Vector3 = V.w2s(u, 0, 0); var p1: Vector3 = V.w2s(u, D.WH, 0)
 		if p0.z > 0 and p1.z > 0: c.draw_line(Vector2(p0.x, p0.y), Vector2(p1.x, p1.y), lc, 1.0)
+	for i in range(0, D.MH / GRID + 1):
+		var u := float(i * GRID * T)
 		var q0: Vector3 = V.w2s(0, u, 0); var q1: Vector3 = V.w2s(D.WW, u, 0)
 		if q0.z > 0 and q1.z > 0: c.draw_line(Vector2(q0.x, q0.y), Vector2(q1.x, q1.y), lc, 1.0)
 	var edge := PackedVector2Array()
@@ -145,6 +136,10 @@ func _icon(c: Control, e, p: Vector2, col: Color, a: float) -> void:
 		poly = PackedVector2Array([p + Vector2(0, -s - 1), p + Vector2(s + 1, 0), p + Vector2(0, s + 1), p + Vector2(-s - 1, 0)])
 	elif e.d.air:
 		poly = PackedVector2Array([p + Vector2(0, -s - 1), p + Vector2(s + 0.5, s * 0.8), p + Vector2(-s - 0.5, s * 0.8)])
+	elif not e.d.air and int(e.d.get("mob", 0)) == 1 or e.d.get("deep", false):
+		# ships: a long pointed hull (bigger for deep hulls) so a fleet reads apart from tanks
+		var k := 1.25 if e.d.get("deep", false) else 1.0
+		poly = PackedVector2Array([p + Vector2(0, -s * 1.5 * k), p + Vector2(s * 0.8 * k, -s * 0.3), p + Vector2(s * 0.62 * k, s * 1.1 * k), p + Vector2(-s * 0.62 * k, s * 1.1 * k), p + Vector2(-s * 0.8 * k, -s * 0.3)])
 	elif e.d.get("cat", "") == "inf":
 		c.draw_circle(p, s * 0.82 + 1.0, dark)
 		c.draw_circle(p, s * 0.82, fill)

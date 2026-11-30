@@ -141,8 +141,8 @@ godot --headless tests/sim_test.tscn   # must end with SIM TEST DONE and no SCRI
   1, 4, 6, 8; trainable from mission 7); the Deepmaw (`deepmaw`, mission-only) joins in 6 to 8 and is never required.
   Enemy waves sent at `"harv"` also go for Crystal Gardens. Use Choir types in its data (`garden`, `thrall`), not `D.sub`.
   It has no cutscenes yet (Guillaume has not judged the style of the first batch).
-- Story mood (overhaul, 2026-11-17): `Campaign.mood(camp, idx)` is 0 pulpy (I), 1 cracked (II from mission 5,
-  `Campaign.CRACK`), 2 grim (III); each mission carries `mood`. `main.menu_stage()` picks the menu and logo stage from
+- Story mood (overhaul, 2026-11-17; one per campaign since 2026-11-30): `Campaign.mood(camp, idx)` is 0 pulpy (I),
+  1 cracked (II), 2 grim (III); each mission carries `mood`, and cutscenes set `Audio.mood` from their mission too. `main.menu_stage()` picks the menu and logo stage from
   progress and `UI.set_stage()` restyles the menus (`UI.stage`, read by WarBG, Insignia, TitleMark, DoorArt, Hazard).
   `AF_STAGE=0|1|2` forces a stage for screenshots.
 - Progress is saved per campaign in `user://campaigns.json`. Campaign II (the story sequel) stays locked until campaign I is won
@@ -351,17 +351,18 @@ in your PR, keep it short, and mention the change in the PR description.
   Icons: circle infantry, square vehicle, triangle air, diamond harvester; buildings are footprints (star = a `yard`);
   enemies follow the fog. Squads get a ring, a badge (`Radar.badges`, used for taps) and a heading line (red to an
   attacked enemy, pale to a move destination); hits pulse red; `S.ping` (the old minimap alert) pulses too.
-- Input (`main.gd`, only while `radar_k() >= 0.5`): tapping a badge calls `radar_badge` (adds or drops that squad
-  while the selection is whole squads, else selects it alone); a tap right on an enemy icon beats a badge. Squads
-  picked together have `sel_src == "multi"`, and `_squad_order` skips "multi" like "all", so ordering them keeps
-  their numbers (outside the radar, ordering whole squads together still merges them). Dragging a badge
-  (`bpending`/`bdrag` gestures) sends that squad alone (`radar_send`) and keeps the selection. One finger on open
-  ground draws a box (no hold needed); from one of your icons it swipes them up. No double-tap dive any more (its
-  first tap had already sent the army there, 2026-11-28): pinch in to come back down.
+- Input: the SAME gestures as near the ground (Guillaume 2026-11-30: going from the radar's controls to the map's was
+  fiddly, "both should be consistent"). One finger on open ground drags the map (no box), a tap on the ground moves
+  the pick, a tap on an enemy attacks, a swipe from one of your icons picks what it passes over. A squad badge counts
+  as that squad's units (`_badge_under`, used by `tap` and `_down`; an enemy icon right under the finger wins): a tap
+  selects that squad alone (`radar_badge`), a swipe from it starts with the whole squad and a swipe over another badge
+  adds that squad (`_paint`). Gone since then: the one-finger box, dragging a badge to send its squad, badge taps that
+  add or drop squads, and the double-tap dive (2026-11-28). Pinch in to come back down.
   Picking uses small radii in radar (14 own, 20 enemy).
-- `AF_MODE=radar AF_SHOT=dir` shoots near / blend / radar, then replays badge taps, an attack, a badge drag, a box
-  a double-tap (no dive) and a swipe with real touch events, printing RADAR lines. Software rendering runs at ~4 fps here, so the dive is
-  sent straight to `tap()`.
+- `AF_MODE=radar AF_SHOT=dir` shoots near / blend / radar, then replays with real touch events a badge tap, a swipe
+  across two badges, an attack, a drag on open ground (the map moves, the pick stays), a double-tap (no dive) and a
+  swipe from an icon, printing RADAR lines. Software rendering runs at ~4 fps here, so the double-tap goes straight to
+  `tap()`.
 
 ## Two-thumb controls (Guillaume 2026-11-28: "one thumb for moving and the other for actions")
 
@@ -376,10 +377,13 @@ in your PR, keep it short, and mention the change in the PR description.
 - Action thumb: radial controls (`scripts/radial.gd`; he asked for "radial controls on the bottom right corner",
   "sectors instead of points", "ring menus around structures", "the structure visible in the middle, 8 sectors max").
   - `Radial.Wheel` (`U.wheel`) is no longer a wheel (Guillaume 2026-11-28: "I hate the left menu ... unusable", "don't
-    hesitate to simplify it"; he picked "B: three big buttons" from three mock-ups): in the BOTTOM-LEFT corner by
-    default (prefs `wheel`, Pause > Wheel: right mirrors it), a column of big buttons from the corner up: ATTACK
-    (amove; absent for an unarmed pick), STOP, and the pick's special (first visible of Jump/Strip/Fuse). ALL ARMY
-    (`squad_tap(0)`, tutorial event `all_army`) sits beside ATTACK, also with nothing picked. Cut from the touch UI:
+    hesitate to simplify it"; he picked "B: three big buttons", then called those "big and ugly" and picked "C: small
+    quarter ring", found it cramped, then too big, and finally picked "B: small half ring on the edge", 2026-11-29): a
+    small copy of the right half ring on the BOTTOM-LEFT screen edge by default (prefs `wheel`, Pause > Wheel: right
+    mirrors it), centred just past the edge (`CX`, `CY`, `R0`, `R1`). Same-size sectors (`SPAN`) centred on the
+    horizontal, top to bottom: ALL (`squad_tap(0)`, tutorial event `all_army`, brass count badge; shown also with
+    nothing picked), the pick's special (first visible of Jump/Strip/Fuse), STOP, ATTACK (amove; absent for an unarmed
+    pick). The rest of its wheel is drawn dimmed. `rect_of(key)` gives each one's rect for tests and tutorial pointers. Cut from the touch UI:
     the squad chips 1-5 and NEW, JOIN, the type plates, Hold, No fire, Scatter, To base (their logic and keys stay;
     squads still form and show as radar badges).
   - Producer shortcuts ("on the right add a shortcut menu for producing buildings"; after build 215 he asked for the
@@ -387,7 +391,13 @@ in your PR, keep it short, and mention the change in the PR description.
     side away from the wheel (`U.prod_col_left`). A tap is `Ring.toggle_dock(bt)`: that building type's whole menu as a
     half ring beside the column (`docked`, `_dock`), selection and map untouched; a tap on the map closes it. One flat
     strip (`dock_list`: READY first, free items, orders, locked ones), no categories or ADVANCED; `vis` (3-4) big
-    sectors in view, `scroll` in sectors. A drag along the arc turns it (`_layout` cuts and fades the end sectors, it
+    sectors in view, `scroll` in sectors; with more than fits it is an endless loop (`_wraps`, his "infinite wheel":
+    no ends, a brass seam before the first sector, the scroll thumb wraps), centred at the side's middle height. He then
+    said "the wheel overflows on the right" and, after a big off-screen wheel (build 235), "I want it to look like
+    before, only overflow": the half ring keeps its look and place, and a looping one draws the rest of its wheel
+    dimmed past the half's ends, under the shortcut column and off the screen edge (`ext` sectors each way, up to
+    vis / 2). That side never takes touches (`_has_point`), so the chips stay usable. `ang(x)` gives the angle of strip
+    position x; use it in tests instead of hand-made angles. A drag along the arc turns it (`_layout` cuts and fades the end sectors, it
     springs back past the ends and settles on a whole sector); a drag outward from a READY sector places the
     structure. A READY structure also drags straight off its shortcut (`ProdChip._gui_input` -> `main.drag_build_*`,
     he asked 2026-11-28; a brass arrow on the chip's map side hints it). The wheel's YARD hub opens the Yard's. The rings around structures on the map still work.
@@ -410,3 +420,342 @@ in your PR, keep it short, and mention the change in the PR description.
 - `AF_INPUT=1 AF_SHOT=dir` prints INPUT lines for the swipe (from ALL), a hold-drag that now just pans, real touches on
   the wheel (hub ATTACK, ALL), a READY structure dragged out of the Yard's ring, and the rest.
 
+
+## Maps of any size, regions, levels, terrain that changes (story overhaul phase 2, 2026-11-28)
+
+- Plan: Claude Doc "Aurite Front: story and campaigns build plan"; scripts: "Aurite Front: episode scripts".
+- Map size is per mission: `"map": {"size": [w, h]}` (64 x 64 when absent). `Sim.set_size(w, h)` (called in
+  `new_game` before anything is allocated) sets `Sim.MW/MH`, the height grid `Sim.HW/HH` (2 samples per tile + 1),
+  `D.MW/MH/WW/WH` and the shader global `af_map` (project.godot `[shader_globals]`). Never write 64 for the map:
+  use `D.MW` / `Sim.MW` in code and `af_map` in shaders.
+- Regions: `"regions": [{"id", "rect": [x0, y0, x1, y1]} or {"id", "c": [x, y, r]}, "open"?]`. A closed region is
+  `Sim.lock` (region number + 1 per tile): not walkable or flyable, never seen (black in the fog), its units and
+  buildings are not updated (asleep), and the camera stays in `Sim.open_rect`. `Sim.unlock_region(id)` opens it
+  (host `on_region`).
+- Raised ground: `"levels": [{"rect" | "c" | "pts" + "w", "z"}]` add `Sim.elev` (0.9 per z) to the heights; the upper
+  edge of a level becomes rock marked in `Sim.cliff` (drawn as a slope); `"ramps": [[x, y, r]]` are the ways up.
+- Terrain that changes: `Sim.change_terrain(patch)` draws a patch with `MapGen.patch` ("fill", ridges, mesas, rivers,
+  lakes, gaps, roads, levels) on the ground as it is, rebuilds heights and pathing, moves units off closed ground
+  (buildings under rock or water are destroyed) and calls host `on_terrain` (`View3D.rebuild_terrain`). Decor is
+  hashed per tile, so only changed tiles change.
+- Lab mission: `Campaign.labs().terrain` (not in a campaign; `D.norm_mission` fills it). `map_tests()` in
+  tests/sim_test.gd (`AF_ONLY=maps`); `AF_MODE=terrain AF_SHOT=dir` shoots it closed, open and after the cliffs fall.
+
+## Mission scripting and checkpoints (story overhaul phase 3, 2026-11-28)
+
+- `mission.triggers`: `[{"id", "when": cond, "do": [act], "every"?}]`, run each mission tick (`Sim.run_triggers`).
+  Conditions and actions are listed above `Sim.run_triggers`/`cond`/`act`. `mission.patches` names terrain patches
+  for the `terrain` action. Flags (`Sim.flags`) link triggers and the `flag` goal.
+- Enemy wake levels: posts take `"wake": "asleep" | "guard" | "hunt"` and `"tag"` (now set on the post's units too).
+  Asleep units are not updated until woken (`wake` action, `Sim.wake_tag`) or hit (a hit wakes the whole tag to
+  guard). Hunters leave their post and go for the player. Posts may `"patrol": [[x, y], ...]`.
+- Goal kinds added: `own` (n player-owned targets), `signal` (Vanguard signal reaches a tile), `fire` (the player
+  fires a superweapon within r of a tile), `any` (`"of"`: goals as conditions, first met wins, `gst.which`), `flag`.
+  `reach` takes `"who"`: any, hero, or a tag (a carrier). Any goal may set `"min"` with `"tag"`: lose when fewer
+  tagged player units are left. `goal_targets`: a tag without types matches anything tagged; types also match the
+  faction's stand-ins (`tr_t`).
+- `{"air": false}` grounds dropships (`Sim.held_drops` wait), `{"air": true}` flies them.
+- Checkpoints: the `checkpoint` action calls `Sim.save_checkpoint(act)`: `snapshot()` packs every script variable of
+  the sim (entities by id, `d` by table name unless mutated) in memory. `restore_checkpoint()` rebuilds entities,
+  pathing and solids; `main.retry_checkpoint()` rebuilds the view. The defeat screen shows FROM CHECKPOINT when one
+  exists. A new script variable on Sim or Ent is saved automatically; add it to `SNAP_SKIP` if it holds objects that
+  must be rebuilt instead.
+- `Campaign.labs().script` and `script_tests()` (`AF_ONLY=script`).
+
+## News broadcasts, briefings and story voices (story overhaul phase 4, 2026-11-29)
+
+- The story's words live in `aurite-front/story/c1.md`..`c3.md` (Guillaume's memo turned into scripts: each episode
+  `### I-1 · Title`, a `*place*` line, segments `**News** (Meridian News · headline: X · ticker: a · b)`,
+  `**Briefing** (Marshal Dace · map: Y)`, `**Act 1 · ...**`, `**Twist**`, `**Scenes**`, lines `- SPEAKER: text`, 64 characters
+  at most). `godot/tools/story_av.py parse` turns them into `godot/story/script.json` and `scripts/story_data.gd`
+  (constants SCRIPT, LIPS, FACES; a .gd rather than JSON so it ships in self-update packs with no export filter).
+  Line keys are `<ep>_<nn>` (`i_1_02`), numbered through the episode: edit a line in the md, re-run parse, then voice.
+- Voices: `story_av.py voice` renders every line with one Kokoro voice per speaker (`SPEAKERS`: Roe am_michael,
+  Quill af_heart, Dace bm_lewis, Harrow bf_isabella, Brann bm_george, Vey bf_alice, the Cantor af_nicole slowed over a
+  low drone with the Choir's octave shadow) to `voice/story/<key>.ogg`, and writes each line's mouth track to
+  `story/lipsync.json` (25 digits a second, 0-9, from loudness and syllable onsets).
+- Faces (Guillaume chose AI video clips, 2026-11-28): one AI portrait per on-screen speaker in `art/story/<who>.png`
+  plus `<who>_blink.png` (DreamShaper 8 and its inpainting model, OpenRAIL-M; prompts and seeds in `PORTRAITS`), mouth and
+  eye positions from OpenCV Zoo's YuNet (`story/faces.json`). They are not video files: `scripts/broadcast.gd`'s
+  PORTRAIT_SHADER makes them speak live (jaw drop on the mouth track, mouth interior and teeth, blinks, head sway), which
+  looks like the video sample but costs ~4 MB instead of ~200 MB of Theora. Faces: Roe, Quill, Dace, Brann, Cantor;
+  other speakers in a news or briefing segment get "signal only" (waveform).
+- `scripts/broadcast.gd` (preload `Broadcast`, `main.bc`): `bc.play(ep_id, done, kinds := ["news", "brief"])`. Looks per
+  line (`reel_of`): news by Roe = "meridian" (clean studio, red LIVE tag, gold ticker), by Quill = "wire" (amber pirate
+  signal, more jamming), Campaign III or anyone else = "overheard" (violet, heavy jamming, ghosting picture); briefings
+  by Dace/Brann/Cantor = "dace"/"brann"/"cantor" (commander left, tactical map panel right with a sweep; the relief is a
+  placeholder until the campaign missions exist). CRT_SHADER reads the screen: scan lines, chroma split, tearing, snow;
+  `burst` is a channel-change flash when the look changes. Tap = next line, Skip/Esc = end.
+- Act-break scenes: a cutscene with `"live": true`, asked by a trigger's `{"scene": id}`, plays over the battle being
+  fought (`main.play_scene`): cast entries `{"id", "tag"}` take the battle's tagged units, `Sim.hold` stops AI, triggers,
+  goals and win checks while it plays, the camera and HUD come back after.
+- Check: `AF_SHOT=dir AF_MODE=story AF_EP=I-1,II-1 xvfb-run ... godot --path godot` (one shot per line; add
+  `--write-movie x.avi --fixed-fps 25` for a recording with the voices). `story_tests()` (`AF_ONLY=story`) checks 24
+  episodes, every line's voice and mouth track, every face, the looks, live casts by tag and the hold.
+
+## Choir colonies and Ashen surplus (story overhaul phase 5, 2026-11-29)
+
+Rule changes from the memo, all tuned in `scripts/data.gd` (`COLONY`, `SURPLUS`, unit `seed`):
+- Choir colonies (`Sim.upd_colonies`, every 4 s per Choir team): each growth (not the HQ, kits or superweapons) belongs
+  to the nearest Garden within its Hum + 2. A Garden's field is the living aurite tiles near it (`_field_tiles`, kept in
+  `g.tiles`) and it feeds `tiles / COLONY.per` growths; the furthest ones past that cap go dormant (`b.dorm`, shown dark,
+  no fire, no production) and wake when the field grows back. A Garden on a dead field earns nothing and goes dormant
+  itself. Gardens under cap bud a Spire or Burrow beside them (`bud` s, `buds` each); every `seed` s a Garden sends out a
+  Seed (unit `seed`, `root`: free, unarmed, at most `seeds`), which roots a new Garden after 2 s still on a free field
+  (living aurite, no Garden within `apart`). The AI walks Seeds to the nearest free field. Chorus's blast kills the
+  enemy wells it hits (`well_kill`).
+- Choir feeding (`Sim.feed`): a form standing still 1 s on living aurite earns `COLONY.feed` a second and heals a little
+  (gem particles). Moving, fighting, rooted and withering forms do not feed.
+- Ashen surplus (`Sim.surplus`, RULES `"surplus"`): spare power (made minus used, full at `SURPLUS.full`) speeds
+  production by up to `SURPLUS.prod` and turret fire by up to `SURPLUS.gun`; the HUD shows it as `+N%` after the
+  power numbers.
+- Cards: `seed`, `l_colony` (Choir lesson "hum"), `l_surplus` (Ashen mission 2). Tests: `rules_tests`
+  (`AF_ONLY=rules`), plus the AI soak `AF_ONLY=choirsoak`.
+
+## Campaign I, Iron Tide (story overhaul phase 6, 2026-11-29)
+
+- Story order: `Campaign.all()` lists Iron Tide (id "vanguard") as I, Embers of the Pact (id "ashen") as II, the Hollow
+  Song as III. Ids did not change, so saved progress stays with its campaign; `main.camp_open` also opens any campaign
+  the player has already played. `Campaign.mood`: Iron Tide pulpy, Embers cracked, Choir grim (one music per campaign).
+- A mission's `"ep": "I-1"` plays that episode's news and briefing (`bc.play`) between the campaign opening and the
+  mission's intro scene (`main.begin_mission`). `AF_MODE=flow AF_CAMP=vanguard AF_I=1` records that whole start
+  (add `--write-movie`).
+- Story lines in missions: `{"line": "i_1_10"}` works wherever a mission says something (triggers, events, goal
+  `done`, `radio` cues). `scripts/story_lines.gd` finds the speaker and words in `story_data.gd`; the radio box plays
+  `voice/story/<key>.ogg` (`GameAudio.story_line`) and stays up while it speaks. New radio portraits in
+  `D.SPEAKERS`: roe, quill, cantor, prisoner, driller, old_woman.
+- Episodes are built on the phase 2 and 3 tools (map size, levels and ramps, regions, triggers, wake levels,
+  checkpoints). Goal kinds `signal`, `own`, `fire`, `flag` and `any` now have objective text and map marks, and the
+  mission win test (`AF_ONLY=missions` path) knows how to complete them. `iron_tests()` (`AF_ONLY=iron`) plays each
+  rebuilt episode through its goals and checks its voiced lines, regions and checkpoints.
+- Tutorial: Campaign I opens on the `controls_v` lesson (Harrow and her Rangers); Embers keeps its base lesson.
+- The eight episodes: I-1 Landfall (bunker, then a base and the clifftop guns), I-2 The Long Signal (Signal island by
+  island, relay capture), I-3 Kettleford (cut the Furnaces on the spur and the town's Arc Pylons go dark), I-4 Glass
+  Flats (12,000 aurite; the silent drill at 8,000; every raider at dusk), I-5 Redrock (rims, freeing the engineers, the
+  Shaft 9 archive, the walk out), I-6 Three Spires (hold all three; Vey and the Furnace), I-7 Ironpine (plateau or
+  pylon line, the yards, Vey's tunnels, the cliffs fall and the storm grounds dropships), I-8 Emberhold (the river, the
+  first terrace, the Rift Engine, the ending). Lines after the last goal run on triggers and a final `flag` goal wins,
+  so the ending is heard before the debrief. Conditions added for them: `{"mined": n}`, `{"dry": true}`.
+- `AF_ONLY=win AF_CAMP=vanguard` runs only the mission win check for one campaign. `iron_tests` also checks that every
+  `line` a mission speaks exists and that every act, twist and ending line of its episode is spoken somewhere.
+
+## Campaign II, Embers of the Pact (story overhaul phase 7, 2026-11-29)
+
+- Episodes II-1 to II-8 of `story/c2.md`: II-1 Smoke on the River (stealth between the Signal Masts' light, `spotted`
+  brings hunters, light the fire, hold the Rise), II-2 Cold Furnaces (Scrappers take back four Furnaces, each one wakes
+  more of the garrison; the church mast feeds their buildings), II-3 The Boneyard (no Workshop: revive wrecks, the dust
+  lifts on a supply column), II-4 Refugee Road (the third truck holds the Rift Engine core), II-5 Ironpine Pass (ten
+  minutes on the wall, the cliffs fall and the lake freezes, Harrow's tape), II-6 Silent Wires (the Array, the codes,
+  Redrock under a Dome), II-7 The Iron Saint (the Saint patrols its road to the depot; after the kill, hold until the
+  slag rises over the crossings), II-8 Embers (light the grid, carry the marker up the railway, FIRE on the Dome, the
+  ending).
+- Engine: mission `"wrecks": [[type, x, y, team?, intact?]]` and the `wreck` action place wrecks (`Sim.add_wreck`);
+  `"swSurplus": true` makes the player's superweapon charge only on spare power (2.5 x `Sim.surplus`).
+- The win check completes `fire` goals too; `iron_tests` checks the story lines of every campaign's missions.
+
+## Campaign III, The Hollow Song (story overhaul phase 8, 2026-11-29)
+
+- Episodes III-1 to III-8 of `story/c3.md`: III-1 First Song (the Redrock crater: feed at the seam, fuse a Knot, climb
+  the terrace and the rim, silence the fire-post), III-2 Gardens of Glass (Pact harvesters strip the fields: hold five
+  Gardens at once), III-3 Under the Wall (Burrow past the gun wall, put out Kettleford's Signal Masts, the old woman),
+  III-4 Chainsong (free three pens, break Brann's Furnace, Brann dying), III-5 The Hum Below (break the rim drills,
+  scripted Skyfall strikes on the crater, then the aiming Uplinks outside the rim), III-6 The Deepmaw (wake it, the
+  tower reads the names), III-7 Iron in the Garden (the Saint burns Gardens, Vey and Harrow march in one line),
+  III-8 The Last Chorus (64 x 96, eight Gardens down the valley, three Chorus Wells, sing on the fortress, the ending).
+- `choir_open` (cutscenes.gd) is the campaign's opening: the crater at night, the Cantor at the seam.
+- Engine: map levels take `{"ring": [cx, cy, r0, r1]}` (the crater's terraces); conditions `{"dorm": true}` (a player
+  Garden sleeps) and the flag `fell_<type>` (set when a player building of that type falls); actions
+  `{"strike": [[x, y], ...]}` (enemy Skyfall strikes) and `{"grey": true}` (`Sim.go_grey`: every field dies, the
+  player's army stands still).
+
+## Story polish (story overhaul phase 9, 2026-11-29)
+
+- Music follows the descent: `tools/synth.py` renders the two-layer march in three moods (`march_*` pulpy, `cracked_*`
+  slower with darker chords, a drone and horn notes that drop out, `grim_*` the Choir: a sung pad, crystal chimes and a
+  heartbeat, no snare or brass). `Audio.music_start` loads the set for `Audio.mood` (`Campaign.mood`). Re-render one
+  set with `python3 tools/synth.py <dir> cracked` and copy `music/` over (the effects it also writes are unchanged).
+- Store screenshots live in `aurite-front/store/screenshots` (`AF_MODE=store`, see `store/README.md`).
+- `AF_ONLY=normal` plays every episode on Normal for 4 minutes with an idle player and fails if one is lost within
+  2 minutes (III-8's Skyfall used to start half charged and killed the Cantor at 2:02).
+
+## High ground (Guillaume 2026-11-29: "real 3D terrain ... you can see what's below, not what's above")
+
+- Plan (approved, 4 phases): Claude Doc https://claude.ai/artifact/Xkcjrkg2JKWNHfCZddNR9v.
+- A map's `"levels"` raise ground by `Sim.LVL_H` (2.0) per level; `Sim.hl` holds each tile's level (`calc_levels`,
+  run by `gen_heights`, so terrain changes follow). A ramp tile counts as the level below until near its top.
+- Vision (`Sim.update_vision`): a viewer sees its own level and below, never higher ground nor the ground behind
+  it (`sight_of`, cached per entity in `Ent.sight_key` / `sight_tiles`). Aircraft and Jump Troopers in a hop see
+  every level (`lvl_of`). A viewer on the highest level, and every viewer on a flat map, uses the plain circle.
+- Anything that fires at the player shows, with the 3 x 3 tiles around it, for `Sim.SHOT_REVEAL` seconds.
+- `height_tests()` (inside `map_tests`) checks it. `AF_MODE=height` shoots the rules on the terrain lab plateau,
+  `AF_MODE=levels` every campaign mission with raised ground (whole map and its first ramp).
+- The enemy has its own sight on maps with raised ground (`Sim.vis1`, `enemy_vision()`, same height rule, and a
+  player unit that fires at it shows for `SHOT_REVEAL`). `seen_by(team, e)` is the one check for targeting: use it in
+  any new targeting code. The enemy always knows where buildings stand; on flat maps `seen_by` for the enemy is
+  always true (its sight radius already limits it).
+- Skirmish maps (64 x 64) get mirrored hills: `Sim.SKIRMISH_HILLS` (three layouts, picked by seed), laid by
+  `skirmish_levels()` on the player's half and mirrored for the enemy. `skirmish_height_tests()` checks them.
+- A building never stands across two levels (`can_place`), and the AI puts its guns on the highest ground near
+  its base (`ai_spot`).
+- Look: `Ground.lip_image` draws a pale rim along the top of every cliff (`lip_tex` in the ground shader) and each
+  level is drawn a touch lighter. The first time the player is shot from higher ground, `Sim.damage` shows a hint
+  once per match (`hg_tip`). `sight_of` skips rays when no higher ground is in reach. `AF_ONLY=perf` prints the cost
+  of vision on every mission with raised ground.
+
+- Natural terrain (Guillaume 2026-11-30: "cliffs too steep", "too blocky"): `Sim.soften_cliffs` turns each level's
+  edge into a rocky slope (the cliff tile is drawn at the foot, the slope runs from the walkable top edge out 1.2 to
+  2.7 tiles, concave, lumpy), and `Sim.soften_shores` blurs the height grid along shores and river beds so water
+  lines curve. Both change H only (look and line of fire); terr, elev, hl and paths stay on the tile grid. The water
+  shader blends the float height texture itself (`bed_at`): phones often cannot filter float textures, which drew
+  the water in squares. `AF_AT=x,y` points the close shot of `AF_MODE=levels`.
+
+## Naval and air warfare (Guillaume 2026-11-29: "naval and air war to take much more space")
+
+- Plan (8 phases, approved 2026-11-29): Claude Doc "Aurite Front: naval and air warfare plan". Phase 1 is the
+  groundwork below; the faction phases add the real units and structures on top of it.
+- Shallows: `Sim.shal` (1 per tile) on SAND tiles. Land units wade (`D.SHALLOW_SPD`, path cost `D.SHALLOW_COST`),
+  boats (`mob` 1) sail them, deep hulls (`d.deep`, `Sim.mob` 3, grid `astar_d`) do not. `Sim.wet(i)` is water or
+  shallows; `Sim._resolid(x, y)` keeps all four grids right after any terrain change. Map keys: `"shelf": n` (water
+  within n tiles of land), `"shallows": [[x, y, r]]`, `"fords": "shallow"` (gaps become fords), `"isles": [[x, y, r]]`,
+  `"keepSea": true` (do not carve land paths to key points: islands need a transport). `MapGen.patch` fill
+  `"shallow"`.
+- Reefs: `"reefs": [[x, y, r]]` put aurite on water or shallows, `D.REEF.rich` times a land field, resting and
+  regrowing by `D.REEF.rest` / `grow`. Harvesters look for ore by their own movement class (`find_ore`).
+- Sea structures: `d.sea` buildings go on wet tiles only (anywhere seen, as shore buildings), drawn at `D.SEA_Y`;
+  land buildings refuse shallows; a terrain change that dries a sea structure's tile destroys it.
+- Transports: `d.hold` (room), `Sim.bulk(u)` (infantry 1, others 4, `d.bulk` overrides; 0 = cannot board). Ent fields
+  `pax` (ids aboard), `abd` (the transport), `board`, `unl`. `board_order`, `unload_order`, `drop_pax` (ground within
+  `D.DROP_R`), `_spill` (a transport lost at sea or in the air takes everyone with it; in the shallows or on land they
+  get out). Passengers are hidden with `intun = 1e9` and `under`. Touch: with units picked, tap your transport to board
+  (with only transports picked, tap a unit to fetch it); UNLOAD then a tap sets them down (`unload_aim`). A land move
+  that can't get there toasts "No way across".
+- Bombers (`d.bomber`): `bomber_tick` flies through the target, drops, flies on `D.BOMB_RUN` tiles and comes round.
+  Fighters (`d.aaOnly`): `can_hit` aircraft only, guarding out to `D.GUARD_R`.
+- Radar: boats and deep hulls are long hull icons.
+- Lab: `Campaign.labs().sea`; `naval_tests()` (`AF_ONLY=naval`) uses test-only types (`t_barge`, `t_deep`, `t_bomber`,
+  `t_fighter`, `t_rig`) removed afterwards; `AF_MODE=sea AF_SHOT=dir` shoots the bay, wading, boarding, UNLOAD and the
+  landing (a Hydrofoil made a transport for the shot).
+- Phase 2, the Pact's navy (`AF_MODE=seapact`, `_naval_pact` in the tests): the Slipway's upgrade is the Drydock
+  (`count("drydock")` counts aged Slipways, like "bloom" for Gardens); Dreadnought (deep hull, flak tubs as a `w2` with
+  `"air": true`), Flak Barge, Landing Barge (hold 8), Dredger (a boat harvester: unloads at the nearest shore building,
+  `d.shore`, from the water), Mudskipper (hover with `d.swim` speed on open water), Hauler Zeppelin (hold 10), Ember
+  Zeppelin as a bomber with `d.carpet` extra bombs (`drop_bomb`, `D.CARPET_GAP`). Sea Fort and Pontoon Bridge are sea
+  structures from the Yard; a bridge (`d.bridge`) marks `Sim.brg`, which `walk()` treats as land and boats can't pass;
+  when it goes (`_drop_bridge`) anything left on it over open water sinks. Sea structures have no concrete slab.
+- Water look: the shader's `deep` runs from 0.06 to 0.34 of depth, so shallows read light and open water dark.
+- Phase 3, the Vanguard (`AF_MODE=seavan`, `_naval_vanguard`): the Sea Pad (`seapad`, a sea `pad`) and the Offshore
+  Drill Rig (`rig`, a sea `pump` on a reef) go on water inside Signal (`can_place`: sea structures follow the
+  "signal" place rule). Aegis Cruiser (deep hull, rail, Aegis shield, point lasers as an `"air"` w2) and Manta
+  Hover-Lander (hold 5) are made at the Sea Pad and flown in onto it (`roll_out` sets deep hulls on deep water). Lance
+  Interceptor (`aaOnly`), Talon Strike Bomber (`d.stealth`: cloaked until it drops, visible that many seconds after;
+  `d.strike`: structures and ships only), Kite Transport (`kite`, hold 6, the dropship's model). Every land unit,
+  the Walker too, wades shallows.
+- Phase 4, the Choir (`AF_MODE=seachoir`, `_naval_choir`): the Reef Garden (`reefg`, a sea Garden on a reef: pays,
+  Pods, Hum over the water) grows the Leviathan (deep hull, hold 8, crystal spit at aircraft as an `"air"` w2).
+  Hollow Thralls are Drowned Thralls (`mob` 2 with `swim`, `d.seafloor`): on open water they walk the sea floor,
+  `under` (hidden, drawn sunk) until 1.5 s after they fire; a ship within 3.5 tiles finds them (`upd_sense`, sonar).
+  `plan_tunnel` also takes a tunnel when there is no way on foot (water), so Burrows link islands. Shrike Flock
+  (`aaOnly`, pack 3) and Bloat (air `suicide` with `shards`: bursts into a crystal field) grow at a Bloom Garden.
+  Stealth bombers show as ghosts to their owner like cloaked units.
+- Phase 5, the AI on the sea and in the air (`sim.gd`, "naval and air AI"): on only in skirmish and in a mission with
+  `aiSea: true` (`sea_ai(M)`), so campaign missions play as before until phase 7 retunes them. `ai_sea(id)` reads the
+  map once a minute: `island` (the AI's Yard is not on the ground that floods from the enemy goal, `comp`), `sea`
+  0..1 (water on the line between the bases, reefs) and `reefs`. `ai_sea_build` adds anti-air once it saw enemy
+  aircraft (`tm.air_seen`), the faction's `yard` on a wet map (Vanguard walks a Signal Mast to the shore first) and
+  its `ai_reef_b` (rig, Reef Garden) on a reef; `ai_sea_veh` picks transports (`ai_lift`) for island fights, the
+  Pact's Dredger (`ai_reef_u`) and warships (`ai_fleet`) by how wet the map is (more after a ship was lost to a
+  cloaked or sea-floor attacker, `tm.stealth_hit`); `ai_sea_air` picks fighters (`ai_ftr`) after seeing aircraft,
+  bombers (`ai_bomb`) and an air transport. `ai_sea_think` guards the base with fighters, raids harvesters, power
+  and production with bombers (`_ai_raid_target`, fighters escort; every 150 s, 90 s on Hard), runs the fleet
+  (`_ai_fleet_tick`: Hard keeps three home, groups of three sail on the nearest enemy in reach of the water) and
+  lands armies (`_ai_landing`: board, `_ai_sail` to the reachable beach with the fewest seen guns, unload, attack).
+  Easy and Recruit (`ai_soft()`) never land or raid. Transports, bombers, fighters and ships stay out of the waves
+  (`ai_special`); on an island map the waves are only aircraft, hovercraft and units already ashore. Tests:
+  `_naval_ai` (island lab `_isle_mission`); AI duels on it: `AF_ONLY=duel AF_MAP=isle`.
+- Phase 6, skirmish maps (`sim.gd`): the setup screen's Battlefield row (`main.sk_map`, `opt.map`) picks one of
+  `Sim.SKIRMISH_MAPS` or Random (`Sim.smap` holds the one in play; `MAP_INFO` names it). "crossing" is the river map
+  (`gen_map`), now with its fords as shallows and a reef either side of the middle ford; the others are `SEA_MAPS`
+  specs for MapGen given for the player's half (`sea_map()` adds the mirror images) and `gen_sea_map()` copies that
+  half onto the enemy's, middle line included, then lays a causeway base to base if a walkable map has no land
+  route. Twin Coasts (lake chain down the middle, open flanks), Archipelago (`keepSea`, an island each), Delta
+  (shallow channels and islands, a plateau by each base), Highland Lakes (lakes and two plateaus each). `SEA_HINT`
+  tells the AI how much each map is about the sea. Ore under rock is cleared with `== D.ROCK` (water sorts after
+  rock: `>=` would wipe the reefs). Text view: `AF_ONLY=maps`; screenshots: `AF_MODE=seamaps`; duels on a map:
+  `AF_ONLY=duel AF_MAP=twin`.
+- Phase 7, campaign missions (`campaign.gd`, `sim.gd` mission setup): nine episodes now use the sea and the sky
+  (I-1, I-3, I-7, II-1, II-4, II-7, III-3, III-6, III-8). Mission keys: `"pboard"` starts the player's infantry
+  aboard transports (`board_start`, boats placed on water via `_sea_slot`); `"bridges": [{"at","team"?,"tag"?}]`
+  lays Pontoon Bridges (`lay_bridge`, after `board_start`); posts flagged `"sea"` sit on water and skip the key
+  carve, `"lift"` posts skip the carve too (I-7's plateau is reachable only by air). `squad` puts boats on water;
+  the reach/enter "who" accepts `"ground"`, and units aboard a transport never count for reach or enter. MapGen's
+  start clear turns water within 7 tiles of p0 into grass: keep boat spawns further out. New field manual CARDS
+  for every sea and air unit (`tutorial_data.gd`). Screenshots: `AF_MODE=seamissions`; test: `_naval_missions`.
+- Phase 8, look, sound and balance: boats leave foam wakes (`view3d._wake`, particle "foam" stretched along the
+  heading; spray off fast hulls); a ship destroyed on water lists and goes under (`_anim_sink`, its model kept
+  `SINK_T` after death) and `Sim.splash()` throws up white water and a foam ring (also shells and bombs that land in
+  the sea, instead of a scorch). Reefs glow amber through the water: the water shader reads `reef_tex` (one texel a
+  tile, refreshed with the ore in `upd_reefs`). Bombers whistle (`sfx/whistle`), boats sound a horn when ready
+  (`sfx/horn`, `splash`; `tools/synth.py`). New announcer keys `naval_ready`, `air_ready`, `transport_attack`
+  (rows in `tools/voice_lines.tsv`, rendered with `tools/voice.py --only ...`). Balance: the Vanguard AI plans the
+  next Deep Drill or Offshore Rig while a field still holds `D.AI_PUMP_LOW` (`_pump_lasts`), `ai_ore` only aims at
+  land fields joined to its base (`_land_from`), and it walks a Mast out to a reef for a rig; the Reef Garden's
+  rate is 18 like a Garden's (reefs are already richer). Screenshots: `AF_MODE=seafx`. Duels on every sea map
+  (both seats) after this: Ashen vs Vanguard 7:3 (Vanguard won 3 of 5 from the second seat), and the Choir wins
+  every pairing on every map, as it already did on the dry map before the naval work: a faction balance question.
+
+## Campaigns on high ground, sea and air (Guillaume 2026-11-29: "adjust the campaigns to take advantage of the 3d terrain and the new naval/air capabilities")
+
+- Plan (approved, 5 phases: groundwork, then Campaign I, II, III, then balance): Claude Doc
+  https://claude.ai/artifact/CFvqeT7sGrFttX6R3y3qSA. Every episode keeps its story, lines and goal order; maps, enemy
+  setups and unlocks are redesigned so cliffs, the sea and the sky decide how it is won.
+- `"aiSea"` per mission: false (default), `"air"` (fighters, bombers and raids only: no yards, reef structures, fleet
+  or landings) or true / `"full"` (`sea_ai`, `sea_full`). In a campaign episode (a mission with `"ep"`) the enemy lands
+  troops only when the player picked Hard (`ai_lands`); skirmish and the test labs keep landing on Normal. Easy
+  (`ai_soft`) never raids or lands, as before.
+- Scripted air raids: a spawn group with `"go": "raid"` attacks what the AI's bombers would (`_ai_raid_target`,
+  harvesters, then power and production, the least guarded first), scouted (no sight needed).
+- Conditions: `{"lvl": "hard" | [levels]}` (the difficulty picked on the briefing) and `{"watched": tag, "r"?}` (an
+  awake enemy with that tag sees a player unit by the height rule: `Sim.sees(e, u, r)`), for rim watch posts that
+  raise the alarm.
+- New story lines for an episode go in a segment at the END of the episode in `story/c<n>.md` (after **Scenes**, e.g.
+  `**Field** (radio during play)`), so no existing key shifts (the 3D story scenes use them); render only those with
+  `story_av.py voice --model <dir> --only I-3 --missing`.
+- `route_tests` (`AF_ONLY=routes`, also in the full run) checks every goal of every episode can be reached (on foot
+  with regions open, by water when the player has boats or hovercraft, by air with Kites, Haulers or lift posts, by
+  tunnel for the Choir) and prints the ground level of each target; `campaign_rule_tests` checks the tools above.
+- Phase 2, Campaign I: I-1 guns on the cliff edge, I-2 far islands cut off (Sea Pad, Mantas, Rig unlocked at the
+  middle islands; Mudskipper raid), I-3 Kettleford on a terrace (ramps at the ford and the bridgehead) with Gyro
+  Hammers, I-4 two climbable tables with rich fields and Gyro/Zeppelin raids (Lance unlocked), I-5 rim watch posts
+  (`watched` alarm), I-6 the spires on hills and artillery on the north ridge (Talon unlocked), I-7 guns on the
+  fortress rim and flak on the lift plateau, I-8 a wider Cinder River with an Ironclad and a Dreadnought, terrace
+  artillery and `aiSea: "full"` (Aegis unlocked). Their new radio lines are the `**Field**` segments of
+  `story/c1.md`. `iron_terrain_tests` checks them. `AF_MODE=levels AF_EPS=I-1,I-2` shoots only those episodes.
+- Phase 3, Campaign II: II-1 the Rise (level 1, hold it), II-2 the church on a hill and a Hydrofoil patrolling
+  the river, II-3 an ambush ridge, II-4 cliff ledges with rangers over the road, II-5 the wall on a step over the pass
+  (Mast and Gyro unlocked, Skyhawk raids on Normal/Hard), II-6 the Comms Array on an isle in a lake (Pact sea tech,
+  `aiSea: "full"`, Hydrofoils hit the comms), II-7 a plateau over the Saint's road (Sea Fort, Pontoon, Dreadnought),
+  II-8 two steps up to the Redrock rim (`aiSea: "air"`, Talon raids). `ashen_terrain_tests` checks them.
+  Note: `levels` ADD up, so two overlapping rects of z 1 make level 2.
+- Phase 4, Campaign III: III-1 rim guards and an enemy Spotter Drone patrol over the crater, III-2 a raised field
+  (one ramp), river reefs and a Pact Dredger, III-3 the gun wall on a step and Kettleford a step higher, III-4 a
+  quarry pit (a level of z -1 inside a z 1 rect) with a Gyro patrol, III-5 Shrike and Bloat unlocked, Skyhawk raids
+  on Normal/Hard, III-6 the tower on a rise, `aiSea: "full"`, a Hydrofoil hunts the first Reef Garden (`go: "reef"`),
+  III-7 the two Glass Flats tables of I-4, Talon raids, Zeppelin with Vey, III-8 the fortress two steps up the
+  headland with Aegis Cruisers and Mantas in the harbour. `choir_terrain_tests` checks them.
+- Phase 5, balance: `ai_raids()` keeps AI bomber raids off when the player picks Easy in a campaign (a mission's
+  own `diff` only shifts one step, so a "hard" episode on Easy used to still raid). `AF_ONLY=normal AF_LVL=easy,normal,hard`
+  runs the idle check on each level and lists the enemy sea and air units met in the first 4 minutes. Field manual
+  card `home`s follow the unlock schedule (Sea Pad/Rig I-2, Lance I-4, Talon I-6, Aegis I-8, Mast/Gyro II-5,
+  Slipway/Dredger/Mudskipper II-6, Sea Fort/Pontoon/Dreadnought II-7, Zeppelins II-8, Shrike/Bloat III-5).
+
+### Choir balance pass (2026-11-30)
+The Choir won every AI duel, on every map and from both seats, before and after the naval work. The cause is its colony
+snowball: each Garden budded free Spires and Burrows, sent Seeds that rooted free Gardens, and idle units "fed" aurite
+home, so by minute 5 an AI Choir had about 10 Gardens and 9 Spires. Tuned (all in `data.gd` unless noted):
+`COLONY` bud 45→90 s and 1 bud per Garden (was 2), Seed every 150 s and 1 on the map (was 80 s, 2), feed 0.6→0.35/s;
+Garden rate 18→14 (Reef Garden 14, Bloom 23→19, Cathedral 28→23); `upd_garden` floor 0.4→0.3 of full rate on a thin
+field; the AI plants up to min(6, 2 + t/150) Gardens counting Reef Gardens (was min(7, 2 + t/110)) and builds a second
+Reef Garden only for pump factions; Shard Spire 24→20 damage; Knot 700→600 HP. Duels after (normal, 30 games, every
+map, both seats): Choir–Ashen 6:4, Choir–Vanguard 8:2, Ashen–Vanguard 7:3, so the Vanguard is now the weakest.
+Fight lab: `AF_ONLY=armies AF_A AF_B AF_V AF_N [AF_HUM=1] [AF_SKIP=type,..]` (equal-value armies of each AI mix).
+Note the duel's first seat is handicapped: team 0 can only build where it sees (`can_place`), so compare both seats.

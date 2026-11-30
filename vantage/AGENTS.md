@@ -367,8 +367,13 @@ Icons: `python3 tools/icon.py` (Pillow) writes `icon.png`, `icons/` and `store/i
   reads the grid's own heights) and carries how deep in shadow it lies (`Models.sun_shade`, UV2.x), which the ground
   shader blends across each cell (`shade_k`): soft shadows under cliffs, canyon walls, rims and mesas. Guillaume tried
   crisp per-pixel edges (2026-11-25: "more defined") and went back: "go back to soft shadows". The land never rises past `LAND_TOP`, so vertices near the plain
-  skip the test (that keeps chunk builds cheap). Props' contact discs (`ao_blobs`) stretch away from the sun as far as
-  the prop is tall (`CAST`). Moving things keep their silhouette shadows, now flattened onto the real ground under the
+  skip the test (that keeps chunk builds cheap). The scenery (everything a chunk builds on its land, outside the city) casts
+  its real outline, not an oval (Guillaume, 2026-11-29: "why blobs?", then picked "Real shapes, longer"):
+  `Models.scenery_cast` slides each vertex along the sun, `SCEN_LEAN` times further than the sun alone, onto the
+  ground; `Game.update_chunks` hangs it under the chunk in the shadow mask (`cast`, white) with the scenery itself
+  drawn black there (`cast_block`, ground surface skipped), so a shadow never darkens what casts it. The old
+  contact ovals (`ao_blobs`) now only serve deck guns (`Models.contact`). `tools/shadow_shots.gd` shoots four worlds
+  for before/after sheets. Moving things keep their silhouette shadows, now flattened onto the real ground under the
   sun's ray (`Game.land_shadow_y`, looked up every few frames on a remembered 1 m grid), so a shadow in a canyon lands
   on its floor. Tested in `relief_test.gd`.
 - The city is a calm backdrop (Guillaume, 2026-11-24: "too messy... not very easy to see the enemies"): every

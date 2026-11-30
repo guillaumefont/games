@@ -4,6 +4,7 @@ extends Node
 const T := 32
 const Cutscenes := preload("res://scripts/cutscenes.gd")  # no class_name: an installed shell would not know a new global class
 const CutscenePlayer := preload("res://scripts/cutscene.gd")
+const Broadcast := preload("res://scripts/broadcast.gd")   # news broadcasts and briefings (story overhaul phase 4)
 const Tutor := preload("res://scripts/tutorial.gd")   # in-campaign tutorial: unit cards, lessons, drills
 const Squads := preload("res://scripts/squads.gd")  # squads on the bottom strip
 const GFX := preload("res://scripts/gfx.gd")    # graphics level: Low, Medium, High
@@ -20,19 +21,22 @@ var amove := false
 var sw_aim := false
 var rally_aim := false  # RALLY on a structure's ring: the next tap on the map is its rally point
 var jump_aim := false   # JUMP pressed: the next tap is where the Jump Troopers land
+var unload_aim := false # UNLOAD pressed: the next tap is where the picked transports set everyone down
 var diff := "normal"
 var sk_fac := "vanguard"
 var sk_enemy := "random"
+var sk_map := "crossing"   # skirmish map (Sim.SKIRMISH_MAPS or "random")
 var last_opt := {"fac": "vanguard"}
 var cur_tab := "inf"   # sub-tab of a producer that makes several kinds (Landing Zone, Garden)
 var ctx_key := ""      # what the side panel shows now: "yard", "b<id>" (a building), "u" (units), "e<id>" (enemy)
 var producers: Array = []   # building types with a top-bar chip this match, the Yard ("hq") first
 var peek := false      # the panel is open only because the selection needs it (it was hidden)
 var brief_i := 0
-var camp_id := "ashen"
+var camp_id := "vanguard"
 var icons_for := ""
 var headless := false
 var cut: CutscenePlayer
+var bc: Broadcast
 var tut: Tutor
 ## One finger on open ground drags the map (Guillaume's pick, 2026-11-14). A drag that starts on one of your units is
 ## a swipe: every unit the finger passes over is picked (`paint`, Guillaume 2026-11-28: picking part of the army was
@@ -70,8 +74,10 @@ func _ready() -> void:
 	var layer := CanvasLayer.new(); add_child(layer)
 	U = UI.new(); U.main = self; layer.add_child(U); U.build()
 	A = GameAudio.new(); add_child(A)
+	U.on_voice = A.story_line
 	A.voice_on = _load_prefs().get("voice", true); U.btn.voice.text = voice_label()
 	cut = CutscenePlayer.new(); cut.main = self; layer.add_child(cut); cut.build(U, V)
+	bc = Broadcast.new(); bc.main = self; layer.add_child(bc); bc.build(U)
 	tut = Tutor.new(); tut.main = self; add_child(tut); tut.build()
 	U.btn.gfx.text = gfx_label()
 	U.set_panel(_load_prefs().get("panel", true))
@@ -154,7 +160,10 @@ func _save_prefs(p: Dictionary) -> void:
 
 ## The kinds of producer this faction has: the Yard, then each building that trains units (Barracks, Landing Zone,
 ## Workshop, Slipway, Garden...), in the order of the old INF / VEH / AIR tabs.
+var _prod_tech := -2   # the mission tech list's size when the producer shortcuts were last worked out
+
 func _setup_producers() -> void:
+	_prod_tech = _tech_size()
 	producers = ["hq"]
 	for cat in ["inf", "veh", "air"]:
 		for t in D.CATS[cat]:
@@ -171,8 +180,14 @@ func prod_cats(bt: String) -> Array:
 			if S.avail(0, t) and S.unit_from(0, t) == bt: out.append(cat); break
 	return out
 
+## The mission's tech list size (-1 when everything is allowed): a mission that unlocks tech as it goes (I-1 Landfall gives
+## Barracks and the Landing Zone's units after the bunker falls) needs the producer shortcuts worked out again.
+func _tech_size() -> int:
+	return S.mission.tech.size() if S.mission and S.mission.tech != null else -1
+
 ## The top-bar chips: one per kind of producer you own (the Yard while it stands or anything is being built).
 func _prod_chips(tm: Dictionary) -> void:
+	if _tech_size() != _prod_tech: _setup_producers()   # tech unlocked mid-mission: new kinds of producer (2026-11-29 bug)
 	var sb: Ent = S.sel[0] if (S.sel.size() == 1 and S.sel[0].kind == "b" and S.sel[0].team == 0) else null
 	for bt in U.prod_chips:
 		var pc = U.prod_chips[bt]
@@ -258,33 +273,24 @@ func squad_tap(n: int) -> void:
 	if n > 0: tut.ev("group_recall", n - 1)
 	elif n == 0: tut.ev("all_army")
 
-## Radar: a squad badge was tapped. While the selection is made of whole squads (picked on the radar or the strip),
-## the tap adds that squad, or drops it if it is already in; otherwise the squad alone is selected. Squads picked
-## together this way keep their numbers when they get an order (`_squad_order` skips "multi").
+## Radar: the squad badge under a screen point, or 0. An enemy icon right under the finger wins (badges sit where the
+## fighting is), so it can still be attacked.
+func _badge_under(p: Vector2, hit: Ent) -> int:
+	if V.radar_k() < 0.5: return 0
+	var n := rd.badge_at(p)
+	if n > 0 and hit != null and hit.team != 0:
+		var q := V.w2s(hit.x, hit.y, S.h_at(hit.x, hit.y))
+		if Vector2(q.x, q.y).distance_to(p) < 10: return 0
+	return n
+
+## Radar: a squad badge was tapped. Like tapping one of your units, it picks that squad alone (Guillaume 2026-11-30:
+## radar and map controls should behave the same). To pick several squads, swipe across their badges or icons.
 func radar_badge(n: int) -> void:
 	var mem := sq.members(S, n).filter(func(e): return e.intun <= 0)
 	if mem.is_empty(): return
-	var cur: Array = S.sel.filter(func(e): return e.kind == "u") if sel_src in ["sq", "multi"] else []
-	if cur.size() and mem.all(func(e): return e.sel): cur = cur.filter(func(e): return not mem.has(e))
-	else:
-		for e in mem:
-			if not cur.has(e): cur.append(e)
-	S.set_sel(cur)
-	sel_src = "sq" if sq.matching(S, cur) > 0 else ("multi" if cur.size() else ""); sel_set = cur.duplicate()
-	sfx("click"); buzz(8); _squad_chips(); update_cmd()
-
-## Radar: a squad badge dragged and let go: that squad alone gets the order there; the selection is left as it was.
-func radar_send(n: int, p: Vector2) -> void:
-	var mem := sq.members(S, n).filter(func(e): return e.intun <= 0)
-	if mem.is_empty() or not _in_view(p): return
-	var w := V.s2w(p.x, p.y)
-	var hit := pick(p.x, p.y, w.x, w.y)
-	if hit != null and hit.team == 0: hit = null
-	var keep_src := sel_src; var keep_set := sel_set; var keep := S.sel.duplicate()
-	sel_src = "multi"   # the squad keeps its number and nobody else's changes
-	command(hit, w.x, w.y, mem)
-	sel_src = keep_src; sel_set = keep_set
-	if S.sel != keep: S.set_sel(keep.filter(func(e): return e.alive))
+	S.set_sel(mem)
+	sel_src = "sq"; sel_set = mem.duplicate()
+	sfx("click"); buzz(8); _squad_chips(); update_cmd(); tut.ev("select", mem)
 
 ## The selection is a squad and fresh units wait: JOIN sends them to it.
 func join_btn() -> void:
@@ -309,7 +315,7 @@ func type_btn(t: String) -> void:
 
 ## Units of a selection that just got an order become (or stay) a squad.
 func _squad_order(units: Array) -> void:
-	if sel_src == "all" or sel_src == "multi": return   # squads picked together on the radar keep their numbers
+	if sel_src == "all": return
 	var before := sq.matching(S, units)
 	var n := sq.formed(S, units)
 	if n == -1:
@@ -325,8 +331,7 @@ func _squad_chips() -> void:
 		var b = U.btn["sq%d" % n]
 		var st := sq.status(S, n) if sq.find(n) != null else {}
 		b.visible = not st.is_empty()
-		var all_in := sel_src == "multi" and not st.is_empty() and sq.members(S, n).all(func(e): return e.sel)
-		b.set_state(st, lit == n or all_in)
+		b.set_state(st, lit == n)
 	var all := S.ents.filter(func(e): return Squads.eligible(e) and not e.d.eng)
 	U.btn.sq_all.visible = all.size() > 0
 	U.btn.sq_all.set_state({"n": all.size()}, sel_src == "all" and S.sel.size() == all.size())
@@ -360,19 +365,27 @@ func _panel_alert() -> void:
 		if U.btn.panel.text != t: U.btn.panel.text = t; U.restyle(U.btn.panel)
 
 # ---------------- host interface for the simulation ----------------
+## A cutscene or broadcast footage runs on a cine sim: no HUD in it, so no toasts, radio, announcer or alert chimes
+## (Guillaume 2026-11-30: no "units under attack" during the war scenes).
+func _hud_quiet() -> bool:
+	return S != null and S.cine
+
 func toast(msg: String, kind := "") -> void:
+	if _hud_quiet(): return
 	U.toast(msg, kind)
 
-func radio(who: String, line: String, warn := false) -> void:
-	U.radio(who, line, warn)
+func radio(who: String, line: String, warn := false, voice := "") -> void:
+	if _hud_quiet(): return
+	U.radio(who, line, warn, voice)
 
 ## The announcer (scripts/voice.gd): a spoken line for an event of the player's side. x, y: where it happens.
 func say(key: String, x = null, y = null) -> void:
-	if S == null or headless: return
+	if S == null or headless or _hud_quiet(): return
 	A.say(key, Vector2(x, y) if x != null else null)
 
 func sfx(n: String, x = null, y = null) -> void:
 	if S == null or paused and n != "click": return
+	if _hud_quiet() and n in ["alert", "ready", "siren", "place"]: return
 	var big := n == "bigboom" or n == "siren" or n == "alert" or n == "ready"
 	var pan := 0.0; var vol := 1.0
 	if x != null:
@@ -396,6 +409,49 @@ func on_sel_changed() -> void:
 func on_vision() -> void:
 	V.upd_fog()
 
+## An act break saved the battle (Sim.save_checkpoint).
+func on_checkpoint(act_name: String) -> void:
+	toast("Checkpoint: " + act_name, "gold")
+
+## Defeat screen: back to the last act break instead of the mission start.
+func retry_checkpoint() -> void:
+	if not S.restore_checkpoint(): return
+	U.show_overlay("")
+	placing = null; amove = false; sw_aim = false; jump_aim = false; unload_aim = false; gest = null; ptrs.clear()
+	sq.reset(); sel_src = ""; sel_set = []
+	V.build_world(); S.update_vision()
+	var hq = S.find_hq(0)
+	var h = S._hero_alive(0)
+	var c = hq if hq != null else h
+	if c != null: V.center_on(c.x, c.y)
+	_setup_producers(); ctx_key = ""; refresh_panel(true); update_cmd(); end_placing()
+	paused = false; A.set_paused(false); A.music_start()
+	toast("Back to the checkpoint: " + str(S.checkpoint.get("@act", "")), "gold")
+
+## A mission trigger asks for a scene mid-mission ({"scene": id}). A "live" scene plays over the battle: the sim
+## holds its AI, triggers and goals (S.hold), the player watches, then the camera and the HUD come back.
+func play_scene(id: String) -> void:
+	if headless or not Cutscenes.has(id) or cut.active or bc.active: return
+	var sc := Cutscenes.scene(id)
+	if not sc.get("live", false): return
+	var back := [V.cam_x, V.cam_y, V.cam_z]
+	placing = null; amove = false; sw_aim = false; jump_aim = false; unload_aim = false; gest = null; ptrs.clear()
+	U.hud.visible = false; U.panel.visible = false
+	S.hold = true
+	cut.start(sc, Cutscenes.setup(S, sc), func():
+		S.hold = false
+		V.cam_x = back[0]; V.cam_y = back[1]; V.cam_z = back[2]; V.clamp_cam()
+		U.hud.visible = true; U.panel.visible = true; V.panel_px = U.panel_px()
+		ctx_key = ""; refresh_panel(true))
+
+## A region opened (Sim.unlock_region): the fog lifts there at once.
+func on_region(_id: String) -> void:
+	V.upd_fog(); V.clamp_cam()
+
+## The ground changed (Sim.change_terrain): redraw it.
+func on_terrain() -> void:
+	V.rebuild_terrain(); V.upd_fog()
+
 func add_scorch(x: float, y: float, r: float) -> void:
 	V.add_scorch(x, y, r)
 
@@ -418,6 +474,8 @@ func end_game(win: bool) -> void:
 	U.btn.next.text = ("BEGIN " + D.camp(sequel).name.to_upper()) if (last and sequel != "") else "NEXT MISSION"
 	if last and win and sequel != "": toast("Campaign complete. %s is unlocked" % D.camp(sequel).name, "gold")
 	U.btn.again.text = ("REPLAY" if win else "RETRY") if M else "PLAY AGAIN"
+	U.btn.ckpt.visible = M != null and not win and S.has_checkpoint()
+	if U.btn.ckpt.visible: U.btn.again.text = "FROM START"
 	A.music_stop()
 	U.set_end_stats([["Time", D.fmt(S.time)], ["Aurite mined", Sim._thousands(S.stats.mined)], ["Units trained", S.stats.built], ["Enemies destroyed", S.stats.killed], ["Losses", S.stats.lost]])
 	get_tree().create_timer(1.2).timeout.connect(func(): U.show_overlay("end"))
@@ -451,6 +509,7 @@ func camp_open(id: String) -> bool:
 	for i in range(1, D.CAMPAIGNS.size()):
 		if D.CAMPAIGNS[i].id == id:
 			if D.CAMPAIGNS[i].get("free", false): return true   # a side story: open from the start
+			if camp_prog(id) > 0: return true   # already played (saves from before the story order changed)
 			var prev: Dictionary = D.CAMPAIGNS[i - 1]
 			return camp_open(prev.id) and camp_prog(prev.id) >= prev.missions.size()
 	return true
@@ -487,7 +546,7 @@ func set_app_icon(st: int) -> void:
 ## cracked once campaign II reaches mission 5, pulpy before.
 func menu_stage() -> int:
 	if camp_open("choir"): return 2
-	return 1 if camp_prog("vanguard") >= Campaign.CRACK else 0
+	return 1 if camp_prog("vanguard") >= Campaign.CRACK or camp_prog("ashen") > 0 else 0
 
 func show_start() -> void:
 	tut.stop()
@@ -499,6 +558,7 @@ func show_start() -> void:
 	for C in D.CAMPAIGNS:
 		if camp_open(C.id): cur = C
 		if camp_open(C.id) and camp_prog(C.id) < C.missions.size(): cur = C; break
+	camp_id = cur.id   # the Campaign tile opens the campaign list on the one the player is in
 	var dn := mini(camp_prog(cur.id), cur.missions.size())
 	var nxt: String = ("Next: " + cur.missions[dn].title) if dn < cur.missions.size() else "All won: replay any mission"
 	U.set_camp_tile(nxt, "%s · %s  ·  %d of %d secured" % [cur.num, cur.name, dn, cur.missions.size()])
@@ -543,7 +603,135 @@ func begin_mission() -> void:
 	var op := Cutscenes.opening_of(camp_id)
 	if brief_i == 0 and Cutscenes.has(op) and not cine_seen(op): reel.append(op)
 	if Cutscenes.has(Cutscenes.intro_of(camp_id, brief_i)): reel.append(Cutscenes.intro_of(camp_id, brief_i))
+	var ep: String = opt.mission.get("ep", "")
+	if ep != "" and bc.has_ep(ep) and not headless:
+		# the campaign's opening, then the episode's news and briefing, then the mission's own intro
+		var first: Array = reel.slice(0, 1) if reel.size() and reel[0] == op else []
+		var rest: Array = reel.slice(first.size())
+		play_reel(first, func():
+			U.show_overlay(""); U.hud.visible = false; U.panel.visible = false
+			stage_footage(ep)
+			bc.play(ep, func():
+				end_footage()
+				U.hud.visible = true
+				play_reel(rest, func(): play(opt))))
+		return
 	play_reel(reel, func(): play(opt))
+
+# ---------------- broadcast footage ----------------
+## The news's battlefield shots (3D story scenes): a fight staged on the episode's own map, filmed by the game's view
+## while the broadcast shows it through its screen. Empty when nothing is staged.
+var footage := {}
+
+func ep_mission(ep: String) -> Dictionary:
+	for c in D.CAMPAIGNS:
+		for m in c.missions:
+			if m.get("ep", "") == ep: return m
+	return {}
+
+func stage_footage(ep: String) -> void:
+	footage = {}
+	var M := ep_mission(ep)
+	if M.is_empty() or headless: return
+	placing = null; amove = false; gest = null; ptrs.clear()
+	S.new_game("normal", {"mission": M, "level": camp_level(), "cine": true, "bare": true})
+	V.build_world(); V.panel_px = 0.0
+	for R in S.regions.duplicate(): S.unlock_region(R.id)   # the whole ground shows, closed areas too
+	# where: halfway from the player's landing toward the enemy (or the middle of the map), on open ground
+	var a := Vector2(S.p0); var b: Vector2 = Vector2(S.e0) if S.e0 != null else Vector2(S.MW, S.MH) * 0.5
+	var dir := (b - a).normalized() if b.distance_to(a) > 1.0 else Vector2.RIGHT
+	var c := _open_tile(a.lerp(b, 0.5))
+	var sides := [_open_tile(Vector2(c) - dir * 6.0), _open_tile(Vector2(c) + dir * 6.0)]
+	var kinds := []
+	for t in 2:
+		var F: Dictionary = D.FACS.get(S.teams[t].fac, D.FACS.vanguard)
+		var inf: Array = F.get("ai_inf", ["rifle"]); var veh: Array = F.get("ai_veh", [])
+		kinds.append([[inf[0], 3], [inf[mini(1, inf.size() - 1)], 2]] + ([[veh[mini(1, veh.size() - 1)], 1]] if veh.size() else []))
+	footage = {"c": c, "sides": sides, "kinds": kinds, "t": 0.0, "eye": Vector2(c), "units": [[], []], "marks": _plan_marks(M)}
+	for t in 2: _footage_wave(t)
+	S.update_vision()
+	paused = false; A.set_paused(false)
+	V.set_cine_look(true)
+	footage_cam(0, 0.0, 1.0)
+
+func _open_tile(p: Vector2) -> Vector2i:
+	var q := Vector2i(clampi(int(p.x), 2, S.MW - 3), clampi(int(p.y), 2, S.MH - 3))
+	for r in 12:
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				var t := q + Vector2i(dx, dy)
+				if S.passable(0, t.x, t.y) and S.passable(0, t.x + 1, t.y) and S.passable(0, t.x, t.y + 1): return t
+	return q
+
+## A side's squad walks in from its edge of the fight and attacks across it.
+func _footage_wave(t: int) -> void:
+	var sd: Vector2i = footage.sides[t]
+	var us: Array = S.squad(t, footage.kinds[t], sd.x, sd.y)
+	footage.units[t].append_array(us)
+	var c: Vector2i = footage.c
+	S.group_move(us, c.x * T + 16, c.y * T + 16, "amove")
+
+func footage_tick(dt: float) -> void:
+	footage.t += dt
+	for t in 2:
+		footage.units[t] = footage.units[t].filter(func(e): return e.alive)
+		if footage.units[t].size() < 4 and fmod(footage.t, 3.0) < dt: _footage_wave(t)
+
+## Films the fight: each battlefield shot (i) from its own side, drifting slowly, on the middle of the fighting.
+func footage_cam(i: int, lt: float, dt: float) -> void:
+	if footage.is_empty(): return
+	var p := Vector2(); var n := 0
+	for t in 2:
+		for e in footage.units[t]:
+			if e.alive: p += Vector2(e.x, e.y) / T; n += 1
+	var at: Vector2 = p / n if n else Vector2(footage.c)
+	footage.eye = (footage.eye as Vector2).lerp(at, minf(1.0, dt * 1.5))
+	var dist := 6.5 + (i % 3) * 1.5 - lt * 0.15
+	V.cam_x = footage.eye.x * T + 16; V.cam_y = footage.eye.y * T + 16; V.cam_z = 19.0 / maxf(1.0, dist)
+	# look in toward the middle of the map, from a new angle each time, so open ground lies behind the fight
+	var out: Vector2 = footage.eye - Vector2(S.MW, S.MH) * 0.5
+	var base := rad_to_deg(atan2(out.x, out.y)) if out.length() > 3.0 else 35.0
+	V.cine = {"yaw": deg_to_rad(base + [0.0, -40.0, 40.0][i % 3] + lt * 3.0), "pitch": deg_to_rad(16.0 + (i % 2) * 6.0)}
+
+## What the briefing's tactical map shows: where we start, the enemy's posts, and the objectives in order.
+func _plan_marks(M: Dictionary) -> Dictionary:
+	var posts: Array = []
+	for pt in M.get("posts", []): posts.append({"at": pt.at, "tag": pt.get("tag", "")})
+	if S.e0 != null: posts.append({"at": [S.e0.x, S.e0.y], "tag": "base"})
+	var goals: Array = []
+	for g in M.get("goals", []):
+		var pts: Array = []
+		if g.get("at") != null: pts.append(Vector2(g.at[0], g.at[1]))
+		elif g.get("zones") != null and not g.zones.is_empty():
+			for z in g.zones: pts.append(Vector2(z[0], z[1]))
+		elif str(g.get("tag", "")) != "":
+			for pt in posts:
+				if pt.tag == g.tag: pts.append(Vector2(pt.at[0], pt.at[1]))
+		elif g.get("k", "") == "kill" and S.e0 != null: pts.append(Vector2(S.e0))
+		if pts.is_empty(): continue
+		var m := Vector2()
+		for q in pts: m += q
+		goals.append({"at": m / pts.size(), "pts": pts, "label": g.get("label", g.get("tag", ""))})
+	return {"p0": S.p0, "posts": posts, "goals": goals}
+
+## The tactical map: the whole ground from high above, turning a little.
+func map_cam(i: int, t: float, dt: float) -> void:
+	if footage.is_empty(): return
+	var mk: Dictionary = footage.marks
+	var lo := Vector2(mk.p0); var hi := Vector2(mk.p0)
+	for g in mk.goals:
+		for q in g.pts: lo = lo.min(q); hi = hi.max(q)
+	lo -= Vector2(5, 5); hi += Vector2(5, 7)
+	var mid := (lo + hi) * 0.5
+	var span := maxf(maxf(hi.x - lo.x, (hi.y - lo.y) * 1.78), 24.0)
+	var dist := span * 1.0 + 4.0 - t * 0.3
+	V.cam_x = mid.x * T + 16; V.cam_y = mid.y * T + 16; V.cam_z = 19.0 / maxf(1.0, dist)
+	V.cine = {"yaw": deg_to_rad(-6.0 + (i % 2) * 12.0 + t * 1.2), "pitch": deg_to_rad(64.0), "fit": true}
+
+func end_footage() -> void:
+	if footage.is_empty(): return
+	footage = {}
+	V.cine = null; V.set_cine_look(false)
 
 # ---------------- cutscenes ----------------
 func cine_seen(id: String) -> bool:
@@ -566,10 +754,12 @@ func start_cutscene(id: String, done: Callable) -> void:
 	_cine_mark(id)
 	var sc := Cutscenes.scene(id)
 	var M: Dictionary = D.camp(sc.camp).missions[sc.map]
-	placing = null; amove = false; sw_aim = false; jump_aim = false; gest = null; ptrs.clear()
+	A.mood = int(M.mood)   # the scene plays its campaign's music, not whatever the last mission played
+	placing = null; amove = false; sw_aim = false; jump_aim = false; unload_aim = false; gest = null; ptrs.clear()
 	U.show_overlay(""); U.hud.visible = false; U.panel.visible = false
 	S.new_game("normal", {"mission": M, "level": camp_level(), "cine": true, "bare": sc.get("bare", false)})
 	V.build_world(); V.panel_px = 0.0
+	for R in S.regions.duplicate(): S.unlock_region(R.id)   # a scene shows the whole ground: no darkened closed areas
 	S.update_vision()
 	paused = false; A.set_paused(false)
 	cut.start(sc, Cutscenes.setup(S, sc), func():
@@ -606,8 +796,9 @@ func play(opt: Dictionary) -> void:
 	A.set_paused(false)
 
 func new_game(d: String, opt: Dictionary) -> void:
-	placing = null; amove = false; sw_aim = false; jump_aim = false; gest = null; ptrs.clear()
+	placing = null; amove = false; sw_aim = false; jump_aim = false; unload_aim = false; gest = null; ptrs.clear()
 	sq.reset(); sel_src = ""; sel_set = []; sq_full_t = -99.0; obj_t = OBJ_SHOW; obj_gi = -1
+	U.radio_q.clear(); U.radio_t = 0.0   # no radio from the last battle
 	S.new_game(d, opt)
 	diff = S.diff
 	V.build_world()
@@ -842,6 +1033,8 @@ func hud_tick(dt: float) -> void:
 	if abs(tm.credits - shown_cr) < 1: shown_cr = tm.credits
 	U.credits_l.text = Sim._thousands(int(shown_cr))
 	U.power_l.text = "%d / %d" % [tm.pmade, tm.pused]
+	var sp := S.surplus(0)  # Ashen: spare power speeds production and turrets
+	if sp > 0.0: U.power_l.text += "  +%d%%" % int(round(sp * D.SURPLUS.prod * 100))
 	var lp := S.low_power(0)
 	U.power_bar.set_val(min(1.0, float(tm.pused) / tm.pmade if tm.pmade else 1.0), lp)
 	U.power_l.add_theme_color_override("font_color", UI.C_BAD if lp else UI.C_FG)
@@ -998,7 +1191,9 @@ func cmd_btn(k: String) -> void:
 			if b == null or b.kind != "b" or b.team != 0 or prod_cats(b.type).is_empty(): return
 			toggle_loop(b.type)
 		"jump":
-			jump_aim = not jump_aim; amove = false; sfx("click"); update_cmd()
+			jump_aim = not jump_aim; unload_aim = false; amove = false; sfx("click"); update_cmd()
+		"unload":
+			unload_aim = not unload_aim; jump_aim = false; amove = false; sfx("click"); update_cmd()
 		"rally":
 			rally_aim = not rally_aim; sfx("click"); update_cmd()
 		"strip":
@@ -1114,6 +1309,14 @@ func _unit_btns() -> void:
 		U.btn.jump.modulate.a = 1.0 if wait <= 0 else 0.55
 	if jump_aim and jumpers.is_empty(): jump_aim = false
 	U.set_on(U.btn.jump, jump_aim)
+	# transports with someone aboard: UNLOAD (tap it, then where to set them down)
+	var full := us.filter(func(u): return u.d.hold > 0 and u.pax.size() > 0)
+	U.btn.unload.visible = full.size() > 0
+	if full.size():
+		var cap := "UNLOAD %d" % full.reduce(func(a, u): return a + u.pax.size(), 0)
+		if U.btn.unload.cap != cap: U.btn.unload.cap = cap; U.btn.unload.queue_redraw()
+	if unload_aim and full.is_empty(): unload_aim = false
+	U.set_on(U.btn.unload, unload_aim)
 	var scr := us.filter(func(u): return u.d.get("scrap", false))
 	U.btn.strip.visible = scr.size() > 0
 	U.set_on(U.btn.strip, scr.size() > 0 and scr.all(func(u): return u.strip))
@@ -1128,7 +1331,8 @@ func sel_line(e: Ent, full := false) -> String:
 			var u := S.upg_def(e)
 			t = (("%d Pods · " % e.pods) if d.grow else "") + ("upgrading: " if e.upg >= 0 else "upgrade %d: " % u.cost) + u.say
 		else: t = "RALLY on its ring sets where units gather" if (d.get("door", false) or d.get("yard", false) or d.get("pad", false) or e.type == "mast") else ("park vehicles beside it" if e.type == "repair" else "")
-		if d.grow and S.upg_def(e).is_empty(): t = "%d Pods · sings to the field around it" % e.pods
+		if e.dorm: t = "DORMANT: too little living aurite near its Garden"
+		elif d.grow and S.upg_def(e).is_empty(): t = "%d Pods · sings to the field around it" % e.pods
 		elif d.thorn > 0: nm = "Thornglass"; t = "cuts infantry that touch it"
 		elif e.dark: t = "NO SIGNAL: build a Signal Mast near it"
 		elif e.dry: t = "field pumped dry: sell it and drill another"
@@ -1183,7 +1387,7 @@ func pick(sx: float, sy: float, wx: float, wy: float) -> Ent:
 	if bb: return bb
 	var tx := int(wx / T); var ty := int(wy / T)
 	if not Sim.inb(tx, ty): return null
-	var id: int = S.bmap[ty * 64 + tx]
+	var id: int = S.bmap[ty * D.MW + tx]
 	if id and S.by_id.has(id):
 		var b: Ent = S.by_id[id]
 		if b.alive and S.visible_to_player(b): return b
@@ -1199,17 +1403,19 @@ func tap(sx: float, sy: float, right: bool) -> void:
 			placing.tx = int(round(wx / T - d.w / 2.0)); placing.ty = int(round(wy / T - d.h / 2.0))
 		return
 	var hit := pick(sx, sy, wx, wy)
-	if V.radar_k() >= 0.5 and not right:
-		# a badge, unless the tap lands right on an enemy icon (badges sit where the fighting is)
-		var n := rd.badge_at(Vector2(sx, sy))
-		if n > 0 and hit != null and hit.team != 0:
-			var hp3 := V.w2s(hit.x, hit.y, S.h_at(hit.x, hit.y))
-			if Vector2(hp3.x, hp3.y).distance_to(Vector2(sx, sy)) < 10: n = 0
+	if not right:
+		var n := _badge_under(Vector2(sx, sy), hit)
 		if n > 0: radar_badge(n); return
 	if U.ring.docked != "" and not right:   # a tap outside a shortcut's menu closes it; on one of your structures it
 		U.ring.toggle_dock(U.ring.docked)   # goes on to select it (its own half ring opens), else it does nothing more
 		if hit == null or hit.team != 0 or hit.kind != "b": return
 	var sel_u: Array = S.sel.filter(func(e): return e.kind == "u")
+	if unload_aim and not right:
+		unload_aim = false
+		var nu := S.unload_order(sel_u.filter(func(u): return u.d.hold > 0), wx, wy)
+		if nu > 0: ring(wx, wy, Color("7fd68e")); sfx("ack"); buzz(12)
+		else: toast("Nowhere to land them there", "warn")
+		update_cmd(); return
 	if jump_aim and not right:
 		jump_aim = false
 		var n := 0
@@ -1238,6 +1444,7 @@ func tap(sx: float, sy: float, right: bool) -> void:
 			S.group_move(sel_u.filter(func(u): return u.d.armor != "inf"), hit.x, hit.y, "move"); ring(hit.x, hit.y, Color("7fd68e")); sfx("click"); return
 		if hit.kind == "b" and hit.hp < hit.max_hp and sel_u.any(func(u): return u.d.eng):
 			S.eng_order(sel_u.filter(func(u): return u.d.eng), hit); ring(hit.x, hit.y, Color("7fd68e")); sfx("click"); return
+		if hit.kind == "u" and hit.team == 0 and _board_tap(hit, sel_u): return
 		if hit.kind == "u":
 			var now := Time.get_ticks_msec()
 			if last_tap.id == hit.id and now - last_tap.t < 380:
@@ -1281,7 +1488,7 @@ func command(hit: Ent, wx: float, wy: float, units: Array, face = null, width :=
 		if hit.kind == "b" and engs.size(): S.eng_order(engs, hit); ring(hit.x, hit.y, Color("7fd68e")); sfx("click")
 		if others.size(): S.group_move(others, hit.x, hit.y, "move")
 		buzz(12); amove = false; update_cmd(); tut.ev("attack"); return
-	var ti := clampi(int(wy / T), 0, 63) * 64 + clampi(int(wx / T), 0, 63)
+	var ti := clampi(int(wy / T), 0, D.MH - 1) * D.MW + clampi(int(wx / T), 0, D.MW - 1)
 	if harvs.size() and S.ore[ti] > 0:
 		for h in harvs: h.pref = ti; h.hs = "find"
 		ring(wx, wy, Color("f0b93f"))
@@ -1289,7 +1496,42 @@ func command(hit: Ent, wx: float, wy: float, units: Array, face = null, width :=
 	if combat.size() or others.size():
 		S.group_move(combat + others, wx, wy, "amove" if (amove and combat.size()) else "move", face, width)
 		ring(wx, wy, Color("ff5a52") if amove else Color("7fd68e"))
+		_no_way_across(combat + others, wx, wy)
 	sfx("ack"); buzz(12); amove = false; update_cmd(); tut.ev("move")
+
+## Transports (naval and air plan): with units picked, a tap on one of your transports sends them aboard; with only
+## transports picked, a tap on one of your units fetches it. True when the tap was taken that way.
+func _board_tap(hit: Ent, sel_u: Array) -> bool:
+	if hit.d.hold > 0:
+		var riders := sel_u.filter(func(u): return u != hit and S.bulk(u) > 0)
+		if riders.is_empty(): return false
+		var n := S.board_order(riders, hit)
+		if n > 0:
+			ring(hit.x, hit.y, Color("7fd68e")); sfx("ack"); buzz(12); toast("%d boarding the %s" % [n, hit.d.name])
+		else: toast("No room aboard the " + hit.d.name, "warn")
+		update_cmd(); return true
+	var ts := sel_u.filter(func(u): return u.d.hold > 0)
+	if ts.is_empty() or ts.size() != sel_u.size() or S.bulk(hit) <= 0: return false
+	for t in ts:
+		if S.board_order([hit], t) > 0:
+			ring(hit.x, hit.y, Color("7fd68e")); sfx("ack"); buzz(12); toast(hit.d.name + " boarding the " + t.d.name)
+			update_cmd(); return true
+	toast("No room aboard", "warn"); update_cmd(); return true
+
+## A move order that land units cannot walk to (water in the way): say so, and point at a transport if there is one.
+func _no_way_across(units: Array, wx: float, wy: float) -> void:
+	var gx := clampi(int(wx / T), 0, D.MW - 1); var gy := clampi(int(wy / T), 0, D.MH - 1)
+	var gi := gy * D.MW + gx
+	var walkers := units.filter(func(u): return not u.d.air and S.mob(u) == 0 and u.intun <= 0)
+	var stuck := walkers.filter(func(u): return u.path.is_empty() or Vector2(u.path[-1].x - gx, u.path[-1].y - gy).length() > 4.0)
+	if stuck.is_empty(): return
+	if S.terr[gi] == D.ROCK: return   # a cliff tap: they go as near as they can, as before
+	var t: Ent = null
+	for e in S.ents:
+		if e.alive and e.team == 0 and e.kind == "u" and e.d.hold > 0: t = e; break
+	if S.terr[gi] == D.WATER and S.shal[gi] == 0 and stuck.size() == walkers.size():
+		toast("They can't swim: " + (("tap the " + t.d.name + " to board it") if t != null else "pick a spot on land"), "warn"); return
+	toast(("No way across: tap the " + t.d.name + " to board it") if t != null else "No way across from here: they need a transport", "warn")
 
 func box_select(x0: float, y0: float, x1: float, y1: float) -> void:
 	var us := _box_units(Vector2(x0, y0), Vector2(x1, y1))
@@ -1301,16 +1543,23 @@ func box_select(x0: float, y0: float, x1: float, y1: float) -> void:
 
 ## A swipe that started on one of your units: every unit of yours within BRUSH of the finger's path from a to b is
 ## added to the pick, and the selection follows live (harvesters only when nothing else was swept).
-func _paint(a: Vector2, b: Vector2) -> void:
+func _paint(a: Vector2, b: Vector2, grew := false) -> void:
 	V.update_cam()
 	var rad := BRUSH_RADAR if V.radar_on else BRUSH
-	var grew := false
 	for e in S.ents:
 		if not e.alive or e.kind != "u" or e.team != 0 or e.captive or e.intun > 0 or gest.picked.has(e.id): continue
 		var p3 := V.w2s(e.x, e.y, S.h_at(e.x, e.y) + (D.ALT if e.d.air else 0.0) + (0.0 if V.radar_on else D.UH[e.type] * .45))
 		if p3.z < 0: continue
 		var q := Geometry2D.get_closest_point_to_segment(Vector2(p3.x, p3.y), a, b)
 		if q.distance_to(Vector2(p3.x, p3.y)) < rad: gest.picked[e.id] = e; grew = true
+	if V.radar_k() >= 0.5:
+		# radar: sweeping over a squad's badge picks the whole squad
+		for bd in rd.badges:
+			var r: Rect2 = bd.rect
+			var q := Geometry2D.get_closest_point_to_segment(r.get_center(), a, b)
+			if not r.grow(4).has_point(q): continue
+			for e in sq.members(S, bd.n):
+				if e.intun <= 0 and not gest.picked.has(e.id): gest.picked[e.id] = e; grew = true
 	if not grew: return
 	var us: Array = gest.picked.values().filter(func(u): return u.alive)
 	var cb := us.filter(func(u): return not u.d.harv)
@@ -1376,14 +1625,14 @@ func _down(id: int, p: Vector2, mouse: bool, button: int) -> void:
 		_clear_preview(); return
 	if ptrs.size() > 2: return
 	gest = {"mode": "pending", "s": p, "e": p, "l": p, "mouse": mouse, "btn": button, "t0": Time.get_ticks_msec()}
-	if V.radar_k() >= 0.5 and placing == null and (not mouse or button == MOUSE_BUTTON_LEFT):
-		var n := rd.badge_at(p)
-		if n > 0: gest.mode = "bpending"; gest.n = n; return
 	if mouse and (button == MOUSE_BUTTON_MIDDLE or button == MOUSE_BUTTON_RIGHT): gest.mode = "rpending"
 	elif not mouse and placing == null:
 		# a finger that lands on one of your units swipes them up if it moves; elsewhere it drags the map
 		var w := V.s2w(p.x, p.y); var h := pick(p.x, p.y, w.x, w.y)
 		gest.own = h != null and h.team == 0 and h.kind == "u"
+		# radar: a squad badge counts as that squad's units (tap picks it, a swipe from it starts with it)
+		gest.badge = _badge_under(p, h)
+		if gest.badge > 0: gest.own = true
 
 func _sel_movers() -> Array:
 	return S.sel.filter(func(e): return e.kind == "u" and not e.d.harv)
@@ -1413,10 +1662,11 @@ func _move(id: int, p: Vector2) -> void:
 		elif placing != null:
 			gest.mode = "ghost"; gest.g0 = Vector2(placing.tx, placing.ty); gest.w0 = V.s2w(gest.s.x, gest.s.y)
 		elif gest.get("own", false):
-			gest.mode = "paint"; gest.picked = {}; gest.trail = [gest.s]; _paint(gest.s, gest.s)
-		elif V.radar_k() >= 0.5: gest.mode = "box"   # radar: nothing to scroll, one finger boxes
-		else: gest.mode = "pan"
-	elif gest.mode == "bpending" and moved: gest.mode = "bdrag"
+			gest.mode = "paint"; gest.picked = {}; gest.trail = [gest.s]
+			for e in (sq.members(S, gest.badge) if gest.get("badge", 0) > 0 else []):
+				if e.intun <= 0: gest.picked[e.id] = e
+			_paint(gest.s, gest.s, true)
+		else: gest.mode = "pan"   # radar too: the same finger does the same thing at every zoom
 	elif gest.mode == "rpending" and moved:
 		gest.mode = "face" if (gest.btn == MOUSE_BUTTON_RIGHT and _sel_movers().size() and placing == null) else "pan"
 		if gest.mode == "face": gest.from = V.s2w(gest.s.x, gest.s.y)
@@ -1424,7 +1674,7 @@ func _move(id: int, p: Vector2) -> void:
 		"pan":
 			var a := V.s2w(gest.l.x, gest.l.y); var b := V.s2w(p.x, p.y)
 			V.cam_x += a.x - b.x; V.cam_y += a.y - b.y; V.clamp_cam()
-		"box", "bdrag": gest.e = p
+		"box": gest.e = p
 		"paint":
 			_paint(gest.l, p); gest.e = p
 			if gest.trail.back().distance_to(p) > 6: gest.trail.append(p)
@@ -1472,8 +1722,7 @@ func _up(id: int, p: Vector2, cancel: bool) -> void:
 		return
 	if cancel: gest = null; _clear_preview(); return
 	match gest.mode:
-		"pending", "bpending": tap(p.x, p.y, false)
-		"bdrag": radar_send(gest.n, p)
+		"pending": tap(p.x, p.y, false)
 		"rpending":
 			if placing != null: end_placing()
 			elif gest.btn == MOUSE_BUTTON_RIGHT: tap(p.x, p.y, true)
@@ -1535,12 +1784,10 @@ func draw_hud(c: Control) -> void:
 	var rk := V.radar_k()
 	U.radar_tint.visible = rk > 0.0
 	if rk > 0.0: (U.radar_tint.material as ShaderMaterial).set_shader_parameter("k", rk)
-	rd.drag_n = gest.n if gest != null and gest.mode == "bdrag" else 0
-	if rd.drag_n: rd.drag_p = gest.e
 	rd.draw(c, self, rk)
 	for e in S.ents:
 		if V.radar_on: break   # radar: icons and badges instead of health bars
-		if not e.alive or not (e.sel or e.hit_t > 0 or (e.sh_max > 0 and e.sh < e.sh_max) or (e.kind == "b" and (e.repairing or (e.upg >= 0 and e.team == 0)))): continue
+		if not e.alive or not (e.sel or e.hit_t > 0 or (e.sh_max > 0 and e.sh < e.sh_max) or (e.kind == "b" and (e.repairing or e.dorm or (e.upg >= 0 and e.team == 0)))): continue
 		if e.team != 0 and not S.visible_to_player(e): continue
 		var is_b: bool = e.kind == "b"
 		var top: float = D.BH[e.type] + .25 if is_b else D.UH[e.type] + .15 + (D.ALT if e.d.air else 0.0)
@@ -1553,8 +1800,8 @@ func draw_hud(c: Control) -> void:
 		if e.sh_max > 0:
 			# Aegis shield: a thin bright bar over the hull bar
 			c.draw_rect(Rect2(x - 1, y - 4, w + 2, 4), Color(0, 0, 0, .75)); c.draw_rect(Rect2(x, y - 3, w * e.sh / e.sh_max, 2), Color("9ff3ff"))
-		if is_b and e.dark and e.team == 0 and sin(S.time * 5) > -0.3:
-			c.draw_string(U.f_disp7, Vector2(p.x - 28, y - 8), "NO SIGNAL", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("ff6a5a"))
+		if is_b and e.dark and e.team == 0 and (e.dorm or sin(S.time * 5) > -0.3):
+			c.draw_string(U.f_disp7, Vector2(p.x - 28, y - 8), "DORMANT" if e.dorm else "NO SIGNAL", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("ff6a5a"))
 		if e.kind == "u" and e.d.harv and e.sel:
 			c.draw_rect(Rect2(x - 1, y + 4, w + 2, 4), Color(0, 0, 0, .75)); c.draw_rect(Rect2(x, y + 5, w * e.load / D.HARV_CAP, 2), Color("f0b93f"))
 		if is_b and e.upg >= 0 and (e.team == 0 or e.sel):
@@ -1585,6 +1832,7 @@ func draw_hud(c: Control) -> void:
 	if sw_aim: _order_banner(c, "launch", "SUPERWEAPON: TAP A TARGET", Color(.94, .73, .25))
 	elif amove: _order_banner(c, "atk", "ATTACK-MOVE: TAP A DESTINATION", Color(.95, .32, .28))
 	elif jump_aim: _order_banner(c, "jump", "JUMP: TAP WHERE TO LAND", Color(.56, .84, .48))
+	elif unload_aim: _order_banner(c, "unload", "UNLOAD: TAP WHERE TO SET THEM DOWN", Color(.56, .84, .48))
 	elif rally_aim: _order_banner(c, "move", "RALLY: TAP WHERE NEW UNITS GATHER", Color(.56, .84, .48))
 	elif gest != null and gest.mode == "face" and pv_from != null: _order_banner(c, "form", "RELEASE TO FORM UP FACING THIS WAY", Color(.56, .84, .48))
 
@@ -1621,7 +1869,7 @@ func _draw_mission_marks(c: Control) -> void:
 		var hero: bool = e.kind == "u" and e.d.hero
 		if not (hero or e.captive or e.tag == "vip" or tg.has(e)): continue
 		if e.team != 0 and not S.visible_to_player(e): continue
-		if e.captive and S.vis[int(e.y / T) * 64 + int(e.x / T)] == 0: continue
+		if e.captive and S.vis[int(e.y / T) * D.MW + int(e.x / T)] == 0: continue
 		var top: float = (D.BH[e.type] + .55) if e.kind == "b" else (D.UH[e.type] + .5 + (D.ALT if e.d.air else 0.0))
 		var p := V.w2s(e.x, e.y, S.h_at(e.x, e.y) + top)
 		if p.z < 0: continue
@@ -1690,6 +1938,20 @@ func render_icons(fac: String) -> void:
 # ---------------- loop ----------------
 func _process(delta: float) -> void:
 	var dt: float = min(.05, delta)
+	if bc.active and not footage.is_empty():
+		# the fight is the news's: under the briefing's map the ground holds still
+		if bc._line().get("seg", "news") == "news":
+			S.step(dt)
+			footage_tick(dt)
+		elif not footage.get("cleared", false):
+			# the briefing's map shows the ground and the plan, not the news's fight
+			footage.cleared = true
+			for e in S.ents:
+				if e.kind == "u": e.alive = false
+			S.proj.clear(); S.parts.clear()
+		V.render(dt, null, [], null, null)
+		U.tick(dt)
+		return
 	if cut.active:
 		S.step(dt)
 		A.intensity = A.intensity + (S.combat - A.intensity) * min(1.0, dt * 0.5)
@@ -1766,12 +2028,40 @@ func _autotest(dir: String) -> void:
 		await _theme_shots(dir); get_tree().quit(); return
 	if mode == "battle":
 		await _battle_shots(dir); get_tree().quit(); return
+	if mode == "flow":
+		await _flow_shots(dir); get_tree().quit(); return
+	if mode == "colony":
+		await _colony_shots(dir); get_tree().quit(); return
+	if mode == "store":
+		await _store_shots(dir); get_tree().quit(); return
 	if mode == "tut":
 		await _tut_shots(dir); get_tree().quit(); return
 	if mode == "cine":
 		await _cine_shots(dir); get_tree().quit(); return
 	if mode == "voice":
 		await _voice_demo(dir); get_tree().quit(); return
+	if mode == "terrain":
+		await _terrain_shots(dir); get_tree().quit(); return
+	if mode == "height":
+		await _height_shots(dir); get_tree().quit(); return
+	if mode == "levels":
+		await _levels_shots(dir); get_tree().quit(); return
+	if mode == "sea":
+		await _sea_shots(dir); get_tree().quit(); return
+	if mode == "seapact":
+		await _sea_pact_shots(dir); get_tree().quit(); return
+	if mode == "seavan":
+		await _sea_van_shots(dir); get_tree().quit(); return
+	if mode == "seachoir":
+		await _sea_choir_shots(dir); get_tree().quit(); return
+	if mode == "seamaps":
+		await _sea_map_shots(dir); get_tree().quit(); return
+	if mode == "seamissions":
+		await _sea_mission_shots(dir); get_tree().quit(); return
+	if mode == "seafx":
+		await _sea_fx_shots(dir); get_tree().quit(); return
+	if mode == "story":
+		await _story_shots(dir); get_tree().quit(); return
 	if OS.get_environment("AF_CAMP") != "": camp_id = OS.get_environment("AF_CAMP")
 	if mode.begins_with("m"):
 		open_brief(int(mode.substr(1)))
@@ -2036,6 +2326,25 @@ func _cine_shots(dir: String) -> void:
 	await _shot(dir + "/after_skip.png")
 	print("CINE game running=", not paused, " mission=", S.mission.title if S.mission else "")
 
+## AF_MODE=story: an episode's news and briefing (AF_EP=I-1,II-1 ...), one shot halfway through each line. With
+## --write-movie it records the whole reel with its voices.
+func _story_shots(dir: String) -> void:
+	var eps: Array = Array(OS.get_environment("AF_EP").split(",", false)) if OS.get_environment("AF_EP") != "" else ["I-1"]
+	U.show_overlay(""); U.hud.visible = false; U.panel.visible = false
+	for ep in eps:
+		var done := [false]
+		stage_footage(ep)
+		bc.play(ep, func():
+			end_footage()
+			done[0] = true)
+		var last := -1
+		while bc.active:
+			await get_tree().process_frame
+			if bc.li != last and bc.lt >= bc.line_len * 0.5:
+				last = bc.li
+				await _shot(dir + "/%s_%02d.png" % [ep, bc.li + 1])
+		print("STORY ", ep, " lines=", bc.lines.size(), " done=", done[0])
+
 ## AF_MODE=reset: a save with chapter III open, then the reset button (armed, then done) and the start screen after it.
 func _reset_shots(dir: String) -> void:
 	var d := {"_level": "hard"}
@@ -2056,21 +2365,427 @@ func _camp_shots(dir: String) -> void:
 		await get_tree().create_timer(0.4).timeout
 		await _shot(dir + "/%s_menu.png" % C.id)
 		for i in C.missions.size():
+			if OS.get_environment("AF_N") != "" and i >= int(OS.get_environment("AF_N")): break   # AF_N=2: the first two only
 			open_brief(i)
 			await get_tree().create_timer(0.3).timeout
 			await _shot(dir + "/%s_%d_brief.png" % [C.id, i + 1])
-			begin_mission()
+			play({"mission": C.missions[i], "level": camp_level()})   # straight in (begin_mission plays scenes first)
 			for k in 60:
 				S.step(0.05)
 			await get_tree().create_timer(1.0).timeout
 			await _shot(dir + "/%s_%d_start.png" % [C.id, i + 1])
 			paused = true
-			V.cam_z = 0.5; V.clamp_cam(); V.fog_clear(true)
+			V.cam_z = float(OS.get_environment("AF_ZOOM")) if OS.get_environment("AF_ZOOM") != "" else 0.5
+			V.clamp_cam(); V.fog_clear(true)
 			var m = S.marks()
-			if m.size(): V.center_on(m[0][0] * T, m[0][1] * T)
+			if OS.get_environment("AF_ZOOM") != "": V.center_on(D.WW / 2.0, D.WH / 2.0)   # the whole map
+			elif m.size(): V.center_on(m[0][0] * T, m[0][1] * T)
 			await get_tree().create_timer(0.5).timeout
 			await _shot(dir + "/%s_%d_wide.png" % [C.id, i + 1])
 			paused = true
+
+## AF_MODE=height: high-ground vision on the terrain lab plateau. 1: from below the cliff top stays dark; 2: from the
+## cliff top the plain below shows; 3: units on the cliff top that fire show for a moment.
+func _height_shots(dir: String) -> void:
+	var M: Dictionary = Campaign.labs().terrain
+	M.punits = []; M.posts = []
+	D.norm_mission(M, "lab", "vanguard", 0)
+	play({"mission": M, "level": "normal"})
+	S.unlock_region("east")
+	paused = true
+	var low := [[57, 19, "tank"], [56, 22, "tank"], [57, 17, "rifle"], [56, 15, "rifle"], [55, 20, "rifle"]]
+	var top := [[62, 17, "rifle"], [62, 19, "rifle"], [63, 21, "lancer"], [64, 15, "tank"], [63, 13, "rifle"]]
+	for step in ["1_below", "2_above", "3_fire"]:
+		for e in S.ents:
+			if e.kind == "u": e.alive = false
+		S.ents = S.ents.filter(func(e): return e.alive)
+		var mine: Array = []; var foes: Array = []
+		for k in 5:
+			var a: Array = top[k] if step == "2_above" else low[k]
+			var b: Array = low[k] if step == "2_above" else top[k]
+			var m = S.spawn_unit(0, a[2], a[0] * T + 16, a[1] * T + 16); m.ang = PI if step == "2_above" else 0.0; mine.append(m)
+			var f = S.spawn_unit(1, b[2], b[0] * T + 16, b[1] * T + 16); f.ang = 0.0 if step == "2_above" else PI; foes.append(f)
+		for e in S.ents: e.hold = true
+		if step == "3_fire":
+			for k in [0, 2]: foes[k].fired_t = S.time; foes[k].target = mine[k]
+		S.vis.fill(0); S.update_vision()
+		V.cam_z = 1.2; V.center_on(60 * T, 19 * T)
+		await get_tree().create_timer(0.8).timeout
+		await _shot(dir + "/" + step + ".png")
+
+## AF_MODE=levels: every campaign mission with raised ground, fog lifted and the HUD hidden: the whole map, then
+## close on its first ramp. A check that cliffs, ramps and decor read well at the current level height.
+func _levels_shots(dir: String) -> void:
+	# AF_EPS=I-2,I-3: only those episodes (with or without raised ground), no skirmish maps
+	var eps: Array = Array(OS.get_environment("AF_EPS").split(",", false))
+	# skirmish: each high-ground layout, whole map then close on the first hill
+	for sd in ([] if eps.size() else [3000, 3001, 3002]):
+		play({"fac": "vanguard", "enemy": "ashen", "diff": "normal", "seed": sd})
+		for k in 20: S.step(0.05)
+		paused = true; U.visible = false
+		S.vis.fill(2); V.upd_fog()
+		V.cam_z = 0.45; V.center_on(D.WW / 2.0, D.WH / 2.0)
+		await get_tree().create_timer(0.8).timeout
+		await _shot(dir + "/skirmish_%d_wide.png" % (sd % 3))
+		var c: Array = S.skirmish_levels(sd).levels[0].c
+		V.cam_z = 1.0; V.center_on(c[0] * T, c[1] * T)
+		await get_tree().create_timer(0.6).timeout
+		await _shot(dir + "/skirmish_%d_hill.png" % (sd % 3))
+		U.visible = true; paused = false
+	if OS.get_environment("AF_SKIRMISH_ONLY") != "": return
+	for C in D.CAMPAIGNS:
+		for m in C.missions:
+			if not (m.map.has("levels") if eps.is_empty() else eps.has(m.get("ep", ""))): continue
+			play({"mission": m, "level": "normal"})
+			for k in 20: S.step(0.05)
+			paused = true; U.visible = false
+			S.vis.fill(2); V.upd_fog()
+			var tag: String = m.get("ep", C.id + str(m.idx + 1))
+			V.cam_z = 0.45; V.center_on(D.WW / 2.0, D.WH / 2.0)
+			await get_tree().create_timer(0.8).timeout
+			await _shot(dir + "/" + tag + "_wide.png")
+			var r: Array = m.map.get("ramps", [[D.MW / 2, D.MH / 2]])[0]
+			# AF_AT=x,y: the close shot looks at that tile instead of the first ramp
+			var at: PackedStringArray = OS.get_environment("AF_AT").split(",", false)
+			if at.size() == 2: r = [float(at[0]), float(at[1])]
+			V.cam_z = 1.0; V.center_on(r[0] * T, r[1] * T)
+			await get_tree().create_timer(0.6).timeout
+			await _shot(dir + "/" + tag + "_ramp.png")
+			U.visible = true; paused = false
+
+## AF_MODE=terrain: the terrain lab (Campaign.labs()): a 96 x 48 map with a plateau and a terrace, the east region
+## closed, then open, then cliffs falling across the pass. Shots near and zoomed out at each step.
+func _terrain_shots(dir: String) -> void:
+	var M: Dictionary = Campaign.labs().terrain
+	D.norm_mission(M, "lab", "vanguard", 0)
+	play({"mission": M, "level": "normal"})
+	for k in 40: S.step(0.05)
+	var wide := func(name: String) -> void:
+		for i in S.vis.size(): S.vis[i] = 0 if S.lock[i] else 2
+		V.upd_fog()
+		V.cam_z = 0.45; V.center_on(D.WW / 2.0, D.WH / 2.0)
+		await get_tree().create_timer(0.8).timeout
+		await _shot(dir + "/" + name + "_wide.png")
+	paused = true
+	await wide.call("1_closed")
+	V.cam_z = 1.0; V.center_on(30 * T, 24 * T)
+	await get_tree().create_timer(0.6).timeout
+	await _shot(dir + "/1_closed_near.png")
+	S.unlock_region("east")
+	await wide.call("2_open")
+	for i in S.vis.size(): S.vis[i] = 2
+	V.upd_fog()
+	V.cam_z = 1.0; V.center_on(70 * T, 26 * T)
+	await get_tree().create_timer(0.6).timeout
+	await _shot(dir + "/2_plateau_near.png")
+	S.change_terrain(M.fall)
+	V.cam_z = 1.0; V.center_on(34 * T, 24 * T)
+	await get_tree().create_timer(0.6).timeout
+	await _shot(dir + "/3_cliffs_fallen.png")
+	await wide.call("3_after")
+
+## AF_MODE=sea: the sea lab (Campaign.labs().sea): the bay wide, the coastal shelf and a reef near, then a Hydrofoil
+## made a transport for the shot taking rifles aboard, the UNLOAD order, and the landing on the island.
+func _sea_shots(dir: String) -> void:
+	var M: Dictionary = Campaign.labs().sea
+	D.norm_mission(M, "lab", "vanguard", 0)
+	D.UN.hydrofoil.hold = 8   # a stand-in transport until the faction phases add real ones
+	play({"mission": M, "level": "normal"})
+	tut.set_mode("off")
+	for i in S.vis.size(): S.vis[i] = 2
+	for k in 20: S.step(0.05)
+	V.upd_fog()
+	V.cam_z = 0.42; V.center_on(D.WW / 2.0, D.WH / 2.0)
+	await get_tree().create_timer(1.0).timeout
+	await _shot(dir + "/1_bay_wide.png")
+	var sh := -1
+	for x in range(20, 40):
+		if S.shal[24 * D.MW + x]: sh = x; break
+	var rs: Array = S.ents.filter(func(e): return e.team == 0 and e.type == "rifle")
+	var boat := S.spawn_unit(0, "hydrofoil", (sh + 2) * T + 16, 24 * T + 16)
+	for k in 3:   # three rifles wading along the shelf
+		rs[k].x = (sh + 0.5) * T; rs[k].y = (20 + k * 1.2) * T; rs[k].lx = rs[k].x; rs[k].ly = rs[k].y
+	S.group_move(rs.slice(0, 3), (sh + 0.5) * T, 15 * T, "move")
+	for k in 30: S.step(0.05)
+	V.cam_z = 1.1; V.center_on((sh + 3) * T, 20 * T)
+	await get_tree().create_timer(0.8).timeout
+	await _shot(dir + "/2_shelf_wading.png")
+	S.board_order(rs, boat)
+	for k in 30: S.step(0.05)
+	V.cam_z = 1.2; V.center_on(boat.x - T * 3, boat.y)
+	await get_tree().create_timer(0.6).timeout
+	await _shot(dir + "/3_boarding.png")
+	for k in 900:
+		S.step(0.05)
+		if boat.pax.size() == rs.size(): break
+	S.set_sel([boat]); update_cmd()
+	unload_aim = true; update_cmd()
+	await get_tree().create_timer(0.6).timeout
+	await _shot(dir + "/4_unload_order.png")
+	unload_aim = false
+	S.unload_order([boat], 60 * T, 24 * T)
+	for k in 1200:
+		S.step(0.05)
+		if boat.pax.is_empty(): break
+	for k in 40: S.step(0.05)
+	V.cam_z = 1.0; V.center_on(boat.x + T * 2, boat.y)
+	await get_tree().create_timer(0.8).timeout
+	await _shot(dir + "/5_landed.png")
+
+## AF_MODE=seapact: the Pact's navy in the sea lab: a Drydock, a Dreadnought shelling the island, Flak Barges, a
+## Landing Barge, a Dredger on a reef, a Sea Fort, a Pontoon Bridge, a Mudskipper, a Hauler and Ember Zeppelins.
+func _sea_pact_shots(dir: String) -> void:
+	var M: Dictionary = Campaign.labs().sea.duplicate(true); M.tech = null
+	D.norm_mission(M, "lab", "ashen", 0)
+	play({"mission": M, "level": "normal", "fac": "ashen"})
+	tut.set_mode("off")
+	S.teams[0].fac = "ashen"; S.teams[0].credits = 50000
+	for i in S.vis.size(): S.vis[i] = 2
+	var sw: Ent = null
+	for y in range(16, 34):
+		for x in range(16, 34):
+			if sw == null and S.can_place(0, "slipway", x, y, false) and S.water_beside(x, y, 2, 2): sw = S.add_building(0, "slipway", x, y)
+	sw.born = -9.0; S.finish_upgrade(sw)
+	var wet_at := func(x0: int, y0: int, m: int) -> Vector2:
+		var w = S.nearest_walk(x0, y0, x0, y0, m)
+		return Vector2(w.x * T + 16, w.y * T + 16) if w != null else Vector2(x0 * T, y0 * T)
+	var put := func(t: String, at: Vector2, ang: float) -> Ent:
+		var u := S.spawn_unit(0, t, at.x, at.y); u.ang = ang; u.tang = ang; return u
+	put.call("dread", wet_at.call(44, 22, 3), 0.0)
+	put.call("flakb", wet_at.call(41, 18, 1), 0.2); put.call("flakb", wet_at.call(41, 27, 1), -0.2)
+	var bg: Ent = put.call("barge", wet_at.call(36, 24, 1), 0.0)
+	var dr: Ent = put.call("dredger", wet_at.call(42, 12, 1), 0.5); dr.hs = "find"
+	put.call("ironclad", wet_at.call(46, 32, 1), -0.4)
+	put.call("mudskip", wet_at.call(34, 32, 2), 0.3)
+	var x0 := 0   # a bridge from the shore out along row 36
+	for x in range(20, 50):
+		if x0 == 0 and S.wet(36 * D.MW + x): x0 = x
+	for k in 4:
+		if S.can_place(0, "pontoon", x0 + k * 2, 35, false): S.add_building(0, "pontoon", x0 + k * 2, 35).born = -9.0
+	var fort := false   # a Sea Fort on the shelf north of the Slipway
+	for y in range(8, 20):
+		for x in range(20, 46):
+			if not fort and S.shal[y * D.MW + x] and S.shal[y * D.MW + x + 1] and S.can_place(0, "seafort", x, y, false):
+				S.add_building(0, "seafort", x, y).born = -9.0; fort = true
+	var hl: Ent = put.call("hauler", Vector2(30 * T, 20 * T), 0.0)
+	for k in 2: put.call("zeppelin", Vector2((48 + k * 2) * T, (18 + k * 3) * T), 0.0)
+	for k in 2: put.call("gyro", Vector2(38 * T, (14 + k * 2) * T), 0.0)
+	var ships := S.ents.filter(func(e): return e.team == 0 and e.kind == "u" and e.type == "scorpion")
+	for k in 15: S.step(0.05)
+	S.update_vision(); V.upd_fog()
+	V.cam_z = 0.55; V.center_on(42 * T, 24 * T)
+	await get_tree().create_timer(1.2).timeout
+	await _shot(dir + "/1_pact_fleet_wide.png")
+	V.cam_z = 1.15; V.center_on(42 * T, 23 * T)
+	await get_tree().create_timer(0.8).timeout
+	await _shot(dir + "/2_dreadnought.png")
+	V.cam_z = 1.1; V.center_on((x0 + 4) * T, 33 * T)
+	await get_tree().create_timer(0.8).timeout
+	await _shot(dir + "/3_bridge_mudskipper.png")
+	var sf := S.ents.filter(func(e): return e.type == "seafort")
+	if sf.size():
+		V.cam_z = 1.2; V.center_on(sf[0].x, sf[0].y)
+		await get_tree().create_timer(0.6).timeout
+		await _shot(dir + "/3b_seafort.png")
+	var isle := S.ents.filter(func(e): return e.team == 1 and e.alive)
+	for z in S.ents.filter(func(e): return e.team == 0 and e.type == "zeppelin"):
+		if isle.size(): z.target = isle[0]; z.order = "attack"; z.auto = false
+	for k in 400:
+		S.step(0.05)
+		if S.ents.any(func(e): return e.type == "zeppelin" and e.cn > 0 and e.cn < 3): break
+	var zz := S.ents.filter(func(e): return e.type == "zeppelin" and e.run == 1)
+	V.cam_z = 1.0; V.center_on(zz[0].x if zz.size() else 58 * T, zz[0].y if zz.size() else 24 * T)
+	await get_tree().create_timer(0.5).timeout
+	await _shot(dir + "/4_carpet_run.png")
+	V.cam_z = 1.2; V.center_on(sw.x + T * 2, sw.y)
+	await get_tree().create_timer(0.6).timeout
+	await _shot(dir + "/5_drydock.png")
+
+## AF_MODE=seavan: the Vanguard's fleet in the sea lab: a Sea Pad with an Aegis Cruiser flown onto it, a Manta and a
+## Hydrofoil, an Offshore Drill Rig on a reef, Lance fighters, a Talon run and a Kite carrying troopers.
+func _sea_van_shots(dir: String) -> void:
+	var M: Dictionary = Campaign.labs().sea.duplicate(true); M.tech = null
+	D.norm_mission(M, "lab", "vanguard", 0)
+	play({"mission": M, "level": "normal", "fac": "vanguard"})
+	tut.set_mode("off"); seed(5)
+	S.teams[0].credits = 50000
+	for i in S.vis.size(): S.vis[i] = 2
+	S.add_building(0, "hq", 12, 20).born = -9.0
+	S.add_building(0, "lz", 10, 27).born = -9.0
+	S.add_building(0, "uplink", 16, 28).born = -9.0
+	for x in range(30, 14, -1):
+		if S.count(0, "sigmast") == 0 and S.tile_ok(x, 24): S.add_building(0, "sigmast", x, 24).born = -9.0
+	for x in range(30, 14, -1):
+		if S.count(0, "sigmast") < 2 and S.tile_ok(x, 14): S.add_building(0, "sigmast", x, 14).born = -9.0
+	var pad: Ent = null
+	for y in range(18, 30):
+		for x in range(28, 44):
+			if pad == null and S.can_place(0, "seapad", x, y, false) and S.terr[y * D.MW + x + 1] == D.WATER: pad = S.add_building(0, "seapad", x, y)
+	if pad: pad.born = -9.0
+	var rig := false   # on the north reef (a Relay Mast would carry Signal out there in a real game)
+	for y in range(9, 15):
+		for x in range(39, 46):
+			if not rig and S.wet(y * D.MW + x) and S.wet(y * D.MW + x + 1) and S.wet((y + 1) * D.MW + x) and S.wet((y + 1) * D.MW + x + 1) and S.live_ore(x + 1.0, y + 1.0, 2.5) > 0:
+				S.add_building(0, "rig", x, y).born = -9.0; rig = true
+	var wet_at := func(x0: int, y0: int, m: int) -> Vector2:
+		var w = S.nearest_walk(x0, y0, x0, y0, m)
+		return Vector2(w.x * T + 16, w.y * T + 16) if w != null else Vector2(x0 * T, y0 * T)
+	var put := func(t: String, at: Vector2, ang: float) -> Ent:
+		var u := S.spawn_unit(0, t, at.x, at.y); u.ang = ang; u.tang = ang; return u
+	var px: float = pad.x / T if pad else 36.0; var py: float = pad.y / T if pad else 24.0
+	put.call("aegis", wet_at.call(int(px) + 5, int(py), 3), 0.0)
+	put.call("hydrofoil", wet_at.call(int(px) + 4, int(py) + 5, 1), 0.3)
+	put.call("manta", wet_at.call(int(px) - 1, int(py) + 6, 2), -0.4)
+	for k in 3: put.call("lance", Vector2((px + 2 + k * 1.2) * T, (py - 6 - k * 0.6) * T), -0.3)
+	var kt: Ent = put.call("kite", Vector2((px - 6) * T, (py - 3) * T), 0.2)
+	var tl: Ent = put.call("talon", Vector2((px + 10) * T, (py - 2) * T), 0.0)
+	for k in 30: S.step(0.05)
+	S.update_vision(); V.upd_fog()
+	V.cam_z = 0.6; V.center_on((px + 3) * T, py * T)
+	await get_tree().create_timer(1.2).timeout
+	await _shot(dir + "/1_vanguard_fleet_wide.png")
+	V.cam_z = 1.2; V.center_on((px + 3) * T, py * T)
+	await get_tree().create_timer(0.8).timeout
+	await _shot(dir + "/2_seapad_aegis.png")
+	var rg := S.ents.filter(func(e): return e.type == "rig")
+	if rg.size():
+		V.cam_z = 1.2; V.center_on(rg[0].x, rg[0].y)
+		await get_tree().create_timer(0.8).timeout
+		await _shot(dir + "/3_rig.png")
+	# a Talon run on the island garrison, and a Kite lifting troopers
+	var isle := S.ents.filter(func(e): return e.team == 1 and e.alive)
+	if isle.size(): tl.target = isle[0]; tl.order = "attack"; tl.auto = false
+	var rs := S.ents.filter(func(e): return e.team == 0 and e.type == "rifle").slice(0, 6)
+	S.board_order(rs, kt)
+	for k in 200:
+		S.step(0.05)
+		if tl.run == 1: break
+	V.cam_z = 1.1; V.center_on(tl.x, tl.y)
+	await get_tree().create_timer(0.5).timeout
+	await _shot(dir + "/4_talon_run.png")
+	for k in 300:
+		S.step(0.05)
+		if kt.pax.size() >= rs.size(): break
+	S.set_sel([kt]); update_cmd()
+	V.cam_z = 1.2; V.center_on(kt.x, kt.y)
+	await get_tree().create_timer(0.6).timeout
+	await _shot(dir + "/5_kite_loaded.png")
+
+## AF_MODE=seachoir: the Choir at sea in the sea lab: a Reef Garden on the north reef with its Hum over the water, a
+## Leviathan and Undertows, Drowned Thralls on the sea floor, Shrike flocks and Bloats over a Pact flotilla.
+## AF_MODE=seamissions: the retuned campaign missions at their sea moments, fog lifted: I-1 in the Mantas under
+## the Sea Forts, I-3's Pontoon Bridge and Ironclads, II-7's Dreadnought and the Aegis Cruisers, III-8's reefs.
+func _sea_mission_shots(dir: String) -> void:
+	var shots := [["I-1", 20, 0.0, [30, 50], 0.8], ["I-3", 20, 0.0, [50, 31], 0.8], ["II-7", 80, 0.0, [46, 46], 0.65], ["III-8", 20, 0.0, [32, 60], 0.5], ["II-4", 40, 0.0, [40, 32], 0.8]]
+	for sh in shots:
+		var M: Dictionary = {}
+		for C in D.CAMPAIGNS:
+			for m in C.missions:
+				if m.ep == sh[0]: M = m
+		play({"mission": M, "level": "normal"})
+		tut.set_mode("off")
+		for i in sh[1]: S.step(0.05)
+		paused = true; U.visible = false
+		S.vis.fill(2)
+		for e in S.ents: e.seen = true
+		V.upd_fog()
+		V.cam_z = sh[4]; V.center_on(sh[3][0] * T, sh[3][1] * T)
+		await get_tree().create_timer(0.9).timeout
+		await _shot(dir + "/%s.png" % sh[0])
+		U.visible = true; paused = false
+
+## AF_MODE=seamaps: the skirmish setup with its map picker, then each skirmish map from high up, fog lifted.
+func _sea_map_shots(dir: String) -> void:
+	U.show_overlay("skirmish")
+	await get_tree().create_timer(0.6).timeout
+	await _shot(dir + "/0_picker.png")
+	var n := 1
+	for k in Sim.SKIRMISH_MAPS:
+		play({"fac": "vanguard", "enemy": "ashen", "diff": "normal", "seed": 5150, "map": k})
+		tut.set_mode("off")
+		for i in 20: S.step(0.05)
+		paused = true; U.visible = false
+		S.vis.fill(2); V.upd_fog()
+		V.cam_z = 0.42; V.center_on(D.WW / 2.0, D.WH / 2.0)
+		await get_tree().create_timer(0.9).timeout
+		await _shot(dir + "/%d_%s.png" % [n, k]); n += 1
+		U.visible = true; paused = false
+
+func _sea_choir_shots(dir: String) -> void:
+	var M: Dictionary = Campaign.labs().sea.duplicate(true); M.tech = null
+	D.norm_mission(M, "lab", "choir", 0)
+	play({"mission": M, "level": "normal", "fac": "choir"})
+	tut.set_mode("off"); seed(6)
+	S.teams[0].credits = 50000
+	for i in S.vis.size(): S.vis[i] = 2
+	S.add_building(0, "hq", 12, 20).born = -9.0
+	S.add_building(0, "garden", 16, 28).born = -9.0
+	var rg: Ent = null
+	for y in range(8, 16):
+		for x in range(38, 46):
+			if rg == null and S.can_place(0, "reefg", x, y, false): rg = S.add_building(0, "reefg", x, y)
+	if rg: rg.born = -9.0
+	var wet_at := func(x0: int, y0: int, m: int) -> Vector2:
+		var w = S.nearest_walk(x0, y0, x0, y0, m)
+		return Vector2(w.x * T + 16, w.y * T + 16) if w != null else Vector2(x0 * T, y0 * T)
+	var put := func(t: String, at: Vector2, ang: float, team := 0) -> Ent:
+		var u := S.spawn_unit(team, t, at.x, at.y); u.ang = ang; u.tang = ang; return u
+	put.call("leviathan", wet_at.call(44, 20, 3), 0.3)
+	for k in 2: put.call("undertow", wet_at.call(40 + k * 3, 26, 1), 0.0)
+	for k in 3: put.call("thrall", wet_at.call(36 + k * 2, 30 + k % 2, 3), 0.0).fired_t = -10.0
+	put.call("thrall", wet_at.call(37, 33, 3), 0.0).fired_t = 1e9   # one surfacing to strike
+	for k in 2: put.call("shrike", Vector2((46 + k * 2) * T, (28 + k) * T), 0.4)
+	put.call("bloat", Vector2(50 * T, 33 * T), 0.6)
+	put.call("ironclad", wet_at.call(52, 34, 1), PI, 1); put.call("flakb", wet_at.call(55, 31, 1), PI, 1)
+	for k in 20: S.step(0.05)
+	S.update_vision(); V.upd_fog()
+	V.cam_z = 0.6; V.center_on(44 * T, 24 * T)
+	await get_tree().create_timer(1.2).timeout
+	await _shot(dir + "/1_choir_sea_wide.png")
+	if rg:
+		V.cam_z = 1.2; V.center_on(rg.x, rg.y + T * 2)
+		await get_tree().create_timer(0.8).timeout
+		await _shot(dir + "/2_reef_garden_leviathan.png")
+	V.cam_z = 1.2; V.center_on(38 * T, 30 * T)
+	await get_tree().create_timer(0.8).timeout
+	await _shot(dir + "/3_drowned_thralls.png")
+	V.cam_z = 1.1; V.center_on(50 * T, 31 * T)
+	await get_tree().create_timer(0.6).timeout
+	await _shot(dir + "/4_shrikes_bloat.png")
+
+## AF_MODE=seafx (naval and air phase 8): the sea lab in motion: wakes behind a squadron, a Dreadnought hit and
+## sinking, shell splashes, a Zeppelin bomb run, and the reefs glowing under the water.
+func _sea_fx_shots(dir: String) -> void:
+	var M: Dictionary = Campaign.labs().sea.duplicate(true); M.tech = null
+	D.norm_mission(M, "lab", "vanguard", 0)
+	play({"mission": M, "level": "normal", "fac": "vanguard"})
+	tut.set_mode("off"); seed(8)
+	for i in S.vis.size(): S.vis[i] = 2
+	var wet_at := func(x0: int, y0: int, m: int) -> Vector2:
+		var w = S.nearest_walk(x0, y0, x0, y0, m)
+		return Vector2(w.x * T + 16, w.y * T + 16) if w != null else Vector2(x0 * T, y0 * T)
+	var put := func(t: String, at: Vector2, ang: float, team := 0) -> Ent:
+		var u := S.spawn_unit(team, t, at.x, at.y); u.ang = ang; u.tang = ang; return u
+	var foils: Array = []
+	for k in 3: foils.append(put.call("hydrofoil", wet_at.call(38 + k * 2, 18 + k * 2, 1), 0.0))
+	for u in foils: S.set_path(u, int(u.x / T) + 12, int(u.y / T) + 2); u.order = "move"
+	put.call("aegis", wet_at.call(44, 30, 3), 0.0)
+	var dread: Ent = put.call("dread", wet_at.call(52, 30, 3), PI, 1)
+	dread.hp = dread.max_hp * 0.12
+	put.call("ironclad", wet_at.call(55, 33, 1), PI, 1)
+	var zep: Ent = put.call("zeppelin", Vector2(56 * T, 22 * T), PI, 1)
+	zep.target = foils[0]
+	S.update_vision(); V.fog_clear(true)
+	V.cam_z = 0.9; V.center_on(47 * T, 26 * T)
+	for k in 6:
+		await get_tree().create_timer(1.1 if k < 3 else 0.7).timeout
+		for i in S.vis.size(): S.vis[i] = 2
+		for e in S.ents: e.seen = true
+		await _shot(dir + "/seafx_%d.png" % k)
+		if k == 2 and dread.alive: S.damage(dread, 1e6, "shell", null)   # then it lists and goes under
+	V.cam_z = 1.3; V.center_on(42 * T, 13 * T)
+	await get_tree().create_timer(0.6).timeout
+	await _shot(dir + "/seafx_reef.png")
 
 ## AF_MODE=battle: two armies meet in the open; shots a few moments apart show muzzle flashes, smoke, fire and wrecks.
 func _battle_shots(dir: String) -> void:
@@ -2087,6 +2802,110 @@ func _battle_shots(dir: String) -> void:
 	for k in 4:
 		await get_tree().create_timer(1.2).timeout
 		await _shot(dir + "/battle_%d.png" % k)
+
+## AF_MODE=flow: a campaign mission started as a player starts it (AF_CAMP, AF_I from 1): the campaign opening, the
+## episode's news and briefing, the intro, then 12 s of the battle. Meant for --write-movie previews.
+func _flow_shots(dir: String) -> void:
+	camp_id = OS.get_environment("AF_CAMP") if OS.get_environment("AF_CAMP") != "" else "vanguard"
+	var i := int(OS.get_environment("AF_I")) - 1 if OS.get_environment("AF_I") != "" else 0
+	open_brief(i); begin_mission()
+	while S.mission == null or S.mission.get("ep", "") != D.camp(camp_id).missions[i].get("ep", "") or S.cine or bc.active or cut.active:
+		await get_tree().process_frame
+	await get_tree().create_timer(12.0).timeout
+	await _shot(dir + "/flow_%s_%d.png" % [camp_id, i + 1])
+
+## AF_MODE=store: the store screenshots in aurite-front/store (run at 1920x1080): the campaign menu, a news
+## broadcast, then a close battle for each army (no tutorial cards, the fog lifted).
+func _store_shots(dir: String) -> void:
+	tut.set_mode("off"); seed(7)
+	show_start(); pick_campaign("vanguard")
+	await get_tree().create_timer(0.6).timeout
+	await _shot(dir + "/1_campaigns.png")
+	camp_id = "vanguard"; open_brief(0); begin_mission()
+	while not bc.active: await get_tree().process_frame
+	await get_tree().create_timer(9.0).timeout
+	await _shot(dir + "/2_broadcast.png")
+	bc.skip()
+	while S.mission == null or S.cine or bc.active or cut.active: await get_tree().process_frame
+	# a close fight for each army: player below facing up, enemy above facing down, away from the bases
+	var fights := [
+		["3_iron_tide", "vanguard", "ashen", [["tank", "scorpion"], ["rifle", "pyro"], ["ranger", "rifle"]], 0],
+		["4_pact", "ashen", "vanguard", [["scorpion", "tank"], ["pyro", "rifle"], ["anvilf", "lancer"]], 1],
+		["5_choir", "choir", "vanguard", [["mantis", "tank"], ["thrall", "rifle"], ["knot", "rifle"]], 2]]
+	for f in fights:
+		play({"fac": f[1], "enemy": f[2], "diff": "normal", "seed": 4242})
+		A.mood = f[4]; S.time = 25.0; S.ai_t = 1e9
+		for v in S.vis.size(): S.vis[v] = 2
+		var hq: Ent = S.find_hq(0)
+		var x0: float = hq.x + T * 3; var y0: float = hq.y - T * 20
+		for i in 5:
+			for r in 3:
+				var pair: Array = f[3][r]
+				for side in 2:
+					var jx := randf_range(-0.35, 0.35) + (0.5 if r % 2 else 0.0); var jy := randf_range(-0.4, 0.4)
+					var u := S.spawn_unit(side, pair[side], x0 + (i + jx) * T * 1.2, y0 + (5.5 + r * 1.3 + jy if side == 0 else r * 1.3 + jy) * T)
+					if u: u.ang = -PI / 2 + randf_range(-.3, .3) if side == 0 else PI / 2 + randf_range(-.3, .3); u.tang = u.ang
+		S.update_vision(); V.fog_clear(true)
+		V.cam_z = 1.35; V.center_on(x0 + T * 2.5, y0 + T * 4)
+		await get_tree().create_timer(3.6).timeout
+		U.toast_box.visible = false
+		await _shot(dir + "/%s.png" % f[0])
+	# the Chorus Well sings on a Vanguard column
+	play({"fac": "choir", "enemy": "vanguard", "diff": "normal", "seed": 4242})
+	A.mood = 2; S.time = 25.0; S.ai_t = 1e9
+	for v in S.vis.size(): S.vis[v] = 2
+	var h2: Ent = S.find_hq(0)
+	var w: Ent = S.place_near(0, "chorus", h2.tx + 4, h2.ty - 4)
+	var cx: float = h2.x + T * 4; var cy: float = h2.y - T * 18
+	for i in 4:
+		S.spawn_unit(1, "tank", cx + (i - 1.5) * T * 1.4, cy - T)
+		S.spawn_unit(1, "rifle", cx + (i - 1.5) * T * 1.2, cy + T)
+	for i in 6:
+		var th := S.spawn_unit(0, "thrall", cx + (i - 2.5) * T, cy + T * 6)
+		if th: th.ang = -PI / 2; th.tang = th.ang
+	S.update_vision(); V.fog_clear(true)
+	V.cam_z = 1.05; V.center_on(cx, cy + T * 2)
+	if w: S.launch_sw(w, cx, cy)
+	await get_tree().create_timer(2.9).timeout
+	U.toast_box.visible = false
+	await _shot(dir + "/6_chorus.png")
+
+## AF_MODE=colony: a Choir colony past its field cap (dormant growths, a Seed, feeding Thralls) and the Pact surplus readout.
+func _colony_shots(dir: String) -> void:
+	play({"fac": "choir", "enemy": "vanguard", "diff": "normal", "seed": 4242})
+	S.ai_t = 1e9
+	for v in S.vis.size(): S.vis[v] = 2
+	var hq: Ent = S.find_hq(0)
+	var oi := -1
+	for i in D.MW * D.MH:
+		var dd := Vector2(i % D.MW - hq.tx, i / D.MW - hq.ty).length()
+		if S.ore[i] > 0 and dd < 16 and dd > 8: oi = i; break
+	var g: Ent = S.place_near(0, "garden", oi % D.MW, oi / D.MW)
+	g.born = -9.0
+	for k in 9:
+		var b: Ent = S.place_near(0, "spire" if k % 2 else "burrow", g.tx, g.ty)
+		if b: b.born = -9.0
+	for k in 4:
+		var th := S.spawn_unit(0, "thrall", (oi % D.MW) * T + 16 + k * 10, (oi / D.MW) * T + 16)
+		th.path = []
+	S.spawn_unit(0, "seed", g.x + T * 3, g.y + T * 3)
+	S.upd_colonies(0)
+	S.update_vision(); V.fog_clear(true)
+	V.cam_z = 1.4; V.center_on(g.x, g.y)
+	await get_tree().create_timer(2.5).timeout
+	await _shot(dir + "/colony_choir.png")
+	play({"fac": "ashen", "enemy": "vanguard", "diff": "normal", "seed": 4242})
+	S.ai_t = 1e9
+	hq = S.find_hq(0)
+	for k in 4:
+		var f: Ent = S.place_near(0, "power", hq.tx + 2, hq.ty + 6)
+		if f: f.born = -9.0
+	S.calc_power()
+	for v in S.vis.size(): S.vis[v] = 2
+	S.update_vision(); V.fog_clear(true)
+	V.cam_z = 1.4; V.center_on(hq.x + T * 2, hq.y + T * 4)
+	await get_tree().create_timer(1.5).timeout
+	await _shot(dir + "/surplus_ashen.png")
 
 ## AF_MODE=themes: the same skirmish map drawn in each of the six map themes, near and zoomed out (ground and decor checks).
 func _theme_shots(dir: String) -> void:
@@ -2105,7 +2924,7 @@ func _theme_shots(dir: String) -> void:
 		var best := Vector2(-1, -1); var bd := 1e9
 		for i in S.terr.size():
 			if S.terr[i] == D.WATER:
-				var p := Vector2(i % 64, i / 64); var dd := p.distance_to(Vector2(hq.tx, hq.ty))
+				var p := Vector2(i % D.MW, i / D.MW); var dd := p.distance_to(Vector2(hq.tx, hq.ty))
 				if dd < bd: bd = dd; best = p
 		if best.x >= 0:
 			V.cam_z = 1.6; V.center_on(best.x * T, best.y * T)
@@ -2164,9 +2983,9 @@ func _ctx_shots(dir: String) -> void:
 		await get_tree().create_timer(0.4).timeout
 		print("CTX ", fac, " shortcut hq: ", U.ring.secs.map(func(s): return s.key))
 		await _shot(dir + "/%s_%d_shortcut_yard.png" % [fac, n]); n += 1
-		U.ring.scroll_to = U.ring._max_scroll(); U.ring.scroll = U.ring.scroll_to - 0.45   # caught mid-turn
+		U.ring.scroll_to = -1.0; U.ring.scroll = -1.45   # turned back past the start: the loop's last sectors come in at the top
 		await RenderingServer.frame_post_draw
-		U.ring.scrolling = true; U.ring.scroll = U.ring.scroll_to - 0.45; U.ring._layout()
+		U.ring.scrolling = true; U.ring.scroll = -1.45; U.ring._layout()
 		await _shot(dir + "/%s_%d_shortcut_yard_turning.png" % [fac, n]); n += 1
 		U.ring.scrolling = false
 		U.ring.toggle_dock("hq")
@@ -2209,9 +3028,9 @@ func _ctx_items() -> Array:
 	return out
 
 ## AF_MODE=radar: radar mode. A skirmish with five squads spread over the map and enemies at two of them; shots from
-## today's closest zoom out to the whole map (near, the blend, radar), then real touches: tap badge 2, tap badge 3 (both
-## selected, squads unchanged), tap the enemy (both attack, still squads 2 and 3), drag badge 1 elsewhere (only squad
-## 1 moves, the selection stays), a one-finger box, a double-tap (no dive), a swipe from an icon. The log lines start with RADAR.
+## today's closest zoom out to the whole map (near, the blend, radar), then real touches, the same as on the map: tap badge
+## 2 (squad 2 alone), swipe from badge 2 across badge 3 (both), tap the enemy (they attack), drag open ground (the map
+## moves, the pick stays), a double-tap (no dive), a swipe from an icon. The log lines start with RADAR.
 func _radar_shots(dir: String) -> void:
 	seed(7)
 	play({"fac": OS.get_environment("AF_FAC") if OS.get_environment("AF_FAC") != "" else "ashen", "enemy": "vanguard", "diff": "normal"})
@@ -2251,10 +3070,16 @@ func _radar_shots(dir: String) -> void:
 		return Vector2(-1, -1)
 	var tap_at := func(p: Vector2) -> void:
 		_touch(0, p, true); await get_tree().process_frame; _touch(0, p, false); await get_tree().process_frame
-	await tap_at.call(bpos.call(2)); await get_tree().create_timer(0.45).timeout
-	await tap_at.call(bpos.call(3)); await get_tree().create_timer(0.45).timeout
 	var n2 := sq.members(S, 2).size(); var n3 := sq.members(S, 3).size()
-	print("RADAR badges 2+3 selected ", S.sel.size(), " of ", n2 + n3, " src ", sel_src)
+	await tap_at.call(bpos.call(2)); await get_tree().create_timer(0.45).timeout
+	print("RADAR tap badge 2: sel ", S.sel.size(), " of ", n2)
+	# a swipe from badge 2 across badge 3 picks both squads, as a swipe across units does on the map
+	var p2: Vector2 = bpos.call(2); var p3: Vector2 = bpos.call(3)
+	_touch(0, p2, true); await get_tree().process_frame
+	for i in 8:
+		_drag(0, p2.lerp(p3, (i + 1) / 8.0)); await get_tree().process_frame
+	_touch(0, p3, false); await get_tree().process_frame
+	print("RADAR swipe badges 2 to 3: sel ", S.sel.size(), " squads fully in ", sq.list.filter(func(q): return sq.members(S, q.n).all(func(e): return e.sel)).map(func(q): return q.n))
 	await get_tree().create_timer(0.3).timeout
 	await _shot(dir + "/radar_4_two_squads.png")
 	var f: Ent = foes.filter(func(e): return e != null and e.alive)[0]
@@ -2263,29 +3088,17 @@ func _radar_shots(dir: String) -> void:
 	var fp3 := V.w2s(f.x, f.y, S.h_at(f.x, f.y)); var fp := Vector2(fp3.x, fp3.y)
 	print("RADAR enemy visible ", S.visible_to_player(f))
 	await tap_at.call(fp); await get_tree().create_timer(0.45).timeout
-	print("RADAR order on enemy: orders ", S.sel.map(func(e): return e.order), " squads ", sq.list.map(func(q): return [q.n, q.ids.size()]), " sel ", S.sel.size())
-	# drag badge 1 to an empty spot: only squad 1 moves, the selection stays on squads 2 and 3
-	var b1: Vector2 = bpos.call(1); var to := b1 + Vector2(-60, 80); var keep := S.sel.size()
-	_touch(0, b1, true); await get_tree().process_frame
+	print("RADAR order on enemy: orders ", S.sel.map(func(e): return e.order), " sel ", S.sel.size())
+	# one finger on open ground drags the map, as it does near the ground: no box
+	var g0 := V.w2s(8 * T, 40 * T, 0.0); var o := Vector2(g0.x, g0.y); var cam0 := Vector2(V.cam_x, V.cam_y); var keep := S.sel.size()
+	_touch(0, o, true); await get_tree().process_frame
 	for i in 6:
-		_drag(0, b1.lerp(to, (i + 1) / 6.0)); await get_tree().process_frame
-	await _shot(dir + "/radar_5_drag_badge.png")
-	_touch(0, to, false); await get_tree().process_frame
-	print("RADAR drag badge 1: squad 1 orders ", sq.members(S, 1).map(func(e): return e.order), " sel kept ", S.sel.size() == keep, " squads ", sq.list.map(func(q): return [q.n, q.ids.size()]))
+		_drag(0, o + Vector2(-10 * (i + 1), -5 * (i + 1))); await get_tree().process_frame
+	_touch(0, o + Vector2(-60, -30), false); await get_tree().process_frame
+	print("RADAR drag on open ground: camera moved ", Vector2(V.cam_x, V.cam_y).distance_to(cam0) > 1.0, " sel kept ", S.sel.size() == keep)
 	for i in 20: S.step(0.05)
 	await get_tree().create_timer(0.3).timeout
 	await _shot(dir + "/radar_6_orders.png")
-	# one finger drags a box around squad 4
-	var c4 := Vector2(); var m4 := sq.members(S, 4)
-	for e in m4:
-		var q := V.w2s(e.x, e.y, S.h_at(e.x, e.y)); c4 += Vector2(q.x, q.y)
-	c4 /= max(1, m4.size())
-	var a := c4 + Vector2(-45, -40); var bb := c4 + Vector2(45, 40)
-	_touch(0, a, true); await get_tree().process_frame
-	for i in 6:
-		_drag(0, a.lerp(bb, (i + 1) / 6.0)); await get_tree().process_frame
-	_touch(0, bb, false); await get_tree().process_frame
-	print("RADAR box: sel ", S.sel.size(), " squad 4 has ", m4.size())
 	# double-tap open ground: no dive any more (its first tap sent the army there); pinching in is the way down
 	var g3 := V.w2s(8 * T, 12 * T, 0.0); var g := Vector2(g3.x, g3.y)
 	var z0 := V.cam_z
@@ -2611,12 +3424,12 @@ func _pact_shots(dir: String) -> void:
 	await _shot(dir + "/p5_charge_wreck.png")
 	# the river: a Slipway on the shore and a River Ironclad afloat
 	var best := -1; var bd := 1e9
-	for i in S.MW * S.MH:
+	for i in D.MW * D.MH:
 		if S.terr[i] == D.WATER:
-			var dd := Vector2(i % S.MW - hq.tx, i / S.MW - hq.ty).length()
+			var dd := Vector2(i % D.MW - hq.tx, i / D.MW - hq.ty).length()
 			if dd < bd: bd = dd; best = i
 	if best >= 0:
-		var wx: int = best % S.MW; var wy: int = best / S.MW
+		var wx: int = best % D.MW; var wy: int = best / D.MW
 		for v in S.vis.size(): S.vis[v] = 2
 		for r in range(1, 6):
 			var placed := false
@@ -2941,18 +3754,31 @@ func _input_test() -> void:
 		for k in 3: await get_tree().process_frame
 		var rg = U.ring; var gt: Transform2D = rg.get_global_transform()
 		print("INPUT dock open=", rg.docked, " sectors in view=", rg.secs.size(), " of ", rg.dock_list.size(), " first=", rg.secs.map(func(s2): return s2.key).slice(0, 2))
-		var rm: float = (rg.r0 + rg.r1) / 2; var sp: float = PI / rg.vis; var dir := -1.0 if rg.a_start > 0 else 1.0
-		var a0: float = -PI / 2 + dir * sp * 2.5
+		var rm: float = (rg.r0 + rg.r1) / 2
 		var steps := 8
 		for i in steps + 1:
-			var a: float = a0 - dir * sp * 2.0 * float(i) / steps   # drag two sectors' worth towards the top
+			var a: float = rg.ang(2.5 - 2.0 * float(i) / steps)   # drag two sectors' worth towards the top
 			var q: Vector2 = gt * (rg.c + Vector2(cos(a), sin(a)) * rm)
 			if i == 0: _touch(0, q, true)
 			else: _drag(0, q)
 			await get_tree().process_frame
-		_touch(0, gt * (rg.c + Vector2(cos(a0 - dir * sp * 2.0), sin(a0 - dir * sp * 2.0)) * rm), false)
+		_touch(0, gt * (rg.c + Vector2(cos(rg.ang(0.5)), sin(rg.ang(0.5))) * rm), false)
 		await get_tree().create_timer(0.5).timeout
 		print("INPUT dock scrolled to=", rg.scroll_to, " scroll=", snappedf(rg.scroll, 0.01), " first=", rg.secs.map(func(s2): return s2.key).slice(0, 2), " queued=", S.teams[0].prod.bld.cur)
+		# the other way, past the start: the loop brings the last sectors in at the top
+		for rep in 2:   # two sectors back twice: past the start
+			for i in steps + 1:
+				var a: float = rg.ang(0.3 + 2.4 * float(i) / steps)
+				var q: Vector2 = gt * (rg.c + Vector2(cos(a), sin(a)) * rm)
+				if i == 0: _touch(0, q, true)
+				else: _drag(0, q)
+				await get_tree().process_frame
+			_touch(0, gt * (rg.c + Vector2(cos(rg.ang(2.7)), sin(rg.ang(2.7))) * rm), false)
+			await get_tree().create_timer(0.5).timeout
+		var tops: Array = rg.secs.filter(func(s2): return s2.vf > 0.9)
+		tops.sort_custom(func(x, y): return Radial.mid(rg.c, x.r0, x.r1, x.a0, x.a1).y < Radial.mid(rg.c, y.r0, y.r1, y.a0, y.a1).y)
+		print("INPUT dock wrapped to=", rg.scroll_to, " top=", tops.map(func(s2): return s2.key).slice(0, 2), " last=", rg.dock_list[-1].key)
+		rg.scroll_to = 0.0; rg.scroll = 0.0; rg._layout()   # back to the start for the tap
 		var s0 = null
 		for s2 in rg.secs:
 			if s2.kind == "item" and not U.items[s2.cat + ":" + s2.type].locked and s2.vf > 0.9: s0 = s2; break

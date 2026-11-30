@@ -12,6 +12,7 @@ render_mode diffuse_lambert, specular_schlick_ggx;
 uniform sampler2D fog_tex : filter_linear, repeat_disable;
 uniform sampler2D splat : filter_linear, repeat_disable;     // R soil, G sand, B rock, A ore ground (map uv)
 uniform sampler2D occ_tex : filter_linear, repeat_disable;   // contact shadow under buildings (map uv)
+uniform sampler2D lip_tex : filter_linear, repeat_disable;   // the top edge of each cliff (map uv): a pale rim
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 uniform vec2 map_size = vec2(64.0, 64.0);
 uniform vec3 c_grass : source_color;
@@ -32,7 +33,7 @@ void vertex() {
 float band(float x) { return smoothstep(0.30, 0.46, x) * (1.0 - smoothstep(0.47, 0.56, x)); }
 void fragment() {
 	vec2 uv = wp.xz / map_size;
-	float f = texture(fog_tex, wp.xz / 64.0).r;
+	float f = texture(fog_tex, wp.xz / map_size).r;
 	float n1 = texture(noise, wp.xz * 0.031).r;
 	float n2 = texture(noise, wp.xz * 0.19 + vec2(0.37, 0.11)).r;
 	float n3 = texture(noise, wp.xz * 0.83 + vec2(0.7, 0.2)).r;
@@ -51,9 +52,14 @@ void fragment() {
 	col = mix(col, c_rock * (0.88 + 0.22 * n2) * (0.9 + 0.12 * clamp(wp.y, 0.0, 2.0)), wr);
 	col *= 1.0 - 0.16 * rim * (1.0 - wr);
 	// steep ground is cliff, with soft horizontal strata
-	float cl = 1.0 - smoothstep(0.62, 0.8, wn.y);
+	// (from about 35 degrees, with rocky patches breaking through the soil on gentler slopes)
+	float cl = 1.0 - smoothstep(0.7 + (n3 - 0.5) * 0.1, 0.86, wn.y);
 	float strata = 0.88 + 0.12 * sin(wp.y * 9.0 + n2 * 3.0);
 	col = mix(col, c_cliff * strata * (0.9 + 0.15 * n3), cl);
+	// high ground reads at a glance: each level a touch lighter, a pale rim along the top of its cliffs
+	col *= 1.0 + 0.035 * clamp(wp.y, 0.0, 6.0) * (1.0 - cl);
+	float lip = texture(lip_tex, uv).r * (1.0 - cl * 0.7);
+	col = mix(col, col * 1.32 + vec3(0.05, 0.05, 0.04), clamp(lip * 1.4, 0.0, 1.0) * 0.75);
 	// wet ground at the bank, then the river bed
 	float wet = smoothstep(-0.03, -0.14, wp.y);
 	col = mix(col, mix(col, c_sand * 0.9, 0.5) * 0.78, wet);
@@ -91,23 +97,23 @@ static func _c(a: Array, desat := 0.0) -> Color:
 	return c
 
 ## Builds the terrain for the current map: a smooth mesh over the height grid and its material.
-static func build(S, fog_tex: Texture2D, MW: int, MH: int, HN: int) -> MeshInstance3D:
+static func build(S, fog_tex: Texture2D, MW: int, MH: int, HW: int, HH: int) -> MeshInstance3D:
 	var TH: Dictionary = D.THEMES[S.theme]
 	var H: PackedFloat32Array = S.H
-	var verts := PackedVector3Array(); verts.resize(HN * HN)
-	var norms := PackedVector3Array(); norms.resize(HN * HN)
-	for j in HN:
-		for i in HN:
-			var k := j * HN + i
+	var verts := PackedVector3Array(); verts.resize(HW * HH)
+	var norms := PackedVector3Array(); norms.resize(HW * HH)
+	for j in HH:
+		for i in HW:
+			var k := j * HW + i
 			verts[k] = Vector3(i / 2.0, H[k], j / 2.0)
-			var hl: float = H[k - 1] if i > 0 else H[k]; var hr: float = H[k + 1] if i < HN - 1 else H[k]
-			var hu: float = H[k - HN] if j > 0 else H[k]; var hd: float = H[k + HN] if j < HN - 1 else H[k]
-			var dx := (2.0 if i > 0 and i < HN - 1 else 1.0) / 2.0; var dz := (2.0 if j > 0 and j < HN - 1 else 1.0) / 2.0
+			var hl: float = H[k - 1] if i > 0 else H[k]; var hr: float = H[k + 1] if i < HW - 1 else H[k]
+			var hu: float = H[k - HW] if j > 0 else H[k]; var hd: float = H[k + HW] if j < HH - 1 else H[k]
+			var dx := (2.0 if i > 0 and i < HW - 1 else 1.0) / 2.0; var dz := (2.0 if j > 0 and j < HH - 1 else 1.0) / 2.0
 			norms[k] = Vector3((hl - hr) / dx, 1.0, (hu - hd) / dz).normalized()
 	var idx := PackedInt32Array()
-	for j in HN - 1:
-		for i in HN - 1:
-			var a := j * HN + i; var b := a + 1; var c := a + HN; var d := c + 1
+	for j in HH - 1:
+		for i in HW - 1:
+			var a := j * HW + i; var b := a + 1; var c := a + HW; var d := c + 1
 			# split along the flatter diagonal so ridges and banks keep their shape (clockwise for Godot)
 			if absf(H[a] - H[d]) < absf(H[b] - H[c]): idx.append_array([a, b, d, a, d, c])
 			else: idx.append_array([a, b, c, b, d, c])
@@ -121,6 +127,7 @@ static func build(S, fog_tex: Texture2D, MW: int, MH: int, HN: int) -> MeshInsta
 	m.set_shader_parameter("map_size", Vector2(MW, MH))
 	m.set_shader_parameter("splat", ImageTexture.create_from_image(splat_image(S, MW, MH)))
 	m.set_shader_parameter("occ_tex", ImageTexture.create_from_image(occ_image(S, MW, MH)))
+	m.set_shader_parameter("lip_tex", ImageTexture.create_from_image(lip_image(S, MW, MH)))
 	m.set_shader_parameter("c_grass", _c(TH.grass, 0.12))
 	m.set_shader_parameter("c_gvar", Vector3(TH.gvar[0], TH.gvar[1], TH.gvar[2]) * 0.6)
 	m.set_shader_parameter("c_dirt", _c(TH.dirt) * Color(0.86, 0.82, 0.8)); m.set_shader_parameter("c_sand", _c(TH.sand))
@@ -137,8 +144,39 @@ static func splat_image(S, MW: int, MH: int) -> Image:
 	for ty in MH:
 		for tx in MW:
 			var i := ty * MW + tx; var t: int = S.terr[i]
+			# a level's edge is a slope of soil and scree (the steep part shows as cliff rock in the shader)
+			if t == D.ROCK and S.cliff.size() == MW * MH and S.cliff[i]: t = D.DIRT
 			img.set_pixel(tx, ty, Color(1.0 if t == D.DIRT else 0.0, 1.0 if t == D.SAND or t == D.WATER else 0.0, 1.0 if t == D.ROCK else 0.0, 1.0 if S.ore[i] > 0 else 0.0))
 	img.resize(MW * SPLAT_RES, MH * SPLAT_RES, Image.INTERPOLATE_CUBIC)
+	return img
+
+## Cliff tops, SPLAT_RES pixels per tile: a thin band on the high side of every cliff tile (S.cliff), so the edge of
+## each level shows as a pale rim. Ramps have no cliff tiles, so they stay open.
+static func lip_image(S, MW: int, MH: int) -> Image:
+	var R := SPLAT_RES
+	var W := MW * R; var Hh := MH * R
+	var bytes := PackedByteArray(); bytes.resize(W * Hh)
+	if S.cliff.size() == MW * MH and S.hl.size() == MW * MH:
+		for ty in MH:
+			for tx in MW:
+				var i := ty * MW + tx
+				if S.cliff[i] == 0: continue
+				# the side of the cliff tile that touches its own level's flat top gets the rim
+				for d in [[1, 0], [-1, 0], [0, 1], [0, -1]]:
+					var nx: int = tx + d[0]; var ny: int = ty + d[1]
+					if nx < 0 or ny < 0 or nx >= MW or ny >= MH: continue
+					var j := ny * MW + nx
+					if S.cliff[j] or S.terr[j] >= D.ROCK or S.hl[j] < S.hl[i]: continue
+					for k in R:
+						for w in 2:
+							var px: int; var py: int
+							if d[0] != 0:
+								px = tx * R + (R - 1 - w if d[0] > 0 else w); py = ty * R + k
+							else:
+								px = tx * R + k; py = ty * R + (R - 1 - w if d[1] > 0 else w)
+							bytes[py * W + px] = 255
+	var img := Image.create(W, Hh, false, Image.FORMAT_L8)
+	img.set_data(W, Hh, false, Image.FORMAT_L8, bytes)
 	return img
 
 ## Soft shadow around building footprints (S.bmap), SPLAT_RES pixels per tile.

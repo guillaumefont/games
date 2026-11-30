@@ -78,8 +78,9 @@ var radio_box: Plate
 var radio_face: Portrait
 var radio_who: Label
 var radio_l: Label
-var radio_q: Array = []   # lines waiting: [who, line, warn]
+var radio_q: Array = []   # lines waiting: [who, line, warn, voice key]
 var radio_t := 0.0        # time left on the line showing
+var on_voice: Callable    # plays a story line's voice by key, returns its length (main sets it)
 var cmd_row: VBoxContainer     # the thumb dock at the bottom of the side column: squads, then Attack / Stop / ✕
 var cmd_top: GridContainer     # type chips of a mixed selection (two per row)
 var cmd_bot: GridContainer     # squad chips (two per row)
@@ -114,6 +115,7 @@ var camp_pane: VBoxContainer
 var camp_scroll: ScrollContainer
 var press_scroll := 0
 var sk_pane: VBoxContainer
+var sk_map_lbl: Label = null
 var seg_btns := {}
 
 func _init() -> void:
@@ -330,8 +332,8 @@ func toast(msg: String, kind := "") -> void:
 	toast_box.offset_left = -toast_box.size.x / 2; toast_box.offset_right = toast_box.size.x / 2
 
 ## A radio line: the speaker's portrait, name and role, the line typing out. Lines queue; each stays long enough to read.
-func radio(who: String, line: String, warn := false) -> void:
-	radio_q.append([who, line, warn])
+func radio(who: String, line: String, warn := false, voice := "") -> void:
+	radio_q.append([who, line, warn, voice])
 	if not radio_box.visible: _radio_next()
 
 func _radio_next() -> void:
@@ -345,6 +347,8 @@ func _radio_next() -> void:
 	radio_l.text = r[1]; radio_l.visible_ratio = 0.0
 	radio_box.add_theme_stylebox_override("panel", plate_sb(8.0, H_BG, W_LINE, C_BAD if r[2] else sp.flash)); radio_box.accent = C_BAD if r[2] else sp.flash
 	radio_box.visible = true; radio_t = 2.6 + r[1].length() * 0.055
+	if r.size() > 3 and r[3] != "" and on_voice.is_valid():   # a story line: its own voice, the box stays while it speaks
+		radio_t = maxf(radio_t, float(on_voice.call(r[3])) + 0.6)
 	radio_box.reset_size(); radio_box.offset_left = -radio_box.size.x / 2; radio_box.offset_right = radio_box.size.x / 2
 	toast_box.offset_top = 70 + radio_box.size.y + 8
 
@@ -415,7 +419,7 @@ func _build_panel() -> void:
 	# building orders, then unit orders (stances for every army, then each army's own)
 	for pair in [["loop", "Loop", "loop"], ["rally", "Rally", "move"], ["upgrade", "Upgrade", "up"], ["repair", "Repair", "repair"], ["muster", "Muster", "inf"], ["sell", "Sell", "sell"],
 			["hold", "Hold", "hold"], ["nofire", "No fire", "nofire"], ["scatter", "Scatter", "scatter"], ["home", "To base", "home"],
-			["jump", "Jump", "jump"], ["strip", "Strip", "strip"], ["fuse", "Fuse", "fuse"]]:
+			["jump", "Jump", "jump"], ["strip", "Strip", "strip"], ["fuse", "Fuse", "fuse"], ["unload", "Unload", "unload"]]:
 		var k: String = pair[0]
 		var b := mkbtn("", func(): main.cmd_btn(k), 0, 46, 11, pair[2]); b.custom_minimum_size.x = (PANEL_W - 16 - 8) / 3.0
 		b.cap = String(pair[1]).to_upper(); b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -692,6 +696,12 @@ func seg(par: Control, group: String, opts: Array, cur: String, cb: Callable) ->
 	_seg_pick(group, cur)
 	return h
 
+## The line under the map picker: the map's name and what it asks of you.
+func _map_note() -> void:
+	if sk_map_lbl == null: return
+	var k: String = main.sk_map
+	sk_map_lbl.text = "A different battlefield each game." if k == "random" else "%s: %s." % Sim.MAP_INFO[k]
+
 func _seg_pick(group: String, val: String) -> void:
 	for k in seg_btns[group]:
 		var on: bool = k == val
@@ -772,15 +782,18 @@ func _build_overlays() -> void:
 	seg(sk_pane, "enemy", [["random", "Random"], ["vanguard", "Vanguard"], ["ashen", "Ashen"], ["choir", "Choir"]], "random", func(f): main.sk_enemy = f)
 	sk_pane.add_child(eyebrow("Enemy strength", W_SAND))
 	seg(sk_pane, "diff", [["easy", "Easy"], ["normal", "Normal"], ["hard", "Hard"]], "normal", func(dd): main.diff = dd)
+	sk_pane.add_child(eyebrow("Battlefield", W_SAND))
+	seg(sk_pane, "map", [["crossing", "Crossing"], ["twin", "Coasts"], ["archi", "Islands"], ["delta", "Delta"], ["high", "Lakes"], ["random", "Random"]], "crossing", func(m): main.sk_map = m; _map_note())
+	sk_map_lbl = lbl("", f_body, 13, Color("d6cfba")); sk_map_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; sk_pane.add_child(sk_map_lbl); _map_note()
 	var skr := HBoxContainer.new(); skr.add_theme_constant_override("separation", 8); sk_pane.add_child(skr)
-	var dep := cta("Deploy", func(): main.play({"fac": main.sk_fac, "enemy": main.sk_enemy, "diff": main.diff})); dep.size_flags_horizontal = Control.SIZE_EXPAND_FILL; skr.add_child(dep)
+	var dep := cta("Deploy", func(): main.play({"fac": main.sk_fac, "enemy": main.sk_enemy, "diff": main.diff, "map": main.sk_map})); dep.size_flags_horizontal = Control.SIZE_EXPAND_FILL; skr.add_child(dep)
 	var sb2 := ghost("Back", func(): main.show_start(), 52); sb2.custom_minimum_size.x = 130; skr.add_child(sb2)
 	# ---- field manual (controls)
 	c = _overlay("manual", 640)
 	var d := frame(c, 10)
 	d.add_child(eyebrow("Field manual  //  standing orders"))
 	d.add_child(title("Controls", 40))
-	for row in [["TOUCH", "One thumb for the map, the other for the buttons in the corner. Drag to move the map, pinch to zoom (pinch far out for the radar: see RADAR) · tap a unit to select it, then tap the ground to move there or an enemy to attack it · swipe across your units, starting on one of them, to pick every unit your finger passes over (it works with units already selected too) · double-tap a unit to grab every unit of that type on screen · ✕ (N PICKED, over the corner buttons) deselects. The buttons sit bottom left, under the thumb that does not select (Pause > Wheel: right moves them)."], ["MOUSE", "Click to select or command, drag to box-select, double-click a unit for all of its type, right-drag to face a formation, middle-drag or WASD to scroll, wheel to zoom."], ["CORNER", "Three big buttons in the corner under your thumb, with units picked: ATTACK (tap it, then a spot: they fight their way there), STOP, and their special when they have one: JUMP (Jump Troopers: tap where to land), STRIP (Scrappers strip wrecks instead of reviving them) or FUSE (Thralls). Beside them, ALL ARMY picks every fighting unit you have; tap it again to bring them into view. ✕ N PICKED, over the buttons, drops the pick."],  ["SHORTCUTS", "The column on the other side holds your producers (the Yard, Barracks, Workshop...): what each is making, its queue and READY. Tap one: its whole menu opens as the half ring (see MENUS), without moving the map or touching your selection, so you can queue while your army stays picked. Slide a finger along the half ring to turn it like a dial and bring the rest into view (the brass arc shows where you are; a chevron marks an end with more). Tap the shortcut again, or tap the map, to close it. A READY structure also drags straight off its shortcut onto the map."], ["MENUS", "Every structure's menu is the same big half ring beside the shortcut column. Tap one of your structures on the map: its half ring opens with what it makes and its orders (Rally: tap it, then where new units gather; Upgrade, Repair, Loop, Muster, Sell). Tap to order, hold a unit to order five, tap the ✕ or ×N badge to cancel one (or hold a structure). Slide along the arc to turn it; a READY structure comes first: drag it out and let go where it should stand (it is drawn above your finger). Tap the map to close it."],  ["RADAR", "Pinch far out: the whole map shows, units become icons and each squad a numbered badge (how many, their health, ! under fire). Tap badges to add their squads to the selection (tap again to drop one), then tap where they should go or what to attack. Drag a badge to send that squad alone. One finger drags a selection box (from one of your icons it swipes them up instead); two fingers pan and zoom. Pinch in to dive back down. Red rings mark fights."]]:
+	for row in [["TOUCH", "One thumb for the map, the other for the buttons in the corner. Drag to move the map, pinch to zoom (pinch far out for the radar: see RADAR) · tap a unit to select it, then tap the ground to move there or an enemy to attack it · swipe across your units, starting on one of them, to pick every unit your finger passes over (it works with units already selected too) · double-tap a unit to grab every unit of that type on screen · ✕ (N PICKED, over the corner buttons) deselects. The buttons sit bottom left, under the thumb that does not select (Pause > Wheel: right moves them)."], ["MOUSE", "Click to select or command, drag to box-select, double-click a unit for all of its type, right-drag to face a formation, middle-drag or WASD to scroll, wheel to zoom."], ["CORNER", "A small half ring on the screen edge under your thumb, like the menu on the other side. ALL, at its top, picks every fighting unit you have (the badge counts them); tap it again to bring them into view. With units picked, below it come their special when they have one: JUMP (Jump Troopers: tap where to land), STRIP (Scrappers strip wrecks instead of reviving them) or FUSE (Thralls), then STOP, then ATTACK (tap it, then a spot: they fight their way there). ✕ N PICKED, over the ring, drops the pick."],  ["SHORTCUTS", "The column on the other side holds your producers (the Yard, Barracks, Workshop...): what each is making, its queue and READY. Tap one: its whole menu opens as the half ring (see MENUS), without moving the map or touching your selection, so you can queue while your army stays picked. Slide a finger along the half ring to turn it like a dial and bring the rest into view (the brass arc shows where you are; a chevron marks an end with more). Tap the shortcut again, or tap the map, to close it. A READY structure also drags straight off its shortcut onto the map."], ["MENUS", "Every structure's menu is the same big half ring beside the shortcut column. Tap one of your structures on the map: its half ring opens with what it makes and its orders (Rally: tap it, then where new units gather; Upgrade, Repair, Loop, Muster, Sell). Tap to order, hold a unit to order five, tap the ✕ or ×N badge to cancel one (or hold a structure). Slide along the arc to turn it; a READY structure comes first: drag it out and let go where it should stand (it is drawn above your finger). Tap the map to close it."],  ["RADAR", "Pinch far out: the whole map shows, units become icons and each squad a numbered badge (how many, their health, ! under fire). It works like the map: drag to move it, tap a badge to pick that squad, swipe across badges and icons to pick several, then tap where they should go or what to attack. Pinch in to come back down. Red rings mark fights."]]:
 		var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 12); d.add_child(h)
 		var k := lbl(row[0], f_wide, 11, W_BRASS); k.custom_minimum_size.x = 60; h.add_child(k)
 		var t := lbl(row[1], f_body, 13, Color("d6cfba")); t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; t.size_flags_horizontal = Control.SIZE_EXPAND_FILL; h.add_child(t)
@@ -825,6 +838,7 @@ func _build_overlays() -> void:
 	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 8); d.add_child(row)
 	btn.next = cta("Next mission", func(): main.next_mission()); btn.next.size_flags_horizontal = Control.SIZE_EXPAND_FILL; row.add_child(btn.next)
 	btn.again = cta("Play again", func(): main.play(main.last_opt)); btn.again.size_flags_horizontal = Control.SIZE_EXPAND_FILL; row.add_child(btn.again)
+	btn.ckpt = cta("From checkpoint", func(): main.retry_checkpoint()); btn.ckpt.size_flags_horizontal = Control.SIZE_EXPAND_FILL; btn.ckpt.visible = false; row.add_child(btn.ckpt)
 	var em := ghost("Main menu", func(): main.show_start(), 52); em.size_flags_horizontal = Control.SIZE_EXPAND_FILL; row.add_child(em)
 	# ---- briefing dossier: story on the left, objectives on the right, then difficulty and the buttons
 	c = _overlay("brief", 940)
@@ -2206,6 +2220,10 @@ static func glyph(c: CanvasItem, k: String, r: Rect2, col: Color, lw := 2.0) -> 
 			c.draw_arc(P.call(0.5, 0.8), r.size.x * 0.4, PI, TAU - 0.35, 18, col, lw + 0.5, true)
 			c.draw_colored_polygon(_pts(r, [0.98, 0.66, 0.72, 0.62, 0.9, 0.42]), col)
 			c.draw_rect(Rect2(P.call(0.04, 0.82), r.size * Vector2(0.92, 0.08)), dk)
+		"unload":  # a hull with an arrow down out of it
+			c.draw_colored_polygon(_pts(r, [0.06, 0.18, 0.94, 0.18, 0.78, 0.44, 0.22, 0.44]), col)
+			c.draw_line(P.call(0.5, 0.46), P.call(0.5, 0.78), col, lw + 0.5, true)
+			c.draw_colored_polygon(_pts(r, [0.28, 0.68, 0.72, 0.68, 0.5, 0.96]), col)
 		"strip":  # pickaxe
 			c.draw_line(P.call(0.2, 0.92), P.call(0.66, 0.34), col, lw + 1.0, true)
 			c.draw_arc(P.call(0.6, 0.48), r.size.x * 0.42, -PI * 0.95, -PI * 0.2, 14, col, lw + 1.5, true)

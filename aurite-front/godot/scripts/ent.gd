@@ -78,6 +78,9 @@ var dump := 0.0  # aurite delivered in the current unload
 var tag := ""          # mission tag: "vip", "hero", a post tag such as "guns"
 var captive := false   # a prisoner: does nothing, cannot be hurt or selected until a friendly unit reaches it
 var post := false      # holds its position: the AI never pulls it into an attack wave
+var wake := 1          # mission enemies: 0 asleep (does nothing until hit or woken), 1 guards its spot, 2 hunts the player
+var pat: Array = []    # patrol: tiles it walks between, in a loop, while nothing else is going on
+var pat_i := 0
 var face = null  # Vector2 facing to adopt when the move ends (formation drag)
 # Hollow Choir
 var under := false     # burrowed (a moving sapper, or a unit in a tunnel): cannot be seen by the enemy, targeted or hurt
@@ -116,9 +119,26 @@ var dry := false       # Deep Drill: nothing left to pump
 # Hollow Choir (redesign)
 var pods := 0          # Garden: ripe Pods waiting to hatch
 var pod_t := 0.0       # Garden: seconds toward the next Pod
+var dorm := false      # Choir building beyond what its Garden's field can feed, or a Garden on a dead field: dark
+var tiles := 0         # Garden: living ore tiles in its field (sets the colony size)
+var bud_t := 0.0       # Garden: seconds toward the next budded Spire or Burrow
+var buds := 0          # Garden: buildings it has budded
+var seed_t := 0.0      # Garden: seconds toward the next Seed
+var feed_t := 0.0      # Choir unit: seconds standing still on living ore
 var spread_t := 0.0    # Garden: seconds toward the next tile of crystal
 var inhum := false     # a Choir form inside the Hum: heals and hurries
 var kills := 0         # kills made (a Choir form mutates after a few)
 var mut := false       # mutated: d is this form's own changed copy of its def
 var jam_t := -99.0     # jammed by a Keener's cry until this time: cannot fire
 var cry_t := 0.0       # Keener: seconds until it can cry again
+var sight_key := -1    # height vision: the tile, sight and level version the cached sight list was made for
+var sight_tiles := PackedInt32Array()   # tiles this entity sees from there (Sim.sight_of)
+# sea and air (naval and air plan)
+var pax: Array = []    # transport: ids of the units aboard (ids, not Ents: no reference cycle with abd)
+var abd: Ent = null    # aboard this transport: hidden, carried, cannot be hurt until set down
+var board: Ent = null  # walking to this transport to get in
+var unl = null         # transport: Vector2 where it is taking its passengers to set them down, or null
+var run := 0           # bomber: 0 lining up on the target, 1 flying on past it after the drop
+var cn := 0            # bomber: carpet bombs still to drop on this run
+var ct := 0.0          # bomber: time to the next carpet bomb
+var run_to = null      # bomber: Vector2 it flies on to after a drop before it comes round again

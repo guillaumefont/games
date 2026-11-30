@@ -123,11 +123,25 @@ func in_game() -> void:
 	g.driven = true
 	root.add_child(g)
 	await process_frame
-	var with_ao := 0
+	# the scenery casts its own outline into the shadow mask, no ovals (Guillaume, 2026-11-29)
+	var with_cast := 0
+	var ovals := 0
 	for k in g.chunks:
+		var cast: MeshInstance3D = g.chunks[k].get_node_or_null("cast")
+		var block: MeshInstance3D = g.chunks[k].get_node_or_null("cast_block")
+		if cast and block and cast.layers == Game.SHADOW_LAYER and block.layers == Game.SHADOW_LAYER:
+			with_cast += 1
 		if g.chunks[k].get_node_or_null("ao"):
-			with_ao += 1
-	check(with_ao >= g.chunks.size() - 1, "the terrain chunks carry their contact shadows (%d of %d)" % [with_ao, g.chunks.size()])
+			ovals += 1
+	check(with_cast >= g.chunks.size() - 1, "the terrain chunks cast their scenery's shadows (%d of %d)" % [with_cast, g.chunks.size()])
+	check(ovals == 0, "no oval blobs under the scenery (%d)" % ovals)
+	# a 2 m post on flat ground casts a shadow lying on the ground, reaching away from the sun
+	var post := Models.Builder.new()
+	post.box(Vector3(0, 1.0, 0), Vector3(0.2, 2.0, 0.2), Color.WHITE)
+	var flat := Models.scenery_cast(post.commit(), func(_x: float, _z: float) -> float: return 0.0)
+	var bx := flat.get_aabb()
+	check(bx.size.y < 0.01 and absf(bx.position.y - 0.1) < 0.01, "a post's shadow lies flat on the ground")
+	check(bx.size.x > 2.0 * Models.sun_slide.x * Models.SCEN_LEAN * 0.9 + 0.1, "a post's shadow reaches out along the sun (%.2f m)" % bx.size.x)
 	var gm: ShaderMaterial = Models.ground_mat()
 	check(float(gm.get_shader_parameter("water")) > 0.5 and float(gm.get_shader_parameter("lava")) == 0.0, "the coast's sea is water")
 	g.apply_theme("volcano")
