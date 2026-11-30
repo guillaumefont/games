@@ -53,7 +53,9 @@ func _ready() -> void:
 		if music.enabled and state == "play" and ev != null:
 			music.start_song(ev.kind, (ev as FloorEvent).beat if ev is FloorEvent else 0.0))
 	hud.choice_changed.connect(_on_choice)
+	hud.update_pressed.connect(refresh_game)
 	to_menu()
+	check_update()
 
 
 func _kind() -> String:
@@ -204,6 +206,48 @@ func _update_camera(dt: float, kind: String) -> void:
 	cam_pos = cam_pos.lerp(pos, k)
 	cam_look = cam_look.lerp(look, k)
 	camera.look_at_from_position(cam_pos, cam_look, Vector3.UP)
+
+
+# ------------------------------------------------------------------ updates
+
+## Set after a quiet check of update.json finds a newer build than the one running.
+var new_build := 0
+
+
+## The launch check (scripts/boot.gd) already updated the game if it could; this one runs
+## from the menu, so a build published while the game was open still gets offered.
+## Store builds (feature tag "store") never look: only the store may update them.
+func check_update() -> void:
+	var url: String = ProjectSettings.get_setting("grand_prix_de_gym/update_url", "")
+	if url == "" or OS.has_feature("store"):
+		return
+	var http := HTTPRequest.new()
+	http.timeout = 5
+	add_child(http)
+	if http.request(url + "update.json?t=%d" % int(Time.get_unix_time_from_system())) != OK:
+		http.queue_free()
+		return
+	var r: Array = await http.request_completed
+	http.queue_free()
+	if r[0] != HTTPRequest.RESULT_SUCCESS or r[1] != 200:
+		return
+	var d = JSON.parse_string((r[3] as PackedByteArray).get_string_from_utf8())
+	var have := int(ProjectSettings.get_setting("grand_prix_de_gym/build", 0))
+	var running := str(ProjectSettings.get_setting("application/config/version", ""))
+	if d is Dictionary and int(d.get("build", 0)) > have and not running.begins_with("b%d" % int(d.get("build", 0))):
+		new_build = int(d.build)
+		if state == "menu":
+			hud.show_menu(save, app, level)
+
+
+## Restarts the game so the launch check loads the newest build.
+func refresh_game() -> void:
+	Rules.save_game(save, SAVE_PATH)
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("location.reload()")
+	else:
+		OS.set_restart_on_exit(true)
+		get_tree().quit()
 
 
 # ------------------------------------------------------------------ input

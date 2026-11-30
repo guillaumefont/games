@@ -45,7 +45,10 @@ Per apparatus (`scripts/vault.gd`, `bars.gd`, `floor_event.gd`, `beam.gd`, all `
   them to metres.
 - `gymnast.gd`: the body (simple shapes, long-sleeved leotard, face, ponytail), springy joints
   (`sp()`), landing kicks, pointed toes, real shapes (split leap, straddle, arch, arms crossed in
-  twists, crown, salute), and a Verlet ragdoll for falls.
+  twists, crown, salute), and a Verlet ragdoll for falls. The feet never go into what is under them
+  (`foot_depth`, step 5b of `apply`): the body is raised onto the mats and the beam (and set down on
+  them when standing), and hanging from a bar she bends at the hips so her feet clear the mat.
+  Guillaume, 2026-11-30: her feet sank into the mats up to the knees. Tested in `body_test.gd`.
 - `arena.gd`: hall, crowd (MultiMesh), apparatus, beam spots, bars arc, springboard light.
 - `hud.gd`: menu, result, score boxes, cards / rhythm track, pop-up words (drawn in the 800 x 400 space,
   letterboxed). `game.gd`: states, camera, input. `music.gd`: everything synthesised in an
@@ -61,4 +64,12 @@ Per apparatus (`scripts/vault.gd`, `bars.gd`, `floor_event.gd`, `beam.gd`, all `
   `xvfb-run -s "-screen 0 1280x640x24" godot --rendering-driver opengl3 --fixed-fps 60 --path . --script tools/shots.gd -- out_dir`
 - `tools/icon.py` draws the icons (Pillow).
 
-No self-update yet (unlike Vantage): the Android preset has no internet permission.
+## Self-update (Android)
+
+Same scheme as Vantage (Guillaume, 2026-11-30): `scenes/boot.tscn` (`scripts/boot.gd`) is the main scene. It
+checks `update.json` at launch and loads a newer `grand-prix-de-gym.pck` built for the same shell; a new shell
+(engine, `project.godot`, `export_presets.cfg`, the updater) offers the new APK instead, so avoid needless
+edits to those files. `boot.gd` must not use any game class. The menu also checks quietly (`Game.check_update`)
+and shows a "Nouvelle version N" button (`Game.refresh_game()`); the menu's last line is the build id.
+Tests load `scenes/main.tscn` directly; `tests/update_test.gd` covers the updater.
+The "Android Store" preset (feature tag `store`) never updates itself and asks for no network access.

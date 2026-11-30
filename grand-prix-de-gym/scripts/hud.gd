@@ -9,6 +9,7 @@ signal again_pressed
 signal next_pressed
 signal menu_pressed
 signal sound_pressed
+signal update_pressed
 signal choice_changed(what: String, value: Variant)
 
 const INK := Color("#1d2a4d")
@@ -215,6 +216,12 @@ func show_menu(save: Dictionary, app: String, level: int) -> void:
 			_label(_menu_box, a.how, 15, MUTED)
 	var go := _row(_menu_box)
 	_go(go, "Entrer en piste", func() -> void: start_pressed.emit())
+	var nb = game.get("new_build") if game != null else null
+	if nb is int and nb > 0:
+		var up := _chip(_row(_menu_box), "Nouvelle version %d : touche pour relancer" % nb, false, func() -> void: update_pressed.emit())
+		up.add_theme_color_override("font_color", PINK)
+	var build: String = ProjectSettings.get_setting("application/config/version", "")
+	_label(_menu_box, "Version " + (build if build != "" else "dev"), 11, MUTED)
 	menu.visible = true
 	result.visible = false
 	b_menu.visible = false

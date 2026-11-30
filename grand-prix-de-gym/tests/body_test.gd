@@ -37,6 +37,7 @@ func _initialize() -> void:
 		var max_jump := 0.0
 		var last := Vector3.INF
 		var steps := 0
+		var sink := 0.0
 		while not ev.is_done() and steps < 60 * 60:
 			steps += 1
 			var cd := ev.current()
@@ -66,12 +67,15 @@ func _initialize() -> void:
 			ev.update(DT)
 			arena.update(ev, steps * DT)
 			g.apply(ev.pose(), DT)
+			if ev.pose().type != "ragdoll":
+				sink = maxf(sink, g.foot_depth(g.sole_y() + 0.06))
 			var p := g.pelvis_pos()
 			ok = ok and finite(p)
 			if last != Vector3.INF:
 				max_jump = maxf(max_jump, p.distance_to(last))
 			last = p
 		check(ok, app + ": the body stays finite")
+		check(sink < 0.01, app + ": her feet never go into the mats, the beam or the floor (deepest %.3f m)" % sink)
 		check(max_jump < 0.5, app + ": no jump of the body between frames (max %.2f m)" % max_jump)
 		for _i in 90:
 			g.apply(ev.pose(), DT)

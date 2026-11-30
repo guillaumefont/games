@@ -31,3 +31,5 @@ jobs:
         run: ./godot --headless --path . --script tests/game_test.gd
       - name: The gymnast and the arena (poses, landings, ragdoll fall, beam spots, music)
         run: ./godot --headless --path . --script tests/body_test.gd
+      - name: Self-update (pack download, checks, APK offer)
+        run: ./godot --headless --path . --script tests/update_test.gd

@@ -41,6 +41,11 @@ var prev_feet_y := NAN
 var prev_vy := 0.0
 var ragdoll := {}                   ## {p: Array[Vector3], q: Array[Vector3], cons: Array}
 var t := 0.0
+var lift := 0.0                     ## how far the body was raised so the feet stay on top of the floor
+var pike := 0.0                     ## extra hip bend on the bars so the feet clear the mat
+
+const FOOT_C := Vector3(0.024, -0.012, 0.0)       ## the foot's centre in the ankle's space
+const FOOT_R := Vector3(0.042, 0.0128, 0.0192)    ## the foot's radii (sphere 0.04 scaled)
 
 
 static func x3(x: float) -> float:
@@ -415,6 +420,39 @@ func apply(p: Dictionary, dt: float) -> void:
 	body.quaternion = q
 	body.position = c - off
 
+	# 5b) never through the floor: feet on top of the mats, the beam, the floor (Guillaume, 2026-11-30:
+	# "les pieds qui s'enfoncent dans le sol, notamment les tapis")
+	var ref_y := sole_y() + 0.15     # where the routine puts the feet: tells the beam from the mat under it
+	if p.type == "hands":
+		# hanging from a bar, the body can't move: she lifts her legs (hips bend) instead
+		var want := 0.0
+		var d := foot_depth(ref_y)
+		if d > 0.0:
+			var dir := 1.0
+			var best := INF
+			for sgn: float in [1.0, -1.0]:
+				_turn_legs(sgn * 0.1)
+				var dd := foot_depth(ref_y)
+				_turn_legs(-sgn * 0.1)
+				if dd < best:
+					best = dd
+					dir = sgn
+			while d > 0.0 and absf(want) < 1.6:
+				want += dir * 0.08
+				_turn_legs(dir * 0.08)
+				d = foot_depth(ref_y)
+			_turn_legs(-want)
+		pike = want if (absf(want) > absf(pike) or want * pike < 0.0) else lerpf(pike, want, 1.0 - exp(-dt * 8.0))
+		_turn_legs(pike)
+		lift = 0.0
+	else:
+		var d := foot_depth(ref_y)
+		var want := d if grounded else maxf(0.0, d)
+		# up at once (never sink), down gently (stepping off a mat)
+		lift = want if want > lift else lerpf(lift, want, 1.0 - exp(-dt * 10.0))
+		lift = clampf(lift, -0.1, 0.3)
+		body.position.y = c.y - off.y + lift
+
 	# 6) ponytail swings toward the real "down"
 	var dn: Vector3 = neck.global_basis.inverse() * Vector3.DOWN
 	var target := atan2(dn.x, -dn.y)
@@ -427,6 +465,37 @@ func apply(p: Dictionary, dt: float) -> void:
 		joints.pz.v *= -0.3
 
 	record_marks()
+
+
+func _turn_legs(a: float) -> void:
+	for i in 2:
+		legs[i].rotation.z += a
+
+
+## The lowest point of each foot (its sole, or its tip when the toes point).
+func soles() -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	for an: Node3D in ankles:
+		var xf := an.global_transform
+		var cen := xf * FOOT_C
+		var b := xf.basis
+		cen.y -= sqrt(pow(FOOT_R.x * b.x.y, 2) + pow(FOOT_R.y * b.y.y, 2) + pow(FOOT_R.z * b.z.y, 2))
+		out.append(cen)
+	return out
+
+
+func sole_y() -> float:
+	var s := soles()
+	return minf(s[0].y, s[1].y)
+
+
+## How deep the lowest foot is under whatever is beneath it (mat, beam, floor); < 0 above it.
+## ref_y: where the routine puts the feet, so a foot just under the beam's top still counts as on it.
+func foot_depth(ref_y: float) -> float:
+	var worst := -INF
+	for f: Vector3 in soles():
+		worst = maxf(worst, float(ground.call(f.x, f.z, ref_y)) - f.y)
+	return worst
 
 
 # ------------------------------------------------------------------ ragdoll
