@@ -32,6 +32,7 @@ var bmap := PackedInt32Array()
 var vis := PackedByteArray()
 var vis1 := PackedByteArray()   # what the enemy sees right now (1), on maps with raised ground: see enemy_vision()
 var H := PackedFloat32Array()  # height grid, 2 samples per tile
+var air_top := 3.4  # height of the high flight band (D.AIR): level, over the tallest ground of the map
 var elev := PackedFloat32Array()  # extra ground height per tile (terraces, plateaus: a mission's "levels")
 var cliff := PackedByteArray()    # rock tiles that are only a level's edge: drawn as a slope, not a rock pile
 var hl := PackedInt32Array()      # ground level of each tile (0 the plain, 1 a terrace...): see calc_levels()
@@ -439,6 +440,46 @@ func gen_heights(sd: int) -> void:
 	soften_cliffs(EV, dry, sd)
 	soften_shores(dry)
 	calc_levels()
+	calc_air_top()
+
+## The high flight band: level, D.AIR.top_pad over the tallest ground of the map.
+func calc_air_top() -> void:
+	var m := 0.0
+	for v in H: m = maxf(m, v)
+	air_top = maxf(m + D.AIR.top_pad, D.AIR.top_min)
+
+## Ground an aircraft flies over: the water surface at sea.
+func air_floor(x: float, y: float) -> float:
+	return maxf(h_at(x, y), 0.0)
+
+## Height an aircraft heads for (D.AIR): the high band, or the low band over the highest ground near it and ahead of it.
+func air_goal(u: Ent) -> float:
+	var f: String = u.d.fly
+	if f == "jet" or f == "high": return air_top
+	var g := air_floor(u.x, u.y)
+	var ca := cos(u.ang) * T; var sa := sin(u.ang) * T
+	var k := 0.5; var look: float = maxf(D.AIR.look, float(u.d.spd) * 0.8)   # faster craft read further ahead
+	while k <= look + 0.01:
+		g = maxf(g, air_floor(u.x + ca * k, u.y + sa * k))
+		k += 0.5
+	for o in [[0.6, 0.0], [-0.6, 0.0], [0.0, 0.6], [0.0, -0.6]]:
+		g = maxf(g, air_floor(u.x + o[0] * T, u.y + o[1] * T))
+	return g + D.ALT
+
+## Eases an aircraft's height toward air_goal at most D.AIR climb or sink per second: no jumps at cliffs.
+func upd_alt(u: Ent, dt: float) -> void:
+	var goal := air_goal(u)
+	if u.alt < -50.0:
+		u.alt = goal; return
+	var up: float = D.AIR.jet_climb if u.d.fly == "jet" else D.AIR.climb
+	u.alt = clampf(goal, u.alt - D.AIR.sink * dt, u.alt + up * dt)
+	u.alt = maxf(u.alt, air_floor(u.x, u.y) + 0.5)   # never into the ground, whatever the rate
+
+## How high a unit is over the ground under it: an aircraft's flying height, 0 for anything on the ground.
+func lift(e: Ent) -> float:
+	if e.kind != "u" or not e.d.air: return 0.0
+	if e.alt < -50.0: return D.ALT
+	return e.alt - h_at(e.x, e.y)
 
 ## Shores without stair steps: the water tiles sit on the tile grid, so a river running at a slant would show square
 ## notches where the water line meets the bank. A few blur passes over the band where wet meets dry ground turn the
@@ -1183,11 +1224,11 @@ func visible_to_player(e: Ent) -> bool:
 ## Height of the muzzle above the ground, and of the point a shooter aims at.
 func muzzle_h(s: Ent) -> float:
 	if s.kind == "b": return D.BH[s.type] * 0.75
-	return D.ALT if s.d.air else D.UH[s.type] * 0.6
+	return lift(s) if s.d.air else D.UH[s.type] * 0.6
 
 func aim_h(t: Ent) -> float:
 	if t.kind == "b": return D.BH[t.type] * 0.5
-	return D.ALT + 0.05 if t.d.air else D.UH[t.type] * 0.5
+	return lift(t) + 0.05 if t.d.air else D.UH[t.type] * 0.5
 
 ## True when no hill sits between the shooter and the target.
 func line_clear(ax: float, ay: float, ha: float, bx: float, by: float, hb: float) -> bool:
@@ -4660,7 +4701,9 @@ func step(dt: float) -> void:
 	for e in ents:
 		if not e.alive: continue
 		if lock[t_idx(e)] or e.wake == 0: continue   # asleep: in a region that has not opened yet, or a post not woken
-		if e.kind == "u": upd_unit(e, dt)
+		if e.kind == "u":
+			upd_unit(e, dt)
+			if e.d.air: upd_alt(e, dt)
 		else: upd_bld(e, dt)
 	separate(); upd_proj(dt); upd_parts(dt); upd_fields(dt); upd_auras(dt); upd_field_life(dt); upd_wrecks(dt)
 	if delayed.size():

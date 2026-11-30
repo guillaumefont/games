@@ -762,3 +762,17 @@ Reef Garden only for pump factions; Shard Spire 24→20 damage; Knot 700→600 H
 map, both seats): Choir–Ashen 6:4, Choir–Vanguard 8:2, Ashen–Vanguard 7:3, so the Vanguard is now the weakest.
 Fight lab: `AF_ONLY=armies AF_A AF_B AF_V AF_N [AF_HUM=1] [AF_SKIP=type,..]` (equal-value armies of each AI mix).
 Note the duel's first seat is handicapped: team 0 can only build where it sees (`can_place`), so compare both seats.
+
+## Flight (Guillaume 2026-11-30: "I don't want the aerial units to have a fixed height above the ground", "I'm a bit skeptical about planes hovering")
+
+- Plan (4 phases, approved 2026-11-30): Claude Doc "Aircraft in Aurite: C&C benchmark and proposal". Planes fly like
+  planes (passes, circling, they land on their pad); helicopters, drones and airships may hover.
+- `d.fly` picks the flight class (`D.AIR`): "" hover craft, "jet" (Lance, Talon), "swoop" (Shrike Flock: flies like a
+  jet, never lands), "high" (Zeppelins).
+- Phase 1, height: `Ent.alt` is the aircraft's own height, eased by `Sim.upd_alt` (after `upd_unit`, every air unit)
+  toward `Sim.air_goal`: jets and airships the level high band `Sim.air_top` (`D.AIR.top_pad` over the tallest ground
+  of the map, set by `calc_air_top` at the end of `gen_heights`); the rest the low band, `D.ALT` over the highest ground
+  under, beside and up to `max(look, spd * 0.8)` tiles ahead (`air_floor`: the sea counts as 0). Height changes at
+  most `D.AIR.climb` (jets `jet_climb`) up and `sink` down a second. Everything that needs an aircraft's height uses
+  `Sim.lift(e)` (height over the ground under it): `muzzle_h`/`aim_h`, picking, bars, badges, radar, tutorial
+  arrows, the view. Tests: `flight_tests` (`AF_ONLY=flight`).
