@@ -106,6 +106,7 @@ var still_t := 0.0     # seconds standing still without firing
 var reveal_t := -99.0  # sniffed out (by a K9) until this time: can be seen and shot even cloaked or burrowed
 var mark_t := -99.0    # spotted by a drone until this time: takes more damage
 var jump_t := 0.0      # Jump Trooper: when it may jump again
+var alt := -99.0       # an aircraft: height of the aircraft itself (not over the ground), eased by Sim.upd_alt
 var hop = null         # a jump in flight: {x0, y0, x1, y1, t, d}
 var hold := false      # stance "Hold ground": fights only what is in reach, never chases (then walks back to its spot)
 var nofire := false    # stance "Hold fire": picks no targets on its own (an attack order still fires)
