@@ -14,6 +14,7 @@ const S3 := preload("res://scripts/story3d.gd")
 const FPS := 25.0
 const GAP := 0.45          # silence after each line
 const FADE := 0.5
+const CARD := 3.2          # the card between the news and the briefing
 
 ## Who has a face on screen, and how each programme looks.
 const FACE := {"ROE": "roe", "QUILL": "quill", "DACE": "dace", "BRANN": "brann", "CANTOR": "cantor"}
@@ -225,6 +226,11 @@ static func reel_of(ep_id: String, kinds: Array) -> Array:
 				l.look = "overheard" if camp3 else ("meridian" if l.who == "ROE" else ("wire" if l.who == "QUILL" else "overheard"))
 			else:
 				l.look = {"DACE": "dace", "BRANN": "brann", "CANTOR": "cantor"}.get(l.who, "dace" if ep_id.begins_with("I-") else ("brann" if ep_id.begins_with("II-") else "cantor"))
+			# the news ends, plainly, before the briefing begins: a card between them (Guillaume 2026-11-30: the
+			# two must not run into each other)
+			if out.size() and out[-1].seg != l.seg and not out[-1].get("card", false):
+				var cd := l.duplicate(); cd.card = true; cd.who = ""; cd.say = ""; cd.key = ""; cd.from = out[-1].look
+				out.append(cd)
 			out.append(l)
 	return out
 
@@ -286,7 +292,8 @@ func _next() -> void:
 	_pick_shot(l)
 	var lp: Dictionary = StoryData.LIPS.get(l.key, {})
 	track = lp.get("o", ""); line_len = float(lp.get("len", maxf(1.6, l.say.length() * 0.07)))
-	var st := _res("res://voice/story/%s.ogg" % l.key) as AudioStream
+	if l.get("card", false): line_len = CARD
+	var st := _res("res://voice/story/%s.ogg" % l.key) as AudioStream if l.key != "" else null
 	voice.stop()
 	if st and not (main and main.A.muted): voice.stream = st; voice.play()
 	# the lip-synced clip when there is one (its own blinks and sway); the live-animated portrait otherwise
@@ -294,7 +301,7 @@ func _next() -> void:
 	clip.stop(); has_clip = vs != null
 	if has_clip: clip.stream = vs; clip.play()
 	clip.visible = has_clip
-	sub_who.text = speaker(l.who).to_upper(); sub_line.text = l.say
+	sub_who.text = speaker(l.who).to_upper() if l.who != "" else ""; sub_line.text = l.say
 	tv.queue_redraw(); over.queue_redraw()
 
 ## Which shots this line holds, as [[from (fraction of the line), shot], ...]. A segment opens and closes on its
@@ -309,11 +316,16 @@ func _plan(j: int, n: int, away: String) -> Array:
 
 func _pick_shot(l: Dictionary) -> void:
 	plan = [[0.0, ""]]
+	if l.get("card", false):
+		plan = [[0.0, "card"]]
+		_set_shot("card")
+		face.visible = false; clip.visible = false
+		return
 	if SET3D.has(look):
 		cur_set = S3.set_for(look, l.who)
 		_build_set(cur_set)
-		var i0 := li; while i0 > 0 and lines[i0 - 1].look == look: i0 -= 1
-		var i1 := li; while i1 < lines.size() - 1 and lines[i1 + 1].look == look: i1 += 1
+		var i0 := li; while i0 > 0 and lines[i0 - 1].look == look and not lines[i0 - 1].get("card", false): i0 -= 1
+		var i1 := li; while i1 < lines.size() - 1 and lines[i1 + 1].look == look and not lines[i1 + 1].get("card", false): i1 += 1
 		var j := li - i0; var n := i1 - i0 + 1
 		var staged: bool = main != null and not main.footage.is_empty()
 		plan = _plan(j, n, ("field" if l.seg == "news" else "map") if staged else "")
@@ -366,7 +378,7 @@ func _draw() -> void:
 	draw_rect(Rect2(0, r.position.y, r.position.x, r.size.y), Color.BLACK); draw_rect(Rect2(r.end.x, r.position.y, size.x - r.end.x, r.size.y), Color.BLACK)
 
 func _tick3d(dt: float) -> void:
-	if shot == "": return
+	if shot == "" or shot == "card": return
 	var f := lt / maxf(0.5, line_len)
 	var want: String = plan[0][1]
 	for pk in plan:
@@ -519,6 +531,9 @@ func _terrain(m: Rect2, L: Dictionary, ln: Dictionary) -> void:
 
 func _draw_over() -> void:
 	var L := _L(); var s := over.size; var ln := _line()
+	if shot == "card":
+		_draw_card(s, ln)
+		return
 	if look in ["dace", "brann", "cantor"] and shot != "":
 		_draw_brief3d(L, s, ln)
 		return
@@ -572,6 +587,26 @@ func _draw_over() -> void:
 	# live bug
 	over.draw_circle(Vector2(s.x * 0.88, s.y * 0.07), s.y * 0.013, Color("dc2828") if fmod(t_all, 1.2) < 0.8 else Color("5a1010"))
 	_txt(over, U.f_wide, "LIVE" if look == "meridian" else "ON AIR", Vector2(s.x * 0.9, s.y * 0.082), s.x * 0.1, s.y * 0.03, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT)
+
+## Between the news and the briefing: the broadcast signs off, then the briefing's own title comes up.
+func _draw_card(s: Vector2, ln: Dictionary) -> void:
+	var F: Dictionary = LOOK.get(ln.get("from", ""), LOOK.meridian); var L := _L()
+	over.draw_rect(Rect2(Vector2.ZERO, s), Color.BLACK)
+	var k := clampf(lt / CARD, 0.0, 1.0)
+	var a1 := clampf(1.0 - absf(k - 0.22) / 0.2, 0.0, 1.0)          # "end of broadcast", first
+	var a2 := clampf((k - 0.42) / 0.14, 0.0, 1.0) * clampf((1.0 - k) / 0.1, 0.0, 1.0)   # then the briefing's title
+	if a1 > 0.0:
+		var nm: String = (F.name + "  " + F.sub).strip_edges()
+		_txt(over, U.f_wide, nm if nm != "" else "SIGNAL", Vector2(0, s.y * 0.44), s.x, s.y * 0.04, Color(F.acc, a1))
+		_txt(over, U.f_title, "END OF BROADCAST" if ln.get("from", "") != "overheard" else "SIGNAL LOST", Vector2(0, s.y * 0.56), s.x, s.y * 0.075, Color(F.ink, a1))
+	if a2 > 0.0:
+		_txt(over, U.f_wide, L.tag, Vector2(0, s.y * 0.36), s.x, s.y * 0.035, Color(L.acc, a2))
+		_txt(over, U.f_title, "BRIEFING", Vector2(0, s.y * 0.5), s.x, s.y * 0.1, Color(L.ink, a2))
+		over.draw_line(Vector2(s.x * 0.35, s.y * 0.56), Vector2(s.x * 0.65, s.y * 0.56), Color(L.acc, a2), 2.0)
+		_txt(over, U.f_wide, (speaker(_brief_who()) + "  ·  " + str(ln.get("title", ""))).to_upper(), Vector2(0, s.y * 0.64), s.x, s.y * 0.035, Color(L.ink, a2 * 0.85))
+
+func _brief_who() -> String:
+	return lines[li + 1].who if li + 1 < lines.size() else ""
 
 ## Briefing in 3D: the channel's tag and the episode over the commander; on the tactical map, the plan drawn over
 ## the real ground: our landing, the enemy's posts, the objectives in order and the arrows joining them, which
