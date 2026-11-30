@@ -10,6 +10,7 @@ signal next_pressed
 signal menu_pressed
 signal sound_pressed
 signal update_pressed
+signal update_check_pressed
 signal choice_changed(what: String, value: Variant)
 
 const INK := Color("#1d2a4d")
@@ -54,10 +55,7 @@ func _init() -> void:
 	menu.start_pressed.connect(func() -> void: start_pressed.emit())
 	menu.sound_pressed.connect(func() -> void: sound_pressed.emit())
 	menu.update_pressed.connect(func() -> void: update_pressed.emit())
-	# the version line looks for a newer build (Game.version_tap, when the game has it)
-	menu.update_check_pressed.connect(func() -> void:
-		if game != null and game.has_method("version_tap"):
-			game.call("version_tap"))
+	menu.update_check_pressed.connect(func() -> void: update_check_pressed.emit())
 	menu.choice_changed.connect(func(what: String, value: Variant) -> void: choice_changed.emit(what, value))
 	_result_box = _overlay(result)
 	result.visible = false
