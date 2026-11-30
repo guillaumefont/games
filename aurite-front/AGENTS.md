@@ -141,8 +141,8 @@ godot --headless tests/sim_test.tscn   # must end with SIM TEST DONE and no SCRI
   1, 4, 6, 8; trainable from mission 7); the Deepmaw (`deepmaw`, mission-only) joins in 6 to 8 and is never required.
   Enemy waves sent at `"harv"` also go for Crystal Gardens. Use Choir types in its data (`garden`, `thrall`), not `D.sub`.
   It has no cutscenes yet (Guillaume has not judged the style of the first batch).
-- Story mood (overhaul, 2026-11-17): `Campaign.mood(camp, idx)` is 0 pulpy (I), 1 cracked (II from mission 5,
-  `Campaign.CRACK`), 2 grim (III); each mission carries `mood`. `main.menu_stage()` picks the menu and logo stage from
+- Story mood (overhaul, 2026-11-17; one per campaign since 2026-11-30): `Campaign.mood(camp, idx)` is 0 pulpy (I),
+  1 cracked (II), 2 grim (III); each mission carries `mood`, and cutscenes set `Audio.mood` from their mission too. `main.menu_stage()` picks the menu and logo stage from
   progress and `UI.set_stage()` restyles the menus (`UI.stage`, read by WarBG, Insignia, TitleMark, DoorArt, Hazard).
   `AF_STAGE=0|1|2` forces a stage for screenshots.
 - Progress is saved per campaign in `user://campaigns.json`. Campaign II (the story sequel) stays locked until campaign I is won
@@ -515,7 +515,7 @@ Rule changes from the memo, all tuned in `scripts/data.gd` (`COLONY`, `SURPLUS`,
 
 - Story order: `Campaign.all()` lists Iron Tide (id "vanguard") as I, Embers of the Pact (id "ashen") as II, the Hollow
   Song as III. Ids did not change, so saved progress stays with its campaign; `main.camp_open` also opens any campaign
-  the player has already played. `Campaign.mood`: Iron Tide pulpy until I-5 (`CRACK`), Embers cracked, Choir grim.
+  the player has already played. `Campaign.mood`: Iron Tide pulpy, Embers cracked, Choir grim (one music per campaign).
 - A mission's `"ep": "I-1"` plays that episode's news and briefing (`bc.play`) between the campaign opening and the
   mission's intro scene (`main.begin_mission`). `AF_MODE=flow AF_CAMP=vanguard AF_I=1` records that whole start
   (add `--write-movie`).
