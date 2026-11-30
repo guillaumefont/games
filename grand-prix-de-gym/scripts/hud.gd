@@ -54,6 +54,10 @@ func _init() -> void:
 	menu.start_pressed.connect(func() -> void: start_pressed.emit())
 	menu.sound_pressed.connect(func() -> void: sound_pressed.emit())
 	menu.update_pressed.connect(func() -> void: update_pressed.emit())
+	# the version line looks for a newer build (Game.version_tap, when the game has it)
+	menu.update_check_pressed.connect(func() -> void:
+		if game != null and game.has_method("version_tap"):
+			game.call("version_tap"))
 	menu.choice_changed.connect(func(what: String, value: Variant) -> void: choice_changed.emit(what, value))
 	_result_box = _overlay(result)
 	result.visible = false
@@ -181,7 +185,8 @@ func _go(row: Container, text: String, cb: Callable) -> Button:
 func show_menu(save: Dictionary, _app := "", _level := 0) -> void:
 	var nb = game.get("new_build") if game != null else null
 	var build: String = ProjectSettings.get_setting("application/config/version", "")
-	menu.refresh(save, nb if nb is int else 0, build if build != "" else "dev")
+	var note = game.get("version_note") if game != null else null
+	menu.refresh(save, nb if nb is int else 0, build if build != "" else "dev", note if note is String else "")
 	menu.visible = true
 	result.visible = false
 	tools.visible = false

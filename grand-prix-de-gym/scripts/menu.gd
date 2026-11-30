@@ -9,6 +9,7 @@ extends Control
 signal start_pressed
 signal sound_pressed
 signal update_pressed
+signal update_check_pressed
 signal choice_changed(what: String, value: Variant)
 
 const DW := 720.0                   ## design width of the page
@@ -43,7 +44,7 @@ var _sound: Button
 var _help := PanelContainer.new()
 var _photo_box: SubViewportContainer
 var _update: Button
-var _version: Label
+var _version: Button
 
 
 func _init() -> void:
@@ -253,8 +254,12 @@ func _build() -> void:
 	_sound.add_child(spk)
 	var q := _round(foot, func() -> void: _help.visible = true)
 	q.text = "?"
-	_version = _label(col, "", 18, LABEL, false)
-	_version.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# the version, and a tap looks for a newer one (not on store builds: the store updates them)
+	_version = _button(col, func() -> void: update_check_pressed.emit())
+	_version.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_version.disabled = OS.has_feature("store")
+	_style_button(_version, StyleBoxEmpty.new(), LABEL, 20, font_semi)
+	_version.add_theme_color_override("font_disabled_color", LABEL)
 	var vm := Control.new()
 	vm.custom_minimum_size.y = 18
 	vm.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -379,9 +384,11 @@ func _draw_back() -> void:
 
 # ------------------------------------------------------------------ content
 
-func refresh(s: Dictionary, new_build := 0, version := "dev") -> void:
+func refresh(s: Dictionary, new_build := 0, version := "dev", note := "") -> void:
 	save = s
 	_version.text = "Version " + version
+	if not OS.has_feature("store"):
+		_version.text += "  ·  " + (note if note != "" else "Chercher une mise à jour")
 	_update.visible = new_build > 0
 	_update.text = "Nouvelle version %d : touche pour relancer" % new_build
 	_layout()
