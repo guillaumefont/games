@@ -2209,14 +2209,21 @@ func story_tests(s, h) -> bool:
 			return _tfail("no portrait for " + w)
 	var looks := BC.reel_of("I-1", ["news", "brief"]).map(func(l): return l.look)
 	if looks[0] != "meridian" or looks[-1] != "dace": return _tfail("I-1 looks " + str(looks))
-	if BC.reel_of("II-1", ["news"]).map(func(l): return l.look) != ["meridian", "meridian", "wire", "wire"]: return _tfail("II-1 news does not switch to the Valley Wire")
+	if BC.reel_of("II-1", ["news"]).map(func(l): return l.look) != ["meridian", "meridian", "wire", "wire", "wire"]: return _tfail("II-1 news does not switch to the Valley Wire")
 	if BC.reel_of("III-1", ["news", "brief"]).any(func(l): return not (l.look in ["overheard", "cantor"])): return _tfail("III-1 looks")
 	# 3D story scenes: every news and briefing line has a set and its own speaker's figure, and both build
 	var S3 := preload("res://scripts/story3d.gd")
 	var sets := {}; var people := {}
 	for c in SD.SCRIPT.camps:
 		for e in c.eps:
-			for l in BC.reel_of(e.id, ["news", "brief"]):
+			var rl := BC.reel_of(e.id, ["news", "brief"])
+			# the news signs off, then one card, then the briefing: never mixed
+			var cards := rl.filter(func(x): return x.get("card", false))
+			var ci := rl.find(cards[0]) if cards.size() == 1 else -1
+			if ci < 1 or not rl[ci - 1].get("end", false) or rl.slice(0, ci).any(func(x): return x.seg != "news") or rl.slice(ci + 1).any(func(x): return x.seg != "brief"):
+				return _tfail("%s: news, sign-off, card, then briefing" % e.id)
+			for l in rl:
+				if l.get("card", false): continue
 				if not S3.LOOKS.has(S3.person_id(l.who)) or S3.person_id(l.who) != l.who.to_lower(): return _tfail("no 3D figure for %s in %s" % [l.who, e.id])
 				sets[S3.set_for(l.look, l.who)] = true; people[l.who.to_lower()] = true
 	for k in sets:

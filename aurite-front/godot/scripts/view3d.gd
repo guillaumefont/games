@@ -24,6 +24,7 @@ var cam_z := 1.0
 var panel_px := 0.0  # width of the side panel covering the right of the screen (the left with panel_left)
 var panel_left := false  # left-handed layout: the side panel is on the left
 var under: MeshInstance3D   # dark ground plane under the map
+var cine_fog := INF          # cine camera: how far the view runs before it leaves the map (the haze closes in there)
 var cine_sky: Sky
 var cine = null      # cutscene camera: {"yaw", "pitch"} in radians; cam_x/cam_y is the point looked at, cam_dist() the distance
 
@@ -570,9 +571,24 @@ func update_cam() -> void:
 		# free orbit around the point looked at, which sits on the ground
 		var gy: float = maxf(S.h_at(cam_x, cam_y), 0.0) if S != null and not S.H.is_empty() else 0.0
 		var p: float = cine.pitch; var yw: float = cine.yaw
-		camera.position = Vector3(fx + sin(yw) * cos(p) * d, gy + sin(p) * d, fz + cos(yw) * cos(p) * d)
-		camera.look_at(Vector3(fx, gy, fz), Vector3.UP)
 		camera.h_offset = 0.0
+		# never show the edge of the map (Guillaume 2026-11-30): the ground near the subject must be on the map (the
+		# camera slides inward when it is not), and the haze closes in before any line of sight leaves the map
+		var edge_t := INF; var far_moved := 0.0
+		for it in 12:
+			camera.position = Vector3(fx + sin(yw) * cos(p) * d, gy + sin(p) * d, fz + cos(yw) * cos(p) * d)
+			camera.look_at(Vector3(fx, gy, fz), Vector3.UP)
+			var ev := _edge_view(d * 1.6)
+			edge_t = ev[1]
+			if ev[0] != Vector2.ZERO:
+				fx += ev[0].x; fz += ev[0].y; continue
+			# the haze must not swallow the subject: keep the first line of sight off the map well past it
+			var want := d * 2.3
+			if edge_t >= want or far_moved >= d * 0.45: break
+			var step := minf((want - edge_t) * 0.6 + 0.3, d * 0.45 - far_moved)
+			fx += ev[2].x * step; fz += ev[2].y * step; far_moved += step
+		cam_x = fx * T; cam_y = fz * T
+		cine_fog = edge_t
 	else:
 		var pk := radar_pull(); var pitch: float = lerpf(PITCH, PITCH_TOP, pk * pk * (3.0 - 2.0 * pk))
 		camera.position = Vector3(fx, sin(pitch) * d, fz + cos(pitch) * d)
@@ -584,6 +600,43 @@ func update_cam() -> void:
 	sun.look_at(Vector3(fx, 0, cz), Vector3.UP)
 	sun.directional_shadow_max_distance = d * GFX.shadow_reach() + 6
 	env.fog_depth_begin = d * 1.15; env.fog_depth_end = d * 2.8 + 12
+	if cine != null and cine_fog < env.fog_depth_end:
+		env.fog_depth_end = maxf(cine_fog, d * 1.8); env.fog_depth_begin = minf(env.fog_depth_begin, env.fog_depth_end * 0.6)
+
+## The edge of the map against the cine camera: [how far to move the point looked at so the ground nearer than
+## `near` is all on the map (zero when it is), how far the nearest line of sight runs before it leaves the map].
+func _edge_view(near: float) -> Array:
+	var r := get_viewport().get_visible_rect()
+	var lo := Vector2(0.5, 0.5); var hi := Vector2(Sim.MW - 0.5, Sim.MH - 0.5)
+	var push := Vector2.ZERO; var first := INF; var inward := Vector2.ZERO
+	for i in 7:
+		for j in 7:
+			var sp := r.position + r.size * Vector2(i / 6.0, j / 6.0)
+			var o := camera.project_ray_origin(sp); var n := camera.project_ray_normal(sp)
+			var t_hit := (-o.y / n.y) if n.y < -1e-4 else 1e9
+			# where this line of sight crosses the map's border (in plan), if before it meets the ground
+			var t_out := 1e9; var nrm := Vector2.ZERO
+			var h := Vector2(n.x, n.z)
+			if h.length() > 1e-5:
+				for ax in 2:
+					var oc: float = o.x if ax == 0 else o.z; var dc: float = h.x if ax == 0 else h.y
+					if absf(dc) < 1e-6: continue
+					var bound: float = (hi.x if ax == 0 else hi.y) if dc > 0 else (lo.x if ax == 0 else lo.y)
+					var tt := (bound - oc) / dc
+					if tt > 0.0 and tt < t_out:
+						t_out = tt
+						nrm = (Vector2(-signf(dc), 0) if ax == 0 else Vector2(0, -signf(dc)))
+			if t_hit >= 1e9: continue
+			var g := o + n * t_hit
+			var off := g.x < lo.x or g.x > hi.x or g.z < lo.y or g.z > hi.y
+			if off and minf(t_out, t_hit) < first:
+				first = minf(t_out, t_hit); inward = nrm
+			if t_hit <= near:
+				if g.x < lo.x: push.x = maxf(push.x, lo.x - g.x)
+				elif g.x > hi.x: push.x = minf(push.x, hi.x - g.x)
+				if g.z < lo.y: push.y = maxf(push.y, lo.y - g.z)
+				elif g.z > hi.y: push.y = minf(push.y, hi.y - g.z)
+	return [push * 1.05, first, inward]
 
 ## Window pixels per UI unit (stretch mode). Camera3D project/unproject already work in UI units.
 func ui_scale() -> float:
