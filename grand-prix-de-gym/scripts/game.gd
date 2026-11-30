@@ -20,8 +20,18 @@ var hud: Hud
 var cam_pos := Vector3(0, 2, 6)
 var cam_look := Vector3(0, 1, 0)
 var _cam_set := false
-var _down := {}                     ## finger: {pos, used}
 var time_scale := 1.0               ## < 1 during slow motion
+## The line the finger is drawing (screen pixels), drawn on screen by the HUD.
+var stroke := PackedVector2Array()
+var drawing := false
+var stroke_used := false            ## the gesture of this line was already sent
+var stroke_t := 0.0
+var stroke_col := Color.WHITE       ## turns green or red once the gesture is judged
+## Finished lines fading out: {pts, col, life}.
+var trails: Array[Dictionary] = []
+var air := 0.0                      ## 0 on the apparatus, 1 high in the air (camera follow)
+const TRAIL_LIFE := 0.45
+const STROKE_MAX := 2.5             ## seconds: a shape drawn longer than that no longer holds the timing
 
 
 func _ready() -> void:
@@ -89,6 +99,9 @@ func begin() -> void:
 	t = 0.0
 	ev = make_event(app, level, int(save.diff))
 	time_scale = 1.0
+	drawing = false
+	stroke = PackedVector2Array()
+	trails.clear()
 	state = "play"
 	hud.show_play()
 	music.start_song(ev.kind, (ev as FloorEvent).beat if ev is FloorEvent else 0.0)
@@ -145,6 +158,9 @@ func _process(dt: float) -> void:
 			(ev as FloorEvent).music_clock = music.song_time() if music.song else -1.0
 		# slow motion right when a gesture is due (eases in and out; the floor keeps the music's tempo)
 		var want: float = Rules.DIFFS[ev.diff].slowmo if ev.in_window() else 1.0
+		# drawing a shape on time: almost frozen until the finger lifts
+		if drawing and ev.stroke_in and not ev is FloorEvent:
+			want = Rules.DIFFS[ev.diff].slowmo * 0.5
 		time_scale = lerpf(time_scale, want, 1.0 - exp(-dt * 12.0))
 		ev.update(dt * time_scale)
 		for s: Dictionary in ev.said:
@@ -161,7 +177,21 @@ func _process(dt: float) -> void:
 	gymnast.set_color(Color(save.color))
 	gymnast.apply(ev.pose() if ev != null else _menu_pose(), dt * (time_scale if state == "play" else 1.0))
 	_update_camera(dt, kind)
+	_tick_strokes(dt)
 	hud.tick(dt)
+
+
+func _tick_strokes(dt: float) -> void:
+	if drawing:
+		stroke_t += dt
+		if stroke_t > STROKE_MAX and ev != null and ev.stroke_in:
+			ev.stroke_end()
+	var keep: Array[Dictionary] = []
+	for tr: Dictionary in trails:
+		tr.life -= dt
+		if tr.life > 0.0:
+			keep.append(tr)
+	trails = keep
 
 
 func _menu_pose() -> Dictionary:
@@ -198,11 +228,32 @@ func _update_camera(dt: float, kind: String) -> void:
 			look = Vector3(tx + 0.2, maxf(0.8, p.y - 0.15), 0)
 			if ev == null:
 				pos.x += sin(t * 0.3) * 1.2
+	# in the air the camera follows her a little: it looks toward her, rises and comes closer
+	var flying := 0.0
+	if ev != null and state == "play":
+		var pz: Dictionary = ev.pose()
+		var ptype: String = pz.get("type", "")
+		if ptype == "center" or (ptype == "floor" and float(pz.get("h", 0.0)) > 0.05) or (ev is BarsEvent and (ev as BarsEvent).phase in ["fly", "dismount"]):
+			flying = 1.0
+	air = lerpf(air, flying, 1.0 - exp(-dt * 3.0))
+	if air > 0.01:
+		var p := gymnast.pelvis_pos()
+		if kind == "floor":
+			# seen from above: just lean toward her and look up a little as she flies
+			var tf := Vector3(p.x - look.x, (p.y - 0.8) * 0.5, p.z - look.z) * 0.35 * air
+			look += tf
+			pos += Vector3(tf.x, tf.y, tf.z * 0.5)
+		else:
+			var follow := 0.5 if kind == "bars" else 0.35
+			var to := (p - look) * follow * air
+			look += to
+			pos += Vector3(to.x, to.y * 0.8, 0.0)
+			pos = pos.lerp(look, 0.15 * air)
 	if not _cam_set:
 		cam_pos = pos
 		cam_look = look
 		_cam_set = true
-	var k := 1.0 - exp(-dt * 4.0)
+	var k := 1.0 - exp(-dt * (4.0 + 2.0 * air))
 	cam_pos = cam_pos.lerp(pos, k)
 	cam_look = cam_look.lerp(look, k)
 	camera.look_at_from_position(cam_pos, cam_look, Vector3.UP)
@@ -267,25 +318,81 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
-			_down = {"pos": event.position, "used": false}
-		elif not _down.is_empty():
-			if not _down.used:
-				ev.tap(hud.to_logical(event.position).x)
-			_down = {}
-	elif event is InputEventMouseMotion and not _down.is_empty() and not _down.used:
-		var scale: float = hud.frame()[1]
-		var d: Vector2 = (event.position - _down.pos) / scale
-		if d.length() > SWIPE:
-			_down.used = true
-			if absf(d.x) > absf(d.y):
-				ev.gesture("R" if d.x > 0.0 else "L")
-			else:
-				ev.gesture("D" if d.y > 0.0 else "U")
+			drawing = true
+			stroke = PackedVector2Array([event.position])
+			stroke_used = false
+			stroke_t = 0.0
+			stroke_col = Color.WHITE
+			ev.stroke_begin()
+		elif drawing:
+			_finish_stroke()
+	elif event is InputEventMouseMotion and drawing:
+		if stroke[-1].distance_to(event.position) > 2.0:
+			stroke.append(event.position)
+		if not stroke_used:
+			_read_stroke(false)
 	elif event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
-			KEY_UP: ev.gesture("U")
-			KEY_DOWN: ev.gesture("D")
-			KEY_LEFT: ev.gesture("L")
-			KEY_RIGHT: ev.gesture("R")
+			KEY_UP: _send("U")
+			KEY_DOWN: _send("D")
+			KEY_LEFT: _send("L")
+			KEY_RIGHT: _send("R")
+			KEY_O: _send("shape_o")
+			KEY_U: _send("shape_u")
+			KEY_L: _send("shape_l")
+			KEY_J: _send("shape_j")
+			KEY_Z, KEY_W: _send("shape_z")
 			KEY_SPACE, KEY_ENTER: ev.tap(400.0)
 			KEY_ESCAPE: to_menu()
+
+
+## The line in the 800 x 400 logical space (where sizes are measured).
+func _logical_stroke() -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for p in stroke:
+		out.append(hud.to_logical(p))
+	return out
+
+
+## Reads the line drawn so far. A swipe is sent as soon as the finger has travelled far enough,
+## unless a shape is expected: then the shape is sent as soon as it is recognised, and when the
+## finger lifts whatever the line looks like (a wrong gesture costs points as usual).
+func _read_stroke(final: bool) -> void:
+	var want: String = str(ev.current().get("dir", ""))
+	var pts := _logical_stroke()
+	if Gestures.is_shape(want):
+		if Gestures.matches(pts, want, final):
+			_send(want)
+		elif final and Gestures.size_of(pts) >= SWIPE:
+			var c := Gestures.classify(pts)
+			_send(c if c != "" else "?")
+		return
+	var d := pts[-1] - pts[0]
+	if d.length() > SWIPE:
+		_send(("R" if d.x > 0.0 else "L") if absf(d.x) > absf(d.y) else ("D" if d.y > 0.0 else "U"))
+
+
+func _finish_stroke() -> void:
+	drawing = false
+	if not stroke_used:
+		if Gestures.size_of(_logical_stroke()) < SWIPE * 0.6:
+			ev.tap(hud.to_logical(stroke[-1]).x)
+			stroke = PackedVector2Array()
+		else:
+			_read_stroke(true)
+	ev.stroke_end()
+	if stroke.size() > 1:
+		trails.append({"pts": stroke, "col": stroke_col, "life": TRAIL_LIFE})
+	stroke = PackedVector2Array()
+
+
+## Sends a gesture to the routine and colours the line: green when it counted, red when not.
+func _send(dir: String) -> void:
+	stroke_used = true
+	var before := ev.idx
+	var e := ev.e_score
+	ev.gesture(dir)
+	if ev.idx > before:
+		stroke_col = Rules.GOOD
+	elif ev.e_score < e:
+		stroke_col = Rules.BAD

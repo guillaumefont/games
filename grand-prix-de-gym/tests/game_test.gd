@@ -38,7 +38,7 @@ func play_well(ev: GymEvent) -> void:
 					v.gesture("D")
 		elif ev is BarsEvent:
 			var b := ev as BarsEvent
-			if b.phase == "swing" and not cd.is_empty() and Rules.ang_diff(b.theta, Rules.ZONES[cd.zone]) < 0.05:
+			if b.phase == "swing" and not cd.is_empty() and Rules.ang_diff(b.theta, float(cd.zone_a)) < 0.05:
 				b.gesture(cd.dir)
 		elif ev is FloorEvent:
 			if not cd.is_empty() and absf((ev as FloorEvent).clock - cd.time) < 0.006:
@@ -57,6 +57,13 @@ func play_idle(ev: GymEvent) -> void:
 		if ev is VaultEvent and (ev as VaultEvent).phase == "ready":
 			ev.tap(400.0)
 		ev.update(DT)
+
+
+var _window_seen := false
+
+
+func check_once_window(ev: GymEvent) -> void:
+	_window_seen = _window_seen or ev.in_window()
 
 
 func _init() -> void:
@@ -88,7 +95,7 @@ func _init() -> void:
 	check(v.fail != "", "vault: no take-off is a failed try")
 	var b := Game.make_event("bars", 0, 1) as BarsEvent
 	play_idle(b)
-	check(b.fell and b.misses == 3, "bars: three late passes and she falls")
+	check(b.fell and b.misses == BarsEvent.MAX_MISSES, "bars: %d late passes and she falls" % BarsEvent.MAX_MISSES)
 	check(b.pose().type == "ragdoll", "bars: the fall is a ragdoll")
 	var f := Game.make_event("floor", 0, 1)
 	play_idle(f)
@@ -142,22 +149,93 @@ func _init() -> void:
 	var guard := 0
 	while not tb.is_done() and guard < 120 * 120:
 		guard += 1
-		dirs[BeamEvent.dir_at(tb.s)] = true
-		if not tb.anim.is_empty() and tb.anim.type == "turn" and tb.anim.t == 0.0:
+		dirs[tb.dir_at(tb.s)] = true
+		if not tb.anim.is_empty() and tb.anim.type in ["turn", "pivot"] and tb.anim.t == 0.0:
 			turns += 1
 		var c2 := tb.current()
 		if not c2.is_empty() and absf(tb.s - c2.s) < 2.0:
 			tb.gesture(c2.dir)
 		tb.update(DT)
 	check(dirs.has(1) and dirs.has(-1), "she walks both ways along the beam")
-	check(turns == BeamEvent.PASSES - 1, "and turns round at each end (%d turns)" % turns)
+	check(turns == tb.passes - 1, "and turns round at each end (%d turns)" % turns)
 	var spots_ok := true
 	for c3: Dictionary in tb.cards:
-		for k in range(1, BeamEvent.PASSES):
-			if c3.key != "sortie" and absf(c3.s - k * BeamEvent.pass_len()) < BeamEvent.MARGIN - 0.1:
+		for k in range(1, tb.passes):
+			if c3.key not in ["sortie", "demitour"] and absf(c3.s - k * tb.pass_len()) < BeamEvent.MARGIN - 0.1:
 				spots_ok = false
 	check(spots_ok, "no figure is placed in a turn")
 	check(is_equal_approx(tb.cards[-1].at, BeamEvent.END), "the dismount is at the end over the mat")
+
+	print("beam: one pass for short routines, a drawn half-turn for long ones")
+	var short := Game.make_event("beam", 0, 1) as BeamEvent
+	check(short.passes == 1, "level 1 is a single pass")
+	check(short.cards[0].s / short.speed < 1.0, "and the first figure comes within a second (%.1f s)" % (short.cards[0].s / short.speed))
+	var five := Game.make_event("beam", 4, 1) as BeamEvent
+	check(five.passes == 1, "three figures still fit in one pass")
+	var long_ := Game.make_event("beam", 9, 1) as BeamEvent
+	var halfturns := 0
+	for c4: Dictionary in long_.cards:
+		if c4.key == "demitour":
+			halfturns += 1
+	check(long_.passes == 3 and halfturns == 2, "a long routine goes there and back, with a half-turn card at each end")
+	check(is_equal_approx(long_.best_d, Rules.max_d("beam", 9)), "the half-turn adds no difficulty")
+	var lazy := Game.make_event("beam", 9, 1) as BeamEvent
+	var waited := false
+	guard = 0
+	while lazy.idx < lazy.cards.size() and lazy.current().key != "demitour" and guard < 120 * 60:
+		guard += 1
+		var c5 := lazy.current()
+		if absf(lazy.s - c5.s) < 2.0:
+			lazy.gesture(c5.dir)
+		lazy.update(DT)
+	var hold := lazy.cards[lazy.idx]
+	guard = 0
+	while not hold.done and guard < 120 * 10:
+		guard += 1
+		waited = waited or lazy.waiting >= 0.0
+		check_once_window(lazy)
+		lazy.update(DT)
+	check(waited and hold.missed and lazy.notes[-1].begins_with("Demi-tour"), "no U at the end: she waits, then turns by herself (−0,1)")
+	check(_window_seen, "and the half-turn is due (slow motion) while she waits")
+
+	print("bars: gestures come quickly")
+	var fast_b := Game.make_event("bars", 1, 1) as BarsEvent      # tour, tour, sortie
+	var a0 := fast_b.theta
+	guard = 0
+	while fast_b.idx < 2 and guard < 120 * 20:
+		guard += 1
+		var c6 := fast_b.current()
+		if fast_b.phase == "swing" and Rules.ang_diff(fast_b.theta, float(c6.zone_a)) < 0.05:
+			fast_b.gesture(c6.dir)
+		fast_b.update(DT)
+	check(fast_b.theta - a0 < TAU, "two moves in less than one turn (%.0f°)" % rad_to_deg(fast_b.theta - a0))
+
+	print("drawing a shape takes time")
+	var sb2 := Game.make_event("bars", 9, 1) as BarsEvent       # starts with a loop (Soleil)
+	check(sb2.current().dir == "shape_o", "bars level 10 starts with a loop")
+	sb2.theta = float(sb2.current().zone_a)
+	sb2.stroke_begin()
+	sb2.theta += 1.5
+	sb2.gesture("shape_o")
+	check(sb2.idx == 1 and sb2.e_score == 10.0, "bars: a loop started in the arc counts even if it ends after")
+	var late := Game.make_event("bars", 9, 1) as BarsEvent
+	late.theta = float(late.current().zone_a) + 1.5
+	late.stroke_begin()
+	late.gesture("shape_o")
+	check(late.idx == 0 and late.e_score < 10.0, "but one started outside is not on time")
+	var fl := Game.make_event("floor", 9, 1) as FloorEvent
+	var ci := 0
+	while fl.cards[ci].dir != "shape_o":
+		ci += 1
+	for k2 in ci:
+		fl.cards[k2].done = true
+	fl.idx = ci
+	fl.clock = fl.cards[ci].time
+	fl.stroke_begin()
+	fl.clock += 0.5
+	fl.update(DT)
+	fl.gesture("shape_o")
+	check(fl.cards[ci].done and not fl.cards[ci].missed and is_equal_approx(fl.e_score, 10.0), "floor: a loop started on the beat is on the beat")
 
 	print("slow motion")
 	var sv := Game.make_event("vault", 0, 1) as VaultEvent
@@ -166,7 +244,7 @@ func _init() -> void:
 	sv.x = VaultEvent.BOARD_X
 	check(sv.in_window(), "vault: slow motion on the springboard")
 	var sbars := Game.make_event("bars", 0, 1) as BarsEvent
-	sbars.theta = Rules.ZONES[sbars.current().zone]
+	sbars.theta = float(sbars.current().zone_a)
 	check(sbars.in_window(), "bars: slow motion in the green arc")
 	check(not Game.make_event("floor", 0, 1).in_window(), "floor: no slow motion (it follows the music)")
 	check(Rules.DIFFS[0].slowmo < Rules.DIFFS[3].slowmo, "more slow motion in Facile than in Très difficile")

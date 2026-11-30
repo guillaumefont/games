@@ -2,7 +2,7 @@ class_name GymEvent
 extends RefCounted
 ## One routine on one apparatus. Pure game logic (no nodes): the game feeds it time, taps and
 ## swipes, and reads back the cards, the scores and the pose of the gymnast.
-## Swipe directions: "U", "D", "L", "R".
+## Gestures: the swipes "U", "D", "L", "R" and the drawn shapes "shape_o", "shape_u", ... (Gestures).
 
 var kind := ""
 var lv := 0
@@ -21,6 +21,9 @@ var t := 0.0
 ## Things the game should show or play this frame; it empties them.
 var said: Array[Dictionary] = []
 var sounds: PackedStringArray = []
+## A shape takes a moment to draw: when the finger starts drawing it while the gesture is due,
+## its timing counts from that start, and the window stays open until the finger lifts.
+var stroke_in := false
 
 
 func spd() -> float:
@@ -109,6 +112,21 @@ func tap(_lx: float) -> void:
 ## which follows the music).
 func in_window() -> bool:
 	return false
+
+
+## True while a gesture done now would be on time (where the game starts a drawn shape's timing).
+func timing_ok() -> bool:
+	return in_window()
+
+
+## The finger touches the screen: a shape started now counts as on time.
+func stroke_begin() -> void:
+	stroke_in = Gestures.is_shape(str(current().get("dir", ""))) and timing_ok()
+
+
+## The finger lifts (or draws for too long).
+func stroke_end() -> void:
+	stroke_in = false
 
 
 ## The pose the 3D gymnast should take. See Gymnast.apply().

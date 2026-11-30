@@ -1,7 +1,7 @@
 class_name VaultEvent
 extends GymEvent
 ## Saut de cheval: tap to run, swipe up on the springboard, swipe up to push off the table,
-## then the figures in the air, then swipe down to land.
+## then the figures in the air (drawn: a loop for the double salto), then swipe down to land.
 
 const BOARD_X := 405.0
 const TABLE_X := 520.0
@@ -116,7 +116,8 @@ func gesture(dir: String) -> void:
 			cd.done = true
 			idx += 1
 			d_score += float(cd.val)
-			anim = {"type": "salto" if cd.key == "salto" else "vrille", "t": 0.0, "dur": 0.38}
+			var turns := 2.0 if cd.key == "double" else 1.0
+			anim = {"type": "vrille" if cd.key.begins_with("vrille") else "salto", "t": 0.0, "dur": 0.38 * turns, "turns": turns}
 			good(cd.name + " !")
 		"land":
 			if phase != "flight":
@@ -139,7 +140,7 @@ func _start_flight() -> void:
 	var n := 0
 	for c: Dictionary in cards:
 		if c.kind == "skill":
-			n += 1
+			n += 2 if c.key == "double" else 1     # a loop takes longer to draw
 	# faster run and a good push give more time in the air for the figures
 	flight_dur = (0.6 * n + 0.75) * (0.78 + 0.32 * speed_q) * (1.0 if push_q == 1.0 else 0.9) * (0.92 + 0.08 * board_q)
 	flight_dur /= spd()
@@ -176,7 +177,7 @@ func _step(dt: float) -> void:
 			if not anim.is_empty():
 				anim.t += dt
 				if anim.type == "salto":
-					rot += TAU * dt / anim.dur
+					rot += TAU * anim.turns * dt / anim.dur
 				if anim.t >= anim.dur:
 					if anim.type == "salto":
 						rot = roundf(rot / TAU) * TAU

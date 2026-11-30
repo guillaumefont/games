@@ -225,7 +225,12 @@ func arrow_texture(dir: String) -> ImageTexture:
 		return _arrows[dir]
 	var n := 96
 	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
-	var rot: float = {"U": 0.0, "R": PI / 2.0, "D": PI, "L": -PI / 2.0}[dir]
+	var rot: float = {"U": 0.0, "R": PI / 2.0, "D": PI, "L": -PI / 2.0}.get(dir, 0.0)
+	# a drawn shape: its line (same model as the pancartes), in the box's middle
+	var line := PackedVector2Array()
+	if Gestures.is_shape(dir):
+		for p: Vector2 in Gestures.MODELS[dir][0]:
+			line.append((p - Vector2(0.5, 0.5)) * 0.56)
 	var shape := PackedVector2Array([Vector2(0, -0.5), Vector2(0.42, -0.05), Vector2(0.16, -0.05), Vector2(0.16, 0.45),
 		Vector2(-0.16, 0.45), Vector2(-0.16, -0.05), Vector2(-0.42, -0.05)])
 	var pink := Color("#ff4f9a")
@@ -236,8 +241,14 @@ func arrow_texture(dir: String) -> ImageTexture:
 			var c := Color(0, 0, 0, 0)
 			if edge < 0.47:
 				c = pink if edge > 0.41 else Color.WHITE
-				if Geometry2D.is_point_in_polygon(p.rotated(-rot) * 1.3, shape):
-					c = pink
+				if line.is_empty():
+					if Geometry2D.is_point_in_polygon(p.rotated(-rot) * 1.3, shape):
+						c = pink
+				else:
+					for i in range(1, line.size()):
+						if p.distance_to(Geometry2D.get_closest_point_to_segment(p, line[i - 1], line[i])) < 0.055:
+							c = pink
+							break
 			img.set_pixel(x, y, c)
 	var tex := ImageTexture.create_from_image(img)
 	_arrows[dir] = tex
@@ -260,7 +271,7 @@ func update(ev: GymEvent, t: float) -> void:
 		var b := ev as BarsEvent
 		var cd := b.current()
 		if b.phase == "swing" and not cd.is_empty():
-			var z: float = Rules.ZONES[cd.zone]
+			var z: float = b.zone_angle()
 			var inz := b.in_zone()
 			var bp := b.bar_pos()
 			zone.visible = true

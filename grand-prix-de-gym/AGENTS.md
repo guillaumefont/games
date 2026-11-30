@@ -9,8 +9,14 @@ French text, big shapes, short words.
 
 - Four apparatus ("agrès"), each a real competition event, ten levels each, four difficulty settings
   (`Rules.DIFFS`: Facile, Moyen, Difficile, Très difficile: speed and timing-window multipliers).
-- You play with **gestures**: swipes up/down/left/right shown on cards ("pancartes") at the bottom, done in
-  order and at the right moment. Taps only for the vault's run-up. Keyboard: arrows, space.
+- You play with **gestures** drawn with a finger: swipes up/down/left/right, and from the middle levels
+  shapes (`Gestures`: a loop, U, L, J, Z), recognised generously (it is a child's game). One card
+  ("pancarte") at a time slides in from the right when the gesture is due, as the slow motion starts;
+  on the floor it waits there while a ring closes in on the beat. The finger's line is drawn on screen
+  (green when it counted, red when not). A shape started on time keeps its timing until the finger
+  lifts, and time almost freezes while it is drawn. Taps only for the vault's run-up. Keyboard:
+  arrows, O U L J Z, space. Guillaume, 2026-11-30.
+- The camera follows her a little when she is in the air (`Game.air`).
 - Score like real gymnastics: D (difficulty, sum of the figures done) + E (execution out of 10, minus
   deductions listed on the result). The last level of every apparatus is worth D = 10 (tested).
   Gold/silver/bronze from the note against the best possible one (`Rules.medal`). The next level opens
@@ -27,13 +33,18 @@ Per apparatus (`scripts/vault.gd`, `bars.gd`, `floor_event.gd`, `beam.gd`, all `
 - **Vault**: tap fast to run (speed bar), swipe up on the springboard (it lights up), swipe up to push off
   the table, then the figures in the air (salto up, twists left/right), swipe down to land. A faster run
   and a good push give a longer flight. Figures not finished in the air: a fall.
-- **Uneven bars**: she circles the bar; swipe while her body is in the green arc (up top or in front).
-  Lâcher flies to the high bar, Sortie salto lands on the mat. Three late passes: a fall (ragdoll).
+- **Uneven bars**: she circles the bar; swipe while her body is in the green arc. Most moves have three
+  arcs per turn (in front, up top, behind) and the next one is the first far enough ahead, so gestures
+  follow quickly (Guillaume found waiting a full turn boring, 2026-11-30). Lâcher and the dismounts
+  only in front. Lâcher flies to the high bar, the Sortie lands on the mat. `MAX_MISSES` late passes: a
+  fall (ragdoll).
 - **Floor**: in music, seen from above at an angle. Cards scroll to a frame on the beat
   (`FloorEvent.WINDOW`, `PERFECT`); the routine follows the music's clock (`Music.song_time`).
-- **Beam**: she walks by herself, there and back (`BeamEvent.PASSES` = 3, turning at each end, no
-  figure in a turn); each figure is swiped on its spot (coloured pad, light column, sign with the arrow),
-  the dismount at the end of the last pass over the mat. Positions along the passes are `s`, not `x`.
+- **Beam**: she walks by herself; each figure is drawn on its spot (coloured pad, light column, sign
+  with the gesture), the dismount at the end over the mat. Up to `ONE_PASS` figures: one pass that
+  starts close to the first figure. More: there and back (3 passes, no figure in a turn), and at each
+  end she waits for a drawn U to do a styled half-turn (else she turns by herself after `TURN_WAIT`,
+  −0,1). Guillaume, 2026-11-30. Positions along the passes are `s`, not `x`.
   No balance to keep: Constance asked for that (2026-11-28) after trying a balance gauge.
 
 ## Code
@@ -50,7 +61,10 @@ Per apparatus (`scripts/vault.gd`, `bars.gd`, `floor_event.gd`, `beam.gd`, all `
   them when standing), and hanging from a bar she bends at the hips so her feet clear the mat.
   Guillaume, 2026-11-30: her feet sank into the mats up to the knees. Tested in `body_test.gd`.
 - `arena.gd`: hall, crowd (MultiMesh), apparatus, beam spots, bars arc, springboard light.
-- `hud.gd`: menu, result, score boxes, cards / rhythm track, pop-up words (drawn in the 800 x 400 space,
+- `gestures.gd`: the shape models (also drawn on the cards and beam signs) and the recognizer
+  (resample, normalise, mean distance; a loop is total turning). Tested in `tests/gesture_test.gd`.
+- `hud.gd`: menu, result, score boxes, progress dots, the pancarte and the finger's line (screen
+  pixels), pop-up words (drawn in the 800 x 400 space,
   letterboxed). `game.gd`: states, camera, input. `music.gd`: everything synthesised in an
   AudioStreamGenerator (one loop per apparatus, effects), no audio files.
 

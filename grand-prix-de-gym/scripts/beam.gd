@@ -1,24 +1,34 @@
 class_name BeamEvent
 extends GymEvent
-## Poutre: the gymnast walks along the beam on her own, there and back (three passes, turning at
-## each end), and each figure is swiped on its marked spot; the dismount comes at the end of the
-## last pass. (No balance to keep: Constance asked, 2026-11-28. Back and forth: Guillaume, 2026-11-29.)
+## Poutre: the gymnast walks along the beam on her own and each figure is drawn on its marked spot;
+## the dismount comes at the end, over the mat. Short routines fit in one pass that starts close to
+## the first figure; long ones (more than ONE_PASS figures) go there and back in three passes, and
+## at each end the player draws a U for her half-turn (if not, she turns by herself, a little late).
+## (No balance to keep: Constance, 2026-11-28. Passes only for long routines and the half-turn
+## gesture: Guillaume, 2026-11-30.)
 
 const X0 := 110.0
 const X1 := 690.0
 const BEAM_Y := 236.0
 const ZONE_HALF := 30.0
-const START := X0 + 20.0
 const END := 664.0                  ## where she turns, and where the dismount spot is
-const PASSES := 3                   ## odd: the last pass ends at the right-hand end, over the mat
+const MIN_START := X0 + 20.0
+const ONE_PASS := 3                 ## up to this many figures (plus the dismount): a single pass
+const LONG_PASSES := 3              ## odd: the last pass ends at the right-hand end, over the mat
+const FIRST := 80.0                 ## walked before the first figure of a short routine
+const GAP := 170.0                  ## between figures of a short routine
 const MARGIN := 60.0                ## no figure this close to a turn
 const LAND_X := 760.0
-const TURN_TIME := 0.45
+const TURN_TIME := 0.5
+const TURN_WAIT := 1.4              ## seconds she waits at the end for the half-turn gesture
 
 var s := 0.0                        ## distance walked along the passes
-var x := START
+var x := 0.0
 var speed := 100.0
 var anim: Dictionary = {}
+var passes := 1
+var start := MIN_START
+var waiting := -1.0                 ## >= 0: stopped at the end of a pass, waiting for the half-turn
 
 
 func _init(level: int, difficulty: int) -> void:
@@ -31,46 +41,59 @@ func _init(level: int, difficulty: int) -> void:
 	speed = (100.0 - lv * 2.0) * spd()
 	var keys: Array = Rules.BEAM_LEVELS[lv]
 	var n := keys.size() - 1
+	passes = 1 if n <= ONE_PASS else LONG_PASSES
+	if passes == 1:
+		start = maxf(MIN_START, END - (FIRST + n * GAP))
+	x = start
 	var total := path_len()
 	for i in keys.size():
 		var c := card(Rules.BEAM_EL[keys[i]])
 		c.key = keys[i]
 		if keys[i] == "sortie":
 			c.s = total
+		elif passes == 1:
+			c.s = FIRST + i * (total - FIRST) / n
 		else:
 			c.s = _away_from_turns(MARGIN + (i + 0.5) * (total - 2.0 * MARGIN) / n)
-		c.at = x_at(c.s)
 		cards.append(c)
+	for k in range(1, passes):
+		var t := card(Rules.BEAM_EL.demitour)
+		t.key = "demitour"
+		t.s = k * pass_len()
+		cards.append(t)
+	cards.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.s < b.s)
+	for c: Dictionary in cards:
+		c.at = x_at(c.s)
 
 
-static func pass_len() -> float:
-	return END - START
+func pass_len() -> float:
+	return END - start
 
 
-static func path_len() -> float:
-	return PASSES * pass_len()
+func path_len() -> float:
+	return passes * pass_len()
 
 
 ## Moves a spot out of the turning zone at the ends of a pass.
-static func _away_from_turns(d: float) -> float:
+func _away_from_turns(d: float) -> float:
 	var pl := pass_len()
-	for k in range(1, PASSES):
+	for k in range(1, passes):
 		var b := k * pl
 		if absf(d - b) < MARGIN:
 			return b - MARGIN if d < b else b + MARGIN
 	return d
 
 
-static func x_at(d: float) -> float:
+func x_at(d: float) -> float:
 	var pl := pass_len()
-	var p := clampi(floori(d / pl), 0, PASSES - 1)
+	var p := clampi(floori(d / pl), 0, passes - 1)
 	var f := d - p * pl
-	return START + f if p % 2 == 0 else END - f
+	return start + f if p % 2 == 0 else END - f
 
 
 ## +1 walking right, -1 walking left.
-static func dir_at(d: float) -> int:
-	var p := clampi(floori(minf(d, path_len() - 0.001) / pass_len()), 0, PASSES - 1)
+func dir_at(d: float) -> int:
+	var p := clampi(floori(minf(d, path_len() - 0.001) / pass_len()), 0, passes - 1)
 	return 1 if p % 2 == 0 else -1
 
 
@@ -79,6 +102,8 @@ func zone_half(cd: Dictionary) -> float:
 
 
 func on_mark(cd: Dictionary) -> bool:
+	if cd.key == "demitour":
+		return waiting >= 0.0 or (s <= cd.s and cd.s - s <= zone_half(cd))
 	return absf(s - cd.s) <= zone_half(cd)
 
 
@@ -95,15 +120,30 @@ func gesture(dir: String) -> void:
 	if dir != cd.dir:
 		wrong(cd)
 		return
-	if not on_mark(cd):
+	if not on_mark(cd) and not stroke_in:
 		wrong(cd, "Pas au bon endroit")
 		return
 	cd.done = true
 	idx += 1
+	stroke_in = false
 	d_score += float(cd.val)
+	if cd.key == "demitour":
+		good("Demi-tour !")
+		if waiting >= 0.0:
+			_turn(true)
+		return
 	good(cd.name + " !")
 	var dur := 1.0 if cd.anim == "dismount" else (0.5 if cd.anim == "jump" else 0.6)
-	anim = {"type": cd.anim, "t": 0.0, "dur": dur, "x0": x, "dir": dir_at(s), "plain": false}
+	anim = {"type": cd.anim, "t": 0.0, "dur": dur, "x0": x, "dir": dir_at(s), "plain": false, "key": cd.key}
+
+
+## Starts the half-turn at the end of the pass she is on (styled when the player drew it).
+func _turn(styled: bool) -> void:
+	waiting = -1.0
+	var b := roundf(s / pass_len()) * pass_len()
+	s = b
+	x = x_at(b)
+	anim = {"type": "pivot" if styled else "turn", "t": 0.0, "dur": TURN_TIME, "x0": x, "dir": dir_at(b - 1.0)}
 
 
 func _step(dt: float) -> void:
@@ -122,18 +162,35 @@ func _step(dt: float) -> void:
 				say("Réception !", Rules.GOOD)
 				finish(1.3)
 		return
+	if waiting >= 0.0:
+		waiting += dt
+		if waiting > TURN_WAIT * tm() and not stroke_in:
+			var cd := current()
+			cd.done = true
+			cd.missed = true
+			idx += 1
+			penalty(0.1, "Demi-tour en retard")
+			say("Demi-tour !", Rules.BAD)
+			_turn(false)
+		return
 	var before := s
 	s += speed * dt
-	# reached the end of a pass: stop and turn round
+	# reached the end of a pass: turn round at once if the U was drawn, else stop and wait for it
 	var pl := pass_len()
-	for k in range(1, PASSES):
+	for k in range(1, passes):
 		var b := k * pl
 		if before < b and s >= b:
 			s = b
-			anim = {"type": "turn", "t": 0.0, "dur": TURN_TIME, "x0": x_at(b), "dir": dir_at(b - 1.0)}
+			x = x_at(s)
+			var cd := current()
+			if not cd.is_empty() and cd.key == "demitour" and not cd.done:
+				waiting = 0.0
+			else:
+				_turn(true)
+			return
 	x = x_at(s)
 	var cd := current()
-	if not cd.is_empty() and cd.key != "sortie" and s > cd.s + ZONE_HALF * tm():
+	if not cd.is_empty() and cd.key not in ["sortie", "demitour"] and s > cd.s + ZONE_HALF * tm() and not stroke_in:
 		cd.done = true
 		cd.missed = true
 		idx += 1
@@ -167,6 +224,10 @@ func pose() -> Dictionary:
 		match anim.type:
 			"turn":
 				return {"type": "feet", "x": x0, "y": BEAM_Y, "arms": "side", "yaw": lerpf(yaw_for(d), yaw_for(-d), k)}
+			"pivot":
+				# the drawn half-turn: up on her toes, arms in a crown, a quick spin
+				var e := k * k * (3.0 - 2.0 * k)
+				return {"type": "feet", "x": x0, "y": BEAM_Y, "crown": true, "yaw": lerpf(yaw_for(d), yaw_for(-d), e)}
 			"jump":
 				return {"type": "center", "x": x0 + 10.0 * k * d, "y": top - 180.0 * k * (1.0 - k), "a": 0.0, "split": sin(k * PI), "yaw": yaw}
 			"wheel":
@@ -182,4 +243,4 @@ func pose() -> Dictionary:
 					"a": 0.0 if plain else TAU * k, "tuck": not plain and k > 0.15 and k < 0.85}
 	if phase != "walk":
 		return {"type": "center", "x": LAND_X, "y": Rules.GROUND - 12.0 - 39.0, "a": 0.0, "salute": true}
-	return {"type": "feet", "x": x, "y": BEAM_Y, "walk": true, "arms": "side", "yaw": yaw_for(dir_at(s))}
+	return {"type": "feet", "x": x, "y": BEAM_Y, "walk": waiting < 0.0, "arms": "side", "yaw": yaw_for(dir_at(s))}
