@@ -54,10 +54,7 @@ func _ready() -> void:
 			music.start_song(ev.kind, (ev as FloorEvent).beat if ev is FloorEvent else 0.0))
 	hud.choice_changed.connect(_on_choice)
 	hud.update_pressed.connect(refresh_game)
-<<<<<<< HEAD
 	hud.update_check_pressed.connect(version_tap)
-=======
->>>>>>> origin/main
 	to_menu()
 	check_update()
 
@@ -216,45 +213,27 @@ func _update_camera(dt: float, kind: String) -> void:
 
 ## Set after a quiet check of update.json finds a newer build than the one running.
 var new_build := 0
-<<<<<<< HEAD
 var version_note := ""              ## shown after the version in the menu: "recherche…", "à jour"...
-=======
->>>>>>> origin/main
 
 
 ## The launch check (scripts/boot.gd) already updated the game if it could; this one runs
 ## from the menu, so a build published while the game was open still gets offered.
 ## Store builds (feature tag "store") never look: only the store may update them.
-<<<<<<< HEAD
 ## Returns false when it could not look (no update address, store build, offline).
 func check_update() -> bool:
 	var url: String = ProjectSettings.get_setting("grand_prix_de_gym/update_url", "")
 	if url == "" or OS.has_feature("store"):
 		return false
-=======
-func check_update() -> void:
-	var url: String = ProjectSettings.get_setting("grand_prix_de_gym/update_url", "")
-	if url == "" or OS.has_feature("store"):
-		return
->>>>>>> origin/main
 	var http := HTTPRequest.new()
 	http.timeout = 5
 	add_child(http)
 	if http.request(url + "update.json?t=%d" % int(Time.get_unix_time_from_system())) != OK:
 		http.queue_free()
-<<<<<<< HEAD
 		return false
 	var r: Array = await http.request_completed
 	http.queue_free()
 	if r[0] != HTTPRequest.RESULT_SUCCESS or r[1] != 200:
 		return false
-=======
-		return
-	var r: Array = await http.request_completed
-	http.queue_free()
-	if r[0] != HTTPRequest.RESULT_SUCCESS or r[1] != 200:
-		return
->>>>>>> origin/main
 	var d = JSON.parse_string((r[3] as PackedByteArray).get_string_from_utf8())
 	var have := int(ProjectSettings.get_setting("grand_prix_de_gym/build", 0))
 	var running := str(ProjectSettings.get_setting("application/config/version", ""))
@@ -262,7 +241,6 @@ func check_update() -> void:
 		new_build = int(d.build)
 		if state == "menu":
 			hud.show_menu(save, app, level)
-<<<<<<< HEAD
 	return true
 
 
@@ -281,8 +259,6 @@ func version_tap() -> void:
 		hud.show_menu(save, app, level)
 	if new_build > 0:
 		refresh_game()
-=======
->>>>>>> origin/main
 
 
 ## Restarts the game so the launch check loads the newest build.
