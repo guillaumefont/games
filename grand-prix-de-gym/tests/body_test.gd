@@ -1,0 +1,128 @@
+extends SceneTree
+## The 3D side: the gymnast follows every apparatus's poses without NaNs or jumps, lands on the
+## floor, falls as a ragdoll that comes to rest on the mat; the arena's markers and the music.
+##   godot --headless --path . --script tests/body_test.gd
+
+const DT := 1.0 / 60.0
+
+var fails := 0
+var kind := "vault"                ## read by the ground callable (lambdas copy locals)
+
+
+func check(cond: bool, what: String) -> void:
+	if cond:
+		print("  ok   ", what)
+	else:
+		print("  FAIL ", what)
+		fails += 1
+
+
+func finite(v: Vector3) -> bool:
+	return is_finite(v.x) and is_finite(v.y) and is_finite(v.z)
+
+
+func _initialize() -> void:
+	var arena := Arena.new()
+	root.add_child(arena)
+	var g := Gymnast.new()
+	root.add_child(g)
+	g.ground = func(x: float, z: float, py: float) -> float: return arena.ground_y(kind, x, z, py)
+	await process_frame
+
+	print("every apparatus, played well")
+	for app: String in ["vault", "bars", "floor", "beam"]:
+		kind = app
+		var ev := Game.make_event(app, 9, 1)
+		var ok := true
+		var max_jump := 0.0
+		var last := Vector3.INF
+		var steps := 0
+		var sink := 0.0
+		while not ev.is_done() and steps < 60 * 60:
+			steps += 1
+			var cd := ev.current()
+			# coarse bot (60 fps): good enough to drive every pose
+			if ev is VaultEvent:
+				var v := ev as VaultEvent
+				if v.phase in ["ready", "run"]:
+					v.tap(400.0)
+					if v.phase == "run" and absf(v.x - VaultEvent.BOARD_X) < 8.0:
+						v.gesture("U")
+				elif v.phase == "push":
+					v.gesture("U")
+				elif v.phase == "flight" and not cd.is_empty():
+					if cd.kind == "skill" and v.anim.is_empty():
+						v.gesture(cd.dir)
+					elif cd.kind == "land" and (1.0 - v.u) * v.flight_dur < 0.2:
+						v.gesture("D")
+			elif ev is BarsEvent:
+				var b := ev as BarsEvent
+				if b.phase == "swing" and b.in_zone():
+					b.gesture(cd.dir)
+			elif ev is FloorEvent:
+				if not cd.is_empty() and absf((ev as FloorEvent).clock - cd.time) < 0.02:
+					ev.gesture(cd.dir)
+			elif not cd.is_empty() and absf((ev as BeamEvent).s - cd.s) < 4.0:
+				ev.gesture(cd.dir)
+			ev.update(DT)
+			arena.update(ev, steps * DT)
+			g.apply(ev.pose(), DT)
+			if ev.pose().type != "ragdoll":
+				sink = maxf(sink, g.foot_depth(g.sole_y() + 0.06))
+			var p := g.pelvis_pos()
+			ok = ok and finite(p)
+			if last != Vector3.INF:
+				max_jump = maxf(max_jump, p.distance_to(last))
+			last = p
+		check(ok, app + ": the body stays finite")
+		check(sink < 0.01, app + ": her feet never go into the mats, the beam or the floor (deepest %.3f m)" % sink)
+		check(max_jump < 0.5, app + ": no jump of the body between frames (max %.2f m)" % max_jump)
+		for _i in 90:
+			g.apply(ev.pose(), DT)
+		var feet := minf((g.marks.ftL as Node3D).global_position.y, (g.marks.ftR as Node3D).global_position.y)
+		check(absf(feet - arena.ground_y(app, g.pelvis_pos().x, 0.0, 9.0)) < 0.08, app + ": she ends standing on the floor (feet at %.2f m)" % feet)
+
+	print("a fall from the bars")
+	kind = "bars"
+	var bars := Game.make_event("bars", 0, 1) as BarsEvent
+	var steps := 0
+	while bars.pose().type != "ragdoll" and steps < 60 * 30:
+		steps += 1
+		bars.update(DT)
+		g.apply(bars.pose(), DT)
+	check(bars.fell, "three late passes: she lets go")
+	for _i in 240:
+		g.apply(bars.pose(), DT)
+	var pel := g.pelvis_pos()
+	check(finite(pel) and pel.y < 0.45 and pel.y > 0.1, "the ragdoll comes to rest on the mat (pelvis at %.2f m, x %.2f, z %.2f, kind %s, ground %.2f)" % [pel.y, pel.x, pel.z, kind, arena.ground_y(kind, pel.x, pel.z, 9.0)])
+	check(not g.body.visible and g.rag.visible, "the ragdoll replaces the body")
+	g.apply({"type": "feet", "x": 120.0, "y": Rules.GROUND, "arms": "side"}, DT)
+	check(g.body.visible and not g.rag.visible, "and the body comes back after")
+
+	print("arena")
+	kind = "beam"
+	var beam := Game.make_event("beam", 9, 1) as BeamEvent
+	arena.show_only("beam")
+	arena.update(beam, 0.0)
+	check(arena.marks.size() == beam.cards.size(), "one marked spot on the beam per figure")
+	check(arena.groups.beam.visible and not arena.groups.vault.visible, "only the chosen apparatus shows")
+
+	print("music")
+	var m := Music.new()
+	root.add_child(m)
+	await process_frame
+	var n := Music.render("square", 440.0, 0.2, 0.1)
+	var peak := 0.0
+	for x: float in n:
+		peak = maxf(peak, absf(x))
+	check(n.size() == int(0.2 * Music.RATE) and peak > 0.05 and peak <= 0.1001, "a note is rendered at its volume")
+	var drum := Music.render_drum("kick")
+	check(drum.size() > 0, "drums render")
+	m.start_song("floor", 0.5)
+	check(m.step_frame(2) - m.step_frame(0) == int(0.5 * Music.RATE), "two eighths = one beat at the floor's tempo")
+	check(Music.step_notes(Music.MOODS.beam, 0).size() >= 1 and Music.step_notes(Music.MOODS.floor, 0).size() > Music.step_notes(Music.MOODS.beam, 0).size(), "the beam's music has no drums")
+	m.set_enabled(false)
+	check(not m.song, "sound off stops the music")
+
+	print("fails: ", fails)
+	quit(1 if fails > 0 else 0)
