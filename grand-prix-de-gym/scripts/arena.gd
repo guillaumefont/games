@@ -290,7 +290,14 @@ func update(ev: GymEvent, t: float) -> void:
 		for i in marks.size():
 			var m: Dictionary = marks[i]
 			var cd: Dictionary = bm.cards[i]
-			m.node.visible = not cd.done
+			# one sign per place: a spot waits until an earlier one at the same place is done
+			# (the dismount and the first half-turn are both at the end of the beam)
+			var hidden := false
+			for j in i:
+				var other: Dictionary = bm.cards[j]
+				if not other.done and absf(float(other.at) - float(cd.at)) < 5.0:
+					hidden = true
+			m.node.visible = not cd.done and not hidden
 			var cur := i == bm.idx
 			var inz := cur and bm.on_mark(cd)
 			var col := Color("#3ddc5a") if inz else (Color("#ffb81c") if cur else Color("#ff4f9a"))
