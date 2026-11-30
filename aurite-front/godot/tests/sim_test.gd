@@ -2697,6 +2697,7 @@ func flight_tests(s, h) -> bool:
 	if abs(s.h_at(g.x, g.y) + s.muzzle_h(g) - g.alt) > 0.01: return _ftfail("the muzzle is not at the aircraft")
 	s.kill(g)
 	if not _jet_tests(s): return false
+	if not _pad_tests(s): return false
 	print("flight tests ok")
 	return true
 
@@ -2746,4 +2747,66 @@ func _jet_tests(s) -> bool:
 	print("  talon on a power plant: %s after %.0f s" % ["down" if not b.alive else "%.0f%% left" % (100.0 * b.hp / hp0), s.time - t0])
 	if b.alive and b.hp > hp0 * 0.3: return _ftfail("the strike bomber did not bomb its target")
 	s.kill(tb)
+	return true
+
+## Phase 3: jets with nothing to do fly home and land on their pad; a parked fighter scrambles at enemy aircraft; a strike
+## bomber rearms after two passes and goes back by itself; a parked jet is a ground target.
+func _pad_tests(s) -> bool:
+	var cy := 30
+	for e in s.ents.duplicate():
+		if e.alive and e.kind == "u": s.kill(e)
+	var pad = s.add_building(0, "lz", 14, cy - 1)
+	var f = s.spawn_unit(0, "lance", 24 * D.T + 16, cy * D.T + 16)
+	s.set_path(f, 30, cy); f.order = "move"
+	var parked_at := -1.0
+	for i in 800:
+		s.step(0.05)
+		if f.park == 2: parked_at = s.time; break
+	if parked_at < 0: return _ftfail("the Lance never landed (park %d)" % f.park)
+	for i in 20: s.step(0.05)
+	print("  lance landed on its pad after %.0f s, %.2f over the deck, spot %d" % [parked_at, f.alt - s.h_at(f.x, f.y), f.spot])
+	if f.moving or Vector2(f.x - pad.x, f.y - pad.y).length() > D.T * 1.5: return _ftfail("the Lance is not parked on its pad")
+	if s.can_hit(D.UN.lance, f) or not s.can_hit(D.UN.tank, f): return _ftfail("a parked jet should be a ground target")
+	# scramble: an enemy drone comes near the pad
+	var foe = s.spawn_unit(1, "hornets", 21 * D.T + 16, cy * D.T + 16)
+	s.update_vision()
+	var up := false
+	for i in 200:
+		s.step(0.05)
+		if f.park == 0: up = true
+		if not foe.alive: break
+	print("  scramble: took off %s, drone %s" % [up, "down" if not foe.alive else "alive"])
+	if not up or foe.alive: return _ftfail("the parked Lance did not scramble at the drone")
+	var back := false
+	for i in 600:
+		s.step(0.05)
+		if f.park == 2: back = true; break
+	if not back: return _ftfail("the Lance did not land again after the scramble")
+	# a second jet takes another spot
+	var f2 = s.spawn_unit(0, "lance", 20 * D.T + 16, (cy + 4) * D.T + 16)
+	for i in 600:
+		s.step(0.05)
+		if f2.park == 2: break
+	if f2.park != 2 or f2.spot == f.spot: return _ftfail("the second Lance did not land on its own spot")
+	# the strike bomber: two passes, home, rearm, back to its target
+	var b = s.add_building(1, "power", 44, cy)
+	b.hp = 1e6; b.max_hp = 1e6
+	var tb = s.spawn_unit(0, "talon", 20 * D.T + 16, (cy + 2) * D.T + 16)
+	s.attack_order([tb], b)
+	var drops := 0; var landed := false; var cd0: float = tb.cd; var back_out := false
+	for i in 2400:
+		cd0 = tb.cd
+		s.step(0.05)
+		if tb.cd > cd0 + 0.5: drops += 1
+		if tb.park == 2: landed = true
+		if landed and tb.park == 0 and tb.target == b: back_out = true
+		if back_out and drops >= 3: break
+	print("  talon: %d drops, landed to rearm %s, went back %s" % [drops, landed, back_out])
+	if not landed or not back_out or drops < 3: return _ftfail("the Talon did not rearm and go back")
+	# the pad falls: everything on it takes to the air
+	s.kill(tb); s.kill(b)
+	s.kill(pad)
+	for i in 10: s.step(0.05)
+	if f.park != 0 or f2.park != 0: return _ftfail("jets stayed parked on a destroyed pad")
+	s.kill(f); s.kill(f2)
 	return true
