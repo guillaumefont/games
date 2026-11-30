@@ -204,6 +204,10 @@ func ud(e: Ent) -> Dictionary:
 func is_air(e: Ent) -> bool:
 	return e.kind == "u" and e.d.air
 
+## An aircraft in the air: a jet parked on its pad is a target for guns on the ground, not for anti-air.
+func airborne(e: Ent) -> bool:
+	return e.kind == "u" and e.d.air and e.park != 2
+
 ## A shared type name in this team's own army (the Pact's "barracks" is its Muster Hall), for factions whose rule "swap" is on.
 func tr_t(team: int, t: String) -> String:
 	if teams.size() <= team or not D.rule(teams[team].fac, "swap"): return t
@@ -225,9 +229,9 @@ func can_hit(sd: Dictionary, t: Ent) -> bool:
 	if w == "": return false
 	if sd.get("bldOnly", false) and t.kind != "b": return false
 	if w == "toll" and not (t.kind == "u" and t.d.armor == "inf" and not t.d.air): return false
-	if sd.get("aaOnly", false) and not (t.kind == "u" and t.d.air): return false   # a fighter: aircraft only
+	if sd.get("aaOnly", false) and not airborne(t): return false   # a fighter: aircraft in the air only
 	if sd.get("strike", false) and not (t.kind == "b" or (t.kind == "u" and not t.d.air and (int(t.d.mob) == 1 or t.d.deep))): return false   # a strike bomber: structures and ships
-	if t.kind == "u" and t.d.air: return D.AIRW.has(w)
+	if airborne(t): return D.AIRW.has(w)
 	return not sd.antiAir
 
 # ---------------- map ----------------
@@ -455,6 +459,8 @@ func air_floor(x: float, y: float) -> float:
 ## Height an aircraft heads for (D.AIR): the high band, or the low band over the highest ground near it and ahead of it.
 func air_goal(u: Ent) -> float:
 	var f: String = u.d.fly
+	if u.park == 2 or (u.park == 1 and u.lz != null and Vector2(u.x - pad_spot(u.lz, u.spot).x, u.y - pad_spot(u.lz, u.spot).y).length() < D.AIR.glide * T):
+		return deck_h(u)
 	if f == "jet" or f == "high": return air_top
 	var g := air_floor(u.x, u.y)
 	var ca := cos(u.ang) * T; var sa := sin(u.ang) * T
@@ -471,9 +477,10 @@ func upd_alt(u: Ent, dt: float) -> void:
 	var goal := air_goal(u)
 	if u.alt < -50.0:
 		u.alt = goal; return
-	var up: float = D.AIR.jet_climb if u.d.fly == "jet" else D.AIR.climb
-	u.alt = clampf(goal, u.alt - D.AIR.sink * dt, u.alt + up * dt)
-	u.alt = maxf(u.alt, air_floor(u.x, u.y) + 0.5)   # never into the ground, whatever the rate
+	var jet: bool = u.d.fly == "jet"
+	var up: float = D.AIR.jet_climb if jet else D.AIR.climb
+	u.alt = clampf(goal, u.alt - (D.AIR.jet_sink if jet else D.AIR.sink) * dt, u.alt + up * dt)
+	if u.park == 0: u.alt = maxf(u.alt, air_floor(u.x, u.y) + (0.1 if jet else 0.5))   # never into the ground, whatever the rate
 
 ## How high a unit is over the ground under it: an aircraft's flying height, 0 for anything on the ground.
 func lift(e: Ent) -> float:
@@ -2150,7 +2157,7 @@ func fire_w2(u: Ent) -> void:
 	var best: Ent = null; var bd: float = w.range * T
 	for o in ents:
 		if not o.alive or o.team == u.team or o.under or o.captive or o.abd != null: continue
-		if (o.kind == "u" and o.d.air) != w.get("air", false): continue   # "air": a flak tub that only fires at aircraft
+		if airborne(o) != w.get("air", false): continue   # "air": a flak tub that only fires at aircraft
 		var dd := dist_to_ent(u.x, u.y, o)
 		if dd < bd: bd = dd; best = o
 	if best == null: return
@@ -2987,9 +2994,21 @@ func bomber_tick(u: Ent, dt: float) -> bool:
 			u.path = [Vector2i(int(u.run_to.x / T), int(u.run_to.y / T))]
 			return move_unit(u, dt)
 	var dist := Vector2(t.x - u.x, t.y - u.y).length()
+	if d.fly == "jet" and u.ammo == 0:
+		# sent out again with an empty bay: home first
+		u.resume = t
+		if go_home(u): return true
+		u.ammo = D.AIR.runs; u.resume = null
 	if dist <= max(float(d.range), 0.6) * T and u.cd <= 0 and time >= u.jam_t:
 		fire(u, t, d); u.cd = d.rof; u.cn = int(d.carpet); u.ct = D.CARPET_GAP
 		host.sfx("whistle", u.x, u.y)
+		if d.fly == "jet":
+			if u.ammo < 0: u.ammo = D.AIR.runs
+			u.ammo -= 1
+			if u.ammo <= 0 and find_pad(u) != null:
+				# bay empty: home to rearm, then back to this target by itself
+				u.resume = t if t.alive else null
+				go_home(u); return true
 		var to := Vector2(u.x, u.y) + Vector2.from_angle(u.ang) * T * D.BOMB_RUN
 		u.run_to = Vector2(clampf(to.x, T, D.WW - T), clampf(to.y, T, D.WH - T)); u.run = 1
 		return true
@@ -3000,6 +3019,106 @@ func bomber_tick(u: Ent, dt: float) -> bool:
 		return true
 	u.path = [Vector2i(clampi(int(t.x / T), 0, MW - 1), clampi(int(t.y / T), 0, MH - 1))]
 	return move_unit(u, dt)
+
+# ---------------- the pad: jets land, park, rearm and scramble (flight phase 3) ----------------
+## The pad a jet calls home: the one it has, else the nearest live one of its team (Landing Zone or Sea Pad).
+func find_pad(u: Ent) -> Ent:
+	if u.lz != null and u.lz.alive and u.lz.team == u.team and u.lz.kind == "b" and u.lz.d.pad: return u.lz
+	u.lz = null; u.spot = -1
+	var bd := 1e18
+	for b in ents:
+		if b.alive and b.kind == "b" and b.team == u.team and b.d.pad:
+			var dd := Vector2(b.x - u.x, b.y - u.y).length_squared()
+			if dd < bd: bd = dd; u.lz = b
+	return u.lz
+
+## Parking spot k of a pad: four on the deck, then a ring round it.
+func pad_spot(b: Ent, k: int) -> Vector2:
+	var c := Vector2(b.x, b.y)
+	if k < 0: return c
+	if k < 4: return c + Vector2([-1, 1, -1, 1][k], [-1, -1, 1, 1][k]) * T * 0.62
+	var a := (k - 4) * TAU / 8.0 - PI / 2
+	return c + Vector2.from_angle(a) * T * (maxf(b.w, b.h) * 0.5 + 0.8)
+
+## The lowest parking spot of the jet's pad that no other jet of the team holds.
+func _free_spot(u: Ent) -> int:
+	var used := {}
+	for o in ents:
+		if o != u and o.alive and o.kind == "u" and o.lz == u.lz and o.park > 0: used[o.spot] = true
+	var k := 0
+	while used.has(k): k += 1
+	return k
+
+## Height a landed jet sits at: on the pad's deck, or on the ground beside it.
+func deck_h(u: Ent) -> float:
+	var p := pad_spot(u.lz, u.spot) if u.lz != null else Vector2(u.x, u.y)
+	var on_deck: bool = u.lz != null and u.spot < 4
+	return (D.SEA_Y + D.BH[u.lz.type] if u.lz.d.sea else h_at(p.x, p.y) + D.BH[u.lz.type]) + 0.1 if on_deck else air_floor(p.x, p.y) + 0.1
+
+## Sends a jet home to land. False when it has no pad (it keeps circling).
+func go_home(u: Ent) -> bool:
+	if find_pad(u) == null:
+		u.idle_t = 0.0; return false
+	u.spot = _free_spot(u); u.park = 1; u.target = null; u.auto = false; u.path = []; u.order = "none"; u.run = 0; u.run_to = null
+	return true
+
+## A jet on its way down, parked or rearming. Returns true when it handled the jet this frame.
+func pad_tick(u: Ent, dt: float) -> bool:
+	if u.park == 0: return false
+	var had := u.lz
+	var b := find_pad(u)
+	if b == null or b != had:
+		# its pad is gone: back into the air (another pad, if any, on the next idle)
+		_take_off(u); return false
+	if u.park == 2:
+		u.moving = false
+		if u.ammo >= 0 and u.ammo < D.AIR.runs:
+			u.rearm_t -= dt
+			if u.rearm_t <= 0: u.ammo = D.AIR.runs
+		var ready: bool = u.ammo < 0 or u.ammo >= D.AIR.runs
+		if not ready and u.target != null and u.order == "attack":
+			# an attack order while the bay is being filled: it goes once it is full
+			u.resume = u.target; u.target = null; u.order = "none"
+		# an order (or the bomber's unfinished target) takes it off; a parked fighter scrambles at aircraft near the pad
+		if u.path.size() or (u.target != null and u.order == "attack"):
+			_take_off(u); return false
+		if ready and u.resume != null:
+			if u.resume.alive and can_hit(u.d, u.resume):
+				var t: Ent = u.resume; u.resume = null; _take_off(u); attack_order([u], t); return false
+			u.resume = null
+		if ready and u.d.aaOnly:
+			u.scan -= dt
+			if u.scan <= 0:
+				u.scan = 0.5
+				var t := find_target(u, D.AIR.scramble * T)
+				if t != null and Vector2(t.x - b.x, t.y - b.y).length() < D.AIR.scramble * T:
+					_take_off(u); u.target = t; u.auto = true; u.guard = Vector2(b.x, b.y); return false
+		u.target = null
+		return true
+	# park 1: fly home and glide down onto the spot
+	if u.path.size() or (u.target != null and u.order == "attack"):
+		u.park = 0; u.spot = -1; return false   # a new order on the way home
+	u.target = null
+	var p := pad_spot(b, u.spot)
+	var dist := Vector2(p.x - u.x, p.y - u.y).length()
+	if dist > D.AIR.glide * T:
+		jet_fly(u, p.x, p.y, dt); return true
+	# the glide: straight in, slowing down, nose round to the pad's heading
+	var k: float = clampf(dist / (D.AIR.glide * T), 0.25, 1.0)
+	var st: float = u.d.spd * T * dt * k
+	u.ang = turn_to(u.ang, atan2(p.y - u.y, p.x - u.x) if dist > 2 else -PI / 2, 6.0 * dt)
+	if dist <= st:
+		u.x = p.x; u.y = p.y
+	else:
+		u.x += (p.x - u.x) / dist * st; u.y += (p.y - u.y) / dist * st
+	u.moving = true
+	if dist < 2.0 and u.alt <= deck_h(u) + 0.05:
+		u.park = 2; u.moving = false; u.idle_t = 0.0
+		if u.ammo >= 0 and u.ammo < D.AIR.runs: u.rearm_t = D.AIR.rearm
+	return true
+
+func _take_off(u: Ent) -> void:
+	u.park = 0; u.spot = -1; u.idle_t = 0.0; u.guard = null
 
 # ---------------- jets (D.AIR: planes never hover) ----------------
 ## A plane (d.fly "jet") or a Choir flock that flies like one ("swoop"): always moving, turning on an arc.
@@ -3047,11 +3166,14 @@ func jet_orbit(u: Ent, cx: float, cy: float, dt: float) -> void:
 ## then circles there. Bombers drop on their passes (bomber_tick).
 func jet_tick(u: Ent, dt: float) -> void:
 	var d := u.d
+	if d.fly == "jet" and pad_tick(u, dt): return
 	u.moving = true
+	if u.target != null or u.path.size(): u.idle_t = 0.0
 	if u.target != null:
 		var t: Ent = u.target
 		var dist := dist_to_ent(u.x, u.y, t)
-		var lost: bool = u.auto and dist > max(float(d.sight), D.GUARD_R if d.aaOnly else 0.0) * T * 1.6
+		# a pass carries a jet well past its target: it lets go only further out than that
+		var lost: bool = u.auto and dist > (max(float(d.sight), D.GUARD_R if d.aaOnly else 0.0) * 1.6 + jet_turn_r(u) * 2.2 + 2.0) * T
 		var leash: bool = u.order == "none" and u.auto and u.guard != null and Vector2(u.x - u.guard.x, u.y - u.guard.y).length() > 9 * T
 		if lost or leash:
 			u.target = null; u.auto = false; u.run = 0; u.run_to = null
@@ -3065,7 +3187,7 @@ func jet_tick(u: Ent, dt: float) -> void:
 		else:
 			u.run = 0
 			jet_fly(u, t.x, t.y, dt)
-			if dist < D.AIR.break * T or _jet_overshot(u, t, dist): _jet_run(u)
+			if dist < D.AIR["break"][d.fly] * T or _jet_overshot(u, t, dist): _jet_run(u)
 		if dist <= d.range * T and u.cd <= 0 and time >= u.jam_t and ang_diff(u.ang, atan2(t.y - u.y, t.x - u.x)) < D.AIR.aim and has_shot(u, t, dt):
 			fire(u, t, d); u.cd = d.rof * (0.9 + randf() * 0.2)
 		return
@@ -3080,6 +3202,8 @@ func jet_tick(u: Ent, dt: float) -> void:
 	if u.order != "none": u.order = "none"
 	if u.guard == null: u.guard = Vector2(u.x, u.y) + Vector2.from_angle(u.ang) * D.AIR.orbit * T
 	jet_orbit(u, u.guard.x, u.guard.y, dt)
+	u.idle_t += dt
+	if d.fly == "jet" and u.idle_t >= D.AIR.home_t: go_home(u)
 
 ## A shell, bomb or wreck into the sea: white water thrown up and a ring of foam (naval and air phase 8).
 func splash(x: float, y: float, s: float) -> void:
@@ -3776,7 +3900,8 @@ func ai_sea_think(tm: Dictionary, hq: Ent, first: float) -> void:
 		if near:
 			tm.air_seen = time
 			if air_in == null or Vector2(e.x - hq.x, e.y - hq.y).length() < Vector2(air_in.x - hq.x, air_in.y - hq.y).length(): air_in = e
-	var idle := func(e): return e.order == "none" and e.target == null and e.board == null
+	# a jet on its way home or filling its bay is not free for a new raid
+	var idle := func(e): return e.order == "none" and e.target == null and e.board == null and e.park != 1 and e.resume == null
 	var ftr := mine.filter(func(e): return e.d.aaOnly and idle.call(e))
 	if air_in != null and Vector2(air_in.x - hq.x, air_in.y - hq.y).length() < 18 * T and ftr.size():
 		attack_order(ftr, air_in); ftr = []

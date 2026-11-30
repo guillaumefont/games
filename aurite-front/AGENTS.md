@@ -783,3 +783,22 @@ Note the duel's first seat is handicapped: team 0 can only build where it sees (
   (`_jet_overshot`) and flies on far enough to come round in one turn (`_jet_run`, at least `D.AIR.pass` tiles or
   2.2 turn radii, `jet_turn_r`). Bombers keep `bomber_tick` with the same arcs. The view banks jets into turns
   (`r.bank` from the change of heading).
+- Phase 3, the pad: a jet (`fly` "jet") with nothing to do for `D.AIR.home_t` seconds flies home (`go_home`) to its pad
+  (`find_pad`: its `lz`, else the nearest Landing Zone or Sea Pad of its team) and lands on a free parking spot
+  (`pad_spot`: four on the deck, a ring of eight round it; `_free_spot`), gliding in over the last `D.AIR.glide` tiles
+  and sinking `jet_sink` a second to `deck_h`. `Ent.park`: 0 flying, 1 going home, 2 parked (`pad_tick`). A parked
+  jet is a ground target (`Sim.airborne(e)` is false: `can_hit`, fighters, `"air"` w2 weapons). Any order takes it off
+  (`_take_off`); a parked fighter scrambles at enemy aircraft within `D.AIR.scramble` tiles of the pad; a jet bomber
+  counts its drops (`Ent.ammo`, `D.AIR.runs`), flies home when the bay is empty (if it has a pad), rearms
+  `D.AIR.rearm` seconds and goes back to its target (`Ent.resume`). A pad lost under parked jets puts them in the air.
+  No pad: jets keep circling. Recording: `AF_MODE=flight AF_SHOT=dir` with `--write-movie out.avi --fixed-fps 30`
+  (hover craft over a cliff from the side, two Lances on a drone, then the pad).
+- Phase 4, AI and balance: passes cut how often a jet can fire, so the Lance fires a burst of two rockets twice as
+  often (`rof` 0.5, `salvo` 2) and the Shrike Flock fires faster (`rof` 0.15) and breaks off closer
+  (`D.AIR.break` per class: jet 1.4, swoop 0.6). Air fights of equal value (Lances against Gyros, Glassmoths,
+  Zeppelins, Shrikes, Hornets; Shrikes against Gyros, Skyhawks, Zeppelins) end within a few seconds and a few hundred
+  credits of the old hovering numbers. A jet lets go of a target only beyond its pass length past the old range, so a
+  pass does not drop it. The AI does not count a jet going home or filling its bay as free (`ai_sea_think` idle); an
+  attack order to a parked bomber that is still rearming waits for the full bay, and a bomber sent out empty goes
+  home first. All 24 episodes still hold 4 idle minutes on Normal; Vanguard against Ashen duels on Twin Coasts are
+  unchanged (the Pact wins them before and after: the Vanguard balance question stays open).
