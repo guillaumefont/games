@@ -1995,6 +1995,72 @@ func _voice_demo(dir: String) -> void:
 	await get_tree().create_timer(0.5).timeout
 	await _shot(dir + "/pause_menu.png")
 
+## AF_MODE=flight (flight plan, 2026-11-30), for a recording (--write-movie): hover craft crossing a cliff seen from the
+## side, two Lances making passes at a drone, then the pad: Lances land, a Talon bombs, flies home to rearm, and the
+## parked Lances scramble at a drone. The pad part runs only where jets land (flight phase 3).
+func _flight_demo(_dir: String) -> void:
+	play({"fac": "vanguard", "enemy": "ashen", "diff": "normal", "seed": 1, "map": "crossing"})
+	tut.set_mode("off"); S.hold = true; S.cine = true   # no AI, the whole map in view
+	for e in S.ents.duplicate():
+		if e.alive and e.kind == "u": S.kill(e)
+	# the west cliff of the plateau east of the river (crossing map, seed 1)
+	var cx := 44; var cy := 35
+	for x in range(38, 50):
+		if S.elev[cy * Sim.MW + x] < 0.5 and S.elev[cy * Sim.MW + x + 3] > 1.5: cx = x; break
+	for v in S.vis.size(): S.vis[v] = 2
+	S.update_vision(); V.fog_clear(true)
+	var follow := func(us: Array, secs: float) -> void:
+		var t := 0.0
+		while t < secs:
+			var p := Vector2.ZERO; var n := 0
+			for u in us:
+				if u.alive: p += Vector2(u.x, u.y); n += 1
+			if n: V.center_on(p.x / n, p.y / n)
+			await get_tree().process_frame
+			t += get_process_delta_time()
+	# 1: hover craft over a cliff, from the side
+	var us: Array = []
+	for k in 3:
+		var u := S.spawn_unit(0, ["gyro", "skyhawk", "hornets"][k], (cx - 7) * T + 16, (cy - 1 + k) * T + 16)
+		u.ang = 0.0; us.append(u)
+	V.cine = {"yaw": 0.0, "pitch": deg_to_rad(24.0)}; V.cam_z = 1.9
+	V.center_on(cx * T, cy * T)
+	await get_tree().create_timer(0.6).timeout
+	for u in us: S.set_path(u, cx + 9, int(u.y / T)); u.order = "move"
+	await follow.call(us, 6.0)
+	for u in us: S.kill(u)
+	# 2: two Lances on a drone
+	V.cine = null; V.cam_z = 0.8
+	var dx := 36; var dy := 52
+	var foe := S.spawn_unit(1, "hornets", dx * T + 16, dy * T + 16)
+	foe.hp = 1e6; foe.max_hp = 1e6; foe.nofire = true
+	var ls: Array = []
+	for k in 2:
+		var l := S.spawn_unit(0, "lance", (dx - 9) * T + 16, (dy + k) * T + 16); l.ang = 0.0; ls.append(l)
+	S.attack_order(ls, foe)
+	V.center_on(foe.x, foe.y)
+	await follow.call([foe], 9.0)
+	S.kill(foe)
+	for l in ls: S.kill(l)
+	if not S.has_method("pad_tick"): return
+	# 3: the pad
+	S.add_building(0, "sigmast", 26, 46).born = -9.0
+	var pad := S.add_building(0, "lz", 30, 48); pad.born = -9.0
+	for k in 2:
+		var l := S.spawn_unit(0, "lance", pad.x + (k * 2 - 1) * T * 2, pad.y - T * 3)
+		S.set_path(l, int(pad.x / T) + 2 * k, int(pad.y / T) - 4); l.order = "move"
+	var tgt := S.add_building(1, "power", 41, 55); tgt.born = -9.0; tgt.hp = 1e6; tgt.max_hp = 1e6
+	var tb := S.spawn_unit(0, "talon", pad.x, pad.y - T * 6)
+	S.attack_order([tb], tgt)
+	V.cam_z = 0.75; V.center_on((pad.x + tgt.x) / 2, pad.y)
+	var t := 0.0
+	while t < 40.0 and not (tb.park == 0 and tb.resume == null and tb.ammo == D.AIR.runs and t > 8.0):
+		await get_tree().process_frame
+		t += get_process_delta_time()
+	var drone := S.spawn_unit(1, "hornets", pad.x - T * 9, pad.y + T * 1)
+	S.set_path(drone, int(pad.x / T), int(pad.y / T)); drone.order = "move"
+	await get_tree().create_timer(9.0).timeout
+
 # ---------------- automated screenshot test (AF_SHOT=dir) ----------------
 func _autotest(dir: String) -> void:
 	await get_tree().create_timer(2.0).timeout
@@ -2062,6 +2128,8 @@ func _autotest(dir: String) -> void:
 		await _sea_fx_shots(dir); get_tree().quit(); return
 	if mode == "story":
 		await _story_shots(dir); get_tree().quit(); return
+	if mode == "flight":
+		await _flight_demo(dir); get_tree().quit(); return
 	if OS.get_environment("AF_CAMP") != "": camp_id = OS.get_environment("AF_CAMP")
 	if mode.begins_with("m"):
 		open_brief(int(mode.substr(1)))

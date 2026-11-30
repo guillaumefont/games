@@ -25,7 +25,11 @@ const ALT := 1.6   # how high a hover craft flies over the ground (the low fligh
 const AIR := {"climb": 2.5, "sink": 1.6, "jet_climb": 3.5, "look": 1.5, "top_pad": 1.2, "top_min": 3.4,
 	# jets and swoopers: turn rate (radians a second), how close a pass gets before it breaks off, how far it flies on
 	# before coming round, the circle it flies over a spot it was sent to (tiles) and the speed there
-	"turn": {"jet": 2.4, "swoop": 3.4}, "break": 1.4, "pass": 3.0, "orbit": 1.6, "orbit_spd": 0.75, "aim": 0.35}
+	"turn": {"jet": 2.4, "swoop": 3.4}, "break": 1.4, "pass": 3.0, "orbit": 1.6, "orbit_spd": 0.75, "aim": 0.35,
+	# phase 3, the pad: a jet with nothing to do flies home after home_t seconds and lands (glide from glide tiles out,
+	# sinking jet_sink a second); a parked fighter takes off at enemy aircraft within scramble tiles of its pad; a jet
+	# bomber flies runs passes, then rearms rearm seconds on its pad and goes back to its target by itself
+	"home_t": 5.0, "glide": 3.0, "jet_sink": 3.0, "scramble": 10.0, "runs": 2, "rearm": 10.0}
 
 var BLD := {
 	"hq": {"name": "Command Yard", "w": 3, "h": 3, "hp": 1600, "cost": 0, "time": 1, "pwr": 20, "sight": 7, "req": [], "capAdd": 20, "signal": 10.0, "hum": 6.0},
