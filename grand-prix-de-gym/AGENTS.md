@@ -14,7 +14,7 @@ French text, big shapes, short words.
 - Score like real gymnastics: D (difficulty, sum of the figures done) + E (execution out of 10, minus
   deductions listed on the result). The last level of every apparatus is worth D = 10 (tested).
   Gold/silver/bronze from the note against the best possible one (`Rules.medal`). The next level opens
-  only at a target score (`Rules.target`: 85 % of the best possible note, shown in the menu, in the
+  only at a target score (`Rules.target`: 85 % of the best possible note, shown in the
   score box during the routine and on the result). Guillaume's call, 2026-11-29.
 - Slow motion right when a gesture is due (`GymEvent.in_window()`, speed `Rules.DIFFS[].slowmo`: more
   in Facile, little in Très difficile). Not on the floor, which follows the music. Guillaume, 2026-11-29.
@@ -50,13 +50,22 @@ Per apparatus (`scripts/vault.gd`, `bars.gd`, `floor_event.gd`, `beam.gd`, all `
   them when standing), and hanging from a bar she bends at the hips so her feet clear the mat.
   Guillaume, 2026-11-30: her feet sank into the mats up to the knees. Tested in `body_test.gd`.
 - `arena.gd`: hall, crowd (MultiMesh), apparatus, beam spots, bars arc, springboard light.
-- `hud.gd`: menu, result, score boxes, cards / rhythm track, pop-up words. The play overlay is drawn in
+- `menu.gd`: the main menu, "le badge de championne" (Guillaume's pick, 2026-11-30, from three mockups:
+  he found the old menu bland, too long, with options that did not matter). An athlete's badge on a
+  lanyard: a live photo of the gymnast (a SubViewport sharing the 3D world, camera set by `Game`),
+  her first name (`save.name`, editable), the difficulty shown as a category (Débutante, Confirmée,
+  Experte, Championne; tap to change), leotard colours, and the four events. Tapping an event plays
+  it. **No level choice**: an event starts at its highest open level (`MenuScreen.level_of`); the
+  "how to play" texts are behind the "?" button. Fredoka font (`fonts/`, OFL). Laid out on a
+  720-wide portrait page, scaled and centred.
+- `hud.gd`: result, score boxes, cards / rhythm track, pop-up words. The play overlay is drawn in
   logical units with 400 on the short side (`frame()`, `lw` x `lh`: about 400 x 800 in portrait,
-  800 x 400 in landscape); long routines put their cards on two rows in portrait. `game.gd`: states, camera, input.
+  800 x 400 in landscape); long routines put their cards on two rows in portrait.
 - Portrait is the normal way (Guillaume, 2026-11-30): `project.godot` is 720 x 1280, orientation
   portrait on Android. A landscape window (computer browser) still works: `Game._fit_window()` switches
   the base size to 1280 x 640 and the camera uses its landscape framing. In portrait
-  `Game._portrait_camera()` uses a taller lens and follows her closer on every apparatus. `music.gd`: everything synthesised in an
+  `Game._portrait_camera()` uses a taller lens and follows her closer on every apparatus.
+- `game.gd`: states, camera, input. `music.gd`: everything synthesised in an
   AudioStreamGenerator (one loop per apparatus, effects), no audio files.
 
 ## Tests and shots
