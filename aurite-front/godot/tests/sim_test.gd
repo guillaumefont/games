@@ -1190,6 +1190,8 @@ func gfx_tests() -> bool:
 	if seen.keys().size() != 3 or seen.has(0):
 		print("GFX TEST FAILED: the menu cycle is not High, Medium, Low (", seen.keys(), ")"); return false
 	var counts := {}
+	var keep_people := OS.get_environment("AF_PEOPLE")
+	OS.set_environment("AF_PEOPLE", "0") # rigged people (preview) are glTF meshes, checked by the people shots instead
 	for lvl in [1, 2, 3]:
 		GFX.level = lvl
 		Models.init_materials(fog)
@@ -1214,7 +1216,16 @@ func gfx_tests() -> bool:
 			elif lvl == 3 and nv <= counts[k][0]:
 				print("GFX TEST FAILED: ", m, " is not rounder at High than at Low (", nv, " vs ", counts[k][0], " vertices)"); GFX.level = keep; Models.init_materials(fog); return false
 			if lvl == 3: print("gfx ", m, " vertices low ", counts[k][0], " high ", nv)
+	OS.set_environment("AF_PEOPLE", "")
+	GFX.level = GFX.LOW
+	if Models.people_on():
+		print("GFX TEST FAILED: Low must keep the light code-built people"); GFX.level = keep; return false
+	GFX.level = GFX.HIGH
+	for t in ["rifle", "lancer", "ranger", "medic", "engineer", "jump", "harrow", "militia", "brute", "grenadier", "scrapper", "pyro", "vey", "thrall", "keener", "sapper", "cantor"]:
+		if not Models.people_unit(t):
+			print("GFX TEST FAILED: no rigged figure for ", t); GFX.level = keep; return false
 	GFX.level = keep
+	OS.set_environment("AF_PEOPLE", keep_people)
 	Models.init_materials(fog)
 	print("GFX TESTS OK")
 	return true
@@ -2243,7 +2254,7 @@ func story_tests(s, h) -> bool:
 		st.root.free()
 	for k in people:
 		var p: Dictionary = S3.person(k)
-		for part in ["head", "lids", "mouth", "chin"]:
+		for part in (["sk", "mesh", "shapes"] if p.has("rigged") else ["head", "lids", "mouth", "chin"]):
 			if p.get(part) == null: return _tfail("3D figure %s has no %s" % [k, part])
 		S3.animate(p, 0.7, 1.0, 2.0, true)
 		p.root.free()

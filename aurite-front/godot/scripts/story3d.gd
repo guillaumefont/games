@@ -49,10 +49,84 @@ const LOOKS := {
 	"cantor": {"skin": "c9c2aa", "hair": ["343a31", "hood"], "coat": "343a31", "shirt": "2a2e28", "acc": "8dffad", "kind": "robe"},
 }
 
+# ---------------- people, rigged (preview: AF_PEOPLE=1) ----------------
+## Smooth rigged speakers (tools/people, MakeHuman CC0 base): one skinned mesh with face shapes open / wide / round / blink,
+## a cut-down skeleton posed at the desk. Built in Blender by script into art/people/<who>.glb.
+const PEOPLE_SHADER := """
+shader_type spatial;
+render_mode diffuse_lambert_wrap, specular_schlick_ggx;
+// vertex colour (linear), soft wrap light for skin and cloth, a gentle rim so they separate from dark sets
+void fragment() {
+	ALBEDO = COLOR.rgb;
+	ROUGHNESS = 0.62;
+	SPECULAR = 0.3;
+	RIM = 0.35; RIM_TINT = 0.4;
+}
+"""
+static var _pmat: ShaderMaterial
+
+static func people_mat() -> ShaderMaterial:
+	if _pmat == null:
+		_pmat = ShaderMaterial.new(); _pmat.shader = Shader.new(); _pmat.shader.code = PEOPLE_SHADER
+	return _pmat
+
+static func has_rigged(who: String) -> bool:
+	return Models.people_on() and ResourceLoader.exists("res://art/people/%s.glb" % who)
+
+static func _find(n: Node, cls: String) -> Node:
+	if n.is_class(cls): return n
+	for k in n.get_children():
+		var r := _find(k, cls)
+		if r: return r
+	return null
+
+static func person_rigged(who: String) -> Dictionary:
+	var inst: Node3D = (load("res://art/people/%s.glb" % who) as PackedScene).instantiate()
+	var sk: Skeleton3D = _find(inst, "Skeleton3D"); var mi: MeshInstance3D = _find(inst, "MeshInstance3D")
+	mi.material_override = people_mat()
+	var root := Node3D.new(); root.add_child(inst)
+	# metres, waist (spine03) to the old figure's waist at y 0, a touch larger so the head reads like the old one
+	var waist: Vector3 = sk.get_bone_global_rest(sk.find_bone("spine03")).origin
+	inst.scale = Vector3.ONE * 1.3; inst.position = -waist * 1.3 + Vector3(0, 0.0, -0.06)
+	var shapes := {}
+	for nm in ["open", "wide", "round", "blink"]: shapes[nm] = mi.find_blend_shape_by_name(nm)
+	var bones := {}
+	for nm in ["head", "neck02", "spine05", "eye.L", "eye.R", "upperarm01.L", "upperarm01.R", "lowerarm01.L", "lowerarm01.R"]:
+		bones[nm] = sk.find_bone(nm)
+	sk.set_bone_pose_scale(bones.head, Vector3.ONE * 1.12)   # a slightly heroic head, like the old figures
+	return {"root": root, "rigged": true, "sk": sk, "mesh": mi, "shapes": shapes, "bones": bones}
+
+## Rigged speaker: the voice opens the jaw and shapes the lips, the head drifts and nods, eyes glance, hands gesture.
+static func animate_rigged(p: Dictionary, open: float, blink: float, t: float, talk: bool) -> void:
+	var sk: Skeleton3D = p.sk; var mi: MeshInstance3D = p.mesh; var S: Dictionary = p.shapes; var Bn: Dictionary = p.bones
+	var o := clampf(open, 0.0, 1.0)
+	mi.set_blend_shape_value(S.open, o * 0.85)
+	mi.set_blend_shape_value(S.wide, o * (0.5 + 0.5 * sin(t * 5.3)) * 0.8 if talk else 0.15)
+	mi.set_blend_shape_value(S.round, o * maxf(0.0, sin(t * 3.7 + 1.0)) * 0.7 if talk else 0.0)
+	mi.set_blend_shape_value(S.blink, clampf(blink, 0.0, 1.0))
+	var nod := o * 0.05 if talk else 0.0
+	_turn(sk, Bn.head, Vector3(0.05 * sin(t * 0.7) + nod, 0.13 * sin(t * 0.33) + 0.05 * sin(t * 1.1), 0.03 * sin(t * 0.5)))
+	_turn(sk, Bn.neck02, Vector3(0.02 * sin(t * 0.5), 0.05 * sin(t * 0.33), 0.0))
+	_turn(sk, Bn.spine05, Vector3(0.015 * sin(t * 0.9), 0.0, 0.01 * sin(t * 0.4)))   # breathing
+	var gx := 0.25 * sin(t * 0.23) + 0.1 * sin(t * 0.71)
+	for e in ["eye.L", "eye.R"]: _turn(sk, Bn[e], Vector3(0.03 * sin(t * 0.4), gx * 0.25, 0.0))
+	var k := 0
+	for sd in ["L", "R"]:
+		var g := (0.22 * maxf(0.0, sin(t * 1.3 + k * 2.0)) * o) if talk else 0.0
+		_turn(sk, Bn["upperarm01." + sd], Vector3(-g * 0.5, 0.0, 0.0))
+		_turn(sk, Bn["lowerarm01." + sd], Vector3(-g * 1.4, 0.0, 0.0))
+		k += 1
+
+static func _turn(sk: Skeleton3D, b: int, e: Vector3) -> void:
+	if b < 0: return
+	sk.set_bone_pose_rotation(b, Quaternion.from_euler(e) * sk.get_bone_rest(b).basis.get_rotation_quaternion())
+
 ## Builds a seated (or standing) speaker from the waist up, facing +Z. Returns the root and the moving parts.
 static func person(who: String) -> Dictionary:
+	if has_rigged(who): return person_rigged(who)
 	var L: Dictionary = LOOKS.get(who, LOOKS.roe)
 	var B = Models.Builder.new(0, "vanguard")
+	if OS.get_environment("AF_PEOPLE") == "soft": B.soft = 0.045
 	var root: Node3D = B.root
 	var skin := c(L.skin); var hair := c(L.hair[0]); var coat := c(L.coat); var shirt := c(L.shirt); var acc := c(L.acc)
 	var dark := c("1c1d20"); var white := c("f2f2ee")
@@ -146,6 +220,7 @@ static func person(who: String) -> Dictionary:
 
 ## Moves a person: open 0..1 (the voice), blink 0..1, t the clock, talk (true while speaking).
 static func animate(p: Dictionary, open: float, blink: float, t: float, talk: bool) -> void:
+	if p.has("rigged"): animate_rigged(p, open, blink, t, talk); return
 	var h: Node3D = p.head
 	var nod := open * 0.06 if talk else 0.0
 	h.rotation = Vector3(0.04 * sin(t * 0.7) + nod, 0.12 * sin(t * 0.33) + 0.05 * sin(t * 1.1), 0.03 * sin(t * 0.5))
