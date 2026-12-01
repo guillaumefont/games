@@ -31,6 +31,7 @@ if "--look" in sys.argv:
     look.render("/tmp/claude-0/-home-user/e284e236-ffe9-59cc-b96c-c80d850cee2e/scratchpad/pose_a.png", (0, 0, .4), 2.2, 30)
     look.render("/tmp/claude-0/-home-user/e284e236-ffe9-59cc-b96c-c80d850cee2e/scratchpad/pose_b.png", (0, 0, .4), 2.2, 90)
     sys.exit()
+X.thin_body(ob)
 X.apply_pose_as_rest(arm)
 X.face_shapes(ob, arm)
 X.cut_bones(arm, X.KEEP_BRIEF)

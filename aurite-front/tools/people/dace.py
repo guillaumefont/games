@@ -60,7 +60,7 @@ def make(L=LOOK, **mac):
         return wsum(ob, v, TORSO) > .45 and wsum(ob, v, HANDS) < .3 and wsum(ob, v, HEADB) < .35 and v.co.z < neck.z + .035
     coat = hexc(L["coat"])
     t = shell(ob, "tunic", tunic, .011, thick=.003, col=coat, colf=lambda co, c: [x * (0.72 + 0.32 * max(0, min(1, (co.z - neck.z + .55) / .55))) for x in c[:3]] + [1])
-    sb = smoothed_bvh(ob, 30); drape(t, sb, .009); smooth_mesh(t, 0, .5, 6); remesh_cloth(t, ob, kd, .005, coat, lambda co, c: [x * (0.72 + 0.32 * max(0, min(1, (co.z - neck.z + .55) / .55))) for x in c[:3]] + [1], target=9000)
+    sb = smoothed_bvh(ob, 30); drape(t, sb, .009); smooth_mesh(t, 0, .5, 6); remesh_cloth(t, ob, kd, .005, coat, lambda co, c: [x * (0.72 + 0.32 * max(0, min(1, (co.z - neck.z + .55) / .55))) for x in c[:3]] + [1], target=4500)
     npk = lambda v: abs(v.co.x) < .07 and abs(v.co.y - neck.y) < .07
     col_ = neck_ring(ob, neck.z - .012, neck.z + .042, .007, "collar", coat, flare=.003, pick=npk, tilt=.03)
     skin_to_body(col_, ob, kd)
@@ -71,7 +71,7 @@ def make(L=LOOK, **mac):
         lo = B["lowerarm02." + side]; w = lo.tail_local.copy()
         cf = ring_around(ob, 0, 0, lambda v: False, 0, name="x") if False else None
     def legs(v): return wsum(ob, v, LEGS) > .6 and v.co.z < neck.z - .45
-    tr = shell(ob, "trousers", legs, .007, thick=.002, col=hexc(L["shirt"])); drape(tr, sb, .007); remesh_cloth(tr, ob, kd, .006, hexc(L["shirt"]), target=5000)
+    tr = shell(ob, "trousers", legs, .007, thick=.002, col=hexc(L["shirt"])); drape(tr, sb, .007); remesh_cloth(tr, ob, kd, .006, hexc(L["shirt"]), target=800)
     def shoes(v): return wsum(ob, v, ["foot", "toe"]) > .4
     sh = shell(ob, "shoes", shoes, .008, thick=.003, col=hexc("1a1b1e")); smooth_mesh(sh, 6, .5, 4)
     tb = body_bvh(t)

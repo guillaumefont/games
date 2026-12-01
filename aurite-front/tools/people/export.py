@@ -81,7 +81,7 @@ def join_all(arm, body, name):
 def export(path, arm, body):
     bpy.ops.object.select_all(action="DESELECT"); arm.select_set(True); body.select_set(True)
     bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_skins=True, export_morph=True,
-        export_morph_normal=True, export_animations=True, export_vertex_color="ACTIVE", export_all_vertex_colors=False,
+        export_morph_normal=False, export_animations=True, export_vertex_color="ACTIVE", export_all_vertex_colors=False,
         export_texcoords=False, export_apply=False, export_yup=True)
 
 def cut_below(body, z):
@@ -91,3 +91,14 @@ def cut_below(body, z):
     bmesh.ops.delete(bm, geom=[f for f in bm.faces if all(v.co.z < z for v in f.verts)], context="FACES")
     bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
     bm.to_mesh(body.data); bm.free()
+
+def thin_body(body, ratio=.3):
+    """Fewer vertices below the head (the face keeps its detail for the mouth and eye shapes)."""
+    from chars import wsum, HEADB
+    vg = body.vertex_groups.new(name="_thin")
+    for v in body.data.vertices:
+        vg.add([v.index], 0.0 if wsum(body, v, HEADB) > .3 else 1.0, "REPLACE")
+    d = body.modifiers.new("thin", "DECIMATE"); d.ratio = ratio; d.vertex_group = "_thin"; d.vertex_group_factor = 1.0
+    body.modifiers.move(len(body.modifiers) - 1, 0)
+    apply_one(body, "thin")
+    body.vertex_groups.remove(body.vertex_groups["_thin"])

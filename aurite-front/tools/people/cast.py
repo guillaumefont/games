@@ -34,7 +34,7 @@ def make(who):
     for v in me.vertices:
         c = Vector(skin)
         dm = ((v.co.x - mouth.x) / .025) ** 2 + ((v.co.z - mouth.z) / .0085) ** 2
-        if dm < 1 and v.co.y < mouth.y + .012: c = c.lerp(lip, min(1, (1 - dm) * 1.8))
+        if dm < 1 and v.co.y < mouth.y + .012: c = c.lerp(lip, min(.6, (1 - dm) * 1.5))
         for e in (eL, eR):
             dc = (v.co - (e + Vector((math.copysign(.01, e.x), -.01, -.035)))).length
             if dc < .03: c = c.lerp(cheek, (1 - dc / .03) * .3)
@@ -88,7 +88,7 @@ def make(who):
         for co, n in hv:
             if any((co - t).length < .014 for t in taken): continue
             taken.append(co); r = .011 + rnd.random() * .005
-            bmesh.ops.create_icosphere(bm, subdivisions=2, radius=r, matrix=Matrix.Translation(co + n * .004))
+            bmesh.ops.create_icosphere(bm, subdivisions=1, radius=r, matrix=Matrix.Translation(co + n * .004))
         cu = mesh_obj("curls", bm, hcol)
         paint(cu.data, [hshade(v.co, hcol) for v in cu.data.vertices]); skin_to_body(cu, ob, kd)
     elif style in ("tied", "short"):
@@ -102,7 +102,7 @@ def make(who):
                 d = (Vector((-.4, .8, -.5)) - n * n.dot(Vector((-.4, .8, -.5)))).normalized()
                 q = d.to_track_quat("Y", "Z").to_matrix().to_4x4()
                 r = .011 + rnd.random() * .004
-                bmesh.ops.create_icosphere(bm, subdivisions=2, radius=r, matrix=Matrix.Translation(co + n * .003 + d * .006) @ q @ Matrix.Diagonal((1, 2.2, .55, 1)))
+                bmesh.ops.create_icosphere(bm, subdivisions=1, radius=r, matrix=Matrix.Translation(co + n * .003 + d * .006) @ q @ Matrix.Diagonal((1, 2.2, .55, 1)))
             tu = mesh_obj("tufts", bm, hcol)
             paint(tu.data, [hshade(v.co, hcol) for v in tu.data.vertices]); skin_to_body(tu, ob, kd)
     if hair is not None: smooth_mesh(hair, 2, .3, 10)
@@ -136,13 +136,13 @@ def make(who):
     out = S["outfit"]
     if out == "suit":
         sh = shell(ob, "shirt", torso, .008, thick=.002, col=shirt, colf=shade)
-        drape(sh, sb, .007); smooth_mesh(sh, 0, .5, 6); remesh_cloth(sh, ob, kd, .006, shirt, shade, target=4000)
+        drape(sh, sb, .007); smooth_mesh(sh, 0, .5, 6); remesh_cloth(sh, ob, kd, .006, shirt, shade, target=2000)
         vb = neck.z - .30; vt = neck.z + .04; front_y = neck.y - .02
         def vneck(co):
             if co.y > front_y or co.z < vb or co.z > vt: return False
             return abs(co.x) < .012 + .075 * (co.z - vb) / (vt - vb)
         jk = shell(ob, "jacket", lambda v: torso(v) and not vneck(v.co), .014, thick=.003, col=coat, colf=shade)
-        drape(jk, sb, .013); smooth_mesh(jk, 0, .5, 6); remesh_cloth(jk, ob, kd, .005, coat, shade, target=8000)
+        drape(jk, sb, .013); smooth_mesh(jk, 0, .5, 6); remesh_cloth(jk, ob, kd, .005, coat, shade, target=4000)
         bm = bmesh.new(); bm.from_mesh(jk.data)
         bmesh.ops.delete(bm, geom=[f for f in bm.faces if vneck(f.calc_center_median())], context="FACES")
         bm.to_mesh(jk.data); bm.free()
@@ -181,7 +181,7 @@ def make(who):
     elif out == "field":
         # a field jacket closed to the throat, a stand collar, chest pockets, epaulette tabs
         sh = shell(ob, "jacket", torso, .013, thick=.003, col=coat, colf=shade)
-        drape(sh, sb, .012); smooth_mesh(sh, 0, .5, 6); remesh_cloth(sh, ob, kd, .005, coat, shade, target=9000)
+        drape(sh, sb, .012); smooth_mesh(sh, 0, .5, 6); remesh_cloth(sh, ob, kd, .005, coat, shade, target=4500)
         jb = body_bvh(sh)
         cl = neck_ring(ob, neck.z - .012, neck.z + .03, .009, "collar", [x * .85 for x in coat[:3]] + [1], flare=.006, pick=npk, tilt=.03)
         skin_to_body(cl, ob, kd)
@@ -207,7 +207,7 @@ def make(who):
             skin_to_body(ribbon("scarftail", jb, pts, [.04 - .005 * k for k in range(5)], .008, [x * .85 for x in hexc(S["scarf"])[:3]] + [1]), ob, kd)
     elif out == "apron":
         sh = shell(ob, "shirt", torso, .01, thick=.002, col=shirt, colf=shade)
-        drape(sh, sb, .009); smooth_mesh(sh, 0, .5, 6); remesh_cloth(sh, ob, kd, .006, shirt, shade, target=7000)
+        drape(sh, sb, .009); smooth_mesh(sh, 0, .5, 6); remesh_cloth(sh, ob, kd, .006, shirt, shade, target=3500)
         cl = neck_ring(ob, neck.z - .015, neck.z + .02, .008, "collar", [x * .85 for x in shirt[:3]] + [1], flare=.004, pick=npk)
         skin_to_body(cl, ob, kd)
         leather = hexc(S["coat"])
@@ -239,7 +239,7 @@ def make(who):
     elif out == "robe":
         rc = hexc(S["coat"])
         sh = shell(ob, "robe", torso, .02, thick=.003, col=rc, colf=shade)
-        drape(sh, sb, .022); smooth_mesh(sh, 0, .5, 6); remesh_cloth(sh, ob, kd, .006, rc, shade, target=7000)
+        drape(sh, sb, .022); smooth_mesh(sh, 0, .5, 6); remesh_cloth(sh, ob, kd, .006, rc, shade, target=3500)
         # the hood: a loose shell over skull and neck, open round the face
         def hood(v):
             if wsum(ob, v, HEADB + ["neck"]) < .5: return False
@@ -296,7 +296,7 @@ def make(who):
         skin_to_body(mesh_obj("badge", bm, acc), ob, kd)
     def legs(v): return wsum(ob, v, LEGS) > .6 and v.co.z < neck.z - .45
     trc = hexc(S["coat"]) if out in ("suit", "robe") else hexc("2c2a28")
-    tr = shell(ob, "trousers", legs, .007, thick=.002, col=trc); drape(tr, sb, .007); remesh_cloth(tr, ob, kd, .008, trc, target=1500)
+    tr = shell(ob, "trousers", legs, .007, thick=.002, col=trc); drape(tr, sb, .007); remesh_cloth(tr, ob, kd, .008, trc, target=600)
     hide_under(ob, [torso, legs] + ([hood] if out == "robe" else []))
     eyes(info, arm, S["iris"])
     if S.get("crystals"):  # her eyes glow faintly

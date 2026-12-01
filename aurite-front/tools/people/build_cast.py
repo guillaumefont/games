@@ -32,6 +32,7 @@ if "--look" in sys.argv:
     look.render("/tmp/claude-0/-home-user/e284e236-ffe9-59cc-b96c-c80d850cee2e/scratchpad/cast/" + WHO + "_a.png", tuple(arm.data.bones["head"].head_local), .9, 20, -.05)
     look.render("/tmp/claude-0/-home-user/e284e236-ffe9-59cc-b96c-c80d850cee2e/scratchpad/cast/" + WHO + "_b.png", tuple(arm.data.bones["spine01"].head_local), 1.5, 35, .1)
     sys.exit()
+X.thin_body(ob)
 X.apply_pose_as_rest(arm)
 X.face_shapes(ob, arm)
 X.cut_bones(arm, X.KEEP_BRIEF)
