@@ -46,6 +46,12 @@ Per apparatus (`scripts/vault.gd`, `bars.gd`, `floor_event.gd`, `beam.gd`, all `
   end she waits for a drawn U to do a styled half-turn (else she turns by herself after `TURN_WAIT`,
   −0,1). Guillaume, 2026-11-30. Positions along the passes are `s`, not `x`.
   No balance to keep: Constance asked for that (2026-11-28) after trying a balance gauge.
+  Every figure has its own shape so they read apart (Guillaume, 2026-12-01: chat and biche looked
+  the same): saut groupé (knees to the chest), saut de biche (front knee bent, back leg long, travels),
+  saut de chat (one knee then the other), pirouette with the free foot at the knee. Five dismounts,
+  harder through the levels (`Rules.BEAM_EL` keys `sortie*`, `BeamEvent.is_dismount`): groupée,
+  carpée, tendue, vrillée (J), double salto (loop). On the floor the saut de mains goes forward,
+  the flic-flac backward.
 
 ## Code
 

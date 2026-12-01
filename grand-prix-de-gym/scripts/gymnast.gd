@@ -366,6 +366,54 @@ func apply(p: Dictionary, dt: float) -> void:
 		el = [0.6, 0.6]
 		lg = [0.18, -0.1]
 		an = [-1.0, -1.0]
+	# the beam's jumps, each with its own shape (Guillaume, 2026-12-01: "entre saut de chat et
+	# saut de biche, le mouvement semble très similaire")
+	if p.has("group"):
+		# saut groupé: both knees pulled up to the chest, arms reaching up and forward
+		var g: float = p.group
+		lg = [1.9 * g, 1.9 * g]
+		kn = [-2.3 * g, -2.3 * g]
+		a_z = [PI - 0.5 * g, PI - 0.5 * g]
+		a_x = [-0.15, 0.15]
+		el = [0.1, 0.1]
+		spine = -0.25 * g
+		an = [-1.1, -1.1]
+	if p.has("stag"):
+		# saut de biche: front knee bent with the foot tucked under it, back leg long behind,
+		# one arm up, the other out to the side
+		var s: float = p.stag
+		lg = [1.35 * s, -1.1 * s]
+		kn = [-1.95 * s, 0.0]
+		a_z = [PI - 0.25, PI / 2.0 * (1.0 - s)]
+		a_x = [-0.15, (PI / 2.0 - 0.1) * s]
+		el = [0.15, 0.15]
+		spine = 0.18 * s
+		an = [-1.1, -1.1]
+	if p.has("cat"):
+		# saut de chat: one knee comes up in front, then the other, arms raised in front
+		var c2: Array = p.cat
+		lg = [1.7 * float(c2[0]), 1.7 * float(c2[1])]
+		kn = [-2.2 * float(c2[0]), -2.2 * float(c2[1])]
+		a_z = [PI - 0.65, PI - 0.65]
+		a_x = [-0.2, 0.2]
+		el = [0.35, 0.35]
+		spine = 0.05
+		an = [-1.1, -1.1]
+	if p.get("passe", false):
+		# pirouette: the free foot up at the other knee
+		lg[1] = 0.75
+		lx[1] = -0.55
+		kn[1] = -2.2
+		an[1] = -1.1
+	if p.get("pike", false):
+		# salto carpé: legs straight, folded at the hips, hands reaching for the shins
+		lg = [2.3, 2.3]
+		kn = [0.0, 0.0]
+		a_z = [1.5, 1.5]
+		a_x = [0.0, 0.0]
+		el = [0.1, 0.1]
+		spine = -0.5
+		an = [-1.1, -1.1]
 	if p.type == "feet":
 		var ph: float = t * (9.0 + float(p.get("speed", 0.0)) / 40.0 if p.get("run", false) else 6.0)
 		var s1 := sin(ph)

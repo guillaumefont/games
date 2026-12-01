@@ -74,7 +74,7 @@ func gesture(dir: String) -> void:
 	good(cd.name + (" parfaite !" if perfect else " !"))
 	if not anim.is_empty():
 		wp = anim.to
-	anim = {"type": cd.anim, "sense": cd.sense, "t": 0.0, "dur": 0.6 if cd.anim == "low" else (1.0 if cd.anim == "double" else 0.8),
+	anim = {"type": cd.anim, "sense": cd.sense, "t": 0.0, "dur": 0.6 if cd.anim in ["low", "front"] else (1.0 if cd.anim == "double" else 0.8),
 		"from": wp, "to": (wp + 1) % PATH.size()}
 
 
@@ -129,6 +129,9 @@ func pose() -> Dictionary:
 					p.merge({"roll": k * TAU, "h": 0.25 * arc, "straddle": true}, true)
 				else:
 					p.merge({"flip": -k * TAU, "h": 0.25 * arc, "arch": true}, true)
+			"front":
+				# saut de mains: forward onto the hands and over, body arched (the flic-flac goes backward)
+				p.merge({"flip": k * TAU, "h": 0.35 * arc, "arch": true}, true)
 			"high":
 				p.merge({"flip": k * TAU, "h": 1.1 * arc, "tuck": true}, true)
 			"double":
