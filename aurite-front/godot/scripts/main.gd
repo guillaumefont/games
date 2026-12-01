@@ -5,6 +5,7 @@ const T := 32
 const Cutscenes := preload("res://scripts/cutscenes.gd")  # no class_name: an installed shell would not know a new global class
 const CutscenePlayer := preload("res://scripts/cutscene.gd")
 const Broadcast := preload("res://scripts/broadcast.gd")   # news broadcasts and briefings (story overhaul phase 4)
+const Loader := preload("res://scripts/loader.gd")         # the loading card between the briefing and the first scene
 const Tutor := preload("res://scripts/tutorial.gd")   # in-campaign tutorial: unit cards, lessons, drills
 const Squads := preload("res://scripts/squads.gd")  # squads on the bottom strip
 const GFX := preload("res://scripts/gfx.gd")    # graphics level: Low, Medium, High
@@ -37,6 +38,9 @@ var icons_for := ""
 var headless := false
 var cut: CutscenePlayer
 var bc: Broadcast
+var loader: Loader
+var _starting := false        # a mission is being set up under the loading card (a second tap on Begin is ignored)
+var _music_pending := false   # a scene's music waits for its first frame (see scene_shown)
 var tut: Tutor
 ## One finger on open ground drags the map (Guillaume's pick, 2026-11-14). A drag that starts on one of your units is
 ## a swipe: every unit the finger passes over is picked (`paint`, Guillaume 2026-11-28: picking part of the army was
@@ -78,6 +82,7 @@ func _ready() -> void:
 	A.voice_on = _load_prefs().get("voice", true); U.btn.voice.text = voice_label()
 	cut = CutscenePlayer.new(); cut.main = self; layer.add_child(cut); cut.build(U, V)
 	bc = Broadcast.new(); bc.main = self; layer.add_child(bc); bc.build(U)
+	loader = Loader.new(); layer.add_child(loader); loader.build(U)   # over the scenes, so it hides their first build
 	tut = Tutor.new(); tut.main = self; add_child(tut); tut.build()
 	U.btn.gfx.text = gfx_label()
 	U.set_panel(_load_prefs().get("panel", true))
@@ -601,7 +606,15 @@ func open_brief(i: int) -> void:
 	U.show_overlay("brief")
 
 ## Begin on the briefing: the campaign's opening the first time its first mission starts, then the mission's own intro.
+## The loading card goes up and is drawn first: building the scenes' worlds takes seconds on a phone, and without it
+## the briefing just froze under the player's finger.
 func begin_mission() -> void:
+	if _starting: return
+	_starting = true
+	var C := D.camp(camp_id)
+	if not headless:
+		await loader.open("%s  //  Mission %d of %d" % [C.name, brief_i + 1, C.missions.size()], C.missions[brief_i].title)
+	_starting = false
 	var opt := {"mission": D.camp(camp_id).missions[brief_i], "level": camp_level()}
 	A.music_for(D.camp(camp_id).fac); A.music_stop()   # the menu theme fades; the scenes and the mission start the campaign's
 	var reel: Array = []
@@ -768,14 +781,29 @@ func start_cutscene(id: String, done: Callable) -> void:
 	for R in S.regions.duplicate(): S.unlock_region(R.id)   # a scene shows the whole ground: no darkened closed areas
 	S.update_vision()
 	paused = false; A.set_paused(false)
+	_music_pending = true   # started by scene_shown, with the picture, not under the first frame's build
 	cut.start(sc, Cutscenes.setup(S, sc), func():
 		U.hud.visible = true; V.panel_px = U.panel_px()
 		paused = true
 		done.call())
-	A.music_start()
+
+## A scene's first frame is on screen (the cutscene player or the broadcast says so once it has been drawn): its sound
+## starts now, and the loading card comes down.
+func scene_shown() -> void:
+	if _music_pending: _music_pending = false; A.music_start()
+	loader.close()
 
 ## Replays a scene from the campaign screen, then comes back to it.
 func watch_cutscene(id: String) -> void:
+	if _starting: return
+	if not headless:
+		_starting = true
+		var sc := Cutscenes.scene(id)
+		var nm := "Opening"
+		for s in sc.get("shots", []):
+			if s.has("title") and str(s.title[1]) != "": nm = s.title[1]; break
+		await loader.open(D.camp(sc.camp).name, nm)
+		_starting = false
 	play_reel(Cutscenes.chain(id) if Cutscenes.has(id + "2") else [id], func(): A.music_stop(); show_campaigns())
 
 ## Campaign difficulty, kept with the campaign progress.
@@ -798,6 +826,7 @@ func play(opt: Dictionary) -> void:
 	U.show_overlay("")
 	new_game(opt.get("diff", diff), opt)
 	paused = false
+	if loader.visible: _close_loader_drawn()
 	A.set_paused(false)
 
 func new_game(d: String, opt: Dictionary) -> void:
@@ -2081,6 +2110,8 @@ func _autotest(dir: String) -> void:
 		await _shot(dir + "/splash.png"); get_tree().quit(); return
 	if mode == "menus":
 		await _menu_shots(dir); get_tree().quit(); return
+	if mode == "loading":
+		await _loading_trace(dir); get_tree().quit(); return
 	if mode == "reset":
 		await _reset_shots(dir); get_tree().quit(); return
 	if mode == "camp":
@@ -3992,3 +4023,49 @@ func _input_test() -> void:
 		for k in 2: await get_tree().process_frame
 		print("INPUT shortcut drag-build ", pt2, " ", n0, " -> ", S.count(0, pt2), " placing=", placing != null)
 
+## Takes the loading card down once the frame built under it has been drawn (a mission with no scenes to play).
+func _close_loader_drawn() -> void:
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	loader.close()
+
+## AF_MODE=loading: taps Begin on mission 1 of campaign I (opening and episode unseen) and logs every drawn frame:
+## whether the loading card is up, which player runs and whether anything is audible, so the card shows on the very
+## next frame and no sound starts before the scene's picture does. Shots of the first frames go to dir.
+func _loading_trace(dir: String) -> void:
+	var f := FileAccess.open("user://campaigns.json", FileAccess.WRITE); f.store_string("{}"); f = null
+	camp_id = OS.get_environment("AF_CAMP") if OS.get_environment("AF_CAMP") != "" else "vanguard"
+	open_brief(0)
+	await get_tree().create_timer(0.5).timeout
+	await _shot(dir + "/load_0_brief.png")
+	var t0 := Time.get_ticks_msec()
+	begin_mission()
+	var heard := -1; var card_off := -1
+	for k in 600:
+		await RenderingServer.frame_post_draw
+		var snd := []
+		for p in [["cut.voice", cut.voice], ["cut.bed", cut.bed], ["cut.cue", cut.cue], ["bc.voice", bc.voice], ["bc.bed", bc.bed], ["bc.cue", bc.cue], ["music", A.calm]]:
+			if p[1].playing: snd.append(p[0])
+		var veil: float = cut.veil.color.a if cut.active else (bc.veil.color.a if bc.active else 0.0)
+		print("LOAD f=%d ms=%d card=%s a=%.2f cut=%s bc=%s veil=%.2f snd=%s" % [k, Time.get_ticks_msec() - t0, loader.visible, loader.modulate.a, cut.active, bc.active, veil, ",".join(snd)])
+		if k < 3: get_viewport().get_texture().get_image().save_png(dir + "/load_f%d.png" % k)
+		if heard < 0 and snd.size(): heard = k; get_viewport().get_texture().get_image().save_png(dir + "/load_first_sound.png")
+		if card_off < 0 and not loader.visible and k > 0: card_off = k
+		if heard >= 0 and k > heard + 20: break
+	print("LOAD DONE first sound at frame ", heard, ", card down at frame ", card_off)
+	# then the scenes are skipped one by one: each next scene (the episode's news included) must also stay silent until
+	# its own first frame is out
+	var was := ""
+	for k in 900:
+		if cut.active and cut.wait_f < 0 and not cut.leaving: cut.skip()
+		await RenderingServer.frame_post_draw
+		var who := "cut" if cut.active else ("bc" if bc.active else "game")
+		var live := (cut.voice.playing or cut.cue.playing or cut.bed.playing) if cut.active else ((bc.voice.playing or bc.cue.playing or bc.bed.playing) if bc.active else false)
+		var waiting: bool = (cut.wait_f >= 0) if cut.active else (bc.wait_f >= 0 if bc.active else false)
+		if who != was or waiting or k % 30 == 0:
+			print("NEXT f=%d %s waiting=%s sound=%s veil=%.2f" % [k, who, waiting, live, cut.veil.color.a if cut.active else (bc.veil.color.a if bc.active else 0.0)])
+		if waiting and live: print("NEXT BAD sound while waiting")
+		was = who
+		if who == "bc" and bc.li > 2: bc.skip()
+		if who == "game": break
+	print("NEXT DONE")
