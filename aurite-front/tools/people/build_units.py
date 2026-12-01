@@ -67,8 +67,8 @@ def trooper():
     # rifle on its own bone in front of the chest; hands reach it by IK
     g0 = sp + Vector((-.06, -.21, -.1))
     add_gun_bone(arm, g0, parent="spine01")
-    S = 1.35
-    for nm, c, sz, col in (("stock", (0, .12, -.03), (.04, .16, .07), "1c1e20"), ("body", (0, -.08, 0), (.05, .3, .08), "2b2f33"),
+    S = 1.6
+    for nm, c, sz, col in (("stock", (0, .12, -.03), (.04, .16, .07), "2e3238"), ("body", (0, -.08, 0), (.05, .3, .08), "5a6068"),
                            ("barrel", (0, -.38, .01), (.022, .32, .022), "1c1e20"), ("mag", (0, -.05, -.07), (.035, .05, .08), "1c1e20"),
                            ("sight", (0, -.08, .055), (.025, .07, .025), glow("49d6ff"))):
         boxm("gun_" + nm, g0 + Vector(c) * S, Vector(sz) * S, col if isinstance(col, list) else hexc(col), bevel=.003, bone="gun", arm=arm)
@@ -131,7 +131,7 @@ def brute():
     # rivet gun carried at the hip on its own bone; hands by IK
     hip = neck + Vector((-.13, -.2, -.48))
     add_gun_bone(arm, hip, parent="spine05")
-    S = 1.5
+    S = 1.85
     for nm, c, sz, col, kind in (("body", (0, -.02, 0), (.12, .32, .14), iron, "box"), ("barrel", (0, -.3, .02), (.045, .045, .3), hexc("2a2826"), "cyl"),
                                  ("drum", (0, .02, -.09), (.08, .08, .07), rust, "cyl2"), ("glow", (0, -.05, .075), (.035, .16, .02), glow("ff8a2a"), "box"),
                                  ("handle", (0, -.12, .1), (.03, .12, .03), hexc("2a2826"), "box")):
@@ -197,7 +197,7 @@ def thrall():
     gem("crystsh", B["upperarm01.L"].head_local.copy() + Vector((.02, .02, .06)), .12, .03, glow("6fe8c8"), tilt=(.2, .7, 0), bone="clavicle.L", arm=arm)
     # a crystal shard held like a weapon
     w = B["wrist.R"]; wl = w.matrix_local
-    s_ = gem("shard", Vector((0, 0, 0)), .28, .03, glow("8dffad"), bone="wrist.R", arm=arm)
+    s_ = gem("shard", Vector((0, 0, 0)), .45, .05, glow("8dffad"), bone="wrist.R", arm=arm)
     s_.data.transform(wl @ Matrix.Translation((0, .08, 0)) @ Matrix.Rotation(math.radians(-90), 4, "X")); rigid_to(s_, arm, "wrist.R")
     H = 22
     action(arm, "idle-loop", 48, lambda t: (arms_down(arm, 66), turn(arm, "lowerarm01.R", X_, -40), idle(arm, t, hunch=H)))

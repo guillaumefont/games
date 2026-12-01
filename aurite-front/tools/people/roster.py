@@ -5,7 +5,7 @@ import bpy, bmesh, math, random
 from mathutils import Vector, Matrix, Quaternion, Euler
 from units import *
 from build_units import common, pose_gun, gem, OUT
-D_ = "1c1e20"; G_ = "2b2f33"
+D_ = "2e3238"; G_ = "5a6068"
 
 # weapon parts in the gun bone's frame at rest (forward = -y): (kind, centre, size, colour)
 RIFLE = [("box", (0, .12, -.03), (.04, .16, .07), D_), ("box", (0, -.08, 0), (.05, .3, .08), G_), ("box", (0, -.38, .01), (.022, .32, .022), D_),
@@ -49,6 +49,33 @@ SPECS = {
                 head=("hood", "2a1e1a"), visor="c070ff", scarf="e0782e", coat="3a2a24", hold="rifle",
                 gun=RIFLE[:2] + [("box", (0, -.4, .01), (.025, .3, .03), D_), ("cyl", (0, -.25, .045), (.03, .14), glow("c070ff"))]),
 }
+# Weapons drawn big and each with its own silhouette and glowing accent, so the types read at map zoom
+# (Guillaume 2026-12-01: emphasise the weapon to tell units apart). gs = scale of the weapon.
+W = lambda h: glow(h)
+GUNS = {
+    "lancer": (1.6, [("cyl", (0, -.1, 0), (.085, .7), "8a9a74"), ("cyl", (0, -.48, 0), (.1, .08), D_), ("cyl", (0, .27, 0), (.09, .05), D_),
+                     ("cyl", (0, -.56, 0), (.07, .1), W("ff8a2a")), ("box", (0, -.05, -.1), (.03, .06, .1), D_), ("box", (.07, -.15, .05), (.04, .1, .05), W("49d6ff"))]),
+    "ranger": (1.45, RIFLE[:2] + [("box", (0, -.62, .01), (.025, .75, .025), D_), ("cyl", (0, -.08, .085), (.035, .26), D_),
+                                  ("cyl", (0, -.22, .085), (.03, .02), W("49d6ff")), ("box", (.0, -.6, -.06), (.015, .02, .1), D_), ("box", (0, -.98, .01), (.04, .05, .04), D_)]),
+    "medic": (1.6, [("box", (0, -.02, 0), (.05, .2, .07), "e8e8e2"), ("box", (0, -.17, .01), (.025, .14, .025), D_), ("box", (0, .0, -.07), (.03, .05, .08), D_),
+                    ("cyl", (.0, -.05, .07), (.04, .14), W("5aff7a")), ("box", (0, -.05, .07), (.1, .02, .03), "2fa84f")]),
+    "engineer": (1.9, [("box", (0, -.05, 0), (.07, .22, .08), "e2b33a"), ("cyl", (0, -.25, 0), (.03, .2), "9aa0a6"), ("box", (0, -.36, 0), (.12, .04, .05), "9aa0a6"),
+                       ("box", (0, -.4, 0), (.05, .03, .03), W("ffd35a")), ("box", (0, .07, -.05), (.04, .05, .09), D_)]),
+    "jump": (1.6, RIFLE[:3] + [("box", (0, -.08, .06), (.03, .09, .03), W("49d6ff")), ("box", (0, -.5, .01), (.03, .04, .03), W("49d6ff"))]),
+    "harrow": (1.5, RIFLE[:2] + [("box", (0, -.62, .01), (.025, .75, .03), "6a7078"), ("cyl", (0, -.06, .08), (.03, .24), D_),
+                                 ("box", (0, -.55, .035), (.012, .7, .012), W("49d6ff")), ("box", (0, -1.0, .01), (.05, .03, .05), W("49d6ff"))]),
+    "militia": (1.6, [("box", (0, .14, -.02), (.045, .22, .07), "8a5a32"), ("box", (0, -.1, 0), (.05, .36, .065), "8a5a32"), ("box", (0, -.52, .015), (.022, .5, .022), D_),
+                      ("box", (0, -.1, .045), (.012, .1, .012), "c8c0b0"), ("box", (0, -.78, .015), (.012, .08, .012), "c8c0b0")]),
+    "grenadier": (1.7, [("cyl", (0, -.1, 0), (.08, .46), "8f8a82"), ("cyl", (0, .05, -.1), (.09, .08), "b0602e"), ("box", (0, .0, -.09), (.03, .06, .1), D_),
+                        ("cyl", (0, -.35, 0), (.095, .06), "b0602e"), ("cyl", (0, -.39, 0), (.06, .02), W("ff8a2a"))]),
+    "scrapper": (1.8, [("box", (0, -.02, 0), (.05, .2, .07), "4a4642"), ("cyl", (0, -.25, .01), (.022, .3), "8f8a82"), ("cyl", (0, -.42, .01), (.04, .06), "8f8a82"),
+                       ("cyl", (0, -.5, .01), (.035, .08), W("ffb040")), ("cyl", (0, .05, -.08), (.05, .12), "e8742c")]),
+    "pyro": (1.7, [("box", (0, -.02, 0), (.08, .28, .1), "6a5e54"), ("cyl", (0, -.3, .01), (.04, .3), D_), ("cyl", (0, -.47, .01), (.06, .05), "e8742c"),
+                   ("cyl", (0, -.52, .01), (.05, .06), W("ff7a2a")), ("box", (0, .0, .07), (.025, .14, .025), W("ff7a2a"))]),
+    "vey": (1.6, RIFLE[:2] + [("box", (0, -.45, .01), (.03, .34, .035), D_), ("cyl", (0, -.25, .05), (.045, .18), W("c070ff")),
+                              ("cyl", (0, -.36, .05), (.045, .02), D_), ("cyl", (0, -.62, .01), (.03, .03), W("c070ff"))]),
+}
+for k, (gs, g) in GUNS.items(): SPECS[k]["gun"] = g; SPECS[k]["gs"] = gs
 ROBES = {
     # ---- the Choir
     "keener": dict(mac=dict(gender=.3, age=.55, muscle=.2, weight=.15, height=.6), robe="4c5646", hunch=10, halo=True, chest=True),
@@ -202,7 +229,7 @@ def soldier(name):
         low = lambda: pose_gun(arm, g0, pitch=-8, yaw=-8)
         up = lambda k: pose_gun(arm, g0 + Vector((.04, -.06 + .03 * k, .12)), pitch=4 + 6 * k)
     add_gun_bone(arm, g0, parent=parent)
-    sc_ = 1.35
+    sc_ = S.get("gs", 1.6)
     for k, (kd_, c, sz, col) in enumerate(S["gun"]):
         if kd_ == "box": part("box", "p%d" % k, g0 + Vector(c) * sc_, Vector(sz) * sc_, col, arm)
         else: part("cyl", "p%d" % k, g0 + Vector(c) * sc_, (sz[0] * sc_, sz[1] * sc_), col, arm)
@@ -255,13 +282,13 @@ def robed(name):
         for sg in (1, -1): boxm("stole", sp + Vector((sg * .07, -.14, -.1)), (.06, .015, .45), TEAM, ob=ob, kd=kd)
     if S.get("halo"):
         bm = bmesh.new()
-        bmesh.ops.create_cone(bm, cap_ends=False, segments=14, radius1=rx * 1.9, radius2=rx * 1.9, depth=.012, matrix=Matrix.Translation((cx, cy + .05, zb + hz * .3)) @ Matrix.Rotation(-1.2, 4, "X"))
+        bmesh.ops.create_cone(bm, cap_ends=False, segments=14, radius1=rx * 2.4, radius2=rx * 2.4, depth=.02, matrix=Matrix.Translation((cx, cy + .05, zb + hz * .3)) @ Matrix.Rotation(-1.2, 4, "X"))
         h = mesh_obj("halo", bm, glow("6fe8c8")); mm = h.modifiers.new("thick", "SOLIDIFY"); mm.thickness = .012; rigid_to(h, arm, "head")
         for k in range(5):
             a = k / 5 * 2 * math.pi
             gem("hg%d" % k, Vector((cx + math.cos(a) * rx * 1.9, cy + .05 + math.sin(a) * .5 * rx, zb + hz * .3 + math.sin(a) * rx * 1.7)), .07, .015, glow("8dffad"), tilt=(0, a, 0), bone="head", arm=arm)
     if S.get("chest"):
-        gem("heart", sp + Vector((0, -.15, .02)), .1, .035, glow("8dffad"), tilt=(math.pi / 2, 0, 0), bone="spine01", arm=arm)
+        gem("heart", sp + Vector((0, -.16, .02)), .16, .055, glow("8dffad"), tilt=(math.pi / 2, 0, 0), bone="spine01", arm=arm)
     crystals = ((.03, .0, .22, (-.5, .3, 0)), (-.05, -.08, .16, (-.6, -.4, 0)), (.08, -.15, .12, (-.3, .6, 0)))
     if S.get("sack"):
         crystals = crystals + ((0, .05, .3, (-.2, 0, 0)), (.1, .1, .22, (-.1, .5, 0)), (-.1, .08, .24, (-.2, -.5, 0)), (.0, -.1, .2, (-.9, 0, 0)))
@@ -271,13 +298,13 @@ def robed(name):
     w = B["wrist.R"]; wl = w.matrix_local
     H = S["hunch"]
     if S.get("staff"):
-        st = cylm("staff", Vector((0, 0, 0)), .014, .012, 1.3, hexc("d8d0b8"), segs=6, bone="wrist.R", arm=arm)
+        st = cylm("staff", Vector((0, 0, 0)), .026, .022, 1.4, hexc("e8e0c8"), segs=6, bone="wrist.R", arm=arm)
         st.data.transform(wl @ Matrix.Translation((0, .05, 0)) @ Matrix.Rotation(math.radians(-90), 4, "X") @ Matrix.Translation((0, 0, -.2)))
-        orb = sphm("orb", Vector((0, 0, 0)), .06, glow("8dffad"), bone="wrist.R", arm=arm, segs=10)
+        orb = sphm("orb", Vector((0, 0, 0)), .11, glow("8dffad"), bone="wrist.R", arm=arm, segs=10)
         orb.data.transform(wl @ Matrix.Translation((0, .05, 0)) @ Matrix.Rotation(math.radians(-90), 4, "X") @ Matrix.Translation((0, 0, .47)))
         pose = lambda a: (arms_down(arm, 66), turn(arm, "upperarm01.R", X_, -25 - 30 * a), turn(arm, "lowerarm01.R", X_, -60 + 20 * a))
     elif S.get("sack"):
-        bomb = gem("bomb", Vector((0, 0, 0)), .16, .05, glow("8dffad"), bone="wrist.R", arm=arm)
+        bomb = gem("bomb", Vector((0, 0, 0)), .28, .09, glow("8dffad"), bone="wrist.R", arm=arm)
         bomb.data.transform(wl @ Matrix.Translation((0, .1, 0)))
         pose = lambda a: (arms_down(arm, 66), turn(arm, "upperarm01.R", X_, -30 - 60 * a), turn(arm, "lowerarm01.R", X_, -40))
     else:   # the Keener sings: arms open
