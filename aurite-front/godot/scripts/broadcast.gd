@@ -15,6 +15,12 @@ const FPS := 25.0
 const GAP := 0.45          # silence after each line
 const FADE := 0.5
 const CARD := 3.2          # the card between the news and the briefing
+const IDENT := 3.6         # the station's ident before the news
+const ESTAB := 2.8         # the briefing room before the first word
+## Pauses after a line (believable cutscenes): inside a thought, between beats, after a line that should land.
+const GAP_IN := 0.22
+const GAP_BEAT := 0.7
+const GAP_HOLD := 1.25
 
 ## Who has a face on screen, and how each programme looks.
 const FACE := {"ROE": "roe", "QUILL": "quill", "DACE": "dace", "BRANN": "brann", "CANTOR": "cantor"}
@@ -118,6 +124,14 @@ var lines: Array = []        # [{who, say, key, look, head, ticker, src, map, se
 var li := -1
 var lt := 0.0                # seconds into the current line
 var line_len := 1.0
+var gap := GAP             # the pause after this line
+var beat := -1             # the current beat (one camera) of a formatted segment, see reel_of
+var beat_t := 0.0          # seconds into it
+var beat_len := 1.0        # its expected length
+var shown := {}            # briefing map: what has been revealed so far ("land", "posts", "g1"..., "route") -> time
+var cue: AudioStreamPlayer # idents and stings
+var bed: AudioStreamPlayer # the news's music bed, the briefing room's tone
+var bed_to := 0.0          # its target volume (linear), faded toward
 var track := ""
 var on_done: Callable
 var leaving := false
@@ -196,6 +210,8 @@ func build(ui) -> void:
 	skip_btn = U.mkbtn("Skip  ››", skip, 96, 36, 13); add_child(skip_btn)
 	veil = ColorRect.new(); veil.color = Color.BLACK; veil.set_anchors_preset(Control.PRESET_FULL_RECT); veil.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(veil)
 	voice = AudioStreamPlayer.new(); voice.bus = "Voice"; voice.volume_db = -4.0; add_child(voice)
+	cue = AudioStreamPlayer.new(); cue.bus = "Voice"; cue.volume_db = -6.0; add_child(cue)
+	bed = AudioStreamPlayer.new(); bed.bus = "Voice"; bed.volume_db = -80.0; add_child(bed)
 	resized.connect(_layout)
 
 # ---------------- data ----------------
@@ -223,16 +239,51 @@ static func reel_of(ep_id: String, kinds: Array) -> Array:
 			l.seg = s.kind; l.head = s.get("headline", ""); l.ticker = s.get("ticker", []); l.src = s.get("src", ""); l.map = s.get("map", "")
 			l.title = e.get("title", ""); l.place = e.get("place", ""); l.ep = ep_id
 			if s.kind == "news":
-				l.look = "overheard" if camp3 else ("meridian" if l.who == "ROE" else ("wire" if l.who == "QUILL" else "overheard"))
+				l.look = "overheard" if camp3 else ("meridian" if l.who in ["ROE", "MARR"] else ("wire" if l.who == "QUILL" else "overheard"))
 			else:
 				l.look = {"DACE": "dace", "BRANN": "brann", "CANTOR": "cantor"}.get(l.who, "dace" if ep_id.begins_with("I-") else ("brann" if ep_id.begins_with("II-") else "cantor"))
 			# the news ends, plainly, before the briefing begins: a card between them (Guillaume 2026-11-30: the
 			# two must not run into each other)
 			if out.size() and out[-1].seg != l.seg and not out[-1].get("card", false):
 				var cd := l.duplicate(); cd.card = true; cd.who = ""; cd.say = ""; cd.key = ""; cd.from = out[-1].look
+				cd.outro = out[-1].get("fmt", false)
 				out.append(cd)
+			_format(out, l, s, e)
 			out.append(l)
+		# the briefing ends on the operation's objectives, held until the player taps
+		if s.kind == "brief" and out.size() and out[-1].get("fmt", false):
+			var gl: Dictionary = {}
+			for g in e.get("segs", []):
+				if g.kind == "goals": gl = g
+			if gl.size():
+				var oc: Dictionary = out[-1].duplicate(); oc.erase("hold"); oc.erase("beat"); oc.erase("show")
+				oc.goals = gl.get("notes", []); oc.who = ""; oc.say = ""; oc.key = ""; oc.first = false
+				out.append(oc)
 	return out
+
+## The broadcast conventions (believable cutscenes, 2026-12-01), for segments written for them (a news with an edition
+## or a clock, a briefing with a room): the news opens on its station's ident, the briefing on its room; each speaker's
+## first line carries their name, and lines are grouped into beats (a beat holds one camera; a new one starts on a
+## "beat" tag, a new speaker, or a cut between the studio and the battlefield).
+static func _format(out: Array, l: Dictionary, s: Dictionary, e: Dictionary) -> void:
+	var fmt: bool = (s.kind == "news" and (s.has("edition") or s.has("clock"))) or (s.kind == "brief" and s.has("room"))
+	if not fmt: return
+	l.fmt = true; l.edition = s.get("edition", ""); l.clock = s.get("clock", ""); l.room = s.get("room", ""); l.op = s.get("op", "")
+	var prev: Dictionary = out[-1] if out.size() else {}
+	var opening: bool = prev.is_empty() or prev.seg != l.seg or prev.get("card", false)
+	if opening:
+		# the ident (news) or the room (briefing) before the first word
+		var pre := l.duplicate(); pre.who = ""; pre.say = ""; pre.key = ""; pre.beat_i = 0; pre.first = false
+		if s.kind == "news": pre.ident = true
+		else: pre.estab = true
+		out.append(pre); prev = pre
+	var seen := {}
+	for q in out:
+		if q.get("seg", "") == l.seg and q.get("fmt", false) and q.get("who", "") != "": seen[q.who] = true
+	l.first = not seen.has(l.who)
+	var shot_of := func(x: Dictionary) -> String: return "field" if x.get("field", false) else ("map" if x.get("show", "") != "" else "studio")
+	var new_beat: bool = opening or l.get("beat", false) or prev.get("who", "") != l.who or shot_of.call(prev) != shot_of.call(l)
+	l.beat_i = int(prev.get("beat_i", 0)) + (1 if new_beat else 0)
 
 # ---------------- playing ----------------
 ## Plays an episode's news and briefing (or the given kinds), then calls done.
@@ -241,13 +292,13 @@ func play(ep_id: String, done: Callable, kinds := ["news", "brief"]) -> void:
 	on_done = done
 	if lines.is_empty() or (main and main.headless): done.call(); return
 	active = true; leaving = false; visible = true; mouse_filter = Control.MOUSE_FILTER_STOP
-	black = 1.0; li = -1; t_all = 0.0; tick_x = 0.0; look = ""
+	black = 1.0; li = -1; t_all = 0.0; tick_x = 0.0; look = ""; beat = -1; shown = {}; bed_to = 0.0
 	skip_btn.visible = true
 	_next()
 	_layout()
 
 func skip() -> void:
-	if active and not leaving: leaving = true; voice.stop(); clip.stop()
+	if active and not leaving: leaving = true; voice.stop(); clip.stop(); cue.stop(); bed_to = 0.0
 
 func _gui_input(ev: InputEvent) -> void:
 	if not active or leaving: return
@@ -268,8 +319,11 @@ func _tex(path: String) -> Texture2D:
 
 func _next() -> void:
 	li += 1; lt = 0.0
-	if li >= lines.size(): leaving = true; voice.stop(); return
+	if li >= lines.size(): leaving = true; voice.stop(); bed_to = 0.0; return
 	var l: Dictionary = lines[li]
+	_sound(l)
+	if l.get("show", "") != "":
+		for w in str(l.show).split(" ", false): shown[w] = t_all
 	if l.look != look or l.who != who:
 		if look != "" and (l.look != look or l.seg == "news"): burst = 1.0 if l.look != look else 0.45
 		look = l.look; who = l.who
@@ -289,10 +343,22 @@ func _next() -> void:
 		var L: Dictionary = LOOK[look]
 		crt_mat.set_shader_parameter("jam", L.jam); crt_mat.set_shader_parameter("tint", Vector3(L.tint.r, L.tint.g, L.tint.b))
 		_layout()
+	if l.get("fmt", false) and int(l.get("beat_i", 0)) != beat:
+		beat = int(l.beat_i); beat_t = 0.0; beat_len = 0.0
+		var j := li
+		while j < lines.size() and lines[j].get("fmt", false) and int(lines[j].get("beat_i", -1)) == beat:
+			var q: Dictionary = lines[j]
+			var ql := IDENT if q.get("ident", false) else (ESTAB if q.get("estab", false) else float(StoryData.LIPS.get(q.key, {}).get("len", 2.0)))
+			beat_len += ql + _gap_after(j); j += 1
+		_beat_cams(l)
 	_pick_shot(l)
 	var lp: Dictionary = StoryData.LIPS.get(l.key, {})
 	track = lp.get("o", ""); line_len = float(lp.get("len", maxf(1.6, l.say.length() * 0.07)))
 	if l.get("card", false): line_len = CARD
+	if l.get("ident", false): line_len = IDENT
+	if l.get("estab", false): line_len = ESTAB
+	if l.has("goals"): line_len = 5.0 if _auto() else INF   # the objectives wait for a tap
+	gap = _gap_after(li)
 	var st := _res("res://voice/story/%s.ogg" % l.key) as AudioStream if l.key != "" else null
 	voice.stop()
 	if st and not (main and main.A.muted): voice.stream = st; voice.play()
@@ -303,6 +369,43 @@ func _next() -> void:
 	clip.visible = has_clip
 	sub_who.text = speaker(l.who).to_upper() if l.who != "" else ""; sub_line.text = l.say
 	tv.queue_redraw(); over.queue_redraw()
+
+## The pause after line j: short inside a thought, longer before a new beat, long after a line marked "hold".
+func _gap_after(j: int) -> float:
+	var l: Dictionary = lines[j]
+	if not l.get("fmt", false): return GAP
+	if l.get("ident", false) or l.get("estab", false) or l.has("goals"): return 0.0
+	if l.get("hold", false): return GAP_HOLD
+	if j + 1 >= lines.size() or lines[j + 1].get("card", false): return GAP_BEAT
+	return GAP_BEAT if int(lines[j + 1].get("beat_i", 0)) != int(l.get("beat_i", 0)) else GAP_IN
+
+## Recording or testing: nothing waits for a tap.
+func _auto() -> bool:
+	return OS.get_environment("AF_SHOT") != "" or (main != null and main.headless)
+
+func _stream(n: String) -> AudioStream:
+	return _res("res://sfx/story/%s.ogg" % n) as AudioStream
+
+## The programme's sound under the words: the ident's sting, the news's bed, the room's tone; the outro sting on the
+## card that ends a formatted news.
+func _sound(l: Dictionary) -> void:
+	var muted: bool = main != null and main.A.muted
+	var sting := ""
+	if l.get("ident", false): sting = l.look + "_ident"
+	elif l.get("card", false) and l.get("outro", false): sting = str(l.get("from", "")) + "_outro"
+	var st := _stream(sting) if sting != "" else null
+	if st and not muted: cue.stream = st; cue.play()
+	var want := ""
+	if l.get("fmt", false) and not l.get("card", false):
+		want = (l.look + "_bed") if l.seg == "news" else (l.look + "_room")
+	var bs := _stream(want) if want != "" else null
+	if bs == null: bed_to = 0.0; return
+	if bed.stream != bs:
+		if bs is AudioStreamOggVorbis: (bs as AudioStreamOggVorbis).loop = true
+		bed.stream = bs; bed.volume_db = -40.0
+		if not muted: bed.play()
+	# the bed comes in under the anchor once the ident has played; the room is there from the first frame
+	bed_to = 0.0 if l.get("ident", false) else (0.75 if l.seg == "news" else 1.0)
 
 ## Which shots this line holds, as [[from (fraction of the line), shot], ...]. A segment opens and closes on its
 ## speaker; between, news cuts to the fight staged on the episode's map ("field") and briefings to the tactical map
@@ -321,6 +424,22 @@ func _pick_shot(l: Dictionary) -> void:
 		_set_shot("card")
 		face.visible = false; clip.visible = false
 		return
+	if l.get("ident", false):
+		plan = [[0.0, "ident"]]; _set_shot("ident"); face.visible = false; clip.visible = false
+		return
+	if SET3D.has(look) and l.get("fmt", false):
+		cur_set = S3.set_for(look, l.who)
+		_build_set(cur_set)
+		var staged: bool = main != null and not main.footage.is_empty()
+		var sh := "studio"
+		if staged and l.get("field", false): sh = "field"
+		if staged and (l.get("show", "") != "" or l.has("goals")): sh = "map"
+		plan = [[0.0, sh]]
+		for k in set3d: set3d[k].root.visible = k == cur_set
+		_who3d(l.who if l.who != "" else _seg_speaker(li))
+		face.visible = false; clip.visible = false
+		_set_shot(sh)
+		return
 	if SET3D.has(look):
 		cur_set = S3.set_for(look, l.who)
 		_build_set(cur_set)
@@ -335,6 +454,25 @@ func _pick_shot(l: Dictionary) -> void:
 		_who3d(l.who)
 		face.visible = false; clip.visible = false
 	_set_shot(plan[0][1])
+
+## Who speaks in the segment around line j (the room before the first word shows its speaker already seated).
+func _seg_speaker(j: int) -> String:
+	for k in range(j, lines.size()):
+		if lines[k].seg != lines[j].seg: break
+		if lines[k].who != "": return lines[k].who
+	return ""
+
+## A new beat's camera, from cam_a moving to cam_b over the beat: the room opens wide, the first words come in at mid,
+## then the beats alternate close and mid; the last beat (the sign-off, the dismissal) pulls back.
+func _beat_cams(l: Dictionary) -> void:
+	var last := true
+	for k in range(li + 1, lines.size()):
+		if lines[k].seg != l.seg or lines[k].get("card", false): break
+		if lines[k].get("who", "") != "" and not lines[k].get("field", false) and lines[k].get("show", "") == "": last = false; break
+	if l.get("estab", false): cam_a = "wide"; cam_b = "wide"
+	elif beat <= 1: cam_a = "wide"; cam_b = "mid"
+	elif last: cam_a = "mid"; cam_b = "wide"
+	else: cam_a = "close" if beat % 2 == 0 else "mid"; cam_b = cam_a
 
 func _set_shot(to: String) -> void:
 	if to == shot: return
@@ -378,13 +516,16 @@ func _draw() -> void:
 	draw_rect(Rect2(0, r.position.y, r.position.x, r.size.y), Color.BLACK); draw_rect(Rect2(r.end.x, r.position.y, size.x - r.end.x, r.size.y), Color.BLACK)
 
 func _tick3d(dt: float) -> void:
-	if shot == "" or shot == "card": return
+	if shot == "" or shot == "card" or shot == "ident": return
+	var fmt: bool = _line().get("fmt", false)
 	var f := lt / maxf(0.5, line_len)
 	var want: String = plan[0][1]
 	for pk in plan:
 		if f >= pk[0]: want = pk[1]
 	_set_shot(want)
 	away_t += dt
+	# formatted news: the battlefield report cuts to a new angle every few seconds, as real footage does
+	if fmt and shot == "field" and away_t > 2.7: away_i += 1; away_t = 0.0; burst = maxf(burst, 0.2)
 	if shot == "field" and main: main.footage_cam(away_i, away_t, dt)
 	if shot == "map" and main: main.map_cam(away_i, away_t, dt)
 	if not set3d.has(cur_set): return
@@ -397,7 +538,7 @@ func _tick3d(dt: float) -> void:
 	S3.animate(S.who, open_s, clampf(blink_a * 1.6, 0.0, 1.0), t_all, lt < line_len)
 	if shot != "studio": return
 	var A: Array = S.set.cams[cam_a]; var B: Array = S.set.cams[cam_b]
-	var k := smoothstep(0.0, 1.0, clampf(lt / maxf(1.0, line_len), 0.0, 1.0))
+	var k := smoothstep(0.0, 1.0, clampf((beat_t / maxf(1.0, beat_len)) if fmt else (lt / maxf(1.0, line_len)), 0.0, 1.0))
 	var tgt: Vector3 = (A[1] as Vector3).lerp(B[1], k)
 	var eye: Vector3 = (A[0] as Vector3).lerp(B[0], k)
 	eye = eye.lerp(tgt, 0.06 * k)   # a slow push in
@@ -412,7 +553,8 @@ func _process(dt: float) -> void:
 	else:
 		black = maxf(0.0, black - dt / FADE)
 		lt += dt
-		if lt >= line_len + GAP: _next()
+		beat_t += dt
+		if lt >= line_len + gap: _next()
 	# mouth: the line's track at the voice's position (or the clock when muted)
 	var pos := voice.get_playback_position() if voice.playing else lt
 	var k := int(pos * FPS)
@@ -432,6 +574,11 @@ func _process(dt: float) -> void:
 	var clips := ResourceLoader.exists("res://video/story/%s.ogv" % _line().get("key", ""))
 	if clips: ang = 0.0   # clips sway on their own and start and end still
 	face.rotation = deg_to_rad(ang); face.scale = Vector2.ONE * (1.0 if clips else 1.0 + 0.006 * sin(t_all * 0.6) + open_s * 0.004)
+	var bv := db_to_linear(bed.volume_db) if bed.playing else 0.0
+	bv = move_toward(bv, bed_to * (1.0 - black), dt * 0.8)
+	if bed.playing:
+		bed.volume_db = linear_to_db(maxf(bv, 0.0001))
+		if bv <= 0.0001 and bed_to == 0.0: bed.stop(); bed.stream = null
 	burst = maxf(0.0, burst - dt * 2.5)
 	crt_mat.set_shader_parameter("burst", burst)
 	tick_x += dt * 60.0
@@ -443,7 +590,7 @@ func _process(dt: float) -> void:
 func _finish() -> void:
 	active = false; leaving = false; visible = false
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	voice.stop(); clip.stop()
+	voice.stop(); clip.stop(); cue.stop(); bed.stop(); bed.stream = null
 	shot = ""; stage.visible = false; stage_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED; bg.visible = true; away_i = 0
 	var cb := on_done; on_done = Callable()
 	if cb.is_valid(): cb.call()
@@ -534,6 +681,9 @@ func _draw_over() -> void:
 	if shot == "card":
 		_draw_card(s, ln)
 		return
+	if shot == "ident":
+		_draw_ident(s, ln)
+		return
 	if look in ["dace", "brann", "cantor"] and shot != "":
 		_draw_brief3d(L, s, ln)
 		return
@@ -563,14 +713,24 @@ func _draw_over() -> void:
 		return
 	if shot == "field":
 		_txt(over, U.f_wide, "LIVE  ·  " + str(ln.get("place", "")).get_slice(",", 0).to_upper(), Vector2(s.x * 0.035, s.y * 0.085), s.x * 0.5, s.y * 0.032, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT)
-	# lower third
+	if shot == "field" and ln.get("fmt", false) and ln.who != "" and ln.who != "ROE":
+		_draw_radio(s, L, ln)
+	# lower third: the speaker's name on their first line (formatted news), the headline after
 	var y := s.y * 0.75; var hh := s.y * 0.115
 	over.draw_rect(Rect2(0, y, s.x, hh), Color(L.bar, 0.94))
 	over.draw_rect(Rect2(0, y, s.x * 0.012, hh), L.acc)
 	var tag_w := s.x * 0.22
 	over.draw_rect(Rect2(s.x * 0.03, y - s.y * 0.04, tag_w, s.y * 0.04), Color("b41e24") if look == "meridian" else L.acc.darkened(0.3))
 	_txt(over, U.f_wide, L.tag, Vector2(s.x * 0.03, y - s.y * 0.009), tag_w, s.y * 0.026, Color.WHITE)
-	_txt(over, U.f_title, ln.get("head", ""), Vector2(s.x * 0.035, y + hh * 0.7), s.x * 0.9, s.y * 0.06, L.ink, HORIZONTAL_ALIGNMENT_LEFT)
+	if ln.get("fmt", false) and ln.get("first", false):
+		var a := clampf(lt * 3.0, 0.0, 1.0)
+		_txt(over, U.f_title, speaker(ln.who).to_upper(), Vector2(s.x * 0.035, y + hh * 0.56), s.x * 0.6, s.y * 0.055, Color(L.ink, a), HORIZONTAL_ALIGNMENT_LEFT)
+		_txt(over, U.f_wide, _role(ln.who).to_upper(), Vector2(s.x * 0.035, y + hh * 0.88), s.x * 0.6, s.y * 0.026, Color(L.acc, a), HORIZONTAL_ALIGNMENT_LEFT)
+	else:
+		_txt(over, U.f_title, ln.get("head", ""), Vector2(s.x * 0.035, y + hh * 0.7), s.x * 0.9, s.y * 0.06, L.ink, HORIZONTAL_ALIGNMENT_LEFT)
+	if ln.get("fmt", false):
+		var ed := " · ".join([ln.get("edition", ""), ln.get("clock", "")].filter(func(x): return x != ""))
+		_txt(over, U.f_wide, ed, Vector2(s.x * 0.6, s.y * 0.135), s.x * 0.37, s.y * 0.024, Color(1, 1, 1, 0.85), HORIZONTAL_ALIGNMENT_RIGHT)
 	# ticker
 	var ty := y + hh + s.y * 0.01; var th := s.y * 0.058
 	over.draw_rect(Rect2(0, ty, s.x, th), L.acc)
@@ -587,6 +747,59 @@ func _draw_over() -> void:
 	# live bug
 	over.draw_circle(Vector2(s.x * 0.88, s.y * 0.07), s.y * 0.013, Color("dc2828") if fmod(t_all, 1.2) < 0.8 else Color("5a1010"))
 	_txt(over, U.f_wide, "LIVE" if look == "meridian" else "ON AIR", Vector2(s.x * 0.9, s.y * 0.082), s.x * 0.1, s.y * 0.03, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT)
+
+static func _role(w: String) -> String:
+	return StoryData.SCRIPT.get("roles", {}).get(w, "")
+
+## The station's ident before a formatted news: the name builds itself out of light over the programme's colours,
+## the edition comes up under it, then a flash into the studio.
+func _draw_ident(s: Vector2, ln: Dictionary) -> void:
+	var L := _L()
+	var k := clampf(lt / IDENT, 0.0, 1.0)
+	var n := 24
+	for i in n:
+		over.draw_rect(Rect2(0, s.y * i / n, s.x, s.y / n + 1), L.bg[0].lerp(L.bg[1], float(i) / n))
+	var c := Vector2(s.x * 0.5, s.y * 0.42); var R := s.y * 0.2
+	# a globe of meridians turning, drawn in the accent, growing in
+	var g := smoothstep(0.0, 0.35, k)
+	for i in 7:
+		var ph := fmod(t_all * 0.25 + i / 7.0, 1.0)
+		var w := R * cos(ph * PI - PI * 0.5) * g
+		var pts := PackedVector2Array()
+		for a in 33: pts.append(c + Vector2(sin(TAU * a / 32.0) * w, cos(TAU * a / 32.0) * R * g))
+		over.draw_polyline(pts, Color(L.acc, 0.18 + 0.25 * absf(sin(ph * PI))), 1.5)
+	over.draw_arc(c, R * g, 0, TAU, 64, Color(L.acc, 0.9), 3.0)
+	for j in 3:
+		var yy := c.y + R * g * (j - 1) * 0.5
+		var hw := sqrt(maxf(0.0, (R * g) ** 2 - (yy - c.y) ** 2))
+		over.draw_line(Vector2(c.x - hw, yy), Vector2(c.x + hw, yy), Color(L.acc, 0.35), 1.0)
+	# the name sweeps in from a bright line
+	var a1 := smoothstep(0.25, 0.45, k)
+	var wipe := s.x * 0.5 * smoothstep(0.2, 0.5, k)
+	over.draw_line(Vector2(s.x * 0.5 - wipe, s.y * 0.7), Vector2(s.x * 0.5 + wipe, s.y * 0.7), L.acc, 3.0)
+	_txt(over, U.f_title, L.name, Vector2(0, s.y * 0.66), s.x, s.y * 0.13, Color(L.ink, a1))
+	_txt(over, U.f_wide, " ".join(Array(L.sub.split(""))), Vector2(0, s.y * 0.79), s.x, s.y * 0.05, Color(L.acc, a1))
+	var a2 := smoothstep(0.5, 0.65, k) * (1.0 - smoothstep(0.92, 1.0, k))
+	var ed := " · ".join([ln.get("edition", ""), ln.get("clock", "")].filter(func(x): return x != ""))
+	_txt(over, U.f_wide, ed, Vector2(0, s.y * 0.89), s.x, s.y * 0.032, Color(L.ink, a2 * 0.85))
+	# a flash into the studio at the end
+	var fl := smoothstep(0.9, 1.0, k)
+	if fl > 0.0: over.draw_rect(Rect2(Vector2.ZERO, s), Color(1, 1, 1, fl * 0.6))
+
+## A reporter heard by radio over the battlefield footage: a box with their call, a live level meter and "BY RADIO".
+func _draw_radio(s: Vector2, L: Dictionary, ln: Dictionary) -> void:
+	var r := Rect2(s.x * 0.69, s.y * 0.18, s.x * 0.27, s.y * 0.24)
+	over.draw_rect(r, Color(L.bar, 0.88)); over.draw_rect(r, Color(L.acc, 0.9), false, 2.0)
+	over.draw_rect(Rect2(r.position, Vector2(r.size.x, s.y * 0.045)), Color("b41e24") if look == "meridian" else L.acc.darkened(0.3))
+	_txt(over, U.f_wide, "BY RADIO", r.position + Vector2(0, s.y * 0.034), r.size.x, s.y * 0.026, Color.WHITE)
+	_txt(over, U.f_title, speaker(ln.who).to_upper(), r.position + Vector2(0, r.size.y * 0.5), r.size.x, s.y * 0.045, L.ink)
+	# a level meter of the voice
+	var bars := 18; var bw := r.size.x * 0.8 / bars
+	for i in bars:
+		var v := open_s * (0.4 + 0.6 * absf(sin(i * 1.7 + t_all * 9.0))) * (1.0 - absf(i - bars * 0.5) / bars)
+		var h := maxf(2.0, v * r.size.y * 0.32)
+		var x := r.position.x + r.size.x * 0.1 + i * bw
+		over.draw_rect(Rect2(x, r.end.y - s.y * 0.03 - h, bw * 0.6, h), Color(L.acc, 0.9))
 
 ## Between the news and the briefing: the broadcast signs off, then the briefing's own title comes up.
 func _draw_card(s: Vector2, ln: Dictionary) -> void:
@@ -612,7 +825,20 @@ func _brief_who() -> String:
 ## the real ground: our landing, the enemy's posts, the objectives in order and the arrows joining them, which
 ## draw themselves as the briefing goes on.
 func _draw_brief3d(L: Dictionary, s: Vector2, ln: Dictionary) -> void:
+	var fmt: bool = ln.get("fmt", false)
+	if fmt and ln.get("estab", false):
+		_draw_estab(L, s, ln)
+		return
 	_txt(over, U.f_wide, L.tag, Vector2(s.x * 0.035, s.y * 0.085), s.x * 0.4, s.y * 0.03, L.acc, HORIZONTAL_ALIGNMENT_LEFT)
+	if shot == "studio" and fmt:
+		var y := s.y * 0.8; var hh := s.y * 0.1
+		over.draw_rect(Rect2(0, y, s.x * 0.5, hh), Color(L.bar, 0.9))
+		over.draw_rect(Rect2(0, y, s.x * 0.008, hh), L.acc)
+		var top: String = speaker(ln.who) if ln.get("first", false) else str(ln.get("op", ln.get("title", "")))
+		var low: String = _role(ln.who) if ln.get("first", false) else str(ln.get("place", "")).get_slice(",", 0)
+		_txt(over, U.f_title, top.to_upper(), Vector2(s.x * 0.03, y + hh * 0.6), s.x * 0.45, s.y * 0.05, L.ink, HORIZONTAL_ALIGNMENT_LEFT)
+		_txt(over, U.f_wide, low.to_upper(), Vector2(s.x * 0.03, y + hh * 0.9), s.x * 0.45, s.y * 0.022, L.acc, HORIZONTAL_ALIGNMENT_LEFT)
+		return
 	if shot == "studio":
 		var y := s.y * 0.8; var hh := s.y * 0.1
 		over.draw_rect(Rect2(0, y, s.x * 0.5, hh), Color(L.bar, 0.9))
@@ -636,21 +862,27 @@ func _draw_brief3d(L: Dictionary, s: Vector2, ln: Dictionary) -> void:
 	var fs := s.y * 0.026
 	# where we start
 	var p0: Vector2 = at.call(Vector2(fp.marks.p0))
-	over.draw_circle(p0, s.y * 0.018, Color("4d9cff")); over.draw_arc(p0, s.y * 0.03, 0, TAU, 24, Color("4d9cff"), 2.0)
-	_txt(over, U.f_wide, "US", p0 + Vector2(-60, -s.y * 0.04), 120, fs, Color("cfe4ff"))
+	var a0 := _shown(ln, "land")
+	if a0 > 0.0:
+		var pop := 1.0 + (1.0 - a0) * 1.5
+		over.draw_circle(p0, s.y * 0.018, Color("4d9cff", a0)); over.draw_arc(p0, s.y * 0.03 * pop, 0, TAU, 24, Color("4d9cff", a0), 2.0)
+		_txt(over, U.f_wide, "US", p0 + Vector2(-60, -s.y * 0.04), 120, fs, Color("cfe4ff", a0))
 	# the enemy's posts
-	for e in fp.marks.posts:
+	var ap := _shown(ln, "posts")
+	for e in (fp.marks.posts if ap > 0.0 else []):
 		var q: Vector2 = at.call(Vector2(e.at[0], e.at[1]))
 		var ph := fmod(t_all * 0.7 + e.at[0] * 0.13, 1.0)
 		over.draw_arc(q, 6.0 + ph * 24.0, 0, TAU, 24, Color(1, 0.3, 0.25, 1.0 - ph), 2.0)
 		var d := s.y * 0.016
-		over.draw_colored_polygon(PackedVector2Array([q + Vector2(0, -d), q + Vector2(d, 0), q + Vector2(0, d), q + Vector2(-d, 0)]), Color("ff4a3a"))
+		d *= 1.0 + (1.0 - ap) * 1.2
+		over.draw_colored_polygon(PackedVector2Array([q + Vector2(0, -d), q + Vector2(d, 0), q + Vector2(0, d), q + Vector2(-d, 0)]), Color("ff4a3a", ap))
 	# objectives in order, with the route drawn up to the current point of the briefing
 	var route: Array = [p0]
 	var k := 1
 	for gl in fp.marks.goals:
 		var q: Vector2 = at.call(gl.at)
 		route.append(q)
+		if _shown(ln, "g%d" % k) <= 0.0: k += 1; continue
 		for gp in gl.pts:
 			if gl.pts.size() > 1: over.draw_arc(at.call(gp), s.y * 0.03, 0, TAU, 24, Color(L.acc, 0.8), 2.0)
 		over.draw_arc(q, s.y * 0.045, 0, TAU, 32, L.acc, 3.0)
@@ -660,6 +892,7 @@ func _draw_brief3d(L: Dictionary, s: Vector2, ln: Dictionary) -> void:
 	var prog := clampf(float(away_i - 1) + away_t / 2.5, 0.0, float(route.size() - 1))
 	for i in route.size() - 1:
 		var f := clampf(prog - i, 0.0, 1.0)
+		if fmt: f = _route_part(ln, i)
 		if f <= 0.0: break
 		var a: Vector2 = route[i]; var b: Vector2 = a.lerp(route[i + 1], f)
 		over.draw_line(a, b, Color(L.acc, 0.9), 4.0)
@@ -668,6 +901,51 @@ func _draw_brief3d(L: Dictionary, s: Vector2, ln: Dictionary) -> void:
 			var hs := s.y * 0.025
 			over.draw_colored_polygon(PackedVector2Array([b, b - dirv * hs + nv * hs * 0.6, b - dirv * hs - nv * hs * 0.6]), L.acc)
 	_txt(over, U.f_wide, ("MAP  ·  " + ln.get("map", "")).to_upper(), Vector2(s.x * 0.035, s.y * 0.95), s.x * 0.6, s.y * 0.028, L.acc, HORIZONTAL_ALIGNMENT_LEFT)
+	if ln.has("goals"): _draw_goals(L, s, ln)
+
+## How far the briefing has revealed a mark on the tactical map, 0 (not yet) to 1, popping in over 0.4 s. Unformatted
+## briefings and the objectives card show everything.
+func _shown(ln: Dictionary, w: String) -> float:
+	if not ln.get("fmt", false) or ln.has("goals") or shown.has("all"): return 1.0
+	var t := -1.0
+	for k in [w, "goals" if w.begins_with("g") else "", "route" if w.begins_with("g") else ""]:
+		if k != "" and shown.has(k): t = float(shown[k]) if t < 0.0 else minf(t, float(shown[k]))
+	return 0.0 if t < 0.0 else clampf((t_all - t) * 2.5, 0.0, 1.0)
+
+## The arrow from mark i to mark i + 1 draws itself over a second from when goal i + 1 is named.
+func _route_part(ln: Dictionary, i: int) -> float:
+	if ln.has("goals") or shown.has("all"): return 1.0
+	var t := -1.0
+	for k in ["g%d" % (i + 1), "route"]:
+		if shown.has(k): t = float(shown[k]) if t < 0.0 else minf(t, float(shown[k]))
+	return 0.0 if t < 0.0 else clampf((t_all - t - 0.3) / 1.0, 0.0, 1.0)
+
+## The briefing room before the first word: where and when, typed out, then the operation's name.
+func _draw_estab(L: Dictionary, s: Vector2, ln: Dictionary) -> void:
+	var room: String = str(ln.get("room", "")).to_upper()
+	var n := int(clampf((lt - 0.3) / 1.3, 0.0, 1.0) * room.length())
+	var x := s.x * 0.04; var y := s.y * 0.12
+	over.draw_rect(Rect2(x - s.x * 0.012, y - s.y * 0.05, s.x * 0.008, s.y * 0.13), L.acc)
+	_txt(over, U.f_wide, room.substr(0, n) + ("_" if n < room.length() and fmod(t_all, 0.5) < 0.25 else ""), Vector2(x, y), s.x * 0.9, s.y * 0.035, L.ink, HORIZONTAL_ALIGNMENT_LEFT)
+	var a := clampf((lt - 1.7) * 2.0, 0.0, 1.0)
+	_txt(over, U.f_title, str(ln.get("op", "")).to_upper(), Vector2(x, y + s.y * 0.07), s.x * 0.9, s.y * 0.05, Color(L.acc, a), HORIZONTAL_ALIGNMENT_LEFT)
+
+## The briefing's last card, over the whole plan: the operation and its objectives, numbered, until the player taps.
+func _draw_goals(L: Dictionary, s: Vector2, ln: Dictionary) -> void:
+	var a := clampf(lt * 2.0, 0.0, 1.0)
+	var items: Array = ln.goals
+	var r := Rect2(s.x * 0.04, s.y * 0.16, s.x * 0.44, s.y * (0.2 + 0.085 * items.size()))
+	over.draw_rect(r, Color(L.bar, 0.9 * a)); over.draw_rect(Rect2(r.position, Vector2(s.x * 0.008, r.size.y)), Color(L.acc, a))
+	_txt(over, U.f_wide, "OBJECTIVES", r.position + Vector2(s.x * 0.03, s.y * 0.06), r.size.x, s.y * 0.026, Color(L.acc, a), HORIZONTAL_ALIGNMENT_LEFT)
+	_txt(over, U.f_title, str(ln.get("op", "")).to_upper(), r.position + Vector2(s.x * 0.03, s.y * 0.125), r.size.x * 0.92, s.y * 0.055, Color(L.ink, a), HORIZONTAL_ALIGNMENT_LEFT)
+	for i in items.size():
+		var ai := clampf((lt - 0.3 - i * 0.35) * 3.0, 0.0, 1.0)
+		var y := r.position.y + s.y * (0.21 + 0.085 * i)
+		_txt(over, U.f_title, str(i + 1), Vector2(r.position.x + s.x * 0.03, y), s.x * 0.04, s.y * 0.045, Color(L.acc, ai), HORIZONTAL_ALIGNMENT_LEFT)
+		_txt(over, U.f_body6, str(items[i]), Vector2(r.position.x + s.x * 0.075, y), r.size.x * 0.82, s.y * 0.036, Color(L.ink, ai), HORIZONTAL_ALIGNMENT_LEFT)
+	if not _auto() and lt > 1.2:
+		var b := 0.55 + 0.45 * sin(t_all * 4.0)
+		_txt(over, U.f_wide, "TAP TO BEGIN", Vector2(0, s.y * 0.93), s.x, s.y * 0.03, Color(L.ink, b))
 
 func _txt(c: CanvasItem, f: Font, t: String, pos: Vector2, w: float, fs: float, col: Color, al := HORIZONTAL_ALIGNMENT_CENTER) -> void:
 	if t == "": return

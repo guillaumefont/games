@@ -603,12 +603,13 @@ func begin_mission() -> void:
 	A.music_for(D.camp(camp_id).fac); A.music_stop()   # the menu theme fades; the scenes and the mission start the campaign's
 	var reel: Array = []
 	var op := Cutscenes.opening_of(camp_id)
-	if brief_i == 0 and Cutscenes.has(op) and not cine_seen(op): reel.append(op)
+	var opening := Cutscenes.chain(op)
+	if brief_i == 0 and Cutscenes.has(op) and not cine_seen(op): reel.append_array(opening)
 	if Cutscenes.has(Cutscenes.intro_of(camp_id, brief_i)): reel.append(Cutscenes.intro_of(camp_id, brief_i))
 	var ep: String = opt.mission.get("ep", "")
 	if ep != "" and bc.has_ep(ep) and not headless:
 		# the campaign's opening, then the episode's news and briefing, then the mission's own intro
-		var first: Array = reel.slice(0, 1) if reel.size() and reel[0] == op else []
+		var first: Array = reel.slice(0, opening.size()) if reel.size() and reel[0] == op else []
 		var rest: Array = reel.slice(first.size())
 		play_reel(first, func():
 			U.show_overlay(""); U.hud.visible = false; U.panel.visible = false
@@ -728,7 +729,7 @@ func map_cam(i: int, t: float, dt: float) -> void:
 	var span := maxf(maxf(hi.x - lo.x, (hi.y - lo.y) * 1.78), 24.0)
 	var dist := span * 1.0 + 4.0 - t * 0.3
 	V.cam_x = mid.x * T + 16; V.cam_y = mid.y * T + 16; V.cam_z = 19.0 / maxf(1.0, dist)
-	V.cine = {"yaw": deg_to_rad(-6.0 + (i % 2) * 12.0 + t * 1.2), "pitch": deg_to_rad(64.0), "fit": true}
+	V.cine = {"yaw": deg_to_rad(-6.0 + (i % 2) * 12.0 + t * 1.2), "pitch": deg_to_rad(76.0), "fit": true}
 
 func end_footage() -> void:
 	if footage.is_empty(): return
@@ -772,7 +773,7 @@ func start_cutscene(id: String, done: Callable) -> void:
 
 ## Replays a scene from the campaign screen, then comes back to it.
 func watch_cutscene(id: String) -> void:
-	start_cutscene(id, func(): A.music_stop(); show_campaigns())
+	play_reel(Cutscenes.chain(id) if Cutscenes.has(id + "2") else [id], func(): A.music_stop(); show_campaigns())
 
 ## Campaign difficulty, kept with the campaign progress.
 func camp_level() -> String:
@@ -2135,6 +2136,8 @@ func _autotest(dir: String) -> void:
 		await _sea_fx_shots(dir); get_tree().quit(); return
 	if mode == "story":
 		await _story_shots(dir); get_tree().quit(); return
+	if mode == "opening":
+		await _opening_shots(dir); get_tree().quit(); return
 	if mode == "flight":
 		await _flight_demo(dir); get_tree().quit(); return
 	if OS.get_environment("AF_CAMP") != "": camp_id = OS.get_environment("AF_CAMP")
@@ -2388,7 +2391,7 @@ func _cine_shots(dir: String) -> void:
 		var last := -1
 		while cut.active:
 			await get_tree().process_frame
-			if cut.si < sc.shots.size() and cut.si >= 0 and cut.si != last and cut.st >= sc.shots[cut.si].d * 0.6:
+			if cut.si < cut.shots.size() and cut.si >= 0 and cut.si != last and cut.st >= cut.shots[cut.si].d * 0.6:
 				last = cut.si
 				await _shot(dir + "/%s_%d.png" % [id, cut.si + 1])
 		print("CINE ", id, " done=", back[0])
@@ -2400,6 +2403,21 @@ func _cine_shots(dir: String) -> void:
 	await get_tree().create_timer(1.0).timeout
 	await _shot(dir + "/after_skip.png")
 	print("CINE game running=", not paused, " mission=", S.mission.title if S.mission else "")
+
+## AF_MODE=opening: a new player's first start of Campaign I, from the prologue's newsreel through the I-1 news and
+## briefing to the mission, one shot every 2 seconds. With --write-movie it records the whole run with its sound.
+func _opening_shots(dir: String) -> void:
+	var f := FileAccess.open("user://campaigns.json", FileAccess.WRITE); f.store_string("{}"); f = null
+	camp_id = "vanguard"; open_brief(0); begin_mission()
+	var t := 0.0; var k := 0
+	while (cut.active or bc.active or t < 2.0) and t < 300.0:
+		await get_tree().process_frame
+		t += get_process_delta_time()
+		if t >= k * 2.0:
+			await _shot(dir + "/open_%03d.png" % k); k += 1
+	await get_tree().create_timer(1.0).timeout
+	await _shot(dir + "/open_mission.png")
+	print("OPENING done t=", snappedf(t, 0.1), " mission=", S.mission.title if S.mission else "")
 
 ## AF_MODE=story: an episode's news and briefing (AF_EP=I-1,II-1 ...), one shot halfway through each line. With
 ## --write-movie it records the whole reel with its voices.
