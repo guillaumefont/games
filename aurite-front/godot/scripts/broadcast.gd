@@ -535,6 +535,7 @@ func _tick3d(dt: float) -> void:
 		var fl := 0.72 + 0.2 * sin(t_all * 23.0) * sin(t_all * 3.1) + (0.2 if randf() < 0.04 else 0.0)
 		stage.modulate = Color(0.8, 0.78, 1.1, clampf(fl, 0.3, 1.0))
 	else: stage.modulate = Color.WHITE
+	if shot == "studio": S3.face_camera(S.who, stage_cam.global_position, dt)   # they talk to us, into the lens
 	S3.animate(S.who, open_s, clampf(blink_a * 1.6, 0.0, 1.0), t_all, lt < line_len)
 	if shot != "studio": return
 	var A: Array = S.set.cams[cam_a]; var B: Array = S.set.cams[cam_b]

@@ -105,10 +105,13 @@ static func animate_rigged(p: Dictionary, open: float, blink: float, t: float, t
 	mi.set_blend_shape_value(S.round, o * maxf(0.0, sin(t * 3.7 + 1.0)) * 0.7 if talk else 0.0)
 	mi.set_blend_shape_value(S.blink, clampf(blink, 0.0, 1.0))
 	var nod := o * 0.05 if talk else 0.0
-	_turn(sk, Bn.head, Vector3(0.05 * sin(t * 0.7) + nod, 0.13 * sin(t * 0.33) + 0.05 * sin(t * 1.1), 0.03 * sin(t * 0.5)))
-	_turn(sk, Bn.neck02, Vector3(0.02 * sin(t * 0.5), 0.05 * sin(t * 0.33), 0.0))
+	# a speaker addressing the camera ("gaze": its yaw in the figure's own frame, see face_camera) holds it: the head
+	# turns to it and only drifts a little, the eyes stay on the lens
+	var gz: float = p.get("gaze", 0.0); var sway := 0.3 if p.has("gaze") else 1.0
+	_turn(sk, Bn.head, Vector3(0.05 * sin(t * 0.7) + nod, gz * 0.6 + sway * (0.13 * sin(t * 0.33) + 0.05 * sin(t * 1.1)), 0.03 * sin(t * 0.5)))
+	_turn(sk, Bn.neck02, Vector3(0.02 * sin(t * 0.5), gz * 0.4 + sway * 0.05 * sin(t * 0.33), 0.0))
 	_turn(sk, Bn.spine05, Vector3(0.015 * sin(t * 0.9), 0.0, 0.01 * sin(t * 0.4)))   # breathing
-	var gx := 0.25 * sin(t * 0.23) + 0.1 * sin(t * 0.71)
+	var gx := (0.25 * sin(t * 0.23) + 0.1 * sin(t * 0.71)) * (0.15 if p.has("gaze") else 1.0)
 	for e in ["eye.L", "eye.R"]: _turn(sk, Bn[e], Vector3(0.03 * sin(t * 0.4), gx * 0.25, 0.0))
 	var k := 0
 	for sd in ["L", "R"]:
@@ -116,6 +119,16 @@ static func animate_rigged(p: Dictionary, open: float, blink: float, t: float, t
 		_turn(sk, Bn["upperarm01." + sd], Vector3(-g * 0.5, 0.0, 0.0))
 		_turn(sk, Bn["lowerarm01." + sd], Vector3(-g * 1.4, 0.0, 0.0))
 		k += 1
+
+## Turns a seated speaker toward the camera: the body a quarter of the way (they stay at their desk), the rest by the
+## head and neck in animate. Call every frame before animate.
+static func face_camera(p: Dictionary, cam: Vector3, dt: float) -> void:
+	var r: Node3D = p.root
+	var d := cam - r.global_position
+	var want := atan2(d.x, d.z) - (r.get_parent() as Node3D).global_rotation.y if r.get_parent() is Node3D else atan2(d.x, d.z)
+	var body := lerp_angle(r.rotation.y, want * 0.35, minf(1.0, dt * 3.0))
+	r.rotation.y = body
+	p.gaze = lerp_angle(float(p.get("gaze", 0.0)), wrapf(want - body, -PI, PI), minf(1.0, dt * 4.0))
 
 static func _turn(sk: Skeleton3D, b: int, e: Vector3) -> void:
 	if b < 0: return
@@ -223,7 +236,8 @@ static func animate(p: Dictionary, open: float, blink: float, t: float, talk: bo
 	if p.has("rigged"): animate_rigged(p, open, blink, t, talk); return
 	var h: Node3D = p.head
 	var nod := open * 0.06 if talk else 0.0
-	h.rotation = Vector3(0.04 * sin(t * 0.7) + nod, 0.12 * sin(t * 0.33) + 0.05 * sin(t * 1.1), 0.03 * sin(t * 0.5))
+	var gz: float = p.get("gaze", 0.0); var sway := 0.3 if p.has("gaze") else 1.0
+	h.rotation = Vector3(0.04 * sin(t * 0.7) + nod, gz + sway * (0.12 * sin(t * 0.33) + 0.05 * sin(t * 1.1)), 0.03 * sin(t * 0.5))
 	(p.mouth as Node3D).scale = Vector3(1.0 - open * 0.15, 0.15 + open * 1.3, 1.0)
 	(p.chin as Node3D).position.y = 0.04 - open * 0.018
 	(p.lids as Node3D).scale = Vector3(1.0, clampf(blink, 0.02, 1.0), 1.0)
@@ -276,7 +290,7 @@ static func meridian() -> Dictionary:
 	var lab2 := Label3D.new(); lab2.text = "N E W S"; lab2.font_size = 110; lab2.pixel_size = .0034; lab2.modulate = Color("d6b054")
 	lab2.position = Vector3(1.5, 1.47, -3.1); lab2.outline_size = 0; lab2.shaded = false; root.add_child(lab2)
 	return {"root": root, "anchor": Vector3(0, .52, -.48), "scale": 1.4,
-		"cams": {"mid": [Vector3(.75, 1.4, 2.1), Vector3(.62, 1.12, -.45), 34.0], "close": [Vector3(.42, 1.5, 1.05), Vector3(.3, 1.32, -.45), 34.0],
+		"cams": {"mid": [Vector3(.75, 1.4, 2.1), Vector3(.62, 1.12, -.45), 34.0], "close": [Vector3(.42, 1.52, 1.3), Vector3(.3, 1.34, -.45), 34.0],
 			"wide": [Vector3(-.6, 1.65, 3.6), Vector3(.6, 1.1, -1.2), 42.0]}}
 
 ## Which set a line plays in: its programme's, or for Campaign III's overheard broadcasts, the speaker's own.
