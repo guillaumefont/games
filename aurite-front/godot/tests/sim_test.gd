@@ -2395,6 +2395,10 @@ func critical_tests(s, h) -> bool:
 	for t in of.call(0, "truck"): t.x = 50 * D.T + 16; t.y = 31 * D.T + 16; t.path = []
 	s.kill(of.call(0, "barge")[0]); s.mission_tick()
 	if s.over: return _tfail("II-4 failed on the Barge with every truck across: " + s.end_why)
+	# the Barge is not sunk by the crossing's guns while the player sets up (it waited beside them and sank in 25 s)
+	start4.call()
+	for i in 1200: s.step(0.05)
+	if of.call(0, "barge").size() != 1: return _tfail("II-4: the idle Barge was sunk within a minute")
 	# I-5: prisoners killed in the cage, below the four needed
 	start.call("I-5")
 	var caps: Array = s.ents.filter(func(e): return e.alive and e.captive)
