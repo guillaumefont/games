@@ -802,3 +802,26 @@ Note the duel's first seat is handicapped: team 0 can only build where it sees (
   attack order to a parked bomber that is still rearming waits for the full bay, and a bomber sent out empty goes
   home first. All 24 episodes still hold 4 idle minutes on Normal; Vanguard against Ashen duels on Twin Coasts are
   unchanged (the Pact wins them before and after: the Vanguard balance question stays open).
+
+### Vanguard balance pass (2026-12-01)
+After the Choir pass the Vanguard was the weakest army: 30 duels on current main (every map, both seats) gave the Pact
+18:12 and the Choir 22:8 over it, and it lost every game on Islands. Causes and fixes:
+- Its AI stayed on two Deep Drills all game: a third drill waited for 1200 aurite in hand, which it never had while its
+  factories spent every coin. `Sim._ai_drills()` now sets the number of live pumps it keeps (2, 3 after 2:30, 4 after
+  5:30, +1 on Hard), paid for as they go up, with no hoarding.
+- With no pump left that still has a field, it orders no units until the next drill or rig is paid for (`broke` in
+  `ai_think`), so it can no longer strand itself at 0 aurite with no income.
+- Islands: its land runs dry by minute 8 and the nearest reef was often out of a Mast's reach. The Offshore Drill Rig
+  now carries its own relay (`signal` 4 in its def): it goes on any reef the team has seen, outside Signal, and never
+  goes dark (`can_place` skips the Signal rule for sea structures with their own `signal`). The AI aims rigs with
+  `_rig_reef` (live reef, not under its own pump, within 6 tiles of water of its own land) and tops up its pump count
+  with rigs when its land is short.
+- Drills and rigs refine a little on the spot: `gain` 1.05 aurite per unit of ore (`upd_drill`).
+- Units: Warden Tank 900→800 and 380→420 HP, Railtank 1700→1500, Jump Trooper 450→350, Trooper 60→70 HP; the `rail`
+  weapon does 0.8 against heavy armour (was 0.5), which also helps the Hydrofoil and Aegis Cruiser against warships.
+Duels after (50 games a pairing, every map, both seats): Vanguard–Pact 30:18 (2 draws), Choir–Vanguard 29:21; Choir–Pact
+is untouched at 30:14 (6 draws). So the Choir is still on top and the Pact is now the weakest. Note `gain` is touchy:
+1.10 gave Vanguard–Pact 32:14, 1.0 gave 19:30. Seat matters a lot (team 0 builds only where it sees): from the AI's
+seat (team 1) the Vanguard now wins 21 of 25 against the Choir, from team 0 none, so always compare both seats.
+All 24 episodes on Easy, Normal and Hard still hold the idle check (`AF_ONLY=normal AF_LVL=easy,normal,hard`) with
+about the same units left.

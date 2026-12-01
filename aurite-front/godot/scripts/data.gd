@@ -79,11 +79,11 @@ var BLD := {
 	# they go dark). Masts also raise Command (the unit cap). A Deep Drill pumps a field dry for good. Vehicles and aircraft
 	# are flown in to a Landing Zone by dropship. Aegis shields ("sh") soak damage first and come back when left alone.
 	"sigmast": {"name": "Signal Mast", "fac": "vanguard", "w": 1, "h": 1, "hp": 450, "cost": 400, "time": 8, "pwr": 0, "sight": 7, "req": ["hq"], "capAdd": 10, "signal": 8.0},
-	"drill": {"name": "Deep Drill", "fac": "vanguard", "w": 2, "h": 2, "hp": 900, "cost": 1500, "time": 8, "pwr": 0, "sight": 5, "req": ["hq"], "pump": 50, "onore": true},
+	"drill": {"name": "Deep Drill", "fac": "vanguard", "w": 2, "h": 2, "hp": 900, "cost": 1500, "time": 8, "pwr": 0, "sight": 5, "req": ["hq"], "pump": 50, "gain": 1.05, "onore": true},
 	"lz": {"name": "Landing Zone", "fac": "vanguard", "w": 3, "h": 3, "hp": 900, "cost": 800, "time": 8, "pwr": 0, "sight": 6, "req": ["barracks"], "pad": true},
 	# naval and air (phase 3): the Vanguard's sea structures, placed on water inside Signal
 	"seapad": {"name": "Sea Pad", "fac": "vanguard", "w": 3, "h": 3, "hp": 1000, "cost": 900, "time": 8, "pwr": 0, "sight": 6, "req": ["lz"], "pad": true, "sea": true},
-	"rig": {"name": "Offshore Drill Rig", "fac": "vanguard", "w": 2, "h": 2, "hp": 1000, "cost": 1700, "time": 9, "pwr": 0, "sight": 6, "req": ["seapad"], "pump": 60, "onore": true, "sea": true},
+	"rig": {"name": "Offshore Drill Rig", "fac": "vanguard", "w": 2, "h": 2, "hp": 1000, "cost": 1700, "time": 9, "pwr": 0, "sight": 6, "req": ["seapad"], "pump": 60, "gain": 1.05, "onore": true, "sea": true, "signal": 4.0},
 	"uplink": {"name": "Uplink", "fac": "vanguard", "w": 2, "h": 2, "hp": 800, "cost": 1500, "time": 8, "pwr": 0, "sight": 10, "req": ["lz"]},
 	"sentry": {"name": "Auto-Sentry", "fac": "vanguard", "w": 1, "h": 1, "hp": 450, "cost": 550, "time": 8, "pwr": 0, "sight": 7, "req": ["barracks"], "weapon": "bullet", "dmg": 28, "range": 5.5, "rof": 1.0, "sh": 150},
 	"pdl": {"name": "Point Laser", "fac": "vanguard", "w": 1, "h": 1, "hp": 400, "cost": 650, "time": 8, "pwr": 0, "sight": 8, "req": ["barracks"], "weapon": "laser", "dmg": 16, "range": 7.5, "rof": 0.35, "antiAir": true, "sh": 150},
@@ -124,7 +124,7 @@ var BLD2 := {}
 const AI_UPG := ["garden", "drill", "lz", "sigmast", "sentry", "power", "kiln", "refinery", "smelter", "garden", "factory", "workshop", "barracks", "muster", "turret", "hammer", "flak"]
 
 var UN := {
-	"rifle": {"name": "Trooper", "no": ["choir", "ashen"], "cat": "inf", "cost": 120, "time": 4, "hp": 60, "spd": 1.15, "range": 4.2, "sight": 5, "dmg": 10, "rof": 0.7, "weapon": "bullet", "armor": "inf", "r": 6, "req": ["barracks"]},
+	"rifle": {"name": "Trooper", "no": ["choir", "ashen"], "cat": "inf", "cost": 120, "time": 4, "hp": 70, "spd": 1.15, "range": 4.2, "sight": 5, "dmg": 10, "rof": 0.7, "weapon": "bullet", "armor": "inf", "r": 6, "req": ["barracks"]},
 	"lancer": {"name": "Lancer", "no": ["ashen", "choir"], "cat": "inf", "cost": 250, "time": 6, "hp": 55, "spd": 1.0, "range": 5, "sight": 6, "dmg": 34, "rof": 2.2, "weapon": "rocket", "armor": "inf", "r": 6, "req": ["barracks"]},
 	"ranger": {"name": "Ranger", "fac": "vanguard", "cat": "inf", "cost": 450, "time": 7, "hp": 55, "spd": 1.1, "range": 7.5, "sight": 8, "dmg": 55, "rof": 2.4, "weapon": "snipe", "armor": "inf", "r": 6, "cloak": 3.0, "req": ["barracks", "comms"]},
 	"pyro": {"name": "Pyro", "fac": "ashen", "cat": "inf", "cost": 300, "time": 6, "hp": 110, "spd": 1.0, "range": 2.3, "sight": 5, "dmg": 15, "rof": 0.3, "weapon": "flame", "armor": "inf", "r": 6, "req": ["muster"]},
@@ -137,14 +137,14 @@ var UN := {
 	"skyhawk": {"name": "Skyhawk Gunship", "fac": "vanguard", "cat": "air", "sh": 100, "cost": 1300, "time": 20, "hp": 280, "spd": 3.0, "range": 5.5, "sight": 8, "dmg": 34, "rof": 1.3, "weapon": "rocket", "armor": "light", "r": 14, "air": true, "req": ["helipad"]},
 	"wasp": {"name": "Wasp Drone", "fac": "vanguard", "retired": true, "cat": "air", "cost": 800, "time": 9, "hp": 160, "spd": 4.4, "range": 3.8, "sight": 7, "dmg": 11, "rof": 0.32, "weapon": "bullet", "armor": "light", "r": 11, "air": true, "req": ["never"]},
 	"buggy": {"name": "Hover Scout", "fac": "vanguard", "cat": "veh", "mob": 2, "sh": 60, "cost": 450, "time": 15, "hp": 140, "spd": 3.6, "range": 4.2, "sight": 9, "dmg": 11, "rof": 0.45, "weapon": "bullet", "armor": "light", "r": 10, "req": ["factory"]},
-	"tank": {"name": "Warden Tank", "fac": "vanguard", "cat": "veh", "sh": 150, "cost": 900, "time": 20, "hp": 380, "spd": 1.7, "range": 5.0, "sight": 6, "dmg": 44, "rof": 1.7, "weapon": "shell", "armor": "heavy", "r": 12, "turret": true, "req": ["factory"]},
+	"tank": {"name": "Warden Tank", "fac": "vanguard", "cat": "veh", "sh": 150, "cost": 800, "time": 20, "hp": 420, "spd": 1.7, "range": 5.0, "sight": 6, "dmg": 44, "rof": 1.7, "weapon": "shell", "armor": "heavy", "r": 12, "turret": true, "req": ["factory"]},
 	"medic": {"name": "Field Medic", "no": ["ashen", "choir"], "cat": "inf", "cost": 180, "time": 5, "hp": 55, "spd": 1.1, "range": 2.5, "sight": 5, "heal": 14, "rof": 0.7, "armor": "inf", "r": 6, "req": ["barracks"]},
 	"engineer": {"name": "Engineer", "no": ["ashen", "choir"], "cat": "inf", "cost": 500, "time": 8, "hp": 45, "spd": 1.05, "sight": 4, "armor": "inf", "r": 6, "eng": true, "req": ["barracks", "factory"]},
 	"arty": {"name": "Howler Mortar", "no": ["choir", "ashen", "vanguard"], "cat": "veh", "cost": 950, "time": 13, "hp": 170, "spd": 1.4, "range": 9, "minr": 2.2, "sight": 6, "dmg": 65, "rof": 3.6, "weapon": "arty", "splash": 46, "armor": "light", "r": 12, "turret": true, "req": ["factory", "repair"]},
 	# Vanguard (high tech): long reach and Aegis shields ("sh") over modest hulls. Vehicles and aircraft fly in to a Landing Zone.
-	"jump": {"name": "Jump Trooper", "fac": "vanguard", "cat": "inf", "cost": 450, "time": 8, "hp": 80, "spd": 1.4, "range": 4.0, "sight": 6, "dmg": 12, "rof": 0.5, "weapon": "bullet", "armor": "inf", "r": 6, "jump": 6.0, "req": ["barracks", "lz"]},
+	"jump": {"name": "Jump Trooper", "fac": "vanguard", "cat": "inf", "cost": 350, "time": 8, "hp": 80, "spd": 1.4, "range": 4.0, "sight": 6, "dmg": 12, "rof": 0.5, "weapon": "bullet", "armor": "inf", "r": 6, "jump": 6.0, "req": ["barracks", "lz"]},
 	"k9": {"name": "K9 Team", "fac": "vanguard", "cat": "inf", "cost": 220, "time": 4, "hp": 70, "spd": 3.0, "range": 0.8, "sight": 7, "dmg": 25, "rof": 0.8, "weapon": "bite", "armor": "light", "r": 6, "detect": 5.0, "req": ["barracks"]},
-	"railtank": {"name": "Railtank", "fac": "vanguard", "cat": "veh", "sh": 200, "cost": 1700, "time": 25, "hp": 520, "spd": 1.2, "range": 7.0, "sight": 7, "dmg": 90, "rof": 3.0, "weapon": "rail", "armor": "heavy", "r": 14, "turret": true, "pierce": true, "req": ["lz", "uplink"]},
+	"railtank": {"name": "Railtank", "fac": "vanguard", "cat": "veh", "sh": 200, "cost": 1500, "time": 25, "hp": 520, "spd": 1.2, "range": 7.0, "sight": 7, "dmg": 90, "rof": 3.0, "weapon": "rail", "armor": "heavy", "r": 14, "turret": true, "pierce": true, "req": ["lz", "uplink"]},
 	"walker": {"name": "Sentinel Walker", "fac": "vanguard", "cat": "veh", "sh": 500, "cost": 3800, "time": 35, "hp": 1400, "spd": 1.1, "range": 6.0, "sight": 8, "dmg": 40, "rof": 1.2, "weapon": "laser", "armor": "heavy", "r": 18, "turret": true, "salvo": 2, "lim": 1, "capCost": 6, "req": ["lz", "uplink"]},
 	"spotter": {"name": "Spotter Drone", "fac": "vanguard", "cat": "air", "cost": 500, "time": 15, "hp": 90, "spd": 3.5, "sight": 10, "armor": "light", "r": 9, "air": true, "mark": 4.5, "capCost": 1, "req": ["lz"]},
 	"hornets": {"name": "Hornet Drones", "fac": "vanguard", "cat": "air", "cost": 700, "time": 15, "hp": 50, "spd": 4.6, "range": 3.0, "sight": 7, "dmg": 6, "rof": 0.3, "weapon": "bullet", "armor": "light", "r": 7, "air": true, "pack": 4, "capCost": 1, "req": ["lz"]},
@@ -214,7 +214,7 @@ const MOD := {
 	"arc": {"inf": 1.1, "light": 1.05, "heavy": 0.85, "bld": 0.7}, "flak": {"inf": 0.25, "light": 1.2, "heavy": 0.8, "bld": 0.1},
 	"sw": {"inf": 1, "light": 1, "heavy": 1, "bld": 1}, "arty": {"inf": 0.9, "light": 0.8, "heavy": 0.6, "bld": 1.1},
 	"bullet": {"inf": 1, "light": 0.6, "heavy": 0.22, "bld": 0.25}, "rocket": {"inf": 0.35, "light": 1.1, "heavy": 1.15, "bld": 0.75},
-	"shell": {"inf": 0.45, "light": 0.9, "heavy": 1, "bld": 1}, "rail": {"inf": 1.4, "light": 0.9, "heavy": 0.5, "bld": 0.55},
+	"shell": {"inf": 0.45, "light": 0.9, "heavy": 1, "bld": 1}, "rail": {"inf": 1.4, "light": 0.9, "heavy": 0.8, "bld": 0.55},
 	"shard": {"inf": 1.15, "light": 1.0, "heavy": 0.3, "bld": 0.35}, "spine": {"inf": 0.4, "light": 1.1, "heavy": 1.05, "bld": 0.6},
 	"geode": {"inf": 1.0, "light": 0.85, "heavy": 0.45, "bld": 0.9}, "charge": {"inf": 0.3, "light": 0.8, "heavy": 0.9, "bld": 1.6},
 	"rivet": {"inf": 1.0, "light": 0.8, "heavy": 0.65, "bld": 0.5}, "grenade": {"inf": 1.0, "light": 0.6, "heavy": 0.3, "bld": 1.3},
