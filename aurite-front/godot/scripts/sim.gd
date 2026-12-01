@@ -2291,6 +2291,8 @@ func upd_drill(b: Ent, tm: Dictionary, dt: float) -> void:
 		if was_live and vit[best] == 0 and host: host.on_world_changed()
 	b.dry = got == 0
 	if got == 0: return
+	# a drill or rig refines what it pumps on the spot: `gain` aurite for each unit of ore (Vanguard balance pass)
+	got = int(got * float(b.d.get("gain", 1.0)))
 	tm.credits += got * (D.DIFF[diff].inc if tm.ai else 1.0); tm.earned += got
 	b.unload_t = time
 	if b.team == 0:
@@ -3448,7 +3450,8 @@ func can_place(team: int, type: String, tx: int, ty: int, gap: bool) -> bool:
 		# a burrow, a shipyard, a sea structure or a Garden can go anywhere the team has seen, but not right under an enemy base
 		for b in ents:
 			if b.kind == "b" and b.alive and b.team != team and Vector2(b.x - (tx + d.w / 2.0) * T, b.y - (ty + d.h / 2.0) * T).length() < T * 7: return false
-		if d.sea and D.rule(fac_of(team), "place") == "signal": return in_signal(team, tx + d.w / 2.0, ty + d.h / 2.0)   # Vanguard prefabs: inside Signal
+		# Vanguard prefabs: inside Signal, except a rig, which carries its own relay and goes on any reef it has seen
+		if d.sea and d.signal <= 0 and D.rule(fac_of(team), "place") == "signal": return in_signal(team, tx + d.w / 2.0, ty + d.h / 2.0)
 		return true
 	if D.rule(fac_of(team), "place") == "signal": return in_signal(team, tx + d.w / 2.0, ty + d.h / 2.0)
 	if D.rule(fac_of(team), "place") == "hum": return in_hum(team, (tx + d.w / 2.0) * T, (ty + d.h / 2.0) * T)
@@ -3616,7 +3619,7 @@ func ai_think(tm: Dictionary) -> void:
 			for b in ents:
 				if b.alive and b.kind == "b" and b.team == id and _pump_lasts(b): drills += 1
 			var took := true
-			if pumps and drills < (2 if time < 240 else 3) + (1 if diff == "hard" else 0) and ok.call(dr) and (drills == 0 or tm.credits > 1200):
+			if pumps and drills < _ai_drills() and ok.call(dr):
 				if ai_spot(id, dr, hq) != null: nxt = dr
 				else:
 					# no live field inside Signal: walk a Mast out toward the nearest one
@@ -3646,7 +3649,14 @@ func ai_think(tm: Dictionary) -> void:
 					need[t] = need.get(t, 0) + 1
 					if count(id, t) < need[t]: nxt = t; break
 			if nxt != "" and ok.call(nxt): q.cur = nxt
-	if not M or M.aiProd:
+	# Vanguard: with no pump left that still has a field, nothing is ordered until the next drill or rig is paid for
+	# (factories that spend every coin left it stranded with no income for the rest of the game)
+	var broke := false
+	if D.BLD.has(tr_t(id, "refinery")) and D.BLD[tr_t(id, "refinery")].pump > 0 and q.cur != "" and D.BLD[q.cur].pump + (D.BLD[q.cur].signal if ai_aim.has(id) else 0.0) > 0:
+		broke = true
+		for b in ents:
+			if b.alive and b.kind == "b" and b.team == id and _pump_lasts(b): broke = false; break
+	if (not M or M.aiProd) and not broke:
 		var harvs := count(id, "harv"); var refs := count(id, "refinery")
 		var hv := tr_t(id, "harv")
 		var vq: Dictionary = tm.prod.veh; var iq: Dictionary = tm.prod.inf; var aq: Dictionary = tm.prod.air
@@ -3809,6 +3819,13 @@ func _ai_goal(id: int, hq: Ent):
 		if dd < bd: bd = dd; best = e
 	return Vector2i(int(best.x / T), int(best.y / T)) if best != null else null
 
+## How many live Deep Drills (or Offshore Rigs) the Vanguard AI keeps pumping: two at the start, a third after
+## 2:30, a fourth after 5:30 (one more on Hard). A drill is paid for as it is put up, so the AI no longer waits to hoard
+## 1200 aurite first: it never did while its factories spent every coin, so it stayed on two drills all game
+## (Vanguard balance pass).
+func _ai_drills() -> int:
+	return 2 + (1 if time >= 150 else 0) + (1 if time >= 330 else 0) + (1 if diff == "hard" else 0)
+
 ## A drill or rig with more than about a minute and a half of pumping left in its field: the AI plans the next one
 ## before this one runs dry, while there is still income to pay for it (naval and air phase 8 balance).
 func _pump_lasts(b: Ent) -> bool:
@@ -3841,14 +3858,14 @@ func ai_sea_build(id: int, F: Dictionary, hq: Ent, ok: Callable) -> String:
 		if D.BLD[yard].sea and D.BLD.has(pw) and D.BLD[pw].signal > 0 and not ai_aim.has(id) and count(id, pw) < 10 and ok.call(pw):
 			ai_aim[id] = shore; return pw
 	var rs: String = F.get("ai_reef_b", "")
-	var live := 0   # pumps with a field left: with its land running dry, the Vanguard looks to the reefs harder
+	var live := 0   # pumps with a field left: short of its drill count on land, the Vanguard makes it up with rigs on the reefs
 	for b in ents:
 		if b.alive and b.kind == "b" and b.team == id and _pump_lasts(b): live += 1
-	if rs != "" and S.reefs > 0 and count(id, rs) < (2 if hard else 1) + (1 if live < 2 and D.BLD[rs].pump > 0 else 0) and ok.call(rs) and (live < 2 or tm.credits >= D.BLD[rs].cost):
+	if rs != "" and S.reefs > 0 and count(id, rs) < (2 if hard else 1) + (maxi(0, _ai_drills() - live) if D.BLD[rs].pump > 0 else 0) and ok.call(rs) and (live < _ai_drills() or tm.credits >= D.BLD[rs].cost):
 		if ai_spot(id, rs, hq) != null: return rs
 		# a rig needs Signal over its reef too: walk a Mast out toward the nearest one
-		var pw := tr_t(id, "power"); var rf = reef_near(hq)
-		if rf != null and D.BLD.has(pw) and D.BLD[pw].signal > 0 and not ai_aim.has(id) and count(id, pw) < 10 and ok.call(pw):
+		var pw := tr_t(id, "power"); var rf = _rig_reef(id, hq)
+		if rf != null and D.BLD.has(pw) and D.BLD[pw].signal > 0 and not ai_aim.has(id) and count(id, pw) < 14 and ok.call(pw):
 			ai_aim[id] = rf; return pw
 	return ""
 
@@ -4079,6 +4096,37 @@ func ai_ore(id: int, hq: Ent):
 	var land := _land_from(clampi(hq.tx, 0, MW - 1), clampi(hq.ty + hq.h, 0, MH - 1))
 	for i in MW * MH:
 		if ore[i] <= 0 or wet(i) or land[i] == 0 or field_dead(i): continue
+		var x: int = i % MW; var y: int = i / MW
+		var dd := Vector2(x - hq.tx, y - hq.ty).length()
+		if dd >= bd: continue
+		var taken := false
+		for b in ents:
+			if b.alive and b.kind == "b" and b.team == id and b.d.pump > 0 and Vector2(b.x / T - x, b.y / T - y).length() < 5.5: taken = true; break
+		if not taken: bd = dd; best = Vector2i(x, y)
+	return best
+
+## The reef tile a Vanguard rig should go for: live, not already under one of its pumps, and at most a Mast's reach
+## (6 tiles of water) off the shore of its own land, nearest its HQ first; null when there is none. The nearest reef of
+## all was often out of reach or already drilled, and the AI walked Mast after Mast toward it (Vanguard balance pass).
+func _rig_reef(id: int, hq: Ent):
+	var land := _land_from(clampi(hq.tx, 0, MW - 1), clampi(hq.ty + hq.h, 0, MH - 1))
+	var dist := PackedByteArray(); dist.resize(MW * MH); dist.fill(255)
+	var st: Array = []
+	for i in MW * MH:
+		if land[i]: dist[i] = 0; st.append(i)
+	var k := 0
+	while k < st.size():
+		var i: int = st[k]; k += 1
+		if dist[i] >= 6: continue
+		var cx := i % MW; var cy := i / MW
+		for dv in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var nx: int = cx + dv.x; var ny: int = cy + dv.y
+			if nx < 0 or ny < 0 or nx >= MW or ny >= MH: continue
+			var j := ny * MW + nx
+			if dist[j] == 255 and wet(j): dist[j] = dist[i] + 1; st.append(j)
+	var best = null; var bd := 1e9
+	for i in MW * MH:
+		if dist[i] == 0 or dist[i] == 255 or ore[i] <= 0 or terr[i] != D.WATER or field_dead(i): continue
 		var x: int = i % MW; var y: int = i / MW
 		var dd := Vector2(x - hq.tx, y - hq.ty).length()
 		if dd >= bd: continue

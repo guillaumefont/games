@@ -225,7 +225,7 @@ const CARDS := {
 		"who": "van_hq", "say": "Lances up. Nothing flies over us now.", "home": ["vanguard", 3]},
 	"talon": {"job": "Stealth bomber. Hidden until it drops its load.", "tip": "Send it at buildings and ships, not troops",
 		"who": "dace", "say": "The Talon. They never see it coming.", "home": ["vanguard", 5]},
-	"rig": {"job": "Drill rig on a sea reef. Reefs pay more.", "tip": "Build it inside Signal, over aurite under water", "gw": "No weapon",
+	"rig": {"job": "Drill rig on a sea reef. Reefs pay more.", "tip": "Has its own relay: any reef you have seen", "gw": "No weapon",
 		"who": "van_hq", "say": "Rig on the reef. Rich water, Marshal.", "home": ["vanguard", 1]},
 	"ironclad": {"job": "River monitor. Lobs shells, flames the bank.", "tip": "Keep it off the bank: it cannot shell up close",
 		"who": "brann", "say": "An ironclad on the Sable. Like the old days.", "home": ["ashen", 0]},
