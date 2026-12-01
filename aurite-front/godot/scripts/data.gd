@@ -16,7 +16,20 @@ const ROCK := 3
 const WATER := 4
 const HARV_CAP := 700
 const P0 := Vector2i(9, 53)
-const ALT := 1.6
+const ALT := 1.6   # how high a hover craft flies over the ground (the low flight band)
+## Flight (Guillaume 2026-11-30: no fixed height over the ground, and planes do not hover). d.fly picks the class:
+## "" hover craft (low band: smoothed ground + ALT, may stop), "jet" (high band, never stops, flies passes, parks on
+## its pad), "swoop" (low band, flies passes like a jet, never lands), "high" (airship: high band, may stop).
+## The high band is level, top_pad over the tallest ground of the map (at least top_min). Height changes at most
+## climb / sink per second; the low band reads the ground up to look tiles ahead, so a hover craft rises before a cliff.
+const AIR := {"climb": 2.5, "sink": 1.6, "jet_climb": 3.5, "look": 1.5, "top_pad": 1.2, "top_min": 3.4,
+	# jets and swoopers: turn rate (radians a second), how close a pass gets before it breaks off, how far it flies on
+	# before coming round, the circle it flies over a spot it was sent to (tiles) and the speed there
+	"turn": {"jet": 2.4, "swoop": 3.4}, "break": {"jet": 1.4, "swoop": 0.6}, "pass": 3.0, "orbit": 1.6, "orbit_spd": 0.75, "aim": 0.35,
+	# phase 3, the pad: a jet with nothing to do flies home after home_t seconds and lands (glide from glide tiles out,
+	# sinking jet_sink a second); a parked fighter takes off at enemy aircraft within scramble tiles of its pad; a jet
+	# bomber flies runs passes, then rearms rearm seconds on its pad and goes back to its target by itself
+	"home_t": 5.0, "glide": 3.0, "jet_sink": 3.0, "scramble": 10.0, "runs": 2, "rearm": 10.0}
 
 var BLD := {
 	"hq": {"name": "Command Yard", "w": 3, "h": 3, "hp": 1600, "cost": 0, "time": 1, "pwr": 20, "sight": 7, "req": [], "capAdd": 20, "signal": 10.0, "hum": 6.0},
@@ -66,11 +79,11 @@ var BLD := {
 	# they go dark). Masts also raise Command (the unit cap). A Deep Drill pumps a field dry for good. Vehicles and aircraft
 	# are flown in to a Landing Zone by dropship. Aegis shields ("sh") soak damage first and come back when left alone.
 	"sigmast": {"name": "Signal Mast", "fac": "vanguard", "w": 1, "h": 1, "hp": 450, "cost": 400, "time": 8, "pwr": 0, "sight": 7, "req": ["hq"], "capAdd": 10, "signal": 8.0},
-	"drill": {"name": "Deep Drill", "fac": "vanguard", "w": 2, "h": 2, "hp": 900, "cost": 1500, "time": 8, "pwr": 0, "sight": 5, "req": ["hq"], "pump": 50, "onore": true},
+	"drill": {"name": "Deep Drill", "fac": "vanguard", "w": 2, "h": 2, "hp": 900, "cost": 1500, "time": 8, "pwr": 0, "sight": 5, "req": ["hq"], "pump": 50, "gain": 1.05, "onore": true},
 	"lz": {"name": "Landing Zone", "fac": "vanguard", "w": 3, "h": 3, "hp": 900, "cost": 800, "time": 8, "pwr": 0, "sight": 6, "req": ["barracks"], "pad": true},
 	# naval and air (phase 3): the Vanguard's sea structures, placed on water inside Signal
 	"seapad": {"name": "Sea Pad", "fac": "vanguard", "w": 3, "h": 3, "hp": 1000, "cost": 900, "time": 8, "pwr": 0, "sight": 6, "req": ["lz"], "pad": true, "sea": true},
-	"rig": {"name": "Offshore Drill Rig", "fac": "vanguard", "w": 2, "h": 2, "hp": 1000, "cost": 1700, "time": 9, "pwr": 0, "sight": 6, "req": ["seapad"], "pump": 60, "onore": true, "sea": true},
+	"rig": {"name": "Offshore Drill Rig", "fac": "vanguard", "w": 2, "h": 2, "hp": 1000, "cost": 1700, "time": 9, "pwr": 0, "sight": 6, "req": ["seapad"], "pump": 60, "gain": 1.05, "onore": true, "sea": true, "signal": 4.0},
 	"uplink": {"name": "Uplink", "fac": "vanguard", "w": 2, "h": 2, "hp": 800, "cost": 1500, "time": 8, "pwr": 0, "sight": 10, "req": ["lz"]},
 	"sentry": {"name": "Auto-Sentry", "fac": "vanguard", "w": 1, "h": 1, "hp": 450, "cost": 550, "time": 8, "pwr": 0, "sight": 7, "req": ["barracks"], "weapon": "bullet", "dmg": 28, "range": 5.5, "rof": 1.0, "sh": 150},
 	"pdl": {"name": "Point Laser", "fac": "vanguard", "w": 1, "h": 1, "hp": 400, "cost": 650, "time": 8, "pwr": 0, "sight": 8, "req": ["barracks"], "weapon": "laser", "dmg": 16, "range": 7.5, "rof": 0.35, "antiAir": true, "sh": 150},
@@ -111,7 +124,7 @@ var BLD2 := {}
 const AI_UPG := ["garden", "drill", "lz", "sigmast", "sentry", "power", "kiln", "refinery", "smelter", "garden", "factory", "workshop", "barracks", "muster", "turret", "hammer", "flak"]
 
 var UN := {
-	"rifle": {"name": "Trooper", "no": ["choir", "ashen"], "cat": "inf", "cost": 120, "time": 4, "hp": 60, "spd": 1.15, "range": 4.2, "sight": 5, "dmg": 10, "rof": 0.7, "weapon": "bullet", "armor": "inf", "r": 6, "req": ["barracks"]},
+	"rifle": {"name": "Trooper", "no": ["choir", "ashen"], "cat": "inf", "cost": 120, "time": 4, "hp": 70, "spd": 1.15, "range": 4.2, "sight": 5, "dmg": 10, "rof": 0.7, "weapon": "bullet", "armor": "inf", "r": 6, "req": ["barracks"]},
 	"lancer": {"name": "Lancer", "no": ["ashen", "choir"], "cat": "inf", "cost": 250, "time": 6, "hp": 55, "spd": 1.0, "range": 5, "sight": 6, "dmg": 34, "rof": 2.2, "weapon": "rocket", "armor": "inf", "r": 6, "req": ["barracks"]},
 	"ranger": {"name": "Ranger", "fac": "vanguard", "cat": "inf", "cost": 450, "time": 7, "hp": 55, "spd": 1.1, "range": 7.5, "sight": 8, "dmg": 55, "rof": 2.4, "weapon": "snipe", "armor": "inf", "r": 6, "cloak": 3.0, "req": ["barracks", "comms"]},
 	"pyro": {"name": "Pyro", "fac": "ashen", "cat": "inf", "cost": 300, "time": 6, "hp": 110, "spd": 1.0, "range": 2.3, "sight": 5, "dmg": 15, "rof": 0.3, "weapon": "flame", "armor": "inf", "r": 6, "req": ["muster"]},
@@ -124,22 +137,22 @@ var UN := {
 	"skyhawk": {"name": "Skyhawk Gunship", "fac": "vanguard", "cat": "air", "sh": 100, "cost": 1300, "time": 20, "hp": 280, "spd": 3.0, "range": 5.5, "sight": 8, "dmg": 34, "rof": 1.3, "weapon": "rocket", "armor": "light", "r": 14, "air": true, "req": ["helipad"]},
 	"wasp": {"name": "Wasp Drone", "fac": "vanguard", "retired": true, "cat": "air", "cost": 800, "time": 9, "hp": 160, "spd": 4.4, "range": 3.8, "sight": 7, "dmg": 11, "rof": 0.32, "weapon": "bullet", "armor": "light", "r": 11, "air": true, "req": ["never"]},
 	"buggy": {"name": "Hover Scout", "fac": "vanguard", "cat": "veh", "mob": 2, "sh": 60, "cost": 450, "time": 15, "hp": 140, "spd": 3.6, "range": 4.2, "sight": 9, "dmg": 11, "rof": 0.45, "weapon": "bullet", "armor": "light", "r": 10, "req": ["factory"]},
-	"tank": {"name": "Warden Tank", "fac": "vanguard", "cat": "veh", "sh": 150, "cost": 900, "time": 20, "hp": 380, "spd": 1.7, "range": 5.0, "sight": 6, "dmg": 44, "rof": 1.7, "weapon": "shell", "armor": "heavy", "r": 12, "turret": true, "req": ["factory"]},
+	"tank": {"name": "Warden Tank", "fac": "vanguard", "cat": "veh", "sh": 150, "cost": 800, "time": 20, "hp": 420, "spd": 1.7, "range": 5.0, "sight": 6, "dmg": 44, "rof": 1.7, "weapon": "shell", "armor": "heavy", "r": 12, "turret": true, "req": ["factory"]},
 	"medic": {"name": "Field Medic", "no": ["ashen", "choir"], "cat": "inf", "cost": 180, "time": 5, "hp": 55, "spd": 1.1, "range": 2.5, "sight": 5, "heal": 14, "rof": 0.7, "armor": "inf", "r": 6, "req": ["barracks"]},
 	"engineer": {"name": "Engineer", "no": ["ashen", "choir"], "cat": "inf", "cost": 500, "time": 8, "hp": 45, "spd": 1.05, "sight": 4, "armor": "inf", "r": 6, "eng": true, "req": ["barracks", "factory"]},
 	"arty": {"name": "Howler Mortar", "no": ["choir", "ashen", "vanguard"], "cat": "veh", "cost": 950, "time": 13, "hp": 170, "spd": 1.4, "range": 9, "minr": 2.2, "sight": 6, "dmg": 65, "rof": 3.6, "weapon": "arty", "splash": 46, "armor": "light", "r": 12, "turret": true, "req": ["factory", "repair"]},
 	# Vanguard (high tech): long reach and Aegis shields ("sh") over modest hulls. Vehicles and aircraft fly in to a Landing Zone.
-	"jump": {"name": "Jump Trooper", "fac": "vanguard", "cat": "inf", "cost": 450, "time": 8, "hp": 80, "spd": 1.4, "range": 4.0, "sight": 6, "dmg": 12, "rof": 0.5, "weapon": "bullet", "armor": "inf", "r": 6, "jump": 6.0, "req": ["barracks", "lz"]},
+	"jump": {"name": "Jump Trooper", "fac": "vanguard", "cat": "inf", "cost": 350, "time": 8, "hp": 80, "spd": 1.4, "range": 4.0, "sight": 6, "dmg": 12, "rof": 0.5, "weapon": "bullet", "armor": "inf", "r": 6, "jump": 6.0, "req": ["barracks", "lz"]},
 	"k9": {"name": "K9 Team", "fac": "vanguard", "cat": "inf", "cost": 220, "time": 4, "hp": 70, "spd": 3.0, "range": 0.8, "sight": 7, "dmg": 25, "rof": 0.8, "weapon": "bite", "armor": "light", "r": 6, "detect": 5.0, "req": ["barracks"]},
-	"railtank": {"name": "Railtank", "fac": "vanguard", "cat": "veh", "sh": 200, "cost": 1700, "time": 25, "hp": 520, "spd": 1.2, "range": 7.0, "sight": 7, "dmg": 90, "rof": 3.0, "weapon": "rail", "armor": "heavy", "r": 14, "turret": true, "pierce": true, "req": ["lz", "uplink"]},
+	"railtank": {"name": "Railtank", "fac": "vanguard", "cat": "veh", "sh": 200, "cost": 1500, "time": 25, "hp": 520, "spd": 1.2, "range": 7.0, "sight": 7, "dmg": 90, "rof": 3.0, "weapon": "rail", "armor": "heavy", "r": 14, "turret": true, "pierce": true, "req": ["lz", "uplink"]},
 	"walker": {"name": "Sentinel Walker", "fac": "vanguard", "cat": "veh", "sh": 500, "cost": 3800, "time": 35, "hp": 1400, "spd": 1.1, "range": 6.0, "sight": 8, "dmg": 40, "rof": 1.2, "weapon": "laser", "armor": "heavy", "r": 18, "turret": true, "salvo": 2, "lim": 1, "capCost": 6, "req": ["lz", "uplink"]},
 	"spotter": {"name": "Spotter Drone", "fac": "vanguard", "cat": "air", "cost": 500, "time": 15, "hp": 90, "spd": 3.5, "sight": 10, "armor": "light", "r": 9, "air": true, "mark": 4.5, "capCost": 1, "req": ["lz"]},
 	"hornets": {"name": "Hornet Drones", "fac": "vanguard", "cat": "air", "cost": 700, "time": 15, "hp": 50, "spd": 4.6, "range": 3.0, "sight": 7, "dmg": 6, "rof": 0.3, "weapon": "bullet", "armor": "light", "r": 7, "air": true, "pack": 4, "capCost": 1, "req": ["lz"]},
 	# naval and air (phase 3): the fleet offshore, master of the air
 	"aegis": {"name": "Aegis Cruiser", "fac": "vanguard", "cat": "veh", "from": "seapad", "mob": 1, "deep": true, "sh": 600, "cost": 3200, "time": 30, "hp": 1300, "spd": 1.5, "range": 10.0, "sight": 9, "dmg": 80, "rof": 3.0, "weapon": "rail", "salvo": 2, "armor": "heavy", "r": 26, "turret": true, "w2": {"weapon": "laser", "dmg": 14, "range": 6.0, "rof": 0.45, "air": true}, "capCost": 4, "req": ["seapad", "uplink"]},
 	"manta": {"name": "Manta Hover-Lander", "fac": "vanguard", "cat": "veh", "from": "seapad", "mob": 2, "sh": 120, "cost": 900, "time": 14, "hp": 500, "spd": 3.0, "sight": 7, "armor": "light", "r": 18, "hold": 5, "req": ["seapad"]},
-	"lance": {"name": "Lance Interceptor", "fac": "vanguard", "cat": "air", "cost": 1000, "time": 12, "hp": 220, "spd": 6.0, "range": 6.0, "sight": 8, "dmg": 40, "rof": 1.0, "weapon": "rocket", "armor": "light", "r": 12, "air": true, "aaOnly": true, "req": ["lz"]},
-	"talon": {"name": "Talon Strike Bomber", "fac": "vanguard", "cat": "air", "cost": 2200, "time": 24, "hp": 400, "spd": 5.0, "range": 0.8, "sight": 8, "dmg": 420, "rof": 7.0, "weapon": "bomb", "splash": 24, "armor": "light", "r": 18, "air": true, "bomber": true, "stealth": 3.0, "strike": true, "req": ["lz", "uplink"]},
+	"lance": {"name": "Lance Interceptor", "fac": "vanguard", "cat": "air", "cost": 1000, "time": 12, "hp": 220, "spd": 6.0, "range": 6.0, "sight": 8, "dmg": 40, "rof": 0.5, "salvo": 2, "weapon": "rocket", "armor": "light", "r": 12, "air": true, "fly": "jet", "aaOnly": true, "req": ["lz"]},
+	"talon": {"name": "Talon Strike Bomber", "fac": "vanguard", "cat": "air", "cost": 2200, "time": 24, "hp": 400, "spd": 5.0, "range": 0.8, "sight": 8, "dmg": 420, "rof": 7.0, "weapon": "bomb", "splash": 24, "armor": "light", "r": 18, "air": true, "fly": "jet", "bomber": true, "stealth": 3.0, "strike": true, "req": ["lz", "uplink"]},
 	"kite": {"name": "Kite Transport", "fac": "vanguard", "cat": "air", "cost": 900, "time": 12, "hp": 600, "spd": 3.6, "sight": 5, "armor": "light", "r": 16, "air": true, "hold": 6, "req": ["lz"]},
 	"hydrofoil": {"name": "Hydrofoil Monitor", "fac": "vanguard", "cat": "veh", "mob": 1, "sh": 200, "cost": 1600, "time": 25, "hp": 500, "spd": 2.8, "range": 8.0, "sight": 8, "dmg": 70, "rof": 2.8, "weapon": "rail", "armor": "light", "r": 14, "turret": true, "req": ["lz", "uplink"]},
 	# packages: one dropship, several machines, 5% off
@@ -159,7 +172,7 @@ var UN := {
 	"geode": {"name": "Geode Lobber", "fac": "choir", "cat": "veh", "cost": 1100, "time": 13, "hp": 260, "spd": 1.3, "range": 9, "minr": 2.4, "sight": 6, "dmg": 50, "rof": 3.4, "weapon": "geode", "splash": 40, "armor": "light", "r": 12, "turret": true, "mut": {"dmg": 1.3}, "req": ["garden", "bloom"]},
 	# naval and air (phase 4): the sea is where the aurite sings
 	"leviathan": {"name": "Leviathan", "fac": "choir", "cat": "veh", "from": "reefg", "mob": 1, "deep": true, "cost": 3000, "time": 30, "hp": 2200, "spd": 1.3, "range": 6.0, "sight": 7, "dmg": 80, "rof": 2.5, "weapon": "spine", "armor": "heavy", "r": 30, "hold": 8, "w2": {"weapon": "shard", "dmg": 12, "range": 5.0, "rof": 0.6, "air": true}, "mut": {"hp": 1.3}, "req": ["reefg"]},
-	"shrike": {"name": "Shrike Flock", "fac": "choir", "cat": "air", "cost": 600, "time": 9, "hp": 70, "spd": 5.0, "range": 3.0, "sight": 7, "dmg": 9, "rof": 0.4, "weapon": "shard", "armor": "light", "r": 8, "air": true, "aaOnly": true, "pack": 3, "mut": {"dmg": 1.3}, "req": ["garden", "bloom"]},
+	"shrike": {"name": "Shrike Flock", "fac": "choir", "cat": "air", "cost": 600, "time": 9, "hp": 70, "spd": 5.0, "range": 3.0, "sight": 7, "dmg": 9, "rof": 0.15, "weapon": "shard", "armor": "light", "r": 8, "air": true, "fly": "swoop", "aaOnly": true, "pack": 3, "mut": {"dmg": 1.3}, "req": ["garden", "bloom"]},
 	"bloat": {"name": "Bloat", "fac": "choir", "cat": "air", "cost": 900, "time": 12, "hp": 300, "spd": 1.4, "range": 0.8, "sight": 5, "dmg": 120, "rof": 1.0, "weapon": "bomb", "splash": 48, "armor": "light", "r": 16, "air": true, "suicide": true, "shards": 1, "req": ["garden", "bloom"]},
 	"undertow": {"name": "Undertow", "fac": "choir", "cat": "veh", "mob": 1, "cost": 700, "time": 9, "hp": 380, "spd": 3.2, "range": 2.0, "sight": 6, "dmg": 36, "rof": 1.2, "weapon": "spine", "armor": "light", "r": 12, "cloak": 2.0, "mut": {"dmg": 1.3}, "req": ["garden", "bloom"]},
 	"carillon": {"name": "Carillon", "fac": "choir", "cat": "veh", "cost": 3000, "time": 40, "hp": 1800, "spd": 0.7, "range": 3.0, "sight": 7, "dmg": 40, "rof": 3.0, "weapon": "toll", "splash": 70, "armor": "light", "r": 18, "hum": 6.0, "lim": 1, "mut": {"hum": 8.0}, "req": ["garden", "cathedral"]},
@@ -174,14 +187,14 @@ var UN := {
 	"howler": {"name": "Big Howler", "fac": "ashen", "cat": "veh", "cost": 1100, "time": 14, "hp": 260, "spd": 1.1, "range": 8, "minr": 2.5, "sight": 6, "dmg": 90, "rof": 4.5, "weapon": "arty", "splash": 51, "armor": "light", "r": 13, "turret": true, "req": ["workshop", "works"]},
 	"jugg": {"name": "Foundry Juggernaut", "fac": "ashen", "cat": "veh", "cost": 3500, "time": 35, "hp": 2400, "spd": 0.8, "range": 5.0, "sight": 7, "dmg": 80, "rof": 2.0, "weapon": "shell", "armor": "heavy", "r": 20, "turret": true, "salvo": 2, "w2": {"weapon": "flame", "dmg": 18, "range": 2.5, "rof": 0.3, "splash": 0.0}, "lim": 1, "capCost": 6, "req": ["workshop", "works"]},
 	"gyro": {"name": "Gyro Hammer", "fac": "ashen", "cat": "air", "cost": 1100, "time": 12, "hp": 450, "spd": 2.2, "range": 4.0, "sight": 7, "dmg": 45, "rof": 1.6, "weapon": "shell", "armor": "heavy", "r": 12, "air": true, "req": ["mast"]},
-	"zeppelin": {"name": "Ember Zeppelin", "fac": "ashen", "cat": "air", "cost": 1800, "time": 20, "hp": 900, "spd": 1.2, "range": 0.8, "sight": 7, "dmg": 150, "rof": 4.0, "weapon": "bomb", "splash": 64, "armor": "light", "r": 18, "air": true, "bomber": true, "carpet": 3, "req": ["mast", "works"]},
+	"zeppelin": {"name": "Ember Zeppelin", "fac": "ashen", "cat": "air", "cost": 1800, "time": 20, "hp": 900, "spd": 1.2, "range": 0.8, "sight": 7, "dmg": 150, "rof": 4.0, "weapon": "bomb", "splash": 64, "armor": "light", "r": 18, "air": true, "fly": "high", "bomber": true, "carpet": 3, "req": ["mast", "works"]},
 	# naval and air (phase 2): the Pact's iron navy
 	"dread": {"name": "Dreadnought", "fac": "ashen", "cat": "veh", "from": "slipway", "mob": 1, "deep": true, "cost": 3500, "time": 35, "hp": 2600, "spd": 0.75, "range": 11.0, "minr": 2.5, "sight": 8, "dmg": 120, "rof": 4.0, "weapon": "arty", "splash": 50, "salvo": 2, "armor": "heavy", "r": 30, "turret": true, "w2": {"weapon": "flak", "dmg": 16, "range": 6.5, "rof": 0.6, "air": true}, "capCost": 4, "req": ["drydock"]},
 	"flakb": {"name": "Flak Barge", "fac": "ashen", "cat": "veh", "from": "slipway", "mob": 1, "cost": 700, "time": 10, "hp": 520, "spd": 1.8, "range": 7.5, "sight": 8, "dmg": 22, "rof": 0.5, "weapon": "flak", "antiAir": true, "armor": "light", "r": 14, "turret": true, "req": ["slipway"]},
 	"barge": {"name": "Landing Barge", "fac": "ashen", "cat": "veh", "from": "slipway", "mob": 1, "cost": 800, "time": 12, "hp": 850, "spd": 1.5, "sight": 6, "armor": "heavy", "r": 20, "hold": 8, "req": ["slipway"]},
 	"dredger": {"name": "Dredger", "fac": "ashen", "cat": "veh", "from": "slipway", "mob": 1, "cost": 1200, "time": 14, "hp": 900, "spd": 1.1, "sight": 5, "armor": "heavy", "r": 18, "harv": true, "drain": 20.0, "req": ["slipway"]},
 	"mudskip": {"name": "Mudskipper", "fac": "ashen", "cat": "veh", "mob": 2, "swim": 0.45, "cost": 1000, "time": 13, "hp": 650, "spd": 1.5, "range": 4.5, "sight": 6, "dmg": 40, "rof": 1.8, "weapon": "shell", "armor": "heavy", "r": 15, "turret": true, "req": ["workshop", "slipway"]},
-	"hauler": {"name": "Hauler Zeppelin", "fac": "ashen", "cat": "air", "cost": 1200, "time": 16, "hp": 1100, "spd": 1.3, "sight": 6, "armor": "heavy", "r": 22, "air": true, "hold": 10, "req": ["mast"]},
+	"hauler": {"name": "Hauler Zeppelin", "fac": "ashen", "cat": "air", "cost": 1200, "time": 16, "hp": 1100, "spd": 1.3, "sight": 6, "armor": "heavy", "r": 22, "air": true, "fly": "high", "hold": 10, "req": ["mast"]},
 	"ironclad": {"name": "River Ironclad", "fac": "ashen", "cat": "veh", "from": "slipway", "mob": 1, "cost": 1400, "time": 15, "hp": 900, "spd": 1.0, "range": 7.0, "minr": 2.0, "sight": 7, "dmg": 70, "rof": 3.5, "weapon": "arty", "splash": 45, "armor": "heavy", "r": 16, "turret": true, "w2": {"weapon": "flame", "dmg": 18, "range": 2.6, "rof": 0.3, "splash": 0.0}, "req": ["slipway"]},
 	"crawler": {"name": "Ore Crawler", "fac": "ashen", "cat": "veh", "cost": 1200, "time": 14, "hp": 750, "spd": 1.25, "sight": 4, "armor": "heavy", "r": 14, "harv": true, "drain": 20.0, "req": ["workshop", "smelter"]},
 	# heroes and mission-only units: never trained, a mission brings them
@@ -201,7 +214,7 @@ const MOD := {
 	"arc": {"inf": 1.1, "light": 1.05, "heavy": 0.85, "bld": 0.7}, "flak": {"inf": 0.25, "light": 1.2, "heavy": 0.8, "bld": 0.1},
 	"sw": {"inf": 1, "light": 1, "heavy": 1, "bld": 1}, "arty": {"inf": 0.9, "light": 0.8, "heavy": 0.6, "bld": 1.1},
 	"bullet": {"inf": 1, "light": 0.6, "heavy": 0.22, "bld": 0.25}, "rocket": {"inf": 0.35, "light": 1.1, "heavy": 1.15, "bld": 0.75},
-	"shell": {"inf": 0.45, "light": 0.9, "heavy": 1, "bld": 1}, "rail": {"inf": 1.4, "light": 0.9, "heavy": 0.5, "bld": 0.55},
+	"shell": {"inf": 0.45, "light": 0.9, "heavy": 1, "bld": 1}, "rail": {"inf": 1.4, "light": 0.9, "heavy": 0.8, "bld": 0.55},
 	"shard": {"inf": 1.15, "light": 1.0, "heavy": 0.3, "bld": 0.35}, "spine": {"inf": 0.4, "light": 1.1, "heavy": 1.05, "bld": 0.6},
 	"geode": {"inf": 1.0, "light": 0.85, "heavy": 0.45, "bld": 0.9}, "charge": {"inf": 0.3, "light": 0.8, "heavy": 0.9, "bld": 1.6},
 	"rivet": {"inf": 1.0, "light": 0.8, "heavy": 0.65, "bld": 0.5}, "grenade": {"inf": 1.0, "light": 0.6, "heavy": 0.3, "bld": 1.3},
@@ -446,7 +459,7 @@ func _init() -> void:
 	for k in UN:
 		var d: Dictionary = UN[k]
 		d.type = k
-		for kv in [["fac", ""], ["weapon", ""], ["dmg", 0], ["range", 0.0], ["rof", 1.0], ["air", false], ["turret", false], ["heal", 0], ["eng", false], ["harv", false], ["minr", 0.0], ["splash", 0.0], ["antiAir", false], ["hero", false], ["no", []], ["burrow", false], ["lim", 0], ["aura", 0.0], ["drain", 0.0], ["mob", 0], ["from", ""], ["tough", 0.0], ["pack", 1], ["charge", 0.0], ["ram", 0.0], ["bldOnly", false], ["salvo", 1], ["w2", null], ["scrap", false], ["kit", ""], ["retired", false], ["sh", 0], ["cloak", 0.0], ["jump", 0.0], ["detect", 0.0], ["pierce", false], ["mark", 0.0], ["cargo", []], ["ship", false], ["hum", 0.0], ["mut", {}], ["cry", 0.0], ["suicide", false], ["wither", 0.0], ["fuse", ""], ["free", false], ["root", false], ["deep", false], ["hold", 0], ["bulk", 0], ["bomber", false], ["aaOnly", false], ["swim", 1.0], ["carpet", 0], ["stealth", 0.0], ["strike", false], ["seafloor", false]]:
+		for kv in [["fac", ""], ["weapon", ""], ["dmg", 0], ["range", 0.0], ["rof", 1.0], ["air", false], ["turret", false], ["heal", 0], ["eng", false], ["harv", false], ["minr", 0.0], ["splash", 0.0], ["antiAir", false], ["hero", false], ["no", []], ["burrow", false], ["lim", 0], ["aura", 0.0], ["drain", 0.0], ["mob", 0], ["from", ""], ["tough", 0.0], ["pack", 1], ["charge", 0.0], ["ram", 0.0], ["bldOnly", false], ["salvo", 1], ["w2", null], ["scrap", false], ["kit", ""], ["retired", false], ["sh", 0], ["cloak", 0.0], ["jump", 0.0], ["detect", 0.0], ["pierce", false], ["mark", 0.0], ["cargo", []], ["ship", false], ["hum", 0.0], ["mut", {}], ["cry", 0.0], ["suicide", false], ["wither", 0.0], ["fuse", ""], ["free", false], ["root", false], ["deep", false], ["hold", 0], ["bulk", 0], ["bomber", false], ["aaOnly", false], ["swim", 1.0], ["carpet", 0], ["stealth", 0.0], ["strike", false], ["seafloor", false], ["fly", ""]]:
 			if not d.has(kv[0]): d[kv[0]] = kv[1]
 		if not d.has("capCost"): d.capCost = CAP_COST.get(d.cat, 1)
 	CAMPAIGNS = Campaign.all()
@@ -456,7 +469,6 @@ func _init() -> void:
 ## Fills a mission's optional keys (campaign missions, and the test missions in Campaign.labs()).
 func norm_mission(m: Dictionary, camp_id: String, fac: String, i: int) -> void:
 	m.idx = i; m.camp = camp_id; m.fac = fac
-	if not m.has("mood"): m.mood = Campaign.mood(camp_id, i)
 	for kv in [["aiBuild", true], ["aiProd", true], ["aiSea", false], ["aiFirst", -1], ["waves", null], ["swCh", 0.0], ["tech", null], ["aiTech", null], ["phq", true],
 			["pbase", []], ["punits", []], ["pheroes", []], ["ehq", "hq"], ["ebase", []], ["eunits", []], ["eheroes", []], ["posts", []], ["captives", []],
 			["events", []], ["efac", ""], ["keep", []], ["limit", 0.0], ["credits", [3000, 3000]], ["diff", "normal"], ["heroes", []], ["theatre", ""], ["pvip", []]]:

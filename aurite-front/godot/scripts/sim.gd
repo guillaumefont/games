@@ -32,6 +32,7 @@ var bmap := PackedInt32Array()
 var vis := PackedByteArray()
 var vis1 := PackedByteArray()   # what the enemy sees right now (1), on maps with raised ground: see enemy_vision()
 var H := PackedFloat32Array()  # height grid, 2 samples per tile
+var air_top := 3.4  # height of the high flight band (D.AIR): level, over the tallest ground of the map
 var elev := PackedFloat32Array()  # extra ground height per tile (terraces, plateaus: a mission's "levels")
 var cliff := PackedByteArray()    # rock tiles that are only a level's edge: drawn as a slope, not a rock pile
 var hl := PackedInt32Array()      # ground level of each tile (0 the plain, 1 a terrace...): see calc_levels()
@@ -203,6 +204,10 @@ func ud(e: Ent) -> Dictionary:
 func is_air(e: Ent) -> bool:
 	return e.kind == "u" and e.d.air
 
+## An aircraft in the air: a jet parked on its pad is a target for guns on the ground, not for anti-air.
+func airborne(e: Ent) -> bool:
+	return e.kind == "u" and e.d.air and e.park != 2
+
 ## A shared type name in this team's own army (the Pact's "barracks" is its Muster Hall), for factions whose rule "swap" is on.
 func tr_t(team: int, t: String) -> String:
 	if teams.size() <= team or not D.rule(teams[team].fac, "swap"): return t
@@ -224,9 +229,9 @@ func can_hit(sd: Dictionary, t: Ent) -> bool:
 	if w == "": return false
 	if sd.get("bldOnly", false) and t.kind != "b": return false
 	if w == "toll" and not (t.kind == "u" and t.d.armor == "inf" and not t.d.air): return false
-	if sd.get("aaOnly", false) and not (t.kind == "u" and t.d.air): return false   # a fighter: aircraft only
+	if sd.get("aaOnly", false) and not airborne(t): return false   # a fighter: aircraft in the air only
 	if sd.get("strike", false) and not (t.kind == "b" or (t.kind == "u" and not t.d.air and (int(t.d.mob) == 1 or t.d.deep))): return false   # a strike bomber: structures and ships
-	if t.kind == "u" and t.d.air: return D.AIRW.has(w)
+	if airborne(t): return D.AIRW.has(w)
 	return not sd.antiAir
 
 # ---------------- map ----------------
@@ -397,6 +402,8 @@ func skirmish_levels(sd: int) -> Dictionary:
 
 func gen_heights(sd: int) -> void:
 	H = PackedFloat32Array(); H.resize(HW * HH)
+	var EV := PackedFloat32Array(); EV.resize(HW * HH)
+	var dry := PackedByteArray(); dry.resize(HW * HH); dry.fill(1)
 	for j in HH:
 		for i in HW:
 			var xs := [(i - 1) / 2] if i % 2 else [i / 2 - 1, i / 2]
@@ -413,10 +420,15 @@ func gen_heights(sd: int) -> void:
 					else: all_w = false
 					if shal[ti]: any_s = true
 					elif t != D.WATER: all_wet = false
-			var ev := 0.0
+			# a cliff tile is drawn at the foot of its slope (soften_cliffs then runs the slope down from the top edge),
+			# so the flat top ends at the edge of the ground units walk on
+			var ev := 0.0; var ne := 0; var evc := 0.0
 			for yy in ys:
-				for xx in xs: ev += elev[clampi(yy, 0, MH - 1) * MW + clampi(xx, 0, MW - 1)]
-			ev /= xs.size() * ys.size()
+				for xx in xs:
+					var ti: int = clampi(yy, 0, MH - 1) * MW + clampi(xx, 0, MW - 1)
+					if cliff[ti]: evc = maxf(evc, cliff_foot(ti))
+					else: ev += elev[ti]; ne += 1
+			ev = ev / ne if ne else evc
 			var n := fbm(i / 7.0, j / 7.0, sd + 21)
 			var h: float
 			if all_r: h = 0.6 + n * 1.3 + (0.3 if (i % 2 and j % 2) else 0.0) + hash2(i, j, sd + 3) * 0.25
@@ -426,7 +438,141 @@ func gen_heights(sd: int) -> void:
 			elif any_s: h = -0.17
 			else: h = (n - 0.5) * 0.12 + (0.07 if any_r else 0.0)
 			H[j * HW + i] = h + ev
+			EV[j * HW + i] = ev
+			if any_w or any_s: dry[j * HW + i] = 0
+			if all_w or all_wet: dry[j * HW + i] = 2   # under water all round
+	soften_cliffs(EV, dry, sd)
+	soften_shores(dry)
 	calc_levels()
+	calc_air_top()
+
+## The high flight band: level, D.AIR.top_pad over the tallest ground of the map.
+func calc_air_top() -> void:
+	var m := 0.0
+	for v in H: m = maxf(m, v)
+	air_top = maxf(m + D.AIR.top_pad, D.AIR.top_min)
+
+## Ground an aircraft flies over: the water surface at sea.
+func air_floor(x: float, y: float) -> float:
+	return maxf(h_at(x, y), 0.0)
+
+## Height an aircraft heads for (D.AIR): the high band, or the low band over the highest ground near it and ahead of it.
+func air_goal(u: Ent) -> float:
+	var f: String = u.d.fly
+	if u.park == 2 or (u.park == 1 and u.lz != null and Vector2(u.x - pad_spot(u.lz, u.spot).x, u.y - pad_spot(u.lz, u.spot).y).length() < D.AIR.glide * T):
+		return deck_h(u)
+	if f == "jet" or f == "high": return air_top
+	var g := air_floor(u.x, u.y)
+	var ca := cos(u.ang) * T; var sa := sin(u.ang) * T
+	var k := 0.5; var look: float = maxf(D.AIR.look, float(u.d.spd) * 0.8)   # faster craft read further ahead
+	while k <= look + 0.01:
+		g = maxf(g, air_floor(u.x + ca * k, u.y + sa * k))
+		k += 0.5
+	for o in [[0.6, 0.0], [-0.6, 0.0], [0.0, 0.6], [0.0, -0.6]]:
+		g = maxf(g, air_floor(u.x + o[0] * T, u.y + o[1] * T))
+	return g + D.ALT
+
+## Eases an aircraft's height toward air_goal at most D.AIR climb or sink per second: no jumps at cliffs.
+func upd_alt(u: Ent, dt: float) -> void:
+	var goal := air_goal(u)
+	if u.alt < -50.0:
+		u.alt = goal; return
+	var jet: bool = u.d.fly == "jet"
+	var up: float = D.AIR.jet_climb if jet else D.AIR.climb
+	u.alt = clampf(goal, u.alt - (D.AIR.jet_sink if jet else D.AIR.sink) * dt, u.alt + up * dt)
+	if u.park == 0: u.alt = maxf(u.alt, air_floor(u.x, u.y) + (0.1 if jet else 0.5))   # never into the ground, whatever the rate
+
+## How high a unit is over the ground under it: an aircraft's flying height, 0 for anything on the ground.
+func lift(e: Ent) -> float:
+	if e.kind != "u" or not e.d.air: return 0.0
+	if e.alt < -50.0: return D.ALT
+	return e.alt - h_at(e.x, e.y)
+
+## Shores without stair steps: the water tiles sit on the tile grid, so a river running at a slant would show square
+## notches where the water line meets the bank. A few blur passes over the band where wet meets dry ground turn the
+## notches into smooth curves. Only the look changes: what is water (terr) stays on the grid.
+func soften_shores(dry: PackedByteArray) -> void:
+	var band := PackedInt32Array()
+	for j in HH:
+		for i in HW:
+			var w := false; var d := false
+			for dj in range(-2, 3):
+				for di in range(-2, 3):
+					var ii := clampi(i + di, 0, HW - 1); var jj := clampi(j + dj, 0, HH - 1)
+					if dry[jj * HW + ii] == 1: d = true
+					else: w = true
+			if (w and d) or dry[j * HW + i] == 2: band.append(j * HW + i)   # the shore, and the river bed (no square pools)
+	if band.is_empty(): return
+	for pass_n in 3:
+		var nx := H.duplicate()
+		for k in band:
+			var i := k % HW; var j := k / HW; var sum := 0.0; var n := 0.0
+			for dj in range(-1, 2):
+				for di in range(-1, 2):
+					var ii := i + di; var jj := j + dj
+					if ii < 0 or ii >= HW or jj < 0 or jj >= HH: continue
+					var wgt := 1.0 if (di == 0 or dj == 0) else 0.6
+					sum += H[jj * HW + ii] * wgt; n += wgt
+			var v := sum / n
+			# ground with water all round stays under the surface (-0.24) and ground with none stays above it, so a
+			# one-tile channel stays open water and a one-tile spit stays dry; only the line between them curves
+			if dry[k] == 2: v = minf(v, -0.3)
+			elif dry[k] == 1: v = maxf(v, -0.19)
+			nx[k] = v
+		H = nx
+
+## The ground at the foot of a cliff tile: its lowest neighbour.
+func cliff_foot(ti: int) -> float:
+	var x := ti % MW; var y := ti / MW; var m: float = elev[ti]
+	for d in [[1, 0], [-1, 0], [0, 1], [0, -1]]:
+		if inb(x + d[0], y + d[1]): m = minf(m, elev[(y + d[1]) * MW + x + d[0]])
+	return m
+
+## Cliff faces as slopes, not walls: below each level's edge the ground rises in a talus, a concave slope about one
+## to two tiles wide whose foot wanders with noise, so a hill reads as rock and scree rather than a cut block. Only
+## the low side is raised (the flat tops stay where units stand), and only the look and the line of fire change:
+## levels (hl), paths and the rock tiles that block them come from elev and terr, not from H.
+func soften_cliffs(EV: PackedFloat32Array, dry: PackedByteArray, sd: int) -> void:
+	const R := 6   # samples (half tiles) a slope can reach at most
+	var add := PackedFloat32Array(); add.resize(HW * HH)
+	var mid := PackedFloat32Array(); mid.resize(HW * HH)   # 1 halfway down a slope, 0 at its top and foot
+	var reach := PackedFloat32Array(); reach.resize(HW * HH)
+	for j in HH:
+		for i in HW:
+			# how far the slope reaches from the top edge here: from a steep 1.2 tiles to 2.7, wandering along
+			# the cliff so its foot is never a straight line
+			reach[j * HW + i] = 2.4 + fbm(i / 4.0, j / 4.0, sd + 41) * 3.0
+	var any := false
+	for j in HH:
+		for i in HW:
+			var en: float = EV[j * HW + i]
+			# a source is a sample on a level's top edge: some neighbour lies well below it
+			var edge := false
+			for d in [[1, 0], [-1, 0], [0, 1], [0, -1]]:
+				var ii: int = i + d[0]; var jj: int = j + d[1]
+				if ii >= 0 and ii < HW and jj >= 0 and jj < HH and en - EV[jj * HW + ii] >= LVL_H * 0.2: edge = true; break
+			if not edge: continue
+			for dj in range(-R, R + 1):
+				var jj := j + dj
+				if jj < 0 or jj >= HH: continue
+				for di in range(-R, R + 1):
+					var ii := i + di
+					if ii < 0 or ii >= HW: continue
+					var k := jj * HW + ii
+					if dry[k] != 1: continue
+					var e: float = EV[k]
+					if en - e < LVL_H * 0.2: continue
+					var dd := sqrt(float(di * di + dj * dj)) / reach[k]
+					if dd >= 1.0: continue
+					# concave: steep near the top, flattening out at the foot
+					var v := (en - e) * pow(1.0 - dd, 1.8)
+					if v > add[k]: add[k] = v; mid[k] = sin(dd * PI); any = true
+	if not any: return
+	for k in HW * HH:
+		if add[k] <= 0.0: continue
+		var i := k % HW; var j := k / HW
+		# scree: the slope is lumpy, most of all halfway down
+		H[k] += add[k] + (fbm(i / 1.7, j / 1.7, sd + 43) - 0.5) * 0.45 * mid[k]
 
 ## Ground level per tile from the raised ground. A ramp tile counts as the level below until it nears the top,
 ## so a unit climbing a ramp sees onto the high ground only once it is up.
@@ -1085,11 +1231,11 @@ func visible_to_player(e: Ent) -> bool:
 ## Height of the muzzle above the ground, and of the point a shooter aims at.
 func muzzle_h(s: Ent) -> float:
 	if s.kind == "b": return D.BH[s.type] * 0.75
-	return D.ALT if s.d.air else D.UH[s.type] * 0.6
+	return lift(s) if s.d.air else D.UH[s.type] * 0.6
 
 func aim_h(t: Ent) -> float:
 	if t.kind == "b": return D.BH[t.type] * 0.5
-	return D.ALT + 0.05 if t.d.air else D.UH[t.type] * 0.5
+	return lift(t) + 0.05 if t.d.air else D.UH[t.type] * 0.5
 
 ## True when no hill sits between the shooter and the target.
 func line_clear(ax: float, ay: float, ha: float, bx: float, by: float, hb: float) -> bool:
@@ -1889,6 +2035,8 @@ func upd_unit(u: Ent, dt: float) -> void:
 		if t != null:
 			u.target = t; u.auto = true; u.fspd = 0.0
 			if u.order == "none" and u.guard == null: u.guard = Vector2(u.x, u.y)
+	if is_jet(u):
+		jet_tick(u, dt); return
 	if d.bomber and u.target != null:
 		u.moving = bomber_tick(u, dt); return
 	var moving := false
@@ -2009,7 +2157,7 @@ func fire_w2(u: Ent) -> void:
 	var best: Ent = null; var bd: float = w.range * T
 	for o in ents:
 		if not o.alive or o.team == u.team or o.under or o.captive or o.abd != null: continue
-		if (o.kind == "u" and o.d.air) != w.get("air", false): continue   # "air": a flak tub that only fires at aircraft
+		if airborne(o) != w.get("air", false): continue   # "air": a flak tub that only fires at aircraft
 		var dd := dist_to_ent(u.x, u.y, o)
 		if dd < bd: bd = dd; best = o
 	if best == null: return
@@ -2143,6 +2291,8 @@ func upd_drill(b: Ent, tm: Dictionary, dt: float) -> void:
 		if was_live and vit[best] == 0 and host: host.on_world_changed()
 	b.dry = got == 0
 	if got == 0: return
+	# a drill or rig refines what it pumps on the spot: `gain` aurite for each unit of ore (Vanguard balance pass)
+	got = int(got * float(b.d.get("gain", 1.0)))
 	tm.credits += got * (D.DIFF[diff].inc if tm.ai else 1.0); tm.earned += got
 	b.unload_t = time
 	if b.team == 0:
@@ -2841,17 +2991,221 @@ func bomber_tick(u: Ent, dt: float) -> bool:
 		if u.run_to == null or Vector2(u.x - u.run_to.x, u.y - u.run_to.y).length() < T * 0.8:
 			u.run = 0; u.run_to = null
 		else:
+			if is_jet(u):
+				jet_fly(u, u.run_to.x, u.run_to.y, dt); return true
 			u.path = [Vector2i(int(u.run_to.x / T), int(u.run_to.y / T))]
 			return move_unit(u, dt)
 	var dist := Vector2(t.x - u.x, t.y - u.y).length()
+	if d.fly == "jet" and u.ammo == 0:
+		# sent out again with an empty bay: home first
+		u.resume = t
+		if go_home(u): return true
+		u.ammo = D.AIR.runs; u.resume = null
 	if dist <= max(float(d.range), 0.6) * T and u.cd <= 0 and time >= u.jam_t:
 		fire(u, t, d); u.cd = d.rof; u.cn = int(d.carpet); u.ct = D.CARPET_GAP
 		host.sfx("whistle", u.x, u.y)
+		if d.fly == "jet":
+			if u.ammo < 0: u.ammo = D.AIR.runs
+			u.ammo -= 1
+			if u.ammo <= 0 and find_pad(u) != null:
+				# bay empty: home to rearm, then back to this target by itself
+				u.resume = t if t.alive else null
+				go_home(u); return true
 		var to := Vector2(u.x, u.y) + Vector2.from_angle(u.ang) * T * D.BOMB_RUN
 		u.run_to = Vector2(clampf(to.x, T, D.WW - T), clampf(to.y, T, D.WH - T)); u.run = 1
 		return true
+	if is_jet(u):
+		# went past the target without the drop (or it is inside the turn): fly on and come round again
+		if _jet_overshot(u, t, dist): _jet_run(u)
+		else: jet_fly(u, t.x, t.y, dt)
+		return true
 	u.path = [Vector2i(clampi(int(t.x / T), 0, MW - 1), clampi(int(t.y / T), 0, MH - 1))]
 	return move_unit(u, dt)
+
+# ---------------- the pad: jets land, park, rearm and scramble (flight phase 3) ----------------
+## The pad a jet calls home: the one it has, else the nearest live one of its team (Landing Zone or Sea Pad).
+func find_pad(u: Ent) -> Ent:
+	if u.lz != null and u.lz.alive and u.lz.team == u.team and u.lz.kind == "b" and u.lz.d.pad: return u.lz
+	u.lz = null; u.spot = -1
+	var bd := 1e18
+	for b in ents:
+		if b.alive and b.kind == "b" and b.team == u.team and b.d.pad:
+			var dd := Vector2(b.x - u.x, b.y - u.y).length_squared()
+			if dd < bd: bd = dd; u.lz = b
+	return u.lz
+
+## Parking spot k of a pad: four on the deck, then a ring round it.
+func pad_spot(b: Ent, k: int) -> Vector2:
+	var c := Vector2(b.x, b.y)
+	if k < 0: return c
+	if k < 4: return c + Vector2([-1, 1, -1, 1][k], [-1, -1, 1, 1][k]) * T * 0.62
+	var a := (k - 4) * TAU / 8.0 - PI / 2
+	return c + Vector2.from_angle(a) * T * (maxf(b.w, b.h) * 0.5 + 0.8)
+
+## The lowest parking spot of the jet's pad that no other jet of the team holds.
+func _free_spot(u: Ent) -> int:
+	var used := {}
+	for o in ents:
+		if o != u and o.alive and o.kind == "u" and o.lz == u.lz and o.park > 0: used[o.spot] = true
+	var k := 0
+	while used.has(k): k += 1
+	return k
+
+## Height a landed jet sits at: on the pad's deck, or on the ground beside it.
+func deck_h(u: Ent) -> float:
+	var p := pad_spot(u.lz, u.spot) if u.lz != null else Vector2(u.x, u.y)
+	var on_deck: bool = u.lz != null and u.spot < 4
+	return (D.SEA_Y + D.BH[u.lz.type] if u.lz.d.sea else h_at(p.x, p.y) + D.BH[u.lz.type]) + 0.1 if on_deck else air_floor(p.x, p.y) + 0.1
+
+## Sends a jet home to land. False when it has no pad (it keeps circling).
+func go_home(u: Ent) -> bool:
+	if find_pad(u) == null:
+		u.idle_t = 0.0; return false
+	u.spot = _free_spot(u); u.park = 1; u.target = null; u.auto = false; u.path = []; u.order = "none"; u.run = 0; u.run_to = null
+	return true
+
+## A jet on its way down, parked or rearming. Returns true when it handled the jet this frame.
+func pad_tick(u: Ent, dt: float) -> bool:
+	if u.park == 0: return false
+	var had := u.lz
+	var b := find_pad(u)
+	if b == null or b != had:
+		# its pad is gone: back into the air (another pad, if any, on the next idle)
+		_take_off(u); return false
+	if u.park == 2:
+		u.moving = false
+		if u.ammo >= 0 and u.ammo < D.AIR.runs:
+			u.rearm_t -= dt
+			if u.rearm_t <= 0: u.ammo = D.AIR.runs
+		var ready: bool = u.ammo < 0 or u.ammo >= D.AIR.runs
+		if not ready and u.target != null and u.order == "attack":
+			# an attack order while the bay is being filled: it goes once it is full
+			u.resume = u.target; u.target = null; u.order = "none"
+		# an order (or the bomber's unfinished target) takes it off; a parked fighter scrambles at aircraft near the pad
+		if u.path.size() or (u.target != null and u.order == "attack"):
+			_take_off(u); return false
+		if ready and u.resume != null:
+			if u.resume.alive and can_hit(u.d, u.resume):
+				var t: Ent = u.resume; u.resume = null; _take_off(u); attack_order([u], t); return false
+			u.resume = null
+		if ready and u.d.aaOnly:
+			u.scan -= dt
+			if u.scan <= 0:
+				u.scan = 0.5
+				var t := find_target(u, D.AIR.scramble * T)
+				if t != null and Vector2(t.x - b.x, t.y - b.y).length() < D.AIR.scramble * T:
+					_take_off(u); u.target = t; u.auto = true; u.guard = Vector2(b.x, b.y); return false
+		u.target = null
+		return true
+	# park 1: fly home and glide down onto the spot
+	if u.path.size() or (u.target != null and u.order == "attack"):
+		u.park = 0; u.spot = -1; return false   # a new order on the way home
+	u.target = null
+	var p := pad_spot(b, u.spot)
+	var dist := Vector2(p.x - u.x, p.y - u.y).length()
+	if dist > D.AIR.glide * T:
+		jet_fly(u, p.x, p.y, dt); return true
+	# the glide: straight in, slowing down, nose round to the pad's heading
+	var k: float = clampf(dist / (D.AIR.glide * T), 0.25, 1.0)
+	var st: float = u.d.spd * T * dt * k
+	u.ang = turn_to(u.ang, atan2(p.y - u.y, p.x - u.x) if dist > 2 else -PI / 2, 6.0 * dt)
+	if dist <= st:
+		u.x = p.x; u.y = p.y
+	else:
+		u.x += (p.x - u.x) / dist * st; u.y += (p.y - u.y) / dist * st
+	u.moving = true
+	if dist < 2.0 and u.alt <= deck_h(u) + 0.05:
+		u.park = 2; u.moving = false; u.idle_t = 0.0
+		if u.ammo >= 0 and u.ammo < D.AIR.runs: u.rearm_t = D.AIR.rearm
+	return true
+
+func _take_off(u: Ent) -> void:
+	u.park = 0; u.spot = -1; u.idle_t = 0.0; u.guard = null
+
+# ---------------- jets (D.AIR: planes never hover) ----------------
+## A plane (d.fly "jet") or a Choir flock that flies like one ("swoop"): always moving, turning on an arc.
+func is_jet(u: Ent) -> bool:
+	return u.d.fly == "jet" or u.d.fly == "swoop"
+
+## Flies a jet one step toward (px, py): turns at most its turn rate, always at speed k of its cruise speed.
+## It stays inside the map and out of regions that have not opened (it turns away instead).
+func jet_fly(u: Ent, px: float, py: float, dt: float, k := 1.0) -> void:
+	var want := atan2(py - u.y, px - u.x)
+	var tr: float = D.AIR.turn[u.d.fly] * dt
+	u.ang = turn_to(u.ang, want, tr)
+	var sp: float = u.d.spd * T * dt * k * (D.HUM.haste if u.inhum else 1.0)
+	var nx := u.x + cos(u.ang) * sp; var ny := u.y + sin(u.ang) * sp
+	var ok: bool = nx > T and ny > T and nx < D.WW - T and ny < D.WH - T and lock[int(ny / T) * MW + int(nx / T)] == 0
+	if not ok:
+		u.ang += tr * 1.5   # the edge of the world (or a closed region): bank away and try again next step
+		nx = u.x + cos(u.ang) * sp * 0.5; ny = u.y + sin(u.ang) * sp * 0.5
+		if not (nx > 4 and ny > 4 and nx < D.WW - 4 and ny < D.WH - 4 and lock[int(ny / T) * MW + int(nx / T)] == 0): return
+	u.x = nx; u.y = ny; u.moving = true
+
+## How wide a jet turns, in tiles.
+func jet_turn_r(u: Ent) -> float:
+	return float(u.d.spd) / float(D.AIR.turn[u.d.fly])
+
+## True when a jet can no longer line up on (t) without first flying on: it is past it, and so close that it would
+## only circle round it.
+func _jet_overshot(u: Ent, t: Ent, dist: float) -> bool:
+	return ang_diff(u.ang, atan2(t.y - u.y, t.x - u.x)) > PI * 0.5 and dist < jet_turn_r(u) * 2.2 * T
+
+## After a pass: fly straight on far enough to come round in one turn (at least D.AIR.pass tiles).
+func _jet_run(u: Ent) -> void:
+	var to := Vector2(u.x, u.y) + Vector2.from_angle(u.ang) * T * maxf(D.AIR.pass, jet_turn_r(u) * 2.2)
+	u.run_to = Vector2(clampf(to.x, T * 2, D.WW - T * 2), clampf(to.y, T * 2, D.WH - T * 2)); u.run = 1
+
+## Flies a circle of D.AIR.orbit tiles round (cx, cy), the way a plane waits over a spot.
+func jet_orbit(u: Ent, cx: float, cy: float, dt: float) -> void:
+	var R: float = D.AIR.orbit * T
+	var v := Vector2(u.x - cx, u.y - cy)
+	if v.length() < 1.0: v = Vector2.from_angle(u.ang + PI / 2)
+	var a := v.angle() + (0.9 if v.length() > R * 0.6 else 1.6)   # a point ahead on the circle (counter-clockwise on screen)
+	jet_fly(u, cx + cos(a) * R, cy + sin(a) * R, dt, D.AIR.orbit_spd)
+
+## A jet's whole turn: passes at its target (fixed guns fire only while its nose is on it), flies to where it was sent,
+## then circles there. Bombers drop on their passes (bomber_tick).
+func jet_tick(u: Ent, dt: float) -> void:
+	var d := u.d
+	if d.fly == "jet" and pad_tick(u, dt): return
+	u.moving = true
+	if u.target != null or u.path.size(): u.idle_t = 0.0
+	if u.target != null:
+		var t: Ent = u.target
+		var dist := dist_to_ent(u.x, u.y, t)
+		# a pass carries a jet well past its target: it lets go only further out than that
+		var lost: bool = u.auto and dist > (max(float(d.sight), D.GUARD_R if d.aaOnly else 0.0) * 1.6 + jet_turn_r(u) * 2.2 + 2.0) * T
+		var leash: bool = u.order == "none" and u.auto and u.guard != null and Vector2(u.x - u.guard.x, u.y - u.guard.y).length() > 9 * T
+		if lost or leash:
+			u.target = null; u.auto = false; u.run = 0; u.run_to = null
+			if u.order == "amove" and u.dest != null: set_path(u, u.dest.x, u.dest.y)
+			return
+		if d.bomber:
+			bomber_tick(u, dt); return
+		if u.run == 1 and u.run_to != null:
+			jet_fly(u, u.run_to.x, u.run_to.y, dt)
+			if Vector2(u.x - u.run_to.x, u.y - u.run_to.y).length() < T * 0.8: u.run = 0; u.run_to = null
+		else:
+			u.run = 0
+			jet_fly(u, t.x, t.y, dt)
+			if dist < D.AIR["break"][d.fly] * T or _jet_overshot(u, t, dist): _jet_run(u)
+		if dist <= d.range * T and u.cd <= 0 and time >= u.jam_t and ang_diff(u.ang, atan2(t.y - u.y, t.x - u.x)) < D.AIR.aim and has_shot(u, t, dt):
+			fire(u, t, d); u.cd = d.rof * (0.9 + randf() * 0.2)
+		return
+	u.run = 0; u.run_to = null
+	if u.path.size():
+		var l: Vector2i = u.path[-1]
+		var gx := l.x * T + 16.0; var gy := l.y * T + 16.0
+		jet_fly(u, gx, gy, dt)
+		if Vector2(u.x - gx, u.y - gy).length() < D.AIR.orbit * T:
+			u.path = []; u.order = "none"; u.guard = Vector2(gx, gy)
+		return
+	if u.order != "none": u.order = "none"
+	if u.guard == null: u.guard = Vector2(u.x, u.y) + Vector2.from_angle(u.ang) * D.AIR.orbit * T
+	jet_orbit(u, u.guard.x, u.guard.y, dt)
+	u.idle_t += dt
+	if d.fly == "jet" and u.idle_t >= D.AIR.home_t: go_home(u)
 
 ## A shell, bomb or wreck into the sea: white water thrown up and a ring of foam (naval and air phase 8).
 func splash(x: float, y: float, s: float) -> void:
@@ -3096,7 +3450,8 @@ func can_place(team: int, type: String, tx: int, ty: int, gap: bool) -> bool:
 		# a burrow, a shipyard, a sea structure or a Garden can go anywhere the team has seen, but not right under an enemy base
 		for b in ents:
 			if b.kind == "b" and b.alive and b.team != team and Vector2(b.x - (tx + d.w / 2.0) * T, b.y - (ty + d.h / 2.0) * T).length() < T * 7: return false
-		if d.sea and D.rule(fac_of(team), "place") == "signal": return in_signal(team, tx + d.w / 2.0, ty + d.h / 2.0)   # Vanguard prefabs: inside Signal
+		# Vanguard prefabs: inside Signal, except a rig, which carries its own relay and goes on any reef it has seen
+		if d.sea and d.signal <= 0 and D.rule(fac_of(team), "place") == "signal": return in_signal(team, tx + d.w / 2.0, ty + d.h / 2.0)
 		return true
 	if D.rule(fac_of(team), "place") == "signal": return in_signal(team, tx + d.w / 2.0, ty + d.h / 2.0)
 	if D.rule(fac_of(team), "place") == "hum": return in_hum(team, (tx + d.w / 2.0) * T, (ty + d.h / 2.0) * T)
@@ -3264,7 +3619,7 @@ func ai_think(tm: Dictionary) -> void:
 			for b in ents:
 				if b.alive and b.kind == "b" and b.team == id and _pump_lasts(b): drills += 1
 			var took := true
-			if pumps and drills < (2 if time < 240 else 3) + (1 if diff == "hard" else 0) and ok.call(dr) and (drills == 0 or tm.credits > 1200):
+			if pumps and drills < _ai_drills() and ok.call(dr):
 				if ai_spot(id, dr, hq) != null: nxt = dr
 				else:
 					# no live field inside Signal: walk a Mast out toward the nearest one
@@ -3294,7 +3649,14 @@ func ai_think(tm: Dictionary) -> void:
 					need[t] = need.get(t, 0) + 1
 					if count(id, t) < need[t]: nxt = t; break
 			if nxt != "" and ok.call(nxt): q.cur = nxt
-	if not M or M.aiProd:
+	# Vanguard: with no pump left that still has a field, nothing is ordered until the next drill or rig is paid for
+	# (factories that spend every coin left it stranded with no income for the rest of the game)
+	var broke := false
+	if D.BLD.has(tr_t(id, "refinery")) and D.BLD[tr_t(id, "refinery")].pump > 0 and q.cur != "" and D.BLD[q.cur].pump + (D.BLD[q.cur].signal if ai_aim.has(id) else 0.0) > 0:
+		broke = true
+		for b in ents:
+			if b.alive and b.kind == "b" and b.team == id and _pump_lasts(b): broke = false; break
+	if (not M or M.aiProd) and not broke:
 		var harvs := count(id, "harv"); var refs := count(id, "refinery")
 		var hv := tr_t(id, "harv")
 		var vq: Dictionary = tm.prod.veh; var iq: Dictionary = tm.prod.inf; var aq: Dictionary = tm.prod.air
@@ -3457,6 +3819,13 @@ func _ai_goal(id: int, hq: Ent):
 		if dd < bd: bd = dd; best = e
 	return Vector2i(int(best.x / T), int(best.y / T)) if best != null else null
 
+## How many live Deep Drills (or Offshore Rigs) the Vanguard AI keeps pumping: two at the start, a third after
+## 2:30, a fourth after 5:30 (one more on Hard). A drill is paid for as it is put up, so the AI no longer waits to hoard
+## 1200 aurite first: it never did while its factories spent every coin, so it stayed on two drills all game
+## (Vanguard balance pass).
+func _ai_drills() -> int:
+	return 2 + (1 if time >= 150 else 0) + (1 if time >= 330 else 0) + (1 if diff == "hard" else 0)
+
 ## A drill or rig with more than about a minute and a half of pumping left in its field: the AI plans the next one
 ## before this one runs dry, while there is still income to pay for it (naval and air phase 8 balance).
 func _pump_lasts(b: Ent) -> bool:
@@ -3489,14 +3858,14 @@ func ai_sea_build(id: int, F: Dictionary, hq: Ent, ok: Callable) -> String:
 		if D.BLD[yard].sea and D.BLD.has(pw) and D.BLD[pw].signal > 0 and not ai_aim.has(id) and count(id, pw) < 10 and ok.call(pw):
 			ai_aim[id] = shore; return pw
 	var rs: String = F.get("ai_reef_b", "")
-	var live := 0   # pumps with a field left: with its land running dry, the Vanguard looks to the reefs harder
+	var live := 0   # pumps with a field left: short of its drill count on land, the Vanguard makes it up with rigs on the reefs
 	for b in ents:
 		if b.alive and b.kind == "b" and b.team == id and _pump_lasts(b): live += 1
-	if rs != "" and S.reefs > 0 and count(id, rs) < (2 if hard else 1) + (1 if live < 2 and D.BLD[rs].pump > 0 else 0) and ok.call(rs) and (live < 2 or tm.credits >= D.BLD[rs].cost):
+	if rs != "" and S.reefs > 0 and count(id, rs) < (2 if hard else 1) + (maxi(0, _ai_drills() - live) if D.BLD[rs].pump > 0 else 0) and ok.call(rs) and (live < _ai_drills() or tm.credits >= D.BLD[rs].cost):
 		if ai_spot(id, rs, hq) != null: return rs
 		# a rig needs Signal over its reef too: walk a Mast out toward the nearest one
-		var pw := tr_t(id, "power"); var rf = reef_near(hq)
-		if rf != null and D.BLD.has(pw) and D.BLD[pw].signal > 0 and not ai_aim.has(id) and count(id, pw) < 10 and ok.call(pw):
+		var pw := tr_t(id, "power"); var rf = _rig_reef(id, hq)
+		if rf != null and D.BLD.has(pw) and D.BLD[pw].signal > 0 and not ai_aim.has(id) and count(id, pw) < 14 and ok.call(pw):
 			ai_aim[id] = rf; return pw
 	return ""
 
@@ -3548,7 +3917,8 @@ func ai_sea_think(tm: Dictionary, hq: Ent, first: float) -> void:
 		if near:
 			tm.air_seen = time
 			if air_in == null or Vector2(e.x - hq.x, e.y - hq.y).length() < Vector2(air_in.x - hq.x, air_in.y - hq.y).length(): air_in = e
-	var idle := func(e): return e.order == "none" and e.target == null and e.board == null
+	# a jet on its way home or filling its bay is not free for a new raid
+	var idle := func(e): return e.order == "none" and e.target == null and e.board == null and e.park != 1 and e.resume == null
 	var ftr := mine.filter(func(e): return e.d.aaOnly and idle.call(e))
 	if air_in != null and Vector2(air_in.x - hq.x, air_in.y - hq.y).length() < 18 * T and ftr.size():
 		attack_order(ftr, air_in); ftr = []
@@ -3726,6 +4096,37 @@ func ai_ore(id: int, hq: Ent):
 	var land := _land_from(clampi(hq.tx, 0, MW - 1), clampi(hq.ty + hq.h, 0, MH - 1))
 	for i in MW * MH:
 		if ore[i] <= 0 or wet(i) or land[i] == 0 or field_dead(i): continue
+		var x: int = i % MW; var y: int = i / MW
+		var dd := Vector2(x - hq.tx, y - hq.ty).length()
+		if dd >= bd: continue
+		var taken := false
+		for b in ents:
+			if b.alive and b.kind == "b" and b.team == id and b.d.pump > 0 and Vector2(b.x / T - x, b.y / T - y).length() < 5.5: taken = true; break
+		if not taken: bd = dd; best = Vector2i(x, y)
+	return best
+
+## The reef tile a Vanguard rig should go for: live, not already under one of its pumps, and at most a Mast's reach
+## (6 tiles of water) off the shore of its own land, nearest its HQ first; null when there is none. The nearest reef of
+## all was often out of reach or already drilled, and the AI walked Mast after Mast toward it (Vanguard balance pass).
+func _rig_reef(id: int, hq: Ent):
+	var land := _land_from(clampi(hq.tx, 0, MW - 1), clampi(hq.ty + hq.h, 0, MH - 1))
+	var dist := PackedByteArray(); dist.resize(MW * MH); dist.fill(255)
+	var st: Array = []
+	for i in MW * MH:
+		if land[i]: dist[i] = 0; st.append(i)
+	var k := 0
+	while k < st.size():
+		var i: int = st[k]; k += 1
+		if dist[i] >= 6: continue
+		var cx := i % MW; var cy := i / MW
+		for dv in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var nx: int = cx + dv.x; var ny: int = cy + dv.y
+			if nx < 0 or ny < 0 or nx >= MW or ny >= MH: continue
+			var j := ny * MW + nx
+			if dist[j] == 255 and wet(j): dist[j] = dist[i] + 1; st.append(j)
+	var best = null; var bd := 1e9
+	for i in MW * MH:
+		if dist[i] == 0 or dist[i] == 255 or ore[i] <= 0 or terr[i] != D.WATER or field_dead(i): continue
 		var x: int = i % MW; var y: int = i / MW
 		var dd := Vector2(x - hq.tx, y - hq.ty).length()
 		if dd >= bd: continue
@@ -4562,7 +4963,9 @@ func step(dt: float) -> void:
 	for e in ents:
 		if not e.alive: continue
 		if lock[t_idx(e)] or e.wake == 0: continue   # asleep: in a region that has not opened yet, or a post not woken
-		if e.kind == "u": upd_unit(e, dt)
+		if e.kind == "u":
+			upd_unit(e, dt)
+			if e.d.air: upd_alt(e, dt)
 		else: upd_bld(e, dt)
 	separate(); upd_proj(dt); upd_parts(dt); upd_fields(dt); upd_auras(dt); upd_field_life(dt); upd_wrecks(dt)
 	if delayed.size():

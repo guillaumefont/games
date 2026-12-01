@@ -49,8 +49,8 @@ Copy it to the phone and open it (allow "install unknown apps"). It installs nex
 
 ## Controls
 - **Touch**: drag moves the map, pinch to zoom (past a 12% dead zone). **Radar**: pinch far out and the whole map shows
-  as icons, each squad a numbered badge: tap badges to select several squads, tap a target, drag a badge to send that
-  squad alone, one finger boxes, double-tap (or pinch in) to dive back down. It replaces the old minimap and MAP button. Tap a unit to select it, then tap ground to move
+  as icons, each squad a numbered badge. The controls are the map's: drag to move the map, tap a badge (or an icon)
+  to pick, swipe across badges and icons to pick several, tap a target; pinch in to come back down. It replaces the old minimap and MAP button. Tap a unit to select it, then tap ground to move
   or an enemy to attack; tap another own unit to switch to it. **Hold, then drag** box-selects; with units selected,
   a hold that starts on open ground sets formation facing instead, one that starts on your own unit still boxes.
   Hold and let go deselects. `main.gd PAN_FINGERS = 2` switches to two-finger panning with a plain one-finger box

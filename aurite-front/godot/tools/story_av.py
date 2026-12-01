@@ -77,7 +77,7 @@ PORTRAITS = {
 
 SEG = re.compile(r"^\*\*(?P<label>[^*]+)\*\*\s*(?:\((?P<meta>.*)\))?\s*$")
 EP = re.compile(r"^###\s+(?P<id>[IV]+-\d+)\s+·\s+(?P<title>.+)$")
-LINE = re.compile(r"^-\s+(?P<who>[A-Z][A-Z ]*?):\s+(?P<say>.+)$")
+LINE = re.compile(r"^-\s+(?P<who>[A-Z][A-Z ]*?)(?:\s+\((?P<tag>sign-off)\))?:\s+(?P<say>.+)$")
 KINDS = {"news": "news", "overheard": "news", "briefing": "brief", "the cantor": "brief", "play": "play",
          "twist": "twist", "after": "after", "ending": "ending", "warning": "note", "scenes": "scenes"}
 
@@ -120,9 +120,13 @@ def parse():
             if seg is None or not l.startswith("- "): continue
             m = LINE.match(l)
             if m and seg["kind"] != "scenes":
-                i = sum(len(s["lines"]) for s in ep["segs"]) + 1
-                seg["lines"].append({"who": m["who"].strip(), "say": m["say"].strip(),
-                                     "key": "%s_%02d" % (ep["id"].replace("-", "_").lower(), i)})
+                # keys count the lines in order; a news sign-off ("- ROE (sign-off): ...") has its own key, so adding
+                # one never moves the keys after it (missions speak lines by key)
+                i = sum(1 for s in ep["segs"] for x in s["lines"] if not x.get("end")) + 1
+                pre = ep["id"].replace("-", "_").lower()
+                ln = {"who": m["who"].strip(), "say": m["say"].strip(), "key": "%s_%02d" % (pre, i)}
+                if m["tag"]: ln["key"] = pre + "_end"; ln["end"] = True
+                seg["lines"].append(ln)
             else:
                 seg["notes"].append(l[2:].strip())
     for c in camps:

@@ -8,7 +8,8 @@ extends RefCounted
 ##   square vehicle, triangle air, diamond harvester), enemies only where the fog lets the player see them;
 ## - each squad as a ring and a numbered badge (size, health, "!" under fire), with a line to where it is heading;
 ## - red rings where the player's units or buildings are being hit, and the last "under attack" alert.
-## main.gd asks `badge_at` on taps and drags: a badge tap adds or drops that squad, dragging one sends it.
+## main.gd asks `badge_at` on taps and swipes: a badge works like that squad's units (a tap picks the squad, a swipe
+## over it adds it), so the radar is controlled exactly like the map.
 
 const Squads := preload("res://scripts/squads.gd")
 const T := 32
@@ -17,8 +18,6 @@ const ICON := 3.6        # half size of a unit icon, UI units
 const BADGE := Vector2(36, 19)
 
 var badges: Array = []   # [{n, rect, c (ring centre), r (ring radius)}], filled by draw for taps
-var drag_n := 0          # squad whose badge is being dragged, and where the finger is
-var drag_p := Vector2()
 
 static func team_col(team: int) -> Color:
 	return D.MINI_COL[team] if team < D.MINI_COL.size() else Color("c9c3b0")
@@ -106,20 +105,10 @@ func draw(c: Control, m, k: float) -> void:
 		var f := fmod(S.time - S.ping.t, 1.0)
 		var q: Vector3 = V.w2s(S.ping.x, S.ping.y, S.h_at(S.ping.x, S.ping.y))
 		if q.z > 0: c.draw_arc(Vector2(q.x, q.y), 8 + f * 30, 0, TAU, 32, Color(1, .35, .32, (1 - f) * a), 2.0, true)
-	# a badge being dragged: a line from it to the finger, and the badge there
-	if drag_n > 0:
-		for b in badges:
-			if b.n != drag_n: continue
-			var from: Vector2 = (b.rect as Rect2).get_center()
-			c.draw_dashed_line(from, drag_p, Color("f3c74b"), 2.0, 6.0)
-			c.draw_arc(drag_p, 10, 0, TAU, 24, Color("f3c74b"), 2.0, true)
-			var g := Rect2(drag_p + Vector2(-BADGE.x / 2, -BADGE.y - 16), BADGE)
-			c.draw_rect(g, Color(0.08, 0.09, 0.07, 0.85)); c.draw_rect(g, Color("f3c74b"), false, 1.5)
-			c.draw_string(U.f_disp7, g.position + Vector2(6, 15), str(drag_n), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("f3c74b"))
 
 ## Where a unit's icon goes: on the ground under it (air units a little higher, so they float over their shadow).
 func _spos(S, V, e) -> Vector3:
-	return V.w2s(e.x, e.y, S.h_at(e.x, e.y) + (D.ALT if e.d.air else 0.0))
+	return V.w2s(e.x, e.y, S.h_at(e.x, e.y) + S.lift(e))
 
 func _grid(c: Control, V, a: float) -> void:
 	var lc := Color(0.5, 0.89, 0.77, 0.11 * a)

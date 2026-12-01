@@ -1,0 +1,270 @@
+extends SceneTree
+## The four apparatus played by a bot (every first and last level, Moyen and Très difficile),
+## what happens when nothing is done, scores, medals, unlocks and saves.
+##   godot --headless --path . --script tests/game_test.gd
+
+const DT := 1.0 / 120.0
+const SAVE := "user://test_save.json"
+
+var fails := 0
+
+
+func check(cond: bool, what: String) -> void:
+	if cond:
+		print("  ok   ", what)
+	else:
+		print("  FAIL ", what)
+		fails += 1
+
+
+## Plays a routine perfectly: each gesture right on time.
+func play_well(ev: GymEvent) -> void:
+	var guard := 0
+	while not (ev.is_done() and ev.result_in <= 0.0) and guard < 120 * 120:
+		guard += 1
+		var cd := ev.current()
+		if ev is VaultEvent:
+			var v := ev as VaultEvent
+			if v.phase in ["ready", "run"]:
+				v.tap(400.0)
+				if v.phase == "run" and absf(v.x - VaultEvent.BOARD_X) < 3.0:
+					v.gesture("U")
+			elif v.phase == "push":
+				v.gesture("U")
+			elif v.phase == "flight" and not cd.is_empty():
+				if cd.kind == "skill" and v.anim.is_empty():
+					v.gesture(cd.dir)
+				elif cd.kind == "land" and (1.0 - v.u) * v.flight_dur < 0.12 * v.tm():
+					v.gesture("D")
+		elif ev is BarsEvent:
+			var b := ev as BarsEvent
+			if b.phase == "swing" and not cd.is_empty() and Rules.ang_diff(b.theta, float(cd.zone_a)) < 0.05:
+				b.gesture(cd.dir)
+		elif ev is FloorEvent:
+			if not cd.is_empty() and absf((ev as FloorEvent).clock - cd.time) < 0.006:
+				ev.gesture(cd.dir)
+		elif ev is BeamEvent:
+			if not cd.is_empty() and absf((ev as BeamEvent).s - cd.s) < 2.0:
+				ev.gesture(cd.dir)
+		ev.update(DT)
+
+
+## Lets the routine run with no input at all.
+func play_idle(ev: GymEvent) -> void:
+	var guard := 0
+	while not (ev.is_done() and ev.result_in <= 0.0) and guard < 120 * 120:
+		guard += 1
+		if ev is VaultEvent and (ev as VaultEvent).phase == "ready":
+			ev.tap(400.0)
+		ev.update(DT)
+
+
+var _window_seen := false
+
+
+func check_once_window(ev: GymEvent) -> void:
+	_window_seen = _window_seen or ev.in_window()
+
+
+func _init() -> void:
+	print("data")
+	for app: String in ["vault", "bars", "floor", "beam"]:
+		var n := Rules.levels_of(app).size()
+		check(n == 10, "%s has 10 levels" % app)
+		check(is_equal_approx(Rules.max_d(app, n - 1), 10.0), "%s: the last level is worth a difficulty of 10" % app)
+		var grows := true
+		for i in range(1, n):
+			grows = grows and Rules.max_d(app, i) >= Rules.max_d(app, 0)
+		check(grows, "%s: no level is easier than the first" % app)
+
+	print("perfect routines")
+	for app: String in ["vault", "bars", "floor", "beam"]:
+		for diff: int in [1, 3]:
+			for lv: int in [0, 9]:
+				var ev := Game.make_event(app, lv, diff)
+				play_well(ev)
+				var tag := "%s level %d, %s" % [app, lv + 1, Rules.DIFFS[diff].name]
+				check(ev.fail == "" and not ev.fell, tag + ": no fall")
+				check(is_equal_approx(ev.d_score, ev.best_d), tag + ": every figure counted (D %.1f)" % ev.d_score)
+				check(is_equal_approx(ev.e_score, 10.0), tag + ": no deduction (E %.2f %s)" % [ev.e_score, ", ".join(ev.notes)])
+				check(Rules.medal(ev.total(), ev.best_d + 10.0) == "or", tag + ": gold")
+
+	print("doing nothing")
+	var v := Game.make_event("vault", 0, 1)
+	play_idle(v)
+	check(v.fail != "", "vault: no take-off is a failed try")
+	var b := Game.make_event("bars", 0, 1) as BarsEvent
+	play_idle(b)
+	check(b.fell and b.misses == BarsEvent.MAX_MISSES, "bars: %d late passes and she falls" % BarsEvent.MAX_MISSES)
+	check(b.pose().type == "ragdoll", "bars: the fall is a ragdoll")
+	var f := Game.make_event("floor", 0, 1)
+	play_idle(f)
+	check(f.d_score == 1.2 and f.e_score < 10.0, "floor: missed cards give nothing and cost points")
+	var bm := Game.make_event("beam", 0, 1)
+	play_idle(bm)
+	check(bm.d_score == 0.8 and bm.notes.size() == 2, "beam: forgotten figure and no dismount")
+
+	print("timing")
+	var early := Game.make_event("floor", 0, 1) as FloorEvent
+	while early.clock < early.cards[0].time - 0.4:
+		early.update(DT)
+	early.gesture(early.cards[0].dir)
+	check(early.e_score < 10.0 and not early.cards[0].done, "floor: a swipe well before the beat is off-rhythm")
+	var wrong := Game.make_event("beam", 0, 1) as BeamEvent
+	wrong.gesture("D")
+	check(wrong.e_score < 10.0 and wrong.idx == 0, "beam: a wrong gesture costs points and keeps the card")
+	var easy := Game.make_event("bars", 0, 0) as BarsEvent
+	var hard := Game.make_event("bars", 0, 3) as BarsEvent
+	check(easy.zone_tol() > hard.zone_tol() and easy.omega < hard.omega, "difficulty: Facile is slower with a wider window")
+	var slow := Game.make_event("beam", 9, 1) as BeamEvent
+	var fast := Game.make_event("beam", 0, 1) as BeamEvent
+	check(slow.speed < fast.speed, "levels with more figures go a little slower")
+
+	var synced := Game.make_event("floor", 0, 1) as FloorEvent
+	synced.music_clock = 50.0
+	synced.update(DT)
+	check(synced.clock < 0.1, "floor: a music clock that is way off is ignored")
+	synced.music_clock = synced.clock + 0.1
+	synced.update(DT)
+	check(synced.clock > DT * 2.0 and synced.clock < synced.music_clock, "floor: the routine eases toward the music's clock")
+
+	print("unlocking the next level")
+	check(is_equal_approx(Rules.target("vault", 0), 11.2), "vault level 1 asks for 11,2 (85 % of 13,2)")
+	check(is_equal_approx(Rules.target("beam", 8), snappedf(0.85 * (Rules.max_d("beam", 8) + 10.0), 0.1)), "the target follows the level's difficulty")
+	check(Rules.unlocks("vault", 0, 11.2, false), "reaching the target opens the next level")
+	check(not Rules.unlocks("vault", 0, 11.1, false), "just below it does not")
+	check(not Rules.unlocks("vault", 0, 13.2, true), "a failed try never opens it")
+	check(not Rules.unlocks("vault", 9, 20.0, false), "nothing to open after the last level")
+	var ok := Game.make_event("beam", 0, 1)
+	play_well(ok)
+	check(Rules.unlocks("beam", 0, ok.total(), ok.fail != ""), "a clean routine reaches the target")
+	var weak := Game.make_event("beam", 0, 1)
+	play_idle(weak)
+	check(not Rules.unlocks("beam", 0, weak.total(), weak.fail != ""), "doing nothing does not")
+
+	print("beam: there and back")
+	var tb := Game.make_event("beam", 9, 1) as BeamEvent
+	var dirs := {}
+	var turns := 0
+	var guard := 0
+	while not tb.is_done() and guard < 120 * 120:
+		guard += 1
+		dirs[tb.dir_at(tb.s)] = true
+		if not tb.anim.is_empty() and tb.anim.type in ["turn", "pivot"] and tb.anim.t == 0.0:
+			turns += 1
+		var c2 := tb.current()
+		if not c2.is_empty() and absf(tb.s - c2.s) < 2.0:
+			tb.gesture(c2.dir)
+		tb.update(DT)
+	check(dirs.has(1) and dirs.has(-1), "she walks both ways along the beam")
+	check(turns == tb.passes - 1, "and turns round at each end (%d turns)" % turns)
+	var spots_ok := true
+	for c3: Dictionary in tb.cards:
+		for k in range(1, tb.passes):
+			if c3.key not in ["sortie", "demitour"] and absf(c3.s - k * tb.pass_len()) < BeamEvent.MARGIN - 0.1:
+				spots_ok = false
+	check(spots_ok, "no figure is placed in a turn")
+	check(is_equal_approx(tb.cards[-1].at, BeamEvent.END), "the dismount is at the end over the mat")
+
+	print("beam: one pass for short routines, a drawn half-turn for long ones")
+	var short := Game.make_event("beam", 0, 1) as BeamEvent
+	check(short.passes == 1, "level 1 is a single pass")
+	check(short.cards[0].s / short.speed < 1.0, "and the first figure comes within a second (%.1f s)" % (short.cards[0].s / short.speed))
+	var five := Game.make_event("beam", 4, 1) as BeamEvent
+	check(five.passes == 1, "three figures still fit in one pass")
+	var long_ := Game.make_event("beam", 9, 1) as BeamEvent
+	var halfturns := 0
+	for c4: Dictionary in long_.cards:
+		if c4.key == "demitour":
+			halfturns += 1
+	check(long_.passes == 3 and halfturns == 2, "a long routine goes there and back, with a half-turn card at each end")
+	check(is_equal_approx(long_.best_d, Rules.max_d("beam", 9)), "the half-turn adds no difficulty")
+	var lazy := Game.make_event("beam", 9, 1) as BeamEvent
+	var waited := false
+	guard = 0
+	while lazy.idx < lazy.cards.size() and lazy.current().key != "demitour" and guard < 120 * 60:
+		guard += 1
+		var c5 := lazy.current()
+		if absf(lazy.s - c5.s) < 2.0:
+			lazy.gesture(c5.dir)
+		lazy.update(DT)
+	var hold := lazy.cards[lazy.idx]
+	guard = 0
+	while not hold.done and guard < 120 * 10:
+		guard += 1
+		waited = waited or lazy.waiting >= 0.0
+		check_once_window(lazy)
+		lazy.update(DT)
+	check(waited and hold.missed and lazy.notes[-1].begins_with("Demi-tour"), "no U at the end: she waits, then turns by herself (−0,1)")
+	check(_window_seen, "and the half-turn is due (slow motion) while she waits")
+
+	print("bars: gestures come quickly")
+	var fast_b := Game.make_event("bars", 1, 1) as BarsEvent      # tour, tour, sortie
+	var a0 := fast_b.theta
+	guard = 0
+	while fast_b.idx < 2 and guard < 120 * 20:
+		guard += 1
+		var c6 := fast_b.current()
+		if fast_b.phase == "swing" and Rules.ang_diff(fast_b.theta, float(c6.zone_a)) < 0.05:
+			fast_b.gesture(c6.dir)
+		fast_b.update(DT)
+	check(fast_b.theta - a0 < TAU, "two moves in less than one turn (%.0f°)" % rad_to_deg(fast_b.theta - a0))
+
+	print("drawing a shape takes time")
+	var sb2 := Game.make_event("bars", 9, 1) as BarsEvent       # starts with a loop (Soleil)
+	check(sb2.current().dir == "shape_o", "bars level 10 starts with a loop")
+	sb2.theta = float(sb2.current().zone_a)
+	sb2.stroke_begin()
+	sb2.theta += 1.5
+	sb2.gesture("shape_o")
+	check(sb2.idx == 1 and sb2.e_score == 10.0, "bars: a loop started in the arc counts even if it ends after")
+	var late := Game.make_event("bars", 9, 1) as BarsEvent
+	late.theta = float(late.current().zone_a) + 1.5
+	late.stroke_begin()
+	late.gesture("shape_o")
+	check(late.idx == 0 and late.e_score < 10.0, "but one started outside is not on time")
+	var fl := Game.make_event("floor", 9, 1) as FloorEvent
+	var ci := 0
+	while fl.cards[ci].dir != "shape_o":
+		ci += 1
+	for k2 in ci:
+		fl.cards[k2].done = true
+	fl.idx = ci
+	fl.clock = fl.cards[ci].time
+	fl.stroke_begin()
+	fl.clock += 0.5
+	fl.update(DT)
+	fl.gesture("shape_o")
+	check(fl.cards[ci].done and not fl.cards[ci].missed and is_equal_approx(fl.e_score, 10.0), "floor: a loop started on the beat is on the beat")
+
+	print("slow motion")
+	var sv := Game.make_event("vault", 0, 1) as VaultEvent
+	sv.tap(400.0)
+	check(not sv.in_window(), "vault: no slow motion during the run-up")
+	sv.x = VaultEvent.BOARD_X
+	check(sv.in_window(), "vault: slow motion on the springboard")
+	var sbars := Game.make_event("bars", 0, 1) as BarsEvent
+	sbars.theta = float(sbars.current().zone_a)
+	check(sbars.in_window(), "bars: slow motion in the green arc")
+	check(not Game.make_event("floor", 0, 1).in_window(), "floor: no slow motion (it follows the music)")
+	check(Rules.DIFFS[0].slowmo < Rules.DIFFS[3].slowmo, "more slow motion in Facile than in Très difficile")
+
+	print("saves")
+	for p: String in [SAVE, SAVE + ".tmp", SAVE + ".bak"]:
+		DirAccess.remove_absolute(p)
+	check(Rules.load_game(SAVE) == Rules.fresh(), "no save is a fresh start")
+	var s := Rules.fresh()
+	s.unlocked.beam = 4
+	s.best.beam = [19.5, 18.0]
+	s.diff = 3
+	check(Rules.save_game(s, SAVE), "save works")
+	check(Rules.save_game(s, SAVE), "saving again keeps the previous one as a backup")
+	var back := Rules.load_game(SAVE)
+	check(back.unlocked.beam == 4 and back.diff == 3 and back.best.beam.size() == 2, "and loads back")
+	var fw := FileAccess.open(SAVE, FileAccess.WRITE)
+	fw.store_string("{\"diff\": 2, \"unl")
+	fw.close()
+	check(Rules.load_game(SAVE).diff == 3, "a half-written save falls back to the backup")
+
+	print("fails: ", fails)
+	quit(1 if fails > 0 else 0)

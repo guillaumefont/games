@@ -278,6 +278,8 @@ func _ready():
 		print("ONLY ", iron_tests(s, h)); get_tree().quit(0); return
 	if OS.get_environment("AF_ONLY") == "script":
 		print("ONLY ", script_tests(s, h)); get_tree().quit(0); return
+	if OS.get_environment("AF_ONLY") == "flight":
+		print("ONLY ", flight_tests(s, h)); get_tree().quit(0); return
 	if OS.get_environment("AF_ONLY") == "naval":
 		print("ONLY ", naval_tests(s, h)); get_tree().quit(0); return
 	if OS.get_environment("AF_ONLY") == "maps":
@@ -365,6 +367,7 @@ func _ready():
 	if not map_tests(s, h): get_tree().quit(1); return
 	if not skirmish_height_tests(s): get_tree().quit(1); return
 	if not naval_tests(s, h): get_tree().quit(1); return
+	if not flight_tests(s, h): get_tree().quit(1); return
 	if not script_tests(s, h): get_tree().quit(1); return
 	if not story_tests(s, h): get_tree().quit(1); return
 	if not rules_tests(s, h): get_tree().quit(1); return
@@ -1356,6 +1359,14 @@ func _vofail(msg: String) -> bool:
 	return false
 
 func voice_tests(s, h) -> bool:
+	# music: each faction and the menu has themes, every theme has its calm layer (and a battle one, but the menu)
+	for C in D.CAMPAIGNS:
+		if not GameAudio.MUSIC.has(C.fac): return _vofail("no music for campaign " + C.id)
+	for g in GameAudio.MUSIC:
+		if GameAudio.MUSIC[g].is_empty(): return _vofail("no themes in " + g)
+		for nm in GameAudio.MUSIC[g]:
+			if not ResourceLoader.exists("res://music/%s_calm.ogg" % nm): return _vofail("missing music " + nm)
+			if g != "menu" and not ResourceLoader.exists("res://music/%s_combat.ogg" % nm): return _vofail("missing battle layer " + nm)
 	var A = preload("res://scripts/voice.gd").new()
 	# every event has a clip for each faction that has a line for it, and every clip has an event
 	for fac in ["vanguard", "ashen", "choir"]:
@@ -2212,14 +2223,21 @@ func story_tests(s, h) -> bool:
 			return _tfail("no portrait for " + w)
 	var looks := BC.reel_of("I-1", ["news", "brief"]).map(func(l): return l.look)
 	if looks[0] != "meridian" or looks[-1] != "dace": return _tfail("I-1 looks " + str(looks))
-	if BC.reel_of("II-1", ["news"]).map(func(l): return l.look) != ["meridian", "meridian", "wire", "wire"]: return _tfail("II-1 news does not switch to the Valley Wire")
+	if BC.reel_of("II-1", ["news"]).map(func(l): return l.look) != ["meridian", "meridian", "wire", "wire", "wire"]: return _tfail("II-1 news does not switch to the Valley Wire")
 	if BC.reel_of("III-1", ["news", "brief"]).any(func(l): return not (l.look in ["overheard", "cantor"])): return _tfail("III-1 looks")
 	# 3D story scenes: every news and briefing line has a set and its own speaker's figure, and both build
 	var S3 := preload("res://scripts/story3d.gd")
 	var sets := {}; var people := {}
 	for c in SD.SCRIPT.camps:
 		for e in c.eps:
-			for l in BC.reel_of(e.id, ["news", "brief"]):
+			var rl := BC.reel_of(e.id, ["news", "brief"])
+			# the news signs off, then one card, then the briefing: never mixed
+			var cards := rl.filter(func(x): return x.get("card", false))
+			var ci := rl.find(cards[0]) if cards.size() == 1 else -1
+			if ci < 1 or not rl[ci - 1].get("end", false) or rl.slice(0, ci).any(func(x): return x.seg != "news") or rl.slice(ci + 1).any(func(x): return x.seg != "brief"):
+				return _tfail("%s: news, sign-off, card, then briefing" % e.id)
+			for l in rl:
+				if l.get("card", false): continue
 				if not S3.LOOKS.has(S3.person_id(l.who)) or S3.person_id(l.who) != l.who.to_lower(): return _tfail("no 3D figure for %s in %s" % [l.who, e.id])
 				sets[S3.set_for(l.look, l.who)] = true; people[l.who.to_lower()] = true
 	for k in sets:
@@ -2629,4 +2647,169 @@ func iron_terrain_tests(s) -> bool:
 	if s.ents.filter(func(e): return e.alive and e.team == 1 and e.tag == "river" and s.wet(s.t_idx(e))).size() != 2: return _tfail("I-8: the river fleet is missing")
 	if not s.sea_ai(s.mission): return _tfail("I-8: the enemy does not play the sea")
 	print("iron terrain tests ok")
+	return true
+
+# ---------------- flight (Guillaume 2026-11-30: aircraft do not jump at cliffs, planes do not hover) ----------------
+func _ftfail(msg: String) -> bool:
+	print("FLIGHT TEST FAILED: ", msg); return false
+
+## A low cliff edge on a skirmish map: a tile on the low ground with high ground 4 tiles east of it.
+func _cliff_spot(s) -> Vector2i:
+	for y in range(8, Sim.MH - 8):
+		for x in range(8, Sim.MW - 12):
+			if s.elev[y * Sim.MW + x] < 0.5 and s.elev[y * Sim.MW + x + 4] > 1.5 and s.lock[y * Sim.MW + x] == 0: return Vector2i(x, y)
+	return Vector2i(-1, -1)
+
+func flight_tests(s, h) -> bool:
+	s.new_game("normal", {"fac": "vanguard", "seed": 1, "map": "crossing"})
+	if s.air_top < 3.4 or s.air_top > 12.0: return _ftfail("high band at %.2f" % s.air_top)
+	var c: Vector2i = _cliff_spot(s)
+	if c.x < 0: return _ftfail("no cliff on the crossing map")
+	# hover craft cross the cliff both ways: the height never moves faster than the climb or sink rate, never touches the
+	# ground, and settles at the low band over the new ground
+	for type in ["gyro", "hornets", "skyhawk"]:
+		for dir in [1, -1]:
+			var x0: int = c.x - 3 if dir == 1 else c.x + 8; var x1: int = c.x + 8 if dir == 1 else c.x - 3
+			var u = s.spawn_unit(0, type, x0 * D.T + 16, c.y * D.T + 16)
+			for i in 10: s.step(0.05)
+			s.set_path(u, x1, c.y); u.order = "move"
+			var last: float = u.alt; var worst := 0.0; var low := 99.0
+			for i in 200:
+				s.step(0.05)
+				worst = maxf(worst, abs(u.alt - last) / 0.05); last = u.alt
+				low = minf(low, u.alt - s.air_floor(u.x, u.y))
+			var settle: float = u.alt - s.air_floor(u.x, u.y)
+			print("  ", type, " over the cliff (", dir, "): fastest change %.2f/s, lowest %.2f over the ground, ends %.2f over it" % [worst, low, settle])
+			if worst > D.AIR.climb + 0.01: return _ftfail(type + " jumped: %.2f per second" % worst)
+			if low < 0.5: return _ftfail(type + " touched the ground: %.2f" % low)
+			if abs(u.alt - s.air_goal(u)) > 0.05 or settle < D.ALT - 0.05: return _ftfail(type + " did not settle at the low band: %.2f" % settle)
+			s.kill(u)
+	# a jet and an airship fly level in the high band, whatever the ground below
+	for type in ["lance", "zeppelin"]:
+		var u = s.spawn_unit(0, type, (c.x - 3) * D.T + 16, c.y * D.T + 16)
+		for i in 80: s.step(0.05)
+		if abs(u.alt - s.air_top) > 0.01: return _ftfail(type + " not in the high band: %.2f" % u.alt)
+		s.set_path(u, c.x + 8, c.y); u.order = "move"
+		for i in 100:
+			s.step(0.05)
+			if abs(u.alt - s.air_top) > 0.01: return _ftfail(type + " left the high band over the cliff")
+		s.kill(u)
+	# shots leave an aircraft from where it is drawn
+	var g = s.spawn_unit(0, "gyro", c.x * D.T + 16, c.y * D.T + 16)
+	for i in 40: s.step(0.05)
+	if abs(s.h_at(g.x, g.y) + s.muzzle_h(g) - g.alt) > 0.01: return _ftfail("the muzzle is not at the aircraft")
+	s.kill(g)
+	if not _jet_tests(s): return false
+	if not _pad_tests(s): return false
+	print("flight tests ok")
+	return true
+
+## Phase 2: planes never hover. A jet sent somewhere circles there, a fighter makes passes at its target and fires
+## only with its nose on it, a strike bomber comes round until its target is gone.
+func _jet_tests(s) -> bool:
+	var cx := 32; var cy := 30
+	for e in s.ents.duplicate():
+		if e.alive and e.kind == "u" and e.team == 1: s.kill(e)
+	for type in ["lance", "talon", "shrike"]:
+		var u = s.spawn_unit(0, type, 20 * D.T + 16, cy * D.T + 16)
+		s.set_path(u, cx, cy); u.order = "move"
+		var slow := 99.0; var far := 0.0; var lx: float = u.x; var ly: float = u.y
+		for i in 400:
+			s.step(0.05)
+			slow = minf(slow, Vector2(u.x - lx, u.y - ly).length() / 0.05 / D.T); lx = u.x; ly = u.y
+			if i > 200: far = maxf(far, Vector2(u.x - (cx * D.T + 16), u.y - (cy * D.T + 16)).length() / D.T)
+		print("  ", type, ": slowest %.2f tiles/s, circles within %.2f tiles of the spot" % [slow, far])
+		if slow < u.d.spd * D.AIR.orbit_spd * 0.5: return _ftfail(type + " stopped in the air (%.2f tiles/s)" % slow)
+		if far > D.AIR.orbit * 2.2 or far < D.AIR.orbit * 0.4: return _ftfail(type + " does not circle the spot (%.2f)" % far)
+		s.kill(u)
+	# a fighter on hover craft: several passes, every shot fired with the nose on the target
+	var f = s.spawn_unit(0, "lance", 18 * D.T + 16, cy * D.T + 16)
+	var prey = s.spawn_unit(1, "hornets", cx * D.T + 16, cy * D.T + 16)
+	prey.hp = 1e6; prey.max_hp = 1e6; prey.nofire = true
+	s.attack_order([f], prey)
+	var passes := 0; var was_run := 0; var shots := 0; var bad := 0
+	for i in 600:
+		var cd0: float = f.cd
+		s.step(0.05)
+		if f.run == 1 and was_run == 0: passes += 1
+		was_run = f.run
+		if f.cd > cd0 + 0.01:
+			shots += 1
+			if Sim.ang_diff(f.ang, atan2(prey.y - f.y, prey.x - f.x)) > D.AIR.aim + 0.1: bad += 1
+	print("  lance on a drone: %d passes, %d shots, %d off the nose" % [passes, shots, bad])
+	if passes < 3 or shots < 3 or bad > 0: return _ftfail("the fighter does not fly passes")
+	s.kill(f); s.kill(prey)
+	# a strike bomber on a building: drops, flies on, comes round, until the building falls
+	var b = s.add_building(1, "power", cx, cy)
+	var tb = s.spawn_unit(0, "talon", 16 * D.T + 16, cy * D.T + 16)
+	s.attack_order([tb], b)
+	var hp0: float = b.hp; var t0: float = s.time
+	for i in 1200:
+		s.step(0.05)
+		if not b.alive: break
+	print("  talon on a power plant: %s after %.0f s" % ["down" if not b.alive else "%.0f%% left" % (100.0 * b.hp / hp0), s.time - t0])
+	if b.alive and b.hp > hp0 * 0.3: return _ftfail("the strike bomber did not bomb its target")
+	s.kill(tb)
+	return true
+
+## Phase 3: jets with nothing to do fly home and land on their pad; a parked fighter scrambles at enemy aircraft; a strike
+## bomber rearms after two passes and goes back by itself; a parked jet is a ground target.
+func _pad_tests(s) -> bool:
+	var cy := 30
+	for e in s.ents.duplicate():
+		if e.alive and e.kind == "u": s.kill(e)
+	var pad = s.add_building(0, "lz", 14, cy - 1)
+	var f = s.spawn_unit(0, "lance", 24 * D.T + 16, cy * D.T + 16)
+	s.set_path(f, 30, cy); f.order = "move"
+	var parked_at := -1.0
+	for i in 800:
+		s.step(0.05)
+		if f.park == 2: parked_at = s.time; break
+	if parked_at < 0: return _ftfail("the Lance never landed (park %d)" % f.park)
+	for i in 20: s.step(0.05)
+	print("  lance landed on its pad after %.0f s, %.2f over the deck, spot %d" % [parked_at, f.alt - s.h_at(f.x, f.y), f.spot])
+	if f.moving or Vector2(f.x - pad.x, f.y - pad.y).length() > D.T * 1.5: return _ftfail("the Lance is not parked on its pad")
+	if s.can_hit(D.UN.lance, f) or not s.can_hit(D.UN.tank, f): return _ftfail("a parked jet should be a ground target")
+	# scramble: an enemy drone comes near the pad
+	var foe = s.spawn_unit(1, "hornets", 21 * D.T + 16, cy * D.T + 16)
+	s.update_vision()
+	var up := false
+	for i in 200:
+		s.step(0.05)
+		if f.park == 0: up = true
+		if not foe.alive: break
+	print("  scramble: took off %s, drone %s" % [up, "down" if not foe.alive else "alive"])
+	if not up or foe.alive: return _ftfail("the parked Lance did not scramble at the drone")
+	var back := false
+	for i in 600:
+		s.step(0.05)
+		if f.park == 2: back = true; break
+	if not back: return _ftfail("the Lance did not land again after the scramble")
+	# a second jet takes another spot
+	var f2 = s.spawn_unit(0, "lance", 20 * D.T + 16, (cy + 4) * D.T + 16)
+	for i in 600:
+		s.step(0.05)
+		if f2.park == 2: break
+	if f2.park != 2 or f2.spot == f.spot: return _ftfail("the second Lance did not land on its own spot")
+	# the strike bomber: two passes, home, rearm, back to its target
+	var b = s.add_building(1, "power", 44, cy)
+	b.hp = 1e6; b.max_hp = 1e6
+	var tb = s.spawn_unit(0, "talon", 20 * D.T + 16, (cy + 2) * D.T + 16)
+	s.attack_order([tb], b)
+	var drops := 0; var landed := false; var cd0: float = tb.cd; var back_out := false
+	for i in 2400:
+		cd0 = tb.cd
+		s.step(0.05)
+		if tb.cd > cd0 + 0.5: drops += 1
+		if tb.park == 2: landed = true
+		if landed and tb.park == 0 and tb.target == b: back_out = true
+		if back_out and drops >= 3: break
+	print("  talon: %d drops, landed to rearm %s, went back %s" % [drops, landed, back_out])
+	if not landed or not back_out or drops < 3: return _ftfail("the Talon did not rearm and go back")
+	# the pad falls: everything on it takes to the air
+	s.kill(tb); s.kill(b)
+	s.kill(pad)
+	for i in 10: s.step(0.05)
+	if f.park != 0 or f2.park != 0: return _ftfail("jets stayed parked on a destroyed pad")
+	s.kill(f); s.kill(f2)
 	return true

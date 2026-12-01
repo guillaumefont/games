@@ -428,7 +428,7 @@ func _ent_pt(e: Ent) -> Vector2:
 	if e.kind == "b":
 		var p := V.w2s(e.x, e.y, S.h_at(e.x, e.y) + D.BH.get(e.type, 1.0) + 0.2)
 		return Vector2(p.x, p.y)
-	var q := V.w2s(e.x, e.y, S.h_at(e.x, e.y) + (D.ALT if e.d.air else 0.0) + D.UH.get(e.type, 0.5) * 0.7)
+	var q := V.w2s(e.x, e.y, S.h_at(e.x, e.y) + S.lift(e) + D.UH.get(e.type, 0.5) * 0.7)
 	return Vector2(q.x, q.y)
 
 func _ptr_of(p: Dictionary):
