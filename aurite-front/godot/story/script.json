@@ -1481,6 +1481,58 @@
    "title": "Campaign II: Embers of the Pact",
    "eps": [
     {
+     "id": "II-0",
+     "title": "Embers of the Pact",
+     "place": "Campaign II's opening · the Sable valley at dawn, then Hollin's Rise",
+     "segs": [
+      {
+       "kind": "reel",
+       "label": "Opening",
+       "meta": "spoken in the campaign's opening cutscene and the II-1 intro that follows it",
+       "lines": [
+        {
+         "who": "VEY",
+         "say": "They came at first light. Barges on the Sable.",
+         "key": "ii_0_r01"
+        },
+        {
+         "who": "VEY",
+         "say": "The foundry towns still sleep. No one has lit the fire.",
+         "key": "ii_0_r02"
+        },
+        {
+         "who": "VEY",
+         "say": "So we will. Cell, on me. Up Hollin's Rise.",
+         "key": "ii_0_r03"
+        },
+        {
+         "who": "VEY",
+         "say": "One fire on the Rise, and the whole valley wakes.",
+         "key": "ii_0_r04",
+         "hold": true
+        },
+        {
+         "who": "VEY",
+         "say": "The old signal tower is up on the Rise.",
+         "key": "ii_0_r05"
+        },
+        {
+         "who": "VEY",
+         "say": "Vanguard pickets on the slope. Clear them as we go.",
+         "key": "ii_0_r06"
+        },
+        {
+         "who": "VEY",
+         "say": "Light the fire, then hold until the militia comes.",
+         "key": "ii_0_r07"
+        }
+       ],
+       "notes": [],
+       "src": "spoken in the campaign's opening cutscene and the II-1 intro that follows it"
+      }
+     ]
+    },
+    {
      "id": "II-1",
      "title": "Smoke on the River",
      "place": "Hollin's Rise, above the Sable · before dawn",
@@ -2676,6 +2728,38 @@
   {
    "title": "Campaign III: The Hollow Song",
    "eps": [
+    {
+     "id": "III-0",
+     "title": "The Hollow Song",
+     "place": "Campaign III's opening · the Redrock crater, the night of the blast",
+     "segs": [
+      {
+       "kind": "reel",
+       "label": "Opening",
+       "meta": "spoken in the campaign's opening cutscene",
+       "lines": [
+        {
+         "who": "CANTOR",
+         "say": "We heard the charges again. This time the roof opened.",
+         "key": "iii_0_r01"
+        },
+        {
+         "who": "CANTOR",
+         "say": "We are few. We are hungry.",
+         "key": "iii_0_r02"
+        },
+        {
+         "who": "CANTOR",
+         "say": "Up there. The ones who lit the fire.",
+         "key": "iii_0_r03",
+         "hold": true
+        }
+       ],
+       "notes": [],
+       "src": "spoken in the campaign's opening cutscene"
+      }
+     ]
+    },
     {
      "id": "III-1",
      "title": "First Song",
