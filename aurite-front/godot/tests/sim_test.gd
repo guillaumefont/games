@@ -279,6 +279,8 @@ func _ready():
 		print("ONLY ", iron_tests(s, h)); get_tree().quit(0); return
 	if OS.get_environment("AF_ONLY") == "script":
 		print("ONLY ", script_tests(s, h)); get_tree().quit(0); return
+	if OS.get_environment("AF_ONLY") == "critical":
+		print("ONLY ", critical_tests(s, h)); get_tree().quit(0); return
 	if OS.get_environment("AF_ONLY") == "flight":
 		print("ONLY ", flight_tests(s, h)); get_tree().quit(0); return
 	if OS.get_environment("AF_ONLY") == "naval":
@@ -372,6 +374,7 @@ func _ready():
 	if not naval_tests(s, h): get_tree().quit(1); return
 	if not flight_tests(s, h): get_tree().quit(1); return
 	if not script_tests(s, h): get_tree().quit(1); return
+	if not critical_tests(s, h): get_tree().quit(1); return
 	if not story_tests(s, h): get_tree().quit(1); return
 	if not rules_tests(s, h): get_tree().quit(1); return
 	if not iron_tests(s, h): get_tree().quit(1); return
@@ -2358,6 +2361,71 @@ func script_tests(s, h) -> bool:
 	s.act({"air": true})
 	if s.held_drops.size() != 0 or s.ents.size() != n0 + 1: return _tfail("held dropship not sent when the weather broke")
 	print("script tests ok")
+	return true
+
+## Critical equipment: each episode that cannot be won without something ends in defeat, naming it, once it is lost;
+## and losing something that does not matter (yet) does not end it.
+func critical_tests(s, h) -> bool:
+	var start := func(ep: String):
+		h.log.clear(); s.new_game("normal", {"mission": _ep(ep)}); s.step(0.05); s.mission_tick()
+	var of := func(team: int, t: String) -> Array: return s.ents.filter(func(e): return e.alive and e.team == team and e.type == t)
+	var lost := func(word: String) -> bool: return s.over and h.log.has("END false") and s.end_why.contains(word)
+	# II-2: a Furnace of Kettleford destroyed
+	start.call("II-2")
+	if s.over: return _tfail("II-2 over at start")
+	s.kill(s.ents.filter(func(e): return e.alive and e.tag == "furnace" and e.type == "kiln")[0])
+	s.mission_tick()
+	if not lost.call("Furnace"): return _tfail("II-2 did not fail on a lost Furnace: " + s.end_why)
+	# II-4: two trucks lost; then the barge sunk with the trucks on the west bank, and sunk after they crossed
+	var start4 := func():
+		start.call("II-4")
+		for i in 24: s.step(0.05)   # the Barge comes in at 1 s
+		s.mission_tick()
+	start4.call()
+	var trucks: Array = of.call(0, "truck")
+	if trucks.size() != 3 or of.call(0, "barge").size() != 1 or of.call(0, "barge")[0].tag != "ferry": return _tfail("II-4 setup: trucks %d" % trucks.size())
+	s.kill(trucks[0]); s.mission_tick()
+	if s.over: return _tfail("II-4 failed with two trucks left")
+	s.kill(trucks[1]); s.mission_tick()
+	if not lost.call("Convoy Trucks"): return _tfail("II-4 did not fail on two lost trucks: " + s.end_why)
+	start4.call()
+	s.kill(of.call(0, "barge")[0]); s.mission_tick()
+	if not lost.call("Barge"): return _tfail("II-4 did not fail on a sunk Barge: " + s.end_why)
+	start4.call()
+	for t in of.call(0, "truck"): t.x = 50 * D.T + 16; t.y = 31 * D.T + 16; t.path = []
+	s.kill(of.call(0, "barge")[0]); s.mission_tick()
+	if s.over: return _tfail("II-4 failed on the Barge with every truck across: " + s.end_why)
+	# the Barge is not sunk by the crossing's guns while the player sets up (it waited beside them and sank in 25 s)
+	start4.call()
+	for i in 1200: s.step(0.05)
+	if of.call(0, "barge").size() != 1: return _tfail("II-4: the idle Barge was sunk within a minute")
+	# I-5: prisoners killed in the cage, below the four needed
+	start.call("I-5")
+	var caps: Array = s.ents.filter(func(e): return e.alive and e.captive)
+	for i in 2: s.kill(caps[i])
+	s.mission_tick()
+	if s.over: return _tfail("I-5 failed with four prisoners left")
+	s.kill(caps[2]); s.mission_tick()
+	if not lost.call("prisoners"): return _tfail("I-5 did not fail on killed prisoners: " + s.end_why)
+	# II-8: the Rift Engine destroyed before it fires
+	start.call("II-8")
+	s.kill(of.call(0, "rift")[0]); s.mission_tick()
+	if not lost.call("Rift Engine"): return _tfail("II-8 did not fail on the Rift Engine: " + s.end_why)
+	# III-1: too few Thralls to fuse a Knot; none of it matters once the Knot stands
+	start.call("III-1")
+	var th: Array = of.call(0, "thrall")
+	for i in th.size() - 4: s.kill(th[i])
+	s.mission_tick()
+	if s.over: return _tfail("III-1 failed with four Thralls left")
+	s.kill(th[th.size() - 1]); s.mission_tick()
+	if not lost.call("Thralls"): return _tfail("III-1 did not fail on too few Thralls: " + s.end_why)
+	start.call("III-1")
+	if s.fuse(0, of.call(0, "thrall")) == null: return _tfail("III-1 could not fuse")
+	s.mission_tick()
+	for t in of.call(0, "thrall"): s.kill(t)
+	s.mission_tick()
+	if s.over or s.gi < 1: return _tfail("III-1 failed after the Knot was fused: " + s.end_why)
+	print("critical tests ok")
 	return true
 
 ## Campaign I, Iron Tide: each episode played through by its goals (enemies removed by hand), checking its script

@@ -15,6 +15,10 @@ extends RefCounted
 ##   escort (at, need: units tagged "vip" walk off there) · rescue (free every captive) · capture (tag, with engineers)
 ## A goal's "done" can give a base, credits, tech, units, and say something. "keep": lose if the player has none of
 ## these types left (heroes, the Command Yard). Posts are enemy positions that hold their ground.
+## Critical equipment (a mission must end in defeat, naming what was lost, once it cannot be won): "critical":
+## [{"types" | "tag", "n", "before": goal index, "why"}] (Sim.check_critical); on goals, "lost" names the failure of
+## an escort, a rescue with "need", an own goal whose targets were destroyed, or a "min"; an escort's "ferry":
+## {"tag", "lost"} strands those still across the water once that transport is gone.
 
 ## The Pact names its own: "power" is its Furnace, "barracks" its Muster Hall, "rifle" its Militia (D.FACS.ashen.sub).
 const ASH_EARLY := ["power", "hearth", "refinery", "barracks", "turret", "wall", "rifle", "lancer", "pyro", "harv"]
@@ -88,7 +92,7 @@ static func ashen() -> Array:
 		{"title": "Cold Furnaces", "tag": "Light everything", "ep": "II-2", "seed": 1202, "diff": "easy", "credits": [4000, 20000],
 		 "theatre": "Kettleford, under occupation · autumn rain",
 		 "brief": "Kettleford's four quarters each have a dead Furnace, held by the Vanguard. Relight them one by one: a Scrapper takes each Furnace back. Power beyond what you need makes your yards and guns faster. Each Furnace you light wakes their garrison a little more, so choose when. One mast on the church tower feeds all their buildings: remember it.",
-		 "obj": ["Take back the four Furnaces of Kettleford with Scrappers", "Keep your Command Yard standing", "New: surplus power speeds production and guns (+N% beside POWER)", "The church stands on a hill: its guns see two Furnaces"],
+		 "obj": ["Take back the four Furnaces of Kettleford with Scrappers", "Every Furnace must stand: lose one and the town stays cold", "Keep your Command Yard standing", "New: surplus power speeds production and guns (+N% beside POWER)", "The church stands on a hill: its guns see two Furnaces"],
 		 "map": {"theme": "autumn", "p0": [10, 54], "e0": [32, 5], "rock": 0.76,
 			"rivers": [{"pts": [[0, 40], [20, 42], [44, 38], [63, 41]], "w": 1.4}], "gaps": [[16, 42, 2], [46, 38, 2]],
 			"ore": [[12, 48, 3.2], [28, 52, 3], [48, 52, 3], [6, 30, 2.6]], "roads": [[[10, 54], [16, 42], [32, 20]]],
@@ -112,7 +116,8 @@ static func ashen() -> Array:
 			{"id": "hill", "when": {"t": 30}, "do": [{"line": "ii_2_06"}]},
 			{"id": "foil", "when": {"seen": "river"}, "do": [{"line": "ii_2_07"}]},
 			{"id": "church", "when": {"all": [{"t": 5}, {"count": {"team": 1, "tag": "church", "types": ["sigmast"], "le": 0}}]}, "do": [{"line": "ii_2_04"}]}],
-		 "goals": [{"k": "own", "tag": "furnace", "types": ["kiln"], "n": 4, "label": "Furnaces of Kettleford", "done": {"line": "ii_2_05"}}]},
+		 "goals": [{"k": "own", "tag": "furnace", "types": ["kiln"], "n": 4, "label": "Furnaces of Kettleford", "done": {"line": "ii_2_05"},
+			"lost": "A Furnace of Kettleford was destroyed: all four are needed"}]},
 		# ---- II-3 The Boneyard: no vehicles but the wrecks; the dust lifts on a supply column
 		{"title": "The Boneyard", "tag": "Drag them back to life", "ep": "II-3", "seed": 1303, "diff": "normal", "credits": [2500, 0],
 		 "theatre": "The Spires battlefield · dust storm",
@@ -144,7 +149,7 @@ static func ashen() -> Array:
 		{"title": "Refugee Road", "tag": "Get the convoy through", "ep": "II-4", "seed": 1404, "diff": "normal", "credits": [0, 0],
 		 "theatre": "The Ironpine road · first snow",
 		 "brief": "Three trucks on the road tonight, Kettleford's families. Lose one if you must. Not the last one. Scout the ridges and clear each ambush before the trucks pass. The bridge over the Tarn is down: a Landing Barge waits to ferry them, and their gunships hunt the water, so keep the trucks moving.",
-		 "obj": ["Get 2 of the 3 Convoy Trucks to the Ironpine gate (east)", "Kestrel Vey must survive", "Trucks move only when you order them", "Rangers wait on the cliffs above the road: scout them first", "Ferry the trucks over the Tarn on the Landing Barge (two at a time)"],
+		 "obj": ["Get 2 of the 3 Convoy Trucks to the Ironpine gate (east)", "Kestrel Vey must survive", "Trucks move only when you order them", "Rangers wait on the cliffs above the road: scout them first", "Ferry the trucks over the Tarn on the Landing Barge (two at a time)", "Lose the Barge and the trucks left on the west bank are stranded"],
 		 "heroes": ["vey"],
 		 "map": {"theme": "snow", "p0": [5, 32], "e0": null, "rock": 0.74,
 			"levels": [{"pts": [[0, 20], [14, 18], [28, 23], [42, 18], [63, 21]], "w": 4.5, "z": 1}, {"pts": [[0, 45], [16, 47], [30, 41], [46, 47], [63, 43]], "w": 4.5, "z": 1}],
@@ -164,14 +169,17 @@ static func ashen() -> Array:
 			{"id": "bend", "when": {"t": 4}, "do": [{"line": "ii_4_01"}]},
 			{"id": "above", "when": {"t": 18}, "do": [{"line": "ii_4_08"}]},
 			{"id": "shot", "when": {"seen": "cliffs"}, "do": [{"line": "ii_4_09", "warn": true}]},
-			{"id": "ferry", "when": {"t": 1}, "do": [{"spawn": [{"team": 0, "at": [39, 34], "u": [["barge", 1]]}]}]},
+			# the Barge waits up the river, out of reach of the crossing's guns (at the crossing it was sunk in 25 s)
+			{"id": "ferry", "when": {"t": 1}, "do": [{"spawn": [{"team": 0, "at": [40, 26], "u": [["barge", 1]], "tag": "ferry"}]}]},
 			{"id": "tarn", "when": {"t": 8}, "do": [{"say": "The Tarn bridge is gone. Pick the trucks, tap the Barge to board, then UNLOAD on the far bank.", "who": "vey"}]},
 			{"id": "gate", "when": {"enter": [61, 31, 3], "who": "vip"}, "do": [{"line": "ii_4_03"}]},
 			{"id": "open", "when": {"goal": 0}, "do": [{"line": "ii_4_04"}]},
 			{"id": "empty", "when": {"after": ["open", 5]}, "do": [{"line": "ii_4_05"}]},
 			{"id": "core", "when": {"after": ["open", 10]}, "do": [{"line": "ii_4_06"}]},
 			{"id": "cover", "when": {"after": ["open", 15]}, "do": [{"line": "ii_4_07"}, {"flag": "core"}]}],
-		 "goals": [{"k": "escort", "at": [61, 31], "r": 3, "need": 2, "label": "Ironpine gate"},
+		 "goals": [{"k": "escort", "at": [61, 31], "r": 3, "need": 2, "label": "Ironpine gate",
+			"lost": "Two Convoy Trucks were lost: the convoy cannot reach the Ironpine gate",
+			"ferry": {"tag": "ferry", "lost": "The Landing Barge was sunk: the trucks left on the west bank cannot cross the Tarn"}},
 			{"k": "flag", "tag": "core", "label": "Open the third truck"}]},
 		# ---- II-5 Ironpine Pass: ten minutes on the wall; the cliffs come down; the lake freezes; the tape
 		{"title": "Ironpine Pass", "tag": "Hold the wall", "ep": "II-5", "seed": 1505, "diff": "normal", "credits": [6000, 0],
@@ -273,7 +281,7 @@ static func ashen() -> Array:
 		{"title": "Embers", "tag": "Fire the Engine", "ep": "II-8", "seed": 1808, "diff": "hard", "credits": [9000, 8000], "swSurplus": true,
 		 "theatre": "Emberhold to Redrock · the last night",
 		 "brief": "The Rift Engine charges on surplus power, and only surplus. Rebuild the grid in the ruins: every Furnace speeds it. Vey carries the aiming marker up the old ore railway and plants it on the Redrock rim. Then hold both ends until the charge is full, and press FIRE on the Dome.",
-		 "obj": ["Light the grid: reach 100 spare power", "Bring Kestrel Vey up the railway to the Redrock rim", "Fire the Rift Engine on the Shield Dome at Redrock", "Kestrel Vey must survive", "The Engine charges only on spare power", "Guns on each step of the climb: a Hauler Zeppelin can lift Vey past them"],
+		 "obj": ["Light the grid: reach 100 spare power", "Bring Kestrel Vey up the railway to the Redrock rim", "Fire the Rift Engine on the Shield Dome at Redrock", "Kestrel Vey must survive", "The Rift Engine must survive until it fires", "The Engine charges only on spare power", "Guns on each step of the climb: a Hauler Zeppelin can lift Vey past them"],
 		 "heroes": ["vey"],
 		 "map": {"size": [64, 96], "theme": "ash", "dusk": true, "p0": [32, 86], "e0": [32, 10], "rock": 0.8,
 			"levels": [{"rect": [0, 0, 64, 44], "z": 1}, {"rect": [0, 0, 64, 30], "z": 1}], "ramps": [[30, 44, 2.6], [32, 30, 2.6]],
@@ -283,6 +291,7 @@ static func ashen() -> Array:
 		 "tech": null, "aiTech": _plus(van_ai2, ["talon", "lance"]), "aiBuild": false, "aiProd": true, "aiFirst": 9999, "aiSea": "air",
 		 "pbase": ["power", "refinery", "barracks", "factory", "rift"], "pheroes": ["vey"],
 		 "punits": [["scorpion", 3], ["arcc", 1], ["pyro", 3], ["lancer", 3], ["medic", 2]], "keep": ["vey"],
+		 "critical": [{"types": ["rift"], "before": 2, "why": "The Rift Engine was destroyed before it could fire"}],
 		 "ehq": "hq", "ebase": ["power", "power", "dome", "flak", "turret"],
 		 "eunits": [["tank", 3], ["rifle", 4], ["ranger", 2]],
 		 "posts": [{"at": [30, 36], "b": ["turret", "turret"], "u": [["rifle", 3], ["tank", 1]], "tag": "rail"},
@@ -461,7 +470,7 @@ static func vanguard() -> Array:
 		{"title": "Redrock", "tag": "Bring my people home", "ep": "I-5", "seed": 2505, "diff": "normal", "credits": [0, 0],
 		 "theatre": "Redrock labour camp, the Dust Flats · noon",
 		 "brief": "The Pact holds Directorate engineers at the Redrock labour camp. Harrow takes Jump Troopers and scouts in, no base. The guards own the canyon floors: use the rims. Free the engineers and walk them out through the canyon mouth. Touch nothing else in that place.",
-		 "obj": ["Free the engineers at Redrock camp (move a unit next to them)", "Bring 4 of them to the canyon mouth (south-west)", "Ilse Harrow must survive", "Jump Troopers hop up and down the rims", "Watch posts on the rims raise the alarm if they see you"],
+		 "obj": ["Free the engineers at Redrock camp (move a unit next to them)", "Bring 4 of them to the canyon mouth (south-west)", "Keep at least 4 of them alive", "Ilse Harrow must survive", "Jump Troopers hop up and down the rims", "Watch posts on the rims raise the alarm if they see you"],
 		 "heroes": ["harrow"],
 		 "map": {"theme": "arid", "p0": [7, 56], "e0": null, "rock": 0.84,
 			"levels": [{"pts": [[4, 44], [12, 30], [20, 18], [34, 8], [46, 6]], "w": 4.5, "z": 1}, {"rect": [52, 30, 64, 64], "z": 1}],
@@ -493,8 +502,8 @@ static func vanguard() -> Array:
 			{"id": "wake", "when": {"after": ["free", 36]}, "do": [{"line": "i_5_04", "warn": true}, {"wake": "garrison", "to": "hunt"},
 				{"spawn": [{"at": [62, 2], "u": [["raider", 3], ["scorpion", 1]], "go": "vip"}]}]}],
 		 "goals": [
-			{"k": "rescue", "label": "engineers"},
-			{"k": "escort", "at": [7, 56], "r": 3, "need": 4, "label": "canyon mouth"}]},
+			{"k": "rescue", "label": "engineers", "need": 4, "lost": "Too many prisoners were killed: fewer than 4 are left to bring home"},
+			{"k": "escort", "at": [7, 56], "r": 3, "need": 4, "label": "canyon mouth", "lost": "Too many prisoners were killed: fewer than 4 can reach the canyon mouth"}]},
 		# ---- I-6 Three Spires: light the spires one by one, then hold all three; Vey and the Furnace hit back
 		{"title": "Three Spires", "tag": "Hold the valley's lights", "ep": "I-6", "seed": 2606, "diff": "normal", "credits": [7500, 6000],
 		 "theatre": "The Spires, the middle valley · autumn afternoon",
@@ -641,13 +650,14 @@ static func choir() -> Array:
 		{"title": "First Song", "tag": "Climb out of the crater", "ep": "III-1", "seed": 3101, "diff": "easy", "credits": [0, 0], "efac": "vanguard",
 		 "theatre": "The Redrock crater · the night of the blast",
 		 "brief": "The roof opened. We are few and hungry at the bottom of the crater. Feed at the glowing seam, then fuse four of us into a Knot. Then climb, ring by ring, to the fire-post on the rim that guided the blast, and silence it.",
-		 "obj": ["Feed at the seam and fuse four Thralls into a Knot", "Climb to the upper ledge, then to the rim", "Destroy the fire-post (Uplink) on the rim", "The Cantor must survive"],
+		 "obj": ["Feed at the seam and fuse four Thralls into a Knot", "Keep four Thralls alive until the Knot is fused", "Climb to the upper ledge, then to the rim", "Destroy the fire-post (Uplink) on the rim", "The Cantor must survive"],
 		 "heroes": ["cantor"],
 		 "map": {"theme": "arid", "dusk": true, "p0": [27, 41], "e0": null, "rock": 0.86,
 			"levels": crater, "ramps": [[32, 24, 2.6], [47, 22, 2.6]],
 			"ore": [[33, 37, 3.4], [44, 28, 2.2]]},
 		 "phq": false, "tech": [], "aiTech": [], "aiBuild": false, "aiProd": false, "ehq": "",
 		 "pheroes": ["cantor"], "punits": [["thrall", 12], ["sapper", 2]], "keep": ["cantor"],
+		 "critical": [{"types": ["thrall"], "n": 4, "before": 0, "why": "Too few Thralls are left to fuse a Knot"}],
 		 "posts": [{"at": [40, 25], "b": ["refinery"], "u": [["rifle", 3]], "tag": "ledge"},
 			{"at": [24, 26], "u": [["rifle", 2], ["lancer", 1]], "tag": "ledge"},
 			{"at": [52, 23], "u": [["ranger", 1], ["rifle", 1]], "tag": "ledge"},
