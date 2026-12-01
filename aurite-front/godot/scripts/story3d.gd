@@ -276,7 +276,7 @@ static func meridian() -> Dictionary:
 	var lab2 := Label3D.new(); lab2.text = "N E W S"; lab2.font_size = 110; lab2.pixel_size = .0034; lab2.modulate = Color("d6b054")
 	lab2.position = Vector3(1.5, 1.47, -3.1); lab2.outline_size = 0; lab2.shaded = false; root.add_child(lab2)
 	return {"root": root, "anchor": Vector3(0, .52, -.48), "scale": 1.4,
-		"cams": {"mid": [Vector3(.75, 1.4, 2.1), Vector3(.62, 1.12, -.45), 34.0], "close": [Vector3(.42, 1.42, 1.0), Vector3(.3, 1.22, -.45), 34.0],
+		"cams": {"mid": [Vector3(.75, 1.4, 2.1), Vector3(.62, 1.12, -.45), 34.0], "close": [Vector3(.42, 1.5, 1.05), Vector3(.3, 1.32, -.45), 34.0],
 			"wide": [Vector3(-.6, 1.65, 3.6), Vector3(.6, 1.1, -1.2), 42.0]}}
 
 ## Which set a line plays in: its programme's, or for Campaign III's overheard broadcasts, the speaker's own.

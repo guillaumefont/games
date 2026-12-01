@@ -34,6 +34,19 @@ static func scene(id: String) -> Dictionary:
 static func opening_of(camp: String) -> String:
 	return camp + "_open"
 
+## A shot's length: its "d", or for a narrated shot ("voice": story line key) its line plus a pause ("pause", 0.6 s).
+static func shot_len(sh: Dictionary) -> float:
+	if not sh.has("voice"): return float(sh.d)
+	var lp: Dictionary = preload("res://scripts/story_data.gd").LIPS.get(sh.voice, {})
+	return maxf(float(sh.get("d", 0.0)), float(lp.get("len", 2.0)) + float(sh.get("pause", 0.6)))
+
+## An opening and the reels that follow it ("<id>2", "<id>3" ...), in order.
+static func chain(id: String) -> Array:
+	var out: Array = [id] if has(id) else []
+	var k := 2
+	while has(id + str(k)): out.append(id + str(k)); k += 1
+	return out
+
 static func intro_of(camp: String, idx: int) -> String:
 	return "%s_%d" % [camp, idx + 1]
 
@@ -98,30 +111,40 @@ static func _scenes() -> Dictionary:
 				 "title": ["The Hollow Song", "Something is singing", ""]},
 			]},
 
-		# ---------------- Campaign I opening (I-1 Landfall): the fleet off Gull Strand, Harrow wades ashore
-		"vanguard_open": {"camp": "vanguard", "map": 0, "bare": true,
+		# ---------------- Campaign I opening: the prologue, a Directorate newsreel in three reels (believable cutscenes,
+		# 2026-12-01: the first scene must say where we are, what aurite is, who the Pact are and who the player is).
+		# The narration is story line I-0 (aurite-front/story/c1.md); each "voice" shot lasts as long as its line.
+		"vanguard_open": {"camp": "vanguard", "map": 3, "bare": true, "reel": true, "sting": "newsreel_open",
+			"cast": [
+				{"id": "col", "team": 0, "u": [["tank", 3], ["buggy", 2], ["rifle", 4]], "at": [10, 18], "go": [30, 22]},
+				{"id": "drills", "team": 0, "b": ["drill"], "at": [18, 16]}],
+			"shots": [
+				{"d": 2.8, "cam": [32, 40, 40, 200, 40], "card": ["", "Directorate Information Service", ""]},
+				{"voice": "i_0_r01", "pause": 0.4, "card": ["", "Directorate Information Service", "presents"]},
+				{"voice": "i_0_r02", "cam": [32, 44, 42, 200, 42], "to": [30, 34, 34, 172, 34],
+				 "title": ["", "The Sable Concession", ""]},
+				{"voice": "i_0_r03", "cam": [24, 31, 10, 195, 24], "to": [24, 29, 7, 160, 20]},
+				{"voice": "i_0_r04", "follow": "col", "cam": [0, 0, 13, 130, 24], "to": [0, 0, 11, 160, 22]},
+				{"voice": "i_0_r05", "pause": 1.2, "cam": [8, 44, 9, 10, 14], "to": [8, 42, 15, 30, 22]}]},
+		"vanguard_open2": {"camp": "vanguard", "map": 2, "bare": true, "reel": true,
+			"cast": [
+				{"id": "town", "team": 1, "b": ["hq", "muster", "workshop", "hearth"], "at": [28, 10]},
+				{"id": "furn", "team": 1, "b": ["kiln", "kiln", "kiln", "smelter"], "at": [70, 14]},
+				{"id": "guns", "team": 1, "b": ["pylon", "turret", "pylon"], "at": [32, 24]},
+				{"id": "march", "team": 1, "u": [["militia", 4], ["pyro", 2], ["scorpion", 1]], "at": [18, 18], "go": [34, 21]}],
+			"shots": [
+				{"voice": "i_0_r06", "cam": [28, 46, 30, 180, 28], "to": [28, 38, 24, 176, 32], "place": "Kettleford · the foundry towns"},
+				{"voice": "i_0_r07", "follow": "march", "cam": [0, 0, 10, 200, 22], "to": [0, 0, 9, 230, 20]},
+				{"voice": "i_0_r08", "pause": 1.2, "cam": [70, 22, 13, 175, 24], "to": [66, 19, 10, 145, 22]}]},
+		"vanguard_open3": {"camp": "vanguard", "map": 0, "bare": true, "reel": true,
 			"cast": [
 				{"id": "fleet", "team": 0, "u": [["hydrofoil", 3]], "at": [36, 54]},
-				{"id": "g1", "team": 1, "b": ["turret"], "at": [16, 20]},
-				{"id": "g2", "team": 1, "b": ["turret", "power"], "at": [36, 18]},
-				{"id": "g3", "team": 1, "b": ["turret"], "at": [56, 20]},
-				{"id": "bunker", "team": 1, "b": ["turret", "barracks"], "at": [36, 36]},
-				{"id": "pact", "team": 1, "u": [["rifle", 3], ["pyro", 1]], "at": [35, 34]},
-				{"id": "harrow", "team": 0, "u": [["harrow", 1]], "at": [10, 52]},
-				{"id": "rangers", "team": 0, "u": [["ranger", 3], ["rifle", 3]], "at": [12, 52]}],
+				{"id": "g2", "team": 1, "b": ["turret"], "at": [36, 18]}],
 			"shots": [
-				{"d": 7.0, "cam": [36, 50, 30, 180, 14], "to": [36, 48, 26, 170, 18],
-				 "title": ["Campaign I  ·  The Vanguard", "Iron Tide", ""], "place": "Gull Strand · morning"},
-				{"d": 6.0, "follow": "fleet", "cam": [0, 0, 14, 0, 32], "to": [0, 0, 12, 20, 28],
-				 "say": ["dace", "The Sable Concession. Ours by charter, theirs by habit."]},
-				{"d": 6.0, "cam": [36, 22, 16, 10, 34], "to": [30, 21, 14, -15, 30],
-				 "say": ["dace", "Three guns on the cliffs keep my fleet off the beach."]},
-				{"d": 6.5, "cam": [11, 51, 8, 25, 16], "to": [12, 50, 8, -5, 18],
-				 "say": ["harrow", "Feet in the surf, Marshal. Rangers with me."],
-				 "do": [{"t": 1.5, "move": "harrow", "to": [16, 46]}, {"t": 1.7, "move": "rangers", "to": [17, 47]}]},
-				{"d": 6.5, "follow": "rangers", "cam": [0, 0, 16, -30, 30], "to": [0, 0, 28, -10, 42],
-				 "title": ["Iron Tide", "Lawful administration returns", ""]},
-			]},
+				{"voice": "i_0_r09", "follow": "fleet", "cam": [0, 0, 14, 0, 30], "to": [0, 0, 12, 20, 26], "place": "Off the south coast · night"},
+				{"voice": "i_0_r10", "follow": "fleet", "cam": [0, 0, 6, 160, 16], "to": [0, 0, 5, 185, 13]},
+				{"voice": "i_0_r11", "pause": 1.4, "follow": "fleet", "cam": [0, 0, 3.6, 200, 10], "to": [0, 0, 2.6, 205, 8]},
+				{"d": 4.5, "card": ["Campaign I  ·  The Vanguard", "Iron Tide", "Lawful administration returns"]}]},
 	}
 
 ## Puts the scene's cast on the map; returns {cast id: [Ent]}.

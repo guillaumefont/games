@@ -1,5 +1,5 @@
 extends RefCounted
-## In-mission story lines: a trigger, event or goal says {"line": "i_1_07"} and gets the speaker, the words and the
+## In-mission story lines: a trigger, event or goal says {"line": "i_1_01"} and gets the speaker, the words and the
 ## Kokoro voice of that line of aurite-front/story/*.md (scripts/story_data.gd). Preload it (no class_name: packs).
 const StoryData := preload("res://scripts/story_data.gd")
 

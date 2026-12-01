@@ -4,6 +4,83 @@
    "title": "Campaign I: Iron Tide",
    "eps": [
     {
+     "id": "I-0",
+     "title": "The Sable Concession",
+     "place": "A Directorate newsreel · before the landing",
+     "segs": [
+      {
+       "kind": "reel",
+       "label": "Newsreel",
+       "meta": "Directorate Information Service · played before I-1, the first time Campaign I starts",
+       "lines": [
+        {
+         "who": "NARRATOR",
+         "say": "The Directorate Information Service presents.",
+         "key": "i_0_r01"
+        },
+        {
+         "who": "NARRATOR",
+         "say": "The Sable Concession. A valley at the edge of the map.",
+         "key": "i_0_r02",
+         "beat": true
+        },
+        {
+         "who": "NARRATOR",
+         "say": "Under its rock lies aurite, the crystal that powers our age.",
+         "key": "i_0_r03"
+        },
+        {
+         "who": "NARRATOR",
+         "say": "One ton of it keeps a thousand Aegis shields alight.",
+         "key": "i_0_r04"
+        },
+        {
+         "who": "NARRATOR",
+         "say": "For forty years, the valley's mines have stood silent.",
+         "key": "i_0_r05",
+         "hold": true
+        },
+        {
+         "who": "NARRATOR",
+         "say": "Now its foundry towns are in the hands of a rebel band.",
+         "key": "i_0_r06",
+         "beat": true
+        },
+        {
+         "who": "NARRATOR",
+         "say": "They call themselves the Pact. They answer to no one.",
+         "key": "i_0_r07"
+        },
+        {
+         "who": "NARRATOR",
+         "say": "Their furnaces feed guns, not homes.",
+         "key": "i_0_r08",
+         "hold": true
+        },
+        {
+         "who": "NARRATOR",
+         "say": "The Marshal has answered. The fleet sails tonight.",
+         "key": "i_0_r09",
+         "beat": true
+        },
+        {
+         "who": "NARRATOR",
+         "say": "At its head rides a new commander.",
+         "key": "i_0_r10"
+        },
+        {
+         "who": "NARRATOR",
+         "say": "You.",
+         "key": "i_0_r11",
+         "hold": true
+        }
+       ],
+       "notes": [],
+       "src": "Directorate Information Service · played before I-1, the first time Campaign I starts"
+      }
+     ]
+    },
+    {
      "id": "I-1",
      "title": "Landfall",
      "place": "Gull Strand, the south coast · morning",
@@ -11,78 +88,151 @@
       {
        "kind": "news",
        "label": "News",
-       "meta": "Meridian News · headline: LAWFUL ADMINISTRATION RETURNS · ticker: Fleet arrives off Sable coast · Aegis shields ready · Markets up",
+       "meta": "Meridian News · edition: MORNING EDITION · clock: 06:00 · headline: LAWFUL ADMINISTRATION RETURNS · ticker: Fleet arrives off Sable coast · Aegis shields ready · Markets up",
        "lines": [
         {
          "who": "ROE",
-         "say": "Good morning. This is Meridian News, I am Halden Roe.",
-         "key": "i_1_01"
+         "say": "Good morning. I'm Halden Roe, and this is Meridian News.",
+         "key": "i_1_n01"
         },
         {
          "who": "ROE",
-         "say": "Lawful administration returns to the Sable Concession today.",
-         "key": "i_1_02"
+         "say": "Our top story: the Directorate returns to the Sable valley.",
+         "key": "i_1_n02"
         },
         {
          "who": "ROE",
-         "say": "Our forces arrive at the invitation of history itself.",
-         "key": "i_1_03"
+         "say": "For forty years the Concession was left to the Pact.",
+         "key": "i_1_n03",
+         "beat": true
         },
         {
          "who": "ROE",
-         "say": "The valley's people can expect order, work and fair pay.",
-         "key": "i_1_04"
+         "say": "This morning, our fleet arrived off the south coast.",
+         "key": "i_1_n04",
+         "hold": true
         },
         {
          "who": "ROE",
-         "say": "That was Meridian News. Order has come home. Good morning.",
-         "key": "i_1_end",
+         "say": "Lieutenant Sela Marr joins us by radio from the fleet.",
+         "key": "i_1_n05",
+         "beat": true
+        },
+        {
+         "who": "MARR",
+         "say": "Halden, the landing barges are in the water around me.",
+         "key": "i_1_n06",
+         "field": true
+        },
+        {
+         "who": "MARR",
+         "say": "Rangers will go ashore at Gull Strand within the hour.",
+         "key": "i_1_n07",
+         "field": true
+        },
+        {
+         "who": "MARR",
+         "say": "The people here are waiting for order. Back to you.",
+         "key": "i_1_n08",
+         "field": true,
+         "hold": true
+        },
+        {
+         "who": "ROE",
+         "say": "Thank you, Sela. In Meridian, markets opened higher.",
+         "key": "i_1_n09",
+         "beat": true
+        },
+        {
+         "who": "ROE",
+         "say": "That was Meridian News. Order has come home.",
+         "key": "i_1_n10",
          "end": true
         }
        ],
        "notes": [],
+       "src": "Meridian News",
+       "edition": "MORNING EDITION",
+       "clock": "06:00",
+       "headline": "LAWFUL ADMINISTRATION RETURNS",
        "ticker": [
         "Fleet arrives off Sable coast",
         "Aegis shields ready",
         "Markets up"
-       ],
-       "headline": "LAWFUL ADMINISTRATION RETURNS",
-       "src": "Meridian News"
+       ]
       },
       {
        "kind": "brief",
        "label": "Briefing",
-       "meta": "Marshal Dace · map: Gull Strand",
+       "meta": "Marshal Dace · op: Operation Landfall · map: Gull Strand · room: FLAGSHIP RESOLUTE · OPERATIONS ROOM · 05:40",
        "lines": [
         {
          "who": "DACE",
-         "say": "Commander. Forget the wording. Get me a beach.",
-         "key": "i_1_05"
+         "say": "Commander. Operation Landfall. You heard the news.",
+         "key": "i_1_b01"
         },
         {
          "who": "DACE",
-         "say": "Three Pact guns on the cliffs. Two gullies up. That is all.",
-         "key": "i_1_06"
+         "say": "Forget the wording. I need a beach.",
+         "key": "i_1_b02",
+         "hold": true
         },
         {
          "who": "DACE",
-         "say": "Harrow goes in first with a Ranger team. No base, no help.",
-         "key": "i_1_07"
+         "say": "Gull Strand. We land on the sand, below the cliffs.",
+         "key": "i_1_b03",
+         "beat": true,
+         "show": "land"
         },
         {
          "who": "DACE",
-         "say": "Clear the bunker on the flat ground and I drop a Landing Zone.",
-         "key": "i_1_08"
+         "say": "Three Pact guns on those cliffs keep my fleet out.",
+         "key": "i_1_b04",
+         "show": "posts"
         },
         {
          "who": "DACE",
-         "say": "Then fly in armour and silence those guns. The fleet waits.",
-         "key": "i_1_09"
+         "say": "Harrow goes in first with a Ranger team. No base.",
+         "key": "i_1_b05",
+         "beat": true
+        },
+        {
+         "who": "DACE",
+         "say": "Clear the bunker and I drop you a Landing Zone.",
+         "key": "i_1_b06",
+         "show": "g1"
+        },
+        {
+         "who": "DACE",
+         "say": "Then fly in armour and silence those guns.",
+         "key": "i_1_b07",
+         "show": "g2"
+        },
+        {
+         "who": "DACE",
+         "say": "The fleet waits on you. Dismissed.",
+         "key": "i_1_b08",
+         "beat": true,
+         "hold": true
         }
        ],
        "notes": [],
+       "src": "Marshal Dace",
+       "op": "Operation Landfall",
        "map": "Gull Strand",
-       "src": "Marshal Dace"
+       "room": "FLAGSHIP RESOLUTE · OPERATIONS ROOM · 05:40"
+      },
+      {
+       "kind": "goals",
+       "label": "Objectives",
+       "meta": "Operation Landfall",
+       "lines": [],
+       "notes": [
+        "Clear the bunker on the beach",
+        "Build from the Landing Zone",
+        "Destroy the three cliff guns"
+       ],
+       "src": "Operation Landfall"
       },
       {
        "kind": "act",
@@ -92,12 +242,12 @@
         {
          "who": "HARROW",
          "say": "Feet dry. Rangers, on me. Keep low under the cliff.",
-         "key": "i_1_10"
+         "key": "i_1_01"
         },
         {
          "who": "HARROW",
          "say": "Bunker covers the only flat ground. It goes first.",
-         "key": "i_1_11"
+         "key": "i_1_02"
         }
        ],
        "notes": [],
@@ -111,22 +261,22 @@
         {
          "who": "DACE",
          "say": "Landing Zone is down. You may order vehicles now.",
-         "key": "i_1_12"
+         "key": "i_1_03"
         },
         {
          "who": "HARROW",
          "say": "The guns can't turn inland. We go up and come from behind.",
-         "key": "i_1_13"
+         "key": "i_1_04"
         },
         {
          "who": "DACE",
          "say": "Gun one silent. Two to go, Commander.",
-         "key": "i_1_14"
+         "key": "i_1_05"
         },
         {
          "who": "DACE",
          "say": "The fleet thanks you. Barges are coming in.",
-         "key": "i_1_15"
+         "key": "i_1_06"
         }
        ],
        "notes": [],
@@ -151,12 +301,12 @@
         {
          "who": "HARROW",
          "say": "Guns on the cliff. You only see one when it fires.",
-         "key": "i_1_16"
+         "key": "i_1_07"
         },
         {
          "who": "DACE",
          "say": "Kites can lift tanks straight onto the clifftop. Your call.",
-         "key": "i_1_17"
+         "key": "i_1_08"
         }
        ],
        "notes": [],
@@ -177,32 +327,32 @@
         {
          "who": "ROE",
          "say": "Engineers are restoring communications for the valley's people.",
-         "key": "i_2_01"
+         "key": "i_2_n01"
         },
         {
          "who": "ROE",
          "say": "The old Concession relay will soon carry news and music again.",
-         "key": "i_2_02"
+         "key": "i_2_n02"
         },
         {
          "who": "ROE",
          "say": "A small number of criminals are said to hide in the marsh.",
-         "key": "i_2_03"
+         "key": "i_2_n03"
         },
         {
          "who": "ROE",
          "say": "Stay tuned. Soon the relay will reach every home.",
-         "key": "i_2_end",
+         "key": "i_2_n04",
          "end": true
         }
        ],
        "notes": [],
+       "src": "Meridian News",
+       "headline": "RESTORING COMMUNICATIONS",
        "ticker": [
         "Relay network repairs begin",
         "Fog warnings for Reedmarsh"
-       ],
-       "headline": "RESTORING COMMUNICATIONS",
-       "src": "Meridian News"
+       ]
       },
       {
        "kind": "brief",
@@ -212,27 +362,27 @@
         {
          "who": "DACE",
          "say": "No signal, no army. Guard the masts like they were me.",
-         "key": "i_2_04"
+         "key": "i_2_b01"
         },
         {
          "who": "DACE",
          "say": "You build inside your signal and nowhere else.",
-         "key": "i_2_05"
+         "key": "i_2_b02"
         },
         {
          "who": "DACE",
          "say": "Plant Signal Masts island by island up to the old relay.",
-         "key": "i_2_06"
+         "key": "i_2_b03"
         },
         {
          "who": "DACE",
          "say": "Take the relay station and the whole marsh is ours.",
-         "key": "i_2_07"
+         "key": "i_2_b04"
         }
        ],
        "notes": [],
-       "map": "the Reedmarsh",
-       "src": "Marshal Dace"
+       "src": "Marshal Dace",
+       "map": "the Reedmarsh"
       },
       {
        "kind": "play",
@@ -242,27 +392,27 @@
         {
          "who": "HARROW",
          "say": "Island reached. Fog's lifting on the next stretch.",
-         "key": "i_2_08"
+         "key": "i_2_01"
         },
         {
          "who": "HARROW",
          "say": "Raiders in the reeds. They want the masts, not us.",
-         "key": "i_2_09"
+         "key": "i_2_02"
         },
         {
          "who": "DACE",
          "say": "A mast is down. Everything beyond it has gone dark.",
-         "key": "i_2_10"
+         "key": "i_2_03"
         },
         {
          "who": "HARROW",
          "say": "Every Pact post is fed by one causeway. Cut it.",
-         "key": "i_2_11"
+         "key": "i_2_04"
         },
         {
          "who": "DACE",
          "say": "Relay station captured. The marsh can hear me now.",
-         "key": "i_2_12"
+         "key": "i_2_05"
         }
        ],
        "notes": [],
@@ -286,17 +436,17 @@
         {
          "who": "DACE",
          "say": "The far islands have no causeway. Land a Sea Pad.",
-         "key": "i_2_13"
+         "key": "i_2_06"
         },
         {
          "who": "HARROW",
          "say": "Reefs out there. An Offshore Rig pays better than land.",
-         "key": "i_2_14"
+         "key": "i_2_07"
         },
         {
          "who": "HARROW",
          "say": "Mudskippers in the reeds. Water means nothing to them.",
-         "key": "i_2_15"
+         "key": "i_2_08"
         }
        ],
        "notes": [],
@@ -317,29 +467,29 @@
         {
          "who": "ROE",
          "say": "Kettleford welcomed our forces this morning.",
-         "key": "i_3_01"
+         "key": "i_3_n01"
         },
         {
          "who": "ROE",
          "say": "Townspeople lined the roads to greet the Vanguard.",
-         "key": "i_3_02"
+         "key": "i_3_n02"
         },
         {
          "who": "ROE",
          "say": "A happy day in Kettleford. This was Meridian News.",
-         "key": "i_3_end",
+         "key": "i_3_n03",
          "end": true
         }
        ],
        "notes": [
         "(picture: families leaving on the east road with carts)"
        ],
+       "src": "Meridian News",
+       "headline": "KETTLEFORD WELCOMES OUR FORCES",
        "ticker": [
         "Foundry output to resume",
         "Curfew a precaution"
-       ],
-       "headline": "KETTLEFORD WELCOMES OUR FORCES",
-       "src": "Meridian News"
+       ]
       },
       {
        "kind": "brief",
@@ -349,32 +499,32 @@
         {
          "who": "DACE",
          "say": "They will not attack. They think the walls are enough.",
-         "key": "i_3_03"
+         "key": "i_3_b01"
         },
         {
          "who": "DACE",
          "say": "The garrison outnumbers you three to one. Let it.",
-         "key": "i_3_04"
+         "key": "i_3_b02"
         },
         {
          "who": "DACE",
          "say": "Their guns drink from the Furnaces on the eastern spur.",
-         "key": "i_3_05"
+         "key": "i_3_b03"
         },
         {
          "who": "DACE",
          "say": "Take a bridge, or fly over the river. Cut the Furnaces.",
-         "key": "i_3_06"
+         "key": "i_3_b04"
         },
         {
          "who": "DACE",
          "say": "Strike, pull back, let the shields recover. Strike again.",
-         "key": "i_3_07"
+         "key": "i_3_b05"
         }
        ],
        "notes": [],
-       "map": "Kettleford",
-       "src": "Marshal Dace"
+       "src": "Marshal Dace",
+       "map": "Kettleford"
       },
       {
        "kind": "act",
@@ -384,17 +534,17 @@
         {
          "who": "HARROW",
          "say": "Their guns cover the whole south bank. Build behind the bank.",
-         "key": "i_3_08"
+         "key": "i_3_01"
         },
         {
          "who": "HARROW",
          "say": "Shields are low. Pull back and let them fill.",
-         "key": "i_3_09"
+         "key": "i_3_02"
         },
         {
          "who": "DACE",
          "say": "Recovery beacons on the wrecks. We get part of it back.",
-         "key": "i_3_10"
+         "key": "i_3_03"
         }
        ],
        "notes": [],
@@ -408,12 +558,12 @@
         {
          "who": "HARROW",
          "say": "Bridge is ours. Or we fly the spur. Your call, Commander.",
-         "key": "i_3_11"
+         "key": "i_3_04"
         },
         {
          "who": "DACE",
          "say": "Furnaces down. Their guns have gone dark. Finish it.",
-         "key": "i_3_12"
+         "key": "i_3_05"
         }
        ],
        "notes": [],
@@ -437,12 +587,12 @@
         {
          "who": "HARROW",
          "say": "The town sits high. We see their guns only when they fire.",
-         "key": "i_3_13"
+         "key": "i_3_06"
         },
         {
          "who": "DACE",
          "say": "Put a Spotter Drone over the river. It sees every level.",
-         "key": "i_3_14"
+         "key": "i_3_07"
         }
        ],
        "notes": [],
@@ -463,27 +613,27 @@
         {
          "who": "ROE",
          "say": "Output on the Flats has passed every forecast.",
-         "key": "i_4_01"
+         "key": "i_4_n01"
         },
         {
          "who": "ROE",
          "say": "Each ton of aurite powers a thousand Aegis shields at home.",
-         "key": "i_4_02"
+         "key": "i_4_n02"
         },
         {
          "who": "ROE",
          "say": "Progress, measured in tons. Meridian News, good night.",
-         "key": "i_4_end",
+         "key": "i_4_n03",
          "end": true
         }
        ],
        "notes": [],
+       "src": "Meridian News",
+       "headline": "RECORD OUTPUT ON THE FLATS",
        "ticker": [
         "Aegis production on schedule",
         "Deep Drill crews praised"
-       ],
-       "headline": "RECORD OUTPUT ON THE FLATS",
-       "src": "Meridian News"
+       ]
       },
       {
        "kind": "brief",
@@ -493,27 +643,27 @@
         {
          "who": "DACE",
          "say": "Twelve thousand aurite, Commander. Then the transports lift.",
-         "key": "i_4_03"
+         "key": "i_4_b01"
         },
         {
          "who": "DACE",
          "say": "Deep Drills strip a field fast and leave it dead.",
-         "key": "i_4_04"
+         "key": "i_4_b02"
         },
         {
          "who": "DACE",
          "say": "So keep moving outward. There is always more ore.",
-         "key": "i_4_05"
+         "key": "i_4_b03"
         },
         {
          "who": "DACE",
          "say": "Raiders will come. There is no cover. Bring your own.",
-         "key": "i_4_06"
+         "key": "i_4_b04"
         }
        ],
        "notes": [],
-       "map": "the Glass Flats",
-       "src": "Marshal Dace"
+       "src": "Marshal Dace",
+       "map": "the Glass Flats"
       },
       {
        "kind": "act",
@@ -523,12 +673,12 @@
         {
          "who": "HARROW",
          "say": "Field's dead. Grey as ash. Moving the drill out.",
-         "key": "i_4_07"
+         "key": "i_4_01"
         },
         {
          "who": "DACE",
          "say": "Two thirds of the quota. Good. Keep going.",
-         "key": "i_4_08"
+         "key": "i_4_02"
         }
        ],
        "notes": [],
@@ -542,22 +692,22 @@
         {
          "who": "HARROW",
          "say": "The deepest drill stopped answering. No enemy near it.",
-         "key": "i_4_09"
+         "key": "i_4_03"
         },
         {
          "who": "HARROW",
          "say": "Crew's gone. Tools on the ground. Still warm.",
-         "key": "i_4_10"
+         "key": "i_4_04"
         },
         {
          "who": "HARROW",
          "say": "Commander, can you hear that? The ground is humming.",
-         "key": "i_4_11"
+         "key": "i_4_05"
         },
         {
          "who": "DACE",
          "say": "Lost contact is a maintenance matter. Keep drilling.",
-         "key": "i_4_12"
+         "key": "i_4_06"
         }
        ],
        "notes": [],
@@ -571,17 +721,17 @@
         {
          "who": "HARROW",
          "say": "Dust on the whole horizon. That's every raider they have.",
-         "key": "i_4_13"
+         "key": "i_4_07"
         },
         {
          "who": "DACE",
          "say": "Hold the drills until the transports lift. Nothing else.",
-         "key": "i_4_14"
+         "key": "i_4_08"
         },
         {
          "who": "DACE",
          "say": "Transports away. The Directorate thanks you.",
-         "key": "i_4_15"
+         "key": "i_4_09"
         }
        ],
        "notes": [],
@@ -606,12 +756,12 @@
         {
          "who": "DACE",
          "say": "The two tables have rich fields. One ramp each. Hold it.",
-         "key": "i_4_16"
+         "key": "i_4_10"
         },
         {
          "who": "DACE",
          "say": "Zeppelin on the flats. Lances, guard the drills.",
-         "key": "i_4_17"
+         "key": "i_4_11"
         }
        ],
        "notes": [],
@@ -632,27 +782,27 @@
         {
          "who": "ROE",
          "say": "Detained engineers were recovered unharmed from a Pact camp.",
-         "key": "i_5_01"
+         "key": "i_5_n01"
         },
         {
          "who": "ROE",
          "say": "The operation was swift and without incident.",
-         "key": "i_5_02"
+         "key": "i_5_n02"
         },
         {
          "who": "ROE",
          "say": "That is all we are able to report. Good night.",
-         "key": "i_5_end",
+         "key": "i_5_n03",
          "end": true
         }
        ],
        "notes": [],
+       "src": "Meridian News",
+       "headline": "ENGINEERS RECOVERED UNHARMED",
        "ticker": [
         "Pact camp liberated",
         "Valley calm"
-       ],
-       "headline": "ENGINEERS RECOVERED UNHARMED",
-       "src": "Meridian News"
+       ]
       },
       {
        "kind": "brief",
@@ -662,22 +812,22 @@
         {
          "who": "DACE",
          "say": "Bring my people home. Touch nothing else in that place.",
-         "key": "i_5_03"
+         "key": "i_5_b01"
         },
         {
          "who": "DACE",
          "say": "Harrow takes Jump Troopers and scouts. No base.",
-         "key": "i_5_04"
+         "key": "i_5_b02"
         },
         {
          "who": "DACE",
          "say": "The guards own the canyon floors. Use the rims.",
-         "key": "i_5_05"
+         "key": "i_5_b03"
         }
        ],
        "notes": [],
-       "map": "Redrock canyons",
-       "src": "Marshal Dace"
+       "src": "Marshal Dace",
+       "map": "Redrock canyons"
       },
       {
        "kind": "act",
@@ -687,12 +837,12 @@
         {
          "who": "HARROW",
          "say": "Rims it is. Jump on my mark. Scouts, stay cloaked.",
-         "key": "i_5_06"
+         "key": "i_5_01"
         },
         {
          "who": "HARROW",
          "say": "Old headframes everywhere. Shafts plugged with concrete.",
-         "key": "i_5_07"
+         "key": "i_5_02"
         }
        ],
        "notes": [],
@@ -706,12 +856,12 @@
         {
          "who": "HARROW",
          "say": "Engineers are free. The canyon mouth is open.",
-         "key": "i_5_08"
+         "key": "i_5_03"
         },
         {
          "who": "HARROW",
          "say": "The garrison's waking. Keep the engineers moving.",
-         "key": "i_5_09"
+         "key": "i_5_04"
         }
        ],
        "notes": [],
@@ -725,32 +875,32 @@
         {
          "who": "HARROW",
          "say": "Concession archive. Shaft 9, sealed. Directorate stamp.",
-         "key": "i_5_10"
+         "key": "i_5_05"
         },
         {
          "who": "HARROW",
          "say": "Forty-one years old. And a list. One thousand names.",
-         "key": "i_5_11"
+         "key": "i_5_06"
         },
         {
          "who": "HARROW",
          "say": "One thousand one hundred and forty. Third shift.",
-         "key": "i_5_12"
+         "key": "i_5_07"
         },
         {
          "who": "PRISONER",
          "say": "Not past the nine. It sings.",
-         "key": "i_5_13"
+         "key": "i_5_08"
         },
         {
          "who": "HARROW",
          "say": "Marshal, what was Sealing Order 9?",
-         "key": "i_5_14"
+         "key": "i_5_09"
         },
         {
          "who": "DACE",
          "say": "Bring my people home, Captain. Leave the paper.",
-         "key": "i_5_15"
+         "key": "i_5_10"
         }
        ],
        "notes": [],
@@ -775,12 +925,12 @@
         {
          "who": "HARROW",
          "say": "Watch post on the rim. If it sees us, they all know.",
-         "key": "i_5_16"
+         "key": "i_5_11"
         },
         {
          "who": "HARROW",
          "say": "We've been seen. Riders coming.",
-         "key": "i_5_17"
+         "key": "i_5_12"
         }
        ],
        "notes": [],
@@ -801,27 +951,27 @@
         {
          "who": "ROE",
          "say": "The valley is secure.",
-         "key": "i_6_01"
+         "key": "i_6_n01"
         },
         {
          "who": "ROE",
          "say": "Remaining resistance is criminal, not military.",
-         "key": "i_6_02"
+         "key": "i_6_n02"
         },
         {
          "who": "ROE",
          "say": "The valley is quiet. We are told it will stay that way.",
-         "key": "i_6_end",
+         "key": "i_6_n03",
          "end": true
         }
        ],
        "notes": [],
+       "src": "Meridian News",
+       "headline": "THE VALLEY IS SECURE",
        "ticker": [
         "Remaining resistance criminal",
         "Spires road reopens"
-       ],
-       "headline": "THE VALLEY IS SECURE",
-       "src": "Meridian News"
+       ]
       },
       {
        "kind": "brief",
@@ -831,27 +981,27 @@
         {
          "who": "DACE",
          "say": "Three hills, three spires. Each one lights a third of the map.",
-         "key": "i_6_03"
+         "key": "i_6_b01"
         },
         {
          "who": "DACE",
          "say": "Take them one at a time, then hold all three at once.",
-         "key": "i_6_04"
+         "key": "i_6_b02"
         },
         {
          "who": "DACE",
          "say": "Vey leads their counterattack in Brann's Furnace.",
-         "key": "i_6_05"
+         "key": "i_6_b03"
         },
         {
          "who": "DACE",
          "say": "I am coming myself in the Iron Saint. I want to see her face.",
-         "key": "i_6_06"
+         "key": "i_6_b04"
         }
        ],
        "notes": [],
-       "map": "the three Spires",
-       "src": "Marshal Dace"
+       "src": "Marshal Dace",
+       "map": "the three Spires"
       },
       {
        "kind": "play",
@@ -861,27 +1011,27 @@
         {
          "who": "HARROW",
          "say": "First spire lit. The map's opening north.",
-         "key": "i_6_07"
+         "key": "i_6_01"
         },
         {
          "who": "HARROW",
          "say": "Vey hits the weakest hill. Never the same one twice.",
-         "key": "i_6_08"
+         "key": "i_6_02"
         },
         {
          "who": "DACE",
          "say": "Second spire. Hold it. She is coming.",
-         "key": "i_6_09"
+         "key": "i_6_03"
         },
         {
          "who": "VEY",
          "say": "You took our valley's lights. We'll take them back.",
-         "key": "i_6_10"
+         "key": "i_6_04"
         },
         {
          "who": "DACE",
          "say": "Third spire. Now hold them all, Commander.",
-         "key": "i_6_11"
+         "key": "i_6_05"
         }
        ],
        "notes": [],
@@ -895,22 +1045,22 @@
         {
          "who": "HARROW",
          "say": "Instruments see all the way to Emberhold now.",
-         "key": "i_6_12"
+         "key": "i_6_06"
         },
         {
          "who": "HARROW",
          "say": "They're building something there. It draws more power...",
-         "key": "i_6_13"
+         "key": "i_6_07"
         },
         {
          "who": "HARROW",
          "say": "...than the whole valley put together.",
-         "key": "i_6_14"
+         "key": "i_6_08"
         },
         {
          "who": "DACE",
          "say": "Then that is where we go.",
-         "key": "i_6_15"
+         "key": "i_6_09"
         }
        ],
        "notes": [],
@@ -935,17 +1085,17 @@
         {
          "who": "DACE",
          "say": "Hold the tops, Commander, not the slopes.",
-         "key": "i_6_16"
+         "key": "i_6_10"
         },
         {
          "who": "DACE",
          "say": "Guns on the north ridge. A Talon can find them.",
-         "key": "i_6_17"
+         "key": "i_6_11"
         },
         {
          "who": "DACE",
          "say": "Zeppelins over the valley. Get your flak up.",
-         "key": "i_6_18"
+         "key": "i_6_12"
         }
        ],
        "notes": [],
@@ -966,27 +1116,27 @@
         {
          "who": "ROE",
          "say": "The Pact's last stronghold has fallen.",
-         "key": "i_7_01"
+         "key": "i_7_n01"
         },
         {
          "who": "ROE",
          "say": "The rebel leader Kestrel Vey is believed dead.",
-         "key": "i_7_02"
+         "key": "i_7_n02"
         },
         {
          "who": "ROE",
          "say": "A chapter closes. Meridian News, good night.",
-         "key": "i_7_end",
+         "key": "i_7_n03",
          "end": true
         }
        ],
        "notes": [],
+       "src": "Meridian News",
+       "headline": "LAST STRONGHOLD FALLS",
        "ticker": [
         "Vey believed dead",
         "Ironpine pass secured"
-       ],
-       "headline": "LAST STRONGHOLD FALLS",
-       "src": "Meridian News"
+       ]
       },
       {
        "kind": "brief",
@@ -996,27 +1146,27 @@
         {
          "who": "DACE",
          "say": "You will not storm that road. Nobody has. Nobody will.",
-         "key": "i_7_03"
+         "key": "i_7_b01"
         },
         {
          "who": "DACE",
          "say": "There is a plateau behind the fortress. Fly a force onto it.",
-         "key": "i_7_04"
+         "key": "i_7_b02"
         },
         {
          "who": "DACE",
          "say": "Or cut the pylon line over the frozen lake. Either way.",
-         "key": "i_7_05"
+         "key": "i_7_b03"
         },
         {
          "who": "DACE",
          "say": "Then break in and find Vey.",
-         "key": "i_7_06"
+         "key": "i_7_b04"
         }
        ],
        "notes": [],
-       "map": "Ironpine",
-       "src": "Marshal Dace"
+       "src": "Marshal Dace",
+       "map": "Ironpine"
       },
       {
        "kind": "act",
@@ -1026,12 +1176,12 @@
         {
          "who": "HARROW",
          "say": "Plateau's clear. Dropships can land.",
-         "key": "i_7_07"
+         "key": "i_7_01"
         },
         {
          "who": "HARROW",
          "say": "Pylon line is down. Their guns are dark.",
-         "key": "i_7_08"
+         "key": "i_7_02"
         }
        ],
        "notes": [],
@@ -1045,12 +1195,12 @@
         {
          "who": "HARROW",
          "say": "Fortress yards. She's here somewhere.",
-         "key": "i_7_09"
+         "key": "i_7_03"
         },
         {
          "who": "HARROW",
          "say": "There! Into the old mine tunnels. She's running.",
-         "key": "i_7_10"
+         "key": "i_7_04"
         }
        ],
        "notes": [],
@@ -1064,22 +1214,22 @@
         {
          "who": "HARROW",
          "say": "Sappers! They're dropping the cliffs on the pass!",
-         "key": "i_7_11"
+         "key": "i_7_05"
         },
         {
          "who": "DACE",
          "say": "Storm coming in. Every dropship is grounded.",
-         "key": "i_7_12"
+         "key": "i_7_06"
         },
         {
          "who": "DACE",
          "say": "Hold what you took with what you have. Until it breaks.",
-         "key": "i_7_13"
+         "key": "i_7_07"
         },
         {
          "who": "HARROW",
          "say": "Weather's breaking. Dropships are up.",
-         "key": "i_7_14"
+         "key": "i_7_08"
         }
        ],
        "notes": [],
@@ -1093,7 +1243,7 @@
         {
          "who": "DACE",
          "say": "Believed is good enough for the evening edition.",
-         "key": "i_7_15"
+         "key": "i_7_09"
         }
        ],
        "notes": [],
@@ -1118,12 +1268,12 @@
         {
          "who": "HARROW",
          "say": "Their guns sit on the rim. We go round, or we go over.",
-         "key": "i_7_16"
+         "key": "i_7_10"
         },
         {
          "who": "DACE",
          "say": "Flak on the plateau. Send Lances with the Kites.",
-         "key": "i_7_17"
+         "key": "i_7_11"
         }
        ],
        "notes": [],
@@ -1144,27 +1294,27 @@
         {
          "who": "ROE",
          "say": "Final operations against the Pact capital begin tonight.",
-         "key": "i_8_01"
+         "key": "i_8_n01"
         },
         {
          "who": "ROE",
          "say": "The Marshal promises the war will be over by morning.",
-         "key": "i_8_02"
+         "key": "i_8_n02"
         },
         {
          "who": "ROE",
          "say": "By morning, peace. We will be here to report it.",
-         "key": "i_8_end",
+         "key": "i_8_n03",
          "end": true
         }
        ],
        "notes": [],
+       "src": "Meridian News",
+       "headline": "FINAL OPERATIONS BEGIN",
        "ticker": [
         "Emberhold surrounded",
         "War's end in sight"
-       ],
-       "headline": "FINAL OPERATIONS BEGIN",
-       "src": "Meridian News"
+       ]
       },
       {
        "kind": "brief",
@@ -1174,27 +1324,27 @@
         {
          "who": "DACE",
          "say": "Cross the Cinder River. Build inside their ring of forts.",
-         "key": "i_8_03"
+         "key": "i_8_b01"
         },
         {
          "who": "DACE",
          "say": "They will not come out. Break them terrace by terrace.",
-         "key": "i_8_04"
+         "key": "i_8_b02"
         },
         {
          "who": "DACE",
          "say": "At the top, the Rift Engine. Kill it before it charges.",
-         "key": "i_8_05"
+         "key": "i_8_b03"
         },
         {
          "who": "DACE",
          "say": "The Skyfall Battery is yours tonight. Use it.",
-         "key": "i_8_06"
+         "key": "i_8_b04"
         }
        ],
        "notes": [],
-       "map": "Emberhold",
-       "src": "Marshal Dace"
+       "src": "Marshal Dace",
+       "map": "Emberhold"
       },
       {
        "kind": "act",
@@ -1204,7 +1354,7 @@
         {
          "who": "HARROW",
          "say": "Across. Forts on every side. They're staying put.",
-         "key": "i_8_07"
+         "key": "i_8_01"
         }
        ],
        "notes": [],
@@ -1218,12 +1368,12 @@
         {
          "who": "DACE",
          "say": "Skyfall Battery is online. First time in this war.",
-         "key": "i_8_08"
+         "key": "i_8_02"
         },
         {
          "who": "HARROW",
          "say": "First terrace is ours. Two to go.",
-         "key": "i_8_09"
+         "key": "i_8_03"
         }
        ],
        "notes": [],
@@ -1237,22 +1387,22 @@
         {
          "who": "HARROW",
          "say": "The Engine is charging. They're throwing in everything.",
-         "key": "i_8_10"
+         "key": "i_8_04"
         },
         {
          "who": "DACE",
          "say": "Do not let it fire, Commander.",
-         "key": "i_8_11"
+         "key": "i_8_05"
         },
         {
          "who": "HARROW",
          "say": "Engine's down. Wait. The core chamber is empty.",
-         "key": "i_8_12"
+         "key": "i_8_06"
         },
         {
          "who": "HARROW",
          "say": "Rail logs. A sealed train left three days ago.",
-         "key": "i_8_13"
+         "key": "i_8_07"
         }
        ],
        "notes": [],
@@ -1266,22 +1416,22 @@
         {
          "who": "ROE",
          "say": "The war is over. The flag flies over Emberhold tonight.",
-         "key": "i_8_14"
+         "key": "i_8_08"
         },
         {
          "who": "ROE",
          "say": "The Sable valley is at peace.",
-         "key": "i_8_15"
+         "key": "i_8_09"
         },
         {
          "who": "DACE",
          "say": "The valley is ours, Commander. Now we dig.",
-         "key": "i_8_16"
+         "key": "i_8_10"
         },
         {
          "who": "DRILLER",
          "say": "We're through. Nothing down there. Just... listen.",
-         "key": "i_8_17"
+         "key": "i_8_11"
         }
        ],
        "notes": [
@@ -1307,17 +1457,17 @@
         {
          "who": "DACE",
          "say": "Ironclads hold the Cinder. Aegis Cruisers can force it.",
-         "key": "i_8_18"
+         "key": "i_8_12"
         },
         {
          "who": "DACE",
          "say": "Their guns on each terrace see the crossing. Not the sky.",
-         "key": "i_8_19"
+         "key": "i_8_13"
         },
         {
          "who": "DACE",
          "say": "Zeppelins over your base. Get Lances up.",
-         "key": "i_8_20"
+         "key": "i_8_14"
         }
        ],
        "notes": [],
@@ -1343,34 +1493,34 @@
         {
          "who": "ROE",
          "say": "Another quiet night in the Concession.",
-         "key": "ii_1_01"
+         "key": "ii_1_n01"
         },
         {
          "who": "ROE",
          "say": "Curfew remains in force for your own safety.",
-         "key": "ii_1_02"
+         "key": "ii_1_n02"
         },
         {
          "who": "QUILL",
          "say": "Good morning, valley. Sorry to interrupt the Marshal.",
-         "key": "ii_1_03"
+         "key": "ii_1_n03"
         },
         {
          "who": "QUILL",
          "say": "This is the Valley Wire. Look up at the Rise.",
-         "key": "ii_1_04"
+         "key": "ii_1_n04"
         },
         {
          "who": "QUILL",
          "say": "Valley Wire, signing off. Keep your radios low.",
-         "key": "ii_1_end",
+         "key": "ii_1_n05",
          "end": true
         }
        ],
        "notes": [],
+       "src": "Meridian on a screen in an occupied square",
        "headline": "A QUIET NIGHT",
-       "aside": "then the Valley Wire breaks in",
-       "src": "Meridian on a screen in an occupied square"
+       "aside": "then the Valley Wire breaks in"
       },
       {
        "kind": "brief",
@@ -1380,27 +1530,27 @@
         {
          "who": "BRANN",
          "say": "Warden. One fire. That is all I am asking of you tonight.",
-         "key": "ii_1_05"
+         "key": "ii_1_b01"
         },
         {
          "who": "BRANN",
          "say": "Vey takes her cell up the Rise. No base. No noise.",
-         "key": "ii_1_06"
+         "key": "ii_1_b02"
         },
         {
          "who": "BRANN",
          "say": "Their patrols are too strong to fight. Stay in the dark.",
-         "key": "ii_1_07"
+         "key": "ii_1_b03"
         },
         {
          "who": "BRANN",
          "say": "Light the old signal fire. Then hold until the towns come.",
-         "key": "ii_1_08"
+         "key": "ii_1_b04"
         }
        ],
        "notes": [],
-       "map": "Hollin's Rise",
-       "src": "Forgemaster Brann"
+       "src": "Forgemaster Brann",
+       "map": "Hollin's Rise"
       },
       {
        "kind": "act",
@@ -1410,17 +1560,17 @@
         {
          "who": "VEY",
          "say": "Masts throw light. Patrols walk the light. We walk the dark.",
-         "key": "ii_1_09"
+         "key": "ii_1_01"
         },
         {
          "who": "VEY",
          "say": "Spotted! Back into the shadow, now.",
-         "key": "ii_1_10"
+         "key": "ii_1_02"
         },
         {
          "who": "VEY",
          "say": "The tower. Nobody's lit this in forty years.",
-         "key": "ii_1_11"
+         "key": "ii_1_03"
         }
        ],
        "notes": [],
@@ -1434,22 +1584,22 @@
         {
          "who": "VEY",
          "say": "It's lit. Look. Look at the hills.",
-         "key": "ii_1_12"
+         "key": "ii_1_04"
         },
         {
          "who": "QUILL",
          "say": "Ironpine's burning. Emberhold's burning. Here they come!",
-         "key": "ii_1_13"
+         "key": "ii_1_05"
         },
         {
          "who": "VEY",
          "say": "Militia on the road. Hold the Rise until they get here.",
-         "key": "ii_1_14"
+         "key": "ii_1_06"
         },
         {
          "who": "BRANN",
          "say": "The valley is awake, Warden. Well done.",
-         "key": "ii_1_15"
+         "key": "ii_1_07"
         }
        ],
        "notes": [],
@@ -1473,12 +1623,12 @@
         {
          "who": "VEY",
          "say": "Up top we see them coming. They can't see us.",
-         "key": "ii_1_16"
+         "key": "ii_1_08"
         },
         {
          "who": "VEY",
          "say": "Gunships! Bring the Flak Barge in under the Rise.",
-         "key": "ii_1_17"
+         "key": "ii_1_09"
         }
        ],
        "notes": [],
@@ -1499,24 +1649,24 @@
         {
          "who": "QUILL",
          "say": "Kettleford's chimneys are smoking again. Count them with me.",
-         "key": "ii_2_01"
+         "key": "ii_2_n01"
         },
         {
          "who": "QUILL",
          "say": "One. And if you help, two.",
-         "key": "ii_2_02"
+         "key": "ii_2_n02"
         },
         {
          "who": "QUILL",
          "say": "Every chimney counts. This was the Valley Wire.",
-         "key": "ii_2_end",
+         "key": "ii_2_n03",
          "end": true
         }
        ],
        "notes": [],
+       "src": "Valley Wire",
        "headline": "COUNT THE CHIMNEYS",
-       "aside": "signal crackles",
-       "src": "Valley Wire"
+       "aside": "signal crackles"
       },
       {
        "kind": "brief",
@@ -1526,37 +1676,37 @@
         {
          "who": "BRANN",
          "say": "They fight with cleverness. We fight with heat.",
-         "key": "ii_2_03"
+         "key": "ii_2_b01"
         },
         {
          "who": "BRANN",
          "say": "Light everything.",
-         "key": "ii_2_04"
+         "key": "ii_2_b02"
         },
         {
          "who": "BRANN",
          "say": "Four quarters, four dead Furnaces. Relight them one by one.",
-         "key": "ii_2_05"
+         "key": "ii_2_b03"
         },
         {
          "who": "BRANN",
          "say": "Power beyond what you need makes the yards and guns faster.",
-         "key": "ii_2_06"
+         "key": "ii_2_b04"
         },
         {
          "who": "BRANN",
          "say": "Each Furnace wakes their garrison a little more. Choose when.",
-         "key": "ii_2_07"
+         "key": "ii_2_b05"
         },
         {
          "who": "BRANN",
          "say": "One mast on the church tower feeds them all. Remember it.",
-         "key": "ii_2_08"
+         "key": "ii_2_b06"
         }
        ],
        "notes": [],
-       "map": "Kettleford quarters",
-       "src": "Forgemaster Brann"
+       "src": "Forgemaster Brann",
+       "map": "Kettleford quarters"
       },
       {
        "kind": "play",
@@ -1566,27 +1716,27 @@
         {
          "who": "VEY",
          "say": "First Furnace burning. Feel that? That's Kettleford.",
-         "key": "ii_2_09"
+         "key": "ii_2_01"
         },
         {
          "who": "VEY",
          "say": "The garrison's stirring. They heard it.",
-         "key": "ii_2_10"
+         "key": "ii_2_02"
         },
         {
          "who": "VEY",
          "say": "Surplus power. The yards are running hot.",
-         "key": "ii_2_11"
+         "key": "ii_2_03"
         },
         {
          "who": "VEY",
          "say": "Church mast is down. Their buildings just went dark.",
-         "key": "ii_2_12"
+         "key": "ii_2_04"
         },
         {
          "who": "QUILL",
          "say": "Four chimneys. Four! Kettleford, you beauty.",
-         "key": "ii_2_13"
+         "key": "ii_2_05"
         }
        ],
        "notes": [],
@@ -1600,12 +1750,12 @@
         {
          "who": "VEY",
          "say": "The church sits on the hill. Its guns see two Furnaces.",
-         "key": "ii_2_14"
+         "key": "ii_2_06"
         },
         {
          "who": "VEY",
          "say": "A Hydrofoil on the river. Keep off the bank.",
-         "key": "ii_2_15"
+         "key": "ii_2_07"
         }
        ],
        "notes": [],
@@ -1626,28 +1776,28 @@
         {
          "who": "ROE",
          "say": "Scrap theft is on the rise. Report it.",
-         "key": "ii_3_01"
+         "key": "ii_3_n01"
         },
         {
          "who": "ROE",
          "say": "Wrecks are Directorate property.",
-         "key": "ii_3_02"
+         "key": "ii_3_n02"
         },
         {
          "who": "QUILL",
          "say": "Wrecks are Directorate property. You heard the man.",
-         "key": "ii_3_03"
+         "key": "ii_3_n03"
         },
         {
          "who": "QUILL",
          "say": "So take back what's yours. Valley Wire, out.",
-         "key": "ii_3_end",
+         "key": "ii_3_n04",
          "end": true
         }
        ],
        "notes": [],
-       "headline": "REPORT SCRAP THEFT",
-       "src": "Meridian on a captured set"
+       "src": "Meridian on a captured set",
+       "headline": "REPORT SCRAP THEFT"
       },
       {
        "kind": "brief",
@@ -1657,22 +1807,22 @@
         {
          "who": "BRANN",
          "say": "Everything they broke last year is still ours.",
-         "key": "ii_3_04"
+         "key": "ii_3_b01"
         },
         {
          "who": "BRANN",
          "say": "No vehicle works here. Scrappers rebuild what they can.",
-         "key": "ii_3_05"
+         "key": "ii_3_b02"
         },
         {
          "who": "BRANN",
          "say": "Their tow crews are clearing the field. Every minute, a tank.",
-         "key": "ii_3_06"
+         "key": "ii_3_b03"
         }
        ],
        "notes": [],
-       "map": "the Spires battlefield",
-       "src": "Forgemaster Brann"
+       "src": "Forgemaster Brann",
+       "map": "the Spires battlefield"
       },
       {
        "kind": "act",
@@ -1682,12 +1832,12 @@
         {
          "who": "VEY",
          "say": "Fresh wreck. Engine's good. Bring it back to life.",
-         "key": "ii_3_07"
+         "key": "ii_3_01"
         },
         {
          "who": "VEY",
          "say": "Tow crew dragging off an Anvil. Stop them.",
-         "key": "ii_3_08"
+         "key": "ii_3_02"
         }
        ],
        "notes": [],
@@ -1701,17 +1851,17 @@
         {
          "who": "VEY",
          "say": "Dust is lifting. Supply column crossing the field.",
-         "key": "ii_3_09"
+         "key": "ii_3_03"
         },
         {
          "who": "VEY",
          "say": "Heavy escort. Not expecting armour. Surprise.",
-         "key": "ii_3_10"
+         "key": "ii_3_04"
         },
         {
          "who": "BRANN",
          "say": "Our army is whatever we can drag back to life.",
-         "key": "ii_3_11"
+         "key": "ii_3_05"
         }
        ],
        "notes": [],
@@ -1735,7 +1885,7 @@
         {
          "who": "VEY",
          "say": "Up on the ridge. They never look up.",
-         "key": "ii_3_12"
+         "key": "ii_3_06"
         }
        ],
        "notes": [],
@@ -1756,23 +1906,23 @@
         {
          "who": "QUILL",
          "say": "Three trucks on the road tonight. Pray for all three.",
-         "key": "ii_4_01"
+         "key": "ii_4_n01"
         },
         {
          "who": "QUILL",
          "say": "Kettleford's families. Mothers, grandmothers, babies.",
-         "key": "ii_4_02"
+         "key": "ii_4_n02"
         },
         {
          "who": "QUILL",
          "say": "If you see the trucks, look away. Valley Wire, out.",
-         "key": "ii_4_end",
+         "key": "ii_4_n03",
          "end": true
         }
        ],
        "notes": [],
-       "headline": "THREE TRUCKS TONIGHT",
-       "src": "Valley Wire"
+       "src": "Valley Wire",
+       "headline": "THREE TRUCKS TONIGHT"
       },
       {
        "kind": "brief",
@@ -1782,22 +1932,22 @@
         {
          "who": "BRANN",
          "say": "Lose one if you must. Not the last one. Do not ask me why.",
-         "key": "ii_4_03"
+         "key": "ii_4_b01"
         },
         {
          "who": "BRANN",
          "say": "Scout the ridges. Clear each ambush before the trucks pass.",
-         "key": "ii_4_04"
+         "key": "ii_4_b02"
         },
         {
          "who": "BRANN",
          "say": "Their gunships wait on the heights. Keep the trucks moving.",
-         "key": "ii_4_05"
+         "key": "ii_4_b03"
         }
        ],
        "notes": [],
-       "map": "the Ironpine road",
-       "src": "Forgemaster Brann"
+       "src": "Forgemaster Brann",
+       "map": "the Ironpine road"
       },
       {
        "kind": "play",
@@ -1807,17 +1957,17 @@
         {
          "who": "VEY",
          "say": "Ambush on the next bend. Clear it before the trucks roll.",
-         "key": "ii_4_06"
+         "key": "ii_4_01"
         },
         {
          "who": "VEY",
          "say": "Trucks stopped! They're coming down off the ridge.",
-         "key": "ii_4_07"
+         "key": "ii_4_02"
         },
         {
          "who": "VEY",
          "say": "Truck one at the gate. Families safe.",
-         "key": "ii_4_08"
+         "key": "ii_4_03"
         }
        ],
        "notes": [],
@@ -1831,22 +1981,22 @@
         {
          "who": "VEY",
          "say": "Open the third truck. Let them out.",
-         "key": "ii_4_09"
+         "key": "ii_4_04"
         },
         {
          "who": "VEY",
          "say": "There's no one in here. What is this?",
-         "key": "ii_4_10"
+         "key": "ii_4_05"
         },
         {
          "who": "VEY",
          "say": "Brann. That's the Rift Engine core.",
-         "key": "ii_4_11"
+         "key": "ii_4_06"
         },
         {
          "who": "BRANN",
          "say": "The families were real. So was the cover. Get it inside.",
-         "key": "ii_4_12"
+         "key": "ii_4_07"
         }
        ],
        "notes": [],
@@ -1870,12 +2020,12 @@
         {
          "who": "VEY",
          "say": "They'll be up on the cliffs. Scout before the trucks move.",
-         "key": "ii_4_13"
+         "key": "ii_4_08"
         },
         {
          "who": "VEY",
          "say": "Rangers on the cliff! Raiders, up the ramp!",
-         "key": "ii_4_14"
+         "key": "ii_4_09"
         }
        ],
        "notes": [],
@@ -1896,17 +2046,17 @@
         {
          "who": "QUILL",
          "say": "Tonight's lead story has been withdrawn.",
-         "key": "ii_5_01"
+         "key": "ii_5_n01"
         },
         {
          "who": "QUILL",
          "say": "Here is the weather. Snow. More snow.",
-         "key": "ii_5_02"
+         "key": "ii_5_n02"
         },
         {
          "who": "QUILL",
          "say": "Stay warm, stay hidden. Valley Wire, out.",
-         "key": "ii_5_end",
+         "key": "ii_5_n03",
          "end": true
         }
        ],
@@ -1921,27 +2071,27 @@
         {
          "who": "BRANN",
          "say": "Ten minutes, Warden. Then I can give you something better.",
-         "key": "ii_5_03"
+         "key": "ii_5_b01"
         },
         {
          "who": "BRANN",
          "say": "Better than a wall. Hold the wall until then.",
-         "key": "ii_5_04"
+         "key": "ii_5_b02"
         },
         {
          "who": "BRANN",
          "say": "Spare power makes the guns faster. They know it.",
-         "key": "ii_5_05"
+         "key": "ii_5_b03"
         },
         {
          "who": "BRANN",
          "say": "Their gunships will hunt the Furnaces first.",
-         "key": "ii_5_06"
+         "key": "ii_5_b04"
         }
        ],
        "notes": [],
-       "map": "Ironpine Pass",
-       "src": "Forgemaster Brann"
+       "src": "Forgemaster Brann",
+       "map": "Ironpine Pass"
       },
       {
        "kind": "act",
@@ -1951,12 +2101,12 @@
         {
          "who": "VEY",
          "say": "Gunships on the Furnaces! Flak up!",
-         "key": "ii_5_07"
+         "key": "ii_5_01"
         },
         {
          "who": "VEY",
          "say": "Guns are singing. Keep the power high.",
-         "key": "ii_5_08"
+         "key": "ii_5_02"
         }
        ],
        "notes": [],
@@ -1970,17 +2120,17 @@
         {
          "who": "BRANN",
          "say": "Sappers, now. Bring it down.",
-         "key": "ii_5_09"
+         "key": "ii_5_03"
         },
         {
          "who": "VEY",
          "say": "The road's gone. They're coming across the ice. North!",
-         "key": "ii_5_10"
+         "key": "ii_5_04"
         },
         {
          "who": "VEY",
          "say": "The front's three times as wide. Spread out.",
-         "key": "ii_5_11"
+         "key": "ii_5_05"
         }
        ],
        "notes": [],
@@ -1994,22 +2144,22 @@
         {
          "who": "HARROW",
          "say": "Valley Wire, this is Ilse Harrow. Vanguard.",
-         "key": "ii_5_12"
+         "key": "ii_5_06"
         },
         {
          "who": "HARROW",
          "say": "Redrock drill recordings. Something is alive under Shaft 9.",
-         "key": "ii_5_13"
+         "key": "ii_5_07"
         },
         {
          "who": "QUILL",
          "say": "Brann, we have to put this on air.",
-         "key": "ii_5_14"
+         "key": "ii_5_08"
         },
         {
          "who": "BRANN",
          "say": "Burn it.",
-         "key": "ii_5_15"
+         "key": "ii_5_09"
         }
        ],
        "notes": [],
@@ -2033,7 +2183,7 @@
         {
          "who": "BRANN",
          "say": "The wall stands high, Warden. Let them climb to us.",
-         "key": "ii_5_16"
+         "key": "ii_5_10"
         }
        ],
        "notes": [],
@@ -2054,23 +2204,23 @@
         {
          "who": "ROE",
          "say": "The Marshal has moved his headquarters to Redrock.",
-         "key": "ii_6_01"
+         "key": "ii_6_n01"
         },
         {
          "who": "ROE",
          "say": "He will oversee the work in person.",
-         "key": "ii_6_02"
+         "key": "ii_6_n02"
         },
         {
          "who": "ROE",
          "say": "Order is close at hand. Meridian News, good night.",
-         "key": "ii_6_end",
+         "key": "ii_6_n03",
          "end": true
         }
        ],
        "notes": [],
-       "headline": "MARSHAL MOVES HQ TO REDROCK",
-       "src": "Meridian"
+       "src": "Meridian",
+       "headline": "MARSHAL MOVES HQ TO REDROCK"
       },
       {
        "kind": "brief",
@@ -2080,22 +2230,22 @@
         {
          "who": "BRANN",
          "say": "Their Comms Array sits on the old relay island.",
-         "key": "ii_6_03"
+         "key": "ii_6_b01"
         },
         {
          "who": "BRANN",
          "say": "Take it intact with Scrappers. Not a scratch.",
-         "key": "ii_6_04"
+         "key": "ii_6_b02"
         },
         {
          "who": "BRANN",
          "say": "The Furnace clears the way. Keep it off the Array.",
-         "key": "ii_6_05"
+         "key": "ii_6_b03"
         }
        ],
        "notes": [],
-       "map": "the Reedmarsh",
-       "src": "Forgemaster Brann"
+       "src": "Forgemaster Brann",
+       "map": "the Reedmarsh"
       },
       {
        "kind": "act",
@@ -2105,7 +2255,7 @@
         {
          "who": "VEY",
          "say": "Array's ours. Codes are reading. Keep them off the island.",
-         "key": "ii_6_06"
+         "key": "ii_6_01"
         }
        ],
        "notes": [],
@@ -2119,12 +2269,12 @@
         {
          "who": "VEY",
          "say": "Every Vanguard unit in the marsh is coming here.",
-         "key": "ii_6_07"
+         "key": "ii_6_02"
         },
         {
          "who": "VEY",
          "say": "Thirty seconds of codes left. Hold!",
-         "key": "ii_6_08"
+         "key": "ii_6_03"
         }
        ],
        "notes": [],
@@ -2138,22 +2288,22 @@
         {
          "who": "VEY",
          "say": "They're all moving to Redrock. Under a Shield Dome.",
-         "key": "ii_6_09"
+         "key": "ii_6_04"
         },
         {
          "who": "VEY",
          "say": "There's another channel under the orders. Is that singing?",
-         "key": "ii_6_10"
+         "key": "ii_6_05"
         },
         {
          "who": "BRANN",
          "say": "All of them, in one place, on that ground.",
-         "key": "ii_6_11"
+         "key": "ii_6_06"
         },
         {
          "who": "BRANN",
          "say": "Then we use the Engine.",
-         "key": "ii_6_12"
+         "key": "ii_6_07"
         }
        ],
        "notes": [],
@@ -2167,12 +2317,12 @@
         {
          "who": "BRANN",
          "say": "The Array sits on an island. Build a Slipway, ferry over.",
-         "key": "ii_6_13"
+         "key": "ii_6_08"
         },
         {
          "who": "VEY",
          "say": "Hydrofoils coming for the island!",
-         "key": "ii_6_14"
+         "key": "ii_6_09"
         }
        ],
        "notes": [],
@@ -2193,12 +2343,12 @@
         {
          "who": "QUILL",
          "say": "They say a saint cannot burn. We will see.",
-         "key": "ii_7_01"
+         "key": "ii_7_n01"
         },
         {
          "who": "QUILL",
          "say": "Light a candle tonight. Valley Wire, out.",
-         "key": "ii_7_end",
+         "key": "ii_7_n02",
          "end": true
         }
        ],
@@ -2213,22 +2363,22 @@
         {
          "who": "BRANN",
          "say": "Dace is the only one who would guess what we are building.",
-         "key": "ii_7_02"
+         "key": "ii_7_b01"
         },
         {
          "who": "BRANN",
          "say": "Stop him. His battle group is too strong. Don't touch it.",
-         "key": "ii_7_03"
+         "key": "ii_7_b02"
         },
         {
          "who": "BRANN",
          "say": "The Saint leaves to rearm at a depot. Learn the road.",
-         "key": "ii_7_04"
+         "key": "ii_7_b03"
         }
        ],
        "notes": [],
-       "map": "the Cinder Hills",
-       "src": "Forgemaster Brann"
+       "src": "Forgemaster Brann",
+       "map": "the Cinder Hills"
       },
       {
        "kind": "act",
@@ -2238,12 +2388,12 @@
         {
          "who": "VEY",
          "say": "Saint's moving. Same road as last time. Mark it.",
-         "key": "ii_7_05"
+         "key": "ii_7_01"
         },
         {
          "who": "VEY",
          "say": "Mines on the crossing. Guns on the ridge. Ready.",
-         "key": "ii_7_06"
+         "key": "ii_7_02"
         }
        ],
        "notes": [],
@@ -2257,7 +2407,7 @@
         {
          "who": "VEY",
          "say": "It's burning! The Saint is burning!",
-         "key": "ii_7_07"
+         "key": "ii_7_03"
         }
        ],
        "notes": [],
@@ -2271,22 +2421,22 @@
         {
          "who": "VEY",
          "say": "Crew's dragging Dace out. He's alive.",
-         "key": "ii_7_08"
+         "key": "ii_7_04"
         },
         {
          "who": "VEY",
          "say": "The whole battle group is coming down the hills. For us.",
-         "key": "ii_7_09"
+         "key": "ii_7_05"
         },
         {
          "who": "BRANN",
          "say": "Hold until the slag rises. It will cut every crossing.",
-         "key": "ii_7_10"
+         "key": "ii_7_06"
         },
         {
          "who": "VEY",
          "say": "Slag's rising. They're cut off. We're alive.",
-         "key": "ii_7_11"
+         "key": "ii_7_07"
         }
        ],
        "notes": [],
@@ -2311,12 +2461,12 @@
         {
          "who": "BRANN",
          "say": "Guns on the ridge. The road can't see up there.",
-         "key": "ii_7_12"
+         "key": "ii_7_08"
         },
         {
          "who": "BRANN",
          "say": "A Sea Fort or a bridge will hold that crossing.",
-         "key": "ii_7_13"
+         "key": "ii_7_09"
         }
        ],
        "notes": [],
@@ -2337,17 +2487,17 @@
         {
          "who": "ROE",
          "say": "The Concession enters a new era of order tonight.",
-         "key": "ii_8_01"
+         "key": "ii_8_n01"
         },
         {
          "who": "QUILL",
          "say": "The Concession enters a new era. Valley, stay awake.",
-         "key": "ii_8_02"
+         "key": "ii_8_n02"
         },
         {
          "who": "QUILL",
          "say": "Whatever happens tonight, remember it. Valley Wire, out.",
-         "key": "ii_8_end",
+         "key": "ii_8_n03",
          "end": true
         }
        ],
@@ -2362,27 +2512,27 @@
         {
          "who": "BRANN",
          "say": "The Engine charges on surplus power. Only surplus.",
-         "key": "ii_8_03"
+         "key": "ii_8_b01"
         },
         {
          "who": "BRANN",
          "say": "Rebuild the grid in the ruins. Every Furnace speeds it.",
-         "key": "ii_8_04"
+         "key": "ii_8_b02"
         },
         {
          "who": "BRANN",
          "say": "Vey carries the aiming marker up the old ore railway.",
-         "key": "ii_8_05"
+         "key": "ii_8_b03"
         },
         {
          "who": "BRANN",
          "say": "Plant it on the Redrock rim. Then hold both ends.",
-         "key": "ii_8_06"
+         "key": "ii_8_b04"
         }
        ],
        "notes": [],
-       "map": "Emberhold to Redrock",
-       "src": "Forgemaster Brann"
+       "src": "Forgemaster Brann",
+       "map": "Emberhold to Redrock"
       },
       {
        "kind": "act",
@@ -2392,12 +2542,12 @@
         {
          "who": "VEY",
          "say": "Furnace lit. Charge is climbing.",
-         "key": "ii_8_07"
+         "key": "ii_8_01"
         },
         {
          "who": "VEY",
          "say": "They know. They're going for the Furnaces.",
-         "key": "ii_8_08"
+         "key": "ii_8_02"
         }
        ],
        "notes": [],
@@ -2411,7 +2561,7 @@
         {
          "who": "VEY",
          "say": "The line's open north. Marker's with me.",
-         "key": "ii_8_09"
+         "key": "ii_8_03"
         }
        ],
        "notes": [],
@@ -2425,32 +2575,32 @@
         {
          "who": "VEY",
          "say": "Marker planted on the rim. Hold both ends!",
-         "key": "ii_8_10"
+         "key": "ii_8_04"
         },
         {
          "who": "BRANN",
          "say": "Charge is full. The button is yours, Warden.",
-         "key": "ii_8_11"
+         "key": "ii_8_05"
         },
         {
          "who": "HARROW",
          "say": "Vey. Stop. I'm not armed. Look at me.",
-         "key": "ii_8_12"
+         "key": "ii_8_06"
         },
         {
          "who": "HARROW",
          "say": "There are people under there. Miners. Alive.",
-         "key": "ii_8_13"
+         "key": "ii_8_07"
         },
         {
          "who": "VEY",
          "say": "Brann, Harrow says there are people under the Dome.",
-         "key": "ii_8_14"
+         "key": "ii_8_08"
         },
         {
          "who": "BRANN",
          "say": "I know. I put them there. Fire.",
-         "key": "ii_8_15"
+         "key": "ii_8_09"
         }
        ],
        "notes": [],
@@ -2464,27 +2614,27 @@
         {
          "who": "QUILL",
          "say": "Did you see it? Did you see it, valley? It's gone!",
-         "key": "ii_8_16"
+         "key": "ii_8_10"
         },
         {
          "who": "QUILL",
          "say": "The Dome is gone, the army is gone, they're all...",
-         "key": "ii_8_17"
+         "key": "ii_8_11"
         },
         {
          "who": "QUILL",
          "say": "Wait. What is that? Under the static. Is that...",
-         "key": "ii_8_18"
+         "key": "ii_8_12"
         },
         {
          "who": "VEY",
          "say": "Brann. What did we bury here?",
-         "key": "ii_8_19"
+         "key": "ii_8_13"
         },
         {
          "who": "BRANN",
          "say": "The third shift.",
-         "key": "ii_8_20"
+         "key": "ii_8_14"
         }
        ],
        "notes": [],
@@ -2508,12 +2658,12 @@
         {
          "who": "BRANN",
          "say": "Talons. They're hunting the Furnaces.",
-         "key": "ii_8_21"
+         "key": "ii_8_15"
         },
         {
          "who": "BRANN",
          "say": "A Hauler Zeppelin can lift you past the guns, Kestrel.",
-         "key": "ii_8_22"
+         "key": "ii_8_16"
         }
        ],
        "notes": [],
@@ -2539,17 +2689,17 @@
         {
          "who": "QUILL",
          "say": "Redrock, answer. Is anyone left at Redrock?",
-         "key": "iii_1_01"
+         "key": "iii_1_n01"
         },
         {
          "who": "QUILL",
          "say": "Anyone at all. Please.",
-         "key": "iii_1_02"
+         "key": "iii_1_n02"
         },
         {
          "who": "QUILL",
          "say": "If anyone hears this, answer. I will keep calling.",
-         "key": "iii_1_end",
+         "key": "iii_1_n03",
          "end": true
         }
        ],
@@ -2564,27 +2714,27 @@
         {
          "who": "CANTOR",
          "say": "We heard the charges again. This time the roof opened.",
-         "key": "iii_1_03"
+         "key": "iii_1_b01"
         },
         {
          "who": "CANTOR",
          "say": "Voice that leads. We are few. We are hungry.",
-         "key": "iii_1_04"
+         "key": "iii_1_b02"
         },
         {
          "who": "CANTOR",
          "say": "Feed at the seam. Then make us one. Make a Knot.",
-         "key": "iii_1_05"
+         "key": "iii_1_b03"
         },
         {
          "who": "CANTOR",
          "say": "Then up. Ring by ring. To the ones who lit the fire.",
-         "key": "iii_1_06"
+         "key": "iii_1_b04"
         }
        ],
        "notes": [],
-       "map": "the crater bowl",
-       "src": ""
+       "src": "",
+       "map": "the crater bowl"
       },
       {
        "kind": "act",
@@ -2594,12 +2744,12 @@
         {
          "who": "CANTOR",
          "say": "Sweet. The seam is sweet. Feed.",
-         "key": "iii_1_07"
+         "key": "iii_1_01"
         },
         {
          "who": "CANTOR",
          "say": "Enough of us. Fuse. Become a Knot.",
-         "key": "iii_1_08"
+         "key": "iii_1_02"
         }
        ],
        "notes": [],
@@ -2613,12 +2763,12 @@
         {
          "who": "CANTOR",
          "say": "A ledge. Higher. The air is cold up here.",
-         "key": "iii_1_09"
+         "key": "iii_1_03"
         },
         {
          "who": "CANTOR",
          "say": "Iron people on the upper ledges. Dazed. Well armed.",
-         "key": "iii_1_10"
+         "key": "iii_1_04"
         }
        ],
        "notes": [],
@@ -2632,12 +2782,12 @@
         {
          "who": "CANTOR",
          "say": "There. The fire-post. It guided the blast.",
-         "key": "iii_1_11"
+         "key": "iii_1_05"
         },
         {
          "who": "CANTOR",
          "say": "Silence it.",
-         "key": "iii_1_12"
+         "key": "iii_1_06"
         }
        ],
        "notes": [],
@@ -2662,12 +2812,12 @@
         {
          "who": "CANTOR",
          "say": "They stand on the ledges. We see them only when they bite.",
-         "key": "iii_1_13"
+         "key": "iii_1_07"
         },
         {
          "who": "CANTOR",
          "say": "A small iron bird circles. What it sees, they shoot.",
-         "key": "iii_1_14"
+         "key": "iii_1_08"
         }
        ],
        "notes": [],
@@ -2688,17 +2838,17 @@
         {
          "who": "BRANN",
          "say": "Do not fight them. Starve them.",
-         "key": "iii_2_01"
+         "key": "iii_2_n01"
         },
         {
          "who": "BRANN",
          "say": "Strip every field they touch.",
-         "key": "iii_2_02"
+         "key": "iii_2_n02"
         },
         {
          "who": "BRANN",
          "say": "Burn what they grow. Brann, out.",
-         "key": "iii_2_end",
+         "key": "iii_2_n03",
          "end": true
         }
        ],
@@ -2713,27 +2863,27 @@
         {
          "who": "CANTOR",
          "say": "They are eating the song. Plant us further.",
-         "key": "iii_2_03"
+         "key": "iii_2_b01"
         },
         {
          "who": "CANTOR",
          "say": "A Garden on a field. It buds its own Spires and Burrows.",
-         "key": "iii_2_04"
+         "key": "iii_2_b02"
         },
         {
          "who": "CANTOR",
          "say": "It sends Seeds. Seeds root new Gardens on new fields.",
-         "key": "iii_2_05"
+         "key": "iii_2_b03"
         },
         {
          "who": "CANTOR",
          "say": "A big field holds many of us. A small one, few.",
-         "key": "iii_2_06"
+         "key": "iii_2_b04"
         }
        ],
        "notes": [],
-       "map": "the root-shaped hollows",
-       "src": ""
+       "src": "",
+       "map": "the root-shaped hollows"
       },
       {
        "kind": "play",
@@ -2743,22 +2893,22 @@
         {
          "who": "CANTOR",
          "say": "Harvesters. They take the song out of the ground.",
-         "key": "iii_2_07"
+         "key": "iii_2_01"
         },
         {
          "who": "CANTOR",
          "say": "The field shrinks. Our Garden sleeps.",
-         "key": "iii_2_08"
+         "key": "iii_2_02"
         },
         {
          "who": "CANTOR",
          "say": "Kill the diggers. Spread faster than they dig.",
-         "key": "iii_2_09"
+         "key": "iii_2_03"
         },
         {
          "who": "CANTOR",
          "say": "Every hollow sings. Good.",
-         "key": "iii_2_10"
+         "key": "iii_2_04"
         }
        ],
        "notes": [],
@@ -2772,12 +2922,12 @@
         {
          "who": "CANTOR",
          "say": "One hollow stands high. Root it there, and it is easy to keep.",
-         "key": "iii_2_11"
+         "key": "iii_2_05"
         },
         {
          "who": "CANTOR",
          "say": "An iron boat drinks the reefs. Walk the river bed. Stop it.",
-         "key": "iii_2_12"
+         "key": "iii_2_06"
         }
        ],
        "notes": [],
@@ -2798,17 +2948,17 @@
         {
          "who": "QUILL",
          "say": "Kettleford is not answering.",
-         "key": "iii_3_01"
+         "key": "iii_3_n01"
         },
         {
          "who": "QUILL",
          "say": "I had family in Kettleford.",
-         "key": "iii_3_02"
+         "key": "iii_3_n02"
         },
         {
          "who": "QUILL",
          "say": "I will keep the signal on. Someone has to.",
-         "key": "iii_3_end",
+         "key": "iii_3_n03",
          "end": true
         }
        ],
@@ -2823,22 +2973,22 @@
         {
          "who": "CANTOR",
          "say": "A wall of guns. We do not need to beat it.",
-         "key": "iii_3_03"
+         "key": "iii_3_b01"
         },
         {
          "who": "CANTOR",
          "say": "We go under. Burrow forward.",
-         "key": "iii_3_04"
+         "key": "iii_3_b02"
         },
         {
          "who": "CANTOR",
          "say": "Come up inside their town. Put out their fires.",
-         "key": "iii_3_05"
+         "key": "iii_3_b03"
         }
        ],
        "notes": [],
-       "map": "the gorge wall",
-       "src": ""
+       "src": "",
+       "map": "the gorge wall"
       },
       {
        "kind": "act",
@@ -2848,7 +2998,7 @@
         {
          "who": "CANTOR",
          "say": "Dig. The wall cannot see below.",
-         "key": "iii_3_06"
+         "key": "iii_3_01"
         }
        ],
        "notes": [],
@@ -2862,12 +3012,12 @@
         {
          "who": "CANTOR",
          "say": "We are inside. The fires feed the wall. Put them out.",
-         "key": "iii_3_07"
+         "key": "iii_3_02"
         },
         {
          "who": "CANTOR",
          "say": "The wall is silent.",
-         "key": "iii_3_08"
+         "key": "iii_3_03"
         }
        ],
        "notes": [],
@@ -2881,17 +3031,17 @@
         {
          "who": "QUILL",
          "say": "...the Redrock memorial. The third shift. Names...",
-         "key": "iii_3_09"
+         "key": "iii_3_04"
         },
         {
          "who": "OLD WOMAN",
          "say": "Adda? Adda Voss?",
-         "key": "iii_3_10"
+         "key": "iii_3_05"
         },
         {
          "who": "CANTOR",
          "say": "That one is not here. We are here.",
-         "key": "iii_3_11"
+         "key": "iii_3_06"
         }
        ],
        "notes": [],
@@ -2915,12 +3065,12 @@
         {
          "who": "CANTOR",
          "say": "Their wall stands on the ridge. Its guns look down at us.",
-         "key": "iii_3_12"
+         "key": "iii_3_07"
         },
         {
          "who": "CANTOR",
          "say": "Their town sits higher still. Go under. Not over.",
-         "key": "iii_3_13"
+         "key": "iii_3_08"
         }
        ],
        "notes": [],
@@ -2941,12 +3091,12 @@
         {
          "who": "BRANN",
          "say": "They learn nothing from us. Burn the pens.",
-         "key": "iii_4_01"
+         "key": "iii_4_n01"
         },
         {
          "who": "BRANN",
          "say": "No more talk. Brann, out.",
-         "key": "iii_4_end",
+         "key": "iii_4_n02",
          "end": true
         }
        ],
@@ -2961,22 +3111,22 @@
         {
          "who": "CANTOR",
          "say": "Some of us are chained. In pens. In the cold.",
-         "key": "iii_4_02"
+         "key": "iii_4_b01"
         },
         {
          "who": "CANTOR",
          "say": "A small band. Us, and a few. Free the pens.",
-         "key": "iii_4_03"
+         "key": "iii_4_b02"
         },
         {
          "who": "CANTOR",
          "say": "The freed feed on the quarry seam and grow.",
-         "key": "iii_4_04"
+         "key": "iii_4_b03"
         }
        ],
        "notes": [],
-       "map": "quarry terraces",
-       "src": ""
+       "src": "",
+       "map": "quarry terraces"
       },
       {
        "kind": "act",
@@ -2986,12 +3136,12 @@
         {
          "who": "CANTOR",
          "say": "Free. Feed. Grow. More of us.",
-         "key": "iii_4_05"
+         "key": "iii_4_01"
         },
         {
          "who": "CANTOR",
          "say": "Another pen. Another voice.",
-         "key": "iii_4_06"
+         "key": "iii_4_02"
         }
        ],
        "notes": [],
@@ -3005,12 +3155,12 @@
         {
          "who": "CANTOR",
          "say": "The old fire-maker comes down. In his iron furnace.",
-         "key": "iii_4_07"
+         "key": "iii_4_03"
         },
         {
          "who": "CANTOR",
          "say": "Break it.",
-         "key": "iii_4_08"
+         "key": "iii_4_04"
         }
        ],
        "notes": [],
@@ -3024,22 +3174,22 @@
         {
          "who": "BRANN",
          "say": "One thousand one hundred and forty.",
-         "key": "iii_4_09"
+         "key": "iii_4_05"
         },
         {
          "who": "BRANN",
          "say": "I counted you. Every night.",
-         "key": "iii_4_10"
+         "key": "iii_4_06"
         },
         {
          "who": "CANTOR",
          "say": "Count again.",
-         "key": "iii_4_11"
+         "key": "iii_4_07"
         },
         {
          "who": "CANTOR",
          "say": "The young one runs south. To the iron people. Let her.",
-         "key": "iii_4_12"
+         "key": "iii_4_08"
         }
        ],
        "notes": [],
@@ -3063,12 +3213,12 @@
         {
          "who": "CANTOR",
          "say": "The pens are down in the pit. The guards watch from the rim.",
-         "key": "iii_4_13"
+         "key": "iii_4_09"
         },
         {
          "who": "CANTOR",
          "say": "A flying hammer circles the quarry. Our shards can reach it.",
-         "key": "iii_4_14"
+         "key": "iii_4_10"
         }
        ],
        "notes": [],
@@ -3089,17 +3239,17 @@
         {
          "who": "DACE",
          "say": "We sealed it once. Seal it again.",
-         "key": "iii_5_01"
+         "key": "iii_5_n01"
         },
         {
          "who": "HARROW",
          "say": "Marshal, they are our miners.",
-         "key": "iii_5_02"
+         "key": "iii_5_n02"
         },
         {
          "who": "HARROW",
          "say": "I'm going down there. Harrow, out.",
-         "key": "iii_5_end",
+         "key": "iii_5_n03",
          "end": true
         }
        ],
@@ -3114,22 +3264,22 @@
         {
          "who": "CANTOR",
          "say": "They have found the old words. So have we.",
-         "key": "iii_5_03"
+         "key": "iii_5_b01"
         },
         {
          "who": "CANTOR",
          "say": "Drills on the rim. They kill the seam from the edges.",
-         "key": "iii_5_04"
+         "key": "iii_5_b02"
         },
         {
          "who": "CANTOR",
          "say": "As the field shrinks, we sleep. Break the drills.",
-         "key": "iii_5_05"
+         "key": "iii_5_b03"
         }
        ],
        "notes": [],
-       "map": "the crater from above",
-       "src": ""
+       "src": "",
+       "map": "the crater from above"
       },
       {
        "kind": "act",
@@ -3139,17 +3289,17 @@
         {
          "who": "CANTOR",
          "say": "The drills stopped. Someone above is kind.",
-         "key": "iii_5_06"
+         "key": "iii_5_01"
         },
         {
          "who": "DACE",
          "say": "Override. Call the Skyfall on the crater.",
-         "key": "iii_5_07"
+         "key": "iii_5_02"
         },
         {
          "who": "CANTOR",
          "say": "Fire from the sky. Down. All of us. Into the Burrows.",
-         "key": "iii_5_08"
+         "key": "iii_5_03"
         }
        ],
        "notes": [],
@@ -3163,12 +3313,12 @@
         {
          "who": "CANTOR",
          "say": "Up, outside the rim. The ones who aim the sky.",
-         "key": "iii_5_09"
+         "key": "iii_5_04"
         },
         {
          "who": "CANTOR",
          "say": "Find them. Silence them.",
-         "key": "iii_5_10"
+         "key": "iii_5_05"
         }
        ],
        "notes": [],
@@ -3192,17 +3342,17 @@
         {
          "who": "CANTOR",
          "say": "The aimers stand outside the rim, up high. Climb to them.",
-         "key": "iii_5_11"
+         "key": "iii_5_06"
         },
         {
          "who": "CANTOR",
          "say": "Iron birds hunt the Gardens between the fires.",
-         "key": "iii_5_12"
+         "key": "iii_5_07"
         },
         {
          "who": "CANTOR",
          "say": "Grow wings. Shrikes for their birds. Bloats for their walls.",
-         "key": "iii_5_13"
+         "key": "iii_5_08"
         }
        ],
        "notes": [],
@@ -3223,17 +3373,17 @@
         {
          "who": "HARROW",
          "say": "Adda Voss, third shift. We know. We are sorry.",
-         "key": "iii_6_01"
+         "key": "iii_6_n01"
         },
         {
          "who": "HARROW",
          "say": "Please answer.",
-         "key": "iii_6_02"
+         "key": "iii_6_n02"
         },
         {
          "who": "HARROW",
          "say": "We will keep listening. Harrow, out.",
-         "key": "iii_6_end",
+         "key": "iii_6_n03",
          "end": true
         }
        ],
@@ -3248,22 +3398,22 @@
         {
          "who": "CANTOR",
          "say": "Louder.",
-         "key": "iii_6_03"
+         "key": "iii_6_b01"
         },
         {
          "who": "CANTOR",
          "say": "The oldest of us sleeps in the deep hole. Sing it awake.",
-         "key": "iii_6_04"
+         "key": "iii_6_b02"
         },
         {
          "who": "CANTOR",
          "say": "Then turn it on the tower that calls our names.",
-         "key": "iii_6_05"
+         "key": "iii_6_b03"
         }
        ],
        "notes": [],
-       "map": "the sinkholes",
-       "src": ""
+       "src": "",
+       "map": "the sinkholes"
       },
       {
        "kind": "act",
@@ -3273,7 +3423,7 @@
         {
          "who": "CANTOR",
          "say": "Deepmaw. Wake. Wake.",
-         "key": "iii_6_06"
+         "key": "iii_6_01"
         }
        ],
        "notes": [],
@@ -3287,22 +3437,22 @@
         {
          "who": "CANTOR",
          "say": "Raise a Chorus Well. Let it sing.",
-         "key": "iii_6_07"
+         "key": "iii_6_02"
         },
         {
          "who": "HARROW",
          "say": "Sealing Order 9. One thousand one hundred and forty names.",
-         "key": "iii_6_08"
+         "key": "iii_6_03"
         },
         {
          "who": "HARROW",
          "say": "Adda Voss. Tomas Hale. Mira Kell. Joss Varga...",
-         "key": "iii_6_09"
+         "key": "iii_6_04"
         },
         {
          "who": "CANTOR",
          "say": "The tower is quiet. She is gone. Good.",
-         "key": "iii_6_10"
+         "key": "iii_6_05"
         }
        ],
        "notes": [],
@@ -3337,12 +3487,12 @@
         {
          "who": "CANTOR",
          "say": "The tower stands on a rise. It sees every sinkhole.",
-         "key": "iii_6_11"
+         "key": "iii_6_06"
         },
         {
          "who": "CANTOR",
          "say": "Fast boats hunt our Reef Gardens. Guard the water.",
-         "key": "iii_6_12"
+         "key": "iii_6_07"
         }
        ],
        "notes": [],
@@ -3363,17 +3513,17 @@
         {
          "who": "QUILL",
          "say": "I never thought I would share a microphone with him.",
-         "key": "iii_7_01"
+         "key": "iii_7_n01"
         },
         {
          "who": "ROE",
          "say": "Nor I. Good evening, all of you.",
-         "key": "iii_7_02"
+         "key": "iii_7_n02"
         },
         {
          "who": "ROE",
          "say": "Meridian and the Wire, together. Good night, valley.",
-         "key": "iii_7_end",
+         "key": "iii_7_n03",
          "end": true
         }
        ],
@@ -3388,22 +3538,22 @@
         {
          "who": "CANTOR",
          "say": "Two voices. They will learn to be one, as we did.",
-         "key": "iii_7_03"
+         "key": "iii_7_b01"
         },
         {
          "who": "CANTOR",
          "say": "The iron saint comes back. It burns our Gardens.",
-         "key": "iii_7_04"
+         "key": "iii_7_b02"
         },
         {
          "who": "CANTOR",
          "say": "We cannot keep them all. Choose.",
-         "key": "iii_7_05"
+         "key": "iii_7_b03"
         }
        ],
        "notes": [],
-       "map": "the Glass Flats",
-       "src": ""
+       "src": "",
+       "map": "the Glass Flats"
       },
       {
        "kind": "act",
@@ -3413,22 +3563,22 @@
         {
          "who": "CANTOR",
          "say": "A Garden burns. We feel it.",
-         "key": "iii_7_06"
+         "key": "iii_7_01"
         },
         {
          "who": "CANTOR",
          "say": "Iron from the north too. They do not fire on each other.",
-         "key": "iii_7_07"
+         "key": "iii_7_02"
         },
         {
          "who": "VEY",
          "say": "Harrow, my armour's on your left. Shields in front.",
-         "key": "iii_7_08"
+         "key": "iii_7_03"
         },
         {
          "who": "HARROW",
          "say": "Heavy guns behind. Together, Vey.",
-         "key": "iii_7_09"
+         "key": "iii_7_04"
         }
        ],
        "notes": [],
@@ -3442,17 +3592,17 @@
         {
          "who": "CANTOR",
          "say": "Break the iron saint.",
-         "key": "iii_7_10"
+         "key": "iii_7_05"
         },
         {
          "who": "DACE",
          "say": "Seal it... seal it again...",
-         "key": "iii_7_11"
+         "key": "iii_7_06"
         },
         {
          "who": "CANTOR",
          "say": "He is quiet now.",
-         "key": "iii_7_12"
+         "key": "iii_7_07"
         }
        ],
        "notes": [],
@@ -3477,17 +3627,17 @@
         {
          "who": "CANTOR",
          "say": "Two tables of stone. From the top, we see them come.",
-         "key": "iii_7_13"
+         "key": "iii_7_08"
         },
         {
          "who": "VEY",
          "say": "Zeppelins, with me. Burn the glass from above.",
-         "key": "iii_7_14"
+         "key": "iii_7_09"
         },
         {
          "who": "CANTOR",
          "say": "Bombers. They burn Gardens from the sky. Shrikes, rise.",
-         "key": "iii_7_15"
+         "key": "iii_7_10"
         }
        ],
        "notes": [],
@@ -3508,12 +3658,12 @@
         {
          "who": "ROE",
          "say": "The last fortress holds. The fleet loads tonight.",
-         "key": "iii_8_01"
+         "key": "iii_8_n01"
         },
         {
          "who": "ROE",
          "say": "This is Halden Roe. I will stay on the air to the end.",
-         "key": "iii_8_end",
+         "key": "iii_8_n02",
          "end": true
         }
        ],
@@ -3528,27 +3678,27 @@
         {
          "who": "CANTOR",
          "say": "The last of them. By the sea.",
-         "key": "iii_8_02"
+         "key": "iii_8_b01"
         },
         {
          "who": "CANTOR",
          "say": "Spread down the valley. Field by field.",
-         "key": "iii_8_03"
+         "key": "iii_8_b02"
         },
         {
          "who": "CANTOR",
          "say": "Grow the great ones. Raise three Wells on three fields.",
-         "key": "iii_8_04"
+         "key": "iii_8_b03"
         },
         {
          "who": "CANTOR",
          "say": "Then we sing.",
-         "key": "iii_8_05"
+         "key": "iii_8_b04"
         }
        ],
        "notes": [],
-       "map": "the lower valley",
-       "src": ""
+       "src": "",
+       "map": "the lower valley"
       },
       {
        "kind": "act",
@@ -3558,7 +3708,7 @@
         {
          "who": "CANTOR",
          "say": "Another field. Another Garden. Further.",
-         "key": "iii_8_06"
+         "key": "iii_8_01"
         }
        ],
        "notes": [],
@@ -3572,17 +3722,17 @@
         {
          "who": "VEY",
          "say": "Skyfall ready. Everything we have, on the line.",
-         "key": "iii_8_07"
+         "key": "iii_8_02"
         },
         {
          "who": "HARROW",
          "say": "They're raising Wells. Three of them.",
-         "key": "iii_8_08"
+         "key": "iii_8_03"
         },
         {
          "who": "CANTOR",
          "say": "Three Wells. Three voices. Ready.",
-         "key": "iii_8_09"
+         "key": "iii_8_04"
         }
        ],
        "notes": [],
@@ -3596,7 +3746,7 @@
         {
          "who": "CANTOR",
          "say": "Sing.",
-         "key": "iii_8_10"
+         "key": "iii_8_05"
         }
        ],
        "notes": [],
@@ -3610,22 +3760,22 @@
         {
          "who": "QUILL",
          "say": "The valley has gone dark.",
-         "key": "iii_8_11"
+         "key": "iii_8_06"
         },
         {
          "who": "ROE",
          "say": "There is no aurite left. Not for them. Not for anyone.",
-         "key": "iii_8_12"
+         "key": "iii_8_07"
         },
         {
          "who": "CANTOR",
          "say": "I can't hear them.",
-         "key": "iii_8_13"
+         "key": "iii_8_08"
         },
         {
          "who": "CANTOR",
          "say": "I can't hear anyone.",
-         "key": "iii_8_14"
+         "key": "iii_8_09"
         }
        ],
        "notes": [
@@ -3652,12 +3802,12 @@
         {
          "who": "CANTOR",
          "say": "The fortress stands on the headland, two steps above the sea.",
-         "key": "iii_8_15"
+         "key": "iii_8_10"
         },
         {
          "who": "CANTOR",
          "say": "Their fleet waits in the harbour. Break it before they sail.",
-         "key": "iii_8_16"
+         "key": "iii_8_11"
         }
        ],
        "notes": [],
@@ -3678,6 +3828,16 @@
   "CANTOR": "The Cantor",
   "PRISONER": "Prisoner",
   "DRILLER": "Driller",
-  "OLD WOMAN": "Old woman"
+  "OLD WOMAN": "Old woman",
+  "MARR": "Sela Marr",
+  "NARRATOR": "Narrator"
+ },
+ "roles": {
+  "ROE": "Meridian News",
+  "MARR": "Meridian News · with the fleet",
+  "QUILL": "The Valley Wire",
+  "DACE": "Marshal of the Directorate",
+  "BRANN": "Forgemaster of the Pact",
+  "CANTOR": "The Choir"
  }
 }

@@ -3,6 +3,7 @@ const Cutscenes := preload("res://scripts/cutscenes.gd")
 const Squads := preload("res://scripts/squads.gd")
 const TD := preload("res://scripts/tutorial_data.gd")  # no class_name: an installed shell would not know a new global class
 const Broadcast := preload("res://scripts/broadcast.gd")
+const StoryLines := preload("res://scripts/story_lines.gd")
 class Host:
 	var log := []
 	func toast(m, k = ""): log.append(m)
@@ -292,6 +293,8 @@ func _ready():
 		print("ONLY ", route_tests(s)); get_tree().quit(0); return
 	if OS.get_environment("AF_ONLY") == "story":
 		print("ONLY ", story_tests(s, h)); get_tree().quit(0); return
+	if OS.get_environment("AF_ONLY") == "cine":
+		print("ONLY ", cutscene_tests(s, h)); get_tree().quit(0); return
 	s.new_game("hard", {"fac": "ashen"})
 	print("setup ms ", Time.get_ticks_msec() - t0, " ents ", s.ents.size())
 	t0 = Time.get_ticks_msec()
@@ -396,14 +399,17 @@ func cutscene_tests(s, h) -> bool:
 				print("CUTSCENE TEST FAILED: ", id, " follows unknown ", sh.follow); return false
 			if sh.has("say") and sh.say[1].length() > 64:
 				print("CUTSCENE TEST FAILED: ", id, " line too long for a phone: ", sh.say[1]); return false
+			if sh.has("voice") and (StoryLines.line(sh.voice).is_empty() or not ResourceLoader.exists("res://voice/story/%s.ogg" % sh.voice)):
+				print("CUTSCENE TEST FAILED: ", id, " narrates an unknown line ", sh.voice); return false
+			var d := Cutscenes.shot_len(sh)
 			var fired := {}
 			var t := 0.0
-			while t < sh.d:
+			while t < d:
 				for i in sh.get("do", []).size():
 					if not fired.has(i) and t >= sh.do[i].get("t", 0.0):
 						fired[i] = true; Cutscenes.act(s, cast, sh.do[i])
 				s.step(0.05); t += 0.05
-			total += sh.d
+			total += d
 		var n1: int = s.ents.filter(func(e): return e.kind == "u" and e.alive).size()
 		print("cutscene ", id, " ", snappedf(total, 0.1), "s units ", n0, " -> ", n1, " over=", s.over, " gi=", s.gi)
 		if s.over or n1 < n0 - 1 or total > 50.0:
@@ -2214,9 +2220,10 @@ func story_tests(s, h) -> bool:
 	var eps := 0; var n := 0
 	for c in SD.SCRIPT.camps:
 		for e in c.eps:
-			eps += 1
+			var reel: bool = e.segs.any(func(x): return x.kind == "reel")   # the prologue's newsreel (I-0)
+			if not reel: eps += 1
 			var news := BC.reel_of(e.id, ["news"]); var brief := BC.reel_of(e.id, ["brief"])
-			if news.is_empty() or brief.is_empty(): return _tfail("episode %s has no news or no briefing" % e.id)
+			if not reel and (news.is_empty() or brief.is_empty()): return _tfail("episode %s has no news or no briefing" % e.id)
 			for s_ in e.segs:
 				for l in s_.lines:
 					n += 1
@@ -2239,13 +2246,14 @@ func story_tests(s, h) -> bool:
 	for c in SD.SCRIPT.camps:
 		for e in c.eps:
 			var rl := BC.reel_of(e.id, ["news", "brief"])
+			if rl.is_empty(): continue
 			# the news signs off, then one card, then the briefing: never mixed
 			var cards := rl.filter(func(x): return x.get("card", false))
 			var ci := rl.find(cards[0]) if cards.size() == 1 else -1
 			if ci < 1 or not rl[ci - 1].get("end", false) or rl.slice(0, ci).any(func(x): return x.seg != "news") or rl.slice(ci + 1).any(func(x): return x.seg != "brief"):
 				return _tfail("%s: news, sign-off, card, then briefing" % e.id)
 			for l in rl:
-				if l.get("card", false): continue
+				if l.get("card", false) or l.who == "" or l.get("field", false): continue
 				if not S3.LOOKS.has(S3.person_id(l.who)) or S3.person_id(l.who) != l.who.to_lower(): return _tfail("no 3D figure for %s in %s" % [l.who, e.id])
 				sets[S3.set_for(l.look, l.who)] = true; people[l.who.to_lower()] = true
 	for k in sets:
@@ -2259,6 +2267,23 @@ func story_tests(s, h) -> bool:
 		S3.animate(p, 0.7, 1.0, 2.0, true)
 		p.root.free()
 	if sets.size() != 5: return _tfail("expected 5 story sets, got %s" % str(sets.keys()))
+	# believable cutscenes (2026-12-01): a formatted news opens on its ident and names its anchor, a formatted briefing
+	# opens on its room, reveals the plan as it is named and ends on the objectives
+	var r1 := BC.reel_of("I-1", ["news", "brief"])
+	if not r1[0].get("ident", false) or r1[1].who != "ROE" or not r1[1].get("first", false) or r1[2].get("first", false): return _tfail("I-1 news opening: " + str(r1.slice(0, 3).map(func(x): return [x.who, x.get("ident"), x.get("first")])))
+	var ci1 := r1.find(r1.filter(func(x): return x.get("card", false))[0])
+	if not r1[ci1].get("outro", false) or not r1[ci1 + 1].get("estab", false) or r1[ci1 + 1].room == "": return _tfail("I-1 briefing opening")
+	if not r1[-1].has("goals") or r1[-1].goals.size() != 3 or r1[-1].op != "Operation Landfall": return _tfail("I-1 objectives card")
+	var beats := r1.map(func(x): return int(x.get("beat_i", -1)))
+	for i in range(1, r1.size()):
+		if r1[i].seg == r1[i - 1].seg and not r1[i - 1].get("card", false) and beats[i] < beats[i - 1]: return _tfail("beats go backwards: " + str(beats))
+	if r1.filter(func(x): return x.get("field", false)).size() != 3 or r1.filter(func(x): return x.get("show", "") != "").size() != 4: return _tfail("I-1 field and map lines")
+	var bc1 = BC.new(); bc1.lines = r1
+	var hold_i := r1.find(r1.filter(func(x): return x.get("hold", false))[0])
+	if bc1._gap_after(hold_i) != BC.GAP_HOLD or bc1._gap_after(1) != BC.GAP_IN: return _tfail("beat pauses")
+	bc1.free()
+	for st in ["meridian_ident", "meridian_outro", "meridian_bed", "dace_room", "newsreel_open", "projector"]:
+		if not ResourceLoader.exists("res://sfx/story/%s.ogg" % st): return _tfail("no sound " + st)
 	# shots: a segment opens and closes on its speaker, and short ones still cut away
 	var bc = BC.new()
 	if bc._plan(0, 4, "field")[0][1] != "studio" or bc._plan(3, 4, "field")[0][1] != "studio" or bc._plan(1, 4, "field")[0][1] != "field": return _tfail("4-line news shots")
@@ -2363,8 +2388,8 @@ func iron_tests(s, h) -> bool:
 	for i in 1900:
 		s.step(0.05)
 		if i % 20 == 0: s.mission_tick()
-		if h.log.any(func(l): return l.ends_with("[i_1_10]")): break
-	if not h.log.any(func(l): return l.ends_with("[i_1_10]")): return _tfail("I-1: Harrow's first line not voiced after landing time: " + str(h.log))
+		if h.log.any(func(l): return l.ends_with("[i_1_01]")): break
+	if not h.log.any(func(l): return l.ends_with("[i_1_01]")): return _tfail("I-1: Harrow's first line not voiced after landing time: " + str(h.log))
 	for e in s.ents.filter(func(e): return e.alive and e.tag == "bunker"): s.kill(e)
 	s.mission_tick(); s.mission_tick()
 	if s.gi != 1: return _tfail("I-1: the bunker goal did not complete")
@@ -2373,7 +2398,7 @@ func iron_tests(s, h) -> bool:
 	var guns = s.ents.filter(func(e): return e.alive and e.tag == "guns" and e.kind == "b" and e.d.weapon != "")
 	if guns.size() != 3: return _tfail("I-1: %d guns on the cliffs, not 3" % guns.size())
 	s.kill(guns[0]); s.mission_tick()
-	if not h.log.any(func(l): return l.ends_with("[i_1_14]")): return _tfail("I-1: no 'gun one silent' line")
+	if not h.log.any(func(l): return l.ends_with("[i_1_05]")): return _tfail("I-1: no 'gun one silent' line")
 	s.kill(guns[1]); s.kill(guns[2]); s.mission_tick(); s.mission_tick()
 	if not h.log.has("END true"): return _tfail("I-1: not won after the guns: " + str(h.log.slice(-4)))
 	# ---- I-2 The Long Signal
@@ -2395,7 +2420,7 @@ func iron_tests(s, h) -> bool:
 	relay[0].team = 0
 	s.mission_tick(); s.mission_tick()
 	if not h.log.has("END true"): return _tfail("I-2: capturing the relay did not win")
-	if not h.log.any(func(l): return l.ends_with("[i_2_12]")): return _tfail("I-2: no relay line")
+	if not h.log.any(func(l): return l.ends_with("[i_2_05]")): return _tfail("I-2: no relay line")
 	print("iron tide tests ok: every line spoken, I-1 and I-2 played through")
 	return true
 

@@ -44,7 +44,14 @@ SPEAKERS = {
     "PRISONER": ("am_eric", 0.85, "highpass=f=150,lowpass=f=5000", "Prisoner"),
     "DRILLER":  ("am_adam", 0.95, RADIO, "Driller"),
     "OLD WOMAN": ("bf_emma", 0.82, "asetrate=24000*0.96,aresample=24000,atempo=1.0,highpass=f=150", "Old woman"),
+    "MARR":     ("af_sarah", 1.0, RADIO, "Sela Marr"),
+    # the newsreel's voice: an old optical soundtrack, narrow and warm, a little saturated
+    "NARRATOR": ("am_onyx", 0.9, "highpass=f=160,lowpass=f=5200,acompressor=threshold=-22dB:ratio=4,"
+                 "asoftclip=type=tanh,aecho=0.8:0.6:35:0.12", "Narrator"),
 }
+# the lower third under a speaker's first shot (news and briefings)
+ROLES = {"ROE": "Meridian News", "MARR": "Meridian News · with the fleet", "QUILL": "The Valley Wire",
+         "DACE": "Marshal of the Directorate", "BRANN": "Forgemaster of the Pact", "CANTOR": "The Choir"}
 # the Cantor: a slow whisper with an octave shadow, a faint drone under it (scripts/voice.gd's Choir, slower)
 CANTOR = ("[0:a]asplit=3[a][b][c];"
           "[b]asetrate=24000*0.75,aresample=24000,atempo=1.3333,volume=0.55[bl];"
@@ -77,21 +84,31 @@ PORTRAITS = {
 
 SEG = re.compile(r"^\*\*(?P<label>[^*]+)\*\*\s*(?:\((?P<meta>.*)\))?\s*$")
 EP = re.compile(r"^###\s+(?P<id>[IV]+-\d+)\s+·\s+(?P<title>.+)$")
-LINE = re.compile(r"^-\s+(?P<who>[A-Z][A-Z ]*?)(?:\s+\((?P<tag>sign-off)\))?:\s+(?P<say>.+)$")
+# a line: "- WHO: words" or "- WHO (tags): words". Tags, comma separated: sign-off (the news's closing line), beat (a
+# new beat starts here: a longer pause before it and a new camera), hold (a long pause after it), field (shown over the
+# battlefield footage), show: <what> (briefing: the tactical map, revealing land / posts / goals / g1.. / route / all)
+LINE = re.compile(r"^-\s+(?P<who>[A-Z][A-Z ]*?)(?:\s+\((?P<tag>[a-z0-9 :,-]+)\))?:\s+(?P<say>.+)$")
 KINDS = {"news": "news", "overheard": "news", "briefing": "brief", "the cantor": "brief", "play": "play",
-         "twist": "twist", "after": "after", "ending": "ending", "warning": "note", "scenes": "scenes"}
+         "twist": "twist", "after": "after", "ending": "ending", "warning": "note", "scenes": "scenes",
+         "objectives": "goals", "newsreel": "reel"}
+# segments spoken in cutscenes (news, briefing, the prologue's newsreel) number their own lines: <ep>_n01, _b01, _r01.
+# Every other line counts on its own (<ep>_01 ...), so rewriting a broadcast never moves a key a mission speaks.
+OWN = {"news": "n", "brief": "b", "reel": "r"}
 
 
 def split_meta(meta):
-    """'Meridian News · headline: X · ticker: a · b' or 'Marshal Dace · map: Gull Strand' -> fields."""
-    out = {}
-    for key in ("ticker", "map", "headline"):
-        i = meta.find(key + ": ")
-        if i < 0: continue
-        val = meta[i + len(key) + 2:]; meta = meta[:i].rstrip(" ·")
-        out[key] = [v.strip() for v in val.split(" · ")] if key == "ticker" else val.split(" · ")[0].strip()
-        if key == "headline" and " · " in val: out["aside"] = " · ".join(val.split(" · ")[1:])
-    out["src"] = meta.strip()
+    """'Meridian News · clock: 06:00 · headline: X · ticker: a · b' or 'Marshal Dace · map: Gull Strand' -> fields.
+    The text before the first field is the source; a dot-separated item with no field name of its own continues the
+    field before it (the ticker's items, a room caption's parts, a headline's aside)."""
+    out = {"src": ""}; cur = None
+    for tok in meta.split(" · "):
+        m = re.match(r"^(ticker|map|headline|edition|clock|room|op):\s+(.*)$", tok.strip())
+        if m:
+            cur = m[1]; out[cur] = [m[2].strip()] if cur == "ticker" else m[2].strip(); continue
+        if cur is None: out["src"] = (out["src"] + " · " + tok).strip(" ·")
+        elif cur == "ticker": out["ticker"].append(tok.strip())
+        elif cur == "room": out["room"] += " · " + tok.strip()
+        elif cur == "headline": out["aside"] = (out.get("aside", "") + " · " + tok.strip()).strip(" ·")
     return out
 
 
@@ -122,10 +139,14 @@ def parse():
             if m and seg["kind"] != "scenes":
                 # keys count the lines in order; a news sign-off ("- ROE (sign-off): ...") has its own key, so adding
                 # one never moves the keys after it (missions speak lines by key)
-                i = sum(1 for s in ep["segs"] for x in s["lines"] if not x.get("end")) + 1
                 pre = ep["id"].replace("-", "_").lower()
-                ln = {"who": m["who"].strip(), "say": m["say"].strip(), "key": "%s_%02d" % (pre, i)}
-                if m["tag"]: ln["key"] = pre + "_end"; ln["end"] = True
+                own = OWN.get(seg["kind"], "")
+                i = sum(1 for s in ep["segs"] for x in s["lines"] if OWN.get(s["kind"], "") == own) + 1
+                ln = {"who": m["who"].strip(), "say": m["say"].strip(), "key": "%s_%s%02d" % (pre, own, i)}
+                for t in filter(None, (x.strip() for x in (m["tag"] or "").split(","))):
+                    if t == "sign-off": ln["end"] = True
+                    elif t.startswith("show:"): ln["show"] = t[5:].strip()
+                    else: ln[t] = True
                 seg["lines"].append(ln)
             else:
                 seg["notes"].append(l[2:].strip())
@@ -136,7 +157,7 @@ def parse():
                     assert ln["who"] in SPEAKERS, ln
                     assert len(ln["say"]) <= 64, ln
     out = os.path.join(PROJ, "story", "script.json"); os.makedirs(os.path.dirname(out), exist_ok=True)
-    json.dump({"camps": camps, "names": {k: v[3] for k, v in SPEAKERS.items()}}, open(out, "w"), indent=1, ensure_ascii=False)
+    json.dump({"camps": camps, "names": {k: v[3] for k, v in SPEAKERS.items()}, "roles": ROLES}, open(out, "w"), indent=1, ensure_ascii=False)
     print(out, sum(len(e["eps"]) for e in camps), "episodes")
 
 
@@ -173,6 +194,9 @@ def voice(a):
                     if who and ln["who"] not in who: continue
                     if a.missing and os.path.exists(os.path.join(out_dir, ln["key"] + ".ogg")): continue
                     v, speed, chain, _ = SPEAKERS[ln["who"]]
+                    # delivery: a news greeting a touch brisk, a sign-off or a line that should land a touch slower
+                    if s["kind"] == "news" and ln is s["lines"][0]: speed *= 1.03
+                    if ln.get("end") or ln.get("hold"): speed *= 0.94
                     audio, sr = k.create(ln["say"].replace("...", ","), voice=v, speed=speed,
                                          lang="en-us" if v[0] == "a" else "en-gb")
                     raw = os.path.join(tmp, "raw.wav"); sf.write(raw, audio, sr)

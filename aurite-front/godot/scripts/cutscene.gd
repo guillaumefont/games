@@ -1,5 +1,6 @@
 extends Control
 const Cutscenes := preload("res://scripts/cutscenes.gd")  # no class_name: an installed shell would not know a new global class
+const StoryLines := preload("res://scripts/story_lines.gd")
 ## Plays a scene from Cutscenes over the live 3D view: letterbox bars, a subtitle line in the bottom bar,
 ## title cards, a place stamp, a Skip button and fades to black. It drives View3D's camera and runs the
 ## scene's actions on the sim; main.gd builds the world first and steps the sim while `active`.
@@ -38,9 +39,50 @@ var skip_btn: Button
 var sub_a := 0.0; var sub_to := 0.0
 var title_a := 0.0; var title_to := 0.0
 var place_a := 0.0; var place_to := 0.0
+var film: ColorRect      # the newsreel's look over the view
+var film_mat: ShaderMaterial
+var card: Control        # a newsreel title card, drawn by _draw_card
+var card_txt: Array = []
+var card_a := 0.0; var card_to := 0.0
+var voice: AudioStreamPlayer
+var bed: AudioStreamPlayer
+var cue: AudioStreamPlayer
+var t_all := 0.0
 
 const BAR := 0.13       # letterbox height, share of the screen
 const FADE := 0.6
+## A newsreel ("reel": true on the scene, the Campaign I prologue): an old film's look over the live view, title cards
+## between the shots, a narrator ("voice": story line key on a shot, which sets the shot's length) and a projector.
+const FILM_SHADER := """
+shader_type canvas_item;
+uniform sampler2D screen_tex : hint_screen_texture, filter_linear;
+uniform float t = 0.0;
+uniform float on = 1.0;
+float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+void fragment() {
+	vec2 uv = SCREEN_UV;
+	// gate weave: the frame drifts a hair, and jumps now and then
+	float fr = floor(t * 18.0);
+	uv += vec2(sin(t * 1.7) * 0.0012, (h(vec2(fr, 1.0)) - 0.5) * 0.0025 + step(0.985, h(vec2(fr, 7.0))) * 0.006);
+	vec3 c = texture(screen_tex, uv).rgb;
+	float l = dot(c, vec3(0.3, 0.59, 0.11));
+	vec3 sep = vec3(l * 1.08, l * 0.96, l * 0.78);             // warm, faded monochrome
+	sep = mix(sep, c * vec3(1.02, 0.95, 0.82), 0.22);          // a breath of the colour left
+	sep = (sep - 0.5) * 1.18 + 0.5;                            // contrast
+	sep *= 0.9 + 0.1 * h(vec2(fr, 3.0));                       // flicker
+	float g = h(uv * vec2(911.0, 577.0) + fr * 1.37) - 0.5;    // grain
+	sep += g * 0.09;
+	// scratches and dust
+	float sx = h(vec2(fr, 11.0));
+	sep += step(0.93, h(vec2(fr, 5.0))) * smoothstep(0.0015, 0.0, abs(uv.x - sx)) * 0.35;
+	float dust = step(0.9985, h(floor(uv * vec2(320.0, 180.0)) + fr));
+	sep -= dust * 0.5;
+	// vignette
+	vec2 d = uv - 0.5;
+	sep *= 1.0 - dot(d, d) * 1.5;
+	COLOR = vec4(mix(c, sep, on), 1.0);
+}
+"""
 
 func _init() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -49,6 +91,14 @@ func _init() -> void:
 
 func build(ui: UI, view: View3D) -> void:
 	U = ui; V = view
+	film = ColorRect.new(); film.set_anchors_preset(Control.PRESET_FULL_RECT); film.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	film_mat = ShaderMaterial.new(); film_mat.shader = Shader.new(); film_mat.shader.code = FILM_SHADER; film.material = film_mat
+	film.visible = false; add_child(film)
+	card = Control.new(); card.set_anchors_preset(Control.PRESET_FULL_RECT); card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.draw.connect(_draw_card); card.visible = false; add_child(card)
+	voice = AudioStreamPlayer.new(); voice.bus = "Voice"; voice.volume_db = -4.0; add_child(voice)
+	bed = AudioStreamPlayer.new(); bed.bus = "Voice"; bed.volume_db = -10.0; add_child(bed)
+	cue = AudioStreamPlayer.new(); cue.bus = "Voice"; cue.volume_db = -6.0; add_child(cue)
 	bar_top = _rect(); bar_bot = _rect()
 	title_box = VBoxContainer.new(); title_box.alignment = BoxContainer.ALIGNMENT_CENTER; title_box.add_theme_constant_override("separation", 2)
 	title_box.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(title_box)
@@ -92,7 +142,26 @@ func _layout() -> void:
 
 ## Starts a scene; main has already built its world. done runs under the black once it ends or is skipped.
 func start(scene: Dictionary, cast_: Dictionary, done: Callable) -> void:
-	sc = scene; shots = scene.shots; cast = cast_; on_done = done
+	sc = scene; cast = cast_; on_done = done
+	# a narrated shot lasts as long as its line, plus a pause (a longer one after a line marked "hold")
+	shots = []
+	for s0 in scene.shots:
+		var s1: Dictionary = s0.duplicate()
+		if s1.has("voice"):
+			var ln := StoryLines.line(s1.voice)
+			s1.d = Cutscenes.shot_len(s1)
+			if not ln.is_empty(): s1.say = ["", ln.say]
+		shots.append(s1)
+	var reel: bool = scene.get("reel", false)
+	film.visible = reel; t_all = 0.0
+	var muted: bool = main != null and main.A.muted
+	bed.stop(); cue.stop()
+	if reel and not muted:
+		var pj := load("res://sfx/story/projector.ogg") as AudioStream
+		if pj is AudioStreamOggVorbis: (pj as AudioStreamOggVorbis).loop = true
+		if pj: bed.stream = pj; bed.play()
+		var st: String = scene.get("sting", "")
+		if st != "" and ResourceLoader.exists("res://sfx/story/%s.ogg" % st): cue.stream = load("res://sfx/story/%s.ogg" % st); cue.play()
 	active = true; leaving = false; visible = true; mouse_filter = Control.MOUSE_FILTER_STOP
 	si = -1; black = 1.0; bars = 1.0; follow_at = null
 	sub_a = 0; sub_to = 0; title_a = 0; title_to = 0; place_a = 0; place_to = 0
@@ -105,7 +174,7 @@ func start(scene: Dictionary, cast_: Dictionary, done: Callable) -> void:
 	_layout()
 
 func skip() -> void:
-	if active and not leaving: leaving = true
+	if active and not leaving: leaving = true; voice.stop()
 
 func _input(ev: InputEvent) -> void:
 	if not active or leaving: return
@@ -126,7 +195,7 @@ func _next() -> void:
 		var w: String = s.say[0]
 		who_l.text = Cutscenes.WHO.get(w, w).to_upper(); who_l.visible = who_l.text != ""
 		line_l.text = s.say[1]; sub_to = 1.0
-		if main and w != "": main.sfx("ack")
+		if main and w != "" and not s.has("voice"): main.sfx("ack")
 	else: sub_to = 0.0
 	if s.has("title"):
 		title_eye.text = s.title[0].to_upper(); title_l.text = s.title[1].to_upper(); title_sub.text = s.title[2].to_upper() if s.title.size() > 2 else ""
@@ -136,6 +205,12 @@ func _next() -> void:
 	if s.has("place"):
 		place_l.text = s.place.to_upper(); place_to = 1.0
 	elif si > 0: place_to = 0.0
+	if s.has("card"): card_txt = s.card; card_to = 1.0
+	else: card_to = 0.0
+	voice.stop()
+	if s.has("voice") and not (main and main.A.muted):
+		var vs := load("res://voice/story/%s.ogg" % s.voice) as AudioStream if ResourceLoader.exists("res://voice/story/%s.ogg" % s.voice) else null
+		if vs: voice.stream = vs; voice.play()
 
 static func _ease(t: float) -> float:
 	t = clampf(t, 0.0, 1.0)
@@ -171,8 +246,38 @@ func tick(dt: float) -> void:
 	skip_btn.modulate.a = minf(1.0, skip_btn.modulate.a + dt * 2.0)
 	sub_a = move_toward(sub_a, sub_to, dt * 4.0); title_a = move_toward(title_a, title_to, dt * 1.6); place_a = move_toward(place_a, place_to, dt * 2.0)
 	sub_box.modulate.a = sub_a; title_box.modulate.a = title_a; place_l.modulate.a = place_a
+	t_all += dt
+	card_a = move_toward(card_a, card_to, dt * 3.0)
+	card.visible = card_a > 0.0
+	if card.visible: card.queue_redraw()
+	if film.visible: film_mat.set_shader_parameter("t", t_all)
+	if leaving: bed.volume_db = linear_to_db(maxf(0.0001, 1.0 - black) * db_to_linear(-10.0))
 	veil.color.a = black
 	_layout()
+
+## A newsreel title card: black, a double rule frame with corner marks, an eyebrow, the title, a line under it.
+func _draw_card() -> void:
+	var s := card.size; var a := card_a
+	card.draw_rect(Rect2(Vector2.ZERO, s), Color(0.03, 0.025, 0.02, a))
+	var ink := Color(0.93, 0.88, 0.76, a)
+	var m := Vector2(s.x * 0.12, s.y * 0.2)
+	var r := Rect2(m, s - m * 2.0)
+	card.draw_rect(r, ink, false, 2.0)
+	card.draw_rect(r.grow(-8.0), Color(ink, a * 0.6), false, 1.0)
+	for c in [r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]:
+		card.draw_circle(c, 5.0, ink)
+	var tx: Array = card_txt
+	if tx.size() > 0 and tx[0] != "": _card_txt(U.f_wide, str(tx[0]), r, 0.34, s.y * 0.032, Color(ink, a * 0.8))
+	if tx.size() > 1: _card_txt(U.f_title, str(tx[1]), r, 0.56, s.y * 0.085, ink)
+	card.draw_line(Vector2(s.x * 0.4, r.position.y + r.size.y * 0.64), Vector2(s.x * 0.6, r.position.y + r.size.y * 0.64), ink, 1.5)
+	if tx.size() > 2 and tx[2] != "": _card_txt(U.f_wide, str(tx[2]), r, 0.76, s.y * 0.03, Color(ink, a * 0.8))
+
+## A line of a title card, centred, shrunk until it fits inside the frame.
+func _card_txt(f: Font, t: String, r: Rect2, y: float, fs: float, col: Color) -> void:
+	t = t.to_upper()
+	var sz := int(fs)
+	while sz > 8 and f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x > r.size.x * 0.88: sz -= 1
+	card.draw_string(f, Vector2(r.position.x, r.position.y + r.size.y * y), t, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, sz, col)
 
 func _apply_cam() -> void:
 	V.cam_x = cam[0] * Sim.T + 16; V.cam_y = cam[1] * Sim.T + 16; V.cam_z = 19.0 / maxf(1.0, cam[2])
@@ -184,6 +289,8 @@ func _finish() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sub_a = 0; title_a = 0; place_a = 0; sub_box.modulate.a = 0; title_box.modulate.a = 0; place_l.modulate.a = 0
 	skip_btn.visible = false; bars = 0.0; _layout()
+	film.visible = false; card.visible = false; card_a = 0.0; card_to = 0.0
+	voice.stop(); bed.stop(); bed.volume_db = -10.0
 	var cb := on_done
 	on_done = Callable()
 	if cb.is_valid(): cb.call()

@@ -468,7 +468,9 @@ in your PR, keep it short, and mention the change in the PR description.
   `**Briefing** (Marshal Dace · map: Y)`, `**Act 1 · ...**`, `**Twist**`, `**Scenes**`, lines `- SPEAKER: text`, 64 characters
   at most). `godot/tools/story_av.py parse` turns them into `godot/story/script.json` and `scripts/story_data.gd`
   (constants SCRIPT, LIPS, FACES; a .gd rather than JSON so it ships in self-update packs with no export filter).
-  Line keys are `<ep>_<nn>` (`i_1_02`), numbered through the episode: edit a line in the md, re-run parse, then voice.
+  Line keys: lines a mission speaks are `<ep>_<nn>` (`i_1_02`), numbered through the episode; news, briefing and
+  newsreel lines number on their own (`i_1_n01`, `i_1_b01`, `i_0_r01`), so rewriting a broadcast never moves a mission's
+  key. Edit a line in the md, re-run parse, then voice (`--missing` after deleting the changed lines' .ogg).
 - Voices: `story_av.py voice` renders every line with one Kokoro voice per speaker (`SPEAKERS`: Roe am_michael,
   Quill af_heart, Dace bm_lewis, Harrow bf_isabella, Brann bm_george, Vey bf_alice, the Cantor af_nicole slowed over a
   low drone with the Choir's octave shadow) to `voice/story/<key>.ogg`, and writes each line's mouth track to
@@ -491,6 +493,29 @@ in your PR, keep it short, and mention the change in the PR description.
 - Check: `AF_SHOT=dir AF_MODE=story AF_EP=I-1,II-1 xvfb-run ... godot --path godot` (one shot per line; add
   `--write-movie x.avi --fixed-fps 25` for a recording with the voices). `story_tests()` (`AF_ONLY=story`) checks 24
   episodes, every line's voice and mouth track, every face, the looks, live casts by tag and the hold.
+
+## Believable news and briefings (2026-12-01)
+
+Guillaume found the cutscenes missing the cues that make them believable (no context at the start, flat rhythm, no
+anchor introducing himself or the topic). Plan doc: https://claude.ai/artifact/G6wwjEh5gLxMkQbDYwvMEx. Formatted
+segments (a news with `edition:`/`clock:`, a briefing with `room:`) follow broadcast conventions in `broadcast.gd`:
+- Script tags, comma separated in `- WHO (tags): words`: `sign-off`, `beat` (a new beat: longer pause before it, new
+  camera), `hold` (a long pause after it), `field` (over the battlefield footage), `show: land|posts|g1|g2..|goals|route|all`
+  (briefing: the tactical map, revealing that mark as it is named). Segment fields: `edition`, `clock`, `op`, `room`
+  (write `room:` last, it keeps its dots). An `**Objectives** (Operation X)` segment lists the card's items.
+- News: the station ident (`IDENT` s, `sfx/story/<look>_ident.ogg`, a drawn logo), lower third with the speaker's name
+  and role (`ROLES` in story_av.py) on their first line, the headline after, edition and clock under LIVE. A reporter on
+  a `field` line is heard BY RADIO (box with a level meter) over footage that cuts angle every 2.7 s. Music bed
+  `<look>_bed.ogg` under the words; the card after the sign-off plays `<look>_outro.ogg`.
+- Briefing: the room first (`ESTAB` s, caption typed out, operation name, `<look>_room.ogg` tone), then lines in beats,
+  then the objectives card over the full plan, held until a tap (5 s when recording or testing, `_auto()`).
+- Rhythm: `GAP_IN` inside a beat, `GAP_BEAT` between beats, `GAP_HOLD` after a hold. A beat keeps one camera moving
+  from `cam_a` to `cam_b` over its whole length (`_beat_cams`: wide into mid, then close and mid, the last beat pulls back).
+- The prologue (Campaign I opening, episode `I-0` in c1.md): `vanguard_open`, `vanguard_open2`, `vanguard_open3`
+  (`Cutscenes.chain`), scenes with `"reel": true` (FILM_SHADER over the view, projector loop, `"sting"`), shots with
+  `"voice": key` (the narrator; the line sets the shot's length plus `"pause"`) and `"card": [eyebrow, title, line]`.
+- Sounds: `tools/stings.py <VSCO-2-CE dir>` renders `sfx/story/*.ogg` with score.py's orchestra.
+- Check: `AF_MODE=opening` records a new player's first start of Campaign I (prologue, news, briefing, mission).
 
 ## Choir colonies and Ashen surplus (story overhaul phase 5, 2026-11-29)
 
@@ -519,7 +544,7 @@ Rule changes from the memo, all tuned in `scripts/data.gd` (`COLONY`, `SURPLUS`,
 - A mission's `"ep": "I-1"` plays that episode's news and briefing (`bc.play`) between the campaign opening and the
   mission's intro scene (`main.begin_mission`). `AF_MODE=flow AF_CAMP=vanguard AF_I=1` records that whole start
   (add `--write-movie`).
-- Story lines in missions: `{"line": "i_1_10"}` works wherever a mission says something (triggers, events, goal
+- Story lines in missions: `{"line": "i_1_01"}` works wherever a mission says something (triggers, events, goal
   `done`, `radio` cues). `scripts/story_lines.gd` finds the speaker and words in `story_data.gd`; the radio box plays
   `voice/story/<key>.ogg` (`GameAudio.story_line`) and stays up while it speaks. New radio portraits in
   `D.SPEAKERS`: roe, quill, cantor, prisoner, driller, old_woman.

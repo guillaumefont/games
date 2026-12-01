@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+"""The broadcasts' sound (believable cutscenes): station idents, the news's music bed, the briefing room's tone and
+the newsreel's projector, played by the same CC0 orchestra as the faction themes (tools/score.py over VSCO 2 CE)
+plus a little synthesis. Only the rendered files ship.
+
+    python3 tools/stings.py <vsco-2-ce dir> [cue ...]     ->  godot/sfx/story/<cue>.ogg
+
+Cues: see CUES at the bottom. Loops (the bed, the room tone, the projector) wrap their tails onto their starts."""
+import os, sys
+import numpy as np
+import score
+from score import Mix, I, tune, hall, master, write_ogg, mtof, SR
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.join(os.path.dirname(HERE), "sfx", "story")
+rng = np.random.default_rng(5)
+
+
+def one_shot(mx, ir, tail=1.2):
+    """A sting: the calm layer through the hall, its reverb tail kept (no loop wrap), faded at the very end."""
+    x = mx.dry[0] + score.conv(mx.wet[0], ir)
+    n = int((mx.len + tail) * SR); x = x[:n]
+    f = int(0.4 * SR); x[-f:] *= np.linspace(1, 0, f)[:, None]
+    return x
+
+
+# ------------------------------------------------------------------ Meridian News: bright, proud, Directorate brass
+def meridian_ident():
+    """Timpani roll into a rising Bb call, the band hitting the last chord with a cymbal. About 3 s."""
+    mx = Mix(132, 6)
+    for k in range(8): mx.note('timp', k * .125, 46, .25, .25 + k * .05, (1, 0), 0, .3, hum=False)
+    call = [(1, 65, .5), (1.5, 70, .5), (2, 74, .5), (2.5, 77, 2.5)]
+    tune(mx, 'tpt', call, 0, .85, (1, 0), .15, .35)
+    tune(mx, 'tpt', [(b, m - 4 if m != 77 else 74, d) for b, m, d in call], 0, .7, (.8, 0), -.15, .35)
+    for m in (46, 53, 58, 62, 65): mx.note('tbn' if m < 60 else 'hn', 2.5, m, 2.5, .75, (.8, 0), 0, .4)
+    mx.note('timp', 2.5, 46, 2, .9, (1, 0), 0, .4, hum=False)
+    mx.note('crash', 2.5, 60, 3, .55, (.6, 0), .2, .5, hum=False)
+    for k, m in enumerate((82, 86, 89, 94)): mx.note('glock', 2.5 + k * .25, m, 1, .35, (.5, 0), .4, .6)
+    return master(one_shot(mx, hall(2.2, 6500)), .16)
+
+
+def meridian_outro():
+    """The ident's last bars as a cadence: F, then home to Bb. About 2.5 s."""
+    mx = Mix(120, 4)
+    for m in (53, 60, 65, 69, 72): mx.note('tbn' if m < 60 else 'hn', 0, m, 1, .6, (.8, 0), 0, .4)
+    tune(mx, 'tpt', [(0, 72, 1), (1, 74, 3)], 0, .75, (1, 0), .1, .35)
+    for m in (46, 53, 58, 62, 65): mx.note('tbn' if m < 60 else 'hn', 1, m, 3, .7, (.8, 0), 0, .4)
+    mx.note('timp', 1, 46, 2, .8, (1, 0), 0, .4, hum=False)
+    mx.note('susp', 1, 60, 3, .35, (.5, 0), -.2, .5, hum=False)
+    return master(one_shot(mx, hall(2.2, 6500), 1.0), .14)
+
+
+def meridian_bed():
+    """Under the anchor: quiet, purposeful strings ticking in eighths over a slow Bb progression. A 16 s loop."""
+    prog = ['Bb', 'Gm', 'Eb', 'F']; mx = Mix(120, 32)
+    for i, c in enumerate(prog):
+        bass, pcs = score.chord(c); b0 = i * 8
+        mx.note('vc', b0, score.near(bass, 38), 8, .4, (1, 0), -.3, .35, att=.3)
+        for k in range(16):
+            m = score.voicing(pcs, 62)[k % 3]
+            mx.note('vln_sp', b0 + k * .5, m, .4, .28 + .08 * (k % 4 == 0), (1, 0), .25, .3)
+        mx.note('hn', b0, score.voicing(pcs, 53)[1], 8, .22, (1, 0), 0, .5, att=1.0)
+    mx.note('timp', 0, 46, 1, .3, (1, 0), 0, .3, hum=False)
+    calm, _ = mx.render(hall(1.8, 6000))
+    return master(calm, .05)
+
+
+# ------------------------------------------------------------------ the briefing room and the newsreel's projector
+def _noise(n, lo, hi, seed):
+    r = np.random.default_rng(seed); x = r.standard_normal(n).astype(np.float32)
+    return score.shape(x, lambda f: 1 / (1 + (lo / np.maximum(f, 1)) ** 4) / (1 + (f / hi) ** 4))
+
+
+def _loop(x, fade=1.0):
+    """Crossfade a buffer's end into its start, so it loops."""
+    f = int(fade * SR); w = np.linspace(0, 1, f)[:, None] if x.ndim == 2 else np.linspace(0, 1, f)
+    y = x[:-f].copy(); y[:f] = y[:f] * w + x[-f:] * (1 - w)
+    return y
+
+
+def dace_room():
+    """The flagship's operations room: the engines' hum through the hull, air in the ducts, a far radio, a clock."""
+    dur = 14.0; n = int((dur + 1) * SR); t = np.arange(n) / SR
+    hum = (.5 * np.sin(2 * np.pi * 47 * t) + .25 * np.sin(2 * np.pi * 94 * t + 1) + .12 * np.sin(2 * np.pi * 141 * t)) \
+        * (1 + .15 * np.sin(2 * np.pi * .13 * t))
+    air = _noise(n, 120, 900, 1) * .5
+    x = hum * .2 + air * .5
+    # a far radio: short bursts of band-limited chatter
+    r = np.random.default_rng(3); chat = _noise(n, 500, 2600, 4)
+    gate = np.zeros(n, np.float32)
+    for s0 in r.uniform(0.5, dur - 2, 6):
+        i = int(s0 * SR); L = int(r.uniform(.6, 1.6) * SR)
+        e = np.sin(np.linspace(0, np.pi, L)) * (0.6 + 0.4 * np.sign(np.sin(np.linspace(0, r.uniform(20, 40), L))))
+        gate[i:i + L] += e[:max(0, min(L, n - i))]
+    x += chat * gate * .09
+    # the wall clock
+    for k in range(int(dur)):
+        i = int((k + .02) * SR); L = int(.012 * SR)
+        x[i:i + L] += np.hanning(L) * _noise(L, 2500, 7000, 10 + k)[:L] * .5
+    st = np.stack([x, np.roll(x, 331)], 1)
+    return master(_loop(st), .035)
+
+
+def projector():
+    """A film projector: the shutter's 24 Hz flutter, the claw's clatter, a motor whine. A 4 s loop."""
+    dur = 4.0; n = int((dur + .5) * SR); t = np.arange(n) / SR
+    x = _noise(n, 1500, 6000, 7) * (.5 + .5 * np.sign(np.sin(2 * np.pi * 24 * t))) * .4
+    for k in range(int(n / SR * 24)):
+        i = int(k / 24 * SR); L = int(.006 * SR)
+        x[i:i + L] += np.hanning(L) * .6
+    x += .05 * np.sin(2 * np.pi * 410 * t) * (1 + .3 * np.sin(2 * np.pi * 3 * t))
+    x += _noise(n, 60, 300, 8) * .15
+    st = np.stack([x, x], 1)
+    return master(_loop(st, .5), .03)
+
+
+def newsreel_open():
+    """The newsreel's title fanfare: full brass and snare, grander and older than Meridian's. About 4.5 s."""
+    mx = Mix(104, 8)
+    for k in range(12): mx.note('snare', k * .167, 60, .2, .3 + k * .04, (1, 0), 0, .3, hum=False)
+    call = [(2, 58, .75), (2.75, 58, .25), (3, 65, 1), (4, 70, .75), (4.75, 69, .25), (5, 70, 3)]
+    tune(mx, 'tpt', call, 0, .9, (1, 0), .15, .4, shift=12)
+    tune(mx, 'hn', call, 0, .75, (1, 0), -.15, .45)
+    for m in (34, 46, 53, 58, 62): mx.note('tbn' if m > 40 else 'tuba', 5, m, 3, .8, (1, 0), 0, .4)
+    for b in (2, 3, 4, 5): mx.note('timp', b, 46 if b != 3 else 41, 1, .7, (1, 0), 0, .4, hum=False)
+    mx.note('crash', 5, 60, 3, .6, (.7, 0), .2, .5, hum=False)
+    x = one_shot(mx, hall(2.6, 4500), 1.2)
+    # an old optical soundtrack: narrow, a little saturated
+    x = np.stack([score.shape(x[:, c], lambda f: 1 / (1 + (180 / np.maximum(f, 1)) ** 4) / (1 + (f / 5000) ** 4)) for c in range(2)], 1)
+    return master(np.tanh(x * 2.2) / 2.2, .15)
+
+
+CUES = {"meridian_ident": meridian_ident, "meridian_outro": meridian_outro, "meridian_bed": meridian_bed,
+        "dace_room": dace_room, "projector": projector, "newsreel_open": newsreel_open}
+
+
+if __name__ == "__main__":
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    score.ROOT = args[0]
+    score.CACHE = os.environ.get("VSCO_CACHE", os.path.join(OUT, ".vsco_cache"))
+    os.makedirs(score.CACHE, exist_ok=True); os.makedirs(OUT, exist_ok=True)
+    for name in (args[1:] or list(CUES)):
+        score.rng = np.random.default_rng(sum(map(ord, name)))
+        write_ogg(os.path.join(OUT, name + ".ogg"), CUES[name]())
+        print(name)
