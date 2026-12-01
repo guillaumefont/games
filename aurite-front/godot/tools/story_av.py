@@ -90,7 +90,8 @@ EP = re.compile(r"^###\s+(?P<id>[IV]+-\d+)\s+·\s+(?P<title>.+)$")
 LINE = re.compile(r"^-\s+(?P<who>[A-Z][A-Z ]*?)(?:\s+\((?P<tag>[a-z0-9 :,-]+)\))?:\s+(?P<say>.+)$")
 KINDS = {"news": "news", "overheard": "news", "briefing": "brief", "the cantor": "brief", "play": "play",
          "twist": "twist", "after": "after", "ending": "ending", "warning": "note", "scenes": "scenes",
-         "objectives": "goals", "newsreel": "reel"}
+         "objectives": "goals", "newsreel": "reel",
+         "opening": "reel"}   # a campaign opening's voice-over (II-0, III-0): spoken in a cutscene, keyed like the newsreel
 # segments spoken in cutscenes (news, briefing, the prologue's newsreel) number their own lines: <ep>_n01, _b01, _r01.
 # Every other line counts on its own (<ep>_01 ...), so rewriting a broadcast never moves a key a mission speaks.
 OWN = {"news": "n", "brief": "b", "reel": "r"}

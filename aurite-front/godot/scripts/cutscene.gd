@@ -150,7 +150,8 @@ func start(scene: Dictionary, cast_: Dictionary, done: Callable) -> void:
 		if s1.has("voice"):
 			var ln := StoryLines.line(s1.voice)
 			s1.d = Cutscenes.shot_len(s1)
-			if not ln.is_empty(): s1.say = ["", ln.say]
+			# the line's text comes from the script; a speaker named on the shot keeps their name over it
+			if not ln.is_empty(): s1.say = [s0.say[0] if s0.has("say") else "", ln.say]
 		shots.append(s1)
 	var reel: bool = scene.get("reel", false)
 	film.visible = reel; t_all = 0.0
