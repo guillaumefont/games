@@ -83,3 +83,11 @@ def export(path, arm, body):
     bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_skins=True, export_morph=True,
         export_morph_normal=True, export_animations=True, export_vertex_color="ACTIVE", export_all_vertex_colors=False,
         export_texcoords=False, export_apply=False, export_yup=True)
+
+def cut_below(body, z):
+    """Drops what the desk always hides (legs): every face whose vertices all sit below z."""
+    import bmesh
+    bm = bmesh.new(); bm.from_mesh(body.data)
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if all(v.co.z < z for v in f.verts)], context="FACES")
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
+    bm.to_mesh(body.data); bm.free()

@@ -1216,6 +1216,14 @@ func gfx_tests() -> bool:
 			elif lvl == 3 and nv <= counts[k][0]:
 				print("GFX TEST FAILED: ", m, " is not rounder at High than at Low (", nv, " vs ", counts[k][0], " vertices)"); GFX.level = keep; Models.init_materials(fog); return false
 			if lvl == 3: print("gfx ", m, " vertices low ", counts[k][0], " high ", nv)
+	OS.set_environment("AF_PEOPLE", "")
+	GFX.level = GFX.LOW
+	if Models.people_on():
+		print("GFX TEST FAILED: Low must keep the light code-built people"); GFX.level = keep; return false
+	GFX.level = GFX.HIGH
+	for t in ["rifle", "lancer", "ranger", "medic", "engineer", "jump", "harrow", "militia", "brute", "grenadier", "scrapper", "pyro", "vey", "thrall", "keener", "sapper", "cantor"]:
+		if not Models.people_unit(t):
+			print("GFX TEST FAILED: no rigged figure for ", t); GFX.level = keep; return false
 	GFX.level = keep
 	OS.set_environment("AF_PEOPLE", keep_people)
 	Models.init_materials(fog)

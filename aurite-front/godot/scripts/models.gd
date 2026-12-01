@@ -628,8 +628,10 @@ static var _pu_shader: Shader
 static var _pu_mats := {}
 
 ## Preview branch: rigged people are on unless AF_PEOPLE=0 (AF_PEOPLE=soft shows option A in the briefings).
+## Smooth rigged people (art/people, built by tools/people from the MakeHuman CC0 base) on Medium and High;
+## Low keeps the light code-built figures. AF_PEOPLE=0 turns them off everywhere (tests, comparisons).
 static func people_on() -> bool:
-	return OS.get_environment("AF_PEOPLE") != "0" and OS.get_environment("AF_PEOPLE") != "soft"
+	return OS.get_environment("AF_PEOPLE") != "0" and OS.get_environment("AF_PEOPLE") != "soft" and GFX.level >= GFX.MEDIUM
 
 static func people_unit(type: String) -> bool:
 	return people_on() and ResourceLoader.exists("res://art/people/u_%s.glb" % type)
@@ -649,11 +651,15 @@ static func _people_body(B: Builder, b: Node3D, type: String) -> void:
 	if OS.get_environment("AF_PDBG") == "1":
 		var sm := StandardMaterial3D.new(); sm.vertex_color_use_as_albedo = true; sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; mi.material_override = sm
 	var bb := mi.get_aabb()
-	var h: float = {"brute": 0.72, "thrall": 0.62}.get(type, 0.62)   # height on the map (old figures: about 0.6)
+	# height on the map (old figures: about 0.6): heroes and the Brute stand taller, the Burster crouches
+	var h: float = {"brute": 0.72, "harrow": 0.78, "vey": 0.78, "cantor": 0.82, "sapper": 0.5, "keener": 0.66}.get(type, 0.62)
 	var s: float = h / bb.size.y
 	inst.scale = Vector3(s * 1.3, s, s * 1.3); inst.rotation.y = PI / 2; inst.position.y = -bb.position.y * s   # chunkier: reads at map zoom
 	inst.name = "rig"; b.add_child(inst)
-	var muzzle: Vector3 = {"brute": Vector3(.3, .3, .06), "thrall": Vector3(.22, .3, .05)}.get(type, Vector3(.32, .36, .05))
+	var muzzle: Vector3 = {"brute": Vector3(.3, .3, .06), "thrall": Vector3(.22, .3, .05), "pyro": Vector3(.34, .3, .06),
+		"lancer": Vector3(.36, .48, .07), "grenadier": Vector3(.32, .48, .07), "harrow": Vector3(.5, .44, .05), "vey": Vector3(.42, .44, .05),
+		"ranger": Vector3(.44, .36, .05), "medic": Vector3(.22, .34, .05), "engineer": Vector3(.26, .34, .05), "scrapper": Vector3(.3, .34, .05),
+		"keener": Vector3(.1, .4, 0), "sapper": Vector3(.18, .2, .04), "cantor": Vector3(.12, .9, .1)}.get(type, Vector3(.32, .36, .05))
 	B.flash_mesh(b, muzzle.x, muzzle.y, muzzle.z, .06)
 
 static func infantry(B: Builder, b: Node3D, type: String) -> void:

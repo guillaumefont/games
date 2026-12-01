@@ -163,6 +163,9 @@ def ribbon(name, bvh, pts, widths, lift, col, front=Vector((0, -1, 0))):
     for k in range(len(rows) - 1):
         a, b = rows[k], rows[k + 1]
         bm.faces.new((a[0], b[0], b[2], a[2])); bm.faces.new((a[2], b[2], b[1], a[1]))
+    bm.normal_update()
+    for f in bm.faces:
+        if f.normal.dot(front) < 0: f.normal_flip()
     return mesh_obj(name, bm, col)
 
 def ring_around(body, z0, z1, pick, grow, segs=24, name="ring", col=None, rows=4, flare=0.0):

@@ -813,7 +813,7 @@ func new_game(d: String, opt: Dictionary) -> void:
 	if S.mission: toast(S.mission.title, "gold")
 	else:
 		toast("Drag to move the map · swipe across your units to pick them", "gold")
-		if Models.people_on() and not headless and OS.get_environment("AF_MODE") == "": _people_crowd()
+		if Models.people_on() and not headless and OS.get_environment("AF_CROWD") == "1": _people_crowd()
 		get_tree().create_timer(3.5).timeout.connect(func(): if S.time < 20 and not S.over: toast(("Grow a Garden beside the aurite: it earns, and it hatches your army" if S.lacks(0, "power") else "Build a " + D.BLD[S.tr_t(0, "power")].name + ", then a " + D.BLD[D.sub(S.teams[0].fac, "refinery")].name), "gold"))
 	A.voice_start(S.teams[0].fac)
 	A.music_for(S.teams[0].fac)   # campaign or skirmish: the army the player leads
@@ -2099,6 +2099,8 @@ func _autotest(dir: String) -> void:
 		await _battle_shots(dir); get_tree().quit(); return
 	if mode == "people":
 		await _people_shots(dir); get_tree().quit(); return
+	if mode == "roster":
+		await _roster_shots(dir); get_tree().quit(); return
 	if mode == "flow":
 		await _flow_shots(dir); get_tree().quit(); return
 	if mode == "colony":
@@ -2878,6 +2880,32 @@ func _battle_shots(dir: String) -> void:
 
 ## AF_MODE=people (with AF_PEOPLE=1 for the rigged soldiers): a Vanguard squad, Pact Rivet Brutes and Choir Thralls
 ## walk in, then trade fire. AF_N = soldiers per side (default 6; 60 for the crowd test).
+## AF_MODE=roster: every infantry type of the three factions in a row (Vanguard, Pact, Choir), idle, then aiming.
+func _roster_shots(dir: String) -> void:
+	play({"fac": "vanguard", "enemy": "ashen", "diff": "normal", "seed": 4242})
+	for v in S.vis.size(): S.vis[v] = 2
+	var hq: Ent = S.find_hq(0)
+	var x0: float = hq.x + T * 5; var y0: float = hq.y - T * 9
+	var rows := [["rifle", "lancer", "ranger", "medic", "engineer", "jump", "harrow"], ["militia", "brute", "grenadier", "scrapper", "pyro", "vey"],
+		["thrall", "keener", "sapper", "cantor"]]
+	var all: Array = []
+	for r in rows.size():
+		for i in rows[r].size():
+			var u := S.spawn_unit(0, rows[r][i], x0 + i * T * 1.1, y0 + r * T * 1.3)
+			u.ang = PI / 2; u.tang = u.ang; all.append(u)
+	S.update_vision(); V.fog_clear(true)
+	V.cam_z = 2.6; V.center_on(x0 + T * 3.3, y0 + T * 1.5)
+	await get_tree().create_timer(0.8).timeout
+	await _shot(dir + "/roster_0_idle.png")
+	var dummy := S.spawn_unit(1, "rifle", x0 + T * 3.3, y0 + T * 9)
+	for u in all:
+		if u.team == 0: u.target = dummy
+	await get_tree().create_timer(1.0).timeout
+	await _shot(dir + "/roster_1_aim.png")
+	V.cam_z = 1.3; V.center_on(x0 + T * 3.3, y0 + T * 1.8)
+	await get_tree().create_timer(0.3).timeout
+	await _shot(dir + "/roster_2_far.png")
+
 func _people_shots(dir: String) -> void:
 	play({"fac": "vanguard", "enemy": "ashen", "diff": "normal", "seed": 4242})
 	for v in S.vis.size(): S.vis[v] = 2
