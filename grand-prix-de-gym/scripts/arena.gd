@@ -298,6 +298,11 @@ func update(ev: GymEvent, t: float) -> void:
 				if not other.done and absf(float(other.at) - float(cd.at)) < 5.0:
 					hidden = true
 			m.node.visible = not cd.done and not hidden
+			# the sign and the name only on the next two spots (with the passes there and back,
+			# all of them at once made a jumble: Guillaume wants to see the next move, not all)
+			var soon: bool = i - bm.idx <= 1
+			(m.sign as Sprite3D).visible = soon
+			(m.label as Label3D).visible = soon
 			var cur := i == bm.idx
 			var inz := cur and bm.on_mark(cd)
 			var col := Color("#3ddc5a") if inz else (Color("#ffb81c") if cur else Color("#ff4f9a"))
