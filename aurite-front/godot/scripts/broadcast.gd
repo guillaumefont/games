@@ -865,9 +865,16 @@ func _draw_brief3d(L: Dictionary, s: Vector2, ln: Dictionary) -> void:
 	var p0: Vector2 = at.call(Vector2(fp.marks.p0))
 	var a0 := _shown(ln, "land")
 	if a0 > 0.0:
+		# the landing may lie just outside the framed map (the map never shows its edge): an arrow at the frame's edge
+		var m := s.y * 0.07
+		var pc := p0.clamp(Vector2(m, m), s - Vector2(m, m * 1.6))
 		var pop := 1.0 + (1.0 - a0) * 1.5
-		over.draw_circle(p0, s.y * 0.018, Color("4d9cff", a0)); over.draw_arc(p0, s.y * 0.03 * pop, 0, TAU, 24, Color("4d9cff", a0), 2.0)
-		_txt(over, U.f_wide, "US", p0 + Vector2(-60, -s.y * 0.04), 120, fs, Color("cfe4ff", a0))
+		over.draw_circle(pc, s.y * 0.018, Color("4d9cff", a0)); over.draw_arc(pc, s.y * 0.03 * pop, 0, TAU, 24, Color("4d9cff", a0), 2.0)
+		if pc.distance_to(p0) > 2.0:
+			var dv := (p0 - pc).normalized(); var nv := Vector2(-dv.y, dv.x); var tip := pc + dv * s.y * 0.05
+			over.draw_colored_polygon(PackedVector2Array([tip, tip - dv * s.y * 0.02 + nv * s.y * 0.014, tip - dv * s.y * 0.02 - nv * s.y * 0.014]), Color("4d9cff", a0))
+		_txt(over, U.f_wide, "US", pc + Vector2(-60, -s.y * 0.04), 120, fs, Color("cfe4ff", a0))
+		p0 = pc
 	# the enemy's posts
 	var ap := _shown(ln, "posts")
 	for e in (fp.marks.posts if ap > 0.0 else []):
