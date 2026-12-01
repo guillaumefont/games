@@ -19,6 +19,9 @@ var on_done: Callable
 var cam := [32.0, 32.0, 19.0, 0.0, 40.0]   # x, y (tiles), dist, yaw°, pitch°
 var shot_from: Array = []
 var follow_at = null    # smoothed centre of a followed group (tiles)
+const FIT_N := 16       # steps at which a shot's move is framed in advance
+var fits: Array = []    # per shot: its framing corrections [dx, dz, dpitch] at FIT_N + 1 steps ([] = framed live)
+var cuts := 0           # counts shots, so live framing starts afresh on each cut
 
 var black := 1.0        # fade to black over everything
 var leaving := false    # fading out at the end (or after Skip)
@@ -170,6 +173,8 @@ func start(scene: Dictionary, cast_: Dictionary, done: Callable) -> void:
 	skip_btn.visible = true; skip_btn.modulate.a = 0.0
 	V.set_cine_look(true)
 	if shots.size() and shots[0].has("cam"): cam = shots[0].cam.duplicate()
+	_plan_fits()
+	if shots.size() and shots[0].has("card"): card_txt = shots[0].card; card_a = 1.0   # the opening card is up from the first frame
 	_next()
 	_apply_cam()
 	_layout()
@@ -182,8 +187,39 @@ func _input(ev: InputEvent) -> void:
 	if ev is InputEventKey and ev.pressed and (ev.keycode == KEY_ESCAPE or ev.keycode == KEY_SPACE):
 		skip(); get_viewport().set_input_as_handled()
 
+## Frames every shot's move in advance, while the scene fades in from black: no edge of the map in any frame
+## (View3D.cine_fit), and the corrections follow the move smoothly instead of snapping in when the edge comes near.
+## A followed group's shot cannot be known in advance: it is framed live, eased (View3D's "strict" cine).
+func _plan_fits() -> void:
+	fits = []
+	var c: Array = cam.duplicate(); var live := false
+	for s in shots:
+		var from: Array = s.cam if s.has("cam") and not s.has("follow") else c
+		var to: Array = s.get("to", s.get("cam", from)) if not s.has("follow") else from
+		var fit: Array = []
+		var live_now: bool = s.has("follow") or (live and not s.has("cam"))
+		if not live_now:
+			for k in FIT_N + 1:
+				var q: Array = []
+				for j in 5: q.append(lerpf(from[j], to[j], _ease(float(k) / FIT_N)))
+				var fx: float = q[0] + 0.5; var fz: float = q[1] + 0.5; var p := deg_to_rad(q[4])
+				var f: Array = V.cine_fit(fx, fz, maxf(1.0, q[2]), deg_to_rad(q[3]), p)
+				fit.append(Vector3(f[0] - fx, f[1] - fz, f[2] - p))
+		fits.append(fit)
+		# after a followed shot, a shot that carries on from it is framed live too
+		live = live_now
+		c = to
+
+## The framing correction at a point of the current shot: a smooth curve through the planned steps.
+func _fit_at(u: float) -> Vector3:
+	var f: Array = fits[si] if si >= 0 and si < fits.size() else []
+	if f.is_empty(): return Vector3.ZERO
+	var x := clampf(u, 0.0, 1.0) * FIT_N; var i := mini(int(x), FIT_N - 1); var t := x - i
+	var p0: Vector3 = f[maxi(i - 1, 0)]; var p1: Vector3 = f[i]; var p2: Vector3 = f[i + 1]; var p3: Vector3 = f[mini(i + 2, FIT_N)]
+	return 0.5 * (2.0 * p1 + (p2 - p0) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t * t + (3.0 * p1 - p0 - 3.0 * p2 + p3) * t * t * t)
+
 func _next() -> void:
-	si += 1; st = 0.0; fired = {}
+	si += 1; st = 0.0; fired = {}; cuts += 1
 	if si >= shots.size():
 		leaving = true; return
 	var s: Dictionary = shots[si]
@@ -232,17 +268,21 @@ func tick(dt: float) -> void:
 			var a: Dictionary = s.do[i]
 			if not fired.has(i) and st >= a.get("t", 0.0):
 				fired[i] = true; Cutscenes.act(main.S, cast, a)
-		var k := _ease(st / s.d)
-		var to: Array = s.get("to", s.get("cam", shot_from))
-		if s.has("follow"):
-			var c = Cutscenes.centre(cast, s.follow)
-			if c != null: follow_at = follow_at.lerp(c / Sim.T, minf(1.0, dt * 2.0))
-			to = [follow_at.x, follow_at.y] + to.slice(2)
-			shot_from = [follow_at.x, follow_at.y] + shot_from.slice(2)
-		for j in 5: cam[j] = lerpf(shot_from[j], to[j], k)
 		# fade the subtitle out just before a shot ends, unless the next one carries on talking
 		if st > s.d - 0.35: sub_to = 0.0
-		if st >= s.d: _next()
+		if st >= s.d:
+			_next()
+			if leaving: s = {}
+			else: s = shots[si]
+		if not s.is_empty():
+			var k := _ease(st / s.d)
+			var to: Array = s.get("to", s.get("cam", shot_from))
+			if s.has("follow"):
+				var c = Cutscenes.centre(cast, s.follow)
+				if c != null: follow_at = follow_at.lerp(c / Sim.T, minf(1.0, dt * 2.0))
+				to = [follow_at.x, follow_at.y] + to.slice(2)
+				shot_from = [follow_at.x, follow_at.y] + shot_from.slice(2)
+			for j in 5: cam[j] = lerpf(shot_from[j], to[j], k)
 	_apply_cam()
 	skip_btn.modulate.a = minf(1.0, skip_btn.modulate.a + dt * 2.0)
 	sub_a = move_toward(sub_a, sub_to, dt * 4.0); title_a = move_toward(title_a, title_to, dt * 1.6); place_a = move_toward(place_a, place_to, dt * 2.0)
@@ -282,7 +322,13 @@ func _card_txt(f: Font, t: String, r: Rect2, y: float, fs: float, col: Color) ->
 
 func _apply_cam() -> void:
 	V.cam_x = cam[0] * Sim.T + 16; V.cam_y = cam[1] * Sim.T + 16; V.cam_z = 19.0 / maxf(1.0, cam[2])
-	V.cine = {"yaw": deg_to_rad(cam[3]), "pitch": deg_to_rad(cam[4])}
+	var f: Array = fits[si] if si >= 0 and si < fits.size() else []
+	if f.is_empty():
+		V.cine = {"yaw": deg_to_rad(cam[3]), "pitch": deg_to_rad(cam[4]), "strict": true, "cut": cuts}
+	else:
+		var c := _fit_at(st / maxf(0.01, float(shots[si].get("d", 1.0))))
+		V.cam_x += c.x * Sim.T; V.cam_y += c.y * Sim.T
+		V.cine = {"yaw": deg_to_rad(cam[3]), "pitch": deg_to_rad(cam[4]) + c.z, "fixed": true}
 
 func _finish() -> void:
 	active = false; leaving = false
