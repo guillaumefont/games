@@ -4457,10 +4457,22 @@ func mission_tick() -> void:
 					e.alive = false; e.sel = false; _drop_sel(e)
 					gst.arrived = gst.get("arrived", 0) + 1
 					host.toast("%s is through (%d of %d)" % [e.d.name, gst.arrived, g.need], "gold"); host.sfx("ready")
-			var left := ents.filter(func(e): return e.alive and e.team == 0 and e.tag == "vip").size()
+			var vips := ents.filter(func(e): return e.alive and e.team == 0 and e.tag == "vip")
+			var left := vips.size()
+			# "ferry": {"tag", "lost"}: once the tagged transport is gone, only those on the goal's side of the water count
+			var ferry: Dictionary = g.get("ferry", {})
+			var afloat: bool = ferry.size() > 0 and ents.any(func(e): return e.alive and e.team == 0 and e.tag == ferry.tag)
+			if afloat: gst.ferry = true
+			var sunk: bool = gst.get("ferry", false) and not afloat   # only once it has come in
+			if sunk:
+				if not gst.has("land"): gst.land = land_from(int(g.at[0]), int(g.at[1]))
+				left = vips.filter(func(e): return e.abd == null and gst.land[t_idx(e)] == 1).size()
 			if gst.get("arrived", 0) >= g.need: goal_done(g)
-			elif gst.get("arrived", 0) + left < g.need: lose("Too many of them were lost")
+			elif gst.get("arrived", 0) + left < g.need: lose(ferry.get("lost", "The transport was lost") if sunk and gst.get("arrived", 0) + vips.size() >= g.need else g.get("lost", "Too many of them were lost"))
 		"rescue":
+			# "need": lose as soon as fewer prisoners are left alive (captive or freed) than the next goal needs
+			if g.need > 1 and ents.filter(func(e): return e.alive and e.team == 0 and (e.captive or e.tag == "vip")).size() < g.need:
+				lose(g.get("lost", "Too many of them were killed")); return
 			if ents.filter(func(e): return e.alive and e.captive).is_empty(): goal_done(g)
 		"capture":
 			var tg := goal_targets(g, -1)
@@ -4468,6 +4480,7 @@ func mission_tick() -> void:
 			elif tg.is_empty(): lose("The %s was destroyed" % g.label)
 		"own":
 			if goal_targets(g, 0).size() >= g.n: goal_done(g)
+			elif goal_targets(g, -1).size() < g.n: lose(g.get("lost", "Too many of the %s were destroyed" % g.label))
 		"signal":
 			if in_signal(0, g.at[0] + 0.5, g.at[1] + 0.5): goal_done(g)   # tile coordinates
 		"fire":
@@ -4478,7 +4491,33 @@ func mission_tick() -> void:
 		"flag":
 			if flags.has(g.tag): goal_done(g)
 	if g.has("min") and g.min > 0 and g.tag != "" and not over:
-		if ents.filter(func(e): return e.alive and e.team == 0 and e.tag == g.tag).size() < g.min: lose("Too many of them were lost")
+		if ents.filter(func(e): return e.alive and e.team == 0 and e.tag == g.tag).size() < g.min: lose(g.get("lost", "Too many of them were lost"))
+	if not over: check_critical()
+
+## mission.critical = [{"types"? | "tag"?, "n"?: 1, "before"?: goal index, "why": text}]: equipment the mission
+## cannot be won without. Lose (saying why) when fewer than n of the player's matching units or buildings are left,
+## while goal "before" is not done yet (always, without "before").
+func check_critical() -> void:
+	for c in mission.get("critical", []):
+		if c.has("before") and gi > int(c.before): continue
+		var types: Array = c.get("types", []); var tag: String = c.get("tag", "")
+		var n := ents.filter(func(e): return e.alive and e.team == 0 and not e.captive and (tag == "" or e.tag == tag) and (types.is_empty() or types.has(e.type))).size()
+		if n < int(c.get("n", 1)): lose(c.why); return
+
+## Tiles a ground unit could still walk to from (x, y), ignoring buildings and closed regions: 1 reachable.
+func land_from(x: int, y: int) -> PackedByteArray:
+	var seen := PackedByteArray(); seen.resize(MW * MH)
+	if not inb(x, y): return seen
+	var st: Array = [Vector2i(x, y)]; seen[y * MW + x] = 1
+	while not st.is_empty():
+		var c: Vector2i = st.pop_back()
+		for dv in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var nb: Vector2i = c + dv
+			if not inb(nb.x, nb.y): continue
+			var i: int = nb.y * MW + nb.x
+			if seen[i] or not (brg[i] or terr[i] < D.ROCK): continue
+			seen[i] = 1; st.append(nb)
+	return seen
 
 # ---------------- mission scripting: triggers, wake levels, patrols, checkpoints ----------------
 const WAKE := ["asleep", "guard", "hunt"]

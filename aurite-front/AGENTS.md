@@ -453,6 +453,11 @@ in your PR, keep it short, and mention the change in the PR description.
   `reach` takes `"who"`: any, hero, or a tag (a carrier). Any goal may set `"min"` with `"tag"`: lose when fewer
   tagged player units are left. `goal_targets`: a tag without types matches anything tagged; types also match the
   faction's stand-ins (`tr_t`).
+- Critical equipment (2026-12-01): a mission that can no longer be won ends in defeat with a reason naming what was
+  lost. `mission.critical`: `[{"types"? | "tag"?, "n"?, "before"?: goal index, "why"}]` (`Sim.check_critical`).
+  Goals take `"lost"` (the reason for escort, rescue with `"need"`, own, min); `own` fails when fewer than `n`
+  targets are left on the map; an escort's `"ferry": {"tag", "lost"}` counts only the units that can still walk to the
+  goal (`Sim.land_from`) once that transport is gone. Used by I-5, II-2, II-4, II-8, III-1.
 - `{"air": false}` grounds dropships (`Sim.held_drops` wait), `{"air": true}` flies them.
 - Checkpoints: the `checkpoint` action calls `Sim.save_checkpoint(act)`: `snapshot()` packs every script variable of
   the sim (entities by id, `d` by table name unless mutated) in memory. `restore_checkpoint()` rebuilds entities,
