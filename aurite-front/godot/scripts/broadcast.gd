@@ -160,6 +160,8 @@ var skip_btn: Button
 var veil: ColorRect
 var voice: AudioStreamPlayer
 var tex := {}
+var wait_f := -1    # while >= 0: the line's sound waits for this many frames drawn (a new set was just built), see _next
+var fresh := false  # _next built a set or a person: its first frame may take a while to draw
 ## 3D story scenes (phase 1: the Meridian news): the studio and its anchor in their own world, and the battlefield
 ## cut-aways, which show the game's own view (main stages a fight on the episode's map, see main.stage_footage).
 const SET3D := ["meridian", "wire", "overheard", "dace", "brann", "cantor"]
@@ -292,7 +294,7 @@ func play(ep_id: String, done: Callable, kinds := ["news", "brief"]) -> void:
 	on_done = done
 	if lines.is_empty() or (main and main.headless): done.call(); return
 	active = true; leaving = false; visible = true; mouse_filter = Control.MOUSE_FILTER_STOP
-	black = 1.0; li = -1; t_all = 0.0; tick_x = 0.0; look = ""; beat = -1; shown = {}; bed_to = 0.0
+	black = 1.0; li = -1; t_all = 0.0; wait_f = -1; tick_x = 0.0; look = ""; beat = -1; shown = {}; bed_to = 0.0
 	skip_btn.visible = true
 	_next()
 	_layout()
@@ -321,7 +323,7 @@ func _next() -> void:
 	li += 1; lt = 0.0
 	if li >= lines.size(): leaving = true; voice.stop(); bed_to = 0.0; return
 	var l: Dictionary = lines[li]
-	_sound(l)
+	clip.stop(); has_clip = false; clip.visible = false
 	if l.get("show", "") != "":
 		for w in str(l.show).split(" ", false): shown[w] = t_all
 	if l.look != look or l.who != who:
@@ -359,6 +361,21 @@ func _next() -> void:
 	if l.get("estab", false): line_len = ESTAB
 	if l.has("goals"): line_len = 5.0 if _auto() else INF   # the objectives wait for a tap
 	gap = _gap_after(li)
+	voice.stop()
+	# the programme's first line, and any line that just built a set or a person, wait for their picture to be drawn
+	# before they make a sound (on a phone that first frame can take seconds; the sound used to run on over it)
+	if li == 0 or fresh: wait_f = Engine.get_frames_drawn() + 2
+	else: _start_line()
+	fresh = false
+	sub_who.text = speaker(l.who).to_upper() if l.who != "" else ""; sub_line.text = l.say
+	tv.queue_redraw(); over.queue_redraw()
+
+## The line's sound and moving picture: its sting and bed, the voice, the lip-synced clip.
+func _start_line() -> void:
+	wait_f = -1
+	if leaving or li < 0 or li >= lines.size(): return
+	var l: Dictionary = lines[li]
+	_sound(l)
 	var st := _res("res://voice/story/%s.ogg" % l.key) as AudioStream if l.key != "" else null
 	voice.stop()
 	if st and not (main and main.A.muted): voice.stream = st; voice.play()
@@ -367,8 +384,6 @@ func _next() -> void:
 	clip.stop(); has_clip = vs != null
 	if has_clip: clip.stream = vs; clip.play()
 	clip.visible = has_clip
-	sub_who.text = speaker(l.who).to_upper() if l.who != "" else ""; sub_line.text = l.say
-	tv.queue_redraw(); over.queue_redraw()
 
 ## The pause after line j: short inside a thought, longer before a new beat, long after a line marked "hold".
 func _gap_after(j: int) -> float:
@@ -494,7 +509,7 @@ func _build_set(k: String) -> void:
 	if set3d.has(k): return
 	var st: Dictionary = S3.set_of(k)
 	var w := Node3D.new(); w.add_child(st.root); S3.lights(w, st.get("key", Color("fff1dc")), st.get("rim", Color("6ea8ff")), st.get("env", {}))
-	stage_vp.add_child(w)
+	stage_vp.add_child(w); fresh = true
 	set3d[k] = {"root": w, "set": st, "people": {}, "who": {}}
 
 func _who3d(w: String) -> void:
@@ -502,7 +517,7 @@ func _who3d(w: String) -> void:
 	var id := S3.person_id(w)
 	if not S.people.has(id):
 		var p := S3.person(id)
-		S.root.add_child(p.root)
+		S.root.add_child(p.root); fresh = true
 		p.root.position = S.set.anchor; p.root.scale = Vector3.ONE * float(S.set.scale)
 		S.people[id] = p
 	for k in S.people: S.people[k].root.visible = k == id
@@ -547,6 +562,12 @@ func _tick3d(dt: float) -> void:
 
 func _process(dt: float) -> void:
 	if not active: return
+	dt = minf(dt, 0.1)   # a long frame (a set built) never skips a line
+	if wait_f >= 0:
+		if Engine.get_frames_drawn() < wait_f: dt = 0.0   # held, silent, until the new picture is out
+		else:
+			_start_line()
+			if main: main.scene_shown()
 	t_all += dt
 	if leaving:
 		black = minf(1.0, black + dt / FADE)

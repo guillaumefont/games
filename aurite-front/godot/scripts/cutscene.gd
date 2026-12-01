@@ -48,6 +48,7 @@ var card: Control        # a newsreel title card, drawn by _draw_card
 var card_txt: Array = []
 var card_a := 0.0; var card_to := 0.0
 var voice: AudioStreamPlayer
+var wait_f := -1   # while >= 0: the scene waits for this many frames drawn before it starts (see start)
 var bed: AudioStreamPlayer
 var cue: AudioStreamPlayer
 var t_all := 0.0
@@ -158,14 +159,10 @@ func start(scene: Dictionary, cast_: Dictionary, done: Callable) -> void:
 		shots.append(s1)
 	var reel: bool = scene.get("reel", false)
 	film.visible = reel; t_all = 0.0
-	var muted: bool = main != null and main.A.muted
-	bed.stop(); cue.stop()
-	if reel and not muted:
-		var pj := load("res://sfx/story/projector.ogg") as AudioStream
-		if pj is AudioStreamOggVorbis: (pj as AudioStreamOggVorbis).loop = true
-		if pj: bed.stream = pj; bed.play()
-		var st: String = scene.get("sting", "")
-		if st != "" and ResourceLoader.exists("res://sfx/story/%s.ogg" % st): cue.stream = load("res://sfx/story/%s.ogg" % st); cue.play()
+	bed.stop(); cue.stop(); voice.stop()
+	# nothing plays and the clock holds until the scene's first frame has been drawn: main has just built its world,
+	# and on a phone that first frame can take seconds, which used to leave the sound running over a frozen screen
+	wait_f = Engine.get_frames_drawn() + 2
 	active = true; leaving = false; visible = true; mouse_filter = Control.MOUSE_FILTER_STOP
 	si = -1; black = 1.0; bars = 1.0; follow_at = null
 	sub_a = 0; sub_to = 0; title_a = 0; title_to = 0; place_a = 0; place_to = 0
@@ -178,6 +175,26 @@ func start(scene: Dictionary, cast_: Dictionary, done: Callable) -> void:
 	_next()
 	_apply_cam()
 	_layout()
+
+## The scene is on screen: its sound starts (projector, sting, the first shot's line) and the clock runs.
+func _shown() -> void:
+	wait_f = -1
+	if main: main.scene_shown()
+	if leaving: return   # skipped before it showed: it ends silent
+	var muted: bool = main != null and main.A.muted
+	if sc.get("reel", false) and not muted:
+		var pj := load("res://sfx/story/projector.ogg") as AudioStream
+		if pj is AudioStreamOggVorbis: (pj as AudioStreamOggVorbis).loop = true
+		if pj: bed.stream = pj; bed.play()
+		var st: String = sc.get("sting", "")
+		if st != "" and ResourceLoader.exists("res://sfx/story/%s.ogg" % st): cue.stream = load("res://sfx/story/%s.ogg" % st); cue.play()
+	if si >= 0 and si < shots.size(): _say(shots[si])
+
+func _say(s: Dictionary) -> void:
+	voice.stop()
+	if s.has("voice") and not (main and main.A.muted):
+		var vs := load("res://voice/story/%s.ogg" % s.voice) as AudioStream if ResourceLoader.exists("res://voice/story/%s.ogg" % s.voice) else null
+		if vs: voice.stream = vs; voice.play()
 
 func skip() -> void:
 	if active and not leaving: leaving = true; voice.stop()
@@ -244,10 +261,7 @@ func _next() -> void:
 	elif si > 0: place_to = 0.0
 	if s.has("card"): card_txt = s.card; card_to = 1.0
 	else: card_to = 0.0
-	voice.stop()
-	if s.has("voice") and not (main and main.A.muted):
-		var vs := load("res://voice/story/%s.ogg" % s.voice) as AudioStream if ResourceLoader.exists("res://voice/story/%s.ogg" % s.voice) else null
-		if vs: voice.stream = vs; voice.play()
+	if wait_f < 0: _say(s)   # else _shown says it
 
 static func _ease(t: float) -> float:
 	t = clampf(t, 0.0, 1.0)
@@ -256,6 +270,9 @@ static func _ease(t: float) -> float:
 ## Advances the scene. main calls it every frame while `active`, after stepping the sim.
 func tick(dt: float) -> void:
 	if not active: return
+	if wait_f >= 0:
+		if Engine.get_frames_drawn() < wait_f: dt = 0.0   # held black and silent until the first frame is out
+		else: _shown()
 	if leaving:
 		black = minf(1.0, black + dt / FADE)
 		sub_to = 0.0; title_to = 0.0
