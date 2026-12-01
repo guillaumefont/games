@@ -494,6 +494,23 @@ in your PR, keep it short, and mention the change in the PR description.
   `--write-movie x.avi --fixed-fps 25` for a recording with the voices). `story_tests()` (`AF_ONLY=story`) checks 24
   episodes, every line's voice and mouth track, every face, the looks, live casts by tag and the hold.
 
+## Cutscene framing: never the map's edge, never a jump (2026-12-01)
+
+Guillaume: "during the introduction you don't see the edge of the map and the camera movement is smooth". The old
+guard (slide the subject inward, haze over the far view) snapped the camera mid-shot and still let the haze show
+where the map ends. Now `View3D.cine_fit` frames a cine camera so that every line of sight (a 9x9 grid over the
+screen) meets the ground `FIT_MARGIN` (1.5) tiles inside the map: it tilts down half a degree at a time while the far
+view leaves the map, and slides the point looked at while the near ground does.
+
+- Cutscenes frame each shot's whole move in advance (`cutscene.gd _plan_fits`, 17 steps, while the scene fades in)
+  and follow a smooth curve through those corrections (`cine.fixed`). A followed group's shot is framed live and the
+  correction eases in, critically damped (`cine.strict`, `cut` resets it on each cut); the news's battlefield
+  footage uses the same live mode.
+- Author shots so the correction stays near zero: pitch at least ~30° (the camera's vertical fov is 38°, so a
+  lower pitch puts the horizon, i.e. the edge, in frame), and look from the map's edge in toward its middle. A
+  corner subject is shot from beyond that corner looking in, at 36-42°.
+- The prologue's fleet lies in map 7's strait: the coast maps' seas are a strip along the edge of the map.
+
 ## Believable news and briefings (2026-12-01)
 
 Guillaume found the cutscenes missing the cues that make them believable (no context at the start, flat rhythm, no

@@ -586,7 +586,30 @@ func update_cam() -> void:
 		# camera slides inward when it is not), and the haze closes in before any line of sight leaves the map
 		var edge_t := INF; var far_moved := 0.0
 		var fit: bool = cine.get("fit", false)   # a view from above (the briefing's map): only the map in frame
-		for it in (40 if fit else 12):
+		if cine.get("fixed", false):
+			# a cutscene that framed its shot in advance (cine_fit along the whole move): placed exactly as given
+			_cine_place(fx, fz, d, yw, p)
+			cine_fog = INF
+		elif cine.get("strict", false):
+			# framed live (a followed group, the news's battlefield): every pixel on the map, the correction eased in
+			var f := cine_fit(fx, fz, d, yw, p)
+			var want := Vector3(f[0] - fx, f[1] - fz, f[2] - p)
+			var fr := Engine.get_process_frames()
+			if cine.get("cut", 0) != _fit_cut or _fit_frame < 0:
+				_fit_cut = cine.get("cut", 0); _fit_c = want; _fit_v = Vector3.ZERO
+			elif fr != _fit_frame:
+				var dt := clampf(get_process_delta_time(), 0.0, 0.1)
+				# critically damped: no step and no overshoot; when the frame needs more room it gets there quickly
+				var w := 2.0 / FIT_EASE
+				var x := w * dt; var ex := 1.0 / (1.0 + x + 0.48 * x * x + 0.235 * x * x * x)
+				var ch := _fit_c - want; var tmp := (_fit_v + ch * w) * dt
+				_fit_v = (_fit_v - tmp * w) * ex
+				_fit_c = want + (ch + tmp) * ex
+			_fit_frame = fr
+			fx += _fit_c.x; fz += _fit_c.y
+			_cine_place(fx, fz, d, yw, p + _fit_c.z)
+			cine_fog = INF
+		for it in (0 if cine.get("fixed", false) or cine.get("strict", false) else (40 if fit else 12)):
 			camera.position = Vector3(fx + sin(yw) * cos(p) * d, gy + sin(p) * d, fz + cos(yw) * cos(p) * d)
 			camera.look_at(Vector3(fx, gy, fz), Vector3.UP)
 			var ev := _edge_view(d * 1.6 if not fit else 1e8)
@@ -603,8 +626,10 @@ func update_cam() -> void:
 			if edge_t >= want or far_moved >= d * 0.45: break
 			var step := minf((want - edge_t) * 0.6 + 0.3, d * 0.45 - far_moved)
 			fx += ev[2].x * step; fz += ev[2].y * step; far_moved += step
-		cam_x = fx * T; cam_y = fz * T; cam_z = 19.0 / d
-		cine_fog = edge_t
+		if cine.get("strict", false) or cine.get("fixed", false): pass   # the framing stays the camera's, not the caller's
+		else:
+			cam_x = fx * T; cam_y = fz * T; cam_z = 19.0 / d
+			cine_fog = edge_t
 	else:
 		var pk := radar_pull(); var pitch: float = lerpf(PITCH, PITCH_TOP, pk * pk * (3.0 - 2.0 * pk))
 		camera.position = Vector3(fx, sin(pitch) * d, fz + cos(pitch) * d)
@@ -618,6 +643,56 @@ func update_cam() -> void:
 	env.fog_depth_begin = d * 1.15; env.fog_depth_end = d * 2.8 + 12
 	if cine != null and cine_fog < env.fog_depth_end:
 		env.fog_depth_end = maxf(cine_fog, d * 1.8); env.fog_depth_begin = minf(env.fog_depth_begin, env.fog_depth_end * 0.6)
+
+const FIT_EASE := 0.45     # seconds a live-framed shot takes to ease into the room it needs
+const FIT_MARGIN := 1.5   # tiles kept between the frame and the map's edge
+var _fit_c := Vector3.ZERO; var _fit_v := Vector3.ZERO; var _fit_cut = 0; var _fit_frame := -1
+
+## The cine camera on (fx, fz) seen from distance d, yaw and pitch (tiles, radians), looking at the ground there.
+func _cine_place(fx: float, fz: float, d: float, yw: float, p: float) -> void:
+	var gy: float = maxf(S.h_at(fx * T, fz * T), 0.0) if S != null and not S.H.is_empty() else 0.0
+	camera.h_offset = 0.0
+	camera.position = Vector3(fx + sin(yw) * cos(p) * d, gy + sin(p) * d, fz + cos(yw) * cos(p) * d)
+	camera.look_at(Vector3(fx, gy, fz), Vector3.UP)
+
+## Frames a cine shot so that nothing but the map is ever in view (Guillaume 2026-12-01: never the edge of the map,
+## not even hazed over): every line of sight must meet the ground FIT_MARGIN tiles inside the map. The point looked
+## at slides inward when the near ground is off the map; when the far view runs off it (or into the sky), the camera
+## tilts down a degree at a time. Returns [fx, fz, pitch], changed as little as that takes.
+func cine_fit(fx: float, fz: float, d: float, yw: float, p: float) -> Array:
+	var slid := 0.0; var p_max := deg_to_rad(84.0)
+	for it in 160:
+		_cine_place(fx, fz, d, yw, p)
+		var r := _frame_off(d)
+		if r[0] == Vector2.ZERO and not r[1]: break
+		# the far view first, in small steps (the tilt then changes smoothly along a move), then the near ground
+		if r[1] and p < p_max: p = minf(p + deg_to_rad(0.5), p_max)
+		elif r[0] != Vector2.ZERO and slid < d * 0.9:
+			var mv: Vector2 = r[0] * 0.7
+			fx += mv.x; fz += mv.y; slid += mv.length()
+		elif p < p_max: p = minf(p + deg_to_rad(0.5), p_max)
+		else: break
+	return [fx, fz, p]
+
+## What keeps the frame off the map: [how far to slide so the near ground is on it, whether the far view leaves it].
+func _frame_off(d: float) -> Array:
+	var r := get_viewport().get_visible_rect()
+	var lo := Vector2(FIT_MARGIN, FIT_MARGIN); var hi := Vector2(Sim.MW - FIT_MARGIN, Sim.MH - FIT_MARGIN)
+	var push := Vector2.ZERO; var far := false
+	for i in 9:
+		for j in 9:
+			var sp := r.position + r.size * Vector2(i / 8.0, j / 8.0)
+			var o := camera.project_ray_origin(sp); var n := camera.project_ray_normal(sp)
+			if n.y > -0.03: far = true; continue
+			var t_hit := -o.y / n.y
+			var g := o + n * t_hit
+			if g.x >= lo.x and g.x <= hi.x and g.z >= lo.y and g.z <= hi.y: continue
+			if t_hit > d * 2.2: far = true; continue
+			if g.x < lo.x: push.x = maxf(push.x, lo.x - g.x)
+			elif g.x > hi.x: push.x = minf(push.x, hi.x - g.x)
+			if g.z < lo.y: push.y = maxf(push.y, lo.y - g.z)
+			elif g.z > hi.y: push.y = minf(push.y, hi.y - g.z)
+	return [push, far]
 
 ## The edge of the map against the cine camera: [how far to move the point looked at so the ground nearer than
 ## `near` is all on the map (zero when it is), how far the nearest line of sight runs before it leaves the map].
