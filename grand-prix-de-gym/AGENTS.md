@@ -10,9 +10,11 @@ French text, big shapes, short words.
 - Four apparatus ("agrès"), each a real competition event, ten levels each, four difficulty settings
   (`Rules.DIFFS`: Facile, Moyen, Difficile, Très difficile: speed and timing-window multipliers).
 - You play with **gestures** drawn with a finger: swipes up/down/left/right, and from the middle levels
-  shapes (`Gestures`: a loop, U, L, J, Z), recognised generously (it is a child's game). One card
-  ("pancarte") at a time slides in from the right when the gesture is due, as the slow motion starts;
-  on the floor it waits there while a ring closes in on the beat. The finger's line is drawn on screen
+  shapes (`Gestures`: a loop, U, L, J, Z), recognised generously (it is a child's game). The cards
+  ("pancartes") come down a column on the right: only the next one waits above a frame, small, so
+  you see what is coming (Guillaume, 2026-12-01: the next one, not all of them), and the current one drops into the frame when the
+  gesture is due, as the slow motion starts; on the floor they come down with the music and reach
+  the frame on the beat. The finger's line is drawn on screen
   (green when it counted, red when not). A shape started on time keeps its timing until the finger
   lifts, and time almost freezes while it is drawn. Taps only for the vault's run-up. Keyboard:
   arrows, O U L J Z, space. Guillaume, 2026-11-30.
@@ -41,10 +43,11 @@ Per apparatus (`scripts/vault.gd`, `bars.gd`, `floor_event.gd`, `beam.gd`, all `
 - **Floor**: in music, seen from above at an angle. Cards scroll to a frame on the beat
   (`FloorEvent.WINDOW`, `PERFECT`); the routine follows the music's clock (`Music.song_time`).
 - **Beam**: she walks by herself; each figure is drawn on its spot (coloured pad, light column, sign
-  with the gesture), the dismount at the end over the mat. Up to `ONE_PASS` figures: one pass that
-  starts close to the first figure. More: there and back (3 passes, no figure in a turn), and at each
-  end she waits for a drawn U to do a styled half-turn (else she turns by herself after `TURN_WAIT`,
-  −0,1). Guillaume, 2026-11-30. Positions along the passes are `s`, not `x`.
+  with the gesture), the dismount at the end over the mat. The walk is only as long as the figures need (`FIRST` + `GAP`
+  per figure; Guillaume found the beam too long, 2026-12-01): one pass that starts close to the first
+  figure, or, when that is longer than the beam, there and back in 3 shorter passes (no figure in a
+  turn); at each end she waits for a drawn U to do a styled half-turn (else she turns by herself
+  after `TURN_WAIT`, −0,1). Guillaume, 2026-11-30. Positions along the passes are `s`, not `x`.
   No balance to keep: Constance asked for that (2026-11-28) after trying a balance gauge.
   Every figure has its own shape so they read apart (Guillaume, 2026-12-01: chat and biche looked
   the same): saut groupé (knees to the chest), saut de biche (front knee bent, back leg long, travels),
@@ -79,8 +82,8 @@ Per apparatus (`scripts/vault.gd`, `bars.gd`, `floor_event.gd`, `beam.gd`, all `
   (resample, normalise, mean distance; a loop is total turning). Tested in `tests/gesture_test.gd`.
 - `hud.gd`: result, score boxes, progress dots, pop-up words, drawn in logical units with 400 on
   the short side (`frame()`, `lw` x `lh`: about 400 x 800 in portrait, 800 x 400 in landscape);
-  the pancarte and the finger's line in screen pixels (pancarte on the right: mid-height in
-  landscape, lower in portrait).
+  the column of pancartes and the finger's line in screen pixels (frame on the right: at the
+  bottom in landscape, at 3/4 of the height in portrait).
 - Portrait is the normal way (Guillaume, 2026-11-30): `project.godot` is 720 x 1280, orientation
   portrait on Android. A landscape window (computer browser) still works: `Game._fit_window()` switches
   the base size to 1280 x 640 and the camera uses its landscape framing. In portrait

@@ -1,9 +1,11 @@
 class_name BeamEvent
 extends GymEvent
 ## Poutre: the gymnast walks along the beam on her own and each figure is drawn on its marked spot;
-## the dismount comes at the end, over the mat. Short routines fit in one pass that starts close to
-## the first figure; long ones (more than ONE_PASS figures) go there and back in three passes, and
-## at each end the player draws a U for her half-turn (if not, she turns by herself, a little late).
+## the dismount comes at the end, over the mat. The walk is only as long as the figures need
+## (FIRST + GAP per figure): a short routine is one pass that starts close to the first figure; when
+## that is longer than the beam she goes there and back in three shorter passes, and at each end the
+## player draws a U for her half-turn (if not, she turns by herself, a little late).
+## Guillaume, 2026-12-01: the beam was too long.
 ## (No balance to keep: Constance, 2026-11-28. Passes only for long routines and the half-turn
 ## gesture: Guillaume, 2026-11-30.)
 
@@ -13,10 +15,9 @@ const BEAM_Y := 236.0
 const ZONE_HALF := 30.0
 const END := 664.0                  ## where she turns, and where the dismount spot is
 const MIN_START := X0 + 20.0
-const ONE_PASS := 3                 ## up to this many figures (plus the dismount): a single pass
 const LONG_PASSES := 3              ## odd: the last pass ends at the right-hand end, over the mat
-const FIRST := 80.0                 ## walked before the first figure of a short routine
-const GAP := 170.0                  ## between figures of a short routine
+const FIRST := 80.0                 ## walked before the first figure
+const GAP := 150.0                  ## between figures (and from the last one to the dismount)
 const MARGIN := 60.0                ## no figure this close to a turn
 const LAND_X := 760.0
 const TURN_TIME := 0.5
@@ -47,12 +48,12 @@ func _init(level: int, difficulty: int) -> void:
 	phase = "walk"
 	d_score = 0.8
 	best_d = Rules.max_d(kind, lv)
-	speed = (100.0 - lv * 2.0) * spd()
+	speed = (110.0 - lv * 2.0) * spd()
 	var keys: Array = Rules.BEAM_LEVELS[lv]
 	var n := keys.size() - 1
-	passes = 1 if n <= ONE_PASS else LONG_PASSES
-	if passes == 1:
-		start = maxf(MIN_START, END - (FIRST + n * GAP))
+	var need := FIRST + n * GAP
+	passes = 1 if need <= END - MIN_START else LONG_PASSES
+	start = maxf(MIN_START, END - need / passes)
 	x = start
 	var total := path_len()
 	for i in keys.size():
@@ -60,10 +61,8 @@ func _init(level: int, difficulty: int) -> void:
 		c.key = keys[i]
 		if is_dismount(keys[i]):
 			c.s = total
-		elif passes == 1:
-			c.s = FIRST + i * (total - FIRST) / n
 		else:
-			c.s = _away_from_turns(MARGIN + (i + 0.5) * (total - 2.0 * MARGIN) / n)
+			c.s = _away_from_turns(FIRST + i * (total - FIRST) / n)
 		cards.append(c)
 	for k in range(1, passes):
 		var t := card(Rules.BEAM_EL.demitour)

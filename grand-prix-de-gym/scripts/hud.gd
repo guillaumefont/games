@@ -2,8 +2,8 @@ class_name Hud
 extends CanvasLayer
 ## Everything drawn over the 3D view: the menu, the result card, the score boxes, the gesture
 ## card ("pancarte"), the line the finger draws, and the words that pop up.
-## One pancarte at a time slides in from the side when the gesture is due, as the gymnast slows
-## down (Guillaume, 2026-11-30); on the floor it waits on the side while a ring closes in on the beat.
+## The cards come down a column on the right: the next ones wait above, small, and the current one
+## drops into the frame when it is due, as the gymnast slows down (on the floor, on the beat).
 ## The pancarte and the finger's line are drawn in screen pixels.
 ## The play overlay is drawn in logical units: the short side of the window is 400 units, so the
 ## play area is 800 x 400 in landscape and about 400 x 800 in portrait (the game's normal way).
@@ -38,7 +38,10 @@ var lh := 400.0
 var shown := {}                     ## the card on screen
 var shown_t := 0.0                  ## seconds since it came in
 var leaving: Array[Dictionary] = [] ## cards going away: {cd, t}
-const SLIDE := 0.22                 ## seconds for a pancarte to come in
+const QUEUE := 1                    ## next cards shown above the frame (only the next one: Guillaume)
+const QSCALE := 0.62                ## their size (the card in the frame is 1)
+var lane := {}                      ## card index -> {y, s, a}: where it is drawn in the column
+var lane_ev: GymEvent = null
 const LEAVE := 0.4
 
 
@@ -261,7 +264,10 @@ func tick(dt: float) -> void:
 	board.queue_redraw()
 
 
-## Which card is on screen: the current one while its gesture is due (or being drawn).
+## The column of cards ("la file"): the next gestures wait above the frame, small, and come down
+## one after the other; the current one drops into the frame when it is due (as she slows down).
+## On the floor they come down with the music and reach the frame on the beat.
+## Guillaume, 2026-12-01: "voir les prochains gestes… les faire descendre de haut en bas".
 func _tick_card(dt: float) -> void:
 	shown_t += dt
 	var keep: Array[Dictionary] = []
@@ -270,19 +276,80 @@ func _tick_card(dt: float) -> void:
 		if l.t < LEAVE:
 			keep.append(l)
 	leaving = keep
-	var want := {}
 	var ev: GymEvent = game.ev if game != null and game.state == "play" else null
-	if ev is FloorEvent:
-		return                      # the floor's cards follow the music (_draw_floor_cards)
-	if ev != null:
-		var cd := ev.current()
-		if not cd.is_empty() and (ev.in_window() or ev.stroke_in):
-			want = cd
+	if ev == null:
+		return
+	if lane_ev != ev:
+		lane.clear()
+		leaving.clear()
+		lane_ev = ev
+		shown = {}
+	var due := _due(ev)
+	var want: Dictionary = ev.current() if due else {}
 	if not is_same(want, shown):
-		if not shown.is_empty():
-			leaving.append({"cd": shown, "t": 0.0})
 		shown = want
 		shown_t = 0.0
+	# finished cards leave the column (a green pop, or a red slide when missed)
+	for i: int in lane.keys():
+		var done_cd: Dictionary = ev.cards[i]
+		if done_cd.done:
+			var l: Dictionary = lane[i]
+			leaving.append({"cd": done_cd, "t": 0.0, "y": l.y, "s": l.s})
+			lane.erase(i)
+	var c := card_size()
+	var k_ease := 1.0 - exp(-dt * 9.0)
+	for k in QUEUE + 1:
+		var i := ev.idx + k
+		if i >= ev.cards.size():
+			break
+		var cd: Dictionary = ev.cards[i]
+		if cd.done:
+			continue
+		var tgt := _slot(ev, cd, k, due)
+		if ev is FloorEvent or not lane.has(i):
+			lane[i] = {"y": tgt.x - (0.0 if ev is FloorEvent else c * 0.4), "s": tgt.y, "a": tgt.z if ev is FloorEvent else 0.0}
+		else:
+			var l: Dictionary = lane[i]
+			var e := minf(1.0, k_ease * (1.8 if k == 0 and due else 1.0))
+			l.y = lerpf(l.y, tgt.x, e)
+			l.s = lerpf(l.s, tgt.y, e)
+			l.a = lerpf(l.a, tgt.z, e)
+
+
+func _due(ev: GymEvent) -> bool:
+	if ev.current().is_empty():
+		return false
+	if ev is FloorEvent:
+		return (ev as FloorEvent).near_beat()
+	return ev.in_window() or ev.stroke_in
+
+
+## Where a card of the column goes: (y in pixels, scale, alpha). k = place after the current card.
+func _slot(ev: GymEvent, cd: Dictionary, k: int, due: bool) -> Vector3:
+	var c := card_size()
+	var rest := card_rest()
+	var wait_y := rest.y - c * 0.98          # the first place above the frame
+	var step := c * 0.76
+	if ev is FloorEvent:
+		# with the music: one place per card (two beats), in the frame on the beat
+		var fe := ev as FloorEvent
+		var u: float = (cd.time - fe.clock) / (2.0 * fe.beat)
+		var y := rest.y - u * (rest.y - wait_y) if u < 1.0 else wait_y - (u - 1.0) * step
+		var sc := lerpf(1.0, QSCALE, clampf(u, 0.0, 1.0)) - 0.05 * maxf(0.0, u - 1.0)
+		return Vector3(y, sc, _fade(y, sc) * clampf(QUEUE + 0.5 - u, 0.0, 1.0))
+	if k == 0 and due:
+		return Vector3(rest.y, 1.0, 1.0)
+	var j := k - (1 if due else 0)
+	var y2 := wait_y - j * step
+	var sc2 := QSCALE - 0.05 * j
+	return Vector3(y2, sc2, _fade(y2, sc2) * (1.0 if j < QUEUE else 0.0) * (0.95 - 0.15 * j))
+
+
+## Cards fade out near the top of the screen (under the score boxes and the buttons).
+func _fade(y: float, sc: float) -> float:
+	var c := card_size()
+	var top_px := 64.0 * board.size.y / maxf(1.0, lh)
+	return clampf((y - c * 0.56 * sc - top_px) / (c * 0.3), 0.0, 1.0)
 
 
 # ------------------------------------------------------------------ play overlay
@@ -351,10 +418,7 @@ func _draw_board() -> void:
 		_text(Vector2(lw / 2.0, y + top() - 10.0 + (60.0 if portrait() else 0.0)), fl.text, 30, col, HORIZONTAL_ALIGNMENT_CENTER, lw - 40.0, 10, Color(0.06, 0.1, 0.24, col.a))
 	board.draw_set_transform(Vector2.ZERO)
 	if ev != null and game.state == "play":
-		if ev is FloorEvent:
-			_draw_floor_cards(ev as FloorEvent)
-		else:
-			_draw_card_slot()
+		_draw_card_slot()
 	_draw_trails()
 
 
@@ -418,8 +482,8 @@ func _draw_progress(ev: GymEvent) -> void:
 
 # ------------------------------------------------------------------ the pancarte (screen pixels)
 
-## Size of a pancarte and where it rests: on the right, clear of the gymnast (mid-height in
-## landscape, lower down in portrait, under her).
+## Size of a pancarte and where its frame is: on the right, clear of the gymnast (at the bottom
+## in landscape, lower down in portrait, under her); the next cards wait above it.
 func card_size() -> float:
 	var sz := board.size
 	return clampf(minf(sz.x, sz.y) * 0.3, 110.0, 280.0)
@@ -428,63 +492,41 @@ func card_size() -> float:
 func card_rest() -> Vector2:
 	var sz := board.size
 	var c := card_size()
-	return Vector2(sz.x - c * 0.62 - 16.0, sz.y * (0.74 if sz.y > sz.x else 0.5))
+	return Vector2(sz.x - c * 0.62 - 16.0, sz.y * 0.74 if sz.y > sz.x else sz.y - c * 0.62 - 28.0)
 
 
 func _draw_card_slot() -> void:
+	var ev: GymEvent = game.ev
 	var c := card_size()
 	var rest := card_rest()
-	for l: Dictionary in leaving:
-		var k: float = l.t / LEAVE
-		var cd: Dictionary = l.cd
-		if cd.done and not cd.missed:
-			# done: a green pop
-			_draw_card(rest, c * (1.0 + 0.3 * k), cd, 1.0 - k, Color("#2e9d4a"), true)
+	var due := _due(ev)
+	# the frame where a card must be when its gesture is done
+	var fr := Rect2(rest - Vector2(c, c * 1.12) / 2.0, Vector2(c, c * 1.12)).grow(c * 0.06)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(1, 1, 1, 0.12)
+	sb.set_corner_radius_all(int(c * 0.15))
+	sb.border_color = Color(Rules.GOOD, 0.95) if due else Color(1, 1, 1, 0.5)
+	sb.set_border_width_all(maxi(3, int(c * (0.045 if due else 0.025))))
+	board.draw_style_box(sb, fr)
+	# far cards first, so the nearer ones are drawn over them
+	var keys := lane.keys()
+	keys.sort()
+	keys.reverse()
+	for i: int in keys:
+		var l: Dictionary = lane[i]
+		var cd: Dictionary = ev.cards[i]
+		var cur: bool = i == ev.idx and is_same(cd, shown)
+		var shake := Vector2(sin(shown_t * 70.0) * 8.0, 0) if cd.flash > 0.0 and i == ev.idx else Vector2.ZERO
+		var border := Color("#e11d48") if cd.flash > 0.0 and i == ev.idx else (PINK if cur or i == ev.idx else Color("#c7d4ef"))
+		_draw_card(Vector2(rest.x, l.y) + shake, c * l.s, cd, l.a, border, false)
+	for lv: Dictionary in leaving:
+		var k: float = lv.t / LEAVE
+		var cd2: Dictionary = lv.cd
+		var at := Vector2(rest.x, lv.y)
+		if not cd2.missed:
+			_draw_card(at, c * lv.s * (1.0 + 0.3 * k), cd2, 1.0 - k, Color("#2e9d4a"), true)
 		else:
-			# not done (late, or missed): slides back out
-			_draw_card(rest + Vector2(c * 1.4 * k * k, 0), c, cd, 1.0 - k, Color("#b04848"), false)
-	if not shown.is_empty():
-		var k := clampf(shown_t / SLIDE, 0.0, 1.0)
-		# ease out with a little overshoot
-		var e := 1.0 + 2.2 * pow(k - 1.0, 3) + 1.2 * pow(k - 1.0, 2)
-		var pos := rest + Vector2((1.0 - e) * (board.size.x - rest.x + c), 0)
-		var shake := Vector2(sin(shown_t * 70.0) * 8.0, 0) if shown.flash > 0.0 else Vector2.ZERO
-		var border := Color("#e11d48") if shown.flash > 0.0 else PINK
-		_draw_card(pos + shake, c, shown, 1.0, border, false)
-
-
-## Floor: each card waits at the side while a ring closes in on it; draw when the ring touches it.
-func _draw_floor_cards(ev: FloorEvent) -> void:
-	var c := card_size()
-	var rest := card_rest()
-	var lead := 2.0 * ev.beat
-	var near := ev.near_beat()
-	board.draw_arc(rest, c * 0.62, 0, TAU, 48, Color(Rules.GOOD, 0.95) if near else Color(1, 1, 1, 0.45), 8.0 if near else 4.0, true)
-	for l: Dictionary in leaving:
-		var k: float = l.t / LEAVE
-		_draw_card(rest, c * (1.0 + 0.3 * k), l.cd, 1.0 - k, Color("#2e9d4a"), true)
-	var cd := ev.current()
-	if cd.is_empty() or ev.phase != "play":
-		if not shown.is_empty():
-			leaving.append({"cd": shown, "t": 0.0})
-			shown = {}
-		return
-	var ahead: float = cd.time - ev.clock
-	if not is_same(cd, shown):
-		if not shown.is_empty() and shown.done and not shown.missed:
-			leaving.append({"cd": shown, "t": 0.0})
-		shown = cd
-	if ahead > lead:
-		return
-	var k := clampf(1.0 - ahead / lead, 0.0, 1.0)
-	var alpha := clampf(k * 3.0, 0.0, 1.0)
-	var slide := clampf(k * 3.0, 0.0, 1.0)
-	var pos := rest + Vector2((1.0 - slide) * (1.0 - slide) * (board.size.x - rest.x + c), 0)
-	var border := Color("#e11d48") if cd.flash > 0.0 else PINK
-	_draw_card(pos, c, cd, alpha, border, false)
-	# the ring closes in: it touches the card on the beat
-	var r := c * 0.62 * (1.0 + 1.6 * maxf(0.0, ahead) / lead)
-	board.draw_arc(rest, r, 0, TAU, 64, Color(Rules.GOLD, alpha), 7.0, true)
+			_draw_card(at + Vector2(c * 1.4 * k * k, 0), c * lv.s, cd2, 1.0 - k, Color("#b04848"), false)
 
 
 ## A pancarte: the gesture to draw, and the figure's name under it.
