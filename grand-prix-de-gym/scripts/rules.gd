@@ -116,13 +116,13 @@ const BEAM_LEVELS := [
 
 const APPS := [
 	{"id": "vault", "name": "Saut de cheval",
-		"how": "Tape vite sur l'écran pour courir. Quand elle ralentit, une pancarte arrive : dessine son geste avec le doigt. Vers le haut pour l'appel sur le tremplin, encore vers le haut pour pousser sur le cheval, puis les saltos et vrilles en l'air (une boucle pour le double salto), et vers le bas pour la réception."},
+		"how": "Tape vite sur l'écran pour courir. Les pancartes des prochains gestes descendent à droite. Quand elle ralentit, la pancarte tombe dans le cadre : dessine son geste avec le doigt. Vers le haut pour l'appel sur le tremplin, encore vers le haut pour pousser sur le cheval, puis les saltos et vrilles en l'air (une boucle pour le double salto), et vers le bas pour la réception."},
 	{"id": "bars", "name": "Barres asymétriques",
-		"how": "La gymnaste tourne autour de la barre. Quand son corps passe dans l'arc vert, elle ralentit et une pancarte arrive : dessine son geste. Le Lâcher la fait voler jusqu'à la barre du haut, la Sortie la fait atterrir sur le tapis."},
+		"how": "La gymnaste tourne autour de la barre. Quand son corps passe dans l'arc vert, elle ralentit et la pancarte tombe dans le cadre : dessine son geste. Le Lâcher la fait voler jusqu'à la barre du haut, la Sortie la fait atterrir sur le tapis."},
 	{"id": "floor", "name": "Sol",
-		"how": "En musique ! Chaque pancarte arrive avec un cercle qui se resserre : dessine le geste quand le cercle touche la pancarte, en rythme."},
+		"how": "En musique ! Les pancartes descendent à droite : dessine le geste quand la pancarte arrive dans le cadre, en rythme."},
 	{"id": "beam", "name": "Poutre",
-		"how": "La gymnaste avance sur la poutre. Sur chaque tapis vert elle ralentit et une pancarte arrive : dessine son geste. S'il y a beaucoup de figures, elle fait des allers-retours : dessine un U pour son demi-tour au bout de la poutre."},
+		"how": "La gymnaste avance sur la poutre. Sur chaque tapis vert elle ralentit et la pancarte tombe dans le cadre : dessine son geste. S'il y a beaucoup de figures, elle fait des allers-retours : dessine un U pour son demi-tour au bout de la poutre."},
 ]
 
 
