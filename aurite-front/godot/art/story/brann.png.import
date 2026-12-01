@@ -15,7 +15,7 @@ dest_files=["res://.godot/imported/brann.png-82bec0e78bc49907d64afaee911478cf.ct
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
