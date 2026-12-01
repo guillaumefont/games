@@ -74,7 +74,7 @@ const FLOOR_EL := {
 	"flicflac": {"name": "Flic-flac", "dir": "D", "val": 1.0, "anim": "low", "sense": -1},
 	"salto": {"name": "Salto", "dir": "U", "val": 1.2, "anim": "high", "sense": 1},
 	"vrille": {"name": "Vrille", "dir": "R", "val": 1.4, "anim": "twist", "sense": 1},
-	"sautmains": {"name": "Saut de mains", "dir": "shape_u", "val": 1.0, "anim": "low", "sense": -1},
+	"sautmains": {"name": "Saut de mains", "dir": "shape_u", "val": 1.0, "anim": "front", "sense": 1},
 	"double": {"name": "Double salto", "dir": "shape_o", "val": 2.0, "anim": "double", "sense": 1},
 }
 const FLOOR_LEVELS := [
@@ -92,37 +92,43 @@ const FLOOR_LEVELS := [
 
 # ---- beam ----
 const BEAM_EL := {
-	"saut": {"name": "Saut", "dir": "U", "val": 1.0, "anim": "jump"},
+	"saut": {"name": "Saut groupé", "dir": "U", "val": 1.0, "anim": "tuckjump"},
 	"roue": {"name": "Roue", "dir": "R", "val": 1.2, "anim": "wheel"},
 	"pirouette": {"name": "Pirouette", "dir": "L", "val": 1.2, "anim": "spin"},
 	"salto": {"name": "Salto", "dir": "U", "val": 1.6, "anim": "flip"},
-	"sortie": {"name": "Sortie", "dir": "D", "val": 1.4, "anim": "dismount"},
-	"biche": {"name": "Saut de biche", "dir": "shape_l", "val": 1.2, "anim": "jump"},
-	"chat": {"name": "Saut de chat", "dir": "shape_z", "val": 1.6, "anim": "jump"},
+	"biche": {"name": "Saut de biche", "dir": "shape_l", "val": 1.2, "anim": "stag"},
+	"chat": {"name": "Saut de chat", "dir": "shape_z", "val": 1.2, "anim": "cat"},
 	"demitour": {"name": "Demi-tour", "dir": "shape_u", "val": 0.0, "anim": "pivot"},
+	# the dismounts (keys start with "sortie"), harder and harder through the levels
+	# (Guillaume, 2026-12-01: "on aimerait bien avoir des sorties différentes")
+	"sortie": {"name": "Sortie groupée", "dir": "D", "val": 1.0, "anim": "dismount", "style": "tuck"},
+	"sortieC": {"name": "Sortie carpée", "dir": "D", "val": 1.2, "anim": "dismount", "style": "pike"},
+	"sortieT": {"name": "Sortie tendue", "dir": "D", "val": 1.4, "anim": "dismount", "style": "layout"},
+	"sortieV": {"name": "Sortie vrillée", "dir": "shape_j", "val": 1.6, "anim": "dismount", "style": "twist"},
+	"sortieD": {"name": "Double salto", "dir": "shape_o", "val": 1.8, "anim": "dismount", "style": "double"},
 }
 const BEAM_LEVELS := [
 	["saut", "sortie"],
 	["saut", "pirouette", "sortie"],
-	["saut", "roue", "sortie"],
-	["saut", "salto", "sortie"],
-	["saut", "roue", "pirouette", "sortie"],
-	["saut", "biche", "salto", "sortie"],
-	["saut", "roue", "pirouette", "salto", "sortie"],
-	["roue", "biche", "pirouette", "chat", "sortie"],
-	["saut", "roue", "salto", "biche", "chat", "sortie"],
-	["saut", "roue", "biche", "pirouette", "salto", "chat", "sortie"],
+	["saut", "roue", "sortieC"],
+	["saut", "salto", "sortieC"],
+	["saut", "roue", "pirouette", "sortieT"],
+	["saut", "biche", "salto", "sortieT"],
+	["saut", "roue", "pirouette", "salto", "sortieV"],
+	["roue", "biche", "pirouette", "chat", "sortieV"],
+	["saut", "roue", "salto", "biche", "chat", "sortieD"],
+	["saut", "roue", "biche", "pirouette", "salto", "chat", "sortieD"],
 ]
 
 const APPS := [
 	{"id": "vault", "name": "Saut de cheval",
-		"how": "Tape vite sur l'écran pour courir. Quand elle ralentit, une pancarte arrive : dessine son geste avec le doigt. Vers le haut pour l'appel sur le tremplin, encore vers le haut pour pousser sur le cheval, puis les saltos et vrilles en l'air (une boucle pour le double salto), et vers le bas pour la réception."},
+		"how": "Tape vite sur l'écran pour courir. Les pancartes des prochains gestes descendent à droite. Quand elle ralentit, la pancarte tombe dans le cadre : dessine son geste avec le doigt. Vers le haut pour l'appel sur le tremplin, encore vers le haut pour pousser sur le cheval, puis les saltos et vrilles en l'air (une boucle pour le double salto), et vers le bas pour la réception."},
 	{"id": "bars", "name": "Barres asymétriques",
-		"how": "La gymnaste tourne autour de la barre. Quand son corps passe dans l'arc vert, elle ralentit et une pancarte arrive : dessine son geste. Le Lâcher la fait voler jusqu'à la barre du haut, la Sortie la fait atterrir sur le tapis."},
+		"how": "La gymnaste tourne autour de la barre. Quand son corps passe dans l'arc vert, elle ralentit et la pancarte tombe dans le cadre : dessine son geste. Le Lâcher la fait voler jusqu'à la barre du haut, la Sortie la fait atterrir sur le tapis."},
 	{"id": "floor", "name": "Sol",
-		"how": "En musique ! Chaque pancarte arrive avec un cercle qui se resserre : dessine le geste quand le cercle touche la pancarte, en rythme."},
+		"how": "En musique ! Les pancartes descendent à droite : dessine le geste quand la pancarte arrive dans le cadre, en rythme."},
 	{"id": "beam", "name": "Poutre",
-		"how": "La gymnaste avance sur la poutre. Sur chaque tapis vert elle ralentit et une pancarte arrive : dessine son geste. S'il y a beaucoup de figures, elle fait des allers-retours : dessine un U pour son demi-tour au bout de la poutre."},
+		"how": "La gymnaste avance sur la poutre. Sur chaque tapis vert elle ralentit et la pancarte tombe dans le cadre : dessine son geste. S'il y a beaucoup de figures, elle fait des allers-retours : dessine un U pour son demi-tour au bout de la poutre."},
 ]
 
 
