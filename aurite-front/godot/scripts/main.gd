@@ -527,6 +527,9 @@ func _boot_splash() -> void:
 	U.build_splash(); U.set_stage(menu_stage()); U.show_overlay("splash")
 	var o: Control = U.overlays.splash
 	await get_tree().create_timer(1.8).timeout
+	# fade onto the start menu, never onto the battlefield HUD behind the overlays
+	if not o.visible: return
+	U.overlays.start.visible = true
 	var tw := create_tween(); tw.tween_property(o, "modulate:a", 0.0, 0.35)
 	await tw.finished
 	o.modulate.a = 1.0
