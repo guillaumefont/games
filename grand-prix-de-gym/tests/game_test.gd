@@ -161,7 +161,7 @@ func _init() -> void:
 	var spots_ok := true
 	for c3: Dictionary in tb.cards:
 		for k in range(1, tb.passes):
-			if c3.key not in ["sortie", "demitour"] and absf(c3.s - k * tb.pass_len()) < BeamEvent.MARGIN - 0.1:
+			if c3.key != "demitour" and not BeamEvent.is_dismount(c3.key) and absf(c3.s - k * tb.pass_len()) < BeamEvent.MARGIN - 0.1:
 				spots_ok = false
 	check(spots_ok, "no figure is placed in a turn")
 	check(is_equal_approx(tb.cards[-1].at, BeamEvent.END), "the dismount is at the end over the mat")

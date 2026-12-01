@@ -31,6 +31,15 @@ var passes := 1
 var start := MIN_START
 var waiting := -1.0                 ## >= 0: stopped at the end of a pass, waiting for the half-turn
 
+## How long each figure lasts (s) and how far it carries her along the beam.
+const DUR := {"tuckjump": 0.55, "stag": 0.65, "cat": 0.65, "wheel": 0.6, "flip": 0.6, "spin": 0.6}
+const MOVE := {"stag": 45.0, "cat": 25.0, "wheel": 40.0, "flip": 40.0}
+const DISMOUNT_DUR := {"tuck": 1.0, "pike": 1.0, "layout": 1.05, "twist": 1.1, "double": 1.25}
+
+
+static func is_dismount(key: String) -> bool:
+	return key.begins_with("sortie")
+
 
 func _init(level: int, difficulty: int) -> void:
 	kind = "beam"
@@ -50,7 +59,7 @@ func _init(level: int, difficulty: int) -> void:
 	for i in keys.size():
 		var c := card(Rules.BEAM_EL[keys[i]])
 		c.key = keys[i]
-		if keys[i] == "sortie":
+		if is_dismount(keys[i]):
 			c.s = total
 		else:
 			c.s = _away_from_turns(FIRST + i * (total - FIRST) / n)
@@ -97,7 +106,7 @@ func dir_at(d: float) -> int:
 
 
 func zone_half(cd: Dictionary) -> float:
-	return ZONE_HALF * tm() + (22.0 if cd.key == "sortie" else 0.0)
+	return ZONE_HALF * tm() + (22.0 if is_dismount(cd.key) else 0.0)
 
 
 func on_mark(cd: Dictionary) -> bool:
@@ -132,8 +141,9 @@ func gesture(dir: String) -> void:
 			_turn(true)
 		return
 	good(cd.name + " !")
-	var dur := 1.0 if cd.anim == "dismount" else (0.5 if cd.anim == "jump" else 0.6)
-	anim = {"type": cd.anim, "t": 0.0, "dur": dur, "x0": x, "dir": dir_at(s), "plain": false, "key": cd.key}
+	var style: String = cd.get("style", "")
+	var dur: float = DISMOUNT_DUR.get(style, 1.0) if cd.anim == "dismount" else DUR.get(cd.anim, 0.6)
+	anim = {"type": cd.anim, "t": 0.0, "dur": dur, "x0": x, "dir": dir_at(s), "plain": false, "key": cd.key, "style": style}
 
 
 ## Starts the half-turn at the end of the pass she is on (styled when the player drew it).
@@ -151,8 +161,8 @@ func _step(dt: float) -> void:
 	if not anim.is_empty():
 		anim.t += dt
 		if anim.t >= anim.dur:
-			if anim.type in ["wheel", "flip"]:
-				s += 40.0
+			if MOVE.has(anim.type):
+				s += float(MOVE[anim.type])
 				x = x_at(s)
 			var was: String = anim.type
 			anim = {}
@@ -189,7 +199,7 @@ func _step(dt: float) -> void:
 			return
 	x = x_at(s)
 	var cd := current()
-	if not cd.is_empty() and cd.key not in ["sortie", "demitour"] and s > cd.s + ZONE_HALF * tm() and not stroke_in:
+	if not cd.is_empty() and cd.key != "demitour" and not is_dismount(cd.key) and s > cd.s + ZONE_HALF * tm() and not stroke_in:
 		cd.done = true
 		cd.missed = true
 		idx += 1
@@ -227,19 +237,59 @@ func pose() -> Dictionary:
 				# the drawn half-turn: up on her toes, arms in a crown, a quick spin
 				var e := k * k * (3.0 - 2.0 * k)
 				return {"type": "feet", "x": x0, "y": BEAM_Y, "crown": true, "yaw": lerpf(yaw_for(d), yaw_for(-d), e)}
-			"jump":
-				return {"type": "center", "x": x0 + 10.0 * k * d, "y": top - 180.0 * k * (1.0 - k), "a": 0.0, "split": sin(k * PI), "yaw": yaw}
+			"tuckjump":
+				# saut groupé: straight up, knees pulled to the chest at the top, arms high
+				var g := clampf(sin(k * PI) * 1.4, 0.0, 1.0)
+				return {"type": "center", "x": x0, "y": top - 150.0 * k * (1.0 - k), "a": 0.0, "group": g, "yaw": yaw}
+			"stag":
+				# saut de biche: a long leap forward, front knee bent (foot under it), back leg
+				# straight behind, one arm up and one to the side
+				return {"type": "center", "x": x0 + MOVE.stag * k * d, "y": top - 170.0 * k * (1.0 - k), "a": 0.0,
+					"stag": clampf(sin(k * PI) * 1.3, 0.0, 1.0), "yaw": yaw}
+			"cat":
+				# saut de chat: one knee then the other comes up in front, arms raised in front
+				var c0 := clampf(sin(clampf((k - 0.05) / 0.55, 0.0, 1.0) * PI) * 1.2, 0.0, 1.0)
+				var c1 := clampf(sin(clampf((k - 0.35) / 0.55, 0.0, 1.0) * PI) * 1.2, 0.0, 1.0)
+				return {"type": "center", "x": x0 + MOVE.cat * k * d, "y": top - 140.0 * k * (1.0 - k), "a": 0.0,
+					"cat": [c0, c1], "yaw": yaw}
 			"wheel":
 				return {"type": "center", "x": x0 + 40.0 * k * d, "y": top - 40.0 * k * (1.0 - k), "a": TAU * k * d, "straddle": true, "yaw": 0.0}
 			"spin":
-				return {"type": "center", "x": x0, "y": top, "a": 0.0, "twist": k, "crown": true, "yaw": yaw}
+				# full turn up on one foot, the other foot at the knee (passé), arms in a crown
+				return {"type": "center", "x": x0, "y": top, "a": 0.0, "twist": k, "crown": true, "passe": true, "yaw": yaw}
 			"flip":
 				return {"type": "center", "x": x0 + 40.0 * k * d, "y": top - 220.0 * k * (1.0 - k), "a": -TAU * k * d, "tuck": true, "yaw": 0.0}
-			_:
-				var plain: bool = anim.plain
-				return {"type": "center", "x": lerpf(x0, LAND_X, k),
-					"y": lerpf(top, Rules.GROUND - 12.0 - 39.0, k) - 280.0 * k * (1.0 - k),
-					"a": 0.0 if plain else TAU * k, "tuck": not plain and k > 0.15 and k < 0.85}
+			"dismount":
+				return _dismount_pose(k, x0, top, anim.get("style", ""), anim.plain)
+		return {}
 	if phase != "walk":
 		return {"type": "center", "x": LAND_X, "y": Rules.GROUND - 12.0 - 39.0, "a": 0.0, "salute": true}
 	return {"type": "feet", "x": x, "y": BEAM_Y, "walk": waiting < 0.0, "arms": "side", "yaw": yaw_for(dir_at(s))}
+
+
+## The dismounts: off the end of the beam onto the mat, each with its own shape in the air.
+## k: 0 -> 1 through the dismount. A plain one (no gesture drawn) is just a jump down.
+func _dismount_pose(k: float, x0: float, top: float, style: String, plain: bool) -> Dictionary:
+	var land_y := Rules.GROUND - 12.0 - 39.0
+	var high := {"tuck": 280.0, "pike": 300.0, "layout": 320.0, "twist": 330.0, "double": 400.0}.get(style, 280.0) as float
+	if plain:
+		high = 200.0
+	var p := {"type": "center", "x": lerpf(x0, LAND_X, k), "y": lerpf(top, land_y, k) - high * k * (1.0 - k), "a": 0.0}
+	if plain:
+		return p
+	# the turns happen between take-off and landing (u: 0 -> 1), feet first at both ends
+	var u := clampf((k - 0.08) / 0.82, 0.0, 1.0)
+	var e := u * u * (3.0 - 2.0 * u)
+	var air := k > 0.12 and k < 0.88
+	match style:
+		"pike":
+			p.merge({"a": TAU * e, "pike": air}, true)
+		"layout":
+			p.merge({"a": TAU * e, "arch": air and u < 0.45}, true)
+		"twist":
+			p.merge({"a": TAU * e, "twist": e, "cross": air}, true)
+		"double":
+			p.merge({"a": 2.0 * TAU * e, "tuck": air}, true)
+		_:
+			p.merge({"a": TAU * e, "tuck": air}, true)
+	return p
