@@ -697,7 +697,7 @@ func footage_cam(i: int, lt: float, dt: float) -> void:
 	# look in toward the middle of the map, from a new angle each time, so open ground lies behind the fight
 	var out: Vector2 = footage.eye - Vector2(S.MW, S.MH) * 0.5
 	var base := rad_to_deg(atan2(out.x, out.y)) if out.length() > 3.0 else 35.0
-	V.cine = {"yaw": deg_to_rad(base + [0.0, -40.0, 40.0][i % 3] + lt * 3.0), "pitch": deg_to_rad(16.0 + (i % 2) * 6.0)}
+	V.cine = {"yaw": deg_to_rad(base + [0.0, -40.0, 40.0][i % 3] + lt * 3.0), "pitch": deg_to_rad(30.0 + (i % 2) * 6.0), "strict": true, "cut": i}
 
 ## What the briefing's tactical map shows: where we start, the enemy's posts, and the objectives in order.
 func _plan_marks(M: Dictionary) -> Dictionary:
