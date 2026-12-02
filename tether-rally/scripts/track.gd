@@ -14,6 +14,16 @@ const GAP := 170.0         # length of the gap a jump clears
 const GRID_ROWS := [90.0, 240.0]
 const BRIDGE_H := 160.0    # visual deck height of a bridge (world units)
 const RAMP := 520.0        # visual length of the slope up to a bridge deck
+# Boost strips: a short pad of chevrons on a straight, covering part of the road's width.
+# Driving over one throws the car up to BOOST_K x its cruise speed; the extra bleeds off
+# on the straight but is kept through a bend if the car hooks while still fast.
+const BOOST_LEN := 240.0
+const BOOST_W := 190.0     # strip width (the lane is 2 * HW = 360)
+const BOOST_OFF := 85.0    # lateral offset of a side strip from the centre line
+# Sliding towers: the tower runs to and fro on a rail across the middle of its bend, so
+# the rope you get, and the line, depend on where it is when you grab it.
+const SLIDE_AMP := 70.0    # default travel either side of the rail's middle
+const SLIDE_PERIOD := 4.5  # default seconds for a full there-and-back
 
 class Anchor:
 	var pos: Vector2
@@ -28,6 +38,11 @@ class Anchor:
 	var omega: float
 	var total: float
 	var home: int
+	var base: Vector2          # where the tower stands when it does not slide (and the rail's middle)
+	var rail := Vector2.ZERO   # sliding towers: unit direction of the rail (ZERO = fixed tower)
+	var amp := 0.0
+	var period := 1.0
+	var phase := 0.0
 
 var def: Dictionary
 var variant: String
@@ -48,6 +63,8 @@ var jumps: Array = []       # {s, pos, dir, lvl}
 var start_s := 0.0
 var obstacles: Array = []   # {pos, r, s, normal, gone}
 var tokens: Array = []      # {pos, lvl, s}
+var boosts: Array = []      # {s, len, off, w, lvl}: s = start of the strip along the road
+var sliders: Array[int] = []  # indices of anchors that slide
 
 # spatial hash of segments, for fast nearest-point queries
 const CELL := 300.0
@@ -139,6 +156,7 @@ func _build() -> void:
 		an.exit_dir = spans[i]["t"]; an.sign = A["s"]
 		an.spin = randf() * 6.0; an.omega = an.sign * 1.4
 		an.total = spans[i]["sweep"]
+		an.base = an.pos
 		anchors.append(an)
 	# a tower can carry two curves (an inner and an outer one): those turns share one rotor
 	for an in anchors:
@@ -172,6 +190,27 @@ func _build() -> void:
 		var sj := wrap_s(st["s0"] + st["len"] * f - GAP / 2.0)
 		var q := point_at(sj)
 		jumps.append({ "s": sj, "pos": q["pos"], "dir": q["dir"], "lvl": level_of[q["i"]] })
+
+	# boost strips: same straight both ways round; in reverse the strip's side swaps too
+	for b in def.get("boosts", []):
+		var k: int = (2 * nt - 2 - int(b["k"])) % nt if rev else int(b["k"])
+		var f: float = 1.0 - float(b.get("f", 0.5)) if rev else float(b.get("f", 0.5))
+		var side: float = float(b.get("side", 0)) * (-1.0 if rev else 1.0)
+		var st: Dictionary = straights[k]
+		var sb := wrap_s(st["s0"] + st["len"] * f - BOOST_LEN / 2.0)
+		var q := point_at(sb + BOOST_LEN / 2.0)
+		boosts.append({ "s": sb, "len": BOOST_LEN, "off": side * BOOST_OFF, "w": BOOST_W if side != 0.0 else BOOST_W + 40.0, "lvl": level_of[q["i"]] })
+	# sliding towers: the rail runs from the tower towards the middle of its bend
+	for sl in def.get("sliders", []):
+		var k: int = nt - 1 - int(sl["k"]) if rev else int(sl["k"])
+		var an: Anchor = anchors[k]
+		var mid_p: Vector2 = P[an.mid]
+		an.rail = (mid_p - an.base).normalized()
+		an.amp = float(sl.get("amp", SLIDE_AMP))
+		an.period = float(sl.get("period", SLIDE_PERIOD))
+		an.phase = float(sl.get("phase", 0.0))
+		sliders.append(k)
+	slide_towers(0.0)   # where they stand at GO (and through the countdown)
 
 	_place_start()
 	if variant == "obstacles":
@@ -347,6 +386,8 @@ func _place_start() -> void:
 			var score := stl * 0.2 - absf(d - (stl - maxf(40.0, stl * 0.1))) * 0.05
 			if near_jump(cand, 450.0, 150.0):
 				score -= 3000.0
+			if near_boost(cand, 300.0, 200.0):
+				score -= 2000.0
 			for back in GRID_ROWS:
 				var g := point_at(cand - back)
 				if d - back < 0.0:
@@ -360,12 +401,42 @@ func _place_start() -> void:
 				start_s = cand
 			d += 10.0
 
+# ---------- moving parts ----------
+# where a sliding tower stands at race time t (seconds since GO); the same in every run, so
+# a lap's line depends only on when you get there
+func slide_offset(an: Anchor, t: float) -> Vector2:
+	if an.rail == Vector2.ZERO:
+		return Vector2.ZERO
+	return an.rail * an.amp * sin(TAU * (t / an.period + an.phase))
+
+func slide_towers(t: float) -> void:
+	for k in sliders:
+		var an: Anchor = anchors[k]
+		an.pos = an.base + slide_offset(an, t)
+
+# the boost strip under a car at distance sv along the road, lateral offset lat, level lvl (-1: none)
+func boost_at(sv: float, lat: float, lvl: int) -> int:
+	for k in boosts.size():
+		var b: Dictionary = boosts[k]
+		if b["lvl"] != lvl:
+			continue
+		if wrap_s(sv - b["s"]) < b["len"] and absf(lat - b["off"]) < b["w"] / 2.0:
+			return k
+	return -1
+
+func near_boost(sv: float, before: float, after: float) -> bool:
+	for b in boosts:
+		var d := wrap_s(sv - b["s"])
+		if d < b["len"] + after or L - d < before:
+			return true
+	return false
+
 func near_start(sv: float) -> bool:
 	var d := wrap_s(sv - start_s)
 	return d < 260.0 or L - d < 380.0
 
 func _visible_spot(sv: float, pos: Vector2, i: int) -> bool:
-	return not near_start(sv) and not near_jump(sv, 260.0, 120.0) and level_of[i] == 0 \
+	return not near_start(sv) and not near_jump(sv, 260.0, 120.0) and not near_boost(sv, 80.0, 80.0) and level_of[i] == 0 \
 		and not _hidden(pos, i) and not _near_crossing(pos, 0.0)
 
 # Obstacles variant: small static posts off the racing line. tools/gen_obstacles.gd places
@@ -420,7 +491,7 @@ func _place_tokens(turns: Array) -> void:
 		for p in pts:
 			var nr := nearest_raw(p)
 			var sv := s_of(nr["i"], nr["t"])
-			if nr["d"] > HW - CR or near_start(sv) or _hidden(p, nr["i"]) or near_jump(sv, 200.0, 60.0):
+			if nr["d"] > HW - CR or near_start(sv) or _hidden(p, nr["i"]) or near_jump(sv, 200.0, 60.0) or near_boost(sv, 40.0, 40.0):
 				continue
 			tokens.append({ "pos": p, "lvl": level_of[nr["i"]], "s": sv })
 	var SP := 115.0
