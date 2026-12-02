@@ -117,10 +117,16 @@ var next_seed := 0
 ## The default is the endless mode of the prototype. The lab and Voyage sectors pass their own.
 var recipe: Dictionary = {}
 
-## Size of the visible play area in world units (the prototype's W and H). Leaving the
-## screen kills, so this is part of the rules: keep it fixed for replays.
-var W := 400.0
-var H := 700.0
+## The play area every device gets, in world units (the prototype's W and H). Leaving it
+## kills and the camera frames it, so it is part of the rules: it never follows the screen.
+## The view scales it to fit and dims whatever a screen shows beyond it (main._draw_frame).
+const PLAY_W := 400.0
+const PLAY_H := 700.0
+
+## Size of the play area in world units. Always PLAY_W x PLAY_H in the game; tests may pass
+## others to Sim.new.
+var W := PLAY_W
+var H := PLAY_H
 
 var state := "start" ## start, play or over
 var steps := 0 ## steps since this run began
@@ -159,7 +165,7 @@ var cam_w := 1.0
 var events: Array[Dictionary] = []
 
 
-func _init(seed_in := 0, w := 400.0, h := 700.0) -> void:
+func _init(seed_in := 0, w := PLAY_W, h := PLAY_H) -> void:
 	W = w
 	H = h
 	new_run(seed_in)
