@@ -157,8 +157,8 @@ The full-game plan (Claude Doc): https://claude.ai/artifact/5FQoqmDzx2NUVddVyQR8
   the moment it starts (`Daily.begin`), so quitting can't buy a retry; a scored run left from pause keeps its score. Every
   later run that day is practice on the same layout: it pays no sparks and never changes the day's score. Practice only
   comes after the scored run. The Daily never touches Drift's best, medals or boards. Save: `save.data.daily`
-  (day -> entry, last 60 days) and `daily_best_streak`. `main.clock` is the time source tests swap. The play area still
-  comes from the viewport, so a Daily score is only comparable between phones once the play area is fixed.
+  (day -> entry, last 60 days) and `daily_best_streak`. `main.clock` is the time source tests swap. The fixed play area
+  (`Sim.PLAY_W` x `PLAY_H`) keeps a Daily score comparable between phones.
 
 ## Web prototype
 
