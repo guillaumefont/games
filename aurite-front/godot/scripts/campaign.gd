@@ -169,8 +169,9 @@ static func ashen() -> Array:
 			{"id": "bend", "when": {"t": 4}, "do": [{"line": "ii_4_01"}]},
 			{"id": "above", "when": {"t": 18}, "do": [{"line": "ii_4_08"}]},
 			{"id": "shot", "when": {"seen": "cliffs"}, "do": [{"line": "ii_4_09", "warn": true}]},
-			# the Barge waits up the river, out of reach of the crossing's guns (at the crossing it was sunk in 25 s)
-			{"id": "ferry", "when": {"t": 1}, "do": [{"spawn": [{"team": 0, "at": [40, 26], "u": [["barge", 1]], "tag": "ferry"}]}]},
+			# the Barge waits well up the river, out of reach of the crossing's guns and the posts on either bank (at the
+			# crossing it was sunk in 25 s; at [40, 26] the lancers of the east-bank post sank it within seconds, 6 runs in 20)
+			{"id": "ferry", "when": {"t": 1}, "do": [{"spawn": [{"team": 0, "at": [39, 12], "u": [["barge", 1]], "tag": "ferry"}]}]},
 			{"id": "tarn", "when": {"t": 8}, "do": [{"say": "The Tarn bridge is gone. Pick the trucks, tap the Barge to board, then UNLOAD on the far bank.", "who": "vey"}]},
 			{"id": "gate", "when": {"enter": [61, 31, 3], "who": "vip"}, "do": [{"line": "ii_4_03"}]},
 			{"id": "open", "when": {"goal": 0}, "do": [{"line": "ii_4_04"}]},

@@ -2249,6 +2249,13 @@ func story_tests(s, h) -> bool:
 	if not BC.reel_of("II-2", ["news"]).any(func(l): return l.who == "SMITH" and l.look == "wire" and l.get("field", false)): return _tfail("II-2 caller")
 	if not BC.reel_of("II-5", ["news"]).any(func(l): return l.get("dead", false)): return _tfail("II-5 dead air")
 	if BC.reel_of("III-1", ["news", "brief"]).any(func(l): return not (l.look in ["overheard", "cantor"])): return _tfail("III-1 looks")
+	# Campaign III: the overheard news opens on the dial and decays from III-1 to III-8; the Cantor briefs with no
+	# room, and her objectives card closes the briefing
+	var r31: Array = BC.reel_of("III-1", ["news", "brief"]); var r38: Array = BC.reel_of("III-8", ["news"])
+	if not r31[0].get("ident", false) or r31[0].look != "overheard": return _tfail("III-1 overheard ident")
+	if float(r31[0].decay) != 0.0 or float(r38[0].decay) != 1.0: return _tfail("III decay")
+	if not r31.any(func(l): return l.get("estab", false) and l.look == "cantor" and str(l.get("room", "")) == ""): return _tfail("III-1 Cantor estab")
+	if not r31[-1].has("goals") or r31[-1].op != "The roof opened": return _tfail("III-1 objectives card")
 	# 3D story scenes: every news and briefing line has a set and its own speaker's figure, and both build
 	var S3 := preload("res://scripts/story3d.gd")
 	var sets := {}; var people := {}
@@ -2291,7 +2298,7 @@ func story_tests(s, h) -> bool:
 	var hold_i := r1.find(r1.filter(func(x): return x.get("hold", false))[0])
 	if bc1._gap_after(hold_i) != BC.GAP_HOLD or bc1._gap_after(1) != BC.GAP_IN: return _tfail("beat pauses")
 	bc1.free()
-	for st in ["meridian_ident", "meridian_outro", "meridian_bed", "dace_room", "wire_ident", "wire_outro", "wire_bed", "brann_room", "newsreel_open", "projector"]:
+	for st in ["meridian_ident", "meridian_outro", "meridian_bed", "dace_room", "wire_ident", "wire_outro", "wire_bed", "brann_room", "wire_knock", "overheard_ident", "overheard_bed", "cantor_room", "newsreel_open", "projector"]:
 		if not ResourceLoader.exists("res://sfx/story/%s.ogg" % st): return _tfail("no sound " + st)
 	# shots: a segment opens and closes on its speaker, and short ones still cut away
 	var bc = BC.new()

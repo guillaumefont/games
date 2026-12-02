@@ -224,10 +224,47 @@ def wire_knock():
     return master(_am(x, 200, 3400, 1.0) + _crackle(n, 31, 3, .02, .1), .07)
 
 
+def overheard_ident():
+    """Campaign III: no station, a dial. Static, a heterodyne whistle sweeping down, then a carrier that locks. About 2.6 s."""
+    n = int(2.6 * SR); t = np.arange(n) / SR
+    sweep = 2400 * np.exp(-t / .55) + 180
+    ph = 2 * np.pi * np.cumsum(sweep) / SR
+    whistle = np.sin(ph) * .25 * np.clip(1.6 - t, 0, 1)
+    lock = np.clip((t - 1.4) / .3, 0, 1)
+    hum = (np.sin(2 * np.pi * 55 * t) + .5 * np.sin(2 * np.pi * 110.4 * t) + .3 * np.sin(2 * np.pi * 164.8 * t)) * .12 * lock
+    x = np.stack([whistle + hum, whistle * .9 + hum], 1)
+    y = _am(x, 220, 3200, 1.3) + _crackle(n, 41, 26, .07, .4) * (1.2 - .6 * lock)[:, None]
+    f = int(.3 * SR); y[-f:] *= np.linspace(1, .35, f)[:, None]
+    return master(y, .1)
+
+
+def overheard_bed():
+    """Under an overheard voice: hiss, and under it the crystal's own hum, slowly beating. A 16 s loop."""
+    n = int(16 * SR); t = np.arange(n) / SR
+    hum = sum(a * np.sin(2 * np.pi * f * t + p) for a, f, p in ((.5, 55, 0), (.3, 110.25, 1), (.2, 165.5, 2), (.1, 330.5, .5)))
+    hum *= .55 + .45 * np.sin(2 * np.pi * t / 8)
+    y = np.stack([hum, hum], 1) * .05 + _crackle(n, 43, 6, .05, .15)
+    return master(_loop(y), .04)
+
+
+def cantor_room():
+    """The Cantor has no room: only the crystal and the hum. Low voices in fifths, breathing. A 16 s loop."""
+    n = int(16 * SR); t = np.arange(n) / SR
+    y = np.zeros((n, 2))
+    for k, (f, pan) in enumerate(((55, -.4), (82.5, .4), (110.2, -.2), (164.9, .2), (220.6, 0))):
+        a = (.5 / (k + 1)) * (.6 + .4 * np.sin(2 * np.pi * t / (16 / (k % 3 + 1)) + k))
+        v = np.sin(2 * np.pi * f * t + .3 * np.sin(2 * np.pi * 4.5 * t)) * a
+        y[:, 0] += v * (1 - pan) / 2; y[:, 1] += v * (1 + pan) / 2
+    shimmer = _noise(n, 3000, 9000, 47) * .015 * (.5 + .5 * np.sin(2 * np.pi * t / 4))
+    y += np.stack([shimmer, np.roll(shimmer, 900)], 1)
+    return master(_loop(y), .05)
+
+
 CUES = {"meridian_ident": meridian_ident, "meridian_outro": meridian_outro, "meridian_bed": meridian_bed,
         "dace_room": dace_room, "projector": projector, "newsreel_open": newsreel_open,
         "wire_ident": wire_ident, "wire_outro": wire_outro, "wire_bed": wire_bed, "brann_room": brann_room,
-        "wire_knock": wire_knock}
+        "wire_knock": wire_knock, "overheard_ident": overheard_ident, "overheard_bed": overheard_bed,
+        "cantor_room": cantor_room}
 
 
 if __name__ == "__main__":
