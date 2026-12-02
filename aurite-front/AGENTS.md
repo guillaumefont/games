@@ -921,8 +921,10 @@ taught boats, unloading, Kites, high ground and a hero at once under three or fo
   read by `play_reel`). The briefing screen's "Watch briefing again" (`begin_mission(true)`) replays them.
 - The start screen's Campaign tile takes a player with no progress straight to I-1's briefing (`campaign_tile`).
 - I-1 Landfall teaches moving and fighting only: the team starts on the sand (no Mantas, no Sea Forts), no Kites in
-  its tech. Mantas come in I-2, Kites later. Its tutorial entry is `"quiet": true` (no unit or enemy cards that
-  mission; they show in the next) with one drill; `l_aegis` moved to I-3.
+  its tech. Mantas come in I-2, Kites later. Its tutorial entry is `"quiet": true` (no unit or enemy cards: what the
+  player meets is filed in the field manual silently) with one drill; `l_aegis` moved to I-3.
+- I-2 teaches Signal only: the `signal` lesson is the mast steps (Deep Drills are I-4's subject), one drill (the
+  relay capture), a shorter objective list.
 - One thing at a time (`tutorial.gd`): while a lesson runs, cards, enemy cards and the drill list wait; the lesson's
   speaker is named in the hint box's eyebrow instead of opening the radio panel with the same words; the hint sits at
   the bottom edge. The selection plates sit beside the corner wheel at the bottom, not above it (they covered the

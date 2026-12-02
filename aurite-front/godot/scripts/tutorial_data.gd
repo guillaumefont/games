@@ -359,8 +359,6 @@ const LESSONS := {
 		{"hint": "When it is ready, drag it onto the map", "say": "", "ptr": {"item": "bld:sigmast"}, "done": {"ev": "placing"}, "when": "bld_ready"},
 		{"hint": "Tap inside a blue ring to land it", "say": "Inside the ring. It lands in eight seconds.", "ptr": {"ui": "place"}, "done": {"ev": "made", "type": "sigmast"}},
 		{"hint": "UNITS is Command. Every Mast adds ten", "say": "Every Mast is ten more seats at the table.", "ptr": {"ui": "cap"}, "done": {"t": 7.0}},
-		{"hint": "Land a Deep Drill on the aurite field", "say": "No harvesters. The Drill sits on the ore and drinks.", "ptr": {"item": "bld:drill"}, "done": {"ev": "made", "type": "drill"}},
-		{"hint": "Build a Landing Zone: vehicles fly in to it", "say": "A Landing Zone. The fleet does the rest.", "ptr": {"item": "bld:lz"}, "done": {"ev": "made", "type": "lz"}},
 	]},
 	"hum": {"who": "choir_hq", "steps": [
 		{"hint": "The green ring is the Hum. Growths go inside it", "say": "Hear it? Inside the ring we mend.", "ptr": {"bld": "hq"}, "done": {"t": 7.0}},
@@ -410,12 +408,12 @@ const MISSIONS := {
 			{"text": "Fire the Rift Engine", "check": {"ev": "launch"}}]},
 	],
 	"vanguard": [
-		# the first mission of the game teaches one thing, moving and fighting: no cards (they wait for the next
-		# mission, the field manual has them), one optional drill (review 2026-12-02)
+		# the first mission of the game teaches one thing, moving and fighting: no cards (what the player meets is
+		# filed in the field manual without a card), one optional drill (review 2026-12-02)
 		{"lesson": "controls_v", "quiet": true, "drills": [
 			{"text": "Pick off a guard with a Ranger", "check": {"ev": "kill", "by": "ranger"}, "ptr": "ranger"}]},
+		# I-2 teaches Signal only (Deep Drills are I-4's subject, the Landing Zone came with I-1's tanks)
 		{"lesson": "signal", "cards": ["l_signal"], "drills": [
-			{"text": "Land a Deep Drill on a field", "check": {"ev": "made", "type": "drill"}},
 			{"text": "Capture the relay with an Engineer", "check": {"ev": "capture"}, "ptr": "engineer"}]},
 		{"cards": ["l_aegis", "l_recover"], "drills": [
 			{"text": "Pick your whole army with ALL ARMY", "check": {"ev": "all_army"}}]},

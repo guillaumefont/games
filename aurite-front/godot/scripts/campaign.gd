@@ -372,7 +372,7 @@ static func vanguard() -> Array:
 		{"title": "The Long Signal", "tag": "Carry the signal", "ep": "I-2", "seed": 2202, "diff": "easy", "credits": [5000, 0],
 		 "theatre": "The Reedmarsh · fog season",
 		 "brief": "No signal, no army. Vanguard structures land and work only inside Signal, and the Reedmarsh is a chain of islands in the fog. Plant Signal Masts island by island up to the old Concession relay station, guard them from the raiders in the reeds, and take the relay with an Engineer.",
-		 "obj": ["Carry the Signal to the middle islands, then the far islands", "Capture the relay station with an Engineer: the far islands need a Manta", "Keep your Command Yard standing", "New: Signal Masts, Deep Drills, Engineers", "New: the Sea Pad, Mantas and the Offshore Drill Rig on the reefs"],
+		 "obj": ["Carry the Signal island by island: plant Signal Masts", "Capture the relay station with an Engineer", "Keep your Command Yard standing", "New: Signal Masts. Later, a Sea Pad's Mantas cross to the far islands"],
 		 "heroes": ["harrow"],
 		 "map": {"size": [96, 48], "theme": "marsh", "p0": [9, 24], "e0": null, "rock": 0.86,
 			"rivers": [{"pts": [[31, 0], [29, 16], [32, 32], [30, 47]], "w": 1.8}, {"pts": [[61, 0], [63, 14], [60, 30], [62, 47]], "w": 3.0}],

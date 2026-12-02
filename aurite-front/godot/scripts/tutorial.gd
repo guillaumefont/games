@@ -298,21 +298,24 @@ func tick(dt: float) -> void:
 func _poll() -> void:
 	# a quiet mission (the game's first) shows no unit or enemy cards: they wait for the next mission
 	var quiet: bool = TD.MISSIONS[camp][mi].get("quiet", false)
+	var met := false   # a quiet mission (the game's first) files what the player meets in the field manual, no card
 	# own units and buildings the player meets for the first time
 	for e in S.ents:
-		if quiet: break
 		if not e.alive or e.team != 0 or e.captive: continue
 		var k: String = e.type
 		if not TD.CARDS.has(k) or seen.has(k) or queue.has(k): continue
-		if _eligible(k): queue.append(k)
+		if quiet: seen[k] = true; met = true
+		elif _eligible(k): queue.append(k)
 	# enemies coming into sight
 	var en: Dictionary = TD.ENEMY.get(camp, {})
 	for e in S.ents:
-		if quiet: break
 		if not e.alive or e.team != 1: continue
 		var key: String = "e:" + e.type
 		if not en.has(e.type) or seen.has(key) or enemy_q.has(key): continue
-		if S.visible_to_player(e): enemy_q.append(key)
+		if not S.visible_to_player(e): continue
+		if quiet: seen[key] = true; met = true
+		else: enemy_q.append(key)
+	if met: save_state()
 	# drills that depend on the state of the field
 	for dr in drills:
 		if dr.done: continue
