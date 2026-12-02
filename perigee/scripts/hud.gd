@@ -20,6 +20,9 @@ signal menu_requested ## back to the start card (the main menu) from game over, 
 signal refresh_pressed ## the build line was tapped: restart into the newest build
 signal boards_opened
 signal boards_closed
+signal daily_opened
+signal daily_play ## play today's Daily (scored the first time, practice after)
+signal daily_closed
 
 ## The lab: a run of one new kind of moon, to try each one (plan: "Sandbox three new bodies").
 ## Shown on the start and game over cards while the vertical slice is built; not for release.
@@ -74,6 +77,17 @@ var over_medal: MedalIcon
 var over_medal_label: Label
 var over_lab_row: Control
 var over_voyage_row: Control
+var over_daily_row: Control ## Daily: back to the Daily card, or Drift
+var over_pill_label: Label
+var daily_button: Button ## the start card's Daily line
+var daily_card: Control
+var daily_title: Label
+var daily_featured: Label
+var daily_result: Label
+var daily_streak: Label
+var daily_next: Label
+var daily_week: HBoxContainer ## the last 7 days
+var daily_play_button: Button
 var pause_card: Control
 var pause_menu: Button ## "Main menu" on the pause card (hidden during the resume countdown)
 var pause_title: Label
@@ -204,6 +218,10 @@ func _ready() -> void:
 	var start_pill := _pill("Tap to play Drift")
 	start_pill_label = start_pill.get_child(0).get_child(0)
 	_card(start_card).add_child(start_pill)
+	daily_button = _ghost_button("Daily", 14, 40, 20)
+	daily_button.name = "Daily"
+	daily_button.pressed.connect(func() -> void: daily_opened.emit())
+	_card(start_card).add_child(_centered(daily_button))
 	var menu_row := HBoxContainer.new()
 	menu_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	menu_row.add_theme_constant_override("separation", 10)
@@ -288,7 +306,9 @@ func _ready() -> void:
 	mrow.visible = false
 	over_medal_row = mrow
 	_card(over_card).add_child(mrow)
-	_card(over_card).add_child(_pill("Tap to fly again"))
+	var opill := _pill("Tap to fly again")
+	over_pill_label = opill.get_child(0).get_child(0)
+	_card(over_card).add_child(opill)
 	over_lab_row = _lab_row()
 	_card(over_card).add_child(over_lab_row)
 	var vrow := HBoxContainer.new()
@@ -306,6 +326,21 @@ func _ready() -> void:
 	over_voyage_row = vrow
 	over_voyage_row.visible = false
 	_card(over_card).add_child(over_voyage_row)
+	var drow := HBoxContainer.new()
+	drow.alignment = BoxContainer.ALIGNMENT_CENTER
+	drow.add_theme_constant_override("separation", 8)
+	drow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var dd := _ghost_button("Daily", 12, 32, 16)
+	dd.name = "OverDaily"
+	dd.pressed.connect(func() -> void: daily_opened.emit())
+	drow.add_child(dd)
+	var ddrift := _ghost_button("Drift", 12, 32, 16)
+	ddrift.name = "OverDailyDrift"
+	ddrift.pressed.connect(func() -> void: mode_picked.emit("endless"))
+	drow.add_child(ddrift)
+	over_daily_row = drow
+	over_daily_row.visible = false
+	_card(over_card).add_child(over_daily_row)
 	var orow := HBoxContainer.new()
 	orow.alignment = BoxContainer.ALIGNMENT_CENTER
 	orow.add_theme_constant_override("separation", 8)
@@ -322,6 +357,7 @@ func _ready() -> void:
 	_build_settings_card()
 	_build_hangar_card()
 	_build_boards_card()
+	_build_daily_card()
 
 	pause_card = _overlay()
 	pause_card.visible = false
@@ -422,10 +458,128 @@ func set_over_rush(stars: int, text: String, rank_line: String) -> void:
 	over_rank.visible = rank_line != ""
 
 
-## The game over card's lower row: lab buttons, or Map and Drift in Voyage.
-func set_over_row(voyage: bool) -> void:
-	over_lab_row.visible = not voyage
-	over_voyage_row.visible = voyage
+## The game over card's lower row for `mode`: Map and Drift in Voyage, Daily and Drift in the Daily
+## (where a tap replays the day as practice), else the lab buttons.
+func set_over_row(mode: String) -> void:
+	over_lab_row.visible = mode not in ["voyage", "daily"]
+	over_voyage_row.visible = mode == "voyage"
+	over_daily_row.visible = mode == "daily"
+	over_pill_label.text = "Tap to practise" if mode == "daily" else "Tap to fly again"
+
+
+## The start card's Daily line; `played` dims it once today's run is done.
+func set_daily_button(text: String, played: bool) -> void:
+	daily_button.text = text
+	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+		daily_button.add_theme_color_override(c, MUTED if played else SAND)
+
+
+func _build_daily_card() -> void:
+	daily_card = _overlay()
+	daily_card.visible = false
+	daily_card.color = Color(SPACE, 0.94)
+	daily_card.mouse_filter = Control.MOUSE_FILTER_STOP # taps here never start a run
+	var card := _card(daily_card)
+	var title := _label("Daily", display_800, 40, INK)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	card.add_child(title)
+	daily_title = _label("", _spaced(body_700, 1.7), 13, SAND)
+	daily_title.uppercase = true
+	daily_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	card.add_child(daily_title)
+	daily_featured = _label("", body_500, 14, INK)
+	daily_featured.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	card.add_child(daily_featured)
+	var rules := _label("The same moons for everyone today. Your first run counts; after it, practise as much as you like.",
+		body_500, 13, MUTED)
+	rules.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	rules.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rules.custom_minimum_size.x = 300
+	card.add_child(rules)
+	daily_result = _label("", body_700, 17, INK)
+	daily_result.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	card.add_child(daily_result)
+	daily_week = HBoxContainer.new()
+	daily_week.name = "Week"
+	daily_week.alignment = BoxContainer.ALIGNMENT_CENTER
+	daily_week.add_theme_constant_override("separation", 6)
+	daily_week.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(daily_week)
+	daily_streak = _label("", _spaced(body_700, 1.5), 12, TEAL)
+	daily_streak.uppercase = true
+	daily_streak.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	card.add_child(daily_streak)
+	daily_next = _label("", body_500, 12, MUTED)
+	daily_next.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	card.add_child(daily_next)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 10)
+	daily_play_button = _ghost_button("Play", 15, 44, 22)
+	daily_play_button.name = "DailyPlay"
+	daily_play_button.custom_minimum_size.x = 140
+	daily_play_button.pressed.connect(func() -> void: daily_play.emit())
+	row.add_child(daily_play_button)
+	var done := _ghost_button("Done", 13, 36, 18)
+	done.name = "Done"
+	done.pressed.connect(func() -> void: daily_closed.emit())
+	row.add_child(done)
+	card.add_child(row)
+
+
+## Opens the Daily card. `info`: title, featured, result, streak, next (texts), played (bool: today's
+## scored run is used, so Play becomes Practise) and recent (Daily.recent(): the last 7 days).
+func show_daily(info: Dictionary) -> void:
+	start_card.visible = false
+	over_card.visible = false
+	daily_title.text = info.title
+	daily_featured.text = info.featured
+	daily_result.text = info.result
+	daily_result.add_theme_color_override("font_color", INK if info.played else MUTED)
+	daily_streak.text = info.streak
+	daily_next.text = info.next
+	daily_play_button.text = "Practise" if info.played else "Play"
+	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+		daily_play_button.add_theme_color_override(c, INK if info.played else SAND)
+	for ch in daily_week.get_children():
+		daily_week.remove_child(ch)
+		ch.queue_free()
+	var recent: Array = info.recent
+	for i in recent.size():
+		var d: Dictionary = recent[i]
+		var today := i == recent.size() - 1
+		var cell := PanelContainer.new()
+		cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(1, 1, 1, 0.07 if d.score >= 0 else 0.0)
+		sb.border_color = Color(SAND if today else INK, 0.6 if today else 0.18)
+		sb.set_border_width_all(2)
+		sb.set_corner_radius_all(10)
+		sb.content_margin_left = 4
+		sb.content_margin_right = 4
+		sb.content_margin_top = 5
+		sb.content_margin_bottom = 5
+		sb.anti_aliasing = true
+		cell.add_theme_stylebox_override("panel", sb)
+		var col := VBoxContainer.new()
+		col.add_theme_constant_override("separation", 1)
+		col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cell.add_child(col)
+		var wd := _label(d.weekday, _spaced(body_700, 1.0), 10, SAND if today else MUTED)
+		wd.uppercase = true
+		wd.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		col.add_child(wd)
+		var sc := _label(str(d.score) if d.score >= 0 else "·", body_700, 13, INK if d.score >= 0 else MUTED)
+		sc.name = "Score"
+		sc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		col.add_child(sc)
+		cell.custom_minimum_size.x = 38
+		daily_week.add_child(cell)
+	daily_card.visible = true
+
+
+func hide_daily() -> void:
+	daily_card.visible = false
 
 
 ## Opens the Voyage map. `claimed` is save.data.rewards; `focus` the level to scroll to (the furthest
