@@ -114,6 +114,14 @@ func _initialize() -> void:
 	tick(1.5)
 	check(main.shockwaves.is_empty() and main.pulse == 0.0 and main.popups.is_empty(), "rings, flash and text fade away")
 
+	# --- combo milestone flourish ---
+	main.sim.events.append({"type": "milestone", "x": pl.x, "y": pl.y, "combo": 15, "points": 20, "sparks": 1})
+	main._handle_events()
+	var mtexts: Array = main.popups.map(func(q: Dictionary) -> String: return q.text)
+	check(mtexts.has("Combo 15!  +20  · 1 spark") and main.shockwaves.size() == 2 and main.pulse > 0.1,
+		"a combo milestone pops big text, two rings and a flash (%s)" % [mtexts])
+	tick(1.5)
+
 	# --- popping text and the combo trail ---
 	check(main.popup_scale(0.0) < 0.5 and main.popup_scale(0.12) > 1.05 and is_equal_approx(main.popup_scale(0.5), 1.0),
 		"score text pops in with an overshoot (%.2f, %.2f, %.2f)" % [main.popup_scale(0.0), main.popup_scale(0.12), main.popup_scale(0.5)])

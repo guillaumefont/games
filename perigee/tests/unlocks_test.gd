@@ -75,10 +75,16 @@ func _initialize() -> void:
 	main.save.data.sparks = 10
 	main.start_mode("endless")
 	tick(0.1)
-	main.sim.sparks_got = 35
+	main.sim.sparks_got = 33
+	main.sim.combo = 14
+	main.sim._add_combo(1)
+	main.sim._add_combo(10)
+	tick(0.05)
+	check(main.hud.best_label.text.ends_with("combo 25 · next 40"), "at the top multiplier the HUD names the next milestone (%s)" % main.hud.best_label.text)
 	main.sim.die("test")
 	tick(0.6)
-	check(int(main.save.data.sparks) == 45, "the run's sparks are banked (%d)" % main.save.data.sparks)
+	check(int(main.save.data.sparks) == 45, "the run's sparks and combo milestone sparks are banked (%d)" % main.save.data.sparks)
+	check(main._run_stats().ends_with("+2 combo sparks"), "the game over card counts the combo sparks (%s)" % main._run_stats())
 	check(main.hud.over_unlock.visible and main.hud.over_unlock.text == "Unlocked: Comet trail, Dart ship",
 		"the game over card says what unlocked (%s)" % main.hud.over_unlock.text)
 	main.on_press()
