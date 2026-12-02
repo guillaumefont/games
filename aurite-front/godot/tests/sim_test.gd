@@ -2320,6 +2320,27 @@ func story_tests(s, h) -> bool:
 	s.hold = false
 	for i in 30: s.step(0.05)
 	if not s.trig_done.has("gate"): return _tfail("the trigger did not fire after the scene")
+	# the running order (believable cutscenes, 2026-12-02): every episode's news opens on its ident and ends on a
+	# sign-off; every briefing opens on its room (or the Cantor's hum) and ends on the objectives card; and each
+	# part stays within its length (voice alone, 8 to 45 s)
+	for c in preload("res://scripts/story_data.gd").SCRIPT.camps:
+		for e in c.eps:
+			if str(e.id).ends_with("-0"): continue
+			var r: Array = BC.reel_of(e.id, ["news", "brief"])
+			var news: Array = r.filter(func(l): return l.seg == "news" and not l.get("card", false))
+			var brief: Array = r.filter(func(l): return l.seg == "brief" and not l.get("card", false))
+			if news.is_empty() or not news[0].get("ident", false): return _tfail(e.id + " news does not open on an ident")
+			if not news.filter(func(l): return l.who != "")[-1].get("end", false): return _tfail(e.id + " news does not end on a sign-off")
+			if brief.is_empty() or not brief[0].get("estab", false): return _tfail(e.id + " briefing does not open on its room")
+			if not brief[-1].has("goals") or (brief[-1].goals as Array).is_empty(): return _tfail(e.id + " briefing does not end on its objectives")
+			for part in [news, brief]:
+				var secs := 0.0
+				for l in part:
+					if l.get("key", "") == "": continue
+					var st := load("res://voice/story/%s.ogg" % l.key) as AudioStream
+					if st == null: return _tfail(e.id + " no voice for " + l.key)
+					secs += st.get_length()
+				if secs < 8.0 or secs > 45.0: return _tfail("%s %s runs %.0f s" % [e.id, part[0].seg, secs])
 	print("story tests ok: %d episodes, %d lines" % [eps, n])
 	return true
 

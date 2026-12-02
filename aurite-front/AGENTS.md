@@ -504,6 +504,17 @@ in your PR, keep it short, and mention the change in the PR description.
 Story voices are Vorbis `-q:a 1` (24 kHz mono, about 30 kbps; tools/story_av.py). The APK must stay under the 95 MB
 cap of the export, and the believable-cutscene rewrite roughly doubles the spoken lines; re-encoding the existing
 lines from q3 to q1 freed more than the new Campaign I lines cost. Keep new lines at q1.
+Music (tools/score.py) is Vorbis `-q:a 1` too since Campaign III's lines (re-encoded from q3, -5.4 MB). The APK was
+about 90.5 MB after the whole rewrite: check the export's size line before adding audio.
+
+## News and briefings: the running order (2026-12-02)
+
+Every episode's news opens on its station's ident (Meridian, the Valley Wire, or Campaign III's dial) and ends on a
+`sign-off` line; every briefing opens on its room (Dace, Brann) or the Cantor's hum (`op:` alone, no `room:`) and
+ends on its `**Objectives**` card. Spoken time is 8 to 45 s per part. `AF_ONLY=story` checks all of it. Tags:
+`beat`, `hold`, `dead` (2.6 s of dead air; a knock on the Wire), `field` (over battlefield footage; Campaign II
+callers show ON THE LINE), `show:` (map marks). A `wire:` field on a Meridian news gives the Wire's banner when Quill
+cuts in. Campaign III's signal decays from III-1 to III-8 by episode number (voice and picture drop out).
 
 ## Cutscene framing: never the map's edge, never a jump (2026-12-01)
 
