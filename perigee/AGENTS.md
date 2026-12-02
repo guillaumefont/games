@@ -55,8 +55,10 @@ The full-game plan (Claude Doc): https://claude.ai/artifact/5FQoqmDzx2NUVddVyQR8
 - `scripts/sim.gd` holds every rule and must stay deterministic: advance only with `step()` (fixed `DT`,
   120 Hz), and take every random choice that changes the game from `sim.rng`. Looks-only randomness
   (particles, stars, shake) uses `main._vis`. Never read the frame time or `randf()` in the sim.
-- Leaving the screen kills, so the play area (`sim.W`, `sim.H`, the viewport in world units) is part of the
-  rules. Replays and the future daily run must fix it.
+- Leaving the play area kills, so it is part of the rules: every device plays the same fixed
+  `Sim.PLAY_W` x `Sim.PLAY_H` (400 x 700), never the screen size. The view scales it to fit (`main.view_scale`,
+  `main.play_scale()`) and `main._draw_frame` veils whatever the screen shows beyond it (bands above and below on
+  tall phones, at the sides on tablets). World drawing must go through `view_scale` (see `glow.gd`).
 - Moons are numbered by `sim.moons_made`, a running counter. (The web game numbers them by the list length,
   which repeats once far moons are culled, so its difficulty stops ramping after ~12 moons; `sim_test.gd`
   guards against that in the port.)
