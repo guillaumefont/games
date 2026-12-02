@@ -46,6 +46,10 @@ var pulse := 0.0 ## the screen flash on a perigee, leap or clear (additive alpha
 var pulse_col := Color.WHITE
 var sky: SkyLayer ## the living background (behind)
 var glow: GlowLayer ## the light pass (additive, on top)
+var frame: Node2D ## dims what the screen shows beyond the play area (above the glow)
+## World units to screen pixels: the fixed play area (Sim.PLAY_W x PLAY_H) scaled to fit the
+## screen, so every phone plays the same area. Set each frame by _draw.
+var view_scale := 1.0
 var _bloom: Texture2D
 var _shake_off := Vector2.ZERO
 var _acc := 0.0
@@ -109,10 +113,13 @@ func _ready() -> void:
 	glow.name = "Glow"
 	add_child(glow)
 	glow.setup(self)
-	var size := get_viewport_rect().size
-	sim = Sim.new(_new_seed(), size.x, size.y)
+	frame = Node2D.new()
+	frame.name = "Frame"
+	add_child(frame)
+	frame.draw.connect(_draw_frame)
+	# the play area is fixed, whatever the screen: a taller phone must not see (or survive) more
+	sim = Sim.new(_new_seed())
 	sim.next_seed = _new_seed()
-	get_viewport().size_changed.connect(_on_resize)
 	_update_frame_cap()
 	_check_update()
 
@@ -260,7 +267,7 @@ func _bank_sparks() -> void:
 		var it := Unlocks.reward_item(r.id)
 		if not it.is_empty():
 			got.append(it)
-	save.data.sparks = before + sim.sparks_got + sim.rush_stars + bonus
+	save.data.sparks = before + sim.sparks_got + sim.rush_stars + sim.milestone_sparks + bonus
 	got.append_array(Unlocks.newly_unlocked(before, int(save.data.sparks)))
 	var names: Array[String] = []
 	for it in got:
@@ -397,12 +404,6 @@ func _new_seed() -> int:
 	return _vis.randi()
 
 
-func _on_resize() -> void:
-	var size := get_viewport_rect().size
-	sim.W = size.x
-	sim.H = size.y
-
-
 # ---------- input ----------
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -519,6 +520,7 @@ func _redraw_all() -> void:
 	queue_redraw()
 	sky.queue_redraw()
 	glow.queue_redraw()
+	frame.queue_redraw()
 
 
 func _handle_events() -> void:
@@ -584,6 +586,27 @@ func _handle_events() -> void:
 					_vibrate(25)
 				else:
 					_popup(e.x, e.y - 50.0, "%d moons in %.1f s" % [Sim.LAP_MOONS, e.time], Hud.MUTED)
+			"milestone":
+				# a long combo: a big gold flourish above the ship, the bonus spark if it paid one
+				var txt := "Combo %d!  +%d" % [e.combo, e.points]
+				if e.sparks > 0:
+					txt += "  · %d %s" % [e.sparks, "spark" if e.sparks == 1 else "sparks"]
+				# above the catch's own lines (perigee, then leap), or above the spark that did it
+				var mpl = sim.player.planet
+				var my: float = e.y - 40.0
+				var mx: float = e.x
+				if mpl != null:
+					mx = Sim.planet_x(mpl, sim.t)
+					my = mpl.y - mpl.pr - 16.0 - 50.0
+				_popup(mx, my, txt, SAND, 1.5)
+				_burst(e.x, e.y, SAND, 36, 190.0)
+				_burst(e.x, e.y, TEAL, 18, 120.0)
+				_wave(Vector2(e.x, e.y), null, SAND, 1.0, 0.0, 2.4)
+				_wave(Vector2(e.x, e.y), null, TEAL, 0.7, 0.1, 1.6)
+				_flash(SAND, 0.16)
+				shake = maxf(shake, 5.0)
+				sfx.play("star", 0.7)
+				_vibrate(35)
 			"spark":
 				_burst(e.x, e.y, SAND, 10, 70.0)
 				shockwaves.append({"x": e.x, "y": e.y, "r0": 4.0, "r1": 30.0, "col": SAND, "w": 2.0, "al": 0.8, "life": 0.35, "max": 0.35})
@@ -761,6 +784,8 @@ func _run_stats() -> String:
 	if sim.leaps > 0:
 		parts.append("%d %s" % [sim.leaps, "leap" if sim.leaps == 1 else "leaps"])
 	parts.append("best combo %d" % sim.best_combo)
+	if sim.milestone_sparks > 0:
+		parts.append("+%d combo %s" % [sim.milestone_sparks, "spark" if sim.milestone_sparks == 1 else "sparks"])
 	return " · ".join(parts)
 
 
@@ -857,8 +882,10 @@ func _draw() -> void:
 	var reduce_motion := bool(save.get_setting("reduced_motion"))
 	# the sky (gradient, nebula, far planets, stars) is drawn behind by the Sky node
 	var sk := _vis.randf_range(-shake, shake) if shake > 0.0 and not reduce_motion else 0.0
-	_shake_off = Vector2(w / 2.0 - cam.x + sk, h / 2.0 - cam.y + sk * 0.6)
-	draw_set_transform(_shake_off)
+	view_scale = play_scale(size)
+	var vs := Vector2(view_scale, view_scale)
+	_shake_off = Vector2(w / 2.0 - cam.x * view_scale + sk, h / 2.0 - cam.y * view_scale + sk * 0.6)
+	draw_set_transform(_shake_off, 0.0, vs)
 
 	var ship := Vector2(lerpf(p.px, p.x, a), lerpf(p.py, p.y, a))
 	var pos := {}
@@ -980,7 +1007,11 @@ func _draw() -> void:
 		var sc := 1.0 if reduce_motion else popup_scale(POPUP_LIFE - q.life)
 		var tw := font.get_string_size(q.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		var al := clampf(q.life / 0.5, 0.0, 1.0)
-		draw_set_transform(_shake_off + Vector2(q.x, q.y), 0.0, Vector2(sc, sc))
+		# wide text near a side stays on screen (at its biggest pop, 1.15)
+		var half_w := w / view_scale / 2.0
+		var half := minf(tw * 0.575 + 8.0, half_w)
+		var qx := clampf(q.x, cam.x - half_w + half, cam.x + half_w - half)
+		draw_set_transform(_shake_off + Vector2(qx, q.y) * view_scale, 0.0, vs * sc)
 		var at := Vector2(-tw / 2.0, 0.0)
 		draw_string_outline(font, at, q.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, Color(SPACE, 0.85 * al))
 		draw_string(font, at, q.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(q.col, al))
@@ -1052,9 +1083,44 @@ func _make_crescent() -> PackedVector2Array:
 	return PackedVector2Array(pts)
 
 
-## Where the world is drawn this frame (camera plus shake), for the Glow layer.
+## Where the world is drawn this frame (camera plus shake), for the Glow layer. World points
+## are scaled by view_scale about it.
 func world_offset() -> Vector2:
 	return _shake_off
+
+
+## World units to screen pixels for a screen of this size: the largest scale at which the
+## whole play area fits.
+static func play_scale(screen: Vector2) -> float:
+	return minf(screen.x / Sim.PLAY_W, screen.y / Sim.PLAY_H)
+
+
+## The play area on screen this frame, in pixels: centred, view_scale times Sim.PLAY_W x PLAY_H.
+func play_rect() -> Rect2:
+	var size := get_viewport_rect().size
+	var s := play_scale(size)
+	var r := Vector2(Sim.PLAY_W, Sim.PLAY_H) * s
+	return Rect2((size - r) / 2.0, r)
+
+
+## Beyond the play area (bands above and below on a tall phone, at the sides on a tablet) the
+## sky shows through a dark veil, so the extra screen gives no head start on the next moon,
+## with a faint line where the area ends.
+func _draw_frame() -> void:
+	var size := get_viewport_rect().size
+	var pr := play_rect()
+	var veil := Color(SPACE, 0.82)
+	var line := Color(INK, 0.1)
+	if pr.position.y >= 1.0:
+		frame.draw_rect(Rect2(0, 0, size.x, pr.position.y), veil)
+		frame.draw_rect(Rect2(0, pr.end.y, size.x, size.y - pr.end.y), veil)
+		frame.draw_line(Vector2(0, pr.position.y), Vector2(size.x, pr.position.y), line, 1.0)
+		frame.draw_line(Vector2(0, pr.end.y), Vector2(size.x, pr.end.y), line, 1.0)
+	if pr.position.x >= 1.0:
+		frame.draw_rect(Rect2(0, pr.position.y, pr.position.x, pr.size.y), veil)
+		frame.draw_rect(Rect2(pr.end.x, pr.position.y, size.x - pr.end.x, pr.size.y), veil)
+		frame.draw_line(Vector2(pr.position.x, 0), Vector2(pr.position.x, size.y), line, 1.0)
+		frame.draw_line(Vector2(pr.end.x, 0), Vector2(pr.end.x, size.y), line, 1.0)
 
 
 ## The camera between the last two steps, as the view draws it.
