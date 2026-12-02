@@ -74,7 +74,24 @@ func _initialize() -> void:
 	for i in 560:
 		old.randf()
 	check(main.sim.seed_value == old.randi(), "the worlds' seeds are the same as before the new sky")
-	var bare := Sim.new(main.sim.seed_value, main.sim.W, main.sim.H)
+	# --- every phone plays the same area: the sim never follows the screen ---
+	check(main.sim.W == Sim.PLAY_W and main.sim.H == Sim.PLAY_H, "the play area is the fixed %dx%d" % [Sim.PLAY_W, Sim.PLAY_H])
+	root.size = Vector2i(400, 900) # a tall phone
+	await process_frame
+	check(main.sim.W == Sim.PLAY_W and main.sim.H == Sim.PLAY_H, "a taller screen does not grow the play area")
+	var tall: Rect2 = main.play_rect()
+	check(is_equal_approx(tall.size.x, 400.0) and is_equal_approx(tall.size.y, 700.0) and tall.position.y > 90.0,
+		"a tall phone shows the play area full width, veiled bands above and below (%s)" % tall)
+	root.size = Vector2i(600, 700) # a tablet
+	await process_frame
+	var wide: Rect2 = main.play_rect()
+	check(is_equal_approx(wide.size.y, main.get_viewport_rect().size.y) and wide.position.x > 90.0,
+		"a wide screen shows the play area full height, veiled bands at the sides (%s)" % wide)
+	check(is_equal_approx(main.play_scale(Vector2(800, 1400)), 2.0), "a bigger screen scales the same area up")
+	main.advance(Sim.DT)
+	root.size = Vector2i(400, 680)
+	await process_frame
+	var bare := Sim.new(main.sim.seed_value)
 	check(bare.planets.size() == main.sim.planets.size() and is_equal_approx(bare.planets[1].y, main.sim.planets[1].y),
 		"the looks do not change the world")
 
