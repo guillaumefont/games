@@ -322,67 +322,156 @@
       {
        "kind": "news",
        "label": "News",
-       "meta": "Meridian News · headline: RESTORING COMMUNICATIONS · ticker: Relay network repairs begin · Fog warnings for Reedmarsh",
+       "meta": "Meridian News · edition: EVENING EDITION · clock: 19:00 · headline: RESTORING COMMUNICATIONS · ticker: Relay network repairs begin · Fog warnings for Reedmarsh · Markets steady",
        "lines": [
         {
          "who": "ROE",
-         "say": "Engineers are restoring communications for the valley's people.",
+         "say": "Good evening. I'm Halden Roe, and this is Meridian News.",
          "key": "i_2_n01"
         },
         {
          "who": "ROE",
-         "say": "The old Concession relay will soon carry news and music again.",
+         "say": "Tonight: our engineers bring the old relay back to life.",
          "key": "i_2_n02"
         },
         {
          "who": "ROE",
-         "say": "A small number of criminals are said to hide in the marsh.",
-         "key": "i_2_n03"
+         "say": "The Reedmarsh masts have stood dark for forty years.",
+         "key": "i_2_n03",
+         "beat": true
         },
         {
          "who": "ROE",
-         "say": "Stay tuned. Soon the relay will reach every home.",
+         "say": "Soon they will carry news and music again.",
          "key": "i_2_n04",
+         "hold": true
+        },
+        {
+         "who": "ROE",
+         "say": "Sela Marr is with the signal crews in the marsh.",
+         "key": "i_2_n05",
+         "beat": true
+        },
+        {
+         "who": "MARR",
+         "say": "Halden, the fog is so thick you can't see the next mast.",
+         "key": "i_2_n06",
+         "field": true
+        },
+        {
+         "who": "MARR",
+         "say": "The crews plant them island by island, under guard.",
+         "key": "i_2_n07",
+         "field": true
+        },
+        {
+         "who": "MARR",
+         "say": "A few criminals are said to hide in the reeds. Back to you.",
+         "key": "i_2_n08",
+         "field": true,
+         "hold": true
+        },
+        {
+         "who": "ROE",
+         "say": "Thank you, Sela. Fog warnings remain in force for the marsh.",
+         "key": "i_2_n09",
+         "beat": true
+        },
+        {
+         "who": "ROE",
+         "say": "That was Meridian News. Soon we will reach every home.",
+         "key": "i_2_n10",
          "end": true
         }
        ],
        "notes": [],
        "src": "Meridian News",
+       "edition": "EVENING EDITION",
+       "clock": "19:00",
        "headline": "RESTORING COMMUNICATIONS",
        "ticker": [
         "Relay network repairs begin",
-        "Fog warnings for Reedmarsh"
+        "Fog warnings for Reedmarsh",
+        "Markets steady"
        ]
       },
       {
        "kind": "brief",
        "label": "Briefing",
-       "meta": "Marshal Dace · map: the Reedmarsh",
+       "meta": "Marshal Dace · op: Operation Long Signal · map: the Reedmarsh · room: CAUSEWAY CAMP · FIELD HQ · 21:10",
        "lines": [
         {
          "who": "DACE",
-         "say": "No signal, no army. Guard the masts like they were me.",
+         "say": "Commander. Operation Long Signal.",
          "key": "i_2_b01"
         },
         {
          "who": "DACE",
-         "say": "You build inside your signal and nowhere else.",
-         "key": "i_2_b02"
+         "say": "No signal, no army. Remember that out here.",
+         "key": "i_2_b02",
+         "hold": true
         },
         {
          "who": "DACE",
-         "say": "Plant Signal Masts island by island up to the old relay.",
-         "key": "i_2_b03"
+         "say": "The Reedmarsh. Islands, fog, and one old relay station.",
+         "key": "i_2_b03",
+         "beat": true,
+         "show": "land"
+        },
+        {
+         "who": "DACE",
+         "say": "You build inside your signal and nowhere else.",
+         "key": "i_2_b04"
+        },
+        {
+         "who": "DACE",
+         "say": "Plant Signal Masts island by island, through the middle.",
+         "key": "i_2_b05",
+         "show": "g1"
+        },
+        {
+         "who": "DACE",
+         "say": "Then out to the far islands.",
+         "key": "i_2_b06",
+         "show": "g2"
+        },
+        {
+         "who": "DACE",
+         "say": "Raiders in the reeds will want the masts, not you.",
+         "key": "i_2_b07",
+         "show": "posts"
         },
         {
          "who": "DACE",
          "say": "Take the relay station and the whole marsh is ours.",
-         "key": "i_2_b04"
+         "key": "i_2_b08",
+         "show": "g3"
+        },
+        {
+         "who": "DACE",
+         "say": "Guard those masts like they were me. Dismissed.",
+         "key": "i_2_b09",
+         "beat": true,
+         "hold": true
         }
        ],
        "notes": [],
        "src": "Marshal Dace",
-       "map": "the Reedmarsh"
+       "op": "Operation Long Signal",
+       "map": "the Reedmarsh",
+       "room": "CAUSEWAY CAMP · FIELD HQ · 21:10"
+      },
+      {
+       "kind": "goals",
+       "label": "Objectives",
+       "meta": "Operation Long Signal",
+       "lines": [],
+       "notes": [
+        "Plant masts across the middle islands",
+        "Reach the far islands",
+        "Capture the relay station"
+       ],
+       "src": "Operation Long Signal"
       },
       {
        "kind": "play",
@@ -462,69 +551,149 @@
       {
        "kind": "news",
        "label": "News",
-       "meta": "Meridian News · headline: KETTLEFORD WELCOMES OUR FORCES · ticker: Foundry output to resume · Curfew a precaution",
+       "meta": "Meridian News · edition: MORNING EDITION · clock: 07:30 · headline: KETTLEFORD WELCOMES OUR FORCES · ticker: Foundry output to resume · Curfew a precaution · Bread prices fall",
        "lines": [
         {
          "who": "ROE",
-         "say": "Kettleford welcomed our forces this morning.",
+         "say": "Good morning. I'm Halden Roe, and this is Meridian News.",
          "key": "i_3_n01"
         },
         {
          "who": "ROE",
-         "say": "Townspeople lined the roads to greet the Vanguard.",
+         "say": "Our top story: Kettleford opens its gates.",
          "key": "i_3_n02"
         },
         {
          "who": "ROE",
-         "say": "A happy day in Kettleford. This was Meridian News.",
+         "say": "For years the foundry town has made guns for the Pact.",
          "key": "i_3_n03",
+         "beat": true
+        },
+        {
+         "who": "ROE",
+         "say": "This morning its people welcomed our forces.",
+         "key": "i_3_n04",
+         "hold": true
+        },
+        {
+         "who": "ROE",
+         "say": "Sela Marr is outside the town.",
+         "key": "i_3_n05",
+         "beat": true
+        },
+        {
+         "who": "MARR",
+         "say": "Halden, the Vanguard is drawn up on the south bank.",
+         "key": "i_3_n06",
+         "field": true
+        },
+        {
+         "who": "MARR",
+         "say": "The east road is busy. Families, carts, whole streets of them.",
+         "key": "i_3_n07",
+         "field": true
+        },
+        {
+         "who": "MARR",
+         "say": "They are going to greet our troops, I'm told. Back to you.",
+         "key": "i_3_n08",
+         "field": true,
+         "hold": true
+        },
+        {
+         "who": "ROE",
+         "say": "Thank you, Sela. The curfew in town is only a precaution.",
+         "key": "i_3_n09",
+         "beat": true
+        },
+        {
+         "who": "ROE",
+         "say": "A happy day in Kettleford. That was Meridian News.",
+         "key": "i_3_n10",
          "end": true
         }
        ],
-       "notes": [
-        "(picture: families leaving on the east road with carts)"
-       ],
+       "notes": [],
        "src": "Meridian News",
+       "edition": "MORNING EDITION",
+       "clock": "07:30",
        "headline": "KETTLEFORD WELCOMES OUR FORCES",
        "ticker": [
         "Foundry output to resume",
-        "Curfew a precaution"
+        "Curfew a precaution",
+        "Bread prices fall"
        ]
       },
       {
        "kind": "brief",
        "label": "Briefing",
-       "meta": "Marshal Dace · map: Kettleford",
+       "meta": "Marshal Dace · op: Operation Anvil · map: Kettleford · room: SOUTH BANK · COMMAND TENT · 05:15",
        "lines": [
         {
          "who": "DACE",
-         "say": "They will not attack. They think the walls are enough.",
+         "say": "Commander. Operation Anvil.",
          "key": "i_3_b01"
         },
         {
          "who": "DACE",
+         "say": "They will not attack. They think their walls are enough.",
+         "key": "i_3_b02",
+         "hold": true
+        },
+        {
+         "who": "DACE",
+         "say": "Kettleford. The town sits high above the river.",
+         "key": "i_3_b03",
+         "beat": true,
+         "show": "land"
+        },
+        {
+         "who": "DACE",
          "say": "The garrison outnumbers you three to one. Let it.",
-         "key": "i_3_b02"
+         "key": "i_3_b04",
+         "show": "posts"
         },
         {
          "who": "DACE",
          "say": "Their guns drink from the Furnaces on the eastern spur.",
-         "key": "i_3_b03"
+         "key": "i_3_b05",
+         "show": "g1"
         },
         {
          "who": "DACE",
          "say": "Take a bridge, or fly over the river. Cut the Furnaces.",
-         "key": "i_3_b04"
+         "key": "i_3_b06"
         },
         {
          "who": "DACE",
          "say": "Strike, pull back, let the shields recover. Strike again.",
-         "key": "i_3_b05"
+         "key": "i_3_b07",
+         "show": "g2"
+        },
+        {
+         "who": "DACE",
+         "say": "Then the garrison is yours. Dismissed.",
+         "key": "i_3_b08",
+         "beat": true,
+         "hold": true
         }
        ],
        "notes": [],
        "src": "Marshal Dace",
-       "map": "Kettleford"
+       "op": "Operation Anvil",
+       "map": "Kettleford",
+       "room": "SOUTH BANK · COMMAND TENT · 05:15"
+      },
+      {
+       "kind": "goals",
+       "label": "Objectives",
+       "meta": "Operation Anvil",
+       "lines": [],
+       "notes": [
+        "Destroy the Furnaces on the eastern spur",
+        "Destroy the Kettleford garrison"
+       ],
+       "src": "Operation Anvil"
       },
       {
        "kind": "act",
@@ -608,62 +777,142 @@
       {
        "kind": "news",
        "label": "News",
-       "meta": "Meridian News · headline: RECORD OUTPUT ON THE FLATS · ticker: Aegis production on schedule · Deep Drill crews praised",
+       "meta": "Meridian News · edition: MIDDAY EDITION · clock: 12:00 · headline: RECORD OUTPUT ON THE FLATS · ticker: Aegis production on schedule · Deep Drill crews praised · Heat warning",
        "lines": [
         {
          "who": "ROE",
-         "say": "Output on the Flats has passed every forecast.",
+         "say": "Good afternoon. I'm Halden Roe, and this is Meridian News.",
          "key": "i_4_n01"
         },
         {
          "who": "ROE",
-         "say": "Each ton of aurite powers a thousand Aegis shields at home.",
+         "say": "Our top story: record output on the Glass Flats.",
          "key": "i_4_n02"
         },
         {
          "who": "ROE",
-         "say": "Progress, measured in tons. Meridian News, good night.",
+         "say": "The Deep Drills have passed every forecast in their first week.",
          "key": "i_4_n03",
+         "beat": true
+        },
+        {
+         "who": "ROE",
+         "say": "Each ton of aurite powers a thousand Aegis shields at home.",
+         "key": "i_4_n04",
+         "hold": true
+        },
+        {
+         "who": "ROE",
+         "say": "Sela Marr is with the drill crews.",
+         "key": "i_4_n05",
+         "beat": true
+        },
+        {
+         "who": "MARR",
+         "say": "Halden, the drills run day and night out here.",
+         "key": "i_4_n06",
+         "field": true
+        },
+        {
+         "who": "MARR",
+         "say": "The ground they leave turns grey. The crews call it spent.",
+         "key": "i_4_n07",
+         "field": true
+        },
+        {
+         "who": "MARR",
+         "say": "Nobody stays on a spent field for long. Back to you.",
+         "key": "i_4_n08",
+         "field": true,
+         "hold": true
+        },
+        {
+         "who": "ROE",
+         "say": "Thank you, Sela. Aegis production is on schedule.",
+         "key": "i_4_n09",
+         "beat": true
+        },
+        {
+         "who": "ROE",
+         "say": "Progress, measured in tons. That was Meridian News.",
+         "key": "i_4_n10",
          "end": true
         }
        ],
        "notes": [],
        "src": "Meridian News",
+       "edition": "MIDDAY EDITION",
+       "clock": "12:00",
        "headline": "RECORD OUTPUT ON THE FLATS",
        "ticker": [
         "Aegis production on schedule",
-        "Deep Drill crews praised"
+        "Deep Drill crews praised",
+        "Heat warning"
        ]
       },
       {
        "kind": "brief",
        "label": "Briefing",
-       "meta": "Marshal Dace · map: the Glass Flats",
+       "meta": "Marshal Dace · op: Operation Quota · map: the Glass Flats · room: GLASS FLATS · DRILL CAMP · 06:00",
        "lines": [
         {
          "who": "DACE",
-         "say": "Twelve thousand aurite, Commander. Then the transports lift.",
+         "say": "Commander. Operation Quota.",
          "key": "i_4_b01"
         },
         {
          "who": "DACE",
+         "say": "Twelve thousand aurite. Then the transports lift.",
+         "key": "i_4_b02",
+         "hold": true
+        },
+        {
+         "who": "DACE",
+         "say": "The Glass Flats. Open ground and rich fields.",
+         "key": "i_4_b03",
+         "beat": true,
+         "show": "land"
+        },
+        {
+         "who": "DACE",
          "say": "Deep Drills strip a field fast and leave it dead.",
-         "key": "i_4_b02"
+         "key": "i_4_b04"
         },
         {
          "who": "DACE",
          "say": "So keep moving outward. There is always more ore.",
-         "key": "i_4_b03"
+         "key": "i_4_b05"
         },
         {
          "who": "DACE",
          "say": "Raiders will come. There is no cover. Bring your own.",
-         "key": "i_4_b04"
+         "key": "i_4_b06",
+         "beat": true
+        },
+        {
+         "who": "DACE",
+         "say": "Fill the quota. Dismissed.",
+         "key": "i_4_b07",
+         "beat": true,
+         "hold": true
         }
        ],
        "notes": [],
        "src": "Marshal Dace",
-       "map": "the Glass Flats"
+       "op": "Operation Quota",
+       "map": "the Glass Flats",
+       "room": "GLASS FLATS · DRILL CAMP · 06:00"
+      },
+      {
+       "kind": "goals",
+       "label": "Objectives",
+       "meta": "Operation Quota",
+       "lines": [],
+       "notes": [
+        "Deliver twelve thousand aurite",
+        "Keep the drills running until the transports lift"
+       ],
+       "src": "Operation Quota"
       },
       {
        "kind": "act",
@@ -777,57 +1026,143 @@
       {
        "kind": "news",
        "label": "News",
-       "meta": "Meridian News · headline: ENGINEERS RECOVERED UNHARMED · ticker: Pact camp liberated · Valley calm",
+       "meta": "Meridian News · edition: EVENING EDITION · clock: 18:00 · headline: ENGINEERS RECOVERED UNHARMED · ticker: Pact camp liberated · Valley calm · Redrock road closed",
        "lines": [
         {
          "who": "ROE",
-         "say": "Detained engineers were recovered unharmed from a Pact camp.",
+         "say": "Good evening. I'm Halden Roe, and this is Meridian News.",
          "key": "i_5_n01"
         },
         {
          "who": "ROE",
-         "say": "The operation was swift and without incident.",
+         "say": "Our top story: engineers freed from a Pact labour camp.",
          "key": "i_5_n02"
         },
         {
          "who": "ROE",
-         "say": "That is all we are able to report. Good night.",
+         "say": "The camp lies at Redrock, in the old mining canyons.",
          "key": "i_5_n03",
+         "beat": true
+        },
+        {
+         "who": "ROE",
+         "say": "The operation will be swift and without incident.",
+         "key": "i_5_n04",
+         "hold": true
+        },
+        {
+         "who": "ROE",
+         "say": "Sela Marr is above the canyons.",
+         "key": "i_5_n05",
+         "beat": true
+        },
+        {
+         "who": "MARR",
+         "say": "Halden, the camp is built over the old Concession shafts.",
+         "key": "i_5_n06",
+         "field": true
+        },
+        {
+         "who": "MARR",
+         "say": "Most of them are plugged with concrete.",
+         "key": "i_5_n07",
+         "field": true
+        },
+        {
+         "who": "MARR",
+         "say": "The locals won't go near one of them. They say it...",
+         "key": "i_5_n08",
+         "field": true,
+         "hold": true
+        },
+        {
+         "who": "ROE",
+         "say": "We seem to have lost Sela. We will return to Redrock later.",
+         "key": "i_5_n09",
+         "hold": true
+        },
+        {
+         "who": "ROE",
+         "say": "That is all we are able to report tonight. Good night.",
+         "key": "i_5_n10",
          "end": true
         }
        ],
        "notes": [],
        "src": "Meridian News",
+       "edition": "EVENING EDITION",
+       "clock": "18:00",
        "headline": "ENGINEERS RECOVERED UNHARMED",
        "ticker": [
         "Pact camp liberated",
-        "Valley calm"
+        "Valley calm",
+        "Redrock road closed"
        ]
       },
       {
        "kind": "brief",
        "label": "Briefing",
-       "meta": "Marshal Dace · map: Redrock canyons",
+       "meta": "Marshal Dace · op: Operation Homecoming · map: Redrock canyons · room: REDROCK RIM · FORWARD POST · 11:20",
        "lines": [
         {
          "who": "DACE",
-         "say": "Bring my people home. Touch nothing else in that place.",
+         "say": "Commander. Operation Homecoming.",
          "key": "i_5_b01"
         },
         {
          "who": "DACE",
-         "say": "Harrow takes Jump Troopers and scouts. No base.",
-         "key": "i_5_b02"
+         "say": "Bring my people home. Touch nothing else in that place.",
+         "key": "i_5_b02",
+         "hold": true
+        },
+        {
+         "who": "DACE",
+         "say": "Redrock. Canyons, old headframes, plugged shafts.",
+         "key": "i_5_b03",
+         "beat": true,
+         "show": "land"
         },
         {
          "who": "DACE",
          "say": "The guards own the canyon floors. Use the rims.",
-         "key": "i_5_b03"
+         "key": "i_5_b04",
+         "show": "posts"
+        },
+        {
+         "who": "DACE",
+         "say": "Harrow takes Jump Troopers and scouts. No base.",
+         "key": "i_5_b05"
+        },
+        {
+         "who": "DACE",
+         "say": "Free the engineers and walk them out through the canyon mouth.",
+         "key": "i_5_b06",
+         "show": "g1"
+        },
+        {
+         "who": "DACE",
+         "say": "Every one of them comes home. Dismissed.",
+         "key": "i_5_b07",
+         "beat": true,
+         "hold": true
         }
        ],
        "notes": [],
        "src": "Marshal Dace",
-       "map": "Redrock canyons"
+       "op": "Operation Homecoming",
+       "map": "Redrock canyons",
+       "room": "REDROCK RIM · FORWARD POST · 11:20"
+      },
+      {
+       "kind": "goals",
+       "label": "Objectives",
+       "meta": "Operation Homecoming",
+       "lines": [],
+       "notes": [
+        "Free the engineers",
+        "Bring them out through the canyon mouth"
+       ],
+       "src": "Operation Homecoming"
       },
       {
        "kind": "act",
@@ -946,62 +1281,143 @@
       {
        "kind": "news",
        "label": "News",
-       "meta": "Meridian News · headline: THE VALLEY IS SECURE · ticker: Remaining resistance criminal · Spires road reopens",
+       "meta": "Meridian News · edition: EVENING EDITION · clock: 20:00 · headline: THE VALLEY IS SECURE · ticker: Remaining resistance criminal · Spires road reopens · Markets up",
        "lines": [
         {
          "who": "ROE",
-         "say": "The valley is secure.",
+         "say": "Good evening. I'm Halden Roe, and this is Meridian News.",
          "key": "i_6_n01"
         },
         {
          "who": "ROE",
-         "say": "Remaining resistance is criminal, not military.",
+         "say": "Our top story: the valley is secure.",
          "key": "i_6_n02"
         },
         {
          "who": "ROE",
-         "say": "The valley is quiet. We are told it will stay that way.",
+         "say": "Tonight the Marshal rides to the Spires in the Iron Saint.",
          "key": "i_6_n03",
+         "beat": true
+        },
+        {
+         "who": "ROE",
+         "say": "Remaining resistance is criminal, not military.",
+         "key": "i_6_n04",
+         "hold": true
+        },
+        {
+         "who": "ROE",
+         "say": "Sela Marr is on the Ironpine road.",
+         "key": "i_6_n05",
+         "beat": true
+        },
+        {
+         "who": "MARR",
+         "say": "Halden, the Saint is passing me now. The road shakes with it.",
+         "key": "i_6_n06",
+         "field": true
+        },
+        {
+         "who": "MARR",
+         "say": "Three spires light the whole middle valley from their hills.",
+         "key": "i_6_n07",
+         "field": true
+        },
+        {
+         "who": "MARR",
+         "say": "The men say the Pact will fight for every one. Back to you.",
+         "key": "i_6_n08",
+         "field": true,
+         "hold": true
+        },
+        {
+         "who": "ROE",
+         "say": "Thank you, Sela. The Spires road reopens tomorrow.",
+         "key": "i_6_n09",
+         "beat": true
+        },
+        {
+         "who": "ROE",
+         "say": "The valley is quiet. We are told it will stay that way.",
+         "key": "i_6_n10",
          "end": true
         }
        ],
        "notes": [],
        "src": "Meridian News",
+       "edition": "EVENING EDITION",
+       "clock": "20:00",
        "headline": "THE VALLEY IS SECURE",
        "ticker": [
         "Remaining resistance criminal",
-        "Spires road reopens"
+        "Spires road reopens",
+        "Markets up"
        ]
       },
       {
        "kind": "brief",
        "label": "Briefing",
-       "meta": "Marshal Dace · map: the three Spires",
+       "meta": "Marshal Dace · op: Operation Lantern · map: the three Spires · room: IRON SAINT · COMMAND DECK · 14:30",
        "lines": [
         {
          "who": "DACE",
-         "say": "Three hills, three spires. Each one lights a third of the map.",
+         "say": "Commander. Operation Lantern.",
          "key": "i_6_b01"
         },
         {
          "who": "DACE",
+         "say": "Three hills, three spires. Each one lights a third of the map.",
+         "key": "i_6_b02",
+         "hold": true
+        },
+        {
+         "who": "DACE",
+         "say": "Whoever holds the Spires sees the whole middle valley.",
+         "key": "i_6_b03",
+         "beat": true,
+         "show": "land"
+        },
+        {
+         "who": "DACE",
          "say": "Take them one at a time, then hold all three at once.",
-         "key": "i_6_b02"
+         "key": "i_6_b04",
+         "show": "g1"
         },
         {
          "who": "DACE",
          "say": "Vey leads their counterattack in Brann's Furnace.",
-         "key": "i_6_b03"
+         "key": "i_6_b05",
+         "show": "posts"
         },
         {
          "who": "DACE",
-         "say": "I am coming myself in the Iron Saint. I want to see her face.",
-         "key": "i_6_b04"
+         "say": "I am coming myself in the Iron Saint.",
+         "key": "i_6_b06"
+        },
+        {
+         "who": "DACE",
+         "say": "I want to see her face. Dismissed.",
+         "key": "i_6_b07",
+         "beat": true,
+         "hold": true
         }
        ],
        "notes": [],
        "src": "Marshal Dace",
-       "map": "the three Spires"
+       "op": "Operation Lantern",
+       "map": "the three Spires",
+       "room": "IRON SAINT · COMMAND DECK · 14:30"
+      },
+      {
+       "kind": "goals",
+       "label": "Objectives",
+       "meta": "Operation Lantern",
+       "lines": [],
+       "notes": [
+        "Take the three Spires",
+        "Hold all three at once"
+       ],
+       "src": "Operation Lantern"
       },
       {
        "kind": "play",
@@ -1111,62 +1527,145 @@
       {
        "kind": "news",
        "label": "News",
-       "meta": "Meridian News · headline: LAST STRONGHOLD FALLS · ticker: Vey believed dead · Ironpine pass secured",
+       "meta": "Meridian News · edition: EVENING EDITION · clock: 18:30 · headline: LAST STRONGHOLD FALLS · ticker: Vey believed dead · Ironpine pass secured · Snow on the heights",
        "lines": [
         {
          "who": "ROE",
-         "say": "The Pact's last stronghold has fallen.",
+         "say": "Good evening. I'm Halden Roe, and this is Meridian News.",
          "key": "i_7_n01"
         },
         {
          "who": "ROE",
-         "say": "The rebel leader Kestrel Vey is believed dead.",
+         "say": "Our top story: the last Pact stronghold falls.",
          "key": "i_7_n02"
         },
         {
          "who": "ROE",
-         "say": "A chapter closes. Meridian News, good night.",
+         "say": "Ironpine guards the only pass into the northern valley.",
          "key": "i_7_n03",
+         "beat": true
+        },
+        {
+         "who": "ROE",
+         "say": "The rebel leader Kestrel Vey is believed dead.",
+         "key": "i_7_n04",
+         "hold": true
+        },
+        {
+         "who": "ROE",
+         "say": "Sela Marr is below the pass.",
+         "key": "i_7_n05",
+         "beat": true
+        },
+        {
+         "who": "MARR",
+         "say": "Halden, the snow is coming in hard up here.",
+         "key": "i_7_n06",
+         "field": true
+        },
+        {
+         "who": "MARR",
+         "say": "The fortress guns cover the whole road. No one has taken it.",
+         "key": "i_7_n07",
+         "field": true
+        },
+        {
+         "who": "MARR",
+         "say": "The officers say tonight they will. Back to you.",
+         "key": "i_7_n08",
+         "field": true,
+         "hold": true
+        },
+        {
+         "who": "ROE",
+         "say": "Thank you, Sela. More snow is expected over the pass.",
+         "key": "i_7_n09",
+         "beat": true
+        },
+        {
+         "who": "ROE",
+         "say": "A chapter closes. That was Meridian News.",
+         "key": "i_7_n10",
          "end": true
         }
        ],
        "notes": [],
        "src": "Meridian News",
+       "edition": "EVENING EDITION",
+       "clock": "18:30",
        "headline": "LAST STRONGHOLD FALLS",
        "ticker": [
         "Vey believed dead",
-        "Ironpine pass secured"
+        "Ironpine pass secured",
+        "Snow on the heights"
        ]
       },
       {
        "kind": "brief",
        "label": "Briefing",
-       "meta": "Marshal Dace · map: Ironpine",
+       "meta": "Marshal Dace · op: Operation Hammerfall · map: Ironpine · room: IRONPINE ROAD · FORWARD HQ · 16:00",
        "lines": [
         {
          "who": "DACE",
-         "say": "You will not storm that road. Nobody has. Nobody will.",
+         "say": "Commander. Operation Hammerfall.",
          "key": "i_7_b01"
         },
         {
          "who": "DACE",
+         "say": "You will not storm that road. Nobody has. Nobody will.",
+         "key": "i_7_b02",
+         "hold": true
+        },
+        {
+         "who": "DACE",
          "say": "There is a plateau behind the fortress. Fly a force onto it.",
-         "key": "i_7_b02"
+         "key": "i_7_b03",
+         "beat": true,
+         "show": "land"
         },
         {
          "who": "DACE",
          "say": "Or cut the pylon line over the frozen lake. Either way.",
-         "key": "i_7_b03"
+         "key": "i_7_b04",
+         "show": "posts"
         },
         {
          "who": "DACE",
-         "say": "Then break in and find Vey.",
-         "key": "i_7_b04"
+         "say": "Then break into the fortress yards.",
+         "key": "i_7_b05",
+         "show": "g1"
+        },
+        {
+         "who": "DACE",
+         "say": "And find Vey. She knows the old mine tunnels.",
+         "key": "i_7_b06",
+         "show": "g2"
+        },
+        {
+         "who": "DACE",
+         "say": "Bring me proof. Dismissed.",
+         "key": "i_7_b07",
+         "beat": true,
+         "hold": true
         }
        ],
        "notes": [],
        "src": "Marshal Dace",
-       "map": "Ironpine"
+       "op": "Operation Hammerfall",
+       "map": "Ironpine",
+       "room": "IRONPINE ROAD · FORWARD HQ · 16:00"
+      },
+      {
+       "kind": "goals",
+       "label": "Objectives",
+       "meta": "Operation Hammerfall",
+       "lines": [],
+       "notes": [
+        "Get in: land on the plateau or cut the pylon line",
+        "Take the fortress yards",
+        "Find Vey"
+       ],
+       "src": "Operation Hammerfall"
       },
       {
        "kind": "act",
@@ -1289,62 +1788,145 @@
       {
        "kind": "news",
        "label": "News",
-       "meta": "Meridian News · headline: FINAL OPERATIONS BEGIN · ticker: Emberhold surrounded · War's end in sight",
+       "meta": "Meridian News · edition: LATE EDITION · clock: 22:00 · headline: FINAL OPERATIONS BEGIN · ticker: Emberhold surrounded · War's end in sight · Celebrations planned",
        "lines": [
         {
          "who": "ROE",
-         "say": "Final operations against the Pact capital begin tonight.",
+         "say": "Good evening. I'm Halden Roe, and this is Meridian News.",
          "key": "i_8_n01"
         },
         {
          "who": "ROE",
-         "say": "The Marshal promises the war will be over by morning.",
+         "say": "Our top story: the final operation begins tonight.",
          "key": "i_8_n02"
         },
         {
          "who": "ROE",
-         "say": "By morning, peace. We will be here to report it.",
+         "say": "Emberhold, the Pact capital, is surrounded on every side.",
          "key": "i_8_n03",
+         "beat": true
+        },
+        {
+         "who": "ROE",
+         "say": "The Marshal promises the war will be over by morning.",
+         "key": "i_8_n04",
+         "hold": true
+        },
+        {
+         "who": "ROE",
+         "say": "Sela Marr is on the Cinder River.",
+         "key": "i_8_n05",
+         "beat": true
+        },
+        {
+         "who": "MARR",
+         "say": "Halden, the sky over the city is red with ash.",
+         "key": "i_8_n06",
+         "field": true
+        },
+        {
+         "who": "MARR",
+         "say": "Their forts ring the river. Nothing has crossed it yet.",
+         "key": "i_8_n07",
+         "field": true
+        },
+        {
+         "who": "MARR",
+         "say": "Behind me, the Skyfall Battery is warming up. Back to you.",
+         "key": "i_8_n08",
+         "field": true,
+         "hold": true
+        },
+        {
+         "who": "ROE",
+         "say": "Thank you, Sela. Peace celebrations are planned in Meridian.",
+         "key": "i_8_n09",
+         "beat": true
+        },
+        {
+         "who": "ROE",
+         "say": "By morning, peace. We will be here to report it.",
+         "key": "i_8_n10",
          "end": true
         }
        ],
        "notes": [],
        "src": "Meridian News",
+       "edition": "LATE EDITION",
+       "clock": "22:00",
        "headline": "FINAL OPERATIONS BEGIN",
        "ticker": [
         "Emberhold surrounded",
-        "War's end in sight"
+        "War's end in sight",
+        "Celebrations planned"
        ]
       },
       {
        "kind": "brief",
        "label": "Briefing",
-       "meta": "Marshal Dace · map: Emberhold",
+       "meta": "Marshal Dace · op: Operation Last Light · map: Emberhold · room: CINDER RIVER · COMMAND YARD · 19:45",
        "lines": [
         {
          "who": "DACE",
-         "say": "Cross the Cinder River. Build inside their ring of forts.",
+         "say": "Commander. Operation Last Light.",
          "key": "i_8_b01"
         },
         {
          "who": "DACE",
+         "say": "This ends tonight.",
+         "key": "i_8_b02",
+         "hold": true
+        },
+        {
+         "who": "DACE",
+         "say": "Cross the Cinder River. Build inside their ring of forts.",
+         "key": "i_8_b03",
+         "beat": true,
+         "show": "g1"
+        },
+        {
+         "who": "DACE",
          "say": "They will not come out. Break them terrace by terrace.",
-         "key": "i_8_b02"
+         "key": "i_8_b04",
+         "show": "g2"
         },
         {
          "who": "DACE",
          "say": "At the top, the Rift Engine. Kill it before it charges.",
-         "key": "i_8_b03"
+         "key": "i_8_b05",
+         "show": "g3"
         },
         {
          "who": "DACE",
          "say": "The Skyfall Battery is yours tonight. Use it.",
-         "key": "i_8_b04"
+         "key": "i_8_b06",
+         "beat": true
+        },
+        {
+         "who": "DACE",
+         "say": "Finish their war. Dismissed.",
+         "key": "i_8_b07",
+         "beat": true,
+         "hold": true
         }
        ],
        "notes": [],
        "src": "Marshal Dace",
-       "map": "Emberhold"
+       "op": "Operation Last Light",
+       "map": "Emberhold",
+       "room": "CINDER RIVER · COMMAND YARD · 19:45"
+      },
+      {
+       "kind": "goals",
+       "label": "Objectives",
+       "meta": "Operation Last Light",
+       "lines": [],
+       "notes": [
+        "Cross to the north bank",
+        "Break the terrace forts",
+        "Destroy the Rift Engine"
+       ],
+       "src": "Operation Last Light"
       },
       {
        "kind": "act",

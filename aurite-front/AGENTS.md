@@ -499,6 +499,12 @@ in your PR, keep it short, and mention the change in the PR description.
   `--write-movie x.avi --fixed-fps 25` for a recording with the voices). `story_tests()` (`AF_ONLY=story`) checks 24
   episodes, every line's voice and mouth track, every face, the looks, live casts by tag and the hold.
 
+## Story voice size (2026-12-02)
+
+Story voices are Vorbis `-q:a 1` (24 kHz mono, about 30 kbps; tools/story_av.py). The APK must stay under the 95 MB
+cap of the export, and the believable-cutscene rewrite roughly doubles the spoken lines; re-encoding the existing
+lines from q3 to q1 freed more than the new Campaign I lines cost. Keep new lines at q1.
+
 ## Cutscene framing: never the map's edge, never a jump (2026-12-01)
 
 Guillaume: "during the introduction you don't see the edge of the map and the camera movement is smooth". The old
