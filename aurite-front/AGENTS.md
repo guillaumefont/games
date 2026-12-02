@@ -909,3 +909,11 @@ broken format, expressive voices).
 - Readability: the Meridian screen sits right of the anchor (the close shot no longer puts his head over the logo),
   rooms have more ambient light and a face light from the lens side (`env.face` per set), the tactical map is lighter
   with bigger marks and labels, subtitles are 25 UI units.
+- Unit size and combat feel (2026-12-02 review: infantry ~2 mm tall on a phone, effects 8-30 dB under the music):
+  matches start at `View3D.Z_PLAY` (1.3); soldiers are drawn `Models.INF_VIS` (1.3x) bigger, view only (use
+  `Models.uh(type)` for drawn heights; `D.UH`, collision and combat numbers are unchanged). Hits flash white
+  (`Ent.hurt_t`, `View3D._hit_flash`), blasts in view jolt the camera (`View3D.kick`, never in cutscenes), and rounds
+  glancing off armour play `hit`. `tools/synth.py` writes each sound at its own peak (`PEAK`, `PUNCH`, `DRIVE`), so
+  re-render them all together. Check the mix with `AF_MODE=scale AF_MIX=all|sfx|music ... --write-movie x.avi
+  --fixed-fps 20` and ffmpeg's `ebur128`: a fight's effects should sit about level with the music (-16 LUFS).
+  `AF_MODE=scale` alone shoots the same fight at the start zoom (`AF_ZOOM` overrides) for size checks.

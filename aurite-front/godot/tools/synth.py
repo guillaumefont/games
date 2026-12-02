@@ -105,6 +105,16 @@ def mix(buf, t, s):
     buf[i:i + m] += s[:m]
 
 
+def crack(buf, t, vol, f=3200, dur=.012):
+    """The attack of a shot: a few milliseconds of bright noise, so a hit starts with a snap, not a fade-in."""
+    nz(buf, t, dur, 'highpass', f, vol)
+
+
+def thump(buf, t, f1, f2, dur, vol):
+    """A low body under a shot or a blast: a fast falling sine that is felt more than heard."""
+    tn(buf, t, f1, f2, dur, 'sine', vol, .002)
+
+
 def impulse(dur, decay):
     n = int(SR * dur)
     return (rng.uniform(-1, 1, n) * (1 - np.arange(n) / n) ** decay).astype(np.float32)
@@ -215,6 +225,10 @@ def sfx(name):
     elif name == 'whistle':
         # a bomb falling: a thin whistle that drops in pitch
         wet = .3; tn(b, t, 1500, 620, .55, 'sine', .07); nz(b, t, .5, 'bandpass', 1400, .025, 700, 4)
+    elif name == 'hit':
+        # a round glancing off armour: a short metallic tink over a dull knock
+        wet = .18; nz(b, t, .03, 'bandpass', 3400, .3, None, 4); tn(b, t, 2650, 2500, .09, 'triangle', .12); tn(b, t, 3900, 3700, .06, 'sine', .06)
+        nz(b, t, .06, 'lowpass', 900, .3, 300); tn(b, t, 180, 90, .05, 'sine', .25, .002)
     elif name == 'siren':
         wet = .4
         n = int(2.7 * SR); tt = np.arange(n) / SR
@@ -228,21 +242,46 @@ def sfx(name):
         g[tt > 2.3] *= np.clip(1 - (tt[tt > 2.3] - 2.3) / .3, 0, 1)
         s = filt(s * g.astype(np.float32), 'lowpass', 1800)
         mix(b, t, s)
+    # punch (2026-12-02 review: combat sat 8 to 30 dB under the music): weapons and blasts get a snap and a low body
+    P = PUNCH.get(name)
+    if P and P[0]:
+        crack(b, t, P[0], P[1])
+        if P[2]: thump(b, t, P[2], P[2] * .4, P[3], P[4])
     b = trim(b)
-    return trim(reverb(b, wet)) * 1.6
+    out = trim(reverb(b, wet))
+    # a soft saturation fattens the sound, so it holds its own against the music without clipping
+    k = DRIVE.get(name, 1.0)
+    if k > 1:
+        out = np.tanh(out / np.abs(out).max() * k) / np.tanh(k)
+    return out
+
+
+# snap level, snap high-pass (Hz), body start freq (0 = none), body length (s), body level
+PUNCH = {
+    'gun': (.35, 3000, 140, .05, .35), 'snipe': (.5, 3500, 120, .08, .3), 'shell': (.45, 2500, 90, .16, .6),
+    'heavy': (.5, 2200, 75, .22, .7), 'mortar': (.4, 2400, 110, .14, .55), 'rocket': (.3, 2800, 120, .1, .35),
+    'flak': (.4, 2800, 130, .06, .35), 'flame': (0, 0, 0, 0, 0), 'arc': (.3, 4000, 0, 0, 0), 'small': (.35, 2000, 100, .1, .5),
+    'boom': (.6, 1800, 60, .35, .8), 'bigboom': (.7, 1500, 50, .6, .9), 'geode': (.3, 2500, 0, 0, 0), 'shard': (.2, 5000, 0, 0, 0),
+    'splash': (.25, 2000, 0, 0, 0), 'hit': (0, 0, 0, 0, 0),
+}
+# saturation drive per sound (1 = clean)
+DRIVE = {'gun': 3.0, 'snipe': 2.2, 'shell': 2.5, 'heavy': 2.5, 'mortar': 2.5, 'rocket': 2.2, 'flak': 2.6, 'flame': 2.0, 'arc': 1.8,
+         'small': 2.6, 'boom': 2.4, 'bigboom': 2.0, 'hit': 2.0, 'shard': 1.6, 'geode': 1.8, 'splash': 1.8}
+# peak level each sound is written at (dBFS): combat near full scale, the interface quieter so it never shouts
+PEAK = {'gun': -6.0, 'snipe': -3.0, 'shell': -1.5, 'heavy': -1.0, 'mortar': -1.5, 'rocket': -4.0, 'flak': -4.0, 'flame': -9.0, 'arc': -5.0,
+        'small': -5.0, 'boom': -0.5, 'bigboom': -0.3, 'hit': -7.0, 'shard': -7.0, 'geode': -3.5, 'burrow': -6.0, 'splash': -3.5,
+        'whistle': -11.0, 'horn': -6.0, 'siren': -13.0, 'alert': -10.0, 'ready': -10.0, 'place': -8.0, 'click': -14.0,
+        'ack': -12.0, 'ack_ashen': -12.0, 'ack_choir': -12.0}
 
 
 def main():
     root = sys.argv[1]
     os.makedirs(f'{root}/sfx', exist_ok=True);
     names = ['gun', 'snipe', 'shell', 'heavy', 'mortar', 'rocket', 'flak', 'flame', 'arc', 'small', 'boom', 'bigboom', 'click', 'ack', 'ack_ashen', 'ready', 'alert', 'place', 'siren',
-             'shard', 'geode', 'burrow', 'ack_choir', 'horn', 'splash', 'whistle']
-    peak = 0
-    out = {}
+             'shard', 'geode', 'burrow', 'ack_choir', 'horn', 'splash', 'whistle', 'hit']
     for n in names:
-        out[n] = sfx(n); peak = max(peak, np.abs(out[n]).max())
-    for n in names:
-        s = out[n] / peak * 0.95
+        s = sfx(n)
+        s = s / np.abs(s).max() * 10 ** (PEAK.get(n, -6.0) / 20)
         write_wav(f'{root}/sfx/{n}.wav', s)
         print(n, round(len(s) / SR, 2), 's')
 
