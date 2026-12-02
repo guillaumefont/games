@@ -14,7 +14,10 @@ const PITCH := 0.95
 const Z_NEAR := 0.5
 const Z_RADAR := 0.34
 const Z_MIN := 0.13
+## Where a match starts (2026-12-02 review: at 1.0 infantry were about 2 mm tall on a phone). Pinch still goes 0.13..2.4.
+const Z_PLAY := 1.3
 const PITCH_TOP := 1.35
+var shake := 0.0   # hit feedback (2026-12-02): camera jolt from big blasts, set by kick(), decays in render()
 var radar_on := false   # 3D units, trees and shadows are put away (set by render from radar_k)
 
 var S: Sim
@@ -639,6 +642,10 @@ func update_cam() -> void:
 		var pk := radar_pull(); var pitch: float = lerpf(PITCH, PITCH_TOP, pk * pk * (3.0 - 2.0 * pk))
 		camera.position = Vector3(fx, sin(pitch) * d, fz + cos(pitch) * d)
 		camera.look_at(Vector3(fx, 0, fz), Vector3.UP)
+		if shake > 0.001:
+			# a big blast nearby jolts the view a little (never in cutscenes); it dies away in a fraction of a second
+			var tt := Time.get_ticks_msec() / 1000.0
+			camera.position += Vector3(sin(tt * 61.0), sin(tt * 47.0 + 1.3) * 0.5, sin(tt * 53.0 + 2.1)) * shake * d * 0.012
 		var vh := get_viewport().get_visible_rect().size.y
 		camera.h_offset = (-1.0 if panel_left else 1.0) * panel_px / 2.0 * (2.0 * d * tan(deg_to_rad(camera.fov) / 2.0)) / max(1.0, vh)
 	var cz := fz - d * .25
@@ -827,6 +834,7 @@ func sync_ents(t: float) -> void:
 		r.n.visible = vis
 		if not vis: continue
 		r.sel.visible = e.sel
+		_hit_flash(e, r)
 		var n: Node3D = r.n
 		if e.kind == "u":
 			r.u = e
@@ -1331,7 +1339,35 @@ func _radar_look(on: bool) -> void:
 		if decor.has(k): decor[k].visible = not on
 	sun.shadow_enabled = not on and GFX.level >= GFX.MEDIUM
 
+## Hit feedback (2026-12-02 review: fights lacked a sense of impact): a unit or building that is hit glows white for an
+## instant (an additive overlay on its meshes, only while it shows).
+const HIT_FLASH := 0.09
+static var _hit_mats := {}
+static func hit_mat(a: float) -> ShaderMaterial:
+	if not _hit_mats.has(a):
+		var sh := Shader.new()
+		sh.code = "shader_type spatial;\nrender_mode unshaded, blend_add, depth_draw_never, cull_back, shadows_disabled;\nuniform float a = 0.5;\nvoid fragment() { ALBEDO = vec3(1.0, 0.93, 0.8) * a; }\n"
+		var m := ShaderMaterial.new(); m.shader = sh; m.set_shader_parameter("a", a)
+		_hit_mats[a] = m
+	return _hit_mats[a]
+
+func _hit_flash(e: Ent, r: Dictionary) -> void:
+	var on: bool = S.time - e.hurt_t < HIT_FLASH and S.time >= e.hurt_t
+	if on == r.get("hf", false): return
+	r.hf = on
+	if not r.has("hm"):
+		r.hm = r.n.find_children("*", "MeshInstance3D", true, false).filter(func(mi): return not r.sel.is_ancestor_of(mi) and (not r.has("flash") or not r.flash.is_ancestor_of(mi)))
+	var m: Material = (hit_mat(0.22 if e.kind == "b" else 0.55)) if on else null
+	for mi in r.hm:
+		if is_instance_valid(mi): (mi as GeometryInstance3D).material_overlay = m
+
+## A camera jolt (0..1), kept for the strongest blast of the moment.
+func kick(k: float) -> void:
+	if cine != null or radar_on: return
+	shake = maxf(shake, k)
+
 func render(dt: float, placing, preview_slots: Array, pv_from, pv_to) -> void:
+	shake = move_toward(shake, 0.0, dt * 3.5)
 	update_cam()
 	if S == null: return
 	_radar_look(radar_k() >= 0.6)

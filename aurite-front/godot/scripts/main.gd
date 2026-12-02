@@ -402,6 +402,8 @@ func sfx(n: String, x = null, y = null) -> void:
 		vol = max(.35, 1 - Vector2(p.x / r.size.x - .5, p.y / r.size.y - .5).length() * .9)
 		if not on: vol = .4
 	if n == "ack" and S.teams.size() and S.teams[0].fac != "vanguard": n = "ack_" + S.teams[0].fac
+	# hit feedback: a blast in view jolts the camera a little (the louder, the harder)
+	if x != null and vol > 0.45 and (n == "boom" or n == "bigboom"): V.kick((0.9 if n == "bigboom" else 0.4) * vol)
 	A.play(n, pan, vol)
 
 func on_world_changed() -> void:
@@ -873,7 +875,7 @@ func new_game(d: String, opt: Dictionary) -> void:
 	diff = S.diff
 	V.build_world()
 	S.update_vision()
-	V.cam_z = 1.0
+	V.cam_z = V.Z_PLAY
 	V.center_on(S.p0.x * T + 16, (S.p0.y - 1) * T)
 	if icons_for != S.teams[0].fac and not headless: render_icons(S.teams[0].fac)
 	_setup_producers(); ctx_key = ""; peek = false; refresh_panel(true); update_cmd(); end_placing()
@@ -1439,7 +1441,7 @@ func pick(sx: float, sy: float, wx: float, wy: float) -> Ent:
 		if not e.alive or e.kind != "u" or e.captive or e.intun > 0: continue
 		if e.team != 0 and not S.visible_to_player(e): continue
 		var h: float = S.h_at(e.x, e.y) + S.lift(e)
-		var p := V.w2s(e.x, e.y, h + D.UH[e.type] * .45)
+		var p := V.w2s(e.x, e.y, h + Models.uh(e.type) * .45)
 		if p.z < 0: continue
 		var q := V.w2s(e.x + T, e.y, h); var o := V.w2s(e.x, e.y, h); var ppt: float = abs(q.x - o.x)
 		# generous: a fingertip is about 30 UI units wide, small infantry far less
@@ -1621,7 +1623,7 @@ func _paint(a: Vector2, b: Vector2, grew := false) -> void:
 	var rad := BRUSH_RADAR if V.radar_on else BRUSH
 	for e in S.ents:
 		if not e.alive or e.kind != "u" or e.team != 0 or e.captive or e.intun > 0 or gest.picked.has(e.id): continue
-		var p3 := V.w2s(e.x, e.y, S.h_at(e.x, e.y) + S.lift(e) + (0.0 if V.radar_on else D.UH[e.type] * .45))
+		var p3 := V.w2s(e.x, e.y, S.h_at(e.x, e.y) + S.lift(e) + (0.0 if V.radar_on else Models.uh(e.type) * .45))
 		if p3.z < 0: continue
 		var q := Geometry2D.get_closest_point_to_segment(Vector2(p3.x, p3.y), a, b)
 		if q.distance_to(Vector2(p3.x, p3.y)) < rad: gest.picked[e.id] = e; grew = true
@@ -1863,7 +1865,7 @@ func draw_hud(c: Control) -> void:
 		if not e.alive or not (e.sel or e.hit_t > 0 or (e.sh_max > 0 and e.sh < e.sh_max) or (e.kind == "b" and (e.repairing or e.dorm or (e.upg >= 0 and e.team == 0)))): continue
 		if e.team != 0 and not S.visible_to_player(e): continue
 		var is_b: bool = e.kind == "b"
-		var top: float = D.BH[e.type] + .25 if is_b else D.UH[e.type] + .15 + S.lift(e)
+		var top: float = D.BH[e.type] + .25 if is_b else Models.uh(e.type) + .15 + S.lift(e)
 		var p := V.w2s(e.x, e.y, S.h_at(e.x, e.y) + top)
 		if p.z < 0: continue
 		var q := V.w2s(e.x + T, e.y, S.h_at(e.x, e.y) + top); var ppt: float = abs(q.x - p.x)
@@ -1943,7 +1945,7 @@ func _draw_mission_marks(c: Control) -> void:
 		if not (hero or e.captive or e.tag == "vip" or tg.has(e)): continue
 		if e.team != 0 and not S.visible_to_player(e): continue
 		if e.captive and S.vis[int(e.y / T) * D.MW + int(e.x / T)] == 0: continue
-		var top: float = (D.BH[e.type] + .55) if e.kind == "b" else (D.UH[e.type] + .5 + S.lift(e))
+		var top: float = (D.BH[e.type] + .55) if e.kind == "b" else (Models.uh(e.type) + .5 + S.lift(e))
 		var p := V.w2s(e.x, e.y, S.h_at(e.x, e.y) + top)
 		if p.z < 0: continue
 		var bob := sin(S.time * 4 + e.id) * 2
@@ -2191,6 +2193,8 @@ func _autotest(dir: String) -> void:
 		await _terrain_shots(dir); get_tree().quit(); return
 	if mode == "height":
 		await _height_shots(dir); get_tree().quit(); return
+	if mode == "scale":
+		await _scale_shots(dir); get_tree().quit(); return
 	if mode == "levels":
 		await _levels_shots(dir); get_tree().quit(); return
 	if mode == "sea":
@@ -2597,6 +2601,35 @@ func _height_shots(dir: String) -> void:
 		V.cam_z = 1.2; V.center_on(60 * T, 19 * T)
 		await get_tree().create_timer(0.8).timeout
 		await _shot(dir + "/" + step + ".png")
+
+## AF_MODE=scale (unit size and hit feedback, 2026-12-02): a skirmish across a cliff at the zoom a match starts at, then
+## closer. Shoot it at phone size (AF_DPI=400 --resolution 2410x1080) to judge how big units read on a phone.
+func _scale_shots(dir: String) -> void:
+	play({"fac": "vanguard", "enemy": "ashen", "diff": "normal", "seed": 4242})
+	for v in S.vis.size(): S.vis[v] = 2
+	var hq: Ent = S.find_hq(0)
+	var x0: float = hq.x + T * 8; var y0: float = hq.y - T * 10
+	for i in 5:
+		for t in [[0, "tank", 0.0], [1, "tank", 5.0], [0, "rifle", -1.2], [1, "rifle", 6.2], [0, "lancer" if i % 2 else "rifle", -2.2], [1, "brute", 7.0]]:
+			var u := S.spawn_unit(t[0], t[1], x0 + i * T * 1.1, y0 + float(t[2]) * T)
+			u.ang = PI / 2 if t[0] == 0 else -PI / 2; u.tang = u.ang
+	S.update_vision(); V.fog_clear(true)
+	S.group_move(S.ents.filter(func(e): return e.kind == "u" and e.team == 0 and e.alive and not e.d.harv), x0 + T * 2.2, y0 + T * 2.5, "amove")
+	S.group_move(S.ents.filter(func(e): return e.kind == "u" and e.team == 1 and e.alive and not e.d.harv), x0 + T * 2.2, y0 + T * 1.5, "amove")
+	V.cam_z = float(OS.get_environment("AF_ZOOM")) if OS.get_environment("AF_ZOOM") != "" else V.Z_PLAY; V.center_on(x0 + T * 2.2, y0 + T * 2.5)
+	var mix := OS.get_environment("AF_MIX")   # sfx | music | all: record the fight's sound (--write-movie) to check the mix
+	if mix != "":
+		if mix == "sfx": AudioServer.set_bus_mute(AudioServer.get_bus_index("Music"), true)
+		if mix == "music": AudioServer.set_bus_mute(AudioServer.get_bus_index("Sfx"), true)
+		A.intensity = 1.0
+		await get_tree().create_timer(12.0).timeout
+		return
+	for k in 3:
+		await get_tree().create_timer(1.3).timeout
+		await _shot(dir + "/scale_default_%d.png" % k)
+	V.cam_z = 1.8
+	await get_tree().create_timer(0.4).timeout
+	await _shot(dir + "/scale_close.png")
 
 ## AF_MODE=levels: every campaign mission with raised ground, fog lifted and the HUD hidden: the whole map, then
 ## close on its first ramp. A check that cliffs, ramps and decor read well at the current level height.

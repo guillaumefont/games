@@ -53,9 +53,18 @@ void fragment() {
 	col *= 1.0 - 0.16 * rim * (1.0 - wr);
 	// steep ground is cliff, with soft horizontal strata
 	// (from about 35 degrees, with rocky patches breaking through the soil on gentler slopes)
-	float cl = 1.0 - smoothstep(0.7 + (n3 - 0.5) * 0.1, 0.86, wn.y);
-	float strata = 0.88 + 0.12 * sin(wp.y * 9.0 + n2 * 3.0);
-	col = mix(col, c_cliff * strata * (0.9 + 0.15 * n3), cl);
+	// a crisp edge where the face starts, not a long soft fade into the grass below
+	float cl = 1.0 - smoothstep(0.72 + (n3 - 0.5) * 0.06, 0.8, wn.y);
+	// the cliff face is textured from the side (2026-12-02: noise read from above smeared into long streaks down
+	// every face): two side projections blended by which way the face looks, so the grain keeps its size
+	vec2 bw = abs(wn.xz) + 0.001; bw /= bw.x + bw.y;
+	float s2 = texture(noise, wp.zy * vec2(0.19, 0.5) + vec2(0.37, 0.11)).r * bw.x + texture(noise, wp.xy * vec2(0.19, 0.5) + vec2(0.37, 0.11)).r * bw.y;
+	float s3 = texture(noise, wp.zy * vec2(0.6, 0.9)).r * bw.x + texture(noise, wp.xy * vec2(0.6, 0.9)).r * bw.y;
+	float strata = 0.84 + 0.16 * smoothstep(-0.6, 0.6, sin(wp.y * 7.0 + s2 * 4.0));
+	// a thin dark seam between some layers, so the face reads as rock, not a blur
+	float seam = smoothstep(0.9, 0.98, abs(sin(wp.y * 3.5 + s2 * 2.5)));
+	vec3 rockf = c_cliff * strata * (0.86 + 0.24 * s3) * (1.0 - 0.2 * seam);
+	col = mix(col, rockf, cl);
 	// high ground reads at a glance: each level a touch lighter, a pale rim along the top of its cliffs
 	col *= 1.0 + 0.035 * clamp(wp.y, 0.0, 6.0) * (1.0 - cl);
 	float lip = texture(lip_tex, uv).r * (1.0 - cl * 0.7);

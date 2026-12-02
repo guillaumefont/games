@@ -929,3 +929,12 @@ taught boats, unloading, Kites, high ground and a hero at once under three or fo
   objective); the radio panel slides right of the objective box when both show; UNITS hides while the cap is 0.
 - Check: `AF_MODE=firstrun AF_SHOT=dir AF_DPI=400 ... --resolution 2410x1080` (I-1 from Begin with the tutorial reset,
   the team picked, and 20 s later); `AF_MODE=opening` times the whole first start.
+
+- Unit size and combat feel (2026-12-02 review: infantry ~2 mm tall on a phone, effects 8-30 dB under the music):
+  matches start at `View3D.Z_PLAY` (1.3); soldiers are drawn `Models.INF_VIS` (1.3x) bigger, view only (use
+  `Models.uh(type)` for drawn heights; `D.UH`, collision and combat numbers are unchanged). Hits flash white
+  (`Ent.hurt_t`, `View3D._hit_flash`), blasts in view jolt the camera (`View3D.kick`, never in cutscenes), and rounds
+  glancing off armour play `hit`. `tools/synth.py` writes each sound at its own peak (`PEAK`, `PUNCH`, `DRIVE`), so
+  re-render them all together. Check the mix with `AF_MODE=scale AF_MIX=all|sfx|music ... --write-movie x.avi
+  --fixed-fps 20` and ffmpeg's `ebur128`: a fight's effects should sit about level with the music (-16 LUFS).
+  `AF_MODE=scale` alone shoots the same fight at the start zoom (`AF_ZOOM` overrides) for size checks.

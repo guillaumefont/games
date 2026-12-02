@@ -17,6 +17,7 @@ var r := 6.0
 var cd := 0.0
 var flash := 0.0
 var hit_t := 0.0
+var hurt_t := -9.0   # Sim time of the last hit (the view's white hit flash)
 var scan := 0.0
 var target: Ent = null
 var tang := 0.0
