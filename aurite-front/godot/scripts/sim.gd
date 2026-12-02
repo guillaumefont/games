@@ -1746,8 +1746,12 @@ func fire_one(s: Ent, t: Ent, d: Dictionary) -> void:
 		var sn := w == "snipe" or w == "rail" or w == "laser"; var sh := w == "shard"
 		var lf := 0.18 if sn else (0.1 if sh else 0.07)
 		parts.append({"k": "tracer", "x": mx, "y": my, "x2": t.x + ox + (randf() - 0.5) * 6, "y2": t.y + oy + (randf() - 0.5) * 6, "life": lf, "max": lf, "ha": h_at(mx, my) + hs, "hb": h_at(t.x, t.y) + htg, "c": 2 if sh else (1 if sn else 0)})
-		parts.append({"k": "spark", "x": t.x + ox, "y": t.y + oy, "vx": (randf() - 0.5) * 60, "vy": (randf() - 0.5) * 60, "life": 0.15, "max": 0.15, "c": Color("#9dffb4") if sh else Color("#ffe7a0"), "s": 1.5, "h0": h_at(t.x, t.y) + htg})
+		# the hit: two bright chips off the target (a ricochet "tink" when it is armour)
+		var svx := (randf() - 0.5) * 60; var svy := (randf() - 0.5) * 60
+		for sg in [1.0, -1.3]:
+			parts.append({"k": "spark", "x": t.x + ox, "y": t.y + oy, "vx": svx * sg, "vy": svy * sg, "life": 0.18, "max": 0.18, "c": Color("#9dffb4") if sh else Color("#ffe7a0"), "s": 2.4, "h0": h_at(t.x, t.y) + htg})
 		host.sfx("shard" if sh else ("snipe" if sn else "gun"), s.x, s.y)
+		if not sh and (t.kind == "b" or t.d.armor != "inf"): host.sfx("hit", t.x, t.y)
 		damage(t, d.dmg, w, s)
 		if d.get("pierce", false):
 			# a rail slug goes on through everything in its line, out to the gun's full reach
@@ -1851,6 +1855,7 @@ func damage(t: Ent, dmg: float, w: String, src) -> void:
 		var a: float = min(t.sh, dealt * drain); t.sh -= a; dealt -= a / drain
 	if t.sh_max > 0: t.sh_t = time
 	t.hp -= dealt; t.hit_t = 3.0
+	if dealt > 0: t.hurt_t = time
 	if t.wake == 0:
 		if t.tag != "": wake_tag(t.tag, 1)
 		else: t.wake = 1

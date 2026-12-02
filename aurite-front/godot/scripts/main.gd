@@ -402,6 +402,8 @@ func sfx(n: String, x = null, y = null) -> void:
 		vol = max(.35, 1 - Vector2(p.x / r.size.x - .5, p.y / r.size.y - .5).length() * .9)
 		if not on: vol = .4
 	if n == "ack" and S.teams.size() and S.teams[0].fac != "vanguard": n = "ack_" + S.teams[0].fac
+	# hit feedback: a blast in view jolts the camera a little (the louder, the harder)
+	if x != null and vol > 0.45 and (n == "boom" or n == "bigboom"): V.kick((0.9 if n == "bigboom" else 0.4) * vol)
 	A.play(n, pan, vol)
 
 func on_world_changed() -> void:
@@ -586,6 +588,16 @@ func reset_progress() -> void:
 	show_campaigns()
 	U.toast("Progress reset")
 
+## The start screen's Campaign tile: a new player (nothing played yet) goes straight to the first mission's briefing,
+## everyone else to the campaign list.
+func campaign_tile() -> void:
+	var fresh := true
+	for C in D.CAMPAIGNS:
+		if camp_prog(C.id) > 0: fresh = false
+	if fresh and not cine_seen(Cutscenes.opening_of(D.CAMPAIGNS[0].id)):
+		camp_id = D.CAMPAIGNS[0].id; open_brief(0); return
+	show_campaigns()
+
 func show_campaigns() -> void:
 	if not camp_open(camp_id): camp_id = D.CAMPAIGNS[0].id
 	U.render_campaigns(_camp_rows(), camp_id)
@@ -603,12 +615,18 @@ func open_brief(i: int) -> void:
 	U.set_brief_heroes(m.heroes, C.fac)
 	U.btn.br_obj.text = "\n".join(m.obj.map(func(o): return "•  " + o))
 	U._seg_pick("level", camp_level())
+	var ep: String = m.get("ep", "")
+	U.btn.br_watch.visible = (ep != "" and cine_seen("ep:" + ep)) or cine_seen(Cutscenes.intro_of(camp_id, i))
 	U.show_overlay("brief")
 
-## Begin on the briefing: the campaign's opening the first time its first mission starts, then the mission's own intro.
+## Begin on the briefing: the campaign's opening the first time its first mission starts, then the episode's news and
+## briefing and the mission's own intro, each only the first time (Retry and Begin again go straight to the battle;
+## WATCH BRIEFING on the briefing plays them again, `story`). When the campaign's opening plays, it stands in for the
+## episode's news (a new player's first start: prologue, briefing, battle). Skip on any of them goes straight to the
+## battle (`intro_skip`, read by play_reel).
 ## The loading card goes up and is drawn first: building the scenes' worlds takes seconds on a phone, and without it
 ## the briefing just froze under the player's finger.
-func begin_mission() -> void:
+func begin_mission(story := false) -> void:
 	if _starting: return
 	_starting = true
 	var C := D.camp(camp_id)
@@ -617,25 +635,43 @@ func begin_mission() -> void:
 	_starting = false
 	var opt := {"mission": D.camp(camp_id).missions[brief_i], "level": camp_level()}
 	A.music_for(D.camp(camp_id).fac); A.music_stop()   # the menu theme fades; the scenes and the mission start the campaign's
-	var reel: Array = []
-	var op := Cutscenes.opening_of(camp_id)
-	var opening := Cutscenes.chain(op)
-	if brief_i == 0 and Cutscenes.has(op) and not cine_seen(op): reel.append_array(opening)
-	if Cutscenes.has(Cutscenes.intro_of(camp_id, brief_i)): reel.append(Cutscenes.intro_of(camp_id, brief_i))
-	var ep: String = opt.mission.get("ep", "")
+	intro_skip = false
+	var plan := intro_plan(camp_id, brief_i, story)
+	var ep: String = plan.ep
+	if not headless:   # seen once begun, skipped or not: Retry goes straight to the battle
+		if ep != "": _cine_mark("ep:" + ep)
+		for r in plan.rest: _cine_mark(r)
 	if ep != "" and bc.has_ep(ep) and not headless:
 		# the campaign's opening, then the episode's news and briefing, then the mission's own intro
-		var first: Array = reel.slice(0, opening.size()) if reel.size() and reel[0] == op else []
-		var rest: Array = reel.slice(first.size())
-		play_reel(first, func():
+		play_reel(plan.first, func():
+			if intro_skip: play(opt); return
 			U.show_overlay(""); U.hud.visible = false; U.panel.visible = false
 			stage_footage(ep)
 			bc.play(ep, func():
 				end_footage()
 				U.hud.visible = true
-				play_reel(rest, func(): play(opt))))
+				play_reel(plan.rest, func(): play(opt)), plan.kinds))
 		return
-	play_reel(reel, func(): play(opt))
+	play_reel(plan.first + plan.rest, func(): play(opt))
+
+## What plays before a mission: {"first": scenes before the broadcast (the campaign's opening), "ep": the episode
+## ("" for none), "kinds": its parts, "rest": scenes after it (the mission's intro)}. Pure, for the tests.
+func intro_plan(cid: String, i: int, story := false) -> Dictionary:
+	var M: Dictionary = D.camp(cid).missions[i]
+	var first: Array = []; var rest: Array = []
+	var op := Cutscenes.opening_of(cid)
+	if i == 0 and Cutscenes.has(op) and not cine_seen(op): first = Cutscenes.chain(op)
+	var intro := Cutscenes.intro_of(cid, i)
+	if Cutscenes.has(intro) and (story or not cine_seen(intro)): rest.append(intro)
+	var ep: String = M.get("ep", "")
+	if ep != "" and not story and cine_seen("ep:" + ep): ep = ""
+	var kinds := ["brief"] if first.size() else ["news", "brief"]
+	return {"first": first, "ep": ep, "kinds": kinds, "rest": rest}
+
+## Skip on a cutscene or a broadcast before a mission: nothing else plays, the battle starts.
+var intro_skip := false
+func skip_intro() -> void:
+	intro_skip = true
 
 # ---------------- broadcast footage ----------------
 ## The news's battlefield shots (3D story scenes): a fight staged on the episode's own map, filmed by the game's view
@@ -765,7 +801,7 @@ func _cine_mark(id: String) -> void:
 
 ## Plays scenes one after the other (Skip ends only the current one), then calls done.
 func play_reel(ids: Array, done: Callable) -> void:
-	if ids.is_empty() or headless: done.call(); return
+	if ids.is_empty() or headless or intro_skip: done.call(); return
 	start_cutscene(ids[0], func(): play_reel(ids.slice(1), done))
 
 ## Builds the scene's map and cast on the sim and hands the timeline to the cutscene player.
@@ -796,6 +832,7 @@ func scene_shown() -> void:
 ## Replays a scene from the campaign screen, then comes back to it.
 func watch_cutscene(id: String) -> void:
 	if _starting: return
+	intro_skip = false
 	if not headless:
 		_starting = true
 		var sc := Cutscenes.scene(id)
@@ -823,6 +860,7 @@ func next_mission() -> void:
 
 func play(opt: Dictionary) -> void:
 	last_opt = opt
+	intro_skip = false
 	U.show_overlay("")
 	new_game(opt.get("diff", diff), opt)
 	paused = false
@@ -837,7 +875,7 @@ func new_game(d: String, opt: Dictionary) -> void:
 	diff = S.diff
 	V.build_world()
 	S.update_vision()
-	V.cam_z = 1.0
+	V.cam_z = V.Z_PLAY
 	V.center_on(S.p0.x * T + 16, (S.p0.y - 1) * T)
 	if icons_for != S.teams[0].fac and not headless: render_icons(S.teams[0].fac)
 	_setup_producers(); ctx_key = ""; peek = false; refresh_panel(true); update_cmd(); end_placing()
@@ -1077,7 +1115,8 @@ func hud_tick(dt: float) -> void:
 	var pw := S.uses_power(0); var cm := S.cap_max(0); var cap_on: bool = D.rule(tm.fac, "cap")
 	for c in U.power_parts: c.visible = pw
 	var podf: bool = D.rule(tm.fac, "pods")
-	for c in U.cap_parts: c.visible = cap_on or podf
+	# no base yet (cap 0, e.g. the first mission): no "8 / 0" in red, there is nothing to build against it
+	for c in U.cap_parts: c.visible = podf or (cap_on and cm > 0)
 	U.cap_parts[2].get_child(0).text = "PODS" if podf else "UNITS"
 	if podf:
 		var np := S.pods(0)
@@ -1402,7 +1441,7 @@ func pick(sx: float, sy: float, wx: float, wy: float) -> Ent:
 		if not e.alive or e.kind != "u" or e.captive or e.intun > 0: continue
 		if e.team != 0 and not S.visible_to_player(e): continue
 		var h: float = S.h_at(e.x, e.y) + S.lift(e)
-		var p := V.w2s(e.x, e.y, h + D.UH[e.type] * .45)
+		var p := V.w2s(e.x, e.y, h + Models.uh(e.type) * .45)
 		if p.z < 0: continue
 		var q := V.w2s(e.x + T, e.y, h); var o := V.w2s(e.x, e.y, h); var ppt: float = abs(q.x - o.x)
 		# generous: a fingertip is about 30 UI units wide, small infantry far less
@@ -1584,7 +1623,7 @@ func _paint(a: Vector2, b: Vector2, grew := false) -> void:
 	var rad := BRUSH_RADAR if V.radar_on else BRUSH
 	for e in S.ents:
 		if not e.alive or e.kind != "u" or e.team != 0 or e.captive or e.intun > 0 or gest.picked.has(e.id): continue
-		var p3 := V.w2s(e.x, e.y, S.h_at(e.x, e.y) + S.lift(e) + (0.0 if V.radar_on else D.UH[e.type] * .45))
+		var p3 := V.w2s(e.x, e.y, S.h_at(e.x, e.y) + S.lift(e) + (0.0 if V.radar_on else Models.uh(e.type) * .45))
 		if p3.z < 0: continue
 		var q := Geometry2D.get_closest_point_to_segment(Vector2(p3.x, p3.y), a, b)
 		if q.distance_to(Vector2(p3.x, p3.y)) < rad: gest.picked[e.id] = e; grew = true
@@ -1826,7 +1865,7 @@ func draw_hud(c: Control) -> void:
 		if not e.alive or not (e.sel or e.hit_t > 0 or (e.sh_max > 0 and e.sh < e.sh_max) or (e.kind == "b" and (e.repairing or e.dorm or (e.upg >= 0 and e.team == 0)))): continue
 		if e.team != 0 and not S.visible_to_player(e): continue
 		var is_b: bool = e.kind == "b"
-		var top: float = D.BH[e.type] + .25 if is_b else D.UH[e.type] + .15 + S.lift(e)
+		var top: float = D.BH[e.type] + .25 if is_b else Models.uh(e.type) + .15 + S.lift(e)
 		var p := V.w2s(e.x, e.y, S.h_at(e.x, e.y) + top)
 		if p.z < 0: continue
 		var q := V.w2s(e.x + T, e.y, S.h_at(e.x, e.y) + top); var ppt: float = abs(q.x - p.x)
@@ -1906,7 +1945,7 @@ func _draw_mission_marks(c: Control) -> void:
 		if not (hero or e.captive or e.tag == "vip" or tg.has(e)): continue
 		if e.team != 0 and not S.visible_to_player(e): continue
 		if e.captive and S.vis[int(e.y / T) * D.MW + int(e.x / T)] == 0: continue
-		var top: float = (D.BH[e.type] + .55) if e.kind == "b" else (D.UH[e.type] + .5 + S.lift(e))
+		var top: float = (D.BH[e.type] + .55) if e.kind == "b" else (Models.uh(e.type) + .5 + S.lift(e))
 		var p := V.w2s(e.x, e.y, S.h_at(e.x, e.y) + top)
 		if p.z < 0: continue
 		var bob := sin(S.time * 4 + e.id) * 2
@@ -2144,6 +2183,8 @@ func _autotest(dir: String) -> void:
 		await _store_shots(dir); get_tree().quit(); return
 	if mode == "tut":
 		await _tut_shots(dir); get_tree().quit(); return
+	if mode == "firstrun":
+		await _firstrun_shots(dir); get_tree().quit(); return
 	if mode == "cine":
 		await _cine_shots(dir); get_tree().quit(); return
 	if mode == "voice":
@@ -2152,6 +2193,8 @@ func _autotest(dir: String) -> void:
 		await _terrain_shots(dir); get_tree().quit(); return
 	if mode == "height":
 		await _height_shots(dir); get_tree().quit(); return
+	if mode == "scale":
+		await _scale_shots(dir); get_tree().quit(); return
 	if mode == "levels":
 		await _levels_shots(dir); get_tree().quit(); return
 	if mode == "sea":
@@ -2304,6 +2347,25 @@ func _radio_shots(dir: String) -> void:
 	S.over = true; end_game(true)
 	await get_tree().create_timer(1.6).timeout
 	await _shot(dir + "/05_debrief.png")
+
+## AF_MODE=firstrun: a new player's first mission (Campaign I, mission 1) straight from Begin with the tutorial reset:
+## the field at 3 s and 8 s, then Harrow's team picked (the selection plate beside the objective), then 20 s later.
+func _firstrun_shots(dir: String) -> void:
+	var f := FileAccess.open("user://campaigns.json", FileAccess.WRITE); f.store_string("{}"); f = null
+	tut.seen = {}; tut.mode = "full"
+	camp_id = "vanguard"; brief_i = 0
+	play({"mission": D.camp("vanguard").missions[0], "level": "normal"})
+	for k in [3.0, 5.0]:
+		await get_tree().create_timer(k).timeout
+		await _shot(dir + "/first_%02d.png" % int(S.time))
+	if tut.card_open: tut.close_card()
+	var team := S.ents.filter(func(e): return e.alive and e.team == 0 and e.kind == "u")
+	S.set_sel(team); tut.ev("select", S.sel); tut.ev("box", S.sel)
+	await get_tree().create_timer(1.0).timeout
+	await _shot(dir + "/first_selected.png")
+	await get_tree().create_timer(20.0).timeout
+	await _shot(dir + "/first_later.png")
+	print("FIRSTRUN done")
 
 ## AF_MODE=tut: the in-campaign tutorial from a fresh start: unit card, pointer lesson, enemy card, drills, a drill
 ## done, lesson and building cards, the base lesson, the pause menu setting, the field manual, briefing and reset.
@@ -2539,6 +2601,35 @@ func _height_shots(dir: String) -> void:
 		V.cam_z = 1.2; V.center_on(60 * T, 19 * T)
 		await get_tree().create_timer(0.8).timeout
 		await _shot(dir + "/" + step + ".png")
+
+## AF_MODE=scale (unit size and hit feedback, 2026-12-02): a skirmish across a cliff at the zoom a match starts at, then
+## closer. Shoot it at phone size (AF_DPI=400 --resolution 2410x1080) to judge how big units read on a phone.
+func _scale_shots(dir: String) -> void:
+	play({"fac": "vanguard", "enemy": "ashen", "diff": "normal", "seed": 4242})
+	for v in S.vis.size(): S.vis[v] = 2
+	var hq: Ent = S.find_hq(0)
+	var x0: float = hq.x + T * 8; var y0: float = hq.y - T * 10
+	for i in 5:
+		for t in [[0, "tank", 0.0], [1, "tank", 5.0], [0, "rifle", -1.2], [1, "rifle", 6.2], [0, "lancer" if i % 2 else "rifle", -2.2], [1, "brute", 7.0]]:
+			var u := S.spawn_unit(t[0], t[1], x0 + i * T * 1.1, y0 + float(t[2]) * T)
+			u.ang = PI / 2 if t[0] == 0 else -PI / 2; u.tang = u.ang
+	S.update_vision(); V.fog_clear(true)
+	S.group_move(S.ents.filter(func(e): return e.kind == "u" and e.team == 0 and e.alive and not e.d.harv), x0 + T * 2.2, y0 + T * 2.5, "amove")
+	S.group_move(S.ents.filter(func(e): return e.kind == "u" and e.team == 1 and e.alive and not e.d.harv), x0 + T * 2.2, y0 + T * 1.5, "amove")
+	V.cam_z = float(OS.get_environment("AF_ZOOM")) if OS.get_environment("AF_ZOOM") != "" else V.Z_PLAY; V.center_on(x0 + T * 2.2, y0 + T * 2.5)
+	var mix := OS.get_environment("AF_MIX")   # sfx | music | all: record the fight's sound (--write-movie) to check the mix
+	if mix != "":
+		if mix == "sfx": AudioServer.set_bus_mute(AudioServer.get_bus_index("Music"), true)
+		if mix == "music": AudioServer.set_bus_mute(AudioServer.get_bus_index("Sfx"), true)
+		A.intensity = 1.0
+		await get_tree().create_timer(12.0).timeout
+		return
+	for k in 3:
+		await get_tree().create_timer(1.3).timeout
+		await _shot(dir + "/scale_default_%d.png" % k)
+	V.cam_z = 1.8
+	await get_tree().create_timer(0.4).timeout
+	await _shot(dir + "/scale_close.png")
 
 ## AF_MODE=levels: every campaign mission with raised ground, fog lifted and the HUD hidden: the whole map, then
 ## close on its first ramp. A check that cliffs, ramps and decor read well at the current level height.

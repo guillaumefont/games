@@ -802,6 +802,17 @@ static func infantry(B: Builder, b: Node3D, type: String) -> void:
 		"pyro":
 			B.box(M.dark, .12, .05, .12, 0, .37, 0, b); B.box(M.dark, .03, .03, .05, .065, .32, 0, b); B.cyl(M.orange, .04, .04, .18, 6, -.11, .23, -.04, b); B.cyl(M.orange, .04, .04, .18, 6, -.11, .23, .04, b); B.box(M.dark, .2, .035, .035, .1, .2, .08, b); B.flash_mesh(b, .22, .2, .08, .08, M.fire)
 
+## Soldiers are drawn this much bigger than their footprint (2026-12-02 review: about 2 mm tall on a phone). View only:
+## the Sim's sizes, heights (D.UH, line of fire) and collision do not change.
+const INF_VIS := 1.3
+
+static func vis_k(type: String) -> float:
+	return INF_VIS if D.UN.has(type) and D.UN[type].get("armor", "") == "inf" else 1.0
+
+## How tall a unit is drawn (health bars, tap targets): D.UH times the soldiers' view scale.
+static func uh(type: String) -> float:
+	return D.UH.get(type, .5) * vis_k(type)
+
 static func unit_model(type: String, team: int, fac: String, lv := 1) -> Node3D:
 	var B := Builder.new(team, fac); var M := MAT; var tm := B.tm; var P := B.P
 	B.unit = true
@@ -1228,6 +1239,7 @@ static func unit_model(type: String, team: int, fac: String, lv := 1) -> Node3D:
 				B.cyl(M.ashM2, .03, .03, .05, 6, xz[0], .02, xz[1], body)
 				B.rotor(body, "rot%d" % i, xz[0], .05, xz[1], .18, tm.dk); i += 1
 			B.box(M.dark, .14, .025, .025, .1, -.08, 0, body); B.flash_mesh(body, .2, -.08, 0, .06)
+	body.scale *= vis_k(type)
 	if type == "dread" or type == "aegis" or type == "leviathan": body.scale *= 1.5   # a capital ship towers over the river boats
 	elif type in ["barge", "dredger", "hauler", "manta"]: body.scale *= 1.2
 	# selection ring

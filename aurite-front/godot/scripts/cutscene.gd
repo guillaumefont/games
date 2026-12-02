@@ -196,8 +196,11 @@ func _say(s: Dictionary) -> void:
 		var vs := load("res://voice/story/%s.ogg" % s.voice) as AudioStream if ResourceLoader.exists("res://voice/story/%s.ogg" % s.voice) else null
 		if vs: voice.stream = vs; voice.play()
 
+## Skip ends the scene, and before a mission everything else queued before the battle (main.skip_intro).
 func skip() -> void:
-	if active and not leaving: leaving = true; voice.stop()
+	if active and not leaving:
+		leaving = true; voice.stop()
+		if main: main.skip_intro()
 
 func _input(ev: InputEvent) -> void:
 	if not active or leaving: return
