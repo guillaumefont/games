@@ -113,6 +113,7 @@ var next_seed := 0
 ##   moons: int           a Voyage sector: moon number `moons` is the waypoint, catching it clears the run
 ##   k_offset: int        start further along the difficulty curve
 ##   zigzag: [k, ...]     moons k, k+1, k+2 zigzag so k and k+2 line up: a shortcut line to leap along
+##   rush: bool           run Drift's lap clock and speed stars with this recipe (the Daily)
 ## The default is the endless mode of the prototype. The lab and Voyage sectors pass their own.
 var recipe: Dictionary = {}
 
@@ -134,7 +135,7 @@ var best_combo := 0
 var perigees := 0
 var grazes := 0
 var leaps := 0
-var rush_on := false ## laps and speed stars: Drift only (an empty recipe), set by new_run
+var rush_on := false ## laps and speed stars: Drift (an empty recipe) and Daily (recipe key rush), set by new_run
 var laps := 0 ## laps of LAP_MOONS moons finished in this run
 var lap_start := 0.0 ## run_t when the current lap began
 var rush_stars := 0 ## laps finished within LAP_PAR: the run's speed stars (each also pays a bonus spark)
@@ -337,7 +338,7 @@ func new_run(seed_in: int) -> void:
 	perigees = 0
 	grazes = 0
 	leaps = 0
-	rush_on = recipe.is_empty()
+	rush_on = recipe.is_empty() or bool(recipe.get("rush", false))
 	laps = 0
 	lap_start = 0.0
 	rush_stars = 0
