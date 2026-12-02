@@ -54,6 +54,7 @@ var ai_t := 2.0
 var last_alert := -99.0
 var ping = null  # {x,y,t}
 var seed := 0
+var spare_ids := {}   # ids of buildings the current goal wants captured whole (see mission_tick)
 var stats := {"built": 0, "lost": 0, "killed": 0, "mined": 0}
 var radio_done := {}   # radio cues already said this mission (radio_cue)
 var mission = null
@@ -713,7 +714,7 @@ func new_game(d: String, opt: Dictionary) -> void:
 	var M = opt.get("mission", null)
 	mission = M
 	cine = opt.get("cine", false); hold = false
-	ai_dry = {}; ai_aim = {}; risers = []; hums = [[], []]
+	ai_dry = {}; ai_aim = {}; spare_ids = {}; risers = []; hums = [[], []]
 	lvl = opt.get("level", "normal") if M else "normal"
 	diff = (D.DIFF_ORDER[clampi(D.DIFF_ORDER.find(M.diff) + D.LEVELS[lvl].shift, 0, D.DIFF_ORDER.size() - 1)]) if M else d
 	seed = M.seed if M else opt.get("seed", int(Time.get_ticks_msec() % 100000) + randi() % 1000)
@@ -743,7 +744,8 @@ func new_game(d: String, opt: Dictionary) -> void:
 	for id in [0, 1]:
 		var prod := {}
 		for c in D.CAT_ORDER: prod[c] = {"cur": "", "prog": 0.0, "paid": 0.0, "ready": false, "queue": [], "left": 0}
-		teams.append({"id": id, "credits": float((M.credits[id] * (D.LEVELS[lvl].credits if id == 1 else 1.0)) if M else D.DIFF[diff].start), "ai": id == 1,
+		teams.append({"id": id, "credits": float((M.credits[id] * (D.LEVELS[lvl].credits if id == 1 else 1.0)) if M else D.DIFF[diff].start),
+			"ai": id == 1 or (id == 0 and opt.get("ai0", false)),
 			"fac": pf if id == 0 else ef, "pmade": 0, "pused": 0, "rally": null,
 			"wave": 5, "waveT": 0, "wn": 0, "prod": prod, "noFundsT": 0.0, "earned": 0.0})
 	if D.set_team_colors(teams[0].fac, teams[1].fac): Models.cache.clear()
@@ -774,6 +776,7 @@ func new_game(d: String, opt: Dictionary) -> void:
 			spawn_unit(tm, D.FACS[teams[tm].fac].lv, (p.x + dir * 3) * T + 16, (p.y - dir * 2) * T + 16)
 	var er: Vector2i = e0 if e0 != null else Vector2i(MW - 1 - p0.x, MH - 1 - p0.y)
 	teams[1].rally = Vector2((er.x - 6) * T, (er.y + 6) * T)
+	if teams[0].ai: teams[0].rally = Vector2((p0.x + 6) * T, (p0.y - 6) * T)   # the mirror of the enemy's
 	update_vision()
 	for e in ents:
 		if e.kind == "b" and e.team == 0: e.born = -9.0
@@ -1403,7 +1406,7 @@ func group_move(units: Array, wx: float, wy: float, order: String, face = null, 
 		escorts = units.filter(func(u): return u.d.heal > 0 or u.d.eng)
 	var movers := units.filter(func(u): return not escorts.has(u))
 	var plan: Array
-	var form: bool = formation or units[0].team != 0   # the toggle is the player's; the AI always forms up
+	var form: bool = formation or is_ai(units[0].team)   # the toggle is the player's; the AI always forms up
 	if form: plan = plan_formation(movers, wx, wy, face, width)
 	else:
 		plan = []; var used := {}
@@ -1700,6 +1703,7 @@ func find_target(src: Ent, rng: float) -> Ent:
 		if not o.alive or o.team == src.team or o.captive or hid(o): continue
 		if not seen_by(src.team, o): continue
 		if not can_hit(sd, o): continue
+		if src.team == 0 and spare_ids.has(o.id): continue   # what the goal asks to take whole is never shot unasked
 		var dd := dist_to_ent(src.x, src.y, o)
 		if dd > rng: continue
 		var s := dd + ((T * 7 if o.d.kit > 0 else T * 3) if o.kind == "b" else 0) + (T if (o.kind == "u" and o.d.harv) else 0)
@@ -2275,7 +2279,7 @@ func upd_drill(b: Ent, tm: Dictionary, dt: float) -> void:
 	b.pump_t += dt
 	if b.pump_t < 2.0: return
 	b.pump_t -= 2.0
-	var want := int(b.d.pump * b.d.yield); var got := 0
+	var want := int(b.d.pump * b.d.yield * (float(mission.get("pumpm", 1.0)) if mission else 1.0)); var got := 0   # "pumpm": hard ground (I-4's glass)
 	var cx: float = b.x / T; var cy: float = b.y / T; var R := 4.5
 	var best := -1
 	while got < want:
@@ -2459,7 +2463,7 @@ func upd_harv(u: Ent, dt: float) -> void:
 		"manual":
 			if u.path.is_empty(): u.hs = "idle"
 		"idle":
-			if u.team != 0:
+			if is_ai(u.team):
 				u.it -= dt
 				if u.it <= 0: u.it = 3.0; u.hs = "find"
 		"find":
@@ -2577,6 +2581,7 @@ func upd_bld(b: Ent, dt: float) -> void:
 	if d.sw:
 		var rate := 0.4 if low_power(b.team) else 1.0
 		if b.team == 0 and mission and mission.get("swSurplus", false): rate = 2.5 * surplus(0)   # II-8: only spare power charges it
+		if b.team == 0 and mission and gi < int(mission.get("swFrom", 0)): rate = 0.0   # II-8: and only once the marker is planted
 		b.ch = min(d.charge, b.ch + dt * rate)
 		if b.ch >= d.charge and not b.rdy:
 			b.rdy = true
@@ -2802,12 +2807,19 @@ func enemy_vision() -> void:
 				if inb(x, y): vis1[y * MW + x] = 1
 
 ## Whether a team can see (and so target) an entity. The enemy always knows where buildings stand.
+## In an AI-against-AI match (`ai0`) team 0 plays by the enemy's rule too, seen through its own fog (`vis`).
 func seen_by(team: int, o: Ent) -> bool:
-	if team == 0: return visible_to_player(o)
-	if o.team != 0: return true
+	if not is_ai(team): return visible_to_player(o)
+	if o.team == team: return true
 	if o.kind == "u" and hid(o): return false
-	if o.kind == "b" or hl_max == hl_min or vis1.size() != MW * MH: return true
+	if o.kind == "b" or hl_max == hl_min: return true
+	if team == 0: return vis[t_idx(o)] == 2
+	if o.team != 0 or vis1.size() != MW * MH: return true
 	return vis1[t_idx(o)] == 1
+
+## Whether a computer plays this team: always the enemy, and team 0 too in an AI-against-AI match (new_game "ai0").
+func is_ai(team: int) -> bool:
+	return team != 0 or (teams.size() > 0 and teams[0].ai)
 
 ## Tiles seen by a viewer below the highest ground: its own level and below, never higher ground nor what lies
 ## behind it. Cached per entity until it changes tile, sight or the levels change.
@@ -3429,7 +3441,7 @@ func can_place(team: int, type: String, tx: int, ty: int, gap: bool) -> bool:
 				if not wet(i) or (ore[i] > 0 and not d.onore) or bmap[i] or lock[i]: return false
 			elif terr[i] >= D.ROCK or shal[i] or (ore[i] > 0 and not d.onore) or bmap[i]: return false
 			if hl.size() == MW * MH and hl[i] != hl[ty * MW + tx] and not d.sea: return false   # never across a cliff or up a ramp
-			if team == 0 and vis[i] == 0: return false
+			if not is_ai(team) and vis[i] == 0: return false
 	if d.shore and not water_beside(tx, ty, d.w, d.h): return false
 	if d.onore and live_ore(tx + d.w / 2.0, ty + d.h / 2.0, 2.5) == 0: return false
 	if gap:
@@ -3439,7 +3451,7 @@ func can_place(team: int, type: String, tx: int, ty: int, gap: bool) -> bool:
 		if d.dock or d.door or d.tun:
 			var ex: int = tx + d.w / 2; var ey: int = ty + d.h
 			if not walk(ex, ey) or not walk(ex, ey + 1): return false
-	if team == 0:
+	if not is_ai(team):
 		for u in ents:
 			# the player's own units step aside (clear_footprint); anyone else's in the way still blocks
 			if u.kind != "u" or not u.alive or u.d.air or u.team == team: continue
@@ -3561,14 +3573,16 @@ func set_sel(list: Array) -> void:
 	host.on_sel_changed()
 
 # ---------------- AI ----------------
-func ai_think(tm: Dictionary) -> void:
-	var id: int = tm.id; var q: Dictionary = tm.prod.bld; var F: Dictionary = D.FACS[tm.fac]; var M = mission
+## `bot`: only the base and production (as in skirmish), for the honest player bot of the mission tests, which plays
+## team 0 by the player's rules and moves the army itself.
+func ai_think(tm: Dictionary, bot := false) -> void:
+	var id: int = tm.id; var q: Dictionary = tm.prod.bld; var F: Dictionary = D.FACS[tm.fac]; var M = null if bot else mission
 	var hq := find_hq(id)
 	if hq == null: return
 	var ok := func(t: String) -> bool: return t != "" and avail(id, t) and has_req(id, D.def_of(t).req) and not at_limit(id, t)
 	# upgrades: always in skirmish, only on Hard in the campaigns (Normal stays as beatable as before)
 	var ai_ups: bool = (not M) or (M.aiBuild and lvl == "hard")
-	var seai := sea_ai(M)
+	var seai := sea_ai(M) and not bot
 	if tm.fac == "choir" and (not M or M.aiBuild):
 		# the Choir's whole tech is the age of its Gardens: it always lets one age
 		# (an age is paid for as it grows, so it can start on a thin purse)
@@ -3697,6 +3711,7 @@ func ai_think(tm: Dictionary) -> void:
 					if p.alive and p.team != id and Vector2(p.x - o.x, p.y - o.y).length() < T * 3: sc += 3 if p.kind == "b" else 1
 				if sc > bs: bs = sc; best = o
 			if best != null: launch_sw(b, best.x, best.y)
+	if bot: return
 	var first: float = ((M.aiFirst if M.aiFirst >= 0 else D.DIFF[diff].first) + D.LEVELS[lvl].first) if M else D.DIFF[diff].first
 	var S: Dictionary = ai_sea(id) if seai else {}
 	if seai: ai_sea_think(tm, hq, first)
@@ -4413,6 +4428,12 @@ func mission_tick() -> void:
 	walk_patrols()
 	var g = goal()
 	if g == null: return
+	# buildings this goal wants taken whole (Cold Furnaces: four Furnaces that must all stand): the player's units
+	# do not open fire on them by themselves, only when told to attack one
+	spare_ids = {}
+	if g.k == "capture" or g.k == "own":
+		for e in goal_targets(g, -1):
+			if e.kind == "b" and e.team != 0: spare_ids[e.id] = true
 	if g.waves != null: do_waves(g.waves, time - g_t0)
 	elif M.waves != null: do_waves(M.waves, time)
 	# prisoners walk free when a friendly unit reaches them
@@ -4564,7 +4585,9 @@ func cond(c: Dictionary) -> bool:
 		return ents.any(func(e): return e.alive and e.team == 0 and e.kind == "u" and not e.captive and e.abd == null and (who == "any" or (who == "hero" and e.d.hero) or (who == "ground" and not e.d.air) or e.tag == who) and _in_zone(e, c.enter, c.enter[2]))
 	if c.has("count"):
 		var q: Dictionary = c.count
-		var n := ents.filter(func(e): return e.alive and e.team == q.get("team", 0) and not e.captive and (q.get("tag", "") == "" or e.tag == q.tag) and (not q.has("types") or q.types.has(e.type))).size()
+		var es := ents.filter(func(e): return e.alive and e.team == q.get("team", 0) and not e.captive and (q.get("tag", "") == "" or e.tag == q.tag) and (not q.has("types") or q.types.has(e.type)) and not (q.get("awake", false) and e.dorm))
+		var n := es.size()
+		if q.has("apart"): n = _spread(es, float(q.apart))
 		if q.has("ge") and n < q.ge: return false
 		if q.has("le") and n > q.le: return false
 		return true
@@ -4583,6 +4606,13 @@ func cond(c: Dictionary) -> bool:
 			"reach": return ents.any(func(e): return e.alive and e.team == 0 and e.kind == "u" and not e.captive and e.abd == null and (c.get("who", "any") == "any" or e.tag == c.who or (c.who == "hero" and e.d.hero) or (c.who == "ground" and not e.d.air)) and _in_zone(e, c.at, c.get("r", 2.5)))
 			"own": return goal_targets(c, 0).size() >= c.get("n", 1)
 	return false
+
+## How many of these stand at least `apart` tiles from each other (III-2's "five hollows": Gardens on separate fields).
+func _spread(es: Array, apart: float) -> int:
+	var kept: Array = []
+	for e in es:
+		if kept.all(func(k): return Vector2(k.x - e.x, k.y - e.y).length() >= apart * T): kept.append(e)
+	return kept.size()
 
 func act(a: Dictionary) -> void:
 	if a.has("say") or a.has("line"): say(a, a.get("warn", false))
@@ -5018,7 +5048,13 @@ func step(dt: float) -> void:
 	if risers.size(): upd_risers()
 	ai_t -= dt
 	if ai_t <= 0 and not cine and not hold:
-		ai_t = 1.0; ai_think(teams[1]); mission_tick(); check_end()
+		ai_t = 1.0
+		if teams[0].ai:
+			# AI against AI: the two think in turn, first one then the other, so neither always moves first
+			var k := int(time) % 2
+			ai_think(teams[k]); ai_think(teams[1 - k])
+		else: ai_think(teams[1])
+		mission_tick(); check_end()
 	colony_t -= dt
 	if colony_t <= 0:
 		colony_t = 4.0
