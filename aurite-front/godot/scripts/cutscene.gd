@@ -20,7 +20,7 @@ var cam := [32.0, 32.0, 19.0, 0.0, 40.0]   # x, y (tiles), dist, yaw°, pitch°
 var shot_from: Array = []
 var follow_at = null    # smoothed centre of a followed group (tiles)
 const FIT_N := 16       # steps at which a shot's move is framed in advance
-var fits: Array = []    # per shot: its framing corrections [dx, dz, dpitch] at FIT_N + 1 steps ([] = framed live)
+var fits: Array = []    # per shot: its framing [dx, dz, dpitch, height looked at] at FIT_N + 1 steps ([] = framed live)
 var cuts := 0           # counts shots, so live framing starts afresh on each cut
 
 var black := 1.0        # fade to black over everything
@@ -216,23 +216,45 @@ func _plan_fits() -> void:
 		var fit: Array = []
 		var live_now: bool = s.has("follow") or (live and not s.has("cam"))
 		if not live_now:
+			# first framed over the ground itself; then the heights under the move are smoothed into one gentle curve
+			# (the camera must glide, not climb every hill and drop off every cliff it passes) and the move is framed
+			# again at those heights
+			var qs: Array = []; var hs: Array = []
 			for k in FIT_N + 1:
 				var q: Array = []
 				for j in 5: q.append(lerpf(from[j], to[j], _ease(float(k) / FIT_N)))
+				qs.append(q)
+				var f: Array = V.cine_fit(q[0] + 0.5, q[1] + 0.5, maxf(1.0, q[2]), deg_to_rad(q[3]), deg_to_rad(q[4]))
+				hs.append(V._ground(f[0], f[1]))
+			hs = _smooth(hs)
+			for k in FIT_N + 1:
+				var q: Array = qs[k]
 				var fx: float = q[0] + 0.5; var fz: float = q[1] + 0.5; var p := deg_to_rad(q[4])
-				var f: Array = V.cine_fit(fx, fz, maxf(1.0, q[2]), deg_to_rad(q[3]), p)
-				fit.append(Vector3(f[0] - fx, f[1] - fz, f[2] - p))
+				var f: Array = V.cine_fit(fx, fz, maxf(1.0, q[2]), deg_to_rad(q[3]), p, hs[k])
+				fit.append(Vector4(f[0] - fx, f[1] - fz, f[2] - p, hs[k]))
 		fits.append(fit)
 		# after a followed shot, a shot that carries on from it is framed live too
 		live = live_now
 		c = to
 
-## The framing correction at a point of the current shot: a smooth curve through the planned steps.
-func _fit_at(u: float) -> Vector3:
+## Heights along a move, smoothed hard: a Gaussian over about a third of the shot, the ends held.
+static func _smooth(hs: Array) -> Array:
+	var out: Array = []; var n := hs.size(); var sg := maxf(1.0, n / 3.0)
+	for i in n:
+		var a := 0.0; var w := 0.0
+		for j in range(-n, n + 1):
+			var k := clampi(i + j, 0, n - 1); var g := exp(-0.5 * j * j / (sg * sg))
+			a += float(hs[k]) * g; w += g
+		out.append(a / w)
+	return out
+
+## The framing at a point of the current shot (x, z, pitch corrections and the height looked at): a smooth curve
+## through the planned steps.
+func _fit_at(u: float) -> Vector4:
 	var f: Array = fits[si] if si >= 0 and si < fits.size() else []
-	if f.is_empty(): return Vector3.ZERO
+	if f.is_empty(): return Vector4.ZERO
 	var x := clampf(u, 0.0, 1.0) * FIT_N; var i := mini(int(x), FIT_N - 1); var t := x - i
-	var p0: Vector3 = f[maxi(i - 1, 0)]; var p1: Vector3 = f[i]; var p2: Vector3 = f[i + 1]; var p3: Vector3 = f[mini(i + 2, FIT_N)]
+	var p0: Vector4 = f[maxi(i - 1, 0)]; var p1: Vector4 = f[i]; var p2: Vector4 = f[i + 1]; var p3: Vector4 = f[mini(i + 2, FIT_N)]
 	return 0.5 * (2.0 * p1 + (p2 - p0) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t * t + (3.0 * p1 - p0 - 3.0 * p2 + p3) * t * t * t)
 
 func _next() -> void:
@@ -345,7 +367,7 @@ func _apply_cam() -> void:
 	else:
 		var c := _fit_at(st / maxf(0.01, float(shots[si].get("d", 1.0))))
 		V.cam_x += c.x * Sim.T; V.cam_y += c.y * Sim.T
-		V.cine = {"yaw": deg_to_rad(cam[3]), "pitch": deg_to_rad(cam[4]) + c.z, "fixed": true}
+		V.cine = {"yaw": deg_to_rad(cam[3]), "pitch": deg_to_rad(cam[4]) + c.z, "fixed": true, "gy": c.w}
 
 func _finish() -> void:
 	active = false; leaving = false

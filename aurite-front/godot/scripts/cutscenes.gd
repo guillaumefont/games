@@ -121,11 +121,11 @@ static func _scenes() -> Dictionary:
 			"shots": [
 				{"d": 2.8, "cam": [32, 34, 24, 200, 58], "card": ["", "Directorate Information Service", ""]},
 				{"voice": "i_0_r01", "pause": 0.4, "card": ["", "Directorate Information Service", "presents"]},
-				{"voice": "i_0_r02", "cam": [32, 34, 24, 200, 58], "to": [31, 30, 20, 170, 52],
+				{"voice": "i_0_r02", "cam": [32, 34, 24, 200, 58], "to": [31, 30, 22, 170, 56],
 				 "title": ["", "The Sable Concession", ""]},
-				{"voice": "i_0_r03", "cam": [24, 31, 10, 195, 32], "to": [24, 29, 7.5, 160, 30]},
-				{"voice": "i_0_r04", "follow": "col", "cam": [0, 0, 12, 235, 32], "to": [0, 0, 10, 255, 30]},
-				{"voice": "i_0_r05", "pause": 1.2, "cam": [9, 44, 10, 290, 32], "to": [9, 42, 14, 305, 36]}]},
+				{"voice": "i_0_r03", "cam": [24, 31, 10, 195, 32], "to": [24, 29, 9, 160, 32]},
+				{"voice": "i_0_r04", "follow": "col", "cam": [0, 0, 12, 235, 32], "to": [0, 0, 11, 255, 32]},
+				{"voice": "i_0_r05", "pause": 1.2, "cam": [9, 44, 10, 290, 32], "to": [9, 42, 12, 305, 33]}]},
 		"vanguard_open2": {"camp": "vanguard", "map": 2, "bare": true, "reel": true,
 			"cast": [
 				{"id": "town", "team": 1, "b": ["hq", "muster", "workshop", "hearth"], "at": [28, 10]},
@@ -133,17 +133,17 @@ static func _scenes() -> Dictionary:
 				{"id": "guns", "team": 1, "b": ["pylon", "turret", "pylon"], "at": [32, 24]},
 				{"id": "march", "team": 1, "u": [["militia", 4], ["pyro", 2], ["scorpion", 1]], "at": [18, 18], "go": [34, 21]}],
 			"shots": [
-				{"voice": "i_0_r06", "cam": [36, 28, 20, 350, 50], "to": [34, 25, 17, 10, 46], "place": "Kettleford · the foundry towns"},
-				{"voice": "i_0_r07", "follow": "march", "cam": [0, 0, 10, 200, 32], "to": [0, 0, 9, 225, 30]},
-				{"voice": "i_0_r08", "pause": 1.2, "cam": [70, 22, 13, 100, 34], "to": [67, 20, 10, 120, 32]}]},
+				{"voice": "i_0_r06", "cam": [36, 28, 20, 350, 50], "to": [34, 25, 19, 10, 48], "place": "Kettleford · the foundry towns"},
+				{"voice": "i_0_r07", "follow": "march", "cam": [0, 0, 10, 200, 32], "to": [0, 0, 10, 225, 31]},
+				{"voice": "i_0_r08", "pause": 1.2, "cam": [70, 22, 13, 100, 34], "to": [67, 20, 12, 120, 33]}]},
 		# the fleet lies in the strait on map 7: the coast maps' seas run off the edge of the map, which must never show
 		"vanguard_open3": {"camp": "vanguard", "map": 7, "bare": true, "reel": true,
 			"cast": [
 				{"id": "fleet", "team": 0, "u": [["hydrofoil", 3]], "at": [62, 57]}],
 			"shots": [
-				{"voice": "i_0_r09", "cam": [62, 56, 14, 100, 36], "to": [62, 56, 12, 80, 32], "place": "Off the south coast · night"},
-				{"voice": "i_0_r10", "cam": [62, 57, 6, 110, 30], "to": [62, 57, 5, 90, 27]},
-				{"voice": "i_0_r11", "pause": 1.4, "cam": [62, 57, 3.6, 75, 26], "to": [62, 57, 2.8, 70, 24]},
+				{"voice": "i_0_r09", "cam": [62, 56, 14, 100, 36], "to": [62, 56, 13, 80, 35], "place": "Off the south coast · night"},
+				{"voice": "i_0_r10", "cam": [62, 57, 6, 110, 30], "to": [62, 57, 5.6, 90, 29]},
+				{"voice": "i_0_r11", "pause": 1.4, "cam": [62, 57, 3.6, 75, 26], "to": [62, 57, 3.3, 70, 25]},
 				{"d": 4.5, "card": ["Campaign I  ·  The Vanguard", "Iron Tide", "Lawful administration returns"]}]},
 	}
 

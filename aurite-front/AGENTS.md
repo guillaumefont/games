@@ -515,6 +515,11 @@ view leaves the map, and slides the point looked at while the near ground does.
   lower pitch puts the horizon, i.e. the edge, in frame), and look from the map's edge in toward its middle. A
   corner subject is shot from beyond that corner looking in, at 36-42°.
 - The prologue's fleet lies in map 7's strait: the coast maps' seas are a strip along the edge of the map.
+- No bobbing (Guillaume 2026-12-02: "the camera still moves up and down unnecessarily"): the height looked at is
+  not the ground under the subject frame by frame (it climbed every hill and dropped off every cliff). A planned
+  shot smooths the heights along its move (Gaussian over a third of the shot) and frames again at them; a live shot
+  eases its height in over GY_EASE (1.2 s). Keep a shot's own moves mostly level: change distance and pitch by
+  about 10% at most, so the eye height barely drifts.
 
 ## Believable news and briefings (2026-12-01)
 

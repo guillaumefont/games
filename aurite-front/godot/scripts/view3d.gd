@@ -588,11 +588,16 @@ func update_cam() -> void:
 		var fit: bool = cine.get("fit", false)   # a view from above (the briefing's map): only the map in frame
 		if cine.get("fixed", false):
 			# a cutscene that framed its shot in advance (cine_fit along the whole move): placed exactly as given
-			_cine_place(fx, fz, d, yw, p)
+			_cine_place(fx, fz, d, yw, p, float(cine.get("gy", NAN)))
 			cine_fog = INF
 		elif cine.get("strict", false):
 			# framed live (a followed group, the news's battlefield): every pixel on the map, the correction eased in
-			var f := cine_fit(fx, fz, d, yw, p)
+			# the height looked at follows the ground slowly, so a hill or a cliff under the subject does not bob the camera
+			var fr0 := Engine.get_process_frames()
+			var g_now := _ground(fx + _fit_c.x, fz + _fit_c.y)
+			if cine.get("cut", 0) != _fit_cut or _fit_frame < 0: _fit_gy = g_now
+			elif fr0 != _fit_frame: _fit_gy = lerpf(_fit_gy, g_now, 1.0 - exp(-clampf(get_process_delta_time(), 0.0, 0.1) / GY_EASE))
+			var f := cine_fit(fx, fz, d, yw, p, _fit_gy)
 			var want := Vector3(f[0] - fx, f[1] - fz, f[2] - p)
 			var fr := Engine.get_process_frames()
 			if cine.get("cut", 0) != _fit_cut or _fit_frame < 0:
@@ -607,7 +612,7 @@ func update_cam() -> void:
 				_fit_c = want + (ch + tmp) * ex
 			_fit_frame = fr
 			fx += _fit_c.x; fz += _fit_c.y
-			_cine_place(fx, fz, d, yw, p + _fit_c.z)
+			_cine_place(fx, fz, d, yw, p + _fit_c.z, _fit_gy)
 			cine_fog = INF
 		for it in (0 if cine.get("fixed", false) or cine.get("strict", false) else (40 if fit else 12)):
 			camera.position = Vector3(fx + sin(yw) * cos(p) * d, gy + sin(p) * d, fz + cos(yw) * cos(p) * d)
@@ -646,11 +651,17 @@ func update_cam() -> void:
 
 const FIT_EASE := 0.45     # seconds a live-framed shot takes to ease into the room it needs
 const FIT_MARGIN := 1.5   # tiles kept between the frame and the map's edge
-var _fit_c := Vector3.ZERO; var _fit_v := Vector3.ZERO; var _fit_cut = 0; var _fit_frame := -1
+const GY_EASE := 1.2       # seconds a live-framed shot's eye height takes to follow the ground under its subject
+var _fit_c := Vector3.ZERO; var _fit_v := Vector3.ZERO; var _fit_cut = 0; var _fit_frame := -1; var _fit_gy := 0.0
 
-## The cine camera on (fx, fz) seen from distance d, yaw and pitch (tiles, radians), looking at the ground there.
-func _cine_place(fx: float, fz: float, d: float, yw: float, p: float) -> void:
-	var gy: float = maxf(S.h_at(fx * T, fz * T), 0.0) if S != null and not S.H.is_empty() else 0.0
+## The ground's height at (fx, fz) in tiles, never below the water.
+func _ground(fx: float, fz: float) -> float:
+	return maxf(S.h_at(fx * T, fz * T), 0.0) if S != null and not S.H.is_empty() else 0.0
+
+## The cine camera on (fx, fz) seen from distance d, yaw and pitch (tiles, radians), looking at height gy there (the
+## ground's own height when NAN; shots pass a smoothed height so the camera glides over hills instead of riding them).
+func _cine_place(fx: float, fz: float, d: float, yw: float, p: float, gy := NAN) -> void:
+	if is_nan(gy): gy = _ground(fx, fz)
 	camera.h_offset = 0.0
 	camera.position = Vector3(fx + sin(yw) * cos(p) * d, gy + sin(p) * d, fz + cos(yw) * cos(p) * d)
 	camera.look_at(Vector3(fx, gy, fz), Vector3.UP)
@@ -659,10 +670,10 @@ func _cine_place(fx: float, fz: float, d: float, yw: float, p: float) -> void:
 ## not even hazed over): every line of sight must meet the ground FIT_MARGIN tiles inside the map. The point looked
 ## at slides inward when the near ground is off the map; when the far view runs off it (or into the sky), the camera
 ## tilts down a degree at a time. Returns [fx, fz, pitch], changed as little as that takes.
-func cine_fit(fx: float, fz: float, d: float, yw: float, p: float) -> Array:
+func cine_fit(fx: float, fz: float, d: float, yw: float, p: float, gy := NAN) -> Array:
 	var slid := 0.0; var p_max := deg_to_rad(84.0)
 	for it in 160:
-		_cine_place(fx, fz, d, yw, p)
+		_cine_place(fx, fz, d, yw, p, gy)
 		var r := _frame_off(d)
 		if r[0] == Vector2.ZERO and not r[1]: break
 		# the far view first, in small steps (the tilt then changes smoothly along a move), then the near ground
