@@ -33,6 +33,7 @@ FPS = 25
 RADIO = "highpass=f=300,lowpass=f=3600,acrusher=bits=11:mix=0.2,acompressor=threshold=-20dB:ratio=5"
 STUDIO = "highpass=f=110,lowpass=f=9500,acompressor=threshold=-20dB:ratio=3"
 COMMS = "highpass=f=240,lowpass=f=6800,acompressor=threshold=-18dB:ratio=4,aecho=0.8:0.5:20:0.15"
+PHONE = "highpass=f=380,lowpass=f=3100,acrusher=bits=10:mix=0.25,acompressor=threshold=-22dB:ratio=6"
 SPEAKERS = {
     "ROE":      ("am_michael", 0.95, STUDIO, "Halden Roe"),
     "QUILL":    ("af_heart", 1.02, "highpass=f=200,lowpass=f=5200,acompressor=threshold=-20dB:ratio=4", "Marta Quill"),
@@ -45,13 +46,20 @@ SPEAKERS = {
     "DRILLER":  ("am_adam", 0.95, RADIO, "Driller"),
     "OLD WOMAN": ("bf_emma", 0.82, "asetrate=24000*0.96,aresample=24000,atempo=1.0,highpass=f=150", "Old woman"),
     "MARR":     ("af_sarah", 1.0, RADIO, "Sela Marr"),
+    # Campaign II: the Valley Wire's callers, on a phone line into the pirate set
+    "SMITH":    ("bm_daniel", 0.95, PHONE, "A smith"),
+    "DRIVER":   ("am_fenrir", 1.0, PHONE, "A truck driver"),
+    "FARMER":   ("am_puck", 0.95, PHONE, "A farmer"),
+    "MECHANIC": ("bf_lily", 1.0, PHONE, "A mechanic"),
     # the newsreel's voice: an old optical soundtrack, narrow and warm, a little saturated
     "NARRATOR": ("am_onyx", 0.9, "highpass=f=160,lowpass=f=5200,acompressor=threshold=-22dB:ratio=4,"
                  "asoftclip=type=tanh,aecho=0.8:0.6:35:0.12", "Narrator"),
 }
 # the lower third under a speaker's first shot (news and briefings)
 ROLES = {"ROE": "Meridian News", "MARR": "Meridian News · with the fleet", "QUILL": "The Valley Wire",
-         "DACE": "Marshal of the Directorate", "BRANN": "Forgemaster of the Pact", "CANTOR": "The Choir"}
+         "DACE": "Marshal of the Directorate", "BRANN": "Forgemaster of the Pact", "CANTOR": "The Choir",
+         "SMITH": "On the line · Kettleford", "DRIVER": "On the line · the Ironpine road", "FARMER": "On the line · below the Rise",
+         "MECHANIC": "On the line · the Spires"}
 # the Cantor: a slow whisper with an octave shadow, a faint drone under it (scripts/voice.gd's Choir, slower)
 CANTOR = ("[0:a]asplit=3[a][b][c];"
           "[b]asetrate=24000*0.75,aresample=24000,atempo=1.3333,volume=0.55[bl];"
@@ -86,7 +94,7 @@ SEG = re.compile(r"^\*\*(?P<label>[^*]+)\*\*\s*(?:\((?P<meta>.*)\))?\s*$")
 EP = re.compile(r"^###\s+(?P<id>[IV]+-\d+)\s+·\s+(?P<title>.+)$")
 # a line: "- WHO: words" or "- WHO (tags): words". Tags, comma separated: sign-off (the news's closing line), beat (a
 # new beat starts here: a longer pause before it and a new camera), hold (a long pause after it), field (shown over the
-# battlefield footage), show: <what> (briefing: the tactical map, revealing land / posts / goals / g1.. / route / all)
+# battlefield footage), dead (dead air after it), show: <what> (briefing: the tactical map, revealing land / posts / goals / g1.. / route / all)
 LINE = re.compile(r"^-\s+(?P<who>[A-Z][A-Z ]*?)(?:\s+\((?P<tag>[a-z0-9 :,-]+)\))?:\s+(?P<say>.+)$")
 KINDS = {"news": "news", "overheard": "news", "briefing": "brief", "the cantor": "brief", "play": "play",
          "twist": "twist", "after": "after", "ending": "ending", "warning": "note", "scenes": "scenes",
@@ -103,7 +111,7 @@ def split_meta(meta):
     field before it (the ticker's items, a room caption's parts, a headline's aside)."""
     out = {"src": ""}; cur = None
     for tok in meta.split(" · "):
-        m = re.match(r"^(ticker|map|headline|edition|clock|room|op):\s+(.*)$", tok.strip())
+        m = re.match(r"^(ticker|map|headline|edition|clock|room|op|wire):\s+(.*)$", tok.strip())
         if m:
             cur = m[1]; out[cur] = [m[2].strip()] if cur == "ticker" else m[2].strip(); continue
         if cur is None: out["src"] = (out["src"] + " · " + tok).strip(" ·")

@@ -21,6 +21,7 @@ const ESTAB := 2.8         # the briefing room before the first word
 const GAP_IN := 0.22
 const GAP_BEAT := 0.7
 const GAP_HOLD := 1.25
+const GAP_DEAD := 2.6     # dead air: the pirate set goes silent (someone at the door, a line it is not allowed to read)
 
 ## Who has a face on screen, and how each programme looks.
 const FACE := {"ROE": "roe", "QUILL": "quill", "DACE": "dace", "BRANN": "brann", "CANTOR": "cantor"}
@@ -241,7 +242,10 @@ static func reel_of(ep_id: String, kinds: Array) -> Array:
 			l.seg = s.kind; l.head = s.get("headline", ""); l.ticker = s.get("ticker", []); l.src = s.get("src", ""); l.map = s.get("map", "")
 			l.title = e.get("title", ""); l.place = e.get("place", ""); l.ep = ep_id
 			if s.kind == "news":
-				l.look = "overheard" if camp3 else ("meridian" if l.who in ["ROE", "MARR"] else ("wire" if l.who == "QUILL" else "overheard"))
+				# Campaign II's street voices call in to the Wire, and are shown in its look
+				l.look = "overheard" if camp3 else ("meridian" if l.who in ["ROE", "MARR"] else ("wire" if l.who == "QUILL" or ep_id.begins_with("II-") else "overheard"))
+				# when the Wire cuts into Meridian, its own banner replaces Meridian's headline
+				if l.look == "wire" and s.has("wire"): l.head = s.wire
 			else:
 				l.look = {"DACE": "dace", "BRANN": "brann", "CANTOR": "cantor"}.get(l.who, "dace" if ep_id.begins_with("I-") else ("brann" if ep_id.begins_with("II-") else "cantor"))
 			# the news ends, plainly, before the briefing begins: a card between them (Guillaume 2026-11-30: the
@@ -279,6 +283,11 @@ static func _format(out: Array, l: Dictionary, s: Dictionary, e: Dictionary) -> 
 		if s.kind == "news": pre.ident = true
 		else: pre.estab = true
 		out.append(pre); prev = pre
+	elif s.kind == "news" and prev.get("look", "") != l.look and l.look == "wire" and prev.get("look", "") == "meridian":
+		# the Valley Wire cuts into Meridian's signal: its own ident, mid-programme
+		var cut := l.duplicate(); cut.who = ""; cut.say = ""; cut.key = ""; cut.first = false; cut.ident = true
+		cut.edition = "CUTTING IN"; cut.clock = ""; cut.beat_i = int(prev.get("beat_i", 0)) + 1
+		out.append(cut); prev = cut
 	var seen := {}
 	for q in out:
 		if q.get("seg", "") == l.seg and q.get("fmt", false) and q.get("who", "") != "": seen[q.who] = true
@@ -390,6 +399,7 @@ func _gap_after(j: int) -> float:
 	var l: Dictionary = lines[j]
 	if not l.get("fmt", false): return GAP
 	if l.get("ident", false) or l.get("estab", false) or l.has("goals"): return 0.0
+	if l.get("dead", false): return GAP_DEAD
 	if l.get("hold", false): return GAP_HOLD
 	if j + 1 >= lines.size() or lines[j + 1].get("card", false): return GAP_BEAT
 	return GAP_BEAT if int(lines[j + 1].get("beat_i", 0)) != int(l.get("beat_i", 0)) else GAP_IN
@@ -574,8 +584,14 @@ func _process(dt: float) -> void:
 		if black >= 1.0: _finish(); return
 	else:
 		black = maxf(0.0, black - dt / FADE)
+		var lt0 := lt
 		lt += dt
 		beat_t += dt
+		# the Wire's dead air: a knock at Quill's door, half a second into the silence
+		var dl: Dictionary = lines[li] if li >= 0 and li < lines.size() else {}
+		if dl.get("dead", false) and look == "wire" and lt0 < line_len + 0.5 and lt >= line_len + 0.5 and not (main and main.A.muted):
+			var kn := _stream("wire_knock")
+			if kn: cue.stream = kn; cue.play()
 		if lt >= line_len + gap: _next()
 	# mouth: the line's track at the voice's position (or the clock when muted)
 	var pos := voice.get_playback_position() if voice.playing else lt
@@ -778,6 +794,7 @@ static func _role(w: String) -> String:
 func _draw_ident(s: Vector2, ln: Dictionary) -> void:
 	var L := _L()
 	var k := clampf(lt / IDENT, 0.0, 1.0)
+	if look == "wire": _draw_wire_ident(s, ln, L, k); return
 	var n := 24
 	for i in n:
 		over.draw_rect(Rect2(0, s.y * i / n, s.x, s.y / n + 1), L.bg[0].lerp(L.bg[1], float(i) / n))
@@ -808,12 +825,53 @@ func _draw_ident(s: Vector2, ln: Dictionary) -> void:
 	var fl := smoothstep(0.9, 1.0, k)
 	if fl > 0.0: over.draw_rect(Rect2(Vector2.ZERO, s), Color(1, 1, 1, fl * 0.6))
 
+## The Valley Wire's ident: no studio budget. Static rolls, a hand-painted mast throws its rings out, the name is
+## stencilled on crooked, and the frame shakes as if someone holds the camera.
+func _draw_wire_ident(s: Vector2, ln: Dictionary, L: Dictionary, k: float) -> void:
+	var n := 18
+	for i in n:
+		over.draw_rect(Rect2(0, s.y * i / n, s.x, s.y / n + 1), L.bg[0].lerp(L.bg[1], float(i) / n))
+	var shake := Vector2(sin(t_all * 23.0) * 2.5, cos(t_all * 17.0) * 2.0) * (1.0 - smoothstep(0.6, 1.0, k))
+	# static before the signal locks, rolling bars after
+	var st := 1.0 - smoothstep(0.05, 0.3, k)
+	for i in 70:
+		var y := fmod(sin(i * 12.9898 + floor(t_all * 24.0) * 78.233) * 43758.5453, 1.0)
+		y = absf(y) * s.y
+		over.draw_rect(Rect2(0, y, s.x, 1.0 + 2.0 * absf(sin(i * 3.1))), Color(L.ink, 0.05 + 0.35 * st))
+	var roll := fmod(t_all * 0.35, 1.0) * s.y
+	over.draw_rect(Rect2(0, roll, s.x, s.y * 0.06), Color(L.ink, 0.04))
+	# the mast: a lattice tower, its rings going out in the accent
+	var g := smoothstep(0.15, 0.4, k)
+	var base := Vector2(s.x * 0.5, s.y * 0.6) + shake; var top := base + Vector2(0, -s.y * 0.38 * g)
+	var w := s.y * 0.06
+	over.draw_line(base + Vector2(-w, 0), top, L.acc, 3.0); over.draw_line(base + Vector2(w, 0), top, L.acc, 3.0)
+	for j in 5:
+		var f := (j + 1) / 6.0
+		var p1 := (base + Vector2(-w, 0)).lerp(top, f); var p2 := (base + Vector2(w, 0)).lerp(top, f)
+		over.draw_line(p1, p2, Color(L.acc, 0.8), 1.5)
+		if j < 4: over.draw_line(p1, (base + Vector2(w, 0)).lerp(top, (j + 2) / 6.0), Color(L.acc, 0.5), 1.0)
+	for r in 3:
+		var ph := fmod(t_all * 0.8 + r / 3.0, 1.0)
+		over.draw_arc(top, s.y * (0.04 + ph * 0.22), -PI * 0.85, -PI * 0.15, 24, Color(L.acc, g * (1.0 - ph) * 0.9), 2.0)
+	over.draw_circle(top, 4.0 * g, L.ink)
+	# the name, stencilled at a slight tilt
+	var a1 := smoothstep(0.3, 0.5, k)
+	over.draw_set_transform(Vector2(s.x * 0.5, s.y * 0.71) + shake, -0.03, Vector2.ONE)
+	_txt(over, U.f_title, "VALLEY WIRE", Vector2(-s.x * 0.5, -s.y * 0.04), s.x, s.y * 0.12, Color(L.ink, a1))
+	over.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	_txt(over, U.f_wide, "F R E E   R A D I O   O F   T H E   S A B L E", Vector2(0, s.y * 0.8) + shake, s.x, s.y * 0.035, Color(L.acc, a1))
+	var a2 := smoothstep(0.5, 0.65, k) * (1.0 - smoothstep(0.92, 1.0, k))
+	var ed := " · ".join([ln.get("edition", ""), ln.get("clock", "")].filter(func(x): return x != ""))
+	_txt(over, U.f_wide, ed, Vector2(0, s.y * 0.89), s.x, s.y * 0.032, Color(L.ink, a2 * 0.85))
+	# a hard cut into the set, no flash
+	if k > 0.96: over.draw_rect(Rect2(Vector2.ZERO, s), Color(0, 0, 0, (k - 0.96) * 25.0))
+
 ## A reporter heard by radio over the battlefield footage: a box with their call, a live level meter and "BY RADIO".
 func _draw_radio(s: Vector2, L: Dictionary, ln: Dictionary) -> void:
 	var r := Rect2(s.x * 0.69, s.y * 0.18, s.x * 0.27, s.y * 0.24)
 	over.draw_rect(r, Color(L.bar, 0.88)); over.draw_rect(r, Color(L.acc, 0.9), false, 2.0)
 	over.draw_rect(Rect2(r.position, Vector2(r.size.x, s.y * 0.045)), Color("b41e24") if look == "meridian" else L.acc.darkened(0.3))
-	_txt(over, U.f_wide, "BY RADIO", r.position + Vector2(0, s.y * 0.034), r.size.x, s.y * 0.026, Color.WHITE)
+	_txt(over, U.f_wide, "ON THE LINE" if look == "wire" else "BY RADIO", r.position + Vector2(0, s.y * 0.034), r.size.x, s.y * 0.026, Color.WHITE)
 	_txt(over, U.f_title, speaker(ln.who).to_upper(), r.position + Vector2(0, r.size.y * 0.5), r.size.x, s.y * 0.045, L.ink)
 	# a level meter of the voice
 	var bars := 18; var bw := r.size.x * 0.8 / bars
