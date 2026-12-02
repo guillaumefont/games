@@ -55,8 +55,10 @@ The full-game plan (Claude Doc): https://claude.ai/artifact/5FQoqmDzx2NUVddVyQR8
 - `scripts/sim.gd` holds every rule and must stay deterministic: advance only with `step()` (fixed `DT`,
   120 Hz), and take every random choice that changes the game from `sim.rng`. Looks-only randomness
   (particles, stars, shake) uses `main._vis`. Never read the frame time or `randf()` in the sim.
-- Leaving the screen kills, so the play area (`sim.W`, `sim.H`, the viewport in world units) is part of the
-  rules. Replays and the future daily run must fix it.
+- Leaving the play area kills, so it is part of the rules: every device plays the same fixed
+  `Sim.PLAY_W` x `Sim.PLAY_H` (400 x 700), never the screen size. The view scales it to fit (`main.view_scale`,
+  `main.play_scale()`) and `main._draw_frame` veils whatever the screen shows beyond it (bands above and below on
+  tall phones, at the sides on tablets). World drawing must go through `view_scale` (see `glow.gd`).
 - Moons are numbered by `sim.moons_made`, a running counter. (The web game numbers them by the list length,
   which repeats once far moons are culled, so its difficulty stops ramping after ~12 moons; `sim_test.gd`
   guards against that in the port.)
@@ -77,6 +79,11 @@ The full-game plan (Claude Doc): https://claude.ai/artifact/5FQoqmDzx2NUVddVyQR8
   sparks and skipped moons raise `combo`, a shallow catch resets it; `mult = 1 + combo / 2`, up to 5. Catching a
   moon past the next one is a leap (`LEAP_POINTS` 3/9/18 by moons skipped, times `mult`); skipped moons count as
   passed. A graze (within `INNER_GAP` of a surface, not caught) is +1 once per moon per flight.
+- Combo milestones (Guillaume, 2026-12-02: "reward long combos"; the multiplier tops out at combo 8): each time the
+  combo climbs past `Sim.MILESTONES` (15, 25, 40, then every `MILESTONE_EVERY` 20) it pays `MILESTONE_POINTS` (20/40/80,
+  not multiplied) and a gold flourish (`milestone` event). 15, 25 and 40 also pay `MILESTONE_SPARKS` (1) bonus spark
+  once per run each (`sim.milestone_sparks`, banked by `main._bank_sparks()`). At ×5 the HUD's combo line names the
+  next milestone. Voyage points marks were re-suggested by `tools/par_times.gd` after this; rerun it if these change.
 - Kinds of moon (`Planet.kind`): `twin` (a linked pair with the same `k`, sharing a figure-eight ring; catching
   either counts both), `retro` (the orbit reverses: `vt` starts negative and eases through zero), `pulsar` (the ring
   only catches while `lit(t)`). `sim.recipe.mix` weights them; an empty recipe is the endless mode and rolls nothing,

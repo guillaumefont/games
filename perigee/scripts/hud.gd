@@ -377,9 +377,12 @@ func set_best(v: int) -> void:
 	best_label.add_theme_color_override("font_color", MUTED)
 
 
-## During a run the line under the score shows the combo, teal once it multiplies.
+## During a run the line under the score shows the combo, teal once it multiplies. At the top
+## multiplier it also names the next combo milestone, the only thing a longer streak still earns.
 func set_combo(combo: int, mult: int) -> void:
 	best_label.text = ("×%d · combo %d" % [mult, combo]) if mult > 1 else "combo %d" % combo
+	if mult >= Sim.MAX_MULT:
+		best_label.text += " · next %d" % Sim.next_milestone(combo)
 	best_label.add_theme_color_override("font_color", TEAL if mult > 1 else MUTED)
 
 

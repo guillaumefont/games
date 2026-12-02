@@ -307,6 +307,44 @@ func _initialize() -> void:
 		sp.step()
 	check(spark.got and sp.combo == 2 and sp.score == 2, "a spark raises the combo and scores the multiplier (score %d)" % sp.score)
 
+	# --- combo milestones: long streaks keep paying after the multiplier tops out ---
+	check(Sim.milestones_between(0, 14).is_empty() and Sim.milestones_between(14, 15) == [15]
+		and Sim.milestones_between(10, 59) == [15, 25, 40] and Sim.milestones_between(40, 100) == [60, 80, 100]
+		and Sim.milestones_between(60, 79).is_empty(), "milestones at 15, 25, 40, then every 20")
+	check(Sim.next_milestone(8) == 15 and Sim.next_milestone(15) == 25 and Sim.next_milestone(41) == 60,
+		"the next milestone is the first one above the combo")
+	var ms := Sim.new(25, 400, 700)
+	ms.press()
+	ms.release()
+	ms.combo = 14
+	ms.best_combo = 14
+	ms._set_mult()
+	ms.events.clear()
+	ms._add_combo(1)
+	var mev: Dictionary = ms.events[0] if not ms.events.is_empty() else {}
+	check(mev.get("type", "") == "milestone" and mev.combo == 15 and mev.points == Sim.MILESTONE_POINTS[0]
+		and mev.sparks == Sim.MILESTONE_SPARKS and ms.score == Sim.MILESTONE_POINTS[0] and ms.milestone_sparks == 1,
+		"reaching combo 15 pays its points and a spark (%s)" % [mev])
+	ms.events.clear()
+	ms._add_combo(11) # a long leap passes 25 on the way to 26
+	check(ms.events.size() == 1 and ms.events[0].combo == 25 and ms.milestone_sparks == 2, "a leap that passes a milestone pays it")
+	ms.combo = 0 # a shallow catch breaks the streak
+	ms._set_mult()
+	ms.events.clear()
+	ms.score = 0
+	ms._add_combo(15)
+	check(ms.events.size() == 1 and ms.events[0].sparks == 0 and ms.score == Sim.MILESTONE_POINTS[0] and ms.milestone_sparks == 2,
+		"a second streak to 15 scores again but pays no second spark in the run")
+	ms.events.clear()
+	ms._add_combo(50) # to 65: 25, 40 and 60
+	var combos := []
+	for e in ms.events:
+		combos.append(e.combo)
+	check(combos == [25, 40, 60] and ms.milestone_sparks == 3 and ms.events[2].sparks == 0
+		and ms.events[2].points == Sim.MILESTONE_POINTS[-1], "40 pays its spark, 60 pays points only (%s)" % [combos])
+	ms.new_run(26)
+	check(ms.milestone_sparks == 0, "a new run starts with no milestone sparks")
+
 	# --- new kinds of moon (the lab) ---
 	var plain := Sim.new(31, 400, 700)
 	var plain_kinds := {}
