@@ -28,6 +28,10 @@ const TUTORIAL_SEED := 4242
 const TUTORIAL_RECIPE := {"moons": 6, "rescue": true}
 const MODE_NAMES := {"twin": "Lab · Twin moons", "retro": "Lab · Retrograde", "pulsar": "Lab · Pulsars"}
 var sector: Dictionary = {} ## the Voyage sector being played
+var daily_day := "" ## Daily: the UTC day whose run is being played ("YYYY-MM-DD")
+var daily_scored := false ## Daily: this run is the day's scored one (else practice)
+## The clock the Daily reads (Unix seconds, UTC). Tests swap it to play any day.
+var clock := func() -> int: return int(Time.get_unix_time_from_system())
 var run_rewards: Array[Dictionary] = [] ## Medals rewards paid out at the end of the last run
 var run_ranks := {} ## Leaderboards: {board: rank} the last Drift run made (0 = not on it)
 var clear_shown := false
@@ -91,6 +95,9 @@ func _ready() -> void:
 	hud.menu_requested.connect(go_to_menu)
 	hud.boards_opened.connect(open_boards)
 	hud.boards_closed.connect(close_boards)
+	hud.daily_opened.connect(open_daily)
+	hud.daily_play.connect(start_daily)
+	hud.daily_closed.connect(close_daily)
 	_apply_volumes()
 	if not save.data.tutorial_done:
 		hud.set_start_text("Tap to learn to fly")
@@ -121,6 +128,7 @@ func _ready() -> void:
 	sim = Sim.new(_new_seed())
 	sim.next_seed = _new_seed()
 	_update_frame_cap()
+	_refresh_daily_button()
 	_check_update()
 
 
@@ -208,6 +216,7 @@ func start_mode(m: String) -> void:
 		return
 	mode = m
 	sector = {}
+	daily_scored = false
 	hud.set_timer(0.0, 0.0)
 	sim.recipe = {} if m == "endless" else {"mix": {"moon": 1.0, m: 2.0}}
 	sim.new_run(_new_seed())
@@ -256,9 +265,9 @@ func equip(id: String) -> void:
 
 ## Adds a run's sparks, and the bonus sparks of any medal rewards it won (call it after the run's
 ## records are saved), to the all-time count (the unlock track), and says what that unlocked.
-func _bank_sparks() -> void:
+func _bank_sparks(extra := 0) -> void:
 	var before := int(save.data.sparks)
-	var bonus := 0
+	var bonus := extra
 	var got: Array[Dictionary] = []
 	run_rewards = Medals.unclaimed(save.data.voyage, int(save.data.best), save.data.rewards)
 	for r in run_rewards:
@@ -329,6 +338,94 @@ func _apply_volumes() -> void:
 		AudioServer.set_bus_mute(i, v <= 0.0)
 
 
+## Today's UTC day for the Daily.
+func today() -> String:
+	return Daily.day_of(clock.call())
+
+
+## The Daily card: today's run, its result, the streak and the last week.
+func open_daily() -> void:
+	var day := today()
+	var days: Dictionary = save.data.daily
+	var e: Variant = days.get(day)
+	var result := "Not played yet"
+	if e is Dictionary:
+		if bool(e.get("done", false)):
+			result = "Today: %d points · %d %s" % [int(e.score), int(e.moons), "moon" if int(e.moons) == 1 else "moons"]
+		else:
+			result = "Today's run was left unfinished"
+		if int(e.get("practice", 0)) > 0:
+			result += "\nBest practice %d" % int(e.practice)
+	var st := Daily.streak(days, day)
+	var best := maxi(int(save.data.daily_best_streak), st)
+	hud.show_daily({
+		"title": Daily.label(day),
+		"featured": "Today: plain moons and %s" % Daily.KIND_NAMES[Daily.featured(day)].to_lower(),
+		"result": result,
+		"streak": ("%d %s in a row · best %d" % [st, "day" if st == 1 else "days", best]) if st > 0 else
+			("No streak yet · best %d" % best if best > 0 else "Play every day to build a streak"),
+		"next": "Next daily in " + Daily.countdown_text(Daily.seconds_left(clock.call())),
+		"recent": Daily.recent(days, day),
+		"played": Daily.played(days, day),
+	})
+
+
+func close_daily() -> void:
+	hud.hide_daily()
+	if sim.state == "over" and over_shown:
+		hud.over_card.visible = true
+	elif sim.state == "start":
+		hud.show_start(true)
+
+
+## Starts today's Daily: the scored run if it hasn't been played, else practice on the same layout.
+func start_daily() -> void:
+	if paused:
+		return
+	mode = "daily"
+	sector = {}
+	daily_day = today()
+	hud.hide_daily()
+	hud.set_timer(0.0, 0.0)
+	sim.recipe = Daily.recipe_of(daily_day)
+	sim.new_run(Daily.seed_of(daily_day))
+	sim.swallow = button_down
+	sim.events.append({"type": "start"})
+
+
+## Every Daily run (from the card or a tap after game over) starts here: the first of the day is
+## scored and marked as used at once; the rest are practice.
+func _begin_daily_run() -> void:
+	daily_scored = not Daily.played(save.data.daily, daily_day)
+	if daily_scored:
+		Daily.begin(save.data.daily, daily_day)
+		save.save_file()
+	hud.set_mode(("Daily · " if daily_scored else "Daily practice · ") + Daily.label(daily_day))
+
+
+## The day's scored run ended (or was left): save its result. `bank` pays its sparks.
+func _finish_daily(bank: bool) -> void:
+	Daily.finish(save.data.daily, daily_day, Leaderboards.entry_of(sim))
+	save.data.daily_best_streak = maxi(int(save.data.daily_best_streak), Daily.streak(save.data.daily, daily_day))
+	if bank:
+		save.data.runs = int(save.data.runs) + 1
+		_bank_sparks(Daily.PLAY_SPARKS)
+	save.save_file()
+
+
+## The start card's Daily line: today's state at a glance.
+func _refresh_daily_button() -> void:
+	var day := today()
+	var e: Variant = save.data.daily.get(day)
+	var st := Daily.streak(save.data.daily, day)
+	var txt := "Daily · %s" % Daily.KIND_NAMES[Daily.featured(day)]
+	if e is Dictionary:
+		txt = "Daily done · %d" % int(e.get("score", 0))
+	if st > 1:
+		txt += " · %d-day streak" % st
+	hud.set_daily_button(txt, e is Dictionary)
+
+
 ## Opens the Voyage map, scrolled to `focus` (the furthest open level when empty).
 func open_voyage(focus := "") -> void:
 	hud.show_voyage(save.data.voyage, int(save.data.best), save.data.rewards, focus)
@@ -370,6 +467,9 @@ func _clear_action(action: String) -> void:
 ## Back to the start card (the main menu) from game over, pause, the Voyage map or a cleared
 ## sector. A run left from pause is dropped: it doesn't count for the best score or sparks.
 func go_to_menu() -> void:
+	if mode == "daily" and daily_scored and sim.state == "play":
+		_finish_daily(false) # a scored Daily left from pause keeps the score it had
+	daily_scored = false
 	if paused:
 		paused = false
 		resume_left = 0.0
@@ -395,6 +495,7 @@ func go_to_menu() -> void:
 	hud.set_over_unlock("")
 	hud.set_start_text("Tap to play Drift" if save.data.tutorial_done else "Tap to learn to fly")
 	hud.show_start(true)
+	_refresh_daily_button()
 	_update_frame_cap()
 	if new_build == 0:
 		_check_update() # the build line says if a newer build came out meanwhile
@@ -532,6 +633,7 @@ func _handle_events() -> void:
 				hud.hide_boards()
 				hud.hide_clear()
 				hud.hide_voyage()
+				hud.hide_daily()
 				over_shown = false
 				clear_shown = false
 				new_best = false
@@ -540,6 +642,9 @@ func _handle_events() -> void:
 				hud.set_over_unlock("")
 				# a Voyage retry replays the same layout
 				sim.next_seed = int(sector.seed) if mode == "voyage" else _new_seed()
+				if mode == "daily":
+					sim.next_seed = Daily.seed_of(daily_day) # a retry is practice on the same layout
+					_begin_daily_run()
 				_update_frame_cap()
 			"launch":
 				sfx.play("launch")
@@ -663,6 +768,15 @@ func _record_run() -> void:
 		save.save_file()
 		_update_frame_cap()
 		return
+	if mode == "daily":
+		new_best = false
+		if daily_scored:
+			_finish_daily(true)
+		else:
+			Daily.practice(save.data.daily, daily_day, sim.score)
+			save.save_file()
+		_update_frame_cap()
+		return
 	if mode != "endless":
 		new_best = false
 		_update_frame_cap()
@@ -686,7 +800,7 @@ func _update_hud() -> void:
 		hud.set_best(save.data.best)
 	if mode == "voyage" and not sector.is_empty():
 		hud.set_timer(sim.run_t, float(sector.par))
-	elif mode == "endless" and sim.rush_on:
+	elif mode in ["endless", "daily"] and sim.rush_on:
 		# Drift's lap clock: the next speed star
 		if sim.state == "play":
 			hud.set_timer(sim.lap_time(), Sim.LAP_PAR, "Lap %d" % (sim.laps + 1))
@@ -694,8 +808,21 @@ func _update_hud() -> void:
 			hud.set_timer(0.0, 0.0)
 	if sim.state == "over" and not over_shown and sim.t - sim.death_t >= Sim.RESTART_LOCK:
 		over_shown = true
-		hud.set_over_row(mode == "voyage")
-		if mode == "endless":
+		hud.set_over_row(mode)
+		if mode == "daily":
+			hud.set_over_medal(-1, "")
+			var rs := sim.rush_stars
+			var rtxt := ""
+			if daily_scored:
+				rtxt = "Daily counted · +%d sparks" % (sim.sparks_got + rs + Daily.PLAY_SPARKS)
+				if rs > 0:
+					rtxt = "%d speed %s · " % [rs, "star" if rs == 1 else "stars"] + rtxt
+			else:
+				rtxt = "Practice · doesn't count, no sparks"
+			var st := Daily.streak(save.data.daily, daily_day)
+			hud.set_over_rush(rs if daily_scored else 0, rtxt,
+				("%d-day streak" % st) if daily_scored and st > 1 else "")
+		elif mode == "endless":
 			var tier := Medals.drift_tier(sim.score)
 			var nxt := Medals.next_points_text(Medals.DRIFT_POINTS, tier)
 			var txt := ("%s medal" % Medals.TIER_NAMES[tier]) if tier > 0 else "No medal yet"
@@ -711,6 +838,9 @@ func _update_hud() -> void:
 			hud.set_over_medal(-1, "")
 			hud.set_over_rush(-1, "", "")
 		var line := ("Moon %d of %d" % [mini(sim.hops, sector.moons), sector.moons]) if mode == "voyage" else ""
+		if mode == "daily":
+			line = ("Daily · " + Daily.label(daily_day)) if daily_scored else \
+				"Your daily: %d" % int(save.data.daily.get(daily_day, {}).get("score", 0))
 		hud.show_over(sim.score, sim.death_why, save.data.best, new_best, _run_stats(), line)
 	if mode == "tutorial" and sim.state == "clear" and not clear_shown and sim.t - sim.death_t >= 0.6:
 		clear_shown = true
@@ -893,6 +1023,7 @@ func _draw() -> void:
 		pos[pl] = Vector2(Sim.planet_x(pl, t), pl.y)
 
 	_palette = Unlocks.palette(save.data.equipped.palette)
+	sky.set_theme(save.data.equipped.get("sky", "sky_deep"))
 	var calm := bool(save.get_setting("reduced_motion"))
 	var contrast := bool(save.get_setting("high_contrast"))
 	# capture rings
