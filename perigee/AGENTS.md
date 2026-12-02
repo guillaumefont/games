@@ -143,6 +143,17 @@ The full-game plan (Claude Doc): https://claude.ai/artifact/5FQoqmDzx2NUVddVyQR8
   badged with its speed stars, perigees and leaps. Only Drift runs are entered (not lab, Voyage or the tutorial).
   They are local for now; online boards should subclass `Leaderboards` (override `submit()`/`top()`) so the HUD and
   main.gd don't change. Purchases must never touch an entry, a speed star or a lap par.
+- Tuning from playtests (Guillaume, 2026-12-02: replace the guessed pars and medal marks with real play). Every
+  launch and every run that ends (game over, clear, or left from pause) is noted in a play diary,
+  `scripts/playtest_log.gd` (`main.playtest`, `user://save.playtest.json`, next to the save but not in it): mode, sector,
+  outcome, time, score, moons, perigees, leaps, best combo, sparks, Drift lap times, aim guide, `sim.W`/`sim.H`, seed.
+  It never leaves the device by itself: Settings' "Copy play data" puts it on the clipboard for the tester to send.
+  `python3 perigee/tools/playtest_report.py files...` reads those copies and suggests Voyage pars, speed medal factors,
+  each sector's points marks, `Sim.LAP_PAR` and `Medals.DRIFT_POINTS` as percentiles of real runs (`TARGETS` at the
+  top of the script), and says which testers came back on another day. Runs from different play area sizes don't
+  mix (a taller area is easier). After applying new pars or marks, `voyage_test.gd` still needs the bot to win speed
+  gold and points silver everywhere: if a real-play mark is below the bot, keep the bot's number. Keep the diary
+  free of names or contact details, and update `web/privacy.html` if it records anything new.
 - Audio is original and generated: `tools/audio/compose.py` (numpy + ffmpeg) writes the music track and every
   sound effect to `audio/` as Ogg. Edit the script and rerun it rather than editing the files; keep the effects in
   D major pentatonic so they sit on the music. The music loops through `loop=true` in its `.import` file (a looping
@@ -209,8 +220,8 @@ The full-game plan (Claude Doc): https://claude.ai/artifact/5FQoqmDzx2NUVddVyQR8
   (scene: input, HUD, save, pause/resume, settings) and `tests/voyage_test.gd` (sectors, stars, unlocks, Voyage
   screens) `tests/onboarding_test.gd` (tutorial, settings), `tests/unlocks_test.gd` (unlock track, hangar) and
   `tests/update_test.gd` (self-update: pack download and checks, APK offer, Play build) and `tests/boards_test.gd`
-  (Drift boards, speed stars on the game over card) and `tests/fx_test.gd` (light and feel) and `tests/daily_test.gd` (the Daily) and `tests/moons_test.gd` (moons' looks) run in `perigee-test.yml` (check "Perigee headless test").
-  Each prints `SIM TEST DONE` / `GAME TEST DONE` / `VOYAGE TEST DONE` / `ONBOARDING TEST DONE` / `UNLOCKS TEST DONE` / `BOARDS TEST DONE` / `FX TEST DONE` / `DAILY TEST DONE` / `MOONS TEST DONE` last; CI greps for it. A new test file gets a step there.
+  (Drift boards, speed stars on the game over card) and `tests/fx_test.gd` (light and feel) and `tests/daily_test.gd` (the Daily) and `tests/playtest_test.gd` (play diary) and `tests/moons_test.gd` (moons' looks) run in `perigee-test.yml` (check "Perigee headless test").
+  Each prints `SIM TEST DONE` / `GAME TEST DONE` / `VOYAGE TEST DONE` / `ONBOARDING TEST DONE` / `UNLOCKS TEST DONE` / `BOARDS TEST DONE` / `FX TEST DONE` / `DAILY TEST DONE` / `PLAYTEST TEST DONE` / `MOONS TEST DONE` last; `tools/playtest_report.py --selftest` prints `PLAYTEST REPORT DONE`; CI greps for it. A new test file gets a step there.
 - `tests/prototype_play_test.cjs` tests the web game in Chromium; CI greps for its last line, `PLAY TEST DONE`.
 - Every change comes with a test of what it should do; a bug fix gets a regression test.
 - Screenshots of the Godot game for reviews: `tools/screenshots.gd` (see README).

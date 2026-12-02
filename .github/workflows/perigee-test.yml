@@ -73,6 +73,14 @@ jobs:
           set -o pipefail
           $RUNNER_TEMP/godot --headless --path . --script tests/fx_test.gd 2>&1 | tee "$RUNNER_TEMP/fx.log"
           grep -q "^FX TEST DONE" "$RUNNER_TEMP/fx.log"
+      - name: Playtest diary test (play data noted per run, Copy play data, the tuning report)
+        working-directory: perigee
+        run: |
+          set -o pipefail
+          $RUNNER_TEMP/godot --headless --path . --script tests/playtest_test.gd 2>&1 | tee "$RUNNER_TEMP/playtest.log"
+          grep -q "^PLAYTEST TEST DONE" "$RUNNER_TEMP/playtest.log"
+          python3 tools/playtest_report.py --selftest | tee "$RUNNER_TEMP/report.log"
+          grep -q "^PLAYTEST REPORT DONE" "$RUNNER_TEMP/report.log"
       - name: Daily test (seed and recipe from the date, one scored run a day, practice, streak)
         working-directory: perigee
         run: |
