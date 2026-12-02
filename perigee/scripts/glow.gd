@@ -49,12 +49,14 @@ func _draw() -> void:
 	var a: float = main._alpha
 	var p := sim.player
 	var calm: bool = main.save.get_setting("reduced_motion")
-	draw_set_transform(main.world_offset())
+	var vs: float = main.view_scale
+	draw_set_transform(main.world_offset(), 0.0, Vector2(vs, vs))
+	var reach := size.y / vs # how far from the camera to draw, in world units
 
 	# moons: a wide soft bloom in their colour, brighter on the moon being orbited
 	for pl in sim.planets:
 		var c := Vector2(Sim.planet_x(pl, t), pl.y)
-		if c.y < cam.y - size.y or c.y > cam.y + size.y:
+		if c.y < cam.y - reach or c.y > cam.y + reach:
 			continue
 		var fade := 0.25 if pl.skipped else (0.45 if pl.visited and pl != p.planet else 1.0)
 		var col: Color = main._palette[pl.col]
