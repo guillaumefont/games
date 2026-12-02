@@ -20,6 +20,10 @@ var sfx: Sfx
 var music: Music
 ## Where the save lives; tests point it elsewhere before the node enters the tree.
 var save_path := "user://save.json"
+## The play diary for tuning (PlaytestLog), next to the save (user://save.playtest.json)
+var playtest: PlaytestLog
+var lap_times: Array = [] ## this run's finished Drift laps, in seconds
+var run_logged := false ## this run is already in the play diary
 var vis_seed := -1 ## >= 0 fixes the looks RNG, and with it the worlds' seeds (tests only)
 
 ## "endless", or a kind of moon for a lab run (tries one new kind; never counts for the best score)
@@ -68,6 +72,10 @@ func _ready() -> void:
 	RenderingServer.set_default_clear_color(SPACE)
 	save = SaveData.new(save_path)
 	save.load_file()
+	playtest = PlaytestLog.new(save_path.get_basename() + ".playtest.json")
+	playtest.load_file()
+	playtest.add_session(running_build())
+	playtest.save_file()
 	sfx = Sfx.new()
 	add_child(sfx)
 	sfx.enabled = bool(save.get_setting("sound"))
@@ -95,6 +103,7 @@ func _ready() -> void:
 	hud.menu_requested.connect(go_to_menu)
 	hud.boards_opened.connect(open_boards)
 	hud.boards_closed.connect(close_boards)
+	hud.play_data_copied.connect(copy_play_data)
 	hud.daily_opened.connect(open_daily)
 	hud.daily_play.connect(start_daily)
 	hud.daily_closed.connect(close_daily)
@@ -165,6 +174,29 @@ func refresh_game() -> void:
 	hud.set_build_state("restarting")
 	await get_tree().create_timer(0.15).timeout # let the line show before the app goes away
 	restart_fn.call()
+
+
+## The running build's number (0 in the editor and tests).
+static func running_build() -> int:
+	return build_number(str(ProjectSettings.get_setting("application/config/version", "")))
+
+
+## Adds the run just ended to the play diary (once per run). `outcome`: "over", "clear" or "quit".
+func _log_run(outcome: String) -> void:
+	if run_logged or playtest == null:
+		return
+	run_logged = true
+	playtest.add_run(sim, mode, str(sector.get("id", "")), outcome, lap_times, bool(save.get_setting("aim_guide")))
+	playtest.save_file()
+
+
+## Settings' "Copy play data": puts the play diary on the clipboard for the player to send to
+## whoever is tuning the game (nothing is sent by the game itself).
+func copy_play_data() -> void:
+	DisplayServer.clipboard_set(playtest.export_text(running_build()))
+	var n := playtest.run_count()
+	hud.set_play_data_note("Copied %d %s · paste them into a message to send" % [n, "run" if n == 1 else "runs"])
+	sfx.play("toggle")
 
 
 ## The build number from the running version ("b1050 pr12 abc1234" -> 1050), or 0.
@@ -467,6 +499,8 @@ func _clear_action(action: String) -> void:
 ## Back to the start card (the main menu) from game over, pause, the Voyage map or a cleared
 ## sector. A run left from pause is dropped: it doesn't count for the best score or sparks.
 func go_to_menu() -> void:
+	if sim.state == "play":
+		_log_run("quit")
 	if mode == "daily" and daily_scored and sim.state == "play":
 		_finish_daily(false) # a scored Daily left from pause keeps the score it had
 	daily_scored = false
@@ -638,6 +672,8 @@ func _handle_events() -> void:
 				clear_shown = false
 				new_best = false
 				run_ranks = {}
+				lap_times.clear()
+				run_logged = false
 				hud.set_score(0)
 				hud.set_over_unlock("")
 				# a Voyage retry replays the same layout
@@ -682,6 +718,7 @@ func _handle_events() -> void:
 				_burst(e.x, e.y, _palette[e.col], 10, 55.0)
 				_vibrate(12)
 			"lap":
+				lap_times.append(e.time)
 				if e.star:
 					_popup(e.x, e.y - 64.0, "Speed star  %.1f s  +%d" % [e.time, e.points], SAND, 1.3)
 					_burst(e.x, e.y, SAND, 28, 150.0)
@@ -726,6 +763,7 @@ func _handle_events() -> void:
 				if mode == "tutorial":
 					save.data.tutorial_done = true
 					save.save_file()
+					_log_run("clear")
 					hud.set_start_text("Tap to play Drift")
 				else:
 					_record_clear()
@@ -748,6 +786,7 @@ func _handle_events() -> void:
 
 
 func _record_clear() -> void:
+	_log_run("clear")
 	var st := Voyage.stars(sector, sim)
 	var got := st.count(true)
 	var rec: Dictionary = save.data.voyage.get(sector.id, {})
@@ -761,6 +800,7 @@ func _record_clear() -> void:
 
 
 func _record_run() -> void:
+	_log_run("over")
 	if mode == "voyage":
 		new_best = false
 		save.data.runs = int(save.data.runs) + 1
