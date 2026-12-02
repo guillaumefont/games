@@ -99,6 +99,7 @@ godot --headless --path . --script tests/ghost_bridge_test.gd # ghosts stay on t
 godot --headless --path . --script tests/road_trip_colour_test.gd # Road Trip pages in their world's colour, stop names fit
 godot --headless --path . --script tests/self_update_test.gd  # test APKs update themselves safely
 godot --headless --path . --script tests/premium_test.gd   # premium look: palette, gradient props, triangle budget
+godot --headless --path . --script tests/release_grade_test.gd # release grade follows the fastest line, wind/widening, word over the car
 ```
 
 After changing a track layout, rerun `tools/gen_obstacles.gd` (posts placed off the AI's racing line,

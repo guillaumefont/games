@@ -165,6 +165,19 @@ func _ready() -> void:
 	streak.modulate.a = 0.0
 	root.add_child(streak)
 
+	grade = Label.new()
+	grade.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	grade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	grade.add_theme_font_override("font", f_display)
+	grade.add_theme_font_size_override("font_size", 24)
+	grade.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.5))
+	grade.add_theme_constant_override("shadow_offset_y", 3)
+	grade.add_theme_color_override("font_outline_color", Color(0.04, 0.07, 0.08, 0.85))
+	grade.add_theme_constant_override("outline_size", 7)   # readable on snow and sand
+	grade.text = "PERFECT GOOD"   # drawn see-through from the start: its glyphs are ready before the first release
+	grade.modulate.a = 0.0
+	root.add_child(grade)
+
 	lap_note = RichTextLabel.new()
 	lap_note.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	lap_note.bbcode_enabled = true
@@ -1184,6 +1197,45 @@ func hide_streak() -> void:
 	if _streak_tw:
 		_streak_tw.kill()
 	streak.modulate.a = 0.0
+
+# Release grade (Race.release_grade): "GOOD" or "PERFECT" over the car as it lets go of the
+# tether. It pops, rises a little and fades. cam/car: the 3D camera and the car's node,
+# re-projected every frame so the word rides along with the car.
+const GRADE_WORDS := { "good": "GOOD", "perfect": "PERFECT" }
+const GRADE_TIME := 0.9
+var grade: Label
+var _grade_tw: Tween
+func show_grade(g: String, cam: Camera3D, car: Node3D) -> void:
+	if not GRADE_WORDS.has(g):
+		return
+	grade.text = GRADE_WORDS[g]
+	var perfect := g == "perfect"
+	grade.add_theme_color_override("font_color", C_COIN if perfect else C_FG)
+	grade.add_theme_font_size_override("font_size", 30 if perfect else 22)
+	grade.size = Vector2.ZERO
+	grade.reset_size()
+	grade.pivot_offset = grade.size * 0.5
+	if _grade_tw:
+		_grade_tw.kill()
+	_grade_tw = create_tween()
+	_grade_tw.tween_method(func(t: float):
+		if not is_instance_valid(cam) or not is_instance_valid(car):
+			grade.modulate.a = 0.0
+			return
+		var at := car.global_position + Vector3(0, 0.4, 0)
+		if cam.is_position_behind(at):
+			grade.modulate.a = 0.0
+			return
+		var p := cam.unproject_position(at)
+		grade.position = p - grade.size * 0.5 - Vector2(0, 34.0 + 26.0 * t)
+		grade.scale = Vector2.ONE * (1.0 + 0.35 * maxf(0.0, 1.0 - t * 6.0))   # a quick pop
+		grade.modulate.a = clampf(t * 10.0, 0.0, 1.0) * clampf((1.0 - t) * 3.0, 0.0, 1.0),
+		0.0, 1.0, GRADE_TIME)
+
+func hide_grade() -> void:
+	if _grade_tw:
+		_grade_tw.kill()
+	grade.modulate.a = 0.0
 
 # The lap time (and its gap to the record) at the end of each lap: a small line under the
 # centre timer, out of the way of the track, that fades after a moment.
