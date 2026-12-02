@@ -89,7 +89,7 @@ static func person_rigged(who: String) -> Dictionary:
 	var waist: Vector3 = sk.get_bone_global_rest(sk.find_bone("spine03")).origin
 	inst.scale = Vector3.ONE * 1.3; inst.position = -waist * 1.3 + Vector3(0, 0.0, -0.06)
 	var shapes := {}
-	for nm in ["open", "wide", "round", "blink"]: shapes[nm] = mi.find_blend_shape_by_name(nm)
+	for nm in ["open", "wide", "round", "blink", "brow_up", "frown", "smile"]: shapes[nm] = mi.find_blend_shape_by_name(nm)
 	var bones := {}
 	for nm in ["head", "neck02", "spine05", "eye.L", "eye.R", "upperarm01.L", "upperarm01.R", "lowerarm01.L", "lowerarm01.R"]:
 		bones[nm] = sk.find_bone(nm)
@@ -104,18 +104,35 @@ static func animate_rigged(p: Dictionary, open: float, blink: float, t: float, t
 	mi.set_blend_shape_value(S.wide, o * (0.5 + 0.5 * sin(t * 5.3)) * 0.8 if talk else 0.15)
 	mi.set_blend_shape_value(S.round, o * maxf(0.0, sin(t * 3.7 + 1.0)) * 0.7 if talk else 0.0)
 	mi.set_blend_shape_value(S.blink, clampf(blink, 0.0, 1.0))
+	# the line's mood (set by the broadcast): grave lines frown and lean in, questions lift the brows, sign-offs smile and
+	# sit back; on plain lines the brows rise on the loud syllables. Eased so a face never snaps.
+	var md: String = p.get("mood", "")
+	var want := Vector3(0.0, 0.0, 0.0)   # brow_up, frown, smile
+	if md == "grave": want = Vector3(0.0, 0.75, 0.0)
+	elif md == "ask": want = Vector3(0.85, 0.0, 0.0)
+	elif md == "warm": want = Vector3(0.25, 0.0, 0.6)
+	if talk and md != "grave": want.x = maxf(want.x, clampf((o - 0.45) * 2.2, 0.0, 1.0) * 0.9)
+	var fx: Vector3 = p.get("fx", Vector3.ZERO)
+	fx = fx.lerp(want, 0.12); p.fx = fx
+	for i in 3:
+		var sh: int = S.get(["brow_up", "frown", "smile"][i], -1)
+		if sh >= 0: mi.set_blend_shape_value(sh, fx[i])
+	var lean: float = p.get("lean", 0.0)
+	lean = lerpf(lean, 0.08 if md == "grave" else (-0.04 if md == "warm" else 0.0), 0.04); p.lean = lean
 	var nod := o * 0.05 if talk else 0.0
 	# a speaker addressing the camera ("gaze": its yaw in the figure's own frame, see face_camera) holds it: the head
 	# turns to it and only drifts a little, the eyes stay on the lens
 	var gz: float = p.get("gaze", 0.0); var sway := 0.3 if p.has("gaze") else 1.0
 	_turn(sk, Bn.head, Vector3(0.05 * sin(t * 0.7) + nod, gz * 0.6 + sway * (0.13 * sin(t * 0.33) + 0.05 * sin(t * 1.1)), 0.03 * sin(t * 0.5)))
 	_turn(sk, Bn.neck02, Vector3(0.02 * sin(t * 0.5), gz * 0.4 + sway * 0.05 * sin(t * 0.33), 0.0))
-	_turn(sk, Bn.spine05, Vector3(0.015 * sin(t * 0.9), 0.0, 0.01 * sin(t * 0.4)))   # breathing
+	_turn(sk, Bn.spine05, Vector3(0.015 * sin(t * 0.9) + lean, 0.0, 0.01 * sin(t * 0.4)))   # breathing, leaning in or back
 	var gx := (0.25 * sin(t * 0.23) + 0.1 * sin(t * 0.71)) * (0.15 if p.has("gaze") else 1.0)
 	for e in ["eye.L", "eye.R"]: _turn(sk, Bn[e], Vector3(0.03 * sin(t * 0.4), gx * 0.25, 0.0))
 	var k := 0
 	for sd in ["L", "R"]:
-		var g := (0.22 * maxf(0.0, sin(t * 1.3 + k * 2.0)) * o) if talk else 0.0
+		# a beat gesture with the loud syllables, larger and two-handed on grave lines
+		var amp := 0.38 if md == "grave" else 0.3
+		var g := (amp * maxf(0.0, sin(t * 1.3 + k * 2.0)) * o) if talk else 0.0
 		_turn(sk, Bn["upperarm01." + sd], Vector3(-g * 0.5, 0.0, 0.0))
 		_turn(sk, Bn["lowerarm01." + sd], Vector3(-g * 1.4, 0.0, 0.0))
 		k += 1
@@ -262,7 +279,7 @@ static func meridian() -> Dictionary:
 	B.box(navy2, 9, 4, .1, 0, 2, -3.2, r)                                   # back wall
 	B.box(navy, 1.2, 4, 3, -4.2, 2, -1.8, r); B.box(navy, 1.2, 4, 3, 4.2, 2, -1.8, r)
 	# light columns and strips
-	for x in [-3.2, -2.2, 2.2, 3.2]:
+	for x in [-3.2, -2.2, .65, 3.45]:
 		B.box(navy, .3, 3.6, .3, x, 1.8, -3.0, r); B.box(glow, .06, 3.2, .02, x, 1.8, -2.84, r)
 	for y in [.6, 3.4]: B.box(glow, 8, .03, .02, 0, y, -3.14, r)
 	# desk: three slabs in an arc, gold trim, a glowing logo strip
@@ -282,31 +299,44 @@ static func meridian() -> Dictionary:
 	B.box(c("0c0f14"), .5, .7, .08, 0, .95, -.62, r)
 	var root := bake(B)
 	# the big screen behind: a flat glowing panel with the station's name on it
-	var scr := MeshInstance3D.new(); var qm := QuadMesh.new(); qm.size = Vector2(3.6, 2.0); scr.mesh = qm
+	var scr := MeshInstance3D.new(); var qm := QuadMesh.new(); qm.size = Vector2(2.6, 1.8); scr.mesh = qm
 	var sm := StandardMaterial3D.new(); sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; sm.albedo_color = Color("1b3a74")
-	scr.material_override = sm; scr.position = Vector3(1.5, 1.75, -3.12); root.add_child(scr)
-	var lab := Label3D.new(); lab.text = "MERIDIAN"; lab.font_size = 200; lab.pixel_size = .0034; lab.modulate = Color("ebf2ff")
-	lab.position = Vector3(1.5, 1.95, -3.1); lab.outline_size = 0; lab.shaded = false; root.add_child(lab)
-	var lab2 := Label3D.new(); lab2.text = "N E W S"; lab2.font_size = 110; lab2.pixel_size = .0034; lab2.modulate = Color("d6b054")
-	lab2.position = Vector3(1.5, 1.47, -3.1); lab2.outline_size = 0; lab2.shaded = false; root.add_child(lab2)
+	scr.material_override = sm; scr.position = Vector3(2.05, 1.75, -3.12); root.add_child(scr)
+	var lab := Label3D.new(); lab.text = "MERIDIAN"; lab.font_size = 200; lab.pixel_size = .0026; lab.modulate = Color("ebf2ff")
+	lab.position = Vector3(2.05, 1.95, -3.1); lab.outline_size = 0; lab.shaded = false; root.add_child(lab)
+	var lab2 := Label3D.new(); lab2.text = "N E W S"; lab2.font_size = 110; lab2.pixel_size = .0026; lab2.modulate = Color("d6b054")
+	lab2.position = Vector3(2.05, 1.47, -3.1); lab2.outline_size = 0; lab2.shaded = false; root.add_child(lab2)
 	return {"root": root, "anchor": Vector3(0, .52, -.48), "scale": 1.4,
-		"cams": {"mid": [Vector3(.75, 1.4, 2.1), Vector3(.62, 1.12, -.45), 34.0], "close": [Vector3(.42, 1.52, 1.3), Vector3(.3, 1.34, -.45), 34.0],
+		"cams": {"mid": [Vector3(.75, 1.4, 2.1), Vector3(.62, 1.12, -.45), 34.0], "close": [Vector3(.05, 1.52, 1.3), Vector3(.42, 1.36, -.45), 34.0],
 			"wide": [Vector3(-.6, 1.65, 3.6), Vector3(.6, 1.1, -1.2), 42.0]}}
 
 ## Which set a line plays in: its programme's, or for Campaign III's overheard broadcasts, the speaker's own.
 static func set_for(look: String, who: String) -> String:
 	if look == "overheard":
-		return {"ROE": "meridian", "QUILL": "wire", "DACE": "dace", "HARROW": "dace", "BRANN": "brann"}.get(who, "wire")
+		return {"ROE": "meridian", "QUILL": "wire", "DACE": "dace", "HARROW": "dace", "BRANN": "brann", "CANTOR": "cantor"}.get(who, "wire")
 	return look
 
-## A set, built.
+## A set, built, with its extra camera setups.
 static func set_of(id: String) -> Dictionary:
+	var st: Dictionary
 	match id:
-		"dace": return command_room()
-		"wire": return wire_room()
-		"brann": return field_tent()
-		"cantor": return crater()
-	return meridian()
+		"dace": st = command_room()
+		"wire": st = wire_room()
+		"brann": st = field_tent()
+		"cantor": st = crater()
+		_: st = meridian()
+	more_cams(st.cams)
+	return st
+
+## Three more setups from a set's own close shot, so an episode is not cut from the same three angles every time:
+## "side" (three-quarters from the speaker's left), "low" (a little below the eyes, looking up: weight, menace) and
+## "tight" (eyes and mouth fill the frame, for the lines that land).
+static func more_cams(cams: Dictionary) -> void:
+	var ce: Vector3 = cams.close[0]; var ct: Vector3 = cams.close[1]
+	var head := ct.y + .02
+	if not cams.has("side"): cams.side = [Vector3(-.95, head + .12, 1.25), Vector3(-.28, head - .1, -.45), 34.0]
+	if not cams.has("low"): cams.low = [Vector3(.55, head - .32, 1.35), Vector3(.3, head + .02, -.45), 36.0]
+	if not cams.has("tight"): cams.tight = [Vector3(ce.x * .5, head + .04, .62), Vector3(ct.x * .5 - .02, head + .02, -.45), 30.0]
 
 ## The Valley Wire: a pirate station in a back room. Brick, a radio set, a bulb on a wire, papers pinned up.
 static func wire_room() -> Dictionary:
@@ -368,7 +398,7 @@ static func field_tent() -> Dictionary:
 	B.box(c("ffb347", 0.85), .12, .18, .12, .5, 2.56, .3, r); B.box(iron, .16, .03, .16, .5, 2.45, .3, r)
 	var root := bake(B)
 	return {"root": root, "anchor": Vector3(-.05, .58, -.48), "scale": 1.4, "key": Color("ffe2bf"), "rim": Color("e8742c"),
-		"env": {"bg": Color("0f0a06"), "amb": Color("5e4a38")},
+		"env": {"bg": Color("0f0a06"), "amb": Color("7a6450"), "face": 0.9},
 		"cams": {"mid": [Vector3(.65, 1.55, 2.1), Vector3(.5, 1.2, -.45), 34.0], "close": [Vector3(.35, 1.55, 1.05), Vector3(.2, 1.32, -.45), 34.0],
 			"wide": [Vector3(-.8, 1.9, 3.6), Vector3(.5, 1.2, -1.2), 42.0]}}
 
@@ -394,7 +424,7 @@ static func crater() -> Dictionary:
 	B.box(rock, .9, .7, .6, 0, .35, .1, r, Vector3(0, .1, 0)); B.gem(crysD, .06, .12, .06, .2, .78, .15, r)
 	var root := bake(B)
 	return {"root": root, "anchor": Vector3(0, .62, -.45), "scale": 1.4, "key": Color("b8ffd0"), "rim": Color("8dffad"),
-		"env": {"bg": Color("040806"), "amb": Color("2c4a36")},
+		"env": {"bg": Color("07100b"), "amb": Color("4a7a5a"), "face": 1.3},
 		"cams": {"mid": [Vector3(.6, 1.5, 2.1), Vector3(.45, 1.24, -.45), 34.0], "close": [Vector3(.3, 1.5, 1.05), Vector3(.15, 1.36, -.45), 34.0],
 			"wide": [Vector3(-.9, 1.9, 3.7), Vector3(.45, 1.2, -1.3), 44.0]}}
 
@@ -436,7 +466,7 @@ static func command_room() -> Dictionary:
 	B.box(c("ffe7b8", 0.9), 1.2, .03, .2, 0, 3.2, .1, r); B.box(steel2, 1.3, .08, .3, 0, 3.26, .1, r)
 	var root := bake(B)
 	return {"root": root, "anchor": Vector3(-.1, .78, -.48), "scale": 1.4, "key": Color("fff4e6"), "rim": Color("ffb347"),
-		"env": {"bg": Color("06090d"), "amb": Color("4a5666")},
+		"env": {"bg": Color("06090d"), "amb": Color("5c6a7c")},
 		"cams": {"mid": [Vector3(.65, 1.75, 2.2), Vector3(.5, 1.38, -.45), 34.0], "close": [Vector3(.35, 1.72, 1.05), Vector3(.2, 1.5, -.45), 34.0],
 			"wide": [Vector3(-.8, 2.1, 3.7), Vector3(.5, 1.3, -1.0), 42.0]}}
 
@@ -445,10 +475,12 @@ static func lights(par: Node3D, key := Color("fff1dc"), rim := Color("6ea8ff"), 
 	var k := DirectionalLight3D.new(); k.light_color = key; k.light_energy = 1.1; k.shadow_enabled = true
 	k.rotation_degrees = Vector3(-38, 28, 0); par.add_child(k)
 	var f := OmniLight3D.new(); f.light_color = Color("cfdcff"); f.light_energy = 0.7; f.omni_range = 6.0; f.position = Vector3(-1.6, 1.8, 1.4); par.add_child(f)
+	# a soft light from the lens side, so a face reads even in the darkest rooms (crater, tent) on a phone
+	var fc := OmniLight3D.new(); fc.light_color = key; fc.light_energy = ev.get("face", 0.55); fc.omni_range = 3.2; fc.position = Vector3(.5, 1.7, 1.6); par.add_child(fc)
 	var r := OmniLight3D.new(); r.light_color = rim; r.light_energy = 1.6; r.omni_range = 4.0; r.position = Vector3(.8, 2.1, -1.6); par.add_child(r)
 	var we := WorldEnvironment.new(); var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR; env.background_color = ev.get("bg", Color("05080f"))
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = ev.get("amb", Color("3a4a66")); env.ambient_light_energy = 0.55
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = ev.get("amb", Color("3a4a66")); env.ambient_light_energy = 0.8   # phones show dark rooms darker still
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.glow_enabled = true; env.glow_intensity = 0.6; env.glow_bloom = 0.08
 	we.environment = env; par.add_child(we)
