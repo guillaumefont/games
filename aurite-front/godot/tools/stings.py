@@ -130,8 +130,104 @@ def newsreel_open():
     return master(np.tanh(x * 2.2) / 2.2, .15)
 
 
+# ------------------------------------------------------------------ the Valley Wire: a pirate set, a folk tune, static
+def _am(x, lo=280, hi=3400, drive=1.6):
+    """Through a cheap transmitter and a kitchen radio: band-limited, a little driven, close to mono."""
+    m = x.mean(1) if x.ndim == 2 else x
+    y = score.shape(m, lambda f: 1 / (1 + (lo / np.maximum(f, 1)) ** 4) / (1 + (f / hi) ** 4))
+    y = np.tanh(y * drive) / drive
+    return np.stack([y, np.roll(y, 23) * .9 + y * .1], 1)
+
+
+def _crackle(n, seed, rate=18.0, hiss=.05, click=.6):
+    """Static: a hiss and random clicks."""
+    r = np.random.default_rng(seed)
+    x = _noise(n, 1200, 7000, seed) * hiss
+    for i in r.integers(0, n - 200, int(n / SR * rate)):
+        L = int(r.integers(20, 160)); x[i:i + L] += np.hanning(L) * r.uniform(-click, click)
+    return np.stack([x, np.roll(x, 7)], 1)
+
+
+def wire_ident():
+    """A dial tuned through static onto the Wire's tune: a harp strum and a pizzicato fiddle in D minor. About 3.5 s."""
+    mx = Mix(112, 7)
+    for k, m in enumerate((50, 57, 62, 65, 69)): mx.note('harp', 1.2 + k * .06, m, 3.2, .62, (1, 0), -.2, .35)
+    tune(mx, 'vln_pz', [(1.5, 69, .5), (2, 72, .5), (2.5, 74, .5), (3, 72, .25), (3.25, 69, .25), (3.5, 74, 2)], 0, .8, (1, 0), .2, .3)
+    for b, m in ((1.5, 38), (2.5, 45), (3.5, 38)): mx.note('cb_pz', b, m, 1, .8, (1, 0), 0, .3)
+    x = one_shot(mx, hall(1.2, 4000), .8)
+    n = len(x); t = np.arange(n) / SR
+    # the dial: a whistle sliding onto the station through rising static, gone when the tune starts
+    f0 = 700 + 900 * np.clip(t / .7, 0, 1) ** .6 + 40 * np.sin(2 * np.pi * 5 * t)
+    wh = .12 * np.sin(2 * np.pi * np.cumsum(f0) / SR) * np.clip(1 - (t - .5) / .3, 0, 1)
+    y = _am(x) + np.stack([wh, wh], 1)
+    y += _crackle(n, 21, 30) * np.clip(1.4 - t / .8, .35, 1)[:, None]
+    f = int(.3 * SR); y[-f:] *= np.linspace(1, 0, f)[:, None]
+    return master(y, .14)
+
+
+def wire_outro():
+    """The tune's tail: two plucked chords and a harp run down, then the carrier drops into hiss. About 2.5 s."""
+    mx = Mix(112, 5)
+    for b, ch in ((0, (50, 57, 62, 66)), (1, (45, 52, 57, 61)), (2, (50, 57, 62, 65))):
+        for k, m in enumerate(ch): mx.note('harp', b + k * .05, m, 1.6, .58, (1, 0), -.1, .35)
+    tune(mx, 'vln_pz', [(0, 74, .5), (1, 73, .5), (2, 74, 1.5)], 0, .75, (1, 0), .2, .3)
+    x = one_shot(mx, hall(1.2, 4000), .8)
+    n = len(x); t = np.arange(n) / SR
+    y = _am(x) + _crackle(n, 22, 20) * np.clip((t - 1.4) / .6, .3, 1.2)[:, None]
+    f = int(.4 * SR); y[-f:] *= np.linspace(1, 0, f)[:, None]
+    return master(y, .12)
+
+
+def wire_bed():
+    """Under Quill: a harp turning slowly over D minor, a generator's hum and the line's hiss. A 16 s loop."""
+    mx = Mix(90, 24)
+    for i, ch in enumerate(((50, 57, 62, 65), (46, 53, 58, 62), (41, 48, 53, 57), (45, 52, 57, 61))):
+        for k in range(6):
+            mx.note('harp', i * 6 + k, ch[[0, 2, 1, 3, 2, 1][k]] + 12 * (k == 3), 2, .35 + .1 * (k == 0), (1, 0), (-.3, .3)[k % 2], .4)
+    calm, _ = mx.render(hall(1.6, 4500))
+    n = len(calm); t = np.arange(n) / SR
+    hum = (.6 * np.sin(2 * np.pi * 50 * t) + .3 * np.sin(2 * np.pi * 100 * t)) * .02
+    y = _am(calm, 220, 3600, 1.2) + np.stack([hum, hum], 1) + _crackle(n, 23, 4, .03, .12)
+    return master(_loop(y), .045)
+
+
+def brann_room():
+    """Brann's forge: the furnace roaring behind him, fire spitting, a hammer somewhere below, the bellows. A 14 s loop."""
+    dur = 14.0; n = int((dur + 1) * SR); t = np.arange(n) / SR
+    roar = _noise(n, 30, 260, 31) * (1 + .25 * np.sin(2 * np.pi * .21 * t) + .1 * np.sin(2 * np.pi * .9 * t))
+    air = _noise(n, 400, 2200, 32) * (.5 + .5 * np.clip(np.sin(2 * np.pi * t / 5.0), 0, 1) ** 2) * .25
+    x = roar * .7 + air
+    r = np.random.default_rng(33)
+    for i in r.integers(0, n - 400, int(dur * 6)):
+        L = int(r.integers(60, 400)); x[i:i + L] += np.hanning(L) * _noise(L, 1500, 8000, int(i))[:L] * r.uniform(.2, .7)
+    # a hammer on an anvil, far off in the yard
+    for k in range(4):
+        i = int((1.3 + k * 3.4) * SR); L = int(.9 * SR)
+        e = np.exp(-np.arange(L) / SR * 9)
+        ring = (np.sin(2 * np.pi * 1180 * np.arange(L) / SR) + .6 * np.sin(2 * np.pi * 2710 * np.arange(L) / SR)) * e
+        x[i:i + L] += score.shape(ring.astype(np.float32), lambda f: 1 / (1 + (f / 2500) ** 2)) * .08
+    st = np.stack([x, np.roll(x, 517)], 1)
+    return master(_loop(st), .04)
+
+
+def wire_knock():
+    """Dead air on the Wire: three knocks on a wooden door, heard down Quill's microphone. About 1.6 s."""
+    n = int(1.6 * SR); t = np.arange(n) / SR; y = np.zeros(n)
+    r = np.random.default_rng(77)
+    for k, at in enumerate((.05, .33, .58)):
+        i = int(at * SR); m = n - i; u = t[:m]
+        env = np.exp(-u / .045)
+        body = np.sin(2 * np.pi * (118 + 6 * k) * u) + .6 * np.sin(2 * np.pi * 243 * u + 1) + .35 * np.sin(2 * np.pi * 410 * u)
+        tap = r.standard_normal(m) * np.exp(-u / .006) * .5
+        y[i:] += (body * env + tap) * (.9 - .12 * k)
+    x = np.stack([y, y], 1) * .5
+    return master(_am(x, 200, 3400, 1.0) + _crackle(n, 31, 3, .02, .1), .07)
+
+
 CUES = {"meridian_ident": meridian_ident, "meridian_outro": meridian_outro, "meridian_bed": meridian_bed,
-        "dace_room": dace_room, "projector": projector, "newsreel_open": newsreel_open}
+        "dace_room": dace_room, "projector": projector, "newsreel_open": newsreel_open,
+        "wire_ident": wire_ident, "wire_outro": wire_outro, "wire_bed": wire_bed, "brann_room": brann_room,
+        "wire_knock": wire_knock}
 
 
 if __name__ == "__main__":

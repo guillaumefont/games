@@ -2241,7 +2241,13 @@ func story_tests(s, h) -> bool:
 			return _tfail("no portrait for " + w)
 	var looks := BC.reel_of("I-1", ["news", "brief"]).map(func(l): return l.look)
 	if looks[0] != "meridian" or looks[-1] != "dace": return _tfail("I-1 looks " + str(looks))
-	if BC.reel_of("II-1", ["news"]).map(func(l): return l.look) != ["meridian", "meridian", "wire", "wire", "wire"]: return _tfail("II-1 news does not switch to the Valley Wire")
+	# II-1: Meridian's night edition, then the Valley Wire cuts in on its signal with its own ident
+	var r21: Array = BC.reel_of("II-1", ["news"])
+	if r21[0].look != "meridian" or not r21[0].get("ident", false) or r21[-1].look != "wire": return _tfail("II-1 news does not switch to the Valley Wire")
+	if r21.filter(func(l): return l.get("ident", false) and l.look == "wire" and l.edition == "CUTTING IN").size() != 1: return _tfail("II-1 Wire does not cut in with its ident")
+	# Campaign II's callers are on the Wire's line, and its dead air holds longer than a beat
+	if not BC.reel_of("II-2", ["news"]).any(func(l): return l.who == "SMITH" and l.look == "wire" and l.get("field", false)): return _tfail("II-2 caller")
+	if not BC.reel_of("II-5", ["news"]).any(func(l): return l.get("dead", false)): return _tfail("II-5 dead air")
 	if BC.reel_of("III-1", ["news", "brief"]).any(func(l): return not (l.look in ["overheard", "cantor"])): return _tfail("III-1 looks")
 	# 3D story scenes: every news and briefing line has a set and its own speaker's figure, and both build
 	var S3 := preload("res://scripts/story3d.gd")
@@ -2285,7 +2291,7 @@ func story_tests(s, h) -> bool:
 	var hold_i := r1.find(r1.filter(func(x): return x.get("hold", false))[0])
 	if bc1._gap_after(hold_i) != BC.GAP_HOLD or bc1._gap_after(1) != BC.GAP_IN: return _tfail("beat pauses")
 	bc1.free()
-	for st in ["meridian_ident", "meridian_outro", "meridian_bed", "dace_room", "newsreel_open", "projector"]:
+	for st in ["meridian_ident", "meridian_outro", "meridian_bed", "dace_room", "wire_ident", "wire_outro", "wire_bed", "brann_room", "newsreel_open", "projector"]:
 		if not ResourceLoader.exists("res://sfx/story/%s.ogg" % st): return _tfail("no sound " + st)
 	# shots: a segment opens and closes on its speaker, and short ones still cut away
 	var bc = BC.new()

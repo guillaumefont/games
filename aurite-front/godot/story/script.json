@@ -2122,69 +2122,161 @@
       {
        "kind": "news",
        "label": "News",
-       "meta": "Meridian on a screen in an occupied square · headline: A QUIET NIGHT · then the Valley Wire breaks in",
+       "meta": "Meridian News · edition: NIGHT EDITION · clock: 23:50 · headline: A QUIET NIGHT · wire: THE RISE IS WATCHING · ticker: Curfew in force · Foundry towns calm · Barge traffic on the Sable",
        "lines": [
         {
          "who": "ROE",
-         "say": "Another quiet night in the Concession.",
+         "say": "Good evening. I'm Halden Roe, and this is Meridian News.",
          "key": "ii_1_n01"
         },
         {
          "who": "ROE",
-         "say": "Curfew remains in force for your own safety.",
+         "say": "Another quiet night in the Concession.",
          "key": "ii_1_n02"
+        },
+        {
+         "who": "ROE",
+         "say": "Curfew remains in force, for your own safety.",
+         "key": "ii_1_n03",
+         "beat": true,
+         "hold": true
+        },
+        {
+         "who": "ROE",
+         "say": "In the foundry towns, the people sleep soundly.",
+         "key": "ii_1_n04",
+         "beat": true
         },
         {
          "who": "QUILL",
          "say": "Good morning, valley. Sorry to interrupt the Marshal.",
-         "key": "ii_1_n03"
+         "key": "ii_1_n05"
         },
         {
          "who": "QUILL",
-         "say": "This is the Valley Wire. Look up at the Rise.",
-         "key": "ii_1_n04"
+         "say": "I'm Marta Quill, and this is the Valley Wire.",
+         "key": "ii_1_n06"
+        },
+        {
+         "who": "QUILL",
+         "say": "Free radio of the Pact. The miners and smiths of this valley.",
+         "key": "ii_1_n07"
+        },
+        {
+         "who": "QUILL",
+         "say": "Nobody is sleeping. We have a farmer on the line.",
+         "key": "ii_1_n08",
+         "beat": true
+        },
+        {
+         "who": "FARMER",
+         "say": "Barges all night. Soldiers in my barn, eating my seed.",
+         "key": "ii_1_n09",
+         "field": true
+        },
+        {
+         "who": "FARMER",
+         "say": "The old tower's up there. Somebody ought to light it.",
+         "key": "ii_1_n10",
+         "field": true,
+         "hold": true
+        },
+        {
+         "who": "QUILL",
+         "say": "Look up at the Rise tonight. Keep watching.",
+         "key": "ii_1_n11",
+         "beat": true,
+         "hold": true
         },
         {
          "who": "QUILL",
          "say": "Valley Wire, signing off. Keep your radios low.",
-         "key": "ii_1_n05",
+         "key": "ii_1_n12",
          "end": true
         }
        ],
        "notes": [],
-       "src": "Meridian on a screen in an occupied square",
+       "src": "Meridian News",
+       "edition": "NIGHT EDITION",
+       "clock": "23:50",
        "headline": "A QUIET NIGHT",
-       "aside": "then the Valley Wire breaks in"
+       "wire": "THE RISE IS WATCHING",
+       "ticker": [
+        "Curfew in force",
+        "Foundry towns calm",
+        "Barge traffic on the Sable"
+       ]
       },
       {
        "kind": "brief",
        "label": "Briefing",
-       "meta": "Forgemaster Brann · map: Hollin's Rise",
+       "meta": "Forgemaster Brann · op: The First Fire · map: Hollin's Rise · room: THE FORGE · UNDER EMBERHOLD · 02:10",
        "lines": [
         {
          "who": "BRANN",
-         "say": "Warden. One fire. That is all I am asking of you tonight.",
+         "say": "Warden. The First Fire.",
          "key": "ii_1_b01"
         },
         {
          "who": "BRANN",
-         "say": "Vey takes her cell up the Rise. No base. No noise.",
-         "key": "ii_1_b02"
+         "say": "One fire. That is all I am asking of you tonight.",
+         "key": "ii_1_b02",
+         "hold": true
         },
         {
          "who": "BRANN",
-         "say": "Their patrols are too strong to fight. Stay in the dark.",
-         "key": "ii_1_b03"
+         "say": "Hollin's Rise. Vey and her cell wait at its foot.",
+         "key": "ii_1_b03",
+         "beat": true,
+         "show": "land"
         },
         {
          "who": "BRANN",
-         "say": "Light the old signal fire. Then hold until the towns come.",
-         "key": "ii_1_b04"
+         "say": "Vanguard pickets on the slope. Too strong to fight.",
+         "key": "ii_1_b04",
+         "show": "posts"
+        },
+        {
+         "who": "BRANN",
+         "say": "No base. No noise. Stay in the dark between the masts.",
+         "key": "ii_1_b05"
+        },
+        {
+         "who": "BRANN",
+         "say": "The old signal tower is at the top. Light the fire.",
+         "key": "ii_1_b06",
+         "show": "g1"
+        },
+        {
+         "who": "BRANN",
+         "say": "Then hold the Rise until the towns come up to you.",
+         "key": "ii_1_b07"
+        },
+        {
+         "who": "BRANN",
+         "say": "Forty years that fire has waited. Go.",
+         "key": "ii_1_b08",
+         "beat": true,
+         "hold": true
         }
        ],
        "notes": [],
        "src": "Forgemaster Brann",
-       "map": "Hollin's Rise"
+       "op": "The First Fire",
+       "map": "Hollin's Rise",
+       "room": "THE FORGE · UNDER EMBERHOLD · 02:10"
+      },
+      {
+       "kind": "goals",
+       "label": "Objectives",
+       "meta": "The First Fire",
+       "lines": [],
+       "notes": [
+        "Reach the signal tower unseen",
+        "Light the fire",
+        "Hold the Rise until the militia arrives"
+       ],
+       "src": "The First Fire"
       },
       {
        "kind": "act",
@@ -2278,69 +2370,142 @@
       {
        "kind": "news",
        "label": "News",
-       "meta": "Valley Wire · headline: COUNT THE CHIMNEYS · signal crackles",
+       "meta": "Valley Wire · edition: MORNING SHOW · clock: 06:00 · headline: COUNT THE CHIMNEYS · ticker: Kettleford under guard · Foundries cold · Keep your radios low",
        "lines": [
         {
          "who": "QUILL",
-         "say": "Kettleford's chimneys are smoking again. Count them with me.",
+         "say": "Good morning, valley. I'm Marta Quill. This is the Valley Wire.",
          "key": "ii_2_n01"
         },
         {
          "who": "QUILL",
-         "say": "One. And if you help, two.",
+         "say": "Today's lead: Kettleford's chimneys are cold.",
          "key": "ii_2_n02"
         },
         {
          "who": "QUILL",
-         "say": "Every chimney counts. This was the Valley Wire.",
+         "say": "Four Furnaces, dark since the barges came.",
          "key": "ii_2_n03",
+         "beat": true
+        },
+        {
+         "who": "QUILL",
+         "say": "We have a smith on the line from Kettleford.",
+         "key": "ii_2_n04",
+         "beat": true
+        },
+        {
+         "who": "SMITH",
+         "say": "They put out the fires and set a guard on every door.",
+         "key": "ii_2_n05",
+         "field": true
+        },
+        {
+         "who": "SMITH",
+         "say": "My hands have nothing to do. That's not right for a smith.",
+         "key": "ii_2_n06",
+         "field": true
+        },
+        {
+         "who": "SMITH",
+         "say": "Light one, and the whole street will light the rest.",
+         "key": "ii_2_n07",
+         "field": true,
+         "hold": true
+        },
+        {
+         "who": "QUILL",
+         "say": "One chimney. And if you help, two. Count them with me.",
+         "key": "ii_2_n08",
+         "beat": true,
+         "hold": true
+        },
+        {
+         "who": "QUILL",
+         "say": "Every chimney counts. This was the Valley Wire.",
+         "key": "ii_2_n09",
          "end": true
         }
        ],
        "notes": [],
        "src": "Valley Wire",
+       "edition": "MORNING SHOW",
+       "clock": "06:00",
        "headline": "COUNT THE CHIMNEYS",
-       "aside": "signal crackles"
+       "ticker": [
+        "Kettleford under guard",
+        "Foundries cold",
+        "Keep your radios low"
+       ]
       },
       {
        "kind": "brief",
        "label": "Briefing",
-       "meta": "Forgemaster Brann · map: Kettleford quarters",
+       "meta": "Forgemaster Brann · op: Four Chimneys · map: Kettleford quarters · room: A CELLAR · KETTLEFORD · 04:30",
        "lines": [
         {
          "who": "BRANN",
-         "say": "They fight with cleverness. We fight with heat.",
+         "say": "Warden. Four Chimneys.",
          "key": "ii_2_b01"
         },
         {
          "who": "BRANN",
-         "say": "Light everything.",
-         "key": "ii_2_b02"
+         "say": "They fight with cleverness. We fight with heat.",
+         "key": "ii_2_b02",
+         "hold": true
+        },
+        {
+         "who": "BRANN",
+         "say": "Kettleford. You come up through the cellars.",
+         "key": "ii_2_b03",
+         "beat": true,
+         "show": "land"
         },
         {
          "who": "BRANN",
          "say": "Four quarters, four dead Furnaces. Relight them one by one.",
-         "key": "ii_2_b03"
+         "key": "ii_2_b04",
+         "show": "g1"
         },
         {
          "who": "BRANN",
-         "say": "Power beyond what you need makes the yards and guns faster.",
-         "key": "ii_2_b04"
-        },
-        {
-         "who": "BRANN",
-         "say": "Each Furnace wakes their garrison a little more. Choose when.",
+         "say": "Spare power makes the yards and the guns faster.",
          "key": "ii_2_b05"
         },
         {
          "who": "BRANN",
+         "say": "Each Furnace wakes their garrison a little more.",
+         "key": "ii_2_b06",
+         "show": "posts"
+        },
+        {
+         "who": "BRANN",
          "say": "One mast on the church tower feeds them all. Remember it.",
-         "key": "ii_2_b06"
+         "key": "ii_2_b07"
+        },
+        {
+         "who": "BRANN",
+         "say": "Choose your moment. Then light everything.",
+         "key": "ii_2_b08",
+         "beat": true,
+         "hold": true
         }
        ],
        "notes": [],
        "src": "Forgemaster Brann",
-       "map": "Kettleford quarters"
+       "op": "Four Chimneys",
+       "map": "Kettleford quarters",
+       "room": "A CELLAR · KETTLEFORD · 04:30"
+      },
+      {
+       "kind": "goals",
+       "label": "Objectives",
+       "meta": "Four Chimneys",
+       "lines": [],
+       "notes": [
+        "Relight the four Furnaces of Kettleford"
+       ],
+       "src": "Four Chimneys"
       },
       {
        "kind": "play",
@@ -2405,58 +2570,147 @@
       {
        "kind": "news",
        "label": "News",
-       "meta": "Meridian on a captured set · headline: REPORT SCRAP THEFT",
+       "meta": "Meridian News · edition: MIDDAY EDITION · clock: 12:00 · headline: REPORT SCRAP THEFT · wire: TAKE BACK WHAT'S YOURS · ticker: Wrecks are Directorate property · Dust storm over the Spires",
        "lines": [
         {
          "who": "ROE",
-         "say": "Scrap theft is on the rise. Report it.",
+         "say": "Good afternoon. I'm Halden Roe, and this is Meridian News.",
          "key": "ii_3_n01"
         },
         {
          "who": "ROE",
-         "say": "Wrecks are Directorate property.",
+         "say": "Scrap theft is on the rise across the Concession.",
          "key": "ii_3_n02"
+        },
+        {
+         "who": "ROE",
+         "say": "Wrecks are Directorate property. Report any theft.",
+         "key": "ii_3_n03",
+         "beat": true,
+         "hold": true
         },
         {
          "who": "QUILL",
          "say": "Wrecks are Directorate property. You heard the man.",
-         "key": "ii_3_n03"
+         "key": "ii_3_n04"
+        },
+        {
+         "who": "QUILL",
+         "say": "Marta Quill, borrowing his signal. This is the Valley Wire.",
+         "key": "ii_3_n05"
+        },
+        {
+         "who": "QUILL",
+         "say": "A mechanic called us from the Spires.",
+         "key": "ii_3_n06",
+         "beat": true
+        },
+        {
+         "who": "MECHANIC",
+         "say": "Half last year's war is still out there, rusting.",
+         "key": "ii_3_n07",
+         "field": true
+        },
+        {
+         "who": "MECHANIC",
+         "say": "Their tow crews drag off a tank every hour.",
+         "key": "ii_3_n08",
+         "field": true
+        },
+        {
+         "who": "MECHANIC",
+         "say": "Every one they take is one we could have fixed.",
+         "key": "ii_3_n09",
+         "field": true,
+         "hold": true
         },
         {
          "who": "QUILL",
          "say": "So take back what's yours. Valley Wire, out.",
-         "key": "ii_3_n04",
+         "key": "ii_3_n10",
          "end": true
         }
        ],
        "notes": [],
-       "src": "Meridian on a captured set",
-       "headline": "REPORT SCRAP THEFT"
+       "src": "Meridian News",
+       "edition": "MIDDAY EDITION",
+       "clock": "12:00",
+       "headline": "REPORT SCRAP THEFT",
+       "wire": "TAKE BACK WHAT'S YOURS",
+       "ticker": [
+        "Wrecks are Directorate property",
+        "Dust storm over the Spires"
+       ]
       },
       {
        "kind": "brief",
        "label": "Briefing",
-       "meta": "Forgemaster Brann · map: the Spires battlefield",
+       "meta": "Forgemaster Brann · op: The Boneyard · map: the Spires battlefield · room: A WORKSHOP · THE SPIRES · 13:20",
        "lines": [
         {
          "who": "BRANN",
-         "say": "Everything they broke last year is still ours.",
+         "say": "Warden. The Boneyard.",
          "key": "ii_3_b01"
         },
         {
          "who": "BRANN",
-         "say": "No vehicle works here. Scrappers rebuild what they can.",
-         "key": "ii_3_b02"
+         "say": "Everything they broke last year is still ours.",
+         "key": "ii_3_b02",
+         "hold": true
         },
         {
          "who": "BRANN",
-         "say": "Their tow crews are clearing the field. Every minute, a tank.",
-         "key": "ii_3_b03"
+         "say": "The Spires. No vehicle runs out there. Yet.",
+         "key": "ii_3_b03",
+         "beat": true,
+         "show": "land"
+        },
+        {
+         "who": "BRANN",
+         "say": "Scrappers bring back whatever still has an engine.",
+         "key": "ii_3_b04"
+        },
+        {
+         "who": "BRANN",
+         "say": "Their tow crews are clearing the field. Stop them.",
+         "key": "ii_3_b05",
+         "show": "posts"
+        },
+        {
+         "who": "BRANN",
+         "say": "When the dust lifts, a supply column crosses the field.",
+         "key": "ii_3_b06",
+         "show": "g1"
+        },
+        {
+         "who": "BRANN",
+         "say": "They will not expect armour. Meet them with their own.",
+         "key": "ii_3_b07"
+        },
+        {
+         "who": "BRANN",
+         "say": "Our army is whatever we can drag back to life.",
+         "key": "ii_3_b08",
+         "beat": true,
+         "hold": true
         }
        ],
        "notes": [],
        "src": "Forgemaster Brann",
-       "map": "the Spires battlefield"
+       "op": "The Boneyard",
+       "map": "the Spires battlefield",
+       "room": "A WORKSHOP · THE SPIRES · 13:20"
+      },
+      {
+       "kind": "goals",
+       "label": "Objectives",
+       "meta": "The Boneyard",
+       "lines": [],
+       "notes": [
+        "Revive three wrecked vehicles with Scrappers",
+        "Destroy the supply column"
+       ],
+       "src": "The Boneyard"
       },
       {
        "kind": "act",
@@ -2535,53 +2789,142 @@
       {
        "kind": "news",
        "label": "News",
-       "meta": "Valley Wire · headline: THREE TRUCKS TONIGHT",
+       "meta": "Valley Wire · edition: LATE SHOW · clock: 22:40 · headline: THREE TRUCKS TONIGHT · ticker: Snow on the Ironpine road · Checkpoints doubled",
        "lines": [
         {
          "who": "QUILL",
-         "say": "Three trucks on the road tonight. Pray for all three.",
+         "say": "Good evening, valley. Marta Quill, and this is the Valley Wire.",
          "key": "ii_4_n01"
         },
         {
          "who": "QUILL",
-         "say": "Kettleford's families. Mothers, grandmothers, babies.",
+         "say": "Three trucks on the road tonight. Pray for all three.",
          "key": "ii_4_n02"
         },
         {
          "who": "QUILL",
-         "say": "If you see the trucks, look away. Valley Wire, out.",
+         "say": "Kettleford's families. Mothers, grandmothers, babies.",
          "key": "ii_4_n03",
+         "beat": true
+        },
+        {
+         "who": "QUILL",
+         "say": "One of the drivers is on the line.",
+         "key": "ii_4_n04",
+         "beat": true
+        },
+        {
+         "who": "DRIVER",
+         "say": "Snow's coming down hard. The ridges are full of them.",
+         "key": "ii_4_n05",
+         "field": true
+        },
+        {
+         "who": "DRIVER",
+         "say": "We stop for nothing. Not for checkpoints. Not for anyone.",
+         "key": "ii_4_n06",
+         "field": true
+        },
+        {
+         "who": "DRIVER",
+         "say": "If my truck stops, don't come back for me.",
+         "key": "ii_4_n07",
+         "field": true,
+         "hold": true
+        },
+        {
+         "who": "QUILL",
+         "say": "If you see the trucks, look away.",
+         "key": "ii_4_n08",
+         "beat": true,
+         "hold": true
+        },
+        {
+         "who": "QUILL",
+         "say": "Three trucks. Pray for all three. Valley Wire, out.",
+         "key": "ii_4_n09",
          "end": true
         }
        ],
        "notes": [],
        "src": "Valley Wire",
-       "headline": "THREE TRUCKS TONIGHT"
+       "edition": "LATE SHOW",
+       "clock": "22:40",
+       "headline": "THREE TRUCKS TONIGHT",
+       "ticker": [
+        "Snow on the Ironpine road",
+        "Checkpoints doubled"
+       ]
       },
       {
        "kind": "brief",
        "label": "Briefing",
-       "meta": "Forgemaster Brann · map: the Ironpine road",
+       "meta": "Forgemaster Brann · op: The Long Road · map: the Ironpine road · room: THE FORGE · UNDER EMBERHOLD · 21:30",
        "lines": [
         {
          "who": "BRANN",
-         "say": "Lose one if you must. Not the last one. Do not ask me why.",
+         "say": "Warden. The Long Road.",
          "key": "ii_4_b01"
         },
         {
          "who": "BRANN",
-         "say": "Scout the ridges. Clear each ambush before the trucks pass.",
-         "key": "ii_4_b02"
+         "say": "Three trucks go through to Ironpine tonight.",
+         "key": "ii_4_b02",
+         "hold": true
         },
         {
          "who": "BRANN",
-         "say": "Their gunships wait on the heights. Keep the trucks moving.",
-         "key": "ii_4_b03"
+         "say": "The road winds under the ridges, all the way.",
+         "key": "ii_4_b03",
+         "beat": true,
+         "show": "land"
+        },
+        {
+         "who": "BRANN",
+         "say": "Their ambushes wait up on the heights.",
+         "key": "ii_4_b04",
+         "show": "posts"
+        },
+        {
+         "who": "BRANN",
+         "say": "Scout each ridge. Clear it before the trucks pass.",
+         "key": "ii_4_b05"
+        },
+        {
+         "who": "BRANN",
+         "say": "Bring at least two through the Ironpine gate.",
+         "key": "ii_4_b06",
+         "show": "g1"
+        },
+        {
+         "who": "BRANN",
+         "say": "Lose one if you must. Not the last one.",
+         "key": "ii_4_b07"
+        },
+        {
+         "who": "BRANN",
+         "say": "Do not ask me why.",
+         "key": "ii_4_b08",
+         "beat": true,
+         "hold": true
         }
        ],
        "notes": [],
        "src": "Forgemaster Brann",
-       "map": "the Ironpine road"
+       "op": "The Long Road",
+       "map": "the Ironpine road",
+       "room": "THE FORGE · UNDER EMBERHOLD · 21:30"
+      },
+      {
+       "kind": "goals",
+       "label": "Objectives",
+       "meta": "The Long Road",
+       "lines": [],
+       "notes": [
+        "Bring two trucks through the Ironpine gate",
+        "Lose no more than one truck"
+       ],
+       "src": "The Long Road"
       },
       {
        "kind": "play",
@@ -2675,57 +3018,112 @@
       {
        "kind": "news",
        "label": "News",
-       "meta": "Valley Wire · flat",
+       "meta": "Valley Wire · edition: NIGHT SHOW · clock: 02:15 · headline: SNOW · ticker: Ironpine Pass closed · More snow",
        "lines": [
         {
          "who": "QUILL",
-         "say": "Tonight's lead story has been withdrawn.",
+         "say": "Valley Wire. Marta Quill. It's late, so I'll keep it short.",
          "key": "ii_5_n01"
         },
         {
          "who": "QUILL",
-         "say": "Here is the weather. Snow. More snow.",
-         "key": "ii_5_n02"
+         "say": "Tonight's lead story has been withdrawn.",
+         "key": "ii_5_n02",
+         "dead": true
+        },
+        {
+         "who": "QUILL",
+         "say": "Here is the weather instead. Snow. More snow.",
+         "key": "ii_5_n03",
+         "beat": true
+        },
+        {
+         "who": "QUILL",
+         "say": "The pass is closed. Whatever is coming, it comes tonight.",
+         "key": "ii_5_n04",
+         "beat": true,
+         "hold": true
         },
         {
          "who": "QUILL",
          "say": "Stay warm, stay hidden. Valley Wire, out.",
-         "key": "ii_5_n03",
+         "key": "ii_5_n05",
          "end": true
         }
        ],
        "notes": [],
-       "src": "Valley Wire · flat"
+       "src": "Valley Wire",
+       "edition": "NIGHT SHOW",
+       "clock": "02:15",
+       "headline": "SNOW",
+       "ticker": [
+        "Ironpine Pass closed",
+        "More snow"
+       ]
       },
       {
        "kind": "brief",
        "label": "Briefing",
-       "meta": "Forgemaster Brann · map: Ironpine Pass",
+       "meta": "Forgemaster Brann · op: The Wall · map: Ironpine Pass · room: THE WALL · IRONPINE PASS · 03:00",
        "lines": [
         {
          "who": "BRANN",
-         "say": "Ten minutes, Warden. Then I can give you something better.",
+         "say": "Warden. The Wall.",
          "key": "ii_5_b01"
         },
         {
          "who": "BRANN",
-         "say": "Better than a wall. Hold the wall until then.",
-         "key": "ii_5_b02"
+         "say": "They have found us. Every gun they have is coming up the pass.",
+         "key": "ii_5_b02",
+         "hold": true
         },
         {
          "who": "BRANN",
-         "say": "Spare power makes the guns faster. They know it.",
-         "key": "ii_5_b03"
+         "say": "Ironpine. One road in, under our wall.",
+         "key": "ii_5_b03",
+         "beat": true,
+         "show": "land"
         },
         {
          "who": "BRANN",
          "say": "Their gunships will hunt the Furnaces first.",
-         "key": "ii_5_b04"
+         "key": "ii_5_b04",
+         "show": "posts"
+        },
+        {
+         "who": "BRANN",
+         "say": "Spare power makes the guns faster. Keep it high.",
+         "key": "ii_5_b05"
+        },
+        {
+         "who": "BRANN",
+         "say": "Ten minutes, Warden. Then I can give you something better.",
+         "key": "ii_5_b06"
+        },
+        {
+         "who": "BRANN",
+         "say": "Better than a wall. Hold the wall until then.",
+         "key": "ii_5_b07",
+         "beat": true,
+         "hold": true
         }
        ],
        "notes": [],
        "src": "Forgemaster Brann",
-       "map": "Ironpine Pass"
+       "op": "The Wall",
+       "map": "Ironpine Pass",
+       "room": "THE WALL · IRONPINE PASS · 03:00"
+      },
+      {
+       "kind": "goals",
+       "label": "Objectives",
+       "meta": "The Wall",
+       "lines": [],
+       "notes": [
+        "Hold the wall for ten minutes",
+        "Keep the Furnaces alive"
+       ],
+       "src": "The Wall"
       },
       {
        "kind": "act",
@@ -2833,53 +3231,136 @@
       {
        "kind": "news",
        "label": "News",
-       "meta": "Meridian · headline: MARSHAL MOVES HQ TO REDROCK",
+       "meta": "Meridian News · edition: EVENING EDITION · clock: 19:00 · headline: MARSHAL MOVES HQ TO REDROCK · wire: WHAT WORK? · ticker: Order is close at hand · Fog over the Reedmarsh",
        "lines": [
         {
          "who": "ROE",
-         "say": "The Marshal has moved his headquarters to Redrock.",
+         "say": "Good evening. I'm Halden Roe, and this is Meridian News.",
          "key": "ii_6_n01"
         },
         {
          "who": "ROE",
-         "say": "He will oversee the work in person.",
+         "say": "The Marshal has moved his headquarters to Redrock.",
          "key": "ii_6_n02"
         },
         {
          "who": "ROE",
-         "say": "Order is close at hand. Meridian News, good night.",
+         "say": "He will oversee the work there in person.",
          "key": "ii_6_n03",
+         "beat": true
+        },
+        {
+         "who": "ROE",
+         "say": "What that work is, we are not told.",
+         "key": "ii_6_n04",
+         "beat": true,
+         "hold": true
+        },
+        {
+         "who": "ROE",
+         "say": "Order is close at hand. Meridian News, good night.",
+         "key": "ii_6_n05",
+         "end": true
+        },
+        {
+         "who": "QUILL",
+         "say": "Did you hear that, valley? Even Halden doesn't know.",
+         "key": "ii_6_n06"
+        },
+        {
+         "who": "QUILL",
+         "say": "I do. And I am not allowed to read it to you.",
+         "key": "ii_6_n07",
+         "beat": true,
+         "hold": true
+        },
+        {
+         "who": "QUILL",
+         "say": "Valley Wire, out.",
+         "key": "ii_6_n08",
          "end": true
         }
        ],
        "notes": [],
-       "src": "Meridian",
-       "headline": "MARSHAL MOVES HQ TO REDROCK"
+       "src": "Meridian News",
+       "edition": "EVENING EDITION",
+       "clock": "19:00",
+       "headline": "MARSHAL MOVES HQ TO REDROCK",
+       "wire": "WHAT WORK?",
+       "ticker": [
+        "Order is close at hand",
+        "Fog over the Reedmarsh"
+       ]
       },
       {
        "kind": "brief",
        "label": "Briefing",
-       "meta": "Forgemaster Brann · map: the Reedmarsh",
+       "meta": "Forgemaster Brann · op: Silent Wires · map: the Reedmarsh · room: A BOATHOUSE · THE REEDMARSH · 20:40",
        "lines": [
         {
          "who": "BRANN",
-         "say": "Their Comms Array sits on the old relay island.",
+         "say": "Warden. Silent Wires.",
          "key": "ii_6_b01"
         },
         {
          "who": "BRANN",
-         "say": "Take it intact with Scrappers. Not a scratch.",
-         "key": "ii_6_b02"
+         "say": "I need to know where they are going. All of them.",
+         "key": "ii_6_b02",
+         "hold": true
+        },
+        {
+         "who": "BRANN",
+         "say": "The Reedmarsh. Fog, islands, and their relay.",
+         "key": "ii_6_b03",
+         "beat": true,
+         "show": "land"
+        },
+        {
+         "who": "BRANN",
+         "say": "Their Comms Array sits on the old relay island.",
+         "key": "ii_6_b04",
+         "show": "g1"
+        },
+        {
+         "who": "BRANN",
+         "say": "Take it intact with Scrappers. Not a scratch on it.",
+         "key": "ii_6_b05"
+        },
+        {
+         "who": "BRANN",
+         "say": "Then hold it while it reads their codes.",
+         "key": "ii_6_b06",
+         "show": "posts"
         },
         {
          "who": "BRANN",
          "say": "The Furnace clears the way. Keep it off the Array.",
-         "key": "ii_6_b03"
+         "key": "ii_6_b07"
+        },
+        {
+         "who": "BRANN",
+         "say": "Every order Dace gives, I want to hear.",
+         "key": "ii_6_b08",
+         "beat": true,
+         "hold": true
         }
        ],
        "notes": [],
        "src": "Forgemaster Brann",
-       "map": "the Reedmarsh"
+       "op": "Silent Wires",
+       "map": "the Reedmarsh",
+       "room": "A BOATHOUSE · THE REEDMARSH · 20:40"
+      },
+      {
+       "kind": "goals",
+       "label": "Objectives",
+       "meta": "Silent Wires",
+       "lines": [],
+       "notes": [
+        "Capture the Vanguard Comms Array",
+        "Hold it while it reads the codes"
+       ],
+       "src": "Silent Wires"
       },
       {
        "kind": "act",
@@ -2972,47 +3453,130 @@
       {
        "kind": "news",
        "label": "News",
-       "meta": "Valley Wire",
+       "meta": "Valley Wire · edition: EVENING SHOW · clock: 18:10 · headline: THE IRON SAINT · ticker: Dace on the Cinder road · Light a candle",
        "lines": [
         {
          "who": "QUILL",
-         "say": "They say a saint cannot burn. We will see.",
+         "say": "Good evening, valley. Marta Quill. This is the Valley Wire.",
          "key": "ii_7_n01"
         },
         {
          "who": "QUILL",
-         "say": "Light a candle tonight. Valley Wire, out.",
-         "key": "ii_7_n02",
+         "say": "Dace himself is in the Cinder Hills tonight.",
+         "key": "ii_7_n02"
+        },
+        {
+         "who": "QUILL",
+         "say": "In his tank. They call it the Iron Saint.",
+         "key": "ii_7_n03",
+         "beat": true
+        },
+        {
+         "who": "QUILL",
+         "say": "The smith from Kettleford is back on the line.",
+         "key": "ii_7_n04",
+         "beat": true
+        },
+        {
+         "who": "SMITH",
+         "say": "I saw it go by. Painted like a church. Big as a house.",
+         "key": "ii_7_n05",
+         "field": true
+        },
+        {
+         "who": "SMITH",
+         "say": "They say a saint cannot burn. I'd like to see that.",
+         "key": "ii_7_n06",
+         "field": true,
+         "hold": true
+        },
+        {
+         "who": "QUILL",
+         "say": "So would we. Light a candle tonight.",
+         "key": "ii_7_n07",
+         "beat": true,
+         "hold": true
+        },
+        {
+         "who": "QUILL",
+         "say": "Valley Wire, out.",
+         "key": "ii_7_n08",
          "end": true
         }
        ],
        "notes": [],
-       "src": "Valley Wire"
+       "src": "Valley Wire",
+       "edition": "EVENING SHOW",
+       "clock": "18:10",
+       "headline": "THE IRON SAINT",
+       "ticker": [
+        "Dace on the Cinder road",
+        "Light a candle"
+       ]
       },
       {
        "kind": "brief",
        "label": "Briefing",
-       "meta": "Forgemaster Brann · map: the Cinder Hills",
+       "meta": "Forgemaster Brann · op: Saint's Day · map: the Cinder Hills · room: THE FORGE · UNDER EMBERHOLD · 16:00",
        "lines": [
         {
          "who": "BRANN",
-         "say": "Dace is the only one who would guess what we are building.",
+         "say": "Warden. Saint's Day.",
          "key": "ii_7_b01"
         },
         {
          "who": "BRANN",
-         "say": "Stop him. His battle group is too strong. Don't touch it.",
-         "key": "ii_7_b02"
+         "say": "Dace is the only one who would guess what we are building.",
+         "key": "ii_7_b02",
+         "hold": true
         },
         {
          "who": "BRANN",
-         "say": "The Saint leaves to rearm at a depot. Learn the road.",
-         "key": "ii_7_b03"
+         "say": "The Cinder Hills. Slag rivers and crossings.",
+         "key": "ii_7_b03",
+         "beat": true,
+         "show": "land"
+        },
+        {
+         "who": "BRANN",
+         "say": "His battle group is too strong. Do not touch it.",
+         "key": "ii_7_b04",
+         "show": "posts"
+        },
+        {
+         "who": "BRANN",
+         "say": "The Saint leaves it to rearm at a depot. Learn the road.",
+         "key": "ii_7_b05",
+         "show": "g1"
+        },
+        {
+         "who": "BRANN",
+         "say": "Mines on a crossing. Guns up on the ridge.",
+         "key": "ii_7_b06"
+        },
+        {
+         "who": "BRANN",
+         "say": "Stop him, Warden. Today.",
+         "key": "ii_7_b07",
+         "beat": true,
+         "hold": true
         }
        ],
        "notes": [],
        "src": "Forgemaster Brann",
-       "map": "the Cinder Hills"
+       "op": "Saint's Day",
+       "map": "the Cinder Hills",
+       "room": "THE FORGE · UNDER EMBERHOLD · 16:00"
+      },
+      {
+       "kind": "goals",
+       "label": "Objectives",
+       "meta": "Saint's Day",
+       "lines": [],
+       "notes": [
+        "Destroy the Iron Saint"
+       ],
+       "src": "Saint's Day"
       },
       {
        "kind": "act",
@@ -3116,57 +3680,138 @@
       {
        "kind": "news",
        "label": "News",
-       "meta": "Valley Wire, Meridian, both breaking up",
+       "meta": "Meridian News · edition: SPECIAL EDITION · clock: 23:00 · headline: A NEW ERA OF ORDER · wire: STAY AWAKE · ticker: The Marshal at Redrock · Stay indoors",
        "lines": [
         {
          "who": "ROE",
-         "say": "The Concession enters a new era of order tonight.",
+         "say": "Good evening. I'm Halden Roe. A special edition.",
          "key": "ii_8_n01"
         },
         {
-         "who": "QUILL",
-         "say": "The Concession enters a new era. Valley, stay awake.",
-         "key": "ii_8_n02"
+         "who": "ROE",
+         "say": "The Concession enters a new era of order tonight.",
+         "key": "ii_8_n02",
+         "beat": true,
+         "hold": true
+        },
+        {
+         "who": "ROE",
+         "say": "The Marshal asks every citizen to stay indoors.",
+         "key": "ii_8_n03",
+         "beat": true
         },
         {
          "who": "QUILL",
-         "say": "Whatever happens tonight, remember it. Valley Wire, out.",
-         "key": "ii_8_n03",
+         "say": "The Concession enters a new era. On that, he's right.",
+         "key": "ii_8_n04"
+        },
+        {
+         "who": "QUILL",
+         "say": "Marta Quill, Valley Wire. Maybe for the last time.",
+         "key": "ii_8_n05"
+        },
+        {
+         "who": "QUILL",
+         "say": "We have a caller from Redrock. Go ahead, Redrock.",
+         "key": "ii_8_n06",
+         "beat": true,
+         "dead": true
+        },
+        {
+         "who": "QUILL",
+         "say": "Whatever happens tonight, remember it.",
+         "key": "ii_8_n07",
+         "beat": true,
+         "hold": true
+        },
+        {
+         "who": "QUILL",
+         "say": "Valley, stay awake. Valley Wire, out.",
+         "key": "ii_8_n08",
          "end": true
         }
        ],
        "notes": [],
-       "src": "Valley Wire, Meridian, both breaking up"
+       "src": "Meridian News",
+       "edition": "SPECIAL EDITION",
+       "clock": "23:00",
+       "headline": "A NEW ERA OF ORDER",
+       "wire": "STAY AWAKE",
+       "ticker": [
+        "The Marshal at Redrock",
+        "Stay indoors"
+       ]
       },
       {
        "kind": "brief",
        "label": "Briefing",
-       "meta": "Forgemaster Brann · map: Emberhold to Redrock",
+       "meta": "Forgemaster Brann · op: Embers · map: Emberhold to Redrock · room: THE FORGE · UNDER EMBERHOLD · 23:40",
        "lines": [
         {
          "who": "BRANN",
-         "say": "The Engine charges on surplus power. Only surplus.",
+         "say": "Warden. Embers.",
          "key": "ii_8_b01"
         },
         {
          "who": "BRANN",
-         "say": "Rebuild the grid in the ruins. Every Furnace speeds it.",
-         "key": "ii_8_b02"
+         "say": "Everything they have is at Redrock. Under one Dome.",
+         "key": "ii_8_b02",
+         "hold": true
+        },
+        {
+         "who": "BRANN",
+         "say": "Emberhold is in ruins. The grid is ours to rebuild.",
+         "key": "ii_8_b03",
+         "beat": true,
+         "show": "land"
+        },
+        {
+         "who": "BRANN",
+         "say": "The Engine charges on surplus power. Only surplus.",
+         "key": "ii_8_b04"
         },
         {
          "who": "BRANN",
          "say": "Vey carries the aiming marker up the old ore railway.",
-         "key": "ii_8_b03"
+         "key": "ii_8_b05",
+         "show": "g1"
         },
         {
          "who": "BRANN",
-         "say": "Plant it on the Redrock rim. Then hold both ends.",
-         "key": "ii_8_b04"
+         "say": "She plants it on the Redrock rim. Then hold both ends.",
+         "key": "ii_8_b06"
+        },
+        {
+         "who": "BRANN",
+         "say": "And the Engine fires on the Shield Dome.",
+         "key": "ii_8_b07",
+         "show": "g2"
+        },
+        {
+         "who": "BRANN",
+         "say": "Light every Furnace, Warden. Tonight we end it.",
+         "key": "ii_8_b08",
+         "beat": true,
+         "hold": true
         }
        ],
        "notes": [],
        "src": "Forgemaster Brann",
-       "map": "Emberhold to Redrock"
+       "op": "Embers",
+       "map": "Emberhold to Redrock",
+       "room": "THE FORGE · UNDER EMBERHOLD · 23:40"
+      },
+      {
+       "kind": "goals",
+       "label": "Objectives",
+       "meta": "Embers",
+       "lines": [],
+       "notes": [
+        "Light the grid: 100 spare power",
+        "Plant the marker on the Redrock rim",
+        "Fire the Rift Engine on the Shield Dome"
+       ],
+       "src": "Embers"
       },
       {
        "kind": "act",
@@ -4496,6 +5141,10 @@
   "DRILLER": "Driller",
   "OLD WOMAN": "Old woman",
   "MARR": "Sela Marr",
+  "SMITH": "A smith",
+  "DRIVER": "A truck driver",
+  "FARMER": "A farmer",
+  "MECHANIC": "A mechanic",
   "NARRATOR": "Narrator"
  },
  "roles": {
@@ -4504,6 +5153,10 @@
   "QUILL": "The Valley Wire",
   "DACE": "Marshal of the Directorate",
   "BRANN": "Forgemaster of the Pact",
-  "CANTOR": "The Choir"
+  "CANTOR": "The Choir",
+  "SMITH": "On the line · Kettleford",
+  "DRIVER": "On the line · the Ironpine road",
+  "FARMER": "On the line · below the Rise",
+  "MECHANIC": "On the line · the Spires"
  }
 }
