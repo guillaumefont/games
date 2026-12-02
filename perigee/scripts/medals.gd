@@ -32,9 +32,10 @@ const SPEED_FACTORS: Array[float] = [1.0, 0.88, 0.76]
 const DRIFT_POINTS: Array[int] = [100, 300, 750]
 
 ## Bonus sparks the first time each tier is won (index = tier): winning gold straight away pays all three.
-## Balanced against the unlock track (Unlocks.TRACK ends at 420): with 18 levels, every medal of the
-## route pays 18 x (6 + 6 + 3) + 3 x 20 = 330 sparks, so medals carry most of the track and the sparks
-## collected in runs finish it. (Until 2026-11-17, with 6 levels: 2/3/5, 5 and 25.)
+## With 18 levels, every medal of the route pays 18 x (6 + 6 + 3) + 3 x 20 = 330 sparks: most of the
+## unlock track's first stretch (Launch, to 420), and a head start on the long track (10,000 since
+## 2026-12-02), which is earned mostly by collecting sparks in runs. (Until 2026-11-17, with 6 levels:
+## 2/3/5, 5 and 25.)
 const REWARD_SPARKS: Array[int] = [0, 1, 2, 3]
 const ALL_STARS_SPARKS := 3 ## a sector's three stars
 const SYSTEM_STARS_SPARKS := 20 ## every star of a system, with its cosmetic

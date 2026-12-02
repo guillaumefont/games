@@ -894,3 +894,76 @@ is untouched at 30:14 (6 draws). So the Choir is still on top and the Pact is no
 seat (team 1) the Vanguard now wins 21 of 25 against the Choir, from team 0 none, so always compare both seats.
 All 24 episodes on Easy, Normal and Hard still hold the idle check (`AF_ONLY=normal AF_LVL=easy,normal,hard`) with
 about the same units left.
+
+## Cutscene quality pass (Guillaume 2026-12-02: "Plan and execute the cutscenes improvement")
+
+Plan doc: https://claude.ai/artifact/SoDNk1jwdBak1tSzRqbeGZ (shorter parts, people that move, phone readability,
+broken format, expressive voices).
+- Faces: the speaker GLBs carry three more blend shapes, `brow_up`, `frown` and `smile`, written straight into the
+  GLB by `tools/people/face_extra.py` (pygltflib + numpy; no Blender: re-running replaces them). `Story3D.animate_rigged`
+  drives them from `p.mood`, which `broadcast.gd _mood()` sets per line: "grave" (hold, dead air, the Cantor) frowns,
+  leans in and gestures wider, "ask" (a question) lifts the brows, "warm" (a sign-off) smiles and sits back; on plain
+  lines the brows rise on loud syllables. Everything eases (`p.fx`, `p.lean`).
+- Cameras: `Story3D.more_cams` adds "side", "low" and "tight" to every set from its close shot; a middle beat picks
+  its angle from the line key and beat (`_beat_cams`), so episodes differ but a replay cuts the same way.
+- Readability: the Meridian screen sits right of the anchor (the close shot no longer puts his head over the logo),
+  rooms have more ambient light and a face light from the lens side (`env.face` per set), the tactical map is lighter
+  with bigger marks and labels, subtitles are 25 UI units.
+
+## Fair duels and honest mission checks (Guillaume 2026-12-02: "improve all the rest" after the whole-game review)
+
+- The old duel tool measured the seat, not the faction: team 0 was thought for by the AI but still played by the
+  player's rules (it built only where it had seen, targeted only what it saw, never auto-repaired, its idle harvesters
+  stayed idle, no rally, no Choir feeding), so seat B won 45 of 56 games. `new_game(..., {"ai0": true})` makes team 0
+  a full AI: `Sim.is_ai(team)` replaces the `team == 0` checks that are about who plays (can_place, seen_by, idle
+  harvesters, formation), `teams[0].ai` turns on the AI's repairs and feeding, and the two AIs think in turn in
+  `step`. `AF_ONLY=duel` uses it (`AF_OLD=1` for the old lopsided duel). Real games are unchanged (`ai0` is off).
+  Run `godot/tools/duels.sh [games per map and seat] ["a:b c:d"]`: every pairing, every skirmish map, both seats, in
+  parallel, with a seat A : seat B total that should stay near even.
+- `AF_ONLY=play` plays episodes honestly with `tests/player_bot.gd` (player rules, fog, no teleports or kills by
+  hand): base and production by the skirmish AI (`ai_think(tm, true)`), the army moved toward each goal, heroes kept
+  behind the line, guards cleared before a capture, Scrappers sent to separate wrecks. `AF_EP=I-3,II-5`,
+  `AF_LVL=easy,normal,hard`, `AF_SEEDS=n`, `AF_MIN` (default 40), `AF_DBG=2` prints both armies every 20 s.
+  A win proves an episode can be won by real play; a loss is a lead, not proof (the bot is a plain player, it
+  cannot sail or use transports, so I-1, I-2 and II-6 time out). `AF_ONLY=list` prints every episode's goals.
+- Mission fixes from it: own units never auto-fire on a building the current goal wants captured (`Sim.spare_ids`,
+  II-2's Furnaces); II-3 ends in defeat when no Scrapper is left (it soft-locked); II-8's Engine charges only after
+  the marker is planted (`"swFrom"`: goal index); I-4 drills pump at 60% (`"pumpm"`; it was won in 3 minutes,
+  before its raids); III-2 counts only awake Gardens 8 tiles apart (`count` takes `"apart"` and `"awake"`) with
+  1500 starting aurite and earlier raids (it was won in 81 s). MapGen also takes `"orem"` (field richness).
+- Faction rebalance on the fair tool (before it the Choir won 38 of 39 games against the others; earlier passes #270
+  and #288 were tuned on the biased tool): Garden rate 14 to 12 (Bloom 16, Cathedral 20, Reef Garden 12), colony bud
+  90 s to 150 s and Seed 150 s to 200 s, Shard Spire 20 to 17 damage, Vanguard drill gain 1.05 to 1.08, the Pact AI
+  builds a third refinery after its turret. 80 games per pairing over all maps and both seats: Vanguard-Pact 38:42,
+  Choir-Vanguard 40:35, Choir-Pact 43:33. Re-run `tools/duels.sh 5` after any cost, rate or damage change.
+
+## First session (2026-12-02, after the whole-game review: "improve all the rest")
+
+A new player used to sit through about 3.5 minutes of prologue, news, briefing and intro, then a first mission that
+taught boats, unloading, Kites, high ground and a hero at once under three or four stacked panels. Now:
+- Before a mission (`main.begin_mission`, plan in `intro_plan`): the campaign opening (first time), the episode's news
+  and briefing and the mission's intro scene each play only the first time (`_seen` keys `ep:<ep>` and the scene id).
+  When the opening plays it stands in for the episode's news, so a new player gets prologue, briefing, battle.
+  Skip on any cutscene or broadcast before a mission goes straight to the battle (`main.skip_intro`, `intro_skip`
+  read by `play_reel`). The briefing screen's "Watch briefing again" (`begin_mission(true)`) replays them.
+- The start screen's Campaign tile takes a player with no progress straight to I-1's briefing (`campaign_tile`).
+- I-1 Landfall teaches moving and fighting only: the team starts on the sand (no Mantas, no Sea Forts), no Kites in
+  its tech. Mantas come in I-2, Kites later. Its tutorial entry is `"quiet": true` (no unit or enemy cards: what the
+  player meets is filed in the field manual silently) with one drill; `l_aegis` moved to I-3.
+- I-2 teaches Signal only: the `signal` lesson is the mast steps (Deep Drills are I-4's subject), one drill (the
+  relay capture), a shorter objective list.
+- One thing at a time (`tutorial.gd`): while a lesson runs, cards, enemy cards and the drill list wait; the lesson's
+  speaker is named in the hint box's eyebrow instead of opening the radio panel with the same words; the hint sits at
+  the bottom edge. The selection plates sit beside the corner wheel at the bottom, not above it (they covered the
+  objective); the radio panel slides right of the objective box when both show; UNITS hides while the cap is 0.
+- Check: `AF_MODE=firstrun AF_SHOT=dir AF_DPI=400 ... --resolution 2410x1080` (I-1 from Begin with the tutorial reset,
+  the team picked, and 20 s later); `AF_MODE=opening` times the whole first start.
+
+- Unit size and combat feel (2026-12-02 review: infantry ~2 mm tall on a phone, effects 8-30 dB under the music):
+  matches start at `View3D.Z_PLAY` (1.3); soldiers are drawn `Models.INF_VIS` (1.3x) bigger, view only (use
+  `Models.uh(type)` for drawn heights; `D.UH`, collision and combat numbers are unchanged). Hits flash white
+  (`Ent.hurt_t`, `View3D._hit_flash`), blasts in view jolt the camera (`View3D.kick`, never in cutscenes), and rounds
+  glancing off armour play `hit`. `tools/synth.py` writes each sound at its own peak (`PEAK`, `PUNCH`, `DRIVE`), so
+  re-render them all together. Check the mix with `AF_MODE=scale AF_MIX=all|sfx|music ... --write-movie x.avi
+  --fixed-fps 20` and ffmpeg's `ebur128`: a fight's effects should sit about level with the music (-16 LUFS).
+  `AF_MODE=scale` alone shoots the same fight at the start zoom (`AF_ZOOM` overrides) for size checks.

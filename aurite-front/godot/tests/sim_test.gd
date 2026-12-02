@@ -113,6 +113,49 @@ func _ready():
 					if lost_at >= 0 and lost_at < 120: bad.append(m.title + " (" + lv + ")")
 		if bad.size(): print("NORMAL TEST FAILED: lost idle within 2 minutes: ", bad); get_tree().quit(1); return
 		print("ONLY true"); get_tree().quit(0); return
+	if OS.get_environment("AF_ONLY") == "play":
+		# honest playthroughs: tests/player_bot.gd plays each episode by the player's rules (no cheats).
+		# AF_EP=I-3,II-5 (default all), AF_LVL=easy,normal,hard (default normal), AF_MIN game minutes (default 40), AF_SEEDS runs each
+		var Bot := load("res://tests/player_bot.gd")
+		var lvls: Array = (OS.get_environment("AF_LVL") if OS.get_environment("AF_LVL") != "" else "normal").split(",")
+		var eps: Array = OS.get_environment("AF_EP").split(",", false)
+		var mins: float = float(OS.get_environment("AF_MIN")) if OS.get_environment("AF_MIN") != "" else 40.0
+		var runs: int = maxi(1, int(OS.get_environment("AF_SEEDS")))
+		for C in D.CAMPAIGNS:
+			for m in C.missions:
+				var ep: String = C.num + "-" + str(m.idx + 1)
+				if eps.size() and not eps.has(ep): continue
+				for lv in lvls:
+					for r in runs:
+						seed(9000 + r * 131)
+						h.log.clear()
+						s.new_game("normal", {"mission": m, "level": lv})
+						var bot = Bot.new(s)
+						var goals := [0.0]
+						var last_gi := 0
+						var i := 0
+						while not s.over and s.time < mins * 60.0:
+							s.step(0.05); i += 1
+							if i % 20 == 0: bot.tick()
+							if OS.get_environment("AF_DBG") != "" and i % 400 == 0:
+								var cnt := [{}, {}]
+								for e in s.ents:
+									if e.alive and e.team < 2: cnt[e.team][e.type] = cnt[e.team].get(e.type, 0) + 1
+								if OS.get_environment("AF_DBG") == "2": print("  t=", int(s.time), " cr ", int(s.teams[0].credits), " earned ", int(s.teams[0].earned), " me ", cnt[0], "\n      foe ", cnt[1])
+								else: print("  t=", int(s.time), " ", bot.why, " wrecks ", s.wrecks.map(func(w): return [w.type, snappedf(w.intact, 0.01)]), " scr ", s.ents.filter(func(e): return e.alive and e.team == 0 and e.kind == "u" and e.d.eng).map(func(e): return [e.type, e.order, int(e.x / 32), int(e.y / 32)]))
+							if s.gi != last_gi: last_gi = s.gi; goals.append(snappedf(s.time, 1))
+						var won: bool = h.log.has("END true")
+						var mine: int = s.ents.filter(func(e): return e.alive and e.team == 0 and e.kind == "u").size()
+						print("PLAY ", ep, " ", m.title, " [", lv, "] ", "WON" if won else ("LOST" if s.over else "TIMEOUT"), " at ", int(s.time), " s",
+							" | goal ", s.gi + 1, "/", m.goals.size(), " (", bot.why, ") | goal times ", goals, " | lost ", s.stats.lost, " killed ", s.stats.get("killed", 0),
+							" | units left ", mine, " | credits ", int(s.teams[0].credits), " | orders ", bot.orders, ("" if won or not s.over else " | why: " + s.end_why))
+		get_tree().quit(0); return
+	if OS.get_environment("AF_ONLY") == "list":   # one line per episode: faction, purse, who builds, goals
+		for C in D.CAMPAIGNS:
+			for m in C.missions:
+				var gs = m.goals.map(func(g): return g.k + ("(" + g.get("tag", "") + ")" if g.get("tag", "") != "" else "") + (" t=" + str(g.t) if g.get("t", 0) else ""))
+				print(C.num, ".", m.idx + 1, " ", m.title, " | ", m.get("fac", ""), " | cr ", m.credits, " | aiBuild ", m.aiBuild, " aiProd ", m.aiProd, " | keep ", m.keep, " | ", " > ".join(gs))
+		get_tree().quit(0); return
 	if OS.get_environment("AF_ONLY") == "win":   # AF_CAMP=vanguard: the win check of one campaign's missions
 		for C in D.CAMPAIGNS:
 			if OS.get_environment("AF_CAMP") != "" and C.id != OS.get_environment("AF_CAMP"): continue
@@ -226,10 +269,10 @@ func _ready():
 				var IM := _isle_mission(fb, "normal"); IM.aiBuild = true; IM.aiProd = true; IM.aiFirst = -1; IM.credits = [3000, 3000]; IM.tech = null; IM.aiTech = null
 				D.norm_mission(IM, "lab", fa, 0)
 				s.new_game("normal", {"mission": IM})
-			else: s.new_game("normal", {"fac": fa, "enemy": fb, "seed": 1000 + g * 77, "map": OS.get_environment("AF_MAP") if OS.get_environment("AF_MAP") != "" else "crossing"})
+			else: s.new_game("normal", {"fac": fa, "enemy": fb, "seed": 1000 + g * 77, "map": OS.get_environment("AF_MAP") if OS.get_environment("AF_MAP") != "" else "crossing", "ai0": OS.get_environment("AF_OLD") == ""})
 			for i in 20 * 60 * mins:
 				s.step(0.05)
-				if i % 20 == 0: s.ai_think(s.teams[0])
+				if OS.get_environment("AF_OLD") != "" and i % 20 == 0: s.ai_think(s.teams[0])   # the old, lopsided duel: team 0 thinks like an AI but plays by the player's rules
 				if OS.get_environment("AF_LOG") != "" and i % 1200 == 0:
 					var c := [{}, {}]
 					for e in s.ents:
@@ -1596,9 +1639,9 @@ func _naval_missions(s) -> bool:
 			if s.ore[i] > 0 and s.wet(i): n += 1
 		return n
 	s.new_game("normal", {"mission": _ep("I-1")})
-	var mt: Array = of.call(0, "manta")
-	if mt.size() != 2 or s.ents.any(func(e): return e.alive and e.team == 0 and e.kind == "u" and e.d.hold == 0 and e.abd == null): return _tfail("I-1: the army is not aboard two Mantas")
-	if not mt.all(func(e): return s.wet(s.t_idx(e))) or of.call(1, "seafort").size() != 2: return _tfail("I-1: Mantas not at sea or Sea Forts missing")
+	# the game's first mission teaches moving and fighting only: the team starts on the sand, no boats, no Sea Forts
+	if of.call(0, "manta").size() or of.call(1, "seafort").size(): return _tfail("I-1: Mantas or Sea Forts in the first mission")
+	if s.ents.any(func(e): return e.alive and e.team == 0 and e.kind == "u" and (e.abd != null or s.wet(s.t_idx(e)))): return _tfail("I-1: the army does not start on land")
 	s.new_game("normal", {"mission": _ep("I-3")})
 	if of.call(1, "pontoon").size() < 2 or of.call(1, "ironclad").size() != 2: return _tfail("I-3: %d pontoons, %d ironclads" % [of.call(1, "pontoon").size(), of.call(1, "ironclad").size()])
 	if not of.call(1, "ironclad").all(func(e): return s.wet(s.t_idx(e))): return _tfail("I-3: an Ironclad on land")
@@ -2487,7 +2530,6 @@ func iron_tests(s, h) -> bool:
 	if s.find_hq(0) != null: return _tfail("I-1: a base from the start")
 	for i in 60: s.step(0.05)
 	s.mission_tick()
-	if not h.log.any(func(l): return "Mantas" in l): return _tfail("I-1: no radio line about the Mantas: " + str(h.log))
 	for i in 1900:
 		s.step(0.05)
 		if i % 20 == 0: s.mission_tick()

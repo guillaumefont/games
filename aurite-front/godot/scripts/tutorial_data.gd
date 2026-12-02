@@ -342,7 +342,6 @@ const LESSONS := {
 		{"hint": "Tap the ground to move", "say": "Tap where you want me. I'll be there.", "ptr": {"ahead": true}, "done": {"ev": "move"}},
 		{"hint": "Swipe across the squad to pick it", "say": "Start on one trooper and run your finger over the team.", "ptr": {"unit": "ranger"}, "done": {"ev": "box"}},
 		{"hint": "Tap an enemy to attack", "say": "Pact picket. Tap it and we open fire.", "ptr": {"enemy": true}, "done": {"ev": "attack"}, "when": "enemy_seen"},
-		{"hint": "Double-tap a unit to pick every one of its type", "say": "Double-tap a Ranger and you have all of them.", "ptr": {"unit": "ranger"}, "done": {"ev": "dbl"}},
 		{"hint": "Drag to look around, pinch to zoom", "say": "Drag the map to look ahead. Pinch to get close.", "ptr": {"view": true}, "done": {"ev": "cam"}},
 	]},
 	"base": {"who": "foreman", "steps": [
@@ -360,8 +359,6 @@ const LESSONS := {
 		{"hint": "When it is ready, drag it onto the map", "say": "", "ptr": {"item": "bld:sigmast"}, "done": {"ev": "placing"}, "when": "bld_ready"},
 		{"hint": "Tap inside a blue ring to land it", "say": "Inside the ring. It lands in eight seconds.", "ptr": {"ui": "place"}, "done": {"ev": "made", "type": "sigmast"}},
 		{"hint": "UNITS is Command. Every Mast adds ten", "say": "Every Mast is ten more seats at the table.", "ptr": {"ui": "cap"}, "done": {"t": 7.0}},
-		{"hint": "Land a Deep Drill on the aurite field", "say": "No harvesters. The Drill sits on the ore and drinks.", "ptr": {"item": "bld:drill"}, "done": {"ev": "made", "type": "drill"}},
-		{"hint": "Build a Landing Zone: vehicles fly in to it", "say": "A Landing Zone. The fleet does the rest.", "ptr": {"item": "bld:lz"}, "done": {"ev": "made", "type": "lz"}},
 	]},
 	"hum": {"who": "choir_hq", "steps": [
 		{"hint": "The green ring is the Hum. Growths go inside it", "say": "Hear it? Inside the ring we mend.", "ptr": {"bld": "hq"}, "done": {"t": 7.0}},
@@ -411,14 +408,14 @@ const MISSIONS := {
 			{"text": "Fire the Rift Engine", "check": {"ev": "launch"}}]},
 	],
 	"vanguard": [
-		{"lesson": "controls_v", "cards": ["l_aegis"], "drills": [
-			{"text": "Take a shot with Captain Harrow", "check": {"ev": "kill", "by": "harrow"}, "ptr": "harrow"},
-			{"text": "Pick off a guard with a Ranger", "check": {"ev": "kill", "by": "ranger"}, "ptr": "ranger"},
-			{"text": "Fly in a Warden Tank", "check": {"ev": "made", "type": "tank"}}]},
+		# the first mission of the game teaches one thing, moving and fighting: no cards (what the player meets is
+		# filed in the field manual without a card), one optional drill (review 2026-12-02)
+		{"lesson": "controls_v", "quiet": true, "drills": [
+			{"text": "Pick off a guard with a Ranger", "check": {"ev": "kill", "by": "ranger"}, "ptr": "ranger"}]},
+		# I-2 teaches Signal only (Deep Drills are I-4's subject, the Landing Zone came with I-1's tanks)
 		{"lesson": "signal", "cards": ["l_signal"], "drills": [
-			{"text": "Land a Deep Drill on a field", "check": {"ev": "made", "type": "drill"}},
 			{"text": "Capture the relay with an Engineer", "check": {"ev": "capture"}, "ptr": "engineer"}]},
-		{"cards": ["l_recover"], "drills": [
+		{"cards": ["l_aegis", "l_recover"], "drills": [
 			{"text": "Pick your whole army with ALL ARMY", "check": {"ev": "all_army"}}]},
 		{"drills": [
 			{"text": "Run two Deep Drills at once", "check": {"have": "drill", "n": 2}},

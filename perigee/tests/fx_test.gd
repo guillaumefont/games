@@ -74,7 +74,24 @@ func _initialize() -> void:
 	for i in 560:
 		old.randf()
 	check(main.sim.seed_value == old.randi(), "the worlds' seeds are the same as before the new sky")
-	var bare := Sim.new(main.sim.seed_value, main.sim.W, main.sim.H)
+	# --- every phone plays the same area: the sim never follows the screen ---
+	check(main.sim.W == Sim.PLAY_W and main.sim.H == Sim.PLAY_H, "the play area is the fixed %dx%d" % [Sim.PLAY_W, Sim.PLAY_H])
+	root.size = Vector2i(400, 900) # a tall phone
+	await process_frame
+	check(main.sim.W == Sim.PLAY_W and main.sim.H == Sim.PLAY_H, "a taller screen does not grow the play area")
+	var tall: Rect2 = main.play_rect()
+	check(is_equal_approx(tall.size.x, 400.0) and is_equal_approx(tall.size.y, 700.0) and tall.position.y > 90.0,
+		"a tall phone shows the play area full width, veiled bands above and below (%s)" % tall)
+	root.size = Vector2i(600, 700) # a tablet
+	await process_frame
+	var wide: Rect2 = main.play_rect()
+	check(is_equal_approx(wide.size.y, main.get_viewport_rect().size.y) and wide.position.x > 90.0,
+		"a wide screen shows the play area full height, veiled bands at the sides (%s)" % wide)
+	check(is_equal_approx(main.play_scale(Vector2(800, 1400)), 2.0), "a bigger screen scales the same area up")
+	main.advance(Sim.DT)
+	root.size = Vector2i(400, 680)
+	await process_frame
+	var bare := Sim.new(main.sim.seed_value)
 	check(bare.planets.size() == main.sim.planets.size() and is_equal_approx(bare.planets[1].y, main.sim.planets[1].y),
 		"the looks do not change the world")
 
@@ -96,6 +113,14 @@ func _initialize() -> void:
 	check(texts.has("Perigee +2") and texts.has("Leap ×1  +3"), "perigee and leap text show (%s)" % [texts])
 	tick(1.5)
 	check(main.shockwaves.is_empty() and main.pulse == 0.0 and main.popups.is_empty(), "rings, flash and text fade away")
+
+	# --- combo milestone flourish ---
+	main.sim.events.append({"type": "milestone", "x": pl.x, "y": pl.y, "combo": 15, "points": 20, "sparks": 1})
+	main._handle_events()
+	var mtexts: Array = main.popups.map(func(q: Dictionary) -> String: return q.text)
+	check(mtexts.has("Combo 15!  +20  · 1 spark") and main.shockwaves.size() == 2 and main.pulse > 0.1,
+		"a combo milestone pops big text, two rings and a flash (%s)" % [mtexts])
+	tick(1.5)
 
 	# --- popping text and the combo trail ---
 	check(main.popup_scale(0.0) < 0.5 and main.popup_scale(0.12) > 1.05 and is_equal_approx(main.popup_scale(0.5), 1.0),

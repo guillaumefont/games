@@ -92,7 +92,7 @@ static func generate(S, mp: Dictionary, sd: int, keys: Array) -> void:
 				var i := y * Sim.MW + x
 				if dd < r:
 					if terr[i] >= D.ROCK: terr[i] = D.DIRT
-					ore[i] = int(round((160 + (1 - dd / r) * 340) / 20.0)) * 20
+					ore[i] = maxi(20, int(round((160 + (1 - dd / r) * 340) * float(mp.get("orem", 1.0)) / 20.0)) * 20)   # "orem": thinner (or richer) fields
 					if terr[i] == D.GRASS: terr[i] = D.DIRT
 	# aurite reefs: fields on the sea floor (open water or shallows), richer than land fields (D.REEF)
 	for f in mp.get("reefs", []):

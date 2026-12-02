@@ -20,6 +20,10 @@ var sfx: Sfx
 var music: Music
 ## Where the save lives; tests point it elsewhere before the node enters the tree.
 var save_path := "user://save.json"
+## The play diary for tuning (PlaytestLog), next to the save (user://save.playtest.json)
+var playtest: PlaytestLog
+var lap_times: Array = [] ## this run's finished Drift laps, in seconds
+var run_logged := false ## this run is already in the play diary
 var vis_seed := -1 ## >= 0 fixes the looks RNG, and with it the worlds' seeds (tests only)
 
 ## "endless", or a kind of moon for a lab run (tries one new kind; never counts for the best score)
@@ -28,6 +32,10 @@ const TUTORIAL_SEED := 4242
 const TUTORIAL_RECIPE := {"moons": 6, "rescue": true}
 const MODE_NAMES := {"twin": "Lab · Twin moons", "retro": "Lab · Retrograde", "pulsar": "Lab · Pulsars"}
 var sector: Dictionary = {} ## the Voyage sector being played
+var daily_day := "" ## Daily: the UTC day whose run is being played ("YYYY-MM-DD")
+var daily_scored := false ## Daily: this run is the day's scored one (else practice)
+## The clock the Daily reads (Unix seconds, UTC). Tests swap it to play any day.
+var clock := func() -> int: return int(Time.get_unix_time_from_system())
 var run_rewards: Array[Dictionary] = [] ## Medals rewards paid out at the end of the last run
 var run_ranks := {} ## Leaderboards: {board: rank} the last Drift run made (0 = not on it)
 var clear_shown := false
@@ -46,12 +54,15 @@ var pulse := 0.0 ## the screen flash on a perigee, leap or clear (additive alpha
 var pulse_col := Color.WHITE
 var sky: SkyLayer ## the living background (behind)
 var glow: GlowLayer ## the light pass (additive, on top)
+var frame: Node2D ## dims what the screen shows beyond the play area (above the glow)
+## World units to screen pixels: the fixed play area (Sim.PLAY_W x PLAY_H) scaled to fit the
+## screen, so every phone plays the same area. Set each frame by _draw.
+var view_scale := 1.0
 var _bloom: Texture2D
 var _shake_off := Vector2.ZERO
 var _acc := 0.0
 var _alpha := 1.0 ## how far between the last two steps we draw
 var _vis := RandomNumberGenerator.new() ## looks only (particles, stars, shake); never the game
-var _crescent := PackedVector2Array() ## moon shadow shape for radius 1
 var _glow: Texture2D
 var _palette: Array = Unlocks.palette("palette_pastel") ## moon colours of the equipped palette
 
@@ -60,6 +71,10 @@ func _ready() -> void:
 	RenderingServer.set_default_clear_color(SPACE)
 	save = SaveData.new(save_path)
 	save.load_file()
+	playtest = PlaytestLog.new(save_path.get_basename() + ".playtest.json")
+	playtest.load_file()
+	playtest.add_session(running_build())
+	playtest.save_file()
 	sfx = Sfx.new()
 	add_child(sfx)
 	sfx.enabled = bool(save.get_setting("sound"))
@@ -87,6 +102,10 @@ func _ready() -> void:
 	hud.menu_requested.connect(go_to_menu)
 	hud.boards_opened.connect(open_boards)
 	hud.boards_closed.connect(close_boards)
+	hud.play_data_copied.connect(copy_play_data)
+	hud.daily_opened.connect(open_daily)
+	hud.daily_play.connect(start_daily)
+	hud.daily_closed.connect(close_daily)
 	_apply_volumes()
 	if not save.data.tutorial_done:
 		hud.set_start_text("Tap to learn to fly")
@@ -98,7 +117,6 @@ func _ready() -> void:
 	# come next from _vis, and which tests pin with vis_seed) stay the same
 	for i in 560:
 		_vis.randf()
-	_crescent = _make_crescent()
 	_glow = _make_glow()
 	_bloom = _make_bloom()
 	sky = SkyLayer.new()
@@ -109,11 +127,15 @@ func _ready() -> void:
 	glow.name = "Glow"
 	add_child(glow)
 	glow.setup(self)
-	var size := get_viewport_rect().size
-	sim = Sim.new(_new_seed(), size.x, size.y)
+	frame = Node2D.new()
+	frame.name = "Frame"
+	add_child(frame)
+	frame.draw.connect(_draw_frame)
+	# the play area is fixed, whatever the screen: a taller phone must not see (or survive) more
+	sim = Sim.new(_new_seed())
 	sim.next_seed = _new_seed()
-	get_viewport().size_changed.connect(_on_resize)
 	_update_frame_cap()
+	_refresh_daily_button()
 	_check_update()
 
 
@@ -150,6 +172,29 @@ func refresh_game() -> void:
 	hud.set_build_state("restarting")
 	await get_tree().create_timer(0.15).timeout # let the line show before the app goes away
 	restart_fn.call()
+
+
+## The running build's number (0 in the editor and tests).
+static func running_build() -> int:
+	return build_number(str(ProjectSettings.get_setting("application/config/version", "")))
+
+
+## Adds the run just ended to the play diary (once per run). `outcome`: "over", "clear" or "quit".
+func _log_run(outcome: String) -> void:
+	if run_logged or playtest == null:
+		return
+	run_logged = true
+	playtest.add_run(sim, mode, str(sector.get("id", "")), outcome, lap_times, bool(save.get_setting("aim_guide")))
+	playtest.save_file()
+
+
+## Settings' "Copy play data": puts the play diary on the clipboard for the player to send to
+## whoever is tuning the game (nothing is sent by the game itself).
+func copy_play_data() -> void:
+	DisplayServer.clipboard_set(playtest.export_text(running_build()))
+	var n := playtest.run_count()
+	hud.set_play_data_note("Copied %d %s · paste them into a message to send" % [n, "run" if n == 1 else "runs"])
+	sfx.play("toggle")
 
 
 ## The build number from the running version ("b1050 pr12 abc1234" -> 1050), or 0.
@@ -201,6 +246,7 @@ func start_mode(m: String) -> void:
 		return
 	mode = m
 	sector = {}
+	daily_scored = false
 	hud.set_timer(0.0, 0.0)
 	sim.recipe = {} if m == "endless" else {"mix": {"moon": 1.0, m: 2.0}}
 	sim.new_run(_new_seed())
@@ -249,9 +295,9 @@ func equip(id: String) -> void:
 
 ## Adds a run's sparks, and the bonus sparks of any medal rewards it won (call it after the run's
 ## records are saved), to the all-time count (the unlock track), and says what that unlocked.
-func _bank_sparks() -> void:
+func _bank_sparks(extra := 0) -> void:
 	var before := int(save.data.sparks)
-	var bonus := 0
+	var bonus := extra
 	var got: Array[Dictionary] = []
 	run_rewards = Medals.unclaimed(save.data.voyage, int(save.data.best), save.data.rewards)
 	for r in run_rewards:
@@ -260,7 +306,7 @@ func _bank_sparks() -> void:
 		var it := Unlocks.reward_item(r.id)
 		if not it.is_empty():
 			got.append(it)
-	save.data.sparks = before + sim.sparks_got + sim.rush_stars + bonus
+	save.data.sparks = before + sim.sparks_got + sim.rush_stars + sim.milestone_sparks + bonus
 	got.append_array(Unlocks.newly_unlocked(before, int(save.data.sparks)))
 	var names: Array[String] = []
 	for it in got:
@@ -322,6 +368,94 @@ func _apply_volumes() -> void:
 		AudioServer.set_bus_mute(i, v <= 0.0)
 
 
+## Today's UTC day for the Daily.
+func today() -> String:
+	return Daily.day_of(clock.call())
+
+
+## The Daily card: today's run, its result, the streak and the last week.
+func open_daily() -> void:
+	var day := today()
+	var days: Dictionary = save.data.daily
+	var e: Variant = days.get(day)
+	var result := "Not played yet"
+	if e is Dictionary:
+		if bool(e.get("done", false)):
+			result = "Today: %d points · %d %s" % [int(e.score), int(e.moons), "moon" if int(e.moons) == 1 else "moons"]
+		else:
+			result = "Today's run was left unfinished"
+		if int(e.get("practice", 0)) > 0:
+			result += "\nBest practice %d" % int(e.practice)
+	var st := Daily.streak(days, day)
+	var best := maxi(int(save.data.daily_best_streak), st)
+	hud.show_daily({
+		"title": Daily.label(day),
+		"featured": "Today: plain moons and %s" % Daily.KIND_NAMES[Daily.featured(day)].to_lower(),
+		"result": result,
+		"streak": ("%d %s in a row · best %d" % [st, "day" if st == 1 else "days", best]) if st > 0 else
+			("No streak yet · best %d" % best if best > 0 else "Play every day to build a streak"),
+		"next": "Next daily in " + Daily.countdown_text(Daily.seconds_left(clock.call())),
+		"recent": Daily.recent(days, day),
+		"played": Daily.played(days, day),
+	})
+
+
+func close_daily() -> void:
+	hud.hide_daily()
+	if sim.state == "over" and over_shown:
+		hud.over_card.visible = true
+	elif sim.state == "start":
+		hud.show_start(true)
+
+
+## Starts today's Daily: the scored run if it hasn't been played, else practice on the same layout.
+func start_daily() -> void:
+	if paused:
+		return
+	mode = "daily"
+	sector = {}
+	daily_day = today()
+	hud.hide_daily()
+	hud.set_timer(0.0, 0.0)
+	sim.recipe = Daily.recipe_of(daily_day)
+	sim.new_run(Daily.seed_of(daily_day))
+	sim.swallow = button_down
+	sim.events.append({"type": "start"})
+
+
+## Every Daily run (from the card or a tap after game over) starts here: the first of the day is
+## scored and marked as used at once; the rest are practice.
+func _begin_daily_run() -> void:
+	daily_scored = not Daily.played(save.data.daily, daily_day)
+	if daily_scored:
+		Daily.begin(save.data.daily, daily_day)
+		save.save_file()
+	hud.set_mode(("Daily · " if daily_scored else "Daily practice · ") + Daily.label(daily_day))
+
+
+## The day's scored run ended (or was left): save its result. `bank` pays its sparks.
+func _finish_daily(bank: bool) -> void:
+	Daily.finish(save.data.daily, daily_day, Leaderboards.entry_of(sim))
+	save.data.daily_best_streak = maxi(int(save.data.daily_best_streak), Daily.streak(save.data.daily, daily_day))
+	if bank:
+		save.data.runs = int(save.data.runs) + 1
+		_bank_sparks(Daily.PLAY_SPARKS)
+	save.save_file()
+
+
+## The start card's Daily line: today's state at a glance.
+func _refresh_daily_button() -> void:
+	var day := today()
+	var e: Variant = save.data.daily.get(day)
+	var st := Daily.streak(save.data.daily, day)
+	var txt := "Daily · %s" % Daily.KIND_NAMES[Daily.featured(day)]
+	if e is Dictionary:
+		txt = "Daily done · %d" % int(e.get("score", 0))
+	if st > 1:
+		txt += " · %d-day streak" % st
+	hud.set_daily_button(txt, e is Dictionary)
+
+
 ## Opens the Voyage map, scrolled to `focus` (the furthest open level when empty).
 func open_voyage(focus := "") -> void:
 	hud.show_voyage(save.data.voyage, int(save.data.best), save.data.rewards, focus)
@@ -363,6 +497,11 @@ func _clear_action(action: String) -> void:
 ## Back to the start card (the main menu) from game over, pause, the Voyage map or a cleared
 ## sector. A run left from pause is dropped: it doesn't count for the best score or sparks.
 func go_to_menu() -> void:
+	if sim.state == "play":
+		_log_run("quit")
+	if mode == "daily" and daily_scored and sim.state == "play":
+		_finish_daily(false) # a scored Daily left from pause keeps the score it had
+	daily_scored = false
 	if paused:
 		paused = false
 		resume_left = 0.0
@@ -388,6 +527,7 @@ func go_to_menu() -> void:
 	hud.set_over_unlock("")
 	hud.set_start_text("Tap to play Drift" if save.data.tutorial_done else "Tap to learn to fly")
 	hud.show_start(true)
+	_refresh_daily_button()
 	_update_frame_cap()
 	if new_build == 0:
 		_check_update() # the build line says if a newer build came out meanwhile
@@ -395,12 +535,6 @@ func go_to_menu() -> void:
 
 func _new_seed() -> int:
 	return _vis.randi()
-
-
-func _on_resize() -> void:
-	var size := get_viewport_rect().size
-	sim.W = size.x
-	sim.H = size.y
 
 
 # ---------- input ----------
@@ -519,6 +653,7 @@ func _redraw_all() -> void:
 	queue_redraw()
 	sky.queue_redraw()
 	glow.queue_redraw()
+	frame.queue_redraw()
 
 
 func _handle_events() -> void:
@@ -530,14 +665,20 @@ func _handle_events() -> void:
 				hud.hide_boards()
 				hud.hide_clear()
 				hud.hide_voyage()
+				hud.hide_daily()
 				over_shown = false
 				clear_shown = false
 				new_best = false
 				run_ranks = {}
+				lap_times.clear()
+				run_logged = false
 				hud.set_score(0)
 				hud.set_over_unlock("")
 				# a Voyage retry replays the same layout
 				sim.next_seed = int(sector.seed) if mode == "voyage" else _new_seed()
+				if mode == "daily":
+					sim.next_seed = Daily.seed_of(daily_day) # a retry is practice on the same layout
+					_begin_daily_run()
 				_update_frame_cap()
 			"launch":
 				sfx.play("launch")
@@ -575,6 +716,7 @@ func _handle_events() -> void:
 				_burst(e.x, e.y, _palette[e.col], 10, 55.0)
 				_vibrate(12)
 			"lap":
+				lap_times.append(e.time)
 				if e.star:
 					_popup(e.x, e.y - 64.0, "Speed star  %.1f s  +%d" % [e.time, e.points], SAND, 1.3)
 					_burst(e.x, e.y, SAND, 28, 150.0)
@@ -584,6 +726,27 @@ func _handle_events() -> void:
 					_vibrate(25)
 				else:
 					_popup(e.x, e.y - 50.0, "%d moons in %.1f s" % [Sim.LAP_MOONS, e.time], Hud.MUTED)
+			"milestone":
+				# a long combo: a big gold flourish above the ship, the bonus spark if it paid one
+				var txt := "Combo %d!  +%d" % [e.combo, e.points]
+				if e.sparks > 0:
+					txt += "  · %d %s" % [e.sparks, "spark" if e.sparks == 1 else "sparks"]
+				# above the catch's own lines (perigee, then leap), or above the spark that did it
+				var mpl = sim.player.planet
+				var my: float = e.y - 40.0
+				var mx: float = e.x
+				if mpl != null:
+					mx = Sim.planet_x(mpl, sim.t)
+					my = mpl.y - mpl.pr - 16.0 - 50.0
+				_popup(mx, my, txt, SAND, 1.5)
+				_burst(e.x, e.y, SAND, 36, 190.0)
+				_burst(e.x, e.y, TEAL, 18, 120.0)
+				_wave(Vector2(e.x, e.y), null, SAND, 1.0, 0.0, 2.4)
+				_wave(Vector2(e.x, e.y), null, TEAL, 0.7, 0.1, 1.6)
+				_flash(SAND, 0.16)
+				shake = maxf(shake, 5.0)
+				sfx.play("star", 0.7)
+				_vibrate(35)
 			"spark":
 				_burst(e.x, e.y, SAND, 10, 70.0)
 				shockwaves.append({"x": e.x, "y": e.y, "r0": 4.0, "r1": 30.0, "col": SAND, "w": 2.0, "al": 0.8, "life": 0.35, "max": 0.35})
@@ -598,6 +761,7 @@ func _handle_events() -> void:
 				if mode == "tutorial":
 					save.data.tutorial_done = true
 					save.save_file()
+					_log_run("clear")
 					hud.set_start_text("Tap to play Drift")
 				else:
 					_record_clear()
@@ -620,6 +784,7 @@ func _handle_events() -> void:
 
 
 func _record_clear() -> void:
+	_log_run("clear")
 	var st := Voyage.stars(sector, sim)
 	var got := st.count(true)
 	var rec: Dictionary = save.data.voyage.get(sector.id, {})
@@ -633,11 +798,21 @@ func _record_clear() -> void:
 
 
 func _record_run() -> void:
+	_log_run("over")
 	if mode == "voyage":
 		new_best = false
 		save.data.runs = int(save.data.runs) + 1
 		_bank_sparks()
 		save.save_file()
+		_update_frame_cap()
+		return
+	if mode == "daily":
+		new_best = false
+		if daily_scored:
+			_finish_daily(true)
+		else:
+			Daily.practice(save.data.daily, daily_day, sim.score)
+			save.save_file()
 		_update_frame_cap()
 		return
 	if mode != "endless":
@@ -663,7 +838,7 @@ func _update_hud() -> void:
 		hud.set_best(save.data.best)
 	if mode == "voyage" and not sector.is_empty():
 		hud.set_timer(sim.run_t, float(sector.par))
-	elif mode == "endless" and sim.rush_on:
+	elif mode in ["endless", "daily"] and sim.rush_on:
 		# Drift's lap clock: the next speed star
 		if sim.state == "play":
 			hud.set_timer(sim.lap_time(), Sim.LAP_PAR, "Lap %d" % (sim.laps + 1))
@@ -671,8 +846,21 @@ func _update_hud() -> void:
 			hud.set_timer(0.0, 0.0)
 	if sim.state == "over" and not over_shown and sim.t - sim.death_t >= Sim.RESTART_LOCK:
 		over_shown = true
-		hud.set_over_row(mode == "voyage")
-		if mode == "endless":
+		hud.set_over_row(mode)
+		if mode == "daily":
+			hud.set_over_medal(-1, "")
+			var rs := sim.rush_stars
+			var rtxt := ""
+			if daily_scored:
+				rtxt = "Daily counted · +%d sparks" % (sim.sparks_got + rs + Daily.PLAY_SPARKS)
+				if rs > 0:
+					rtxt = "%d speed %s · " % [rs, "star" if rs == 1 else "stars"] + rtxt
+			else:
+				rtxt = "Practice · doesn't count, no sparks"
+			var st := Daily.streak(save.data.daily, daily_day)
+			hud.set_over_rush(rs if daily_scored else 0, rtxt,
+				("%d-day streak" % st) if daily_scored and st > 1 else "")
+		elif mode == "endless":
 			var tier := Medals.drift_tier(sim.score)
 			var nxt := Medals.next_points_text(Medals.DRIFT_POINTS, tier)
 			var txt := ("%s medal" % Medals.TIER_NAMES[tier]) if tier > 0 else "No medal yet"
@@ -688,6 +876,9 @@ func _update_hud() -> void:
 			hud.set_over_medal(-1, "")
 			hud.set_over_rush(-1, "", "")
 		var line := ("Moon %d of %d" % [mini(sim.hops, sector.moons), sector.moons]) if mode == "voyage" else ""
+		if mode == "daily":
+			line = ("Daily · " + Daily.label(daily_day)) if daily_scored else \
+				"Your daily: %d" % int(save.data.daily.get(daily_day, {}).get("score", 0))
 		hud.show_over(sim.score, sim.death_why, save.data.best, new_best, _run_stats(), line)
 	if mode == "tutorial" and sim.state == "clear" and not clear_shown and sim.t - sim.death_t >= 0.6:
 		clear_shown = true
@@ -761,6 +952,8 @@ func _run_stats() -> String:
 	if sim.leaps > 0:
 		parts.append("%d %s" % [sim.leaps, "leap" if sim.leaps == 1 else "leaps"])
 	parts.append("best combo %d" % sim.best_combo)
+	if sim.milestone_sparks > 0:
+		parts.append("+%d combo %s" % [sim.milestone_sparks, "spark" if sim.milestone_sparks == 1 else "sparks"])
 	return " · ".join(parts)
 
 
@@ -857,8 +1050,10 @@ func _draw() -> void:
 	var reduce_motion := bool(save.get_setting("reduced_motion"))
 	# the sky (gradient, nebula, far planets, stars) is drawn behind by the Sky node
 	var sk := _vis.randf_range(-shake, shake) if shake > 0.0 and not reduce_motion else 0.0
-	_shake_off = Vector2(w / 2.0 - cam.x + sk, h / 2.0 - cam.y + sk * 0.6)
-	draw_set_transform(_shake_off)
+	view_scale = play_scale(size)
+	var vs := Vector2(view_scale, view_scale)
+	_shake_off = Vector2(w / 2.0 - cam.x * view_scale + sk, h / 2.0 - cam.y * view_scale + sk * 0.6)
+	draw_set_transform(_shake_off, 0.0, vs)
 
 	var ship := Vector2(lerpf(p.px, p.x, a), lerpf(p.py, p.y, a))
 	var pos := {}
@@ -866,6 +1061,7 @@ func _draw() -> void:
 		pos[pl] = Vector2(Sim.planet_x(pl, t), pl.y)
 
 	_palette = Unlocks.palette(save.data.equipped.palette)
+	sky.set_theme(save.data.equipped.get("sky", "sky_deep"))
 	var calm := bool(save.get_setting("reduced_motion"))
 	var contrast := bool(save.get_setting("high_contrast"))
 	# capture rings
@@ -932,14 +1128,8 @@ func _draw() -> void:
 		var col: Color = _palette[pl.col]
 		var gr := pl.pr * 2.2
 		draw_texture_rect(_glow, Rect2(c - Vector2(gr, gr), Vector2(gr, gr) * 2.0), false, Color(col, fade))
-		draw_circle(c, pl.pr, Color(col, fade), true, -1.0, true)
-		var shadow := PackedVector2Array()
-		for v in _crescent:
-			shadow.append(c + v * pl.pr)
-		draw_colored_polygon(shadow, Color(SPACE, 0.28 * fade))
-		var rot := Transform2D(pl.spin, Vector2.ZERO)
-		draw_circle(c + rot * Vector2(-0.35, -0.2) * pl.pr, pl.pr * 0.22, Color(SPACE, 0.16 * fade), true, -1.0, true)
-		draw_circle(c + rot * Vector2(0.3, 0.35) * pl.pr, pl.pr * 0.14, Color(SPACE, 0.16 * fade), true, -1.0, true)
+		# each moon is its own little world (rock, bands, ice or magma), lit from one side
+		MoonLook.draw(self, pl, c, col, fade, t, calm, _shake_off, view_scale)
 		if pl.finish and not pl.visited:
 			# a Voyage waypoint
 			draw_arc(c, pl.pr + 8.0 + sin(t * 4.0) * 2.0, 0, TAU, 48, SAND, 2.0, true)
@@ -980,7 +1170,11 @@ func _draw() -> void:
 		var sc := 1.0 if reduce_motion else popup_scale(POPUP_LIFE - q.life)
 		var tw := font.get_string_size(q.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		var al := clampf(q.life / 0.5, 0.0, 1.0)
-		draw_set_transform(_shake_off + Vector2(q.x, q.y), 0.0, Vector2(sc, sc))
+		# wide text near a side stays on screen (at its biggest pop, 1.15)
+		var half_w := w / view_scale / 2.0
+		var half := minf(tw * 0.575 + 8.0, half_w)
+		var qx := clampf(q.x, cam.x - half_w + half, cam.x + half_w - half)
+		draw_set_transform(_shake_off + Vector2(qx, q.y) * view_scale, 0.0, vs * sc)
 		var at := Vector2(-tw / 2.0, 0.0)
 		draw_string_outline(font, at, q.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, Color(SPACE, 0.85 * al))
 		draw_string(font, at, q.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(q.col, al))
@@ -1030,31 +1224,44 @@ func _dashed_circle(c: Vector2, r: float, dash: float, gap: float, offset: float
 		draw_multiline(segs, col, width, true)
 
 
-## The moon's shadow: the part of the moon (radius 1 at the origin) covered by a circle of
-## radius 1.05 at (0.45, 0.4), like the prototype's clipped crescent. Convex, so a polygon.
-func _make_crescent() -> PackedVector2Array:
-	var b := Vector2(0.45, 0.4)
-	var rb := 1.05
-	var pts: Array[Vector2] = []
-	for i in 96:
-		var an := TAU * i / 96.0
-		var on_a := Vector2(cos(an), sin(an))
-		if on_a.distance_to(b) <= rb:
-			pts.append(on_a)
-		var on_b := b + Vector2(cos(an), sin(an)) * rb
-		if on_b.length() <= 1.0:
-			pts.append(on_b)
-	var mid := Vector2.ZERO
-	for v in pts:
-		mid += v
-	mid /= pts.size()
-	pts.sort_custom(func(u: Vector2, v: Vector2) -> bool: return (u - mid).angle() < (v - mid).angle())
-	return PackedVector2Array(pts)
-
-
-## Where the world is drawn this frame (camera plus shake), for the Glow layer.
+## Where the world is drawn this frame (camera plus shake), for the Glow layer. World points
+## are scaled by view_scale about it.
 func world_offset() -> Vector2:
 	return _shake_off
+
+
+## World units to screen pixels for a screen of this size: the largest scale at which the
+## whole play area fits.
+static func play_scale(screen: Vector2) -> float:
+	return minf(screen.x / Sim.PLAY_W, screen.y / Sim.PLAY_H)
+
+
+## The play area on screen this frame, in pixels: centred, view_scale times Sim.PLAY_W x PLAY_H.
+func play_rect() -> Rect2:
+	var size := get_viewport_rect().size
+	var s := play_scale(size)
+	var r := Vector2(Sim.PLAY_W, Sim.PLAY_H) * s
+	return Rect2((size - r) / 2.0, r)
+
+
+## Beyond the play area (bands above and below on a tall phone, at the sides on a tablet) the
+## sky shows through a dark veil, so the extra screen gives no head start on the next moon,
+## with a faint line where the area ends.
+func _draw_frame() -> void:
+	var size := get_viewport_rect().size
+	var pr := play_rect()
+	var veil := Color(SPACE, 0.82)
+	var line := Color(INK, 0.1)
+	if pr.position.y >= 1.0:
+		frame.draw_rect(Rect2(0, 0, size.x, pr.position.y), veil)
+		frame.draw_rect(Rect2(0, pr.end.y, size.x, size.y - pr.end.y), veil)
+		frame.draw_line(Vector2(0, pr.position.y), Vector2(size.x, pr.position.y), line, 1.0)
+		frame.draw_line(Vector2(0, pr.end.y), Vector2(size.x, pr.end.y), line, 1.0)
+	if pr.position.x >= 1.0:
+		frame.draw_rect(Rect2(0, pr.position.y, pr.position.x, pr.size.y), veil)
+		frame.draw_rect(Rect2(pr.end.x, pr.position.y, size.x - pr.end.x, pr.size.y), veil)
+		frame.draw_line(Vector2(pr.position.x, 0), Vector2(pr.position.x, size.y), line, 1.0)
+		frame.draw_line(Vector2(pr.end.x, 0), Vector2(pr.end.x, size.y), line, 1.0)
 
 
 ## The camera between the last two steps, as the view draws it.
