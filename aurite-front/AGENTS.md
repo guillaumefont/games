@@ -931,6 +931,11 @@ broken format, expressive voices).
   the marker is planted (`"swFrom"`: goal index); I-4 drills pump at 60% (`"pumpm"`; it was won in 3 minutes,
   before its raids); III-2 counts only awake Gardens 8 tiles apart (`count` takes `"apart"` and `"awake"`) with
   1500 starting aurite and earlier raids (it was won in 81 s). MapGen also takes `"orem"` (field richness).
+- Faction rebalance on the fair tool (before it the Choir won 38 of 39 games against the others; earlier passes #270
+  and #288 were tuned on the biased tool): Garden rate 14 to 12 (Bloom 16, Cathedral 20, Reef Garden 12), colony bud
+  90 s to 150 s and Seed 150 s to 200 s, Shard Spire 20 to 17 damage, Vanguard drill gain 1.05 to 1.08, the Pact AI
+  builds a third refinery after its turret. 80 games per pairing over all maps and both seats: Vanguard-Pact 38:42,
+  Choir-Vanguard 40:35, Choir-Pact 43:33. Re-run `tools/duels.sh 5` after any cost, rate or damage change.
 
 ## First session (2026-12-02, after the whole-game review: "improve all the rest")
 
