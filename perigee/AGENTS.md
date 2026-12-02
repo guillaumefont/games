@@ -79,6 +79,11 @@ The full-game plan (Claude Doc): https://claude.ai/artifact/5FQoqmDzx2NUVddVyQR8
   sparks and skipped moons raise `combo`, a shallow catch resets it; `mult = 1 + combo / 2`, up to 5. Catching a
   moon past the next one is a leap (`LEAP_POINTS` 3/9/18 by moons skipped, times `mult`); skipped moons count as
   passed. A graze (within `INNER_GAP` of a surface, not caught) is +1 once per moon per flight.
+- Combo milestones (Guillaume, 2026-12-02: "reward long combos"; the multiplier tops out at combo 8): each time the
+  combo climbs past `Sim.MILESTONES` (15, 25, 40, then every `MILESTONE_EVERY` 20) it pays `MILESTONE_POINTS` (20/40/80,
+  not multiplied) and a gold flourish (`milestone` event). 15, 25 and 40 also pay `MILESTONE_SPARKS` (1) bonus spark
+  once per run each (`sim.milestone_sparks`, banked by `main._bank_sparks()`). At ×5 the HUD's combo line names the
+  next milestone. Voyage points marks were re-suggested by `tools/par_times.gd` after this; rerun it if these change.
 - Kinds of moon (`Planet.kind`): `twin` (a linked pair with the same `k`, sharing a figure-eight ring; catching
   either counts both), `retro` (the orbit reverses: `vt` starts negative and eases through zero), `pulsar` (the ring
   only catches while `lit(t)`). `sim.recipe.mix` weights them; an empty recipe is the endless mode and rolls nothing,
