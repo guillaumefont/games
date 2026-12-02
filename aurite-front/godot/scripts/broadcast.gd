@@ -208,8 +208,8 @@ func build(ui) -> void:
 	crt = ColorRect.new(); crt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	crt_mat = ShaderMaterial.new(); crt_mat.shader = Shader.new(); crt_mat.shader.code = CRT_SHADER; crt.material = crt_mat
 	add_child(crt)
-	sub_who = U.lbl("", U.f_wide, 13, Color("d9a441")); sub_who.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; add_child(sub_who)
-	sub_line = U.lbl("", U.f_body6, 21, Color("d8cba3")); sub_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub_who = U.lbl("", U.f_wide, 15, Color("d9a441")); sub_who.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; add_child(sub_who)
+	sub_line = U.lbl("", U.f_body6, 25, Color("d8cba3")); sub_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; add_child(sub_line)
 	skip_btn = U.mkbtn("Skip  ››", skip, 96, 36, 13); add_child(skip_btn)
 	veil = ColorRect.new(); veil.color = Color.BLACK; veil.set_anchors_preset(Control.PRESET_FULL_RECT); veil.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(veil)
@@ -279,6 +279,10 @@ static func _format(out: Array, l: Dictionary, s: Dictionary, e: Dictionary) -> 
 	l.fmt = true; l.edition = s.get("edition", ""); l.clock = s.get("clock", ""); l.room = s.get("room", ""); l.op = s.get("op", "")
 	var prev: Dictionary = out[-1] if out.size() else {}
 	var opening: bool = prev.is_empty() or prev.seg != l.seg or prev.get("card", false)
+	# a cold open (quality pass, 2026-12-02): the news starts on the field report, and its ident comes after
+	var cold_end: bool = s.kind == "news" and not l.get("cold", false) and not prev.is_empty() and prev.get("cold", false) and prev.seg == l.seg
+	if opening and s.kind == "news" and l.get("cold", false): opening = false
+	elif cold_end: opening = true
 	if opening:
 		# the ident (news) or the room (briefing) before the first word
 		var pre := l.duplicate(); pre.who = ""; pre.say = ""; pre.key = ""; pre.beat_i = 0; pre.first = false
@@ -499,7 +503,18 @@ func _beat_cams(l: Dictionary) -> void:
 	if l.get("estab", false): cam_a = "wide"; cam_b = "wide"
 	elif beat <= 1: cam_a = "wide"; cam_b = "mid"
 	elif last: cam_a = "mid"; cam_b = "wide"
-	else: cam_a = "close" if beat % 2 == 0 else "mid"; cam_b = cam_a
+	else:
+		# the middle beats: an angle picked per episode and beat (seeded, so a replay cuts the same way), never the
+		# one just used; grave beats go low or tight, the rest mix close, mid and the three-quarter side
+		var grave: bool = l.get("hold", false) or l.get("dead", false) or l.get("who", "") == "CANTOR"
+		var pool: Array = ["low", "tight", "close"] if grave else ["close", "mid", "side", "close", "low"]
+		var h := hash(str(l.get("key", "")) + ":" + str(beat))   # the line key names the episode
+		var pick: String = pool[absi(h) % pool.size()]
+		if pick == cam_a: pick = pool[(absi(h) + 1) % pool.size()]
+		if pick == cam_a: pick = "mid" if cam_a != "mid" else "close"
+		cam_a = pick
+		# a slow move toward the next angle in, never a jump: side drifts to close, low rises to mid
+		cam_b = {"side": "close", "low": "mid", "tight": "tight", "close": "close", "mid": "close"}.get(pick, pick)
 
 func _set_shot(to: String) -> void:
 	if to == shot: return
@@ -559,10 +574,11 @@ func _tick3d(dt: float) -> void:
 	var S: Dictionary = set3d[cur_set]
 	# Campaign III hears the humans through the crystal: the picture flickers and drifts
 	if look == "overheard":
-		var fl := 0.72 + 0.2 * sin(t_all * 23.0) * sin(t_all * 3.1) + (0.2 if randf() < 0.04 else 0.0)
-		stage.modulate = Color(0.8, 0.78, 1.1, clampf(fl, 0.3, 1.0))
+		var fl := 0.86 + 0.12 * sin(t_all * 23.0) * sin(t_all * 3.1) + (0.14 if randf() < 0.04 else 0.0)
+		stage.modulate = Color(0.9, 0.88, 1.08, clampf(fl, 0.4, 1.0))
 	else: stage.modulate = Color.WHITE
 	if shot == "studio": S3.face_camera(S.who, stage_cam.global_position, dt)   # they talk to us, into the lens
+	S.who.mood = _mood(_line())
 	S3.animate(S.who, open_s, clampf(blink_a * 1.6, 0.0, 1.0), t_all, lt < line_len)
 	if shot != "studio": return
 	var A: Array = S.set.cams[cam_a]; var B: Array = S.set.cams[cam_b]
@@ -571,6 +587,15 @@ func _tick3d(dt: float) -> void:
 	var eye: Vector3 = (A[0] as Vector3).lerp(B[0], k)
 	eye = eye.lerp(tgt, 0.06 * k)   # a slow push in
 	stage_cam.position = eye; stage_cam.look_at(tgt); stage_cam.fov = lerpf(A[2], B[2], k); stage_cam.current = true
+
+## How a speaker's face reads the line: grave (held, dead air, or a CANTOR line), ask (a question), warm (a sign-off).
+func _mood(l: Dictionary) -> String:
+	if l.is_empty(): return ""
+	var say: String = l.get("say", "")
+	if l.get("end", false): return "warm" if look != "overheard" else ""
+	if l.get("hold", false) or l.get("dead", false) or l.get("who", "") == "CANTOR": return "grave"
+	if say.ends_with("?"): return "ask"
+	return ""
 
 func _process(dt: float) -> void:
 	if not active: return
@@ -644,7 +669,7 @@ func _layout() -> void:
 	var w := size.x; var h := size.y
 	if w <= 0: return
 	var l: float = (U.ins_l if U else 0.0) + 16.0; var r: float = (U.ins_r if U else 0.0) + 16.0
-	var sub_h := clampf(h * 0.17, 64.0, 120.0)
+	var sub_h := clampf(h * 0.19, 72.0, 130.0)
 	var avail := Vector2(w - l - r, h - sub_h - 18.0)
 	var tw := minf(avail.x, avail.y * 16.0 / 9.0); var th := tw * 9.0 / 16.0
 	tv.position = Vector2(l + (avail.x - tw) * 0.5, 10.0 + (avail.y - th) * 0.5); tv.size = Vector2(tw, th)
@@ -980,7 +1005,7 @@ func _draw_brief3d(L: Dictionary, s: Vector2, ln: Dictionary) -> void:
 	var o: Vector2 = tv.position
 	var fp: Dictionary = main.footage
 	# a blue wash and a grid, so the ground reads as a plan
-	over.draw_rect(Rect2(Vector2.ZERO, s), Color(L.bar, 0.38))
+	over.draw_rect(Rect2(Vector2.ZERO, s), Color(L.bar, 0.2))   # light: the map must read on a phone
 	var g := 14
 	for i in g + 1:
 		over.draw_line(Vector2(s.x * i / g, 0), Vector2(s.x * i / g, s.y), Color(L.acc, 0.1), 1.0)
@@ -988,7 +1013,7 @@ func _draw_brief3d(L: Dictionary, s: Vector2, ln: Dictionary) -> void:
 	var at := func(t: Vector2) -> Vector2:
 		var q: Vector3 = V.w2s(t.x * 32 + 16, t.y * 32 + 16, maxf(main.S.h_at(t.x * 32 + 16, t.y * 32 + 16), 0.0))
 		return Vector2(q.x, q.y) - o
-	var fs := s.y * 0.026
+	var fs := s.y * 0.036
 	# where we start
 	var p0: Vector2 = at.call(Vector2(fp.marks.p0))
 	var a0 := _shown(ln, "land")
@@ -997,19 +1022,19 @@ func _draw_brief3d(L: Dictionary, s: Vector2, ln: Dictionary) -> void:
 		var m := s.y * 0.07
 		var pc := p0.clamp(Vector2(m, m), s - Vector2(m, m * 1.6))
 		var pop := 1.0 + (1.0 - a0) * 1.5
-		over.draw_circle(pc, s.y * 0.018, Color("4d9cff", a0)); over.draw_arc(pc, s.y * 0.03 * pop, 0, TAU, 24, Color("4d9cff", a0), 2.0)
+		over.draw_circle(pc, s.y * 0.024, Color("4d9cff", a0)); over.draw_arc(pc, s.y * 0.04 * pop, 0, TAU, 24, Color("4d9cff", a0), 2.0)
 		if pc.distance_to(p0) > 2.0:
 			var dv := (p0 - pc).normalized(); var nv := Vector2(-dv.y, dv.x); var tip := pc + dv * s.y * 0.05
 			over.draw_colored_polygon(PackedVector2Array([tip, tip - dv * s.y * 0.02 + nv * s.y * 0.014, tip - dv * s.y * 0.02 - nv * s.y * 0.014]), Color("4d9cff", a0))
-		_txt(over, U.f_wide, "US", pc + Vector2(-60, -s.y * 0.04), 120, fs, Color("cfe4ff", a0))
+		_txt(over, U.f_wide, "US", pc + Vector2(-60, -s.y * 0.055), 120, fs, Color("cfe4ff", a0))
 		p0 = pc
 	# the enemy's posts
 	var ap := _shown(ln, "posts")
 	for e in (fp.marks.posts if ap > 0.0 else []):
 		var q: Vector2 = at.call(Vector2(e.at[0], e.at[1]))
 		var ph := fmod(t_all * 0.7 + e.at[0] * 0.13, 1.0)
-		over.draw_arc(q, 6.0 + ph * 24.0, 0, TAU, 24, Color(1, 0.3, 0.25, 1.0 - ph), 2.0)
-		var d := s.y * 0.016
+		over.draw_arc(q, 8.0 + ph * 30.0, 0, TAU, 24, Color(1, 0.3, 0.25, 1.0 - ph), 2.5)
+		var d := s.y * 0.024
 		d *= 1.0 + (1.0 - ap) * 1.2
 		over.draw_colored_polygon(PackedVector2Array([q + Vector2(0, -d), q + Vector2(d, 0), q + Vector2(0, d), q + Vector2(-d, 0)]), Color("ff4a3a", ap))
 	# objectives in order, with the route drawn up to the current point of the briefing
@@ -1021,9 +1046,9 @@ func _draw_brief3d(L: Dictionary, s: Vector2, ln: Dictionary) -> void:
 		if _shown(ln, "g%d" % k) <= 0.0: k += 1; continue
 		for gp in gl.pts:
 			if gl.pts.size() > 1: over.draw_arc(at.call(gp), s.y * 0.03, 0, TAU, 24, Color(L.acc, 0.8), 2.0)
-		over.draw_arc(q, s.y * 0.045, 0, TAU, 32, L.acc, 3.0)
-		_txt(over, U.f_title, str(k), q + Vector2(-30, -s.y * 0.055), 60, s.y * 0.045, L.acc)
-		_txt(over, U.f_wide, str(gl.label).to_upper(), q + Vector2(-120, s.y * 0.08), 240, fs, L.ink)
+		over.draw_arc(q, s.y * 0.058, 0, TAU, 32, L.acc, 4.0)
+		_txt(over, U.f_title, str(k), q + Vector2(-30, -s.y * 0.07), 60, s.y * 0.06, L.acc)
+		_txt(over, U.f_wide, str(gl.label).to_upper(), q + Vector2(-160, s.y * 0.105), 320, fs, L.ink)
 		k += 1
 	var prog := clampf(float(away_i - 1) + away_t / 2.5, 0.0, float(route.size() - 1))
 	for i in route.size() - 1:
@@ -1031,12 +1056,12 @@ func _draw_brief3d(L: Dictionary, s: Vector2, ln: Dictionary) -> void:
 		if fmt: f = _route_part(ln, i)
 		if f <= 0.0: break
 		var a: Vector2 = route[i]; var b: Vector2 = a.lerp(route[i + 1], f)
-		over.draw_line(a, b, Color(L.acc, 0.9), 4.0)
+		over.draw_line(a, b, Color(L.acc, 0.9), 5.0)
 		if f >= 1.0 or f > 0.05:
 			var dirv := (b - a).normalized(); var nv := Vector2(-dirv.y, dirv.x)
-			var hs := s.y * 0.025
+			var hs := s.y * 0.032
 			over.draw_colored_polygon(PackedVector2Array([b, b - dirv * hs + nv * hs * 0.6, b - dirv * hs - nv * hs * 0.6]), L.acc)
-	_txt(over, U.f_wide, ("MAP  ·  " + ln.get("map", "")).to_upper(), Vector2(s.x * 0.035, s.y * 0.95), s.x * 0.6, s.y * 0.028, L.acc, HORIZONTAL_ALIGNMENT_LEFT)
+	_txt(over, U.f_wide, ("MAP  ·  " + ln.get("map", "")).to_upper(), Vector2(s.x * 0.035, s.y * 0.95), s.x * 0.6, s.y * 0.034, L.acc, HORIZONTAL_ALIGNMENT_LEFT)
 	if ln.has("goals"): _draw_goals(L, s, ln)
 
 ## How far the briefing has revealed a mark on the tactical map, 0 (not yet) to 1, popping in over 0.4 s. Unformatted

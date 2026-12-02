@@ -894,3 +894,18 @@ is untouched at 30:14 (6 draws). So the Choir is still on top and the Pact is no
 seat (team 1) the Vanguard now wins 21 of 25 against the Choir, from team 0 none, so always compare both seats.
 All 24 episodes on Easy, Normal and Hard still hold the idle check (`AF_ONLY=normal AF_LVL=easy,normal,hard`) with
 about the same units left.
+
+## Cutscene quality pass (Guillaume 2026-12-02: "Plan and execute the cutscenes improvement")
+
+Plan doc: https://claude.ai/artifact/SoDNk1jwdBak1tSzRqbeGZ (shorter parts, people that move, phone readability,
+broken format, expressive voices).
+- Faces: the speaker GLBs carry three more blend shapes, `brow_up`, `frown` and `smile`, written straight into the
+  GLB by `tools/people/face_extra.py` (pygltflib + numpy; no Blender: re-running replaces them). `Story3D.animate_rigged`
+  drives them from `p.mood`, which `broadcast.gd _mood()` sets per line: "grave" (hold, dead air, the Cantor) frowns,
+  leans in and gestures wider, "ask" (a question) lifts the brows, "warm" (a sign-off) smiles and sits back; on plain
+  lines the brows rise on loud syllables. Everything eases (`p.fx`, `p.lean`).
+- Cameras: `Story3D.more_cams` adds "side", "low" and "tight" to every set from its close shot; a middle beat picks
+  its angle from the line key and beat (`_beat_cams`), so episodes differ but a replay cuts the same way.
+- Readability: the Meridian screen sits right of the anchor (the close shot no longer puts his head over the logo),
+  rooms have more ambient light and a face light from the lens side (`env.face` per set), the tactical map is lighter
+  with bigger marks and labels, subtitles are 25 UI units.
