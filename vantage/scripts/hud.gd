@@ -36,6 +36,8 @@ var version_btn: Button
 var reset_btn: Button
 ## The hangar's "Voice on/off" switch for the radio callouts.
 var voice_btn: Button
+## The hangar's "Haptics on/off" switch for the vibrations, beside the voice's.
+var haptics_btn: Button
 var reset_armed := false
 const RESET_ARM := 4.0
 ## On the pause screen: quits the run back to the hangar, with the same two-tap confirmation.
@@ -232,6 +234,20 @@ func build_hangar() -> void:
 		game.toggle_voice()
 		refresh_voice())
 	head.add_child(voice_btn)
+	var gap_h := Control.new()
+	gap_h.custom_minimum_size = Vector2(16, 0)
+	head.add_child(gap_h)
+	haptics_btn = Button.new()
+	haptics_btn.flat = true
+	haptics_btn.focus_mode = Control.FOCUS_NONE
+	haptics_btn.custom_minimum_size = Vector2(0, 44)
+	haptics_btn.add_theme_font_size_override("font_size", 22)
+	for c in ["font_color", "font_hover_color", "font_pressed_color"]:
+		haptics_btn.add_theme_color_override(c, DIM)
+	haptics_btn.pressed.connect(func() -> void:
+		game.toggle_haptics()
+		refresh_voice())
+	head.add_child(haptics_btn)
 	var gap_v := Control.new()
 	gap_v.custom_minimum_size = Vector2(20, 0)
 	head.add_child(gap_v)
@@ -321,6 +337,7 @@ func reset_tap() -> void:
 
 func refresh_voice() -> void:
 	voice_btn.text = "Voice on" if bool(game.s.voice) else "Voice off"
+	haptics_btn.text = "Haptics on" if bool(game.s.haptics) else "Haptics off"
 
 
 func refresh_reset() -> void:

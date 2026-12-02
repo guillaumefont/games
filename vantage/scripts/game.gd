@@ -340,6 +340,7 @@ void sky() {
 	sound = Sound.new()
 	add_child(sound)
 	sound.voice_on = bool(s.voice)
+	Haptics.on = bool(s.haptics)
 	blasts = Blasts.new()
 	blasts.cam = cam
 	add_child(blasts)
@@ -594,9 +595,11 @@ func buy(key: String) -> bool:
 ## Wipes the save back to a new pilot: no scrap, no upgrades, only 1-1 open, no grades, no best
 ## score. Asked for to replay the difficulty curve from scratch (Guillaume, 2026-11-24).
 func reset_progress() -> void:
-	var voice: bool = s.voice   # a preference, not progress: it survives the wipe
+	var voice: bool = s.voice   # preferences, not progress: they survive the wipe
+	var haptics: bool = s.haptics
 	s = Rules.fresh()
 	s.voice = voice
+	s.haptics = haptics
 	Rules.save_game(s, save_path)
 	pick_level(0)
 	sound.play("tap")
@@ -608,6 +611,15 @@ func toggle_voice() -> void:
 	sound.voice_on = s.voice
 	if not s.voice:
 		sound.hush()
+	Rules.save_game(s, save_path)
+	sound.play("tap")
+
+
+## The hangar's haptics switch: the vibrations on or off, saved. Switched on, it gives a tap to feel.
+func toggle_haptics() -> void:
+	s.haptics = not bool(s.haptics)
+	Haptics.on = s.haptics
+	Haptics.pulse("hit")
 	Rules.save_game(s, save_path)
 	sound.play("tap")
 
@@ -1679,6 +1691,7 @@ func part_down(f: Obj) -> void:
 		blasts.chain(pts.slice(1), 2.6, 0.7, fx_carry())
 		shake = 0.7
 		sound.play("crash")
+		Haptics.pulse("section")
 	boss_sec += 1
 	if boss_sec < mid.sections.size():
 		open_section()
@@ -2011,6 +2024,7 @@ func kill(f: Obj) -> void:
 		run.score += 3000
 		say("%s DOWN" % mid.name.to_upper(), "+3,000")
 		sound.speak("boss_down")
+		Haptics.pulse("boss")
 	if f == core:
 		begin_escape()
 
@@ -2138,6 +2152,7 @@ func hurt() -> void:
 	shake = 0.5
 	hud.flash_hurt()
 	sound.play("hurt")
+	Haptics.pulse("down" if hp <= 0 else "hit")
 	if hp == 1:
 		sound.speak("critical")
 	if hp <= 0:
@@ -2632,6 +2647,7 @@ func section_down() -> void:
 		blasts.chain(pts.slice(1), 3.2, 0.8, fx_carry(), 5.5)
 		shake = 0.7
 		sound.play("crash")
+		Haptics.pulse("section")
 	if fort_sec < Capital.real_sections(fort_id):
 		burning.append(fort_sec)
 	fort_sec += 1
@@ -3111,6 +3127,7 @@ func begin_escape() -> void:
 	say("REACTOR DOWN", "The fortress is breaking up")
 	sound.speak("reactor")
 	sound.play("crash", 3.0)
+	Haptics.pulse("fortress")
 
 
 # ---------------------------------------------------------------- camera
