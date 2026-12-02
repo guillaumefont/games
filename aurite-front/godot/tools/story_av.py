@@ -208,7 +208,7 @@ def voice(a):
                     else:
                         fx = ["-af", chain + "," + NORM + ",aresample=24000"]
                     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", raw, *fx, "-ac", "1", "-ar", str(SR),
-                                    "-c:a", "libvorbis", "-q:a", "3", dst], check=True)
+                                    "-c:a", "libvorbis", "-q:a", "1", dst], check=True)
                     lips[ln["key"]] = {"len": round(len(audio) / sr, 2), "o": "".join(str(x) for x in mouth_track(audio, sr))}
                     print(dst)
     json.dump(lips, open(lp, "w"), indent=0, sort_keys=True)
