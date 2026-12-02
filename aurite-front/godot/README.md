@@ -44,7 +44,7 @@ Selling an upgraded building refunds half of both prices. The AI upgrades in ski
 so on Hard, so Easy and Normal play as before.
 
 ## Install on Android
-`build/aurite-front.apk` is a debug-signed APK (package `io.aurite.frontgodot`, arm64 + armv7, Android 6.0+).
+`build/aurite-front.apk` is a debug-signed APK (package `io.aurite.frontgodot`, 64-bit arm64 only, Android 6.0+).
 Copy it to the phone and open it (allow "install unknown apps"). It installs next to the older WebView app.
 
 ## Controls
