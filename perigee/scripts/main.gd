@@ -866,6 +866,7 @@ func _draw() -> void:
 		pos[pl] = Vector2(Sim.planet_x(pl, t), pl.y)
 
 	_palette = Unlocks.palette(save.data.equipped.palette)
+	sky.set_theme(save.data.equipped.get("sky", "sky_deep"))
 	var calm := bool(save.get_setting("reduced_motion"))
 	var contrast := bool(save.get_setting("high_contrast"))
 	# capture rings

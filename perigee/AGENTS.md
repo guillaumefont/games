@@ -141,8 +141,16 @@ The full-game plan (Claude Doc): https://claude.ai/artifact/5FQoqmDzx2NUVddVyQR8
   whether the aim guide was on.
 - The spark unlock track (`scripts/unlocks.gd`): all-time sparks (`save.data.sparks`, banked by `main._bank_sparks()`
   at the end of every Drift and Voyage run) unlock cosmetics in a fixed order; `save.data.equipped` holds one id per
-  kind (ship, trail, palette). No random rewards. Cosmetics are drawn by `scripts/looks.gd` and must stay looks-only;
-  palettes keep four moon colours apart by lightness too. The Hangar card shows the track and equips items.
+  kind (ship, trail, palette, sky). No random rewards. Cosmetics are drawn by `scripts/looks.gd` (ships, trails) and
+  `scripts/sky.gd` (`SkyLayer.set_theme`, colours in `Unlocks.SKIES`) and must stay looks-only; palettes keep four moon
+  colours apart by lightness too, and skies stay dark behind the moons. The Hangar card shows the track, one section
+  per stretch, in a scrolling list that opens on the next item, and equips items.
+- The track is long on purpose (Guillaume, 2026-12-02: free to play, purchases only speed up progress): 41 items to
+  10,000 sparks in four stretches (`Unlocks.STRETCHES`: Launch, the old 10-item track at its old marks, then Orbit,
+  Deep space, Far reaches), each stretch's steps longer than the last. Medals pay ~330 sparks, so collected sparks
+  carry the track and a future double-sparks purchase or spark pack has something to speed up. Pace is a guess
+  (~150 sparks a day finishes it in about two months); tune it with playtest data. Never move an existing item to a
+  higher mark (it would lock what a player has), and `unlocks_test.gd` keeps medals under a tenth of the track.
 - `web/`, `android/` and `store/` have a `.gdignore`, so Godot never imports them.
 - Android uses the Compatibility renderer, like Star Breaker (the Vulkan Mobile renderer hitched and crashed
   on Guillaume's Pixel). Don't run GDScript on worker threads, and don't use looping `AudioStreamWAV`s or
