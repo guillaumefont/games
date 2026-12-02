@@ -260,7 +260,7 @@ func _bank_sparks() -> void:
 		var it := Unlocks.reward_item(r.id)
 		if not it.is_empty():
 			got.append(it)
-	save.data.sparks = before + sim.sparks_got + sim.rush_stars + bonus
+	save.data.sparks = before + sim.sparks_got + sim.rush_stars + sim.milestone_sparks + bonus
 	got.append_array(Unlocks.newly_unlocked(before, int(save.data.sparks)))
 	var names: Array[String] = []
 	for it in got:
@@ -584,6 +584,27 @@ func _handle_events() -> void:
 					_vibrate(25)
 				else:
 					_popup(e.x, e.y - 50.0, "%d moons in %.1f s" % [Sim.LAP_MOONS, e.time], Hud.MUTED)
+			"milestone":
+				# a long combo: a big gold flourish above the ship, the bonus spark if it paid one
+				var txt := "Combo %d!  +%d" % [e.combo, e.points]
+				if e.sparks > 0:
+					txt += "  · %d %s" % [e.sparks, "spark" if e.sparks == 1 else "sparks"]
+				# above the catch's own lines (perigee, then leap), or above the spark that did it
+				var mpl = sim.player.planet
+				var my: float = e.y - 40.0
+				var mx: float = e.x
+				if mpl != null:
+					mx = Sim.planet_x(mpl, sim.t)
+					my = mpl.y - mpl.pr - 16.0 - 50.0
+				_popup(mx, my, txt, SAND, 1.5)
+				_burst(e.x, e.y, SAND, 36, 190.0)
+				_burst(e.x, e.y, TEAL, 18, 120.0)
+				_wave(Vector2(e.x, e.y), null, SAND, 1.0, 0.0, 2.4)
+				_wave(Vector2(e.x, e.y), null, TEAL, 0.7, 0.1, 1.6)
+				_flash(SAND, 0.16)
+				shake = maxf(shake, 5.0)
+				sfx.play("star", 0.7)
+				_vibrate(35)
 			"spark":
 				_burst(e.x, e.y, SAND, 10, 70.0)
 				shockwaves.append({"x": e.x, "y": e.y, "r0": 4.0, "r1": 30.0, "col": SAND, "w": 2.0, "al": 0.8, "life": 0.35, "max": 0.35})
@@ -761,6 +782,8 @@ func _run_stats() -> String:
 	if sim.leaps > 0:
 		parts.append("%d %s" % [sim.leaps, "leap" if sim.leaps == 1 else "leaps"])
 	parts.append("best combo %d" % sim.best_combo)
+	if sim.milestone_sparks > 0:
+		parts.append("+%d combo %s" % [sim.milestone_sparks, "spark" if sim.milestone_sparks == 1 else "sparks"])
 	return " · ".join(parts)
 
 
@@ -980,7 +1003,10 @@ func _draw() -> void:
 		var sc := 1.0 if reduce_motion else popup_scale(POPUP_LIFE - q.life)
 		var tw := font.get_string_size(q.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		var al := clampf(q.life / 0.5, 0.0, 1.0)
-		draw_set_transform(_shake_off + Vector2(q.x, q.y), 0.0, Vector2(sc, sc))
+		# wide text near a side stays on screen (at its biggest pop, 1.15)
+		var half := minf(tw * 0.575 + 8.0, w / 2.0)
+		var qx := clampf(q.x, cam.x - w / 2.0 + half, cam.x + w / 2.0 - half)
+		draw_set_transform(_shake_off + Vector2(qx, q.y), 0.0, Vector2(sc, sc))
 		var at := Vector2(-tw / 2.0, 0.0)
 		draw_string_outline(font, at, q.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, Color(SPACE, 0.85 * al))
 		draw_string(font, at, q.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(q.col, al))
