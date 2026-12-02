@@ -51,7 +51,6 @@ var _shake_off := Vector2.ZERO
 var _acc := 0.0
 var _alpha := 1.0 ## how far between the last two steps we draw
 var _vis := RandomNumberGenerator.new() ## looks only (particles, stars, shake); never the game
-var _crescent := PackedVector2Array() ## moon shadow shape for radius 1
 var _glow: Texture2D
 var _palette: Array = Unlocks.palette("palette_pastel") ## moon colours of the equipped palette
 
@@ -98,7 +97,6 @@ func _ready() -> void:
 	# come next from _vis, and which tests pin with vis_seed) stay the same
 	for i in 560:
 		_vis.randf()
-	_crescent = _make_crescent()
 	_glow = _make_glow()
 	_bloom = _make_bloom()
 	sky = SkyLayer.new()
@@ -932,14 +930,8 @@ func _draw() -> void:
 		var col: Color = _palette[pl.col]
 		var gr := pl.pr * 2.2
 		draw_texture_rect(_glow, Rect2(c - Vector2(gr, gr), Vector2(gr, gr) * 2.0), false, Color(col, fade))
-		draw_circle(c, pl.pr, Color(col, fade), true, -1.0, true)
-		var shadow := PackedVector2Array()
-		for v in _crescent:
-			shadow.append(c + v * pl.pr)
-		draw_colored_polygon(shadow, Color(SPACE, 0.28 * fade))
-		var rot := Transform2D(pl.spin, Vector2.ZERO)
-		draw_circle(c + rot * Vector2(-0.35, -0.2) * pl.pr, pl.pr * 0.22, Color(SPACE, 0.16 * fade), true, -1.0, true)
-		draw_circle(c + rot * Vector2(0.3, 0.35) * pl.pr, pl.pr * 0.14, Color(SPACE, 0.16 * fade), true, -1.0, true)
+		# each moon is its own little world (rock, bands, ice or magma), lit from one side
+		MoonLook.draw(self, pl, c, col, fade, t, calm, _shake_off)
 		if pl.finish and not pl.visited:
 			# a Voyage waypoint
 			draw_arc(c, pl.pr + 8.0 + sin(t * 4.0) * 2.0, 0, TAU, 48, SAND, 2.0, true)
@@ -1028,28 +1020,6 @@ func _dashed_circle(c: Vector2, r: float, dash: float, gap: float, offset: float
 		segs.append(c + Vector2(cos(a0 + da), sin(a0 + da)) * r)
 	if not segs.is_empty():
 		draw_multiline(segs, col, width, true)
-
-
-## The moon's shadow: the part of the moon (radius 1 at the origin) covered by a circle of
-## radius 1.05 at (0.45, 0.4), like the prototype's clipped crescent. Convex, so a polygon.
-func _make_crescent() -> PackedVector2Array:
-	var b := Vector2(0.45, 0.4)
-	var rb := 1.05
-	var pts: Array[Vector2] = []
-	for i in 96:
-		var an := TAU * i / 96.0
-		var on_a := Vector2(cos(an), sin(an))
-		if on_a.distance_to(b) <= rb:
-			pts.append(on_a)
-		var on_b := b + Vector2(cos(an), sin(an)) * rb
-		if on_b.length() <= 1.0:
-			pts.append(on_b)
-	var mid := Vector2.ZERO
-	for v in pts:
-		mid += v
-	mid /= pts.size()
-	pts.sort_custom(func(u: Vector2, v: Vector2) -> bool: return (u - mid).angle() < (v - mid).angle())
-	return PackedVector2Array(pts)
 
 
 ## Where the world is drawn this frame (camera plus shake), for the Glow layer.
