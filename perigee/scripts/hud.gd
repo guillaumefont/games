@@ -84,6 +84,8 @@ var hangar_sparks: Label
 var hangar_next: Label
 var hangar_bar: ProgressBar
 var hangar_items := {} ## item id -> Button
+var hangar_scroll: ScrollContainer
+var hangar_heads: Array[Label] = [] ## one heading per stretch of the track (Unlocks.STRETCHES)
 var over_unlock: Label
 var over_rush_row: Control ## Drift: the run's speed stars
 var over_rush_star: StarIcon
@@ -375,9 +377,12 @@ func set_best(v: int) -> void:
 	best_label.add_theme_color_override("font_color", MUTED)
 
 
-## During a run the line under the score shows the combo, teal once it multiplies.
+## During a run the line under the score shows the combo, teal once it multiplies. At the top
+## multiplier it also names the next combo milestone, the only thing a longer streak still earns.
 func set_combo(combo: int, mult: int) -> void:
 	best_label.text = ("×%d · combo %d" % [mult, combo]) if mult > 1 else "combo %d" % combo
+	if mult >= Sim.MAX_MULT:
+		best_label.text += " · next %d" % Sim.next_milestone(combo)
 	best_label.add_theme_color_override("font_color", TEAL if mult > 1 else MUTED)
 
 
@@ -625,37 +630,39 @@ func _build_hangar_card() -> void:
 	hangar_next = _label("", body_500, 13, MUTED)
 	hangar_next.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	card.add_child(hangar_next)
-	var grid := GridContainer.new()
-	grid.columns = 3
-	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 8)
-	for it in Unlocks.TRACK + Unlocks.REWARD_ITEMS:
-		var b := Button.new()
-		b.name = "Item_" + it.id
-		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(104, 92)
-		var box := VBoxContainer.new()
-		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		box.alignment = BoxContainer.ALIGNMENT_CENTER
-		box.add_theme_constant_override("separation", 2)
-		b.add_child(box)
-		box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		var icon := CosmeticIcon.new(it.id, it.kind)
-		icon.name = "Icon"
-		box.add_child(_centered(icon))
-		var name := _label(it.name, body_700, 13, INK)
-		name.name = "Name"
-		name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		box.add_child(name)
-		var sub := _label(it.kind, body_500, 11, MUTED)
-		sub.name = "Sub"
-		sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		box.add_child(sub)
-		var id: String = it.id
-		b.pressed.connect(func() -> void: cosmetic_picked.emit(id))
-		grid.add_child(b)
-		hangar_items[id] = b
-	card.add_child(_centered(grid))
+	# the track is long (Unlocks.STRETCHES): one section per stretch, then the medal rewards, scrolling
+	hangar_scroll = ScrollContainer.new()
+	hangar_scroll.name = "Scroll"
+	hangar_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	hangar_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	hangar_scroll.custom_minimum_size = Vector2(336, 380)
+	card.add_child(hangar_scroll)
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 10)
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.mouse_filter = Control.MOUSE_FILTER_PASS
+	hangar_scroll.add_child(list)
+	var sections: Array = []
+	for st in Unlocks.STRETCHES:
+		sections.append({"name": st.name, "items": []})
+	for it in Unlocks.TRACK:
+		sections[Unlocks.stretch_of(it)].items.append(it)
+	sections.append({"name": "Medal rewards", "items": Unlocks.REWARD_ITEMS})
+	for sec in sections:
+		var head := _label(sec.name, _spaced(body_700, 1.5), 12, MUTED)
+		head.uppercase = true
+		head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		list.add_child(head)
+		if sec.name != "Medal rewards":
+			hangar_heads.append(head)
+		var grid := GridContainer.new()
+		grid.columns = 3
+		grid.mouse_filter = Control.MOUSE_FILTER_PASS
+		grid.add_theme_constant_override("h_separation", 8)
+		grid.add_theme_constant_override("v_separation", 8)
+		for it in sec.items:
+			grid.add_child(_hangar_item(it))
+		list.add_child(_centered(grid))
 	var note := _label("Collect sparks and win medals to move along the track.", body_500, 12, MUTED)
 	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	card.add_child(note)
@@ -665,12 +672,56 @@ func _build_hangar_card() -> void:
 	card.add_child(_centered(done))
 
 
+## One item of the hangar: its preview, name and what it takes (or Equipped).
+func _hangar_item(it: Dictionary) -> Button:
+	var b := Button.new()
+	b.name = "Item_" + it.id
+	b.focus_mode = Control.FOCUS_NONE
+	b.mouse_filter = Control.MOUSE_FILTER_PASS # a drag that starts on an item still scrolls the list
+	b.custom_minimum_size = Vector2(104, 92)
+	var box := VBoxContainer.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 2)
+	b.add_child(box)
+	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var icon := CosmeticIcon.new(it.id, it.kind)
+	icon.name = "Icon"
+	box.add_child(_centered(icon))
+	var name := _label(it.name, body_700, 13, INK)
+	name.name = "Name"
+	name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(name)
+	var sub := _label(it.kind, body_500, 11, MUTED)
+	sub.name = "Sub"
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(sub)
+	var id: String = it.id
+	b.pressed.connect(func() -> void: cosmetic_picked.emit(id))
+	hangar_items[id] = b
+	return b
+
+
 ## Opens (or refreshes) the hangar for `sparks` collected all-time and the `equipped` ids.
 func show_hangar(sparks: int, equipped: Dictionary, claimed: Array = []) -> void:
 	hangar_sparks.text = "%d sparks collected" % sparks
 	hangar_bar.value = Unlocks.progress(sparks)
 	var nxt := Unlocks.next_item(sparks)
 	hangar_next.text = ("Next: %s at %d" % [Unlocks.label(nxt), nxt.at]) if not nxt.is_empty() else "Track complete"
+	# each stretch's heading: how much of it is open, or where it starts
+	for i in Unlocks.STRETCHES.size():
+		var st: Dictionary = Unlocks.STRETCHES[i]
+		var total := 0
+		var open_n := 0
+		for it in Unlocks.TRACK:
+			if Unlocks.stretch_of(it) == i:
+				total += 1
+				open_n += 1 if sparks >= int(it.at) else 0
+		var started := sparks >= int(st.from)
+		hangar_heads[i].text = ("%s  ·  %d of %d" % [st.name, open_n, total]) if started else ("%s  ·  from %d sparks" % [st.name, st.from])
+		hangar_heads[i].add_theme_color_override("font_color", SAND if started and open_n < total else MUTED)
+	# the list fills the screen's height left over by the rest of the card
+	hangar_scroll.custom_minimum_size.y = clampf(get_viewport().get_visible_rect().size.y - 330.0, 220.0, 720.0)
 	for it in Unlocks.TRACK + Unlocks.REWARD_ITEMS:
 		var b: Button = hangar_items[it.id]
 		var open := Unlocks.is_unlocked(it.id, sparks, claimed)
@@ -691,6 +742,15 @@ func show_hangar(sparks: int, equipped: Dictionary, claimed: Array = []) -> void
 			b.add_theme_stylebox_override(st, sb)
 	hangar_card.visible = true
 	start_card.visible = false
+	_scroll_hangar.call_deferred(nxt.get("id", ""))
+
+
+## Scrolls the hangar so the next item to unlock is in view (the top when the track is full).
+func _scroll_hangar(id: String) -> void:
+	if id == "" or not hangar_items.has(id):
+		hangar_scroll.scroll_vertical = 0
+		return
+	hangar_scroll.ensure_control_visible(hangar_items[id])
 
 
 func hide_hangar() -> void:
