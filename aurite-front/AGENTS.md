@@ -909,3 +909,23 @@ broken format, expressive voices).
 - Readability: the Meridian screen sits right of the anchor (the close shot no longer puts his head over the logo),
   rooms have more ambient light and a face light from the lens side (`env.face` per set), the tactical map is lighter
   with bigger marks and labels, subtitles are 25 UI units.
+
+## First session (2026-12-02, after the whole-game review: "improve all the rest")
+
+A new player used to sit through about 3.5 minutes of prologue, news, briefing and intro, then a first mission that
+taught boats, unloading, Kites, high ground and a hero at once under three or four stacked panels. Now:
+- Before a mission (`main.begin_mission`, plan in `intro_plan`): the campaign opening (first time), the episode's news
+  and briefing and the mission's intro scene each play only the first time (`_seen` keys `ep:<ep>` and the scene id).
+  When the opening plays it stands in for the episode's news, so a new player gets prologue, briefing, battle.
+  Skip on any cutscene or broadcast before a mission goes straight to the battle (`main.skip_intro`, `intro_skip`
+  read by `play_reel`). The briefing screen's "Watch briefing again" (`begin_mission(true)`) replays them.
+- The start screen's Campaign tile takes a player with no progress straight to I-1's briefing (`campaign_tile`).
+- I-1 Landfall teaches moving and fighting only: the team starts on the sand (no Mantas, no Sea Forts), no Kites in
+  its tech. Mantas come in I-2, Kites later. Its tutorial entry is `"quiet": true` (no unit or enemy cards that
+  mission; they show in the next) with one drill; `l_aegis` moved to I-3.
+- One thing at a time (`tutorial.gd`): while a lesson runs, cards, enemy cards and the drill list wait; the lesson's
+  speaker is named in the hint box's eyebrow instead of opening the radio panel with the same words; the hint sits at
+  the bottom edge. The selection plates sit beside the corner wheel at the bottom, not above it (they covered the
+  objective); the radio panel slides right of the objective box when both show; UNITS hides while the cap is 0.
+- Check: `AF_MODE=firstrun AF_SHOT=dir AF_DPI=400 ... --resolution 2410x1080` (I-1 from Begin with the tutorial reset,
+  the team picked, and 20 s later); `AF_MODE=opening` times the whole first start.

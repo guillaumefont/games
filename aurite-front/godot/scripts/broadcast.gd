@@ -314,8 +314,11 @@ func play(ep_id: String, done: Callable, kinds := ["news", "brief"]) -> void:
 	_next()
 	_layout()
 
+## Skip ends the news and briefing, and before a mission the intro scene after them too (main.skip_intro).
 func skip() -> void:
-	if active and not leaving: leaving = true; voice.stop(); clip.stop(); cue.stop(); bed_to = 0.0
+	if active and not leaving:
+		leaving = true; voice.stop(); clip.stop(); cue.stop(); bed_to = 0.0
+		if main: main.skip_intro()
 
 func _gui_input(ev: InputEvent) -> void:
 	if not active or leaving: return

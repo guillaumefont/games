@@ -354,6 +354,12 @@ func _radio_next() -> void:
 
 func _radio_tick(dt: float) -> void:
 	if not radio_box.visible: return
+	# never over the objective box: slide right of it when both are up (a phone is too narrow to centre both)
+	var cx := -radio_box.size.x / 2
+	if obj_box.visible:
+		var mid := hud.size.x / 2
+		cx = maxf(cx, obj_box.position.x + obj_box.size.x + 10 - mid)
+	if radio_box.offset_left != cx: radio_box.offset_left = cx; radio_box.offset_right = cx + radio_box.size.x
 	radio_t -= dt
 	radio_l.visible_ratio = minf(1.0, radio_l.visible_ratio + dt * 40.0 / maxf(1.0, radio_l.text.length()))
 	radio_face.live = radio_l.visible_ratio < 1.0
@@ -498,7 +504,11 @@ func _place_radial() -> void:
 		c.grow_horizontal = Control.GROW_DIRECTION_END if L else Control.GROW_DIRECTION_BEGIN
 		c.grow_vertical = Control.GROW_DIRECTION_BEGIN
 		c.offset_left = 0; c.offset_right = 0; c.offset_top = 0; c.offset_bottom = 0
-	plates.offset_bottom = -(Radial.Wheel.H + 8)
+	# beside the wheel at the bottom, not above it: stacked over the wheel, the selection plate climbed into the
+	# objective box on a phone and covered its text (review 2026-12-02)
+	plates.offset_bottom = -8
+	if L: plates.offset_left = Radial.Wheel.W + 10
+	else: plates.offset_right = -(Radial.Wheel.W + 10)
 	# the producer shortcuts: a column on the other side, under the top bar
 	var R := not prod_col_left()
 	chip_box.anchor_left = 1.0 if R else 0.0; chip_box.anchor_right = chip_box.anchor_left; chip_box.anchor_top = 0.0; chip_box.anchor_bottom = 0.0
@@ -739,7 +749,7 @@ func _build_overlays() -> void:
 	var fm := ghost("Field manual", func(): show_overlay("manual"), 48); fm.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; fm.custom_minimum_size.x = 190; lc.add_child(fm)
 	var rc := VBoxContainer.new(); rc.size_flags_horizontal = Control.SIZE_EXPAND_FILL; rc.add_theme_constant_override("separation", 14); cols.add_child(rc)
 	rc.alignment = BoxContainer.ALIGNMENT_CENTER
-	btn.camp_tile = _tile(rc, "Campaign", true, func(): main.show_campaigns())
+	btn.camp_tile = _tile(rc, "Campaign", true, func(): main.campaign_tile())
 	btn.sk_tile = _tile(rc, "Skirmish", false, func(): show_overlay("skirmish"))
 	btn.sk_tile.get_meta("l1").text = "PICK YOUR ARMY AND THE ENEMY"
 	btn.sk_tile.get_meta("l2").text = "Vanguard  ·  Ashen Pact  ·  Hollow Choir"; btn.sk_tile.get_meta("l2").visible = true
@@ -856,6 +866,8 @@ func _build_overlays() -> void:
 	var ob := PanelContainer.new(); ob.add_theme_stylebox_override("panel", _left_bar(W_BRASS)); ob.size_flags_horizontal = Control.SIZE_EXPAND_FILL; bc.add_child(ob)
 	var obv := VBoxContainer.new(); ob.add_child(obv); var oe := eyebrow("Objectives"); oe.add_theme_font_size_override("font_size", 13); obv.add_child(oe)
 	btn.br_obj = lbl("", f_body, 15, W_KHAKI); btn.br_obj.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; obv.add_child(btn.br_obj)
+	# the episode's news and briefing play by themselves only the first time; this plays them again, then the battle
+	btn.br_watch = ghost("Watch briefing again", func(): main.begin_mission(true), 40); btn.br_watch.visible = false; obv.add_child(btn.br_watch)
 	row = HBoxContainer.new(); row.add_theme_constant_override("separation", 8); d.add_child(row)
 	var lsg := seg(row, "level", [["easy", "Easy"], ["normal", "Normal"], ["hard", "Hard"]], "normal", func(l): main.set_camp_level(l))
 	lsg.size_flags_horizontal = Control.SIZE_EXPAND_FILL; lsg.size_flags_stretch_ratio = 1.2

@@ -586,6 +586,16 @@ func reset_progress() -> void:
 	show_campaigns()
 	U.toast("Progress reset")
 
+## The start screen's Campaign tile: a new player (nothing played yet) goes straight to the first mission's briefing,
+## everyone else to the campaign list.
+func campaign_tile() -> void:
+	var fresh := true
+	for C in D.CAMPAIGNS:
+		if camp_prog(C.id) > 0: fresh = false
+	if fresh and not cine_seen(Cutscenes.opening_of(D.CAMPAIGNS[0].id)):
+		camp_id = D.CAMPAIGNS[0].id; open_brief(0); return
+	show_campaigns()
+
 func show_campaigns() -> void:
 	if not camp_open(camp_id): camp_id = D.CAMPAIGNS[0].id
 	U.render_campaigns(_camp_rows(), camp_id)
@@ -603,12 +613,18 @@ func open_brief(i: int) -> void:
 	U.set_brief_heroes(m.heroes, C.fac)
 	U.btn.br_obj.text = "\n".join(m.obj.map(func(o): return "•  " + o))
 	U._seg_pick("level", camp_level())
+	var ep: String = m.get("ep", "")
+	U.btn.br_watch.visible = (ep != "" and cine_seen("ep:" + ep)) or cine_seen(Cutscenes.intro_of(camp_id, i))
 	U.show_overlay("brief")
 
-## Begin on the briefing: the campaign's opening the first time its first mission starts, then the mission's own intro.
+## Begin on the briefing: the campaign's opening the first time its first mission starts, then the episode's news and
+## briefing and the mission's own intro, each only the first time (Retry and Begin again go straight to the battle;
+## WATCH BRIEFING on the briefing plays them again, `story`). When the campaign's opening plays, it stands in for the
+## episode's news (a new player's first start: prologue, briefing, battle). Skip on any of them goes straight to the
+## battle (`intro_skip`, read by play_reel).
 ## The loading card goes up and is drawn first: building the scenes' worlds takes seconds on a phone, and without it
 ## the briefing just froze under the player's finger.
-func begin_mission() -> void:
+func begin_mission(story := false) -> void:
 	if _starting: return
 	_starting = true
 	var C := D.camp(camp_id)
@@ -617,25 +633,43 @@ func begin_mission() -> void:
 	_starting = false
 	var opt := {"mission": D.camp(camp_id).missions[brief_i], "level": camp_level()}
 	A.music_for(D.camp(camp_id).fac); A.music_stop()   # the menu theme fades; the scenes and the mission start the campaign's
-	var reel: Array = []
-	var op := Cutscenes.opening_of(camp_id)
-	var opening := Cutscenes.chain(op)
-	if brief_i == 0 and Cutscenes.has(op) and not cine_seen(op): reel.append_array(opening)
-	if Cutscenes.has(Cutscenes.intro_of(camp_id, brief_i)): reel.append(Cutscenes.intro_of(camp_id, brief_i))
-	var ep: String = opt.mission.get("ep", "")
+	intro_skip = false
+	var plan := intro_plan(camp_id, brief_i, story)
+	var ep: String = plan.ep
+	if not headless:   # seen once begun, skipped or not: Retry goes straight to the battle
+		if ep != "": _cine_mark("ep:" + ep)
+		for r in plan.rest: _cine_mark(r)
 	if ep != "" and bc.has_ep(ep) and not headless:
 		# the campaign's opening, then the episode's news and briefing, then the mission's own intro
-		var first: Array = reel.slice(0, opening.size()) if reel.size() and reel[0] == op else []
-		var rest: Array = reel.slice(first.size())
-		play_reel(first, func():
+		play_reel(plan.first, func():
+			if intro_skip: play(opt); return
 			U.show_overlay(""); U.hud.visible = false; U.panel.visible = false
 			stage_footage(ep)
 			bc.play(ep, func():
 				end_footage()
 				U.hud.visible = true
-				play_reel(rest, func(): play(opt))))
+				play_reel(plan.rest, func(): play(opt)), plan.kinds))
 		return
-	play_reel(reel, func(): play(opt))
+	play_reel(plan.first + plan.rest, func(): play(opt))
+
+## What plays before a mission: {"first": scenes before the broadcast (the campaign's opening), "ep": the episode
+## ("" for none), "kinds": its parts, "rest": scenes after it (the mission's intro)}. Pure, for the tests.
+func intro_plan(cid: String, i: int, story := false) -> Dictionary:
+	var M: Dictionary = D.camp(cid).missions[i]
+	var first: Array = []; var rest: Array = []
+	var op := Cutscenes.opening_of(cid)
+	if i == 0 and Cutscenes.has(op) and not cine_seen(op): first = Cutscenes.chain(op)
+	var intro := Cutscenes.intro_of(cid, i)
+	if Cutscenes.has(intro) and (story or not cine_seen(intro)): rest.append(intro)
+	var ep: String = M.get("ep", "")
+	if ep != "" and not story and cine_seen("ep:" + ep): ep = ""
+	var kinds := ["brief"] if first.size() else ["news", "brief"]
+	return {"first": first, "ep": ep, "kinds": kinds, "rest": rest}
+
+## Skip on a cutscene or a broadcast before a mission: nothing else plays, the battle starts.
+var intro_skip := false
+func skip_intro() -> void:
+	intro_skip = true
 
 # ---------------- broadcast footage ----------------
 ## The news's battlefield shots (3D story scenes): a fight staged on the episode's own map, filmed by the game's view
@@ -765,7 +799,7 @@ func _cine_mark(id: String) -> void:
 
 ## Plays scenes one after the other (Skip ends only the current one), then calls done.
 func play_reel(ids: Array, done: Callable) -> void:
-	if ids.is_empty() or headless: done.call(); return
+	if ids.is_empty() or headless or intro_skip: done.call(); return
 	start_cutscene(ids[0], func(): play_reel(ids.slice(1), done))
 
 ## Builds the scene's map and cast on the sim and hands the timeline to the cutscene player.
@@ -796,6 +830,7 @@ func scene_shown() -> void:
 ## Replays a scene from the campaign screen, then comes back to it.
 func watch_cutscene(id: String) -> void:
 	if _starting: return
+	intro_skip = false
 	if not headless:
 		_starting = true
 		var sc := Cutscenes.scene(id)
@@ -823,6 +858,7 @@ func next_mission() -> void:
 
 func play(opt: Dictionary) -> void:
 	last_opt = opt
+	intro_skip = false
 	U.show_overlay("")
 	new_game(opt.get("diff", diff), opt)
 	paused = false
@@ -1077,7 +1113,8 @@ func hud_tick(dt: float) -> void:
 	var pw := S.uses_power(0); var cm := S.cap_max(0); var cap_on: bool = D.rule(tm.fac, "cap")
 	for c in U.power_parts: c.visible = pw
 	var podf: bool = D.rule(tm.fac, "pods")
-	for c in U.cap_parts: c.visible = cap_on or podf
+	# no base yet (cap 0, e.g. the first mission): no "8 / 0" in red, there is nothing to build against it
+	for c in U.cap_parts: c.visible = podf or (cap_on and cm > 0)
 	U.cap_parts[2].get_child(0).text = "PODS" if podf else "UNITS"
 	if podf:
 		var np := S.pods(0)
@@ -2144,6 +2181,8 @@ func _autotest(dir: String) -> void:
 		await _store_shots(dir); get_tree().quit(); return
 	if mode == "tut":
 		await _tut_shots(dir); get_tree().quit(); return
+	if mode == "firstrun":
+		await _firstrun_shots(dir); get_tree().quit(); return
 	if mode == "cine":
 		await _cine_shots(dir); get_tree().quit(); return
 	if mode == "voice":
@@ -2304,6 +2343,25 @@ func _radio_shots(dir: String) -> void:
 	S.over = true; end_game(true)
 	await get_tree().create_timer(1.6).timeout
 	await _shot(dir + "/05_debrief.png")
+
+## AF_MODE=firstrun: a new player's first mission (Campaign I, mission 1) straight from Begin with the tutorial reset:
+## the field at 3 s and 8 s, then Harrow's team picked (the selection plate beside the objective), then 20 s later.
+func _firstrun_shots(dir: String) -> void:
+	var f := FileAccess.open("user://campaigns.json", FileAccess.WRITE); f.store_string("{}"); f = null
+	tut.seen = {}; tut.mode = "full"
+	camp_id = "vanguard"; brief_i = 0
+	play({"mission": D.camp("vanguard").missions[0], "level": "normal"})
+	for k in [3.0, 5.0]:
+		await get_tree().create_timer(k).timeout
+		await _shot(dir + "/first_%02d.png" % int(S.time))
+	if tut.card_open: tut.close_card()
+	var team := S.ents.filter(func(e): return e.alive and e.team == 0 and e.kind == "u")
+	S.set_sel(team); tut.ev("select", S.sel); tut.ev("box", S.sel)
+	await get_tree().create_timer(1.0).timeout
+	await _shot(dir + "/first_selected.png")
+	await get_tree().create_timer(20.0).timeout
+	await _shot(dir + "/first_later.png")
+	print("FIRSTRUN done")
 
 ## AF_MODE=tut: the in-campaign tutorial from a fresh start: unit card, pointer lesson, enemy card, drills, a drill
 ## done, lesson and building cards, the base lesson, the pause menu setting, the field manual, briefing and reset.

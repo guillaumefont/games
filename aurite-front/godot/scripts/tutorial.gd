@@ -121,7 +121,7 @@ func build() -> void:
 	var sk := U.ghost(TD.TXT.skip, func(): skip_lesson(), 40); sk.custom_minimum_size.x = 120; sk.mouse_filter = Control.MOUSE_FILTER_STOP
 	sk.size_flags_vertical = Control.SIZE_SHRINK_CENTER; hh.add_child(sk)
 	hint_box.anchor_left = 0.5; hint_box.anchor_right = 0.5; hint_box.anchor_top = 1; hint_box.anchor_bottom = 1
-	hint_box.offset_bottom = -124; hint_box.grow_horizontal = Control.GROW_DIRECTION_BOTH; hint_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	hint_box.offset_bottom = -14; hint_box.grow_horizontal = Control.GROW_DIRECTION_BOTH; hint_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	hint_box.visible = false; U.hud.add_child(hint_box)
 	# enemy card: top right of the view, under the top bar
 	enemy_box = UI.Plate.new(); enemy_box.accent = UI.C_BAD; enemy_box.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -235,7 +235,7 @@ func active() -> bool:
 
 ## The objective box's drill lines (bbcode), under the mission objective.
 func obj_extra() -> String:
-	if not active() or drills.is_empty(): return ""
+	if not active() or drills.is_empty() or lesson != null: return ""   # drills show once the lesson is over
 	var s := "\n[color=#d9a441][font_size=11]%s[/font_size][/color]" % TD.TXT.drill.to_upper()
 	for dr in drills:
 		s += ("\n[color=#7fd68e]✓ %s[/color]" % dr.d.text) if dr.done else ("\n[color=#c9bd96]•  %s[/color]" % dr.d.text)
@@ -292,12 +292,15 @@ func tick(dt: float) -> void:
 		if lesson != null: _lesson_tick(dt)
 		if pulse_t > 0: pulse_t -= dt
 		_try_card()
-		if not enemy_box.visible and enemy_q.size(): _show_enemy(enemy_q.pop_front())
+		if not enemy_box.visible and enemy_q.size() and lesson == null: _show_enemy(enemy_q.pop_front())
 	layer.queue_redraw()
 
 func _poll() -> void:
+	# a quiet mission (the game's first) shows no unit or enemy cards: they wait for the next mission
+	var quiet: bool = TD.MISSIONS[camp][mi].get("quiet", false)
 	# own units and buildings the player meets for the first time
 	for e in S.ents:
+		if quiet: break
 		if not e.alive or e.team != 0 or e.captive: continue
 		var k: String = e.type
 		if not TD.CARDS.has(k) or seen.has(k) or queue.has(k): continue
@@ -305,6 +308,7 @@ func _poll() -> void:
 	# enemies coming into sight
 	var en: Dictionary = TD.ENEMY.get(camp, {})
 	for e in S.ents:
+		if quiet: break
 		if not e.alive or e.team != 1: continue
 		var key: String = "e:" + e.type
 		if not en.has(e.type) or seen.has(key) or enemy_q.has(key): continue
@@ -334,6 +338,7 @@ func _spotted(target: String, by: String) -> bool:
 	return false
 
 func _try_card() -> void:
+	if lesson != null: return   # one thing at a time: cards wait for the lesson to end
 	if queue.is_empty() or card_open or S.time < 1.5 or S.time - last_card < CARD_GAP: return
 	if S.time - S.last_hurt < CALM or main.placing != null or main.sw_aim: return
 	for k in U.overlays:
@@ -376,11 +381,15 @@ func _lesson_tick(dt: float) -> void:
 		step_on = true; step_t = 0.0; cam0 = Vector3(V.cam_x, V.cam_y, V.cam_z)
 		step_spot = null
 		var h := _hero()
-		if st.ptr.has("ahead") and h != null: step_spot = Vector2(h.x, h.y - 5 * T)
-		hint_eye.text = ("Lesson  %d / %d" % [step_i + 1, lesson.steps.size()]).to_upper()
+		if st.ptr.has("ahead") and h != null:
+			# 4 tiles from the hero toward the middle of the map: straight up put it under the radio panel
+			var to_mid := Vector2(S.MW * T / 2.0 - h.x, S.MH * T / 2.0 - h.y)
+			step_spot = Vector2(h.x, h.y) + (to_mid.normalized() if to_mid.length() > T else Vector2.UP) * 4 * T
+		# one box: the speaker's name over the instruction (the radio panel used to open on top with the same words)
+		var who: String = D.SPEAKERS[lesson.who].name if D.SPEAKERS.has(lesson.who) else ""
+		hint_eye.text = (("%s  //  " % who if who != "" else "") + "Lesson  %d / %d" % [step_i + 1, lesson.steps.size()]).to_upper()
 		hint_l.text = st.hint
 		hint_box.visible = true; hint_box.reset_size()
-		if st.say != "": U.radio(lesson.who, st.say)
 	step_t += dt
 	var dn: Dictionary = st.done
 	if dn.has("t") and step_t >= dn.t: _next_step(); return
@@ -401,6 +410,7 @@ func _next_step() -> void:
 func _end_lesson() -> void:
 	lesson = null; step_on = false; hint_box.visible = false
 	seen[lesson_key] = true; save_state()
+	if drills.any(func(dr): return not dr.done) and S.mission != null and not S.over: main.show_objective()   # the drills it held back
 
 func skip_lesson() -> void:
 	if lesson != null: _end_lesson(); main.sfx("click")

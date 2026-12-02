@@ -1596,9 +1596,9 @@ func _naval_missions(s) -> bool:
 			if s.ore[i] > 0 and s.wet(i): n += 1
 		return n
 	s.new_game("normal", {"mission": _ep("I-1")})
-	var mt: Array = of.call(0, "manta")
-	if mt.size() != 2 or s.ents.any(func(e): return e.alive and e.team == 0 and e.kind == "u" and e.d.hold == 0 and e.abd == null): return _tfail("I-1: the army is not aboard two Mantas")
-	if not mt.all(func(e): return s.wet(s.t_idx(e))) or of.call(1, "seafort").size() != 2: return _tfail("I-1: Mantas not at sea or Sea Forts missing")
+	# the game's first mission teaches moving and fighting only: the team starts on the sand, no boats, no Sea Forts
+	if of.call(0, "manta").size() or of.call(1, "seafort").size(): return _tfail("I-1: Mantas or Sea Forts in the first mission")
+	if s.ents.any(func(e): return e.alive and e.team == 0 and e.kind == "u" and (e.abd != null or s.wet(s.t_idx(e)))): return _tfail("I-1: the army does not start on land")
 	s.new_game("normal", {"mission": _ep("I-3")})
 	if of.call(1, "pontoon").size() < 2 or of.call(1, "ironclad").size() != 2: return _tfail("I-3: %d pontoons, %d ironclads" % [of.call(1, "pontoon").size(), of.call(1, "ironclad").size()])
 	if not of.call(1, "ironclad").all(func(e): return s.wet(s.t_idx(e))): return _tfail("I-3: an Ironclad on land")
@@ -2486,7 +2486,6 @@ func iron_tests(s, h) -> bool:
 	if s.find_hq(0) != null: return _tfail("I-1: a base from the start")
 	for i in 60: s.step(0.05)
 	s.mission_tick()
-	if not h.log.any(func(l): return "Mantas" in l): return _tfail("I-1: no radio line about the Mantas: " + str(h.log))
 	for i in 1900:
 		s.step(0.05)
 		if i % 20 == 0: s.mission_tick()
