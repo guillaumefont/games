@@ -1,7 +1,7 @@
 class_name CosmeticIcon
 extends Control
-## A small preview of one unlock-track item: a ship, a trail curving into a ship, or a palette's
-## four moons.
+## A small preview of one unlock-track item: a ship, a trail curving into a ship, a palette's
+## four moons, or a window on a sky theme.
 
 var id := ""
 var kind := ""
@@ -40,3 +40,16 @@ func _draw() -> void:
 			Looks.draw_ship(self, "ship_pebble", pts[-1], Vector2.RIGHT, _t)
 		"ship":
 			Looks.draw_ship(self, id, c, Vector2(1, -1).normalized(), _t)
+		"sky":
+			# a window on the sky: its gradient, a wisp of nebula in each colour and a far planet
+			var sk := Unlocks.sky(id)
+			var r := Rect2(c - Vector2(32, 19), Vector2(64, 38))
+			draw_polygon(PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]),
+				PackedColorArray([sk.top, sk.top, sk.bottom, sk.bottom]))
+			for i in 3:
+				draw_circle(c + Vector2(-16.0 + i * 13.0, -3.0 + (i % 2) * 8.0), 9.0 - i * 1.5, Color(sk.nebula[i], 0.45), true, -1.0, true)
+			draw_circle(c + Vector2(18, -7), 5.0, sk.planets[0].lerp(sk.top, 0.3), true, -1.0, true)
+			for i in 5:
+				var tw := 0.5 + 0.5 * sin(_t * 2.0 + i * 1.7)
+				draw_circle(c + Vector2(-26.0 + i * 12.0, 13.0 - (i * 7) % 20), 0.9, Color(Looks.INK, 0.4 + 0.5 * tw), true, -1.0, true)
+			draw_rect(r, Color(Looks.INK, 0.2), false, 1.0)
