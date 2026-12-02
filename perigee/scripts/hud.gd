@@ -20,6 +20,7 @@ signal menu_requested ## back to the start card (the main menu) from game over, 
 signal refresh_pressed ## the build line was tapped: restart into the newest build
 signal boards_opened
 signal boards_closed
+signal play_data_copied ## Settings' "Copy play data" (PlaytestLog)
 
 ## The lab: a run of one new kind of moon, to try each one (plan: "Sandbox three new bodies").
 ## Shown on the start and game over cards while the vertical slice is built; not for release.
@@ -97,6 +98,7 @@ var boards_tab := "farthest"
 var _boards_data := {} ## board id -> entries, from the last show_boards
 var _boards_mark := {} ## board id -> rank of the run to highlight
 var settings_card: Control
+var play_data_note: Label
 var settings_sliders := {} ## setting key -> HSlider
 var settings_toggles := {} ## setting key -> Button
 var _pills: Array[Control] = []
@@ -922,6 +924,18 @@ func _build_settings_card() -> void:
 	done.pressed.connect(func() -> void: settings_closed.emit())
 	row.add_child(done)
 	card.add_child(row)
+	# Playtests: the play diary (PlaytestLog) goes on the clipboard, for the tester to send on
+	var copy := _ghost_button("Copy play data", 12, 32, 16)
+	copy.name = "CopyPlayData"
+	copy.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	copy.pressed.connect(func() -> void: play_data_copied.emit())
+	card.add_child(copy)
+	play_data_note = _label("For playtests: your runs stay on this phone until you copy and send them.", body_500, 11, MUTED)
+	play_data_note.name = "PlayDataNote"
+	play_data_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	play_data_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	play_data_note.custom_minimum_size.x = 300
+	card.add_child(play_data_note)
 
 
 ## Opens the settings card showing `values` (the save's settings); no signals fire while filling it.
@@ -935,6 +949,10 @@ func show_settings(values: Dictionary) -> void:
 		b.text = b.get_meta("labels")[0 if on else 1]
 	settings_card.visible = true
 	start_card.visible = false
+
+
+func set_play_data_note(text: String) -> void:
+	play_data_note.text = text
 
 
 func hide_settings() -> void:
