@@ -112,6 +112,14 @@ The full-game plan (Claude Doc): https://claude.ai/artifact/5FQoqmDzx2NUVddVyQR8
   (`main.popup_scale`), outlined, above the caught moon. Reduced motion drops the flash, the pop and shooting stars;
   high contrast dims the nebula. Main still draws 560 throwaway numbers from `_vis` where the old star field did,
   so the worlds' seeds that tests pin with `vis_seed` stay the same. `tests/fx_test.gd` covers it.
+- Moons with character (Guillaume, 2026-12-02: "give moons more character"), looks only: `scripts/moon_look.gd`
+  (MoonLook) draws every moon body. Each moon is one of four worlds, `rock` (craters), `bands` (gas stripes with a
+  drifting storm), `ice` (frost caps and bright cracks) and `magma` (dark crust with glowing seams that breathe),
+  picked by `MoonLook.look_of()` from a hash of `pl.k` (twins share theirs; moon 0 is always rock). About one plain moon
+  in three has a moonlet circling it (`has_moonlet()`), and a caught moon bounces (`bounce(pl.flash)`, none with reduced
+  motion). Surfaces are 96 px white textures made once and tinted with the palette colour, so palettes keep their
+  colours and lightness steps; one shared `shade` texture on top lights the moon from the upper left. Never take
+  numbers from `sim.rng` or `main._vis` for looks like these. `tests/moons_test.gd` covers it.
 - Medals (`scripts/medals.gd`, drawn by `scripts/medal_icon.gd`), Guillaume's ask of 2026-11-17: each sector has a
   speed medal (bronze at par, silver at 88%, gold at 76% of par), a points medal (the sector's `points` marks,
   suggested by `tools/par_times.gd`: 40/75/110% of the bot's all-perigee score) and an all-stars medal (3 of 3 stars);
@@ -212,8 +220,8 @@ The full-game plan (Claude Doc): https://claude.ai/artifact/5FQoqmDzx2NUVddVyQR8
   (scene: input, HUD, save, pause/resume, settings) and `tests/voyage_test.gd` (sectors, stars, unlocks, Voyage
   screens) `tests/onboarding_test.gd` (tutorial, settings), `tests/unlocks_test.gd` (unlock track, hangar) and
   `tests/update_test.gd` (self-update: pack download and checks, APK offer, Play build) and `tests/boards_test.gd`
-  (Drift boards, speed stars on the game over card) and `tests/fx_test.gd` (light and feel) and `tests/daily_test.gd` (the Daily) and `tests/playtest_test.gd` (play diary) run in `perigee-test.yml` (check "Perigee headless test").
-  Each prints `SIM TEST DONE` / `GAME TEST DONE` / `VOYAGE TEST DONE` / `ONBOARDING TEST DONE` / `UNLOCKS TEST DONE` / `BOARDS TEST DONE` / `FX TEST DONE` / `DAILY TEST DONE` / `PLAYTEST TEST DONE` last; `tools/playtest_report.py --selftest` prints `PLAYTEST REPORT DONE`; CI greps for it. A new test file gets a step there.
+  (Drift boards, speed stars on the game over card) and `tests/fx_test.gd` (light and feel) and `tests/daily_test.gd` (the Daily) and `tests/playtest_test.gd` (play diary) and `tests/moons_test.gd` (moons' looks) run in `perigee-test.yml` (check "Perigee headless test").
+  Each prints `SIM TEST DONE` / `GAME TEST DONE` / `VOYAGE TEST DONE` / `ONBOARDING TEST DONE` / `UNLOCKS TEST DONE` / `BOARDS TEST DONE` / `FX TEST DONE` / `DAILY TEST DONE` / `PLAYTEST TEST DONE` / `MOONS TEST DONE` last; `tools/playtest_report.py --selftest` prints `PLAYTEST REPORT DONE`; CI greps for it. A new test file gets a step there.
 - `tests/prototype_play_test.cjs` tests the web game in Chromium; CI greps for its last line, `PLAY TEST DONE`.
 - Every change comes with a test of what it should do; a bug fix gets a regression test.
 - Screenshots of the Godot game for reviews: `tools/screenshots.gd` (see README).
