@@ -174,6 +174,16 @@ The full-game plan (Claude Doc): https://claude.ai/artifact/5FQoqmDzx2NUVddVyQR8
   on Guillaume's Pixel). Don't run GDScript on worker threads, and don't use looping `AudioStreamWAV`s or
   `AudioStreamPolyphonic` (both crashed Star Breaker on Android).
 
+- Daily (Guillaume picked "Voyage sectors + Drift + Daily", 2026-11-16; built 2026-12-02): `scripts/daily.gd`. One run a
+  day, the same for everyone: the day is the UTC date, the seed is FNV-1a of `perigee-daily-YYYY-MM-DD` (never
+  `String.hash()`, which may change between Godot versions) and the recipe is plain moons plus the day's featured kind
+  (twin, retro or pulsar) with the lap clock on (recipe key `rush`). The first run of the day is scored and counts as used
+  the moment it starts (`Daily.begin`), so quitting can't buy a retry; a scored run left from pause keeps its score. Every
+  later run that day is practice on the same layout: it pays no sparks and never changes the day's score. Practice only
+  comes after the scored run. The Daily never touches Drift's best, medals or boards. Save: `save.data.daily`
+  (day -> entry, last 60 days) and `daily_best_streak`. `main.clock` is the time source tests swap. The fixed play area
+  (`Sim.PLAY_W` x `PLAY_H`) keeps a Daily score comparable between phones.
+
 ## Web prototype
 
 - Everything is inside one IIFE in `web/index.html`. `window.perigeeTest` is a read-only view of the game
@@ -202,8 +212,8 @@ The full-game plan (Claude Doc): https://claude.ai/artifact/5FQoqmDzx2NUVddVyQR8
   (scene: input, HUD, save, pause/resume, settings) and `tests/voyage_test.gd` (sectors, stars, unlocks, Voyage
   screens) `tests/onboarding_test.gd` (tutorial, settings), `tests/unlocks_test.gd` (unlock track, hangar) and
   `tests/update_test.gd` (self-update: pack download and checks, APK offer, Play build) and `tests/boards_test.gd`
-  (Drift boards, speed stars on the game over card) and `tests/fx_test.gd` (light and feel) and `tests/playtest_test.gd` (play diary) run in `perigee-test.yml` (check "Perigee headless test").
-  Each prints `SIM TEST DONE` / `GAME TEST DONE` / `VOYAGE TEST DONE` / `ONBOARDING TEST DONE` / `UNLOCKS TEST DONE` / `BOARDS TEST DONE` / `FX TEST DONE` / `PLAYTEST TEST DONE` last; `tools/playtest_report.py --selftest` prints `PLAYTEST REPORT DONE`; CI greps for it. A new test file gets a step there.
+  (Drift boards, speed stars on the game over card) and `tests/fx_test.gd` (light and feel) and `tests/daily_test.gd` (the Daily) and `tests/playtest_test.gd` (play diary) run in `perigee-test.yml` (check "Perigee headless test").
+  Each prints `SIM TEST DONE` / `GAME TEST DONE` / `VOYAGE TEST DONE` / `ONBOARDING TEST DONE` / `UNLOCKS TEST DONE` / `BOARDS TEST DONE` / `FX TEST DONE` / `DAILY TEST DONE` / `PLAYTEST TEST DONE` last; `tools/playtest_report.py --selftest` prints `PLAYTEST REPORT DONE`; CI greps for it. A new test file gets a step there.
 - `tests/prototype_play_test.cjs` tests the web game in Chromium; CI greps for its last line, `PLAY TEST DONE`.
 - Every change comes with a test of what it should do; a bug fix gets a regression test.
 - Screenshots of the Godot game for reviews: `tools/screenshots.gd` (see README).
