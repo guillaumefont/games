@@ -36,13 +36,13 @@ var BLD := {
 	"power": {"name": "Reactor", "no": ["ashen", "vanguard", "choir"], "w": 2, "h": 2, "hp": 600, "cost": 300, "time": 7, "pwr": 100, "sight": 4, "req": ["hq"]},
 	"refinery": {"name": "Refinery", "no": ["choir", "ashen", "vanguard"], "dock": true, "w": 3, "h": 3, "hp": 1000, "cost": 1400, "time": 13, "pwr": -30, "sight": 5, "req": ["power"]},
 	# Hollow Choir: no refinery or harvesters. A Garden sings the field beside it into growing and is paid for it.
-	"garden": {"name": "Garden", "fac": "choir", "w": 2, "h": 2, "hp": 850, "cost": 1000, "time": 11, "pwr": 0, "sight": 5, "req": ["hq"], "grow": true, "drain": -8.0, "hum": 5.0, "rate": 14.0, "field": true},
+	"garden": {"name": "Garden", "fac": "choir", "w": 2, "h": 2, "hp": 850, "cost": 1000, "time": 11, "pwr": 0, "sight": 5, "req": ["hq"], "grow": true, "drain": -8.0, "hum": 5.0, "rate": 12.0, "field": true},
 	"barracks": {"name": "Barracks", "no": ["ashen", "choir"], "door": true, "w": 2, "h": 2, "hp": 700, "cost": 400, "time": 8, "pwr": -20, "sight": 5, "req": ["power"]},
 	"factory": {"name": "War Factory", "no": ["ashen", "vanguard", "choir"], "door": true, "w": 3, "h": 3, "hp": 1100, "cost": 1600, "time": 15, "pwr": -30, "sight": 5, "req": ["refinery"]},
 	"turret": {"name": "Sentry Gun", "no": ["ashen", "vanguard", "choir"], "w": 1, "h": 1, "hp": 500, "cost": 500, "time": 8, "pwr": -15, "sight": 7, "req": ["barracks"], "weapon": "shell", "dmg": 30, "range": 6.0, "rof": 1.3},
 	"repair": {"name": "Repair Bay", "no": ["ashen", "vanguard", "choir"], "w": 3, "h": 3, "hp": 900, "cost": 900, "time": 11, "pwr": -25, "sight": 4, "req": ["factory"]},
 	# naval and air (phase 4): a Garden rooted on a sea reef; it pays, sings Hum over the water and grows the sea forms
-	"reefg": {"name": "Reef Garden", "fac": "choir", "w": 2, "h": 2, "hp": 950, "cost": 1100, "time": 12, "pwr": 0, "sight": 6, "req": ["garden"], "grow": true, "drain": -10.0, "hum": 6.0, "rate": 14.0, "field": true, "sea": true},
+	"reefg": {"name": "Reef Garden", "fac": "choir", "w": 2, "h": 2, "hp": 950, "cost": 1100, "time": 12, "pwr": 0, "sight": 6, "req": ["garden"], "grow": true, "drain": -10.0, "hum": 6.0, "rate": 12.0, "field": true, "sea": true},
 	"burrow": {"name": "Burrow", "fac": "choir", "w": 2, "h": 2, "hp": 450, "cost": 450, "time": 6, "pwr": 0, "sight": 6, "req": ["garden"], "tun": true},
 	"wall": {"name": "Barrier ×4", "no": ["choir"], "w": 1, "h": 1, "hp": 450, "cost": 160, "time": 4, "pwr": 0, "sight": 1, "req": ["barracks"], "kit": 4},
 	"flak": {"name": "Flak Nest", "no": ["vanguard", "choir"], "w": 1, "h": 1, "hp": 450, "cost": 600, "time": 8, "pwr": -20, "sight": 8, "req": ["barracks"], "weapon": "flak", "dmg": 24, "range": 7.5, "rof": 0.55, "antiAir": true},
@@ -51,7 +51,7 @@ var BLD := {
 	"tech": {"name": "Tech Lab", "no": ["ashen", "vanguard", "choir"], "w": 2, "h": 2, "hp": 800, "cost": 1500, "time": 14, "pwr": -60, "sight": 5, "req": ["factory", "comms"]},
 	"bastion": {"name": "Bastion Rail Cannon", "fac": "vanguard", "w": 2, "h": 2, "hp": 1250, "cost": 1400, "time": 8, "pwr": -50, "sight": 9, "req": ["tech"], "weapon": "shell", "dmg": 80, "range": 9.0, "rof": 2.4, "sh": 300},
 	"pylon": {"name": "Arc Pylon", "fac": "ashen", "w": 1, "h": 1, "hp": 700, "cost": 1200, "time": 12, "pwr": -75, "sight": 7, "req": ["works"], "weapon": "arc", "dmg": 62, "range": 5.5, "rof": 1.9, "needPower": true},
-	"spire": {"name": "Shard Spire", "fac": "choir", "w": 1, "h": 1, "hp": 650, "cost": 850, "time": 10, "pwr": 0, "sight": 7, "req": ["garden"], "weapon": "shard", "dmg": 20, "range": 6.5, "rof": 0.5},
+	"spire": {"name": "Shard Spire", "fac": "choir", "w": 1, "h": 1, "hp": 650, "cost": 850, "time": 10, "pwr": 0, "sight": 7, "req": ["garden"], "weapon": "shard", "dmg": 17, "range": 6.5, "rof": 0.5},
 	# Hollow Choir (alien mutant): no Yard work, no power, nothing is built. Gardens sing a field into growing, give off the
 	# Hum (the only ground the Choir can sprout on, where its forms heal and hurry) and ripen the Pods every form hatches from.
 	# A Garden ages: Sprout, Bloom, Cathedral ("bloom" and "cathedral" below are not buildings, only what an aged Garden counts as).
@@ -79,7 +79,7 @@ var BLD := {
 	# they go dark). Masts also raise Command (the unit cap). A Deep Drill pumps a field dry for good. Vehicles and aircraft
 	# are flown in to a Landing Zone by dropship. Aegis shields ("sh") soak damage first and come back when left alone.
 	"sigmast": {"name": "Signal Mast", "fac": "vanguard", "w": 1, "h": 1, "hp": 450, "cost": 400, "time": 8, "pwr": 0, "sight": 7, "req": ["hq"], "capAdd": 10, "signal": 8.0},
-	"drill": {"name": "Deep Drill", "fac": "vanguard", "w": 2, "h": 2, "hp": 900, "cost": 1500, "time": 8, "pwr": 0, "sight": 5, "req": ["hq"], "pump": 50, "gain": 1.05, "onore": true},
+	"drill": {"name": "Deep Drill", "fac": "vanguard", "w": 2, "h": 2, "hp": 900, "cost": 1500, "time": 8, "pwr": 0, "sight": 5, "req": ["hq"], "pump": 50, "gain": 1.08, "onore": true},
 	"lz": {"name": "Landing Zone", "fac": "vanguard", "w": 3, "h": 3, "hp": 900, "cost": 800, "time": 8, "pwr": 0, "sight": 6, "req": ["barracks"], "pad": true},
 	# naval and air (phase 3): the Vanguard's sea structures, placed on water inside Signal
 	"seapad": {"name": "Sea Pad", "fac": "vanguard", "w": 3, "h": 3, "hp": 1000, "cost": 900, "time": 8, "pwr": 0, "sight": 6, "req": ["lz"], "pad": true, "sea": true},
@@ -97,7 +97,7 @@ var BLD := {
 var UPG := {
 	"power": {"name": "Super Reactor", "cost": 450, "time": 12, "req": ["refinery"], "hp": 1000, "pwr": 250, "say": "+150 power"},
 	"refinery": {"name": "Deep Refinery", "cost": 1000, "time": 15, "req": ["comms"], "hp": 1400, "yield": 1.25, "say": "+25% aurite per load"},
-	"garden": {"name": "Bloom Garden", "cost": 900, "time": 60, "req": ["garden"], "hp": 1150, "hum": 7.0, "rate": 19.0, "say": "wider Hum, more aurite, new forms"},
+	"garden": {"name": "Bloom Garden", "cost": 900, "time": 60, "req": ["garden"], "hp": 1150, "hum": 7.0, "rate": 16.0, "say": "wider Hum, more aurite, new forms"},
 	"barracks": {"name": "Drill Hall", "cost": 600, "time": 10, "req": ["factory"], "hp": 950, "speed": 1.35, "say": "infantry trains 35% faster"},
 	"factory": {"name": "Heavy Works", "cost": 1200, "time": 16, "req": ["comms"], "hp": 1500, "speed": 1.3, "pwr": -40, "say": "vehicles build 30% faster"},
 	"turret": {"name": "Heavy Sentry", "cost": 400, "time": 8, "req": ["factory"], "hp": 750, "dmg": 44, "range": 6.5, "say": "harder hitting, longer reach"},
@@ -115,7 +115,7 @@ var UPG := {
 }
 ## A second step for buildings that age twice (the Garden's Cathedral): applies to the upgraded def, giving BLD3.
 var UPG3 := {
-	"garden": {"name": "Cathedral Garden", "cost": 1800, "time": 90, "req": ["garden"], "hp": 1600, "hum": 9.0, "rate": 23.0, "say": "the widest Hum, the Carillon and the Cantor"},
+	"garden": {"name": "Cathedral Garden", "cost": 1800, "time": 90, "req": ["garden"], "hp": 1600, "hum": 9.0, "rate": 20.0, "say": "the widest Hum, the Carillon and the Cantor"},
 }
 var BLD3 := {}
 ## Upgraded building defs, built from BLD + UPG in _init. Their "cost" is base + upgrade (selling refunds half of both).
@@ -244,7 +244,7 @@ const FACS := {
 		"sub": {"power": "sigmast", "refinery": "drill", "factory": "lz", "helipad": "lz", "comms": "", "repair": "", "tech": "uplink", "turret": "sentry", "flak": "pdl",
 			"harv": "", "arty": "railtank", "bulwark": "railtank", "wasp": "hornets"}},
 	"ashen": {"name": "Ashen Pact", "cap_bld": "hearth",
-		"ai_order": ["power", "refinery", "barracks", "refinery", "factory", "turret", "NAVAL", "flak", "power", "DEF", "turret", "helipad", "power", "tech", "DEF", "power", "flak", "SW", "power", "DEF", "turret", "power"], "lv": "raider", "mt": "scorpion", "ht": "arcc", "air": "gyro", "inf": "pyro", "def": "pylon", "sw": "rift",
+		"ai_order": ["power", "refinery", "barracks", "refinery", "factory", "turret", "refinery", "NAVAL", "flak", "power", "DEF", "turret", "helipad", "power", "tech", "DEF", "power", "flak", "SW", "power", "DEF", "turret", "power"], "lv": "raider", "mt": "scorpion", "ht": "arcc", "air": "gyro", "inf": "pyro", "def": "pylon", "sw": "rift",
 		"ai_inf": ["militia", "militia", "brute", "brute", "grenadier", "pyro", "boars"], "ai_veh": ["raider", "scorpion", "scorpion", "scorpion", "anvilf", "anvila", "scorpion", "howler", "arcc", "arcc", "jugg", "kettle"],
 		"ai_air": ["gyro", "gyro", "zeppelin"], "naval": "slipway", "ai_sea": ["ironclad", "ironclad", "flakb"],
 		"ai_fleet": ["ironclad", "ironclad", "flakb", "dread"], "ai_lift": ["barge", "hauler"], "ai_bomb": ["zeppelin"], "ai_ftr": [], "yard": "slipway", "ai_reef_u": "dredger",
@@ -299,7 +299,7 @@ const SURPLUS := {"full": 200, "prod": 0.5, "gun": 0.4}
 ## most). Seeds: every `seed` seconds a Garden sends a Seed (at most `seeds` on the map per army) that roots into a new
 ## Garden where it stops beside a living field no other Garden holds (`apart` tiles). A Chorus Well that sings kills
 ## every ore tile within `well` tiles for good.
-const COLONY := {"feed": 0.35, "feed_heal": 0.015, "per": 5, "bud": 90.0, "buds": 1, "seed": 150.0, "seeds": 1, "apart": 8.0, "well": 9.0}
+const COLONY := {"feed": 0.35, "feed_heal": 0.015, "per": 5, "bud": 150.0, "buds": 1, "seed": 200.0, "seeds": 1, "apart": 8.0, "well": 9.0}
 const HUM := {"pod": 15.0, "hold": 3, "heal": 0.02, "haste": 1.15, "cut": 6.0, "rise": 3.0, "mut": 3, "jam": 4.0, "cry": 15.0, "fuse": 4, "spread": 60.0}
 const AEGIS := {"regen": 0.10, "rest": 6.0, "arc": 2.0, "beacon": 30.0, "hold": 5.0, "back": 0.4, "prefab": 8.0, "mark": 1.25, "lost": 0.5}
 const WRECK := {"start": 0.6, "decay": 0.006, "revive": 0.3, "revive_t": 12.0, "strip_t": 8.0, "strip": 0.4, "fix": 25.0}
