@@ -55,8 +55,10 @@ The full-game plan (Claude Doc): https://claude.ai/artifact/5FQoqmDzx2NUVddVyQR8
 - `scripts/sim.gd` holds every rule and must stay deterministic: advance only with `step()` (fixed `DT`,
   120 Hz), and take every random choice that changes the game from `sim.rng`. Looks-only randomness
   (particles, stars, shake) uses `main._vis`. Never read the frame time or `randf()` in the sim.
-- Leaving the screen kills, so the play area (`sim.W`, `sim.H`, the viewport in world units) is part of the
-  rules. Replays and the future daily run must fix it.
+- Leaving the play area kills, so it is part of the rules: every device plays the same fixed
+  `Sim.PLAY_W` x `Sim.PLAY_H` (400 x 700), never the screen size. The view scales it to fit (`main.view_scale`,
+  `main.play_scale()`) and `main._draw_frame` veils whatever the screen shows beyond it (bands above and below on
+  tall phones, at the sides on tablets). World drawing must go through `view_scale` (see `glow.gd`).
 - Moons are numbered by `sim.moons_made`, a running counter. (The web game numbers them by the list length,
   which repeats once far moons are culled, so its difficulty stops ramping after ~12 moons; `sim_test.gd`
   guards against that in the port.)
@@ -77,6 +79,11 @@ The full-game plan (Claude Doc): https://claude.ai/artifact/5FQoqmDzx2NUVddVyQR8
   sparks and skipped moons raise `combo`, a shallow catch resets it; `mult = 1 + combo / 2`, up to 5. Catching a
   moon past the next one is a leap (`LEAP_POINTS` 3/9/18 by moons skipped, times `mult`); skipped moons count as
   passed. A graze (within `INNER_GAP` of a surface, not caught) is +1 once per moon per flight.
+- Combo milestones (Guillaume, 2026-12-02: "reward long combos"; the multiplier tops out at combo 8): each time the
+  combo climbs past `Sim.MILESTONES` (15, 25, 40, then every `MILESTONE_EVERY` 20) it pays `MILESTONE_POINTS` (20/40/80,
+  not multiplied) and a gold flourish (`milestone` event). 15, 25 and 40 also pay `MILESTONE_SPARKS` (1) bonus spark
+  once per run each (`sim.milestone_sparks`, banked by `main._bank_sparks()`). At ×5 the HUD's combo line names the
+  next milestone. Voyage points marks were re-suggested by `tools/par_times.gd` after this; rerun it if these change.
 - Kinds of moon (`Planet.kind`): `twin` (a linked pair with the same `k`, sharing a figure-eight ring; catching
   either counts both), `retro` (the orbit reverses: `vt` starts negative and eases through zero), `pulsar` (the ring
   only catches while `lit(t)`). `sim.recipe.mix` weights them; an empty recipe is the endless mode and rolls nothing,
@@ -149,12 +156,30 @@ The full-game plan (Claude Doc): https://claude.ai/artifact/5FQoqmDzx2NUVddVyQR8
   whether the aim guide was on.
 - The spark unlock track (`scripts/unlocks.gd`): all-time sparks (`save.data.sparks`, banked by `main._bank_sparks()`
   at the end of every Drift and Voyage run) unlock cosmetics in a fixed order; `save.data.equipped` holds one id per
-  kind (ship, trail, palette). No random rewards. Cosmetics are drawn by `scripts/looks.gd` and must stay looks-only;
-  palettes keep four moon colours apart by lightness too. The Hangar card shows the track and equips items.
+  kind (ship, trail, palette, sky). No random rewards. Cosmetics are drawn by `scripts/looks.gd` (ships, trails) and
+  `scripts/sky.gd` (`SkyLayer.set_theme`, colours in `Unlocks.SKIES`) and must stay looks-only; palettes keep four moon
+  colours apart by lightness too, and skies stay dark behind the moons. The Hangar card shows the track, one section
+  per stretch, in a scrolling list that opens on the next item, and equips items.
+- The track is long on purpose (Guillaume, 2026-12-02: free to play, purchases only speed up progress): 41 items to
+  10,000 sparks in four stretches (`Unlocks.STRETCHES`: Launch, the old 10-item track at its old marks, then Orbit,
+  Deep space, Far reaches), each stretch's steps longer than the last. Medals pay ~330 sparks, so collected sparks
+  carry the track and a future double-sparks purchase or spark pack has something to speed up. Pace is a guess
+  (~150 sparks a day finishes it in about two months); tune it with playtest data. Never move an existing item to a
+  higher mark (it would lock what a player has), and `unlocks_test.gd` keeps medals under a tenth of the track.
 - `web/`, `android/` and `store/` have a `.gdignore`, so Godot never imports them.
 - Android uses the Compatibility renderer, like Star Breaker (the Vulkan Mobile renderer hitched and crashed
   on Guillaume's Pixel). Don't run GDScript on worker threads, and don't use looping `AudioStreamWAV`s or
   `AudioStreamPolyphonic` (both crashed Star Breaker on Android).
+
+- Daily (Guillaume picked "Voyage sectors + Drift + Daily", 2026-11-16; built 2026-12-02): `scripts/daily.gd`. One run a
+  day, the same for everyone: the day is the UTC date, the seed is FNV-1a of `perigee-daily-YYYY-MM-DD` (never
+  `String.hash()`, which may change between Godot versions) and the recipe is plain moons plus the day's featured kind
+  (twin, retro or pulsar) with the lap clock on (recipe key `rush`). The first run of the day is scored and counts as used
+  the moment it starts (`Daily.begin`), so quitting can't buy a retry; a scored run left from pause keeps its score. Every
+  later run that day is practice on the same layout: it pays no sparks and never changes the day's score. Practice only
+  comes after the scored run. The Daily never touches Drift's best, medals or boards. Save: `save.data.daily`
+  (day -> entry, last 60 days) and `daily_best_streak`. `main.clock` is the time source tests swap. The fixed play area
+  (`Sim.PLAY_W` x `PLAY_H`) keeps a Daily score comparable between phones.
 
 ## Web prototype
 
@@ -184,8 +209,8 @@ The full-game plan (Claude Doc): https://claude.ai/artifact/5FQoqmDzx2NUVddVyQR8
   (scene: input, HUD, save, pause/resume, settings) and `tests/voyage_test.gd` (sectors, stars, unlocks, Voyage
   screens) `tests/onboarding_test.gd` (tutorial, settings), `tests/unlocks_test.gd` (unlock track, hangar) and
   `tests/update_test.gd` (self-update: pack download and checks, APK offer, Play build) and `tests/boards_test.gd`
-  (Drift boards, speed stars on the game over card) and `tests/fx_test.gd` (light and feel) and `tests/moons_test.gd` (moons' looks) run in `perigee-test.yml` (check "Perigee headless test").
-  Each prints `SIM TEST DONE` / `GAME TEST DONE` / `VOYAGE TEST DONE` / `ONBOARDING TEST DONE` / `UNLOCKS TEST DONE` / `BOARDS TEST DONE` / `FX TEST DONE` / `MOONS TEST DONE` last; CI greps for it. A new test file gets a step there.
+  (Drift boards, speed stars on the game over card) and `tests/fx_test.gd` (light and feel) and `tests/daily_test.gd` (the Daily) and `tests/moons_test.gd` (moons' looks) run in `perigee-test.yml` (check "Perigee headless test").
+  Each prints `SIM TEST DONE` / `GAME TEST DONE` / `VOYAGE TEST DONE` / `ONBOARDING TEST DONE` / `UNLOCKS TEST DONE` / `BOARDS TEST DONE` / `FX TEST DONE` / `DAILY TEST DONE` / `MOONS TEST DONE` last; CI greps for it. A new test file gets a step there.
 - `tests/prototype_play_test.cjs` tests the web game in Chromium; CI greps for its last line, `PLAY TEST DONE`.
 - Every change comes with a test of what it should do; a bug fix gets a regression test.
 - Screenshots of the Godot game for reviews: `tools/screenshots.gd` (see README).

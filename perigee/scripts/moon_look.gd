@@ -38,8 +38,10 @@ static func bounce(flash: float) -> float:
 
 
 ## Draws moon `pl` at `c` (world position) in `col` at opacity `fade`. `off` is the world-to-screen
-## offset main.gd draws with (camera plus shake), so the transform can be put back afterwards.
-static func draw(canvas: CanvasItem, pl, c: Vector2, col: Color, fade: float, t: float, calm: bool, off: Vector2) -> void:
+## offset main.gd draws with (camera plus shake) and `vs` its world-to-screen scale (main.view_scale), so the
+## transform can be put back afterwards.
+static func draw(canvas: CanvasItem, pl, c: Vector2, col: Color, fade: float, t: float, calm: bool, off: Vector2,
+		vs := 1.0) -> void:
 	var look := look_of(pl)
 	var s := 1.0 if calm else bounce(pl.flash)
 	var r: float = pl.pr * s
@@ -55,7 +57,7 @@ static func draw(canvas: CanvasItem, pl, c: Vector2, col: Color, fade: float, t:
 	var turn: float = pl.spin
 	if look == "bands":
 		turn = -0.35 + 0.5 * fposmod(float(hash(pl.k * 31 + 1)) / 1000.0, 1.0)
-	canvas.draw_set_transform(off + c, turn, Vector2.ONE)
+	canvas.draw_set_transform(off + c * vs, turn, Vector2(vs, vs))
 	var rect := Rect2(-r, -r, 2.0 * r, 2.0 * r)
 	canvas.draw_texture_rect(texture(look), rect, false, Color(col, fade))
 	match look:
@@ -71,7 +73,7 @@ static func draw(canvas: CanvasItem, pl, c: Vector2, col: Color, fade: float, t:
 			var storm := Rect2(Vector2(sx * r, 0.25 * r) - Vector2(0.28, 0.16) * r, Vector2(0.56, 0.32) * r)
 			if absf(sx) < 0.62:
 				canvas.draw_texture_rect(texture("storm"), storm, false, Color(col.darkened(0.3), 0.9 * fade))
-	canvas.draw_set_transform(off)
+	canvas.draw_set_transform(off, 0.0, Vector2(vs, vs))
 	# light and shadow, fixed to the sun whatever the spin
 	var sr := r * 1.03 # a hair wider, so no sliver of the lit surface shows past the night side
 	canvas.draw_texture_rect(texture("shade"), Rect2(c - Vector2(sr, sr), Vector2(sr, sr) * 2.0), false, Color(1, 1, 1, fade))

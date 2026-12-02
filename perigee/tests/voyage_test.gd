@@ -186,7 +186,12 @@ func _initialize() -> void:
 	for r in Medals.rewards(perfect, 0):
 		route_sparks += int(r.sparks)
 	var track_end: int = Unlocks.TRACK[-1].at
-	check(route_sparks < track_end and route_sparks > track_end / 2, "every Voyage medal pays %d sparks, between half and all of the %d-spark track" % [route_sparks, track_end])
+	var launch_end := 0
+	for it in Unlocks.TRACK:
+		if Unlocks.stretch_of(it) == 0:
+			launch_end = maxi(launch_end, int(it.at))
+	check(route_sparks < track_end / 10 and route_sparks > launch_end / 2,
+		"every Voyage medal pays %d sparks: most of the first stretch (%d), under a tenth of the %d-spark track" % [route_sparks, launch_end, track_end])
 	for sys in Voyage.SYSTEMS:
 		var it := Unlocks.reward_item("%s:stars" % sys.name)
 		check(not it.is_empty() and not Unlocks.TRACK.has(it), "%s's every star wins a cosmetic of its own (%s)" % [sys.name, it.get("name", "none")])

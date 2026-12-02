@@ -20,6 +20,9 @@ signal menu_requested ## back to the start card (the main menu) from game over, 
 signal refresh_pressed ## the build line was tapped: restart into the newest build
 signal boards_opened
 signal boards_closed
+signal daily_opened
+signal daily_play ## play today's Daily (scored the first time, practice after)
+signal daily_closed
 
 ## The lab: a run of one new kind of moon, to try each one (plan: "Sandbox three new bodies").
 ## Shown on the start and game over cards while the vertical slice is built; not for release.
@@ -74,6 +77,17 @@ var over_medal: MedalIcon
 var over_medal_label: Label
 var over_lab_row: Control
 var over_voyage_row: Control
+var over_daily_row: Control ## Daily: back to the Daily card, or Drift
+var over_pill_label: Label
+var daily_button: Button ## the start card's Daily line
+var daily_card: Control
+var daily_title: Label
+var daily_featured: Label
+var daily_result: Label
+var daily_streak: Label
+var daily_next: Label
+var daily_week: HBoxContainer ## the last 7 days
+var daily_play_button: Button
 var pause_card: Control
 var pause_menu: Button ## "Main menu" on the pause card (hidden during the resume countdown)
 var pause_title: Label
@@ -84,6 +98,8 @@ var hangar_sparks: Label
 var hangar_next: Label
 var hangar_bar: ProgressBar
 var hangar_items := {} ## item id -> Button
+var hangar_scroll: ScrollContainer
+var hangar_heads: Array[Label] = [] ## one heading per stretch of the track (Unlocks.STRETCHES)
 var over_unlock: Label
 var over_rush_row: Control ## Drift: the run's speed stars
 var over_rush_star: StarIcon
@@ -202,6 +218,10 @@ func _ready() -> void:
 	var start_pill := _pill("Tap to play Drift")
 	start_pill_label = start_pill.get_child(0).get_child(0)
 	_card(start_card).add_child(start_pill)
+	daily_button = _ghost_button("Daily", 14, 40, 20)
+	daily_button.name = "Daily"
+	daily_button.pressed.connect(func() -> void: daily_opened.emit())
+	_card(start_card).add_child(_centered(daily_button))
 	var menu_row := HBoxContainer.new()
 	menu_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	menu_row.add_theme_constant_override("separation", 10)
@@ -286,7 +306,9 @@ func _ready() -> void:
 	mrow.visible = false
 	over_medal_row = mrow
 	_card(over_card).add_child(mrow)
-	_card(over_card).add_child(_pill("Tap to fly again"))
+	var opill := _pill("Tap to fly again")
+	over_pill_label = opill.get_child(0).get_child(0)
+	_card(over_card).add_child(opill)
 	over_lab_row = _lab_row()
 	_card(over_card).add_child(over_lab_row)
 	var vrow := HBoxContainer.new()
@@ -304,6 +326,21 @@ func _ready() -> void:
 	over_voyage_row = vrow
 	over_voyage_row.visible = false
 	_card(over_card).add_child(over_voyage_row)
+	var drow := HBoxContainer.new()
+	drow.alignment = BoxContainer.ALIGNMENT_CENTER
+	drow.add_theme_constant_override("separation", 8)
+	drow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var dd := _ghost_button("Daily", 12, 32, 16)
+	dd.name = "OverDaily"
+	dd.pressed.connect(func() -> void: daily_opened.emit())
+	drow.add_child(dd)
+	var ddrift := _ghost_button("Drift", 12, 32, 16)
+	ddrift.name = "OverDailyDrift"
+	ddrift.pressed.connect(func() -> void: mode_picked.emit("endless"))
+	drow.add_child(ddrift)
+	over_daily_row = drow
+	over_daily_row.visible = false
+	_card(over_card).add_child(over_daily_row)
 	var orow := HBoxContainer.new()
 	orow.alignment = BoxContainer.ALIGNMENT_CENTER
 	orow.add_theme_constant_override("separation", 8)
@@ -320,6 +357,7 @@ func _ready() -> void:
 	_build_settings_card()
 	_build_hangar_card()
 	_build_boards_card()
+	_build_daily_card()
 
 	pause_card = _overlay()
 	pause_card.visible = false
@@ -375,9 +413,12 @@ func set_best(v: int) -> void:
 	best_label.add_theme_color_override("font_color", MUTED)
 
 
-## During a run the line under the score shows the combo, teal once it multiplies.
+## During a run the line under the score shows the combo, teal once it multiplies. At the top
+## multiplier it also names the next combo milestone, the only thing a longer streak still earns.
 func set_combo(combo: int, mult: int) -> void:
 	best_label.text = ("×%d · combo %d" % [mult, combo]) if mult > 1 else "combo %d" % combo
+	if mult >= Sim.MAX_MULT:
+		best_label.text += " · next %d" % Sim.next_milestone(combo)
 	best_label.add_theme_color_override("font_color", TEAL if mult > 1 else MUTED)
 
 
@@ -417,10 +458,128 @@ func set_over_rush(stars: int, text: String, rank_line: String) -> void:
 	over_rank.visible = rank_line != ""
 
 
-## The game over card's lower row: lab buttons, or Map and Drift in Voyage.
-func set_over_row(voyage: bool) -> void:
-	over_lab_row.visible = not voyage
-	over_voyage_row.visible = voyage
+## The game over card's lower row for `mode`: Map and Drift in Voyage, Daily and Drift in the Daily
+## (where a tap replays the day as practice), else the lab buttons.
+func set_over_row(mode: String) -> void:
+	over_lab_row.visible = mode not in ["voyage", "daily"]
+	over_voyage_row.visible = mode == "voyage"
+	over_daily_row.visible = mode == "daily"
+	over_pill_label.text = "Tap to practise" if mode == "daily" else "Tap to fly again"
+
+
+## The start card's Daily line; `played` dims it once today's run is done.
+func set_daily_button(text: String, played: bool) -> void:
+	daily_button.text = text
+	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+		daily_button.add_theme_color_override(c, MUTED if played else SAND)
+
+
+func _build_daily_card() -> void:
+	daily_card = _overlay()
+	daily_card.visible = false
+	daily_card.color = Color(SPACE, 0.94)
+	daily_card.mouse_filter = Control.MOUSE_FILTER_STOP # taps here never start a run
+	var card := _card(daily_card)
+	var title := _label("Daily", display_800, 40, INK)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	card.add_child(title)
+	daily_title = _label("", _spaced(body_700, 1.7), 13, SAND)
+	daily_title.uppercase = true
+	daily_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	card.add_child(daily_title)
+	daily_featured = _label("", body_500, 14, INK)
+	daily_featured.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	card.add_child(daily_featured)
+	var rules := _label("The same moons for everyone today. Your first run counts; after it, practise as much as you like.",
+		body_500, 13, MUTED)
+	rules.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	rules.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rules.custom_minimum_size.x = 300
+	card.add_child(rules)
+	daily_result = _label("", body_700, 17, INK)
+	daily_result.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	card.add_child(daily_result)
+	daily_week = HBoxContainer.new()
+	daily_week.name = "Week"
+	daily_week.alignment = BoxContainer.ALIGNMENT_CENTER
+	daily_week.add_theme_constant_override("separation", 6)
+	daily_week.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(daily_week)
+	daily_streak = _label("", _spaced(body_700, 1.5), 12, TEAL)
+	daily_streak.uppercase = true
+	daily_streak.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	card.add_child(daily_streak)
+	daily_next = _label("", body_500, 12, MUTED)
+	daily_next.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	card.add_child(daily_next)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 10)
+	daily_play_button = _ghost_button("Play", 15, 44, 22)
+	daily_play_button.name = "DailyPlay"
+	daily_play_button.custom_minimum_size.x = 140
+	daily_play_button.pressed.connect(func() -> void: daily_play.emit())
+	row.add_child(daily_play_button)
+	var done := _ghost_button("Done", 13, 36, 18)
+	done.name = "Done"
+	done.pressed.connect(func() -> void: daily_closed.emit())
+	row.add_child(done)
+	card.add_child(row)
+
+
+## Opens the Daily card. `info`: title, featured, result, streak, next (texts), played (bool: today's
+## scored run is used, so Play becomes Practise) and recent (Daily.recent(): the last 7 days).
+func show_daily(info: Dictionary) -> void:
+	start_card.visible = false
+	over_card.visible = false
+	daily_title.text = info.title
+	daily_featured.text = info.featured
+	daily_result.text = info.result
+	daily_result.add_theme_color_override("font_color", INK if info.played else MUTED)
+	daily_streak.text = info.streak
+	daily_next.text = info.next
+	daily_play_button.text = "Practise" if info.played else "Play"
+	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+		daily_play_button.add_theme_color_override(c, INK if info.played else SAND)
+	for ch in daily_week.get_children():
+		daily_week.remove_child(ch)
+		ch.queue_free()
+	var recent: Array = info.recent
+	for i in recent.size():
+		var d: Dictionary = recent[i]
+		var today := i == recent.size() - 1
+		var cell := PanelContainer.new()
+		cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(1, 1, 1, 0.07 if d.score >= 0 else 0.0)
+		sb.border_color = Color(SAND if today else INK, 0.6 if today else 0.18)
+		sb.set_border_width_all(2)
+		sb.set_corner_radius_all(10)
+		sb.content_margin_left = 4
+		sb.content_margin_right = 4
+		sb.content_margin_top = 5
+		sb.content_margin_bottom = 5
+		sb.anti_aliasing = true
+		cell.add_theme_stylebox_override("panel", sb)
+		var col := VBoxContainer.new()
+		col.add_theme_constant_override("separation", 1)
+		col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cell.add_child(col)
+		var wd := _label(d.weekday, _spaced(body_700, 1.0), 10, SAND if today else MUTED)
+		wd.uppercase = true
+		wd.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		col.add_child(wd)
+		var sc := _label(str(d.score) if d.score >= 0 else "·", body_700, 13, INK if d.score >= 0 else MUTED)
+		sc.name = "Score"
+		sc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		col.add_child(sc)
+		cell.custom_minimum_size.x = 38
+		daily_week.add_child(cell)
+	daily_card.visible = true
+
+
+func hide_daily() -> void:
+	daily_card.visible = false
 
 
 ## Opens the Voyage map. `claimed` is save.data.rewards; `focus` the level to scroll to (the furthest
@@ -625,37 +784,39 @@ func _build_hangar_card() -> void:
 	hangar_next = _label("", body_500, 13, MUTED)
 	hangar_next.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	card.add_child(hangar_next)
-	var grid := GridContainer.new()
-	grid.columns = 3
-	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 8)
-	for it in Unlocks.TRACK + Unlocks.REWARD_ITEMS:
-		var b := Button.new()
-		b.name = "Item_" + it.id
-		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(104, 92)
-		var box := VBoxContainer.new()
-		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		box.alignment = BoxContainer.ALIGNMENT_CENTER
-		box.add_theme_constant_override("separation", 2)
-		b.add_child(box)
-		box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		var icon := CosmeticIcon.new(it.id, it.kind)
-		icon.name = "Icon"
-		box.add_child(_centered(icon))
-		var name := _label(it.name, body_700, 13, INK)
-		name.name = "Name"
-		name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		box.add_child(name)
-		var sub := _label(it.kind, body_500, 11, MUTED)
-		sub.name = "Sub"
-		sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		box.add_child(sub)
-		var id: String = it.id
-		b.pressed.connect(func() -> void: cosmetic_picked.emit(id))
-		grid.add_child(b)
-		hangar_items[id] = b
-	card.add_child(_centered(grid))
+	# the track is long (Unlocks.STRETCHES): one section per stretch, then the medal rewards, scrolling
+	hangar_scroll = ScrollContainer.new()
+	hangar_scroll.name = "Scroll"
+	hangar_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	hangar_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	hangar_scroll.custom_minimum_size = Vector2(336, 380)
+	card.add_child(hangar_scroll)
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 10)
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.mouse_filter = Control.MOUSE_FILTER_PASS
+	hangar_scroll.add_child(list)
+	var sections: Array = []
+	for st in Unlocks.STRETCHES:
+		sections.append({"name": st.name, "items": []})
+	for it in Unlocks.TRACK:
+		sections[Unlocks.stretch_of(it)].items.append(it)
+	sections.append({"name": "Medal rewards", "items": Unlocks.REWARD_ITEMS})
+	for sec in sections:
+		var head := _label(sec.name, _spaced(body_700, 1.5), 12, MUTED)
+		head.uppercase = true
+		head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		list.add_child(head)
+		if sec.name != "Medal rewards":
+			hangar_heads.append(head)
+		var grid := GridContainer.new()
+		grid.columns = 3
+		grid.mouse_filter = Control.MOUSE_FILTER_PASS
+		grid.add_theme_constant_override("h_separation", 8)
+		grid.add_theme_constant_override("v_separation", 8)
+		for it in sec.items:
+			grid.add_child(_hangar_item(it))
+		list.add_child(_centered(grid))
 	var note := _label("Collect sparks and win medals to move along the track.", body_500, 12, MUTED)
 	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	card.add_child(note)
@@ -665,12 +826,56 @@ func _build_hangar_card() -> void:
 	card.add_child(_centered(done))
 
 
+## One item of the hangar: its preview, name and what it takes (or Equipped).
+func _hangar_item(it: Dictionary) -> Button:
+	var b := Button.new()
+	b.name = "Item_" + it.id
+	b.focus_mode = Control.FOCUS_NONE
+	b.mouse_filter = Control.MOUSE_FILTER_PASS # a drag that starts on an item still scrolls the list
+	b.custom_minimum_size = Vector2(104, 92)
+	var box := VBoxContainer.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 2)
+	b.add_child(box)
+	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var icon := CosmeticIcon.new(it.id, it.kind)
+	icon.name = "Icon"
+	box.add_child(_centered(icon))
+	var name := _label(it.name, body_700, 13, INK)
+	name.name = "Name"
+	name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(name)
+	var sub := _label(it.kind, body_500, 11, MUTED)
+	sub.name = "Sub"
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(sub)
+	var id: String = it.id
+	b.pressed.connect(func() -> void: cosmetic_picked.emit(id))
+	hangar_items[id] = b
+	return b
+
+
 ## Opens (or refreshes) the hangar for `sparks` collected all-time and the `equipped` ids.
 func show_hangar(sparks: int, equipped: Dictionary, claimed: Array = []) -> void:
 	hangar_sparks.text = "%d sparks collected" % sparks
 	hangar_bar.value = Unlocks.progress(sparks)
 	var nxt := Unlocks.next_item(sparks)
 	hangar_next.text = ("Next: %s at %d" % [Unlocks.label(nxt), nxt.at]) if not nxt.is_empty() else "Track complete"
+	# each stretch's heading: how much of it is open, or where it starts
+	for i in Unlocks.STRETCHES.size():
+		var st: Dictionary = Unlocks.STRETCHES[i]
+		var total := 0
+		var open_n := 0
+		for it in Unlocks.TRACK:
+			if Unlocks.stretch_of(it) == i:
+				total += 1
+				open_n += 1 if sparks >= int(it.at) else 0
+		var started := sparks >= int(st.from)
+		hangar_heads[i].text = ("%s  ·  %d of %d" % [st.name, open_n, total]) if started else ("%s  ·  from %d sparks" % [st.name, st.from])
+		hangar_heads[i].add_theme_color_override("font_color", SAND if started and open_n < total else MUTED)
+	# the list fills the screen's height left over by the rest of the card
+	hangar_scroll.custom_minimum_size.y = clampf(get_viewport().get_visible_rect().size.y - 330.0, 220.0, 720.0)
 	for it in Unlocks.TRACK + Unlocks.REWARD_ITEMS:
 		var b: Button = hangar_items[it.id]
 		var open := Unlocks.is_unlocked(it.id, sparks, claimed)
@@ -691,6 +896,15 @@ func show_hangar(sparks: int, equipped: Dictionary, claimed: Array = []) -> void
 			b.add_theme_stylebox_override(st, sb)
 	hangar_card.visible = true
 	start_card.visible = false
+	_scroll_hangar.call_deferred(nxt.get("id", ""))
+
+
+## Scrolls the hangar so the next item to unlock is in view (the top when the track is full).
+func _scroll_hangar(id: String) -> void:
+	if id == "" or not hangar_items.has(id):
+		hangar_scroll.scroll_vertical = 0
+		return
+	hangar_scroll.ensure_control_visible(hangar_items[id])
 
 
 func hide_hangar() -> void:
