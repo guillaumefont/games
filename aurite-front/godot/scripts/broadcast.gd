@@ -161,6 +161,7 @@ var skip_btn: Button
 var veil: ColorRect
 var voice: AudioStreamPlayer
 var tex := {}
+var drop_s := 0.0   # Campaign III: how far the overheard signal has dropped out (0 to 1)
 var wait_f := -1    # while >= 0: the line's sound waits for this many frames drawn (a new set was just built), see _next
 var fresh := false  # _next built a set or a person: its first frame may take a while to draw
 ## 3D story scenes (phase 1: the Meridian news): the studio and its anchor in their own world, and the battlefield
@@ -241,6 +242,7 @@ static func reel_of(ep_id: String, kinds: Array) -> Array:
 			var l: Dictionary = ln.duplicate()
 			l.seg = s.kind; l.head = s.get("headline", ""); l.ticker = s.get("ticker", []); l.src = s.get("src", ""); l.map = s.get("map", "")
 			l.title = e.get("title", ""); l.place = e.get("place", ""); l.ep = ep_id
+			l.decay = clampf((int(ep_id.get_slice("-", 1)) - 1) / 7.0, 0.0, 1.0) if camp3 else 0.0
 			if s.kind == "news":
 				# Campaign II's street voices call in to the Wire, and are shown in its look
 				l.look = "overheard" if camp3 else ("meridian" if l.who in ["ROE", "MARR"] else ("wire" if l.who == "QUILL" or ep_id.begins_with("II-") else "overheard"))
@@ -272,7 +274,7 @@ static func reel_of(ep_id: String, kinds: Array) -> Array:
 ## first line carries their name, and lines are grouped into beats (a beat holds one camera; a new one starts on a
 ## "beat" tag, a new speaker, or a cut between the studio and the battlefield).
 static func _format(out: Array, l: Dictionary, s: Dictionary, e: Dictionary) -> void:
-	var fmt: bool = (s.kind == "news" and (s.has("edition") or s.has("clock"))) or (s.kind == "brief" and s.has("room"))
+	var fmt: bool = (s.kind == "news" and (s.has("edition") or s.has("clock"))) or (s.kind == "brief" and (s.has("room") or s.has("op")))
 	if not fmt: return
 	l.fmt = true; l.edition = s.get("edition", ""); l.clock = s.get("clock", ""); l.room = s.get("room", ""); l.op = s.get("op", "")
 	var prev: Dictionary = out[-1] if out.size() else {}
@@ -593,6 +595,10 @@ func _process(dt: float) -> void:
 			var kn := _stream("wire_knock")
 			if kn: cue.stream = kn; cue.play()
 		if lt >= line_len + gap: _next()
+	# Campaign III: the signal drops out under the voice
+	var drop := _dropout()
+	drop_s = lerpf(drop_s, drop, minf(1.0, dt * 30.0))
+	voice.volume_db = lerpf(-4.0, -30.0, drop_s)
 	# mouth: the line's track at the voice's position (or the clock when muted)
 	var pos := voice.get_playback_position() if voice.playing else lt
 	var k := int(pos * FPS)
@@ -732,6 +738,12 @@ func _draw_over() -> void:
 		over.draw_rect(Rect2(x - 30, m.position.y, 30, m.size.y), Color(L.acc, 0.06))
 		over.draw_line(Vector2(x, m.position.y), Vector2(x, m.end.y), Color(L.acc, 0.5), 2.0)
 		return
+	if look == "overheard" and drop_s > 0.05:
+		for i in 40:
+			var y := absf(fmod(sin(i * 7.31 + floor(t_all * 30.0) * 19.7) * 9137.13, 1.0)) * s.y
+			over.draw_rect(Rect2(0, y, s.x, 2.0 + 6.0 * absf(sin(i * 1.7))), Color(L.ink, 0.25 * drop_s))
+		over.draw_rect(Rect2(Vector2.ZERO, s), Color(L.bg[0], 0.55 * drop_s))
+		_txt(over, U.f_wide, "SIGNAL LOST", Vector2(0, s.y * 0.5), s.x, s.y * 0.035, Color(L.acc, drop_s))
 	if look == "overheard" and shot != "":
 		_txt(over, U.f_wide, "OVERHEARD  ·  SIGNAL THROUGH THE CRYSTAL", Vector2(s.x * 0.035, s.y * 0.085), s.x * 0.7, s.y * 0.03, L.acc, HORIZONTAL_ALIGNMENT_LEFT)
 		_txt(over, U.f_body6, ln.get("src", ""), Vector2(s.x * 0.035, s.y * 0.13), s.x * 0.7, s.y * 0.028, L.ink.darkened(0.2), HORIZONTAL_ALIGNMENT_LEFT)
@@ -795,6 +807,7 @@ func _draw_ident(s: Vector2, ln: Dictionary) -> void:
 	var L := _L()
 	var k := clampf(lt / IDENT, 0.0, 1.0)
 	if look == "wire": _draw_wire_ident(s, ln, L, k); return
+	if look == "overheard": _draw_tune_ident(s, ln, L, k); return
 	var n := 24
 	for i in n:
 		over.draw_rect(Rect2(0, s.y * i / n, s.x, s.y / n + 1), L.bg[0].lerp(L.bg[1], float(i) / n))
@@ -865,6 +878,42 @@ func _draw_wire_ident(s: Vector2, ln: Dictionary, L: Dictionary, k: float) -> vo
 	_txt(over, U.f_wide, ed, Vector2(0, s.y * 0.89), s.x, s.y * 0.032, Color(L.ink, a2 * 0.85))
 	# a hard cut into the set, no flash
 	if k > 0.96: over.draw_rect(Rect2(Vector2.ZERO, s), Color(0, 0, 0, (k - 0.96) * 25.0))
+
+## Campaign III's ident: nobody broadcasts to the Choir. A dial sweeps through static and locks onto a human voice;
+## the later the episode, the longer it hunts and the worse it holds.
+func _draw_tune_ident(s: Vector2, ln: Dictionary, L: Dictionary, k: float) -> void:
+	over.draw_rect(Rect2(Vector2.ZERO, s), L.bg[0])
+	var dec := float(ln.get("decay", 0.0))
+	for i in 90:
+		var y := absf(fmod(sin(i * 12.9898 + floor(t_all * 24.0) * 78.233) * 43758.5453, 1.0)) * s.y
+		over.draw_rect(Rect2(0, y, s.x, 1.0 + 2.0 * absf(sin(i * 3.1))), Color(L.ink, 0.04 + 0.12 * (1.0 - smoothstep(0.5, 0.7, k)) + 0.06 * dec))
+	# the dial: a scale of frequencies and a needle hunting along it
+	var r := Rect2(s.x * 0.15, s.y * 0.42, s.x * 0.7, s.y * 0.12)
+	over.draw_rect(r, Color(L.bar, 0.9)); over.draw_rect(r, Color(L.acc, 0.6), false, 1.5)
+	for i in 41:
+		var x := r.position.x + r.size.x * i / 40.0
+		over.draw_line(Vector2(x, r.end.y), Vector2(x, r.end.y - r.size.y * (0.45 if i % 5 == 0 else 0.2)), Color(L.ink, 0.5), 1.0)
+	var lock := smoothstep(0.35, 0.6, k)
+	var hunt := 0.5 + 0.42 * sin(t_all * 2.3) * sin(t_all * 0.7 + 1.0)
+	var at := lerpf(hunt, 0.62, lock) + (sin(t_all * 31.0) * 0.004 * dec)
+	var nx := r.position.x + r.size.x * at
+	over.draw_line(Vector2(nx, r.position.y - s.y * 0.03), Vector2(nx, r.end.y + s.y * 0.03), L.acc, 3.0)
+	over.draw_circle(Vector2(nx, r.position.y - s.y * 0.03), 4.0, L.acc)
+	# what it caught
+	var a := smoothstep(0.5, 0.7, k) * (1.0 - smoothstep(0.93, 1.0, k))
+	var flick := 1.0 - (0.6 if dec > 0.0 and fmod(t_all * 7.3, 1.0) < 0.15 * dec else 0.0)
+	_txt(over, U.f_wide, "S I G N A L", Vector2(0, s.y * 0.33), s.x, s.y * 0.03, Color(L.acc, smoothstep(0.1, 0.3, k) * 0.8))
+	_txt(over, U.f_title, str(ln.get("edition", "")).to_upper(), Vector2(0, s.y * 0.68), s.x, s.y * 0.07, Color(L.ink, a * flick))
+	_txt(over, U.f_wide, str(ln.get("clock", "")), Vector2(0, s.y * 0.75), s.x, s.y * 0.03, Color(L.acc, a * 0.8))
+
+## Campaign III's breakdown: the overheard voice and picture drop out, more often each episode.
+func _dropout() -> float:
+	if look != "overheard" or li < 0 or li >= lines.size(): return 0.0
+	var dec := float(lines[li].get("decay", 0.0))
+	if dec <= 0.0 or lt >= line_len: return 0.0
+	# a slow gate: a few drops per line, longer and more frequent as the signal decays
+	var g := sin(t_all * 1.7 + 0.5) * sin(t_all * 0.63 + 2.0) * sin(t_all * 3.9)
+	return 1.0 if g > 0.62 - 0.4 * dec else 0.0
 
 ## A reporter heard by radio over the battlefield footage: a box with their call, a live level meter and "BY RADIO".
 func _draw_radio(s: Vector2, L: Dictionary, ln: Dictionary) -> void:
@@ -1009,6 +1058,11 @@ func _route_part(ln: Dictionary, i: int) -> float:
 
 ## The briefing room before the first word: where and when, typed out, then the operation's name.
 func _draw_estab(L: Dictionary, s: Vector2, ln: Dictionary) -> void:
+	if look == "cantor":
+		# no room and no caption: only the crystal and the hum, and her words for what comes
+		var ca := smoothstep(0.6, 1.8, lt) * (0.55 + 0.15 * sin(t_all * 2.0))
+		_txt(over, U.f_wide, " ".join(Array(str(ln.get("op", "")).to_lower().split(""))), Vector2(0, s.y * 0.52), s.x, s.y * 0.04, Color(L.acc, ca))
+		return
 	var room: String = str(ln.get("room", "")).to_upper()
 	var n := int(clampf((lt - 0.3) / 1.3, 0.0, 1.0) * room.length())
 	var x := s.x * 0.04; var y := s.y * 0.12
@@ -1023,7 +1077,7 @@ func _draw_goals(L: Dictionary, s: Vector2, ln: Dictionary) -> void:
 	var items: Array = ln.goals
 	var r := Rect2(s.x * 0.04, s.y * 0.16, s.x * 0.44, s.y * (0.2 + 0.085 * items.size()))
 	over.draw_rect(r, Color(L.bar, 0.9 * a)); over.draw_rect(Rect2(r.position, Vector2(s.x * 0.008, r.size.y)), Color(L.acc, a))
-	_txt(over, U.f_wide, "OBJECTIVES", r.position + Vector2(s.x * 0.03, s.y * 0.06), r.size.x, s.y * 0.026, Color(L.acc, a), HORIZONTAL_ALIGNMENT_LEFT)
+	_txt(over, U.f_wide, "THE SONG ASKS" if look == "cantor" else "OBJECTIVES", r.position + Vector2(s.x * 0.03, s.y * 0.06), r.size.x, s.y * 0.026, Color(L.acc, a), HORIZONTAL_ALIGNMENT_LEFT)
 	_txt(over, U.f_title, str(ln.get("op", "")).to_upper(), r.position + Vector2(s.x * 0.03, s.y * 0.125), r.size.x * 0.92, s.y * 0.055, Color(L.ink, a), HORIZONTAL_ALIGNMENT_LEFT)
 	for i in items.size():
 		var ai := clampf((lt - 0.3 - i * 0.35) * 3.0, 0.0, 1.0)

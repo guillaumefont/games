@@ -3995,57 +3995,121 @@
       {
        "kind": "news",
        "label": "Overheard",
-       "meta": "static, a human voice through the crystal",
+       "meta": "static, a human voice through the crystal · edition: VALLEY WIRE · clock: 01:12 · headline: REDROCK, ANSWER",
        "lines": [
         {
          "who": "QUILL",
-         "say": "Redrock, answer. Is anyone left at Redrock?",
+         "say": "Valley Wire, still on the air. This is Marta Quill.",
          "key": "iii_1_n01"
         },
         {
          "who": "QUILL",
+         "say": "There was a light over Redrock. Now there is nothing.",
+         "key": "iii_1_n02",
+         "beat": true
+        },
+        {
+         "who": "QUILL",
+         "say": "Redrock, answer. Is anyone left at Redrock?",
+         "key": "iii_1_n03",
+         "dead": true
+        },
+        {
+         "who": "QUILL",
          "say": "Anyone at all. Please.",
-         "key": "iii_1_n02"
+         "key": "iii_1_n04",
+         "beat": true,
+         "hold": true
         },
         {
          "who": "QUILL",
          "say": "If anyone hears this, answer. I will keep calling.",
-         "key": "iii_1_n03",
+         "key": "iii_1_n05",
          "end": true
         }
        ],
        "notes": [],
-       "src": "static, a human voice through the crystal"
+       "src": "static, a human voice through the crystal",
+       "edition": "VALLEY WIRE",
+       "clock": "01:12",
+       "headline": "REDROCK, ANSWER"
       },
       {
        "kind": "brief",
        "label": "The Cantor",
-       "meta": "map: the crater bowl",
+       "meta": "op: The roof opened · map: the crater bowl",
        "lines": [
         {
          "who": "CANTOR",
-         "say": "We heard the charges again. This time the roof opened.",
+         "say": "Voice that leads. Listen.",
          "key": "iii_1_b01"
         },
         {
          "who": "CANTOR",
-         "say": "Voice that leads. We are few. We are hungry.",
-         "key": "iii_1_b02"
+         "say": "We heard the charges again. This time the roof opened.",
+         "key": "iii_1_b02",
+         "hold": true
+        },
+        {
+         "who": "CANTOR",
+         "say": "The bowl. We wake at the bottom. Few. Hungry.",
+         "key": "iii_1_b03",
+         "beat": true,
+         "show": "land"
         },
         {
          "who": "CANTOR",
          "say": "Feed at the seam. Then make us one. Make a Knot.",
-         "key": "iii_1_b03"
+         "key": "iii_1_b04"
         },
         {
          "who": "CANTOR",
-         "say": "Then up. Ring by ring. To the ones who lit the fire.",
-         "key": "iii_1_b04"
+         "say": "Then up. Ring by ring.",
+         "key": "iii_1_b05",
+         "show": "g1"
+        },
+        {
+         "who": "CANTOR",
+         "say": "Iron people on the ledges. Dazed. Well armed.",
+         "key": "iii_1_b06",
+         "show": "posts"
+        },
+        {
+         "who": "CANTOR",
+         "say": "At the rim, the cold air.",
+         "key": "iii_1_b07",
+         "show": "g2"
+        },
+        {
+         "who": "CANTOR",
+         "say": "And the fire-post. It guided the blast.",
+         "key": "iii_1_b08",
+         "show": "g3"
+        },
+        {
+         "who": "CANTOR",
+         "say": "Silence it.",
+         "key": "iii_1_b09",
+         "beat": true,
+         "hold": true
         }
        ],
        "notes": [],
        "src": "",
+       "op": "The roof opened",
        "map": "the crater bowl"
+      },
+      {
+       "kind": "goals",
+       "label": "Objectives",
+       "meta": "The roof opened",
+       "lines": [],
+       "notes": [
+        "Feed. Become a Knot",
+        "Climb the ledges to the rim",
+        "Silence the fire-post"
+       ],
+       "src": "The roof opened"
       },
       {
        "kind": "act",
@@ -4144,57 +4208,106 @@
       {
        "kind": "news",
        "label": "Overheard",
-       "meta": "Pact orders through static",
+       "meta": "Pact orders through static · edition: PACT COMMAND · clock: 06:40 · headline: SCORCHED FIELDS",
        "lines": [
         {
          "who": "BRANN",
-         "say": "Do not fight them. Starve them.",
+         "say": "All cells, all cells. This is Brann.",
          "key": "iii_2_n01"
         },
         {
          "who": "BRANN",
-         "say": "Strip every field they touch.",
-         "key": "iii_2_n02"
+         "say": "Do not fight them. Starve them.",
+         "key": "iii_2_n02",
+         "beat": true
+        },
+        {
+         "who": "BRANN",
+         "say": "Strip every field they touch. Leave nothing in the ground.",
+         "key": "iii_2_n03"
+        },
+        {
+         "who": "BRANN",
+         "say": "Whatever they plant, burn it.",
+         "key": "iii_2_n04",
+         "beat": true,
+         "hold": true
         },
         {
          "who": "BRANN",
          "say": "Burn what they grow. Brann, out.",
-         "key": "iii_2_n03",
+         "key": "iii_2_n05",
          "end": true
         }
        ],
        "notes": [],
-       "src": "Pact orders through static"
+       "src": "Pact orders through static",
+       "edition": "PACT COMMAND",
+       "clock": "06:40",
+       "headline": "SCORCHED FIELDS"
       },
       {
        "kind": "brief",
        "label": "The Cantor",
-       "meta": "map: the root-shaped hollows",
+       "meta": "op: They eat the song · map: the root-shaped hollows",
        "lines": [
         {
          "who": "CANTOR",
-         "say": "They are eating the song. Plant us further.",
+         "say": "Voice that leads.",
          "key": "iii_2_b01"
         },
         {
          "who": "CANTOR",
-         "say": "A Garden on a field. It buds its own Spires and Burrows.",
-         "key": "iii_2_b02"
+         "say": "They are eating the song. Plant us further.",
+         "key": "iii_2_b02",
+         "hold": true
+        },
+        {
+         "who": "CANTOR",
+         "say": "Hollows. Green. Each one holds a field.",
+         "key": "iii_2_b03",
+         "beat": true,
+         "show": "land"
+        },
+        {
+         "who": "CANTOR",
+         "say": "A Garden on a field buds its own Spires and Burrows.",
+         "key": "iii_2_b04"
         },
         {
          "who": "CANTOR",
          "say": "It sends Seeds. Seeds root new Gardens on new fields.",
-         "key": "iii_2_b03"
+         "key": "iii_2_b05"
         },
         {
          "who": "CANTOR",
-         "say": "A big field holds many of us. A small one, few.",
-         "key": "iii_2_b04"
+         "say": "Their diggers take the song out of the ground.",
+         "key": "iii_2_b06",
+         "show": "posts"
+        },
+        {
+         "who": "CANTOR",
+         "say": "Spread faster than they dig.",
+         "key": "iii_2_b07",
+         "beat": true,
+         "hold": true
         }
        ],
        "notes": [],
        "src": "",
+       "op": "They eat the song",
        "map": "the root-shaped hollows"
+      },
+      {
+       "kind": "goals",
+       "label": "Objectives",
+       "meta": "They eat the song",
+       "lines": [],
+       "notes": [
+        "Gardens in five hollows",
+        "Kill the diggers"
+       ],
+       "src": "They eat the song"
       },
       {
        "kind": "play",
@@ -4254,52 +4367,109 @@
       {
        "kind": "news",
        "label": "Overheard",
-       "meta": "",
+       "meta": "edition: VALLEY WIRE · clock: 15:20 · headline: KETTLEFORD SILENT",
        "lines": [
         {
          "who": "QUILL",
-         "say": "Kettleford is not answering.",
+         "say": "Valley Wire. Marta Quill. The signal is bad today.",
          "key": "iii_3_n01"
         },
         {
          "who": "QUILL",
+         "say": "Kettleford is not answering.",
+         "key": "iii_3_n02",
+         "beat": true
+        },
+        {
+         "who": "QUILL",
          "say": "I had family in Kettleford.",
-         "key": "iii_3_n02"
+         "key": "iii_3_n03",
+         "dead": true
+        },
+        {
+         "who": "QUILL",
+         "say": "The Pact has built a wall across the gorge.",
+         "key": "iii_3_n04",
+         "beat": true,
+         "hold": true
         },
         {
          "who": "QUILL",
          "say": "I will keep the signal on. Someone has to.",
-         "key": "iii_3_n03",
+         "key": "iii_3_n05",
          "end": true
         }
        ],
        "notes": [],
-       "src": ""
+       "src": "",
+       "edition": "VALLEY WIRE",
+       "clock": "15:20",
+       "headline": "KETTLEFORD SILENT"
       },
       {
        "kind": "brief",
        "label": "The Cantor",
-       "meta": "map: the gorge wall",
+       "meta": "op: Under · map: the gorge wall",
        "lines": [
         {
          "who": "CANTOR",
-         "say": "A wall of guns. We do not need to beat it.",
+         "say": "Voice that leads.",
          "key": "iii_3_b01"
         },
         {
          "who": "CANTOR",
-         "say": "We go under. Burrow forward.",
-         "key": "iii_3_b02"
+         "say": "A wall of guns. We do not need to beat it.",
+         "key": "iii_3_b02",
+         "hold": true
         },
         {
          "who": "CANTOR",
-         "say": "Come up inside their town. Put out their fires.",
-         "key": "iii_3_b03"
+         "say": "The gorge. Their wall stands on the ridge.",
+         "key": "iii_3_b03",
+         "beat": true,
+         "show": "land"
+        },
+        {
+         "who": "CANTOR",
+         "say": "Its guns look down. They cannot look below.",
+         "key": "iii_3_b04",
+         "show": "posts"
+        },
+        {
+         "who": "CANTOR",
+         "say": "We go under. Burrow forward. Come up inside.",
+         "key": "iii_3_b05",
+         "show": "g1"
+        },
+        {
+         "who": "CANTOR",
+         "say": "Their fires feed the wall. Put them out.",
+         "key": "iii_3_b06",
+         "show": "g2"
+        },
+        {
+         "who": "CANTOR",
+         "say": "Then the wall is only stone.",
+         "key": "iii_3_b07",
+         "beat": true,
+         "hold": true
         }
        ],
        "notes": [],
        "src": "",
+       "op": "Under",
        "map": "the gorge wall"
+      },
+      {
+       "kind": "goals",
+       "label": "Objectives",
+       "meta": "Under",
+       "lines": [],
+       "notes": [
+        "Burrow inside Kettleford",
+        "Put out the town's fires"
+       ],
+       "src": "Under"
       },
       {
        "kind": "act",
@@ -4397,47 +4567,107 @@
       {
        "kind": "news",
        "label": "Overheard",
-       "meta": "",
+       "meta": "edition: PACT COMMAND · clock: 21:05 · headline: NO MORE TALK",
        "lines": [
         {
          "who": "BRANN",
-         "say": "They learn nothing from us. Burn the pens.",
+         "say": "Quarry guard, this is Brann. Do you read?",
          "key": "iii_4_n01"
         },
         {
          "who": "BRANN",
-         "say": "No more talk. Brann, out.",
+         "say": "They learn nothing from us. Nothing.",
          "key": "iii_4_n02",
+         "beat": true
+        },
+        {
+         "who": "BRANN",
+         "say": "Burn the pens.",
+         "key": "iii_4_n03",
+         "beat": true,
+         "hold": true
+        },
+        {
+         "who": "BRANN",
+         "say": "No more talk. Brann, out.",
+         "key": "iii_4_n04",
          "end": true
         }
        ],
        "notes": [],
-       "src": ""
+       "src": "",
+       "edition": "PACT COMMAND",
+       "clock": "21:05",
+       "headline": "NO MORE TALK"
       },
       {
        "kind": "brief",
        "label": "The Cantor",
-       "meta": "map: quarry terraces",
+       "meta": "op: Chained · map: quarry terraces",
        "lines": [
         {
          "who": "CANTOR",
-         "say": "Some of us are chained. In pens. In the cold.",
+         "say": "Voice that leads.",
          "key": "iii_4_b01"
         },
         {
          "who": "CANTOR",
+         "say": "Some of us are chained. In pens. In the cold.",
+         "key": "iii_4_b02",
+         "hold": true
+        },
+        {
+         "who": "CANTOR",
+         "say": "Terraces. Down and down. The pens are in the pit.",
+         "key": "iii_4_b03",
+         "beat": true,
+         "show": "land"
+        },
+        {
+         "who": "CANTOR",
+         "say": "Guards on the rim. They look in, never up.",
+         "key": "iii_4_b04",
+         "show": "posts"
+        },
+        {
+         "who": "CANTOR",
          "say": "A small band. Us, and a few. Free the pens.",
-         "key": "iii_4_b02"
+         "key": "iii_4_b05"
         },
         {
          "who": "CANTOR",
          "say": "The freed feed on the quarry seam and grow.",
-         "key": "iii_4_b03"
+         "key": "iii_4_b06"
+        },
+        {
+         "who": "CANTOR",
+         "say": "Then the old fire-maker comes. In his iron furnace.",
+         "key": "iii_4_b07",
+         "show": "g1"
+        },
+        {
+         "who": "CANTOR",
+         "say": "Break it.",
+         "key": "iii_4_b08",
+         "beat": true,
+         "hold": true
         }
        ],
        "notes": [],
        "src": "",
+       "op": "Chained",
        "map": "quarry terraces"
+      },
+      {
+       "kind": "goals",
+       "label": "Objectives",
+       "meta": "Chained",
+       "lines": [],
+       "notes": [
+        "Free the pens",
+        "Break Brann's Furnace"
+       ],
+       "src": "Chained"
       },
       {
        "kind": "act",
@@ -4545,52 +4775,113 @@
       {
        "kind": "news",
        "label": "Overheard",
-       "meta": "",
+       "meta": "two voices on one channel · edition: VANGUARD COMMAND · clock: 04:00 · headline: SEALING ORDER",
        "lines": [
         {
          "who": "DACE",
-         "say": "We sealed it once. Seal it again.",
+         "say": "All units. The crater is to be sealed.",
          "key": "iii_5_n01"
+        },
+        {
+         "who": "DACE",
+         "say": "We sealed it once. Seal it again.",
+         "key": "iii_5_n02",
+         "beat": true,
+         "hold": true
         },
         {
          "who": "HARROW",
          "say": "Marshal, they are our miners.",
-         "key": "iii_5_n02"
+         "key": "iii_5_n03"
+        },
+        {
+         "who": "DACE",
+         "say": "That is an order, Captain.",
+         "key": "iii_5_n04",
+         "dead": true
         },
         {
          "who": "HARROW",
-         "say": "I'm going down there. Harrow, out.",
-         "key": "iii_5_n03",
+         "say": "Then I'm going down there myself.",
+         "key": "iii_5_n05",
+         "beat": true
+        },
+        {
+         "who": "HARROW",
+         "say": "Harrow, out.",
+         "key": "iii_5_n06",
          "end": true
         }
        ],
        "notes": [],
-       "src": ""
+       "src": "two voices on one channel",
+       "edition": "VANGUARD COMMAND",
+       "clock": "04:00",
+       "headline": "SEALING ORDER"
       },
       {
        "kind": "brief",
        "label": "The Cantor",
-       "meta": "map: the crater from above",
+       "meta": "op: The old words · map: the crater from above",
        "lines": [
         {
          "who": "CANTOR",
-         "say": "They have found the old words. So have we.",
+         "say": "Voice that leads.",
          "key": "iii_5_b01"
         },
         {
          "who": "CANTOR",
+         "say": "They have found the old words. So have we.",
+         "key": "iii_5_b02",
+         "hold": true
+        },
+        {
+         "who": "CANTOR",
+         "say": "The crater. Our home, and theirs once.",
+         "key": "iii_5_b03",
+         "beat": true,
+         "show": "land"
+        },
+        {
+         "who": "CANTOR",
          "say": "Drills on the rim. They kill the seam from the edges.",
-         "key": "iii_5_b02"
+         "key": "iii_5_b04",
+         "show": "g1"
         },
         {
          "who": "CANTOR",
          "say": "As the field shrinks, we sleep. Break the drills.",
-         "key": "iii_5_b03"
+         "key": "iii_5_b05"
+        },
+        {
+         "who": "CANTOR",
+         "say": "Up outside the rim, the ones who aim the sky.",
+         "key": "iii_5_b06",
+         "show": "g2"
+        },
+        {
+         "who": "CANTOR",
+         "say": "Find them. Silence them.",
+         "key": "iii_5_b07",
+         "beat": true,
+         "hold": true
         }
        ],
        "notes": [],
        "src": "",
+       "op": "The old words",
        "map": "the crater from above"
+      },
+      {
+       "kind": "goals",
+       "label": "Objectives",
+       "meta": "The old words",
+       "lines": [],
+       "notes": [
+        "Break the Deep Drills on the rim",
+        "Silence the ones who aim the sky"
+       ],
+       "src": "The old words"
       },
       {
        "kind": "act",
@@ -4679,52 +4970,108 @@
       {
        "kind": "news",
        "label": "Overheard",
-       "meta": "",
+       "meta": "a call on every channel · edition: VANGUARD COMMAND · clock: 23:30 · headline: THE NAMES",
        "lines": [
         {
          "who": "HARROW",
-         "say": "Adda Voss, third shift. We know. We are sorry.",
+         "say": "This is Ilse Harrow. On every channel I have.",
          "key": "iii_6_n01"
         },
         {
          "who": "HARROW",
+         "say": "Adda Voss, third shift. We know. We are sorry.",
+         "key": "iii_6_n02",
+         "beat": true
+        },
+        {
+         "who": "HARROW",
          "say": "Please answer.",
-         "key": "iii_6_n02"
+         "key": "iii_6_n03",
+         "dead": true
+        },
+        {
+         "who": "HARROW",
+         "say": "We will read your names. All of them.",
+         "key": "iii_6_n04",
+         "beat": true,
+         "hold": true
         },
         {
          "who": "HARROW",
          "say": "We will keep listening. Harrow, out.",
-         "key": "iii_6_n03",
+         "key": "iii_6_n05",
          "end": true
         }
        ],
        "notes": [],
-       "src": ""
+       "src": "a call on every channel",
+       "edition": "VANGUARD COMMAND",
+       "clock": "23:30",
+       "headline": "THE NAMES"
       },
       {
        "kind": "brief",
        "label": "The Cantor",
-       "meta": "map: the sinkholes",
+       "meta": "op: Louder · map: the sinkholes",
        "lines": [
         {
          "who": "CANTOR",
-         "say": "Louder.",
+         "say": "Voice that leads.",
          "key": "iii_6_b01"
         },
         {
          "who": "CANTOR",
-         "say": "The oldest of us sleeps in the deep hole. Sing it awake.",
-         "key": "iii_6_b02"
+         "say": "She calls the old names. Louder.",
+         "key": "iii_6_b02",
+         "hold": true
+        },
+        {
+         "who": "CANTOR",
+         "say": "Black water. Holes in the marsh.",
+         "key": "iii_6_b03",
+         "beat": true,
+         "show": "land"
+        },
+        {
+         "who": "CANTOR",
+         "say": "The oldest of us sleeps in the deep hole.",
+         "key": "iii_6_b04",
+         "show": "g1"
+        },
+        {
+         "who": "CANTOR",
+         "say": "Sing it awake.",
+         "key": "iii_6_b05"
         },
         {
          "who": "CANTOR",
          "say": "Then turn it on the tower that calls our names.",
-         "key": "iii_6_b03"
+         "key": "iii_6_b06",
+         "show": "g2"
+        },
+        {
+         "who": "CANTOR",
+         "say": "Make it quiet.",
+         "key": "iii_6_b07",
+         "beat": true,
+         "hold": true
         }
        ],
        "notes": [],
        "src": "",
+       "op": "Louder",
        "map": "the sinkholes"
+      },
+      {
+       "kind": "goals",
+       "label": "Objectives",
+       "meta": "Louder",
+       "lines": [],
+       "notes": [
+        "Wake the Deepmaw",
+        "Break the tower and the Command Yard"
+       ],
+       "src": "Louder"
       },
       {
        "kind": "act",
@@ -4819,52 +5166,112 @@
       {
        "kind": "news",
        "label": "Overheard",
-       "meta": "two voices at one desk",
+       "meta": "two voices at one desk · edition: MERIDIAN AND THE WIRE · clock: 20:00 · headline: TOGETHER",
        "lines": [
         {
          "who": "QUILL",
-         "say": "I never thought I would share a microphone with him.",
+         "say": "Good evening. I never thought I'd share a microphone with him.",
          "key": "iii_7_n01"
         },
         {
          "who": "ROE",
-         "say": "Nor I. Good evening, all of you.",
+         "say": "Nor I. Good evening, all of you. I'm Halden Roe.",
          "key": "iii_7_n02"
+        },
+        {
+         "who": "QUILL",
+         "say": "And Marta Quill. Meridian and the Wire, on one signal.",
+         "key": "iii_7_n03"
+        },
+        {
+         "who": "ROE",
+         "say": "The Pact and the Vanguard march together tomorrow.",
+         "key": "iii_7_n04",
+         "beat": true,
+         "hold": true
+        },
+        {
+         "who": "ROE",
+         "say": "The Marshal leads them. In the Iron Saint.",
+         "key": "iii_7_n05",
+         "dead": true
         },
         {
          "who": "ROE",
          "say": "Meridian and the Wire, together. Good night, valley.",
-         "key": "iii_7_n03",
+         "key": "iii_7_n06",
          "end": true
         }
        ],
        "notes": [],
-       "src": "two voices at one desk"
+       "src": "two voices at one desk",
+       "edition": "MERIDIAN AND THE WIRE",
+       "clock": "20:00",
+       "headline": "TOGETHER"
       },
       {
        "kind": "brief",
        "label": "The Cantor",
-       "meta": "map: the Glass Flats",
+       "meta": "op: Choose · map: the Glass Flats",
        "lines": [
         {
          "who": "CANTOR",
-         "say": "Two voices. They will learn to be one, as we did.",
+         "say": "Voice that leads.",
          "key": "iii_7_b01"
         },
         {
          "who": "CANTOR",
+         "say": "Two voices. They will learn to be one, as we did.",
+         "key": "iii_7_b02",
+         "hold": true
+        },
+        {
+         "who": "CANTOR",
+         "say": "The flats. Glass, and two tables of stone.",
+         "key": "iii_7_b03",
+         "beat": true,
+         "show": "land"
+        },
+        {
+         "who": "CANTOR",
          "say": "The iron saint comes back. It burns our Gardens.",
-         "key": "iii_7_b02"
+         "key": "iii_7_b04",
+         "show": "g1"
         },
         {
          "who": "CANTOR",
          "say": "We cannot keep them all. Choose.",
-         "key": "iii_7_b03"
+         "key": "iii_7_b05"
+        },
+        {
+         "who": "CANTOR",
+         "say": "Behind it, their yard. Where the iron is born.",
+         "key": "iii_7_b06",
+         "show": "g2"
+        },
+        {
+         "who": "CANTOR",
+         "say": "Break the saint. Then the yard.",
+         "key": "iii_7_b07",
+         "beat": true,
+         "hold": true
         }
        ],
        "notes": [],
        "src": "",
+       "op": "Choose",
        "map": "the Glass Flats"
+      },
+      {
+       "kind": "goals",
+       "label": "Objectives",
+       "meta": "Choose",
+       "lines": [],
+       "notes": [
+        "Break the iron saint",
+        "Break their Command Yard"
+       ],
+       "src": "Choose"
       },
       {
        "kind": "act",
@@ -4964,52 +5371,108 @@
       {
        "kind": "news",
        "label": "Overheard",
-       "meta": "from a deck at sea, later",
+       "meta": "from a deck at sea, later · edition: MERIDIAN · clock: 18:45 · headline: THE LAST FORTRESS",
        "lines": [
         {
          "who": "ROE",
-         "say": "The last fortress holds. The fleet loads tonight.",
+         "say": "This is Halden Roe. Meridian News, from the deck of a ship.",
          "key": "iii_8_n01"
         },
         {
          "who": "ROE",
-         "say": "This is Halden Roe. I will stay on the air to the end.",
+         "say": "The last fortress holds at Sable Mouth.",
          "key": "iii_8_n02",
+         "beat": true
+        },
+        {
+         "who": "ROE",
+         "say": "The fleet loads tonight. Not everyone will fit.",
+         "key": "iii_8_n03",
+         "dead": true
+        },
+        {
+         "who": "ROE",
+         "say": "Whoever is left on the shore, we are sorry.",
+         "key": "iii_8_n04",
+         "beat": true,
+         "hold": true
+        },
+        {
+         "who": "ROE",
+         "say": "This is Halden Roe. I will stay on the air to the end.",
+         "key": "iii_8_n05",
          "end": true
         }
        ],
        "notes": [],
-       "src": "from a deck at sea, later"
+       "src": "from a deck at sea, later",
+       "edition": "MERIDIAN",
+       "clock": "18:45",
+       "headline": "THE LAST FORTRESS"
       },
       {
        "kind": "brief",
        "label": "The Cantor",
-       "meta": "map: the lower valley",
+       "meta": "op: Sing · map: the lower valley",
        "lines": [
         {
          "who": "CANTOR",
-         "say": "The last of them. By the sea.",
+         "say": "Voice that leads.",
          "key": "iii_8_b01"
         },
         {
          "who": "CANTOR",
-         "say": "Spread down the valley. Field by field.",
-         "key": "iii_8_b02"
+         "say": "The last of them. By the sea.",
+         "key": "iii_8_b02",
+         "hold": true
         },
         {
          "who": "CANTOR",
-         "say": "Grow the great ones. Raise three Wells on three fields.",
-         "key": "iii_8_b03"
+         "say": "The valley, all the way down. Field by field.",
+         "key": "iii_8_b03",
+         "beat": true,
+         "show": "land"
+        },
+        {
+         "who": "CANTOR",
+         "say": "Spread down it. Grow the great ones.",
+         "key": "iii_8_b04"
+        },
+        {
+         "who": "CANTOR",
+         "say": "Raise three Wells on three fields.",
+         "key": "iii_8_b05"
+        },
+        {
+         "who": "CANTOR",
+         "say": "The fortress on the headland. Two steps above the sea.",
+         "key": "iii_8_b06",
+         "show": "g1"
         },
         {
          "who": "CANTOR",
          "say": "Then we sing.",
-         "key": "iii_8_b04"
+         "key": "iii_8_b07",
+         "beat": true,
+         "hold": true
         }
        ],
        "notes": [],
        "src": "",
+       "op": "Sing",
        "map": "the lower valley"
+      },
+      {
+       "kind": "goals",
+       "label": "Objectives",
+       "meta": "Sing",
+       "lines": [],
+       "notes": [
+        "Gardens down the valley",
+        "Three Chorus Wells",
+        "Sing on the fortress"
+       ],
+       "src": "Sing"
       },
       {
        "kind": "act",
