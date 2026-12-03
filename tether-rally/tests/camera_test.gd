@@ -80,6 +80,7 @@ func _run() -> void:
 			sv += 150.0
 		if worst < 0.2:
 			fail("%s: a shot puts the lens %.2f m from the ground" % [Defs.TRACKS[ti]["name"], worst])
+	_landscape_outside_the_circuit()
 	view.free()
 	if bad > 0:
 		printerr("camera_test: %d failure(s)" % bad)
@@ -117,3 +118,39 @@ func _finish_line_stutter(view, race) -> void:
 	if view.env.fog_density > 0.0:
 		fail("finish line stutter: fog left on the menu (%.3f)" % view.env.fog_density)
 	view.cine_reset()
+
+# "landscape outside the circuit" (Guillaume, 2026-12-03, a portrait phone in the forest): with the
+# car on the circuit's outer edge the view was centred on it, so half the screen was trees and huts.
+# All the way round every track, on a portrait and a landscape screen: the view never shows more
+# than a narrow strip past the circuit's bounds on a side where it could show circuit instead, and
+# the car stays well inside the screen.
+func _landscape_outside_the_circuit() -> void:
+	for ti in Defs.TRACKS.size():
+		var tr := TrackData.new(Defs.TRACKS[ti], "standard")
+		var b := tr.bounds
+		for half: Vector2 in [Vector2(775, 1800), Vector2(1400, 780)]:
+			var prev := Vector2.INF
+			var sv := 0.0
+			while sv < tr.L:
+				var p: Vector2 = tr.point_at(sv)["pos"]
+				var c := WorldView.frame_on_circuit(p, p, b, half)
+				for ax in 2:
+					if absf(c[ax] - p[ax]) > half[ax] * WorldView.FRAME_SAFE + 0.01:
+						fail("%s: the car is %.0f from the view's centre (half screen %.0f)" % [Defs.TRACKS[ti]["name"], absf(c[ax] - p[ax]), half[ax]])
+						return
+					if b.size[ax] + 2.0 * WorldView.FRAME_EDGE < 2.0 * half[ax]:
+						continue   # the circuit is narrower than the screen on this axis
+					# land past the circuit on each side: no more than what keeping the car on screen needs
+					var need := half[ax] * (1.0 - WorldView.FRAME_SAFE)
+					var past_lo := b.position[ax] - (c[ax] - half[ax])
+					var past_hi := (c[ax] + half[ax]) - b.end[ax]
+					var lim_lo := maxf(WorldView.FRAME_EDGE, need - (p[ax] - b.position[ax])) + 0.01
+					var lim_hi := maxf(WorldView.FRAME_EDGE, need - (b.end[ax] - p[ax])) + 0.01
+					if past_lo > lim_lo or past_hi > lim_hi:
+						fail("%s: %.0f units of land past the circuit on screen (limits %.0f, %.0f)" % [Defs.TRACKS[ti]["name"], maxf(past_lo, past_hi), lim_lo, lim_hi])
+						return
+				if prev != Vector2.INF and c.distance_to(prev) > 40.0:
+					fail("%s: the view jumps %.0f units for a 20 unit move" % [Defs.TRACKS[ti]["name"], c.distance_to(prev)])
+					return
+				prev = c
+				sv += 20.0

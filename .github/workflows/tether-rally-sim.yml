@@ -96,6 +96,8 @@ jobs:
         run: ./godot --headless --path . --script tests/premium_test.gd
       - name: Boost strips and sliding towers
         run: ./godot --headless --path . --script tests/pieces_test.gd
+      - name: Clean look (flat light, smooth road, flat-paned vehicles within budget)
+        run: ./godot --headless --path . --script tests/clean_look_test.gd
       - name: First switch to Low runs behind the loading screen
         run: ./godot --headless --path . --script tests/quality_switch_test.gd
       - name: Engine sounds test

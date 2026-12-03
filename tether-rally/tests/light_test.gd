@@ -57,7 +57,8 @@ func _run() -> void:
 		var now := [env.ambient_light_source, env.reflected_light_source, env.tonemap_mode, env.adjustment_enabled, env.background_mode, env.fog_enabled]
 		if now != start:
 			fail("%s: changing world switched a lighting mode (%s -> %s): shaders would recompile" % [theme, start, now])
-		skies[theme] = env.ambient_light_color
+		# the clean look lights every world with the same neutral light: a world's own colour is its land
+		skies[theme] = env.background_color if WorldView.proto_cc else env.ambient_light_color
 		# open ground far from everything vs the foot of each tower
 		var open := 0
 		var dark := 0
@@ -87,7 +88,7 @@ func _run() -> void:
 		if low > 0.6:
 			fail("%s: no prop shades the ground (darkest %.2f)" % [theme, low])
 	if skies.size() != Themes.ORDER.size() or skies.values().count(skies.values()[0]) == skies.size():
-		fail("each world should have its own sky")
+		fail("each world should have its own sky (clean look: its own land colour)")
 
 	# props: darker at the foot than at the top
 	var kit: Dictionary = view._prop_kit()
