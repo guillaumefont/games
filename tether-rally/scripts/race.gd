@@ -27,6 +27,7 @@ const GRADE_PERFECT := [-1.0, 8.0]   # degrees still to turn when letting go
 const GRADE_GOOD := [-5.0, 16.0]
 const GRADE_LOOK := [260.0, 720.0]  # how far ahead that line is checked (up to the next bend)
 const JUMP_MIN := 360.0     # slower than this at the ramp and you drop into the gap
+const BOOST_K := 1.38       # a boost strip throws the car up to this x its cruise speed
 const OBS_PEN := 1.0        # seconds per post hit (Obstacles), Time trial only
 const TOKEN_PEN := 0.25     # seconds per gem missed over the whole run (Collect), Time trial only
 # In a Race the first car over the line wins: a post costs speed on the road, never seconds
@@ -105,6 +106,8 @@ class Car:
 	var last_got := 0
 	var got_at_lap := 0
 	var s := 0.0  # current distance along the track (for 3D height)
+	var on_boost := -1   # the boost strip under the car (-1: none)
+	var boosts := 0      # boost strips taken this run
 
 	func speed() -> float:
 		return vel.length()
@@ -469,6 +472,24 @@ func step_car(c: Car, dt: float) -> void:
 				blip(220, 0.5, "sine", 0.1, -180)
 				events.append({ "t": "shake", "v": 6.0 })
 			return
+	# boost strips: over one on the ground and the car is thrown up to BOOST_K x cruise
+	# speed along its heading (it keeps any extra speed it already has)
+	var bk := -1
+	if c.air <= 0.0 and track.boosts.size():
+		bk = track.boost_at(s, _lateral(c.pos, c.seg), lvl)
+	if bk >= 0:
+		var want := MAX * c.skill * c.pace * BOOST_K
+		var spb := c.vel.length()
+		if spb < want:
+			var dirb := c.vel / spb if spb > 5.0 else Vector2.from_angle(c.h)
+			c.vel = dirb * want
+		if bk != c.on_boost:
+			c.boosts += 1
+			events.append({ "t": "boost", "car": c, "k": bk, "pos": c.pos, "s": s })
+			if c.human >= 0:
+				blip(520, 0.22, "triangle", 0.06, 700)
+				events.append({ "t": "shake", "v": 2.0 })
+	c.on_boost = bk
 	# gems (Collect variant)
 	for k in track.tokens.size():
 		var g: Dictionary = track.tokens[k]
@@ -531,11 +552,19 @@ func ai_think(c: Car, dt: float = 1.0 / 60.0) -> void:
 			detach(c, true)
 			return
 		# no dodging: Obstacles posts stand off the racing line (tools/gen_obstacles.gd)
-		if past_mid and hx > 0.975:
+		if a.rail != Vector2.ZERO:
+			# a sliding tower moves the circle off the bend: let go when the car points down
+			# the middle of the road ahead, wherever the circle has put it
+			var tgt: Vector2 = track.point_at(track.seg_s0[a.exit] + 380.0)["pos"]
+			if past_mid and c.vel.dot((tgt - c.pos).normalized()) / sp > 0.996:
+				detach(c, true)
+		elif past_mid and hx > 0.975:
 			detach(c, true)
 		return
 	if c.human < 0:
 		_ai_line(c, dt)
+	else:
+		_ai_boost(c, dt)   # a player's car driven by the AI (medal runs, after the finish)
 	if c.cooldown > 0.0 or c.vel.length() < 150.0:
 		return
 	# next anchor whose bend we are entering
@@ -556,7 +585,14 @@ func ai_think(c: Car, dt: float = 1.0 / 60.0) -> void:
 		var sp := c.vel.length()
 		if sp <= 0.0: sp = 1.0
 		var along := (a.pos - c.pos).dot(c.vel) / sp
-		if along <= c.jitter:
+		# a sliding tower: grab when its rope would run down the middle of the road (a little
+		# early or late as it comes), like a player watching it move
+		var take := along <= c.jitter
+		if a.rail != Vector2.ZERO:
+			var off := absf(d - a.r)
+			take = (along <= c.jitter + 160.0 and off < 35.0) or along <= c.jitter - 140.0 \
+				or (along <= c.jitter and off < 80.0)
+		if take:
 			attach(c, idx)
 			c.jitter = (randf() - 0.5) * 900.0 * (1.02 - c.skill) * c.aim
 			if c.blunder > 0.0 and randf() < c.blunder:
@@ -607,6 +643,8 @@ func _ai_line(c: Car, dt: float) -> void:
 			target = clampf(olat, -LANE_LIM, LANE_LIM)
 			strength = c.block
 	if target == INF:
+		if _ai_boost(c, dt):
+			return
 		if c.lane_t <= 0.0:
 			return
 		c.lane_t -= dt
@@ -618,6 +656,30 @@ func _ai_line(c: Car, dt: float) -> void:
 	var lim := 0.05 + 0.07 * minf(1.0, strength)
 	var want := dir.angle() + clampf((target - lat) * 0.003, -lim, lim)
 	_turn_toward(c, want, (0.4 + 0.6 * minf(1.0, strength)) * dt)
+
+# On a link with a boost strip ahead, ease across onto it (gentle, like the racecraft
+# moves). Returns whether it steered.
+func _ai_boost(c: Car, dt: float) -> bool:
+	if track.boosts.is_empty() or c.hook >= 0 or c.wall_t > 0.0 or c.air > 0.0:
+		return false
+	for a in track.anchors:
+		if _ahead(a.entry, c.seg) <= _ahead(a.entry, a.exit):
+			return false  # in a bend
+	var lvl := on_bridge(c.seg)
+	for b in track.boosts:
+		if b["lvl"] != lvl:
+			continue
+		var ahead: float = fposmod(b["s"] - c.s, track.L)
+		var inside: bool = fposmod(c.s - b["s"], track.L) < b["len"] * 0.6
+		if ahead > 700.0 and not inside:
+			continue
+		var lat := _lateral(c.pos, c.seg)
+		var target: float = clampf(b["off"], -LANE_LIM, LANE_LIM)
+		var dir: Vector2 = track.seg_dir[(c.seg + 2) % track.n]
+		var want := dir.angle() + clampf((target - lat) * 0.004, -0.16, 0.16)
+		_turn_toward(c, want, 1.2 * dt)
+		return true
+	return false
 
 # campaign races: rivals well ahead of the player ease off a touch, rivals well behind push
 # a touch harder, so the pack stays in reach without anyone being handed the race
@@ -709,6 +771,8 @@ func update(dt: float) -> void:
 	_catch_up(dt)
 	var hstep := dt / SUBSTEPS
 	for k in SUBSTEPS:
+		if track.sliders.size():
+			track.slide_towers(clock - dt + (k + 1) * hstep)
 		for c in cars:
 			step_car(c, hstep)
 		collide_cars()

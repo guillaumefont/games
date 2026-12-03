@@ -13,6 +13,8 @@ const GOLD := 3   # the medal tier that clears an event (Medals.NAMES[GOLD - 1])
 
 # Twelve events per world, easiest first. Every event is a different track + variant + mode,
 # so each one is its own medal. Rock is the hardest world: the long, twisting tracks.
+# Sand brings in boost strips (Slipstream, Catapult) and rock the sliding towers (Shuttle,
+# Tramline), so the late worlds are not only tracks already driven.
 const CHAPTERS := [
 	{ "name": "First pivots", "theme": "snow", "events": [
 		["Lasso", "standard", "trial"], ["Twin Bend", "standard", "race"], ["Big Top", "standard", "trial"],
@@ -26,14 +28,14 @@ const CHAPTERS := [
 		["Diamond Eight", "reverse", "trial"], ["Trefoil", "obstacles", "trial"], ["Pretzel", "obstacles", "race"]] },
 	{ "name": "Tight knots", "theme": "sand", "events": [
 		["Triskel", "standard", "race"], ["Knot", "standard", "race"], ["Fishhook", "standard", "trial"],
-		["Big Top", "collect", "trial"], ["Three Fingers", "reverse", "race"], ["Knot", "collect", "trial"],
+		["Slipstream", "standard", "race"], ["Three Fingers", "reverse", "race"], ["Knot", "collect", "trial"],
 		["Sidestep", "obstacles", "trial"], ["Squall", "standard", "race"], ["Triskel", "reverse", "trial"],
-		["Diamond Eight", "collect", "trial"], ["Twin Bend", "obstacles", "race"], ["Pretzel", "reverse", "race"]] },
+		["Catapult", "standard", "trial"], ["Twin Bend", "obstacles", "race"], ["Pretzel", "reverse", "race"]] },
 	{ "name": "Master line", "theme": "rock", "events": [
-		["Knucklebone", "standard", "trial"], ["Starfish", "standard", "race"], ["Halo", "reverse", "race"],
-		["Squall", "reverse", "trial"], ["Fishhook", "obstacles", "trial"], ["Knot", "obstacles", "race"],
-		["Knucklebone", "reverse", "race"], ["Squall", "collect", "trial"], ["Fishhook", "reverse", "race"],
-		["Starfish", "reverse", "trial"], ["Starfish", "collect", "trial"], ["Knucklebone", "collect", "trial"]] },
+		["Knucklebone", "standard", "trial"], ["Starfish", "standard", "race"], ["Shuttle", "standard", "trial"],
+		["Squall", "reverse", "trial"], ["Slipstream", "reverse", "trial"], ["Tramline", "standard", "race"],
+		["Knucklebone", "reverse", "race"], ["Tramline", "reverse", "trial"], ["Catapult", "reverse", "race"],
+		["Starfish", "reverse", "trial"], ["Shuttle", "reverse", "race"], ["Knucklebone", "collect", "trial"]] },
 ]
 
 static func count() -> int:

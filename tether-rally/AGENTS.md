@@ -99,6 +99,7 @@ godot --headless --path . --script tests/ghost_bridge_test.gd # ghosts stay on t
 godot --headless --path . --script tests/road_trip_colour_test.gd # Road Trip pages in their world's colour, stop names fit
 godot --headless --path . --script tests/self_update_test.gd  # test APKs update themselves safely
 godot --headless --path . --script tests/premium_test.gd   # premium look: palette, gradient props, triangle budget
+godot --headless --path . --script tests/pieces_test.gd    # boost strips, sliding towers, the late worlds use them
 godot --headless --path . --script tests/release_grade_test.gd # release grade follows the fastest line, wind/widening, word over the car
 godot --headless --path . --script tests/clean_look_test.gd # clean look: flat light, smooth road, flat-paned vehicles in budget
 ```
@@ -320,6 +321,13 @@ Only redo the ones where the change is visible, and put before/after images in t
   under the old rules). The bump drops best times and ghosts only: medals live in their own keys
   (`medal_trial`, `medal_race` in `records.cfg`), so anything a player earned must be saved as its
   own value, never only worked out from a time the bump erases.
+- Track pieces (2026-12): a track def can carry `"boosts"` (straight k, place f, side -1/0/1: a strip
+  that throws the car to `Race.BOOST_K` x cruise speed) and `"sliders"` (turn k, phase: that tower runs
+  on a rail towards the middle of its bend, `TrackData.slide_towers(race clock)`). Both mirror like
+  jumps in Reverse. A slider's tower must not be shared by two curves, `Anchor.base` is its rail's middle
+  (build scenery/AO from `base`, never `pos`), and the AI hooks a slider when the rope would match the
+  road and lets go aiming down the road ahead (`ai_think`), since the fixed exit heading misses there.
+  Used by Slipstream, Catapult (sand) and Shuttle, Tramline (rock); covered by `tests/pieces_test.gd`.
 - Bridges (Guillaume, 2026-11-13): the stretch of deck right above the lane below is a see-through
   window in the world's material (clear ice, timber planks, carved lattice, steel grating), so a car
   under a bridge never vanishes; visual only (`_window_spans`, `_window_mat` in `world_view.gd`).
