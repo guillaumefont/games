@@ -772,6 +772,40 @@ func _road_samples() -> Array:
 		var b := track.point_at(s + 10.0)["pos"] as Vector2
 		var t := (b - a).normalized()
 		out.append({ "s": s, "c": q["pos"], "n": TrackData.perp(t), "h": track.height_at(s), "i": q["i"] })
+	if proto_cc:
+		return _smooth_samples(out)
+	return out
+
+# Clean look: the drawn road follows a smooth curve through the track's points, with more
+# slices the tighter the bend, so its edges and lines are curves, never a chain of straight bits.
+func _smooth_samples(src: Array) -> Array:
+	var cnt := src.size()
+	for k in cnt:
+		var turn := 0.0
+		for o in range(-5, 6):
+			var n0: Vector2 = src[posmod(k + o, cnt)]["n"]
+			var n1: Vector2 = src[posmod(k + o + 1, cnt)]["n"]
+			turn += n0.angle_to(n1)
+		src[k]["bend"] = turn
+	var out: Array = []
+	for k in cnt:
+		var A: Dictionary = src[k]
+		var B: Dictionary = src[(k + 1) % cnt]
+		var p0: Vector2 = src[posmod(k - 1, cnt)]["c"]
+		var p1: Vector2 = A["c"]
+		var p2: Vector2 = B["c"]
+		var p3: Vector2 = src[(k + 2) % cnt]["c"]
+		var sb: float = B["s"] if k + 1 < cnt else track.L
+		var ang := absf((p1 - p0).angle_to(p2 - p1)) + absf((p2 - p1).angle_to(p3 - p2))
+		var sub := clampi(ceili(rad_to_deg(ang) * 0.5 / 1.2), 1, 8)
+		for j in sub:
+			var t := float(j) / sub
+			var t2 := t * t
+			var t3 := t2 * t
+			var c := 0.5 * ((2.0 * p1) + (-p0 + p2) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2 + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3)
+			var d := 0.5 * ((-p0 + p2) + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * 2.0 * t + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * 3.0 * t2)
+			out.append({ "s": lerpf(A["s"], sb, t), "c": c, "n": TrackData.perp(d.normalized()), "h": lerpf(A["h"], B["h"], t),
+				"i": A["i"], "bend": lerpf(A["bend"], B["bend"], t) })
 	return out
 
 func _in_gap(s: float) -> bool:
@@ -795,13 +829,32 @@ func _build_road() -> void:
 	_wins = _window_spans()
 	# clean look: which stretches are bends (they get kerbs), widened so a kerb runs unbroken
 	var bend: Array = []
-	for k in cnt:
+	for k in (0 if proto_cc else cnt):
 		var turn := 0.0
 		for o in range(-5, 6):
 			var n0: Vector2 = smp[posmod(k + o, cnt)]["n"]
 			var n1: Vector2 = smp[posmod(k + o + 1, cnt)]["n"]
 			turn += n0.angle_to(n1)
 		bend.append(turn)   # signed: which way the road turns over about 200 units
+	if proto_cc:
+		for k in cnt:
+			bend.append(smp[k]["bend"])
+	# clean look: the sand's outer edge, per side, relaxed into one flowing curve (a plain offset
+	# of the road kinks and folds on the inside of a tight bend)
+	var sand_edge := { 1.0: [], -1.0: [] }
+	if proto_cc:
+		for side: float in [1.0, -1.0]:
+			var E: Array = []
+			for k in cnt:
+				var outer := clampf(bend[k] * side * 1.6, -0.35, 1.0)
+				var w := HW + KERB_W + RAIL_W + BANK_OUT * (0.75 + 1.5 * maxf(outer, 0.0) + 0.5 * minf(outer, 0.0))
+				E.append((smp[k]["c"] as Vector2) + (smp[k]["n"] as Vector2) * w * side)
+			for pass_i in 60:
+				var F: Array = []
+				for k in cnt:
+					F.append(((E[posmod(k - 1, cnt)] as Vector2) + (E[k] as Vector2) * 2.0 + (E[(k + 1) % cnt] as Vector2)) * 0.25)
+				E = F
+			sand_edge[side] = E
 	var win_st: SurfaceTool = null
 	if not _wins.is_empty():
 		win_st = SurfaceTool.new()
@@ -905,14 +958,17 @@ func _build_road() -> void:
 					var t1 := float(m + 1) / segs
 					var vs: Array = []
 					var ns: Array = []
-					for corner in [[ca, na, ha, t0, oo], [cb, nb, hb, t0, oo_b], [cb, nb, hb, t1, oo_b], [ca, na, ha, t1, oo]]:
+					for corner in [[ca, na, ha, t0, oo, k], [cb, nb, hb, t0, oo_b, (k + 1) % cnt], [cb, nb, hb, t1, oo_b, (k + 1) % cnt], [ca, na, ha, t1, oo, k]]:
 						var t: float = corner[3]
 						var nn: Vector2 = corner[1]
 						var hh: float = bh * 0.5 * (1.0 + cos(PI * t))
 						var base: float = corner[2] * (1.0 - t)   # meets the ground (height 0) at the foot
 						if sand_on:   # the sand lies just above the ground to its very edge: one clean curve
 							hh = maxf(hh, 2.5)
-						vs.append(P.call(corner[0], nn, lerpf(oc, corner[4], t), base + hh))
+						if sand_on:
+							vs.append(w3(((corner[0] as Vector2) + nn * oc).lerp(sand_edge[side][corner[5]], t), base + hh))
+						else:
+							vs.append(P.call(corner[0], nn, lerpf(oc, corner[4], t), base + hh))
 						var slope := bh * PI * 0.5 * sin(PI * t) / wide * BANK_RELIEF
 						ns.append((Vector3(nn.x * side, 0, nn.y * side) * slope + up).normalized())
 					if sand_on:   # the sand's outer edge melts into the ground over the last stretch
