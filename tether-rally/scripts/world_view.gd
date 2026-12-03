@@ -4845,63 +4845,58 @@ func _v3_truck(ch: Node3D, P: Array, k: Dictionary, monster: bool) -> Dictionary
 
 # A car's cabin built the way cars are: flat panes of glass between four painted pillars, under a
 # flat roof panel whose edge alone is eased. `base` and `top` are the x extents at the waist and roof.
-func _cc_cabin(P: Array, base: Vector2, top: Vector2, y0: float, y1: float, wb: float, wt: float, col: Color, stripes: bool, pillar := 3.2) -> void:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+func _cc_cabin(P: Array, base: Vector2, top: Vector2, y0: float, y1: float, wb: float, wt: float, col: Color, stripes: bool, pillar := 3.2, glass_y := -1000.0) -> void:
+	# One painted piece: pillars, roof rails and roof are the same surface, so a pillar runs
+	# straight into the roof with no lip or overhang; only the roof's edge is eased. The flat
+	# panes are set into its faces.
+	var ch := 1.6   # the eased roof edge
+	var f := (y1 - ch - y0) / (y1 - y0)
 	var b := [Vector3(base.x, y0, -wb), Vector3(base.y, y0, -wb), Vector3(base.y, y0, wb), Vector3(base.x, y0, wb)]
-	var t := [Vector3(top.x, y1, -wt), Vector3(top.y, y1, -wt), Vector3(top.y, y1, wt), Vector3(top.x, y1, wt)]
+	var tt := [Vector3(top.x, y1, -wt), Vector3(top.y, y1, -wt), Vector3(top.y, y1, wt), Vector3(top.x, y1, wt)]
+	var t: Array = []   # where the walls end and the eased edge begins
+	var r: Array = []   # the flat of the roof
+	var rc := Vector3((top.x + top.y) * 0.5, y1, 0)
+	for i in 4:
+		t.append((b[i] as Vector3).lerp(tt[i], f))
+		var d: Vector3 = tt[i] - rc
+		r.append(Vector3(tt[i].x - signf(d.x) * ch * 1.3, y1, tt[i].z - signf(d.z) * ch * 1.3))
 	var ctr := Vector3((base.x + base.y) * 0.5, (y0 + y1) * 0.5, 0)
-	var quad := func(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3) -> void:
+	var shell := SurfaceTool.new()
+	shell.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var glass := SurfaceTool.new()
+	glass.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var quad := func(st: SurfaceTool, p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3) -> void:
 		var n := (p1 - p0).cross(p2 - p0)
 		var vs := [p0, p1, p2, p0, p2, p3] if n.dot((p0 + p2) * 0.5 - ctr) < 0.0 else [p0, p2, p1, p0, p3, p2]
 		for v: Vector3 in vs:
 			st.add_vertex(v * U)
 	for i in 4:
-		quad.call(b[i], b[(i + 1) % 4], t[(i + 1) % 4], t[i])
-	quad.call(t[0], t[1], t[2], t[3])
-	st.generate_normals()
-	var mi := MeshInstance3D.new()
-	mi.mesh = st.commit()
-	mi.material_override = flat_mat(CC_GLASS)
-	P.append(mi)
-	# pillars: flat painted strips folded round each corner of the glass, running from the body
-	# right up under the roof panel, so frame, roof and body read as one piece (no rod, no end cap)
-	var ps := SurfaceTool.new()
-	ps.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in 4:
-		var up_dir: Vector3 = (t[i] - b[i]).normalized()
-		var lo: Vector3 = b[i] - up_dir * 2.0
-		var hi: Vector3 = t[i] + up_dir * 0.6
-		var offs: Array = []
-		for nb: int in [(i + 1) % 4, (i + 3) % 4]:
-			var d: Vector3 = (b[nb] - b[i]).normalized() * pillar
-			var n: Vector3 = d.cross(up_dir).normalized()
-			if n.dot(b[i] - ctr) < 0.0:
-				n = -n
-			var o: Vector3 = n * 0.35
-			offs.append(o)
-			var q := [lo + o, hi + o, hi + d + o, lo + d + o]
-			var vs := [q[0], q[1], q[2], q[0], q[2], q[3]] if (q[1] - q[0]).cross(q[2] - q[0]).dot(n) < 0.0 else [q[0], q[2], q[1], q[0], q[3], q[2]]
-			for v: Vector3 in vs:
-				ps.add_vertex(v * U)
-			# close the small step between the strip and the glass
-			var e := [lo + d + o, hi + d + o, hi + d, lo + d]
-			var en: Vector3 = d.normalized()
-			var es := [e[0], e[1], e[2], e[0], e[2], e[3]] if (e[1] - e[0]).cross(e[2] - e[0]).dot(en) < 0.0 else [e[0], e[2], e[1], e[0], e[3], e[2]]
-			for v: Vector3 in es:
-				ps.add_vertex(v * U)
-		# the corner itself, between the two strips
-		var c := [lo + offs[0], hi + offs[0], hi + offs[1], lo + offs[1]]
-		var cn: Vector3 = (offs[0] as Vector3) + (offs[1] as Vector3)
-		var cs := [c[0], c[1], c[2], c[0], c[2], c[3]] if (c[1] - c[0]).cross(c[2] - c[0]).dot(cn) < 0.0 else [c[0], c[2], c[1], c[0], c[3], c[2]]
-		for v: Vector3 in cs:
-			ps.add_vertex(v * U)
-	ps.generate_normals()
-	var pmi := MeshInstance3D.new()
-	pmi.mesh = ps.commit()
-	pmi.material_override = flat_mat(col)
-	P.append(pmi)
-	P.append(_slab(_rrect(top.x - 2.5, top.y + 2.5, wt + 1.6, 3.0), y1 - 0.4, 2.6, 0.9, cc_paint(col, _cc_accent, stripes)))
+		var j := (i + 1) % 4
+		quad.call(shell, b[i] + Vector3(0, -2.0, 0), b[j] + Vector3(0, -2.0, 0), t[j], t[i])
+		quad.call(shell, t[i], t[j], r[j], r[i])
+		var n: Vector3 = ((b[j] - b[i]) as Vector3).cross(t[i] - b[i]).normalized()
+		if n.dot(b[i] - ctr) < 0.0:
+			n = -n
+		var eb: Vector3 = ((b[j] - b[i]) as Vector3).normalized() * pillar
+		var et: Vector3 = ((t[j] - t[i]) as Vector3).normalized() * pillar
+		var o := n * 0.3
+		# on a round body the painted piece runs down into the body while the panes start at the waist
+		var g := clampf((glass_y - y0) / (y1 - ch - y0), 0.0, 0.8)
+		var em := eb.lerp(et, g)
+		quad.call(glass, (b[i] as Vector3).lerp(t[i], g) + em + o, (b[j] as Vector3).lerp(t[j], g) - em + o,
+			(b[j] as Vector3).lerp(t[j], 0.9) - et + o, (b[i] as Vector3).lerp(t[i], 0.9) + et + o)
+	shell.add_vertex(r[0] * U); shell.add_vertex(r[1] * U); shell.add_vertex(r[2] * U)
+	shell.add_vertex(r[0] * U); shell.add_vertex(r[2] * U); shell.add_vertex(r[3] * U)
+	shell.generate_normals()
+	glass.generate_normals()
+	var smi := MeshInstance3D.new()
+	smi.mesh = shell.commit()
+	smi.material_override = cc_paint(col, _cc_accent, stripes)
+	P.append(smi)
+	var gmi := MeshInstance3D.new()
+	gmi.mesh = glass.commit()
+	gmi.material_override = flat_mat(CC_GLASS)
+	P.append(gmi)
 
 # snowmobile: a slim shell that swells into the cowl and falls to a pointed nose
 func _v3_sled(ch: Node3D, P: Array, k: Dictionary) -> Dictionary:
@@ -5009,7 +5004,7 @@ func _v3_van(ch: Node3D, P: Array, k: Dictionary) -> Dictionary:
 	_cc_cabin(P, Vector2(-58.0, 60.0), Vector2(-55.0, 44.0), 42.5, 62.0, 28.5, 26.0, col, _cc_stripes)
 	for cz: float in [-28.0, 28.0]:   # door pillars
 		for dx: float in [-18.0, 20.0]:   # flat strips lying on the glass, their ends inside the body and the roof
-			var sp := pbox(Vector3(3.2, 23.0, 0.9), flat_mat(col), Vector3(dx, 52.0, cz * 0.972))
+			var sp := pbox(Vector3(3.2, 20.0, 0.9), flat_mat(col), Vector3(dx, 51.0, cz * 0.966))
 			sp.rotation.x = -signf(cz) * atan2(2.5, 19.5)
 			P.append(sp)
 	for kz: float in [-13.0, 13.0]:
@@ -5098,7 +5093,7 @@ func _v3_bug(ch: Node3D, P: Array, k: Dictionary) -> Dictionary:
 	P.append(_loft([[-63.0, 16.0, 22.0, 32.0, 2.8], [-57.0, 25.0, 16.0, 40.0, 3.6], [-40.0, 29.0, 14.0, 45.0, 4.0], [-10.0, 30.0, 13.0, 46.0, 4.2],
 		[20.0, 30.0, 13.0, 44.0, 4.2], [44.0, 28.5, 14.0, 38.0, 3.8], [60.0, 24.0, 15.0, 32.0, 3.2], [68.0, 15.0, 18.0, 27.0, 2.6]],
 		cc_paint(col, _cc_accent, _cc_stripes, 19.0), 24))
-	_cc_cabin(P, Vector2(-44.7, 38.6), Vector2(-28.0, 8.0), 36.0, 61.0, 27.3, 19.0, col, _cc_stripes)
+	_cc_cabin(P, Vector2(-44.7, 38.6), Vector2(-28.0, 8.0), 36.0, 61.0, 27.3, 19.0, col, _cc_stripes, 3.2, 43.6)
 	P.append(_loft([[-46.0, 2.0, 66.2, 67.2, 2.2], [-38.0, 8.0, 65.6, 67.8, 2.6], [-10.0, 9.5, 65.6, 67.8, 2.6], [26.0, 8.5, 65.6, 67.8, 2.6],
 		[44.0, 3.0, 66.2, 67.4, 2.2]], flat_mat(Color("#62c3d0")), 12, 3))
 	_cc_lamps(P, 61.0, 30.0, 18.0, -60.0, 32.0, 16.0)
@@ -5141,3 +5136,4 @@ func _v3_expedition(ch: Node3D, P: Array, k: Dictionary) -> Dictionary:
 	_cc_lenses(P, 71.2, 33.0, 20.0, -68.2, 36.0, 22.0)
 	return { "side": [-58, 12, 32, 50, 31.3], "tops": [[28, 56, 61.4, 61.4, 40], [-62, -52, 70.2, 70.2, 44], [2, 14, 70.2, 70.2, 44]],
 		"main": 0, "front": 0 }
+
