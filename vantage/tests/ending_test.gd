@@ -51,7 +51,8 @@ func ending(g: Game) -> void:
 	check(t >= Game.FINALE_T - 0.1, "a %.1f s victory flight after the last fortress (%.1f s)" % [Game.FINALE_T, t])
 	check(g.phase == "results" and g.run.cleared, "then the results")
 	check(g.hud.res_title.text == "CAMPAIGN COMPLETE", "titled CAMPAIGN COMPLETE (%s)" % g.hud.res_title.text)
-	check(g.hud.res_hint.text.contains("credits"), "the hint says a tap rolls the credits")
+	check(g.hud.res_hint.text.contains("credits") and g.hud.res_hint.visible and not g.hud.res_row.visible,
+		"the hint says a tap rolls the credits, no Retry")
 	for i in 60:
 		g.step(DT)
 	tap(g)
@@ -83,8 +84,10 @@ func other_levels(g: Game) -> void:
 	check(g.hud.res_title.text == "WORLD CLEAR", "and says WORLD CLEAR")
 	for i in 60:
 		g.step(DT)
-	tap(g)
-	check(g.phase == "hangar", "a tap goes back to the hangar, no credits")
+	check(g.hud.res_row.visible and not g.hud.res_hint.visible, "it offers Retry and the hangar, not the credits")
+	var back: Button = g.hud.res_home if g.hud.res_home.visible else g.hud.res_up
+	back.pressed.emit()
+	check(g.phase == "hangar", "the hangar button goes back to the hangar, no credits")
 
 
 func from_hangar(g: Game) -> void:
