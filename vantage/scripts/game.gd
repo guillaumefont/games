@@ -654,7 +654,17 @@ func finale() -> bool:
 	return level == Campaign.count() - 1
 
 
-## A tap on the results: after the campaign's last level, the credits; otherwise the hangar.
+## The results' Retry: the same level again from its start, straight from the results (Guillaume,
+## 2026-12-02: being shot down only offered the hangar). Scrap and the run were already banked.
+func retry() -> void:
+	var lv := int(run.get("level", level))
+	to_hangar()   # resets the land and the scroll the way every launch expects them
+	launch(lv)
+
+
+## The results' Enter (or the hangar button): after the campaign's last level, the credits;
+## otherwise the hangar. A tap on the screen only does it at the campaign's end; elsewhere the
+## results have buttons (`Hud.res_row`).
 func after_results() -> void:
 	if run.get("cleared", false) and int(run.get("level", -1)) == Campaign.count() - 1:
 		start_credits()
@@ -846,7 +856,7 @@ func handle(event: InputEvent) -> void:
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		touching = event.pressed
 		last_touch = event.position
-		if event.pressed and phase == "results" and phase_t > 0.8:
+		if event.pressed and phase == "results" and phase_t > 0.8 and not hud.res_row.visible:
 			after_results()
 		elif event.pressed and phase == "credits" and phase_t > Credits.SKIP_AFTER:
 			to_hangar()
@@ -889,6 +899,8 @@ func keys(dt: float) -> void:
 		launch()
 	if phase == "results" and phase_t > 0.8 and (Input.is_key_pressed(KEY_ENTER) or Input.is_key_pressed(KEY_SPACE)):
 		after_results()
+	elif phase == "results" and phase_t > 0.8 and hud.res_row.visible and Input.is_key_pressed(KEY_R):
+		retry()
 
 
 func view_size() -> Vector2:

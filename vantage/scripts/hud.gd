@@ -58,6 +58,12 @@ var go_btn: Button
 var res_title: Label
 var res_body: Label
 var res_hint: Label
+## The results' buttons: Retry flies the same level again; Upgrade (when the scrap buys something)
+## or Hangar goes back to the hangar, whose panel is the upgrades. Hidden on the campaign's end.
+var res_row: HBoxContainer
+var res_retry: Button
+var res_up: Button
+var res_home: Button
 var hurt_t := 0.0
 var scrap_t := 0.0
 var power_t := 0.0
@@ -518,8 +524,8 @@ func build_results() -> void:
 	results.set_anchors_preset(Control.PRESET_CENTER)
 	results.offset_left = -300
 	results.offset_right = 300
-	results.offset_top = -260
-	results.offset_bottom = 260
+	results.offset_top = -320
+	results.offset_bottom = 320
 	results.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(results)
 	var v := VBoxContainer.new()
@@ -532,9 +538,30 @@ func build_results() -> void:
 	res_body = label(30, INK, HORIZONTAL_ALIGNMENT_CENTER, 550)
 	res_body.reparent(v)
 	res_hint = label(24, DIM, HORIZONTAL_ALIGNMENT_CENTER)
-	res_hint.text = "Tap to return to the hangar"
+	res_hint.text = "Tap for the credits"
 	res_hint.reparent(v)
+	res_row = HBoxContainer.new()
+	res_row.add_theme_constant_override("separation", 18)
+	v.add_child(res_row)
+	res_home = button("Hangar", Color(1, 1, 1, 0.75), 32)
+	res_up = button("Upgrade", GOLD, 32)
+	res_retry = button("Retry", CY, 36)
+	for b: Button in [res_home, res_up, res_retry]:
+		b.custom_minimum_size = Vector2(0, 96)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		res_row.add_child(b)
+	res_home.pressed.connect(func() -> void: res_tap(game.to_hangar))
+	res_up.pressed.connect(func() -> void: res_tap(game.to_hangar))
+	res_retry.pressed.connect(func() -> void: res_tap(game.retry))
 	results.visible = false
+
+
+## A results button: ignored until the screen has settled (a finger still down from the fight
+## must not press one), like the old tap anywhere.
+func res_tap(act: Callable) -> void:
+	if game.phase == "results" and game.phase_t > 0.8:
+		game.sound.play("tap")
+		act.call()
 
 
 func show_results() -> void:
@@ -544,7 +571,13 @@ func show_results() -> void:
 	var last: bool = int(r.level) % Campaign.PER_WORLD == Campaign.PER_WORLD - 1
 	var ending: bool = r.cleared and int(r.level) == Campaign.count() - 1
 	res_title.text = "CAMPAIGN COMPLETE" if ending else ("WORLD CLEAR" if last else "LEVEL CLEAR") if r.cleared else "SHOT DOWN"
-	res_hint.text = "Tap for the credits" if ending else "Tap to return to the hangar"
+	res_hint.visible = ending
+	res_row.visible = not ending
+	var can_up := false
+	for key: String in Rules.ORDER:
+		can_up = can_up or Rules.can_buy(game.s, key)
+	res_up.visible = can_up
+	res_home.visible = not can_up
 	res_title.add_theme_color_override("font_color", CY if r.cleared else RED)
 	var lines := ["%s  ·  %s" % [Campaign.code(r.level), Campaign.level_name(r.level)],
 		"Score  %s%s" % [Rules.fmt(r.score), "  (best!)" if r.new_best else ""],
@@ -654,6 +687,7 @@ func sync() -> void:
 	sub_l.modulate.a = a
 	if results.visible:
 		res_hint.modulate.a = 0.5 + 0.5 * sin(game.phase_t * 4.0) if game.phase_t > 0.8 else 0.0
+		res_row.modulate.a = smoothstep(0.6, 0.9, game.phase_t)
 	queue_redraw()
 
 
