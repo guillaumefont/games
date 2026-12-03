@@ -21,11 +21,13 @@ const DEFAULTS := {
 		"high_contrast": false, ## brighter, thicker rings; the perigee ring told apart by its dashes, not its colour
 		"aim_guide": false, ## the fling guide on every hop, not just the first three
 	},
-	"equipped": {"ship": "ship_pebble", "trail": "trail_stardust", "palette": "palette_pastel"}, ## Unlocks ids by kind
+	"equipped": {"ship": "ship_pebble", "trail": "trail_stardust", "palette": "palette_pastel", "sky": "sky_deep"}, ## Unlocks ids by kind
 	"tutorial_done": false, ## the first-run tutorial was finished (or skipped)
 	"voyage": {}, ## sector id -> {stars, score, time}: best of each
 	"rewards": [], ## Medals reward ids already paid out (bonus sparks, reward cosmetics)
 	"boards": {"farthest": [], "score": []}, ## Drift leaderboards (Leaderboards): best runs, best first
+	"daily": {}, ## Daily drift: "YYYY-MM-DD" (UTC) -> the day's scored run (see Daily)
+	"daily_best_streak": 0, ## longest run of days in a row with a Daily played
 }
 
 var path := "user://save.json"
@@ -54,7 +56,7 @@ func load_file() -> void:
 		elif key in data:
 			data[key] = loaded[key]
 	# JSON numbers come back as floats
-	for key in ["best", "runs", "sparks"]:
+	for key in ["best", "runs", "sparks", "daily_best_streak"]:
 		data[key] = int(data[key])
 
 

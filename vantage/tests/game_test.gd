@@ -505,7 +505,26 @@ func death() -> void:
 	p.button_index = MOUSE_BUTTON_LEFT
 	p.pressed = true
 	g.handle(p)
-	check(g.phase == "hangar", "a tap goes back to the hangar")
+	check(g.phase == "results", "a stray tap on the results does nothing: they have buttons")
+	check(g.hud.res_row.visible and g.hud.res_retry.visible, "Retry is offered")
+	check(g.hud.res_home.visible and not g.hud.res_up.visible, "nothing to buy: Hangar, not Upgrade")
+	var lv: int = g.run.level
+	g.hud.res_retry.pressed.emit()
+	check(g.phase == "vert" and g.level == lv and g.hp == Rules.max_hp(g.s) and g.frame_z == 0.0,
+		"Retry flies the same level again from its start")
+	for i in 3:
+		g.inv = 0.0
+		g.hurt()
+	run(g, 4.0, Callable(), false)
+	g.s.scrap = 5000
+	g.hud.show_results()
+	check(g.hud.res_up.visible and not g.hud.res_home.visible, "with scrap to spend it offers Upgrade")
+	g.phase_t = 0.1
+	g.hud.res_up.pressed.emit()
+	check(g.phase == "results", "the buttons wait for the screen to settle")
+	g.phase_t = 1.0
+	g.hud.res_up.pressed.emit()
+	check(g.phase == "hangar", "Upgrade goes to the hangar's upgrades")
 	g.queue_free()
 	await process_frame
 

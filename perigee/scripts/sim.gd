@@ -23,6 +23,17 @@ const PERIGEE_POINTS := 2 ## times the multiplier
 const MAX_MULT := 5
 const LEAP_POINTS: Array[int] = [0, 3, 9, 18] ## by moons skipped (3 or more: 18), times the multiplier
 
+# Combo milestones (Guillaume, 2026-12-02: "reward long combos"). The multiplier tops out at combo 8, so a
+# streak that keeps going earns these instead: each time the combo climbs past a milestone it pays the
+# milestone's points (not multiplied) and a flourish; past the last one, every MILESTONE_EVERY more combo
+# pays MILESTONE_POINTS' last value again. The listed milestones also pay MILESTONE_SPARKS bonus sparks,
+# once per run each (a new best combo in this run), banked with the run's sparks. Kept small so the
+# spark economy stays easy to retune.
+const MILESTONES: Array[int] = [15, 25, 40]
+const MILESTONE_POINTS: Array[int] = [20, 40, 80]
+const MILESTONE_EVERY := 20 ## after the last milestone: 60, 80, 100...
+const MILESTONE_SPARKS := 1
+
 # Rush, Drift's reward for fast runs (Guillaume, 2026-11-21: "find a way to reward fast runs"). Each block
 # of LAP_MOONS moons is a lap on the clock; reaching its last moon within LAP_PAR seconds wins a speed star,
 # RUSH_POINTS plus RUSH_PER_SECOND for every whole second to spare, and a bonus spark. Moons skipped by a
@@ -113,13 +124,20 @@ var next_seed := 0
 ##   moons: int           a Voyage sector: moon number `moons` is the waypoint, catching it clears the run
 ##   k_offset: int        start further along the difficulty curve
 ##   zigzag: [k, ...]     moons k, k+1, k+2 zigzag so k and k+2 line up: a shortcut line to leap along
+##   rush: bool           run Drift's lap clock and speed stars with this recipe (the Daily)
 ## The default is the endless mode of the prototype. The lab and Voyage sectors pass their own.
 var recipe: Dictionary = {}
 
-## Size of the visible play area in world units (the prototype's W and H). Leaving the
-## screen kills, so this is part of the rules: keep it fixed for replays.
-var W := 400.0
-var H := 700.0
+## The play area every device gets, in world units (the prototype's W and H). Leaving it
+## kills and the camera frames it, so it is part of the rules: it never follows the screen.
+## The view scales it to fit and dims whatever a screen shows beyond it (main._draw_frame).
+const PLAY_W := 400.0
+const PLAY_H := 700.0
+
+## Size of the play area in world units. Always PLAY_W x PLAY_H in the game; tests may pass
+## others to Sim.new.
+var W := PLAY_W
+var H := PLAY_H
 
 var state := "start" ## start, play or over
 var steps := 0 ## steps since this run began
@@ -131,10 +149,11 @@ var sparks_got := 0
 var combo := 0 ## perigees, sparks and skipped moons in a row; a shallow catch resets it
 var mult := 1 ## score multiplier: 1 + combo / 2, up to MAX_MULT
 var best_combo := 0
+var milestone_sparks := 0 ## bonus sparks this run's combo milestones paid
 var perigees := 0
 var grazes := 0
 var leaps := 0
-var rush_on := false ## laps and speed stars: Drift only (an empty recipe), set by new_run
+var rush_on := false ## laps and speed stars: Drift (an empty recipe) and Daily (recipe key rush), set by new_run
 var laps := 0 ## laps of LAP_MOONS moons finished in this run
 var lap_start := 0.0 ## run_t when the current lap began
 var rush_stars := 0 ## laps finished within LAP_PAR: the run's speed stars (each also pays a bonus spark)
@@ -158,7 +177,7 @@ var cam_w := 1.0
 var events: Array[Dictionary] = []
 
 
-func _init(seed_in := 0, w := 400.0, h := 700.0) -> void:
+func _init(seed_in := 0, w := PLAY_W, h := PLAY_H) -> void:
 	W = w
 	H = h
 	new_run(seed_in)
@@ -334,10 +353,11 @@ func new_run(seed_in: int) -> void:
 	combo = 0
 	mult = 1
 	best_combo = 0
+	milestone_sparks = 0
 	perigees = 0
 	grazes = 0
 	leaps = 0
-	rush_on = recipe.is_empty()
+	rush_on = recipe.is_empty() or bool(recipe.get("rush", false))
 	laps = 0
 	lap_start = 0.0
 	rush_stars = 0
@@ -522,9 +542,45 @@ func lap_time() -> float:
 
 
 func _add_combo(n: int) -> void:
+	var before := combo
+	var best_before := best_combo
 	combo += n
 	best_combo = maxi(best_combo, combo)
 	_set_mult()
+	# a leap adds several steps at once, so it can pass more than one milestone
+	for m in milestones_between(before, combo):
+		var e := {"type": "milestone", "x": player.x, "y": player.y, "combo": m, "points": milestone_points(m), "sparks": 0}
+		if m > best_before and MILESTONES.has(m):
+			e.sparks = MILESTONE_SPARKS
+			milestone_sparks += MILESTONE_SPARKS
+		score += e.points
+		events.append(e)
+
+
+## The combo milestones above `from` and up to `to`, lowest first.
+static func milestones_between(from: int, to: int) -> Array[int]:
+	var out: Array[int] = []
+	for m in MILESTONES:
+		if m > from and m <= to:
+			out.append(m)
+	var last: int = MILESTONES[-1]
+	var m := last + MILESTONE_EVERY * maxi(1, (from - last) / MILESTONE_EVERY + 1)
+	while m <= to:
+		if m > from:
+			out.append(m)
+		m += MILESTONE_EVERY
+	return out
+
+
+## Points a combo milestone pays.
+static func milestone_points(m: int) -> int:
+	var i := MILESTONES.find(m)
+	return MILESTONE_POINTS[i] if i >= 0 else MILESTONE_POINTS[-1]
+
+
+## The next milestone a combo is heading for.
+static func next_milestone(c: int) -> int:
+	return milestones_between(c, c + MILESTONES[-1] + MILESTONE_EVERY)[0]
 
 
 func _set_mult() -> void:

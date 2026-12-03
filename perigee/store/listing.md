@@ -48,7 +48,7 @@ How far can you get before the dark gets you?
 - **Content rating (IARC questionnaire):** category "Game". No violence, fear, sex, language, drugs, gambling,
   user interaction, in-app purchases or ads. Expected rating: Everyone / PEGI 3.
 - **Government app / financial features / health:** No.
-- **Data safety:** the app collects and shares no data. Answer "No" to "Does your app collect or share any of
+- **Data safety:** the app collects and shares no data (the playtest diary stays on the device; a player can copy it from Settings and send it themselves, which Play does not count as collection). Answer "No" to "Does your app collect or share any of
   the required user data types?". (Revisit this when purchases are added.)
 
 ## In-app products
