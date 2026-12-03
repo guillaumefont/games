@@ -283,11 +283,11 @@ func _apply_light() -> void:
 	if proto_cc:
 		# flat light: a high sun for short crisp shadows, an even near-white ambient, no
 		# tone curve, bloom or extra contrast, so every surface shows its own flat colour
-		light.light_energy = 0.55
+		light.light_energy = 0.55 * cc_gain()
 		light.rotation = Vector3(deg_to_rad(-62.0), deg_to_rad(SUN_YAW), 0)
 		light.shadow_opacity = 0.5
 		light.shadow_blur = 0.0
-		env.ambient_light_energy = 0.58
+		env.ambient_light_energy = 0.58 * cc_gain()
 		env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 		env.adjustment_contrast = 1.0
 		env.adjustment_saturation = 1.0
@@ -2352,7 +2352,9 @@ static func paint(c: Color, rough := 0.32) -> StandardMaterial3D:
 static var proto_round := OS.get_environment("PROTO_ROUND") != ""
 static var car_building := false
 static var proto_shape := OS.get_environment("PROTO_SHAPE") != ""
-static var proto_cc := OS.get_environment("PROTO_CC") != ""
+# The clean look (flat colour, crisp lines, smooth car bodies) is the game's look. CLASSIC_LOOK=1 in the
+# environment brings the previous one back for comparison shots.
+static var proto_cc := OS.get_environment("CLASSIC_LOOK") == ""
 
 static func pbox(size: Vector3, m: Material, pos: Vector3) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
@@ -4728,6 +4730,7 @@ uniform float on = 1.0;
 uniform float u = 0.01;
 uniform float sill = -10.0;
 uniform float toon = 0.0;   // toon variant: one hard step between the sunlit and the shaded side
+uniform float gain = 1.0;
 varying vec3 lp;
 void vertex() { lp = VERTEX; }
 void fragment() {
@@ -4741,7 +4744,7 @@ void fragment() {
 		tone = mix(0.8, 1.0, smoothstep(sill - 0.004, sill + 0.004, lp.y));
 	}
 	ALBEDO = c * tone * (toon > 0.0 ? 0.9 : 0.5);
-	EMISSION = c * tone * (toon > 0.0 ? 0.2 : 0.46);
+	EMISSION = c * tone * (toon > 0.0 ? 0.2 : 0.46) * gain;
 	ROUGHNESS = 1.0;
 	METALLIC = 0.0;
 	SPECULAR = 0.0;
@@ -4760,11 +4763,23 @@ void light() {
 	m.set_shader_parameter("on", 1.0 if on else 0.0)
 	m.set_shader_parameter("u", U)
 	m.set_shader_parameter("sill", sill * U)
+	m.set_shader_parameter("gain", cc_glow(0))
 	if OS.get_environment("PROTO_TOON") != "":
 		m.set_shader_parameter("toon", 1.0)
 		if on or sill > -999.0:   # car paint: a thin outline in a deeper shade of the body
 			m.next_pass = cc_outline(col.darkened(0.38))
 	return m
+
+# The browser's Compatibility renderer shows the same sun and ambient light about 2.3 times brighter
+# than the phones' Mobile one under the clean look's plain tone curve: the lights are scaled back.
+static func cc_gain() -> float:
+	return 0.44 if RenderingServer.get_current_rendering_method() == "gl_compatibility" else 1.0
+
+static func cc_glow(kind: int) -> float:
+	if RenderingServer.get_current_rendering_method() != "gl_compatibility":
+		return 1.0
+	var e := OS.get_environment("CC_EG")
+	return float(e.split(",")[kind]) if e != "" else [1.6, 1.7][kind]
 
 static var _cc_out: Shader
 static func cc_outline(c: Color) -> ShaderMaterial:
@@ -4805,36 +4820,55 @@ func _v3_truck(ch: Node3D, P: Array, k: Dictionary, monster: bool) -> Dictionary
 	var stripes := _cc_stripes
 	var y := 30.0 if monster else 0.0
 	var col := _cc_col(k)
-	var body_m := cc_paint(col, Color("#f6f3ec"), stripes, y + 15.0)
-	var roof_m := cc_paint(col, Color("#f6f3ec"), stripes)
+	var body_m := cc_paint(col, _cc_accent, stripes, y + 15.0)
 	if monster:
 		_cc_wheels(ch, [-42.0, 46.0], 40.0, 26.0, 22.0)
-		P.append(_loft([[-50.0, 14.0, 24.0, 40.0, 4.0], [0.0, 16.0, 22.0, 42.0, 4.0], [54.0, 14.0, 24.0, 40.0, 4.0]], flat_mat(Color("#4a5362")), 12, 2))
+		P.append(_loft([[-50.0, 14.0, 24.0, 40.0, 4.0], [0.0, 16.0, 22.0, 42.0, 4.0], [54.0, 14.0, 24.0, 40.0, 4.0]], flat_mat(CC_DARK), 12, 2))
 	else:
 		_cc_wheels(ch, [-38.0, 40.0], 34.0, 16.0, 13.0)
+	# the body: flat bonnet and deck with square shoulders, only the nose and tail corners rounded off
 	P.append(_loft([
-		[-68.0, 28.0, y + 15.0, y + 31.0, 3.4], [-64.0, 35.0, y + 11.0, y + 35.5, 4.4], [-52.0, 38.0, y + 9.0, y + 37.0, 5.0],
-		[-38.0, 39.0, y + 9.0, y + 37.5, 5.0], [-20.0, 36.0, y + 9.0, y + 38.0, 5.0], [0.0, 34.5, y + 9.0, y + 38.0, 5.0],
-		[22.0, 36.0, y + 9.0, y + 37.5, 5.0], [40.0, 39.0, y + 9.0, y + 36.0, 5.0], [56.0, 38.0, y + 9.5, y + 33.5, 4.6],
-		[66.0, 35.0, y + 11.0, y + 30.0, 4.0], [71.0, 28.0, y + 14.0, y + 26.0, 3.2]], body_m, 24))
-	P.append(_loft([
-		[-20.0, 22.0, y + 30.0, y + 40.0, 3.0], [-16.0, 27.0, y + 24.0, y + 50.0, 3.6], [-6.0, 28.5, y + 20.0, y + 55.5, 4.0],
-		[8.0, 28.5, y + 20.0, y + 55.5, 4.0], [20.0, 27.5, y + 24.0, y + 50.0, 3.6], [29.0, 25.0, y + 30.0, y + 42.0, 3.0],
-		[33.0, 21.0, y + 34.0, y + 38.0, 2.6]], flat_mat(Color("#46546e")), 20, 3))
-	P.append(_loft([
-		[-13.0, 17.0, y + 54.0, y + 56.0, 3.0], [-9.0, 22.5, y + 52.0, y + 58.0, 4.0], [10.0, 22.5, y + 52.0, y + 58.0, 4.0],
-		[15.0, 17.0, y + 54.0, y + 56.0, 3.0]], roof_m, 16, 3))
-	P.append(_slab(_rrect(-60, -24, 26, 7), y + 37.2, 1.0, 0.4, flat_mat(Color("#5a4a40") if not monster else col.darkened(0.25))))
+		[-69.0, 30.0, y + 14.0, y + 33.0, 4.0], [-66.0, 35.5, y + 11.0, y + 36.0, 6.0], [-56.0, 37.0, y + 9.0, y + 37.0, 8.0],
+		[-20.0, 36.0, y + 9.0, y + 37.0, 8.0], [20.0, 36.0, y + 9.0, y + 37.0, 8.0], [44.0, 37.0, y + 9.0, y + 36.0, 8.0],
+		[60.0, 36.0, y + 9.5, y + 34.5, 7.0], [68.0, 33.0, y + 11.0, y + 32.0, 5.0], [72.0, 27.0, y + 14.0, y + 28.0, 3.6]], body_m, 28))
+	_cc_cabin(P, Vector2(-18.0, 32.0), Vector2(-14.0, 15.0), y + 36.5, y + 55.0, 30.0, 25.5, col, stripes)
+	P.append(_slab(_rrect(-62, -24, 28, 4), y + 36.6, 1.0, 0.3, flat_mat(Color("#5a4a40") if not monster else col.darkened(0.25))))
 	if not monster:
-		for lz: float in [-13.0, 0.0, 13.0]:
-			P.append(_loft([[-58.0, 4.0, 38.0, 46.0, 2.0], [-56.0, 6.0, 37.0, 49.0, 2.0], [-28.0, 6.0, 37.0, 49.0, 2.0], [-26.0, 4.0, 38.0, 46.0, 2.0]], flat_mat(Color("#9a6f4a")), 10, 1))
-			(P[P.size() - 1] as Node3D).position.z = lz * U
+		for lz: float in [-15.0, 0.0, 15.0]:
+			_cc_put(P, _loft([[-59.0, 5.5, 37.5, 49.0, 2.0], [-58.0, 6.5, 37.0, 50.0, 2.0], [-27.0, 6.5, 37.0, 50.0, 2.0], [-26.0, 5.5, 37.5, 49.0, 2.0]], flat_mat(Color("#9a6f4a")), 10, 1), lz)
 	for s: float in [-1.0, 1.0]:
-		P.append(_pebble(Vector3(0.09, 0.04, 0.11), flat_mat(Color("#fff6d8")), Vector3(62.0, y + 31.6, 25.0 * s)))
-		P.append(_pebble(Vector3(0.05, 0.06, 0.11), flat_mat(Color("#f0624f")), Vector3(-67.0, y + 27.0, 22.0 * s)))
-	P.append(_pebble(Vector3(0.05, 0.05, 0.3), flat_mat(Color("#39424f")), Vector3(70.0, y + 19.0, 0)))
-	return { "side": [-58, 64, y + 16, y + 33, 38.6], "tops": [[36, 62, y + 37.2, y + 33.4, 40], [-8, 9, y + 58.2, y + 58.2, 36]],
+		P.append(pbox(Vector3(2.0, 5.0, 11.0), flat_mat(Color("#fff6d8")), Vector3(70.6, y + 27.0, 22.0 * s)))
+		P.append(pbox(Vector3(2.0, 6.0, 8.0), flat_mat(Color("#f0624f")), Vector3(-68.6, y + 27.0, 24.0 * s)))
+	P.append(pbox(Vector3(2.0, 5.0, 26.0), flat_mat(CC_DARK), Vector3(71.4, y + 20.0, 0)))
+	return { "side": [-58, 64, y + 16, y + 33, 37.2], "tops": [[36, 62, y + 36.4, y + 34.6, 40], [-12, 13, y + 57.6, y + 57.6, 36]],
 		"main": 0, "front": 0 }
+
+# A car's cabin built the way cars are: flat panes of glass between four painted pillars, under a
+# flat roof panel whose edge alone is eased. `base` and `top` are the x extents at the waist and roof.
+func _cc_cabin(P: Array, base: Vector2, top: Vector2, y0: float, y1: float, wb: float, wt: float, col: Color, stripes: bool, pillar := 3.2) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var b := [Vector3(base.x, y0, -wb), Vector3(base.y, y0, -wb), Vector3(base.y, y0, wb), Vector3(base.x, y0, wb)]
+	var t := [Vector3(top.x, y1, -wt), Vector3(top.y, y1, -wt), Vector3(top.y, y1, wt), Vector3(top.x, y1, wt)]
+	var ctr := Vector3((base.x + base.y) * 0.5, (y0 + y1) * 0.5, 0)
+	var quad := func(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3) -> void:
+		var n := (p1 - p0).cross(p2 - p0)
+		var vs := [p0, p1, p2, p0, p2, p3] if n.dot((p0 + p2) * 0.5 - ctr) < 0.0 else [p0, p2, p1, p0, p3, p2]
+		for v: Vector3 in vs:
+			st.add_vertex(v * U)
+	for i in 4:
+		quad.call(b[i], b[(i + 1) % 4], t[(i + 1) % 4], t[i])
+	quad.call(t[0], t[1], t[2], t[3])
+	st.generate_normals()
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = flat_mat(CC_GLASS)
+	P.append(mi)
+	var pm := flat_mat(col)
+	for i in 4:
+		var out := Vector3(0.0, 0.0, signf(b[i].z) * 0.6)
+		_bar(P, b[i] + out + Vector3(0, -1.0, 0), t[i] + out, pillar, pm)
+	P.append(_slab(_rrect(top.x - 2.5, top.y + 2.5, wt + 1.6, 3.0), y1 - 0.4, 2.6, 0.9, cc_paint(col, _cc_accent, stripes)))
 
 # snowmobile: a slim shell that swells into the cowl and falls to a pointed nose
 func _v3_sled(ch: Node3D, P: Array, k: Dictionary) -> Dictionary:
@@ -4880,8 +4914,7 @@ func _v3_buggy(ch: Node3D, P: Array, k: Dictionary) -> Dictionary:
 	for px: float in [-26.0, 16.0]:
 		for pz: float in [-17.0, 17.0]:
 			_bar(P, Vector3(px, 36, pz * 1.1), Vector3(px + (4.0 if px < 0.0 else -8.0), 59, pz), 2.6, dark)
-	P.append(_loft([[-27.0, 14.0, 59.0, 61.0, 3.0], [-22.0, 20.0, 57.5, 62.5, 4.0], [6.0, 20.0, 57.5, 62.5, 4.0], [12.0, 14.0, 59.0, 61.0, 3.0]],
-		cc_paint(col, Color("#f6f3ec"), stripes), 16, 3))
+	P.append(_slab(_rrect(-27.0, 12.0, 20.0, 3.0), 58.6, 2.6, 0.9, cc_paint(col, _cc_accent, stripes)))
 	P.append(_loft([[-54.0, 10.0, 38.0, 42.0, 3.0], [-50.0, 14.0, 37.0, 47.0, 4.0], [-34.0, 14.0, 37.0, 47.0, 4.0], [-30.0, 10.0, 38.0, 42.0, 3.0]], dark, 12, 2))   # engine cover
 	for s: float in [-1.0, 1.0]:
 		P.append(_pebble(Vector3(0.07, 0.035, 0.07), flat_mat(Color("#fff6d8")), Vector3(60.0, 26.4, 9.0 * s)))
@@ -4923,141 +4956,148 @@ func _cc_pods(ch: Node3D) -> void:
 func _v3_snowcat(ch: Node3D, P: Array, k: Dictionary) -> Dictionary:
 	var col := _cc_col(k)
 	_cc_pods(ch)
-	P.append(_loft([[-62.0, 24.0, 18.0, 30.0, 3.4], [-56.0, 30.0, 14.0, 34.0, 4.6], [0.0, 31.0, 13.0, 35.0, 5.0],
-		[56.0, 30.0, 13.0, 34.0, 4.6], [68.0, 26.0, 15.0, 31.0, 3.6], [72.0, 20.0, 18.0, 28.0, 3.0]], cc_paint(col, _cc_accent, _cc_stripes, 19.0), 24))
-	P.append(_loft([[-46.0, 20.0, 34.0, 44.0, 3.0], [-42.0, 26.5, 30.0, 58.0, 4.0], [-30.0, 27.5, 28.0, 63.0, 4.4], [30.0, 27.5, 28.0, 63.0, 4.4],
-		[42.0, 26.0, 30.0, 56.0, 3.8], [50.0, 22.0, 32.0, 44.0, 3.0]], flat_mat(CC_GLASS), 20, 3))
-	P.append(_loft([[-40.0, 20.0, 62.0, 64.0, 3.0], [-34.0, 26.0, 60.0, 66.5, 4.2], [28.0, 26.0, 60.0, 66.5, 4.2], [34.0, 20.0, 62.0, 64.0, 3.0]],
-		cc_paint(col, _cc_accent, _cc_stripes), 16, 3))
-	P.append(_pebble(Vector3(0.09, 0.08, 0.09), flat_mat(Color("#ffa94a")), Vector3(-26.0, 68.0, 0)))
-	_cc_lamps(P, 68.5, 27.0, 18.0, -61.0, 27.0, 17.0)
-	return { "side": [-56, 64, 20, 31, 31.2], "tops": [[-58, -46, 34.6, 34.6, 50], [50, 66, 34.2, 32.0, 46], [-34, 28, 66.6, 66.6, 44]],
+	P.append(_loft([[-63.0, 26.0, 18.0, 31.0, 3.6], [-59.0, 30.5, 15.0, 34.0, 6.0], [-48.0, 31.0, 14.0, 35.0, 8.0], [0.0, 31.0, 14.0, 35.0, 8.0],
+		[52.0, 31.0, 14.0, 35.0, 8.0], [66.0, 29.0, 15.0, 32.0, 6.0], [72.0, 23.0, 18.0, 28.0, 3.6]], cc_paint(col, _cc_accent, _cc_stripes, 19.0), 28))
+	_cc_cabin(P, Vector2(-30.0, 46.0), Vector2(-27.0, 34.0), 34.5, 63.0, 27.0, 24.0, col, _cc_stripes)
+	P.append(pbox(Vector3(7, 5, 7), flat_mat(Color("#ffa94a")), Vector3(-18.0, 68.0, 0)))   # beacon
+	P.append(_slab(_rrect(-58, -34, 24, 3), 34.6, 1.0, 0.3, flat_mat(col.darkened(0.22))))   # rear deck
+	for s: float in [-1.0, 1.0]:
+		P.append(pbox(Vector3(2.0, 5.0, 10.0), flat_mat(Color("#fff6d8")), Vector3(70.2, 27.0, 19.0 * s)))
+		P.append(pbox(Vector3(2.0, 5.0, 8.0), flat_mat(Color("#f0624f")), Vector3(-62.4, 27.0, 20.0 * s)))
+	return { "side": [-56, 64, 20, 31, 31.2], "tops": [[-58, -34, 35.8, 35.8, 44], [48, 64, 35.2, 33.6, 46], [-25, 32, 65.4, 65.4, 44]],
 		"main": 2, "front": 1 }
 
-# arctic van: one tall rounded shell on crawler tracks, skis on the roof
+# arctic van: a long flat-sided box on crawler tracks, glass all round under a flat roof, skis on top
 func _v3_van(ch: Node3D, P: Array, k: Dictionary) -> Dictionary:
 	var col := _cc_col(k)
 	_cc_pods(ch)
-	P.append(_loft([[-64.0, 24.0, 20.0, 46.0, 3.4], [-58.0, 30.0, 15.0, 52.0, 4.8], [-20.0, 31.0, 14.0, 52.0, 5.0], [30.0, 31.0, 14.0, 52.0, 5.0],
-		[52.0, 30.0, 14.0, 48.0, 4.8], [64.0, 28.0, 15.0, 38.0, 4.0], [70.0, 22.0, 18.0, 30.0, 3.2]], cc_paint(col, _cc_accent, false, 22.0), 24))
-	P.append(_loft([[-56.0, 22.0, 46.0, 54.0, 3.0], [-52.0, 28.0, 42.0, 60.0, 4.2], [20.0, 28.5, 42.0, 60.0, 4.2], [44.0, 27.5, 40.0, 58.0, 4.0],
-		[56.0, 25.0, 40.0, 50.0, 3.4], [61.0, 20.0, 42.0, 46.0, 3.0]], flat_mat(CC_GLASS), 20, 3))
-	P.append(_loft([[-52.0, 20.0, 58.0, 61.0, 3.0], [-46.0, 26.5, 56.0, 64.0, 4.4], [30.0, 26.5, 56.0, 64.0, 4.4], [38.0, 20.0, 58.0, 61.0, 3.0]],
-		cc_paint(col, _cc_accent, _cc_stripes), 16, 3))
+	P.append(_loft([[-65.0, 26.0, 19.0, 38.0, 3.6], [-61.0, 30.5, 15.0, 42.0, 6.0], [-50.0, 31.0, 14.0, 43.0, 8.0], [0.0, 31.0, 14.0, 43.0, 8.0],
+		[50.0, 31.0, 14.0, 43.0, 8.0], [64.0, 29.5, 15.0, 40.0, 6.0], [71.0, 24.0, 18.0, 34.0, 3.6]], cc_paint(col, _cc_accent, false, 22.0), 28))
+	_cc_cabin(P, Vector2(-58.0, 60.0), Vector2(-55.0, 44.0), 42.5, 62.0, 28.5, 26.0, col, _cc_stripes)
+	for cz: float in [-28.0, 28.0]:   # door pillars
+		_bar(P, Vector3(-18.0, 42.0, cz), Vector3(-17.0, 62.0, cz * 0.92), 3.2, flat_mat(col))
+		_bar(P, Vector3(20.0, 42.0, cz), Vector3(19.0, 62.0, cz * 0.92), 3.2, flat_mat(col))
 	for kz: float in [-13.0, 13.0]:
-		_cc_put(P, _loft([[-48.0, 1.5, 64.5, 66.0, 2.5], [-44.0, 3.0, 64.0, 66.5, 3.0], [26.0, 3.0, 64.0, 66.5, 3.0], [34.0, 2.0, 65.5, 68.0, 2.5]], flat_mat(Color("#f0624f")), 8, 2), kz)
-	_cc_lamps(P, 66.0, 30.0, 19.0, -63.0, 36.0, 18.0)
-	return { "side": [-54, 50, 24, 40, 31.2], "tops": [[-44, 28, 64.2, 64.2, 20]], "main": 0, "front": 0 }
+		P.append(pbox(Vector3(78, 1.6, 5), flat_mat(Color("#f0624f")), Vector3(-8.0, 65.6, kz)))
+	for s: float in [-1.0, 1.0]:
+		P.append(pbox(Vector3(2.0, 5.0, 10.0), flat_mat(Color("#fff6d8")), Vector3(69.2, 30.0, 19.0 * s)))
+		P.append(pbox(Vector3(2.0, 6.0, 7.0), flat_mat(Color("#f0624f")), Vector3(-64.4, 32.0, 20.0 * s)))
+	return { "side": [-54, 58, 22, 40, 31.2], "tops": [[-50, 40, 64.4, 64.4, 20]], "main": 0, "front": 0 }
 
-# open 4x4: a square-shouldered tub, an upright screen, a roll hoop and a spare on the tail
+# flat lamp lenses set on the nose and tail
+func _cc_lenses(P: Array, fx: float, fy: float, fz: float, rx: float, ry: float, rz: float) -> void:
+	for s: float in [-1.0, 1.0]:
+		P.append(pbox(Vector3(2.0, 5.0, 10.0), flat_mat(Color("#fff6d8")), Vector3(fx, fy, fz * s)))
+		P.append(pbox(Vector3(2.0, 6.0, 7.0), flat_mat(Color("#f0624f")), Vector3(rx, ry, rz * s)))
+
+# open 4x4: a square-shouldered tub, a flat upright screen in its frame, a roll hoop and a spare on the tail
 func _v3_jeep(ch: Node3D, P: Array, k: Dictionary) -> Dictionary:
 	var col := _cc_col(k)
 	var dark := flat_mat(CC_DARK)
+	var pm := flat_mat(col)
 	_cc_wheels(ch, [-38.0, 40.0], 36.0, 18.0, 16.0)
-	P.append(_loft([[-62.0, 22.0, 20.0, 34.0, 3.6], [-56.0, 28.0, 15.0, 39.0, 4.8], [-20.0, 29.0, 14.0, 40.0, 5.0], [20.0, 29.0, 14.0, 40.0, 5.0],
-		[50.0, 28.0, 14.0, 39.0, 4.8], [64.0, 26.0, 15.0, 36.0, 4.2], [70.0, 20.0, 18.0, 31.0, 3.2]], cc_paint(col, _cc_accent, _cc_stripes, 20.0), 24))
-	P.append(_slab(_rrect(-34, 14, 21, 7), 38.6, 1.6, 0.5, dark))   # cockpit well
-	for sz: float in [-10.0, 10.0]:
-		_cc_put(P, _loft([[-20.0, 5.0, 40.0, 44.0, 3.0], [-17.0, 7.0, 38.0, 52.0, 3.4], [-12.0, 7.0, 38.0, 51.0, 3.4], [-9.0, 5.0, 40.0, 44.0, 3.0]], flat_mat(Color("#5d6878")), 10, 2), sz)
-	P.append(_loft([[16.0, 20.0, 40.0, 50.0, 3.0], [18.0, 24.5, 38.0, 57.0, 4.4], [21.0, 24.5, 38.0, 57.0, 4.4], [23.0, 20.0, 40.0, 50.0, 3.0]], flat_mat(CC_GLASS), 16, 2))
-	for cz: float in [-22.0, 22.0]:
-		_bar(P, Vector3(-32, 38, cz), Vector3(-32, 60, cz), 3.0, dark)
-	_bar(P, Vector3(-32, 60, -23.5), Vector3(-32, 60, 23.5), 3.0, dark)
-	P.append(pcyl(14.0, 9.0, flat_mat(Color("#33363b")), Vector3(-66.0, 30.0, 0), "x", 18))
-	P.append(pcyl(7.0, 1.2, flat_mat(Color("#e4e7ea")), Vector3(-71.0, 30.0, 0), "x", 14))
-	_cc_lamps(P, 66.0, 31.0, 17.0, -60.0, 32.0, 21.0)
-	P.append(_pebble(Vector3(0.05, 0.06, 0.24), dark, Vector3(69.0, 25.0, 0)))
-	return { "side": [-54, 62, 22, 35, 29.2], "tops": [[26, 62, 40.4, 39.4, 40], [-56, -38, 40.2, 39.6, 40]],
+	P.append(_loft([[-63.0, 24.0, 19.0, 36.0, 3.6], [-60.0, 28.0, 15.0, 39.0, 6.0], [-50.0, 29.0, 14.0, 40.0, 8.0], [0.0, 29.0, 14.0, 40.0, 8.0],
+		[50.0, 29.0, 14.0, 40.0, 8.0], [64.0, 27.5, 15.0, 38.0, 6.0], [70.0, 23.0, 18.0, 33.0, 3.6]], cc_paint(col, _cc_accent, _cc_stripes, 20.0), 28))
+	P.append(_slab(_rrect(-36, 14, 22, 4), 39.4, 1.0, 0.3, dark))   # cockpit well
+	for sz: float in [-11.0, 11.0]:
+		P.append(pbox(Vector3(6, 13, 15), flat_mat(Color("#5d6878")), Vector3(-16, 46, sz)))
+	var scr := pbox(Vector3(1.6, 15, 46), flat_mat(CC_GLASS), Vector3(21.5, 48.5, 0))
+	scr.rotation.z = 0.14
+	P.append(scr)
+	for cz: float in [-24.0, 24.0]:
+		_bar(P, Vector3(23.0, 39, cz), Vector3(20.0, 58, cz), 3.2, pm)
+		_bar(P, Vector3(-34, 39, cz), Vector3(-34, 60, cz), 3.2, dark)
+	_bar(P, Vector3(20.2, 57.5, -25.6), Vector3(20.2, 57.5, 25.6), 3.2, pm)
+	_bar(P, Vector3(-34, 60, -25.6), Vector3(-34, 60, 25.6), 3.2, dark)
+	P.append(pcyl(14.0, 9.0, flat_mat(Color("#33363b")), Vector3(-68.0, 30.0, 0), "x", 18))
+	P.append(pcyl(7.0, 1.2, flat_mat(Color("#e4e7ea")), Vector3(-73.0, 30.0, 0), "x", 14))
+	_cc_lenses(P, 68.6, 30.0, 18.0, -62.2, 31.0, 21.0)
+	P.append(pbox(Vector3(2.0, 6.0, 22.0), dark, Vector3(69.6, 24.0, 0)))
+	return { "side": [-54, 62, 22, 35, 29.2], "tops": [[26, 62, 40.4, 39.6, 40], [-58, -40, 40.4, 40.0, 40]],
 		"main": 0, "front": 0 }
 
-# timber hauler: a rounded cab-over and a long bed of logs
+# timber hauler: a square cab-over with flat glass and a long bed of logs
 func _v3_hauler(ch: Node3D, P: Array, k: Dictionary) -> Dictionary:
 	var col := _cc_col(k)
 	var dark := flat_mat(CC_DARK)
 	_cc_wheels(ch, [-44.0, -22.0, 46.0], 34.0, 15.0, 14.0)
-	P.append(_loft([[-68.0, 24.0, 18.0, 27.0, 3.6], [-64.0, 30.0, 16.0, 29.0, 4.6], [24.0, 30.0, 16.0, 29.0, 4.6], [30.0, 24.0, 18.0, 27.0, 3.6]], dark, 16, 2))
-	P.append(_loft([[26.0, 24.0, 22.0, 54.0, 3.6], [32.0, 30.5, 17.0, 62.0, 4.8], [50.0, 31.0, 16.0, 63.0, 5.0], [62.0, 30.0, 16.0, 58.0, 4.6],
-		[69.0, 27.0, 17.0, 46.0, 4.0], [72.0, 22.0, 20.0, 36.0, 3.2]], cc_paint(col, _cc_accent, _cc_stripes, 25.0), 24))
-	P.append(_loft([[36.0, 26.0, 46.0, 54.0, 3.4], [44.0, 31.8, 43.0, 57.0, 4.8], [60.0, 31.4, 43.0, 56.0, 4.6], [68.0, 28.6, 43.0, 53.0, 4.0],
-		[72.4, 22.0, 44.0, 49.0, 3.2]], flat_mat(CC_GLASS), 20, 3))
+	P.append(pbox(Vector3(96, 9, 58), dark, Vector3(-20, 22, 0)))   # bed
+	P.append(_loft([[27.0, 26.0, 20.0, 40.0, 4.0], [30.0, 30.5, 17.0, 43.0, 7.0], [40.0, 31.0, 16.0, 44.0, 8.0], [60.0, 31.0, 16.0, 44.0, 8.0],
+		[68.0, 30.0, 17.0, 42.0, 6.0], [72.0, 26.0, 20.0, 38.0, 4.0]], cc_paint(col, _cc_accent, _cc_stripes, 24.0), 28))
+	_cc_cabin(P, Vector2(31.0, 70.0), Vector2(33.0, 62.0), 43.5, 63.0, 29.0, 26.5, col, _cc_stripes)
 	for lz: float in [-18.0, 0.0, 18.0]:
-		_cc_put(P, _loft([[-66.0, 6.5, 30.0, 45.0, 2.0], [-64.0, 8.0, 29.0, 46.0, 2.0], [20.0, 8.0, 29.0, 46.0, 2.0], [22.0, 6.5, 30.0, 45.0, 2.0]], flat_mat(Color("#9a6f4a")), 10, 1), lz)
+		_cc_put(P, _loft([[-66.0, 7.0, 27.5, 43.5, 2.0], [-65.0, 8.0, 27.0, 44.0, 2.0], [22.0, 8.0, 27.0, 44.0, 2.0], [23.0, 7.0, 27.5, 43.5, 2.0]], flat_mat(Color("#9a6f4a")), 10, 1), lz)
 	for lz: float in [-9.0, 9.0]:
-		_cc_put(P, _loft([[-62.0, 6.5, 44.0, 59.0, 2.0], [-60.0, 8.0, 43.0, 60.0, 2.0], [16.0, 8.0, 43.0, 60.0, 2.0], [18.0, 6.5, 44.0, 59.0, 2.0]], flat_mat(Color("#a87b54")), 10, 1), lz)
-	_cc_lamps(P, 69.0, 31.0, 21.0, -66.0, 24.0, 22.0)
-	return { "side": [33, 62, 26, 40, 31.3], "tops": [[34, 60, 63.2, 61.0, 44]], "main": 0, "front": 0 }
+		_cc_put(P, _loft([[-62.0, 7.0, 41.5, 57.5, 2.0], [-61.0, 8.0, 41.0, 58.0, 2.0], [18.0, 8.0, 41.0, 58.0, 2.0], [19.0, 7.0, 41.5, 57.5, 2.0]], flat_mat(Color("#a87b54")), 10, 1), lz)
+	for sx: float in [-58.0, 14.0]:
+		for sz: float in [-28.0, 28.0]:
+			P.append(pbox(Vector3(3, 26, 3), dark, Vector3(sx, 39, sz)))
+	_cc_lenses(P, 71.6, 30.0, 21.0, -68.4, 22.0, 22.0)
+	return { "side": [33, 62, 22, 40, 31.3], "tops": [[36, 60, 65.4, 65.4, 44]], "main": 0, "front": 0 }
 
-# desert rally truck: a tall rounded cab and a cargo box, sand ladders on the roof
+# desert rally truck: a square cab with flat glass ahead of a flat-sided cargo box, sand ladders on top
 func _v3_rally(ch: Node3D, P: Array, k: Dictionary) -> Dictionary:
 	var col := _cc_col(k)
 	_cc_wheels(ch, [-40.0, 42.0], 36.0, 20.0, 18.0)
-	P.append(_loft([[-66.0, 24.0, 32.0, 56.0, 3.6], [-60.0, 30.0, 27.0, 63.0, 4.8], [-20.0, 30.5, 26.0, 64.0, 5.0], [8.0, 30.0, 26.0, 63.0, 4.8],
-		[14.0, 26.0, 28.0, 58.0, 3.8]], cc_paint(col, _cc_accent, false, 32.0), 24))
-	P.append(_loft([[10.0, 25.0, 30.0, 62.0, 3.8], [16.0, 31.0, 25.0, 71.0, 4.8], [36.0, 31.5, 24.0, 73.0, 5.0], [54.0, 31.0, 24.0, 70.0, 4.8],
-		[66.0, 29.0, 25.0, 54.0, 4.2], [71.0, 24.0, 28.0, 42.0, 3.4]], cc_paint(col, _cc_accent, _cc_stripes, 32.0), 24))
-	P.append(_loft([[30.0, 26.0, 56.0, 64.0, 3.4], [40.0, 32.3, 53.0, 67.0, 4.8], [56.0, 32.0, 52.0, 66.0, 4.6], [65.0, 29.6, 51.0, 60.0, 4.0],
-		[70.6, 23.0, 51.0, 55.0, 3.2]], flat_mat(CC_GLASS), 20, 3))
-	P.append(_loft([[18.0, 9.0, 72.0, 76.0, 3.0], [22.0, 13.0, 71.0, 79.0, 3.6], [32.0, 13.0, 71.0, 78.0, 3.6], [36.0, 9.0, 72.0, 75.0, 3.0]], flat_mat(CC_DARK), 12, 2))
+	P.append(_loft([[-66.0, 26.0, 30.0, 60.0, 4.0], [-63.0, 30.0, 27.0, 63.0, 7.0], [-54.0, 30.5, 26.0, 64.0, 8.0], [0.0, 30.5, 26.0, 64.0, 8.0],
+		[8.0, 30.0, 27.0, 63.0, 7.0], [11.0, 26.0, 30.0, 60.0, 4.0]], cc_paint(col, _cc_accent, false, 32.0), 28))
+	P.append(_loft([[9.0, 26.0, 28.0, 46.0, 4.0], [12.0, 30.5, 25.0, 49.0, 7.0], [24.0, 31.0, 24.0, 50.0, 8.0], [56.0, 31.0, 24.0, 50.0, 8.0],
+		[67.0, 30.0, 25.0, 47.0, 6.0], [72.0, 25.0, 28.0, 42.0, 4.0]], cc_paint(col, _cc_accent, _cc_stripes, 32.0), 28))
+	_cc_cabin(P, Vector2(14.0, 68.0), Vector2(16.0, 56.0), 49.5, 70.0, 29.0, 26.5, col, _cc_stripes)
+	P.append(pbox(Vector3(16, 6, 24), flat_mat(CC_DARK), Vector3(30, 75, 0)))   # roof scoop
 	for lz: float in [-15.0, 15.0]:
-		_cc_put(P, _loft([[-54.0, 4.0, 63.5, 65.0, 3.0], [-50.0, 6.0, 63.0, 66.0, 4.0], [0.0, 6.0, 63.0, 66.0, 4.0], [4.0, 4.0, 63.5, 65.0, 3.0]], flat_mat(Color("#f0624f")), 8, 2), lz)
-	_cc_lamps(P, 68.5, 38.0, 20.0, -65.0, 40.0, 21.0)
-	return { "side": [-58, 8, 34, 56, 30.7], "tops": [[-56, 6, 64.2, 64.2, 20], [18, 52, 73.2, 73.2, 40]],
+		P.append(pbox(Vector3(56, 1.6, 11), flat_mat(Color("#f0624f")), Vector3(-26, 65.0, lz)))
+	_cc_lenses(P, 71.2, 37.0, 20.0, -66.2, 40.0, 21.0)
+	return { "side": [-58, 6, 34, 56, 30.7], "tops": [[-58, 4, 64.2, 64.2, 20], [18, 54, 72.4, 72.4, 40]],
 		"main": 0, "front": 1 }
 
-# beach bug: one round shell, a glass dome and a surfboard on the roof
+# beach bug: one round shell (the round one of the garage), flat glass in a small tapered cabin, a surfboard on top
 func _v3_bug(ch: Node3D, P: Array, k: Dictionary) -> Dictionary:
 	var col := _cc_col(k)
 	_cc_wheels(ch, [-38.0, 40.0], 36.0, 17.0, 20.0)
-	P.append(_loft([[-63.0, 16.0, 22.0, 32.0, 2.8], [-57.0, 25.0, 16.0, 40.0, 3.6], [-40.0, 29.0, 14.0, 46.0, 4.0], [-10.0, 30.0, 13.0, 47.0, 4.2],
+	P.append(_loft([[-63.0, 16.0, 22.0, 32.0, 2.8], [-57.0, 25.0, 16.0, 40.0, 3.6], [-40.0, 29.0, 14.0, 45.0, 4.0], [-10.0, 30.0, 13.0, 46.0, 4.2],
 		[20.0, 30.0, 13.0, 44.0, 4.2], [44.0, 28.5, 14.0, 38.0, 3.8], [60.0, 24.0, 15.0, 32.0, 3.2], [68.0, 15.0, 18.0, 27.0, 2.6]],
 		cc_paint(col, _cc_accent, _cc_stripes, 19.0), 24))
-	P.append(_loft([[-42.0, 16.0, 44.0, 48.0, 2.6], [-36.0, 23.0, 40.0, 56.0, 3.2], [-18.0, 25.5, 38.0, 61.0, 3.4], [6.0, 25.5, 38.0, 60.0, 3.4],
-		[22.0, 23.5, 38.0, 53.0, 3.2], [32.0, 17.0, 40.0, 45.0, 2.6]], flat_mat(CC_GLASS), 20, 3))
-	P.append(_loft([[-28.0, 12.0, 60.0, 61.0, 2.6], [-22.0, 19.0, 57.0, 63.0, 3.4], [2.0, 19.0, 57.0, 63.0, 3.4], [10.0, 12.0, 58.0, 60.0, 2.6]],
-		cc_paint(col, _cc_accent, _cc_stripes), 16, 3))
-	P.append(_loft([[-46.0, 2.0, 65.0, 66.0, 2.2], [-38.0, 8.0, 64.0, 67.0, 2.6], [-10.0, 9.5, 64.0, 67.0, 2.6], [26.0, 8.5, 64.0, 67.0, 2.6],
-		[44.0, 3.0, 65.0, 66.5, 2.2]], flat_mat(Color("#62c3d0")), 12, 3))
+	_cc_cabin(P, Vector2(-40.0, 30.0), Vector2(-28.0, 8.0), 43.0, 61.0, 25.0, 19.0, col, _cc_stripes)
+	P.append(_loft([[-46.0, 2.0, 66.2, 67.2, 2.2], [-38.0, 8.0, 65.6, 67.8, 2.6], [-10.0, 9.5, 65.6, 67.8, 2.6], [26.0, 8.5, 65.6, 67.8, 2.6],
+		[44.0, 3.0, 66.2, 67.4, 2.2]], flat_mat(Color("#62c3d0")), 12, 3))
 	_cc_lamps(P, 61.0, 30.0, 18.0, -60.0, 32.0, 16.0)
 	return { "side": [-48, 40, 20, 34, 29.6], "tops": [[42, 60, 40.4, 33.4, 34]], "main": 0, "front": 0 }
 
-# rock crawler: a short tub slung high between huge tyres, a roof panel on four posts
+# rock crawler: a short tub slung high between huge tyres, a flat roof panel on four posts
 func _v3_crawler(ch: Node3D, P: Array, k: Dictionary) -> Dictionary:
 	var col := _cc_col(k)
 	var dark := flat_mat(CC_DARK)
 	_cc_wheels(ch, [-44.0, 46.0], 38.0, 24.0, 20.0)
 	for wx: float in [-44.0, 46.0]:   # axles
-		var ax := _loft([[wx, 3.0, 20.0, 28.0, 2.0], [wx + 0.5, 3.0, 20.0, 28.0, 2.0]], dark, 8, 1)
-		ax.scale.z = 10.0
-		P.append(ax)
-	P.append(_loft([[-58.0, 16.0, 34.0, 44.0, 3.4], [-52.0, 22.0, 29.0, 49.0, 4.4], [-20.0, 23.5, 27.0, 50.0, 4.8], [20.0, 23.5, 27.0, 50.0, 4.8],
-		[44.0, 22.0, 28.0, 49.0, 4.4], [58.0, 19.0, 30.0, 45.0, 3.8], [65.0, 14.0, 33.0, 41.0, 3.0]], cc_paint(col, _cc_accent, _cc_stripes, 32.0), 24))
-	P.append(_slab(_rrect(-30, 12, 17, 7), 48.8, 1.4, 0.5, dark))   # cockpit well
+		P.append(pbox(Vector3(6, 6, 60), dark, Vector3(wx, 24, 0)))
+	P.append(_loft([[-58.0, 18.0, 33.0, 46.0, 3.6], [-55.0, 22.5, 29.0, 49.0, 6.0], [-44.0, 23.5, 28.0, 50.0, 8.0], [20.0, 23.5, 28.0, 50.0, 8.0],
+		[46.0, 23.0, 28.0, 49.0, 7.0], [60.0, 21.0, 30.0, 46.0, 5.0], [66.0, 16.0, 33.0, 42.0, 3.4]], cc_paint(col, _cc_accent, _cc_stripes, 32.0), 28))
+	P.append(_slab(_rrect(-32, 12, 17, 4), 49.4, 1.0, 0.3, dark))   # cockpit well
 	for sz: float in [-9.0, 9.0]:
-		_cc_put(P, _loft([[-22.0, 5.0, 50.0, 54.0, 3.0], [-19.0, 7.0, 48.0, 61.0, 3.4], [-14.0, 7.0, 48.0, 60.0, 3.4], [-11.0, 5.0, 50.0, 54.0, 3.0]], flat_mat(Color("#5d6878")), 10, 2), sz)
-	for px: float in [-30.0, 14.0]:
-		for pz: float in [-18.0, 18.0]:
-			_bar(P, Vector3(px, 48, pz * 1.1), Vector3(px + (4.0 if px < 0.0 else -6.0), 70, pz), 3.0, dark)
-	P.append(_loft([[-32.0, 14.0, 70.0, 72.0, 3.0], [-26.0, 21.0, 68.5, 73.5, 4.0], [8.0, 21.0, 68.5, 73.5, 4.0], [14.0, 14.0, 70.0, 72.0, 3.0]],
-		cc_paint(col, _cc_accent, _cc_stripes), 16, 3))
-	P.append(_pebble(Vector3(0.08, 0.08, 0.2), flat_mat(Color("#aeb6bf")), Vector3(64.0, 36.0, 0)))   # winch
-	_cc_lamps(P, 58.0, 44.0, 13.0, -57.0, 42.0, 13.0)
-	return { "side": [-32, 20, 34, 44, 23.8], "tops": [[20, 54, 50.4, 47.6, 30], [-24, 6, 73.7, 73.7, 34]],
+		P.append(pbox(Vector3(6, 13, 13), flat_mat(Color("#5d6878")), Vector3(-17, 56, sz)))
+	for px: float in [-32.0, 14.0]:
+		for pz: float in [-19.0, 19.0]:
+			_bar(P, Vector3(px, 49, pz), Vector3(px + (4.0 if px < 0.0 else -6.0), 71, pz), 3.2, dark)
+	P.append(_slab(_rrect(-31.0, 11.0, 21.5, 3.0), 70.6, 2.6, 0.9, cc_paint(col, _cc_accent, _cc_stripes)))
+	P.append(pbox(Vector3(8, 8, 18), flat_mat(Color("#aeb6bf")), Vector3(66.0, 36.0, 0)))   # winch
+	_cc_lenses(P, 64.6, 43.0, 13.0, -57.4, 41.0, 14.0)
+	return { "side": [-32, 20, 34, 44, 23.8], "tops": [[20, 54, 50.4, 48.6, 30], [-28, 8, 73.4, 73.4, 34]],
 		"main": 1, "front": 0 }
 
-# six-wheel expedition truck: a rounded cab, a tall camper box and a tent on the roof
+# six-wheel expedition truck: a square cab with flat glass, a flat-sided camper box and a tent on the roof
 func _v3_expedition(ch: Node3D, P: Array, k: Dictionary) -> Dictionary:
 	var col := _cc_col(k)
 	_cc_wheels(ch, [-46.0, -20.0, 46.0], 36.0, 18.0, 16.0)
-	P.append(_loft([[-68.0, 24.0, 30.0, 62.0, 3.6], [-62.0, 30.5, 25.0, 69.0, 4.8], [-20.0, 31.0, 24.0, 70.0, 5.0], [14.0, 30.5, 24.0, 69.0, 4.8],
-		[20.0, 26.0, 27.0, 62.0, 3.8]], cc_paint(col, _cc_accent, false, 31.0), 24))
-	P.append(_loft([[18.0, 24.0, 28.0, 50.0, 3.8], [26.0, 30.0, 23.0, 57.0, 4.8], [44.0, 30.5, 22.0, 58.0, 5.0], [58.0, 30.0, 22.0, 54.0, 4.6],
-		[66.0, 28.0, 23.0, 44.0, 4.0], [71.0, 22.0, 26.0, 36.0, 3.2]], cc_paint(col, _cc_accent, _cc_stripes, 31.0), 24))
-	P.append(_loft([[34.0, 25.0, 44.0, 51.0, 3.4], [42.0, 31.3, 42.0, 54.0, 4.8], [56.0, 31.0, 42.0, 53.0, 4.6], [64.0, 29.0, 41.0, 50.0, 4.0],
-		[69.6, 22.0, 41.0, 47.0, 3.2]], flat_mat(CC_GLASS), 20, 3))
+	P.append(_loft([[-68.0, 26.0, 28.0, 66.0, 4.0], [-65.0, 30.5, 25.0, 69.0, 7.0], [-56.0, 31.0, 24.0, 70.0, 8.0], [8.0, 31.0, 24.0, 70.0, 8.0],
+		[16.0, 30.5, 25.0, 69.0, 7.0], [19.0, 26.0, 28.0, 66.0, 4.0]], cc_paint(col, _cc_accent, false, 31.0), 28))
+	P.append(_loft([[17.0, 26.0, 26.0, 40.0, 4.0], [20.0, 30.0, 23.0, 43.0, 7.0], [30.0, 30.5, 22.0, 44.0, 8.0], [56.0, 30.5, 22.0, 44.0, 8.0],
+		[67.0, 29.5, 23.0, 42.0, 6.0], [72.0, 25.0, 26.0, 37.0, 4.0]], cc_paint(col, _cc_accent, _cc_stripes, 31.0), 28))
+	_cc_cabin(P, Vector2(21.0, 68.0), Vector2(22.0, 58.0), 43.5, 59.0, 28.5, 26.5, col, _cc_stripes)
 	for wx: float in [-44.0, -8.0]:
-		for wz: float in [-31.3, 31.3]:
+		for wz: float in [-31.2, 31.2]:
 			P.append(pbox(Vector3(18, 11, 0.8), flat_mat(CC_GLASS), Vector3(wx, 54, wz)))
-	P.append(_loft([[-50.0, 16.0, 69.0, 72.0, 3.0], [-44.0, 23.0, 68.0, 77.0, 3.6], [-6.0, 23.0, 68.0, 77.0, 3.6], [0.0, 16.0, 69.0, 72.0, 3.0]], flat_mat(Color("#7fa878")), 14, 3))
-	_cc_lamps(P, 67.0, 33.0, 20.0, -67.0, 36.0, 22.0)
-	return { "side": [-58, 12, 32, 50, 31.3], "tops": [[28, 56, 58.2, 56.0, 40], [-62, -52, 70.2, 70.2, 44], [2, 14, 70.2, 70.2, 44]],
+	P.append(_slab(_rrect(-50.0, -2.0, 23.0, 4.0), 70.0, 7.0, 1.6, flat_mat(Color("#7fa878"))))   # roof tent
+	_cc_lenses(P, 71.2, 33.0, 20.0, -68.2, 36.0, 22.0)
+	return { "side": [-58, 12, 32, 50, 31.3], "tops": [[28, 56, 61.4, 61.4, 40], [-62, -52, 70.2, 70.2, 44], [2, 14, 70.2, 70.2, 44]],
 		"main": 0, "front": 0 }

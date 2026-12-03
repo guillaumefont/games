@@ -396,6 +396,7 @@ uniform float sway_h = 2.0;
 uniform float gamma = 2.2;   // 1.0 on the browser's Compatibility renderer, which draws darker
 uniform float clean = 0.0;   // clean look: flat two-tone colour, no rim, softer palette
 uniform float toon = 0.0;
+uniform float gain = 1.0;
 void vertex() {
 	vec3 o = MODEL_MATRIX[3].xyz;
 	float k = clamp(VERTEX.y / sway_h, 0.0, 1.0);
@@ -418,7 +419,7 @@ void fragment() {
 		vec3 nw = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 		float tone = toon > 0.0 ? 1.0 : mix(0.84, 1.0, smoothstep(0.3, 0.42, abs(nw.y)));
 		ALBEDO = s * tone * (toon > 0.0 ? 0.85 : 0.45);
-		EMISSION = s * tone * (toon > 0.0 ? 0.22 : 0.5) + c * glow * 1.5;
+		EMISSION = (s * tone * (toon > 0.0 ? 0.22 : 0.5) + c * glow * 1.5) * gain;
 		ROUGHNESS = 1.0;
 		SPECULAR = 0.0;
 	}
@@ -435,7 +436,9 @@ void light() {
 	m.set_shader_parameter("sway", sway)
 	m.set_shader_parameter("sway_h", sway_h)
 	m.set_shader_parameter("gamma", gamma())
-	m.set_shader_parameter("clean", 1.0 if OS.get_environment("PROTO_CC") != "" else 0.0)
+	m.set_shader_parameter("clean", 1.0 if OS.get_environment("CLASSIC_LOOK") == "" else 0.0)
+	var eg := OS.get_environment("CC_EG")   # tuning hook for the browser renderer's glow strength
+	m.set_shader_parameter("gain", 1.0 if RenderingServer.get_current_rendering_method() != "gl_compatibility" else (float(eg.split(",")[1]) if eg != "" else 1.7))
 	m.set_shader_parameter("toon", 1.0 if OS.get_environment("PROTO_TOON") != "" else 0.0)
 	return m
 
