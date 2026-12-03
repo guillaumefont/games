@@ -4872,7 +4872,8 @@ func _cc_cabin(P: Array, base: Vector2, top: Vector2, y0: float, y1: float, wb: 
 			st.add_vertex(v * U)
 	for i in 4:
 		var j := (i + 1) % 4
-		quad.call(shell, b[i] + Vector3(0, -2.0, 0), b[j] + Vector3(0, -2.0, 0), t[j], t[i])
+		quad.call(shell, b[i], b[j], t[j], t[i])
+		quad.call(shell, b[i] + Vector3(0, -9.0, 0), b[j] + Vector3(0, -9.0, 0), b[j], b[i])   # the foot, sunk well into the body
 		quad.call(shell, t[i], t[j], r[j], r[i])
 		var n: Vector3 = ((b[j] - b[i]) as Vector3).cross(t[i] - b[i]).normalized()
 		if n.dot(b[i] - ctr) < 0.0:
@@ -5059,7 +5060,7 @@ func _v3_hauler(ch: Node3D, P: Array, k: Dictionary) -> Dictionary:
 	P.append(pbox(Vector3(96, 9, 58), dark, Vector3(-20, 22, 0)))   # bed
 	P.append(_loft([[27.0, 26.0, 20.0, 40.0, 4.0], [30.0, 30.5, 17.0, 43.0, 7.0], [40.0, 31.0, 16.0, 44.0, 8.0], [60.0, 31.0, 16.0, 44.0, 8.0],
 		[68.0, 30.0, 17.0, 42.0, 6.0], [72.0, 26.0, 20.0, 38.0, 4.0]], cc_paint(col, _cc_accent, _cc_stripes, 24.0), 28))
-	_cc_cabin(P, Vector2(31.0, 70.0), Vector2(33.0, 62.0), 43.5, 63.0, 29.0, 26.5, col, _cc_stripes)
+	_cc_cabin(P, Vector2(31.0, 66.0), Vector2(33.0, 59.0), 43.5, 63.0, 28.0, 25.5, col, _cc_stripes)
 	for lz: float in [-18.0, 0.0, 18.0]:
 		_cc_put(P, _loft([[-66.0, 7.0, 27.5, 43.5, 2.0], [-65.0, 8.0, 27.0, 44.0, 2.0], [22.0, 8.0, 27.0, 44.0, 2.0], [23.0, 7.0, 27.5, 43.5, 2.0]], flat_mat(Color("#9a6f4a")), 10, 1), lz)
 	for lz: float in [-9.0, 9.0]:
@@ -5078,7 +5079,7 @@ func _v3_rally(ch: Node3D, P: Array, k: Dictionary) -> Dictionary:
 		[8.0, 30.0, 27.0, 63.0, 7.0], [11.0, 26.0, 30.0, 60.0, 4.0]], cc_paint(col, _cc_accent, false, 32.0), 28))
 	P.append(_loft([[9.0, 26.0, 28.0, 46.0, 4.0], [12.0, 30.5, 25.0, 49.0, 7.0], [24.0, 31.0, 24.0, 50.0, 8.0], [56.0, 31.0, 24.0, 50.0, 8.0],
 		[67.0, 30.0, 25.0, 47.0, 6.0], [72.0, 25.0, 28.0, 42.0, 4.0]], cc_paint(col, _cc_accent, _cc_stripes, 32.0), 28))
-	_cc_cabin(P, Vector2(14.0, 68.0), Vector2(16.0, 56.0), 49.5, 70.0, 29.0, 26.5, col, _cc_stripes)
+	_cc_cabin(P, Vector2(14.0, 64.0), Vector2(16.0, 54.0), 49.5, 70.0, 28.0, 25.5, col, _cc_stripes)
 	P.append(pbox(Vector3(16, 6, 24), flat_mat(CC_DARK), Vector3(30, 75, 0)))   # roof scoop
 	for lz: float in [-15.0, 15.0]:
 		P.append(pbox(Vector3(56, 1.6, 11), flat_mat(Color("#f0624f")), Vector3(-26, 65.0, lz)))
@@ -5093,7 +5094,7 @@ func _v3_bug(ch: Node3D, P: Array, k: Dictionary) -> Dictionary:
 	P.append(_loft([[-63.0, 16.0, 22.0, 32.0, 2.8], [-57.0, 25.0, 16.0, 40.0, 3.6], [-40.0, 29.0, 14.0, 45.0, 4.0], [-10.0, 30.0, 13.0, 46.0, 4.2],
 		[20.0, 30.0, 13.0, 44.0, 4.2], [44.0, 28.5, 14.0, 38.0, 3.8], [60.0, 24.0, 15.0, 32.0, 3.2], [68.0, 15.0, 18.0, 27.0, 2.6]],
 		cc_paint(col, _cc_accent, _cc_stripes, 19.0), 24))
-	_cc_cabin(P, Vector2(-44.7, 38.6), Vector2(-28.0, 8.0), 36.0, 61.0, 27.3, 19.0, col, _cc_stripes, 3.2, 43.6)
+	_cc_cabin(P, Vector2(-44.7, 38.6), Vector2(-28.0, 8.0), 36.0, 61.0, 26.0, 19.0, col, _cc_stripes, 3.2, 43.6)
 	P.append(_loft([[-46.0, 2.0, 66.2, 67.2, 2.2], [-38.0, 8.0, 65.6, 67.8, 2.6], [-10.0, 9.5, 65.6, 67.8, 2.6], [26.0, 8.5, 65.6, 67.8, 2.6],
 		[44.0, 3.0, 66.2, 67.4, 2.2]], flat_mat(Color("#62c3d0")), 12, 3))
 	_cc_lamps(P, 61.0, 30.0, 18.0, -60.0, 32.0, 16.0)
@@ -5128,7 +5129,7 @@ func _v3_expedition(ch: Node3D, P: Array, k: Dictionary) -> Dictionary:
 		[16.0, 30.5, 25.0, 69.0, 7.0], [19.0, 26.0, 28.0, 66.0, 4.0]], cc_paint(col, _cc_accent, false, 31.0), 28))
 	P.append(_loft([[17.0, 26.0, 26.0, 40.0, 4.0], [20.0, 30.0, 23.0, 43.0, 7.0], [30.0, 30.5, 22.0, 44.0, 8.0], [56.0, 30.5, 22.0, 44.0, 8.0],
 		[67.0, 29.5, 23.0, 42.0, 6.0], [72.0, 25.0, 26.0, 37.0, 4.0]], cc_paint(col, _cc_accent, _cc_stripes, 31.0), 28))
-	_cc_cabin(P, Vector2(21.0, 68.0), Vector2(22.0, 58.0), 43.5, 59.0, 28.5, 26.5, col, _cc_stripes)
+	_cc_cabin(P, Vector2(21.0, 64.0), Vector2(22.0, 55.0), 43.5, 59.0, 27.5, 25.5, col, _cc_stripes)
 	for wx: float in [-44.0, -8.0]:
 		for wz: float in [-31.2, 31.2]:
 			P.append(pbox(Vector3(18, 11, 0.8), flat_mat(CC_GLASS), Vector3(wx, 54, wz)))
