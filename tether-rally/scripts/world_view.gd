@@ -53,6 +53,8 @@ var camera: Camera3D
 var light: DirectionalLight3D
 
 var tower_nodes := {}      # anchor (curve) index -> {spinner, rings: [MeshInstance3D, MeshInstance3D]}
+var slider_nodes := {}     # sliding tower (anchor index) -> its Node3D, moved along its rail every frame
+var boost_mat: StandardMaterial3D   # the boost strips' chevrons (their glow pulses)
 var rotor_h := PackedFloat32Array()  # rotor height of each curve (world units)
 var car_nodes: Array = []  # per car: {root, body, tether, marker}
 var ghost_node: Node3D
@@ -222,7 +224,7 @@ func build(tr: TrackData) -> void:
 # The build cut into a few steps so a loading screen can draw its bar between them.
 func build_steps(tr: TrackData) -> Array:
 	return [func(): _clear(tr), _build_ground, func(): _build_road(); _build_drifts(); _build_underpasses(), _build_scenery,
-		func(): _build_jumps(); _build_start(); _build_towers(),
+		func(): _build_jumps(); _build_boosts(); _build_start(); _build_towers(); _build_rails(),
 		func(): _build_posts(); _build_gems(); _build_fx(); _build_weather(); _ao_commit()]
 
 func _clear(tr: TrackData) -> void:
@@ -239,6 +241,8 @@ func _clear(tr: TrackData) -> void:
 	for ch in dyn_root.get_children():
 		ch.queue_free()
 	tower_nodes.clear()
+	slider_nodes.clear()
+	boost_mat = null
 	car_nodes.clear()
 	post_nodes.clear()
 	gem_nodes.clear()
@@ -619,7 +623,7 @@ func _ao_begin(sm: ShaderMaterial) -> void:
 		if seen.has(a.home):
 			continue
 		seen[a.home] = true
-		ao_stamp(a.pos, 95.0, 0.55)
+		ao_stamp(a.base, 95.0, 0.55)
 
 # What full occlusion multiplies the ground by: darker, and leaning to the hue of the
 # world's shade colour (bluish in the snow, plum in the dunes) rather than plain grey.
@@ -1679,7 +1683,7 @@ func _build_scenery() -> void:
 		mark.call(track.point_at(s)["pos"], clear_r, 1)
 		s += 30.0
 	for a in track.anchors:
-		mark.call(a.pos, TrackData.TURN_R + TrackData.WIDEN + 10.0, 1)   # keep the infield under the tethers clear
+		mark.call(a.base, TrackData.TURN_R + TrackData.WIDEN + 10.0, 1)   # keep the infield under the tethers clear
 	var q0 := track.point_at(track.start_s)
 	mark.call(q0["pos"], 320.0, 1)
 
@@ -2140,6 +2144,76 @@ func _build_jumps() -> void:
 		mi.material_override = _vert_mat
 		static_root.add_child(mi)
 
+# Boost strips: a dark plate a touch above the road with a row of glowing chevrons
+# pointing the way to go. One mesh for all the plates and one for all the chevrons.
+const BOOST_CHEVRONS := 3
+func _build_boosts() -> void:
+	if track.boosts.is_empty():
+		return
+	var plate := Strip.new()
+	var chev := Strip.new()
+	var up := Vector3.UP
+	var pcol: Color = (th["road"] as Color).darkened(0.45)
+	var ccol: Color = COL_CHALK
+	for b in track.boosts:
+		var s0: float = b["s"]
+		var ln: float = b["len"]
+		var off: float = b["off"]
+		var hw: float = b["w"] / 2.0
+		var at := func(u: float, v: float, lift: float) -> Vector3:
+			var q := track.point_at(s0 + u)
+			return w3(q["pos"] + TrackData.perp(q["dir"]) * (off + v), track.height_at(s0 + u) + ROAD_Y + lift)
+		var steps := 4
+		for k in steps:
+			var ua := ln * k / steps
+			var ub := ln * (k + 1) / steps
+			plate.quad(at.call(ua, hw, 0.9), at.call(ub, hw, 0.9), at.call(ub, -hw, 0.9), at.call(ua, -hw, 0.9), pcol, up)
+		# chevrons: two slanted bars meeting at the tip, pointing along the road
+		var cl := ln / BOOST_CHEVRONS
+		for k in BOOST_CHEVRONS:
+			var w := hw * 0.72
+			var u0 := cl * k + (cl - w * 0.8) * 0.5   # legs' back end
+			var tip := u0 + w * 0.8
+			var th_ := cl * 0.32
+			for sd: float in [1.0, -1.0]:
+				chev.quad(at.call(u0, sd * w, 1.4), at.call(u0 + th_, sd * w, 1.4), at.call(tip + th_, 0.0, 1.4), at.call(tip, 0.0, 1.4), ccol, up)
+	var pm := MeshInstance3D.new()
+	pm.mesh = plate.st.commit()
+	pm.material_override = _vert_mat
+	pm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	static_root.add_child(pm)
+	boost_mat = mat(Color.WHITE, false, 0.0)
+	boost_mat.vertex_color_use_as_albedo = true
+	boost_mat.emission_enabled = true
+	boost_mat.emission = (th["lip"] as Color).lerp(COL_CHALK, 0.5)
+	boost_mat.emission_energy_multiplier = 0.8
+	var cm := MeshInstance3D.new()
+	cm.mesh = chev.st.commit()
+	cm.material_override = boost_mat
+	cm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	static_root.add_child(cm)
+
+# Sliding towers run on a pair of steel rails across the infield, on a stone bed, with a
+# buffer stop at each end. The tower itself is moved in sync().
+func _build_rails() -> void:
+	var steel := (th["column"] as Color).lerp(Color("#9aa3ab"), 0.55)
+	var sleeper: Color = th.get("stone", [COL_ROCK])[0]
+	for k in track.sliders:
+		var a: TrackData.Anchor = track.anchors[k]
+		var g := Node3D.new()
+		g.position = w3(a.base, 0.0)
+		g.rotation.y = -a.rail.angle()
+		var reach := a.amp + 70.0
+		# a raised stone bed the tower rides along, two steel rails on it, a buffer at each end
+		g.add_child(box(Vector3(reach * 2.0 + 30.0, 6, 110), sleeper, Vector3(0, 3, 0)))
+		for sd: float in [1.0, -1.0]:
+			g.add_child(box(Vector3(reach * 2.0, 8, 10), steel, Vector3(0, 10, 36.0 * sd)))
+		for sd: float in [1.0, -1.0]:
+			g.add_child(box(Vector3(14, 26, 100), steel.darkened(0.35), Vector3((reach + 8.0) * sd, 13, 0)))
+		static_root.add_child(g)
+		for i in 3:
+			ao_stamp(a.base + a.rail * a.amp * (i - 1), 70.0, 0.35)
+
 func _checker_tex(w: int, h: int) -> ImageTexture:
 	var img := Image.create(w, h, false, Image.FORMAT_RGB8)
 	for x in w:
@@ -2219,7 +2293,9 @@ func _build_towers() -> void:
 			return track.anchors[x].r > track.anchors[y].r)
 		var a0: TrackData.Anchor = track.anchors[h]
 		var t := Node3D.new()
-		t.position = w3(a0.pos, 0.0)
+		t.position = w3(a0.base, 0.0)
+		if a0.rail != Vector2.ZERO:
+			slider_nodes[h] = t
 		var y_prev := 0.0
 		for m in curves.size():
 			var idx: int = curves[m]
@@ -3860,6 +3936,11 @@ static func ghost_road(tr: TrackData, p: Vector2, hint: int) -> Dictionary:
 # ---------------------------------------------------------------- per frame
 func sync(race: Race, phase: String, ghost_sample, aims: Dictionary, dt: float, gold_sample = null) -> void:
 	fx_time += dt
+	# sliding towers ride their rails; the boost chevrons pulse
+	for idx in slider_nodes:
+		(slider_nodes[idx] as Node3D).position = w3(track.anchors[idx].pos, 0.0)
+	if boost_mat:
+		boost_mat.emission_energy_multiplier = 0.6 + 0.6 * (0.5 + 0.5 * sin(fx_time * 7.0))
 	# rotors
 	for idx in tower_nodes:
 		var tn: Dictionary = tower_nodes[idx]
@@ -4043,6 +4124,14 @@ func handle_event(e: Dictionary) -> void:
 				_spark(w3(p + Vector2(cos(an), sin(an)) * 16.0, 30.0), Vector3(v.x, 150 + randf() * 250, v.y) * U, 0.4 + randf() * 0.4, _post_bits(j))
 		"shake":
 			shake = minf(10.0, maxf(shake, e["v"]))
+		"boost":
+			# a puff of the strip's glow kicked up behind the car
+			var p: Vector2 = e["pos"]
+			var cv: Vector2 = e["car"].vel
+			var y := track.height_at(e["s"]) + ROAD_Y + 8.0
+			for j in 10:
+				var v := -cv * (0.15 + randf() * 0.2) + Vector2(randf() - 0.5, randf() - 0.5) * 160.0
+				_spark(w3(p, y), Vector3(v.x, 60 + randf() * 120, v.y) * U, 0.3 + randf() * 0.25, th["lip"] if j % 2 else COL_CHALK)
 
 func _post_bits(j: int) -> Color:
 	var bits: Array = th.get("post_bits", [COL_KERB, COL_CHALK])

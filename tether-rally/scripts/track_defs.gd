@@ -43,6 +43,22 @@ const TRACKS := [
 		"turns": [[1574,1224,1],[2124,1968,-1],[2611,1488,-1],[1574,1224,1,750],[238,1307,-1],[899,1159,-1]] },
 	{ "name": "Twin Bend", "theme": "forest", "note": "Two hairpins round one tower", "laps": 5,
 		"turns": [[2126,1994,1],[2126,2673,-1],[2126,1994,-1,750],[1165,1499,1]] },
+	# Late-game tracks built round the newer pieces: boost strips on the straights ("boosts":
+	# straight k, where along it f, which side of the road; see TrackData.BOOST_*) and towers that
+	# slide on a rail across their bend ("sliders": turn k, phase in periods).
+	{ "name": "Slipstream", "theme": "sand", "note": "Boost strips into tight bends", "laps": 3,
+		"boosts": [{ "k": 0, "f": 0.45, "side": 1 }, { "k": 3, "f": 0.5, "side": -1 }, { "k": 6, "f": 0.5, "side": 0 }],
+		"turns": [[1000,800,1],[2600,700,1],[2300,1500,-1],[3000,2200,1],[1800,2500,1],[1300,1600,-1],[600,1800,1]] },
+	{ "name": "Catapult", "theme": "sand", "note": "Boosted down both sides of an eight", "laps": 3,
+		"boosts": [{ "k": 1, "f": 0.3, "side": 0 }, { "k": 3, "f": 0.5, "side": 1 }, { "k": 5, "f": 0.3, "side": 0 }],
+		"turns": [[900,2000,1],[900,800,1],[2600,2000,-1],[3400,2000,-1],[3400,800,-1],[2600,800,-1]] },
+	{ "name": "Shuttle", "theme": "rock", "note": "Three towers on rails", "laps": 4,
+		"sliders": [{ "k": 1, "phase": 0.0 }, { "k": 2, "phase": 0.33 }, { "k": 4, "phase": 0.66 }],
+		"turns": [[1000,1000,1],[1900,800,1],[2200,1500,-1],[2900,1900,1],[2300,2600,1],[1500,2300,-1],[800,2000,1]] },
+	{ "name": "Tramline", "theme": "rock", "note": "A sliding hairpin in the middle", "laps": 3,
+		"sliders": [{ "k": 2, "phase": 0.5 }, { "k": 3, "phase": 0.0 }, { "k": 4, "phase": 0.25 }],
+		"boosts": [{ "k": 6, "f": 0.5, "side": 0 }],
+		"turns": [[900,800,1],[2100,700,1],[2500,1500,1],[1700,1800,-1],[2400,2500,1],[1300,2900,1],[700,2100,1]] },
 ]
 
 # The first-launch tutorial's own track (scripts/tutorial.gd): five roomy bends, one of them

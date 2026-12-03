@@ -20,4 +20,8 @@ const REF := {
 	"Halo": { "standard": 15.02, "reverse": 15.10, "obstacles": 15.02, "collect": 38.40, },
 	"Arch": { "standard": 10.10, "reverse": 11.20, "obstacles": 10.10, "collect": 47.52, },
 	"Twin Bend": { "standard": 7.92, "reverse": 8.60, "obstacles": 7.92, "collect": 49.47, },
+	"Slipstream": { "standard": 13.95, "reverse": 13.88, "obstacles": 13.95, "collect": 51.50, },
+	"Catapult": { "standard": 14.48, "reverse": 14.45, "obstacles": 14.48, "collect": 50.18, },
+	"Shuttle": { "standard": 11.43, "reverse": 11.72, "obstacles": 11.43, "collect": 59.70, },
+	"Tramline": { "standard": 14.02, "reverse": 13.68, "obstacles": 14.02, "collect": 49.32, },
 }
