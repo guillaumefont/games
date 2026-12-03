@@ -57,3 +57,5 @@ jobs:
         run: ./godot --headless --path . --script tests/power_test.gd
       - name: The ending (victory flight after 5-3, campaign complete, credits)
         run: ./godot --headless --path . --script tests/ending_test.gd
+      - name: Haptics (pulses on hits, sections, the fortress kill; hangar switch)
+        run: ./godot --headless --path . --script tests/haptics_test.gd

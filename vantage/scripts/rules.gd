@@ -468,7 +468,7 @@ const UPGRADES := {
 
 
 static func fresh() -> Dictionary:
-	var s := {"scrap": 0, "best": 0, "runs": 0, "clears": 0, "hinted": false, "voice": true,
+	var s := {"scrap": 0, "best": 0, "runs": 0, "clears": 0, "hinted": false, "voice": true, "haptics": true,
 		"up": {"cannon": 0, "missile": 0, "hull": 0, "magnet": 0}}
 	Campaign.fresh_into(s)
 	return s
@@ -485,6 +485,7 @@ static func migrate(d: Variant) -> Dictionary:
 	# the first-run hint (`Game.hint_t`): a save from before it that has flown already knows the controls
 	s.hinted = bool(d.get("hinted", false)) or s.runs > 0 or s.clears > 0
 	s.voice = bool(d.get("voice", true))   # the radio callouts, on unless switched off in the hangar
+	s.haptics = bool(d.get("haptics", true))   # the vibrations, likewise
 	if typeof(d.get("up")) == TYPE_DICTIONARY:
 		for k: String in ORDER:
 			s.up[k] = clampi(int(d.up.get(k, 0)), 0, UPGRADES[k].max)
