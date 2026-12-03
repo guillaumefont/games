@@ -394,6 +394,8 @@ uniform float rim = 0.16;
 uniform float sway = 0.0;
 uniform float sway_h = 2.0;
 uniform float gamma = 2.2;   // 1.0 on the browser's Compatibility renderer, which draws darker
+uniform float clean = 0.0;   // clean look: flat two-tone colour, no rim, softer palette
+uniform float toon = 0.0;
 void vertex() {
 	vec3 o = MODEL_MATRIX[3].xyz;
 	float k = clamp(VERTEX.y / sway_h, 0.0, 1.0);
@@ -410,6 +412,21 @@ void fragment() {
 	float fr = pow(1.0 - clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0), 3.0);
 	float glow = clamp((1.0 - COLOR.a) * 2.0, 0.0, 1.0);
 	EMISSION = rim_col * fr * rim + c * glow * 2.2;
+	if (clean > 0.0) {
+		float l = dot(c, vec3(0.3, 0.59, 0.11));
+		vec3 s = mix(vec3(l), c, 1.05) * 1.25 + 0.025;
+		vec3 nw = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+		float tone = toon > 0.0 ? 1.0 : mix(0.84, 1.0, smoothstep(0.3, 0.42, abs(nw.y)));
+		ALBEDO = s * tone * (toon > 0.0 ? 0.85 : 0.45);
+		EMISSION = s * tone * (toon > 0.0 ? 0.22 : 0.5) + c * glow * 1.5;
+		ROUGHNESS = 1.0;
+		SPECULAR = 0.0;
+	}
+}
+void light() {
+	float nl = dot(NORMAL, LIGHT);
+	float band = toon > 0.0 ? smoothstep(0.02, 0.06, nl) * step(0.5, ATTENUATION) : clamp(nl, 0.0, 1.0) * ATTENUATION;
+	DIFFUSE_LIGHT += LIGHT_COLOR * band * (toon > 0.0 ? 0.58 : 1.0) / PI;
 }
 """
 	var m := ShaderMaterial.new()
@@ -418,6 +435,8 @@ void fragment() {
 	m.set_shader_parameter("sway", sway)
 	m.set_shader_parameter("sway_h", sway_h)
 	m.set_shader_parameter("gamma", gamma())
+	m.set_shader_parameter("clean", 1.0 if OS.get_environment("PROTO_CC") != "" else 0.0)
+	m.set_shader_parameter("toon", 1.0 if OS.get_environment("PROTO_TOON") != "" else 0.0)
 	return m
 
 # how vertex colours are linearised: Mobile (phones) works in linear light; the browser's
