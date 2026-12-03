@@ -4864,10 +4864,43 @@ func _cc_cabin(P: Array, base: Vector2, top: Vector2, y0: float, y1: float, wb: 
 	mi.mesh = st.commit()
 	mi.material_override = flat_mat(CC_GLASS)
 	P.append(mi)
-	var pm := flat_mat(col)
+	# pillars: flat painted strips folded round each corner of the glass, running from the body
+	# right up under the roof panel, so frame, roof and body read as one piece (no rod, no end cap)
+	var ps := SurfaceTool.new()
+	ps.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in 4:
-		var out := Vector3(0.0, 0.0, signf(b[i].z) * 0.6)
-		_bar(P, b[i] + out + Vector3(0, -1.0, 0), t[i] + out, pillar, pm)
+		var up_dir: Vector3 = (t[i] - b[i]).normalized()
+		var lo: Vector3 = b[i] - up_dir * 2.0
+		var hi: Vector3 = t[i] + up_dir * 0.6
+		var offs: Array = []
+		for nb: int in [(i + 1) % 4, (i + 3) % 4]:
+			var d: Vector3 = (b[nb] - b[i]).normalized() * pillar
+			var n: Vector3 = d.cross(up_dir).normalized()
+			if n.dot(b[i] - ctr) < 0.0:
+				n = -n
+			var o: Vector3 = n * 0.35
+			offs.append(o)
+			var q := [lo + o, hi + o, hi + d + o, lo + d + o]
+			var vs := [q[0], q[1], q[2], q[0], q[2], q[3]] if (q[1] - q[0]).cross(q[2] - q[0]).dot(n) < 0.0 else [q[0], q[2], q[1], q[0], q[3], q[2]]
+			for v: Vector3 in vs:
+				ps.add_vertex(v * U)
+			# close the small step between the strip and the glass
+			var e := [lo + d + o, hi + d + o, hi + d, lo + d]
+			var en: Vector3 = d.normalized()
+			var es := [e[0], e[1], e[2], e[0], e[2], e[3]] if (e[1] - e[0]).cross(e[2] - e[0]).dot(en) < 0.0 else [e[0], e[2], e[1], e[0], e[3], e[2]]
+			for v: Vector3 in es:
+				ps.add_vertex(v * U)
+		# the corner itself, between the two strips
+		var c := [lo + offs[0], hi + offs[0], hi + offs[1], lo + offs[1]]
+		var cn: Vector3 = (offs[0] as Vector3) + (offs[1] as Vector3)
+		var cs := [c[0], c[1], c[2], c[0], c[2], c[3]] if (c[1] - c[0]).cross(c[2] - c[0]).dot(cn) < 0.0 else [c[0], c[2], c[1], c[0], c[3], c[2]]
+		for v: Vector3 in cs:
+			ps.add_vertex(v * U)
+	ps.generate_normals()
+	var pmi := MeshInstance3D.new()
+	pmi.mesh = ps.commit()
+	pmi.material_override = flat_mat(col)
+	P.append(pmi)
 	P.append(_slab(_rrect(top.x - 2.5, top.y + 2.5, wt + 1.6, 3.0), y1 - 0.4, 2.6, 0.9, cc_paint(col, _cc_accent, stripes)))
 
 # snowmobile: a slim shell that swells into the cowl and falls to a pointed nose
@@ -4913,7 +4946,7 @@ func _v3_buggy(ch: Node3D, P: Array, k: Dictionary) -> Dictionary:
 		(P[P.size() - 1] as Node3D).position.z = sz * U
 	for px: float in [-26.0, 16.0]:
 		for pz: float in [-17.0, 17.0]:
-			_bar(P, Vector3(px, 36, pz * 1.1), Vector3(px + (4.0 if px < 0.0 else -8.0), 59, pz), 2.6, dark)
+			_bar(P, Vector3(px, 34, pz * 1.1), Vector3(px + (4.0 if px < 0.0 else -8.0), 60.4, pz), 2.6, dark)
 	P.append(_slab(_rrect(-27.0, 12.0, 20.0, 3.0), 58.6, 2.6, 0.9, cc_paint(col, _cc_accent, stripes)))
 	P.append(_loft([[-54.0, 10.0, 38.0, 42.0, 3.0], [-50.0, 14.0, 37.0, 47.0, 4.0], [-34.0, 14.0, 37.0, 47.0, 4.0], [-30.0, 10.0, 38.0, 42.0, 3.0]], dark, 12, 2))   # engine cover
 	for s: float in [-1.0, 1.0]:
@@ -4975,8 +5008,10 @@ func _v3_van(ch: Node3D, P: Array, k: Dictionary) -> Dictionary:
 		[50.0, 31.0, 14.0, 43.0, 8.0], [64.0, 29.5, 15.0, 40.0, 6.0], [71.0, 24.0, 18.0, 34.0, 3.6]], cc_paint(col, _cc_accent, false, 22.0), 28))
 	_cc_cabin(P, Vector2(-58.0, 60.0), Vector2(-55.0, 44.0), 42.5, 62.0, 28.5, 26.0, col, _cc_stripes)
 	for cz: float in [-28.0, 28.0]:   # door pillars
-		_bar(P, Vector3(-18.0, 42.0, cz), Vector3(-17.0, 62.0, cz * 0.92), 3.2, flat_mat(col))
-		_bar(P, Vector3(20.0, 42.0, cz), Vector3(19.0, 62.0, cz * 0.92), 3.2, flat_mat(col))
+		for dx: float in [-18.0, 20.0]:   # flat strips lying on the glass, their ends inside the body and the roof
+			var sp := pbox(Vector3(3.2, 23.0, 0.9), flat_mat(col), Vector3(dx, 52.0, cz * 0.972))
+			sp.rotation.x = -signf(cz) * atan2(2.5, 19.5)
+			P.append(sp)
 	for kz: float in [-13.0, 13.0]:
 		P.append(pbox(Vector3(78, 1.6, 5), flat_mat(Color("#f0624f")), Vector3(-8.0, 65.6, kz)))
 	for s: float in [-1.0, 1.0]:
@@ -5001,14 +5036,19 @@ func _v3_jeep(ch: Node3D, P: Array, k: Dictionary) -> Dictionary:
 	P.append(_slab(_rrect(-36, 14, 22, 4), 39.4, 1.0, 0.3, dark))   # cockpit well
 	for sz: float in [-11.0, 11.0]:
 		P.append(pbox(Vector3(6, 13, 15), flat_mat(Color("#5d6878")), Vector3(-16, 46, sz)))
-	var scr := pbox(Vector3(1.6, 15, 46), flat_mat(CC_GLASS), Vector3(21.5, 48.5, 0))
-	scr.rotation.z = 0.14
-	P.append(scr)
-	for cz: float in [-24.0, 24.0]:
-		_bar(P, Vector3(23.0, 39, cz), Vector3(20.0, 58, cz), 3.2, pm)
-		_bar(P, Vector3(-34, 39, cz), Vector3(-34, 60, cz), 3.2, dark)
-	_bar(P, Vector3(20.2, 57.5, -25.6), Vector3(20.2, 57.5, 25.6), 3.2, pm)
-	_bar(P, Vector3(-34, 60, -25.6), Vector3(-34, 60, 25.6), 3.2, dark)
+	# the screen: one flat frame with square corners, the pane set inside it
+	var frame := Node3D.new()
+	frame.position = Vector3(22.5, 38.0, 0) * U
+	frame.rotation.z = 0.14
+	frame.add_child(pbox(Vector3(1.4, 18, 46), flat_mat(CC_GLASS), Vector3(0, 9.0, 0)))
+	for cz: float in [-24.4, 24.4]:
+		frame.add_child(pbox(Vector3(3.0, 21.0, 3.2), pm, Vector3(0, 9.5, cz)))
+	frame.add_child(pbox(Vector3(3.0, 3.2, 52.0), pm, Vector3(0, 19.6, 0)))
+	P.append(frame)
+	# the roll hoop, built the same way
+	for cz: float in [-24.4, 24.4]:
+		P.append(pbox(Vector3(3.2, 22.0, 3.2), dark, Vector3(-34, 49.0, cz)))
+	P.append(pbox(Vector3(3.2, 3.2, 52.0), dark, Vector3(-34, 60.0, 0)))
 	P.append(pcyl(14.0, 9.0, flat_mat(Color("#33363b")), Vector3(-68.0, 30.0, 0), "x", 18))
 	P.append(pcyl(7.0, 1.2, flat_mat(Color("#e4e7ea")), Vector3(-73.0, 30.0, 0), "x", 14))
 	_cc_lenses(P, 68.6, 30.0, 18.0, -62.2, 31.0, 21.0)
@@ -5078,7 +5118,7 @@ func _v3_crawler(ch: Node3D, P: Array, k: Dictionary) -> Dictionary:
 		P.append(pbox(Vector3(6, 13, 13), flat_mat(Color("#5d6878")), Vector3(-17, 56, sz)))
 	for px: float in [-32.0, 14.0]:
 		for pz: float in [-19.0, 19.0]:
-			_bar(P, Vector3(px, 49, pz), Vector3(px + (4.0 if px < 0.0 else -6.0), 71, pz), 3.2, dark)
+			_bar(P, Vector3(px, 46, pz), Vector3(px + (4.0 if px < 0.0 else -6.0), 72.4, pz), 3.2, dark)
 	P.append(_slab(_rrect(-31.0, 11.0, 21.5, 3.0), 70.6, 2.6, 0.9, cc_paint(col, _cc_accent, _cc_stripes)))
 	P.append(pbox(Vector3(8, 8, 18), flat_mat(Color("#aeb6bf")), Vector3(66.0, 36.0, 0)))   # winch
 	_cc_lenses(P, 64.6, 43.0, 13.0, -57.4, 41.0, 14.0)
