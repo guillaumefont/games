@@ -18,6 +18,14 @@ const SWING_BOOST := 170.0  # speed gained per second while tethered
 const SWING_CAP := 1.28     # max speed multiplier while swinging
 const RANGE := 600.0        # hook reach (prototype 520; a little more forgiving)
 const RELEASE_KICK := 1.05  # slingshot on release
+# Release grade (feedback only, no score): how far the car's heading is from the bend's
+# exit when it lets go. Test drives on every track lap fastest letting go a few degrees
+# before the heading lines up with the exit (the slide on ice finishes the turn); later
+# and the car aims at the inner edge, earlier and it runs wide. The straight line it
+# leaves on must also stay on the road ahead, or there is no grade.
+const GRADE_PERFECT := [-1.0, 8.0]   # degrees still to turn when letting go
+const GRADE_GOOD := [-5.0, 16.0]
+const GRADE_LOOK := [260.0, 720.0]  # how far ahead that line is checked (up to the next bend)
 const JUMP_MIN := 360.0     # slower than this at the ramp and you drop into the gap
 const OBS_PEN := 1.0        # seconds per post hit (Obstacles), Time trial only
 const TOKEN_PEN := 0.25     # seconds per gem missed over the whole run (Collect), Time trial only
@@ -82,6 +90,7 @@ class Car:
 	var turn_sign := 0.0
 	var hits := 0
 	var clean := true   # no rail or post touched since the last hook (feedback only)
+	var grades := { "perfect": 0, "good": 0 }  # release grades this run (feedback only)
 	var streak := 0     # bends in a row taken clean
 	var best_streak := 0
 	var lap_touched := false  # a rail or post touched (or a fall) on this lap: awards only
@@ -224,6 +233,7 @@ func attach(c: Car, idx: int) -> void:
 func detach(c: Car, kick: bool) -> void:
 	if c.hook < 0:
 		return
+	var was := c.hook
 	c.hook = -1
 	c.cooldown = 0.2
 	if not kick and c.human >= 0:
@@ -233,9 +243,46 @@ func detach(c: Car, kick: bool) -> void:
 		c.ice = ICE_TIME
 		c.h += c.turn_sign * 0.12  # nose stays turned in, so the car slides out on ice
 		if c.human >= 0:
-			events.append({ "t": "release", "h": c.human })
-		if c.human >= 0:
+			var g := release_grade(c, was)
+			if g != "":
+				c.grades[g] += 1
+			events.append({ "t": "release", "h": c.human, "g": g })
 			blip(260, 0.2, "triangle", 0.07, 420)
+
+# How well the car let go of `bend`: "perfect", "good" or "" (no grade).
+func release_grade(c: Car, bend: int) -> String:
+	var sp := c.vel.length()
+	if bend < 0 or sp < 150.0 or c.air > 0.0 or c.fall > 0.0:
+		return ""
+	var a: TrackData.Anchor = track.anchors[bend]
+	if _ahead(a.mid, c.seg) >= track.n / 2:
+		return ""   # still in the first half of the bend
+	var turn := c.turn_sign if c.turn_sign != 0.0 else a.sign
+	var left := rad_to_deg(Vector2.from_angle(c.vel.angle()).angle_to(a.exit_dir) * turn)
+	if left < GRADE_GOOD[0] or left > GRADE_GOOD[1] or not _line_on_road(c, bend):
+		return ""
+	return "perfect" if left >= GRADE_PERFECT[0] and left <= GRADE_PERFECT[1] else "good"
+
+# the straight line the car is heading along stays on the road up to the next bend
+func _line_on_road(c: Car, bend: int) -> bool:
+	var dir := c.vel.normalized()
+	var look: float = GRADE_LOOK[1]
+	for idx in track.anchors.size():
+		if idx == bend:
+			continue
+		var ahead := fposmod(track.seg_s0[track.anchors[idx].entry] - c.s, track.L)
+		if ahead > 40.0:
+			look = minf(look, ahead)
+	look = maxf(look, GRADE_LOOK[0])
+	var hint := c.seg
+	var k := 1
+	while k * 60.0 <= look:
+		var nr := track.nearest(c.pos + dir * k * 60.0, hint)
+		if nr["d"] > HW - CR:
+			return false
+		hint = nr["i"]
+		k += 1
+	return true
 
 static func _turn_toward(c: Car, target: float, max_step: float) -> void:
 	var d := wrapf(target - c.h, -PI, PI)

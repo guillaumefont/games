@@ -99,6 +99,7 @@ godot --headless --path . --script tests/ghost_bridge_test.gd # ghosts stay on t
 godot --headless --path . --script tests/road_trip_colour_test.gd # Road Trip pages in their world's colour, stop names fit
 godot --headless --path . --script tests/self_update_test.gd  # test APKs update themselves safely
 godot --headless --path . --script tests/premium_test.gd   # premium look: palette, gradient props, triangle budget
+godot --headless --path . --script tests/release_grade_test.gd # release grade follows the fastest line, wind/widening, word over the car
 godot --headless --path . --script tests/clean_look_test.gd # clean look: flat light, smooth road, flat-paned vehicles in budget
 ```
 
@@ -120,7 +121,7 @@ does. Test with a long save too (four-digit coins, every medal kind): the home p
 
 Screenshots without a GPU: `xvfb-run -a godot --rendering-driver opengl3 --path . --resolution 1280x720 -- <demo flag>`
 with `SHOT_DIR=<dir>`. Demo flags in `scripts/main.gd`: `--demo=`, `--tutorial-demo`, `--cine-demo=` (camera shots).
-`SHOT_RACE_ONLY=1` makes `--demo=` skip the menu pages (race frames in ~1 min instead of ~3). For the phones'
+`SHOT_RACE_ONLY=1` makes `--demo=` skip the menu pages (race frames in ~1 min instead of ~3). `SHOT_PERFECT=1` makes the autopilot (demo and `--promo=`) let go on the Perfect line, for clips of the release grade. For the phones'
 look, install lavapipe (`apt-get install mesa-vulkan-drivers`) and use `--rendering-driver vulkan --rendering-method mobile`;
 `opengl3` draws the browser's Compatibility look, which is darker and harder.
 
@@ -297,6 +298,11 @@ Only redo the ones where the change is visible, and put before/after images in t
   post, +0.25 s per missed gem) only exist in Time trial (`Race.OBS_PEN`, `TOKEN_PEN`). Anything that
   says where the player finished (results title, HUD position, medal) reads `Race.result()` /
   `standings()`, never its own sort. Covered by `tests/race_results_test.gd` (the Twin Bend case).
+- Release grade (Guillaume, 2026-12-02): letting go is graded Perfect / Good / none by how far the heading is
+  from the bend's exit (`Race.release_grade`, windows `GRADE_PERFECT` / `GRADE_GOOD`), feedback only, never score.
+  The grade sets the release wind and camera widening (`WorldView.WIND_BY_GRADE`, `WIDEN_BY_GRADE`). "Clean" is
+  already the no-touch streak's word, so grades never use it. After changing the driving rules, rerun
+  `tools/release_grade_sweep.gd` and check Perfect still covers the fastest angles.
 - Tether: fixed length, set by the distance to the tower at the moment of hooking. It never
   shortens (no ratchet, no reel-in) and never pays out; hooked early, the rope hangs slack until the
   car swings out to that length. Grab timing alone sets the line. After changing the driving rules,
