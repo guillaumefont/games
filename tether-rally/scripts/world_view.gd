@@ -2555,12 +2555,24 @@ func _build_rails() -> void:
 		g.position = w3(a.base, 0.0)
 		g.rotation.y = -a.rail.angle()
 		var reach := a.amp + 70.0
-		# a raised stone bed the tower rides along, two steel rails on it, a buffer at each end
-		g.add_child(box(Vector3(reach * 2.0 + 30.0, 6, 110), sleeper, Vector3(0, 3, 0)))
-		for sd: float in [1.0, -1.0]:
-			g.add_child(box(Vector3(reach * 2.0, 8, 10), steel, Vector3(0, 10, 36.0 * sd)))
-		for sd: float in [1.0, -1.0]:
-			g.add_child(box(Vector3(14, 26, 100), steel.darkened(0.35), Vector3((reach + 8.0) * sd, 13, 0)))
+		if proto_cc:
+			# clean look: a pale round-ended bed (the tower's plinth, drawn out), two thin rails
+			# in the column's colour and a round stop at each end
+			var col: Color = th["column"]
+			var bed := col.lerp(CC_PALE, 0.6)
+			# (the bed is thick and mostly buried, so sloping ground never swallows an end of it)
+			g.add_child(box(Vector3(reach * 2.0, 24, 96), bed, Vector3(0, 0, 0)))
+			for sd: float in [1.0, -1.0]:
+				g.add_child(cyl(48, 24, bed, Vector3(reach * sd, 0, 0), 48, 28))
+				g.add_child(box(Vector3(reach * 2.0, 3, 6), col, Vector3(0, 13.0, 24.0 * sd)))
+				g.add_child(cyl(11, 14, col, Vector3((reach + 22.0) * sd, 18.0, 0), 13, 16))
+		else:
+			# a raised stone bed the tower rides along, two steel rails on it, a buffer at each end
+			g.add_child(box(Vector3(reach * 2.0 + 30.0, 6, 110), sleeper, Vector3(0, 3, 0)))
+			for sd: float in [1.0, -1.0]:
+				g.add_child(box(Vector3(reach * 2.0, 8, 10), steel, Vector3(0, 10, 36.0 * sd)))
+			for sd: float in [1.0, -1.0]:
+				g.add_child(box(Vector3(14, 26, 100), steel.darkened(0.35), Vector3((reach + 8.0) * sd, 13, 0)))
 		static_root.add_child(g)
 		for i in 3:
 			ao_stamp(a.base + a.rail * a.amp * (i - 1), 70.0, 0.35)

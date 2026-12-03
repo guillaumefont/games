@@ -142,7 +142,8 @@ but mostly convex"): crowns, bushes and boulders are gem-cut (`_cc_gem`: a conve
 even, many-sided facets), conifer skirts and stone stacks are near-regular rings of flat facets (`_facets`),
 one shape per tone; only trunks and cacti are turned smooth (`_lathe`). A flat face must have one tone:
 `Premium.gradient` varies tone per face, not per triangle (the "house roof" diagonal). Tether towers
-(`_cc_tower`, `_cc_reel`): a round column on a pale plinth, a pale reel lid with one amber pointer.
+(`_cc_tower`, `_cc_reel`): a round column on a pale plinth, a pale reel lid with one amber pointer; a sliding
+tower's rail (`_build_rails`) is that plinth drawn out into a round-ended bed with two thin rails.
 `SHOT_ZOOM=1.7` in the environment widens the race view for screenshots that show the scenery.
 
 Light and grade: the world is lit by a warm sun and a sky-tinted ambient (theme keys `sky`, `shade`, `glint`;
