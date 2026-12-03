@@ -75,6 +75,10 @@ func _init() -> void:
 				plain = n
 				if n < 5:
 					fail("vehicle %s: no body" % it["id"])
+			elif l["id"] == "stripes" and WorldView.proto_cc:
+				# the clean look paints the twin stripes on the shell itself (no extra part)
+				if _striped(car) == 0:
+					fail("vehicle %s: twin stripes are not painted on the body" % it["id"])
 			elif n <= plain:
 				fail("vehicle %s: livery %s added nothing" % [it["id"], l["id"]])
 			car.free()
@@ -105,3 +109,14 @@ func _init() -> void:
 		fail("the car's colour changed the race: %s" % str(times))
 	printerr("COSMETICS BAD: %d" % bad)
 	quit(1 if bad > 0 else 0)
+
+# parts of a car whose paint draws the twin stripes
+func _striped(n: Node) -> int:
+	var c := 0
+	if n is MeshInstance3D:
+		var m := (n as MeshInstance3D).material_override as ShaderMaterial
+		if m != null and float(m.get_shader_parameter("on")) > 0.5:
+			c += 1
+	for ch in n.get_children():
+		c += _striped(ch)
+	return c
