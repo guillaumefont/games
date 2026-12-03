@@ -133,10 +133,13 @@ into the body), roofs are flat. The browser's Compatibility renderer shows the s
 brighter than Mobile under this look (`cc_gain`, `cc_glow`): check both renderers after touching the light.
 Still in the old art: garage icons, loading art and world cards, store and README shots.
 Scenery under the clean look (Guillaume, 2026-12-03: "some inspiration from the esthetics of art of rally",
-a style reference only): smooth round crowns and smooth cones (`_lathe`, `cc_round_tree`, `cc_conifer`,
-`cc_cactus`, `cc_stack`, `cc_boulder`, `cc_bush`), each in a few close tones plus a rare warm one (`CC_SCENERY`,
-dealt per spot by `a_var` / `b_var` in the prop kit). The sand world's palm, the huts and the towers keep their
-earlier shapes. `SHOT_ZOOM=1.7` in the environment widens the race view for screenshots that show the scenery.
+a style reference only): each kind of tree in a few close tones plus a rare warm one (`CC_SCENERY`, dealt
+per spot by `a_var` / `b_var` in the prop kit). Shapes keep their irregularities (his words: "the blobs should
+not be round and symmetrical but faceted at random"): crowns, conifer skirts, boulders and stone stacks are
+uneven lumps of flat facets, one shape per tone (`_facets`, `_cc_crown`, `cc_round_tree`, `cc_conifer`,
+`cc_boulder`, `cc_stack`); only trunks and cacti are turned smooth (`_lathe`). A flat face must have one
+tone: `Premium.gradient` varies tone per face, not per triangle (the "house roof" diagonal).
+`SHOT_ZOOM=1.7` in the environment widens the race view for screenshots that show the scenery.
 
 Light and grade: the world is lit by a warm sun and a sky-tinted ambient (theme keys `sky`, `shade`, `glint`;
 `WorldView._apply_light`), with a colour grade (Environment adjustments, `grade_curve`) switched on once in `_ready`.

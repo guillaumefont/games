@@ -1803,10 +1803,12 @@ func _build_scenery() -> void:
 			dyn_root.add_child(Premium.smoke(xf * (kit["chimney"] as Vector3)))
 
 # ---------------------------------------------------------------- clean-look scenery
-# Smooth, simple shapes in a few calm tones (Guillaume, 2026-12-03: the clean look, with "some
-# inspiration from the esthetics of art of rally"): round canopies and smooth cones instead of
-# facets, each kind of tree in two or three close tones plus a rare warm one, so the woods read
-# as soft masses of colour.
+# Simple shapes in a few calm tones (Guillaume, 2026-12-03: the clean look, with "some inspiration
+# from the esthetics of art of rally"): each kind of tree in two or three close tones plus a rare
+# warm one, so the woods read as soft masses of colour. The shapes keep their irregularities (his
+# words: "the blobs should not be round and symmetrical but faceted at random"): leafy masses,
+# conifer skirts, boulders and stone stacks are uneven lumps of flat facets, a different one per
+# tone. Only trunks, cacti and the towers are smooth.
 const CC_SIDES := 14
 
 # A surface of revolution with smooth shading. prof: Vector2(radius, height) from the bottom up;
@@ -1842,68 +1844,134 @@ static func _lathe(st: SurfaceTool, prof: Array, cols: Array, off := Vector3.ZER
 				st.set_normal(Vector3(dr.x * nr.x, nr.y, dr.y * nr.x).normalized())
 				st.add_vertex((Vector3(dr.x * pr.x, pr.y, dr.y * pr.x) + off) * U)
 
-# a rounded mound: centre height cy, radius r, flattened by ky; lit cap in `hi`
-static func _cc_dome(st: SurfaceTool, cy: float, r: float, ky: float, col: Color, hi: Color, off := Vector3.ZERO) -> void:
-	var prof: Array = []
-	var cols: Array = []
-	var angs := [-70.0, -35.0, -5.0, 22.0, 46.0, 68.0, 90.0]
-	for k in angs.size():
-		var a := deg_to_rad(angs[k])
-		prof.append(Vector2(r * cos(a) if k < angs.size() - 1 else 0.0, cy + r * ky * sin(a)))
-		if k > 0:
-			cols.append(hi if angs[k - 1] >= 46.0 else col)
-	_lathe(st, prof, cols, off)
+# Flat facets between rings of points (each ring: the same number of Vector3, going round the
+# axis). A ring whose points all coincide makes a tip. cols: one colour per band; a band's
+# facets vary a touch in tone (vary), so no two catch the light alike.
+static func _facets(st: SurfaceTool, rings: Array, cols: Array, rng: RandomNumberGenerator, vary := 0.05) -> void:
+	for i in rings.size() - 1:
+		var r0: Array = rings[i]
+		var r1: Array = rings[i + 1]
+		var n := r0.size()
+		var mid := Vector3.ZERO
+		for v: Vector3 in r0:
+			mid += v / n
+		for k in n:
+			var k1 := (k + 1) % n
+			for tri in [[r0[k], r0[k1], r1[k1]], [r0[k], r1[k1], r1[k]]]:
+				var a: Vector3 = tri[0]
+				var b: Vector3 = tri[1]
+				var c: Vector3 = tri[2]
+				var nrm := (b - a).cross(c - a)
+				if nrm.length_squared() < 0.0001:
+					continue
+				nrm = nrm.normalized()
+				var out := (a + b + c) / 3.0 - mid
+				if nrm.dot(Vector3(out.x, 0.0, out.z)) < 0.0 or (absf(nrm.y) > 0.98 and nrm.y * (r1[0].y - r0[0].y) < 0.0):
+					nrm = -nrm
+				var col: Color = cols[i]
+				var t := rng.randf_range(-vary, vary)
+				st.set_color(col.lightened(t) if t > 0.0 else col.darkened(-t))
+				st.set_normal(nrm)
+				for v: Vector3 in tri:
+					st.add_vertex(v * U)
 
-# a broadleaf tree: a short trunk under a round crown with a smaller one leaning off it
-static func cc_round_tree(h: float, r: float, leaf: Color, trunk: Color) -> ArrayMesh:
+# a ring of `sides` points round `c` at radius r, each pushed in or out and turned a little
+static func _rough_ring(c: Vector3, r: float, sides: int, rng: RandomNumberGenerator, rough: float, rot := 0.0) -> Array:
+	var out: Array = []
+	for k in sides:
+		var a := rot + TAU * (k + rng.randf_range(-0.22, 0.22)) / sides
+		var rr := r * (1.0 + rng.randf_range(-rough, rough))
+		out.append(c + Vector3(cos(a) * rr, rng.randf_range(-rough, rough) * r * 0.25, sin(a) * rr))
+	return out
+
+# A leafy mass: an uneven, faceted lump (never a ball), its facets cut at random.
+static func _cc_crown(st: SurfaceTool, c: Vector3, r: float, ky: float, col: Color, rng: RandomNumberGenerator, sides := 7, rough := 0.2) -> void:
+	var rings: Array = []
+	var lats := [-62.0, -18.0, 24.0, 58.0]
+	var tip := func(y: float) -> Array:
+		var p := c + Vector3(rng.randf_range(-0.15, 0.15) * r, y, rng.randf_range(-0.15, 0.15) * r)
+		var ring: Array = []
+		for k in sides:
+			ring.append(p)
+		return ring
+	rings.append(tip.call(-r * ky * 0.95))
+	for k in lats.size():
+		var a := deg_to_rad(lats[k])
+		rings.append(_rough_ring(c + Vector3(0, r * ky * sin(a), 0), r * cos(a), sides, rng, rough, k * 0.45))
+	rings.append(tip.call(r * ky * rng.randf_range(0.92, 1.08)))
+	_facets(st, rings, [col.darkened(0.1), col.darkened(0.04), col, col.lightened(0.05), col.lightened(0.1)], rng)
+
+# a broadleaf tree: a short trunk under two or three uneven leafy masses, no two trees alike
+static func cc_round_tree(h: float, r: float, leaf: Color, trunk: Color, seed_ := 1) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_lathe(st, [Vector2(r * 0.17, 0.0), Vector2(r * 0.12, h * 0.5)], [trunk], Vector3.ZERO, 7)
-	var hi := leaf.lightened(0.1)
-	_cc_dome(st, h * 0.58, r, 0.8, leaf, hi)
-	_cc_dome(st, h * 0.8, r * 0.62, 0.85, leaf, hi, Vector3(r * 0.42, 0, -r * 0.3))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_
+	_lathe(st, [Vector2(r * 0.17, 0.0), Vector2(r * 0.12, h * 0.5)], [trunk], Vector3.ZERO, 6)
+	_cc_crown(st, Vector3(0, h * 0.58, 0), r, 0.8, leaf, rng)
+	var n := 1 + rng.randi() % 2
+	var a0 := rng.randf() * TAU
+	for k in n:
+		var a := a0 + TAU * k / n + rng.randf_range(-0.5, 0.5)
+		var d := r * rng.randf_range(0.38, 0.6)
+		_cc_crown(st, Vector3(cos(a) * d, h * rng.randf_range(0.68, 0.84), sin(a) * d), r * rng.randf_range(0.5, 0.68), 0.85, leaf, rng, 6)
 	return st.commit()
 
-# a conifer: smooth cones stacked on a trunk, each with a crisp lower edge; `cap` (snow) covers
-# the upper part of every tier when given
-static func cc_conifer(tiers: int, h: float, r: float, leaf: Color, trunk: Color, cap = null) -> ArrayMesh:
+# a conifer: tiers stacked on a trunk, each an uneven skirt of flat facets with a crisp lower
+# edge; `cap` (snow) lies on the upper part of every tier, its line ragged
+static func cc_conifer(tiers: int, h: float, r: float, leaf: Color, trunk: Color, cap = null, seed_ := 1) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_lathe(st, [Vector2(r * 0.15, 0.0), Vector2(r * 0.11, h * 0.25)], [trunk], Vector3.ZERO, 7)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_
+	_lathe(st, [Vector2(r * 0.15, 0.0), Vector2(r * 0.11, h * 0.25)], [trunk], Vector3.ZERO, 6)
+	var sides := 7
 	var y := h * 0.14
 	var th_ := (h - y) / tiers * 1.4
+	var lean := Vector3(rng.randf_range(-0.06, 0.06), 0, rng.randf_range(-0.06, 0.06)) * r
 	for t in tiers:
 		var rr := r * (1.0 - 0.72 * t / tiers)
 		var top := y + th_
-		var r_top := 0.0 if t == tiers - 1 else rr * 0.3
 		var c: Color = leaf.lightened(0.05 * t)
-		var prof := [Vector2(rr * 0.35, y - th_ * 0.02), Vector2(rr, y)]
-		var cols: Array = [leaf.darkened(0.12)]
+		var axis := lean * t
+		var skirt := _rough_ring(axis + Vector3(0, y, 0), rr, sides, rng, 0.14, t * 0.7)
+		var under: Array = []
+		var tip: Array = []
+		var snow: Array = []
+		for k in sides:
+			var p: Vector3 = skirt[k]
+			under.append(Vector3(axis.x + (p.x - axis.x) * 0.35, y - th_ * 0.04, axis.z + (p.z - axis.z) * 0.35))
+			var apex := axis + lean + Vector3(0, top, 0)
+			tip.append(apex)
+			snow.append(p.lerp(apex, rng.randf_range(0.3, 0.52)))
 		if cap != null:
-			var m := 0.42
-			prof.append(Vector2(lerpf(rr, r_top, m), lerpf(y, top, m)))
-			cols.append(c)
-			cols.append(cap)
+			_facets(st, [under, skirt, snow, tip], [leaf.darkened(0.12), c, cap], rng, 0.03)
 		else:
-			cols.append(c)
-		prof.append(Vector2(r_top, top))
-		_lathe(st, prof, cols)
+			_facets(st, [under, skirt, tip], [leaf.darkened(0.12), c], rng)
 		y += th_ * 0.6
 	return st.commit()
 
-# a smooth boulder: a low dome with a flat lit top (the instance stretches it)
-static func cc_boulder(stone: Color, top: Color) -> ArrayMesh:
+# a boulder: a low uneven lump with a lit top (the instance stretches it)
+static func cc_boulder(stone: Color, top: Color, seed_ := 5) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_lathe(st, [Vector2(36.0, -4.0), Vector2(40.0, 8.0), Vector2(36.0, 20.0), Vector2(26.0, 29.0), Vector2(0.0, 31.0)],
-		[stone.darkened(0.06), stone, stone, top], Vector3.ZERO, 11)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_
+	var c := Vector3.ZERO
+	var apex: Array = []
+	for k in 6:
+		apex.append(Vector3(3, 31, -2))
+	_facets(st, [_rough_ring(c + Vector3(0, -4, 0), 39.0, 6, rng, 0.1), _rough_ring(c + Vector3(0, 14, 0), 36.0, 6, rng, 0.14, 0.3), _rough_ring(c + Vector3(0, 27, 0), 22.0, 6, rng, 0.2, 0.6), apex],
+		[stone.darkened(0.06), stone, top], rng)
 	return st.commit()
 
-static func cc_bush(r: float, leaf: Color) -> ArrayMesh:
+static func cc_bush(r: float, leaf: Color, seed_ := 3) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_cc_dome(st, r * 0.25, r, 0.75, leaf, leaf.lightened(0.1))
-	_cc_dome(st, r * 0.2, r * 0.66, 0.75, leaf, leaf.lightened(0.1), Vector3(r * 0.8, 0, r * 0.3))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_
+	_cc_crown(st, Vector3(0, r * 0.25, 0), r, 0.75, leaf, rng, 6)
+	_cc_crown(st, Vector3(r * 0.8, r * 0.2, r * 0.3), r * 0.66, 0.75, leaf, rng, 5)
 	return st.commit()
 
 # a smooth tube along a path, closed by a rounded tip at its last point
@@ -1954,19 +2022,26 @@ static func cc_cactus(h: float, col: Color) -> ArrayMesh:
 		_tube(st, [Vector3(0, ay, 0), Vector3(ax * 0.6, ay, 0), Vector3(ax * 0.9, ay + ar * 0.5, 0), Vector3(ax, ay + ar * 1.5, 0), Vector3(ax, ay + h * 0.3, 0)], ar, col)
 	return st.commit()
 
-# rock: a stack of worn stone slabs, each a rounded drum with a flat lit top
-static func cc_stack(h: float, r: float, col: Color) -> ArrayMesh:
+# rock: a stack of worn stone slabs, each an uneven drum with a flat lit top, set a little askew
+static func cc_stack(h: float, r: float, col: Color, seed_ := 1) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_
 	var y := 0.0
 	var rr := r
 	for k in 4:
-		var hh := h * (0.34 - k * 0.05)
+		var hh := h * (0.34 - k * 0.05) * rng.randf_range(0.85, 1.15)
 		var c := col.lightened(0.04 * k)
-		var o := Vector3(sin(k * 2.1) * r * 0.1, 0, cos(k * 1.7) * r * 0.1)
-		var e := minf(hh * 0.22, rr * 0.2)
-		_lathe(st, [Vector2(rr * 0.96, y), Vector2(rr, y + e), Vector2(rr, y + hh - e), Vector2(rr - e * 0.4, y + hh - e * 0.3), Vector2(rr - e, y + hh), Vector2(0.0, y + hh)],
-			[c.darkened(0.08), c, c, c, c.lightened(0.14)], o, 12)
+		var o := Vector3(rng.randf_range(-0.14, 0.14) * r, 0, rng.randf_range(-0.14, 0.14) * r)
+		var sides := 6 + rng.randi() % 2
+		var lo := _rough_ring(o + Vector3(0, y, 0), rr, sides, rng, 0.08, k * 0.8)
+		var hi_: Array = []
+		var cen: Array = []
+		for p: Vector3 in lo:
+			hi_.append(Vector3(o.x + (p.x - o.x) * 0.9, y + hh, o.z + (p.z - o.z) * 0.9))
+			cen.append(o + Vector3(0, y + hh, 0))
+		_facets(st, [lo, hi_, cen], [c, c.lightened(0.14)], rng, 0.04)
 		y += hh
 		rr *= 0.74
 	return st.commit()
@@ -1980,7 +2055,7 @@ const CC_SCENERY := {
 		"trunk": Color("#7a5a44"), "stone": Color("#8d9189"), "stone_top": Color("#a9ad9f"), "bush": Color("#5c9443"),
 	},
 	"snow": {
-		"conifer": [[Color("#2c6660"), 100]], "conifer_b": [[Color("#3a7a6c"), 100]],
+		"conifer": [[Color("#2c6660"), 50], [Color("#316c64"), 50]], "conifer_b": [[Color("#3a7a6c"), 50], [Color("#35736a"), 50]],
 		"trunk": Color("#7a5a4a"), "cap": Color("#fbfcfd"), "stone": Color("#8b93a8"), "stone_top": Color("#f4f6f9"),
 	},
 	"sand": {
@@ -2004,23 +2079,23 @@ func _cc_scenery(kit: Dictionary) -> void:
 	match name:
 		"forest":
 			for v in S["round"]:
-				a.append([ao.call(cc_round_tree(165.0, 54.0, v[0], S["trunk"])), v[1]])
+				a.append([ao.call(cc_round_tree(165.0, 54.0, v[0], S["trunk"], 11 + a.size() * 7)), v[1]])
 			for v in S["conifer"]:
-				b.append([ao.call(cc_conifer(3, 215.0, 54.0, v[0], S["trunk"])), v[1]])
+				b.append([ao.call(cc_conifer(3, 215.0, 54.0, v[0], S["trunk"], null, 5 + b.size() * 3)), v[1]])
 			kit["bush"] = base_ao(cc_bush(30.0, S["bush"]), 30.0, 0.85)
 		"snow":
 			for v in S["conifer"]:
-				a.append([ao.call(cc_conifer(3, 165.0, 50.0, v[0], S["trunk"], S["cap"])), v[1]])
+				a.append([ao.call(cc_conifer(3, 165.0, 50.0, v[0], S["trunk"], S["cap"], 11 + a.size() * 7)), v[1]])
 			for v in S["conifer_b"]:
-				b.append([ao.call(cc_conifer(4, 235.0, 58.0, v[0], S["trunk"], S["cap"])), v[1]])
+				b.append([ao.call(cc_conifer(4, 235.0, 58.0, v[0], S["trunk"], S["cap"], 5 + b.size() * 3)), v[1]])
 		"sand":
 			for v in S["cactus"]:
 				a.append([ao.call(cc_cactus(140.0, v[0])), v[1]])
 		"rock":
 			for v in S["stack"]:
-				a.append([ao.call(cc_stack(250.0, 58.0, v[0])), v[1]])
+				a.append([ao.call(cc_stack(250.0, 58.0, v[0], 3 + a.size() * 5)), v[1]])
 			for v in S["heather"]:
-				b.append([base_ao(cc_bush(26.0, v[0]), 30.0, 0.85), v[1]])
+				b.append([base_ao(cc_bush(26.0, v[0], 3 + b.size()), 30.0, 0.85), v[1]])
 	for pair in [["a", a], ["b", b]]:
 		if not (pair[1] as Array).is_empty():
 			kit[pair[0]] = pair[1][0][0]
@@ -2451,11 +2526,13 @@ func _build_towers() -> void:
 			# six-sided slate column up to this rotor, narrowing above the first one,
 			# with a drift of snow round its foot
 			var col_r := 32.0 * wide
+			# clean look: a round column on a round foot, like the round trees and stones about it
+			var ts := 18 if proto_cc else 6
 			if m == 0:
-				t.add_child(cyl(52, 12, th["foot"], Vector3(0, 6, 0), 66, 12))
-			t.add_child(cyl(col_r, y - y_prev, th["column"], Vector3(0, y_prev + (y - y_prev) / 2.0, 0), col_r + (6.0 if m == 0 else 2.0), 6))
+				t.add_child(cyl(52, 12, th["foot"], Vector3(0, 6, 0), 66, 24 if proto_cc else 12))
+			t.add_child(cyl(col_r, y - y_prev, th["column"], Vector3(0, y_prev + (y - y_prev) / 2.0, 0), col_r + (6.0 if m == 0 else 2.0), ts))
 			# snow cap with a ring of icicles under its lip
-			t.add_child(cyl(col_r + 7.0, 9, th["cap"], Vector3(0, y + 3.5, 0), col_r + 9.0, 6))
+			t.add_child(cyl(col_r + 7.0, 9, th["cap"], Vector3(0, y + 3.5, 0), col_r + 9.0, ts))
 			for k in (6 if th["icicles"] else 0):
 				var an := TAU * (k + 0.5) / 6.0
 				var ln := 12.0 + 7.0 * float((k * 5 + m) % 3)

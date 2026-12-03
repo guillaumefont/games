@@ -51,7 +51,7 @@ func _initialize() -> void:
 			off = maxf(off, (q["c"] as Vector2).distance_to(tr.point_at(q["s"])["pos"]))
 		if off > 3.0:
 			fail("%s: the drawn road strays %.1f units from the driven one" % [theme, off])
-	# scenery: smooth round trees, cacti and stone stacks in a few tones, cheap enough for a phone
+	# scenery: uneven faceted trees and stone stacks (cacti are smooth) in a few tones, cheap enough for a phone
 	for theme in WorldView.CC_SCENERY:
 		view.theme_override = theme
 		view.th = Themes.get_theme(theme)
@@ -68,13 +68,25 @@ func _initialize() -> void:
 				var ns: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
 				if vs.size() / 3 > 600:
 					fail("%s %s: a tree of %d triangles (budget 600)" % [theme, key, vs.size() / 3])
-				# smooth, not faceted: most triangles have corners with different normals
-				var smooth := 0
+				# irregular, not a turned shape (Guillaume: "the blobs should not be round and
+				# symmetrical but faceted at random"): flat facets, and the points of the upper
+				# half sit at many different distances from the trunk
+				var flat := 0
 				for t in vs.size() / 3:
-					if ns[t * 3].distance_to(ns[t * 3 + 1]) > 0.01 or ns[t * 3].distance_to(ns[t * 3 + 2]) > 0.01:
-						smooth += 1
-				if smooth * 10 < vs.size() / 3 * 8:
-					fail("%s %s: the tree is faceted (%d of %d triangles shaded smooth)" % [theme, key, smooth, vs.size() / 3])
+					if ns[t * 3].distance_to(ns[t * 3 + 1]) < 0.01 and ns[t * 3].distance_to(ns[t * 3 + 2]) < 0.01:
+						flat += 1
+				var top := 0.0
+				for q: Vector3 in vs:
+					top = maxf(top, q.y)
+				var radii := {}
+				for q: Vector3 in vs:
+					if q.y > top * 0.5:
+						radii[snappedf(Vector2(q.x, q.z).length(), 0.02)] = true
+				if theme != "sand" and (flat * 10 < vs.size() / 3 * 6 or radii.size() < 6):   # a turned shape has two or three
+					fail("%s %s: the shape is too regular (%d of %d triangles are flat facets, %d distinct radii)" % [theme, key, flat, vs.size() / 3, radii.size()])
+			# no two tones share a shape
+			if kit[key].size() > 1 and (kit[key][0][0] as ArrayMesh).surface_get_arrays(0)[Mesh.ARRAY_VERTEX] == (kit[key][1][0] as ArrayMesh).surface_get_arrays(0)[Mesh.ARRAY_VERTEX] and theme != "sand":
+				fail("%s %s: every tone has the same shape" % [theme, key])
 			if share != 100:
 				fail("%s %s: colour shares add up to %d%%" % [theme, key, share])
 	# every vehicle: smooth shell, flat glass, within the phone budget

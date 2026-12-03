@@ -110,6 +110,21 @@ func _run() -> void:
 	view.set_quality(2)
 	var log_verts := WorldView.ao_vertex_count(Premium.fallen_log(th, 7))
 	# the clean look draws its own smooth bush
+	# "house roof": the gradient's tone variation was per triangle, so the two triangles of a flat
+	# roof side differed and the roof showed its diagonal. One flat face, one tone.
+	var hroof := Premium.gradient(WorldView._shack_mesh(Color("#8a5d3e"), Color("#b05a3c"), Color("#7a3a2a")), 110.0, 1.0, 1.0, 0.06)
+	var rv: PackedVector3Array = hroof.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var rc: PackedColorArray = hroof.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+	var tone := {}
+	for t in rv.size() / 3:
+		var fn := (rv[t * 3 + 1] - rv[t * 3]).cross(rv[t * 3 + 2] - rv[t * 3]).normalized()
+		var key := "%d,%d,%d,%d,%s" % [roundi(fn.x * 20.0), roundi(fn.y * 20.0), roundi(fn.z * 20.0), roundi(fn.dot(rv[t * 3]) * 200.0), rc[t * 3].to_html()[0]]
+		var shade := rc[t * 3].v
+		if tone.has(key) and absf(tone[key] - shade) > 0.004 and absf(rc[t * 3].h - tone[key + "h"]) < 0.01:
+			fail("house roof: two triangles of one flat face have different tones (%.3f, %.3f)" % [tone[key], shade])
+			break
+		tone[key] = shade
+		tone[key + "h"] = rc[t * 3].h
 	var bush_verts := WorldView.ao_vertex_count(WorldView.cc_bush(30.0, Color.GREEN) if WorldView.proto_cc else WorldView._shrub_mesh(30.0, Color.GREEN))
 	for w in ["forest", "snow"]:
 		view.theme_override = w
