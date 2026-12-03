@@ -438,7 +438,7 @@ void light() {
 	m.set_shader_parameter("gamma", gamma())
 	m.set_shader_parameter("clean", 1.0 if OS.get_environment("CLASSIC_LOOK") == "" else 0.0)
 	var eg := OS.get_environment("CC_EG")   # tuning hook for the browser renderer's glow strength
-	m.set_shader_parameter("gain", 1.0 if RenderingServer.get_current_rendering_method() != "gl_compatibility" else (float(eg.split(",")[1]) if eg != "" else 1.7))
+	m.set_shader_parameter("gain", 1.0 if RenderingServer.get_current_rendering_method() != "gl_compatibility" else (float(eg.split(",")[1]) if eg != "" else 1.45))
 	m.set_shader_parameter("toon", 1.0 if OS.get_environment("PROTO_TOON") != "" else 0.0)
 	return m
 

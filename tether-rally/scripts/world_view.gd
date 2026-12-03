@@ -136,7 +136,7 @@ func _ready() -> void:
 	# Mobile one: it keeps the old ambient and no extra contrast, or the road goes black
 	var compat := RenderingServer.get_current_rendering_method() == "gl_compatibility"
 	env.ambient_light_energy = AMBIENT_ENERGY_COMPAT if compat else AMBIENT_ENERGY
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR if proto_cc else Environment.TONE_MAPPER_FILMIC   # set once: a later switch recompiles shaders
 	env.tonemap_exposure = EXPOSURE
 	# colour grade per world: tinted shadows, warm highlights, a little more saturation
 	env.adjustment_enabled = true
@@ -154,7 +154,7 @@ func _ready() -> void:
 	env.fog_light_energy = 1.0
 	env.fog_sun_scatter = 0.0
 	env.fog_sky_affect = 0.0
-	env.glow_enabled = true      # soft bloom on the emissive rotors and gems
+	env.glow_enabled = not proto_cc      # soft bloom on the emissive rotors and gems
 	env.glow_intensity = 0.35
 	env.glow_hdr_threshold = 1.3  # high enough that sunlit snow does not bloom
 	var we := WorldEnvironment.new()
@@ -288,7 +288,6 @@ func _apply_light() -> void:
 		light.shadow_opacity = 0.5
 		light.shadow_blur = 0.0
 		env.ambient_light_energy = 0.58 * cc_gain()
-		env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 		env.adjustment_contrast = 1.0
 		env.adjustment_saturation = 1.0
 		env.glow_enabled = false
@@ -1860,7 +1859,7 @@ func set_quality(q: int) -> void:
 	effects_on = quality > 0
 	var sh := shadow_setup(quality)
 	light.shadow_enabled = sh["on"]
-	env.glow_enabled = quality > 0
+	env.glow_enabled = quality > 0 and not proto_cc
 	var vp := get_viewport()
 	vp.scaling_3d_scale = [0.7, 0.85, 1.0][quality]
 	vp.msaa_3d = Viewport.MSAA_DISABLED if quality == 0 else Viewport.MSAA_2X
@@ -4779,7 +4778,7 @@ static func cc_glow(kind: int) -> float:
 	if RenderingServer.get_current_rendering_method() != "gl_compatibility":
 		return 1.0
 	var e := OS.get_environment("CC_EG")
-	return float(e.split(",")[kind]) if e != "" else [1.6, 1.7][kind]
+	return float(e.split(",")[kind]) if e != "" else [1.6, 1.45][kind]
 
 static var _cc_out: Shader
 static func cc_outline(c: Color) -> ShaderMaterial:
@@ -4835,7 +4834,7 @@ func _v3_truck(ch: Node3D, P: Array, k: Dictionary, monster: bool) -> Dictionary
 	P.append(_slab(_rrect(-62, -24, 28, 4), y + 36.6, 1.0, 0.3, flat_mat(Color("#5a4a40") if not monster else col.darkened(0.25))))
 	if not monster:
 		for lz: float in [-15.0, 0.0, 15.0]:
-			_cc_put(P, _loft([[-59.0, 5.5, 37.5, 49.0, 2.0], [-58.0, 6.5, 37.0, 50.0, 2.0], [-27.0, 6.5, 37.0, 50.0, 2.0], [-26.0, 5.5, 37.5, 49.0, 2.0]], flat_mat(Color("#9a6f4a")), 10, 1), lz)
+			_cc_log(P, -59.0, -26.0, 43.25, lz, Color("#9a6f4a"))
 	for s: float in [-1.0, 1.0]:
 		P.append(pbox(Vector3(2.0, 5.0, 11.0), flat_mat(Color("#fff6d8")), Vector3(70.6, y + 27.0, 22.0 * s)))
 		P.append(pbox(Vector3(2.0, 6.0, 8.0), flat_mat(Color("#f0624f")), Vector3(-68.6, y + 27.0, 24.0 * s)))
@@ -5062,9 +5061,9 @@ func _v3_hauler(ch: Node3D, P: Array, k: Dictionary) -> Dictionary:
 		[68.0, 30.0, 17.0, 42.0, 6.0], [72.0, 26.0, 20.0, 38.0, 4.0]], cc_paint(col, _cc_accent, _cc_stripes, 24.0), 28))
 	_cc_cabin(P, Vector2(31.0, 66.0), Vector2(33.0, 59.0), 43.5, 63.0, 28.0, 25.5, col, _cc_stripes)
 	for lz: float in [-18.0, 0.0, 18.0]:
-		_cc_put(P, _loft([[-66.0, 7.0, 27.5, 43.5, 2.0], [-65.0, 8.0, 27.0, 44.0, 2.0], [22.0, 8.0, 27.0, 44.0, 2.0], [23.0, 7.0, 27.5, 43.5, 2.0]], flat_mat(Color("#9a6f4a")), 10, 1), lz)
+		_cc_log(P, -66.0, 23.0, 35.5, lz, Color("#9a6f4a"))
 	for lz: float in [-9.0, 9.0]:
-		_cc_put(P, _loft([[-62.0, 7.0, 41.5, 57.5, 2.0], [-61.0, 8.0, 41.0, 58.0, 2.0], [18.0, 8.0, 41.0, 58.0, 2.0], [19.0, 7.0, 41.5, 57.5, 2.0]], flat_mat(Color("#a87b54")), 10, 1), lz)
+		_cc_log(P, -62.0, 19.0, 49.5, lz, Color("#a87b54"))
 	for sx: float in [-58.0, 14.0]:
 		for sz: float in [-28.0, 28.0]:
 			P.append(pbox(Vector3(3, 26, 3), dark, Vector3(sx, 39, sz)))
@@ -5138,3 +5137,10 @@ func _v3_expedition(ch: Node3D, P: Array, k: Dictionary) -> Dictionary:
 	return { "side": [-58, 12, 32, 50, 31.3], "tops": [[28, 56, 61.4, 61.4, 40], [-62, -52, 70.2, 70.2, 44], [2, 14, 70.2, 70.2, 44]],
 		"main": 0, "front": 0 }
 
+
+# a log: round bark, and a paler disc of fresh-cut wood on each end
+func _cc_log(P: Array, x0: float, x1: float, yc: float, z: float, bark: Color, r := 8.0) -> void:
+	_cc_put(P, _loft([[x0, r - 1.0, yc - r + 0.5, yc + r - 0.5, 2.0], [x0 + 1.0, r, yc - r, yc + r, 2.0], [x1 - 1.0, r, yc - r, yc + r, 2.0],
+		[x1, r - 1.0, yc - r + 0.5, yc + r - 0.5, 2.0]], flat_mat(bark), 10, 1), z)
+	for x: float in [x0 - 0.2, x1 + 0.2]:
+		P.append(pcyl(r - 1.8, 1.0, flat_mat(Color("#ecd3a2")), Vector3(x, yc, z), "x", 14))

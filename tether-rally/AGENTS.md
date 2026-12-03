@@ -99,6 +99,7 @@ godot --headless --path . --script tests/ghost_bridge_test.gd # ghosts stay on t
 godot --headless --path . --script tests/road_trip_colour_test.gd # Road Trip pages in their world's colour, stop names fit
 godot --headless --path . --script tests/self_update_test.gd  # test APKs update themselves safely
 godot --headless --path . --script tests/premium_test.gd   # premium look: palette, gradient props, triangle budget
+godot --headless --path . --script tests/clean_look_test.gd # clean look: flat light, smooth road, flat-paned vehicles in budget
 ```
 
 After changing a track layout, rerun `tools/gen_obstacles.gd` (posts placed off the AI's racing line,
@@ -122,6 +123,15 @@ with `SHOT_DIR=<dir>`. Demo flags in `scripts/main.gd`: `--demo=`, `--tutorial-d
 `SHOT_RACE_ONLY=1` makes `--demo=` skip the menu pages (race frames in ~1 min instead of ~3). For the phones'
 look, install lavapipe (`apt-get install mesa-vulkan-drivers`) and use `--rendering-driver vulkan --rendering-method mobile`;
 `opengl3` draws the browser's Compatibility look, which is darker and harder.
+
+Clean look (Guillaume, 2026-12-03): the game's look is flat colour, crisp lines and smooth vehicles
+(`WorldView.proto_cc`, on by default; `CLASSIC_LOOK=1` in the environment brings the previous look back
+for comparison shots). Rules he set: soft colours, flat shading, nothing that darkens the scene, no red and
+white kerbs, lines must be smooth curves. Vehicles: choose what is round and what is flat; glass is always
+flat panes, the cabin is one painted piece (`_cc_cabin`: pillars run into the roof, no overhang, feet sunk
+into the body), roofs are flat. The browser's Compatibility renderer shows the same lights about 2.3x
+brighter than Mobile under this look (`cc_gain`, `cc_glow`): check both renderers after touching the light.
+Still in the old art: garage icons, loading art and world cards, store and README shots.
 
 Light and grade: the world is lit by a warm sun and a sky-tinted ambient (theme keys `sky`, `shade`, `glint`;
 `WorldView._apply_light`), with a colour grade (Environment adjustments, `grade_curve`) switched on once in `_ready`.
