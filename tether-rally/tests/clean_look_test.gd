@@ -82,13 +82,63 @@ func _initialize() -> void:
 				for q: Vector3 in vs:
 					if q.y > top * 0.5:
 						radii[snappedf(Vector2(q.x, q.z).length(), 0.02)] = true
-				if theme != "sand" and (flat * 10 < vs.size() / 3 * 6 or radii.size() < 6):   # a turned shape has two or three
+				if theme != "sand" and (flat * 10 < vs.size() / 3 * 6 or radii.size() < 4):   # mild irregularity is wanted, a turned shape is not
 					fail("%s %s: the shape is too regular (%d of %d triangles are flat facets, %d distinct radii)" % [theme, key, flat, vs.size() / 3, radii.size()])
 			# no two tones share a shape
 			if kit[key].size() > 1 and (kit[key][0][0] as ArrayMesh).surface_get_arrays(0)[Mesh.ARRAY_VERTEX] == (kit[key][1][0] as ArrayMesh).surface_get_arrays(0)[Mesh.ARRAY_VERTEX] and theme != "sand":
 				fail("%s %s: every tone has the same shape" % [theme, key])
 			if share != 100:
 				fail("%s %s: colour shares add up to %d%%" % [theme, key, share])
+	# leafy crowns are gem-cut (Guillaume: facets "closer to regular shapes", "not rectangular,
+	# but mostly convex"): the mass is convex, so no point of it lies outside any of its facets,
+	# its facets are many-sided (more corners than a box has), and two seeds give two shapes
+	var shapes := []
+	for seed_ in [3, 9]:
+		var gst := SurfaceTool.new()
+		gst.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = seed_
+		WorldView._cc_gem(gst, Vector3.ZERO, 50.0, 0.8, Color.GREEN, rng, 16)
+		var garr := gst.commit().surface_get_arrays(0)
+		var gv: PackedVector3Array = garr[Mesh.ARRAY_VERTEX]
+		var gn: PackedVector3Array = garr[Mesh.ARRAY_NORMAL]
+		shapes.append(gv)
+		var faces := {}
+		var out := 0.0
+		for t in gv.size() / 3:
+			var fn := (gv[t * 3 + 1] - gv[t * 3]).cross(gv[t * 3 + 2] - gv[t * 3]).normalized()
+			if fn.dot(gn[t * 3]) < 0.0:
+				fn = -fn
+			faces[gn[t * 3].snappedf(0.001)] = faces.get(gn[t * 3].snappedf(0.001), 0) + 1
+			for q in gv:
+				out = maxf(out, (q - gv[t * 3]).dot(fn))
+		if out > 0.002:
+			fail("gem crown (seed %d): not convex, a point sticks %.3f m out of a facet" % [seed_, out])
+		var many := 0
+		for k in faces:
+			if faces[k] >= 3:   # a facet of 3+ triangles has 5+ corners
+				many += 1
+		if faces.size() < 12 or many * 2 < faces.size():
+			fail("gem crown (seed %d): %d facets, %d of them with five or more corners" % [seed_, faces.size(), many])
+	if shapes[0] == shapes[1]:
+		fail("gem crown: two seeds made the same shape")
+	# tether towers: few plain parts (Guillaume: "towers are ugly"), and the reel keeps one amber
+	# pointer so its turning can be seen
+	var reel := Node3D.new()
+	view._cc_reel(reel, 21.0)
+	var amber := 0
+	for ch in reel.get_children():
+		var mm: Material = (ch as MeshInstance3D).get_active_material(0)
+		if mm is StandardMaterial3D and (mm as StandardMaterial3D).albedo_color.is_equal_approx(WorldView.COL_POST):
+			amber += 1
+	if reel.get_child_count() > 5 or amber != 1:
+		fail("tower reel: %d parts, %d amber pointers (want at most 5 parts and one pointer)" % [reel.get_child_count(), amber])
+	reel.free()
+	var tw := Node3D.new()
+	view._cc_tower(tw, true, 32.0, 0.0, 90.0)
+	if tw.get_child_count() > 4:
+		fail("tower: %d parts (want at most 4)" % tw.get_child_count())
+	tw.free()
 	# every vehicle: smooth shell, flat glass, within the phone budget
 	for it in Cosmetics.BODIES:
 		var lk := Cosmetics.look("signal", "none", "hemp", it["id"])
