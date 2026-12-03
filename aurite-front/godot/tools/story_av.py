@@ -19,6 +19,8 @@ Setup (once, outside the repo; CPU is enough, a portrait takes about two minutes
 Run from godot/:
   python3 tools/story_av.py parse
   python3 tools/story_av.py voice --model <dir with the two Kokoro files> [--only I-1,II-3] [--who roe,quill] [--missing]
+      [--engine chatterbox --kinds news,brief]   (pip install chatterbox-tts==0.1.7 torch==2.6.0 torchaudio==2.6.0;
+      about 8 s of CPU per second of speech, every line checked by Whisper base.en)
   python3 tools/story_av.py portrait --yunet <face_detection_yunet_2023mar.onnx from OpenCV Zoo> [--who roe] [--keep]
 """
 import argparse, json, os, re, subprocess, tempfile
@@ -185,29 +187,89 @@ def mouth_track(audio, sr):
     return [int(round(v * 9)) for v in np.nan_to_num(o)]
 
 
+# Chatterbox (Resemble AI, MIT) speaks with intonation: it clones each speaker's Kokoro voice from a short reference
+# and acts the line. Exaggeration per line: grave lines (hold, dead air, the Cantor) more, sign-offs less.
+REF_TEXT = ("Good evening. The weather turned cold over the river this week, and the markets closed early. "
+            "We spoke to the people who keep the lights on, and they told us what they need.")
+
+
+def _acting(seg, ln):
+    if ln["who"] == "CANTOR" or ln.get("hold") or ln.get("dead"): return 0.72, 0.4
+    if ln.get("end"): return 0.45, 0.5
+    if ln["say"].rstrip().endswith(("!", "?")): return 0.65, 0.45
+    return 0.55, 0.5
+
+
+class Expressive:
+    """Chatterbox on the CPU, each line checked by Whisper (words must match) and redone with another seed if not."""
+    def __init__(self, k, tmp):
+        import torch, perth
+        if perth.PerthImplicitWatermarker is None: perth.PerthImplicitWatermarker = perth.DummyWatermarker
+        from chatterbox.tts import ChatterboxTTS
+        from transformers import pipeline
+        torch.set_num_threads(os.cpu_count() or 4)
+        self.torch, self.k, self.tmp, self.refs = torch, k, tmp, {}
+        self.m = ChatterboxTTS.from_pretrained(device="cpu")
+        self.asr = pipeline("automatic-speech-recognition", model="openai/whisper-base.en", device="cpu")
+
+    def ref(self, who, v, speed):
+        if who not in self.refs:
+            import soundfile as sf
+            audio, sr = self.k.create(REF_TEXT, voice=v, speed=speed, lang="en-us" if v[0] == "a" else "en-gb")
+            self.refs[who] = os.path.join(self.tmp, "ref_%s.wav" % re.sub(r"\W", "_", who)); sf.write(self.refs[who], audio, sr)
+        return self.refs[who]
+
+    def say(self, seg, ln, v, speed, key):
+        import difflib, numpy as np
+        ex, cfg = _acting(seg, ln)
+        words = lambda t: re.sub(r"[^a-z0-9 ]", "", t.lower().replace("-", " ")).split()
+        best = None
+        for attempt in range(4):
+            self.torch.manual_seed(sum(map(ord, key)) * 7 + attempt)
+            wav = self.m.generate(ln["say"].replace("...", ","), audio_prompt_path=self.ref(ln["who"], v, speed),
+                                  exaggeration=ex, cfg_weight=cfg)
+            audio = wav.squeeze(0).numpy().astype(np.float32)
+            heard = self.asr({"raw": audio, "sampling_rate": self.m.sr})["text"]
+            q = difflib.SequenceMatcher(None, words(ln["say"]), words(heard)).ratio()
+            if best is None or q > best[0]: best = (q, audio)
+            if q >= 0.85: break
+        if best[0] < 0.85: print("  low match %.2f: %s" % (best[0], key))
+        a = best[1]; loud = np.nonzero(np.abs(a) > 0.02 * np.abs(a).max())[0]   # trim the silence round the line
+        if len(loud): a = a[max(0, loud[0] - self.m.sr // 25): loud[-1] + self.m.sr // 8]
+        return a, self.m.sr
+
+
 def voice(a):
     import soundfile as sf
     from kokoro_onnx import Kokoro
     k = Kokoro(os.path.join(a.model, "kokoro-v1.0.onnx"), os.path.join(a.model, "voices-v1.0.bin"))
+    kinds = set(filter(None, a.kinds.split(",")))
     script = json.load(open(os.path.join(PROJ, "story", "script.json")))
     lp = os.path.join(PROJ, "story", "lipsync.json")
     lips = json.load(open(lp)) if os.path.exists(lp) else {}
     only = set(filter(None, a.only.split(","))); who = set(filter(None, a.who.upper().split(",")))
     out_dir = os.path.join(PROJ, "voice", "story"); os.makedirs(out_dir, exist_ok=True)
     tmp = tempfile.mkdtemp()
+    ex = Expressive(k, tmp) if a.engine == "chatterbox" else None
     for c in script["camps"]:
         for e in c["eps"]:
             if only and e["id"] not in only: continue
             for s in e["segs"]:
+                if kinds and s["kind"] not in kinds: continue
                 for ln in s["lines"]:
                     if who and ln["who"] not in who: continue
                     if a.missing and os.path.exists(os.path.join(out_dir, ln["key"] + ".ogg")): continue
+                    if a.after and os.path.exists(os.path.join(out_dir, ln["key"] + ".ogg")) and \
+                            os.path.getmtime(os.path.join(out_dir, ln["key"] + ".ogg")) > a.after: continue   # resume a run
                     v, speed, chain, _ = SPEAKERS[ln["who"]]
                     # delivery: a news greeting a touch brisk, a sign-off or a line that should land a touch slower
                     if s["kind"] == "news" and ln is s["lines"][0]: speed *= 1.03
                     if ln.get("end") or ln.get("hold"): speed *= 0.94
-                    audio, sr = k.create(ln["say"].replace("...", ","), voice=v, speed=speed,
-                                         lang="en-us" if v[0] == "a" else "en-gb")
+                    if ex:
+                        audio, sr = ex.say(s, ln, v, SPEAKERS[ln["who"]][1], ln["key"])
+                    else:
+                        audio, sr = k.create(ln["say"].replace("...", ","), voice=v, speed=speed,
+                                             lang="en-us" if v[0] == "a" else "en-gb")
                     raw = os.path.join(tmp, "raw.wav"); sf.write(raw, audio, sr)
                     dst = os.path.join(out_dir, ln["key"] + ".ogg")
                     if chain is None:
@@ -218,7 +280,8 @@ def voice(a):
                     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", raw, *fx, "-ac", "1", "-ar", str(SR),
                                     "-c:a", "libvorbis", "-q:a", "1", dst], check=True)
                     lips[ln["key"]] = {"len": round(len(audio) / sr, 2), "o": "".join(str(x) for x in mouth_track(audio, sr))}
-                    print(dst)
+                    print(dst, flush=True)
+                    if ex: json.dump(lips, open(lp, "w"), indent=0, sort_keys=True)   # slow engine: keep progress
     json.dump(lips, open(lp, "w"), indent=0, sort_keys=True)
 
 
@@ -294,6 +357,10 @@ if __name__ == "__main__":
     ap.add_argument("--model", default="")
     ap.add_argument("--only", default="")
     ap.add_argument("--who", default="")
+    ap.add_argument("--engine", default="kokoro", choices=["kokoro", "chatterbox"],
+                    help="voice: chatterbox acts the lines (intonation), cloning each speaker's Kokoro voice")
+    ap.add_argument("--kinds", default="", help="voice: only these segment kinds (news,brief,play,...)")
+    ap.add_argument("--after", type=float, default=0, help="voice: skip lines whose .ogg is newer than this time (resume)")
     ap.add_argument("--missing", action="store_true", help="voice: only lines with no .ogg yet (new lines added to an episode)")
     ap.add_argument("--keep", action="store_true", help="portrait: keep existing images, redo only the blink frames")
     ap.add_argument("--yunet", default="face_detection_yunet_2023mar.onnx", help="OpenCV Zoo face detector (portrait)")
