@@ -310,7 +310,9 @@ Only redo the ones where the change is visible, and put before/after images in t
   `track.bridges[k]["under"]` is not always the lower road (the height solver can swap levels):
   compare `height_at` of both passes, as `WorldView._crossings()` does.
 - The race camera stays fairly top-down (68°) while the player steers, so lines through bends stay
-  readable. Low cinematic shots (`WorldView.CINE_SHOTS`, picked in `main.gd` `_pick_shot`) are only
+  readable. Near the circuit's outer edge the view slides inward instead of centring on the car
+  (`WorldView.frame_on_circuit`; Guillaume, 2026-12-03: "no need to show that much of the landscape
+  outside of the circuit"), keeping the car within the middle half of the screen. Low cinematic shots (`WorldView.CINE_SHOTS`, picked in `main.gd` `_pick_shot`) are only
   for moments nobody steers: countdown, finish/results, the tutorial's cards and frozen bends.
   No shot comes closer than `WorldView.CINE_MIN_DIST` (5.5 m): closer, the low-poly cars stop
   reading as toys and their facets show (Guillaume, 2026-11-16; checked by `camera_test`).

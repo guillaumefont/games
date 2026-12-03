@@ -4061,6 +4061,29 @@ func _update_fx(dt: float) -> void:
 	shake *= pow(0.02, dt)
 
 # ---------------------------------------------------------------- camera
+const FRAME_EDGE := 120.0   # land shown past the circuit's bounds when the view is held on it
+const FRAME_SAFE := 0.5     # the cars stay within this share of the half screen from its centre
+
+# Where the gameplay view looks, for cars spanning mn..mx: centred on them in the middle of the
+# circuit, but held inside the circuit's bounds `b` near its edges (Guillaume, 2026-12-03: "no need
+# to show that much of the landscape outside of the circuit"). `half` is half the ground the screen
+# shows. The cars never get closer to a screen edge than FRAME_SAFE allows.
+static func frame_on_circuit(mn: Vector2, mx: Vector2, b: Rect2, half: Vector2) -> Vector2:
+	var out := (mn + mx) * 0.5
+	var g := b.grow(FRAME_EDGE)
+	for ax in 2:
+		var lo := g.position[ax] + half[ax]
+		var hi := g.end[ax] - half[ax]
+		var v: float = (lo + hi) * 0.5 if lo > hi else clampf(out[ax], lo, hi)
+		var s_lo := mx[ax] - half[ax] * FRAME_SAFE
+		var s_hi := mn[ax] + half[ax] * FRAME_SAFE
+		if s_lo <= s_hi:
+			v = clampf(v, s_lo, s_hi)
+		else:
+			v = out[ax]
+		out[ax] = v
+	return out
+
 # Same framing rule as the prototype: about 1450 world units across the short side
 # of the screen, zooming out to keep two local players in view.
 func update_camera(race: Race, phase: String, dt: float, snap := false) -> void:
@@ -4096,13 +4119,15 @@ func update_camera(race: Race, phase: String, dt: float, snap := false) -> void:
 			hy += track.height_at(c.s)
 		hy /= maxf(1.0, hs.size())
 		var mid := (mn + mx) * 0.5
-		target = Vector3(mid.x, hy, mid.y)
 		var short := minf(vp.x, vp.y)
 		# the short side shows 1450 units (1550 in portrait, where the width is all you get)
 		var base := (1550.0 if vp.y > vp.x else 1450.0) * vp.y / short
 		var span := mx - mn + Vector2(500, 500)
 		vis = maxf(base, maxf(span.y, span.x / aspect))
 		vis = minf(vis, vp.y / 0.14)
+		# at the circuit's edge the view slides inward: the screen goes to the road, not the land beyond
+		mid = frame_on_circuit(mn, mx, b, Vector2(vis * aspect, vis / sin(PITCH)) * 0.5)
+		target = Vector3(mid.x, hy, mid.y)
 	var k := 1.0 if snap else 1.0 - exp(-(3.7 if phase == "menu" else 7.6) * dt)
 	cam_t = cam_t.lerp(target, k)
 	cam_vis = lerpf(cam_vis, vis, 1.0 if snap else 1.0 - exp(-3.7 * dt))
