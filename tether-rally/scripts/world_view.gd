@@ -2252,13 +2252,37 @@ static func shadow_range(dist: float, w: float, current: float) -> float:
 # car pulls away from them (not on Low graphics). wind: human index -> 0..1, decays.
 const WIND_MAX := 48
 const WIND_LIFE := 0.32
+# wind strength by release grade (Race.release_grade): a better line, a stronger gust
+const WIND_BY_GRADE := { "": 0.75, "good": 1.0, "perfect": 1.35 }
+# Letting go also widens the view for a moment (a wider lens, the camera pulled in a little
+# so the car keeps its size): the scenery stretches past as the car shoots out of the bend.
+# Camera only, so it costs nothing to draw; eased out by the cinematic shots.
+const WIDEN_DEG := 7.0
+const WIDEN_BY_GRADE := { "": 0.55, "good": 0.8, "perfect": 1.0 }
+const WIDEN_RISE := 0.07     # s to open up
+const WIDEN_FALL := 0.5      # s (time constant) to settle back
+const WIDEN_KEEP := 0.7      # how much of the car's size the pull-in keeps (1 = all)
+var widen := 0.0             # strength of the last release's widening, 0..1
+var widen_t := 9.0           # seconds since it
 var wind := {}
 var _wind_pool: Array = []
 var _wind_mats: Array = []     # a few alpha steps, shared (no per-instance colours, see _build_fx)
 var _winds: Array = []         # {p: Vector3, dir: Vector3, len, life}
 var _wind_acc := {}            # human -> fractional streaks owed
-func kick_release(human: int) -> void:
-	wind[human] = 1.0
+func kick_release(human: int, grade := "") -> void:
+	wind[human] = maxf(float(wind.get(human, 0.0)), WIND_BY_GRADE.get(grade, 1.0))
+	widen = WIDEN_BY_GRADE.get(grade, 0.55)
+	widen_t = 0.0
+
+# extra field of view (degrees) t seconds after a release of strength k
+static func widen_deg(k: float, t: float) -> float:
+	if k <= 0.0 or t < 0.0:
+		return 0.0
+	return WIDEN_DEG * k * (1.0 - exp(-t / WIDEN_RISE * 3.0)) * exp(-t / WIDEN_FALL)
+
+# the node of car k (race.cars order): the release grade rides over it
+func car_node(k: int) -> Node3D:
+	return car_nodes[k]["root"] if k >= 0 and k < car_nodes.size() else null
 
 # streaks in the air right now (demo screenshots)
 func wind_count() -> int:
@@ -4079,6 +4103,7 @@ static func rival_look(c) -> Dictionary:
 # wear their own fixed liveries (RIVAL_LIVERIES by roster colour)
 func setup_cars(race: Race, has_ghost: bool, looks := {}, has_gold := false) -> void:
 	wind.clear()
+	widen = 0.0
 	_winds.clear()
 	for cn in car_nodes:
 		cn["root"].queue_free()
@@ -4535,6 +4560,17 @@ func update_camera(race: Race, phase: String, dt: float, snap := false) -> void:
 		look = look.lerp(pose[1], w)
 		dist = lerpf(dist, eye.distance_to(look), w)
 	_cine_fog(w)
+	# release widening, gameplay view only
+	widen_t += dt
+	var wide := widen_deg(widen, widen_t) * (1.0 - w) if phase in ["race", "done"] and not snap else 0.0
+	if wide > 0.01:
+		var fov := FOV + wide
+		var pull := tan(deg_to_rad(FOV) * 0.5) / tan(deg_to_rad(fov) * 0.5)
+		eye = look + (eye - look) * lerpf(1.0, pull, WIDEN_KEEP)
+		camera.fov = fov
+	else:
+		camera.fov = FOV
+		widen = 0.0 if widen_t > 3.0 else widen
 	camera.position = eye
 	camera.look_at(look, Vector3.UP)
 	light.directional_shadow_max_distance = shadow_range(dist, w, light.directional_shadow_max_distance)

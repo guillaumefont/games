@@ -136,7 +136,7 @@ func _ready() -> void:
 		await get_tree().process_frame
 		await get_tree().process_frame
 		_loading_drawn()
-	sfx.prewarm(_streak_notes() + _reward_notes() + _all_world_notes() + _all_award_notes())
+	sfx.prewarm([PERFECT_NOTE] + _streak_notes() + _reward_notes() + _all_world_notes() + _all_award_notes())
 	ui.set_loading_progress(0.75 if OS.has_feature("web") else 0.5)
 	if booting():
 		await get_tree().process_frame   # let the ring move before the menu's track is built
@@ -486,6 +486,7 @@ func new_race(built: TrackData = null) -> void:
 	rec_before = Records.get_best(rec_key())
 	start_tier = Campaign.medal(cur_def()["name"], variant, "trial")
 	ui.hide_streak()
+	ui.hide_grade()
 	ui.hide_lap_note()
 	countdown = 3.2
 	last_beep = 4
@@ -728,7 +729,17 @@ func _handle_events() -> void:
 			"hook":
 				Haptics.hook()
 			"release":
-				view.kick_release(e["h"])
+				# letting go: wind and a wider view, stronger the better the line, and the
+				# grade by the car (one player, not in the tutorial; feedback only, no score)
+				var g: String = e.get("g", "")
+				view.kick_release(e["h"], g)
+				if g != "" and not tut and race.humans == 1:
+					var ck := race.cars.find_custom(func(c): return c.human == e["h"])
+					ui.show_grade(g, view.camera, view.car_node(ck))
+					if g == "perfect":
+						var pn: Array = PERFECT_NOTE
+						sfx.blip(pn[0], pn[1], pn[2], pn[3], pn[4])
+						Haptics.buzz(16, 0.45)
 			"knock":
 				Haptics.knock(e["v"])
 			"smash":
@@ -750,6 +761,9 @@ func _handle_events() -> void:
 			_:
 				view.handle_event(e)
 	race.events.clear()
+
+# a bright little note for a perfect release (prewarmed with the streak notes)
+const PERFECT_NOTE := [1760.0, 0.08, "triangle", 0.045, 0.0]
 
 # rising little notes for a run of clean bends (2..9+)
 static func _streak_notes() -> Array:
@@ -904,6 +918,7 @@ func _show_results() -> void:
 	perks_live = false   # the run reached its results: its consumables stay used
 	results_n += 1
 	ui.hide_streak()
+	ui.hide_grade()
 	ui.hide_lap_note()
 	if free_run:
 		_show_free_results()
@@ -1445,6 +1460,10 @@ func _run_demo(arg: String) -> void:
 			fx_shots["speed"] = true
 			await RenderingServer.frame_post_draw
 			get_viewport().get_texture().get_image().save_png(out.path_join("fx_speed.png"))
+		if not fx_shots.has("grade") and ui.grade.modulate.a > 0.95 and phase == "race":
+			fx_shots["grade"] = true   # a release grade by the car, with the view widened
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png(out.path_join("fx_grade_%s.png" % ui.grade.text.to_lower()))
 		if OS.get_environment("SHOT_STREAK") != "" and t > secs * 0.5 and not fx_shots["streak"] and ui.streak.modulate.a < 0.1:
 			ui.show_streak(3)   # force one so its place under the HUD can be checked
 		if OS.get_environment("SHOT_LAP") != "" and t > secs * 0.5 and not fx_shots.has("lap"):
@@ -1572,6 +1591,11 @@ func _autopilot() -> void:
 		return
 	for c in race.cars:
 		if c.human >= 0:
+			# SHOT_PERFECT=1: hold on until the line is perfect (preview clips of the release grade)
+			if c.hook >= 0 and OS.get_environment("SHOT_PERFECT") != "":
+				var a: TrackData.Anchor = track.anchors[c.hook]
+				race.inputs[c.human]["held"] = race.release_grade(c, c.hook) != "perfect" and c.swung < a.total + 0.8
+				continue
 			race.ai_think(c)
 			race.inputs[c.human]["held"] = c.hook >= 0
 			race.inputs[c.human]["press_t"] = race.clock
