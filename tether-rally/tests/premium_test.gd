@@ -109,7 +109,8 @@ func _run() -> void:
 	await process_frame
 	view.set_quality(2)
 	var log_verts := WorldView.ao_vertex_count(Premium.fallen_log(th, 7))
-	var bush_verts := WorldView.ao_vertex_count(WorldView._shrub_mesh(30.0, Color.GREEN))
+	# the clean look draws its own smooth bush
+	var bush_verts := WorldView.ao_vertex_count(WorldView.cc_bush(30.0, Color.GREEN) if WorldView.proto_cc else WorldView._shrub_mesh(30.0, Color.GREEN))
 	for w in ["forest", "snow"]:
 		view.theme_override = w
 		var tr := TrackData.new(Defs.TRACKS[0], "standard")

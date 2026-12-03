@@ -51,6 +51,30 @@ func _initialize() -> void:
 			off = maxf(off, (q["c"] as Vector2).distance_to(tr.point_at(q["s"])["pos"]))
 		if off > 3.0:
 			fail("%s: the drawn road strays %.1f units from the driven one" % [theme, off])
+	# scenery (forest, snow): smooth round trees in a few tones, cheap enough for a phone
+	for theme in WorldView.CC_SCENERY:
+		view.theme_override = theme
+		view.th = Themes.get_theme(theme)
+		var kit: Dictionary = view._prop_kit()
+		view._cc_scenery(kit)
+		for key in ["a_var", "b_var"]:
+			var share := 0
+			for v in kit[key]:
+				share += int(v[1])
+				var arr: Array = (v[0] as ArrayMesh).surface_get_arrays(0)
+				var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+				var ns: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+				if vs.size() / 3 > 600:
+					fail("%s %s: a tree of %d triangles (budget 600)" % [theme, key, vs.size() / 3])
+				# smooth, not faceted: most triangles have corners with different normals
+				var smooth := 0
+				for t in vs.size() / 3:
+					if ns[t * 3].distance_to(ns[t * 3 + 1]) > 0.01 or ns[t * 3].distance_to(ns[t * 3 + 2]) > 0.01:
+						smooth += 1
+				if smooth * 10 < vs.size() / 3 * 8:
+					fail("%s %s: the tree is faceted (%d of %d triangles shaded smooth)" % [theme, key, smooth, vs.size() / 3])
+			if share != 100:
+				fail("%s %s: colour shares add up to %d%%" % [theme, key, share])
 	# every vehicle: smooth shell, flat glass, within the phone budget
 	for it in Cosmetics.BODIES:
 		var lk := Cosmetics.look("signal", "none", "hemp", it["id"])

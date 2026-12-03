@@ -1700,6 +1700,8 @@ func _build_scenery() -> void:
 	var kit := _prop_kit()
 	for k in ["a", "b", "hut", "rock"]:
 		kit[k] = base_ao(kit[k], 45.0)
+	if proto_cc:
+		_cc_scenery(kit)
 	# huts first, a few along the outside of the road, facing it
 	var n_shacks := clampi(int(track.L / 2600.0), 2, 6)
 	var tries := 0
@@ -1770,8 +1772,26 @@ func _build_scenery() -> void:
 				bushes.append(Transform3D(Basis(Vector3.UP, float(hs) * 0.61).scaled(Vector3.ONE * bs), w3(p, ground_h(p) - 3.0)))
 				ao_stamp(p, 45.0 * bs, 0.45)
 		y += step
-	_multi(kit["a"], pines_a, kit.get("mat_a"))
-	_multi(kit["b"], pines_b, kit.get("mat_b"))
+	for key in ["a", "b"]:
+		var list: Array = pines_a if key == "a" else pines_b
+		var vars: Array = kit.get(key + "_var", [])
+		if vars.is_empty():
+			_multi(kit[key], list, kit.get("mat_" + key))
+			continue
+		# colour variants of the same tree ([mesh, share in %]), dealt by a hash of the spot
+		var lots: Array = []
+		for v in vars:
+			lots.append([])
+		for xf: Transform3D in list:
+			var roll := absi(hash(Vector2i(int(xf.origin.x * 100.0), int(xf.origin.z * 100.0)))) % 100
+			var pick := 0
+			while pick < vars.size() - 1 and roll >= int(vars[pick][1]):
+				roll -= int(vars[pick][1])
+				pick += 1
+			lots[pick].append(xf)
+		for k in vars.size():
+			if not lots[k].is_empty():
+				_multi(vars[k][0], lots[k], kit.get("mat_" + key))
 	_multi(kit["hut"], shacks, kit.get("mat"))
 	_multi(kit["rock"], rocks, kit.get("mat"))
 	if not logs.is_empty():
@@ -1781,6 +1801,148 @@ func _build_scenery() -> void:
 	if premium and quality >= 2 and kit.has("chimney"):
 		for xf: Transform3D in shacks:
 			dyn_root.add_child(Premium.smoke(xf * (kit["chimney"] as Vector3)))
+
+# ---------------------------------------------------------------- clean-look scenery
+# Smooth, simple shapes in a few calm tones (Guillaume, 2026-12-03: the clean look, with "some
+# inspiration from the esthetics of art of rally"): round canopies and smooth cones instead of
+# facets, each kind of tree in two or three close tones plus a rare warm one, so the woods read
+# as soft masses of colour.
+const CC_SIDES := 14
+
+# A surface of revolution with smooth shading. prof: Vector2(radius, height) from the bottom up;
+# cols: one colour per span between two profile points (crisp colour bands). Spans meeting at a
+# sharp corner keep their own normals (a tier's edge stays crisp), the others blend.
+static func _lathe(st: SurfaceTool, prof: Array, cols: Array, off := Vector3.ZERO, sides := CC_SIDES) -> void:
+	var sn: Array = []   # each span's normal in (radial, up)
+	for i in prof.size() - 1:
+		var d: Vector2 = prof[i + 1] - prof[i]
+		sn.append(Vector2(d.y, -d.x).normalized())
+	for i in prof.size() - 1:
+		var n0: Vector2 = sn[i]
+		var n1: Vector2 = sn[i]
+		if i > 0 and (sn[i - 1] as Vector2).dot(sn[i]) > 0.6:
+			n0 = ((sn[i - 1] as Vector2) + sn[i]).normalized()
+		if i < sn.size() - 1 and (sn[i + 1] as Vector2).dot(sn[i]) > 0.6:
+			n1 = ((sn[i + 1] as Vector2) + sn[i]).normalized()
+		var a: Vector2 = prof[i]
+		var b: Vector2 = prof[i + 1]
+		st.set_color(cols[i])
+		for k in sides:
+			var d0 := Vector2(cos(TAU * k / sides), sin(TAU * k / sides))
+			var d1 := Vector2(cos(TAU * (k + 1) / sides), sin(TAU * (k + 1) / sides))
+			var q := []
+			if a.x > 0.001:
+				q.append_array([[a, d0, n0], [a, d1, n0], [b, d1, n1]])
+			if b.x > 0.001:
+				q.append_array([[a, d0, n0], [b, d1, n1], [b, d0, n1]])
+			for v in q:
+				var pr: Vector2 = v[0]
+				var dr: Vector2 = v[1]
+				var nr: Vector2 = v[2]
+				st.set_normal(Vector3(dr.x * nr.x, nr.y, dr.y * nr.x).normalized())
+				st.add_vertex((Vector3(dr.x * pr.x, pr.y, dr.y * pr.x) + off) * U)
+
+# a rounded mound: centre height cy, radius r, flattened by ky; lit cap in `hi`
+static func _cc_dome(st: SurfaceTool, cy: float, r: float, ky: float, col: Color, hi: Color, off := Vector3.ZERO) -> void:
+	var prof: Array = []
+	var cols: Array = []
+	var angs := [-70.0, -35.0, -5.0, 22.0, 46.0, 68.0, 90.0]
+	for k in angs.size():
+		var a := deg_to_rad(angs[k])
+		prof.append(Vector2(r * cos(a) if k < angs.size() - 1 else 0.0, cy + r * ky * sin(a)))
+		if k > 0:
+			cols.append(hi if angs[k - 1] >= 46.0 else col)
+	_lathe(st, prof, cols, off)
+
+# a broadleaf tree: a short trunk under a round crown with a smaller one leaning off it
+static func cc_round_tree(h: float, r: float, leaf: Color, trunk: Color) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_lathe(st, [Vector2(r * 0.17, 0.0), Vector2(r * 0.12, h * 0.5)], [trunk], Vector3.ZERO, 7)
+	var hi := leaf.lightened(0.1)
+	_cc_dome(st, h * 0.58, r, 0.8, leaf, hi)
+	_cc_dome(st, h * 0.8, r * 0.62, 0.85, leaf, hi, Vector3(r * 0.42, 0, -r * 0.3))
+	return st.commit()
+
+# a conifer: smooth cones stacked on a trunk, each with a crisp lower edge; `cap` (snow) covers
+# the upper part of every tier when given
+static func cc_conifer(tiers: int, h: float, r: float, leaf: Color, trunk: Color, cap = null) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_lathe(st, [Vector2(r * 0.15, 0.0), Vector2(r * 0.11, h * 0.25)], [trunk], Vector3.ZERO, 7)
+	var y := h * 0.14
+	var th_ := (h - y) / tiers * 1.4
+	for t in tiers:
+		var rr := r * (1.0 - 0.72 * t / tiers)
+		var top := y + th_
+		var r_top := 0.0 if t == tiers - 1 else rr * 0.3
+		var c: Color = leaf.lightened(0.05 * t)
+		var prof := [Vector2(rr * 0.35, y - th_ * 0.02), Vector2(rr, y)]
+		var cols: Array = [leaf.darkened(0.12)]
+		if cap != null:
+			var m := 0.42
+			prof.append(Vector2(lerpf(rr, r_top, m), lerpf(y, top, m)))
+			cols.append(c)
+			cols.append(cap)
+		else:
+			cols.append(c)
+		prof.append(Vector2(r_top, top))
+		_lathe(st, prof, cols)
+		y += th_ * 0.6
+	return st.commit()
+
+# a smooth boulder: a low dome with a flat lit top (the instance stretches it)
+static func cc_boulder(stone: Color, top: Color) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_lathe(st, [Vector2(36.0, -4.0), Vector2(40.0, 8.0), Vector2(36.0, 20.0), Vector2(26.0, 29.0), Vector2(0.0, 31.0)],
+		[stone.darkened(0.06), stone, stone, top], Vector3.ZERO, 11)
+	return st.commit()
+
+static func cc_bush(r: float, leaf: Color) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_cc_dome(st, r * 0.25, r, 0.75, leaf, leaf.lightened(0.1))
+	_cc_dome(st, r * 0.2, r * 0.66, 0.75, leaf, leaf.lightened(0.1), Vector3(r * 0.8, 0, r * 0.3))
+	return st.commit()
+
+# The clean look's trees, rocks and bushes for the worlds that have them (the kit keeps its huts,
+# logs, densities and materials). "a_var" / "b_var": [mesh, share in %] colour variants.
+const CC_SCENERY := {
+	"forest": {
+		"round": [[Color("#4f8a3f"), 46], [Color("#629a45"), 34], [Color("#86ad4c"), 12], [Color("#d9b458"), 8]],
+		"conifer": [[Color("#2f6b55"), 60], [Color("#3c7a5c"), 40]],
+		"trunk": Color("#7a5a44"), "stone": Color("#8d9189"), "stone_top": Color("#a9ad9f"), "bush": Color("#5c9443"),
+	},
+	"snow": {
+		"conifer": [[Color("#2c6660"), 100]], "conifer_b": [[Color("#3a7a6c"), 100]],
+		"trunk": Color("#7a5a4a"), "cap": Color("#fbfcfd"), "stone": Color("#8b93a8"), "stone_top": Color("#f4f6f9"),
+	},
+}
+func _cc_scenery(kit: Dictionary) -> void:
+	var name := String(th["props"])
+	if not CC_SCENERY.has(name):
+		return
+	var S: Dictionary = CC_SCENERY[name]
+	var ao := func(m: ArrayMesh) -> ArrayMesh: return base_ao(m, 45.0, 0.8)
+	var a: Array = []
+	var b: Array = []
+	if name == "forest":
+		for v in S["round"]:
+			a.append([ao.call(cc_round_tree(165.0, 54.0, v[0], S["trunk"])), v[1]])
+		for v in S["conifer"]:
+			b.append([ao.call(cc_conifer(3, 215.0, 54.0, v[0], S["trunk"])), v[1]])
+		kit["bush"] = base_ao(cc_bush(30.0, S["bush"]), 30.0, 0.85)
+	else:
+		for v in S["conifer"]:
+			a.append([ao.call(cc_conifer(3, 165.0, 50.0, v[0], S["trunk"], S["cap"])), v[1]])
+		for v in S["conifer_b"]:
+			b.append([ao.call(cc_conifer(4, 235.0, 58.0, v[0], S["trunk"], S["cap"])), v[1]])
+	kit["a"] = a[0][0]
+	kit["b"] = b[0][0]
+	kit["a_var"] = a
+	kit["b_var"] = b
+	kit["rock"] = ao.call(cc_boulder(S["stone"], S["stone_top"]))
 
 # the scenery of each theme: two kinds of "tree", a hut, a rock, and how dense
 func _prop_kit() -> Dictionary:
