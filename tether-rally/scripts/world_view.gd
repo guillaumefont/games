@@ -1906,6 +1906,71 @@ static func cc_bush(r: float, leaf: Color) -> ArrayMesh:
 	_cc_dome(st, r * 0.2, r * 0.66, 0.75, leaf, leaf.lightened(0.1), Vector3(r * 0.8, 0, r * 0.3))
 	return st.commit()
 
+# a smooth tube along a path, closed by a rounded tip at its last point
+static func _tube(st: SurfaceTool, pts: Array, r: float, col: Color, sides := 9) -> void:
+	var path: Array = pts.duplicate()
+	var last: Vector3 = path[path.size() - 1]
+	var dir_end: Vector3 = (last - (path[path.size() - 2] as Vector3)).normalized()
+	var rad: Array = []
+	for k in path.size():
+		rad.append(r)
+	rad[rad.size() - 1] = r * 0.9
+	path.append(last + dir_end * r * 0.55)
+	rad.append(r * 0.6)
+	path.append(last + dir_end * r * 0.8)
+	rad.append(0.0)
+	var rings: Array = []
+	var side := Vector3(0, 0, 1)
+	for k in path.size():
+		var t: Vector3 = ((path[mini(k + 1, path.size() - 1)] as Vector3) - (path[maxi(k - 1, 0)] as Vector3)).normalized()
+		var u := side.cross(t).normalized()
+		var ring: Array = []
+		for j in sides:
+			var a := TAU * j / sides
+			var n := u * cos(a) + side * sin(a)
+			ring.append([(path[k] as Vector3) + n * float(rad[k]), n if k < path.size() - 2 else (n * 0.6 + t * 0.8).normalized()])
+		rings.append(ring)
+	st.set_color(col)
+	for k in rings.size() - 1:
+		for j in sides:
+			var j1 := (j + 1) % sides
+			var q := [rings[k][j], rings[k][j1], rings[k + 1][j1], rings[k][j], rings[k + 1][j1], rings[k + 1][j]]
+			for v in q:
+				st.set_normal(v[1])
+				st.add_vertex((v[0] as Vector3) * U)
+
+# sand: a cactus, a round-topped column with two arms that bend up out of it
+static func cc_cactus(h: float, col: Color) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var r := h * 0.1
+	var hi := col.lightened(0.1)
+	_lathe(st, [Vector2(r, 0.0), Vector2(r, h - r), Vector2(r * 0.87, h - r * 0.5), Vector2(r * 0.5, h - r * 0.13), Vector2(0.0, h)],
+		[col, col, hi, hi], Vector3.ZERO, 10)
+	for sd: float in [1.0, -1.0]:
+		var ay := h * (0.38 if sd > 0 else 0.52)
+		var ax := r * 2.3 * sd
+		var ar := r * 0.66
+		_tube(st, [Vector3(0, ay, 0), Vector3(ax * 0.6, ay, 0), Vector3(ax * 0.9, ay + ar * 0.5, 0), Vector3(ax, ay + ar * 1.5, 0), Vector3(ax, ay + h * 0.3, 0)], ar, col)
+	return st.commit()
+
+# rock: a stack of worn stone slabs, each a rounded drum with a flat lit top
+static func cc_stack(h: float, r: float, col: Color) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var y := 0.0
+	var rr := r
+	for k in 4:
+		var hh := h * (0.34 - k * 0.05)
+		var c := col.lightened(0.04 * k)
+		var o := Vector3(sin(k * 2.1) * r * 0.1, 0, cos(k * 1.7) * r * 0.1)
+		var e := minf(hh * 0.22, rr * 0.2)
+		_lathe(st, [Vector2(rr * 0.96, y), Vector2(rr, y + e), Vector2(rr, y + hh - e), Vector2(rr - e * 0.4, y + hh - e * 0.3), Vector2(rr - e, y + hh), Vector2(0.0, y + hh)],
+			[c.darkened(0.08), c, c, c, c.lightened(0.14)], o, 12)
+		y += hh
+		rr *= 0.74
+	return st.commit()
+
 # The clean look's trees, rocks and bushes for the worlds that have them (the kit keeps its huts,
 # logs, densities and materials). "a_var" / "b_var": [mesh, share in %] colour variants.
 const CC_SCENERY := {
@@ -1918,6 +1983,15 @@ const CC_SCENERY := {
 		"conifer": [[Color("#2c6660"), 100]], "conifer_b": [[Color("#3a7a6c"), 100]],
 		"trunk": Color("#7a5a4a"), "cap": Color("#fbfcfd"), "stone": Color("#8b93a8"), "stone_top": Color("#f4f6f9"),
 	},
+	"sand": {
+		"cactus": [[Color("#5a9070"), 55], [Color("#6fa27a"), 45]],
+		"stone": Color("#c98a5e"), "stone_top": Color("#e2ae80"),
+	},
+	"rock": {
+		"stack": [[Color("#7c7f86"), 50], [Color("#8a8a88"), 38], [Color("#9a8676"), 12]],
+		"heather": [[Color("#9a78ac"), 45], [Color("#b488b0"), 25], [Color("#7d9460"), 30]],
+		"stone": Color("#76797a"), "stone_top": Color("#9a9d98"),
+	},
 }
 func _cc_scenery(kit: Dictionary) -> void:
 	var name := String(th["props"])
@@ -1927,21 +2001,30 @@ func _cc_scenery(kit: Dictionary) -> void:
 	var ao := func(m: ArrayMesh) -> ArrayMesh: return base_ao(m, 45.0, 0.8)
 	var a: Array = []
 	var b: Array = []
-	if name == "forest":
-		for v in S["round"]:
-			a.append([ao.call(cc_round_tree(165.0, 54.0, v[0], S["trunk"])), v[1]])
-		for v in S["conifer"]:
-			b.append([ao.call(cc_conifer(3, 215.0, 54.0, v[0], S["trunk"])), v[1]])
-		kit["bush"] = base_ao(cc_bush(30.0, S["bush"]), 30.0, 0.85)
-	else:
-		for v in S["conifer"]:
-			a.append([ao.call(cc_conifer(3, 165.0, 50.0, v[0], S["trunk"], S["cap"])), v[1]])
-		for v in S["conifer_b"]:
-			b.append([ao.call(cc_conifer(4, 235.0, 58.0, v[0], S["trunk"], S["cap"])), v[1]])
-	kit["a"] = a[0][0]
-	kit["b"] = b[0][0]
-	kit["a_var"] = a
-	kit["b_var"] = b
+	match name:
+		"forest":
+			for v in S["round"]:
+				a.append([ao.call(cc_round_tree(165.0, 54.0, v[0], S["trunk"])), v[1]])
+			for v in S["conifer"]:
+				b.append([ao.call(cc_conifer(3, 215.0, 54.0, v[0], S["trunk"])), v[1]])
+			kit["bush"] = base_ao(cc_bush(30.0, S["bush"]), 30.0, 0.85)
+		"snow":
+			for v in S["conifer"]:
+				a.append([ao.call(cc_conifer(3, 165.0, 50.0, v[0], S["trunk"], S["cap"])), v[1]])
+			for v in S["conifer_b"]:
+				b.append([ao.call(cc_conifer(4, 235.0, 58.0, v[0], S["trunk"], S["cap"])), v[1]])
+		"sand":
+			for v in S["cactus"]:
+				a.append([ao.call(cc_cactus(140.0, v[0])), v[1]])
+		"rock":
+			for v in S["stack"]:
+				a.append([ao.call(cc_stack(250.0, 58.0, v[0])), v[1]])
+			for v in S["heather"]:
+				b.append([base_ao(cc_bush(26.0, v[0]), 30.0, 0.85), v[1]])
+	for pair in [["a", a], ["b", b]]:
+		if not (pair[1] as Array).is_empty():
+			kit[pair[0]] = pair[1][0][0]
+			kit[pair[0] + "_var"] = pair[1]
 	kit["rock"] = ao.call(cc_boulder(S["stone"], S["stone_top"]))
 
 # the scenery of each theme: two kinds of "tree", a hut, a rock, and how dense
@@ -4223,6 +4306,7 @@ func _update_fx(dt: float) -> void:
 	shake *= pow(0.02, dt)
 
 # ---------------------------------------------------------------- camera
+static var _shot_zoom := float(OS.get_environment("SHOT_ZOOM")) if OS.get_environment("SHOT_ZOOM") != "" else 1.0
 const FRAME_EDGE := 120.0   # land shown past the circuit's bounds when the view is held on it
 const FRAME_SAFE := 0.5     # the cars stay within this share of the half screen from its centre
 
@@ -4287,6 +4371,8 @@ func update_camera(race: Race, phase: String, dt: float, snap := false) -> void:
 		var span := mx - mn + Vector2(500, 500)
 		vis = maxf(base, maxf(span.y, span.x / aspect))
 		vis = minf(vis, vp.y / 0.14)
+		if _shot_zoom != 1.0:
+			vis *= _shot_zoom   # screenshots only (SHOT_ZOOM): a wider view, to show the scenery
 		# at the circuit's edge the view slides inward: the screen goes to the road, not the land beyond
 		mid = frame_on_circuit(mn, mx, b, Vector2(vis * aspect, vis / sin(PITCH)) * 0.5)
 		target = Vector3(mid.x, hy, mid.y)

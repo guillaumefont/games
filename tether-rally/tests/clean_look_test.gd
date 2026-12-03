@@ -51,13 +51,15 @@ func _initialize() -> void:
 			off = maxf(off, (q["c"] as Vector2).distance_to(tr.point_at(q["s"])["pos"]))
 		if off > 3.0:
 			fail("%s: the drawn road strays %.1f units from the driven one" % [theme, off])
-	# scenery (forest, snow): smooth round trees in a few tones, cheap enough for a phone
+	# scenery: smooth round trees, cacti and stone stacks in a few tones, cheap enough for a phone
 	for theme in WorldView.CC_SCENERY:
 		view.theme_override = theme
 		view.th = Themes.get_theme(theme)
 		var kit: Dictionary = view._prop_kit()
 		view._cc_scenery(kit)
 		for key in ["a_var", "b_var"]:
+			if not kit.has(key):
+				continue   # this world keeps one of its earlier props (the sand world's palm)
 			var share := 0
 			for v in kit[key]:
 				share += int(v[1])
