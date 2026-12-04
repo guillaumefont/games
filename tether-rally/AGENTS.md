@@ -149,8 +149,10 @@ even, many-sided facets), stone stacks are near-regular rings of flat facets (`_
 one shape per tone; only trunks and cacti are turned smooth (`_lathe`). A flat face must have one tone:
 `Premium.gradient` varies tone per face, not per triangle (the "house roof" diagonal). Pines are folded paper (Guillaume, 2026-12-04, of a
 paper-craft tree: "I like this shape for the pine trees", then "I don't want to shade the pine trees so they look the
-reference, I want you to shape them like so"): a wide stack of cones, each a skirt of eight flat panels with crisp folds
-and a scalloped hem drooping into points, one tone per tier, never a painted pattern (`cc_conifer`, `_cc_panel`). Tether towers
+reference, I want you to shape them like so"): a wide stack of cones, each a skirt of ten flat panels with crisp folds,
+one tone per tier, never a painted pattern (`cc_conifer`, `_cc_panel`). The hem is a real wave ("I want the edge to go up
+and down when going around the tree", after a level rim with dark notches read as "a triangle shade"): hem points sit
+low and high in turn, each panel one flat triangle from the tier's tip; he picked the gentle wave over a deep, spiky one. Tether towers
 (`_cc_tower`, `_cc_reel`): a round column on a pale plinth, a pale reel lid with one amber pointer; a sliding
 tower's rail (`_build_rails`) is that plinth drawn out into a round-ended bed with two thin rails.
 `SHOT_ZOOM=1.7` in the environment widens the race view for screenshots that show the scenery.

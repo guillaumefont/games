@@ -176,7 +176,7 @@ func _initialize() -> void:
 	print("clean_look_test: ok" if bad == 0 else "clean_look_test: %d failure(s)" % bad)
 	# "paper pine" (Guillaume, 2026-12-04, of a paper-craft tree: "I like this shape for the pine
 	# trees"): a conifer is tiers of flat panels meeting at folds. Every panel is one flat tone and
-	# each tier's hem droops into points at the folds.
+	# each tier's hem rises and falls around the tree.
 	var pine: ArrayMesh = WorldView.cc_conifer(4, 235.0, 58.0, Color("#4c8f7c"), Color("#6b4a3a"), null, 5)
 	var pa := pine.surface_get_arrays(0)
 	var pv: PackedVector3Array = pa[Mesh.ARRAY_VERTEX]
@@ -185,10 +185,18 @@ func _initialize() -> void:
 	var panels := {}   # plane -> colour
 	var mixed := 0
 	var tones := {}
+	var level := 0
 	for i in range(0, pv.size(), 3):
 		var nn := pn[i]
 		if nn.y < 0.05 or nn.y > 0.9:
 			continue   # undersides, the trunk's end
+		# "edge go up and down" (Guillaume, 2026-12-04: "the edge is still flat and you shade the
+		# triangle, but I don't want a triangle shade. I want the edge to go up and down when going
+		# around the tree"): a panel is one triangle from the tier's tip to a slanting hem edge
+		var ys := [pv[i].y, pv[i + 1].y, pv[i + 2].y]
+		ys.sort()
+		if ys[1] - ys[0] < (ys[2] - ys[0]) * 0.08:
+			level += 1
 		var key := "%d,%d,%d,%d" % [roundi(nn.x * 50), roundi(nn.y * 50), roundi(nn.z * 50), roundi(nn.dot(pv[i]) * 400)]
 		if panels.has(key) and not (panels[key] as Color).is_equal_approx(pc[i]):
 			mixed += 1
@@ -196,8 +204,10 @@ func _initialize() -> void:
 		tones[pc[i].to_html()] = true
 	if mixed > 0:
 		fail("paper pine: %d panels carry more than one tone" % mixed)
-	if panels.size() < 5 * 8:
-		fail("paper pine: only %d flat panels (5 tiers of 8 wanted)" % panels.size())
+	if panels.size() < 5 * 10:
+		fail("paper pine: only %d flat panels (5 tiers of 10 wanted)" % panels.size())
+	if level > 0:
+		fail("edge go up and down: %d panels end on a level hem" % level)
 	# "shape them like so" (Guillaume, 2026-12-04: "I don't want to shade the pine trees so they look the
 	# reference"): no painted pattern, a tier is one tone (5 tiers and the trunk at most)
 	if tones.size() > 6:
