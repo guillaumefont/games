@@ -11,6 +11,7 @@ Monorepo for Guillaume's games. The first three games were imported from their o
 | [`mer-des-brumes/`](mer-des-brumes/) | None: started here (2026-11-18) |
 | [`vantage/`](vantage/) | None: started here (2026-11-23) |
 | [`grand-prix-de-gym/`](grand-prix-de-gym/) | None: started here (2026-11-28), from a web prototype made with Constance |
+| [`chroma-derby/`](chroma-derby/) | None: started here (2026-12-04), a web prototype of a stunt-physics racer |
 
 Use `git log -- <folder>` to see a game's history.
 
@@ -27,6 +28,7 @@ All the games are published on one GitHub Pages site: https://guillaumefont.gith
 | Mer des Brumes | [`/games/mer-des-brumes/`](https://guillaumefont.github.io/games/mer-des-brumes/) | `/games/mer-des-brumes/pr/N/` |
 | Vantage | [`/games/vantage/`](https://guillaumefont.github.io/games/vantage/) | `/games/vantage/pr/N/` |
 | Grand Prix de Gym | [`/games/grand-prix-de-gym/`](https://guillaumefont.github.io/games/grand-prix-de-gym/) | `/games/grand-prix-de-gym/pr/N/` |
+| Chroma Derby (web prototype) | [`/games/chroma-derby/`](https://guillaumefont.github.io/games/chroma-derby/) | `/games/chroma-derby/pr/N/` |
 
 ## CI
 
@@ -35,7 +37,8 @@ change touches that game's folder (or its workflows):
 
 - `<game>-build.yml` exports Web and/or Android, publishes the build to its folder on the `gh-pages` branch,
   and comments a preview link on pull requests (removed when the PR closes).
-- `tether-rally-sim.yml`, `star-breaker-test.yml`, `aurite-front-sim.yml`, `perigee-test.yml`, `mer-des-brumes-test.yml`, `vantage-test.yml`, `grand-prix-de-gym-test.yml` run the headless tests.
+- `tether-rally-sim.yml`, `star-breaker-test.yml`, `aurite-front-sim.yml`, `perigee-test.yml`, `mer-des-brumes-test.yml`, `vantage-test.yml`, `grand-prix-de-gym-test.yml`, `chroma-derby-test.yml` run the headless tests.
+  Chroma Derby (stunt-physics racer, 2026-12-04) is a web prototype only so far: its build publishes `chroma-derby/web/` as is, no APK.
   Perigee is a Godot game too since 2026-11-16; its builds also publish the original web prototype under `prototype/`.
   Mer des Brumes (pirate naval battles, 2026-11-18) does the same with its web prototype.
   Vantage (vertical shmup with third-person chase episodes, 2026-11-23) and Grand Prix de Gym update themselves on Android like the others.
