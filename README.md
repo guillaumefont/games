@@ -11,6 +11,7 @@ Monorepo for Guillaume's games. The first three games were imported from their o
 | [`mer-des-brumes/`](mer-des-brumes/) | None: started here (2026-11-18) |
 | [`vantage/`](vantage/) | None: started here (2026-11-23) |
 | [`grand-prix-de-gym/`](grand-prix-de-gym/) | None: started here (2026-11-28), from a web prototype made with Constance |
+| [`scrapline/`](scrapline/) | None: started here (2026-12-04), a web prototype of a vintage cockpit racer |
 
 Use `git log -- <folder>` to see a game's history.
 
@@ -27,6 +28,7 @@ All the games are published on one GitHub Pages site: https://guillaumefont.gith
 | Mer des Brumes | [`/games/mer-des-brumes/`](https://guillaumefont.github.io/games/mer-des-brumes/) | `/games/mer-des-brumes/pr/N/` |
 | Vantage | [`/games/vantage/`](https://guillaumefont.github.io/games/vantage/) | `/games/vantage/pr/N/` |
 | Grand Prix de Gym | [`/games/grand-prix-de-gym/`](https://guillaumefont.github.io/games/grand-prix-de-gym/) | `/games/grand-prix-de-gym/pr/N/` |
+| Scrapline | [`/games/scrapline/`](https://guillaumefont.github.io/games/scrapline/) | `/games/scrapline/pr/N/` |
 
 ## CI
 
