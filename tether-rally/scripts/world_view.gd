@@ -79,6 +79,7 @@ var shake := 0.0
 
 # camera state (world units, prototype space)
 var cam_t := Vector3.ZERO     # target (x, h, y)
+var cam_aim := Vector3.ZERO   # where the view is heading, smoothed (see follow_step)
 var cam_vis := 1450.0         # visible height in world units
 var menu_cover_px := 0.0      # screen pixels on the left hidden by the menu panel
 var _vert_mat: StandardMaterial3D
@@ -4572,6 +4573,7 @@ func _update_fx(dt: float) -> void:
 static var _shot_zoom := float(OS.get_environment("SHOT_ZOOM")) if OS.get_environment("SHOT_ZOOM") != "" else 1.0
 const FRAME_EDGE := 120.0   # land shown past the circuit's bounds when the view is held on it
 const FRAME_SAFE := 0.5     # the cars stay within this share of the half screen from its centre
+const FRAME_KNEE := 260.0   # the view eases into its stops over this many units
 
 # Where the gameplay view looks, for cars spanning mn..mx: centred on them in the middle of the
 # circuit, but held inside the circuit's bounds `b` near its edges (Guillaume, 2026-12-03: "no need
@@ -4583,15 +4585,46 @@ static func frame_on_circuit(mn: Vector2, mx: Vector2, b: Rect2, half: Vector2) 
 	for ax in 2:
 		var lo := g.position[ax] + half[ax]
 		var hi := g.end[ax] - half[ax]
-		var v: float = (lo + hi) * 0.5 if lo > hi else clampf(out[ax], lo, hi)
+		var v: float = (lo + hi) * 0.5 if lo > hi else _ease_clamp(out[ax], lo, hi, FRAME_KNEE)
 		var s_lo := mx[ax] - half[ax] * FRAME_SAFE
 		var s_hi := mn[ax] + half[ax] * FRAME_SAFE
 		if s_lo <= s_hi:
+			# rounded corners here too: the view starts to follow a car a little before it must
+			v = _ease_max(v, s_lo, FRAME_KNEE * 0.5)
+			v = -_ease_max(-v, -s_hi, FRAME_KNEE * 0.5)
 			v = clampf(v, s_lo, s_hi)
 		else:
 			v = out[ax]
 		out[ax] = v
 	return out
+
+# The view's stops are eased, not hard (Guillaume, 2026-12-04: the camera "can be too wavy"): a
+# hard clamp made the view stop dead and start again each time the car came near the circuit's
+# edge, a jolt on every bend of a winding track. clamp() with its two corners rounded over `knee`
+# units: it slows into a stop and never passes it.
+static func _ease_clamp(x: float, lo: float, hi: float, knee: float) -> float:
+	var m := minf(knee, (hi - lo) * 0.5)
+	if m <= 0.001:
+		return clampf(x, lo, hi)
+	if x > hi - m:
+		return hi - m * exp(-(x - (hi - m)) / m)
+	if x < lo + m:
+		return lo + m * exp(-((lo + m) - x) / m)
+	return x
+
+# max() with its corner rounded: never below either value, at most knee / 2 above them
+static func _ease_max(a: float, b: float, knee: float) -> float:
+	return 0.5 * (a + b + sqrt((a - b) * (a - b) + knee * knee))
+
+# One step of the view following its target. Two eased stages in a row, so the view has no
+# sudden change of speed when its target does (a car leaving a bend, a stop reached): the first
+# smooths where to look, the second moves the camera there.
+const FOLLOW_AIM := 6.0     # 1/s
+const FOLLOW_MOVE := 14.0   # 1/s
+static func follow_step(aim: Vector3, cam: Vector3, target: Vector3, dt: float) -> Array:
+	aim = aim.lerp(target, 1.0 - exp(-FOLLOW_AIM * dt))
+	cam = cam.lerp(aim, 1.0 - exp(-FOLLOW_MOVE * dt))
+	return [aim, cam]
 
 # Same framing rule as the prototype: about 1450 world units across the short side
 # of the screen, zooming out to keep two local players in view.
@@ -4639,8 +4672,13 @@ func update_camera(race: Race, phase: String, dt: float, snap := false) -> void:
 		# at the circuit's edge the view slides inward: the screen goes to the road, not the land beyond
 		mid = frame_on_circuit(mn, mx, b, Vector2(vis * aspect, vis / sin(PITCH)) * 0.5)
 		target = Vector3(mid.x, hy, mid.y)
-	var k := 1.0 if snap else 1.0 - exp(-(3.7 if phase == "menu" else 7.6) * dt)
-	cam_t = cam_t.lerp(target, k)
+	if snap or phase == "menu" or race == null:
+		cam_t = cam_t.lerp(target, 1.0 if snap else 1.0 - exp(-3.7 * dt))
+		cam_aim = cam_t
+	else:
+		var st := follow_step(cam_aim, cam_t, target, dt)
+		cam_aim = st[0]
+		cam_t = st[1]
 	cam_vis = lerpf(cam_vis, vis, 1.0 if snap else 1.0 - exp(-3.7 * dt))
 	var dist := cam_vis * U * 0.5 / tan(deg_to_rad(FOV) * 0.5) * 0.92
 	var focus := Vector3(cam_t.x, cam_t.y, cam_t.z) * U
@@ -4691,11 +4729,11 @@ func update_camera(race: Race, phase: String, dt: float, snap := false) -> void:
 const CINE_SHOTS := {
 	# pitch (deg) from..to, distance (m) from..to, yaw (deg, 0 = in front of the nose,
 	# 180 = behind) at the start, yaw speed (deg/s), ease in / out (s), look height (m)
-	"intro":  { "pitch": [24.0, 34.0], "dist": [6.2, 7.2], "yaw": 155.0, "spin": 5.0, "in": 0.01, "out": 0.6, "lift": 0.18 },
-	"finish": { "pitch": [19.0, 19.0], "dist": [6.4, 6.4], "yaw": 180.0, "spin": 0.0, "chase": 18.0, "in": 1.0, "out": 0.6, "lift": 0.2 },
-	"win":    { "pitch": [16.0, 16.0], "dist": [5.8, 5.8], "yaw": 180.0, "spin": 0.0, "chase": 24.0, "in": 0.9, "out": 0.6, "lift": 0.18 },
-	"card":   { "pitch": [16.0, 16.0], "dist": [5.6, 5.6], "yaw": 50.0, "spin": 10.0, "in": 1.0, "out": 0.7, "lift": 0.18 },
-	"freeze": { "pitch": [22.0, 22.0], "dist": [6.2, 6.2], "yaw": 160.0, "spin": 0.0, "in": 0.55, "out": 0.45, "lift": 0.0 },
+	"intro":  { "pitch": [38.0, 48.0], "dist": [11.0, 13.0], "yaw": 155.0, "spin": 5.0, "in": 0.01, "out": 0.6, "lift": 0.18 },
+	"finish": { "pitch": [32.0, 32.0], "dist": [12.0, 12.0], "yaw": 180.0, "spin": 0.0, "chase": 18.0, "in": 1.0, "out": 0.6, "lift": 0.2 },
+	"win":    { "pitch": [29.0, 29.0], "dist": [10.5, 10.5], "yaw": 180.0, "spin": 0.0, "chase": 24.0, "in": 0.9, "out": 0.6, "lift": 0.18 },
+	"card":   { "pitch": [16.0, 16.0], "dist": [5.6, 5.6], "yaw": 50.0, "spin": 10.0, "in": 1.0, "out": 0.7, "lift": 0.18, "mist": 1.0 },
+	"freeze": { "pitch": [22.0, 22.0], "dist": [6.2, 6.2], "yaw": 160.0, "spin": 0.0, "in": 0.55, "out": 0.45, "lift": 0.0, "mist": 1.0 },
 }
 # No shot frames a car closer than this (m, eye to look point): closer in, the low-poly
 # models stop reading as toys and the facets show (Guillaume, 2026-11-16). camera_test
@@ -4873,7 +4911,11 @@ func _cine_floor(p: Vector2) -> float:
 # every material's shader version and stall a frame while they compile.
 func _cine_fog(w: float) -> void:
 	env.fog_light_color = env.background_color
-	env.fog_density = 0.03 * w if w > 0.01 else 0.0
+	# only the low tutorial shots still need it: the start and finish cameras sit high enough
+	# to keep the world's edge out of frame (Guillaume, 2026-12-04, asked what the mist was for)
+	var key := cine_shot if cine_shot != "" else _cine_last
+	var k: float = CINE_SHOTS[key].get("mist", 0.0) if CINE_SHOTS.has(key) else 0.0
+	env.fog_density = 0.03 * w * k if w > 0.01 else 0.0
 
 
 # ---------------------------------------------------------------- reshaped vehicles (prototype)
