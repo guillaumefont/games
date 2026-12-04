@@ -54,6 +54,34 @@ func clean_look(g: Game) -> void:
 	check(sc.v > c.v and sc.s < c.s and sc.s > c.s * 0.8 and absf(sc.h - c.h) < 0.01, "colours are softened: paler, a little less saturated, same hue")
 	# nothing that darkens: baked model occlusion and hollows are gentler
 	check(Models.CLEAN_AO < 1.0, "baked model occlusion is gentler")
+	# clean lines on the land (Guillaume, 2026-12-04: "the landscape clean lines"): the ground's
+	# colour bands are painted per pixel from a strip with hard steps, not blended between vertices
+	for theme in ["coast", "dunes", "ice", "volcano"]:
+		g.apply_theme(theme)
+		check(Models.lut_on() and float(Models.ground_mat().get_shader_parameter("lut_on")) == 1.0, "%s: the ground paints its own colour bands" % theme)
+		var img := Models.ground_lut().get_image()
+		var blend := 0
+		for x in range(1, img.get_width() - 1):
+			var h := lerpf(Models.LUT_H.x, Models.LUT_H.y, (x + 0.5) / img.get_width())
+			if h < 0.0:
+				continue   # water keeps its depth gradient
+			var a := img.get_pixel(x - 1, 0)
+			var m := img.get_pixel(x, 0)
+			var b := img.get_pixel(x + 1, 0)
+			# a pixel between two different neighbours, unlike both, is a blend
+			if not a.is_equal_approx(b) and not m.is_equal_approx(a) and not m.is_equal_approx(b):
+				blend += 1
+		check(blend == 0, "%s: land bands meet on a clean line (%d blended steps)" % [theme, blend])
+		var land := Models.ground_chunk(g.noise, -40.0, Vector2(60, 30), 2.0, 0.0)
+		var arr := land.surface_get_arrays(land.get_surface_count() - 1)
+		var cs: PackedColorArray = arr[Mesh.ARRAY_COLOR]
+		var uv2: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV2]
+		var ok := true
+		for i in cs.size():
+			ok = ok and absf(cs[i].r - cs[i].b) < 0.01 and uv2[i].y > 5.0
+		check(ok, "%s: the ground's vertices carry only shading and the shape height" % theme)
+	g.apply_theme("city")
+	check(not Models.lut_on(), "the city keeps its own paving colours")
 	g.apply_theme("coast")
 
 

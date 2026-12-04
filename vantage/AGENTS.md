@@ -500,6 +500,12 @@ restart" button (`Game.refresh_game()`). Tests load `scenes/main.tscn` directly.
   colours), baked model occlusion halved (`CLEAN_AO`), no darkened hollows. Glows, shots and halos keep
   their full colour, so they stand out more. Shadows stay soft-edged (Vantage's own call, see below).
   Snow lit by sun + ambient must stay under white: check the ice world after touching the light.
+  Clean lines on the land (Guillaume, 2026-12-04: "the landscape clean lines"): the ground shader paints the
+  land's colour bands per pixel from `Models.ground_lut` (a 1024 px strip of `ground_col(h, crisp)` over
+  `LUT_H`, hard steps on land, gradients kept for water depth), by the shape height in UV2.y (plus `LUT_OFS`,
+  so the scenery sharing the chunk's mesh, UV2 0, keeps its colours). Ground vertex colours are then only
+  shading (white, darkened at depth) and the rock flag; the rock rim is a crisp anti-aliased line. Not in
+  the city (`lut_on`). A new land colour goes in `ground_col`, with `ss` for a band edge.
 - The look (premium pass, now `CLASSIC_LOOK=1` only for the light and colour parts): gradient sky shader, filmic tonemap, a cool fill light, rim light on the
   model material, chamfered top edges on straight `prism`s (automatic). The terrain is low poly but
   soft (Guillaume found hard facets too triangular): normals are 80% the land's broad shape (from the

@@ -84,8 +84,13 @@ uniform vec3 glint : source_color = vec3(1.0, 0.97, 0.88);
 // the land's baked sun shadow (UV2.x: how deep in it the vertex lies, 0 to 1, see
 // Models.sun_shade, blended softly across each cell) and its colour (sRGB)
 uniform vec3 shade_k = vec3(0.36, 0.37, 0.53);
-// the clean look: calmer rock strata (0 = the classic look); its soft colours are in the vertices
+// the clean look: calmer rock strata, crisp rock rims (0 = the classic look)
 uniform float clean = 0.0;
+// the clean look's land colours by shape height (UV2.y), `Models.ground_lut`: bands meet on a
+// clean line; the vertex colour then only darkens (1 = untouched)
+uniform sampler2D land_lut : filter_linear, repeat_disable;   // sRGB values, read as the vertex colours are
+uniform float lut_on = 0.0;
+uniform vec2 lut_h = vec2(-1.2, 1.2);
 varying vec3 wpos;
 varying float flat_up;
 
@@ -104,7 +109,14 @@ void vertex() {
 
 void fragment() {
 	vec3 col = COLOR.rgb;
-	float rock = smoothstep(0.3, 0.55, 1.0 - COLOR.a);
+	if (lut_on > 0.0 && UV2.y > 5.0) {   // the ground itself, not the scenery built into its mesh
+		vec3 lc = texture(land_lut, vec2((UV2.y - 10.0 - lut_h.x) / (lut_h.y - lut_h.x), 0.5)).rgb;
+		col *= OUTPUT_IS_SRGB ? lc : to_linear(lc);
+	}
+	float rf = 1.0 - COLOR.a;
+	// clean: the rock starts on a crisp, anti-aliased line instead of a soft smear
+	float aa = max(fwidth(rf), 0.002);
+	float rock = mix(smoothstep(0.3, 0.55, rf), smoothstep(0.42 - aa, 0.42 + aa, rf), clean);
 	vec3 rc = rock_c * (1.0 - clamp(-wpos.y * 0.025, 0.0, 0.25));
 	rc *= wpos.y < -0.6 ? 1.0 - clamp(-wpos.y * 0.03, 0.0, 0.3) : 1.0;
 	col = mix(col, rc, rock);
@@ -178,6 +190,10 @@ static func ground_mat() -> ShaderMaterial:
 	_cache["ground"].set_shader_parameter("water", lq[0])
 	_cache["ground"].set_shader_parameter("lava", lq[1])
 	_cache["ground"].set_shader_parameter("rock_c", rock_col(0.0))
+	_cache["ground"].set_shader_parameter("lut_on", 1.0 if lut_on() else 0.0)
+	_cache["ground"].set_shader_parameter("lut_h", LUT_H)
+	if lut_on():
+		_cache["ground"].set_shader_parameter("land_lut", ground_lut())
 	# the city's paving stays clean (Guillaume, 2026-11-27: the city looked "dirty"): no mottle, no
 	# cloud shadows blotching its streets
 	_cache["ground"].set_shader_parameter("detail", 0.0 if theme == "city" or clean else GROUND_DETAIL)
@@ -1434,35 +1450,68 @@ static func rock_col(y: float) -> Color:
 	return c.darkened(clampf(-y * 0.025, 0.0, 0.25))
 
 
-static func ground_col(h: float) -> Color:
+## The land's colour at shape height h (below 0: water, washes, canals, lava). With `crisp`, the
+## land's bands meet on a clean line instead of blending (the clean look's `ground_lut`); the
+## water's depth keeps its gradient.
+static func ground_col(h: float, crisp := false) -> Color:
+	var ss := func(a: float, b: float, x: float) -> float:
+		return (1.0 if x >= (a + b) * 0.5 else 0.0) if crisp else smoothstep(a, b, x)
 	match theme:
 		"dunes":
 			if h < 0.0:   # dry washes and salt pans
 				return Color8(0xc4, 0xa2, 0x70).lerp(Color8(0xe6, 0xd6, 0xb4), smoothstep(-0.1, -0.4, h))
-			var d := Color8(0xee, 0xd0, 0x92).lerp(Color8(0xe0, 0xa8, 0x66), smoothstep(0.3, 0.5, h))
-			return d.lerp(Color8(0xb4, 0x62, 0x40), smoothstep(0.74, 0.8, h))
+			var d := Color8(0xee, 0xd0, 0x92).lerp(Color8(0xe0, 0xa8, 0x66), ss.call(0.3, 0.5, h))
+			return d.lerp(Color8(0xb4, 0x62, 0x40), ss.call(0.74, 0.8, h))
 		"city":
 			if h < 0.0:   # canals
 				return Color8(0x26, 0x40, 0x4e).lerp(Color8(0x4e, 0x4e, 0x4e), smoothstep(-0.06, 0.0, h))
 			# scorched banks along the canals, ash-grey concrete under the blocks (City paves the rest)
-			return Color8(0x44, 0x40, 0x36).lerp(Color8(0x56, 0x56, 0x58), smoothstep(0.1, 0.16, h))
+			return Color8(0x44, 0x40, 0x36).lerp(Color8(0x56, 0x56, 0x58), ss.call(0.1, 0.16, h))
 		"ice":
 			if h < 0.0:   # cold sea, pale where the shelf meets it
 				return Color8(0x1c, 0x3e, 0x60).lerp(Color8(0x6e, 0xae, 0xcc), smoothstep(-0.12, 0.0, h) * 0.8)
-			var c := Color8(0xd6, 0xea, 0xf4).lerp(Color8(0xf6, 0xfa, 0xfd), smoothstep(0.08, 0.14, h))
-			return c.lerp(Color8(0xb4, 0xce, 0xe2), smoothstep(0.7, 0.76, h))   # glacier ice on the heights
+			var c := Color8(0xd6, 0xea, 0xf4).lerp(Color8(0xf6, 0xfa, 0xfd), ss.call(0.08, 0.14, h))
+			return c.lerp(Color8(0xb4, 0xce, 0xe2), ss.call(0.7, 0.76, h))   # glacier ice on the heights
 		"volcano":
 			if h < 0.0:   # lava, a dark crust at its edge
 				return Color8(0xf0, 0x6a, 0x1e).lerp(Color8(0x50, 0x26, 0x1e), smoothstep(-0.1, 0.0, h))
 			# basalt, ash, then dark rusty rock on the heights (never as bright as the lava)
-			var c := Color8(0x4a, 0x42, 0x42).lerp(Color8(0x74, 0x6c, 0x68), smoothstep(0.35, 0.5, h))
-			return c.lerp(Color8(0x5e, 0x44, 0x3e), smoothstep(0.72, 0.78, h))
+			var c := Color8(0x4a, 0x42, 0x42).lerp(Color8(0x74, 0x6c, 0x68), ss.call(0.35, 0.5, h))
+			return c.lerp(Color8(0x5e, 0x44, 0x3e), ss.call(0.72, 0.78, h))
 	if h < 0.0:
 		# deep blue out at sea, turquoise shallows along the coast
 		return SEA.lerp(SEA_D, smoothstep(-0.08, -0.5, h)).lerp(Color8(0x3f, 0xa6, 0xb4), smoothstep(-0.1, 0.0, h) * 0.75)
-	var c := SAND.lerp(GRASS, smoothstep(0.05, 0.09, h))
-	c = c.lerp(FOREST, smoothstep(0.3, 0.34, h))
-	return c.lerp(ROCK, smoothstep(0.5, 0.56, h))
+	var c := SAND.lerp(GRASS, ss.call(0.05, 0.09, h))
+	c = c.lerp(FOREST, ss.call(0.3, 0.34, h))
+	return c.lerp(ROCK, ss.call(0.5, 0.56, h))
+
+
+## The clean look's land colours, worked out per pixel by the ground shader from the shape height
+## (UV2.y) instead of blended between vertices: each band meets the next on a clean line, and the
+## shore is a crisp edge (Guillaume, 2026-12-04: "the landscape clean lines"). Softened like every
+## colour of the clean look. One 1024 x 1 strip per world over `LUT_H`.
+const LUT_H := Vector2(-1.2, 1.2)
+## The ground's UV2.y is its shape height plus this, so the scenery sharing its mesh (UV2 0) is
+## told apart and keeps its own colours.
+const LUT_OFS := 10.0
+const LUT_W := 1024
+
+
+static func ground_lut() -> ImageTexture:
+	var key := "lut_" + theme
+	if not _cache.has(key):
+		var img := Image.create(LUT_W, 1, false, Image.FORMAT_RGB8)
+		for x in LUT_W:
+			var h := lerpf(LUT_H.x, LUT_H.y, (x + 0.5) / LUT_W)
+			img.set_pixel(x, 0, soft(ground_col(h, true)))
+		_cache[key] = ImageTexture.create_from_image(img)
+	return _cache[key]
+
+
+## Whether the ground takes its colours from `ground_lut` (the clean look, every world but the
+## city, whose ground is mostly its own paving).
+static func lut_on() -> bool:
+	return clean and theme != "city"
 
 
 ## The x of each column of ground vertices: `core` wide at `cell` spacing around the centre line,
@@ -1615,7 +1664,9 @@ static func ground_chunk(noise: FastNoiseLite, z0: float, size: Vector2, cell: f
 		var mr := []
 		for j in nz + 1:
 			var h: float = hs[i][j]
-			var c := soft(ground_col(h)) if clean else ground_col(h)
+			# the clean look: the shader paints the land's colour (`ground_lut`), the vertex only
+			# carries how much darker it is here (and the rock flag in alpha)
+			var c := Color.WHITE if lut_on() else ground_col(h)
 			var y: float = vs[i][j].y
 			if h >= 0.0:
 				var around := 0.0
@@ -1650,6 +1701,7 @@ static func ground_chunk(noise: FastNoiseLite, z0: float, size: Vector2, cell: f
 			var qn := [ns[i][j], ns[i + 1][j], ns[i + 1][j + 1], ns[i][j + 1]]
 			var qc := [cs[i][j], cs[i + 1][j], cs[i + 1][j + 1], cs[i][j + 1]]
 			var qm := [ms[i][j], ms[i + 1][j], ms[i + 1][j + 1], ms[i][j + 1]]
+			var qh := [hs[i][j], hs[i + 1][j], hs[i + 1][j + 1], hs[i][j + 1]]
 			# split along the shorter diagonal of heights so ridges read as ridges
 			var flip: bool = absf(q[0].y - q[2].y) > absf(q[1].y - q[3].y)
 			var order := [[0, 1, 3], [1, 2, 3]] if flip else [[0, 1, 2], [0, 2, 3]]
@@ -1667,7 +1719,7 @@ static func ground_chunk(noise: FastNoiseLite, z0: float, size: Vector2, cell: f
 					gv.append(q[k])
 					gn.append(((qn[k] as Vector3) * 0.8 + fn * 0.2).normalized())
 					gc.append(qc[k])
-					gm.append(Vector2(qm[k], 0.0))
+					gm.append(Vector2(qm[k], qh[k] + LUT_OFS))
 			# rivers, lakes and lava: a moving surface over the ground (Relief.fx_mesh)
 			var wq := [wet[i][j], wet[i + 1][j], wet[i + 1][j + 1], wet[i][j + 1]]
 			var nwet := 0
