@@ -912,9 +912,10 @@ func _build_road() -> void:
 			if elevated:
 				# bridge: wooden rail with snow lying on top
 				var rh := RAIL_H + 10.0
-				road.quad(P.call(ca, na, o1, ha), P.call(cb, nb, o1, hb), P.call(cb, nb, o1, hb + rh), P.call(ca, na, o1, ha + rh), _deck_col(COL_DECK_LIGHT).darkened(0.12), -out_hint)
-				road.quad(P.call(ca, na, o1, ha + rh), P.call(cb, nb, o1, hb + rh), P.call(cb, nb, o2, hb + rh), P.call(ca, na, o2, ha + rh), _deck_col(COL_DECK_LIGHT).lightened(0.1) if premium and th.has("rim") else th["rail_top"], up)
-				road.quad(P.call(ca, na, o2, ha - 22.0), P.call(cb, nb, o2, hb - 22.0), P.call(cb, nb, o2, hb + rh), P.call(ca, na, o2, ha + rh), _deck_col(COL_DECK_LIGHT).darkened(0.25), out_hint)
+				var rc := rail_cols()   # inner face, top, outer face
+				road.quad(P.call(ca, na, o1, ha), P.call(cb, nb, o1, hb), P.call(cb, nb, o1, hb + rh), P.call(ca, na, o1, ha + rh), rc[0], -out_hint)
+				road.quad(P.call(ca, na, o1, ha + rh), P.call(cb, nb, o1, hb + rh), P.call(cb, nb, o2, hb + rh), P.call(ca, na, o2, ha + rh), rc[1], up)
+				road.quad(P.call(ca, na, o2, ha - 22.0), P.call(cb, nb, o2, hb - 22.0), P.call(cb, nb, o2, hb + rh), P.call(ca, na, o2, ha + rh), rc[2], out_hint)
 			else:
 				# snowbank: a steep shaded inner face, a rounded white crest and a long
 				# gentle slope out into the snowfield
@@ -1125,6 +1126,18 @@ const WINDOW_LOOK := {
 	"sand":   [Color("#a8743f"), Color("#d9aa6c"), Color("#c4945a")],
 	"rock":   [Color("#3b4046"), Color("#6c737b"), Color("#575e66")],
 }
+# The walls along a raised road, as [inner face, top, outer face]. In the clean look they take
+# the world's run-off colour, never the road's dark grey (Guillaume, 2026-12-04: "Black barriers
+# aren't the nicest"; he picked the world colour over a white wall and a low wall).
+func rail_cols() -> Array:
+	if proto_cc and th.has("runoff"):
+		var base: Color = th["runoff"]
+		# these quads take vertex colours as they are, so hand them over already linear
+		return [base.darkened(0.1).srgb_to_linear(), base.srgb_to_linear(), base.darkened(0.18).srgb_to_linear()]
+	return [_deck_col(COL_DECK_LIGHT).darkened(0.12),
+		_deck_col(COL_DECK_LIGHT).lightened(0.1) if premium and th.has("rim") else th["rail_top"],
+		_deck_col(COL_DECK_LIGHT).darkened(0.25)]
+
 # bridge timber: in the premium look bridges are grey like the road (Guillaume, 2026-11-22)
 func _deck_col(wood: Color) -> Color:
 	if not (premium and th.has("rim")):
