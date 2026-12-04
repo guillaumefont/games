@@ -24,6 +24,16 @@ func _initialize() -> void:
 		var tr := TrackData.new(Defs.TRACKS[8], "standard")
 		for step in view.build_steps(tr):
 			step.call()
+		# "black barriers" (Guillaume, 2026-12-04: "Black barriers aren't the nicest"; he picked the
+		# world colour): the walls along a raised road take the world's run-off colour, all three
+		# faces light, and none of them the road's dark grey
+		var rc: Array = view.rail_cols()
+		var run: Color = view.th["runoff"]
+		if not (rc[1] as Color).is_equal_approx(run.srgb_to_linear()):
+			fail("%s: black barriers: the wall top is not the world's run-off colour" % theme)
+		for c: Color in rc:
+			if c.linear_to_srgb().get_luminance() < 0.5:
+				fail("%s: black barriers: a wall face is dark (%s)" % [theme, c.linear_to_srgb().to_html(false)])
 		# flat neutral light: no tone curve, bloom or tint
 		var env: Environment = view.env
 		if env.tonemap_mode != Environment.TONE_MAPPER_LINEAR or env.glow_enabled:
