@@ -1,0 +1,98 @@
+name: Chroma Derby builds
+
+# Chroma Derby is a web prototype (plain HTML + JS + a vendored three.js, no build step), so the
+# "build" is publishing chroma-derby/web/ as it is on GitHub Pages (gh-pages branch):
+#   main           -> https://<owner>.github.io/<repo>/chroma-derby/
+#   pull request N -> https://<owner>.github.io/<repo>/chroma-derby/pr/N/
+# Each open PR keeps its own preview, linked in a comment on the PR; it is removed when the PR
+# is closed. The site itself is deployed by pages.yml.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "chroma-derby/**"
+      - ".github/workflows/chroma-derby-*.yml"
+      - ".github/publish-pages.sh"
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+    paths:
+      - "chroma-derby/**"
+      - ".github/workflows/chroma-derby-*.yml"
+      - ".github/publish-pages.sh"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write # start the Deploy Pages workflow
+
+concurrency:
+  group: builds-chroma-derby-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build number
+        run: echo "BUILD=$((1000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+
+      # the build id shows on the title card, so a report tells which build it came from
+      - name: Stage the web prototype
+        env:
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/stage"
+          cp -r chroma-derby/web/. "$RUNNER_TEMP/stage/"
+          id="b$BUILD${PR:+ pr$PR} ${SHA::7}"
+          sed -i "s|<span id=\"build\"></span>|<span id=\"build\">$id</span>|" "$RUNNER_TEMP/stage/index.html"
+          grep -c "id=\"build\">b" "$RUNNER_TEMP/stage/index.html"
+
+      - name: Publish to gh-pages
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEST: ${{ github.event.pull_request.number && format('chroma-derby/pr/{0}', github.event.pull_request.number) || 'chroma-derby' }}
+        run: bash .github/publish-pages.sh "$RUNNER_TEMP/stage" "$DEST" "Build of ${GITHUB_SHA::7} for $DEST"
+
+      - name: Deploy the site
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref "${{ github.event.repository.default_branch }}" || echo "::warning::Could not start Deploy Pages"
+
+      - name: Link the preview on the PR
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        env:
+          BUILD: ${{ env.BUILD }}
+        with:
+          script: |
+            const n = context.issue.number;
+            const base = `https://${context.repo.owner}.github.io/${context.repo.repo}/chroma-derby/pr/${n}/`;
+            const body = `<!-- preview:chroma-derby -->\n**Chroma Derby preview of this PR** (build ${process.env.BUILD}, updated on every push, sha ${context.sha.slice(0, 7)})\n\n- Play in the browser: ${base}\n- Autopilot demo: ${base}?autoplay\n\nIt may take a minute after the build for GitHub Pages to refresh.`;
+            const { data: comments } = await github.rest.issues.listComments({ ...context.repo, issue_number: n });
+            const old = comments.find(c => c.body.startsWith('<!-- preview:chroma-derby -->'));
+            if (old) await github.rest.issues.updateComment({ ...context.repo, comment_id: old.id, body });
+            else await github.rest.issues.createComment({ ...context.repo, issue_number: n, body });
+
+  # a closed PR's preview is deleted
+  cleanup:
+    if: github.event_name == 'pull_request' && github.event.action == 'closed'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - name: Remove the PR preview
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash .github/publish-pages.sh "" "chroma-derby/pr/${{ github.event.pull_request.number }}" "Remove chroma-derby preview of PR ${{ github.event.pull_request.number }}"
+
+      - name: Deploy the site
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref "${{ github.event.repository.default_branch }}" || echo "::warning::Could not start Deploy Pages"

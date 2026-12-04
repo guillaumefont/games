@@ -1,0 +1,38 @@
+name: Chroma Derby headless test
+
+on:
+  pull_request:
+    paths:
+      - "chroma-derby/**"
+      - ".github/workflows/chroma-derby-*.yml"
+  push:
+    branches: [main]
+    paths:
+      - "chroma-derby/**"
+      - ".github/workflows/chroma-derby-*.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: chroma-derby
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: The rules (track, loops and grip, jumps, slams, wall rides, a full race)
+        run: node tests/sim_test.mjs
+      - name: Install Playwright and Chromium
+        run: |
+          npm install --no-save --no-package-lock playwright@1
+          npx playwright install --with-deps chromium
+      - name: The game in a browser (loads, races, title card, no errors)
+        run: node tests/smoke.mjs "$RUNNER_TEMP/smoke"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chroma-derby-screenshots
+          path: ${{ runner.temp }}/smoke

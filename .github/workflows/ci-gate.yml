@@ -49,6 +49,7 @@ jobs:
           add_game mer-des-brumes "Mer des Brumes builds" "Mer des Brumes headless test"
           add_game vantage "Vantage builds" "Vantage headless test"
           add_game grand-prix-de-gym "Grand Prix de Gym builds" "Grand Prix de Gym headless test"
+          add_game chroma-derby "Chroma Derby builds" "Chroma Derby headless test"
 
           if [ ${#expected[@]} -eq 0 ]; then
             echo "This PR touches no game, nothing to wait for."
