@@ -91,6 +91,13 @@ uniform float clean = 0.0;
 uniform sampler2D land_lut : filter_linear, repeat_disable;   // sRGB values, read as the vertex colours are
 uniform float lut_on = 0.0;
 uniform vec2 lut_h = vec2(-1.2, 1.2);
+// the chunk's shape heights, smoothed (`Models.chunk_mat`): read per pixel, so the bands' edges are
+// smooth curves instead of straight runs across each ground cell. x0, z0, cell x, cell z; and the
+// grid's node counts. Outside it (the wide flank cells) the vertex's own height is used.
+uniform sampler2D hmap : filter_linear, repeat_disable;
+uniform vec4 hmap_rect = vec4(0.0, 0.0, 1.0, 1.0);
+uniform vec2 hmap_n = vec2(1.0, 1.0);
+uniform float hmap_on = 0.0;
 varying vec3 wpos;
 varying float flat_up;
 
@@ -109,11 +116,19 @@ void vertex() {
 
 void fragment() {
 	vec3 col = COLOR.rgb;
+	float h = UV2.y - 10.0;
+	float ra = COLOR.a;
+	vec2 g = vec2((wpos.x - hmap_rect.x) / hmap_rect.z, (hmap_rect.y - wpos.z) / hmap_rect.w);
+	if (hmap_on > 0.0 && UV2.y > 5.0 && g.x >= 0.0 && g.y >= 0.0 && g.x <= hmap_n.x - 1.0 && g.y <= hmap_n.y - 1.0) {
+		vec2 hm = texture(hmap, (g + 0.5) / hmap_n).rg;
+		h = hm.r;
+		ra = hm.g;
+	}
 	if (lut_on > 0.0 && UV2.y > 5.0) {   // the ground itself, not the scenery built into its mesh
-		vec3 lc = texture(land_lut, vec2((UV2.y - 10.0 - lut_h.x) / (lut_h.y - lut_h.x), 0.5)).rgb;
+		vec3 lc = texture(land_lut, vec2((h - lut_h.x) / (lut_h.y - lut_h.x), 0.5)).rgb;
 		col *= OUTPUT_IS_SRGB ? lc : to_linear(lc);
 	}
-	float rf = 1.0 - COLOR.a;
+	float rf = 1.0 - ra;
 	// clean: the rock starts on a crisp, anti-aliased line instead of a soft smear
 	float aa = max(fwidth(rf), 0.002);
 	float rock = mix(smoothstep(0.3, 0.55, rf), smoothstep(0.42 - aa, 0.42 + aa, rf), clean);
@@ -1508,6 +1523,49 @@ static func ground_lut() -> ImageTexture:
 	return _cache[key]
 
 
+## Smooth curves (Guillaume, 2026-12-04: "lines are clean but too angular"): heights blended
+## linearly across each triangle draw a band's edge as straight runs. The chunk's shape heights
+## over its even core grid are upsampled `HMAP_UP` times with a cubic filter into a small float
+## texture, which the ground shader reads per pixel (`chunk_mat`): the edges become smooth curves.
+const HMAP_UP := 6
+static var _hmap: ImageTexture
+static var _hmap_rect := Vector4.ZERO
+static var _hmap_n := Vector2.ONE
+
+
+static func chunk_hmap(hs: Array, cs: Array, xs: PackedFloat32Array, core: float, z0: float, nz: int, cz: float) -> void:
+	var i0 := xs.find(-core * 0.5)
+	var i1 := xs.find(core * 0.5)
+	if i0 < 0 or i1 <= i0:
+		_hmap = null
+		return
+	var w := i1 - i0 + 1
+	# r: shape height (colour bands), g: the vertex's rock flag (where bare rock starts)
+	var img := Image.create(w, nz + 1, false, Image.FORMAT_RGF)
+	for i in w:
+		for j in nz + 1:
+			img.set_pixel(i, j, Color(float(hs[i0 + i][j]), (cs[i0 + i][j] as Color).a, 0))
+	img.resize(w * HMAP_UP, (nz + 1) * HMAP_UP, Image.INTERPOLATE_CUBIC)
+	_hmap = ImageTexture.create_from_image(img)
+	_hmap_rect = Vector4(-core * 0.5, z0, core / (w - 1), cz)
+	_hmap_n = Vector2(w, nz + 1)
+
+
+## The ground material for the chunk just built: in the clean look its own copy, carrying the
+## chunk's smoothed heights (`chunk_hmap`); otherwise the shared one.
+static func chunk_mat() -> ShaderMaterial:
+	var m := ground_mat()
+	if not lut_on() or _hmap == null:
+		return m
+	m = m.duplicate() as ShaderMaterial
+	m.set_shader_parameter("hmap", _hmap)
+	m.set_shader_parameter("hmap_rect", _hmap_rect)
+	m.set_shader_parameter("hmap_n", _hmap_n)
+	m.set_shader_parameter("hmap_on", 1.0)
+	_hmap = null
+	return m
+
+
 ## Whether the ground takes its colours from `ground_lut` (the clean look, every world but the
 ## city, whose ground is mostly its own paving).
 static func lut_on() -> bool:
@@ -1691,6 +1749,8 @@ static func ground_chunk(noise: FastNoiseLite, z0: float, size: Vector2, cell: f
 			mr.append(sun_shade(grid_h, vs[i][j]) if shaped else 0.0)
 		cs.append(cr)
 		ms.append(mr)
+	if lut_on():
+		chunk_hmap(hs, cs, xs, size.x, z0, nz, cz_)
 	var gv := PackedVector3Array()
 	var gn := PackedVector3Array()
 	var gc := PackedColorArray()

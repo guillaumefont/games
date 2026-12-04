@@ -2353,7 +2353,7 @@ func update_chunks() -> void:
 		want[k] = true
 		if not chunks.has(k):
 			Models.marks.clear()
-			var mi := Models.instance(Models.ground_chunk(noise, -k * CHUNK, Vector2(CHUNK_W, CHUNK), 2.0, CHUNK_FLANK), Models.ground_mat())
+			var mi := Models.instance(Models.ground_chunk(noise, -k * CHUNK, Vector2(CHUNK_W, CHUNK), 2.0, CHUNK_FLANK), Models.chunk_mat())
 			add_child(mi)
 			chunks[k] = mi
 			# baked contact shadows under the scenery

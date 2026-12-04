@@ -80,6 +80,14 @@ func clean_look(g: Game) -> void:
 		for i in cs.size():
 			ok = ok and absf(cs[i].r - cs[i].b) < 0.01 and uv2[i].y > 5.0
 		check(ok, "%s: the ground's vertices carry only shading and the shape height" % theme)
+		# smooth curves (Guillaume, 2026-12-04: "lines are clean but too angular"): the chunk's
+		# material reads its heights from a finer, cubic-smoothed map instead of across each cell
+		var cm := Models.chunk_mat()
+		var hm: Texture2D = cm.get_shader_parameter("hmap")
+		var n: Vector2 = cm.get_shader_parameter("hmap_n")
+		check(cm != Models.ground_mat() and float(cm.get_shader_parameter("hmap_on")) == 1.0 and hm != null
+			and hm.get_width() == int(n.x) * Models.HMAP_UP and hm.get_height() == int(n.y) * Models.HMAP_UP,
+			"%s: the chunk's edges follow smooth curves (heights upsampled %dx)" % [theme, Models.HMAP_UP])
 	g.apply_theme("city")
 	check(not Models.lut_on(), "the city keeps its own paving colours")
 	g.apply_theme("coast")
