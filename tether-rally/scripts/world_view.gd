@@ -1994,29 +1994,37 @@ static func cc_conifer(tiers: int, h: float, r: float, leaf: Color, trunk: Color
 		var axis := lean * t
 		var apex := axis + lean + Vector3(0, h if last else y + tall, 0)
 		var rot := turn0 + (TAU / sides) * 0.5 * t + rng.randf_range(-0.1, 0.1)
+		# Each tier is a full skirt: a narrow ring near its top and a wide hem whose points keep
+		# their reach and only move up and down, so the faces stay wide all the way down and the
+		# tier below fills the view behind a raised edge (Guillaume, 2026-12-04: "I want the faces
+		# to have some width as well, now it looks empty behind").
 		var hem: Array = []
+		var top: Array = []
 		for k in sides:
 			var a := rot + TAU * k / sides
-			var low := axis + Vector3(cos(a), 0, sin(a)) * rr * rng.randf_range(0.97, 1.03) + Vector3(0, y - tall * 0.12, 0)
-			# a high point is the low one slid up the cone towards the tip
-			hem.append(low if k % 2 == 0 else low.lerp(apex, rng.randf_range(0.15, 0.19)))
-		var inner := axis + Vector3(0, y + tall * 0.25, 0)
+			var out := Vector3(cos(a), 0, sin(a))
+			var wave := -tall * 0.12 if k % 2 == 0 else tall * rng.randf_range(0.1, 0.14)
+			hem.append(axis + out * rr * rng.randf_range(0.97, 1.03) * (1.0 if k % 2 == 0 else 0.93) + Vector3(0, y + wave, 0))
+			top.append(apex if last else axis + lean + out * rr * 0.16 + Vector3(0, y + tall, 0))
+		var inner := axis + Vector3(0, y - tall * 0.2, 0)
 		var tone := leaf.lightened(0.03 * t)
-		var dark := leaf.darkened(0.16)
 		for k in sides:
 			var c0: Vector3 = hem[k]
 			var c1: Vector3 = hem[(k + 1) % sides]
+			var t0: Vector3 = top[k]
+			var t1: Vector3 = top[(k + 1) % sides]
 			var away := (c0 + c1) * 0.5 - axis
 			away.y = 0.0
 			if cap != null:
-				# snow lies on the upper part of each panel, its edge following the wave
-				var s0 := c0.lerp(apex, 0.45)
-				var s1 := c1.lerp(apex, 0.45)
+				# snow lies on the upper part of each face, its edge following the wave
+				var s0 := c0.lerp(t0, 0.5)
+				var s1 := c1.lerp(t1, 0.5)
 				_cc_panel(st, [c0, c1, s1, s0], tone, away)
-				_cc_panel(st, [s0, s1, apex], cap as Color, away)
+				_cc_panel(st, [s0, s1, t1, t0] if not last else [s0, s1, apex], cap as Color, away)
 			else:
-				_cc_panel(st, [c0, c1, apex], tone, away)
-			_cc_panel(st, [c1, c0, inner], dark, Vector3.DOWN)   # the underside, seen only from below
+				_cc_panel(st, [c0, c1, t1, t0] if not last else [c0, c1, apex], tone, away)
+			# the underside closes the skirt in the tier's own tone, so the tree is solid from any side
+			_cc_panel(st, [c1, c0, inner], tone.darkened(0.08), Vector3.DOWN)
 		y += step
 	return st.commit()
 
