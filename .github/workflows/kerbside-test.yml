@@ -1,0 +1,24 @@
+name: Kerbside headless test
+
+on:
+  pull_request:
+    paths:
+      - "kerbside/**"
+      - ".github/workflows/kerbside-*.yml"
+  push:
+    branches: [main]
+    paths:
+      - "kerbside/**"
+      - ".github/workflows/kerbside-*.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: The race simulation (track, AI race, keyboard handling, handbrake, laps, countdown)
+        run: node kerbside/tests/sim_test.js
