@@ -2288,6 +2288,10 @@ static func widen_deg(k: float, t: float) -> float:
 func car_node(k: int) -> Node3D:
 	return car_nodes[k]["root"] if k >= 0 and k < car_nodes.size() else null
 
+# the spinning top of the tower of bend idx: "APEX" pops over it
+func tower_node(idx: int) -> Node3D:
+	return tower_nodes[idx]["spinner"] if tower_nodes.has(idx) else null
+
 # streaks in the air right now (demo screenshots)
 func wind_count() -> int:
 	return _winds.size()

@@ -18,6 +18,13 @@ const SWING_BOOST := 170.0  # speed gained per second while tethered
 const SWING_CAP := 1.28     # max speed multiplier while swinging
 const RANGE := 600.0        # hook reach (prototype 520; a little more forgiving)
 const RELEASE_KICK := 1.05  # slingshot on release
+# Rope length: the shorter the rope, the faster the swing. Grab the tower when it is right
+# beside you, on the inside of the road, and the tether pulls harder (up to x1.5 the swing
+# boost, and a higher cap); a rope out to the far edge pulls at half strength. Tightness runs
+# from 1 (rope reaching only the inner edge) through 0 (middle of the road) to -1 (outer edge).
+const TIGHT_BOOST := 0.8    # swing boost x (1 + TIGHT_BOOST * tightness)
+const TIGHT_CAP := 0.1      # swing cap + TIGHT_CAP * tightness
+const APEX_AT := 0.6        # this tight or tighter and the hook shows "APEX"
 # Release grade (feedback only, no score): how far the car's heading is from the bend's
 # exit when it lets go. Test drives on every track lap fastest letting go a few degrees
 # before the heading lines up with the exit (the slide on ice finishes the turn); later
@@ -91,7 +98,8 @@ class Car:
 	var turn_sign := 0.0
 	var hits := 0
 	var clean := true   # no rail or post touched since the last hook (feedback only)
-	var grades := { "perfect": 0, "good": 0 }  # release grades this run (feedback only)
+	var grades := { "perfect": 0, "good": 0, "apex": 0 }  # release grades and apex hooks this run
+	var tight := 0.0    # how short the rope was when hooked (Race.rope_tightness)
 	var streak := 0     # bends in a row taken clean
 	var best_streak := 0
 	var lap_touched := false  # a rail or post touched (or a fall) on this lap: awards only
@@ -221,9 +229,14 @@ func attach(c: Car, idx: int) -> void:
 	c.hook = idx
 	c.rope = c.pos.distance_to(a.pos)
 	c.swung = 0.0
+	c.tight = rope_tightness(a, c.rope)
 	if c.human >= 0:
-		blip(1200, 0.05, "square", 0.06)
-		events.append({ "t": "hook", "h": c.human })
+		var apex := c.tight >= APEX_AT
+		if apex:
+			c.grades["apex"] += 1
+		# the shorter the rope, the higher the click
+		blip(1000 + 500 * clampf(c.tight, -1.0, 1.0), 0.05, "square", 0.06)
+		events.append({ "t": "hook", "h": c.human, "tight": c.tight, "g": "apex" if apex else "" })
 		# a new bend reached without touching anything since the last hook
 		if idx != c.used_anchor and c.used_anchor >= 0:
 			c.streak = c.streak + 1 if c.clean else 0
@@ -251,6 +264,20 @@ func detach(c: Car, kick: bool) -> void:
 				c.grades[g] += 1
 			events.append({ "t": "release", "h": c.human, "g": g })
 			blip(260, 0.2, "triangle", 0.07, 420)
+
+# How short a rope of length `rope` is on bend `a`: 1 when it only reaches the inner edge of
+# the road (the apex), 0 in the middle of the road, -1 at the outer edge. Measured against the
+# road where the tower stands now, so sliding towers are judged where they are.
+func rope_tightness(a: TrackData.Anchor, rope: float) -> float:
+	var near := INF
+	var i := a.entry
+	while true:
+		near = minf(near, track.P[i].distance_to(a.pos))
+		if i == a.exit:
+			break
+		i = (i + 1) % track.n
+	var inner := near - (HW - CR)
+	return clampf(1.0 - (rope - inner) / (HW - CR), -1.0, 1.0)
 
 # How well the car let go of `bend`: "perfect", "good" or "" (no grade).
 func release_grade(c: Car, bend: int) -> String:
@@ -310,8 +337,8 @@ func step_car(c: Car, dt: float) -> void:
 	var sp := c.vel.length()
 	if c.hook >= 0:
 		var a: TrackData.Anchor = track.anchors[c.hook]
-		if sp > 1.0 and sp < cap * SWING_CAP:
-			c.vel *= 1.0 + SWING_BOOST * dt / sp
+		if sp > 1.0 and sp < cap * (SWING_CAP + TIGHT_CAP * c.tight):
+			c.vel *= 1.0 + SWING_BOOST * (1.0 + TIGHT_BOOST * c.tight) * dt / sp
 		c.pos += c.vel * dt
 		var rv := c.pos - a.pos
 		var d := rv.length()

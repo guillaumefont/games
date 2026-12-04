@@ -36,7 +36,7 @@ class AngleRace extends Race:
 
 func drive(deg: float) -> Dictionary:
 	var got := { "perfect": 0, "good": 0, "": 0, "time": 0.0 }
-	for k in [0, 4, 9]:
+	for k in Defs.TRACKS.size():   # every track: on a few, a Good release sets up a shorter rope on the next bend
 		var race := AngleRace.new(TrackData.new(Defs.TRACKS[k], "standard"), "race", 0)
 		race.deg = deg
 		race.cars = [race.cars[0]]

@@ -728,6 +728,11 @@ func _handle_events() -> void:
 				sfx.blip(e["f"], e["d"], e["w"], e["v"], e["s"])
 			"hook":
 				Haptics.hook()
+				# a short rope (Race.rope_tightness): "APEX" at the tower, and it pulls harder
+				if e.get("g", "") == "apex" and not tut and race.humans == 1:
+					var hc := race.cars.find_custom(func(c): return c.human == e["h"])
+					if hc >= 0:
+						ui.show_apex(view.camera, view.tower_node(race.cars[hc].hook))
 			"release":
 				# letting go: wind and a wider view, stronger the better the line, and the
 				# grade by the car (one player, not in the tutorial; feedback only, no score)
