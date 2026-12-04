@@ -1,0 +1,27 @@
+name: Skid Circuit headless test
+
+on:
+  pull_request:
+    paths:
+      - "skid-circuit/**"
+      - ".github/workflows/skid-circuit-*.yml"
+  push:
+    branches: [main]
+    paths:
+      - "skid-circuit/**"
+      - ".github/workflows/skid-circuit-*.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: skid-circuit
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: The simulation (track geometry, handling, a full AI race on every track)
+        run: node tests/sim_test.mjs

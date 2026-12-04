@@ -1,0 +1,89 @@
+name: Skid Circuit builds
+
+# Skid Circuit is a web prototype with no build step: this publishes skid-circuit/web/ on GitHub Pages
+# (gh-pages branch):
+#   main           -> https://<owner>.github.io/<repo>/skid-circuit/
+#   pull request N -> https://<owner>.github.io/<repo>/skid-circuit/pr/N/
+# Each open PR keeps its own preview, linked in a comment on the PR; it is removed when the PR is closed.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "skid-circuit/**"
+      - ".github/workflows/skid-circuit-*.yml"
+      - ".github/publish-pages.sh"
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+    paths:
+      - "skid-circuit/**"
+      - ".github/workflows/skid-circuit-*.yml"
+      - ".github/publish-pages.sh"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write # start the Deploy Pages workflow
+
+concurrency:
+  group: builds-skid-circuit-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  export:
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build number
+        run: echo "BUILD=$((1000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+
+      - name: Publish to gh-pages
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEST: ${{ github.event.pull_request.number && format('skid-circuit/pr/{0}', github.event.pull_request.number) || 'skid-circuit' }}
+        run: |
+          stage="$RUNNER_TEMP/stage"
+          mkdir -p "$stage"
+          cp -r skid-circuit/web/. "$stage/"
+          bash .github/publish-pages.sh "$stage" "$DEST" "Build of ${GITHUB_SHA::7} for $DEST"
+
+      - name: Deploy the site
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref "${{ github.event.repository.default_branch }}" || echo "::warning::Could not start Deploy Pages"
+
+      - name: Link the preview on the PR
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        env:
+          BUILD: ${{ env.BUILD }}
+        with:
+          script: |
+            const n = context.issue.number;
+            const base = `https://${context.repo.owner}.github.io/${context.repo.repo}/skid-circuit/pr/${n}/`;
+            const body = `<!-- preview:skid-circuit -->\n**Skid Circuit preview of this PR** (build ${process.env.BUILD}, updated on every push, sha ${context.sha.slice(0, 7)})\n\n- Play in the browser: ${base}\n\nIt may take a minute after the build for GitHub Pages to refresh.`;
+            const { data: comments } = await github.rest.issues.listComments({ ...context.repo, issue_number: n });
+            const old = comments.find(c => c.body.startsWith('<!-- preview:skid-circuit -->'));
+            if (old) await github.rest.issues.updateComment({ ...context.repo, comment_id: old.id, body });
+            else await github.rest.issues.createComment({ ...context.repo, issue_number: n, body });
+
+  # a closed PR's preview is deleted
+  cleanup:
+    if: github.event_name == 'pull_request' && github.event.action == 'closed'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - name: Remove the PR preview
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash .github/publish-pages.sh "" "skid-circuit/pr/${{ github.event.pull_request.number }}" "Remove skid-circuit preview of PR ${{ github.event.pull_request.number }}"
+
+      - name: Deploy the site
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref "${{ github.event.repository.default_branch }}" || echo "::warning::Could not start Deploy Pages"
