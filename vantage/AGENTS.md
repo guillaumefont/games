@@ -506,6 +506,10 @@ restart" button (`Game.refresh_game()`). Tests load `scenes/main.tscn` directly.
   so the scenery sharing the chunk's mesh, UV2 0, keeps its colours). Ground vertex colours are then only
   shading (white, darkened at depth) and the rock flag; the rock rim is a crisp anti-aliased line. Not in
   the city (`lut_on`). A new land colour goes in `ground_col`, with `ss` for a band edge.
+  The edges are smooth curves, not straight runs across each cell (Guillaume, 2026-12-04: "too angular"):
+  `chunk_hmap` upsamples the chunk's core grid of shape heights and rock flags `HMAP_UP` times with a cubic
+  filter into a small float texture, and each chunk gets its own copy of the ground material carrying it
+  (`Models.chunk_mat`, used by `Game.update_chunks`); the wide flank cells fall back to the vertex values.
 - The look (premium pass, now `CLASSIC_LOOK=1` only for the light and colour parts): gradient sky shader, filmic tonemap, a cool fill light, rim light on the
   model material, chamfered top edges on straight `prism`s (automatic). The terrain is low poly but
   soft (Guillaume found hard facets too triangular): normals are 80% the land's broad shape (from the
