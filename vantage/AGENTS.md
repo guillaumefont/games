@@ -510,6 +510,10 @@ restart" button (`Game.refresh_game()`). Tests load `scenes/main.tscn` directly.
   `chunk_hmap` upsamples the chunk's core grid of shape heights and rock flags `HMAP_UP` times with a cubic
   filter into a small float texture, and each chunk gets its own copy of the ground material carrying it
   (`Models.chunk_mat`, used by `Game.update_chunks`); the wide flank cells fall back to the vertex values.
+  Simpler, rounder land (Guillaume, 2026-12-04: "keep on simplifying the landscape shapes. Even rounder"):
+  the land noise has two octaves, not three (`Game.apply_theme`; the city keeps three; one octave left the
+  coast short of dry ground for towers, `foes_test`), ground normals are the land's smooth shape with no
+  facet, and the rock shows no strata rings.
 - The look (premium pass, now `CLASSIC_LOOK=1` only for the light and colour parts): gradient sky shader, filmic tonemap, a cool fill light, rim light on the
   model material, chamfered top edges on straight `prism`s (automatic). The terrain is low poly but
   soft (Guillaume found hard facets too triangular): normals are 80% the land's broad shape (from the

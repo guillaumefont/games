@@ -88,8 +88,11 @@ func clean_look(g: Game) -> void:
 		check(cm != Models.ground_mat() and float(cm.get_shader_parameter("hmap_on")) == 1.0 and hm != null
 			and hm.get_width() == int(n.x) * Models.HMAP_UP and hm.get_height() == int(n.y) * Models.HMAP_UP,
 			"%s: the chunk's edges follow smooth curves (heights upsampled %dx)" % [theme, Models.HMAP_UP])
+	# simpler, rounder land (Guillaume, 2026-12-04: "keep on simplifying the landscape shapes")
+	check(g.noise.fractal_octaves == 2, "the land keeps only its broad shapes (two noise octaves)")
 	g.apply_theme("city")
 	check(not Models.lut_on(), "the city keeps its own paving colours")
+	check(g.noise.fractal_octaves == 3, "the city keeps its own ground under its streets")
 	g.apply_theme("coast")
 
 
