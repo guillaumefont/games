@@ -7,8 +7,13 @@ extends SceneTree
 #   ART_FOG=0.0012 ART_THEME=snow ART_YAW=290 ART_OUT=res://art/loading_snow_land.jpg ART_SIZE=2560x1440 xvfb-run -s "-screen 0 5120x2880x24" godot --path . --rendering-driver vulkan --rendering-method mobile --resolution 5120x2880 --script tools/gen_loading_art.gd
 #   ART_FOG=0.0012 ART_THEME=snow ART_OUT=res://art/loading_snow_port.jpg ART_SIZE=1440x2560 ART_YAW=270 ART_DIST=1500 ART_AIM_UP=30 xvfb-run -s "-screen 0 2880x5120x24" godot --path . --rendering-driver vulkan --rendering-method mobile --resolution 2880x5120 --script tools/gen_loading_art.gd
 # Landscape ART_YAW: snow and forest 290, sand and rock 265 (scenery sits in front elsewhere).
-# World cards (art/world_<theme>.jpg, 960x540): ART_SCENERY=1 ART_EYE=420, ART_YAW 290 (snow,
-# forest) or 20 (sand, rock); ART_SCENERY renders the land beside the track, looking away from it.
+# World cards (art/world_<theme>.jpg, 960x540): ART_SCENERY=1 ART_EYE=300, ART_YAW 250 (snow),
+# 290 (forest) or 20 (sand, rock); ART_SCENERY renders the land beside the track, looking away
+# from it. The cards show only land, so they take a bit more shading than the game (Guillaume,
+# 2026-12-04: "too light, it needs a bit of shading"): a lower, stronger sun over a weaker,
+# sky-blue ambient, which keeps lit ground as bright as before and gives longer, bluer shadows:
+#   ART_SUN_PITCH=50 ART_SUN_K=1.6 ART_AMB_K=0.72 ART_AMB_TINT=dbe6f7 ART_SHADOW=140
+# The menu crops a card to a tall photo on phones: keep the subject in the middle third.
 # The AI race and the scenery shift when tracks or terrain change: sweep ART_YAW / ART_SECS at
 # low res first. ART_FOG is the haze density. CLASSIC_LOOK=1 gives the old dusk artwork.
 # Ambient occlusion is ray traced on the CPU and multiplied into the frame (ART_BAKE_AO =
@@ -78,6 +83,14 @@ func _initialize() -> void:
 		env_cc.fog_density = _env("ART_FOG", 0.0022)
 		env_cc.fog_sky_affect = 0.0
 		view.light.directional_shadow_max_distance = _env("ART_SHADOW", 60.0)
+		# a little shading for pictures that show only land (world cards): a lower sun gives the
+		# facets more light and dark and longer shadows, ART_SUN_K / ART_AMB_K trade ambient for sun
+		if OS.get_environment("ART_SUN_PITCH") != "":
+			view.light.rotation = Vector3(deg_to_rad(-_env("ART_SUN_PITCH", 62.0)), deg_to_rad(_env("ART_SUN_YAW", WorldView.SUN_YAW)), 0)
+		view.light.light_energy *= _env("ART_SUN_K", 1.0)
+		env_cc.ambient_light_energy *= _env("ART_AMB_K", 1.0)
+		if OS.get_environment("ART_AMB_TINT") != "":   # the shade's colour (a sky blue keeps it soft)
+			env_cc.ambient_light_color = Color(OS.get_environment("ART_AMB_TINT"))
 	else:
 		# dusk: low warm sun from the side, cool sky light
 		view.light.rotation = Vector3(deg_to_rad(-24), deg_to_rad(_env("ART_SUN", -60)), 0)
