@@ -18,11 +18,18 @@ const SWING_BOOST := 170.0  # speed gained per second while tethered
 const SWING_CAP := 1.28     # max speed multiplier while swinging
 const RANGE := 600.0        # hook reach (prototype 520; a little more forgiving)
 const RELEASE_KICK := 1.05  # slingshot on release
+# Rope length counts in the release grade too: a short rope (the tower right beside the car
+# on the inside of the road) is its own reward, a tighter, quicker turn, and the grade says
+# so. Tightness (rope_tightness) runs from 1 (rope reaching only the inner edge) through 0
+# (middle of the road) to -1 (outer edge). The grade is the lower of the rope's and the angle's.
+const ROPE_PERFECT := 0.3   # this tight or tighter for a Perfect
+const ROPE_GOOD := -0.3     # this tight or tighter for a Good
 # Release grade (feedback only, no score): how far the car's heading is from the bend's
 # exit when it lets go. Test drives on every track lap fastest letting go a few degrees
 # before the heading lines up with the exit (the slide on ice finishes the turn); later
 # and the car aims at the inner edge, earlier and it runs wide. The straight line it
-# leaves on must also stay on the road ahead, or there is no grade.
+# leaves on must also stay on the road ahead, or there is no grade. The rope's length
+# counts too (ROPE_PERFECT / ROPE_GOOD below).
 const GRADE_PERFECT := [-1.0, 8.0]   # degrees still to turn when letting go
 const GRADE_GOOD := [-5.0, 16.0]
 const GRADE_LOOK := [260.0, 720.0]  # how far ahead that line is checked (up to the next bend)
@@ -92,6 +99,7 @@ class Car:
 	var hits := 0
 	var clean := true   # no rail or post touched since the last hook (feedback only)
 	var grades := { "perfect": 0, "good": 0 }  # release grades this run (feedback only)
+	var tight := 0.0    # how short the rope was when hooked (Race.rope_tightness)
 	var streak := 0     # bends in a row taken clean
 	var best_streak := 0
 	var lap_touched := false  # a rail or post touched (or a fall) on this lap: awards only
@@ -221,6 +229,7 @@ func attach(c: Car, idx: int) -> void:
 	c.hook = idx
 	c.rope = c.pos.distance_to(a.pos)
 	c.swung = 0.0
+	c.tight = rope_tightness(a, c.rope)
 	if c.human >= 0:
 		blip(1200, 0.05, "square", 0.06)
 		events.append({ "t": "hook", "h": c.human })
@@ -252,6 +261,20 @@ func detach(c: Car, kick: bool) -> void:
 			events.append({ "t": "release", "h": c.human, "g": g })
 			blip(260, 0.2, "triangle", 0.07, 420)
 
+# How short a rope of length `rope` is on bend `a`: 1 when it only reaches the inner edge of
+# the road (the apex), 0 in the middle of the road, -1 at the outer edge. Measured against the
+# road where the tower stands now, so sliding towers are judged where they are.
+func rope_tightness(a: TrackData.Anchor, rope: float) -> float:
+	var near := INF
+	var i := a.entry
+	while true:
+		near = minf(near, track.P[i].distance_to(a.pos))
+		if i == a.exit:
+			break
+		i = (i + 1) % track.n
+	var inner := near - (HW - CR)
+	return clampf(1.0 - (rope - inner) / (HW - CR), -1.0, 1.0)
+
 # How well the car let go of `bend`: "perfect", "good" or "" (no grade).
 func release_grade(c: Car, bend: int) -> String:
 	var sp := c.vel.length()
@@ -264,6 +287,10 @@ func release_grade(c: Car, bend: int) -> String:
 	var left := rad_to_deg(Vector2.from_angle(c.vel.angle()).angle_to(a.exit_dir) * turn)
 	if left < GRADE_GOOD[0] or left > GRADE_GOOD[1] or not _line_on_road(c, bend):
 		return ""
+	if c.tight < ROPE_GOOD:
+		return ""   # a long rope: hooked too early or too wide
+	if c.tight < ROPE_PERFECT:
+		return "good"
 	return "perfect" if left >= GRADE_PERFECT[0] and left <= GRADE_PERFECT[1] else "good"
 
 # the straight line the car is heading along stays on the road up to the next bend

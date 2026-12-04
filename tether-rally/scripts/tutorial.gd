@@ -168,7 +168,7 @@ func update(dt: float) -> float:
 	if hooked and not _was_hooked:
 		_set_hint("")
 	if hooked and not _was_hooked and hooks == 0:
-		_show("KEEP HOLDING", "The rope keeps its length, so you swing round the tower on a clean arc and pick up speed. The rotor spins with you.")
+		_show("KEEP HOLDING", "The rope keeps the length it had when you hooked, so you swing round on a clean arc and pick up speed. The shorter the rope, the tighter the turn: hook as the tower comes beside you.")
 	_was_hooked = hooked
 	# rubbing the road edge, the first time
 	if c.scrape > 0.0 and not _told_edge and hooks >= 1 and stage != "intro":
@@ -272,7 +272,8 @@ func on_lap(lap: int, lt: float) -> void:
 			_hide()
 			_set_hint("")
 			summary = [
-				["Hold", "hook the tower of the bend"],
+				["Hold", "hook as the tower comes beside you"],
+				["Perfect", "a short rope, and let go on time"],
 				["Let go", "fly out, slide a little"],
 				["Edges", "rubbing them brakes you"],
 				["Posts", "+1 s for each one hit (%d)" % c_hits()],

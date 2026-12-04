@@ -1,7 +1,8 @@
 # Release feel: letting go of the tether is graded (Perfect / Good / none) by how far the
 # car's heading is from the bend's exit, and the grade sets how strong the wind and the
 # camera widening are. Perfect must be the fastest way out (see tools/release_grade_sweep.gd),
-# early and late releases get no grade, and the word shows over the car in a race.
+# early and late releases get no grade, and the word shows over the car in a race. The rope's
+# share of the grade is in tests/rope_test.gd: here only short-rope releases are counted.
 #   godot --headless --path . --script tests/release_grade_test.gd
 extends SceneTree
 
@@ -29,7 +30,8 @@ class AngleRace extends Race:
 			var left: float = rad_to_deg(Vector2.from_angle(c.vel.angle()).angle_to(a.exit_dir) * c.turn_sign)
 			var past_mid := _ahead(a.mid, c.seg) < track.n / 2
 			if c.swung > a.total + 0.8 or c.vel.length() < 150.0 or (past_mid and left < deg):
-				got[release_grade(c, c.hook)] += 1
+				if c.tight >= ROPE_PERFECT:   # the angle's part of the grade (rope_test.gd has the rope's)
+					got[release_grade(c, c.hook)] += 1
 				detach(c, true)
 			return
 		super.ai_think(c, dt)
