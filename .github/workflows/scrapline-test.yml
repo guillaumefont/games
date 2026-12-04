@@ -1,0 +1,36 @@
+name: Scrapline headless test
+
+on:
+  pull_request:
+    paths:
+      - "scrapline/**"
+      - ".github/workflows/scrapline-*.yml"
+  push:
+    branches: [main]
+    paths:
+      - "scrapline/**"
+      - ".github/workflows/scrapline-*.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: scrapline
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Playwright and Chromium
+        run: |
+          npm install --no-save --no-package-lock playwright@1.63.0
+          npx playwright install --with-deps chromium
+      - name: The game (track, a full race on autopilot, jumps, rendering, no page errors)
+        run: node tests/smoke.js shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scrapline-screenshots
+          path: scrapline/shots
