@@ -100,6 +100,8 @@ jobs:
         run: ./godot --headless --path . --script tests/release_grade_test.gd
       - name: Clean look (flat light, smooth road, flat-paned vehicles within budget)
         run: ./godot --headless --path . --script tests/clean_look_test.gd
+      - name: Garage side views come from the vehicle models
+        run: ./godot --headless --path . --script tests/car_side_test.gd
       - name: First switch to Low runs behind the loading screen
         run: ./godot --headless --path . --script tests/quality_switch_test.gd
       - name: Engine sounds test

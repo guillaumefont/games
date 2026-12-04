@@ -1,15 +1,18 @@
 extends SceneTree
 # Renders the loading-screen artwork with the game's own 3D world: AI cars swinging round
-# a tower on a snowy track at dusk. One landscape and one portrait image; needs a display.
+# a tower, in the game's own daylight (the clean look: flat colours, pale sky, a light haze).
+# One landscape and one portrait image per world; needs a display.
 # Render at twice the wanted size and set ART_SIZE: the frame is scaled down (supersampled)
-# for clean edges. Loading art is 2560x1440 / 1440x2560:
-#   ART_THEME=snow ART_OUT=res://art/loading_snow_land.jpg ART_SIZE=2560x1440 xvfb-run -s "-screen 0 5120x2880x24" godot --path . --rendering-method gl_compatibility --resolution 5120x2880 --script tools/gen_loading_art.gd
-#   ART_THEME=snow ART_OUT=res://art/loading_snow_port.jpg ART_SIZE=1440x2560 ART_YAW=260 ART_DIST=1500 ART_AIM_UP=30 xvfb-run -s "-screen 0 2880x5120x24" godot --path . --rendering-method gl_compatibility --resolution 2880x5120 --script tools/gen_loading_art.gd
-# Sand landscape uses ART_YAW=265 (a palm sits in front at 250). The AI race and the scenery
-# shift when tracks or terrain change: sweep ART_YAW / ART_SECS at low res with ART_BAKE_AO=0 first.
-# ART_SCENERY=1 renders the land beside the track, looking away from it (world cards).
+# for clean edges. Loading art is 2560x1440 / 1440x2560 (headless: VK_ICD_FILENAMES set to lavapipe):
+#   ART_FOG=0.0012 ART_THEME=snow ART_YAW=290 ART_OUT=res://art/loading_snow_land.jpg ART_SIZE=2560x1440 xvfb-run -s "-screen 0 5120x2880x24" godot --path . --rendering-driver vulkan --rendering-method mobile --resolution 5120x2880 --script tools/gen_loading_art.gd
+#   ART_FOG=0.0012 ART_THEME=snow ART_OUT=res://art/loading_snow_port.jpg ART_SIZE=1440x2560 ART_YAW=270 ART_DIST=1500 ART_AIM_UP=30 xvfb-run -s "-screen 0 2880x5120x24" godot --path . --rendering-driver vulkan --rendering-method mobile --resolution 2880x5120 --script tools/gen_loading_art.gd
+# Landscape ART_YAW: snow and forest 290, sand and rock 265 (scenery sits in front elsewhere).
+# World cards (art/world_<theme>.jpg, 960x540): ART_SCENERY=1 ART_EYE=420, ART_YAW 290 (snow,
+# forest) or 20 (sand, rock); ART_SCENERY renders the land beside the track, looking away from it.
+# The AI race and the scenery shift when tracks or terrain change: sweep ART_YAW / ART_SECS at
+# low res first. ART_FOG is the haze density. CLASSIC_LOOK=1 gives the old dusk artwork.
 # Ambient occlusion is ray traced on the CPU and multiplied into the frame (ART_BAKE_AO =
-# strength, 0 = off; ART_AO_RES = AO buffer width; ART_AO_RANGE = ray length in metres),
+# strength, 0 = off, the default in the clean look; ART_AO_RES = AO buffer width; ART_AO_RANGE = ray length in metres),
 # so it works with the phone renderer and keeps the game's look.
 # Optional env: ART_THEME (snow, forest, rock, sand), ART_TRACK (index), ART_SECS (sim time), ART_PITCH, ART_YAW (degrees), ART_DIST (world units), ART_OUT
 const TrackData = preload("res://scripts/track.gd")
@@ -47,49 +50,78 @@ func _initialize() -> void:
 			break
 	view.sync(race, "race", null, {}, dt)
 	view.sync(race, "race", null, {}, dt)
-	# dusk: low warm sun from the side, cool sky light
-	view.light.rotation = Vector3(deg_to_rad(-24), deg_to_rad(_env("ART_SUN", -60)), 0)
-	view.light.light_color = Color("#ffc890")
-	view.light.light_energy = 1.05
-	view.light.directional_shadow_max_distance = _env("ART_SHADOW", 45.0)
-	# dusk sky and a little haze for depth
-	var we: WorldEnvironment = null
-	for ch in view.get_children():
-		if ch is WorldEnvironment:
-			we = ch
-	var env: Environment = we.environment
-	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color("#1b2f52")
-	sky_mat.sky_horizon_color = Color("#e9b7aa")
-	sky_mat.ground_horizon_color = Color("#e9b7aa")
-	sky_mat.ground_bottom_color = (view.th["ground"] as Color).lerp(Color("#9fb3c8"), 0.3)
-	var sky := Sky.new()
-	sky.sky_material = sky_mat
-	env.sky = sky
-	env.background_mode = Environment.BG_SKY
-	env.fog_enabled = true
-	env.fog_light_color = Color("#e9b7aa")
-	env.fog_density = _env("ART_FOG", 0.0045)
-	env.fog_sky_affect = 0.0
-	env.fog_aerial_perspective = 0.4
-	# ambient occlusion and indirect light (Forward+ only: --rendering-method forward_plus)
-	if RenderingServer.get_current_rendering_method() == "forward_plus" and _env("ART_AO", 1.0) > 0.0:
-		env.ssao_enabled = true
-		env.ssao_radius = _env("ART_AO_RADIUS", 2.0)
-		env.ssao_intensity = _env("ART_AO", 4.0)
-		env.ssao_power = 1.6
-		env.ssao_detail = 0.6
-		env.ssao_light_affect = 0.15
-		env.ssil_enabled = true
-		env.ssil_radius = 4.0
-		env.ssil_intensity = 0.6
-		# Forward+ renders the same scene flatter and hazier than the phone renderer:
-		# thinner haze and a little contrast bring it back to the game's look
-		env.fog_density = _env("ART_FOG", 0.0025)
-		env.adjustment_enabled = true
-		env.adjustment_brightness = _env("ART_BRIGHT", 1.08)
-		env.adjustment_contrast = _env("ART_CONTRAST", 1.18)
-		env.adjustment_saturation = _env("ART_SAT", 1.12)
+	if WorldView.proto_cc:
+		# clean look: the game's own flat daylight, under a pale clear sky, with a light haze that
+		# only ever lightens the distance (nothing in the picture is darker than in the game)
+		var we_cc: WorldEnvironment = null
+		for ch in view.get_children():
+			if ch is WorldEnvironment:
+				we_cc = ch
+		var env_cc: Environment = we_cc.environment
+		var top := Color(OS.get_environment("ART_SKY")) if OS.get_environment("ART_SKY") != "" else Color("#a9d3f0")
+		var pale := Color("#f2f6f4")
+		var sky_cc := ProceduralSkyMaterial.new()
+		sky_cc.sky_top_color = top
+		sky_cc.sky_horizon_color = pale
+		sky_cc.ground_horizon_color = pale
+		sky_cc.ground_bottom_color = pale
+		sky_cc.sky_curve = 0.25
+		sky_cc.use_debanding = true
+		sky_cc.sun_angle_max = 0.0
+		var sk := Sky.new()
+		sk.sky_material = sky_cc
+		env_cc.sky = sk
+		env_cc.background_mode = Environment.BG_SKY
+		env_cc.fog_enabled = true
+		env_cc.fog_light_color = pale
+		env_cc.fog_sun_scatter = 0.0
+		env_cc.fog_density = _env("ART_FOG", 0.0022)
+		env_cc.fog_sky_affect = 0.0
+		view.light.directional_shadow_max_distance = _env("ART_SHADOW", 60.0)
+	else:
+		# dusk: low warm sun from the side, cool sky light
+		view.light.rotation = Vector3(deg_to_rad(-24), deg_to_rad(_env("ART_SUN", -60)), 0)
+		view.light.light_color = Color("#ffc890")
+		view.light.light_energy = 1.05
+		view.light.directional_shadow_max_distance = _env("ART_SHADOW", 45.0)
+		# dusk sky and a little haze for depth
+		var we: WorldEnvironment = null
+		for ch in view.get_children():
+			if ch is WorldEnvironment:
+				we = ch
+		var env: Environment = we.environment
+		var sky_mat := ProceduralSkyMaterial.new()
+		sky_mat.sky_top_color = Color("#1b2f52")
+		sky_mat.sky_horizon_color = Color("#e9b7aa")
+		sky_mat.ground_horizon_color = Color("#e9b7aa")
+		sky_mat.ground_bottom_color = (view.th["ground"] as Color).lerp(Color("#9fb3c8"), 0.3)
+		var sky := Sky.new()
+		sky.sky_material = sky_mat
+		env.sky = sky
+		env.background_mode = Environment.BG_SKY
+		env.fog_enabled = true
+		env.fog_light_color = Color("#e9b7aa")
+		env.fog_density = _env("ART_FOG", 0.0045)
+		env.fog_sky_affect = 0.0
+		env.fog_aerial_perspective = 0.4
+		# ambient occlusion and indirect light (Forward+ only: --rendering-method forward_plus)
+		if RenderingServer.get_current_rendering_method() == "forward_plus" and _env("ART_AO", 1.0) > 0.0:
+			env.ssao_enabled = true
+			env.ssao_radius = _env("ART_AO_RADIUS", 2.0)
+			env.ssao_intensity = _env("ART_AO", 4.0)
+			env.ssao_power = 1.6
+			env.ssao_detail = 0.6
+			env.ssao_light_affect = 0.15
+			env.ssil_enabled = true
+			env.ssil_radius = 4.0
+			env.ssil_intensity = 0.6
+			# Forward+ renders the same scene flatter and hazier than the phone renderer:
+			# thinner haze and a little contrast bring it back to the game's look
+			env.fog_density = _env("ART_FOG", 0.0025)
+			env.adjustment_enabled = true
+			env.adjustment_brightness = _env("ART_BRIGHT", 1.08)
+			env.adjustment_contrast = _env("ART_CONTRAST", 1.18)
+			env.adjustment_saturation = _env("ART_SAT", 1.12)
 	var c = race.cars[0]
 	var a: TrackData.Anchor = tr.anchors[c.hook]
 	var mid: Vector2 = (c.pos * 0.6 + a.pos * 0.4)
@@ -120,8 +152,10 @@ func _initialize() -> void:
 	var want := OS.get_environment("ART_SIZE").split("x")
 	if want.size() == 2:
 		img.resize(int(want[0]), int(want[1]), Image.INTERPOLATE_LANCZOS)
-	if _env("ART_BAKE_AO", 0.7) > 0.0:
-		img = await _bake_ao(view, img, _env("ART_BAKE_AO", 0.7))
+	# the clean look is flat and bright: its pictures take no baked shade unless asked for
+	var ao_k := _env("ART_BAKE_AO", 0.0 if WorldView.proto_cc else 0.7)
+	if ao_k > 0.0:
+		img = await _bake_ao(view, img, ao_k)
 	var out := OS.get_environment("ART_OUT")
 	if out == "":
 		out = "res://art/loading_bg.jpg"
