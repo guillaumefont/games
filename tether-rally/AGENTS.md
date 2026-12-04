@@ -157,6 +157,9 @@ and down, each tier is a full skirt up to a narrow ring, and its underside is cl
 to have some width as well, now it looks empty behind"; approved "Perfect"). Tether towers
 (`_cc_tower`, `_cc_reel`): a round column on a pale plinth, a pale reel lid with one amber pointer; a sliding
 tower's rail (`_build_rails`) is that plinth drawn out into a round-ended bed with two thin rails.
+The walls along raised
+road and bridges take the world's run-off colour (`rail_cols`), never the road's dark grey (Guillaume, 2026-12-04:
+"Black barriers aren't the nicest"; he picked the world colour over a white wall and a low wall).
 `SHOT_ZOOM=1.7` in the environment widens the race view for screenshots that show the scenery.
 
 Light and grade: the world is lit by a warm sun and a sky-tinted ambient (theme keys `sky`, `shade`, `glint`;
