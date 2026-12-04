@@ -164,11 +164,11 @@ func update(dt: float) -> float:
 		hooks += 1
 		_set_hint("")
 		if hooks == 1:
-			_show("NICE SLINGSHOT!", "Letting go flings you out with a little extra speed. The car slides on the ice for a moment, then grips again: aim for it.", "", 4.0)
+			_show("NICE RELEASE!", "Let go as you point down the road. The car slides on the ice for a moment, then grips again: aim for it.", "", 4.0)
 	if hooked and not _was_hooked:
 		_set_hint("")
 	if hooked and not _was_hooked and hooks == 0:
-		_show("KEEP HOLDING", "The rope keeps the length it had when you hooked, so you swing round on a clean arc and pick up speed. The shorter the rope, the tighter the turn: hook as the tower comes beside you.")
+		_show("KEEP HOLDING", "The rope keeps the length it had when you hooked, so you swing round on a clean arc. Hook as the tower comes beside you: a short rope turns tighter, and a rope that snaps taut costs you speed.")
 	_was_hooked = hooked
 	# rubbing the road edge, the first time
 	if c.scrape > 0.0 and not _told_edge and hooks >= 1 and stage != "intro":
