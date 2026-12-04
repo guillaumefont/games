@@ -345,6 +345,7 @@ void sky() {
 	blasts.cam = cam
 	add_child(blasts)
 	add_vignette()
+	apply_look()
 	fit_render_scale()
 	get_viewport().size_changed.connect(fit_render_scale)
 	var layer := CanvasLayer.new()
@@ -381,6 +382,28 @@ func add_vignette() -> void:
 	m.shader = sh
 	r.material = m
 	layer.add_child(r)
+
+
+## The clean look (Guillaume, 2026-12-04: "clean the design like we did for tether"): flat colour
+## under plain white light, no tone curve, bloom, extra contrast or vignette, so every surface shows
+## its own soft colour. `CLASSIC_LOOK=1` in the environment brings the previous look back for
+## comparison shots (`Models.clean`).
+func apply_look() -> void:
+	if not Models.clean:
+		return
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	env.adjustment_contrast = 1.0
+	env.adjustment_saturation = 1.0
+	env.glow_enabled = false
+	env.fog_sun_scatter = 0.0
+	env.ambient_light_color = Color(1, 1, 1)
+	env.ambient_light_energy = Models.CLEAN_AMBIENT
+	sun.light_color = Color(1, 1, 1)
+	sun.light_energy = Models.CLEAN_SUN
+	fill.light_energy = 0.0
+	var v := get_node_or_null("vignette")
+	if v:
+		v.visible = false
 
 
 # ---------------------------------------------------------------- flow
@@ -464,6 +487,7 @@ func apply_theme(theme: String) -> void:
 	env.fog_light_color = th.fog
 	env.ambient_light_color = th.ambient
 	sun.light_color = th.sun
+	apply_look()
 	if Models.theme != theme:
 		Models.theme = theme
 		for k in chunks.keys():
