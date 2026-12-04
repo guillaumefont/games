@@ -41,8 +41,15 @@ func _run() -> void:
 			view.cine_reset()
 			view.cine("intro", c)
 			view.update_camera(race, "count", 0.0, true)
-			if view.camera.position.y - (tr.height_at(c.last_s) * WorldView.U) > 3.0:
-				fail("intro does not start low (eye %.2f m up)" % view.camera.position.y)
+			# "too close to the ground" (Guillaume, 2026-12-04, of the start and after-finish cameras):
+			# the intro starts well above the cars (it was under 3 m), still lower than the race view
+			var up: float = view.camera.position.y - (tr.height_at(c.last_s) * WorldView.U)
+			if up < 5.5 or up > 12.0:
+				fail("too close to the ground: the intro starts %.2f m up (wanted 5.5 to 12)" % up)
+			for shot in ["finish", "win"]:
+				var sh: Dictionary = WorldView.CINE_SHOTS[shot]
+				if float(sh["dist"][0]) * sin(deg_to_rad(float(sh["pitch"][0]))) < 4.5 or float(sh["dist"][0]) < 10.0:
+					fail("too close to the ground: the %s shot sits too low or too near" % shot)
 			var t := 0.0
 			while t < 3.0:
 				view.update_camera(race, "count", dt)
@@ -81,6 +88,7 @@ func _run() -> void:
 		if worst < 0.2:
 			fail("%s: a shot puts the lens %.2f m from the ground" % [Defs.TRACKS[ti]["name"], worst])
 	_landscape_outside_the_circuit()
+	_wavy_camera()
 	view.free()
 	if bad > 0:
 		printerr("camera_test: %d failure(s)" % bad)
@@ -92,7 +100,7 @@ func _run() -> void:
 # "finish line stutter": crossing the line started the low finish shot, which switched the
 # fog on. Fog on/off picks other shader versions for every material, so the first finish
 # compiled them all in one frame. The switch must stay as it is from the menu to the
-# results; only the density shows the fog (thick on the finish shot, none while racing).
+# results; only the density shows the fog (the low tutorial shots; none on the start, the race or the finish).
 func _finish_line_stutter(view, race) -> void:
 	var c = race.cars[0]
 	var on: bool = view.env.fog_enabled
@@ -113,11 +121,64 @@ func _finish_line_stutter(view, race) -> void:
 				thick = maxf(thick, view.env.fog_density)
 	if not flips.is_empty():
 		fail("finish line stutter: the fog was switched on/off during %s" % [flips])
-	if thick <= 0.0:
-		fail("finish line stutter: no fog on the low finish shot")
+	# "mist at the start" (Guillaume, 2026-12-04, asked what it was for): the start and finish cameras
+	# sit high enough to hide the world's edge, so they take no mist; the fog switch still never flips
+	if thick > 0.0:
+		fail("mist on the finish shot (density %.3f)" % thick)
 	if view.env.fog_density > 0.0:
 		fail("finish line stutter: fog left on the menu (%.3f)" % view.env.fog_density)
 	view.cine_reset()
+
+# "wavy camera" (Guillaume, 2026-12-04: "the new in game camera can be too wavy"): the view was held on
+# the circuit by a hard clamp and followed in one stiff step, so it stopped dead and set off again each
+# time the car came near the circuit's edge. A car driven round every track at racing speed, on a
+# portrait and a landscape screen: the view's acceleration stays low and it never jolts, and the car
+# stays well inside the screen.
+func _wavy_camera() -> void:
+	var dt := 1.0 / 60.0
+	for ti in Defs.TRACKS.size():
+		var tr := TrackData.new(Defs.TRACKS[ti], "standard")
+		for half: Vector2 in [Vector2(775, 1800), Vector2(1400, 780)]:
+			var cam := Vector3.ZERO
+			var aim := Vector3.ZERO
+			var pv := Vector3.ZERO
+			var pa := Vector3.ZERO
+			var acc := 0.0
+			var jerk := 0.0
+			var n := 0
+			var sv := 0.0
+			while sv < tr.L * 2.0:
+				var p: Vector2 = tr.point_at(fmod(sv, tr.L))["pos"]
+				var p2: Vector2 = tr.point_at(fmod(sv + 6.0, tr.L))["pos"]
+				var q := p + (p2 - p) / 6.0 * 620.0 * 0.35   # the view leads the car, as in update_camera
+				var m := WorldView.frame_on_circuit(q, q, tr.bounds, half)
+				var t3 := Vector3(m.x, 0, m.y)
+				if sv == 0.0:
+					cam = t3
+					aim = t3
+				var c0 := cam
+				var st := WorldView.follow_step(aim, cam, t3, dt)
+				aim = st[0]
+				cam = st[1]
+				var v := (cam - c0) / dt
+				var a := (v - pv) / dt
+				if sv > tr.L * 0.5:
+					acc += a.length_squared()
+					jerk = maxf(jerk, ((a - pa) / dt).length())
+					n += 1
+					if absf(cam.x - p.x) > half.x * 0.62 or absf(cam.z - p.y) > half.y * 0.62:
+						fail("wavy camera: %s: the car drifts to the screen's edge" % Defs.TRACKS[ti]["name"])
+						return
+				pv = v
+				pa = a
+				sv += 620.0 * dt
+			# the hard clamp and single stiff follow measured 1500-2600 and 470000-590000 here
+			if sqrt(acc / n) > 1100.0:
+				fail("wavy camera: %s: the view sways (rms acceleration %.0f)" % [Defs.TRACKS[ti]["name"], sqrt(acc / n)])
+				return
+			if jerk > 150000.0:
+				fail("wavy camera: %s: the view jolts (jerk %.0f)" % [Defs.TRACKS[ti]["name"], jerk])
+				return
 
 # "landscape outside the circuit" (Guillaume, 2026-12-03, a portrait phone in the forest): with the
 # car on the circuit's outer edge the view was centred on it, so half the screen was trees and huts.
@@ -144,8 +205,8 @@ func _landscape_outside_the_circuit() -> void:
 					var need := half[ax] * (1.0 - WorldView.FRAME_SAFE)
 					var past_lo := b.position[ax] - (c[ax] - half[ax])
 					var past_hi := (c[ax] + half[ax]) - b.end[ax]
-					var lim_lo := maxf(WorldView.FRAME_EDGE, need - (p[ax] - b.position[ax])) + 0.01
-					var lim_hi := maxf(WorldView.FRAME_EDGE, need - (b.end[ax] - p[ax])) + 0.01
+					var lim_lo := maxf(WorldView.FRAME_EDGE, need - (p[ax] - b.position[ax])) + WorldView.FRAME_KNEE * 0.25 + 0.01   # the eased corner
+					var lim_hi := maxf(WorldView.FRAME_EDGE, need - (b.end[ax] - p[ax])) + WorldView.FRAME_KNEE * 0.25 + 0.01
 					if past_lo > lim_lo or past_hi > lim_hi:
 						fail("%s: %.0f units of land past the circuit on screen (limits %.0f, %.0f)" % [Defs.TRACKS[ti]["name"], maxf(past_lo, past_hi), lim_lo, lim_hi])
 						return

@@ -1,4 +1,5 @@
 extends SceneTree
+const Premium = preload("res://scripts/premium.gd")
 # The clean look: flat colour, crisp lines and smooth, flat-paned vehicles.
 #   godot --headless --path . --script tests/clean_look_test.gd
 const TrackData = preload("res://scripts/track.gd")
@@ -173,6 +174,45 @@ func _initialize() -> void:
 			fail("vehicle %s: no glass" % it["id"])
 		car.free()
 	print("clean_look_test: ok" if bad == 0 else "clean_look_test: %d failure(s)" % bad)
+	# "paper pine" (Guillaume, 2026-12-04, of a paper-craft tree: "I like this shape for the pine
+	# trees"): a conifer is tiers of flat panels meeting at folds. Every panel is one flat tone and
+	# each tier's hem droops into points at the folds.
+	var pine: ArrayMesh = WorldView.cc_conifer(4, 235.0, 58.0, Color("#4c8f7c"), Color("#6b4a3a"), null, 5)
+	var pa := pine.surface_get_arrays(0)
+	var pv: PackedVector3Array = pa[Mesh.ARRAY_VERTEX]
+	var pn: PackedVector3Array = pa[Mesh.ARRAY_NORMAL]
+	var pc: PackedColorArray = pa[Mesh.ARRAY_COLOR]
+	var panels := {}   # plane -> colour
+	var mixed := 0
+	var tones := {}
+	for i in range(0, pv.size(), 3):
+		var nn := pn[i]
+		if nn.y < 0.05 or nn.y > 0.9:
+			continue   # undersides, the trunk's end
+		var key := "%d,%d,%d,%d" % [roundi(nn.x * 50), roundi(nn.y * 50), roundi(nn.z * 50), roundi(nn.dot(pv[i]) * 400)]
+		if panels.has(key) and not (panels[key] as Color).is_equal_approx(pc[i]):
+			mixed += 1
+		panels[key] = pc[i]
+		tones[pc[i].to_html()] = true
+	if mixed > 0:
+		fail("paper pine: %d panels carry more than one tone" % mixed)
+	if panels.size() < 5 * 8:
+		fail("paper pine: only %d flat panels (5 tiers of 8 wanted)" % panels.size())
+	# "shape them like so" (Guillaume, 2026-12-04: "I don't want to shade the pine trees so they look the
+	# reference"): no painted pattern, a tier is one tone (5 tiers and the trunk at most)
+	if tones.size() > 6:
+		fail("paper pine: the panels are painted in a pattern (%d tones)" % tones.size())
+	if pv.size() / 3 > 320:
+		fail("paper pine: %d triangles (320 at most)" % (pv.size() / 3))
+
+	# the artwork's facet shading never reaches the game: the scenery shader's `shade` is 0 unless
+	# the art tool's ART_SHADE asks for it (the "world cards" case)
+	if OS.get_environment("ART_SHADE") == "":
+		var pm: ShaderMaterial = Premium.prop_mat(Color.WHITE)
+		if float(pm.get_shader_parameter("shade")) != 0.0:
+			fail("scenery facet shading is on in the game")
+		if not pm.shader.code.contains("uniform float shade = 0.0"):
+			fail("scenery shader lost its shade amount")
 	quit(1 if bad > 0 else 0)
 
 func _walk(n: Node, st: Dictionary) -> void:
