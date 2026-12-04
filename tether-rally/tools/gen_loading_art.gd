@@ -12,7 +12,9 @@ extends SceneTree
 # from it. The cards show only land, so they take a bit more shading than the game (Guillaume,
 # 2026-12-04: "too light, it needs a bit of shading"): a lower, stronger sun over a weaker,
 # sky-blue ambient, which keeps lit ground as bright as before and gives longer, bluer shadows:
-#   ART_SUN_PITCH=50 ART_SUN_K=1.6 ART_AMB_K=0.72 ART_AMB_TINT=dbe6f7 ART_SHADOW=140
+#   ART_SHADE=0.5 ART_SUN_PITCH=50 ART_SUN_K=1.6 ART_AMB_K=0.72 ART_AMB_TINT=dbe6f7 ART_SHADOW=140
+# ART_SHADE (0..1, read by the scenery shader in premium.gd, off in the game) gives trees, bushes and
+# rocks a lit and a shaded side; he picked 0.5 out of none / 0.5 / 1.
 # The menu crops a card to a tall photo on phones: keep the subject in the middle third.
 # The AI race and the scenery shift when tracks or terrain change: sweep ART_YAW / ART_SECS at
 # low res first. ART_FOG is the haze density. CLASSIC_LOOK=1 gives the old dusk artwork.

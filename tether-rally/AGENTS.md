@@ -138,7 +138,8 @@ The garage's vehicle tiles are side views projected from the 3D models at run ti
 reshaped vehicle needs no icon work. Loading art and world cards under the clean look are rendered in the game's own
 daylight under a pale sky (`tools/gen_loading_art.gd`, which no longer bakes shade into them): no dusk, nothing darker
 than the game. World cards show only land, so they get a bit more shading (Guillaume, 2026-12-04: "too light, it needs a bit of
-shading"): a lower, stronger sun over a weaker sky-blue ambient, lit ground as bright as before (settings in the tool's header).
+shading"): a lower, stronger sun over a weaker sky-blue ambient, lit ground as bright as before (settings in the tool's header). Props on the cards also take a lit and a shaded side
+(`ART_SHADE=0.5`, his pick of three levels; the scenery shader's `shade` stays 0 in the game).
 Scenery under the clean look (Guillaume, 2026-12-03: "some inspiration from the esthetics of art of rally",
 a style reference only): each kind of tree in a few close tones plus a rare warm one (`CC_SCENERY`, dealt
 per spot by `a_var` / `b_var` in the prop kit). Shapes keep their irregularities (his words: "the blobs should
