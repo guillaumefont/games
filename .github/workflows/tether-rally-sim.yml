@@ -96,7 +96,7 @@ jobs:
         run: ./godot --headless --path . --script tests/premium_test.gd
       - name: Boost strips and sliding towers
         run: ./godot --headless --path . --script tests/pieces_test.gd
-      - name: Short ropes score tighter and swing faster
+      - name: Rope length counts in the release grade
         run: ./godot --headless --path . --script tests/rope_test.gd
       - name: Release grade, wind and camera widening
         run: ./godot --headless --path . --script tests/release_grade_test.gd

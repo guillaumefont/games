@@ -18,18 +18,18 @@ const SWING_BOOST := 170.0  # speed gained per second while tethered
 const SWING_CAP := 1.28     # max speed multiplier while swinging
 const RANGE := 600.0        # hook reach (prototype 520; a little more forgiving)
 const RELEASE_KICK := 1.05  # slingshot on release
-# Rope length: the shorter the rope, the faster the swing. Grab the tower when it is right
-# beside you, on the inside of the road, and the tether pulls harder (up to x1.5 the swing
-# boost, and a higher cap); a rope out to the far edge pulls at half strength. Tightness runs
-# from 1 (rope reaching only the inner edge) through 0 (middle of the road) to -1 (outer edge).
-const TIGHT_BOOST := 0.8    # swing boost x (1 + TIGHT_BOOST * tightness)
-const TIGHT_CAP := 0.1      # swing cap + TIGHT_CAP * tightness
-const APEX_AT := 0.6        # this tight or tighter and the hook shows "APEX"
+# Rope length counts in the release grade too: a short rope (the tower right beside the car
+# on the inside of the road) is its own reward, a tighter, quicker turn, and the grade says
+# so. Tightness (rope_tightness) runs from 1 (rope reaching only the inner edge) through 0
+# (middle of the road) to -1 (outer edge). The grade is the lower of the rope's and the angle's.
+const ROPE_PERFECT := 0.3   # this tight or tighter for a Perfect
+const ROPE_GOOD := -0.3     # this tight or tighter for a Good
 # Release grade (feedback only, no score): how far the car's heading is from the bend's
 # exit when it lets go. Test drives on every track lap fastest letting go a few degrees
 # before the heading lines up with the exit (the slide on ice finishes the turn); later
 # and the car aims at the inner edge, earlier and it runs wide. The straight line it
-# leaves on must also stay on the road ahead, or there is no grade.
+# leaves on must also stay on the road ahead, or there is no grade. The rope's length
+# counts too (ROPE_PERFECT / ROPE_GOOD below).
 const GRADE_PERFECT := [-1.0, 8.0]   # degrees still to turn when letting go
 const GRADE_GOOD := [-5.0, 16.0]
 const GRADE_LOOK := [260.0, 720.0]  # how far ahead that line is checked (up to the next bend)
@@ -98,7 +98,7 @@ class Car:
 	var turn_sign := 0.0
 	var hits := 0
 	var clean := true   # no rail or post touched since the last hook (feedback only)
-	var grades := { "perfect": 0, "good": 0, "apex": 0 }  # release grades and apex hooks this run
+	var grades := { "perfect": 0, "good": 0 }  # release grades this run (feedback only)
 	var tight := 0.0    # how short the rope was when hooked (Race.rope_tightness)
 	var streak := 0     # bends in a row taken clean
 	var best_streak := 0
@@ -231,12 +231,8 @@ func attach(c: Car, idx: int) -> void:
 	c.swung = 0.0
 	c.tight = rope_tightness(a, c.rope)
 	if c.human >= 0:
-		var apex := c.tight >= APEX_AT
-		if apex:
-			c.grades["apex"] += 1
-		# the shorter the rope, the higher the click
-		blip(1000 + 500 * clampf(c.tight, -1.0, 1.0), 0.05, "square", 0.06)
-		events.append({ "t": "hook", "h": c.human, "tight": c.tight, "g": "apex" if apex else "" })
+		blip(1200, 0.05, "square", 0.06)
+		events.append({ "t": "hook", "h": c.human })
 		# a new bend reached without touching anything since the last hook
 		if idx != c.used_anchor and c.used_anchor >= 0:
 			c.streak = c.streak + 1 if c.clean else 0
@@ -291,6 +287,10 @@ func release_grade(c: Car, bend: int) -> String:
 	var left := rad_to_deg(Vector2.from_angle(c.vel.angle()).angle_to(a.exit_dir) * turn)
 	if left < GRADE_GOOD[0] or left > GRADE_GOOD[1] or not _line_on_road(c, bend):
 		return ""
+	if c.tight < ROPE_GOOD:
+		return ""   # a long rope: hooked too early or too wide
+	if c.tight < ROPE_PERFECT:
+		return "good"
 	return "perfect" if left >= GRADE_PERFECT[0] and left <= GRADE_PERFECT[1] else "good"
 
 # the straight line the car is heading along stays on the road up to the next bend
@@ -337,8 +337,8 @@ func step_car(c: Car, dt: float) -> void:
 	var sp := c.vel.length()
 	if c.hook >= 0:
 		var a: TrackData.Anchor = track.anchors[c.hook]
-		if sp > 1.0 and sp < cap * (SWING_CAP + TIGHT_CAP * c.tight):
-			c.vel *= 1.0 + SWING_BOOST * (1.0 + TIGHT_BOOST * c.tight) * dt / sp
+		if sp > 1.0 and sp < cap * SWING_CAP:
+			c.vel *= 1.0 + SWING_BOOST * dt / sp
 		c.pos += c.vel * dt
 		var rv := c.pos - a.pos
 		var d := rv.length()

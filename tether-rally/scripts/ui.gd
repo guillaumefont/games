@@ -177,9 +177,6 @@ func _ready() -> void:
 	grade.text = "PERFECT GOOD"   # drawn see-through from the start: its glyphs are ready before the first release
 	grade.modulate.a = 0.0
 	root.add_child(grade)
-	apex_word = grade.duplicate()
-	apex_word.text = "APEX"
-	root.add_child(apex_word)
 
 	lap_note = RichTextLabel.new()
 	lap_note.set_anchors_preset(Control.PRESET_TOP_WIDE)
@@ -1239,37 +1236,6 @@ func hide_grade() -> void:
 	if _grade_tw:
 		_grade_tw.kill()
 	grade.modulate.a = 0.0
-	if _apex_tw:
-		_apex_tw.kill()
-	apex_word.modulate.a = 0.0
-
-# Apex hook (Race.APEX_AT): "APEX" pops at the tower when the car hooks it on a short rope,
-# the tower right beside it on the inside of the road. It rides with the tower and fades,
-# out of the way of the release grade over the car.
-var apex_word: Label
-var _apex_tw: Tween
-func show_apex(cam: Camera3D, tower: Node3D) -> void:
-	apex_word.add_theme_color_override("font_color", C_FG)
-	apex_word.add_theme_font_size_override("font_size", 24)
-	apex_word.size = Vector2.ZERO
-	apex_word.reset_size()
-	apex_word.pivot_offset = apex_word.size * 0.5
-	if _apex_tw:
-		_apex_tw.kill()
-	_apex_tw = create_tween()
-	_apex_tw.tween_method(func(t: float):
-		if not is_instance_valid(cam) or not is_instance_valid(tower):
-			apex_word.modulate.a = 0.0
-			return
-		var at := tower.global_position + Vector3(0, 0.6, 0)
-		if cam.is_position_behind(at):
-			apex_word.modulate.a = 0.0
-			return
-		var p := cam.unproject_position(at)
-		apex_word.position = p - apex_word.size * 0.5 - Vector2(0, 30.0 + 20.0 * t)
-		apex_word.scale = Vector2.ONE * (1.0 + 0.35 * maxf(0.0, 1.0 - t * 6.0))
-		apex_word.modulate.a = clampf(t * 10.0, 0.0, 1.0) * clampf((1.0 - t) * 3.0, 0.0, 1.0),
-		0.0, 1.0, GRADE_TIME)
 
 # The lap time (and its gap to the record) at the end of each lap: a small line under the
 # centre timer, out of the way of the track, that fades after a moment.
