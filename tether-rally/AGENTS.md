@@ -152,7 +152,9 @@ paper-craft tree: "I like this shape for the pine trees", then "I don't want to 
 reference, I want you to shape them like so"): a wide stack of cones, each a skirt of ten flat panels with crisp folds,
 one tone per tier, never a painted pattern (`cc_conifer`, `_cc_panel`). The hem is a real wave ("I want the edge to go up
 and down when going around the tree", after a level rim with dark notches read as "a triangle shade"): hem points sit
-low and high in turn, each panel one flat triangle from the tier's tip; he picked the gentle wave over a deep, spiky one. Tether towers
+low and high in turn; he picked the gentle wave over a deep, spiky one. The hem points keep their reach and only move up
+and down, each tier is a full skirt up to a narrow ring, and its underside is closed in the tier's tone ("I want the faces
+to have some width as well, now it looks empty behind"; approved "Perfect"). Tether towers
 (`_cc_tower`, `_cc_reel`): a round column on a pale plinth, a pale reel lid with one amber pointer; a sliding
 tower's rail (`_build_rails`) is that plinth drawn out into a round-ended bed with two thin rails.
 `SHOT_ZOOM=1.7` in the environment widens the race view for screenshots that show the scenery.

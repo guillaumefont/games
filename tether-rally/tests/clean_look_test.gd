@@ -206,6 +206,22 @@ func _initialize() -> void:
 		fail("paper pine: %d panels carry more than one tone" % mixed)
 	if panels.size() < 5 * 10:
 		fail("paper pine: only %d flat panels (5 tiers of 10 wanted)" % panels.size())
+	# "faces to have some width" (Guillaume, 2026-12-04: "I want the faces to have some width as
+	# well, now it looks empty behind"): the hem's high points keep their reach instead of pulling
+	# in towards the trunk, so the lowest tier's hem is nearly as wide all the way round
+	var lo := INF
+	for v in pv:
+		lo = minf(lo, v.y) if v.y > 235.0 * 0.05 * WorldView.U else lo
+	var rmin := INF
+	var rmax := 0.0
+	var band := 235.0 * 0.12 * WorldView.U
+	for i in pv.size():
+		if pn[i].y >= 0.05 and pn[i].y <= 0.9 and pv[i].y < lo + band:
+			var rad := Vector2(pv[i].x, pv[i].z).length()
+			rmin = minf(rmin, rad)
+			rmax = maxf(rmax, rad)
+	if rmin < rmax * 0.85:
+		fail("faces to have some width: the hem pulls in to %.0f%% of its reach" % (100.0 * rmin / rmax))
 	if level > 0:
 		fail("edge go up and down: %d panels end on a level hem" % level)
 	# "shape them like so" (Guillaume, 2026-12-04: "I don't want to shade the pine trees so they look the
