@@ -1,0 +1,31 @@
+name: Ionrush headless test
+
+on:
+  pull_request:
+    paths:
+      - "ionrush/**"
+      - ".github/workflows/ionrush-*.yml"
+  push:
+    branches: [main]
+    paths:
+      - "ionrush/**"
+      - ".github/workflows/ionrush-*.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: ionrush
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Playwright and Chromium
+        run: |
+          npm install --no-save --no-package-lock playwright@1.49.1
+          npx playwright install --with-deps chromium
+      - name: The page loads without errors, the autopilot finishes 3 laps, rivals finish, boosts work
+        run: node tests/smoke.cjs

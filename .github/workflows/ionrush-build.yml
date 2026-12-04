@@ -1,0 +1,82 @@
+name: Ionrush builds
+
+# Ionrush is a web prototype (a single Three.js page, no build step). This publishes ionrush/web/
+# on GitHub Pages (gh-pages branch):
+#   main           -> https://<owner>.github.io/<repo>/ionrush/
+#   pull request N -> https://<owner>.github.io/<repo>/ionrush/pr/N/
+# Each open PR keeps its own preview, linked in a comment on the PR; it is removed when the PR closes.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "ionrush/**"
+      - ".github/workflows/ionrush-*.yml"
+      - ".github/publish-pages.sh"
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+    paths:
+      - "ionrush/**"
+      - ".github/workflows/ionrush-*.yml"
+      - ".github/publish-pages.sh"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write # start the Deploy Pages workflow
+
+concurrency:
+  group: builds-ionrush-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Publish to gh-pages
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEST: ${{ github.event.pull_request.number && format('ionrush/pr/{0}', github.event.pull_request.number) || 'ionrush' }}
+        run: |
+          test -s ionrush/web/index.html
+          bash .github/publish-pages.sh "$GITHUB_WORKSPACE/ionrush/web" "$DEST" "Build of ${GITHUB_SHA::7} for $DEST"
+
+      - name: Deploy the site
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref "${{ github.event.repository.default_branch }}" || echo "::warning::Could not start Deploy Pages"
+
+      - name: Link the preview on the PR
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const n = context.issue.number;
+            const base = `https://${context.repo.owner}.github.io/${context.repo.repo}/ionrush/pr/${n}/`;
+            const body = `<!-- preview:ionrush -->\n**Ionrush preview of this PR** (updated on every push, sha ${context.sha.slice(0, 7)})\n\n- Play in the browser: ${base}\n\nIt may take a minute after the build for GitHub Pages to refresh.`;
+            const { data: comments } = await github.rest.issues.listComments({ ...context.repo, issue_number: n });
+            const old = comments.find(c => c.body.startsWith('<!-- preview:ionrush -->'));
+            if (old) await github.rest.issues.updateComment({ ...context.repo, comment_id: old.id, body });
+            else await github.rest.issues.createComment({ ...context.repo, issue_number: n, body });
+
+  # a closed PR's preview is deleted
+  cleanup:
+    if: github.event_name == 'pull_request' && github.event.action == 'closed'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - name: Remove the PR preview
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash .github/publish-pages.sh "" "ionrush/pr/${{ github.event.pull_request.number }}" "Remove ionrush preview of PR ${{ github.event.pull_request.number }}"
+
+      - name: Deploy the site
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref "${{ github.event.repository.default_branch }}" || echo "::warning::Could not start Deploy Pages"
