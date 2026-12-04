@@ -178,7 +178,7 @@ godot --headless --path . --script tests/foes_test.gd   # campaign foes: one new
 godot --headless --path . --script tests/update_test.gd  # self-update: pack download, checks, APK offer
 godot --headless --path . --script tests/icon_test.gd   # project icon and Android launcher layers
 godot --headless --path . --script tests/blasts_test.gd # explosions: pieces by size, pool, budget, chains, carry, shake
-godot --headless --path . --script tests/look_test.gd   # the look: baked occlusion, contact shadows, liquids by world, vignette
+godot --headless --path . --script tests/look_test.gd   # the look: clean look (white light, flat shading, soft colours), baked occlusion, contact shadows, liquids by world
 godot --headless --path . --script tests/bosses_test.gd # final bosses: one a level, lanes and glides clear of the hull, guns on it, fire that can't be shot down, a fight from beneath
 godot --headless --path . --script tests/clearance_test.gd # every fortress's whole fight: the ship never passes through its meshes, ship and camera never jump
 godot --headless --path . --script tests/relief_test.gd # the land's set pieces: course, seams, depth, moving parts, ground foes' footing
@@ -491,7 +491,16 @@ restart" button (`Game.refresh_game()`). Tests load `scenes/main.tscn` directly.
   soft penumbra (thin wings faded with it). Don't draw the flattened copies see-through in the main view: their faces overlap
   and stack into dark patches (Guillaume: "the shadow is not smooth"), and neither the depth pre-pass
   nor the material stencil (a no-op in Compatibility, tested on 4.7) can stop that.
-- The look (premium pass): gradient sky shader, filmic tonemap, a cool fill light, rim light on the
+- Clean look (Guillaume, 2026-12-04: "clean the design like we did for tether", Tether Rally's clean look):
+  on by default (`Models.clean`; `CLASSIC_LOOK=1` in the environment brings the premium look below back for
+  comparison shots). Plain white sun and ambient (`CLEAN_SUN`, `CLEAN_AMBIENT`, `Game.apply_look`, re-applied
+  after each world's tints), linear tone curve, no bloom, contrast or vignette, no fill light; models flat
+  shaded (no rim, no sheen); no ground mottle or cloud shadows; calmer strata. Every vertex colour is
+  softened (`Models.soft`: paler, a touch less saturated, done in `Builder.commit` and on the ground's
+  colours), baked model occlusion halved (`CLEAN_AO`), no darkened hollows. Glows, shots and halos keep
+  their full colour, so they stand out more. Shadows stay soft-edged (Vantage's own call, see below).
+  Snow lit by sun + ambient must stay under white: check the ice world after touching the light.
+- The look (premium pass, now `CLASSIC_LOOK=1` only for the light and colour parts): gradient sky shader, filmic tonemap, a cool fill light, rim light on the
   model material, chamfered top edges on straight `prism`s (automatic). The terrain is low poly but
   soft (Guillaume found hard facets too triangular): normals are 80% the land's broad shape (from the
   height field, so chunks meet seamlessly) and 20% facet, colours blend per vertex in narrow bands,

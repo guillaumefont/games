@@ -35,6 +35,28 @@ func band(m: Mesh, y0: float, y1: float, want_up := false) -> float:
 	return sum / maxf(n, 1)
 
 
+## The clean look (as Tether Rally's): flat colour under plain white light, no tone curve, bloom,
+## rim, sheen or vignette; softer, paler colours; nothing that darkens the scene.
+func clean_look(g: Game) -> void:
+	print("clean look")
+	check(Models.clean, "the clean look is the game's look (CLASSIC_LOOK=1 brings the old one back)")
+	for theme in ["coast", "dunes", "city", "ice", "volcano"]:
+		g.apply_theme(theme)
+		check(g.env.tonemap_mode == Environment.TONE_MAPPER_LINEAR and not g.env.glow_enabled and g.env.adjustment_contrast == 1.0,
+			"%s: a plain tone curve, no bloom, no extra contrast" % theme)
+		check(g.env.ambient_light_color == Color(1, 1, 1) and g.sun.light_color == Color(1, 1, 1) and g.fill.light_energy == 0.0,
+			"%s: plain white light, no tinted fill" % theme)
+	check(not (g.get_node("vignette") as CanvasLayer).visible, "no vignette darkening the corners")
+	var mt := Models.mat()
+	check(not mt.rim_enabled and mt.metallic_specular == 0.0 and mt.roughness == 1.0, "models are flat shaded: no rim, no sheen")
+	var c := Color8(0x3f, 0x77, 0x44)
+	var sc := Models.soft(c)
+	check(sc.v > c.v and sc.s < c.s and sc.s > c.s * 0.8 and absf(sc.h - c.h) < 0.01, "colours are softened: paler, a little less saturated, same hue")
+	# nothing that darkens: baked model occlusion and hollows are gentler
+	check(Models.CLEAN_AO < 1.0, "baked model occlusion is gentler")
+	g.apply_theme("coast")
+
+
 func occlusion() -> void:
 	print("baked occlusion")
 	var b := Models.Builder.new()
@@ -56,7 +78,10 @@ func occlusion() -> void:
 	b = Models.Builder.new()
 	b.box(Vector3(0, 0.5, 0), Vector3(0.6, 1.0, 0.6), Color.WHITE)
 	m = b.commit()
-	check(absf(band(m, 0.0, 0.2) - Color.WHITE.darkened(0.18).get_luminance()) < 0.01, "unplaced models (ships, bosses) are left alone")
+	var plain_c := Color.WHITE.darkened(0.18)
+	if Models.clean:
+		plain_c = Models.soft(plain_c)
+	check(absf(band(m, 0.0, 0.2) - plain_c.get_luminance()) < 0.01, "unplaced models (ships, bosses) are left alone")
 	b = Models.Builder.new()
 	Models.place(b, Vector3(4, 0, 2), 0.0)
 	b.box(Vector3(0, 0.5, 0), Vector3(0.6, 1.0, 0.6), Color.WHITE)
@@ -153,7 +178,10 @@ func in_game() -> void:
 	check(nt != null and nt.get_width() <= 128, "the ground's detail and cloud shadows read one small noise texture")
 	var dt: float = gm.get_shader_parameter("detail")
 	var cl: float = gm.get_shader_parameter("clouds")
-	check(dt > 0.0 and dt <= 0.35 and cl > 0.0 and cl <= 0.25, "ground detail and cloud shadows stay faint, so foes read over them")
+	if Models.clean:
+		check(dt == 0.0 and cl == 0.0, "clean look: the ground is flat colour, no mottle or cloud shadows")
+	else:
+		check(dt > 0.0 and dt <= 0.35 and cl > 0.0 and cl <= 0.25, "ground detail and cloud shadows stay faint, so foes read over them")
 	g.trails.clear()
 	for i in 40:
 		g.ship.position += Vector3(0.05, 0, -0.2)
@@ -164,6 +192,7 @@ func in_game() -> void:
 	g.trails.push(1.0 / 60.0)
 	check(g.trails.im.get_surface_count() == 0, "no trail while the ship is hidden")
 	g.ship.visible = true
+	clean_look(g)
 	var v: CanvasLayer = g.get_node_or_null("vignette")
 	check(v != null and (v.get_child(0) as Control).mouse_filter == Control.MOUSE_FILTER_IGNORE, "a vignette over the view that lets touches through")
 	g.queue_free()

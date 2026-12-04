@@ -22,6 +22,24 @@ const ROCK := Color8(0x9a, 0x94, 0x88)
 const SKY := Color8(0x9c, 0xd4, 0xee)
 
 static var _mat: StandardMaterial3D
+
+## The clean look (as Tether Rally's, Guillaume 2026-12-04): flat colour, plain white light, soft
+## colours, nothing that darkens the scene. `CLASSIC_LOOK=1` in the environment brings back the
+## previous look (filmic curve, bloom, warm sun and cool fill, vignette, rim light, cloud shadows).
+static var clean := OS.get_environment("CLASSIC_LOOK") == ""
+## Its white light: a sun and an even ambient (Compatibility renderer, linear tone curve). Snow
+## lit flat by both stays just under white.
+const CLEAN_SUN := 0.5
+const CLEAN_AMBIENT := 0.66
+## Soft colours: every vertex colour brighter and a touch less saturated (lifting towards white
+## instead greys dark greens and blues).
+const CLEAN_SAT := 0.9
+const CLEAN_LIFT := 0.12
+
+
+## A colour softened for the clean look (`CLEAN_SAT`, `CLEAN_LIFT`), as Tether Rally's `cc_soften`.
+static func soft(c: Color) -> Color:
+	return Color.from_hsv(c.h, c.s * CLEAN_SAT, CLEAN_LIFT + c.v * (1.0 - CLEAN_LIFT), c.a)
 static var _cache := {}
 
 
@@ -37,6 +55,10 @@ static func mat() -> StandardMaterial3D:
 		_mat.rim_enabled = true
 		_mat.rim = 0.35
 		_mat.rim_tint = 0.6
+		if clean:   # flat shading: no sheen, no rim
+			_mat.roughness = 1.0
+			_mat.metallic_specular = 0.0
+			_mat.rim_enabled = false
 	return _mat
 
 
@@ -62,6 +84,8 @@ uniform vec3 glint : source_color = vec3(1.0, 0.97, 0.88);
 // the land's baked sun shadow (UV2.x: how deep in it the vertex lies, 0 to 1, see
 // Models.sun_shade, blended softly across each cell) and its colour (sRGB)
 uniform vec3 shade_k = vec3(0.36, 0.37, 0.53);
+// the clean look: calmer rock strata (0 = the classic look); its soft colours are in the vertices
+uniform float clean = 0.0;
 varying vec3 wpos;
 varying float flat_up;
 
@@ -102,7 +126,7 @@ void fragment() {
 		// thicker beds of warmer and cooler rock
 		float bed = smoothstep(0.4, 0.5, fract(y * 0.23 + 0.3)) * (1.0 - smoothstep(0.75, 0.85, fract(y * 0.23 + 0.3)));
 		vec3 kc = vec3(k) * mix(vec3(1.0), vec3(1.07, 0.93, 0.82), bed);
-		col *= mix(vec3(1.0), kc, rock);
+		col *= mix(vec3(1.0), kc, rock * (1.0 - 0.6 * clean));
 	}
 	float wet = (1.0 - smoothstep(sea_y + 0.01, sea_y + 0.12, wpos.y)) * smoothstep(0.92, 0.99, flat_up);
 	float t = TIME;
@@ -147,6 +171,7 @@ static func ground_mat() -> ShaderMaterial:
 		m.set_shader_parameter("noise_tex", ground_noise())
 		m.set_shader_parameter("detail", GROUND_DETAIL)
 		m.set_shader_parameter("clouds", CLOUD_SHADE)
+		m.set_shader_parameter("clean", 1.0 if clean else 0.0)
 		m.set_shader_parameter("shade_k", Vector3((1.0 - SHADE) * 0.94, (1.0 - SHADE) * 0.97, 1.0 - SHADE * 0.75))
 		_cache["ground"] = m
 	var lq: Array = LIQUIDS.get(theme, [0.0, 0.0])
@@ -155,8 +180,8 @@ static func ground_mat() -> ShaderMaterial:
 	_cache["ground"].set_shader_parameter("rock_c", rock_col(0.0))
 	# the city's paving stays clean (Guillaume, 2026-11-27: the city looked "dirty"): no mottle, no
 	# cloud shadows blotching its streets
-	_cache["ground"].set_shader_parameter("detail", 0.0 if theme == "city" else GROUND_DETAIL)
-	_cache["ground"].set_shader_parameter("clouds", 0.0 if theme == "city" else CLOUD_SHADE)
+	_cache["ground"].set_shader_parameter("detail", 0.0 if theme == "city" or clean else GROUND_DETAIL)
+	_cache["ground"].set_shader_parameter("clouds", 0.0 if theme == "city" or clean else CLOUD_SHADE)
 	return _cache["ground"]
 
 
@@ -553,12 +578,15 @@ class Builder:
 
 	func commit() -> ArrayMesh:
 		st.generate_normals()
-		if not tone.is_valid():
+		if not tone.is_valid() and not Models.clean:
 			return st.commit()
 		var arr := st.commit_to_arrays()
 		var cols: PackedColorArray = arr[Mesh.ARRAY_COLOR]
 		for i in cols.size():
-			cols[i] = tone.call(cols[i])
+			var c := cols[i]
+			if tone.is_valid():
+				c = tone.call(c)
+			cols[i] = Models.soft(c) if Models.clean else c
 		arr[Mesh.ARRAY_COLOR] = cols
 		var m := ArrayMesh.new()
 		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
@@ -572,6 +600,8 @@ class Builder:
 ## parts darken; open plating stays as it was. Runs once per cached mesh (`cached`).
 const AO_CELLS := 44.0
 const AO_STRENGTH := 0.6
+## The clean look keeps only part of it: nothing that darkens the scene.
+const CLEAN_AO := 0.5
 const AO_STEPS := [0.8, 1.8, 3.2, 5.5]
 ## The ray directions round +y (a hemisphere, slightly favouring the normal).
 const AO_DIRS := [Vector3(0, 1, 0), Vector3(0.7, 0.7, 0), Vector3(-0.7, 0.7, 0), Vector3(0, 0.7, 0.7),
@@ -620,7 +650,7 @@ static func bake_ao(m: Mesh) -> Mesh:
 			var key := Vector3i(((vs[v] - org) / (cell * 0.25)).round()) * 8 + Vector3i((ns[v] * 3.0).round())
 			var k: float = seen.get(key, -1.0)
 			if k < 0.0:
-				k = 1.0 - AO_STRENGTH * occlusion(grid, dim, org, cell, vs[v], ns[v])
+				k = 1.0 - AO_STRENGTH * (CLEAN_AO if clean else 1.0) * occlusion(grid, dim, org, cell, vs[v], ns[v])
 				seen[key] = k
 			cs[v] = Color(cs[v].r * k, cs[v].g * k, cs[v].b * k, cs[v].a)
 		arr[Mesh.ARRAY_COLOR] = cs
@@ -1585,7 +1615,7 @@ static func ground_chunk(noise: FastNoiseLite, z0: float, size: Vector2, cell: f
 		var mr := []
 		for j in nz + 1:
 			var h: float = hs[i][j]
-			var c := ground_col(h)
+			var c := soft(ground_col(h)) if clean else ground_col(h)
 			var y: float = vs[i][j].y
 			if h >= 0.0:
 				var around := 0.0
@@ -1597,7 +1627,7 @@ static func ground_chunk(noise: FastNoiseLite, z0: float, size: Vector2, cell: f
 						around += vs[a][ee].y
 						k += 1
 				var hollow: float = clampf((around / k - y) * 0.8, 0.0, 0.25)
-				c = c.darkened(hollow)
+				c = c.darkened(hollow * (0.0 if clean else 1.0))
 				var steep := smoothstep(0.16, 0.42, 1.0 - (ns[i][j] as Vector3).y)
 				if steep > 0.0:
 					# the rock itself is laid by the ground shader (`rock_c`), with a crisp edge
