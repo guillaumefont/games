@@ -175,8 +175,8 @@ func _initialize() -> void:
 		car.free()
 	print("clean_look_test: ok" if bad == 0 else "clean_look_test: %d failure(s)" % bad)
 	# "paper pine" (Guillaume, 2026-12-04, of a paper-craft tree: "I like this shape for the pine
-	# trees"): a conifer is tiers of flat panels meeting at folds. Every panel is one flat tone, two
-	# tones take turns round a tier, and each tier's hem droops into points at the folds.
+	# trees"): a conifer is tiers of flat panels meeting at folds. Every panel is one flat tone and
+	# each tier's hem droops into points at the folds.
 	var pine: ArrayMesh = WorldView.cc_conifer(4, 235.0, 58.0, Color("#4c8f7c"), Color("#6b4a3a"), null, 5)
 	var pa := pine.surface_get_arrays(0)
 	var pv: PackedVector3Array = pa[Mesh.ARRAY_VERTEX]
@@ -196,10 +196,12 @@ func _initialize() -> void:
 		tones[pc[i].to_html()] = true
 	if mixed > 0:
 		fail("paper pine: %d panels carry more than one tone" % mixed)
-	if panels.size() < 4 * 8:
-		fail("paper pine: only %d flat panels (4 tiers of 8 wanted)" % panels.size())
-	if tones.size() < 5:
-		fail("paper pine: the panels' tones do not take turns (%d tones)" % tones.size())
+	if panels.size() < 5 * 8:
+		fail("paper pine: only %d flat panels (5 tiers of 8 wanted)" % panels.size())
+	# "shape them like so" (Guillaume, 2026-12-04: "I don't want to shade the pine trees so they look the
+	# reference"): no painted pattern, a tier is one tone (5 tiers and the trunk at most)
+	if tones.size() > 6:
+		fail("paper pine: the panels are painted in a pattern (%d tones)" % tones.size())
 	if pv.size() / 3 > 320:
 		fail("paper pine: %d triangles (320 at most)" % (pv.size() / 3))
 
