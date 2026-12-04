@@ -145,9 +145,11 @@ a style reference only): each kind of tree in a few close tones plus a rare warm
 per spot by `a_var` / `b_var` in the prop kit). Shapes keep their irregularities (his words: "the blobs should
 not be round and symmetrical but faceted at random", then "closer to regular shapes", "not rectangular,
 but mostly convex"): crowns, bushes and boulders are gem-cut (`_cc_gem`: a convex volume of flat, fairly
-even, many-sided facets), conifer skirts and stone stacks are near-regular rings of flat facets (`_facets`),
+even, many-sided facets), stone stacks are near-regular rings of flat facets (`_facets`),
 one shape per tone; only trunks and cacti are turned smooth (`_lathe`). A flat face must have one tone:
-`Premium.gradient` varies tone per face, not per triangle (the "house roof" diagonal). Tether towers
+`Premium.gradient` varies tone per face, not per triangle (the "house roof" diagonal). Pines are folded paper (Guillaume, 2026-12-04, of a
+paper-craft tree: "I like this shape for the pine trees"): tiers of flared skirts made of flat panels meeting at crisp
+folds, the hem drooping into points at the folds, two tones taking turns round a tier (`cc_conifer`, `_cc_panel`). Tether towers
 (`_cc_tower`, `_cc_reel`): a round column on a pale plinth, a pale reel lid with one amber pointer; a sliding
 tower's rail (`_build_rails`) is that plinth drawn out into a round-ended bed with two thin rails.
 `SHOT_ZOOM=1.7` in the environment widens the race view for screenshots that show the scenery.
