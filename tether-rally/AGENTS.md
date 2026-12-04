@@ -102,6 +102,7 @@ godot --headless --path . --script tests/premium_test.gd   # premium look: palet
 godot --headless --path . --script tests/pieces_test.gd    # boost strips, sliding towers, the late worlds use them
 godot --headless --path . --script tests/release_grade_test.gd # release grade follows the fastest line, wind/widening, word over the car
 godot --headless --path . --script tests/clean_look_test.gd # clean look: flat light, smooth road, flat-paned vehicles in budget
+godot --headless --path . --script tests/car_side_test.gd  # garage side views are projected from the vehicle models
 ```
 
 After changing a track layout, rerun `tools/gen_obstacles.gd` (posts placed off the AI's racing line,
@@ -133,7 +134,10 @@ white kerbs, lines must be smooth curves. Vehicles: choose what is round and wha
 flat panes, the cabin is one painted piece (`_cc_cabin`: pillars run into the roof, no overhang, feet sunk
 into the body), roofs are flat. The browser's Compatibility renderer shows the same lights about 2.3x
 brighter than Mobile under this look (`cc_gain`, `cc_glow`): check both renderers after touching the light.
-Still in the old art: garage icons, loading art and world cards, store and README shots.
+The garage's vehicle tiles are side views projected from the 3D models at run time (`scripts/car_side.gd`), so a
+reshaped vehicle needs no icon work. Loading art and world cards under the clean look are rendered in the game's own
+daylight under a pale sky (`tools/gen_loading_art.gd`, which no longer bakes shade into them): no dusk, nothing darker
+than the game.
 Scenery under the clean look (Guillaume, 2026-12-03: "some inspiration from the esthetics of art of rally",
 a style reference only): each kind of tree in a few close tones plus a rare warm one (`CC_SCENERY`, dealt
 per spot by `a_var` / `b_var` in the prop kit). Shapes keep their irregularities (his words: "the blobs should

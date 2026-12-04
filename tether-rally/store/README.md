@@ -15,8 +15,11 @@ Each shot comes from the `--demo` autopilot (it saves the menus, then four race 
 seconds even on a slow software renderer (headless: wrap in `xvfb-run -a -s "-screen 0 1920x1080x24"`).
 
 ```
-SHOT_DIR=/tmp/shots/a godot --path . --resolution 1920x1080 --rendering-driver opengl3 --fixed-fps 60 --disable-vsync -- --demo=<track>,<variant>,<secs>,<mode>,<players>,<theme>
+SHOT_DIR=/tmp/shots/a godot --path . --resolution 1920x1080 --rendering-driver vulkan --rendering-method mobile --fixed-fps 60 --disable-vsync -- --demo=<track>,<variant>,<secs>,<mode>,<players>,<theme>
 ```
+
+The shots show the phones' look (Mobile renderer; headless: lavapipe, `VK_ICD_FILENAMES=/opt/lavapipe/lvp_icd.json`).
+`SHOT_RACE_ONLY=1` skips the menu pages when only race frames are wanted.
 
 | File | `--demo=` | Frame |
 | --- | --- | --- |
@@ -36,7 +39,7 @@ README shots: `docs/race-obstacles.png` = 03 at 1280x720, `docs/pause.png` (and 
 `9,collect,20,trial,1,snow` at `--resolution 780x1386`, race_4, scaled to 390x693.
 Since the landscape relief, one run takes 10-20 min on 4 software-GL cores; run at most two at once. The AI race shifts when gameplay or scenery code changes, so check the frames and retune.
 
-Feature graphic: `ART_THEME=snow ART_YAW=230 ART_DIST=800 ART_PITCH=22 ART_AIM_UP=-40 ART_SIZE=2048x1000`
+Feature graphic: `ART_FOG=0.0012 ART_THEME=snow ART_YAW=260 ART_DIST=800 ART_PITCH=22 ART_AIM_UP=-40 ART_SIZE=2048x1000`
 with `tools/gen_loading_art.gd` at `--resolution 4096x2000`, then the title (Bungee 138 px, amber)
 and tagline (Chakra Petch Medium 76 px) over a dark bottom gradient, scaled to 1024x500:
 `python3 tools/feature_graphic.py <render.png> store/feature-graphic-1024x500.png`.
