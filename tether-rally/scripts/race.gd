@@ -10,14 +10,16 @@ const Rivals = preload("res://scripts/rivals.gd")
 # ---------- tuning (same numbers as the prototype) ----------
 const HW := TrackData.HW
 const CR := TrackData.CR
-const MAX := 860.0          # cruise speed
+const MAX := 980.0          # cruise speed (was 860 with a swing boost to 1.28x; no boost since 2026-12-04)
 const ACC := 650.0          # throttle
 const GRIP := 2.7           # sideways grip once fully recovered (low = icy)
 const ICE_TIME := 1.1       # seconds of extra-slippery slide after letting go
-const SWING_BOOST := 170.0  # speed gained per second while tethered
-const SWING_CAP := 1.28     # max speed multiplier while swinging
 const RANGE := 600.0        # hook reach (prototype 520; a little more forgiving)
-const RELEASE_KICK := 1.05  # slingshot on release
+# Simulation, not arcade (Guillaume, 2026-12-04): nothing hands out speed for timing. The
+# rope does no work (it only pulls sideways), so a swing keeps the speed the car came in with
+# and the engine pulls toward cruise as on a straight; letting go adds nothing. Speed comes
+# from a good line (a short rope, a straight exit) and from not losing it: a rope that snaps
+# taut (hooked early or late) takes the car's outward speed away, walls and posts cost speed.
 # Rope length counts in the release grade too: a short rope (the tower right beside the car
 # on the inside of the road) is its own reward, a tighter, quicker turn, and the grade says
 # so. Tightness (rope_tightness) runs from 1 (rope reaching only the inner edge) through 0
@@ -251,7 +253,6 @@ func detach(c: Car, kick: bool) -> void:
 	if not kick and c.human >= 0:
 		inputs[c.human]["armed"] = false
 	if kick:
-		c.vel *= RELEASE_KICK
 		c.ice = ICE_TIME
 		c.h += c.turn_sign * 0.12  # nose stays turned in, so the car slides out on ice
 		if c.human >= 0:
@@ -337,8 +338,9 @@ func step_car(c: Car, dt: float) -> void:
 	var sp := c.vel.length()
 	if c.hook >= 0:
 		var a: TrackData.Anchor = track.anchors[c.hook]
-		if sp > 1.0 and sp < cap * SWING_CAP:
-			c.vel *= 1.0 + SWING_BOOST * dt / sp
+		# the engine keeps driving round the arc, up to cruise speed, never past it
+		if sp > 1.0 and sp < cap:
+			c.vel *= 1.0 + minf(ACC * dt, cap - sp) / sp
 		c.pos += c.vel * dt
 		var rv := c.pos - a.pos
 		var d := rv.length()

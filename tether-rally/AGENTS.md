@@ -37,6 +37,19 @@
 - Settings is two columns in landscape (`_set_cols`, switched in `ui.layout()`): a landscape phone
   is only ~450 logical px tall. Check that anything added there still fits (the self-update test does).
 
+## Game design: a simulation, not an arcade racer (Guillaume, 2026-12-04)
+
+- His words: "It's a simulation game. You should not get too much boost from releasing at the
+  right time. You should get quick because your trajectory is good, because you have a smooth
+  attachment to the tower and it doesn't cost you speed."
+- So nothing hands out speed for timing: no kick on release, no speed built up by holding the
+  rope (the rope only pulls sideways; the engine drives toward cruise as on a straight). Skill
+  pays off through physics: a good line, a short rope (a tighter turn), a hook that doesn't snap
+  taut, no wall or post touches. Feedback (GOOD / PERFECT words, wind, camera) may reward good
+  driving, but must not change the car's speed. A short rope is its own reward, so it only
+  counts in the grade words, not as a bonus.
+- Boost strips are a track element (a placed piece, taken by line), not a timing reward.
+
 ## Keeping this file up to date
 
 - When you learn something a future agent would need (a convention, a gotcha, a workflow step, a
@@ -101,6 +114,8 @@ godot --headless --path . --script tests/self_update_test.gd  # test APKs update
 godot --headless --path . --script tests/premium_test.gd   # premium look: palette, gradient props, triangle budget
 godot --headless --path . --script tests/pieces_test.gd    # boost strips, sliding towers, the late worlds use them
 godot --headless --path . --script tests/release_grade_test.gd # release grade follows the fastest line, wind/widening, word over the car
+godot --headless --path . --script tests/rope_test.gd          # rope length counts in the release grade
+godot --headless --path . --script tests/no_boost_test.gd      # no speed for timing: no swing boost, no release kick, a taut snap costs speed
 godot --headless --path . --script tests/clean_look_test.gd # clean look: flat light, smooth road, flat-paned vehicles in budget
 godot --headless --path . --script tests/car_side_test.gd  # garage side views are projected from the vehicle models
 ```
