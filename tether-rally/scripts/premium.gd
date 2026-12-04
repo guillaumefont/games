@@ -298,8 +298,12 @@ static func gradient(mesh: ArrayMesh, h: float, lo := 0.7, hi := 1.12, facet := 
 			continue
 		for k in vs.size():
 			var f := lerpf(lo, hi, clampf(vs[k].y / (h * U), 0.0, 1.0))
-			var tri := k / 3
-			f *= 1.0 + facet * (fposmod(sin(tri * 12.9898) * 43758.5453, 1.0) * 2.0 - 1.0)
+			# one tone per flat face, not per triangle: the two triangles of a wall or a roof
+			# side must match, or the face shows its diagonal (the "house roof" case)
+			var t0 := (k / 3) * 3
+			var fn := (vs[t0 + 1] - vs[t0]).cross(vs[t0 + 2] - vs[t0]).normalized()
+			var face := Vector4(roundf(fn.x * 20.0), roundf(fn.y * 20.0), roundf(fn.z * 20.0), roundf(fn.dot(vs[t0]) * 200.0))
+			f *= 1.0 + facet * (fposmod(sin(face.dot(Vector4(12.9898, 78.233, 37.719, 4.581))) * 43758.5453, 1.0) * 2.0 - 1.0)
 			var c := cs[k]
 			cs[k] = Color(minf(c.r * f, 1.0), minf(c.g * f, 1.0), minf(c.b * f, 1.0), c.a)
 		arr[Mesh.ARRAY_COLOR] = cs

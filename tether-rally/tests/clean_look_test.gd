@@ -51,6 +51,116 @@ func _initialize() -> void:
 			off = maxf(off, (q["c"] as Vector2).distance_to(tr.point_at(q["s"])["pos"]))
 		if off > 3.0:
 			fail("%s: the drawn road strays %.1f units from the driven one" % [theme, off])
+	# scenery: uneven faceted trees and stone stacks (cacti are smooth) in a few tones, cheap enough for a phone
+	for theme in WorldView.CC_SCENERY:
+		view.theme_override = theme
+		view.th = Themes.get_theme(theme)
+		var kit: Dictionary = view._prop_kit()
+		view._cc_scenery(kit)
+		for key in ["a_var", "b_var"]:
+			if not kit.has(key):
+				continue   # this world keeps one of its earlier props (the sand world's palm)
+			var share := 0
+			for v in kit[key]:
+				share += int(v[1])
+				var arr: Array = (v[0] as ArrayMesh).surface_get_arrays(0)
+				var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+				var ns: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+				if vs.size() / 3 > 600:
+					fail("%s %s: a tree of %d triangles (budget 600)" % [theme, key, vs.size() / 3])
+				# irregular, not a turned shape (Guillaume: "the blobs should not be round and
+				# symmetrical but faceted at random"): flat facets, and the points of the upper
+				# half sit at many different distances from the trunk
+				var flat := 0
+				for t in vs.size() / 3:
+					if ns[t * 3].distance_to(ns[t * 3 + 1]) < 0.01 and ns[t * 3].distance_to(ns[t * 3 + 2]) < 0.01:
+						flat += 1
+				var top := 0.0
+				for q: Vector3 in vs:
+					top = maxf(top, q.y)
+				var radii := {}
+				for q: Vector3 in vs:
+					if q.y > top * 0.5:
+						radii[snappedf(Vector2(q.x, q.z).length(), 0.02)] = true
+				if theme != "sand" and (flat * 10 < vs.size() / 3 * 6 or radii.size() < 4):   # mild irregularity is wanted, a turned shape is not
+					fail("%s %s: the shape is too regular (%d of %d triangles are flat facets, %d distinct radii)" % [theme, key, flat, vs.size() / 3, radii.size()])
+			# no two tones share a shape
+			if kit[key].size() > 1 and (kit[key][0][0] as ArrayMesh).surface_get_arrays(0)[Mesh.ARRAY_VERTEX] == (kit[key][1][0] as ArrayMesh).surface_get_arrays(0)[Mesh.ARRAY_VERTEX] and theme != "sand":
+				fail("%s %s: every tone has the same shape" % [theme, key])
+			if share != 100:
+				fail("%s %s: colour shares add up to %d%%" % [theme, key, share])
+	# leafy crowns are gem-cut (Guillaume: facets "closer to regular shapes", "not rectangular,
+	# but mostly convex"): the mass is convex, so no point of it lies outside any of its facets,
+	# its facets are many-sided (more corners than a box has), and two seeds give two shapes
+	var shapes := []
+	for seed_ in [3, 9]:
+		var gst := SurfaceTool.new()
+		gst.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = seed_
+		WorldView._cc_gem(gst, Vector3.ZERO, 50.0, 0.8, Color.GREEN, rng, 16)
+		var garr := gst.commit().surface_get_arrays(0)
+		var gv: PackedVector3Array = garr[Mesh.ARRAY_VERTEX]
+		var gn: PackedVector3Array = garr[Mesh.ARRAY_NORMAL]
+		shapes.append(gv)
+		var faces := {}
+		var out := 0.0
+		for t in gv.size() / 3:
+			var fn := (gv[t * 3 + 1] - gv[t * 3]).cross(gv[t * 3 + 2] - gv[t * 3]).normalized()
+			if fn.dot(gn[t * 3]) < 0.0:
+				fn = -fn
+			faces[gn[t * 3].snappedf(0.001)] = faces.get(gn[t * 3].snappedf(0.001), 0) + 1
+			for q in gv:
+				out = maxf(out, (q - gv[t * 3]).dot(fn))
+		if out > 0.002:
+			fail("gem crown (seed %d): not convex, a point sticks %.3f m out of a facet" % [seed_, out])
+		var many := 0
+		for k in faces:
+			if faces[k] >= 3:   # a facet of 3+ triangles has 5+ corners
+				many += 1
+		if faces.size() < 12 or many * 2 < faces.size():
+			fail("gem crown (seed %d): %d facets, %d of them with five or more corners" % [seed_, faces.size(), many])
+	if shapes[0] == shapes[1]:
+		fail("gem crown: two seeds made the same shape")
+	# tether towers: few plain parts (Guillaume: "towers are ugly"), and the reel keeps one amber
+	# pointer so its turning can be seen
+	var reel := Node3D.new()
+	view._cc_reel(reel, 21.0)
+	var amber := 0
+	for ch in reel.get_children():
+		var mm: Material = (ch as MeshInstance3D).get_active_material(0)
+		if mm is StandardMaterial3D and (mm as StandardMaterial3D).albedo_color.is_equal_approx(WorldView.COL_POST):
+			amber += 1
+	if reel.get_child_count() > 5 or amber != 1:
+		fail("tower reel: %d parts, %d amber pointers (want at most 5 parts and one pointer)" % [reel.get_child_count(), amber])
+	reel.free()
+	var tw := Node3D.new()
+	view._cc_tower(tw, true, 32.0, 0.0, 90.0)
+	if tw.get_child_count() > 4:
+		fail("tower: %d parts (want at most 4)" % tw.get_child_count())
+	tw.free()
+	# sliding towers: the rail bed is the tower's pale plinth drawn out, with round ends
+	view.theme_override = "rock"
+	var slide_def := {}
+	for d in Defs.TRACKS:
+		if d.has("sliders"):
+			slide_def = d
+			break
+	var st_tr := TrackData.new(slide_def, "standard")
+	for step in view.build_steps(st_tr):
+		step.call()
+	var round_ends := 0
+	var beds := 0
+	for n in view.static_root.get_children():
+		if n.is_queued_for_deletion() or not (n is Node3D) or n is MeshInstance3D:
+			continue
+		for ch in n.get_children():
+			if ch is MeshInstance3D and (ch as MeshInstance3D).mesh is CylinderMesh and absf(((ch as MeshInstance3D).mesh as CylinderMesh).top_radius - 48.0 * WorldView.U) < 0.0001:
+				round_ends += 1
+				if ((ch as MeshInstance3D).get_active_material(0) as StandardMaterial3D).albedo_color.v > 0.6:
+					beds += 1
+	if round_ends != st_tr.sliders.size() * 2 or beds != round_ends:
+		fail("sliding towers: %d round pale bed ends for %d rails" % [beds, st_tr.sliders.size()])
 	# every vehicle: smooth shell, flat glass, within the phone budget
 	for it in Cosmetics.BODIES:
 		var lk := Cosmetics.look("signal", "none", "hemp", it["id"])

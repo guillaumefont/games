@@ -134,6 +134,17 @@ flat panes, the cabin is one painted piece (`_cc_cabin`: pillars run into the ro
 into the body), roofs are flat. The browser's Compatibility renderer shows the same lights about 2.3x
 brighter than Mobile under this look (`cc_gain`, `cc_glow`): check both renderers after touching the light.
 Still in the old art: garage icons, loading art and world cards, store and README shots.
+Scenery under the clean look (Guillaume, 2026-12-03: "some inspiration from the esthetics of art of rally",
+a style reference only): each kind of tree in a few close tones plus a rare warm one (`CC_SCENERY`, dealt
+per spot by `a_var` / `b_var` in the prop kit). Shapes keep their irregularities (his words: "the blobs should
+not be round and symmetrical but faceted at random", then "closer to regular shapes", "not rectangular,
+but mostly convex"): crowns, bushes and boulders are gem-cut (`_cc_gem`: a convex volume of flat, fairly
+even, many-sided facets), conifer skirts and stone stacks are near-regular rings of flat facets (`_facets`),
+one shape per tone; only trunks and cacti are turned smooth (`_lathe`). A flat face must have one tone:
+`Premium.gradient` varies tone per face, not per triangle (the "house roof" diagonal). Tether towers
+(`_cc_tower`, `_cc_reel`): a round column on a pale plinth, a pale reel lid with one amber pointer; a sliding
+tower's rail (`_build_rails`) is that plinth drawn out into a round-ended bed with two thin rails.
+`SHOT_ZOOM=1.7` in the environment widens the race view for screenshots that show the scenery.
 
 Light and grade: the world is lit by a warm sun and a sky-tinted ambient (theme keys `sky`, `shade`, `glint`;
 `WorldView._apply_light`), with a colour grade (Environment adjustments, `grade_curve`) switched on once in `_ready`.
