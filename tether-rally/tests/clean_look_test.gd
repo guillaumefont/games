@@ -1,4 +1,5 @@
 extends SceneTree
+const Premium = preload("res://scripts/premium.gd")
 # The clean look: flat colour, crisp lines and smooth, flat-paned vehicles.
 #   godot --headless --path . --script tests/clean_look_test.gd
 const TrackData = preload("res://scripts/track.gd")
@@ -173,6 +174,14 @@ func _initialize() -> void:
 			fail("vehicle %s: no glass" % it["id"])
 		car.free()
 	print("clean_look_test: ok" if bad == 0 else "clean_look_test: %d failure(s)" % bad)
+	# the artwork's facet shading never reaches the game: the scenery shader's `shade` is 0 unless
+	# the art tool's ART_SHADE asks for it (the "world cards" case)
+	if OS.get_environment("ART_SHADE") == "":
+		var pm: ShaderMaterial = Premium.prop_mat(Color.WHITE)
+		if float(pm.get_shader_parameter("shade")) != 0.0:
+			fail("scenery facet shading is on in the game")
+		if not pm.shader.code.contains("uniform float shade = 0.0"):
+			fail("scenery shader lost its shade amount")
 	quit(1 if bad > 0 else 0)
 
 func _walk(n: Node, st: Dictionary) -> void:

@@ -138,7 +138,8 @@ The garage's vehicle tiles are side views projected from the 3D models at run ti
 reshaped vehicle needs no icon work. Loading art and world cards under the clean look are rendered in the game's own
 daylight under a pale sky (`tools/gen_loading_art.gd`, which no longer bakes shade into them): no dusk, nothing darker
 than the game. World cards show only land, so they get a bit more shading (Guillaume, 2026-12-04: "too light, it needs a bit of
-shading"): a lower, stronger sun over a weaker sky-blue ambient, lit ground as bright as before (settings in the tool's header).
+shading"): a lower, stronger sun over a weaker sky-blue ambient, lit ground as bright as before (settings in the tool's header). Props on the cards also take a lit and a shaded side
+(`ART_SHADE=0.5`, his pick of three levels; the scenery shader's `shade` stays 0 in the game).
 Scenery under the clean look (Guillaume, 2026-12-03: "some inspiration from the esthetics of art of rally",
 a style reference only): each kind of tree in a few close tones plus a rare warm one (`CC_SCENERY`, dealt
 per spot by `a_var` / `b_var` in the prop kit). Shapes keep their irregularities (his words: "the blobs should
@@ -342,9 +343,13 @@ Only redo the ones where the change is visible, and put before/after images in t
 - The race camera stays fairly top-down (68°) while the player steers, so lines through bends stay
   readable. Near the circuit's outer edge the view slides inward instead of centring on the car
   (`WorldView.frame_on_circuit`; Guillaume, 2026-12-03: "no need to show that much of the landscape
-  outside of the circuit"), keeping the car within the middle half of the screen. Low cinematic shots (`WorldView.CINE_SHOTS`, picked in `main.gd` `_pick_shot`) are only
+  outside of the circuit"), keeping the car within the middle half of the screen. The view must never jolt (Guillaume, 2026-12-04:
+  "can be too wavy"): its stops are eased (`FRAME_KNEE`) and it follows in two eased stages (`WorldView.follow_step`);
+  don't add a hard clamp or a single stiff lerp to the gameplay view (the "wavy camera" case in `tests/camera_test.gd`). Low cinematic shots (`WorldView.CINE_SHOTS`, picked in `main.gd` `_pick_shot`) are only
   for moments nobody steers: countdown, finish/results, the tutorial's cards and frozen bends.
   No shot comes closer than `WorldView.CINE_MIN_DIST` (5.5 m): closer, the low-poly cars stop
   reading as toys and their facets show (Guillaume, 2026-11-16; checked by `camera_test`).
+  The start and after-finish shots stay well off the ground and back from the car (Guillaume, 2026-12-04: both were
+  "too close"), and take no mist; only the low tutorial shots keep the fog that hides the world's edge (`"mist"` in `CINE_SHOTS`).
   After a finish the cars drive on behind the results (AI drives the player's car; their events
   are dropped except skids/sparks) and the results panel sits to one side so the chase cam shows it.
