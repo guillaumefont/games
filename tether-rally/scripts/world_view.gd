@@ -1966,31 +1966,79 @@ static func cc_conifer(tiers: int, h: float, r: float, leaf: Color, trunk: Color
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_
 	_lathe(st, [Vector2(r * 0.15, 0.0), Vector2(r * 0.11, h * 0.25)], [trunk], Vector3.ZERO, 6)
-	var sides := 7
-	var y := h * 0.14
-	var th_ := (h - y) / tiers * 1.4
-	var lean := Vector3(rng.randf_range(-0.04, 0.04), 0, rng.randf_range(-0.04, 0.04)) * r
-	for t in tiers:
-		var rr := r * (1.0 - 0.72 * t / tiers)
-		var top := y + th_
-		var c: Color = leaf.lightened(0.05 * t)
+	# Folded paper skirts (Guillaume, 2026-12-04, of a paper-craft tree: "I like this shape for the
+	# pine trees", then "I don't want to shade the pine trees so they look the reference, I want you
+	# to shape them like so"): the shape is all in the geometry, one tone per tier, no painted
+	# pattern. A wide tree of stacked paper cones: each tier is a skirt of eight flat panels meeting
+	# at crisp folds, flaring well past the tier above and tucked under it, its hem cut in a
+	# scallop so the folds droop into points. Lower tiers are taller and wider.
+	var sides := 8
+	var n_t := tiers + 1
+	var y0 := h * 0.1
+	var lean := Vector3(rng.randf_range(-0.03, 0.03), 0, rng.randf_range(-0.03, 0.03)) * r
+	var turn0 := rng.randf() * TAU
+	var wsum := 0.0
+	for t in n_t:
+		wsum += lerpf(1.25, 0.8, float(t) / (n_t - 1))
+	var y := y0
+	for t in n_t:
+		var f := float(t) / (n_t - 1)
+		var step := (h - y0) * 0.86 * lerpf(1.25, 0.8, f) / wsum   # rise to the next hem
+		var tall := step * 1.6                                      # the tier's own height
+		var rr := r * 1.28 * lerpf(1.0, 0.3, f)
+		var last := t == n_t - 1
+		var top_y := h if last else y + tall
+		var r_top := 0.0 if last else rr * 0.08
 		var axis := lean * t
-		var skirt := _rough_ring(axis + Vector3(0, y, 0), rr, sides, rng, 0.06, t * 0.7, 0.08)
-		var under: Array = []
-		var tip: Array = []
-		var snow: Array = []
+		var rot := turn0 + (PI / sides) * t + rng.randf_range(-0.08, 0.08)   # each tier half a panel round
+		var hem: Array = []
+		var top: Array = []
 		for k in sides:
-			var p: Vector3 = skirt[k]
-			under.append(Vector3(axis.x + (p.x - axis.x) * 0.35, y - th_ * 0.04, axis.z + (p.z - axis.z) * 0.35))
-			var apex := axis + lean + Vector3(0, top, 0)
-			tip.append(apex)
-			snow.append(p.lerp(apex, rng.randf_range(0.38, 0.46)))
-		if cap != null:
-			_facets(st, [under, skirt, snow, tip], [leaf.darkened(0.12), c, cap], rng, 0.03)
-		else:
-			_facets(st, [under, skirt, tip], [leaf.darkened(0.12), c], rng)
-		y += th_ * 0.6
+			var a := rot + TAU * k / sides
+			var d := Vector3(cos(a), 0, sin(a))
+			hem.append(axis + d * rr * rng.randf_range(0.96, 1.04) + Vector3(0, y - tall * rng.randf_range(0.1, 0.14), 0))
+			top.append(axis + lean + d * r_top + Vector3(0, top_y, 0))
+		var inner := axis + Vector3(0, y + tall * 0.3, 0)
+		var tone := leaf.lightened(0.03 * t)
+		var dark := leaf.darkened(0.16)
+		for k in sides:
+			var k1 := (k + 1) % sides
+			var c0: Vector3 = hem[k]
+			var c1: Vector3 = hem[k1]
+			var t0: Vector3 = top[k]
+			var t1: Vector3 = top[k1]
+			# the scallop: the panel's edge is cut higher in its middle, in the panel's own plane
+			var mid := ((c0 + c1) * 0.5).lerp((t0 + t1) * 0.5, 0.2)
+			var away := (c0 + c1) * 0.5 - axis
+			away.y = 0.0
+			if cap != null:
+				# snow lies on the upper part of each panel, its edge following the folds
+				var s0 := c0.lerp(t0, 0.42)
+				var s1 := c1.lerp(t1, 0.42)
+				_cc_panel(st, [c0, mid, c1, s1, s0], tone, away)
+				_cc_panel(st, [s0, s1, t1, t0], cap as Color, away)
+			else:
+				_cc_panel(st, [c0, mid, c1, t1, t0], tone, away)
+			_cc_panel(st, [c1, mid, c0, inner], dark, Vector3.DOWN)   # the underside, seen below the hem
+		y += step
 	return st.commit()
+
+# one flat panel (a fan from its first point) in one tone, lit as the flat face it is
+static func _cc_panel(st: SurfaceTool, pts: Array, col: Color, away: Vector3) -> void:
+	var a: Vector3 = pts[0]
+	var nrm := Vector3.ZERO
+	for k in range(1, pts.size() - 1):
+		nrm += ((pts[k] as Vector3) - a).cross((pts[k + 1] as Vector3) - a)
+	if nrm.length_squared() < 0.0001:
+		return
+	nrm = nrm.normalized()
+	if nrm.dot(away) < 0.0:
+		nrm = -nrm   # `away` says which side is the outside
+	for k in range(1, pts.size() - 1):
+		for v: Vector3 in [a, pts[k], pts[k + 1]]:
+			st.set_color(col)
+			st.set_normal(nrm)
+			st.add_vertex(v * U)
 
 # a boulder: a low gem-cut stone sitting flat on the ground (the instance stretches it)
 static func cc_boulder(stone: Color, top: Color, seed_ := 5) -> ArrayMesh:
