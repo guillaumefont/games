@@ -98,6 +98,8 @@ jobs:
         run: ./godot --headless --path . --script tests/pieces_test.gd
       - name: Rope length counts in the release grade
         run: ./godot --headless --path . --script tests/rope_test.gd
+      - name: No speed for timing (simulation, not arcade)
+        run: ./godot --headless --path . --script tests/no_boost_test.gd
       - name: Release grade, wind and camera widening
         run: ./godot --headless --path . --script tests/release_grade_test.gd
       - name: Clean look (flat light, smooth road, flat-paned vehicles within budget)
