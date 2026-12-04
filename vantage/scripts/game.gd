@@ -481,6 +481,11 @@ func pick_level(lv: int) -> void:
 func apply_theme(theme: String) -> void:
 	_shadow_ground.clear()
 	var th: Dictionary = Models.THEMES[theme]
+	# the clean look keeps only the land's broad shapes (Guillaume, 2026-12-04: "keep on simplifying
+	# the landscape shapes. Even rounder"): two octaves, not three, so no small patches and wiggles
+	# (one opens so many river bays on the coast that its towers run short of dry ground). The city
+	# keeps its own (its canals and streets are laid on it).
+	noise.fractal_octaves = 2 if Models.clean and theme != "city" else 3
 	var sk: Array = th.sky
 	for k in 4:
 		sky_mat.set_shader_parameter(["top", "mid", "hor", "low"][k], sk[k])

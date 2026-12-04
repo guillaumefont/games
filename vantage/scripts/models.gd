@@ -153,7 +153,7 @@ void fragment() {
 		// thicker beds of warmer and cooler rock
 		float bed = smoothstep(0.4, 0.5, fract(y * 0.23 + 0.3)) * (1.0 - smoothstep(0.75, 0.85, fract(y * 0.23 + 0.3)));
 		vec3 kc = vec3(k) * mix(vec3(1.0), vec3(1.07, 0.93, 0.82), bed);
-		col *= mix(vec3(1.0), kc, rock * (1.0 - 0.6 * clean));
+		col *= mix(vec3(1.0), kc, rock * (1.0 - clean));   // clean: plain rock, no strata lines
 	}
 	float wet = (1.0 - smoothstep(sea_y + 0.01, sea_y + 0.12, wpos.y)) * smoothstep(0.92, 0.99, flat_up);
 	float t = TIME;
@@ -1777,7 +1777,8 @@ static func ground_chunk(noise: FastNoiseLite, z0: float, size: Vector2, cell: f
 					t = [t[0], t[2], tmp]
 				for k: int in [t[0], t[2], t[1]]:
 					gv.append(q[k])
-					gn.append(((qn[k] as Vector3) * 0.8 + fn * 0.2).normalized())
+					# (the clean look: all land, no facet, so the relief reads round)
+					gn.append((qn[k] as Vector3) if clean else ((qn[k] as Vector3) * 0.8 + fn * 0.2).normalized())
 					gc.append(qc[k])
 					gm.append(Vector2(qm[k], qh[k] + LUT_OFS))
 			# rivers, lakes and lava: a moving surface over the ground (Relief.fx_mesh)
