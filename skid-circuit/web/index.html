@@ -112,6 +112,12 @@ td .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; m
 .keysbig kbd { font-size: 18px; padding: 2px 10px; }
 .ortouch { display: none; opacity: 0.8; font-size: 13px; }
 body.touch .ortouch { display: inline; }
+#pausebtn { position: absolute; pointer-events: auto; right: calc(12px + env(safe-area-inset-right)); top: calc(118px + env(safe-area-inset-top)); width: 40px; height: 40px; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--card); color: #fff; font: 700 14px var(--display); }
+.ortouch-block { display: none; margin-top: 12px; }
+body.touch .ortouch-block { display: block; }
+.btn.small { padding: 8px 14px; font-size: 12px; }
+.ortouch-block .note { font-size: 11px; opacity: 0.6; margin-top: 4px; }
 body.touch #speedo { bottom: auto; top: calc(74px + env(safe-area-inset-top)); min-width: 120px; padding: 6px 12px 8px; }
 body.touch #speed { font-size: 32px; }
 body.touch #mini { bottom: auto; top: calc(10px + env(safe-area-inset-top)); width: 120px; height: 100px; }
@@ -154,7 +160,7 @@ body.touch #hint { display: none; }
   <div id="hint"><kbd>←</kbd><kbd>→</kbd> turn · hold to drift · let go to boost · <kbd>C</kbd> camera · <kbd>T</kbd> tuning · <kbd>Esc</kbd> pause</div>
 </div>
 
-<div id="touch" hidden><div id="slider"><div class="mark l">DRIFT</div><div class="mark r">DRIFT</div><div class="rail"><i id="knob"></i></div><div class="cap">slide anywhere</div></div></div>
+<div id="touch" hidden><button id="pausebtn" aria-label="Pause">II</button><div id="slider"><div class="mark l">DRIFT</div><div class="mark r">DRIFT</div><div class="rail"><i id="knob"></i></div><div class="cap">slide anywhere</div></div></div>
 
 <div id="tune" class="glass" hidden></div>
 
@@ -171,6 +177,7 @@ body.touch #hint { display: none; }
       <button class="btn" id="start">Race</button>
       <button class="btn ghost" id="trial">Time trial</button>
     </div>
+    <div class="ortouch-block"><button class="btn ghost small" id="invert">Slide: normal</button><div class="note">Inverted: slide right to turn left</div></div>
     <div class="tag" id="record" style="color:var(--gold);margin:10px 0 0"></div>
   </div>
 </div>
@@ -183,6 +190,7 @@ body.touch #hint { display: none; }
       <button class="btn ghost" id="restart">Restart</button>
       <button class="btn ghost" id="tomenu">Menu</button>
     </div>
+    <div class="ortouch-block"><button class="btn ghost small" id="invert2">Slide: normal</button></div>
   </div>
 </div>
 

@@ -185,7 +185,7 @@ function readInput() {
   const k = (...c) => c.some((x) => keys.has(x));
   const left = k('ArrowLeft', 'KeyA'), right = k('ArrowRight', 'KeyD');
   let analog = null;
-  if (touch.id !== null) analog = touch.val;
+  if (touch.id !== null) analog = ui.invert ? -touch.val : touch.val;
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];
   let pl = false, pr = false;
   for (const p of pads) {
@@ -229,7 +229,7 @@ window.addEventListener('touchstart', () => {
 
 function drawSlider() {
   if (!touch.active) return;
-  const v = input.analog ? input.steer : 0;
+  const v = touch.id !== null ? touch.val : 0; // the knob follows the finger
   $('knob').style.transform = `translateX(${v * 98}px)`;
   $('slider').classList.toggle('on', touch.id !== null);
   $('slider').classList.toggle('deep', Math.abs(v) > 0.6);
@@ -756,9 +756,15 @@ function renderMenu() {
   $('record').textContent = best ? `Lap record ${fmt(best)}` : '';
   if (!world || world.def !== TRACKS[ui.track]) buildWorld(ui.track);
 }
+function syncInvert() {
+  for (const id of ['invert', 'invert2']) $(id).textContent = `Slide: ${ui.invert ? 'inverted' : 'normal'}`;
+}
+for (const id of ['invert', 'invert2']) $(id).onclick = () => { ui.invert = !ui.invert; store.set('invert', ui.invert); syncInvert(); };
+syncInvert();
 $('start').onclick = () => { ui.mode = 'race'; startRace(); };
 $('trial').onclick = () => { ui.mode = 'trial'; startRace(); };
 $('resume').onclick = togglePause;
+$('pausebtn').onclick = togglePause;
 $('restart').onclick = startRace;
 $('tomenu').onclick = toMenu;
 $('again').onclick = startRace;
