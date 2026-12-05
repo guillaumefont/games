@@ -169,6 +169,7 @@ func _build_ground() -> void:
 		_ground.add_child(_band_mesh(sg * t.half, sg * (t.half + 1.4), func(i): return Color(0, 0, 0, 0) if kerb_on[i] == 0 else (Color("#f2f0ea") if (i / 1) % 2 == 0 else Color("#d63a2f"))))
 		_ground.add_child(_band_mesh(sg * (t.half - 0.6), sg * (t.half - 0.3), always.call(Color(1, 1, 1, 0.75))))
 	_ground.add_child(StartLine.new_for(t))
+	_ground.add_child(CornerSigns.new_for(t))
 	_ground.add_child(Stand.new_for(t, _rng))
 
 
@@ -291,17 +292,25 @@ func update_camera(dt: float, view: Vector2) -> void:
 	var p := focus
 	var spd := Vector2(p.vx, p.vy).length()
 	var chase := cam_mode == "chase"
-	var span: float = (34.0 + spd * 0.7 + kick * 12.0) * (1.0 if chase else 1.25) * zoom_mul
+	# the faster you go the more road you see: the view widens with speed, and turns toward
+	# where the road goes a couple of seconds ahead, so a sharp bend after a straight shows up
+	# in time to start the slide (Guillaume, 2026-12-05: "when there is a sharp turn after a long
+	# straight, even if I turn hard I'm too late")
+	var span: float = (30.0 + spd * 1.3 + kick * 12.0) * (1.0 if chase else 1.25) * zoom_mul
 	span *= 0.8 + 0.2 / maxf(0.5, minf(view.x, view.y) / maxf(view.x, view.y))
 	var cur_span: float = minf(view.x, view.y) / cam.zoom.x
 	var new_span := cur_span + (span - cur_span) * (1.0 - exp(-dt * 2.0))
 	cam.zoom = Vector2.ONE * (minf(view.x, view.y) / new_span)
 	var dir := atan2(p.vy, p.vx) if spd > 3.0 else p.h
+	var ahead := _road_ahead(p, 12.0 + spd * 2.2)
+	var bearing := Sim.wrap_angle(atan2(ahead.y - p.y, ahead.x - p.x) - dir)
+	var lean := clampf(bearing, -0.6, 0.6) * clampf((spd - 12.0) / 20.0, 0.0, 1.0) * 0.5
 	var tall := new_span * view.y / minf(view.x, view.y)  # the screen's height, in metres
 	# portrait: the car sits a little below the middle, clear of the thumb on the wheel
 	# (Guillaume, 2026-12-05: at 80% down the thumb hid it); landscape: lower, seeing far ahead
 	var portrait := tall > new_span * 1.05
 	var la := minf(10.0 + spd * (0.6 if portrait else 0.45), tall * (0.1 if portrait else 0.28)) if chase else minf(1.0, spd / 45.0) * 0.55 * spd
+	dir += lean
 	var target := Vector2(p.x, p.y) + Vector2(cos(dir), sin(dir)) * la
 	cam.position = cam.position.lerp(target, 1.0 - exp(-dt * 6.0))
 	var want := dir + PI / 2.0 if chase else 0.0
@@ -309,6 +318,12 @@ func update_camera(dt: float, view: Vector2) -> void:
 	shake = maxf(0.0, shake - dt * 4.0)
 	kick = maxf(0.0, kick - dt * 1.2)
 	cam.offset = Vector2(_rng.randf() - 0.5, _rng.randf() - 0.5) * shake * 1.6 if shake > 0.0 else Vector2.ZERO
+
+
+## The point on the racing line `dist` metres ahead of the car.
+func _road_ahead(c: Sim.Car, dist: float) -> Vector2:
+	var i := (c.idx + roundi(dist / track.ds)) % track.n
+	return Vector2(track.lx[i], track.ly[i])
 
 
 func snap_camera() -> void:
@@ -541,6 +556,57 @@ class StartLine:
 			draw_line(Vector2(2.8, -1.4), Vector2(2.8, 1.4), c, 0.22)
 			draw_line(Vector2(2.8, -1.4), Vector2(1.6, -1.4), c, 0.22)
 			draw_line(Vector2(2.8, 1.4), Vector2(1.6, 1.4), c, 0.22)
+
+
+## Signs for the corners you can't take flat out, so they can be read from far away:
+## countdown boards (3, 2, 1 stripes) on the outside before the slower ones, then red chevron
+## boards around the outside of the bend, more and bigger the tighter it is.
+class CornerSigns:
+	extends Node2D
+	var t: Sim.Track
+
+	static func new_for(tr: Sim.Track) -> CornerSigns:
+		var s := CornerSigns.new()
+		s.t = tr
+		return s
+
+	func _draw() -> void:
+		for k in t.corners:
+			var entry: int = k[0]
+			var apex: int = k[1]
+			var dir: float = k[2]
+			var grade: int = k[4]
+			var side := -dir * (t.wall + 3.2)  # the outside of the bend, behind the tyre wall
+			if grade >= 2:
+				for b in 3:
+					var i := (entry - roundi((30.0 + 30.0 * b) / t.ds) + t.n) % t.n
+					if not _clear(t.pos(i, side)):
+						continue
+					draw_set_transform(t.pos(i, side), t.heading(i), Vector2.ONE * 1.6)
+					draw_rect(Rect2(-0.7 + 0.25, -1.3 + 0.3, 1.4, 2.6), Color(0, 0, 0, 0.25))
+					draw_rect(Rect2(-0.7, -1.3, 1.4, 2.6), Color("#f4f4f0"))
+					for st in b + 1:
+						draw_rect(Rect2(-0.55 + st * 0.4, -1.1, 0.22, 2.2), Color("#1b1b1e"))
+			var span: int = maxi(apex - entry if apex >= entry else apex + t.n - entry, 2)
+			var step := maxi(2, roundi((9.0 - grade * 1.5) / t.ds))
+			var sz := 1.2 + 0.3 * grade
+			var j := -step
+			while j <= span + step:
+				var i := (entry + j + t.n) % t.n
+				if not _clear(t.pos(i, side)):
+					j += step
+					continue
+				draw_set_transform(t.pos(i, side), t.heading(i), Vector2.ONE * sz)
+				draw_rect(Rect2(-1.0 + 0.2, -0.75 + 0.25, 2.0, 1.5), Color(0, 0, 0, 0.25))
+				draw_rect(Rect2(-1.0, -0.75, 2.0, 1.5), Color("#d63a2f"))
+				var tip := Vector2(0, dir * 0.5)
+				draw_polyline(PackedVector2Array([Vector2(-0.6, -dir * 0.35), tip, Vector2(0.6, -dir * 0.35)]), Color("#f4f4f0"), 0.28)
+				j += step
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+	## Not on another stretch of the road (tracks that fold back on themselves).
+	func _clear(p: Vector2) -> bool:
+		return Sim.locate(t, p.x, p.y)[2] > t.wall + 1.5
 
 
 class Stand:

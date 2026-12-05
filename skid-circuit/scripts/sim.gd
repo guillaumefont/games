@@ -64,6 +64,9 @@ class Track:
 	var dirt := PackedFloat32Array()
 	var lanes := 0
 	var dirt_version := 0  # bumps when dirt changes a lot, for the renderer
+	## The corners worth warning about: [entry index, apex index, direction (+1 right),
+	## speed it can be taken at (m/s), grade 1 fast .. 3 hairpin]
+	var corners: Array = []
 
 	func lane_of(off: float) -> int:
 		return clampi(int((off + half + 1.4) / 2.0), 0, lanes - 1)
@@ -224,6 +227,7 @@ static func build_track(def: Dictionary, ds := 2.0) -> Track:
 	tr.wall = def.width / 2.0 + 1.4 + def.runoff
 	tr.curv = _curvature(tr.x, tr.y, N, tr.ds, 4)
 	_racing_line(tr)
+	_find_corners(tr)
 	tr.lanes = int(ceil((tr.width + 2.8) / 2.0))
 	tr.dirt.resize(N * tr.lanes)
 	return tr
@@ -284,6 +288,68 @@ static func _racing_line(t: Track) -> void:
 		t.lx[i] = t.x[i] + t.nx[i] * t.line_d[i]
 		t.ly[i] = t.y[i] + t.ny[i] * t.line_d[i]
 	t.line_curv = _curvature(t.lx, t.ly, N, t.ds, 5)
+
+
+## Speed a bend of curvature k can be taken at, on the limit of grip.
+static func corner_speed(k: float) -> float:
+	return sqrt(TUNING.grip_g * G * 0.95 / maxf(absf(k), 1e-4))
+
+
+## Finds the corners slower than flat out, so the game can warn about them before they come.
+static func _find_corners(t: Track) -> void:
+	t.corners = []
+	var N := t.n
+	var slow := TUNING.top * 0.8
+	# start the scan on a fast sample so no corner is cut in two
+	var s0 := 0
+	for i in N:
+		if corner_speed(t.line_curv[i]) >= slow:
+			s0 = i
+			break
+	var run_start := -1
+	var gap := 0
+	var j := 0
+	while j <= N:
+		var i := (s0 + j) % N
+		var sharp := j < N and corner_speed(t.line_curv[i]) < slow
+		if sharp:
+			if run_start < 0:
+				run_start = j
+			gap = 0
+		elif run_start >= 0:
+			gap += 1
+			if gap > 4 or j == N:
+				_add_corner(t, s0, run_start, j - gap)
+				run_start = -1
+				gap = 0
+		j += 1
+
+
+static func _add_corner(t: Track, s0: int, a: int, b: int) -> void:
+	var N := t.n
+	var apex := (s0 + a) % N
+	var v := INF
+	for j in range(a, b + 1):
+		var i := (s0 + j) % N
+		var vi := corner_speed(t.line_curv[i])
+		if vi < v:
+			v = vi
+			apex = i
+	var top: float = TUNING.top
+	var grade := 3 if v < top * 0.5 else (2 if v < top * 0.66 else 1)
+	t.corners.append([(s0 + a) % N, apex, signf(t.line_curv[apex]), v, grade])
+
+
+## The corner whose apex comes next: [metres to the apex, the corner], or [].
+static func next_corner(t: Track, c: Car) -> Array:
+	var best: Array = []
+	var best_d := INF
+	for k in t.corners:
+		var d_apex: float = ((int(k[1]) - c.idx + t.n) % t.n) * t.ds
+		if d_apex < best_d:
+			best_d = d_apex
+			best = k
+	return [] if best.is_empty() else [best_d, best]
 
 
 ## Nearest centreline sample to (px, py), searching around `hint`.
@@ -551,7 +617,7 @@ static func corner_ahead(t: Track, idx: int, speed: float, care := 1.0) -> Array
 	var steps := roundi(reach / t.ds)
 	for j in range(2, steps):
 		var k := t.line_curv[(idx + j) % t.n]
-		var v := sqrt(TUNING.grip_g * G * 0.95 / maxf(absf(k), 1e-4))
+		var v := corner_speed(k)
 		# speed you can still lose before getting there, by sliding (about 6 m/s per second)
 		var dist := j * t.ds
 		var allow := sqrt(v * v + 2.0 * 6.0 * dist * 0.5)
