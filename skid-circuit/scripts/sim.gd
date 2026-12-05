@@ -16,7 +16,7 @@ const TUNING := {
 	"drift_delay": 0.5,  # seconds of holding a turn to reach the tightest, sliding turn
 	"slide": 2.6,        # how fast the direction of travel follows the nose in a drift
 	"assist": 0.5,       # eases the nose along the road when you don't steer (0 = off)
-	"boost": 1.3,        # boost strength (multiplies the speed gain)
+	"boost": 0.7,        # boost strength (multiplies the speed gain); was 1.3, too strong for the next corner (Guillaume, 2026-12-05)
 	"grip_g": 1.9,       # tyre grip on clean rubbered road, in g: caps how fast the car can change direction
 	"slide_drag": 0.45,  # how much a sideways slide scrubs speed (fraction of grip)
 	"draft": 0.09,       # top speed gained right behind another car
@@ -319,9 +319,9 @@ static func locate(t: Track, px: float, py: float, hint := -1, window := 40) -> 
 ## Boost from the drift charge: [seconds, power], or [] for none.
 static func boost_for(charge: float) -> Array:
 	if charge >= 1.0:
-		return [1.1, 1.0]
+		return [0.8, 1.0]
 	if charge >= 0.45:
-		return [0.7, 0.65]
+		return [0.5, 0.65]
 	return []
 
 
@@ -379,9 +379,9 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 		c.boost -= dt
 	var rate: float
 	if c.s < top:
-		rate = tun.accel * (2.2 if c.boost > 0.0 else 1.0) * (1.0 + c.draft) * c.throttle
+		rate = tun.accel * (1.6 if c.boost > 0.0 else 1.0) * (1.0 + c.draft) * c.throttle
 	else:
-		rate = 2.2 if c.surface == "grass" else 0.8
+		rate = 2.2 if c.surface == "grass" else 1.8  # back down to top speed within a second after a boost
 	c.s += (top - c.s) * minf(1.0, rate * dt)
 	if c.s < top and c.throttle > 0.5:
 		c.s = minf(top, c.s + 2.5 * dt)  # a firm push off the line

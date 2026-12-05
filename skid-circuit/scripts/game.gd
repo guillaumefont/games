@@ -35,7 +35,6 @@ var _ghost := PackedVector3Array()
 var invert := false
 var touch_seen := false
 var _touch_id := -1
-var _touch_last := 0.0  # the finger's angle round the wheel at the last event
 var _wheel := 0.0  # the wheel's angle (radians); springs back when let go
 
 # command line
@@ -268,12 +267,14 @@ func _read_input() -> void:
 		player.in_analog = true
 
 
-## The finger's angle round the wheel's centre, or NAN right on the hub (too jumpy there).
-func _finger_angle(pos: Vector2) -> float:
+## The wheel is positional (Guillaume, 2026-12-05): its angle is where the finger is round
+## its centre, straight up = straight ahead, so the middle is always the same place. Right on
+## the hub (too jumpy there) it keeps its angle.
+func _wheel_to(pos: Vector2) -> void:
 	var d := pos - hud.wheel.centre()
 	if d.length() < hud.wheel.size.x * 0.12:
-		return NAN
-	return d.angle()
+		return
+	_wheel = clampf(Sim.wrap_angle(d.angle() + PI / 2.0), -Hud.TouchWheel.LOCK, Hud.TouchWheel.LOCK)
 
 
 func _input(e: InputEvent) -> void:
@@ -286,16 +287,11 @@ func _input(e: InputEvent) -> void:
 			if hud.pause_btn.get_global_rect().has_point(e.position):
 				return
 			_touch_id = e.index
-			_touch_last = _finger_angle(e.position)
+			_wheel_to(e.position)
 		elif not e.pressed and e.index == _touch_id:
 			_touch_id = -1
 	elif e is InputEventScreenDrag and e.index == _touch_id:
-		# the wheel turns as much as the finger turns round its centre
-		var a := _finger_angle(e.position)
-		if not is_nan(a):
-			if not is_nan(_touch_last):
-				_wheel = clampf(_wheel + Sim.wrap_angle(a - _touch_last), -Hud.TouchWheel.LOCK, Hud.TouchWheel.LOCK)
-			_touch_last = a
+		_wheel_to(e.position)
 	elif e is InputEventKey and e.pressed and not e.echo:
 		match e.keycode:
 			KEY_ESCAPE, KEY_P:

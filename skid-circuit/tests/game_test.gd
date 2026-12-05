@@ -71,7 +71,13 @@ func _process(_d: float) -> bool:
 		g._input(dr)
 	g.race.time = 0.5
 	g._process(1.0 / 30.0)
-	check(g.player.in_analog and absf(g.player.in_steer - 0.75) < 0.02, "touch wheel: a quarter turn steers %.2f right" % g.player.in_steer)
+	check(g.player.in_analog and absf(g.player.in_steer - 1.0) < 0.02, "touch wheel: finger level with the hub on the right is full right (%.2f)" % g.player.in_steer)
+	var top := InputEventScreenDrag.new()
+	top.index = 0
+	top.position = c + Vector2(3, -100)
+	g._input(top)
+	g._process(1.0 / 30.0)
+	check(absf(g.player.in_steer) < 0.1, "positional: finger back on top is straight again (%.2f)" % g.player.in_steer)
 	ev = ev.duplicate()
 	ev.pressed = false
 	g._input(ev)

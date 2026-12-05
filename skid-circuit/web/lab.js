@@ -13,7 +13,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 // Options
 
 const INPUTS = {
-  wheel: { name: 'Wheel', help: 'Turn the wheel at the bottom with a finger; it springs back.', range: ['Wheel lock (degrees)', 40, 180, 5, 110] },
+  wheel: { name: 'Wheel', help: 'The wheel points where your finger is: straight up is straight ahead. Let go and it springs back.', range: ['Wheel lock (degrees)', 40, 180, 5, 90] },
   slide: { name: 'Slide', help: 'Finger down anywhere, slide left / right. Back to the start point = straight.', range: ['Slide for full lock (px)', 30, 250, 5, 110] },
   zones: { name: 'Left / right halves', help: 'Hold the left or right half of the screen. Like two buttons.', range: ['Ramp-up time (s)', 0, 1, 0.05, 0.25] },
   point: { name: 'Finger position', help: 'Where your finger is across the screen is how much you turn: middle = straight.', range: ['Width for full lock (% of screen)', 20, 100, 5, 70] },
@@ -198,20 +198,20 @@ cv.addEventListener('pointerdown', (e) => {
   const g = wheelGeom();
   touch.last = Math.hypot(e.clientX - g.cx, e.clientY - g.cy) > g.r * 0.15 ? Math.atan2(e.clientY - g.cy, e.clientX - g.cx) : NaN;
   cv.setPointerCapture(e.pointerId);
+  if (cfg.input === 'wheel') wheelTo(e.clientX, e.clientY);
 });
+// The wheel is positional: it points where the finger is round its centre (straight up =
+// straight ahead), so the middle is always the same place.
+function wheelTo(x, y) {
+  const g = wheelGeom();
+  if (Math.hypot(x - g.cx, y - g.cy) < g.r * 0.15) return;
+  const lock = cfg.ranges.wheel * Math.PI / 180;
+  wheelA = clamp(wrap(Math.atan2(y - g.cy, x - g.cx) + Math.PI / 2), -lock, lock);
+}
 cv.addEventListener('pointermove', (e) => {
   if (e.pointerId !== touch.id) return;
   touch.x = e.clientX; touch.y = e.clientY;
-  if (cfg.input === 'wheel') {
-    const g = wheelGeom();
-    const ok = Math.hypot(e.clientX - g.cx, e.clientY - g.cy) > g.r * 0.15;
-    const a = Math.atan2(e.clientY - g.cy, e.clientX - g.cx);
-    if (ok && !Number.isNaN(touch.last)) {
-      const lock = cfg.ranges.wheel * Math.PI / 180;
-      wheelA = clamp(wheelA + wrap(a - touch.last), -lock, lock);
-    }
-    touch.last = ok ? a : NaN;
-  }
+  if (cfg.input === 'wheel') wheelTo(e.clientX, e.clientY);
 });
 const up = (e) => { if (e.pointerId === touch.id) touch.id = null; };
 cv.addEventListener('pointerup', up);
