@@ -88,6 +88,23 @@ func clean_look(g: Game) -> void:
 		check(cm != Models.ground_mat() and float(cm.get_shader_parameter("hmap_on")) == 1.0 and hm != null
 			and hm.get_width() == int(n.x) * Models.HMAP_UP and hm.get_height() == int(n.y) * Models.HMAP_UP,
 			"%s: the chunk's edges follow smooth curves (heights upsampled %dx)" % [theme, Models.HMAP_UP])
+	# a canyon's floor is the walls' own light rock, one surface with no band lines on it (Guillaume,
+	# 2026-12-04: "I'm ok with the canyon floor being light beige but the lines have to go")
+	g.apply_theme("coast")
+	var deep := 0
+	var bare := 0
+	for k in 30:
+		var cm2 := Models.ground_chunk(g.noise, -k * 40.0, Vector2(64, 40), 2.0, 0.0)
+		var a2 := cm2.surface_get_arrays(cm2.get_surface_count() - 1)
+		var vv: PackedVector3Array = a2[Mesh.ARRAY_VERTEX]
+		var cc: PackedColorArray = a2[Mesh.ARRAY_COLOR]
+		var uu: PackedVector2Array = a2[Mesh.ARRAY_TEX_UV2]
+		for i in vv.size():
+			if vv[i].y < -2.0 and uu[i].y - Models.LUT_OFS >= 0.0:
+				deep += 1
+				if cc[i].a < 0.5:
+					bare += 1
+	check(deep > 100 and bare >= deep * 0.9, "coast: canyon floors are bare light rock, no grass bands on them (%d of %d)" % [bare, deep])
 	# simpler, rounder land (Guillaume, 2026-12-04: "keep on simplifying the landscape shapes")
 	check(g.noise.fractal_octaves == 2, "the land keeps only its broad shapes (two noise octaves)")
 	g.apply_theme("city")

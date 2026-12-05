@@ -514,6 +514,10 @@ restart" button (`Game.refresh_game()`). Tests load `scenes/main.tscn` directly.
   the land noise has two octaves, not three (`Game.apply_theme`; the city keeps three; one octave left the
   coast short of dry ground for towers, `foes_test`), ground normals are the land's smooth shape with no
   facet, and the rock shows no strata rings.
+  Canyon floors (Guillaume, 2026-12-04: "I'm ok with the canyon floor being light beige but the lines have to
+  go"): where a set piece sank the ground below its plain (`sunk` in `ground_chunk`), the floor takes the walls'
+  bare rock (rock flag) so wall and floor are one surface with no band lines; the dunes' floors take their pale
+  wash colour instead (`FLOOR_H`). Open water and lava keep theirs.
 - The look (premium pass, now `CLASSIC_LOOK=1` only for the light and colour parts): gradient sky shader, filmic tonemap, a cool fill light, rim light on the
   model material, chamfered top edges on straight `prism`s (automatic). The terrain is low poly but
   soft (Guillaume found hard facets too triangular): normals are 80% the land's broad shape (from the

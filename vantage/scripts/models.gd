@@ -1510,6 +1510,9 @@ const LUT_H := Vector2(-1.2, 1.2)
 ## told apart and keeps its own colours.
 const LUT_OFS := 10.0
 const LUT_W := 1024
+## The colour height of a sunken floor (canyon, crater, rift) by world: grass by the coast's
+## rivers, the pale wash in the dunes, snow on the ice, basalt in the cinders.
+const FLOOR_H := {"coast": 0.2, "dunes": -0.25, "ice": 0.3, "volcano": 0.2}
 
 
 static func ground_lut() -> ImageTexture:
@@ -1656,7 +1659,9 @@ static func ground_chunk(noise: FastNoiseLite, z0: float, size: Vector2, cell: f
 	var hs := []
 	var vs := []
 	var wet := []
+	var sunk := []   # how far the set piece sank each vertex below the plain it cut into (m)
 	for i in nx + 1:
+		var sr := []
 		var hr := []
 		var vr := []
 		var wr := []
@@ -1672,12 +1677,15 @@ static func ground_chunk(noise: FastNoiseLite, z0: float, size: Vector2, cell: f
 				var r := Relief.at(wx + jx, wz + jz, h)
 				hr.append(r.y)
 				vr.append(Vector3(wx + jx, r.x, wz + jz))
+				sr.append(r.x - height.call(h))
 				wr.append(Vector2(r.z, r.w))
 			else:
 				hr.append(h)
 				vr.append(Vector3(wx + jx, height.call(h), wz + jz))
+				sr.append(0.0)
 				wr.append(Vector2.ZERO)
 		hs.append(hr)
+		sunk.append(sr)
 		vs.append(vr)
 		wet.append(wr)
 	# soft normals: mostly the broad shape of the land (from the height field itself, so chunks
@@ -1749,8 +1757,29 @@ static func ground_chunk(noise: FastNoiseLite, z0: float, size: Vector2, cell: f
 			mr.append(sun_shade(grid_h, vs[i][j]) if shaped else 0.0)
 		cs.append(cr)
 		ms.append(mr)
+	# the clean look's colour heights: down in a canyon, a crater or a rift the floor takes one even
+	# colour (`FLOOR_H`), so it reads as one clean floor between its walls instead of blotches of
+	# whatever band the shape's height falls in (Guillaume, 2026-12-04: "what's strange is the
+	# shape of the bottom of the canyon")
+	var hc := hs
 	if lut_on():
-		chunk_hmap(hs, cs, xs, size.x, z0, nz, cz_)
+		hc = []
+		var fh: float = FLOOR_H.get(theme, 0.2)
+		for i in nx + 1:
+			var row := []
+			for j in nz + 1:
+				var h: float = hs[i][j]
+				# open water and lava keep theirs (only the dunes' low ground is all dry floor)
+				var k := 0.0 if h < 0.0 and theme != "dunes" else smoothstep(-0.5, -1.0, float(sunk[i][j]))
+				row.append(lerpf(h, fh, k))
+				if theme != "dunes" and k > 0.0:
+					# the floor is the walls' own bare rock (light beige by the coast): wall and floor
+					# are one surface, with no band or edge line between them (Guillaume, 2026-12-04:
+					# "I'm ok with the canyon floor being light beige but the lines have to go")
+					var c: Color = cs[i][j]
+					cs[i][j] = Color(c.r, c.g, c.b, minf(c.a, 1.0 - k))
+			hc.append(row)
+		chunk_hmap(hc, cs, xs, size.x, z0, nz, cz_)
 	var gv := PackedVector3Array()
 	var gn := PackedVector3Array()
 	var gc := PackedColorArray()
@@ -1761,7 +1790,7 @@ static func ground_chunk(noise: FastNoiseLite, z0: float, size: Vector2, cell: f
 			var qn := [ns[i][j], ns[i + 1][j], ns[i + 1][j + 1], ns[i][j + 1]]
 			var qc := [cs[i][j], cs[i + 1][j], cs[i + 1][j + 1], cs[i][j + 1]]
 			var qm := [ms[i][j], ms[i + 1][j], ms[i + 1][j + 1], ms[i][j + 1]]
-			var qh := [hs[i][j], hs[i + 1][j], hs[i + 1][j + 1], hs[i][j + 1]]
+			var qh := [hc[i][j], hc[i + 1][j], hc[i + 1][j + 1], hc[i][j + 1]]
 			# split along the shorter diagonal of heights so ridges read as ridges
 			var flip: bool = absf(q[0].y - q[2].y) > absf(q[1].y - q[3].y)
 			var order := [[0, 1, 3], [1, 2, 3]] if flip else [[0, 1, 2], [0, 2, 3]]
