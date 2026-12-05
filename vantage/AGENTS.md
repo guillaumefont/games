@@ -514,6 +514,16 @@ restart" button (`Game.refresh_game()`). Tests load `scenes/main.tscn` directly.
   the land noise has two octaves, not three (`Game.apply_theme`; the city keeps three; one octave left the
   coast short of dry ground for towers, `foes_test`), ground normals are the land's smooth shape with no
   facet, and the rock shows no strata rings.
+  Canyon floors (Guillaume, 2026-12-04: "I'm ok with the canyon floor being light beige but the lines have to
+  go"): where a set piece sank the ground below its plain (`sunk` in `ground_chunk`), the floor takes the walls'
+  bare rock (rock flag) so wall and floor are one surface with no band lines, in the dunes too (rust, Guillaume,
+  2026-12-05: "same in sand"); there the band over 0.77 is the rock's own colour too, so heights and walls
+  match. Open water and lava keep theirs.
+  No stray specks (Guillaume, 2026-12-05: "a little patch of water on the left, a sliver of grass on the
+  right"): before the chunk's height map is made, `despeck` gives any vertex whose colour class
+  (`ground_class`: rock, low ground or its band) has fewer than 4 of its 3 x 3 square the class most of them
+  have (2 passes, `DESPECK`). The 2 rows past each chunk end are worked out from the land itself, so
+  neighbouring chunks agree on their shared edge. ~10% of a chunk's build.
 - The look (premium pass, now `CLASSIC_LOOK=1` only for the light and colour parts): gradient sky shader, filmic tonemap, a cool fill light, rim light on the
   model material, chamfered top edges on straight `prism`s (automatic). The terrain is low poly but
   soft (Guillaume found hard facets too triangular): normals are 80% the land's broad shape (from the

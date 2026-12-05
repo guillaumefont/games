@@ -1476,7 +1476,8 @@ static func ground_col(h: float, crisp := false) -> Color:
 			if h < 0.0:   # dry washes and salt pans
 				return Color8(0xc4, 0xa2, 0x70).lerp(Color8(0xe6, 0xd6, 0xb4), smoothstep(-0.1, -0.4, h))
 			var d := Color8(0xee, 0xd0, 0x92).lerp(Color8(0xe0, 0xa8, 0x66), ss.call(0.3, 0.5, h))
-			return d.lerp(Color8(0xb4, 0x62, 0x40), ss.call(0.74, 0.8, h))
+			# (the clean look: the heights are the canyon walls' own rock, one rust surface)
+			return d.lerp(rock_col(0.0) if crisp and clean else Color8(0xb4, 0x62, 0x40), ss.call(0.74, 0.8, h))
 		"city":
 			if h < 0.0:   # canals
 				return Color8(0x26, 0x40, 0x4e).lerp(Color8(0x4e, 0x4e, 0x4e), smoothstep(-0.06, 0.0, h))
@@ -1510,6 +1511,9 @@ const LUT_H := Vector2(-1.2, 1.2)
 ## told apart and keeps its own colours.
 const LUT_OFS := 10.0
 const LUT_W := 1024
+## The colour height of a sunken floor (canyon, crater, rift) by world: grass by the coast's
+## rivers, the pale wash in the dunes, snow on the ice, basalt in the cinders.
+const FLOOR_H := {"coast": 0.2, "dunes": -0.25, "ice": 0.3, "volcano": 0.2}
 
 
 static func ground_lut() -> ImageTexture:
@@ -1549,6 +1553,59 @@ static func chunk_hmap(hs: Array, cs: Array, xs: PackedFloat32Array, core: float
 	_hmap = ImageTexture.create_from_image(img)
 	_hmap_rect = Vector4(-core * 0.5, z0, core / (w - 1), cz)
 	_hmap_n = Vector2(w, nz + 1)
+
+
+## How many passes `despeck` makes (and so how many rows past a chunk's ends it needs).
+const DESPECK := 2
+
+
+## The colour class a ground vertex shows in the clean look: bare rock, low ground (water, lava,
+## dry washes) or its land band.
+static func ground_class(v: Array) -> String:
+	if float(v[1]) < 0.5:
+		return "rock"
+	if float(v[0]) < 0.0:
+		return "low"
+	return ground_col(float(v[0]), true).to_html()
+
+
+## Clears specks off a grid of [colour height, rock flag]: a vertex whose class (`ground_class`)
+## has fewer than 4 of the 9 in its 3 x 3 square takes the class most of them have, with their
+## mean height and flag. `DESPECK` passes; the outer ring only feeds the inner cells.
+static func despeck(g: Array) -> Array:
+	for pass_i in DESPECK:
+		var cls := []
+		for col: Array in g:
+			var r := []
+			for v: Array in col:
+				r.append(ground_class(v))
+			cls.append(r)
+		var out := []
+		for i in g.size():
+			out.append((g[i] as Array).duplicate())
+		for i in range(1, g.size() - 1):
+			for j in range(1, (g[i] as Array).size() - 1):
+				var n := {}
+				for di in [-1, 0, 1]:
+					for dj in [-1, 0, 1]:
+						var c: String = cls[i + di][j + dj]
+						n[c] = int(n.get(c, 0)) + 1
+				if int(n[cls[i][j]]) >= 4:
+					continue
+				var best := ""
+				for c: String in n:
+					if best == "" or int(n[c]) > int(n[best]):
+						best = c
+				var sh := 0.0
+				var sa := 0.0
+				for di in [-1, 0, 1]:
+					for dj in [-1, 0, 1]:
+						if cls[i + di][j + dj] == best:
+							sh += float(g[i + di][j + dj][0])
+							sa += float(g[i + di][j + dj][1])
+				out[i][j] = [sh / n[best], sa / n[best]]
+		g = out
+	return g
 
 
 ## The ground material for the chunk just built: in the clean look its own copy, carrying the
@@ -1656,7 +1713,9 @@ static func ground_chunk(noise: FastNoiseLite, z0: float, size: Vector2, cell: f
 	var hs := []
 	var vs := []
 	var wet := []
+	var sunk := []   # how far the set piece sank each vertex below the plain it cut into (m)
 	for i in nx + 1:
+		var sr := []
 		var hr := []
 		var vr := []
 		var wr := []
@@ -1672,12 +1731,15 @@ static func ground_chunk(noise: FastNoiseLite, z0: float, size: Vector2, cell: f
 				var r := Relief.at(wx + jx, wz + jz, h)
 				hr.append(r.y)
 				vr.append(Vector3(wx + jx, r.x, wz + jz))
+				sr.append(r.x - height.call(h))
 				wr.append(Vector2(r.z, r.w))
 			else:
 				hr.append(h)
 				vr.append(Vector3(wx + jx, height.call(h), wz + jz))
+				sr.append(0.0)
 				wr.append(Vector2.ZERO)
 		hs.append(hr)
+		sunk.append(sr)
 		vs.append(vr)
 		wet.append(wr)
 	# soft normals: mostly the broad shape of the land (from the height field itself, so chunks
@@ -1749,8 +1811,70 @@ static func ground_chunk(noise: FastNoiseLite, z0: float, size: Vector2, cell: f
 			mr.append(sun_shade(grid_h, vs[i][j]) if shaped else 0.0)
 		cs.append(cr)
 		ms.append(mr)
+	# the clean look's colour heights: down in a canyon, a crater or a rift the floor takes one even
+	# colour (`FLOOR_H`), so it reads as one clean floor between its walls instead of blotches of
+	# whatever band the shape's height falls in (Guillaume, 2026-12-04: "what's strange is the
+	# shape of the bottom of the canyon")
+	var hc := hs
 	if lut_on():
-		chunk_hmap(hs, cs, xs, size.x, z0, nz, cz_)
+		hc = []
+		var fh: float = FLOOR_H.get(theme, 0.2)
+		# how far a vertex is floor (0 to 1): sunk half a metre to a metre below the plain
+		var floor_k := func(h: float, sk: float) -> float:
+			return 0.0 if h < 0.0 and theme != "dunes" else smoothstep(-0.5, -1.0, sk)
+		for i in nx + 1:
+			var row := []
+			for j in nz + 1:
+				var h: float = hs[i][j]
+				# (open water and lava keep theirs; the dunes' low ground is all dry floor)
+				var k: float = floor_k.call(h, float(sunk[i][j]))
+				row.append(lerpf(h, fh, k))
+				if k > 0.0:
+					# the floor is the walls' own bare rock (light beige by the coast): wall and floor
+					# are one surface, with no band or edge line between them (Guillaume, 2026-12-04:
+					# "I'm ok with the canyon floor being light beige but the lines have to go"; rust in the
+					# dunes, 2026-12-05: "same in sand")
+					var c: Color = cs[i][j]
+					cs[i][j] = Color(c.r, c.g, c.b, minf(c.a, 1.0 - k))
+			hc.append(row)
+		# no stray specks: a lone pocket of water or a sliver of grass a cell wide takes the colour
+		# around it (Guillaume, 2026-12-05: "a little patch of water on the left, a sliver of grass
+		# on the right"). Two rows past each end come from the land itself, so neighbouring chunks
+		# clean their shared edge alike.
+		var i0 := xs.find(-size.x * 0.5)
+		var i1 := xs.find(size.x * 0.5)
+		if i0 > 0 and i1 > i0 and i1 < nx:
+			var eh := []   # [shape colour height, rock flag] over the core, 1 column and 2 rows more
+			for i in range(i0 - 1, i1 + 2):
+				var col := []
+				for j in range(-DESPECK, nz + DESPECK + 1):
+					if j >= 0 and j <= nz:
+						col.append([float(hc[i][j]), (cs[i][j] as Color).a])
+						continue
+					var wx := xs[i]
+					var wz := z0 - j * cz_
+					var px := wx + (hash2(wx, wz) - 0.5) * cell * 0.3
+					var pz := wz + (hash2(wz * 1.3, wx * 0.7) - 0.5) * cell * 0.3
+					var h0: float = hgt.call(px, pz)
+					var r := Relief.at(px, pz, h0)
+					var hh: float = r.y
+					var a := 1.0
+					if hh >= 0.0 and r.z <= 0.0:
+						var dx: float = ground_h.call(px + e, pz) - ground_h.call(px - e, pz)
+						var dz: float = ground_h.call(px, pz + e) - ground_h.call(px, pz - e)
+						var ny := Vector3(-dx / (2.0 * e), 1.0, -dz / (2.0 * e)).normalized().y
+						a = 1.0 - smoothstep(0.16, 0.42, 1.0 - ny)
+					var k: float = floor_k.call(hh, r.x - float(height.call(h0)))
+					col.append([lerpf(hh, fh, k), minf(a, 1.0 - k)])
+				eh.append(col)
+			eh = despeck(eh)
+			for i in range(i0, i1 + 1):
+				for j in nz + 1:
+					var v: Array = eh[i - i0 + 1][j + DESPECK]
+					hc[i][j] = v[0]
+					var c: Color = cs[i][j]
+					cs[i][j] = Color(c.r, c.g, c.b, v[1])
+		chunk_hmap(hc, cs, xs, size.x, z0, nz, cz_)
 	var gv := PackedVector3Array()
 	var gn := PackedVector3Array()
 	var gc := PackedColorArray()
@@ -1761,7 +1885,7 @@ static func ground_chunk(noise: FastNoiseLite, z0: float, size: Vector2, cell: f
 			var qn := [ns[i][j], ns[i + 1][j], ns[i + 1][j + 1], ns[i][j + 1]]
 			var qc := [cs[i][j], cs[i + 1][j], cs[i + 1][j + 1], cs[i][j + 1]]
 			var qm := [ms[i][j], ms[i + 1][j], ms[i + 1][j + 1], ms[i][j + 1]]
-			var qh := [hs[i][j], hs[i + 1][j], hs[i + 1][j + 1], hs[i][j + 1]]
+			var qh := [hc[i][j], hc[i + 1][j], hc[i + 1][j + 1], hc[i][j + 1]]
 			# split along the shorter diagonal of heights so ridges read as ridges
 			var flip: bool = absf(q[0].y - q[2].y) > absf(q[1].y - q[3].y)
 			var order := [[0, 1, 3], [1, 2, 3]] if flip else [[0, 1, 2], [0, 2, 3]]
