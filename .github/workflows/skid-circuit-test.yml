@@ -14,7 +14,7 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: skid-circuit
@@ -23,5 +23,18 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: The simulation (track geometry, handling, a full AI race on every track)
+      - name: Web prototype simulation (the reference feel)
         run: node tests/sim_test.mjs
+      - name: Download Godot
+        run: |
+          curl -sSL -o godot.zip https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip
+          unzip -q godot.zip
+          mv Godot_v4.7.2-stable_linux.x86_64 godot
+      - name: Import project
+        run: ./godot --headless --path . --import
+      - name: The simulation (tracks, handling, drafting, dirt, a human-like driver and an AI race on every track)
+        run: ./godot --headless --path . --script tests/sim_test.gd
+      - name: The game (menus, quick race, time trial ghost, a championship to its trophy)
+        run: ./godot --headless --path . --script tests/game_test.gd
+      - name: Self-update (game pack download, checks, APK offer)
+        run: ./godot --headless --path . --script tests/update_test.gd

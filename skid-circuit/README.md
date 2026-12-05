@@ -1,42 +1,47 @@
 # Skid Circuit
 
-A top-down racing prototype with two-button controls: you only turn, the car does the rest. One of the racing-style experiments of this repository (top-down).
+A top-down racer you steer with one finger: the car does the gas, you only turn. One of the racing-style
+experiments of this repository (top-down), and the one Guillaume picked to make into a real game.
 
-**Play:** https://guillaumefont.github.io/games/skid-circuit/ (each pull request: `/games/skid-circuit/pr/N/`)
+**Play:** https://guillaumefont.github.io/games/skid-circuit/ (Android APK: `skid-circuit.apk` next to it;
+each pull request: `/games/skid-circuit/pr/N/`). The original web prototype stays at `.../prototype/`.
 
+![Race](docs/godot-race.jpg)
 
 ## How it plays
 
-**The car accelerates by itself. You only turn.**
-
 | | Keyboard | Gamepad | Phone |
 | --- | --- | --- | --- |
-| Turn | ← → (or A D) | stick or d-pad | put a finger anywhere and slide it left / right |
+| Turn | arrows or A / D | stick or d-pad | put a finger anywhere and slide it left / right (Settings: invert) |
+| Pause | P / Esc | Start | the II button, or Back |
 
-- On a phone the slide is analog: a small slide nudges, a far slide (into the orange DRIFT ends of the slider) drifts.
-- **Tap** to nudge the car. **Hold** and the turn gets tighter the longer you hold; past half a second the
-  tail steps out and the car drifts around hairpins.
-- Drifting charges a boost; **let go** and it fires as the car straightens (a long drift gives a super boost).
-- It forgives: with no input the nose eases along the road, walls slide you along instead of stopping you,
-  and a car facing the wrong way is put back automatically. There is no brake and nothing to get stuck on.
-- The camera turns with your car, so left is always left on the screen (`C` switches to a fixed map view).
+- **Tap** to nudge. **Hold** and the turn tightens; past half a second the tail steps out and the car drifts.
+  On a phone, how far you slide is how hard you turn.
+- **A drift is your brake.** The tyres have a grip limit: arrive too fast and the car runs wide. Swing it
+  into a slide before the corner to scrub speed, then let go: the drift charge fires a boost.
+- **Drafting.** Tuck in behind a rival (up to 30 m) and the slipstream pulls you up to a higher top speed.
+- **Road dirt.** The rubbered racing line has full grip; off it the road is dusty. Run wide onto the grass
+  and you drag dirt back onto the track, where it stays (for you and the rivals) until tyres wear it off.
+- Walls slide you along, and a car facing backwards is put back on the road: nothing to get stuck on.
 
-One track (Pine Hairpins), Race (3 laps, 5 rivals) or Time trial (laps against your best-lap ghost).
-`T` opens live sliders for the handling numbers, `M` mutes, `Esc` pauses.
+**Championship:** Club Cup (3 races), National Cup (3), Masters Cup (4 reversed tracks). Points 10-8-6-4-2-1;
+a podium in a cup opens the next one and its tracks. **Quick race** and **Time trial** (race your saved
+best-lap ghost) on every open track. 6 circuits, each also run in reverse.
 
-v2 (2026-12-05): rebuilt after Guillaume found v1 too hard to control. v1 had a physics car with gas, brake,
-reverse and handbrake, three tracks and a north-up camera.
-
-## Code
-
-Plain ES modules, no build step, no dependencies.
+## Code (Godot 4.7, GDScript)
 
 | File | What it does |
 | --- | --- |
-| `web/sim.js` | Track (Catmull-Rom centreline, racing line), arcade car handling, AI, collisions, laps. No DOM. |
-| `web/game.js` | Rendering (Canvas 2D), camera, input, sound, HUD, menus, ghost, handling panel. |
-| `web/index.html` | Page, styles, screens. |
-| `tests/sim_test.mjs` | Headless test: track geometry, handling (tap, hold, drift, boost), a keyboard driver with human reaction time must lap cleanly, and a full AI race. |
+| `scripts/sim.gd` | All the rules: tracks (Catmull-Rom centreline, racing line), the car (grip limit, slide, boost, drafting, dirt), AI, collisions, laps. No nodes, so tests run it headless. |
+| `scripts/tracks.gd`, `scripts/cups.gd` | Track control points and themes; the championship. |
+| `scripts/world.gd` | Drawing: ground meshes, kerbs, dirt, skid marks, cars, particles, the camera. |
+| `scripts/hud.gd`, `scripts/game.gd` | HUD and screens; menus, races, input, ghost. |
+| `scripts/sfx.gd`, `scripts/save.gd` | Synthesised engine / tyre sound; saves (settings, lap records, ghosts, trophies). |
+| `scripts/boot.gd` | Self-update (downloads newer game packs), shared with the other Godot games. |
+| `web/` | The original web prototype (the reference feel), with `tests/sim_test.mjs`. |
 
-Run it locally: `cd skid-circuit/web && python3 -m http.server` then open http://localhost:8000.
-Test: `node skid-circuit/tests/sim_test.mjs`.
+Tests: `godot --headless --path . --script tests/sim_test.gd` (handling, drafting, dirt, and a keyboard
+driver with human reaction time lapping every track near the AI's pace), `tests/game_test.gd` (menus,
+quick race, time trial ghost, a full cup), `tests/update_test.gd`. Screenshot of a race:
+`godot --path . -- --autoplay --track=pines --shot=/tmp/race.png --shot-at=12`.
+Icons: `python3 tools/icon.py`.

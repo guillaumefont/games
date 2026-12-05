@@ -1,19 +1,18 @@
 # Notes for coding agents
 
-Skid Circuit is the **top-down** racer of Guillaume's racing-style experiments (started 2026-12-04; sibling
-experiments: a near-conventional racer, an anti-grav POV racer, a vintage POV racer). It is a web prototype:
-plain ES modules in `web/`, no build step.
+Skid Circuit is the **top-down** racer of Guillaume's racing-style experiments (started 2026-12-04). On
+2026-12-05 Guillaume said "make it a real game" and chose to port it to **Godot 4.7** (web + Android like his
+other games); the web prototype in `web/` stays as the reference feel. Then: "Make it challenging. Realistic
+physics, drafting, road dirt".
 
-- Guillaume's standing rule for these prototypes: **great game feel and very simple controls**. v1 (a physics
-  car with gas/brake/handbrake) was "borderline unusable"; v2 (2026-12-05) is two buttons: auto-throttle,
-  left/right only (on touch: an analog slide, finger anywhere), holding a turn tightens it into a drift, letting go fires a boost. Don't add buttons.
-- `tests/sim_test.mjs` drives a lap with a "keyboard human" (left/right/nothing, 0.15 s reaction). It must
-  lap with almost no wall hits and near the AI's pace: keep it passing when tuning, it is the controllability check.
-- `web/sim.js` holds every rule and number and must stay DOM-free: `tests/sim_test.mjs` runs it in Node.
-  Run the test after any change to the handling, the tracks or the AI.
-- One track on purpose (Pine Hairpins) until the feel is right. New tracks: add control points to `TRACKS`;
-  the test checks radius, wall clearance, the keyboard driver and an AI race on each.
-- Handling numbers live in `DEFAULT_TUNING` (also the sliders of the `T` panel, saved in localStorage
-  under `skid.tuning2`; Reset in the panel clears them).
-- CI: `skid-circuit-test.yml` runs the Node test; `skid-circuit-build.yml` publishes `web/` to GitHub Pages
-  (`/games/skid-circuit/`, PR previews under `pr/N/`).
+- Standing rule: **great game feel and very simple controls**. Steering only (auto throttle): keys, gamepad, or
+  on touch an analog slide with the finger anywhere (an invert option). Don't add buttons.
+- `scripts/sim.gd` holds every rule and number (`TUNING`) and must stay node-free for the headless tests.
+- `tests/sim_test.gd` drives every track with a "keyboard human" (left/right/nothing, 0.15 s reaction, aims
+  with the nose, brakes by drifting). It must finish with at most 4 wall hits and a best lap within 15% of the
+  AI: this is the controllability check, keep it passing when tuning the handling, tracks or AI.
+- Track rules (checked): tightest radius over 9 m, separate stretches further apart than the walls need.
+- Cups and their AI skill live in `scripts/cups.gd`; saves in `user://save.cfg` (`scripts/save.gd`).
+- `scripts/boot.gd` is the shared self-update (settings section `[skid_circuit]`, stamped by CI).
+- CI: `skid-circuit-test.yml` (Node prototype test + Godot tests); `skid-circuit-build.yml` exports Web +
+  Android, publishes `web/` under `prototype/`, and comments the preview links on PRs.

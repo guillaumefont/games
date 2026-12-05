@@ -1,0 +1,79 @@
+extends SceneTree
+## The whole game, headless: menus, a quick race to the results, a time trial lap that saves
+## a ghost, and a championship through to its trophy. The player's car drives itself.
+
+var fails := 0
+
+
+func check(ok: bool, what: String) -> void:
+	print(("ok   " if ok else "FAIL ") + what)
+	if not ok:
+		fails += 1
+
+
+func run_until(g: Game, cond: Callable, max_t: float) -> float:
+	var t := 0.0
+	while t < max_t and not cond.call():
+		g._process(1.0 / 30.0)
+		t += 1.0 / 30.0
+	return t
+
+
+func _initialize() -> void:
+	seed(7)
+	Save.reset()
+	var g: Game = load("res://scenes/main.tscn").instantiate()
+	g.autoplay = true
+	root.add_child(g)
+	_g = g
+
+
+var _g: Game
+var _done := false
+
+
+func _process(_d: float) -> bool:
+	if _done:
+		return true
+	_done = true
+	var g := _g
+	check(g.state == "menu" and g.hud.screen != null, "opens on the menu")
+	check(Cups.open_tracks().size() == 3, "only the Club Cup tracks are open at first")
+
+	# quick race to the results screen
+	g._on_action("quick", "pines")
+	check(g.state == "race" and g.race.cars.size() == 6, "quick race: six cars on the grid")
+	var t := run_until(g, func(): return g.state == "results", 400.0)
+	check(g.state == "results", "quick race finishes (%.0f s)" % t)
+	check(g.player.finished and g.player.place >= 1, "player placed %d" % g.player.place)
+	check(Save.best_lap("pines") > 0.0, "lap record saved: %s" % Hud.fmt(Save.best_lap("pines")))
+	g._on_action("results_next", null)
+	check(g.state == "menu", "back to the menu")
+
+	# time trial: two laps, a ghost appears
+	g._on_action("trial", "harbour")
+	run_until(g, func(): return g.player.lap >= 3, 300.0)
+	check(Save.ghost("harbour").size() > 100, "ghost saved (%d poses)" % Save.ghost("harbour").size())
+	check(g.world.ghost_on, "ghost shown on the next lap")
+	g._on_action("pause", null)
+	check(g.state == "pause", "pause")
+	g._on_action("resume", null)
+	check(g.state == "race", "resume")
+	g._on_action("quit", null)
+
+	# the Club Cup, start to trophy
+	g._on_action("cup", 0)
+	for r in 3:
+		run_until(g, func(): return g.state == "results", 400.0)
+		check(g.state == "results", "cup race %d finished, %s" % [r + 1, Hud.ordinal(g.player.place)])
+		g._on_action("results_next", null)
+		if r < 2:
+			g._cup_race()
+	var tr := Save.trophy("club")
+	print("     club cup trophy: %d, points %s" % [tr, str(g.cup_run)])
+	check(g.state == "menu" and g.cup_run.is_empty(), "cup ends on the final standings")
+	if tr >= 1:
+		check(Cups.unlocked(1) and Cups.open_tracks().size() == 6, "the National Cup opens")
+	print("all checks passed" if fails == 0 else "%d FAILED" % fails)
+	quit(1 if fails else 0)
+	return true

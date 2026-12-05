@@ -16,7 +16,8 @@ for (const def of TRACKS) {
   check(t.length > 900 && t.length < 2600, `${def.name}: length ${t.length.toFixed(0)} m`);
   let kmax = 0;
   for (let i = 0; i < t.N; i++) kmax = Math.max(kmax, Math.abs(t.curv[i]));
-  check(1 / kmax > t.half + 6, `${def.name}: tightest radius ${(1 / kmax).toFixed(1)} m`);
+  check(1 / kmax > 9, // same rule as tests/sim_test.gd (a hairpin, not a wall)
+    `${def.name}: tightest radius ${(1 / kmax).toFixed(1)} m`);
   let closest = Infinity;
   const skip = Math.round(120 / t.ds);
   for (let i = 0; i < t.N; i += 2) for (let j = 0; j < t.N; j += 2) {
