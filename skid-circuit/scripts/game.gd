@@ -269,13 +269,10 @@ func _read_input() -> void:
 
 
 ## The wheel is positional (Guillaume, 2026-12-05): its angle is where the finger is round
-## its centre, straight up = straight ahead, so the middle is always the same place. Right on
-## the hub (too jumpy there) it keeps its angle.
+## its hub (below the screen), straight up = straight ahead, so the middle is always the same
+## place.
 func _wheel_to(pos: Vector2) -> void:
-	var d := pos - hud.wheel.centre()
-	if d.length() < hud.wheel.size.x * 0.12:
-		return
-	_wheel = clampf(Sim.wrap_angle(d.angle() + PI / 2.0), -Hud.TouchWheel.LOCK, Hud.TouchWheel.LOCK)
+	_wheel = hud.wheel.steer_at(pos)
 
 
 func _input(e: InputEvent) -> void:
