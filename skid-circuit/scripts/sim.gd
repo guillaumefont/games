@@ -1,0 +1,776 @@
+class_name Sim
+extends RefCounted
+## Skidit: the simulation (tracks, car handling, AI, laps). No nodes here, so the
+## headless test runs exactly the code the game runs. A 1:1 port of the web prototype's
+## web/sim.js (the spec). Units: metres, seconds, radians. World axes are screen axes
+## (y points down), so a positive heading change turns the car clockwise (to its right).
+
+## Handling numbers. Arcade, built for two directions: the car always accelerates by itself;
+## a tap turns gently, holding turns harder and the tail steps out (a drift), letting go after
+## a drift fires a boost. Walls never stop you: they turn you along the road.
+const TUNING := {
+	"top": 42.0,         # top speed on the road (m/s)
+	"accel": 0.42,       # how fast it gets there (1/s)
+	"grip": 1.15,        # turn rate at speed, gripping (rad/s)
+	"drift": 2.35,       # turn rate while drifting (rad/s)
+	"drift_delay": 0.5,  # seconds of holding a turn to reach the tightest, sliding turn
+	"slide": 2.6,        # how fast the direction of travel follows the nose in a drift
+	"assist": 0.5,       # eases the nose along the road when you don't steer (0 = off)
+	"boost": 1.3,        # boost strength (multiplies the speed gain)
+	"grip_g": 1.9,       # tyre grip on clean rubbered road, in g: caps how fast the car can change direction
+	"slide_drag": 0.45,  # how much a sideways slide scrubs speed (fraction of grip)
+	"draft": 0.09,       # top speed gained right behind another car
+	"dirt": 0.35,        # grip lost on fully dirty road
+	"offline": 0.12,     # grip lost off the rubbered racing line (dust)
+}
+
+const G := 9.81
+
+const CAR_LENGTH := 4.3
+const CAR_WIDTH := 1.9
+const PHYS_DT := 1.0 / 120.0
+
+const ROSTER := [
+	{"name": "Vega", "color": Color("#2e86de")}, {"name": "Moss", "color": Color("#20bf6b")},
+	{"name": "Ruby", "color": Color("#eb3b5a")}, {"name": "Sol", "color": Color("#f7b731")},
+	{"name": "Iris", "color": Color("#8854d0")}, {"name": "Kit", "color": Color("#0fb9b1")},
+]
+const PLAYER_COLOR := Color("#ff6b35")
+
+
+class Track:
+	var def: Dictionary
+	var n: int
+	var ds: float
+	var length: float
+	var x := PackedFloat64Array()
+	var y := PackedFloat64Array()
+	var tx := PackedFloat64Array()
+	var ty := PackedFloat64Array()
+	var nx := PackedFloat64Array()  # normal, pointing to the driver's right
+	var ny := PackedFloat64Array()
+	var curv := PackedFloat64Array()
+	var line_d := PackedFloat64Array()  # racing line: offset from the centreline
+	var lx := PackedFloat64Array()
+	var ly := PackedFloat64Array()
+	var line_curv := PackedFloat64Array()
+	var width: float
+	var half: float
+	var runoff: float
+	var wall: float  # distance from the centreline to the tyre wall
+	## Dirt on the road: lanes of 2 m across the road and kerbs, per sample. 0 clean, 1 filthy.
+	## Cars that run wide onto the grass drag dirt back onto the road; it wears off as cars
+	## drive over it.
+	var dirt := PackedFloat32Array()
+	var lanes := 0
+	var dirt_version := 0  # bumps when dirt changes a lot, for the renderer
+
+	func lane_of(off: float) -> int:
+		return clampi(int((off + half + 1.4) / 2.0), 0, lanes - 1)
+
+	func dirt_at(i: int, off: float) -> float:
+		return dirt[i * lanes + lane_of(off)]
+
+	func add_dirt(i: int, off: float, amount: float) -> void:
+		var k := i * lanes + lane_of(off)
+		dirt[k] = minf(1.0, dirt[k] + amount)
+
+	func pos(i: int, off := 0.0) -> Vector2:
+		return Vector2(x[i] + nx[i] * off, y[i] + ny[i] * off)
+
+	func heading(i: int) -> float:
+		return atan2(ty[i], tx[i])
+
+
+class AI:
+	var skill: float
+	var bias: float
+	var wobble: float
+	var dodge := 0.0
+	var next := 0.0
+
+
+class Car:
+	var x := 0.0
+	var y := 0.0
+	var h := 0.0      # heading (where the nose points)
+	var vx := 0.0
+	var vy := 0.0
+	var r := 0.0      # yaw rate
+	var va := 0.0     # direction of travel
+	var s := 0.0      # speed
+	var steer := 0.0  # front wheel angle, for drawing
+	var in_steer := 0.0
+	var in_analog := false
+	var color := Color.WHITE
+	var name := "Car"
+	var ai: AI = null
+	var is_player := false
+	var skill := 1.0
+	# effects, read by the renderer and the sound
+	var skid := 0.0
+	var surface := "road"
+	var body_slip := 0.0
+	var wheelspin := 0.0
+	# race state
+	var idx := 0
+	var off := 0.0
+	var lap := 0
+	var halfway := false
+	var finished := false
+	var finish_time := 0.0
+	var lap_start := 0.0
+	var last_lap := 0.0
+	var best_lap := 0.0
+	var lap_times: Array[float] = []
+	var place := 0
+	var hold_t := 0.0
+	var hold_dir := 0
+	var drifting := 0
+	var drift := 0.0
+	var drift_time := 0.0
+	var boost := 0.0
+	var boost_power := 0.0
+	var boost_max := 1.0
+	var boost_fired := false
+	var hit := 0.0
+	var wrong_t := 0.0
+	var grip := 1.0      # grip under the car right now (1 = clean racing line)
+	var draft := 0.0     # 0..1, how much slipstream the car is in
+	var understeer := 0.0  # 0..1, how much the tyres are past their limit
+	var throttle := 1.0
+	var was_off := false
+
+
+class Race:
+	var track: Track
+	var tun: Dictionary
+	var cars: Array[Car] = []
+	var laps := 3
+	var time := -3.2  # countdown: the race starts at 0
+	var finish_order: Array[Car] = []
+	var mode := "race"
+
+
+static func wrap_angle(a: float) -> float:
+	while a > PI:
+		a -= TAU
+	while a < -PI:
+		a += TAU
+	return a
+
+
+# ---------------------------------------------------------------------------------------
+# Tracks
+
+## Centripetal Catmull-Rom through the closed control points, resampled every `ds` metres.
+static func build_track(def: Dictionary, ds := 2.0) -> Track:
+	var P: Array = def.points
+	var n := P.size()
+	var dense: Array[Vector2] = []
+	var seg := 48
+	for i in n:
+		var p0 := _v(P[(i - 1 + n) % n])
+		var p1 := _v(P[i])
+		var p2 := _v(P[(i + 1) % n])
+		var p3 := _v(P[(i + 2) % n])
+		var t0 := 0.0
+		var t1 := t0 + _tj(p0, p1)
+		var t2 := t1 + _tj(p1, p2)
+		var t3 := t2 + _tj(p2, p3)
+		for k in seg:
+			var t := t1 + (t2 - t1) * (float(k) / seg)
+			var a1 := _lerp_t(p0, p1, t0, t1, t)
+			var a2 := _lerp_t(p1, p2, t1, t2, t)
+			var a3 := _lerp_t(p2, p3, t2, t3, t)
+			var b1 := _lerp_t(a1, a2, t0, t2, t)
+			var b2 := _lerp_t(a2, a3, t1, t3, t)
+			dense.append(_lerp_t(b1, b2, t1, t2, t))
+	var cum := PackedFloat64Array([0.0])
+	for i in range(1, dense.size() + 1):
+		cum.append(cum[i - 1] + dense[i - 1].distance_to(dense[i % dense.size()]))
+	var tr := Track.new()
+	tr.def = def
+	tr.length = cum[cum.size() - 1]
+	tr.n = roundi(tr.length / ds)
+	tr.ds = tr.length / tr.n
+	var N := tr.n
+	tr.x.resize(N); tr.y.resize(N)
+	var j := 0
+	for i in N:
+		var s := i * tr.ds
+		while cum[j + 1] < s:
+			j += 1
+		var a := dense[j]
+		var b := dense[(j + 1) % dense.size()]
+		var d := cum[j + 1] - cum[j]
+		var f := (s - cum[j]) / (d if d != 0.0 else 1.0)
+		tr.x[i] = a.x + (b.x - a.x) * f
+		tr.y[i] = a.y + (b.y - a.y) * f
+	tr.tx.resize(N); tr.ty.resize(N); tr.nx.resize(N); tr.ny.resize(N)
+	for i in N:
+		var ia := (i - 1 + N) % N
+		var ib := (i + 1) % N
+		var dx := tr.x[ib] - tr.x[ia]
+		var dy := tr.y[ib] - tr.y[ia]
+		var l := sqrt(dx * dx + dy * dy)
+		tr.tx[i] = dx / l
+		tr.ty[i] = dy / l
+		tr.nx[i] = -tr.ty[i]
+		tr.ny[i] = tr.tx[i]
+	tr.width = def.width
+	tr.half = def.width / 2.0
+	tr.runoff = def.runoff
+	tr.wall = def.width / 2.0 + 1.4 + def.runoff
+	tr.curv = _curvature(tr.x, tr.y, N, tr.ds, 4)
+	_racing_line(tr)
+	tr.lanes = int(ceil((tr.width + 2.8) / 2.0))
+	tr.dirt.resize(N * tr.lanes)
+	return tr
+
+
+static func _v(p) -> Vector2:
+	return Vector2(p[0], p[1])
+
+
+static func _tj(a: Vector2, b: Vector2) -> float:
+	var d := pow(a.distance_to(b), 0.5)
+	return d if d > 0.0 else 1e-4
+
+
+static func _lerp_t(pa: Vector2, pb: Vector2, ta: float, tb: float, t: float) -> Vector2:
+	return (pa * (tb - t) + pb * (t - ta)) / (tb - ta)
+
+
+static func _curvature(x: PackedFloat64Array, y: PackedFloat64Array, N: int, ds: float, win: int) -> PackedFloat64Array:
+	var k := PackedFloat64Array()
+	k.resize(N)
+	for i in N:
+		var a := (i - win + N) % N
+		var b := (i + win) % N
+		var h1 := atan2(y[i] - y[a], x[i] - x[a])
+		var h2 := atan2(y[b] - y[i], x[b] - x[i])
+		k[i] = wrap_angle(h2 - h1) / (win * ds)
+	return k
+
+
+## Racing line: an elastic band inside the road, relaxed towards low curvature.
+static func _racing_line(t: Track) -> void:
+	var N := t.n
+	var lim := t.half - 2.2
+	var d := PackedFloat64Array()
+	d.resize(N)
+	var span := 7
+	for it in 600:
+		for i in N:
+			var a := (i - span + N) % N
+			var b := (i + span) % N
+			var ax := t.x[a] + t.nx[a] * d[a]
+			var ay := t.y[a] + t.ny[a] * d[a]
+			var bx := t.x[b] + t.nx[b] * d[b]
+			var by := t.y[b] + t.ny[b] * d[b]
+			var mx := (ax + bx) / 2.0 - t.x[i]
+			var my := (ay + by) / 2.0 - t.y[i]
+			var target := mx * t.nx[i] + my * t.ny[i]
+			d[i] = clampf(d[i] + (target - d[i]) * 0.5, -lim, lim)
+	t.line_d.resize(N)
+	t.lx.resize(N)
+	t.ly.resize(N)
+	for i in N:
+		var s := 0.0
+		for k in range(-3, 4):
+			s += d[(i + k + N) % N]
+		t.line_d[i] = s / 7.0
+		t.lx[i] = t.x[i] + t.nx[i] * t.line_d[i]
+		t.ly[i] = t.y[i] + t.ny[i] * t.line_d[i]
+	t.line_curv = _curvature(t.lx, t.ly, N, t.ds, 5)
+
+
+## Nearest centreline sample to (px, py), searching around `hint`.
+## Returns [index, signed offset (right +), distance].
+static func locate(t: Track, px: float, py: float, hint := -1, window := 40) -> Array:
+	var N := t.n
+	var best := -1
+	var bd := INF
+	if hint >= 0:
+		for k in range(-window, window + 1):
+			var i := (hint + k + N) % N
+			var dx := px - t.x[i]
+			var dy := py - t.y[i]
+			var d2 := dx * dx + dy * dy
+			if d2 < bd:
+				bd = d2
+				best = i
+	if hint < 0 or bd > 900.0:
+		for i in N:
+			var dx := px - t.x[i]
+			var dy := py - t.y[i]
+			var d2 := dx * dx + dy * dy
+			if d2 < bd:
+				bd = d2
+				best = i
+	var off := (px - t.x[best]) * t.nx[best] + (py - t.y[best]) * t.ny[best]
+	return [best, off, sqrt(bd)]
+
+
+# ---------------------------------------------------------------------------------------
+# Car handling
+
+## Boost from the drift charge: [seconds, power], or [] for none.
+static func boost_for(charge: float) -> Array:
+	if charge >= 1.0:
+		return [1.1, 1.0]
+	if charge >= 0.45:
+		return [0.7, 0.65]
+	return []
+
+
+static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
+	# collisions may have changed the velocity: read it back
+	c.s = sqrt(c.vx * c.vx + c.vy * c.vy)
+	if c.s > 0.05:
+		c.va = atan2(c.vy, c.vx)
+
+	var loc := locate(t, c.x, c.y, c.idx, 20)
+	c.idx = loc[0]
+	c.off = loc[1]
+	var ao := absf(c.off)
+	c.surface = "road" if ao <= t.half else ("kerb" if ao <= t.half + 1.4 else "grass")
+	var tangent := t.heading(c.idx)
+
+	var steer := clampf(c.in_steer, -1.0, 1.0)
+	var dir := 0 if absf(steer) < 0.06 else int(signf(steer))
+
+	# how long the turn has been held: a tap turns gently, holding turns harder and harder,
+	# and past a point the tail steps out (the slide is a result of holding, not a mode)
+	if dir != 0 and dir == c.hold_dir:
+		c.hold_t += dt
+	else:
+		c.hold_t = dt if dir != 0 else 0.0
+		c.hold_dir = dir
+	var ramp := 0.0 if dir == 0 else minf(1.0, 0.3 + 0.7 * pow(minf(1.0, c.hold_t / tun.drift_delay), 1.5))
+	# analog input (the touch slide): how far you slide is how hard you turn; a deep slide drifts
+	if c.in_analog:
+		ramp = 0.0 if absf(steer) < 0.06 else minf(1.0, 0.3 + 0.7 * pow((absf(steer) - 0.06) / 0.94, 1.3))
+
+	# grip under the tyres: surface, then dust off the rubbered line, then dirt dragged on
+	var mu := 1.0
+	if c.surface == "kerb":
+		mu = 0.9
+	elif c.surface == "grass":
+		mu = 0.55
+	if c.surface != "grass":
+		var away := absf(c.off - t.line_d[c.idx])
+		mu *= 1.0 - tun.offline * clampf((away - 2.0) / 4.0, 0.0, 1.0)
+		var dd := t.dirt_at(c.idx, c.off)
+		mu *= 1.0 - tun.dirt * dd
+		# tyres clean the road a little as they pass (and pick some up)
+		if dd > 0.0:
+			t.dirt[c.idx * t.lanes + t.lane_of(c.off)] = maxf(0.0, dd - dt * 0.04 * minf(1.0, c.s / 20.0))
+	c.grip = mu
+
+	# speed: always accelerating toward a top speed; holding a hard turn lifts off the throttle
+	c.throttle = 1.0 - 0.85 * maxf(0.0, (ramp - 0.55) / 0.45)
+	var top: float = tun.top * c.skill * (1.0 + tun.draft * c.draft)
+	if c.surface == "grass":
+		top = 17.0
+	if c.boost > 0.0:
+		top *= 1.0 + 0.32 * c.boost_power * tun.boost
+		c.boost -= dt
+	var rate: float
+	if c.s < top:
+		rate = tun.accel * (2.2 if c.boost > 0.0 else 1.0) * (1.0 + c.draft) * c.throttle
+	else:
+		rate = 2.2 if c.surface == "grass" else 0.8
+	c.s += (top - c.s) * minf(1.0, rate * dt)
+	if c.s < top and c.throttle > 0.5:
+		c.s = minf(top, c.s + 2.5 * dt)  # a firm push off the line
+
+	# turning: from a gentle grip turn (tap) up to a tight sliding turn (held)
+	var speed_k := minf(1.0, c.s / 9.0)
+	var w_grip: float = tun.grip * 1.6 / (1.0 + c.s / 28.0)
+	# a gentle turn stays within what the tyres can hold here (fast and planted when gripping)
+	w_grip = minf(w_grip, tun.grip_g * G * mu / maxf(c.s, 4.0) * 0.95)
+	var w_max: float = maxf(w_grip, tun.drift)
+	var w := dir * speed_k * (w_grip + (w_max - w_grip) * maxf(0.0, (ramp - 0.3) / 0.7)) * ramp
+	# assist: not steering, nose near the road's direction: ease it along the road
+	if dir == 0 and tun.assist > 0.0 and c.surface != "grass":
+		var e0 := wrap_angle(tangent - c.h)
+		if absf(e0) < 0.5:
+			w += clampf(e0 * 3.0, -0.8, 0.8) * tun.assist
+	# hard turns scrub speed: tight corners slow you down by themselves
+	c.s *= 1.0 - maxf(0.0, ramp - 0.4) * 0.22 * dt * minf(1.0, c.s / 25.0)
+	# spin guard: past ~45 degrees of slide the nose stops swinging further; and with no
+	# input the car catches its own slide (the nose swings back to where it is going)
+	var bs := wrap_angle(c.h - c.va)
+	if dir == 0 and absf(bs) > 0.05:
+		w -= clampf(bs * 4.0, -2.5, 2.5)
+	if signf(w) == signf(bs) and absf(bs) > 0.8:
+		w *= maxf(0.0, 1.0 - (absf(bs) - 0.8) / 0.4)
+	c.r = w
+	c.h = wrap_angle(c.h + w * dt)
+
+	# direction of travel follows the nose: snappy in a gentle turn, lagging in a hard one
+	var follow: float = 12.0 - (12.0 - tun.slide) * maxf(0.0, (ramp - 0.5) / 0.5) * minf(1.0, c.s / 20.0)
+	var e := wrap_angle(c.h - c.va)
+	var dva := e * minf(1.0, follow * dt)
+	# ...but no faster than the tyres can bend the path: lateral acceleration <= grip
+	var max_dva: float = tun.grip_g * G * mu / maxf(c.s, 4.0) * dt
+	c.understeer = 0.0
+	if absf(dva) > max_dva:
+		c.understeer = clampf((absf(dva) - max_dva) / max_dva, 0.0, 1.0)
+		dva = signf(dva) * max_dva
+	c.va = wrap_angle(c.va + dva)
+	c.body_slip = wrap_angle(c.h - c.va)
+	# a sideways slide scrubs speed: tyres dragged across the road
+	c.s = maxf(0.0, c.s - tun.slide_drag * tun.grip_g * G * mu * absf(sin(c.body_slip)) * dt)
+	var slide := absf(c.body_slip)
+	if slide > 0.2 and c.s > 12.0:
+		c.drifting = int(signf(-c.body_slip)) if c.body_slip != 0.0 else 1
+	else:
+		c.drifting = 0
+	var want_steer := c.body_slip * 0.8 if c.drifting != 0 else steer * 0.45 * ramp
+	c.steer += (want_steer - c.steer) * minf(1.0, dt * 14.0)
+
+	# drift boost: charge while sliding, fire when the car straightens
+	if c.drifting != 0 and c.surface != "grass":
+		c.drift_time += dt
+		c.drift = minf(1.2, c.drift + dt * 0.8)
+	elif slide < 0.1 or c.surface == "grass":
+		var b := [] if c.surface == "grass" else boost_for(c.drift)
+		if not b.is_empty():
+			c.boost = b[0]
+			c.boost_max = b[0]
+			c.boost_power = b[1]
+			c.boost_fired = true
+		c.drift = 0.0
+		c.drift_time = 0.0
+
+	c.vx = cos(c.va) * c.s
+	c.vy = sin(c.va) * c.s
+	c.x += c.vx * dt
+	c.y += c.vy * dt
+
+	# tyre walls: slide along them
+	if ao > t.wall:
+		var i := c.idx
+		var sg := signf(c.off)
+		var wnx := t.nx[i] * sg
+		var wny := t.ny[i] * sg
+		c.x -= wnx * (ao - t.wall)
+		c.y -= wny * (ao - t.wall)
+		var vn := c.vx * wnx + c.vy * wny
+		if vn > 0.0:
+			var fwd := cos(c.va - tangent) >= 0.0
+			var along := tangent if fwd else tangent + PI
+			var impact := vn / maxf(1.0, c.s)
+			c.s *= 1.0 - 0.45 * impact
+			c.va = along - sg * 0.08 * (1.0 if fwd else -1.0)
+			c.h = wrap_angle(c.h + wrap_angle(along - c.h) * minf(1.0, 0.5 + impact))
+			c.vx = cos(c.va) * c.s
+			c.vy = sin(c.va) * c.s
+			c.hit = maxf(c.hit, minf(1.0, vn / 18.0))
+			c.drift = 0.0
+
+	# coming back from the grass drags dirt onto the road (where the wheels rejoin)
+	var off_now := c.surface == "grass"
+	if c.was_off and not off_now and c.s > 6.0:
+		for k in 8:
+			var ii := (c.idx + k * 2) % t.n
+			t.add_dirt(ii, c.off - signf(c.off) * k * 0.4, 0.8 - k * 0.07)
+		t.dirt_version += 1
+	elif off_now and absf(c.off) < t.half + 4.0 and c.s > 8.0:
+		t.add_dirt(c.idx, signf(c.off) * (t.half + 1.0), dt * 2.0)  # kicked up onto the kerb
+	c.was_off = off_now
+
+	# facing the wrong way for a while: turned around automatically
+	if cos(c.h - tangent) < -0.2:
+		c.wrong_t += dt
+	else:
+		c.wrong_t = 0.0
+
+	# effects
+	c.skid = 0.0 if c.surface == "grass" else minf(1.0, maxf(0.0, (slide - 0.12) * 3.0) * minf(1.0, c.s / 10.0))
+	c.wheelspin = 1.0 - c.s / 8.0 if c.s < 8.0 else 0.0
+
+
+static func forward_speed(c: Car) -> float:
+	return c.vx * cos(c.h) + c.vy * sin(c.h)
+
+
+# ---------------------------------------------------------------------------------------
+# AI driver: steers at a point ahead on the racing line with the same left / right / nothing
+# input as a player, deciding a few times a second (so it is beatable, and drives like us).
+
+static func make_ai(skill: float) -> AI:
+	var a := AI.new()
+	a.skill = skill
+	a.bias = (randf() - 0.5) * 3.0
+	a.wobble = randf() * 10.0
+	return a
+
+
+static func drive_ai(c: Car, ai: AI, t: Track, cars: Array[Car], dt: float, time: float) -> void:
+	var N := t.n
+	var look := 6.0 + c.s * 0.38
+	var k := (c.idx + roundi(look / t.ds)) % N
+	var want := ai.bias + sin(time * 0.35 + ai.wobble) * 1.0
+	for o in cars:
+		if o == c:
+			continue
+		var di := (o.idx - c.idx + N) % N
+		if di > N / 2:
+			continue
+		var ahead := di * t.ds
+		if ahead < 20.0 and absf(o.off - c.off) < 3.2:
+			want += (-1.0 if o.off > t.line_d[o.idx] else 1.0) * 4.0 * (1.0 - ahead / 20.0)
+	ai.dodge += (want - ai.dodge) * minf(1.0, dt * 2.0)
+	var lim := t.half - 1.6
+	var off := clampf(t.line_d[k] + ai.dodge, -lim, lim)
+	var tx := t.x[k] + t.nx[k] * off
+	var ty := t.y[k] + t.ny[k] * off
+	var ang := wrap_angle(atan2(ty - c.y, tx - c.x) - c.h)
+	if time < ai.next:
+		return
+	ai.next = time + 0.12 + (1.0 - ai.skill) * 0.6
+	c.in_steer = signf(ang) if absf(ang) > 0.06 else 0.0
+	c.in_analog = false
+	# too fast for the corner ahead: throw the car sideways into it to scrub speed
+	var corner := corner_ahead(t, c.idx, c.s, 1.0 - (1.0 - ai.skill) * 2.0)
+	if corner[0] > 0.0 and c.s > corner[1] + 2.0:
+		c.in_steer = corner[0]
+
+
+## The corner coming up: [direction (+1 right, -1 left, 0 none), the speed it can be taken at].
+## Looks as far ahead as the car needs to scrub its speed by sliding. `care` < 1 = later braking.
+static func corner_ahead(t: Track, idx: int, speed: float, care := 1.0) -> Array:
+	var reach := 10.0 + speed * 1.1 * care  # metres
+	var kmax := 0.0
+	var kdir := 0.0
+	var vmin := INF
+	var steps := roundi(reach / t.ds)
+	for j in range(2, steps):
+		var k := t.line_curv[(idx + j) % t.n]
+		var v := sqrt(TUNING.grip_g * G * 0.95 / maxf(absf(k), 1e-4))
+		# speed you can still lose before getting there, by sliding (about 6 m/s per second)
+		var dist := j * t.ds
+		var allow := sqrt(v * v + 2.0 * 6.0 * dist * 0.5)
+		if allow < vmin:
+			vmin = allow
+			kdir = signf(k)
+			kmax = absf(k)
+	if vmin == INF or kmax < 0.004:
+		return [0.0, INF]
+	return [kdir, vmin]
+
+
+# ---------------------------------------------------------------------------------------
+# Car to car contact: each car is two circles (front and back).
+
+static func collide_cars(cars: Array[Car]) -> void:
+	var R := 1.05
+	var off := 1.05
+	for i in cars.size():
+		for j in range(i + 1, cars.size()):
+			var A := cars[i]
+			var B := cars[j]
+			if absf(A.x - B.x) > 6.0 or absf(A.y - B.y) > 6.0:
+				continue
+			for sa in [-1.0, 1.0]:
+				for sb in [-1.0, 1.0]:
+					var ax: float = A.x + cos(A.h) * off * sa
+					var ay: float = A.y + sin(A.h) * off * sa
+					var bx: float = B.x + cos(B.h) * off * sb
+					var by: float = B.y + sin(B.h) * off * sb
+					var dx := bx - ax
+					var dy := by - ay
+					var d := sqrt(dx * dx + dy * dy)
+					if d >= 2.0 * R or d < 1e-6:
+						continue
+					dx /= d
+					dy /= d
+					var pen := 2.0 * R - d
+					A.x -= dx * pen / 2.0
+					A.y -= dy * pen / 2.0
+					B.x += dx * pen / 2.0
+					B.y += dy * pen / 2.0
+					var vn := (B.vx - A.vx) * dx + (B.vy - A.vy) * dy
+					if vn < 0.0:
+						var jimp := -(1.0 + 0.35) * vn / 2.0
+						A.vx -= jimp * dx
+						A.vy -= jimp * dy
+						B.vx += jimp * dx
+						B.vy += jimp * dy
+						var hit := minf(1.0, -vn / 14.0)
+						A.hit = maxf(A.hit, hit)
+						B.hit = maxf(B.hit, hit)
+
+
+# ---------------------------------------------------------------------------------------
+# A race: grid, countdown, laps, standings.
+
+## opts: rivals (5), laps (track's), mode ("race" / "trial"), skill (0.9), player_slot,
+## no_player, tuning (overrides).
+static func make_race(t: Track, opts := {}) -> Race:
+	var race := Race.new()
+	race.track = t
+	race.tun = TUNING.duplicate()
+	race.tun.merge(opts.get("tuning", {}), true)
+	race.laps = opts.get("laps", t.def.get("laps", 3))
+	race.mode = opts.get("mode", "race")
+	var rivals: int = opts.get("rivals", 5)
+	var no_player: bool = opts.get("no_player", false)
+	var total := rivals + (0 if no_player else 1)
+	var player_slot: int = -1 if no_player else mini(total - 1, opts.get("player_slot", total / 2 + 1))
+	var ri := 0
+	for s in total:
+		var car := Car.new()
+		if s == player_slot:
+			car.name = "You"
+			car.color = opts.get("player_color", PLAYER_COLOR)
+			car.is_player = true
+		else:
+			var r: Dictionary = ROSTER[ri % ROSTER.size()]
+			ri += 1
+			car.name = r.name
+			car.color = r.color
+			var skill: float = opts.get("skill", 0.9) - (float(s) / total) * 0.04 + randf() * 0.02
+			car.skill = clampf(skill, 0.8, 1.0)
+			car.ai = make_ai(car.skill)
+		place_on_grid(t, car, s)
+		race.cars.append(car)
+	return race
+
+
+static func grid_index(t: Track, slot: int) -> int:
+	var back := 8.0 + slot * 7.5  # metres behind the line
+	return (t.n - roundi(back / t.ds)) % t.n
+
+
+static func grid_side(slot: int) -> float:
+	return -3.2 if slot % 2 == 0 else 3.2
+
+
+static func place_on_grid(t: Track, car: Car, slot: int) -> void:
+	var i := grid_index(t, slot)
+	var p := t.pos(i, grid_side(slot))
+	car.x = p.x
+	car.y = p.y
+	car.h = t.heading(i)
+	car.vx = 0.0; car.vy = 0.0; car.r = 0.0
+	car.va = car.h
+	car.s = 0.0
+	car.idx = i
+	car.lap = 0
+	car.halfway = false
+
+
+## Puts a car back on the racing line, facing the right way.
+static func reset_car(t: Track, car: Car) -> void:
+	var i := car.idx
+	car.x = t.lx[i]
+	car.y = t.ly[i]
+	car.h = t.heading(i)
+	car.vx = 0.0; car.vy = 0.0; car.r = 0.0
+	car.steer = 0.0
+	car.va = car.h
+	car.s = 0.0
+	car.drifting = 0
+	car.drift = 0.0
+	car.hold_t = 0.0
+	car.boost = 0.0
+	car.wrong_t = 0.0
+
+
+## Advances the race by dt seconds, in physics substeps. Returns events:
+## {"type": "lap", "car", "time"} and {"type": "finish", "car", "place"}.
+static func step_race(race: Race, dt: float) -> Array:
+	var steps := maxi(1, roundi(dt / PHYS_DT))
+	var h := dt / steps
+	var events := []
+	for s in steps:
+		race.time += h
+		var go := race.time >= 0.0
+		_drafts(race)
+		for c in race.cars:
+			if c.ai != null:
+				drive_ai(c, c.ai, race.track, race.cars, h, race.time)
+			if not go:
+				c.vx = 0.0; c.vy = 0.0; c.r = 0.0
+				continue  # held on the grid
+			var prev := c.idx
+			step_car(c, h, race.tun, race.track)
+			if c.wrong_t > 1.2:
+				reset_car(race.track, c)
+				c.s = 8.0
+				c.vx = cos(c.h) * 8.0
+				c.vy = sin(c.h) * 8.0
+			_lap_logic(race, c, prev, events)
+		collide_cars(race.cars)
+	return events
+
+
+## Slipstream: right behind another car (up to 30 m, within its wake's width) the air is
+## already moving, so you reach a higher top speed and catch up on the straights.
+static func _drafts(race: Race) -> void:
+	for c in race.cars:
+		var best := 0.0
+		if c.s > 15.0:
+			var dir := Vector2(cos(c.va), sin(c.va))
+			for o in race.cars:
+				if o == c:
+					continue
+				var rel := Vector2(o.x - c.x, o.y - c.y)
+				var ahead := rel.dot(dir)
+				if ahead < 3.0 or ahead > 30.0:
+					continue
+				var side := absf(rel.cross(dir))
+				var width := 1.6 + ahead * 0.05
+				if side > width:
+					continue
+				best = maxf(best, (1.0 - ahead / 30.0) * (1.0 - side / width * 0.5))
+		c.draft += (best - c.draft) * 0.08  # builds up and fades over about a second at 120 Hz
+
+
+static func _lap_logic(race: Race, c: Car, prev: int, events: Array) -> void:
+	var N := race.track.n
+	if race.time < 0.0:
+		return
+	if c.idx > N * 0.4 and c.idx < N * 0.6:
+		c.halfway = true
+	if prev > N * 0.85 and c.idx < N * 0.15:  # crossing the line forwards
+		if c.halfway or c.lap == 0:
+			var now := race.time
+			if c.lap > 0:
+				var lt := now - c.lap_start
+				c.last_lap = lt
+				c.lap_times.append(lt)
+				if c.best_lap == 0.0 or lt < c.best_lap:
+					c.best_lap = lt
+				events.append({"type": "lap", "car": c, "time": lt})
+			c.lap += 1
+			c.lap_start = now
+			c.halfway = false
+			if race.mode == "race" and c.lap > race.laps and not c.finished:
+				c.finished = true
+				c.finish_time = now
+				race.finish_order.append(c)
+				events.append({"type": "finish", "car": c, "place": race.finish_order.size()})
+	elif prev < N * 0.15 and c.idx > N * 0.85:  # backwards over the line: undo
+		if c.lap > 0:
+			c.lap -= 1
+			c.halfway = true
+
+
+## Cars in race order; also sets each car's `place`.
+static func standings(race: Race) -> Array[Car]:
+	var N := race.track.n
+	var order: Array[Car] = race.cars.duplicate()
+	var score := func(c: Car) -> float:
+		if c.finished:
+			return 1e9 - race.finish_order.find(c)
+		return float(c.lap * N + (c.idx if c.lap > 0 else c.idx - N))
+	order.sort_custom(func(a, b): return score.call(a) > score.call(b))
+	for k in order.size():
+		order[k].place = k + 1
+	return order

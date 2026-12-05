@@ -11,6 +11,7 @@ Monorepo for Guillaume's games. The first three games were imported from their o
 | [`mer-des-brumes/`](mer-des-brumes/) | None: started here (2026-11-18) |
 | [`vantage/`](vantage/) | None: started here (2026-11-23) |
 | [`grand-prix-de-gym/`](grand-prix-de-gym/) | None: started here (2026-11-28), from a web prototype made with Constance |
+| [`skid-circuit/`](skid-circuit/) | None: started here (2026-12-04), top-down racing prototype (web only) |
 | [`quiet-hands/`](quiet-hands/) | None: started here (2026-12-05) |
 
 Use `git log -- <folder>` to see a game's history.
@@ -28,6 +29,7 @@ All the games are published on one GitHub Pages site: https://guillaumefont.gith
 | Mer des Brumes | [`/games/mer-des-brumes/`](https://guillaumefont.github.io/games/mer-des-brumes/) | `/games/mer-des-brumes/pr/N/` |
 | Vantage | [`/games/vantage/`](https://guillaumefont.github.io/games/vantage/) | `/games/vantage/pr/N/` |
 | Grand Prix de Gym | [`/games/grand-prix-de-gym/`](https://guillaumefont.github.io/games/grand-prix-de-gym/) | `/games/grand-prix-de-gym/pr/N/` |
+| Skid Circuit | [`/games/skid-circuit/`](https://guillaumefont.github.io/games/skid-circuit/) | `/games/skid-circuit/pr/N/` |
 | Quiet Hands | [`/games/quiet-hands/`](https://guillaumefont.github.io/games/quiet-hands/) | `/games/quiet-hands/pr/N/` |
 
 ## CI
@@ -37,11 +39,12 @@ change touches that game's folder (or its workflows):
 
 - `<game>-build.yml` exports Web and/or Android, publishes the build to its folder on the `gh-pages` branch,
   and comments a preview link on pull requests (removed when the PR closes).
-- `tether-rally-sim.yml`, `star-breaker-test.yml`, `aurite-front-sim.yml`, `perigee-test.yml`, `mer-des-brumes-test.yml`, `vantage-test.yml`, `grand-prix-de-gym-test.yml`, `quiet-hands-test.yml` run the headless tests.
+- `tether-rally-sim.yml`, `star-breaker-test.yml`, `aurite-front-sim.yml`, `perigee-test.yml`, `mer-des-brumes-test.yml`, `vantage-test.yml`, `grand-prix-de-gym-test.yml`, `skid-circuit-test.yml`, `quiet-hands-test.yml` run the headless tests.
   Perigee is a Godot game too since 2026-11-16; its builds also publish the original web prototype under `prototype/`.
   Mer des Brumes (pirate naval battles, 2026-11-18) does the same with its web prototype.
   Vantage (vertical shmup with third-person chase episodes, 2026-11-23) and Grand Prix de Gym update themselves on Android like the others.
-  Quiet Hands (squad stealth tactics in real time, 2026-12-05; working title) does too.
+  Skid Circuit (top-down racer, 2026-12-04) is a web prototype with no build step: its build workflow only publishes `skid-circuit/web/`.
+  Quiet Hands (squad stealth tactics in real time, 2026-12-05; working title) updates itself on Android too.
 - `ci-gate.yml` (check **CI gate**) waits for the workflows a PR triggers and passes only if all of them pass.
   It is the one required check on `main`.
 - `pages.yml` deploys the whole `gh-pages` branch, plus the site's root pages from `.github/pages/`
