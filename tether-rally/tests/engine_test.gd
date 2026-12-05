@@ -5,6 +5,7 @@ extends SceneTree
 const Engines = preload("res://scripts/engines.gd")
 const WorldView = preload("res://scripts/world_view.gd")
 const Cosmetics = preload("res://scripts/cosmetics.gd")
+const CRUISE := 980.0   # race.gd MAX: where the car spends most of a race
 
 func _initialize() -> void:
 	var fails := 0
@@ -28,6 +29,12 @@ func _initialize() -> void:
 		var wc := float(p["whine"][0]) * fires   # whine cycles per loop, whole too
 		if absf(wc - roundf(wc)) > 0.001:
 			print("FAIL %s: whine does not loop (%.2f cycles)" % [id, wc])
+			fails += 1
+		# a whine (turbo, gearbox) is a pure tone: kept faint and below ~1.6 kHz at cruise,
+		# or the car sounds like a vacuum cleaner on a phone speaker
+		var wf := float(p["whine"][0]) * Engines.freq(p, CRUISE)
+		if float(p["whine"][1]) > 0.03 or (float(p["whine"][1]) > 0.0 and wf > 1600.0):
+			print("FAIL %s: whine too loud or too high (%.3f at %d Hz at cruise)" % [id, p["whine"][1], wf])
 			fails += 1
 		for sp in [0.0, 1100.0]:
 			var pitch := Engines.freq(p, sp) / float(p["base"])

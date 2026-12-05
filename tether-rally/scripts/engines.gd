@@ -25,7 +25,7 @@ const PROFILES := {
 	# snowcat: a slow, labouring diesel with a hydraulic whine from the crawler pods
 	"snowcat": { "base": 60.0, "idle": 42.0, "rev": 0.055, "pat": [1.0, 0.85, 0.95, 0.8], "lope": [0.0, 0.0, 0.0, 0.0], "jitter": 0.03,
 		"res": [300.0, 380.0], "decay": 300.0, "noise": 0.6, "tick": 0.9, "tone": [0.3, 0.2],
-		"whine": [7.5, 0.06], "hp": 140.0, "lp": 3200.0, "drive": 1.8, "gain": 1.0 },
+		"whine": [7.5, 0.02], "hp": 140.0, "lp": 3200.0, "drive": 1.8, "gain": 1.0 },
 	# arctic van: a smooth, muffled four, the quiet one
 	"van": { "base": 80.0, "idle": 55.0, "rev": 0.08, "pat": [1.0, 0.95], "lope": [0.0, 0.0], "jitter": 0.02,
 		"res": [330.0, 400.0], "decay": 260.0, "noise": 0.4, "tick": 0.0, "tone": [0.35, 0.25],
@@ -42,16 +42,16 @@ const PROFILES := {
 	# timber hauler: a working truck diesel, clattering, with a faint turbo
 	"hauler": { "base": 60.0, "idle": 44.0, "rev": 0.06, "pat": [1.0, 0.9, 0.95, 0.85, 1.0, 0.9], "lope": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "jitter": 0.03,
 		"res": [280.0, 340.0], "decay": 280.0, "noise": 0.6, "tick": 1.1, "tone": [0.3, 0.2],
-		"whine": [11.0, 0.05], "hp": 130.0, "lp": 3400.0, "drive": 1.7, "gain": 1.0 },
+		"whine": [11.0, 0.018], "hp": 130.0, "lp": 3400.0, "drive": 1.7, "gain": 1.0 },
 	# --- Dunes
 	# buggy: an air-cooled flat four straight out the back, rattly and eager
 	"buggy": { "base": 80.0, "idle": 68.0, "rev": 0.11, "pat": [1.0, 0.7, 0.95, 0.65], "lope": [0.0, 0.06, 0.0, 0.06], "jitter": 0.1,
 		"res": [600.0, 820.0], "decay": 480.0, "noise": 1.3, "tick": 0.0, "tone": [0.2, 0.25],
 		"whine": [0.0, 0.0], "hp": 200.0, "lp": 3200.0, "drive": 2.2, "gain": 0.9 },
 	# rally truck: a sharp turbo four with a whistling turbo
-	"rally": { "base": 80.0, "idle": 62.0, "rev": 0.12, "pat": [1.0, 0.85], "lope": [0.0, 0.0], "jitter": 0.03,
-		"res": [500.0, 650.0], "decay": 450.0, "noise": 0.9, "tick": 0.0, "tone": [0.25, 0.2],
-		"whine": [14.5, 0.09], "hp": 150.0, "lp": 3600.0, "drive": 2.3, "gain": 0.9 },
+	"rally": { "base": 80.0, "idle": 62.0, "rev": 0.08, "pat": [1.0, 0.85], "lope": [0.0, 0.0], "jitter": 0.03,
+		"res": [400.0, 520.0], "decay": 420.0, "noise": 0.9, "tick": 0.0, "tone": [0.25, 0.2],
+		"whine": [8.0, 0.025], "hp": 150.0, "lp": 3600.0, "drive": 2.3, "gain": 0.9 },
 	# beach bug: a little putt-putt boxer, soft and chuffing
 	"bug": { "base": 80.0, "idle": 48.0, "rev": 0.08, "pat": [1.0, 0.4, 0.85, 0.35], "lope": [0.0, 0.18, 0.0, 0.18], "jitter": 0.06,
 		"res": [460.0, 560.0], "decay": 220.0, "noise": 0.9, "tick": 0.0, "tone": [0.2, 0.1],
@@ -61,15 +61,15 @@ const PROFILES := {
 	"monster": { "base": 60.0, "idle": 40.0, "rev": 0.075, "pat": [1.0, 0.65, 0.9, 0.55, 1.0, 0.7, 0.6, 0.85],
 		"lope": [0.0, 0.1, -0.05, 0.12, 0.0, 0.08, 0.1, -0.06], "jitter": 0.04,
 		"res": [240.0, 320.0], "decay": 230.0, "noise": 0.9, "tick": 0.0, "tone": [0.35, 0.3],
-		"whine": [6.5, 0.07], "hp": 120.0, "lp": 2400.0, "drive": 2.2, "gain": 1.1 },
+		"whine": [6.5, 0.025], "hp": 120.0, "lp": 2400.0, "drive": 2.2, "gain": 1.1 },
 	# rock crawler: a low, slow-turning engine in a crawler gear that whines
 	"crawler": { "base": 60.0, "idle": 38.0, "rev": 0.055, "pat": [1.0, 0.8, 0.9, 0.75], "lope": [0.0, 0.05, 0.0, 0.05], "jitter": 0.05,
 		"res": [300.0, 380.0], "decay": 260.0, "noise": 0.7, "tick": 0.0, "tone": [0.3, 0.25],
-		"whine": [12.0, 0.12], "hp": 130.0, "lp": 2800.0, "drive": 1.8, "gain": 1.0 },
+		"whine": [12.0, 0.03], "hp": 130.0, "lp": 2800.0, "drive": 1.8, "gain": 1.0 },
 	# expedition 6x6: a smooth six-cylinder diesel, steady with a light clatter
 	"expedition": { "base": 60.0, "idle": 45.0, "rev": 0.065, "pat": [1.0, 0.95, 0.9, 1.0, 0.95, 0.9], "lope": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "jitter": 0.02,
 		"res": [320.0, 400.0], "decay": 300.0, "noise": 0.5, "tick": 0.6, "tone": [0.3, 0.2],
-		"whine": [9.0, 0.04], "hp": 130.0, "lp": 2600.0, "drive": 1.4, "gain": 1.0 },
+		"whine": [9.0, 0.015], "hp": 130.0, "lp": 2600.0, "drive": 1.4, "gain": 1.0 },
 }
 
 static func profile(id: String) -> Dictionary:
