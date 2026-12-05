@@ -46,6 +46,16 @@ const run = (c, secs, fn) => { for (let k = 0; k < secs / PHYS_DT; k++) { fn?.(k
   run(c, 1, (t) => { c.in.steer = t < 0.12 ? 1 : 0; maxSlip = Math.max(maxSlip, Math.abs(c.bodySlip)); drifted ||= !!c.drifting; });
   check(maxSlip < 0.15, `short tap: no drift, slip ${(maxSlip * 57.3).toFixed(1)} deg`);
 }
+// The touch slide is analog: a small slide grips, a deep slide drifts
+{
+  const c = makeCar(); run(c, 6);
+  let small = 0, deep = 0;
+  c.in.analog = true;
+  run(c, 1, () => { c.in.steer = 0.3; small = Math.max(small, Math.abs(c.bodySlip)); });
+  const d = makeCar(); run(d, 6); d.in.analog = true;
+  run(d, 1, () => { d.in.steer = -1; deep = Math.max(deep, Math.abs(d.bodySlip)); });
+  check(small < 0.12 && deep > 0.35, `slide: small ${(small * 57.3).toFixed(1)} deg, deep ${(deep * 57.3).toFixed(0)} deg`);
+}
 // Holding drifts, releasing boosts
 {
   const c = makeCar(); run(c, 6);

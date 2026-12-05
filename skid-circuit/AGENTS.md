@@ -6,7 +6,7 @@ plain ES modules in `web/`, no build step.
 
 - Guillaume's standing rule for these prototypes: **great game feel and very simple controls**. v1 (a physics
   car with gas/brake/handbrake) was "borderline unusable"; v2 (2026-12-05) is two buttons: auto-throttle,
-  left/right only, holding a turn tightens it into a drift, letting go fires a boost. Don't add buttons.
+  left/right only (on touch: an analog slide, finger anywhere), holding a turn tightens it into a drift, letting go fires a boost. Don't add buttons.
 - `tests/sim_test.mjs` drives a lap with a "keyboard human" (left/right/nothing, 0.15 s reaction). It must
   lap with almost no wall hits and near the AI's pace: keep it passing when tuning, it is the controllability check.
 - `web/sim.js` holds every rule and number and must stay DOM-free: `tests/sim_test.mjs` runs it in Node.

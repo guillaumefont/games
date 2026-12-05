@@ -165,11 +165,12 @@ function puff(x, y, vx, vy, kind, size = 1) {
 }
 
 // ---------------------------------------------------------------------------------------
-// Input: two directions, nothing else. Keyboard arrows / A D, a gamepad stick or d-pad,
-// or on a phone: hold the left or right half of the screen. The car accelerates by itself.
+// Input: steering only. Keyboard arrows / A D, a gamepad stick or d-pad, or on a phone a
+// slide: put a finger down anywhere and slide it left or right. How far you slide is how hard
+// you turn; a deep slide drifts. The car accelerates by itself.
 const keys = new Set();
-const input = { steer: 0 };
-const touch = { active: false, ptrs: new Map() };
+const input = { steer: 0, analog: false };
+const touch = { active: false, id: null, x0: 0, val: 0 };
 window.addEventListener('keydown', (e) => {
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
   if (e.repeat) return;
@@ -178,39 +179,61 @@ window.addEventListener('keydown', (e) => {
   onKey(e.code);
 });
 window.addEventListener('keyup', (e) => keys.delete(e.code));
-window.addEventListener('blur', () => { keys.clear(); touch.ptrs.clear(); });
+window.addEventListener('blur', () => { keys.clear(); touch.id = null; touch.val = 0; });
 
 function readInput() {
   const k = (...c) => c.some((x) => keys.has(x));
-  let left = k('ArrowLeft', 'KeyA'), right = k('ArrowRight', 'KeyD');
-  for (const side of touch.ptrs.values()) { if (side < 0) left = true; else right = true; }
+  const left = k('ArrowLeft', 'KeyA'), right = k('ArrowRight', 'KeyD');
+  let analog = null;
+  if (touch.id !== null) analog = touch.val;
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  let pl = false, pr = false;
   for (const p of pads) {
     if (!p) continue;
     const ax = p.axes[0] || 0;
-    if (ax < -0.35 || p.buttons[14]?.pressed) left = true;
-    if (ax > 0.35 || p.buttons[15]?.pressed) right = true;
+    if (Math.abs(ax) > 0.15) analog = ax;
+    if (p.buttons[14]?.pressed) pl = true;
+    if (p.buttons[15]?.pressed) pr = true;
     if (p.buttons[9]?.pressed && !readInput.start) togglePause();
     readInput.start = !!p.buttons[9]?.pressed;
     if (p.buttons[0]?.pressed && (game.state === 'menu' || game.state === 'results') && !readInput.a) startRace();
     readInput.a = !!p.buttons[0]?.pressed;
   }
-  input.steer = (right ? 1 : 0) - (left ? 1 : 0);
-  $('tzl').classList.toggle('on', left && touch.active);
-  $('tzr').classList.toggle('on', right && touch.active);
+  const digital = ((right || pr) ? 1 : 0) - ((left || pl) ? 1 : 0);
+  if (digital !== 0 || analog === null) { input.steer = digital; input.analog = false; }
+  else { input.steer = Math.max(-1, Math.min(1, analog)); input.analog = true; }
+  drawSlider();
 }
 
-// Touch: anywhere on the screen during a race; the half you hold is the way you turn.
+// The slide: the first finger down steers. Its range is about a thumb's sweep; sliding past the
+// end drags the centre along, so the thumb never runs out of room.
+const sliderRange = () => Math.max(55, Math.min(120, W * 0.14));
 cv.addEventListener('pointerdown', (e) => {
-  if (e.pointerType === 'mouse') return;
+  if (e.pointerType === 'mouse' || touch.id !== null) return;
   if (!touch.active) { touch.active = true; document.body.classList.add('touch'); $('touch').hidden = game.state !== 'race'; }
-  touch.ptrs.set(e.pointerId, e.clientX < W / 2 ? -1 : 1);
+  touch.id = e.pointerId; touch.x0 = e.clientX; touch.val = 0;
   audio.unlock();
 });
-for (const ev of ['pointerup', 'pointercancel', 'pointerout']) cv.addEventListener(ev, (e) => touch.ptrs.delete(e.pointerId));
+cv.addEventListener('pointermove', (e) => {
+  if (e.pointerId !== touch.id) return;
+  const r = sliderRange();
+  let d = (e.clientX - touch.x0) / r;
+  if (d > 1) { touch.x0 = e.clientX - r; d = 1; }
+  if (d < -1) { touch.x0 = e.clientX + r; d = -1; }
+  touch.val = d;
+});
+for (const ev of ['pointerup', 'pointercancel']) cv.addEventListener(ev, (e) => { if (e.pointerId === touch.id) { touch.id = null; touch.val = 0; } });
 window.addEventListener('touchstart', () => {
   if (!touch.active) { touch.active = true; document.body.classList.add('touch'); }
 }, { passive: true });
+
+function drawSlider() {
+  if (!touch.active) return;
+  const v = input.analog ? input.steer : 0;
+  $('knob').style.transform = `translateX(${v * 98}px)`;
+  $('slider').classList.toggle('on', touch.id !== null);
+  $('slider').classList.toggle('deep', Math.abs(v) > 0.6);
+}
 
 // ---------------------------------------------------------------------------------------
 // Sound: a synthesised engine with gears, tyre squeal, thumps and start beeps
@@ -362,14 +385,14 @@ let acc = 0, last = performance.now();
 function tick(dt) {
   const race = game.race, p = game.player;
   readInput();
-  p.in.steer = p.finished ? 0 : input.steer;
+  p.in.steer = p.finished ? 0 : input.steer; p.in.analog = input.analog;
 
   // countdown beeps
   const before = race.time;
   const events = stepRace(race, dt);
   if (before < 0) {
     for (const s of [-3, -2, -1]) if (before < s && race.time >= s) { audio.beep(440); flash(String(-s), '', 0.8); }
-    if (race.time >= 0) { audio.beep(880, 0.4, 0.22); flash('GO', touch.active ? 'hold a side to turn · hold longer to drift' : 'hold ← → to turn · hold longer to drift', 1.6); }
+    if (race.time >= 0) { audio.beep(880, 0.4, 0.22); flash('GO', touch.active ? 'slide your finger to turn · slide far to drift' : 'hold ← → to turn · hold longer to drift', 1.6); }
   }
   for (const e of events) {
     if (e.car !== p) continue;

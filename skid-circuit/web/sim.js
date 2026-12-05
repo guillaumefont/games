@@ -213,13 +213,15 @@ export function stepCar(c, dt, tun, track) {
   const tangent = Math.atan2(track.ty[loc.i], track.tx[loc.i]);
 
   const steer = Math.max(-1, Math.min(1, c.in.steer));
-  const dir = Math.sign(steer);
+  const dir = Math.abs(steer) < 0.06 ? 0 : Math.sign(steer);
 
   // how long the turn has been held: a tap turns gently, holding turns harder and harder,
   // and past a point the tail steps out (the slide is a result of holding, not a mode)
   if (dir !== 0 && dir === c.holdDir) c.holdT += dt;
   else { c.holdT = dir !== 0 ? dt : 0; c.holdDir = dir; }
-  const ramp = dir === 0 ? 0 : Math.min(1, 0.3 + 0.7 * Math.pow(Math.min(1, c.holdT / tun.driftDelay), 1.5));
+  let ramp = dir === 0 ? 0 : Math.min(1, 0.3 + 0.7 * Math.pow(Math.min(1, c.holdT / tun.driftDelay), 1.5));
+  // analog input (the touch slider): how far you slide is how hard you turn; a deep slide drifts
+  if (c.in.analog) ramp = Math.abs(steer) < 0.06 ? 0 : Math.min(1, 0.3 + 0.7 * Math.pow((Math.abs(steer) - 0.06) / 0.94, 1.3));
 
   // speed: always accelerating toward a top speed
   let top = tun.top * c.skill;

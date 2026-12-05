@@ -11,8 +11,9 @@ A top-down racing prototype with two-button controls: you only turn, the car doe
 
 | | Keyboard | Gamepad | Phone |
 | --- | --- | --- | --- |
-| Turn | ← → (or A D) | stick or d-pad | hold the left or right half of the screen |
+| Turn | ← → (or A D) | stick or d-pad | put a finger anywhere and slide it left / right |
 
+- On a phone the slide is analog: a small slide nudges, a far slide (into the orange DRIFT ends of the slider) drifts.
 - **Tap** to nudge the car. **Hold** and the turn gets tighter the longer you hold; past half a second the
   tail steps out and the car drifts around hairpins.
 - Drifting charges a boost; **let go** and it fires as the car straightens (a long drift gives a super boost).
