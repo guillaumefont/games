@@ -84,8 +84,20 @@ uniform vec3 glint : source_color = vec3(1.0, 0.97, 0.88);
 // the land's baked sun shadow (UV2.x: how deep in it the vertex lies, 0 to 1, see
 // Models.sun_shade, blended softly across each cell) and its colour (sRGB)
 uniform vec3 shade_k = vec3(0.36, 0.37, 0.53);
-// the clean look: calmer rock strata (0 = the classic look); its soft colours are in the vertices
+// the clean look: calmer rock strata, crisp rock rims (0 = the classic look)
 uniform float clean = 0.0;
+// the clean look's land colours by shape height (UV2.y), `Models.ground_lut`: bands meet on a
+// clean line; the vertex colour then only darkens (1 = untouched)
+uniform sampler2D land_lut : filter_linear, repeat_disable;   // sRGB values, read as the vertex colours are
+uniform float lut_on = 0.0;
+uniform vec2 lut_h = vec2(-1.2, 1.2);
+// the chunk's shape heights, smoothed (`Models.chunk_mat`): read per pixel, so the bands' edges are
+// smooth curves instead of straight runs across each ground cell. x0, z0, cell x, cell z; and the
+// grid's node counts. Outside it (the wide flank cells) the vertex's own height is used.
+uniform sampler2D hmap : filter_linear, repeat_disable;
+uniform vec4 hmap_rect = vec4(0.0, 0.0, 1.0, 1.0);
+uniform vec2 hmap_n = vec2(1.0, 1.0);
+uniform float hmap_on = 0.0;
 varying vec3 wpos;
 varying float flat_up;
 
@@ -104,7 +116,22 @@ void vertex() {
 
 void fragment() {
 	vec3 col = COLOR.rgb;
-	float rock = smoothstep(0.3, 0.55, 1.0 - COLOR.a);
+	float h = UV2.y - 10.0;
+	float ra = COLOR.a;
+	vec2 g = vec2((wpos.x - hmap_rect.x) / hmap_rect.z, (hmap_rect.y - wpos.z) / hmap_rect.w);
+	if (hmap_on > 0.0 && UV2.y > 5.0 && g.x >= 0.0 && g.y >= 0.0 && g.x <= hmap_n.x - 1.0 && g.y <= hmap_n.y - 1.0) {
+		vec2 hm = texture(hmap, (g + 0.5) / hmap_n).rg;
+		h = hm.r;
+		ra = hm.g;
+	}
+	if (lut_on > 0.0 && UV2.y > 5.0) {   // the ground itself, not the scenery built into its mesh
+		vec3 lc = texture(land_lut, vec2((h - lut_h.x) / (lut_h.y - lut_h.x), 0.5)).rgb;
+		col *= OUTPUT_IS_SRGB ? lc : to_linear(lc);
+	}
+	float rf = 1.0 - ra;
+	// clean: the rock starts on a crisp, anti-aliased line instead of a soft smear
+	float aa = max(fwidth(rf), 0.002);
+	float rock = mix(smoothstep(0.3, 0.55, rf), smoothstep(0.42 - aa, 0.42 + aa, rf), clean);
 	vec3 rc = rock_c * (1.0 - clamp(-wpos.y * 0.025, 0.0, 0.25));
 	rc *= wpos.y < -0.6 ? 1.0 - clamp(-wpos.y * 0.03, 0.0, 0.3) : 1.0;
 	col = mix(col, rc, rock);
@@ -126,7 +153,7 @@ void fragment() {
 		// thicker beds of warmer and cooler rock
 		float bed = smoothstep(0.4, 0.5, fract(y * 0.23 + 0.3)) * (1.0 - smoothstep(0.75, 0.85, fract(y * 0.23 + 0.3)));
 		vec3 kc = vec3(k) * mix(vec3(1.0), vec3(1.07, 0.93, 0.82), bed);
-		col *= mix(vec3(1.0), kc, rock * (1.0 - 0.6 * clean));
+		col *= mix(vec3(1.0), kc, rock * (1.0 - clean));   // clean: plain rock, no strata lines
 	}
 	float wet = (1.0 - smoothstep(sea_y + 0.01, sea_y + 0.12, wpos.y)) * smoothstep(0.92, 0.99, flat_up);
 	float t = TIME;
@@ -178,6 +205,10 @@ static func ground_mat() -> ShaderMaterial:
 	_cache["ground"].set_shader_parameter("water", lq[0])
 	_cache["ground"].set_shader_parameter("lava", lq[1])
 	_cache["ground"].set_shader_parameter("rock_c", rock_col(0.0))
+	_cache["ground"].set_shader_parameter("lut_on", 1.0 if lut_on() else 0.0)
+	_cache["ground"].set_shader_parameter("lut_h", LUT_H)
+	if lut_on():
+		_cache["ground"].set_shader_parameter("land_lut", ground_lut())
 	# the city's paving stays clean (Guillaume, 2026-11-27: the city looked "dirty"): no mottle, no
 	# cloud shadows blotching its streets
 	_cache["ground"].set_shader_parameter("detail", 0.0 if theme == "city" or clean else GROUND_DETAIL)
@@ -1434,35 +1465,170 @@ static func rock_col(y: float) -> Color:
 	return c.darkened(clampf(-y * 0.025, 0.0, 0.25))
 
 
-static func ground_col(h: float) -> Color:
+## The land's colour at shape height h (below 0: water, washes, canals, lava). With `crisp`, the
+## land's bands meet on a clean line instead of blending (the clean look's `ground_lut`); the
+## water's depth keeps its gradient.
+static func ground_col(h: float, crisp := false) -> Color:
+	var ss := func(a: float, b: float, x: float) -> float:
+		return (1.0 if x >= (a + b) * 0.5 else 0.0) if crisp else smoothstep(a, b, x)
 	match theme:
 		"dunes":
 			if h < 0.0:   # dry washes and salt pans
 				return Color8(0xc4, 0xa2, 0x70).lerp(Color8(0xe6, 0xd6, 0xb4), smoothstep(-0.1, -0.4, h))
-			var d := Color8(0xee, 0xd0, 0x92).lerp(Color8(0xe0, 0xa8, 0x66), smoothstep(0.3, 0.5, h))
-			return d.lerp(Color8(0xb4, 0x62, 0x40), smoothstep(0.74, 0.8, h))
+			var d := Color8(0xee, 0xd0, 0x92).lerp(Color8(0xe0, 0xa8, 0x66), ss.call(0.3, 0.5, h))
+			# (the clean look: the heights are the canyon walls' own rock, one rust surface)
+			return d.lerp(rock_col(0.0) if crisp and clean else Color8(0xb4, 0x62, 0x40), ss.call(0.74, 0.8, h))
 		"city":
 			if h < 0.0:   # canals
 				return Color8(0x26, 0x40, 0x4e).lerp(Color8(0x4e, 0x4e, 0x4e), smoothstep(-0.06, 0.0, h))
 			# scorched banks along the canals, ash-grey concrete under the blocks (City paves the rest)
-			return Color8(0x44, 0x40, 0x36).lerp(Color8(0x56, 0x56, 0x58), smoothstep(0.1, 0.16, h))
+			return Color8(0x44, 0x40, 0x36).lerp(Color8(0x56, 0x56, 0x58), ss.call(0.1, 0.16, h))
 		"ice":
 			if h < 0.0:   # cold sea, pale where the shelf meets it
 				return Color8(0x1c, 0x3e, 0x60).lerp(Color8(0x6e, 0xae, 0xcc), smoothstep(-0.12, 0.0, h) * 0.8)
-			var c := Color8(0xd6, 0xea, 0xf4).lerp(Color8(0xf6, 0xfa, 0xfd), smoothstep(0.08, 0.14, h))
-			return c.lerp(Color8(0xb4, 0xce, 0xe2), smoothstep(0.7, 0.76, h))   # glacier ice on the heights
+			var c := Color8(0xd6, 0xea, 0xf4).lerp(Color8(0xf6, 0xfa, 0xfd), ss.call(0.08, 0.14, h))
+			return c.lerp(Color8(0xb4, 0xce, 0xe2), ss.call(0.7, 0.76, h))   # glacier ice on the heights
 		"volcano":
 			if h < 0.0:   # lava, a dark crust at its edge
 				return Color8(0xf0, 0x6a, 0x1e).lerp(Color8(0x50, 0x26, 0x1e), smoothstep(-0.1, 0.0, h))
 			# basalt, ash, then dark rusty rock on the heights (never as bright as the lava)
-			var c := Color8(0x4a, 0x42, 0x42).lerp(Color8(0x74, 0x6c, 0x68), smoothstep(0.35, 0.5, h))
-			return c.lerp(Color8(0x5e, 0x44, 0x3e), smoothstep(0.72, 0.78, h))
+			var c := Color8(0x4a, 0x42, 0x42).lerp(Color8(0x74, 0x6c, 0x68), ss.call(0.35, 0.5, h))
+			return c.lerp(Color8(0x5e, 0x44, 0x3e), ss.call(0.72, 0.78, h))
 	if h < 0.0:
 		# deep blue out at sea, turquoise shallows along the coast
 		return SEA.lerp(SEA_D, smoothstep(-0.08, -0.5, h)).lerp(Color8(0x3f, 0xa6, 0xb4), smoothstep(-0.1, 0.0, h) * 0.75)
-	var c := SAND.lerp(GRASS, smoothstep(0.05, 0.09, h))
-	c = c.lerp(FOREST, smoothstep(0.3, 0.34, h))
-	return c.lerp(ROCK, smoothstep(0.5, 0.56, h))
+	var c := SAND.lerp(GRASS, ss.call(0.05, 0.09, h))
+	c = c.lerp(FOREST, ss.call(0.3, 0.34, h))
+	return c.lerp(ROCK, ss.call(0.5, 0.56, h))
+
+
+## The clean look's land colours, worked out per pixel by the ground shader from the shape height
+## (UV2.y) instead of blended between vertices: each band meets the next on a clean line, and the
+## shore is a crisp edge (Guillaume, 2026-12-04: "the landscape clean lines"). Softened like every
+## colour of the clean look. One 1024 x 1 strip per world over `LUT_H`.
+const LUT_H := Vector2(-1.2, 1.2)
+## The ground's UV2.y is its shape height plus this, so the scenery sharing its mesh (UV2 0) is
+## told apart and keeps its own colours.
+const LUT_OFS := 10.0
+const LUT_W := 1024
+## The colour height of a sunken floor (canyon, crater, rift) by world: grass by the coast's
+## rivers, the pale wash in the dunes, snow on the ice, basalt in the cinders.
+const FLOOR_H := {"coast": 0.2, "dunes": -0.25, "ice": 0.3, "volcano": 0.2}
+## The colour height of the plain sand that floors the canyons of these worlds instead (`ground_col`).
+const FLOOR_SAND := {"coast": 0.02, "dunes": 0.1}
+
+
+static func ground_lut() -> ImageTexture:
+	var key := "lut_" + theme
+	if not _cache.has(key):
+		var img := Image.create(LUT_W, 1, false, Image.FORMAT_RGB8)
+		for x in LUT_W:
+			var h := lerpf(LUT_H.x, LUT_H.y, (x + 0.5) / LUT_W)
+			img.set_pixel(x, 0, soft(ground_col(h, true)))
+		_cache[key] = ImageTexture.create_from_image(img)
+	return _cache[key]
+
+
+## Smooth curves (Guillaume, 2026-12-04: "lines are clean but too angular"): heights blended
+## linearly across each triangle draw a band's edge as straight runs. The chunk's shape heights
+## over its even core grid are upsampled `HMAP_UP` times with a cubic filter into a small float
+## texture, which the ground shader reads per pixel (`chunk_mat`): the edges become smooth curves.
+const HMAP_UP := 6
+static var _hmap: ImageTexture
+static var _hmap_rect := Vector4.ZERO
+static var _hmap_n := Vector2.ONE
+
+
+static func chunk_hmap(hs: Array, cs: Array, xs: PackedFloat32Array, core: float, z0: float, nz: int, cz: float) -> void:
+	var i0 := xs.find(-core * 0.5)
+	var i1 := xs.find(core * 0.5)
+	if i0 < 0 or i1 <= i0:
+		_hmap = null
+		return
+	var w := i1 - i0 + 1
+	# r: shape height (colour bands), g: the vertex's rock flag (where bare rock starts)
+	var img := Image.create(w, nz + 1, false, Image.FORMAT_RGF)
+	for i in w:
+		for j in nz + 1:
+			img.set_pixel(i, j, Color(float(hs[i0 + i][j]), (cs[i0 + i][j] as Color).a, 0))
+	img.resize(w * HMAP_UP, (nz + 1) * HMAP_UP, Image.INTERPOLATE_CUBIC)
+	_hmap = ImageTexture.create_from_image(img)
+	_hmap_rect = Vector4(-core * 0.5, z0, core / (w - 1), cz)
+	_hmap_n = Vector2(w, nz + 1)
+
+
+## How many passes `despeck` makes (and so how many rows past a chunk's ends it needs).
+const DESPECK := 2
+
+
+## The colour class a ground vertex shows in the clean look: bare rock, low ground (water, lava,
+## dry washes) or its land band.
+static func ground_class(v: Array) -> String:
+	if float(v[1]) < 0.5:
+		return "rock"
+	if float(v[0]) < 0.0:
+		return "low"
+	return ground_col(float(v[0]), true).to_html()
+
+
+## Clears specks off a grid of [colour height, rock flag]: a vertex whose class (`ground_class`)
+## has fewer than 4 of the 9 in its 3 x 3 square takes the class most of them have, with their
+## mean height and flag. `DESPECK` passes; the outer ring only feeds the inner cells.
+static func despeck(g: Array) -> Array:
+	for pass_i in DESPECK:
+		var cls := []
+		for col: Array in g:
+			var r := []
+			for v: Array in col:
+				r.append(ground_class(v))
+			cls.append(r)
+		var out := []
+		for i in g.size():
+			out.append((g[i] as Array).duplicate())
+		for i in range(1, g.size() - 1):
+			for j in range(1, (g[i] as Array).size() - 1):
+				var n := {}
+				for di in [-1, 0, 1]:
+					for dj in [-1, 0, 1]:
+						var c: String = cls[i + di][j + dj]
+						n[c] = int(n.get(c, 0)) + 1
+				if int(n[cls[i][j]]) >= 4:
+					continue
+				var best := ""
+				for c: String in n:
+					if best == "" or int(n[c]) > int(n[best]):
+						best = c
+				var sh := 0.0
+				var sa := 0.0
+				for di in [-1, 0, 1]:
+					for dj in [-1, 0, 1]:
+						if cls[i + di][j + dj] == best:
+							sh += float(g[i + di][j + dj][0])
+							sa += float(g[i + di][j + dj][1])
+				out[i][j] = [sh / n[best], sa / n[best]]
+		g = out
+	return g
+
+
+## The ground material for the chunk just built: in the clean look its own copy, carrying the
+## chunk's smoothed heights (`chunk_hmap`); otherwise the shared one.
+static func chunk_mat() -> ShaderMaterial:
+	var m := ground_mat()
+	if not lut_on() or _hmap == null:
+		return m
+	m = m.duplicate() as ShaderMaterial
+	m.set_shader_parameter("hmap", _hmap)
+	m.set_shader_parameter("hmap_rect", _hmap_rect)
+	m.set_shader_parameter("hmap_n", _hmap_n)
+	m.set_shader_parameter("hmap_on", 1.0)
+	_hmap = null
+	return m
+
+
+## Whether the ground takes its colours from `ground_lut` (the clean look, every world but the
+## city, whose ground is mostly its own paving).
+static func lut_on() -> bool:
+	return clean and theme != "city"
 
 
 ## The x of each column of ground vertices: `core` wide at `cell` spacing around the centre line,
@@ -1549,7 +1715,9 @@ static func ground_chunk(noise: FastNoiseLite, z0: float, size: Vector2, cell: f
 	var hs := []
 	var vs := []
 	var wet := []
+	var sunk := []   # how far the set piece sank each vertex below the plain it cut into (m)
 	for i in nx + 1:
+		var sr := []
 		var hr := []
 		var vr := []
 		var wr := []
@@ -1565,12 +1733,15 @@ static func ground_chunk(noise: FastNoiseLite, z0: float, size: Vector2, cell: f
 				var r := Relief.at(wx + jx, wz + jz, h)
 				hr.append(r.y)
 				vr.append(Vector3(wx + jx, r.x, wz + jz))
+				sr.append(r.x - height.call(h))
 				wr.append(Vector2(r.z, r.w))
 			else:
 				hr.append(h)
 				vr.append(Vector3(wx + jx, height.call(h), wz + jz))
+				sr.append(0.0)
 				wr.append(Vector2.ZERO)
 		hs.append(hr)
+		sunk.append(sr)
 		vs.append(vr)
 		wet.append(wr)
 	# soft normals: mostly the broad shape of the land (from the height field itself, so chunks
@@ -1615,7 +1786,9 @@ static func ground_chunk(noise: FastNoiseLite, z0: float, size: Vector2, cell: f
 		var mr := []
 		for j in nz + 1:
 			var h: float = hs[i][j]
-			var c := soft(ground_col(h)) if clean else ground_col(h)
+			# the clean look: the shader paints the land's colour (`ground_lut`), the vertex only
+			# carries how much darker it is here (and the rock flag in alpha)
+			var c := Color.WHITE if lut_on() else ground_col(h)
 			var y: float = vs[i][j].y
 			if h >= 0.0:
 				var around := 0.0
@@ -1640,6 +1813,74 @@ static func ground_chunk(noise: FastNoiseLite, z0: float, size: Vector2, cell: f
 			mr.append(sun_shade(grid_h, vs[i][j]) if shaped else 0.0)
 		cs.append(cr)
 		ms.append(mr)
+	# the clean look's colour heights: down in a canyon, a crater or a rift the floor takes one even
+	# colour (`FLOOR_H`), so it reads as one clean floor between its walls instead of blotches of
+	# whatever band the shape's height falls in (Guillaume, 2026-12-04: "what's strange is the
+	# shape of the bottom of the canyon")
+	var hc := hs
+	if lut_on():
+		hc = []
+		var fh: float = FLOOR_H.get(theme, 0.2)
+		# how far a vertex is floor (0 to 1): sunk half a metre to a metre below the plain
+		var floor_k := func(h: float, sk: float) -> float:
+			return 0.0 if h < 0.0 and theme != "dunes" else smoothstep(-0.5, -1.0, sk)
+		# a vertex's [colour height, rock flag] on a floor. Where the floor is sand (`FLOOR_SAND`:
+		# the coast, the dunes) it is one plain sand colour, cut on one smooth line (sunk 0.75 m)
+		# and with only the steep walls bare (Guillaume, 2026-12-05: "restore the sand at the bottom
+		# but without the weird lumps"); elsewhere it is the walls' own bare rock, wall and floor one
+		# surface (2026-12-04: "I'm ok with the canyon floor being light beige but the lines have to go")
+		var floor_v := func(h: float, sk: float, a: float) -> Array:
+			var k: float = floor_k.call(h, sk)
+			if FLOOR_SAND.has(theme):
+				return [FLOOR_SAND[theme], a] if k >= 0.5 else [h, a]
+			return [lerpf(h, fh, k), minf(a, 1.0 - k)]
+		for i in nx + 1:
+			var row := []
+			for j in nz + 1:
+				var h: float = hs[i][j]
+				# (open water and lava keep theirs; the dunes' low ground is all dry floor)
+				var v: Array = floor_v.call(h, float(sunk[i][j]), (cs[i][j] as Color).a)
+				row.append(v[0])
+				var c: Color = cs[i][j]
+				cs[i][j] = Color(c.r, c.g, c.b, v[1])
+			hc.append(row)
+		# no stray specks: a lone pocket of water or a sliver of grass a cell wide takes the colour
+		# around it (Guillaume, 2026-12-05: "a little patch of water on the left, a sliver of grass
+		# on the right"). Two rows past each end come from the land itself, so neighbouring chunks
+		# clean their shared edge alike.
+		var i0 := xs.find(-size.x * 0.5)
+		var i1 := xs.find(size.x * 0.5)
+		if i0 > 0 and i1 > i0 and i1 < nx:
+			var eh := []   # [shape colour height, rock flag] over the core, 1 column and 2 rows more
+			for i in range(i0 - 1, i1 + 2):
+				var col := []
+				for j in range(-DESPECK, nz + DESPECK + 1):
+					if j >= 0 and j <= nz:
+						col.append([float(hc[i][j]), (cs[i][j] as Color).a])
+						continue
+					var wx := xs[i]
+					var wz := z0 - j * cz_
+					var px := wx + (hash2(wx, wz) - 0.5) * cell * 0.3
+					var pz := wz + (hash2(wz * 1.3, wx * 0.7) - 0.5) * cell * 0.3
+					var h0: float = hgt.call(px, pz)
+					var r := Relief.at(px, pz, h0)
+					var hh: float = r.y
+					var a := 1.0
+					if hh >= 0.0 and r.z <= 0.0:
+						var dx: float = ground_h.call(px + e, pz) - ground_h.call(px - e, pz)
+						var dz: float = ground_h.call(px, pz + e) - ground_h.call(px, pz - e)
+						var ny := Vector3(-dx / (2.0 * e), 1.0, -dz / (2.0 * e)).normalized().y
+						a = 1.0 - smoothstep(0.16, 0.42, 1.0 - ny)
+					col.append(floor_v.call(hh, r.x - float(height.call(h0)), a))
+				eh.append(col)
+			eh = despeck(eh)
+			for i in range(i0, i1 + 1):
+				for j in nz + 1:
+					var v: Array = eh[i - i0 + 1][j + DESPECK]
+					hc[i][j] = v[0]
+					var c: Color = cs[i][j]
+					cs[i][j] = Color(c.r, c.g, c.b, v[1])
+		chunk_hmap(hc, cs, xs, size.x, z0, nz, cz_)
 	var gv := PackedVector3Array()
 	var gn := PackedVector3Array()
 	var gc := PackedColorArray()
@@ -1650,6 +1891,7 @@ static func ground_chunk(noise: FastNoiseLite, z0: float, size: Vector2, cell: f
 			var qn := [ns[i][j], ns[i + 1][j], ns[i + 1][j + 1], ns[i][j + 1]]
 			var qc := [cs[i][j], cs[i + 1][j], cs[i + 1][j + 1], cs[i][j + 1]]
 			var qm := [ms[i][j], ms[i + 1][j], ms[i + 1][j + 1], ms[i][j + 1]]
+			var qh := [hc[i][j], hc[i + 1][j], hc[i + 1][j + 1], hc[i][j + 1]]
 			# split along the shorter diagonal of heights so ridges read as ridges
 			var flip: bool = absf(q[0].y - q[2].y) > absf(q[1].y - q[3].y)
 			var order := [[0, 1, 3], [1, 2, 3]] if flip else [[0, 1, 2], [0, 2, 3]]
@@ -1665,9 +1907,10 @@ static func ground_chunk(noise: FastNoiseLite, z0: float, size: Vector2, cell: f
 					t = [t[0], t[2], tmp]
 				for k: int in [t[0], t[2], t[1]]:
 					gv.append(q[k])
-					gn.append(((qn[k] as Vector3) * 0.8 + fn * 0.2).normalized())
+					# (the clean look: all land, no facet, so the relief reads round)
+					gn.append((qn[k] as Vector3) if clean else ((qn[k] as Vector3) * 0.8 + fn * 0.2).normalized())
 					gc.append(qc[k])
-					gm.append(Vector2(qm[k], 0.0))
+					gm.append(Vector2(qm[k], qh[k] + LUT_OFS))
 			# rivers, lakes and lava: a moving surface over the ground (Relief.fx_mesh)
 			var wq := [wet[i][j], wet[i + 1][j], wet[i + 1][j + 1], wet[i][j + 1]]
 			var nwet := 0
@@ -2112,6 +2355,10 @@ static func conifer(b: Builder, p: Vector3, r: float) -> void:
 	count("conifer")
 	place(b, p, r * 6.0)
 	var tall := 1.4 + hash2(p.x, p.z) * 0.9
+	if clean:
+		var cv: Array = CLEAN_TREES.conifer
+		stamp(b, clean_part("conifer", int(r * 97.0) % 4), Vector3(1.45, tall, 1.45), [cv[int(r * 53.0) % cv.size()], CLEAN_TREES.trunk])
+		return
 	var tc := FOREST.darkened(0.05 + r * 0.15)
 	b.prism(Vector3(0, -0.1, 0), ngon(0.8, 7), 0, tall * 0.6, tc, Vector2(0.45, 0.45))
 	b.prism(Vector3(0, -0.1 + tall * 0.45, 0), ngon(0.6, 7, 0.4), 0, tall * 0.6, tc.lightened(0.06), Vector2(0.05, 0.05))
@@ -2121,8 +2368,11 @@ static func conifer(b: Builder, p: Vector3, r: float) -> void:
 static func broadleaf(b: Builder, p: Vector3, r: float) -> void:
 	place(b, p, r * TAU)
 	count("broadleaf")
-	var c := LEAF.darkened(r * 0.2).lerp(Color8(0x8c, 0xb4, 0x4a), maxf(0.0, r - 0.7) * 2.0)
 	var big := 0.85 + r * 0.35
+	if clean:
+		stamp(b, clean_part("round", int(r * 97.0) % 4), Vector3.ONE * big, [clean_leaf(r), CLEAN_TREES.trunk])
+		return
+	var c := LEAF.darkened(r * 0.2).lerp(Color8(0x8c, 0xb4, 0x4a), maxf(0.0, r - 0.7) * 2.0)
 	b.prism(Vector3.ZERO, ngon(0.09, 5), -0.1, 0.55 * big, WOOD)
 	b.prism(Vector3(0, 0.45 * big, 0), ngon(0.6 * big, 7), 0, 0.42 * big, c, Vector2(1.08, 1.08))
 	b.prism(Vector3(0, 0.87 * big, 0), ngon(0.65 * big, 7, 0.2), 0, 0.42 * big, c.lightened(0.07), Vector2(0.35, 0.35))
@@ -2131,8 +2381,179 @@ static func broadleaf(b: Builder, p: Vector3, r: float) -> void:
 static func bush(b: Builder, p: Vector3, r: float) -> void:
 	count("bush")
 	place(b, p, r * TAU)
+	if clean:
+		stamp(b, clean_part("bush", int(r * 97.0) % 3), Vector3.ONE, [CLEAN_TREES.bush, CLEAN_TREES.trunk])
+		return
 	b.prism(Vector3.ZERO, ngon(0.34, 6), -0.1, 0.32, LEAF.darkened(0.15 + r * 0.1), Vector2(0.55, 0.55))
 	b.prism(Vector3(0.3, 0, 0.1), ngon(0.22, 6), -0.1, 0.22, LEAF.darkened(0.08), Vector2(0.5, 0.5))
+
+
+# ---------------------------------------------------------------- the clean look's trees
+## Trees as Tether Rally's (Guillaume, 2026-12-04: "take a similar tree model to what's in tether"):
+## broadleaf crowns cut like gems (a convex volume of flat, fairly even, many-sided facets, a smaller
+## one set off to a side), pines of stacked folded-paper skirts with a wavy hem, one tone per tier,
+## bushes as low gems. Each tree kind in a few close tones plus a rare warm one. Built once per
+## variant round its own origin (`clean_part`), then stamped into the chunk (`stamp`).
+const CLEAN_TREES := {
+	"round": [[Color("#4f8a3f"), 46], [Color("#629a45"), 34], [Color("#86ad4c"), 12], [Color("#d9b458"), 8]],
+	"conifer": [Color("#2f6b55"), Color("#3c7a5c")],
+	"trunk": Color("#7a5a44"), "bush": Color("#5c9443"),
+}
+static var _parts := {}
+
+
+## The crown colour for a broadleaf from its random `r`, dealt by the shares in `CLEAN_TREES`.
+static func clean_leaf(r: float) -> Color:
+	var x := fposmod(r * 131.7, 1.0) * 100.0
+	for v: Array in CLEAN_TREES.round:
+		x -= float(v[1])
+		if x < 0.0:
+			return v[0]
+	return CLEAN_TREES.round[0][0]
+
+
+## One variant of a clean tree kind ("round", "conifer", "bush"): triangles [a, b, c, out, part,
+## tone], part 0 the leaves and 1 the trunk, tone the face's lightening (darkening below 0).
+static func clean_part(kind: String, v: int) -> Array:
+	var key := "%s%d" % [kind, v]
+	if not _parts.has(key):
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 7 + v * 31 + kind.length() * 1000
+		var out := []
+		match kind:
+			"round":   # 1.3 m tall, a 0.62 m crown
+				_trunk(out, 0.1, 0.07, 0.75)
+				_gem(out, Vector3(0, 0.8, 0), 0.6, 0.82, rng, 18)
+				var a := rng.randf() * TAU
+				var d := 0.6 * rng.randf_range(0.45, 0.6)
+				_gem(out, Vector3(cos(a) * d, rng.randf_range(0.95, 1.1), sin(a) * d), 0.6 * rng.randf_range(0.55, 0.66), 0.88, rng, 12)
+			"conifer":   # 1 tall, 1 wide: stamped to each tree's height and width
+				_paper_pine(out, 3, rng)
+			"bush":
+				_gem(out, Vector3(0, 0.1, 0), 0.34, 0.78, rng, 12, 0.1, -0.12)
+				_gem(out, Vector3(0.27, 0.06, 0.1), 0.22, 0.78, rng, 10, 0.1, -0.08)
+		_parts[key] = out
+	return _parts[key]
+
+
+## Adds a built variant to the chunk at the builder's placement, scaled by `sc`, in `cols`
+## (leaves, trunk).
+static func stamp(b: Builder, tris: Array, sc: Vector3, cols: Array) -> void:
+	for t: Array in tris:
+		var c: Color = cols[t[4]]
+		var tone: float = t[5]
+		b.tri((t[0] as Vector3) * sc, (t[1] as Vector3) * sc, (t[2] as Vector3) * sc, c.lightened(tone) if tone > 0.0 else c.darkened(-tone), t[3])
+
+
+static func _trunk(out: Array, r0: float, r1: float, h: float) -> void:
+	for k in 6:
+		var a0 := TAU * k / 6.0
+		var a1 := TAU * (k + 1) / 6.0
+		var d0 := Vector3(cos(a0), 0, sin(a0))
+		var d1 := Vector3(cos(a1), 0, sin(a1))
+		var o := (d0 + d1) * 0.5
+		out.append([d0 * r0 + Vector3(0, -0.1, 0), d1 * r0 + Vector3(0, -0.1, 0), d1 * r1 + Vector3(0, h, 0), o, 1, 0.0])
+		out.append([d0 * r0 + Vector3(0, -0.1, 0), d1 * r1 + Vector3(0, h, 0), d0 * r1 + Vector3(0, h, 0), o, 1, 0.0])
+
+
+## A leafy mass cut like a gem (Tether Rally's `_cc_gem`): what is left of a ball after n flat
+## cuts spread evenly round it, each a little off its place and depth; ky flattens it, floor_y
+## (if set) cuts it off flat underneath.
+static func _gem(out: Array, c: Vector3, r: float, ky: float, rng: RandomNumberGenerator, n := 16, rough := 0.1, floor_y := -INF) -> void:
+	var nrm: Array = []
+	var dist: Array = []
+	var spin := rng.randf() * TAU
+	for k in n:
+		var y := 1.0 - 2.0 * (k + 0.5) / n
+		var rad := sqrt(1.0 - y * y)
+		var a := spin + k * 2.39996
+		var d := Vector3(cos(a) * rad, y, sin(a) * rad) + Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * rough
+		nrm.append(d.normalized())
+		dist.append(r * (1.0 + rng.randf_range(-rough, rough) * 0.6))
+	if floor_y > -INF:
+		nrm.append(Vector3.DOWN)
+		dist.append(-floor_y / ky)
+	for i in nrm.size():
+		var ni: Vector3 = nrm[i]
+		var u := ni.cross(Vector3.UP if absf(ni.y) < 0.9 else Vector3.RIGHT).normalized()
+		var v := ni.cross(u)
+		var o: Vector3 = ni * float(dist[i])
+		var poly: Array = [o + (u + v) * r * 4.0, o + (v - u) * r * 4.0, o - (u + v) * r * 4.0, o + (u - v) * r * 4.0]
+		for j in nrm.size():
+			if j == i or poly.size() < 3:
+				continue
+			var nj: Vector3 = nrm[j]
+			var dj: float = dist[j]
+			var cut: Array = []
+			for q in poly.size():
+				var pa: Vector3 = poly[q]
+				var pb: Vector3 = poly[(q + 1) % poly.size()]
+				var da := pa.dot(nj) - dj
+				var db := pb.dot(nj) - dj
+				if da <= 0.0:
+					cut.append(pa)
+				if (da < 0.0 and db > 0.0) or (da > 0.0 and db < 0.0):
+					cut.append(pa.lerp(pb, da / (da - db)))
+			poly = cut
+		if poly.size() < 3:
+			continue
+		var fn := Vector3(ni.x, ni.y / ky, ni.z).normalized()
+		var tone := fn.y * 0.1 + rng.randf_range(-0.025, 0.025)
+		for q in range(1, poly.size() - 1):
+			var pts := [poly[0], poly[q], poly[q + 1]]
+			for m in 3:
+				pts[m] = c + Vector3(pts[m].x, pts[m].y * ky, pts[m].z)
+			out.append([pts[0], pts[1], pts[2], fn, 0, tone])
+
+
+## A pine of stacked folded-paper skirts (Tether Rally's `cc_conifer`), 1 tall and about 1 wide:
+## each tier ten flat panels meeting at crisp folds, its hem a gentle wave, one tone per tier, the
+## underside closed in the tier's tone.
+static func _paper_pine(out: Array, tiers: int, rng: RandomNumberGenerator) -> void:
+	_trunk(out, 0.08, 0.06, 0.25)
+	var sides := 10
+	var n_t := tiers + 1
+	var h := 1.0
+	var r := 0.42
+	var y0 := h * 0.1
+	var turn0 := rng.randf() * TAU
+	var wsum := 0.0
+	for t in n_t:
+		wsum += lerpf(1.25, 0.8, float(t) / (n_t - 1))
+	var y := y0
+	for t in n_t:
+		var f := float(t) / (n_t - 1)
+		var step := (h - y0) * 0.86 * lerpf(1.25, 0.8, f) / wsum
+		var tall := step * 1.7
+		var rr := r * 1.3 * lerpf(1.0, 0.3, f)
+		var last := t == n_t - 1
+		var apex := Vector3(0, h if last else y + tall, 0)
+		var rot := turn0 + (TAU / sides) * 0.5 * t + rng.randf_range(-0.1, 0.1)
+		var hem: Array = []
+		var top: Array = []
+		for k in sides:
+			var a := rot + TAU * k / sides
+			var dir := Vector3(cos(a), 0, sin(a))
+			var wave := -tall * 0.12 if k % 2 == 0 else tall * rng.randf_range(0.1, 0.14)
+			hem.append(dir * rr * rng.randf_range(0.97, 1.03) * (1.0 if k % 2 == 0 else 0.93) + Vector3(0, y + wave, 0))
+			top.append(apex if last else dir * rr * 0.16 + Vector3(0, y + tall, 0))
+		var inner := Vector3(0, y - tall * 0.2, 0)
+		var tone := 0.04 * t
+		for k in sides:
+			var c0: Vector3 = hem[k]
+			var c1: Vector3 = hem[(k + 1) % sides]
+			var t0: Vector3 = top[k]
+			var t1: Vector3 = top[(k + 1) % sides]
+			var away := (c0 + c1) * 0.5
+			away.y = 0.0
+			var fn := (c1 - c0).cross(t0 - c0).normalized()
+			if fn.dot(away) < 0.0:
+				fn = -fn
+			out.append([c0, c1, t1, fn, 0, tone])
+			if not last:
+				out.append([c0, t1, t0, fn, 0, tone])
+			out.append([c1, c0, inner, Vector3.DOWN, 0, tone - 0.08])
+		y += step
 
 
 ## One to three boulders round `p`, sized about `s`; `wet` ones are darker and ringed with surf.

@@ -24,6 +24,7 @@ uniform vec3 c_cliff : source_color;
 uniform vec3 c_bed : source_color;
 uniform vec3 c_ore : source_color;
 uniform float bright = 0.8;
+uniform float clean = 0.0;   // clean look (GFX.clean): flat fills, crisp curved borders, flat cliff bands, pale fog-of-war veil
 varying vec3 wp;
 varying vec3 wn;
 void vertex() {
@@ -37,20 +38,22 @@ void fragment() {
 	float n1 = texture(noise, wp.xz * 0.031).r;
 	float n2 = texture(noise, wp.xz * 0.19 + vec2(0.37, 0.11)).r;
 	float n3 = texture(noise, wp.xz * 0.83 + vec2(0.7, 0.2)).r;
+	n1 = mix(n1, 0.5, clean * 0.8); n3 = mix(n3, 0.5, clean);
 	vec4 sp = texture(splat, uv);
-	float wob = (n2 - 0.5) * 0.42;
+	float wob = (n2 - 0.5) * mix(0.42, 0.16, clean);
+	float e0 = mix(0.46, 0.488, clean); float e1 = mix(0.53, 0.502, clean);
 	// grass: big soft patches, a faint fine grain
 	vec3 col = (c_grass + c_gvar * (n1 - 0.5) * 2.2) * (0.97 + 0.06 * n3);
 	float rim = 0.0;
-	float wd = smoothstep(0.46, 0.53, sp.r + wob); rim = max(rim, band(sp.r + wob));
+	float wd = smoothstep(e0, e1, sp.r + wob); rim = max(rim, band(sp.r + wob));
 	col = mix(col, c_dirt * (0.93 + 0.12 * n3), wd);
-	float ws = smoothstep(0.46, 0.53, sp.g + wob); rim = max(rim, band(sp.g + wob) * 0.6);
+	float ws = smoothstep(e0, e1, sp.g + wob); rim = max(rim, band(sp.g + wob) * 0.6);
 	col = mix(col, c_sand * (0.95 + 0.08 * n3), ws);
 	float wo = smoothstep(0.44, 0.54, sp.a + wob * 0.7);
 	col = mix(col, c_ore * (0.92 + 0.14 * n3), wo);
-	float wr = smoothstep(0.46, 0.53, sp.b + wob * 0.8); rim = max(rim, band(sp.b + wob * 0.8));
+	float wr = smoothstep(e0, e1, sp.b + wob * 0.8); rim = max(rim, band(sp.b + wob * 0.8));
 	col = mix(col, c_rock * (0.88 + 0.22 * n2) * (0.9 + 0.12 * clamp(wp.y, 0.0, 2.0)), wr);
-	col *= 1.0 - 0.16 * rim * (1.0 - wr);
+	col *= 1.0 - 0.16 * rim * (1.0 - wr) * (1.0 - clean);
 	// steep ground is cliff, with soft horizontal strata
 	// (from about 35 degrees, with rocky patches breaking through the soil on gentler slopes)
 	// a crisp edge where the face starts, not a long soft fade into the grass below
@@ -64,6 +67,8 @@ void fragment() {
 	// a thin dark seam between some layers, so the face reads as rock, not a blur
 	float seam = smoothstep(0.9, 0.98, abs(sin(wp.y * 3.5 + s2 * 2.5)));
 	vec3 rockf = c_cliff * strata * (0.86 + 0.24 * s3) * (1.0 - 0.2 * seam);
+	// clean: the face is a few flat bands of one tone, folded like the paper pines
+	rockf = mix(rockf, c_cliff * (0.9 + 0.1 * step(0.0, sin(wp.y * 3.2))) * mix(0.9, 1.05, bw.x), clean);
 	col = mix(col, rockf, cl);
 	// high ground reads at a glance: each level a touch lighter, a pale rim along the top of its cliffs
 	col *= 1.0 + 0.035 * clamp(wp.y, 0.0, 6.0) * (1.0 - cl);
@@ -74,13 +79,15 @@ void fragment() {
 	col = mix(col, mix(col, c_sand * 0.9, 0.5) * 0.78, wet);
 	col = mix(col, c_bed, smoothstep(-0.12, -0.6, wp.y));
 	// contact shadow under and around buildings
-	col *= 1.0 - 0.42 * texture(occ_tex, uv).r;
+	col *= 1.0 - mix(0.42, 0.22, clean) * texture(occ_tex, uv).r;
 	// same hemisphere and drifting cloud shade as the models (Models.LOOK)
-	float hemi = mix(0.8, 1.04, clamp(wn.y * 0.5 + 0.5, 0.0, 1.0));
+	float hemi = mix(mix(0.8, 0.9, clean), 1.04, clamp(wn.y * 0.5 + 0.5, 0.0, 1.0));
 	vec2 q = wp.xz * 0.075 + vec2(TIME * 0.022, TIME * 0.013);
 	float c = sin(q.x * 1.7 + sin(q.y * 1.3) * 1.6) * sin(q.y * 1.9 + sin(q.x * 0.8) * 1.4);
-	float cloud = 1.0 - 0.12 * smoothstep(-0.1, 0.8, c);
-	ALBEDO = col * bright * f * hemi * cloud;
+	float cloud = 1.0 - 0.12 * (1.0 - clean) * smoothstep(-0.1, 0.8, c);
+	vec3 base = col * bright * hemi * cloud;
+	vec3 veil = mix(vec3(dot(base, vec3(0.3, 0.59, 0.11))), base, 0.3) * 0.7 + vec3(0.2, 0.21, 0.22);
+	ALBEDO = mix(base * f, mix(veil, base, smoothstep(0.05, 1.0, f)), clean);
 	ROUGHNESS = mix(0.95, 0.4, wet * (1.0 - smoothstep(-0.2, -0.3, wp.y)));
 	SPECULAR = 0.12 + 0.25 * wet;
 }
@@ -142,7 +149,8 @@ static func build(S, fog_tex: Texture2D, MW: int, MH: int, HW: int, HH: int) -> 
 	m.set_shader_parameter("c_dirt", _c(TH.dirt) * Color(0.86, 0.82, 0.8)); m.set_shader_parameter("c_sand", _c(TH.sand))
 	m.set_shader_parameter("c_rock", _c(TH.rock)); m.set_shader_parameter("c_cliff", _c(TH.cliff))
 	m.set_shader_parameter("c_bed", _c(TH.bed)); m.set_shader_parameter("c_ore", _c(TH.dirt).lerp(Color(0.5, 0.4, 0.24), 0.6))
-	m.set_shader_parameter("bright", float(GFX.MOOD.get(S.theme, GFX.MOOD.temperate).ground))
+	m.set_shader_parameter("bright", float(GFX.MOOD.get(S.theme, GFX.MOOD.temperate).ground) * (1.08 if GFX.clean else 1.0))
+	m.set_shader_parameter("clean", 1.0 if GFX.clean else 0.0)
 	am.surface_set_material(0, m)
 	var mi := MeshInstance3D.new(); mi.mesh = am; mi.name = "ground"
 	return mi

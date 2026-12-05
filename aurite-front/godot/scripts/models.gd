@@ -92,7 +92,31 @@ static var fog_texture: Texture2D
 
 ## Shader source with the shared look functions filled in.
 static func shader_code(src: String) -> String:
+	if GFX.clean:
+		return src.replace("%LOOK%", CLEAN_LOOK).replace("%SPEC%", "specular_schlick_ggx").replace("texture(fog_tex, wp.xz / af_map).r", "look_fog(texture(fog_tex, wp.xz / af_map).r)")
 	return src.replace("%LOOK%", LOOK).replace("%SPEC%", "specular_schlick_ggx")
+
+## Clean look (GFX.clean, after Tether Rally): no cloud drift or rim, a flatter hemisphere, fog of war only veils
+## (never blackens) what is under it, and soft matte paint: a lighter crease shadow and part gradient, little shine.
+const CLEAN_LOOK := """
+varying vec3 wn;
+void vertex() {
+	wn = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
+}
+float look_fog(float f) { return mix(0.62, 1.0, f); }
+float look_shade(vec3 wp, vec3 n, float amt, float t) {
+	return mix(0.88, 1.02, clamp(n.y * 0.5 + 0.5, 0.0, 1.0));
+}
+vec3 look_rim(vec3 n_view, vec3 v_view, vec3 base) { return vec3(0.0); }
+vec3 look_paint(vec3 c, vec2 uv) {
+	float l = dot(c, vec3(0.3, 0.59, 0.11));
+	c = mix(vec3(l), c, 0.93) * 0.92 + 0.05;
+	return c * (1.0 - uv.x * 0.6) * (1.0 - uv.y * 0.6);
+}
+void look_spec(float lit, inout float rough, inout float spec) {
+	rough = 0.8; spec = 0.16 * lit;
+}
+"""
 
 static func cut_material() -> ShaderMaterial:
 	if cut_shader == null:
@@ -106,7 +130,8 @@ static func cut_material() -> ShaderMaterial:
 ## the model cache, since cached meshes were built for the old level.
 static func init_materials(fog_tex: Texture2D) -> void:
 	var sh := Shader.new(); sh.code = shader_code(LIT_SHADER)
-	fog_texture = fog_tex; cut_shader = null; cache.clear()
+	fog_texture = fog_tex; cut_shader = null; cache.clear(); _pal.clear()
+	for f in CLEAN_HULL: HULL[f] = lit(CLEAN_HULL[f] if GFX.clean else {"ashen": "4b4442", "vanguard": "8894a0", "choir": "5d594d"}[f])
 	material = ShaderMaterial.new(); material.shader = sh
 	material.set_shader_parameter("fog_tex", fog_tex)
 	ghost_ok = _ghost_mat(Color(0.5, 0.84, 0.56, 0.45))
@@ -146,13 +171,24 @@ const PREMIUM_PAL := {
 	"ashM": "655d5a", "ashM2": "524b48", "ashC": "6c6763", "iron": "7d746b",
 	"stone2": "5a584e", "earthC": "6c6556", "robe": "434a40", "glass": "2f4352",
 }
+## Clean look (GFX.clean): softer, lighter paints on top of PREMIUM_PAL, so bases and vehicles read as soft painted
+## material, never near-black. Team colours and lights are left alone.
+const CLEAN_PAL := {
+	"dark": "5d636a", "tire": "3d4144", "rotor": "3d4144", "stripe": "4b5056", "metal": "a6adb2", "metal2": "8f979d",
+	"conc": "9ca2a5", "ashM": "80776f", "ashM2": "6c635d", "ashC": "898279", "iron": "988e83", "stone2": "75725f",
+	"earthC": "8a8170", "robe": "5e665a", "glass": "4d6878", "olive": "7a8762", "olive2": "687553", "wall": "989e93",
+	"wall2": "83897e", "stone": "8a8774", "earth": "8d785b", "rust": "a46e4b", "brick": "a0614b", "timber": "977852",
+}
+const CLEAN_HULL := {"ashen": "6c625d", "vanguard": "9ba7b3", "choir": "7d7767"}
 static var _pal := {}
 
 ## A MAT colour as the premium look draws it (the darkest paints are lifted).
 static func pal(c: Color) -> Color:
 	if _pal.is_empty():
-		for k in PREMIUM_PAL:
-			var src: Color = MAT[k]; var dst := lit(PREMIUM_PAL[k]); dst.a = src.a
+		var P: Dictionary = PREMIUM_PAL.duplicate()
+		if GFX.clean: P.merge(CLEAN_PAL, true)
+		for k in P:
+			var src: Color = MAT[k]; var dst := lit(P[k]); dst.a = src.a
 			_pal[src] = dst
 	return _pal.get(c, c)
 

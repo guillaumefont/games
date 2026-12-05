@@ -500,6 +500,39 @@ restart" button (`Game.refresh_game()`). Tests load `scenes/main.tscn` directly.
   colours), baked model occlusion halved (`CLEAN_AO`), no darkened hollows. Glows, shots and halos keep
   their full colour, so they stand out more. Shadows stay soft-edged (Vantage's own call, see below).
   Snow lit by sun + ambient must stay under white: check the ice world after touching the light.
+  Clean lines on the land (Guillaume, 2026-12-04: "the landscape clean lines"): the ground shader paints the
+  land's colour bands per pixel from `Models.ground_lut` (a 1024 px strip of `ground_col(h, crisp)` over
+  `LUT_H`, hard steps on land, gradients kept for water depth), by the shape height in UV2.y (plus `LUT_OFS`,
+  so the scenery sharing the chunk's mesh, UV2 0, keeps its colours). Ground vertex colours are then only
+  shading (white, darkened at depth) and the rock flag; the rock rim is a crisp anti-aliased line. Not in
+  the city (`lut_on`). A new land colour goes in `ground_col`, with `ss` for a band edge.
+  The edges are smooth curves, not straight runs across each cell (Guillaume, 2026-12-04: "too angular"):
+  `chunk_hmap` upsamples the chunk's core grid of shape heights and rock flags `HMAP_UP` times with a cubic
+  filter into a small float texture, and each chunk gets its own copy of the ground material carrying it
+  (`Models.chunk_mat`, used by `Game.update_chunks`); the wide flank cells fall back to the vertex values.
+  Simpler, rounder land (Guillaume, 2026-12-04: "keep on simplifying the landscape shapes. Even rounder"):
+  the land noise has two octaves, not three (`Game.apply_theme`; the city keeps three; one octave left the
+  coast short of dry ground for towers, `foes_test`), ground normals are the land's smooth shape with no
+  facet, and the rock shows no strata rings.
+  Canyon floors (Guillaume, 2026-12-04: "I'm ok with the canyon floor being light beige but the lines have to
+  go"): where a set piece sank the ground below its plain (`sunk` in `ground_chunk`), the floor takes the walls'
+  bare rock (rock flag) so wall and floor are one surface with no band lines, in the dunes too (rust, Guillaume,
+  2026-12-05: "same in sand"); there the band over 0.77 is the rock's own colour too, so heights and walls
+  match. Open water and lava keep theirs. Then (Guillaume, 2026-12-05: "restore the sand at the bottom but
+  without the weird lumps") the coast's and the dunes' floors are plain sand again (`FLOOR_SAND`): every vertex
+  sunk past 0.75 m takes one sand colour height, so the floor is one shape cut on one smooth line, and only
+  its steep walls show bare rock. Ice and cinders keep the rock floor.
+  No stray specks (Guillaume, 2026-12-05: "a little patch of water on the left, a sliver of grass on the
+  right"): before the chunk's height map is made, `despeck` gives any vertex whose colour class
+  (`ground_class`: rock, low ground or its band) has fewer than 4 of its 3 x 3 square the class most of them
+  have (2 passes, `DESPECK`). The 2 rows past each chunk end are worked out from the land itself, so
+  neighbouring chunks agree on their shared edge. ~10% of a chunk's build.
+  Trees like Tether Rally's (Guillaume, 2026-12-04: "take a similar tree model to what's in tether"): in the
+  clean look, broadleaf crowns and bushes are gem-cut convex blobs (`_gem`, a sphere clipped by random
+  planes, each facet one of a few close greens, a rare warm one, `clean_leaf`), pines are folded-paper
+  tiers (`_paper_pine`), all on a short trunk. A few variants per kind are built once (`clean_part`) and
+  stamped into the chunk's `Builder` (`stamp`), scaled and coloured from `CLEAN_TREES`. Palms and cacti are
+  unchanged. Costs ~11% more chunk build and ~40% more triangles on wooded chunks.
 - The look (premium pass, now `CLASSIC_LOOK=1` only for the light and colour parts): gradient sky shader, filmic tonemap, a cool fill light, rim light on the
   model material, chamfered top edges on straight `prism`s (automatic). The terrain is low poly but
   soft (Guillaume found hard facets too triangular): normals are 80% the land's broad shape (from the

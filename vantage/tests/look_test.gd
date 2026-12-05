@@ -54,6 +54,110 @@ func clean_look(g: Game) -> void:
 	check(sc.v > c.v and sc.s < c.s and sc.s > c.s * 0.8 and absf(sc.h - c.h) < 0.01, "colours are softened: paler, a little less saturated, same hue")
 	# nothing that darkens: baked model occlusion and hollows are gentler
 	check(Models.CLEAN_AO < 1.0, "baked model occlusion is gentler")
+	# clean lines on the land (Guillaume, 2026-12-04: "the landscape clean lines"): the ground's
+	# colour bands are painted per pixel from a strip with hard steps, not blended between vertices
+	for theme in ["coast", "dunes", "ice", "volcano"]:
+		g.apply_theme(theme)
+		check(Models.lut_on() and float(Models.ground_mat().get_shader_parameter("lut_on")) == 1.0, "%s: the ground paints its own colour bands" % theme)
+		var img := Models.ground_lut().get_image()
+		var blend := 0
+		for x in range(1, img.get_width() - 1):
+			var h := lerpf(Models.LUT_H.x, Models.LUT_H.y, (x + 0.5) / img.get_width())
+			if h < 0.0:
+				continue   # water keeps its depth gradient
+			var a := img.get_pixel(x - 1, 0)
+			var m := img.get_pixel(x, 0)
+			var b := img.get_pixel(x + 1, 0)
+			# a pixel between two different neighbours, unlike both, is a blend
+			if not a.is_equal_approx(b) and not m.is_equal_approx(a) and not m.is_equal_approx(b):
+				blend += 1
+		check(blend == 0, "%s: land bands meet on a clean line (%d blended steps)" % [theme, blend])
+		var land := Models.ground_chunk(g.noise, -40.0, Vector2(60, 30), 2.0, 0.0)
+		var arr := land.surface_get_arrays(land.get_surface_count() - 1)
+		var cs: PackedColorArray = arr[Mesh.ARRAY_COLOR]
+		var uv2: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV2]
+		var ok := true
+		for i in cs.size():
+			ok = ok and absf(cs[i].r - cs[i].b) < 0.01 and uv2[i].y > 5.0
+		check(ok, "%s: the ground's vertices carry only shading and the shape height" % theme)
+		# smooth curves (Guillaume, 2026-12-04: "lines are clean but too angular"): the chunk's
+		# material reads its heights from a finer, cubic-smoothed map instead of across each cell
+		var cm := Models.chunk_mat()
+		var hm: Texture2D = cm.get_shader_parameter("hmap")
+		var n: Vector2 = cm.get_shader_parameter("hmap_n")
+		check(cm != Models.ground_mat() and float(cm.get_shader_parameter("hmap_on")) == 1.0 and hm != null
+			and hm.get_width() == int(n.x) * Models.HMAP_UP and hm.get_height() == int(n.y) * Models.HMAP_UP,
+			"%s: the chunk's edges follow smooth curves (heights upsampled %dx)" % [theme, Models.HMAP_UP])
+	# canyon floors are one plain sand colour on one smooth line, with only the steep walls bare
+	# (Guillaume, 2026-12-05: "restore the sand at the bottom but without the weird lumps"; before
+	# that, 2026-12-04: "the lines have to go")
+	for theme: String in ["coast", "dunes"]:
+		g.apply_theme(theme)
+		var sand := Models.ground_class([Models.FLOOR_SAND[theme], 1.0])
+		var deep := 0
+		var plain := 0
+		for k in 30:
+			var cm2 := Models.ground_chunk(g.noise, -k * 40.0, Vector2(64, 40), 2.0, 0.0)
+			var a2 := cm2.surface_get_arrays(cm2.get_surface_count() - 1)
+			var vv: PackedVector3Array = a2[Mesh.ARRAY_VERTEX]
+			var cc: PackedColorArray = a2[Mesh.ARRAY_COLOR]
+			var uu: PackedVector2Array = a2[Mesh.ARRAY_TEX_UV2]
+			var nn: PackedVector3Array = a2[Mesh.ARRAY_NORMAL]
+			for i in vv.size():
+				if vv[i].y - Models.floor_y() < -2.0 and nn[i].y > 0.97 and (theme == "dunes" or uu[i].y - Models.LUT_OFS >= 0.0):
+					deep += 1
+					var cl := Models.ground_class([uu[i].y - Models.LUT_OFS, cc[i].a])
+					if cl == sand:
+						plain += 1
+		check(deep > 100 and plain >= deep * 0.9, "%s: flat canyon floors are plain sand, no bands or lumps on them (%d of %d)" % [theme, plain, deep])
+	# no stray specks (2026-12-05: "a little patch of water on the left, a sliver of grass on the right")
+	g.apply_theme("coast")
+	var grid := []
+	for i in 7:
+		var col := []
+		for j in 7:
+			col.append([0.2, 1.0])   # grass
+		grid.append(col)
+	grid[3][3] = [-0.3, 1.0]   # a lone pocket of water
+	for j in 7:
+		grid[5][j] = [0.6, 1.0]   # a sliver of another band, one vertex wide
+	grid[1][1] = [0.2, 0.0]   # a speck of bare rock
+	var cleaned := Models.despeck(grid)
+	check(Models.ground_class(cleaned[3][3]) == Models.ground_class([0.2, 1.0]), "a lone pocket of water takes the grass around it")
+	check(Models.ground_class(cleaned[5][3]) == Models.ground_class([0.2, 1.0]), "a sliver one vertex wide takes the band around it")
+	check(Models.ground_class(cleaned[1][1]) != "rock", "a speck of bare rock goes")
+	var edge := []
+	for i in 7:
+		var col := []
+		for j in 7:
+			col.append([0.2, 1.0] if i < 3 else [-0.3, 1.0])
+		edge.append(col)
+	var kept := Models.despeck(edge)
+	check(Models.ground_class(kept[2][3]) != Models.ground_class(kept[3][3]), "a straight shore stays where it is")
+	# trees as Tether Rally's (Guillaume, 2026-12-04: "take a similar tree model to what's in tether")
+	for v in 4:
+		var crown := Models.clean_part("round", v)
+		var pine := Models.clean_part("conifer", v)
+		var ups := {}
+		for t: Array in crown:
+			if int(t[4]) == 0:
+				ups[Vector3i((t[3] as Vector3) * 20.0)] = true
+		check(ups.size() >= 20 and crown.size() <= 300, "broadleaf %d: a gem-cut crown of flat facets (%d faces, %d triangles)" % [v, ups.size(), crown.size()])
+		var tiers := {}
+		for t: Array in pine:
+			if int(t[4]) == 0:
+				tiers[snappedf(float(t[5]), 0.01)] = true
+		check(tiers.size() >= 4 and pine.size() <= 300, "pine %d: stacked paper tiers, one tone each (%d tones, %d triangles)" % [v, tiers.size(), pine.size()])
+	var warm := 0
+	for i in 200:
+		if Models.clean_leaf(i / 200.0 + 0.0013) == Color("#d9b458"):
+			warm += 1
+	check(warm > 0 and warm < 40, "broadleaves in a few close greens and a rare warm one (%d of 200)" % warm)
+	# simpler, rounder land (Guillaume, 2026-12-04: "keep on simplifying the landscape shapes")
+	check(g.noise.fractal_octaves == 2, "the land keeps only its broad shapes (two noise octaves)")
+	g.apply_theme("city")
+	check(not Models.lut_on(), "the city keeps its own paving colours")
+	check(g.noise.fractal_octaves == 3, "the city keeps its own ground under its streets")
 	g.apply_theme("coast")
 
 
