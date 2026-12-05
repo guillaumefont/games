@@ -22,22 +22,18 @@ const TUNING := {
 	"draft": 0.09,       # top speed gained right behind another car
 	"dirt": 0.25,        # grip lost on fully dirty road
 	"offline": 0.08,     # grip lost off the rubbered racing line (dust)
-	"scrub": 0.0,        # too fast for the turn: the tyres scrub this much speed (m/s per second at full understeer)
-	"edge": 0.0,         # near the edge, heading off the road: the nose is eased back along it (rad/s)
-	"edge_w": 2.0,       # how far in from the edge that help starts (m)
 	"bite": 0.0,         # turning harder than the tyres hold: they scrub this much speed (m/s per second), so the car tightens its line instead of running wide
 }
 
 ## Handling presets, picked in Settings, applied over TUNING (which is "pro").
 ## Easy is the default (Guillaume, 2026-12-05: "still hard to drive", "cornering is hard", and the
 ## bar: a lap without leaving the tarmac). 15% slower and 18% more grip; turning harder than the
-## tyres hold scrubs speed so the car tightens its line instead of running wide ("bite"); within
-## 3 m of the edge, heading off it, the nose is eased firmly back along the road and speed shed.
-## Checked by tests/thumb_test.gd: a late, clumsy thumb at race pace stays on the tarmac on every
-## track; on pro the same thumb is off it for minutes.
+## tyres hold scrubs speed so the car tightens its line instead of running wide ("bite"). There is
+## no help near the edge: Guillaume had it removed. tests/thumb_test.gd measures how often a late,
+## clumsy thumb at race pace stays on the tarmac.
 const HANDLING := {
-	"easy": {"top": 34.0, "grip_g": 2.6, "assist": 0.85, "dirt": 0.1, "offline": 0.03, "bite": 12.0, "edge": 8.0, "edge_w": 3.0, "scrub": 16.0},
-	"normal": {"top": 37.0, "grip_g": 2.4, "assist": 0.75, "dirt": 0.18, "offline": 0.05, "bite": 6.0, "edge": 4.0, "edge_w": 2.5, "scrub": 10.0},
+	"easy": {"top": 34.0, "grip_g": 2.6, "assist": 0.85, "dirt": 0.1, "offline": 0.03, "bite": 12.0},
+	"normal": {"top": 37.0, "grip_g": 2.4, "assist": 0.75, "dirt": 0.18, "offline": 0.05, "bite": 6.0},
 	"pro": {},
 }
 const HANDLING_NAMES := ["easy", "normal", "pro"]
@@ -505,18 +501,11 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 		c.understeer = clampf((absf(dva) - max_dva) / max_dva, 0.0, 1.0)
 		dva = signf(dva) * max_dva
 	c.va = wrap_angle(c.va + dva)
-	# forgiving handling: running wide sheds speed instead of leaving the road, and near the
-	# edge the car is eased back along it (Guillaume, 2026-12-05: "cornering is hard")
+	# forgiving handling: turning harder than the tyres hold sheds speed (Guillaume, 2026-12-05:
+	# "cornering is hard"). The edge pull-back that kept the car on the road was removed at his
+	# request ("completely remove the drive assist that prevents me from going off track").
 	if tun.bite > 0.0 and c.understeer > 0.0:
 		c.s = maxf(12.0, c.s - tun.bite * minf(1.0, c.understeer * 3.0) * dt)
-	if (tun.edge > 0.0 or tun.scrub > 0.0) and c.surface != "grass" and c.s > 6.0:
-		var near := clampf((ao - (t.half - tun.get("edge_w", 2.0))) / tun.get("edge_w", 2.0), 0.0, 1.0)
-		var out := wrap_angle(c.va - tangent) * signf(c.off)  # > 0: heading further out
-		if near > 0.0 and out > 0.0:
-			var fix := minf(out, tun.edge * near * dt)
-			c.va = wrap_angle(c.va - fix * signf(c.off))
-			c.h = wrap_angle(c.h - fix * signf(c.off))
-			c.s = maxf(10.0, c.s - tun.scrub * near * minf(1.0, out * 4.0) * dt)
 	c.body_slip = wrap_angle(c.h - c.va)
 	# a sideways slide scrubs speed: tyres dragged across the road
 	c.s = maxf(0.0, c.s - tun.slide_drag * tun.grip_g * G * mu * absf(sin(c.body_slip)) * dt)
