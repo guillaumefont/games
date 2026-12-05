@@ -313,6 +313,8 @@ func _notification(what: int) -> void:
 		_back()
 	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT and state == "race":
 		_pause()
+	elif what == NOTIFICATION_APPLICATION_RESUMED and state == "menu":
+		check_update()  # the app may have sat in the background while a new build came out
 
 
 func _back() -> void:
@@ -465,7 +467,12 @@ func show_menu() -> void:
 	if new_build > 0:
 		hud.button(v, "Update to build %d" % new_build, "update", null, true)
 	elif not OS.has_feature("store"):
-		var vb := hud.button(v, "%s · %s" % [build if build != "" else "dev", version_note if version_note != "" else "check for updates"], "version")
+		# say when the launch update went wrong, so a stuck build can be told apart from an old one
+		var st := str(ProjectSettings.get_setting("skid_circuit/update_status", ""))
+		var note := version_note
+		if note == "" and (st.begins_with("pack download failed") or st.begins_with("offline")):
+			note = "last update check: " + st.get_slice(" |", 0) + " · tap to retry"
+		var vb := hud.button(v, "%s · %s" % [build if build != "" else "dev", note if note != "" else "check for updates"], "version")
 		vb.add_theme_font_size_override("font_size", 14)
 		vb.flat = true
 	hud.focus_first()
