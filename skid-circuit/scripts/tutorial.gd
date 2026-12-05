@@ -25,9 +25,9 @@ func _init(g: Game) -> void:
 func steps(touch: bool) -> Array:
 	return [
 		["The car does the gas. You only steer.",
-			"Put a finger anywhere and slide it left or right." if touch else "Steer with the arrows (or A / D). Try both ways."],
+			"Turn the wheel at the bottom with your thumb. Let go and it springs back." if touch else "Steer with the arrows (or A / D). Try both ways."],
 		["Hold a turn to drift",
-			("Slide further, into the orange ends: the tail steps out." if touch else "Keep the key down: the tail steps out.") + " A drift scrubs speed, so it is your brake for hairpins."],
+			("Turn the wheel further, past the orange marks: the tail steps out." if touch else "Keep the key down: the tail steps out.") + " A drift scrubs speed, so it is your brake for hairpins."],
 		["Let go to boost",
 			"Straighten up after a drift and its charge fires a boost. Longer drift, bigger boost."],
 		["Stay on the racing line",

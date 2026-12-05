@@ -54,6 +54,33 @@ func _process(_d: float) -> bool:
 	g._on_action("menu", null)
 	check(Cups.open_tracks().size() == 3, "only the Club Cup tracks are open at first")
 
+	# the touch wheel: a quarter turn of the finger round it steers 3/4 right; let go, it centres
+	g.autoplay = false
+	g._on_action("quick", "pines")
+	var c: Vector2 = g.hud.wheel.centre()
+	var ev := InputEventScreenTouch.new()
+	ev.index = 0
+	ev.pressed = true
+	ev.position = c + Vector2(0, -100)
+	g._input(ev)
+	for k in 10:
+		var a := -PI / 2.0 + (k + 1) * (PI / 2.0) / 10.0
+		var dr := InputEventScreenDrag.new()
+		dr.index = 0
+		dr.position = c + Vector2(cos(a), sin(a)) * 100.0
+		g._input(dr)
+	g.race.time = 0.5
+	g._process(1.0 / 30.0)
+	check(g.player.in_analog and absf(g.player.in_steer - 0.75) < 0.02, "touch wheel: a quarter turn steers %.2f right" % g.player.in_steer)
+	ev = ev.duplicate()
+	ev.pressed = false
+	g._input(ev)
+	for k in 9:
+		g._process(1.0 / 30.0)
+	check(absf(g.player.in_steer) < 0.05, "let go: the wheel springs back (%.2f after 0.3 s)" % g.player.in_steer)
+	g.autoplay = true
+	g._on_action("quit", null)
+
 	# quick race to the results screen
 	g._on_action("quick", "pines")
 	check(g.state == "race" and g.race.cars.size() == 6, "quick race: six cars on the grid")

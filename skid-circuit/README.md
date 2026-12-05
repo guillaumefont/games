@@ -14,11 +14,11 @@ each pull request: `/games/skid-circuit/pr/N/`). The original web prototype stay
 
 | | Keyboard | Gamepad | Phone |
 | --- | --- | --- | --- |
-| Turn | arrows or A / D | stick or d-pad | put a finger anywhere and slide it left / right (Settings: invert) |
+| Turn | arrows or A / D | stick or d-pad | turn the on-screen wheel with a finger; it springs back when you let go (Settings: invert) |
 | Pause | P / Esc | Start | the II button, or Back |
 
 - **Tap** to nudge. **Hold** and the turn tightens; past half a second the tail steps out and the car drifts.
-  On a phone, how far you slide is how hard you turn.
+  On a phone, how far you turn the wheel is how hard you turn; past the orange marks it drifts.
 - **A drift is your brake.** The tyres have a grip limit: arrive too fast and the car runs wide. Swing it
   into a slide before the corner to scrub speed, then let go: the drift charge fires a boost.
 - **Drafting.** Tuck in behind a rival (up to 30 m) and the slipstream pulls you up to a higher top speed.

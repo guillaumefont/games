@@ -6,7 +6,7 @@ other games); the web prototype in `web/` stays as the reference feel. Then: "Ma
 physics, drafting, road dirt".
 
 - Standing rule: **great game feel and very simple controls**. Steering only (auto throttle): keys, gamepad, or
-  on touch an analog slide with the finger anywhere (an invert option). Don't add buttons.
+  on touch an on-screen steering wheel turned with a finger, springing back on release (Guillaume found the slide's sensitivity strange, 2026-12-05; invert option kept). Don't add buttons.
 - `scripts/sim.gd` holds every rule and number (`TUNING`) and must stay node-free for the headless tests.
 - `tests/sim_test.gd` drives every track with a "keyboard human" (left/right/nothing, 0.15 s reaction, aims
   with the nose, brakes by drifting). It must finish with at most 4 wall hits and a best lap within 15% of the

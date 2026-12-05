@@ -4,7 +4,7 @@ extends Node2D
 ## live in sim.gd; this file runs them, reads the controls and shows the screens.
 ##
 ## Command line (after --): --autoplay (the player's car drives itself), --track=<id>,
-## --mode=race|trial, --tutorial, --touch (show the touch slider), --shot=<png> --shot-at=<seconds>: save a screenshot and quit.
+## --mode=race|trial, --tutorial, --touch (show the touch steering wheel), --shot=<png> --shot-at=<seconds>: save a screenshot and quit.
 
 var world: World
 var hud: Hud
@@ -35,8 +35,8 @@ var _ghost := PackedVector3Array()
 var invert := false
 var touch_seen := false
 var _touch_id := -1
-var _touch_x0 := 0.0
-var _touch_val := 0.0
+var _touch_last := 0.0  # the finger's angle round the wheel at the last event
+var _wheel := 0.0  # the wheel's angle (radians); springs back when let go
 
 # command line
 var autoplay := false
@@ -156,9 +156,13 @@ func _process(dt: float) -> void:
 			world.update_camera(dt, view)
 			var order := Sim.standings(race)
 			hud.update_race(race, player, order, Save.best_lap(track_def.id), dt)
-			hud.slider.value = _touch_val if _touch_id >= 0 else player.in_steer
-			hud.slider.active = _touch_id >= 0
-			hud.slider.queue_redraw()
+			if _touch_id < 0:
+				_wheel *= exp(-dt * 14.0)  # spring back to centre
+				if absf(_wheel) < 0.01:
+					_wheel = 0.0
+			hud.wheel.angle = _wheel if _touch_id >= 0 or _wheel != 0.0 else player.in_steer * Hud.TouchWheel.LOCK * 0.5
+			hud.wheel.active = _touch_id >= 0
+			hud.wheel.queue_redraw()
 			var others := race.cars.filter(func(c): return c != player)
 			sfx.update(player, others, state == "race")
 			if _after_finish >= 0.0:
@@ -243,8 +247,9 @@ func _read_input() -> void:
 	var left := Input.is_key_pressed(KEY_LEFT) or Input.is_key_pressed(KEY_A)
 	var right := Input.is_key_pressed(KEY_RIGHT) or Input.is_key_pressed(KEY_D)
 	var analog := NAN
-	if _touch_id >= 0:
-		analog = -_touch_val if invert else _touch_val
+	if _touch_id >= 0 or _wheel != 0.0:
+		var w := _wheel / Hud.TouchWheel.LOCK
+		analog = -w if invert else w
 	for j in Input.get_connected_joypads():
 		var ax := Input.get_joy_axis(j, JOY_AXIS_LEFT_X)
 		if absf(ax) > 0.15:
@@ -263,8 +268,12 @@ func _read_input() -> void:
 		player.in_analog = true
 
 
-func _slider_range() -> float:
-	return clampf(get_viewport().get_visible_rect().size.x * 0.14, 55.0, 120.0)
+## The finger's angle round the wheel's centre, or NAN right on the hub (too jumpy there).
+func _finger_angle(pos: Vector2) -> float:
+	var d := pos - hud.wheel.centre()
+	if d.length() < hud.wheel.size.x * 0.12:
+		return NAN
+	return d.angle()
 
 
 func _input(e: InputEvent) -> void:
@@ -277,18 +286,16 @@ func _input(e: InputEvent) -> void:
 			if hud.pause_btn.get_global_rect().has_point(e.position):
 				return
 			_touch_id = e.index
-			_touch_x0 = e.position.x
-			_touch_val = 0.0
+			_touch_last = _finger_angle(e.position)
 		elif not e.pressed and e.index == _touch_id:
 			_touch_id = -1
-			_touch_val = 0.0
 	elif e is InputEventScreenDrag and e.index == _touch_id:
-		var r := _slider_range()
-		var d: float = e.position.x - _touch_x0
-		if absf(d) > r:  # past the end: drag the centre along, the thumb never runs out of room
-			_touch_x0 = e.position.x - signf(d) * r
-			d = signf(d) * r
-		_touch_val = d / r
+		# the wheel turns as much as the finger turns round its centre
+		var a := _finger_angle(e.position)
+		if not is_nan(a):
+			if not is_nan(_touch_last):
+				_wheel = clampf(_wheel + Sim.wrap_angle(a - _touch_last), -Hud.TouchWheel.LOCK, Hud.TouchWheel.LOCK)
+			_touch_last = a
 	elif e is InputEventKey and e.pressed and not e.echo:
 		match e.keycode:
 			KEY_ESCAPE, KEY_P:
@@ -504,8 +511,8 @@ func show_tracks(kind: String) -> void:
 func show_settings() -> void:
 	var v := hud.open_screen("Settings", "", 520)
 	hud.screen.set_meta("sub", true)
-	hud.button(v, "Touch steering: %s" % ("inverted" if invert else "normal"), "invert")
-	v.add_child(hud.label("Slide a finger anywhere: right turns right. Inverted swaps it.", 14, false, Color(1, 1, 1, 0.6)))
+	hud.button(v, "Touch wheel: %s" % ("inverted" if invert else "normal"), "invert")
+	v.add_child(hud.label("Turn the wheel at the bottom: put a finger on it (or anywhere) and turn it round.", 14, false, Color(1, 1, 1, 0.6)))
 	hud.button(v, "Camera: %s" % ("turns with the car" if world.cam_mode == "chase" else "north up"), "camera")
 	hud.button(v, "Sound: %s" % ("off" if sfx.muted else "on"), "mute")
 	v.add_child(hud.label("Keys: arrows or A/D steer · P pause · C camera · M sound", 14, false, Color(1, 1, 1, 0.6)))

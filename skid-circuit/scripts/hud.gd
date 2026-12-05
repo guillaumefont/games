@@ -1,7 +1,7 @@
 class_name Hud
 extends CanvasLayer
 ## Everything drawn over the race: position, lap, times, the standings board, the speed and
-## drift meter, the minimap, banners, the touch slider; and the screens (menus, results).
+## drift meter, the minimap, banners, the touch steering wheel; and the screens (menus, results).
 ## Built in code; the game connects to `action` to hear button presses.
 
 signal action(name: String, arg: Variant)
@@ -30,7 +30,7 @@ var banner: Label
 var banner_sub: Label
 var banner_t := 0.0
 var minimap: Minimap
-var slider: TouchSlider
+var wheel: TouchWheel
 var pause_btn: Button
 var draft_l: Label
 var touch_mode := false
@@ -232,13 +232,10 @@ func _build_race_ui() -> void:
 	coach_card.add_child(cv)
 	coach_card.visible = false
 	race_ui.add_child(coach_card)
-	# touch: the slider and a pause button
-	slider = TouchSlider.new()
-	slider.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	slider.position = Vector2(-150, -86)
-	slider.size = Vector2(300, 70)
-	slider.visible = false
-	race_ui.add_child(slider)
+	# touch: the steering wheel and a pause button
+	wheel = TouchWheel.new()
+	wheel.visible = false
+	race_ui.add_child(wheel)
 	pause_btn = Button.new()
 	pause_btn.text = "II"
 	pause_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
@@ -253,14 +250,14 @@ func _build_race_ui() -> void:
 	pause_btn.visible = false
 	pause_btn.pressed.connect(func(): action.emit("pause", null))
 	race_ui.add_child(pause_btn)
-	for c: Control in [tc, bc, sc, draft_l, minimap, bn, slider, pause_btn, coach_card]:
+	for c: Control in [tc, bc, sc, draft_l, minimap, bn, wheel, pause_btn, coach_card]:
 		c.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	get_viewport().size_changed.connect(_layout)
 	_layout()
 
 
 ## Places the race HUD for the screen's shape. Portrait (a phone held upright, the main way to
-## play on a phone): the slider gets the whole bottom edge, speed and map sit above it.
+## play on a phone): the steering wheel sits at the bottom centre, speed and map either side.
 func _layout() -> void:
 	var v := get_viewport().get_visible_rect().size
 	var portrait := v.y > v.x
@@ -273,26 +270,34 @@ func _layout() -> void:
 	coach_card.size = Vector2(cw, 0)
 	coach_card.position = Vector2((v.x - cw) / 2.0, 100.0 if portrait else 96.0)
 	if portrait:
-		slider.size = Vector2(minf(v.x - 48.0, 460.0), 70)
-		slider.position = Vector2((v.x - slider.size.x) / 2.0, v.y - 96.0)
-		speed_card.position = Vector2(16, v.y - 236.0)
-		minimap.size = Vector2(200, 170)
-		minimap.position = Vector2(v.x - 216.0, v.y - 288.0)
-		draft_l.position = Vector2(v.x / 2.0 - 60.0, v.y - 300.0)
+		var d := clampf(v.x * 0.36, 200.0, 280.0)
+		wheel.size = Vector2(d, d)
+		wheel.position = Vector2((v.x - d) / 2.0, v.y - d - 18.0)
+		speed_card.position = Vector2(16, v.y - 126.0)
+		minimap.size = Vector2(170, 150)
+		minimap.position = Vector2(v.x - 186.0, v.y - 166.0)
+		if v.x < d + 2.0 * 200.0 + 40.0:  # too narrow for all three in a row: speed and map go up
+			speed_card.position.y = v.y - d - 150.0
+			minimap.position.y = v.y - d - 190.0
+		draft_l.position = Vector2(v.x / 2.0 - 60.0, v.y - d - 60.0)
 		time_card.position.y = 92.0 if v.x < 560.0 else 14.0  # under pos / lap on a narrow screen
 	else:
-		slider.size = Vector2(300, 70)
-		slider.position = Vector2(v.x / 2.0 - 150.0, v.y - 86.0)
+		# the wheel in the bottom right corner, under the thumb, clear of the car; the map moves up
+		wheel.size = Vector2(220, 220)
+		wheel.position = Vector2(v.x - 240.0, v.y - 236.0)
 		speed_card.position = Vector2(16, v.y - 126.0)
 		minimap.size = Vector2(180, 150)
 		minimap.position = Vector2(v.x - 196.0, v.y - 166.0)
 		draft_l.position = Vector2(v.x / 2.0 - 60.0, v.y - 150.0)
-	slider.queue_redraw()
+	if touch_mode and not portrait:
+		minimap.position = Vector2(v.x - 196.0, 80.0)
+	wheel.queue_redraw()
 
 
 func set_touch(on: bool) -> void:
 	touch_mode = on
-	slider.visible = on
+	_layout()
+	wheel.visible = on
 	pause_btn.visible = on
 
 
@@ -516,27 +521,42 @@ class Minimap:
 			draw_circle(p, 4.5 if c.is_player else 3.5, c.color)
 
 
-class TouchSlider:
+class TouchWheel:
 	extends Control
-	## Shows the steering slide: the knob follows the finger; the orange ends are a drift.
-	var value := 0.0
+	## The steering wheel on touch: turn it with a finger (it follows the finger round its
+	## centre), let go and it springs back. Past the orange marks the car drifts.
+	const LOCK := deg_to_rad(120.0)  # the wheel's full turn each way
+	var angle := 0.0
 	var active := false
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
+	func centre() -> Vector2:
+		return get_global_rect().get_center()
+
 	func _draw() -> void:
-		var w := size.x
-		var cy := 34.0
-		var a := 1.0 if active else 0.7
-		var rail := Rect2(0, cy - 15, w, 30)
-		draw_rect(rail, Color(0.086, 0.094, 0.114, 0.45 * a))
-		draw_rect(Rect2(0, cy - 15, w * 0.2, 30), Color(1, 0.42, 0.21, 0.45 * a))
-		draw_rect(Rect2(w * 0.8, cy - 15, w * 0.2, 30), Color(1, 0.42, 0.21, 0.45 * a))
-		draw_rect(rail, Color(1, 1, 1, 0.3 * a), false, 2.0)
-		var kx := w / 2.0 + value * (w / 2.0 - 26.0)
-		var kc := Color("#ff6b35") if absf(value) > 0.6 else Color.WHITE
-		draw_rect(Rect2(kx - 24, cy - 22, 48, 44), Color(kc, a))
-		var f: Font = ThemeDB.fallback_font
-		draw_string(f, Vector2(6, cy - 22), "DRIFT", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1, 1, 1, 0.8 * a))
-		draw_string(f, Vector2(w - 40, cy - 22), "DRIFT", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1, 1, 1, 0.8 * a))
+		var c := size / 2.0
+		var r := size.x / 2.0 - 6.0
+		var a := 1.0 if active else 0.75
+		var rim := maxf(10.0, r * 0.16)
+		# drift zones on a fixed outer ring: where the top marker drifts the car
+		var ring := r + 3.0
+		for sgn: float in [-1.0, 1.0]:
+			var from := -PI / 2.0 + sgn * LOCK * 0.6
+			var to := -PI / 2.0 + sgn * LOCK
+			draw_arc(c, ring, minf(from, to), maxf(from, to), 24, Color(1, 0.42, 0.21, 0.7 * a), 5.0, true)
+		draw_circle(c, r, Color(0.086, 0.094, 0.114, 0.35 * a))
+		draw_arc(c, r - rim / 2.0, 0, TAU, 64, Color(0.12, 0.13, 0.15, 0.9 * a), rim, true)
+		var hot := absf(angle) > LOCK * 0.6
+		var col := Color("#ff6b35") if hot else Color.WHITE
+		# spokes and hub, turning with the wheel
+		var rot := Transform2D(angle, c)
+		for sa: float in [PI / 2.0, PI + 0.35, -0.35]:
+			var d := Vector2(cos(sa), sin(sa))
+			draw_line(rot * (d * r * 0.2), rot * (d * (r - rim)), Color(0.85, 0.87, 0.9, 0.8 * a), maxf(6.0, r * 0.09), true)
+		draw_circle(c, r * 0.22, Color(0.2, 0.21, 0.24, 0.95 * a))
+		draw_circle(c, r * 0.12, Color(col, 0.9 * a))
+		# the top marker
+		var m := Vector2(cos(-PI / 2.0 + angle), sin(-PI / 2.0 + angle))
+		draw_line(c + m * (r - rim), c + m * r, Color(col, a), maxf(8.0, r * 0.1), true)
