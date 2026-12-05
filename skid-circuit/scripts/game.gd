@@ -621,21 +621,35 @@ var new_build := 0
 var version_note := ""
 
 
-## Returns false when it could not look (no update address, store build, offline).
+## Returns false when it could not look (no update address, store build, offline); then
+## `update_error` says why, for the version line.
+var update_error := ""
+
+
 func check_update() -> bool:
 	var url: String = ProjectSettings.get_setting("skid_circuit/update_url", "")
 	if url == "" or OS.has_feature("store"):
+		update_error = "no update address"
 		return false
-	var http := HTTPRequest.new()
-	http.timeout = 5
-	add_child(http)
-	if http.request(url + "update.json?t=%d" % int(Time.get_unix_time_from_system())) != OK:
+	# a phone on mobile data can be slow to answer: wait longer, and try twice
+	var r: Array = []
+	for attempt in 2:
+		var http := HTTPRequest.new()
+		http.timeout = 15
+		add_child(http)
+		if http.request(url + "update.json?t=%d" % int(Time.get_unix_time_from_system())) != OK:
+			http.queue_free()
+			update_error = "could not start the request"
+			continue
+		r = await http.request_completed
 		http.queue_free()
+		if r[0] == HTTPRequest.RESULT_SUCCESS and r[1] == 200:
+			break
+		update_error = ("server answered %d" % r[1]) if r[0] == HTTPRequest.RESULT_SUCCESS else _http_error(r[0])
+		r = []
+	if r.is_empty():
 		return false
-	var r: Array = await http.request_completed
-	http.queue_free()
-	if r[0] != HTTPRequest.RESULT_SUCCESS or r[1] != 200:
-		return false
+	update_error = ""
 	var d = JSON.parse_string((r[3] as PackedByteArray).get_string_from_utf8())
 	var have := int(ProjectSettings.get_setting("skid_circuit/build", 0))
 	var running := str(ProjectSettings.get_setting("application/config/version", ""))
@@ -646,6 +660,16 @@ func check_update() -> bool:
 	return true
 
 
+static func _http_error(code: int) -> String:
+	match code:
+		HTTPRequest.RESULT_CANT_RESOLVE: return "no internet (name lookup failed)"
+		HTTPRequest.RESULT_CANT_CONNECT: return "no internet (can't connect)"
+		HTTPRequest.RESULT_TIMEOUT: return "timed out"
+		HTTPRequest.RESULT_TLS_HANDSHAKE_ERROR: return "secure connection failed"
+		HTTPRequest.RESULT_CONNECTION_ERROR: return "connection dropped"
+	return "network error %d" % code
+
+
 ## The menu's version line: restarts into a newer build if one is known, else looks now.
 func version_tap() -> void:
 	if new_build > 0:
@@ -654,7 +678,7 @@ func version_tap() -> void:
 	version_note = "checking…"
 	show_menu()
 	var ok := await check_update()
-	version_note = "" if new_build > 0 else ("latest version" if ok else "no connection")
+	version_note = "" if new_build > 0 else ("latest version" if ok else "couldn't check: %s · tap to retry" % update_error)
 	if state == "menu":
 		show_menu()
 
