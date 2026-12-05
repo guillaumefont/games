@@ -20,10 +20,9 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('skid.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem('skid.' + k, JSON.stringify(v)); } catch { /* private mode */ } },
 };
-const tuning = { ...DEFAULT_TUNING, ...store.get('tuning', {}) };
+const tuning = { ...DEFAULT_TUNING, ...store.get('tuning2', {}) };
 const ui = {
-  track: store.get('track', 0), mode: store.get('mode', 'race'), skill: store.get('skill', 0.92),
-  cam: store.get('cam', 'north'), zoom: store.get('zoom', 1),
+  track: 0, mode: 'race', cam: store.get('cam2', 'chase'), zoom: store.get('zoom', 1),
 };
 
 // ---------------------------------------------------------------------------------------
@@ -166,10 +165,11 @@ function puff(x, y, vx, vy, kind, size = 1) {
 }
 
 // ---------------------------------------------------------------------------------------
-// Input: keyboard, gamepad, touch. Steering eases so a tap is a small correction.
+// Input: two directions, nothing else. Keyboard arrows / A D, a gamepad stick or d-pad,
+// or on a phone: hold the left or right half of the screen. The car accelerates by itself.
 const keys = new Set();
-const input = { steer: 0, throttle: 0, brake: 0, handbrake: 0 };
-const touch = { l: false, r: false, gas: false, brk: false, hb: false, active: false };
+const input = { steer: 0 };
+const touch = { active: false, ptrs: new Map() };
 window.addEventListener('keydown', (e) => {
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
   if (e.repeat) return;
@@ -178,50 +178,38 @@ window.addEventListener('keydown', (e) => {
   onKey(e.code);
 });
 window.addEventListener('keyup', (e) => keys.delete(e.code));
-window.addEventListener('blur', () => keys.clear());
+window.addEventListener('blur', () => { keys.clear(); touch.ptrs.clear(); });
 
-function readInput(dt) {
+function readInput() {
   const k = (...c) => c.some((x) => keys.has(x));
-  let left = k('ArrowLeft', 'KeyA') || touch.l, right = k('ArrowRight', 'KeyD') || touch.r;
-  let gas = k('ArrowUp', 'KeyW') || touch.gas || (touch.active && !touch.brk);
-  let brk = k('ArrowDown', 'KeyS') || touch.brk;
-  let hb = k('Space', 'ShiftLeft', 'ShiftRight') || touch.hb;
-  let analog = null, ag = 0, ab = 0;
+  let left = k('ArrowLeft', 'KeyA'), right = k('ArrowRight', 'KeyD');
+  for (const side of touch.ptrs.values()) { if (side < 0) left = true; else right = true; }
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];
   for (const p of pads) {
     if (!p) continue;
     const ax = p.axes[0] || 0;
-    if (Math.abs(ax) > 0.12) analog = Math.sign(ax) * Math.pow((Math.abs(ax) - 0.12) / 0.88, 1.4);
-    ag = Math.max(ag, p.buttons[7]?.value || 0, p.buttons[0]?.pressed ? 1 : 0);
-    ab = Math.max(ab, p.buttons[6]?.value || 0, p.buttons[1]?.pressed ? 1 : 0);
-    if (p.buttons[2]?.pressed || p.buttons[5]?.pressed) hb = true;
+    if (ax < -0.35 || p.buttons[14]?.pressed) left = true;
+    if (ax > 0.35 || p.buttons[15]?.pressed) right = true;
     if (p.buttons[9]?.pressed && !readInput.start) togglePause();
     readInput.start = !!p.buttons[9]?.pressed;
+    if (p.buttons[0]?.pressed && (game.state === 'menu' || game.state === 'results') && !readInput.a) startRace();
+    readInput.a = !!p.buttons[0]?.pressed;
   }
-  const target = (right ? 1 : 0) - (left ? 1 : 0);
-  if (analog !== null) input.steer = analog;
-  else {
-    // ramp in, snap back faster: quick taps = small nudges, holding = full lock
-    const toward = target === 0 || Math.sign(target) !== Math.sign(input.steer) ? 9 : 5;
-    input.steer += Math.max(-toward * dt, Math.min(toward * dt, target - input.steer));
-  }
-  input.throttle = Math.max(gas ? 1 : 0, ag);
-  input.brake = Math.max(brk ? 1 : 0, ab);
-  input.handbrake = hb ? 1 : 0;
+  input.steer = (right ? 1 : 0) - (left ? 1 : 0);
+  $('tzl').classList.toggle('on', left && touch.active);
+  $('tzr').classList.toggle('on', right && touch.active);
 }
 
-function bindTouch(id, key) {
-  const el = $(id);
-  const on = (e) => { e.preventDefault(); touch[key] = true; el.classList.add('on'); audio.unlock(); };
-  const off = (e) => { e.preventDefault(); touch[key] = false; el.classList.remove('on'); };
-  el.addEventListener('pointerdown', on);
-  el.addEventListener('pointerup', off);
-  el.addEventListener('pointercancel', off);
-  el.addEventListener('pointerleave', off);
-}
-bindTouch('tL', 'l'); bindTouch('tR', 'r'); bindTouch('tBrk', 'brk'); bindTouch('tHb', 'hb');
+// Touch: anywhere on the screen during a race; the half you hold is the way you turn.
+cv.addEventListener('pointerdown', (e) => {
+  if (e.pointerType === 'mouse') return;
+  if (!touch.active) { touch.active = true; document.body.classList.add('touch'); $('touch').hidden = game.state !== 'race'; }
+  touch.ptrs.set(e.pointerId, e.clientX < W / 2 ? -1 : 1);
+  audio.unlock();
+});
+for (const ev of ['pointerup', 'pointercancel', 'pointerout']) cv.addEventListener(ev, (e) => touch.ptrs.delete(e.pointerId));
 window.addEventListener('touchstart', () => {
-  if (!touch.active) { touch.active = true; document.body.classList.add('touch'); if (game.state !== 'menu') $('touch').hidden = false; }
+  if (!touch.active) { touch.active = true; document.body.classList.add('touch'); }
 }, { passive: true });
 
 // ---------------------------------------------------------------------------------------
@@ -317,12 +305,11 @@ const game = {
 };
 
 function startRace() {
-  store.set('track', ui.track); store.set('mode', ui.mode); store.set('skill', ui.skill); store.set('cam', ui.cam);
   buildWorld(ui.track);
   const trial = ui.mode === 'trial';
   const race = makeRace(world.t, {
-    tuning: tuning, rivals: trial ? 0 : 5, skill: ui.skill, mode: ui.mode,
-    laps: trial ? 999 : world.def.laps, playerSlot: trial ? 0 : 4,
+    tuning: tuning, rivals: trial ? 0 : 5, mode: ui.mode,
+    laps: trial ? 999 : world.def.laps, playerSlot: trial ? 0 : 3,
   });
   race.tun = tuning; // live: the tuning panel edits it during the race
   game.race = race;
@@ -354,11 +341,11 @@ function togglePause() {
 function onKey(code) {
   if (code === 'Escape' || code === 'KeyP') { if (game.state === 'race' || game.state === 'pause') togglePause(); else if (game.state === 'results') toMenu(); }
   if (code === 'KeyR' && game.state === 'race' && game.race.time > 0) { resetCar(world.t, game.player); game.banner = { text: '', sub: '', t: 0 }; }
-  if (code === 'KeyC') { ui.cam = ui.cam === 'north' ? 'chase' : 'north'; store.set('cam', ui.cam); syncSeg('cams', ui.cam); flash(ui.cam === 'north' ? 'Map camera' : 'Chase camera', '', 0.9, true); }
+  if (code === 'KeyC') { ui.cam = ui.cam === 'north' ? 'chase' : 'north'; store.set('cam2', ui.cam); flash(ui.cam === 'north' ? 'Map camera' : 'Chase camera', '', 0.9, true); }
   if (code === 'KeyT') { $('tune').hidden = !$('tune').hidden; }
   if (code === 'KeyM') audio.toggleMute();
-  if (code === 'Enter') {
-    if (game.state === 'menu') startRace();
+  if (code === 'Enter' || code === 'Space') {
+    if (game.state === 'menu') { ui.mode = 'race'; startRace(); }
     else if (game.state === 'results') startRace();
   }
 }
@@ -374,16 +361,15 @@ let acc = 0, last = performance.now();
 
 function tick(dt) {
   const race = game.race, p = game.player;
-  readInput(dt);
-  Object.assign(p.in, input);
-  if (p.finished) { p.in.throttle = 0; p.in.brake = 0.3; p.in.handbrake = 0; }
+  readInput();
+  p.in.steer = p.finished ? 0 : input.steer;
 
   // countdown beeps
   const before = race.time;
   const events = stepRace(race, dt);
   if (before < 0) {
     for (const s of [-3, -2, -1]) if (before < s && race.time >= s) { audio.beep(440); flash(String(-s), '', 0.8); }
-    if (race.time >= 0) { audio.beep(880, 0.4, 0.22); flash('GO', '', 0.8); }
+    if (race.time >= 0) { audio.beep(880, 0.4, 0.22); flash('GO', touch.active ? 'hold a side to turn · hold longer to drift' : 'hold ← → to turn · hold longer to drift', 1.6); }
   }
   for (const e of events) {
     if (e.car !== p) continue;
@@ -406,13 +392,6 @@ function tick(dt) {
       setTimeout(showResults, 2600);
     }
   }
-  // stuck against a wall: say how to get out (touch players get put back automatically)
-  if (race.time > 1 && !p.finished && Math.hypot(p.vx, p.vy) < 1) {
-    p.stuckT = (p.stuckT || 0) + dt;
-    if (touch.active && p.stuckT > 2.5) { resetCar(world.t, p); p.stuckT = 0; }
-    else if (!touch.active && p.stuckT > 2 && game.banner.t <= 0) flash('Stuck?', '↓ reverses · R puts you back', 1.5, true);
-  } else p.stuckT = 0;
-
   // ghost recording: every 4 ticks (30 Hz)
   if (game.rec && p.lap > 0) {
     game.rec.tick = (game.rec.tick || 0) + 1;
@@ -439,10 +418,10 @@ function tick(dt) {
       else if (Math.hypot(c.x - p.x, c.y - p.y) < 30) audio.thump(c.hit * 0.4);
     }
     c.hit = 0;
+    if (c !== p) c.boostFired = false;
     // boost kick: sound + flash once
     if (c === p) {
-      if (c.boost > 0 && !c.wasBoost) { audio.whoosh(); flash('Boost', '', 0.6, true); }
-      c.wasBoost = c.boost > 0;
+      if (c.boostFired) { c.boostFired = false; audio.whoosh(); flash(c.boostPower >= 1 ? 'Super boost' : 'Boost', '', 0.6, true); game.cam.kick = c.boostPower; }
     }
   }
   for (let i = parts.length - 1; i >= 0; i--) {
@@ -482,22 +461,24 @@ const ordinal = (n) => n + (['th', 'st', 'nd', 'rd'][(n % 100 > 10 && n % 100 < 
 function updateCamera(dt) {
   const p = game.player, cam = game.cam;
   const spd = Math.hypot(p.vx, p.vy);
-  // look ahead along the velocity, so you see the corner coming
-  const la = Math.min(1, spd / 50) * 0.55;
-  let tx = p.x + p.vx * la, ty = p.y + p.vy * la;
-  if (ui.cam === 'chase') { tx = p.x + Math.cos(p.h) * (8 + spd * 0.35); ty = p.y + Math.sin(p.h) * (8 + spd * 0.35); }
-  const k = 1 - Math.exp(-dt * 5);
+  const chase = ui.cam === 'chase';
+  // look ahead along the travel, so the corner shows up early
+  const la = chase ? Math.min(10 + spd * 0.45, cam.span * 0.28) : Math.min(1, spd / 45) * 0.55 * spd;
+  const dir = spd > 3 ? Math.atan2(p.vy, p.vx) : p.h;
+  const tx = p.x + Math.cos(dir) * la, ty = p.y + Math.sin(dir) * la;
+  const k = 1 - Math.exp(-dt * 6);
   cam.x += (tx - cam.x) * k; cam.y += (ty - cam.y) * k;
   const short = Math.min(W, H) / Math.max(W, H);
-  const span = (55 + spd * 1.15) * (ui.cam === 'chase' ? 0.85 : 1) * ui.zoom * (0.75 + 0.25 / Math.max(0.5, short));
-  cam.span += (span - cam.span) * (1 - Math.exp(-dt * 1.6));
-  // chase camera follows the direction of travel, not the nose (a slide doesn't swing the world)
-  const dir = spd > 4 ? Math.atan2(p.vy, p.vx) : p.h;
-  let want = ui.cam === 'chase' ? -dir - Math.PI / 2 : 0;
+  cam.kick = Math.max(0, (cam.kick || 0) - dt * 1.2);
+  const span = (34 + spd * 0.7 + cam.kick * 12) * (chase ? 1 : 1.25) * ui.zoom * (0.8 + 0.2 / Math.max(0.5, short));
+  cam.span += (span - cam.span) * (1 - Math.exp(-dt * 2));
+  // the chase camera turns with the direction of travel (a slide doesn't swing the world),
+  // so left on the keys is always left on the screen
+  const want = chase ? -dir - Math.PI / 2 : 0;
   let d = want - cam.rot;
   while (d > Math.PI) d -= 2 * Math.PI;
   while (d < -Math.PI) d += 2 * Math.PI;
-  cam.rot += d * (1 - Math.exp(-dt * 3.2));
+  cam.rot += d * (1 - Math.exp(-dt * 4));
   cam.shake = Math.max(0, cam.shake - dt * 2.5);
 }
 
@@ -508,7 +489,7 @@ function draw(now) {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   const scale = Math.min(W, H) / cam.span;
   ctx.save();
-  ctx.translate(W / 2, H / 2 + (ui.cam === 'chase' ? H * 0.12 : 0));
+  ctx.translate(W / 2, H / 2);
   if (cam.shake > 0) ctx.translate((Math.random() - 0.5) * cam.shake * 14, (Math.random() - 0.5) * cam.shake * 14);
   ctx.scale(scale, scale);
   ctx.rotate(cam.rot);
@@ -667,7 +648,7 @@ function drawCar(c, ghost = false) {
     ctx.beginPath(); ctx.moveTo(0.75, -0.66); ctx.lineTo(0.75, -0.1); ctx.lineTo(0.2, -0.62); ctx.closePath(); ctx.fill();
     // lights
     ctx.fillStyle = '#fff6d0'; ctx.fillRect(L / 2 - 0.22, -0.78, 0.18, 0.36); ctx.fillRect(L / 2 - 0.22, 0.42, 0.18, 0.36);
-    const braking = c.brake > 0 || c.handbrake > 0;
+    const braking = !!c.drifting;
     ctx.fillStyle = braking ? '#ff2a2a' : '#7a1d1d';
     ctx.fillRect(-L / 2 + 0.02, -0.8, 0.16, 0.42); ctx.fillRect(-L / 2 + 0.02, 0.38, 0.16, 0.42);
     if (braking) { ctx.fillStyle = 'rgba(255,40,40,0.25)'; circle(-L / 2 - 0.3, -0.6, 0.6); circle(-L / 2 - 0.3, 0.6, 0.6); }
@@ -681,7 +662,7 @@ function drawCar(c, ghost = false) {
 
 // ---------------------------------------------------------------------------------------
 // HUD
-const hudEl = { pos: $('pos'), lap: $('lap'), laptime: $('laptime'), lapsub: $('lapsub'), board: $('board'), speed: $('speed'), rev: $('rev'), drow: $('driftrow'), dbar: $('driftbar'), banner: $('banner') };
+const hudEl = { pos: $('pos'), lap: $('lap'), laptime: $('laptime'), lapsub: $('lapsub'), board: $('board'), speed: $('speed'), rev: $('rev'), drow: $('driftrow'), dbar: $('driftbar'), dlabel: $('driftlabel'), banner: $('banner') };
 let boardT = 0;
 function updateHUD(dt) {
   const race = game.race, p = game.player;
@@ -697,7 +678,8 @@ function updateHUD(dt) {
   hudEl.speed.innerHTML = `${Math.round(kmh)}<i>KM/H</i>`;
   hudEl.rev.style.width = `${Math.min(100, kmh / 2)}%`;
   hudEl.drow.className = p.boost > 0 ? 'boost' : p.drift > 0.05 ? 'on' : '';
-  hudEl.dbar.style.width = `${(p.boost > 0 ? Math.min(1, p.boost / 1.3) : p.drift) * 100}%`;
+  hudEl.dbar.style.width = `${Math.min(1, p.boost > 0 ? p.boost / p.boostMax : p.drift) * 100}%`;
+  hudEl.dlabel.textContent = p.boost > 0 ? 'BOOST' : p.drift >= 1 ? 'SUPER' : p.drift >= 0.45 ? 'BOOST READY' : 'DRIFT';
   boardT -= dt;
   if (!trial && boardT <= 0) {
     boardT = 0.25;
@@ -746,54 +728,13 @@ function drawMini() {
 
 // ---------------------------------------------------------------------------------------
 // Menu
-function trackThumb(canvas, def) {
-  const t = buildTrack(def, 6);
-  const g = canvas.getContext('2d');
-  const w = canvas.width = 240, h = canvas.height = 180;
-  let minx = Infinity, miny = Infinity, maxx = -Infinity, maxy = -Infinity;
-  for (let i = 0; i < t.N; i++) { minx = Math.min(minx, t.x[i]); maxx = Math.max(maxx, t.x[i]); miny = Math.min(miny, t.y[i]); maxy = Math.max(maxy, t.y[i]); }
-  const s = Math.min((w - 40) / (maxx - minx), (h - 40) / (maxy - miny));
-  const ox = (w - (maxx - minx) * s) / 2 - minx * s, oy = (h - (maxy - miny) * s) / 2 - miny * s;
-  g.fillStyle = THEMES[def.theme].grass; g.fillRect(0, 0, w, h);
-  g.lineJoin = 'round';
-  g.beginPath();
-  for (let i = 0; i <= t.N; i++) { const k = i % t.N; const x = t.x[k] * s + ox, y = t.y[k] * s + oy; i ? g.lineTo(x, y) : g.moveTo(x, y); }
-  g.closePath();
-  g.strokeStyle = '#2c2f35'; g.lineWidth = 12; g.stroke();
-  g.strokeStyle = THEMES[def.theme].road; g.lineWidth = 9; g.stroke();
-  g.fillStyle = '#fff'; g.fillRect(t.x[0] * s + ox - 2, t.y[0] * s + oy - 7, 4, 14);
-  // direction arrow
-  const k = 8;
-  g.fillStyle = '#ff6b35';
-  g.beginPath(); g.arc(t.x[k] * s + ox, t.y[k] * s + oy, 4, 0, 7); g.fill();
-}
-
 function renderMenu() {
-  const el = $('tracks');
-  el.innerHTML = '';
-  TRACKS.forEach((def, i) => {
-    const b = document.createElement('button');
-    b.className = 'trk' + (i === ui.track ? ' sel' : '');
-    const c = document.createElement('canvas');
-    trackThumb(c, def);
-    b.appendChild(c);
-    const best = store.get('best.' + def.id, 0);
-    b.insertAdjacentHTML('beforeend', `<b>${def.name}</b><span>${def.blurb}</span><span class="best">${best ? 'record ' + fmt(best) : ''}</span>`);
-    b.onclick = () => { ui.track = i; renderMenu(); };
-    b.ondblclick = () => { ui.track = i; startRace(); };
-    el.appendChild(b);
-  });
-  syncSeg('modes', ui.mode); syncSeg('skills', String(ui.skill)); syncSeg('cams', ui.cam);
-  $('start').textContent = ui.mode === 'trial' ? 'Drive' : 'Race';
-  // the menu's backdrop: the chosen track, slowly flown over
+  const best = store.get('best.' + TRACKS[ui.track].id, 0);
+  $('record').textContent = best ? `Lap record ${fmt(best)}` : '';
   if (!world || world.def !== TRACKS[ui.track]) buildWorld(ui.track);
 }
-function syncSeg(id, v) { for (const b of $(id).children) b.classList.toggle('sel', b.dataset.v === v); }
-function bindSeg(id, fn) { for (const b of $(id).children) b.onclick = () => { fn(b.dataset.v); renderMenu(); }; }
-bindSeg('modes', (v) => { ui.mode = v; });
-bindSeg('skills', (v) => { ui.skill = +v; });
-bindSeg('cams', (v) => { ui.cam = v; store.set('cam', v); });
-$('start').onclick = startRace;
+$('start').onclick = () => { ui.mode = 'race'; startRace(); };
+$('trial').onclick = () => { ui.mode = 'trial'; startRace(); };
 $('resume').onclick = togglePause;
 $('restart').onclick = startRace;
 $('tomenu').onclick = toMenu;
@@ -803,10 +744,10 @@ $('resmenu').onclick = toMenu;
 // ---------------------------------------------------------------------------------------
 // Tuning panel (T): every handling number, live
 const TUNE_UI = [
-  ['grip', 'Grip', 0.8, 2.4, 0.05], ['rearGrip', 'Rear grip', 0.6, 1.5, 0.02], ['handbrake', 'Handbrake rear grip', 0.1, 1, 0.02],
-  ['powerSlide', 'Throttle oversteer', 0, 1, 0.05], ['falloff', 'Grip loss past the limit', 0, 0.6, 0.02], ['easyDrift', 'Easy drift (full lock)', 0, 1, 0.05],
-  ['assist', 'Countersteer help', 0, 1.2, 0.05], ['spinGuard', 'Spin guard', 0, 1.5, 0.05], ['power', 'Engine', 0.5, 2, 0.05], ['steer', 'Steering lock', 0.5, 1.6, 0.05],
-  ['driftBoost', 'Drift boost (0/1)', 0, 1, 1],
+  ['top', 'Top speed (m/s)', 25, 60, 1], ['accel', 'Acceleration', 0.2, 1.2, 0.02],
+  ['grip', 'Turn rate, tap', 0.6, 2, 0.05], ['drift', 'Turn rate, held (drift)', 1.4, 3.5, 0.05],
+  ['driftDelay', 'Hold time to full drift (s)', 0.2, 1.2, 0.05], ['slide', 'Slide (lower: wider)', 1, 8, 0.1],
+  ['assist', 'Road assist', 0, 1.5, 0.05], ['boost', 'Boost strength', 0, 2.5, 0.05],
 ];
 function renderTune() {
   const el = $('tune');
@@ -817,11 +758,11 @@ function renderTune() {
   for (const inp of el.querySelectorAll('input')) {
     inp.oninput = () => {
       const k = inp.dataset.k, v = +inp.value;
-      if (k === 'zoom') { ui.zoom = v; store.set('zoom', v); } else { tuning[k] = v; store.set('tuning', tuning); }
+      if (k === 'zoom') { ui.zoom = v; store.set('zoom', v); } else { tuning[k] = v; store.set('tuning2', tuning); }
       $('o_' + k).textContent = v;
     };
   }
-  $('tunereset').onclick = () => { Object.assign(tuning, DEFAULT_TUNING); ui.zoom = 1; store.set('tuning', {}); store.set('zoom', 1); renderTune(); };
+  $('tunereset').onclick = () => { Object.assign(tuning, DEFAULT_TUNING); ui.zoom = 1; store.set('tuning2', {}); store.set('zoom', 1); renderTune(); };
 }
 renderTune();
 for (const ev of ['keydown', 'keyup']) $('tune').addEventListener(ev, (e) => { if (e.target.tagName === 'INPUT') e.target.blur(); });

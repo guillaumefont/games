@@ -95,16 +95,19 @@ td .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; m
 #tune input[type=range] { grid-column: 1 / -1; width: 100%; accent-color: var(--hot); }
 #tune p { margin: 6px 0 0; opacity: 0.65; line-height: 1.4; }
 
-/* Touch */
-#touch { position: fixed; inset: auto 0 0 0; height: 0; }
-#touch button { position: fixed; bottom: calc(18px + env(safe-area-inset-bottom)); width: 78px; height: 78px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.35);
-  background: rgba(22,24,29,0.35); color: #fff; font: 700 13px var(--display); letter-spacing: 0.08em; touch-action: none; }
-#touch button.on { background: rgba(255,107,53,0.55); }
-#tL { left: calc(16px + env(safe-area-inset-left)); }
-#tR { left: calc(108px + env(safe-area-inset-left)); }
-#tBrk { right: calc(16px + env(safe-area-inset-right)); width: 92px !important; height: 92px !important; }
-#tHb { right: calc(124px + env(safe-area-inset-right)); }
-body.touch #speedo { bottom: calc(110px + env(safe-area-inset-bottom)); }
+/* Touch: the two halves of the screen */
+#touch { position: fixed; inset: 0; pointer-events: none; }
+#touch div { position: absolute; bottom: calc(18px + env(safe-area-inset-bottom)); width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center;
+  border: 2px solid rgba(255,255,255,0.3); background: rgba(22,24,29,0.25); color: rgba(255,255,255,0.8); font-size: 22px; transition: background .08s, transform .08s; }
+#touch div.on { background: rgba(255,107,53,0.6); transform: scale(1.1); }
+#tzl { left: calc(18px + env(safe-area-inset-left)); }
+#tzr { right: calc(18px + env(safe-area-inset-right)); }
+.howto { display: grid; gap: 10px; margin: 6px 0 4px; font-size: 14.5px; line-height: 1.45; }
+.keysbig kbd { font-size: 18px; padding: 2px 10px; }
+.ortouch { display: none; opacity: 0.8; font-size: 13px; }
+body.touch .ortouch { display: inline; }
+body.touch #speedo { bottom: auto; top: calc(74px + env(safe-area-inset-top)); min-width: 120px; padding: 6px 12px 8px; }
+body.touch #speed { font-size: 32px; }
 body.touch #mini { bottom: auto; top: calc(10px + env(safe-area-inset-top)); width: 120px; height: 100px; }
 body.touch #board { display: none; }
 body.touch #hint { display: none; }
@@ -138,36 +141,31 @@ body.touch #hint { display: none; }
   <div id="speedo" class="glass">
     <div id="speed">0<i>KM/H</i></div>
     <div class="meter"><i id="rev"></i></div>
-    <div id="driftrow"><span>DRIFT</span><div class="meter"><i id="driftbar"></i></div></div>
+    <div id="driftrow"><span id="driftlabel">DRIFT</span><div class="meter"><i id="driftbar"></i></div></div>
   </div>
   <canvas id="mini"></canvas>
   <div id="banner"></div>
-  <div id="hint"><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> drive · <kbd>Space</kbd> handbrake · <kbd>R</kbd> reset · <kbd>C</kbd> camera · <kbd>T</kbd> tuning · <kbd>Esc</kbd> pause</div>
+  <div id="hint"><kbd>←</kbd><kbd>→</kbd> turn · hold to drift · let go to boost · <kbd>C</kbd> camera · <kbd>T</kbd> tuning · <kbd>Esc</kbd> pause</div>
 </div>
 
-<div id="touch" hidden>
-  <button id="tL">◀</button><button id="tR">▶</button>
-  <button id="tBrk">BRAKE</button><button id="tHb">DRIFT</button>
-</div>
+<div id="touch" hidden><div id="tzl">◀</div><div id="tzr">▶</div></div>
 
 <div id="tune" class="glass" hidden></div>
 
 <div id="menu" class="screen">
-  <div class="panel glass">
+  <div class="panel glass" style="width:min(600px,100%);text-align:center">
     <h1 class="disp">Skid <span>Circuit</span></h1>
-    <div class="tag">A top-down racing prototype: grip, slides and late braking.</div>
-    <div class="label">Track</div>
-    <div class="tracks" id="tracks"></div>
-    <div class="row">
-      <div><div class="label">Mode</div><div class="seg" id="modes"><button data-v="race" class="sel">Race · 3 laps</button><button data-v="trial">Time trial</button></div></div>
-      <div><div class="label">Rivals</div><div class="seg" id="skills"><button data-v="0.82">Easy</button><button data-v="0.92" class="sel">Fair</button><button data-v="1">Hard</button></div></div>
-      <div><div class="label">Camera</div><div class="seg" id="cams"><button data-v="north" class="sel">Map</button><button data-v="chase">Chase</button></div></div>
+    <div class="tag">Pine Hairpins · 3 laps · 5 rivals</div>
+    <div class="howto">
+      <div><b>The car drives itself.</b> You only turn.</div>
+      <div class="keysbig"><kbd>←</kbd> <kbd>→</kbd><span class="ortouch"> or hold the left / right half of the screen</span></div>
+      <div><b>Tap</b> to nudge. <b>Hold</b> to turn harder, and the car slides into a drift.<br><b>Let go</b> after a long drift for a boost.</div>
     </div>
-    <div class="go">
+    <div class="go" style="justify-content:center">
       <button class="btn" id="start">Race</button>
-      <div class="keys"><kbd>↑</kbd>/<kbd>W</kbd> gas · <kbd>↓</kbd>/<kbd>S</kbd> brake &amp; reverse · <kbd>←</kbd><kbd>→</kbd> steer · <kbd>Space</kbd> handbrake<br>
-        Hold a slide through a corner to charge a boost. Gamepad works too.</div>
+      <button class="btn ghost" id="trial">Time trial</button>
     </div>
+    <div class="tag" id="record" style="color:var(--gold);margin:10px 0 0"></div>
   </div>
 </div>
 

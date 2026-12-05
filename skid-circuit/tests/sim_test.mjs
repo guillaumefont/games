@@ -1,7 +1,7 @@
 // Headless test of the Skid Circuit simulation: node tests/sim_test.mjs
-// Checks every track's geometry, the car's handling basics, and that a full AI race finishes.
+// Checks the track's geometry, the two-button handling, a "human" keyboard driver, and a full AI race.
 import {
-  TRACKS, buildTrack, makeCar, stepCar, makeRace, stepRace, standings, DEFAULT_TUNING, forwardSpeed, PHYS_DT,
+  TRACKS, buildTrack, makeCar, stepCar, makeRace, stepRace, standings, DEFAULT_TUNING, PHYS_DT,
 } from '../web/sim.js';
 
 let failures = 0;
@@ -14,84 +14,99 @@ Math.random = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return se
 for (const def of TRACKS) {
   const t = buildTrack(def);
   check(t.length > 900 && t.length < 2600, `${def.name}: length ${t.length.toFixed(0)} m`);
-
-  // tightest corner of the centreline must be drivable at the road's width
   let kmax = 0;
   for (let i = 0; i < t.N; i++) kmax = Math.max(kmax, Math.abs(t.curv[i]));
   check(1 / kmax > t.half + 6, `${def.name}: tightest radius ${(1 / kmax).toFixed(1)} m`);
-
-  // parts of the track that are far apart along the road must be far apart on the ground,
-  // or their tyre walls would overlap
   let closest = Infinity;
   const skip = Math.round(120 / t.ds);
-  for (let i = 0; i < t.N; i += 2) {
-    for (let j = 0; j < t.N; j += 2) {
-      const di = Math.min(Math.abs(i - j), t.N - Math.abs(i - j));
-      if (di < skip) continue;
-      closest = Math.min(closest, Math.hypot(t.x[i] - t.x[j], t.y[i] - t.y[j]));
-    }
+  for (let i = 0; i < t.N; i += 2) for (let j = 0; j < t.N; j += 2) {
+    const di = Math.min(Math.abs(i - j), t.N - Math.abs(i - j));
+    if (di >= skip) closest = Math.min(closest, Math.hypot(t.x[i] - t.x[j], t.y[i] - t.y[j]));
   }
   check(closest > 2 * t.wall + 4, `${def.name}: separate stretches ${closest.toFixed(1)} m apart (walls need ${(2 * t.wall + 4).toFixed(1)})`);
-
-  let inside = true;
-  for (let i = 0; i < t.N; i++) if (Math.abs(t.lineD[i]) > t.half) inside = false;
-  check(inside, `${def.name}: racing line stays on the road`);
 }
 
-// Handling basics on a straight stretch of the first track
+const open = buildTrack(TRACKS[0]);
+open.half = open.wall = 1e9; // an open car park: all road, no walls
+const tun = { ...DEFAULT_TUNING };
+const run = (c, secs, fn) => { for (let k = 0; k < secs / PHYS_DT; k++) { fn?.(k * PHYS_DT); stepCar(c, PHYS_DT, tun, open); } };
+
+// It goes by itself
 {
-  const t = buildTrack(TRACKS[2]); // Desert Mile has the long straight
-  const tun = { ...DEFAULT_TUNING };
   const c = makeCar();
-  c.x = t.x[0]; c.y = t.y[0]; c.h = Math.atan2(t.ty[0], t.tx[0]);
-  c.in.throttle = 1;
   let t100 = 0;
-  for (let k = 0; k < 240 * 6; k++) {
-    stepCar(c, PHYS_DT, tun, t);
-    if (!t100 && forwardSpeed(c) >= 100 / 3.6) t100 = k * PHYS_DT;
-  }
-  check(t100 > 2.5 && t100 < 6, `0-100 km/h in ${t100.toFixed(2)} s`);
-  const v = forwardSpeed(c);
-  check(v > 30, `speed after 6 s: ${(v * 3.6).toFixed(0)} km/h`);
-  // handbrake turn at speed kicks the tail out
-  c.in.throttle = 0.6; c.in.steer = 1; c.in.handbrake = 1;
-  let maxSlip = 0;
-  for (let k = 0; k < 240 * 0.8; k++) { stepCar(c, PHYS_DT, tun, t); maxSlip = Math.max(maxSlip, Math.abs(c.bodySlip)); }
-  check(maxSlip > 0.35, `handbrake turn slip angle ${(maxSlip * 180 / Math.PI).toFixed(0)} deg`);
-  check(Number.isFinite(c.x + c.y + c.vx + c.vy + c.r), 'car state stays finite');
+  run(c, 8, (t) => { if (!t100 && c.s >= 100 / 3.6) t100 = t; });
+  check(t100 > 1.5 && t100 < 4.5, `0-100 km/h with no input: ${t100.toFixed(2)} s`);
+  check(c.s * 3.6 > 135, `top speed ${(c.s * 3.6).toFixed(0)} km/h`);
 }
-
-// Without a handbrake, steady cornering grips (the slide is a choice, not a surprise)
+// A tap is a correction, not a drift
 {
-  const t = buildTrack(TRACKS[0]);
-  t.half = t.wall = 1e9; // an open car park: all road, no walls
-  const c = makeCar();
-  c.vx = 20;
-  c.in.steer = 0.35; c.in.throttle = 0.3;
-  let maxSlip = 0;
-  for (let k = 0; k < 240 * 2; k++) { stepCar(c, PHYS_DT, DEFAULT_TUNING, t); maxSlip = Math.max(maxSlip, Math.abs(c.bodySlip)); }
-  check(maxSlip < 0.2, `gentle corner at 72 km/h: slip ${(maxSlip * 180 / Math.PI).toFixed(1)} deg`);
+  const c = makeCar(); run(c, 6);
+  let maxSlip = 0, drifted = false;
+  run(c, 1, (t) => { c.in.steer = t < 0.12 ? 1 : 0; maxSlip = Math.max(maxSlip, Math.abs(c.bodySlip)); drifted ||= !!c.drifting; });
+  check(maxSlip < 0.15, `short tap: no drift, slip ${(maxSlip * 57.3).toFixed(1)} deg`);
+}
+// Holding drifts, releasing boosts
+{
+  const c = makeCar(); run(c, 6);
+  const v0 = c.s;
+  let maxSlip = 0, drifted = false, turned = 0;
+  run(c, 1.6, () => { c.in.steer = 1; maxSlip = Math.max(maxSlip, Math.abs(c.bodySlip)); drifted ||= !!c.drifting; turned += c.r * PHYS_DT; });
+  check(drifted && maxSlip > 0.35, `holding a turn drifts: slip ${(maxSlip * 57.3).toFixed(0)} deg`);
+  check(turned > 2.5, `a held drift turns ${(turned * 57.3).toFixed(0)} deg in 1.6 s (a hairpin)`);
+  check(c.s > v0 * 0.75, `drift keeps speed: ${(c.s * 3.6).toFixed(0)} of ${(v0 * 3.6).toFixed(0)} km/h`);
+  c.in.steer = 0;
+  for (let k = 0; k < 120 && !(c.boost > 0); k++) stepCar(c, PHYS_DT, tun, open);
+  check(c.boost > 0.6, `release after a long drift: boost ${c.boost.toFixed(2)} s`);
+  let vmax = 0;
+  run(c, 1, () => { vmax = Math.max(vmax, c.s); });
+  check(vmax > tun.top * 1.1, `boost goes past top speed: ${(vmax * 3.6).toFixed(0)} km/h`);
 }
 
-// Full races: six AI cars, every one must finish, in a sensible time
-for (const def of TRACKS) {
-  const t = buildTrack(def);
-  const race = makeRace(t, { noPlayer: true, rivals: 6 });
-  const dt = 1 / 60;
-  let finite = true;
-  while (race.time < 600 && race.finishOrder.length < race.cars.length) {
-    stepRace(race, dt);
-    for (const c of race.cars) if (!Number.isFinite(c.x + c.y + c.vx + c.vy)) finite = false;
-    if (!finite) break;
+// A "human" on a keyboard: only left / right / nothing, decided every 1/12 s with a 0.15 s
+// reaction delay. Simple rule: steer toward the road ahead; keep holding through a drift.
+// The game must be drivable by this: few wall hits, and laps close to the AI's.
+function humanLaps(tr, laps = 3) {
+  const race = makeRace(tr, { rivals: 0, mode: 'trial', laps: 99, playerSlot: 0, tuning: tun });
+  const p = race.cars[0];
+  const queue = [];
+  let hits = 0, decide = 0, key = 0;
+  while (race.time < 400 && p.lapTimes.length < laps) {
+    if (race.time >= decide) {
+      decide = race.time + 1 / 12;
+      const N = tr.N;
+      const k = (p.idx + Math.round((8 + p.s * 0.45) / tr.ds)) % N;
+      const tx = tr.x[k] + tr.nx[k] * tr.lineD[k], ty = tr.y[k] + tr.ny[k] * tr.lineD[k];
+      let ang = Math.atan2(ty - p.y, tx - p.x) - p.h;
+      while (ang > Math.PI) ang -= 2 * Math.PI; while (ang < -Math.PI) ang += 2 * Math.PI;
+      let want = Math.abs(ang) > 0.07 ? Math.sign(ang) : 0;
+      if (p.drifting && ang * p.drifting > -0.1) want = p.drifting; // hold it through the corner
+      queue.push([race.time + 0.15, want]);
+    }
+    while (queue.length && queue[0][0] <= race.time) key = queue.shift()[1];
+    p.in.steer = key;
+    stepRace(race, 1 / 60);
+    if (p.hit > 0.2 && !p.inWall) hits++;
+    p.inWall = p.hit > 0.05;
+    p.hit = 0;
   }
+  return { laps: p.lapTimes, hits, finite: Number.isFinite(p.x + p.y) };
+}
+
+for (const def of TRACKS) {
+  const tr = buildTrack(def);
+  const human = humanLaps(tr);
+  const race = makeRace(tr, { noPlayer: true, rivals: 5 });
+  while (race.time < 400 && race.finishOrder.length < race.cars.length) stepRace(race, 1 / 60);
   standings(race);
-  check(finite, `${def.name}: race state stays finite`);
-  check(race.finishOrder.length === race.cars.length, `${def.name}: ${race.finishOrder.length}/${race.cars.length} cars finished in ${race.time.toFixed(0)} s`);
-  const best = Math.min(...race.cars.flatMap((c) => c.lapTimes));
-  const avg = t.length / best * 3.6;
-  check(avg > 70 && avg < 200, `${def.name}: best AI lap ${best.toFixed(2)} s (avg ${avg.toFixed(0)} km/h)`);
+  const aiBest = Math.min(...race.cars.flatMap((c) => c.lapTimes));
+  const hBest = Math.min(...human.laps);
+  check(race.finishOrder.length === race.cars.length, `${def.name}: ${race.finishOrder.length}/${race.cars.length} AI cars finished`);
+  check(human.laps.length === 3 && human.finite, `${def.name}: keyboard driver did 3 laps (${human.laps.map((x) => x.toFixed(1)).join(', ')} s)`);
+  check(human.hits <= 3, `${def.name}: keyboard driver hit the wall ${human.hits} times in 3 laps`);
+  check(hBest < aiBest * 1.12, `${def.name}: keyboard driver best ${hBest.toFixed(2)} s vs AI best ${aiBest.toFixed(2)} s`);
   const spread = race.finishOrder.at(-1).finishTime - race.finishOrder[0].finishTime;
-  console.log(`     winner ${race.finishOrder[0].name}, field spread ${spread.toFixed(1)} s`);
+  console.log(`     AI winner ${race.finishOrder[0].name}, field spread ${spread.toFixed(1)} s`);
 }
 
 if (failures) { console.log(`\n${failures} check(s) failed`); process.exit(1); }

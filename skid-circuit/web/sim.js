@@ -10,15 +10,6 @@ export const G = 9.81;
 // width: road width. runoff: grass between the kerb and the tyre wall.
 export const TRACKS = [
   {
-    id: 'harbour', name: 'Harbour Loop', blurb: 'Flowing, fast sweepers', laps: 3,
-    width: 15, runoff: 10, grass: '#7fae5b', theme: 'harbour',
-    points: [
-      [0, 0], [120, -6], [210, 8], [262, 58], [268, 132], [226, 190], [150, 205],
-      [96, 248], [50, 318], [-30, 336], [-104, 300], [-130, 226], [-106, 160],
-      [-136, 96], [-120, 30], [-70, 4],
-    ],
-  },
-  {
     id: 'pines', name: 'Pine Hairpins', blurb: 'Tight and technical, drift heaven', laps: 3,
     width: 14, runoff: 9, grass: '#6f9e57', theme: 'pines',
     points: [
@@ -26,15 +17,6 @@ export const TRACKS = [
       [92, 210], [168, 212], [222, 180], [262, 214], [256, 286], [190, 318],
       [80, 322], [-10, 300], [-60, 250], [-36, 196], [-82, 150], [-112, 96],
       [-96, 34], [-54, 6],
-    ],
-  },
-  {
-    id: 'mile', name: 'Desert Mile', blurb: 'Long straight, heavy braking', laps: 3,
-    width: 16, runoff: 12, grass: '#d8c08a', theme: 'desert',
-    points: [
-      [0, 0], [200, 0], [380, 0], [450, 30], [470, 100], [430, 160], [360, 166],
-      [316, 204], [300, 268], [236, 300], [170, 270], [150, 210], [96, 186],
-      [30, 214], [-40, 250], [-110, 226], [-140, 150], [-120, 70], [-70, 14],
     ],
   },
 ];
@@ -174,194 +156,141 @@ export function locate(t, px, py, hint = -1, window = 40) {
 }
 
 // ---------------------------------------------------------------------------------------
-// Car handling. A bicycle model with saturating tyres, a friction circle at the driven rear
-// axle (throttle steals rear grip: power oversteer) and a handbrake that drops rear grip.
+// Car handling: arcade, built for two buttons. The car always accelerates by itself.
+//  - Tap left/right: grip steering, small corrections.
+//  - Hold left/right: after a moment the car breaks into a drift: it turns much tighter,
+//    the tail swings out, and a boost charges up.
+//  - Let go: the car straightens and the boost fires (bigger after a longer drift).
+// Walls never stop you: they turn you along the road and cost a little speed.
 export const DEFAULT_TUNING = {
-  grip: 1.55,        // asphalt friction coefficient
-  rearGrip: 1.12,    // rear grip multiplier (lower: tail happier)
-  handbrake: 0.42,   // rear grip while the handbrake is held
-  power: 1.0,        // engine force multiplier
-  steer: 1.0,        // steering lock multiplier
-  powerSlide: 0.55,  // how much throttle eats rear lateral grip
-  falloff: 0.16,     // grip lost past the tyre's peak (the drift "breakaway")
-  assist: 0.5,       // countersteer help when sliding (0 = none)
-  spinGuard: 1,      // damps yaw past ~35 degrees of slide (0 = free to spin)
-  driftBoost: 1,     // 1: a drift chain gives a speed boost on exit
-  easyDrift: 0.6,    // full lock held at speed loosens the rear by itself (0 = off): drift with no extra button
+  top: 42,          // top speed on the road (m/s)
+  accel: 0.42,      // how fast it gets there (1/s)
+  grip: 1.15,       // turn rate at speed, gripping (rad/s)
+  drift: 2.35,      // turn rate while drifting (rad/s)
+  driftDelay: 0.5,  // seconds of holding a turn to reach the tightest, sliding turn
+  slide: 2.6,       // how fast the direction of travel follows the nose in a drift (lower: wider slide)
+  assist: 0.5,      // eases the nose along the road when you don't steer (0 = off)
+  boost: 1.3,       // boost strength (multiplies the speed gain)
 };
 
-export const CAR = {
-  mass: 1150, inertia: 1700, a: 1.2, b: 1.35, // cg to front / rear axle
-  length: 4.3, widthM: 1.9,
-  engine: 9200, topPower: 520000 / 3.6, // engine force cap (N), power (W)
-  drag: 0.42, roll: 12, brake: 15500, reverse: 4200,
-  maxSteer: 0.62, peakSlip: 0.16,
-};
+export const CAR = { length: 4.3, widthM: 1.9 };
 
 export function makeCar(opts = {}) {
   return {
-    x: 0, y: 0, h: 0, vx: 0, vy: 0, r: 0,
+    x: 0, y: 0, h: 0, vx: 0, vy: 0, r: 0, va: 0, s: 0,
     steer: 0, throttle: 0, brake: 0, handbrake: 0,
-    in: { steer: 0, throttle: 0, brake: 0, handbrake: 0 },
+    in: { steer: 0 },
     color: opts.color || '#e4572e', name: opts.name || 'Car', ai: opts.ai || null,
-    isPlayer: !!opts.isPlayer,
-    // tyre state, read by the renderer and the audio
-    slipF: 0, slipR: 0, skid: 0, surface: 'road', bodySlip: 0, wheelspin: 0,
+    isPlayer: !!opts.isPlayer, skill: opts.skill ?? 1,
+    // effects, read by the renderer and the audio
+    slipR: 0, skid: 0, surface: 'road', bodySlip: 0, wheelspin: 0,
     // race state
-    idx: 0, off: 0, lap: 0, maxIdxLap: 0, halfway: false, finished: false, finishTime: 0,
+    idx: 0, off: 0, lap: 0, halfway: false, finished: false, finishTime: 0,
     lapStart: 0, lastLap: 0, bestLap: 0, lapTimes: [], place: 0,
-    lockT: 0, drift: 0, driftTime: 0, boost: 0, boostPower: 0, hit: 0, stuck: 0, reverseT: 0,
+    holdT: 0, holdDir: 0, drifting: 0, drift: 0, driftTime: 0, boost: 0, boostPower: 0, boostMax: 1,
+    hit: 0, wrongT: 0, wallT: 0,
   };
 }
 
-const sat = (alpha, peak, falloff) => {
-  const x = Math.abs(alpha) / peak;
-  const f = x <= 1 ? Math.sin(x * Math.PI / 2) : 1 - falloff * Math.min(1, (x - 1) / 2.5);
-  return Math.sign(alpha) * f;
-};
+const wrap = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
 
-// One physics step for one car. `tun` is the tuning, `track` gives the surface.
+// Boost tiers from the drift charge: a short drift gives a small kick, a long one a big kick.
+export function boostFor(charge) {
+  if (charge >= 1) return { t: 1.1, p: 1 };
+  if (charge >= 0.45) return { t: 0.7, p: 0.65 };
+  return null;
+}
+
 export function stepCar(c, dt, tun, track) {
-  const P = CAR;
-  const ch = Math.cos(c.h), sh = Math.sin(c.h);
-  let u = c.vx * ch + c.vy * sh;      // forward speed
-  let w = -c.vx * sh + c.vy * ch;     // rightward speed
-  const speed = Math.hypot(u, w);
+  // collisions may have changed the velocity: read it back
+  c.s = Math.hypot(c.vx, c.vy);
+  if (c.s > 0.05) c.va = Math.atan2(c.vy, c.vx);
 
-  // surface
   const loc = locate(track, c.x, c.y, c.idx, 20);
   c.idx = loc.i; c.off = loc.off;
   const ao = Math.abs(loc.off);
-  let mu = tun.grip, extraDrag = 0;
-  if (ao <= track.half) c.surface = 'road';
-  else if (ao <= track.half + 1.4) { c.surface = 'kerb'; mu *= 0.92; }
-  else { c.surface = 'grass'; mu *= 0.55; extraDrag = 2.2; }
+  c.surface = ao <= track.half ? 'road' : ao <= track.half + 1.4 ? 'kerb' : 'grass';
+  const tangent = Math.atan2(track.ty[loc.i], track.tx[loc.i]);
 
-  // inputs: steering eases in, and its lock shrinks with speed
-  const lock = P.maxSteer * tun.steer / (1 + Math.max(0, u) / 30);
-  let target = c.in.steer * lock;
-  // countersteer assist: lean the front wheels into the slide
-  if (tun.assist > 0 && speed > 4 && u > 0) {
-    const beta = Math.atan2(w, Math.abs(u));
-    target += beta * tun.assist * (1 - Math.abs(c.in.steer) * 0.5);
+  const steer = Math.max(-1, Math.min(1, c.in.steer));
+  const dir = Math.sign(steer);
+
+  // how long the turn has been held: a tap turns gently, holding turns harder and harder,
+  // and past a point the tail steps out (the slide is a result of holding, not a mode)
+  if (dir !== 0 && dir === c.holdDir) c.holdT += dt;
+  else { c.holdT = dir !== 0 ? dt : 0; c.holdDir = dir; }
+  const ramp = dir === 0 ? 0 : Math.min(1, 0.3 + 0.7 * Math.pow(Math.min(1, c.holdT / tun.driftDelay), 1.5));
+
+  // speed: always accelerating toward a top speed
+  let top = tun.top * c.skill;
+  if (c.surface === 'grass') top = 17;
+  if (c.boost > 0) { top *= 1 + 0.32 * c.boostPower * tun.boost; c.boost -= dt; }
+  const rate = c.s < top ? tun.accel * (c.boost > 0 ? 2.2 : 1) : (c.surface === 'grass' ? 2.2 : 0.8);
+  c.s += (top - c.s) * Math.min(1, rate * dt);
+  if (c.s < top) c.s = Math.min(top, c.s + 2.5 * dt); // a firm push off the line
+
+  // turning: from a gentle grip turn (tap) up to a tight sliding turn (held)
+  const speedK = Math.min(1, c.s / 9);
+  const wGrip = tun.grip * 1.6 / (1 + c.s / 28);
+  const wMax = Math.max(wGrip, tun.drift);
+  let w = dir * speedK * (wGrip + (wMax - wGrip) * Math.max(0, (ramp - 0.3) / 0.7)) * ramp;
+  // assist: not steering, nose near the road's direction: ease it along the road
+  if (dir === 0 && tun.assist > 0 && c.surface !== 'grass') {
+    const e = wrap(tangent - c.h);
+    if (Math.abs(e) < 0.5) w += Math.max(-0.8, Math.min(0.8, e * 3)) * tun.assist;
   }
-  target = Math.max(-P.maxSteer, Math.min(P.maxSteer, target));
-  const rate = 4.2;
-  c.steer += Math.max(-rate * dt, Math.min(rate * dt, target - c.steer));
-  c.throttle = c.in.throttle; c.brake = c.in.brake; c.handbrake = c.in.handbrake;
+  // hard turns scrub speed: tight corners slow you down by themselves
+  c.s *= 1 - Math.max(0, ramp - 0.4) * 0.22 * dt * Math.min(1, c.s / 25);
+  c.r = w;
+  c.h = wrap(c.h + w * dt);
 
-  const L = P.a + P.b;
-  const Nf = P.mass * G * P.b / L, Nr = P.mass * G * P.a / L;
-  const d = c.steer;
+  // direction of travel follows the nose: snappy in a gentle turn, lagging in a hard one
+  const follow = 12 - (12 - tun.slide) * Math.max(0, (ramp - 0.5) / 0.5) * Math.min(1, c.s / 20);
+  const e = wrap(c.h - c.va);
+  c.va = wrap(c.va + e * Math.min(1, follow * dt));
+  c.bodySlip = wrap(c.h - c.va);
+  const slide = Math.abs(c.bodySlip);
+  c.drifting = slide > 0.2 && c.s > 12 ? Math.sign(-c.bodySlip) || 1 : 0;
+  c.steer += ((c.drifting ? c.bodySlip * 0.8 : steer * 0.45 * ramp) - c.steer) * Math.min(1, dt * 14);
 
-  // longitudinal: engine at the rear, brakes on both, reverse when stopped and braking
-  let Fdrive = 0, Fbrake = 0;
-  const boostF = c.boost > 0 ? 5200 * c.boostPower : 0;
-  if (c.throttle > 0) {
-    const fp = Math.min(P.engine * tun.power, P.topPower * tun.power / Math.max(4, u));
-    Fdrive = c.throttle * fp + boostF;
-  } else if (boostF) Fdrive = boostF;
-  if (c.brake > 0) {
-    if (u > 1.0) Fbrake = -c.brake * P.brake;
-    else Fdrive = -c.brake * P.reverse;
+  // drift boost: charge while sliding, fire when the car straightens
+  if (c.drifting && c.surface !== 'grass') { c.driftTime += dt; c.drift = Math.min(1.2, c.drift + dt * 0.8); }
+  else if (slide < 0.1 || c.surface === 'grass') {
+    const b = c.surface === 'grass' ? null : boostFor(c.drift);
+    if (b) { c.boost = b.t; c.boostMax = b.t; c.boostPower = b.p; c.boostFired = true; }
+    c.drift = 0; c.driftTime = 0;
   }
-  if (c.handbrake > 0 && u > 0.5) Fbrake -= 3800 * c.handbrake;
 
-  // front tyre
-  const vfx = u, vfy = w + P.a * c.r;
-  const cd = Math.cos(d), sd = Math.sin(d);
-  const fl = vfx * cd + vfy * sd, flat = -vfx * sd + vfy * cd;
-  const alphaF = Math.atan2(flat, Math.max(Math.abs(fl), 1.5));
-  let Fyf = -mu * Nf * sat(alphaF, P.peakSlip, tun.falloff);
-
-  // rear tyre (friction circle with the drive force)
-  const vry = w - P.b * c.r;
-  const alphaR = Math.atan2(vry, Math.max(Math.abs(u), 1.5));
-  // easy drift: holding full lock at speed for a moment lets the tail step out
-  if (tun.easyDrift > 0 && Math.abs(c.in.steer) > 0.85 && u > 15 && c.surface !== 'grass') c.lockT += dt;
-  else c.lockT = Math.max(0, c.lockT - dt * 3);
-  const loose = Math.min(1, Math.max(0, (c.lockT - 0.22) / 0.3)) * tun.easyDrift;
-  let muR = mu * tun.rearGrip * (c.handbrake > 0 ? tun.handbrake : 1) * (1 - 0.45 * loose);
-  const driveUse = Math.min(1, Math.abs(Fdrive) / (mu * Nr));
-  const circle = Math.sqrt(Math.max(0.05, 1 - tun.powerSlide * driveUse * driveUse));
-  let Fyr = -muR * Nr * circle * sat(alphaR, P.peakSlip, tun.falloff);
-
-  // at low speed, never push harder than what cancels the sideways motion in one step
-  const capF = (P.mass * 0.5) * Math.abs(flat) / dt, capR = (P.mass * 0.5) * Math.abs(vry) / dt;
-  if (Math.abs(Fyf) > capF) Fyf = Math.sign(Fyf) * capF;
-  if (Math.abs(Fyr) > capR) Fyr = Math.sign(Fyr) * capR;
-
-  // body-frame forces
-  let Fx = Fdrive + Fbrake * (u > 0 ? 1 : 0) - Fyf * sd;
-  let Fy = Fyr + Fyf * cd;
-  Fx -= P.drag * u * Math.abs(u) + P.roll * u + extraDrag * P.mass * u * 0.1;
-  Fy -= P.drag * w * Math.abs(w) * 2;
-  // stopping: brakes hold the car instead of jittering
-  if (c.brake > 0 && Math.abs(u) <= 1.0 && Fdrive === 0) Fx -= u * P.mass * 6;
-
-  const torque = P.a * Fyf * cd - P.b * Fyr;
-  c.r += torque / P.inertia * dt;
-  // spin guard: past ~35 degrees of slide, yaw that would swing the car further is damped,
-  // so a drift holds an angle instead of turning into a pirouette
-  if (speed > 5 && tun.spinGuard > 0) {
-    const beta = Math.atan2(w, Math.abs(u));
-    const excess = Math.abs(beta) - 0.6;
-    if (excess > 0 && c.r * beta < 0) c.r *= Math.max(0, 1 - Math.min(1, excess * 5) * tun.spinGuard * 14 * dt);
-  }
-  // yaw damping at very low speed (parking lot wobble)
-  if (speed < 3) c.r *= 1 - (3 - speed) / 3 * 0.25;
-
-  const ax = (Fx * ch - Fy * sh) / P.mass, ay = (Fx * sh + Fy * ch) / P.mass;
-  c.vx += ax * dt; c.vy += ay * dt;
+  c.vx = Math.cos(c.va) * c.s; c.vy = Math.sin(c.va) * c.s;
   c.x += c.vx * dt; c.y += c.vy * dt;
-  c.h += c.r * dt;
 
-  // tyre wall
-  const wall = track.wall;
-  if (ao > wall) {
-    const i = loc.i, s = Math.sign(loc.off);
-    const nx = track.nx[i] * s, ny = track.ny[i] * s; // outward
-    const pen = ao - wall;
-    c.x -= nx * pen; c.y -= ny * pen;
+  // tyre walls: slide along them
+  if (ao > track.wall) {
+    const i = loc.i, sg = Math.sign(loc.off);
+    const nx = track.nx[i] * sg, ny = track.ny[i] * sg;
+    c.x -= nx * (ao - track.wall); c.y -= ny * (ao - track.wall);
     const vn = c.vx * nx + c.vy * ny;
     if (vn > 0) {
-      const tx = c.vx - vn * nx, ty = c.vy - vn * ny;
-      c.vx = tx * 0.82 - vn * 0.3 * nx; c.vy = ty * 0.82 - vn * 0.3 * ny;
-      c.r += (Math.random() - 0.5) * vn * 0.05 + s * 0.02 * vn;
-      c.hit = Math.max(c.hit, Math.min(1, vn / 20));
+      const along = Math.cos(c.va - tangent) >= 0 ? tangent : tangent + Math.PI;
+      const impact = vn / Math.max(1, c.s);
+      c.s *= 1 - 0.45 * impact;
+      c.va = along - sg * 0.08 * (Math.cos(c.va - tangent) >= 0 ? 1 : -1);
+      c.h = wrap(c.h + wrap(along - c.h) * Math.min(1, 0.5 + impact));
+      c.vx = Math.cos(c.va) * c.s; c.vy = Math.sin(c.va) * c.s;
+      c.hit = Math.max(c.hit, Math.min(1, vn / 18));
+      c.drift = 0;
     }
   }
 
-  // state for effects
-  c.slipF = alphaF; c.slipR = alphaR;
-  c.bodySlip = speed > 3 ? Math.atan2(w, Math.abs(u)) : 0;
-  c.wheelspin = c.throttle > 0 ? driveUse * (1 - Math.min(1, Math.max(0, u) / 18)) : 0;
-  c.skid = Math.min(1, Math.max(
-    (Math.abs(alphaR) - P.peakSlip * 0.75) * 3.5,
-    (Math.abs(alphaF) - P.peakSlip) * 2.5,
-    c.handbrake > 0 && speed > 5 ? 0.6 : 0,
-    c.brake > 0 && u > 18 ? 0.25 : 0,
-    c.wheelspin > 0.75 ? (c.wheelspin - 0.75) * 3 : 0,
-  ) * Math.min(1, speed / 6));
-  if (c.surface === 'grass') c.skid *= 0.4;
+  // facing the wrong way for a while: turned around automatically
+  if (Math.cos(c.h - tangent) < -0.2) c.wrongT += dt; else c.wrongT = 0;
 
-  // drift boost: hold a slide, get a kick when the car straightens up
-  if (c.boost > 0) c.boost -= dt;
-  if (tun.driftBoost) {
-    const slide = Math.abs(c.bodySlip);
-    if (slide > 0.2 && speed > 12 && c.surface !== 'grass') {
-      c.driftTime += dt;
-      c.drift = Math.min(1, c.drift + dt * (0.35 + slide * 0.6));
-    } else if (slide < 0.1 || speed < 8) {
-      if (c.drift > 0.25 && c.driftTime > 0.5) {
-        c.boost = 0.4 + c.drift * 0.9;
-        c.boostPower = 0.5 + c.drift * 0.5;
-      }
-      c.drift = 0; c.driftTime = 0;
-    }
-    if (c.surface === 'grass') { c.drift = Math.max(0, c.drift - dt * 2); }
-  }
-  return u;
+  // effects
+  c.slipR = c.bodySlip;
+  c.skid = c.surface === 'grass' ? 0 : Math.min(1, Math.max(0, (slide - 0.12) * 3) * Math.min(1, c.s / 10));
+  c.throttle = 1;
+  c.wheelspin = c.s < 8 ? 1 - c.s / 8 : 0;
+  return c.s;
 }
 
 export function forwardSpeed(c) {
@@ -369,62 +298,34 @@ export function forwardSpeed(c) {
 }
 
 // ---------------------------------------------------------------------------------------
-// AI driver: follows the racing line with a personal offset, brakes to a speed profile.
-export function makeAI(track, skill, tun) {
-  const mu = tun.grip * 0.78 * (0.86 + 0.14 * skill);
-  return {
-    skill,
-    profile: speedProfile(track, mu, 11 + 3 * skill, 62),
-    bias: (Math.random() - 0.5) * 2.5,
-    wobble: Math.random() * 10,
-    dodge: 0,
-  };
+// AI driver: steers at a point ahead on the racing line, and drifts when the corner needs it.
+// It drives through the same two-button-shaped input as the player (analog, but the same rules).
+export function makeAI(track, skill) {
+  return { skill, bias: (Math.random() - 0.5) * 3, wobble: Math.random() * 10, dodge: 0 };
 }
 
 export function driveAI(c, ai, track, cars, dt, time) {
   const N = track.N;
-  const u = forwardSpeed(c);
-  const look = 5 + Math.max(0, u) * 0.42;
+  const look = 6 + c.s * 0.38;
   const k = (c.idx + Math.round(look / track.ds)) % N;
-  // dodge a slower car just ahead
-  let want = ai.bias + Math.sin(time * 0.3 + ai.wobble) * 0.8;
+  let want = ai.bias + Math.sin(time * 0.35 + ai.wobble) * 1.0;
   for (const o of cars) {
     if (o === c) continue;
-    let di = (o.idx - c.idx + N) % N;
+    const di = (o.idx - c.idx + N) % N;
     if (di > N / 2) continue;
     const ahead = di * track.ds;
-    if (ahead < 22 && Math.abs(o.off - c.off) < 3.2) {
-      const side = o.off > track.lineD[o.idx] ? -1 : 1;
-      want += side * 4.2 * (1 - ahead / 22);
-    }
+    if (ahead < 20 && Math.abs(o.off - c.off) < 3.2) want += (o.off > track.lineD[o.idx] ? -1 : 1) * 4 * (1 - ahead / 20);
   }
   ai.dodge += (want - ai.dodge) * Math.min(1, dt * 2);
   const lim = track.half - 1.6;
   const off = Math.max(-lim, Math.min(lim, track.lineD[k] + ai.dodge));
-  const txp = track.x[k] + track.nx[k] * off, typ = track.y[k] + track.ny[k] * off;
-  const dx = txp - c.x, dy = typ - c.y;
-  let ang = Math.atan2(dy, dx) - c.h;
-  while (ang > Math.PI) ang -= 2 * Math.PI;
-  while (ang < -Math.PI) ang += 2 * Math.PI;
-
-  // stuck: back out
-  if (c.reverseT > 0) {
-    c.reverseT -= dt;
-    c.in.steer = -Math.sign(ang); c.in.throttle = 0; c.in.brake = 1; c.in.handbrake = 0;
-    return;
-  }
-  if (Math.abs(u) < 1.5 && time > 4) c.stuck += dt; else c.stuck = 0;
-  if (c.stuck > 1.6) { c.stuck = 0; c.reverseT = 1.1; }
-
-  c.in.steer = Math.max(-1, Math.min(1, ang * 2.4));
-  const kb = (c.idx + Math.round((4 + Math.max(0, u) * 0.15) / track.ds)) % N;
-  let vt = ai.profile[kb];
-  if (c.surface === 'grass') vt = Math.min(vt, 22);
-  if (Math.abs(ang) > 0.9) vt = Math.min(vt, 12);
-  if (u < vt - 0.5) { c.in.throttle = Math.abs(c.bodySlip) > 0.3 ? 0.5 : 1; c.in.brake = 0; }
-  else if (u > vt + 2.5) { c.in.throttle = 0; c.in.brake = Math.min(1, (u - vt) / 6); }
-  else { c.in.throttle = 0.35; c.in.brake = 0; }
-  c.in.handbrake = 0;
+  const tx = track.x[k] + track.nx[k] * off, ty = track.y[k] + track.ny[k] * off;
+  const ang = wrap(Math.atan2(ty - c.y, tx - c.x) - c.h);
+  // steer like a player would: hold the key while the target is off to the side,
+  // deciding a few times a second (so it is beatable, and drives like one of us)
+  if (time < (ai.next || 0)) return;
+  ai.next = time + 0.12 + (1 - ai.skill) * 0.6;
+  c.in.steer = Math.abs(ang) > 0.06 ? Math.sign(ang) : 0;
 }
 
 // ---------------------------------------------------------------------------------------
@@ -485,8 +386,9 @@ export function makeRace(track, opts = {}) {
     else {
       const r = ROSTER[ri++ % ROSTER.length];
       car = makeCar({ name: r.name, color: r.color });
-      const skill = (opts.skill ?? 0.9) - (s / total) * 0.12 + Math.random() * 0.06;
-      car.ai = makeAI(track, Math.max(0.5, Math.min(1, skill)), tun);
+      const skill = (opts.skill ?? 0.9) - (s / total) * 0.04 + Math.random() * 0.02;
+      car.skill = Math.max(0.8, Math.min(1, skill));
+      car.ai = makeAI(track, car.skill);
     }
     placeOnGrid(track, car, s);
     cars.push(car);
@@ -505,7 +407,7 @@ export function placeOnGrid(track, car, slot) {
   car.x = track.x[i] + track.nx[i] * side;
   car.y = track.y[i] + track.ny[i] * side;
   car.h = Math.atan2(track.ty[i], track.tx[i]);
-  car.vx = car.vy = car.r = 0;
+  car.vx = car.vy = car.r = 0; car.va = car.h; car.s = 0;
   car.idx = i; car.lap = 0; car.halfway = false;
 }
 
@@ -515,10 +417,11 @@ export function resetCar(track, car) {
   car.x = track.x[i] + track.nx[i] * track.lineD[i];
   car.y = track.y[i] + track.ny[i] * track.lineD[i];
   car.h = Math.atan2(track.ty[i], track.tx[i]);
-  car.vx = car.vy = car.r = 0; car.steer = 0;
+  car.vx = car.vy = car.r = 0; car.steer = 0; car.va = car.h; car.s = 0;
+  car.drifting = 0; car.drift = 0; car.holdT = 0; car.boost = 0; car.wrongT = 0;
 }
 
-export const PHYS_DT = 1 / 240;
+export const PHYS_DT = 1 / 120;
 
 // Advance the race by dt (seconds), in physics substeps.
 export function stepRace(race, dt) {
@@ -531,14 +434,12 @@ export function stepRace(race, dt) {
     const go = race.time >= 0;
     for (const c of cars) {
       if (c.ai) {
-        if (c.finished) { // cruise after the flag
-          driveAI(c, c.ai, track, cars, h, race.time);
-          c.in.throttle *= 0.4;
-        } else driveAI(c, c.ai, track, cars, h, race.time);
+        driveAI(c, c.ai, track, cars, h, race.time);
       }
       if (!go) { c.vx = c.vy = c.r = 0; continue; } // held on the grid
       const prev = c.idx;
       stepCar(c, h, tun, track);
+      if (c.wrongT > 1.2) { resetCar(track, c); c.s = 8; c.vx = Math.cos(c.h) * 8; c.vy = Math.sin(c.h) * 8; }
       lapLogic(race, c, prev, events);
     }
     collideCars(cars);

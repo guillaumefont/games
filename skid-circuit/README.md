@@ -1,37 +1,30 @@
 # Skid Circuit
 
-A top-down racing prototype: an overhead camera, a car that grips until you ask it to slide,
-three laps against five rivals. One of the racing-style experiments of this repository (top-down).
+A top-down racing prototype with two-button controls: you only turn, the car does the rest. One of the racing-style experiments of this repository (top-down).
 
 **Play:** https://guillaumefont.github.io/games/skid-circuit/ (each pull request: `/games/skid-circuit/pr/N/`)
 
-![Race](docs/race.jpg)
 
-## Controls
+## How it plays
 
-Kept as simple as possible:
+**The car accelerates by itself. You only turn.**
 
-| | Keyboard | Gamepad | Touch |
+| | Keyboard | Gamepad | Phone |
 | --- | --- | --- | --- |
-| Steer | ← → (or A D) | left stick | ◀ ▶ buttons |
-| Gas | ↑ (or W) | RT / A | automatic |
-| Brake, then reverse | ↓ (or S) | LT / B | BRAKE |
-| Handbrake | Space | X / RB | DRIFT |
+| Turn | ← → (or A D) | stick or d-pad | hold the left or right half of the screen |
 
-You never need the handbrake: **holding full lock at speed lets the tail step out by itself** (easy drift),
-and holding a slide charges a **drift boost** that fires when the car straightens. Extra keys: `R` puts you back
-on the road, `C` switches the camera (Map: north up, Chase: turns with the car), `T` opens the handling panel,
-`M` mutes, `Esc` pauses. On touch, a car stuck against the wall is put back after 2.5 s.
+- **Tap** to nudge the car. **Hold** and the turn gets tighter the longer you hold; past half a second the
+  tail steps out and the car drifts around hairpins.
+- Drifting charges a boost; **let go** and it fires as the car straightens (a long drift gives a super boost).
+- It forgives: with no input the nose eases along the road, walls slide you along instead of stopping you,
+  and a car facing the wrong way is put back automatically. There is no brake and nothing to get stuck on.
+- The camera turns with your car, so left is always left on the screen (`C` switches to a fixed map view).
 
-## What's in it
+One track (Pine Hairpins), Race (3 laps, 5 rivals) or Time trial (laps against your best-lap ghost).
+`T` opens live sliders for the handling numbers, `M` mutes, `Esc` pauses.
 
-- **Modes:** Race (3 laps vs 5 AI rivals, Easy / Fair / Hard) and Time trial (endless laps against your best-lap ghost).
-- **Tracks:** Harbour Loop (fast sweepers), Pine Hairpins (tight, for drifting), Desert Mile (long straight, heavy braking).
-- **Feel:** a bicycle model with saturating tyres; throttle eats rear grip (power oversteer); a spin guard damps the
-  yaw past ~35° so a slide holds an angle; countersteer help; grass halves grip; tyre walls scrub speed.
-  Camera looks ahead along your velocity and zooms out with speed; skid marks, smoke, dust, sparks, screen shake.
-- **Sound:** a synthesised engine with gears, tyre squeal, impacts, start beeps (Web Audio, no files).
-- **Handling panel (`T`):** every handling number as a live slider, saved in the browser. Made for experimenting.
+v2 (2026-12-05): rebuilt after Guillaume found v1 too hard to control. v1 had a physics car with gas, brake,
+reverse and handbrake, three tracks and a north-up camera.
 
 ## Code
 
@@ -39,10 +32,10 @@ Plain ES modules, no build step, no dependencies.
 
 | File | What it does |
 | --- | --- |
-| `web/sim.js` | Tracks (Catmull-Rom centreline, racing line, AI speed profile), car physics, AI, collisions, laps. No DOM. |
+| `web/sim.js` | Track (Catmull-Rom centreline, racing line), arcade car handling, AI, collisions, laps. No DOM. |
 | `web/game.js` | Rendering (Canvas 2D), camera, input, sound, HUD, menus, ghost, handling panel. |
 | `web/index.html` | Page, styles, screens. |
-| `tests/sim_test.mjs` | Headless test: track geometry, handling basics, and a full 6-car AI race on each track. |
+| `tests/sim_test.mjs` | Headless test: track geometry, handling (tap, hold, drift, boost), a keyboard driver with human reaction time must lap cleanly, and a full AI race. |
 
 Run it locally: `cd skid-circuit/web && python3 -m http.server` then open http://localhost:8000.
 Test: `node skid-circuit/tests/sim_test.mjs`.
