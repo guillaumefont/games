@@ -559,8 +559,8 @@ class StartLine:
 
 
 ## Signs for the corners you can't take flat out, so they can be read from far away:
-## countdown boards (3, 2, 1 stripes) on the outside before the slower ones, then red chevron
-## boards around the outside of the bend, more and bigger the tighter it is.
+## countdown boards (3, 2, 1 stripes) on the outside before the slower ones. (Red chevrons
+## round the bends were removed: Guillaume found them useless, 2026-12-05.)
 class CornerSigns:
 	extends Node2D
 	var t: Sim.Track
@@ -573,7 +573,6 @@ class CornerSigns:
 	func _draw() -> void:
 		for k in t.corners:
 			var entry: int = k[0]
-			var apex: int = k[1]
 			var dir: float = k[2]
 			var grade: int = k[4]
 			var side := -dir * (t.wall + 3.2)  # the outside of the bend, behind the tyre wall
@@ -587,21 +586,6 @@ class CornerSigns:
 					draw_rect(Rect2(-0.7, -1.3, 1.4, 2.6), Color("#f4f4f0"))
 					for st in b + 1:
 						draw_rect(Rect2(-0.55 + st * 0.4, -1.1, 0.22, 2.2), Color("#1b1b1e"))
-			var span: int = maxi(apex - entry if apex >= entry else apex + t.n - entry, 2)
-			var step := maxi(2, roundi((9.0 - grade * 1.5) / t.ds))
-			var sz := 1.2 + 0.3 * grade
-			var j := -step
-			while j <= span + step:
-				var i := (entry + j + t.n) % t.n
-				if not _clear(t.pos(i, side)):
-					j += step
-					continue
-				draw_set_transform(t.pos(i, side), t.heading(i), Vector2.ONE * sz)
-				draw_rect(Rect2(-1.0 + 0.2, -0.75 + 0.25, 2.0, 1.5), Color(0, 0, 0, 0.25))
-				draw_rect(Rect2(-1.0, -0.75, 2.0, 1.5), Color("#d63a2f"))
-				var tip := Vector2(0, dir * 0.5)
-				draw_polyline(PackedVector2Array([Vector2(-0.6, -dir * 0.35), tip, Vector2(0.6, -dir * 0.35)]), Color("#f4f4f0"), 0.28)
-				j += step
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	## Not on another stretch of the road (tracks that fold back on themselves).
