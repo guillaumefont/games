@@ -344,6 +344,9 @@ in your PR, keep it short, and mention the change in the PR description.
 - Trees and rocks (phase 3): under `GFX.clean`, `Nature.crown/bush/rock` are gem-cut (`Nature._gems`: jittered,
   randomly turned 20-facet blobs, one tone per facet, lighter facing up) and `Nature.fir` is a folded-paper pine
   (`_paper_fir`: ten flat panels per tier, one tone per tier, a gentle wave on the hem, closed underneath).
+- Water and effects (phase 4): the water shader's `clean` uniform gives two calm tones (shallow, open) with a crisp
+  foam line and less glare; `PART_SHADER` has `fog_floor` too (effects never go black under fog); scorch decals and
+  unit shadow discs are lighter. Studio rooms in news and briefings (`story3d.gd`) keep their own lighting on purpose.
 
 ## Squads (Guillaume 2026-11-27: "auto groups that would merge the bottom and numbered group")
 

@@ -73,9 +73,10 @@ uniform sampler2D fog_tex : filter_linear, repeat_disable;
 global uniform vec2 af_map;
 uniform vec4 tint : source_color = vec4(1.0);
 uniform float use_fog = 1.0;
+uniform float fog_floor = 0.0;   // clean look: fog of war veils, never blackens
 void fragment() {
 	vec3 wp = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	float f = mix(1.0, texture(fog_tex, wp.xz / af_map).r, use_fog);
+	float f = mix(1.0, mix(fog_floor, 1.0, texture(fog_tex, wp.xz / af_map).r), use_fog);
 	ALBEDO = COLOR.rgb * tint.rgb * f;
 	%s
 }
@@ -93,6 +94,7 @@ uniform vec2 hn = vec2(129.0);
 uniform vec4 water_col : source_color = vec4(0.227, 0.525, 0.659, 0.84);
 uniform float glow = 0.0;
 uniform float fog_floor = 0.0;   // clean look: fog of war veils the water instead of blackening it
+uniform float clean = 0.0;       // clean look: two calm tones (shallow, open) with a crisp foam line, little glare
 uniform sampler2D reef_tex : filter_linear, repeat_disable;   // aurite reefs under the water (one texel a tile)
 varying vec3 wpos;
 void vertex() {
@@ -115,10 +117,12 @@ void fragment() {
 	float bed = bed_at(wpos.xz);
 	float depth = clamp(wpos.y - bed, 0.0, 10.0);
 	float deep = smoothstep(0.06, 0.34, depth);   // shallows (a hand of water over sand) read light, open water dark
+	deep = mix(deep, smoothstep(0.16, 0.22, depth) * 0.85, clean);
 	float wave = sin(wpos.x * 3.1 + wpos.z * 2.3 + TIME * 1.6) * 0.5 + 0.5;
 	float foam = (1.0 - smoothstep(0.01, 0.06 + wave * 0.05, depth)) * (1.0 - glow);
-	vec3 col = mix(water_col.rgb * 1.35 + vec3(0.04, 0.06, 0.05), water_col.rgb * 0.62, deep);
-	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
+	foam = mix(foam, (1.0 - smoothstep(0.035 + wave * 0.02, 0.045 + wave * 0.02, depth)) * (1.0 - glow), clean);
+	vec3 col = mix(water_col.rgb * 1.35 + vec3(0.04, 0.06, 0.05), water_col.rgb * mix(0.62, 0.8, clean), deep);
+	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0) * (1.0 - clean * 0.8);
 	col = mix(col, vec3(0.75, 0.85, 0.9), fres * 0.25 * (1.0 - glow));
 	col = mix(col, vec3(0.92, 0.95, 0.93), foam * 0.45);
 	ALBEDO = col * f * (1.0 - glow * 0.5);
@@ -127,8 +131,8 @@ void fragment() {
 	// aurite reefs glow up through the water with a slow amber pulse
 	float rf = texture(reef_tex, wpos.xz / af_map).r;
 	EMISSION += vec3(1.0, 0.42, 0.06) * rf * f * (0.55 + 0.3 * sin(TIME * 1.6 + wpos.x * 0.7 + wpos.z * 0.9));
-	ROUGHNESS = 0.2 + glow * 0.6 + foam * 0.5;
-	SPECULAR = 0.65 * f * (1.0 - glow) * (1.0 - foam);
+	ROUGHNESS = 0.2 + clean * 0.25 + glow * 0.6 + foam * 0.5;
+	SPECULAR = mix(0.65, 0.35, clean) * f * (1.0 - glow) * (1.0 - foam);
 }
 """
 
@@ -193,14 +197,15 @@ func _ready() -> void:
 	preview = _batch(_disc_mesh(7), _pmat("unshaded, cull_disabled, depth_draw_never", "ALPHA = 0.7;", false), 64)
 	# scorch decals
 	scorch_mesh = _disc_mesh(7)
-	scorch_mat = _pmat("unshaded, cull_disabled, depth_draw_never", "ALPHA = 0.6;", true)
-	scorch_mat.set_shader_parameter("tint", Color("17120e"))
+	scorch_mat = _pmat("unshaded, cull_disabled, depth_draw_never", "ALPHA = %s;" % ("0.38" if GFX.clean else "0.6"), true)
+	scorch_mat.set_shader_parameter("tint", Color("3b3129") if GFX.clean else Color("17120e"))
 
 # ---------------- materials / batches ----------------
 func _pmat(mode: String, extra: String, fog := true) -> ShaderMaterial:
 	var sh := Shader.new(); sh.code = PART_SHADER % [mode, extra]
 	var m := ShaderMaterial.new(); m.shader = sh
 	m.set_shader_parameter("fog_tex", fog_tex); m.set_shader_parameter("use_fog", 1.0 if fog else 0.0)
+	m.set_shader_parameter("fog_floor", 0.62 if GFX.clean else 0.0)
 	return m
 
 func _mesh_from(kind: String, prm := {}) -> ArrayMesh:
@@ -276,7 +281,7 @@ func _init_batches() -> void:
 		"gem": _batch(_mesh_from("oct"), _pmat("unshaded", "", false), 260),
 		"shard": _batch(_mesh_from("oct"), _pmat("unshaded", "", false), 120),
 		"field": _batch(_mesh_from("oct"), _pmat("unshaded", "", true), 420),
-		"shadow": _batch(disc, _pmat("unshaded, cull_disabled, depth_draw_never", "ALPHA = 0.28;", false), 80),
+		"shadow": _batch(disc, _pmat("unshaded, cull_disabled, depth_draw_never", "ALPHA = %s;" % ("0.16" if GFX.clean else "0.28"), false), 80),
 		"foam": _batch(_disc_mesh(20), _pmat("unshaded, blend_add, cull_disabled, depth_draw_never", "ALPHA = 0.5;"), 300),
 		"bomb": _batch(ico, _pmat("unshaded", "", false), 60),
 	}
@@ -332,7 +337,7 @@ func build_world() -> void:
 	# water
 	var wm := PlaneMesh.new(); wm.size = Vector2(Sim.MW, Sim.MH); wm.subdivide_width = 40; wm.subdivide_depth = 40
 	var water := MeshInstance3D.new(); water.mesh = wm; water.position = Vector3(Sim.MW / 2.0, -0.24, Sim.MH / 2.0)
-	var wsh := Shader.new(); wsh.code = WATER_SHADER; water_mat = ShaderMaterial.new(); water_mat.shader = wsh; water_mat.set_shader_parameter("fog_tex", fog_tex); water_mat.set_shader_parameter("fog_floor", 0.62 if GFX.clean else 0.0)
+	var wsh := Shader.new(); wsh.code = WATER_SHADER; water_mat = ShaderMaterial.new(); water_mat.shader = wsh; water_mat.set_shader_parameter("fog_tex", fog_tex); water_mat.set_shader_parameter("fog_floor", 0.62 if GFX.clean else 0.0); water_mat.set_shader_parameter("clean", 1.0 if GFX.clean else 0.0)
 	var wc: Array = TH.water
 	water_mat.set_shader_parameter("water_col", Color(wc[0], wc[1], wc[2], wc[3])); water_mat.set_shader_parameter("glow", 0.9 if TH.get("lava", false) else 0.0)
 	var himg := Image.create_from_data(Sim.HW, Sim.HH, false, Image.FORMAT_RF, S.H.to_byte_array())
