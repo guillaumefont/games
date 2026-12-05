@@ -27,12 +27,12 @@ const TUNING := {
 
 ## Handling presets, picked in Settings, applied over TUNING (which is "pro").
 ## Easy is the default (Guillaume, 2026-12-05: "still hard to drive", "cornering is hard", and the
-## bar: a lap without leaving the tarmac). 15% slower and 18% more grip; turning harder than the
+## bar: a lap without leaving the tarmac; then "slightly back up"). 11% slower and 14% more grip; turning harder than the
 ## tyres hold scrubs speed so the car tightens its line instead of running wide ("bite"). There is
 ## no help near the edge: Guillaume had it removed. tests/thumb_test.gd measures how often a late,
 ## clumsy thumb at race pace stays on the tarmac.
 const HANDLING := {
-	"easy": {"top": 34.0, "grip_g": 2.6, "assist": 0.85, "dirt": 0.1, "offline": 0.03, "bite": 12.0},
+	"easy": {"top": 35.5, "grip_g": 2.5, "assist": 0.8, "dirt": 0.12, "offline": 0.04, "bite": 9.0},
 	"normal": {"top": 37.0, "grip_g": 2.4, "assist": 0.75, "dirt": 0.18, "offline": 0.05, "bite": 6.0},
 	"pro": {},
 }
