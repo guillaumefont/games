@@ -13,6 +13,10 @@ const MEDIUM := 2
 const HIGH := 3
 
 static var level := HIGH
+## Clean look (Guillaume 2026-12-04, after Tether Rally's clean design): flat colour, crisp curved borders, soft light,
+## nothing that darkens the scene (fog of war is a pale veil). On by default; AF_LOOK=premium brings the previous
+## premium look back for side-by-side shots until Guillaume has played it.
+static var clean := OS.get_environment("AF_LOOK") != "premium"
 
 ## The level saved in prefs, or AF_GFX (1-3) for tests and screenshots, or a guess from the phone's memory.
 static func init_level(prefs: Dictionary) -> void:
@@ -84,6 +88,12 @@ static func light(sun: DirectionalLight3D, env: Environment, L: Dictionary, them
 	env.ambient_light_energy = L.ambE * M.amb
 	if RenderingServer.get_current_rendering_method() != "gl_compatibility":
 		env.adjustment_enabled = true; env.adjustment_saturation = G.sat; env.adjustment_contrast = G.con
+	if clean:
+		# soft and bright: a gentle warm sun, a stronger sky-tinted ambient, light shadows, no extra contrast
+		sun.light_energy *= 0.92; env.ambient_light_energy *= 1.3
+		env.ambient_light_color = env.ambient_light_color.lerp(Color("c9d6e2"), 0.35)
+		sun.shadow_opacity = 0.55
+		env.adjustment_saturation = minf(G.sat, 0.98); env.adjustment_contrast = 0.97
 	sun.shadow_enabled = level >= MEDIUM
 	sun.shadow_blur = 2.0 if level == HIGH else 1.4
 	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM if level == HIGH else RenderingServer.SHADOW_QUALITY_SOFT_LOW)
