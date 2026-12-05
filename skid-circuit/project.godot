@@ -3,7 +3,7 @@ config_version=5
 
 [application]
 
-config/name="Skid Circuit"
+config/name="Skidit"
 config/description="A top-down racer you steer with one finger."
 run/main_scene="res://scenes/boot.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
@@ -14,11 +14,13 @@ config/quit_on_go_back=false
 
 [display]
 
-window/size/viewport_width=1280
+window/size/viewport_width=720
 window/size/viewport_height=720
+window/size/window_width_override=720
+window/size/window_height_override=1280
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
-window/handheld/orientation=4
+window/handheld/orientation=1
 
 [input_devices]
 

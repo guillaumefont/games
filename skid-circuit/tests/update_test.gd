@@ -88,7 +88,7 @@ func run_boot(url: String, build: int, shell: String, fallback := "", store := f
 
 
 func _initialize() -> void:
-	print("Skid Circuit self-update test")
+	print("Skidit self-update test")
 	clean()
 	check(ProjectSettings.get_setting("application/run/main_scene") == "res://scenes/boot.tscn",
 		"the update check runs first (main scene)")

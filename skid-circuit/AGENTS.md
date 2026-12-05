@@ -1,6 +1,6 @@
 # Notes for coding agents
 
-Skid Circuit is the **top-down** racer of Guillaume's racing-style experiments (started 2026-12-04). On
+Skidit (folder `skid-circuit`, named Skidit by Guillaume on 2026-12-05) is the **top-down** racer of Guillaume's racing-style experiments (started 2026-12-04). On
 2026-12-05 Guillaume said "make it a real game" and chose to port it to **Godot 4.7** (web + Android like his
 other games); the web prototype in `web/` stays as the reference feel. Then: "Make it challenging. Realistic
 physics, drafting, road dirt".
@@ -16,3 +16,6 @@ physics, drafting, road dirt".
 - `scripts/boot.gd` is the shared self-update (settings section `[skid_circuit]`, stamped by CI).
 - CI: `skid-circuit-test.yml` (Node prototype test + Godot tests); `skid-circuit-build.yml` exports Web +
   Android, publishes `web/` under `prototype/`, and comments the preview links on PRs.
+- **Portrait first** (Guillaume, 2026-12-05, "very important"): the Android build is locked to portrait and the
+  HUD lays itself out for a tall screen (`Hud._layout`); landscape still works on desktop. Base size 720x720 with
+  `expand`, so the UI keeps its scale either way; check both shapes when touching the HUD or camera.

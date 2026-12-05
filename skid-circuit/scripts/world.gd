@@ -295,7 +295,8 @@ func update_camera(dt: float, view: Vector2) -> void:
 	var new_span := cur_span + (span - cur_span) * (1.0 - exp(-dt * 2.0))
 	cam.zoom = Vector2.ONE * (minf(view.x, view.y) / new_span)
 	var dir := atan2(p.vy, p.vx) if spd > 3.0 else p.h
-	var la := minf(10.0 + spd * 0.45, new_span * 0.28) if chase else minf(1.0, spd / 45.0) * 0.55 * spd
+	var tall := new_span * view.y / minf(view.x, view.y)  # the screen's height, in metres
+	var la := minf(10.0 + spd * (0.45 if tall <= new_span * 1.05 else 0.6), tall * 0.3) if chase else minf(1.0, spd / 45.0) * 0.55 * spd
 	var target := Vector2(p.x, p.y) + Vector2(cos(dir), sin(dir)) * la
 	cam.position = cam.position.lerp(target, 1.0 - exp(-dt * 6.0))
 	var want := dir + PI / 2.0 if chase else 0.0

@@ -1,12 +1,14 @@
-# Skid Circuit
+# Skidit
 
-A top-down racer you steer with one finger: the car does the gas, you only turn. One of the racing-style
+A top-down racer you steer with one finger, played with the phone held upright (portrait): the car does the gas, you only turn. One of the racing-style
 experiments of this repository (top-down), and the one Guillaume picked to make into a real game.
+
+Named Skidit by Guillaume on 2026-12-05 (the folder, workflows and APK file keep the old `skid-circuit` name).
 
 **Play:** https://guillaumefont.github.io/games/skid-circuit/ (Android APK: `skid-circuit.apk` next to it;
 each pull request: `/games/skid-circuit/pr/N/`). The original web prototype stays at `.../prototype/`.
 
-![Race](docs/godot-race.jpg)
+![Portrait](docs/godot-portrait.jpg) ![Race](docs/godot-race.jpg)
 
 ## How it plays
 

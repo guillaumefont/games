@@ -1,6 +1,6 @@
 class_name Game
 extends Node2D
-## Skid Circuit: menus, races, the championship, time trials and input. The rules of driving
+## Skidit: menus, races, the championship, time trials and input. The rules of driving
 ## live in sim.gd; this file runs them, reads the controls and shows the screens.
 ##
 ## Command line (after --): --autoplay (the player's car drives itself), --track=<id>,
@@ -408,7 +408,7 @@ func show_menu() -> void:
 		world.setup(built(Tracks.ALL[0]))
 		world.race = null
 	race = null
-	var v := hud.open_screen("SKID CIRCUIT", "Steer only: the car does the gas. Hold a turn to slide, let go to boost. Draft behind rivals, stay off the dusty edges.", 560)
+	var v := hud.open_screen("SKIDIT", "Steer only: the car does the gas. Hold a turn to slide, let go to boost. Draft behind rivals, stay off the dusty edges.", 560)
 	hud.button(v, "Championship", "cups", null, true)
 	hud.button(v, "Quick race", "pick", "quick")
 	hud.button(v, "Time trial", "pick", "trial")

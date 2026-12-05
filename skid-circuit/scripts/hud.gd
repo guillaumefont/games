@@ -34,6 +34,10 @@ var slider: TouchSlider
 var pause_btn: Button
 var draft_l: Label
 var touch_mode := false
+var time_card: Control
+var board_card: Control
+var speed_card: Control
+var banner_box: Control
 var _board_t := 0.0
 
 
@@ -139,6 +143,7 @@ func _build_race_ui() -> void:
 	tv.add_child(sub_l)
 	tc.add_child(tv)
 	race_ui.add_child(tc)
+	time_card = tc
 	# top right: standings
 	var bc := card(Vector2(190, 0))
 	bc.set_anchors_preset(Control.PRESET_TOP_RIGHT)
@@ -147,6 +152,7 @@ func _build_race_ui() -> void:
 	board.add_theme_constant_override("separation", 0)
 	bc.add_child(board)
 	race_ui.add_child(bc)
+	board_card = bc
 	# bottom left: speed, drift / boost
 	var sc := card(Vector2(200, 0))
 	sc.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
@@ -179,6 +185,7 @@ func _build_race_ui() -> void:
 	sv.add_child(dr)
 	sc.add_child(sv)
 	race_ui.add_child(sc)
+	speed_card = sc
 	draft_l = label("SLIPSTREAM", 18, true, COOL)
 	draft_l.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	draft_l.position = Vector2(-60, -150)
@@ -207,6 +214,7 @@ func _build_race_ui() -> void:
 	bn.add_child(banner)
 	bn.add_child(banner_sub)
 	race_ui.add_child(bn)
+	banner_box = bn
 	# touch: the slider and a pause button
 	slider = TouchSlider.new()
 	slider.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
@@ -228,6 +236,37 @@ func _build_race_ui() -> void:
 	pause_btn.visible = false
 	pause_btn.pressed.connect(func(): action.emit("pause", null))
 	race_ui.add_child(pause_btn)
+	for c: Control in [tc, bc, sc, draft_l, minimap, bn, slider, pause_btn]:
+		c.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	get_viewport().size_changed.connect(_layout)
+	_layout()
+
+
+## Places the race HUD for the screen's shape. Portrait (a phone held upright, the main way to
+## play on a phone): the slider gets the whole bottom edge, speed and map sit above it.
+func _layout() -> void:
+	var v := get_viewport().get_visible_rect().size
+	var portrait := v.y > v.x
+	time_card.position = Vector2(v.x / 2.0 - 110.0, 14)
+	board_card.position = Vector2(v.x - 206.0, 14)
+	pause_btn.position = Vector2(v.x - 70.0, 14)
+	banner_box.position = Vector2(v.x / 2.0 - 400.0, v.y * 0.3 - 60.0)
+	if portrait:
+		slider.size = Vector2(minf(v.x - 48.0, 460.0), 70)
+		slider.position = Vector2((v.x - slider.size.x) / 2.0, v.y - 96.0)
+		speed_card.position = Vector2(16, v.y - 236.0)
+		minimap.size = Vector2(200, 170)
+		minimap.position = Vector2(v.x - 216.0, v.y - 288.0)
+		draft_l.position = Vector2(v.x / 2.0 - 60.0, v.y - 300.0)
+		time_card.position.y = 92.0 if v.x < 560.0 else 14.0  # under pos / lap on a narrow screen
+	else:
+		slider.size = Vector2(300, 70)
+		slider.position = Vector2(v.x / 2.0 - 150.0, v.y - 86.0)
+		speed_card.position = Vector2(16, v.y - 126.0)
+		minimap.size = Vector2(180, 150)
+		minimap.position = Vector2(v.x - 196.0, v.y - 166.0)
+		draft_l.position = Vector2(v.x / 2.0 - 60.0, v.y - 150.0)
+	slider.queue_redraw()
 
 
 func set_touch(on: bool) -> void:

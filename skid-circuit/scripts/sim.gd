@@ -1,6 +1,6 @@
 class_name Sim
 extends RefCounted
-## Skid Circuit: the simulation (tracks, car handling, AI, laps). No nodes here, so the
+## Skidit: the simulation (tracks, car handling, AI, laps). No nodes here, so the
 ## headless test runs exactly the code the game runs. A 1:1 port of the web prototype's
 ## web/sim.js (the spec). Units: metres, seconds, radians. World axes are screen axes
 ## (y points down), so a positive heading change turns the car clockwise (to its right).
