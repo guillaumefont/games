@@ -36,6 +36,7 @@ static func _h(i: int, k: int) -> float:
 ## A fir in faceted tiers, y from 0.16 to 1, base radius about 0.36. Each tier is darker underneath and at its base.
 static func fir() -> ArrayMesh:
 	if _cache.has("fir"): return _cache.fir
+	if GFX.clean: _cache.fir = _paper_fir(); return _cache.fir
 	var B := Mb.new()
 	var tiers := 4 if GFX.level >= GFX.MEDIUM else 3
 	var seg := 8 if GFX.level >= GFX.MEDIUM else 6
@@ -74,6 +75,9 @@ static func _ico80(c: Vector3, r: float, sc: Vector3, n0: int) -> Array:
 ## Round faceted leaf crown (broad trees), y up to about 0.8, lighter on top.
 static func crown() -> ArrayMesh:
 	if _cache.has("crown"): return _cache.crown
+	if GFX.clean:
+		_cache.crown = _gems([[Vector3(0, .5, 0), .28], [Vector3(.12, .64, -.07), .2], [Vector3(-.13, .58, .09), .19]], Vector3(1, .86, 1), 5, 0.62)
+		return _cache.crown
 	var B := Mb.new()
 	for bl in [[Vector3(0, .5, 0), .27], [Vector3(.11, .63, -.07), .19], [Vector3(-.12, .58, .09), .18]]:
 		var c: Vector3 = bl[0]
@@ -86,6 +90,9 @@ static func crown() -> ArrayMesh:
 ## A low bush, y 0 to about 0.8, radius about 0.6.
 static func bush() -> ArrayMesh:
 	if _cache.has("bush"): return _cache.bush
+	if GFX.clean:
+		_cache.bush = _gems([[Vector3(0, .32, 0), .42], [Vector3(.3, .26, .14), .3], [Vector3(-.26, .22, -.16), .3]], Vector3(1, .8, 1), 11, 0.6)
+		return _cache.bush
 	var B := Mb.new()
 	for bl in [[Vector3(0, .32, 0), .42], [Vector3(.3, .26, .14), .3], [Vector3(-.26, .22, -.16), .3]]:
 		var c: Vector3 = bl[0]
@@ -98,6 +105,7 @@ static func bush() -> ArrayMesh:
 ## A chunky faceted rock, radius about 1, flattened; tops lighter than the sides.
 static func rock() -> ArrayMesh:
 	if _cache.has("rock"): return _cache.rock
+	if GFX.clean: _cache.rock = _gems([[Vector3.ZERO, 1.0]], Vector3(1, .7, 1), 21, 0.72); return _cache.rock
 	var B := Mb.new()
 	for t in _ico80(Vector3.ZERO, 1.0, Vector3(1, .72, 1), 21):
 		var sh: Array = []
@@ -148,3 +156,49 @@ static func puff() -> ArrayMesh:
 
 static func reset() -> void:
 	_cache.clear()
+
+
+# ---------------- clean look (GFX.clean, Guillaume 2026-12-04, after Tether Rally) ----------------
+## Gem-cut blobs: each a convex volume of fairly even flat facets (a jittered icosahedron, 20 faces), one tone per
+## facet (lighter facing up, never a painted pattern), so crowns, bushes and rocks read as cut, not round.
+static func _gems(blobs: Array, sc: Vector3, n0: int, base: float) -> ArrayMesh:
+	Models._ico()
+	var B := Mb.new()
+	for bi in blobs.size():
+		var c: Vector3 = blobs[bi][0]; var r: float = blobs[bi][1]
+		# a random turn per blob, so the facets of neighbouring blobs never line up
+		var bs := Basis.from_euler(Vector3(_h(n0, bi) * TAU, _h(bi, n0 + 3) * TAU, _h(n0 + bi, 9) * TAU))
+		var pts: Array = []
+		for k in Models._ico_v.size():
+			var p: Vector3 = bs * Models._ico_v[k]
+			pts.append(c + p * r * (0.9 + 0.2 * _h(k + bi * 31, n0)) * sc)
+		for f in Models._ico_f:
+			var a: Vector3 = pts[f[0]]; var b: Vector3 = pts[f[1]]; var d: Vector3 = pts[f[2]]
+			var nn := (b - a).cross(d - a).normalized()
+			if nn.dot((a + b + d) / 3.0 - c) < 0: nn = -nn
+			var g := _grey(base + 0.3 * clampf(nn.y * 0.5 + 0.5, 0.0, 1.0) + 0.06 * (_h(f[0] + f[1] * 13, n0 + bi) - 0.5))
+			B.tri(a, b, d, c, [g, g, g])
+	return B.mesh()
+
+## A folded-paper pine: a wide stack of skirts, each ten flat panels with crisp folds, one tone per tier. The hem is
+## a gentle wave (points low and high in turn) and each skirt is closed underneath in its own tone.
+static func _paper_fir() -> ArrayMesh:
+	var B := Mb.new()
+	var tiers := 4 if GFX.level >= GFX.MEDIUM else 3
+	var seg := 10
+	for t in tiers:
+		var k3 := t * 3.0 / tiers
+		var y0 := 0.16 + 0.2 * k3; var hh := 0.46 - 0.06 * k3
+		var r := 0.38 * (1.0 - 0.22 * k3)
+		var top := Vector3(0, minf(y0 + hh, 1.0), 0)
+		var neck := Vector3(0, y0 + 0.05, 0)
+		var g := _grey(0.74 + 0.07 * t)
+		var hem: Array = []
+		for k in seg:
+			var a := TAU * (k + t * 0.5) / seg
+			hem.append(Vector3(cos(a) * r, y0 + (0.035 if k % 2 == 0 else -0.035), sin(a) * r))
+		for k in seg:
+			var p0: Vector3 = hem[k]; var p1: Vector3 = hem[(k + 1) % seg]
+			B.tri(p0, p1, top, Vector3(0, y0 + hh * 0.3, 0), [g, g, g])
+			B.tri(p0, p1, neck, Vector3(0, y0 + hh * 0.6, 0), [g, g, g])
+	return B.mesh()

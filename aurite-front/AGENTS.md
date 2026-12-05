@@ -337,6 +337,9 @@ in your PR, keep it short, and mention the change in the PR description.
   of war into a pale veil. `GFX.light` softens the sun, lifts the sky-tinted ambient and sets `shadow_opacity` 0.55.
   Models use `Models.CLEAN_LOOK` (no cloud or rim, flatter hemisphere, `look_fog` caps fog darkening at 0.62); water
   has `fog_floor`. Off the map the void is a pale haze (`View3D` background, `under`), cutscenes keep their dusk sky.
+- Trees and rocks (phase 3): under `GFX.clean`, `Nature.crown/bush/rock` are gem-cut (`Nature._gems`: jittered,
+  randomly turned 20-facet blobs, one tone per facet, lighter facing up) and `Nature.fir` is a folded-paper pine
+  (`_paper_fir`: ten flat panels per tier, one tone per tier, a gentle wave on the hem, closed underneath).
 
 ## Squads (Guillaume 2026-11-27: "auto groups that would merge the bottom and numbered group")
 
