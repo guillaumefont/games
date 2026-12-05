@@ -88,25 +88,28 @@ func clean_look(g: Game) -> void:
 		check(cm != Models.ground_mat() and float(cm.get_shader_parameter("hmap_on")) == 1.0 and hm != null
 			and hm.get_width() == int(n.x) * Models.HMAP_UP and hm.get_height() == int(n.y) * Models.HMAP_UP,
 			"%s: the chunk's edges follow smooth curves (heights upsampled %dx)" % [theme, Models.HMAP_UP])
-	# a canyon's floor is the walls' own light rock, one surface with no band lines on it (Guillaume,
-	# 2026-12-04: "I'm ok with the canyon floor being light beige but the lines have to go")
-	# (rust in the dunes, 2026-12-05: "same in sand")
+	# canyon floors are one plain sand colour on one smooth line, with only the steep walls bare
+	# (Guillaume, 2026-12-05: "restore the sand at the bottom but without the weird lumps"; before
+	# that, 2026-12-04: "the lines have to go")
 	for theme: String in ["coast", "dunes"]:
 		g.apply_theme(theme)
+		var sand := Models.ground_class([Models.FLOOR_SAND[theme], 1.0])
 		var deep := 0
-		var bare := 0
+		var plain := 0
 		for k in 30:
 			var cm2 := Models.ground_chunk(g.noise, -k * 40.0, Vector2(64, 40), 2.0, 0.0)
 			var a2 := cm2.surface_get_arrays(cm2.get_surface_count() - 1)
 			var vv: PackedVector3Array = a2[Mesh.ARRAY_VERTEX]
 			var cc: PackedColorArray = a2[Mesh.ARRAY_COLOR]
 			var uu: PackedVector2Array = a2[Mesh.ARRAY_TEX_UV2]
+			var nn: PackedVector3Array = a2[Mesh.ARRAY_NORMAL]
 			for i in vv.size():
-				if vv[i].y - Models.floor_y() < -2.0 and (theme == "dunes" or uu[i].y - Models.LUT_OFS >= 0.0):
+				if vv[i].y - Models.floor_y() < -2.0 and nn[i].y > 0.97 and (theme == "dunes" or uu[i].y - Models.LUT_OFS >= 0.0):
 					deep += 1
-					if cc[i].a < 0.5:
-						bare += 1
-		check(deep > 100 and bare >= deep * 0.9, "%s: canyon floors are the walls' bare rock, no bands on them (%d of %d)" % [theme, bare, deep])
+					var cl := Models.ground_class([uu[i].y - Models.LUT_OFS, cc[i].a])
+					if cl == sand:
+						plain += 1
+		check(deep > 100 and plain >= deep * 0.9, "%s: flat canyon floors are plain sand, no bands or lumps on them (%d of %d)" % [theme, plain, deep])
 	# no stray specks (2026-12-05: "a little patch of water on the left, a sliver of grass on the right")
 	g.apply_theme("coast")
 	var grid := []
