@@ -93,6 +93,7 @@ func start_race(def: Dictionary, opts := {}) -> void:
 		"laps": opts.get("laps", 99 if mode == "trial" else def.get("laps", 3))}
 	if mode == "trial":
 		ro.player_slot = 0
+	ro.tuning = Sim.HANDLING.get(Save.setting("handling", "easy"), {})
 	race = Sim.make_race(t, ro)
 	for c in race.cars:
 		if c.is_player:
@@ -373,6 +374,11 @@ func _on_action(act: String, arg: Variant) -> void:
 			start_race(Tracks.by_id(arg), {"mode": "trial", "rivals": 0})
 		"settings":
 			show_settings()
+		"handling":
+			var names: Array = Sim.HANDLING_NAMES
+			var cur: String = Save.setting("handling", "easy")
+			Save.set_setting("handling", names[(names.find(cur) + 1) % names.size()])
+			show_settings()
 		"invert":
 			invert = not invert
 			Save.set_setting("invert", invert)
@@ -514,6 +520,9 @@ func show_tracks(kind: String) -> void:
 func show_settings() -> void:
 	var v := hud.open_screen("Settings", "", 520)
 	hud.screen.set_meta("sub", true)
+	var hd: String = Save.setting("handling", "easy")
+	hud.button(v, "Handling: %s" % hd, "handling")
+	v.add_child(hud.label({"easy": "Slower, lots of grip, the car helps keep you on the road.", "normal": "Faster, less grip.", "pro": "Full speed, real grip limits, dusty edges bite."}.get(hd, ""), 14, false, Color(1, 1, 1, 0.6)))
 	hud.button(v, "Touch wheel: %s" % ("inverted" if invert else "normal"), "invert")
 	v.add_child(hud.label("Turn the wheel at the bottom: put a finger on it (or anywhere) and turn it round.", 14, false, Color(1, 1, 1, 0.6)))
 	hud.button(v, "Camera: %s" % ("turns with the car" if world.cam_mode == "chase" else "north up"), "camera")
