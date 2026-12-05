@@ -38,5 +38,7 @@ jobs:
         run: ./godot --headless --path . --script tests/game_test.gd
       - name: Switching tracks (every track from the menu, with a live camera)
         run: ./godot --headless --path . --script tests/track_switch_test.gd
+      - name: Clumsy thumb does clean laps on easy
+        run: ./godot --headless --path . --script tests/thumb_test.gd
       - name: Self-update (game pack download, checks, APK offer)
         run: ./godot --headless --path . --script tests/update_test.gd

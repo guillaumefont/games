@@ -22,7 +22,23 @@ const TUNING := {
 	"draft": 0.09,       # top speed gained right behind another car
 	"dirt": 0.25,        # grip lost on fully dirty road
 	"offline": 0.08,     # grip lost off the rubbered racing line (dust)
+	"scrub": 0.0,        # too fast for the turn: the tyres scrub this much speed (m/s per second at full understeer)
+	"edge": 0.0,         # near the edge, heading off the road: the nose is eased back along it (rad/s)
 }
+
+## Handling presets, picked in Settings, applied over TUNING (which is "pro").
+## Easy is the default (Guillaume, 2026-12-05: "still hard to drive"): 15% slower, 18% more
+## grip (so most bends go flat out and a hairpin after a straight comes at a speed that can be
+## slid off), a stronger hand keeping the car along the road, almost no dust off the line, and
+## running wide near the edge sheds speed and eases the nose back along the road. Checked with a
+## clumsy thumb on the wheel (tests/thumb_test.gd): on pro it leaves the road on every track.
+## The turn rate itself is not raised: a twitchier car made a late-reacting driver weave.
+const HANDLING := {
+	"easy": {"top": 34.0, "grip_g": 2.6, "assist": 0.85, "dirt": 0.1, "offline": 0.03, "scrub": 12.0, "edge": 2.5},
+	"normal": {"top": 37.0, "grip_g": 2.4, "assist": 0.75, "dirt": 0.18, "offline": 0.05, "scrub": 6.0, "edge": 1.2},
+	"pro": {},
+}
+const HANDLING_NAMES := ["easy", "normal", "pro"]
 
 const G := 9.81
 
@@ -487,6 +503,16 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 		c.understeer = clampf((absf(dva) - max_dva) / max_dva, 0.0, 1.0)
 		dva = signf(dva) * max_dva
 	c.va = wrap_angle(c.va + dva)
+	# forgiving handling: running wide sheds speed instead of leaving the road, and near the
+	# edge the car is eased back along it (Guillaume, 2026-12-05: "cornering is hard")
+	if (tun.edge > 0.0 or tun.scrub > 0.0) and c.surface != "grass" and c.s > 6.0:
+		var near := clampf((ao - (t.half - 2.0)) / 2.5, 0.0, 1.0)
+		var out := wrap_angle(c.va - tangent) * signf(c.off)  # > 0: heading further out
+		if near > 0.0 and out > 0.0:
+			var fix := minf(out, tun.edge * near * dt)
+			c.va = wrap_angle(c.va - fix * signf(c.off))
+			c.h = wrap_angle(c.h - fix * signf(c.off))
+			c.s = maxf(10.0, c.s - tun.scrub * near * minf(1.0, out * 4.0) * dt)
 	c.body_slip = wrap_angle(c.h - c.va)
 	# a sideways slide scrubs speed: tyres dragged across the road
 	c.s = maxf(0.0, c.s - tun.slide_drag * tun.grip_g * G * mu * absf(sin(c.body_slip)) * dt)
