@@ -2349,6 +2349,10 @@ static func conifer(b: Builder, p: Vector3, r: float) -> void:
 	count("conifer")
 	place(b, p, r * 6.0)
 	var tall := 1.4 + hash2(p.x, p.z) * 0.9
+	if clean:
+		var cv: Array = CLEAN_TREES.conifer
+		stamp(b, clean_part("conifer", int(r * 97.0) % 4), Vector3(1.45, tall, 1.45), [cv[int(r * 53.0) % cv.size()], CLEAN_TREES.trunk])
+		return
 	var tc := FOREST.darkened(0.05 + r * 0.15)
 	b.prism(Vector3(0, -0.1, 0), ngon(0.8, 7), 0, tall * 0.6, tc, Vector2(0.45, 0.45))
 	b.prism(Vector3(0, -0.1 + tall * 0.45, 0), ngon(0.6, 7, 0.4), 0, tall * 0.6, tc.lightened(0.06), Vector2(0.05, 0.05))
@@ -2358,8 +2362,11 @@ static func conifer(b: Builder, p: Vector3, r: float) -> void:
 static func broadleaf(b: Builder, p: Vector3, r: float) -> void:
 	place(b, p, r * TAU)
 	count("broadleaf")
-	var c := LEAF.darkened(r * 0.2).lerp(Color8(0x8c, 0xb4, 0x4a), maxf(0.0, r - 0.7) * 2.0)
 	var big := 0.85 + r * 0.35
+	if clean:
+		stamp(b, clean_part("round", int(r * 97.0) % 4), Vector3.ONE * big, [clean_leaf(r), CLEAN_TREES.trunk])
+		return
+	var c := LEAF.darkened(r * 0.2).lerp(Color8(0x8c, 0xb4, 0x4a), maxf(0.0, r - 0.7) * 2.0)
 	b.prism(Vector3.ZERO, ngon(0.09, 5), -0.1, 0.55 * big, WOOD)
 	b.prism(Vector3(0, 0.45 * big, 0), ngon(0.6 * big, 7), 0, 0.42 * big, c, Vector2(1.08, 1.08))
 	b.prism(Vector3(0, 0.87 * big, 0), ngon(0.65 * big, 7, 0.2), 0, 0.42 * big, c.lightened(0.07), Vector2(0.35, 0.35))
@@ -2368,8 +2375,179 @@ static func broadleaf(b: Builder, p: Vector3, r: float) -> void:
 static func bush(b: Builder, p: Vector3, r: float) -> void:
 	count("bush")
 	place(b, p, r * TAU)
+	if clean:
+		stamp(b, clean_part("bush", int(r * 97.0) % 3), Vector3.ONE, [CLEAN_TREES.bush, CLEAN_TREES.trunk])
+		return
 	b.prism(Vector3.ZERO, ngon(0.34, 6), -0.1, 0.32, LEAF.darkened(0.15 + r * 0.1), Vector2(0.55, 0.55))
 	b.prism(Vector3(0.3, 0, 0.1), ngon(0.22, 6), -0.1, 0.22, LEAF.darkened(0.08), Vector2(0.5, 0.5))
+
+
+# ---------------------------------------------------------------- the clean look's trees
+## Trees as Tether Rally's (Guillaume, 2026-12-04: "take a similar tree model to what's in tether"):
+## broadleaf crowns cut like gems (a convex volume of flat, fairly even, many-sided facets, a smaller
+## one set off to a side), pines of stacked folded-paper skirts with a wavy hem, one tone per tier,
+## bushes as low gems. Each tree kind in a few close tones plus a rare warm one. Built once per
+## variant round its own origin (`clean_part`), then stamped into the chunk (`stamp`).
+const CLEAN_TREES := {
+	"round": [[Color("#4f8a3f"), 46], [Color("#629a45"), 34], [Color("#86ad4c"), 12], [Color("#d9b458"), 8]],
+	"conifer": [Color("#2f6b55"), Color("#3c7a5c")],
+	"trunk": Color("#7a5a44"), "bush": Color("#5c9443"),
+}
+static var _parts := {}
+
+
+## The crown colour for a broadleaf from its random `r`, dealt by the shares in `CLEAN_TREES`.
+static func clean_leaf(r: float) -> Color:
+	var x := fposmod(r * 131.7, 1.0) * 100.0
+	for v: Array in CLEAN_TREES.round:
+		x -= float(v[1])
+		if x < 0.0:
+			return v[0]
+	return CLEAN_TREES.round[0][0]
+
+
+## One variant of a clean tree kind ("round", "conifer", "bush"): triangles [a, b, c, out, part,
+## tone], part 0 the leaves and 1 the trunk, tone the face's lightening (darkening below 0).
+static func clean_part(kind: String, v: int) -> Array:
+	var key := "%s%d" % [kind, v]
+	if not _parts.has(key):
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 7 + v * 31 + kind.length() * 1000
+		var out := []
+		match kind:
+			"round":   # 1.3 m tall, a 0.62 m crown
+				_trunk(out, 0.1, 0.07, 0.75)
+				_gem(out, Vector3(0, 0.8, 0), 0.6, 0.82, rng, 18)
+				var a := rng.randf() * TAU
+				var d := 0.6 * rng.randf_range(0.45, 0.6)
+				_gem(out, Vector3(cos(a) * d, rng.randf_range(0.95, 1.1), sin(a) * d), 0.6 * rng.randf_range(0.55, 0.66), 0.88, rng, 12)
+			"conifer":   # 1 tall, 1 wide: stamped to each tree's height and width
+				_paper_pine(out, 3, rng)
+			"bush":
+				_gem(out, Vector3(0, 0.1, 0), 0.34, 0.78, rng, 12, 0.1, -0.12)
+				_gem(out, Vector3(0.27, 0.06, 0.1), 0.22, 0.78, rng, 10, 0.1, -0.08)
+		_parts[key] = out
+	return _parts[key]
+
+
+## Adds a built variant to the chunk at the builder's placement, scaled by `sc`, in `cols`
+## (leaves, trunk).
+static func stamp(b: Builder, tris: Array, sc: Vector3, cols: Array) -> void:
+	for t: Array in tris:
+		var c: Color = cols[t[4]]
+		var tone: float = t[5]
+		b.tri((t[0] as Vector3) * sc, (t[1] as Vector3) * sc, (t[2] as Vector3) * sc, c.lightened(tone) if tone > 0.0 else c.darkened(-tone), t[3])
+
+
+static func _trunk(out: Array, r0: float, r1: float, h: float) -> void:
+	for k in 6:
+		var a0 := TAU * k / 6.0
+		var a1 := TAU * (k + 1) / 6.0
+		var d0 := Vector3(cos(a0), 0, sin(a0))
+		var d1 := Vector3(cos(a1), 0, sin(a1))
+		var o := (d0 + d1) * 0.5
+		out.append([d0 * r0 + Vector3(0, -0.1, 0), d1 * r0 + Vector3(0, -0.1, 0), d1 * r1 + Vector3(0, h, 0), o, 1, 0.0])
+		out.append([d0 * r0 + Vector3(0, -0.1, 0), d1 * r1 + Vector3(0, h, 0), d0 * r1 + Vector3(0, h, 0), o, 1, 0.0])
+
+
+## A leafy mass cut like a gem (Tether Rally's `_cc_gem`): what is left of a ball after n flat
+## cuts spread evenly round it, each a little off its place and depth; ky flattens it, floor_y
+## (if set) cuts it off flat underneath.
+static func _gem(out: Array, c: Vector3, r: float, ky: float, rng: RandomNumberGenerator, n := 16, rough := 0.1, floor_y := -INF) -> void:
+	var nrm: Array = []
+	var dist: Array = []
+	var spin := rng.randf() * TAU
+	for k in n:
+		var y := 1.0 - 2.0 * (k + 0.5) / n
+		var rad := sqrt(1.0 - y * y)
+		var a := spin + k * 2.39996
+		var d := Vector3(cos(a) * rad, y, sin(a) * rad) + Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * rough
+		nrm.append(d.normalized())
+		dist.append(r * (1.0 + rng.randf_range(-rough, rough) * 0.6))
+	if floor_y > -INF:
+		nrm.append(Vector3.DOWN)
+		dist.append(-floor_y / ky)
+	for i in nrm.size():
+		var ni: Vector3 = nrm[i]
+		var u := ni.cross(Vector3.UP if absf(ni.y) < 0.9 else Vector3.RIGHT).normalized()
+		var v := ni.cross(u)
+		var o: Vector3 = ni * float(dist[i])
+		var poly: Array = [o + (u + v) * r * 4.0, o + (v - u) * r * 4.0, o - (u + v) * r * 4.0, o + (u - v) * r * 4.0]
+		for j in nrm.size():
+			if j == i or poly.size() < 3:
+				continue
+			var nj: Vector3 = nrm[j]
+			var dj: float = dist[j]
+			var cut: Array = []
+			for q in poly.size():
+				var pa: Vector3 = poly[q]
+				var pb: Vector3 = poly[(q + 1) % poly.size()]
+				var da := pa.dot(nj) - dj
+				var db := pb.dot(nj) - dj
+				if da <= 0.0:
+					cut.append(pa)
+				if (da < 0.0 and db > 0.0) or (da > 0.0 and db < 0.0):
+					cut.append(pa.lerp(pb, da / (da - db)))
+			poly = cut
+		if poly.size() < 3:
+			continue
+		var fn := Vector3(ni.x, ni.y / ky, ni.z).normalized()
+		var tone := fn.y * 0.1 + rng.randf_range(-0.025, 0.025)
+		for q in range(1, poly.size() - 1):
+			var pts := [poly[0], poly[q], poly[q + 1]]
+			for m in 3:
+				pts[m] = c + Vector3(pts[m].x, pts[m].y * ky, pts[m].z)
+			out.append([pts[0], pts[1], pts[2], fn, 0, tone])
+
+
+## A pine of stacked folded-paper skirts (Tether Rally's `cc_conifer`), 1 tall and about 1 wide:
+## each tier ten flat panels meeting at crisp folds, its hem a gentle wave, one tone per tier, the
+## underside closed in the tier's tone.
+static func _paper_pine(out: Array, tiers: int, rng: RandomNumberGenerator) -> void:
+	_trunk(out, 0.08, 0.06, 0.25)
+	var sides := 10
+	var n_t := tiers + 1
+	var h := 1.0
+	var r := 0.42
+	var y0 := h * 0.1
+	var turn0 := rng.randf() * TAU
+	var wsum := 0.0
+	for t in n_t:
+		wsum += lerpf(1.25, 0.8, float(t) / (n_t - 1))
+	var y := y0
+	for t in n_t:
+		var f := float(t) / (n_t - 1)
+		var step := (h - y0) * 0.86 * lerpf(1.25, 0.8, f) / wsum
+		var tall := step * 1.7
+		var rr := r * 1.3 * lerpf(1.0, 0.3, f)
+		var last := t == n_t - 1
+		var apex := Vector3(0, h if last else y + tall, 0)
+		var rot := turn0 + (TAU / sides) * 0.5 * t + rng.randf_range(-0.1, 0.1)
+		var hem: Array = []
+		var top: Array = []
+		for k in sides:
+			var a := rot + TAU * k / sides
+			var dir := Vector3(cos(a), 0, sin(a))
+			var wave := -tall * 0.12 if k % 2 == 0 else tall * rng.randf_range(0.1, 0.14)
+			hem.append(dir * rr * rng.randf_range(0.97, 1.03) * (1.0 if k % 2 == 0 else 0.93) + Vector3(0, y + wave, 0))
+			top.append(apex if last else dir * rr * 0.16 + Vector3(0, y + tall, 0))
+		var inner := Vector3(0, y - tall * 0.2, 0)
+		var tone := 0.04 * t
+		for k in sides:
+			var c0: Vector3 = hem[k]
+			var c1: Vector3 = hem[(k + 1) % sides]
+			var t0: Vector3 = top[k]
+			var t1: Vector3 = top[(k + 1) % sides]
+			var away := (c0 + c1) * 0.5
+			away.y = 0.0
+			var fn := (c1 - c0).cross(t0 - c0).normalized()
+			if fn.dot(away) < 0.0:
+				fn = -fn
+			out.append([c0, c1, t1, fn, 0, tone])
+			if not last:
+				out.append([c0, t1, t0, fn, 0, tone])
+			out.append([c1, c0, inner, Vector3.DOWN, 0, tone - 0.08])
+		y += step
 
 
 ## One to three boulders round `p`, sized about `s`; `wet` ones are darker and ringed with surf.

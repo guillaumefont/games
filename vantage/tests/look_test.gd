@@ -131,6 +131,25 @@ func clean_look(g: Game) -> void:
 		edge.append(col)
 	var kept := Models.despeck(edge)
 	check(Models.ground_class(kept[2][3]) != Models.ground_class(kept[3][3]), "a straight shore stays where it is")
+	# trees as Tether Rally's (Guillaume, 2026-12-04: "take a similar tree model to what's in tether")
+	for v in 4:
+		var crown := Models.clean_part("round", v)
+		var pine := Models.clean_part("conifer", v)
+		var ups := {}
+		for t: Array in crown:
+			if int(t[4]) == 0:
+				ups[Vector3i((t[3] as Vector3) * 20.0)] = true
+		check(ups.size() >= 20 and crown.size() <= 300, "broadleaf %d: a gem-cut crown of flat facets (%d faces, %d triangles)" % [v, ups.size(), crown.size()])
+		var tiers := {}
+		for t: Array in pine:
+			if int(t[4]) == 0:
+				tiers[snappedf(float(t[5]), 0.01)] = true
+		check(tiers.size() >= 4 and pine.size() <= 300, "pine %d: stacked paper tiers, one tone each (%d tones, %d triangles)" % [v, tiers.size(), pine.size()])
+	var warm := 0
+	for i in 200:
+		if Models.clean_leaf(i / 200.0 + 0.0013) == Color("#d9b458"):
+			warm += 1
+	check(warm > 0 and warm < 40, "broadleaves in a few close greens and a rare warm one (%d of 200)" % warm)
 	# simpler, rounder land (Guillaume, 2026-12-04: "keep on simplifying the landscape shapes")
 	check(g.noise.fractal_octaves == 2, "the land keeps only its broad shapes (two noise octaves)")
 	g.apply_theme("city")
