@@ -20,3 +20,7 @@ physics, drafting, road dirt".
 - **Portrait first** (Guillaume, 2026-12-05, "very important"): the Android build is locked to portrait and the
   HUD lays itself out for a tall screen (`Hud._layout`); landscape still works on desktop. Base size 720x720 with
   `expand`, so the UI keeps its scale either way; check both shapes when touching the HUD or camera.
+- **Steering lab** (`web/lab.html` + `web/lab.js`, 2026-12-05): Guillaume found the Godot handling uncontrollable
+  and asked for several steering inputs and turning models to compare on his phone. The lab switches them live
+  (published at `.../skid-circuit/pr/N/prototype/lab.html`). Bot tests did not predict his feel twice: let
+  him choose in the lab, then carry the winning combination into `scripts/sim.gd` / `game.gd`.
