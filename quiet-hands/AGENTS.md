@@ -16,7 +16,11 @@ inspired by the references in the brief (Commandos, Defilade, Hitman, Trackmania
 - **Deterministic runs.** No randomness and no wall clock in the rules; patrols run on a clock that
   starts at the first input. The same inputs give the same run (`Sim.tape`, `step_from`), so times
   compare fairly and ghosts or replays stay possible. Tested.
-- First build is a **greybox**: plain shapes, readable cones, placeholder sounds.
+- **3D since 2026-12-05** (Guillaume found the 2D greybox very poor and asked for a 3D version
+  like Commandos): a raised, angled tactical camera over a 3D night headland. Everything is
+  procedural (no imported models), placeholder sounds. Rules stay 2D on the ground plane.
+- Guillaume also wants the controls, the level and the rules rethought (2026-12-05, "all of it");
+  proposals were to follow the 3D rebuild.
 
 Defaults picked in the design doc and not yet confirmed by Guillaume (easy to change): the title,
 the invented war, the alarm brings reinforcements instead of failing, no "follow me" order, the
@@ -31,10 +35,16 @@ fixed top-down camera, the names Wren, Keeper, Fuse.
   far sight, lamps, cover, hearing), the five states (calm, suspicious, startled = shout window,
   alert, and the siren/alarm with the truck), overwatch, mines, the charge and the blast, the boat,
   the clock, the measures the design asks for (`summary()`), and `tape` (every step's input).
-- `view.gd`: draws the level and everyone from the Sim (1 m = 40 px).
+- `stage.gd`: the 3D level built from `Level` (ground texture painted from the data, cliffs, sea
+  shader, wind-blown grass, hedges, buildings, fence, mast, lamps, boats) and everyone on it from
+  the Sim. Sim (x, y) = 3D (x, 0, y), north is -Z. Vision cones and flat marks (aims, rings, noise,
+  routes) are ImmediateMeshes rebuilt each frame. Buildings fade while someone is behind them.
+- `figure.gd`: a low-poly person from simple solids with a procedural walk, crouch, aim, lying
+  and carried poses; each squad member and guard type has its own look.
 - `hud.gd`: touch controls and the overlay (timer, portraits with danger rings, context button,
-  off-screen arrows, help, end screen with the measures). Keyboard and mouse for computers.
-- `game.gd`: the scene: Sim + View + camera (glides 0.25 s on a switch, widens 40% for Keeper),
+  guard meters and "!" drawn over the 3D guards, off-screen arrows, help, end screen). Keyboard and mouse for computers.
+- `game.gd`: the scene: Sim + Stage + Camera3D (56 degrees down, 18 m back, glides 0.25 s on a
+  switch, backs off 40% for Keeper), `screen_pos()` for the HUD's markers,
   instant restart, saves (`user://quiet_hands.json`: best time, runs with their measures), the
   in-game "Update to build N" check. `sfx.gd`: synthesised placeholder sounds.
 

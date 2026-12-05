@@ -1,32 +1,36 @@
 class_name Game
-extends Node2D
-## The level being played: owns the Sim (stepped in _physics_process at 60 Hz), the View, the
-## camera, the controls (Hud) and the sounds. Restart is one tap and instant: a new Sim.
+extends Node
+## The level being played: owns the Sim (stepped in _physics_process at 60 Hz), the 3D Stage,
+## the raised tactical camera, the controls (Hud) and the sounds. Restart is one tap and
+## instant: a new Sim on the same Stage.
 
 const SAVE_PATH := "user://quiet_hands.json"
 const GLIDE := 0.25
-const ZOOM := 1.0
+const CAM_DIST := 18.0       # metres from what it looks at
+const CAM_PITCH := 56.0      # degrees down from the horizon
 const SNIPER_WIDEN := 1.4
 
 var sim: Sim
-var view: View
-var camera: Camera2D
+var stage: Stage
+var camera: Camera3D
 var hud: Hud
 var sfx: Sfx
 var replay := []   # a recorded tape to play instead of the controls (tools/replay.gd)
 var save := {"best": 0.0, "restarts_since_win": 0, "wins": 0, "runs": []}
 
-var _glide_from := Vector2.ZERO
+var _glide_from := Vector3.ZERO
 var _glide_t := 1.0
-var _cam_target := Vector2.ZERO
 
 
 func _ready() -> void:
 	_load()
-	view = View.new()
-	add_child(view)
-	camera = Camera2D.new()
-	camera.position_smoothing_enabled = false
+	stage = Stage.new()
+	add_child(stage)
+	camera = Camera3D.new()
+	camera.fov = 40.0
+	camera.near = 0.5
+	camera.far = 200.0
+	camera.rotation_degrees = Vector3(-CAM_PITCH, 0, 0)
 	add_child(camera)
 	camera.make_current()
 	sfx = Sfx.new()
@@ -46,12 +50,13 @@ func _ready() -> void:
 
 func new_run() -> void:
 	sim = Sim.new()
-	view.sim = sim
+	stage.bind(sim)
 	hud.sim = sim
 	hud.end_info = {"restarts": int(save.restarts_since_win)}
 	hud.drop_aim()
-	camera.position = sim.agents[sim.active].pos * View.M
-	camera.zoom = Vector2.ONE * ZOOM
+	_look = _target()
+	_dist = CAM_DIST
+	_place_camera()
 	_glide_t = 1.0
 
 
@@ -68,7 +73,7 @@ func switch_to(i: int) -> void:
 	sim.act("switch", i)
 	hud.drop_aim()
 	# the controls take over at once; the camera glides 0.25 s
-	_glide_from = camera.position
+	_glide_from = _look
 	_glide_t = 0.0
 
 
@@ -104,41 +109,53 @@ func _physics_process(_delta: float) -> void:
 		sim.step()
 	if sim.active != was:   # someone boarded: the next one takes over
 		hud.drop_aim()
-		_glide_from = camera.position
+		_glide_from = _look
 		_glide_t = 0.0
 	for e in sim.events:
-		view.on_event(e[0], e[1])
+		stage.on_event(e[0], e[1])
 		sfx.play(e[0])
 	if sim.result != "":
 		_finish()
 
 
+var _look := Vector3.ZERO   # the point on the ground the camera looks at
+var _dist := CAM_DIST
+
+
+func _target() -> Vector3:
+	var a := sim.agents[sim.active]
+	return Vector3(a.pos.x, Stage.PERCH_H if a.perch else 0.0, a.pos.y)
+
+
+func _place_camera() -> void:
+	var back := Vector3(0, sin(deg_to_rad(CAM_PITCH)), cos(deg_to_rad(CAM_PITCH))) * _dist
+	camera.position = _look + back
+
+
 func _process(delta: float) -> void:
 	if sim == null:
 		return
-	var a := sim.agents[sim.active]
-	var target := a.pos * View.M
-	if a.perch:
-		target -= Vector2(0, 2.4 * View.M)
-	var want_zoom := ZOOM / (SNIPER_WIDEN if sim.active == Sim.KEEPER else 1.0)
-	_fit_zoom()
-	want_zoom *= _base_zoom
-	camera.zoom = camera.zoom.lerp(Vector2.ONE * want_zoom, minf(1.0, delta * 8.0))
+	var target := _target()
+	var want := CAM_DIST * (SNIPER_WIDEN if sim.active == Sim.KEEPER else 1.0)
+	# a taller screen (less wide) backs off a little so the sides stay in view
+	var s := get_viewport().get_visible_rect().size
+	want *= clampf(1.78 / maxf(s.x / maxf(s.y, 1.0), 0.5), 1.0, 1.5)
+	_dist = lerpf(_dist, want, minf(1.0, delta * 6.0))
 	if _glide_t < 1.0:
 		_glide_t = minf(1.0, _glide_t + delta / GLIDE)
 		var u := 1.0 - pow(1.0 - _glide_t, 3.0)
-		camera.position = _glide_from.lerp(target, u)
+		_look = _glide_from.lerp(target, u)
 	else:
-		camera.position = camera.position.lerp(target, minf(1.0, delta * 10.0))
+		_look = _look.lerp(target, minf(1.0, delta * 10.0))
+	_place_camera()
 
 
-var _base_zoom := 1.0
-
-
-## Shows about 32 x 18 m whatever the screen's shape (taller phones see a bit more sideways).
-func _fit_zoom() -> void:
-	var s := get_viewport_rect().size
-	_base_zoom = s.y / (18.0 * View.M)
+## Where a point of the level (sim metres, height) is on screen, or null when behind the camera.
+func screen_pos(p: Vector2, h := 0.0) -> Variant:
+	var w := Vector3(p.x, h, p.y)
+	if camera.is_position_behind(w):
+		return null
+	return camera.unproject_position(w)
 
 
 func _finish() -> void:

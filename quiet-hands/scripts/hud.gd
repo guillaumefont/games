@@ -207,6 +207,7 @@ func _draw() -> void:
 	if sim == null:
 		return
 	var s := sz()
+	_draw_markers()
 	_draw_offscreen()
 	# timer
 	var clock := sim.clock
@@ -254,7 +255,7 @@ func _draw_portraits() -> void:
 	for i in 3:
 		var a := sim.agents[i]
 		var p := portrait_pos(i)
-		var c: Color = View.SQUAD_COLORS[i]
+		var c: Color = Stage.SQUAD_COLORS[i]
 		var dg := sim.danger(i)
 		var bg := Color(0.08, 0.09, 0.12, 0.85)
 		draw_circle(p, PORTRAIT_R + 6, bg)
@@ -299,7 +300,7 @@ func _draw_context() -> void:
 	draw_circle(p, CTX_R, Color(0.1, 0.12, 0.16, 0.85))
 	draw_arc(p, CTX_R, 0, TAU, 40, Color(1, 1, 1, 0.8 if held else 0.45), 3.0)
 	if a.hold_kind != "":
-		draw_arc(p, CTX_R - 6, -PI / 2, -PI / 2 + TAU * a.hold_t / a.hold_need, 40, View.SQUAD_COLORS[a.idx], 8.0)
+		draw_arc(p, CTX_R - 6, -PI / 2, -PI / 2 + TAU * a.hold_t / a.hold_need, 40, Stage.SQUAD_COLORS[a.idx], 8.0)
 	_text(p + Vector2(0, 2), c.label, 17, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, CTX_R * 2 + 10)
 	_text(p + Vector2(0, 24), "hold", 14, Color(1, 1, 1, 0.5), HORIZONTAL_ALIGNMENT_CENTER, 100)
 
@@ -321,7 +322,7 @@ func _draw_thumbs() -> void:
 				var pos: Vector2 = tc.pos
 				draw_arc(st, AIM_DEAD, 0, TAU, 24, Color(1, 1, 1, 0.4), 2.0)
 				if tc.moved:
-					var c: Color = View.SQUAD_COLORS[sim.active]
+					var c: Color = Stage.SQUAD_COLORS[sim.active]
 					if tc.cancel:
 						c = Color(1, 1, 1, 0.4)
 					draw_line(st, pos, Color(c, 0.6), 3.0)
@@ -332,22 +333,20 @@ func _draw_thumbs() -> void:
 
 ## Arrows on the screen edge pointing to squad members you can't see.
 func _draw_offscreen() -> void:
-	var cam: Camera2D = game.camera
 	var s := sz()
-	var xf := get_viewport().get_canvas_transform()
 	for a in sim.agents:
 		if not a.in_play():
 			continue
-		var sp: Vector2 = xf * (a.pos * View.M)
-		if Rect2(Vector2.ZERO, s).grow(-20).has_point(sp):
+		var sp = game.screen_pos(a.pos, Stage.PERCH_H if a.perch else 1.0)
+		if sp != null and Rect2(Vector2.ZERO, s).grow(-20).has_point(sp):
 			continue
 		var c := s / 2
-		var d := (sp - c)
+		var d: Vector2 = (sp - c) if sp != null else Vector2(0, 1)
 		var k := minf((s.x / 2 - 40) / maxf(absf(d.x), 0.01), (s.y / 2 - 40) / maxf(absf(d.y), 0.01))
 		var p := c + d * k
 		var dir := d.normalized()
 		var dg := sim.danger(a.idx)
-		var col: Color = View.SQUAD_COLORS[a.idx]
+		var col: Color = Stage.SQUAD_COLORS[a.idx]
 		if dg[0] == 1:
 			col = Color(1, 0.7, 0.2)
 		elif dg[0] == 2:
@@ -355,8 +354,43 @@ func _draw_offscreen() -> void:
 		var tri := PackedVector2Array([p + dir * 18, p + dir.rotated(2.4) * 14, p + dir.rotated(-2.4) * 14])
 		draw_colored_polygon(tri, col)
 		_text(p - dir * 20 + Vector2(0, 6), Sim.NAMES[a.idx].left(1), 16, col, HORIZONTAL_ALIGNMENT_CENTER, 30)
-	if cam == null:
-		return
+
+
+## Over each guard: his meter ("?" filling), "!" with the draining shout window, and what he's
+## up to (running for the siren, going for the charge, repairing). The charge's countdown.
+func _draw_markers() -> void:
+	for g in sim.guards:
+		if g.state == Sim.DEAD:
+			continue
+		var sp = game.screen_pos(g.pos, 2.3)
+		if sp == null:
+			continue
+		var top: Vector2 = sp
+		match g.state:
+			Sim.STARTLED:
+				draw_circle(top, 17, Color(0.15, 0, 0, 0.8))
+				draw_arc(top, 17, -PI / 2, -PI / 2 + TAU * g.startle_t / g.startle_len, 28, Color(1, 0.25, 0.2), 4.5)
+				_text(top + Vector2(0, 9), "!", 26, Color(1, 0.3, 0.25), HORIZONTAL_ALIGNMENT_CENTER, 40)
+			Sim.ALERT:
+				_text(top + Vector2(0, 9), "!", 30, Color(1, 0.2, 0.15), HORIZONTAL_ALIGNMENT_CENTER, 40)
+			_:
+				if g.meter > 0.0 or g.state == Sim.SUSPICIOUS:
+					draw_circle(top, 14, Color(0, 0, 0, 0.6))
+					draw_arc(top, 14, -PI / 2, -PI / 2 + TAU * g.meter, 24, Color(1, 0.7, 0.2), 3.5)
+					_text(top + Vector2(0, 7), "?", 20, Color(1, 0.7, 0.2) if g.state == Sim.SUSPICIOUS else Color(1, 1, 1, 0.85), HORIZONTAL_ALIGNMENT_CENTER, 40)
+		var note := ""
+		if g.siren_runner:
+			note = "siren!"
+		elif g.pull_charge:
+			note = "charge!"
+		elif g.repairing:
+			note = "repairing %d" % ceili(Sim.REPAIR_TIME - g.repair_t)
+		if note != "":
+			_text(top + Vector2(0, -24), note, 16, Color(1, 0.4, 0.3) if not g.repairing else Color(1, 0.8, 0.4), HORIZONTAL_ALIGNMENT_CENTER, 140)
+	if sim.charge_planted:
+		var cp = game.screen_pos(sim.charge_pos, 1.4)
+		if cp != null:
+			_text(cp, "%d" % ceili(sim.charge_t), 28, Color(1, 0.5, 0.3), HORIZONTAL_ALIGNMENT_CENTER, 60)
 
 
 func _draw_help() -> void:
