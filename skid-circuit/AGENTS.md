@@ -13,7 +13,8 @@ physics, drafting, road dirt".
   AI: this is the controllability check, keep it passing when tuning the handling, tracks or AI.
 - Track rules (checked): tightest radius over 9 m, separate stretches further apart than the walls need.
 - Cups and their AI skill live in `scripts/cups.gd`; saves in `user://save.cfg` (`scripts/save.gd`).
-- `scripts/boot.gd` is the shared self-update (settings section `[skid_circuit]`, stamped by CI).
+- `scripts/boot.gd` is the shared self-update (settings section `[skid_circuit]`, stamped by CI); `Game.check_update`
+  looks again from the menu, whose version line offers "Update to build N" (as in the other games).
 - CI: `skid-circuit-test.yml` (Node prototype test + Godot tests); `skid-circuit-build.yml` exports Web +
   Android, publishes `web/` under `prototype/`, and comments the preview links on PRs.
 - **Portrait first** (Guillaume, 2026-12-05, "very important"): the Android build is locked to portrait and the

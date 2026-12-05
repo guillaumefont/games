@@ -60,6 +60,7 @@ func _ready() -> void:
 	touch_seen = args.has("touch")
 	_shot = args.get("shot", "")
 	_shot_at = float(args.get("shot-at", "6"))
+	check_update()
 	if args.has("track"):
 		start_race(Tracks.by_id(args.track), {"mode": args.get("mode", "race"), "rivals": 0 if args.get("mode", "") == "trial" else 5})
 	else:
@@ -352,6 +353,10 @@ func _on_action(act: String, arg: Variant) -> void:
 		"mute":
 			sfx.toggle_mute()
 			show_settings()
+		"version":
+			version_tap()
+		"update":
+			refresh_game()
 		"results_next":
 			if not cup_run.is_empty():
 				_cup_next()
@@ -413,6 +418,13 @@ func show_menu() -> void:
 	hud.button(v, "Quick race", "pick", "quick")
 	hud.button(v, "Time trial", "pick", "trial")
 	hud.button(v, "Settings", "settings")
+	var build: String = ProjectSettings.get_setting("application/config/version", "")
+	if new_build > 0:
+		hud.button(v, "Update to build %d" % new_build, "update", null, true)
+	elif not OS.has_feature("store"):
+		var vb := hud.button(v, "%s · %s" % [build if build != "" else "dev", version_note if version_note != "" else "check for updates"], "version")
+		vb.add_theme_font_size_override("font_size", 14)
+		vb.flat = true
 	hud.focus_first()
 
 
@@ -546,3 +558,59 @@ func _show_standings(final: bool) -> void:
 		var b := hud.button(v, "Start race %d" % (cup_run.round + 1), "noop", null, true)
 		b.pressed.connect(_cup_race)
 	hud.focus_first()
+
+
+# ---------------------------------------------------------------------------------------
+# Updates (like the other games): scripts/boot.gd updates at launch; this looks again from the
+# menu, so a build published while the game is open is offered too.
+
+## Set when update.json names a newer build than the one running.
+var new_build := 0
+var version_note := ""
+
+
+## Returns false when it could not look (no update address, store build, offline).
+func check_update() -> bool:
+	var url: String = ProjectSettings.get_setting("skid_circuit/update_url", "")
+	if url == "" or OS.has_feature("store"):
+		return false
+	var http := HTTPRequest.new()
+	http.timeout = 5
+	add_child(http)
+	if http.request(url + "update.json?t=%d" % int(Time.get_unix_time_from_system())) != OK:
+		http.queue_free()
+		return false
+	var r: Array = await http.request_completed
+	http.queue_free()
+	if r[0] != HTTPRequest.RESULT_SUCCESS or r[1] != 200:
+		return false
+	var d = JSON.parse_string((r[3] as PackedByteArray).get_string_from_utf8())
+	var have := int(ProjectSettings.get_setting("skid_circuit/build", 0))
+	var running := str(ProjectSettings.get_setting("application/config/version", ""))
+	if d is Dictionary and int(d.get("build", 0)) > have and not running.begins_with("b%d" % int(d.get("build", 0))):
+		new_build = int(d.build)
+		if state == "menu" and hud.screen and not hud.screen.has_meta("sub"):
+			show_menu()
+	return true
+
+
+## The menu's version line: restarts into a newer build if one is known, else looks now.
+func version_tap() -> void:
+	if new_build > 0:
+		refresh_game()
+		return
+	version_note = "checking…"
+	show_menu()
+	var ok := await check_update()
+	version_note = "" if new_build > 0 else ("latest version" if ok else "no connection")
+	if state == "menu":
+		show_menu()
+
+
+## Restarts the game so the launch check loads the newest build.
+func refresh_game() -> void:
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("location.reload()")
+	else:
+		OS.set_restart_on_exit(true)
+		get_tree().quit()
