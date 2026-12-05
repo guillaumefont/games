@@ -337,6 +337,10 @@ in your PR, keep it short, and mention the change in the PR description.
   of war into a pale veil. `GFX.light` softens the sun, lifts the sky-tinted ambient and sets `shadow_opacity` 0.55.
   Models use `Models.CLEAN_LOOK` (no cloud or rim, flatter hemisphere, `look_fog` caps fog darkening at 0.62); water
   has `fog_floor`. Off the map the void is a pale haze (`View3D` background, `under`), cutscenes keep their dusk sky.
+- Buildings and vehicles (phase 2): `Models.CLEAN_PAL` (applied by `Models.pal` on top of `PREMIUM_PAL`) lifts the
+  dark metals, concrete, earth, Pact iron and Choir stone; `CLEAN_HULL` lightens unit hulls (set in `init_materials`,
+  which also clears the `_pal` cache). `CLEAN_LOOK`'s `look_paint` lifts and softens paint (crease and gradient at 60 %)
+  and `look_spec` is matte. Team colours, lights and glow are untouched.
 - Trees and rocks (phase 3): under `GFX.clean`, `Nature.crown/bush/rock` are gem-cut (`Nature._gems`: jittered,
   randomly turned 20-facet blobs, one tone per facet, lighter facing up) and `Nature.fir` is a folded-paper pine
   (`_paper_fir`: ten flat panels per tier, one tone per tier, a gentle wave on the hem, closed underneath).

@@ -110,7 +110,7 @@ float look_shade(vec3 wp, vec3 n, float amt, float t) {
 vec3 look_rim(vec3 n_view, vec3 v_view, vec3 base) { return vec3(0.0); }
 vec3 look_paint(vec3 c, vec2 uv) {
 	float l = dot(c, vec3(0.3, 0.59, 0.11));
-	c = mix(vec3(l), c, 0.93) * 0.94 + 0.02;
+	c = mix(vec3(l), c, 0.93) * 0.92 + 0.05;
 	return c * (1.0 - uv.x * 0.6) * (1.0 - uv.y * 0.6);
 }
 void look_spec(float lit, inout float rough, inout float spec) {
