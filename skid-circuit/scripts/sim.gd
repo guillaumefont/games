@@ -9,19 +9,19 @@ extends RefCounted
 ## a tap turns gently, holding turns harder and the tail steps out (a drift), letting go after
 ## a drift fires a boost. Walls never stop you: they turn you along the road.
 const TUNING := {
-	"top": 42.0,         # top speed on the road (m/s)
+	"top": 40.0,         # top speed on the road (m/s)
 	"accel": 0.42,       # how fast it gets there (1/s)
 	"grip": 1.15,        # turn rate at speed, gripping (rad/s)
 	"drift": 2.35,       # turn rate while drifting (rad/s)
 	"drift_delay": 0.5,  # seconds of holding a turn to reach the tightest, sliding turn
 	"slide": 2.6,        # how fast the direction of travel follows the nose in a drift
-	"assist": 0.5,       # eases the nose along the road when you don't steer (0 = off)
+	"assist": 0.65,      # eases the nose along the road when you don't steer (0 = off)
 	"boost": 0.7,        # boost strength (multiplies the speed gain); was 1.3, too strong for the next corner (Guillaume, 2026-12-05)
-	"grip_g": 1.9,       # tyre grip on clean rubbered road, in g: caps how fast the car can change direction
+	"grip_g": 2.2,       # tyre grip on clean rubbered road, in g: caps how fast the car can change direction
 	"slide_drag": 0.45,  # how much a sideways slide scrubs speed (fraction of grip)
 	"draft": 0.09,       # top speed gained right behind another car
-	"dirt": 0.35,        # grip lost on fully dirty road
-	"offline": 0.12,     # grip lost off the rubbered racing line (dust)
+	"dirt": 0.25,        # grip lost on fully dirty road
+	"offline": 0.08,     # grip lost off the rubbered racing line (dust)
 }
 
 const G := 9.81
