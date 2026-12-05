@@ -78,6 +78,11 @@ func _process(_d: float) -> bool:
 	for k in 9:
 		g._process(1.0 / 30.0)
 	check(absf(g.player.in_steer) < 0.05, "let go: the wheel springs back (%.2f after 0.3 s)" % g.player.in_steer)
+	# a hard wall knock: a short bump, then calm (the shake used to never stop)
+	g.player.hit = 1.0
+	for k in 30:
+		g._process(1.0 / 30.0)
+	check(g.world.shake == 0.0 and g.player.hit == 0.0, "a wall knock's camera bump is over within a second")
 	g.autoplay = true
 	g._on_action("quit", null)
 

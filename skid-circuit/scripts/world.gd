@@ -255,8 +255,9 @@ func tick_effects(dt: float) -> void:
 		if c.hit > 0.15:
 			for k in int(6 * c.hit):
 				_fx.puff(Vector2(c.x, c.y) + Vector2(_rng.randf() - 0.5, _rng.randf() - 0.5) * 3.0, Vector2(_rng.randf() - 0.5, _rng.randf() - 0.5) * 14.0, "spark", 1.0)
-			if c == focus:
-				shake = maxf(shake, c.hit)
+			if c == focus and c.hit > 0.3:
+				shake = maxf(shake, (c.hit - 0.3) * 0.5)  # a short, small bump on a real knock
+		c.hit = 0.0  # consumed: one burst per knock (it was never cleared, so the shake never stopped)
 	_fx.step(dt)
 	if track.dirt_version != _dirt_node.version:
 		_dirt_node.version = track.dirt_version
@@ -302,7 +303,7 @@ func update_camera(dt: float, view: Vector2) -> void:
 	cam.position = cam.position.lerp(target, 1.0 - exp(-dt * 6.0))
 	var want := dir + PI / 2.0 if chase else 0.0
 	cam.rotation += Sim.wrap_angle(want - cam.rotation) * (1.0 - exp(-dt * 4.0))
-	shake = maxf(0.0, shake - dt * 2.5)
+	shake = maxf(0.0, shake - dt * 4.0)
 	kick = maxf(0.0, kick - dt * 1.2)
 	cam.offset = Vector2(_rng.randf() - 0.5, _rng.randf() - 0.5) * shake * 1.6 if shake > 0.0 else Vector2.ZERO
 
