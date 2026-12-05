@@ -4,7 +4,7 @@ extends Node2D
 ## live in sim.gd; this file runs them, reads the controls and shows the screens.
 ##
 ## Command line (after --): --autoplay (the player's car drives itself), --track=<id>,
-## --mode=race|trial, --shot=<png> --shot-at=<seconds>: save a screenshot and quit.
+## --mode=race|trial, --tutorial, --touch (show the touch slider), --shot=<png> --shot-at=<seconds>: save a screenshot and quit.
 
 var world: World
 var hud: Hud
@@ -22,6 +22,9 @@ var _final_lap_said := false
 
 # the championship in progress: {cup, round, points: {name: pts}}
 var cup_run := {}
+
+# the tutorial in progress, or null
+var tut: Tutorial = null
 
 # time trial: this lap's poses at 20 Hz, and the ghost to race
 var _rec := PackedVector3Array()
@@ -61,7 +64,9 @@ func _ready() -> void:
 	_shot = args.get("shot", "")
 	_shot_at = float(args.get("shot-at", "6"))
 	check_update()
-	if args.has("track"):
+	if args.has("tutorial"):
+		start_tutorial()
+	elif args.has("track"):
 		start_race(Tracks.by_id(args.track), {"mode": args.get("mode", "race"), "rivals": 0 if args.get("mode", "") == "trial" else 5})
 	else:
 		show_menu()
@@ -107,6 +112,7 @@ func start_race(def: Dictionary, opts := {}) -> void:
 	_beeps = 0
 	_final_lap_said = false
 	hud.clear_screen()
+	hud.coach("", "", 0, 0)
 	hud.race_ui.visible = true
 	hud.set_touch(touch_seen)
 	hud.flash(def.name, "Time trial: beat your ghost" if mode == "trial" else _race_sub(), 2.2, true)
@@ -144,6 +150,8 @@ func _process(dt: float) -> void:
 				_on_event(e)
 			_countdown()
 			_ghost_step(dt)
+			if tut:
+				tut.update(dt)
 			world.tick_effects(dt)
 			world.update_camera(dt, view)
 			var order := Sim.standings(race)
@@ -180,7 +188,9 @@ func _on_event(e: Dictionary) -> void:
 		return
 	if e.type == "lap":
 		var rec := Save.offer_lap(track_def.id, e.time)
-		if race.mode == "trial":
+		if tut:
+			pass
+		elif race.mode == "trial":
 			if rec or _ghost.is_empty():
 				Save.set_ghost(track_def.id, _rec.duplicate())
 				_ghost = _rec.duplicate()
@@ -205,7 +215,7 @@ func _on_event(e: Dictionary) -> void:
 
 ## Records the player's lap at 20 Hz and moves the ghost along its best lap.
 func _ghost_step(dt: float) -> void:
-	if race.mode != "trial" or race.time < 0.0 or player.lap < 1:
+	if race.mode != "trial" or tut != null or race.time < 0.0 or player.lap < 1:
 		return
 	var lt := race.time - player.lap_start
 	_rec_t += dt
@@ -322,23 +332,38 @@ func _on_action(act: String, arg: Variant) -> void:
 		"resume":
 			_resume()
 		"restart":
-			start_race(track_def, _opts_now())
+			if tut:
+				start_tutorial()
+			else:
+				start_race(track_def, _opts_now())
+		"tutorial":
+			start_tutorial()
+		"skip_tutorial":
+			Save.set_setting("tutorial_done", true)
+			tut = null
+			show_menu()
 		"quit":
 			cup_run = {}
+			tut = null
 			show_menu()
 		"menu":
 			show_menu()
 		"cups":
+			if state != "menu":
+				show_menu()
 			show_cups()
 		"cup":
+			tut = null
 			cup_run = {"cup": arg, "round": 0, "points": {}}
 			_cup_race()
 		"pick":
 			show_tracks(arg)
 		"quick":
+			tut = null
 			cup_run = {}
 			start_race(Tracks.by_id(arg), {"mode": "race", "skill": _skill_for(arg)})
 		"trial":
+			tut = null
 			cup_run = {}
 			start_race(Tracks.by_id(arg), {"mode": "trial", "rivals": 0})
 		"settings":
@@ -393,6 +418,8 @@ func _pause() -> void:
 	var v := hud.open_screen("Paused", track_def.name)
 	hud.button(v, "Resume", "resume", null, true)
 	hud.button(v, "Restart", "restart")
+	if tut:
+		hud.button(v, "Skip tutorial", "skip_tutorial")
 	if not cup_run.is_empty():
 		v.add_child(hud.label("Restarting keeps the championship going.", 15, false, Color(1, 1, 1, 0.6)))
 	hud.button(v, "Quit to menu", "quit")
@@ -413,10 +440,19 @@ func show_menu() -> void:
 		world.setup(built(Tracks.ALL[0]))
 		world.race = null
 	race = null
+	tut = null
+	if not Save.setting("tutorial_offered", false):
+		Save.set_setting("tutorial_offered", true)
+		var w := hud.open_screen("Welcome to Skidit", "You only steer: the car does the gas. Two minutes to learn the drift, the boost and the slipstream?", 520)
+		hud.button(w, "Start the tutorial", "tutorial", null, true)
+		hud.button(w, "Skip", "menu")
+		hud.focus_first()
+		return
 	var v := hud.open_screen("SKIDIT", "Steer only: the car does the gas. Hold a turn to slide, let go to boost. Draft behind rivals, stay off the dusty edges.", 560)
 	hud.button(v, "Championship", "cups", null, true)
 	hud.button(v, "Quick race", "pick", "quick")
 	hud.button(v, "Time trial", "pick", "trial")
+	hud.button(v, "Tutorial" + ("" if Save.setting("tutorial_done", false) else "  · start here"), "tutorial")
 	hud.button(v, "Settings", "settings")
 	var build: String = ProjectSettings.get_setting("application/config/version", "")
 	if new_build > 0:
@@ -614,3 +650,27 @@ func refresh_game() -> void:
 	else:
 		OS.set_restart_on_exit(true)
 		get_tree().quit()
+
+
+# ---------------------------------------------------------------------------------------
+# Tutorial
+
+func start_tutorial() -> void:
+	cup_run = {}
+	tut = null
+	start_race(Tracks.by_id(Tutorial.TRACK), {"mode": "trial", "rivals": 0})
+	tut = Tutorial.new(self)
+	race.time = -1.5  # a short countdown
+	_beeps = 2
+	world.ghost_on = false
+	_ghost = PackedVector3Array()
+	hud.flash("Tutorial", "", 1.2, true)
+
+
+func tutorial_done() -> void:
+	Save.set_setting("tutorial_done", true)
+	state = "results"
+	var v := hud.open_screen("You're ready", "Drift is your brake, letting go is your boost, the slipstream is free speed, and the dusty edges slide. The Club Cup is waiting.", 520)
+	hud.button(v, "Championship", "cups", null, true)
+	hud.button(v, "Menu", "menu")
+	hud.focus_first()

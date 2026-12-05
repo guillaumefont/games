@@ -26,6 +26,8 @@ each pull request: `/games/skid-circuit/pr/N/`). The original web prototype stay
   and you drag dirt back onto the track, where it stays (for you and the rivals) until tyres wear it off.
 - Walls slide you along, and a car facing backwards is put back on the road: nothing to get stuck on.
 
+**Tutorial:** offered on first launch (skippable) and always on the menu: six steps on Pine Hairpins (steer, drift, boost, racing line, slipstream behind Vega, a full lap), each waiting until you've done it.
+
 **Championship:** Club Cup (3 races), National Cup (3), Masters Cup (4 reversed tracks). Points 10-8-6-4-2-1;
 a podium in a cup opens the next one and its tracks. **Quick race** and **Time trial** (race your saved
 best-lap ghost) on every open track. 6 circuits, each also run in reverse.
@@ -38,6 +40,7 @@ best-lap ghost) on every open track. 6 circuits, each also run in reverse.
 | `scripts/tracks.gd`, `scripts/cups.gd` | Track control points and themes; the championship. |
 | `scripts/world.gd` | Drawing: ground meshes, kerbs, dirt, skid marks, cars, particles, the camera. |
 | `scripts/hud.gd`, `scripts/game.gd` | HUD and screens; menus, races, input, ghost. |
+| `scripts/tutorial.gd` | The first-run tutorial's steps and their checks. |
 | `scripts/sfx.gd`, `scripts/save.gd` | Synthesised engine / tyre sound; saves (settings, lap records, ghosts, trophies). |
 | `scripts/boot.gd` | Self-update (downloads newer game packs), shared with the other Godot games. |
 | `web/` | The original web prototype (the reference feel), with `tests/sim_test.mjs`. |

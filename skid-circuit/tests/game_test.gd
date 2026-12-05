@@ -37,7 +37,21 @@ func _process(_d: float) -> bool:
 		return true
 	_done = true
 	var g := _g
-	check(g.state == "menu" and g.hud.screen != null, "opens on the menu")
+	check(g.state == "menu" and g.hud.screen != null, "opens on the menu (first launch: the tutorial offer)")
+
+	# the tutorial, driven by the autopilot: every step must be reachable
+	g._on_action("tutorial", null)
+	check(g.tut != null and g.hud.coach_card.visible == false, "tutorial starts")
+	var steps_seen := {}
+	var tt := 0.0
+	while tt < 240.0 and g.state == "race":
+		g._process(1.0 / 30.0)
+		tt += 1.0 / 30.0
+		steps_seen[g.tut.step] = true
+	print("     tutorial steps reached: %s in %.0f s" % [str(steps_seen.keys()), tt])
+	check(g.state == "results" and g.tut.done, "tutorial completed by the autopilot")
+	check(Save.setting("tutorial_done", false), "tutorial remembered as done")
+	g._on_action("menu", null)
 	check(Cups.open_tracks().size() == 3, "only the Club Cup tracks are open at first")
 
 	# quick race to the results screen

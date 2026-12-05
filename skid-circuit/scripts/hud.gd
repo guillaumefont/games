@@ -38,6 +38,10 @@ var time_card: Control
 var board_card: Control
 var speed_card: Control
 var banner_box: Control
+var coach_card: PanelContainer
+var coach_step: Label
+var coach_title: Label
+var coach_text: Label
 var _board_t := 0.0
 
 
@@ -215,6 +219,19 @@ func _build_race_ui() -> void:
 	bn.add_child(banner_sub)
 	race_ui.add_child(bn)
 	banner_box = bn
+	# the tutorial's coach: what to do now
+	coach_card = card()
+	var cv := VBoxContainer.new()
+	cv.add_theme_constant_override("separation", 2)
+	coach_step = label("", 13, false, Hud.GOLD)
+	coach_title = label("", 26, true)
+	coach_text = label("", 17, false, Color(1, 1, 1, 0.85))
+	coach_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	for l in [coach_step, coach_title, coach_text]:
+		cv.add_child(l)
+	coach_card.add_child(cv)
+	coach_card.visible = false
+	race_ui.add_child(coach_card)
 	# touch: the slider and a pause button
 	slider = TouchSlider.new()
 	slider.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
@@ -236,7 +253,7 @@ func _build_race_ui() -> void:
 	pause_btn.visible = false
 	pause_btn.pressed.connect(func(): action.emit("pause", null))
 	race_ui.add_child(pause_btn)
-	for c: Control in [tc, bc, sc, draft_l, minimap, bn, slider, pause_btn]:
+	for c: Control in [tc, bc, sc, draft_l, minimap, bn, slider, pause_btn, coach_card]:
 		c.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	get_viewport().size_changed.connect(_layout)
 	_layout()
@@ -251,6 +268,10 @@ func _layout() -> void:
 	board_card.position = Vector2(v.x - 206.0, 14)
 	pause_btn.position = Vector2(v.x - 70.0, 14)
 	banner_box.position = Vector2(v.x / 2.0 - 400.0, v.y * 0.3 - 60.0)
+	var cw := minf(v.x - 32.0, 540.0)
+	coach_card.custom_minimum_size = Vector2(cw, 0)
+	coach_card.size = Vector2(cw, 0)
+	coach_card.position = Vector2((v.x - cw) / 2.0, 100.0 if portrait else 96.0)
 	if portrait:
 		slider.size = Vector2(minf(v.x - 48.0, 460.0), 70)
 		slider.position = Vector2((v.x - slider.size.x) / 2.0, v.y - 96.0)
@@ -273,6 +294,16 @@ func set_touch(on: bool) -> void:
 	touch_mode = on
 	slider.visible = on
 	pause_btn.visible = on
+
+
+## The tutorial's instruction card; an empty title hides it.
+func coach(title: String, text: String, n: int, total: int) -> void:
+	coach_card.visible = title != ""
+	if title == "":
+		return
+	coach_step.text = "TUTORIAL · STEP %d OF %d" % [n, total]
+	coach_title.text = title
+	coach_text.text = text
 
 
 func flash(text: String, sub := "", dur := 1.2, small := false) -> void:
