@@ -523,9 +523,9 @@ class Minimap:
 
 class TouchWheel:
 	extends Control
-	## The steering wheel on touch: turn it with a finger (it follows the finger round its
-	## centre), let go and it springs back. Past the orange marks the car drifts.
-	const LOCK := deg_to_rad(120.0)  # the wheel's full turn each way
+	## The steering wheel on touch: it points where the finger is round its centre (straight
+	## up = straight ahead); let go and it springs back. Past the orange marks the car drifts.
+	const LOCK := deg_to_rad(90.0)  # full lock: the finger level with the hub, left or right
 	var angle := 0.0
 	var active := false
 

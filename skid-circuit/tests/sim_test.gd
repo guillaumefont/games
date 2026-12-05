@@ -110,9 +110,13 @@ func handling() -> void:
 			break
 		Sim.step_car(c, Sim.PHYS_DT, Sim.TUNING, t)
 	check(c.boost > 0.6, "release after a long drift: boost %.2f s" % c.boost)
+	# the boost wins back the speed the drift scrubbed, quickly, but stays sane for the next
+	# corner (Guillaume found the first one far too strong, 2026-12-05)
+	var v_rel := c.s
 	var vmax := [0.0]
 	run(c, t, 1.0, func(_tt): vmax[0] = maxf(vmax[0], c.s))
-	check(vmax[0] > Sim.TUNING.top * 1.1, "boost goes past top speed: %.0f km/h" % (vmax[0] * 3.6))
+	check(c.s > v_rel + 8.0 and vmax[0] < Sim.TUNING.top * 1.15,
+		"boost: %.0f -> %.0f km/h in 1 s, peak %.0f (top %.0f)" % [v_rel * 3.6, c.s * 3.6, vmax[0] * 3.6, Sim.TUNING.top * 3.6])
 
 
 func draft_and_dirt() -> void:
