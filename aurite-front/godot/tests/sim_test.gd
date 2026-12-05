@@ -1234,6 +1234,11 @@ func gfx_tests() -> bool:
 	var rb: Array = Models.bevel_box(Vector3(.1, .1, .1))
 	if rb.size() != 44:
 		print("GFX TEST FAILED: a rounded box has ", rb.size(), " triangles, not 44"); return false
+	# clean look (2026-12-04) is the default; only AF_LOOK=premium turns it off for comparison shots
+	if OS.get_environment("AF_LOOK") != "premium" and not GFX.clean:
+		print("GFX TEST FAILED: the clean look is not on by default"); return false
+	if GFX.clean and not Models.shader_code(Models.LIT_SHADER).contains("look_fog("):
+		print("GFX TEST FAILED: the clean look's models still blacken under fog of war"); return false
 	if GFX._valid(0) != GFX.HIGH or GFX._valid(7) != GFX.HIGH or GFX._valid(GFX.LOW) != GFX.LOW:
 		print("GFX TEST FAILED: a saved Classic or unknown level does not load as High"); return false
 	var seen := {}; var l: int = GFX.HIGH

@@ -92,7 +92,31 @@ static var fog_texture: Texture2D
 
 ## Shader source with the shared look functions filled in.
 static func shader_code(src: String) -> String:
+	if GFX.clean:
+		return src.replace("%LOOK%", CLEAN_LOOK).replace("%SPEC%", "specular_schlick_ggx").replace("texture(fog_tex, wp.xz / af_map).r", "look_fog(texture(fog_tex, wp.xz / af_map).r)")
 	return src.replace("%LOOK%", LOOK).replace("%SPEC%", "specular_schlick_ggx")
+
+## Clean look (GFX.clean, after Tether Rally): no cloud drift or rim, a flatter hemisphere, and fog of war only veils
+## (never blackens) what is under it. Paint stays as LOOK's for now (models get their own pass).
+const CLEAN_LOOK := """
+varying vec3 wn;
+void vertex() {
+	wn = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
+}
+float look_fog(float f) { return mix(0.62, 1.0, f); }
+float look_shade(vec3 wp, vec3 n, float amt, float t) {
+	return mix(0.88, 1.02, clamp(n.y * 0.5 + 0.5, 0.0, 1.0));
+}
+vec3 look_rim(vec3 n_view, vec3 v_view, vec3 base) { return vec3(0.0); }
+vec3 look_paint(vec3 c, vec2 uv) {
+	float l = dot(c, vec3(0.3, 0.59, 0.11));
+	c = mix(vec3(l), c, 0.95) * 0.97 + 0.012;
+	return c * (1.0 - uv.x) * (1.0 - uv.y);
+}
+void look_spec(float lit, inout float rough, inout float spec) {
+	rough = 0.55; spec = 0.34 * lit;
+}
+"""
 
 static func cut_material() -> ShaderMaterial:
 	if cut_shader == null:

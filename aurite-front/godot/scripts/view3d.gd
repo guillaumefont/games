@@ -92,6 +92,7 @@ uniform sampler2D height_tex : filter_nearest, repeat_disable;
 uniform vec2 hn = vec2(129.0);
 uniform vec4 water_col : source_color = vec4(0.227, 0.525, 0.659, 0.84);
 uniform float glow = 0.0;
+uniform float fog_floor = 0.0;   // clean look: fog of war veils the water instead of blackening it
 uniform sampler2D reef_tex : filter_linear, repeat_disable;   // aurite reefs under the water (one texel a tile)
 varying vec3 wpos;
 void vertex() {
@@ -109,7 +110,7 @@ float bed_at(vec2 xz) {
 }
 void fragment() {
 	NORMAL = normalize(cross(dFdy(VERTEX), dFdx(VERTEX)));
-	float f = texture(fog_tex, wpos.xz / af_map).r;
+	float f = mix(fog_floor, 1.0, texture(fog_tex, wpos.xz / af_map).r);
 	// how much water lies over the terrain here: shallows are lighter, with foam at the shore
 	float bed = bed_at(wpos.xz);
 	float depth = clamp(wpos.y - bed, 0.0, 10.0);
@@ -166,10 +167,12 @@ func _ready() -> void:
 	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
 		# the GL fallback already renders darker and more saturated: no extra grading or bloom there
 		env.adjustment_enabled = false; env.glow_enabled = false; env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	if GFX.clean:   # nothing darkens the scene: a pale haze off the map edge instead of the black void
+		env.background_color = Color("c9cfd1"); env.fog_light_color = Color("c9cfd1"); env.glow_intensity = 0.3
 	var we := WorldEnvironment.new(); we.environment = env; add_child(we)
 	add_child(world); add_child(ents_root); add_child(marks_root)
 	under = MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(600, 600); under.mesh = pm
-	var um := StandardMaterial3D.new(); um.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; um.albedo_color = Color("10161a"); under.material_override = um
+	var um := StandardMaterial3D.new(); um.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; um.albedo_color = Color("b9c0c2") if GFX.clean else Color("10161a"); under.material_override = um
 	under.position = Vector3(Sim.MW / 2.0, -0.9, Sim.MH / 2.0); add_child(under)
 	_init_batches()
 	tracers.mesh = tracer_mesh
@@ -329,7 +332,7 @@ func build_world() -> void:
 	# water
 	var wm := PlaneMesh.new(); wm.size = Vector2(Sim.MW, Sim.MH); wm.subdivide_width = 40; wm.subdivide_depth = 40
 	var water := MeshInstance3D.new(); water.mesh = wm; water.position = Vector3(Sim.MW / 2.0, -0.24, Sim.MH / 2.0)
-	var wsh := Shader.new(); wsh.code = WATER_SHADER; water_mat = ShaderMaterial.new(); water_mat.shader = wsh; water_mat.set_shader_parameter("fog_tex", fog_tex)
+	var wsh := Shader.new(); wsh.code = WATER_SHADER; water_mat = ShaderMaterial.new(); water_mat.shader = wsh; water_mat.set_shader_parameter("fog_tex", fog_tex); water_mat.set_shader_parameter("fog_floor", 0.62 if GFX.clean else 0.0)
 	var wc: Array = TH.water
 	water_mat.set_shader_parameter("water_col", Color(wc[0], wc[1], wc[2], wc[3])); water_mat.set_shader_parameter("glow", 0.9 if TH.get("lava", false) else 0.0)
 	var himg := Image.create_from_data(Sim.HW, Sim.HH, false, Image.FORMAT_RF, S.H.to_byte_array())
@@ -552,11 +555,11 @@ func set_cine_look(on: bool) -> void:
 		m.ground_horizon_color = Color("3a1a10"); m.ground_bottom_color = Color("140b08"); m.ground_curve = 0.05
 		m.sun_angle_max = 0.0; m.energy_multiplier = 1.0
 		cine_sky = Sky.new(); cine_sky.sky_material = m; cine_sky.radiance_size = Sky.RADIANCE_SIZE_32
-	var haze := Color("3a1a10") if on else Color("0b0f12")
+	var haze := Color("3a1a10") if on else (Color("c9cfd1") if GFX.clean else Color("0b0f12"))
 	env.background_mode = Environment.BG_SKY if on else Environment.BG_COLOR
 	if on: env.sky = cine_sky
 	env.fog_light_color = haze
-	(under.material_override as StandardMaterial3D).albedo_color = haze if on else Color("10161a")
+	(under.material_override as StandardMaterial3D).albedo_color = haze if on else (Color("b9c0c2") if GFX.clean else Color("10161a"))
 
 func clamp_cam() -> void:
 	cam_z = clamp(cam_z, Z_MIN, 2.4)

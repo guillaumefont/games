@@ -324,6 +324,20 @@ in your PR, keep it short, and mention the change in the PR description.
   rims that fade by `dot(NORMAL, VIEW)`, so smoke reads soft and fire as glowing balls. `View3D.apply_gfx` rebuilds the
   effect batches. `AF_MODE=battle` shoots two armies trading fire.
 
+## Clean look on the map and models (Guillaume 2026-12-04: "only the game map and models", after Tether Rally)
+
+- Plan approved 2026-12-04 ("Go with the 4 phases"): 1 map, 2 buildings and vehicles paint, 3 faceted trees and rocks,
+  4 water, effects, story scenes and Low/Medium check. Menus, HUD and both half rings keep their current style
+  ("don't touch the menu").
+- `GFX.clean` is on by default; `AF_LOOK=premium` brings the previous premium look back for before/after shots until
+  Guillaume has played it (then remove the old path). Rules from Tether's clean look: flat colour, crisp curved lines,
+  soft light, nothing that darkens the scene.
+- Map (phase 1): `ground.gd`'s `clean` uniform drops the grain and cloud drift, narrows the soil/sand/rock borders to
+  crisp curves (still wavy), drops the darker rim, draws cliffs as flat bands, halves the contact shadow and turns fog
+  of war into a pale veil. `GFX.light` softens the sun, lifts the sky-tinted ambient and sets `shadow_opacity` 0.55.
+  Models use `Models.CLEAN_LOOK` (no cloud or rim, flatter hemisphere, `look_fog` caps fog darkening at 0.62); water
+  has `fog_floor`. Off the map the void is a pale haze (`View3D` background, `under`), cutscenes keep their dusk sky.
+
 ## Squads (Guillaume 2026-11-27: "auto groups that would merge the bottom and numbered group")
 
 - The squad chips (in the side column's dock since the two-thumb layout, see below) replace the old army groups 1-4
