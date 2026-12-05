@@ -71,9 +71,9 @@ func update(dt: float) -> void:
 				hold += dt
 			ok = hold > 4.0
 		4:
-			if p.draft > 0.3:
+			if p.draft > 0.2:
 				hold += dt
-			ok = hold > 0.6
+			ok = hold > 0.4 or t_step > 25.0  # never stuck on it: Vega may get away
 		5:
 			ok = p.lap > start_lap
 	game.hud.coach(list[step][0], list[step][1], step + 1, list.size())
