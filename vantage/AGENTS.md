@@ -524,6 +524,12 @@ restart" button (`Game.refresh_game()`). Tests load `scenes/main.tscn` directly.
   (`ground_class`: rock, low ground or its band) has fewer than 4 of its 3 x 3 square the class most of them
   have (2 passes, `DESPECK`). The 2 rows past each chunk end are worked out from the land itself, so
   neighbouring chunks agree on their shared edge. ~10% of a chunk's build.
+  Trees like Tether Rally's (Guillaume, 2026-12-04: "take a similar tree model to what's in tether"): in the
+  clean look, broadleaf crowns and bushes are gem-cut convex blobs (`_gem`, a sphere clipped by random
+  planes, each facet one of a few close greens, a rare warm one, `clean_leaf`), pines are folded-paper
+  tiers (`_paper_pine`), all on a short trunk. A few variants per kind are built once (`clean_part`) and
+  stamped into the chunk's `Builder` (`stamp`), scaled and coloured from `CLEAN_TREES`. Palms and cacti are
+  unchanged. Costs ~11% more chunk build and ~40% more triangles on wooded chunks.
 - The look (premium pass, now `CLASSIC_LOOK=1` only for the light and colour parts): gradient sky shader, filmic tonemap, a cool fill light, rim light on the
   model material, chamfered top edges on straight `prism`s (automatic). The terrain is low poly but
   soft (Guillaume found hard facets too triangular): normals are 80% the land's broad shape (from the
