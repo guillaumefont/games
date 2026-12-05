@@ -90,21 +90,47 @@ func clean_look(g: Game) -> void:
 			"%s: the chunk's edges follow smooth curves (heights upsampled %dx)" % [theme, Models.HMAP_UP])
 	# a canyon's floor is the walls' own light rock, one surface with no band lines on it (Guillaume,
 	# 2026-12-04: "I'm ok with the canyon floor being light beige but the lines have to go")
+	# (rust in the dunes, 2026-12-05: "same in sand")
+	for theme: String in ["coast", "dunes"]:
+		g.apply_theme(theme)
+		var deep := 0
+		var bare := 0
+		for k in 30:
+			var cm2 := Models.ground_chunk(g.noise, -k * 40.0, Vector2(64, 40), 2.0, 0.0)
+			var a2 := cm2.surface_get_arrays(cm2.get_surface_count() - 1)
+			var vv: PackedVector3Array = a2[Mesh.ARRAY_VERTEX]
+			var cc: PackedColorArray = a2[Mesh.ARRAY_COLOR]
+			var uu: PackedVector2Array = a2[Mesh.ARRAY_TEX_UV2]
+			for i in vv.size():
+				if vv[i].y - Models.floor_y() < -2.0 and (theme == "dunes" or uu[i].y - Models.LUT_OFS >= 0.0):
+					deep += 1
+					if cc[i].a < 0.5:
+						bare += 1
+		check(deep > 100 and bare >= deep * 0.9, "%s: canyon floors are the walls' bare rock, no bands on them (%d of %d)" % [theme, bare, deep])
+	# no stray specks (2026-12-05: "a little patch of water on the left, a sliver of grass on the right")
 	g.apply_theme("coast")
-	var deep := 0
-	var bare := 0
-	for k in 30:
-		var cm2 := Models.ground_chunk(g.noise, -k * 40.0, Vector2(64, 40), 2.0, 0.0)
-		var a2 := cm2.surface_get_arrays(cm2.get_surface_count() - 1)
-		var vv: PackedVector3Array = a2[Mesh.ARRAY_VERTEX]
-		var cc: PackedColorArray = a2[Mesh.ARRAY_COLOR]
-		var uu: PackedVector2Array = a2[Mesh.ARRAY_TEX_UV2]
-		for i in vv.size():
-			if vv[i].y < -2.0 and uu[i].y - Models.LUT_OFS >= 0.0:
-				deep += 1
-				if cc[i].a < 0.5:
-					bare += 1
-	check(deep > 100 and bare >= deep * 0.9, "coast: canyon floors are bare light rock, no grass bands on them (%d of %d)" % [bare, deep])
+	var grid := []
+	for i in 7:
+		var col := []
+		for j in 7:
+			col.append([0.2, 1.0])   # grass
+		grid.append(col)
+	grid[3][3] = [-0.3, 1.0]   # a lone pocket of water
+	for j in 7:
+		grid[5][j] = [0.6, 1.0]   # a sliver of another band, one vertex wide
+	grid[1][1] = [0.2, 0.0]   # a speck of bare rock
+	var cleaned := Models.despeck(grid)
+	check(Models.ground_class(cleaned[3][3]) == Models.ground_class([0.2, 1.0]), "a lone pocket of water takes the grass around it")
+	check(Models.ground_class(cleaned[5][3]) == Models.ground_class([0.2, 1.0]), "a sliver one vertex wide takes the band around it")
+	check(Models.ground_class(cleaned[1][1]) != "rock", "a speck of bare rock goes")
+	var edge := []
+	for i in 7:
+		var col := []
+		for j in 7:
+			col.append([0.2, 1.0] if i < 3 else [-0.3, 1.0])
+		edge.append(col)
+	var kept := Models.despeck(edge)
+	check(Models.ground_class(kept[2][3]) != Models.ground_class(kept[3][3]), "a straight shore stays where it is")
 	# simpler, rounder land (Guillaume, 2026-12-04: "keep on simplifying the landscape shapes")
 	check(g.noise.fractal_octaves == 2, "the land keeps only its broad shapes (two noise octaves)")
 	g.apply_theme("city")
