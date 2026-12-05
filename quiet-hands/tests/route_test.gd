@@ -169,8 +169,8 @@ func _initialize() -> void:
 	for rec in s.tape:
 		r.step_from(rec)
 	check(r.result == "won" and r.digest() == s.digest(), "replaying the recorded inputs gives the same run")
-	var f := FileAccess.open("user://route_tape.txt", FileAccess.WRITE)
-	f.store_string(var_to_str(s.tape))
+	var f := FileAccess.open("user://route_tape.bin", FileAccess.WRITE)
+	f.store_var(s.tape)
 	f.close()
 	var m := s.summary()
 	print("     ", m)
