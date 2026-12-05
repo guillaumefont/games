@@ -1,0 +1,25 @@
+extends SceneTree
+## Plays a recorded tape (Sim.tape, saved by tests/route_test.gd as user://route_tape.txt) in the
+## real game scene, e.g. to film it:
+##   xvfb-run -s "-screen 0 1280x720x24" godot --rendering-driver opengl3 --resolution 1280x720 \
+##     --fixed-fps 60 --write-movie run.avi --path . --script tools/replay.gd -- <tape file>
+
+var game: Game
+
+
+func _initialize() -> void:
+	var args := OS.get_cmdline_user_args()
+	var path := args[0] if args.size() > 0 else "user://route_tape.txt"
+	var tape = str_to_var(FileAccess.get_file_as_string(path))
+	game = load("res://scenes/main.tscn").instantiate()
+	game.replay = tape
+	root.add_child(game)
+	var after := 0
+	while true:
+		await physics_frame
+		if game.sim.result != "" or game.sim.tape.size() >= tape.size():
+			after += 1
+			if after > 150:
+				break
+	print("replayed: ", game.sim.result, " in ", game.sim.clock)
+	quit()
