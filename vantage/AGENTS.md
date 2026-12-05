@@ -518,7 +518,10 @@ restart" button (`Game.refresh_game()`). Tests load `scenes/main.tscn` directly.
   go"): where a set piece sank the ground below its plain (`sunk` in `ground_chunk`), the floor takes the walls'
   bare rock (rock flag) so wall and floor are one surface with no band lines, in the dunes too (rust, Guillaume,
   2026-12-05: "same in sand"); there the band over 0.77 is the rock's own colour too, so heights and walls
-  match. Open water and lava keep theirs.
+  match. Open water and lava keep theirs. Then (Guillaume, 2026-12-05: "restore the sand at the bottom but
+  without the weird lumps") the coast's and the dunes' floors are plain sand again (`FLOOR_SAND`): every vertex
+  sunk past 0.75 m takes one sand colour height, so the floor is one shape cut on one smooth line, and only
+  its steep walls show bare rock. Ice and cinders keep the rock floor.
   No stray specks (Guillaume, 2026-12-05: "a little patch of water on the left, a sliver of grass on the
   right"): before the chunk's height map is made, `despeck` gives any vertex whose colour class
   (`ground_class`: rock, low ground or its band) has fewer than 4 of its 3 x 3 square the class most of them

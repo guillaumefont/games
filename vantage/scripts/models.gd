@@ -1514,6 +1514,8 @@ const LUT_W := 1024
 ## The colour height of a sunken floor (canyon, crater, rift) by world: grass by the coast's
 ## rivers, the pale wash in the dunes, snow on the ice, basalt in the cinders.
 const FLOOR_H := {"coast": 0.2, "dunes": -0.25, "ice": 0.3, "volcano": 0.2}
+## The colour height of the plain sand that floors the canyons of these worlds instead (`ground_col`).
+const FLOOR_SAND := {"coast": 0.02, "dunes": 0.1}
 
 
 static func ground_lut() -> ImageTexture:
@@ -1822,20 +1824,25 @@ static func ground_chunk(noise: FastNoiseLite, z0: float, size: Vector2, cell: f
 		# how far a vertex is floor (0 to 1): sunk half a metre to a metre below the plain
 		var floor_k := func(h: float, sk: float) -> float:
 			return 0.0 if h < 0.0 and theme != "dunes" else smoothstep(-0.5, -1.0, sk)
+		# a vertex's [colour height, rock flag] on a floor. Where the floor is sand (`FLOOR_SAND`:
+		# the coast, the dunes) it is one plain sand colour, cut on one smooth line (sunk 0.75 m)
+		# and with only the steep walls bare (Guillaume, 2026-12-05: "restore the sand at the bottom
+		# but without the weird lumps"); elsewhere it is the walls' own bare rock, wall and floor one
+		# surface (2026-12-04: "I'm ok with the canyon floor being light beige but the lines have to go")
+		var floor_v := func(h: float, sk: float, a: float) -> Array:
+			var k: float = floor_k.call(h, sk)
+			if FLOOR_SAND.has(theme):
+				return [FLOOR_SAND[theme], a] if k >= 0.5 else [h, a]
+			return [lerpf(h, fh, k), minf(a, 1.0 - k)]
 		for i in nx + 1:
 			var row := []
 			for j in nz + 1:
 				var h: float = hs[i][j]
 				# (open water and lava keep theirs; the dunes' low ground is all dry floor)
-				var k: float = floor_k.call(h, float(sunk[i][j]))
-				row.append(lerpf(h, fh, k))
-				if k > 0.0:
-					# the floor is the walls' own bare rock (light beige by the coast): wall and floor
-					# are one surface, with no band or edge line between them (Guillaume, 2026-12-04:
-					# "I'm ok with the canyon floor being light beige but the lines have to go"; rust in the
-					# dunes, 2026-12-05: "same in sand")
-					var c: Color = cs[i][j]
-					cs[i][j] = Color(c.r, c.g, c.b, minf(c.a, 1.0 - k))
+				var v: Array = floor_v.call(h, float(sunk[i][j]), (cs[i][j] as Color).a)
+				row.append(v[0])
+				var c: Color = cs[i][j]
+				cs[i][j] = Color(c.r, c.g, c.b, v[1])
 			hc.append(row)
 		# no stray specks: a lone pocket of water or a sliver of grass a cell wide takes the colour
 		# around it (Guillaume, 2026-12-05: "a little patch of water on the left, a sliver of grass
@@ -1864,8 +1871,7 @@ static func ground_chunk(noise: FastNoiseLite, z0: float, size: Vector2, cell: f
 						var dz: float = ground_h.call(px, pz + e) - ground_h.call(px, pz - e)
 						var ny := Vector3(-dx / (2.0 * e), 1.0, -dz / (2.0 * e)).normalized().y
 						a = 1.0 - smoothstep(0.16, 0.42, 1.0 - ny)
-					var k: float = floor_k.call(hh, r.x - float(height.call(h0)))
-					col.append([lerpf(hh, fh, k), minf(a, 1.0 - k)])
+					col.append(floor_v.call(hh, r.x - float(height.call(h0)), a))
 				eh.append(col)
 			eh = despeck(eh)
 			for i in range(i0, i1 + 1):
