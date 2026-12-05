@@ -106,12 +106,13 @@ class Agent:
 	var hold_t := 0.0
 	var hold_need := 1.0
 	var whistle_cd := 0.0
+	var benched := false          # not in this mission's squad
 
 	func wounded() -> bool:
 		return hp == 1
 
 	func in_play() -> bool:
-		return alive and not aboard
+		return alive and not aboard and not benched
 
 
 class Guard:
@@ -161,6 +162,7 @@ class Guard:
 	var body_found := false
 
 
+var mission: Dictionary
 var agents: Array[Agent] = []
 var guards: Array[Guard] = []
 var active := WREN
@@ -206,16 +208,21 @@ var _nav: PackedVector2Array
 var _nav_adj := []
 
 
-func _init() -> void:
+func _init(mission_id := "raid") -> void:
+	mission = Missions.get_mission(mission_id)
+	var squad: Array = mission.squad
 	for i in 3:
 		var a := Agent.new()
 		a.idx = i
-		a.pos = Level.STARTS[i]
+		var k := squad.find(i)
+		a.benched = k < 0
+		a.pos = mission.starts[k] if k >= 0 else Vector2(-50, -50)
 		a.facing = Vector2.UP
 		a.ammo = BULLETS if i == KEEPER else (FIRECRACKERS if i == FUSE else 0)
 		agents.append(a)
+	active = squad[0]
 	var gi := 0
-	for d in Level.guards():
+	for d in mission.get("guards", Level.guards()):
 		var g := Guard.new()
 		g.idx = gi
 		gi += 1
@@ -350,7 +357,7 @@ func step() -> void:
 	_overwatch()
 	_mines()
 	_mast()
-	_boat()
+	_goal()
 
 
 # ======================================================================= squad
@@ -560,31 +567,22 @@ func _release(a: Agent) -> void:
 				return
 			a.cooldown = LUNGE_COOLDOWN
 			a.facing = a.aim_dir
-			var tgt := -1
-			var best := LUNGE_REACH
-			for g in guards:
-				if g.state == DEAD:
-					continue
-				var to := g.pos - a.pos
-				if to.length() < best and absf(a.aim_dir.angle_to(to)) < deg_to_rad(40.0):
-					best = to.length()
-					tgt = g.idx
-			if tgt >= 0:
+			var lt := lunge_target(a, a.aim_dir)
+			var tgt: int = lt[0]
+			if lt[1] == "fumble":
 				var g := guards[tgt]
-				var sees_him := absf(g.facing.angle_to(a.pos - g.pos)) < deg_to_rad(50.0)
-				if g.state == ALERT:
-					tgt = -1   # already shooting at us: can't be taken down
-				elif g.state != STARTLED and sees_him:
-					events.append(["fumble", g.pos])
-					_shout(g)   # a takedown from the front fails: he shouts at once
-					tgt = -1
-				else:
-					a.pos = g.pos - (g.pos - a.pos).normalized() * 0.7
-					a.lock = TAKEDOWN_LOCK
-					_kill(g, "takedown")
-					takedowns += 1
-					events.append(["takedown", g.pos])
-					return
+				events.append(["fumble", g.pos])
+				if mission.alarm_fails:
+					_fail("He saw you coming: take guards from behind")
+				_shout(g)   # a takedown from the front fails: he shouts at once
+			elif lt[1] == "takedown":
+				var g := guards[tgt]
+				a.pos = g.pos - (g.pos - a.pos).normalized() * 0.7
+				a.lock = TAKEDOWN_LOCK
+				_kill(g, "takedown")
+				takedowns += 1
+				events.append(["takedown", g.pos])
+				return
 			a.dash = a.aim_dir
 			a.dash_t = LUNGE_TIME
 			events.append(["lunge", a.pos])
@@ -600,6 +598,29 @@ func _release(a: Agent) -> void:
 			var to := a.pos + a.aim_dir * a.aim_len
 			crackers.append([a.pos, to, 0.0])
 			events.append(["throw", a.pos])
+
+
+## What Wren's lunge in `dir` would do: [guard index or -1, "takedown" | "fumble" | "none"].
+## A guard shooting at him can't be taken down; one facing him (not startled) shouts at once.
+func lunge_target(a: Agent, dir: Vector2) -> Array:
+	var tgt := -1
+	var best := LUNGE_REACH
+	for g in guards:
+		if g.state == DEAD:
+			continue
+		var to := g.pos - a.pos
+		if to.length() < best and absf(dir.angle_to(to)) < deg_to_rad(40.0):
+			best = to.length()
+			tgt = g.idx
+	if tgt < 0:
+		return [-1, "none"]
+	var g := guards[tgt]
+	if g.state == ALERT:
+		return [-1, "none"]
+	var sees_him := absf(g.facing.angle_to(a.pos - g.pos)) < deg_to_rad(50.0)
+	if g.state != STARTLED and sees_him:
+		return [tgt, "fumble"]
+	return [tgt, "takedown"]
 
 
 func _fire(a: Agent, target: int, at: Vector2) -> void:
@@ -627,10 +648,11 @@ func _tap(a: Agent) -> void:
 			events.append(["whistle", a.pos])
 			noise(a.pos, WHISTLE_HEARD, true)
 		KEEPER:
+			# the guard nearest to where he faces, that he can see
 			var best := -1
-			var ba := PI / 3.0
+			var ba := PI + 0.1
 			for g in guards:
-				if g.state == DEAD or g.pos.distance_to(a.pos) > AIM_MAX:
+				if g.state == DEAD or g.pos.distance_to(a.pos) > AIM_MAX or not los(a.pos, g.pos, a.perch):
 					continue
 				var ang := absf(a.facing.angle_to(g.pos - a.pos))
 				if ang < ba:
@@ -655,12 +677,20 @@ func context(a: Agent) -> Dictionary:
 		WREN:
 			if a.carrying >= 0:
 				return {"kind": "drop", "need": 0.3, "label": "Hide body" if _hide_spot(a.pos) else "Drop body"}
+			# facing a low wall: vault (before a body lying there)
+			var wall := {}
+			for o in Level.OBSTACLES:
+				if o[0] == "lowwall" and _circle_rect(a.pos, 1.0, o[1]):
+					wall = {"kind": "vault", "need": 0.3, "label": "Vault", "target": o[1]}
+					var r: Rect2 = o[1]
+					var to := Vector2(0, r.get_center().y - a.pos.y) if r.size.x > r.size.y else Vector2(r.get_center().x - a.pos.x, 0)
+					if a.facing.dot(to.normalized()) > 0.3:
+						return wall
 			for g in guards:
 				if g.state == DEAD and not g.body_hidden and g.pos.distance_to(a.pos) < 1.3:
 					return {"kind": "pickup", "need": 0.5, "label": "Pick up body", "target": g.idx}
-			for o in Level.OBSTACLES:
-				if o[0] == "lowwall" and _circle_rect(a.pos, 1.0, o[1]):
-					return {"kind": "vault", "need": 0.3, "label": "Vault", "target": o[1]}
+			if not wall.is_empty():
+				return wall
 		KEEPER:
 			if a.perch:
 				return {"kind": "down", "need": 0.6, "label": "Climb down"}
@@ -907,6 +937,9 @@ func _shout(g: Guard) -> void:
 	g.fire_t = 0.5
 	g.meter = 1.0
 	events.append(["shout", g.pos])
+	if mission.alarm_fails:
+		_fail("A guard spotted you and shouted" if cause != "" else "A guard raised the alarm")
+		return
 	if g.point == Vector2.ZERO:
 		g.point = g.pos
 	var heard: Array[Guard] = [g]
@@ -1202,6 +1235,26 @@ func _mast() -> void:
 				_go(g, g.post, CHASE)
 
 
+func _goal() -> void:
+	if result != "":
+		return
+	match mission.goal:
+		"boat":
+			_boat()
+			return
+		"mast":
+			if not mast_down:
+				return
+		"clear", "reach":
+			for g in guards:
+				if g.state != DEAD:
+					return
+			if mission.goal == "reach" and agents[active].pos.distance_to(mission.flag) > 1.6:
+				return
+	result = "won"
+	events.append(["won", agents[active].pos])
+
+
 func _boat() -> void:
 	if not mast_down:
 		return
@@ -1217,7 +1270,7 @@ func _boat() -> void:
 				if n >= 0:
 					active = n
 	for a in agents:
-		if not a.aboard:
+		if not a.aboard and not a.benched:
 			return
 	result = "won"
 	events.append(["won", Level.BOAT])
@@ -1362,6 +1415,7 @@ func summary() -> Dictionary:
 	for d in switch_delays:
 		delay += d
 	return {
+		"mission": mission.id,
 		"time": clock,
 		"result": result,
 		"silent": not alarm_before_mast,

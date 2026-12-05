@@ -35,6 +35,13 @@ func drag(i: int, p: Vector2) -> void:
 	root.push_input(e, true)
 
 
+func guard(id: String) -> Sim.Guard:
+	for g in game.sim.guards:
+		if g.id == id:
+			return g
+	return null
+
+
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size() > 0:
@@ -42,59 +49,93 @@ func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(out)
 	game = load("res://scenes/main.tscn").instantiate()
 	root.add_child(game)
-	await ticks(10)
-	await shot("01_start")
-	var s := game.sim
+	await ticks(5)
 	var hud := game.hud
-	# Wren creeps up behind the cliff walker, thumbs on screen
+	hud.done_missions = []
+	hud.bests = {}
+	game.open_menu()
+	await ticks(5)
+	await shot("01_missions")
+	# Training 1: Wren alone, before the first move
+	game.play("wren")
+	await ticks(10)
+	await shot("02_wren_start")
+	# behind the sentry, holding KNIFE and sliding toward him
+	var s := game.sim
+	var w := s.agents[0]
 	touch(0, Vector2(260, 520), true)
-	drag(0, Vector2(262, 470))
-	await ticks(2)
-	touch(0, Vector2(262, 470), false)
-	s.agents[0].pos = Vector2(5, 14.0)
-	s.agents[0].facing = Vector2.UP
-	var g1 := s.guards[0]
-	g1.pos = Vector2(5, 11.4)
-	g1.route_i = 1
-	g1.path = PackedVector2Array([Vector2(5, 9)])
-	g1.path_speed = 1.25
-	touch(0, Vector2(260, 520), true)
-	drag(0, Vector2(262, 470))
-	touch(1, Vector2(1000, 470), true)
-	drag(1, Vector2(1000, 380))
+	drag(0, Vector2(262, 490))
 	await ticks(20)
-	await shot("02_wren_lunge")
-	touch(0, Vector2(262, 470), false)
-	touch(1, Vector2(1000, 380), false)
+	touch(0, Vector2(262, 490), false)
+	var t1 := guard("T1")
+	w.pos = t1.pos + Vector2(-2.1, 0.3)
+	w.facing = Vector2.RIGHT
 	await ticks(30)
-	# Keeper on the lighthouse aiming at the mast sentry
-	s.agents[1].pos = Level.PERCH
-	s.agents[1].perch = true
-	game.switch_to(1)
-	await ticks(30)
-	var g3 := s.guards[2]
-	var d: Vector2 = (g3.pos - Level.PERCH).normalized()
-	touch(1, Vector2(900, 560), true)
-	drag(1, Vector2(900, 560) + d * 200.0)
-	await ticks(45)
-	await shot("03_keeper_aim")
-	# leave her on overwatch, switch to Fuse at the mast with the charge set
-	game.switch_to(2)
-	touch(1, Vector2(900, 560) + d * 200.0, false)
-	s.agents[2].pos = Vector2(29.3, 6.2)
-	s.charge_planted = true
-	s.charge_pos = Vector2(30.1, 6.6)
-	s.charge_t = 21.4
+	var ap := hud.action_pos()
+	touch(1, ap, true)
+	drag(1, ap + Vector2(-60, -150))
+	drag(1, ap + Vector2(-20, -160))
+	await ticks(6)
+	var dir := (t1.pos - w.pos).normalized()
+	s.act("aim", dir, 1.0)
+	hud.aim_vec = dir * 200.0
+	await ticks(4)
+	await shot("03_wren_knife")
+	touch(1, ap + Vector2(-20, -160), false)
+	hud.drop_aim()
+	s.act("aim", dir, 1.0)
+	s.act("release")
 	await ticks(40)
-	await shot("04_fuse_charge")
-	# a startled guard: Wren's portrait warns, the shout window drains
-	s.charge_planted = false
-	game.switch_to(0)
-	s.agents[0].pos = s.guards[1].pos + Vector2(-1.2, 4.2)
-	s.agents[0].facing = Vector2.UP
-	s.agents[1].overwatch = false
-	s.guards[1].beat_t = 0.0
-	s.guards[1].beat_i = 0
-	await ticks(36)
-	await shot("05_shout_window")
+	# carrying the body to the bush
+	w.pos = t1.pos + Vector2(0.3, 0.2)
+	await ticks(2)
+	s.holding = true
+	hud.ctx_held = true
+	await ticks(40)
+	hud.ctx_held = false
+	w.pos = Vector2(10.4, 33.6)
+	w.facing = Vector2.DOWN
+	await ticks(20)
+	await shot("04_wren_hide_body")
+	# Training 2: Keeper on the lighthouse, aim settling on the sentry
+	game.play("keeper")
+	await ticks(5)
+	s = game.sim
+	var k := s.agents[1]
+	k.pos = Level.PERCH
+	k.perch = true
+	hud.seen["climb"] = true
+	hud.seen["mark"] = true
+	s.started = true
+	await ticks(30)
+	var k1 := guard("K1")
+	var d := (k1.pos - k.pos).normalized()
+	touch(1, ap, true)
+	drag(1, ap + d * 200.0)
+	await ticks(20)
+	await shot("05_keeper_fire")
+	touch(1, ap + d * 200.0, false)
+	hud.drop_aim()
+	# Training 3: Fuse at the fence
+	game.play("fuse")
+	await ticks(5)
+	s = game.sim
+	s.agents[2].pos = Vector2(21.5, 7.2)
+	s.agents[2].facing = Vector2.RIGHT
+	hud.seen["flat"] = true
+	s.started = true
+	await ticks(30)
+	await shot("06_fuse_cut_fence")
+	# the raid: all three, switch by portrait
+	game.play("raid")
+	await ticks(10)
+	await shot("07_raid_start")
+	# a won training: Next
+	game.play("wren")
+	await ticks(3)
+	game.sim.started = true
+	game.sim.clock = 48.37
+	game.sim.result = "won"
+	await ticks(10)
+	await shot("08_training_done")
 	quit()

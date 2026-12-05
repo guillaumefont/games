@@ -29,6 +29,7 @@ var boat: Node3D
 var rowboat: Node3D
 var mine_pool: Array[Node3D] = []
 var charge: Node3D
+var flag: Node3D             # a training's goal marker
 var cones: MeshInstance3D
 var overlay: MeshInstance3D
 var flash_lights: Array[OmniLight3D] = []
@@ -68,6 +69,17 @@ func _ready() -> void:
 func bind(s: Sim) -> void:
 	sim = s
 	rings.clear()
+	if flag == null:
+		flag = Node3D.new()
+		add_child(flag)
+		put(Figure.cylinder(0.05, 0.05, 2.6), mat(Color(0.8, 0.8, 0.8)), Vector3(0, 1.3, 0), flag)
+		put(Figure.box(Vector3(0.9, 0.55, 0.05)), glow(Color(1.0, 0.8, 0.25), 1.5), Vector3(0.47, 2.25, 0), flag)
+	flag.visible = s.mission.goal == "reach"
+	if flag.visible:
+		flag.position = v3(s.mission.flag)
+	for f in guard_figs:   # a mission has its own guards (and the officer's figure differs)
+		f.queue_free()
+	guard_figs.clear()
 
 
 # ======================================================================= helpers
@@ -710,7 +722,9 @@ func _sync_fades(delta: float) -> void:
 func _sync_people(delta: float) -> void:
 	for a in sim.agents:
 		var f := squad[a.idx]
-		f.visible = a.alive and not a.aboard
+		f.visible = a.alive and not a.aboard and not a.benched
+		if a.benched:
+			continue
 		if not a.alive:
 			f.visible = true
 			f.place(a.pos, a.facing)

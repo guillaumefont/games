@@ -1,8 +1,9 @@
 extends SceneTree
 ## The touch controls on the real game scene: touches go through the viewport like a phone's.
 ## Left thumb moves (sneak inside the ring, run past it), right thumb slides to aim and releases
-## to act, a quick tap is the second action, a portrait tap switches at once, the context button
-## holds, Restart is instant.
+## to act (from the action button or anywhere on the right half), the second button taps, a
+## portrait tap switches at once, the use button holds, Restart is instant. A new player starts
+## in Training 1 with Wren alone; the mission list and "Next" move between missions.
 
 var game: Game
 var fails := 0
@@ -42,9 +43,21 @@ func _initialize() -> void:
 	game = load("res://scenes/main.tscn").instantiate()
 	root.add_child(game)
 	await frames(5)
-	var s := game.sim
 	var hud := game.hud
-	var size := hud.sz()
+	# a new player (no save) starts with the first training: Wren alone
+	if (game.save.done as Array).is_empty():
+		check(game.sim.mission.id == "wren", "a new player starts in Training 1")
+	check(game.sim.mission.squad.size() >= 1, "the mission has a squad")
+	# the mission list: tap the raid's card
+	touch(0, hud.menu_rect().get_center(), true)
+	touch(0, hud.menu_rect().get_center(), false)
+	await frames(1)
+	check(hud.menu, "Missions opens the mission list")
+	touch(0, hud.card_rect(3).get_center(), true)
+	touch(0, hud.card_rect(3).get_center(), false)
+	await frames(2)
+	check(not hud.menu and game.sim.mission.id == "raid" and game.sim.agents.filter(func(a): return a.in_play()).size() == 3, "tapping a card starts that mission (the raid, three in play)")
+	var s := game.sim
 
 	# left thumb: a stick where it lands; inside the ring = sneak (silent)
 	var wren := s.agents[0]
@@ -77,51 +90,65 @@ func _initialize() -> void:
 
 	# right thumb: slide to aim, release to throw; slide back to cancel
 	var ammo := s.agents[2].ammo
-	touch(2, Vector2(1000, 450), true)
-	drag(2, Vector2(1000, 330))
+	touch(2, Vector2(900, 330), true)
+	drag(2, Vector2(900, 210))
 	await frames(3)
 	check(s.agents[2].aiming and s.agents[2].aim_dir.y < -0.9, "a right slide aims the firecracker north")
-	drag(2, Vector2(1004, 446))
-	touch(2, Vector2(1004, 446), false)
+	drag(2, Vector2(904, 326))
+	touch(2, Vector2(904, 326), false)
 	await frames(3)
 	check(s.agents[2].ammo == ammo, "sliding back to the start cancels")
-	touch(2, Vector2(1000, 450), true)
-	drag(2, Vector2(1100, 450))
-	touch(2, Vector2(1100, 450), false)
+	touch(2, Vector2(900, 330), true)
+	drag(2, Vector2(1000, 330))
+	touch(2, Vector2(1000, 330), false)
 	await frames(3)
 	check(s.agents[2].ammo == ammo - 1 and s.crackers.size() == 1, "release throws")
 
-	# quick tap: second action (Fuse lies flat)
-	touch(2, Vector2(1000, 450), true)
+	# the action button: hold it, slide, let go
+	var ap := hud.action_pos()
+	touch(2, ap, true)
+	drag(2, ap + Vector2(-200, -40))
 	await frames(3)
-	touch(2, Vector2(1000, 450), false)
+	check(s.agents[2].aiming and s.agents[2].aim_dir.x < -0.9, "holding THROW and sliding left aims left")
+	touch(2, ap + Vector2(-200, -40), false)
+	await frames(3)
+	check(s.agents[2].ammo == ammo - 2, "letting go throws")
+	# a quick tap on it throws straight ahead
+	touch(2, ap, true)
+	touch(2, ap, false)
+	await frames(3)
+	check(s.agents[2].ammo == ammo - 3, "a quick tap on THROW throws ahead")
+
+	# the second button: Fuse lies flat
+	touch(2, hud.second_pos(), true)
+	touch(2, hud.second_pos(), false)
 	await frames(2)
-	check(s.agents[2].flat, "a quick tap is the second action (Fuse lies flat)")
+	check(s.agents[2].flat, "the second button (LIE FLAT) lays Fuse down")
 
 	# Keeper: aim, switch away while aiming -> overwatch
 	touch(1, hud.portrait_pos(1), true)
 	touch(1, hud.portrait_pos(1), false)
 	await frames(2)
 	check(s.active == 1, "switch to Keeper")
-	touch(2, Vector2(1000, 450), true)
-	drag(2, Vector2(1000, 300))
+	touch(2, Vector2(900, 330), true)
+	drag(2, Vector2(900, 180))
 	await frames(5)
 	check(s.agents[1].aiming, "Keeper aims")
 	touch(3, hud.portrait_pos(0), true)
 	touch(3, hud.portrait_pos(0), false)
 	await frames(2)
 	check(s.active == 0 and s.agents[1].overwatch, "switching away while aiming leaves Keeper on overwatch")
-	touch(2, Vector2(1000, 300), false)
+	touch(2, Vector2(900, 180), false)
 	await frames(2)
 	check(s.agents[1].overwatch and s.agents[0].cooldown == 0.0, "the lifted thumb doesn't fire anything for Wren")
 
 	# context button: Wren at the cliff wall, hold to vault
 	wren.pos = Vector2(5, 26.2)
 	await frames(1)
-	check(s.context(wren).get("kind", "") == "vault", "the context button offers Vault")
-	touch(4, hud.ctx_pos(), true)
+	check(s.context(wren).get("kind", "") == "vault", "the use button offers Vault")
+	touch(4, hud.use_pos(), true)
 	await frames(30)
-	touch(4, hud.ctx_pos(), false)
+	touch(4, hud.use_pos(), false)
 	check(wren.pos.y < 25.0, "holding it vaults the wall")
 
 	# restart: one tap, instant
@@ -131,6 +158,20 @@ func _initialize() -> void:
 	await frames(1)
 	check(game.sim != old and not game.sim.started and game.sim.clock == 0.0, "Restart gives a fresh run at once")
 	check(int(game.save.restarts_since_win) >= 1, "and counts toward 'restarts before first win'")
+
+
+	# a won training offers Next, which starts the following one
+	game.play("wren")
+	await frames(1)
+	game.sim.result = "won"
+	game.sim.started = true
+	await frames(40)
+	var r: Array = hud.end_rects()
+	touch(6, r[1].get_center(), true)
+	touch(6, r[1].get_center(), false)
+	await frames(2)
+	check(game.sim.mission.id == "keeper" and game.sim.agents.filter(func(a): return a.in_play()).size() == 1, "Next after Training 1 starts Training 2 (Keeper alone)")
+	check(hud.coach_step() == 0, "with its coach at step 1")
 
 	print("controls test: ", "PASS" if fails == 0 else "%d FAILED" % fails)
 	quit(1 if fails else 0)

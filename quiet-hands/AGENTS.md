@@ -41,8 +41,17 @@ fixed top-down camera, the names Wren, Keeper, Fuse.
   routes) are ImmediateMeshes rebuilt each frame. Buildings fade while someone is behind them.
 - `figure.gd`: a low-poly person from simple solids with a procedural walk, crouch, aim, lying
   and carried poses; each squad member and guard type has its own look.
-- `hud.gd`: touch controls and the overlay (timer, portraits with danger rings, context button,
-  guard meters and "!" drawn over the 3D guards, off-screen arrows, help, end screen). Keyboard and mouse for computers.
+- `missions.gd`: the missions in play order. Guillaume asked (2026-12-05) that controls be
+  understandable at once and that each character get a tutorial, the first with a single
+  character: Training 1 Wren alone, 2 Keeper alone, 3 Fuse alone, then the raid with all three.
+  Each mission has its squad, starts, guards, goal and coach steps (one instruction at a time,
+  each waiting for its condition, pointing at a control or a place). Same headland map.
+- `hud.gd`: touch controls, all drawn and labelled on screen: the MOVE stick at rest, the action
+  button (KNIFE / FIRE / THROW: hold, slide, let go; tap = straight ahead), the second button
+  (WHISTLE / MARK / LIE FLAT), the yellow USE button (hold; names what is in reach), portraits
+  with name and role. World tags (what USE does here, which guard the knife can take), the
+  coach panel and its pointers, the mission list, the end screen with Retry / Next / Missions.
+  Keyboard and mouse for computers.
 - `game.gd`: the scene: Sim + Stage + Camera3D (56 degrees down, 18 m back, glides 0.25 s on a
   switch, backs off 40% for Keeper), `screen_pos()` for the HUD's markers,
   instant restart, saves (`user://quiet_hands.json`: best time, runs with their measures), the
@@ -63,7 +72,9 @@ The "Android Store" preset (feature tag `store`) never updates itself.
 - `tests/route_test.gd`: a scripted player wins level 1 by the cliff route with real inputs only
   (stick, switches, aims, taps, holds), silently, and the tape replays to the same run. If a
   layout or rule change breaks it, fix the route or rethink the change, don't drop the test.
-- `tests/controls_test.gd`: fake touches on the real scene.
+- `tests/training_test.gd`: each training mission is won with real inputs by following its
+  coach steps in order (each step's condition must come true in turn).
+- `tests/controls_test.gd`: fake touches on the real scene (buttons, mission list, Next).
 - `tests/update_test.gd`: the updater.
 - `tools/shots.gd`: screenshots; `tools/replay.gd`: plays a tape in the real scene (to film it);
   `tools/icon.py`: the placeholder icons.

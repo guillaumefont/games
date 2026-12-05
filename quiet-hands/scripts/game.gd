@@ -16,7 +16,8 @@ var camera: Camera3D
 var hud: Hud
 var sfx: Sfx
 var replay := []   # a recorded tape to play instead of the controls (tools/replay.gd)
-var save := {"best": 0.0, "restarts_since_win": 0, "wins": 0, "runs": []}
+var save := {"best": 0.0, "restarts_since_win": 0, "wins": 0, "runs": [], "done": [], "bests": {}}
+var mission_id := ""
 
 var _glide_from := Vector3.ZERO
 var _glide_t := 1.0
@@ -42,18 +43,47 @@ func _ready() -> void:
 	layer.add_child(hud)
 	hud.restart_pressed.connect(restart)
 	hud.update_pressed.connect(refresh_game)
+	hud.next_pressed.connect(func(): play(Missions.next_of(mission_id)))
+	hud.menu_pressed.connect(open_menu)
+	hud.mission_chosen.connect(play)
 	hud.version_text = str(ProjectSettings.get_setting("application/config/version", "dev"))
-	hud.best = save.best
-	new_run()
+	hud.done_missions = save.done
+	hud.bests = save.bests
+	# a new player starts with the first training (Wren alone); after that, the next one not done
+	var first := "raid"
+	for id in Missions.ORDER:
+		if not (save.done as Array).has(id):
+			first = id
+			break
+	play(first)
 	check_update()
 
 
+## Starts a mission (an id from Missions.ORDER).
+func play(id: String) -> void:
+	if id == "":
+		return
+	if sim != null and sim.started and sim.result == "":
+		_record()
+	mission_id = id
+	hud.menu = false
+	new_run()
+
+
+func open_menu() -> void:
+	if sim != null and sim.started and sim.result == "":
+		_record()
+		new_run()
+	hud.menu = true
+
+
 func new_run() -> void:
-	sim = Sim.new()
+	sim = Sim.new(mission_id)
 	stage.bind(sim)
 	hud.sim = sim
+	hud.reset_run()
+	hud.best = float((save.bests as Dictionary).get(mission_id, 0.0))
 	hud.end_info = {"restarts": int(save.restarts_since_win)}
-	hud.drop_aim()
 	_look = _target()
 	_dist = CAM_DIST
 	_place_camera()
@@ -93,7 +123,7 @@ func cancel_aim() -> void:
 
 
 func _physics_process(_delta: float) -> void:
-	if sim.result != "":
+	if sim.result != "" or hud.menu:
 		return
 	var was := sim.active
 	if not replay.is_empty():
@@ -111,6 +141,7 @@ func _physics_process(_delta: float) -> void:
 		hud.drop_aim()
 		_glide_from = _look
 		_glide_t = 0.0
+	Missions.note(sim, hud.seen)
 	for e in sim.events:
 		stage.on_event(e[0], e[1])
 		sfx.play(e[0])
@@ -162,10 +193,16 @@ func _finish() -> void:
 	var m := sim.summary()
 	if sim.result == "won":
 		hud.end_info["restarts"] = int(save.restarts_since_win)
-		if save.best <= 0.0 or m.time < save.best:
-			save.best = m.time
+		var bests: Dictionary = save.bests
+		var was := float(bests.get(mission_id, 0.0))
+		if was <= 0.0 or m.time < was:
+			bests[mission_id] = m.time
 			hud.end_info["new_best"] = true
-		hud.best = save.best
+		hud.best = float(bests[mission_id])
+		if mission_id == "raid" and (save.best <= 0.0 or m.time < save.best):
+			save.best = m.time
+		if not (save.done as Array).has(mission_id):
+			(save.done as Array).append(mission_id)
 		save.wins = int(save.wins) + 1
 		save.restarts_since_win = 0
 	_record()

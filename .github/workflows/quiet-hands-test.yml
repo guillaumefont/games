@@ -31,6 +31,8 @@ jobs:
         run: ./godot --headless --path . --script tests/sim_test.gd
       - name: A scripted player wins level 1 by the cliff route, with real inputs only
         run: ./godot --headless --path . --script tests/route_test.gd
+      - name: Training missions (each tutorial won by following its coach)
+        run: ./godot --headless --path . --script tests/training_test.gd
       - name: Touch controls on the real scene (stick, aim, tap, portraits, context button, restart)
         run: ./godot --headless --path . --script tests/controls_test.gd
       - name: Self-update (pack download, checks, APK offer)

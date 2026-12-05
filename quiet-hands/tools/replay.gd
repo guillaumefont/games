@@ -10,15 +10,18 @@ var game: Game
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	var path := args[0] if args.size() > 0 else "user://route_tape.bin"
+	var mission := args[1] if args.size() > 1 else "raid"
 	var f := FileAccess.open(path, FileAccess.READ)
 	var tape = f.get_var()
-	var check := Sim.new()
+	var check := Sim.new(mission)
 	for rec in tape:
 		check.step_from(rec)
 	print("tape: %d steps, %s in %.2f s" % [tape.size(), check.result, check.clock])
 	game = load("res://scenes/main.tscn").instantiate()
 	game.replay = tape
 	root.add_child(game)
+	game.play(mission)
+	game.replay = tape
 	var after := 0
 	while true:
 		await physics_frame
