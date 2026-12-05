@@ -40,7 +40,8 @@ var _rng := RandomNumberGenerator.new()
 
 func setup(t: Sim.Track) -> void:
 	for c in get_children():
-		c.queue_free()
+		if c != cam:  # the camera is kept: freeing it left the next track without one
+			c.queue_free()
 	_car_nodes.clear()
 	_skid_nodes.clear()
 	_prev_wheels.clear()
