@@ -18,10 +18,10 @@ const TIPS := [
 	"Hook the tower as you enter the bend, let go when your nose points down the exit.",
 	"Rubbing the rail cuts your throttle. Let go a touch earlier to stay off it.",
 	"Every bend has its own tower. The rope keeps its length, so grab timing sets your line.",
-	"After you let go the car slides a little on the ice. Aim for it.",
+	"After you let go the car slides for a moment before it grips again. Aim for it.",
 	"Win Gold to open the next stop on the Road Trip.",
 	"In Collect, the gems trace the ideal line. Each one missed costs a quarter second.",
-	"Posts shatter when you hit them, and cost you a second.",
+	"Posts shatter when you hit them: a second added in Time trial, lost speed in a Race.",
 ]
 
 signal again_pressed

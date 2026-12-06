@@ -1,5 +1,5 @@
-# Race simulation: cars, tether physics, AI, laps. Ported from the JS prototype
-# (v32) with the same tuning so the game feels the same. Pure logic, no nodes:
+# Race simulation: cars, tether physics, AI, laps. Started as a port of the JS prototype
+# (v32); the tuning has changed since (no swing boost or release kick, see AGENTS.md). Pure logic, no nodes:
 # the view and the sound read `events` after each update.
 extends RefCounted
 
@@ -7,7 +7,7 @@ const TrackData = preload("res://scripts/track.gd")
 const Defs = preload("res://scripts/track_defs.gd")
 const Rivals = preload("res://scripts/rivals.gd")
 
-# ---------- tuning (same numbers as the prototype) ----------
+# ---------- tuning ----------
 const HW := TrackData.HW
 const CR := TrackData.CR
 const MAX := 980.0          # cruise speed (was 860 with a swing boost to 1.28x; no boost since 2026-12-04)
