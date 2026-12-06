@@ -94,7 +94,7 @@ jobs:
         run: ./godot --headless --path . --script tests/light_test.gd
       - name: Premium look test
         run: ./godot --headless --path . --script tests/premium_test.gd
-      - name: Boost strips and sliding towers
+      - name: Boost strips, towers never move
         run: ./godot --headless --path . --script tests/pieces_test.gd
       - name: Rope length counts in the release grade
         run: ./godot --headless --path . --script tests/rope_test.gd
