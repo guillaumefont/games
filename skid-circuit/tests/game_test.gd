@@ -102,6 +102,17 @@ func _process(_d: float) -> bool:
 	g._on_action("results_next", null)
 	check(g.state == "menu", "back to the menu")
 
+	# levels and medals: each circuit has a bronze (Easy), silver (Medium) and gold (Hard) medal
+	g._on_action("choose", ["quick", "pines"])
+	check(g.hud.screen != null and g.state == "menu", "picking a circuit asks for the level")
+	g._on_action("level", ["quick", "pines", "pro"])
+	check(g.state == "race" and g.race_level == "pro" and is_equal_approx(g.race.tun.top, Sim.TUNING.top), "Hard races at full speed")
+	g._on_action("quit", null)
+	check(not Save.medal("harbour", "pro") and Save.award_medal("harbour", "pro") and Save.medal("harbour", "pro") and not Save.award_medal("harbour", "pro"),
+		"a medal is won once and kept")
+	g._on_action("level", ["quick", "pines", "easy"])
+	g._on_action("quit", null)
+
 	# time trial: two laps, a ghost appears
 	g._on_action("trial", "harbour")
 	run_until(g, func(): return g.player.lap >= 3, 300.0)
