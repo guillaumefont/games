@@ -249,7 +249,36 @@ func _initialize() -> void:
 			fail("scenery facet shading is on in the game")
 		if not pm.shader.code.contains("uniform float shade = 0.0"):
 			fail("scenery shader lost its shade amount")
+
+	# the garage stage in the clean look (the Garage case, 2026-12-06): it still had a near-black
+	# post, a plinth darkened by 42% and the old trees drawn plain white
+	for theme in Themes.ORDER:
+		view.theme_override = theme
+		view.showroom(Cosmetics.look("amber", "none", "car", ""), theme)
+		for mi in _meshes(view.showroom_rig):
+			var c = _colour(mi)
+			if c != null and (c as Color).get_luminance() < 0.25:
+				fail("%s garage: a near-black part on the stage (%s)" % [theme, (c as Color).to_html(false)])
+		for mi in _meshes(view.showroom_land):
+			if mi.mesh is ArrayMesh and mi.material_override == null:
+				fail("%s garage: scenery drawn without its material (plain white)" % theme)
 	quit(1 if bad > 0 else 0)
+
+func _meshes(n: Node, out: Array = []) -> Array:
+	if n is MeshInstance3D:
+		out.append(n)
+	for c in n.get_children():
+		_meshes(c, out)
+	return out
+
+# the flat colour of a plain part (a cylinder or box), null for anything else
+func _colour(mi: MeshInstance3D):
+	if not (mi.mesh is CylinderMesh):
+		return null
+	var m = mi.get_active_material(0)
+	if m is StandardMaterial3D:
+		return (m as StandardMaterial3D).albedo_color
+	return null
 
 func _walk(n: Node, st: Dictionary) -> void:
 	if n is MeshInstance3D and (n as MeshInstance3D).mesh != null:

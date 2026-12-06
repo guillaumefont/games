@@ -12,8 +12,9 @@ extends RefCounted
 const TrackData = preload("res://scripts/track.gd")
 const Race = preload("res://scripts/race.gd")
 
-# AI reference lap on Defs.TUTORIAL (tests/tutorial_test.gd prints it); the target is generous
-const REF_LAP := 10.0
+# AI reference lap on Defs.TUTORIAL (tests/tutorial_test.gd prints it and fails if this is 5%
+# off it: 10.0 until the swing boost went, 2026-12-04); the target is generous
+const REF_LAP := 10.7
 const TARGET_K := 1.3
 const TRIES := 2
 

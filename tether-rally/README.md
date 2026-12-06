@@ -2,13 +2,14 @@
 
 **Play the latest `main` build:** [in your browser](https://guillaumefont.github.io/games/tether-rally/) · [Android APK](https://guillaumefont.github.io/games/tether-rally/tether-racing.apk)
 
-An original slingshot-style racer for Android and iOS, built with **Godot 4.7** in 3D.
-Your car only drives straight: hold to hook the nearest spinning tower, let the tether
-whip you round the bend, release to slide out down the next straight.
+An original tether racer for Android and iOS, built with **Godot 4.7** in 3D.
+Your car only drives straight: hold to hook the nearest spinning tower, swing round the bend on the tether,
+release to slide out down the next straight. Speed comes from a good line, not from timing
+boosts (see AGENTS.md: a simulation, not an arcade racer).
 
-This is the Godot port of the JS feel prototype (v32). The prototype is the spec: the
-physics, tuning constants, the 17 track layouts, the 4 variants and the 2 modes are
-ported 1:1, and the tracks build to the same geometry (checked against the prototype).
+This started as the Godot port of the JS feel prototype (v32): the 17 original track layouts,
+the 4 variants and the 2 modes come from it. The game has moved on since (no swing boost or
+release kick, a faster cruise, more tracks), so the prototype is history, not the spec.
 
 ## Run it
 
@@ -21,7 +22,7 @@ ported 1:1, and the tracks build to the same geometry (checked against the proto
 - **Modes:** Time trial (default, solo vs your ghost, sets records) and Race (vs AI rivals, 1 or 2 players on one device, split by screen halves).
 - **Off the Map:** a custom run from the small paper scrap on the home screen: any track, world, mode, layout, lap count and rival level, all open. A free run: it saves no record, medal or coins.
 - **Variants:** Standard, Reverse, Obstacles (breakable posts, +1 s each), Collect (gem line, +0.25 s per gem missed over the run).
-- **Tracks:** 17 original layouts, from Lasso to Twin Bend, with bridges where the road crosses itself and jumps on some.
+- **Tracks:** 21 original layouts, from Lasso to Twin Bend, with bridges where the road crosses itself and jumps on some.
 - **Music:** an original soundtrack (menu theme plus two race tracks, alternating by track), composed and synthesised in code by `tools/music/compose.py`. Music and sound effects have separate volume sliders (Settings on the home screen, and the Settings page of the pause menu), saved in `user://settings.cfg`.
 - **Records:** best lap (or Collect score) and the ghost lap are saved per track and variant in `user://records.cfg`. Races never set records.
 
@@ -31,8 +32,8 @@ ported 1:1, and the tracks build to the same geometry (checked against the proto
 | --- | --- |
 | `scripts/track_defs.gd` | Track layouts (towers), variants, driver roster |
 | `scripts/track.gd` | Builds a track: centreline, tower anchors, bridges, start line, posts, gems, 3D heights |
-| `scripts/race.gd` | The simulation: tether physics, icy slide, walls, jumps, laps, AI. Same tuning as the prototype |
-| `scripts/world_view.gd` | 3D view: road mesh with kerbs and rails, bridge decks and ramps, towers, cars, tethers, effects, camera |
+| `scripts/race.gd` | The simulation: tether physics, slide after release, walls, jumps, boost strips, laps, AI |
+| `scripts/world_view.gd` | 3D view: road mesh with edge lines and walls, bridge decks and ramps, towers, cars, tethers, effects, camera |
 | `scripts/ui.gd`, `scripts/track_map.gd` | Menus, HUD, results, minimap and track thumbnails |
 | `scripts/sfx.gd` | Synthesised blips and engine hum; owns the music player |
 | `scripts/music.gd`, `music/*.ogg` | Looping background music with crossfades. Regenerate the OGGs with `python3 tools/music/compose.py` (numpy + ffmpeg) |
@@ -46,7 +47,7 @@ Gameplay stays 2D (bridges use a level index, as in the prototype), so the feel 
 
 ```sh
 godot --headless --path . --import
-godot --headless --path . --script tests/sim_test.gd    # AI must finish all 17 tracks x 4 variants
+godot --headless --path . --script tests/sim_test.gd    # AI must finish every track x 4 variants
 godot --headless --path . --script tests/build_test.gd  # prints track stats
 ```
 

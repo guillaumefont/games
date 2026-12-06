@@ -6,6 +6,7 @@ const TrackData = preload("res://scripts/track.gd")
 const Race = preload("res://scripts/race.gd")
 const Defs = preload("res://scripts/track_defs.gd")
 const Tutorial = preload("res://scripts/tutorial.gd")
+const UI = preload("res://scripts/ui.gd")
 
 func _init() -> void:
 	var bad := 0
@@ -50,6 +51,17 @@ func _init() -> void:
 	if tut.tries != 1:
 		bad += 1
 		printerr("AI needed %d tries at the target" % tut.tries)
+	# the target is REF_LAP x TARGET_K: REF_LAP must still be what the AI laps (it stayed at the
+	# old 10.0 after the swing boost went, making the target tighter than meant)
+	if laps.size() >= 2 and absf(laps[1] - tut.REF_LAP) > tut.REF_LAP * 0.05:
+		bad += 1
+		printerr("REF_LAP %.2f is off the AI's lap %.2f" % [tut.REF_LAP, laps[1]])
+	# loading tips show in every world: no "ice" outside the snow (the slide after letting go
+	# was "on the ice" in the dunes too)
+	for tip: String in UI.TIPS:
+		if " ice" in tip.to_lower():
+			bad += 1
+			printerr("tip talks about ice in every world: " + tip)
 	if c.gems == 0:
 		bad += 1
 		printerr("no gem picked up on the extras lap")

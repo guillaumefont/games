@@ -11,7 +11,9 @@ const PATH := "user://records.cfg"
 # a Time Trial medal is saved as its own tier ("medal_trial") before its time goes.
 # 2: 2026-11 rework (shorter straights, more bends and crossings).
 # 3: the tether no longer shortens when hooked early (times set with the old rope are easier).
-const LAYOUT_VERSION := 3
+# 4: no swing boost or release kick, cruise 860 -> 980 (2026-12-04): laps changed by up to 12%
+#    either way, so old bests were out of reach or too easy and old ghosts drove a lost line.
+const LAYOUT_VERSION := 4
 const META := "meta"
 static var _cfg: ConfigFile
 
