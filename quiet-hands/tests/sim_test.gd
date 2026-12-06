@@ -362,5 +362,112 @@ func _initialize() -> void:
 	run(s, 40.0)
 	check(g1.state == Sim.DEAD, "G1 walks onto it")
 
+	# --- one-tap actions (Guillaume, 2026-12-06: no holding; the knife is a single push)
+	s = Sim.new("wren")
+	s.started = true
+	var wt := s.agents[Sim.WREN]
+	var tt1 := guard(s, "T1")
+	wt.pos = tt1.pos + Vector2(-2.0, 0.4)
+	wt.facing = Vector2(0, -1)   # not even facing him: the knife finds the guard in reach
+	s.act("knife")
+	s.step()
+	check(tt1.state == Sim.DEAD and s.takedowns == 1, "one tap on KNIFE takes down the guard in reach from behind")
+	run(s, 0.6)
+	s.act("use")
+	run(s, 0.8)
+	check(wt.carrying == tt1.idx, "one tap on USE picks up the body (no holding)")
+	wt.pos = Vector2(5, 26.2)
+	wt.facing = Vector2.UP
+	s.act("use")
+	s.move = Vector2(0.4, 0)
+	s.step()
+	s.move = Vector2.ZERO
+	run(s, 0.6)
+	check(wt.carrying == tt1.idx and wt.pos.y > 25.5, "moving cancels a tapped action")
+	s = Sim.new("keeper")
+	s.started = true
+	var kt := s.agents[Sim.KEEPER]
+	kt.pos = Level.PERCH
+	kt.perch = true
+	kt.facing = Vector2(-1, -0.5).normalized()
+	var kk1 := guard(s, "K1")
+	s.act("fire")
+	s.step()
+	check(kt.aiming and kt.auto_target == kk1.idx, "one tap on FIRE locks on the guard Keeper faces")
+	s.act("fire")
+	s.step()
+	check(kt.auto_target != kk1.idx and kt.auto_target >= 0, "a second tap moves to the next guard")
+	s.act("fire")
+	s.step()
+	run(s, Sim.AIM_SETTLE + 0.1)
+	check(kt.ammo == Sim.BULLETS - 1 and s.guards.filter(func(g): return g.state == Sim.DEAD).size() == 1, "and he fires by himself once steady")
+
+	# --- crawling (Guillaume, 2026-12-06: move while lying down), anyone
+	s = Sim.new("wren")
+	s.started = true
+	var wc := s.agents[Sim.WREN]
+	wc.pos = Vector2(5, 35)
+	s.act("prone")
+	s.step()
+	check(wc.flat, "Wren can lie down too")
+	var c0 := wc.pos
+	s.move = Vector2(0, -1)
+	run(s, 1.0)
+	s.move = Vector2.ZERO
+	check(wc.flat and absf(c0.distance_to(wc.pos) - Sim.CRAWL) < 0.1, "lying down, the stick crawls at %.1f m/s (%.2f m)" % [Sim.CRAWL, c0.distance_to(wc.pos)])
+	check(not wc.running, "crawling is never running")
+	s.act("prone")
+	s.step()
+	check(not wc.flat, "a second tap gets up")
+
+	# --- touching things on screen (Guillaume, 2026-12-06: touch the tower to climb, the target to stab)
+	s = Sim.new("wren")
+	s.started = true
+	var wg := s.agents[Sim.WREN]
+	var gt1 := guard(s, "T1")
+	wg.pos = gt1.pos + Vector2(-6.0, 0.5)   # behind him (he faces east)
+	s.act("touch", "knife", gt1.idx)
+	run(s, 5.0)
+	check(gt1.state == Sim.DEAD and s.takedowns == 1, "touching a guard: Wren sneaks up and takes him down")
+	run(s, 0.6)
+	wg.pos = gt1.pos + Vector2(-3.0, 0.0)
+	s.act("touch", "pickup", gt1.idx)
+	run(s, 3.0)
+	check(wg.carrying == gt1.idx, "touching the body: he walks to it and picks it up")
+	s.act("touch", "hide", Level.BUSHES[2])
+	run(s, 15.0)
+	check(wg.carrying < 0 and gt1.body_hidden, "touching a bush while carrying: he hides the body there")
+	wg.pos = Vector2(5, 35)
+	s.act("touch", "knife", gt1.idx)
+	s.step()
+	check(s.wrong_actions > 0, "a dead guard can't be touched to knife")
+	s = Sim.new("keeper")
+	s.started = true
+	var kc := s.agents[Sim.KEEPER]
+	kc.pos = Level.LIGHTHOUSE_STAIR + Vector2(0, 4.0)
+	s.act("touch", "climb", 0)
+	run(s, 5.0)
+	check(kc.perch, "touching the lighthouse: Keeper walks to the door and climbs")
+	var kg2 := guard(s, "K2")
+	var ok := false
+	for tt in s.touch_targets(kc):
+		ok = ok or (tt.kind == "fire" and tt.id == kg2.idx)
+	check(ok, "from the top every guard in sight can be touched")
+	s.act("touch", "fire", kg2.idx)
+	run(s, Sim.AIM_SETTLE + 0.2)
+	check(kg2.state == Sim.DEAD, "touching a guard: Keeper shoots that one once steady")
+	s = Sim.new("fuse")
+	s.started = true
+	var fc := s.agents[Sim.FUSE]
+	s.act("prone")
+	s.step()
+	s.act("touch", "cut", 15)   # the panel at the training's cut_at (22, 7.25)
+	var tick0 := s.tick
+	run(s, 30.0)
+	check(s.fences[15][2], "touching the fence: Fuse crawls there, gets up and cuts it")
+	s.act("touch", "plant", 0)
+	run(s, 30.0)
+	check(s.charge_planted, "touching the mast: she walks to it and plants the charge")
+
 	print("rules test: ", "PASS" if fails == 0 else "%d FAILED" % fails)
 	quit(1 if fails else 0)
