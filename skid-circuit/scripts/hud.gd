@@ -10,6 +10,10 @@ const HOT := Color("#ff6b35")
 const GOLD := Color("#ffc542")
 const COOL := Color("#6ad1ff")
 const CARD := Color(0.086, 0.094, 0.114, 0.78)
+## The race HUD's look: "Festival" (Guillaume picked it, 2026-12-06): white italic numbers floating on
+## the track with a soft shadow, one hot pink accent, a segmented speed ring, a round map, no grey boxes.
+const PINK := Color("#ff2d78")
+const SHADE := Color(0, 0, 0, 0.42)
 
 var font_bold: Font = preload("res://fonts/ChakraPetch-Bold.ttf")
 var font_med: Font = preload("res://fonts/ChakraPetch-Medium.ttf")
@@ -21,10 +25,10 @@ var pos_l: Label
 var lap_l: Label
 var time_l: Label
 var sub_l: Label
-var speed_l: Label
-var drift_l: Label
-var drift_bar: ColorRect
-var rev_bar: ColorRect
+var speed_ring: SpeedRing
+var pos_suffix: Label
+var top_left: Control
+var font_italic: FontVariation
 var board: VBoxContainer
 var banner: Label
 var banner_sub: Label
@@ -116,39 +120,60 @@ func _stat(title: String) -> Label:
 	return val
 
 
+## White italic text that floats on the track, readable on any background by its soft shadow.
+func _float_label(text: String, size: int) -> Label:
+	var l := label(text, size, true)
+	l.add_theme_font_override("font", font_italic)
+	l.add_theme_color_override("font_shadow_color", SHADE)
+	l.add_theme_constant_override("shadow_offset_x", 0)
+	l.add_theme_constant_override("shadow_offset_y", 2)
+	l.add_theme_constant_override("shadow_outline_size", 6)
+	return l
+
+
 func _build_race_ui() -> void:
 	race_ui = Control.new()
 	race_ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	race_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	race_ui.visible = false
 	root.add_child(race_ui)
-	# top left: position and lap
+	font_italic = FontVariation.new()
+	font_italic.base_font = font_bold
+	font_italic.variation_transform = Transform2D(Vector2(1, 0.22), Vector2(0, 1), Vector2.ZERO)  # FreeType reads x_axis.y as the slant
+	# top left: position in a pink wedge, then lap and lap time beside it, floating on the track
 	var tl := HBoxContainer.new()
-	tl.position = Vector2(16, 14)
-	tl.add_theme_constant_override("separation", 10)
+	tl.add_theme_constant_override("separation", 18)
 	tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	race_ui.add_child(tl)
-	pos_l = _stat("Pos")
-	tl.add_child(pos_l.get_parent().get_parent())
-	lap_l = _stat("Lap")
-	tl.add_child(lap_l.get_parent().get_parent())
-	# top centre: lap time
-	var tc := card()
-	tc.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	tc.position = Vector2(-110, 14)
-	tc.custom_minimum_size = Vector2(220, 0)
+	top_left = tl
+	var wedge := Wedge.new()
+	wedge.custom_minimum_size = Vector2(112, 68)
+	wedge.color = PINK
+	var wh := HBoxContainer.new()
+	wh.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	wh.alignment = BoxContainer.ALIGNMENT_CENTER
+	wh.add_theme_constant_override("separation", 0)
+	wh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pos_l = _float_label("-", 52)
+	pos_suffix = _float_label("", 22)
+	pos_suffix.size_flags_vertical = Control.SIZE_SHRINK_END
+	pos_suffix.add_theme_constant_override("line_spacing", 0)
+	wh.add_child(pos_l)
+	wh.add_child(pos_suffix)
+	wedge.add_child(wh)
+	tl.add_child(wedge)
 	var tv := VBoxContainer.new()
-	tv.add_theme_constant_override("separation", -2)
-	time_l = label("0:00.00", 32, true)
-	time_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub_l = label("", 15, false, Color(1, 1, 1, 0.8))
-	sub_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	tv.add_child(time_l)
-	tv.add_child(sub_l)
-	tc.add_child(tv)
-	race_ui.add_child(tc)
-	time_card = tc
-	# top right: standings
+	tv.add_theme_constant_override("separation", -6)
+	tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lap_l = _float_label("", 24)
+	time_l = _float_label("0:00.00", 30)
+	sub_l = _float_label("", 14)
+	sub_l.add_theme_color_override("font_color", Color(1, 1, 1, 0.8))
+	for l in [lap_l, time_l, sub_l]:
+		tv.add_child(l)
+	tl.add_child(tv)
+	time_card = tv
+	# top right on a desktop: standings
 	var bc := card(Vector2(190, 0))
 	bc.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	bc.position = Vector2(-206, 14)
@@ -157,40 +182,13 @@ func _build_race_ui() -> void:
 	bc.add_child(board)
 	race_ui.add_child(bc)
 	board_card = bc
-	# speed and drift meter
-	var sc := card(Vector2(200, 0))
-	sc.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	sc.position = Vector2(16, -126)
-	var sv := VBoxContainer.new()
-	sv.add_theme_constant_override("separation", 4)
-	speed_l = label("0", 46, true)
-	sv.add_child(speed_l)
-	var rev_bg := ColorRect.new()
-	rev_bg.color = Color(1, 1, 1, 0.15)
-	rev_bg.custom_minimum_size = Vector2(170, 6)
-	rev_bar = ColorRect.new()
-	rev_bar.color = COOL
-	rev_bar.size = Vector2(0, 6)
-	rev_bg.add_child(rev_bar)
-	sv.add_child(rev_bg)
-	var dr := HBoxContainer.new()
-	drift_l = label("DRIFT", 13, false, Color(1, 1, 1, 0.5))
-	drift_l.custom_minimum_size = Vector2(96, 0)
-	dr.add_child(drift_l)
-	var dbg := ColorRect.new()
-	dbg.color = Color(1, 1, 1, 0.15)
-	dbg.custom_minimum_size = Vector2(70, 6)
-	dbg.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	drift_bar = ColorRect.new()
-	drift_bar.color = COOL
-	drift_bar.size = Vector2(0, 6)
-	dbg.add_child(drift_bar)
-	dr.add_child(dbg)
-	sv.add_child(dr)
-	sc.add_child(sv)
-	race_ui.add_child(sc)
-	speed_card = sc
-	draft_l = label("SLIPSTREAM", 18, true, COOL)
+	# speed: a segmented ring, the drift shown in pink under the number
+	speed_ring = SpeedRing.new()
+	speed_ring.size = Vector2(150, 150)
+	race_ui.add_child(speed_ring)
+	speed_card = speed_ring
+	draft_l = _float_label("SLIPSTREAM", 18)
+	draft_l.add_theme_color_override("font_color", PINK)
 	draft_l.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	draft_l.position = Vector2(-60, -150)
 	draft_l.modulate.a = 0.0
@@ -199,7 +197,7 @@ func _build_race_ui() -> void:
 	minimap = Minimap.new()
 	minimap.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	minimap.position = Vector2(-196, -166)
-	minimap.size = Vector2(180, 150)
+	minimap.size = Vector2(160, 160)
 	race_ui.add_child(minimap)
 	# banner
 	var bn := VBoxContainer.new()
@@ -237,20 +235,23 @@ func _build_race_ui() -> void:
 	wheel.visible = false
 	race_ui.add_child(wheel)
 	pause_btn = Button.new()
-	pause_btn.text = "II"
+	pause_btn.text = "❚❚"
+	pause_btn.add_theme_font_override("font", font_bold)
+	pause_btn.add_theme_font_size_override("font_size", 26)
+	pause_btn.add_theme_color_override("font_shadow_color", SHADE)
+	pause_btn.add_theme_constant_override("shadow_offset_y", 2)
 	pause_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	pause_btn.position = Vector2(-70, 14)
 	pause_btn.custom_minimum_size = Vector2(54, 50)
 	pause_btn.focus_mode = Control.FOCUS_NONE
 	var psb := StyleBoxFlat.new()
-	psb.bg_color = CARD
-	psb.set_corner_radius_all(12)
+	psb.bg_color = Color(0, 0, 0, 0.0)
 	pause_btn.add_theme_stylebox_override("normal", psb)
 	pause_btn.add_theme_stylebox_override("hover", psb)
 	pause_btn.visible = false
 	pause_btn.pressed.connect(func(): action.emit("pause", null))
 	race_ui.add_child(pause_btn)
-	for c: Control in [tc, bc, sc, draft_l, minimap, bn, wheel, pause_btn, coach_card]:
+	for c: Control in [tl, bc, speed_ring, draft_l, minimap, bn, wheel, pause_btn, coach_card]:
 		c.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	get_viewport().size_changed.connect(_layout)
 	_layout()
@@ -261,37 +262,38 @@ func _build_race_ui() -> void:
 func _layout() -> void:
 	var v := get_viewport().get_visible_rect().size
 	var portrait := v.y > v.x
-	time_card.position = Vector2(v.x / 2.0 - 110.0, 14)
+	# insets keep everything clear of rounded screen corners and the status bar, and the middle
+	# of the screen stays free for the car (Guillaume, 2026-12-06)
+	var mx := 40.0 if portrait else 28.0
+	var top := 56.0 if portrait else 22.0
+	top_left.position = Vector2(mx, top)
 	board_card.position = Vector2(v.x - 206.0, 14)
-	pause_btn.position = Vector2(v.x - 70.0, 14)
+	pause_btn.position = Vector2(v.x - mx - 54.0, top)
 	banner_box.position = Vector2(v.x / 2.0 - 400.0, v.y * 0.3 - 60.0)
 	var cw := minf(v.x - 32.0, 540.0)
 	coach_card.custom_minimum_size = Vector2(cw, 0)
 	coach_card.size = Vector2(cw, 0)
-	coach_card.position = Vector2((v.x - cw) / 2.0, 100.0 if portrait else 96.0)
+	coach_card.position = Vector2((v.x - cw) / 2.0, top + 250.0 if portrait else 96.0)
+	minimap.size = Vector2(160, 160)
 	if portrait:
 		var d := clampf(v.x * 0.36, 200.0, 280.0)
 		wheel.size = Vector2(d, d)
-		wheel.position = Vector2((v.x - d) / 2.0, v.y - d - 18.0)
+		wheel.position = Vector2((v.x - d) / 2.0, v.y - d - 30.0)
 		# the bottom is the wheel's alone: the thumb covered the map there (Guillaume, 2026-12-06).
-		# Speed and map sit at the top, under position / lap and the pause button.
-		var narrow := v.x < 560.0
-		time_card.position.y = 92.0 if narrow else 14.0  # under pos / lap on a narrow screen
-		var row2 := 182.0 if narrow else 98.0
-		speed_card.position = Vector2(16, row2)
-		minimap.size = Vector2(170, 150)
-		minimap.position = Vector2(v.x - 186.0, row2)
-		draft_l.position = Vector2(v.x / 2.0 - 60.0, row2 + 4.0)
+		# Speed and map sit in the top band, under position / lap and the pause button.
+		var row2 := top + 84.0
+		speed_ring.position = Vector2(mx - 4.0, row2)
+		minimap.position = Vector2(v.x - mx - 160.0, row2 - 10.0)
+		draft_l.position = Vector2(v.x / 2.0 - 60.0, row2 + 60.0)
 	else:
 		# the wheel in the bottom right corner, under the thumb, clear of the car; the map moves up
 		wheel.size = Vector2(220, 220)
 		wheel.position = Vector2(v.x - 240.0, v.y - 236.0)
-		speed_card.position = Vector2(16, v.y - 126.0)
-		minimap.size = Vector2(180, 150)
-		minimap.position = Vector2(v.x - 196.0, v.y - 166.0)
+		speed_ring.position = Vector2(mx, v.y - 172.0)
+		minimap.position = Vector2(v.x - mx - 160.0, v.y - 180.0)
 		draft_l.position = Vector2(v.x / 2.0 - 60.0, v.y - 150.0)
 	if touch_mode and not portrait:
-		minimap.position = Vector2(v.x - 196.0, 80.0)
+		minimap.position = Vector2(v.x - mx - 160.0, 80.0)
 	wheel.queue_redraw()
 
 
@@ -337,20 +339,18 @@ func update_race(race: Sim.Race, p: Sim.Car, order: Array, record: float, dt: fl
 	var trial := race.mode == "trial"
 	pos_l.get_parent().get_parent().visible = not trial
 	board.get_parent().visible = not trial and not touch_mode
-	pos_l.text = "%d/%d" % [p.place, race.cars.size()]
-	lap_l.text = ("%d" % maxi(1, p.lap)) if trial else ("%d/%d" % [clampi(p.lap, 1, race.laps), race.laps])
+	pos_l.text = "%d" % p.place
+	pos_suffix.text = ordinal(p.place).trim_prefix(str(p.place)).to_upper()
+	lap_l.text = ("LAP %d" % maxi(1, p.lap)) if trial else ("LAP %d/%d" % [clampi(p.lap, 1, race.laps), race.laps])
 	var cur := 0.0
 	if race.time > 0.0 and p.lap > 0:
 		cur = (p.finish_time if p.finished else race.time) - p.lap_start
 	time_l.text = fmt(cur) if cur > 0.0 else "0:00.00"
-	sub_l.text = "last %s · best %s%s" % [fmt(p.last_lap), fmt(p.best_lap), ("  · record %s" % fmt(record)) if record > 0.0 else ""]
-	var kmh := absf(Sim.forward_speed(p)) * 3.6
-	speed_l.text = "%d km/h" % roundi(kmh)
-	rev_bar.size.x = 170.0 * minf(1.0, kmh / 200.0)
-	drift_bar.size.x = 70.0 * clampf(p.drift, 0.0, 1.0)
-	drift_bar.color = COOL
-	drift_l.text = "DRIFT"
-	drift_l.add_theme_color_override("font_color", Color.WHITE if p.drift > 0.05 else Color(1, 1, 1, 0.5))
+	sub_l.text = "best %s%s" % [fmt(p.best_lap), ("  · record %s" % fmt(record)) if record > 0.0 else ""]
+	speed_ring.kmh = absf(Sim.forward_speed(p)) * 3.6
+	speed_ring.drift = clampf(p.drift, 0.0, 1.0)
+	speed_ring.font = font_italic
+	speed_ring.queue_redraw()
 	draft_l.modulate.a = lerpf(draft_l.modulate.a, 1.0 if p.draft > 0.3 else 0.0, minf(1.0, dt * 6.0))
 	_board_t -= dt
 	if not trial and _board_t <= 0.0:
@@ -494,8 +494,12 @@ class Minimap:
 		for i in range(0, t.n, 4):
 			minp = minp.min(Vector2(t.x[i], t.y[i]))
 			maxp = maxp.max(Vector2(t.x[i], t.y[i]))
-		var pad := 10.0
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0.086, 0.094, 0.114, 0.45))
+		var pad := 26.0
+		var cc := size / 2.0
+		var rr := minf(size.x, size.y) / 2.0 - 2.0
+		draw_circle(cc + Vector2(0, 2), rr, Color(0, 0, 0, 0.25))
+		draw_circle(cc, rr, Color(0, 0, 0, 0.5))
+		draw_arc(cc, rr, 0, TAU, 64, Color.WHITE, 3.0, true)
 		var s := minf((size.x - 2 * pad) / (maxp.x - minp.x), (size.y - 2 * pad) / (maxp.y - minp.y))
 		var o := (size - (maxp - minp) * s) / 2.0 - minp * s
 		var pts := PackedVector2Array()
@@ -503,15 +507,18 @@ class Minimap:
 			var k := i % t.n
 			pts.append(Vector2(t.x[k], t.y[k]) * s + o)
 		pts.append(pts[0])
-		draw_polyline(pts, Color(0, 0, 0, 0.45), 7.0, true)
-		draw_polyline(pts, Color(1, 1, 1, 0.9), 3.0, true)
+		draw_polyline(pts, Color(1, 1, 1, 0.92), 4.5, true)
 		var st := Vector2(t.x[0], t.y[0]) * s + o
-		draw_circle(st, 3.5, Color.WHITE)
+		draw_line(st + Vector2(-5, 0), st + Vector2(5, 0), Hud.PINK, 3.0)
+		var me := Vector2.ZERO
 		for c in race.cars:
 			var p := Vector2(c.x, c.y) * s + o
 			if c.is_player:
-				draw_circle(p, 6.0, Color.WHITE)
-			draw_circle(p, 4.5 if c.is_player else 3.5, c.color)
+				me = p
+			else:
+				draw_circle(p, 3.5, c.color)
+		draw_circle(me, 7.5, Color.WHITE)
+		draw_circle(me, 5.0, Hud.PINK)
 
 
 class TouchWheel:
@@ -530,26 +537,90 @@ class TouchWheel:
 
 	func _draw() -> void:
 		var c := size / 2.0
-		var r := size.x / 2.0 - 6.0
-		var a := 1.0 if active else 0.75
-		var rim := maxf(10.0, r * 0.16)
+		var r := size.x / 2.0 - 8.0
+		var a := 1.0 if active else 0.8
+		var rim := maxf(12.0, r * 0.18)
 		# drift zones on a fixed outer ring: where the top marker drifts the car
-		var ring := r + 3.0
+		var ring := r + 4.0
 		for sgn: float in [-1.0, 1.0]:
 			var from := -PI / 2.0 + sgn * LOCK * 0.6
 			var to := -PI / 2.0 + sgn * LOCK
-			draw_arc(c, ring, minf(from, to), maxf(from, to), 24, Color(1, 0.42, 0.21, 0.7 * a), 5.0, true)
-		draw_circle(c, r, Color(0.086, 0.094, 0.114, 0.35 * a))
-		draw_arc(c, r - rim / 2.0, 0, TAU, 64, Color(0.12, 0.13, 0.15, 0.9 * a), rim, true)
-		var hot := absf(angle) > LOCK * 0.6
-		var col := Color("#ff6b35") if hot else Color.WHITE
-		# spokes and hub, turning with the wheel
+			draw_arc(c, ring, minf(from, to), maxf(from, to), 24, Color(Hud.PINK, 0.75 * a), 4.0, true)
 		var rot := Transform2D(angle, c)
-		for sa: float in [PI / 2.0, PI + 0.35, -0.35]:
+		var spokes := [PI / 2.0, PI + 0.05, -0.05]
+		# a dark rim and spokes with a fine white line, like the rest of the HUD
+		draw_arc(c + Vector2(0, 3), r - rim / 2.0, 0, TAU, 72, Color(0, 0, 0, 0.25 * a), rim + 4.0, true)
+		draw_arc(c, r - rim / 2.0, 0, TAU, 72, Color(0, 0, 0, 0.62 * a), rim, true)
+		draw_arc(c, r - rim / 2.0, 0, TAU, 72, Color(1, 1, 1, 0.95 * a), 2.5, true)
+		for sa: float in spokes:
 			var d := Vector2(cos(sa), sin(sa))
-			draw_line(rot * (d * r * 0.2), rot * (d * (r - rim)), Color(0.85, 0.87, 0.9, 0.8 * a), maxf(6.0, r * 0.09), true)
-		draw_circle(c, r * 0.22, Color(0.2, 0.21, 0.24, 0.95 * a))
-		draw_circle(c, r * 0.12, Color(col, 0.9 * a))
-		# the top marker
-		var m := Vector2(cos(-PI / 2.0 + angle), sin(-PI / 2.0 + angle))
-		draw_line(c + m * (r - rim), c + m * r, Color(col, a), maxf(8.0, r * 0.1), true)
+			draw_line(rot * (d * r * 0.28), rot * (d * (r - rim)), Color(0, 0, 0, 0.62 * a), maxf(10.0, r * 0.13), true)
+			draw_line(rot * (d * r * 0.28), rot * (d * (r - rim * 0.5)), Color(1, 1, 1, 0.9 * a), 2.5, true)
+		draw_circle(c, r * 0.28, Color(0, 0, 0, 0.7 * a))
+		draw_arc(c, r * 0.28, 0, TAU, 48, Color(1, 1, 1, 0.95 * a), 2.5, true)
+		var hot := absf(angle) > LOCK * 0.6
+		draw_circle(c, r * 0.1, Color(Hud.PINK if hot else Color.WHITE, 0.95 * a))
+		# the top marker: a pink band on the rim
+		var span := 0.26
+		draw_arc(c, r - rim / 2.0, -PI / 2.0 + angle - span, -PI / 2.0 + angle + span, 16, Color(Hud.PINK, a), rim, true)
+
+
+
+## A slanted pink tab, the base of the position number.
+class Wedge:
+	extends Control
+	var color := Color.WHITE
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var k := size.y * 0.32
+		var pts := PackedVector2Array([Vector2(k, 0), Vector2(size.x, 0), Vector2(size.x - k, size.y), Vector2(0, size.y)])
+		draw_colored_polygon(PackedVector2Array([pts[0] + Vector2(0, 4), pts[1] + Vector2(0, 4), pts[2] + Vector2(0, 4), pts[3] + Vector2(0, 4)]), Color(0, 0, 0, 0.3))
+		draw_colored_polygon(pts, color)
+
+
+## The speed: a ring of segments that fill with speed, the number inside, "DRIFT" in pink while sliding.
+class SpeedRing:
+	extends Control
+	const TOP_KMH := 160.0
+	const SEGS := 30
+	var kmh := 0.0
+	var drift := 0.0
+	var font: Font
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var c := size / 2.0
+		var r := minf(size.x, size.y) / 2.0 - 8.0
+		draw_circle(c, r + 4.0, Color(0, 0, 0, 0.42))
+		var a0 := PI * 0.75
+		var sweep := PI * 1.5
+		var fill := clampf(kmh / TOP_KMH, 0.0, 1.0)
+		for k in SEGS:
+			var f0 := float(k) / SEGS
+			var on := f0 < fill
+			var col := Color(1, 1, 1, 0.95) if on else Color(1, 1, 1, 0.22)
+			if on and f0 > 0.82:
+				col = Hud.PINK
+			var s0 := a0 + sweep * f0
+			draw_arc(c, r - 5.0, s0, s0 + sweep / SEGS * 0.68, 4, col, 9.0, true)
+		if font == null:
+			return
+		var txt := "%d" % roundi(kmh)
+		var fs := int(r * 0.62)
+		var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		draw_string(font, c + Vector2(-w / 2.0, fs * 0.33 + 2.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0, 0, 0, 0.4))
+		draw_string(font, c + Vector2(-w / 2.0, fs * 0.33), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)
+		var u := "KM/H"
+		var us := int(r * 0.17)
+		var uw := font.get_string_size(u, HORIZONTAL_ALIGNMENT_LEFT, -1, us).x
+		draw_string(font, c + Vector2(-uw / 2.0, r * 0.42), u, HORIZONTAL_ALIGNMENT_LEFT, -1, us, Color(1, 1, 1, 0.8))
+		if drift > 0.05:
+			var dtx := "DRIFT"
+			var ds := int(r * 0.2)
+			var dw := font.get_string_size(dtx, HORIZONTAL_ALIGNMENT_LEFT, -1, ds).x
+			draw_string(font, c + Vector2(-dw / 2.0, r * 0.82), dtx, HORIZONTAL_ALIGNMENT_LEFT, -1, ds, Color(Hud.PINK, clampf(drift * 3.0, 0.0, 1.0)))
