@@ -157,7 +157,7 @@ func _build_race_ui() -> void:
 	bc.add_child(board)
 	race_ui.add_child(bc)
 	board_card = bc
-	# bottom left: speed, drift / boost
+	# speed and drift meter
 	var sc := card(Vector2(200, 0))
 	sc.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	sc.position = Vector2(16, -126)
@@ -347,18 +347,10 @@ func update_race(race: Sim.Race, p: Sim.Car, order: Array, record: float, dt: fl
 	var kmh := absf(Sim.forward_speed(p)) * 3.6
 	speed_l.text = "%d km/h" % roundi(kmh)
 	rev_bar.size.x = 170.0 * minf(1.0, kmh / 200.0)
-	var dfrac := (p.boost / p.boost_max) if p.boost > 0.0 else minf(1.0, p.drift)
-	drift_bar.size.x = 70.0 * clampf(dfrac, 0.0, 1.0)
-	drift_bar.color = GOLD if p.boost > 0.0 else COOL
-	if p.boost > 0.0:
-		drift_l.text = "BOOST"
-	elif p.drift >= 1.0:
-		drift_l.text = "SUPER"
-	elif p.drift >= 0.45:
-		drift_l.text = "BOOST READY"
-	else:
-		drift_l.text = "DRIFT"
-	drift_l.add_theme_color_override("font_color", GOLD if p.boost > 0.0 else (Color.WHITE if p.drift > 0.05 else Color(1, 1, 1, 0.5)))
+	drift_bar.size.x = 70.0 * clampf(p.drift, 0.0, 1.0)
+	drift_bar.color = COOL
+	drift_l.text = "DRIFT"
+	drift_l.add_theme_color_override("font_color", Color.WHITE if p.drift > 0.05 else Color(1, 1, 1, 0.5))
 	draft_l.modulate.a = lerpf(draft_l.modulate.a, 1.0 if p.draft > 0.3 else 0.0, minf(1.0, dt * 6.0))
 	_board_t -= dt
 	if not trial and _board_t <= 0.0:

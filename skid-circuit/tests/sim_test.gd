@@ -1,7 +1,7 @@
 extends SceneTree
 ## Headless test of the simulation:
 ##   godot --headless --path . --script tests/sim_test.gd
-## Track geometry, the handling (tap, hold, slide, boost), a "keyboard human" who must lap
+## Track geometry, the handling (tap, hold, slide), a "keyboard human" who must lap
 ## cleanly near the AI's pace on every track, and full AI races.
 
 var fails := 0
@@ -124,7 +124,7 @@ func handling() -> void:
 		deep[0] = maxf(deep[0], absf(d.body_slip)))
 	check(small[0] < 0.12 and deep[0] > 0.35, "slide: small %.1f deg, deep %.0f deg" % [rad_to_deg(small[0]), rad_to_deg(deep[0])])
 
-	# holding drifts, letting go boosts
+	# holding drifts
 	c = Sim.Car.new()
 	run(c, t, 6.0)
 	var v0 := c.s
@@ -136,19 +136,12 @@ func handling() -> void:
 	check(st[0] > 0.35, "holding a turn drifts: slip %.0f deg" % rad_to_deg(st[0]))
 	check(st[1] > 1.6, "a held drift swings the nose %.0f deg in 1.6 s" % rad_to_deg(st[1]))
 	check(c.s < v0 * 0.85 and c.s > v0 * 0.4, "a drift scrubs speed (it is your brake): %.0f of %.0f km/h" % [c.s * 3.6, v0 * 3.6])
+	# letting go after a drift fires no boost (Guillaume had it removed, 2026-12-06): the car
+	# only gathers speed back at its normal rate
 	c.in_steer = 0.0
-	for k in 120:
-		if c.boost > 0.0:
-			break
-		Sim.step_car(c, Sim.PHYS_DT, Sim.TUNING, t)
-	check(c.boost > 0.6, "release after a long drift: boost %.2f s" % c.boost)
-	# the boost wins back the speed the drift scrubbed, quickly, but stays sane for the next
-	# corner (Guillaume found the first one far too strong, 2026-12-05)
 	var v_rel := c.s
-	var vmax := [0.0]
-	run(c, t, 1.0, func(_tt): vmax[0] = maxf(vmax[0], c.s))
-	check(c.s > v_rel + 8.0 and vmax[0] < Sim.TUNING.top * 1.15,
-		"boost: %.0f -> %.0f km/h in 1 s, peak %.0f (top %.0f)" % [v_rel * 3.6, c.s * 3.6, vmax[0] * 3.6, Sim.TUNING.top * 3.6])
+	run(c, t, 1.0)
+	check(c.s < v_rel + 6.0, "no boost after a drift: %.0f -> %.0f km/h in 1 s" % [v_rel * 3.6, c.s * 3.6])
 
 
 func draft_and_dirt() -> void:
