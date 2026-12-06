@@ -109,6 +109,15 @@ func label(text: String, size := 20, bold := false, col := Color.WHITE) -> Label
 	return l
 
 
+## A small grey line of help under a menu button: wraps so it never widens the panel.
+func note(parent: Control, text: String, size := 14) -> Label:
+	var l := label(text, size, false, Color(1, 1, 1, 0.6))
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size.x = 1  # let the panel set the width, not the text
+	parent.add_child(l)
+	return l
+
+
 func _stat(title: String) -> Label:
 	var c := card(Vector2(96, 0))
 	var v := VBoxContainer.new()
@@ -412,8 +421,10 @@ func open_screen(title: String, subtitle := "", width := 640.0) -> VBoxContainer
 	screen.add_child(cc)
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	sc.custom_minimum_size = Vector2(width + 40, 0)
 	var vp_h := get_viewport().get_visible_rect().size.y
+	# never wider than the screen (portrait phones), with room for rounded corners
+	width = minf(width, get_viewport().get_visible_rect().size.x - 80.0)
+	sc.custom_minimum_size = Vector2(width + 40, 0)
 	var panel := card(Vector2(width, 0))
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	var v := VBoxContainer.new()
@@ -427,6 +438,7 @@ func open_screen(title: String, subtitle := "", width := 640.0) -> VBoxContainer
 		var st := label(subtitle, 18, false, Color(1, 1, 1, 0.75))
 		st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		st.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		st.custom_minimum_size.x = 1
 		v.add_child(st)
 	sc.add_child(panel)
 	cc.add_child(sc)

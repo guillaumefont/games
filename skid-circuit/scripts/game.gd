@@ -73,6 +73,12 @@ func _ready() -> void:
 		start_race(Tracks.by_id(args.track), {"mode": args.get("mode", "race"), "rivals": 0 if args.get("mode", "") == "trial" else 5})
 	else:
 		show_menu()
+		# preview a menu straight away (screenshots): --screen=cups|quick|trial|levels|settings
+		match args.get("screen", ""):
+			"cups": show_cups()
+			"quick", "trial": show_tracks(args.screen)
+			"levels": show_levels("quick", Tracks.ALL[0].id)
+			"settings": show_settings()
 
 
 func built(def: Dictionary) -> Sim.Track:
@@ -440,7 +446,7 @@ func _pause() -> void:
 	if tut:
 		hud.button(v, "Skip tutorial", "skip_tutorial")
 	if not cup_run.is_empty():
-		v.add_child(hud.label("Restarting keeps the championship going.", 15, false, Color(1, 1, 1, 0.6)))
+		hud.note(v, "Restarting keeps the championship going.", 15)
 	hud.button(v, "Quit to menu", "quit")
 	hud.focus_first()
 
@@ -499,7 +505,7 @@ func show_cups() -> void:
 		var b := hud.button(v, "%s%s" % [cup.name, medal] if open else "%s  (locked)" % cup.name, "choose", ["cup", i], i == 0, open)
 		b.tooltip_text = cup.blurb
 		var names := ", ".join(cup.tracks.map(func(id): return Tracks.by_id(id).name))
-		v.add_child(hud.label(("%s · %s" % [cup.blurb, names]) if open else "Finish %s in the top 3" % Cups.ALL[i - 1].name, 14, false, Color(1, 1, 1, 0.6)))
+		hud.note(v, ("%s · %s" % [cup.blurb, names]) if open else "Finish %s in the top 3" % Cups.ALL[i - 1].name, 14)
 	hud.button(v, "Back", "menu")
 	hud.focus_first()
 
@@ -517,14 +523,17 @@ func show_tracks(kind: String) -> void:
 		var d := Tracks.by_id(id)
 		var best := Save.best_lap(id)
 		var b := hud.button(grid, "%s\n%s" % [d.name, ("best " + Hud.fmt(best)) if best > 0.0 else d.blurb], "choose", [kind, id])
-		b.custom_minimum_size = Vector2(290, 0)
+		b.custom_minimum_size = Vector2(0, 0)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		b.clip_text = true
 		b.add_theme_font_size_override("font_size", 18)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		var m := Medals.make(id, "", 18.0)
 		b.add_child(m)
 		b.resized.connect(func(): m.position = Vector2(b.size.x - m.custom_minimum_size.x - 12, 9))  # beside the name, above the blurb
 	if Cups.open_tracks().size() < 13:
-		v.add_child(hud.label("More tracks open as you win cups.", 14, false, Color(1, 1, 1, 0.6)))
+		hud.note(v, "More tracks open as you win cups.", 14)
 	hud.button(v, "Back", "menu")
 	hud.focus_first()
 
@@ -549,7 +558,7 @@ func show_levels(kind: String, arg: Variant) -> void:
 			var m := Medals.make(arg, l, 26.0)
 			b.add_child(m)
 			b.resized.connect(func(): m.position = Vector2(b.size.x - 26.0 - 14.0, (b.size.y - 26.0) / 2.0))
-		v.add_child(hud.label(blurb[l], 14, false, Color(1, 1, 1, 0.6)))
+		hud.note(v, blurb[l], 14)
 	hud.button(v, "Back", "menu")
 	hud.focus_first()
 
@@ -558,10 +567,10 @@ func show_settings() -> void:
 	var v := hud.open_screen("Settings", "", 520)
 	hud.screen.set_meta("sub", true)
 	hud.button(v, "Touch wheel: %s" % ("inverted" if invert else "normal"), "invert")
-	v.add_child(hud.label("Turn the wheel at the bottom: put a finger on it (or anywhere) and turn it round.", 14, false, Color(1, 1, 1, 0.6)))
+	hud.note(v, "Turn the wheel at the bottom: put a finger on it (or anywhere) and turn it round.", 14)
 	hud.button(v, "Camera: %s" % ("turns with the car" if world.cam_mode == "chase" else "north up"), "camera")
 	hud.button(v, "Sound: %s" % ("off" if sfx.muted else "on"), "mute")
-	v.add_child(hud.label("Keys: arrows or A/D steer · P pause · C camera · M sound", 14, false, Color(1, 1, 1, 0.6)))
+	hud.note(v, "Keys: arrows or A/D steer · P pause · C camera · M sound", 14)
 	hud.button(v, "Back", "menu")
 	hud.focus_first()
 
