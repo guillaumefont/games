@@ -20,6 +20,7 @@ func _init() -> void:
 			geometry(def)
 	handling()
 	draft_and_dirt()
+	bridges()
 	for base in Tracks.ALL:
 		for def in [base, Tracks.reversed(base)]:
 			races(def)
@@ -34,13 +35,44 @@ func geometry(def: Dictionary) -> void:
 		kmax = maxf(kmax, absf(t.curv[i]))
 	var closest := INF
 	var skip := roundi(120.0 / t.ds)
+	# where the road crosses itself on a bridge, the two levels may meet (and their approaches)
+	var near_bridge := PackedByteArray()
+	near_bridge.resize(t.n)
+	var reach := roundi((t.wall * 2.0 + 10.0) / t.ds)
+	for i in t.n:
+		if t.over[i] == 1:
+			for k in range(-reach, reach + 1):
+				near_bridge[(i + k + t.n) % t.n] = 1
+	for c in t.crossings:
+		for k in range(-reach * 2, reach * 2 + 1):
+			near_bridge[(int(c[0]) + k + t.n) % t.n] = 1
 	for i in range(0, t.n, 2):
 		for j in range(0, t.n, 2):
 			var di := mini(absi(i - j), t.n - absi(i - j))
-			if di >= skip:
+			if di >= skip and not (near_bridge[i] == 1 and near_bridge[j] == 1):
 				closest = minf(closest, Vector2(t.x[i], t.y[i]).distance_to(Vector2(t.x[j], t.y[j])))
 	check(t.length > 900 and t.length < 2600 and 1.0 / kmax > 9.0 and closest > 2.0 * t.wall + 4.0,
-		"%s: %d m, tightest radius %.1f m, stretches %.0f m apart (walls need %.0f)" % [def.name, t.length, 1.0 / kmax, closest, 2.0 * t.wall + 4.0])
+		"%s: %d m, tightest radius %.1f m, stretches %.0f m apart (walls need %.0f), %d bridge(s)" % [def.name, t.length, 1.0 / kmax, closest, 2.0 * t.wall + 4.0, t.crossings.size()])
+
+
+## Where the road crosses itself, a car on the bridge and one passing under don't touch.
+func bridges() -> void:
+	var t := Sim.build_track(Tracks.by_id("eight"))
+	var race := Sim.make_race(t, {"rivals": 1, "mode": "race"})
+	var a := race.cars[0]
+	var b := race.cars[1]
+	var c: Array = t.crossings[0]
+	for pair in [[a, int(c[0])], [b, int(c[1])]]:
+		var car: Sim.Car = pair[0]
+		car.idx = pair[1]
+		Sim.reset_car(t, car)
+		car.x = t.x[car.idx]
+		car.y = t.y[car.idx]
+	race.time = 1.0
+	var ax := a.x
+	Sim.step_race(race, 1.0 / 60.0)
+	check(a.level == 0 and b.level == 1, "figure eight: one car under the bridge, one on it (levels %d, %d)" % [a.level, b.level])
+	check(absf(a.x - ax) < 0.5, "the cars at the crossing pass through each other's level (moved %.2f m)" % absf(a.x - ax))
 
 
 func open_ground() -> Sim.Track:

@@ -77,6 +77,9 @@ class Track:
 	## drive over it.
 	var dirt := PackedFloat32Array()
 	var lanes := 0
+	## 1 where the road is on a bridge, over another stretch of itself (found where it crosses).
+	var over := PackedByteArray()
+	var crossings: Array = []  # [lower index, upper index] where the road crosses itself
 	var dirt_version := 0  # bumps when dirt changes a lot, for the renderer
 	## The corners worth warning about: [entry index, apex index, direction (+1 right),
 	## speed it can be taken at (m/s), grade 1 fast .. 3 hairpin]
@@ -157,6 +160,7 @@ class Car:
 	var understeer := 0.0  # 0..1, how much the tyres are past their limit
 	var throttle := 1.0
 	var was_off := false
+	var level := 0  # 1 on a bridge
 
 
 class Race:
@@ -242,6 +246,7 @@ static func build_track(def: Dictionary, ds := 2.0) -> Track:
 	tr.curv = _curvature(tr.x, tr.y, N, tr.ds, 4)
 	_racing_line(tr)
 	_find_corners(tr)
+	_find_bridges(tr)
 	tr.lanes = int(ceil((tr.width + 2.8) / 2.0))
 	tr.dirt.resize(N * tr.lanes)
 	return tr
@@ -302,6 +307,58 @@ static func _racing_line(t: Track) -> void:
 		t.lx[i] = t.x[i] + t.nx[i] * t.line_d[i]
 		t.ly[i] = t.y[i] + t.ny[i] * t.line_d[i]
 	t.line_curv = _curvature(t.lx, t.ly, N, t.ds, 5)
+
+
+## Where the road crosses itself, the second pass goes over on a bridge long enough to clear the
+## road below, walls and all (Guillaume, 2026-12-06: "hairpins, loops, bridges").
+static func _find_bridges(t: Track) -> void:
+	var N := t.n
+	t.over.resize(N)
+	t.over.fill(0)
+	t.crossings = []
+	var sep := roundi(t.width * 4.0 / t.ds)
+	var hit := PackedByteArray()
+	hit.resize(N)
+	for i in N:
+		for j in range(i + sep, N):
+			if N - (j - i) < sep or hit[j] == 1:
+				continue
+			var dx := t.x[i] - t.x[j]
+			var dy := t.y[i] - t.y[j]
+			if dx * dx + dy * dy > t.ds * t.ds * 1.2:
+				continue
+			# the closest pair of this crossing
+			var bi := i
+			var bj := j
+			var bd := INF
+			for a in range(-6, 7):
+				for b in range(-6, 7):
+					var ia := (i + a + N) % N
+					var jb := (j + b + N) % N
+					var d2 := pow(t.x[ia] - t.x[jb], 2) + pow(t.y[ia] - t.y[jb], 2)
+					if d2 < bd:
+						bd = d2
+						bi = ia
+						bj = jb
+			var cross := absf(sin(t.heading(bi) - t.heading(bj)))
+			var half := (t.wall + 3.0) / maxf(cross, 0.35) + 6.0
+			var k := roundi(half / t.ds)
+			for m in range(-k, k + 1):
+				t.over[(bj + m + N) % N] = 1
+			for m in range(-k - 4, k + 5):
+				hit[(bj + m + N) % N] = 1
+			t.crossings.append([bi, bj])
+	# one long viaduct rather than bridges that dip to the ground between close crossings
+	var gap := roundi(40.0 / t.ds)
+	var i := 0
+	while i < N:
+		if t.over[i] == 1 and t.over[(i + 1) % N] == 0:
+			for g in range(2, gap):
+				if t.over[(i + g) % N] == 1:
+					for f in range(1, g):
+						t.over[(i + f) % N] = 1
+					break
+		i += 1
 
 
 ## Speed a bend of curvature k can be taken at, on the limit of grip.
@@ -414,6 +471,7 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 	var loc := locate(t, c.x, c.y, c.idx, 20)
 	c.idx = loc[0]
 	c.off = loc[1]
+	c.level = t.over[c.idx] if t.over.size() > c.idx else 0
 	var ao := absf(c.off)
 	c.surface = "road" if ao <= t.half else ("kerb" if ao <= t.half + 1.4 else "grass")
 	var tangent := t.heading(c.idx)
@@ -659,7 +717,7 @@ static func collide_cars(cars: Array[Car]) -> void:
 		for j in range(i + 1, cars.size()):
 			var A := cars[i]
 			var B := cars[j]
-			if absf(A.x - B.x) > 6.0 or absf(A.y - B.y) > 6.0:
+			if absf(A.x - B.x) > 6.0 or absf(A.y - B.y) > 6.0 or A.level != B.level:
 				continue
 			for sa in [-1.0, 1.0]:
 				for sb in [-1.0, 1.0]:
@@ -803,7 +861,7 @@ static func _drafts(race: Race) -> void:
 		if c.s > 15.0:
 			var dir := Vector2(cos(c.va), sin(c.va))
 			for o in race.cars:
-				if o == c:
+				if o == c or o.level != c.level:
 					continue
 				var rel := Vector2(o.x - c.x, o.y - c.y)
 				var ahead := rel.dot(dir)

@@ -125,7 +125,7 @@ func _process(_d: float) -> bool:
 	print("     club cup trophy: %d, points %s" % [tr, str(g.cup_run)])
 	check(g.state == "menu" and g.cup_run.is_empty(), "cup ends on the final standings")
 	if tr >= 1:
-		check(Cups.unlocked(1) and Cups.open_tracks().size() == 6, "the National Cup opens")
+		check(Cups.unlocked(1) and Cups.open_tracks().size() == Cups.ALL[0].tracks.size() + Cups.ALL[1].tracks.size(), "the National Cup opens")
 	print("all checks passed" if fails == 0 else "%d FAILED" % fails)
 	quit(1 if fails else 0)
 	return true

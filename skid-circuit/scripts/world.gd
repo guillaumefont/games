@@ -104,11 +104,17 @@ func set_race(r: Sim.Race) -> void:
 # ---------------------------------------------------------------------------------------
 # The static track
 
+## Which level the road meshes being built are for: 0 the ground, 1 the bridges (-1 all).
+var _layer := -1
+
+
 func _band_mesh(o1: float, o2: float, color_at: Callable, step := 1) -> MeshInstance2D:
 	var t := track
 	var verts := PackedVector2Array()
 	var cols := PackedColorArray()
 	for i in range(0, t.n, step):
+		if _layer >= 0 and t.over[i] != _layer:
+			continue
 		var j := (i + step) % t.n
 		var a1 := t.pos(i, o1)
 		var a2 := t.pos(i, o2)
@@ -149,15 +155,52 @@ func _build_ground() -> void:
 	grass.region_rect = Rect2(Vector2.ZERO, r.size * 4.0)
 	_ground.add_child(grass)
 	var always := func(c: Color) -> Callable: return func(_i): return c
+	# the ground level; the bridges are built after, over it
+	_layer = 0
 	# sand run-off just inside the walls, the tyre walls, the road, kerbs on the bends, edge lines
 	for sg in [-1.0, 1.0]:
 		_ground.add_child(_band_mesh(sg * (t.wall - 1.6), sg * t.wall, always.call(th.sand)))
 		_ground.add_child(_band_mesh(sg * t.wall, sg * (t.wall + 1.5), func(i): return Color("#1f2125") if (i / 1) % 2 == 0 else Color("#3a3d43")))
 		_ground.add_child(_band_mesh(sg * (t.wall + 0.55), sg * (t.wall + 0.9), always.call(th.wall)))
-	_ground.add_child(_band_mesh(-t.half, t.half, always.call(th.road)))
+	_road_surface(_ground)
+	_layer = 1
+	if t.over.count(1) > 0:
+		_build_bridges()
+	_layer = -1
+	_ground.add_child(StartLine.new_for(t))
+	_ground.add_child(CornerSigns.new_for(t))
+	_ground.add_child(Stand.new_for(t, _rng))
+
+
+## Bridges: a shadow on whatever is below, a concrete deck with railings where the tyre walls
+## would be, and the road on top. Cars on a bridge are drawn above it.
+func _build_bridges() -> void:
+	var t := track
+	var always := func(c: Color) -> Callable: return func(_i): return c
+	var shadow := Node2D.new()
+	shadow.z_index = 1
+	shadow.position = Vector2(1.6, 2.4)
+	shadow.add_child(_band_mesh(-t.wall - 1.0, t.wall + 1.0, always.call(Color(0, 0, 0, 0.32))))
+	add_child(shadow)
+	var deck := Node2D.new()
+	deck.z_index = 2
+	deck.add_child(_band_mesh(-t.wall - 1.0, t.wall + 1.0, always.call(Color("#8d939b"))))
+	for sg in [-1.0, 1.0]:
+		deck.add_child(_band_mesh(sg * t.wall, sg * (t.wall + 1.0), func(i): return Color("#c9ced4") if (i / 2) % 2 == 0 else Color("#b3b9c1")))
+		deck.add_child(_band_mesh(sg * (t.wall + 0.7), sg * (t.wall + 1.0), always.call(Color("#5d636b"))))
+	_road_surface(deck)
+	add_child(deck)
+
+
+## The road itself, for the level being built: tarmac, rubber, kerbs on the bends, edge lines.
+func _road_surface(parent: Node2D) -> void:
+	var t := track
+	var th := theme
+	var always := func(c: Color) -> Callable: return func(_i): return c
+	parent.add_child(_band_mesh(-t.half, t.half, always.call(th.road)))
 	# rubber: the racing line is darker where cars have laid down rubber
 	var rub := _line_mesh(1.4, Color(0, 0, 0, 0.12))
-	_ground.add_child(rub)
+	parent.add_child(rub)
 	var kerb_on := PackedByteArray()
 	kerb_on.resize(t.n)
 	for i in t.n:
@@ -166,11 +209,8 @@ func _build_ground() -> void:
 			m = maxf(m, absf(t.curv[(i + k + t.n) % t.n]))
 		kerb_on[i] = 1 if m > 0.012 else 0
 	for sg in [-1.0, 1.0]:
-		_ground.add_child(_band_mesh(sg * t.half, sg * (t.half + 1.4), func(i): return Color(0, 0, 0, 0) if kerb_on[i] == 0 else (Color("#f2f0ea") if (i / 1) % 2 == 0 else Color("#d63a2f"))))
-		_ground.add_child(_band_mesh(sg * (t.half - 0.6), sg * (t.half - 0.3), always.call(Color(1, 1, 1, 0.75))))
-	_ground.add_child(StartLine.new_for(t))
-	_ground.add_child(CornerSigns.new_for(t))
-	_ground.add_child(Stand.new_for(t, _rng))
+		parent.add_child(_band_mesh(sg * t.half, sg * (t.half + 1.4), func(i): return Color(0, 0, 0, 0) if kerb_on[i] == 0 else (Color("#f2f0ea") if (i / 1) % 2 == 0 else Color("#d63a2f"))))
+		parent.add_child(_band_mesh(sg * (t.half - 0.6), sg * (t.half - 0.3), always.call(Color(1, 1, 1, 0.75))))
 
 
 ## A soft dark band along the racing line: the rubbered groove.
@@ -179,6 +219,8 @@ func _line_mesh(w: float, col: Color) -> MeshInstance2D:
 	var verts := PackedVector2Array()
 	var cols := PackedColorArray()
 	for i in t.n:
+		if _layer >= 0 and t.over[i] != _layer:
+			continue
 		var j := (i + 1) % t.n
 		var a1 := t.pos(i, t.line_d[i] - w)
 		var a2 := t.pos(i, t.line_d[i] + w)
@@ -237,7 +279,7 @@ func tick_effects(dt: float) -> void:
 		var wl := rear - side
 		var wr := rear + side
 		var prev: PackedVector2Array = _prev_wheels.get(c, PackedVector2Array())
-		if prev.size() == 2 and c.skid > 0.12 and c.surface != "grass":
+		if prev.size() == 2 and c.skid > 0.12 and c.surface != "grass" and c.level == 0:
 			_add_skid(prev[0], wl, c.skid)
 			_add_skid(prev[1], wr, c.skid)
 		_prev_wheels[c] = PackedVector2Array([wl, wr])
@@ -269,6 +311,7 @@ func tick_effects(dt: float) -> void:
 		_dirt_node.queue_redraw()
 	for n in _car_nodes:
 		n.sync()
+		n.z_index = 3 if n.car.level == 1 else 0
 	if ghost_on and ghost_pose.z != INF:
 		_ghost.visible = true
 		_ghost.position = Vector2(ghost_pose.x, ghost_pose.y)
