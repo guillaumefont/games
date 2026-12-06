@@ -521,8 +521,9 @@ def build(cid):
     print("rendered", cid)
 
 
-def logo(size=1024):
-    """The car-only logo: the Dart, orange, mid-drift, on dark asphalt."""
+def logo(size=1024, transparent=False):
+    """The car-only logo: the Dart, orange, mid-drift, on dark asphalt (the app icon).
+    transparent: the car alone, for Android's adaptive icon foreground (logo_fg.png)."""
     sc = reset()
     M = mats(1)
     car_dart(M)
@@ -541,17 +542,18 @@ def logo(size=1024):
     em.rotation_euler.z = math.radians(58)
     # the ground: dark asphalt, not a shadow catcher, so the icon is opaque
     g = bpy.data.objects["ground"]
-    g.is_shadow_catcher = False
-    g.data.materials.append(_bsdf("asphalt", (0.018, 0.02, 0.025), rough=0.85))
-    sc.render.film_transparent = False
+    if not transparent:
+        g.is_shadow_catcher = False
+        g.data.materials.append(_bsdf("asphalt", (0.018, 0.02, 0.025), rough=0.85))
+    sc.render.film_transparent = transparent
     sc.view_settings.view_transform = "Standard"
     sc.view_settings.look = "None"
     sc.render.resolution_x = sc.render.resolution_y = size
     sc.camera.data.ortho_scale = 5.6
     sc.cycles.samples = 160
-    sc.render.filepath = os.path.join(OUT, "logo.png")
+    sc.render.filepath = os.path.join(OUT, "logo_fg.png" if transparent else "logo.png")
     bpy.ops.render.render(write_still=True)
-    print("rendered logo")
+    print("rendered logo", "fg" if transparent else "")
 
 
 if __name__ == "__main__":
@@ -560,5 +562,6 @@ if __name__ == "__main__":
     for cid in want:
         if cid == "logo":
             logo()
+            logo(transparent=True)
         else:
             build(cid)
