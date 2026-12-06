@@ -9,20 +9,34 @@ extends RefCounted
 ## a tap turns gently, holding turns harder and the tail steps out (a drift), letting go after
 ## a drift fires a boost. Walls never stop you: they turn you along the road.
 const TUNING := {
-	"top": 42.0,         # top speed on the road (m/s)
+	"top": 40.0,         # top speed on the road (m/s)
 	"accel": 0.42,       # how fast it gets there (1/s)
 	"grip": 1.15,        # turn rate at speed, gripping (rad/s)
 	"drift": 2.35,       # turn rate while drifting (rad/s)
 	"drift_delay": 0.5,  # seconds of holding a turn to reach the tightest, sliding turn
 	"slide": 2.6,        # how fast the direction of travel follows the nose in a drift
-	"assist": 0.5,       # eases the nose along the road when you don't steer (0 = off)
+	"assist": 0.65,      # eases the nose along the road when you don't steer (0 = off)
 	"boost": 0.7,        # boost strength (multiplies the speed gain); was 1.3, too strong for the next corner (Guillaume, 2026-12-05)
-	"grip_g": 1.9,       # tyre grip on clean rubbered road, in g: caps how fast the car can change direction
+	"grip_g": 2.2,       # tyre grip on clean rubbered road, in g: caps how fast the car can change direction
 	"slide_drag": 0.45,  # how much a sideways slide scrubs speed (fraction of grip)
 	"draft": 0.09,       # top speed gained right behind another car
-	"dirt": 0.35,        # grip lost on fully dirty road
-	"offline": 0.12,     # grip lost off the rubbered racing line (dust)
+	"dirt": 0.25,        # grip lost on fully dirty road
+	"offline": 0.08,     # grip lost off the rubbered racing line (dust)
+	"bite": 0.0,         # turning harder than the tyres hold: they scrub this much speed (m/s per second), so the car tightens its line instead of running wide
 }
+
+## Handling presets, picked in Settings, applied over TUNING (which is "pro").
+## Easy is the default (Guillaume, 2026-12-05: "still hard to drive", "cornering is hard", and the
+## bar: a lap without leaving the tarmac; then "slightly back up"). 11% slower and 14% more grip; turning harder than the
+## tyres hold scrubs speed so the car tightens its line instead of running wide ("bite"). There is
+## no help near the edge: Guillaume had it removed. tests/thumb_test.gd measures how often a late,
+## clumsy thumb at race pace stays on the tarmac.
+const HANDLING := {
+	"easy": {"top": 35.5, "grip_g": 2.5, "assist": 0.8, "dirt": 0.12, "offline": 0.04, "bite": 9.0},
+	"normal": {"top": 37.0, "grip_g": 2.4, "assist": 0.75, "dirt": 0.18, "offline": 0.05, "bite": 6.0},
+	"pro": {},
+}
+const HANDLING_NAMES := ["easy", "normal", "pro"]
 
 const G := 9.81
 
@@ -64,6 +78,9 @@ class Track:
 	var dirt := PackedFloat32Array()
 	var lanes := 0
 	var dirt_version := 0  # bumps when dirt changes a lot, for the renderer
+	## The corners worth warning about: [entry index, apex index, direction (+1 right),
+	## speed it can be taken at (m/s), grade 1 fast .. 3 hairpin]
+	var corners: Array = []
 
 	func lane_of(off: float) -> int:
 		return clampi(int((off + half + 1.4) / 2.0), 0, lanes - 1)
@@ -224,6 +241,7 @@ static func build_track(def: Dictionary, ds := 2.0) -> Track:
 	tr.wall = def.width / 2.0 + 1.4 + def.runoff
 	tr.curv = _curvature(tr.x, tr.y, N, tr.ds, 4)
 	_racing_line(tr)
+	_find_corners(tr)
 	tr.lanes = int(ceil((tr.width + 2.8) / 2.0))
 	tr.dirt.resize(N * tr.lanes)
 	return tr
@@ -284,6 +302,68 @@ static func _racing_line(t: Track) -> void:
 		t.lx[i] = t.x[i] + t.nx[i] * t.line_d[i]
 		t.ly[i] = t.y[i] + t.ny[i] * t.line_d[i]
 	t.line_curv = _curvature(t.lx, t.ly, N, t.ds, 5)
+
+
+## Speed a bend of curvature k can be taken at, on the limit of grip.
+static func corner_speed(k: float) -> float:
+	return sqrt(TUNING.grip_g * G * 0.95 / maxf(absf(k), 1e-4))
+
+
+## Finds the corners slower than flat out, so the game can warn about them before they come.
+static func _find_corners(t: Track) -> void:
+	t.corners = []
+	var N := t.n
+	var slow := TUNING.top * 0.8
+	# start the scan on a fast sample so no corner is cut in two
+	var s0 := 0
+	for i in N:
+		if corner_speed(t.line_curv[i]) >= slow:
+			s0 = i
+			break
+	var run_start := -1
+	var gap := 0
+	var j := 0
+	while j <= N:
+		var i := (s0 + j) % N
+		var sharp := j < N and corner_speed(t.line_curv[i]) < slow
+		if sharp:
+			if run_start < 0:
+				run_start = j
+			gap = 0
+		elif run_start >= 0:
+			gap += 1
+			if gap > 4 or j == N:
+				_add_corner(t, s0, run_start, j - gap)
+				run_start = -1
+				gap = 0
+		j += 1
+
+
+static func _add_corner(t: Track, s0: int, a: int, b: int) -> void:
+	var N := t.n
+	var apex := (s0 + a) % N
+	var v := INF
+	for j in range(a, b + 1):
+		var i := (s0 + j) % N
+		var vi := corner_speed(t.line_curv[i])
+		if vi < v:
+			v = vi
+			apex = i
+	var top: float = TUNING.top
+	var grade := 3 if v < top * 0.5 else (2 if v < top * 0.66 else 1)
+	t.corners.append([(s0 + a) % N, apex, signf(t.line_curv[apex]), v, grade])
+
+
+## The corner whose apex comes next: [metres to the apex, the corner], or [].
+static func next_corner(t: Track, c: Car) -> Array:
+	var best: Array = []
+	var best_d := INF
+	for k in t.corners:
+		var d_apex: float = ((int(k[1]) - c.idx + t.n) % t.n) * t.ds
+		if d_apex < best_d:
+			best_d = d_apex
+			best = k
+	return [] if best.is_empty() else [best_d, best]
 
 
 ## Nearest centreline sample to (px, py), searching around `hint`.
@@ -421,6 +501,11 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 		c.understeer = clampf((absf(dva) - max_dva) / max_dva, 0.0, 1.0)
 		dva = signf(dva) * max_dva
 	c.va = wrap_angle(c.va + dva)
+	# forgiving handling: turning harder than the tyres hold sheds speed (Guillaume, 2026-12-05:
+	# "cornering is hard"). The edge pull-back that kept the car on the road was removed at his
+	# request ("completely remove the drive assist that prevents me from going off track").
+	if tun.bite > 0.0 and c.understeer > 0.0:
+		c.s = maxf(12.0, c.s - tun.bite * minf(1.0, c.understeer * 3.0) * dt)
 	c.body_slip = wrap_angle(c.h - c.va)
 	# a sideways slide scrubs speed: tyres dragged across the road
 	c.s = maxf(0.0, c.s - tun.slide_drag * tun.grip_g * G * mu * absf(sin(c.body_slip)) * dt)
@@ -551,7 +636,7 @@ static func corner_ahead(t: Track, idx: int, speed: float, care := 1.0) -> Array
 	var steps := roundi(reach / t.ds)
 	for j in range(2, steps):
 		var k := t.line_curv[(idx + j) % t.n]
-		var v := sqrt(TUNING.grip_g * G * 0.95 / maxf(absf(k), 1e-4))
+		var v := corner_speed(k)
 		# speed you can still lose before getting there, by sliding (about 6 m/s per second)
 		var dist := j * t.ds
 		var allow := sqrt(v * v + 2.0 * 6.0 * dist * 0.5)

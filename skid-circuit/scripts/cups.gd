@@ -4,11 +4,11 @@ extends RefCounted
 
 ## skill: how quick the rivals are (their top speed share and reaction time).
 const ALL := [
-	{"id": "club", "name": "Club Cup", "skill": 0.86, "tracks": ["pines", "harbour", "mile"],
+	{"id": "club", "name": "Club Cup", "skill": 0.84, "tracks": ["pines", "harbour", "mile"],
 		"blurb": "Three circuits to learn the car"},
-	{"id": "national", "name": "National Cup", "skill": 0.92, "tracks": ["snow", "docks", "canyon"],
+	{"id": "national", "name": "National Cup", "skill": 0.90, "tracks": ["snow", "docks", "canyon"],
 		"blurb": "Tighter tracks, quicker rivals"},
-	{"id": "masters", "name": "Masters Cup", "skill": 0.97, "tracks": ["pines-r", "harbour-r", "snow-r", "canyon-r"],
+	{"id": "masters", "name": "Masters Cup", "skill": 0.95, "tracks": ["pines-r", "harbour-r", "snow-r", "canyon-r"],
 		"blurb": "Every corner the other way round"},
 ]
 
