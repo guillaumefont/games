@@ -494,10 +494,15 @@ func show_menu() -> void:
 		hud.focus_first()
 		return
 	var v := hud.open_screen("", "", 560)
-	var logo := Ui.Logo.new()
-	logo.tagline = "steer · slide · win"
-	logo.custom_minimum_size = Vector2(0, 220)
-	v.add_child(logo)
+	# the old title (Guillaume, 2026-12-06: liked it better than the italic redesign)
+	var tl := Ui.shadow_label(hud.label("SKIDIT", 72, true))
+	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(tl)
+	var tag := Ui.shadow_label(hud.label("Steer only: the car does the gas. Hold a turn to slide into the bends. Draft behind rivals, stay off the grass.", 18, false, Color(1, 1, 1, 0.85)))
+	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tag.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tag.custom_minimum_size.x = 1
+	v.add_child(tag)
 	hud.button(v, "Championship", "cups", null, true)
 	hud.button(v, "Quick race", "pick", "quick")
 	hud.button(v, "Time trial", "pick", "trial")
