@@ -20,6 +20,7 @@ const TUNING := {
 	"slide_drag": 0.7,   # how much a sideways slide scrubs speed (fraction of grip; raised from 0.45 with the lower grip, so a slide still slows the car as much)
 	"draft": 0.09,       # top speed gained right behind another car
 	"dirt": 0.25,        # grip lost on fully dirty road
+	"rubber": 0.07,      # grip lost on road black with skid marks (slightly; dirt is worse)
 	"offline": 0.08,     # grip lost off the rubbered racing line (dust)
 	"bite": 0.0,         # turning harder than the tyres hold: they scrub this much speed (m/s per second), so the car tightens its line instead of running wide
 }
@@ -86,6 +87,11 @@ class Track:
 	var lanes := 0
 	## 1 where the road is on a bridge, over another stretch of itself (found where it crosses).
 	var over := PackedByteArray()
+	## Kerbs only on the inside of bends (Guillaume, 2026-12-06): per sample, the side of the road
+	## that has a kerb, +1 (offset > 0) or -1, or 0 on the straights. Elsewhere past the edge is grass.
+	var kerb_side := PackedInt32Array()
+	## Rubber laid down by sliding tyres, per lane and sample like the dirt: slightly slippery.
+	var rubber := PackedFloat32Array()
 	var crossings: Array = []  # [lower index, upper index] where the road crosses itself
 	var dirt_version := 0  # bumps when dirt changes a lot, for the renderer
 	## The corners worth warning about: [entry index, apex index, direction (+1 right),
@@ -253,7 +259,29 @@ static func build_track(def: Dictionary, ds := 2.0) -> Track:
 	_find_bridges(tr)
 	tr.lanes = int(ceil((tr.width + 2.8) / 2.0))
 	tr.dirt.resize(N * tr.lanes)
+	tr.rubber.resize(N * tr.lanes)
+	_find_kerbs(tr)
 	return tr
+
+
+## Kerbs on the inside of the bends: where the road turns (as the renderer always had it), on the
+## side toward the centre of the turn.
+static func _find_kerbs(t: Track) -> void:
+	var n := t.n
+	t.kerb_side.resize(n)
+	for i in n:
+		var m := 0.0
+		var at := i
+		for k in range(-6, 7):
+			var j := (i + k + n) % n
+			if absf(t.curv[j]) > m:
+				m = absf(t.curv[j])
+				at = j
+		if m <= 0.012:
+			t.kerb_side[i] = 0
+			continue
+		var a := t.pos((at + 3) % n) - 2.0 * t.pos(at) + t.pos((at - 3 + n) % n)  # toward the centre
+		t.kerb_side[i] = 1 if a.dot(Vector2(t.nx[at], t.ny[at])) > 0.0 else -1
 
 
 static func _v(p) -> Vector2:
@@ -468,7 +496,7 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 	c.off = loc[1]
 	c.level = t.over[c.idx] if t.over.size() > c.idx else 0
 	var ao := absf(c.off)
-	c.surface = "road" if ao <= t.half else ("kerb" if ao <= t.half + 1.4 else "grass")
+	c.surface = "road" if ao <= t.half else ("kerb" if ao <= t.half + 1.4 and t.kerb_side[c.idx] == int(signf(c.off)) else "grass")
 	var tangent := t.heading(c.idx)
 
 	var steer := clampf(c.in_steer, -1.0, 1.0)
@@ -497,6 +525,8 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 		mu *= 1.0 - tun.offline * clampf((away - 2.0) / 4.0, 0.0, 1.0)
 		var dd := t.dirt_at(c.idx, c.off)
 		mu *= 1.0 - tun.dirt * dd
+		# skid marks: rubber laid by sliding tyres makes the road a touch slippery (Guillaume, 2026-12-06)
+		mu *= 1.0 - tun.get("rubber", 0.07) * t.rubber[c.idx * t.lanes + t.lane_of(c.off)]
 		# tyres clean the road a little as they pass (and pick some up)
 		if dd > 0.0:
 			t.dirt[c.idx * t.lanes + t.lane_of(c.off)] = maxf(0.0, dd - dt * 0.04 * minf(1.0, c.s / 20.0))
@@ -620,6 +650,10 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 
 	# effects
 	c.skid = 0.0 if c.surface == "grass" else minf(1.0, maxf(0.0, (slide - 0.12) * 3.0) * minf(1.0, c.s / 10.0))
+	# lay rubber where the tyres slide (the skid marks drawn by the world, as the sim sees them)
+	if c.skid > 0.12 and c.surface != "grass":
+		var rk := c.idx * t.lanes + t.lane_of(c.off)
+		t.rubber[rk] = minf(1.0, t.rubber[rk] + dt * 0.8 * c.skid)
 	c.wheelspin = 1.0 - c.s / 8.0 if c.s < 8.0 else 0.0
 
 

@@ -44,6 +44,7 @@ var _wheel := 0.0  # the wheel's angle (radians); springs back when let go
 var autoplay := false
 var _shot := ""
 var _shot_at := 6.0
+var _shot_when := ""
 var _shot_timer := 0.0
 
 
@@ -66,6 +67,7 @@ func _ready() -> void:
 	touch_seen = args.has("touch")
 	_shot = args.get("shot", "")
 	_shot_at = float(args.get("shot-at", "6"))
+	_shot_when = args.get("shot-when", "")  # "under": as soon as the followed car is under a faded bridge
 	if args.has("car"):
 		Save.set_setting("car_model", int(args.car))
 	if args.has("paint"):
@@ -151,7 +153,10 @@ func _process(dt: float) -> void:
 	var view := get_viewport().get_visible_rect().size
 	if _shot != "":
 		_shot_timer += dt
-		if _shot_timer >= _shot_at:
+		var ready := _shot_timer >= _shot_at
+		if _shot_when == "under":
+			ready = world._deck != null and is_instance_valid(world._deck) and world._deck.modulate.a <= 0.31
+		if ready:
 			var img := get_viewport().get_texture().get_image()
 			img.save_png(_shot)
 			print("shot saved: ", _shot)
