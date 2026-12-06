@@ -24,3 +24,9 @@ physics, drafting, road dirt".
   and asked for several steering inputs and turning models to compare on his phone. The lab switches them live
   (published at `.../skid-circuit/pr/N/prototype/lab.html`). Bot tests did not predict his feel twice: let
   him choose in the lab, then carry the winning combination into `scripts/sim.gd` / `game.gd`.
+- **Cars are 3D models rendered to 2D** (Guillaume, 2026-12-06: "Build them as very detailed 3d model, then
+  project as a 2d image" and "Keep the 3d files in the repo so we can iterate on it"). Models are built by
+  `tools/cars/build_cars.py` (Blender as a Python module: `pip install bpy`), saved to `cars/src/<id>.blend`,
+  and rendered from above to `cars/<id>.png` + `cars/<id>_mask.png` (paint mask, tinted in the game by
+  `shaders/car_paint.gdshader`). Change a car: edit the script (or the .blend), re-run it, commit the PNGs.
+  `cars/logo.png` is the car-only logo render.
