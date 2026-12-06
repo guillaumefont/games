@@ -11,8 +11,8 @@ const GOLD := Color("#ffc542")
 const COOL := Color("#6ad1ff")
 const CARD := Color(0.086, 0.094, 0.114, 0.78)
 ## The race HUD's look: "Festival", lighter variant (Guillaume picked both, 2026-12-06): white italic
-## numbers and thin white lines floating on the track with a soft shadow, one hot pink accent, no panels.
-const PINK := Color("#ff2d78")
+## numbers and thin white lines floating on the track with a soft shadow, one orange accent, no panels.
+const ACCENT := Color("#ff7a1a")  # orange (Guillaume, 2026-12-06: "change the HUD to orange"); was hot pink
 const SHADE := Color(0, 0, 0, 0.42)
 
 var font_bold: Font = preload("res://fonts/ChakraPetch-Bold.ttf")
@@ -140,7 +140,7 @@ func _build_race_ui() -> void:
 	font_italic = FontVariation.new()
 	font_italic.base_font = font_bold
 	font_italic.variation_transform = Transform2D(Vector2(1, 0.22), Vector2(0, 1), Vector2.ZERO)  # FreeType reads x_axis.y as the slant
-	# top left: the position, underlined in pink; lap and lap time centred at the top
+	# top left: the position, underlined in orange; lap and lap time centred at the top
 	var tl := HBoxContainer.new()
 	tl.add_theme_constant_override("separation", 18)
 	tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -148,7 +148,7 @@ func _build_race_ui() -> void:
 	top_left = tl
 	var wedge := Wedge.new()
 	wedge.custom_minimum_size = Vector2(118, 84)
-	wedge.color = PINK
+	wedge.color = ACCENT
 	var wh := HBoxContainer.new()
 	wh.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	wh.alignment = BoxContainer.ALIGNMENT_BEGIN
@@ -184,13 +184,13 @@ func _build_race_ui() -> void:
 	bc.add_child(board)
 	race_ui.add_child(bc)
 	board_card = bc
-	# speed: a segmented ring, the drift shown in pink under the number
+	# speed: a thin ring, the drift shown in orange under the number
 	speed_ring = SpeedRing.new()
 	speed_ring.size = Vector2(150, 150)
 	race_ui.add_child(speed_ring)
 	speed_card = speed_ring
 	draft_l = _float_label("SLIPSTREAM", 18)
-	draft_l.add_theme_color_override("font_color", PINK)
+	draft_l.add_theme_color_override("font_color", ACCENT)
 	draft_l.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	draft_l.position = Vector2(-60, -150)
 	draft_l.modulate.a = 0.0
@@ -511,7 +511,7 @@ class Minimap:
 		draw_polyline(shp, Color(0, 0, 0, 0.4), 8.0, true)
 		draw_polyline(pts, Color(1, 1, 1, 0.95), 4.5, true)
 		var st := Vector2(t.x[0], t.y[0]) * s + o
-		draw_line(st + Vector2(-5, 0), st + Vector2(5, 0), Hud.PINK, 3.0)
+		draw_line(st + Vector2(-5, 0), st + Vector2(5, 0), Hud.ACCENT, 3.0)
 		var me := Vector2.ZERO
 		for c in race.cars:
 			var p := Vector2(c.x, c.y) * s + o
@@ -520,7 +520,7 @@ class Minimap:
 			else:
 				draw_circle(p, 3.5, c.color)
 		draw_circle(me, 7.5, Color.WHITE)
-		draw_circle(me, 5.0, Hud.PINK)
+		draw_circle(me, 5.0, Hud.ACCENT)
 
 
 class TouchWheel:
@@ -546,13 +546,13 @@ class TouchWheel:
 		for sgn: float in [-1.0, 1.0]:
 			var from := -PI / 2.0 + sgn * LOCK * 0.6
 			var to := -PI / 2.0 + sgn * LOCK
-			draw_arc(c, ring, minf(from, to), maxf(from, to), 24, Color(Hud.PINK, 0.75 * a), 4.0, true)
+			draw_arc(c, ring, minf(from, to), maxf(from, to), 24, Color(Hud.ACCENT, 0.75 * a), 4.0, true)
 		var rot := Transform2D(angle, c)
 		var spokes := [PI / 2.0, PI, 0.0]
 		var lw := maxf(5.0, r * 0.06)
 		var rr := r - lw
 		var hub := r * 0.25
-		# an outline wheel: white lines with a soft shadow, a pink band at the top
+		# an outline wheel: white lines with a soft shadow, a orange band at the top
 		var sh := Vector2(0, 3)
 		draw_arc(c + sh, rr, 0, TAU, 72, Color(0, 0, 0, 0.3 * a), lw + 3.0, true)
 		for sa: float in spokes:
@@ -566,14 +566,14 @@ class TouchWheel:
 		draw_arc(c, hub, 0, TAU, 48, Color(1, 1, 1, 0.95 * a), lw * 0.8, true)
 		var hot := absf(angle) > LOCK * 0.6
 		if hot:
-			draw_circle(c, hub * 0.4, Color(Hud.PINK, a))
-		# the top marker: a pink band on the rim
+			draw_circle(c, hub * 0.4, Color(Hud.ACCENT, a))
+		# the top marker: a orange band on the rim
 		var span := 0.25
-		draw_arc(c, rr, -PI / 2.0 + angle - span, -PI / 2.0 + angle + span, 16, Color(Hud.PINK, a), lw * 2.2, true)
+		draw_arc(c, rr, -PI / 2.0 + angle - span, -PI / 2.0 + angle + span, 16, Color(Hud.ACCENT, a), lw * 2.2, true)
 
 
 
-## A slanted pink underline under the position number.
+## A slanted orange underline under the position number.
 class Wedge:
 	extends Control
 	var color := Color.WHITE
@@ -594,7 +594,7 @@ class Wedge:
 		draw_colored_polygon(pts, color)
 
 
-## The speed: a ring of segments that fill with speed, the number inside, "DRIFT" in pink while sliding.
+## The speed: a thin ring that fills with speed, the number inside, "DRIFT" in orange while sliding.
 class SpeedRing:
 	extends Control
 	const TOP_KMH := 160.0
@@ -609,7 +609,7 @@ class SpeedRing:
 	func _draw() -> void:
 		var c := size / 2.0
 		var r := minf(size.x, size.y) / 2.0 - 8.0
-		# a thin open ring: a faint track, a white arc filling with speed, pink near the top
+		# a thin open ring: a faint track, a white arc filling with speed, orange near the top
 		var a0 := PI * 0.75
 		var sweep := PI * 1.5
 		var fill := clampf(kmh / TOP_KMH, 0.0, 1.0)
@@ -621,7 +621,7 @@ class SpeedRing:
 			draw_arc(c + Vector2(0, 2), rr, a0, a0 + sweep * fill, 64, Color(0, 0, 0, 0.3), 8.0, true)
 			draw_arc(c, rr, a0, a0 + sweep * minf(fill, hot), 64, Color.WHITE, 6.0, true)
 		if fill > hot:
-			draw_arc(c, rr, a0 + sweep * hot, a0 + sweep * fill, 16, Hud.PINK, 6.0, true)
+			draw_arc(c, rr, a0 + sweep * hot, a0 + sweep * fill, 16, Hud.ACCENT, 6.0, true)
 		if font == null:
 			return
 		var txt := "%d" % roundi(kmh)
@@ -637,4 +637,4 @@ class SpeedRing:
 			var dtx := "DRIFT"
 			var ds := int(r * 0.2)
 			var dw := font.get_string_size(dtx, HORIZONTAL_ALIGNMENT_LEFT, -1, ds).x
-			draw_string(font, c + Vector2(-dw / 2.0, r * 0.82), dtx, HORIZONTAL_ALIGNMENT_LEFT, -1, ds, Color(Hud.PINK, clampf(drift * 3.0, 0.0, 1.0)))
+			draw_string(font, c + Vector2(-dw / 2.0, r * 0.82), dtx, HORIZONTAL_ALIGNMENT_LEFT, -1, ds, Color(Hud.ACCENT, clampf(drift * 3.0, 0.0, 1.0)))
