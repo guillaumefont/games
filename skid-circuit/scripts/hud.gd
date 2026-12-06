@@ -10,8 +10,8 @@ const HOT := Color("#ff6b35")
 const GOLD := Color("#ffc542")
 const COOL := Color("#6ad1ff")
 const CARD := Color(0.086, 0.094, 0.114, 0.78)
-## The race HUD's look: "Festival" (Guillaume picked it, 2026-12-06): white italic numbers floating on
-## the track with a soft shadow, one hot pink accent, a segmented speed ring, a round map, no grey boxes.
+## The race HUD's look: "Festival", lighter variant (Guillaume picked both, 2026-12-06): white italic
+## numbers and thin white lines floating on the track with a soft shadow, one hot pink accent, no panels.
 const PINK := Color("#ff2d78")
 const SHADE := Color(0, 0, 0, 0.42)
 
@@ -140,22 +140,22 @@ func _build_race_ui() -> void:
 	font_italic = FontVariation.new()
 	font_italic.base_font = font_bold
 	font_italic.variation_transform = Transform2D(Vector2(1, 0.22), Vector2(0, 1), Vector2.ZERO)  # FreeType reads x_axis.y as the slant
-	# top left: position in a pink wedge, then lap and lap time beside it, floating on the track
+	# top left: the position, underlined in pink; lap and lap time centred at the top
 	var tl := HBoxContainer.new()
 	tl.add_theme_constant_override("separation", 18)
 	tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	race_ui.add_child(tl)
 	top_left = tl
 	var wedge := Wedge.new()
-	wedge.custom_minimum_size = Vector2(112, 68)
+	wedge.custom_minimum_size = Vector2(118, 84)
 	wedge.color = PINK
 	var wh := HBoxContainer.new()
 	wh.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	wh.alignment = BoxContainer.ALIGNMENT_CENTER
+	wh.alignment = BoxContainer.ALIGNMENT_BEGIN
 	wh.add_theme_constant_override("separation", 0)
 	wh.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pos_l = _float_label("-", 52)
-	pos_suffix = _float_label("", 22)
+	pos_l = _float_label("-", 64)
+	pos_suffix = _float_label("", 26)
 	pos_suffix.size_flags_vertical = Control.SIZE_SHRINK_END
 	pos_suffix.add_theme_constant_override("line_spacing", 0)
 	wh.add_child(pos_l)
@@ -163,15 +163,17 @@ func _build_race_ui() -> void:
 	wedge.add_child(wh)
 	tl.add_child(wedge)
 	var tv := VBoxContainer.new()
-	tv.add_theme_constant_override("separation", -6)
+	tv.add_theme_constant_override("separation", -8)
+	tv.custom_minimum_size = Vector2(260, 0)
 	tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	lap_l = _float_label("", 24)
-	time_l = _float_label("0:00.00", 30)
+	lap_l = _float_label("", 18)
+	time_l = _float_label("0:00.00", 36)
 	sub_l = _float_label("", 14)
 	sub_l.add_theme_color_override("font_color", Color(1, 1, 1, 0.8))
 	for l in [lap_l, time_l, sub_l]:
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		tv.add_child(l)
-	tl.add_child(tv)
+	race_ui.add_child(tv)
 	time_card = tv
 	# top right on a desktop: standings
 	var bc := card(Vector2(190, 0))
@@ -251,7 +253,7 @@ func _build_race_ui() -> void:
 	pause_btn.visible = false
 	pause_btn.pressed.connect(func(): action.emit("pause", null))
 	race_ui.add_child(pause_btn)
-	for c: Control in [tl, bc, speed_ring, draft_l, minimap, bn, wheel, pause_btn, coach_card]:
+	for c: Control in [tl, tv, bc, speed_ring, draft_l, minimap, bn, wheel, pause_btn, coach_card]:
 		c.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	get_viewport().size_changed.connect(_layout)
 	_layout()
@@ -266,7 +268,8 @@ func _layout() -> void:
 	# of the screen stays free for the car (Guillaume, 2026-12-06)
 	var mx := 40.0 if portrait else 28.0
 	var top := 56.0 if portrait else 22.0
-	top_left.position = Vector2(mx, top)
+	top_left.position = Vector2(mx, top - 6.0)
+	time_card.position = Vector2((v.x - 260.0) / 2.0, top)
 	board_card.position = Vector2(v.x - 206.0, 14)
 	pause_btn.position = Vector2(v.x - mx - 54.0, top)
 	banner_box.position = Vector2(v.x / 2.0 - 400.0, v.y * 0.3 - 60.0)
@@ -281,7 +284,7 @@ func _layout() -> void:
 		wheel.position = Vector2((v.x - d) / 2.0, v.y - d - 30.0)
 		# the bottom is the wheel's alone: the thumb covered the map there (Guillaume, 2026-12-06).
 		# Speed and map sit in the top band, under position / lap and the pause button.
-		var row2 := top + 84.0
+		var row2 := top + 100.0
 		speed_ring.position = Vector2(mx - 4.0, row2)
 		minimap.position = Vector2(v.x - mx - 160.0, row2 - 10.0)
 		draft_l.position = Vector2(v.x / 2.0 - 60.0, row2 + 60.0)
@@ -494,12 +497,7 @@ class Minimap:
 		for i in range(0, t.n, 4):
 			minp = minp.min(Vector2(t.x[i], t.y[i]))
 			maxp = maxp.max(Vector2(t.x[i], t.y[i]))
-		var pad := 26.0
-		var cc := size / 2.0
-		var rr := minf(size.x, size.y) / 2.0 - 2.0
-		draw_circle(cc + Vector2(0, 2), rr, Color(0, 0, 0, 0.25))
-		draw_circle(cc, rr, Color(0, 0, 0, 0.5))
-		draw_arc(cc, rr, 0, TAU, 64, Color.WHITE, 3.0, true)
+		var pad := 8.0
 		var s := minf((size.x - 2 * pad) / (maxp.x - minp.x), (size.y - 2 * pad) / (maxp.y - minp.y))
 		var o := (size - (maxp - minp) * s) / 2.0 - minp * s
 		var pts := PackedVector2Array()
@@ -507,7 +505,11 @@ class Minimap:
 			var k := i % t.n
 			pts.append(Vector2(t.x[k], t.y[k]) * s + o)
 		pts.append(pts[0])
-		draw_polyline(pts, Color(1, 1, 1, 0.92), 4.5, true)
+		var shp := PackedVector2Array()
+		for q in pts:
+			shp.append(q + Vector2(0, 2))
+		draw_polyline(shp, Color(0, 0, 0, 0.4), 8.0, true)
+		draw_polyline(pts, Color(1, 1, 1, 0.95), 4.5, true)
 		var st := Vector2(t.x[0], t.y[0]) * s + o
 		draw_line(st + Vector2(-5, 0), st + Vector2(5, 0), Hud.PINK, 3.0)
 		var me := Vector2.ZERO
@@ -539,7 +541,6 @@ class TouchWheel:
 		var c := size / 2.0
 		var r := size.x / 2.0 - 8.0
 		var a := 1.0 if active else 0.8
-		var rim := maxf(12.0, r * 0.18)
 		# drift zones on a fixed outer ring: where the top marker drifts the car
 		var ring := r + 4.0
 		for sgn: float in [-1.0, 1.0]:
@@ -547,26 +548,32 @@ class TouchWheel:
 			var to := -PI / 2.0 + sgn * LOCK
 			draw_arc(c, ring, minf(from, to), maxf(from, to), 24, Color(Hud.PINK, 0.75 * a), 4.0, true)
 		var rot := Transform2D(angle, c)
-		var spokes := [PI / 2.0, PI + 0.05, -0.05]
-		# a dark rim and spokes with a fine white line, like the rest of the HUD
-		draw_arc(c + Vector2(0, 3), r - rim / 2.0, 0, TAU, 72, Color(0, 0, 0, 0.25 * a), rim + 4.0, true)
-		draw_arc(c, r - rim / 2.0, 0, TAU, 72, Color(0, 0, 0, 0.62 * a), rim, true)
-		draw_arc(c, r - rim / 2.0, 0, TAU, 72, Color(1, 1, 1, 0.95 * a), 2.5, true)
+		var spokes := [PI / 2.0, PI, 0.0]
+		var lw := maxf(5.0, r * 0.06)
+		var rr := r - lw
+		var hub := r * 0.25
+		# an outline wheel: white lines with a soft shadow, a pink band at the top
+		var sh := Vector2(0, 3)
+		draw_arc(c + sh, rr, 0, TAU, 72, Color(0, 0, 0, 0.3 * a), lw + 3.0, true)
 		for sa: float in spokes:
 			var d := Vector2(cos(sa), sin(sa))
-			draw_line(rot * (d * r * 0.28), rot * (d * (r - rim)), Color(0, 0, 0, 0.62 * a), maxf(10.0, r * 0.13), true)
-			draw_line(rot * (d * r * 0.28), rot * (d * (r - rim * 0.5)), Color(1, 1, 1, 0.9 * a), 2.5, true)
-		draw_circle(c, r * 0.28, Color(0, 0, 0, 0.7 * a))
-		draw_arc(c, r * 0.28, 0, TAU, 48, Color(1, 1, 1, 0.95 * a), 2.5, true)
+			draw_line(rot * (d * hub) + sh, rot * (d * rr) + sh, Color(0, 0, 0, 0.3 * a), lw * 0.8 + 3.0, true)
+		draw_arc(c + sh, hub, 0, TAU, 48, Color(0, 0, 0, 0.3 * a), lw * 0.8 + 3.0, true)
+		draw_arc(c, rr, 0, TAU, 72, Color(1, 1, 1, 0.95 * a), lw, true)
+		for sa: float in spokes:
+			var d := Vector2(cos(sa), sin(sa))
+			draw_line(rot * (d * hub), rot * (d * rr), Color(1, 1, 1, 0.95 * a), lw * 0.8, true)
+		draw_arc(c, hub, 0, TAU, 48, Color(1, 1, 1, 0.95 * a), lw * 0.8, true)
 		var hot := absf(angle) > LOCK * 0.6
-		draw_circle(c, r * 0.1, Color(Hud.PINK if hot else Color.WHITE, 0.95 * a))
+		if hot:
+			draw_circle(c, hub * 0.4, Color(Hud.PINK, a))
 		# the top marker: a pink band on the rim
-		var span := 0.26
-		draw_arc(c, r - rim / 2.0, -PI / 2.0 + angle - span, -PI / 2.0 + angle + span, 16, Color(Hud.PINK, a), rim, true)
+		var span := 0.25
+		draw_arc(c, rr, -PI / 2.0 + angle - span, -PI / 2.0 + angle + span, 16, Color(Hud.PINK, a), lw * 2.2, true)
 
 
 
-## A slanted pink tab, the base of the position number.
+## A slanted pink underline under the position number.
 class Wedge:
 	extends Control
 	var color := Color.WHITE
@@ -575,9 +582,15 @@ class Wedge:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	func _draw() -> void:
-		var k := size.y * 0.32
-		var pts := PackedVector2Array([Vector2(k, 0), Vector2(size.x, 0), Vector2(size.x - k, size.y), Vector2(0, size.y)])
-		draw_colored_polygon(PackedVector2Array([pts[0] + Vector2(0, 4), pts[1] + Vector2(0, 4), pts[2] + Vector2(0, 4), pts[3] + Vector2(0, 4)]), Color(0, 0, 0, 0.3))
+		var h := 7.0
+		var k := h * 0.4
+		var y := size.y - h
+		var w := size.x * 0.82
+		var pts := PackedVector2Array([Vector2(k + 4, y), Vector2(w + k + 4, y), Vector2(w + 4, y + h), Vector2(4, y + h)])
+		var sh := PackedVector2Array()
+		for q in pts:
+			sh.append(q + Vector2(0, 2))
+		draw_colored_polygon(sh, Color(0, 0, 0, 0.35))
 		draw_colored_polygon(pts, color)
 
 
@@ -596,18 +609,19 @@ class SpeedRing:
 	func _draw() -> void:
 		var c := size / 2.0
 		var r := minf(size.x, size.y) / 2.0 - 8.0
-		draw_circle(c, r + 4.0, Color(0, 0, 0, 0.42))
+		# a thin open ring: a faint track, a white arc filling with speed, pink near the top
 		var a0 := PI * 0.75
 		var sweep := PI * 1.5
 		var fill := clampf(kmh / TOP_KMH, 0.0, 1.0)
-		for k in SEGS:
-			var f0 := float(k) / SEGS
-			var on := f0 < fill
-			var col := Color(1, 1, 1, 0.95) if on else Color(1, 1, 1, 0.22)
-			if on and f0 > 0.82:
-				col = Hud.PINK
-			var s0 := a0 + sweep * f0
-			draw_arc(c, r - 5.0, s0, s0 + sweep / SEGS * 0.68, 4, col, 9.0, true)
+		var rr := r - 4.0
+		draw_arc(c + Vector2(0, 2), rr, a0, a0 + sweep, 64, Color(0, 0, 0, 0.3), 6.0, true)
+		draw_arc(c, rr, a0, a0 + sweep, 64, Color(1, 1, 1, 0.35), 3.0, true)
+		var hot := 0.82
+		if fill > 0.0:
+			draw_arc(c + Vector2(0, 2), rr, a0, a0 + sweep * fill, 64, Color(0, 0, 0, 0.3), 8.0, true)
+			draw_arc(c, rr, a0, a0 + sweep * minf(fill, hot), 64, Color.WHITE, 6.0, true)
+		if fill > hot:
+			draw_arc(c, rr, a0 + sweep * hot, a0 + sweep * fill, 16, Hud.PINK, 6.0, true)
 		if font == null:
 			return
 		var txt := "%d" % roundi(kmh)
