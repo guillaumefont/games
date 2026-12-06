@@ -270,22 +270,25 @@ func _layout() -> void:
 	coach_card.size = Vector2(cw, 0)
 	coach_card.position = Vector2((v.x - cw) / 2.0, 100.0 if portrait else 96.0)
 	if portrait:
-		# the big wheel's rim across the bottom; speed and map sit just above it, in the corners
-		var band := clampf(v.y * 0.13, 130.0, 190.0)
-		wheel.fit(v.x, band, v.y)
-		speed_card.position = Vector2(16, v.y - band - 112.0)
-		minimap.size = Vector2(150, 130)
-		minimap.position = Vector2(v.x - 166.0, v.y - band - 140.0)
-		draft_l.position = Vector2(v.x / 2.0 - 60.0, v.y - band - 40.0)
+		var d := clampf(v.x * 0.36, 200.0, 280.0)
+		wheel.size = Vector2(d, d)
+		wheel.position = Vector2((v.x - d) / 2.0, v.y - d - 18.0)
+		speed_card.position = Vector2(16, v.y - 126.0)
+		minimap.size = Vector2(170, 150)
+		minimap.position = Vector2(v.x - 186.0, v.y - 166.0)
+		if v.x < d + 2.0 * 200.0 + 40.0:  # too narrow for all three in a row: speed and map go up
+			speed_card.position.y = v.y - d - 150.0
+			minimap.position.y = v.y - d - 190.0
+		draft_l.position = Vector2(v.x / 2.0 - 60.0, v.y - d - 60.0)
 		time_card.position.y = 92.0 if v.x < 560.0 else 14.0  # under pos / lap on a narrow screen
 	else:
 		# the wheel in the bottom right corner, under the thumb, clear of the car; the map moves up
-		var band := 120.0
-		wheel.fit(v.x, band, v.y)
-		speed_card.position = Vector2(16, v.y - 126.0 - (band if touch_mode else 0.0))
+		wheel.size = Vector2(220, 220)
+		wheel.position = Vector2(v.x - 240.0, v.y - 236.0)
+		speed_card.position = Vector2(16, v.y - 126.0)
 		minimap.size = Vector2(180, 150)
 		minimap.position = Vector2(v.x - 196.0, v.y - 166.0)
-		draft_l.position = Vector2(v.x / 2.0 - 60.0, v.y - 150.0 - (band if touch_mode else 0.0))
+		draft_l.position = Vector2(v.x / 2.0 - 60.0, v.y - 150.0)
 	if touch_mode and not portrait:
 		minimap.position = Vector2(v.x - 196.0, 80.0)
 	wheel.queue_redraw()
@@ -520,68 +523,40 @@ class Minimap:
 
 class TouchWheel:
 	extends Control
-	## The steering wheel on touch: a big wheel whose hub is below the screen, so only the top
-	## of its rim shows, across the bottom (Guillaume, 2026-12-05). The thumb slides along the
-	## rim; the wheel turns to point where the thumb is round the hub (positional: the middle is
-	## always the same place, marked by the notch on top). The big radius means a long thumb
-	## travel for a small turn: fine control. Past the orange marks the car drifts.
-	const LOCK := deg_to_rad(90.0)  # the game's full lock (the steering maths use this)
-	var angle := 0.0  # in the game's units: -LOCK .. LOCK
+	## The steering wheel on touch: it points where the finger is round its centre (straight
+	## up = straight ahead); let go and it springs back. Past the orange marks the car drifts.
+	const LOCK := deg_to_rad(90.0)  # full lock: the finger level with the hub, left or right
+	var angle := 0.0
 	var active := false
-	var radius := 700.0
-	var lock_angle := deg_to_rad(23.0)  # the thumb's angle round the hub for full lock
-	const RIM := 56.0
-	const TOP := 22.0  # gap from the top of the band to the rim
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	func centre() -> Vector2:
-		return global_position + _c()
-
-	func _c() -> Vector2:
-		return Vector2(size.x / 2.0, TOP + radius)
-
-	## Fits the wheel to a band `h` tall across the bottom of a screen `w` wide.
-	func fit(w: float, h: float, screen_h: float) -> void:
-		size = Vector2(w, h)
-		position = Vector2(0, screen_h - h)
-		radius = clampf(w, 600.0, 820.0)
-		# full lock a bit before the rim leaves the screen, so it is always reachable
-		var edge := asin(clampf((w / 2.0 - 40.0) / (radius - RIM / 2.0), 0.1, 1.0))
-		lock_angle = minf(edge * 0.82, deg_to_rad(26.0))
-
-	## The steering angle (game units) for a finger at `pos` (screen).
-	func steer_at(pos: Vector2) -> float:
-		var d := pos - centre()
-		return clampf(Sim.wrap_angle(d.angle() + PI / 2.0) / lock_angle, -1.0, 1.0) * LOCK
+		return get_global_rect().get_center()
 
 	func _draw() -> void:
-		var c := _c()
-		var a := 1.0 if active else 0.8
-		var r := radius - RIM / 2.0  # the middle of the rim
-		var show := asin(clampf(size.x / 2.0 / r, 0.0, 1.0)) + 0.05
-		var turn := angle / LOCK * lock_angle  # how far the wheel itself has turned
-		# a soft shade under the rim, the rim, and grip notches turning with it
-		draw_arc(c, radius - RIM - 22.0, -PI / 2.0 - show, -PI / 2.0 + show, 64, Color(0.086, 0.094, 0.114, 0.25 * a), 44.0, true)
-		draw_arc(c, r, -PI / 2.0 - show, -PI / 2.0 + show, 96, Color(0.12, 0.13, 0.15, 0.88 * a), RIM, true)
-		var step := deg_to_rad(3.0)
-		var k := -int(show / step) - 2
-		while k * step < show + step * 2.0:
-			var ang := -PI / 2.0 + k * step + fmod(turn, step)
-			var u := Vector2(cos(ang), sin(ang))
-			draw_line(c + u * (radius - RIM + 10.0), c + u * (radius - 10.0), Color(1, 1, 1, 0.07 * a), 3.0, true)
-			k += 1
-		# drift zones on a fixed outer edge: where the top marker drifts the car
+		var c := size / 2.0
+		var r := size.x / 2.0 - 6.0
+		var a := 1.0 if active else 0.75
+		var rim := maxf(10.0, r * 0.16)
+		# drift zones on a fixed outer ring: where the top marker drifts the car
+		var ring := r + 3.0
 		for sgn: float in [-1.0, 1.0]:
-			var from := -PI / 2.0 + sgn * lock_angle * 0.6
-			var to := -PI / 2.0 + sgn * lock_angle
-			draw_arc(c, radius + 4.0, minf(from, to), maxf(from, to), 32, Color(1, 0.42, 0.21, 0.75 * a), 6.0, true)
-		# straight ahead: a fixed notch above the rim
-		var top := c + Vector2(0, -radius - 6.0)
-		draw_colored_polygon(PackedVector2Array([top + Vector2(-9, -12), top + Vector2(9, -12), top]), Color(1, 1, 1, 0.55 * a))
-		# the top marker, turning with the wheel
+			var from := -PI / 2.0 + sgn * LOCK * 0.6
+			var to := -PI / 2.0 + sgn * LOCK
+			draw_arc(c, ring, minf(from, to), maxf(from, to), 24, Color(1, 0.42, 0.21, 0.7 * a), 5.0, true)
+		draw_circle(c, r, Color(0.086, 0.094, 0.114, 0.35 * a))
+		draw_arc(c, r - rim / 2.0, 0, TAU, 64, Color(0.12, 0.13, 0.15, 0.9 * a), rim, true)
 		var hot := absf(angle) > LOCK * 0.6
 		var col := Color("#ff6b35") if hot else Color.WHITE
-		var m := Vector2(cos(-PI / 2.0 + turn), sin(-PI / 2.0 + turn))
-		draw_line(c + m * (radius - RIM + 4.0), c + m * (radius - 4.0), Color(col, a), 14.0, true)
+		# spokes and hub, turning with the wheel
+		var rot := Transform2D(angle, c)
+		for sa: float in [PI / 2.0, PI + 0.35, -0.35]:
+			var d := Vector2(cos(sa), sin(sa))
+			draw_line(rot * (d * r * 0.2), rot * (d * (r - rim)), Color(0.85, 0.87, 0.9, 0.8 * a), maxf(6.0, r * 0.09), true)
+		draw_circle(c, r * 0.22, Color(0.2, 0.21, 0.24, 0.95 * a))
+		draw_circle(c, r * 0.12, Color(col, 0.9 * a))
+		# the top marker
+		var m := Vector2(cos(-PI / 2.0 + angle), sin(-PI / 2.0 + angle))
+		draw_line(c + m * (r - rim), c + m * r, Color(col, a), maxf(8.0, r * 0.1), true)

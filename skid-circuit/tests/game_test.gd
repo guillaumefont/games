@@ -54,30 +54,27 @@ func _process(_d: float) -> bool:
 	g._on_action("menu", null)
 	check(Cups.open_tracks().size() == 3, "only the Club Cup tracks are open at first")
 
-	# the touch wheel (big, hub below the screen): the thumb along the rim to the lock angle on
-	# the right steers full right; back on top is straight; let go, it centres
+	# the touch wheel: a quarter turn of the finger round it steers 3/4 right; let go, it centres
 	g.autoplay = false
 	g._on_action("quick", "pines")
 	var c: Vector2 = g.hud.wheel.centre()
-	var rr: float = g.hud.wheel.radius - 28.0
-	var la: float = g.hud.wheel.lock_angle
 	var ev := InputEventScreenTouch.new()
 	ev.index = 0
 	ev.pressed = true
-	ev.position = c + Vector2(0, -rr)
+	ev.position = c + Vector2(0, -100)
 	g._input(ev)
 	for k in 10:
-		var a := -PI / 2.0 + (k + 1) * la / 10.0
+		var a := -PI / 2.0 + (k + 1) * (PI / 2.0) / 10.0
 		var dr := InputEventScreenDrag.new()
 		dr.index = 0
-		dr.position = c + Vector2(cos(a), sin(a)) * rr
+		dr.position = c + Vector2(cos(a), sin(a)) * 100.0
 		g._input(dr)
 	g.race.time = 0.5
 	g._process(1.0 / 30.0)
-	check(g.player.in_analog and absf(g.player.in_steer - 1.0) < 0.02, "touch wheel: thumb along the rim to the lock mark is full right (%.2f)" % g.player.in_steer)
+	check(g.player.in_analog and absf(g.player.in_steer - 1.0) < 0.02, "touch wheel: finger level with the hub on the right is full right (%.2f)" % g.player.in_steer)
 	var top := InputEventScreenDrag.new()
 	top.index = 0
-	top.position = c + Vector2(3, -rr)
+	top.position = c + Vector2(3, -100)
 	g._input(top)
 	g._process(1.0 / 30.0)
 	check(absf(g.player.in_steer) < 0.1, "positional: finger back on top is straight again (%.2f)" % g.player.in_steer)
