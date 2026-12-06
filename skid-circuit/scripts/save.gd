@@ -66,6 +66,21 @@ static func offer_trophy(cup_id: String, t: int) -> void:
 		set_v("cups", cup_id, t)
 
 
+## A cup finished on the podium at a level (Guillaume, 2026-12-06: a cup's level opens only once
+## the cup before it was completed at that same level). 0 none, else the podium trophy 1-3.
+## Cups finished before levels existed count as Easy, so earlier progress is kept.
+static func cup_trophy(cup_id: String, level: String) -> int:
+	var t: int = get_v("cup_levels", "%s/%s" % [cup_id, level], 0)
+	if level == "easy":
+		t = maxi(t, trophy(cup_id))
+	return t
+
+
+static func offer_cup_trophy(cup_id: String, level: String, t: int) -> void:
+	if t > cup_trophy(cup_id, level):
+		set_v("cup_levels", "%s/%s" % [cup_id, level], t)
+
+
 ## For tests: forget everything.
 static func reset() -> void:
 	_cfg = ConfigFile.new()
