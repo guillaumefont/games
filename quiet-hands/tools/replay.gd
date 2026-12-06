@@ -18,10 +18,13 @@ func _initialize() -> void:
 		check.step_from(rec)
 	print("tape: %d steps, %s in %.2f s" % [tape.size(), check.result, check.clock])
 	game = load("res://scenes/main.tscn").instantiate()
-	game.replay = tape
 	root.add_child(game)
+	await process_frame
 	game.play(mission)
+	if args.size() > 2:
+		game.zoom = float(args[2])
 	game.replay = tape
+	print("playing ", game.sim.mission.id)
 	var after := 0
 	while true:
 		await physics_frame

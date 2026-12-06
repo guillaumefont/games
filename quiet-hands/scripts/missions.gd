@@ -50,16 +50,16 @@ static func _all() -> Array:
 					"show": "stick", "done": "moved"},
 				{"text": "Sneak up BEHIND the guard in the grass. Stay out of his light cone.",
 					"show": "guard:T1", "done": "near:T1"},
-				{"text": "Hold KNIFE, slide toward him, let go: a takedown from behind.",
-					"show": "action", "done": "takedowns:1"},
-				{"text": "Hold the yellow button to pick up the body.",
-					"show": "use", "done": "carrying"},
-				{"text": "Carry him into a bush and hold the button again to hide him.",
-					"show": "bush", "done": "hidden"},
-				{"text": "A guard walks the cliff path. Wait in the tall grass until he walks away north, then go to the low wall and hold VAULT.",
-					"show": "guard:T2", "done": "vaulted"},
-				{"text": "Catch him from behind and use your KNIFE. (Tap WHISTLE to make a guard come and look.)",
-					"show": "action", "done": "takedowns:2"},
+				{"text": "Touch the guard: Wren sneaks up and strikes. Come from behind, or he shouts.",
+					"icon": "knife", "show": "action", "done": "takedowns:1"},
+				{"text": "Touch the body, or tap the yellow button, to pick it up.",
+					"icon": "pickup", "show": "use", "done": "carrying"},
+				{"text": "Touch a bush: he carries the body there and hides it.",
+					"icon": "hide", "show": "bush", "done": "hidden"},
+				{"text": "A guard walks the cliff path. Wait in the tall grass until he walks away north, then touch the low wall to vault it.",
+					"icon": "vault", "show": "guard:T2", "done": "vaulted"},
+				{"text": "Touch him when his back is turned. (The small button whistles: a guard comes to look.)",
+					"icon": "knife", "show": "action", "done": "takedowns:2"},
 				{"text": "Reach the flag.", "show": "flag", "done": "won"},
 			],
 		},
@@ -75,16 +75,16 @@ static func _all() -> Array:
 					"route": [[Vector2(36, 31), 3.0, S], [Vector2(46, 31), 3.0, S]]},
 			],
 			"coach": [
-				{"text": "Slide your LEFT thumb to walk to the lighthouse door.",
+				{"text": "Touch the lighthouse: Keeper walks to the door by himself. (Or slide your LEFT thumb to walk.)",
 					"show": "stair", "done": "ctx:climb"},
-				{"text": "Hold CLIMB UP. From the top you see over everything.",
-					"show": "use", "done": "perch"},
-				{"text": "Tap MARK: the guard you face is marked and you see where he will walk.",
-					"show": "second", "done": "marked"},
-				{"text": "Hold FIRE and slide toward a guard. Keep still until the ring closes, then let go.",
-					"show": "action", "done": "kills:1"},
+				{"text": "Tap the yellow button to climb. From the top you see over everything.",
+					"icon": "climb", "show": "use", "done": "perch"},
+				{"text": "Tap the eye: the guard you face is marked and you see where he will walk.",
+					"icon": "mark", "show": "second", "done": "marked"},
+				{"text": "Touch a guard: Keeper aims at him and shoots when steady. (The rifle button picks the guard he faces.)",
+					"icon": "fire", "show": "action", "done": "kills:1"},
 				{"text": "Shoot the other guard. A shot is heard 12 m around where it lands.",
-					"show": "action", "done": "won"},
+					"icon": "fire", "show": "action", "done": "won"},
 			],
 		},
 		{
@@ -97,14 +97,16 @@ static func _all() -> Array:
 					"beat": [[S, 1000.0]]},
 			],
 			"coach": [
-				{"text": "Tap LIE FLAT: lying down you can't be seen beyond 5 m. Tap again to get up.",
-					"show": "second", "done": "flat"},
-				{"text": "Walk to the fence and hold CUT FENCE.",
-					"show": "fence", "done": "cut"},
-				{"text": "Hold THROW, slide where you want it, let go: guards go to look at the bang, so throw it away from where you work.",
-					"show": "action", "done": "thrown"},
-				{"text": "Reach the radio mast and hold PLANT CHARGE.",
-					"show": "mast", "done": "planted"},
+				{"text": "Tap this button to lie down: you can't be seen beyond 5 m.",
+					"icon": "flat", "show": "prone", "done": "flat"},
+				{"text": "Lying down, slide your LEFT thumb to crawl: slow and silent. Tap the button again to get up.",
+					"icon": "flat", "show": "stick", "done": "crawled"},
+				{"text": "Touch the fence: she walks there and cuts it.",
+					"icon": "cut", "show": "fence", "done": "cut"},
+				{"text": "Tap the big button: a firecracker lands ahead and guards go to look at the bang. Slide from it to aim.",
+					"icon": "throw", "show": "action", "done": "thrown"},
+				{"text": "Touch the radio mast: she walks there and plants the charge. Don't move while she works.",
+					"icon": "plant", "show": "mast", "done": "planted"},
 				{"text": "Get more than 10 m from the mast before it blows. Running is loud: sneak while a guard is near.",
 					"show": "", "done": "won"},
 			],
@@ -151,6 +153,7 @@ static func done(cond: String, sim: Sim, seen: Dictionary) -> bool:
 		"perch": return seen.has("climb")
 		"marked": return seen.has("mark")
 		"flat": return seen.has("flat")
+		"crawled": return seen.has("crawled")
 		"cut": return seen.has("cut")
 		"thrown": return seen.has("bang")
 		"planted": return seen.has("plant")
@@ -165,6 +168,8 @@ static func note(sim: Sim, seen: Dictionary) -> void:
 	var a := sim.agents[sim.active]
 	if a.moving:
 		seen["moved"] = true
+		if a.flat:
+			seen["crawled"] = true
 	if a.carrying >= 0:
 		seen["carrying"] = true
 	var c := sim.context(a)

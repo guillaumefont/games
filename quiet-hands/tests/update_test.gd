@@ -93,7 +93,7 @@ func _initialize() -> void:
 	check(ProjectSettings.get_setting("application/run/main_scene") == "res://scenes/boot.tscn",
 		"the update check runs first (main scene)")
 	var src := FileAccess.get_file_as_string("res://scripts/boot.gd")
-	var game_classes := RegEx.create_from_string("\\b(Sim|Level|Game|Hud|Stage|Figure|Sfx|Missions)\\.")
+	var game_classes := RegEx.create_from_string("\\b(Sim|Level|Game|Hud|Stage|Figure|Sfx|Missions|Looks|Icons|Faces)\\.")
 	check(game_classes.search(src) == null, "boot.gd uses no game class (it would keep the bundled one)")
 	var presets := ConfigFile.new()
 	presets.load("res://export_presets.cfg")
