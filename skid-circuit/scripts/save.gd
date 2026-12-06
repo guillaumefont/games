@@ -70,3 +70,17 @@ static func offer_trophy(cup_id: String, t: int) -> void:
 static func reset() -> void:
 	_cfg = ConfigFile.new()
 	flush()
+
+
+## Medals per circuit, one per level (Guillaume, 2026-12-06: "make the easy/medium/hard a medal
+## of each circuit"): win a race on Easy for bronze, Medium for silver, Hard for gold.
+static func medal(track_id: String, level: String) -> bool:
+	return get_v("medals", "%s/%s" % [track_id, level], false)
+
+
+## Gives the medal; returns true if it is new.
+static func award_medal(track_id: String, level: String) -> bool:
+	if medal(track_id, level):
+		return false
+	set_v("medals", "%s/%s" % [track_id, level], true)
+	return true

@@ -22,6 +22,9 @@ var _final_lap_said := false
 
 # the championship in progress: {cup, round, points: {name: pts}}
 var cup_run := {}
+## The level of the race being driven: "easy", "normal" (Medium) or "pro" (Hard). Picked for each
+## race; winning on it earns that circuit's medal.
+var race_level := "easy"
 
 # the tutorial in progress, or null
 var tut: Tutorial = null
@@ -62,6 +65,7 @@ func _ready() -> void:
 	touch_seen = args.has("touch")
 	_shot = args.get("shot", "")
 	_shot_at = float(args.get("shot-at", "6"))
+	race_level = args.get("level", Save.setting("level", Save.setting("handling", "easy")))
 	check_update()
 	if args.has("tutorial"):
 		start_tutorial()
@@ -93,7 +97,7 @@ func start_race(def: Dictionary, opts := {}) -> void:
 		"laps": opts.get("laps", 99 if mode == "trial" else def.get("laps", 3))}
 	if mode == "trial":
 		ro.player_slot = 0
-	ro.tuning = Sim.HANDLING.get(Save.setting("handling", "easy"), {})
+	ro.tuning = Sim.HANDLING.get("easy" if tut else race_level, {})
 	race = Sim.make_race(t, ro)
 	for c in race.cars:
 		if c.is_player:
@@ -211,7 +215,10 @@ func _on_event(e: Dictionary) -> void:
 		_rec = PackedVector3Array()
 		_rec_t = 0.0
 	elif e.type == "finish":
-		hud.flash(Hud.ordinal(e.place), "Finished!" if e.place > 1 else "You win!", 2.5)
+		var sub := "Finished!" if e.place > 1 else "You win!"
+		if e.place == 1 and race.mode == "race" and not tut and Save.award_medal(track_def.id, race_level):
+			sub = "%s medal: %s won on %s!" % [Medals.METAL[race_level].capitalize(), track_def.name, Medals.NAMES[race_level]]
+		hud.flash(Hud.ordinal(e.place), sub, 2.5)
 		sfx.shot("win" if e.place <= 3 else "whoosh", 1.0)
 		player.ai = Sim.make_ai(0.85)  # cruise round while the others finish
 		_after_finish = 0.0
@@ -364,6 +371,12 @@ func _on_action(act: String, arg: Variant) -> void:
 			_cup_race()
 		"pick":
 			show_tracks(arg)
+		"choose":
+			show_levels(arg[0], arg[1])
+		"level":
+			race_level = arg[2]
+			Save.set_setting("level", race_level)
+			_on_action(arg[0], arg[1])
 		"quick":
 			tut = null
 			cup_run = {}
@@ -373,11 +386,6 @@ func _on_action(act: String, arg: Variant) -> void:
 			cup_run = {}
 			start_race(Tracks.by_id(arg), {"mode": "trial", "rivals": 0})
 		"settings":
-			show_settings()
-		"handling":
-			var names: Array = Sim.HANDLING_NAMES
-			var cur: String = Save.setting("handling", "easy")
-			Save.set_setting("handling", names[(names.find(cur) + 1) % names.size()])
 			show_settings()
 		"invert":
 			invert = not invert
@@ -488,7 +496,7 @@ func show_cups() -> void:
 		var open := Cups.unlocked(i)
 		var tr := Save.trophy(cup.id)
 		var medal: String = ["", "  · bronze", "  · silver", "  · gold"][tr]
-		var b := hud.button(v, "%s%s" % [cup.name, medal] if open else "%s  (locked)" % cup.name, "cup", i, i == 0, open)
+		var b := hud.button(v, "%s%s" % [cup.name, medal] if open else "%s  (locked)" % cup.name, "choose", ["cup", i], i == 0, open)
 		b.tooltip_text = cup.blurb
 		var names := ", ".join(cup.tracks.map(func(id): return Tracks.by_id(id).name))
 		v.add_child(hud.label(("%s · %s" % [cup.blurb, names]) if open else "Finish %s in the top 3" % Cups.ALL[i - 1].name, 14, false, Color(1, 1, 1, 0.6)))
@@ -498,7 +506,7 @@ func show_cups() -> void:
 
 func show_tracks(kind: String) -> void:
 	var v := hud.open_screen("Quick race" if kind == "quick" else "Time trial",
-		"Five rivals, three laps." if kind == "quick" else "Just you and your ghost. Your best lap is saved.", 620)
+		"Five rivals, three laps. Win on Easy, Medium and Hard for each circuit's bronze, silver and gold." if kind == "quick" else "Just you and your ghost. Your best lap is saved.", 620)
 	hud.screen.set_meta("sub", true)
 	var grid := GridContainer.new()
 	grid.columns = 2
@@ -508,11 +516,40 @@ func show_tracks(kind: String) -> void:
 	for id in Cups.open_tracks():
 		var d := Tracks.by_id(id)
 		var best := Save.best_lap(id)
-		var b := hud.button(grid, "%s\n%s" % [d.name, ("best " + Hud.fmt(best)) if best > 0.0 else d.blurb], kind, id)
+		var b := hud.button(grid, "%s\n%s" % [d.name, ("best " + Hud.fmt(best)) if best > 0.0 else d.blurb], "choose", [kind, id])
 		b.custom_minimum_size = Vector2(290, 0)
 		b.add_theme_font_size_override("font_size", 18)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var m := Medals.make(id, "", 18.0)
+		b.add_child(m)
+		b.resized.connect(func(): m.position = Vector2(b.size.x - m.custom_minimum_size.x - 12, 9))  # beside the name, above the blurb
 	if Cups.open_tracks().size() < 13:
 		v.add_child(hud.label("More tracks open as you win cups.", 14, false, Color(1, 1, 1, 0.6)))
+	hud.button(v, "Back", "menu")
+	hud.focus_first()
+
+
+## Pick the level of a race: Easy, Medium or Hard, each with its medal for the circuit.
+## kind: "quick", "trial" or "cup" (arg: track id, or cup index).
+func show_levels(kind: String, arg: Variant) -> void:
+	var title: String = Cups.ALL[arg].name if kind == "cup" else Tracks.by_id(arg).name
+	var sub: String = {"quick": "Win the race to take this circuit's medal.",
+		"cup": "Win a race of the cup to take that circuit's medal.",
+		"trial": "Just you and your ghost: no medal here."}[kind]
+	var v := hud.open_screen(title, sub, 520)
+	hud.screen.set_meta("sub", true)
+	var blurb := {"easy": "Slower, a little more grip.", "normal": "Faster, less grip.", "pro": "Full speed, real grip limits."}
+	var last: String = Save.setting("level", "easy")
+	for l: String in Medals.LEVELS:
+		var won: bool = kind == "quick" and Save.medal(arg, l)
+		var tag := "" if kind == "trial" else ("  · %s %s" % [Medals.METAL[l], "won" if won else "medal"])
+		var b := hud.button(v, Medals.NAMES[l] + tag, "level", [kind, arg, l], l == last)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		if kind == "quick":
+			var m := Medals.make(arg, l, 26.0)
+			b.add_child(m)
+			b.resized.connect(func(): m.position = Vector2(b.size.x - 26.0 - 14.0, (b.size.y - 26.0) / 2.0))
+		v.add_child(hud.label(blurb[l], 14, false, Color(1, 1, 1, 0.6)))
 	hud.button(v, "Back", "menu")
 	hud.focus_first()
 
@@ -520,9 +557,6 @@ func show_tracks(kind: String) -> void:
 func show_settings() -> void:
 	var v := hud.open_screen("Settings", "", 520)
 	hud.screen.set_meta("sub", true)
-	var hd: String = Save.setting("handling", "easy")
-	hud.button(v, "Handling: %s" % hd, "handling")
-	v.add_child(hud.label({"easy": "Slower, lots of grip, the car helps keep you on the road.", "normal": "Faster, less grip.", "pro": "Full speed, real grip limits, dusty edges bite."}.get(hd, ""), 14, false, Color(1, 1, 1, 0.6)))
 	hud.button(v, "Touch wheel: %s" % ("inverted" if invert else "normal"), "invert")
 	v.add_child(hud.label("Turn the wheel at the bottom: put a finger on it (or anywhere) and turn it round.", 14, false, Color(1, 1, 1, 0.6)))
 	hud.button(v, "Camera: %s" % ("turns with the car" if world.cam_mode == "chase" else "north up"), "camera")
