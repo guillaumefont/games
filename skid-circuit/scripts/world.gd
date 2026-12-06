@@ -338,7 +338,7 @@ func update_camera(dt: float, view: Vector2) -> void:
 	# the faster you go the more road you see: the view widens with speed, so a sharp bend after
 	# a straight shows up in time. The camera follows only the car (Guillaume, 2026-12-05: a lean
 	# toward the road ahead felt weird)
-	var span: float = (35.0 + spd * 1.5 + kick * 12.0) * (1.0 if chase else 1.25) * zoom_mul
+	var span: float = (21.0 + spd * 0.9 + kick * 9.0) * (1.0 if chase else 1.25) * zoom_mul
 	span *= 0.8 + 0.2 / maxf(0.5, minf(view.x, view.y) / maxf(view.x, view.y))
 	var cur_span: float = minf(view.x, view.y) / cam.zoom.x
 	var new_span := cur_span + (span - cur_span) * (1.0 - exp(-dt * 2.0))
