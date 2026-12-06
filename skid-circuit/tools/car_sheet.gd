@@ -10,7 +10,7 @@ class Sheet:
 		for i in n:
 			var col: Color = Garage.PAINTS[i % Garage.PAINTS.size()].color
 			var at := Vector2((i % 4 + 0.5) * size.x / 4.0, (i / 4 + 0.5) * size.y / 2.0)
-			Garage.draw_preview(self, at, 34.0, i, col, 0.3)
+			Garage.draw_preview(self, at, 44.0, i, col, 0.3)
 			draw_string(ThemeDB.fallback_font, at + Vector2(-40, 105), Garage.MODELS[i].name, HORIZONTAL_ALIGNMENT_CENTER, 80, 20)
 
 var _f := 0
