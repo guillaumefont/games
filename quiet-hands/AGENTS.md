@@ -12,7 +12,10 @@ inspired by the references in the brief (Commandos, Defilade, Hitman, Trackmania
 
 - **Pure real time.** No pause, no slow motion, no plan-then-execute. Don't add any.
 - **Controls are the main thing.** One character driven at a time, very fast switching, directions
-  by sliding thumbs, never by tapping a spot on the map.
+  by sliding thumbs. Nothing to hold (Guillaume, 2026-12-06): every button acts on one tap.
+  Touch the world to act on a thing (Guillaume, 2026-12-06: "touch the tower to climb, touch the
+  target to stab"): the character walks there quietly and does it; the stick cancels. Tapping
+  bare ground does nothing (no tap-to-walk). Anyone can lie down and crawl.
 - **Deterministic runs.** No randomness and no wall clock in the rules; patrols run on a clock that
   starts at the first input. The same inputs give the same run (`Sim.tape`, `step_from`), so times
   compare fairly and ghosts or replays stay possible. Tested.
@@ -46,10 +49,12 @@ fixed top-down camera, the names Wren, Keeper, Fuse.
   character: Training 1 Wren alone, 2 Keeper alone, 3 Fuse alone, then the raid with all three.
   Each mission has its squad, starts, guards, goal and coach steps (one instruction at a time,
   each waiting for its condition, pointing at a control or a place). Same headland map.
-- `hud.gd`: touch controls, all drawn and labelled on screen: the MOVE stick at rest, the action
-  button (KNIFE / FIRE / THROW: hold, slide, let go; tap = straight ahead), the second button
-  (WHISTLE / MARK / LIE FLAT), the yellow USE button (hold; names what is in reach), portraits
-  with name and role. World tags (what USE does here, which guard the knife can take), the
+- `hud.gd`: touch controls, drawn with pictures (`icons.gd`), no words on buttons: the MOVE
+  stick, the action button (knife / rifle / firecracker: one tap; slide from it to aim by hand),
+  the second button (whistle / mark), the lie-down button (everyone), the yellow USE button
+  (one tap; its picture shows what is in reach), portraits with the character's face
+  (`faces.gd` renders the 3D heads). Touchable things (`Sim.touch_targets`) get a small picture
+  in the world; a short tap on one sends the character (`act("touch", kind, id)`). World tags (what USE does here, which guard the knife can take), the
   coach panel and its pointers, the mission list, the end screen with Retry / Next / Missions.
   Keyboard and mouse for computers.
 - `game.gd`: the scene: Sim + Stage + Camera3D (56 degrees down, 18 m back, glides 0.25 s on a

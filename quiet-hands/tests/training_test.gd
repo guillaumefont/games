@@ -196,27 +196,39 @@ func fuse() -> void:
 	start("fuse")
 	var f := s.agents[Sim.FUSE]
 	coach_at(0, "lie flat")
-	s.act("tap")
+	s.act("prone")
 	tick()
 	check(f.flat, "lies flat")
-	s.act("tap")
+	coach_at(1, "crawl")
+	var p0 := f.pos
+	s.move = Vector2(1, 0)
+	for k in 30:
+		tick()
+	s.move = Vector2.ZERO
+	check(f.flat and f.pos.x > p0.x + 0.3, "crawls while lying down")
+	s.act("prone")
 	tick()
-	coach_at(1, "cut the fence")
-	check(walk(Sim.FUSE, [Vector2(14, 5.6), Vector2(20, 6.8), Vector2(21.5, 7.2)]), "walks to the fence")
-	check(hold(Sim.FUSE, "cut"), "cuts it")
-	coach_at(2, "throw")
+	coach_at(2, "cut the fence")
+	s.act("touch", "cut", 15)   # a touch on the fence panel at (22, 7.25)
+	wait_until(func(): return s.fences[15][2], 20.0)
+	check(s.fences[15][2], "touches the fence: she walks there and cuts it")
+	coach_at(3, "throw")
 	s.agents[Sim.FUSE].facing = Vector2(-1, 0.3).normalized()
 	aim_release(Vector2(-1, 0.3), 0.55)   # what a tap on THROW does: ahead of her
 	for k in 40:
 		tick()
 	check(seen.has("bang"), "throws a firecracker")
-	coach_at(3, "plant")
-	check(walk(Sim.FUSE, [Vector2(23.2, 7.0), Vector2(29.3, 6.2)]), "goes to the mast")
-	check(hold(Sim.FUSE, "plant") and s.charge_planted, "plants the charge")
-	coach_at(4, "get clear")
+	coach_at(4, "plant")
+	s.act("touch", "plant", 0)
+	wait_until(func(): return s.charge_planted or s.result != "", 20.0)
+	check(s.charge_planted, "touches the mast: she walks there and plants the charge")
+	coach_at(5, "get clear")
 	check(walk(Sim.FUSE, [Vector2(23.2, 7.0), Vector2(21.5, 7.4)]) and walk(Sim.FUSE, [Vector2(20, 6.6), Vector2(14, 5.6)], true), "sneaks out and runs clear")
 	wait_until(func(): return s.result != "", 40.0)
 	check(s.result == "won", "TRAINING 3 DONE in %.1f s" % s.clock)
+	var tf := FileAccess.open("user://fuse_tape.bin", FileAccess.WRITE)
+	tf.store_var(s.tape)
+	tf.close()
 
 
 func _initialize() -> void:

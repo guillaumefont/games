@@ -113,9 +113,9 @@ func tap() -> void:
 
 
 ## A one-tap action: knife, fire, use.
-func act(kind: String) -> void:
+func act(kind: String, a: Variant = null, b: Variant = null) -> void:
 	if sim.result == "":
-		sim.act(kind)
+		sim.act(kind, a, b)
 
 
 ## The last aim goes with the release, so a quick flick between two ticks still acts.

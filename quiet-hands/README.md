@@ -14,11 +14,12 @@ You start with three short trainings, one per character and alone (Wren, then Ke
 then the raid with all three. A coach line at the top says what to do next, one step at a time,
 and points at the button or the place.
 
-Controls, all on screen and labelled for the character you drive: MOVE (left thumb, inner ring
-sneaks, outer ring runs), the big action button (KNIFE / FIRE / THROW: hold, slide toward the
-target, let go), the small button (WHISTLE / MARK / LIE FLAT), the yellow USE button that names
-what is in reach (Vault, Hide body, Climb up, Cut fence, Plant charge...), and portraits with name
-and role to switch at once. Nothing is done by tapping the map.
+Controls, all on screen as pictures: MOVE (left thumb, inner ring sneaks, outer ring runs; lying
+down it crawls), the big action button (knife / rifle / firecracker, one tap), the small button
+(whistle / mark), the lie-down button, the yellow USE button showing what is in reach, and
+portraits with each character's face to switch at once. Touch a thing in the world to act on it:
+a guard to stab or shoot, a body, a bush to hide it, a low wall, the lighthouse, the fence, the
+mast. The character walks there quietly and does it; the stick takes over at once.
 
 Guards see with cones and hear with circles. A startled guard freezes for 1.5 s before he shouts:
 silence him inside that window, usually with another character, and nobody hears.

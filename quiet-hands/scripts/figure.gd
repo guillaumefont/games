@@ -396,6 +396,26 @@ func lie(dead: bool, delta := 1.0) -> void:
 	if dead and p >= 1.0:
 		_lower(arm_l).rotation = Vector3(0.4, 0, 0)
 		_lower(leg_r).rotation = Vector3(-0.5, 0, 0)
+	# crawling: elbows and knees in turn, hips rolling, head up looking ahead
+	var moved := Vector2(position.x - _last.x, position.z - _last.z).length()
+	_last = position
+	if dead or delta <= 0.0:
+		return
+	_speed = lerpf(_speed, moved / maxf(delta, 0.001), 0.3)
+	var stride := clampf(_speed / 0.8, 0.0, 1.0) * e
+	phase += moved * 7.0
+	var sw := sin(phase) * stride
+	hips.rotation.z = sw * 0.12
+	hips.rotation.y = sw * 0.08
+	head.rotation = Vector3(-0.6 * e, sw * 0.1, 0)
+	arm_l.rotation.z = 2.6 * e + 0.45 * sw
+	arm_r.rotation.z = -2.6 * e + 0.45 * sw
+	_lower(arm_l).rotation = Vector3(0, 0, -0.9 * maxf(0.0, -sw))
+	_lower(arm_r).rotation = Vector3(0, 0, 0.9 * maxf(0.0, sw))
+	leg_l.rotation = Vector3(0, 0, 0.12 * e + 0.5 * maxf(0.0, sw))
+	leg_r.rotation = Vector3(0, 0, -0.12 * e - 0.5 * maxf(0.0, -sw))
+	_lower(leg_l).rotation = Vector3(-1.1 * maxf(0.0, sw), 0, 0)
+	_lower(leg_r).rotation = Vector3(-1.1 * maxf(0.0, -sw), 0, 0)
 
 
 ## Over someone's shoulder.

@@ -33,6 +33,8 @@ const TAP_TIME := 0.28
 const PORTRAIT_R := 40.0
 const ACTION_R := 78.0
 const SECOND_R := 50.0
+const PRONE_R := 42.0
+const TOUCH_R := 58.0          # how near a finger must land to a thing in the world
 const USE_R := 58.0
 
 const USE_COLOR := Color(1.0, 0.82, 0.3)
@@ -104,6 +106,12 @@ func action_pos() -> Vector2:
 func second_pos() -> Vector2:
 	var s := sz()
 	return Vector2(s.x - 300, s.y - 78)
+
+
+## Lie down / get up, the same place for everyone.
+func prone_pos() -> Vector2:
+	var s := sz()
+	return Vector2(s.x - 440, s.y - 66)
 
 
 func use_pos() -> Vector2:
@@ -197,10 +205,13 @@ func _touch(i: int, p: Vector2, pressed: bool) -> void:
 		if p.x < sz().x * 0.5:
 			touches[i] = {"kind": "stick", "start": p, "pos": p, "t0": t}
 			return
+		if p.distance_to(prone_pos()) < PRONE_R + 10:
+			game.act("prone")
+			return
 		if p.distance_to(use_pos()) < USE_R + 12:
 			game.act("use")
 			return
-		if p.distance_to(second_pos()) < SECOND_R + 12:
+		if p.distance_to(second_pos()) < SECOND_R + 12 and sim.agents[sim.active].idx != Sim.FUSE:
 			game.tap()
 			return
 		if p.distance_to(action_pos()) < ACTION_R + 14:
@@ -216,6 +227,8 @@ func _touch(i: int, p: Vector2, pressed: bool) -> void:
 	match tc.kind:
 		"stick":
 			stick = Vector2.ZERO
+			if t - tc.t0 < 0.35 and tc.pos.distance_to(tc.start) < 16:
+				touch_world(tc.start)
 		"aim":
 			if tc.moved and not tc.cancel:
 				game.release_aim(aim_input())
@@ -223,7 +236,37 @@ func _touch(i: int, p: Vector2, pressed: bool) -> void:
 				game.cancel_aim()
 			elif tc.button:
 				_quick_action()
+			else:
+				touch_world(tc.start)
 			aiming = false
+
+
+## The touchable thing nearest a finger at `p` (screen), or {}. Everything the character can be
+## sent to: a guard to stab or shoot, a body, a bush, a wall, the lighthouse, the fence, the mast.
+func thing_at(p: Vector2) -> Dictionary:
+	var a := sim.agents[sim.active]
+	var best := {}
+	var bd := 1e9
+	for th in sim.touch_targets(a):
+		var sp = game.screen_pos(th.pos, th.h)
+		if sp == null:
+			continue
+		var r := TOUCH_R * (1.8 if th.kind in ["climb", "plant"] else 1.0)
+		var d: float = p.distance_to(sp) / r
+		if d < 1.0 and d < bd:
+			bd = d
+			best = th
+	return best
+
+
+## A short tap in the world: send the character to the thing under the finger.
+func touch_world(p: Vector2) -> void:
+	var th := thing_at(p)
+	if th.is_empty():
+		return
+	if th.kind == "fire" and sim.agents[sim.active].ammo <= 0:
+		return
+	game.act("touch", th.kind, th.id)
 
 
 ## A tap on the action button: KNIFE goes for the guard in reach, FIRE locks on and fires once
@@ -299,6 +342,9 @@ func _key(e: InputEventKey) -> void:
 		KEY_E:
 			if e.pressed:
 				game.act("use")
+		KEY_C:
+			if e.pressed:
+				game.act("prone")
 		KEY_F:
 			if e.pressed:
 				_quick_action()
@@ -345,6 +391,7 @@ func _draw() -> void:
 		return
 	var s := sz()
 	_draw_world_tags()
+	_draw_touchables()
 	_draw_markers()
 	_draw_offscreen()
 	# timer and objective
@@ -511,17 +558,25 @@ func _draw_buttons() -> void:
 	if a.idx == Sim.KEEPER and a.auto_target >= 0:
 		var k := clampf(a.aim_settle / Sim.AIM_SETTLE, 0.0, 1.0)
 		draw_arc(p, ACTION_R - 4, -PI / 2, -PI / 2 + TAU * k, 48, Color.WHITE, 6.0)
+	# lie down / get up
+	var pp := prone_pos()
+	draw_circle(pp, PRONE_R, Color(0.06, 0.07, 0.1, 0.8 if not a.flat else 0.95))
+	draw_arc(pp, PRONE_R, 0, TAU, 40, Color(col, 0.8) if not a.flat else Color.WHITE, 3.0)
+	Icons.draw(self, "stand" if a.flat else "flat", pp, PRONE_R * 0.55, Color(1, 1, 1, 0.92))
+	if a.idx == Sim.FUSE:
+		_draw_use(a)
+		return
 	# second
 	var q := second_pos()
 	draw_circle(q, SECOND_R, Color(0.06, 0.07, 0.1, 0.8))
 	draw_arc(q, SECOND_R, 0, TAU, 40, Color(col, 0.8), 3.0)
-	var second := "whistle"
-	if a.idx == Sim.KEEPER:
-		second = "mark"
-	elif a.idx == Sim.FUSE:
-		second = "stand" if a.flat else "flat"
-	Icons.draw(self, second, q, SECOND_R * 0.55, Color(1, 1, 1, 0.92))
-	# use (context): the picture of what's in reach
+	Icons.draw(self, "mark" if a.idx == Sim.KEEPER else "whistle", q, SECOND_R * 0.55, Color(1, 1, 1, 0.92))
+	_draw_use(a)
+
+
+## The yellow button: the picture of what's in reach.
+func _draw_use(a: Sim.Agent) -> void:
+	var p := action_pos()
 	var u := use_pos()
 	var c := sim.context(a)
 	if c.is_empty():
@@ -675,6 +730,7 @@ func _point_at(what: String) -> void:
 		"action": _pulse(action_pos(), ACTION_R)
 		"second": _pulse(second_pos(), SECOND_R)
 		"use": _pulse(use_pos(), USE_R, USE_COLOR)
+		"prone": _pulse(prone_pos(), PRONE_R)
 		"portraits":
 			for i in squad():
 				if i != sim.active:
@@ -780,6 +836,88 @@ func _draw_offscreen() -> void:
 
 ## Over each guard: his meter ("?" filling), "!" with the draining shout window, and what he's
 ## up to (running for the siren, going for the charge, repairing). The charge's countdown.
+## Every thing the character can be sent to gets a small picture on it: touch it to go and do it.
+## Far or many things (fence panels, walls) only show near the character.
+func _draw_touchables() -> void:
+	var a := sim.agents[sim.active]
+	if not a.in_play() or aiming:
+		return
+	var near_cut := []
+	for th in sim.touch_targets(a):
+		var d: float = a.pos.distance_to(th.pos)
+		match th.kind:
+			"knife":
+				if d > 12.0:
+					continue
+			"cut":
+				near_cut.append([d, th])
+				continue
+			"vault", "lift", "pickup":
+				if d > 10.0:
+					continue
+			"hide":
+				if d > 16.0:
+					continue
+		_touchable(th, a)
+	near_cut.sort_custom(func(x, y): return x[0] < y[0])
+	for k in mini(2, near_cut.size()):
+		if near_cut[k][0] < 9.0:
+			_touchable(near_cut[k][1], a)
+	# characters on their way: a line to what they're going to do
+	for b in sim.agents:
+		if b.in_play() and b.go_kind != "":
+			var f = game.screen_pos(b.pos, 0.2)
+			var gp = game.screen_pos(_go_pos(b), 0.2)
+			if f != null and gp != null:
+				var col: Color = Stage.SQUAD_COLORS[b.idx]
+				var n := int(f.distance_to(gp) / 14.0)
+				for k in n:
+					if k % 2 == 0:
+						draw_line(f.lerp(gp, float(k) / n), f.lerp(gp, float(k + 1) / n), Color(col, 0.8), 3.0)
+				draw_circle(gp, 7, col)
+
+
+func _go_pos(b: Sim.Agent) -> Vector2:
+	match b.go_kind:
+		"knife", "pickup":
+			return sim.guards[int(b.go_target)].pos
+		"hide":
+			return b.go_target
+		"vault":
+			return Sim._clamp_rect(b.pos, Level.OBSTACLES[int(b.go_target)][1])
+		"cut":
+			return sim.fences[int(b.go_target)][1]
+		"climb":
+			return Level.LIGHTHOUSE_STAIR
+		"plant":
+			return Level.MAST
+		"cables":
+			return Level.GENERATOR_SPOT
+		"lift":
+			return sim.mines[int(b.go_target)][0] if int(b.go_target) < sim.mines.size() else b.pos
+	return b.pos
+
+
+func _touchable(th: Dictionary, a: Sim.Agent) -> void:
+	var sp = game.screen_pos(th.pos, th.h + 1.0)
+	if sp == null:
+		return
+	var kind: String = th.kind
+	var col: Color = Stage.SQUAD_COLORS[a.idx] if kind in ["knife", "fire"] else USE_COLOR
+	var r := 19.0
+	var going: bool = a.go_kind == kind and a.go_target == th.id
+	if kind == "fire" and a.auto_target == int(th.id):
+		going = true
+	var p: Vector2 = sp + Vector2(0, -6.0 + 3.0 * sin(t * 4.0 + float(th.pos.x)))
+	draw_circle(p, r + 3, Color(0, 0, 0, 0.55))
+	draw_circle(p, r, Color(col, 0.95 if going else 0.75))
+	if going:
+		draw_arc(p, r + 6 + 3 * sin(t * 8.0), 0, TAU, 32, Color.WHITE, 2.5)
+	if kind == "knife" and sim.lunge_target(a, (sim.guards[int(th.id)].pos - a.pos).normalized())[1] == "fumble" and a.pos.distance_to(th.pos) < 4.0:
+		draw_arc(p, r + 2, 0, TAU, 32, Color(1, 0.4, 0.3), 3.0)
+	Icons.draw(self, "climb" if kind == "climb" else ("stand" if kind == "down" else kind), p, r * 0.62, Color(0.06, 0.06, 0.08))
+
+
 func _draw_markers() -> void:
 	for g in sim.guards:
 		if g.state == Sim.DEAD:

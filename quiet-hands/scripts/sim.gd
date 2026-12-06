@@ -37,6 +37,8 @@ const THROW_FLIGHT := 0.5
 const BANG_HEARD := 10.0
 const FIRECRACKERS := 3
 const FLAT_HIDDEN := 5.0
+const CRAWL := 0.9              # m/s lying flat: silent, unseen beyond FLAT_HIDDEN
+const GO_REPATH := 0.5
 const MINE_TRIGGER := 0.7
 const MINE_BLAST := 2.2
 
@@ -85,7 +87,7 @@ class Agent:
 	var aboard := false
 	var running := false
 	var moving := false
-	var flat := false             # Fuse lying down
+	var flat := false             # lying down (anyone): crawls, unseen beyond FLAT_HIDDEN
 	var perch := false            # Keeper on the lighthouse
 	var carrying := -1            # Wren: guard index of the body
 	var carrying_mine := false    # Fuse
@@ -109,6 +111,13 @@ class Agent:
 	var benched := false          # not in this mission's squad
 	var use_on := false           # a tap on USE: the action runs until done (moving cancels)
 	var auto_target := -1         # Keeper: the guard a tap on FIRE locked on; fires when steady
+	# a thing touched on screen: walk there by himself and do it (moving the stick cancels)
+	var go_kind := ""
+	var go_target: Variant = null
+	var go_to := Vector2.ZERO
+	var go_path := PackedVector2Array()
+	var go_repath := 0.0
+	var go_stuck := 0.0
 
 	func wounded() -> bool:
 		return hp == 1
@@ -290,6 +299,7 @@ func _apply(q: Array) -> void:
 			a.auto_target = -1
 		"knife":
 			_first_input()
+			_go_stop(a)
 			_knife(a)
 		"fire":
 			_first_input()
@@ -305,6 +315,12 @@ func _apply(q: Array) -> void:
 		"tap":
 			_first_input()
 			_tap(a)
+		"prone":
+			_first_input()
+			_prone(a)
+		"touch":
+			_first_input()
+			_touch(a, str(q[1]), q[2])
 
 
 func _first_input() -> void:
@@ -325,9 +341,9 @@ func _switch(i: int) -> void:
 		old.ow_dir = old.aim_dir
 	old.aiming = false
 	old.auto_target = -1
-	old.use_on = false
-	old.hold_kind = ""
-	old.hold_t = 0.0
+	if not old.use_on:
+		old.hold_kind = ""
+		old.hold_t = 0.0
 	old.running = false
 	old.moving = false
 	active = i
@@ -402,7 +418,17 @@ func _agent_step(a: Agent) -> void:
 	a.moving = false
 	a.running = false
 	var stick := move if is_active else Vector2.ZERO
-	if stick.length() > 0.15 and not a.flat and not a.perch:
+	if stick.length() > 0.15:
+		_go_stop(a)
+	elif a.go_kind != "":
+		_go_step(a)
+	if stick.length() > 0.15 and a.flat and not a.perch:
+		# crawling: slow and silent
+		a.facing = stick.normalized()
+		var before := a.pos
+		_slide(a, a.facing * CRAWL * DT)
+		a.moving = a.pos.distance_to(before) > 0.0005
+	elif stick.length() > 0.15 and not a.perch:
 		if a.idx == KEEPER:
 			a.overwatch = false
 		var dir := stick.normalized()
@@ -441,15 +467,17 @@ func _agent_step(a: Agent) -> void:
 				a.auto_target = -1
 				_fire(a, g.idx, g.pos)
 	# context: held (keyboard, tapes) or started by a tap; moving cancels a tapped one
-	if a.moving:
+	if a.moving and a.go_kind == "":
 		a.use_on = false
-	var ctx := context(a) if is_active and (holding or a.use_on) else {}
+	var ctx := context(a) if (is_active and holding) or a.use_on else {}
 	if ctx.is_empty():
 		a.use_on = false
 		a.hold_kind = ""
 		a.hold_t = 0.0
 	else:
 		if a.hold_kind != ctx.kind:
+			if a.flat:
+				_stand(a)
 			a.hold_kind = ctx.kind
 			a.hold_t = 0.0
 			a.hold_need = ctx.need
@@ -579,7 +607,9 @@ func _aim(a: Agent, dir: Vector2, length: float) -> void:
 		a.aiming = true
 		a.facing = dir
 	elif a.idx == FUSE:
-		if a.ammo <= 0 or a.flat:
+		if a.flat and a.ammo > 0:
+			_stand(a)
+		if a.ammo <= 0:
 			if not a.aiming:
 				wrong_actions += 1
 			a.aiming = false
@@ -642,6 +672,8 @@ func _release(a: Agent) -> void:
 func _knife(a: Agent) -> void:
 	if a.idx != WREN:
 		return
+	if a.flat:
+		_stand(a)
 	var best := -1
 	var score := 1e9
 	for g in guards:
@@ -699,11 +731,237 @@ func _fire_tap(a: Agent) -> void:
 			if ang < best:
 				best = ang
 				pick = i
+	_lock_on(a, pick)
+
+
+func _lock_on(a: Agent, pick: int) -> void:
 	a.overwatch = false
 	a.auto_target = pick
 	a.aim_settle = 0.0
 	var g := guards[pick]
 	_aim(a, g.pos - a.pos, a.pos.distance_to(g.pos) / AIM_MAX)
+
+
+## Lie down or get up (anyone). Not while carrying a body or up the lighthouse.
+func _prone(a: Agent) -> void:
+	if not a.flat and (a.carrying >= 0 or a.perch):
+		wrong_actions += 1
+		return
+	a.flat = not a.flat
+	a.aiming = false
+	events.append(["flat" if a.flat else "up", a.pos])
+
+
+func _stand(a: Agent) -> void:
+	a.flat = false
+	events.append(["up", a.pos])
+
+
+# ----------------------------------------------------------------- touching things on screen
+
+## What the character can be sent to by touching it on screen: [{kind, pos, h, id}].
+## pos is where it is drawn (metres), h its height above ground for the marker.
+func touch_targets(a: Agent) -> Array:
+	var out := []
+	if not a.in_play():
+		return out
+	match a.idx:
+		WREN:
+			if a.carrying >= 0:
+				for b in Level.BUSHES:
+					out.append({"kind": "hide", "pos": b, "h": 1.2, "id": b})
+				out.append({"kind": "hide", "pos": Vector2(39.1, 24.1), "h": 1.2, "id": Vector2(39.1, 24.1)})
+			else:
+				for g in guards:
+					if g.state != DEAD:
+						out.append({"kind": "knife", "pos": g.pos, "h": 1.0, "id": g.idx})
+					elif not g.body_hidden and not g.body_carried:
+						out.append({"kind": "pickup", "pos": g.pos, "h": 0.3, "id": g.idx})
+			for i in Level.OBSTACLES.size():
+				var o = Level.OBSTACLES[i]
+				if o[0] == "lowwall":
+					var r: Rect2 = o[1]
+					out.append({"kind": "vault", "pos": _clamp_rect(a.pos, r), "h": 0.6, "id": i})
+		KEEPER:
+			if a.ammo > 0:
+				for i in fire_targets(a):
+					out.append({"kind": "fire", "pos": guards[i].pos, "h": 1.0, "id": i})
+			if a.perch:
+				out.append({"kind": "down", "pos": Level.LIGHTHOUSE_STAIR, "h": 2.0, "id": 0})
+			else:
+				out.append({"kind": "climb", "pos": Level.PERCH, "h": 5.0, "id": 0})
+		FUSE:
+			if not charge_planted and not mast_down:
+				out.append({"kind": "plant", "pos": Level.MAST, "h": 3.0, "id": 0})
+			if lights_on and mission.id == "raid":
+				out.append({"kind": "cables", "pos": Level.GENERATOR_SPOT, "h": 0.8, "id": 0})
+			for i in fences.size():
+				if not fences[i][2]:
+					out.append({"kind": "cut", "pos": fences[i][1], "h": 1.0, "id": i})
+			for i in mines.size():
+				if mines[i][1]:
+					out.append({"kind": "lift", "pos": mines[i][0], "h": 0.2, "id": i})
+	return out
+
+
+## A spot `gap` metres out from a thin wall or fence at `at`, on the side of `from`.
+static func _beside(r: Rect2, at: Vector2, from: Vector2, gap: float) -> Vector2:
+	var c := r.get_center()
+	if r.size.x > r.size.y:
+		var side := -1.0 if from.y < c.y else 1.0
+		return Vector2(at.x, c.y + side * (r.size.y / 2.0 + gap))
+	var side := -1.0 if from.x < c.x else 1.0
+	return Vector2(c.x + side * (r.size.x / 2.0 + gap), at.y)
+
+
+static func _clamp_rect(p: Vector2, r: Rect2) -> Vector2:
+	return Vector2(clampf(p.x, r.position.x, r.end.x), clampf(p.y, r.position.y, r.end.y))
+
+
+## A thing was touched: do it now if in reach, else walk there quietly and do it on arrival.
+func _touch(a: Agent, kind: String, id: Variant) -> void:
+	var ok := false
+	for t in touch_targets(a):
+		if t.kind == kind and t.id == id:
+			ok = true
+	if not ok:
+		wrong_actions += 1
+		return
+	a.auto_target = -1
+	a.aiming = false
+	match kind:
+		"fire":
+			_go_stop(a)
+			_lock_on(a, int(id))
+			return
+		"down":
+			_go_stop(a)
+			a.use_on = true
+			return
+	a.go_kind = kind
+	a.go_target = id
+	a.go_path = PackedVector2Array()
+	a.go_repath = 0.0
+	a.go_stuck = 0.0
+	if _go_arrived(a):
+		_go_do(a)
+
+
+func _go_stop(a: Agent) -> void:
+	if a.go_kind != "":
+		a.go_kind = ""
+		a.go_path = PackedVector2Array()
+		a.use_on = false
+
+
+## Where the touched thing is approached from, for the current position.
+func _go_spot(a: Agent) -> Vector2:
+	match a.go_kind:
+		"knife", "pickup":
+			return guards[int(a.go_target)].pos
+		"hide":
+			var b: Vector2 = a.go_target
+			return b + (a.pos - b).normalized() * (Level.BUSH_RADIUS + 0.5) if a.pos.distance_to(b) > 0.1 else b
+		"vault":
+			var r: Rect2 = Level.OBSTACLES[int(a.go_target)][1]
+			return _beside(r, _clamp_rect(a.pos, r), a.pos, 0.7)
+		"climb":
+			return Level.LIGHTHOUSE_STAIR
+		"plant":
+			return Level.MAST + (a.pos - Level.MAST).normalized() * 1.9
+		"cables":
+			return Level.GENERATOR_SPOT
+		"cut":
+			var r: Rect2 = fences[int(a.go_target)][0]
+			return _beside(r, r.get_center(), a.pos, 0.6)
+		"lift":
+			return mines[int(a.go_target)][0]
+	return a.pos
+
+
+func _go_arrived(a: Agent) -> bool:
+	match a.go_kind:
+		"knife":
+			var g := guards[int(a.go_target)]
+			return g.pos.distance_to(a.pos) < LUNGE_REACH * 0.8
+		"hide":
+			return _hide_spot(a.pos)
+	var c := context(a)
+	if c.is_empty():
+		return false
+	if c.kind != a.go_kind:
+		return false
+	if a.go_kind in ["pickup", "lift", "cut"]:
+		return int(c.target) == int(a.go_target)
+	return true
+
+
+func _go_do(a: Agent) -> void:
+	var kind := a.go_kind
+	a.go_kind = ""
+	a.go_path = PackedVector2Array()
+	if kind == "knife":
+		var g := guards[int(a.go_target)]
+		a.facing = (g.pos - a.pos).normalized()
+		_knife(a)
+	else:
+		a.use_on = true
+
+
+## A step of walking to a touched thing: quietly, by the guards' paths, crawling if lying.
+func _go_step(a: Agent) -> void:
+	if a.go_kind == "knife" or a.go_kind == "pickup":
+		var g := guards[int(a.go_target)]
+		if (a.go_kind == "knife") != (g.state != DEAD) or g.body_carried or g.body_hidden:
+			_go_stop(a)
+			return
+	if a.lock > 0.0 or a.dash_t > 0.0 or a.perch:
+		return
+	if _go_arrived(a):
+		_go_do(a)
+		return
+	a.go_repath -= DT
+	if a.go_path.is_empty() or a.go_repath <= 0.0:
+		a.go_path = nav_path(a.pos, _go_spot(a), RADIUS + 0.15)
+		a.go_repath = GO_REPATH
+	if a.go_path.is_empty():
+		_go_stop(a)
+		return
+	var to := a.go_path[0] - a.pos
+	if to.length() < 0.15:
+		a.go_path.remove_at(0)
+		if a.go_path.is_empty():
+			# there: face the thing and try it once, else give up
+			var at := _go_spot(a)
+			if a.go_kind == "vault" or a.go_kind == "cut":
+				var r: Rect2 = Level.OBSTACLES[int(a.go_target)][1] if a.go_kind == "vault" else fences[int(a.go_target)][0]
+				at = _clamp_rect(a.pos, r)
+			if at.distance_to(a.pos) > 0.01:
+				a.facing = (at - a.pos).normalized()
+			if _go_arrived(a):
+				_go_do(a)
+			else:
+				_go_stop(a)
+		return
+	var sp := CRAWL if a.flat else SNEAK * 0.8
+	if not a.flat:
+		if a.idx == FUSE:
+			sp *= SAPPER_SLOW
+		if a.carrying >= 0:
+			sp *= CARRY_SLOW
+		if a.idx == WREN and _in_hedge(a.pos):
+			sp *= 0.5
+	a.facing = to.normalized()
+	var before := a.pos
+	_slide(a, to.normalized() * minf(sp * DT, to.length()))
+	a.moving = a.pos.distance_to(before) > 0.0005
+	if a.pos.distance_to(before) < sp * DT * 0.25:
+		a.go_stuck += DT
+		if a.go_stuck > 1.0:
+			_go_stop(a)
+			events.append(["stuck", a.pos])
+	else:
+		a.go_stuck = 0.0
 
 
 ## What Wren's lunge in `dir` would do: [guard index or -1, "takedown" | "fumble" | "none"].
@@ -770,9 +1028,7 @@ func _tap(a: Agent) -> void:
 			else:
 				wrong_actions += 1
 		FUSE:
-			a.flat = not a.flat
-			a.aiming = false
-			events.append(["flat" if a.flat else "up", a.pos])
+			_prone(a)
 
 
 ## The context action available to `a` here, or {}: {kind, need (seconds), label, target}.
@@ -803,8 +1059,6 @@ func context(a: Agent) -> Dictionary:
 			if a.pos.distance_to(Level.LIGHTHOUSE_STAIR) < 1.4:
 				return {"kind": "climb", "need": 1.0, "label": "Climb up"}
 		FUSE:
-			if a.flat:
-				return {}
 			if not charge_planted and not mast_down and a.pos.distance_to(Level.MAST) < 2.4:
 				return {"kind": "plant", "need": 2.0, "label": "Plant charge"}
 			if lights_on and a.pos.distance_to(Level.GENERATOR_SPOT) < 1.3:
@@ -1404,11 +1658,13 @@ static func seg_rect(a: Vector2, b: Vector2, r: Rect2) -> bool:
 	return false
 
 
-func _nav_blocked(a: Vector2, b: Vector2) -> bool:
+func _nav_blocked(a: Vector2, b: Vector2, margin := 0.3) -> bool:
 	for o in Level.OBSTACLES:
-		if o[0] in ["building", "rock", "hedge"] and seg_rect(a, b, (o[1] as Rect2).grow(0.3)):
+		if o[0] in ["building", "rock", "hedge"] and seg_rect(a, b, (o[1] as Rect2).grow(margin)):
 			return true
 	for f in fences:
+		if f[2] and margin > 0.3:
+			continue   # the squad goes through a cut panel (guards keep their old paths)
 		if seg_rect(a, b, (f[0] as Rect2).grow(0.2)):
 			return true
 	return false
@@ -1426,8 +1682,8 @@ func _build_nav() -> void:
 
 
 ## Shortest path for a guard (straight if clear, else through the corner points). Deterministic.
-func nav_path(from: Vector2, to: Vector2) -> PackedVector2Array:
-	if not _nav_blocked(from, to):
+func nav_path(from: Vector2, to: Vector2, margin := 0.3) -> PackedVector2Array:
+	if not _nav_blocked(from, to, margin):
 		return PackedVector2Array([to])
 	var n := _nav.size()
 	var dist := []
@@ -1441,7 +1697,7 @@ func nav_path(from: Vector2, to: Vector2) -> PackedVector2Array:
 		prev[i] = -1
 		done[i] = false
 	for i in n:
-		if not _nav_blocked(from, _nav[i]):
+		if not _nav_blocked(from, _nav[i], margin):
 			dist[i] = from.distance_to(_nav[i])
 	while true:
 		var u := -1
@@ -1456,7 +1712,7 @@ func nav_path(from: Vector2, to: Vector2) -> PackedVector2Array:
 			if nd < dist[v]:
 				dist[v] = nd
 				prev[v] = u
-		if not _nav_blocked(_nav[u], to):
+		if not _nav_blocked(_nav[u], to, margin):
 			var nd2: float = dist[u] + _nav[u].distance_to(to)
 			if nd2 < dist[n]:
 				dist[n] = nd2
