@@ -6,8 +6,8 @@ extends RefCounted
 ## (y points down), so a positive heading change turns the car clockwise (to its right).
 
 ## Handling numbers. Arcade, built for two directions: the car always accelerates by itself;
-## a tap turns gently, holding turns harder and the tail steps out (a drift), letting go after
-## a drift fires a boost. Walls never stop you: they turn you along the road.
+## a tap turns gently, holding turns harder and the tail steps out (a drift, which scrubs speed).
+## No boost after a drift (Guillaume removed it, 2026-12-06). Walls never stop you: they turn you along the road.
 const TUNING := {
 	"top": 40.0,         # top speed on the road (m/s)
 	"accel": 0.42,       # how fast it gets there (1/s)
@@ -16,7 +16,6 @@ const TUNING := {
 	"drift_delay": 0.5,  # seconds of holding a turn to reach the tightest, sliding turn
 	"slide": 2.6,        # how fast the direction of travel follows the nose in a drift
 	"assist": 0.65,      # eases the nose along the road when you don't steer (0 = off)
-	"boost": 0.7,        # boost strength (multiplies the speed gain); was 1.3, too strong for the next corner (Guillaume, 2026-12-05)
 	"grip_g": 1.4,       # tyre grip on clean rubbered road, in g: caps how fast the car can change direction (was 2.2; Guillaume, 2026-12-06: "lower the car grip so I have to skid")
 	"slide_drag": 0.7,   # how much a sideways slide scrubs speed (fraction of grip; raised from 0.45 with the lower grip, so a slide still slows the car as much)
 	"draft": 0.09,       # top speed gained right behind another car
@@ -149,10 +148,6 @@ class Car:
 	var drifting := 0
 	var drift := 0.0
 	var drift_time := 0.0
-	var boost := 0.0
-	var boost_power := 0.0
-	var boost_max := 1.0
-	var boost_fired := false
 	var hit := 0.0
 	var wrong_t := 0.0
 	var grip := 1.0      # grip under the car right now (1 = clean racing line)
@@ -453,15 +448,6 @@ static func locate(t: Track, px: float, py: float, hint := -1, window := 40) -> 
 # ---------------------------------------------------------------------------------------
 # Car handling
 
-## Boost from the drift charge: [seconds, power], or [] for none.
-static func boost_for(charge: float) -> Array:
-	if charge >= 1.0:
-		return [0.8, 1.0]
-	if charge >= 0.45:
-		return [0.5, 0.65]
-	return []
-
-
 static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 	# collisions may have changed the velocity: read it back
 	c.s = sqrt(c.vx * c.vx + c.vy * c.vy)
@@ -512,14 +498,11 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 	var top: float = tun.top * c.skill * (1.0 + tun.draft * c.draft)
 	if c.surface == "grass":
 		top = 17.0
-	if c.boost > 0.0:
-		top *= 1.0 + 0.32 * c.boost_power * tun.boost
-		c.boost -= dt
 	var rate: float
 	if c.s < top:
-		rate = tun.accel * (1.6 if c.boost > 0.0 else 1.0) * (1.0 + c.draft) * c.throttle
+		rate = tun.accel * (1.0 + c.draft) * c.throttle
 	else:
-		rate = 2.2 if c.surface == "grass" else 1.8  # back down to top speed within a second after a boost
+		rate = 2.2 if c.surface == "grass" else 1.8  # back down to top speed (off a slipstream, onto grass)
 	c.s += (top - c.s) * minf(1.0, rate * dt)
 	if c.s < top and c.throttle > 0.5:
 		c.s = minf(top, c.s + 2.5 * dt)  # a firm push off the line
@@ -575,17 +558,11 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 	var want_steer := c.body_slip * 0.8 if c.drifting != 0 else steer * 0.45 * ramp
 	c.steer += (want_steer - c.steer) * minf(1.0, dt * 14.0)
 
-	# drift boost: charge while sliding, fire when the car straightens
+	# how long the car has been sliding (the HUD's drift meter); no boost when it straightens
 	if c.drifting != 0 and c.surface != "grass":
 		c.drift_time += dt
 		c.drift = minf(1.2, c.drift + dt * 0.8)
 	elif slide < 0.1 or c.surface == "grass":
-		var b := [] if c.surface == "grass" else boost_for(c.drift)
-		if not b.is_empty():
-			c.boost = b[0]
-			c.boost_max = b[0]
-			c.boost_power = b[1]
-			c.boost_fired = true
 		c.drift = 0.0
 		c.drift_time = 0.0
 
@@ -821,7 +798,6 @@ static func reset_car(t: Track, car: Car) -> void:
 	car.drifting = 0
 	car.drift = 0.0
 	car.hold_t = 0.0
-	car.boost = 0.0
 	car.wrong_t = 0.0
 
 

@@ -192,15 +192,13 @@ func _build_bridges() -> void:
 	add_child(deck)
 
 
-## The road itself, for the level being built: tarmac, rubber, kerbs on the bends, edge lines.
+## The road itself, for the level being built: tarmac, kerbs on the bends, edge lines. No racing
+## line is drawn (Guillaume, 2026-12-06: "remove the race line").
 func _road_surface(parent: Node2D) -> void:
 	var t := track
 	var th := theme
 	var always := func(c: Color) -> Callable: return func(_i): return c
 	parent.add_child(_band_mesh(-t.half, t.half, always.call(th.road)))
-	# rubber: the racing line is darker where cars have laid down rubber
-	var rub := _line_mesh(1.4, Color(0, 0, 0, 0.12))
-	parent.add_child(rub)
 	var kerb_on := PackedByteArray()
 	kerb_on.resize(t.n)
 	for i in t.n:
@@ -209,33 +207,51 @@ func _road_surface(parent: Node2D) -> void:
 			m = maxf(m, absf(t.curv[(i + k + t.n) % t.n]))
 		kerb_on[i] = 1 if m > 0.012 else 0
 	for sg in [-1.0, 1.0]:
-		parent.add_child(_band_mesh(sg * t.half, sg * (t.half + 1.4), func(i): return Color(0, 0, 0, 0) if kerb_on[i] == 0 else (Color("#f2f0ea") if (i / 1) % 2 == 0 else Color("#d63a2f"))))
+		parent.add_child(_kerb_mesh(sg * t.half, sg * (t.half + 1.4), kerb_on))
 		parent.add_child(_band_mesh(sg * (t.half - 0.6), sg * (t.half - 0.3), always.call(Color(1, 1, 1, 0.75))))
 
 
-## A soft dark band along the racing line: the rubbered groove.
-func _line_mesh(w: float, col: Color) -> MeshInstance2D:
+## Kerbs: red and white stripes all the same length, measured along the kerb itself (so they
+## don't stretch on the outside of a bend and squash on the inside; Guillaume, 2026-12-06).
+const KERB_STRIPE := 2.2
+func _kerb_mesh(o1: float, o2: float, kerb_on: PackedByteArray) -> MeshInstance2D:
 	var t := track
 	var verts := PackedVector2Array()
 	var cols := PackedColorArray()
+	var om := (o1 + o2) / 2.0
+	var run := 0.0  # metres along this run of kerb
 	for i in t.n:
-		if _layer >= 0 and t.over[i] != _layer:
-			continue
 		var j := (i + 1) % t.n
-		var a1 := t.pos(i, t.line_d[i] - w)
-		var a2 := t.pos(i, t.line_d[i] + w)
-		var b1 := t.pos(j, t.line_d[j] - w)
-		var b2 := t.pos(j, t.line_d[j] + w)
-		verts.append_array([a1, a2, b2, a1, b2, b1])
-		for k in 6:
-			cols.append(col)
+		if kerb_on[i] == 0 or (_layer >= 0 and t.over[i] != _layer):
+			run = 0.0
+			continue
+		var seg := t.pos(i, om).distance_to(t.pos(j, om))
+		if seg <= 0.0001:
+			continue
+		var f0 := 0.0
+		while f0 < 1.0:
+			var stripe := floori(run / KERB_STRIPE + 1e-6)
+			var left := maxf(0.05, (stripe + 1) * KERB_STRIPE - run)  # metres to the end of this stripe
+			var f1 := minf(1.0, f0 + left / seg)
+			var a1 := t.pos(i, o1).lerp(t.pos(j, o1), f0)
+			var a2 := t.pos(i, o2).lerp(t.pos(j, o2), f0)
+			var b1 := t.pos(i, o1).lerp(t.pos(j, o1), f1)
+			var b2 := t.pos(i, o2).lerp(t.pos(j, o2), f1)
+			verts.append_array([a1, a2, b2, a1, b2, b1])
+			var col := Color("#f2f0ea") if stripe % 2 == 0 else Color("#d63a2f")
+			for k in 6:
+				cols.append(col)
+			run += (f1 - f0) * seg
+			f0 = f1
+	var mi := MeshInstance2D.new()
+	if verts.is_empty():
+		return mi
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = verts
 	arr[Mesh.ARRAY_COLOR] = cols
 	var m := ArrayMesh.new()
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	var mi := MeshInstance2D.new()
 	mi.mesh = m
 	return mi
 
@@ -290,8 +306,6 @@ func tick_effects(dt: float) -> void:
 			_fx.puff(rear, -spd * 0.1 + Vector2(_rng.randf() - 0.5, _rng.randf() - 0.5) * 3.0, "dust", 1.0)
 		elif c.grip < 0.8 and spd.length() > 10.0 and _rng.randf() < 0.25:
 			_fx.puff(rear, -spd * 0.05, "dust", 0.6)  # dirt kicked up off the road
-		if c.boost > 0.0 and _rng.randf() < 0.6:
-			_fx.puff(Vector2(c.x - ch * 2.3, c.y - sh * 2.3), Vector2(-ch, -sh) * 8.0, "flame", 1.0)
 		if c.draft > 0.3 and c.is_player and _rng.randf() < c.draft * 0.6:
 			var p := Vector2(c.x, c.y) + Vector2(ch, sh) * _rng.randf_range(2.0, 10.0) + Vector2(-sh, ch) * _rng.randf_range(-2.5, 2.5)
 			_fx.puff(p, -spd * 0.6, "streak", 1.0)

@@ -454,12 +454,12 @@ func show_menu() -> void:
 	tut = null
 	if not Save.setting("tutorial_offered", false):
 		Save.set_setting("tutorial_offered", true)
-		var w := hud.open_screen("Welcome to Skidit", "You only steer: the car does the gas. Two minutes to learn the drift, the boost and the slipstream?", 520)
+		var w := hud.open_screen("Welcome to Skidit", "You only steer: the car does the gas. Two minutes to learn the drift and the slipstream?", 520)
 		hud.button(w, "Start the tutorial", "tutorial", null, true)
 		hud.button(w, "Skip", "menu")
 		hud.focus_first()
 		return
-	var v := hud.open_screen("SKIDIT", "Steer only: the car does the gas. Hold a turn to slide, let go to boost. Draft behind rivals, stay off the dusty edges.", 560)
+	var v := hud.open_screen("SKIDIT", "Steer only: the car does the gas. Hold a turn to slide into the bends. Draft behind rivals, stay off the grass.", 560)
 	hud.button(v, "Championship", "cups", null, true)
 	hud.button(v, "Quick race", "pick", "quick")
 	hud.button(v, "Time trial", "pick", "trial")
@@ -713,7 +713,7 @@ func start_tutorial() -> void:
 func tutorial_done() -> void:
 	Save.set_setting("tutorial_done", true)
 	state = "results"
-	var v := hud.open_screen("You're ready", "Drift is your brake, letting go is your boost, the slipstream is free speed, and the dusty edges slide. The Club Cup is waiting.", 520)
+	var v := hud.open_screen("You're ready", "Drift is your brake, the slipstream is free speed, and dirt on the road slides. The Club Cup is waiting.", 520)
 	hud.button(v, "Championship", "cups", null, true)
 	hud.button(v, "Menu", "menu")
 	hud.focus_first()

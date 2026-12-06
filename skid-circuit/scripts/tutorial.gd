@@ -1,7 +1,7 @@
 class_name Tutorial
 extends RefCounted
-## The first-run lesson, played on Pine Hairpins: steer, drift (the brake), boost, the racing
-## line, the slipstream, then a full lap. Each step waits until you have done it.
+## The first-run lesson, played on Pine Hairpins: steer, drift (the brake), the
+## slipstream, then a full lap. Each step waits until you have done it.
 
 const TRACK := "pines"
 
@@ -28,14 +28,10 @@ func steps(touch: bool) -> Array:
 			"Turn the wheel at the bottom with your thumb. Let go and it springs back." if touch else "Steer with the arrows (or A / D). Try both ways."],
 		["Hold a turn to drift",
 			("Turn the wheel further, past the orange marks: the tail steps out." if touch else "Keep the key down: the tail steps out.") + " A drift scrubs speed, so it is your brake for hairpins."],
-		["Let go to boost",
-			"Straighten up after a drift and its charge fires a boost. Longer drift, bigger boost."],
-		["Stay on the racing line",
-			"The dark rubbered line grips best. The dusty edges slide, and running onto the grass drags dirt onto the road."],
 		["Slipstream",
 			"Tuck in right behind Vega: the air in its wake pulls you along faster."],
 		["Now finish the lap",
-			"Drift into the corners, boost out of them. The lap ends at the chequered line."],
+			"Turn in early, slide through the bends, and stay off the grass: it drags dirt onto the road. The lap ends at the chequered line."],
 	]
 
 
@@ -63,18 +59,12 @@ func update(dt: float) -> void:
 				seen_left = true
 			ok = seen_left and seen_right and t_step > 3.0
 		1:
-			ok = p.drift >= 0.45 or p.boost > 0.0
+			ok = p.drift >= 0.45
 		2:
-			ok = p.boost > 0.0
-		3:
-			if p.grip >= 0.97 and p.surface == "road":
-				hold += dt
-			ok = hold > 4.0
-		4:
 			if p.draft > 0.2:
 				hold += dt
 			ok = hold > 0.4 or t_step > 25.0  # never stuck on it: Vega may get away
-		5:
+		3:
 			ok = p.lap > start_lap
 	game.hud.coach(list[step][0], list[step][1], step + 1, list.size())
 	if ok:
