@@ -1488,8 +1488,7 @@ func _run_demo(arg: String) -> void:
 			await RenderingServer.frame_post_draw
 			get_viewport().get_texture().get_image().save_png(out.path_join("pause_settings.png"))
 			_set_paused(false)
-		# SHOT_PIECES: a frame just after the car takes a boost strip, and one mid-swing round
-		# a sliding tower (two of each)
+		# SHOT_PIECES: a frame just after the car takes a boost strip (two of them)
 		if OS.get_environment("SHOT_PIECES") != "" and phase == "race" and race.cars.size():
 			var me = race.cars[0]
 			var nb: int = fx_shots.get("boost_n", 0)
@@ -1499,13 +1498,6 @@ func _run_demo(arg: String) -> void:
 				await get_tree().create_timer(0.12).timeout
 				await RenderingServer.frame_post_draw
 				get_viewport().get_texture().get_image().save_png(out.path_join("boost_%d.png" % (nb + 1)))
-			var ns: int = fx_shots.get("slide_n", 0)
-			if me.hook >= 0 and track.anchors[me.hook].rail != Vector2.ZERO and me.swung > 1.2 and ns < 2 \
-					and t - float(fx_shots.get("slide_t", -9.0)) > 3.0:
-				fx_shots["slide_t"] = t
-				fx_shots["slide_n"] = ns + 1
-				await RenderingServer.frame_post_draw
-				get_viewport().get_texture().get_image().save_png(out.path_join("slider_%d.png" % (ns + 1)))
 		if t > (shot + 1) * secs / 4.0:
 			shot += 1
 			await RenderingServer.frame_post_draw

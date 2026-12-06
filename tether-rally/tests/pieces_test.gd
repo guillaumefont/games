@@ -1,8 +1,9 @@
 extends SceneTree
 # Track pieces of the late worlds: boost strips throw a car past its cruise speed only when
-# it drives over them (on its own side in Reverse too), sliding towers move along their rail
-# the same way in every run and never come near the road, and the sand and rock worlds race
-# on tracks built round them.
+# it drives over them (on its own side in Reverse too), and the sand world races on tracks
+# built round them. Towers never move: sliding towers were taken out (Guillaume, 2026-12-06:
+# "It adds an element of luck in what should be a skill game"), so no track carries them and
+# every tower stands still through a race.
 const TrackData = preload("res://scripts/track.gd")
 const Race = preload("res://scripts/race.gd")
 const Defs = preload("res://scripts/track_defs.gd")
@@ -63,46 +64,37 @@ func _init() -> void:
 		best = minf(best, p0.distance_to(side_pt.call(trv, b)))
 	check(best < 60.0, "Reverse keeps the strip where it was (%.0f apart)" % best)
 
-	# sliding towers
+	# no moving towers ("Remove moving towers" case): no track asks for one, and through a race
+	# every tower stays where the track put it, on the tracks that used to carry them too
+	for d in Defs.TRACKS:
+		check(not d.has("sliders"), "%s has no sliding towers" % d["name"])
 	for name in ["Shuttle", "Tramline"]:
 		for v in ["standard", "reverse"]:
-			var tr := TrackData.new(_def(name), v)
-			check(tr.sliders.size() == 3, "%s %s has three sliding towers" % [name, v])
-			for k in tr.sliders:
-				var a: TrackData.Anchor = tr.anchors[k]
-				check(a.pos.distance_to(a.base + tr.slide_offset(a, 0.0)) < 0.01, "%s: a sliding tower stands at its GO place once built" % name)
-			for k in tr.sliders:
-				var a: TrackData.Anchor = tr.anchors[k]
-				var far := 0.0
-				for i in 60:
-					var t := i * 0.1
-					tr.slide_towers(t)
-					far = maxf(far, a.pos.distance_to(a.base))
-					# the moving foot (66) stays off every road
-					for p in tr.P:
-						if p.distance_to(a.pos) < TrackData.HW + 70.0:
-							check(false, "%s %s tower %d touches the road at t %.1f" % [name, v, k, t])
-							break
-				check(absf(far - a.amp) < 2.0, "%s tower %d slides its full travel (%.0f)" % [name, k, far])
-			# the same run every time: positions depend on the race clock only
-			var r1 := Race.new(TrackData.new(_def(name), v), "trial", 1)
-			var r2 := Race.new(TrackData.new(_def(name), v), "trial", 1)
-			for i in 90:
-				r1.update(1.0 / 60.0)
-				r2.update(1.0 / 60.0)
-			var k0: int = r1.track.sliders[0]
-			check(r1.track.anchors[k0].pos.distance_to(r2.track.anchors[k0].pos) < 0.01, "%s towers move the same in every run" % name)
-			check(r1.track.anchors[k0].pos.distance_to(r1.track.anchors[k0].base) > 1.0, "%s towers move during a race" % name)
+			var r := Race.new(TrackData.new(_def(name), v), "trial", 1)
+			var at := []
+			for a in r.track.anchors:
+				at.append((a as TrackData.Anchor).pos)
+			for i in 600:
+				r.update(1.0 / 60.0)
+			var moved := 0.0
+			for k in at.size():
+				moved = maxf(moved, (r.track.anchors[k] as TrackData.Anchor).pos.distance_to(at[k]))
+			check(moved < 0.01, "%s %s: towers stand still through a race (moved %.1f)" % [name, v, moved])
 
 	# the late worlds race on the new tracks
 	var uses := {}
 	for i in Campaign.count():
 		var e := Campaign.event(i)
 		var d: Dictionary = Defs.TRACKS[e["track"]]
-		if d.has("boosts") or d.has("sliders"):
+		if d.has("boosts"):
 			uses[e["chapter"]] = uses.get(e["chapter"], 0) + 1
 	check(uses.get(0, 0) == 0 and uses.get(1, 0) == 0, "the first two worlds keep the plain tracks")
 	check(uses.get(2, 0) >= 2, "the sand world brings in boost strips (%d events)" % uses.get(2, 0))
-	check(uses.get(3, 0) >= 5, "the rock world races on the new tracks (%d events)" % uses.get(3, 0))
+	var rock := {}
+	for i in Campaign.count():
+		var e := Campaign.event(i)
+		if e["chapter"] == 3:
+			rock[Defs.TRACKS[e["track"]]["name"]] = true
+	check(rock.has("Shuttle") and rock.has("Tramline"), "the rock world still races Shuttle and Tramline, now with fixed towers")
 	printerr("BAD: ", bad)
 	quit(1 if bad else 0)

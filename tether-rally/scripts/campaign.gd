@@ -13,7 +13,7 @@ const GOLD := 3   # the medal tier that clears an event (Medals.NAMES[GOLD - 1])
 
 # Twelve events per world, easiest first. Every event is a different track + variant + mode,
 # so each one is its own medal. Rock is the hardest world: the long, twisting tracks.
-# Sand brings in boost strips (Slipstream, Catapult) and rock the sliding towers (Shuttle,
+# Sand brings in boost strips (Slipstream, Catapult) and rock two tracks of its own (Shuttle,
 # Tramline), so the late worlds are not only tracks already driven.
 const CHAPTERS := [
 	{ "name": "First pivots", "theme": "snow", "events": [
