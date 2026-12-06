@@ -257,7 +257,7 @@ func _build_race_ui() -> void:
 
 
 ## Places the race HUD for the screen's shape. Portrait (a phone held upright, the main way to
-## play on a phone): the steering wheel sits at the bottom centre, speed and map either side.
+## play on a phone): the steering wheel sits alone at the bottom centre, speed and map at the top.
 func _layout() -> void:
 	var v := get_viewport().get_visible_rect().size
 	var portrait := v.y > v.x
@@ -273,14 +273,15 @@ func _layout() -> void:
 		var d := clampf(v.x * 0.36, 200.0, 280.0)
 		wheel.size = Vector2(d, d)
 		wheel.position = Vector2((v.x - d) / 2.0, v.y - d - 18.0)
-		speed_card.position = Vector2(16, v.y - 126.0)
+		# the bottom is the wheel's alone: the thumb covered the map there (Guillaume, 2026-12-06).
+		# Speed and map sit at the top, under position / lap and the pause button.
+		var narrow := v.x < 560.0
+		time_card.position.y = 92.0 if narrow else 14.0  # under pos / lap on a narrow screen
+		var row2 := 182.0 if narrow else 98.0
+		speed_card.position = Vector2(16, row2)
 		minimap.size = Vector2(170, 150)
-		minimap.position = Vector2(v.x - 186.0, v.y - 166.0)
-		if v.x < d + 2.0 * 200.0 + 40.0:  # too narrow for all three in a row: speed and map go up
-			speed_card.position.y = v.y - d - 150.0
-			minimap.position.y = v.y - d - 190.0
-		draft_l.position = Vector2(v.x / 2.0 - 60.0, v.y - d - 60.0)
-		time_card.position.y = 92.0 if v.x < 560.0 else 14.0  # under pos / lap on a narrow screen
+		minimap.position = Vector2(v.x - 186.0, row2)
+		draft_l.position = Vector2(v.x / 2.0 - 60.0, row2 + 4.0)
 	else:
 		# the wheel in the bottom right corner, under the thumb, clear of the car; the map moves up
 		wheel.size = Vector2(220, 220)
