@@ -56,6 +56,7 @@ func _ready() -> void:
 	sfx = Sfx.new()
 	add_child(sfx)
 	invert = Save.setting("invert", false)
+	Ui.accent = Garage.accent_for(Garage.paint())
 	world.cam_mode = Save.setting("camera", "chase")
 	var args := {}
 	for a in OS.get_cmdline_user_args():
@@ -65,6 +66,11 @@ func _ready() -> void:
 	touch_seen = args.has("touch")
 	_shot = args.get("shot", "")
 	_shot_at = float(args.get("shot-at", "6"))
+	if args.has("car"):
+		Save.set_setting("car_model", int(args.car))
+	if args.has("paint"):
+		Save.set_setting("car_paint", int(args.paint))
+	Ui.accent = Garage.accent_for(Garage.paint())
 	race_level = args.get("level", Save.setting("level", Save.setting("handling", "easy")))
 	check_update()
 	if args.has("tutorial"):
@@ -79,6 +85,7 @@ func _ready() -> void:
 			"quick", "trial": show_tracks(args.screen)
 			"levels": show_levels("quick", Tracks.ALL[0].id)
 			"settings": show_settings()
+			"garage": show_garage()
 
 
 func built(def: Dictionary) -> Sim.Track:
@@ -104,6 +111,9 @@ func start_race(def: Dictionary, opts := {}) -> void:
 	if mode == "trial":
 		ro.player_slot = 0
 	ro.tuning = Sim.HANDLING.get("easy" if tut else race_level, {})
+	ro.player_color = Garage.paint()
+	ro.player_model = Garage.model_index()
+	hud.refresh_accent()
 	race = Sim.make_race(t, ro)
 	for c in race.cars:
 		if c.is_player:
@@ -373,7 +383,7 @@ func _on_action(act: String, arg: Variant) -> void:
 			show_cups()
 		"cup":
 			tut = null
-			cup_run = {"cup": arg, "round": 0, "points": {}}
+			cup_run = {"cup": arg, "round": 0, "points": {}, "level": race_level}
 			_cup_race()
 		"pick":
 			show_tracks(arg)
@@ -393,6 +403,16 @@ func _on_action(act: String, arg: Variant) -> void:
 			start_race(Tracks.by_id(arg), {"mode": "trial", "rivals": 0})
 		"settings":
 			show_settings()
+		"garage":
+			show_garage()
+		"garage_model":
+			Save.set_setting("car_model", posmod(Garage.model_index() + int(arg), Garage.MODELS.size()))
+			show_garage(1 if int(arg) > 0 else 0)
+		"garage_paint":
+			Save.set_setting("car_paint", int(arg))
+			Ui.accent = Garage.accent_for(Garage.paint())
+			hud.refresh_accent()
+			show_garage(2 + int(arg))
 		"invert":
 			invert = not invert
 			Save.set_setting("invert", invert)
@@ -473,10 +493,15 @@ func show_menu() -> void:
 		hud.button(w, "Skip", "menu")
 		hud.focus_first()
 		return
-	var v := hud.open_screen("SKIDIT", "Steer only: the car does the gas. Hold a turn to slide into the bends. Draft behind rivals, stay off the grass.", 560)
+	var v := hud.open_screen("", "", 560)
+	var logo := Ui.Logo.new()
+	logo.tagline = "steer · slide · win"
+	logo.custom_minimum_size = Vector2(0, 220)
+	v.add_child(logo)
 	hud.button(v, "Championship", "cups", null, true)
 	hud.button(v, "Quick race", "pick", "quick")
 	hud.button(v, "Time trial", "pick", "trial")
+	hud.button(v, "Garage", "garage")
 	hud.button(v, "Tutorial" + ("" if Save.setting("tutorial_done", false) else "  · start here"), "tutorial")
 	hud.button(v, "Settings", "settings")
 	var build: String = ProjectSettings.get_setting("application/config/version", "")
@@ -495,82 +520,166 @@ func show_menu() -> void:
 
 
 func show_cups() -> void:
-	var v := hud.open_screen("Championship", "Points for every race: 10, 8, 6, 4, 2, 1. Finish a cup on the podium to open the next one.", 620)
+	var v := hud.open_screen("Championship", "Points 10, 8, 6, 4, 2, 1. Finish a cup on the podium to open the next one at the same level.", 620)
 	hud.screen.set_meta("sub", true)
 	for i in Cups.ALL.size():
 		var cup: Dictionary = Cups.ALL[i]
 		var open := Cups.unlocked(i)
-		var tr := Save.trophy(cup.id)
-		var medal: String = ["", "  · bronze", "  · silver", "  · gold"][tr]
-		var b := hud.button(v, "%s%s" % [cup.name, medal] if open else "%s  (locked)" % cup.name, "choose", ["cup", i], i == 0, open)
-		b.tooltip_text = cup.blurb
 		var names := ", ".join(cup.tracks.map(func(id): return Tracks.by_id(id).name))
-		hud.note(v, ("%s · %s" % [cup.blurb, names]) if open else "Finish %s in the top 3" % Cups.ALL[i - 1].name, 14)
+		var sub: String = ("%s\n%s" % [cup.blurb, names]) if open else "Finish %s on the podium to open" % Cups.ALL[i - 1].name
+		var t := hud.tile(v, cup.name, sub, "choose", ["cup", i], i == 0, open)
+		t.extra.add_child(Medals.make_cup(cup.id, 30.0))
 	hud.button(v, "Back", "menu")
 	hud.focus_first()
 
 
 func show_tracks(kind: String) -> void:
 	var v := hud.open_screen("Quick race" if kind == "quick" else "Time trial",
-		"Five rivals, three laps. Win on Easy, Medium and Hard for each circuit's bronze, silver and gold." if kind == "quick" else "Just you and your ghost. Your best lap is saved.", 620)
+		"Five rivals, three laps. Win on Easy, Medium and Hard for each circuit's three medals." if kind == "quick" else "Just you and your ghost. Your best lap is saved.", 620)
 	hud.screen.set_meta("sub", true)
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 10)
-	v.add_child(grid)
 	for id in Cups.open_tracks():
 		var d := Tracks.by_id(id)
 		var best := Save.best_lap(id)
-		var b := hud.button(grid, "%s\n%s" % [d.name, ("best " + Hud.fmt(best)) if best > 0.0 else d.blurb], "choose", [kind, id])
-		b.custom_minimum_size = Vector2(0, 0)
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		b.clip_text = true
-		b.add_theme_font_size_override("font_size", 18)
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		var m := Medals.make(id, "", 18.0)
-		b.add_child(m)
-		b.resized.connect(func(): m.position = Vector2(b.size.x - m.custom_minimum_size.x - 12, 9))  # beside the name, above the blurb
+		var t := hud.tile(v, d.name, ("best lap " + Hud.fmt(best)) if best > 0.0 else d.blurb, "choose", [kind, id], false, true, 22.0)
+		var th := Ui.TrackThumb.new()
+		var tr := built(d)
+		for i in tr.n:
+			th.pts.append(tr.pos(i, 0.0))
+		th.custom_minimum_size = Vector2(70, 54)
+		t.lead.add_child(th)
+		if kind == "quick":
+			t.extra.add_child(Medals.make(id, "", 22.0))
 	if Cups.open_tracks().size() < 13:
-		hud.note(v, "More tracks open as you win cups.", 14)
+		hud.note(v, "More circuits open as you win cups.", 15)
 	hud.button(v, "Back", "menu")
 	hud.focus_first()
 
 
-## Pick the level of a race: Easy, Medium or Hard, each with its medal for the circuit.
+## Pick the level of a race: Easy, Medium or Hard, each with its medal colour.
 ## kind: "quick", "trial" or "cup" (arg: track id, or cup index).
 func show_levels(kind: String, arg: Variant) -> void:
 	var title: String = Cups.ALL[arg].name if kind == "cup" else Tracks.by_id(arg).name
 	var sub: String = {"quick": "Win the race to take this circuit's medal.",
-		"cup": "Win a race of the cup to take that circuit's medal.",
+		"cup": "Finish on the podium to take the cup's medal and open the next cup at that level.",
 		"trial": "Just you and your ghost: no medal here."}[kind]
-	var v := hud.open_screen(title, sub, 520)
+	var v := hud.open_screen(title, sub, 560)
 	hud.screen.set_meta("sub", true)
-	var blurb := {"easy": "Slower, a little more grip.", "normal": "Faster, less grip.", "pro": "Full speed, real grip limits."}
+	var blurb := {"easy": "Slower, a little more grip", "normal": "Faster, less grip", "pro": "Full speed, real grip limits"}
 	var last: String = Save.setting("level", "easy")
 	for l: String in Medals.LEVELS:
-		var won: bool = kind == "quick" and Save.medal(arg, l)
-		var tag := "" if kind == "trial" else ("  · %s %s" % [Medals.METAL[l], "won" if won else "medal"])
-		var b := hud.button(v, Medals.NAMES[l] + tag, "level", [kind, arg, l], l == last)
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var open := kind != "cup" or Cups.unlocked(arg, l)
+		var won := false
 		if kind == "quick":
-			var m := Medals.make(arg, l, 26.0)
-			b.add_child(m)
-			b.resized.connect(func(): m.position = Vector2(b.size.x - 26.0 - 14.0, (b.size.y - 26.0) / 2.0))
-		hud.note(v, blurb[l], 14)
+			won = Save.medal(arg, l)
+		elif kind == "cup":
+			won = Save.cup_trophy(Cups.ALL[arg].id, l) >= 1
+		var line: String = blurb[l] if open else "Finish %s on the podium at %s first" % [Cups.ALL[arg - 1].name, Medals.NAMES[l]]
+		var t := hud.tile(v, Medals.NAMES[l], line, "level", [kind, arg, l], false, open, 22.0)
+		if kind != "trial":
+			t.lead.add_child(Medals.disc(l, won, 42.0))
+		if l == last and open:
+			t.button.grab_focus.call_deferred()  # the level raced last
 	hud.button(v, "Back", "menu")
-	hud.focus_first()
+	if not Cups.unlocked(arg, last) if kind == "cup" else false:
+		hud.focus_first()
+
+
+## The garage: pick a car model and a paint. Looks only; the paint also colours the HUD.
+## focus: 0 previous, 1 next, 2+ a paint swatch.
+func show_garage(focus := -1) -> void:
+	var v := hud.open_screen("Garage", "", 560)
+	hud.screen.set_meta("sub", true)
+	var mi := Garage.model_index()
+	var m: Dictionary = Garage.MODELS[mi]
+	var view := Ui.CarView.new()
+	view.model = mi
+	view.paint = Garage.paint()
+	view.custom_minimum_size = Vector2(0, 300)
+	v.add_child(view)
+	var r := hud.row(v, 12)
+	var prev := hud.button(r, "<", "garage_model", -1)
+	prev.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	prev.custom_minimum_size.x = 76
+	var mid := VBoxContainer.new()
+	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mid.add_theme_constant_override("separation", -2)
+	r.add_child(mid)
+	var nl := Ui.shadow_label(hud.label(m.name, 38, true))
+	nl.add_theme_font_override("font", Ui.italic())
+	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mid.add_child(nl)
+	var bl := Ui.shadow_label(hud.label("%s  ·  %d/%d" % [m.blurb, mi + 1, Garage.MODELS.size()], 15, false, Color(1, 1, 1, 0.8)))
+	bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	bl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	bl.custom_minimum_size.x = 1
+	mid.add_child(bl)
+	var next := hud.button(r, ">", "garage_model", 1)
+	next.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	next.custom_minimum_size.x = 76
+	var pl := Ui.shadow_label(hud.label("PAINT · %s" % Garage.PAINTS[Garage.paint_index()].name.to_upper(), 16, true, Color(1, 1, 1, 0.85)))
+	pl.add_theme_font_override("font", Ui.italic())
+	v.add_child(pl)
+	var g := GridContainer.new()
+	g.columns = 5
+	g.add_theme_constant_override("h_separation", 10)
+	g.add_theme_constant_override("v_separation", 10)
+	v.add_child(g)
+	var focus_btn: Button = next if focus == 1 else (prev if focus == 0 else null)
+	for i in Garage.PAINTS.size():
+		var b := Button.new()
+		b.flat = true
+		b.custom_minimum_size = Vector2(0, 56)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.tooltip_text = Garage.PAINTS[i].name
+		var sw := Swatch.new()
+		sw.color = Garage.PAINTS[i].color
+		sw.chosen = i == Garage.paint_index()
+		b.add_child(sw)
+		b.focus_entered.connect(sw.queue_redraw)
+		b.focus_exited.connect(sw.queue_redraw)
+		b.pressed.connect(_on_action.bind("garage_paint", i))
+		g.add_child(b)
+		if focus == 2 + i:
+			focus_btn = b
+	hud.note(v, "Every car drives the same: pick the one you like. Your paint colours the race HUD too.", 15)
+	hud.button(v, "Done", "menu", null, true)
+	if focus_btn:
+		focus_btn.grab_focus.call_deferred()
+	else:
+		hud.focus_first()
+
+
+## A paint swatch: a slanted chip of the colour, ringed when chosen.
+class Swatch:
+	extends Control
+	var color := Color.WHITE
+	var chosen := false
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	func _draw() -> void:
+		var r := Rect2(Vector2(4, 6), size - Vector2(8, 12))
+		var k := r.size.y * 0.3
+		draw_colored_polygon(Ui.slant(Rect2(r.position + Vector2(3, 4), r.size), k), Color(0, 0, 0, 0.35))
+		draw_colored_polygon(Ui.slant(r, k), color)
+		draw_colored_polygon(Ui.slant(Rect2(r.position + Vector2(k * 0.5, 0), Vector2(r.size.x - k, r.size.y * 0.4)), k * 0.4), Color(1, 1, 1, 0.18))
+		var p := (get_parent() as Button)
+		if chosen or (p and p.has_focus()):
+			var o := Ui.slant(r.grow(4), k)
+			o.append(o[0])
+			draw_polyline(o, Color.WHITE, 3.0 if chosen else 2.0, true)
 
 
 func show_settings() -> void:
-	var v := hud.open_screen("Settings", "", 520)
+	var v := hud.open_screen("Settings", "", 560)
 	hud.screen.set_meta("sub", true)
 	hud.button(v, "Touch wheel: %s" % ("inverted" if invert else "normal"), "invert")
-	hud.note(v, "Turn the wheel at the bottom: put a finger on it (or anywhere) and turn it round.", 14)
+	hud.note(v, "Turn the wheel at the bottom: put a finger on it (or anywhere) and turn it round.", 15)
 	hud.button(v, "Camera: %s" % ("turns with the car" if world.cam_mode == "chase" else "north up"), "camera")
 	hud.button(v, "Sound: %s" % ("off" if sfx.muted else "on"), "mute")
-	hud.note(v, "Keys: arrows or A/D steer · P pause · C camera · M sound", 14)
+	hud.note(v, "Keys: arrows or A/D steer · P pause · C camera · M sound", 15)
 	hud.button(v, "Back", "menu")
 	hud.focus_first()
 
@@ -593,7 +702,7 @@ func show_results() -> void:
 		g.add_child(hud.label(h, 14, false, Color(1, 1, 1, 0.55)))
 	var win_t: float = order[0].finish_time
 	for c in order:
-		var col := Hud.HOT if c.is_player else Color.WHITE
+		var col := Ui.accent if c.is_player else Color.WHITE
 		g.add_child(hud.label(str(c.place), 20, true, col))
 		g.add_child(hud.label(c.name, 20, c.is_player, col))
 		var tt := Hud.fmt(c.finish_time) if c == order[0] else ("+%.2f" % (c.finish_time - win_t) if c.finished else "running")
@@ -634,16 +743,17 @@ func _show_standings(final: bool) -> void:
 	var sub := "Next: %s" % Tracks.by_id(cup.tracks[cup_run.round]).name
 	if final:
 		var tr := Cups.trophy_for(place)
-		Save.offer_trophy(cup.id, tr)
-		title = ["%s place" % Hud.ordinal(place), "Bronze!", "Silver!", "Gold!"][tr]
-		sub = "%s complete." % cup.name + (" Next cup unlocked." if tr >= 1 and cup_run.cup + 1 < Cups.ALL.size() else "")
+		var lvl: String = cup_run.get("level", "easy")
+		Save.offer_cup_trophy(cup.id, lvl, tr)
+		title = ["%s place" % Hud.ordinal(place), "3rd overall!", "2nd overall!", "Champion!"][tr]
+		sub = "%s complete." % cup.name + (" Next cup open on %s." % Medals.NAMES[lvl] if tr >= 1 and cup_run.cup + 1 < Cups.ALL.size() else "")
 		if tr == 0:
 			sub += " Finish in the top 3 to open the next cup."
 	var v := hud.open_screen(title, sub, 480)
 	for k in names.size():
 		var n: String = names[k]
 		var r := HBoxContainer.new()
-		var col := Hud.HOT if n == "You" else Color.WHITE
+		var col := Ui.accent if n == "You" else Color.WHITE
 		var l := hud.label("%d. %s" % [k + 1, n], 22, n == "You", col)
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		r.add_child(l)

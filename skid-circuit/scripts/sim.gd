@@ -48,7 +48,15 @@ const ROSTER := [
 	{"name": "Ruby", "color": Color("#eb3b5a")}, {"name": "Sol", "color": Color("#f7b731")},
 	{"name": "Iris", "color": Color("#8854d0")}, {"name": "Kit", "color": Color("#0fb9b1")},
 ]
-const PLAYER_COLOR := Color("#ff6b35")
+const PLAYER_COLOR := Color("#ff7a1a")
+const MODEL_COUNT := 8  # Garage.MODELS.size(): car looks, all driving the same
+
+
+## Two paints a glance can tell apart (rivals never wear the player's colour).
+static func far_from(a: Color, b: Color) -> bool:
+	var dh := absf(a.h - b.h)
+	dh = minf(dh, 1.0 - dh)
+	return dh > 0.06 or absf(a.v - b.v) > 0.35 or absf(a.s - b.s) > 0.45
 
 
 class Track:
@@ -122,6 +130,7 @@ class Car:
 	var in_steer := 0.0
 	var in_analog := false
 	var color := Color.WHITE
+	var model := 0  # Garage.MODELS index: looks only
 	var name := "Car"
 	var ai: AI = null
 	var is_player := false
@@ -748,12 +757,20 @@ static func make_race(t: Track, opts := {}) -> Race:
 		if s == player_slot:
 			car.name = "You"
 			car.color = opts.get("player_color", PLAYER_COLOR)
+			car.model = opts.get("player_model", 0)
 			car.is_player = true
 		else:
+			# rivals: the roster in order, skipping any paint too close to the player's
+			var pc: Color = opts.get("player_color", PLAYER_COLOR)
 			var r: Dictionary = ROSTER[ri % ROSTER.size()]
-			ri += 1
+			for k in ROSTER.size():
+				r = ROSTER[ri % ROSTER.size()]
+				ri += 1
+				if far_from(r.color, pc):
+					break
 			car.name = r.name
 			car.color = r.color
+			car.model = (s * 3 + 1) % MODEL_COUNT
 			var skill: float = opts.get("skill", 0.9) - (float(s) / total) * 0.04 + randf() * 0.02
 			car.skill = clampf(skill, 0.8, 1.0)
 			car.ai = make_ai(car.skill)

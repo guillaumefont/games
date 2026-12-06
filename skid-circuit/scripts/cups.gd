@@ -20,11 +20,17 @@ static func points_for(place: int) -> int:
 	return POINTS[place - 1] if place >= 1 and place <= POINTS.size() else 0
 
 
-## A cup is open once the one before it was finished on the podium.
-static func unlocked(index: int) -> bool:
+## A cup is open at a level once the one before it was finished on the podium at that level
+## (Guillaume, 2026-12-06). With no level: open at any level.
+static func unlocked(index: int, level := "") -> bool:
 	if index == 0:
 		return true
-	return Save.trophy(ALL[index - 1].id) >= 1
+	if level == "":
+		for l in ["easy", "normal", "pro"]:
+			if unlocked(index, l):
+				return true
+		return false
+	return Save.cup_trophy(ALL[index - 1].id, level) >= 1
 
 
 ## Every track id you can pick for a single race or time trial: the tracks of open cups.

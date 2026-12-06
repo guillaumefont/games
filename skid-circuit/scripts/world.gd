@@ -468,37 +468,11 @@ class CarSprite:
 		queue_redraw()
 
 	func _draw() -> void:
-		var L := Sim.CAR_LENGTH
-		var W := Sim.CAR_WIDTH
-		var col := Color(1, 1, 1, 0.38) if ghost else car.color
-		var steer := 0.0 if ghost else car.steer
-		if not ghost:
-			draw_set_transform(Vector2(0.45, 0.6).rotated(-rotation), 0.0, Vector2.ONE)
-			_round_rect(Rect2(-L / 2, -W / 2, L, W), 0.7, Color(0, 0, 0, 0.28))
-			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		# wheels
-		var tyre := Color(0.09, 0.09, 0.1, col.a if ghost else 1.0)
-		for w in [[1.25, -0.88, steer], [1.25, 0.88, steer], [-1.3, -0.9, 0.0], [-1.3, 0.9, 0.0]]:
-			draw_set_transform(Vector2(w[0], w[1]), w[2], Vector2.ONE)
-			draw_rect(Rect2(-0.38, -0.17, 0.76, 0.34), tyre)
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		_round_rect(Rect2(-L / 2, -W / 2 + 0.08, L, W - 0.16), 0.65, col)
 		if ghost:
+			Garage.draw_car(self, 0, Color(1, 1, 1, 0.38), 0.0, false, Vector2.ZERO, true)
 			return
-		draw_rect(Rect2(-L / 2 + 0.4, W / 2 - 0.42, L - 0.8, 0.3), Color(0, 0, 0, 0.16))
-		draw_rect(Rect2(-L / 2 + 0.4, -W / 2 + 0.12, L - 0.8, 0.26), Color(1, 1, 1, 0.18))
-		draw_rect(Rect2(-L / 2 + 0.2, -0.16, L - 0.4, 0.32), Color(1, 1, 1, 0.85))
-		draw_colored_polygon(PackedVector2Array([Vector2(0.75, -0.66), Vector2(0.75, 0.66), Vector2(-0.55, 0.6), Vector2(-0.55, -0.6)]), Color("#1e2733"))
-		draw_colored_polygon(PackedVector2Array([Vector2(0.75, -0.66), Vector2(0.75, -0.1), Vector2(0.2, -0.62)]), Color(0.63, 0.78, 1.0, 0.35))
-		draw_rect(Rect2(L / 2 - 0.22, -0.78, 0.18, 0.36), Color("#fff6d0"))
-		draw_rect(Rect2(L / 2 - 0.22, 0.42, 0.18, 0.36), Color("#fff6d0"))
 		var braking := car.drifting != 0 or car.throttle < 0.5
-		var tail := Color("#ff2a2a") if braking else Color("#7a1d1d")
-		draw_rect(Rect2(-L / 2 + 0.02, -0.8, 0.16, 0.42), tail)
-		draw_rect(Rect2(-L / 2 + 0.02, 0.38, 0.16, 0.42), tail)
-		if braking:
-			draw_circle(Vector2(-L / 2 - 0.3, -0.6), 0.6, Color(1, 0.16, 0.16, 0.25))
-			draw_circle(Vector2(-L / 2 - 0.3, 0.6), 0.6, Color(1, 0.16, 0.16, 0.25))
+		Garage.draw_car(self, car.model, car.color, car.steer, braking, Vector2(0.45, 0.6).rotated(-rotation))
 		if car.is_player:
 			draw_colored_polygon(PackedVector2Array([Vector2(-0.7, -0.38), Vector2(-1.1, 0), Vector2(-0.7, 0.38), Vector2(-0.88, 0)]), Color.WHITE)
 
