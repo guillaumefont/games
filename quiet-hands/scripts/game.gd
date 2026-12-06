@@ -112,6 +112,12 @@ func tap() -> void:
 	sim.act("tap")
 
 
+## A one-tap action: knife, fire, use.
+func act(kind: String) -> void:
+	if sim.result == "":
+		sim.act(kind)
+
+
 ## The last aim goes with the release, so a quick flick between two ticks still acts.
 func release_aim(aim: Array) -> void:
 	if not aim.is_empty():

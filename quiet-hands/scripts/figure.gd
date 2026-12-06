@@ -95,7 +95,19 @@ func build(kind: String) -> void:
 	var skull := part(sphere(0.105, 12), ms)
 	skull.scale = Vector3(0.92, 1.08, 1.0)
 	head.add_child(skull)
-	head.add_child(part(box(Vector3(0.03, 0.04, 0.03)), ms, Vector3(0, -0.01, -0.105)))   # nose
+	head.add_child(part(box(Vector3(0.03, 0.045, 0.035)), ms, Vector3(0, -0.012, -0.105)))   # nose
+	# eyes, brows, mouth, ears: seen on the portraits
+	var eye := Looks.surf(Color(0.93, 0.92, 0.88), "grain", 0.1, 0.3, 0.0)
+	var iris := Looks.surf(Color(0.12, 0.1, 0.09), "grain", 0.1, 0.2, 0.0)
+	var hair := Looks.surf(Color(0.12, 0.09, 0.07) if kind != "keeper" else Color(0.35, 0.27, 0.18), "fibre", 0.1, 0.9, 0.2)
+	for x in [-0.038, 0.038]:
+		head.add_child(part(sphere(0.016, 8), eye, Vector3(x, 0.02, -0.093)))
+		head.add_child(part(sphere(0.009, 6), iris, Vector3(x, 0.02, -0.106)))
+		head.add_child(part(box(Vector3(0.04, 0.009, 0.012)), hair, Vector3(x, 0.047, -0.1)))
+		head.add_child(part(_squash(sphere(0.022, 8), 0.5), ms, Vector3(x * 2.55, 0.0, 0.0)))
+	head.add_child(part(box(Vector3(0.045, 0.008, 0.01)), Looks.surf(Color(0.45, 0.25, 0.22), "grain", 0.1, 0.5, 0.0), Vector3(0, -0.05, -0.098)))
+	if kind == "guard" or kind == "officer":
+		head.add_child(part(box(Vector3(0.06, 0.012, 0.012)), hair, Vector3(0, -0.035, -0.1)))   # moustache
 	match kind:
 		"guard":
 			# steel helmet with a short brim and chin strap; pouches, a bedroll on a pack
@@ -210,61 +222,186 @@ func _jointed(at: Vector3, r0: float, r1: float, l0: float, l1: float, m: Materi
 	return pivot
 
 
-## Places the figure: ground position (x, z), facing (sim 2D vector), height.
+## Places the figure: ground position (x, z), facing (sim 2D vector), height. The body turns
+## toward the facing smoothly (in animate); lying and carried poses snap.
 func place(p: Vector2, facing: Vector2, y := 0.0) -> void:
 	position = Vector3(p.x, y, p.y)
 	if facing.length() > 0.01:
-		rotation.y = atan2(-facing.x, -facing.y)
+		_yaw = atan2(-facing.x, -facing.y)
+		if not _placed:
+			rotation.y = _yaw
+			_placed = true
 
 
-## Animates from how far it moved since last frame. crouch 0..1, aim: arms forward.
-func animate(delta: float, crouch: float, aim: bool, run: bool) -> void:
+var _yaw := 0.0
+var _placed := false
+var _t := 0.0
+var _gesture := ""
+var _gesture_t := 9.0
+var _lie_p := 0.0             # 0 standing .. 1 lying (a fall plays between)
+var _seed := 0.0
+
+
+## A one-off move on top of the walk: stab, shoot, throw, vault, whistle, point, startle, hit.
+func gesture(kind: String) -> void:
+	_gesture = kind
+	_gesture_t = 0.0
+
+
+const GESTURE_LEN := {"stab": 0.42, "shoot": 0.32, "throw": 0.55, "vault": 0.45, "whistle": 0.6,
+	"point": 0.7, "startle": 0.6, "hit": 0.35}
+
+
+## Animates from how far it moved since last frame. crouch 0..1, aim: rifle up, run, work:
+## kneeling with hands busy (cutting, planting, climbing).
+func animate(delta: float, crouch: float, aim: bool, run: bool, work := false) -> void:
+	_t += delta
+	if _seed == 0.0:
+		_seed = fmod(position.x * 1.37 + position.z * 0.71, 6.28) + 0.01
+	rotation.y = lerp_angle(rotation.y, _yaw, minf(1.0, delta * 12.0))
 	var moved := Vector2(position.x - _last.x, position.z - _last.z).length()
 	_last = position
 	_speed = lerpf(_speed, moved / maxf(delta, 0.001), 0.3)
-	var stride := clampf(_speed / 3.0, 0.0, 1.0)
-	phase += moved * (2.2 if run else 3.0)
-	var sw := sin(phase) * (0.75 if run else 0.5) * stride
+	var stride := clampf(_speed / (4.0 if run else 2.2), 0.0, 1.0)
+	phase += moved * (2.1 if run else 3.2)
+	var sw := sin(phase) * (0.85 if run else 0.5) * stride
+	_lie_p = 0.0
 	rotation.x = 0.0
 	rotation.z = 0.0
-	hips.rotation = Vector3.ZERO
-	hips.position = Vector3(0, 0.92 - crouch * 0.28 + absf(cos(phase)) * 0.04 * stride, 0)
-	torso.rotation = Vector3(-0.15 * stride - crouch * 0.45 - (0.15 if run else 0.0), 0, 0)
-	leg_l.rotation = Vector3(sw - crouch * 0.6, 0, 0)
-	leg_r.rotation = Vector3(-sw - crouch * 0.6, 0, 0)
-	_lower(leg_l).rotation = Vector3(-maxf(0.0, -sin(phase - 0.6)) * 1.1 * stride - crouch * 1.1, 0, 0)
-	_lower(leg_r).rotation = Vector3(-maxf(0.0, sin(phase - 0.6)) * 1.1 * stride - crouch * 1.1, 0, 0)
+	var breathe := sin(_t * 1.7 + _seed) * (1.0 - stride)
+	if work:
+		crouch = 0.9
+	# legs: thighs forward and knees back when low; knees lift on the forward swing
+	var low := crouch * 0.75
+	hips.rotation = Vector3(0, sin(phase) * 0.12 * stride, 0)
+	hips.position = Vector3(0, 0.94 - low * 0.38 + absf(cos(phase)) * (0.07 if run else 0.03) * stride, 0)
+	leg_l.rotation = Vector3(sw + low * 0.9, 0, 0)
+	leg_r.rotation = Vector3(-sw + low * 0.9, 0, 0)
+	_lower(leg_l).rotation = Vector3(-low * 1.7 - maxf(0.0, sin(phase + 1.2)) * (1.3 if run else 0.8) * stride, 0, 0)
+	_lower(leg_r).rotation = Vector3(-low * 1.7 - maxf(0.0, -sin(phase + 1.2)) * (1.3 if run else 0.8) * stride, 0, 0)
+	# body: lean into a run, hunch when sneaking, counter-turn the shoulders, breathe
+	torso.rotation = Vector3(-0.08 * stride - crouch * 0.42 - (0.28 if run else 0.0) + breathe * 0.015, -sin(phase) * 0.18 * stride, 0)
+	head.rotation = Vector3(crouch * 0.35 + (0.2 if run else 0.0), sin(_t * 0.4 + _seed) * 0.25 * (1.0 - stride) * (0.0 if aim else 1.0), 0)
 	if aim:
-		arm_l.rotation = Vector3(1.2, 0, 0.45)
-		_lower(arm_l).rotation = Vector3(0.5, 0, 0)
-		arm_r.rotation = Vector3(0.9, 0, -0.15)
+		arm_l.rotation = Vector3(1.25, 0, 0.42)
+		_lower(arm_l).rotation = Vector3(0.45, 0, 0)
+		arm_r.rotation = Vector3(0.95, 0, -0.18)
+		_lower(arm_r).rotation = Vector3(0.95, 0, 0)
+		head.rotation.x = 0.1
+	elif work:
+		var busy := sin(_t * 9.0) * 0.18
+		arm_l.rotation = Vector3(1.1 + busy, 0, 0.2)
+		arm_r.rotation = Vector3(1.0 - busy, 0, -0.2)
+		_lower(arm_l).rotation = Vector3(0.9, 0, 0)
 		_lower(arm_r).rotation = Vector3(0.9, 0, 0)
+		head.rotation.x = 0.5
 	else:
-		arm_l.rotation = Vector3(-sw * 0.8, 0, 0.1)
-		arm_r.rotation = Vector3(sw * 0.8 + (0.35 if gun != null else 0.0), 0, -0.1)
-		_lower(arm_l).rotation = Vector3(0.25 + maxf(0.0, -sw) * 0.5, 0, 0)
-		_lower(arm_r).rotation = Vector3(0.25 + maxf(0.0, sw) * 0.5 + (0.6 if gun != null else 0.0), 0, 0)
+		var carry := 0.35 if gun != null else 0.0
+		arm_l.rotation = Vector3(-sw * 0.9 + crouch * 0.4, 0, 0.1 + breathe * 0.02)
+		arm_r.rotation = Vector3(sw * 0.9 + carry + crouch * 0.3, 0, -0.1 - breathe * 0.02)
+		_lower(arm_l).rotation = Vector3(0.2 + (0.9 if run else 0.25) * (0.5 + 0.5 * maxf(0.0, -sin(phase))) * maxf(stride, 0.3), 0, 0)
+		_lower(arm_r).rotation = Vector3(0.2 + (0.9 if run else 0.25) * (0.5 + 0.5 * maxf(0.0, sin(phase))) * maxf(stride, 0.3) + carry * 1.6, 0, 0)
+	_apply_gesture(delta)
+
+
+func _apply_gesture(delta: float) -> void:
+	if _gesture == "":
+		return
+	_gesture_t += delta
+	var length: float = GESTURE_LEN.get(_gesture, 0.4)
+	var u := _gesture_t / length
+	if u >= 1.0:
+		_gesture = ""
+		return
+	var k := sin(u * PI)               # 0 -> 1 -> 0
+	match _gesture:
+		"stab":
+			# a lunge and a thrust: step in low, right arm drives forward, left arm grabs
+			var thrust := clampf(u * 2.5, 0.0, 1.0) * (1.0 - clampf((u - 0.6) * 2.5, 0.0, 1.0))
+			torso.rotation.x -= 0.45 * k
+			hips.position.y -= 0.12 * k
+			leg_l.rotation.x += 0.6 * k
+			leg_r.rotation.x -= 0.5 * k
+			arm_r.rotation = Vector3(1.6 * thrust - 0.4 * (1.0 - thrust), 0, -0.1)
+			_lower(arm_r).rotation = Vector3(0.2, 0, 0)
+			arm_l.rotation = Vector3(1.4 * k, 0, 0.2)
+			_lower(arm_l).rotation = Vector3(0.6 * k, 0, 0)
+		"shoot":
+			# recoil: the shoulder kicks back, the muzzle climbs
+			var kick := exp(-u * 8.0)
+			torso.rotation.x += 0.18 * kick
+			arm_r.rotation.x += 0.3 * kick
+			arm_l.rotation.x += 0.3 * kick
+		"throw":
+			# wind up behind the head, whip over the top
+			var arm := -2.4 + 3.8 * smoothstep(0.35, 0.75, u) if u > 0.2 else -2.4 * u / 0.2
+			arm_r.rotation = Vector3(arm, 0, -0.2)
+			_lower(arm_r).rotation = Vector3(0.6 * (1.0 - k), 0, 0)
+			torso.rotation.x -= 0.25 * smoothstep(0.35, 0.8, u)
+			torso.rotation.y += 0.35 * (1.0 - u)
+			arm_l.rotation.x += 0.8 * k
+		"vault":
+			# a hop with the legs tucked and a hand on the wall
+			hips.position.y += 0.45 * k
+			leg_l.rotation.x += 1.2 * k
+			leg_r.rotation.x += 0.9 * k
+			_lower(leg_l).rotation.x -= 1.4 * k
+			_lower(leg_r).rotation.x -= 1.2 * k
+			arm_l.rotation = Vector3(0.8 * k, 0, 0.3)
+			torso.rotation.x -= 0.3 * k
+		"whistle":
+			arm_l.rotation = Vector3(2.2 * k, 0, 0.4)
+			_lower(arm_l).rotation = Vector3(2.0 * k, 0, 0)
+			head.rotation.x -= 0.2 * k
+		"point":
+			arm_l.rotation = Vector3(1.5 * k, 0, 0.1)
+			_lower(arm_l).rotation = Vector3(0.0, 0, 0)
+		"startle":
+			# a jolt back, arms up, head snaps round
+			torso.rotation.x += 0.35 * k
+			hips.position.y += 0.06 * k
+			arm_l.rotation.x += 1.0 * k
+			arm_r.rotation.x += 0.6 * k
+			head.rotation.y += 0.4 * sin(u * 12.0) * k
+		"hit":
+			torso.rotation.x += 0.5 * k
+			torso.rotation.z += 0.25 * k
+			head.rotation.x += 0.4 * k
 
 
 func _lower(limb: Node3D) -> Node3D:
 	return limb.get_meta("lower")
 
 
-## Lying on the ground: face down (flat) or on the back (dead).
-func lie(dead: bool) -> void:
+## Lying on the ground: face down (flat) or on the back (dead). A body falls over 0.5 s
+## (knees give first), someone lying down goes down over 0.35 s.
+func lie(dead: bool, delta := 1.0) -> void:
+	rotation.y = _yaw
+	_lie_p = minf(1.0, _lie_p + delta / (0.5 if dead else 0.35))
+	var p := _lie_p
+	var e := p * p * (3.0 - 2.0 * p)
 	for l in [leg_l, leg_r, arm_l, arm_r]:
 		_lower(l).rotation = Vector3.ZERO
-	hips.position = Vector3(0, 0.14, 0)
-	hips.rotation = Vector3(PI / 2 * (-1.0 if dead else 1.0), 0, 0)
-	torso.rotation = Vector3.ZERO
-	leg_l.rotation = Vector3(0, 0, 0.12)
-	leg_r.rotation = Vector3(0, 0, -0.12)
-	arm_l.rotation = Vector3(0, 0, 0.5 if dead else 2.6)
-	arm_r.rotation = Vector3(0, 0, -0.5 if dead else -2.6)
+	var buckle := sin(minf(p * 1.6, 1.0) * PI) * (1.0 - e)
+	hips.position = Vector3(0, lerpf(0.94, 0.14, e) - buckle * 0.2, 0)
+	hips.rotation = Vector3(PI / 2 * (-1.0 if dead else 1.0) * e, 0, 0)
+	torso.rotation = Vector3(0.5 * buckle * (1.0 if dead else -1.0), 0, 0)
+	head.rotation = Vector3.ZERO
+	leg_l.rotation = Vector3(0.6 * buckle, 0, 0.12 * e)
+	leg_r.rotation = Vector3(0.4 * buckle, 0, -0.12 * e)
+	_lower(leg_l).rotation = Vector3(-1.2 * buckle, 0, 0)
+	_lower(leg_r).rotation = Vector3(-1.0 * buckle, 0, 0)
+	arm_l.rotation = Vector3(0.8 * buckle, 0, (0.5 if dead else 2.6) * e)
+	arm_r.rotation = Vector3(0.8 * buckle, 0, -(0.5 if dead else 2.6) * e)
+	if dead and p >= 1.0:
+		_lower(arm_l).rotation = Vector3(0.4, 0, 0)
+		_lower(leg_r).rotation = Vector3(-0.5, 0, 0)
 
 
 ## Over someone's shoulder.
 func carried() -> void:
+	_lie_p = 1.0
+	rotation.y = _yaw
 	for l in [leg_l, leg_r, arm_l, arm_r]:
 		_lower(l).rotation = Vector3(0.3, 0, 0)
 	hips.position = Vector3(0, 0, 0)

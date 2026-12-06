@@ -5,12 +5,14 @@ extends Control
 ##
 ## - MOVE (bottom left): slide your left thumb anywhere on the left half; the stick follows it.
 ##   Inside the inner ring you sneak (silent), past it you run (loud).
-## - The big action button (bottom right): KNIFE / FIRE / THROW. Hold it and slide toward where
-##   you want it, let go to do it; slide back onto the button to cancel. A quick tap does it
-##   straight ahead. Sliding from anywhere else on the right half aims too (the fast way).
+## - The big action button (bottom right), one tap, nothing to hold (Guillaume, 2026-12-06): KNIFE
+##   takes down the guard in reach (or lunges ahead), FIRE locks on the guard Keeper faces and
+##   fires once steady (tap again: the next guard), THROW throws a firecracker ahead. Sliding from
+##   the button, or anywhere on the right half, aims by hand instead (let go to act).
 ## - The small button: WHISTLE / MARK / LIE FLAT (a tap).
 ## - The yellow button: whatever is in reach here (Vault, Pick up body, Climb up, Cut fence,
-##   Plant charge...), held; grey when there is nothing.
+##   Plant charge...): one tap starts it, it finishes by itself; moving cancels. Grey when there
+##   is nothing.
 ## - Portraits on the right, with name and role: tap to switch at once.
 ## Nothing is ever done by tapping a spot on the map. A coach line at the top says what to do
 ## next and points at the control or the place to use.
@@ -33,7 +35,6 @@ const ACTION_R := 78.0
 const SECOND_R := 50.0
 const USE_R := 58.0
 
-const ACTION_NAMES := ["KNIFE", "FIRE", "THROW"]
 const USE_COLOR := Color(1.0, 0.82, 0.3)
 
 var game: Node   # Game
@@ -57,6 +58,7 @@ var bests := {}            # id -> seconds
 var seen := {}             # what has happened this run, for the coach (Missions.note)
 var _step := -1            # the coach step shown
 var _step_t := 0.0         # when it changed (for the tick flash)
+var faces: Faces
 var _hint := ""            # a one-off hint (e.g. Keeper's tap) and until when
 var _hint_until := 0.0
 
@@ -65,6 +67,8 @@ func _ready() -> void:
 	font = ThemeDB.fallback_font
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	faces = Faces.new()
+	add_child(faces)
 
 
 func _process(delta: float) -> void:
@@ -194,8 +198,7 @@ func _touch(i: int, p: Vector2, pressed: bool) -> void:
 			touches[i] = {"kind": "stick", "start": p, "pos": p, "t0": t}
 			return
 		if p.distance_to(use_pos()) < USE_R + 12:
-			touches[i] = {"kind": "ctx", "start": p, "pos": p, "t0": t}
-			ctx_held = true
+			game.act("use")
 			return
 		if p.distance_to(second_pos()) < SECOND_R + 12:
 			game.tap()
@@ -213,30 +216,30 @@ func _touch(i: int, p: Vector2, pressed: bool) -> void:
 	match tc.kind:
 		"stick":
 			stick = Vector2.ZERO
-		"ctx":
-			ctx_held = false
 		"aim":
 			if tc.moved and not tc.cancel:
 				game.release_aim(aim_input())
 			elif tc.moved:
 				game.cancel_aim()
-			elif tc.button and t - tc.t0 < TAP_TIME:
+			elif tc.button:
 				_quick_action()
 			aiming = false
 
 
-## A quick tap on the action button: Wren lunges and Fuse throws straight ahead; Keeper needs a
-## steady aim, so he gets a hint instead.
+## A tap on the action button: KNIFE goes for the guard in reach, FIRE locks on and fires once
+## steady, THROW throws a firecracker ahead.
 func _quick_action() -> void:
 	var a := sim.agents[sim.active]
 	match a.idx:
 		Sim.KEEPER:
-			_hint = "Hold FIRE and slide toward a guard"
-			_hint_until = t + 2.5
+			if sim.fire_targets(a).is_empty():
+				_hint = "No guard in sight"
+				_hint_until = t + 1.5
+			game.act("fire")
 		Sim.FUSE:
 			game.release_aim([a.facing, 0.55])
 		_:
-			game.release_aim([a.facing, 1.0])
+			game.act("knife")
 
 
 func _drag(tc: Dictionary) -> void:
@@ -294,7 +297,11 @@ func _key(e: InputEventKey) -> void:
 				else:
 					game.tap()
 		KEY_E:
-			keys_ctx = e.pressed
+			if e.pressed:
+				game.act("use")
+		KEY_F:
+			if e.pressed:
+				_quick_action()
 		KEY_R:
 			if e.pressed:
 				restart_pressed.emit()
@@ -418,7 +425,7 @@ func _draw_portraits() -> void:
 		elif a.aboard:
 			c = c.darkened(0.6)
 		draw_circle(p, PORTRAIT_R, c.darkened(0.15) if i != sim.active else c)
-		_text(p + Vector2(0, 11), Sim.NAMES[i].left(1), 30, Color(0.05, 0.05, 0.08), HORIZONTAL_ALIGNMENT_CENTER, 80)
+		_face(i, p, PORTRAIT_R - 3, 1.0 if a.alive else 0.35)
 		# name and role to the left of the portrait
 		var tc := Color(1, 1, 1, 0.95 if i == sim.active else 0.7)
 		_text(p + Vector2(-PORTRAIT_R - 116, -2), Sim.NAMES[i], 19, tc, HORIZONTAL_ALIGNMENT_RIGHT, 108)
@@ -472,12 +479,6 @@ func _draw_stick() -> void:
 		_text(st + Vector2(0, -STICK_R - 12), "slide your left thumb", 15, Color(1, 1, 1, 0.5), HORIZONTAL_ALIGNMENT_CENTER, 240)
 
 
-func _second_label(a: Sim.Agent) -> String:
-	match a.idx:
-		Sim.KEEPER: return "MARK"
-		Sim.FUSE: return "STAND UP" if a.flat else "LIE FLAT"
-	return "WHISTLE"
-
 
 func _action_ready(a: Sim.Agent) -> bool:
 	match a.idx:
@@ -503,39 +504,64 @@ func _draw_buttons() -> void:
 	draw_arc(p, ACTION_R, 0, TAU, 56, Color(1, 1, 1, 0.9 if held else 0.5), 3.0)
 	if a.idx == Sim.WREN and a.cooldown > 0.0:
 		draw_arc(p, ACTION_R - 3, -PI / 2, -PI / 2 + TAU * (1.0 - a.cooldown / Sim.LUNGE_COOLDOWN), 48, Color.WHITE, 5.0)
-	var name: String = ACTION_NAMES[a.idx]
-	if a.idx == Sim.WREN and a.carrying >= 0:
-		name = "(carrying)"
-	_text(p + Vector2(0, 4), name, 26, Color(1, 1, 1, 0.95 if ready else 0.45), HORIZONTAL_ALIGNMENT_CENTER, 200)
-	var sub := "hold + slide"
+	var icon_col := Color(1, 1, 1, 0.95 if ready else 0.4)
+	Icons.draw(self, ["knife", "fire", "throw"][a.idx], p, ACTION_R * 0.52, icon_col)
 	if a.idx != Sim.WREN:
-		sub = "%d left" % a.ammo if a.ammo > 0 else "none left"
-	_text(p + Vector2(0, 28), sub, 14, Color(1, 1, 1, 0.6), HORIZONTAL_ALIGNMENT_CENTER, 200)
+		_badge(p + Vector2(ACTION_R * 0.66, -ACTION_R * 0.66), str(a.ammo), col)
+	if a.idx == Sim.KEEPER and a.auto_target >= 0:
+		var k := clampf(a.aim_settle / Sim.AIM_SETTLE, 0.0, 1.0)
+		draw_arc(p, ACTION_R - 4, -PI / 2, -PI / 2 + TAU * k, 48, Color.WHITE, 6.0)
 	# second
 	var q := second_pos()
 	draw_circle(q, SECOND_R, Color(0.06, 0.07, 0.1, 0.8))
 	draw_arc(q, SECOND_R, 0, TAU, 40, Color(col, 0.8), 3.0)
-	_text(q + Vector2(0, 2), _second_label(a), 16, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 140)
-	_text(q + Vector2(0, 20), "tap", 13, Color(1, 1, 1, 0.5), HORIZONTAL_ALIGNMENT_CENTER, 100)
-	# use (context)
+	var second := "whistle"
+	if a.idx == Sim.KEEPER:
+		second = "mark"
+	elif a.idx == Sim.FUSE:
+		second = "stand" if a.flat else "flat"
+	Icons.draw(self, second, q, SECOND_R * 0.55, Color(1, 1, 1, 0.92))
+	# use (context): the picture of what's in reach
 	var u := use_pos()
 	var c := sim.context(a)
 	if c.is_empty():
 		draw_circle(u, USE_R, Color(0.06, 0.07, 0.1, 0.5))
 		draw_arc(u, USE_R, 0, TAU, 40, Color(1, 1, 1, 0.2), 2.0)
-		_text(u + Vector2(0, 5), "USE", 16, Color(1, 1, 1, 0.3), HORIZONTAL_ALIGNMENT_CENTER, 120)
-		_text(u + Vector2(0, 24), "nothing near", 12, Color(1, 1, 1, 0.25), HORIZONTAL_ALIGNMENT_CENTER, 120)
+		Icons.draw(self, "use", u, USE_R * 0.5, Color(1, 1, 1, 0.22))
 	else:
-		draw_circle(u, USE_R, Color(USE_COLOR, 0.9))
-		draw_arc(u, USE_R, 0, TAU, 40, Color(1, 1, 1, 0.9 if context_held() else 0.6), 3.0)
+		draw_circle(u, USE_R, Color(USE_COLOR, 0.92))
+		draw_arc(u, USE_R, 0, TAU, 40, Color(1, 1, 1, 0.6), 3.0)
+		var kind := str(c.kind)
+		if kind == "drop" and str(c.label).begins_with("Hide"):
+			kind = "hide"
+		Icons.draw(self, kind, u, USE_R * 0.55, Color(0.08, 0.07, 0.04))
 		if a.hold_kind != "":
 			draw_arc(u, USE_R - 6, -PI / 2, -PI / 2 + TAU * a.hold_t / a.hold_need, 40, Color(0.1, 0.1, 0.1), 8.0)
-		_text(u + Vector2(0, 2), str(c.label).to_upper(), 15, Color(0.08, 0.07, 0.04), HORIZONTAL_ALIGNMENT_CENTER, USE_R * 2 + 30)
-		_text(u + Vector2(0, 20), "hold", 13, Color(0.1, 0.1, 0.1, 0.7), HORIZONTAL_ALIGNMENT_CENTER, 100)
-		if not context_held():
+		else:
 			draw_arc(u, USE_R + 5 + 4 * sin(t * 6.0), 0, TAU, 40, Color(USE_COLOR, 0.6), 3.0)
 	if _hint != "" and t < _hint_until:
 		_text(p + Vector2(-60, -ACTION_R - 20), _hint, 18, Color(1, 1, 1, 0.9), HORIZONTAL_ALIGNMENT_CENTER, 420)
+
+
+## A character's face (rendered from the 3D figure, see Faces) in a circle.
+func _face(i: int, p: Vector2, r: float, bright: float) -> void:
+	var tex: Texture2D = faces.texture(i) if faces != null else null
+	if tex == null:
+		_text(p + Vector2(0, r * 0.25), Sim.NAMES[i].left(1), int(r * 0.7), Color(0.05, 0.05, 0.08), HORIZONTAL_ALIGNMENT_CENTER, r * 2)
+		return
+	var pts := PackedVector2Array()
+	var uvs := PackedVector2Array()
+	for k in 32:
+		var d := Vector2.RIGHT.rotated(k * TAU / 32)
+		pts.append(p + d * r)
+		uvs.append(Vector2(0.5, 0.5) + d * 0.5)
+	draw_colored_polygon(pts, Color(bright, bright, bright), uvs, tex)
+
+
+func _badge(p: Vector2, s: String, col: Color) -> void:
+	draw_circle(p, 15, Color(0.06, 0.07, 0.1, 0.95))
+	draw_arc(p, 15, 0, TAU, 24, col, 2.0)
+	_text(p + Vector2(0, 6), s, 17, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 40)
 
 
 func _draw_aim() -> void:
@@ -583,7 +609,7 @@ func _draw_world_tags() -> void:
 	var ap = game.screen_pos(a.pos, Stage.PERCH_H + 2.2 if a.perch else 2.2)
 	var c := sim.context(a)
 	if not c.is_empty() and ap != null and not a.aiming:
-		_tag(ap + Vector2(0, -16), "hold USE: " + str(c.label), USE_COLOR)
+		_tag(ap + Vector2(0, -16), str(c.label), USE_COLOR)
 	if a.idx == Sim.WREN and a.carrying < 0:
 		for g in sim.guards:
 			if g.state == Sim.DEAD or g.pos.distance_to(a.pos) > 5.0:
@@ -596,7 +622,7 @@ func _draw_world_tags() -> void:
 				continue
 			if lt[1] == "takedown":
 				var in_reach := g.pos.distance_to(a.pos) < Sim.LUNGE_REACH
-				_tag(gp, "KNIFE: takedown" if in_reach else "get closer", Color(0.5, 1.0, 0.6))
+				_tag(gp, "takedown" if in_reach else "get closer", Color(0.5, 1.0, 0.6))
 			else:
 				_tag(gp, "he'd see you: go behind", Color(1, 0.55, 0.35))
 	if a.idx == Sim.KEEPER and a.aiming and a.aim_snap >= 0:
@@ -629,8 +655,14 @@ func _draw_coach() -> void:
 	var fresh := clampf((t - _step_t) / 0.3, 0.0, 1.0)
 	draw_rect(r, Color(0.05, 0.06, 0.09, 0.78 * fresh))
 	draw_rect(r, Color(USE_COLOR, 0.8 * fresh), false, 2.0)
-	_text(Vector2(r.position.x + 14, r.position.y + 22), "STEP %d / %d" % [k + 1, steps], 14, Color(USE_COLOR, fresh), HORIZONTAL_ALIGNMENT_LEFT, 200)
-	draw_multiline_string(font, r.position + Vector2(14, 46), st.text, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 28, 19, 2, Color(1, 1, 1, fresh))
+	_text(Vector2(r.position.x + (84 if st.has("icon") else 14), r.position.y + 22), "STEP %d / %d" % [k + 1, steps], 14, Color(USE_COLOR, fresh), HORIZONTAL_ALIGNMENT_LEFT, 200)
+	var tx := 14.0
+	if st.has("icon"):
+		var ic := r.position + Vector2(44, 40)
+		draw_circle(ic, 28, Color(0.15, 0.17, 0.22, fresh))
+		Icons.draw(self, str(st.icon), ic, 17, Color(1, 1, 1, fresh))
+		tx = 84.0
+	draw_multiline_string(font, r.position + Vector2(tx, 46), st.text, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - tx - 14, 19, 2, Color(1, 1, 1, fresh))
 	if k > 0 and t - _step_t < 1.2:
 		_text(Vector2(r.end.x - 40, r.position.y + 24), "✓", 26, Color(0.5, 1, 0.6, 1.0 - (t - _step_t) / 1.2), HORIZONTAL_ALIGNMENT_CENTER, 40)
 	_point_at(str(st.get("show", "")))
@@ -842,8 +874,8 @@ func _draw_menu() -> void:
 		var sq: Array = m.squad
 		for j in sq.size():
 			var cp := Vector2(r.get_center().x + (j - (sq.size() - 1) / 2.0) * 64, r.position.y + 62)
-			draw_circle(cp, 26, Stage.SQUAD_COLORS[sq[j]])
-			_text(cp + Vector2(0, 9), Sim.NAMES[sq[j]].left(1), 24, Color(0.05, 0.05, 0.08), HORIZONTAL_ALIGNMENT_CENTER, 50)
+			draw_circle(cp, 28, Stage.SQUAD_COLORS[sq[j]])
+			_face(sq[j], cp, 25, 1.0)
 		_text(Vector2(r.get_center().x, r.position.y + 126), m.title, 19, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 10)
 		_text(Vector2(r.get_center().x, r.position.y + 150), m.who, 14, Color(1, 1, 1, 0.6), HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 10)
 		draw_multiline_string(font, r.position + Vector2(16, 184), m.brief, HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 32, 16, 4, Color(1, 1, 1, 0.8))

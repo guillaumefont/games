@@ -1007,6 +1007,7 @@ func _cones_and_overlay() -> void:
 # ======================================================================= per frame
 
 func on_event(kind: String, p: Vector2) -> void:
+	_animate_event(kind, p)
 	match kind:
 		"whistle": rings.append([p, Sim.WHISTLE_HEARD, 0.0, Color(0.5, 0.9, 1.0)])
 		"bang": rings.append([p, Sim.BANG_HEARD, 0.0, Color(1.0, 0.7, 0.3)]); _flash(p, 1.0, 6.0)
@@ -1015,6 +1016,30 @@ func on_event(kind: String, p: Vector2) -> void:
 		"shout": rings.append([p, Sim.SHOUT_HEARD, 0.0, Color(1.0, 0.25, 0.2)])
 		"boom": _flash(p, 2.0, 12.0); rings.append([p, 20.0, 0.0, Color(1, 0.5, 0.2)])
 		"blast": _flash(p, 3.0, 30.0)
+
+
+## Who did it (the figure nearest the event) plays the move.
+func _animate_event(kind: String, p: Vector2) -> void:
+	var g := ""
+	match kind:
+		"lunge", "takedown", "fumble": squad[Sim.WREN].gesture("stab"); return
+		"throw": squad[Sim.FUSE].gesture("throw"); return
+		"vault": squad[Sim.WREN].gesture("vault"); return
+		"whistle": squad[Sim.WREN].gesture("whistle"); return
+		"mark": squad[Sim.KEEPER].gesture("point"); return
+		"wound": g = "hit"
+		"shot": g = "shoot"
+		"startle": g = "startle"
+		_: return
+	var best: Figure = null
+	var bd := 2.0
+	for f in squad + guard_figs:
+		var d := Vector2(f.position.x, f.position.z).distance_to(p)
+		if f.visible and d < bd:
+			bd = d
+			best = f
+	if best != null:
+		best.gesture(g)
 
 
 func _flash(p: Vector2, h: float, energy: float) -> void:
@@ -1101,16 +1126,16 @@ func _sync_people(delta: float) -> void:
 		if not a.alive:
 			f.visible = true
 			f.place(a.pos, a.facing)
-			f.lie(true)
+			f.lie(true, delta)
 			continue
 		if a.aboard:
 			continue
 		f.place(a.pos, a.aim_dir if a.aiming else a.facing, PERCH_H + 0.1 if a.perch else 0.0)
 		if a.flat:
-			f.lie(false)
+			f.lie(false, delta)
 			continue
 		var low := a.idx != sim.active or not a.running
-		f.animate(delta, 0.0 if a.running else (0.55 if low and a.moving else 0.35), a.aiming and a.idx == Sim.KEEPER or a.overwatch, a.running)
+		f.animate(delta, 0.0 if a.running else (0.55 if low and a.moving else 0.35), a.aiming and a.idx == Sim.KEEPER or a.overwatch, a.running, a.hold_kind != "" and a.hold_kind != "drop" and a.hold_kind != "down")
 	while guard_figs.size() < sim.guards.size():
 		var g := sim.guards[guard_figs.size()]
 		var f := Figure.new()
@@ -1131,10 +1156,10 @@ func _sync_people(delta: float) -> void:
 				f.carried()
 			else:
 				f.place(g.pos, g.facing)
-				f.lie(true)
+				f.lie(true, delta)
 			continue
 		f.place(g.pos, g.facing)
-		f.animate(delta, 0.0, g.state == Sim.ALERT or g.state == Sim.STARTLED, g.state == Sim.ALERT and not g.path.is_empty())
+		f.animate(delta, 0.15 if g.state == Sim.SUSPICIOUS else 0.0, g.state == Sim.ALERT, g.state == Sim.ALERT and not g.path.is_empty() or g.siren_runner)
 
 
 # ----------------------------------------------------------------------- cones and marks

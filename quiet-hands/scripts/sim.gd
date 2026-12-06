@@ -107,6 +107,8 @@ class Agent:
 	var hold_need := 1.0
 	var whistle_cd := 0.0
 	var benched := false          # not in this mission's squad
+	var use_on := false           # a tap on USE: the action runs until done (moving cancels)
+	var auto_target := -1         # Keeper: the guard a tap on FIRE locked on; fires when steady
 
 	func wounded() -> bool:
 		return hp == 1
@@ -251,7 +253,8 @@ func _init(mission_id := "raid") -> void:
 
 # ======================================================================= input
 
-## Queues an action for the next tick. Kinds: switch(i), aim(dir, len), release, cancel, tap.
+## Queues an action for the next tick. Kinds: switch(i), aim(dir, len), release, cancel, tap,
+## and the one-tap actions: knife (Wren), fire (Keeper), use (whatever is in reach).
 func act(kind: String, a: Variant = null, b: Variant = null) -> void:
 	_queue.append([kind, a, b])
 
@@ -277,12 +280,28 @@ func _apply(q: Array) -> void:
 	match kind:
 		"aim":
 			_first_input()
+			a.auto_target = -1
 			_aim(a, q[1], float(q[2]))
 		"release":
 			_first_input()
 			_release(a)
 		"cancel":
 			a.aiming = false
+			a.auto_target = -1
+		"knife":
+			_first_input()
+			_knife(a)
+		"fire":
+			_first_input()
+			_fire_tap(a)
+		"use":
+			_first_input()
+			if a.use_on:
+				a.use_on = false
+			elif context(a).is_empty():
+				wrong_actions += 1
+			else:
+				a.use_on = true
 		"tap":
 			_first_input()
 			_tap(a)
@@ -305,6 +324,8 @@ func _switch(i: int) -> void:
 		old.overwatch = true
 		old.ow_dir = old.aim_dir
 	old.aiming = false
+	old.auto_target = -1
+	old.use_on = false
 	old.hold_kind = ""
 	old.hold_t = 0.0
 	old.running = false
@@ -407,9 +428,24 @@ func _agent_step(a: Agent) -> void:
 			a.aim_settle = 0.0
 		else:
 			a.aim_settle += DT
-	# context hold
-	var ctx := context(a) if is_active and holding else {}
+	# Keeper locked on by a tap: follows the guard, fires once steady
+	if a.idx == KEEPER and a.auto_target >= 0:
+		var g := guards[a.auto_target]
+		if g.state == DEAD or a.moving or not a.aiming or not los(a.pos, g.pos, a.perch) or a.pos.distance_to(g.pos) > AIM_MAX:
+			a.auto_target = -1
+			a.aiming = false
+		else:
+			_aim(a, g.pos - a.pos, a.pos.distance_to(g.pos) / AIM_MAX)
+			if a.aim_settle >= AIM_SETTLE and not a.aim_blocked:
+				a.aiming = false
+				a.auto_target = -1
+				_fire(a, g.idx, g.pos)
+	# context: held (keyboard, tapes) or started by a tap; moving cancels a tapped one
+	if a.moving:
+		a.use_on = false
+	var ctx := context(a) if is_active and (holding or a.use_on) else {}
 	if ctx.is_empty():
+		a.use_on = false
 		a.hold_kind = ""
 		a.hold_t = 0.0
 	else:
@@ -422,6 +458,7 @@ func _agent_step(a: Agent) -> void:
 			_do_context(a, ctx)
 			a.hold_kind = ""
 			a.hold_t = 0.0
+			a.use_on = false
 			holding = false   # one hold, one action
 
 
@@ -598,6 +635,75 @@ func _release(a: Agent) -> void:
 			var to := a.pos + a.aim_dir * a.aim_len
 			crackers.append([a.pos, to, 0.0])
 			events.append(["throw", a.pos])
+
+
+## One tap on KNIFE: Wren goes for the guard in reach (one he can take down first), else lunges
+## straight ahead.
+func _knife(a: Agent) -> void:
+	if a.idx != WREN:
+		return
+	var best := -1
+	var score := 1e9
+	for g in guards:
+		if g.state == DEAD:
+			continue
+		var to := g.pos - a.pos
+		var d := to.length()
+		var ang := absf(a.facing.angle_to(to))
+		if d > LUNGE_REACH + 0.3 or ang > deg_to_rad(110.0):
+			continue
+		var sc := ang + d * 0.3 + (0.0 if lunge_target(a, to.normalized())[1] == "takedown" else 2.0)
+		if sc < score:
+			score = sc
+			best = g.idx
+	var dir := a.facing if best < 0 else (guards[best].pos - a.pos).normalized()
+	a.facing = dir
+	a.aim_dir = dir
+	a.aim_len = LUNGE
+	a.aiming = true
+	_release(a)
+
+
+## Guards Keeper could shoot now, nearest to where he faces first.
+func fire_targets(a: Agent) -> Array:
+	var out := []
+	for g in guards:
+		if g.state == DEAD or a.pos.distance_to(g.pos) > AIM_MAX or not los(a.pos, g.pos, a.perch):
+			continue
+		out.append([absf(a.facing.angle_to(g.pos - a.pos)), g.idx])
+	out.sort()
+	return out.map(func(x): return x[1])
+
+
+## One tap on FIRE: Keeper locks on the guard he faces most (a second tap: the next one) and
+## fires by himself once his aim is steady. Moving or switching away cancels.
+func _fire_tap(a: Agent) -> void:
+	if a.idx != KEEPER:
+		return
+	if a.ammo <= 0:
+		wrong_actions += 1
+		return
+	var ts := fire_targets(a)
+	if ts.is_empty():
+		wrong_actions += 1
+		return
+	var pick: int = ts[0]
+	if a.auto_target >= 0 and ts.has(a.auto_target):
+		# the next guard round from the current one
+		var cur := guards[a.auto_target].pos - a.pos
+		var best := 10.0
+		for i in ts:
+			if i == a.auto_target:
+				continue
+			var ang := fposmod(cur.angle_to(guards[i].pos - a.pos), TAU)
+			if ang < best:
+				best = ang
+				pick = i
+	a.overwatch = false
+	a.auto_target = pick
+	a.aim_settle = 0.0
+	var g := guards[pick]
+	_aim(a, g.pos - a.pos, a.pos.distance_to(g.pos) / AIM_MAX)
 
 
 ## What Wren's lunge in `dir` would do: [guard index or -1, "takedown" | "fumble" | "none"].

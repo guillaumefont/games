@@ -362,5 +362,45 @@ func _initialize() -> void:
 	run(s, 40.0)
 	check(g1.state == Sim.DEAD, "G1 walks onto it")
 
+	# --- one-tap actions (Guillaume, 2026-12-06: no holding; the knife is a single push)
+	s = Sim.new("wren")
+	s.started = true
+	var wt := s.agents[Sim.WREN]
+	var tt1 := guard(s, "T1")
+	wt.pos = tt1.pos + Vector2(-2.0, 0.4)
+	wt.facing = Vector2(0, -1)   # not even facing him: the knife finds the guard in reach
+	s.act("knife")
+	s.step()
+	check(tt1.state == Sim.DEAD and s.takedowns == 1, "one tap on KNIFE takes down the guard in reach from behind")
+	run(s, 0.6)
+	s.act("use")
+	run(s, 0.8)
+	check(wt.carrying == tt1.idx, "one tap on USE picks up the body (no holding)")
+	wt.pos = Vector2(5, 26.2)
+	wt.facing = Vector2.UP
+	s.act("use")
+	s.move = Vector2(0.4, 0)
+	s.step()
+	s.move = Vector2.ZERO
+	run(s, 0.6)
+	check(wt.carrying == tt1.idx and wt.pos.y > 25.5, "moving cancels a tapped action")
+	s = Sim.new("keeper")
+	s.started = true
+	var kt := s.agents[Sim.KEEPER]
+	kt.pos = Level.PERCH
+	kt.perch = true
+	kt.facing = Vector2(-1, -0.5).normalized()
+	var kk1 := guard(s, "K1")
+	s.act("fire")
+	s.step()
+	check(kt.aiming and kt.auto_target == kk1.idx, "one tap on FIRE locks on the guard Keeper faces")
+	s.act("fire")
+	s.step()
+	check(kt.auto_target != kk1.idx and kt.auto_target >= 0, "a second tap moves to the next guard")
+	s.act("fire")
+	s.step()
+	run(s, Sim.AIM_SETTLE + 0.1)
+	check(kt.ammo == Sim.BULLETS - 1 and s.guards.filter(func(g): return g.state == Sim.DEAD).size() == 1, "and he fires by himself once steady")
+
 	print("rules test: ", "PASS" if fails == 0 else "%d FAILED" % fails)
 	quit(1 if fails else 0)

@@ -77,11 +77,9 @@ func hold(i: int, kind: String) -> bool:
 	if c.get("kind", "") != kind:
 		print("     no '%s' here for %s (have %s) at %s" % [kind, Sim.NAMES[i], c, s.agents[i].pos])
 		return false
-	s.holding = true
-	for k in int(c.need * 60.0) + 3:
+	s.act("use")   # one tap: it runs to the end by itself
+	for k in int(c.need * 60.0) + 4:
 		tick()
-	s.holding = false
-	tick()
 	return true
 
 
@@ -129,7 +127,8 @@ func wren() -> void:
 	coach_at(1, "get behind the guard")
 	check(walk(Sim.WREN, [Vector2(11.8, 29.1)]), "within reach")
 	coach_at(2, "knife")
-	aim_release(t1.pos - w.pos)
+	s.act("knife")
+	tick()
 	check(t1.state == Sim.DEAD and s.takedowns == 1, "takedown from behind")
 	for k in 30:
 		tick()
@@ -149,7 +148,8 @@ func wren() -> void:
 		s.move = (t2.pos - w.pos).normalized() * 0.5
 		tick()
 	s.move = Vector2.ZERO
-	aim_release(t2.pos - w.pos)
+	s.act("knife")
+	tick()
 	check(t2.state == Sim.DEAD and s.takedowns == 2, "takes the walker from behind")
 	coach_at(7, "reach the flag")
 	check(walk(Sim.WREN, [Vector2(5, 16.2)]) and hold(Sim.WREN, "vault"), "vaults the second wall")
@@ -176,12 +176,17 @@ func keeper() -> void:
 	coach_at(3, "fire")
 	var a := s.agents[Sim.KEEPER]
 	for g in [k1, k2]:
-		for i in 50:
-			s.act("aim", (g.pos - a.pos).normalized(), clampf(a.pos.distance_to(g.pos) / Sim.AIM_MAX, 0, 1))
-			tick()
-		s.act("release")
+		# one tap on FIRE; tap again until it's on this guard; he fires once steady
+		s.act("fire")
 		tick()
-		check(g.state == Sim.DEAD, "shoots %s from the top (%.1f m)" % [g.id, a.pos.distance_to(g.pos)])
+		var n := 0
+		while a.auto_target != g.idx and n < 4:
+			s.act("fire")
+			tick()
+			n += 1
+		for i in 50:
+			tick()
+		check(g.state == Sim.DEAD, "shoots %s from the top with taps (%.1f m)" % [g.id, a.pos.distance_to(g.pos)])
 		if g == k1:
 			coach_at(4, "second guard")
 	check(s.result == "won", "TRAINING 2 DONE in %.1f s" % s.clock)
@@ -200,7 +205,8 @@ func fuse() -> void:
 	check(walk(Sim.FUSE, [Vector2(14, 5.6), Vector2(20, 6.8), Vector2(21.5, 7.2)]), "walks to the fence")
 	check(hold(Sim.FUSE, "cut"), "cuts it")
 	coach_at(2, "throw")
-	aim_release(Vector2(-1, 0.3), 0.8)
+	s.agents[Sim.FUSE].facing = Vector2(-1, 0.3).normalized()
+	aim_release(Vector2(-1, 0.3), 0.55)   # what a tap on THROW does: ahead of her
 	for k in 40:
 		tick()
 	check(seen.has("bang"), "throws a firecracker")
