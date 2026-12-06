@@ -4,10 +4,12 @@ extends SceneTree
 #   ENGINE_OUT=/tmp/engines godot --headless --path . --script tools/engine_preview.gd
 # ENGINE_IDS: comma list of vehicles (default: all). Convert with ffmpeg for sharing.
 const Engines = preload("res://scripts/engines.gd")
+const Sfx = preload("res://scripts/sfx.gd")
 const WorldView = preload("res://scripts/world_view.gd")
 
-# [seconds, speed at the end]: idle, launch, two bends (speed dips on the swing), full swing
-const DRIVE := [[0.8, 0.0], [2.0, 900.0], [0.7, 760.0], [0.8, 1050.0], [0.6, 820.0], [1.2, 1100.0], [1.0, 0.0]]
+# [seconds, speed at the end]: idle, launch, cruise (race.MAX), two bends (speed dips on
+# the swing and comes back), cruise, stop
+const DRIVE := [[0.8, 0.0], [2.0, 980.0], [1.5, 980.0], [0.6, 820.0], [0.8, 980.0], [0.6, 860.0], [0.7, 980.0], [2.0, 980.0], [1.0, 0.0]]
 
 func _initialize() -> void:
 	var out := OS.get_environment("ENGINE_OUT")
@@ -36,17 +38,20 @@ static func drive(p: Dictionary, loop: PackedFloat32Array) -> PackedFloat32Array
 	var speed := 0.0
 	var f := Engines.freq(p, 0.0)
 	var g := 0.0
+	var load := 0.0
 	for seg in DRIVE:
 		var n := int(float(seg[0]) * rate)
 		var s0 := speed
 		for i in n:
+			var last := speed
 			speed = lerpf(s0, float(seg[1]), float(i) / n)
+			load += (clampf((speed - last) * rate / Sfx.LOAD_ACC, 0.0, 1.0) - load) / (0.25 * rate)
 			f += (Engines.freq(p, speed) - f) * minf(1.0, 1.0 / (0.05 * rate))
 			g += (1.0 - g) * minf(1.0, 1.0 / (0.1 * rate))
 			var pitch := clampf(f / float(p["base"]), 0.4, 3.0)
 			var a := int(pos)
 			var fr := pos - a
 			var v := lerpf(loop[a % loop.size()], loop[(a + 1) % loop.size()], fr)
-			out.append(v * g * 0.8 * float(p["gain"]))
+			out.append(v * g * lerpf(Sfx.CRUISE_GAIN, 1.0, load) * 0.8 * float(p["gain"]))
 			pos = fmod(pos + pitch, loop.size())
 	return out
