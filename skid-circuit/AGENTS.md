@@ -64,3 +64,9 @@ physics, drafting, road dirt".
   `cup_pay`); each rating takes up to 3 upgrades. `Sim.rating_tuning` turns ratings into small multipliers over
   the class feel. Optional `secret` tuning is an Easter egg no rating shows ("There should be some Easter eggs,
   like really formula ones could be good on dirt?"). Old saves keep the car they had picked (`legacy`).
+- **Spectators** (Guillaume, 2026-12-07: "Put round living people in the public"): `World.Crowd` puts round
+  people seen from above (shoulders, head with hair or cap, arms) in the grandstand and in loose groups behind
+  a fence (red/white tape on gravel) on the outside of the slowest corners, never near the corner boards or
+  another stretch of road; trees keep clear of them (`Props.avoid`). Drawn as one MultiMesh with
+  `shaders/spectator.gdshader`: they bob and look around, and turn, jump and wave when a car comes near
+  (`Crowd.watch` hands the shader the cars' positions each frame). About 350 people a track, built in ~10 ms.
