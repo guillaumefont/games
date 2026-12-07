@@ -48,26 +48,13 @@ const HANDLING_NAMES := ["easy", "normal", "pro"]
 ## only the feel changes, and it should be felt in the first corner, not read off a stats sheet.
 ## "gt" (Guillaume, 2026-12-07, "I want it for GT series"): the road-going racers, on the tarmac
 ## circuits with kerbs. The reference feel the game was tuned on: planted, and it slides when you push.
-## "formula": the open-wheeler and the prototype, on the same tarmac circuits as GT, never in the same race.
+## (A Formula class was tried and removed the same day: "Remove F1 class", "F1 cars don't skid".)
 ## "rally": built for gravel. The tail steps out sooner and
 ## further, the car catches its own slide quicker when you let go, and the verge beside the road is
 ## only a little slower: loose, but calm. (A slide still scrubs speed like any car's: that is how you
 ## slow for the bend on gravel. With less scrub, a test driver went into the trees 4x as often.)
 const CLASSES := {
 	"gt": {},
-	# "formula" (the open-wheeler and the prototype): glued to the road and quick. Faster, more grip and
-	# a sharper turn-in, and the tail holds on longer before it steps out, so you take a corner on the
-	# grip rather than sideways. The price: the grass is far slower and slipperier than for a GT car.
-	"formula": {
-		"top_k": 1.05,       # faster flat out
-		"grip_k": 1.1,      # x the level's tyre grip: corners quicker
-		"grip": 1.4,         # sharper turn-in
-		"accel": 0.52,       # pulls harder
-		"drift_delay": 0.55,  # holds its grip longer before it slides
-		"slide": 3.0,        # and slides less (travel follows the nose quicker)
-		"grass_mu": 0.45,    # off the road is a disaster
-		"grass_top": 14.0,
-	},
 	# "muscle" (Guillaume, 2026-12-07: muscle cars don't race the others, their handling and
 	# performance should be different): big power, little grip. It pulls hard off the corner, the tail
 	# steps out early and wide, and it comes back lazily: you steer it with the slide.
@@ -91,10 +78,11 @@ const CLASSES := {
 		"top_k": 0.96,       # a touch slower flat out (on tarmac, against GT cars)
 	},
 }
-## Which garage models (Garage.MODELS indices) belong to which class: GT = Dart, Wedge, Roadster,
-## Speedster; Formula = Formula, Proto; Muscle = Muscle; Rally = Rally. The first of each is the car a cup
-## lends you when yours is of another class.
-const CLASS_MODELS := {"gt": [0, 1, 3, 7], "formula": [2, 6], "muscle": [4], "rally": [5]}
+## Which garage models (Garage.MODELS indices) belong to which class (Guillaume, 2026-12-07: "Proto
+## should be a gt, roadster a muscle car"): GT = Proto, Dart, Wedge, Speedster; Muscle = Muscle,
+## Roadster; Rally = Arches (2010s), Hybrid (2020). The first of each is the
+## car a cup lends you when yours is of another class. Retired models (Formula, the old Rally) are in none.
+const CLASS_MODELS := {"gt": [6, 0, 1, 7], "muscle": [4, 3], "rally": [8, 9]}
 ## A garage car's ratings (Garage.MODELS rating, 1-10, 3 = as tuned) over its class tuning: each
 ## point is a little more pull, top speed or grip. Rivals drive 3s.
 static func rating_tuning(tun: Dictionary, r: Dictionary) -> void:
@@ -104,7 +92,7 @@ static func rating_tuning(tun: Dictionary, r: Dictionary) -> void:
 
 
 ## The names shown in menus. Read class labels from here.
-const CLASS_NAMES := {"gt": "GT", "formula": "Formula", "muscle": "Muscle", "rally": "Rally"}
+const CLASS_NAMES := {"gt": "GT", "muscle": "Muscle", "rally": "Rally"}
 
 
 static func class_of(model: int) -> String:
@@ -114,12 +102,12 @@ static func class_of(model: int) -> String:
 	return "gt"
 
 
-## The classes a track is raced by: tarmac circuits are shared by GT, Formula and Muscle (separate races,
+## The classes a track is raced by: tarmac circuits are shared by GT and Muscle (separate races,
 ## Guillaume 2026-12-07), gravel stages are the rally class's alone.
 static func track_classes(def: Dictionary) -> Array:
 	if def.has("class"):
 		return [def.class]
-	return ["rally"] if def.get("surface", "tarmac") == "gravel" else ["gt", "formula", "muscle"]
+	return ["rally"] if def.get("surface", "tarmac") == "gravel" else ["gt", "muscle"]
 
 
 ## The main class of a track (the first of track_classes).
