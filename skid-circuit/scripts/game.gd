@@ -84,7 +84,7 @@ func _ready() -> void:
 		start_race(Tracks.by_id(args.track), {"mode": args.get("mode", "race"), "rivals": 0 if args.get("mode", "") == "trial" else 5})
 	else:
 		show_menu()
-		# preview a menu straight away (screenshots): --screen=cups|quick|trial|levels|classes|settings
+		# preview a menu straight away (screenshots): --screen=cups|quick|trial|levels|cars|settings
 		match args.get("screen", ""):
 			"cups": show_cups()
 			"quick", "trial": show_tracks(args.screen)
@@ -93,7 +93,7 @@ func _ready() -> void:
 			"garage":  # --car=<model id> to show that car
 				garage_view = Garage.MODELS.map(func(m): return m.id).find(args.get("car", ""))
 				show_garage()
-			"classes": show_classes("quick", Tracks.ALL[0].id)
+			"cars": show_cars("quick", Tracks.ALL[0].id)
 
 
 ## A circuit's outline for a menu map. Only the centre line: building every circuit in full for its
@@ -415,14 +415,19 @@ func _on_action(act: String, arg: Variant) -> void:
 		"pick":
 			show_tracks(arg)
 		"choose":
-			if arg[0] != "cup" and track_classes(Tracks.by_id(arg[1])).size() > 1:
-				show_classes(arg[0], arg[1])
-			else:
-				pick_class = "" if arg[0] == "cup" else track_classes(Tracks.by_id(arg[1]))[0]
+			if arg[0] == "cup":
+				pick_class = ""
 				show_levels(arg[0], arg[1])
-		"klass":
-			pick_class = arg[2]
-			Save.set_setting("pick_class", pick_class)
+			else:
+				var cars := cars_for(Tracks.by_id(arg[1]))
+				if cars.size() > 1:
+					show_cars(arg[0], arg[1])
+				else:
+					_on_action("car", [arg[0], arg[1], cars[0]])
+		"car":
+			if Garage.owns(arg[2]):
+				Garage.choose(arg[2])  # the car picked to race becomes your car
+			pick_class = Sim.class_of(arg[2])
 			show_levels(arg[0], arg[1])
 		"level":
 			race_level = arg[2]
@@ -692,24 +697,43 @@ func _tags(t: Dictionary, tags: Array) -> void:
 	col.move_child(m, t.title.get_index() + 1)
 
 
-## After a circuit raced by several classes (road: GT, Formula, Muscle), pick which one to race
-## (Guillaume, 2026-12-07: "Find another category system like road vs dirt. Then choose the class").
-func show_classes(kind: String, id: String) -> void:
-	var d := Tracks.by_id(id)
-	var v := hud.open_screen(d.name, "Pick your class. Your rivals drive the same.", 560)
-	hud.screen.set_meta("sub", true)
-	var last: String = Save.setting("pick_class", Sim.class_of(Garage.model_index()))
+## The cars you can race on a circuit: those you own in the classes that race there (garage order),
+## or the class's own car when you have none of them.
+static func cars_for(d: Dictionary) -> Array:
 	var classes := track_classes(d)
-	for cls: String in classes:
-		var mi := Garage.car_for_class(cls)
-		var who: String = ("Your " if Garage.owns(mi) else "") + Garage.MODELS[mi].name
-		var t := hud.tile(v, Ui.class_name_of(cls), who, "klass", [kind, id, cls], false, true, 22.0)
-		var icon := Ui.ClassBadge.new(cls)
-		t.lead.add_child(icon)
-		if cls == last:
+	var out: Array = Garage.browse_order().filter(func(mi): return Garage.owns(mi) and classes.has(Sim.class_of(mi)))
+	if out.is_empty():
+		out = classes.map(func(c): return Garage.car_for_class(c))
+	return out
+
+
+## After a circuit, pick the car to race it with (Guillaume, 2026-12-07: "After selecting the track,
+## you should select the car, not the car class, because you may have more than one in a single
+## class"). Your cars that can race there, grouped under their class; the race is run in its class.
+func show_cars(kind: String, id: String) -> void:
+	var d := Tracks.by_id(id)
+	var v := hud.open_screen(d.name, "Pick your car. Your rivals drive its class.", 560)
+	hud.screen.set_meta("sub", true)
+	var cars := cars_for(d)
+	var mine := Garage.model_index()
+	var shown := ""
+	for mi: int in cars:
+		var cls := Sim.class_of(mi)
+		if cls != shown:
+			shown = cls
+			var hm := MarginContainer.new()
+			hm.add_theme_constant_override("margin_top", 4 if mi == cars[0] else 12)
+			hm.add_theme_constant_override("margin_left", 4)
+			hm.add_child(Ui.ClassTag.new(cls))
+			v.add_child(hm)
+		var rt := Garage.rating(mi)
+		var stats := "  ·  ".join(Garage.STATS.map(func(k): return "%s %d" % [Garage.STAT_NAMES[k], rt[k]]))
+		var t := hud.tile(v, Garage.MODELS[mi].name, stats, "car", [kind, id, mi], false, true, 22.0)
+		t.lead.add_child(Ui.ClassBadge.new(cls, mi))
+		if mi == mine:
 			t.button.grab_focus.call_deferred()
 	hud.button(v, "Back", "pick", kind)
-	if not classes.has(last):
+	if not cars.has(mine):
 		hud.focus_first()
 
 

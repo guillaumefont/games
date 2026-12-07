@@ -338,17 +338,17 @@ class SurfaceTag:
 		draw_string(f, Vector2(k + H + 12.0, y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, FS, Color.WHITE)
 
 
-## A big class badge for the class pick: a chip in the class colour with the car you would drive.
+## A big badge for the car pick: a chip in the class colour with the car on it.
 class ClassBadge:
 	extends Control
 	var cls := "gt"
 
-	func _init(c := "gt") -> void:
+	func _init(c := "gt", model := -1) -> void:
 		cls = c
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		custom_minimum_size = Vector2(84, 54)
 		var icon := CarIcon.new()
-		icon.model = Garage.car_for_class(c)
+		icon.model = model if model >= 0 else Garage.car_for_class(c)
 		icon.px = 13.0
 		icon.position = Vector2(6, 0)
 		icon.size = Vector2(72, 54)
