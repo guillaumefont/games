@@ -30,11 +30,12 @@ const MODELS := [
 	{"id": "f02", "name": "Screamer", "blurb": "2002: a V10 at full song", "rating": {"acc": 6, "top": 8, "grip": 6}, "price": 14000},
 	{"id": "f20", "name": "Halo", "blurb": "2019: wide wings, the halo", "rating": {"acc": 6, "top": 7, "grip": 7}, "price": 16000},
 	{"id": "f24", "name": "Groundforce", "blurb": "2024: sucked to the road", "rating": {"acc": 7, "top": 7, "grip": 8}, "price": 20000},
-	# Rally cars from four eras, drawn from Guillaume's photos (2026-12-07).
+	# Rally cars from five eras, drawn from Guillaume's photos (2026-12-07).
 	{"id": "r80", "name": "Brute", "blurb": "1980s: four-wheel drive, all the power", "rating": {"acc": 8, "top": 6, "grip": 3}, "price": 9000},
 	{"id": "r90", "name": "Scoop", "blurb": "1990s: rally sedan, bonnet scoop", "rating": {"acc": 6, "top": 6, "grip": 6}, "price": 7000},
 	{"id": "r00", "name": "Hatch", "blurb": "2000s: short hatch, roof wing", "rating": {"acc": 6, "top": 6, "grip": 7}, "price": 11000},
 	{"id": "r10", "name": "Arches", "blurb": "2010s: wide arches, all grip", "rating": {"acc": 7, "top": 6, "grip": 8}, "price": 15000},
+	{"id": "r20", "name": "Hybrid", "blurb": "2020: the big wing, the most of everything", "rating": {"acc": 8, "top": 7, "grip": 8}, "price": 20000},
 ]
 const STATS := ["acc", "top", "grip"]
 const STAT_NAMES := {"acc": "Acceleration", "top": "Top speed", "grip": "Grip"}

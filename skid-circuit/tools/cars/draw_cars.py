@@ -754,31 +754,35 @@ def speedster():
 # they're supposed to race each other"; he sent six top-down photos, 1960s to today). Each is drawn
 # from measurements taken off its photo on a 10 cm grid (tyres, wings, the body's half width along
 # its length), so the proportions follow the photo; the designs are kept original (no liveries).
+# Then checked against published dimensions (Guillaume: "Challenge F1 shapes with online photos"):
+# the ratios of wheelbase, track and width to length follow 1960s Cooper T53, Ferrari 312 (1969),
+# Lotus 98T (1986), Ferrari F2002, 2019 and 2024 F1 figures; photo perspective had the 60s car too
+# wide, the 1969 and 2002 wheelbases short, the 1986 tracks swapped and the 2019 car a touch wide.
 # Units: metres, nose +x. tyre: (x_back, x_front, y_in, y_out). fw: front wing (x at the centre,
 # x at the tips, half span, chord). rw: rear wing (x_back, x_front, half span). body: half width
 # along the car, nose to tail (painted). floor: a dark floor/undertray half profile under it.
 
 ERAS = {
-    "f60": {"name": "1960s cigar", "ft": (0.8, 1.6, 0.7, 1.02), "rt": (-1.9, -1.1, 0.7, 1.02), "fw": None, "rw": None,
-            "body": [(1.95, 0), (1.88, 0.17), (1.6, 0.32), (1.2, 0.4), (0.6, 0.46), (0, 0.48), (-0.6, 0.46), (-1.1, 0.4),
-                     (-1.5, 0.3), (-1.85, 0.18), (-1.95, 0)], "floor": None, "cockpit": (-0.5, 0.55, 0.27), "halo": False,
-            "engine": (-1.9, -0.85, 0.24), "screen": True, "fins": []},
-    "f69": {"name": "1969 high wing", "ft": (0.7, 1.25, 0.55, 0.97), "rt": (-1.5, -0.9, 0.6, 1.05), "fw": None,
-            "rw": (-1.45, -0.95, 0.62),
+    "f60": {"name": "1960s cigar", "ft": (0.93, 1.57, 0.55, 0.77), "rt": (-1.6, -0.9, 0.53, 0.8), "fw": None, "rw": None,
+            "body": [(1.95, 0), (1.88, 0.14), (1.6, 0.26), (1.2, 0.32), (0.6, 0.37), (0, 0.38), (-0.6, 0.37), (-1.1, 0.32),
+                     (-1.5, 0.24), (-1.85, 0.15), (-1.95, 0)], "floor": None, "cockpit": (-0.5, 0.55, 0.24), "halo": False,
+            "engine": (-1.9, -0.85, 0.2), "screen": True, "fins": []},
+    "f69": {"name": "1969 high wing", "ft": (0.7, 1.25, 0.55, 0.97), "rt": (-1.72, -1.12, 0.6, 1.05), "fw": None,
+            "rw": (-1.67, -1.17, 0.62),
             "body": [(2.05, 0), (2.02, 0.2), (1.8, 0.3), (1.4, 0.34), (1.0, 0.37), (0.5, 0.41), (0, 0.41), (-0.5, 0.38), (-1.0, 0.31),
                      (-1.5, 0.27), (-1.95, 0.22), (-2.05, 0)], "floor": None, "cockpit": (-0.85, 0.7, 0.26), "halo": False,
             "engine": (-2.0, -1.0, 0.22), "screen": True, "fins": [(1.45, 1.72, 0.31, 0.58)]},
-    "f86": {"name": "1986 turbo", "ft": (1.05, 1.7, 0.6, 0.93), "rt": (-1.7, -1.0, 0.53, 1.08), "fw": (2.1, 2.1, 0.68, 0.4),
+    "f86": {"name": "1986 turbo", "ft": (1.05, 1.7, 0.68, 1.02), "rt": (-1.7, -1.0, 0.5, 1.02), "fw": (2.1, 2.1, 0.68, 0.4),
             "rw": (-2.15, -1.6, 0.6),
             "body": [(2.12, 0), (2.06, 0.12), (1.5, 0.18), (1.0, 0.24), (0.78, 0.28), (0.74, 0.55), (0.62, 0.71), (0, 0.72),
                      (-0.6, 0.66), (-1.1, 0.48), (-1.4, 0.3), (-1.62, 0.2), (-1.66, 0)], "floor": None,
             "cockpit": (0.42, 1.0, 0.17), "halo": False, "engine": None, "screen": False, "fins": []},
-    "f02": {"name": "2002 V10", "ft": (1.0, 1.6, 0.55, 0.9), "rt": (-1.8, -1.2, 0.5, 0.85), "fw": (2.12, 1.9, 0.68, 0.38),
+    "f02": {"name": "2002 V10", "ft": (1.0, 1.6, 0.55, 0.9), "rt": (-2.0, -1.4, 0.5, 0.85), "fw": (2.12, 1.9, 0.68, 0.38),
             "rw": (-2.25, -1.85, 0.48),
             "body": [(2.15, 0), (2.1, 0.05), (1.6, 0.08), (1.0, 0.15), (0.62, 0.22), (0.56, 0.52), (0.3, 0.66), (-0.3, 0.68),
                      (-0.8, 0.6), (-1.2, 0.38), (-1.5, 0.18), (-1.75, 0.1), (-1.8, 0)], "floor": None,
             "cockpit": (-0.3, 0.36, 0.18), "halo": False, "engine": None, "screen": False, "fins": []},
-    "f20": {"name": "2019 halo", "ft": (1.0, 1.55, 0.55, 0.9), "rt": (-1.95, -1.4, 0.53, 0.92), "fw": (2.25, 1.8, 0.85, 0.3),
+    "f20": {"name": "2019 halo", "ft": (1.0, 1.55, 0.5, 0.84), "rt": (-1.95, -1.4, 0.48, 0.86), "fw": (2.25, 1.8, 0.8, 0.3),
             "rw": (-2.25, -1.75, 0.48),
             "body": [(2.2, 0), (2.15, 0.06), (1.4, 0.1), (0.62, 0.16), (0.52, 0.4), (0.35, 0.52), (0, 0.56), (-0.4, 0.5),
                      (-0.9, 0.35), (-1.3, 0.2), (-1.7, 0.12), (-1.8, 0)],
@@ -926,7 +930,7 @@ for _eid in ERAS:
 # ---------------------------------------------------------------------------------------------
 # Rally cars from three eras, drawn from Guillaume's photos (2026-12-07: an 80s Group B quattro, a
 # 90s rally sedan, a 2000s rally hatch), measured on a 10 cm grid like the Formula eras. Original
-# designs, no liveries. Then a 2010s rally hatch with wide arches. half: body half width, nose to tail. screen: windscreen (x_back, x_front,
+# designs, no liveries. Then a 2010s and a 2020 rally hatch with wide arches. half: body half width, nose to tail. screen: windscreen (x_back, x_front,
 # half at the back, half at the front). roof: (x_back, x_front, half). rear: rear glass (x_back,
 # x_front, half at the back, half at the front). wing: (x_back, x_front, half) or None.
 
@@ -950,6 +954,11 @@ RALLIES = {
                      (-1.8, 0.94), (-2.05, 0.8), (-2.1, 0.5), (-2.12, 0)],
             "screen": (0.35, 0.97, 0.66, 0.6), "roof": (-1.35, 0.35, 0.66), "rear": (-1.62, -1.35, 0.5, 0.6),
             "wing": (-1.78, -1.55, 0.74), "scoop": None, "vents": [(1.25, 1.62, 0.5, 0.74)], "louvres": None, "box": True},
+    "r20": {"wheels": (1.35, -1.35, 0.82), "lamps": "swept",
+            "half": [(2.1, 0), (2.08, 0.5), (1.95, 0.8), (1.6, 0.95), (0.9, 0.97), (0.75, 0.9), (-0.9, 0.9), (-1.1, 0.97),
+                     (-1.85, 0.95), (-1.95, 0.8), (-2.0, 0.4), (-2.02, 0)],
+            "screen": (0.5, 1.05, 0.66, 0.6), "roof": (-1.25, 0.5, 0.62), "rear": (-1.75, -1.25, 0.5, 0.6),
+            "wing": (-2.15, -1.85, 0.85), "scoop": None, "vents": [(1.25, 1.65, 0.45, 0.75)], "louvres": None, "box": True},
 }
 
 
