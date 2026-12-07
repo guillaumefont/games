@@ -46,12 +46,16 @@ const HANDLING_NAMES := ["easy", "normal", "pro"]
 ## Car classes (Guillaume, 2026-12-07: car types with their own feel, races that don't mix them, and
 ## each class on its own kind of track). Applied over the level's tuning, per car. Same two controls;
 ## only the feel changes, and it should be felt in the first corner, not read off a stats sheet.
-## "circuit": every other car, as before. "rally": built for gravel. The tail steps out sooner and
+## "gt" (Guillaume, 2026-12-07, "I want it for GT series"): the road-going racers, on the tarmac
+## circuits with kerbs. The reference feel the game was tuned on: planted, and it slides when you push.
+## "formula": the open-wheelers and the prototype, waiting for their own feel and fast circuits.
+## "rally": built for gravel. The tail steps out sooner and
 ## further, the car catches its own slide quicker when you let go, and the verge beside the road is
 ## only a little slower: loose, but calm. (A slide still scrubs speed like any car's: that is how you
 ## slow for the bend on gravel. With less scrub, a test driver went into the trees 4x as often.)
 const CLASSES := {
-	"circuit": {},
+	"gt": {},
+	"formula": {},
 	"rally": {
 		"loose": 0.9,        # keeps most of its grip on gravel
 		"drift_delay": 0.36, # the tail steps out sooner when you hold a turn
@@ -60,24 +64,27 @@ const CLASSES := {
 		"grass_mu": 0.78,    # the verge is just looser gravel
 		"grass_top": 25.0,
 		"accel": 0.5,
-		"top_k": 0.96,       # a touch slower flat out (on tarmac, against circuit cars)
+		"top_k": 0.96,       # a touch slower flat out (on tarmac, against GT cars)
 	},
 }
-## Which garage models (Garage.MODELS indices) belong to which class. Only the rally car is a rally
-## car for now; the rest stay "circuit" until the trial says how the classes should split.
-const CLASS_MODELS := {"circuit": [0, 1, 2, 3, 4, 6, 7], "rally": [5]}
+## Which garage models (Garage.MODELS indices) belong to which class: GT = Dart, Wedge, Roadster,
+## Muscle, Speedster; Formula = Formula, Proto; Rally = Rally. The first of each is the car a cup
+## lends you when yours is of another class.
+const CLASS_MODELS := {"gt": [0, 1, 3, 4, 7], "formula": [2, 6], "rally": [5]}
+## The names shown in menus. Read class labels from here.
+const CLASS_NAMES := {"gt": "GT", "formula": "Formula", "rally": "Rally"}
 
 
 static func class_of(model: int) -> String:
 	for k in CLASS_MODELS:
 		if CLASS_MODELS[k].has(model):
 			return k
-	return "circuit"
+	return "gt"
 
 
-## The class a track is made for (its "class", circuit by default).
+## The class a track is made for (its "class", GT by default).
 static func track_class(def: Dictionary) -> String:
-	return def.get("class", "circuit")
+	return def.get("class", "gt")
 
 const G := 9.81
 

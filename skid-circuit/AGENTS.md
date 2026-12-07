@@ -38,3 +38,8 @@ physics, drafting, road dirt".
   drive the track's class; quick races and time trials let you take any car anywhere. Every other car is
   "circuit" until Guillaume has tried this. A rally slide still scrubs speed: with less scrub the test
   driver hit the trees 4x as often.
+- **Classes now** (Guillaume, 2026-12-07, chose on a card): `gt` (Dart, Wedge, Roadster, Muscle, Speedster),
+  `formula` (Formula, Proto), `rally` (Rally). Club/National/Masters and their tarmac circuits are the GT series
+  (the default class of a track or cup is `gt`). GT keeps the reference feel the game was tuned on. Formula has
+  no feel, tracks or cup yet (next step), and each class should reach four cars. Menu labels read
+  `Sim.CLASS_NAMES`.
