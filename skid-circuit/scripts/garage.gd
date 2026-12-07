@@ -110,3 +110,12 @@ static func draw_preview(ci: CanvasItem, at: Vector2, px: float, model: int, col
 	draw_car(ci, model, col, steer, false, Vector2(-0.5, 0.4))  # shadow down-right on screen
 	_base = Transform2D.IDENTITY
 	ci.draw_set_transform_matrix(_base)
+
+
+## A small car in a menu tag: nose right, `px` pixels per metre, centred on `at`, no shadow.
+static func draw_icon(ci: CanvasItem, at: Vector2, px: float, model: int, col: Color) -> void:
+	_base = Transform2D(0.0, Vector2.ONE * px, 0.0, at)
+	ci.draw_set_transform_matrix(_base)
+	draw_car(ci, model, col, 0.0, false, Vector2.ZERO, true)
+	_base = Transform2D.IDENTITY
+	ci.draw_set_transform_matrix(_base)
