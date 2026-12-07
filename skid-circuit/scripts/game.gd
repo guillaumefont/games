@@ -1,0 +1,882 @@
+class_name Game
+extends Node2D
+## Skidit: menus, races, the championship, time trials and input. The rules of driving
+## live in sim.gd; this file runs them, reads the controls and shows the screens.
+##
+## Command line (after --): --autoplay (the player's car drives itself), --track=<id>,
+## --mode=race|trial, --tutorial, --touch (show the touch steering wheel), --shot=<png> --shot-at=<seconds>: save a screenshot and quit.
+
+var world: World
+var hud: Hud
+var sfx: Sfx
+
+var state := "menu"  # menu, race, pause, results
+var race: Sim.Race
+var player: Sim.Car
+var track_def: Dictionary
+var _tracks := {}  # id -> built Sim.Track
+var _menu_t := 0.0
+var _after_finish := -1.0
+var _beeps := 0
+var _final_lap_said := false
+
+# the championship in progress: {cup, round, points: {name: pts}}
+var cup_run := {}
+## The level of the race being driven: "easy", "normal" (Medium) or "pro" (Hard). Picked for each
+## race; winning on it earns that circuit's medal.
+var race_level := "easy"
+
+# the tutorial in progress, or null
+var tut: Tutorial = null
+
+# time trial: this lap's poses at 20 Hz, and the ghost to race
+var _rec := PackedVector3Array()
+var _rec_t := 0.0
+var _ghost := PackedVector3Array()
+
+# input
+var invert := false
+var touch_seen := false
+var _touch_id := -1
+var _wheel := 0.0  # the wheel's angle (radians); springs back when let go
+
+# command line
+var autoplay := false
+var _shot := ""
+var _shot_at := 6.0
+var _shot_when := ""
+var _shot_timer := 0.0
+
+
+func _ready() -> void:
+	world = World.new()
+	add_child(world)
+	hud = Hud.new()
+	add_child(hud)
+	hud.action.connect(_on_action)
+	sfx = Sfx.new()
+	add_child(sfx)
+	invert = Save.setting("invert", false)
+	Ui.accent = Garage.accent_for(Garage.paint())
+	world.cam_mode = Save.setting("camera", "chase")
+	var args := {}
+	for a in OS.get_cmdline_user_args():
+		var kv := a.trim_prefix("--").split("=", true, 1)
+		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
+	autoplay = autoplay or args.has("autoplay")
+	touch_seen = args.has("touch")
+	_shot = args.get("shot", "")
+	_shot_at = float(args.get("shot-at", "6"))
+	_shot_when = args.get("shot-when", "")  # "under": as soon as the followed car is under a faded bridge
+	if args.has("car"):
+		Save.set_setting("car_model", int(args.car))
+	if args.has("paint"):
+		Save.set_setting("car_paint", int(args.paint))
+	Ui.accent = Garage.accent_for(Garage.paint())
+	race_level = args.get("level", Save.setting("level", Save.setting("handling", "easy")))
+	check_update()
+	if args.has("tutorial"):
+		start_tutorial()
+	elif args.has("track"):
+		start_race(Tracks.by_id(args.track), {"mode": args.get("mode", "race"), "rivals": 0 if args.get("mode", "") == "trial" else 5})
+	else:
+		show_menu()
+		# preview a menu straight away (screenshots): --screen=cups|quick|trial|levels|settings
+		match args.get("screen", ""):
+			"cups": show_cups()
+			"quick", "trial": show_tracks(args.screen)
+			"levels": show_levels("quick", Tracks.ALL[0].id)
+			"settings": show_settings()
+			"garage": show_garage()
+
+
+func built(def: Dictionary) -> Sim.Track:
+	if not _tracks.has(def.id):
+		_tracks[def.id] = Sim.build_track(def)
+	var t: Sim.Track = _tracks[def.id]
+	t.dirt.fill(0.0)
+	return t
+
+
+# ---------------------------------------------------------------------------------------
+# Races
+
+## opts: mode ("race" / "trial"), rivals, skill, laps.
+func start_race(def: Dictionary, opts := {}) -> void:
+	track_def = def
+	var t := built(def)
+	if world.track != t:
+		world.setup(t)
+	var mode: String = opts.get("mode", "race")
+	var ro := {"mode": mode, "rivals": opts.get("rivals", 5), "skill": opts.get("skill", 0.9),
+		"laps": opts.get("laps", 99 if mode == "trial" else def.get("laps", 3))}
+	if mode == "trial":
+		ro.player_slot = 0
+	ro.tuning = Sim.HANDLING.get("easy" if tut else race_level, {})
+	ro.player_color = Garage.paint()
+	ro.player_model = Garage.model_index()
+	hud.refresh_accent()
+	race = Sim.make_race(t, ro)
+	for c in race.cars:
+		if c.is_player:
+			player = c
+	if autoplay:
+		player.ai = Sim.make_ai(0.92)
+	world.set_race(race)
+	world.focus = player
+	world.snap_camera()
+	_ghost = Save.ghost(def.id) if mode == "trial" else PackedVector3Array()
+	world.ghost_on = not _ghost.is_empty()
+	world.ghost_pose = Vector3(0, 0, INF)
+	_rec.clear()
+	_rec_t = 0.0
+	_after_finish = -1.0
+	_beeps = 0
+	_final_lap_said = false
+	hud.clear_screen()
+	hud.coach("", "", 0, 0)
+	hud.race_ui.visible = true
+	hud.set_touch(touch_seen)
+	hud.flash(def.name, "Time trial: beat your ghost" if mode == "trial" else _race_sub(), 2.2, true)
+	state = "race"
+
+
+func _race_sub() -> String:
+	if cup_run.is_empty():
+		return "%d laps · steer only, the car does the gas" % race.laps
+	var cup: Dictionary = Cups.ALL[cup_run.cup]
+	return "%s · race %d of %d" % [cup.name, cup_run.round + 1, cup.tracks.size()]
+
+
+func _process(dt: float) -> void:
+	dt = minf(dt, 0.05)
+	var view := get_viewport().get_visible_rect().size
+	if _shot != "":
+		_shot_timer += dt
+		var ready := _shot_timer >= _shot_at
+		if _shot_when == "under":
+			ready = world._deck != null and is_instance_valid(world._deck) and world._deck.modulate.a <= 0.31
+		if ready:
+			var img := get_viewport().get_texture().get_image()
+			img.save_png(_shot)
+			print("shot saved: ", _shot)
+			get_tree().quit()
+			_shot = ""
+	match state:
+		"menu":
+			_menu_t += dt
+			if world.track:
+				world.fly(_menu_t, dt, view)
+			sfx.update(null, [], false)
+		"race", "results":
+			_read_input()
+			var events := Sim.step_race(race, dt)
+			for e in events:
+				_on_event(e)
+			_countdown()
+			_ghost_step(dt)
+			if tut:
+				tut.update(dt)
+			world.tick_effects(dt)
+			world.update_camera(dt, view)
+			var order := Sim.standings(race)
+			hud.update_race(race, player, order, Save.best_lap(track_def.id), dt)
+			if _touch_id < 0:
+				_wheel *= exp(-dt * 14.0)  # spring back to centre
+				if absf(_wheel) < 0.01:
+					_wheel = 0.0
+			hud.wheel.angle = _wheel if _touch_id >= 0 or _wheel != 0.0 else player.in_steer * Hud.TouchWheel.LOCK * 0.5
+			hud.wheel.active = _touch_id >= 0
+			hud.wheel.queue_redraw()
+			var others := race.cars.filter(func(c): return c != player)
+			sfx.update(player, others, state == "race")
+			if _after_finish >= 0.0:
+				_after_finish += dt
+				if _after_finish > 2.5 and state == "race":
+					show_results()
+		"pause":
+			sfx.update(null, [], false)
+
+
+func _countdown() -> void:
+	var t := race.time
+	var k := 3 - int(ceil(-t)) + 1 if t < 0.0 else 4  # 1, 2, 3 at -3, -2, -1; 4 at go
+	if t > -3.0 and k > _beeps and _beeps < 4:
+		_beeps = k
+		if k < 4:
+			hud.flash(str(4 - k), "", 0.9)
+			sfx.shot("beep", 0.8)
+		else:
+			hud.flash("GO!", "", 0.8)
+			sfx.shot("go", 1.0)
+
+
+func _on_event(e: Dictionary) -> void:
+	var c: Sim.Car = e.car
+	if c != player:
+		return
+	if e.type == "lap":
+		var rec := Save.offer_lap(track_def.id, e.time)
+		if tut:
+			pass
+		elif race.mode == "trial":
+			if rec or _ghost.is_empty():
+				Save.set_ghost(track_def.id, _rec.duplicate())
+				_ghost = _rec.duplicate()
+				world.ghost_on = true
+			hud.flash(Hud.fmt(e.time), "New record!" if rec else "Record %s" % Hud.fmt(Save.best_lap(track_def.id)), 1.6, true)
+		elif not c.finished:
+			if c.lap == race.laps and not _final_lap_said:
+				_final_lap_said = true
+				hud.flash("Final lap", "Lap %s%s" % [Hud.fmt(e.time), "  · new record!" if rec else ""], 1.6, true)
+			else:
+				hud.flash(Hud.fmt(e.time), "New record!" if rec else "", 1.2, true)
+		if rec:
+			sfx.shot("win", 0.6)
+		_rec = PackedVector3Array()
+		_rec_t = 0.0
+	elif e.type == "finish":
+		var sub := "Finished!" if e.place > 1 else "You win!"
+		if e.place == 1 and race.mode == "race" and not tut and Save.award_medal(track_def.id, race_level):
+			sub = "%s medal: %s won on %s!" % [Medals.METAL[race_level].capitalize(), track_def.name, Medals.NAMES[race_level]]
+		hud.flash(Hud.ordinal(e.place), sub, 2.5)
+		sfx.shot("win" if e.place <= 3 else "whoosh", 1.0)
+		player.ai = Sim.make_ai(0.85)  # cruise round while the others finish
+		_after_finish = 0.0
+
+
+## Records the player's lap at 20 Hz and moves the ghost along its best lap.
+func _ghost_step(dt: float) -> void:
+	if race.mode != "trial" or tut != null or race.time < 0.0 or player.lap < 1:
+		return
+	var lt := race.time - player.lap_start
+	_rec_t += dt
+	if _rec_t >= 0.05:
+		_rec_t -= 0.05
+		_rec.append(Vector3(player.x, player.y, player.h))
+	if _ghost.size() > 1:
+		var f := lt / 0.05
+		var i := int(f)
+		if i + 1 < _ghost.size():
+			var a := _ghost[i]
+			var b := _ghost[i + 1]
+			var w := f - i
+			world.ghost_pose = Vector3(lerpf(a.x, b.x, w), lerpf(a.y, b.y, w), a.z + Sim.wrap_angle(b.z - a.z) * w)
+		else:
+			world.ghost_pose = Vector3(0, 0, INF)
+
+
+# ---------------------------------------------------------------------------------------
+# Input: steering only. Keys, a gamepad, or a finger sliding anywhere on the screen.
+
+func _read_input() -> void:
+	if player.ai != null:
+		return
+	var left := Input.is_key_pressed(KEY_LEFT) or Input.is_key_pressed(KEY_A)
+	var right := Input.is_key_pressed(KEY_RIGHT) or Input.is_key_pressed(KEY_D)
+	var analog := NAN
+	if _touch_id >= 0 or _wheel != 0.0:
+		var w := _wheel / Hud.TouchWheel.LOCK
+		analog = -w if invert else w
+	for j in Input.get_connected_joypads():
+		var ax := Input.get_joy_axis(j, JOY_AXIS_LEFT_X)
+		if absf(ax) > 0.15:
+			analog = ax
+		left = left or Input.is_joy_button_pressed(j, JOY_BUTTON_DPAD_LEFT)
+		right = right or Input.is_joy_button_pressed(j, JOY_BUTTON_DPAD_RIGHT)
+	var digital := (1.0 if right else 0.0) - (1.0 if left else 0.0)
+	if state != "race":
+		digital = 0.0
+		analog = NAN
+	if digital != 0.0 or is_nan(analog):
+		player.in_steer = digital
+		player.in_analog = false
+	else:
+		player.in_steer = clampf(analog, -1.0, 1.0)
+		player.in_analog = true
+
+
+## The wheel is positional (Guillaume, 2026-12-05): its angle is where the finger is round
+## its centre, straight up = straight ahead, so the middle is always the same place. Right on
+## the hub (too jumpy there) it keeps its angle.
+func _wheel_to(pos: Vector2) -> void:
+	var d := pos - hud.wheel.centre()
+	if d.length() < hud.wheel.size.x * 0.12:
+		return
+	_wheel = clampf(Sim.wrap_angle(d.angle() + PI / 2.0), -Hud.TouchWheel.LOCK, Hud.TouchWheel.LOCK)
+
+
+func _input(e: InputEvent) -> void:
+	if e is InputEventScreenTouch:
+		if not touch_seen:
+			touch_seen = true
+			if state == "race":
+				hud.set_touch(true)
+		if e.pressed and _touch_id < 0 and state == "race":
+			if hud.pause_btn.get_global_rect().has_point(e.position):
+				return
+			_touch_id = e.index
+			_wheel_to(e.position)
+		elif not e.pressed and e.index == _touch_id:
+			_touch_id = -1
+	elif e is InputEventScreenDrag and e.index == _touch_id:
+		_wheel_to(e.position)
+	elif e is InputEventKey and e.pressed and not e.echo:
+		match e.keycode:
+			KEY_ESCAPE, KEY_P:
+				_back()
+			KEY_M:
+				sfx.toggle_mute()
+			KEY_C:
+				_toggle_camera()
+	elif e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_START:
+		_back()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		_back()
+	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT and state == "race":
+		_pause()
+	elif what == NOTIFICATION_APPLICATION_RESUMED and state == "menu":
+		check_update()  # the app may have sat in the background while a new build came out
+
+
+func _back() -> void:
+	match state:
+		"race":
+			_pause()
+		"pause":
+			_resume()
+		"results":
+			_on_action("results_next", null)
+		"menu":
+			if hud.screen and hud.screen.has_meta("sub"):
+				show_menu()
+
+
+# ---------------------------------------------------------------------------------------
+# Screens
+
+func _on_action(act: String, arg: Variant) -> void:
+	sfx.shot("beep", 0.3)
+	match act:
+		"pause":
+			_pause()
+		"resume":
+			_resume()
+		"restart":
+			if tut:
+				start_tutorial()
+			else:
+				start_race(track_def, _opts_now())
+		"tutorial":
+			start_tutorial()
+		"skip_tutorial":
+			Save.set_setting("tutorial_done", true)
+			tut = null
+			show_menu()
+		"quit":
+			cup_run = {}
+			tut = null
+			show_menu()
+		"menu":
+			show_menu()
+		"cups":
+			if state != "menu":
+				show_menu()
+			show_cups()
+		"cup":
+			tut = null
+			cup_run = {"cup": arg, "round": 0, "points": {}, "level": race_level}
+			_cup_race()
+		"pick":
+			show_tracks(arg)
+		"choose":
+			show_levels(arg[0], arg[1])
+		"level":
+			race_level = arg[2]
+			Save.set_setting("level", race_level)
+			_on_action(arg[0], arg[1])
+		"quick":
+			tut = null
+			cup_run = {}
+			start_race(Tracks.by_id(arg), {"mode": "race", "skill": _skill_for(arg)})
+		"trial":
+			tut = null
+			cup_run = {}
+			start_race(Tracks.by_id(arg), {"mode": "trial", "rivals": 0})
+		"settings":
+			show_settings()
+		"garage":
+			show_garage()
+		"garage_model":
+			Save.set_setting("car_model", posmod(Garage.model_index() + int(arg), Garage.MODELS.size()))
+			show_garage(1 if int(arg) > 0 else 0)
+		"garage_paint":
+			Save.set_setting("car_paint", int(arg))
+			Ui.accent = Garage.accent_for(Garage.paint())
+			hud.refresh_accent()
+			show_garage(2 + int(arg))
+		"invert":
+			invert = not invert
+			Save.set_setting("invert", invert)
+			show_settings()
+		"camera":
+			_toggle_camera()
+			show_settings()
+		"mute":
+			sfx.toggle_mute()
+			show_settings()
+		"version":
+			version_tap()
+		"update":
+			refresh_game()
+		"results_next":
+			if not cup_run.is_empty():
+				_cup_next()
+			else:
+				show_menu()
+
+
+func _opts_now() -> Dictionary:
+	if race.mode == "trial":
+		return {"mode": "trial", "rivals": 0}
+	if not cup_run.is_empty():
+		return {"mode": "race", "skill": Cups.ALL[cup_run.cup].skill}
+	return {"mode": "race", "skill": _skill_for(track_def.id)}
+
+
+## Quick races use the skill of the cup the track belongs to.
+func _skill_for(id: String) -> float:
+	for cup in Cups.ALL:
+		if cup.tracks.has(id):
+			return cup.skill
+	return 0.9
+
+
+func _toggle_camera() -> void:
+	world.cam_mode = "map" if world.cam_mode == "chase" else "chase"
+	Save.set_setting("camera", world.cam_mode)
+
+
+func _pause() -> void:
+	if state != "race":
+		return
+	state = "pause"
+	_touch_id = -1
+	var v := hud.open_screen("Paused", track_def.name)
+	hud.button(v, "Resume", "resume", null, true)
+	hud.button(v, "Restart", "restart")
+	if tut:
+		hud.button(v, "Skip tutorial", "skip_tutorial")
+	if not cup_run.is_empty():
+		hud.note(v, "Restarting keeps the championship going.", 15)
+	hud.button(v, "Quit to menu", "quit")
+	hud.focus_first()
+
+
+func _resume() -> void:
+	if state != "pause":
+		return
+	hud.clear_screen()
+	state = "race"
+
+
+func show_menu() -> void:
+	state = "menu"
+	hud.race_ui.visible = false
+	if world.track == null or (race != null and world.race == race):
+		world.setup(built(Tracks.ALL[0]))
+		world.race = null
+	race = null
+	tut = null
+	if not Save.setting("tutorial_offered", false):
+		Save.set_setting("tutorial_offered", true)
+		var w := hud.open_screen("Welcome to Skidit", "You only steer: the car does the gas. Two minutes to learn the drift and the slipstream?", 520)
+		hud.button(w, "Start the tutorial", "tutorial", null, true)
+		hud.button(w, "Skip", "menu")
+		hud.focus_first()
+		return
+	var v := hud.open_screen("", "", 560)
+	# the old title (Guillaume, 2026-12-06: liked it better than the italic redesign)
+	var tl := Ui.shadow_label(hud.label("SKIDIT", 72, true))
+	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(tl)
+	var tag := Ui.shadow_label(hud.label("Steer only: the car does the gas. Hold a turn to slide into the bends. Draft behind rivals, stay off the grass.", 18, false, Color(1, 1, 1, 0.85)))
+	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tag.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tag.custom_minimum_size.x = 1
+	v.add_child(tag)
+	hud.button(v, "Championship", "cups", null, true)
+	hud.button(v, "Quick race", "pick", "quick")
+	hud.button(v, "Time trial", "pick", "trial")
+	hud.button(v, "Garage", "garage")
+	hud.button(v, "Tutorial" + ("" if Save.setting("tutorial_done", false) else "  · start here"), "tutorial")
+	hud.button(v, "Settings", "settings")
+	var build: String = ProjectSettings.get_setting("application/config/version", "")
+	if new_build > 0:
+		hud.button(v, "Update to build %d" % new_build, "update", null, true)
+	elif not OS.has_feature("store"):
+		# say when the launch update went wrong, so a stuck build can be told apart from an old one
+		var st := str(ProjectSettings.get_setting("skid_circuit/update_status", ""))
+		var note := version_note
+		if note == "" and (st.begins_with("pack download failed") or st.begins_with("offline")):
+			note = "last update check: " + st.get_slice(" |", 0) + " · tap to retry"
+		var vb := hud.button(v, "%s · %s" % [build if build != "" else "dev", note if note != "" else "check for updates"], "version")
+		vb.add_theme_font_size_override("font_size", 14)
+		vb.flat = true
+	hud.focus_first()
+
+
+func show_cups() -> void:
+	var v := hud.open_screen("Championship", "Points 10, 8, 6, 4, 2, 1. Finish a cup on the podium to open the next one at the same level.", 620)
+	hud.screen.set_meta("sub", true)
+	for i in Cups.ALL.size():
+		var cup: Dictionary = Cups.ALL[i]
+		var open := Cups.unlocked(i)
+		var names := ", ".join(cup.tracks.map(func(id): return Tracks.by_id(id).name))
+		var sub: String = ("%s\n%s" % [cup.blurb, names]) if open else "Finish %s on the podium to open" % Cups.ALL[i - 1].name
+		var t := hud.tile(v, cup.name, sub, "choose", ["cup", i], i == 0, open)
+		t.extra.add_child(Medals.make_cup(cup.id, 30.0))
+	hud.button(v, "Back", "menu")
+	hud.focus_first()
+
+
+func show_tracks(kind: String) -> void:
+	var v := hud.open_screen("Quick race" if kind == "quick" else "Time trial",
+		"Five rivals, three laps. Win on Easy, Medium and Hard for each circuit's three medals." if kind == "quick" else "Just you and your ghost. Your best lap is saved.", 620)
+	hud.screen.set_meta("sub", true)
+	for id in Cups.open_tracks():
+		var d := Tracks.by_id(id)
+		var best := Save.best_lap(id)
+		var t := hud.tile(v, d.name, ("best lap " + Hud.fmt(best)) if best > 0.0 else d.blurb, "choose", [kind, id], false, true, 22.0)
+		var th := Ui.TrackThumb.new()
+		var tr := built(d)
+		for i in tr.n:
+			th.pts.append(tr.pos(i, 0.0))
+		th.custom_minimum_size = Vector2(70, 54)
+		t.lead.add_child(th)
+		if kind == "quick":
+			t.extra.add_child(Medals.make(id, "", 22.0))
+	if Cups.open_tracks().size() < 13:
+		hud.note(v, "More circuits open as you win cups.", 15)
+	hud.button(v, "Back", "menu")
+	hud.focus_first()
+
+
+## Pick the level of a race: Easy, Medium or Hard, each with its medal colour.
+## kind: "quick", "trial" or "cup" (arg: track id, or cup index).
+func show_levels(kind: String, arg: Variant) -> void:
+	var title: String = Cups.ALL[arg].name if kind == "cup" else Tracks.by_id(arg).name
+	var sub: String = {"quick": "Win the race to take this circuit's medal.",
+		"cup": "Finish on the podium to take the cup's medal and open the next cup at that level.",
+		"trial": "Just you and your ghost: no medal here."}[kind]
+	var v := hud.open_screen(title, sub, 560)
+	hud.screen.set_meta("sub", true)
+	var blurb := {"easy": "Slower, a little more grip", "normal": "Faster, less grip", "pro": "Full speed, real grip limits"}
+	var last: String = Save.setting("level", "easy")
+	for l: String in Medals.LEVELS:
+		var open := kind != "cup" or Cups.unlocked(arg, l)
+		var won := false
+		if kind == "quick":
+			won = Save.medal(arg, l)
+		elif kind == "cup":
+			won = Save.cup_trophy(Cups.ALL[arg].id, l) >= 1
+		var line: String = blurb[l] if open else "Finish %s on the podium at %s first" % [Cups.ALL[arg - 1].name, Medals.NAMES[l]]
+		var t := hud.tile(v, Medals.NAMES[l], line, "level", [kind, arg, l], false, open, 22.0)
+		if kind != "trial":
+			t.lead.add_child(Medals.disc(l, won, 42.0))
+		if l == last and open:
+			t.button.grab_focus.call_deferred()  # the level raced last
+	hud.button(v, "Back", "menu")
+	if not Cups.unlocked(arg, last) if kind == "cup" else false:
+		hud.focus_first()
+
+
+## The garage: pick a car model and a paint. Looks only; the paint also colours the HUD.
+## focus: 0 previous, 1 next, 2+ a paint swatch.
+func show_garage(focus := -1) -> void:
+	var v := hud.open_screen("Garage", "", 560)
+	hud.screen.set_meta("sub", true)
+	var mi := Garage.model_index()
+	var m: Dictionary = Garage.MODELS[mi]
+	var view := Ui.CarView.new()
+	view.model = mi
+	view.paint = Garage.paint()
+	view.custom_minimum_size = Vector2(0, 300)
+	v.add_child(view)
+	var r := hud.row(v, 12)
+	var prev := hud.button(r, "<", "garage_model", -1)
+	prev.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	prev.custom_minimum_size.x = 76
+	var mid := VBoxContainer.new()
+	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mid.add_theme_constant_override("separation", -2)
+	r.add_child(mid)
+	var nl := Ui.shadow_label(hud.label(m.name, 38, true))
+	nl.add_theme_font_override("font", Ui.italic())
+	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mid.add_child(nl)
+	var bl := Ui.shadow_label(hud.label("%s  ·  %d/%d" % [m.blurb, mi + 1, Garage.MODELS.size()], 15, false, Color(1, 1, 1, 0.8)))
+	bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	bl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	bl.custom_minimum_size.x = 1
+	mid.add_child(bl)
+	var next := hud.button(r, ">", "garage_model", 1)
+	next.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	next.custom_minimum_size.x = 76
+	var pl := Ui.shadow_label(hud.label("PAINT · %s" % Garage.PAINTS[Garage.paint_index()].name.to_upper(), 16, true, Color(1, 1, 1, 0.85)))
+	pl.add_theme_font_override("font", Ui.italic())
+	v.add_child(pl)
+	var g := GridContainer.new()
+	g.columns = 5
+	g.add_theme_constant_override("h_separation", 10)
+	g.add_theme_constant_override("v_separation", 10)
+	v.add_child(g)
+	var focus_btn: Button = next if focus == 1 else (prev if focus == 0 else null)
+	for i in Garage.PAINTS.size():
+		var b := Button.new()
+		b.flat = true
+		b.custom_minimum_size = Vector2(0, 56)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.tooltip_text = Garage.PAINTS[i].name
+		var sw := Swatch.new()
+		sw.color = Garage.PAINTS[i].color
+		sw.chosen = i == Garage.paint_index()
+		b.add_child(sw)
+		b.focus_entered.connect(sw.queue_redraw)
+		b.focus_exited.connect(sw.queue_redraw)
+		b.pressed.connect(_on_action.bind("garage_paint", i))
+		g.add_child(b)
+		if focus == 2 + i:
+			focus_btn = b
+	hud.note(v, "Every car drives the same: pick the one you like. Your paint colours the race HUD too.", 15)
+	hud.button(v, "Done", "menu", null, true)
+	if focus_btn:
+		focus_btn.grab_focus.call_deferred()
+	else:
+		hud.focus_first()
+
+
+## A paint swatch: a slanted chip of the colour, ringed when chosen.
+class Swatch:
+	extends Control
+	var color := Color.WHITE
+	var chosen := false
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	func _draw() -> void:
+		var r := Rect2(Vector2(4, 6), size - Vector2(8, 12))
+		var k := r.size.y * 0.3
+		draw_colored_polygon(Ui.slant(Rect2(r.position + Vector2(3, 4), r.size), k), Color(0, 0, 0, 0.35))
+		draw_colored_polygon(Ui.slant(r, k), color)
+		draw_colored_polygon(Ui.slant(Rect2(r.position + Vector2(k * 0.5, 0), Vector2(r.size.x - k, r.size.y * 0.4)), k * 0.4), Color(1, 1, 1, 0.18))
+		var p := (get_parent() as Button)
+		if chosen or (p and p.has_focus()):
+			var o := Ui.slant(r.grow(4), k)
+			o.append(o[0])
+			draw_polyline(o, Color.WHITE, 3.0 if chosen else 2.0, true)
+
+
+func show_settings() -> void:
+	var v := hud.open_screen("Settings", "", 560)
+	hud.screen.set_meta("sub", true)
+	hud.button(v, "Touch wheel: %s" % ("inverted" if invert else "normal"), "invert")
+	hud.note(v, "Turn the wheel at the bottom: put a finger on it (or anywhere) and turn it round.", 15)
+	hud.button(v, "Camera: %s" % ("turns with the car" if world.cam_mode == "chase" else "north up"), "camera")
+	hud.button(v, "Sound: %s" % ("off" if sfx.muted else "on"), "mute")
+	hud.note(v, "Keys: arrows or A/D steer · P pause · C camera · M sound", 15)
+	hud.button(v, "Back", "menu")
+	hud.focus_first()
+
+
+func show_results() -> void:
+	state = "results"
+	var order := Sim.standings(race)
+	var cup_line := ""
+	if not cup_run.is_empty():
+		for c in order:
+			cup_run.points[c.name] = cup_run.points.get(c.name, 0) + Cups.points_for(c.place)
+		var cup: Dictionary = Cups.ALL[cup_run.cup]
+		cup_line = "%s · race %d of %d" % [cup.name, cup_run.round + 1, cup.tracks.size()]
+	var v := hud.open_screen("%s place" % Hud.ordinal(player.place), cup_line if cup_line != "" else track_def.name, 600)
+	var g := GridContainer.new()
+	g.columns = 4
+	g.add_theme_constant_override("h_separation", 22)
+	v.add_child(g)
+	for h in ["", "Driver", "Time", "Best lap" if cup_run.is_empty() else "Points"]:
+		g.add_child(hud.label(h, 14, false, Color(1, 1, 1, 0.55)))
+	var win_t: float = order[0].finish_time
+	for c in order:
+		var col := Ui.accent if c.is_player else Color.WHITE
+		g.add_child(hud.label(str(c.place), 20, true, col))
+		g.add_child(hud.label(c.name, 20, c.is_player, col))
+		var tt := Hud.fmt(c.finish_time) if c == order[0] else ("+%.2f" % (c.finish_time - win_t) if c.finished else "running")
+		g.add_child(hud.label(tt, 20, false, col))
+		g.add_child(hud.label(Hud.fmt(c.best_lap) if cup_run.is_empty() else "+%d" % Cups.points_for(c.place), 20, false, col))
+	var r := hud.row(v)
+	if cup_run.is_empty():
+		hud.button(r, "Race again", "restart", null, true)
+		hud.button(r, "Menu", "menu")
+	else:
+		var last: bool = cup_run.round + 1 >= Cups.ALL[cup_run.cup].tracks.size()
+		hud.button(r, "Final standings" if last else "Next race", "results_next", null, true)
+	hud.focus_first()
+
+
+func _cup_race() -> void:
+	var cup: Dictionary = Cups.ALL[cup_run.cup]
+	start_race(Tracks.by_id(cup.tracks[cup_run.round]), {"mode": "race", "skill": cup.skill})
+
+
+func _cup_next() -> void:
+	var cup: Dictionary = Cups.ALL[cup_run.cup]
+	if cup_run.round + 1 < cup.tracks.size():
+		cup_run.round += 1
+		_show_standings(false)
+	else:
+		_show_standings(true)
+
+
+func _show_standings(final: bool) -> void:
+	state = "menu"
+	hud.race_ui.visible = false
+	var cup: Dictionary = Cups.ALL[cup_run.cup]
+	var names: Array = cup_run.points.keys()
+	names.sort_custom(func(a, b): return cup_run.points[a] > cup_run.points[b])
+	var place := names.find("You") + 1
+	var title := "Standings"
+	var sub := "Next: %s" % Tracks.by_id(cup.tracks[cup_run.round]).name
+	if final:
+		var tr := Cups.trophy_for(place)
+		var lvl: String = cup_run.get("level", "easy")
+		Save.offer_cup_trophy(cup.id, lvl, tr)
+		title = ["%s place" % Hud.ordinal(place), "3rd overall!", "2nd overall!", "Champion!"][tr]
+		sub = "%s complete." % cup.name + (" Next cup open on %s." % Medals.NAMES[lvl] if tr >= 1 and cup_run.cup + 1 < Cups.ALL.size() else "")
+		if tr == 0:
+			sub += " Finish in the top 3 to open the next cup."
+	var v := hud.open_screen(title, sub, 480)
+	for k in names.size():
+		var n: String = names[k]
+		var r := HBoxContainer.new()
+		var col := Ui.accent if n == "You" else Color.WHITE
+		var l := hud.label("%d. %s" % [k + 1, n], 22, n == "You", col)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		r.add_child(l)
+		r.add_child(hud.label("%d pts" % cup_run.points[n], 22, true, col))
+		v.add_child(r)
+	if final:
+		cup_run = {}
+		hud.button(v, "Menu", "cups", null, true)
+	else:
+		var b := hud.button(v, "Start race %d" % (cup_run.round + 1), "noop", null, true)
+		b.pressed.connect(_cup_race)
+	hud.focus_first()
+
+
+# ---------------------------------------------------------------------------------------
+# Updates (like the other games): scripts/boot.gd updates at launch; this looks again from the
+# menu, so a build published while the game is open is offered too.
+
+## Set when update.json names a newer build than the one running.
+var new_build := 0
+var version_note := ""
+
+
+## Returns false when it could not look (no update address, store build, offline); then
+## `update_error` says why, for the version line.
+var update_error := ""
+
+
+func check_update() -> bool:
+	var url: String = ProjectSettings.get_setting("skid_circuit/update_url", "")
+	if url == "" or OS.has_feature("store"):
+		update_error = "no update address"
+		return false
+	# a phone on mobile data can be slow to answer: wait longer, and try twice
+	var r: Array = []
+	for attempt in 2:
+		var http := HTTPRequest.new()
+		http.timeout = 15
+		add_child(http)
+		if http.request(url + "update.json?t=%d" % int(Time.get_unix_time_from_system())) != OK:
+			http.queue_free()
+			update_error = "could not start the request"
+			continue
+		r = await http.request_completed
+		http.queue_free()
+		if r[0] == HTTPRequest.RESULT_SUCCESS and r[1] == 200:
+			break
+		update_error = ("server answered %d" % r[1]) if r[0] == HTTPRequest.RESULT_SUCCESS else _http_error(r[0])
+		r = []
+	if r.is_empty():
+		return false
+	update_error = ""
+	var d = JSON.parse_string((r[3] as PackedByteArray).get_string_from_utf8())
+	var have := int(ProjectSettings.get_setting("skid_circuit/build", 0))
+	var running := str(ProjectSettings.get_setting("application/config/version", ""))
+	if d is Dictionary and int(d.get("build", 0)) > have and not running.begins_with("b%d" % int(d.get("build", 0))):
+		new_build = int(d.build)
+		if state == "menu" and hud.screen and not hud.screen.has_meta("sub"):
+			show_menu()
+	return true
+
+
+static func _http_error(code: int) -> String:
+	match code:
+		HTTPRequest.RESULT_CANT_RESOLVE: return "no internet (name lookup failed)"
+		HTTPRequest.RESULT_CANT_CONNECT: return "no internet (can't connect)"
+		HTTPRequest.RESULT_TIMEOUT: return "timed out"
+		HTTPRequest.RESULT_TLS_HANDSHAKE_ERROR: return "secure connection failed"
+		HTTPRequest.RESULT_CONNECTION_ERROR: return "connection dropped"
+	return "network error %d" % code
+
+
+## The menu's version line: restarts into a newer build if one is known, else looks now.
+func version_tap() -> void:
+	if new_build > 0:
+		refresh_game()
+		return
+	version_note = "checking…"
+	show_menu()
+	var ok := await check_update()
+	version_note = "" if new_build > 0 else ("latest version" if ok else "couldn't check: %s · tap to retry" % update_error)
+	if state == "menu":
+		show_menu()
+
+
+## Restarts the game so the launch check loads the newest build.
+func refresh_game() -> void:
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("location.reload()")
+	else:
+		OS.set_restart_on_exit(true)
+		get_tree().quit()
+
+
+# ---------------------------------------------------------------------------------------
+# Tutorial
+
+func start_tutorial() -> void:
+	cup_run = {}
+	tut = null
+	start_race(Tracks.by_id(Tutorial.TRACK), {"mode": "trial", "rivals": 0})
+	tut = Tutorial.new(self)
+	race.time = -1.5  # a short countdown
+	_beeps = 2
+	world.ghost_on = false
+	_ghost = PackedVector3Array()
+	hud.flash("Tutorial", "", 1.2, true)
+
+
+func tutorial_done() -> void:
+	Save.set_setting("tutorial_done", true)
+	state = "results"
+	var v := hud.open_screen("You're ready", "Drift is your brake, the slipstream is free speed, and dirt on the road slides. The Club Cup is waiting.", 520)
+	hud.button(v, "Championship", "cups", null, true)
+	hud.button(v, "Menu", "menu")
+	hud.focus_first()

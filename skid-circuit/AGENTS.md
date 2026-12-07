@@ -1,0 +1,32 @@
+# Notes for coding agents
+
+Skidit (folder `skid-circuit`, named Skidit by Guillaume on 2026-12-05) is the **top-down** racer of Guillaume's racing-style experiments (started 2026-12-04). On
+2026-12-05 Guillaume said "make it a real game" and chose to port it to **Godot 4.7** (web + Android like his
+other games); the web prototype in `web/` stays as the reference feel. Then: "Make it challenging. Realistic
+physics, drafting, road dirt".
+
+- Standing rule: **great game feel and very simple controls**. Steering only (auto throttle): keys, gamepad, or
+  on touch an on-screen steering wheel turned with a finger, springing back on release (Guillaume found the slide's sensitivity strange, 2026-12-05; invert option kept). Don't add buttons.
+- `scripts/sim.gd` holds every rule and number (`TUNING`) and must stay node-free for the headless tests.
+- `tests/sim_test.gd` drives every track with a "keyboard human" (left/right/nothing, 0.15 s reaction, aims
+  with the nose, brakes by drifting). It must finish with at most 4 wall hits and a best lap within 15% of the
+  AI: this is the controllability check, keep it passing when tuning the handling, tracks or AI.
+- Track rules (checked): tightest radius over 9 m, separate stretches further apart than the walls need.
+- Cups and their AI skill live in `scripts/cups.gd`; saves in `user://save.cfg` (`scripts/save.gd`).
+- `scripts/boot.gd` is the shared self-update (settings section `[skid_circuit]`, stamped by CI); `Game.check_update`
+  looks again from the menu, whose version line offers "Update to build N" (as in the other games).
+- CI: `skid-circuit-test.yml` (Node prototype test + Godot tests); `skid-circuit-build.yml` exports Web +
+  Android, publishes `web/` under `prototype/`, and comments the preview links on PRs.
+- **Portrait first** (Guillaume, 2026-12-05, "very important"): the Android build is locked to portrait and the
+  HUD lays itself out for a tall screen (`Hud._layout`); landscape still works on desktop. Base size 720x720 with
+  `expand`, so the UI keeps its scale either way; check both shapes when touching the HUD or camera.
+- **Steering lab** (`web/lab.html` + `web/lab.js`, 2026-12-05): Guillaume found the Godot handling uncontrollable
+  and asked for several steering inputs and turning models to compare on his phone. The lab switches them live
+  (published at `.../skid-circuit/pr/N/prototype/lab.html`). Bot tests did not predict his feel twice: let
+  him choose in the lab, then carry the winning combination into `scripts/sim.gd` / `game.gd`.
+- **Cars are 3D models rendered to 2D** (Guillaume, 2026-12-06: "Build them as very detailed 3d model, then
+  project as a 2d image" and "Keep the 3d files in the repo so we can iterate on it"). Models are built by
+  `tools/cars/build_cars.py` (Blender as a Python module: `pip install bpy`), saved to `cars/src/<id>.blend`,
+  and rendered from above to `cars/<id>.png` + `cars/<id>_mask.png` (paint mask, tinted in the game by
+  `shaders/car_paint.gdshader`). Change a car: edit the script (or the .blend), re-run it, commit the PNGs.
+  `cars/logo.png` is the car-only logo render.

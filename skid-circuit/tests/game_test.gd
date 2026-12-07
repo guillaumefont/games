@@ -1,0 +1,172 @@
+extends SceneTree
+## The whole game, headless: menus, a quick race to the results, a time trial lap that saves
+## a ghost, and a championship through to its trophy. The player's car drives itself.
+
+var fails := 0
+
+
+func check(ok: bool, what: String) -> void:
+	print(("ok   " if ok else "FAIL ") + what)
+	if not ok:
+		fails += 1
+
+
+func run_until(g: Game, cond: Callable, max_t: float) -> float:
+	var t := 0.0
+	while t < max_t and not cond.call():
+		g._process(1.0 / 30.0)
+		t += 1.0 / 30.0
+	return t
+
+
+func _initialize() -> void:
+	seed(7)
+	Save.reset()
+	var g: Game = load("res://scenes/main.tscn").instantiate()
+	g.autoplay = true
+	root.add_child(g)
+	_g = g
+
+
+var _g: Game
+var _done := false
+
+
+func _process(_d: float) -> bool:
+	if _done:
+		return true
+	_done = true
+	var g := _g
+	check(g.state == "menu" and g.hud.screen != null, "opens on the menu (first launch: the tutorial offer)")
+
+	# the tutorial, driven by the autopilot: every step must be reachable
+	g._on_action("tutorial", null)
+	check(g.tut != null and g.hud.coach_card.visible == false, "tutorial starts")
+	var steps_seen := {}
+	var tt := 0.0
+	while tt < 240.0 and g.state == "race":
+		g._process(1.0 / 30.0)
+		tt += 1.0 / 30.0
+		steps_seen[g.tut.step] = true
+	print("     tutorial steps reached: %s in %.0f s" % [str(steps_seen.keys()), tt])
+	check(g.state == "results" and g.tut.done, "tutorial completed by the autopilot")
+	check(Save.setting("tutorial_done", false), "tutorial remembered as done")
+	g._on_action("menu", null)
+	check(Cups.open_tracks().size() == 3, "only the Club Cup tracks are open at first")
+
+	# the touch wheel: a quarter turn of the finger round it steers 3/4 right; let go, it centres
+	g.autoplay = false
+	g._on_action("quick", "pines")
+	var c: Vector2 = g.hud.wheel.centre()
+	var ev := InputEventScreenTouch.new()
+	ev.index = 0
+	ev.pressed = true
+	ev.position = c + Vector2(0, -100)
+	g._input(ev)
+	for k in 10:
+		var a := -PI / 2.0 + (k + 1) * (PI / 2.0) / 10.0
+		var dr := InputEventScreenDrag.new()
+		dr.index = 0
+		dr.position = c + Vector2(cos(a), sin(a)) * 100.0
+		g._input(dr)
+	g.race.time = 0.5
+	g._process(1.0 / 30.0)
+	check(g.player.in_analog and absf(g.player.in_steer - 1.0) < 0.02, "touch wheel: finger level with the hub on the right is full right (%.2f)" % g.player.in_steer)
+	var top := InputEventScreenDrag.new()
+	top.index = 0
+	top.position = c + Vector2(3, -100)
+	g._input(top)
+	g._process(1.0 / 30.0)
+	check(absf(g.player.in_steer) < 0.1, "positional: finger back on top is straight again (%.2f)" % g.player.in_steer)
+	ev = ev.duplicate()
+	ev.pressed = false
+	g._input(ev)
+	for k in 9:
+		g._process(1.0 / 30.0)
+	check(absf(g.player.in_steer) < 0.05, "let go: the wheel springs back (%.2f after 0.3 s)" % g.player.in_steer)
+	# a hard wall knock: a short bump, then calm (the shake used to never stop)
+	g.player.hit = 1.0
+	for k in 30:
+		g._process(1.0 / 30.0)
+	check(g.world.shake == 0.0 and g.player.hit == 0.0, "a wall knock's camera bump is over within a second")
+	g.autoplay = true
+	g._on_action("quit", null)
+
+	# quick race to the results screen
+	g._on_action("quick", "pines")
+	check(g.state == "race" and g.race.cars.size() == 6, "quick race: six cars on the grid")
+	var t := run_until(g, func(): return g.state == "results", 400.0)
+	check(g.state == "results", "quick race finishes (%.0f s)" % t)
+	check(g.player.finished and g.player.place >= 1, "player placed %d" % g.player.place)
+	check(Save.best_lap("pines") > 0.0, "lap record saved: %s" % Hud.fmt(Save.best_lap("pines")))
+	g._on_action("results_next", null)
+	check(g.state == "menu", "back to the menu")
+
+	# levels and medals: each circuit has a bronze (Easy), silver (Medium) and gold (Hard) medal
+	g._on_action("choose", ["quick", "pines"])
+	check(g.hud.screen != null and g.state == "menu", "picking a circuit asks for the level")
+	g._on_action("level", ["quick", "pines", "pro"])
+	check(g.state == "race" and g.race_level == "pro" and is_equal_approx(g.race.tun.top, Sim.TUNING.top), "Hard races at full speed")
+	g._on_action("quit", null)
+	check(not Save.medal("harbour", "pro") and Save.award_medal("harbour", "pro") and Save.medal("harbour", "pro") and not Save.award_medal("harbour", "pro"),
+		"a medal is won once and kept")
+	g._on_action("level", ["quick", "pines", "easy"])
+	g._on_action("quit", null)
+
+	# the garage: models and paints; the paint goes on the car and colours the HUD
+	g._on_action("garage", null)
+	g._on_action("garage_model", 1)
+	g._on_action("garage_paint", 5)
+	check(Garage.model_index() == 1 and Ui.accent == Garage.PAINTS[5].color, "garage: model and paint saved, the HUD takes the paint")
+	g._on_action("quick", "harbour")
+	check(g.player.model == 1 and g.player.color == Garage.PAINTS[5].color, "the player races the chosen car")
+	var clash := false
+	for rc in g.race.cars:
+		if not rc.is_player and not Sim.far_from(rc.color, g.player.color):
+			clash = true
+	check(not clash, "no rival wears the player's paint")
+	g._on_action("quit", null)
+	g._on_action("garage_model", -1)
+	g._on_action("garage_paint", 0)
+
+	# cups open per level: the next cup's Hard needs the cup before finished on Hard
+	check(not Cups.unlocked(1, "pro") and not Cups.unlocked(1, "easy"), "National Cup shut at first")
+	Save.offer_cup_trophy("club", "pro", 2)
+	check(Cups.unlocked(1, "pro") and not Cups.unlocked(1, "easy") and Cups.unlocked(1), "Club Cup on Hard opens the National Cup on Hard only")
+	Save.offer_trophy("club", 1)
+	check(Cups.unlocked(1, "easy") and not Cups.unlocked(1, "normal"), "a cup finished before levels counts as Easy")
+	Save.reset()
+	Save.set_setting("tutorial_done", true)
+	for k in ["cups", "quick", "trial"]:
+		g._on_action("menu", null)
+		g._on_action("cups" if k == "cups" else "pick", null if k == "cups" else k)
+	g._on_action("choose", ["cup", 1])
+	g._on_action("menu", null)
+
+	# time trial: two laps, a ghost appears
+	g._on_action("trial", "harbour")
+	run_until(g, func(): return g.player.lap >= 3, 300.0)
+	check(Save.ghost("harbour").size() > 100, "ghost saved (%d poses)" % Save.ghost("harbour").size())
+	check(g.world.ghost_on, "ghost shown on the next lap")
+	g._on_action("pause", null)
+	check(g.state == "pause", "pause")
+	g._on_action("resume", null)
+	check(g.state == "race", "resume")
+	g._on_action("quit", null)
+
+	# the Club Cup, start to trophy
+	g._on_action("cup", 0)
+	for r in 3:
+		run_until(g, func(): return g.state == "results", 400.0)
+		check(g.state == "results", "cup race %d finished, %s" % [r + 1, Hud.ordinal(g.player.place)])
+		g._on_action("results_next", null)
+		if r < 2:
+			g._cup_race()
+	var tr := Save.cup_trophy("club", g.race_level)
+	print("     club cup trophy: %d, points %s" % [tr, str(g.cup_run)])
+	check(g.state == "menu" and g.cup_run.is_empty(), "cup ends on the final standings")
+	if tr >= 1:
+		check(Cups.unlocked(1, g.race_level) and Cups.open_tracks().size() == Cups.ALL[0].tracks.size() + Cups.ALL[1].tracks.size(), "the National Cup opens")
+	print("all checks passed" if fails == 0 else "%d FAILED" % fails)
+	quit(1 if fails else 0)
+	return true
