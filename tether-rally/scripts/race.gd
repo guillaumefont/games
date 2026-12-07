@@ -263,8 +263,7 @@ func detach(c: Car, kick: bool) -> void:
 			blip(260, 0.2, "triangle", 0.07, 420)
 
 # How short a rope of length `rope` is on bend `a`: 1 when it only reaches the inner edge of
-# the road (the apex), 0 in the middle of the road, -1 at the outer edge. Measured against the
-# road where the tower stands now, so sliding towers are judged where they are.
+# the road (the apex), 0 in the middle of the road, -1 at the outer edge.
 func rope_tightness(a: TrackData.Anchor, rope: float) -> float:
 	var near := INF
 	var i := a.entry
@@ -581,13 +580,7 @@ func ai_think(c: Car, dt: float = 1.0 / 60.0) -> void:
 			detach(c, true)
 			return
 		# no dodging: Obstacles posts stand off the racing line (tools/gen_obstacles.gd)
-		if a.rail != Vector2.ZERO:
-			# a sliding tower moves the circle off the bend: let go when the car points down
-			# the middle of the road ahead, wherever the circle has put it
-			var tgt: Vector2 = track.point_at(track.seg_s0[a.exit] + 380.0)["pos"]
-			if past_mid and c.vel.dot((tgt - c.pos).normalized()) / sp > 0.996:
-				detach(c, true)
-		elif past_mid and hx > 0.975:
+		if past_mid and hx > 0.975:
 			detach(c, true)
 		return
 	if c.human < 0:
@@ -614,14 +607,7 @@ func ai_think(c: Car, dt: float = 1.0 / 60.0) -> void:
 		var sp := c.vel.length()
 		if sp <= 0.0: sp = 1.0
 		var along := (a.pos - c.pos).dot(c.vel) / sp
-		# a sliding tower: grab when its rope would run down the middle of the road (a little
-		# early or late as it comes), like a player watching it move
-		var take := along <= c.jitter
-		if a.rail != Vector2.ZERO:
-			var off := absf(d - a.r)
-			take = (along <= c.jitter + 160.0 and off < 35.0) or along <= c.jitter - 140.0 \
-				or (along <= c.jitter and off < 80.0)
-		if take:
+		if along <= c.jitter:
 			attach(c, idx)
 			c.jitter = (randf() - 0.5) * 900.0 * (1.02 - c.skill) * c.aim
 			if c.blunder > 0.0 and randf() < c.blunder:
@@ -800,8 +786,6 @@ func update(dt: float) -> void:
 	_catch_up(dt)
 	var hstep := dt / SUBSTEPS
 	for k in SUBSTEPS:
-		if track.sliders.size():
-			track.slide_towers(clock - dt + (k + 1) * hstep)
 		for c in cars:
 			step_car(c, hstep)
 		collide_cars()

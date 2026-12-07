@@ -112,7 +112,7 @@ godot --headless --path . --script tests/ghost_bridge_test.gd # ghosts stay on t
 godot --headless --path . --script tests/road_trip_colour_test.gd # Road Trip pages in their world's colour, stop names fit
 godot --headless --path . --script tests/self_update_test.gd  # test APKs update themselves safely
 godot --headless --path . --script tests/premium_test.gd   # premium look: palette, gradient props, triangle budget
-godot --headless --path . --script tests/pieces_test.gd    # boost strips, sliding towers, the late worlds use them
+godot --headless --path . --script tests/pieces_test.gd    # boost strips, the late worlds use them, towers never move
 godot --headless --path . --script tests/release_grade_test.gd # release grade follows the fastest line, wind/widening, word over the car
 godot --headless --path . --script tests/rope_test.gd          # rope length counts in the release grade
 godot --headless --path . --script tests/no_boost_test.gd      # no speed for timing: no swing boost, no release kick, a taut snap costs speed
@@ -170,8 +170,7 @@ and down when going around the tree", after a level rim with dark notches read a
 low and high in turn; he picked the gentle wave over a deep, spiky one. The hem points keep their reach and only move up
 and down, each tier is a full skirt up to a narrow ring, and its underside is closed in the tier's tone ("I want the faces
 to have some width as well, now it looks empty behind"; approved "Perfect"). Tether towers
-(`_cc_tower`, `_cc_reel`): a round column on a pale plinth, a pale reel lid with one amber pointer; a sliding
-tower's rail (`_build_rails`) is that plinth drawn out into a round-ended bed with two thin rails.
+(`_cc_tower`, `_cc_reel`): a round column on a pale plinth, a pale reel lid with one amber pointer.
 The walls along raised
 road and bridges take the world's run-off colour (`rail_cols`), never the road's dark grey (Guillaume, 2026-12-04:
 "Black barriers aren't the nicest"; he picked the world colour over a white wall and a low wall).
@@ -354,12 +353,10 @@ Only redo the ones where the change is visible, and put before/after images in t
   (`medal_trial`, `medal_race` in `records.cfg`), so anything a player earned must be saved as its
   own value, never only worked out from a time the bump erases.
 - Track pieces (2026-12): a track def can carry `"boosts"` (straight k, place f, side -1/0/1: a strip
-  that throws the car to `Race.BOOST_K` x cruise speed) and `"sliders"` (turn k, phase: that tower runs
-  on a rail towards the middle of its bend, `TrackData.slide_towers(race clock)`). Both mirror like
-  jumps in Reverse. A slider's tower must not be shared by two curves, `Anchor.base` is its rail's middle
-  (build scenery/AO from `base`, never `pos`), and the AI hooks a slider when the rope would match the
-  road and lets go aiming down the road ahead (`ai_think`), since the fixed exit heading misses there.
-  Used by Slipstream, Catapult (sand) and Shuttle, Tramline (rock); covered by `tests/pieces_test.gd`.
+  that throws the car to `Race.BOOST_K` x cruise speed), mirrored like jumps in Reverse. Used by
+  Slipstream and Catapult (sand); covered by `tests/pieces_test.gd`. Towers never move: sliding
+  towers on rails were taken out (Guillaume, 2026-12-06: "It adds an element of luck in what should
+  be a skill game"); don't bring back anything that makes the line depend on when you arrive.
 - Bridges (Guillaume, 2026-11-13): the stretch of deck right above the lane below is a see-through
   window in the world's material (clear ice, timber planks, carved lattice, steel grating), so a car
   under a bridge never vanishes; visual only (`_window_spans`, `_window_mat` in `world_view.gd`).
