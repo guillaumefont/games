@@ -214,3 +214,71 @@ class CarView:
 			draw_circle(c, size.y * (0.5 - k * 0.06), Color(1, 1, 1, 0.025))
 		draw_arc(c, size.y * 0.47, 0, TAU, 64, Color(Ui.accent, 0.6), 3.0, true)
 		Garage.draw_preview(self, c, px, model, paint, sin(t * 1.3) * 0.35)
+
+
+## How each car class is labelled in the menus (Guillaume, 2026-12-07: "Within the menu, I want to
+## be able to tell which circuit will be associated with which class of cars"). A class missing here
+## still gets a tag: its name from Sim.CLASS_NAMES (or its id), a colour picked from it.
+const CLASS_COLORS := {
+	"circuit": Color("#3f7fe0"),
+	"gt": Color("#3f7fe0"),
+	"formula": Color("#d8343c"),
+	"rally": Color("#c7832f"),
+}
+
+
+static func class_name_of(cls: String) -> String:
+	var names: Dictionary = (Sim as Script).get_script_constant_map().get("CLASS_NAMES", {})
+	return names.get(cls, cls.capitalize())
+
+
+static func class_color(cls: String) -> Color:
+	if CLASS_COLORS.has(cls):
+		return CLASS_COLORS[cls]
+	return Color.from_hsv(float(hash(cls) % 360) / 360.0, 0.6, 0.85)
+
+
+## A car class's tag: a solid slanted chip in the class colour, the class's car, and its name.
+## Put on circuits, cups and cars so the class each belongs to reads at a glance.
+class ClassTag:
+	extends Control
+	var cls := "circuit"
+	var text := ""
+	const H := 26.0
+	const FS := 15
+
+	func _init(c := "circuit", suffix := " cars") -> void:
+		cls = c
+		text = (Ui.class_name_of(c) + suffix).to_upper()
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		var w := Ui.italic().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, FS).x
+		custom_minimum_size = Vector2(ceilf(w) + 66.0, H)
+		var models: Array = Sim.CLASS_MODELS.get(c, [])
+		if not models.is_empty():
+			var icon := CarIcon.new()  # its own node: the paint shader must not tint the chip
+			icon.model = models[0]
+			icon.position = Vector2(8.0 + 3.0, 0.0)
+			icon.size = Vector2(32.0, H)
+			add_child(icon)
+
+	func _draw() -> void:
+		var r := Rect2(Vector2.ZERO, size)
+		var k := 8.0
+		draw_colored_polygon(Ui.slant(Rect2(r.position + Vector2(2, 2), r.size), k), Color(0, 0, 0, 0.3))
+		draw_colored_polygon(Ui.slant(r, k), Ui.class_color(cls))
+		var f := Ui.italic()
+		var y := (H + f.get_ascent(FS) - f.get_descent(FS)) / 2.0
+		draw_string(f, Vector2(k + 42.0, y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, FS, Color.WHITE)
+
+
+## A class's car, small and white, nose to the right.
+class CarIcon:
+	extends Control
+	var model := 0
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		Garage.draw_icon(self, size / 2.0, 6.4, model, Color("#f1f3f6"))

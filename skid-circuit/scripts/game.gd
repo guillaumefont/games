@@ -544,6 +544,7 @@ func show_cups() -> void:
 		var sub: String = ("%s\n%s" % [cup.blurb, names]) if open else "Finish %s on the podium to open" % Cups.ALL[i - 1].name
 		var t := hud.tile(v, cup.name, sub, "choose", ["cup", i], i == 0, open)
 		t.extra.add_child(Medals.make_cup(cup.id, 30.0))
+		_class_tag(t, Cups.car_class(i))
 	hud.button(v, "Back", "menu")
 	hud.focus_first()
 
@@ -556,6 +557,7 @@ func show_tracks(kind: String) -> void:
 		var d := Tracks.by_id(id)
 		var best := Save.best_lap(id)
 		var t := hud.tile(v, d.name, ("best lap " + Hud.fmt(best)) if best > 0.0 else d.blurb, "choose", [kind, id], false, true, 22.0)
+		_class_tag(t, Sim.track_class(d))
 		var th := Ui.TrackThumb.new()
 		var tr := built(d)
 		for i in tr.n:
@@ -568,6 +570,18 @@ func show_tracks(kind: String) -> void:
 		hud.note(v, "More circuits open as you win cups.", 15)
 	hud.button(v, "Back", "menu")
 	hud.focus_first()
+
+
+## Puts the tag of a car class under a menu tile's title: which cars race there.
+func _class_tag(t: Dictionary, cls: String) -> void:
+	var m := MarginContainer.new()
+	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	m.add_theme_constant_override("margin_top", 3)
+	m.add_theme_constant_override("margin_bottom", 4)
+	m.add_child(Ui.ClassTag.new(cls))
+	var col: Node = t.title.get_parent()
+	col.add_child(m)
+	col.move_child(m, t.title.get_index() + 1)
 
 
 ## Pick the level of a race: Easy, Medium or Hard, each with its medal colour.
@@ -623,6 +637,9 @@ func show_garage(focus := -1) -> void:
 	nl.add_theme_font_override("font", Ui.italic())
 	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	mid.add_child(nl)
+	var ct := Ui.ClassTag.new(Sim.class_of(mi), " class")
+	ct.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	mid.add_child(ct)
 	var bl := Ui.shadow_label(hud.label("%s  ·  %d/%d" % [m.blurb, mi + 1, Garage.MODELS.size()], 15, false, Color(1, 1, 1, 0.8)))
 	bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	bl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
