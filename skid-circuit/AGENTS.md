@@ -65,3 +65,7 @@ physics, drafting, road dirt".
   `cup_pay`); each rating takes up to 3 upgrades. `Sim.rating_tuning` turns ratings into small multipliers over
   the class feel. Optional `secret` tuning is an Easter egg no rating shows ("There should be some Easter eggs,
   like really formula ones could be good on dirt?"). Old saves keep the car they had picked (`legacy`).
+- **Dirt stages show two tyre ruts** (Guillaume, 2026-12-07: "change the dirt layout to have two tire tracks"):
+  `World._dirt_ruts` lays one soft-edged strip over gravel roads (`RUT_PROFILE`, offsets as fractions of the
+  half width, so it follows bends and any road width): darker packed ruts, a grassy crown between, grassy
+  verges. Looks only, grip unchanged.

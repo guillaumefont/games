@@ -274,6 +274,8 @@ func _road_surface(parent: Node2D) -> void:
 	var th := theme
 	var always := func(c: Color) -> Callable: return func(_i): return c
 	parent.add_child(_band_mesh(-t.half, t.half, always.call(th.road)))
+	if gravel:
+		_dirt_ruts(parent)
 	for sg in [-1, 1]:
 		# kerbs only on the inside of the bends (Guillaume, 2026-12-06)
 		var kerb_on := PackedByteArray()
@@ -284,6 +286,78 @@ func _road_surface(parent: Node2D) -> void:
 		if gravel:
 			continue  # a gravel road has no painted edge
 		parent.add_child(_band_mesh(sg * (t.half - 0.6), sg * (t.half - 0.3), always.call(Color(1, 1, 1, 0.75))))
+
+
+## Dirt stages: two worn wheel ruts along the road (Guillaume, 2026-12-07: "change the dirt
+## layout to have two tire tracks"). Packed darker ruts, a grassy crown between them and loose,
+## grassier verges, drawn as one soft-edged strip over the gravel. Everything is a fraction of
+## the road's half width, so it follows the road through bends and scales with its width. The
+## ruts weave a little and fade in and out along the stage so they read as worn, not painted.
+## Looks only: grip is unchanged.
+const RUT_PROFILE := [
+	# [offset / half width, kind, strength]: kind 0 = verge/crown tint, 1 = rut
+	[-1.0, 0, 0.8], [-0.88, 0, 0.45], [-0.7, 0, 0.0], [-0.5, 1, 0.0], [-0.44, 1, 1.0],
+	[-0.22, 1, 1.0], [-0.16, 1, 0.0], [-0.16, 0, 0.0], [-0.07, 0, 0.8], [0.07, 0, 0.8],
+	[0.16, 0, 0.0], [0.16, 1, 0.0], [0.22, 1, 1.0], [0.44, 1, 1.0], [0.5, 1, 0.0],
+	[0.7, 0, 0.0], [0.88, 0, 0.45], [1.0, 0, 0.8],
+]
+
+
+func _dirt_ruts(parent: Node2D) -> void:
+	var t := track
+	var road: Color = theme.road
+	var rut := road.darkened(0.32)
+	var tint := road.lerp(theme.grass, 0.7)
+	var verts := PackedVector2Array()
+	var cols := PackedColorArray()
+	var ph := float(hash(t.def.id) % 1000)
+	# per sample: sideways weave (metres) and how worn the ruts are (0.55..1)
+	var weave := PackedFloat32Array()
+	var wear := PackedFloat32Array()
+	weave.resize(t.n)
+	wear.resize(t.n)
+	for i in t.n:
+		var s := i * t.ds
+		weave[i] = sin(s / 23.0 + ph) * 0.25 + sin(s / 9.0 + ph * 2.0) * 0.1
+		wear[i] = 0.78 + sin(s / 31.0 + ph * 3.0) * 0.14 + sin(s / 7.0 + ph) * 0.08
+	for i in t.n:
+		if _layer >= 0 and t.over[i] != _layer:
+			continue
+		var j := (i + 1) % t.n
+		for k in RUT_PROFILE.size() - 1:
+			var p0: Array = RUT_PROFILE[k]
+			var p1: Array = RUT_PROFILE[k + 1]
+			if p0[1] != p1[1] or (p0[2] == 0.0 and p1[2] == 0.0):
+				continue
+			var ruts: bool = p0[1] == 1
+			var base: Color = rut if ruts else tint
+			var amax := 0.9 if ruts else 0.7
+			# the ruts weave, the edges stay on the road edge
+			var w0: float = weave[i] if ruts or absf(p0[0]) < 0.5 else 0.0
+			var w1: float = weave[j] if ruts or absf(p0[0]) < 0.5 else 0.0
+			var a0 := t.pos(i, p0[0] * t.half + w0)
+			var a1 := t.pos(i, p1[0] * t.half + w0)
+			var b0 := t.pos(j, p0[0] * t.half + w1)
+			var b1 := t.pos(j, p1[0] * t.half + w1)
+			var fi := wear[i] if ruts else 1.0
+			var fj := wear[j] if ruts else 1.0
+			var ca0 := Color(base, amax * p0[2] * fi)
+			var ca1 := Color(base, amax * p1[2] * fi)
+			var cb0 := Color(base, amax * p0[2] * fj)
+			var cb1 := Color(base, amax * p1[2] * fj)
+			verts.append_array([a0, a1, b1, a0, b1, b0])
+			cols.append_array([ca0, ca1, cb1, ca0, cb1, cb0])
+	if verts.is_empty():
+		return
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_COLOR] = cols
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var mi := MeshInstance2D.new()
+	mi.mesh = m
+	parent.add_child(mi)
 
 
 ## Kerbs: red and white stripes all the same length, measured along the kerb itself (so they
