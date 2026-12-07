@@ -15,6 +15,7 @@ var race: Sim.Race
 var player: Sim.Car
 var track_def: Dictionary
 var _tracks := {}  # id -> built Sim.Track
+var _maps := {}  # id -> centre line, for menu maps
 var _menu_t := 0.0
 var _after_finish := -1.0
 var _beeps := 0
@@ -93,6 +94,14 @@ func _ready() -> void:
 				garage_view = Garage.MODELS.map(func(m): return m.id).find(args.get("car", ""))
 				show_garage()
 			"cars": show_cars("quick", Tracks.ALL[0].id)
+
+
+## A circuit's outline for a menu map. Only the centre line: building every circuit in full for its
+## map made the Quick race menu take seconds to open (Guillaume, 2026-12-07).
+func map_line(def: Dictionary) -> PackedVector2Array:
+	if not _maps.has(def.id):
+		_maps[def.id] = Sim.centre_line(def)
+	return _maps[def.id]
 
 
 func built(def: Dictionary) -> Sim.Track:
@@ -637,9 +646,7 @@ func show_tracks(kind: String) -> void:
 		var best := Save.best_lap(id)
 		var t := hud.tile(v, d.name, ("best lap " + Hud.fmt(best)) if best > 0.0 else d.blurb, "choose", [kind, id], false, true, 22.0)
 		var th := Ui.TrackThumb.new()
-		var tr := built(d)
-		for i in tr.n:
-			th.pts.append(tr.pos(i, 0.0))
+		th.pts = map_line(d)
 		th.custom_minimum_size = Vector2(70, 54)
 		t.lead.add_child(th)
 		if kind == "quick":

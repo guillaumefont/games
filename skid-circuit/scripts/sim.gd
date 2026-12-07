@@ -280,8 +280,8 @@ static func wrap_angle(a: float) -> float:
 # ---------------------------------------------------------------------------------------
 # Tracks
 
-## Centripetal Catmull-Rom through the closed control points, resampled every `ds` metres.
-static func build_track(def: Dictionary, ds := 2.0) -> Track:
+## Centripetal Catmull-Rom through the closed control points, resampled every `ds` metres: [x, y, length].
+static func _resample(def: Dictionary, ds: float) -> Array:
 	var P: Array = def.points
 	var n := P.size()
 	var dense: Array[Vector2] = []
@@ -306,24 +306,47 @@ static func build_track(def: Dictionary, ds := 2.0) -> Track:
 	var cum := PackedFloat64Array([0.0])
 	for i in range(1, dense.size() + 1):
 		cum.append(cum[i - 1] + dense[i - 1].distance_to(dense[i % dense.size()]))
-	var tr := Track.new()
-	tr.def = def
-	tr.length = cum[cum.size() - 1]
-	tr.n = roundi(tr.length / ds)
-	tr.ds = tr.length / tr.n
-	var N := tr.n
-	tr.x.resize(N); tr.y.resize(N)
+	var length := cum[cum.size() - 1]
+	var N := roundi(length / ds)
+	var step := length / N
+	var x := PackedFloat64Array()
+	var y := PackedFloat64Array()
+	x.resize(N); y.resize(N)
 	var j := 0
 	for i in N:
-		var s := i * tr.ds
+		var s := i * step
 		while cum[j + 1] < s:
 			j += 1
 		var a := dense[j]
 		var b := dense[(j + 1) % dense.size()]
 		var d := cum[j + 1] - cum[j]
 		var f := (s - cum[j]) / (d if d != 0.0 else 1.0)
-		tr.x[i] = a.x + (b.x - a.x) * f
-		tr.y[i] = a.y + (b.y - a.y) * f
+		x[i] = a.x + (b.x - a.x) * f
+		y[i] = a.y + (b.y - a.y) * f
+	return [x, y, length]
+
+
+## A circuit's centre line only, evenly spaced: what a map needs. Cheap, unlike build_track, whose
+## racing line and corner search took ~0.4 s a circuit on a desktop (seconds on a phone), which made
+## the Quick race menu slow to open when it built every circuit for its maps (Guillaume, 2026-12-07).
+static func centre_line(def: Dictionary, ds := 2.0) -> PackedVector2Array:
+	var r := _resample(def, ds)
+	var out := PackedVector2Array()
+	for i in r[0].size():
+		out.append(Vector2(r[0][i], r[1][i]))
+	return out
+
+
+static func build_track(def: Dictionary, ds := 2.0) -> Track:
+	var r := _resample(def, ds)
+	var tr := Track.new()
+	tr.def = def
+	tr.x = r[0]
+	tr.y = r[1]
+	tr.length = r[2]
+	tr.n = tr.x.size()
+	tr.ds = tr.length / tr.n
+	var N := tr.n
 	tr.tx.resize(N); tr.ty.resize(N); tr.nx.resize(N); tr.ny.resize(N)
 	for i in N:
 		var ia := (i - 1 + N) % N
