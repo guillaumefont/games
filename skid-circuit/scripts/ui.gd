@@ -29,6 +29,27 @@ static func italic_med() -> FontVariation:
 
 
 ## A parallelogram `r` slanted by `k` pixels (top edge shifted right).
+## The screen's safe insets (notch / camera cutout, rounded corners, system bars) in UI units:
+## x = top, y = bottom. Phones only (a desktop's safe area is the work area, not the window).
+## Zero when the device reports none; callers keep their own minimum margins on top of this.
+## Guillaume, 2026-12-07: "Put the time a bit below because of the notch".
+static func safe_insets(vp: Viewport) -> Vector2:
+	if not (OS.has_feature("android") or OS.has_feature("ios")):
+		return Vector2.ZERO
+	var win := Vector2(DisplayServer.window_get_size())
+	var v := vp.get_visible_rect().size
+	if win.y <= 0.0 or v.y <= 0.0:
+		return Vector2.ZERO
+	var safe := DisplayServer.get_display_safe_area()
+	if safe.size.x <= 0 or safe.size.y <= 0:
+		return Vector2.ZERO
+	var wp := Vector2(DisplayServer.window_get_position())
+	var k := v.y / win.y  # pixels to UI units
+	var top := clampf(safe.position.y - wp.y, 0.0, win.y * 0.25)
+	var bottom := clampf(wp.y + win.y - safe.end.y, 0.0, win.y * 0.25)
+	return Vector2(top, bottom) * k
+
+
 static func slant(r: Rect2, k: float) -> PackedVector2Array:
 	return PackedVector2Array([r.position + Vector2(k, 0), Vector2(r.end.x, r.position.y), r.end - Vector2(k, 0), Vector2(r.position.x, r.end.y)])
 
