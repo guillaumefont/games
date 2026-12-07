@@ -26,6 +26,7 @@ var cup_run := {}
 ## The level of the race being driven: "easy", "normal" (Medium) or "pro" (Hard). Picked for each
 ## race; winning on it earns that circuit's medal.
 var race_level := "easy"
+var pick_class := ""  # the class picked for a quick race or time trial ("" = the usual)
 var garage_view := -1  # the car shown in the garage (may be one you don't own yet)
 
 # the tutorial in progress, or null
@@ -83,13 +84,14 @@ func _ready() -> void:
 		start_race(Tracks.by_id(args.track), {"mode": args.get("mode", "race"), "rivals": 0 if args.get("mode", "") == "trial" else 5})
 	else:
 		show_menu()
-		# preview a menu straight away (screenshots): --screen=cups|quick|trial|levels|settings
+		# preview a menu straight away (screenshots): --screen=cups|quick|trial|levels|classes|settings
 		match args.get("screen", ""):
 			"cups": show_cups()
 			"quick", "trial": show_tracks(args.screen)
 			"levels": show_levels("quick", Tracks.ALL[0].id)
 			"settings": show_settings()
 			"garage": show_garage()
+			"classes": show_classes("quick", Tracks.ALL[0].id)
 
 
 ## A circuit's outline for a menu map. Only the centre line: building every circuit in full for its
@@ -411,6 +413,14 @@ func _on_action(act: String, arg: Variant) -> void:
 		"pick":
 			show_tracks(arg)
 		"choose":
+			if arg[0] != "cup" and track_classes(Tracks.by_id(arg[1])).size() > 1:
+				show_classes(arg[0], arg[1])
+			else:
+				pick_class = "" if arg[0] == "cup" else track_classes(Tracks.by_id(arg[1]))[0]
+				show_levels(arg[0], arg[1])
+		"klass":
+			pick_class = arg[2]
+			Save.set_setting("pick_class", pick_class)
 			show_levels(arg[0], arg[1])
 		"level":
 			race_level = arg[2]
@@ -419,11 +429,11 @@ func _on_action(act: String, arg: Variant) -> void:
 		"quick":
 			tut = null
 			cup_run = {}
-			start_race(Tracks.by_id(arg), {"mode": "race", "skill": _skill_for(arg)})
+			start_race(Tracks.by_id(arg), _pick_opts({"mode": "race", "skill": _skill_for(arg)}))
 		"trial":
 			tut = null
 			cup_run = {}
-			start_race(Tracks.by_id(arg), {"mode": "trial", "rivals": 0})
+			start_race(Tracks.by_id(arg), _pick_opts({"mode": "trial", "rivals": 0}))
 		"settings":
 			show_settings()
 		"garage":
@@ -470,10 +480,17 @@ func _on_action(act: String, arg: Variant) -> void:
 
 func _opts_now() -> Dictionary:
 	if race.mode == "trial":
-		return {"mode": "trial", "rivals": 0}
+		return _pick_opts({"mode": "trial", "rivals": 0})
 	if not cup_run.is_empty():
 		return {"mode": "race", "skill": Cups.ALL[cup_run.cup].skill, "car_class": Cups.car_class(cup_run.cup)}
-	return {"mode": "race", "skill": _skill_for(track_def.id)}
+	return _pick_opts({"mode": "race", "skill": _skill_for(track_def.id)})
+
+
+## A quick race or time trial is run in the class picked for it (when one was).
+func _pick_opts(o: Dictionary) -> Dictionary:
+	if pick_class != "":
+		o.car_class = pick_class
+	return o
 
 
 ## Quick races use the skill of the cup the track belongs to.
@@ -577,11 +594,29 @@ func show_tracks(kind: String) -> void:
 	var v := hud.open_screen("Quick race" if kind == "quick" else "Time trial",
 		"Five rivals, three laps. Win on Easy, Medium and Hard for each circuit's three medals." if kind == "quick" else "Just you and your ghost. Your best lap is saved.", 620)
 	hud.screen.set_meta("sub", true)
-	for id in Cups.open_tracks():
+	# grouped by ground, road then dirt, under one tag each (the class is picked after the circuit)
+	var ids := Cups.open_tracks()
+	var grounds := []
+	for id in ids:
+		if not grounds.has(Tracks.surface(Tracks.by_id(id))):
+			grounds.append(Tracks.surface(Tracks.by_id(id)))
+	var order := []
+	for g in grounds:
+		order.append(g)
+		order.append_array(ids.filter(func(i): return Tracks.surface(Tracks.by_id(i)) == g))
+	for id in order:
+		if id in grounds:
+			var hm := MarginContainer.new()
+			hm.add_theme_constant_override("margin_top", 6 if id == grounds[0] else 16)
+			hm.add_theme_constant_override("margin_left", 4)
+			var tag := Ui.SurfaceTag.new(id)
+			tag.scale_up()
+			hm.add_child(tag)
+			v.add_child(hm)
+			continue
 		var d := Tracks.by_id(id)
 		var best := Save.best_lap(id)
 		var t := hud.tile(v, d.name, ("best lap " + Hud.fmt(best)) if best > 0.0 else d.blurb, "choose", [kind, id], false, true, 22.0)
-		_class_tags(t, track_classes(d))
 		var th := Ui.TrackThumb.new()
 		th.pts = map_line(d)
 		th.custom_minimum_size = Vector2(70, 54)
@@ -615,6 +650,10 @@ func _class_tag(t: Dictionary, cls: String) -> void:
 
 
 func _class_tags(t: Dictionary, classes: Array) -> void:
+	_tags(t, classes.map(func(c): return Ui.ClassTag.new(c)))
+
+
+func _tags(t: Dictionary, tags: Array) -> void:
 	var m := MarginContainer.new()
 	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	m.add_theme_constant_override("margin_top", 3)
@@ -622,12 +661,33 @@ func _class_tags(t: Dictionary, classes: Array) -> void:
 	var r := HBoxContainer.new()
 	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	r.add_theme_constant_override("separation", 6)
-	for cls in classes:
-		r.add_child(Ui.ClassTag.new(cls))
+	for tag in tags:
+		r.add_child(tag)
 	m.add_child(r)
 	var col: Node = t.title.get_parent()
 	col.add_child(m)
 	col.move_child(m, t.title.get_index() + 1)
+
+
+## After a circuit raced by several classes (road: GT, Formula, Muscle), pick which one to race
+## (Guillaume, 2026-12-07: "Find another category system like road vs dirt. Then choose the class").
+func show_classes(kind: String, id: String) -> void:
+	var d := Tracks.by_id(id)
+	var v := hud.open_screen(d.name, "Pick your class. Your rivals drive the same.", 560)
+	hud.screen.set_meta("sub", true)
+	var last: String = Save.setting("pick_class", Sim.class_of(Garage.model_index()))
+	var classes := track_classes(d)
+	for cls: String in classes:
+		var mi := Garage.car_for_class(cls)
+		var who: String = ("Your " if Garage.owns(mi) else "") + Garage.MODELS[mi].name
+		var t := hud.tile(v, Ui.class_name_of(cls), who, "klass", [kind, id, cls], false, true, 22.0)
+		var icon := Ui.ClassBadge.new(cls)
+		t.lead.add_child(icon)
+		if cls == last:
+			t.button.grab_focus.call_deferred()
+	hud.button(v, "Back", "pick", kind)
+	if not classes.has(last):
+		hud.focus_first()
 
 
 ## Pick the level of a race: Easy, Medium or Hard, each with its medal colour.

@@ -38,11 +38,12 @@ physics, drafting, road dirt".
   drive the track's class; quick races and time trials let you take any car anywhere. Every other car is
   "circuit" until Guillaume has tried this. A rally slide still scrubs speed: with less scrub the test
   driver hit the trees 4x as often.
-- **Class tags in the menus** (Guillaume, 2026-12-07: "Within the menu, I want to be able to tell which
-  circuit will be associated with which class of cars"): `Ui.ClassTag`, a solid chip in the class colour
-  with the class's first car and its name, sits under the title of every cup and circuit tile, and under
-  the car name in the garage. Names come from `Sim.CLASS_NAMES` when it exists, colours from
-  `Ui.CLASS_COLORS`; a new class gets a tag with no menu change.
+- **Class tags in the menus** (Guillaume, 2026-12-07): cups carry one `Ui.ClassTag` (class colour, its car, its
+  name). Circuits do not: after "every circuit has three tags" he asked "Find another category system like road
+  vs dirt. Then choose the class". So Quick race / Time trial list circuits grouped under a `Ui.SurfaceTag`
+  (`Tracks.surface`: tarmac = Road, gravel = Dirt), and picking a circuit raced by several classes opens
+  `show_classes` (GT, Formula, Muscle on road); the pick is the race's `car_class`. Class names come from
+  `Sim.CLASS_NAMES`, colours from `Ui.CLASS_COLORS`, surfaces from `Ui.SURFACES`.
 - **Classes now** (Guillaume, 2026-12-07): `gt` (Dart, Wedge, Roadster, Speedster), `formula` (Formula, Proto),
   `muscle` (Muscle), `rally` (Rally). Races never mix classes. Tarmac circuits are shared by GT, Formula and Muscle
   (`Sim.track_classes`); gravel is rally only. Club/National/Masters are the GT series; the Formula Cup (fast
