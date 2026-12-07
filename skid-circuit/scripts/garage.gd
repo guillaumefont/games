@@ -5,14 +5,14 @@ extends RefCounted
 ## Cars are drawn in car space, in metres: +x is the nose, the body is Sim.CAR_LENGTH x CAR_WIDTH.
 
 const MODELS := [
-	{"id": "dart", "name": "Dart", "blurb": "The classic: round, quick, honest"},
-	{"id": "wedge", "name": "Wedge", "blurb": "A doorstop nose and a flat deck"},
-	{"id": "formula", "name": "Formula", "blurb": "Open wheels, front and rear wings"},
-	{"id": "bubble", "name": "Bubble", "blurb": "Tiny, round and always smiling"},
-	{"id": "muscle", "name": "Muscle", "blurb": "Long bonnet, twin stripes, loud"},
-	{"id": "rally", "name": "Rally", "blurb": "Boxy, roof vent, light pod up front"},
-	{"id": "proto", "name": "Proto", "blurb": "Endurance racer with a tail fin"},
-	{"id": "pickup", "name": "Pickup", "blurb": "A cab, a bed, and no excuses"},
+	{"id": "dart", "name": "Dart", "blurb": "Rear-engined track coupe, huge wing"},
+	{"id": "wedge", "name": "Wedge", "blurb": "Sharp V12 wedge, engine on show"},
+	{"id": "formula", "name": "Formula", "blurb": "Open wheels, halo, front and rear wings"},
+	{"id": "bubble", "name": "Roadster", "blurb": "Open 60s V8 roadster, twin stripes"},
+	{"id": "muscle", "name": "Muscle", "blurb": "Long bonnet, twin stripes, chrome"},
+	{"id": "rally", "name": "Rally", "blurb": "Box arches, roof scoop, light pod"},
+	{"id": "proto", "name": "Proto", "blurb": "Endurance prototype with a shark fin"},
+	{"id": "pickup", "name": "Speedster", "blurb": "Open-top mid-engined hypercar"},
 ]
 
 const PAINTS := [
@@ -50,9 +50,9 @@ static func accent_for(c: Color) -> Color:
 
 # ---------------------------------------------------------------------------------------
 # Drawing (Guillaume, 2026-12-06: "Build them as very detailed 3d model, then project as a 2d
-# image"): each model is a 3D model in Blender (cars/src/<id>.blend, built by
-# tools/cars/build_cars.py), rendered from above to cars/<id>.png with a paint mask
-# cars/<id>_mask.png; the car_paint shader tints the paint with the chosen colour.
+# image"), then, after the 3D models looked too basic: "Ok draw the top down 2d version". Each model
+# is a top-down illustration (tools/cars/draw_cars.py, SVG drawn from real-car references) rendered to
+# cars/<id>.png with a paint mask cars/<id>_mask.png; the car_paint shader tints the paint.
 
 const SPRITE_M := Vector2(5.0, 2.5)  # metres covered by a car sprite (600x300 px at 120 px/m)
 const SHADER := preload("res://shaders/car_paint.gdshader")
