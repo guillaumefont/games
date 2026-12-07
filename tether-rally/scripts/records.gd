@@ -11,7 +11,9 @@ const PATH := "user://records.cfg"
 # a Time Trial medal is saved as its own tier ("medal_trial") before its time goes.
 # 2: 2026-11 rework (shorter straights, more bends and crossings).
 # 3: the tether no longer shortens when hooked early (times set with the old rope are easier).
-const LAYOUT_VERSION := 3
+# 4: sliding towers taken out (2026-12-06): Shuttle and Tramline towers stand still, so times
+#    and ghosts set round moving towers no longer match the road.
+const LAYOUT_VERSION := 4
 const META := "meta"
 static var _cfg: ConfigFile
 

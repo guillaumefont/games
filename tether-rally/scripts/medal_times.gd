@@ -22,6 +22,6 @@ const REF := {
 	"Twin Bend": { "standard": 8.72, "reverse": 9.28, "obstacles": 8.72, "collect": 52.13, },
 	"Slipstream": { "standard": 13.30, "reverse": 13.00, "obstacles": 13.30, "collect": 50.93, },
 	"Catapult": { "standard": 13.23, "reverse": 13.18, "obstacles": 13.23, "collect": 46.23, },
-	"Shuttle": { "standard": 12.17, "reverse": 11.47, "obstacles": 12.17, "collect": 54.33, },
-	"Tramline": { "standard": 13.55, "reverse": 13.33, "obstacles": 13.55, "collect": 48.47, },
+	"Shuttle": { "standard": 11.87, "reverse": 11.38, "obstacles": 11.87, "collect": 55.28, },
+	"Tramline": { "standard": 13.53, "reverse": 13.37, "obstacles": 13.53, "collect": 53.03, },
 }
