@@ -13,7 +13,7 @@ physics, drafting, road dirt".
   AI: this is the controllability check, keep it passing when tuning the handling, tracks or AI.
 - Track rules (checked): tightest radius over 9 m, separate stretches further apart than the walls need.
 - Cups and their AI skill live in `scripts/cups.gd`; saves in `user://save.cfg` (`scripts/save.gd`).
-- `scripts/boot.gd` is the shared self-update (settings section `[skid_circuit]`, stamped by CI); `Game.check_update`
+- `scripts/boot.gd` is the shared self-update (settings section `[skid_circuit]`, stamped by CI). Packs cannot change the launcher icon: the icons are part of the CI "shell" hash, so an icon change makes installed apps offer the new APK. `Game.check_update`
   looks again from the menu, whose version line offers "Update to build N" (as in the other games).
 - CI: `skid-circuit-test.yml` (Node prototype test + Godot tests); `skid-circuit-build.yml` exports Web +
   Android, publishes `web/` under `prototype/`, and comments the preview links on PRs.
