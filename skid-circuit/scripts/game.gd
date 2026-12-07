@@ -1019,6 +1019,7 @@ class Carousel:
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_STOP
+		set_meta("own_drag", true)  # sideways swipes step the cars; menus leave it its drag
 		focus_mode = Control.FOCUS_ALL
 		clip_contents = true
 		# each car its own node: the paint shader is per canvas item

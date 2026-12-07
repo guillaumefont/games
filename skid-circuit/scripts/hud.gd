@@ -502,7 +502,25 @@ func open_screen(title: String, subtitle := "", width := 640.0) -> VBoxContainer
 	sc.custom_minimum_size.y = minf(room, 2000.0)
 	sc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	pad.resized.connect(func(): sc.custom_minimum_size.y = minf(room, pad.size.y))
+	# once the caller has filled the column, let finger drags reach the scroll
+	_let_drags_through.call_deferred(sc)
 	return v
+
+
+## A finger drag that starts on a button must still scroll the menu (Guillaume, 2026-12-07: "I cannot
+## scroll the track selection"). Godot's ScrollContainer only sees a touch that its children pass up:
+## a Button stops it by default, so a list made of tiles could not be dragged at all. Every control in
+## the scroll passes instead; the button still fires on a tap, and a drag past the deadzone cancels
+## the press. A control that needs the drag itself (the garage's car carousel) sets meta "own_drag".
+static func _let_drags_through(sc: ScrollContainer) -> void:
+	if not is_instance_valid(sc):
+		return
+	var stack: Array[Node] = sc.get_children()
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if n is Control and n.mouse_filter == Control.MOUSE_FILTER_STOP and not n.has_meta("own_drag"):
+			n.mouse_filter = Control.MOUSE_FILTER_PASS
+		stack.append_array(n.get_children())
 
 
 ## A slanted chip button. `sub`: a second, smaller line under the title.
