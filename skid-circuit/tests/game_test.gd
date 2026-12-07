@@ -104,6 +104,28 @@ func _process(_d: float) -> bool:
 	check(Garage.credits() == c0 + Garage.race_pay(g.player.place, g.race_level) and Garage.race_pay(g.player.place, g.race_level) > 0, "a race finish pays credits (%d for P%d)" % [Garage.credits() - c0, g.player.place])
 	g._on_action("garage", null)
 	check(g.hud.screen != null, "the garage opens")
+	# browsing: every car once, class by class; the layout is the same for every car, owned or not
+	var bo := Garage.browse_order()
+	check(bo.size() == Garage.MODELS.size() and Sim.class_of(bo[0]) == Sim.class_of(bo[1]), "the garage shows every car, class by class")
+	g._on_action("garage_class", "rally")
+	check(Sim.class_of(g.garage_view) == "rally", "a class chip jumps to that class")
+	var dart := Garage.MODELS.map(func(m): return m.id).find("dart")
+	var layouts := []
+	for mi in [Garage.STARTER, dart]:
+		g.garage_view = mi
+		g.show_garage()
+		# the screen's column: each row's height, top to bottom
+		var ys := []
+		var stack: Array[Node] = [g.hud.screen]
+		while not stack.is_empty():
+			var n: Node = stack.pop_front()
+			if n is VBoxContainer and n.get_child_count() > 8:
+				for c in n.get_children():
+					ys.append(roundi((c as Control).get_combined_minimum_size().y))
+				break
+			stack.append_array(n.get_children())
+		layouts.append(ys)
+	check(not Garage.owns(dart) and layouts[0].size() > 8 and layouts[0] == layouts[1], "an owned car and one for sale have the same layout")
 	Save.set_setting("car_model", saved_model)
 	g._on_action("menu", null)
 	for k in Sim.CLASS_MODELS:
