@@ -32,6 +32,10 @@ func _tally() -> int:
 	return n
 
 func _init() -> void:
+	# the no-boost rules (cruise 980, 2026-12-04) moved lap times by up to 12%: records and
+	# ghosts set before them are dropped like an old layout's (they stayed on, the Starfish case)
+	expect(Records.LAYOUT_VERSION >= 5, true, "records from before the no-boost rules are dropped")
+
 	Records.reset()
 	expect(_tally(), 0, "fresh save: no medals")
 
@@ -86,6 +90,10 @@ func _init() -> void:
 	expect(Campaign.medal("Lasso", "standard", "trial"), 3, "a slower time never takes a medal away")
 	Records._cfg = null   # and once migrated, a restart keeps it
 	expect(Campaign.medal("Lasso", "standard", "trial"), 3, "kept after a restart")
+
+	# the no-boost rules (cruise 980, 2026-12-04) moved lap times by up to 12%: records and
+	# ghosts set before them are dropped like an old layout's (they stayed on, the Starfish case)
+	expect(Records.LAYOUT_VERSION >= 5, true, "records from before the no-boost rules are dropped")
 
 	Records.reset()
 	expect(_tally(), 0, "progress reset clears every medal")

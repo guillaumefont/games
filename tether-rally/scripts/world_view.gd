@@ -3182,14 +3182,20 @@ func showroom(look: Dictionary, theme: String) -> void:
 	dyn_root.add_child(rig)
 	showroom_rig = rig
 	var ground: Color = th["ground"]
-	var plinth := ground.darkened(0.12) if ground.get_luminance() < 0.6 else ground.darkened(0.42)
+	# a pale plinth, like the towers' (it was the ground darkened by 42% on snow and sand, a
+	# dark disc under the car; Guillaume dislikes anything that darkens the scene)
+	var plinth := ground.lerp(CC_PALE, 0.45) if proto_cc else (ground.darkened(0.12) if ground.get_luminance() < 0.6 else ground.darkened(0.42))
 	rig.add_child(cyl(205, 8, plinth, Vector3(0, -4.5, -102), 215.0, 48))
 	# the land round the plinth: the world's ground, darker spots, and its scenery behind
 	var land := Node3D.new()
 	dyn_root.add_child(land)
 	showroom_land = land
 	land.add_child(cyl(4000, 6, ground, Vector3(0, -9, -102), -1.0, 48))
+	# the world's own scenery, as on its tracks: the clean look's trees and their materials
+	# (without them the garage drew the old trees, plain white)
 	var kit := _prop_kit()
+	if proto_cc:
+		_cc_scenery(kit)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 11
 	for k in 26:
@@ -3199,16 +3205,32 @@ func showroom(look: Dictionary, theme: String) -> void:
 		if k % 3 == 0:
 			land.add_child(cyl(rng.randf_range(40, 90), 4, th["ground_dots"], Vector3(p.x, -6.5, p.y), -1.0, 10))
 		var mi := MeshInstance3D.new()
-		mi.mesh = kit["a"] if rng.randf() < 0.65 else kit["b"]
+		var which := "a" if rng.randf() < 0.65 else "b"
+		var vars: Array = kit.get(which + "_var", [])
+		mi.mesh = vars[k % vars.size()][0] if vars.size() else kit[which]
+		mi.material_override = kit.get("mat_" + which, _vert_mat)
 		var sc := rng.randf_range(0.45, 0.75)
 		mi.transform = Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * sc), w3(p, -6.0))
 		land.add_child(mi)
 	var car := _make_car(look["color"], false, look)
 	rig.add_child(car)
 	# the rope: from the car's roof out to a little capstan post on the plinth
-	var post := cyl(12, 70, Color("#2a2f36"), Vector3(0, 35, -205), -1.0, 12)
-	rig.add_child(post)
-	rig.add_child(cyl(16, 10, Color("#6b4a2e"), Vector3(0, 66, -205), -1.0, 12))
+	if proto_cc:
+		# a short tether tower as on the tracks (it was a near-black post with a brown cap)
+		var tw := Node3D.new()
+		tw.position = Vector3(0, 0, -205) * U
+		rig.add_child(tw)
+		var col: Color = th["column"]
+		tw.add_child(cyl(10, 52, col, Vector3(0, 26, 0), 12, 22))
+		tw.add_child(cyl(10.5, 5, th["hub"], Vector3(0, 46, 0), 10.8, 22))
+		tw.add_child(cyl(15, 4, CC_PALE, Vector3(0, 54, 0), 13, 26))
+		var reel := Node3D.new()
+		reel.position = Vector3(0, 56, 0) * U
+		_cc_reel(reel, 9.0)
+		tw.add_child(reel)
+	else:
+		rig.add_child(cyl(12, 70, Color("#2a2f36"), Vector3(0, 35, -205), -1.0, 12))
+		rig.add_child(cyl(16, 10, Color("#6b4a2e"), Vector3(0, 66, -205), -1.0, 12))
 	var rope := cyl(2.6, 180, look.get("rope", look["color"]), Vector3(0, 62, -112), -1.0, 8)
 	rope.set_surface_override_material(0, mat(look.get("rope", look["color"]), true))
 	rope.rotation.x = PI / 2
