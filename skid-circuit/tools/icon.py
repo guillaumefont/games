@@ -1,89 +1,51 @@
-"""Draws the app icons: icon.png, icons/icon-192.png and the Android adaptive layers (432 px).
+"""Makes the app icons from the 3D car renders (Guillaume, 2026-12-06: the car alone as the logo).
 
-    python3 tools/icon.py      (from the skid-circuit folder; needs Pillow)
+    python3 tools/cars/build_cars.py logo     (renders cars/logo.png and cars/logo_fg.png)
+    python3 tools/icon.py                     (from the skid-circuit folder; needs Pillow)
 
-The orange car seen from above, mid-drift, with two curved skid marks behind it, on asphalt
-with a red and white kerb. Drawn at 4x then scaled down for smooth edges.
+Writes icon.png (512), icons/icon-192.png, and the Android adaptive layers (432): a plain dark
+asphalt background, the car alone inside the safe zone, and its white silhouette (themed icons).
+
+Size (Guillaume, 2026-12-07: "The car logo is too big"): the car used to fill the whole icon and
+was clipped by round launcher masks. Now it is about half the icon's height, with asphalt all round.
 """
-import math
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
-S = 4  # supersampling
-ASPHALT_TOP = (64, 69, 78)
-ASPHALT_BOT = (38, 41, 48)
-ORANGE = (255, 107, 53, 255)
-ORANGE_DARK = (201, 74, 30, 255)
-GLASS = (28, 32, 40, 255)
-WHITE = (255, 255, 255, 255)
-RED = (216, 71, 58, 255)
-SKID = (16, 17, 20, 200)
+FULL_CAR = 0.6       # car length as a share of the square icon (icon.png, icon-192)
+ADAPTIVE_CAR = 0.6   # car length as a share of the launcher's visible circle (72 of the 108 dp)
 
 
-def background(size):
-    img = Image.new("RGBA", (size, size))
-    d = ImageDraw.Draw(img)
-    for y in range(size):
-        t = y / (size - 1)
-        d.line([(0, y), (size, y)], fill=tuple(int(a + (b - a) * t) for a, b in zip(ASPHALT_TOP, ASPHALT_BOT)) + (255,))
-    # a kerb arcing across the bottom left
-    cx, cy, r = -0.15 * size, 1.15 * size, 0.62 * size
-    for k in range(18):
-        a0, a1 = -90 + k * 6, -90 + (k + 1) * 6
-        d.arc([cx - r, cy - r, cx + r, cy + r], a0, a1, fill=RED if k % 2 else WHITE, width=int(size * 0.07))
-    return img
-
-
-def car_layer(size, mono=False):
-    big = size * S
-    img = Image.new("RGBA", (big, big), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    u = big / 512.0
-    # skid marks: two arcs from bottom left curving to the car's rear wheels
-    for off in (-34, 34):
-        pts = []
-        for i in range(40):
-            t = i / 39
-            x = 70 + t * 170 + off * 0.6
-            y = 470 - t * 150 - math.sin(t * math.pi) * 40 + off * 0.8
-            pts.append((x * u, y * u))
-        d.line(pts, fill=(255, 255, 255, 255) if mono else SKID, width=int(16 * u), joint="curve")
-    # the car, rotated: nose up-right, tail kicked out
-    car = Image.new("RGBA", (big, big), (0, 0, 0, 0))
-    c = ImageDraw.Draw(car)
-    w, h = 150 * u, 270 * u
-    x0, y0 = big / 2 - w / 2, big / 2 - h / 2
-    body = WHITE if mono else ORANGE
-    for wx in (x0 - 14 * u, x0 + w - 18 * u):
-        for wy in (y0 + 40 * u, y0 + h - 90 * u):
-            c.rounded_rectangle([wx, wy, wx + 32 * u, wy + 56 * u], radius=8 * u, fill=WHITE if mono else (20, 20, 24, 255))
-    c.rounded_rectangle([x0, y0, x0 + w, y0 + h], radius=40 * u, fill=body)
-    if not mono:
-        c.rounded_rectangle([x0 + 18 * u, y0 + 70 * u, x0 + w - 18 * u, y0 + 130 * u], radius=14 * u, fill=GLASS)
-        c.rounded_rectangle([x0 + 22 * u, y0 + 185 * u, x0 + w - 22 * u, y0 + 220 * u], radius=10 * u, fill=GLASS)
-        c.rectangle([big / 2 - 14 * u, y0 + 6 * u, big / 2 + 14 * u, y0 + 66 * u], fill=WHITE)
-        c.rectangle([big / 2 - 14 * u, y0 + 134 * u, big / 2 + 14 * u, y0 + 180 * u], fill=WHITE)
-        c.rectangle([big / 2 - 14 * u, y0 + 224 * u, big / 2 + 14 * u, y0 + h - 6 * u], fill=WHITE)
-    car = car.rotate(-28, resample=Image.BICUBIC, center=(big / 2, big / 2))
-    car = car.transform(car.size, Image.AFFINE, (1, 0, -26 * u, 0, 1, 34 * u), resample=Image.BICUBIC)
-    img.alpha_composite(car)
-    return img.resize((size, size), Image.LANCZOS)
-
-
-def full(size):
-    img = background(size)
-    img.alpha_composite(car_layer(size))
-    return img
+def car_layer(fg_src, car_px, side):
+    """The car (with its soft shadow) scaled so its body is car_px long, centred on a side x side layer."""
+    a = fg_src.getchannel("A")
+    body = a.point(lambda v: 255 if v > 200 else 0).getbbox()
+    k = car_px / (body[3] - body[1])
+    # fade the outer edge of the render so its faint shadow never shows a cut line
+    edge = Image.new("L", fg_src.size, 0)
+    ImageDraw.Draw(edge).rectangle((40, 40, fg_src.width - 41, fg_src.height - 41), fill=255)
+    edge = edge.filter(ImageFilter.GaussianBlur(20))
+    src = fg_src.copy()
+    src.putalpha(Image.composite(a, Image.new("L", a.size, 0), edge))
+    sc = src.resize((round(src.width * k), round(src.height * k)), Image.LANCZOS)
+    cx, cy = (body[0] + body[2]) / 2 * k, (body[1] + body[3]) / 2 * k
+    out = Image.new("RGBA", (side, side), (0, 0, 0, 0))
+    out.alpha_composite(sc, (round(side / 2 - cx), round(side / 2 - cy)))
+    return out
 
 
 if __name__ == "__main__":
-    full(512).convert("RGB").save("icon.png")
-    full(192).save("icons/icon-192.png")
-    background(432).save("icons/adaptive-background-432.png")
-    # adaptive foreground: the car inside the middle 66% safe zone
-    fg = Image.new("RGBA", (432, 432), (0, 0, 0, 0))
-    fg.alpha_composite(car_layer(288), (72, 72))
+    logo = Image.open("cars/logo.png").convert("RGBA")
+    fg_src = Image.open("cars/logo_fg.png").convert("RGBA")
+    asphalt = logo.getpixel((8, 8))
+    full = Image.new("RGBA", (512, 512), asphalt)
+    full.alpha_composite(car_layer(fg_src, 512 * FULL_CAR, 512))
+    full = full.convert("RGB")
+    full.save("icon.png")
+    full.resize((192, 192), Image.LANCZOS).save("icons/icon-192.png")
+    Image.new("RGBA", (432, 432), asphalt).save("icons/adaptive-background-432.png")
+    fg = car_layer(fg_src, 432 * 72 / 108 * ADAPTIVE_CAR, 432)
     fg.save("icons/adaptive-foreground-432.png")
-    mono = Image.new("RGBA", (432, 432), (0, 0, 0, 0))
-    mono.alpha_composite(car_layer(288, mono=True), (72, 72))
+    mono = Image.new("RGBA", (432, 432), (255, 255, 255, 0))
+    mono.putalpha(fg.getchannel("A").point(lambda v: 255 if v > 200 else 0))
     mono.save("icons/adaptive-monochrome-432.png")
     print("icons written")

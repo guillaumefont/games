@@ -102,6 +102,47 @@ func _process(_d: float) -> bool:
 	g._on_action("results_next", null)
 	check(g.state == "menu", "back to the menu")
 
+	# levels and medals: each circuit has a bronze (Easy), silver (Medium) and gold (Hard) medal
+	g._on_action("choose", ["quick", "pines"])
+	check(g.hud.screen != null and g.state == "menu", "picking a circuit asks for the level")
+	g._on_action("level", ["quick", "pines", "pro"])
+	check(g.state == "race" and g.race_level == "pro" and is_equal_approx(g.race.tun.top, Sim.TUNING.top), "Hard races at full speed")
+	g._on_action("quit", null)
+	check(not Save.medal("harbour", "pro") and Save.award_medal("harbour", "pro") and Save.medal("harbour", "pro") and not Save.award_medal("harbour", "pro"),
+		"a medal is won once and kept")
+	g._on_action("level", ["quick", "pines", "easy"])
+	g._on_action("quit", null)
+
+	# the garage: models and paints; the paint goes on the car and colours the HUD
+	g._on_action("garage", null)
+	g._on_action("garage_model", 1)
+	g._on_action("garage_paint", 5)
+	check(Garage.model_index() == 1 and Ui.accent == Garage.PAINTS[5].color, "garage: model and paint saved, the HUD takes the paint")
+	g._on_action("quick", "harbour")
+	check(g.player.model == 1 and g.player.color == Garage.PAINTS[5].color, "the player races the chosen car")
+	var clash := false
+	for rc in g.race.cars:
+		if not rc.is_player and not Sim.far_from(rc.color, g.player.color):
+			clash = true
+	check(not clash, "no rival wears the player's paint")
+	g._on_action("quit", null)
+	g._on_action("garage_model", -1)
+	g._on_action("garage_paint", 0)
+
+	# cups open per level: the next cup's Hard needs the cup before finished on Hard
+	check(not Cups.unlocked(1, "pro") and not Cups.unlocked(1, "easy"), "National Cup shut at first")
+	Save.offer_cup_trophy("club", "pro", 2)
+	check(Cups.unlocked(1, "pro") and not Cups.unlocked(1, "easy") and Cups.unlocked(1), "Club Cup on Hard opens the National Cup on Hard only")
+	Save.offer_trophy("club", 1)
+	check(Cups.unlocked(1, "easy") and not Cups.unlocked(1, "normal"), "a cup finished before levels counts as Easy")
+	Save.reset()
+	Save.set_setting("tutorial_done", true)
+	for k in ["cups", "quick", "trial"]:
+		g._on_action("menu", null)
+		g._on_action("cups" if k == "cups" else "pick", null if k == "cups" else k)
+	g._on_action("choose", ["cup", 1])
+	g._on_action("menu", null)
+
 	# time trial: two laps, a ghost appears
 	g._on_action("trial", "harbour")
 	run_until(g, func(): return g.player.lap >= 3, 300.0)
@@ -121,11 +162,11 @@ func _process(_d: float) -> bool:
 		g._on_action("results_next", null)
 		if r < 2:
 			g._cup_race()
-	var tr := Save.trophy("club")
+	var tr := Save.cup_trophy("club", g.race_level)
 	print("     club cup trophy: %d, points %s" % [tr, str(g.cup_run)])
 	check(g.state == "menu" and g.cup_run.is_empty(), "cup ends on the final standings")
 	if tr >= 1:
-		check(Cups.unlocked(1) and Cups.open_tracks().size() == Cups.ALL[0].tracks.size() + Cups.ALL[1].tracks.size(), "the National Cup opens")
+		check(Cups.unlocked(1, g.race_level) and Cups.open_tracks().size() == Cups.ALL[0].tracks.size() + Cups.ALL[1].tracks.size(), "the National Cup opens")
 	print("all checks passed" if fails == 0 else "%d FAILED" % fails)
 	quit(1 if fails else 0)
 	return true
