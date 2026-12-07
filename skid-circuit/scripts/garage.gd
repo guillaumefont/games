@@ -10,32 +10,22 @@ extends RefCounted
 ## (Sim.rating_tuning). price: credits to buy it; 0 = a starter you own from the start ("You start
 ## with low rated cars and you buy the new ones, upgrade them"). secret: optional tuning merged over
 ## the class feel that no rating shows, an Easter egg to find (e.g. an old Formula car that keeps its
-## grip on gravel, {"loose": 0.92}).
+## grip on gravel, {"loose": 0.92}). retired: no longer in the game (see below).
 const MODELS := [
 	{"id": "dart", "name": "Dart", "blurb": "Rear-engined track coupe, huge wing", "rating": {"acc": 6, "top": 6, "grip": 7}, "price": 12000},
 	{"id": "wedge", "name": "Wedge", "blurb": "Sharp V12 wedge, engine on show", "rating": {"acc": 6, "top": 7, "grip": 5}, "price": 9000},
-	{"id": "formula", "name": "Formula", "blurb": "Open wheels, halo, front and rear wings", "rating": {"acc": 6, "top": 6, "grip": 6}, "price": 10000},
+	# retired (Guillaume, 2026-12-07: "Remove F1 class and old rally cars", "F1 cars don't skid"): kept
+	# in the list so saved car numbers still point at the right cars, but never shown or raced.
+	{"id": "formula", "name": "Formula", "blurb": "Open wheels, halo, front and rear wings", "rating": {"acc": 6, "top": 6, "grip": 6}, "price": 10000, "retired": true},
 	{"id": "bubble", "name": "Roadster", "blurb": "Open 60s V8 roadster, twin stripes", "rating": {"acc": 3, "top": 3, "grip": 3}, "price": 0},
 	{"id": "muscle", "name": "Muscle", "blurb": "Long bonnet, twin stripes, chrome", "rating": {"acc": 3, "top": 3, "grip": 3}, "price": 0},
-	{"id": "rally", "name": "Rally", "blurb": "Box arches, roof scoop, light pod", "rating": {"acc": 3, "top": 3, "grip": 3}, "price": 0},
+	{"id": "rally", "name": "Rally", "blurb": "Box arches, roof scoop, light pod", "rating": {"acc": 3, "top": 3, "grip": 3}, "price": 0, "retired": true},
 	{"id": "proto", "name": "Proto", "blurb": "Endurance prototype with a shark fin", "rating": {"acc": 3, "top": 3, "grip": 3}, "price": 0},
 	{"id": "pickup", "name": "Speedster", "blurb": "Open-top mid-engined hypercar", "rating": {"acc": 5, "top": 5, "grip": 4}, "price": 4000},
-	# Formula cars from six eras, drawn from Guillaume's photos (2026-12-07: "two Formula Ones from
-	# different eras because they're supposed to race each other"). Hidden strengths are Easter eggs.
-	{"id": "f60", "name": "Cigar", "blurb": "1960s: skinny tyres, no wings", "rating": {"acc": 3, "top": 3, "grip": 3}, "price": 0,
-		"secret": {"loose": 0.95, "grass_mu": 0.72, "grass_top": 24.0}},
-	{"id": "f69", "name": "Stilts", "blurb": "1969: a wing on stilts", "rating": {"acc": 4, "top": 4, "grip": 4}, "price": 3000,
-		"secret": {"grass_mu": 0.62, "grass_top": 21.0}},
-	{"id": "f86", "name": "Turbo", "blurb": "1986: huge power, wide sidepods", "rating": {"acc": 7, "top": 7, "grip": 4}, "price": 8000},
-	{"id": "f02", "name": "Screamer", "blurb": "2002: a V10 at full song", "rating": {"acc": 6, "top": 8, "grip": 6}, "price": 14000},
-	{"id": "f20", "name": "Halo", "blurb": "2019: wide wings, the halo", "rating": {"acc": 6, "top": 7, "grip": 7}, "price": 16000},
-	{"id": "f24", "name": "Groundforce", "blurb": "2024: sucked to the road", "rating": {"acc": 7, "top": 7, "grip": 8}, "price": 20000},
-	# Rally cars from five eras, drawn from Guillaume's photos (2026-12-07).
-	{"id": "r80", "name": "Brute", "blurb": "1980s: four-wheel drive, all the power", "rating": {"acc": 8, "top": 6, "grip": 3}, "price": 9000},
-	{"id": "r90", "name": "Scoop", "blurb": "1990s: rally sedan, bonnet scoop", "rating": {"acc": 6, "top": 6, "grip": 6}, "price": 7000},
-	{"id": "r00", "name": "Hatch", "blurb": "2000s: short hatch, roof wing", "rating": {"acc": 6, "top": 6, "grip": 7}, "price": 11000},
-	{"id": "r10", "name": "Arches", "blurb": "2010s: wide arches, all grip", "rating": {"acc": 7, "top": 6, "grip": 8}, "price": 15000},
-	{"id": "r20", "name": "Hybrid", "blurb": "2020: the big wing, the most of everything", "rating": {"acc": 8, "top": 7, "grip": 8}, "price": 20000},
+	# Rally cars drawn from Guillaume's photos (2026-12-07); he kept only the recent ones ("I don't
+	# want to play old ones"): the 2010s car is the rally starter.
+	{"id": "r10", "name": "Arches", "blurb": "2010s: wide arches, short and nimble", "rating": {"acc": 3, "top": 3, "grip": 3}, "price": 0},
+	{"id": "r20", "name": "Hybrid", "blurb": "2020: the big wing, the most of everything", "rating": {"acc": 7, "top": 6, "grip": 7}, "price": 12000},
 ]
 const STATS := ["acc", "top", "grip"]
 const STAT_NAMES := {"acc": "Acceleration", "top": "Top speed", "grip": "Grip"}
@@ -56,14 +46,16 @@ const PAINTS := [
 ]
 
 
-## Your car: the one you picked, if it's yours (a fresh save starts in the Roadster).
+## Your car: the one you picked, if it's yours (a fresh save starts in the Proto).
 static func model_index() -> int:
 	_migrate()
 	var mi := clampi(int(Save.setting("car_model", STARTER)), 0, MODELS.size() - 1)
+	if MODELS[mi].get("retired", false):
+		return car_for_class("rally" if MODELS[mi].id == "rally" else "gt")
 	return mi if owns(mi) else car_for_class(Sim.class_of(mi))
 
 
-const STARTER := 3  # the Roadster
+const STARTER := 6  # the Proto (the GT starter)
 
 
 ## Saves from before prices keep the car they had picked.
@@ -153,7 +145,7 @@ static func browse_order() -> Array:
 		ms.sort_custom(func(a, b): return MODELS[a].price < MODELS[b].price or (MODELS[a].price == MODELS[b].price and a < b))
 		out.append_array(ms)
 	for i in MODELS.size():
-		if not out.has(i):
+		if not out.has(i) and not MODELS[i].get("retired", false):
 			out.append(i)
 	return out
 
