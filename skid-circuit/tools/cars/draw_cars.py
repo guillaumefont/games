@@ -530,7 +530,7 @@ def roadster():
     with grey stripes from straight above, 2026-12-06): outline from the photo, parts measured on a
     10 cm grid. Pontoon wings over all four wheels, twin stripes nose to tail, a bonnet scoop, a low
     chrome-framed screen and an open cockpit with two bucket seats, small lamps on the nose corners."""
-    c = Car(stripes=((-0.21, -0.02), (0.02, 0.21)))
+    c = Car(stripes=((-0.235, -0.02), (0.02, 0.235)))
     c.stripe_color = "#b9bec4"
     body = outline("bubble")
     c.paint(body)

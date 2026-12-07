@@ -8,7 +8,7 @@ const MODELS := [
 	{"id": "dart", "name": "Dart", "blurb": "Rear-engined track coupe, huge wing"},
 	{"id": "wedge", "name": "Wedge", "blurb": "Sharp V12 wedge, engine on show"},
 	{"id": "formula", "name": "Formula", "blurb": "Open wheels, halo, front and rear wings"},
-	{"id": "bubble", "name": "Barchetta", "blurb": "Open 50s racer, long curvy bonnet"},
+	{"id": "bubble", "name": "Roadster", "blurb": "Open 60s V8 roadster, twin stripes"},
 	{"id": "muscle", "name": "Muscle", "blurb": "Long bonnet, twin stripes, chrome"},
 	{"id": "rally", "name": "Rally", "blurb": "Box arches, roof scoop, light pod"},
 	{"id": "proto", "name": "Proto", "blurb": "Endurance prototype with a shark fin"},
