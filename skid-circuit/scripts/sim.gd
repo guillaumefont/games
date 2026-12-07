@@ -93,9 +93,9 @@ const CLASSES := {
 }
 ## Which garage models (Garage.MODELS indices) belong to which class: GT = Dart, Wedge, Roadster,
 ## Speedster; Formula = the six eras (Cigar first: the one a cup lends), Formula, Proto; Muscle =
-## Muscle; Rally = Rally. The first of each is the car a cup
+## Muscle; Rally = Rally and four eras (Brute, Scoop, Hatch, Arches). The first of each is the car a cup
 ## lends you when yours is of another class.
-const CLASS_MODELS := {"gt": [0, 1, 3, 7], "formula": [8, 9, 10, 11, 12, 13, 2, 6], "muscle": [4], "rally": [5]}
+const CLASS_MODELS := {"gt": [0, 1, 3, 7], "formula": [8, 9, 10, 11, 12, 13, 2, 6], "muscle": [4], "rally": [5, 14, 15, 16, 17]}
 ## A garage car's ratings (Garage.MODELS rating, 1-10, 3 = as tuned) over its class tuning: each
 ## point is a little more pull, top speed or grip. Rivals drive 3s.
 static func rating_tuning(tun: Dictionary, r: Dictionary) -> void:

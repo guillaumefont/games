@@ -922,9 +922,99 @@ def formula_era(eid):
 for _eid in ERAS:
     globals()["formula_" + _eid] = (lambda k: (lambda: formula_era(k)))(_eid)
 
+
+# ---------------------------------------------------------------------------------------------
+# Rally cars from three eras, drawn from Guillaume's photos (2026-12-07: an 80s Group B quattro, a
+# 90s rally sedan, a 2000s rally hatch), measured on a 10 cm grid like the Formula eras. Original
+# designs, no liveries. Then a 2010s rally hatch with wide arches. half: body half width, nose to tail. screen: windscreen (x_back, x_front,
+# half at the back, half at the front). roof: (x_back, x_front, half). rear: rear glass (x_back,
+# x_front, half at the back, half at the front). wing: (x_back, x_front, half) or None.
+
+RALLIES = {
+    "r80": {"wheels": (1.25, -1.3, 0.78), "lamps": "fog",
+            "half": [(2.05, 0), (2.04, 0.66), (1.95, 0.8), (1.8, 0.84), (1.65, 0.9), (0.9, 0.9), (0.75, 0.84), (-0.75, 0.84),
+                     (-0.9, 0.92), (-1.85, 0.92), (-1.95, 0.84), (-2.05, 0.8), (-2.07, 0)],
+            "screen": (0.45, 0.82, 0.64, 0.6), "roof": (-1.05, 0.45, 0.64), "rear": (-1.85, -1.05, 0.55, 0.62),
+            "wing": (-2.04, -1.9, 0.7), "scoop": None, "vents": [], "louvres": (1.2, 1.5), "box": True},
+    "r90": {"wheels": (1.3, -1.25, 0.78), "lamps": "round",
+            "half": [(2.12, 0), (2.08, 0.5), (2.0, 0.7), (1.75, 0.83), (1.0, 0.84), (0, 0.85), (-1.0, 0.85), (-1.8, 0.81),
+                     (-2.08, 0.7), (-2.17, 0.4), (-2.18, 0)],
+            "screen": (0.35, 1.1, 0.62, 0.55), "roof": (-1.1, 0.35, 0.6), "rear": (-1.65, -1.1, 0.5, 0.56),
+            "wing": (-2.15, -1.8, 0.76), "scoop": (1.25, 1.62, 0.13), "vents": [(1.55, 1.75, 0.38, 0.55)], "louvres": None, "box": False},
+    "r00": {"wheels": (1.3, -1.25, 0.8), "lamps": "swept",
+            "half": [(2.0, 0), (1.97, 0.45), (1.85, 0.72), (1.5, 0.85), (0.5, 0.87), (-1.5, 0.87), (-1.9, 0.8), (-2.08, 0.55), (-2.12, 0)],
+            "screen": (0.55, 1.22, 0.62, 0.55), "roof": (-1.3, 0.55, 0.62), "rear": (-1.95, -1.75, 0.45, 0.52),
+            "wing": (-1.75, -1.4, 0.66), "scoop": None, "vents": [(1.3, 1.6, 0.42, 0.6)], "louvres": None, "box": False},
+    "r10": {"wheels": (1.3, -1.4, 0.8), "lamps": "swept",
+            "half": [(2.02, 0), (2.0, 0.45), (1.92, 0.78), (1.7, 0.92), (1.2, 0.95), (0.85, 0.88), (-0.9, 0.88), (-1.2, 0.95),
+                     (-1.8, 0.94), (-2.05, 0.8), (-2.1, 0.5), (-2.12, 0)],
+            "screen": (0.35, 0.97, 0.66, 0.6), "roof": (-1.35, 0.35, 0.66), "rear": (-1.62, -1.35, 0.5, 0.6),
+            "wing": (-1.78, -1.55, 0.74), "scoop": None, "vents": [(1.25, 1.62, 0.5, 0.74)], "louvres": None, "box": True},
+}
+
+
+def rally_era(rid):
+    e = RALLIES[rid]
+    c = Car()
+    fx, rx, ty = e["wheels"]
+    wheels(c, fx, rx, (0.33, 0.26), (0.33, 0.26), ty, ty)
+    half = e["half"]
+    body = smooth_closed(sym(half), 0.45)
+    c.paint(body)
+    # layer 1: glass: windscreen, roof between, rear glass
+    c.at(1)
+    sx0, sx1, sh0, sh1 = e["screen"]
+    rx0, rx1, rh0, rh1 = e["rear"]
+    house = smooth_closed([(sx1, -sh1), (sx1 + 0.04, 0), (sx1, sh1), (sx0, sh0), (rx1, rh1), (rx0, rh0), (rx0 - 0.02, 0), (rx0, -rh0), (rx1, -rh1),
+                           (sx0, -sh0)], 0.45)
+    c.part(house, "url(#glass)")
+    glass_highlight(c, [(sx1 - 0.05, -sh1 + 0.08), (sx1 - 0.02, -0.1), (sx0 + 0.15, 0.0), (sx0 + 0.08, -sh0 + 0.1)], 0.12)
+    ro0, ro1, rh = e["roof"]
+    roof = smooth_closed([(ro1, -rh + 0.04), (ro1 + 0.01, 0), (ro1, rh - 0.04), (ro0, rh - 0.04), (ro0 - 0.01, 0), (ro0, -rh + 0.04)], 0.5)
+    c.paint(roof)
+    c.shade(roof, "none", 'stroke="#000" stroke-opacity="0.35" stroke-width="0.015"')
+    # layer 2: panels: bonnet shut lines, box arches, scoop, vents
+    c.at(2)
+    for sg in (-1, 1):
+        c.line(f"M{sx1 + 0.08:.3f},{sg * (sh1 + 0.02):.3f} L{half[1][0] - 0.12:.3f},{sg * (half[1][1] - 0.05):.3f}", "#000", 0.01,
+               extra='stroke-opacity="0.35"')
+        if e["box"]:
+            c.line(f"M1.65,{sg * 0.84:.3f} L0.9,{sg * 0.84:.3f} M-0.9,{sg * 0.84:.3f} L-1.85,{sg * 0.84:.3f}", "#000", 0.01, extra='stroke-opacity="0.45"')
+        for x0, x1, y0, y1 in e["vents"]:
+            c.part(smooth_closed([(x1, sg * y0), (x1, sg * y1), (x0, sg * y1), (x0, sg * y0)], 0.4), "#0d0d0f")
+    if e["scoop"]:
+        x0, x1, w = e["scoop"]
+        c.part(smooth_closed([(x1, -w), (x1 + 0.02, 0), (x1, w), (x0, w * 0.9), (x0 - 0.02, 0), (x0, -w * 0.9)], 0.5), "#16171a")
+        c.part(poly([(x1 - 0.02, -w * 0.7), (x1 + 0.01, -w * 0.7), (x1 + 0.01, w * 0.7), (x1 - 0.02, w * 0.7)]), "#000")
+    if e["louvres"]:
+        louvres(c, e["louvres"][1], e["louvres"][0], -0.3, 0.3, 6)
+    # layer 3: lights, mirrors, mud flaps, wing
+    c.at(3)
+    nose, tail = half[0][0], half[-1][0]
+    for sg in (-1, 1):
+        if e["lamps"] == "fog":
+            c.part(poly([(nose - 0.04, sg * 0.42), (nose + 0.0, sg * 0.42), (nose + 0.0, sg * 0.7), (nose - 0.04, sg * 0.7)]), "#e8eef2")
+            c.part(ellipse(nose - 0.02, sg * 0.22, 0.05, 0.1), "url(#lens)")
+        elif e["lamps"] == "round":
+            c.part(smooth_closed([(nose - 0.07, sg * 0.5), (nose - 0.12, sg * 0.72), (nose - 0.25, sg * 0.75), (nose - 0.2, sg * 0.52)], 0.6), "url(#lens)")
+        else:
+            c.part(smooth_closed([(nose - 0.12, sg * 0.5), (nose - 0.28, sg * 0.78), (nose - 0.45, sg * 0.8), (nose - 0.3, sg * 0.55)], 0.6), "url(#lens)")
+        c.part(poly([(tail + 0.06, sg * 0.45), (tail + 0.02, sg * 0.45), (tail + 0.02, sg * 0.72), (tail + 0.06, sg * 0.72)]), "#d42019")
+        c.part(poly([(rx - 0.42, sg * (ty - 0.08)), (rx - 0.46, sg * (ty - 0.08)), (rx - 0.46, sg * (ty + 0.12)), (rx - 0.42, sg * (ty + 0.12))]), "#111")
+    if e["wing"]:
+        x0, x1, hw = e["wing"]
+        wing(c, x1, x0, hw, paint=True)
+    mirror(c, sx1 - 0.15, sh1 + 0.22, 0.9)
+    # layer 4: shading
+    c.at(4)
+    body_shading(c, body, bulges=[(fx, -0.78, 0.36, 0.08, 0.32), (fx, 0.78, 0.36, 0.08, 0.32), (rx, -0.78, 0.45, 0.08, 0.32), (rx, 0.78, 0.45, 0.08, 0.32)],
+                 streaks=[((sx1 + nose) / 2, -0.3, 0.35, 0.05, 0.3)], edge=0.12)
+    return c
+
 CARS = {"dart": coupe, "wedge": wedge, "formula": formula, "bubble": roadster, "muscle": muscle,
         "rally": rally, "proto": proto, "pickup": speedster,
-        **{eid: (lambda k: (lambda: formula_era(k)))(eid) for eid in ERAS}}
+        **{eid: (lambda k: (lambda: formula_era(k)))(eid) for eid in ERAS},
+        **{rid: (lambda k: (lambda: rally_era(k)))(rid) for rid in RALLIES}}
 
 
 # ---------------------------------------------------------------------------------------------
