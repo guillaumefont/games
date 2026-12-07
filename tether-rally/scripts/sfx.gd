@@ -22,6 +22,11 @@ var _freq := 60.0
 var _freq_target := 60.0
 var _gain := 0.0
 var _gain_target := 0.0
+var _speed := 0.0
+var _last_speed := 0.0
+const LOAD_ACC := 400.0   # acceleration (units/s²) that counts as full load
+const CRUISE_GAIN := 0.6  # engine level holding speed, against 1 under full load
+var _load := 0.0     # 0 holding speed .. 1 pulling hard (smoothed acceleration)
 var _rev_t := -1.0   # Garage rev: seconds into it, < 0 when none is playing
 const REV_LEN := 1.6
 
@@ -175,6 +180,7 @@ func set_engine(speed: float, on: bool) -> void:
 		return   # a Garage rev is playing
 	_freq_target = Engines.freq(_prof, speed)
 	_gain_target = 0.035 if (on and enabled) else 0.0
+	_speed = speed
 
 # the Garage's taste of a vehicle: a blip of the throttle, up and back to idle
 func rev(id: String) -> void:
@@ -195,6 +201,13 @@ func _process(dt: float) -> void:
 		_gain_target = 0.0 if u > 0.92 else 0.035
 		if _rev_t > REV_LEN + 0.4:
 			_rev_t = -1.0
+	# engine load from how hard the car is speeding up: pulling out of a bend is
+	# louder, holding cruise speed sits back (a steady full-volume note at cruise
+	# droned like a vacuum cleaner)
+	if dt > 0.0:
+		var acc := (_speed - _last_speed) / dt
+		_load += (clampf(acc / LOAD_ACC, 0.0, 1.0) - _load) * minf(1.0, dt / 0.25)
+	_last_speed = _speed
 	_freq += (_freq_target - _freq) * minf(1.0, dt / 0.05)
 	_gain += (_gain_target - _gain) * minf(1.0, dt / 0.1)
 	if _gain < 0.001:
@@ -204,4 +217,5 @@ func _process(dt: float) -> void:
 	if not _engine.playing:
 		_engine.play()
 	_engine.pitch_scale = clampf(_freq / float(_prof["base"]), 0.4, 3.0)
-	_engine.volume_db = linear_to_db(_gain * 7.0 * float(_prof["gain"]))
+	var lv := 1.0 if _rev_t >= 0.0 else lerpf(CRUISE_GAIN, 1.0, _load)
+	_engine.volume_db = linear_to_db(_gain * lv * 7.0 * float(_prof["gain"]))
