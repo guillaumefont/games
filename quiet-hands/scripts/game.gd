@@ -15,6 +15,7 @@ var stage: Stage
 var camera: Camera3D
 var hud: Hud
 var sfx: Sfx
+var zoom := 1.0   # camera distance factor (screenshots)
 var replay := []   # a recorded tape to play instead of the controls (tools/replay.gd)
 var save := {"best": 0.0, "restarts_since_win": 0, "wins": 0, "runs": [], "done": [], "bests": {}}
 var mission_id := ""
@@ -111,6 +112,12 @@ func tap() -> void:
 	sim.act("tap")
 
 
+## A one-tap action: knife, fire, use.
+func act(kind: String, a: Variant = null, b: Variant = null) -> void:
+	if sim.result == "":
+		sim.act(kind, a, b)
+
+
 ## The last aim goes with the release, so a quick flick between two ticks still acts.
 func release_aim(aim: Array) -> void:
 	if not aim.is_empty():
@@ -167,7 +174,7 @@ func _process(delta: float) -> void:
 	if sim == null:
 		return
 	var target := _target()
-	var want := CAM_DIST * (SNIPER_WIDEN if sim.active == Sim.KEEPER else 1.0)
+	var want := CAM_DIST * zoom * (SNIPER_WIDEN if sim.active == Sim.KEEPER else 1.0)
 	# a taller screen (less wide) backs off a little so the sides stay in view
 	var s := get_viewport().get_visible_rect().size
 	want *= clampf(1.78 / maxf(s.x / maxf(s.y, 1.0), 0.5), 1.0, 1.5)

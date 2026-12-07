@@ -60,7 +60,7 @@ func _initialize() -> void:
 	game.play("wren")
 	await ticks(10)
 	await shot("02_wren_start")
-	# behind the sentry, holding KNIFE and sliding toward him
+	# behind the sentry: a touch on him sends Wren to take him down
 	var s := game.sim
 	var w := s.agents[0]
 	touch(0, Vector2(260, 520), true)
@@ -68,24 +68,17 @@ func _initialize() -> void:
 	await ticks(20)
 	touch(0, Vector2(262, 490), false)
 	var t1 := guard("T1")
-	w.pos = t1.pos + Vector2(-2.1, 0.3)
+	w.pos = t1.pos + Vector2(-6.5, 0.6)
 	w.facing = Vector2.RIGHT
 	await ticks(30)
 	var ap := hud.action_pos()
-	touch(1, ap, true)
-	drag(1, ap + Vector2(-60, -150))
-	drag(1, ap + Vector2(-20, -160))
-	await ticks(6)
-	var dir := (t1.pos - w.pos).normalized()
-	s.act("aim", dir, 1.0)
-	hud.aim_vec = dir * 200.0
-	await ticks(4)
-	await shot("03_wren_knife")
-	touch(1, ap + Vector2(-20, -160), false)
-	hud.drop_aim()
-	s.act("aim", dir, 1.0)
-	s.act("release")
-	await ticks(40)
+	var gp: Vector2 = game.screen_pos(t1.pos, 1.0)
+	touch(1, gp, true)
+	await ticks(2)
+	touch(1, gp, false)
+	await ticks(45)
+	await shot("03_wren_touch_guard")
+	await ticks(200)
 	# carrying the body to the bush
 	w.pos = t1.pos + Vector2(0.3, 0.2)
 	await ticks(2)
@@ -108,24 +101,29 @@ func _initialize() -> void:
 	hud.seen["mark"] = true
 	s.started = true
 	await ticks(30)
-	var k1 := guard("K1")
-	var d := (k1.pos - k.pos).normalized()
-	touch(1, ap, true)
-	drag(1, ap + d * 200.0)
-	await ticks(20)
-	await shot("05_keeper_fire")
-	touch(1, ap + d * 200.0, false)
-	hud.drop_aim()
+	var k2 := guard("K2")
+	var kp: Vector2 = game.screen_pos(k2.pos, 1.0)
+	touch(1, kp, true)
+	await ticks(2)
+	touch(1, kp, false)
+	await ticks(18)
+	await shot("05_keeper_touch_guard")
 	# Training 3: Fuse at the fence
 	game.play("fuse")
 	await ticks(5)
 	s = game.sim
-	s.agents[2].pos = Vector2(21.5, 7.2)
-	s.agents[2].facing = Vector2.RIGHT
 	hud.seen["flat"] = true
 	s.started = true
+	s.agents[2].pos = Vector2(17.5, 6.2)
+	s.act("prone")
 	await ticks(30)
-	await shot("06_fuse_cut_fence")
+	hud.seen["crawled"] = true
+	var fp: Vector2 = game.screen_pos(s.fences[15][1], 1.0)
+	touch(1, fp, true)
+	await ticks(2)
+	touch(1, fp, false)
+	await ticks(50)
+	await shot("06_fuse_crawl_to_fence")
 	# the raid: all three, switch by portrait
 	game.play("raid")
 	await ticks(10)

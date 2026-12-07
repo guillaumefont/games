@@ -119,11 +119,11 @@ func _initialize() -> void:
 	await frames(3)
 	check(s.agents[2].ammo == ammo - 3, "a quick tap on THROW throws ahead")
 
-	# the second button: Fuse lies flat
-	touch(2, hud.second_pos(), true)
-	touch(2, hud.second_pos(), false)
+	# the lie-down button (everyone): Fuse lies flat
+	touch(2, hud.prone_pos(), true)
+	touch(2, hud.prone_pos(), false)
 	await frames(2)
-	check(s.agents[2].flat, "the second button (LIE FLAT) lays Fuse down")
+	check(s.agents[2].flat, "the lie-down button lays Fuse down")
 
 	# Keeper: aim, switch away while aiming -> overwatch
 	touch(1, hud.portrait_pos(1), true)
@@ -150,6 +150,25 @@ func _initialize() -> void:
 	await frames(30)
 	touch(4, hud.use_pos(), false)
 	check(wren.pos.y < 25.0, "holding it vaults the wall")
+
+	# touching the world: a finger on a guard sends Wren after him
+	var gd: Sim.Guard = null
+	for g in s.guards:
+		if g.state != Sim.DEAD and (gd == null or g.pos.distance_to(wren.pos) < gd.pos.distance_to(wren.pos)):
+			gd = g
+	var gsp = game.screen_pos(gd.pos, 1.0)
+	if gsp != null and Rect2(Vector2.ZERO, hud.sz()).has_point(gsp):
+		touch(7, gsp, true)
+		touch(7, gsp, false)
+		await frames(2)
+		check((wren.go_kind == "knife" and int(wren.go_target) == gd.idx) or wren.cooldown > 0.0, "a tap on a guard on screen sends Wren after him (he's in reach: strikes at once)")
+		s.act("cancel")
+		s.move = Vector2(0.3, 0)
+		await frames(2)
+		s.move = Vector2.ZERO
+		check(wren.go_kind == "", "and the stick takes over again")
+	else:
+		check(false, "a guard is on screen to touch")
 
 	# restart: one tap, instant
 	var old := game.sim
