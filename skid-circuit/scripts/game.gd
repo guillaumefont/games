@@ -541,7 +541,7 @@ func show_cups() -> void:
 		var cup: Dictionary = Cups.ALL[i]
 		var open := Cups.unlocked(i)
 		var names := ", ".join(cup.tracks.map(func(id): return Tracks.by_id(id).name))
-		var sub: String = ("%s\n%s" % [cup.blurb, names]) if open else "Finish %s on the podium to open" % Cups.ALL[i - 1].name
+		var sub: String = ("%s\n%s" % [cup.blurb, names]) if open else "Finish %s on the podium to open" % Cups.ALL[Cups.gate(i)].name
 		var t := hud.tile(v, cup.name, sub, "choose", ["cup", i], i == 0, open)
 		t.extra.add_child(Medals.make_cup(cup.id, 30.0))
 		_class_tag(t, Cups.car_class(i))
@@ -626,7 +626,7 @@ func show_levels(kind: String, arg: Variant) -> void:
 			won = Save.medal(arg, l)
 		elif kind == "cup":
 			won = Save.cup_trophy(Cups.ALL[arg].id, l) >= 1
-		var line: String = blurb[l] if open else "Finish %s on the podium at %s first" % [Cups.ALL[arg - 1].name, Medals.NAMES[l]]
+		var line: String = blurb[l] if open else "Finish %s on the podium at %s first" % [Cups.ALL[Cups.gate(arg)].name, Medals.NAMES[l]]
 		var t := hud.tile(v, Medals.NAMES[l], line, "level", [kind, arg, l], false, open, 22.0)
 		if kind != "trial":
 			t.lead.add_child(Medals.disc(l, won, 42.0))

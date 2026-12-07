@@ -72,6 +72,16 @@ func _process(_d: float) -> bool:
 	for c in g.race.cars:
 		gt[Sim.class_of(c.model)] = true
 	check(gt.keys() == ["gt"] and Sim.track_class(g.track_def) == "gt", "a Club Cup race is all GT cars (%s on %s)" % [str(gt.keys()), g.track_def.name])
+	# the Formula Cup: Formula cars on a GT circuit (they share the tarmac, never a race)
+	var fi := Cups.ALL.map(func(c): return c.id).find("formula")
+	g.cup_run = {"cup": fi, "round": 0, "points": {}, "level": g.race_level}
+	g._cup_race()
+	var fm := {}
+	for c in g.race.cars:
+		fm[Sim.class_of(c.model)] = true
+	check(fm.keys() == ["formula"] and Sim.track_classes(g.track_def).has("gt"), "a Formula Cup race is all Formula cars on a GT circuit (%s)" % str(fm.keys()))
+	check(g.player.tun.grip_g > g.race.tun.grip_g, "a Formula car grips harder than the level's GT grip")
+	check(Cups.gate(fi) == 0 and Cups.opens_next(0), "the Formula Cup opens after the Club Cup")
 	Save.set_setting("car_model", saved_model)
 	for k in Sim.CLASS_MODELS:
 		check(Sim.CLASS_NAMES.has(k) and Sim.CLASSES.has(k), "class %s has a name and a feel" % k)
@@ -190,13 +200,23 @@ func _process(_d: float) -> bool:
 	print("     club cup trophy: %d, points %s" % [tr, str(g.cup_run)])
 	check(g.state == "menu" and g.cup_run.is_empty(), "cup ends on the final standings")
 	if tr >= 1:
-		check(Cups.unlocked(1, g.race_level) and Cups.open_tracks().size() == Cups.ALL[0].tracks.size() + Cups.ALL[1].tracks.size() + rally_tracks(), "the National Cup opens")
+		check(Cups.unlocked(1, g.race_level) and Cups.open_tracks().size() == tracks_of(["club", "national", "formula", "muscle", "rally"]), "the National Cup opens (and the Formula and Muscle cups)")
 	print("all checks passed" if fails == 0 else "%d FAILED" % fails)
 	quit(1 if fails else 0)
 	return true
 
 
 ## The Rally Cup is open from the start while it is a trial: its stages count among the open tracks.
+## How many different tracks these cups race on.
+func tracks_of(ids: Array) -> int:
+	var seen := {}
+	for c in Cups.ALL:
+		if ids.has(c.id):
+			for t in c.tracks:
+				seen[t] = true
+	return seen.size()
+
+
 func rally_tracks() -> int:
 	for c in Cups.ALL:
 		if c.get("open", false):

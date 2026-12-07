@@ -24,6 +24,16 @@ func _init() -> void:
 	for base in Tracks.ALL:
 		for def in [base, Tracks.reversed(base)]:
 			races(def)
+	# Formula cars race the same tarmac circuits (Guillaume, 2026-12-07): same controllability bar
+	for base in Tracks.ALL:
+		if Sim.track_classes(base).has("formula"):
+			for def in [base, Tracks.reversed(base)]:
+				races(def, "formula")
+	# Muscle cars (big power, little grip, Guillaume: "quick from the start but should handle like
+	# shit") are measured on their own cup's wide circuits; they're a handful on the tight ones.
+	for id in Cups.ALL.filter(func(c): return c.get("class", "") == "muscle")[0].tracks:
+		for def in [Tracks.by_id(id), Tracks.by_id(id + "-r")]:
+			races(def, "muscle")
 	print("\n%s" % ("all checks passed" if fails == 0 else "%d check(s) failed" % fails))
 	quit(1 if fails > 0 else 0)
 
@@ -199,8 +209,11 @@ func draft_and_dirt() -> void:
 
 ## A "human" on a keyboard: only left / right / nothing, decided every 1/12 s with a 0.15 s
 ## reaction delay. Simple rule: steer toward the road ahead.
-func human_laps(t: Sim.Track, laps := 3) -> Dictionary:
-	var race := Sim.make_race(t, {"rivals": 0, "mode": "trial", "laps": 99, "player_slot": 0})
+func human_laps(t: Sim.Track, laps := 3, cls := "") -> Dictionary:
+	var o := {"rivals": 0, "mode": "trial", "laps": 99, "player_slot": 0}
+	if cls != "":
+		o.car_class = cls
+	var race := Sim.make_race(t, o)
 	var p := race.cars[0]
 	var queue := []
 	var hits := 0
@@ -229,10 +242,15 @@ func human_laps(t: Sim.Track, laps := 3) -> Dictionary:
 	return {"laps": p.lap_times, "hits": hits}
 
 
-func races(def: Dictionary) -> void:
+func races(def: Dictionary, cls := "") -> void:
 	var t := Sim.build_track(def)
-	var human := human_laps(t)
-	var race := Sim.make_race(t, {"no_player": true, "rivals": 5})
+	var human := human_laps(t, 3, cls)
+	var o := {"no_player": true, "rivals": 5}
+	if cls != "":
+		o.car_class = cls
+		def = def.duplicate()
+		def.name += " (%s)" % cls
+	var race := Sim.make_race(t, o)
 	while race.time < 400.0 and race.finish_order.size() < race.cars.size():
 		Sim.step_race(race, 1.0 / 60.0)
 	var ai_best := INF

@@ -223,6 +223,7 @@ const CLASS_COLORS := {
 	"circuit": Color("#3f7fe0"),
 	"gt": Color("#3f7fe0"),
 	"formula": Color("#d8343c"),
+	"muscle": Color("#7d4fd0"),
 	"rally": Color("#c7832f"),
 }
 
