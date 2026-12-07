@@ -42,3 +42,5 @@ jobs:
         run: ./godot --headless --path . --script tests/thumb_test.gd
       - name: Self-update (game pack download, checks, APK offer)
         run: ./godot --headless --path . --script tests/update_test.gd
+      - name: Music and engines (loops load, every car's engine is audible and its class sounds apart)
+        run: ./godot --headless --path . --script tests/audio_test.gd
