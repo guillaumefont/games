@@ -38,6 +38,7 @@ var _dirt_node: DirtLayer
 var _car_nodes: Array[CarSprite] = []
 var _ghost: CarSprite
 var _fx: Effects
+var _crowd: Crowd
 var _prev_wheels := {}  # car -> PackedVector2Array(left, right)
 var _rng := RandomNumberGenerator.new()
 
@@ -78,8 +79,13 @@ func setup(t: Sim.Track) -> void:
 	_ghost.ghost = true
 	_ghost.visible = false
 	add_child(_ghost)
+	_crowd = Crowd.new()
+	_crowd.build(t, gravel, _stand)
+	add_child(_crowd)
+	move_child(_crowd, _ground.get_index() + 1)  # on the ground, under the skid marks and cars
 	var props := Props.new()
 	props.world = self
+	props.avoid = _crowd.zones
 	add_child(props)
 	_fx = Effects.new()
 	_fx.dust_col = theme.get("dust", _fx.dust_col)
@@ -174,7 +180,8 @@ func _build_ground() -> void:
 	_layer = -1
 	_ground.add_child(StartLine.new_for(t))
 	_ground.add_child(CornerSigns.new_for(t))
-	_ground.add_child(Stand.new_for(t, _rng))
+	_stand = Stand.new_for(t, _rng)
+	_ground.add_child(_stand)
 
 
 ## Bridges: a shadow on whatever is below, a concrete deck with railings where the tyre walls
@@ -182,6 +189,7 @@ func _build_ground() -> void:
 ## The shadow follows the bridge's height: none where the ramps meet the ground, longest at the
 ## top (Guillaume found the old constant band "weird", 2026-12-06). The deck turns see-through
 ## while you drive under it.
+var _stand: Stand
 var _deck: Node2D
 var _bridge_shadow: Node2D
 var _under := PackedByteArray()  # samples of the ground road that pass under a bridge
@@ -374,6 +382,7 @@ func tick_effects(dt: float) -> void:
 				shake = maxf(shake, (c.hit - 0.3) * 0.5)  # a short, small bump on a real knock
 		c.hit = 0.0  # consumed: one burst per knock (it was never cleared, so the shake never stopped)
 	_fx.step(dt)
+	_crowd.watch(race.cars)
 	_fade_bridges(dt)
 	if track.dirt_version != _dirt_node.version:
 		_dirt_node.version = track.dirt_version
@@ -447,6 +456,8 @@ func fly(t_sec: float, dt: float, view: Vector2) -> void:
 	cam.rotation = 0.0
 	cam.zoom = Vector2.ONE * (minf(view.x, view.y) / 90.0)
 	_fx.step(dt)
+	if _crowd:
+		_crowd.watch([])
 
 
 static var _rr_cache := {}
@@ -583,6 +594,7 @@ class Props:
 	extends Node2D
 	var world: World
 	var items: Array = []  # [pos, radius, color]
+	var avoid: Array = []  # [centre, radius]: where the spectators stand, no trees there
 
 	func _ready() -> void:
 		var t := world.track
@@ -598,6 +610,8 @@ class Props:
 			if l[2] < t.wall + 4.0 + rng.randf() * 6.0:
 				continue
 			var r := (0.8 + rng.randf() * 1.8) if kind == "rock" else (2.0 + rng.randf() * 2.6)
+			if avoid.any(func(z): return p.distance_to(z[0]) < z[1] + r):
+				continue
 			var cols: Array = world.theme.props
 			items.append([p, r, cols[rng.randi() % cols.size()]])
 
@@ -651,33 +665,41 @@ class CornerSigns:
 		s.t = tr
 		return s
 
-	func _draw() -> void:
-		for k in t.corners:
+	## Where the boards stand: [sample, position, stripes].
+	static func boards(tr: Sim.Track) -> Array:
+		var out := []
+		for k in tr.corners:
 			var entry: int = k[0]
 			var dir: float = k[2]
 			var grade: int = k[4]
-			var side := -dir * (t.wall + 3.2)  # the outside of the bend, behind the tyre wall
+			var side := -dir * (tr.wall + 3.2)  # the outside of the bend, behind the tyre wall
 			if grade >= 2:
 				for b in 3:
-					var i := (entry - roundi((30.0 + 30.0 * b) / t.ds) + t.n) % t.n
-					if not _clear(t.pos(i, side)):
-						continue
-					draw_set_transform(t.pos(i, side), t.heading(i), Vector2.ONE * 1.6)
-					draw_rect(Rect2(-0.7 + 0.25, -1.3 + 0.3, 1.4, 2.6), Color(0, 0, 0, 0.25))
-					draw_rect(Rect2(-0.7, -1.3, 1.4, 2.6), Color("#f4f4f0"))
-					for st in b + 1:
-						draw_rect(Rect2(-0.55 + st * 0.4, -1.1, 0.22, 2.2), Color("#1b1b1e"))
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+					var i := (entry - roundi((30.0 + 30.0 * b) / tr.ds) + tr.n) % tr.n
+					if Sim.locate(tr, tr.pos(i, side).x, tr.pos(i, side).y)[2] > tr.wall + 1.5:  # not on another stretch
+						out.append([i, tr.pos(i, side), b])
+		return out
 
-	## Not on another stretch of the road (tracks that fold back on themselves).
-	func _clear(p: Vector2) -> bool:
-		return Sim.locate(t, p.x, p.y)[2] > t.wall + 1.5
+	static func spots(tr: Sim.Track) -> Array[Vector2]:
+		var out: Array[Vector2] = []
+		for bd in boards(tr):
+			out.append(bd[1])
+		return out
+
+	func _draw() -> void:
+		for bd in boards(t):
+			var i: int = bd[0]
+			var b: int = bd[2]
+			draw_set_transform(bd[1], t.heading(i), Vector2.ONE * 1.6)
+			draw_rect(Rect2(-0.7 + 0.25, -1.3 + 0.3, 1.4, 2.6), Color(0, 0, 0, 0.25))
+			draw_rect(Rect2(-0.7, -1.3, 1.4, 2.6), Color("#f4f4f0"))
+			for st in b + 1:
+				draw_rect(Rect2(-0.55 + st * 0.4, -1.1, 0.22, 2.2), Color("#1b1b1e"))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 class Stand:
 	extends Node2D
-	const CROWD := [Color("#e74c3c"), Color("#f1c40f"), Color("#3498db"), Color("#ecf0f1"), Color("#2ecc71"), Color("#9b59b6")]
-
 	static func new_for(t: Sim.Track, _rng: RandomNumberGenerator) -> Stand:
 		var s := Stand.new()
 		var gi := roundi(30.0 / t.ds)
@@ -685,12 +707,183 @@ class Stand:
 		s.rotation = t.heading(gi)
 		return s
 
-	## Flat and tidy: the grandstand in blocks of seat colours, a white roof edge.
+	## Flat and tidy: the grandstand's tiers (its spectators are World.Crowd), a white roof edge.
 	func _draw() -> void:
 		draw_rect(Rect2(-30 + 1.2, -4.5 + 1.6, 60, 9), Color(0, 0, 0, 0.18))
 		draw_rect(Rect2(-30, -4.5, 60, 9), Color("#9aa1ab"))
-		for k in 6:
-			for row in 3:
-				var col: Color = CROWD[(k + row * 2) % CROWD.size()]
-				draw_rect(Rect2(-29 + k * 9.8, -3.7 + row * 2.6, 9.0, 1.9), col)
+		for row in ROWS:
+			draw_rect(Rect2(-29.4, row_y(row) - 0.95, 58.8, 1.9), Color("#b4bac3") if row % 2 == 0 else Color("#a8aeb8"))
 		draw_rect(Rect2(-30, -5.7, 60, 1.2), Color("#e9ecef"))
+
+	const ROWS := 4
+
+	## A row's middle, across the stand (+y: toward the road).
+	static func row_y(row: int) -> float:
+		return -3.3 + row * 2.1
+
+
+## The spectators (Guillaume, 2026-12-07: "Put round living people in the public"): round people
+## seen from above, filling the grandstand and standing in groups behind a fence on the outside of
+## the big corners, where the cars slide toward them. They are alive: they bob and look around, and
+## turn, jump and wave as a car comes by (`shaders/spectator.gdshader`). One MultiMesh: the whole
+## crowd is a single draw, animated on the GPU; the game only hands it the cars' positions.
+class Crowd:
+	extends Node2D
+	const HALF := 1.5  # the quad each person is drawn on: half its size, metres
+	const SHIRTS := [Color("#e74c3c"), Color("#f1c40f"), Color("#3498db"), Color("#f4f4f0"), Color("#2ecc71"),
+		Color("#9b59b6"), Color("#ff7f2a"), Color("#ff5fa2"), Color("#1abc9c"), Color("#2c3e50"), Color("#e84393")]
+	const MAX_GROUPS := 7
+
+	var t: Sim.Track
+	var gravel := false
+	var zones: Array = []  # [centre, radius] of each group and the stand: kept clear of trees
+	var fences: Array[PackedVector2Array] = []
+	var _people: Array = []  # [pos, facing, phase, look, seated, shirt]
+	var _signs: Array[Vector2] = []  # the corner boards: nobody stands on them
+	var _rng := RandomNumberGenerator.new()
+	var _mm: MultiMeshInstance2D
+	var _cars := PackedVector2Array()
+	static var _mat: ShaderMaterial
+
+	func build(tr: Sim.Track, on_gravel: bool, stand: Node2D) -> void:
+		t = tr
+		gravel = on_gravel
+		_rng.seed = hash(tr.def.id) + 11
+		if stand:
+			_fill_stand(stand)
+		_signs = CornerSigns.spots(t)
+		var near_start := roundi(70.0 / t.ds)
+		var picks: Array = t.corners.duplicate()
+		picks.sort_custom(func(a, b): return a[4] > b[4] or (a[4] == b[4] and a[3] < b[3]))
+		var taken: Array[int] = []
+		for k in picks:
+			if taken.size() >= MAX_GROUPS:
+				break
+			var apex: int = k[1]
+			if _gap(apex, 0) < near_start or taken.any(func(o): return _gap(apex, o) < roundi(60.0 / t.ds)):
+				continue
+			taken.append(apex)
+			var grade: int = k[4]
+			var n := (18 + grade * 8) + (8 if gravel else 0)
+			_group(apex, -float(k[2]), 18.0 + grade * 4.0, 4.5 if gravel else 3.5, n)
+		_make_mesh()
+
+	## Samples between two indices, round the loop.
+	func _gap(a: int, b: int) -> int:
+		var d := absi(a - b)
+		return mini(d, t.n - d)
+
+	func _fill_stand(stand: Node2D) -> void:
+		var xf := stand.transform
+		var face := stand.rotation + PI / 2.0  # the stand's +y looks at the road
+		for row in Stand.ROWS:
+			var x := -28.8
+			while x < 28.8:
+				if _rng.randf() > 0.1:  # a few empty seats
+					var p := xf * Vector2(x + _rng.randf_range(-0.08, 0.08), Stand.row_y(row) + _rng.randf_range(-0.12, 0.12))
+					_add(p, face + _rng.randf_range(-0.2, 0.2), 1.0)
+				x += 1.4
+		zones.append([xf * Vector2.ZERO, 32.0])
+
+	## A loose group on one side of the road round sample i0: `len` metres along it, `depth`
+	## deep, behind a fence (tape on a rally stage).
+	func _group(i0: int, side: float, len: float, depth: float, count: int) -> void:
+		var front := t.wall + 3.4
+		var centre := t.pos(i0, side * (front + depth * 0.5))
+		var reach := len * 0.5 + depth + 2.0
+		# the road elsewhere on a track that folds back near here
+		var foreign := PackedVector2Array()
+		var own := roundi((reach + t.wall * 2.0 + 12.0) / t.ds)
+		for i in t.n:
+			if _gap(i, i0) > own and t.pos(i).distance_to(centre) < reach + t.wall + 4.0:
+				foreign.append(t.pos(i))
+		var clear := func(p: Vector2) -> bool:
+			for f in foreign:
+				if f.distance_to(p) < t.wall + 2.5:
+					return false
+			return true
+		var placed: Array[Vector2] = []
+		for attempt in count * 5:
+			if placed.size() >= count:
+				break
+			var along := _rng.randf_range(-len * 0.5, len * 0.5)
+			var i := (i0 + roundi(along / t.ds) + t.n) % t.n
+			var off := front + depth * pow(_rng.randf(), 1.6)  # thicker at the fence
+			var p := t.pos(i, side * off) + Vector2(_rng.randf() - 0.5, _rng.randf() - 0.5) * 0.4
+			if not clear.call(p) or placed.any(func(o): return o.distance_to(p) < 1.3) or _signs.any(func(o): return o.distance_to(p) < 4.5):
+				continue
+			placed.append(p)
+			_add(p, (t.pos(i) - p).angle() + _rng.randf_range(-0.35, 0.35), 0.0)
+		if placed.is_empty():
+			return
+		zones.append([centre, reach])
+		# the fence: from end to end of the group, a little before the front row
+		var line := PackedVector2Array()
+		var a := roundi((-len * 0.5 - 2.0) / t.ds)
+		var b := roundi((len * 0.5 + 2.0) / t.ds)
+		for s in range(a, b + 1):
+			var p := t.pos((i0 + s + t.n) % t.n, side * (front - 1.0))
+			if clear.call(p) and not _signs.any(func(o): return o.distance_to(p) < 2.5):
+				line.append(p)
+			elif line.size() > 1:
+				fences.append(line)
+				line = PackedVector2Array()
+			else:
+				line.clear()
+		if line.size() > 1:
+			fences.append(line)
+
+	func _add(p: Vector2, facing: float, seated: float) -> void:
+		_people.append([p, facing, _rng.randf(), _rng.randf(), seated, SHIRTS[_rng.randi() % SHIRTS.size()]])
+
+	func _make_mesh() -> void:
+		if _people.is_empty():
+			return
+		if _mat == null:
+			_mat = ShaderMaterial.new()
+			_mat.shader = load("res://shaders/spectator.gdshader")
+		var quad := ArrayMesh.new()
+		var arr := []
+		arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX] = PackedVector2Array([Vector2(-HALF, -HALF), Vector2(HALF, -HALF), Vector2(HALF, HALF), Vector2(-HALF, HALF)])
+		arr[Mesh.ARRAY_TEX_UV] = PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)])
+		arr[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2, 0, 2, 3])
+		quad.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_2D
+		mm.use_colors = true
+		mm.use_custom_data = true
+		mm.mesh = quad
+		mm.instance_count = _people.size()
+		for k in _people.size():
+			var q: Array = _people[k]
+			mm.set_instance_transform_2d(k, Transform2D(q[1], q[0]))
+			mm.set_instance_color(k, q[5])
+			mm.set_instance_custom_data(k, Color(q[2], q[3], q[3], q[4]))
+		_mm = MultiMeshInstance2D.new()
+		_mm.multimesh = mm
+		_mm.material = _mat
+		add_child(_mm)
+
+	## Where the cars are, for the people to watch (every frame: one shader parameter).
+	func watch(cars: Array) -> void:
+		if _mat == null:
+			return
+		_cars.resize(mini(cars.size(), 8))
+		for k in _cars.size():
+			var c: Sim.Car = cars[k]
+			_cars[k] = global_transform * Vector2(c.x, c.y)
+		_mat.set_shader_parameter("cars", _cars)
+		_mat.set_shader_parameter("car_n", _cars.size())
+
+	func _draw() -> void:
+		for f in fences:
+			if gravel:
+				# rally tape, red and white
+				for k in f.size() - 1:
+					draw_line(f[k], f[k + 1], Color("#e23b2e") if k % 2 == 0 else Color("#f4f4f0"), 0.16)
+			else:
+				draw_polyline(f, Color(0, 0, 0, 0.18), 0.5)
+				draw_polyline(f, Color("#f4f4f0"), 0.22)
+				for k in range(0, f.size(), 3):
+					draw_circle(f[k], 0.2, Color("#5d636b"))
