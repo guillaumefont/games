@@ -113,13 +113,14 @@ jobs:
       # Self-update (scripts/boot.gd): the app checks update.json at launch and downloads
       # newer game packs (.pck) built for the same "shell". The shell id hashes everything a
       # pack can't change (engine, project settings, Android manifest options, the updater
-      # itself); when it changes, the app offers the new APK instead. Computed from the
+      # itself, the launcher icons baked into the APK); when it changes, the app offers the
+      # new APK instead. Computed from the
       # committed files, before any stamping. PR builds follow their preview, then main.
       - name: Stamp self-update settings
         env:
           PR: ${{ github.event.pull_request.number }}
         run: |
-          shell=$( { echo "$GODOT_VERSION"; echo games-monorepo; cat project.godot export_presets.cfg scripts/boot.gd scenes/boot.tscn; } | sha256sum | cut -c1-16)
+          shell=$( { echo "$GODOT_VERSION"; echo games-monorepo; cat project.godot export_presets.cfg scripts/boot.gd scenes/boot.tscn icon.png icons/*.png; } | sha256sum | cut -c1-16)
           base="https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/skid-circuit/"
           printf '\n[skid_circuit]\n\nbuild=%s\nshell="%s"\nupdate_url="%s"\nupdate_fallback_url="%s"\n' \
             "$BUILD" "$shell" "$base${PR:+pr/$PR/}" "$base" >> project.godot
