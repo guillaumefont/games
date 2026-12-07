@@ -48,9 +48,9 @@ static func open_tracks() -> Array:
 	return out
 
 
-## The class of car a cup is raced with ("circuit" unless it says).
+## The class of car a cup is raced with (GT unless it says: Club, National and Masters are the GT series).
 static func car_class(index: int) -> String:
-	return ALL[index].get("class", "circuit")
+	return ALL[index].get("class", "gt")
 
 
 ## Whether finishing this cup opens another (the next one in the list, unless that one is always open).

@@ -2,7 +2,7 @@ class_name Tracks
 extends RefCounted
 ## The circuits: control points of a closed centreline (metres), driven in point order.
 ## width: road width. runoff: grass between the kerb and the tyre wall. theme: the look.
-## class: the kind of car it is raced with (Sim.CLASSES, "circuit" by default); surface: "tarmac"
+## class: the kind of car it is raced with (Sim.CLASSES, "gt" by default); surface: "tarmac"
 ## (default) or "gravel" (rally stages: looser, no kerbs).
 
 const ALL := [
