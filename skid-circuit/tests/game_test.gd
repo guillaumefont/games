@@ -52,7 +52,19 @@ func _process(_d: float) -> bool:
 	check(g.state == "results" and g.tut.done, "tutorial completed by the autopilot")
 	check(Save.setting("tutorial_done", false), "tutorial remembered as done")
 	g._on_action("menu", null)
-	check(Cups.open_tracks().size() == 3, "only the Club Cup tracks are open at first")
+	check(Cups.open_tracks().size() == 3 + rally_tracks(), "only the Club Cup tracks and the Rally Cup's stages are open at first")
+	# the Rally Cup (a trial of car classes): rally cars only, yours swapped in if you drive another
+	var ri := Cups.ALL.map(func(c): return c.id).find("rally")
+	g.cup_run = {"cup": ri, "round": 0, "points": {}, "level": g.race_level}
+	g._cup_race()
+	var models := {}
+	for c in g.race.cars:
+		models[Sim.class_of(c.model)] = true
+	check(models.keys() == ["rally"] and Sim.track_class(g.track_def) == "rally", "a Rally Cup race is all rally cars on a rally stage (%s on %s)" % [str(models.keys()), g.track_def.name])
+	var rp: Sim.Car = g.player
+	check(rp.tun.get("loose", 0.0) > Sim.TUNING.loose, "the rally car grips the gravel better than a circuit car would")
+	g.cup_run = {}
+	g._on_action("menu", null)
 
 	# the touch wheel: a quarter turn of the finger round it steers 3/4 right; let go, it centres
 	g.autoplay = false
@@ -166,7 +178,15 @@ func _process(_d: float) -> bool:
 	print("     club cup trophy: %d, points %s" % [tr, str(g.cup_run)])
 	check(g.state == "menu" and g.cup_run.is_empty(), "cup ends on the final standings")
 	if tr >= 1:
-		check(Cups.unlocked(1, g.race_level) and Cups.open_tracks().size() == Cups.ALL[0].tracks.size() + Cups.ALL[1].tracks.size(), "the National Cup opens")
+		check(Cups.unlocked(1, g.race_level) and Cups.open_tracks().size() == Cups.ALL[0].tracks.size() + Cups.ALL[1].tracks.size() + rally_tracks(), "the National Cup opens")
 	print("all checks passed" if fails == 0 else "%d FAILED" % fails)
 	quit(1 if fails else 0)
 	return true
+
+
+## The Rally Cup is open from the start while it is a trial: its stages count among the open tracks.
+func rally_tracks() -> int:
+	for c in Cups.ALL:
+		if c.get("open", false):
+			return c.tracks.size()
+	return 0

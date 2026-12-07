@@ -30,3 +30,11 @@ physics, drafting, road dirt".
   and rendered from above to `cars/<id>.png` + `cars/<id>_mask.png` (paint mask, tinted in the game by
   `shaders/car_paint.gdshader`). Change a car: edit the script (or the .blend), re-run it, commit the PNGs.
   `cars/logo.png` is the car-only logo render.
+- **Car classes** (Guillaume, 2026-12-07, a trial): car types have their own feel, races don't mix them, and
+  each class has its own kind of track. `Sim.CLASSES` holds each class's tuning (applied per car over the
+  level's, in `make_race`), `Sim.CLASS_MODELS` which garage models belong to it. Only "rally" exists so far
+  (the Rally car): gravel stages (`"class": "rally", "surface": "gravel"` in `tracks.gd`, no kerbs, dust)
+  and the Rally Cup (open from the start, swaps your car for the Rally car in your paint). Rivals always
+  drive the track's class; quick races and time trials let you take any car anywhere. Every other car is
+  "circuit" until Guillaume has tried this. A rally slide still scrubs speed: with less scrub the test
+  driver hit the trees 4x as often.
