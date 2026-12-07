@@ -45,6 +45,12 @@ def poly(pts):
     return "M" + " L".join(f"{x:.4f},{y:.4f}" for x, y in pts) + " Z"
 
 
+# Detail is added in layers so each can be checked against the photo before the next goes on:
+# 0 outline, 1 cabin and glass, 2 big panel shapes, 3 lights, vents, mirrors, wing, 4 shading.
+LAYERS = ("outline", "cabin and glass", "panel shapes", "lights, vents, mirrors, wing", "shading")
+DETAIL = len(LAYERS) - 1
+
+
 class Car:
     """Collects SVG elements tagged by kind: 'paint' (white in the mask), 'shade' (drawn over paint,
     left out of the mask), 'part' (anything else: black in the mask)."""
@@ -54,6 +60,10 @@ class Car:
         self.items = []
         self.stripes = stripes  # racing stripes: [(y0, y1)], not tinted
         self.stripe_color = "#f2f2f0"
+        self.layer = 0  # detail layer of what is added next (see LAYERS); 0 = the outline
+
+    def at(self, layer):
+        self.layer = layer
 
     def stripes_over(self, d):
         """Racing stripes along the car, clipped to the panel d (they follow the body's shading)."""
@@ -65,7 +75,7 @@ class Car:
             self.add("part", f'<rect x="-3" y="{y0}" width="6" height="{y1 - y0}" fill="{self.stripe_color}" opacity="0.92" clip-path="url(#{cid})"/>')
 
     def add(self, kind, svg):
-        self.items.append((kind, svg))
+        self.items.append((kind, svg, self.layer))
 
     def paint(self, d, fill="url(#paint)", extra=""):
         self.add("paint", f'<path d="{d}" fill="{fill}" {extra}/>')
@@ -85,7 +95,9 @@ class Car:
         out.append("<defs>" + COMMON_DEFS + "".join(self.defs) + "</defs>")
         if bg:
             out.append(f'<rect x="-2.5" y="-1.25" width="5" height="2.5" fill="{bg}"/>')
-        for kind, s in self.items:
+        for kind, s, layer in self.items:
+            if layer > DETAIL:
+                continue
             if mode == "color":
                 out.append(s)
             elif kind == "paint":
@@ -192,13 +204,15 @@ def coupe():
     c.paint(body)
     c.defs.append(f'<clipPath id="bodyclip"><path d="{body}"/></clipPath>')
     clip = 'clip-path="url(#bodyclip)"'
+    c.shade(body, "none", 'stroke="#000" stroke-opacity="0.6" stroke-width="0.012"')
+    c.at(4)
     c.add("shade", f'<g {clip}><path d="{body}" fill="none" stroke="#000" stroke-opacity="0.55" stroke-width="0.3" filter="url(#soft2)"/></g>')
     c.add("shade", f'<g {clip}><path d="{body}" fill="none" stroke="#000" stroke-opacity="0.35" stroke-width="0.08" filter="url(#soft)"/></g>')
     for sg in (-1, 1):
         c.shade(ellipse(1.3, sg * 0.66, 0.6, 0.16), "#ffffff", f'opacity="0.3" filter="url(#soft2)" {clip}')
         c.shade(ellipse(-1.3, sg * 0.76, 0.6, 0.14), "#ffffff", f'opacity="0.32" filter="url(#soft2)" {clip}')
     c.shade(ellipse(-0.5, 0, 0.6, 0.4), "#ffffff", f'opacity="0.3" filter="url(#soft2)" {clip}')
-    c.shade(body, "none", 'stroke="#000" stroke-opacity="0.6" stroke-width="0.012"')
+    c.at(2)
     # two big outlets in the bonnet
     for sg in (-1, 1):
         o = smooth_closed([(1.98, sg * 0.15), (1.98, sg * 0.45), (1.5, sg * 0.48), (1.47, sg * 0.18)], 0.2)
@@ -207,6 +221,7 @@ def coupe():
             x = 1.86 - k * 0.13
             c.line(f"M{x:.3f},{sg * 0.18:.3f} L{x - 0.01:.3f},{sg * 0.45:.3f}", "#2b2c2f", 0.018, kind="part")
         c.shade(poly([(1.47, sg * 0.18), (1.5, sg * 0.48), (1.54, sg * 0.48), (1.51, sg * 0.18)]), "#ffffff", 'opacity="0.25"')
+    c.at(3)
     # round headlights right at the front corners, small vents behind them
     for sg in (-1, 1):
         c.part(ellipse(1.72, sg * 0.82, 0.18, 0.14), "#0c0c0e")
@@ -216,6 +231,7 @@ def coupe():
             c.part(ellipse(1.74 + 0.08 * math.cos(ra), sg * 0.82 + 0.06 * math.sin(ra), 0.02, 0.014), "#ffffff")
         c.part(ellipse(1.75, sg * 0.82, 0.035, 0.03), "#f4f8ff")
         c.part(smooth_closed([(1.55, sg * 0.84), (1.4, sg * 0.86), (1.36, sg * 0.92), (1.52, sg * 0.92)], 0.4), "#0a0a0b")
+    c.at(1)
     # cabin: windscreen with a curved front edge, side glass strips, roof, dark rear deck
     for sg in (-1, 1):
         c.part(smooth_closed([(0.5, sg * 0.84), (0.1, sg * 0.78), (-0.6, sg * 0.73), (-1.4, sg * 0.66), (-1.3, sg * 0.6),
@@ -225,20 +241,27 @@ def coupe():
                         (0.5, -0.84), (0.78, -0.68), (0.92, -0.45)], 0.9)
     c.part(ws, "url(#glass)")
     c.shade(ws, "none", 'stroke="#000" stroke-width="0.025"')
+    c.at(4)
     glass_highlight(c, [(0.9, -0.4), (0.95, -0.05), (0.55, 0.05), (0.2, -0.1), (0.2, -0.45)], 0.1)
+    c.at(1)
     roof = smooth_closed([(0.0, -0.6), (-0.02, 0), (0.0, 0.6), (-1.02, 0.58), (-1.05, 0), (-1.02, -0.58)], 0.7)
     c.paint(roof)
+    c.at(4)
     c.shade(ellipse(-0.5, 0, 0.55, 0.32), "#ffffff", 'opacity="0.28" filter="url(#soft2)"')
+    c.at(1)
     for sg in (-1, 1):
         c.line(f"M-0.15,{sg * 0.22:.3f} L-0.95,{sg * 0.22:.3f}", "#000", 0.02, extra='stroke-opacity="0.12" filter="url(#soft)"')
     c.shade(roof, "none", 'stroke="#000" stroke-opacity="0.45" stroke-width="0.015"')
+    c.at(2)
     deck = smooth_closed([(-1.05, -0.48), (-1.08, 0), (-1.05, 0.48), (-1.93, 0.46), (-1.95, 0), (-1.93, -0.46)], 0.3)
     c.part(deck, "#0d0f11")
     for k in range(9):
         x = -1.45 - k * 0.055
         c.line(f"M{x:.3f},-0.42 L{x:.3f},0.42", "#26292c", 0.02, kind="part")
     c.shade(deck, "url(#glass)", 'opacity="0.5"')
+    c.at(4)
     glass_highlight(c, [(-1.1, -0.4), (-1.12, -0.1), (-1.4, -0.1), (-1.4, -0.4)], 0.08)
+    c.at(3)
     for sg in (-1, 1):
         c.part(smooth_closed([(-0.85, sg * 0.86), (-1.0, sg * 0.88), (-1.02, sg * 0.83), (-0.88, sg * 0.82)], 0.4), "#0a0a0b")
     # mirrors level with the windscreen corners, pointing back and out
@@ -350,25 +373,32 @@ def wedge():
     c.paint(body)
     c.defs.append(f'<clipPath id="wclip"><path d="{body}"/></clipPath>')
     clip = 'clip-path="url(#wclip)"'
+    c.shade(body, "none", 'stroke="#000" stroke-opacity="0.6" stroke-width="0.012"')
+    c.at(4)
     c.add("shade", f'<g {clip}><path d="{body}" fill="none" stroke="#000" stroke-opacity="0.5" stroke-width="0.22" filter="url(#soft2)"/></g>')
     c.shade(ellipse(-0.1, 0, 1.4, 0.4), "#ffffff", f'opacity="0.14" filter="url(#soft2)" {clip}')
     for sg in (-1, 1):
         c.shade(ellipse(1.9, sg * 0.55, 0.4, 0.2), "#ffffff", f'opacity="0.18" filter="url(#soft2)" {clip}')
         c.shade(ellipse(-1.3, sg * 0.75, 0.7, 0.12), "#ffffff", f'opacity="0.22" filter="url(#soft2)" {clip}')
-    c.shade(body, "none", 'stroke="#000" stroke-opacity="0.6" stroke-width="0.012"')
+    c.at(2)
     # nose creases and slim lamps in the front corners
     for sg in (-1, 1):
+        c.at(2)
         for a, b, col, op in (((2.2, sg * 0.3), (1.65, sg * 0.42), "#000", 0.4), ((2.2, sg * 0.32), (1.65, sg * 0.44), "#fff", 0.3),
                               ((2.05, sg * 0.66), (1.45, sg * 0.82), "#000", 0.35)):
             c.line(f"M{a[0]},{a[1]} L{b[0]},{b[1]}", col, 0.012, extra=f'stroke-opacity="{op}"')
+        c.at(3)
         c.part(poly([(2.02, sg * 0.64), (1.76, sg * 0.86), (1.72, sg * 0.84), (1.98, sg * 0.62)]), "#0c0c0e")
         c.part(poly([(2.0, sg * 0.65), (1.77, sg * 0.84), (1.75, sg * 0.83), (1.98, sg * 0.635)]), "#f2f7ff")
+    c.at(1)
     # huge windscreen, cowl strip, long side glass, roof with two grooves
     ws = smooth_closed([(0.47, -0.62), (0.95, -0.74), (1.2, -0.77), (1.45, -0.6), (1.58, -0.34), (1.62, 0), (1.58, 0.34),
                         (1.45, 0.6), (1.2, 0.77), (0.95, 0.74), (0.47, 0.62)], 0.6)
     c.part(ws, "url(#glass)")
     c.shade(ws, "none", 'stroke="#000" stroke-width="0.025"')
+    c.at(4)
     glass_highlight(c, [(1.45, -0.45), (1.55, -0.1), (1.1, 0.0), (0.6, -0.15), (0.6, -0.5)], 0.12)
+    c.at(1)
     c.line("M1.56,-0.38 Q1.66,0 1.56,0.38", "#0b0b0c", 0.04, kind="part")
     for sg in (-1, 1):
         c.part(smooth_closed([(0.75, sg * 0.75), (0.2, sg * 0.73), (-0.55, sg * 0.66), (-0.5, sg * 0.6), (0.2, sg * 0.64), (0.6, sg * 0.67)], 0.5),
@@ -378,24 +408,30 @@ def wedge():
     for sg in (-1, 1):
         c.line(f"M0.45,{sg * 0.3:.3f} L-0.7,{sg * 0.3:.3f}", "#000", 0.015, extra='stroke-opacity="0.3"')
         c.line(f"M0.45,{sg * 0.315:.3f} L-0.7,{sg * 0.315:.3f}", "#fff", 0.01, extra='stroke-opacity="0.25"')
+    c.at(3)
     # black mirrors on stalks
     for sg in (-1, 1):
         c.part(smooth_closed([(0.85, sg * 0.86), (0.78, sg * 0.98), (0.6, sg * 1.1), (0.5, sg * 1.06), (0.66, sg * 0.88)], 0.6), "#121214")
     # hexagon engine bay under slats, intakes beside it, slits on the haunches, vents at the tail corners
+    c.at(2)
     bay = poly([(-0.69, -0.46), (-0.69, 0.46), (-1.4, 0.44), (-1.93, 0.24), (-1.93, -0.24), (-1.4, -0.44)])
     c.part(bay, "#0b0b0d")
     for sg in (-1, 1):
+        c.at(2)
         for k in range(6):
             x = -0.8 - k * 0.12
             c.line(f"M{x:.3f},{sg * 0.42:.3f} L{x - 0.08:.3f},{sg * 0.3:.3f}", "#3a3d42", 0.03, kind="part")
+        c.at(3)
         c.part(poly([(-1.25, sg * 0.52), (-1.52, sg * 0.66), (-1.5, sg * 0.56)]), "#0b0b0c")
         c.part(smooth_closed([(-0.38, sg * 0.82), (-0.88, sg * 0.9), (-0.9, sg * 0.86), (-0.4, sg * 0.78)], 0.3), "#0b0b0c")
         c.part(poly([(-1.9, sg * 0.42), (-2.0, sg * 0.45), (-2.02, sg * 0.72), (-1.93, sg * 0.7)]), "#0b0b0c")
+    c.at(2)
     for k in range(4):
         x = -1.45 - k * 0.12
         c.part(poly([(x, -0.12), (x - 0.06, -0.12), (x - 0.06, 0.12), (x, 0.12)]), "#3a3d42")
     c.line("M-0.78,-0.06 L-1.3,-0.06 M-0.78,0.08 L-1.3,0.08", "#55585e", 0.02, kind="part")
     c.shade(bay, "url(#glass)", 'opacity="0.35"')
+    c.at(3)
     # tail: thin light line, centre notch and exhausts
     c.part(smooth_closed([(-2.22, -0.7), (-2.28, 0), (-2.22, 0.7), (-2.25, 0.7), (-2.31, 0), (-2.25, -0.7)], 0.5), "#e3261d")
     c.part(poly([(-2.25, -0.08), (-2.34, -0.06), (-2.34, 0.06), (-2.25, 0.08)]), "#1a1a1c")
@@ -490,66 +526,63 @@ def barchetta():
 
 
 def roadster():
-    """1960s open V8 roadster, drawn from Guillaume's third reference photo (a red classic roadster
-    from straight above, 2026-12-06): pontoon wings bulging high over all four wheels with the bonnet
-    and boot sunk between them, a blunt rounded nose with small lamps, a bonnet scoop, twin stripes nose
-    to tail, a low chrome-framed screen and an open cockpit with two bucket seats."""
-    c = Car(stripes=((-0.27, -0.035), (0.035, 0.27)))
-    c.stripe_color = "#c4c8cc"
-    for s_ in (-1, 1):
-        tyre(c, 1.32, s_ * 0.76, 0.33, 0.24)
-        tyre(c, -1.3, s_ * 0.8, 0.34, 0.28)
-    half = [(2.13, 0.0), (2.12, 0.45), (2.06, 0.72), (1.85, 0.9), (1.5, 0.93), (1.05, 0.86), (0.4, 0.8), (-0.3, 0.8),
-            (-0.75, 0.86), (-1.2, 0.97), (-1.7, 0.96), (-2.0, 0.85), (-2.12, 0.6), (-2.15, 0.0)]
-    body = smooth_closed(sym(half))
+    """1960s open V8 roadster, traced from Guillaume's third reference photo (a red classic roadster
+    with grey stripes from straight above, 2026-12-06): outline from the photo, parts measured on a
+    10 cm grid. Pontoon wings over all four wheels, twin stripes nose to tail, a bonnet scoop, a low
+    chrome-framed screen and an open cockpit with two bucket seats, small lamps on the nose corners."""
+    c = Car(stripes=((-0.21, -0.02), (0.02, 0.21)))
+    c.stripe_color = "#b9bec4"
+    body = outline("bubble")
     c.paint(body)
     c.defs.append(f'<clipPath id="rclip"><path d="{body}"/></clipPath>')
     clip = 'clip-path="url(#rclip)"'
-    c.add("shade", f'<g {clip}><path d="{body}" fill="none" stroke="#000" stroke-opacity="0.55" stroke-width="0.24" filter="url(#soft2)"/></g>')
-    # the wings stand high: bright crowns with a glossy streak, dark valleys where they meet bonnet and boot
-    for sg in (-1, 1):
-        c.shade(ellipse(1.45, sg * 0.66, 0.6, 0.2), "#ffffff", f'opacity="0.32" filter="url(#soft2)" {clip}')
-        c.shade(ellipse(-1.4, sg * 0.72, 0.62, 0.21), "#ffffff", f'opacity="0.32" filter="url(#soft2)" {clip}')
-        c.shade(ellipse(1.5, sg * 0.62, 0.42, 0.035), "#ffffff", f'opacity="0.6" filter="url(#soft)" {clip}')
-        c.shade(ellipse(-1.45, sg * 0.7, 0.42, 0.035), "#ffffff", f'opacity="0.55" filter="url(#soft)" {clip}')
-        c.shade(ellipse(1.3, sg * 0.42, 0.75, 0.07), "#000000", f'opacity="0.3" filter="url(#soft2)" {clip}')
-        c.shade(ellipse(-1.45, sg * 0.45, 0.6, 0.07), "#000000", f'opacity="0.28" filter="url(#soft2)" {clip}')
     c.shade(body, "none", 'stroke="#000" stroke-opacity="0.6" stroke-width="0.012"')
+    c.at(4)
+    # the wings stand high: bright crowns, dark valleys where they meet bonnet and boot
+    c.add("shade", f'<g {clip}><path d="{body}" fill="none" stroke="#000" stroke-opacity="0.5" stroke-width="0.22" filter="url(#soft2)"/></g>')
+    for sg in (-1, 1):
+        c.shade(ellipse(1.45, sg * 0.66, 0.55, 0.18), "#ffffff", f'opacity="0.3" filter="url(#soft2)" {clip}')
+        c.shade(ellipse(-1.45, sg * 0.7, 0.55, 0.2), "#ffffff", f'opacity="0.3" filter="url(#soft2)" {clip}')
+        c.shade(ellipse(1.3, sg * 0.42, 0.7, 0.07), "#000000", f'opacity="0.25" filter="url(#soft2)" {clip}')
+        c.shade(ellipse(-1.45, sg * 0.45, 0.55, 0.07), "#000000", f'opacity="0.22" filter="url(#soft2)" {clip}')
+    c.at(2)
     c.stripes_over(body)
-    # bonnet scoop, front lid seam, small round lamps on the nose corners
-    sc = smooth_closed([(1.25, -0.17), (1.27, 0), (1.25, 0.17), (0.55, 0.2), (0.52, 0), (0.55, -0.2)], 0.6)
-    c.shade(sc, "#000", 'opacity="0.15"')
-    c.line(sc, "#000", 0.012, extra='stroke-opacity="0.5"')
-    c.part(smooth_closed([(1.27, -0.12), (1.29, 0), (1.27, 0.12), (1.22, 0.12), (1.22, -0.12)], 0.5), "#0b0b0c")
-    c.line(smooth_closed([(2.05, -0.36), (1.85, -0.4), (0.4, -0.4), (0.38, 0), (0.4, 0.4), (1.85, 0.4), (2.05, 0.36), (2.09, 0)]),
-           "#000", 0.008, extra='stroke-opacity="0.35"')
-    for sg in (-1, 1):
-        c.part(ellipse(2.02, sg * 0.66, 0.07, 0.08), "#c9ccd0")
-        c.part(ellipse(2.03, sg * 0.66, 0.05, 0.06), "url(#lens)")
-        c.part(ellipse(-2.07, sg * 0.66, 0.04, 0.05), "#e3261d")
-    c.part(smooth_closed([(2.12, -0.3), (2.15, 0), (2.12, 0.3), (2.09, 0.3), (2.11, 0), (2.09, -0.3)], 0.6), "#111113")
-    # low chrome-framed windscreen, open cockpit with two buckets, wheel on the left, dash
-    c.part(smooth_closed([(0.3, -0.76), (0.36, 0), (0.3, 0.76), (0.2, 0.76), (0.26, 0), (0.2, -0.76)], 0.7), "#2c3940")
-    c.line(smooth_closed([(0.3, -0.76), (0.36, 0), (0.3, 0.76), (0.2, 0.76), (0.26, 0), (0.2, -0.76)], 0.7), "#e8ecef", 0.014, kind="part")
-    cock = smooth_closed([(0.18, -0.7), (0.22, 0), (0.18, 0.7), (-0.85, 0.7), (-0.92, 0), (-0.85, -0.7)], 0.55)
-    c.part(cock, "#0d0d0e")
-    c.part(poly([(0.16, -0.65), (0.16, 0.65), (0.02, 0.65), (0.02, -0.65)]), "#1b1b1d")  # dash
-    for sg in (-1, 1):
-        seat = smooth_closed([(-0.08, sg * 0.18), (-0.05, sg * 0.4), (-0.08, sg * 0.6), (-0.75, sg * 0.6), (-0.82, sg * 0.4), (-0.75, sg * 0.18)], 0.7)
-        c.part(seat, "#1c1c1f")
-        for k in range(4):
-            x = -0.2 - k * 0.12
-            c.line(f"M{x:.3f},{sg * 0.22:.3f} L{x:.3f},{sg * 0.56:.3f}", "#2c2c30", 0.03, kind="part")
-        c.shade(seat, "none", 'stroke="#000" stroke-width="0.02"')
-    c.add("part", f'<path d="{ellipse(0.0, -0.38, 0.03, 0.15)}" fill="none" stroke="#8a6a44" stroke-width="0.025"/>')
-    c.part(ellipse(0.06, 0, 0.04, 0.04), "#c9ccd0")
-    c.add("shade", f'<path d="{cock}" fill="none" stroke="#c9ccd0" stroke-width="0.02"/>')
-    # boot lid seam, chrome fuel cap, mirror, door handle
-    c.line(smooth_closed([(-1.1, -0.36), (-1.12, 0), (-1.1, 0.36), (-2.0, 0.34), (-2.04, 0), (-2.0, -0.34)], 0.5), "#000", 0.008,
+    # bonnet scoop between the stripes' outer edges, lid seams
+    sc = smooth_closed([(1.2, -0.17), (1.22, 0), (1.2, 0.17), (0.62, 0.18), (0.6, 0), (0.62, -0.18)], 0.6)
+    c.line(sc, "#000", 0.014, extra='stroke-opacity="0.55"')
+    c.line(smooth_closed([(1.95, -0.4), (0.45, -0.42), (0.43, 0), (0.45, 0.42), (1.95, 0.4), (2.0, 0)], 0.5), "#000", 0.008,
            extra='stroke-opacity="0.35"')
-    c.part(ellipse(-1.75, 0.66, 0.07, 0.07), "#d5d8db")
-    c.part(ellipse(0.42, -0.86, 0.06, 0.04), "#d5d8db")
-    c.part(poly([(-1.05, -0.78), (-1.2, -0.8), (-1.2, -0.77), (-1.05, -0.75)]), "#d5d8db")
+    c.line(smooth_closed([(-1.15, -0.38), (-1.17, 0), (-1.15, 0.38), (-1.95, 0.36), (-1.99, 0), (-1.95, -0.36)], 0.5), "#000", 0.008,
+           extra='stroke-opacity="0.35"')
+    c.at(1)
+    # open cockpit from just behind the screen to x -0.88, two buckets
+    cock = smooth_closed([(0.02, -0.69), (0.08, 0), (0.02, 0.69), (-0.8, 0.69), (-0.88, 0.55), (-0.88, -0.55), (-0.8, -0.69)], 0.45)
+    c.part(cock, "#0c0c0d")
+    for sg in (-1, 1):
+        seat = smooth_closed([(-0.08, sg * 0.14), (-0.06, sg * 0.4), (-0.1, sg * 0.64), (-0.74, sg * 0.64), (-0.8, sg * 0.4), (-0.74, sg * 0.14)], 0.7)
+        c.part(seat, "#1d1d20")
+        c.part(smooth_closed([(-0.25, sg * 0.24), (-0.22, sg * 0.4), (-0.25, sg * 0.56), (-0.62, sg * 0.54), (-0.65, sg * 0.4), (-0.62, sg * 0.26)], 0.7),
+               "#29292d")
+        c.shade(seat, "none", 'stroke="#000" stroke-width="0.02"')
+    c.add("part", f'<path d="{ellipse(-0.08, -0.4, 0.035, 0.17)}" fill="none" stroke="#7a5a3a" stroke-width="0.025"/>')
+    c.add("shade", f'<path d="{cock}" fill="none" stroke="#c9ccd0" stroke-width="0.018"/>')
+    # low screen: glass between two chrome frame lines, leaning back over the cockpit
+    scr = smooth_closed([(0.27, -0.74), (0.31, 0), (0.27, 0.74), (-0.03, 0.72), (0.1, 0), (-0.03, -0.72)], 0.7)
+    c.shade(scr, "url(#glass)", 'opacity="0.35"')
+    c.line("M-0.03,-0.72 Q0.13,0 -0.03,0.72", "#e8ecef", 0.018, kind="part")
+    c.line("M0.27,-0.74 Q0.35,0 0.27,0.74", "#e8ecef", 0.018, kind="part")
+    c.at(4)
+    glass_highlight(c, [(0.25, -0.6), (0.29, -0.1), (0.12, -0.1), (0.05, -0.55)], 0.12)
+    c.at(3)
+    # lamps in chrome rims on the nose corners, grille, tail lamps, fuel cap, mirror
+    for sg in (-1, 1):
+        c.part(ellipse(1.99, sg * 0.64, 0.07, 0.08), "#c9ccd0")
+        c.part(ellipse(2.0, sg * 0.64, 0.05, 0.06), "url(#lens)")
+        c.part(ellipse(-2.0, sg * 0.6, 0.04, 0.05), "#e3261d")
+    c.part(smooth_closed([(2.08, -0.28), (2.11, 0), (2.08, 0.28), (2.05, 0.28), (2.07, 0), (2.05, -0.28)], 0.6), "#111113")
+    c.part(ellipse(-1.63, 0.68, 0.075, 0.075), "#d5d8db")
+    c.part(ellipse(-1.63, 0.68, 0.05, 0.05), "#aeb2b7")
+    c.part(ellipse(0.36, -0.86, 0.06, 0.04), "#d5d8db")
     return c
 
 
@@ -792,6 +825,10 @@ if __name__ == "__main__":
     if "--preview" in args:
         i = args.index("--preview")
         preview = args[i + 1]
+        del args[i:i + 2]
+    if "--detail" in args:
+        i = args.index("--detail")
+        DETAIL = int(args[i + 1])
         del args[i:i + 2]
     ids = args or list(CARS)
     jobs = []
