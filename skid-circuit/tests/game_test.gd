@@ -63,26 +63,25 @@ func _process(_d: float) -> bool:
 	check(models.keys() == ["rally"] and Sim.track_class(g.track_def) == "rally", "a Rally Cup race is all rally cars on a rally stage (%s on %s)" % [str(models.keys()), g.track_def.name])
 	var rp: Sim.Car = g.player
 	check(rp.tun.get("loose", 0.0) > Sim.TUNING.loose, "the rally car grips the gravel better than a GT car would")
-	# the GT series: the Club Cup is raced in GT cars only, even if you picked the Formula
+	# the GT series: the Club Cup is raced in GT cars only, even if you picked a rally car
 	var saved_model = Save.setting("car_model", 0)
-	Save.set_setting("car_model", Sim.CLASS_MODELS.formula[0])
+	Save.set_setting("car_model", Sim.CLASS_MODELS.rally[0])
 	g.cup_run = {"cup": 0, "round": 0, "points": {}, "level": g.race_level}
 	g._cup_race()
 	var gt := {}
 	for c in g.race.cars:
 		gt[Sim.class_of(c.model)] = true
 	check(gt.keys() == ["gt"] and Sim.track_class(g.track_def) == "gt", "a Club Cup race is all GT cars (%s on %s)" % [str(gt.keys()), g.track_def.name])
-	# the Formula Cup: Formula cars on a GT circuit (they share the tarmac, never a race)
-	var fi := Cups.ALL.map(func(c): return c.id).find("formula")
-	g.cup_run = {"cup": fi, "round": 0, "points": {}, "level": g.race_level}
-	g._cup_race()
-	var fm := {}
-	for c in g.race.cars:
-		fm[Sim.class_of(c.model)] = true
-	check(fm.keys() == ["formula"] and Sim.track_classes(g.track_def).has("gt"), "a Formula Cup race is all Formula cars on a GT circuit (%s)" % str(fm.keys()))
-	check(g.player.tun.grip_g > g.race.tun.grip_g, "a Formula car grips harder than the level's GT grip")
-	check(Cups.gate(fi) == 0 and Cups.opens_next(0), "the Formula Cup opens after the Club Cup")
+	# retired cars (the Formula, the old Rally) are never shown, and a save that had one picked gets a car of today
+	for id in ["formula", "rally"]:
+		var mi := Garage.MODELS.map(func(m): return m.id).find(id)
+		Save.set_setting("car_model", mi)
+		check(not Garage.browse_order().has(mi) and Garage.model_index() != mi and not Garage.MODELS[Garage.model_index()].get("retired", false),
+			"the retired %s is gone from the garage" % id)
+	check(not Sim.CLASSES.has("formula") and not Cups.ALL.any(func(c): return c.get("class", "") == "formula"), "no Formula class or cup")
 	Save.set_setting("car_model", saved_model)
+	g.cup_run = {}
+	g._on_action("menu", null)
 
 	# the open garage: buy with credits, upgrade, and the ratings reach the car on the road
 	var wedge := Garage.MODELS.map(func(m): return m.id).find("wedge")
@@ -106,7 +105,7 @@ func _process(_d: float) -> bool:
 	check(g.hud.screen != null, "the garage opens")
 	# browsing: every car once, class by class; the layout is the same for every car, owned or not
 	var bo := Garage.browse_order()
-	check(bo.size() == Garage.MODELS.size() and Sim.class_of(bo[0]) == Sim.class_of(bo[1]), "the garage shows every car, class by class")
+	check(bo.size() == Garage.MODELS.filter(func(m): return not m.get("retired", false)).size() and Sim.class_of(bo[0]) == Sim.class_of(bo[1]), "the garage shows every car, class by class")
 	g._on_action("garage_class", "rally")
 	check(Sim.class_of(g.garage_view) == "rally", "a class chip jumps to that class")
 	var dart := Garage.MODELS.map(func(m): return m.id).find("dart")
@@ -245,7 +244,7 @@ func _process(_d: float) -> bool:
 	print("     club cup trophy: %d, points %s" % [tr, str(g.cup_run)])
 	check(g.state == "menu" and g.cup_run.is_empty(), "cup ends on the final standings")
 	if tr >= 1:
-		check(Cups.unlocked(1, g.race_level) and Cups.open_tracks().size() == tracks_of(["club", "national", "formula", "muscle", "rally"]), "the National Cup opens (and the Formula and Muscle cups)")
+		check(Cups.unlocked(1, g.race_level) and Cups.open_tracks().size() == tracks_of(["club", "national", "muscle", "rally"]), "the National Cup opens (and the Muscle Cup)")
 	print("all checks passed" if fails == 0 else "%d FAILED" % fails)
 	quit(1 if fails else 0)
 	return true

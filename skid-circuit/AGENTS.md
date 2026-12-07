@@ -45,15 +45,18 @@ physics, drafting, road dirt".
   in a single class"): `show_cars` lists the cars you own that race there (`Game.cars_for`), grouped under
   class tags; the pick becomes your car and its class the race's `car_class`. One car: no pick screen. Class names come from
   `Sim.CLASS_NAMES`, colours from `Ui.CLASS_COLORS`, surfaces from `Ui.SURFACES`.
-- **Classes now** (Guillaume, 2026-12-07): `gt` (Dart, Wedge, Roadster, Speedster), `formula` (Formula, Proto),
-  `muscle` (Muscle), `rally` (Rally). Races never mix classes. Tarmac circuits are shared by GT, Formula and Muscle
-  (`Sim.track_classes`); gravel is rally only. Club/National/Masters are the GT series; the Formula Cup (fast
-  circuits) and Muscle Cup (wide circuits) open after the Club Cup (`"after"` in `cups.gd`, `Cups.gate`). In a
+- **Classes now** (Guillaume, 2026-12-07): `gt` (Proto, Dart, Wedge, Speedster), `muscle` (Muscle, Roadster),
+  `rally` (Arches, Hybrid: recent rally cars traced from his photos). Races never mix classes. Tarmac circuits
+  are shared by GT and Muscle (`Sim.track_classes`); gravel is rally only. Club/National/Masters are the GT
+  series; the Muscle Cup (wide circuits) opens after the Club Cup (`"after"` in `cups.gd`, `Cups.gate`). In a
   quick race, rivals drive your car's class when the track allows it (`Sim.race_class`). GT keeps the reference
-  feel; Formula grips and turns in harder, slides less, hates grass; Muscle ("quick from the start but should
-  handle like shit") pulls hardest, grips least, slides early and wide. Class tuning is applied over the level's;
-  use `grip_k`/`top_k` multipliers, not absolute `grip_g`/`top`. `tests/sim_test.gd` runs the keyboard driver in
-  Formula on every tarmac circuit and in Muscle on its cup's circuits. Menu labels read `Sim.CLASS_NAMES`.
+  feel; Muscle ("quick from the start but should handle like shit") pulls hardest, grips least, slides early
+  and wide. A Formula class (with six F1 eras) was built and removed the same day: "Remove F1 class and old
+  rally cars", "I don't want to play old ones", "F1 cars don't skid". Don't bring back open-wheelers or
+  period cars. The Formula and old Rally models stay in `Garage.MODELS` as `retired` (saved car numbers are
+  indices), hidden and never raced. Class tuning is applied over the level's; use `grip_k`/`top_k`
+  multipliers, not absolute `grip_g`/`top`. `tests/sim_test.gd` runs the keyboard driver in Muscle on its
+  cup's circuits. Menu labels read `Sim.CLASS_NAMES`.
 - **Open garage** (Guillaume, 2026-12-07: "a very open garage with dozens of models, rated acceleration, top
   speed, grip", "You start with low rate cars and you buy the new ones, upgrade them"): each `Garage.MODELS`
   entry has `rating` (acc/top/grip, 1-10; 3 = the tuned feel, what rivals drive) and `price` (0 = a starter,
