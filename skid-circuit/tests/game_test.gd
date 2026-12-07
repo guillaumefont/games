@@ -83,6 +83,29 @@ func _process(_d: float) -> bool:
 	check(g.player.tun.grip_g > g.race.tun.grip_g, "a Formula car grips harder than the level's GT grip")
 	check(Cups.gate(fi) == 0 and Cups.opens_next(0), "the Formula Cup opens after the Club Cup")
 	Save.set_setting("car_model", saved_model)
+
+	# the open garage: buy with credits, upgrade, and the ratings reach the car on the road
+	var wedge := Garage.MODELS.map(func(m): return m.id).find("wedge")
+	Save.set_v("garage", "credits", 0)
+	check(Garage.owns(Garage.STARTER) and not Garage.buy(wedge), "starters are yours; no credits, no Wedge")
+	Garage.add_credits(Garage.MODELS[wedge].price + 1000)
+	check(Garage.buy(wedge) and Garage.owns(wedge) and Garage.credits() == 1000, "buying the Wedge spends its price")
+	check(Garage.upgrade(wedge, "grip") and Garage.rating(wedge).grip == Garage.MODELS[wedge].rating.grip + 1 and Garage.credits() == 0, "one grip upgrade")
+	check(not Garage.upgrade(wedge, "grip"), "no credits, no upgrade")
+	Garage.choose(wedge)
+	g._on_action("quick", "pines")
+	check(g.player.model == wedge and g.player.tun.grip_g > g.race.tun.grip_g and g.player.tun.top_k > 1.0, "the Wedge races with its ratings (grip %.2f vs %.2f)" % [g.player.tun.grip_g, g.race.tun.grip_g])
+	var rival_gt := true
+	for c in g.race.cars:
+		rival_gt = rival_gt and Sim.class_of(c.model) == "gt"
+	check(rival_gt, "a quick race in a GT car is against GT cars")
+	var c0 := Garage.credits()
+	g.show_results()
+	check(Garage.credits() == c0 + Garage.race_pay(g.player.place, g.race_level) and Garage.race_pay(g.player.place, g.race_level) > 0, "a race finish pays credits (%d for P%d)" % [Garage.credits() - c0, g.player.place])
+	g._on_action("garage", null)
+	check(g.hud.screen != null, "the garage opens")
+	Save.set_setting("car_model", saved_model)
+	g._on_action("menu", null)
 	for k in Sim.CLASS_MODELS:
 		check(Sim.CLASS_NAMES.has(k) and Sim.CLASSES.has(k), "class %s has a name and a feel" % k)
 	g.cup_run = {}

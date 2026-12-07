@@ -95,6 +95,14 @@ const CLASSES := {
 ## Speedster; Formula = Formula, Proto; Muscle = Muscle; Rally = Rally. The first of each is the car a cup
 ## lends you when yours is of another class.
 const CLASS_MODELS := {"gt": [0, 1, 3, 7], "formula": [2, 6], "muscle": [4], "rally": [5]}
+## A garage car's ratings (Garage.MODELS rating, 1-10, 3 = as tuned) over its class tuning: each
+## point is a little more pull, top speed or grip. Rivals drive 3s.
+static func rating_tuning(tun: Dictionary, r: Dictionary) -> void:
+	tun.accel = tun.accel * (1.0 + 0.04 * (r.get("acc", 3) - 3))
+	tun.top_k = tun.get("top_k", 1.0) * (1.0 + 0.015 * (r.get("top", 3) - 3))
+	tun.grip_g = tun.grip_g * (1.0 + 0.025 * (r.get("grip", 3) - 3))
+
+
 ## The names shown in menus. Read class labels from here.
 const CLASS_NAMES := {"gt": "GT", "formula": "Formula", "muscle": "Muscle", "rally": "Rally"}
 
@@ -910,6 +918,15 @@ static func make_race(t: Track, opts := {}) -> Race:
 			car.tun = race.tun.duplicate()
 			car.tun.merge(ct, true)
 			car.tun.grip_g = race.tun.grip_g * ct.get("grip_k", 1.0)
+		if car.is_player and opts.has("player_rating"):
+			if car.tun.is_empty():
+				car.tun = race.tun.duplicate()
+			rating_tuning(car.tun, opts.player_rating)
+		if car.is_player and opts.has("player_secret"):
+			# a hidden strength no rating shows (Guillaume, 2026-12-07: "There should be some Easter eggs")
+			if car.tun.is_empty():
+				car.tun = race.tun.duplicate()
+			car.tun.merge(opts.player_secret, true)
 		place_on_grid(t, car, s)
 		race.cars.append(car)
 	return race

@@ -25,6 +25,7 @@ var cup_run := {}
 ## The level of the race being driven: "easy", "normal" (Medium) or "pro" (Hard). Picked for each
 ## race; winning on it earns that circuit's medal.
 var race_level := "easy"
+var garage_view := -1  # the car shown in the garage (may be one you don't own yet)
 
 # the tutorial in progress, or null
 var tut: Tutorial = null
@@ -115,11 +116,14 @@ func start_race(def: Dictionary, opts := {}) -> void:
 	ro.tuning = Sim.HANDLING.get("easy" if tut else race_level, {})
 	ro.player_color = Garage.paint()
 	ro.player_model = Garage.model_index()
-	# a cup is raced in its class of car: yours if it fits, else the class's car in your paint
+	# a cup is raced in its class of car: yours if it fits, else your car in that class
 	if opts.has("car_class"):
 		ro.car_class = opts.car_class
 		if Sim.class_of(ro.player_model) != opts.car_class:
-			ro.player_model = Sim.CLASS_MODELS[opts.car_class][0]
+			ro.player_model = Garage.car_for_class(opts.car_class)
+	ro.player_rating = Garage.rating(ro.player_model)
+	if Garage.MODELS[ro.player_model].has("secret"):
+		ro.player_secret = Garage.MODELS[ro.player_model].secret
 	hud.refresh_accent()
 	race = Sim.make_race(t, ro)
 	for c in race.cars:
@@ -414,10 +418,21 @@ func _on_action(act: String, arg: Variant) -> void:
 		"settings":
 			show_settings()
 		"garage":
+			garage_view = Garage.model_index()
 			show_garage()
 		"garage_model":
-			Save.set_setting("car_model", posmod(Garage.model_index() + int(arg), Garage.MODELS.size()))
+			# browse every car; one you own becomes yours as you land on it
+			garage_view = posmod(garage_view + int(arg), Garage.MODELS.size())
+			if Garage.owns(garage_view):
+				Garage.choose(garage_view)
 			show_garage(1 if int(arg) > 0 else 0)
+		"garage_buy":
+			if Garage.buy(garage_view):
+				Garage.choose(garage_view)
+			show_garage(-2)
+		"garage_up":
+			Garage.upgrade(garage_view, str(arg))
+			show_garage(10 + Garage.STATS.find(str(arg)))
 		"garage_paint":
 			Save.set_setting("car_paint", int(arg))
 			Ui.accent = Garage.accent_for(Garage.paint())
@@ -637,17 +652,22 @@ func show_levels(kind: String, arg: Variant) -> void:
 		hud.focus_first()
 
 
-## The garage: pick a car model and a paint. Looks only; the paint also colours the HUD.
-## focus: 0 previous, 1 next, 2+ a paint swatch.
+## The garage (Guillaume, 2026-12-07: "a very open garage", "You start with low rate cars and you
+## buy the new ones, upgrade them"): browse every car with its ratings; one you own becomes yours,
+## one you don't shows its price. Upgrade your car's ratings one step per tap, and pick a paint.
+## focus: 0 previous, 1 next, 2+ a paint swatch, 10+ an upgrade, -2 the buy button.
 func show_garage(focus := -1) -> void:
-	var v := hud.open_screen("Garage", "", 560)
+	if garage_view < 0 or garage_view >= Garage.MODELS.size():
+		garage_view = Garage.model_index()
+	var mi := garage_view
+	var own := Garage.owns(mi)
+	var v := hud.open_screen("Garage", "%s credits" % _thousands(Garage.credits()), 560)
 	hud.screen.set_meta("sub", true)
-	var mi := Garage.model_index()
 	var m: Dictionary = Garage.MODELS[mi]
 	var view := Ui.CarView.new()
 	view.model = mi
 	view.paint = Garage.paint()
-	view.custom_minimum_size = Vector2(0, 300)
+	view.custom_minimum_size = Vector2(0, 260)
 	v.add_child(view)
 	var r := hud.row(v, 12)
 	var prev := hud.button(r, "<", "garage_model", -1)
@@ -672,6 +692,38 @@ func show_garage(focus := -1) -> void:
 	var next := hud.button(r, ">", "garage_model", 1)
 	next.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	next.custom_minimum_size.x = 76
+	var focus_btn: Button = next if focus == 1 else (prev if focus == 0 else null)
+	# ratings: a bar of ten per rating; upgrades show white; on your car, a tap buys the next step
+	var base: Dictionary = m.rating
+	var rt := Garage.rating(mi)
+	for k in Garage.STATS.size():
+		var stat: String = Garage.STATS[k]
+		var sr := hud.row(v, 10)
+		var sl := Ui.shadow_label(hud.label(Garage.STAT_NAMES[stat].to_upper(), 15, true))
+		sl.add_theme_font_override("font", Ui.italic())
+		sl.custom_minimum_size.x = 150
+		sr.add_child(sl)
+		var bar := RatingBar.new()
+		bar.value = rt[stat]
+		bar.base = base[stat]
+		bar.custom_minimum_size = Vector2(0, 26)
+		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		sr.add_child(bar)
+		if own:
+			var cost := Garage.upgrade_cost(mi, stat)
+			var ub := hud.button(sr, ("+1 · %s" % _thousands(cost)) if cost >= 0 else "MAX", "garage_up", stat, false, cost >= 0 and Garage.credits() >= cost)
+			ub.custom_minimum_size.x = 150
+			ub.alignment = HORIZONTAL_ALIGNMENT_CENTER
+			if focus == 10 + k:
+				focus_btn = ub
+	if not own:
+		var price: int = m.price
+		var bb := hud.button(v, "Buy · %s credits" % _thousands(price), "garage_buy", null, true, Garage.credits() >= price)
+		if focus == -2 or focus_btn == null and Garage.credits() >= price:
+			focus_btn = bb if focus == -2 else focus_btn
+		if Garage.credits() < price:
+			hud.note(v, "%s more credits: win races and cups to earn them." % _thousands(price - Garage.credits()), 15)
 	var pl := Ui.shadow_label(hud.label("PAINT · %s" % Garage.PAINTS[Garage.paint_index()].name.to_upper(), 16, true, Color(1, 1, 1, 0.85)))
 	pl.add_theme_font_override("font", Ui.italic())
 	v.add_child(pl)
@@ -680,11 +732,10 @@ func show_garage(focus := -1) -> void:
 	g.add_theme_constant_override("h_separation", 10)
 	g.add_theme_constant_override("v_separation", 10)
 	v.add_child(g)
-	var focus_btn: Button = next if focus == 1 else (prev if focus == 0 else null)
 	for i in Garage.PAINTS.size():
 		var b := Button.new()
 		b.flat = true
-		b.custom_minimum_size = Vector2(0, 56)
+		b.custom_minimum_size = Vector2(0, 48)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.tooltip_text = Garage.PAINTS[i].name
 		var sw := Swatch.new()
@@ -697,12 +748,45 @@ func show_garage(focus := -1) -> void:
 		g.add_child(b)
 		if focus == 2 + i:
 			focus_btn = b
-	hud.note(v, "Every car drives the same: pick the one you like. Your paint colours the race HUD too.", 15)
 	hud.button(v, "Done", "menu", null, true)
 	if focus_btn:
 		focus_btn.grab_focus.call_deferred()
 	else:
 		hud.focus_first()
+
+
+## 12400 -> "12 400"
+static func _thousands(n: int) -> String:
+	var s := str(absi(n))
+	var out := ""
+	while s.length() > 3:
+		out = " " + s.substr(s.length() - 3) + out
+		s = s.substr(0, s.length() - 3)
+	return ("-" if n < 0 else "") + s + out
+
+
+## A rating as ten slanted blocks: the car's own in the accent colour, upgrades in white, the rest dark.
+class RatingBar:
+	extends Control
+	var value := 0
+	var base := 0
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var n := 10
+		var gap := 4.0
+		var w := (size.x - gap * (n - 1)) / n
+		var k := size.y * 0.3
+		for i in n:
+			var r := Rect2(Vector2(i * (w + gap), 0), Vector2(w, size.y))
+			var col := Color("#1d2028")
+			if i < base:
+				col = Ui.accent
+			elif i < value:
+				col = Color.WHITE
+			draw_colored_polygon(Ui.slant(r, k), col)
 
 
 ## A paint swatch: a slanted chip of the colour, ringed when chosen.
@@ -749,7 +833,16 @@ func show_results() -> void:
 			cup_run.points[c.name] = cup_run.points.get(c.name, 0) + Cups.points_for(c.place)
 		var cup: Dictionary = Cups.ALL[cup_run.cup]
 		cup_line = "%s · race %d of %d" % [cup.name, cup_run.round + 1, cup.tracks.size()]
+	# credits for the finish (not in the tutorial or a time trial)
+	var pay := 0
+	if race.mode == "race" and not tut:
+		pay = Garage.race_pay(player.place, race_level)
+		Garage.add_credits(pay)
 	var v := hud.open_screen("%s place" % Hud.ordinal(player.place), cup_line if cup_line != "" else track_def.name, 600)
+	if pay > 0:
+		var pl := Ui.shadow_label(hud.label("+%s credits" % _thousands(pay), 22, true, Ui.accent))
+		pl.add_theme_font_override("font", Ui.italic())
+		v.add_child(pl)
 	var g := GridContainer.new()
 	g.columns = 4
 	g.add_theme_constant_override("h_separation", 22)
@@ -801,10 +894,14 @@ func _show_standings(final: bool) -> void:
 		var tr := Cups.trophy_for(place)
 		var lvl: String = cup_run.get("level", "easy")
 		Save.offer_cup_trophy(cup.id, lvl, tr)
+		var bonus := Garage.cup_pay(tr, lvl)
+		Garage.add_credits(bonus)
 		title = ["%s place" % Hud.ordinal(place), "3rd overall!", "2nd overall!", "Champion!"][tr]
 		sub = "%s complete." % cup.name + (" Next cup open on %s." % Medals.NAMES[lvl] if tr >= 1 and Cups.opens_next(cup_run.cup) else "")
 		if tr == 0 and Cups.opens_next(cup_run.cup):
 			sub += " Finish in the top 3 to open the next cup."
+		if bonus > 0:
+			sub += " Podium bonus: +%s credits." % _thousands(bonus)
 	var v := hud.open_screen(title, sub, 480)
 	for k in names.size():
 		var n: String = names[k]
