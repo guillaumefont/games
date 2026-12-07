@@ -14,8 +14,6 @@ func _init() -> void:
 		var race := Race.new(tr, "trial", 1)
 		for k in tr.anchors.size():
 			var a: TrackData.Anchor = tr.anchors[k]
-			if a.rail != Vector2.ZERO:
-				continue
 			var t_in: float = race.rope_tightness(a, a.r - edge)
 			var t_mid: float = race.rope_tightness(a, a.r)
 			var t_out: float = race.rope_tightness(a, a.r + edge)

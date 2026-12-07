@@ -150,28 +150,6 @@ func _initialize() -> void:
 	if tw.get_child_count() > 4:
 		fail("tower: %d parts (want at most 4)" % tw.get_child_count())
 	tw.free()
-	# sliding towers: the rail bed is the tower's pale plinth drawn out, with round ends
-	view.theme_override = "rock"
-	var slide_def := {}
-	for d in Defs.TRACKS:
-		if d.has("sliders"):
-			slide_def = d
-			break
-	var st_tr := TrackData.new(slide_def, "standard")
-	for step in view.build_steps(st_tr):
-		step.call()
-	var round_ends := 0
-	var beds := 0
-	for n in view.static_root.get_children():
-		if n.is_queued_for_deletion() or not (n is Node3D) or n is MeshInstance3D:
-			continue
-		for ch in n.get_children():
-			if ch is MeshInstance3D and (ch as MeshInstance3D).mesh is CylinderMesh and absf(((ch as MeshInstance3D).mesh as CylinderMesh).top_radius - 48.0 * WorldView.U) < 0.0001:
-				round_ends += 1
-				if ((ch as MeshInstance3D).get_active_material(0) as StandardMaterial3D).albedo_color.v > 0.6:
-					beds += 1
-	if round_ends != st_tr.sliders.size() * 2 or beds != round_ends:
-		fail("sliding towers: %d round pale bed ends for %d rails" % [beds, st_tr.sliders.size()])
 	# every vehicle: smooth shell, flat glass, within the phone budget
 	for it in Cosmetics.BODIES:
 		var lk := Cosmetics.look("signal", "none", "hemp", it["id"])
