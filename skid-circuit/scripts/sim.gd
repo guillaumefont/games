@@ -6,8 +6,8 @@ extends RefCounted
 ## (y points down), so a positive heading change turns the car clockwise (to its right).
 
 ## Handling numbers. Arcade, built for two directions: the car always accelerates by itself;
-## a tap turns gently, holding turns harder and the tail steps out (a drift), letting go after
-## a drift fires a boost. Walls never stop you: they turn you along the road.
+## a tap turns gently, holding turns harder and the tail steps out (a drift, which scrubs speed).
+## No boost after a drift (Guillaume removed it, 2026-12-06). Walls never stop you: they turn you along the road.
 const TUNING := {
 	"top": 40.0,         # top speed on the road (m/s)
 	"accel": 0.42,       # how fast it gets there (1/s)
@@ -16,11 +16,11 @@ const TUNING := {
 	"drift_delay": 0.5,  # seconds of holding a turn to reach the tightest, sliding turn
 	"slide": 2.6,        # how fast the direction of travel follows the nose in a drift
 	"assist": 0.65,      # eases the nose along the road when you don't steer (0 = off)
-	"boost": 0.7,        # boost strength (multiplies the speed gain); was 1.3, too strong for the next corner (Guillaume, 2026-12-05)
 	"grip_g": 1.4,       # tyre grip on clean rubbered road, in g: caps how fast the car can change direction (was 2.2; Guillaume, 2026-12-06: "lower the car grip so I have to skid")
 	"slide_drag": 0.7,   # how much a sideways slide scrubs speed (fraction of grip; raised from 0.45 with the lower grip, so a slide still slows the car as much)
 	"draft": 0.09,       # top speed gained right behind another car
 	"dirt": 0.25,        # grip lost on fully dirty road
+	"rubber": 0.07,      # grip lost on road black with skid marks (slightly; dirt is worse)
 	"offline": 0.08,     # grip lost off the rubbered racing line (dust)
 	"bite": 0.0,         # turning harder than the tyres hold: they scrub this much speed (m/s per second), so the car tightens its line instead of running wide
 }
@@ -49,7 +49,15 @@ const ROSTER := [
 	{"name": "Ruby", "color": Color("#eb3b5a")}, {"name": "Sol", "color": Color("#f7b731")},
 	{"name": "Iris", "color": Color("#8854d0")}, {"name": "Kit", "color": Color("#0fb9b1")},
 ]
-const PLAYER_COLOR := Color("#ff6b35")
+const PLAYER_COLOR := Color("#ff7a1a")
+const MODEL_COUNT := 8  # Garage.MODELS.size(): car looks, all driving the same
+
+
+## Two paints a glance can tell apart (rivals never wear the player's colour).
+static func far_from(a: Color, b: Color) -> bool:
+	var dh := absf(a.h - b.h)
+	dh = minf(dh, 1.0 - dh)
+	return dh > 0.06 or absf(a.v - b.v) > 0.35 or absf(a.s - b.s) > 0.45
 
 
 class Track:
@@ -79,6 +87,11 @@ class Track:
 	var lanes := 0
 	## 1 where the road is on a bridge, over another stretch of itself (found where it crosses).
 	var over := PackedByteArray()
+	## Kerbs only on the inside of bends (Guillaume, 2026-12-06): per sample, the side of the road
+	## that has a kerb, +1 (offset > 0) or -1, or 0 on the straights. Elsewhere past the edge is grass.
+	var kerb_side := PackedInt32Array()
+	## Rubber laid down by sliding tyres, per lane and sample like the dirt: slightly slippery.
+	var rubber := PackedFloat32Array()
 	var crossings: Array = []  # [lower index, upper index] where the road crosses itself
 	var dirt_version := 0  # bumps when dirt changes a lot, for the renderer
 	## The corners worth warning about: [entry index, apex index, direction (+1 right),
@@ -123,6 +136,7 @@ class Car:
 	var in_steer := 0.0
 	var in_analog := false
 	var color := Color.WHITE
+	var model := 0  # Garage.MODELS index: looks only
 	var name := "Car"
 	var ai: AI = null
 	var is_player := false
@@ -149,10 +163,6 @@ class Car:
 	var drifting := 0
 	var drift := 0.0
 	var drift_time := 0.0
-	var boost := 0.0
-	var boost_power := 0.0
-	var boost_max := 1.0
-	var boost_fired := false
 	var hit := 0.0
 	var wrong_t := 0.0
 	var grip := 1.0      # grip under the car right now (1 = clean racing line)
@@ -249,7 +259,29 @@ static func build_track(def: Dictionary, ds := 2.0) -> Track:
 	_find_bridges(tr)
 	tr.lanes = int(ceil((tr.width + 2.8) / 2.0))
 	tr.dirt.resize(N * tr.lanes)
+	tr.rubber.resize(N * tr.lanes)
+	_find_kerbs(tr)
 	return tr
+
+
+## Kerbs on the inside of the bends: where the road turns (as the renderer always had it), on the
+## side toward the centre of the turn.
+static func _find_kerbs(t: Track) -> void:
+	var n := t.n
+	t.kerb_side.resize(n)
+	for i in n:
+		var m := 0.0
+		var at := i
+		for k in range(-6, 7):
+			var j := (i + k + n) % n
+			if absf(t.curv[j]) > m:
+				m = absf(t.curv[j])
+				at = j
+		if m <= 0.012:
+			t.kerb_side[i] = 0
+			continue
+		var a := t.pos((at + 3) % n) - 2.0 * t.pos(at) + t.pos((at - 3 + n) % n)  # toward the centre
+		t.kerb_side[i] = 1 if a.dot(Vector2(t.nx[at], t.ny[at])) > 0.0 else -1
 
 
 static func _v(p) -> Vector2:
@@ -453,15 +485,6 @@ static func locate(t: Track, px: float, py: float, hint := -1, window := 40) -> 
 # ---------------------------------------------------------------------------------------
 # Car handling
 
-## Boost from the drift charge: [seconds, power], or [] for none.
-static func boost_for(charge: float) -> Array:
-	if charge >= 1.0:
-		return [0.8, 1.0]
-	if charge >= 0.45:
-		return [0.5, 0.65]
-	return []
-
-
 static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 	# collisions may have changed the velocity: read it back
 	c.s = sqrt(c.vx * c.vx + c.vy * c.vy)
@@ -473,7 +496,7 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 	c.off = loc[1]
 	c.level = t.over[c.idx] if t.over.size() > c.idx else 0
 	var ao := absf(c.off)
-	c.surface = "road" if ao <= t.half else ("kerb" if ao <= t.half + 1.4 else "grass")
+	c.surface = "road" if ao <= t.half else ("kerb" if ao <= t.half + 1.4 and t.kerb_side[c.idx] == int(signf(c.off)) else "grass")
 	var tangent := t.heading(c.idx)
 
 	var steer := clampf(c.in_steer, -1.0, 1.0)
@@ -502,6 +525,8 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 		mu *= 1.0 - tun.offline * clampf((away - 2.0) / 4.0, 0.0, 1.0)
 		var dd := t.dirt_at(c.idx, c.off)
 		mu *= 1.0 - tun.dirt * dd
+		# skid marks: rubber laid by sliding tyres makes the road a touch slippery (Guillaume, 2026-12-06)
+		mu *= 1.0 - tun.get("rubber", 0.07) * t.rubber[c.idx * t.lanes + t.lane_of(c.off)]
 		# tyres clean the road a little as they pass (and pick some up)
 		if dd > 0.0:
 			t.dirt[c.idx * t.lanes + t.lane_of(c.off)] = maxf(0.0, dd - dt * 0.04 * minf(1.0, c.s / 20.0))
@@ -512,14 +537,11 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 	var top: float = tun.top * c.skill * (1.0 + tun.draft * c.draft)
 	if c.surface == "grass":
 		top = 17.0
-	if c.boost > 0.0:
-		top *= 1.0 + 0.32 * c.boost_power * tun.boost
-		c.boost -= dt
 	var rate: float
 	if c.s < top:
-		rate = tun.accel * (1.6 if c.boost > 0.0 else 1.0) * (1.0 + c.draft) * c.throttle
+		rate = tun.accel * (1.0 + c.draft) * c.throttle
 	else:
-		rate = 2.2 if c.surface == "grass" else 1.8  # back down to top speed within a second after a boost
+		rate = 2.2 if c.surface == "grass" else 1.8  # back down to top speed (off a slipstream, onto grass)
 	c.s += (top - c.s) * minf(1.0, rate * dt)
 	if c.s < top and c.throttle > 0.5:
 		c.s = minf(top, c.s + 2.5 * dt)  # a firm push off the line
@@ -575,17 +597,11 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 	var want_steer := c.body_slip * 0.8 if c.drifting != 0 else steer * 0.45 * ramp
 	c.steer += (want_steer - c.steer) * minf(1.0, dt * 14.0)
 
-	# drift boost: charge while sliding, fire when the car straightens
+	# how long the car has been sliding (the HUD's drift meter); no boost when it straightens
 	if c.drifting != 0 and c.surface != "grass":
 		c.drift_time += dt
 		c.drift = minf(1.2, c.drift + dt * 0.8)
 	elif slide < 0.1 or c.surface == "grass":
-		var b := [] if c.surface == "grass" else boost_for(c.drift)
-		if not b.is_empty():
-			c.boost = b[0]
-			c.boost_max = b[0]
-			c.boost_power = b[1]
-			c.boost_fired = true
 		c.drift = 0.0
 		c.drift_time = 0.0
 
@@ -634,6 +650,10 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 
 	# effects
 	c.skid = 0.0 if c.surface == "grass" else minf(1.0, maxf(0.0, (slide - 0.12) * 3.0) * minf(1.0, c.s / 10.0))
+	# lay rubber where the tyres slide (the skid marks drawn by the world, as the sim sees them)
+	if c.skid > 0.12 and c.surface != "grass":
+		var rk := c.idx * t.lanes + t.lane_of(c.off)
+		t.rubber[rk] = minf(1.0, t.rubber[rk] + dt * 0.8 * c.skid)
 	c.wheelspin = 1.0 - c.s / 8.0 if c.s < 8.0 else 0.0
 
 
@@ -771,12 +791,20 @@ static func make_race(t: Track, opts := {}) -> Race:
 		if s == player_slot:
 			car.name = "You"
 			car.color = opts.get("player_color", PLAYER_COLOR)
+			car.model = opts.get("player_model", 0)
 			car.is_player = true
 		else:
+			# rivals: the roster in order, skipping any paint too close to the player's
+			var pc: Color = opts.get("player_color", PLAYER_COLOR)
 			var r: Dictionary = ROSTER[ri % ROSTER.size()]
-			ri += 1
+			for k in ROSTER.size():
+				r = ROSTER[ri % ROSTER.size()]
+				ri += 1
+				if far_from(r.color, pc):
+					break
 			car.name = r.name
 			car.color = r.color
+			car.model = (s * 3 + 1) % MODEL_COUNT
 			var skill: float = opts.get("skill", 0.9) - (float(s) / total) * 0.04 + randf() * 0.02
 			car.skill = clampf(skill, 0.8, 1.0)
 			car.ai = make_ai(car.skill)
@@ -821,7 +849,6 @@ static func reset_car(t: Track, car: Car) -> void:
 	car.drifting = 0
 	car.drift = 0.0
 	car.hold_t = 0.0
-	car.boost = 0.0
 	car.wrong_t = 0.0
 
 

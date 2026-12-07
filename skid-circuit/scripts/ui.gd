@@ -1,0 +1,216 @@
+class_name Ui
+extends RefCounted
+## The menus' racing look (Guillaume, 2026-12-06: "functional, but nothing to do with racing"):
+## the same family as the Festival HUD. White italic type floating over the dimmed track, slanted
+## chips like livery stripes, one accent colour (the player's car paint, orange by default),
+## a chequered flag edge, and the logo.
+
+## The accent of the HUD and menus: the paint of the player's car (orange by default).
+static var accent := Color("#ff7a1a")
+
+static var _italic: FontVariation
+static var _italic_med: FontVariation
+
+
+static func italic() -> FontVariation:
+	if _italic == null:
+		_italic = FontVariation.new()
+		_italic.base_font = load("res://fonts/ChakraPetch-Bold.ttf")
+		_italic.variation_transform = Transform2D(Vector2(1, 0.22), Vector2(0, 1), Vector2.ZERO)  # FreeType reads x_axis.y as the slant
+	return _italic
+
+
+static func italic_med() -> FontVariation:
+	if _italic_med == null:
+		_italic_med = FontVariation.new()
+		_italic_med.base_font = load("res://fonts/ChakraPetch-Medium.ttf")
+		_italic_med.variation_transform = Transform2D(Vector2(1, 0.18), Vector2(0, 1), Vector2.ZERO)
+	return _italic_med
+
+
+## A parallelogram `r` slanted by `k` pixels (top edge shifted right).
+static func slant(r: Rect2, k: float) -> PackedVector2Array:
+	return PackedVector2Array([r.position + Vector2(k, 0), Vector2(r.end.x, r.position.y), r.end - Vector2(k, 0), Vector2(r.position.x, r.end.y)])
+
+
+## Text with a soft drop shadow, the HUD's way.
+static func shadow_label(l: Label) -> Label:
+	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.45))
+	l.add_theme_constant_override("shadow_offset_x", 2)
+	l.add_theme_constant_override("shadow_offset_y", 3)
+	return l
+
+
+## Drawn behind a menu button (show_behind_parent): the slanted chip.
+class Chip:
+	extends Control
+	var primary := false
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		show_behind_parent = true
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		var b := get_parent() as Button
+		for sig in ["mouse_entered", "mouse_exited", "button_down", "button_up", "focus_entered", "focus_exited"]:
+			b.connect(sig, queue_redraw)
+
+	func _draw() -> void:
+		var b := get_parent() as Button
+		var k := minf(size.y * 0.28, 18.0)
+		var r := Rect2(Vector2.ZERO, size)
+		var off := b.disabled
+		var hot := b.is_hovered() and not off
+		var down := b.button_pressed or (b.get_draw_mode() == BaseButton.DRAW_PRESSED)
+		var sh := Ui.slant(Rect2(r.position + Vector2(3, 4), r.size), k)
+		draw_colored_polygon(sh, Color(0, 0, 0, 0.3))
+		if primary and not off:
+			var c := Ui.accent.lightened(0.12) if hot else Ui.accent
+			if down:
+				c = Ui.accent.darkened(0.2)
+			draw_colored_polygon(Ui.slant(r, k), c)
+			# a lighter sheen on the top half, like paint under light
+			draw_colored_polygon(Ui.slant(Rect2(r.position + Vector2(k * 0.5, 0), Vector2(r.size.x - k, r.size.y * 0.42)), k * 0.42), Color(1, 1, 1, 0.12))
+		else:
+			var a := 0.55 if off else (0.86 if hot else 0.78)
+			draw_colored_polygon(Ui.slant(r, k), Color(0.05, 0.055, 0.07, a))
+			if down:
+				draw_colored_polygon(Ui.slant(r, k), Color(Ui.accent, 0.35))
+			# the accent stripe on the leading edge
+			var sw := 7.0
+			draw_colored_polygon(PackedVector2Array([Vector2(k, 0), Vector2(k + sw, 0), Vector2(sw, r.size.y), Vector2(0, r.size.y)]),
+				Color(Ui.accent, 0.3 if off else 1.0))
+		if b.has_focus() and not off:
+			var p := Ui.slant(r.grow(3), k)
+			p.append(p[0])
+			draw_polyline(p, Color.WHITE, 2.0, true)
+
+
+## The SKIDIT logo: heavy italic letters, an accent racing stripe through them, two tyre marks
+## sweeping out from under the word, and a chequered flag tab.
+class Logo:
+	extends Control
+	var tagline := ""
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		Ui.draw_logo(self, Rect2(Vector2.ZERO, size), tagline)
+
+
+## `word`: "SKIDIT", or "S" for the app icon. `mono`: one colour (Android's themed icon).
+static func draw_logo(ci: CanvasItem, box: Rect2, tagline := "", word := "SKIDIT", mono := false) -> void:
+	var font := italic()
+	var fs := int(box.size.y * 0.62)
+	var tw := font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	if tw > box.size.x * 0.92:
+		fs = int(fs * box.size.x * 0.92 / tw)
+		tw = font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var x0 := box.position.x + (box.size.x - tw) / 2.0
+	var base := box.position.y + box.size.y * 0.62
+	var cap := fs * 0.72
+	# tyre marks: two curves sweeping in from the left, under the word
+	for k in 2:
+		var pts := PackedVector2Array()
+		for i in 25:
+			var t := i / 24.0
+			var x := lerpf(box.position.x + box.size.x * 0.02, x0 + tw * 0.8, t)
+			var y := base + fs * (0.2 + 0.09 * k) - sin(t * PI * 0.9) * fs * 0.18 + t * t * fs * 0.06
+			pts.append(Vector2(x, y))
+		ci.draw_polyline(pts, Color(1, 1, 1, 0.5) if mono else Color(0.04, 0.04, 0.05, 0.55 - k * 0.12), fs * 0.06, true)
+	# the racing stripe: a slanted accent band through the lower half of the letters
+	var band := Rect2(x0 - fs * 0.35, base - cap * 0.42, tw + fs * 0.6, cap * 0.3)
+	ci.draw_colored_polygon(slant(Rect2(band.position + Vector2(4, 5), band.size), band.size.y * 0.6), Color(0, 0, 0, 0.3))
+	ci.draw_colored_polygon(slant(band, band.size.y * 0.6), Color(1, 1, 1, 0.6) if mono else accent)
+	# the word, with a deep shadow
+	if not mono:
+		ci.draw_string(font, Vector2(x0 + fs * 0.05, base + fs * 0.07), word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0, 0, 0, 0.5))
+		ci.draw_string_outline(font, Vector2(x0, base), word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, maxi(4, fs / 14), Color("#16181d"))
+	ci.draw_string(font, Vector2(x0, base), word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)
+	# chequered tab trailing off the end of the stripe
+	var cs := band.size.y / 2.0
+	var cx := band.end.x + cs * 0.4
+	for row in 2:
+		for col in 4:
+			var r := Rect2(cx + col * cs - row * cs * 0.6 + cs * 0.6, band.position.y + row * cs, cs, cs)
+			var a := 1.0 - col * 0.22
+			if (row + col) % 2 == 0 or not mono:
+				ci.draw_colored_polygon(slant(r, cs * 0.6), Color(1, 1, 1, a) if (row + col) % 2 == 0 else Color(0.08, 0.08, 0.1, a))
+	if tagline != "":
+		var ts := maxi(14, int(fs * 0.16))
+		var f2 := italic_med()
+		var w2 := f2.get_string_size(tagline, HORIZONTAL_ALIGNMENT_LEFT, -1, ts).x
+		ci.draw_string(f2, Vector2(box.position.x + (box.size.x - w2) / 2.0 + 2, base + fs * 0.5 + 2), tagline, HORIZONTAL_ALIGNMENT_LEFT, -1, ts, Color(0, 0, 0, 0.45))
+		ci.draw_string(f2, Vector2(box.position.x + (box.size.x - w2) / 2.0, base + fs * 0.5), tagline, HORIZONTAL_ALIGNMENT_LEFT, -1, ts, Color(1, 1, 1, 0.85))
+
+
+## A strip of chequered flag that fades out to the right.
+class Checker:
+	extends Control
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var cs := size.y / 2.0
+		var n := int(size.x / cs)
+		for col in n:
+			var a := clampf(1.0 - float(col) / n * 1.4, 0.0, 1.0)
+			for row in 2:
+				var c := Color(1, 1, 1, a * 0.9) if (row + col) % 2 == 0 else Color(0.06, 0.06, 0.08, a * 0.7)
+				draw_colored_polygon(Ui.slant(Rect2(col * cs - row * cs * 0.5 + cs * 0.5, row * cs, cs, cs), cs * 0.5), c)
+
+
+## A circuit's outline, as on a map.
+class TrackThumb:
+	extends Control
+	var pts := PackedVector2Array()
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		if pts.size() < 3:
+			return
+		var lo := pts[0]
+		var hi := pts[0]
+		for p in pts:
+			lo = lo.min(p)
+			hi = hi.max(p)
+		var span := hi - lo
+		var sc := minf((size.x - 8.0) / maxf(span.x, 1.0), (size.y - 8.0) / maxf(span.y, 1.0))
+		var off := (size - span * sc) / 2.0
+		var line := PackedVector2Array()
+		for i in range(0, pts.size(), 2):
+			line.append((pts[i] - lo) * sc + off)
+		line.append(line[0])
+		var sh := PackedVector2Array()
+		for p in line:
+			sh.append(p + Vector2(1.5, 2.5))
+		draw_polyline(sh, Color(0, 0, 0, 0.4), 5.0, true)
+		draw_polyline(line, Color.WHITE, 3.5, true)
+		draw_circle(line[0], 4.5, Ui.accent)
+
+
+## The player's car, big, nose up, as in a showroom: a light pool under it, turning wheels.
+class CarView:
+	extends Control
+	var model := 0
+	var paint := Color.WHITE
+	var t := 0.0
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _process(dt: float) -> void:
+		t += dt
+		queue_redraw()
+
+	func _draw() -> void:
+		var c := size / 2.0
+		var px := minf(size.y / (Sim.CAR_LENGTH * 1.15), size.x / (Sim.CAR_WIDTH * 2.6))
+		# a turntable: soft light pool and a slanted accent plinth line
+		for k in 6:
+			draw_circle(c, size.y * (0.5 - k * 0.06), Color(1, 1, 1, 0.025))
+		draw_arc(c, size.y * 0.47, 0, TAU, 64, Color(Ui.accent, 0.6), 3.0, true)
+		Garage.draw_preview(self, c, px, model, paint, sin(t * 1.3) * 0.35)
