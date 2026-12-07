@@ -1,19 +1,30 @@
 class_name Garage
 extends RefCounted
-## The garage: car models and paints. Each model belongs to a class (Sim.CLASS_MODELS: GT, Formula,
-## Rally) with its own feel; within a class the cars drive the same, so a pick there is about style. The chosen paint also colours the race HUD (Guillaume, 2026-12-06).
+## The garage: car models and paints. Each model belongs to a class (Sim.CLASS_MODELS) with its own
+## feel, and has its own ratings (acceleration, top speed, grip) that you can upgrade with credits. The chosen paint also colours the race HUD (Guillaume, 2026-12-06).
 ## Cars are drawn in car space, in metres: +x is the nose, the body is Sim.CAR_LENGTH x CAR_WIDTH.
 
+## rating: acceleration, top speed and grip, 1 to 10 (Guillaume, 2026-12-07: "a very open garage with
+## dozens of models, rated acceleration, top speed, grip"). 3 is the feel the game was tuned on (and
+## what rivals drive); each point above it is a little more, applied over the car's class feel
+## (Sim.rating_tuning). price: credits to buy it; 0 = a starter you own from the start ("You start
+## with low rated cars and you buy the new ones, upgrade them"). secret: optional tuning merged over
+## the class feel that no rating shows, an Easter egg to find (e.g. an old Formula car that keeps its
+## grip on gravel, {"loose": 0.92}).
 const MODELS := [
-	{"id": "dart", "name": "Dart", "blurb": "Rear-engined track coupe, huge wing"},
-	{"id": "wedge", "name": "Wedge", "blurb": "Sharp V12 wedge, engine on show"},
-	{"id": "formula", "name": "Formula", "blurb": "Open wheels, halo, front and rear wings"},
-	{"id": "bubble", "name": "Roadster", "blurb": "Open 60s V8 roadster, twin stripes"},
-	{"id": "muscle", "name": "Muscle", "blurb": "Long bonnet, twin stripes, chrome"},
-	{"id": "rally", "name": "Rally", "blurb": "Box arches, roof scoop, light pod"},
-	{"id": "proto", "name": "Proto", "blurb": "Endurance prototype with a shark fin"},
-	{"id": "pickup", "name": "Speedster", "blurb": "Open-top mid-engined hypercar"},
+	{"id": "dart", "name": "Dart", "blurb": "Rear-engined track coupe, huge wing", "rating": {"acc": 6, "top": 6, "grip": 7}, "price": 12000},
+	{"id": "wedge", "name": "Wedge", "blurb": "Sharp V12 wedge, engine on show", "rating": {"acc": 6, "top": 7, "grip": 5}, "price": 9000},
+	{"id": "formula", "name": "Formula", "blurb": "Open wheels, halo, front and rear wings", "rating": {"acc": 6, "top": 6, "grip": 6}, "price": 10000},
+	{"id": "bubble", "name": "Roadster", "blurb": "Open 60s V8 roadster, twin stripes", "rating": {"acc": 3, "top": 3, "grip": 3}, "price": 0},
+	{"id": "muscle", "name": "Muscle", "blurb": "Long bonnet, twin stripes, chrome", "rating": {"acc": 3, "top": 3, "grip": 3}, "price": 0},
+	{"id": "rally", "name": "Rally", "blurb": "Box arches, roof scoop, light pod", "rating": {"acc": 3, "top": 3, "grip": 3}, "price": 0},
+	{"id": "proto", "name": "Proto", "blurb": "Endurance prototype with a shark fin", "rating": {"acc": 3, "top": 3, "grip": 3}, "price": 0},
+	{"id": "pickup", "name": "Speedster", "blurb": "Open-top mid-engined hypercar", "rating": {"acc": 5, "top": 5, "grip": 4}, "price": 4000},
 ]
+const STATS := ["acc", "top", "grip"]
+const STAT_NAMES := {"acc": "Acceleration", "top": "Top speed", "grip": "Grip"}
+const MAX_UPGRADES := 3   # per rating, per car
+const UPGRADE_COST := [1000, 2000, 3000]  # the 1st, 2nd and 3rd step of a rating
 
 const PAINTS := [
 	{"name": "Orange", "color": Color("#ff7a1a")},
@@ -29,8 +40,115 @@ const PAINTS := [
 ]
 
 
+## Your car: the one you picked, if it's yours (a fresh save starts in the Roadster).
 static func model_index() -> int:
-	return clampi(int(Save.setting("car_model", 0)), 0, MODELS.size() - 1)
+	_migrate()
+	var mi := clampi(int(Save.setting("car_model", STARTER)), 0, MODELS.size() - 1)
+	return mi if owns(mi) else car_for_class(Sim.class_of(mi))
+
+
+const STARTER := 3  # the Roadster
+
+
+## Saves from before prices keep the car they had picked.
+static func _migrate() -> void:
+	var c := Save.cfg()
+	if c.has_section_key("garage", "legacy"):
+		return
+	var had := c.has_section_key("settings", "car_model")
+	Save.set_v("garage", "legacy", MODELS[clampi(int(Save.setting("car_model", 0)), 0, MODELS.size() - 1)].id if had else "")
+
+
+## Credits earned and spent in the garage.
+static func credits() -> int:
+	return int(Save.get_v("garage", "credits", 0))
+
+
+static func add_credits(n: int) -> void:
+	Save.set_v("garage", "credits", maxi(0, credits() + n))
+
+
+## Starters are always yours; so is the car picked before the garage had prices.
+static func owns(mi: int) -> bool:
+	if MODELS[mi].price == 0:
+		return true
+	return (Save.get_v("garage", "owned", []) as Array).has(MODELS[mi].id) or (Save.get_v("garage", "legacy", "") == MODELS[mi].id)
+
+
+## Buys a car if you have the credits. Returns true if it is now yours.
+static func buy(mi: int) -> bool:
+	if owns(mi):
+		return true
+	if credits() < MODELS[mi].price:
+		return false
+	add_credits(-MODELS[mi].price)
+	var o: Array = (Save.get_v("garage", "owned", []) as Array).duplicate()
+	o.append(MODELS[mi].id)
+	Save.set_v("garage", "owned", o)
+	return true
+
+
+## Upgrade steps bought on one rating of a car (0 to MAX_UPGRADES).
+static func upgrades(mi: int, stat: String) -> int:
+	return int((Save.get_v("garage", "up_" + MODELS[mi].id, {}) as Dictionary).get(stat, 0))
+
+
+## Credits for the next step of a rating, or -1 when it is maxed.
+static func upgrade_cost(mi: int, stat: String) -> int:
+	var n := upgrades(mi, stat)
+	return UPGRADE_COST[n] if n < MAX_UPGRADES else -1
+
+
+static func upgrade(mi: int, stat: String) -> bool:
+	var cost := upgrade_cost(mi, stat)
+	if not owns(mi) or cost < 0 or credits() < cost:
+		return false
+	add_credits(-cost)
+	var u: Dictionary = (Save.get_v("garage", "up_" + MODELS[mi].id, {}) as Dictionary).duplicate()
+	u[stat] = int(u.get(stat, 0)) + 1
+	Save.set_v("garage", "up_" + MODELS[mi].id, u)
+	return true
+
+
+## A car's ratings with its upgrades.
+static func rating(mi: int) -> Dictionary:
+	var r: Dictionary = MODELS[mi].rating.duplicate()
+	for k in STATS:
+		r[k] = mini(10, int(r[k]) + upgrades(mi, k))
+	return r
+
+
+## The car you race in a class: the one you drove there last if still yours, else your first one in it.
+static func car_for_class(cls: String) -> int:
+	var last := int(Save.setting("class_car_" + cls, -1))
+	if last >= 0 and last < MODELS.size() and Sim.class_of(last) == cls and owns(last):
+		return last
+	for mi in Sim.CLASS_MODELS[cls]:
+		if owns(mi):
+			return mi
+	return Sim.CLASS_MODELS[cls][0]
+
+
+## Picks a car you own as yours (and as your car in its class).
+static func choose(mi: int) -> void:
+	Save.set_setting("car_model", mi)
+	Save.set_setting("class_car_" + Sim.class_of(mi), mi)
+
+
+## Credits for a race finish (1st to 6th), more on harder levels; a cup podium pays a bonus.
+const RACE_PAY := [1000, 700, 500, 300, 200, 100]
+const CUP_PAY := [0, 1000, 2000, 3000]  # by trophy: none, bronze, silver, gold
+const LEVEL_PAY := {"easy": 1.0, "normal": 1.5, "pro": 2.0}
+
+
+static func race_pay(place: int, level: String) -> int:
+	if place < 1 or place > RACE_PAY.size():
+		return 0
+	return int(RACE_PAY[place - 1] * LEVEL_PAY.get(level, 1.0))
+
+
+static func cup_pay(trophy: int, level: String) -> int:
+	return int(CUP_PAY[clampi(trophy, 0, 3)] * LEVEL_PAY.get(level, 1.0))
 
 
 static func paint_index() -> int:

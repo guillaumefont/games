@@ -52,3 +52,10 @@ physics, drafting, road dirt".
   handle like shit") pulls hardest, grips least, slides early and wide. Class tuning is applied over the level's;
   use `grip_k`/`top_k` multipliers, not absolute `grip_g`/`top`. `tests/sim_test.gd` runs the keyboard driver in
   Formula on every tarmac circuit and in Muscle on its cup's circuits. Menu labels read `Sim.CLASS_NAMES`.
+- **Open garage** (Guillaume, 2026-12-07: "a very open garage with dozens of models, rated acceleration, top
+  speed, grip", "You start with low rate cars and you buy the new ones, upgrade them"): each `Garage.MODELS`
+  entry has `rating` (acc/top/grip, 1-10; 3 = the tuned feel, what rivals drive) and `price` (0 = a starter,
+  owned from the start: one per class). Credits come from race finishes and cup podiums (`Garage.race_pay`,
+  `cup_pay`); each rating takes up to 3 upgrades. `Sim.rating_tuning` turns ratings into small multipliers over
+  the class feel. Optional `secret` tuning is an Easter egg no rating shows ("There should be some Easter eggs,
+  like really formula ones could be good on dirt?"). Old saves keep the car they had picked (`legacy`).
