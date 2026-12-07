@@ -129,6 +129,19 @@ static func car_for_class(cls: String) -> int:
 	return Sim.CLASS_MODELS[cls][0]
 
 
+## Every car in garage order: class by class (as in Sim.CLASS_MODELS), cheapest first in a class.
+static func browse_order() -> Array:
+	var out := []
+	for cls in Sim.CLASS_MODELS:
+		var ms: Array = (Sim.CLASS_MODELS[cls] as Array).duplicate()
+		ms.sort_custom(func(a, b): return MODELS[a].price < MODELS[b].price or (MODELS[a].price == MODELS[b].price and a < b))
+		out.append_array(ms)
+	for i in MODELS.size():
+		if not out.has(i):
+			out.append(i)
+	return out
+
+
 ## Picks a car you own as yours (and as your car in its class).
 static func choose(mi: int) -> void:
 	Save.set_setting("car_model", mi)
