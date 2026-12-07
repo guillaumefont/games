@@ -20,6 +20,16 @@ const MODELS := [
 	{"id": "rally", "name": "Rally", "blurb": "Box arches, roof scoop, light pod", "rating": {"acc": 3, "top": 3, "grip": 3}, "price": 0},
 	{"id": "proto", "name": "Proto", "blurb": "Endurance prototype with a shark fin", "rating": {"acc": 3, "top": 3, "grip": 3}, "price": 0},
 	{"id": "pickup", "name": "Speedster", "blurb": "Open-top mid-engined hypercar", "rating": {"acc": 5, "top": 5, "grip": 4}, "price": 4000},
+	# Formula cars from six eras, drawn from Guillaume's photos (2026-12-07: "two Formula Ones from
+	# different eras because they're supposed to race each other"). Hidden strengths are Easter eggs.
+	{"id": "f60", "name": "Cigar", "blurb": "1960s: skinny tyres, no wings", "rating": {"acc": 3, "top": 3, "grip": 3}, "price": 0,
+		"secret": {"loose": 0.95, "grass_mu": 0.72, "grass_top": 24.0}},
+	{"id": "f69", "name": "Stilts", "blurb": "1969: a wing on stilts", "rating": {"acc": 4, "top": 4, "grip": 4}, "price": 3000,
+		"secret": {"grass_mu": 0.62, "grass_top": 21.0}},
+	{"id": "f86", "name": "Turbo", "blurb": "1986: huge power, wide sidepods", "rating": {"acc": 7, "top": 7, "grip": 4}, "price": 8000},
+	{"id": "f02", "name": "Screamer", "blurb": "2002: a V10 at full song", "rating": {"acc": 6, "top": 8, "grip": 6}, "price": 14000},
+	{"id": "f20", "name": "Halo", "blurb": "2019: wide wings, the halo", "rating": {"acc": 6, "top": 7, "grip": 7}, "price": 16000},
+	{"id": "f24", "name": "Groundforce", "blurb": "2024: sucked to the road", "rating": {"acc": 7, "top": 7, "grip": 8}, "price": 20000},
 ]
 const STATS := ["acc", "top", "grip"]
 const STAT_NAMES := {"acc": "Acceleration", "top": "Top speed", "grip": "Grip"}

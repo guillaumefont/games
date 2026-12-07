@@ -72,6 +72,13 @@ func _process(_d: float) -> bool:
 	for c in g.race.cars:
 		gt[Sim.class_of(c.model)] = true
 	check(gt.keys() == ["gt"] and Sim.track_class(g.track_def) == "gt", "a Club Cup race is all GT cars (%s on %s)" % [str(gt.keys()), g.track_def.name])
+	# an Easter egg: the 1960s Cigar keeps its grip on gravel, which no rating shows
+	var cigar := Garage.MODELS.map(func(m): return m.id).find("f60")
+	Save.set_setting("car_model", cigar)
+	g._on_action("quick", "timber")
+	check(g.player.model == cigar and g.player.tun.loose > Sim.TUNING.loose, "the Cigar holds on in the dirt (loose %.2f)" % g.player.tun.loose)
+	Save.set_setting("car_model", saved_model)
+	g._on_action("menu", null)
 	# the Formula Cup: Formula cars on a GT circuit (they share the tarmac, never a race)
 	var fi := Cups.ALL.map(func(c): return c.id).find("formula")
 	g.cup_run = {"cup": fi, "round": 0, "points": {}, "level": g.race_level}
