@@ -71,3 +71,7 @@ physics, drafting, road dirt".
   another stretch of road; trees keep clear of them (`Props.avoid`). Drawn as one MultiMesh with
   `shaders/spectator.gdshader`: they bob and look around, and turn, jump and wave when a car comes near
   (`Crowd.watch` hands the shader the cars' positions each frame). About 350 people a track, built in ~10 ms.
+- **Dirt stages show two tyre ruts** (Guillaume, 2026-12-07: "change the dirt layout to have two tire tracks"):
+  `World._dirt_ruts` lays one soft-edged strip over gravel roads (`RUT_PROFILE`, offsets as fractions of the
+  half width, so it follows bends and any road width): darker packed ruts, a grassy crown between, grassy
+  verges. Looks only, grip unchanged.
