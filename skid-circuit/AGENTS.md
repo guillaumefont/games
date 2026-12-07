@@ -43,8 +43,12 @@ physics, drafting, road dirt".
   with the class's first car and its name, sits under the title of every cup and circuit tile, and under
   the car name in the garage. Names come from `Sim.CLASS_NAMES` when it exists, colours from
   `Ui.CLASS_COLORS`; a new class gets a tag with no menu change.
-- **Classes now** (Guillaume, 2026-12-07, chose on a card): `gt` (Dart, Wedge, Roadster, Muscle, Speedster),
-  `formula` (Formula, Proto), `rally` (Rally). Club/National/Masters and their tarmac circuits are the GT series
-  (the default class of a track or cup is `gt`). GT keeps the reference feel the game was tuned on. Formula has
-  no feel, tracks or cup yet (next step), and each class should reach four cars. Menu labels read
-  `Sim.CLASS_NAMES`.
+- **Classes now** (Guillaume, 2026-12-07): `gt` (Dart, Wedge, Roadster, Speedster), `formula` (Formula, Proto),
+  `muscle` (Muscle), `rally` (Rally). Races never mix classes. Tarmac circuits are shared by GT, Formula and Muscle
+  (`Sim.track_classes`); gravel is rally only. Club/National/Masters are the GT series; the Formula Cup (fast
+  circuits) and Muscle Cup (wide circuits) open after the Club Cup (`"after"` in `cups.gd`, `Cups.gate`). In a
+  quick race, rivals drive your car's class when the track allows it (`Sim.race_class`). GT keeps the reference
+  feel; Formula grips and turns in harder, slides less, hates grass; Muscle ("quick from the start but should
+  handle like shit") pulls hardest, grips least, slides early and wide. Class tuning is applied over the level's;
+  use `grip_k`/`top_k` multipliers, not absolute `grip_g`/`top`. `tests/sim_test.gd` runs the keyboard driver in
+  Formula on every tarmac circuit and in Muscle on its cup's circuits. Menu labels read `Sim.CLASS_NAMES`.

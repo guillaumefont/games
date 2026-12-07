@@ -48,14 +48,38 @@ const HANDLING_NAMES := ["easy", "normal", "pro"]
 ## only the feel changes, and it should be felt in the first corner, not read off a stats sheet.
 ## "gt" (Guillaume, 2026-12-07, "I want it for GT series"): the road-going racers, on the tarmac
 ## circuits with kerbs. The reference feel the game was tuned on: planted, and it slides when you push.
-## "formula": the open-wheelers and the prototype, waiting for their own feel and fast circuits.
+## "formula": the open-wheeler and the prototype, on the same tarmac circuits as GT, never in the same race.
 ## "rally": built for gravel. The tail steps out sooner and
 ## further, the car catches its own slide quicker when you let go, and the verge beside the road is
 ## only a little slower: loose, but calm. (A slide still scrubs speed like any car's: that is how you
 ## slow for the bend on gravel. With less scrub, a test driver went into the trees 4x as often.)
 const CLASSES := {
 	"gt": {},
-	"formula": {},
+	# "formula" (the open-wheeler and the prototype): glued to the road and quick. Faster, more grip and
+	# a sharper turn-in, and the tail holds on longer before it steps out, so you take a corner on the
+	# grip rather than sideways. The price: the grass is far slower and slipperier than for a GT car.
+	"formula": {
+		"top_k": 1.05,       # faster flat out
+		"grip_k": 1.1,      # x the level's tyre grip: corners quicker
+		"grip": 1.4,         # sharper turn-in
+		"accel": 0.52,       # pulls harder
+		"drift_delay": 0.55,  # holds its grip longer before it slides
+		"slide": 3.0,        # and slides less (travel follows the nose quicker)
+		"grass_mu": 0.45,    # off the road is a disaster
+		"grass_top": 14.0,
+	},
+	# "muscle" (Guillaume, 2026-12-07: muscle cars don't race the others, their handling and
+	# performance should be different): big power, little grip. It pulls hard off the corner, the tail
+	# steps out early and wide, and it comes back lazily: you steer it with the slide.
+	"muscle": {
+		"accel": 0.6,        # pulls hardest of all
+		"top_k": 0.97,       # but tops out lower
+		"grip_k": 0.95,       # x the level's tyre grip: less grip
+		"grip": 1.05,        # a lazier turn-in
+		"drift_delay": 0.42, # the tail steps out early
+		"slide": 2.1,        # and wide
+		"catch": 4.0,        # and comes back lazily when you let go
+	},
 	"rally": {
 		"loose": 0.9,        # keeps most of its grip on gravel
 		"drift_delay": 0.36, # the tail steps out sooner when you hold a turn
@@ -68,11 +92,11 @@ const CLASSES := {
 	},
 }
 ## Which garage models (Garage.MODELS indices) belong to which class: GT = Dart, Wedge, Roadster,
-## Muscle, Speedster; Formula = Formula, Proto; Rally = Rally. The first of each is the car a cup
+## Speedster; Formula = Formula, Proto; Muscle = Muscle; Rally = Rally. The first of each is the car a cup
 ## lends you when yours is of another class.
-const CLASS_MODELS := {"gt": [0, 1, 3, 4, 7], "formula": [2, 6], "rally": [5]}
+const CLASS_MODELS := {"gt": [0, 1, 3, 7], "formula": [2, 6], "muscle": [4], "rally": [5]}
 ## The names shown in menus. Read class labels from here.
-const CLASS_NAMES := {"gt": "GT", "formula": "Formula", "rally": "Rally"}
+const CLASS_NAMES := {"gt": "GT", "formula": "Formula", "muscle": "Muscle", "rally": "Rally"}
 
 
 static func class_of(model: int) -> String:
@@ -82,9 +106,27 @@ static func class_of(model: int) -> String:
 	return "gt"
 
 
-## The class a track is made for (its "class", GT by default).
+## The classes a track is raced by: tarmac circuits are shared by GT, Formula and Muscle (separate races,
+## Guillaume 2026-12-07), gravel stages are the rally class's alone.
+static func track_classes(def: Dictionary) -> Array:
+	if def.has("class"):
+		return [def.class]
+	return ["rally"] if def.get("surface", "tarmac") == "gravel" else ["gt", "formula", "muscle"]
+
+
+## The main class of a track (the first of track_classes).
 static func track_class(def: Dictionary) -> String:
-	return def.get("class", "gt")
+	return track_classes(def)[0]
+
+
+## The class a race on this track is run in: the one asked for, else the player's car's class when
+## the track is raced by it, else the track's main class. Rivals all drive it: no mixing.
+static func race_class(def: Dictionary, opts: Dictionary) -> String:
+	if opts.has("car_class"):
+		return opts.car_class
+	if opts.has("player_model") and track_classes(def).has(class_of(opts.player_model)):
+		return class_of(opts.player_model)
+	return track_class(def)
 
 const G := 9.81
 
@@ -838,12 +880,13 @@ static func make_race(t: Track, opts := {}) -> Race:
 	var total := rivals + (0 if no_player else 1)
 	var player_slot: int = -1 if no_player else mini(total - 1, opts.get("player_slot", total / 2 + 1))
 	var ri := 0
+	var rc := race_class(t.def, opts)
 	for s in total:
 		var car := Car.new()
 		if s == player_slot:
 			car.name = "You"
 			car.color = opts.get("player_color", PLAYER_COLOR)
-			car.model = opts.get("player_model", CLASS_MODELS[opts.get("car_class", track_class(t.def))][0])
+			car.model = opts.get("player_model", CLASS_MODELS[rc][0])
 			car.is_player = true
 		else:
 			# rivals: the roster in order, skipping any paint too close to the player's
@@ -856,8 +899,8 @@ static func make_race(t: Track, opts := {}) -> Race:
 					break
 			car.name = r.name
 			car.color = r.color
-			# rivals drive the track's class of car: no mixing (Guillaume, 2026-12-07)
-			var pool: Array = CLASS_MODELS[opts.get("car_class", track_class(t.def))]
+			# rivals all drive the race's class of car: no mixing (Guillaume, 2026-12-07)
+			var pool: Array = CLASS_MODELS[rc]
 			car.model = pool[(s * 3 + 1) % pool.size()]
 			var skill: float = opts.get("skill", 0.9) - (float(s) / total) * 0.04 + randf() * 0.02
 			car.skill = clampf(skill, 0.8, 1.0)
@@ -866,6 +909,7 @@ static func make_race(t: Track, opts := {}) -> Race:
 		if not ct.is_empty():
 			car.tun = race.tun.duplicate()
 			car.tun.merge(ct, true)
+			car.tun.grip_g = race.tun.grip_g * ct.get("grip_k", 1.0)
 		place_on_grid(t, car, s)
 		race.cars.append(car)
 	return race
