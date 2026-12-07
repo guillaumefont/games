@@ -1,66 +1,66 @@
 class_name Tracks
 extends RefCounted
 ## The circuits: control points of a closed centreline (metres), driven in point order.
-## width: road width. runoff: grass between the kerb and the tyre wall. theme: the look.
+## width: road width (widened ~25% on 2026-12-07, Guillaume: "Make the road larger"). runoff: grass between the kerb and the tyre wall. theme: the look.
 ## class: the kind of car it is raced with (Sim.CLASSES, "gt" by default); surface: "tarmac"
 ## (default) or "gravel" (rally stages: looser, no kerbs).
 
 const ALL := [
 	{
 		"id": "pines", "name": "Pine Hairpins", "blurb": "Tight and technical, drift heaven", "laps": 3,
-		"width": 10.5, "runoff": 5.0, "theme": "pines",
+		"width": 13.0, "runoff": 5.0, "theme": "pines",
 		"points": [[0, 0], [96, 0], [150, 22], [166, 76], [132, 116], [76, 122], [56, 164], [92, 210], [168, 212], [222, 180], [262, 214], [256, 286], [190, 318], [80, 322], [-10, 300], [-60, 250], [-36, 196], [-82, 150], [-112, 96], [-96, 34], [-54, 6]],
 	},
 	{
 		"id": "harbour", "name": "Harbour Loop", "blurb": "Flowing, fast sweepers", "laps": 3,
-		"width": 11.5, "runoff": 6.0, "theme": "harbour",
+		"width": 14.5, "runoff": 6.0, "theme": "harbour",
 		"points": [[0, 0], [120, -6], [210, 8], [262, 58], [268, 132], [226, 190], [150, 205], [96, 248], [50, 318], [-30, 336], [-104, 300], [-130, 226], [-106, 160], [-136, 96], [-120, 30], [-70, 4]],
 	},
 	{
 		"id": "mile", "name": "Desert Mile", "blurb": "A long straight, then the twisty bit", "laps": 3,
-		"width": 12.5, "runoff": 8.0, "theme": "desert",
+		"width": 15.5, "runoff": 8.0, "theme": "desert",
 		"points": [[0, 0], [200, 0], [380, 0], [450, 30], [470, 100], [430, 160], [360, 166], [316, 204], [300, 268], [236, 300], [170, 270], [150, 210], [96, 186], [30, 214], [-40, 250], [-110, 226], [-140, 150], [-120, 70], [-70, 14]],
 	},
 	{
 		"id": "snow", "name": "Snow Ridge", "blurb": "Switchbacks down the mountain", "laps": 3,
-		"width": 10.5, "runoff": 5.0, "theme": "snow",
+		"width": 13.0, "runoff": 5.0, "theme": "snow",
 		"points": [[0, 0], [110, 0], [170, 30], [180, 90], [140, 130], [150, 190], [210, 220], [230, 290], [180, 340], [100, 330], [60, 280], [0, 300], [-70, 280], [-100, 220], [-60, 170], [-90, 110], [-70, 40]],
 	},
 	{
 		"id": "docks", "name": "Dockside", "blurb": "Fast, with a chicane to thread", "laps": 3,
-		"width": 11.5, "runoff": 6.0, "theme": "harbour",
+		"width": 14.5, "runoff": 6.0, "theme": "harbour",
 		"points": [[0, 0], [160, 0], [240, 20], [280, 80], [250, 140], [300, 200], [290, 270], [220, 300], [150, 270], [100, 300], [30, 310], [-40, 280], [-60, 210], [-20, 160], [-70, 110], [-80, 40]],
 	},
 	{
 		"id": "eight", "name": "Figure Eight", "blurb": "Over the bridge, under the bridge", "laps": 3,
-		"width": 10.5, "runoff": 5.0, "theme": "harbour",
+		"width": 13.0, "runoff": 5.0, "theme": "harbour",
 		"points": [[-40, -40], [80, 80], [150, 125], [215, 110], [240, 55], [225, -5], [175, -40], [110, -55], [70, -20], [0, 40], [-70, 100], [-140, 125], [-210, 105], [-240, 50], [-225, -10], [-170, -50], [-110, -80]],
 	},
 	{
 		"id": "spiral", "name": "Loop Road", "blurb": "A tight loop that climbs over itself", "laps": 3,
-		"width": 10.5, "runoff": 5.0, "theme": "pines",
+		"width": 13.0, "runoff": 5.0, "theme": "pines",
 		"points": [[-60, 0], [80, 0], [190, 0], [250, -30], [270, -90], [235, -145], [170, -150], [130, -105], [135, -40], [150, 40], [180, 110], [150, 170], [80, 170], [30, 120], [-30, 150], [-90, 190], [-160, 170], [-190, 100], [-170, 30], [-130, 2]],
 	},
 	{
 		"id": "switch", "name": "Hairpin Pass", "blurb": "Four switchbacks, then the viaduct over them all", "laps": 2,
-		"width": 14.0, "runoff": 9.0, "theme": "snow",
+		"width": 17.0, "runoff": 9.0, "theme": "snow",
 		"points": [[0, 0], [120, 0], [230, 0], [262, 30], [230, 60], [120, 60], [10, 60], [-22, 90], [10, 120], [120, 120], [230, 120], [262, 150], [230, 180], [120, 180], [10, 180], [-30, 210], [0, 260], [80, 270], [130, 240], [140, 180], [140, 90], [140, -10], [130, -70], [60, -100], [-40, -90], [-80, -50], [-60, -10]],
 	},
 	{
 		"id": "canyon", "name": "Canyon Run", "blurb": "Blind kinks between the rocks", "laps": 3,
-		"width": 11.5, "runoff": 6.0, "theme": "desert",
+		"width": 14.5, "runoff": 6.0, "theme": "desert",
 		"points": [[0, 0], [140, -10], [220, 30], [230, 100], [170, 140], [200, 210], [160, 270], [80, 260], [40, 200], [-30, 230], [-100, 200], [-110, 120], [-75, 75], [-80, 25]],
 	},
 	# Rally stages (Guillaume, 2026-12-07: "Kind of feel like there's a rally"): gravel, raced by
 	# rally cars only. A first trial of car classes.
 	{
 		"id": "timber", "name": "Timber Stage", "blurb": "Gravel through the pines, esses and a hairpin", "laps": 3,
-		"width": 10.0, "runoff": 4.0, "theme": "forest", "class": "rally", "surface": "gravel",
+		"width": 12.5, "runoff": 4.0, "theme": "forest", "class": "rally", "surface": "gravel",
 		"points": [[0, 0], [90, 0], [150, -20], [200, 10], [230, 70], [200, 120], [140, 110], [100, 140], [110, 200], [170, 230], [240, 220], [290, 250], [300, 320], [240, 360], [150, 350], [60, 370], [-20, 340], [-50, 280], [-20, 220], [-60, 170], [-110, 140], [-120, 80], [-80, 30]],
 	},
 	{
 		"id": "quarry", "name": "Red Quarry", "blurb": "Wide red dirt, long slides", "laps": 3,
-		"width": 11.0, "runoff": 5.0, "theme": "quarry", "class": "rally", "surface": "gravel",
+		"width": 14.0, "runoff": 5.0, "theme": "quarry", "class": "rally", "surface": "gravel",
 		"points": [[0, 0], [120, 0], [200, 30], [230, 90], [190, 140], [120, 150], [90, 200], [130, 250], [210, 260], [260, 300], [240, 370], [160, 390], [60, 360], [0, 300], [-60, 320], [-130, 290], [-150, 220], [-110, 170], [-140, 110], [-120, 40], [-60, 5]],
 	},
 ]
