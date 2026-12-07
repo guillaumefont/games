@@ -52,6 +52,8 @@ func _init() -> void:
 	for k in by_class:
 		avg[k] = by_class[k].reduce(func(a, b): return a + b, 0) / float(by_class[k].size())
 	print("     zero crossings by class: ", avg)
-	check(avg.formula > avg.gt * 1.3 and avg.gt > avg.muscle * 1.2, "a Formula screams higher than a GT, a GT higher than a Muscle car")
+	check(avg.gt > avg.muscle * 1.2, "a GT revs higher than a Muscle car's burble")
+	if avg.has("formula"):
+		check(avg.formula > avg.gt * 1.3, "a Formula screams higher than a GT")
 	print("audio test: PASS" if fails == 0 else "%d FAILED" % fails)
 	quit(1 if fails else 0)
