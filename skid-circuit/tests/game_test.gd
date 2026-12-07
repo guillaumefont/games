@@ -62,7 +62,19 @@ func _process(_d: float) -> bool:
 		models[Sim.class_of(c.model)] = true
 	check(models.keys() == ["rally"] and Sim.track_class(g.track_def) == "rally", "a Rally Cup race is all rally cars on a rally stage (%s on %s)" % [str(models.keys()), g.track_def.name])
 	var rp: Sim.Car = g.player
-	check(rp.tun.get("loose", 0.0) > Sim.TUNING.loose, "the rally car grips the gravel better than a circuit car would")
+	check(rp.tun.get("loose", 0.0) > Sim.TUNING.loose, "the rally car grips the gravel better than a GT car would")
+	# the GT series: the Club Cup is raced in GT cars only, even if you picked the Formula
+	var saved_model = Save.setting("car_model", 0)
+	Save.set_setting("car_model", Sim.CLASS_MODELS.formula[0])
+	g.cup_run = {"cup": 0, "round": 0, "points": {}, "level": g.race_level}
+	g._cup_race()
+	var gt := {}
+	for c in g.race.cars:
+		gt[Sim.class_of(c.model)] = true
+	check(gt.keys() == ["gt"] and Sim.track_class(g.track_def) == "gt", "a Club Cup race is all GT cars (%s on %s)" % [str(gt.keys()), g.track_def.name])
+	Save.set_setting("car_model", saved_model)
+	for k in Sim.CLASS_MODELS:
+		check(Sim.CLASS_NAMES.has(k) and Sim.CLASSES.has(k), "class %s has a name and a feel" % k)
 	g.cup_run = {}
 	g._on_action("menu", null)
 

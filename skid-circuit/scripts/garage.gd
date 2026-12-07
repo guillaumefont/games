@@ -1,7 +1,7 @@
 class_name Garage
 extends RefCounted
-## The garage: car models and paints. Looks only: every model drives the same, so a pick is about
-## style, never about speed. The chosen paint also colours the race HUD (Guillaume, 2026-12-06).
+## The garage: car models and paints. Each model belongs to a class (Sim.CLASS_MODELS: GT, Formula,
+## Rally) with its own feel; within a class the cars drive the same, so a pick there is about style. The chosen paint also colours the race HUD (Guillaume, 2026-12-06).
 ## Cars are drawn in car space, in metres: +x is the nose, the body is Sim.CAR_LENGTH x CAR_WIDTH.
 
 const MODELS := [
