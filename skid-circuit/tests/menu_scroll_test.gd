@@ -1,0 +1,108 @@
+extends SceneTree
+## Every menu scrolls with a finger dragged on its tiles (Guillaume, 2026-12-07: "I cannot scroll the
+## track selection"). On a phone, Godot's ScrollContainer starts a drag from the press its children
+## pass up to it, so a press on a tile must reach the scroll, a tap must still pick the tile, and the
+## garage's car carousel keeps its own sideways swipe.
+
+var fails := 0
+var g: Game
+var f := 0
+var got := []
+var step := 0
+var screens := [
+	["Quick race list", "pick", "quick"],
+	["Time trial list", "pick", "trial"],
+	["Championship", "cups", null],
+	["Garage", "garage", null],
+	["Settings", "settings", null],
+	["Main menu", "menu", null],
+]
+
+
+func check(ok: bool, what: String) -> void:
+	print(("ok   " if ok else "FAIL ") + what)
+	if not ok:
+		fails += 1
+
+
+func _initialize() -> void:
+	Save.reset()
+	Save.set_setting("tutorial_done", true)
+	g = load("res://scenes/main.tscn").instantiate()
+	g.autoplay = true
+	root.add_child(g)
+
+
+func find(n: Node, cond: Callable) -> Array:
+	var out := []
+	var stack: Array[Node] = [n]
+	while not stack.is_empty():
+		var c: Node = stack.pop_front()
+		if cond.call(c):
+			out.append(c)
+		stack.append_array(c.get_children())
+	return out
+
+
+func press(p: Vector2, down: bool) -> void:
+	var e := InputEventMouseButton.new()
+	e.button_index = MOUSE_BUTTON_LEFT
+	e.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
+	e.pressed = down
+	e.position = p
+	e.global_position = p
+	root.push_input(e, true)
+
+
+func _process(_d: float) -> bool:
+	f += 1
+	if f < 3:
+		return false
+	if step < screens.size():
+		var s: Array = screens[step]
+		if f % 3 == 0:
+			g._on_action(s[1], s[2])  # the screen is built; let a frame pass so it settles
+			return false
+		if f % 3 == 1:
+			return false
+		var sc: ScrollContainer = find(g.hud.screen, func(n): return n is ScrollContainer).front()
+		var stops := find(sc, func(n): return n is Control and n != sc and n.mouse_filter == Control.MOUSE_FILTER_STOP and not n.has_meta("own_drag"))
+		check(stops.is_empty(), "%s: nothing in the scroll swallows a finger drag (%s)" % [s[0], str(stops.map(func(n): return n.get_class()))])
+		var r := sc.get_global_rect()
+		var btns := find(sc, func(n): return n is Button and not n.disabled and r.encloses(n.get_global_rect()))
+		if btns.is_empty():
+			check(false, "%s: has a button to press" % s[0])
+		else:
+			got.clear()
+			var cb := func(ev): got.append(ev)
+			sc.gui_input.connect(cb)
+			press(btns[0].get_global_rect().get_center(), true)
+			check(got.size() == 1, "%s: a press on a tile reaches the scroll" % s[0])
+			sc.gui_input.disconnect(cb)
+			g._on_action("menu", null)  # drop the half-press
+		step += 1
+		f = 2
+		return false
+	# a tap still picks a circuit: the quick race list, a tap on the first circuit
+	if step == screens.size():
+		g._on_action("pick", "quick")
+		step += 1
+		return false
+	if step == screens.size() + 1:
+		step += 1
+		return false
+	if step == screens.size() + 2:
+		var sc: ScrollContainer = find(g.hud.screen, func(n): return n is ScrollContainer).front()
+		var tiles := find(sc, func(n): return n is Button and find(n, func(x): return x is Ui.TrackThumb).size() > 0)
+		var before := g.hud.screen
+		press(tiles[0].get_global_rect().get_center(), true)
+		press(tiles[0].get_global_rect().get_center(), false)
+		check(g.hud.screen != before, "a tap on a circuit still opens what comes next")
+		# the garage carousel keeps its swipe
+		g._on_action("garage", null)
+		var car := find(g.hud.screen, func(n): return n.has_meta("own_drag"))
+		check(car.size() == 1 and car[0].mouse_filter == Control.MOUSE_FILTER_STOP, "the garage car carousel keeps its own swipe")
+		print("FAILED: %d" % fails if fails else "ALL PASSED")
+		quit(1 if fails else 0)
+		step += 1
+	return false

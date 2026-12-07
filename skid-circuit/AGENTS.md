@@ -75,3 +75,9 @@ physics, drafting, road dirt".
   `World._dirt_ruts` lays one soft-edged strip over gravel roads (`RUT_PROFILE`, offsets as fractions of the
   half width, so it follows bends and any road width): darker packed ruts, a grassy crown between, grassy
   verges. Looks only, grip unchanged.
+- **Menus scroll by finger** (Guillaume, 2026-12-07: "I cannot scroll the track selection"). Godot's
+  ScrollContainer only starts a touch drag from a press its children pass up, and a Button (or a bare
+  `Control` spacer) stops it by default. `Hud.open_screen` sets everything inside the scroll to
+  `MOUSE_FILTER_PASS` once the screen is built; a control that needs the drag itself sets meta `own_drag`
+  (the garage carousel). Headless Godot has no touchscreen, so `tests/menu_scroll_test.gd` checks that a
+  press on a tile reaches the scroll in every menu, and that a tap still picks.

@@ -36,6 +36,8 @@ jobs:
         run: ./godot --headless --path . --script tests/sim_test.gd
       - name: The game (menus, quick race, time trial ghost, a championship to its trophy)
         run: ./godot --headless --path . --script tests/game_test.gd
+      - name: Menus scroll with a finger (a drag on a tile reaches the scroll, a tap still picks)
+        run: ./godot --headless --path . --script tests/menu_scroll_test.gd
       - name: Switching tracks (every track from the menu, with a live camera)
         run: ./godot --headless --path . --script tests/track_switch_test.gd
       - name: Clumsy thumb does clean laps on easy
