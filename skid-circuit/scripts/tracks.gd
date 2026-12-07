@@ -80,6 +80,11 @@ static func reversed(def: Dictionary) -> Dictionary:
 	return d
 
 
+## The ground a circuit is on: "tarmac" (road) or "gravel" (dirt).
+static func surface(def: Dictionary) -> String:
+	return def.get("surface", "tarmac")
+
+
 static func by_id(id: String) -> Dictionary:
 	var base := id.trim_suffix("-r")
 	for d in ALL:
