@@ -2,6 +2,8 @@ class_name Tracks
 extends RefCounted
 ## The circuits: control points of a closed centreline (metres), driven in point order.
 ## width: road width. runoff: grass between the kerb and the tyre wall. theme: the look.
+## class: the kind of car it is raced with (Sim.CLASSES, "circuit" by default); surface: "tarmac"
+## (default) or "gravel" (rally stages: looser, no kerbs).
 
 const ALL := [
 	{
@@ -48,6 +50,18 @@ const ALL := [
 		"id": "canyon", "name": "Canyon Run", "blurb": "Blind kinks between the rocks", "laps": 3,
 		"width": 11.5, "runoff": 6.0, "theme": "desert",
 		"points": [[0, 0], [140, -10], [220, 30], [230, 100], [170, 140], [200, 210], [160, 270], [80, 260], [40, 200], [-30, 230], [-100, 200], [-110, 120], [-75, 75], [-80, 25]],
+	},
+	# Rally stages (Guillaume, 2026-12-07: "Kind of feel like there's a rally"): gravel, raced by
+	# rally cars only. A first trial of car classes.
+	{
+		"id": "timber", "name": "Timber Stage", "blurb": "Gravel through the pines, esses and a hairpin", "laps": 3,
+		"width": 10.0, "runoff": 4.0, "theme": "forest", "class": "rally", "surface": "gravel",
+		"points": [[0, 0], [90, 0], [150, -20], [200, 10], [230, 70], [200, 120], [140, 110], [100, 140], [110, 200], [170, 230], [240, 220], [290, 250], [300, 320], [240, 360], [150, 350], [60, 370], [-20, 340], [-50, 280], [-20, 220], [-60, 170], [-110, 140], [-120, 80], [-80, 30]],
+	},
+	{
+		"id": "quarry", "name": "Red Quarry", "blurb": "Wide red dirt, long slides", "laps": 3,
+		"width": 11.0, "runoff": 5.0, "theme": "quarry", "class": "rally", "surface": "gravel",
+		"points": [[0, 0], [120, 0], [200, 30], [230, 90], [190, 140], [120, 150], [90, 200], [130, 250], [210, 260], [260, 300], [240, 370], [160, 390], [60, 360], [0, 300], [-60, 320], [-130, 290], [-150, 220], [-110, 170], [-140, 110], [-120, 40], [-60, 5]],
 	},
 ]
 

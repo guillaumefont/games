@@ -23,6 +23,11 @@ const TUNING := {
 	"rubber": 0.07,      # grip lost on road black with skid marks (slightly; dirt is worse)
 	"offline": 0.08,     # grip lost off the rubbered racing line (dust)
 	"bite": 0.0,         # turning harder than the tyres hold: they scrub this much speed (m/s per second), so the car tightens its line instead of running wide
+	"loose": 0.7,        # grip on a gravel road (rally stages), as a share of tarmac; rally cars keep more
+	"catch": 4.0,        # with no input, how fast the car straightens its own slide
+	"grass_mu": 0.55,    # grip on the grass
+	"grass_top": 17.0,   # top speed on the grass (m/s)
+	"top_k": 1.0,        # the car class's share of the top speed
 }
 
 ## Handling presets, picked in Settings, applied over TUNING (which is "pro").
@@ -38,6 +43,42 @@ const HANDLING := {
 }
 const HANDLING_NAMES := ["easy", "normal", "pro"]
 
+## Car classes (Guillaume, 2026-12-07: car types with their own feel, races that don't mix them, and
+## each class on its own kind of track). Applied over the level's tuning, per car. Same two controls;
+## only the feel changes, and it should be felt in the first corner, not read off a stats sheet.
+## "circuit": every other car, as before. "rally": built for gravel. The tail steps out sooner and
+## further, the car catches its own slide quicker when you let go, and the verge beside the road is
+## only a little slower: loose, but calm. (A slide still scrubs speed like any car's: that is how you
+## slow for the bend on gravel. With less scrub, a test driver went into the trees 4x as often.)
+const CLASSES := {
+	"circuit": {},
+	"rally": {
+		"loose": 0.9,        # keeps most of its grip on gravel
+		"drift_delay": 0.36, # the tail steps out sooner when you hold a turn
+		"slide": 1.9,        # and further (the direction of travel lags the nose more)
+		"catch": 5.5,        # let go and it straightens quickly by itself
+		"grass_mu": 0.78,    # the verge is just looser gravel
+		"grass_top": 25.0,
+		"accel": 0.5,
+		"top_k": 0.96,       # a touch slower flat out (on tarmac, against circuit cars)
+	},
+}
+## Which garage models (Garage.MODELS indices) belong to which class. Only the rally car is a rally
+## car for now; the rest stay "circuit" until the trial says how the classes should split.
+const CLASS_MODELS := {"circuit": [0, 1, 2, 3, 4, 6, 7], "rally": [5]}
+
+
+static func class_of(model: int) -> String:
+	for k in CLASS_MODELS:
+		if CLASS_MODELS[k].has(model):
+			return k
+	return "circuit"
+
+
+## The class a track is made for (its "class", circuit by default).
+static func track_class(def: Dictionary) -> String:
+	return def.get("class", "circuit")
+
 const G := 9.81
 
 const CAR_LENGTH := 4.3
@@ -50,7 +91,6 @@ const ROSTER := [
 	{"name": "Iris", "color": Color("#8854d0")}, {"name": "Kit", "color": Color("#0fb9b1")},
 ]
 const PLAYER_COLOR := Color("#ff7a1a")
-const MODEL_COUNT := 8  # Garage.MODELS.size(): car looks, all driving the same
 
 
 ## Two paints a glance can tell apart (rivals never wear the player's colour).
@@ -136,7 +176,8 @@ class Car:
 	var in_steer := 0.0
 	var in_analog := false
 	var color := Color.WHITE
-	var model := 0  # Garage.MODELS index: looks only
+	var model := 0  # Garage.MODELS index: its looks, and its class (Sim.CLASSES)
+	var tun := {}  # the race's tuning with this car's class over it (empty: the race's)
 	var name := "Car"
 	var ai: AI = null
 	var is_player := false
@@ -257,7 +298,7 @@ static func build_track(def: Dictionary, ds := 2.0) -> Track:
 	_racing_line(tr)
 	_find_corners(tr)
 	_find_bridges(tr)
-	tr.lanes = int(ceil((tr.width + 2.8) / 2.0))
+	tr.lanes = int(ceil((tr.width + 2.8) / 2.0))  # (gravel stages have no kerbs: see _find_kerbs)
 	tr.dirt.resize(N * tr.lanes)
 	tr.rubber.resize(N * tr.lanes)
 	_find_kerbs(tr)
@@ -269,6 +310,8 @@ static func build_track(def: Dictionary, ds := 2.0) -> Track:
 static func _find_kerbs(t: Track) -> void:
 	var n := t.n
 	t.kerb_side.resize(n)
+	if t.def.get("surface", "tarmac") == "gravel":
+		return  # a rally stage: gravel all the way to the trees, no kerbs
 	for i in n:
 		var m := 0.0
 		var at := i
@@ -515,18 +558,20 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 		ramp = 0.0 if absf(steer) < 0.06 else minf(1.0, 0.3 + 0.7 * pow((absf(steer) - 0.06) / 0.94, 1.3))
 
 	# grip under the tyres: surface, then dust off the rubbered line, then dirt dragged on
-	var mu := 1.0
+	var gravel: bool = t.def.get("surface", "tarmac") == "gravel"
+	var mu: float = tun.loose if gravel else 1.0
 	if c.surface == "kerb":
 		mu = 0.9
 	elif c.surface == "grass":
-		mu = 0.55
+		mu = tun.grass_mu
 	if c.surface != "grass":
 		var away := absf(c.off - t.line_d[c.idx])
 		mu *= 1.0 - tun.offline * clampf((away - 2.0) / 4.0, 0.0, 1.0)
 		var dd := t.dirt_at(c.idx, c.off)
 		mu *= 1.0 - tun.dirt * dd
 		# skid marks: rubber laid by sliding tyres makes the road a touch slippery (Guillaume, 2026-12-06)
-		mu *= 1.0 - tun.get("rubber", 0.07) * t.rubber[c.idx * t.lanes + t.lane_of(c.off)]
+		if not gravel:
+			mu *= 1.0 - tun.get("rubber", 0.07) * t.rubber[c.idx * t.lanes + t.lane_of(c.off)]
 		# tyres clean the road a little as they pass (and pick some up)
 		if dd > 0.0:
 			t.dirt[c.idx * t.lanes + t.lane_of(c.off)] = maxf(0.0, dd - dt * 0.04 * minf(1.0, c.s / 20.0))
@@ -534,9 +579,9 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 
 	# speed: always accelerating toward a top speed; holding a hard turn lifts off the throttle
 	c.throttle = 1.0 - 0.85 * maxf(0.0, (ramp - 0.55) / 0.45)
-	var top: float = tun.top * c.skill * (1.0 + tun.draft * c.draft)
+	var top: float = tun.top * tun.top_k * c.skill * (1.0 + tun.draft * c.draft)
 	if c.surface == "grass":
-		top = 17.0
+		top = tun.grass_top
 	var rate: float
 	if c.s < top:
 		rate = tun.accel * (1.0 + c.draft) * c.throttle
@@ -564,7 +609,7 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 	# input the car catches its own slide (the nose swings back to where it is going)
 	var bs := wrap_angle(c.h - c.va)
 	if dir == 0 and absf(bs) > 0.05:
-		w -= clampf(bs * 4.0, -2.5, 2.5)
+		w -= clampf(bs * tun.catch, -2.5, 2.5)
 	if signf(w) == signf(bs) and absf(bs) > 0.8:
 		w *= maxf(0.0, 1.0 - (absf(bs) - 0.8) / 0.4)
 	c.r = w
@@ -791,7 +836,7 @@ static func make_race(t: Track, opts := {}) -> Race:
 		if s == player_slot:
 			car.name = "You"
 			car.color = opts.get("player_color", PLAYER_COLOR)
-			car.model = opts.get("player_model", 0)
+			car.model = opts.get("player_model", CLASS_MODELS[opts.get("car_class", track_class(t.def))][0])
 			car.is_player = true
 		else:
 			# rivals: the roster in order, skipping any paint too close to the player's
@@ -804,10 +849,16 @@ static func make_race(t: Track, opts := {}) -> Race:
 					break
 			car.name = r.name
 			car.color = r.color
-			car.model = (s * 3 + 1) % MODEL_COUNT
+			# rivals drive the track's class of car: no mixing (Guillaume, 2026-12-07)
+			var pool: Array = CLASS_MODELS[opts.get("car_class", track_class(t.def))]
+			car.model = pool[(s * 3 + 1) % pool.size()]
 			var skill: float = opts.get("skill", 0.9) - (float(s) / total) * 0.04 + randf() * 0.02
 			car.skill = clampf(skill, 0.8, 1.0)
 			car.ai = make_ai(car.skill)
+		var ct: Dictionary = CLASSES[class_of(car.model)]
+		if not ct.is_empty():
+			car.tun = race.tun.duplicate()
+			car.tun.merge(ct, true)
 		place_on_grid(t, car, s)
 		race.cars.append(car)
 	return race
@@ -863,13 +914,14 @@ static func step_race(race: Race, dt: float) -> Array:
 		var go := race.time >= 0.0
 		_drafts(race)
 		for c in race.cars:
+			var tun: Dictionary = race.tun if c.tun.is_empty() else c.tun
 			if c.ai != null:
-				drive_ai(c, c.ai, race.track, race.cars, h, race.time, race.tun.grip_g)
+				drive_ai(c, c.ai, race.track, race.cars, h, race.time, tun.grip_g)
 			if not go:
 				c.vx = 0.0; c.vy = 0.0; c.r = 0.0
 				continue  # held on the grid
 			var prev := c.idx
-			step_car(c, h, race.tun, race.track)
+			step_car(c, h, tun, race.track)
 			if c.wrong_t > 1.2:
 				reset_car(race.track, c)
 				c.s = 8.0

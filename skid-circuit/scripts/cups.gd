@@ -10,6 +10,10 @@ const ALL := [
 		"blurb": "Switchbacks, a loop over itself, quicker rivals"},
 	{"id": "masters", "name": "Masters Cup", "skill": 0.95, "tracks": ["switch", "canyon", "eight-r", "spiral-r", "pines-r"],
 		"blurb": "Hairpin Pass and the hardest corners the other way round"},
+	# The first car class (Guillaume, 2026-12-07): rally cars only, on gravel. Open from the start
+	# while it is a trial.
+	{"id": "rally", "name": "Rally Cup", "skill": 0.86, "tracks": ["timber", "quarry", "timber-r", "quarry-r"],
+		"blurb": "Rally cars only, on gravel", "class": "rally", "open": true},
 ]
 
 ## Points for 1st to 6th.
@@ -23,7 +27,7 @@ static func points_for(place: int) -> int:
 ## A cup is open at a level once the one before it was finished on the podium at that level
 ## (Guillaume, 2026-12-06). With no level: open at any level.
 static func unlocked(index: int, level := "") -> bool:
-	if index == 0:
+	if index == 0 or ALL[index].get("open", false):
 		return true
 	if level == "":
 		for l in ["easy", "normal", "pro"]:
@@ -42,6 +46,16 @@ static func open_tracks() -> Array:
 				if not out.has(id):
 					out.append(id)
 	return out
+
+
+## The class of car a cup is raced with ("circuit" unless it says).
+static func car_class(index: int) -> String:
+	return ALL[index].get("class", "circuit")
+
+
+## Whether finishing this cup opens another (the next one in the list, unless that one is always open).
+static func opens_next(index: int) -> bool:
+	return index + 1 < ALL.size() and not ALL[index + 1].get("open", false)
 
 
 ## 3 gold, 2 silver, 1 bronze from a final championship place.

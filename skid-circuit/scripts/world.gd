@@ -8,6 +8,9 @@ const THEMES := {
 	"harbour": {"grass": Color("#86b35f"), "grass2": Color("#7aa755"), "road": Color("#4b5058"), "props": [Color("#3f7d3a"), Color("#4f8f45"), Color("#5d9b4c")], "wall": Color("#d8473a"), "sand": Color("#d9c9a0"), "kind": "tree"},
 	"pines": {"grass": Color("#73a052"), "grass2": Color("#689649"), "road": Color("#474b52"), "props": [Color("#2f6a3c"), Color("#3a7a45"), Color("#24583a")], "wall": Color("#2e86de"), "sand": Color("#cdbb8f"), "kind": "pine"},
 	"desert": {"grass": Color("#dcc38c"), "grass2": Color("#d2b87f"), "road": Color("#5a5652"), "props": [Color("#a7794e"), Color("#8f6a46"), Color("#b88a5a")], "wall": Color("#f39c12"), "sand": Color("#e6d3a3"), "kind": "rock"},
+	# rally stages (gravel): "dust" colours the clouds the cars throw up, "skid" the grooves they cut
+	"forest": {"grass": Color("#557f3e"), "grass2": Color("#4d7638"), "road": Color("#a68559"), "props": [Color("#24533a"), Color("#2c6142"), Color("#1d4730")], "wall": Color("#e0b85c"), "sand": Color("#8d6c47"), "kind": "pine", "dust": Color(0.72, 0.6, 0.42), "skid": Color(0.42, 0.31, 0.19)},
+	"quarry": {"grass": Color("#e2b07c"), "grass2": Color("#d9a571"), "road": Color("#b0603c"), "props": [Color("#8c4a32"), Color("#9e5a3c"), Color("#7a3f2b")], "wall": Color("#f2f0ea"), "sand": Color("#c98a5a"), "kind": "rock", "dust": Color(0.8, 0.5, 0.33), "skid": Color(0.45, 0.2, 0.12)},
 	"snow": {"grass": Color("#eef2f5"), "grass2": Color("#e3e9ee"), "road": Color("#565c66"), "props": [Color("#2c5a45"), Color("#356b52"), Color("#264d3c")], "wall": Color("#c0392b"), "sand": Color("#d5dde4"), "kind": "pine"},
 }
 
@@ -16,6 +19,7 @@ const SKID_CHUNKS := 18
 
 var track: Sim.Track
 var theme: Dictionary
+var gravel := false  # a rally stage: dust behind every car, grooves instead of rubber
 var race: Sim.Race
 var bounds := Rect2()
 var cam: Camera2D
@@ -50,6 +54,7 @@ func setup(t: Sim.Track) -> void:
 	_prev_wheels.clear()
 	track = t
 	theme = THEMES.get(t.def.get("theme", "pines"), THEMES.pines)
+	gravel = t.def.get("surface", "tarmac") == "gravel"
 	_rng.seed = hash(t.def.id)
 	var minp := Vector2(INF, INF)
 	var maxp := Vector2(-INF, -INF)
@@ -62,6 +67,7 @@ func setup(t: Sim.Track) -> void:
 	_build_ground()
 	for k in SKID_CHUNKS:
 		var sk := SkidChunk.new()
+		sk.col = theme.get("skid", sk.col)
 		add_child(sk)
 		_skid_nodes.append(sk)
 	_skid_cur = 0
@@ -76,6 +82,7 @@ func setup(t: Sim.Track) -> void:
 	props.world = self
 	add_child(props)
 	_fx = Effects.new()
+	_fx.dust_col = theme.get("dust", _fx.dust_col)
 	add_child(_fx)
 	move_child(props, -1)  # canopies over everything on the ground
 	if cam == null:
@@ -274,6 +281,8 @@ func _road_surface(parent: Node2D) -> void:
 		for i in t.n:
 			kerb_on[i] = 1 if t.kerb_side[i] == sg else 0
 		parent.add_child(_kerb_mesh(sg * t.half, sg * (t.half + 1.4), kerb_on))
+		if gravel:
+			continue  # a gravel road has no painted edge
 		parent.add_child(_band_mesh(sg * (t.half - 0.6), sg * (t.half - 0.3), always.call(Color(1, 1, 1, 0.75))))
 
 
@@ -341,9 +350,17 @@ func tick_effects(dt: float) -> void:
 			_add_skid(prev[1], wr, c.skid)
 		_prev_wheels[c] = PackedVector2Array([wl, wr])
 		var spd := Vector2(c.vx, c.vy)
-		if c.skid > 0.35 and _rng.randf() < c.skid * 0.3:
+		if gravel and c.level == 0:
+			# gravel: every car trails dust, a slide throws up a cloud
+			var sl := spd.length()
+			if sl > 8.0 and _rng.randf() < 0.2 + c.skid * 0.45:
+				var w := wl if _rng.randf() < 0.5 else wr
+				_fx.puff(w, -spd * 0.08 + Vector2(_rng.randf() - 0.5, _rng.randf() - 0.5) * 2.0, "dust", 0.55 + c.skid * 0.8 + sl / 80.0)
+		elif c.skid > 0.35 and _rng.randf() < c.skid * 0.3:
 			_fx.puff(wl if _rng.randf() < 0.5 else wr, spd * 0.2, "smoke", 0.8 + c.skid)
-		if c.surface == "grass" and spd.length() > 6.0 and _rng.randf() < 0.5:
+		if gravel:
+			pass  # its dust is above
+		elif c.surface == "grass" and spd.length() > 6.0 and _rng.randf() < 0.5:
 			_fx.puff(rear, -spd * 0.1 + Vector2(_rng.randf() - 0.5, _rng.randf() - 0.5) * 3.0, "dust", 1.0)
 		elif c.grip < 0.8 and spd.length() > 10.0 and _rng.randf() < 0.25:
 			_fx.puff(rear, -spd * 0.05, "dust", 0.6)  # dirt kicked up off the road
@@ -455,6 +472,7 @@ static func round_rect_points(r: Rect2, rad: float) -> PackedVector2Array:
 
 class SkidChunk:
 	extends Node2D
+	var col := Color(0.11, 0.11, 0.12)
 	var pts := PackedVector2Array()
 	var cols := PackedColorArray()
 
@@ -469,7 +487,7 @@ class SkidChunk:
 	func add(a: Vector2, b: Vector2, alpha: float) -> void:
 		pts.append(a)
 		pts.append(b)
-		cols.append(Color(0.11, 0.11, 0.12, 0.12 + alpha * 0.3))
+		cols.append(Color(col, 0.12 + alpha * 0.3))
 		queue_redraw()
 
 	func _draw() -> void:
@@ -524,6 +542,7 @@ class CarSprite:
 
 class Effects:
 	extends Node2D
+	var dust_col := Color(0.59, 0.47, 0.27)
 	var parts: Array = []  # [pos, vel, kind, t, life, size]
 
 	func puff(p: Vector2, v: Vector2, kind: String, size: float) -> void:
@@ -550,7 +569,7 @@ class Effects:
 				"smoke":
 					draw_circle(p, (0.6 + f * 2.2) * q[5], Color(0.92, 0.92, 0.92, 0.16 * (1.0 - f) * (1.0 - f)))
 				"dust":
-					draw_circle(p, (0.6 + f * 2.2) * q[5], Color(0.59, 0.47, 0.27, 0.4 * (1.0 - f)))
+					draw_circle(p, (0.6 + f * 2.2) * q[5], Color(dust_col, 0.4 * (1.0 - f)))
 				"flame":
 					draw_circle(p, 0.5 + f * 0.8, Color(1.0, (180.0 - f * 120.0) / 255.0, 0.24, 0.8 * (1.0 - f)))
 				"streak":

@@ -115,6 +115,11 @@ func start_race(def: Dictionary, opts := {}) -> void:
 	ro.tuning = Sim.HANDLING.get("easy" if tut else race_level, {})
 	ro.player_color = Garage.paint()
 	ro.player_model = Garage.model_index()
+	# a cup is raced in its class of car: yours if it fits, else the class's car in your paint
+	if opts.has("car_class"):
+		ro.car_class = opts.car_class
+		if Sim.class_of(ro.player_model) != opts.car_class:
+			ro.player_model = Sim.CLASS_MODELS[opts.car_class][0]
 	hud.refresh_accent()
 	race = Sim.make_race(t, ro)
 	for c in race.cars:
@@ -443,7 +448,7 @@ func _opts_now() -> Dictionary:
 	if race.mode == "trial":
 		return {"mode": "trial", "rivals": 0}
 	if not cup_run.is_empty():
-		return {"mode": "race", "skill": Cups.ALL[cup_run.cup].skill}
+		return {"mode": "race", "skill": Cups.ALL[cup_run.cup].skill, "car_class": Cups.car_class(cup_run.cup)}
 	return {"mode": "race", "skill": _skill_for(track_def.id)}
 
 
@@ -730,7 +735,7 @@ func show_results() -> void:
 
 func _cup_race() -> void:
 	var cup: Dictionary = Cups.ALL[cup_run.cup]
-	start_race(Tracks.by_id(cup.tracks[cup_run.round]), {"mode": "race", "skill": cup.skill})
+	start_race(Tracks.by_id(cup.tracks[cup_run.round]), {"mode": "race", "skill": cup.skill, "car_class": Cups.car_class(cup_run.cup)})
 
 
 func _cup_next() -> void:
@@ -756,8 +761,8 @@ func _show_standings(final: bool) -> void:
 		var lvl: String = cup_run.get("level", "easy")
 		Save.offer_cup_trophy(cup.id, lvl, tr)
 		title = ["%s place" % Hud.ordinal(place), "3rd overall!", "2nd overall!", "Champion!"][tr]
-		sub = "%s complete." % cup.name + (" Next cup open on %s." % Medals.NAMES[lvl] if tr >= 1 and cup_run.cup + 1 < Cups.ALL.size() else "")
-		if tr == 0:
+		sub = "%s complete." % cup.name + (" Next cup open on %s." % Medals.NAMES[lvl] if tr >= 1 and Cups.opens_next(cup_run.cup) else "")
+		if tr == 0 and Cups.opens_next(cup_run.cup):
 			sub += " Finish in the top 3 to open the next cup."
 	var v := hud.open_screen(title, sub, 480)
 	for k in names.size():
