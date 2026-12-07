@@ -27,6 +27,7 @@ var cup_run := {}
 ## race; winning on it earns that circuit's medal.
 var race_level := "easy"
 var pick_class := ""  # the class picked for a quick race or time trial ("" = the usual)
+var car_pick := {}  # picking the car for a race in the garage view: {kind, id}; empty in the real garage
 var garage_view := -1  # the car shown in the garage (may be one you don't own yet)
 
 # the tutorial in progress, or null
@@ -93,7 +94,7 @@ func _ready() -> void:
 			"garage":  # --car=<model id> to show that car
 				garage_view = Garage.MODELS.map(func(m): return m.id).find(args.get("car", ""))
 				show_garage()
-			"cars": show_cars("quick", Tracks.ALL[0].id)
+			"cars": _on_action("choose", ["quick", Tracks.ALL[0].id])
 
 
 ## A circuit's outline for a menu map. Only the centre line: building every circuit in full for its
@@ -403,6 +404,7 @@ func _on_action(act: String, arg: Variant) -> void:
 			tut = null
 			show_menu()
 		"menu":
+			car_pick = {}
 			show_menu()
 		"cups":
 			if state != "menu":
@@ -413,6 +415,7 @@ func _on_action(act: String, arg: Variant) -> void:
 			cup_run = {"cup": arg, "round": 0, "points": {}, "level": race_level}
 			_cup_race()
 		"pick":
+			car_pick = {}
 			show_tracks(arg)
 		"choose":
 			if arg[0] == "cup":
@@ -421,10 +424,15 @@ func _on_action(act: String, arg: Variant) -> void:
 			else:
 				var cars := cars_for(Tracks.by_id(arg[1]))
 				if cars.size() > 1:
-					show_cars(arg[0], arg[1])
+					# the garage, showing only your cars that race here (Guillaume, 2026-12-07:
+					# "choose the car by seeing it like in the garage")
+					car_pick = {"kind": arg[0], "id": arg[1]}
+					garage_view = Garage.model_index() if cars.has(Garage.model_index()) else cars[0]
+					show_garage()
 				else:
 					_on_action("car", [arg[0], arg[1], cars[0]])
 		"car":
+			car_pick = {}
 			if Garage.owns(arg[2]):
 				Garage.choose(arg[2])  # the car picked to race becomes your car
 			pick_class = Sim.class_of(arg[2])
@@ -444,19 +452,22 @@ func _on_action(act: String, arg: Variant) -> void:
 		"settings":
 			show_settings()
 		"garage":
+			car_pick = {}
 			garage_view = Garage.model_index()
 			show_garage()
 		"garage_model":
 			# browse every car, class by class; one you own becomes yours as you land on it
-			var order := Garage.browse_order()
+			var order := _garage_order()
 			garage_view = order[posmod(order.find(garage_view) + int(arg), order.size())]
 			if Garage.owns(garage_view):
 				Garage.choose(garage_view)
 			garage_slide = float(signi(int(arg)))
 			show_garage()
 		"garage_class":
-			var order := Garage.browse_order()
+			var order := _garage_order()
 			var to := Garage.car_for_class(str(arg))
+			if not order.has(to):
+				to = order.filter(func(x): return Sim.class_of(x) == str(arg)).front()
 			garage_slide = float(signi(order.find(to) - order.find(garage_view)))
 			garage_view = to
 			if Garage.owns(to):
@@ -707,36 +718,6 @@ static func cars_for(d: Dictionary) -> Array:
 	return out
 
 
-## After a circuit, pick the car to race it with (Guillaume, 2026-12-07: "After selecting the track,
-## you should select the car, not the car class, because you may have more than one in a single
-## class"). Your cars that can race there, grouped under their class; the race is run in its class.
-func show_cars(kind: String, id: String) -> void:
-	var d := Tracks.by_id(id)
-	var v := hud.open_screen(d.name, "Pick your car. Your rivals drive its class.", 560)
-	hud.screen.set_meta("sub", true)
-	var cars := cars_for(d)
-	var mine := Garage.model_index()
-	var shown := ""
-	for mi: int in cars:
-		var cls := Sim.class_of(mi)
-		if cls != shown:
-			shown = cls
-			var hm := MarginContainer.new()
-			hm.add_theme_constant_override("margin_top", 4 if mi == cars[0] else 12)
-			hm.add_theme_constant_override("margin_left", 4)
-			hm.add_child(Ui.ClassTag.new(cls))
-			v.add_child(hm)
-		var rt := Garage.rating(mi)
-		var stats := "  ·  ".join(Garage.STATS.map(func(k): return "%s %d" % [Garage.STAT_NAMES[k], rt[k]]))
-		var t := hud.tile(v, Garage.MODELS[mi].name, stats, "car", [kind, id, mi], false, true, 22.0)
-		t.lead.add_child(Ui.ClassBadge.new(cls, mi))
-		if mi == mine:
-			t.button.grab_focus.call_deferred()
-	hud.button(v, "Back", "pick", kind)
-	if not cars.has(mine):
-		hud.focus_first()
-
-
 ## Pick the level of a race: Easy, Medium or Hard, each with its medal colour.
 ## kind: "quick", "trial" or "cup" (arg: track id, or cup index).
 func show_levels(kind: String, arg: Variant) -> void:
@@ -777,21 +758,33 @@ var garage_slide := 0.0  # where the shown car slides in from, in car slots (+1 
 var garage_msg := ""  # a one-line answer under the ratings (e.g. "1 000 more credits")
 
 
+## The cars the garage swipes through: every car, or when picking a car for a race only your cars
+## that race on that circuit.
+func _garage_order() -> Array:
+	return cars_for(Tracks.by_id(car_pick.id)) if not car_pick.is_empty() else Garage.browse_order()
+
+
 func show_garage(focus := -1) -> void:
-	var order := Garage.browse_order()
+	var order := _garage_order()
 	if not order.has(garage_view):
 		garage_view = Garage.model_index()
 	var mi := garage_view
 	var own := Garage.owns(mi)
 	var cls := Sim.class_of(mi)
 	# the balance, and how to earn more (Guillaume: "how am I supposed to get more credits?")
-	var v := hud.open_screen("Garage", "%s credits  ·  every race finish pays, cups pay more, Hard pays double" % _thousands(Garage.credits()), 560)
+	var v: VBoxContainer
+	if car_pick.is_empty():
+		v = hud.open_screen("Garage", "%s credits  ·  every race finish pays, cups pay more, Hard pays double" % _thousands(Garage.credits()), 560)
+	else:
+		v = hud.open_screen(Tracks.by_id(car_pick.id).name, "Pick your car: swipe through yours that race here  ·  %s credits" % _thousands(Garage.credits()), 560)
 	hud.screen.set_meta("sub", true)
 	var m: Dictionary = Garage.MODELS[mi]
 	var focus_btn: Control = null
 	# the classes: a chip each, the shown car's class filled; a tap jumps to your car in that class
 	var cr := hud.row(v, 8)
 	for c in Sim.CLASS_MODELS:
+		if not order.any(func(x): return Sim.class_of(x) == c):
+			continue
 		var cb := ClassChip.new()
 		cb.cls = c
 		cb.on = c == cls
@@ -909,7 +902,10 @@ func show_garage(focus := -1) -> void:
 			focus_btn = b
 	# the action: the same row for every car; a car you don't own offers its price
 	var ar := hud.row(v, 12)
-	if own:
+	if not car_pick.is_empty():
+		hud.button(ar, "Race with the %s" % m.name, "car", [car_pick.kind, car_pick.id, mi], true).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hud.button(ar, "Back", "pick", car_pick.kind).custom_minimum_size.x = 156
+	elif own:
 		hud.button(ar, "Done", "menu", null, true).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	else:
 		var bb := hud.button(ar, "Buy · %s" % _thousands(m.price), "garage_buy", null, Garage.credits() >= m.price)

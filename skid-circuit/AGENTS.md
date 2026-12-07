@@ -42,8 +42,9 @@ physics, drafting, road dirt".
   name). Circuits do not: after "every circuit has three tags" he asked "Find another category system like road
   vs dirt. Then choose the class". So Quick race / Time trial list circuits grouped under a `Ui.SurfaceTag`
   (`Tracks.surface`: tarmac = Road, gravel = Dirt). Then the car, not the class ("you may have more than one
-  in a single class"): `show_cars` lists the cars you own that race there (`Game.cars_for`), grouped under
-  class tags; the pick becomes your car and its class the race's `car_class`. One car: no pick screen. Class names come from
+  in a single class"): the garage screen itself ("choose the car by seeing it like in the garage"): `car_pick`
+  set, `show_garage` swipes only through your cars that race there (`Game.cars_for` via `_garage_order`) and
+  its action row reads "Race with the X"; the pick's class is the race's `car_class`. One car: no pick screen. Class names come from
   `Sim.CLASS_NAMES`, colours from `Ui.CLASS_COLORS`, surfaces from `Ui.SURFACES`.
 - **Classes now** (Guillaume, 2026-12-07): `gt` (Proto, Dart, Wedge, Speedster), `muscle` (Muscle, Roadster),
   `rally` (Arches, Hybrid: recent rally cars traced from his photos). Races never mix classes. Tarmac circuits
