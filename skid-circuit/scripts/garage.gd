@@ -193,7 +193,7 @@ static func accent_for(c: Color) -> Color:
 # is a top-down illustration (tools/cars/draw_cars.py, SVG drawn from real-car references) rendered to
 # cars/<id>.png with a paint mask cars/<id>_mask.png; the car_paint shader tints the paint.
 
-const SPRITE_M := Vector2(5.0, 2.5)  # metres covered by a car sprite (600x300 px at 120 px/m)
+const SPRITE_M := Vector2(5.0, 2.5)  # metres covered by a car sprite (1200x600 px at 240 px/m)
 const SHADER := preload("res://shaders/car_paint.gdshader")
 
 ## The transform the car is drawn under (identity on the track; scaled and turned in a menu).

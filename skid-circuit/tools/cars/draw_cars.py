@@ -8,7 +8,7 @@ no badges).
     python3 tools/cars/draw_cars.py [car ...]           (from the skid-circuit folder; uses Playwright)
 
 Writes, in `cars/`: <id>.png (paint drawn in grey, nose to the right) and <id>_mask.png (white where
-the paint is, for the car_paint shader), 600x300 px, 120 px per metre (as the 3D renders were).
+the paint is, for the car_paint shader), 1200x600 px, 240 px per metre (sharp when the garage shows a car large).
 `--preview DIR` also writes a large orange version of each car to DIR, to look at.
 Drawing units are metres: x forward (nose at +2.15), y to the side, car centre at 0, 0.
 """
@@ -17,7 +17,7 @@ import os
 import sys
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "cars")
-W_PX, H_PX, PX_PER_M = 600, 300, 120
+W_PX, H_PX, PX_PER_M = 1200, 600, 240
 
 
 # ---------------------------------------------------------------------------------------------
@@ -160,7 +160,11 @@ COMMON_DEFS = """
 <linearGradient id="chrome" x1="0" y1="0" x2="1" y2="0" gradientUnits="objectBoundingBox">
   <stop offset="0" stop-color="#5b6066"/><stop offset="0.4" stop-color="#f4f6f8"/><stop offset="0.7" stop-color="#9ea4aa"/><stop offset="1" stop-color="#3d4146"/>
 </linearGradient>
-FRONTDEFS_SLOT<filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="0.02"/></filter>
+FRONTDEFS_SLOT<linearGradient id="sheen_d" x1="0" y1="0" x2="1" y2="1" gradientUnits="objectBoundingBox">
+  <stop offset="0" stop-color="#ffffff" stop-opacity="0"/><stop offset="0.45" stop-color="#e6f0f6" stop-opacity="0.35"/>
+  <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+</linearGradient>
+<filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="0.02"/></filter>
 <filter id="soft2" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="0.05"/></filter>
 """
 
@@ -316,8 +320,15 @@ def traced(cid):
 
 
 def outline(cid):
-    pts = [tuple(p) for p in traced(cid)["body"]]
+    pts = smooth_loop([tuple(p) for p in traced(cid)["body"]])
     return "M" + " L".join(f"{x:.4f},{y:.4f}" for x, y in pts) + " Z"
+
+
+def smooth_loop(pts, k=4):
+    """A traced outline averaged over its neighbours: the photo's small lumps go, the shape stays."""
+    n = len(pts)
+    return [(sum(pts[(i + d) % n][0] for d in range(-k, k + 1)) / (2 * k + 1),
+             sum(pts[(i + d) % n][1] for d in range(-k, k + 1)) / (2 * k + 1)) for i in range(n)]
 
 
 def coupe():
@@ -334,9 +345,9 @@ def coupe():
     c.add("shade", f'<g {clip}><path d="{body}" fill="none" stroke="#000" stroke-opacity="0.55" stroke-width="0.3" filter="url(#soft2)"/></g>')
     c.add("shade", f'<g {clip}><path d="{body}" fill="none" stroke="#000" stroke-opacity="0.35" stroke-width="0.08" filter="url(#soft)"/></g>')
     for sg in (-1, 1):
-        c.shade(ellipse(1.3, sg * 0.66, 0.6, 0.16), "#ffffff", f'opacity="0.3" filter="url(#soft2)" {clip}')
-        c.shade(ellipse(-1.3, sg * 0.76, 0.6, 0.14), "#ffffff", f'opacity="0.32" filter="url(#soft2)" {clip}')
-    c.shade(ellipse(-0.5, 0, 0.6, 0.4), "#ffffff", f'opacity="0.3" filter="url(#soft2)" {clip}')
+        c.shade(ellipse(1.3, sg * 0.66, 0.6, 0.16), "url(#bulge)", f'opacity="0.78" {clip}')
+        c.shade(ellipse(-1.3, sg * 0.76, 0.6, 0.14), "url(#bulge)", f'opacity="0.83" {clip}')
+    c.shade(ellipse(-0.5, 0, 0.6, 0.4), "url(#bulge)", f'opacity="0.78" {clip}')
     c.at(2)
     # two big outlets in the bonnet
     for sg in (-1, 1):
@@ -383,17 +394,17 @@ def coupe():
     ws = smooth_closed([(0.98, 0.0), (0.92, 0.45), (0.78, 0.68), (0.5, 0.84), (0.0, 0.66), (-0.02, 0.0), (0.0, -0.66),
                         (0.5, -0.84), (0.78, -0.68), (0.92, -0.45)], 0.9)
     c.part(ws, "url(#glass)")
-    c.shade(ws, "none", 'stroke="#000" stroke-width="0.025"')
+    c.shade(ws, "none", 'stroke="#000" stroke-opacity="0.6" stroke-width="0.01"')
     c.at(4)
     glass_highlight(c, [(0.9, -0.4), (0.95, -0.05), (0.55, 0.05), (0.2, -0.1), (0.2, -0.45)], 0.1)
     c.at(1)
     roof = smooth_closed([(0.0, -0.6), (-0.02, 0), (0.0, 0.6), (-1.02, 0.58), (-1.05, 0), (-1.02, -0.58)], 0.7)
     c.paint(roof)
     c.at(4)
-    c.shade(ellipse(-0.5, 0, 0.55, 0.32), "#ffffff", 'opacity="0.28" filter="url(#soft2)"')
+    c.shade(ellipse(-0.5, 0, 0.55, 0.32), "url(#bulge)", f'opacity="0.73"')
     c.at(1)
     for sg in (-1, 1):
-        c.line(f"M-0.15,{sg * 0.22:.3f} L-0.95,{sg * 0.22:.3f}", "#000", 0.02, extra='stroke-opacity="0.12" filter="url(#soft)"')
+        pass
     c.shade(roof, "none", 'stroke="#000" stroke-opacity="0.45" stroke-width="0.015"')
     c.at(2)
     deck = smooth_closed([(-1.05, -0.48), (-1.08, 0), (-1.05, 0.48), (-1.93, 0.46), (-1.95, 0), (-1.93, -0.46)], 0.3)
@@ -437,11 +448,8 @@ def body_shading(c, body, bulges=(), dips=(), streaks=(), edge=0.16):
     clip = f'clip-path="url(#{cid})"'
     c.add("shade", f'<g {clip}><path d="{body}" fill="none" stroke="#000" stroke-opacity="0.45" stroke-width="{edge}" filter="url(#soft2)"/></g>')
     for x, y, rx, ry, op in bulges:
-        c.shade(ellipse(x, y, rx, ry), "#ffffff", f'opacity="{op}" filter="url(#soft2)" {clip}')
-    for x, y, rx, ry, op in dips:
-        c.shade(ellipse(x, y, rx, ry), "#000000", f'opacity="{op}" filter="url(#soft2)" {clip}')
-    for x, y, rx, ry, op in streaks:
-        c.shade(ellipse(x, y, rx, ry), "#ffffff", f'opacity="{op}" filter="url(#soft)" {clip}')
+        c.shade(ellipse(x, y, rx, ry), "url(#bulge)", f'opacity="{min(1.0, op * 2.6):.2f}" {clip}')
+    # dips and sky streaks used to be blurred blobs: at garage size they read as stains (2026-12-08)
     c.shade(body, "none", 'stroke="#000" stroke-opacity="0.5" stroke-width="0.012"')
     return clip
 
@@ -464,11 +472,10 @@ def wing(c, x_front, x_back, half, plate=0.04, paint=False, flap=True):
 
 
 def mirror(c, x, y, size=1.0):
+    """Body-coloured mirror caps sitting on the doors (no black stalks: they read as stray ticks)."""
     for s in (-1, 1):
-        c.part(poly([(x + 0.03, s * (y - 0.06)), (x - 0.03, s * (y - 0.06)), (x - 0.03, s * (y + 0.04)), (x + 0.03, s * (y + 0.04))]),
-               "#141416")
-        m = smooth_closed([(x + 0.07 * size, s * (y + 0.04)), (x + 0.03 * size, s * (y + 0.17 * size)), (x - 0.1 * size, s * (y + 0.16 * size)),
-                           (x - 0.12 * size, s * (y + 0.05))])
+        m = smooth_closed([(x + 0.06 * size, s * (y - 0.03)), (x + 0.02 * size, s * (y + 0.1 * size)), (x - 0.1 * size, s * (y + 0.1 * size)),
+                           (x - 0.1 * size, s * (y - 0.03))], 0.8)
         c.paint(m)
         c.shade(m, "none", 'stroke="#000" stroke-opacity="0.4" stroke-width="0.012"')
 
@@ -484,7 +491,7 @@ def louvres(c, x0, x1, y0, y1, n, slot="#0e0e10", vertical=True):
 
 
 def glass_highlight(c, pts, op=0.1):
-    c.shade(smooth_closed(pts), "#ffffff", f'opacity="{op}" filter="url(#soft2)"')
+    c.add("shade", f'<path d="{smooth_closed(pts)}" fill="url(#sheen_d)" opacity="{min(1.0, op * 3):.2f}"/>')
 
 
 def wheels(c, front, rear, fw=(0.33, 0.25), rw=(0.35, 0.3), fy=0.8, ry=0.82):
@@ -519,10 +526,10 @@ def wedge():
     c.shade(body, "none", 'stroke="#000" stroke-opacity="0.6" stroke-width="0.012"')
     c.at(4)
     c.add("shade", f'<g {clip}><path d="{body}" fill="none" stroke="#000" stroke-opacity="0.5" stroke-width="0.22" filter="url(#soft2)"/></g>')
-    c.shade(ellipse(-0.1, 0, 1.4, 0.4), "#ffffff", f'opacity="0.14" filter="url(#soft2)" {clip}')
+    c.shade(ellipse(-0.1, 0, 1.4, 0.4), "url(#bulge)", f'opacity="0.36" {clip}')
     for sg in (-1, 1):
-        c.shade(ellipse(1.9, sg * 0.55, 0.4, 0.2), "#ffffff", f'opacity="0.18" filter="url(#soft2)" {clip}')
-        c.shade(ellipse(-1.3, sg * 0.75, 0.7, 0.12), "#ffffff", f'opacity="0.22" filter="url(#soft2)" {clip}')
+        c.shade(ellipse(1.9, sg * 0.55, 0.4, 0.2), "url(#bulge)", f'opacity="0.47" {clip}')
+        c.shade(ellipse(-1.3, sg * 0.75, 0.7, 0.12), "url(#bulge)", f'opacity="0.57" {clip}')
     c.at(2)
     # nose creases and slim lamps in the front corners
     for sg in (-1, 1):
@@ -543,7 +550,7 @@ def wedge():
     ws = smooth_closed([(0.47, -0.62), (0.95, -0.74), (1.2, -0.77), (1.45, -0.6), (1.58, -0.34), (1.62, 0), (1.58, 0.34),
                         (1.45, 0.6), (1.2, 0.77), (0.95, 0.74), (0.47, 0.62)], 0.6)
     c.part(ws, "url(#glass)")
-    c.shade(ws, "none", 'stroke="#000" stroke-width="0.025"')
+    c.shade(ws, "none", 'stroke="#000" stroke-opacity="0.6" stroke-width="0.01"')
     c.at(4)
     glass_highlight(c, [(1.45, -0.45), (1.55, -0.1), (1.1, 0.0), (0.6, -0.15), (0.6, -0.5)], 0.12)
     c.at(1)
@@ -664,7 +671,7 @@ def barchetta():
     c.shade(ton, "#000", 'opacity="0.15"')
     fair = smooth_closed([(-0.45, 0.12), (-0.42, 0.25), (-0.45, 0.38), (-1.4, 0.3), (-1.55, 0.25), (-1.4, 0.2)], 0.7)
     c.paint(fair)
-    c.shade(ellipse(-0.8, 0.22, 0.4, 0.05), "#ffffff", 'opacity="0.35" filter="url(#soft)"')
+    c.shade(ellipse(-0.8, 0.22, 0.4, 0.05), "url(#bulge)", f'opacity="0.91"')
     # round tail lights, fuel filler, exhausts out the side
     for s in (-1, 1):
         c.part(ellipse(-2.05, s * 0.42, 0.06, 0.06), "#e3261d")
@@ -689,10 +696,10 @@ def roadster():
     # the wings stand high: bright crowns, dark valleys where they meet bonnet and boot
     c.add("shade", f'<g {clip}><path d="{body}" fill="none" stroke="#000" stroke-opacity="0.5" stroke-width="0.22" filter="url(#soft2)"/></g>')
     for sg in (-1, 1):
-        c.shade(ellipse(1.45, sg * 0.66, 0.55, 0.18), "#ffffff", f'opacity="0.3" filter="url(#soft2)" {clip}')
-        c.shade(ellipse(-1.45, sg * 0.7, 0.55, 0.2), "#ffffff", f'opacity="0.3" filter="url(#soft2)" {clip}')
-        c.shade(ellipse(1.3, sg * 0.42, 0.7, 0.07), "#000000", f'opacity="0.25" filter="url(#soft2)" {clip}')
-        c.shade(ellipse(-1.45, sg * 0.45, 0.55, 0.07), "#000000", f'opacity="0.22" filter="url(#soft2)" {clip}')
+        c.shade(ellipse(1.45, sg * 0.66, 0.55, 0.18), "url(#bulge)", f'opacity="0.78" {clip}')
+        c.shade(ellipse(-1.45, sg * 0.7, 0.55, 0.2), "url(#bulge)", f'opacity="0.78" {clip}')
+        c.shade(ellipse(1.3, sg * 0.42, 0.7, 0.07), "url(#dip)", f'opacity="1.00" {clip}')
+        c.shade(ellipse(-1.45, sg * 0.45, 0.55, 0.07), "url(#dip)", f'opacity="0.88" {clip}')
     c.at(2)
     c.stripes_over(body)
     # bonnet scoop between the stripes' outer edges, lid seams
@@ -743,7 +750,6 @@ def muscle():
     """American muscle car of the late 60s: very long bonnet with a scoop, short deck, chrome bumpers
     and grille, twin racing stripes, a lip spoiler."""
     c = Car(stripes=((-0.2, -0.08), (0.08, 0.2)))
-    wheels(c, 1.3, -1.32, (0.34, 0.25), (0.36, 0.33), 0.8, 0.8)
     half = [(2.17, 0.0), (2.16, 0.7), (2.05, 0.88), (1.6, 0.92), (0.7, 0.9), (-0.3, 0.9), (-1.1, 0.93), (-1.7, 0.92),
             (-2.08, 0.86), (-2.16, 0.7), (-2.17, 0.0)]
     body = smooth_closed(sym(half), 0.5)
@@ -767,7 +773,6 @@ def muscle():
             c.part(ellipse(2.115, s * y, 0.045, 0.075), "url(#chrome)")
             c.part(ellipse(2.12, s * y, 0.034, 0.062), "url(#lamp)")
         c.part(poly([(-2.1, s * 0.25), (-2.15, s * 0.25), (-2.15, s * 0.75), (-2.1, s * 0.75)]), "#d42019")
-        c.line(f"M1.6,{s * 0.5:.3f} L0.75,{s * 0.48:.3f}", "#000", 0.008, extra='stroke-opacity="0.35"')
     # bonnet scoop
     sc = smooth_closed([(1.55, -0.2), (1.57, 0), (1.55, 0.2), (1.0, 0.24), (0.95, 0), (1.0, -0.24)], 0.6)
     c.paint(sc)
@@ -781,7 +786,7 @@ def muscle():
     roof = smooth_closed([(0.0, -0.6), (0.03, 0), (0.0, 0.6), (-0.65, 0.62), (-0.7, 0), (-0.65, -0.62)], 0.6)
     c.paint(roof)
     c.stripes_over(roof)
-    c.shade(ellipse(-0.3, -0.25, 0.3, 0.1), "#ffffff", 'opacity="0.25" filter="url(#soft2)"')
+    c.shade(ellipse(-0.3, -0.25, 0.3, 0.1), "url(#bulge)", f'opacity="0.65"')
     c.shade(roof, "none", 'stroke="#000" stroke-opacity="0.35" stroke-width="0.015"')
     deck = smooth_closed([(-1.25, -0.6), (-1.28, 0), (-1.25, 0.6), (-2.05, 0.7), (-2.08, 0), (-2.05, -0.7)], 0.4)
     c.line(deck, "#000", 0.008, extra='stroke-opacity="0.35"')
@@ -837,7 +842,6 @@ def proto():
     """Le Mans prototype / hypercar: long, wide and low, separate front wing pods with light strips, a
     bubble canopy in the middle, a shark fin down the engine cover, a full-width wing."""
     c = Car()
-    wheels(c, 1.38, -1.3, (0.34, 0.3), (0.36, 0.34), 0.78, 0.78)
     half = [(2.22, 0.0), (2.2, 0.4), (2.12, 0.7), (1.9, 0.92), (1.55, 0.97), (1.05, 0.94), (0.7, 0.72), (-0.4, 0.74),
             (-0.8, 0.96), (-1.7, 0.98), (-2.05, 0.92), (-2.15, 0.7), (-2.17, 0.0)]
     body = smooth_closed(sym(half), 0.6)
@@ -855,8 +859,7 @@ def proto():
         c.line(f"M2.1,{s * 0.45:.3f} Q1.6,{s * 0.4:.3f} 1.0,{s * 0.28:.3f}", "#000", 0.012, extra='stroke-opacity="0.3"')
     for s in (-1, 1):
         lamp(c, run, 0.03, 0.19, *sorted((s * 0.5, s * 0.95)), x_min=1.82)
-        c.part(smooth_closed([(1.05, s * 0.3), (1.2, s * 0.55), (0.75, s * 0.62), (0.7, s * 0.4)], 0.5), "#0b0b0c")  # louvre vents
-        c.part(smooth_closed([(-0.45, s * 0.74), (-0.8, s * 0.94), (-0.9, s * 0.8), (-0.55, s * 0.7)], 0.5), "#0b0b0c")  # side intakes
+        c.part(smooth_closed([(-0.45, s * 0.74), (-0.8, s * 0.94), (-0.9, s * 0.8), (-0.55, s * 0.7)], 0.5), "url(#carbon)")  # side intakes
     # canopy: a dark glass bubble, small roof panel, the cockpit set back from the nose
     can = smooth_closed([(0.95, -0.45), (1.0, 0), (0.95, 0.45), (0.0, 0.58), (-0.6, 0.46), (-0.7, 0), (-0.6, -0.46), (0.0, -0.58)], 0.7)
     c.part(can, "url(#glass)")
@@ -872,7 +875,7 @@ def proto():
         louvres(c, -1.0, -1.55, s * 0.18, s * 0.5, 6)
     wing(c, -1.82, -2.12, 0.92)
     c.part(smooth_closed([(-2.12, -0.85), (-2.16, 0), (-2.12, 0.85), (-2.15, 0.85), (-2.19, 0), (-2.15, -0.85)], 0.5), "#e3261d")
-    mirror(c, 0.75, 0.88, 0.8)
+    mirror(c, 0.62, 0.74, 0.8)
     return c
 
 
@@ -880,7 +883,6 @@ def speedster():
     """Open-top mid-engined hypercar, in the spirit of a Carrera GT: a low windscreen, open cockpit, two
     humps flowing back from the seats over a slatted engine cover, a deployable rear wing."""
     c = Car()
-    wheels(c, 1.3, -1.28, (0.34, 0.27), (0.37, 0.33), 0.8, 0.83)
     half = [(2.2, 0.0), (2.17, 0.4), (2.05, 0.68), (1.8, 0.88), (1.4, 0.93), (0.9, 0.88), (0.2, 0.84), (-0.6, 0.88),
             (-1.2, 0.98), (-1.8, 0.95), (-2.08, 0.82), (-2.16, 0.55), (-2.18, 0.0)]
     body = smooth_closed(sym(half))
@@ -896,7 +898,7 @@ def speedster():
     for s in (-1, 1):
         lamp(c, run, 0.03, 0.19, *sorted((s * 0.4, s * 0.85)), x_min=1.8)
     for s in (-1, 1):
-        c.part(smooth_closed([(-0.55, s * 0.86), (-1.0, s * 0.97), (-1.05, s * 0.82), (-0.65, s * 0.78)], 0.5), "#0b0b0c")  # intakes
+        c.part(smooth_closed([(-0.55, s * 0.86), (-1.0, s * 0.97), (-1.05, s * 0.82), (-0.65, s * 0.78)], 0.5), "url(#carbon)")  # intakes
     # low screen, open two-seat cockpit, carbon tub, seats
     c.part(smooth_closed([(0.85, -0.66), (0.9, 0), (0.85, 0.66), (0.42, 0.62), (0.45, 0), (0.42, -0.62)], 0.6), "url(#glass)")
     glass_highlight(c, [(0.8, -0.5), (0.85, -0.1), (0.6, -0.05), (0.5, -0.4)], 0.14)
@@ -910,7 +912,7 @@ def speedster():
     for s in (-1, 1):
         h = smooth_closed([(-0.5, s * 0.14), (-0.46, s * 0.3), (-0.5, s * 0.46), (-1.6, s * 0.36), (-1.75, s * 0.3), (-1.6, s * 0.24)], 0.7)
         c.paint(h)
-        c.shade(ellipse(-0.95, s * 0.27, 0.42, 0.05), "#ffffff", 'opacity="0.35" filter="url(#soft)"')
+        c.shade(ellipse(-0.95, s * 0.27, 0.42, 0.05), "url(#bulge)", f'opacity="0.91"')
         c.shade(h, "none", 'stroke="#000" stroke-opacity="0.35" stroke-width="0.012"')
     louvres(c, -0.75, -1.75, -0.16, 0.16, 9)
     wing(c, -1.8, -2.06, 0.75, paint=True)
@@ -1031,9 +1033,150 @@ def rally_era(rid):
                  streaks=[((sx1 + nose) / 2, -0.3, 0.35, 0.05, 0.3)], edge=0.12)
     return c
 
+
+def pane(xf, xb, hf, hb, r=0.1, bow_f=0.04, bow_b=0.03, bow_s=0.01):
+    """A clean rounded panel (a pane of glass, a roof) from x = xf (front, half width hf) back to xb
+    (half width hb): edges bowed slightly outward, corners rounded with radius r. No wobble."""
+    def side(sg):
+        return (f"Q{(xf + xb) / 2:.4f},{sg * ((hf + hb) / 2 + bow_s):.4f} ")
+    d = (f"M{xf - r:.4f},{-hf:.4f} Q{xf:.4f},{-hf:.4f} {xf + bow_f * 0.2:.4f},{-hf + r:.4f} "
+         f"Q{xf + bow_f:.4f},0 {xf + bow_f * 0.2:.4f},{hf - r:.4f} Q{xf:.4f},{hf:.4f} {xf - r:.4f},{hf:.4f} "
+         f"{side(1)}{xb + r:.4f},{hb:.4f} Q{xb:.4f},{hb:.4f} {xb - bow_b * 0.2:.4f},{hb - r:.4f} "
+         f"Q{xb - bow_b:.4f},0 {xb - bow_b * 0.2:.4f},{-hb + r:.4f} Q{xb:.4f},{-hb:.4f} {xb + r:.4f},{-hb:.4f} "
+         f"{side(-1)}{xf - r:.4f},{-hf:.4f} Z")
+    return d
+
+
+def clean_hatch(rid):
+    """A modern rally hatch drawn clean (Guillaume, 2026-12-08, on the garage cars: "it's also about
+    cleanliness"): one smooth outline with the arches flared over the wheels, tyres tucked under it,
+    no stray ticks or loose lines, a glasshouse of separate panes (windscreen, side glass, rear glass)
+    round a gently crowned roof, glass that reflects the sky instead of black holes, shading as smooth
+    gradients rather than blurred smudges, and only the panel lines a real car shows from above."""
+    e = RALLIES[rid]
+    c = Car()
+    aero = e.get("aero")
+    nose, tail = 2.04, -2.08
+    fx, rx = 1.3, -1.4
+    # half outline, nose to tail: bumper corner, front arch flared round the wheel, straight door, rear arch
+    w = 0.97 if aero else 0.93
+    half = [(nose, 0.0), (nose - 0.02, 0.38), (nose - 0.07, 0.6), (nose - 0.17, 0.74), (fx + 0.38, 0.83), (fx + 0.22, w - 0.01),
+            (fx, w), (fx - 0.24, w - 0.01), (fx - 0.42, 0.86), (0.4, 0.85), (-0.6, 0.85), (rx + 0.42, 0.87), (rx + 0.24, w),
+            (rx, w + 0.005), (rx - 0.26, w - 0.02), (rx - 0.45, 0.88), (tail + 0.1, 0.74), (tail + 0.02, 0.5), (tail, 0.0)]
+    loop = catmull_pts(sym(half), 0.55)
+    body = path_of(loop) + " Z"
+    for sx in (fx, rx):
+        for sg in (-1, 1):
+            tyre(c, sx, sg * 0.74, 0.33, 0.26)
+    c.paint(body)
+    cid = f"hclip{len(c.defs)}"
+    c.defs.append(f'<clipPath id="{cid}"><path d="{body}"/></clipPath>')
+    clip = f'clip-path="url(#{cid})"'
+    c.defs.append('''<linearGradient id="hside" x1="0" y1="-1" x2="0" y2="1" gradientUnits="userSpaceOnUse">
+  <stop offset="0" stop-color="#000" stop-opacity="0.42"/><stop offset="0.09" stop-color="#000" stop-opacity="0.12"/>
+  <stop offset="0.2" stop-color="#000" stop-opacity="0"/><stop offset="0.8" stop-color="#000" stop-opacity="0"/>
+  <stop offset="0.91" stop-color="#000" stop-opacity="0.12"/><stop offset="1" stop-color="#000" stop-opacity="0.42"/>
+</linearGradient>
+<linearGradient id="hends" x1="-2.1" y1="0" x2="2.1" y2="0" gradientUnits="userSpaceOnUse">
+  <stop offset="0" stop-color="#000" stop-opacity="0.35"/><stop offset="0.05" stop-color="#000" stop-opacity="0"/>
+  <stop offset="0.95" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.3"/>
+</linearGradient>
+<linearGradient id="hsky" x1="0" y1="0" x2="1" y2="0.4" gradientUnits="objectBoundingBox">
+  <stop offset="0" stop-color="#ffffff" stop-opacity="0"/><stop offset="0.5" stop-color="#cfe2ee" stop-opacity="0.22"/>
+  <stop offset="1" stop-color="#ffffff" stop-opacity="0.04"/>
+</linearGradient>
+<radialGradient id="hcrown" cx="0.5" cy="0.5" r="0.5">
+  <stop offset="0" stop-color="#fff" stop-opacity="0.22"/><stop offset="0.7" stop-color="#fff" stop-opacity="0.06"/>
+  <stop offset="1" stop-color="#000" stop-opacity="0.08"/>
+</radialGradient>
+<linearGradient id="hglass" x1="0" y1="-0.8" x2="0" y2="0.8" gradientUnits="userSpaceOnUse">
+  <stop offset="0" stop-color="#11181e"/><stop offset="0.3" stop-color="#2a3a46"/><stop offset="0.5" stop-color="#22303a"/>
+  <stop offset="1" stop-color="#0f151a"/>
+</linearGradient>''')
+    # shading: sides and ends roll away from the light, arches crest and catch it (smooth, not smudged)
+    c.at(4)
+    c.shade(body, "url(#hside)", clip)
+    c.shade(body, "url(#hends)", clip)
+    for sx in (fx, rx):
+        for sg in (-1, 1):
+            c.shade(ellipse(sx, sg * (w - 0.17), 0.36, 0.07), "url(#bulge)", clip)
+    # panel lines: bonnet shut line and the shoulder where each arch meets the door
+    c.at(2)
+    run = nose_run(loop, nose - 0.6)
+    bon = [p for p in inset(run, 0.14) if abs(p[1]) < 0.64]
+    shut_line(c, [(0.97, -0.66), (nose - 0.25, -0.66)] + bon + [(nose - 0.25, 0.66), (0.97, 0.66)], 0.4)
+    for sg in (-1, 1):
+        for x0, x1 in ((fx + 0.42, fx - 0.44), (rx + 0.44, rx - 0.46)):
+            xm = (x0 + x1) / 2
+            c.line(f"M{x0:.3f},{sg * 0.82:.3f} Q{xm:.3f},{sg * 0.78:.3f} {x1:.3f},{sg * 0.83:.3f}", "#000", 0.01, extra='stroke-opacity="0.28"')
+            c.line(f"M{x0:.3f},{sg * 0.805:.3f} Q{xm:.3f},{sg * 0.765:.3f} {x1:.3f},{sg * 0.815:.3f}", "#fff", 0.008, extra='stroke-opacity="0.3"')
+    if aero:
+        # the top car's aero, kept tidy: two bonnet vents with slats, louvres over the front arches,
+        # a carbon splitter lip that follows the nose
+        c.at(3)
+        for sg in (-1, 1):
+            v = pane(1.64, 1.28, 0.17, 0.19, 0.05, 0.01, 0.01, 0.01)
+            c.add("part", f'<g transform="translate(0,{sg * 0.3})"><path d="{v}" fill="#0d0e10"/></g>')
+            for k in range(4):
+                xx = 1.34 + k * 0.08
+                c.add("part", f'<path d="M{xx:.3f},{sg * 0.3 - 0.15:.3f} L{xx:.3f},{sg * 0.3 + 0.15:.3f}" stroke="#2c2f33" stroke-width="0.022"/>')
+        c.part(band(run, -0.06, 0.0, -0.86, 0.86), "url(#carbon)")
+    # glasshouse: windscreen, side glass, rear glass round the roof, thin seals, sky reflections
+    c.at(1)
+    ws_f, ws_b, ro_b, rg_b = 0.98, 0.28, -1.32, -1.66
+    house = pane(ws_f, rg_b, 0.68, 0.64, 0.16, 0.06, 0.03, 0.06)
+    c.part(house, "url(#hglass)")
+    c.part(house, "url(#hsky)")
+    c.shade(house, "none", 'stroke="#000" stroke-opacity="0.55" stroke-width="0.01"')
+    roof = pane(ws_b, ro_b, 0.6, 0.6, 0.12, 0.04, 0.03, 0.025)
+    c.paint(roof)
+    c.at(4)
+    c.shade(roof, "url(#hcrown)")
+    c.at(1)
+    c.shade(roof, "none", 'stroke="#000" stroke-opacity="0.35" stroke-width="0.01"')
+    # B pillar: a thin seam across the side glass
+    c.at(4)
+    for sg in (-1, 1):
+        c.paint(poly([(-0.4, sg * 0.59), (-0.46, sg * 0.59), (-0.48, sg * 0.755), (-0.42, sg * 0.755)]))
+    c.at(3)
+    # roof scoop on the top car, rear spoiler over the hatch
+    if e["scoop"]:
+        c.part(smooth_closed([(-0.08, -0.12), (-0.06, 0), (-0.08, 0.12), (-0.5, 0.11), (-0.52, 0), (-0.5, -0.11)], 0.5), "#16181b")
+        c.part(poly([(-0.07, -0.08), (-0.11, -0.08), (-0.11, 0.08), (-0.07, 0.08)]), "#050506")
+    if e["wing"]:
+        # the big wing standing out past the tail
+        x0, x1, hw = e["wing"]
+        wing(c, x1, x0, hw, plate=0.06, paint=True)
+        wg = smooth_closed([(-1.62, -0.66), (-1.6, 0), (-1.62, 0.66), (-1.78, 0.62), (-1.79, 0), (-1.78, -0.62)], 0.4)
+    else:
+        wg = smooth_closed([(-1.62, -0.66), (-1.6, 0), (-1.62, 0.66), (-1.78, 0.62), (-1.79, 0), (-1.78, -0.62)], 0.4)
+    c.paint(wg)
+    c.shade(wg, "none", 'stroke="#000" stroke-opacity="0.45" stroke-width="0.01"')
+    c.at(4)
+    c.shade(poly([(-1.61, -0.6), (-1.64, -0.6), (-1.64, 0.6), (-1.61, 0.6)]), "#ffffff", 'opacity="0.25"')
+    c.at(3)
+    # front: bumper face, grille, swept lamps; tail lamps wrapped round the rear corners
+    front_face(c, run, 0.12, clip)
+    intake(c, run, 0.02, 0.1 if aero else 0.08, -0.42, 0.42)
+    for sg in (-1, 1):
+        lamp(c, run, 0.03, 0.18, *sorted((sg * 0.44, sg * 0.8)), x_min=nose - 0.3)
+    rear = [(x, y) for x, y in loop if x < tail + 0.4]
+    rear = sorted([p for p in rear if p[1] < 0], key=lambda p: -p[0]) + sorted([p for p in rear if p[1] >= 0], key=lambda p: p[0])
+    for sg in (-1, 1):
+        c.part(band(rear, 0.015, 0.07, *sorted((sg * 0.5, sg * 0.8))), "#c81e17", 'stroke="#5a0b08" stroke-width="0.008"')
+    # mirrors: body-coloured caps on the doors at the foot of the A pillars
+    for sg in (-1, 1):
+        m = smooth_closed([(ws_f - 0.12, sg * 0.83), (ws_f - 0.17, sg * 0.95), (ws_f - 0.28, sg * 0.96), (ws_f - 0.27, sg * 0.83)], 0.8)
+        c.paint(m)
+        c.shade(m, "none", 'stroke="#000" stroke-opacity="0.4" stroke-width="0.01"')
+    c.shade(body, "none", 'stroke="#000" stroke-opacity="0.55" stroke-width="0.01"')
+    return c
+
 CARS = {"dart": coupe, "wedge": wedge, "formula": formula, "bubble": roadster, "muscle": muscle,
         "rally": rally, "proto": proto, "pickup": speedster,
         **{rid: (lambda k: (lambda: rally_era(k)))(rid) for rid in RALLIES}}
+CARS["r10"] = lambda: clean_hatch("r10")
+CARS["r20"] = lambda: clean_hatch("r20")
 
 
 # ---------------------------------------------------------------------------------------------
@@ -1122,8 +1265,8 @@ if __name__ == "__main__":
         jobs.append((car.svg("mask"), os.path.join(OUT, cid + "_mask.png"), W_PX, H_PX))
         if preview:
             os.makedirs(preview, exist_ok=True)
-            jobs.append((car.svg("color", 4), os.path.join(preview, cid + "_big.png"), W_PX * 4, H_PX * 4))
-            jobs.append((car.svg("mask", 4), os.path.join(preview, cid + "_big_mask.png"), W_PX * 4, H_PX * 4))
+            jobs.append((car.svg("color", 2), os.path.join(preview, cid + "_big.png"), W_PX * 2, H_PX * 2))
+            jobs.append((car.svg("mask", 2), os.path.join(preview, cid + "_big_mask.png"), W_PX * 2, H_PX * 2))
     render_svgs(jobs)
     if preview:
         for cid in ids:
