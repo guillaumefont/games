@@ -11,16 +11,19 @@ extends Node2D
 ## with any number of lights for the price of one small texture (Godot's own 2D lights cost a
 ## pass per light on phones and stop at a few lights per object). Lamps never leave the road
 ## dark for long: they're spaced so each pool reaches the next one, on both sides in turn.
+## Each pool stays on its own half of the road (Guillaume, 2026-12-08: "Too much light in the dark,
+## make it so that the left and right light don't reach the middle of the road"): the middle is
+## lit only by the cars' headlights.
 
 const AMBIENT := Color(0.2, 0.24, 0.4)  # what an unlit spot keeps of its colour: dark, blue
 const LAMP := Color(1.0, 0.86, 0.64)  # warm white
-const LAMP_GAIN := 0.72
+const LAMP_GAIN := 0.55
 const HEAD := Color(1.0, 0.95, 0.82)
 const TAIL := Color(1.0, 0.12, 0.08)
 const MAP_SCALE := 0.5  # the light map is soft, half the screen's size is plenty
 
 var world: World
-var lamps: Array = []  # [post position, head position, pool radius, pool centre]
+var lamps: Array = []  # [post, lamp head, pool radius across the road, pool centre, road heading, radius along]
 
 var _view: SubViewport
 var _cars: CarLights
@@ -130,8 +133,10 @@ func _follow() -> void:
 
 func _place_lamps() -> void:
 	var t := world.track
-	# the pool reaches across the road to the far tyre wall
-	var reach := t.half * 2.2 + 8.0
+	# an oval pool along the road, on the lamp's half only: from the lamp's edge it stops short
+	# of the middle of the road
+	var across := t.half * 0.82
+	var reach := t.half * 2.4 + 6.0  # along the road
 	var step := maxi(1, roundi(reach * 0.95 / t.ds))
 	var side := 1.0
 	var near_bridge := PackedByteArray()
@@ -156,9 +161,35 @@ func _place_lamps() -> void:
 			var post := t.pos(i, s * (t.wall + 2.6))
 			var head := t.pos(i, s * (t.wall - 0.4))
 			if not crowd.any(func(z): return post.distance_to(z[0]) < z[1] * 0.6):
-				lamps.append([post, head, reach, t.pos(i, s * t.half * 0.3)])
+				var c := t.pos(i, s * t.half)
+				var along := _fit_along(c, t.heading(i), across, reach)
+				if along > 0.0:
+					lamps.append([post, head, across, c, t.heading(i), along])
 			side = -side
 		i += step
+
+
+## How long the oval pool at c may be without touching the middle of any road (in a bend or a
+## switchback the road's centre line can come back into a long oval): shortened until clear,
+## 0 if even a round pool would reach it.
+func _fit_along(c: Vector2, h: float, across: float, along: float) -> float:
+	var t := world.track
+	var near := PackedVector2Array()
+	for j in t.n:
+		var m := t.pos(j)
+		if m.distance_to(c) < along:
+			near.append((m - c).rotated(-h))
+	var a := along
+	while a >= across:
+		var clear := true
+		for d in near:
+			if pow(d.x / a, 2) + pow(d.y / across, 2) < 1.0:
+				clear = false
+				break
+		if clear:
+			return a
+		a *= 0.85
+	return 0.0
 
 
 ## The lamp posts themselves, in the world: a base, an arm over the tyre wall, a lamp head.
@@ -198,8 +229,10 @@ class LampPools:
 		for l in lamps:
 			var head: Vector2 = l[1]
 			var r: float = l[2]
-			var c: Vector2 = l[3]  # over the road, a little to the lamp's side
-			draw_texture_rect(tex, Rect2(c - Vector2(r, r), Vector2(r, r) * 2.0), false, Color(LAMP, LAMP_GAIN))
+			var c: Vector2 = l[3]  # on the road edge, the oval reaching neither far side nor middle
+			draw_set_transform(c, l[4], Vector2(l[5], r))
+			draw_texture_rect(tex, Rect2(-1.0, -1.0, 2.0, 2.0), false, Color(LAMP, LAMP_GAIN))
+			draw_set_transform(Vector2.ZERO)
 			draw_texture_rect(tex, Rect2(head - Vector2(2.2, 2.2), Vector2(4.4, 4.4)), false, Color(1, 1, 1, 1))
 
 
