@@ -95,8 +95,20 @@ physics, drafting, road dirt".
   in the middle of the screen"; after three rounds of mock-ups: "use livery for light mode and carbon livery
   for dark mode"). `scripts/home.gd` (`Home`) draws the whole screen itself: light = cream page, dark race-car
   stripes, numbered dark rows with white roundels; dark = carbon weave, one accent stripe carrying your car,
-  outlined numbers. `Home.is_dark()` follows the device (`DisplayServer.is_dark_mode`), overridable in Settings
-  ("Menu look": auto / light / dark, setting `theme`). The accent is the car paint as elsewhere; the car is drawn
+  outlined numbers. `Home.is_dark()` follows the device, overridable in Settings ("Menu look": auto / light /
+  dark, setting `theme`). Then "Make them coherent": each style exists in both palettes (`Home.carbon` layout,
+  `Home.dark` palette; Settings "Menu style", setting `menu_style`, default carbon). The accent is the car paint as elsewhere; the car is drawn
   by a child `CarArt` because the paint shader goes on the canvas item that draws it. Sizes come from a 412-wide
   phone mock-up (`k`); wide screens put the car left and the list right. The upright SKIDIT title stays
   (he rejected the italic logo). Mock-ups: project files `skidit/menu-designs/`.
+- **Night circuits** (Guillaume, 2026-12-08: "make the circuits dark mode compatible with a night version with
+  lights etc"): `scripts/night.gd`. When the phone (or browser) is in dark mode, or Settings "Night circuits"
+  says always, `World.setup` adds a `Night`: lamp posts on the outside of bends (alternating on straights,
+  none under or beside a bridge, none in a crowd), and every car gets headlight beams, tail lights and a
+  small glow of its own. Lighting is a half-size SubViewport light map (dark blue `AMBIENT` + lights drawn
+  additively, following the game camera in `frame_pre_draw`) multiplied over the screen on CanvasLayer 1,
+  under the HUD: any number of lights for one small texture (Godot's 2D lights are per-pass and capped per
+  object on phones). Road readability first: `tests/night_test.gd` checks no stretch of road goes 40 m
+  without a lamp pool. Settings: `night` = auto / on / off; `--night` / `--day` override for screenshots.
+  Menus and circuits switch together: `Home.is_dark()` reads `Night.system_dark()` (web: prefers-color-scheme),
+  and `Night.wanted()` on auto follows `Home.is_dark()` (so forcing the menus dark in Settings also brings night).

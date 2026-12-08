@@ -47,9 +47,8 @@ static func is_dark() -> bool:
 			return false
 		"dark":
 			return true
-	if DisplayServer.is_dark_mode_supported():
-		return DisplayServer.is_dark_mode()
-	return true
+	# the same reading of the device as the night circuits, so menus and circuits switch together
+	return Night.system_dark()
 
 
 ## Which layout the menus use (setting "menu_style": carbon / livery).

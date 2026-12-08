@@ -364,6 +364,8 @@ func _notification(what: int) -> void:
 		_pause()
 	elif what == NOTIFICATION_APPLICATION_RESUMED and state == "menu":
 		check_update()  # the app may have sat in the background while a new build came out
+		if world.track and (world.night != null) != Night.wanted():
+			world.setup(world.track)  # the phone went into (or out of) dark mode meanwhile
 
 
 func _back() -> void:
@@ -509,6 +511,12 @@ func _on_action(act: String, arg: Variant) -> void:
 			show_settings()
 		"mute":
 			sfx.toggle_mute()
+			show_settings()
+		"night":
+			var order := ["auto", "on", "off"]
+			Save.set_setting("night", order[(order.find(Save.setting("night", "auto")) + 1) % order.size()])
+			if world.track and state == "menu":
+				world.setup(world.track)  # the circuit behind the menu turns at once
 			show_settings()
 		"music":
 			sfx.toggle_music()
@@ -1218,6 +1226,7 @@ func show_settings() -> void:
 	hud.button(v, "Menu style: %s" % ("Carbon" if Home.is_carbon() else "Livery"), "menu_style")
 	var th := str(Save.setting("theme", "auto"))
 	hud.button(v, "Menu look: %s" % {"auto": "follows the phone", "light": "light", "dark": "dark"}.get(th, th), "theme")
+	hud.button(v, "Night circuits: %s" % {"auto": "with dark mode", "on": "always", "off": "never"}.get(Save.setting("night", "auto"), "with dark mode"), "night")
 	hud.note(v, "Keys: arrows or A/D steer · P pause · C camera · M sound", 15)
 	hud.button(v, "Back", "menu")
 	hud.focus_first()
