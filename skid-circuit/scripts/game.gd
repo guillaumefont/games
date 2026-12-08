@@ -119,6 +119,7 @@ func built(def: Dictionary) -> Sim.Track:
 ## opts: mode ("race" / "trial"), rivals, skill, laps.
 func start_race(def: Dictionary, opts := {}) -> void:
 	track_def = def
+	sfx.gravel = def.get("surface", "tarmac") == "gravel"
 	var t := built(def)
 	if world.track != t:
 		world.setup(t)
