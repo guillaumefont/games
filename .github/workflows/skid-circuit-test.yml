@@ -46,3 +46,5 @@ jobs:
         run: ./godot --headless --path . --script tests/update_test.gd
       - name: Music and engines (loops load, every car's engine is audible and its class sounds apart)
         run: ./godot --headless --path . --script tests/audio_test.gd
+      - name: Night circuits (Settings choice, lamps light every circuit, races run at night)
+        run: ./godot --headless --path . --script tests/night_test.gd

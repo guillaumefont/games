@@ -91,3 +91,13 @@ physics, drafting, road dirt".
   `MOUSE_FILTER_PASS` once the screen is built; a control that needs the drag itself sets meta `own_drag`
   (the garage carousel). Headless Godot has no touchscreen, so `tests/menu_scroll_test.gd` checks that a
   press on a tile reaches the scroll in every menu, and that a tap still picks.
+- **Night circuits** (Guillaume, 2026-12-08: "make the circuits dark mode compatible with a night version with
+  lights etc"): `scripts/night.gd`. When the phone (or browser) is in dark mode, or Settings "Night circuits"
+  says always, `World.setup` adds a `Night`: lamp posts on the outside of bends (alternating on straights,
+  none under or beside a bridge, none in a crowd), and every car gets headlight beams, tail lights and a
+  small glow of its own. Lighting is a half-size SubViewport light map (dark blue `AMBIENT` + lights drawn
+  additively, following the game camera in `frame_pre_draw`) multiplied over the screen on CanvasLayer 1,
+  under the HUD: any number of lights for one small texture (Godot's 2D lights are per-pass and capped per
+  object on phones). Road readability first: `tests/night_test.gd` checks no stretch of road goes 40 m
+  without a lamp pool. Settings: `night` = auto / on / off; `--night` / `--day` override for screenshots.
+  The menu redesign's dark mode (`Ui.dark`) and the circuits should switch together.
