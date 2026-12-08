@@ -1,0 +1,890 @@
+class_name Sim
+extends RefCounted
+## The whole machine without nodes: ball physics on the playfield plane and the game rules.
+## Stepped at 60 Hz by the scene (and by the tests), each step split into SUB physics substeps.
+## Deterministic: same inputs, same game (the match number comes from a seeded generator).
+
+const HZ := 60
+const SUB := 12
+const G := 265.0               # cm/s² down the table: a real 6.5° slope is ~111, the screen is small
+const ROLL := 5.0              # rolling resistance, cm/s²
+const MAX_SPEED := 620.0
+const FLIP_UP_SPEED := 42.0    # rad/s
+const FLIP_DOWN_SPEED := 20.0
+const FLIP_E := 0.42
+const FLIP_E_REST := 0.18
+const BUMPER_KICK := 255.0
+const SLING_KICK := 230.0
+const SLING_MIN := 28.0
+const PLUNGE_MIN := 190.0
+const PLUNGE_MAX := 470.0
+const AUTO_PLUNGE := 300.0
+const NUDGE := 38.0
+const CELL := 4.0
+
+const BALLS_PER_GAME := 3
+const BALL_SAVE := 10.0
+const MB_BALL_SAVE := 15.0
+const ORDER_TIME := 30.0
+const COMBO_TIME := 4.0
+
+## The café's orders, started at the till (saucer). "goal" counts that order's switch.
+const ORDERS := [
+	{"name": "UN EXPRESS", "hint": "POP BUMPERS", "what": "bumper", "goal": 15, "award": 75000},
+	{"name": "UN CROISSANT", "hint": "DROP TARGETS", "what": "drop", "goal": 6, "award": 100000},
+	{"name": "UN CREME", "hint": "SHOOT THE RAMP", "what": "ramp", "goal": 3, "award": 150000},
+	{"name": "L'ADDITION", "hint": "SPIN THE SPINNER", "what": "spin", "goal": 40, "award": 125000},
+]
+
+const SCORES := {
+	"bumper": 1000, "sling": 110, "lane": 500, "lane_lit": 5000, "spin": 100, "standup": 1500,
+	"drop": 2500, "bank": 25000, "ramp": 10000, "orbit": 5000, "inlane": 500, "outlane": 5000,
+	"scoop": 5000, "skill": 50000, "jackpot": 100000,
+}
+
+
+class Ball:
+	var p := Vector2.ZERO
+	var v := Vector2.ZERO
+	var state := "play"        # play, ramp, held, gone
+	var z := 0.0               # height above the playfield (ramp, saucer), for drawing
+	var ramp_s := 0.0
+	var ramp_speed := 0.0
+	var hold := 0.0
+	var auto := 0.0            # >0: auto-plunge after this delay
+	var still := 0.0           # seconds without moving (ball search)
+	var id := 0
+
+
+class Flipper:
+	var pivot: Vector2
+	var right: bool
+	var a := deg_to_rad(Table.FLIP_REST)   # angle in the left flipper's frame
+	var w := 0.0
+	var held := false
+
+	func angle() -> float:
+		return PI - a if right else a
+
+	func tip() -> Vector2:
+		var ang := angle()
+		return pivot + Vector2(cos(ang), sin(ang)) * Table.FLIP_LEN
+
+	## Angular velocity of the real angle (the right flipper turns the other way).
+	func omega() -> float:
+		return -w if right else w
+
+
+var table := Table.new()
+var balls: Array[Ball] = []
+var flippers: Array[Flipper] = []
+var grid := {}                 # Vector2i -> [seg indices, circle indices]
+var events: Array = []         # [kind, id, value] raised during the last step
+var t := 0.0
+var frame := 0
+var rng := RandomNumberGenerator.new()
+var _next_ball_id := 0
+var _cool := {}                # "bumper0" -> time until it can fire again
+var _pull := 0.0               # last plunger pull while held
+var _prev_left := false
+var _prev_right := false
+
+# Game state.
+var state := "attract"         # attract, play, bonus, over
+var score := 0
+var ball_no := 0
+var extra_balls := 0
+var mult := 1
+var lanes := [false, false, false, false]
+var drops := [false, false, false]
+var standups := [false, false, false]
+var kickback := true
+var lock_lit := false
+var locks := 0
+var multiball := false
+var jackpot := 0
+var jackpots := 0
+var extra_ball_lit := false
+var order := -1                # running order, -1 none
+var order_next := 0
+var order_t := 0.0
+var order_count := 0
+var orders_done := [false, false, false, false]
+var orders_total := 0
+var ball_save := 0.0
+var ball_save_armed := false   # starts counting at the first plunge
+var skill_lane := -1
+var tilt_meter := 0.0
+var warnings := 0
+var tilted := false
+var combo_t := 0.0
+var combo := 0
+var bonus_t := 0.0
+var bonus_value := 0
+var match_no := -1
+var matched := false
+var stats := {}                # per-ball counts for the bonus, and whole-game counts for tests
+var game_stats := {}
+var spinner_spin := 0.0        # spinner angular speed, for drawing
+var bumper_flash := [0.0, 0.0, 0.0]
+var sling_flash := [0.0, 0.0]
+var messages: Array = []       # [text, sub, seconds] for the backglass display
+
+
+func _init(seed_value: int = 1) -> void:
+	rng.seed = seed_value
+	flippers = []
+	for right in [false, true]:
+		var f := Flipper.new()
+		f.right = right
+		f.pivot = Table.FLIP_R if right else Table.FLIP_L
+		flippers.append(f)
+	_build_grid()
+
+
+func _build_grid() -> void:
+	var pad := Table.BALL_R + 0.6
+	for i in table.segs.size():
+		var s: Table.Seg = table.segs[i]
+		var lo := Vector2(minf(s.a.x, s.b.x), minf(s.a.y, s.b.y)) - Vector2.ONE * (s.r + pad)
+		var hi := Vector2(maxf(s.a.x, s.b.x), maxf(s.a.y, s.b.y)) + Vector2.ONE * (s.r + pad)
+		_grid_add(lo, hi, 0, i)
+	for i in table.circles.size():
+		var c: Table.Circle = table.circles[i]
+		_grid_add(c.c - Vector2.ONE * (c.r + pad), c.c + Vector2.ONE * (c.r + pad), 1, i)
+
+
+func _grid_add(lo: Vector2, hi: Vector2, which: int, i: int) -> void:
+	for gx in range(floori(lo.x / CELL), floori(hi.x / CELL) + 1):
+		for gy in range(floori(lo.y / CELL), floori(hi.y / CELL) + 1):
+			var k := Vector2i(gx, gy)
+			if not grid.has(k):
+				grid[k] = [PackedInt32Array(), PackedInt32Array()]
+			grid[k][which].append(i)
+
+
+# ---------------------------------------------------------------- game flow
+
+func start_game() -> void:
+	state = "play"
+	score = 0
+	ball_no = 0
+	extra_balls = 0
+	order_next = 0
+	orders_done = [false, false, false, false]
+	orders_total = 0
+	locks = 0
+	match_no = -1
+	matched = false
+	game_stats = {}
+	balls.clear()
+	_pull = 0.0
+	_cool.clear()
+	jackpots = 0
+	_new_ball(true)
+
+
+## Resets what belongs to one ball and puts it in the shooter lane.
+func _new_ball(next: bool) -> void:
+	if next:
+		ball_no += 1
+	mult = 1
+	lanes = [false, false, false, false]
+	drops = [false, false, false]
+	_raise_drops()
+	standups = [false, false, false]
+	kickback = true
+	lock_lit = false
+	multiball = false
+	extra_ball_lit = false
+	order = -1
+	tilted = false
+	tilt_meter = 0.0
+	warnings = 0
+	combo = 0
+	stats = {}
+	ball_save = BALL_SAVE
+	ball_save_armed = true
+	skill_lane = (ball_no * 3 + orders_total) % 4
+	_add_ball_in_lane(0.0)
+	say("BALL %d" % ball_no, "SHOOT FOR THE LIT LANE" if skill_lane >= 0 else "", 2.0)
+
+
+func _add_ball_in_lane(auto_delay: float) -> Ball:
+	var b := Ball.new()
+	b.p = Vector2(Table.LANE_X, Table.PLUNGER_Y + Table.BALL_R + 0.01)
+	b.id = _next_ball_id
+	_next_ball_id += 1
+	b.auto = auto_delay
+	balls.append(b)
+	return b
+
+
+func say(text: String, sub: String = "", secs: float = 2.0) -> void:
+	messages.append([text, sub, secs])
+
+
+func add_score(points: int) -> void:
+	if tilted or state != "play":
+		return
+	score += points
+
+
+func _count(key: String, n: int = 1) -> void:
+	stats[key] = stats.get(key, 0) + n
+	game_stats[key] = game_stats.get(key, 0) + n
+
+
+func balls_live() -> int:
+	var n := 0
+	for b in balls:
+		if b.state != "gone":
+			n += 1
+	return n
+
+
+## The ball waiting on the plunger, or null.
+func ball_on_plunger() -> Ball:
+	for b in balls:
+		if b.state == "play" and b.p.x > Table.PLAY_W and b.p.y < Table.PLUNGER_Y + Table.BALL_R + 1.0 and b.v.length() < 20.0:
+			return b
+	return null
+
+
+# ---------------------------------------------------------------- stepping
+
+## One 60 Hz step. `input`: left, right (flipper buttons held), pull (plunger 0..1 while held,
+## 0 when released), nudge (Vector2, a push this step), start (bool).
+func step(input: Dictionary = {}) -> void:
+	events.clear()
+	var dt := 1.0 / HZ
+	t += dt
+	frame += 1
+	var left: bool = input.get("left", false)
+	var right: bool = input.get("right", false)
+	if input.get("start", false) and state in ["attract", "over"]:
+		start_game()
+	var can_flip := state == "play" and not tilted
+	flippers[0].held = left and can_flip
+	flippers[1].held = right and can_flip
+	if state == "play":
+		if left and not _prev_left:
+			_lane_change(-1)
+			_event("flip", 0)
+		if right and not _prev_right:
+			_lane_change(1)
+			_event("flip", 1)
+	if not left and _prev_left:
+		_event("unflip", 0)
+	if not right and _prev_right:
+		_event("unflip", 1)
+	_prev_left = left
+	_prev_right = right
+
+	# Plunger: pull while held, fire on release.
+	var pull: float = input.get("pull", 0.0)
+	if pull <= 0.0 and _pull > 0.02:
+		var b := ball_on_plunger()
+		if b != null:
+			b.v = Vector2(0, plunge_speed(_pull))
+			_event("plunge", 0, _pull)
+	_pull = pull
+	for b in balls:
+		if b.auto > 0.0 and b.state == "play":
+			b.auto -= dt
+			if b.auto <= 0.0 and ball_on_plunger() == b:
+				b.v = Vector2(0, AUTO_PLUNGE + 20.0 * (b.id % 3))
+				_event("plunge", 1, 0.6)
+
+	var nudge: Vector2 = input.get("nudge", Vector2.ZERO)
+	if nudge != Vector2.ZERO and state == "play":
+		_nudge(nudge)
+
+	var h := dt / SUB
+	for i in SUB:
+		_move_flippers(h)
+		for b in balls:
+			if b.state == "play":
+				_move_ball(b, h)
+		_ball_ball()
+	for b in balls:
+		_special(b, dt)
+	for k in _cool.keys():
+		_cool[k] -= dt
+	spinner_spin *= exp(-2.2 * dt)
+	for i in 3:
+		bumper_flash[i] = maxf(0.0, bumper_flash[i] - dt)
+	for i in 2:
+		sling_flash[i] = maxf(0.0, sling_flash[i] - dt)
+	_rules(dt)
+
+
+## Plunger speed for a pull: finer at the soft end, where the top lanes are chosen.
+static func plunge_speed(p: float) -> float:
+	p = clampf(p, 0.0, 1.0)
+	return lerpf(PLUNGE_MIN, PLUNGE_MAX, p * p)
+
+
+func _event(kind: String, id: int = 0, value: float = 0.0) -> void:
+	events.append([kind, id, value])
+
+
+func _move_flippers(h: float) -> void:
+	var up := deg_to_rad(Table.FLIP_UP)
+	var rest := deg_to_rad(Table.FLIP_REST)
+	for f in flippers:
+		var target := up if f.held else rest
+		var old := f.a
+		if f.a < target:
+			f.a = minf(target, f.a + FLIP_UP_SPEED * h)
+		elif f.a > target:
+			f.a = maxf(target, f.a - FLIP_DOWN_SPEED * h)
+		f.w = (f.a - old) / h
+
+
+func _move_ball(b: Ball, h: float) -> void:
+	var prev := b.p
+	b.v.y -= G * h
+	var sp := b.v.length()
+	if sp > 0.0:
+		b.v -= b.v / sp * minf(sp, ROLL * h)
+		if sp > MAX_SPEED:
+			b.v *= MAX_SPEED / sp
+	b.p += b.v * h
+	var cell: Array = grid.get(Vector2i(floori(b.p.x / CELL), floori(b.p.y / CELL)), [])
+	if not cell.is_empty():
+		for i in cell[0]:
+			_hit_seg(b, table.segs[i])
+		for i in cell[1]:
+			_hit_circle(b, table.circles[i])
+	for f in flippers:
+		_hit_flipper(b, f)
+	for s in table.sensors:
+		_cross(b, prev, s)
+	if b.p.y < Table.DRAIN_Y:
+		b.state = "gone"
+		_event("drain", b.id)
+
+
+func _hit_seg(b: Ball, s: Table.Seg) -> void:
+	if not s.active:
+		return
+	var ab := s.b - s.a
+	var tt := clampf((b.p - s.a).dot(ab) / ab.length_squared(), 0.0, 1.0)
+	var q := s.a + ab * tt
+	var d := b.p - q
+	var dist := d.length()
+	var reach := Table.BALL_R + s.r
+	if dist >= reach or dist < 1e-6:
+		return
+	var n := d / dist
+	if s.one_way != Vector2.ZERO:
+		if (b.p - s.a).dot(s.one_way) < 0.0:
+			return
+		n = s.one_way if n.dot(s.one_way) < 0.3 else n
+	b.p = q + n * reach
+	var vn := b.v.dot(n)
+	if vn >= 0.0:
+		return
+	b.v -= (1.0 + s.e) * vn * n
+	b.v -= (b.v - b.v.dot(n) * n) * 0.015   # a little grip along the wall
+	match s.kind:
+		"sling":
+			if -vn > SLING_MIN and not tilted and _ready("sling%d" % s.id, 0.12):
+				var face := (s.b - s.a).normalized()
+				var out := Vector2(-face.y, face.x)
+				if s.id == 1:
+					out = -out
+				if n.dot(out) > 0.5:
+					b.v += out * maxf(0.0, SLING_KICK - b.v.dot(out))
+					sling_flash[s.id] = 0.12
+					_event("sling", s.id)
+		"drop":
+			if -vn > 15.0:
+				s.active = false
+				_event("drop", s.id)
+		"standup":
+			if -vn > 15.0 and n.y < 0.0 and _ready("standup%d" % s.id, 0.2):
+				_event("standup", s.id)
+		_:
+			if -vn > 60.0:
+				_event("clack", 0, -vn)
+
+
+func _hit_circle(b: Ball, c: Table.Circle) -> void:
+	var d := b.p - c.c
+	var dist := d.length()
+	var reach := Table.BALL_R + c.r
+	if dist >= reach or dist < 1e-6:
+		return
+	var n := d / dist
+	b.p = c.c + n * reach
+	var vn := b.v.dot(n)
+	if c.kind == "bumper" and not tilted and _ready("bumper%d" % c.id, 0.06):
+		if vn < 0.0:
+			b.v -= (1.0 + c.e) * vn * n
+		b.v += n * maxf(0.0, BUMPER_KICK - b.v.dot(n))
+		bumper_flash[c.id] = 0.15
+		_event("bumper", c.id)
+		return
+	if vn >= 0.0:
+		return
+	b.v -= (1.0 + c.e) * vn * n
+	if -vn > 60.0:
+		_event("rubber" if c.kind == "post" else "clack", 0, -vn)
+
+
+func _hit_flipper(b: Ball, f: Flipper) -> void:
+	var tip := f.tip()
+	var ax := tip - f.pivot
+	var tt := clampf((b.p - f.pivot).dot(ax) / ax.length_squared(), 0.0, 1.0)
+	var q := f.pivot + ax * tt
+	var rr := lerpf(Table.FLIP_R1, Table.FLIP_R2, tt)
+	var d := b.p - q
+	var dist := d.length()
+	var reach := Table.BALL_R + rr
+	if dist >= reach or dist < 1e-6:
+		return
+	var n := d / dist
+	b.p = q + n * reach
+	var c := q + n * rr
+	var r := c - f.pivot
+	var vf := f.omega() * Vector2(-r.y, r.x)
+	var rel := b.v - vf
+	var vn := rel.dot(n)
+	if vn >= 0.0:
+		return
+	var e := FLIP_E if absf(f.w) > 0.1 else FLIP_E_REST
+	b.v -= (1.0 + e) * vn * n
+	if absf(f.w) > 0.1 and -vn > 40.0:
+		_event("flip_hit", 1 if f.right else 0, -vn)
+
+
+func _ball_ball() -> void:
+	for i in balls.size():
+		var a := balls[i]
+		if a.state != "play":
+			continue
+		for j in range(i + 1, balls.size()):
+			var b := balls[j]
+			if b.state != "play":
+				continue
+			var d := b.p - a.p
+			var dist := d.length()
+			if dist >= Table.BALL_R * 2.0 or dist < 1e-6:
+				continue
+			var n := d / dist
+			var pen := Table.BALL_R * 2.0 - dist
+			a.p -= n * pen * 0.5
+			b.p += n * pen * 0.5
+			var vn := (b.v - a.v).dot(n)
+			if vn < 0.0:
+				var imp := -0.95 * vn
+				a.v -= n * imp
+				b.v += n * imp
+				if -vn > 40.0:
+					_event("clack", 0, -vn)
+
+
+## Sensor lines: fire when the ball's centre crosses one this substep.
+func _cross(b: Ball, from: Vector2, s: Table.Sensor) -> void:
+	var r := b.p - from
+	var q := s.b - s.a
+	var den := r.cross(q)
+	if absf(den) < 1e-9:
+		return
+	var w := s.a - from
+	var u := w.cross(q) / den
+	var v := w.cross(r) / den
+	if u < 0.0 or u > 1.0 or v < 0.0 or v > 1.0:
+		return
+	var up := b.v.y > 0.0
+	match s.kind:
+		"lane":
+			if not up:
+				_event("lane", s.id)
+		"spinner":
+			var spins := int(absf(b.v.y) / 28.0) + 1
+			spinner_spin = absf(b.v.y) * 0.25 * (1.0 if up else -1.0)
+			_event("spinner", 0, spins)
+		"orbit":
+			if up:
+				_event("orbit", 0)
+		"ramp":
+			if up:
+				if b.v.length() >= Table.RAMP_MIN_SPEED:
+					b.state = "ramp"
+					b.ramp_s = 0.0
+					b.ramp_speed = clampf(b.v.length() * 0.75, 150.0, 260.0)
+					_event("ramp_enter", 0)
+				else:
+					_event("ramp_fail", 0)
+		"outlane":
+			if not up:
+				if s.id == 0 and kickback and not tilted:
+					b.v = Table.KICKBACK_V
+					b.p.y = maxf(b.p.y, 24.5)
+					kickback = false
+					_event("kickback", 0)
+				else:
+					_event("outlane", s.id)
+		"inlane":
+			if not up:
+				_event("inlane", s.id)
+
+
+## Ramps and the saucer move the ball outside the physics.
+func _special(b: Ball, dt: float) -> void:
+	match b.state:
+		"ramp":
+			var l := Table.ramp_length()
+			b.ramp_s += b.ramp_speed * dt
+			# a little slower climbing, faster coming down
+			var p3 := Table.ramp_point(b.ramp_s)
+			b.ramp_speed = clampf(b.ramp_speed + (-60.0 if b.ramp_s < l * 0.4 else 120.0) * dt, 120.0, 320.0)
+			b.p = Vector2(p3.x, p3.y)
+			b.z = p3.z
+			if b.ramp_s >= l:
+				b.state = "play"
+				b.z = 0.0
+				b.p = Vector2(p3.x, p3.y)
+				b.v = Table.RAMP_EXIT_V
+				_event("ramp", 0)
+		"held":
+			b.hold -= dt
+			b.z = -0.7
+			if b.hold <= 0.0:
+				b.state = "play"
+				b.z = 0.0
+				b.p = Table.SCOOP + Table.SCOOP_KICK.normalized() * 1.6
+				b.v = Table.SCOOP_KICK
+				_event("eject", 0)
+		"play":
+			if b.v.length() < 4.0 and b.p.x < Table.PLAY_W and not _on_raised_flipper(b):
+				b.still += dt
+				if b.still > 3.0:
+					# ball search: the machine fires its coils until the ball moves
+					b.still = 0.0
+					b.v = Vector2(50.0 if frame % 2 == 0 else -50.0, 90.0)
+					_event("search", 0)
+			else:
+				b.still = 0.0
+			if b.p.distance_to(Table.SCOOP) < Table.SCOOP_R and b.v.length() < Table.SCOOP_MAX_SPEED:
+				b.state = "held"
+				b.hold = 1.4
+				b.p = Table.SCOOP
+				b.v = Vector2.ZERO
+				_event("scoop", 0)
+
+
+func _on_raised_flipper(b: Ball) -> bool:
+	for f in flippers:
+		if f.held and b.p.distance_to(f.pivot) < Table.FLIP_LEN + 3.0:
+			return true
+	return false
+
+
+func _ready(key: String, cool: float) -> bool:
+	if _cool.get(key, 0.0) > 0.0:
+		return false
+	_cool[key] = cool
+	return true
+
+
+func _raise_drops() -> void:
+	for s in table.segs:
+		if s.kind == "drop":
+			s.active = true
+
+
+func _nudge(dir: Vector2) -> void:
+	for b in balls:
+		if b.state == "play" and b.p.x < Table.PLAY_W:
+			b.v += dir.normalized() * NUDGE
+	_event("nudge", 0)
+	if tilted:
+		return
+	if tilt_meter > 1.1:
+		warnings += 1
+		if warnings >= 3:
+			tilted = true
+			for f in flippers:
+				f.held = false
+			say("TILT", "", 4.0)
+			_event("tilt", 0)
+		else:
+			say("DANGER", "", 1.2)
+			_event("warning", warnings)
+	tilt_meter += 1.0
+
+
+func _lane_change(dir: int) -> void:
+	if skill_lane >= 0:
+		skill_lane = posmod(skill_lane + dir, 4)
+		return
+	var l: Array = lanes.duplicate()
+	for i in 4:
+		lanes[i] = l[posmod(i - dir, 4)]
+
+
+# ---------------------------------------------------------------- rules
+
+func _rules(dt: float) -> void:
+	tilt_meter = maxf(0.0, tilt_meter - 0.5 * dt)
+	if state == "bonus":
+		bonus_t -= dt
+		if bonus_t <= 0.0:
+			_after_bonus()
+		return
+	if state != "play":
+		return
+	if combo_t > 0.0:
+		combo_t -= dt
+		if combo_t <= 0.0:
+			combo = 0
+	if order >= 0:
+		order_t -= dt
+		if order_t <= 0.0:
+			say(ORDERS[order].name, "TOO LATE", 2.0)
+			order = -1
+			_event("order_fail", 0)
+	for ev in events.duplicate():
+		_on(ev[0], ev[1], ev[2])
+	if ball_save > 0.0 and ball_save_armed:
+		ball_save -= dt
+	# end of ball
+	if balls_live() == 0:
+		_end_of_ball()
+
+
+func _skill_check(kind: String, id: int) -> void:
+	if skill_lane < 0:
+		return
+	if kind == "lane" and id == skill_lane:
+		add_score(SCORES.skill)
+		say("SKILL SHOT", _fmt(SCORES.skill), 2.0)
+		_event("skill", 0)
+	skill_lane = -1
+
+
+func _on(kind: String, id: int, value: float) -> void:
+	if tilted:
+		if kind == "drain":
+			_drain(id)
+		return
+	if kind in ["bumper", "sling", "lane", "spinner", "standup", "drop", "ramp_enter", "scoop", "orbit", "inlane", "outlane"]:
+		_skill_check(kind, id)
+	match kind:
+		"plunge":
+			ball_save_armed = true
+		"bumper":
+			add_score(SCORES.bumper)
+			_count("bumper")
+			_order_progress("bumper", 1)
+		"sling":
+			add_score(SCORES.sling)
+			_count("sling")
+		"lane":
+			_count("lane")
+			if lanes[id]:
+				add_score(SCORES.lane)
+			else:
+				lanes[id] = true
+				add_score(SCORES.lane_lit)
+				if lanes.all(func(x): return x):
+					lanes = [false, false, false, false]
+					if mult < 5:
+						mult += 1
+						say("CAFE", "BONUS X%d" % mult, 2.0)
+					else:
+						add_score(50000)
+						say("CAFE", _fmt(50000), 2.0)
+					_event("cafe", mult)
+		"spinner":
+			var n := int(value)
+			add_score(SCORES.spin * n)
+			_count("spin", n)
+			_order_progress("spin", n)
+		"orbit":
+			add_score(SCORES.orbit)
+			_count("orbit")
+			_combo()
+		"standup":
+			add_score(SCORES.standup)
+			_count("standup")
+			standups[id] = true
+			if standups.all(func(x): return x):
+				standups = [false, false, false]
+				if kickback:
+					add_score(25000)
+					say("LA CARTE", _fmt(25000), 1.6)
+				else:
+					kickback = true
+					say("KICKBACK", "IS LIT", 1.6)
+				_event("carte", 0)
+		"drop":
+			add_score(SCORES.drop)
+			_count("drop")
+			drops[id] = true
+			_order_progress("drop", 1)
+			if drops.all(func(x): return x):
+				add_score(SCORES.bank)
+				_count("bank")
+				drops = [false, false, false]
+				_raise_drops()
+				if not multiball and not lock_lit:
+					lock_lit = true
+					say("CROISSANTS", "LOCK IS LIT", 2.0)
+				else:
+					say("CROISSANTS", _fmt(SCORES.bank), 1.6)
+				_event("bank", 0)
+		"ramp_enter":
+			pass
+		"ramp":
+			_count("ramp")
+			_order_progress("ramp", 1)
+			if multiball:
+				add_score(jackpot)
+				say("JACKPOT", _fmt(jackpot), 2.5)
+				jackpots += 1
+				_count("jackpot")
+				jackpot += 50000
+				_event("jackpot", 0)
+			else:
+				_combo()
+				add_score(SCORES.ramp * maxi(1, combo))
+				if combo >= 2:
+					say("COMBO X%d" % combo, _fmt(SCORES.ramp * combo), 1.4)
+		"inlane":
+			add_score(SCORES.inlane)
+		"outlane":
+			add_score(SCORES.outlane)
+		"scoop":
+			_count("scoop")
+			add_score(SCORES.scoop)
+			_scoop_award()
+		"drain":
+			_drain(id)
+
+
+func _combo() -> void:
+	combo = combo + 1 if combo_t > 0.0 else 1
+	combo_t = COMBO_TIME
+
+
+func _scoop_award() -> void:
+	if lock_lit and not multiball:
+		lock_lit = false
+		locks += 1
+		if locks >= 3:
+			locks = 0
+			_start_multiball()
+		else:
+			say("BALL %d LOCKED" % locks, "", 2.0)
+			_event("lock", locks)
+	elif extra_ball_lit:
+		extra_ball_lit = false
+		extra_balls += 1
+		say("EXTRA BALL", "", 2.5)
+		_event("extra_ball", 0)
+	elif order < 0:
+		order = order_next
+		order_t = ORDER_TIME
+		order_count = 0
+		say(ORDERS[order].name, ORDERS[order].hint, 2.5)
+		_event("order", order)
+	else:
+		say("LA CAISSE", _fmt(SCORES.scoop), 1.2)
+
+
+func _order_progress(what: String, n: int) -> void:
+	if order < 0 or ORDERS[order].what != what:
+		return
+	order_count += n
+	if order_count >= ORDERS[order].goal:
+		var o: Dictionary = ORDERS[order]
+		var award: int = o.award * (1 + orders_total / 4)
+		add_score(award)
+		say(o.name, "SERVED  " + _fmt(award), 2.5)
+		orders_done[order] = true
+		orders_total += 1
+		_count("order")
+		_event("served", order)
+		order = -1
+		order_next = (order_next + 1) % ORDERS.size()
+		if orders_total % 4 == 0:
+			add_score(500000)
+			say("SERVICE COMPRIS", _fmt(500000), 3.0)
+			orders_done = [false, false, false, false]
+		if orders_total == 2:
+			extra_ball_lit = true
+			say("EXTRA BALL", "IS LIT AT THE TILL", 2.0)
+
+
+func _start_multiball() -> void:
+	multiball = true
+	jackpot = SCORES.jackpot
+	ball_save = MB_BALL_SAVE
+	ball_save_armed = true
+	say("HAPPY HOUR", "JACKPOT ON THE RAMP", 3.0)
+	_event("multiball", 0)
+	_add_ball_in_lane(0.6)
+	_add_ball_in_lane(1.6)
+
+
+func _drain(id: int) -> void:
+	_event("drained", id)
+	if tilted:
+		return
+	if ball_save > 0.0 and ball_save_armed:
+		_add_ball_in_lane(0.8)
+		say("BALL SAVED", "", 1.5)
+		_event("saved", 0)
+		return
+	if multiball and balls_live() <= 1:
+		multiball = false
+		say("LAST CALL", "HAPPY HOUR IS OVER", 2.0)
+
+
+func _end_of_ball() -> void:
+	balls.clear()
+	var s := stats
+	bonus_value = 0 if tilted else (s.get("bumper", 0) * 100 + s.get("ramp", 0) * 2000 + s.get("drop", 0) * 1000
+		+ s.get("spin", 0) * 20 + s.get("lane", 0) * 200 + s.get("order", 0) * 10000) * mult
+	if not tilted:
+		say("BONUS %s" % _fmt(bonus_value), "X%d" % mult if mult > 1 else "", 2.2)
+	state = "bonus"
+	bonus_t = 2.4
+	multiball = false
+	order = -1
+
+
+func _after_bonus() -> void:
+	score += bonus_value
+	state = "play"
+	if extra_balls > 0:
+		extra_balls -= 1
+		say("SHOOT AGAIN", "", 2.0)
+		ball_no -= 1
+		_new_ball(true)
+	elif ball_no < BALLS_PER_GAME:
+		_new_ball(true)
+	else:
+		_game_over()
+
+
+func _game_over() -> void:
+	state = "over"
+	match_no = rng.randi_range(0, 9) * 10
+	matched = (score / 10) % 10 * 10 == match_no
+	_event("game_over", 0)
+	say("GAME OVER", "", 3.0)
+
+
+static func _fmt(n: int) -> String:
+	var s := str(n)
+	var out := ""
+	while s.length() > 3:
+		out = "," + s.right(3) + out
+		s = s.left(s.length() - 3)
+	return s + out

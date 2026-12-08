@@ -51,6 +51,7 @@ jobs:
           add_game grand-prix-de-gym "Grand Prix de Gym builds" "Grand Prix de Gym headless test"
           add_game skid-circuit "Skid Circuit builds" "Skid Circuit headless test"
           add_game quiet-hands "Quiet Hands builds" "Quiet Hands headless test"
+          add_game zinc "Zinc builds" "Zinc headless test"
 
           if [ ${#expected[@]} -eq 0 ]; then
             echo "This PR touches no game, nothing to wait for."

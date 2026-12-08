@@ -1,0 +1,771 @@
+class_name Stage
+extends Node3D
+## The table in 3D, built from Table's data and moved from the Sim each frame.
+## Sim (x, y) in cm = 3D (x, height, -y): 1 unit is 1 cm, the player stands at +Z.
+## Clean look like Guillaume's other games: flat soft colours, white light, crisp shapes.
+
+const CREAM := Color("f4eddc")
+const PAPER := Color("fbf7ee")
+const GREEN := Color("3d7a63")
+const GREEN_DARK := Color("2c5d4b")
+const RED := Color("d0583f")
+const AMBER := Color("f0b44a")
+const ZINC := Color("bcc2c8")
+const WOOD := Color("a87650")
+const NAVY := Color("33415a")
+const COFFEE := Color("6b4430")
+const CROISSANT := Color("e4a65b")
+const WHITE := Color("fffdf8")
+const SAND := Color("e4d6b9")
+
+var sim: Sim
+var font: Font
+var balls := {}                  # ball id -> Node3D
+var flipper_nodes: Array[Node3D] = []
+var bumper_mats: Array[StandardMaterial3D] = []
+var bumper_skirts: Array[Node3D] = []
+var sling_mats: Array[StandardMaterial3D] = []
+var drop_nodes: Array[Node3D] = []
+var standup_nodes: Array[Node3D] = []
+var spinner: Node3D
+var spinner_angle := 0.0
+var plunger: Node3D
+var inserts := {}                # name -> [StandardMaterial3D, Color]
+var _ball_mesh: SphereMesh
+var _ball_mat: StandardMaterial3D
+var _time := 0.0
+var _mats := {}
+
+
+func v3(p: Vector2, h: float = 0.0) -> Vector3:
+	return Vector3(p.x, h, -p.y)
+
+
+func setup(s: Sim) -> void:
+	sim = s
+	font = load("res://fonts/Inter-Variable.ttf")
+	_light()
+	_cabinet()
+	_playfield()
+	_walls()
+	_slings()
+	_bumpers()
+	_flippers()
+	_targets()
+	_ramp()
+	_toys()
+	_inserts()
+	_apron()
+	_ball_mesh = SphereMesh.new()
+	_ball_mesh.radius = Table.BALL_R
+	_ball_mesh.height = Table.BALL_R * 2.0
+	_ball_mesh.radial_segments = 24
+	_ball_mesh.rings = 12
+	_ball_mat = StandardMaterial3D.new()
+	_ball_mat.albedo_color = Color("c3c8cf")
+	_ball_mat.metallic = 0.85
+	_ball_mat.roughness = 0.18
+
+
+# ---------------------------------------------------------------- building helpers
+
+func mat(c: Color, rough: float = 0.85, metal: float = 0.0) -> StandardMaterial3D:
+	var key := "%s %.2f %.2f" % [c.to_html(), rough, metal]
+	if _mats.has(key):
+		return _mats[key]
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.roughness = rough
+	m.metallic = metal
+	m.metallic_specular = 0.25
+	_mats[key] = m
+	return m
+
+
+func own_mat(c: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.roughness = 0.8
+	m.metallic_specular = 0.25
+	return m
+
+
+func add_mesh(mesh: Mesh, m: Material, pos: Vector3, parent: Node3D = self) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = m
+	mi.position = pos
+	parent.add_child(mi)
+	return mi
+
+
+func box(size: Vector3, pos: Vector3, m: Material, rot_y: float = 0.0, parent: Node3D = self) -> MeshInstance3D:
+	var b := BoxMesh.new()
+	b.size = size
+	var mi := add_mesh(b, m, pos, parent)
+	mi.rotation.y = rot_y
+	return mi
+
+
+func cyl(r_top: float, r_bot: float, h: float, pos: Vector3, m: Material, seg: int = 24, parent: Node3D = self) -> MeshInstance3D:
+	var c := CylinderMesh.new()
+	c.top_radius = r_top
+	c.bottom_radius = r_bot
+	c.height = h
+	c.radial_segments = seg
+	c.rings = 1
+	return add_mesh(c, m, pos + Vector3(0, h * 0.5, 0), parent)
+
+
+## A wall between two table points: a box of the given thickness, rounded ends as cylinders.
+func wall(a: Vector2, b: Vector2, thick: float, h: float, m: Material, base: float = 0.0, caps: bool = true) -> void:
+	var d := b - a
+	var l := d.length()
+	if l < 0.01:
+		return
+	var mid := (a + b) * 0.5
+	box(Vector3(l, h, thick), v3(mid, base + h * 0.5), m, atan2(d.y, d.x))
+	if caps:
+		cyl(thick * 0.5, thick * 0.5, h, v3(a, base), m, 12)
+		cyl(thick * 0.5, thick * 0.5, h, v3(b, base), m, 12)
+
+
+## A flat polygon (table coords) extruded from y0 to y1, flat shaded.
+func prism(poly: PackedVector2Array, y0: float, y1: float, m: Material, parent: Node3D = self) -> MeshInstance3D:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	if Geometry2D.is_polygon_clockwise(poly):
+		poly.reverse()
+	var tri := Geometry2D.triangulate_polygon(poly)
+	st.set_normal(Vector3.UP)
+	for i in range(0, tri.size(), 3):
+		# counter-clockwise in table coords is clockwise seen from above in 3D (z = -y)
+		for k in [0, 2, 1]:
+			var p := poly[tri[i + k]]
+			st.add_vertex(Vector3(p.x, y1, -p.y))
+	for i in poly.size():
+		var a := poly[i]
+		var b := poly[(i + 1) % poly.size()]
+		var e := b - a
+		var n := Vector3(e.y, 0, e.x).normalized()
+		st.set_normal(n)
+		var A0 := Vector3(a.x, y0, -a.y)
+		var A1 := Vector3(a.x, y1, -a.y)
+		var B0 := Vector3(b.x, y0, -b.y)
+		var B1 := Vector3(b.x, y1, -b.y)
+		for v in [A0, A1, B1, A0, B1, B0]:
+			st.add_vertex(v)
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = m
+	parent.add_child(mi)
+	return mi
+
+
+func label(text: String, p: Vector2, size: float, c: Color, rot: float = 0.0, h: float = 0.06, weight: int = 700) -> Label3D:
+	var l := Label3D.new()
+	l.text = text
+	var fv := FontVariation.new()
+	fv.base_font = font
+	fv.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): weight}
+	l.font = fv
+	l.font_size = 64
+	l.pixel_size = size / 64.0
+	l.modulate = c
+	l.outline_size = 0
+	l.shaded = false
+	l.double_sided = false
+	l.position = v3(p, h)
+	l.rotation = Vector3(-PI / 2, rot, 0)
+	l.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+	l.alpha_cut = Label3D.ALPHA_CUT_DISABLED
+	l.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	add_child(l)
+	return l
+
+
+func circle_poly(c: Vector2, r: float, n: int = 24) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for i in n:
+		var a := TAU * i / n
+		pts.append(c + Vector2(cos(a), sin(a)) * r)
+	return pts
+
+
+# ---------------------------------------------------------------- the table
+
+func _light() -> void:
+	var sun := DirectionalLight3D.new()
+	sun.rotation = Vector3(deg_to_rad(-62), deg_to_rad(-25), 0)
+	sun.light_energy = 0.42
+	sun.shadow_enabled = true
+	sun.shadow_opacity = 0.35
+	sun.shadow_blur = 1.5
+	sun.directional_shadow_max_distance = 260.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	add_child(sun)
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = CREAM
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color.WHITE
+	env.ambient_light_energy = 0.36
+	var sky := Sky.new()
+	var sm := ProceduralSkyMaterial.new()
+	sm.sky_top_color = Color("f7f1e4")
+	sm.sky_horizon_color = Color("ffffff")
+	sm.ground_bottom_color = Color("4d5560")
+	sm.ground_horizon_color = Color("9aa2ab")
+	sky.sky_material = sm
+	env.sky = sky
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+
+
+func _cabinet() -> void:
+	# The wooden body under the playfield and the green side rails.
+	var outer := Table.outline()
+	var body := PackedVector2Array()
+	body.append(Vector2(-2.2, -9))
+	for p in Table.arc_points(Table.ARC_C, Table.ARC_R + 2.2, 180.0, 0.0, 48):
+		body.append(p)
+	body.append(Vector2(Table.W + 2.2, -9))
+	prism(body, -3.0, -0.02, mat(GREEN_DARK))
+	# side rails: a ring between the outline and 2.2 cm outside
+	var rail_h := 4.2
+	wall(Vector2(-1.1, -9), Vector2(-1.1, Table.ARC_C.y), 2.2, rail_h, mat(GREEN), 0.0, false)
+	wall(Vector2(Table.W + 1.1, -9), Vector2(Table.W + 1.1, Table.ARC_C.y), 2.2, rail_h, mat(GREEN), 0.0, false)
+	var arc := Table.arc_points(Table.ARC_C, Table.ARC_R + 1.1, 180.0, 0.0, 40)
+	for i in arc.size() - 1:
+		var d := arc[i + 1] - arc[i]
+		wall(arc[i] - d * 0.08, arc[i + 1] + d * 0.08, 2.2, rail_h, mat(GREEN), 0.0, false)
+	# zinc trim on top of the rails
+	wall(Vector2(-1.1, -9), Vector2(-1.1, Table.ARC_C.y), 2.4, 0.4, mat(ZINC, 0.35, 0.6), rail_h, false)
+	wall(Vector2(Table.W + 1.1, -9), Vector2(Table.W + 1.1, Table.ARC_C.y), 2.4, 0.4, mat(ZINC, 0.35, 0.6), rail_h, false)
+	for i in arc.size() - 1:
+		var d := arc[i + 1] - arc[i]
+		wall(arc[i] - d * 0.08, arc[i + 1] + d * 0.08, 2.4, 0.4, mat(ZINC, 0.35, 0.6), rail_h, false)
+	# lockdown bar at the front
+	box(Vector3(Table.W + 4.6, 3.0, 3.0), v3(Vector2(Table.W * 0.5, -10.2), 1.2), mat(ZINC, 0.35, 0.6))
+
+
+func _playfield() -> void:
+	var vp := SubViewport.new()
+	var px := 14.0
+	vp.size = Vector2i(int(Table.W * px), int(Table.L * px))
+	vp.transparent_bg = false
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	vp.disable_3d = true
+	var art := PlayfieldArt.new()
+	art.px = px
+	art.font = font
+	vp.add_child(art)
+	add_child(vp)
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = vp.get_texture()
+	m.albedo_texture_force_srgb = true    # the 2D viewport holds sRGB colours
+	m.albedo_color = Color(0.84, 0.84, 0.84)   # top faces take the full sun: keep the art's own tones
+	m.roughness = 0.75
+	m.metallic_specular = 0.3
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	# the board, cut to the cabinet's outline, the art mapped on it
+	var outline := Table.outline()
+	outline[0] = Vector2(0, -9)
+	outline[outline.size() - 1] = Vector2(Table.W, -9)
+	var tri := Geometry2D.triangulate_polygon(outline)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_normal(Vector3.UP)
+	for i in range(0, tri.size(), 3):
+		for k in [0, 2, 1]:
+			var p := outline[tri[i + k]]
+			st.set_uv(Vector2(p.x / Table.W, 1.0 - p.y / Table.L))
+			st.add_vertex(Vector3(p.x, 0, -p.y))
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = m
+	mi.name = "Playfield"
+	add_child(mi)
+
+
+func _walls() -> void:
+	var white := mat(GREEN, 0.7)
+	var rubber := mat(Color("f7f6f1"), 0.9)
+	for s in sim.table.segs:
+		match s.kind:
+			"wall":
+				if s.r > 0.0:
+					wall(s.a, s.b, maxf(0.7, s.r * 2.0), 2.6, white)
+			"gate":
+				wall(s.a, s.b, 0.3, 1.8, mat(ZINC, 0.3, 0.7), 0.9, false)
+			"plunger":
+				pass
+			"toy":
+				pass
+	for c in sim.table.circles:
+		if c.kind == "post":
+			cyl(c.r, c.r, 2.6, v3(c.c), rubber, 16)
+			cyl(c.r * 0.55, c.r * 0.55, 0.5, v3(c.c, 2.6), mat(ZINC, 0.3, 0.7), 12)
+	# shooter lane separator, taller, wood
+	wall(Vector2(Table.PLAY_W, -9), Vector2(Table.PLAY_W, 79.0), 0.8, 3.2, mat(WOOD, 0.8))
+	# plunger: rod, spring, knob below the front
+	plunger = Node3D.new()
+	add_child(plunger)
+	var rod := cyl(0.45, 0.45, 12.0, Vector3.ZERO, mat(ZINC, 0.3, 0.8), 12, plunger)
+	rod.rotation.x = PI / 2
+	rod.position = Vector3(0, 1.35, 6.0)
+	var tip := cyl(1.0, 1.0, 1.4, Vector3.ZERO, mat(RED), 16, plunger)
+	tip.rotation.x = PI / 2
+	tip.position = Vector3(0, 1.35, 0.7)
+	var knob := cyl(1.5, 1.5, 2.2, Vector3.ZERO, mat(RED, 0.5), 20, plunger)
+	knob.rotation.x = PI / 2
+	knob.position = Vector3(0, 1.35, 13.0)
+	plunger.position = v3(Vector2(Table.LANE_X, Table.PLUNGER_Y))
+	# a sign up the shooter lane
+	label("ZINC", Vector2(Table.LANE_X, 40.0), 2.2, GREEN, PI / 2, 0.06, 800)
+
+
+func _slings() -> void:
+	for right in [false, true]:
+		var m := func(p: Vector2) -> Vector2: return Table.mirror(p) if right else p
+		var a: Vector2 = m.call(Table.SLING_A)
+		var b: Vector2 = m.call(Table.SLING_B)
+		var c: Vector2 = m.call(Table.SLING_C)
+		var tri := PackedVector2Array([a, b, c])
+		prism(tri, 0.0, 2.2, mat(WHITE, 0.7))
+		# white rubber band around, thicker on the kicker
+		wall(a, c, 0.8, 1.6, mat(Color("f7f6f1"), 0.9), 0.3)
+		# coloured plastic on top, a little larger
+		var centre := (a + b + c) / 3.0
+		var big := PackedVector2Array()
+		for p in tri:
+			big.append(centre + (p - centre) * 1.18)
+		var pm := own_mat(RED)
+		sling_mats.append(pm)
+		prism(big, 3.0, 3.3, pm)
+	# plastics over the lane guides' bottom and the ramp mouth
+	prism(PackedVector2Array([Vector2(5.3, 47.5), Vector2(13.4, 47.5), Vector2(13.4, 49.6), Vector2(9.3, 50.6), Vector2(5.3, 49.6)]), 3.0, 3.25, mat(GREEN))
+
+
+func _bumpers() -> void:
+	for i in Table.BUMPERS.size():
+		var p: Vector2 = Table.BUMPERS[i]
+		# saucer, cup, coffee: an espresso seen from above
+		cyl(Table.BUMPER_R + 1.3, Table.BUMPER_R + 1.4, 0.5, v3(p), mat(WHITE, 0.6), 32)
+		cyl(Table.BUMPER_R + 1.32, Table.BUMPER_R + 1.32, 0.12, v3(p, 0.5), mat(GREEN), 32)
+		var skirt := Node3D.new()
+		skirt.position = v3(p)
+		add_child(skirt)
+		bumper_skirts.append(skirt)
+		var bm := own_mat(WHITE)
+		bumper_mats.append(bm)
+		cyl(Table.BUMPER_R, Table.BUMPER_R * 0.86, 2.6, Vector3(0, 0.5, 0), bm, 32, skirt)
+		cyl(Table.BUMPER_R * 0.84, Table.BUMPER_R * 0.84, 0.1, Vector3(0, 3.05, 0), mat(COFFEE, 0.4), 32, skirt)
+		cyl(Table.BUMPER_R * 0.5, Table.BUMPER_R * 0.5, 0.06, Vector3(0, 3.12, 0), mat(Color("b07a52"), 0.5), 24, skirt)
+		# the handle
+		var h := box(Vector3(1.4, 0.9, 0.6), Vector3(Table.BUMPER_R + 0.5, 1.9, 0), mat(WHITE, 0.6), 0.0, skirt)
+		h.rotation.y = 0.5 + i * 1.3
+
+
+func _flipper_poly(len: float, r1: float, r2: float) -> PackedVector2Array:
+	# along +x from the pivot at the origin
+	var pts := PackedVector2Array()
+	var ang := asin((r1 - r2) / len)
+	for i in 13:
+		var a := PI / 2 + ang + (PI - 2 * ang) * i / 12.0
+		pts.append(Vector2(cos(a), sin(a)) * r1)
+	for i in 13:
+		var a := -PI / 2 + ang + (PI - 2 * ang) * i / 12.0
+		pts.append(Vector2(len, 0) + Vector2(cos(a), sin(a)) * r2)
+	return pts
+
+
+func _flippers() -> void:
+	for f in sim.flippers:
+		var n := Node3D.new()
+		n.position = v3(f.pivot)
+		add_child(n)
+		flipper_nodes.append(n)
+		var body := _flipper_poly(Table.FLIP_LEN, Table.FLIP_R1 - 0.12, Table.FLIP_R2 - 0.12)
+		var rub := _flipper_poly(Table.FLIP_LEN, Table.FLIP_R1, Table.FLIP_R2)
+		prism(rub, 0.15, 1.45, mat(RED, 0.9), n)
+		prism(body, 0.0, 1.9, mat(WHITE, 0.6), n)
+		cyl(0.5, 0.5, 0.3, Vector3(0, 1.9, 0), mat(ZINC, 0.3, 0.7), 12, n)
+
+
+func _targets() -> void:
+	for s in sim.table.segs:
+		if s.kind == "drop":
+			var n := Node3D.new()
+			n.position = v3((s.a + s.b) * 0.5)
+			add_child(n)
+			drop_nodes.append(n)
+			var l := (s.b - s.a).length()
+			box(Vector3(0.7, 2.8, l), Vector3(0, 1.4, 0), mat(CROISSANT, 0.7), 0.0, n)
+			box(Vector3(0.1, 1.2, l * 0.6), Vector3(-0.38, 1.6, 0), mat(WHITE, 0.7), 0.0, n)
+		elif s.kind == "standup":
+			var n := Node3D.new()
+			n.position = v3((s.a + s.b) * 0.5)
+			add_child(n)
+			standup_nodes.append(n)
+			var cols := [GREEN, RED, AMBER]
+			box(Vector3((s.b - s.a).length() - 0.3, 2.2, 0.5), Vector3(0, 1.1, 0.0), mat(cols[s.id], 0.7), 0.0, n)
+	# the menu board behind them: a chalk slate on a wooden frame
+	prism(PackedVector2Array(Table.BOARD), 0.0, 2.8, mat(WOOD, 0.8))
+	var slate := PackedVector2Array()
+	var bc := Vector2(22.0, 59.4)
+	for p in Table.BOARD:
+		slate.append(bc + (p - bc) * 0.82)
+	prism(slate, 2.8, 2.9, mat(Color("2f3a35"), 0.9))
+	label("LA CARTE", Vector2(22.0, 59.3), 0.95, PAPER, 0.0, 2.95, 700)
+	# drop target bank housing
+	box(Vector3(1.0, 1.6, 11.6), v3(Vector2(Table.DROP_X + 1.0, 45.2), 0.8), mat(ZINC, 0.4, 0.6))
+	# spinner across the orbit
+	spinner = Node3D.new()
+	spinner.position = v3(Vector2(Table.ORBIT_X * 0.5, Table.SPINNER_Y), 2.6)
+	add_child(spinner)
+	box(Vector3(Table.ORBIT_X - 0.4, 2.2, 0.12), Vector3(0, -1.1, 0), mat(ZINC, 0.25, 0.8), 0.0, spinner)
+	box(Vector3(Table.ORBIT_X - 1.6, 1.0, 0.14), Vector3(0, -1.2, 0), mat(AMBER, 0.6), 0.0, spinner)
+	wall(Vector2(0.2, Table.SPINNER_Y), Vector2(Table.ORBIT_X - 0.2, Table.SPINNER_Y), 0.3, 0.3, mat(ZINC, 0.3, 0.8), 2.6, false)
+	# the till's saucer: a dark hole with a zinc rim
+	cyl(Table.SCOOP_R + 0.9, Table.SCOOP_R + 0.9, 0.08, v3(Table.SCOOP, 0.0), mat(ZINC, 0.3, 0.7), 24)
+	cyl(Table.SCOOP_R + 0.35, Table.SCOOP_R + 0.35, 0.1, v3(Table.SCOOP, 0.02), mat(Color("2a2522")), 24)
+
+
+func _ramp() -> void:
+	# smooth the path, then a floor ribbon with two side walls, see-through plastic
+	var pts: Array[Vector3] = []
+	var path: Array = Table.RAMP_PATH
+	for i in path.size() - 1:
+		var p0: Vector3 = path[maxi(i - 1, 0)]
+		var p1: Vector3 = path[i]
+		var p2: Vector3 = path[i + 1]
+		var p3: Vector3 = path[mini(i + 2, path.size() - 1)]
+		for k in 6:
+			var t := k / 6.0
+			var t2 := t * t
+			var t3 := t2 * t
+			pts.append(0.5 * ((2.0 * p1) + (-p0 + p2) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2 + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3))
+	pts.append(path[-1])
+	var floor_st := SurfaceTool.new()
+	floor_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var wall_st := SurfaceTool.new()
+	wall_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var half := 2.0
+	var wall_h := 1.7
+	var prev_l := Vector3.ZERO
+	var prev_r := Vector3.ZERO
+	for i in pts.size():
+		var p := pts[i]
+		var d: Vector3 = (pts[mini(i + 1, pts.size() - 1)] - pts[maxi(i - 1, 0)])
+		var side := Vector2(d.x, d.y).orthogonal().normalized()   # in table coords
+		var l := Vector3(p.x - side.x * half, p.z - 0.25, -(p.y - side.y * half))
+		var r := Vector3(p.x + side.x * half, p.z - 0.25, -(p.y + side.y * half))
+		if i > 0:
+			floor_st.set_normal(Vector3.UP)
+			for v in [prev_l, prev_r, r, prev_l, r, l]:
+				floor_st.add_vertex(v)
+			for pair in [[prev_l, l], [prev_r, r]]:
+				var a: Vector3 = pair[0]
+				var b: Vector3 = pair[1]
+				var up := Vector3(0, wall_h, 0)
+				for v in [a, b, b + up, a, b + up, a + up]:
+					wall_st.add_vertex(v)
+		prev_l = l
+		prev_r = r
+	var fm := StandardMaterial3D.new()
+	fm.albedo_color = Color(0.55, 0.8, 0.72, 0.38)
+	fm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	fm.roughness = 0.3
+	fm.metallic_specular = 0.6
+	var wm := fm.duplicate()
+	wm.albedo_color = Color(0.8, 0.92, 0.88, 0.3)
+	var fi := MeshInstance3D.new()
+	fi.mesh = floor_st.commit()
+	fi.material_override = fm
+	fi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(fi)
+	var wi := MeshInstance3D.new()
+	wi.mesh = wall_st.commit()
+	wi.material_override = wm
+	wi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(wi)
+	# zinc rails on top of the walls and posts holding the ramp up
+	var rail := ImmediateMesh.new()
+	for side in [-1.0, 1.0]:
+		rail.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+		for i in pts.size() - 1:
+			var a := pts[i]
+			var b := pts[i + 1]
+			var d := Vector2(b.x - a.x, b.y - a.y)
+			var sd := Vector2(d.x, d.y).orthogonal().normalized()
+			var off: Vector2 = sd * half * side
+			var A := Vector3(a.x + off.x, a.z - 0.25 + wall_h, -(a.y + off.y))
+			var B := Vector3(b.x + off.x, b.z - 0.25 + wall_h, -(b.y + off.y))
+			var w := Vector3(sd.x, 0, -sd.y) * 0.25
+			rail.surface_set_normal(Vector3.UP)
+			for v in [A - w, B - w, B + w, A - w, B + w, A + w]:
+				rail.surface_add_vertex(v)
+		rail.surface_end()
+	var ri := MeshInstance3D.new()
+	ri.mesh = rail
+	ri.material_override = mat(ZINC, 0.3, 0.7)
+	add_child(ri)
+	for i in range(0, pts.size(), 6):
+		var p := pts[i]
+		if p.z > 1.5:
+			cyl(0.25, 0.25, p.z - 0.25, Vector3(p.x, 0, -p.y), mat(ZINC, 0.3, 0.7), 8)
+
+
+func _toys() -> void:
+	# The till: a brass cash register on a green counter.
+	var till := PackedVector2Array(Table.TILL)
+	till.append(Vector2(47.7, 78.6))
+	prism(till, 0.0, 2.2, mat(GREEN))
+	var body := PackedVector2Array([Vector2(42.6, 66.8), Vector2(47.2, 66.8), Vector2(47.2, 72.8), Vector2(42.6, 70.6)])
+	prism(body, 2.2, 5.4, mat(CROISSANT, 0.5, 0.3))
+	box(Vector3(4.2, 0.3, 1.8), v3(Vector2(44.9, 67.9), 5.5), mat(WHITE, 0.6))
+	for k in 6:
+		var kp := Vector2(43.4 + (k % 3) * 1.3, 67.6 + (k / 3) * 0.9)
+		cyl(0.35, 0.35, 0.4, v3(kp, 5.5), mat(NAVY), 10)
+	box(Vector3(3.6, 1.6, 0.25), v3(Vector2(44.9, 72.0), 6.6), mat(WHITE, 0.5))
+	label("0,90", Vector2(44.9, 72.0) + Vector2(0, -0.14), 1.0, GREEN_DARK, 0.0, 7.0).rotation = Vector3(0, 0, 0)
+	# The espresso machine: a zinc body, red dome, two groups and cups.
+	var esp := PackedVector2Array(Table.ESPRESSO)
+	esp.remove_at(esp.size() - 1)
+	prism(esp, 0.0, 4.6, mat(ZINC, 0.35, 0.55))
+	cyl(1.3, 1.8, 1.4, v3(Vector2(6.7, 81.6), 4.6), mat(RED, 0.5), 24)
+	cyl(0.5, 0.5, 0.7, v3(Vector2(6.7, 81.6), 6.2), mat(CROISSANT, 0.4, 0.4), 12)
+	for gx in [5.6, 7.8]:
+		cyl(0.55, 0.55, 1.2, v3(Vector2(gx, 77.6), 2.2), mat(NAVY, 0.5), 12)
+		cyl(0.6, 0.45, 0.9, v3(Vector2(gx, 77.2), 0.0), mat(WHITE, 0.6), 12)
+
+
+func _apron() -> void:
+	var ap := PackedVector2Array([Vector2(-0.1, -9.0), Vector2(Table.PLAY_W, -9.0), Vector2(Table.PLAY_W, 5.6),
+		Vector2(31.0, 5.6), Vector2(29.0, 7.2), Vector2(19.0, 7.2), Vector2(17.0, 5.6), Vector2(-0.1, 5.6)])
+	prism(ap, 0.0, 2.2, mat(Color("ddd2ba"), 0.8))
+	prism(PackedVector2Array([Vector2(17.6, 5.9), Vector2(30.4, 5.9), Vector2(28.8, 7.0), Vector2(19.2, 7.0)]), 2.2, 2.3, mat(GREEN))
+	# instruction cards
+	for cx in [8.0, 40.0]:
+		box(Vector3(12.0, 0.1, 6.5), v3(Vector2(cx, -1.6), 2.25), mat(WHITE, 0.9))
+	label("ZINC  ·  CAFE PINBALL", Vector2(8.0, -0.2), 0.95, GREEN_DARK, 0.0, 2.32, 800)
+	label("ORDERS AT THE TILL\nCROISSANTS LIGHT LOCK\nRAMP = JACKPOT IN\nHAPPY HOUR", Vector2(8.0, -2.6), 0.7, NAVY, 0.0, 2.32, 600)
+	label("3 BALLS PER GAME", Vector2(40.0, -0.2), 0.95, GREEN_DARK, 0.0, 2.32, 800)
+	label("C-A-F-E RAISES BONUS\nFLIPPERS MOVE LANES\nLA CARTE LIGHTS\nKICKBACK", Vector2(40.0, -2.6), 0.7, NAVY, 0.0, 2.32, 600)
+
+
+# ---------------------------------------------------------------- inserts (lamps)
+
+func insert(name: String, poly: PackedVector2Array, c: Color) -> void:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = c
+	prism(poly, 0.0, 0.05, m)
+	inserts[name] = [m, c]
+
+
+func arrow(c: Vector2, dir: float, size: float) -> PackedVector2Array:
+	var pts := PackedVector2Array([Vector2(0, 1.0), Vector2(-0.75, -0.2), Vector2(-0.32, -0.2), Vector2(-0.32, -1.0),
+		Vector2(0.32, -1.0), Vector2(0.32, -0.2), Vector2(0.75, -0.2)])
+	var out := PackedVector2Array()
+	for p in pts:
+		out.append(c + p.rotated(dir) * size)
+	return out
+
+
+func _inserts() -> void:
+	for i in 4:
+		var cx: float = (Table.LANE_GUIDES[i] + Table.LANE_GUIDES[i + 1]) * 0.5
+		insert("lane%d" % i, circle_poly(Vector2(cx, 88.4), 1.3, 20), AMBER)
+		label(Table.LANE_NAMES[i], Vector2(cx, 88.4), 1.7, GREEN_DARK, 0.0, 0.08, 800)
+	for i in 4:
+		var p := Vector2(18.75 + i * 3.5, 50.5)
+		insert("mult%d" % i, circle_poly(p, 1.25, 20), AMBER)
+		label("%dX" % (i + 2), p, 0.95, GREEN_DARK, 0.0, 0.08, 800)
+	var names := ["EXPRESS", "CROISSANT", "CRÈME", "ADDITION"]
+	for i in 4:
+		var p := Vector2(16.5 + i * 5.0, 27.0)
+		insert("order%d" % i, circle_poly(p, 1.5, 20), RED)
+		label(names[i], p + Vector2(0, -2.4), 0.72, GREEN_DARK, 0.0, 0.06, 700)
+	insert("again", circle_poly(Vector2(24.0, 9.6), 1.6, 24), RED)
+	label("SHOOT\nAGAIN", Vector2(24.0, 9.6), 0.6, WHITE, 0.0, 0.08, 800)
+	insert("kickback", arrow(Vector2(2.1, 16.0), 0.0, 1.6), AMBER)
+	insert("ramp", arrow(Vector2(9.25, 41.4), 0.0, 1.8), GREEN)
+	insert("jackpot", circle_poly(Vector2(9.25, 51.4), 1.2, 20), RED)
+	label("JACKPOT", Vector2(9.25, 53.2), 0.62, GREEN_DARK, 0.0, 0.06, 800)
+	insert("orbit", arrow(Vector2(2.3, 40.5), 0.0, 1.6), AMBER)
+	insert("scoop", arrow(Vector2(37.6, 59.5), -0.5, 2.0), RED)
+	for i in 3:
+		insert("lock%d" % i, circle_poly(Vector2(35.2 - i * 1.6, 55.8 - i * 2.4), 0.8, 16), GREEN)
+	insert("extra", circle_poly(Vector2(36.0, 64.2), 1.0, 16), AMBER)
+	label("EB", Vector2(36.0, 64.2), 0.75, GREEN_DARK, 0.0, 0.08, 800)
+	insert("drops", arrow(Vector2(40.6, 45.2), -PI / 2, 2.0), AMBER)
+	for i in 3:
+		var sx: float = (Table.STANDUPS[i][0].x + Table.STANDUPS[i][1].x) * 0.5
+		insert("standup%d" % i, circle_poly(Vector2(sx, 55.0), 0.8, 16), [GREEN, RED, AMBER][i])
+
+
+func lamp(name: String, on: bool, blink: bool = false) -> void:
+	var e: Array = inserts[name]
+	var m: StandardMaterial3D = e[0]
+	var c: Color = e[1]
+	var lit := on and (not blink or fmod(_time, 0.5) < 0.3)
+	m.albedo_color = c.lightened(0.08) if lit else c.lerp(SAND, 0.72)
+
+
+# ---------------------------------------------------------------- per frame
+
+func _process(delta: float) -> void:
+	if sim == null:
+		return
+	_time += delta
+	# balls
+	var seen := {}
+	for b in sim.balls:
+		if b.state == "gone":
+			continue
+		seen[b.id] = true
+		var n: MeshInstance3D = balls.get(b.id)
+		if n == null:
+			n = add_mesh(_ball_mesh, _ball_mat, Vector3.ZERO)
+			balls[b.id] = n
+		var pos := v3(b.p, Table.BALL_R + b.z)
+		var moved := pos - n.position
+		n.position = pos
+		# roll: turn about the axis across the motion
+		var dist := Vector2(moved.x, moved.z).length()
+		if dist > 0.0001 and dist < 10.0:
+			var axis := Vector3(moved.z, 0, -moved.x).normalized()
+			n.rotate(axis, -dist / Table.BALL_R)
+	for id in balls.keys():
+		if not seen.has(id):
+			balls[id].queue_free()
+			balls.erase(id)
+	# flippers
+	for i in 2:
+		flipper_nodes[i].rotation.y = sim.flippers[i].angle()
+	# bumpers flash, skirts dip
+	for i in 3:
+		var f: float = sim.bumper_flash[i] / 0.15
+		bumper_mats[i].albedo_color = WHITE.lerp(AMBER, f)
+		bumper_skirts[i].position.y = -0.5 * f
+	for i in 2:
+		sling_mats[i].albedo_color = RED.lerp(Color("ffd28a"), sim.sling_flash[i] / 0.12)
+	# drop targets sink
+	for i in drop_nodes.size():
+		var target := -2.9 if sim.drops[i] else 0.0
+		drop_nodes[i].position.y = move_toward(drop_nodes[i].position.y, target, delta * 40.0)
+	spinner_angle += sim.spinner_spin * delta
+	spinner.rotation.x = spinner_angle
+	plunger.position.z = -Table.PLUNGER_Y + 4.5 * _pull_shown
+	_lamps()
+
+
+var _pull_shown := 0.0
+
+
+func show_pull(p: float) -> void:
+	_pull_shown = p
+
+
+func _lamps() -> void:
+	var play := sim.state == "play"
+	for i in 4:
+		lamp("lane%d" % i, sim.lanes[i] or sim.skill_lane == i, sim.skill_lane == i)
+	for i in 4:
+		lamp("mult%d" % i, sim.mult >= i + 2)
+	for i in 4:
+		lamp("order%d" % i, sim.orders_done[i] or sim.order == i or (play and sim.order < 0 and sim.order_next == i), sim.order == i or (sim.order < 0 and not sim.orders_done[i]))
+	lamp("again", sim.extra_balls > 0 or sim.ball_save > 0.0 and play, sim.ball_save > 0.0 and sim.ball_save < 3.0)
+	lamp("kickback", sim.kickback and play)
+	lamp("ramp", play and (sim.multiball or sim.order == 2 or sim.combo > 0), true)
+	lamp("jackpot", sim.multiball, true)
+	lamp("orbit", play and (sim.order == 3 or sim.combo > 0), true)
+	lamp("scoop", play and (sim.lock_lit or sim.extra_ball_lit or sim.order < 0), true)
+	for i in 3:
+		lamp("lock%d" % i, sim.locks > i or (sim.lock_lit and sim.locks == i), sim.lock_lit and sim.locks == i)
+	lamp("extra", sim.extra_ball_lit, true)
+	lamp("drops", play and (sim.order == 1 or not sim.lock_lit), sim.order == 1)
+	for i in 3:
+		lamp("standup%d" % i, sim.standups[i])
+
+
+# ---------------------------------------------------------------- playfield art
+
+class PlayfieldArt extends Node2D:
+	var px := 14.0
+	var font: Font
+
+	func P(x: float, y: float) -> Vector2:
+		return Vector2(x * px, (Table.L - y) * px)
+
+	func poly(pts: Array, c: Color) -> void:
+		var out := PackedVector2Array()
+		for p in pts:
+			out.append(P(p.x, p.y))
+		draw_colored_polygon(out, c)
+
+	func disc(c: Vector2, r: float, col: Color) -> void:
+		draw_circle(P(c.x, c.y), r * px, col)
+
+	func text(s: String, c: Vector2, size: float, col: Color, weight: int = 700, spacing: float = 0.0) -> void:
+		var fv := FontVariation.new()
+		fv.base_font = font
+		fv.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): weight}
+		fv.spacing_glyph = int(spacing * px)
+		var fs := int(size * px)
+		var w := fv.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		draw_string(fv, P(c.x, c.y) + Vector2(-w * 0.5, fs * 0.35), s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+
+	func _draw() -> void:
+		var W := Table.W
+		draw_rect(Rect2(Vector2.ZERO, Vector2(W, Table.L) * px), CREAM)
+		# café floor: soft checker tiles at the bottom
+		var tile := 3.0
+		for gx in int(W / tile) + 1:
+			for gy in 12:
+				if (gx + gy) % 2 == 0:
+					var x0 := gx * tile
+					var y0 := gy * tile
+					poly([Vector2(x0, y0), Vector2(x0 + tile, y0), Vector2(x0 + tile, y0 + tile), Vector2(x0, y0 + tile)], Color("ede4d0"))
+		# the green terrace under the bumpers, a soft rounded shape
+		var terr := []
+		for i in 40:
+			var a := TAU * i / 40.0
+			terr.append(Vector2(22.0, 76.0) + Vector2(cos(a) * 14.5, sin(a) * 11.5))
+		poly(terr, Color("dfe9df"))
+		for b in Table.BUMPERS:
+			disc(b, 4.6, Color("cfe0d3"))
+		# the awning over the top lanes: red and cream stripes, scalloped
+		var arc_c := Table.ARC_C
+		for i in 18:
+			var x0 := 0.0 + i * 3.0
+			if i % 2 == 1:
+				continue
+			poly([Vector2(x0, 92.5), Vector2(x0 + 3.0, 92.5), Vector2(x0 + 3.0, 107.0), Vector2(x0, 107.0)], Color("e9a08f"))
+		for i in 18:
+			var cx := 1.5 + i * 3.0
+			disc(Vector2(cx, 92.5), 1.5, Color("e9a08f") if i % 2 == 0 else CREAM)
+		# a marble café table in the middle with the name
+		disc(Vector2(24.0, 38.5), 9.6, Color("d9d3c4"))
+		disc(Vector2(24.0, 38.5), 9.2, PAPER)
+		text("ZINC", Vector2(24.0, 40.6), 4.6, GREEN, 900, 0.5)
+		text("CAFÉ · BAR · FLIPPER", Vector2(24.0, 35.6), 0.95, GREEN_DARK, 700, 0.15)
+		# shot lanes painted in soft colours
+		poly([Vector2(0.0, 36.0), Vector2(Table.ORBIT_X, 36.0), Vector2(Table.ORBIT_X, 74.0), Vector2(0.0, 76.5)], Color("efe1c2"))
+		poly([Vector2(Table.RAMP_X0, 38.5), Vector2(Table.RAMP_X1, 38.5), Vector2(Table.RAMP_X1, 61.0), Vector2(Table.RAMP_X0, 61.0)], Color("cfe3d8"))
+		text("TICKET", Vector2(2.3, 62.0), 0.9, Color("b07a3c"), 800, 0.1)
+		text("LE", Vector2(9.25, 46.1), 0.8, GREEN_DARK, 800, 0.1)
+		text("COMPTOIR", Vector2(9.25, 44.9), 0.8, GREEN_DARK, 800, 0.05)
+		text("LA CAISSE", Vector2(37.2, 67.6), 1.0, RED, 800, 0.1)
+		text("CROISSANTS", Vector2(39.0, 52.6), 0.9, Color("b07a3c"), 800, 0.1)
+		text("COMMANDES", Vector2(24.0, 30.2), 0.9, RED, 800, 0.2)
+		text("BONUS", Vector2(24.0, 48.4), 0.8, GREEN_DARK, 800, 0.2)
+		text("KICKBACK", Vector2(2.1, 12.8), 0.55, Color("b07a3c"), 800, 0.0)
+		# shooter lane
+		poly([Vector2(Table.PLAY_W, 0), Vector2(W, 0), Vector2(W, 80), Vector2(Table.PLAY_W, 80)], Color("efe6d2"))

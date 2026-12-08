@@ -1,0 +1,141 @@
+extends SceneTree
+## Fake touches on the real scene: the title's Play button, flippers on each half, the
+## plunger held on the right half, a slide up to nudge, pause and resume, keys.
+
+var fails := 0
+var game: Node
+var step := 0
+
+
+func check(cond: bool, what: String) -> void:
+	printerr("  ok   " if cond else "  FAIL ", what)
+	if not cond:
+		fails += 1
+
+
+func touch(i: int, p: Vector2, down: bool) -> void:
+	var e := InputEventScreenTouch.new()
+	e.index = i
+	e.position = p
+	e.pressed = down
+	root.push_input(e, true)
+
+
+## Buttons: on phones a tap reaches them as an emulated mouse click.
+func click(p: Vector2) -> void:
+	for down in [true, false]:
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.position = p
+		e.global_position = p
+		e.pressed = down
+		root.push_input(e, true)
+		await frames(1)
+
+
+func drag(i: int, p: Vector2) -> void:
+	var e := InputEventScreenDrag.new()
+	e.index = i
+	e.position = p
+	root.push_input(e, true)
+
+
+func frames(n: int) -> void:
+	for k in n:
+		await physics_frame
+
+
+func _initialize() -> void:
+	DirAccess.remove_absolute("user://zinc.json")
+	game = load("res://scenes/main.tscn").instantiate()
+	root.add_child(game)
+	run.call_deferred()
+	create_timer(90.0).timeout.connect(func():
+		printerr("  FAIL timed out")
+		quit(1))
+
+
+func run() -> void:
+	await frames(5)
+	var size := root.get_visible_rect().size
+	check(game.hud.card_kind == "title", "the title card shows first")
+	check(game.demo and game.sim.state == "play", "the table plays itself behind the title")
+	# press the PLAY button
+	var btn: Button = _find_button(game.hud.card, "PLAY")
+	check(btn != null, "the title has a Play button")
+	await click(btn.get_global_rect().get_center())
+	await frames(3)
+	check(game.sim.state == "play" and not game.hud.menu_open(), "Play starts a game")
+	check(game.sim.ball_on_plunger() != null, "the ball waits on the plunger")
+	# hold the right half: the plunger pulls, release fires
+	var right := Vector2(size.x * 0.8, size.y * 0.8)
+	var left := Vector2(size.x * 0.2, size.y * 0.8)
+	touch(1, right, true)
+	await frames(30)
+	check(game.pull > 0.4, "holding the right half pulls the plunger (%.2f)" % game.pull)
+	check(not game.sim.flippers[1].held, "while the ball waits, the right half is the plunger, not the flipper")
+	touch(1, right, false)
+	await frames(10)
+	check(game.sim.ball_on_plunger() == null and game.sim.balls[0].p.y > 20.0, "releasing launches the ball")
+	# flippers
+	touch(2, left, true)
+	await frames(4)
+	check(game.sim.flippers[0].held and not game.sim.flippers[1].held, "the left half lifts the left flipper")
+	touch(3, right, true)
+	await frames(4)
+	check(game.sim.flippers[0].held and game.sim.flippers[1].held, "both halves at once lift both flippers")
+	touch(2, left, false)
+	touch(3, right, false)
+	await frames(4)
+	check(not game.sim.flippers[0].held and not game.sim.flippers[1].held, "letting go drops them")
+	# slide up to nudge
+	var nudged := false
+	touch(4, left, true)
+	await frames(1)
+	drag(4, left + Vector2(0, -100))
+	for k in 3:
+		await frames(1)
+		for e in game.sim.events:
+			if e[0] == "nudge":
+				nudged = true
+	touch(4, left, false)
+	check(nudged, "a quick slide up nudges the table")
+	# pause
+	var pr: Rect2 = game.backglass.pause_rect()
+	var pp: Vector2 = game.backglass.global_position + pr.get_center()
+	touch(5, pp, true)
+	await frames(1)
+	touch(5, pp, false)
+	await frames(2)
+	check(game.paused and game.hud.card_kind == "pause", "the pause button pauses")
+	check(not game.sim.flippers[1].held, "the pause touch does not flip")
+	var t0: float = game.sim.t
+	await frames(5)
+	check(game.sim.t == t0, "nothing moves while paused")
+	var res: Button = _find_button(game.hud.card, "RESUME")
+	await click(res.get_global_rect().get_center())
+	await frames(3)
+	check(not game.paused and game.sim.t > t0, "Resume carries on")
+	# keys
+	var k := InputEventKey.new()
+	k.physical_keycode = KEY_LEFT
+	k.pressed = true
+	root.push_input(k, true)
+	await frames(3)
+	check(game.sim.flippers[0].held, "the left arrow key flips")
+	k = k.duplicate()
+	k.pressed = false
+	root.push_input(k, true)
+	await frames(2)
+	print("FAILED %d" % fails if fails else "ALL PASSED")
+	quit(1 if fails else 0)
+
+
+func _find_button(n: Node, text: String) -> Button:
+	if n is Button and n.text == text:
+		return n
+	for ch in n.get_children():
+		var b := _find_button(ch, text)
+		if b != null:
+			return b
+	return null
