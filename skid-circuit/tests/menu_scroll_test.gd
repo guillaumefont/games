@@ -15,7 +15,6 @@ var screens := [
 	["Championship", "cups", null],
 	["Garage", "garage", null],
 	["Settings", "settings", null],
-	["Main menu", "menu", null],
 ]
 
 
@@ -102,6 +101,18 @@ func _process(_d: float) -> bool:
 		g._on_action("garage", null)
 		var car := find(g.hud.screen, func(n): return n.has_meta("own_drag"))
 		check(car.size() == 1 and car[0].mouse_filter == Control.MOUSE_FILTER_STOP, "the garage car carousel keeps its own swipe")
+		# the main menu (2026-12-08) fits the screen and does not scroll: a tap on a row picks it
+		g._on_action("menu", null)
+		step += 1
+		return false
+	if step == screens.size() + 3:
+		var rows := find(g.hud.screen, func(n): return n is Home.Row)
+		check(rows.size() == 4, "the main menu shows its four modes")
+		if rows.size() > 0:
+			var before := g.hud.screen
+			press(rows[0].get_global_rect().get_center(), true)
+			press(rows[0].get_global_rect().get_center(), false)
+			check(g.hud.screen != before, "a tap on Championship opens the cups")
 		print("FAILED: %d" % fails if fails else "ALL PASSED")
 		quit(1 if fails else 0)
 		step += 1

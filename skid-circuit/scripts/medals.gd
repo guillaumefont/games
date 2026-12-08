@@ -58,4 +58,6 @@ func _draw() -> void:
 		else:
 			# not won yet: the medal's colour, dimmed, so bronze, silver and gold still read
 			draw_circle(c, d / 2.0 - 1.0, Color(col, 0.22))
+			if not Home.is_dark():  # on the light page the dim disc needs an edge to show
+				draw_arc(c, d / 2.0 - 1.5, 0, TAU, 24, col.darkened(0.25), 1.5, true)
 			draw_arc(c, d / 2.0 - 1.5, 0, TAU, 24, Color(col, 0.7), 2.0, true)

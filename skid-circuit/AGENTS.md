@@ -91,6 +91,20 @@ physics, drafting, road dirt".
   `MOUSE_FILTER_PASS` once the screen is built; a control that needs the drag itself sets meta `own_drag`
   (the garage carousel). Headless Godot has no touchscreen, so `tests/menu_scroll_test.gd` checks that a
   press on a tile reaches the scroll in every menu, and that a tap still picks.
+- **Main menu, full screen** (Guillaume, 2026-12-08: the old menu was "too basic, not very themed, very small
+  in the middle of the screen"; after three rounds of mock-ups: "use livery for light mode and carbon livery
+  for dark mode"). `scripts/home.gd` (`Home`) draws the whole screen itself: light = cream page, dark race-car
+  stripes, numbered dark rows with white roundels; dark = carbon weave, one accent stripe carrying your car,
+  outlined numbers. `Home.is_dark()` follows the device, overridable in Settings ("Menu look": auto / light /
+  dark, setting `theme`). Then "Make them coherent": each style exists in both palettes (`Home.carbon` layout,
+  `Home.dark` palette), and on a card he chose "Carbon in both modes". The Livery layout stays in the code behind
+  the hidden setting `menu_style` = "livery" (no Settings row). Every other screen (`Hud.open_screen`) uses the
+  same page (`Home.Backdrop`), upright spaced titles with a thin accent rule, rows from `Ui.Chip` (Carbon: a rule
+  above, accent bar on focus, the primary's title in the accent), and `Hud._restyle` recolours white text to ink
+  on the light palette. `Ui.ink()` is the menus' text colour for custom-drawn bits. The accent is the car paint as elsewhere; the car is drawn
+  by a child `CarArt` because the paint shader goes on the canvas item that draws it. Sizes come from a 412-wide
+  phone mock-up (`k`); wide screens put the car left and the list right. The upright SKIDIT title stays
+  (he rejected the italic logo). Mock-ups: project files `skidit/menu-designs/`.
 - **Night circuits** (Guillaume, 2026-12-08: "make the circuits dark mode compatible with a night version with
   lights etc"): `scripts/night.gd`. When the phone (or browser) is in dark mode, or Settings "Night circuits"
   says always, `World.setup` adds a `Night`: lamp posts on the outside of bends (alternating on straights,
@@ -100,4 +114,5 @@ physics, drafting, road dirt".
   under the HUD: any number of lights for one small texture (Godot's 2D lights are per-pass and capped per
   object on phones). Road readability first: `tests/night_test.gd` checks no stretch of road goes 40 m
   without a lamp pool. Settings: `night` = auto / on / off; `--night` / `--day` override for screenshots.
-  The menu redesign's dark mode (`Ui.dark`) and the circuits should switch together.
+  Menus and circuits switch together: `Home.is_dark()` reads `Night.system_dark()` (web: prefers-color-scheme),
+  and `Night.wanted()` on auto follows `Home.is_dark()` (so forcing the menus dark in Settings also brings night).

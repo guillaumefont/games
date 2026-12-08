@@ -429,37 +429,24 @@ func open_screen(title: String, subtitle := "", width := 640.0) -> VBoxContainer
 	clear_screen()
 	screen = Control.new()
 	screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var dim := ColorRect.new()
-	dim.color = Color(0.05, 0.055, 0.07, 0.42)
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dim.mouse_filter = Control.MOUSE_FILTER_STOP
-	screen.add_child(dim)
-	var grad := TextureRect.new()
-	var gt := GradientTexture2D.new()
-	gt.gradient = Gradient.new()
-	gt.gradient.set_color(0, Color(0.03, 0.035, 0.045, 0.75))
-	gt.gradient.set_color(1, Color(0.03, 0.035, 0.045, 0.75))
-	gt.gradient.add_point(0.35, Color(0.03, 0.035, 0.045, 0.2))
-	gt.gradient.add_point(0.65, Color(0.03, 0.035, 0.045, 0.2))
-	gt.fill_from = Vector2(0, 0)
-	gt.fill_to = Vector2(0, 1)
-	grad.texture = gt
-	grad.stretch_mode = TextureRect.STRETCH_SCALE
-	grad.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	grad.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	screen.add_child(grad)
+	# the main menu's page and palette behind every screen ("Make them coherent", 2026-12-08)
+	var page := Home.Backdrop.new()
+	screen.add_child(page)
 	# the menu column stays out of the notch / cutout and the system bars
 	var safe := Ui.safe_insets(get_viewport())
-	var cc := CenterContainer.new()
+	# the column fills the width and starts near the top, like the main menu (not a block in the middle)
+	var cc := HBoxContainer.new()
+	cc.alignment = BoxContainer.ALIGNMENT_CENTER
 	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	cc.offset_top = safe.x
-	cc.offset_bottom = -safe.y
+	cc.offset_top = safe.x + 36.0
+	cc.offset_bottom = -safe.y - 12.0
+	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	screen.add_child(cc)
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var vp := get_viewport().get_visible_rect().size
 	# never wider than the screen (portrait phones), with room for rounded corners
-	width = minf(width, vp.x - 80.0)
+	width = vp.x - 72.0 if vp.y > vp.x else minf(width, vp.x - 80.0)
 	sc.custom_minimum_size = Vector2(width + 24, 0)
 	var pad := MarginContainer.new()
 	for side in ["left", "right"]:
@@ -471,22 +458,21 @@ func open_screen(title: String, subtitle := "", width := 640.0) -> VBoxContainer
 	v.add_theme_constant_override("separation", 12)
 	pad.add_child(v)
 	if title != "":
-		var ch := Ui.Checker.new()
-		ch.custom_minimum_size = Vector2(0, 16)
-		v.add_child(ch)
-		var tl := Ui.shadow_label(label(title, 50, true))
-		tl.add_theme_font_override("font", Ui.italic())
+		# upright and letter-spaced like the main menu's SKIDIT, a thin accent rule under it
+		var tl := label(title.to_upper(), 44, true)
+		tl.add_theme_font_override("font", Home._spaced(font_bold, 4.0))
 		tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		tl.custom_minimum_size.x = 1
 		v.add_child(tl)
-		var w := Wedge.new()
+		var w := ColorRect.new()
 		w.color = Ui.accent
-		w.custom_minimum_size = Vector2(minf(width * 0.45, 260.0), 8)
+		w.custom_minimum_size = Vector2(minf(width * 0.3, 160.0), 4)
 		w.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		w.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.add_child(w)
 	if subtitle != "":
-		var st := Ui.shadow_label(label(subtitle, 19, false, Color(1, 1, 1, 0.88)))
-		st.add_theme_font_override("font", Ui.italic_med())
+		var st := label(subtitle, 17, false, Color(1, 1, 1, 0.7))
+		st.add_theme_font_override("font", Home._spaced(font_med, 0.5))
 		st.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		st.custom_minimum_size.x = 1
 		v.add_child(st)
@@ -498,12 +484,13 @@ func open_screen(title: String, subtitle := "", width := 640.0) -> VBoxContainer
 	cc.add_child(sc)
 	root.add_child(screen)
 	# fit tall content on short screens: scroll
-	var room := vp.y - 48.0 - safe.x - safe.y
+	var room := vp.y - 48.0 - 36.0 - safe.x - safe.y
 	sc.custom_minimum_size.y = minf(room, 2000.0)
-	sc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	sc.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	pad.resized.connect(func(): sc.custom_minimum_size.y = minf(room, pad.size.y))
-	# once the caller has filled the column, let finger drags reach the scroll
+	# once the caller has filled the column, let finger drags reach the scroll, and dress it
 	_let_drags_through.call_deferred(sc)
+	_restyle.call_deferred(screen)
 	return v
 
 
@@ -523,6 +510,52 @@ static func _let_drags_through(sc: ScrollContainer) -> void:
 		stack.append_array(n.get_children())
 
 
+## Gives a finished screen the menus' palette: in the light palette white text on the page turns ink,
+## text on a Livery row takes the row's colour, shadows go, italics stand up. Accent text stays.
+func _restyle(scr: Control) -> void:
+	if not is_instance_valid(scr):
+		return
+	var carbon := Home.is_carbon()
+	var dark := Home.is_dark()
+	var fg := Color.WHITE if dark else Home.INK
+	var stack: Array[Node] = [scr]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		stack.append_array(n.get_children())
+		var btn := _row_of(n)
+		var ink := fg
+		if btn and not carbon:
+			ink = Home.INK if (btn.get_meta("primary", false) or dark) else Color.WHITE
+		if btn and carbon and btn.get_meta("primary", false) and (n is Button or (n is Label and n.get_theme_font_size("font_size") >= 20)):
+			ink = Ui.accent
+		if n is Label:
+			var l := n as Label
+			var c := l.get_theme_color("font_color")
+			if c.r > 0.85 and c.g > 0.85 and c.b > 0.85:
+				l.add_theme_color_override("font_color", Color(ink, c.a))
+			l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
+			var f := l.get_theme_font("font")
+			if f == Ui.italic():
+				l.add_theme_font_override("font", Home._spaced(font_bold, 1.0))
+			elif f == Ui.italic_med():
+				l.add_theme_font_override("font", font_med)
+		elif n is Button and n.has_meta("primary"):
+			var b := n as Button
+			for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+				b.add_theme_color_override(c, ink)
+			b.add_theme_color_override("font_disabled_color", Color(ink, 0.4))
+
+
+## The menu button (made by `button`) that a node sits in, if any.
+static func _row_of(n: Node) -> Button:
+	var p := n
+	while p != null:
+		if p is Button and p.has_meta("primary"):
+			return p
+		p = p.get_parent()
+	return null
+
+
 ## A slanted chip button. `sub`: a second, smaller line under the title.
 func button(parent: Control, text: String, act: String, arg: Variant = null, primary := false, enabled := true) -> Button:
 	var b := Button.new()
@@ -536,8 +569,9 @@ func button(parent: Control, text: String, act: String, arg: Variant = null, pri
 		e.content_margin_top = 12
 		e.content_margin_bottom = 12
 		b.add_theme_stylebox_override(st, e)
-	b.add_theme_font_override("font", Ui.italic())
-	b.add_theme_font_size_override("font_size", 24)
+	b.add_theme_font_override("font", Home._spaced(font_bold, 1.5))
+	b.add_theme_font_size_override("font_size", 22)
+	b.set_meta("primary", primary)
 	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
 		b.add_theme_color_override(c, Color.WHITE)
 	b.add_theme_color_override("font_disabled_color", Color(1, 1, 1, 0.4))
@@ -574,8 +608,8 @@ func tile(parent: Control, title: String, sub: String, act: String, arg: Variant
 	col.add_theme_constant_override("separation", 0)
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	h.add_child(col)
-	var tl := label(title, 25, true, Color.WHITE if enabled else Color(1, 1, 1, 0.45))
-	tl.add_theme_font_override("font", Ui.italic())
+	var tl := label(title, 23, true, Color.WHITE if enabled else Color(1, 1, 1, 0.45))
+	tl.add_theme_font_override("font", Home._spaced(font_bold, 1.5))
 	tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tl.custom_minimum_size.x = 1
 	col.add_child(tl)

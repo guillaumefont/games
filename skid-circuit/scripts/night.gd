@@ -39,7 +39,8 @@ static func wanted() -> bool:
 	match Save.setting("night", "auto"):
 		"on": return true
 		"off": return false
-	return system_dark()
+	# auto: night when the menus are dark (the phone's dark mode, or the menus forced dark in Settings)
+	return Home.is_dark()
 
 
 ## The phone's (or browser's) dark mode.

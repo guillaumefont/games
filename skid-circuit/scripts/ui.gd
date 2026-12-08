@@ -9,6 +9,11 @@ extends RefCounted
 static var accent := Color("#ff7a1a")
 
 static var _italic: FontVariation
+
+
+## Menu ink: white on the dark palette, near-black on the light one (`Home.is_dark`).
+static func ink(a := 1.0) -> Color:
+	return Color(Color.WHITE if Home.is_dark() else Home.INK, a)
 static var _italic_med: FontVariation
 
 
@@ -75,35 +80,34 @@ class Chip:
 		for sig in ["mouse_entered", "mouse_exited", "button_down", "button_up", "focus_entered", "focus_exited"]:
 			b.connect(sig, queue_redraw)
 
+	## The main menu's rows, for every screen (2026-12-08, "Make them coherent"): Carbon = a thin rule
+	## above, a soft lift and an accent bar when hovered or focused; Livery = a solid band (ink on the
+	## light page, cream on the dark one), the primary in the accent.
 	func _draw() -> void:
 		var b := get_parent() as Button
-		var k := minf(size.y * 0.28, 18.0)
 		var r := Rect2(Vector2.ZERO, size)
 		var off := b.disabled
-		var hot := b.is_hovered() and not off
+		var lit := (b.is_hovered() or b.has_focus()) and not off
 		var down := b.button_pressed or (b.get_draw_mode() == BaseButton.DRAW_PRESSED)
-		var sh := Ui.slant(Rect2(r.position + Vector2(3, 4), r.size), k)
-		draw_colored_polygon(sh, Color(0, 0, 0, 0.3))
-		if primary and not off:
-			var c := Ui.accent.lightened(0.12) if hot else Ui.accent
-			if down:
-				c = Ui.accent.darkened(0.2)
-			draw_colored_polygon(Ui.slant(r, k), c)
-			# a lighter sheen on the top half, like paint under light
-			draw_colored_polygon(Ui.slant(Rect2(r.position + Vector2(k * 0.5, 0), Vector2(r.size.x - k, r.size.y * 0.42)), k * 0.42), Color(1, 1, 1, 0.12))
+		var dark := Home.is_dark()
+		var fg := Color.WHITE if dark else Home.INK
+		if Home.is_carbon():
+			draw_rect(Rect2(0, 0, r.size.x, 1.0), Color(fg, 0.14 if dark else 0.2))
+			if lit or down:
+				draw_rect(Rect2(0, 1, r.size.x, r.size.y - 1), Color(fg, 0.1 if down else 0.05))
+			if lit or (primary and not off):
+				draw_rect(Rect2(0, r.size.y * 0.22, 4, r.size.y * 0.56), Color(Ui.accent, 1.0 if lit else 0.6))
 		else:
-			var a := 0.55 if off else (0.86 if hot else 0.78)
-			draw_colored_polygon(Ui.slant(r, k), Color(0.05, 0.055, 0.07, a))
-			if down:
-				draw_colored_polygon(Ui.slant(r, k), Color(Ui.accent, 0.35))
-			# the accent stripe on the leading edge
-			var sw := 7.0
-			draw_colored_polygon(PackedVector2Array([Vector2(k, 0), Vector2(k + sw, 0), Vector2(sw, r.size.y), Vector2(0, r.size.y)]),
-				Color(Ui.accent, 0.3 if off else 1.0))
-		if b.has_focus() and not off:
-			var p := Ui.slant(r.grow(3), k)
-			p.append(p[0])
-			draw_polyline(p, Color.WHITE, 2.0, true)
+			var c := Ui.accent if primary else (Home.INK if not dark else Home.CREAM)
+			if off:
+				c = Color(c, 0.5)
+			elif down:
+				c = c.darkened(0.15)
+			elif lit:
+				c = c.lightened(0.08) if not dark else c.darkened(0.06)
+			draw_rect(r, c)
+			if b.has_focus() and not off:
+				draw_rect(r.grow(3), Ui.accent if not primary else fg, false, 2.0)
 
 
 ## The SKIDIT logo: heavy italic letters, an accent racing stripe through them, two tyre marks
@@ -208,8 +212,11 @@ class TrackThumb:
 		var sh := PackedVector2Array()
 		for p in line:
 			sh.append(p + Vector2(1.5, 2.5))
-		draw_polyline(sh, Color(0, 0, 0, 0.4), 5.0, true)
-		draw_polyline(line, Color.WHITE, 3.5, true)
+		if Home.is_dark() and Home.is_carbon():
+			draw_polyline(sh, Color(0, 0, 0, 0.4), 5.0, true)
+		# on the page (Carbon) the page's ink; on a Livery row the row's (ink rows on light, cream on dark)
+		var c := Ui.ink() if Home.is_carbon() else (Home.INK if Home.is_dark() else Color.WHITE)
+		draw_polyline(line, c, 3.5, true)
 		draw_circle(line[0], 4.5, Ui.accent)
 
 
