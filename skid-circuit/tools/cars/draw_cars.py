@@ -748,8 +748,116 @@ def speedster():
     return c
 
 
+
+# ---------------------------------------------------------------------------------------------
+# Rally cars drawn from Guillaume's photos (2026-12-07), measured on a 10 cm grid: a 2010s and a 2020
+# rally hatch with wide arches (he dropped the older ones: "I don't want to play old ones"). Original
+# designs, no liveries. half: body half width, nose to tail. screen: windscreen (x_back, x_front,
+# half at the back, half at the front). roof: (x_back, x_front, half). rear: rear glass (x_back,
+# x_front, half at the back, half at the front). wing: (x_back, x_front, half) or None.
+
+RALLIES = {
+    # Arches, the cheap one: smooth and plain. Round nose, soft arches, no vents, a small lip spoiler.
+    "r10": {"wheels": (1.3, -1.4, 0.8), "lamps": "round", "aero": False,
+            "half": [(2.0, 0), (1.98, 0.42), (1.88, 0.74), (1.66, 0.88), (1.2, 0.91), (0.6, 0.88), (-0.6, 0.88), (-1.25, 0.91),
+                     (-1.8, 0.88), (-2.02, 0.72), (-2.08, 0.4), (-2.09, 0)],
+            "screen": (0.35, 0.97, 0.66, 0.6), "roof": (-1.35, 0.35, 0.66), "rear": (-1.62, -1.35, 0.5, 0.6),
+            "wing": None, "lip": (-2.0, -1.86, 0.7), "scoop": None, "vents": [], "louvres": None, "box": False},
+    # Hybrid, the top one: all aero. Wide boxed arches, splitter and canards, bonnet and arch vents,
+    # roof scoop, swan-neck wing with big endplates, diffuser fins.
+    "r20": {"wheels": (1.35, -1.35, 0.84), "lamps": "swept", "aero": True,
+            "half": [(2.12, 0), (2.12, 0.55), (2.02, 0.84), (1.75, 1.0), (0.95, 1.01), (0.8, 0.88), (-0.85, 0.88), (-1.0, 1.0),
+                     (-1.82, 1.0), (-1.98, 0.86), (-2.02, 0.45), (-2.04, 0)],
+            "screen": (0.5, 1.05, 0.64, 0.58), "roof": (-1.25, 0.5, 0.6), "rear": (-1.75, -1.25, 0.48, 0.58),
+            "wing": (-2.3, -1.9, 0.98), "scoop": (-0.55, -0.05, 0.13), "vents": [(1.22, 1.68, 0.3, 0.56)],
+            "louvres": (1.05, 1.6), "box": True},
+}
+
+
+def rally_era(rid):
+    e = RALLIES[rid]
+    c = Car()
+    fx, rx, ty = e["wheels"]
+    wheels(c, fx, rx, (0.33, 0.26), (0.33, 0.26), ty, ty)
+    half = e["half"]
+    body = smooth_closed(sym(half), 0.45)
+    c.paint(body)
+    # layer 1: glass: windscreen, roof between, rear glass
+    c.at(1)
+    sx0, sx1, sh0, sh1 = e["screen"]
+    rx0, rx1, rh0, rh1 = e["rear"]
+    house = smooth_closed([(sx1, -sh1), (sx1 + 0.04, 0), (sx1, sh1), (sx0, sh0), (rx1, rh1), (rx0, rh0), (rx0 - 0.02, 0), (rx0, -rh0), (rx1, -rh1),
+                           (sx0, -sh0)], 0.45)
+    c.part(house, "url(#glass)")
+    glass_highlight(c, [(sx1 - 0.05, -sh1 + 0.08), (sx1 - 0.02, -0.1), (sx0 + 0.15, 0.0), (sx0 + 0.08, -sh0 + 0.1)], 0.12)
+    ro0, ro1, rh = e["roof"]
+    roof = smooth_closed([(ro1, -rh + 0.04), (ro1 + 0.01, 0), (ro1, rh - 0.04), (ro0, rh - 0.04), (ro0 - 0.01, 0), (ro0, -rh + 0.04)], 0.5)
+    c.paint(roof)
+    c.shade(roof, "none", 'stroke="#000" stroke-opacity="0.35" stroke-width="0.015"')
+    # layer 2: panels: bonnet shut lines, box arches, scoop, vents
+    c.at(2)
+    for sg in (-1, 1):
+        c.line(f"M{sx1 + 0.08:.3f},{sg * (sh1 + 0.02):.3f} L{half[1][0] - 0.12:.3f},{sg * (half[1][1] - 0.05):.3f}", "#000", 0.01,
+               extra='stroke-opacity="0.35"')
+        if e["box"]:
+            c.line(f"M1.65,{sg * 0.84:.3f} L0.9,{sg * 0.84:.3f} M-0.9,{sg * 0.84:.3f} L-1.85,{sg * 0.84:.3f}", "#000", 0.01, extra='stroke-opacity="0.45"')
+        for x0, x1, y0, y1 in e["vents"]:
+            c.part(smooth_closed([(x1, sg * y0), (x1, sg * y1), (x0, sg * y1), (x0, sg * y0)], 0.4), "#0d0d0f")
+    if e["scoop"]:
+        x0, x1, w = e["scoop"]
+        c.part(smooth_closed([(x1, -w), (x1 + 0.02, 0), (x1, w), (x0, w * 0.9), (x0 - 0.02, 0), (x0, -w * 0.9)], 0.5), "#16171a")
+        c.part(poly([(x1 - 0.02, -w * 0.7), (x1 + 0.01, -w * 0.7), (x1 + 0.01, w * 0.7), (x1 - 0.02, w * 0.7)]), "#000")
+    if e["louvres"] and not e.get("aero"):
+        louvres(c, e["louvres"][1], e["louvres"][0], -0.3, 0.3, 6)
+    if e.get("aero"):
+        lx0, lx1 = e["louvres"]
+        for sg in (-1, 1):
+            louvres(c, lx0, lx1, sg * 0.66, sg * 0.86, 7)
+            # arch exit vents behind each wheel
+            c.part(smooth_closed([(fx - 0.38, sg * 0.98), (fx - 0.5, sg * 0.99), (fx - 0.52, sg * 0.78), (fx - 0.4, sg * 0.8)], 0.4), "#0d0d0f")
+            c.part(smooth_closed([(rx - 0.4, sg * 0.98), (rx - 0.5, sg * 0.99), (rx - 0.52, sg * 0.8), (rx - 0.42, sg * 0.8)], 0.4), "#0d0d0f")
+    # layer 3: lights, mirrors, mud flaps, wing
+    c.at(3)
+    nose, tail = half[0][0], half[-1][0]
+    for sg in (-1, 1):
+        if e["lamps"] == "fog":
+            c.part(poly([(nose - 0.04, sg * 0.42), (nose + 0.0, sg * 0.42), (nose + 0.0, sg * 0.7), (nose - 0.04, sg * 0.7)]), "#e8eef2")
+            c.part(ellipse(nose - 0.02, sg * 0.22, 0.05, 0.1), "url(#lens)")
+        elif e["lamps"] == "round":
+            c.part(smooth_closed([(nose - 0.07, sg * 0.5), (nose - 0.12, sg * 0.72), (nose - 0.25, sg * 0.75), (nose - 0.2, sg * 0.52)], 0.6), "url(#lens)")
+        else:
+            c.part(smooth_closed([(nose - 0.12, sg * 0.5), (nose - 0.28, sg * 0.78), (nose - 0.45, sg * 0.8), (nose - 0.3, sg * 0.55)], 0.6), "url(#lens)")
+        c.part(poly([(tail + 0.06, sg * 0.45), (tail + 0.02, sg * 0.45), (tail + 0.02, sg * 0.72), (tail + 0.06, sg * 0.72)]), "#d42019")
+        c.part(poly([(rx - 0.42, sg * (ty - 0.08)), (rx - 0.46, sg * (ty - 0.08)), (rx - 0.46, sg * (ty + 0.12)), (rx - 0.42, sg * (ty + 0.12))]), "#111")
+    if e.get("lip"):
+        x0, x1, hw = e["lip"]
+        lip = smooth_closed([(x1, -hw), (x1 + 0.02, 0), (x1, hw), (x0, hw - 0.04), (x0 - 0.02, 0), (x0, -hw + 0.04)], 0.5)
+        c.paint(lip)
+        c.shade(lip, "none", 'stroke="#000" stroke-opacity="0.4" stroke-width="0.012"')
+    if e.get("aero"):
+        # front splitter lip and canards, diffuser fins poking out at the back
+        c.part(smooth_closed([(nose + 0.08, -0.8), (nose + 0.1, 0), (nose + 0.08, 0.8), (nose - 0.02, 0.86), (nose - 0.02, -0.86)], 0.3), "url(#carbon)")
+        for sg in (-1, 1):
+            for dx in (0.0, 0.13):
+                c.part(poly([(1.98 - dx, sg * (0.88 - dx * 0.5)), (1.9 - dx, sg * (1.06 - dx * 0.3)), (1.84 - dx, sg * (1.04 - dx * 0.3)),
+                             (1.9 - dx, sg * (0.86 - dx * 0.5))]), "#0b0b0c")
+            for y in (0.2, 0.45):
+                c.part(poly([(tail - 0.02, sg * (y - 0.015)), (tail - 0.12, sg * (y - 0.015)), (tail - 0.12, sg * (y + 0.015)), (tail - 0.02, sg * (y + 0.015))]), "#0b0b0c")
+            # swan-neck uprights
+            c.part(poly([(-1.82, sg * 0.36), (-2.12, sg * 0.36), (-2.12, sg * 0.4), (-1.82, sg * 0.4)]), "#0b0b0c")
+    if e["wing"]:
+        x0, x1, hw = e["wing"]
+        wing(c, x1, x0, hw, plate=0.07 if e.get("aero") else 0.04, paint=True)
+    mirror(c, sx1 - 0.15, sh1 + 0.22, 0.9)
+    # layer 4: shading
+    c.at(4)
+    body_shading(c, body, bulges=[(fx, -0.78, 0.36, 0.08, 0.32), (fx, 0.78, 0.36, 0.08, 0.32), (rx, -0.78, 0.45, 0.08, 0.32), (rx, 0.78, 0.45, 0.08, 0.32)],
+                 streaks=[((sx1 + nose) / 2, -0.3, 0.35, 0.05, 0.3)], edge=0.12)
+    return c
+
 CARS = {"dart": coupe, "wedge": wedge, "formula": formula, "bubble": roadster, "muscle": muscle,
-        "rally": rally, "proto": proto, "pickup": speedster}
+        "rally": rally, "proto": proto, "pickup": speedster,
+        **{rid: (lambda k: (lambda: rally_era(k)))(rid) for rid in RALLIES}}
 
 
 # ---------------------------------------------------------------------------------------------

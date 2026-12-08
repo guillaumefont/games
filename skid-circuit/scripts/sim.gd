@@ -48,26 +48,13 @@ const HANDLING_NAMES := ["easy", "normal", "pro"]
 ## only the feel changes, and it should be felt in the first corner, not read off a stats sheet.
 ## "gt" (Guillaume, 2026-12-07, "I want it for GT series"): the road-going racers, on the tarmac
 ## circuits with kerbs. The reference feel the game was tuned on: planted, and it slides when you push.
-## "formula": the open-wheeler and the prototype, on the same tarmac circuits as GT, never in the same race.
+## (A Formula class was tried and removed the same day: "Remove F1 class", "F1 cars don't skid".)
 ## "rally": built for gravel. The tail steps out sooner and
 ## further, the car catches its own slide quicker when you let go, and the verge beside the road is
 ## only a little slower: loose, but calm. (A slide still scrubs speed like any car's: that is how you
 ## slow for the bend on gravel. With less scrub, a test driver went into the trees 4x as often.)
 const CLASSES := {
 	"gt": {},
-	# "formula" (the open-wheeler and the prototype): glued to the road and quick. Faster, more grip and
-	# a sharper turn-in, and the tail holds on longer before it steps out, so you take a corner on the
-	# grip rather than sideways. The price: the grass is far slower and slipperier than for a GT car.
-	"formula": {
-		"top_k": 1.05,       # faster flat out
-		"grip_k": 1.1,      # x the level's tyre grip: corners quicker
-		"grip": 1.4,         # sharper turn-in
-		"accel": 0.52,       # pulls harder
-		"drift_delay": 0.55,  # holds its grip longer before it slides
-		"slide": 3.0,        # and slides less (travel follows the nose quicker)
-		"grass_mu": 0.45,    # off the road is a disaster
-		"grass_top": 14.0,
-	},
 	# "muscle" (Guillaume, 2026-12-07: muscle cars don't race the others, their handling and
 	# performance should be different): big power, little grip. It pulls hard off the corner, the tail
 	# steps out early and wide, and it comes back lazily: you steer it with the slide.
@@ -91,10 +78,11 @@ const CLASSES := {
 		"top_k": 0.96,       # a touch slower flat out (on tarmac, against GT cars)
 	},
 }
-## Which garage models (Garage.MODELS indices) belong to which class: GT = Dart, Wedge, Roadster,
-## Speedster; Formula = Formula, Proto; Muscle = Muscle; Rally = Rally. The first of each is the car a cup
-## lends you when yours is of another class.
-const CLASS_MODELS := {"gt": [0, 1, 3, 7], "formula": [2, 6], "muscle": [4], "rally": [5]}
+## Which garage models (Garage.MODELS indices) belong to which class (Guillaume, 2026-12-07: "Proto
+## should be a gt, roadster a muscle car"): GT = Proto, Dart, Wedge, Speedster; Muscle = Muscle,
+## Roadster; Rally = Arches (2010s), Hybrid (2020). The first of each is the
+## car a cup lends you when yours is of another class. Retired models (Formula, the old Rally) are in none.
+const CLASS_MODELS := {"gt": [6, 0, 1, 7], "muscle": [4, 3], "rally": [8, 9]}
 ## A garage car's ratings (Garage.MODELS rating, 1-10, 3 = as tuned) over its class tuning: each
 ## point is a little more pull, top speed or grip. Rivals drive 3s.
 static func rating_tuning(tun: Dictionary, r: Dictionary) -> void:
@@ -104,7 +92,7 @@ static func rating_tuning(tun: Dictionary, r: Dictionary) -> void:
 
 
 ## The names shown in menus. Read class labels from here.
-const CLASS_NAMES := {"gt": "GT", "formula": "Formula", "muscle": "Muscle", "rally": "Rally"}
+const CLASS_NAMES := {"gt": "GT", "muscle": "Muscle", "rally": "Rally"}
 
 
 static func class_of(model: int) -> String:
@@ -114,12 +102,12 @@ static func class_of(model: int) -> String:
 	return "gt"
 
 
-## The classes a track is raced by: tarmac circuits are shared by GT, Formula and Muscle (separate races,
+## The classes a track is raced by: tarmac circuits are shared by GT and Muscle (separate races,
 ## Guillaume 2026-12-07), gravel stages are the rally class's alone.
 static func track_classes(def: Dictionary) -> Array:
 	if def.has("class"):
 		return [def.class]
-	return ["rally"] if def.get("surface", "tarmac") == "gravel" else ["gt", "formula", "muscle"]
+	return ["rally"] if def.get("surface", "tarmac") == "gravel" else ["gt", "muscle"]
 
 
 ## The main class of a track (the first of track_classes).
@@ -292,8 +280,8 @@ static func wrap_angle(a: float) -> float:
 # ---------------------------------------------------------------------------------------
 # Tracks
 
-## Centripetal Catmull-Rom through the closed control points, resampled every `ds` metres.
-static func build_track(def: Dictionary, ds := 2.0) -> Track:
+## Centripetal Catmull-Rom through the closed control points, resampled every `ds` metres: [x, y, length].
+static func _resample(def: Dictionary, ds: float) -> Array:
 	var P: Array = def.points
 	var n := P.size()
 	var dense: Array[Vector2] = []
@@ -318,24 +306,47 @@ static func build_track(def: Dictionary, ds := 2.0) -> Track:
 	var cum := PackedFloat64Array([0.0])
 	for i in range(1, dense.size() + 1):
 		cum.append(cum[i - 1] + dense[i - 1].distance_to(dense[i % dense.size()]))
-	var tr := Track.new()
-	tr.def = def
-	tr.length = cum[cum.size() - 1]
-	tr.n = roundi(tr.length / ds)
-	tr.ds = tr.length / tr.n
-	var N := tr.n
-	tr.x.resize(N); tr.y.resize(N)
+	var length := cum[cum.size() - 1]
+	var N := roundi(length / ds)
+	var step := length / N
+	var x := PackedFloat64Array()
+	var y := PackedFloat64Array()
+	x.resize(N); y.resize(N)
 	var j := 0
 	for i in N:
-		var s := i * tr.ds
+		var s := i * step
 		while cum[j + 1] < s:
 			j += 1
 		var a := dense[j]
 		var b := dense[(j + 1) % dense.size()]
 		var d := cum[j + 1] - cum[j]
 		var f := (s - cum[j]) / (d if d != 0.0 else 1.0)
-		tr.x[i] = a.x + (b.x - a.x) * f
-		tr.y[i] = a.y + (b.y - a.y) * f
+		x[i] = a.x + (b.x - a.x) * f
+		y[i] = a.y + (b.y - a.y) * f
+	return [x, y, length]
+
+
+## A circuit's centre line only, evenly spaced: what a map needs. Cheap, unlike build_track, whose
+## racing line and corner search took ~0.4 s a circuit on a desktop (seconds on a phone), which made
+## the Quick race menu slow to open when it built every circuit for its maps (Guillaume, 2026-12-07).
+static func centre_line(def: Dictionary, ds := 2.0) -> PackedVector2Array:
+	var r := _resample(def, ds)
+	var out := PackedVector2Array()
+	for i in r[0].size():
+		out.append(Vector2(r[0][i], r[1][i]))
+	return out
+
+
+static func build_track(def: Dictionary, ds := 2.0) -> Track:
+	var r := _resample(def, ds)
+	var tr := Track.new()
+	tr.def = def
+	tr.x = r[0]
+	tr.y = r[1]
+	tr.length = r[2]
+	tr.n = tr.x.size()
+	tr.ds = tr.length / tr.n
+	var N := tr.n
 	tr.tx.resize(N); tr.ty.resize(N); tr.nx.resize(N); tr.ny.resize(N)
 	for i in N:
 		var ia := (i - 1 + N) % N

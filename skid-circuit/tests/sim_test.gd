@@ -24,11 +24,6 @@ func _init() -> void:
 	for base in Tracks.ALL:
 		for def in [base, Tracks.reversed(base)]:
 			races(def)
-	# Formula cars race the same tarmac circuits (Guillaume, 2026-12-07): same controllability bar
-	for base in Tracks.ALL:
-		if Sim.track_classes(base).has("formula"):
-			for def in [base, Tracks.reversed(base)]:
-				races(def, "formula")
 	# Muscle cars (big power, little grip, Guillaume: "quick from the start but should handle like
 	# shit") are measured on their own cup's wide circuits; they're a handful on the tight ones.
 	for id in Cups.ALL.filter(func(c): return c.get("class", "") == "muscle")[0].tracks:

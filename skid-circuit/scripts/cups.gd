@@ -14,10 +14,6 @@ const ALL := [
 	# while it is a trial.
 	{"id": "rally", "name": "Rally Cup", "skill": 0.86, "tracks": ["timber", "quarry", "timber-r", "quarry-r"],
 		"blurb": "Rally cars only, on gravel", "class": "rally", "open": true},
-	# Formula cars race the GT circuits, never against GT cars (Guillaume, 2026-12-07: "GT and F1 share
-	# the circuits but do not compete against each other"). The fast, flowing ones; opens after the Club Cup.
-	{"id": "formula", "name": "Formula Cup", "skill": 0.88, "tracks": ["harbour", "docks", "mile"],
-		"blurb": "Formula cars only, on the fast circuits", "class": "formula", "after": "club"},
 	# Muscle cars race only each other, on the wide circuits (Guillaume, 2026-12-07). Opens after the Club Cup.
 	{"id": "muscle", "name": "Muscle Cup", "skill": 0.88, "tracks": ["mile", "canyon", "harbour"],
 		"blurb": "Muscle cars only, big power, little grip", "class": "muscle", "after": "club"},

@@ -41,18 +41,23 @@ physics, drafting, road dirt".
 - **Class tags in the menus** (Guillaume, 2026-12-07): cups carry one `Ui.ClassTag` (class colour, its car, its
   name). Circuits do not: after "every circuit has three tags" he asked "Find another category system like road
   vs dirt. Then choose the class". So Quick race / Time trial list circuits grouped under a `Ui.SurfaceTag`
-  (`Tracks.surface`: tarmac = Road, gravel = Dirt), and picking a circuit raced by several classes opens
-  `show_classes` (GT, Formula, Muscle on road); the pick is the race's `car_class`. Class names come from
+  (`Tracks.surface`: tarmac = Road, gravel = Dirt). Then the car, not the class ("you may have more than one
+  in a single class"): the garage screen itself ("choose the car by seeing it like in the garage"): `car_pick`
+  set, `show_garage` swipes only through your cars that race there (`Game.cars_for` via `_garage_order`) and
+  its action row reads "Race with the X"; the pick's class is the race's `car_class`. One car: no pick screen. Class names come from
   `Sim.CLASS_NAMES`, colours from `Ui.CLASS_COLORS`, surfaces from `Ui.SURFACES`.
-- **Classes now** (Guillaume, 2026-12-07): `gt` (Dart, Wedge, Roadster, Speedster), `formula` (Formula, Proto),
-  `muscle` (Muscle), `rally` (Rally). Races never mix classes. Tarmac circuits are shared by GT, Formula and Muscle
-  (`Sim.track_classes`); gravel is rally only. Club/National/Masters are the GT series; the Formula Cup (fast
-  circuits) and Muscle Cup (wide circuits) open after the Club Cup (`"after"` in `cups.gd`, `Cups.gate`). In a
+- **Classes now** (Guillaume, 2026-12-07): `gt` (Proto, Dart, Wedge, Speedster), `muscle` (Muscle, Roadster),
+  `rally` (Arches, Hybrid: recent rally cars traced from his photos). Races never mix classes. Tarmac circuits
+  are shared by GT and Muscle (`Sim.track_classes`); gravel is rally only. Club/National/Masters are the GT
+  series; the Muscle Cup (wide circuits) opens after the Club Cup (`"after"` in `cups.gd`, `Cups.gate`). In a
   quick race, rivals drive your car's class when the track allows it (`Sim.race_class`). GT keeps the reference
-  feel; Formula grips and turns in harder, slides less, hates grass; Muscle ("quick from the start but should
-  handle like shit") pulls hardest, grips least, slides early and wide. Class tuning is applied over the level's;
-  use `grip_k`/`top_k` multipliers, not absolute `grip_g`/`top`. `tests/sim_test.gd` runs the keyboard driver in
-  Formula on every tarmac circuit and in Muscle on its cup's circuits. Menu labels read `Sim.CLASS_NAMES`.
+  feel; Muscle ("quick from the start but should handle like shit") pulls hardest, grips least, slides early
+  and wide. A Formula class (with six F1 eras) was built and removed the same day: "Remove F1 class and old
+  rally cars", "I don't want to play old ones", "F1 cars don't skid". Don't bring back open-wheelers or
+  period cars. The Formula and old Rally models stay in `Garage.MODELS` as `retired` (saved car numbers are
+  indices), hidden and never raced. Class tuning is applied over the level's; use `grip_k`/`top_k`
+  multipliers, not absolute `grip_g`/`top`. `tests/sim_test.gd` runs the keyboard driver in Muscle on its
+  cup's circuits. Menu labels read `Sim.CLASS_NAMES`.
 - **Open garage** (Guillaume, 2026-12-07: "a very open garage with dozens of models, rated acceleration, top
   speed, grip", "You start with low rate cars and you buy the new ones, upgrade them"): each `Garage.MODELS`
   entry has `rating` (acc/top/grip, 1-10; 3 = the tuned feel, what rivals drive) and `price` (0 = a starter,
@@ -70,3 +75,19 @@ physics, drafting, road dirt".
   in `music/` from `tools/music/make_music.py` (numpy + scipy + ffmpeg): `menu` plus one per class, quieter in
   races; Settings has Music on/off. `tools/engine_demo.gd` renders every car's engine to WAV to listen offline;
   `tests/audio_test.gd` checks the loops load and each class sounds apart.
+- **Spectators** (Guillaume, 2026-12-07: "Put round living people in the public"): `World.Crowd` puts round
+  people seen from above (shoulders, head with hair or cap, arms) in the grandstand and in loose groups behind
+  a fence (red/white tape on gravel) on the outside of the slowest corners, never near the corner boards or
+  another stretch of road; trees keep clear of them (`Props.avoid`). Drawn as one MultiMesh with
+  `shaders/spectator.gdshader`: they bob and look around, and turn, jump and wave when a car comes near
+  (`Crowd.watch` hands the shader the cars' positions each frame). About 350 people a track, built in ~10 ms.
+- **Dirt stages show two tyre ruts** (Guillaume, 2026-12-07: "change the dirt layout to have two tire tracks"):
+  `World._dirt_ruts` lays one soft-edged strip over gravel roads (`RUT_PROFILE`, offsets as fractions of the
+  half width, so it follows bends and any road width): darker packed ruts, a grassy crown between, grassy
+  verges. Looks only, grip unchanged.
+- **Menus scroll by finger** (Guillaume, 2026-12-07: "I cannot scroll the track selection"). Godot's
+  ScrollContainer only starts a touch drag from a press its children pass up, and a Button (or a bare
+  `Control` spacer) stops it by default. `Hud.open_screen` sets everything inside the scroll to
+  `MOUSE_FILTER_PASS` once the screen is built; a control that needs the drag itself sets meta `own_drag`
+  (the garage carousel). Headless Godot has no touchscreen, so `tests/menu_scroll_test.gd` checks that a
+  press on a tile reaches the scroll in every menu, and that a tap still picks.
