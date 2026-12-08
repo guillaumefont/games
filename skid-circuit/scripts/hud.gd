@@ -277,15 +277,16 @@ func _layout() -> void:
 	# insets keep everything clear of rounded screen corners and the status bar, and the middle
 	# of the screen stays free for the car (Guillaume, 2026-12-06)
 	var mx := 40.0 if portrait else 28.0
-	# the top band starts under the notch / camera cutout when the phone reports one
-	var safe := Ui.safe_insets(get_viewport())
-	var top := maxf(56.0 if portrait else 22.0, safe.x + 14.0)
-	# the time is centred, right where phones put their camera hole: always a bit lower in
-	# portrait, even when the phone reports no cutout (Guillaume, 2026-12-07)
-	var time_top := maxf(top, 92.0) if portrait else top
+	var top := 56.0 if portrait else 22.0
+	# only the time moves for the notch: it is centred, right where phones put their camera hole
+	# ("Put the time a bit below because of the notch", 2026-12-07). Everything else stays put
+	# ("I just need the element down", 2026-12-08); capped so an odd safe area can't sink it.
+	var time_top := top
+	if portrait:
+		time_top = clampf(Ui.safe_insets(get_viewport()).x + 14.0, 92.0, 130.0)
 	top_left.position = Vector2(mx, top - 6.0)
 	time_card.position = Vector2((v.x - 260.0) / 2.0, time_top)
-	board_card.position = Vector2(v.x - 206.0, maxf(14.0, safe.x + 8.0))
+	board_card.position = Vector2(v.x - 206.0, 14)
 	pause_btn.position = Vector2(v.x - mx - 54.0, top)
 	banner_box.position = Vector2(v.x / 2.0 - 400.0, v.y * 0.3 - 60.0)
 	var cw := minf(v.x - 32.0, 540.0)
@@ -296,10 +297,10 @@ func _layout() -> void:
 	if portrait:
 		var d := clampf(v.x * 0.36, 200.0, 280.0)
 		wheel.size = Vector2(d, d)
-		wheel.position = Vector2((v.x - d) / 2.0, v.y - d - maxf(30.0, safe.y + 12.0))
+		wheel.position = Vector2((v.x - d) / 2.0, v.y - d - 30.0)
 		# the bottom is the wheel's alone: the thumb covered the map there (Guillaume, 2026-12-06).
 		# Speed and map sit in the top band, under position / lap and the pause button.
-		var row2 := maxf(top + 100.0, time_top + 64.0)
+		var row2 := top + 100.0
 		speed_ring.position = Vector2(mx - 4.0, row2)
 		minimap.position = Vector2(v.x - mx - 160.0, row2 - 10.0)
 		draft_l.position = Vector2(v.x / 2.0 - 60.0, row2 + 60.0)
