@@ -14,6 +14,7 @@ Drawing units are metres: x forward (nose at +2.15), y to the side, car centre a
 """
 import math
 import os
+import re
 import sys
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "cars")
@@ -100,12 +101,27 @@ class Car:
                 continue
             if mode == "color":
                 out.append(s)
+            elif mode == "clean":
+                c = _clean(s) if kind == "shade" else s  # parts stay: the paint mask leaves them out
+                if c:
+                    out.append(c)
             elif kind == "paint":
                 out.append(_fill_all(s, "#ffffff"))
             elif kind == "part":
                 out.append(_fill_all(s, "#000000"))
         out.append("</svg>")
         return "\n".join(out)
+
+
+def _clean(s):
+    """The showroom version of an element (Guillaume, 2026-12-08: the car's "fine dark line" contour
+    clashed with the clean menu page). Hairline dark strokes go, and the dark roll-off along the body's
+    edge is much lighter, so the edge reads as a soft curve, not a drawn line. Only big menu views use it."""
+    if 'fill="none"' in s and 'stroke="#000"' in s and "filter=" not in s and re.search(r'stroke-width="0\.0[0-2]\d*"', s):
+        return None
+    if 'fill="none"' in s and 'stroke="#000"' in s and "soft2" in s:
+        return re.sub(r'stroke-opacity="([0-9.]+)"', lambda m: f'stroke-opacity="{float(m.group(1)) * 0.35:.3f}"', s)
+    return s
 
 
 def _fill_all(s, col):
@@ -1263,13 +1279,17 @@ if __name__ == "__main__":
         car = CARS[cid]()
         jobs.append((car.svg("color"), os.path.join(OUT, cid + ".png"), W_PX, H_PX))
         jobs.append((car.svg("mask"), os.path.join(OUT, cid + "_mask.png"), W_PX, H_PX))
+        jobs.append((car.svg("clean"), os.path.join(OUT, cid + "_show.png"), W_PX, H_PX))
         if preview:
             os.makedirs(preview, exist_ok=True)
             jobs.append((car.svg("color", 2), os.path.join(preview, cid + "_big.png"), W_PX * 2, H_PX * 2))
             jobs.append((car.svg("mask", 2), os.path.join(preview, cid + "_big_mask.png"), W_PX * 2, H_PX * 2))
+            jobs.append((car.svg("clean", 2), os.path.join(preview, cid + "_big_show.png"), W_PX * 2, H_PX * 2))
     render_svgs(jobs)
     if preview:
         for cid in ids:
             tint(os.path.join(preview, cid + "_big.png"), os.path.join(preview, cid + "_big_mask.png"),
                  os.path.join(preview, cid + "_orange.png"))
+            tint(os.path.join(preview, cid + "_big_show.png"), os.path.join(preview, cid + "_big_mask.png"),
+                 os.path.join(preview, cid + "_orange_show.png"), bg=(236, 234, 230))
     print("drew", ", ".join(ids))

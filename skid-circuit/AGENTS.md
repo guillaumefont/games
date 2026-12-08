@@ -126,3 +126,9 @@ physics, drafting, road dirt".
   `tests/night_test.gd` checks that, and that no stretch goes 40 m with neither edge lit. Settings: `night` = auto / on / off; `--night` / `--day` override for screenshots.
   Menus and circuits switch together: `Home.is_dark()` reads `Night.system_dark()` (web: prefers-color-scheme),
   and `Night.wanted()` on auto follows `Home.is_dark()` (so forcing the menus dark in Settings also brings night).
+- **Showroom car** (Guillaume, 2026-12-08: the car's "fine dark line" contour "doesn't match the clean
+  aesthetics of the rest of the page", and the car "sits on the top of the screen"): menus draw
+  `cars/<id>_show.png` (draw_cars.py's "clean" mode: no hairline edge strokes, a lighter edge roll-off)
+  over one soft blurred shadow (`Garage.shadow`), with a fading light pool and no drawn rim. The race keeps
+  `cars/<id>.png`. The garage / car pick column fills the screen's height; spare room goes above the car and
+  above the ratings, so car + name float mid-screen and the controls sit at the bottom.
