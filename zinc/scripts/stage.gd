@@ -62,7 +62,7 @@ func setup(s: Sim) -> void:
 	_ball_mesh.radial_segments = 24
 	_ball_mesh.rings = 12
 	_ball_mat = StandardMaterial3D.new()
-	_ball_mat.albedo_color = Color("d9dde2")
+	_ball_mat.albedo_color = Color("c3c8cf")
 	_ball_mat.metallic = 0.85
 	_ball_mat.roughness = 0.18
 
@@ -519,7 +519,6 @@ func _ramp() -> void:
 		var p := pts[i]
 		if p.z > 1.5:
 			cyl(0.25, 0.25, p.z - 0.25, Vector3(p.x, 0, -p.y), mat(ZINC, 0.3, 0.7), 8)
-	label("LE COMPTOIR", Vector2(Table.RAMP_X0 - 0.2, 62.5), 1.25, GREEN_DARK, PI / 2 - 0.08, 0.05, 800)
 
 
 func _toys() -> void:
@@ -596,7 +595,7 @@ func _inserts() -> void:
 	insert("again", circle_poly(Vector2(24.0, 9.6), 1.6, 24), RED)
 	label("SHOOT\nAGAIN", Vector2(24.0, 9.6), 0.6, WHITE, 0.0, 0.08, 800)
 	insert("kickback", arrow(Vector2(2.1, 16.0), 0.0, 1.6), AMBER)
-	insert("ramp", arrow(Vector2(9.25, 44.0), 0.0, 2.2), GREEN)
+	insert("ramp", arrow(Vector2(9.25, 41.4), 0.0, 1.8), GREEN)
 	insert("jackpot", circle_poly(Vector2(9.25, 51.4), 1.2, 20), RED)
 	label("JACKPOT", Vector2(9.25, 53.2), 0.62, GREEN_DARK, 0.0, 0.06, 800)
 	insert("orbit", arrow(Vector2(2.3, 40.5), 0.0, 1.6), AMBER)
@@ -758,9 +757,11 @@ class PlayfieldArt extends Node2D:
 		text("ZINC", Vector2(24.0, 40.6), 4.6, GREEN, 900, 0.5)
 		text("CAFÉ · BAR · FLIPPER", Vector2(24.0, 35.6), 0.95, GREEN_DARK, 700, 0.15)
 		# shot lanes painted in soft colours
-		poly([Vector2(0.0, 36.0), Vector2(Table.ORBIT_X, 36.0), Vector2(Table.ORBIT_X, 74.0), Vector2(0.0, 76.5)], Color("f3dcb0"))
-		poly([Vector2(Table.RAMP_X0, 41.0), Vector2(Table.RAMP_X1, 41.0), Vector2(Table.RAMP_X1, 61.0), Vector2(Table.RAMP_X0, 61.0)], Color("cfe3d8"))
+		poly([Vector2(0.0, 36.0), Vector2(Table.ORBIT_X, 36.0), Vector2(Table.ORBIT_X, 74.0), Vector2(0.0, 76.5)], Color("efe1c2"))
+		poly([Vector2(Table.RAMP_X0, 38.5), Vector2(Table.RAMP_X1, 38.5), Vector2(Table.RAMP_X1, 61.0), Vector2(Table.RAMP_X0, 61.0)], Color("cfe3d8"))
 		text("TICKET", Vector2(2.3, 62.0), 0.9, Color("b07a3c"), 800, 0.1)
+		text("LE", Vector2(9.25, 46.1), 0.8, GREEN_DARK, 800, 0.1)
+		text("COMPTOIR", Vector2(9.25, 44.9), 0.8, GREEN_DARK, 800, 0.05)
 		text("LA CAISSE", Vector2(37.2, 67.6), 1.0, RED, 800, 0.1)
 		text("CROISSANTS", Vector2(39.0, 52.6), 0.9, Color("b07a3c"), 800, 0.1)
 		text("COMMANDES", Vector2(24.0, 30.2), 0.9, RED, 800, 0.2)

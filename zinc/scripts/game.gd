@@ -19,6 +19,9 @@ var sfx: Sfx
 var ui: Control
 var save := {"high": [], "sound": true, "games": 0}
 var paused := false
+var demo := false               # attract mode: the bot plays behind the title, silently
+var demo_bot := Bot.new(11)
+var autoplay := false           # tools/shots.gd: the bot plays a real game
 
 var touches := {}               # index -> {side, pos, start, t0, plunger, nudged}
 var keys := {"left": false, "right": false, "pull": false}
@@ -80,6 +83,15 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_layout)
 	_layout()
 	hud.show_title(save.high)
+	_start_demo()
+
+
+func _start_demo() -> void:
+	demo = true
+	demo_bot = Bot.new(11)
+	backglass.demo = true
+	hud.demo = true
+	sim.start_game()
 
 
 func _layout() -> void:
@@ -241,12 +253,19 @@ func _physics_process(_delta: float) -> void:
 		return
 	var was := sim.state
 	var input := current_input()
+	if demo or autoplay:
+		input = demo_bot.input(sim)
+		if demo and sim.state == "over":
+			sim.start_game()
 	sim.step(input)
 	stage.show_pull(pull)
 	hud.left_down = sim.flippers[0].held
 	hud.right_down = sim.flippers[1].held
 	hud.pull = pull
 	hud.plunger_ready = sim.ball_on_plunger() != null and sim.state == "play"
+	if demo:
+		sim.events.clear()
+		return
 	_sounds()
 	if was != "over" and sim.state == "over":
 		_game_over()
@@ -292,7 +311,10 @@ func _play() -> void:
 	hud.close_card()
 	backglass.clear_messages()
 	touches.clear()
-	_start_pending = true
+	demo = false
+	backglass.demo = false
+	hud.demo = false
+	sim.start_game()
 	save.games = int(save.get("games", 0)) + 1
 	sfx.play("start")
 
@@ -320,10 +342,9 @@ func _toggle_sound() -> void:
 func _quit_game() -> void:
 	paused = false
 	hud.close_card()
-	sim.state = "attract"
-	sim.balls.clear()
 	backglass.clear_messages()
 	hud.show_title(save.high)
+	_start_demo()
 
 
 func _game_over() -> void:
@@ -342,8 +363,9 @@ func _game_over() -> void:
 	if sim.matched:
 		sfx.play("knocker")
 	get_tree().create_timer(1.6).timeout.connect(func():
-		if sim.state == "over":
-			hud.show_over(sim.score, save.high, rank, sim.match_no, sim.matched))
+		if sim.state == "over" and not demo:
+			hud.show_over(sim.score, save.high, rank, sim.match_no, sim.matched)
+			_start_demo())
 
 
 func _update_high() -> void:

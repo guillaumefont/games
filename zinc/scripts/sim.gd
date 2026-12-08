@@ -178,6 +178,9 @@ func start_game() -> void:
 	matched = false
 	game_stats = {}
 	balls.clear()
+	_pull = 0.0
+	_cool.clear()
+	jackpots = 0
 	_new_ball(true)
 
 

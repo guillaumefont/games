@@ -15,6 +15,7 @@ var left_down := false
 var right_down := false
 var pull := 0.0
 var plunger_ready := false
+var demo := false
 var card: Control = null
 var card_kind := ""
 var font: Font
@@ -43,7 +44,7 @@ func _process(_d: float) -> void:
 
 
 func _draw() -> void:
-	if sim == null or card != null or sim.state != "play":
+	if sim == null or card != null or sim.state != "play" or demo:
 		return
 	var r := table_rect
 	var y := r.end.y - 70

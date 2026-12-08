@@ -59,6 +59,7 @@ func run() -> void:
 	await frames(5)
 	var size := root.get_visible_rect().size
 	check(game.hud.card_kind == "title", "the title card shows first")
+	check(game.demo and game.sim.state == "play", "the table plays itself behind the title")
 	# press the PLAY button
 	var btn: Button = _find_button(game.hud.card, "PLAY")
 	check(btn != null, "the title has a Play button")

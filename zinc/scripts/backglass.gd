@@ -8,6 +8,7 @@ const DOT := Color("ffb347")
 const DOT_DIM := Color("ffb347", 0.16)
 
 var sim: Sim
+var demo := false             # the table plays itself behind the title
 var high := 0
 var font: Font
 var bold: FontVariation
@@ -34,8 +35,9 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_time += delta
 	if sim != null:
-		for m in sim.messages:
-			_queue.append(m.duplicate())
+		if not demo:
+			for m in sim.messages:
+				_queue.append(m.duplicate())
 		sim.messages.clear()
 		# score rolls up like reels
 		var target := sim.score
@@ -93,7 +95,7 @@ func _draw() -> void:
 	# right side: ball and high score
 	var info := ""
 	var sub := ""
-	if sim != null and sim.state in ["play", "bonus"]:
+	if sim != null and sim.state in ["play", "bonus"] and not demo:
 		info = "BALL %d / %d" % [sim.ball_no, Sim.BALLS_PER_GAME]
 		if sim.extra_balls > 0:
 			info += "  +%d" % sim.extra_balls
@@ -151,10 +153,10 @@ func _dmd(r: Rect2) -> void:
 		else:
 			_text_center(t, cx, r.position.y + r.size.y * 0.47, fs, DOT, heavy)
 			_text_center(s, cx, r.position.y + r.size.y * 0.86, small, DOT, bold)
-	elif sim != null and sim.state in ["play", "bonus"]:
+	elif sim != null and sim.state in ["play", "bonus"] and not demo:
 		_text_center(Sim._fmt(_shown_score), cx, r.position.y + r.size.y * 0.5 + big * 0.18, big, DOT, heavy)
 		_text_center(_status_line(), cx, r.position.y + r.size.y * 0.88, small, DOT, bold)
-	elif sim != null and sim.state == "over":
+	elif sim != null and sim.state == "over" and not demo:
 		_text_center(Sim._fmt(sim.score), cx, r.position.y + r.size.y * 0.5 + big * 0.18, big, DOT, heavy)
 		_text_center("GAME OVER", cx, r.position.y + r.size.y * 0.88, small, DOT, bold)
 	else:
