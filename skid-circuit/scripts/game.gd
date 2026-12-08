@@ -849,8 +849,12 @@ func show_garage(focus := -1) -> void:
 	car.dots = in_cls.size()
 	car.dot_i = in_cls.find(mi)
 	car.dot_col = Ui.class_color(cls)
-	car.custom_minimum_size = Vector2(0, 230)
+	car.custom_minimum_size = Vector2(0, 300)
 	car.step.connect(func(dir: int, off: float): _garage_step(dir, off))
+	# the screen's spare height is shared out above the car and above the ratings: the car with its
+	# name floats in the middle, the ratings, paints and the action settle at the bottom by the thumb
+	# (Guillaume, 2026-12-08: it "sits on the top of the screen", "the layout doesn't feel natural")
+	v.add_child(_spacer())
 	v.add_child(car)
 	if focus == -1:
 		focus_btn = car
@@ -869,6 +873,7 @@ func show_garage(focus := -1) -> void:
 	bl.clip_text = true
 	bl.custom_minimum_size.x = 1
 	v.add_child(bl)
+	v.add_child(_spacer())
 	# ratings: the bar shows the car's own (accent), bought upgrades (white) and the upgrades still
 	# on offer (outlined); the chip on the right is the next upgrade and its price
 	var base: Dictionary = m.rating
@@ -958,10 +963,22 @@ func show_garage(focus := -1) -> void:
 		if focus == -2:
 			focus_btn = bb
 		hud.button(ar, "Done", "menu").custom_minimum_size.x = 156
+	# the column fills the screen's height (it would shrink to its content and leave the bottom
+	# empty), so the car's row can take the spare room; short screens still scroll
+	(v.get_parent() as Control).size_flags_vertical = Control.SIZE_EXPAND_FILL
+	(v.get_parent().get_parent() as Control).size_flags_vertical = Control.SIZE_FILL
 	if focus_btn:
 		focus_btn.grab_focus.call_deferred()
 	else:
 		hud.focus_first()
+
+
+## Empty room that takes a share of a column's spare height.
+static func _spacer() -> Control:
+	var c := Control.new()
+	c.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return c
 
 
 ## Moves the garage one car along (dir -1/+1) from a swipe left `off` slots off centre.
@@ -1070,6 +1087,7 @@ class Carousel:
 	var _vel := 0.0
 	var _cars: Array = []
 	var _top: Control
+	var px := 40.0  # the car's pixels per metre
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_STOP
@@ -1102,29 +1120,30 @@ class Carousel:
 
 	func _place() -> void:
 		# side on, leaving room for the arrows at the sides
-		var big := minf((size.x - 190.0) / Sim.CAR_LENGTH, size.y * 0.62 / Sim.CAR_WIDTH)
+		var big := minf((size.x - 170.0) / Sim.CAR_LENGTH, size.y * 0.62 / Sim.CAR_WIDTH)
+		px = big
 		for i in _cars.size():
 			var c: CarSlot = _cars[i]
 			var d := float(i - 2) + off
 			c.px = big
 			c.size = size
-			c.position = Vector2(d * slot(), -10.0)
+			c.position = Vector2(d * slot(), 0.0)
 			c.modulate.a = 1.0 - smoothstep(0.35, 0.95, absf(d))
 			c.visible = absf(d) < 0.95
 			c.queue_redraw()
 		queue_redraw()
+		if _top:
+			_top.queue_redraw()
 
 	func _draw() -> void:
-		# a flat turntable under the car: a soft ellipse and a thin accent rim
-		var c := size / 2.0 + Vector2(0, 4)
-		var rx := minf(size.x * 0.5 - 60.0, size.y * 1.6)
-		var ry := size.y * 0.36
-		for k in 4:
-			var f := 1.0 - k * 0.12
-			draw_colored_polygon(_ellipse(c, rx * f, ry * f), Ui.ink(0.035))
-		var rim := _ellipse(c, rx, ry)
-		rim.append(rim[0])
-		draw_polyline(rim, Ui.accent_mark(), 3.0, true)
+		# a soft pool of light under the car, no drawn rim (Guillaume, 2026-12-08: lines around the
+		# car clash with the clean page); it fades out smoothly and sets the car off in both palettes
+		var c := size / 2.0 + Vector2(0, 6)
+		var rx := minf(size.x * 0.5 - 40.0, size.y * 1.6)
+		var ry := minf(size.y * 0.34, rx * 0.3)
+		for k in 14:
+			var f := 1.0 - k * 0.06
+			draw_colored_polygon(_ellipse(c, rx * f, ry * f), Ui.ink(0.012 if Home.is_dark() else 0.008))
 
 	static func _ellipse(c: Vector2, rx: float, ry: float) -> PackedVector2Array:
 		var p := PackedVector2Array()
@@ -1191,7 +1210,8 @@ class Carousel:
 				var gap := 18.0
 				var x0 := size.x * 0.5 - gap * (p.dots - 1) * 0.5
 				for i in p.dots:
-					var c := Vector2(x0 + gap * i, size.y - 9.0)
+					# just under the car (the row can be much taller than the car)
+					var c := Vector2(x0 + gap * i, minf(size.y - 9.0, size.y * 0.5 + p.px * Sim.CAR_WIDTH * 0.5 + 34.0))
 					draw_circle(c + Vector2(1, 2), 5.0, Color(0, 0, 0, 0.35))
 					draw_circle(c, 5.0 if i == p.dot_i else 4.0, p.dot_col if i == p.dot_i else Ui.ink(0.85))
 
