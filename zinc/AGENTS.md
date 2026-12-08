@@ -1,0 +1,54 @@
+# Notes for coding agents
+
+Zinc is Guillaume's 3D café pinball for phones, started 2026-12-08 from his brief: "3d pinball mobile
+game. Take inspiration from real life cafe pinball machines. Adopt the same clean esthetics as the
+other games." Godot 4.7, portrait (720 x 1440 base, `expand`). Original theme and layout: a French café
+(awning, espresso cups, bar counter, till, croissants); only the genre and the parts of a real table
+(flippers, slings, pop bumpers, ramp, saucer, drop targets, kickback, tilt, match) are borrowed.
+
+## Code
+
+- `scripts/table.gd`: the playfield as data, in centimetres (x right, y up the table, 52 x 106 cm,
+  playfield x 0..48 plus the shooter lane). Every solid is a capsule segment or a circle; sensors are
+  lines. **No upward-facing flat top and no gap narrower than a ball between two solids**: with
+  gravity straight down the table, either one holds a ball forever. `tests/sim_test.gd` drops balls
+  everywhere to check it (three such traps were found and fixed on day one).
+- `scripts/sim.gd`: physics and rules, node-free and deterministic. 60 Hz steps of 12 substeps, a
+  spatial grid for the walls, kinematic flippers (contact velocity from their angular speed),
+  bumper/sling kicks, ramp and saucer move the ball outside the physics (ramp path in 3D from
+  `Table.RAMP_PATH`). Rules react to `events` (`[kind, id, value]`), which the scene also uses for
+  sounds. Messages for the backglass go in `messages`. Ball search kicks a ball that stops for 3 s.
+- `scripts/stage.gd`: the 3D table built from the data (1 unit = 1 cm, sim (x, y) = 3D (x, h, -y)).
+  Clean look: flat soft colours, white sun + ambient, no bloom. The playfield art is drawn once in a
+  SubViewport (`PlayfieldArt`); lamps (inserts) are unshaded flat meshes recoloured each frame from
+  the rules (`_lamps`); Label3D for text lying on the table.
+- `scripts/backglass.gd`: the backbox at the top (awning, title, amber dot-matrix display with a
+  rolling score, messages queue, pause button).
+- `scripts/hud.gd`: flipper/plunger marks and the cards (title, pause, game over).
+- `scripts/game.gd`: the scene, camera fit (`_fit_camera`: the whole table fits the view under the
+  backglass, centred), touches (left/right halves; right half is the plunger while the ball waits;
+  quick slide up = nudge), keys, sounds, saves (`user://zinc.json`: top 5 scores, sound).
+- `scripts/sfx.gd`: synthesised sounds (solenoid thunks, chime bells, arpeggios). No audio files.
+- `scripts/bot.gd`: a simple player (tests, screenshots).
+- Inter font (OFL) in `fonts/`. Font weights are FontVariations keyed by
+  `TextServerManager.get_primary_interface().name_to_tag("wght")` as the key: a plain `"wght"`
+  string key is silently ignored by Godot 4.7.
+
+## Self-update (Android)
+
+Same scheme as the other games: `scenes/boot.tscn` (`scripts/boot.gd`, settings `[zinc]` stamped by
+CI) is the main scene and must not use any game class. Avoid needless edits to `project.godot`,
+`export_presets.cfg` and the updater (they make a new shell, so installed apps must reinstall).
+
+## Tests and tools
+
+- `tests/sim_test.gd`: no resting place anywhere, plunger, cradle and flip, rules (locks, multiball,
+  jackpot, lanes, orders, extra ball, tilt, kickback, ball save, game end).
+- `tests/play_test.gd`: the bot plays six games: every feature reached, balls last > 20 s on
+  average, same inputs give the same game. Its printed stats are the quickest balance check.
+- `tests/controls_test.gd`: touches on the real scene. Headless Godot needs
+  `root.push_input(e, true)`; `Input.parse_input_event` does not reach the GUI there.
+- `tests/update_test.gd`: the updater.
+- `tools/shots.gd`: screenshots of a scripted game:
+  `xvfb-run -a -s "-screen 0 720x1440x24" godot --rendering-driver opengl3 --resolution 720x1440 --path . --script tools/shots.gd -- out_dir`
+- `tools/icon.py`: the icons (Pillow).

@@ -1,0 +1,369 @@
+class_name Game
+extends Node
+## The scene: the Sim stepped at 60 Hz, the 3D table under the backglass, touches and keys,
+## sounds, saves. Portrait first; on a wide window the table stays a portrait column.
+
+const SAVE_PATH := "user://zinc.json"
+const BACKGLASS_H := 300.0      # at 720 wide
+const PULL_TIME := 0.9          # seconds of holding for a full plunger pull
+const NUDGE_SLIDE := 70.0       # px up, quickly, to nudge
+
+var sim: Sim
+var stage: Stage
+var cam: Camera3D
+var view: SubViewportContainer
+var vp: SubViewport
+var backglass: Backglass
+var hud: Hud
+var sfx: Sfx
+var ui: Control
+var save := {"high": [], "sound": true, "games": 0}
+var paused := false
+
+var touches := {}               # index -> {side, pos, start, t0, plunger, nudged}
+var keys := {"left": false, "right": false, "pull": false}
+var pull := 0.0
+var _pull_t := 0.0
+var _nudge := Vector2.ZERO
+var _spin_ticks := 0
+var _spin_wait := 0.0
+var _start_pending := false
+var _clock := 0.0
+
+
+func _ready() -> void:
+	_load()
+	sim = Sim.new(int(Time.get_unix_time_from_system()) & 0xffff)
+	ui = Control.new()
+	ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	var bg := ColorRect.new()
+	bg.color = Stage.CREAM
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(bg)
+	layer.add_child(ui)
+	view = SubViewportContainer.new()
+	view.stretch = true
+	view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(view)
+	vp = SubViewport.new()
+	vp.msaa_3d = Viewport.MSAA_2X
+	vp.handle_input_locally = false
+	view.add_child(vp)
+	stage = Stage.new()
+	vp.add_child(stage)
+	stage.setup(sim)
+	cam = Camera3D.new()
+	cam.fov = 34.0
+	cam.near = 1.0
+	cam.far = 600.0
+	vp.add_child(cam)
+	backglass = Backglass.new()
+	backglass.sim = sim
+	ui.add_child(backglass)
+	backglass.pause_pressed.connect(_pause)
+	hud = Hud.new()
+	hud.sim = sim
+	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ui.add_child(hud)
+	hud.play_pressed.connect(_play)
+	hud.resume_pressed.connect(_resume)
+	hud.sound_toggled.connect(_toggle_sound)
+	hud.quit_pressed.connect(_quit_game)
+	sfx = Sfx.new()
+	add_child(sfx)
+	sfx.muted = not save.get("sound", true)
+	_update_high()
+	get_viewport().size_changed.connect(_layout)
+	_layout()
+	hud.show_title(save.high)
+
+
+func _layout() -> void:
+	var s := ui.get_viewport_rect().size
+	var col_w := minf(s.x, s.y * 0.62)
+	var x0 := (s.x - col_w) * 0.5
+	var bh := BACKGLASS_H * col_w / 720.0
+	bh = minf(bh, s.y * 0.24)
+	backglass.position = Vector2(x0, 0)
+	backglass.size = Vector2(col_w, bh)
+	view.position = Vector2(x0, bh)
+	view.size = Vector2(col_w, s.y - bh)
+	hud.table_rect = Rect2(view.position, view.size)
+	_fit_camera.call_deferred()
+
+
+## The camera looks down the table from above the player; pulled back until the whole table fits.
+func _fit_camera() -> void:
+	var size := Vector2(vp.size)
+	if size.x < 2 or size.y < 2:
+		return
+	var aspect := size.x / size.y
+	var pitch := deg_to_rad(lerpf(58.0, 48.0, clampf((aspect - 0.45) / 0.4, 0.0, 1.0)))
+	var target := Vector3(Table.W * 0.5, 0, -Table.L * 0.47)
+	var fwd := Vector3(0, -sin(pitch), -cos(pitch))
+	var pts := [Vector3(-2.5, 4, 12.0), Vector3(Table.W + 2.5, 4, 12.0), Vector3(-2.5, 4, -Table.ARC_C.y),
+		Vector3(Table.W + 2.5, 4, -Table.ARC_C.y), Vector3(Table.ARC_C.x, 4, -Table.L - 2.4)]
+	var dist := 200.0
+	for round in 3:
+		dist = _fit_distance(target, fwd, pts, size)
+		# centre the table vertically: slide the aim along the table until both margins match
+		var a := -40.0
+		var b := 40.0
+		var base_z := target.z
+		for i in 24:
+			var m := (a + b) * 0.5
+			target.z = base_z + m
+			_aim(target, fwd, dist)
+			var top := cam.unproject_position(pts[4]).y
+			var bottom := size.y - cam.unproject_position(pts[0]).y
+			if top > bottom:
+				a = m
+			else:
+				b = m
+		target.z = base_z + (a + b) * 0.5
+	dist = _fit_distance(target, fwd, pts, size)
+	_aim(target, fwd, dist)
+
+
+func _aim(target: Vector3, fwd: Vector3, dist: float) -> void:
+	cam.position = target - fwd * dist
+	cam.look_at(target, Vector3.UP)
+
+
+func _fit_distance(target: Vector3, fwd: Vector3, pts: Array, size: Vector2) -> float:
+	var lo := 40.0
+	var hi := 900.0
+	for i in 30:
+		var d := (lo + hi) * 0.5
+		_aim(target, fwd, d)
+		var ok := true
+		for p in pts:
+			var sp := cam.unproject_position(p)
+			if sp.x < size.x * 0.01 or sp.x > size.x * 0.99 or sp.y < size.y * 0.01 or sp.y > size.y * 0.99:
+				ok = false
+				break
+		if ok:
+			hi = d
+		else:
+			lo = d
+	return hi
+
+
+# ---------------------------------------------------------------- input
+
+func _input(e: InputEvent) -> void:
+	if e is InputEventKey and not e.echo:
+		_key(e)
+		return
+	if hud.menu_open() or paused:
+		return
+	if e is InputEventScreenTouch:
+		var p: Vector2 = e.position
+		if e.pressed:
+			if backglass.get_global_rect().has_point(p) and Rect2(backglass.global_position + backglass.pause_rect().position, backglass.pause_rect().size).grow(20).has_point(p):
+				return
+			var side := 0 if p.x < ui.get_viewport_rect().size.x * 0.5 else 1
+			var plunger := side == 1 and sim.ball_on_plunger() != null and sim.state == "play"
+			touches[e.index] = {"side": side, "start": p, "t0": _clock, "plunger": plunger, "nudged": false}
+			if plunger:
+				_pull_t = 0.0
+		else:
+			touches.erase(e.index)
+	elif e is InputEventScreenDrag:
+		var t: Dictionary = touches.get(e.index, {})
+		if t.is_empty() or t.nudged:
+			return
+		var p: Vector2 = e.position
+		if t.start.y - p.y > NUDGE_SLIDE and _clock - t.t0 < 0.35:
+			t.nudged = true
+			_nudge = Vector2(1.0, 0.7) if t.side == 0 else Vector2(-1.0, 0.7)
+			if t.plunger:
+				t.plunger = false
+
+
+func _key(e: InputEventKey) -> void:
+	var k := e.physical_keycode
+	if k in [KEY_LEFT, KEY_Z, KEY_SHIFT] and (k != KEY_SHIFT or e.location != KEY_LOCATION_RIGHT):
+		keys.left = e.pressed
+	if k in [KEY_RIGHT, KEY_SLASH, KEY_M] or (k == KEY_SHIFT and e.location == KEY_LOCATION_RIGHT):
+		keys.right = e.pressed
+	if k in [KEY_DOWN, KEY_SPACE, KEY_ENTER]:
+		keys.pull = e.pressed
+		if e.pressed and hud.card_kind in ["title", "over"] and k != KEY_DOWN:
+			_play()
+	if k == KEY_UP and e.pressed:
+		_nudge = Vector2(0, 1.0)
+	if k == KEY_ESCAPE and e.pressed:
+		if paused:
+			_resume()
+		elif sim.state == "play":
+			_pause()
+
+
+func current_input() -> Dictionary:
+	var left: bool = keys.left
+	var right: bool = keys.right
+	var pulling: bool = keys.pull and sim.ball_on_plunger() != null
+	for t in touches.values():
+		if t.plunger:
+			pulling = true
+		elif t.side == 0:
+			left = true
+		else:
+			right = true
+	var input := {"left": left, "right": right, "pull": 0.0, "nudge": _nudge, "start": _start_pending}
+	if pulling:
+		_pull_t += 1.0 / Sim.HZ
+		pull = minf(1.0, _pull_t / PULL_TIME)
+		input.pull = maxf(pull, 0.03)
+	else:
+		_pull_t = 0.0
+		pull = 0.0
+	# a touch that pulled stops being a plunger touch once the ball has gone
+	if not pulling:
+		for t in touches.values():
+			if t.plunger and sim.ball_on_plunger() == null:
+				t.plunger = false
+	_nudge = Vector2.ZERO
+	_start_pending = false
+	return input
+
+
+# ---------------------------------------------------------------- loop
+
+func _physics_process(_delta: float) -> void:
+	_clock += 1.0 / Sim.HZ
+	if paused:
+		return
+	var was := sim.state
+	var input := current_input()
+	sim.step(input)
+	stage.show_pull(pull)
+	hud.left_down = sim.flippers[0].held
+	hud.right_down = sim.flippers[1].held
+	hud.pull = pull
+	hud.plunger_ready = sim.ball_on_plunger() != null and sim.state == "play"
+	_sounds()
+	if was != "over" and sim.state == "over":
+		_game_over()
+
+
+func _sounds() -> void:
+	for ev in sim.events:
+		var kind: String = ev[0]
+		match kind:
+			"rubber", "clack":
+				sfx.play(kind, linear_to_db(clampf(ev[2] / 300.0, 0.15, 1.0)))
+			"spinner":
+				_spin_ticks += int(ev[2])
+			"lane":
+				sfx.play("chime_hi")
+			"orbit", "carte":
+				sfx.play("chime_mid")
+			"bank":
+				sfx.play("chime_lo")
+			"ramp_enter":
+				sfx.play("ramp")
+			"ramp":
+				sfx.play("chime_mid")
+			"drained":
+				sfx.play("drain")
+			"extra_ball":
+				sfx.play("knocker")
+			"kickback", "search":
+				sfx.play("eject")
+			"warning", "tilt", "flip", "unflip", "bumper", "sling", "drop", "standup", "scoop", "eject", "plunge", "saved", "skill", "cafe", "jackpot", "multiball", "lock", "order", "served", "game_over", "nudge":
+				sfx.play(kind)
+	if _spin_ticks > 0:
+		_spin_wait -= 1.0 / Sim.HZ
+		if _spin_wait <= 0.0:
+			sfx.play("spin")
+			_spin_ticks -= 1
+			_spin_wait = 0.045 + 0.01 * maxf(0.0, 8.0 - _spin_ticks)
+
+
+# ---------------------------------------------------------------- flow
+
+func _play() -> void:
+	hud.close_card()
+	backglass.clear_messages()
+	touches.clear()
+	_start_pending = true
+	save.games = int(save.get("games", 0)) + 1
+	sfx.play("start")
+
+
+func _pause() -> void:
+	if sim.state != "play" or hud.menu_open():
+		return
+	paused = true
+	touches.clear()
+	hud.show_pause(not sfx.muted)
+
+
+func _resume() -> void:
+	paused = false
+	hud.close_card()
+
+
+func _toggle_sound() -> void:
+	sfx.muted = not sfx.muted
+	save.sound = not sfx.muted
+	_store()
+	hud.show_pause(not sfx.muted)
+
+
+func _quit_game() -> void:
+	paused = false
+	hud.close_card()
+	sim.state = "attract"
+	sim.balls.clear()
+	backglass.clear_messages()
+	hud.show_title(save.high)
+
+
+func _game_over() -> void:
+	var highs: Array = save.high
+	var rank := 0
+	while rank < highs.size() and int(highs[rank]) >= sim.score:
+		rank += 1
+	if rank < 5 and sim.score > 0:
+		highs.insert(rank, sim.score)
+		highs.resize(mini(highs.size(), 5))
+	else:
+		rank = -1
+	save.high = highs
+	_store()
+	_update_high()
+	if sim.matched:
+		sfx.play("knocker")
+	get_tree().create_timer(1.6).timeout.connect(func():
+		if sim.state == "over":
+			hud.show_over(sim.score, save.high, rank, sim.match_no, sim.matched))
+
+
+func _update_high() -> void:
+	backglass.high = int(save.high[0]) if not save.high.is_empty() else 0
+
+
+func _load() -> void:
+	if not FileAccess.file_exists(SAVE_PATH):
+		return
+	var d = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
+	if d is Dictionary:
+		for k in d:
+			save[k] = d[k]
+
+
+func _store() -> void:
+	var tmp := SAVE_PATH + ".tmp"
+	var f := FileAccess.open(tmp, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify(save))
+	f.close()
+	DirAccess.rename_absolute(tmp, SAVE_PATH)
