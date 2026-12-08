@@ -55,5 +55,27 @@ func _init() -> void:
 	check(avg.gt > avg.muscle * 1.2, "a GT revs higher than a Muscle car's burble")
 	if avg.has("formula"):
 		check(avg.formula > avg.gt * 1.3, "a Formula screams higher than a GT")
+	# tyres: a full slide is heard for whole laps, so it stays soft and low under the engine
+	# (Guillaume, 2026-12-08: "The sliding noise is screeching, and too loud")
+	for g in [false, true]:
+		var ty := Sfx.Tyres.new()
+		ty.gravel = g
+		ty.target = 1.0
+		ty.slip = 1.0
+		var n := int(Sfx.RATE * 2.0)
+		var buf := PackedFloat32Array()
+		buf.resize(n)
+		ty.render(buf, n)
+		var sq := 0.0
+		var cross := 0
+		for i in range(n / 2, n):
+			sq += buf[i] * buf[i]
+			if (buf[i] > 0.0) != (buf[i - 1] > 0.0):
+				cross += 1
+		var rms := sqrt(sq / (n / 2))
+		var hz := cross / 2.0
+		var what := "gravel" if g else "tarmac"
+		check(rms > 0.008 and rms < 0.04, "%s slide is heard but quiet (rms %.3f, engines ~0.1)" % [what, rms])
+		check(hz < 2500.0, "%s slide is low, not a squeal (%.0f Hz)" % [what, hz])
 	print("audio test: PASS" if fails == 0 else "%d FAILED" % fails)
 	quit(1 if fails else 0)
