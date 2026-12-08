@@ -143,6 +143,7 @@ func start_race(def: Dictionary, opts := {}) -> void:
 	for c in race.cars:
 		if c.is_player:
 			player = c
+	sfx.music(Sim.class_of(player.model), true)  # each class has its own race music
 	if autoplay:
 		player.ai = Sim.make_ai(0.92)
 	world.set_race(race)
@@ -455,6 +456,7 @@ func _on_action(act: String, arg: Variant) -> void:
 			car_pick = {}
 			garage_view = Garage.model_index()
 			show_garage()
+			sfx.rev(garage_view)
 		"garage_model":
 			# browse every car, class by class; one you own becomes yours as you land on it
 			var order := _garage_order()
@@ -463,6 +465,7 @@ func _on_action(act: String, arg: Variant) -> void:
 				Garage.choose(garage_view)
 			garage_slide = float(signi(int(arg)))
 			show_garage()
+			sfx.rev(garage_view)  # hear each car's engine as you browse
 		"garage_class":
 			var order := _garage_order()
 			var to := Garage.car_for_class(str(arg))
@@ -473,6 +476,7 @@ func _on_action(act: String, arg: Variant) -> void:
 			if Garage.owns(to):
 				Garage.choose(to)
 			show_garage()
+			sfx.rev(garage_view)
 		"garage_buy":
 			var price: int = Garage.MODELS[garage_view].price
 			if Garage.buy(garage_view):
@@ -505,6 +509,9 @@ func _on_action(act: String, arg: Variant) -> void:
 			show_settings()
 		"mute":
 			sfx.toggle_mute()
+			show_settings()
+		"music":
+			sfx.toggle_music()
 			show_settings()
 		"version":
 			version_tap()
@@ -570,6 +577,7 @@ func _resume() -> void:
 
 func show_menu() -> void:
 	state = "menu"
+	sfx.music("menu")
 	hud.race_ui.visible = false
 	if world.track == null or (race != null and world.race == race):
 		world.setup(built(Tracks.ALL[0]))
@@ -1174,6 +1182,7 @@ func show_settings() -> void:
 	hud.note(v, "Turn the wheel at the bottom: put a finger on it (or anywhere) and turn it round.", 15)
 	hud.button(v, "Camera: %s" % ("turns with the car" if world.cam_mode == "chase" else "north up"), "camera")
 	hud.button(v, "Sound: %s" % ("off" if sfx.muted else "on"), "mute")
+	hud.button(v, "Music: %s" % ("off" if not sfx.music_on else "on"), "music")
 	hud.note(v, "Keys: arrows or A/D steer · P pause · C camera · M sound", 15)
 	hud.button(v, "Back", "menu")
 	hud.focus_first()

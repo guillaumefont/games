@@ -65,6 +65,16 @@ physics, drafting, road dirt".
   `cup_pay`); each rating takes up to 3 upgrades. `Sim.rating_tuning` turns ratings into small multipliers over
   the class feel. Optional `secret` tuning is an Easter egg no rating shows ("There should be some Easter eggs,
   like really formula ones could be good on dirt?"). Old saves keep the car they had picked (`legacy`).
+- **Sound and music** (Guillaume, 2026-12-07: "Work on the background music and car specific engine sound"):
+  `scripts/sfx.gd`. Engines are synthesised live: `Sfx.CLASS_ENGINES` gives each class its engine (Muscle: a
+  lumpy V8 burble; Formula: a 10-cylinder scream; Rally: a raspy turbo four with pops; GT: a six in between),
+  `ENGINE_HINTS` nudges named cars (Wedge V12, Roadster V8...), and `Sfx.engine_of` varies every car by its id
+  and ratings, so a new car in `Garage.MODELS` gets its own sound with no work (an optional `"engine": {...}`
+  entry overrides). The nearest rival has its own engine, panned and Doppler-shifted; the garage revs each car
+  as you browse. `Motor.render` keeps its loop in locals for speed (it runs on phones). Music is pre-made loops
+  in `music/` from `tools/music/make_music.py` (numpy + scipy + ffmpeg): `menu` plus one per class, quieter in
+  races; Settings has Music on/off. `tools/engine_demo.gd` renders every car's engine to WAV to listen offline;
+  `tests/audio_test.gd` checks the loops load and each class sounds apart.
 - **Spectators** (Guillaume, 2026-12-07: "Put round living people in the public"): `World.Crowd` puts round
   people seen from above (shoulders, head with hair or cap, arms) in the grandstand and in loose groups behind
   a fence (red/white tape on gravel) on the outside of the slowest corners, never near the corner boards or
