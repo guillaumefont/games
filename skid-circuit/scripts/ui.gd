@@ -14,6 +14,48 @@ static var _italic: FontVariation
 ## Menu ink: white on the dark palette, near-black on the light one (`Home.is_dark`).
 static func ink(a := 1.0) -> Color:
 	return Color(Color.WHITE if Home.is_dark() else Home.INK, a)
+
+
+## The accent as menu text (Guillaume, 2026-12-08, the car pick in yellow on the light page: "That's
+## hard to read"): the paint, darkened on the light page (lightened on the dark one) until it stands
+## out from the page by at least `ratio` (WCAG contrast: 4.5 for text, 3 for bars and marks). Keeps
+## its hue, so a yellow car still reads as yellow-ish; a white car on the light page turns grey.
+static func accent_on_page(ratio := 4.5) -> Color:
+	return readable(accent, page(), ratio)
+
+
+## The menus' page colour, roughly (its darker parts), to measure contrast against.
+static func page() -> Color:
+	return Color("#1a1c20") if Home.is_dark() else Color("#dcd9d2")
+
+
+## The accent for bars and marks on the page (a lower contrast is enough for shapes).
+static func accent_mark() -> Color:
+	return accent_on_page(3.0)
+
+
+## `c` stepped towards black (on a light `bg`) or white (on a dark one) until its contrast with `bg`
+## reaches `ratio`.
+static func readable(c: Color, bg: Color, ratio: float) -> Color:
+	var dark_bg := bg.get_luminance() < 0.5
+	var out := Color(c, 1.0)
+	for i in 40:
+		if contrast(out, bg) >= ratio:
+			break
+		out = out.lightened(0.06) if dark_bg else out.darkened(0.06)
+	return Color(out, c.a)
+
+
+## WCAG contrast ratio of two colours (1 to 21).
+static func contrast(a: Color, b: Color) -> float:
+	var la := _lum(a)
+	var lb := _lum(b)
+	return (maxf(la, lb) + 0.05) / (minf(la, lb) + 0.05)
+
+
+static func _lum(c: Color) -> float:
+	var l := c.srgb_to_linear()
+	return 0.2126 * l.r + 0.7152 * l.g + 0.0722 * l.b
 static var _italic_med: FontVariation
 
 
@@ -96,7 +138,7 @@ class Chip:
 			if lit or down:
 				draw_rect(Rect2(0, 1, r.size.x, r.size.y - 1), Color(fg, 0.1 if down else 0.05))
 			if lit or (primary and not off):
-				draw_rect(Rect2(0, r.size.y * 0.22, 4, r.size.y * 0.56), Color(Ui.accent, 1.0 if lit else 0.6))
+				draw_rect(Rect2(0, r.size.y * 0.22, 4, r.size.y * 0.56), Color(Ui.accent_mark(), 1.0 if lit else 0.6))
 		else:
 			var c := Ui.accent if primary else (Home.INK if not dark else Home.CREAM)
 			if off:

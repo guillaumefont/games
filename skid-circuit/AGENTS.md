@@ -101,7 +101,10 @@ physics, drafting, road dirt".
   the hidden setting `menu_style` = "livery" (no Settings row). Every other screen (`Hud.open_screen`) uses the
   same page (`Home.Backdrop`), upright spaced titles with a thin accent rule, rows from `Ui.Chip` (Carbon: a rule
   above, accent bar on focus, the primary's title in the accent), and `Hud._restyle` recolours white text to ink
-  on the light palette. `Ui.ink()` is the menus' text colour for custom-drawn bits. The accent is the car paint as elsewhere; the car is drawn
+  on the light palette. `Ui.ink()` is the menus' text colour for custom-drawn bits. Accent as text or marks on the
+  page goes through `Ui.accent_on_page()` / `Ui.accent_mark()` (darkened/lightened to WCAG 4.5 / 3 contrast): the
+  yellow car pick on the light page was "hard to read" (2026-12-08). The garage/car pick shows one car, side on
+  (nose right); its neighbours only slide in while you swipe ("selected car to be horizontal. Hide the other two"). The accent is the car paint as elsewhere; the car is drawn
   by a child `CarArt` because the paint shader goes on the canvas item that draws it. Sizes come from a 412-wide
   phone mock-up (`k`); wide screens put the car left and the list right. The upright SKIDIT title stays
   (he rejected the italic logo). Mock-ups: project files `skidit/menu-designs/`.

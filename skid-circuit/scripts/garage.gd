@@ -243,10 +243,10 @@ static func draw_car(ci: CanvasItem, model: int, col: Color, _steer := 0.0, brak
 
 
 ## A car drawn in a menu: nose up, `px` pixels per metre, centred on `at`.
-static func draw_preview(ci: CanvasItem, at: Vector2, px: float, model: int, col: Color, steer := 0.0) -> void:
-	_base = Transform2D(-PI / 2.0, Vector2.ONE * px, 0.0, at)
+static func draw_preview(ci: CanvasItem, at: Vector2, px: float, model: int, col: Color, steer := 0.0, rot := -PI / 2.0) -> void:
+	_base = Transform2D(rot, Vector2.ONE * px, 0.0, at)
 	ci.draw_set_transform_matrix(_base)
-	draw_car(ci, model, col, steer, false, Vector2(-0.5, 0.4))  # shadow down-right on screen
+	draw_car(ci, model, col, steer, false, Vector2(0.4, 0.5).rotated(-rot))  # shadow down-right on screen
 	_base = Transform2D.IDENTITY
 	ci.draw_set_transform_matrix(_base)
 

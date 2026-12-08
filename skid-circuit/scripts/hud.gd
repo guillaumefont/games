@@ -465,7 +465,7 @@ func open_screen(title: String, subtitle := "", width := 640.0) -> VBoxContainer
 		tl.custom_minimum_size.x = 1
 		v.add_child(tl)
 		var w := ColorRect.new()
-		w.color = Ui.accent
+		w.color = Ui.accent_mark()
 		w.custom_minimum_size = Vector2(minf(width * 0.3, 160.0), 4)
 		w.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		w.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -527,7 +527,7 @@ func _restyle(scr: Control) -> void:
 		if btn and not carbon:
 			ink = Home.INK if (btn.get_meta("primary", false) or dark) else Color.WHITE
 		if btn and carbon and btn.get_meta("primary", false) and (n is Button or (n is Label and n.get_theme_font_size("font_size") >= 20)):
-			ink = Ui.accent
+			ink = Ui.accent_on_page()
 		if n is Label:
 			var l := n as Label
 			var c := l.get_theme_color("font_color")

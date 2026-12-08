@@ -837,7 +837,7 @@ func show_garage(focus := -1) -> void:
 		cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cb.pressed.connect(_on_action.bind("garage_class", c))
 		cr.add_child(cb)
-	# the car, big, its neighbours peeking in at the sides
+	# the car, big and side on; the cars before and after it only slide in while you swipe
 	var car := Carousel.new()
 	var at := order.find(mi)
 	for d in range(-2, 3):
@@ -849,7 +849,7 @@ func show_garage(focus := -1) -> void:
 	car.dots = in_cls.size()
 	car.dot_i = in_cls.find(mi)
 	car.dot_col = Ui.class_color(cls)
-	car.custom_minimum_size = Vector2(0, 280)
+	car.custom_minimum_size = Vector2(0, 230)
 	car.step.connect(func(dir: int, off: float): _garage_step(dir, off))
 	v.add_child(car)
 	if focus == -1:
@@ -981,8 +981,9 @@ static func _thousands(n: int) -> String:
 	return ("-" if n < 0 else "") + s + out
 
 
-## A rating as ten slanted blocks: the car's own in the accent colour, upgrades in white, the
-## upgrades still on offer outlined, the rest dark.
+## A rating as ten slanted blocks: the car's own in the paint colour (edged when it is pale on the page), upgrades in the page's ink,
+## the upgrades still on offer outlined, the rest faint. Colours keep their contrast with the page in
+## both palettes and for every paint (a yellow or white car on the light page was unreadable).
 class RatingBar:
 	extends Control
 	var value := 0
@@ -997,18 +998,24 @@ class RatingBar:
 		var gap := 4.0
 		var w := (size.x - gap * (n - 1)) / n
 		var k := size.y * 0.3
+		var acc := Ui.accent_mark()
+		var pale := Ui.contrast(Ui.accent, Ui.page()) < 3.0  # a yellow or white paint on the light page
 		for i in n:
 			var r := Rect2(Vector2(i * (w + gap), 0), Vector2(w, size.y))
-			var col := Color("#1d2028")
+			var col := Ui.ink(0.12)
 			if i < base:
 				col = Ui.accent
 			elif i < value:
-				col = Color.WHITE
+				col = Ui.ink()
 			draw_colored_polygon(Ui.slant(r, k), col)
+			if i < base and pale:  # the paint itself, edged so it holds on the page
+				var e := Ui.slant(r, k)
+				e.append(e[0])
+				draw_polyline(e, Ui.ink(0.75), 1.5, true)
 			if i >= value and i < value + room:
-				var o := Ui.slant(r.grow(-1.5), k)
+				var o := Ui.slant(r.grow(-1.0), k)
 				o.append(o[0])
-				draw_polyline(o, Color(Ui.accent, 0.9), 2.0, true)
+				draw_polyline(o, acc, 2.0, true)
 
 
 ## A class chip in the garage: the class colour, filled when it is the shown car's class.
@@ -1042,9 +1049,11 @@ class ClassChip:
 			draw_polyline(p, Color.WHITE, 2.0, true)
 
 
-## The garage's showroom: the car big in the middle, the cars before and after it smaller at the
-## sides. Drag it sideways (or flick, tap a side, press left/right) to step car to car; it follows
-## the finger and glides into place. step(dir, off) asks for the next car (dir +1) or the previous.
+## The garage's showroom: the car big in the middle, side on (nose right). Guillaume, 2026-12-08:
+## "I would like the selected car to be horizontal. Hide the other two": the cars before and after it
+## are off screen and only slide in while you swipe. Drag it sideways (or flick, tap a side, press
+## left/right) to step car to car; it follows the finger and glides into place. step(dir, off) asks
+## for the next car (dir +1) or the previous.
 class Carousel:
 	extends Control
 	signal step(dir: int, off: float)
@@ -1082,7 +1091,7 @@ class Carousel:
 		_place()
 
 	func slot() -> float:
-		return size.x * 0.4
+		return size.x
 
 	func _process(dt: float) -> void:
 		if not _drag and off != 0.0:
@@ -1092,25 +1101,37 @@ class Carousel:
 		_place()
 
 	func _place() -> void:
-		var big := minf(size.y * 0.8 / Sim.CAR_LENGTH, size.x / (Sim.CAR_WIDTH * 2.8))
+		# side on, leaving room for the arrows at the sides
+		var big := minf((size.x - 190.0) / Sim.CAR_LENGTH, size.y * 0.62 / Sim.CAR_WIDTH)
 		for i in _cars.size():
 			var c: CarSlot = _cars[i]
 			var d := float(i - 2) + off
-			var s := lerpf(1.0, 0.6, clampf(absf(d), 0.0, 1.0))
-			c.px = big * s
+			c.px = big
 			c.size = size
-			c.position = Vector2(d * slot(), -8.0)
-			c.modulate.a = lerpf(1.0, 0.55, clampf(absf(d), 0.0, 1.0))
-			c.visible = absf(d) < 1.9
+			c.position = Vector2(d * slot(), -10.0)
+			c.modulate.a = 1.0 - smoothstep(0.35, 0.95, absf(d))
+			c.visible = absf(d) < 0.95
 			c.queue_redraw()
 		queue_redraw()
 
 	func _draw() -> void:
-		# a turntable under the middle car
-		var c := size / 2.0 - Vector2(0, 8)
-		for k in 6:
-			draw_circle(c, size.y * (0.46 - k * 0.06), Color(1, 1, 1, 0.025))
-		draw_arc(c, size.y * 0.44, 0, TAU, 64, Color(Ui.accent, 0.6), 3.0, true)
+		# a flat turntable under the car: a soft ellipse and a thin accent rim
+		var c := size / 2.0 + Vector2(0, 4)
+		var rx := minf(size.x * 0.5 - 60.0, size.y * 1.6)
+		var ry := size.y * 0.36
+		for k in 4:
+			var f := 1.0 - k * 0.12
+			draw_colored_polygon(_ellipse(c, rx * f, ry * f), Ui.ink(0.035))
+		var rim := _ellipse(c, rx, ry)
+		rim.append(rim[0])
+		draw_polyline(rim, Ui.accent_mark(), 3.0, true)
+
+	static func _ellipse(c: Vector2, rx: float, ry: float) -> PackedVector2Array:
+		var p := PackedVector2Array()
+		for i in 96:
+			var t := TAU * i / 96.0
+			p.append(c + Vector2(cos(t) * rx, sin(t) * ry))
+		return p
 
 	func _gui_input(e: InputEvent) -> void:
 		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
@@ -1175,7 +1196,7 @@ class Carousel:
 					draw_circle(c, 5.0 if i == p.dot_i else 4.0, p.dot_col if i == p.dot_i else Ui.ink(0.85))
 
 
-## One car in the showroom, nose up.
+## One car in the showroom, side on, nose right.
 class CarSlot:
 	extends Control
 	var model := 0
@@ -1186,7 +1207,7 @@ class CarSlot:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	func _draw() -> void:
-		Garage.draw_preview(self, size / 2.0, px, model, paint)
+		Garage.draw_preview(self, size / 2.0, px, model, paint, 0.0, 0.0)
 
 
 ## A paint swatch: a slanted chip of the colour, ringed when chosen.
