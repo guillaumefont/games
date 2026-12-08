@@ -92,7 +92,7 @@ class Car:
     def svg(self, mode="color", scale=1.0, bg=None):
         w, h = int(W_PX * scale), int(H_PX * scale)
         out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="-2.5 -1.25 5 2.5">']
-        out.append("<defs>" + COMMON_DEFS + "".join(self.defs) + "</defs>")
+        out.append("<defs>" + COMMON_DEFS.replace("FRONTDEFS_SLOT", FRONT_DEFS) + "".join(self.defs) + "</defs>")
         if bg:
             out.append(f'<rect x="-2.5" y="-1.25" width="5" height="2.5" fill="{bg}"/>')
         for kind, s, layer in self.items:
@@ -160,7 +160,7 @@ COMMON_DEFS = """
 <linearGradient id="chrome" x1="0" y1="0" x2="1" y2="0" gradientUnits="objectBoundingBox">
   <stop offset="0" stop-color="#5b6066"/><stop offset="0.4" stop-color="#f4f6f8"/><stop offset="0.7" stop-color="#9ea4aa"/><stop offset="1" stop-color="#3d4146"/>
 </linearGradient>
-<filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="0.02"/></filter>
+FRONTDEFS_SLOT<filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="0.02"/></filter>
 <filter id="soft2" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="0.05"/></filter>
 """
 
@@ -177,6 +177,131 @@ def tyre(c, x, y, r, w):
 def ellipse(cx, cy, rx, ry):
     return (f"M{cx - rx:.4f},{cy:.4f} A{rx:.4f},{ry:.4f} 0 1,0 {cx + rx:.4f},{cy:.4f} "
             f"A{rx:.4f},{ry:.4f} 0 1,0 {cx - rx:.4f},{cy:.4f} Z")
+
+
+# ---------------------------------------------------------------------------------------------
+# Front ends (Guillaume, 2026-12-08: "most of the cars look ugly at the front in the garage"). Seen
+# from straight above, a real nose is not a flat lid cut out with scissors: the bumper face slopes
+# down, so it shows as a darker band along the leading edge with the intakes in it; the lamps are
+# set into the body and follow its corners; the bonnet is a separate panel with shut lines; the
+# wings (fenders) crest above it and catch the light. These helpers build that from the outline.
+
+
+def catmull_pts(pts, tension=1.0, steps=12):
+    """The points of smooth_closed(pts, tension), sampled (so parts can follow a drawn outline)."""
+    n = len(pts)
+    out = []
+    for i in range(n):
+        p0, p1, p2, p3 = pts[(i - 1) % n], pts[i], pts[(i + 1) % n], pts[(i + 2) % n]
+        c1 = (p1[0] + (p2[0] - p0[0]) / 6 * tension, p1[1] + (p2[1] - p0[1]) / 6 * tension)
+        c2 = (p2[0] - (p3[0] - p1[0]) / 6 * tension, p2[1] - (p3[1] - p1[1]) / 6 * tension)
+        for k in range(steps):
+            t = k / steps
+            a, b, cc, d = (1 - t) ** 3, 3 * (1 - t) ** 2 * t, 3 * (1 - t) * t * t, t ** 3
+            out.append((a * p1[0] + b * c1[0] + cc * c2[0] + d * p2[0], a * p1[1] + b * c1[1] + cc * c2[1] + d * p2[1]))
+    return out
+
+
+def nose_run(loop, x0):
+    """The outline's front arc, x >= x0, ordered from the -y side to the +y side."""
+    run = [p for p in loop if p[0] >= x0]
+    left = sorted([p for p in run if p[1] < 0], key=lambda p: p[0])
+    right = sorted([p for p in run if p[1] >= 0], key=lambda p: -p[0])
+    run = left + right
+    # a traced outline wobbles a little: average it so strips laid along it run smooth
+    k = 3
+    return [(sum(q[0] for q in run[max(0, i - k):i + k + 1]) / len(run[max(0, i - k):i + k + 1]),
+             sum(q[1] for q in run[max(0, i - k):i + k + 1]) / len(run[max(0, i - k):i + k + 1])) for i in range(len(run))]
+
+
+def inset(run, d, y_shrink=0.0):
+    """run moved d inward (perpendicular to the outline, towards the car), smoothed a little."""
+    out = []
+    n = len(run)
+    for i, (x, y) in enumerate(run):
+        a, b = run[max(0, i - 2)], run[min(n - 1, i + 2)]
+        tx, ty = b[0] - a[0], b[1] - a[1]
+        ln = math.hypot(tx, ty) or 1.0
+        nx, ny = ty / ln, -tx / ln  # left-hand normal: inward for a run going -y -> +y round the nose
+        if nx * x + ny * y > 0:
+            nx, ny = -nx, -ny
+        out.append((x + nx * d, y + ny * d))
+    return out
+
+
+def band(run, d0, d1, ylo=-9.0, yhi=9.0, x_min=-9.0, trim=0):
+    """Closed path between the outline moved in by d0 and by d1, only where ylo <= y <= yhi on the
+    outline and x >= x_min (a strip that follows the body: a bumper face, an intake, a lamp)."""
+    keep = [i for i, p in enumerate(run) if ylo <= p[1] <= yhi and p[0] >= x_min]
+    if len(keep) < 2:
+        return ""
+    sub = run[keep[0] + trim:keep[-1] + 1 - trim]
+    if len(sub) < 2:
+        return ""
+    outer, inner = inset(sub, d0), inset(sub, d1)
+    pts = outer + list(reversed(inner))
+    return "M" + " L".join(f"{x:.4f},{y:.4f}" for x, y in pts) + " Z"
+
+
+def path_of(pts):
+    return "M" + " L".join(f"{x:.4f},{y:.4f}" for x, y in pts)
+
+
+FRONT_DEFS = """
+<linearGradient id="face" x1="0" y1="0" x2="1" y2="0" gradientUnits="objectBoundingBox">
+  <stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.38"/>
+</linearGradient>
+<pattern id="mesh" width="0.03" height="0.03" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+  <rect width="0.03" height="0.03" fill="#0b0c0e"/><rect width="0.017" height="0.017" fill="#1d1f23"/>
+</pattern>
+<linearGradient id="lamp" x1="0" y1="0" x2="1" y2="0" gradientUnits="objectBoundingBox">
+  <stop offset="0" stop-color="#2b3238"/><stop offset="0.45" stop-color="#8e9aa3"/><stop offset="0.8" stop-color="#d8e0e6"/>
+  <stop offset="1" stop-color="#6d7880"/>
+</linearGradient>
+<linearGradient id="lamp_smoke" x1="0" y1="0" x2="1" y2="1" gradientUnits="objectBoundingBox">
+  <stop offset="0" stop-color="#20272d"/><stop offset="0.5" stop-color="#5d6870"/><stop offset="0.85" stop-color="#a7b1b8"/>
+  <stop offset="1" stop-color="#3a434a"/>
+</linearGradient>
+"""
+
+
+def front_face(c, run, depth, clip, op=1.0):
+    """The bumper face sloping away under the nose: a band along the leading edge that darkens
+    outward, with a thin highlight where the top surface rolls over into it."""
+    d = band(run, -0.02, depth)
+    c.shade(d, "#000", f'opacity="{0.22 * op:.3f}" filter="url(#soft)" {clip}')
+    c.shade(band(run, -0.02, depth * 0.45), "#000", f'opacity="{0.18 * op:.3f}" filter="url(#soft)" {clip}')
+    c.line(path_of(inset(run, depth * 1.05)), "#ffffff", 0.018, extra=f'stroke-opacity="{0.28 * op:.3f}" filter="url(#soft)" {clip}')
+
+
+def sub_run(run, ylo, yhi, x_min=-9.0):
+    return [p for p in run if ylo <= p[1] <= yhi and p[0] >= x_min]
+
+
+def lamp(c, run, d0, d1, ylo, yhi, x_min=-9.0, led=True):
+    """A headlight set into the body corner, following the outline: dark housing, a clear cover over
+    a silver reflector, a daytime LED line along it and a glint on the glass."""
+    c.part(band(run, d0, d1, ylo, yhi, x_min), "#0f1114", 'stroke="#0a0b0c" stroke-width="0.008" stroke-linejoin="round"')
+    c.part(band(run, d0 + 0.012, d1 - 0.012, ylo, yhi, x_min, trim=1), "url(#lamp_smoke)")
+    sub = sub_run(run, ylo, yhi, x_min)[1:-1]
+    if led and len(sub) > 2:
+        c.line(path_of(inset(sub[1:-1], d0 + (d1 - d0) * 0.55)), "#ffffff", 0.014, kind="part")
+    if len(sub) > 2:
+        c.line(path_of(inset(sub, d0 + 0.02)), "#ffffff", 0.007, kind="part", extra='stroke-opacity="0.35"')
+
+
+def shut_line(c, pts, op=0.5):
+    """A panel gap: a dark hairline with a faint lit edge beside it."""
+    c.line(path_of(pts), "#000", 0.011, extra=f'stroke-opacity="{op}"')
+
+
+def intake(c, run, d0, d1, ylo, yhi, mesh=True):
+    """A grille or intake opening that follows the nose, with a mesh and a dark inner lip."""
+    d = band(run, d0, d1, ylo, yhi)
+    if not d:
+        return
+    c.part(d, "url(#mesh)" if mesh else "#0b0c0e", 'stroke="#060607" stroke-width="0.012" stroke-linejoin="round"')
+    c.shade(band(run, d0, d0 + (d1 - d0) * 0.35, ylo, yhi), "#000", 'opacity="0.45"')
 
 
 # ---------------------------------------------------------------------------------------------
@@ -221,16 +346,34 @@ def coupe():
             x = 1.86 - k * 0.13
             c.line(f"M{x:.3f},{sg * 0.18:.3f} L{x - 0.01:.3f},{sg * 0.45:.3f}", "#2b2c2f", 0.018, kind="part")
         c.shade(poly([(1.47, sg * 0.18), (1.5, sg * 0.48), (1.54, sg * 0.48), (1.51, sg * 0.18)]), "#ffffff", 'opacity="0.25"')
+    c.at(2)
+    # the front lid: a separate panel between the wings, its shut line running round the nose
+    run = nose_run([tuple(p) for p in traced("dart")["body"]], 1.55)
+    lid_front = [p for p in inset(run, 0.17) if abs(p[1]) < 0.57]
+    c.line(path_of([(0.97, -0.55), (1.6, -0.575)] + lid_front + [(1.6, 0.575), (0.97, 0.55)]), "#000", 0.011, extra='stroke-opacity="0.55"')
+    c.line(path_of([(0.97, -0.535), (1.6, -0.56)] + inset(lid_front, 0.0) + [(1.6, 0.56), (0.97, 0.535)]), "#fff", 0.008,
+           extra='stroke-opacity="0.22"')
     c.at(3)
-    # round headlights right at the front corners, small vents behind them
+    # the bumper face under the nose: a big centre intake, a side intake under each lamp, a thin lip
+    front_face(c, run, 0.13, clip)
+    intake(c, run, 0.03, 0.12, -0.3, 0.3)
     for sg in (-1, 1):
-        c.part(ellipse(1.72, sg * 0.82, 0.18, 0.14), "#0c0c0e")
-        c.part(ellipse(1.73, sg * 0.82, 0.155, 0.118), "url(#lens)")
-        for a in (45, 135, 225, 315):
-            ra = math.radians(a)
-            c.part(ellipse(1.74 + 0.08 * math.cos(ra), sg * 0.82 + 0.06 * math.sin(ra), 0.02, 0.014), "#ffffff")
-        c.part(ellipse(1.75, sg * 0.82, 0.035, 0.03), "#f4f8ff")
-        c.part(smooth_closed([(1.55, sg * 0.84), (1.4, sg * 0.86), (1.36, sg * 0.92), (1.52, sg * 0.92)], 0.4), "#0a0a0b")
+        intake(c, run, 0.03, 0.1, *sorted((sg * 0.4, sg * 0.66)))
+    c.part(band(run, -0.005, 0.02, -0.72, 0.72), "#121315")
+    # oval lamps set into the top of each wing, leaning in with it: a projector and the four-point
+    # daytime lights inside a clear cover (they were round white discs that read as cartoon eyes)
+    for sg in (-1, 1):
+        g = [f'<g transform="translate(1.77,{sg * 0.735}) rotate({-sg * 14})">']
+        g.append(f'<path d="{ellipse(0, 0, 0.21, 0.125)}" fill="#141619"/>')
+        g.append(f'<path d="{ellipse(0, 0, 0.192, 0.108)}" fill="url(#lamp)"/>')
+        g.append(f'<path d="{ellipse(0.0, 0, 0.12, 0.068)}" fill="#c9d2d9" opacity="0.7"/>')
+        for dx, dy in ((0.05, -0.035), (0.05, 0.035), (-0.05, -0.035), (-0.05, 0.035)):
+            g.append(f'<path d="M{dx + 0.022:.3f},{dy:.3f} L{dx - 0.022:.3f},{dy:.3f}" stroke="#ffffff" stroke-width="0.016" stroke-linecap="round"/>')
+        g.append(f'<path d="M-0.15,{-sg * 0.07:.3f} Q0,{-sg * 0.105:.3f} 0.15,{-sg * 0.07:.3f}" fill="none" stroke="#ffffff" stroke-opacity="0.45" stroke-width="0.012" stroke-linecap="round"/>')
+        g.append("</g>")
+        c.add("part", "".join(g))
+        # louvres on top of the wing behind the lamp
+        louvres(c, 1.36, 1.56, sg * 0.82, sg * 0.9, 5)
     c.at(1)
     # cabin: windscreen with a curved front edge, side glass strips, roof, dark rear deck
     for sg in (-1, 1):
@@ -387,9 +530,14 @@ def wedge():
         for a, b, col, op in (((2.2, sg * 0.3), (1.65, sg * 0.42), "#000", 0.4), ((2.2, sg * 0.32), (1.65, sg * 0.44), "#fff", 0.3),
                               ((2.05, sg * 0.66), (1.45, sg * 0.82), "#000", 0.35)):
             c.line(f"M{a[0]},{a[1]} L{b[0]},{b[1]}", col, 0.012, extra=f'stroke-opacity="{op}"')
-        c.at(3)
-        c.part(poly([(2.02, sg * 0.64), (1.76, sg * 0.86), (1.72, sg * 0.84), (1.98, sg * 0.62)]), "#0c0c0e")
-        c.part(poly([(2.0, sg * 0.65), (1.77, sg * 0.84), (1.75, sg * 0.83), (1.98, sg * 0.635)]), "#f2f7ff")
+    # lamps swept along the front corners, a sloped bumper face with a slim intake and a black lip
+    c.at(3)
+    run = nose_run([tuple(p) for p in traced("wedge")["body"]], 1.6)
+    front_face(c, run, 0.11, clip)
+    intake(c, run, 0.025, 0.075, -0.36, 0.36)
+    c.part(band(run, -0.005, 0.018, -0.62, 0.62), "#121315")
+    for sg in (-1, 1):
+        lamp(c, run, 0.03, 0.17, *sorted((sg * 0.5, sg * 0.84)))
     c.at(1)
     # huge windscreen, cowl strip, long side glass, roof with two grooves
     ws = smooth_closed([(0.47, -0.62), (0.95, -0.74), (1.2, -0.77), (1.45, -0.6), (1.58, -0.34), (1.62, 0), (1.58, 0.34),
@@ -576,10 +724,15 @@ def roadster():
     c.at(3)
     # lamps in chrome rims on the nose corners, grille, tail lamps, fuel cap, mirror
     for sg in (-1, 1):
-        c.part(ellipse(1.99, sg * 0.64, 0.07, 0.08), "#c9ccd0")
-        c.part(ellipse(2.0, sg * 0.64, 0.05, 0.06), "url(#lens)")
+        c.shade(ellipse(1.9, sg * 0.6, 0.12, 0.11), "#000", f'opacity="0.3" filter="url(#soft)" {clip}')
+        c.part(ellipse(1.93, sg * 0.6, 0.08, 0.09), "url(#chrome)")
+        c.part(ellipse(1.935, sg * 0.6, 0.062, 0.072), "url(#lamp)")
+        c.part(ellipse(1.94, sg * 0.6, 0.02, 0.022), "#ffffff")
         c.part(ellipse(-2.0, sg * 0.6, 0.04, 0.05), "#e3261d")
-    c.part(smooth_closed([(2.08, -0.28), (2.11, 0), (2.08, 0.28), (2.05, 0.28), (2.07, 0), (2.05, -0.28)], 0.6), "#111113")
+    run = nose_run([tuple(p) for p in traced("bubble")["body"]], 1.7)
+    front_face(c, run, 0.1, clip, 0.8)
+    intake(c, run, 0.015, 0.1, -0.3, 0.3)
+    c.line(path_of(inset(sub_run(run, -0.32, 0.32), 0.008)), "#e8ecef", 0.014, kind="part")
     c.part(ellipse(-1.63, 0.68, 0.075, 0.075), "#d5d8db")
     c.part(ellipse(-1.63, 0.68, 0.05, 0.05), "#aeb2b7")
     c.part(ellipse(0.36, -0.86, 0.06, 0.04), "#d5d8db")
@@ -595,17 +748,24 @@ def muscle():
             (-2.08, 0.86), (-2.16, 0.7), (-2.17, 0.0)]
     body = smooth_closed(sym(half), 0.5)
     c.paint(body)
-    body_shading(c, body, bulges=[(1.3, -0.68, 0.7, 0.14, 0.3), (1.3, 0.68, 0.7, 0.14, 0.3), (-1.35, -0.72, 0.6, 0.14, 0.32),
-                                  (-1.35, 0.72, 0.6, 0.14, 0.32)],
-                 streaks=[(1.4, -0.4, 0.6, 0.05, 0.3)], edge=0.14)
+    mclip = body_shading(c, body, bulges=[(1.3, -0.68, 0.7, 0.14, 0.3), (1.3, 0.68, 0.7, 0.14, 0.3), (-1.35, -0.72, 0.6, 0.14, 0.32),
+                                          (-1.35, 0.72, 0.6, 0.14, 0.32)],
+                         streaks=[(1.4, -0.4, 0.6, 0.05, 0.3)], edge=0.14)
     c.stripes_over(body)
+    run = nose_run(catmull_pts(sym(half), 0.5), 1.7)
+    # bonnet: its own panel, shut lines down both sides and across the front above the grille
+    bon = [p for p in inset(run, 0.13) if abs(p[1]) < 0.76]
+    shut_line(c, [(0.66, -0.76), (1.95, -0.77)] + bon + [(1.95, 0.77), (0.66, 0.76)])
+    front_face(c, run, 0.12, mclip)
     # bumpers, grille, quad lamps peeking under the bonnet lip
     for x0, x1 in ((2.15, 2.24), (-2.15, -2.24)):
         c.part(smooth_closed([(x0, -0.86), (x1, -0.8), (x1, 0.8), (x0, 0.86)], 0.4), "url(#chrome)")
-    c.part(poly([(2.1, -0.6), (2.16, -0.6), (2.16, 0.6), (2.1, 0.6)]), "#0b0b0c")
+    # full-width grille under the bonnet lip, quad lamps sunk into it
+    intake(c, run, 0.012, 0.11, -0.8, 0.8)
     for s in (-1, 1):
-        for y in (0.68, 0.48):
-            c.part(ellipse(2.13, s * y, 0.035, 0.07), "#e8eef2")
+        for y in (0.66, 0.46):
+            c.part(ellipse(2.115, s * y, 0.045, 0.075), "url(#chrome)")
+            c.part(ellipse(2.12, s * y, 0.034, 0.062), "url(#lamp)")
         c.part(poly([(-2.1, s * 0.25), (-2.15, s * 0.25), (-2.15, s * 0.75), (-2.1, s * 0.75)]), "#d42019")
         c.line(f"M1.6,{s * 0.5:.3f} L0.75,{s * 0.48:.3f}", "#000", 0.008, extra='stroke-opacity="0.35"')
     # bonnet scoop
@@ -684,12 +844,19 @@ def proto():
     c.paint(body)
     body_shading(c, body, bulges=[(1.45, -0.72, 0.6, 0.17, 0.42), (1.45, 0.72, 0.6, 0.17, 0.42), (-1.3, -0.76, 0.6, 0.17, 0.42),
                                   (-1.3, 0.76, 0.6, 0.17, 0.42)],
-                 dips=[(1.4, 0, 0.6, 0.38, 0.2), (-1.4, 0, 0.6, 0.4, 0.12)], streaks=[(1.7, -0.7, 0.35, 0.04, 0.35)], edge=0.14)
+                 dips=[(-1.4, 0, 0.6, 0.4, 0.12)], streaks=[(1.7, -0.7, 0.35, 0.04, 0.35)], edge=0.14)
+    pclip = f'clip-path="url(#clip{len(c.defs) - 1})"'
+    run = nose_run(catmull_pts(sym(half), 0.6), 1.5)
+    front_face(c, run, 0.12, pclip)
+    intake(c, run, 0.02, 0.09, -0.42, 0.42)
+    c.part(band(run, -0.005, 0.02, -0.5, 0.5), "url(#carbon)")
+    # the nose's centre keel between two raised wing pods
     for s in (-1, 1):
-        c.part(poly([(2.12, s * 0.62), (1.95, s * 0.88), (1.9, s * 0.86), (2.06, s * 0.6)]), "#f2f7ff")  # light strips
+        c.line(f"M2.1,{s * 0.45:.3f} Q1.6,{s * 0.4:.3f} 1.0,{s * 0.28:.3f}", "#000", 0.012, extra='stroke-opacity="0.3"')
+    for s in (-1, 1):
+        lamp(c, run, 0.03, 0.19, *sorted((s * 0.5, s * 0.95)), x_min=1.82)
         c.part(smooth_closed([(1.05, s * 0.3), (1.2, s * 0.55), (0.75, s * 0.62), (0.7, s * 0.4)], 0.5), "#0b0b0c")  # louvre vents
         c.part(smooth_closed([(-0.45, s * 0.74), (-0.8, s * 0.94), (-0.9, s * 0.8), (-0.55, s * 0.7)], 0.5), "#0b0b0c")  # side intakes
-    c.part(poly([(2.2, -0.45), (2.24, -0.45), (2.24, 0.45), (2.2, 0.45)]), "url(#carbon)")
     # canopy: a dark glass bubble, small roof panel, the cockpit set back from the nose
     can = smooth_closed([(0.95, -0.45), (1.0, 0), (0.95, 0.45), (0.0, 0.58), (-0.6, 0.46), (-0.7, 0), (-0.6, -0.46), (0.0, -0.58)], 0.7)
     c.part(can, "url(#glass)")
@@ -720,12 +887,16 @@ def speedster():
     c.paint(body)
     body_shading(c, body, bulges=[(1.35, -0.64, 0.55, 0.2, 0.36), (1.35, 0.64, 0.55, 0.2, 0.36), (-1.3, -0.75, 0.65, 0.18, 0.38),
                                   (-1.3, 0.75, 0.65, 0.18, 0.38)],
-                 dips=[(1.55, 0, 0.55, 0.3, 0.12)], streaks=[(1.55, -0.3, 0.5, 0.04, 0.35)])
+                 streaks=[(1.55, -0.3, 0.5, 0.04, 0.35)])
+    sclip = f'clip-path="url(#clip{len(c.defs) - 1})"'
+    run = nose_run(catmull_pts(sym(half), 1.0), 1.5)
+    front_face(c, run, 0.12, sclip)
+    intake(c, run, 0.02, 0.09, -0.36, 0.36)
+    shut_line(c, [(0.9, -0.62), (1.6, -0.6)] + [p for p in inset(run, 0.16) if abs(p[1]) < 0.6] + [(1.6, 0.6), (0.9, 0.62)], 0.4)
     for s in (-1, 1):
-        c.part(smooth_closed([(2.05, s * 0.46), (2.0, s * 0.72), (1.76, s * 0.8), (1.8, s * 0.56)], 0.6), "#0c0c0e")  # headlights
-        c.part(smooth_closed([(2.02, s * 0.49), (1.98, s * 0.69), (1.79, s * 0.76), (1.83, s * 0.58)], 0.6), "url(#lens)")
+        lamp(c, run, 0.03, 0.19, *sorted((s * 0.4, s * 0.85)), x_min=1.8)
+    for s in (-1, 1):
         c.part(smooth_closed([(-0.55, s * 0.86), (-1.0, s * 0.97), (-1.05, s * 0.82), (-0.65, s * 0.78)], 0.5), "#0b0b0c")  # intakes
-    c.part(smooth_closed([(2.2, -0.42), (2.23, 0), (2.2, 0.42), (2.12, 0.4), (2.15, 0), (2.12, -0.4)], 0.5), "#0b0b0c")
     # low screen, open two-seat cockpit, carbon tub, seats
     c.part(smooth_closed([(0.85, -0.66), (0.9, 0), (0.85, 0.66), (0.42, 0.62), (0.45, 0), (0.42, -0.62)], 0.6), "url(#glass)")
     glass_highlight(c, [(0.8, -0.5), (0.85, -0.1), (0.6, -0.05), (0.5, -0.4)], 0.14)
@@ -819,14 +990,19 @@ def rally_era(rid):
     # layer 3: lights, mirrors, mud flaps, wing
     c.at(3)
     nose, tail = half[0][0], half[-1][0]
+    run = nose_run(catmull_pts(sym(half), 0.45), nose - 0.6)
+    rcid = f"rface{len(c.defs)}"
+    c.defs.append(f'<clipPath id="{rcid}"><path d="{body}"/></clipPath>')
+    front_face(c, run, 0.12, f'clip-path="url(#{rcid})"')
+    intake(c, run, 0.02, 0.1 if e.get("aero") else 0.08, -0.4, 0.4)
     for sg in (-1, 1):
         if e["lamps"] == "fog":
             c.part(poly([(nose - 0.04, sg * 0.42), (nose + 0.0, sg * 0.42), (nose + 0.0, sg * 0.7), (nose - 0.04, sg * 0.7)]), "#e8eef2")
             c.part(ellipse(nose - 0.02, sg * 0.22, 0.05, 0.1), "url(#lens)")
         elif e["lamps"] == "round":
-            c.part(smooth_closed([(nose - 0.07, sg * 0.5), (nose - 0.12, sg * 0.72), (nose - 0.25, sg * 0.75), (nose - 0.2, sg * 0.52)], 0.6), "url(#lens)")
+            lamp(c, run, 0.03, 0.18, *sorted((sg * 0.4, sg * 0.84)), x_min=nose - 0.32)
         else:
-            c.part(smooth_closed([(nose - 0.12, sg * 0.5), (nose - 0.28, sg * 0.78), (nose - 0.45, sg * 0.8), (nose - 0.3, sg * 0.55)], 0.6), "url(#lens)")
+            lamp(c, run, 0.03, 0.19, *sorted((sg * 0.46, sg * 0.92)), x_min=nose - 0.36)
         c.part(poly([(tail + 0.06, sg * 0.45), (tail + 0.02, sg * 0.45), (tail + 0.02, sg * 0.72), (tail + 0.06, sg * 0.72)]), "#d42019")
         c.part(poly([(rx - 0.42, sg * (ty - 0.08)), (rx - 0.46, sg * (ty - 0.08)), (rx - 0.46, sg * (ty + 0.12)), (rx - 0.42, sg * (ty + 0.12))]), "#111")
     if e.get("lip"):
