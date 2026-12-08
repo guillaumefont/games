@@ -513,6 +513,9 @@ func _on_action(act: String, arg: Variant) -> void:
 		"music":
 			sfx.toggle_music()
 			show_settings()
+		"menu_style":
+			Save.set_setting("menu_style", "livery" if Home.is_carbon() else "carbon")
+			show_settings()
 		"theme":
 			var order := ["auto", "light", "dark"]
 			Save.set_setting("theme", order[(order.find(str(Save.setting("theme", "auto"))) + 1) % order.size()])
@@ -599,6 +602,7 @@ func show_menu() -> void:
 	hud.clear_screen()
 	var h := Home.new()
 	h.dark = Home.is_dark()
+	h.carbon = Home.is_carbon()
 	h.credits = Garage.credits()
 	h.model = Garage.model_index()
 	h.paint = Garage.paint()
@@ -1211,8 +1215,9 @@ func show_settings() -> void:
 	hud.button(v, "Camera: %s" % ("turns with the car" if world.cam_mode == "chase" else "north up"), "camera")
 	hud.button(v, "Sound: %s" % ("off" if sfx.muted else "on"), "mute")
 	hud.button(v, "Music: %s" % ("off" if not sfx.music_on else "on"), "music")
+	hud.button(v, "Menu style: %s" % ("Carbon" if Home.is_carbon() else "Livery"), "menu_style")
 	var th := str(Save.setting("theme", "auto"))
-	hud.button(v, "Menu look: %s" % {"auto": "follows the phone", "light": "light (livery)", "dark": "dark (carbon)"}.get(th, th), "theme")
+	hud.button(v, "Menu look: %s" % {"auto": "follows the phone", "light": "light", "dark": "dark"}.get(th, th), "theme")
 	hud.note(v, "Keys: arrows or A/D steer · P pause · C camera · M sound", 15)
 	hud.button(v, "Back", "menu")
 	hud.focus_first()

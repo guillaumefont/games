@@ -2,10 +2,10 @@ class_name Home
 extends Control
 ## The main menu, full screen (Guillaume, 2026-12-08: the old one was "too basic, not very themed,
 ## very small in the middle of the screen"). After three rounds of mock-ups he chose two looks that
-## follow the phone's light / dark setting ("use livery for light mode and carbon livery for dark mode"):
+## follow the phone's light / carbon setting ("use livery for light mode and carbon livery for carbon mode"):
 ##  - light: "Livery", a cream page crossed by race-car stripes, the big upright SKIDIT, and the
-##    modes as dark numbered rows with white roundels (the first in the accent colour);
-##  - dark: "Carbon livery", a carbon weave crossed by one accent stripe carrying your car, and the
+##    modes as carbon numbered rows with white roundels (the first in the accent colour);
+##  - carbon: "Carbon livery", a carbon weave crossed by one accent stripe carrying your car, and the
 ##    modes as a clean list with big outlined numbers.
 ## The accent is the player's car paint (orange by default), as everywhere else. Every size is laid
 ## out from a 412-wide phone mock-up (`k` scales it), and the list shrinks on short screens.
@@ -15,8 +15,10 @@ signal picked(act: String, arg: Variant)
 const CREAM := Color("#f3efe6")
 const INK := Color("#15181c")
 const GREY := Color("#8f929a")
+const PAGE_DARK := Color("#0f1114")
 
-var dark := true
+var carbon := true  # the layout: Carbon livery (true) or Livery
+var dark := true  # the palette: dark or light (each layout has both)
 var rows: Array = []  # [{title, sub, act, arg, medals: cup id or ""}]
 var credits := 0
 var model := 0
@@ -38,7 +40,7 @@ var _clip := Rect2()  # solid stripes stay inside this (never behind the list)
 var _car_at := []  # where _draw_hero put the car: [centre, angle, width]
 
 
-## Which look the menus use: the "theme" setting (auto / light / dark), auto following the device.
+## Which look the menus use: the "theme" setting (auto / light / carbon), auto following the device.
 static func is_dark() -> bool:
 	match str(Save.setting("theme", "auto")):
 		"light":
@@ -50,11 +52,26 @@ static func is_dark() -> bool:
 	return true
 
 
+## Which layout the menus use (setting "menu_style": carbon / livery).
+static func is_carbon() -> bool:
+	return str(Save.setting("menu_style", "carbon")) != "livery"
+
+
+## Text on the page.
+func fg() -> Color:
+	return Color.WHITE if dark else INK
+
+
+## Quiet text on the page.
+func quiet() -> Color:
+	return GREY if dark else Color("#666a72")
+
+
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
-	_carbon = _weave()
+	_carbon = _weave(dark)
 	resized.connect(_build)
 	_build.call_deferred()
 
@@ -66,13 +83,15 @@ static func _spaced(base: Font, px: float) -> FontVariation:
 	return f
 
 
-## The carbon weave: diagonal twill, two dark greys, tiled.
-func _weave() -> ImageTexture:
+## The carbon weave: diagonal twill, two carbon greys, tiled.
+func _weave(on_dark: bool) -> ImageTexture:
 	var n := 8
 	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
 	for y in n:
 		for x in n:
-			img.set_pixel(x, y, Color("#17191d") if (x + y) % n < n / 2 else Color("#1f2227"))
+			var a := Color("#17191d") if on_dark else Color("#e6e5e1")
+			var b := Color("#1f2227") if on_dark else Color("#dcdbd6")
+			img.set_pixel(x, y, a if (x + y) % n < n / 2 else b)
 	return ImageTexture.create_from_image(img)
 
 
@@ -109,13 +128,13 @@ func _build() -> void:
 	art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(art)
-	var ink := Color.WHITE if dark else INK
+	var ink := fg()
 	# title, tagline, credits
-	var title := _label("SKIDIT", _spaced(_font_b, (8.0 if dark else 2.0) * k), (64.0 if dark else 76.0) * k, ink)
+	var title := _label("SKIDIT", _spaced(_font_b, (8.0 if carbon else 2.0) * k), (64.0 if carbon else 76.0) * k, ink)
 	title.position = _col.position + Vector2(0, -6.0 * k)
-	var tag := _label("STEER  ·  SLIDE  ·  SLIPSTREAM", _spaced(_font_m, (5.0 if dark else 3.0) * k), (11.0 if dark else 14.0) * k,
-		Color("#888888") if dark else INK)
-	tag.position = _col.position + Vector2(2.0 * k, (74.0 if dark else 88.0) * k)
+	var tag := _label("STEER  ·  SLIDE  ·  SLIPSTREAM", _spaced(_font_m, (5.0 if carbon else 3.0) * k), (11.0 if carbon else 14.0) * k,
+		(Color("#888888") if dark else Color("#666a72")) if carbon else ink)
+	tag.position = _col.position + Vector2(2.0 * k, (74.0 if carbon else 88.0) * k)
 	var cr := _label("%s CR" % Game._thousands(credits), _spaced(_font_b, 1.5 * k), 15.0 * k, ink)
 	cr.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	cr.size.x = 200.0 * k
@@ -123,16 +142,16 @@ func _build() -> void:
 	# the list sits at the bottom; the hero (stripes and car) takes what is left above it
 	var foot_h := 44.0 * k
 	var room := _col.size.y - 120.0 * k - foot_h
-	var gap := 0.0 if dark else 8.0 * k
+	var gap := 0.0 if carbon else 8.0 * k
 	var row_h: float
 	var list_x := _col.position.x
 	var list_w := _col.size.x
 	if wide:
-		row_h = minf((room - 3.0 * gap) / 4.0, (82.0 if dark else 104.0) * k)
+		row_h = minf((room - 3.0 * gap) / 4.0, (82.0 if carbon else 104.0) * k)
 		list_x = _col.position.x + _col.size.x * 0.5
 		list_w = _col.size.x * 0.5
 	else:
-		row_h = clampf((room - 150.0 * k) / 4.0, 56.0 * k * 0.9, (82.0 if dark else 104.0) * k)
+		row_h = clampf((room - 150.0 * k) / 4.0, 56.0 * k * 0.9, (82.0 if carbon else 104.0) * k)
 	var list_h := rows.size() * row_h + (rows.size() - 1) * gap
 	_list_top = _col.end.y - foot_h - 10.0 * k - list_h
 	if wide:
@@ -153,18 +172,18 @@ func _build() -> void:
 		r.fill()
 	# footer: tutorial, settings, and the build / update line
 	var fy := _col.end.y - foot_h
-	var fs := 12.0 * k if dark else 15.0 * k
-	var fcol := GREY if dark else INK
+	var fs := 12.0 * k if carbon else 15.0 * k
+	var fcol := quiet() if carbon else fg()
 	var items := [["TUTORIAL", "tutorial"], ["SETTINGS", "settings"]]
 	var xs := [0.0, 0.5]
 	for j in items.size():
-		var b := _text_button(items[j][0], items[j][1], fs, fcol, 3.0 * k if dark else 1.5 * k)
+		var b := _text_button(items[j][0], items[j][1], fs, fcol, 3.0 * k if carbon else 1.5 * k)
 		b.position = Vector2(_col.position.x + _col.size.x * xs[j], fy)
 		b.size = Vector2(_col.size.x * 0.33, foot_h)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT if j == 0 else HORIZONTAL_ALIGNMENT_CENTER
 		if j == 1:
 			b.position.x -= b.size.x / 2.0
-	var vb := _text_button(build_text, build_act, (fs if build_hot else 11.0 * k), Ui.accent if build_hot else (GREY if dark else Color(INK, 0.55)), 0.5 * k)
+	var vb := _text_button(build_text, build_act, (fs if build_hot else 11.0 * k), Ui.accent if build_hot else Color(fg(), 0.55), 0.5 * k)
 	vb.size = Vector2(_col.size.x * 0.4, foot_h)
 	vb.position = Vector2(_col.end.x - vb.size.x, fy)
 	vb.alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -176,7 +195,7 @@ func _text_button(text: String, act: String, px: float, col: Color, spacing: flo
 	var b := Button.new()
 	b.text = text
 	b.flat = true
-	b.add_theme_font_override("font", _spaced(_font_m if dark else _font_b, spacing))
+	b.add_theme_font_override("font", _spaced(_font_m if carbon else _font_b, spacing))
 	b.add_theme_font_size_override("font_size", int(round(px)))
 	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
 		b.add_theme_color_override(c, col)
@@ -194,21 +213,21 @@ func _text_button(text: String, act: String, px: float, col: Color, spacing: flo
 
 func _draw() -> void:
 	var vp := size
-	if dark:
+	if carbon:
 		draw_texture_rect(_carbon, Rect2(Vector2.ZERO, vp), true)
-		# darker towards the bottom
+		# darker towards the bottom (lighter in the light palette)
+		var e := Color(0, 0, 0, 0.55) if dark else Color(1, 1, 1, 0.5)
 		draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(vp.x, 0), vp, Vector2(0, vp.y)]),
-			PackedColorArray([Color(0, 0, 0, 0), Color(0, 0, 0, 0), Color(0, 0, 0, 0.55), Color(0, 0, 0, 0.55)]))
+			PackedColorArray([Color(e, 0), Color(e, 0), e, e]))
 	else:
-		draw_rect(Rect2(Vector2.ZERO, vp), CREAM)
+		draw_rect(Rect2(Vector2.ZERO, vp), CREAM if not dark else PAGE_DARK)
 	_draw_hero()
 	# the light look's footer rule
-	if not dark:
-		var fy := _col.end.y - 44.0 * k
-		draw_rect(Rect2(_col.position.x, fy, _col.size.x, 3.0 * k), INK)
+	var fy := _col.end.y - 44.0 * k
+	if not carbon:
+		draw_rect(Rect2(_col.position.x, fy, _col.size.x, 3.0 * k), fg())
 	else:
-		var fy := _col.end.y - 44.0 * k
-		draw_rect(Rect2(_col.position.x, fy, _col.size.x, 1.0), Color(1, 1, 1, 0.12))
+		draw_rect(Rect2(_col.position.x, fy, _col.size.x, 1.0), Color(fg(), 0.12 if dark else 0.18))
 
 
 ## A band across the screen, `h` thick, centred on `c`, turned by `deg`, with colours along its
@@ -244,13 +263,13 @@ func _band(c: Vector2, h: float, deg: float, stops: Array) -> void:
 func _hero_scale() -> float:
 	if wide:
 		return minf(k * 1.3, _hero.size.x / 330.0)
-	return minf(k * 1.05, _hero.size.y / (240.0 if dark else 300.0))
+	return minf(k * 1.05, _hero.size.y / (240.0 if carbon else 300.0))
 
 
 func _place_car() -> void:
 	var s := _hero_scale()
 	var hc := _hero.get_center()
-	if dark:
+	if carbon:
 		_car_at = [hc, deg_to_rad(-16.0), 120.0 * s]
 	else:
 		_car_at = [hc + Vector2(15.0 * s, -30.0 * s), deg_to_rad(-14.0), 118.0 * s]
@@ -261,16 +280,18 @@ func _draw_hero() -> void:
 	# the stripes follow the hero box; the car sits on the main one
 	var hc := _hero.get_center()
 	var s := _hero_scale()
-	if dark:
+	if carbon:
 		var t0 := Color(a, 0.0)
 		# in the mock-up the stripe spans 572 px of a 412 screen; scale the fade to the screen
 		var span := size.length() * 2.0
 		var f := (572.0 * k if not wide else _hero.size.x * 1.2) / span
 		_band(hc + Vector2(0, 30.0 * s), 150.0 * s, -16.0, [[0.0, t0], [0.5 - f * 0.5, t0], [0.5 - f * 0.1, Color(a, 0.9)], [0.5 + f * 0.1, a], [0.5 + f * 0.5, t0], [1.0, t0]])
-		var w0 := Color(1, 1, 1, 0.0)
-		_band(hc + Vector2(-0.0, 30.0 * s + 87.0 * s), 4.0 * s, -16.0, [[0.0, w0], [0.5 - f * 0.5, w0], [0.5, Color(1, 1, 1, 0.7)], [0.5 + f * 0.5, w0], [1.0, w0]])
+		var lc := Color.WHITE if dark else INK
+		var w0 := Color(lc, 0.0)
+		_band(hc + Vector2(-0.0, 30.0 * s + 87.0 * s), 4.0 * s, -16.0, [[0.0, w0], [0.5 - f * 0.5, w0], [0.5, Color(lc, 0.7)], [0.5 + f * 0.5, w0], [1.0, w0]])
 	else:
-		_band(hc + Vector2(0, -30.0 * s), 130.0 * s, -14.0, [[0.0, INK], [1.0, INK]])
+		var bc := INK if not dark else CREAM
+		_band(hc + Vector2(0, -30.0 * s), 130.0 * s, -14.0, [[0.0, bc], [1.0, bc]])
 		_band(hc + Vector2(0, 56.0 * s), 26.0 * s, -14.0, [[0.0, a], [1.0, a]])
 		_band(hc + Vector2(0, 82.0 * s), 10.0 * s, -14.0, [[0.0, a], [1.0, a]])
 
@@ -294,7 +315,7 @@ class CarArt:
 
 
 ## One mode: a full-width row. Dark: a thin rule, a big outlined number, the title (accent when it is
-## the first). Light: a dark band, a white roundel with the number, an arrow; the first in the accent.
+## the first). Light: a carbon band, a white roundel with the number, an arrow; the first in the accent.
 class Row:
 	extends Button
 	var home: Home
@@ -312,15 +333,17 @@ class Row:
 		mouse_exited.connect(queue_redraw)
 		var k := home.k
 		var first := index == 0
-		var dark := home.dark
+		var carbon := home.carbon
 		var a := Ui.accent
 		var on_accent := Home.INK  # text on an accent band (light look)
+		var row_ink := Color.WHITE if not home.dark else Home.INK  # text on a Livery row (dark rows on light, light rows on dark)
+		var fg := home.fg()
 		# the number
-		var num := home._label(str(index + 1), home._font_b, (54.0 if dark else 46.0) * k, Color(0, 0, 0, 0) if dark else Home.INK, self)
+		var num := home._label(str(index + 1), home._font_b, (54.0 if carbon else 46.0) * k, Color(0, 0, 0, 0) if carbon else (Home.INK if not home.dark else Color.WHITE), self)
 		num.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		num.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		if dark:
-			num.add_theme_color_override("font_outline_color", a if first else Color(1, 1, 1, 0.55))
+		if carbon:
+			num.add_theme_color_override("font_outline_color", a if first else Color(fg, 0.55))
 			num.add_theme_constant_override("outline_size", maxi(2, int(round(3.0 * k))))
 			num.position = Vector2(-4.0 * k, 0)
 			num.size = Vector2(56.0 * k, size.y)
@@ -329,15 +352,15 @@ class Row:
 			num.add_theme_font_size_override("font_size", int(round(d * 0.66)))
 			num.position = Vector2(6.0 * k, (size.y - d) / 2.0)
 			num.size = Vector2(d, d)
-		var tx := (72.0 if dark else 98.0) * k
+		var tx := (72.0 if carbon else 98.0) * k
 		var title_col: Color
-		if dark:
-			title_col = a if first else Color.WHITE
+		if carbon:
+			title_col = a if first else fg
 		else:
-			title_col = on_accent if first else Color.WHITE
-		var tl := home._label(str(data.title).to_upper(), Home._spaced(home._font_b, 2.0 * k if dark else 0.5 * k), (24.0 if dark else 27.0) * k, title_col, self)
-		var sub_col := Home.GREY if dark else (Color(on_accent, 0.8) if first else Color(1, 1, 1, 0.7))
-		var sl := home._label(str(data.sub), Home._spaced(home._font_m, 1.0 * k if dark else 0.3 * k), (12.0 if dark else 13.0) * k, sub_col, self)
+			title_col = on_accent if first else row_ink
+		var tl := home._label(str(data.title).to_upper(), Home._spaced(home._font_b, 2.0 * k if carbon else 0.5 * k), (24.0 if carbon else 27.0) * k, title_col, self)
+		var sub_col := home.quiet() if carbon else (Color(on_accent, 0.8) if first else Color(row_ink, 0.7))
+		var sl := home._label(str(data.sub), Home._spaced(home._font_m, 1.0 * k if carbon else 0.3 * k), (12.0 if carbon else 13.0) * k, sub_col, self)
 		var th := tl.get_combined_minimum_size().y
 		var sh := sl.get_combined_minimum_size().y
 		var y0 := (size.y - th - sh) / 2.0
@@ -348,25 +371,27 @@ class Row:
 			m.position = Vector2(tx + sl.get_combined_minimum_size().x + 10.0 * k, y0 + th + (sh - 14.0 * k) / 2.0)
 			m.size = m.custom_minimum_size
 			add_child(m)
-		if not dark:
-			var ar := home._label("›", home._font_m, 30.0 * k, Color(on_accent, 0.5) if first else Color(1, 1, 1, 0.5), self)
+		if not carbon:
+			var ar := home._label("›", home._font_m, 30.0 * k, Color(on_accent, 0.5) if first else Color(row_ink, 0.5), self)
 			ar.position = Vector2(size.x - 34.0 * k, (size.y - ar.get_combined_minimum_size().y) / 2.0)
 
 	func _draw() -> void:
 		var k := home.k
 		var a := Ui.accent
 		var lit := has_focus() or is_hovered()
-		if home.dark:
-			draw_rect(Rect2(0, 0, size.x, 1.0), Color(1, 1, 1, 0.12))
+		var fg := home.fg()
+		if home.carbon:
+			draw_rect(Rect2(0, 0, size.x, 1.0), Color(fg, 0.12 if home.dark else 0.18))
 			if lit:
-				draw_rect(Rect2(-8.0 * k, 1.0, size.x + 16.0 * k, size.y - 1.0), Color(1, 1, 1, 0.05))
+				draw_rect(Rect2(-8.0 * k, 1.0, size.x + 16.0 * k, size.y - 1.0), Color(fg, 0.05))
 				draw_rect(Rect2(-14.0 * k, size.y * 0.2, 3.0 * k, size.y * 0.6), a)
 		else:
-			var bg := a if index == 0 else Home.INK
+			var bg := a if index == 0 else (Home.INK if not home.dark else Home.CREAM)
 			if lit:
-				bg = bg.lightened(0.08)
+				bg = bg.lightened(0.08) if not home.dark else bg.darkened(0.06)
 			draw_rect(Rect2(Vector2.ZERO, size), bg)
 			var d := minf(70.0 * k, size.y - 16.0 * k)
 			var c := Vector2(6.0 * k + d / 2.0, size.y / 2.0)
-			draw_circle(c, d / 2.0, Home.INK)
-			draw_circle(c, d / 2.0 - 5.0 * k, Color.WHITE)
+			# the roundel: a white disc ringed in ink (inverted on the dark page)
+			draw_circle(c, d / 2.0, Home.INK if not home.dark else Home.CREAM)
+			draw_circle(c, d / 2.0 - 5.0 * k, Color.WHITE if not home.dark else Home.INK)
