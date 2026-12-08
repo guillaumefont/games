@@ -1,6 +1,6 @@
 extends SceneTree
 ## Night circuits (Guillaume, 2026-12-08): the Settings choice decides, and on every circuit the
-## lamps leave no long dark stretch of road (bridges aside, where no lamp may stand below the deck).
+## lamps leave no long dark stretch of road edge, and never light the middle of the road (bridges aside, where no lamp may stand below the deck).
 ## Also races a few frames at night on each track with real frames, so the light map runs.
 
 var g: Game
@@ -30,18 +30,35 @@ func _initialize() -> void:
 	root.add_child(g)
 
 
+## How far inside a lamp's oval pool a point is: under 1 lit, 0 at its centre.
+func _in_pool(l: Array, p: Vector2) -> float:
+	var d := (p - (l[3] as Vector2)).rotated(-float(l[4]))
+	return sqrt(pow(d.x / float(l[5]), 2) + pow(d.y / float(l[2]), 2))
+
+
 func _lamp_gaps(w: World) -> void:
 	var t := w.track
+	var lamps: Array = w.night.lamps
 	var worst := 0.0
 	var run := 0.0
+	var mid_lit := 0
 	for i in t.n * 2:
 		var j := i % t.n
-		var p := t.pos(j)
-		var lit := t.over[j] == 1 or w.night.lamps.any(func(l): return p.distance_to(l[3]) < l[2] * 0.75)
+		var lit := t.over[j] == 1
+		for sg in [-1.0, 1.0]:
+			var p := t.pos(j, sg * t.half * 0.75)
+			lit = lit or lamps.any(func(l): return _in_pool(l, p) < 0.8)
 		run = 0.0 if lit else run + t.ds
 		worst = maxf(worst, run)
-	check(w.night.lamps.size() > 8, "%s: %d lamps" % [t.def.id, w.night.lamps.size()])
-	check(worst < 40.0, "%s: longest unlit stretch %.0f m" % [t.def.id, worst])
+		if i < t.n:
+			var m := t.pos(j)
+			if lamps.any(func(l): return _in_pool(l, m) < 0.98):
+				mid_lit += 1
+	check(lamps.size() > 8, "%s: %d lamps" % [t.def.id, lamps.size()])
+	check(worst < 40.0, "%s: longest stretch with neither edge lit %.0f m" % [t.def.id, worst])
+	# Guillaume, 2026-12-08: left and right lights must not reach the middle of the road (bends
+	# can bring the far end of an oval near it; the lamp's own stretch must stay clear)
+	check(mid_lit == 0, "%s: no lamp pool reaches the middle of any road (%d samples)" % [t.def.id, mid_lit])
 
 
 func _process(_d: float) -> bool:
