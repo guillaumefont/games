@@ -27,7 +27,10 @@ other games." Godot 4.7, portrait (720 x 1440 base, `expand`). Original theme an
 - `scripts/hud.gd`: flipper/plunger marks and the cards (title, pause, game over).
 - `scripts/game.gd`: the scene, camera fit (`_fit_camera`: the whole table fits the view under the
   backglass, centred), touches (left/right halves; right half is the plunger while the ball waits;
-  quick slide up = nudge), keys, sounds, saves (`user://zinc.json`: top 5 scores, sound).
+  quick slide up = nudge), keys, sounds, short vibrations on phones (`BUZZ`, off in the pause card),
+  saves (`user://zinc.json`: top 5 scores, sound, vibration). Behind the title and the game-over card
+  the bot plays silently (`demo`), like a real table's attract mode; `autoplay` lets the shots tool
+  have it play a real game.
 - `scripts/sfx.gd`: synthesised sounds (solenoid thunks, chime bells, arpeggios). No audio files.
 - `scripts/bot.gd`: a simple player (tests, screenshots).
 - Inter font (OFL) in `fonts/`. Font weights are FontVariations keyed by

@@ -75,6 +75,7 @@ func _ready() -> void:
 	hud.play_pressed.connect(_play)
 	hud.resume_pressed.connect(_resume)
 	hud.sound_toggled.connect(_toggle_sound)
+	hud.buzz_toggled.connect(_toggle_buzz)
 	hud.quit_pressed.connect(_quit_game)
 	sfx = Sfx.new()
 	add_child(sfx)
@@ -271,9 +272,14 @@ func _physics_process(_delta: float) -> void:
 		_game_over()
 
 
+const BUZZ := {"bumper": 18, "sling": 14, "drop": 16, "kickback": 30, "drained": 70, "tilt": 250, "warning": 60, "jackpot": 90, "multiball": 120, "flip_hit": 8}
+
+
 func _sounds() -> void:
 	for ev in sim.events:
 		var kind: String = ev[0]
+		if BUZZ.has(kind) and save.get("buzz", true) and OS.has_feature("mobile"):
+			Input.vibrate_handheld(BUZZ[kind], 0.5)
 		match kind:
 			"rubber", "clack":
 				sfx.play(kind, linear_to_db(clampf(ev[2] / 300.0, 0.15, 1.0)))
@@ -324,7 +330,7 @@ func _pause() -> void:
 		return
 	paused = true
 	touches.clear()
-	hud.show_pause(not sfx.muted)
+	hud.show_pause(not sfx.muted, save.get("buzz", true))
 
 
 func _resume() -> void:
@@ -336,7 +342,13 @@ func _toggle_sound() -> void:
 	sfx.muted = not sfx.muted
 	save.sound = not sfx.muted
 	_store()
-	hud.show_pause(not sfx.muted)
+	hud.show_pause(not sfx.muted, save.get("buzz", true))
+
+
+func _toggle_buzz() -> void:
+	save.buzz = not save.get("buzz", true)
+	_store()
+	hud.show_pause(not sfx.muted, save.buzz)
 
 
 func _quit_game() -> void:
