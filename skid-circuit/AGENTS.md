@@ -120,10 +120,10 @@ physics, drafting, road dirt".
   small glow of its own. Lighting is a half-size SubViewport light map (dark blue `AMBIENT` + lights drawn
   additively, following the game camera in `frame_pre_draw`) multiplied over the screen on CanvasLayer 1,
   under the HUD: any number of lights for one small texture (Godot's 2D lights are per-pass and capped per
-  object on phones). Each pool is an oval on the lamp's own half of the road and never reaches the middle of any
-  road (Guillaume, 2026-12-08: "Too much light in the dark, make it so that the left and right light don't reach
-  the middle of the road"; `_fit_along` shortens it in bends): the middle is lit by headlights only.
-  `tests/night_test.gd` checks that, and that no stretch goes 40 m with neither edge lit. Settings: `night` = auto / on / off; `--night` / `--day` override for screenshots.
+  object on phones). Each lamp throws a narrow cone (~48 degrees) from its head across its own half of the road
+  and never reaches the middle of any road (Guillaume, 2026-12-08: "Too much light in the dark, make it so that the
+  left and right light don't reach the middle of the road", then "Lamp shine is too wide. Make it a cone shape";
+  `_fit_cone` shortens it in bends): the middle is lit by headlights only. `tests/night_test.gd` checks that. Settings: `night` = auto / on / off; `--night` / `--day` override for screenshots.
   Menus and circuits switch together: `Home.is_dark()` reads `Night.system_dark()` (web: prefers-color-scheme),
   and `Night.wanted()` on auto follows `Home.is_dark()` (so forcing the menus dark in Settings also brings night).
 - **Showroom car** (Guillaume, 2026-12-08: the car's "fine dark line" contour "doesn't match the clean

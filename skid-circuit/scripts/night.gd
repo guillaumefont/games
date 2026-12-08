@@ -11,9 +11,10 @@ extends Node2D
 ## with any number of lights for the price of one small texture (Godot's own 2D lights cost a
 ## pass per light on phones and stop at a few lights per object). Lamps never leave the road
 ## dark for long: they're spaced so each pool reaches the next one, on both sides in turn.
-## Each pool stays on its own half of the road (Guillaume, 2026-12-08: "Too much light in the dark,
-## make it so that the left and right light don't reach the middle of the road"): the middle is
-## lit only by the cars' headlights.
+## Each lamp throws a narrow cone that stays on its own half of the road (Guillaume, 2026-12-08:
+## "Too much light in the dark, make it so that the left and right light don't reach the middle of
+## the road", then "Lamp shine is too wide. Make it a cone shape"): the middle is lit only by the
+## cars' headlights.
 
 const AMBIENT := Color(0.2, 0.24, 0.4)  # what an unlit spot keeps of its colour: dark, blue
 const LAMP := Color(1.0, 0.86, 0.64)  # warm white
@@ -23,7 +24,7 @@ const TAIL := Color(1.0, 0.12, 0.08)
 const MAP_SCALE := 0.5  # the light map is soft, half the screen's size is plenty
 
 var world: World
-var lamps: Array = []  # [post, lamp head, pool radius across the road, pool centre, road heading, radius along]
+var lamps: Array = []  # [post, lamp head, cone of light (apex, then far arc)]
 
 var _view: SubViewport
 var _cars: CarLights
@@ -133,23 +134,18 @@ func _follow() -> void:
 
 func _place_lamps() -> void:
 	var t := world.track
-	# an oval pool along the road, on the lamp's half only: from the lamp's edge it stops short
-	# of the middle of the road
-	var across := t.half * 0.82
-	var reach := t.half * 2.4 + 6.0  # along the road
-	var step := maxi(1, roundi(reach * 0.95 / t.ds))
+	var step := maxi(1, roundi((t.half * 2.4 + 6.0) * 0.95 / t.ds))
 	var side := 1.0
 	var near_bridge := PackedByteArray()
 	near_bridge.resize(t.n)
 	if t.over.count(1) > 0:
-		var span := roundi(reach / t.ds)
 		for i in t.n:
 			if t.over[i] == 1:
 				continue
 			# a lamp on the ground under or beside a bridge would light the deck from below
 			var p := t.pos(i)
 			for j in range(0, t.n, 2):
-				if t.over[j] == 1 and p.distance_to(t.pos(j)) < reach * 0.8:
+				if t.over[j] == 1 and p.distance_to(t.pos(j)) < t.wall * 2.0:
 					near_bridge[i] = 1
 					break
 	var crowd: Array = world.crowd_zones()
@@ -161,35 +157,39 @@ func _place_lamps() -> void:
 			var post := t.pos(i, s * (t.wall + 2.6))
 			var head := t.pos(i, s * (t.wall - 0.4))
 			if not crowd.any(func(z): return post.distance_to(z[0]) < z[1] * 0.6):
-				var c := t.pos(i, s * t.half)
-				var along := _fit_along(c, t.heading(i), across, reach)
-				if along > 0.0:
-					lamps.append([post, head, across, c, t.heading(i), along])
+				var cone := _fit_cone(head, (t.pos(i) - head).normalized(), t)
+				if cone.size() > 0:
+					lamps.append([post, head, cone])
 			side = -side
 		i += step
 
 
-## How long the oval pool at c may be without touching the middle of any road (in a bend or a
-## switchback the road's centre line can come back into a long oval): shortened until clear,
-## 0 if even a round pool would reach it.
-func _fit_along(c: Vector2, h: float, across: float, along: float) -> float:
-	var t := world.track
+## A lamp's light: a narrow cone from the lamp head across its own half of the road (Guillaume,
+## 2026-12-08: "Lamp shine is too wide. Make it a cone shape"), stopping short of the middle
+## ("the left and right light don't reach the middle of the road"). Shortened in bends and
+## switchbacks until no road's centre line is inside it; empty if it can't reach the road.
+## Points: the apex (lamp head), then the far arc.
+const CONE_HALF_ANGLE := 0.42  # radians, ~24 degrees each side
+const CONE_ARC := 6
+
+
+func _fit_cone(head: Vector2, dir: Vector2, t: Sim.Track) -> PackedVector2Array:
+	var to_mid := t.wall - 0.4
+	var length := to_mid - t.half * 0.15
 	var near := PackedVector2Array()
 	for j in t.n:
 		var m := t.pos(j)
-		if m.distance_to(c) < along:
-			near.append((m - c).rotated(-h))
-	var a := along
-	while a >= across:
-		var clear := true
-		for d in near:
-			if pow(d.x / a, 2) + pow(d.y / across, 2) < 1.0:
-				clear = false
-				break
-		if clear:
-			return a
-		a *= 0.85
-	return 0.0
+		if m.distance_to(head) < length + 1.0:
+			near.append(m)
+	while length > to_mid - t.half * 0.7:
+		var cone := PackedVector2Array([head])
+		for k in CONE_ARC + 1:
+			var a := lerpf(-CONE_HALF_ANGLE, CONE_HALF_ANGLE, float(k) / CONE_ARC)
+			cone.append(head + dir.rotated(a) * length)
+		if not Array(near).any(func(m): return Geometry2D.is_point_in_polygon(m, cone)):
+			return cone
+		length *= 0.9
+	return PackedVector2Array()
 
 
 ## The lamp posts themselves, in the world: a base, an arm over the tyre wall, a lamp head.
@@ -218,8 +218,8 @@ class Ambient:
 		draw_rect(area, AMBIENT)
 
 
-## Every lamp's pool of light, and its lamp head shining at full strength (drawn once: they
-## don't move).
+## Every lamp's cone of light, brightest a little way out from the lamp and fading before its
+## end, and its lamp head shining at full strength (drawn once: they don't move).
 class LampPools:
 	extends Node2D
 	var lamps: Array
@@ -228,11 +228,22 @@ class LampPools:
 	func _draw() -> void:
 		for l in lamps:
 			var head: Vector2 = l[1]
-			var r: float = l[2]
-			var c: Vector2 = l[3]  # on the road edge, the oval reaching neither far side nor middle
-			draw_set_transform(c, l[4], Vector2(l[5], r))
-			draw_texture_rect(tex, Rect2(-1.0, -1.0, 2.0, 2.0), false, Color(LAMP, LAMP_GAIN))
-			draw_set_transform(Vector2.ZERO)
+			var cone: PackedVector2Array = l[2]
+			var hot := Color(LAMP, LAMP_GAIN)
+			var mid_c := Color(LAMP, LAMP_GAIN * 0.75)
+			var none := Color(LAMP, 0.0)
+			var mid := PackedVector2Array()
+			for k in range(1, cone.size()):
+				mid.append(head.lerp(cone[k], 0.6))
+			var fan := PackedVector2Array([head])
+			fan.append_array(mid)
+			var fan_c := PackedColorArray([hot])
+			for k in mid.size():
+				fan_c.append(mid_c)
+			draw_polygon(fan, fan_c)
+			for k in mid.size() - 1:
+				draw_polygon(PackedVector2Array([mid[k], mid[k + 1], cone[k + 2], cone[k + 1]]),
+					PackedColorArray([mid_c, mid_c, none, none]))
 			draw_texture_rect(tex, Rect2(head - Vector2(2.2, 2.2), Vector2(4.4, 4.4)), false, Color(1, 1, 1, 1))
 
 
