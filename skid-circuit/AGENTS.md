@@ -123,7 +123,7 @@ physics, drafting, road dirt".
   object on phones). Each lamp throws a narrow cone (~48 degrees) from its head across its own half of the road
   and never reaches the middle of any road (Guillaume, 2026-12-08: "Too much light in the dark, make it so that the
   left and right light don't reach the middle of the road", then "Lamp shine is too wide. Make it a cone shape";
-  `_fit_cone` shortens it in bends): the middle is lit by headlights only. `tests/night_test.gd` checks that. Settings: `night` = auto / on / off; `--night` / `--day` override for screenshots.
+  "The cone is too defined make it softer": it fades smoothly to its sides and far end; `_fit_cone` shortens it in bends): the middle is lit by headlights only. `tests/night_test.gd` checks that. Settings: `night` = auto / on / off; `--night` / `--day` override for screenshots.
   Menus and circuits switch together: `Home.is_dark()` reads `Night.system_dark()` (web: prefers-color-scheme),
   and `Night.wanted()` on auto follows `Home.is_dark()` (so forcing the menus dark in Settings also brings night).
 - **Showroom car** (Guillaume, 2026-12-08: the car's "fine dark line" contour "doesn't match the clean
