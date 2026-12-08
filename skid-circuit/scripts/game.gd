@@ -513,6 +513,10 @@ func _on_action(act: String, arg: Variant) -> void:
 		"music":
 			sfx.toggle_music()
 			show_settings()
+		"theme":
+			var order := ["auto", "light", "dark"]
+			Save.set_setting("theme", order[(order.find(str(Save.setting("theme", "auto"))) + 1) % order.size()])
+			show_settings()
 		"version":
 			version_tap()
 		"update":
@@ -591,35 +595,59 @@ func show_menu() -> void:
 		hud.button(w, "Skip", "menu")
 		hud.focus_first()
 		return
-	var v := hud.open_screen("", "", 560)
-	# the old title (Guillaume, 2026-12-06: liked it better than the italic redesign)
-	var tl := Ui.shadow_label(hud.label("SKIDIT", 72, true))
-	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(tl)
-	var tag := Ui.shadow_label(hud.label("Steer only: the car does the gas. Hold a turn to slide into the bends. Draft behind rivals, stay off the grass.", 18, false, Color(1, 1, 1, 0.85)))
-	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	tag.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	tag.custom_minimum_size.x = 1
-	v.add_child(tag)
-	hud.button(v, "Championship", "cups", null, true)
-	hud.button(v, "Quick race", "pick", "quick")
-	hud.button(v, "Time trial", "pick", "trial")
-	hud.button(v, "Garage  ·  %s credits" % _thousands(Garage.credits()), "garage")
-	hud.button(v, "Tutorial" + ("" if Save.setting("tutorial_done", false) else "  · start here"), "tutorial")
-	hud.button(v, "Settings", "settings")
+	# the full-screen menu (Guillaume, 2026-12-08): "Livery" in light mode, "Carbon livery" in dark mode
+	hud.clear_screen()
+	var h := Home.new()
+	h.dark = Home.is_dark()
+	h.credits = Garage.credits()
+	h.model = Garage.model_index()
+	h.paint = Garage.paint()
+	h.rows = _home_rows()
 	var build: String = ProjectSettings.get_setting("application/config/version", "")
 	if new_build > 0:
-		hud.button(v, "Update to build %d" % new_build, "update", null, true)
+		h.build_text = "UPDATE TO BUILD %d" % new_build
+		h.build_act = "update"
+		h.build_hot = true
 	elif not OS.has_feature("store"):
 		# say when the launch update went wrong, so a stuck build can be told apart from an old one
 		var st := str(ProjectSettings.get_setting("skid_circuit/update_status", ""))
 		var note := version_note
 		if note == "" and (st.begins_with("pack download failed") or st.begins_with("offline")):
-			note = "last update check: " + st.get_slice(" |", 0) + " · tap to retry"
-		var vb := hud.button(v, "%s · %s" % [build if build != "" else "dev", note if note != "" else "check for updates"], "version")
-		vb.add_theme_font_size_override("font_size", 14)
-		vb.flat = true
+			note = "update failed · tap to retry"
+		h.build_text = "build %s%s" % [build if build != "" else "dev", (" · " + note) if note != "" else ""]
+	h.picked.connect(func(act, arg): hud.action.emit(act, arg))
+	hud.screen = h
+	hud.root.add_child(h)
 	hud.focus_first()
+
+
+## The main menu's four modes, each with one line of where you are in it.
+func _home_rows() -> Array:
+	var rows := []
+	# the championship: the first open cup not yet finished on the podium at your level
+	var next := 0
+	for i in Cups.ALL.size():
+		if Cups.unlocked(i, race_level) and Save.cup_trophy(Cups.ALL[i].id, race_level) < 1:
+			next = i
+			break
+	var cup: Dictionary = Cups.ALL[next]
+	rows.append({"title": "Championship", "sub": "Next: %s" % cup.name, "act": "cups", "medals": cup.id})
+	rows.append({"title": "Quick race", "sub": "%d circuits · 5 rivals" % Cups.open_tracks().size(), "act": "pick", "arg": "quick"})
+	var best := 0.0
+	var best_name := ""
+	for t in Tracks.ALL:
+		var b := Save.best_lap(t.id)
+		if b > 0.0 and (best == 0.0 or b < best):
+			best = b
+			best_name = t.name
+	rows.append({"title": "Time trial", "sub": ("Best lap %s · %s" % [Hud.fmt(best), best_name]) if best > 0.0 else "Just you and your ghost", "act": "pick", "arg": "trial"})
+	var mi := Garage.model_index()
+	var owned := 0
+	for i in Garage.MODELS.size():
+		if Garage.owns(i) and not Garage.MODELS[i].get("retired", false):
+			owned += 1
+	rows.append({"title": "Garage", "sub": "%s · %s class · %d cars" % [Garage.MODELS[mi].name, Sim.CLASS_NAMES.get(Sim.class_of(mi), "GT"), owned], "act": "garage"})
+	return rows
 
 
 func show_cups() -> void:
@@ -1183,6 +1211,8 @@ func show_settings() -> void:
 	hud.button(v, "Camera: %s" % ("turns with the car" if world.cam_mode == "chase" else "north up"), "camera")
 	hud.button(v, "Sound: %s" % ("off" if sfx.muted else "on"), "mute")
 	hud.button(v, "Music: %s" % ("off" if not sfx.music_on else "on"), "music")
+	var th := str(Save.setting("theme", "auto"))
+	hud.button(v, "Menu look: %s" % {"auto": "follows the phone", "light": "light (livery)", "dark": "dark (carbon)"}.get(th, th), "theme")
 	hud.note(v, "Keys: arrows or A/D steer · P pause · C camera · M sound", 15)
 	hud.button(v, "Back", "menu")
 	hud.focus_first()

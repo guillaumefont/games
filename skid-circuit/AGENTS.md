@@ -91,3 +91,12 @@ physics, drafting, road dirt".
   `MOUSE_FILTER_PASS` once the screen is built; a control that needs the drag itself sets meta `own_drag`
   (the garage carousel). Headless Godot has no touchscreen, so `tests/menu_scroll_test.gd` checks that a
   press on a tile reaches the scroll in every menu, and that a tap still picks.
+- **Main menu, full screen** (Guillaume, 2026-12-08: the old menu was "too basic, not very themed, very small
+  in the middle of the screen"; after three rounds of mock-ups: "use livery for light mode and carbon livery
+  for dark mode"). `scripts/home.gd` (`Home`) draws the whole screen itself: light = cream page, dark race-car
+  stripes, numbered dark rows with white roundels; dark = carbon weave, one accent stripe carrying your car,
+  outlined numbers. `Home.is_dark()` follows the device (`DisplayServer.is_dark_mode`), overridable in Settings
+  ("Menu look": auto / light / dark, setting `theme`). The accent is the car paint as elsewhere; the car is drawn
+  by a child `CarArt` because the paint shader goes on the canvas item that draws it. Sizes come from a 412-wide
+  phone mock-up (`k`); wide screens put the car left and the list right. The upright SKIDIT title stays
+  (he rejected the italic logo). Mock-ups: project files `skidit/menu-designs/`.
