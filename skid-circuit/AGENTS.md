@@ -97,7 +97,11 @@ physics, drafting, road dirt".
   stripes, numbered dark rows with white roundels; dark = carbon weave, one accent stripe carrying your car,
   outlined numbers. `Home.is_dark()` follows the device, overridable in Settings ("Menu look": auto / light /
   dark, setting `theme`). Then "Make them coherent": each style exists in both palettes (`Home.carbon` layout,
-  `Home.dark` palette; Settings "Menu style", setting `menu_style`, default carbon). The accent is the car paint as elsewhere; the car is drawn
+  `Home.dark` palette), and on a card he chose "Carbon in both modes". The Livery layout stays in the code behind
+  the hidden setting `menu_style` = "livery" (no Settings row). Every other screen (`Hud.open_screen`) uses the
+  same page (`Home.Backdrop`), upright spaced titles with a thin accent rule, rows from `Ui.Chip` (Carbon: a rule
+  above, accent bar on focus, the primary's title in the accent), and `Hud._restyle` recolours white text to ink
+  on the light palette. `Ui.ink()` is the menus' text colour for custom-drawn bits. The accent is the car paint as elsewhere; the car is drawn
   by a child `CarArt` because the paint shader goes on the canvas item that draws it. Sizes come from a 412-wide
   phone mock-up (`k`); wide screens put the car left and the list right. The upright SKIDIT title stays
   (he rejected the italic logo). Mock-ups: project files `skidit/menu-designs/`.

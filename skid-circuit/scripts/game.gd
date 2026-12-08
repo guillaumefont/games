@@ -521,9 +521,6 @@ func _on_action(act: String, arg: Variant) -> void:
 		"music":
 			sfx.toggle_music()
 			show_settings()
-		"menu_style":
-			Save.set_setting("menu_style", "livery" if Home.is_carbon() else "carbon")
-			show_settings()
 		"theme":
 			var order := ["auto", "light", "dark"]
 			Save.set_setting("theme", order[(order.find(str(Save.setting("theme", "auto"))) + 1) % order.size()])
@@ -1168,14 +1165,14 @@ class Carousel:
 				for q in pts:
 					sh.append(q + Vector2(2, 3))
 				draw_polyline(sh, Color(0, 0, 0, 0.4), 7.0, true)
-				draw_polyline(pts, Color(1, 1, 1, a), 6.0, true)
+				draw_polyline(pts, Ui.ink(a), 6.0, true)
 			if p.dots > 1:
 				var gap := 18.0
 				var x0 := size.x * 0.5 - gap * (p.dots - 1) * 0.5
 				for i in p.dots:
 					var c := Vector2(x0 + gap * i, size.y - 9.0)
 					draw_circle(c + Vector2(1, 2), 5.0, Color(0, 0, 0, 0.35))
-					draw_circle(c, 5.0 if i == p.dot_i else 4.0, p.dot_col if i == p.dot_i else Color(1, 1, 1, 0.85))
+					draw_circle(c, 5.0 if i == p.dot_i else 4.0, p.dot_col if i == p.dot_i else Ui.ink(0.85))
 
 
 ## One car in the showroom, nose up.
@@ -1223,7 +1220,6 @@ func show_settings() -> void:
 	hud.button(v, "Camera: %s" % ("turns with the car" if world.cam_mode == "chase" else "north up"), "camera")
 	hud.button(v, "Sound: %s" % ("off" if sfx.muted else "on"), "mute")
 	hud.button(v, "Music: %s" % ("off" if not sfx.music_on else "on"), "music")
-	hud.button(v, "Menu style: %s" % ("Carbon" if Home.is_carbon() else "Livery"), "menu_style")
 	var th := str(Save.setting("theme", "auto"))
 	hud.button(v, "Menu look: %s" % {"auto": "follows the phone", "light": "light", "dark": "dark"}.get(th, th), "theme")
 	hud.button(v, "Night circuits: %s" % {"auto": "with dark mode", "on": "always", "off": "never"}.get(Save.setting("night", "auto"), "with dark mode"), "night")

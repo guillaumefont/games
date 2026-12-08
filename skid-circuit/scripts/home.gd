@@ -70,7 +70,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
-	_carbon = _weave(dark)
+	_carbon = Home.weave(dark)
 	resized.connect(_build)
 	_build.call_deferred()
 
@@ -83,7 +83,7 @@ static func _spaced(base: Font, px: float) -> FontVariation:
 
 
 ## The carbon weave: diagonal twill, two carbon greys, tiled.
-func _weave(on_dark: bool) -> ImageTexture:
+static func weave(on_dark: bool) -> ImageTexture:
 	var n := 8
 	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
 	for y in n:
@@ -293,6 +293,33 @@ func _draw_hero() -> void:
 		_band(hc + Vector2(0, -30.0 * s), 130.0 * s, -14.0, [[0.0, bc], [1.0, bc]])
 		_band(hc + Vector2(0, 56.0 * s), 26.0 * s, -14.0, [[0.0, a], [1.0, a]])
 		_band(hc + Vector2(0, 82.0 * s), 10.0 * s, -14.0, [[0.0, a], [1.0, a]])
+
+
+## Any other menu screen's page (Guillaume, 2026-12-08: "Make them coherent"): the main menu's page and
+## palette behind the screen's column. Reads the same settings as the main menu.
+class Backdrop:
+	extends Control
+	var carbon := true
+	var dark := true
+	var _tex: ImageTexture
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		carbon = Home.is_carbon()
+		dark = Home.is_dark()
+		_tex = Home.weave(dark)
+
+	func _draw() -> void:
+		var vp := size
+		if carbon:
+			draw_texture_rect(_tex, Rect2(Vector2.ZERO, vp), true)
+			var e := Color(0, 0, 0, 0.55) if dark else Color(1, 1, 1, 0.5)
+			draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(vp.x, 0), vp, Vector2(0, vp.y)]),
+				PackedColorArray([Color(e, 0), Color(e, 0), e, e]))
+		else:
+			draw_rect(Rect2(Vector2.ZERO, vp), Home.CREAM if not dark else Home.PAGE_DARK)
 
 
 ## The player's car on the stripe: its own canvas item, since the paint shader goes on whatever draws it.
