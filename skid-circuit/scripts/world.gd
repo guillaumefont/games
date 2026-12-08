@@ -39,6 +39,7 @@ var _car_nodes: Array[CarSprite] = []
 var _ghost: CarSprite
 var _fx: Effects
 var _crowd: Crowd
+var night: Night  # null by day
 var _prev_wheels := {}  # car -> PackedVector2Array(left, right)
 var _rng := RandomNumberGenerator.new()
 
@@ -91,6 +92,11 @@ func setup(t: Sim.Track) -> void:
 	_fx.dust_col = theme.get("dust", _fx.dust_col)
 	add_child(_fx)
 	move_child(props, -1)  # canopies over everything on the ground
+	night = null
+	if Night.wanted():
+		night = Night.new()
+		night.build(self)
+		add_child(night)
 	if cam == null:
 		cam = Camera2D.new()
 		cam.ignore_rotation = false
@@ -115,6 +121,8 @@ func set_race(r: Sim.Race) -> void:
 		add_child(s)
 		move_child(s, _fx.get_index())
 		_car_nodes.append(s)
+	if night:
+		night.set_cars(r.cars)
 
 
 # ---------------------------------------------------------------------------------------
@@ -532,6 +540,10 @@ func fly(t_sec: float, dt: float, view: Vector2) -> void:
 	_fx.step(dt)
 	if _crowd:
 		_crowd.watch([])
+
+
+func crowd_zones() -> Array:
+	return _crowd.zones if _crowd else []
 
 
 static var _rr_cache := {}
