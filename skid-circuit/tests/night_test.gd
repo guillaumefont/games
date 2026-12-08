@@ -45,7 +45,7 @@ func _lamp_gaps(w: World) -> void:
 	check(mid_lit == 0, "%s: no lamp cone reaches the middle of any road (%d samples)" % [t.def.id, mid_lit])
 
 
-const CONE_TIP := 4  # the middle of the far arc
+const CONE_TIP := 7  # the middle of the far arc
 
 
 func _process(_d: float) -> bool:

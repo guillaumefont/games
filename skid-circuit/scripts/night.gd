@@ -169,8 +169,8 @@ func _place_lamps() -> void:
 ## ("the left and right light don't reach the middle of the road"). Shortened in bends and
 ## switchbacks until no road's centre line is inside it; empty if it can't reach the road.
 ## Points: the apex (lamp head), then the far arc.
-const CONE_HALF_ANGLE := 0.42  # radians, ~24 degrees each side
-const CONE_ARC := 6
+const CONE_HALF_ANGLE := 0.5  # radians, ~29 degrees each side; the light fades out before the edge
+const CONE_ARC := 12
 
 
 func _fit_cone(head: Vector2, dir: Vector2, t: Sim.Track) -> PackedVector2Array:
@@ -225,25 +225,36 @@ class LampPools:
 	var lamps: Array
 	var tex: Texture2D
 
+	## Soft, no hard edge (Guillaume, 2026-12-08: "The cone is too defined make it softer"): the
+	## light is a grid of rings and rays across the cone, its strength falling smoothly toward
+	## the sides and toward the far end.
 	func _draw() -> void:
+		const RINGS := [0.0, 0.25, 0.5, 0.75, 1.0]
+		const RING_GAIN := [0.85, 1.0, 0.7, 0.3, 0.0]
 		for l in lamps:
 			var head: Vector2 = l[1]
 			var cone: PackedVector2Array = l[2]
-			var hot := Color(LAMP, LAMP_GAIN)
-			var mid_c := Color(LAMP, LAMP_GAIN * 0.75)
-			var none := Color(LAMP, 0.0)
-			var mid := PackedVector2Array()
-			for k in range(1, cone.size()):
-				mid.append(head.lerp(cone[k], 0.6))
-			var fan := PackedVector2Array([head])
-			fan.append_array(mid)
-			var fan_c := PackedColorArray([hot])
-			for k in mid.size():
-				fan_c.append(mid_c)
-			draw_polygon(fan, fan_c)
-			for k in mid.size() - 1:
-				draw_polygon(PackedVector2Array([mid[k], mid[k + 1], cone[k + 2], cone[k + 1]]),
-					PackedColorArray([mid_c, mid_c, none, none]))
+			var rays := cone.size() - 1
+			var pts: Array[PackedVector2Array] = []
+			var cols: Array[PackedColorArray] = []
+			for ri in RINGS.size():
+				var p := PackedVector2Array()
+				var c := PackedColorArray()
+				for k in rays:
+					var side := absf(float(k) / (rays - 1) * 2.0 - 1.0)  # 0 on the axis, 1 at the edge
+					var soft := 1.0 - smoothstep(0.15, 1.0, side)
+					p.append(head.lerp(cone[k + 1], RINGS[ri]))
+					c.append(Color(LAMP, LAMP_GAIN * RING_GAIN[ri] * soft))
+				pts.append(p)
+				cols.append(c)
+			for ri in RINGS.size() - 1:
+				for k in rays - 1:
+					if ri == 0:
+						draw_polygon(PackedVector2Array([head, pts[1][k], pts[1][k + 1]]),
+							PackedColorArray([cols[0][k], cols[1][k], cols[1][k + 1]]))
+						continue
+					draw_polygon(PackedVector2Array([pts[ri][k], pts[ri][k + 1], pts[ri + 1][k + 1], pts[ri + 1][k]]),
+						PackedColorArray([cols[ri][k], cols[ri][k + 1], cols[ri + 1][k + 1], cols[ri + 1][k]]))
 			draw_texture_rect(tex, Rect2(head - Vector2(2.2, 2.2), Vector2(4.4, 4.4)), false, Color(1, 1, 1, 1))
 
 
