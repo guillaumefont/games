@@ -49,12 +49,9 @@ var _rival_car: Sim.Car = null
 var _pan := 0.0
 var _mine := PackedFloat32Array()
 var _theirs := PackedFloat32Array()
-var _seed := 777
-var _nlp1 := 0.0
-var _nlp2 := 0.0
-var squeal := 0.0
-var _sq := 0.0
-var squeal_pitch := 0.3
+var tyres := Tyres.new()
+## The race is on gravel (a rally stage): the tyres crunch stones instead of scrubbing rubber.
+var gravel := false
 var _shots := {}
 var _players: Array[AudioStreamPlayer] = []
 var _preview_t := -1.0  # garage rev, seconds since it started (-1: none)
@@ -204,15 +201,16 @@ func update(car: Sim.Car, others: Array, running: bool) -> void:
 		if _preview_t < 0.0 or muted:
 			_me.target_vol = 0.0
 		_rival.target_vol = 0.0
-		squeal = 0.0
+		tyres.target = 0.0
 	else:
 		_preview_t = -1.0
 		if _me.model != car.model:
 			_me.setup(engine_of(car.model))
 			_me.model = car.model
 		_me.drive(car, 1.0)
-		squeal = car.skid * 0.3
-		squeal_pitch = 0.25 + absf(car.body_slip) * 0.4
+		tyres.gravel = gravel
+		tyres.target = car.skid
+		tyres.slip = minf(1.0, absf(car.body_slip))
 		if _me.shifted:
 			_me.shifted = false
 			if _me.p.turbo > 0.3:
@@ -280,28 +278,75 @@ func _fill() -> void:
 	buf.resize(n)
 	var gl := sqrt(0.5 * (1.0 - _pan)) * 1.4
 	var gr := sqrt(0.5 * (1.0 + _pan)) * 1.4
-	var sq := _sq
-	var sqt := squeal
-	var sp := squeal_pitch
-	var n1 := _nlp1
-	var n2 := _nlp2
-	var seed := _seed
+	tyres.render(_mine, n)
 	for i in n:
-		sq += (sqt - sq) * 0.002
 		var c := _mine[i]
-		if sq > 0.001:
-			seed = (seed * 1103515245 + 12345) & 0x7fffffff
-			var nz := float(seed) / 1073741824.0 - 1.0
-			n1 += (nz - n1) * sp
-			n2 += (n1 - n2) * 0.08
-			c += (n1 - n2) * sq * 2.2  # tyres: a rough band-pass of noise
 		var b := _theirs[i]
 		buf[i] = Vector2(clampf(c + b * gl, -1.0, 1.0), clampf(c + b * gr, -1.0, 1.0))
-	_sq = sq
-	_nlp1 = n1
-	_nlp2 = n2
-	_seed = seed
 	_pb.push_buffer(buf)
+
+
+## The tyres sliding. Sliding is most of this game, so this is heard for whole laps: a soft, low
+## rubber scrub that sits under the engine and music, never a squeal (Guillaume, 2026-12-08: "The
+## sliding noise is screeching, and too loud"). On gravel: a low rumble with stones crunching.
+class Tyres:
+	const LEVEL := 0.09         # loudness at a full slide (was ~0.66 as a hiss up to 4 kHz)
+	const GRAVEL_LEVEL := 0.11
+	var target := 0.0           # 0..1, how hard the tyres slide (Sim.Car.skid)
+	var slip := 0.0             # 0..1, slip angle: a wider slide sounds a little brighter
+	var gravel := false
+	var _amp := 0.0
+	var _slip := 0.0
+	var _seed := 777
+	var _lp1 := 0.0
+	var _lp2 := 0.0
+	var _hp := 0.0
+	var _wob := 1.0             # slow judder of the rubber, so a long slide is not a flat hiss
+	var _wob_t := 1.0
+	var _stone := 0.0           # envelope of the current gravel crunch
+	var _stone_lp := 0.0
+
+	func _noise() -> float:
+		_seed = (_seed * 1103515245 + 12345) & 0x7fffffff
+		return float(_seed) / 1073741824.0 - 1.0
+
+	func render(out: PackedFloat32Array, n: int) -> void:
+		if _amp < 0.0005 and target <= 0.0:
+			_amp = 0.0
+			return
+		var k_amp := 1.0 - exp(-1.0 / (RATE * (0.06 if target > _amp else 0.18)))  # 60 ms in, 180 ms out
+		var hp_k := 1.0 - exp(-TAU * 110.0 / RATE)
+		for i in n:
+			_amp += (target - _amp) * k_amp
+			_slip += (slip - _slip) * 0.0005
+			if i % 64 == 0:
+				_wob_t = 0.75 + 0.5 * (0.5 + 0.5 * _noise())
+			_wob += (_wob_t - _wob) * 0.004
+			var nz := _noise()
+			var v := 0.0
+			if gravel:
+				# rumble: noise under ~300 Hz
+				var fc := 220.0 + 160.0 * _slip
+				var k := 1.0 - exp(-TAU * fc / RATE)
+				_lp1 += (nz - _lp1) * k
+				_lp2 += (_lp1 - _lp2) * k
+				_hp += (_lp2 - _hp) * hp_k
+				v = (_lp2 - _hp) * 2.6
+				# stones: sparse soft clicks, more of them the harder it slides
+				if _noise() > 1.0 - 0.0016 * _amp:
+					_stone = 0.4 + 0.6 * (0.5 + 0.5 * _noise())
+				_stone *= 0.9965
+				_stone_lp += (nz * _stone - _stone_lp) * 0.35
+				v = (v + _stone_lp * 0.5) * GRAVEL_LEVEL
+			else:
+				# rubber scrub: noise between ~110 Hz and ~500-900 Hz, rolled off gently above
+				var fc := 500.0 + 400.0 * _slip
+				var k := 1.0 - exp(-TAU * fc / RATE)
+				_lp1 += (nz - _lp1) * k
+				_lp2 += (_lp1 - _lp2) * k
+				_hp += (_lp2 - _hp) * hp_k
+				v = (_lp2 - _hp) * 2.4 * _wob * LEVEL
+			out[i] += v * _amp
 
 
 ## One engine voice.
