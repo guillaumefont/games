@@ -8,6 +8,7 @@ const DOT := Color("ffb347")
 const DOT_DIM := Color("ffb347", 0.16)
 
 var sim: Sim
+var inset := 0.0             # the phone's notch / status bar: the awning grows over it
 var demo := false             # the table plays itself behind the title
 var high := 0
 var font: Font
@@ -74,7 +75,7 @@ func _gui_input(e: InputEvent) -> void:
 
 
 func pause_rect() -> Rect2:
-	var aw := AWNING
+	var aw := AWNING + inset
 	return Rect2(Vector2(size.x - 56, aw + (size.y - aw) * 0.5 - 22), Vector2(44, 44))
 
 
@@ -87,7 +88,7 @@ func _draw() -> void:
 	var w := size.x
 	var h := size.y
 	draw_rect(Rect2(0, 0, w, h), Stage.CREAM)
-	var aw := AWNING
+	var aw := AWNING + inset
 	var stripe := w / 14.0
 	for i in 14:
 		var c := Stage.RED if i % 2 == 0 else Stage.PAPER
