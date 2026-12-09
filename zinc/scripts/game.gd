@@ -454,7 +454,6 @@ func _sounds() -> void:
 			Input.vibrate_handheld(BUZZ[kind], 0.5)
 		if SHAKE.has(kind) and save.shake:
 			_shake = maxf(_shake, SHAKE[kind])
-		stage.on_event(kind, ev[1], ev[2])
 		match kind:
 			"rubber", "clack":
 				sfx.play(kind, linear_to_db(clampf(ev[2] / 300.0, 0.15, 1.0)))
