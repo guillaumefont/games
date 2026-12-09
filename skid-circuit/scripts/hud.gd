@@ -540,7 +540,7 @@ func _restyle(scr: Control) -> void:
 				l.add_theme_font_override("font", Home._spaced(font_bold, 1.0))
 			elif f == Ui.italic_med():
 				l.add_theme_font_override("font", font_med)
-		elif n is Button and n.has_meta("primary"):
+		elif n is Button and n.has_meta("primary") and not n.has_meta("cta"):
 			var b := n as Button
 			for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
 				b.add_theme_color_override(c, ink)
@@ -582,6 +582,32 @@ func button(parent: Control, text: String, act: String, arg: Variant = null, pri
 	b.add_child(chip)
 	b.pressed.connect(func(): action.emit(act, arg))
 	parent.add_child(b)
+	return b
+
+
+## The screen's main action (race, next race, buy...): a big solid block in the accent, text centred.
+## In an action row put it last, so it sits on the right under a right thumb, and let it fill the row.
+func go_button(parent: Control, text: String, act: String, arg: Variant = null, enabled := true) -> Button:
+	var b := button(parent, text.to_upper(), act, arg, true, enabled)
+	b.set_meta("cta", true)
+	b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	for st in ["normal", "hover", "pressed", "focus", "disabled", "hover_pressed"]:
+		var e := b.get_theme_stylebox(st) as StyleBoxEmpty
+		e.content_margin_left = 34
+		e.content_margin_right = 58  # room for the chevrons
+		e.content_margin_top = 16
+		e.content_margin_bottom = 20
+	b.add_theme_font_override("font", Ui.italic())
+	b.add_theme_font_size_override("font_size", 28)
+	var on := Ui.on_accent()
+	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+		b.add_theme_color_override(c, on)
+	b.add_theme_color_override("font_disabled_color", Color(Ui.ink(), 0.4))
+	b.custom_minimum_size.y = 76
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for ch in b.get_children():
+		if ch is Ui.Chip:
+			ch.cta = true
 	return b
 
 
@@ -640,13 +666,21 @@ func row(parent: Control, sep := 10) -> HBoxContainer:
 func focus_first() -> void:
 	if screen == null:
 		return
+	# the screen's main action (`go_button`) first, so Enter / A still races now that Back or Menu
+	# comes before it in its row; otherwise the first button
+	var first: Button = null
 	var stack: Array[Node] = [screen]
 	while not stack.is_empty():
 		var n: Node = stack.pop_front()
 		if n is Button and not n.disabled:
-			n.grab_focus.call_deferred()
-			return
+			if n.has_meta("cta"):
+				n.grab_focus.call_deferred()
+				return
+			if first == null:
+				first = n
 		stack.append_array(n.get_children())
+	if first:
+		first.grab_focus.call_deferred()
 
 
 # ---------------------------------------------------------------------------------------

@@ -445,6 +445,8 @@ func _on_action(act: String, arg: Variant) -> void:
 			race_level = arg[2]
 			Save.set_setting("level", race_level)
 			_on_action(arg[0], arg[1])
+		"garage_race":
+			show_tracks("quick")
 		"quick":
 			tut = null
 			cup_run = {}
@@ -571,7 +573,7 @@ func _pause() -> void:
 	state = "pause"
 	_touch_id = -1
 	var v := hud.open_screen("Paused", track_def.name)
-	hud.button(v, "Resume", "resume", null, true)
+	hud.go_button(v, "Resume", "resume")
 	hud.button(v, "Restart", "restart")
 	if tut:
 		hud.button(v, "Skip tutorial", "skip_tutorial")
@@ -600,7 +602,7 @@ func show_menu() -> void:
 	if not Save.setting("tutorial_offered", false):
 		Save.set_setting("tutorial_offered", true)
 		var w := hud.open_screen("Welcome to Skidit", "You only steer: the car does the gas. Two minutes to learn the drift and the slipstream?", 520)
-		hud.button(w, "Start the tutorial", "tutorial", null, true)
+		hud.go_button(w, "Start the tutorial", "tutorial")
 		hud.button(w, "Skip", "menu")
 		hud.focus_first()
 		return
@@ -951,19 +953,21 @@ func show_garage(focus := -1) -> void:
 		g.add_child(b)
 		if focus == 2 + i:
 			focus_btn = b
-	# the action: the same row for every car; a car you don't own offers its price
+	# the action: the same row for every car. Back / Done on the left, the big block on the right
+	# under a right thumb (Guillaume, 2026-12-09): Race, or in the garage Race for your car (to the
+	# Quick race circuits) and Buy for one on sale
 	var ar := hud.row(v, 12)
 	if not car_pick.is_empty():
-		hud.button(ar, "Race with the %s" % m.name, "car", [car_pick.kind, car_pick.id, mi], true).size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		hud.button(ar, "Back", "pick", car_pick.kind).custom_minimum_size.x = 156
-	elif own:
-		hud.button(ar, "Done", "menu", null, true).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hud.button(ar, "Back", "pick", car_pick.kind).custom_minimum_size.x = 140
+		hud.go_button(ar, "Race", "car", [car_pick.kind, car_pick.id, mi])
 	else:
-		var bb := hud.button(ar, "Buy · %s" % _thousands(m.price), "garage_buy", null, Garage.credits() >= m.price)
-		bb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		if focus == -2:
-			focus_btn = bb
-		hud.button(ar, "Done", "menu").custom_minimum_size.x = 156
+		hud.button(ar, "Done", "menu").custom_minimum_size.x = 140
+		if own:
+			hud.go_button(ar, "Race", "garage_race")
+		else:
+			var bb := hud.go_button(ar, "Buy · %s" % _thousands(m.price), "garage_buy", null, Garage.credits() >= m.price)
+			if focus == -2:
+				focus_btn = bb
 	# the column fills the screen's height (it would shrink to its content and leave the bottom
 	# empty), so the car's row can take the spare room; short screens still scroll
 	(v.get_parent() as Control).size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1305,11 +1309,11 @@ func show_results() -> void:
 		g.add_child(hud.label(Hud.fmt(c.best_lap) if cup_run.is_empty() else "+%d" % Cups.points_for(c.place), 20, false, col))
 	var r := hud.row(v)
 	if cup_run.is_empty():
-		hud.button(r, "Race again", "restart", null, true)
-		hud.button(r, "Menu", "menu")
+		hud.button(r, "Menu", "menu").custom_minimum_size.x = 140
+		hud.go_button(r, "Race again", "restart")
 	else:
 		var last: bool = cup_run.round + 1 >= Cups.ALL[cup_run.cup].tracks.size()
-		hud.button(r, "Final standings" if last else "Next race", "results_next", null, true)
+		hud.go_button(r, "Final standings" if last else "Next race", "results_next")
 	hud.focus_first()
 
 
@@ -1362,7 +1366,7 @@ func _show_standings(final: bool) -> void:
 		cup_run = {}
 		hud.button(v, "Menu", "cups", null, true)
 	else:
-		var b := hud.button(v, "Start race %d" % (cup_run.round + 1), "noop", null, true)
+		var b := hud.go_button(v, "Start race %d" % (cup_run.round + 1), "noop")
 		b.pressed.connect(_cup_race)
 	hud.focus_first()
 
@@ -1466,6 +1470,6 @@ func tutorial_done() -> void:
 	Save.set_setting("tutorial_done", true)
 	state = "results"
 	var v := hud.open_screen("You're ready", "Drift is your brake, the slipstream is free speed, and dirt on the road slides. The Club Cup is waiting.", 520)
-	hud.button(v, "Championship", "cups", null, true)
+	hud.go_button(v, "Championship", "cups")
 	hud.button(v, "Menu", "menu")
 	hud.focus_first()
