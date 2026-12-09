@@ -175,9 +175,9 @@ func _fit_camera() -> void:
 	# fitted to its width, so the pitch is searched until the table also fills the height:
 	# its bottom edge at the screen's bottom (above the gesture bar), the arch at the top.
 	var bottom := size.y - _safe_bottom() * size.y / maxf(1.0, ui.get_viewport_rect().size.y)
-	var low_pt := Vector3(Table.W * 0.5, 0, -3.0)
+	var low_pt := Vector3(Table.W * 0.5, 0, 1.0)
 	var top_pt := Vector3(Table.ARC_C.x, 2, -Table.L - 0.5)
-	var pts := [Vector3(-0.5, 2, -3.0), Vector3(Table.W + 0.5, 2, -3.0), Vector3(-0.5, 2, -Table.ARC_C.y),
+	var pts := [Vector3(-0.5, 2, 1.0), Vector3(Table.W + 0.5, 2, 1.0), Vector3(-0.5, 2, -Table.ARC_C.y),
 		Vector3(Table.W + 0.5, 2, -Table.ARC_C.y), top_pt]
 	var target := Vector3(Table.W * 0.5, 0, -Table.L * 0.47)
 	var dist := 200.0

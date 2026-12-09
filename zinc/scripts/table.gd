@@ -66,7 +66,7 @@ const LANE_NAMES := ["C", "A", "F", "E"]
 
 ## Slingshots (left; right mirrors): top, bottom-left, bottom-right corners. A-C is the kicker.
 const SLING_A := Vector2(7.8, 31.0)
-const SLING_B := Vector2(7.8, 23.0)
+const SLING_B := Vector2(8.6, 23.4)
 const SLING_C := Vector2(12.6, 21.5)
 
 ## Inlane / outlane separator and the inlane guide down to the flipper.
@@ -74,6 +74,7 @@ const SEP_X := 4.2
 const SEP_TOP := 34.0
 const GUIDE_A := Vector2(4.2, 20.0)
 const GUIDE_B := Vector2(15.0, 16.3)
+const INLANE_BEND := 5.0
 
 ## Left orbit (the spinner lane): guide wall, one-way gate at its top, spinner line.
 const ORBIT_X := 4.6
@@ -214,6 +215,23 @@ var circles: Array[Circle] = []
 var sensors: Array[Sensor] = []
 
 
+## The inlane's turn from the separator onto the flipper guide, rounded (radius INLANE_BEND): a
+## sharp corner there knocked half the speed off every ball rolling down the inlane
+## (Guillaume, 2026-12-09: "the ball still rolls slow at the bottom").
+static func inlane_bend() -> PackedVector2Array:
+	var d1 := Vector2(0, -1)
+	var d2 := (GUIDE_B - GUIDE_A).normalized()
+	var turn := d1.angle_to(d2)
+	var t := INLANE_BEND * tan(absf(turn) * 0.5)
+	var p0 := GUIDE_A - d1 * t
+	var c := p0 + Vector2(INLANE_BEND, 0)
+	var pts := PackedVector2Array()
+	var a0 := (p0 - c).angle()
+	for i in 9:
+		pts.append(c + Vector2.from_angle(a0 + turn * i / 8.0) * INLANE_BEND)
+	return pts
+
+
 static func mirror(p: Vector2) -> Vector2:
 	return Vector2(PLAY_W - p.x, p.y)
 
@@ -342,9 +360,13 @@ func _init() -> void:
 	# Lower playfield, both sides: separator, inlane guide, slingshot.
 	for right in [false, true]:
 		var m := func(p: Vector2) -> Vector2: return mirror(p) if right else p
-		segs.append(Seg.new(m.call(Vector2(SEP_X, GUIDE_A.y)), m.call(Vector2(SEP_X, SEP_TOP)), 0.35, 0.5, "wall"))
 		circles.append(Circle.new(m.call(Vector2(SEP_X, SEP_TOP)), 0.65, 0.75, "post"))
-		segs.append(Seg.new(m.call(GUIDE_A), m.call(GUIDE_B), 0.35, 0.3, "wall"))
+		var lane := PackedVector2Array([Vector2(SEP_X, SEP_TOP)])
+		lane.append_array(inlane_bend())
+		lane.append(GUIDE_B)
+		for i in lane.size():
+			lane[i] = m.call(lane[i])
+		_poly(lane, 0.35, 0.3)
 		var a: Vector2 = m.call(SLING_A)
 		var b: Vector2 = m.call(SLING_B)
 		var c: Vector2 = m.call(SLING_C)

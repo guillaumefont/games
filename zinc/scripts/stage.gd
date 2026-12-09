@@ -709,25 +709,20 @@ func _apron() -> void:
 		var poly := PackedVector2Array()
 		for p in Table.CORNER:
 			poly.append(Table.mirror(p) if right else p)
-		poly.append(Table.mirror(Vector2(17.2, 5.0)) if right else Vector2(17.2, 5.0))
-		poly.append(Table.mirror(Vector2(-0.1, 5.0)) if right else Vector2(-0.1, 5.0))
+		poly.append(Table.mirror(Vector2(17.2, -1.0)) if right else Vector2(17.2, -1.0))
+		poly.append(Table.mirror(Vector2(-0.1, -1.0)) if right else Vector2(-0.1, -1.0))
 		prism(poly, 0.0, 2.2, mat(Color("ddd2ba"), 0.8))
 		var line := []
 		for p in Table.CORNER:
 			var q: Vector2 = Table.mirror(p) if right else p
 			line.append(Vector3(q.x, 2.2, -q.y))
 		tube(line, 0.32, mat(GREEN, 0.6))
-	var ap := PackedVector2Array([Vector2(-0.1, -9.0), Vector2(Table.PLAY_W, -9.0), Vector2(Table.PLAY_W, 5.6),
-		Vector2(31.0, 5.6), Vector2(29.0, 7.2), Vector2(19.0, 7.2), Vector2(17.0, 5.6), Vector2(-0.1, 5.6)])
-	prism(soft(ap, 0.6), 0.0, 2.2, mat(Color("ddd2ba"), 0.8))
-	prism(PackedVector2Array([Vector2(17.6, 5.9), Vector2(30.4, 5.9), Vector2(28.8, 7.0), Vector2(19.2, 7.0)]), 2.2, 2.3, mat(GREEN))
-	# instruction cards
-	for cx in [8.0, 40.0]:
-		box(Vector3(12.0, 0.1, 6.5), v3(Vector2(cx, -1.6), 2.25), mat(WHITE, 0.9))
-	label("ZINC  ·  CAFE PINBALL", Vector2(8.0, -0.2), 0.95, GREEN_DARK, 0.0, 2.32, 800)
-	label("ORDERS AT THE TILL\nCROISSANTS LIGHT LOCK\nRAMP = JACKPOT IN\nHAPPY HOUR", Vector2(8.0, -2.6), 0.7, NAVY, 0.0, 2.32, 600)
-	label("3 BALLS PER GAME", Vector2(40.0, -0.2), 0.95, GREEN_DARK, 0.0, 2.32, 800)
-	label("C-A-F-E RAISES BONUS\nFLIPPERS MOVE LANES\nLA CARTE LIGHTS\nKICKBACK", Vector2(40.0, -2.6), 0.7, NAVY, 0.0, 2.32, 600)
+	# no apron panel or instruction cards (Guillaume, 2026-12-09: "remove the bottom off-white
+	# panel"): the table ends at the corner guides, with the drain between them
+	prism(PackedVector2Array([Vector2(17.2, -1.0), Vector2(30.8, -1.0), Vector2(30.8, 5.5), Vector2(17.2, 5.5)]),
+		-0.6, 0.02, mat(NAVY, 0.9))
+	prism(PackedVector2Array([Vector2(17.2, -1.0), Vector2(30.8, -1.0), Vector2(30.8, 0.2), Vector2(17.2, 0.2)]),
+		0.0, 2.2, mat(GREEN))
 
 
 # ---------------------------------------------------------------- inserts (lamps)
