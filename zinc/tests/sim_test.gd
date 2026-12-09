@@ -52,6 +52,8 @@ func _inside_solid(s: Sim, p: Vector2) -> bool:
 	if p.y > Table.ARC_C.y and p.distance_to(Table.ARC_C) > Table.ARC_R - Table.BALL_R - 0.2:
 		return true
 	for seg in s.table.segs:
+		if seg.layer > 0:
+			continue
 		var ab := seg.b - seg.a
 		var t := clampf((p - seg.a).dot(ab) / ab.length_squared(), 0.0, 1.0)
 		if p.distance_to(seg.a + ab * t) < seg.r + Table.BALL_R + 0.2:
