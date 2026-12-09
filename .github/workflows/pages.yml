@@ -11,6 +11,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
   pages: write
   id-token: write
 
@@ -59,6 +60,27 @@ jobs:
           sparse-checkout: .github/pages
       - name: Add the root pages
         run: cp src/.github/pages/index.html src/.github/pages/404.html site/
+      # GitHub Pages refuses sites over 1 GB, and big ones sit in "syncing_files" until the deploy
+      # times out: on 2026-12-09 gh-pages held 1.35 GB, 560 MB of it previews of PRs closed long
+      # ago (their cleanup had raced with a last build), and main builds stopped going live for
+      # an hour. Only previews of open PRs are deployed; gh-pages itself is left as it is.
+      - name: Leave out previews of closed PRs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if ! open=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" --jq '.[].number'); then
+            echo "::warning::Could not list open PRs; deploying every preview"
+          else
+            for d in site/*/pr/*/; do
+              [ -d "$d" ] || continue
+              n=$(basename "$d")
+              if ! grep -qx "$n" <<< "$open"; then echo "leaving out $d (PR $n is closed)"; rm -rf "$d"; fi
+            done
+          fi
+          rm -rf site/.git
+          kb=$(du -sk site | cut -f1)
+          echo "site: $((kb / 1024)) MB"
+          if [ "$kb" -gt 900000 ]; then echo "::warning::The site is $((kb / 1024)) MB, close to the 1 GB GitHub Pages limit"; fi
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
