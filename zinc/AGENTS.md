@@ -26,8 +26,12 @@ other games." Godot 4.7, portrait (720 x 1440 base, `expand`). Original theme an
   Clean look: flat soft colours, white sun + ambient, no bloom. The playfield art is drawn once in a
   SubViewport (`PlayfieldArt`); lamps (inserts) are unshaded flat meshes recoloured each frame from
   the rules (`_lamps`); Label3D for text lying on the table.
-- `scripts/backglass.gd`: the backbox at the top (awning, title, amber dot-matrix display with a
-  rolling score, messages queue, pause button).
+- `scripts/backglass.gd`: the backbox at the top (awning, title, amber dot-matrix display, pause button).
+  The display animates inside a clipped child (`_screen`, drawn by `_draw_screen`): the score rolls up and
+  punches on awards >= 25,000 with floating "+points" tags, callouts slide in letter by letter, `BIG_NEWS`
+  flashes in inverse video with sparks and a shimmer, `ALERTS` blink and shake, sub lines type on, long
+  status lines scroll, and between games an attract loop runs (logo + cup, high score count-up, top 5,
+  marquee, touch to play) with a scan-bar wipe. It never changes the backglass size.
 - `scripts/hud.gd`: flipper/plunger marks and the cards (title, pause, game over).
 - `scripts/game.gd`: the scene, camera fit (`_fit_camera`: the whole table fits the view under the
   backglass, centred), touches (left/right halves; right half is the plunger while the ball waits;
@@ -59,6 +63,8 @@ CI) is the main scene and must not use any game class. Avoid needless edits to `
 - `tools/shots.gd`: screenshots of a scripted game:
   `xvfb-run -a -s "-screen 0 720x1440x24" godot --rendering-driver opengl3 --resolution 720x1440 --path . --script tools/shots.gd -- out_dir`
 - `tools/fx_shots.gd`: `-- out_dir event [delay_frames]` fires a `Stage.on_event` light show mid-game and grabs a frame (xvfb frames take ~0.26 s, so effects look shorter than on a phone).
+- `tools/display_shots.gd`: frames of the backglass alone at 2x (scripted awards and callouts, or the
+  attract loop) for GIFs; usage in its header. Fast (~1 min) compared with `shots.gd`.
 - `tools/icon.py`: the icons (Pillow).
 
 ## Framing (Guillaume, 2026-12-09)

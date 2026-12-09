@@ -96,8 +96,6 @@ func _start_demo() -> void:
 	sim.start_game()
 
 
-## The screen's top safe inset (notch, camera cutout, status bar) in UI units. Phones only;
-## ZINC_NOTCH=<px> fakes one for screenshots.
 ## The screen's bottom safe inset (gesture bar) in UI units. Phones only.
 func _safe_bottom() -> float:
 	if not (OS.has_feature("android") or OS.has_feature("ios")):
@@ -111,6 +109,8 @@ func _safe_bottom() -> float:
 	return clampf(wp.y + win.y - safe.end.y, 0.0, win.y * 0.08) * v.y / win.y
 
 
+## The screen's top safe inset (notch, camera cutout, status bar) in UI units. Phones only;
+## ZINC_NOTCH=<px> fakes one for screenshots.
 func _safe_top() -> float:
 	var fake := OS.get_environment("ZINC_NOTCH")
 	if fake != "":
@@ -543,6 +543,7 @@ func _game_over() -> void:
 
 func _update_high() -> void:
 	backglass.high = int(save.high[0]) if not save.high.is_empty() else 0
+	backglass.highs = save.high.duplicate()
 
 
 func _load() -> void:
