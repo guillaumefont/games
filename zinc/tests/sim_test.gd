@@ -254,12 +254,51 @@ func test_game_end() -> void:
 	check(s.state == "play" and s.ball_no == 1 and s.score == 0, "start begins a new game")
 
 
+func test_caisse_and_door() -> void:
+	var s := fresh()
+	s.ball_save = 30.0
+	var b: Sim.Ball = s.balls[0]
+	for k in 3:
+		b.p = Table.SCOOP
+		b.v = Vector2.ZERO
+		for i in 60 * 3:
+			s.step({})
+	check(s.game_stats.get("burst", 0) == 1 and s.door_t > 0.0, "the third visit to la caisse bursts it and opens the door")
+	var solid := 0
+	for sg in s.table.segs:
+		if sg.kind == "espresso" and sg.active:
+			solid += 1
+	check(solid == 0, "the espresso machine is out of the way while the door is open")
+	# a ball over the open door drops through and comes out on le zinc's descent
+	b.p = Vector2(6.0, 102.0)
+	b.v = Vector2(-20.0, -30.0)
+	var rode := false
+	var back := false
+	for i in 60 * 8:
+		s.step({})
+		if b.layer == 2:
+			rode = true
+		if rode and b.layer == 0 and b.state == "play" and b.p.y < 40.0:
+			back = true
+			break
+	check(s.game_stats.get("door", 0) == 1 and rode and back, "the secret door drops the ball onto le zinc and back into play")
+	check(s.door_t <= 0.0, "the door closes behind it")
+	s.door_t = 0.0
+	s._set_door(true)
+	for i in 60 * 21:
+		s.step({"left": true, "right": true})
+		if s.state != "play" or s.balls_live() == 0:
+			break
+	check(s.door_t <= 0.0, "the door closes by itself")
+
+
 func _init() -> void:
 	test_no_resting_place()
 	test_plunger()
 	test_flipper_shot()
 	test_rules()
 	test_kickback_and_save()
+	test_caisse_and_door()
 	test_game_end()
 	print("FAILED %d" % fails if fails else "ALL PASSED")
 	quit(1 if fails else 0)

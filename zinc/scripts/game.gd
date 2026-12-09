@@ -425,7 +425,7 @@ const BUZZ := {"bumper": 18, "sling": 14, "drop": 16, "kickback": 30, "drained":
 
 
 ## How hard the table jolts (camera, in cm) on heavy events: the ball has weight.
-const SHAKE := {"bumper": 0.16, "sling": 0.1, "kickback": 0.3, "plunge": 0.18, "drained": 0.12, "tilt": 0.6, "nudge": 0.45, "jackpot": 0.3, "multiball": 0.25, "eject": 0.15, "scoop": 0.12}
+const SHAKE := {"bumper": 0.16, "sling": 0.1, "kickback": 0.3, "plunge": 0.18, "drained": 0.12, "tilt": 0.6, "nudge": 0.45, "jackpot": 0.3, "multiball": 0.25, "eject": 0.15, "scoop": 0.12, "burst": 0.35, "door": 0.25}
 var _shake := 0.0
 
 
@@ -479,8 +479,12 @@ func _sounds() -> void:
 				sfx.play("drain")
 			"extra_ball":
 				sfx.play("knocker")
-			"kickback", "search":
+			"kickback", "search", "door_out":
 				sfx.play("eject")
+			"burst":
+				sfx.play("jackpot")
+			"door":
+				sfx.play("knocker")
 			"warning", "tilt", "flip", "unflip", "bumper", "sling", "drop", "standup", "scoop", "eject", "plunge", "saved", "skill", "cafe", "jackpot", "multiball", "lock", "order", "served", "game_over", "nudge":
 				sfx.play(kind)
 	_roll_sound()
