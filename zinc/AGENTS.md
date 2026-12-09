@@ -32,11 +32,11 @@ other games." Godot 4.7, portrait (720 x 1440 base, `expand`). Original theme an
   flashes in inverse video with sparks and a shimmer, `ALERTS` blink and shake, sub lines type on, long
   status lines scroll, and between games an attract loop runs (logo + cup, high score count-up, top 5,
   marquee, touch to play) with a scan-bar wipe. It never changes the backglass size.
-- `scripts/hud.gd`: flipper/plunger marks and the cards (title, pause, game over).
+- `scripts/hud.gd`: flipper/plunger marks and the cards (title, pause, game over, menu).
 - `scripts/game.gd`: the scene, camera fit (`_fit_camera`: the whole table fits the view under the
   backglass, centred), touches (left/right halves; right half is the plunger while the ball waits;
   quick slide up = nudge), keys, sounds, short vibrations on phones (`BUZZ`, off in the pause card),
-  saves (`user://zinc.json`: top 5 scores, sound, vibration). Behind the title and the game-over card
+  saves (`user://zinc.json`: top 5 scores and the menu's options). Behind the title and the game-over card
   the bot plays silently (`demo`), like a real table's attract mode; `autoplay` lets the shots tool
   have it play a real game.
 - `scripts/sfx.gd`: synthesised sounds (solenoid thunks, chime bells, arpeggios). No audio files.
@@ -94,3 +94,10 @@ Notch (Guillaume, 2026-12-09: "the scoreboard interferes with the notch"): `game
 - `Table.CORNER`: solid curved corners from the foot of each outer wall, under the flippers, to the drain (Guillaume's sketch: show where the ball comes back up and how it's routed to the middle). Drawn in `Stage._apron`.
 - Bottom fill (Guillaume: "recover the space at the bottom"): `_fit_camera` searches the pitch so that, fitted to the width, the table's foot sits on the screen bottom (above `_safe_bottom()`, the gesture bar) and the arch on the top. No cream strip below the table.
 - Light shows: `game.gd` forwards every sim event to `Stage.on_event`, which runs a lamp show (`SHOWS`), fires flashers (three domes with OmniLights, `flash(i, level)`), sparks (pooled CPUParticles3D) and dips/boosts the GI (`SUN`, `AMBIENT`, glow on). The backglass/display is another thread's work: keep these on the playfield.
+
+## Menu (Guillaume, 2026-12-09: "a menu to choose the board, set options, check the build number and force update")
+- Reached from the title card and the pause card (`MENU`); `BACK` (or Esc) returns to where it came from. Built in `Hud.show_menu`, driven by `Game._show_menu` / `_set_option`.
+- Board: `Hud.BOARDS` lists the tables; only Le Zinc exists. Guillaume, 2026-12-09: "don't start multiple boards yet", so no tables-as-data refactor and no second board until he asks.
+- Options, saved in `zinc.json`: `volume` (0..1, master bus; replaces the old `sound` on/off, an old `sound: false` loads as volume 0), `buzz` (phones only; `ZINC_PHONE=1` shows it on desktop for screenshots), `left` (plunger on the left half, gauge drawn on the left), `shake` (the camera jolt). Never add a ball speed or difficulty option: the pace is part of the game.
+- Build: `application/config/version` as CI stamps it ("b132 pr423 abc1234" shows "Build 132 · PR 423 · abc1234"); "Dev build" when not stamped.
+- Force update (`Game.force_update`, not in store builds): fetches `update.json` like `boot.gd` (preview, then main). Newer pack for the same shell: `OS.set_restart_on_exit` + quit, and the launch check installs it. Newer shell: opens the APK download directly, even if the launch prompt was skipped. Web: reloads the page. It doesn't touch `boot.gd`, so it doesn't change the shell.
