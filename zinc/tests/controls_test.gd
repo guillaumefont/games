@@ -167,6 +167,13 @@ func menu_checks(size: Vector2) -> void:
 	game._found = {}
 	game._show_menu()
 	await frames(2)
+	var h0: float = game.hud.card.size.y
+	game._note("Can't reach the update server. Check the connection and try again, a long line that wraps.")
+	await frames(2)
+	game._note("Up to date.")
+	await frames(2)
+	check(absf(game.hud.card.size.y - game.hud.card.get_combined_minimum_size().y) < 1.0 and game.hud.card.size.y <= h0 + 30.0,
+		"the menu shrinks back when its update note gets shorter (%.0f, was %.0f)" % [game.hud.card.size.y, h0])
 	await click(_find_button(game.hud.card, "BACK").get_global_rect().get_center())
 	await frames(2)
 	check(game.hud.card_kind == "pause", "Back returns to the pause card")

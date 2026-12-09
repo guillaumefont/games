@@ -62,7 +62,6 @@ CI) is the main scene and must not use any game class. Avoid needless edits to `
 - `tests/update_test.gd`: the updater.
 - `tools/shots.gd`: screenshots of a scripted game:
   `xvfb-run -a -s "-screen 0 720x1440x24" godot --rendering-driver opengl3 --resolution 720x1440 --path . --script tools/shots.gd -- out_dir`
-- `tools/fx_shots.gd`: `-- out_dir event [delay_frames]` fires a `Stage.on_event` light show mid-game and grabs a frame (xvfb frames take ~0.26 s, so effects look shorter than on a phone).
 - `tools/display_shots.gd`: frames of the backglass alone at 2x (scripted awards and callouts, or the
   attract loop) for GIFs; usage in its header. Fast (~1 min) compared with `shots.gd`.
 - `tools/icon.py`: the icons (Pillow).
@@ -93,7 +92,7 @@ Notch (Guillaume, 2026-12-09: "the scoreboard interferes with the notch"): `game
 - Wall grip (`sim.gd`) only applies on a real knock (`-vn > 25`): applied every substep it stalled balls rolling down the inlane guides ("rolling is very slow at the bottom").
 - `Table.CORNER`: solid corners (now angular: vertical along the outer wall, a sharp corner, a straight guide to the drain) from the foot of each outer wall, under the flippers, to the drain (Guillaume's sketch: show where the ball comes back up and how it's routed to the middle). Drawn in `Stage._apron`.
 - Bottom fill (Guillaume: "recover the space at the bottom"): `_fit_camera` searches the pitch so that, fitted to the width, the table's foot sits on the screen bottom (above `_safe_bottom()`, the gesture bar) and the arch on the top. No cream strip below the table.
-- Light shows: `game.gd` forwards every sim event to `Stage.on_event`, which runs a lamp show (`SHOWS`), fires flashers (three domes with OmniLights, `flash(i, level)`), sparks (pooled CPUParticles3D) and dips/boosts the GI (`SUN`, `AMBIENT`, glow on). The backglass/display is another thread's work: keep these on the playfield.
+- No playfield light effects (Guillaume, 2026-12-09: "remove the light effects"): the light shows, flasher domes, sparks, GI dips and glow added in PR 422 were taken out. Inserts follow the rules only; bumpers still light on a hit. Ask before adding light effects back.
 - No apron panel or instruction cards (Guillaume: "remove the bottom off-white panel"): the table ends at the corner guides and the drain slot; the camera's bottom edge is table y -1.
 
 ## Menu (Guillaume, 2026-12-09: "a menu to choose the board, set options, check the build number and force update")
