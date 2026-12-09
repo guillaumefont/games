@@ -15,6 +15,9 @@ func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size() > 0:
 		out = args[0]
+	if args.size() > 1:
+		shots = {}
+		last = 0
 	for a in args.slice(1):
 		shots[int(a)] = "f%s" % a
 		last = maxi(last, int(a))

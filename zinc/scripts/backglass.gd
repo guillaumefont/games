@@ -74,56 +74,52 @@ func _gui_input(e: InputEvent) -> void:
 
 
 func pause_rect() -> Rect2:
-	return Rect2(Vector2(size.x - 64, 50), Vector2(44, 44))
+	var aw := AWNING
+	return Rect2(Vector2(size.x - 56, aw + (size.y - aw) * 0.5 - 22), Vector2(44, 44))
 
 
+const AWNING := 26.0
+
+
+## Compact (Guillaume, 2026-12-09: the table should take more of the screen): a thin awning,
+## then one row with the name, the display and the pause button.
 func _draw() -> void:
 	var w := size.x
 	var h := size.y
 	draw_rect(Rect2(0, 0, w, h), Stage.CREAM)
-	# awning: red and cream stripes with a scalloped hem
-	var aw := 40.0
-	var stripe := w / 12.0
-	for i in 12:
+	var aw := AWNING
+	var stripe := w / 14.0
+	for i in 14:
 		var c := Stage.RED if i % 2 == 0 else Stage.PAPER
-		draw_rect(Rect2(i * stripe, 0, stripe + 1, aw), c)
-		draw_circle(Vector2(i * stripe + stripe * 0.5, aw), stripe * 0.5, c)
-	# title
-	var tx := 28.0
-	draw_string(heavy, Vector2(tx, aw + 86), "ZINC", HORIZONTAL_ALIGNMENT_LEFT, -1, 74, Stage.GREEN)
-	draw_string(bold, Vector2(tx + 3, aw + 112), "CAFÉ PINBALL", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Stage.RED)
-	# right side: ball and high score
-	var info := ""
-	var sub := ""
+		draw_rect(Rect2(i * stripe, 0, stripe + 1, aw - stripe * 0.25), c)
+		draw_circle(Vector2(i * stripe + stripe * 0.5, aw - stripe * 0.25), stripe * 0.5, c)
+	var row := Rect2(0, aw, w, h - aw)
+	var cy := row.get_center().y
+	# name, and under it the ball or the café's line
+	var tx := 16.0
+	draw_string(heavy, Vector2(tx, cy + 6), "ZINC", HORIZONTAL_ALIGNMENT_LEFT, -1, 44, Stage.GREEN)
+	var sub := "CAFÉ PINBALL"
 	if sim != null and sim.state in ["play", "bonus"] and not demo:
-		info = "BALL %d / %d" % [sim.ball_no, Sim.BALLS_PER_GAME]
-		if sim.extra_balls > 0:
-			info += "  +%d" % sim.extra_balls
-		sub = "HIGH  " + Sim._fmt(high)
-	else:
-		info = "HIGH SCORE"
-		sub = Sim._fmt(high)
-	var rx := w - 84
-	_text_right(info, Vector2(rx, aw + 70), 17, Stage.GREEN_DARK, bold)
-	_text_right(sub, Vector2(rx, aw + 96), 17, Stage.NAVY, bold)
+		sub = "BALL %d / %d" % [sim.ball_no, Sim.BALLS_PER_GAME] + ("  +%d" % sim.extra_balls if sim.extra_balls > 0 else "")
+	draw_string(bold, Vector2(tx + 2, cy + 28), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Stage.RED)
 	# pause button
 	var pr := pause_rect()
-	draw_circle(pr.get_center(), 22, Stage.GREEN)
+	draw_circle(pr.get_center(), 21, Stage.GREEN)
 	draw_rect(Rect2(pr.get_center() + Vector2(-7, -9), Vector2(5, 18)), Stage.PAPER)
 	draw_rect(Rect2(pr.get_center() + Vector2(2, -9), Vector2(5, 18)), Stage.PAPER)
-	# the display
-	var d := Rect2(18, aw + 128, w - 36, h - aw - 128 - 16)
+	# the display, between the name and the button
+	var x0 := tx + 150.0
+	var d := Rect2(x0, row.position.y + 8, pr.position.x - 12 - x0, row.size.y - 16)
 	draw_style_box(_panel(), d)
-	var inner := d.grow(-10)
-	_dmd(inner)
+	_dmd(d.grow(-7))
 
 
 func _panel() -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = DISPLAY_BG
-	sb.set_corner_radius_all(14)
+	sb.set_corner_radius_all(10)
 	sb.border_color = Stage.ZINC
-	sb.set_border_width_all(4)
+	sb.set_border_width_all(3)
 	return sb
 
 
@@ -140,8 +136,8 @@ func _text_center(s: String, cx: float, y: float, fs: int, c: Color, f: Font) ->
 ## Amber text with a fine dot grid over it, so it reads as a dot-matrix display.
 func _dmd(r: Rect2) -> void:
 	var cx := r.get_center().x
-	var big := int(clampf(r.size.y * 0.5, 24, 60))
-	var small := int(clampf(r.size.y * 0.22, 13, 24))
+	var big := int(clampf(r.size.y * 0.52, 20, 60))
+	var small := int(clampf(r.size.y * 0.2, 11, 24))
 	if not _msg.is_empty():
 		var t: String = _msg[0]
 		var s: String = _msg[1]
@@ -160,18 +156,18 @@ func _dmd(r: Rect2) -> void:
 		_text_center(Sim._fmt(sim.score), cx, r.position.y + r.size.y * 0.5 + big * 0.18, big, DOT, heavy)
 		_text_center("GAME OVER", cx, r.position.y + r.size.y * 0.88, small, DOT, bold)
 	else:
-		var lines := ["ZINC", "CAFE PINBALL", "TOUCH TO PLAY"]
+		var lines := ["HIGH SCORE", Sim._fmt(high), "TOUCH TO PLAY"]
 		var t: String = lines[int(_time / 2.0) % lines.size()]
 		_text_center(t, cx, r.position.y + r.size.y * 0.5 + big * 0.3, big, DOT, heavy)
 	# the dot grid
-	var step := 4.0
+	var step := 3.0
 	var x := r.position.x
 	while x < r.end.x:
-		draw_line(Vector2(x, r.position.y), Vector2(x, r.end.y), DISPLAY_BG, 1.4)
+		draw_line(Vector2(x, r.position.y), Vector2(x, r.end.y), DISPLAY_BG, 0.9)
 		x += step
 	var y := r.position.y
 	while y < r.end.y:
-		draw_line(Vector2(r.position.x, y), Vector2(r.end.x, y), DISPLAY_BG, 1.4)
+		draw_line(Vector2(r.position.x, y), Vector2(r.end.x, y), DISPLAY_BG, 0.9)
 		y += step
 
 
