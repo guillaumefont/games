@@ -78,7 +78,7 @@ func _ready() -> void:
 	hud.menu_pressed.connect(_show_menu)
 	hud.back_pressed.connect(_menu_back)
 	hud.option_changed.connect(_set_option)
-	hud.update_pressed.connect(force_update)
+	hud.update_pressed.connect(update_tap)
 	sfx = Sfx.new()
 	add_child(sfx)
 	if not save.get("sound", true):
@@ -528,6 +528,7 @@ func _show_pause() -> void:
 
 var _update_note := ""
 var _checking := false
+var _found := {}                 # a newer build the last check found, waiting for UPDATE
 var _chime_t := -1.0
 
 
@@ -538,6 +539,7 @@ func _show_menu() -> void:
 		"shake": bool(save.shake), "board": str(save.board),
 		"show_buzz": OS.has_feature("mobile") or OS.get_environment("ZINC_PHONE") != "",
 		"build": running_id(), "can_update": not OS.has_feature("store"), "note": _update_note,
+		"update_label": "CHECKING…" if _checking else ("UPDATE TO BUILD %d" % int(_found.build) if not _found.is_empty() else "CHECK FOR UPDATES"),
 	}, from)
 
 
@@ -583,16 +585,19 @@ static func running_build() -> int:
 	return maxi(own, int(n) if id.begins_with("b") and n.is_valid_int() else 0)
 
 
-## The menu's FORCE UPDATE: the launch check again, on demand, and no prompt to dismiss. A newer
-## game pack for this app: restart, and the launch check downloads and loads it. A newer app
-## (new shell): download the APK straight away. The web page just reloads.
-func force_update() -> void:
+## The menu's update button: CHECK FOR UPDATES asks update.json (as boot.gd does at launch) and
+## says what it found; only then does it become UPDATE TO BUILD n, which installs it.
+func update_tap() -> void:
 	if _checking:
 		return
-	if OS.has_feature("web"):
-		_note("Reloading the latest build…")
-		JavaScriptBridge.eval("location.reload()")
-		return
+	if _found.is_empty():
+		await check_update()
+	else:
+		install_update()
+
+
+## Looks for a newer build and reports it; installs nothing (Guillaume, 2026-12-09: "check update").
+func check_update() -> void:
 	var base := str(ProjectSettings.get_setting("zinc/update_url", ""))
 	var fallback := str(ProjectSettings.get_setting("zinc/update_fallback_url", ""))
 	if base == "":
@@ -600,28 +605,49 @@ func force_update() -> void:
 		return
 	_checking = true
 	_note("Checking for updates…")
+	_refresh_menu()
 	var remote := await _fetch_update(base)
 	if remote.is_empty() and fallback != "" and fallback != base:
 		remote = await _fetch_update(fallback)
 	_checking = false
+	_found = {}
 	if remote.is_empty():
 		_note("Can't reach the update server. Check the connection and try again.")
-		return
-	var latest := int(remote.get("build", 0))
-	var have := running_build()
-	if latest <= have:
-		_note("Up to date: build %d is the latest." % have)
-		return
-	var shell := str(ProjectSettings.get_setting("zinc/shell", ""))
-	if str(remote.get("shell", "")) == shell and shell != "":
-		_note("Build %d found. Restarting to install it…" % latest)
+	elif int(remote.get("build", 0)) <= running_build():
+		_note("Up to date: build %d is the latest." % running_build())
+	else:
+		_found = remote
+		_note("Build %d is available (you have %d)." % [int(remote.build), running_build()]
+			+ ("" if OS.has_feature("web") or _same_shell(remote) else " It needs a new app download."))
+	_refresh_menu()
+
+
+## Installs what check_update found. A game pack for this app: restart, and the launch check
+## downloads and loads it. A newer app (new shell): open the APK download. The web page reloads.
+func install_update() -> void:
+	var latest := int(_found.get("build", 0))
+	if OS.has_feature("web"):
+		_note("Reloading into build %d…" % latest)
+		JavaScriptBridge.eval("location.reload()")
+	elif _same_shell(_found):
+		_note("Restarting to install build %d…" % latest)
 		_store()
 		await get_tree().create_timer(0.8).timeout
 		OS.set_restart_on_exit(true)
 		get_tree().quit()
 	else:
-		_note("Build %d needs a new app. Downloading it; open the file to install." % latest)
-		OS.shell_open(str(remote._base) + str(remote.get("apk", "zinc.apk")) + "?b=%d" % latest)
+		_note("Downloading build %d; open the file to install it." % latest)
+		OS.shell_open(str(_found._base) + str(_found.get("apk", "zinc.apk")) + "?b=%d" % latest)
+
+
+func _same_shell(remote: Dictionary) -> bool:
+	var shell := str(ProjectSettings.get_setting("zinc/shell", ""))
+	return shell != "" and str(remote.get("shell", "")) == shell
+
+
+func _refresh_menu() -> void:
+	if hud.card_kind == "menu":
+		_show_menu()
 
 
 func _note(t: String) -> void:
