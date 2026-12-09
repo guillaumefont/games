@@ -30,13 +30,16 @@ const FLIP_R := Vector2(32.8, 15.0)
 
 ## Upper flipper on the right, mid-table, worked by the right button: it shoots up the left at
 ## the counter ramp and the orbit.
-const FLIP_U := Vector2(44.9, 50.5)
+const FLIP_U := Vector2(46.4, 50.5)
 const FLIP_U_LEN := 5.8
+## The upper flipper hangs almost vertical against the right wall and swings up to just under
+## horizontal (Guillaume, 2026-12-09: "flipper almost vertical, on the far right").
+const FLIP_U_REST := -75.0
+const FLIP_U_UP := -10.0
 const UGUIDE_TOP := Vector2(PLAY_W - 0.4, 58.6)
-## Under the upper flipper: a slim vertical block from its pivot down to the right wall. The
-## flipper sits close to the wall so the block stays out of the way, and the space under the
-## flipper is open (Guillaume, 2026-12-09: "keep a vertical block but move the flipper to the right").
-const UBODY := [Vector2(45.3, 48.6), Vector2(45.3, 41.0), Vector2(45.9, 39.6), Vector2(PLAY_W, 38.8)]
+## Behind the hanging upper flipper: a slim block between it and the right wall, so no ball gets
+## trapped there; the space under and left of the flipper stays open.
+const UBODY := [Vector2(47.3, 48.6), Vector2(46.5, 45.4), Vector2(46.7, 44.0), Vector2(PLAY_W, 43.2)]
 
 ## The centre wireform ("le zinc", the bar top in steel): its mouth in the middle of the table,
 ## climbing over the menu board and the cups, crossing above the counter ramp at the top,
