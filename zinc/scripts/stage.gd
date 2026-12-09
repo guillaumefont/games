@@ -35,6 +35,10 @@ var _ball_mesh: SphereMesh
 var _ball_mat: StandardMaterial3D
 var _time := 0.0
 var _mats := {}
+var _shadows := {}              # ball id -> MeshInstance3D: a soft dark spot where the ball sits
+var _shadow_mesh: QuadMesh
+var _shadow_mat: StandardMaterial3D
+var _glow_tex: GradientTexture2D
 
 
 func v3(p: Vector2, h: float = 0.0) -> Vector3:
@@ -63,11 +67,34 @@ func setup(s: Sim) -> void:
 	_ball_mesh.rings = 12
 	_ball_mat = StandardMaterial3D.new()
 	_ball_mat.albedo_color = Color("c3c8cf")
-	_ball_mat.metallic = 0.85
-	_ball_mat.roughness = 0.18
+	_ball_mat.metallic = 0.9
+	_ball_mat.roughness = 0.14
+	_shadow_mesh = QuadMesh.new()
+	_shadow_mesh.size = Vector2(Table.BALL_R * 3.4, Table.BALL_R * 3.4)
+	_shadow_mesh.orientation = PlaneMesh.FACE_Y
+	_shadow_mat = StandardMaterial3D.new()
+	_shadow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_shadow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_shadow_mat.albedo_texture = radial(Color(0.12, 0.09, 0.06, 0.55), Color(0.12, 0.09, 0.06, 0.0))
+	_shadow_mat.render_priority = -1
 
 
 # ---------------------------------------------------------------- building helpers
+
+## A round soft spot: inner colour in the middle fading to outer at the edge.
+func radial(inner: Color, outer: Color) -> GradientTexture2D:
+	var g := Gradient.new()
+	g.set_color(0, inner)
+	g.set_color(1, outer)
+	var t := GradientTexture2D.new()
+	t.gradient = g
+	t.fill = GradientTexture2D.FILL_RADIAL
+	t.fill_from = Vector2(0.5, 0.5)
+	t.fill_to = Vector2(1.0, 0.5)
+	t.width = 64
+	t.height = 64
+	return t
+
 
 func mat(c: Color, rough: float = 0.85, metal: float = 0.0) -> StandardMaterial3D:
 	var key := "%s %.2f %.2f" % [c.to_html(), rough, metal]
@@ -117,17 +144,49 @@ func cyl(r_top: float, r_bot: float, h: float, pos: Vector3, m: Material, seg: i
 	return add_mesh(c, m, pos + Vector3(0, h * 0.5, 0), parent)
 
 
-## A wall between two table points: a box of the given thickness, rounded ends as cylinders.
+## A wall between two table points with a rounded top (a half-round bead along it) and, with
+## caps, round ends: no hard edges anywhere the eye lands.
 func wall(a: Vector2, b: Vector2, thick: float, h: float, m: Material, base: float = 0.0, caps: bool = true) -> void:
 	var d := b - a
 	var l := d.length()
 	if l < 0.01:
 		return
+	var r := minf(thick * 0.5, h * 0.5)
+	var body := h - r
 	var mid := (a + b) * 0.5
-	box(Vector3(l, h, thick), v3(mid, base + h * 0.5), m, atan2(d.y, d.x))
+	box(Vector3(l, body, thick), v3(mid, base + body * 0.5), m, atan2(d.y, d.x))
+	var bead := CylinderMesh.new()
+	bead.top_radius = r
+	bead.bottom_radius = r
+	bead.height = l
+	bead.radial_segments = 12
+	bead.rings = 1
+	bead.cap_top = not caps
+	bead.cap_bottom = not caps
+	var bi := add_mesh(bead, m, v3(mid, base + body))
+	bi.rotation = Vector3(0, atan2(d.y, d.x), PI / 2)
 	if caps:
-		cyl(thick * 0.5, thick * 0.5, h, v3(a, base), m, 12)
-		cyl(thick * 0.5, thick * 0.5, h, v3(b, base), m, 12)
+		for p in [a, b]:
+			cyl(r, r, body, v3(p, base), m, 12)
+			var sp := SphereMesh.new()
+			sp.radius = r
+			sp.height = r * 2.0
+			sp.radial_segments = 12
+			sp.rings = 6
+			add_mesh(sp, m, v3(p, base + body))
+
+
+## A polygon with its corners rounded off by r (convex and concave corners alike).
+func soft(poly: PackedVector2Array, r: float) -> PackedVector2Array:
+	var shrunk := Geometry2D.offset_polygon(poly, -r, Geometry2D.JOIN_MITER)
+	if shrunk.is_empty():
+		return poly
+	var grown := Geometry2D.offset_polygon(shrunk[0], r, Geometry2D.JOIN_ROUND)
+	if grown.is_empty():
+		return poly
+	var out := Geometry2D.offset_polygon(grown[0], r * 0.6, Geometry2D.JOIN_ROUND)
+	out = Geometry2D.offset_polygon(out[0], -r * 0.6, Geometry2D.JOIN_ROUND)
+	return out[0] if not out.is_empty() else grown[0]
 
 
 ## A flat polygon (table coords) extruded from y0 to y1, flat shaded.
@@ -214,8 +273,8 @@ func _light() -> void:
 	var sm := ProceduralSkyMaterial.new()
 	sm.sky_top_color = Color("f7f1e4")
 	sm.sky_horizon_color = Color("ffffff")
-	sm.ground_bottom_color = Color("4d5560")
-	sm.ground_horizon_color = Color("9aa2ab")
+	sm.ground_bottom_color = Color("8d949c")
+	sm.ground_horizon_color = Color("d6dadf")
 	sky.sky_material = sm
 	env.sky = sky
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
@@ -335,39 +394,91 @@ func _slings() -> void:
 		var b: Vector2 = m.call(Table.SLING_B)
 		var c: Vector2 = m.call(Table.SLING_C)
 		var tri := PackedVector2Array([a, b, c])
-		prism(tri, 0.0, 2.2, mat(WHITE, 0.7))
-		# white rubber band around, thicker on the kicker
-		wall(a, c, 0.8, 1.6, mat(Color("f7f6f1"), 0.9), 0.3)
-		# coloured plastic on top, a little larger
-		var centre := (a + b + c) / 3.0
-		var big := PackedVector2Array()
+		# the rubber ring stretched round three posts, the wooden body inside it
+		var ring := Geometry2D.offset_polygon(tri, 0.55, Geometry2D.JOIN_ROUND)[0]
+		prism(ring, 0.25, 1.5, mat(Color("f7f6f1"), 0.9))
+		prism(soft(tri, 0.5), 0.0, 1.9, mat(WHITE, 0.7))
 		for p in tri:
-			big.append(centre + (p - centre) * 1.18)
+			cyl(0.45, 0.45, 3.0, v3(p), mat(Color("f7f6f1"), 0.8), 16)
+			cyl(0.3, 0.3, 0.25, v3(p, 3.3), mat(ZINC, 0.25, 0.8), 12)
+		# coloured plastic on top, a little larger, all corners round
 		var pm := own_mat(RED)
+		pm.roughness = 0.4
+		pm.metallic_specular = 0.6
 		sling_mats.append(pm)
+		var big := Geometry2D.offset_polygon(tri, 1.0, Geometry2D.JOIN_ROUND)[0]
 		prism(big, 3.0, 3.3, pm)
 	# plastics over the lane guides' bottom and the ramp mouth
-	prism(PackedVector2Array([Vector2(5.3, 47.5), Vector2(13.4, 47.5), Vector2(13.4, 49.6), Vector2(9.3, 50.6), Vector2(5.3, 49.6)]), 3.0, 3.25, mat(GREEN))
+	prism(soft(PackedVector2Array([Vector2(5.3, 47.5), Vector2(13.4, 47.5), Vector2(13.4, 49.6), Vector2(9.3, 50.6), Vector2(5.3, 49.6)]), 0.6), 3.0, 3.25, mat(GREEN))
 
 
+## Pop bumpers as on a real table: a plastic skirt on the wood, a lit body, the steel ring
+## that snaps down when the ball touches it, and a domed cap with the café's cup on top.
 func _bumpers() -> void:
+	var R := Table.BUMPER_R
+	var caps := [RED, GREEN, RED]
 	for i in Table.BUMPERS.size():
 		var p: Vector2 = Table.BUMPERS[i]
-		# saucer, cup, coffee: an espresso seen from above
-		cyl(Table.BUMPER_R + 1.3, Table.BUMPER_R + 1.4, 0.5, v3(p), mat(WHITE, 0.6), 32)
-		cyl(Table.BUMPER_R + 1.32, Table.BUMPER_R + 1.32, 0.12, v3(p, 0.5), mat(GREEN), 32)
-		var skirt := Node3D.new()
-		skirt.position = v3(p)
-		add_child(skirt)
-		bumper_skirts.append(skirt)
-		var bm := own_mat(WHITE)
+		var root := Node3D.new()
+		root.position = v3(p)
+		add_child(root)
+		# skirt: a soft scalloped plastic flower on the wood
+		var skirt := PackedVector2Array()
+		for k in 64:
+			var a := TAU * k / 64.0
+			skirt.append(Vector2(cos(a), sin(a)) * (R + 0.95 + 0.25 * cos(a * 8.0)))
+		prism(skirt, 0.0, 0.18, mat(WHITE, 0.5), root)
+		cyl(R + 0.35, R + 0.45, 0.12, Vector3(0, 0.18, 0), mat(caps[i].darkened(0.1), 0.6), 40, root)
+		# lit body
+		var bm := StandardMaterial3D.new()
+		bm.albedo_color = Color("fff6e4")
+		bm.roughness = 0.35
+		bm.emission_enabled = true
+		bm.emission = AMBER
+		bm.emission_energy_multiplier = 0.0
 		bumper_mats.append(bm)
-		cyl(Table.BUMPER_R, Table.BUMPER_R * 0.86, 2.6, Vector3(0, 0.5, 0), bm, 32, skirt)
-		cyl(Table.BUMPER_R * 0.84, Table.BUMPER_R * 0.84, 0.1, Vector3(0, 3.05, 0), mat(COFFEE, 0.4), 32, skirt)
-		cyl(Table.BUMPER_R * 0.5, Table.BUMPER_R * 0.5, 0.06, Vector3(0, 3.12, 0), mat(Color("b07a52"), 0.5), 24, skirt)
-		# the handle
-		var h := box(Vector3(1.4, 0.9, 0.6), Vector3(Table.BUMPER_R + 0.5, 1.9, 0), mat(WHITE, 0.6), 0.0, skirt)
-		h.rotation.y = 0.5 + i * 1.3
+		cyl(R * 0.8, R * 0.86, 1.55, Vector3(0, 0.3, 0), bm, 40, root)
+		# steel ring: the part the ball really hits, pulled down on a hit
+		var ring := Node3D.new()
+		root.add_child(ring)
+		bumper_skirts.append(ring)
+		var torus := TorusMesh.new()
+		torus.inner_radius = R - 0.32
+		torus.outer_radius = R
+		torus.rings = 48
+		torus.ring_segments = 12
+		var tm := add_mesh(torus, mat(ZINC, 0.18, 0.9), Vector3(0, 1.25, 0), ring)
+		tm.scale = Vector3(1, 0.9, 1)
+		for k in 3:
+			var a := TAU * k / 3.0 + 0.5
+			cyl(0.12, 0.12, 1.0, Vector3(cos(a) * (R * 0.82), 0.3, sin(a) * (R * 0.82)), mat(ZINC, 0.3, 0.8), 6, ring)
+		# cap: rounded edge, dome, and the cup from above
+		var cm := own_mat(caps[i])
+		cm.roughness = 0.35
+		cm.metallic_specular = 0.6
+		cyl(R * 0.98, R * 0.94, 0.55, Vector3(0, 1.85, 0), cm, 40, root)
+		var rim := TorusMesh.new()
+		rim.inner_radius = R * 0.9
+		rim.outer_radius = R * 1.04
+		rim.rings = 48
+		rim.ring_segments = 10
+		add_mesh(rim, cm, Vector3(0, 2.4, 0), root).scale = Vector3(1, 0.7, 1)
+		var dome := SphereMesh.new()
+		dome.radius = R * 0.92
+		dome.height = R * 1.84
+		dome.is_hemisphere = true
+		dome.radial_segments = 40
+		dome.rings = 10
+		var dm := own_mat(caps[i].lightened(0.12))
+		dm.roughness = 0.25
+		dm.metallic_specular = 0.7
+		var dn := add_mesh(dome, dm, Vector3(0, 2.4, 0), root)
+		dn.scale = Vector3(1, 0.22, 1)
+		var top := 2.4 + dome.get_aabb().end.y * 0.22
+		# the cup from above, printed on the cap: white saucer, cup rim, coffee
+		cyl(R * 0.6, R * 0.6, 0.05, Vector3(0, top - 0.04, 0), mat(WHITE, 0.4), 32, root)
+		cyl(R * 0.42, R * 0.42, 0.08, Vector3(0, top - 0.03, 0), mat(Color("f3e7d0"), 0.4), 32, root)
+		cyl(R * 0.32, R * 0.32, 0.1, Vector3(0, top - 0.03, 0), mat(COFFEE, 0.4), 32, root)
 
 
 func _flipper_poly(len: float, r1: float, r2: float) -> PackedVector2Array:
@@ -414,12 +525,12 @@ func _targets() -> void:
 			var cols := [GREEN, RED, AMBER]
 			box(Vector3((s.b - s.a).length() - 0.3, 2.2, 0.5), Vector3(0, 1.1, 0.0), mat(cols[s.id], 0.7), 0.0, n)
 	# the menu board behind them: a chalk slate on a wooden frame
-	prism(PackedVector2Array(Table.BOARD), 0.0, 2.8, mat(WOOD, 0.8))
+	prism(soft(PackedVector2Array(Table.BOARD), 0.5), 0.0, 2.8, mat(WOOD, 0.8))
 	var slate := PackedVector2Array()
 	var bc := Vector2(22.0, 59.4)
 	for p in Table.BOARD:
 		slate.append(bc + (p - bc) * 0.82)
-	prism(slate, 2.8, 2.9, mat(Color("2f3a35"), 0.9))
+	prism(soft(slate, 0.4), 2.8, 2.9, mat(Color("2f3a35"), 0.9))
 	label("LA CARTE", Vector2(22.0, 59.3), 0.95, PAPER, 0.0, 2.95, 700)
 	# drop target bank housing
 	box(Vector3(1.0, 1.6, 11.6), v3(Vector2(Table.DROP_X + 1.0, 45.2), 0.8), mat(ZINC, 0.4, 0.6))
@@ -477,13 +588,13 @@ func _ramp() -> void:
 		prev_l = l
 		prev_r = r
 	var fm := StandardMaterial3D.new()
-	fm.albedo_color = Color(0.55, 0.8, 0.72, 0.38)
+	fm.albedo_color = Color(0.55, 0.8, 0.72, 0.5)
 	fm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	fm.cull_mode = BaseMaterial3D.CULL_DISABLED
 	fm.roughness = 0.3
 	fm.metallic_specular = 0.6
 	var wm := fm.duplicate()
-	wm.albedo_color = Color(0.8, 0.92, 0.88, 0.3)
+	wm.albedo_color = Color(0.8, 0.92, 0.88, 0.42)
 	var fi := MeshInstance3D.new()
 	fi.mesh = floor_st.commit()
 	fi.material_override = fm
@@ -525,9 +636,9 @@ func _toys() -> void:
 	# The till: a brass cash register on a green counter.
 	var till := PackedVector2Array(Table.TILL)
 	till.append(Vector2(47.7, 78.6))
-	prism(till, 0.0, 2.2, mat(GREEN))
+	prism(soft(till, 0.5), 0.0, 2.2, mat(GREEN))
 	var body := PackedVector2Array([Vector2(42.6, 66.8), Vector2(47.2, 66.8), Vector2(47.2, 72.8), Vector2(42.6, 70.6)])
-	prism(body, 2.2, 5.4, mat(CROISSANT, 0.5, 0.3))
+	prism(soft(body, 0.5), 2.2, 5.4, mat(CROISSANT, 0.5, 0.3))
 	box(Vector3(4.2, 0.3, 1.8), v3(Vector2(44.9, 67.9), 5.5), mat(WHITE, 0.6))
 	for k in 6:
 		var kp := Vector2(43.4 + (k % 3) * 1.3, 67.6 + (k / 3) * 0.9)
@@ -537,7 +648,7 @@ func _toys() -> void:
 	# The espresso machine: a zinc body, red dome, two groups and cups.
 	var esp := PackedVector2Array(Table.ESPRESSO)
 	esp.remove_at(esp.size() - 1)
-	prism(esp, 0.0, 4.6, mat(ZINC, 0.35, 0.55))
+	prism(soft(esp, 0.6), 0.0, 4.6, mat(ZINC, 0.35, 0.55))
 	cyl(1.3, 1.8, 1.4, v3(Vector2(6.7, 81.6), 4.6), mat(RED, 0.5), 24)
 	cyl(0.5, 0.5, 0.7, v3(Vector2(6.7, 81.6), 6.2), mat(CROISSANT, 0.4, 0.4), 12)
 	for gx in [5.6, 7.8]:
@@ -548,7 +659,7 @@ func _toys() -> void:
 func _apron() -> void:
 	var ap := PackedVector2Array([Vector2(-0.1, -9.0), Vector2(Table.PLAY_W, -9.0), Vector2(Table.PLAY_W, 5.6),
 		Vector2(31.0, 5.6), Vector2(29.0, 7.2), Vector2(19.0, 7.2), Vector2(17.0, 5.6), Vector2(-0.1, 5.6)])
-	prism(ap, 0.0, 2.2, mat(Color("ddd2ba"), 0.8))
+	prism(soft(ap, 0.6), 0.0, 2.2, mat(Color("ddd2ba"), 0.8))
 	prism(PackedVector2Array([Vector2(17.6, 5.9), Vector2(30.4, 5.9), Vector2(28.8, 7.0), Vector2(19.2, 7.0)]), 2.2, 2.3, mat(GREEN))
 	# instruction cards
 	for cx in [8.0, 40.0]:
@@ -566,7 +677,27 @@ func insert(name: String, poly: PackedVector2Array, c: Color) -> void:
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.albedo_color = c
 	prism(poly, 0.0, 0.05, m)
-	inserts[name] = [m, c]
+	# the bulb's glow spilling round the insert when lit
+	var lo := poly[0]
+	var hi := poly[0]
+	for p in poly:
+		lo = lo.min(p)
+		hi = hi.max(p)
+	var q := QuadMesh.new()
+	q.orientation = PlaneMesh.FACE_Y
+	var ext := (hi - lo).length() * 1.25 + 1.2
+	q.size = Vector2(ext, ext)
+	var gm := StandardMaterial3D.new()
+	gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	gm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	if _glow_tex == null:
+		_glow_tex = radial(Color(1, 1, 1, 0.7), Color(1, 1, 1, 0.0))
+	gm.albedo_texture = _glow_tex
+	gm.albedo_color = Color(c, 0.0)
+	var gi := add_mesh(q, gm, v3((lo + hi) * 0.5, 0.08))
+	gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	inserts[name] = [m, c, gm]
 
 
 func arrow(c: Vector2, dir: float, size: float) -> PackedVector2Array:
@@ -615,7 +746,9 @@ func lamp(name: String, on: bool, blink: bool = false) -> void:
 	var m: StandardMaterial3D = e[0]
 	var c: Color = e[1]
 	var lit := on and (not blink or fmod(_time, 0.5) < 0.3)
-	m.albedo_color = c.lightened(0.08) if lit else c.lerp(SAND, 0.72)
+	m.albedo_color = c.lightened(0.18) if lit else c.lerp(SAND, 0.72)
+	var gm: StandardMaterial3D = e[2]
+	gm.albedo_color = Color(c.lightened(0.3), 0.4 if lit else 0.0)
 
 
 # ---------------------------------------------------------------- per frame
@@ -637,6 +770,13 @@ func _process(delta: float) -> void:
 		var pos := v3(b.p, Table.BALL_R + b.z)
 		var moved := pos - n.position
 		n.position = pos
+		var sh: MeshInstance3D = _shadows.get(b.id)
+		if sh == null:
+			sh = add_mesh(_shadow_mesh, _shadow_mat, Vector3.ZERO)
+			sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_shadows[b.id] = sh
+		sh.position = v3(b.p + Vector2(0.35, 0.25), b.z + 0.04)
+		sh.scale = Vector3.ONE * (1.0 + b.z * 0.08)
 		# roll: turn about the axis across the motion
 		var dist := Vector2(moved.x, moved.z).length()
 		if dist > 0.0001 and dist < 10.0:
@@ -646,14 +786,17 @@ func _process(delta: float) -> void:
 		if not seen.has(id):
 			balls[id].queue_free()
 			balls.erase(id)
+			if _shadows.has(id):
+				_shadows[id].queue_free()
+				_shadows.erase(id)
 	# flippers
 	for i in 2:
 		flipper_nodes[i].rotation.y = sim.flippers[i].angle()
 	# bumpers flash, skirts dip
 	for i in 3:
 		var f: float = sim.bumper_flash[i] / 0.15
-		bumper_mats[i].albedo_color = WHITE.lerp(AMBER, f)
-		bumper_skirts[i].position.y = -0.5 * f
+		bumper_mats[i].emission_energy_multiplier = 1.6 * f
+		bumper_skirts[i].position.y = -0.7 * f
 	for i in 2:
 		sling_mats[i].albedo_color = RED.lerp(Color("ffd28a"), sim.sling_flash[i] / 0.12)
 	# drop targets sink

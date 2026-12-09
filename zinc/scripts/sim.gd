@@ -10,14 +10,15 @@ const HZ := 60
 ## real table seen at arm's length: a fall from the top to the flippers takes ~1.5 s.
 const SPEED := 0.55
 const SUB := 8
-const G := 265.0               # cm/s² down the table: a real 6.5° slope is ~111, the screen is small
+const G := 320.0               # cm/s² down the table: heavier than real so the ball drops with weight (Guillaume: "a bit of heft")
 const ROLL := 5.0              # rolling resistance, cm/s²
+const WALL_DEAD := 0.75         # walls and guides keep only 75% of their bounce: a steel ball thuds
 const MAX_SPEED := 620.0
-const FLIP_UP_SPEED := 42.0    # rad/s
+const FLIP_UP_SPEED := 48.0    # rad/s
 const FLIP_DOWN_SPEED := 20.0
 const FLIP_E := 0.42
-const FLIP_E_REST := 0.18
-const BUMPER_KICK := 255.0
+const FLIP_E_REST := 0.05      # a resting flipper soaks the ball up: it lands and stays
+const BUMPER_KICK := 275.0
 const SLING_KICK := 230.0
 const SLING_MIN := 28.0
 const PLUNGE_MIN := 190.0
@@ -390,8 +391,9 @@ func _hit_seg(b: Ball, s: Table.Seg) -> void:
 	var vn := b.v.dot(n)
 	if vn >= 0.0:
 		return
-	b.v -= (1.0 + s.e) * vn * n
-	b.v -= (b.v - b.v.dot(n) * n) * 0.015   # a little grip along the wall
+	var e := s.e * WALL_DEAD if s.kind == "wall" else s.e
+	b.v -= (1.0 + e) * vn * n
+	b.v -= (b.v - b.v.dot(n) * n) * 0.03   # grip along the wall: the ball rolls, it does not skate
 	match s.kind:
 		"sling":
 			if -vn > SLING_MIN and not tilted and _ready("sling%d" % s.id, 0.12):

@@ -63,3 +63,8 @@ CI) is the main scene and must not use any game class. Avoid needless edits to `
 ## Framing (Guillaume, 2026-12-09)
 The table must fill as much of the phone as possible: compact one-row backglass (`BACKGLASS_H` 128, title + display + pause on one row) and a steep camera (pitch 72→54) fitted tightly to the cabinet with no margins. Don't grow the backglass or add margins back.
 Notch (Guillaume, 2026-12-09: "the scoreboard interferes with the notch"): `game.gd _safe_top()` reads the display safe area on phones and the backglass awning grows by that inset (`Backglass.inset`), so the score row sits below the cutout. `ZINC_NOTCH=<px>` fakes a notch for screenshots.
+
+## Feel and finish (Guillaume, 2026-12-09: "a little bit of heft", "too many sharp angles", "bumpers don't look like bumpers")
+- Heft: `G` 320 with `FLIP_UP_SPEED` 48 (shot reach about the same as before, the ball drops harder), walls keep 75% of their bounce (`WALL_DEAD`), a resting flipper soaks the ball (`FLIP_E_REST` 0.05), more grip along walls. Feedback in game.gd: `thud` on flipper hits and hard wall hits, a rolling rumble that follows the fastest ball (`Sfx.roll`), and a short camera jolt (`SHAKE`, via `cam.h_offset/v_offset`, never the camera fit).
+- `tools/shot_sweep.gd` plays 12 bot games and prints shots per game: run it before and after any physics change.
+- Look: pop bumpers are skirt + lit body (emission on hit) + steel ring (drops on hit) + domed cap with the cup printed on top. `Stage.wall` has a rounded bead on top and round ends; `Stage.soft(poly, r)` rounds a polygon's corners: use it for every new prism. Slings are a rubber ring round three posts under a rounded plastic. Inserts have an additive glow quad when lit; balls have a soft contact shadow.

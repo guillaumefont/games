@@ -50,7 +50,13 @@ func _ready() -> void:
 		"start": _arp([1046.0, 1318.5, 1568.0], 0.05, 0.22),
 		"game_over": _arp([523.3, 392.0, 329.6, 261.6], 0.16, 0.3),
 		"nudge": _thunk(50.0, 0.12, 0.5, 0.2),
+		"thud": _thunk(52.0, 0.09, 0.55, 0.12),
 	}
+	# the ball rolling on the wood: a low rumble that follows the ball's speed
+	_rumble = AudioStreamPlayer.new()
+	_rumble.stream = _rumble_loop()
+	_rumble.volume_db = -60.0
+	add_child(_rumble)
 
 
 func play(kind: String, vol_db: float = 0.0) -> void:
@@ -61,6 +67,46 @@ func play(kind: String, vol_db: float = 0.0) -> void:
 	p.stream = sounds[kind]
 	p.volume_db = vol_db
 	p.play()
+
+
+var _rumble: AudioStreamPlayer
+var _rumble_level := 0.0
+
+
+## Speed of the fastest ball rolling on the playfield, cm/s on screen; 0 when none.
+func roll(speed: float) -> void:
+	if _rumble == null:
+		return
+	var target := 0.0 if muted or speed <= 0.0 else clampf(speed / 260.0, 0.0, 1.0)
+	_rumble_level = 0.0 if target == 0.0 and speed <= 0.0 else lerpf(_rumble_level, target, 0.25)
+	if _rumble_level < 0.02:
+		if _rumble.playing:
+			_rumble.stop()
+		return
+	if not _rumble.playing:
+		_rumble.play()
+	_rumble.volume_db = linear_to_db(_rumble_level * 0.55)
+	_rumble.pitch_scale = 0.8 + _rumble_level * 0.5
+
+
+func _rumble_loop() -> AudioStreamWAV:
+	var s := _buf(1.0)
+	var lp := 0.0
+	var lp2 := 0.0
+	for i in s.size():
+		lp = lerpf(lp, _rand(), 0.05)
+		lp2 = lerpf(lp2, lp, 0.2)
+		s[i] = lp2 * 2.2
+	# fade the seam so the loop does not click
+	var n := 400
+	for i in n:
+		var k := float(i) / n
+		s[i] = s[i] * k + s[s.size() - n + i] * (1.0 - k)
+	s.resize(s.size() - n)
+	var w := _wav(s)
+	w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	w.loop_end = s.size()
+	return w
 
 
 func _rand() -> float:
