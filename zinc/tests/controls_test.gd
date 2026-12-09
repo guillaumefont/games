@@ -144,7 +144,7 @@ func menu_checks(size: Vector2) -> void:
 	check(game.hud.card_kind == "menu" and game.paused, "Menu opens over the paused game")
 	check(_find_label(game.hud.card, "LE ZINC") != null, "the menu shows the board")
 	check(_find_label(game.hud.card, "Dev build") != null, "the menu shows the build")
-	check(_find_button(game.hud.card, "FORCE UPDATE") != null, "the menu offers a forced update")
+	check(_find_button(game.hud.card, "CHECK FOR UPDATES") != null, "the menu offers an update check")
 	check(_find_button(game.hud.card, "BALL SPEED: NORMAL") == null and _find_label(game.hud.card, "Ball speed") == null, "no ball speed option in the menu either")
 	var sl := _find_slider(game.hud.card)
 	sl.value = 0.0
@@ -156,9 +156,17 @@ func menu_checks(size: Vector2) -> void:
 	await click(_find_button(game.hud.card, "LEFT").get_global_rect().get_center())
 	await frames(2)
 	check(game.save.left and game.hud.card_kind == "menu", "Plunger hand: left")
-	await click(_find_button(game.hud.card, "FORCE UPDATE").get_global_rect().get_center())
+	await click(_find_button(game.hud.card, "CHECK FOR UPDATES").get_global_rect().get_center())
 	await frames(2)
-	check(game.hud.update_note.visible and game.hud.update_note.text.contains("no update source"), "force update says why it can't run in a dev build")
+	check(game.hud.update_note.visible and game.hud.update_note.text.contains("no update source"), "the update check says why it can't run in a dev build")
+	check(game._found.is_empty() and _find_button(game.hud.card, "CHECK FOR UPDATES") != null, "a check installs nothing by itself")
+	game._found = {"build": 999, "shell": "other", "_base": "https://example.invalid/"}
+	game._show_menu()
+	await frames(2)
+	check(_find_button(game.hud.card, "UPDATE TO BUILD 999") != null, "a newer build found turns the button into Update to build n")
+	game._found = {}
+	game._show_menu()
+	await frames(2)
 	await click(_find_button(game.hud.card, "BACK").get_global_rect().get_center())
 	await frames(2)
 	check(game.hud.card_kind == "pause", "Back returns to the pause card")
