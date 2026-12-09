@@ -30,6 +30,11 @@ static func page() -> Color:
 
 
 ## The accent for bars and marks on the page (a lower contrast is enough for shapes).
+## Text and marks drawn on a solid accent block: ink on a light paint (yellow, white), white on a dark one.
+static func on_accent() -> Color:
+	return Home.INK if accent.get_luminance() > 0.55 else Color.WHITE
+
+
 static func accent_mark() -> Color:
 	return accent_on_page(3.0)
 
@@ -113,6 +118,8 @@ static func shadow_label(l: Label) -> Label:
 class Chip:
 	extends Control
 	var primary := false
+	## The screen's main action (`Hud.go_button`): a solid slanted block in the accent.
+	var cta := false
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -133,7 +140,9 @@ class Chip:
 		var down := b.button_pressed or (b.get_draw_mode() == BaseButton.DRAW_PRESSED)
 		var dark := Home.is_dark()
 		var fg := Color.WHITE if dark else Home.INK
-		if Home.is_carbon():
+		if cta:
+			_draw_cta(r, off, lit, down, fg)
+		elif Home.is_carbon():
 			draw_rect(Rect2(0, 0, r.size.x, 1.0), Color(fg, 0.14 if dark else 0.2))
 			if lit or down:
 				draw_rect(Rect2(0, 1, r.size.x, r.size.y - 1), Color(fg, 0.1 if down else 0.05))
@@ -150,6 +159,35 @@ class Chip:
 			draw_rect(r, c)
 			if b.has_focus() and not off:
 				draw_rect(r.grow(3), Ui.accent if not primary else fg, false, 2.0)
+
+	## Guillaume, 2026-12-09, on the car pick's "Race with the Proto" (a thin text row): "The play
+	## button should be much more obvious. And maybe on the right side". A full accent block with a
+	## hard offset shadow (like the class tabs), white or ink text by the paint's brightness, and a
+	## pair of chevrons pointing on.
+	func _draw_cta(r: Rect2, off: bool, lit: bool, down: bool, fg: Color) -> void:
+		var k := r.size.y * 0.28
+		var body := Rect2(r.position + (Vector2(3, 4) if down else Vector2.ZERO), r.size - Vector2(6, 6))
+		var c := Ui.accent
+		if off:
+			c = Color(fg, 0.16)
+		elif down:
+			c = c.darkened(0.12)
+		elif lit:
+			c = c.lightened(0.1)
+		if not down:
+			draw_colored_polygon(Ui.slant(Rect2(body.position + Vector2(5, 6), body.size), k), Color(0, 0, 0, 0.28 if not off else 0.1))
+		draw_colored_polygon(Ui.slant(body, k), c)
+		var on := Ui.on_accent() if not off else Color(fg, 0.4)
+		# chevrons at the right end
+		var h := body.size.y * 0.3
+		var cx := body.end.x - k - h * 1.6
+		var cy := body.get_center().y
+		for i in 2:
+			var x := cx + i * h * 0.75
+			draw_polyline(PackedVector2Array([Vector2(x - h * 0.35, cy - h * 0.6), Vector2(x + h * 0.25, cy), Vector2(x - h * 0.35, cy + h * 0.6)]), Color(on, 0.55 + 0.45 * i), maxf(3.0, h * 0.24), true)
+		var b := get_parent() as Button
+		if b.has_focus() and not off and not b.is_hovered():
+			draw_polyline(Ui.slant(body.grow(4), k) + PackedVector2Array([Ui.slant(body.grow(4), k)[0]]), fg, 2.0, true)
 
 
 ## The SKIDIT logo: heavy italic letters, an accent racing stripe through them, two tyre marks

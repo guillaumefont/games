@@ -49,7 +49,7 @@ physics, drafting, road dirt".
   (`Tracks.surface`: tarmac = Road, gravel = Dirt). Then the car, not the class ("you may have more than one
   in a single class"): the garage screen itself ("choose the car by seeing it like in the garage"): `car_pick`
   set, `show_garage` swipes only through your cars that race there (`Game.cars_for` via `_garage_order`) and
-  its action row reads "Race with the X"; the pick's class is the race's `car_class`. One car: no pick screen. Class names come from
+  its action row is Back plus a big solid RACE block on the right (Guillaume, 2026-12-09: "much more obvious... on the right side"; `Hud.go_button`, used for every screen's main action); the pick's class is the race's `car_class`. One car: no pick screen. Class names come from
   `Sim.CLASS_NAMES`, colours from `Ui.CLASS_COLORS`, surfaces from `Ui.SURFACES`.
 - **Classes now** (Guillaume, 2026-12-07): `gt` (Proto, Dart, Wedge, Speedster), `muscle` (Muscle, Roadster),
   `rally` (Arches, Hybrid: recent rally cars traced from his photos). Races never mix classes. Tarmac circuits
