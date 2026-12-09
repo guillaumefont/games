@@ -33,7 +33,10 @@ const FLIP_R := Vector2(32.8, 15.0)
 const FLIP_U := Vector2(43.4, 50.5)
 const FLIP_U_LEN := 5.8
 const UGUIDE_TOP := Vector2(PLAY_W - 0.4, 58.6)
-const UBLOCK := [Vector2(45.5, 47.0), Vector2(45.5, 39.6), Vector2(PLAY_W, 38.4)]
+## Under the upper flipper: one smooth convex body from its pivot down to the right wall (the
+## old block made a hook there, Guillaume 2026-12-09: "smooth the space below, fill it").
+const UBODY := [Vector2(43.75, 49.3), Vector2(43.95, 47.6), Vector2(44.35, 45.6), Vector2(44.95, 43.5),
+	Vector2(45.75, 41.4), Vector2(46.75, 39.5), Vector2(PLAY_W, 37.9)]
 
 ## The centre wireform ("le zinc", the bar top in steel): its mouth in the middle of the table,
 ## climbing over the menu board and the cups, crossing above the counter ramp at the top,
@@ -66,7 +69,7 @@ const LANE_NAMES := ["C", "A", "F", "E"]
 
 ## Slingshots (left; right mirrors): top, bottom-left, bottom-right corners. A-C is the kicker.
 const SLING_A := Vector2(7.8, 31.0)
-const SLING_B := Vector2(8.6, 23.4)
+const SLING_B := Vector2(7.8, 23.0)
 const SLING_C := Vector2(12.6, 21.5)
 
 ## Inlane / outlane separator and the inlane guide down to the flipper.
@@ -74,7 +77,6 @@ const SEP_X := 4.2
 const SEP_TOP := 34.0
 const GUIDE_A := Vector2(4.2, 20.0)
 const GUIDE_B := Vector2(15.0, 16.3)
-const INLANE_BEND := 5.0
 
 ## Left orbit (the spinner lane): guide wall, one-way gate at its top, spinner line.
 const ORBIT_X := 4.6
@@ -124,11 +126,10 @@ const BOARD := [Vector2(27.6, 79.6), Vector2(27.6, 81.2), Vector2(22.0, 84.5), V
 const TILL := [Vector2(42.0, 94.9), Vector2(42.0, 88.2), Vector2(47.7, 88.2)]
 const ESPRESSO := [Vector2(4.6, 105.6), Vector2(4.6, 100.0), Vector2(8.8, 100.0), Vector2(8.8, 105.6), Vector2(6.7, 108.6), Vector2(4.6, 105.6)]
 
-## Bottom corners (left; right mirrors): a curved guide from the outer wall under the inlane and
-## the flipper down to the drain, so a ball through an outlane is seen going to the middle
-## (Guillaume's sketch, 2026-12-09), instead of the old open floor in the corners.
-const CORNER := [Vector2(0.0, 22.0), Vector2(0.45, 16.5), Vector2(2.1, 12.0), Vector2(5.0, 8.8),
-	Vector2(9.2, 6.6), Vector2(13.8, 5.7), Vector2(17.2, 5.5)]
+## Bottom corners (left; right mirrors): from the outer wall, a sharp corner, then a straight
+## guide under the inlane and the flipper down to the drain, so a ball through an outlane is seen
+## going to the middle. Angular on purpose to slow it (Guillaume's sketches, 2026-12-09).
+const CORNER := [Vector2(0.0, 22.0), Vector2(0.0, 9.0), Vector2(17.2, 5.5)]
 
 ## Kickback in the left outlane.
 const KICKBACK_V := Vector2(42.0, 175.0)
@@ -215,21 +216,12 @@ var circles: Array[Circle] = []
 var sensors: Array[Sensor] = []
 
 
-## The inlane's turn from the separator onto the flipper guide, rounded (radius INLANE_BEND): a
-## sharp corner there knocked half the speed off every ball rolling down the inlane
-## (Guillaume, 2026-12-09: "the ball still rolls slow at the bottom").
-static func inlane_bend() -> PackedVector2Array:
-	var d1 := Vector2(0, -1)
-	var d2 := (GUIDE_B - GUIDE_A).normalized()
-	var turn := d1.angle_to(d2)
-	var t := INLANE_BEND * tan(absf(turn) * 0.5)
-	var p0 := GUIDE_A - d1 * t
-	var c := p0 + Vector2(INLANE_BEND, 0)
-	var pts := PackedVector2Array()
-	var a0 := (p0 - c).angle()
-	for i in 9:
-		pts.append(c + Vector2.from_angle(a0 + turn * i / 8.0) * INLANE_BEND)
-	return pts
+## The solid under and behind the upper flipper: its guide, the right wall, the smooth body.
+static func upper_body() -> PackedVector2Array:
+	var poly := PackedVector2Array([FLIP_U, UGUIDE_TOP, Vector2(PLAY_W, UGUIDE_TOP.y)])
+	for i in range(UBODY.size() - 1, -1, -1):
+		poly.append(UBODY[i])
+	return poly
 
 
 static func mirror(p: Vector2) -> Vector2:
@@ -336,8 +328,7 @@ func _init() -> void:
 	# just above the right outlane, as the drop bank did on the shorter table: the right side
 	# must not be one long chute into the outlane.
 	segs.append(Seg.new(UGUIDE_TOP, FLIP_U + Vector2(0.2, 1.0), 0.35, 0.4, "wall"))
-	_poly(PackedVector2Array([FLIP_U + Vector2(0.3, -1.0), UBLOCK[0], UBLOCK[1], UBLOCK[2]]), 0.3, 0.4)
-	circles.append(Circle.new(UBLOCK[1] + Vector2(-0.3, 0.0), 0.55, 0.6, "post"))
+	_poly(PackedVector2Array([FLIP_U + Vector2(0.3, -1.0)] + UBODY), 0.3, 0.4)
 
 	# La carte: the café's menu board, three stand-up targets on its front edge, a roof
 	# on top so no ball rests on it.
@@ -361,9 +352,9 @@ func _init() -> void:
 	for right in [false, true]:
 		var m := func(p: Vector2) -> Vector2: return mirror(p) if right else p
 		circles.append(Circle.new(m.call(Vector2(SEP_X, SEP_TOP)), 0.65, 0.75, "post"))
-		var lane := PackedVector2Array([Vector2(SEP_X, SEP_TOP)])
-		lane.append_array(inlane_bend())
-		lane.append(GUIDE_B)
+		# angular on purpose (Guillaume, 2026-12-09: "make these angular so they slow down the
+		# ball"): the ball knocks into the corner and comes onto the flipper tamed
+		var lane := PackedVector2Array([Vector2(SEP_X, SEP_TOP), GUIDE_A, GUIDE_B])
 		for i in lane.size():
 			lane[i] = m.call(lane[i])
 		_poly(lane, 0.35, 0.3)
