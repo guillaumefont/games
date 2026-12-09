@@ -36,7 +36,11 @@ var _clock := 0.0
 
 func _ready() -> void:
 	_load()
-	sim = Sim.new(int(Time.get_unix_time_from_system()) & 0xffff)
+	if OS.get_environment("ZINC_BOARD") != "":
+		save.board = OS.get_environment("ZINC_BOARD")   # screenshots of one board (tools/shots.gd)
+	if not Boards.has(str(save.board)):
+		save.board = "zinc"
+	sim = Sim.new(int(Time.get_unix_time_from_system()) & 0xffff, Boards.spec(str(save.board)))
 	ui = Control.new()
 	ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -88,7 +92,7 @@ func _ready() -> void:
 	_update_high()
 	get_viewport().size_changed.connect(_layout)
 	_layout()
-	hud.show_title(save.high)
+	hud.show_title(_highs())
 	_start_demo()
 
 
@@ -550,12 +554,18 @@ func _menu_back() -> void:
 	if hud.menu_from == "pause" and paused:
 		_show_pause()
 	else:
-		hud.show_title(save.high)
+		hud.show_title(_highs())
 
 
 func _set_option(key: String, value: Variant) -> void:
 	if key == "board":
-		save.board = value       # one board today; a second one would be loaded here
+		if value == save.board:
+			return
+		save.board = value
+		_store()
+		# a new board is a new table: rebuild the scene on it, back to the title
+		get_tree().reload_current_scene.call_deferred()
+		return
 	else:
 		save[key] = value
 	_store()
@@ -681,12 +691,12 @@ func _quit_game() -> void:
 	paused = false
 	hud.close_card()
 	backglass.clear_messages()
-	hud.show_title(save.high)
+	hud.show_title(_highs())
 	_start_demo()
 
 
 func _game_over() -> void:
-	var highs: Array = save.high
+	var highs: Array = _highs()
 	var rank := 0
 	while rank < highs.size() and int(highs[rank]) >= sim.score:
 		rank += 1
@@ -695,20 +705,31 @@ func _game_over() -> void:
 		highs.resize(mini(highs.size(), 5))
 	else:
 		rank = -1
-	save.high = highs
+	save[_high_key()] = highs
 	_store()
 	_update_high()
 	if sim.matched:
 		sfx.play("knocker")
 	get_tree().create_timer(1.6).timeout.connect(func():
 		if sim.state == "over" and not demo:
-			hud.show_over(sim.score, save.high, rank, sim.match_no, sim.matched)
+			hud.show_over(sim.score, _highs(), rank, sim.match_no, sim.matched)
 			_start_demo())
 
 
 func _update_high() -> void:
-	backglass.high = int(save.high[0]) if not save.high.is_empty() else 0
-	backglass.highs = save.high.duplicate()
+	backglass.high = int(_highs()[0]) if not _highs().is_empty() else 0
+	backglass.highs = _highs().duplicate()
+
+
+## Top scores are kept per board: Le Zinc's under "high", as before boards existed.
+func _high_key() -> String:
+	return "high" if str(save.board) == "zinc" else "high_" + str(save.board)
+
+
+func _highs() -> Array:
+	if not save.has(_high_key()):
+		save[_high_key()] = []
+	return save[_high_key()]
 
 
 func _load() -> void:

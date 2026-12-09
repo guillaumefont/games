@@ -20,6 +20,7 @@ const BIG_NEWS := ["JACKPOT", "EXTRA BALL", "HAPPY HOUR", "SERVICE COMPRIS", "SK
 		"SHOOT AGAIN", "BALL SAVED"]
 const ALERTS := ["TILT", "DANGER"]
 const MARQUEE := "SERVE THE ORDERS  ·  LOCK THE CROISSANTS  ·  HAPPY HOUR ON THE RAMPS"
+const MARQUEE_GEN := "SERVE THE ORDERS  ·  LOCK AT THE TILL  ·  HAPPY HOUR ON THE RAMPS"
 const MARQUEE_SPEED := 200.0
 
 const ENTER := 0.24           # a callout's way in
@@ -367,7 +368,7 @@ func _draw_attract(r: Rect2) -> void:
 	if highs.size() > 1:
 		scenes.insert(2, "top")
 	var lens := {"logo": 3.0, "high": 2.6, "top": 0.9 * mini(highs.size(), 5) + 0.6, "marquee": 0.0, "touch": 2.8}
-	var mw := heavy.get_string_size(MARQUEE, HORIZONTAL_ALIGNMENT_LEFT, -1, _big()).x
+	var mw := heavy.get_string_size(_marquee(), HORIZONTAL_ALIGNMENT_LEFT, -1, _big()).x
 	lens.marquee = (mw + r.size.x) / MARQUEE_SPEED
 	var total := 0.0
 	for n in scenes:
@@ -408,7 +409,7 @@ func _draw_attract(r: Rect2) -> void:
 				_line("%d.  %s" % [j + 1, Sim._fmt(int(highs[j]))], cx, yy, big - 6, heavy, DOT)
 		"marquee":
 			var x := r.size.x - t * MARQUEE_SPEED
-			_screen.draw_string(heavy, Vector2(x, r.size.y * 0.5 + big * 0.36), MARQUEE, HORIZONTAL_ALIGNMENT_LEFT, -1, big, DOT)
+			_screen.draw_string(heavy, Vector2(x, r.size.y * 0.5 + big * 0.36), _marquee(), HORIZONTAL_ALIGNMENT_LEFT, -1, big, DOT)
 		"touch":
 			var on := fmod(t, 0.7) < 0.5
 			_line("TOUCH TO PLAY", cx, r.size.y * 0.5 + big * 0.3, big - 4, heavy, DOT if on else Color(DOT, 0.3))
@@ -507,7 +508,7 @@ func _status_line() -> String:
 	if sim.tilted:
 		return "TILT"
 	if sim.order >= 0:
-		var o: Dictionary = Sim.ORDERS[sim.order]
+		var o: Dictionary = sim.orders[sim.order]
 		return "%s  %d/%d  %ds" % [o.name, mini(sim.order_count, o.goal), o.goal, ceili(sim.order_t)]
 	if sim.multiball:
 		return "HAPPY HOUR  JACKPOT " + Sim._fmt(sim.jackpot)
@@ -520,3 +521,7 @@ func _status_line() -> String:
 	if sim.mult > 1:
 		return "BONUS X%d" % sim.mult
 	return "BALL %d" % sim.ball_no
+
+
+func _marquee() -> String:
+	return MARQUEE if sim == null or sim.table.spec.is_empty() else MARQUEE_GEN

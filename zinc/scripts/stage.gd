@@ -19,6 +19,7 @@ const WHITE := Color("fffdf8")
 const SAND := Color("e4d6b9")
 
 var sim: Sim
+var gen := false                 # a generated board (Board), not Le Zinc: no Le Zinc toys or art
 var font: Font
 var balls := {}                  # ball id -> Node3D
 var flipper_nodes: Array[Node3D] = []
@@ -57,6 +58,7 @@ func v3(p: Vector2, h: float = 0.0) -> Vector3:
 
 func setup(s: Sim) -> void:
 	sim = s
+	gen = not sim.table.spec.is_empty()
 	font = load("res://fonts/Inter-Variable.ttf")
 	_light()
 	_cabinet()
@@ -334,6 +336,7 @@ func _playfield() -> void:
 	vp.disable_3d = true
 	var art := PlayfieldArt.new()
 	art.px = px
+	art.spec = sim.table.spec
 	art.font = font
 	vp.add_child(art)
 	add_child(vp)
@@ -401,6 +404,15 @@ func _walls() -> void:
 	plunger.position = v3(Vector2(Table.LANE_X, Table.PLUNGER_Y))
 	# a sign up the shooter lane
 	label("ZINC", Vector2(Table.LANE_X, 40.0), 2.2, GREEN, PI / 2, 0.06, 800)
+	if gen:
+		# a generated board's ramp mouths: a green plastic over the back of each
+		for r in sim.table.spec.get("ramps", []):
+			var c := Board.v2(r.mouth)
+			var d := Board.v2(r.dir).normalized()
+			var p := d.orthogonal()
+			var hw: float = r.half + 0.9
+			var a1 := c + d * (Board.MOUTH_FRONT - 0.6)
+			prism(soft(PackedVector2Array([a1 - p * hw, a1 + p * hw, a1 + p * hw + d * 2.2, a1 + d * 3.6, a1 - p * hw + d * 2.2]), 0.6), 3.0, 3.25, mat(GREEN))
 
 
 func _slings() -> void:
@@ -425,6 +437,8 @@ func _slings() -> void:
 		var big := Geometry2D.offset_polygon(tri, 1.0, Geometry2D.JOIN_ROUND)[0]
 		prism(big, 3.0, 3.3, pm)
 	# plastics over the lane guides' bottom and the ramp mouth
+	if gen:
+		return
 	prism(soft(PackedVector2Array([Vector2(5.3, 69.5), Vector2(13.4, 69.5), Vector2(13.4, 71.6), Vector2(9.3, 72.6), Vector2(5.3, 71.6)]), 0.6), 3.0, 3.25, mat(GREEN))
 
 
@@ -433,8 +447,14 @@ func _slings() -> void:
 func _bumpers() -> void:
 	var R := Table.BUMPER_R
 	var caps := [RED, GREEN, RED]
-	for i in Table.BUMPERS.size():
-		var p: Vector2 = Table.BUMPERS[i]
+	var spots: Array = Table.BUMPERS
+	if gen:
+		spots = []
+		for c in sim.table.circles:
+			if c.kind == "bumper":
+				spots.append(c.c)
+	for i in spots.size():
+		var p: Vector2 = spots[i]
 		var root := Node3D.new()
 		root.position = v3(p)
 		add_child(root)
@@ -539,7 +559,12 @@ func _targets() -> void:
 			add_child(n)
 			standup_nodes.append(n)
 			var cols := [GREEN, RED, AMBER]
+			if gen:
+				n.rotation.y = -(s.b - s.a).angle()
 			box(Vector3((s.b - s.a).length() - 0.3, 2.2, 0.5), Vector3(0, 1.1, 0.0), mat(cols[s.id], 0.7), 0.0, n)
+	if gen:
+		_gen_targets()
+		return
 	# the menu board behind them: a chalk slate on a wooden frame
 	prism(soft(PackedVector2Array(Table.BOARD), 0.5), 0.0, 2.8, mat(WOOD, 0.8))
 	var slate := PackedVector2Array()
@@ -560,6 +585,20 @@ func _targets() -> void:
 	# the till's saucer: a dark hole with a zinc rim
 	cyl(Table.SCOOP_R + 0.9, Table.SCOOP_R + 0.9, 0.08, v3(Table.SCOOP, 0.0), mat(ZINC, 0.3, 0.7), 24)
 	cyl(Table.SCOOP_R + 0.35, Table.SCOOP_R + 0.35, 0.1, v3(Table.SCOOP, 0.02), mat(Color("2a2522")), 24)
+
+
+## A generated board's target backs (wood, pointed behind the faces) and its saucer.
+func _gen_targets() -> void:
+	for t in sim.table.spec.get("banks", []) + sim.table.spec.get("standups", []):
+		var c := Board.v2(t.c)
+		var n := Board.v2(t.n).normalized()
+		var along := n.orthogonal()
+		var half: float = t.w * t.get("count", 1) * 0.5
+		var apex := c - n * (1.2 if t.has("count") else maxf(2.5, half * 0.8))
+		prism(soft(PackedVector2Array([c - along * half - n * 0.4, apex, c + along * half - n * 0.4]), 0.4), 0.0, 2.4, mat(WOOD, 0.8))
+	if sim.table.has_scoop:
+		cyl(Table.SCOOP_R + 0.9, Table.SCOOP_R + 0.9, 0.08, v3(sim.table.scoop, 0.0), mat(ZINC, 0.3, 0.7), 24)
+		cyl(Table.SCOOP_R + 0.35, Table.SCOOP_R + 0.35, 0.1, v3(sim.table.scoop, 0.02), mat(Color("2a2522")), 24)
 
 
 func _ramp() -> void:
@@ -679,6 +718,9 @@ func _wire_ramp(r: Table.Ramp) -> void:
 
 
 func _toys() -> void:
+	if gen:
+		_flyer_meshes()
+		return
 	# The till: a brass cash register on a green counter.
 	var till := PackedVector2Array(Table.TILL)
 	till.append(Vector2(47.7, 100.6))
@@ -710,6 +752,11 @@ func _toys() -> void:
 	for gx in [5.6, 7.8]:
 		cyl(0.55, 0.55, 1.2, v3(Vector2(gx, 99.6), 2.2), mat(NAVY, 0.5), 12, espresso)
 		cyl(0.6, 0.45, 0.9, v3(Vector2(gx, 99.2), 0.0), mat(WHITE, 0.6), 12, espresso)
+	_flyer_meshes()
+
+
+## Coins and steam puffs, for la caisse's burst.
+func _flyer_meshes() -> void:
 	_coin_mesh = CylinderMesh.new()
 	_coin_mesh.top_radius = 0.75
 	_coin_mesh.bottom_radius = 0.75
@@ -743,7 +790,7 @@ func _kicker() -> void:
 ## La caisse bursts: coins fly up out of the till and off the table.
 func _burst() -> void:
 	for i in 40:
-		var n := add_mesh(_coin_mesh, _coin_mat, v3(Vector2(44.9, 91.0), 5.8))
+		var n := add_mesh(_coin_mesh, _coin_mat, v3(sim.table.scoop, 1.0) if gen else v3(Vector2(44.9, 91.0), 5.8))
 		var a := randf_range(-PI, PI)
 		var v := Vector3(cos(a) * randf_range(8.0, 34.0) - 12.0, randf_range(45.0, 85.0), -sin(a) * randf_range(8.0, 30.0) + 18.0)
 		_flyers.append([n, v, Vector3(randf_range(-9, 9), randf_range(-9, 9), randf_range(-9, 9)), 3.0, false])
@@ -782,11 +829,12 @@ func _fly(delta: float) -> void:
 
 func _apron() -> void:
 	# under the upper flipper: a solid body with a rubber along its smooth face
-	prism(soft(Table.upper_body(), 0.4), 0.0, 2.2, mat(Color("ddd2ba"), 0.8))
-	var face := []
-	for p in Table.UBODY:
-		face.append(Vector3(p.x, 2.2, -p.y))
-	tube(face, 0.32, mat(GREEN, 0.6))
+	if sim.table.has_upper:
+		prism(soft(Table.upper_body(), 0.4), 0.0, 2.2, mat(Color("ddd2ba"), 0.8))
+		var face := []
+		for p in Table.UBODY:
+			face.append(Vector3(p.x, 2.2, -p.y))
+		tube(face, 0.32, mat(GREEN, 0.6))
 	# the bottom corners: solid, rising to a rounded edge along the curved guides
 	for right in [false, true]:
 		var poly := PackedVector2Array()
@@ -848,6 +896,9 @@ func arrow(c: Vector2, dir: float, size: float) -> PackedVector2Array:
 
 
 func _inserts() -> void:
+	if gen:
+		_gen_inserts()
+		return
 	for i in 4:
 		var cx: float = (Table.LANE_GUIDES[i] + Table.LANE_GUIDES[i + 1]) * 0.5
 		insert("lane%d" % i, circle_poly(Vector2(cx, 110.4), 1.3, 20), AMBER)
@@ -880,7 +931,38 @@ func _inserts() -> void:
 		insert("standup%d" % i, circle_poly(Vector2(sx, 77.0), 0.8, 16), [GREEN, RED, AMBER][i])
 
 
+## A generated board's inserts: the top lanes, an arrow in front of each shot, the bonus
+## multipliers, shoot again and the kickback.
+func _gen_inserts() -> void:
+	var spec: Dictionary = sim.table.spec
+	if spec.has("lanes"):
+		var g: Array = spec.lanes.guides
+		for i in g.size() - 1:
+			var cx: float = (g[i] + g[i + 1]) * 0.5
+			insert("lane%d" % i, circle_poly(Vector2(cx, spec.lanes.y0 + 1.4), 1.3, 20), AMBER)
+			label(Table.LANE_NAMES[i + 1], Vector2(cx, spec.lanes.y0 + 1.4), 1.7, GREEN_DARK, 0.0, 0.08, 800)
+	var ramps: Array = spec.get("ramps", [])
+	for i in ramps.size():
+		var c := Board.v2(ramps[i].mouth)
+		var d := Board.v2(ramps[i].dir).normalized()
+		insert("ramp" if i == 0 else "wire", arrow(c - d * 7.5, -d.angle() + PI / 2, 1.7), GREEN if i == 0 else AMBER)
+	for o in spec.get("orbits", []):
+		var x: float = o.guide_x * 0.5 if o.side == "left" else (o.guide_x + Table.PLAY_W) * 0.5
+		insert("orbit" if o.side == "left" else "orbit_r", arrow(Vector2(x, o.y0 + 6.0), 0.0, 1.4), AMBER)
+	if sim.table.has_scoop:
+		insert("scoop", circle_poly(sim.table.scoop + Vector2(0, -3.6), 1.0, 16), RED)
+	for i in 4:
+		var p := Vector2(18.75 + i * 3.5, 31.4)
+		insert("mult%d" % i, circle_poly(p, 1.25, 20), AMBER)
+		label("%dX" % (i + 2), p, 0.95, GREEN_DARK, 0.0, 0.08, 800)
+	insert("again", circle_poly(Vector2(24.0, 9.6), 1.6, 24), RED)
+	label("SHOOT\nAGAIN", Vector2(24.0, 9.6), 0.6, WHITE, 0.0, 0.08, 800)
+	insert("kickback", arrow(Vector2(2.2, 20.4), 0.0, 1.4), AMBER)
+
+
 func lamp(name: String, on: bool, blink: bool = false) -> void:
+	if not inserts.has(name):
+		return     # not on this board
 	var e: Array = inserts[name]
 	var m: StandardMaterial3D = e[0]
 	var c: Color = e[1]
@@ -943,7 +1025,8 @@ func _process(delta: float) -> void:
 		var target := -2.9 if sim.drops[i] else 0.0
 		drop_nodes[i].position.y = move_toward(drop_nodes[i].position.y, target, delta * 40.0)
 	spinner_angle += sim.spinner_spin * Sim.SPEED * delta
-	spinner.rotation.x = spinner_angle
+	if spinner != null:
+		spinner.rotation.x = spinner_angle
 	plunger.position.z = -Table.PLUNGER_Y + 4.5 * _pull_shown
 	# the kickback plunger: a quick stroke up the outlane, then back
 	kicker.position.z = -2.4 * clampf(sim.kick_flash / 0.25, 0.0, 1.0) * 1.0
@@ -953,12 +1036,13 @@ func _process(delta: float) -> void:
 	if bursts > _bursts_seen:
 		_burst()
 	_bursts_seen = bursts
-	var open := sim.door_t > 0.0
+	var open := sim.door_t > 0.0 and not gen
 	if open != _door_open:
 		_door_open = open
 		_steam()
-	espresso.position.y = move_toward(espresso.position.y, -7.0 if open else 0.0, delta * (9.0 if open else 14.0))
-	door_hole.visible = espresso.position.y < -0.2
+	if espresso != null:
+		espresso.position.y = move_toward(espresso.position.y, -7.0 if open else 0.0, delta * (9.0 if open else 14.0))
+		door_hole.visible = espresso.position.y < -0.2
 	_fly(delta)
 	_lamps()
 
@@ -984,6 +1068,7 @@ func _lamps() -> void:
 	lamp("wire", play and (sim.multiball or sim.order == 2 or sim.combo > 0), true)
 	lamp("jackpot", sim.multiball, true)
 	lamp("orbit", play and (sim.order == 3 or sim.combo > 0), true)
+	lamp("orbit_r", play and sim.combo > 0, true)
 	lamp("scoop", play and (sim.lock_lit or sim.extra_ball_lit or sim.order < 0), true)
 	for i in 3:
 		lamp("lock%d" % i, sim.locks > i or (sim.lock_lit and sim.locks == i), sim.lock_lit and sim.locks == i)
@@ -998,6 +1083,7 @@ func _lamps() -> void:
 class PlayfieldArt extends Node2D:
 	var px := 14.0
 	var font: Font
+	var spec: Dictionary = {}
 
 	func P(x: float, y: float) -> Vector2:
 		return Vector2(x * px, (Table.L - y) * px)
@@ -1021,6 +1107,9 @@ class PlayfieldArt extends Node2D:
 		draw_string(fv, P(c.x, c.y) + Vector2(-w * 0.5, fs * 0.35), s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
 
 	func _draw() -> void:
+		if not spec.is_empty():
+			_draw_gen()
+			return
 		var W := Table.W
 		draw_rect(Rect2(Vector2.ZERO, Vector2(W, Table.L) * px), CREAM)
 		# café floor: soft checker tiles at the bottom
@@ -1069,4 +1158,79 @@ class PlayfieldArt extends Node2D:
 		text("BONUS", Vector2(24.0, 49.6), 0.8, GREEN_DARK, 800, 0.2)
 		text("KICKBACK", Vector2(2.3, 17.9), 0.5, Color("b07a3c"), 800, 0.0)
 		# shooter lane
+		poly([Vector2(Table.PLAY_W, 0), Vector2(W, 0), Vector2(W, 102), Vector2(Table.PLAY_W, 102)], Color("efe6d2"))
+
+	## A generated board's art, in Le Zinc's style: tiles at the foot, the terrace under the
+	## cups, the awning over the top lanes, the board's name on a café table, painted shot lanes.
+	func _draw_gen() -> void:
+		var W := Table.W
+		draw_rect(Rect2(Vector2.ZERO, Vector2(W, Table.L) * px), CREAM)
+		var tile := 3.0
+		for gx in int(W / tile) + 1:
+			for gy in 12:
+				if (gx + gy) % 2 == 0:
+					var x0 := gx * tile
+					var y0 := gy * tile
+					poly([Vector2(x0, y0), Vector2(x0 + tile, y0), Vector2(x0 + tile, y0 + tile), Vector2(x0, y0 + tile)], Color("ede4d0"))
+		var cups := []
+		for b in spec.get("bumpers", []):
+			cups.append(Vector2(b[0], b[1]))
+		if not cups.is_empty():
+			var mid := Vector2.ZERO
+			for c in cups:
+				mid += c
+			mid /= cups.size()
+			var terr := []
+			for i in 40:
+				var a := TAU * i / 40.0
+				terr.append(mid + Vector2(cos(a) * 13.0, sin(a) * 10.5))
+			poly(terr, Color("dfe9df"))
+			for c in cups:
+				disc(c, 4.6, Color("cfe0d3"))
+		var y_awn: float = spec.lanes.y1 - 1.5 if spec.has("lanes") else 114.5
+		for i in 18:
+			if i % 2 == 1:
+				continue
+			var x0 := i * 3.0
+			poly([Vector2(x0, y_awn), Vector2(x0 + 3.0, y_awn), Vector2(x0 + 3.0, 129.0), Vector2(x0, 129.0)], Color("e9a08f"))
+		for i in 18:
+			disc(Vector2(1.5 + i * 3.0, y_awn), 1.5, Color("e9a08f") if i % 2 == 0 else CREAM)
+		# the orbit lanes
+		for o in spec.get("orbits", []):
+			var gx: float = o.guide_x
+			if o.side == "left":
+				poly([Vector2(0.0, o.y0 - 2.0), Vector2(gx, o.y0 - 2.0), Vector2(gx, o.y1), Vector2(0.0, o.y1 + 3.0)], Color("efe1c2"))
+				text("TICKET", Vector2(gx * 0.5, o.y0 + 14.0), 0.85, Color("b07a3c"), 800, 0.1)
+			else:
+				poly([Vector2(gx, o.y0 - 2.0), Vector2(Table.PLAY_W, o.y0 - 2.0), Vector2(Table.PLAY_W, o.y1 + 3.0), Vector2(gx, o.y1)], Color("efe1c2"))
+				text("POURBOIRE", Vector2((gx + Table.PLAY_W) * 0.5, o.y0 + 14.0), 0.62, Color("b07a3c"), 800, 0.0)
+		# the ramp mouths, painted along the shot
+		var names := ["NOISETTE", "ALLONGÉ"]
+		var ramps: Array = spec.get("ramps", [])
+		for i in ramps.size():
+			var c := Vector2(ramps[i].mouth[0], ramps[i].mouth[1])
+			var d := Vector2(ramps[i].dir[0], ramps[i].dir[1]).normalized()
+			var p := d.orthogonal()
+			var hw: float = ramps[i].half
+			var a0 := c - d * 7.0
+			var a1 := c + d * 5.0
+			poly([a0 - p * hw, a0 + p * hw, a1 + p * hw, a1 - p * hw], Color("cfe3d8") if i == 0 else Color("dde2e4"))
+			text(names[i], c - d * 3.2, 0.72, GREEN_DARK, 800, 0.05)
+		if spec.has("scoop"):
+			var sp := Vector2(spec.scoop.p[0], spec.scoop.p[1])
+			text("LA CAISSE", sp + Vector2(0, 2.8), 0.85, RED, 800, 0.1)
+		# a marble café table with the board's name
+		var name: String = spec.get("name", "")
+		var tc := Vector2(24.0, 40.0)
+		disc(tc, 6.0, Color("d9d3c4"))
+		disc(tc, 5.65, PAPER)
+		var words := name.to_upper().split(" ")
+		if words.size() >= 2:
+			text(words[0], tc + Vector2(0, 2.3), 1.0, GREEN_DARK, 800, 0.2)
+			text(" ".join(words.slice(1)), tc + Vector2(0, -0.4), 1.75, GREEN, 900, 0.12)
+		else:
+			text(name.to_upper(), tc, 1.75, GREEN, 900, 0.12)
+		text("CAFÉ · BAR · FLIPPER", tc + Vector2(0, -3.3), 0.52, GREEN_DARK, 700, 0.08)
+		text("BONUS", Vector2(24.0, 29.0), 0.8, GREEN_DARK, 800, 0.2)
+		text("KICKBACK", Vector2(2.3, 17.9), 0.5, Color("b07a3c"), 800, 0.0)
 		poly([Vector2(Table.PLAY_W, 0), Vector2(W, 0), Vector2(W, 102), Vector2(Table.PLAY_W, 102)], Color("efe6d2"))

@@ -230,6 +230,12 @@ class Ramp:
 
 
 var ramps: Array[Ramp] = []
+## Set for a generated board (Board.build), empty for Le Zinc.
+var spec: Dictionary = {}
+var scoop := SCOOP
+var scoop_kick := SCOOP_KICK
+var has_scoop := true
+var has_upper := true
 var segs: Array[Seg] = []
 var circles: Array[Circle] = []
 var sensors: Array[Sensor] = []
@@ -273,7 +279,11 @@ func _both(fn: Callable) -> void:
 	fn.call(true)
 
 
-func _init() -> void:
+func _init(board: Dictionary = {}) -> void:
+	if not board.is_empty():
+		spec = board
+		Board.build(self, board)
+		return
 	# Cabinet: left wall, top arc, outer right wall (shooter lane side), plunger stop.
 	_poly(PackedVector2Array([Vector2(0, -6), Vector2(0, ARC_C.y)]), 0.0, 0.45)
 	_poly(arc_points(ARC_C, ARC_R, 180.0, 0.0, 48), 0.0, 0.45)
@@ -418,7 +428,7 @@ static func smooth(path: Array) -> Array[Vector3]:
 	return pts
 
 
-func _add_ramp(path: Array, half: float, mouth_half: float, wire: bool, taper: float = 7.0) -> void:
+func _add_ramp(path: Array, half: float, mouth_half: float, wire: bool, taper: float = 7.0) -> Ramp:
 	var r := Ramp.new()
 	r.taper = taper
 	r.layer = ramps.size() + 1
@@ -446,3 +456,4 @@ func _add_ramp(path: Array, half: float, mouth_half: float, wire: bool, taper: f
 				sg.layer = r.layer
 				segs.append(sg)
 			prev = w
+	return r

@@ -31,6 +31,8 @@ jobs:
         run: ./godot --headless --path . --script tests/sim_test.gd
       - name: A bot plays whole games (every shot reached, balls last, same inputs same game)
         run: ./godot --headless --path . --script tests/play_test.gd
+      - name: Generated boards (doc gates, a bot plays each one)
+        run: ./godot --headless --path . --script tests/board_test.gd
       - name: Touch controls on the real scene (flippers, plunger, nudge, pause, buttons)
         run: ./godot --headless --path . --script tests/controls_test.gd
       - name: Self-update (pack download, checks, APK offer)

@@ -1,0 +1,53 @@
+extends SceneTree
+## The generated boards (scripts/boards.gd): each one is checked against the gates of Guillaume's
+## theory doc that the generator ran (no rest points, launches reach the upper field), and a bot
+## plays games on it: games end, balls stay on the table, shots get made.
+
+var fails := 0
+
+
+func check(cond: bool, what: String) -> void:
+	print("  ok   " if cond else "  FAIL ", what)
+	if not cond:
+		fails += 1
+
+
+func _init() -> void:
+	check(Boards.has("zinc") and Boards.spec("zinc").is_empty(), "Le Zinc is the built-in board")
+	check(Boards.menu().size() == Boards.GENERATED.size() + 1, "the menu lists every board")
+	for spec in Boards.GENERATED:
+		print(spec.name)
+		var t := Table.new(spec)
+		check(not t.has_upper, "no upper flipper")
+		check(t.ramps.size() == spec.ramps.size(), "%d ramps built" % t.ramps.size())
+		var rest := BoardGen.rest_points(spec, 4.0)
+		check(rest.is_empty(), "G2 no rest points %s" % [rest])
+		var launch := BoardGen.launch_rate(spec)
+		check(launch >= 0.95, "G4 launches reach the upper field (%.0f%%)" % (launch * 100.0))
+		var events := {}
+		var secs := 0.0
+		for g in 3:
+			var sim := Sim.new(200 + g, spec)
+			var bot := Bot.new(200 + g)
+			sim.step({"start": true})
+			var out := false
+			for i in int(20.0 * 60.0 * Sim.HZ):
+				sim.step(bot.input(sim))
+				for e in sim.events:
+					events[e[0]] = events.get(e[0], 0) + 1
+				for b in sim.balls:
+					if b.state == "play" and (b.p.x < -1.0 or b.p.x > Table.W + 1.0 or b.p.y > Table.L + 1.0):
+						out = true
+				if sim.state == "over":
+					break
+			check(sim.state == "over", "game %d ends (score %s, %.0f s)" % [g, Sim._fmt(sim.score), sim.t])
+			check(not out, "game %d: balls stay on the table" % g)
+			secs += sim.t
+		var per_ball := secs / (3.0 * Sim.BALLS_PER_GAME)
+		check(per_ball > 15.0, "balls last %.0f s on average" % per_ball)
+		for kind in ["ramp", "orbit", "bumper", "lane"]:
+			check(events.get(kind, 0) > 0, "%s made (%d)" % [kind, events.get(kind, 0)])
+		if spec.has("scoop"):
+			check(events.get("scoop", 0) > 0, "saucer made (%d)" % events.get("scoop", 0))
+	print("FAILED %d" % fails if fails > 0 else "ALL PASSED")
+	quit(1 if fails > 0 else 0)

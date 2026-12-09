@@ -1,6 +1,7 @@
 extends SceneTree
 ## Screenshots of the real game. Needs a display:
 ##   xvfb-run -a -s "-screen 0 720x1440x24" godot --rendering-driver opengl3 --resolution 720x1440 --path . --script tools/shots.gd -- out_dir [frames...]
+## ZINC_BOARD=<id> (scripts/boards.gd) shoots a generated board instead of Le Zinc.
 ## The title over the attract demo, then a real game played by the bot; extra frame numbers
 ## in the arguments add shots.
 
