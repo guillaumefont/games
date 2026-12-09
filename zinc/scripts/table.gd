@@ -44,17 +44,19 @@ const UBODY := [Vector2(47.3, 52.1), Vector2(46.5, 48.9), Vector2(46.7, 47.5), V
 ## The centre wireform ("le zinc", the bar top in steel): its mouth in the middle of the table,
 ## climbing over the menu board and the cups, crossing above the counter ramp at the top,
 ## and coming down the left side into the left inlane.
-const WIRE_X0 := 33.4
-const WIRE_X1 := 38.6
-const WIRE_Y0 := 63.0
-const WIRE_Y1 := 72.0
-const WIRE_SENSOR_Y := 65.0
+const WIRE_X0 := 30.4
+const WIRE_X1 := 35.6
+const WIRE_Y0 := 47.0
+const WIRE_Y1 := 53.0
+const WIRE_SENSOR_Y := 49.0
 ## Off the centre line, a ball wide, steep at the start (Guillaume, 2026-12-09, after the wide
-## centre mouth: "too easy, I never miss it ... maybe no ramp right in front of the flippers").
-## The left flipper's shot up the right; the upper flipper's shot passes under its posts.
+## centre mouth: "too easy, I never miss it ... maybe no ramp right in front of the flippers"),
+## and low, about a third of the way up like a real table's ramp ("isn't it too high"). The upper
+## flipper's shot to le comptoir passes just over its roof.
 const WIRE_PATH := [
-	Vector3(36.0, 65.0, 0.0), Vector3(36.1, 71.0, 1.6), Vector3(35.4, 78.0, 3.4),
-	Vector3(33.0, 85.0, 4.4), Vector3(29.0, 91.0, 5.2), Vector3(24.5, 95.5, 5.8),
+	Vector3(33.0, 49.0, 0.0), Vector3(33.1, 54.0, 1.5), Vector3(34.4, 60.0, 3.0),
+	Vector3(35.4, 68.0, 4.0), Vector3(34.4, 77.0, 4.7), Vector3(32.4, 85.0, 5.2),
+	Vector3(29.0, 91.0, 5.6), Vector3(24.5, 95.5, 6.0),
 	Vector3(19.0, 98.0, 6.2), Vector3(13.5, 99.0, 6.4), Vector3(7.8, 99.5, 6.3),
 	Vector3(3.6, 96.0, 5.8), Vector3(2.5, 86.0, 5.3), Vector3(2.5, 70.0, 4.6),
 	Vector3(2.6, 56.0, 3.7), Vector3(3.2, 46.0, 3.2), Vector3(4.8, 39.5, 2.0),
