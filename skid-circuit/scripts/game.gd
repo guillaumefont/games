@@ -4,7 +4,7 @@ extends Node2D
 ## live in sim.gd; this file runs them, reads the controls and shows the screens.
 ##
 ## Command line (after --): --autoplay (the player's car drives itself), --track=<id>,
-## --mode=race|trial, --tutorial, --touch (show the touch steering wheel), --shot=<png> --shot-at=<seconds>: save a screenshot and quit.
+## --mode=race|trial, --tutorial, --theme=light|dark, --touch (show the touch steering wheel), --shot=<png> --shot-at=<seconds>: save a screenshot and quit.
 
 var world: World
 var hud: Hud
@@ -72,6 +72,8 @@ func _ready() -> void:
 	_shot = args.get("shot", "")
 	_shot_at = float(args.get("shot-at", "6"))
 	_shot_when = args.get("shot-when", "")  # "under": as soon as the followed car is under a faded bridge
+	if args.has("theme"):  # screenshots: --theme=light|dark|auto (saved, like the Settings row)
+		Save.set_setting("theme", args.theme)
 	if args.has("car"):
 		Save.set_setting("car_model", int(args.car))
 	if args.has("paint"):
@@ -95,6 +97,29 @@ func _ready() -> void:
 				garage_view = Garage.MODELS.map(func(m): return m.id).find(args.get("car", ""))
 				show_garage()
 			"cars": _on_action("choose", ["quick", Tracks.ALL[0].id])
+			"pause":
+				start_race(Tracks.ALL[0], {"mode": "race", "rivals": 5})
+				_pause()
+			"results", "cup_results", "standings", "final":
+				if args.screen != "results":
+					cup_run = {"cup": 0, "round": 0, "points": {}, "level": race_level}
+					if args.screen == "final":
+						cup_run.round = Cups.ALL[0].tracks.size() - 1
+				_shot_race()
+				show_results()
+				if args.screen == "standings" or args.screen == "final":
+					_cup_next()
+
+
+## Screenshots of the end-of-race screens: a one-lap race driven to the end by the AI, in one go.
+func _shot_race() -> void:
+	start_race(Tracks.ALL[0], {"mode": "race", "rivals": 5, "laps": 1})
+	player.ai = Sim.make_ai(0.95)
+	for i in 30 * 600:
+		Sim.step_race(race, 1.0 / 30.0)
+		if race.cars.all(func(c): return c.finished):
+			break
+	world.race = null
 
 
 ## A circuit's outline for a menu map. Only the centre line: building every circuit in full for its
@@ -573,13 +598,11 @@ func _pause() -> void:
 	state = "pause"
 	_touch_id = -1
 	var v := hud.open_screen("Paused", track_def.name)
-	hud.go_button(v, "Resume", "resume")
-	hud.button(v, "Restart", "restart")
+	hud.go_button(hud.actions(), "Resume", "resume")
+	hud.tile(v, "Restart", "Back to the grid" + (", the championship goes on" if not cup_run.is_empty() else ""), "restart")
 	if tut:
-		hud.button(v, "Skip tutorial", "skip_tutorial")
-	if not cup_run.is_empty():
-		hud.note(v, "Restarting keeps the championship going.", 15)
-	hud.button(v, "Quit to menu", "quit")
+		hud.tile(v, "Skip tutorial", "Straight to the menu", "skip_tutorial")
+	hud.tile(v, "Quit to menu", "Leave this race", "quit")
 	hud.focus_first()
 
 
@@ -602,8 +625,8 @@ func show_menu() -> void:
 	if not Save.setting("tutorial_offered", false):
 		Save.set_setting("tutorial_offered", true)
 		var w := hud.open_screen("Welcome to Skidit", "You only steer: the car does the gas. Two minutes to learn the drift and the slipstream?", 520)
-		hud.go_button(w, "Start the tutorial", "tutorial")
-		hud.button(w, "Skip", "menu")
+		hud.back_button("Skip", "menu")
+		hud.go_button(hud.actions(), "Start the tutorial", "tutorial")
 		hud.focus_first()
 		return
 	# the full-screen menu (Guillaume, 2026-12-08): "Livery" in light mode, "Carbon livery" in dark mode
@@ -673,7 +696,7 @@ func show_cups() -> void:
 		var t := hud.tile(v, cup.name, sub, "choose", ["cup", i], i == 0, open)
 		t.extra.add_child(Medals.make_cup(cup.id, 30.0))
 		_class_tag(t, Cups.car_class(i))
-	hud.button(v, "Back", "menu")
+	hud.back_button("Back", "menu")
 	hud.focus_first()
 
 
@@ -712,7 +735,7 @@ func show_tracks(kind: String) -> void:
 			t.extra.add_child(Medals.make(id, "", 22.0))
 	if Cups.open_tracks().size() < 13:
 		hud.note(v, "More circuits open as you win cups.", 15)
-	hud.button(v, "Back", "menu")
+	hud.back_button("Back", "menu")
 	hud.focus_first()
 
 
@@ -790,7 +813,7 @@ func show_levels(kind: String, arg: Variant) -> void:
 			t.lead.add_child(Medals.disc(l, won, 42.0))
 		if l == last and open:
 			t.button.grab_focus.call_deferred()  # the level raced last
-	hud.button(v, "Back", "menu")
+	hud.back_button("Back", "menu")
 	if not Cups.unlocked(arg, last) if kind == "cup" else false:
 		hud.focus_first()
 
@@ -956,22 +979,18 @@ func show_garage(focus := -1) -> void:
 	# the action: the same row for every car. Back / Done on the left, the big block on the right
 	# under a right thumb (Guillaume, 2026-12-09): Race, or in the garage Race for your car (to the
 	# Quick race circuits) and Buy for one on sale
-	var ar := hud.row(v, 12)
+	var ar := hud.actions()
 	if not car_pick.is_empty():
-		hud.button(ar, "Back", "pick", car_pick.kind).custom_minimum_size.x = 140
+		hud.back_button("Back", "pick", car_pick.kind)
 		hud.go_button(ar, "Race", "car", [car_pick.kind, car_pick.id, mi])
 	else:
-		hud.button(ar, "Done", "menu").custom_minimum_size.x = 140
+		hud.back_button("Done", "menu")
 		if own:
 			hud.go_button(ar, "Race", "garage_race")
 		else:
 			var bb := hud.go_button(ar, "Buy · %s" % _thousands(m.price), "garage_buy", null, Garage.credits() >= m.price)
 			if focus == -2:
 				focus_btn = bb
-	# the column fills the screen's height (it would shrink to its content and leave the bottom
-	# empty), so the car's row can take the spare room; short screens still scroll
-	(v.get_parent() as Control).size_flags_vertical = Control.SIZE_EXPAND_FILL
-	(v.get_parent().get_parent() as Control).size_flags_vertical = Control.SIZE_FILL
 	if focus_btn:
 		focus_btn.grab_focus.call_deferred()
 	else:
@@ -1270,7 +1289,7 @@ func show_settings() -> void:
 	hud.button(v, "Menu look: %s" % {"auto": "follows the phone", "light": "light", "dark": "dark"}.get(th, th), "theme")
 	hud.button(v, "Night circuits: %s" % {"auto": "with dark mode", "on": "always", "off": "never"}.get(Save.setting("night", "auto"), "with dark mode"), "night")
 	hud.note(v, "Keys: arrows or A/D steer · P pause · C camera · M sound", 15)
-	hud.button(v, "Back", "menu")
+	hud.back_button("Back", "menu")
 	hud.focus_first()
 
 
@@ -1290,31 +1309,50 @@ func show_results() -> void:
 		Garage.add_credits(pay)
 	var v := hud.open_screen("%s place" % Hud.ordinal(player.place), cup_line if cup_line != "" else track_def.name, 600)
 	if pay > 0:
-		var pl := Ui.shadow_label(hud.label("+%s credits  ·  %s in the bank" % [_thousands(pay), _thousands(Garage.credits())], 22, true, Ui.accent))
+		var pl := Ui.shadow_label(hud.label("+%s credits  ·  %s in the bank" % [_thousands(pay), _thousands(Garage.credits())], 22, true, Ui.accent_on_page()))
 		pl.add_theme_font_override("font", Ui.italic())
 		v.add_child(pl)
-	var g := GridContainer.new()
-	g.columns = 4
-	g.add_theme_constant_override("h_separation", 22)
-	v.add_child(g)
-	for h in ["", "Driver", "Time", "Best lap" if cup_run.is_empty() else "Points"]:
-		g.add_child(hud.label(h, 14, false, Color(1, 1, 1, 0.55)))
+	hud.gap(v, 6)
+	_board_row(v, ["", "Driver", "Time", "Best lap" if cup_run.is_empty() else "Points"], Color(1, 1, 1, 0.55), 15, false)
 	var win_t: float = order[0].finish_time
 	for c in order:
-		var col := Ui.accent if c.is_player else Color.WHITE
-		g.add_child(hud.label(str(c.place), 20, true, col))
-		g.add_child(hud.label(c.name, 20, c.is_player, col))
 		var tt := Hud.fmt(c.finish_time) if c == order[0] else ("+%.2f" % (c.finish_time - win_t) if c.finished else "running")
-		g.add_child(hud.label(tt, 20, false, col))
-		g.add_child(hud.label(Hud.fmt(c.best_lap) if cup_run.is_empty() else "+%d" % Cups.points_for(c.place), 20, false, col))
-	var r := hud.row(v)
+		_board_row(v, [str(c.place), c.name, tt, Hud.fmt(c.best_lap) if cup_run.is_empty() else "+%d" % Cups.points_for(c.place)],
+			Ui.accent_on_page() if c.is_player else Color.WHITE, 24, c.is_player)
+	var r := hud.actions()
 	if cup_run.is_empty():
-		hud.button(r, "Menu", "menu").custom_minimum_size.x = 140
+		hud.back_button("Menu", "menu")
 		hud.go_button(r, "Race again", "restart")
 	else:
 		var last: bool = cup_run.round + 1 >= Cups.ALL[cup_run.cup].tracks.size()
 		hud.go_button(r, "Final standings" if last else "Next race", "results_next")
 	hud.focus_first()
+
+
+## One line of a results or standings board across the column: the place, the name filling the
+## middle, the numbers right-aligned; a thin rule under it.
+func _board_row(v: VBoxContainer, cells: Array, col: Color, size: int, bold: bool) -> void:
+	var r := HBoxContainer.new()
+	r.add_theme_constant_override("separation", 12)
+	r.custom_minimum_size.y = 26 if size < 20 else 46
+	for i in cells.size():
+		var l := hud.label(cells[i], size, bold or i == 0, col)
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		if i == 0:
+			l.custom_minimum_size.x = 34
+		elif i == 1:
+			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		else:
+			l.custom_minimum_size.x = 118
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		r.add_child(l)
+	v.add_child(r)
+	if size >= 20:
+		var rule := ColorRect.new()
+		rule.color = Color(Ui.ink(), 0.12)
+		rule.custom_minimum_size.y = 1
+		rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(rule)
 
 
 func _cup_race() -> void:
@@ -1353,20 +1391,15 @@ func _show_standings(final: bool) -> void:
 		if bonus > 0:
 			sub += " Podium bonus: +%s credits." % _thousands(bonus)
 	var v := hud.open_screen(title, sub, 480)
+	hud.gap(v, 6)
 	for k in names.size():
 		var n: String = names[k]
-		var r := HBoxContainer.new()
-		var col := Ui.accent if n == "You" else Color.WHITE
-		var l := hud.label("%d. %s" % [k + 1, n], 22, n == "You", col)
-		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		r.add_child(l)
-		r.add_child(hud.label("%d pts" % cup_run.points[n], 22, true, col))
-		v.add_child(r)
+		_board_row(v, [str(k + 1), n, "%d pts" % cup_run.points[n]], Ui.accent_on_page() if n == "You" else Color.WHITE, 24, n == "You")
 	if final:
 		cup_run = {}
-		hud.button(v, "Menu", "cups", null, true)
+		hud.go_button(hud.actions(), "Championship", "cups")
 	else:
-		var b := hud.go_button(v, "Start race %d" % (cup_run.round + 1), "noop")
+		var b := hud.go_button(hud.actions(), "Start race %d" % (cup_run.round + 1), "noop")
 		b.pressed.connect(_cup_race)
 	hud.focus_first()
 
@@ -1470,6 +1503,6 @@ func tutorial_done() -> void:
 	Save.set_setting("tutorial_done", true)
 	state = "results"
 	var v := hud.open_screen("You're ready", "Drift is your brake, the slipstream is free speed, and dirt on the road slides. The Club Cup is waiting.", 520)
-	hud.go_button(v, "Championship", "cups")
-	hud.button(v, "Menu", "menu")
+	hud.back_button("Menu", "menu")
+	hud.go_button(hud.actions(), "Championship", "cups")
 	hud.focus_first()

@@ -132,3 +132,10 @@ physics, drafting, road dirt".
   over one soft blurred shadow (`Garage.shadow`), with a fading light pool and no drawn rim. The race keeps
   `cars/<id>.png`. The garage / car pick column fills the screen's height; spare room goes above the car and
   above the ratings, so car + name float mid-screen and the controls sit at the bottom.
+- **Every menu is balanced** (Guillaume, 2026-12-09: "make sure that every menu is balanced... the pause menu
+  is tiny on the top, so is the end of race menu"). `Hud.open_screen` is a column: the content (title, rule,
+  subtitle, rows) in a scroll that is at least the screen's height and centres a short screen in it, then an
+  action bar pinned at the bottom (`Hud.actions()`): `Hud.back_button` (Back / Menu / Done) on the left, the
+  `go_button` on the right. Put a screen's actions there, never at the end of the list. Results and standings
+  are full-width boards (`Game._board_row`). Screenshots of these screens: `--screen=pause|results|
+  cup_results|standings|final` (a one-lap race run to the end in one go) and `--theme=light|dark`.

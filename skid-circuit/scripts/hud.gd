@@ -423,9 +423,12 @@ func clear_screen() -> void:
 	screen = null
 
 
-## A menu screen: the track dimmed behind, a chequered edge, the title in big white italics over
-## an accent stripe, then a column of slanted chips. No panels (the Festival HUD's look).
-## Returns the VBox to fill.
+## A menu screen on the main menu's page: the title (upright, spaced, a thin accent rule) and the
+## screen's content in one column, then the action bar pinned at the bottom (`actions`).
+## Balanced on a tall phone (Guillaume, 2026-12-09: "make sure that every menu is balanced... the
+## pause menu is tiny on the top, so is the end of race menu"): a short screen's title and content sit
+## together in the middle of the room above the action bar, and the main action stays at the bottom
+## by the thumb; a long list starts at the top and scrolls. Returns the VBox to fill.
 func open_screen(title: String, subtitle := "", width := 640.0) -> VBoxContainer:
 	clear_screen()
 	screen = Control.new()
@@ -433,34 +436,53 @@ func open_screen(title: String, subtitle := "", width := 640.0) -> VBoxContainer
 	# the main menu's page and palette behind every screen ("Make them coherent", 2026-12-08)
 	var page := Home.Backdrop.new()
 	screen.add_child(page)
-	# the menu column stays out of the notch / cutout and the system bars
+	# the menu column stays out of the notch / cutout and the system bars, and clear of rounded corners
 	var safe := Ui.safe_insets(get_viewport())
-	# the column fills the width and starts near the top, like the main menu (not a block in the middle)
 	var cc := HBoxContainer.new()
 	cc.alignment = BoxContainer.ALIGNMENT_CENTER
 	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	cc.offset_top = safe.x + 36.0
-	cc.offset_bottom = -safe.y - 12.0
+	cc.offset_top = safe.x + 28.0
+	cc.offset_bottom = -safe.y - 28.0
 	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	screen.add_child(cc)
-	var sc := ScrollContainer.new()
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var vp := get_viewport().get_visible_rect().size
 	# never wider than the screen (portrait phones), with room for rounded corners
 	width = vp.x - 72.0 if vp.y > vp.x else minf(width, vp.x - 80.0)
-	sc.custom_minimum_size = Vector2(width + 24, 0)
+	var colm := VBoxContainer.new()
+	colm.custom_minimum_size.x = width + 24
+	colm.add_theme_constant_override("separation", 10)
+	colm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cc.add_child(colm)
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	colm.add_child(sc)
 	var pad := MarginContainer.new()
 	for side in ["left", "right"]:
 		pad.add_theme_constant_override("margin_" + side, 12)
 	for side in ["top", "bottom"]:
 		pad.add_theme_constant_override("margin_" + side, 16)
 	pad.custom_minimum_size.x = width + 24
+	sc.add_child(pad)
+	# the content is at least as tall as the scroll: a short screen centres in it, a long one scrolls
+	sc.resized.connect(func(): pad.custom_minimum_size.y = sc.size.y)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	pad.add_child(v)
+	# the action bar: Back / Menu on the left, the big main action on the right (`go_button`)
+	var fm := MarginContainer.new()
+	for side in ["left", "right"]:
+		fm.add_theme_constant_override("margin_" + side, 12)
+	fm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fm.visible = false
+	colm.add_child(fm)
+	_bar = HBoxContainer.new()
+	_bar.add_theme_constant_override("separation", 12)
+	_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fm.add_child(_bar)
 	if title != "":
-		# upright and letter-spaced like the main menu's SKIDIT, a thin accent rule under it
-		var tl := label(title.to_upper(), 44, true)
+		var tl := label(title.to_upper(), 48, true)
 		tl.add_theme_font_override("font", Home._spaced(font_bold, 4.0))
 		tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		tl.custom_minimum_size.x = 1
@@ -472,27 +494,46 @@ func open_screen(title: String, subtitle := "", width := 640.0) -> VBoxContainer
 		w.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.add_child(w)
 	if subtitle != "":
-		var st := label(subtitle, 17, false, Color(1, 1, 1, 0.7))
+		var st := label(subtitle, 18, false, Color(1, 1, 1, 0.7))
 		st.add_theme_font_override("font", Home._spaced(font_med, 0.5))
 		st.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		st.custom_minimum_size.x = 1
 		v.add_child(st)
 	if title != "" or subtitle != "":
-		var gap := Control.new()
-		gap.custom_minimum_size.y = 6
-		v.add_child(gap)
-	sc.add_child(pad)
-	cc.add_child(sc)
+		gap(v, 10)
 	root.add_child(screen)
-	# fit tall content on short screens: scroll
-	var room := vp.y - 48.0 - 36.0 - safe.x - safe.y
-	sc.custom_minimum_size.y = minf(room, 2000.0)
-	sc.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	pad.resized.connect(func(): sc.custom_minimum_size.y = minf(room, pad.size.y))
 	# once the caller has filled the column, let finger drags reach the scroll, and dress it
 	_let_drags_through.call_deferred(sc)
 	_restyle.call_deferred(screen)
 	return v
+
+
+var _bar: HBoxContainer
+
+
+## The open screen's action bar, pinned at the bottom under the thumb: add Back / Menu first (left),
+## then the `go_button` (right, fills the rest).
+func actions() -> HBoxContainer:
+	_bar.get_parent().visible = true
+	return _bar
+
+
+## Empty room in a menu column.
+func gap(parent: Control, h: float) -> Control:
+	var g := Control.new()
+	g.custom_minimum_size.y = h
+	g.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(g)
+	return g
+
+
+## A Back / Menu / Done chip for the action bar's left end.
+func back_button(text: String, act: String, arg: Variant = null) -> Button:
+	var b := button(actions(), text, act, arg)
+	b.custom_minimum_size = Vector2(140, 76)
+	b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.set_meta("bar", true)
+	return b
 
 
 ## A finger drag that starts on a button must still scroll the menu (Guillaume, 2026-12-07: "I cannot
@@ -669,6 +710,7 @@ func focus_first() -> void:
 	# the screen's main action (`go_button`) first, so Enter / A still races now that Back or Menu
 	# comes before it in its row; otherwise the first button
 	var first: Button = null
+	var fallback: Button = null  # Back in the action bar, when the screen has nothing else
 	var stack: Array[Node] = [screen]
 	while not stack.is_empty():
 		var n: Node = stack.pop_front()
@@ -676,9 +718,13 @@ func focus_first() -> void:
 			if n.has_meta("cta"):
 				n.grab_focus.call_deferred()
 				return
-			if first == null:
+			if first == null and not n.has_meta("bar"):
 				first = n
+			if fallback == null:
+				fallback = n
 		stack.append_array(n.get_children())
+	if first == null:
+		first = fallback
 	if first:
 		first.grab_focus.call_deferred()
 
