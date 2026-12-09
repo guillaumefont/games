@@ -217,12 +217,12 @@ func show_over(score: int, highs: Array, rank: int, match_no: int, matched: bool
 
 # ---------------------------------------------------------------- menu
 
-var update_note: Label = null   # the force-update line, rewritten as the check goes
+var update_note: Label = null   # the update check's line, rewritten as the check goes
 var menu_from := ""              # "title" or "pause": where BACK goes
 
 
 ## The menu (from the title or the pause card): the board, the options, the build and a
-## forced update. `o`: volume 0..1, buzz, show_buzz, left, shake, board, build, status,
+## check for updates. `o`: volume 0..1, buzz, show_buzz, left, shake, board, build, status,
 ## can_update, note.
 func show_menu(o: Dictionary, from: String) -> void:
 	menu_from = from
@@ -265,7 +265,7 @@ func show_menu(o: Dictionary, from: String) -> void:
 	tag.add_theme_color_override("font_color", Color(Stage.NAVY, 0.6))
 	b_row.add_child(tag)
 	if o.get("can_update", false):
-		_button(box, "FORCE UPDATE", false, func(): update_pressed.emit())
+		_button(box, str(o.get("update_label", "CHECK FOR UPDATES")), false, func(): update_pressed.emit())
 	update_note = _label(box, str(o.get("note", "")), 18, Color(Stage.NAVY, 0.7), bold)
 	update_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	update_note.visible = update_note.text != ""
