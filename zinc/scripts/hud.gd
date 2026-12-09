@@ -110,7 +110,10 @@ func _card(kind: String) -> VBoxContainer:
 	box.add_theme_constant_override("separation", 14)
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	panel.add_child(box)
+	# fit the content both ways: a card never shrinks by itself when its content does (a long
+	# update note replaced by a short one left the menu tall and half empty)
 	panel.resized.connect(_place_card)
+	panel.minimum_size_changed.connect(_place_card)
 	_place_card.call_deferred()
 	return box
 
