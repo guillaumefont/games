@@ -513,6 +513,7 @@ func _game_over() -> void:
 
 func _update_high() -> void:
 	backglass.high = int(save.high[0]) if not save.high.is_empty() else 0
+	backglass.highs = save.high.duplicate()
 
 
 func _load() -> void:
