@@ -6,9 +6,15 @@ extends Control
 
 signal play_pressed
 signal resume_pressed
-signal sound_toggled
-signal buzz_toggled
 signal quit_pressed
+signal menu_pressed
+signal back_pressed
+signal option_changed(key: String, value: Variant)
+signal update_pressed
+
+## The boards in the menu. Only one table exists (Guillaume, 2026-12-09: "don't start multiple
+## boards yet"); the menu lists this so a second one is a new entry, not a new screen.
+const BOARDS := [{"id": "zinc", "name": "LE ZINC", "about": "Café table · two ramps · three flippers"}]
 
 var sim: Sim
 var table_rect := Rect2()      # where the table view is, for placing the marks
@@ -16,6 +22,7 @@ var left_down := false
 var right_down := false
 var pull := 0.0
 var plunger_ready := false
+var plunger_left := false      # left-handed launch: the plunger is the left half
 var demo := false
 var card: Control = null
 var card_kind := ""
@@ -60,7 +67,7 @@ func _draw() -> void:
 		draw_colored_polygon(pts, Color(Stage.PAPER, 0.9))
 	# the plunger: a gauge on the right while the ball waits
 	if plunger_ready:
-		var gx := r.end.x - 26
+		var gx := r.position.x + 26 if plunger_left else r.end.x - 26
 		var gh := 220.0
 		var top := y - 60 - gh
 		var bar := Rect2(gx - 9, top, 18, gh)
@@ -182,19 +189,18 @@ func show_title(highs: Array) -> void:
 	_label(box, "ZINC", 76, Stage.GREEN, heavy)
 	_label(box, "A café pinball table, three balls a game.", 22, Stage.NAVY)
 	_button(box, "PLAY", true, func(): play_pressed.emit())
-	_label(box, "Touch the left or right half to flip.\nHold the right half to pull the plunger.\nSlide a finger up to nudge (not too often).", 19, Color(Stage.NAVY, 0.8), bold)
+	_button(box, "MENU", false, func(): menu_pressed.emit())
+	_label(box, "Touch the left or right half to flip.\nHold the %s half to pull the plunger." % ("left" if plunger_left else "right") + "\nSlide a finger up to nudge (not too often).", 19, Color(Stage.NAVY, 0.8), bold)
 	if not highs.is_empty():
 		_label(box, "BEST SCORES", 18, Stage.RED, heavy)
 		_scores(box, highs, -1)
 
 
-func show_pause(sound_on: bool, buzz_on: bool = true) -> void:
+func show_pause() -> void:
 	var box := _card("pause")
 	_label(box, "PAUSED", 44, Stage.GREEN, heavy)
 	_button(box, "RESUME", true, func(): resume_pressed.emit())
-	_button(box, "SOUND: " + ("ON" if sound_on else "OFF"), false, func(): sound_toggled.emit())
-	if OS.has_feature("mobile"):
-		_button(box, "VIBRATION: " + ("ON" if buzz_on else "OFF"), false, func(): buzz_toggled.emit())
+	_button(box, "MENU", false, func(): menu_pressed.emit())
 	_button(box, "END GAME", false, func(): quit_pressed.emit())
 
 
@@ -207,3 +213,239 @@ func show_over(score: int, highs: Array, rank: int, match_no: int, matched: bool
 	_label(box, "MATCH %02d%s" % [match_no, "  ·  FREE GAME!" if matched else ""], 20, Stage.RED if matched else Color(Stage.NAVY, 0.7), bold)
 	_scores(box, highs, rank)
 	_button(box, "PLAY AGAIN", true, func(): play_pressed.emit())
+
+
+# ---------------------------------------------------------------- menu
+
+var update_note: Label = null   # the force-update line, rewritten as the check goes
+var menu_from := ""              # "title" or "pause": where BACK goes
+
+
+## The menu (from the title or the pause card): the board, the options, the build and a
+## forced update. `o`: volume 0..1, buzz, show_buzz, left, shake, board, build, status,
+## can_update, note.
+func show_menu(o: Dictionary, from: String) -> void:
+	menu_from = from
+	var box := _card("menu")
+	box.add_theme_constant_override("separation", 10)
+	_label(box, "MENU", 44, Stage.GREEN, heavy)
+
+	_section(box, "BOARD")
+	for b in BOARDS:
+		_board(box, b, b.id == str(o.get("board", "zinc")))
+
+	_section(box, "OPTIONS")
+	var vol := float(o.get("volume", 1.0))
+	var row := _row(box, "Sound")
+	var pct := Label.new()
+	pct.custom_minimum_size.x = 64
+	pct.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	pct.add_theme_font_override("font", bold)
+	pct.add_theme_font_size_override("font_size", 20)
+	pct.add_theme_color_override("font_color", Color(Stage.NAVY, 0.7))
+	pct.text = _pct(vol)
+	var sl := _slider(vol)
+	row.add_child(sl)
+	row.add_child(pct)
+	sl.value_changed.connect(func(v: float):
+		pct.text = _pct(v)
+		option_changed.emit("volume", v))
+	if o.get("show_buzz", false):
+		_toggle(_row(box, "Vibration"), ["OFF", "ON"], 1 if o.get("buzz", true) else 0, func(i): option_changed.emit("buzz", i == 1))
+	_toggle(_row(box, "Plunger hand"), ["LEFT", "RIGHT"], 0 if o.get("left", false) else 1, func(i): option_changed.emit("left", i == 0))
+	_toggle(_row(box, "Table shake"), ["OFF", "ON"], 1 if o.get("shake", true) else 0, func(i): option_changed.emit("shake", i == 1))
+
+	_section(box, "BUILD")
+	var b_row := _row(box, build_name(str(o.get("build", ""))))
+	(b_row.get_child(0) as Label).add_theme_font_override("font", heavy)
+	var tag := Label.new()
+	tag.text = build_tag(str(o.get("build", "")))
+	tag.add_theme_font_override("font", bold)
+	tag.add_theme_font_size_override("font_size", 18)
+	tag.add_theme_color_override("font_color", Color(Stage.NAVY, 0.6))
+	b_row.add_child(tag)
+	if o.get("can_update", false):
+		_button(box, "FORCE UPDATE", false, func(): update_pressed.emit())
+	update_note = _label(box, str(o.get("note", "")), 18, Color(Stage.NAVY, 0.7), bold)
+	update_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	update_note.visible = update_note.text != ""
+	var gap := Control.new()
+	gap.custom_minimum_size.y = 4
+	box.add_child(gap)
+	_button(box, "BACK", true, func(): back_pressed.emit())
+
+
+func set_update_note(t: String) -> void:
+	if card_kind == "menu" and is_instance_valid(update_note):
+		update_note.text = t
+		update_note.visible = t != ""
+
+
+## "b132 pr423 abc1234" -> "Build 132"; a build without CI stamps is a dev build.
+static func build_name(id: String) -> String:
+	var parts := id.split(" ", false)
+	if parts.is_empty() or not parts[0].begins_with("b") or not parts[0].substr(1).is_valid_int():
+		return "Dev build"
+	return "Build " + parts[0].substr(1)
+
+
+static func build_tag(id: String) -> String:
+	var parts := id.split(" ", false)
+	if parts.size() < 2:
+		return ""
+	var bits := []
+	for p in parts.slice(1):
+		bits.append("PR " + p.substr(2) if p.begins_with("pr") else p)
+	return " · ".join(bits)
+
+
+static func _pct(v: float) -> String:
+	return "OFF" if v <= 0.001 else "%d%%" % int(round(v * 100))
+
+
+func _section(box: Control, text: String) -> void:
+	var gap := Control.new()
+	gap.custom_minimum_size.y = 6
+	box.add_child(gap)
+	var l := _label(box, text, 16, Stage.RED, heavy)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	var rule := ColorRect.new()
+	rule.color = Color(Stage.GREEN, 0.25)
+	rule.custom_minimum_size.y = 2
+	box.add_child(rule)
+
+
+## A settings row: the name on the left, controls added on the right by the caller.
+func _row(box: Control, text: String) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	row.custom_minimum_size.y = 56
+	box.add_child(row)
+	var l := Label.new()
+	l.text = text
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.add_theme_font_override("font", bold)
+	l.add_theme_font_size_override("font_size", 24)
+	l.add_theme_color_override("font_color", Stage.NAVY)
+	row.add_child(l)
+	return row
+
+
+## A two-way pill (segments), the chosen one filled green.
+func _toggle(row: Control, names: Array, on: int, cb: Callable) -> void:
+	var seg := HBoxContainer.new()
+	seg.add_theme_constant_override("separation", 0)
+	seg.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(seg)
+	for i in names.size():
+		var b := Button.new()
+		b.text = names[i]
+		b.custom_minimum_size = Vector2(92, 48)
+		b.add_theme_font_override("font", heavy if i == on else bold)
+		b.add_theme_font_size_override("font_size", 18)
+		var fg := Stage.PAPER if i == on else Stage.GREEN_DARK
+		for st in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+			b.add_theme_color_override(st, fg)
+		for st in ["normal", "hover", "pressed", "focus"]:
+			var sb := StyleBoxFlat.new()
+			sb.bg_color = Stage.GREEN if i == on else Color(Stage.GREEN, 0.15 if st == "pressed" else 0.0)
+			sb.border_color = Stage.GREEN
+			sb.set_border_width_all(2)
+			var r := 24
+			sb.corner_radius_top_left = r if i == 0 else 0
+			sb.corner_radius_bottom_left = r if i == 0 else 0
+			sb.corner_radius_top_right = r if i == names.size() - 1 else 0
+			sb.corner_radius_bottom_right = r if i == names.size() - 1 else 0
+			b.add_theme_stylebox_override(st, sb)
+		b.pressed.connect(func():
+			if i != on:
+				cb.call(i))
+		seg.add_child(b)
+
+
+func _slider(v: float) -> HSlider:
+	var sl := HSlider.new()
+	sl.min_value = 0.0
+	sl.max_value = 1.0
+	sl.step = 0.05
+	sl.value = v
+	sl.custom_minimum_size = Vector2(200, 48)
+	sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color(Stage.GREEN, 0.18)
+	track.set_corner_radius_all(5)
+	track.content_margin_top = 5
+	track.content_margin_bottom = 5
+	sl.add_theme_stylebox_override("slider", track)
+	var fill := track.duplicate()
+	fill.bg_color = Stage.GREEN
+	sl.add_theme_stylebox_override("grabber_area", fill)
+	sl.add_theme_stylebox_override("grabber_area_highlight", fill)
+	var knob := _knob(30)
+	sl.add_theme_icon_override("grabber", knob)
+	sl.add_theme_icon_override("grabber_highlight", knob)
+	sl.add_theme_icon_override("grabber_disabled", knob)
+	return sl
+
+
+## The slider's knob: a paper disc ringed in green.
+static func _knob(d: int) -> ImageTexture:
+	var img := Image.create(d, d, false, Image.FORMAT_RGBA8)
+	var c := (d - 1) * 0.5
+	for y in d:
+		for x in d:
+			var r := Vector2(x - c, y - c).length()
+			var a := clampf(c - r + 0.5, 0.0, 1.0)
+			var col := Stage.GREEN if r > c - 4.0 else Stage.PAPER
+			img.set_pixel(x, y, Color(col, a))
+	return ImageTexture.create_from_image(img)
+
+
+## A board to pick: its name and what it holds; the one being played is outlined and ticked.
+func _board(box: Control, b: Dictionary, chosen: bool) -> void:
+	var btn := Button.new()
+	btn.custom_minimum_size.y = 84
+	for st in ["normal", "hover", "pressed", "focus"]:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(Stage.GREEN, 0.12 if chosen else 0.0)
+		sb.border_color = Stage.GREEN if chosen else Color(Stage.GREEN, 0.4)
+		sb.set_border_width_all(3 if chosen else 2)
+		sb.set_corner_radius_all(18)
+		btn.add_theme_stylebox_override(st, sb)
+	btn.pressed.connect(func(): option_changed.emit("board", b.id))
+	box.add_child(btn)
+	var m := MarginContainer.new()
+	m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for side in ["left", "right"]:
+		m.add_theme_constant_override("margin_" + side, 22)
+	btn.add_child(m)
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	m.add_child(row)
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	col.add_theme_constant_override("separation", 0)
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(col)
+	var n := _label(col, b.name, 28, Stage.GREEN_DARK, heavy)
+	n.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	var a := _label(col, b.about, 17, Color(Stage.NAVY, 0.75), bold)
+	a.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	if chosen:
+		var dot := TickMark.new()
+		dot.custom_minimum_size = Vector2(34, 34)
+		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(dot)
+
+
+## A green disc with a white tick: the chosen board.
+class TickMark extends Control:
+	func _draw() -> void:
+		var c := size * 0.5
+		draw_circle(c, size.x * 0.5, Stage.GREEN)
+		var k := size.x / 34.0
+		draw_polyline(PackedVector2Array([c + Vector2(-8, 0) * k, c + Vector2(-2, 6) * k, c + Vector2(9, -6) * k]), Stage.PAPER, 3.5 * k, true)
