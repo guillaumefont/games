@@ -19,7 +19,7 @@ const ELEMENTS := [
 	["Drain", "DRAIN", Vector2(24.0, 2.0)],
 	["Commandes (orders)", "ORDERS", Vector2(24.0, 27.5)],
 	["Bonus multipliers", "mult", Vector2(24.0, 49.0)],
-	["Le zinc (wireform)", "WIRE_PATH", Vector2(36.0, 67.0)],
+	["Le zinc (wireform)", "WIRE_PATH", Vector2(33.0, 51.0)],
 	["Le comptoir (counter ramp)", "RAMP_PATH", Vector2(9.3, 76.0)],
 	["Ramp return (right)", "RAMP_PATH end", Vector2(47.5, 70.0)],
 	["Croissants (drop targets)", "DROPS", Vector2(44.6, 67.0)],
