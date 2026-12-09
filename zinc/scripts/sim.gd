@@ -19,6 +19,9 @@ const FLIP_DOWN_SPEED := 20.0
 const FLIP_E := 0.42
 const FLIP_E_REST := 0.05      # a resting flipper soaks the ball up: it lands and stays
 const BUMPER_KICK := 275.0
+# a ramp drops the ball onto its inlane and keeps half its speed, like a real ramp exit's drop
+# (Guillaume, 2026-12-09: "5 to 9 and 6 to 9 is still too fast"; ramp returns arrived at 1.4 m/s)
+const RAMP_EXIT_KEEP := 0.5
 const SLING_KICK := 230.0
 const SLING_MIN := 28.0
 const PLUNGE_MIN := 190.0
@@ -44,14 +47,17 @@ const ORDERS := [
 const SCORES := {
 	"bumper": 1000, "sling": 110, "lane": 500, "lane_lit": 5000, "spin": 100, "standup": 1500,
 	"drop": 2500, "bank": 25000, "ramp": 10000, "orbit": 5000, "inlane": 500, "outlane": 5000,
-	"scoop": 5000, "skill": 50000, "jackpot": 100000,
+	"scoop": 5000, "skill": 50000, "jackpot": 100000, "burst": 100000, "door": 250000,
 }
+## La caisse bursts every few visits in a ball and opens the secret door for a while.
+const CAISSE_BURST_EVERY := 3
+const DOOR_TIME := 20.0
 
 
 class Ball:
 	var p := Vector2.ZERO
 	var v := Vector2.ZERO
-	var state := "play"        # play, held, gone
+	var state := "play"        # play, held (saucer), door (in the trapdoor), gone
 	var z := 0.0               # height above the playfield (ramp, saucer)
 	var layer := 0             # 0 the playfield, n on ramp n-1
 	var ramp_i := 0            # where on the ramp's centre line the ball was last
@@ -114,6 +120,8 @@ var locks := 0
 var multiball := false
 var jackpot := 0
 var jackpots := 0
+var caisse := 0                # visits to la caisse this ball
+var door_t := 0.0             # the secret door is open while > 0
 var extra_ball_lit := false
 var order := -1                # running order, -1 none
 var order_next := 0
@@ -138,6 +146,7 @@ var game_stats := {}
 var spinner_spin := 0.0        # spinner angular speed, for drawing
 var bumper_flash := [0.0, 0.0, 0.0]
 var sling_flash := [0.0, 0.0]
+var kick_flash := 0.0           # the kickback plunger's stroke, for drawing
 var messages: Array = []       # [text, sub, seconds] for the backglass display
 ## The orders this board can serve: Le Zinc's, or on a generated board (no spinner, maybe no
 ## drop targets) the same four with the orbits and the standups standing in.
@@ -230,6 +239,8 @@ func _new_ball(next: bool) -> void:
 	multiball = false
 	extra_ball_lit = false
 	order = -1
+	caisse = 0
+	_set_door(false)
 	tilted = false
 	tilt_meter = 0.0
 	warnings = 0
@@ -349,6 +360,7 @@ func step(input: Dictionary = {}) -> void:
 		bumper_flash[i] = maxf(0.0, bumper_flash[i] - dt)
 	for i in 2:
 		sling_flash[i] = maxf(0.0, sling_flash[i] - dt)
+	kick_flash = maxf(0.0, kick_flash - dt)
 	_rules(dt)
 
 
@@ -443,7 +455,7 @@ func _ramp_ends(b: Ball) -> void:
 		var e0 := r.pts[r.pts.size() - 3]
 		var dir := Vector2(e.x - e0.x, e.y - e0.y).normalized()
 		b.p = Vector2(e.x, e.y)
-		b.v = dir * b.v.length() * 0.9
+		b.v = dir * b.v.length() * RAMP_EXIT_KEEP
 		b.layer = 0
 		b.z = 0.0
 		_event("ramp", r.layer - 1)
@@ -614,6 +626,7 @@ func _cross(b: Ball, from: Vector2, s: Table.Sensor) -> void:
 					b.p.x = 2.1
 					b.p.y = maxf(b.p.y, 24.5)
 					kickback = false
+					kick_flash = 0.25
 					_event("kickback", 0)
 				else:
 					_event("outlane", s.id)
@@ -634,7 +647,34 @@ func _special(b: Ball, dt: float) -> void:
 				b.p = table.scoop + table.scoop_kick.normalized() * 1.6
 				b.v = table.scoop_kick
 				_event("eject", 0)
+		"door":
+			b.hold -= dt
+			b.z = -2.0
+			if b.hold <= 0.0:
+				# up through the hidden lane and out onto le zinc's descent
+				var r: Table.Ramp = table.ramps[1]
+				var bi := 0
+				for i in r.pts.size():
+					if Vector2(r.pts[i].x, r.pts[i].y).distance_to(Table.DOOR_OUT) < Vector2(r.pts[bi].x, r.pts[bi].y).distance_to(Table.DOOR_OUT):
+						bi = i
+				var a := r.pts[bi]
+				var c := r.pts[mini(bi + 2, r.pts.size() - 1)]
+				b.state = "play"
+				b.layer = r.layer
+				b.ramp_i = bi
+				b.ramp_d = r.cum[bi]
+				b.p = Vector2(a.x, a.y)
+				b.z = a.z
+				b.v = Vector2(c.x - a.x, c.y - a.y).normalized() * 70.0
+				_event("door_out", 0)
 		"play":
+			if door_t > 0.0 and b.layer == 0 and table.spec.is_empty() and Table.DOOR_ZONE.has_point(b.p):
+				b.state = "door"
+				b.hold = 1.3
+				b.v = Vector2.ZERO
+				b.p = Table.DOOR_ZONE.get_center()
+				_event("door", 0)
+				return
 			if b.v.length() < 4.0 and b.p.x < Table.PLAY_W and not _on_raised_flipper(b):
 				b.still += dt
 				if b.still > 3.0:
@@ -664,6 +704,15 @@ func _ready(key: String, cool: float) -> bool:
 		return false
 	_cool[key] = cool
 	return true
+
+
+## The espresso machine sinks (open) or rises back (closed); a ball cannot be inside it when it
+## rises, as any ball over the open door drops through.
+func _set_door(open: bool) -> void:
+	door_t = DOOR_TIME if open else 0.0
+	for s in table.segs:
+		if s.kind == "espresso":
+			s.active = not open
 
 
 func _raise_drops() -> void:
@@ -723,6 +772,12 @@ func _rules(dt: float) -> void:
 			say(orders[order].name, "TOO LATE", 2.0)
 			order = -1
 			_event("order_fail", 0)
+	if door_t > 0.0:
+		door_t -= dt
+		if door_t <= 0.0:
+			_set_door(false)
+			say("LA PORTE", "SE REFERME", 1.4)
+			_event("door_close", 0)
 	for ev in events.duplicate():
 		_on(ev[0], ev[1], ev[2])
 	if ball_save > 0.0 and ball_save_armed:
@@ -846,6 +901,23 @@ func _on(kind: String, id: int, value: float) -> void:
 			_count("scoop")
 			add_score(SCORES.scoop)
 			_scoop_award()
+			caisse += 1
+			if caisse % CAISSE_BURST_EVERY == 0 and door_t <= 0.0:
+				add_score(SCORES.burst)
+				_count("burst")
+				if table.spec.is_empty():
+					say("CAISSE PLEINE", "A SECRET DOOR OPENS", 2.6)
+					_set_door(true)
+				else:
+					say("CAISSE PLEINE", _fmt(SCORES.burst), 2.6)   # coins fly; no secret door here
+				_event("burst", 0)
+			elif door_t <= 0.0:
+				say("LA CAISSE", "%d MORE TO BURST IT" % (CAISSE_BURST_EVERY - caisse % CAISSE_BURST_EVERY), 1.4)
+		"door":
+			_count("door")
+			add_score(SCORES.door)
+			say("PASSAGE SECRET", _fmt(SCORES.door), 2.6)
+			_set_door(false)
 		"drain":
 			_drain(id)
 

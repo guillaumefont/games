@@ -40,6 +40,16 @@ var _shadows := {}              # ball id -> MeshInstance3D: a soft dark spot wh
 var _shadow_mesh: QuadMesh
 var _shadow_mat: StandardMaterial3D
 var _glow_tex: GradientTexture2D
+var kicker: Node3D               # the kickback's little plunger in the left outlane
+var kicker_tip: StandardMaterial3D
+var espresso: Node3D             # sinks when the secret door opens
+var door_hole: Node3D
+var _door_open := false
+var _bursts_seen := 0
+var _flyers: Array = []          # [node, velocity, spin, life, is_steam]: coins and steam
+var _coin_mesh: CylinderMesh
+var _coin_mat: StandardMaterial3D
+var _puff_mesh: SphereMesh
 
 
 func v3(p: Vector2, h: float = 0.0) -> Vector3:
@@ -60,6 +70,7 @@ func setup(s: Sim) -> void:
 	_targets()
 	_ramp()
 	_toys()
+	_kicker()
 	_inserts()
 	_apron()
 	_ball_mesh = SphereMesh.new()
@@ -370,7 +381,7 @@ func _walls() -> void:
 				wall(s.a, s.b, 0.3, 1.8, mat(ZINC, 0.3, 0.7), 0.9, false)
 			"plunger":
 				pass
-			"toy":
+			"toy", "espresso":
 				pass
 	for c in sim.table.circles:
 		if c.kind == "post":
@@ -708,6 +719,7 @@ func _wire_ramp(r: Table.Ramp) -> void:
 
 func _toys() -> void:
 	if gen:
+		_flyer_meshes()
 		return
 	# The till: a brass cash register on a green counter.
 	var till := PackedVector2Array(Table.TILL)
@@ -721,15 +733,98 @@ func _toys() -> void:
 		cyl(0.35, 0.35, 0.4, v3(kp, 5.5), mat(NAVY), 10)
 	box(Vector3(3.6, 1.6, 0.25), v3(Vector2(44.9, 94.0), 6.6), mat(WHITE, 0.5))
 	label("0,90", Vector2(44.9, 94.0) + Vector2(0, -0.14), 1.0, GREEN_DARK, 0.0, 7.0).rotation = Vector3(0, 0, 0)
-	# The espresso machine: a zinc body, red dome, two groups and cups.
+	# The espresso machine: a zinc body, red dome, two groups and cups. It sinks into the table
+	# when the secret door opens (Sim.door_t), over a dark trapdoor.
+	var hole := PackedVector2Array([Vector2(3.6, 97.6), Vector2(9.8, 97.6), Vector2(9.8, 109.2), Vector2(3.6, 109.2)])
+	door_hole = Node3D.new()
+	add_child(door_hole)
+	var rim := PackedVector2Array([Vector2(3.0, 97.0), Vector2(10.4, 97.0), Vector2(10.4, 109.8), Vector2(3.0, 109.8)])
+	prism(soft(rim, 1.5), -0.05, 0.03, mat(Color("c9a25a"), 0.35, 0.7), door_hole)
+	prism(soft(hole, 1.2), -0.05, 0.045, mat(Color("1d1714"), 0.95), door_hole)
+	door_hole.visible = false
+	espresso = Node3D.new()
+	add_child(espresso)
 	var esp := PackedVector2Array(Table.ESPRESSO)
 	esp.remove_at(esp.size() - 1)
-	prism(soft(esp, 0.6), 0.0, 4.6, mat(ZINC, 0.35, 0.55))
-	cyl(1.3, 1.8, 1.4, v3(Vector2(6.7, 103.6), 4.6), mat(RED, 0.5), 24)
-	cyl(0.5, 0.5, 0.7, v3(Vector2(6.7, 103.6), 6.2), mat(CROISSANT, 0.4, 0.4), 12)
+	prism(soft(esp, 0.6), 0.0, 4.6, mat(ZINC, 0.35, 0.55), espresso)
+	cyl(1.3, 1.8, 1.4, v3(Vector2(6.7, 103.6), 4.6), mat(RED, 0.5), 24, espresso)
+	cyl(0.5, 0.5, 0.7, v3(Vector2(6.7, 103.6), 6.2), mat(CROISSANT, 0.4, 0.4), 12, espresso)
 	for gx in [5.6, 7.8]:
-		cyl(0.55, 0.55, 1.2, v3(Vector2(gx, 99.6), 2.2), mat(NAVY, 0.5), 12)
-		cyl(0.6, 0.45, 0.9, v3(Vector2(gx, 99.2), 0.0), mat(WHITE, 0.6), 12)
+		cyl(0.55, 0.55, 1.2, v3(Vector2(gx, 99.6), 2.2), mat(NAVY, 0.5), 12, espresso)
+		cyl(0.6, 0.45, 0.9, v3(Vector2(gx, 99.2), 0.0), mat(WHITE, 0.6), 12, espresso)
+	_flyer_meshes()
+
+
+## Coins and steam puffs, for la caisse's burst.
+func _flyer_meshes() -> void:
+	_coin_mesh = CylinderMesh.new()
+	_coin_mesh.top_radius = 0.75
+	_coin_mesh.bottom_radius = 0.75
+	_coin_mesh.height = 0.16
+	_coin_mesh.radial_segments = 16
+	_coin_mat = mat(Color("e8b84a"), 0.3, 0.85)
+	_puff_mesh = SphereMesh.new()
+	_puff_mesh.radius = 1.0
+	_puff_mesh.height = 2.0
+	_puff_mesh.radial_segments = 12
+	_puff_mesh.rings = 6
+
+
+## The kickback: a small plunger standing in the left outlane, its tip red while lit; it shoots
+## up when it fires.
+func _kicker() -> void:
+	# low in a slot in the outlane floor, so a ball rolls over it when it is not lit
+	var base := Vector2(2.1, 19.6)
+	box(Vector3(1.3, 0.06, 4.2), v3(base + Vector2(0, 1.5), 0.0), mat(Color("2a2522"), 0.9))
+	kicker = Node3D.new()
+	add_child(kicker)
+	var rod := cyl(0.22, 0.22, 2.4, Vector3.ZERO, mat(ZINC, 0.25, 0.8), 10, kicker)
+	rod.rotation.x = -PI / 2.0
+	rod.position = v3(base + Vector2(0, 1.2), 0.3)
+	kicker_tip = own_mat(RED)
+	var tip := cyl(0.55, 0.55, 0.5, Vector3.ZERO, kicker_tip, 16, kicker)
+	tip.rotation.x = -PI / 2.0
+	tip.position = v3(base + Vector2(0, 2.65), 0.42)
+
+
+## La caisse bursts: coins fly up out of the till and off the table.
+func _burst() -> void:
+	for i in 40:
+		var n := add_mesh(_coin_mesh, _coin_mat, v3(sim.table.scoop, 1.0) if gen else v3(Vector2(44.9, 91.0), 5.8))
+		var a := randf_range(-PI, PI)
+		var v := Vector3(cos(a) * randf_range(8.0, 34.0) - 12.0, randf_range(45.0, 85.0), -sin(a) * randf_range(8.0, 30.0) + 18.0)
+		_flyers.append([n, v, Vector3(randf_range(-9, 9), randf_range(-9, 9), randf_range(-9, 9)), 3.0, false])
+
+
+## Steam when the machine sinks or rises.
+func _steam() -> void:
+	for i in 10:
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(1, 1, 1, 0.55)
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		var n := add_mesh(_puff_mesh, m, v3(Vector2(randf_range(4.0, 9.4), randf_range(98.5, 108.0)), randf_range(0.5, 2.5)))
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		n.scale = Vector3.ONE * randf_range(0.6, 1.2)
+		_flyers.append([n, Vector3(randf_range(-2, 2), randf_range(5.0, 11.0), randf_range(-2, 2)), Vector3.ZERO, 1.6, true])
+
+
+func _fly(delta: float) -> void:
+	for i in range(_flyers.size() - 1, -1, -1):
+		var f: Array = _flyers[i]
+		var n: MeshInstance3D = f[0]
+		f[3] -= delta
+		if f[4]:
+			n.position += f[1] * delta
+			n.scale *= 1.0 + 1.1 * delta
+			n.material_override.albedo_color.a = 0.55 * clampf(f[3] / 1.6, 0.0, 1.0)
+		else:
+			f[1].y -= 95.0 * delta
+			n.position += f[1] * delta
+			n.rotation += f[2] * delta
+		if f[3] <= 0.0:
+			n.queue_free()
+			_flyers.remove_at(i)
 
 
 func _apron() -> void:
@@ -821,7 +916,7 @@ func _inserts() -> void:
 	label("SHOOT\nAGAIN", Vector2(24.0, 9.6), 0.6, WHITE, 0.0, 0.08, 800)
 	insert("kickback", arrow(Vector2(2.2, 20.4), 0.0, 1.4), AMBER)
 	insert("ramp", arrow(Vector2(9.25, 63.4), 0.0, 1.8), GREEN)
-	insert("wire", arrow(Vector2(24.0, 57.4), 0.0, 1.6), AMBER)
+	insert("wire", arrow(Vector2((Table.WIRE_X0 + Table.WIRE_X1) * 0.5, Table.WIRE_Y0 + 1.4), 0.0, 1.6), AMBER)
 	insert("jackpot", circle_poly(Vector2(9.25, 73.4), 1.2, 20), RED)
 	label("JACKPOT", Vector2(9.25, 75.2), 0.62, GREEN_DARK, 0.0, 0.06, 800)
 	insert("orbit", arrow(Vector2(2.3, 62.5), 0.0, 1.6), AMBER)
@@ -933,6 +1028,22 @@ func _process(delta: float) -> void:
 	if spinner != null:
 		spinner.rotation.x = spinner_angle
 	plunger.position.z = -Table.PLUNGER_Y + 4.5 * _pull_shown
+	# the kickback plunger: a quick stroke up the outlane, then back
+	kicker.position.z = -2.4 * clampf(sim.kick_flash / 0.25, 0.0, 1.0) * 1.0
+	kicker_tip.albedo_color = RED if sim.kickback else Color("8d8a84")
+	# the secret door and la caisse
+	var bursts: int = sim.game_stats.get("burst", 0)
+	if bursts > _bursts_seen:
+		_burst()
+	_bursts_seen = bursts
+	var open := sim.door_t > 0.0 and not gen
+	if open != _door_open:
+		_door_open = open
+		_steam()
+	if espresso != null:
+		espresso.position.y = move_toward(espresso.position.y, -7.0 if open else 0.0, delta * (9.0 if open else 14.0))
+		door_hole.visible = espresso.position.y < -0.2
+	_fly(delta)
 	_lamps()
 
 
@@ -1033,8 +1144,8 @@ class PlayfieldArt extends Node2D:
 		text("ZINC", Vector2(24.0, 41.6), 3.5, GREEN, 900, 0.4)
 		text("CAFÉ · BAR · FLIPPER", Vector2(24.0, 37.8), 0.72, GREEN_DARK, 700, 0.12)
 		# the steel bar top's lane up the middle
-		poly([Vector2(Table.WIRE_X0, 53.0), Vector2(Table.WIRE_X1, 53.0), Vector2(Table.WIRE_X1, 63.0), Vector2(Table.WIRE_X0, 63.0)], Color("dde2e4"))
-		text("LE ZINC", Vector2(24.0, 54.3), 0.75, GREEN_DARK, 800, 0.12)
+		poly([Vector2(Table.WIRE_X0, Table.WIRE_Y0 - 3.0), Vector2(Table.WIRE_X1, Table.WIRE_Y0 - 3.0), Vector2(Table.WIRE_X1, Table.WIRE_Y1), Vector2(Table.WIRE_X0, Table.WIRE_Y1)], Color("dde2e4"))
+		text("LE ZINC", Vector2((Table.WIRE_X0 + Table.WIRE_X1) * 0.5, Table.WIRE_Y0 - 1.7), 0.75, GREEN_DARK, 800, 0.12)
 		# shot lanes painted in soft colours
 		poly([Vector2(0.0, 36.0), Vector2(Table.ORBIT_X, 36.0), Vector2(Table.ORBIT_X, 96.0), Vector2(0.0, 98.5)], Color("efe1c2"))
 		poly([Vector2(Table.RAMP_X0, 60.5), Vector2(Table.RAMP_X1, 60.5), Vector2(Table.RAMP_X1, 83.0), Vector2(Table.RAMP_X0, 83.0)], Color("cfe3d8"))

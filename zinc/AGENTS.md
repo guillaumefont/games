@@ -6,6 +6,35 @@ other games." Godot 4.7, portrait (720 x 1440 base, `expand`). Original theme an
 (awning, espresso cups, bar counter, till, croissants); only the genre and the parts of a real table
 (flippers, slings, pop bumpers, ramp, saucer, drop targets, kickback, tilt, match) are borrowed.
 
+## Design principle: use the board's digital nature (Guillaume, 2026-12-09)
+
+"We can get creative and take advantage of the digital nature of the board: you can have objects fly
+off, explosions, secret doors..." This holds for Le Zinc and every future board. A real table is
+bound by what a machine can build; ours is not, so every board should have moments no real cabinet
+could do. Look at video pinball like Ultra Pinball 3D for the spirit of it, but invent our own: never
+copy a table's toys, modes or look.
+
+- Physical, not lights. Guillaume removed the playfield light shows: the magic is in things that
+  move, break, open, fly or transform, and the ball must feel it (they are solids in `sim.gd`, not
+  decoration).
+- Ideas to draw from: toys that fly off the table when hit enough (and come back); explosions that
+  clear or reshape a lane; secret doors or trapdoors that open into a hidden lane or a lower level;
+  walls that rise or sink; targets that walk, roll or hide; ramps that build or break; a part of the
+  board that rotates; a mini playfield that appears; the ball changing size or splitting.
+- Earn it, then pay it off: a transformation is a reward for a shot pattern (see "Shot patterns"),
+  announced on the display, readable at a glance, and short enough not to stall play.
+- Keep the rules fair: a change never traps a ball, never blocks both flippers' main shots, and
+  resets at the end of the ball or the mode. Run the stuck-ball and bot tests with the board in every
+  state it can take.
+- Stay in theme: on Le Zinc that means café things (the till spitting coins, the espresso machine
+  steaming open a passage, croissants flying off the counter).
+
+### First digital tricks on Le Zinc (2026-12-09)
+- La caisse bursts on every third visit in a ball (`Sim.CAISSE_BURST_EVERY`): coins fly out of the till and off the table (`Stage._burst`, `_fly`).
+- It opens the secret door for `DOOR_TIME`: the espresso machine sinks into the table (its `espresso` segs go inactive) over a trapdoor (`Table.DOOR_ZONE`). A ball over it drops through (state `door`), then comes out on le zinc's descent near `DOOR_OUT`, on the wire's layer. Any ball in the zone is taken while open, so none can be inside the machine when it rises.
+- The kickback is a small plunger in a slot in the left outlane (`Stage._kicker`): red tip while lit, grey when spent, it strokes up the lane when it fires (`Sim.kick_flash`).
+- `tools/fx_frames.gd` grabs frames of these for GIFs.
+
 ## Code
 
 - `scripts/table.gd`: the playfield as data, in centimetres (x right, y up the table, 52 x 106 cm,
@@ -78,6 +107,7 @@ Notch (Guillaume, 2026-12-09: "the scoreboard interferes with the notch"): `game
 ## Real ramps and the follow camera (Guillaume chose this, 2026-12-09)
 - Layers: every `Seg`, `Circle` and `Sensor` has a `layer` (0 playfield, n = ramp n-1's surface, -1 all layers). The ball carries `layer`, `z`, `ramp_i`, `ramp_d`. Collisions, sensors, flippers and ball-ball contact only happen within a layer.
 - `Table.Ramp`: a smoothed centre line (x, y, height) with its walls on its own layer, wide at the mouth (`mouth_half`) and narrowing at the end. Crossing the mouth sensor upward puts the ball on the ramp; `Sim._on_ramp` sets its height and pulls it back by `RAMP_GV x slope`, so weak shots roll back out (`ramp_fail`). At the far end the exit guides hand it to the playfield along the end tangent (`ramp`). `wire = true` draws a wireform instead of plastic.
+- Shot patterns (Guillaume, 2026-12-09: "a ramp should be easy to reach from either 1, 2 or 3"): le comptoir from 2 and 3, le zinc from 1. Le zinc first got a 10 cm centre mouth, which Guillaume found far too easy ("I never miss it ... maybe no ramp right in front of the flippers"): its mouth is now a ball wide again, off the centre to the right, steep at the start; about 2 of 32 shots from 1 make it. Keep ramps a real shot, never a funnel. `tools/shot_map.gd` (+ `shot_map.py` for the picture) fires 32 shots per flipper and tallies what each reaches first; run it headless after any layout change near the flippers' lines. What it taught: on this table the playfield incline costs as much speed as a ramp's height, so a ramp's length up the table matters as much as its peak (le zinc turns left at y~98, peak 7.6 cm); and a wall the ball rams at an angle eats most of its speed, so mouths are wide (zinc 10 cm, `taper` 16) and face the shot. Le comptoir's mouth is open on the right below `RAMP_RIGHT_POST` for 3's shot. 1's strong right-side shots (60-66 degrees) end on the croissants/upper-flipper housing; la caisse from 1 would need that corner moved.
 - Zinc's ramp sets the ball down inside the right inlane, past its posts (the inlane top is narrower than a ball between the posts; never end a ramp above it).
 - `tools/ramp_try.gd` fires balls into the mouth at several speeds: today a ramp needs ~320 cm/s (sim units) to make it.
 - Camera (game.gd): three framings, low (close, width at the flippers), high (slid up to show the arch), full (whole table). `_follow` blends them on the highest ball; multiball and the title use full. Following is off when the close look isn't >12% closer than the full one (true for the current 106 cm table), so it only kicks in for longer tables.
@@ -105,13 +135,15 @@ Notch (Guillaume, 2026-12-09: "the scoreboard interferes with the notch"): `game
 - Upper flipper `FLIP_U` hangs almost vertical against the right wall (x 46.4, rest -75°, up -10°: each `Flipper` has its own `rest`/`up`), Ski Jump style (Guillaume: "flipper almost vertical, on the far right"). A slim block (`Table.UBODY`) fills the gap between it and the wall; the space under it is open.
 - Board map: `tools/board_map.gd` + `tools/board_map.py` render the whole table with numbered callouts (names as in the code) to `board-map.png`; a copy lives in project files `zinc/board-map.png`. Update `ELEMENTS` and re-render whenever the layout changes, so Guillaume and agents share the same names.
 - Kickback (left outlane): straight up at `KICKBACK_V` (0, 320), riding the orbit round the top back into play; the old (42, 175) kick died in the orbit lane and fell back down the outlane every time. `tools/kick_probe.gd` and a sim_test check cover it.
+- Ramp exits keep half the ball's speed (`Sim.RAMP_EXIT_KEEP` 0.5, was 0.9): ramp returns reached the inlanes at ~1.4 m/s (Guillaume: "5 to 9 is still too fast"). Gravity along the table is ~97 cm/s² real time, close to a real 6.5° table (111). `tools/inlane_speed.gd` measures inlane speeds in bot games.
+- `CORNER` (11) is a channel about one ball wide under the inlane guide and the flipper. Keep ~4.5 cm from the flipper pivot to the channel line, or balls wedge under the pivot.
 
 ## Generated boards (Guillaume, 2026-12-09: "use this to generate new boards", his Claude Doc "Pinball board generation theory", https://claude.ai/artifact/TZ5p1XhNLyr1tADDEUeicy)
 - A board is plain JSON (`boards/<id>.json`, format at the top of `scripts/board.gd`), packed into `scripts/boards.gd` by `python3 tools/boards_pack.py` (the export doesn't ship .json files; never edit `GENERATED` by hand). `Table.new(spec)` / `Sim.new(seed, spec)` build it; `{}` is Le Zinc, whose own `table.gd` code is untouched.
 - The lower third (flippers, slings, inlanes, angular corner guides, shooter lane, arch) is Le Zinc's on every board (`Board._lower`), as the doc asks. Generated boards have no upper flipper (flippers[2] is parked off the table).
-- `scripts/board_gen.gd` follows the doc: `measure` rolls a ball in from the inlane and flips at every substep (2.08 ms of real time apart), recording each path (the roll speed comes out at ~20 D/s like the doc); `candidate` places the archetype's elements on those paths, clear of each other and of the other shots' paths (G1/G11), ramps Le Zinc style with wide turns over the top and crossing rides at least 3.5 cm apart; `sweep` plays every flip on the built board and records each shot's window (real ms), tier and whether the ball comes back under control (flow); `metrics` scores the doc's measurable metrics into the fitness F; `rest_points` (G2), `launch_rate` (G4) and `scoop_eject` (95% to a flipper) gate the finalists.
+- `scripts/board_gen.gd` follows the doc: `measure` rolls a ball in from the inlane and flips at every substep (2.08 ms of real time apart), recording each path (the roll speed comes out at ~20 D/s like the doc); `candidate` places the archetype's elements on those paths, clear of each other and of the other shots' paths (G1/G11), ramps Le Zinc style with wide turns over the top and crossing rides at least 3.5 cm apart; `sweep` plays every flip on the built board and records each shot's window (real ms), tier and whether the ball comes back under control (flow); `metrics` scores the doc's measurable metrics into the fitness F; `rest_points` (G2), `launch_rate` (G4) and `scoop_eject` (95% to a flipper) gate the finalists, and three bot games must end with balls lasting over 15 s (G9, and a drop bank once trapped a ball for 20 minutes).
 - Measured, not assumed: the aim is jagged (a few ms of flip timing jumps the ball between directions), so windows count every flip time that makes the shot, not only the longest run.
 - Guillaume's Le Zinc feedback applies here: no ramp mouth right in front of the flippers (|x - 24| >= 7), and an easy ramp (window >= 30 ms) sinks a board's fitness ("so wide I never miss it").
 - Rules on a generated board: Le Zinc's, with the orbits and standups standing in for the spinner and missing drop targets in the orders, and three ramps/orbits lighting the lock when there are no drop targets.
 - Generate: `godot --headless --path . --script tools/board_gen.gd -- <flow|stop_and_go|classic> <first seed> <candidates> "<Name>"` (~3 min for 25 candidates), then `python3 tools/boards_pack.py`. Plan view with every measured flip: `python3 tools/board_plan.py /tmp/gen/<id>_dump.json out.png [shot to trace]`. In-game: `ZINC_BOARD=<id>` with `tools/shots.gd`. `tests/board_test.gd` re-checks the gates and has the bot play each board.
-- Not done yet from the doc: the Markov chain (ball time, risk, dominance, skill gradient), G7/G8/G9/G12, the mutation search, generated rules and values. The `digital` key is reserved for digital-only elements (Guillaume: things that fly off, explosions, secret doors).
+- Not done yet from the doc: the Markov chain (ball time, risk, dominance, skill gradient), G7/G8/G12, the mutation search, generated rules and values. The `digital` key is reserved for digital-only elements (Guillaume: things that fly off, explosions, secret doors).
