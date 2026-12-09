@@ -44,17 +44,17 @@ const UBODY := [Vector2(47.3, 52.1), Vector2(46.5, 48.9), Vector2(46.7, 47.5), V
 ## The centre wireform ("le zinc", the bar top in steel): its mouth in the middle of the table,
 ## climbing over the menu board and the cups, crossing above the counter ramp at the top,
 ## and coming down the left side into the left inlane.
-const WIRE_X0 := 21.4
-const WIRE_X1 := 26.6
-const WIRE_Y0 := 56.0
-const WIRE_Y1 := 63.0
-const WIRE_SENSOR_Y := 59.0
+const WIRE_X0 := 19.0
+const WIRE_X1 := 29.0
+const WIRE_Y0 := 52.0
+const WIRE_Y1 := 57.0
+const WIRE_SENSOR_Y := 55.0
 const WIRE_PATH := [
-	Vector3(24.0, 59.0, 0.0), Vector3(24.0, 65.0, 1.8), Vector3(24.0, 72.0, 4.4),
-	Vector3(23.6, 80.0, 6.8), Vector3(23.0, 90.0, 9.0), Vector3(21.0, 100.0, 10.6),
-	Vector3(17.5, 107.5, 11.4), Vector3(11.5, 112.0, 11.4), Vector3(5.2, 109.0, 10.8),
-	Vector3(2.6, 100.0, 9.6), Vector3(2.5, 86.0, 7.6), Vector3(2.5, 70.0, 5.6),
-	Vector3(2.6, 56.0, 4.2), Vector3(3.2, 46.0, 3.2), Vector3(4.8, 39.5, 2.0),
+	Vector3(24.0, 55.0, 0.0), Vector3(24.0, 62.0, 0.8), Vector3(24.0, 70.0, 2.2),
+	Vector3(23.6, 78.0, 3.8), Vector3(22.5, 86.0, 4.8), Vector3(19.0, 93.0, 5.6),
+	Vector3(13.5, 97.5, 6.2), Vector3(7.8, 99.0, 6.2), Vector3(3.6, 96.0, 5.8),
+	Vector3(2.5, 86.0, 5.3), Vector3(2.5, 70.0, 4.6),
+	Vector3(2.6, 56.0, 3.7), Vector3(3.2, 46.0, 3.2), Vector3(4.8, 39.5, 2.0),
 	Vector3(5.9, 34.0, 0.7), Vector3(6.0, 31.5, 0.2), Vector3(6.0, 29.0, 0.0),
 ]
 const WIRE_HALF := 1.75
@@ -95,12 +95,15 @@ const RAMP_Y0 := 71.0
 const RAMP_Y1 := 83.0
 const RAMP_SENSOR_Y := 76.0
 const RAMP_ROOF := Vector2(4.6, 89.0)
+## The mouth's right wall starts higher than its left one, so it is open on the right too: a shot
+## from the upper flipper (3), coming across from the right, goes in under it.
+const RAMP_RIGHT_POST := Vector2(13.3, 77.0)
 ## The ride, in 3D (x, y, height above the playfield).
 const RAMP_PATH := [
-	Vector3(9.25, 76.0, 0.0), Vector3(9.4, 84.0, 1.8), Vector3(10.2, 94.0, 4.0),
-	Vector3(13.0, 105.0, 5.8), Vector3(19.0, 116.5, 6.6), Vector3(27.0, 120.5, 7.0),
-	Vector3(35.5, 118.0, 7.0), Vector3(43.0, 109.0, 6.6), Vector3(46.6, 96.0, 5.8),
-	Vector3(47.6, 82.0, 4.8), Vector3(47.8, 70.0, 3.8), Vector3(47.6, 58.0, 3.0),
+	Vector3(10.6, 75.0, 0.0), Vector3(9.6, 81.5, 0.3), Vector3(9.4, 87.0, 1.1), Vector3(10.2, 94.0, 2.6),
+	Vector3(13.0, 105.0, 4.2), Vector3(19.0, 116.5, 5.0), Vector3(27.0, 120.5, 5.2),
+	Vector3(35.5, 118.0, 5.2), Vector3(43.0, 109.0, 5.0), Vector3(46.6, 96.0, 4.7),
+	Vector3(47.6, 82.0, 4.3), Vector3(47.8, 70.0, 3.8), Vector3(47.6, 58.0, 3.0),
 	Vector3(47.3, 48.0, 2.2), Vector3(46.5, 41.5, 1.5), Vector3(44.4, 37.4, 0.9),
 	Vector3(42.3, 34.6, 0.4), Vector3(42.0, 32.0, 0.15), Vector3(42.0, 29.0, 0.0),
 ]
@@ -205,6 +208,7 @@ class Ramp:
 	var cum: PackedFloat32Array = []   # 2D distance along pts
 	var half := 2.0
 	var mouth_half := 3.0
+	var taper := 7.0      # how long the mouth takes to narrow to the ramp proper
 	var wire := false
 
 	func length() -> float:
@@ -213,7 +217,7 @@ class Ramp:
 	## Half-width at distance s: wide at the mouth, narrowing to the ramp proper.
 	func half_at(d: float) -> float:
 		var l := length()
-		return lerpf(mouth_half, half, smoothstep(0.0, 7.0, d)) - 0.4 * smoothstep(l - 7.0, l - 2.0, d)
+		return lerpf(mouth_half, half, smoothstep(0.0, taper, d)) - 0.4 * smoothstep(l - 7.0, l - 2.0, d)
 
 
 var ramps: Array[Ramp] = []
@@ -299,10 +303,10 @@ func _init() -> void:
 
 	# Ramp mouth: two side walls and a back wall; the sensor decides if the ball goes up.
 	segs.append(Seg.new(Vector2(RAMP_X0, RAMP_Y0), Vector2(RAMP_X0, RAMP_Y1), 0.4, 0.4, "wall"))
-	segs.append(Seg.new(Vector2(RAMP_X1, RAMP_Y0), Vector2(RAMP_X1, RAMP_Y1), 0.4, 0.4, "wall"))
+	segs.append(Seg.new(RAMP_RIGHT_POST, Vector2(RAMP_X1, RAMP_Y1), 0.4, 0.4, "wall"))
 	# a roof sloping from the orbit guide down to the right, so no ball can rest on the mouth
 	segs.append(Seg.new(RAMP_ROOF, Vector2(RAMP_X1, RAMP_Y1), 0.4, 0.15, "wall"))
-	circles.append(Circle.new(Vector2(RAMP_X1, RAMP_Y0), 0.7, 0.7, "post"))
+	circles.append(Circle.new(RAMP_RIGHT_POST, 0.7, 0.7, "post"))
 	circles.append(Circle.new(Vector2(RAMP_X0, RAMP_Y0), 0.7, 0.7, "post"))
 	# the mouth's side walls and posts guide the ball on the floor and on the ramp alike
 	segs[segs.size() - 3].layer = -1
@@ -312,7 +316,7 @@ func _init() -> void:
 	var rs := Sensor.new(Vector2(RAMP_X0, RAMP_SENSOR_Y), Vector2(RAMP_X1, RAMP_SENSOR_Y), "ramp", 0)
 	rs.layer = -1
 	sensors.append(rs)
-	_add_ramp(RAMP_PATH, RAMP_HALF, (RAMP_X1 - RAMP_X0) * 0.5 - 0.4, false)
+	_add_ramp(RAMP_PATH, RAMP_HALF, (RAMP_X1 - RAMP_X0) * 0.5 - 0.4, false, 12.0)
 
 	# The centre wireform's mouth: side walls and posts on every layer, a pointed roof behind
 	# them on the floor so balls coming down glance off it.
@@ -323,12 +327,12 @@ func _init() -> void:
 		var sp := Circle.new(Vector2(x, WIRE_Y0), 0.7, 0.7, "post")
 		sp.layer = -1
 		circles.append(sp)
-	segs.append(Seg.new(Vector2(WIRE_X0, WIRE_Y1), Vector2(24.0, WIRE_Y1 + 2.6), 0.4, 0.3, "wall"))
-	segs.append(Seg.new(Vector2(24.0, WIRE_Y1 + 2.6), Vector2(WIRE_X1, WIRE_Y1), 0.4, 0.3, "wall"))
+	segs.append(Seg.new(Vector2(WIRE_X0, WIRE_Y1), Vector2(24.0, WIRE_Y1 + 1.6), 0.4, 0.3, "wall"))
+	segs.append(Seg.new(Vector2(24.0, WIRE_Y1 + 1.6), Vector2(WIRE_X1, WIRE_Y1), 0.4, 0.3, "wall"))
 	var ws := Sensor.new(Vector2(WIRE_X0, WIRE_SENSOR_Y), Vector2(WIRE_X1, WIRE_SENSOR_Y), "ramp", 1)
 	ws.layer = -1
 	sensors.append(ws)
-	_add_ramp(WIRE_PATH, WIRE_HALF, (WIRE_X1 - WIRE_X0) * 0.5 - 0.4, true)
+	_add_ramp(WIRE_PATH, WIRE_HALF, (WIRE_X1 - WIRE_X0) * 0.5 - 0.4, true, 36.0)
 
 	# Upper flipper: a guide from the right wall feeds it. Under it a closed block runs down to
 	# just above the right outlane, as the drop bank did on the shorter table: the right side
@@ -405,8 +409,9 @@ static func smooth(path: Array) -> Array[Vector3]:
 	return pts
 
 
-func _add_ramp(path: Array, half: float, mouth_half: float, wire: bool) -> void:
+func _add_ramp(path: Array, half: float, mouth_half: float, wire: bool, taper: float = 7.0) -> void:
 	var r := Ramp.new()
+	r.taper = taper
 	r.layer = ramps.size() + 1
 	r.pts = smooth(path)
 	r.half = half
