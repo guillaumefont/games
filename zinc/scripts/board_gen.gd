@@ -503,9 +503,11 @@ static func metrics(spec: Dictionary, sw: Dictionary) -> Dictionary:
 	return {"metrics": m, "fitness": total / wsum, "shots": shots, "tiers": tiers}
 
 
-## G2: a ball let go at rest anywhere on the floor reaches a flipper, the saucer or the drain
+## G2: no rest points. A ball let go at rest anywhere on the floor must not come to a stop
+## (the ball search firing, or 2.5 s still) before it reaches a flipper, the saucer or the drain,
 ## within 6 s of table time (the doc's seconds are a real table's; Zinc's table runs at
-## Sim.SPEED, so that's ~11 s on the clock). Returns the spots where it did not.
+## Sim.SPEED, so ~11 s on the clock). A ball still rattling in the cups at the end is not a rest
+## point. Returns [start x, y, where it stopped x, y] for each one.
 static func rest_points(spec: Dictionary, step: float) -> Array:
 	var bad := []
 	var t := Table.new(spec)
@@ -525,13 +527,16 @@ static func rest_points(spec: Dictionary, step: float) -> Array:
 			var b: Sim.Ball = sim.balls[0]
 			b.p = p
 			b.v = Vector2.ZERO
-			var ok := false
+			var ok := true
 			for i in int(6.0 / Sim.SPEED * Sim.HZ):
 				sim.step()
 				if b.state != "play" or b.p.y < 30.0 or not (b in sim.balls):
-					ok = true
 					break
-				if b.still > 2.5:
+				var searched := false
+				for e in sim.events:
+					searched = searched or e[0] == "search"
+				if b.still > 2.5 or searched:
+					ok = false
 					break
 			if not ok:
 				bad.append([p.x, p.y, b.p.x, b.p.y])

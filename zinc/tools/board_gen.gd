@@ -29,6 +29,9 @@ func _initialize() -> void:
 	ranked.sort_custom(func(a, b): return a[0] > b[0])
 	for r in ranked:
 		var spec: Dictionary = r[1]
+		if r[0] < 0.75:
+			print("no candidate reaches the doc's F 0.75")
+			break
 		if spec.has("scoop"):
 			var ej := BoardGen.scoop_eject(spec)
 			spec.scoop.kick = [ej[0].x, ej[0].y]

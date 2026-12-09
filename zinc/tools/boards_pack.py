@@ -23,7 +23,7 @@ def lit(v, ind):
         pad = "\t" * (ind + 1)
         return "[\n" + ",\n".join(pad + lit(x, ind + 1) for x in v) + ",\n" + "\t" * ind + "]"
     if isinstance(v, bool): return "true" if v else "false"
-    if isinstance(v, float): return repr(round(v, 3))
+    if isinstance(v, float): return repr(round(v, 6))
     if v is None: return "null"
     return json.dumps(v, ensure_ascii=False)
 
