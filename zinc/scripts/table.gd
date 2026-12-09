@@ -44,16 +44,19 @@ const UBODY := [Vector2(47.3, 52.1), Vector2(46.5, 48.9), Vector2(46.7, 47.5), V
 ## The centre wireform ("le zinc", the bar top in steel): its mouth in the middle of the table,
 ## climbing over the menu board and the cups, crossing above the counter ramp at the top,
 ## and coming down the left side into the left inlane.
-const WIRE_X0 := 19.0
-const WIRE_X1 := 29.0
-const WIRE_Y0 := 52.0
-const WIRE_Y1 := 57.0
-const WIRE_SENSOR_Y := 55.0
+const WIRE_X0 := 33.4
+const WIRE_X1 := 38.6
+const WIRE_Y0 := 63.0
+const WIRE_Y1 := 72.0
+const WIRE_SENSOR_Y := 65.0
+## Off the centre line, a ball wide, steep at the start (Guillaume, 2026-12-09, after the wide
+## centre mouth: "too easy, I never miss it ... maybe no ramp right in front of the flippers").
+## The left flipper's shot up the right; the upper flipper's shot passes under its posts.
 const WIRE_PATH := [
-	Vector3(24.0, 55.0, 0.0), Vector3(24.0, 62.0, 0.8), Vector3(24.0, 70.0, 2.2),
-	Vector3(23.6, 78.0, 3.8), Vector3(22.5, 86.0, 4.8), Vector3(19.0, 93.0, 5.6),
-	Vector3(13.5, 97.5, 6.2), Vector3(7.8, 99.0, 6.2), Vector3(3.6, 96.0, 5.8),
-	Vector3(2.5, 86.0, 5.3), Vector3(2.5, 70.0, 4.6),
+	Vector3(36.0, 65.0, 0.0), Vector3(36.1, 71.0, 1.6), Vector3(35.4, 78.0, 3.4),
+	Vector3(33.0, 85.0, 4.4), Vector3(29.0, 91.0, 5.2), Vector3(24.5, 95.5, 5.8),
+	Vector3(19.0, 98.0, 6.2), Vector3(13.5, 99.0, 6.4), Vector3(7.8, 99.5, 6.3),
+	Vector3(3.6, 96.0, 5.8), Vector3(2.5, 86.0, 5.3), Vector3(2.5, 70.0, 4.6),
 	Vector3(2.6, 56.0, 3.7), Vector3(3.2, 46.0, 3.2), Vector3(4.8, 39.5, 2.0),
 	Vector3(5.9, 34.0, 0.7), Vector3(6.0, 31.5, 0.2), Vector3(6.0, 29.0, 0.0),
 ]
@@ -130,6 +133,10 @@ const BOARD := [Vector2(27.6, 79.6), Vector2(27.6, 81.2), Vector2(22.0, 84.5), V
 
 ## Toys, as outlines (no flat tops facing up: a ball could rest there).
 const TILL := [Vector2(42.0, 94.9), Vector2(42.0, 88.2), Vector2(47.7, 88.2)]
+## The secret door: when la caisse bursts, the espresso machine sinks into the table and a trapdoor
+## opens where it stood. A ball over it drops through and comes out on le zinc's descent.
+const DOOR_ZONE := Rect2(Vector2(3.0, 96.8), Vector2(7.4, 13.0))
+const DOOR_OUT := Vector2(5.5, 98.6)
 const ESPRESSO := [Vector2(4.6, 105.6), Vector2(4.6, 100.0), Vector2(8.8, 100.0), Vector2(8.8, 105.6), Vector2(6.7, 108.6), Vector2(4.6, 105.6)]
 
 ## Bottom corners (left; right mirrors): from the outer wall, a sharp corner, then a straight
@@ -327,8 +334,8 @@ func _init() -> void:
 		var sp := Circle.new(Vector2(x, WIRE_Y0), 0.7, 0.7, "post")
 		sp.layer = -1
 		circles.append(sp)
-	segs.append(Seg.new(Vector2(WIRE_X0, WIRE_Y1), Vector2(24.0, WIRE_Y1 + 1.6), 0.4, 0.3, "wall"))
-	segs.append(Seg.new(Vector2(24.0, WIRE_Y1 + 1.6), Vector2(WIRE_X1, WIRE_Y1), 0.4, 0.3, "wall"))
+	segs.append(Seg.new(Vector2(WIRE_X0, WIRE_Y1), Vector2((WIRE_X0 + WIRE_X1) * 0.5, WIRE_Y1 + 1.6), 0.4, 0.3, "wall"))
+	segs.append(Seg.new(Vector2((WIRE_X0 + WIRE_X1) * 0.5, WIRE_Y1 + 1.6), Vector2(WIRE_X1, WIRE_Y1), 0.4, 0.3, "wall"))
 	var ws := Sensor.new(Vector2(WIRE_X0, WIRE_SENSOR_Y), Vector2(WIRE_X1, WIRE_SENSOR_Y), "ramp", 1)
 	ws.layer = -1
 	sensors.append(ws)
@@ -356,7 +363,7 @@ func _init() -> void:
 
 	# Toys: the till (cash register) under the deflector, the espresso machine top left.
 	_poly(TILL, 0.25, 0.4, "toy")
-	_poly(ESPRESSO, 0.25, 0.4, "toy")
+	_poly(ESPRESSO, 0.25, 0.4, "espresso")
 
 	# Lower playfield, both sides: separator, inlane guide, slingshot.
 	for right in [false, true]:
