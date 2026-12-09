@@ -120,7 +120,7 @@ physics, drafting, road dirt".
   small glow of its own. Lighting is a half-size SubViewport light map (dark blue `AMBIENT` + lights drawn
   additively, following the game camera in `frame_pre_draw`) multiplied over the screen on CanvasLayer 1,
   under the HUD: any number of lights for one small texture (Godot's 2D lights are per-pass and capped per
-  object on phones). Each lamp throws a narrow cone (~48 degrees) from its head across its own half of the road
+  object on phones). Each lamp throws a soft cone (~108 degrees wide, Guillaume 2026-12-09: "the cone is too narrow") from its head across its own half of the road
   and never reaches the middle of any road (Guillaume, 2026-12-08: "Too much light in the dark, make it so that the
   left and right light don't reach the middle of the road", then "Lamp shine is too wide. Make it a cone shape";
   "The cone is too defined make it softer": it fades smoothly to its sides and far end; `_fit_cone` shortens it in bends): the middle is lit by headlights only. `tests/night_test.gd` checks that. Settings: `night` = auto / on / off; `--night` / `--day` override for screenshots.
