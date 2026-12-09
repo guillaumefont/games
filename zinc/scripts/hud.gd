@@ -196,6 +196,11 @@ func show_pause(sound_on: bool, buzz_on: bool = true) -> void:
 	if OS.has_feature("mobile"):
 		_button(box, "VIBRATION: " + ("ON" if buzz_on else "OFF"), false, func(): buzz_toggled.emit())
 	_button(box, "END GAME", false, func(): quit_pressed.emit())
+	# which build is running, so a tester can tell whether an update has arrived
+	var id := str(ProjectSettings.get_setting("application/config/version", ""))
+	if id == "":
+		id = "b%d" % int(ProjectSettings.get_setting("zinc/build", 0))
+	_label(box, "BUILD " + id, 15, Color(Stage.NAVY, 0.5), bold)
 
 
 func show_over(score: int, highs: Array, rank: int, match_no: int, matched: bool) -> void:
