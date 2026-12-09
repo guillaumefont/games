@@ -87,7 +87,7 @@ Notch (Guillaume, 2026-12-09: "the scoreboard interferes with the notch"): `game
 - The table is 128 cm long (everything above the slings moved up 22 cm). New: the centre wireform `WIRE_PATH` (ramp id 1, layer 2, `wire = true`) from a mouth in the middle, over the board and the cups, crossing above the counter ramp (keep at least 3.5 cm of height between crossing ramps), down the left side into the left inlane; and an upper flipper `FLIP_U` on the right (flippers[2], worked by the right button, `Flipper.len`).
 - Under the upper flipper a closed block (`UBLOCK`) reaches down to the right outlane, and the orbit guide starts at y 46: long open side chutes feed the outlanes (the bot's games halved before these).
 - Rules: a ramp event carries the ramp id; le zinc pays double. Both ramps score jackpots in Happy Hour.
-- On a portrait phone the table is fitted to its width, so the follow camera stays on the full view; it helps only when the screen is wide relative to the table.
+- Scrolling play view (Guillaume, 2026-12-09: "use the full width of the screen for the board, and move the viewport up and down to follow the ball"): low and high are a steeper look (`PLAY_PITCH` 76°) than the whole-table view, fitted to the width, so the board is taller than the screen. Low has the table's foot on the screen bottom, high the arch on top; `_follow` slides between them on the highest ball, from `_follow_y0` (a little under what the low view reaches) over the slide's length. Multiball and the title use the whole table.
 
 ## Bottom of the board, lights (2026-12-09)
 - Wall grip (`sim.gd`) only applies on a real knock (`-vn > 25`): applied every substep it stalled balls rolling down the inlane guides ("rolling is very slow at the bottom").
