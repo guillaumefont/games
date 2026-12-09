@@ -32,11 +32,11 @@ other games." Godot 4.7, portrait (720 x 1440 base, `expand`). Original theme an
   flashes in inverse video with sparks and a shimmer, `ALERTS` blink and shake, sub lines type on, long
   status lines scroll, and between games an attract loop runs (logo + cup, high score count-up, top 5,
   marquee, touch to play) with a scan-bar wipe. It never changes the backglass size.
-- `scripts/hud.gd`: flipper/plunger marks and the cards (title, pause, game over).
+- `scripts/hud.gd`: flipper/plunger marks and the cards (title, pause, game over, menu).
 - `scripts/game.gd`: the scene, camera fit (`_fit_camera`: the whole table fits the view under the
   backglass, centred), touches (left/right halves; right half is the plunger while the ball waits;
   quick slide up = nudge), keys, sounds, short vibrations on phones (`BUZZ`, off in the pause card),
-  saves (`user://zinc.json`: top 5 scores, sound, vibration). Behind the title and the game-over card
+  saves (`user://zinc.json`: top 5 scores and the menu's options). Behind the title and the game-over card
   the bot plays silently (`demo`), like a real table's attract mode; `autoplay` lets the shots tool
   have it play a real game.
 - `scripts/sfx.gd`: synthesised sounds (solenoid thunks, chime bells, arpeggios). No audio files.
@@ -96,4 +96,10 @@ Notch (Guillaume, 2026-12-09: "the scoreboard interferes with the notch"): `game
 - Light shows: `game.gd` forwards every sim event to `Stage.on_event`, which runs a lamp show (`SHOWS`), fires flashers (three domes with OmniLights, `flash(i, level)`), sparks (pooled CPUParticles3D) and dips/boosts the GI (`SUN`, `AMBIENT`, glow on). The backglass/display is another thread's work: keep these on the playfield.
 - Inlane bend: the separator turns onto the flipper guide through an arc (`Table.inlane_bend()`, radius `INLANE_BEND`), and the sling's bottom post sits 0.8 cm further in to leave the ball room on it. A sharp corner there halved the speed of every ball rolling down the inlane. `tools/roll_probe.gd` prints ball speed from rest at points on the lower table; `tools/stall_probe.gd -- x0 x1 y0 y1` finds where balls settle.
 - No apron panel or instruction cards (Guillaume: "remove the bottom off-white panel"): the table ends at the corner guides and the drain slot; the camera's bottom edge is table y -1.
-- The pause card shows the running build id (`application/config/version`, set by the updater) so testers can tell whether an update arrived.
+
+## Menu (Guillaume, 2026-12-09: "a menu to choose the board, set options, check the build number and force update")
+- Reached from the title card and the pause card (`MENU`); `BACK` (or Esc) returns to where it came from. Built in `Hud.show_menu`, driven by `Game._show_menu` / `_set_option`.
+- Board: `Hud.BOARDS` lists the tables; only Le Zinc exists. Guillaume, 2026-12-09: "don't start multiple boards yet", so no tables-as-data refactor and no second board until he asks.
+- Options, saved in `zinc.json`: `volume` (0..1, master bus; replaces the old `sound` on/off, an old `sound: false` loads as volume 0), `buzz` (phones only; `ZINC_PHONE=1` shows it on desktop for screenshots), `left` (plunger on the left half, gauge drawn on the left), `shake` (the camera jolt). Never add a ball speed or difficulty option: the pace is part of the game.
+- Build: `application/config/version` as CI stamps it ("b132 pr423 abc1234" shows "Build 132 · PR 423 · abc1234"); "Dev build" when not stamped.
+- Force update (`Game.force_update`, not in store builds): fetches `update.json` like `boot.gd` (preview, then main). Newer pack for the same shell: `OS.set_restart_on_exit` + quit, and the launch check installs it. Newer shell: opens the APK download directly, even if the launch prompt was skipped. Web: reloads the page. It doesn't touch `boot.gd`, so it doesn't change the shell.

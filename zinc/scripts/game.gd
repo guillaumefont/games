@@ -17,7 +17,7 @@ var backglass: Backglass
 var hud: Hud
 var sfx: Sfx
 var ui: Control
-var save := {"high": [], "sound": true, "games": 0}
+var save := {"high": [], "sound": true, "games": 0, "volume": 1.0, "buzz": true, "left": false, "shake": true, "board": "zinc"}
 var paused := false
 var demo := false               # attract mode: the bot plays behind the title, silently
 var demo_bot := Bot.new(11)
@@ -74,13 +74,17 @@ func _ready() -> void:
 	ui.add_child(hud)
 	hud.play_pressed.connect(_play)
 	hud.resume_pressed.connect(_resume)
-	hud.sound_toggled.connect(_toggle_sound)
-	hud.buzz_toggled.connect(_toggle_buzz)
-
 	hud.quit_pressed.connect(_quit_game)
+	hud.menu_pressed.connect(_show_menu)
+	hud.back_pressed.connect(_menu_back)
+	hud.option_changed.connect(_set_option)
+	hud.update_pressed.connect(force_update)
 	sfx = Sfx.new()
 	add_child(sfx)
-	sfx.muted = not save.get("sound", true)
+	if not save.get("sound", true):
+		save.volume = 0.0    # saves from before the volume setting
+		save.sound = true
+	_apply_options()
 	_update_high()
 	get_viewport().size_changed.connect(_layout)
 	_layout()
@@ -303,7 +307,7 @@ func _input(e: InputEvent) -> void:
 			if backglass.get_global_rect().has_point(p) and Rect2(backglass.global_position + backglass.pause_rect().position, backglass.pause_rect().size).grow(20).has_point(p):
 				return
 			var side := 0 if p.x < ui.get_viewport_rect().size.x * 0.5 else 1
-			var plunger := side == 1 and sim.ball_on_plunger() != null and sim.state == "play"
+			var plunger := side == (0 if save.left else 1) and sim.ball_on_plunger() != null and sim.state == "play"
 			touches[e.index] = {"side": side, "start": p, "t0": _clock, "plunger": plunger, "nudged": false}
 			if plunger:
 				_pull_t = 0.0
@@ -334,7 +338,9 @@ func _key(e: InputEventKey) -> void:
 	if k == KEY_UP and e.pressed:
 		_nudge = Vector2(0, 1.0)
 	if k == KEY_ESCAPE and e.pressed:
-		if paused:
+		if hud.card_kind == "menu":
+			_menu_back()
+		elif paused:
 			_resume()
 		elif sim.state == "play":
 			_pause()
@@ -426,9 +432,9 @@ func _roll_sound() -> void:
 func _sounds() -> void:
 	for ev in sim.events:
 		var kind: String = ev[0]
-		if BUZZ.has(kind) and save.get("buzz", true) and OS.has_feature("mobile"):
+		if BUZZ.has(kind) and save.buzz and OS.has_feature("mobile"):
 			Input.vibrate_handheld(BUZZ[kind], 0.5)
-		if SHAKE.has(kind):
+		if SHAKE.has(kind) and save.shake:
 			_shake = maxf(_shake, SHAKE[kind])
 		stage.on_event(kind, ev[1], ev[2])
 		match kind:
@@ -436,7 +442,8 @@ func _sounds() -> void:
 				sfx.play(kind, linear_to_db(clampf(ev[2] / 300.0, 0.15, 1.0)))
 				if ev[2] > 160.0:
 					sfx.play("thud", linear_to_db(clampf(ev[2] / 400.0, 0.2, 1.0)))
-					_shake = maxf(_shake, clampf(ev[2] / 900.0, 0.0, 0.35))
+					if save.shake:
+						_shake = maxf(_shake, clampf(ev[2] / 900.0, 0.0, 0.35))
 			"flip_hit":
 				sfx.play("thud", linear_to_db(clampf(ev[2] / 250.0, 0.3, 1.0)))
 			"spinner":
@@ -495,21 +502,132 @@ func _resume() -> void:
 	hud.close_card()
 
 
-func _toggle_sound() -> void:
-	sfx.muted = not sfx.muted
-	save.sound = not sfx.muted
-	_store()
-	_show_pause()
-
-
 func _show_pause() -> void:
-	hud.show_pause(not sfx.muted, save.get("buzz", true))
+	hud.show_pause()
 
 
-func _toggle_buzz() -> void:
-	save.buzz = not save.get("buzz", true)
+# ---------------------------------------------------------------- menu
+
+var _update_note := ""
+var _checking := false
+var _chime_t := -1.0
+
+
+func _show_menu() -> void:
+	var from := "pause" if paused else "title"
+	hud.show_menu({
+		"volume": float(save.volume), "buzz": bool(save.buzz), "left": bool(save.left),
+		"shake": bool(save.shake), "board": str(save.board),
+		"show_buzz": OS.has_feature("mobile") or OS.get_environment("ZINC_PHONE") != "",
+		"build": running_id(), "can_update": not OS.has_feature("store"), "note": _update_note,
+	}, from)
+
+
+func _menu_back() -> void:
+	if hud.menu_from == "pause" and paused:
+		_show_pause()
+	else:
+		hud.show_title(save.high)
+
+
+func _set_option(key: String, value: Variant) -> void:
+	if key == "board":
+		save.board = value       # one board today; a second one would be loaded here
+	else:
+		save[key] = value
 	_store()
-	_show_pause()
+	_apply_options()
+	if key == "volume":
+		if value > 0.0 and _clock - _chime_t > 0.2:
+			_chime_t = _clock
+			sfx.play("chime_mid")  # hear the new level, without rebuilding the card under the finger
+	else:
+		_show_menu()
+
+
+func _apply_options() -> void:
+	var v := clampf(float(save.volume), 0.0, 1.0)
+	sfx.muted = v <= 0.001
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(v, 0.001)))
+	hud.plunger_left = bool(save.left)
+
+
+## The build running now, as CI stamped it ("b132 pr423 abc1234"), or "" for a dev build.
+func running_id() -> String:
+	return str(ProjectSettings.get_setting("application/config/version", ""))
+
+
+## The build number running now: a downloaded game pack's, else the APK's own.
+static func running_build() -> int:
+	var id := str(ProjectSettings.get_setting("application/config/version", ""))
+	var n := id.get_slice(" ", 0).substr(1)
+	var own := int(ProjectSettings.get_setting("zinc/build", 0))
+	return maxi(own, int(n) if id.begins_with("b") and n.is_valid_int() else 0)
+
+
+## The menu's FORCE UPDATE: the launch check again, on demand, and no prompt to dismiss. A newer
+## game pack for this app: restart, and the launch check downloads and loads it. A newer app
+## (new shell): download the APK straight away. The web page just reloads.
+func force_update() -> void:
+	if _checking:
+		return
+	if OS.has_feature("web"):
+		_note("Reloading the latest build…")
+		JavaScriptBridge.eval("location.reload()")
+		return
+	var base := str(ProjectSettings.get_setting("zinc/update_url", ""))
+	var fallback := str(ProjectSettings.get_setting("zinc/update_fallback_url", ""))
+	if base == "":
+		_note("This build has no update source (built outside CI).")
+		return
+	_checking = true
+	_note("Checking for updates…")
+	var remote := await _fetch_update(base)
+	if remote.is_empty() and fallback != "" and fallback != base:
+		remote = await _fetch_update(fallback)
+	_checking = false
+	if remote.is_empty():
+		_note("Can't reach the update server. Check the connection and try again.")
+		return
+	var latest := int(remote.get("build", 0))
+	var have := running_build()
+	if latest <= have:
+		_note("Up to date: build %d is the latest." % have)
+		return
+	var shell := str(ProjectSettings.get_setting("zinc/shell", ""))
+	if str(remote.get("shell", "")) == shell and shell != "":
+		_note("Build %d found. Restarting to install it…" % latest)
+		_store()
+		await get_tree().create_timer(0.8).timeout
+		OS.set_restart_on_exit(true)
+		get_tree().quit()
+	else:
+		_note("Build %d needs a new app. Downloading it; open the file to install." % latest)
+		OS.shell_open(str(remote._base) + str(remote.get("apk", "zinc.apk")) + "?b=%d" % latest)
+
+
+func _note(t: String) -> void:
+	_update_note = t
+	hud.set_update_note(t)
+
+
+## update.json from `base`, with `_base` added; {} on any failure. Same request as boot.gd.
+func _fetch_update(base: String) -> Dictionary:
+	var http := HTTPRequest.new()
+	http.timeout = 6.0
+	add_child(http)
+	if http.request(base + "update.json?t=%d" % int(Time.get_unix_time_from_system())) != OK:
+		http.queue_free()
+		return {}
+	var r: Array = await http.request_completed
+	http.queue_free()
+	if r[0] != HTTPRequest.RESULT_SUCCESS or r[1] != 200:
+		return {}
+	var d = JSON.parse_string((r[3] as PackedByteArray).get_string_from_utf8())
+	if not (d is Dictionary) or not d.has("build"):
+		return {}
+	d["_base"] = base
+	return d
 
 
 func _quit_game() -> void:

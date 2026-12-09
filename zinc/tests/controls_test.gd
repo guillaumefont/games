@@ -128,8 +128,82 @@ func run() -> void:
 	k.pressed = false
 	root.push_input(k, true)
 	await frames(2)
+	await menu_checks(size)
 	print("FAILED %d" % fails if fails else "ALL PASSED")
 	quit(1 if fails else 0)
+
+
+## The menu: from the pause card and the title, the board, options that stick, the build, BACK.
+func menu_checks(size: Vector2) -> void:
+	game._pause()
+	await frames(2)
+	var m: Button = _find_button(game.hud.card, "MENU")
+	check(m != null, "the pause card has a Menu button")
+	await click(m.get_global_rect().get_center())
+	await frames(2)
+	check(game.hud.card_kind == "menu" and game.paused, "Menu opens over the paused game")
+	check(_find_label(game.hud.card, "LE ZINC") != null, "the menu shows the board")
+	check(_find_label(game.hud.card, "Dev build") != null, "the menu shows the build")
+	check(_find_button(game.hud.card, "FORCE UPDATE") != null, "the menu offers a forced update")
+	check(_find_button(game.hud.card, "BALL SPEED: NORMAL") == null and _find_label(game.hud.card, "Ball speed") == null, "no ball speed option in the menu either")
+	var sl := _find_slider(game.hud.card)
+	sl.value = 0.0
+	await frames(1)
+	check(game.sfx.muted and float(game.save.volume) == 0.0, "the sound slider at 0 mutes")
+	sl.value = 0.6
+	await frames(1)
+	check(not game.sfx.muted and absf(float(game.save.volume) - 0.6) < 0.01, "and sets the volume")
+	await click(_find_button(game.hud.card, "LEFT").get_global_rect().get_center())
+	await frames(2)
+	check(game.save.left and game.hud.card_kind == "menu", "Plunger hand: left")
+	await click(_find_button(game.hud.card, "FORCE UPDATE").get_global_rect().get_center())
+	await frames(2)
+	check(game.hud.update_note.visible and game.hud.update_note.text.contains("no update source"), "force update says why it can't run in a dev build")
+	await click(_find_button(game.hud.card, "BACK").get_global_rect().get_center())
+	await frames(2)
+	check(game.hud.card_kind == "pause", "Back returns to the pause card")
+	await click(_find_button(game.hud.card, "END GAME").get_global_rect().get_center())
+	await frames(2)
+	check(game.hud.card_kind == "title", "End game shows the title")
+	await click(_find_button(game.hud.card, "MENU").get_global_rect().get_center())
+	await frames(2)
+	check(game.hud.card_kind == "menu", "the title has the menu too")
+	await click(_find_button(game.hud.card, "BACK").get_global_rect().get_center())
+	await frames(2)
+	check(game.hud.card_kind == "title", "Back returns to the title")
+	# left-handed: the left half launches, the right half flips
+	game._play()
+	await frames(3)
+	var left := Vector2(size.x * 0.2, size.y * 0.8)
+	touch(7, left, true)
+	await frames(30)
+	check(game.pull > 0.4 and not game.sim.flippers[0].held, "left-handed: holding the left half pulls the plunger")
+	touch(7, left, false)
+	await frames(10)
+	check(game.sim.ball_on_plunger() == null, "and letting go launches")
+	var saved = JSON.parse_string(FileAccess.get_file_as_string("user://zinc.json"))
+	check(saved.left == true and absf(float(saved.volume) - 0.6) < 0.01, "the options are saved")
+	check(Hud.build_name("b132 pr423 abc1234") == "Build 132" and Hud.build_tag("b132 pr423 abc1234") == "PR 423 · abc1234", "build ids read well")
+
+
+func _find_label(n: Node, text: String) -> Label:
+	if n is Label and n.text == text:
+		return n
+	for ch in n.get_children():
+		var l := _find_label(ch, text)
+		if l != null:
+			return l
+	return null
+
+
+func _find_slider(n: Node) -> HSlider:
+	if n is HSlider:
+		return n
+	for ch in n.get_children():
+		var l := _find_slider(ch)
+		if l != null:
+			return l
+	return null
 
 
 func _find_button(n: Node, text: String) -> Button:
