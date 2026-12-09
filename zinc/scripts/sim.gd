@@ -106,6 +106,7 @@ var lanes := [false, false, false, false]
 var drops := [false, false, false]
 var standups := [false, false, false]
 var kickback := true
+var kick_v := Table.KICKBACK_V
 var lock_lit := false
 var locks := 0
 var multiball := false
@@ -592,7 +593,8 @@ func _cross(b: Ball, from: Vector2, s: Table.Sensor) -> void:
 		"outlane":
 			if not up:
 				if s.id == 0 and kickback and not tilted:
-					b.v = Table.KICKBACK_V
+					b.v = kick_v
+					b.p.x = 2.1
 					b.p.y = maxf(b.p.y, 24.5)
 					kickback = false
 					_event("kickback", 0)

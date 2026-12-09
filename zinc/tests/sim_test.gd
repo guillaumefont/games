@@ -218,6 +218,19 @@ func test_kickback_and_save() -> void:
 			if e[0] == "kickback":
 				kicked = true
 	check(kicked and not s.kickback, "the kickback fires once from the left outlane")
+	# and it puts the ball back in play, whatever speed it came down the outlane at
+	var back := 0
+	for vy in [-20.0, -120.0, -300.0]:
+		var k := fresh()
+		k.balls[0].p = Vector2(2.6, 31.0)
+		k.balls[0].v = Vector2(0, vy)
+		for i in 240:
+			k.step({})
+			var kb: Sim.Ball = k.balls[0]
+			if kb.p.x > 8.0 and kb.p.y > 36.0 and kb.p.y < 100.0:
+				back += 1
+				break
+	check(back == 3, "the kickback puts the ball back in play")
 	var b := fresh()
 	b.balls[0].p = Vector2(24.0, 12.0)
 	b.balls[0].v = Vector2(0, -100)

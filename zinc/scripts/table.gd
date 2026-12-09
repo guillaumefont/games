@@ -131,8 +131,10 @@ const ESPRESSO := [Vector2(4.6, 105.6), Vector2(4.6, 100.0), Vector2(8.8, 100.0)
 ## going to the middle. Angular on purpose to slow it (Guillaume's sketches, 2026-12-09).
 const CORNER := [Vector2(0.0, 22.0), Vector2(0.0, 9.0), Vector2(17.2, 5.5)]
 
-## Kickback in the left outlane.
-const KICKBACK_V := Vector2(42.0, 175.0)
+## Kickback in the left outlane: straight up, hard enough to ride the orbit round the top and
+## come back in (a weaker kick died in the orbit lane and fell back to the outlane: Guillaume,
+## 2026-12-09, "the kickback is too weak sometimes"). tools/kick_probe.gd checks it.
+const KICKBACK_V := Vector2(0.0, 320.0)
 
 ## Right upper deflector, from the gate post down-left.
 const DEFLECT_A := Vector2(48.0, 101.0)
