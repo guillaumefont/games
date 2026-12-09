@@ -59,3 +59,6 @@ CI) is the main scene and must not use any game class. Avoid needless edits to `
 - `tools/shots.gd`: screenshots of a scripted game:
   `xvfb-run -a -s "-screen 0 720x1440x24" godot --rendering-driver opengl3 --resolution 720x1440 --path . --script tools/shots.gd -- out_dir`
 - `tools/icon.py`: the icons (Pillow).
+
+## Framing (Guillaume, 2026-12-09)
+The table must fill as much of the phone as possible: compact one-row backglass (`BACKGLASS_H` 128, title + display + pause on one row) and a steep camera (pitch 72→54) fitted tightly to the cabinet with no margins. Don't grow the backglass or add margins back.

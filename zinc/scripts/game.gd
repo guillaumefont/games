@@ -4,7 +4,7 @@ extends Node
 ## sounds, saves. Portrait first; on a wide window the table stays a portrait column.
 
 const SAVE_PATH := "user://zinc.json"
-const BACKGLASS_H := 300.0      # at 720 wide
+const BACKGLASS_H := 128.0      # at 720 wide
 const PULL_TIME := 0.9          # seconds of holding for a full plunger pull
 const NUDGE_SLIDE := 70.0       # px up, quickly, to nudge
 
@@ -101,7 +101,7 @@ func _layout() -> void:
 	var col_w := minf(s.x, s.y * 0.62)
 	var x0 := (s.x - col_w) * 0.5
 	var bh := BACKGLASS_H * col_w / 720.0
-	bh = minf(bh, s.y * 0.24)
+	bh = clampf(bh, 96.0, s.y * 0.14)
 	backglass.position = Vector2(x0, 0)
 	backglass.size = Vector2(col_w, bh)
 	view.position = Vector2(x0, bh)
@@ -116,11 +116,14 @@ func _fit_camera() -> void:
 	if size.x < 2 or size.y < 2:
 		return
 	var aspect := size.x / size.y
-	var pitch := deg_to_rad(lerpf(58.0, 48.0, clampf((aspect - 0.45) / 0.4, 0.0, 1.0)))
+	# steep enough that the long table fills a tall screen, still looking down it like a player
+	var pitch := deg_to_rad(lerpf(72.0, 54.0, clampf((aspect - 0.45) / 0.4, 0.0, 1.0)))
 	var target := Vector3(Table.W * 0.5, 0, -Table.L * 0.47)
 	var fwd := Vector3(0, -sin(pitch), -cos(pitch))
-	var pts := [Vector3(-2.5, 4, 12.0), Vector3(Table.W + 2.5, 4, 12.0), Vector3(-2.5, 4, -Table.ARC_C.y),
-		Vector3(Table.W + 2.5, 4, -Table.ARC_C.y), Vector3(Table.ARC_C.x, 4, -Table.L - 2.4)]
+	# the playfield from just under the flippers' drain to the top of the arch; the apron
+	# and the side rails may run off the edges
+	var pts := [Vector3(-0.5, 2, 1.0), Vector3(Table.W + 0.5, 2, 1.0), Vector3(-0.5, 2, -Table.ARC_C.y),
+		Vector3(Table.W + 0.5, 2, -Table.ARC_C.y), Vector3(Table.ARC_C.x, 2, -Table.L - 0.5)]
 	var dist := 200.0
 	for round in 3:
 		dist = _fit_distance(target, fwd, pts, size)
@@ -157,7 +160,7 @@ func _fit_distance(target: Vector3, fwd: Vector3, pts: Array, size: Vector2) -> 
 		var ok := true
 		for p in pts:
 			var sp := cam.unproject_position(p)
-			if sp.x < size.x * 0.01 or sp.x > size.x * 0.99 or sp.y < size.y * 0.01 or sp.y > size.y * 0.99:
+			if sp.x < 0.0 or sp.x > size.x or sp.y < size.y * 0.005 or sp.y > size.y:
 				ok = false
 				break
 		if ok:
