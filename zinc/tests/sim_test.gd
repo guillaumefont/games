@@ -65,6 +65,15 @@ func _inside_solid(s: Sim, p: Vector2) -> bool:
 		return true
 	if p.x > Table.PLAY_W - 1.5 or p.x > Table.DROP_X - 0.5 and p.y > 60 and p.y < 75:
 		return true
+	# the solid bottom corners, under the curved guides to the drain
+	for right in [false, true]:
+		var corner := PackedVector2Array()
+		for q in Table.CORNER:
+			corner.append(Table.mirror(q) if right else q)
+		corner.append(Table.mirror(Vector2(17.2, -3.0)) if right else Vector2(17.2, -3.0))
+		corner.append(Table.mirror(Vector2(0.0, -3.0)) if right else Vector2(0.0, -3.0))
+		if Geometry2D.is_point_in_polygon(p, corner):
+			return true
 	# under the upper flipper
 	if Geometry2D.is_point_in_polygon(p, PackedVector2Array([Table.FLIP_U, Table.UGUIDE_TOP, Vector2(Table.PLAY_W, 38.4), Table.UBLOCK[1], Table.UBLOCK[0]])):
 		return true

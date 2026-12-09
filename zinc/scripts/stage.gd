@@ -60,6 +60,7 @@ func setup(s: Sim) -> void:
 	_toys()
 	_inserts()
 	_apron()
+	_flashers()
 	_ball_mesh = SphereMesh.new()
 	_ball_mesh.radius = Table.BALL_R
 	_ball_mesh.height = Table.BALL_R * 2.0
@@ -253,8 +254,15 @@ func circle_poly(c: Vector2, r: float, n: int = 24) -> PackedVector2Array:
 
 # ---------------------------------------------------------------- the table
 
+var _sun: DirectionalLight3D
+var _env: Environment
+const SUN := 0.42
+const AMBIENT := 0.36
+
+
 func _light() -> void:
 	var sun := DirectionalLight3D.new()
+	_sun = sun
 	sun.rotation = Vector3(deg_to_rad(-62), deg_to_rad(-25), 0)
 	sun.light_energy = 0.42
 	sun.shadow_enabled = true
@@ -264,6 +272,13 @@ func _light() -> void:
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	add_child(sun)
 	var env := Environment.new()
+	_env = env
+	# only real light sources (flashers, lit bumpers) bloom; the clean daylight look stays
+	env.glow_enabled = true
+	env.glow_hdr_threshold = 1.1
+	env.glow_intensity = 0.7
+	env.glow_bloom = 0.0
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = CREAM
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -689,6 +704,19 @@ func _toys() -> void:
 
 
 func _apron() -> void:
+	# the bottom corners: solid, rising to a rounded edge along the curved guides
+	for right in [false, true]:
+		var poly := PackedVector2Array()
+		for p in Table.CORNER:
+			poly.append(Table.mirror(p) if right else p)
+		poly.append(Table.mirror(Vector2(17.2, 5.0)) if right else Vector2(17.2, 5.0))
+		poly.append(Table.mirror(Vector2(-0.1, 5.0)) if right else Vector2(-0.1, 5.0))
+		prism(poly, 0.0, 2.2, mat(Color("ddd2ba"), 0.8))
+		var line := []
+		for p in Table.CORNER:
+			var q: Vector2 = Table.mirror(p) if right else p
+			line.append(Vector3(q.x, 2.2, -q.y))
+		tube(line, 0.32, mat(GREEN, 0.6))
 	var ap := PackedVector2Array([Vector2(-0.1, -9.0), Vector2(Table.PLAY_W, -9.0), Vector2(Table.PLAY_W, 5.6),
 		Vector2(31.0, 5.6), Vector2(29.0, 7.2), Vector2(19.0, 7.2), Vector2(17.0, 5.6), Vector2(-0.1, 5.6)])
 	prism(soft(ap, 0.6), 0.0, 2.2, mat(Color("ddd2ba"), 0.8))
@@ -729,7 +757,7 @@ func insert(name: String, poly: PackedVector2Array, c: Color) -> void:
 	gm.albedo_color = Color(c, 0.0)
 	var gi := add_mesh(q, gm, v3((lo + hi) * 0.5, 0.08))
 	gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	inserts[name] = [m, c, gm]
+	inserts[name] = [m, c, gm, (lo + hi) * 0.5]
 
 
 func arrow(c: Vector2, dir: float, size: float) -> PackedVector2Array:
@@ -757,7 +785,7 @@ func _inserts() -> void:
 		label(names[i], p + Vector2(0, -2.4), 0.72, GREEN_DARK, 0.0, 0.06, 700)
 	insert("again", circle_poly(Vector2(24.0, 9.6), 1.6, 24), RED)
 	label("SHOOT\nAGAIN", Vector2(24.0, 9.6), 0.6, WHITE, 0.0, 0.08, 800)
-	insert("kickback", arrow(Vector2(2.1, 16.0), 0.0, 1.6), AMBER)
+	insert("kickback", arrow(Vector2(2.2, 20.4), 0.0, 1.4), AMBER)
 	insert("ramp", arrow(Vector2(9.25, 63.4), 0.0, 1.8), GREEN)
 	insert("wire", arrow(Vector2(24.0, 57.4), 0.0, 1.6), AMBER)
 	insert("jackpot", circle_poly(Vector2(9.25, 73.4), 1.2, 20), RED)
@@ -779,9 +807,195 @@ func lamp(name: String, on: bool, blink: bool = false) -> void:
 	var m: StandardMaterial3D = e[0]
 	var c: Color = e[1]
 	var lit := on and (not blink or fmod(_time, 0.5) < 0.3)
+	var shown := _show_lamp(e[3])
+	if shown >= 0:
+		lit = shown == 1
 	m.albedo_color = c.lightened(0.18) if lit else c.lerp(SAND, 0.72)
 	var gm: StandardMaterial3D = e[2]
 	gm.albedo_color = Color(c.lightened(0.3), 0.4 if lit else 0.0)
+
+
+# ---------------------------------------------------------------- light shows, flashers, sparks
+
+## A light show takes the inserts over for a moment: the table answers big shots with light,
+## as real machines do. _show_lamp returns 1 on, 0 off, -1 for "the rules decide".
+var _show := ""
+var _show_t := 0.0
+var _show_len := 0.0
+var _gi := 1.0                # general illumination: dips on a drain, blacks out to start multiball
+var _gi_target := 1.0
+var flashers: Array = []      # [OmniLight3D, StandardMaterial3D dome, level]
+var _sparks: Array = []       # pool of CPUParticles3D
+var _next_spark := 0
+
+const SHOWS := {"ramp": 0.9, "jackpot": 2.2, "multiball": 2.8, "drained": 1.4, "skill": 1.0, "cafe": 1.2,
+	"served": 1.6, "extra_ball": 2.0, "bank": 1.0, "lock": 1.4, "tilt": 2.0}
+
+
+func play_show(kind: String) -> void:
+	# a bigger show is not cut short by a smaller one
+	if _show != "" and _show_t < _show_len and SHOWS.get(_show, 0.0) > SHOWS.get(kind, 0.0):
+		return
+	_show = kind
+	_show_t = 0.0
+	_show_len = SHOWS.get(kind, 1.0)
+
+
+func _show_lamp(at: Vector2) -> int:
+	if sim.state in ["attract", "over"]:
+		# attract: soft bands sweeping up the table
+		return 1 if sin(_time * 4.0 - at.y * 0.16) > 0.55 else 0
+	if _show == "" or _show_t >= _show_len:
+		return -1
+	var t := _show_t
+	match _show:
+		"ramp", "skill", "bank":
+			# a quick wave up the table from the flippers
+			var front := t / _show_len * (Table.L + 20.0)
+			return 1 if absf(at.y - front) < 9.0 else -1
+		"jackpot", "extra_ball":
+			return 1 if fmod(t, 0.16) < 0.08 else 0
+		"multiball":
+			if t < 0.7:
+				return 0
+			var r := (t - 0.7) * 70.0
+			return 1 if fmod(absf(at.distance_to(Vector2(24.0, 60.0)) - r), 18.0) < 7.0 else 0
+		"drained", "tilt":
+			return 0
+		"cafe", "served", "lock":
+			return 1 if sin(t * 18.0 + at.x * 0.4) > 0.0 else 0
+	return -1
+
+
+func _flashers() -> void:
+	var spots := [[Vector2(10.8, 114.0), RED], [Vector2(24.0, 66.8), AMBER], [Vector2(45.6, 104.0), RED]]
+	for sp in spots:
+		var p: Vector2 = sp[0]
+		var c: Color = sp[1]
+		var dm := StandardMaterial3D.new()
+		dm.albedo_color = c.lerp(WHITE, 0.25)
+		dm.roughness = 0.25
+		dm.emission_enabled = true
+		dm.emission = c.lerp(WHITE, 0.35)
+		dm.emission_energy_multiplier = 0.0
+		cyl(1.15, 1.15, 0.6, v3(p), mat(ZINC, 0.3, 0.7), 20)
+		var dome := SphereMesh.new()
+		dome.radius = 1.05
+		dome.height = 2.1
+		dome.is_hemisphere = true
+		add_mesh(dome, dm, v3(p, 0.6))
+		var l := OmniLight3D.new()
+		l.light_color = c.lerp(WHITE, 0.4)
+		l.omni_range = 30.0
+		l.light_energy = 0.0
+		l.position = v3(p, 4.0)
+		add_child(l)
+		flashers.append([l, dm, 0.0])
+
+
+## Fires flasher i (or all with -1) at full and lets it fade.
+func flash(i: int, level: float = 1.0) -> void:
+	for k in flashers.size():
+		if i < 0 or i == k:
+			flashers[k][2] = maxf(flashers[k][2], level)
+
+
+## A burst of sparks at a table point (cm), coloured.
+func sparks(at: Vector2, c: Color, amount: int = 14, h: float = 2.0) -> void:
+	if _sparks.is_empty():
+		for k in 6:
+			var ps := CPUParticles3D.new()
+			ps.emitting = false
+			ps.one_shot = true
+			ps.explosiveness = 0.95
+			ps.lifetime = 0.45
+			ps.direction = Vector3.UP
+			ps.spread = 75.0
+			ps.initial_velocity_min = 18.0
+			ps.initial_velocity_max = 34.0
+			ps.gravity = Vector3(0, -60, 0)
+			ps.scale_amount_min = 0.5
+			ps.scale_amount_max = 0.9
+			var q := SphereMesh.new()
+			q.radius = 0.5
+			q.height = 1.0
+			q.radial_segments = 6
+			q.rings = 3
+			ps.mesh = q
+			var sm := StandardMaterial3D.new()
+			sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			sm.vertex_color_use_as_albedo = true
+			ps.material_override = sm
+			add_child(ps)
+			_sparks.append(ps)
+	var ps: CPUParticles3D = _sparks[_next_spark]
+	_next_spark = (_next_spark + 1) % _sparks.size()
+	ps.position = v3(at, h)
+	ps.amount = amount
+	ps.color = c.lerp(WHITE, 0.2) * 1.6     # above the glow threshold: they bloom
+	ps.restart()
+	ps.emitting = true
+
+
+## The table's answer to the rules' events: shows, flashers, sparks, the lights dipping.
+func on_event(kind: String, id: int, _value: float) -> void:
+	match kind:
+		"ramp":
+			play_show("ramp")
+			flash(0 if id == 0 else 1)
+			var r: Table.Ramp = sim.table.ramps[id]
+			var e := r.pts[r.pts.size() - 1]
+			sparks(Vector2(e.x, e.y), AMBER, 10, 1.0)
+		"jackpot":
+			play_show("jackpot")
+			flash(-1)
+			sparks(Vector2(24.0, 60.0), AMBER, 30, 6.0)
+			_gi = 1.6
+		"multiball":
+			play_show("multiball")
+			_gi = 0.25
+			for k in flashers.size():
+				flashers[k][2] = 1.0
+		"drained":
+			play_show("drained")
+			_gi = 0.45
+		"tilt":
+			play_show("tilt")
+			_gi = 0.35
+		"bumper":
+			sparks(Table.BUMPERS[id], AMBER, 8, 3.2)
+		"sling":
+			var a: Vector2 = Table.SLING_A if id == 0 else Table.mirror(Table.SLING_A)
+			var c: Vector2 = Table.SLING_C if id == 0 else Table.mirror(Table.SLING_C)
+			sparks((a + c) * 0.5, Color("ffd28a"), 6, 1.5)
+		"scoop", "eject":
+			flash(2, 0.7)
+		"bank":
+			play_show("bank")
+			flash(2)
+			sparks(Vector2(Table.DROP_X, 67.0), CROISSANT, 16, 1.5)
+		"lock":
+			play_show("lock")
+			flash(2)
+		"skill", "cafe", "served", "extra_ball":
+			play_show(kind)
+			flash(-1, 0.7)
+		"kickback":
+			sparks(Vector2(2.1, 24.0), AMBER, 12, 1.0)
+
+
+func _effects(delta: float) -> void:
+	_show_t += delta
+	# lights come back up after a dip, settle after a burst
+	_gi = lerpf(_gi, 1.0, 1.0 - exp(-delta * (1.4 if _gi < 1.0 else 3.0)))
+	if _sun != null:
+		_sun.light_energy = SUN * clampf(_gi, 0.2, 1.6)
+		_env.ambient_light_energy = AMBIENT * clampf(0.55 + 0.45 * _gi, 0.3, 1.4)
+	for f in flashers:
+		f[2] = maxf(0.0, f[2] - delta * 2.6)
+		var lv: float = f[2]
+		f[0].light_energy = lv * 9.0
+		f[1].emission_energy_multiplier = lv * 6.0
 
 
 # ---------------------------------------------------------------- per frame
@@ -828,7 +1042,7 @@ func _process(delta: float) -> void:
 	# bumpers flash, skirts dip
 	for i in 3:
 		var f: float = sim.bumper_flash[i] / 0.15
-		bumper_mats[i].emission_energy_multiplier = 1.6 * f
+		bumper_mats[i].emission_energy_multiplier = 2.4 * f
 		bumper_skirts[i].position.y = -0.7 * f
 	for i in 2:
 		sling_mats[i].albedo_color = RED.lerp(Color("ffd28a"), sim.sling_flash[i] / 0.12)
@@ -839,6 +1053,7 @@ func _process(delta: float) -> void:
 	spinner_angle += sim.spinner_spin * Sim.SPEED * delta
 	spinner.rotation.x = spinner_angle
 	plunger.position.z = -Table.PLUNGER_Y + 4.5 * _pull_shown
+	_effects(delta)
 	_lamps()
 
 
@@ -946,6 +1161,6 @@ class PlayfieldArt extends Node2D:
 		text("CROISSANTS", Vector2(38.6, 76.4), 0.9, Color("b07a3c"), 800, 0.1)
 		text("COMMANDES", Vector2(24.0, 30.2), 0.9, RED, 800, 0.2)
 		text("BONUS", Vector2(24.0, 49.6), 0.8, GREEN_DARK, 800, 0.2)
-		text("KICKBACK", Vector2(2.1, 12.8), 0.55, Color("b07a3c"), 800, 0.0)
+		text("KICKBACK", Vector2(2.3, 17.9), 0.5, Color("b07a3c"), 800, 0.0)
 		# shooter lane
 		poly([Vector2(Table.PLAY_W, 0), Vector2(W, 0), Vector2(W, 102), Vector2(Table.PLAY_W, 102)], Color("efe6d2"))

@@ -58,6 +58,7 @@ CI) is the main scene and must not use any game class. Avoid needless edits to `
 - `tests/update_test.gd`: the updater.
 - `tools/shots.gd`: screenshots of a scripted game:
   `xvfb-run -a -s "-screen 0 720x1440x24" godot --rendering-driver opengl3 --resolution 720x1440 --path . --script tools/shots.gd -- out_dir`
+- `tools/fx_shots.gd`: `-- out_dir event [delay_frames]` fires a `Stage.on_event` light show mid-game and grabs a frame (xvfb frames take ~0.26 s, so effects look shorter than on a phone).
 - `tools/icon.py`: the icons (Pillow).
 
 ## Framing (Guillaume, 2026-12-09)
@@ -81,3 +82,9 @@ Notch (Guillaume, 2026-12-09: "the scoreboard interferes with the notch"): `game
 - Under the upper flipper a closed block (`UBLOCK`) reaches down to the right outlane, and the orbit guide starts at y 46: long open side chutes feed the outlanes (the bot's games halved before these).
 - Rules: a ramp event carries the ramp id; le zinc pays double. Both ramps score jackpots in Happy Hour.
 - On a portrait phone the table is fitted to its width, so the follow camera stays on the full view; it helps only when the screen is wide relative to the table.
+
+## Bottom of the board, lights (2026-12-09)
+- Wall grip (`sim.gd`) only applies on a real knock (`-vn > 25`): applied every substep it stalled balls rolling down the inlane guides ("rolling is very slow at the bottom").
+- `Table.CORNER`: solid curved corners from the foot of each outer wall, under the flippers, to the drain (Guillaume's sketch: show where the ball comes back up and how it's routed to the middle). Drawn in `Stage._apron`.
+- Bottom fill (Guillaume: "recover the space at the bottom"): `_fit_camera` searches the pitch so that, fitted to the width, the table's foot sits on the screen bottom (above `_safe_bottom()`, the gesture bar) and the arch on the top. No cream strip below the table.
+- Light shows: `game.gd` forwards every sim event to `Stage.on_event`, which runs a lamp show (`SHOWS`), fires flashers (three domes with OmniLights, `flash(i, level)`), sparks (pooled CPUParticles3D) and dips/boosts the GI (`SUN`, `AMBIENT`, glow on). The backglass/display is another thread's work: keep these on the playfield.
