@@ -704,6 +704,12 @@ func _toys() -> void:
 
 
 func _apron() -> void:
+	# under the upper flipper: a solid body with a rubber along its smooth face
+	prism(soft(Table.upper_body(), 0.4), 0.0, 2.2, mat(Color("ddd2ba"), 0.8))
+	var face := []
+	for p in Table.UBODY:
+		face.append(Vector3(p.x, 2.2, -p.y))
+	tube(face, 0.32, mat(GREEN, 0.6))
 	# the bottom corners: solid, rising to a rounded edge along the curved guides
 	for right in [false, true]:
 		var poly := PackedVector2Array()

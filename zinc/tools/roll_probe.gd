@@ -2,7 +2,7 @@ extends SceneTree
 ## Usage: godot --headless --path . --script tools/roll_probe.gd
 ## Drops balls at rest on the lower table and prints position|speed (real cm/s) every 0.2 s.
 func _init() -> void:
-	for st in [Vector2(5.5, 30.0), Vector2(42.5, 30.0), Vector2(9.0, 21.0), Vector2(39.0, 21.0), Vector2(14.5, 19.0), Vector2(24.0, 40.0), Vector2(18.0, 30.0)]:
+	for st in [Vector2(2.0, 26.0), Vector2(5.5, 30.0), Vector2(42.5, 30.0), Vector2(9.0, 21.0), Vector2(39.0, 21.0), Vector2(14.5, 19.0), Vector2(24.0, 40.0), Vector2(18.0, 30.0)]:
 		var s := Sim.new(1)
 		s.start_game()
 		var b: Sim.Ball = s.balls[0]

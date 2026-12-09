@@ -75,7 +75,7 @@ func _inside_solid(s: Sim, p: Vector2) -> bool:
 		if Geometry2D.is_point_in_polygon(p, corner):
 			return true
 	# under the upper flipper
-	if Geometry2D.is_point_in_polygon(p, PackedVector2Array([Table.FLIP_U, Table.UGUIDE_TOP, Vector2(Table.PLAY_W, 38.4), Table.UBLOCK[1], Table.UBLOCK[0]])):
+	if Geometry2D.is_point_in_polygon(p, Table.upper_body()):
 		return true
 	# the centre wireform's mouth and its pointed roof
 	if p.x > Table.WIRE_X0 - 0.5 and p.x < Table.WIRE_X1 + 0.5 and p.y > Table.WIRE_Y0 and p.y < Table.WIRE_Y1 + 3.0:
