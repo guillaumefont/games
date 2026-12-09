@@ -660,7 +660,7 @@ func _process(delta: float) -> void:
 	for i in drop_nodes.size():
 		var target := -2.9 if sim.drops[i] else 0.0
 		drop_nodes[i].position.y = move_toward(drop_nodes[i].position.y, target, delta * 40.0)
-	spinner_angle += sim.spinner_spin * delta
+	spinner_angle += sim.spinner_spin * Sim.SPEED * sim.pace * delta
 	spinner.rotation.x = spinner_angle
 	plunger.position.z = -Table.PLUNGER_Y + 4.5 * _pull_shown
 	_lamps()

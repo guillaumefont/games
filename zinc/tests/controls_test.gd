@@ -112,6 +112,16 @@ func run() -> void:
 	var t0: float = game.sim.t
 	await frames(5)
 	check(game.sim.t == t0, "nothing moves while paused")
+	var sp: Button = _find_button(game.hud.card, "BALL SPEED: NORMAL")
+	check(sp != null and is_equal_approx(game.sim.pace, 1.0), "the pause card offers the ball speed, normal at first")
+	await click(sp.get_global_rect().get_center())
+	await frames(2)
+	check(game.sim.pace > 1.0 and _find_button(game.hud.card, "BALL SPEED: FAST") != null, "it switches to fast")
+	for k in 2:
+		var b: Button = _find_button(game.hud.card, "BALL SPEED: FAST") if k == 0 else _find_button(game.hud.card, "BALL SPEED: SLOW")
+		await click(b.get_global_rect().get_center())
+		await frames(2)
+	check(is_equal_approx(game.sim.pace, 1.0), "then slow, then back to normal")
 	var res: Button = _find_button(game.hud.card, "RESUME")
 	await click(res.get_global_rect().get_center())
 	await frames(3)
