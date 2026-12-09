@@ -764,7 +764,7 @@ func _inserts() -> void:
 		insert("lane%d" % i, circle_poly(Vector2(cx, 110.4), 1.3, 20), AMBER)
 		label(Table.LANE_NAMES[i], Vector2(cx, 110.4), 1.7, GREEN_DARK, 0.0, 0.08, 800)
 	for i in 4:
-		var p := Vector2(18.75 + i * 3.5, 51.6)
+		var p := Vector2([14.2, 18.0, 30.0, 33.8][i], 49.4)
 		insert("mult%d" % i, circle_poly(p, 1.25, 20), AMBER)
 		label("%dX" % (i + 2), p, 0.95, GREEN_DARK, 0.0, 0.08, 800)
 	var names := ["EXPRESS", "CROISSANT", "CRÈME", "ADDITION"]
@@ -776,7 +776,7 @@ func _inserts() -> void:
 	label("SHOOT\nAGAIN", Vector2(24.0, 9.6), 0.6, WHITE, 0.0, 0.08, 800)
 	insert("kickback", arrow(Vector2(2.2, 20.4), 0.0, 1.4), AMBER)
 	insert("ramp", arrow(Vector2(9.25, 63.4), 0.0, 1.8), GREEN)
-	insert("wire", arrow(Vector2(24.0, 57.4), 0.0, 1.6), AMBER)
+	insert("wire", arrow(Vector2(24.0, Table.WIRE_Y0 + 1.4), 0.0, 1.6), AMBER)
 	insert("jackpot", circle_poly(Vector2(9.25, 73.4), 1.2, 20), RED)
 	label("JACKPOT", Vector2(9.25, 75.2), 0.62, GREEN_DARK, 0.0, 0.06, 800)
 	insert("orbit", arrow(Vector2(2.3, 62.5), 0.0, 1.6), AMBER)
@@ -951,8 +951,8 @@ class PlayfieldArt extends Node2D:
 		text("ZINC", Vector2(24.0, 41.6), 3.5, GREEN, 900, 0.4)
 		text("CAFÉ · BAR · FLIPPER", Vector2(24.0, 37.8), 0.72, GREEN_DARK, 700, 0.12)
 		# the steel bar top's lane up the middle
-		poly([Vector2(Table.WIRE_X0, 53.0), Vector2(Table.WIRE_X1, 53.0), Vector2(Table.WIRE_X1, 63.0), Vector2(Table.WIRE_X0, 63.0)], Color("dde2e4"))
-		text("LE ZINC", Vector2(24.0, 54.3), 0.75, GREEN_DARK, 800, 0.12)
+		poly([Vector2(Table.WIRE_X0, Table.WIRE_Y0 - 3.0), Vector2(Table.WIRE_X1, Table.WIRE_Y0 - 3.0), Vector2(Table.WIRE_X1, Table.WIRE_Y1), Vector2(Table.WIRE_X0, Table.WIRE_Y1)], Color("dde2e4"))
+		text("LE ZINC", Vector2(24.0, Table.WIRE_Y0 - 1.7), 0.75, GREEN_DARK, 800, 0.12)
 		# shot lanes painted in soft colours
 		poly([Vector2(0.0, 36.0), Vector2(Table.ORBIT_X, 36.0), Vector2(Table.ORBIT_X, 96.0), Vector2(0.0, 98.5)], Color("efe1c2"))
 		poly([Vector2(Table.RAMP_X0, 60.5), Vector2(Table.RAMP_X1, 60.5), Vector2(Table.RAMP_X1, 83.0), Vector2(Table.RAMP_X0, 83.0)], Color("cfe3d8"))
@@ -962,7 +962,7 @@ class PlayfieldArt extends Node2D:
 		text("LA CAISSE", Vector2(37.2, 89.6), 1.0, RED, 800, 0.1)
 		text("CROISSANTS", Vector2(38.6, 76.4), 0.9, Color("b07a3c"), 800, 0.1)
 		text("COMMANDES", Vector2(24.0, 30.2), 0.9, RED, 800, 0.2)
-		text("BONUS", Vector2(24.0, 49.6), 0.8, GREEN_DARK, 800, 0.2)
+		text("BONUS", Vector2(24.0, 49.0), 0.8, GREEN_DARK, 800, 0.2)
 		text("KICKBACK", Vector2(2.3, 17.9), 0.5, Color("b07a3c"), 800, 0.0)
 		# shooter lane
 		poly([Vector2(Table.PLAY_W, 0), Vector2(W, 0), Vector2(W, 102), Vector2(Table.PLAY_W, 102)], Color("efe6d2"))
