@@ -66,6 +66,8 @@ class Flipper:
 	var pivot: Vector2
 	var right: bool
 	var a := deg_to_rad(Table.FLIP_REST)   # angle in the left flipper's frame
+	var rest := deg_to_rad(Table.FLIP_REST)
+	var up := deg_to_rad(Table.FLIP_UP)
 	var w := 0.0
 	var held := false
 	var len := Table.FLIP_LEN
@@ -151,6 +153,9 @@ func _init(seed_value: int = 1) -> void:
 	up.right = true
 	up.pivot = Table.FLIP_U
 	up.len = Table.FLIP_U_LEN
+	up.rest = deg_to_rad(Table.FLIP_U_REST)
+	up.up = deg_to_rad(Table.FLIP_U_UP)
+	up.a = up.rest
 	flippers.append(up)
 	_build_grid()
 
@@ -344,10 +349,8 @@ func _event(kind: String, id: int = 0, value: float = 0.0) -> void:
 
 
 func _move_flippers(h: float) -> void:
-	var up := deg_to_rad(Table.FLIP_UP)
-	var rest := deg_to_rad(Table.FLIP_REST)
 	for f in flippers:
-		var target := up if f.held else rest
+		var target := f.up if f.held else f.rest
 		var old := f.a
 		if f.a < target:
 			f.a = minf(target, f.a + FLIP_UP_SPEED * h)
