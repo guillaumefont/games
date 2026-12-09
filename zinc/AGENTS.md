@@ -62,3 +62,4 @@ CI) is the main scene and must not use any game class. Avoid needless edits to `
 
 ## Framing (Guillaume, 2026-12-09)
 The table must fill as much of the phone as possible: compact one-row backglass (`BACKGLASS_H` 128, title + display + pause on one row) and a steep camera (pitch 72→54) fitted tightly to the cabinet with no margins. Don't grow the backglass or add margins back.
+Notch (Guillaume, 2026-12-09: "the scoreboard interferes with the notch"): `game.gd _safe_top()` reads the display safe area on phones and the backglass awning grows by that inset (`Backglass.inset`), so the score row sits below the cutout. `ZINC_NOTCH=<px>` fakes a notch for screenshots.

@@ -96,12 +96,33 @@ func _start_demo() -> void:
 	sim.start_game()
 
 
+## The screen's top safe inset (notch, camera cutout, status bar) in UI units. Phones only;
+## ZINC_NOTCH=<px> fakes one for screenshots.
+func _safe_top() -> float:
+	var fake := OS.get_environment("ZINC_NOTCH")
+	if fake != "":
+		return float(fake)
+	if not (OS.has_feature("android") or OS.has_feature("ios")):
+		return 0.0
+	var win := Vector2(DisplayServer.window_get_size())
+	var v := get_viewport().get_visible_rect().size
+	var safe := DisplayServer.get_display_safe_area()
+	if win.y <= 0.0 or v.y <= 0.0 or safe.size.y <= 0:
+		return 0.0
+	var wp := Vector2(DisplayServer.window_get_position())
+	return clampf(safe.position.y - wp.y, 0.0, win.y * 0.1) * v.y / win.y
+
+
 func _layout() -> void:
 	var s := ui.get_viewport_rect().size
 	var col_w := minf(s.x, s.y * 0.62)
 	var x0 := (s.x - col_w) * 0.5
 	var bh := BACKGLASS_H * col_w / 720.0
 	bh = clampf(bh, 96.0, s.y * 0.14)
+	# Keep the score out of the notch (Guillaume, 2026-12-09): the awning grows over the cutout.
+	var top := _safe_top()
+	backglass.inset = top
+	bh += top
 	backglass.position = Vector2(x0, 0)
 	backglass.size = Vector2(col_w, bh)
 	view.position = Vector2(x0, bh)
