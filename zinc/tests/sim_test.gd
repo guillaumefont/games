@@ -23,7 +23,7 @@ func test_no_resting_place() -> void:
 	var escaped := []
 	var n := 0
 	for gx in range(2, 96, 3):
-		for gy in range(28, 208, 3):
+		for gy in range(28, 252, 3):
 			var p := Vector2(gx * 0.5 + 0.25, gy * 0.5 + 0.25)
 			var s := fresh()
 			if _inside_solid(s, p):
@@ -61,9 +61,15 @@ func _inside_solid(s: Sim, p: Vector2) -> bool:
 	for c in s.table.circles:
 		if p.distance_to(c.c) < c.r + Table.BALL_R + 0.2:
 			return true
-	if Geometry2D.is_point_in_polygon(p, PackedVector2Array(Table.TILL + [Vector2(47.7, 78.6)])) or Geometry2D.is_point_in_polygon(p, PackedVector2Array(Table.ESPRESSO)):
+	if Geometry2D.is_point_in_polygon(p, PackedVector2Array(Table.TILL + [Vector2(47.7, 100.6)])) or Geometry2D.is_point_in_polygon(p, PackedVector2Array(Table.ESPRESSO)):
 		return true
-	if p.x > Table.PLAY_W - 1.5 or p.x > Table.DROP_X - 0.5 and p.y > 38 and p.y < 53:
+	if p.x > Table.PLAY_W - 1.5 or p.x > Table.DROP_X - 0.5 and p.y > 60 and p.y < 75:
+		return true
+	# under the upper flipper
+	if Geometry2D.is_point_in_polygon(p, PackedVector2Array([Table.FLIP_U, Table.UGUIDE_TOP, Vector2(Table.PLAY_W, 38.4), Table.UBLOCK[1], Table.UBLOCK[0]])):
+		return true
+	# the centre wireform's mouth and its pointed roof
+	if p.x > Table.WIRE_X0 - 0.5 and p.x < Table.WIRE_X1 + 0.5 and p.y > Table.WIRE_Y0 and p.y < Table.WIRE_Y1 + 3.0:
 		return true
 	if p.x > Table.RAMP_X0 - 0.5 and p.x < Table.RAMP_X1 + 0.5 and p.y > Table.RAMP_Y0 and p.y < Table.RAMP_Y1:
 		return true

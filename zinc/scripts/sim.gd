@@ -68,13 +68,14 @@ class Flipper:
 	var a := deg_to_rad(Table.FLIP_REST)   # angle in the left flipper's frame
 	var w := 0.0
 	var held := false
+	var len := Table.FLIP_LEN
 
 	func angle() -> float:
 		return PI - a if right else a
 
 	func tip() -> Vector2:
 		var ang := angle()
-		return pivot + Vector2(cos(ang), sin(ang)) * Table.FLIP_LEN
+		return pivot + Vector2(cos(ang), sin(ang)) * len
 
 	## Angular velocity of the real angle (the right flipper turns the other way).
 	func omega() -> float:
@@ -145,6 +146,11 @@ func _init(seed_value: int = 1) -> void:
 		f.right = right
 		f.pivot = Table.FLIP_R if right else Table.FLIP_L
 		flippers.append(f)
+	var up := Flipper.new()
+	up.right = true
+	up.pivot = Table.FLIP_U
+	up.len = Table.FLIP_U_LEN
+	flippers.append(up)
 	_build_grid()
 
 
@@ -273,6 +279,7 @@ func step(input: Dictionary = {}) -> void:
 	var can_flip := state == "play" and not tilted
 	flippers[0].held = left and can_flip
 	flippers[1].held = right and can_flip
+	flippers[2].held = right and can_flip
 	if state == "play":
 		if left and not _prev_left:
 			_lane_change(-1)
@@ -625,7 +632,7 @@ func _special(b: Ball, dt: float) -> void:
 
 func _on_raised_flipper(b: Ball) -> bool:
 	for f in flippers:
-		if f.held and b.p.distance_to(f.pivot) < Table.FLIP_LEN + 3.0:
+		if f.held and b.p.distance_to(f.pivot) < f.len + 3.0:
 			return true
 	return false
 
@@ -798,9 +805,13 @@ func _on(kind: String, id: int, value: float) -> void:
 				_event("jackpot", 0)
 			else:
 				_combo()
-				add_score(SCORES.ramp * maxi(1, combo))
+				# the steel bar top up the middle is the harder climb: it pays double
+				var base: int = SCORES.ramp * (2 if id == 1 else 1)
+				add_score(base * maxi(1, combo))
 				if combo >= 2:
-					say("COMBO X%d" % combo, _fmt(SCORES.ramp * combo), 1.4)
+					say("COMBO X%d" % combo, _fmt(base * combo), 1.4)
+				elif id == 1:
+					say("LE ZINC", _fmt(base), 1.4)
 		"inlane":
 			add_score(SCORES.inlane)
 		"outlane":

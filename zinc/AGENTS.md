@@ -75,3 +75,9 @@ Notch (Guillaume, 2026-12-09: "the scoreboard interferes with the notch"): `game
 - Zinc's ramp sets the ball down inside the right inlane, past its posts (the inlane top is narrower than a ball between the posts; never end a ramp above it).
 - `tools/ramp_try.gd` fires balls into the mouth at several speeds: today a ramp needs ~320 cm/s (sim units) to make it.
 - Camera (game.gd): three framings, low (close, width at the flippers), high (slid up to show the arch), full (whole table). `_follow` blends them on the highest ball; multiball and the title use full. Following is off when the close look isn't >12% closer than the full one (true for the current 106 cm table), so it only kicks in for longer tables.
+
+## Longer table: two ramps and an upper flipper (2026-12-09)
+- The table is 128 cm long (everything above the slings moved up 22 cm). New: the centre wireform `WIRE_PATH` (ramp id 1, layer 2, `wire = true`) from a mouth in the middle, over the board and the cups, crossing above the counter ramp (keep at least 3.5 cm of height between crossing ramps), down the left side into the left inlane; and an upper flipper `FLIP_U` on the right (flippers[2], worked by the right button, `Flipper.len`).
+- Under the upper flipper a closed block (`UBLOCK`) reaches down to the right outlane, and the orbit guide starts at y 46: long open side chutes feed the outlanes (the bot's games halved before these).
+- Rules: a ramp event carries the ramp id; le zinc pays double. Both ramps score jackpots in Happy Hour.
+- On a portrait phone the table is fitted to its width, so the follow camera stays on the full view; it helps only when the screen is wide relative to the table.

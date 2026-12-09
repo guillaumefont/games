@@ -371,7 +371,7 @@ func _walls() -> void:
 			cyl(c.r, c.r, 2.6, v3(c.c), rubber, 16)
 			cyl(c.r * 0.55, c.r * 0.55, 0.5, v3(c.c, 2.6), mat(ZINC, 0.3, 0.7), 12)
 	# shooter lane separator, taller, wood
-	wall(Vector2(Table.PLAY_W, -9), Vector2(Table.PLAY_W, 79.0), 0.8, 3.2, mat(WOOD, 0.8))
+	wall(Vector2(Table.PLAY_W, -9), Vector2(Table.PLAY_W, 101.0), 0.8, 3.2, mat(WOOD, 0.8))
 	# plunger: rod, spring, knob below the front
 	plunger = Node3D.new()
 	add_child(plunger)
@@ -411,7 +411,7 @@ func _slings() -> void:
 		var big := Geometry2D.offset_polygon(tri, 1.0, Geometry2D.JOIN_ROUND)[0]
 		prism(big, 3.0, 3.3, pm)
 	# plastics over the lane guides' bottom and the ramp mouth
-	prism(soft(PackedVector2Array([Vector2(5.3, 47.5), Vector2(13.4, 47.5), Vector2(13.4, 49.6), Vector2(9.3, 50.6), Vector2(5.3, 49.6)]), 0.6), 3.0, 3.25, mat(GREEN))
+	prism(soft(PackedVector2Array([Vector2(5.3, 69.5), Vector2(13.4, 69.5), Vector2(13.4, 71.6), Vector2(9.3, 72.6), Vector2(5.3, 71.6)]), 0.6), 3.0, 3.25, mat(GREEN))
 
 
 ## Pop bumpers as on a real table: a plastic skirt on the wood, a lit body, the steel ring
@@ -502,8 +502,8 @@ func _flippers() -> void:
 		n.position = v3(f.pivot)
 		add_child(n)
 		flipper_nodes.append(n)
-		var body := _flipper_poly(Table.FLIP_LEN, Table.FLIP_R1 - 0.12, Table.FLIP_R2 - 0.12)
-		var rub := _flipper_poly(Table.FLIP_LEN, Table.FLIP_R1, Table.FLIP_R2)
+		var body := _flipper_poly(f.len, Table.FLIP_R1 - 0.12, Table.FLIP_R2 - 0.12)
+		var rub := _flipper_poly(f.len, Table.FLIP_R1, Table.FLIP_R2)
 		prism(rub, 0.15, 1.45, mat(RED, 0.9), n)
 		prism(body, 0.0, 1.9, mat(WHITE, 0.6), n)
 		cyl(0.5, 0.5, 0.3, Vector3(0, 1.9, 0), mat(ZINC, 0.3, 0.7), 12, n)
@@ -529,13 +529,13 @@ func _targets() -> void:
 	# the menu board behind them: a chalk slate on a wooden frame
 	prism(soft(PackedVector2Array(Table.BOARD), 0.5), 0.0, 2.8, mat(WOOD, 0.8))
 	var slate := PackedVector2Array()
-	var bc := Vector2(22.0, 59.4)
+	var bc := Vector2(22.0, 81.4)
 	for p in Table.BOARD:
 		slate.append(bc + (p - bc) * 0.82)
 	prism(soft(slate, 0.4), 2.8, 2.9, mat(Color("2f3a35"), 0.9))
-	label("LA CARTE", Vector2(22.0, 59.3), 0.95, PAPER, 0.0, 2.95, 700)
+	label("LA CARTE", Vector2(22.0, 81.3), 0.95, PAPER, 0.0, 2.95, 700)
 	# drop target bank housing
-	box(Vector3(1.0, 1.6, 11.6), v3(Vector2(Table.DROP_X + 1.0, 45.2), 0.8), mat(ZINC, 0.4, 0.6))
+	box(Vector3(1.0, 1.6, 11.6), v3(Vector2(Table.DROP_X + 1.0, 67.2), 0.8), mat(ZINC, 0.4, 0.6))
 	# spinner across the orbit
 	spinner = Node3D.new()
 	spinner.position = v3(Vector2(Table.ORBIT_X * 0.5, Table.SPINNER_Y), 2.6)
@@ -647,7 +647,7 @@ func _plastic_ramp(r: Table.Ramp) -> void:
 
 ## A wireform: two rails under the ball, two higher at its sides, hoops holding them.
 func _wire_ramp(r: Table.Ramp) -> void:
-	var m := mat(ZINC, 0.15, 0.95)
+	var m := mat(Color("eef1f3"), 0.28, 0.55)
 	var rails := [[], [], [], []]
 	for i in r.pts.size():
 		rails[0].append(_ramp_edge(r, i, -1.0, -r.half * 0.55, -Table.BALL_R * 0.55))
@@ -656,7 +656,7 @@ func _wire_ramp(r: Table.Ramp) -> void:
 		rails[3].append(_ramp_edge(r, i, 1.0, 0.1, Table.BALL_R * 0.5))
 	for rail in rails:
 		tube(rail, 0.16, m, 6)
-	for i in range(0, r.pts.size(), 3):
+	for i in range(2, r.pts.size() - 1, 5):
 		var hoop := [rails[2][i], rails[0][i], rails[1][i], rails[3][i]]
 		tube(hoop, 0.1, m, 5)
 		var p := r.pts[i]
@@ -667,25 +667,25 @@ func _wire_ramp(r: Table.Ramp) -> void:
 func _toys() -> void:
 	# The till: a brass cash register on a green counter.
 	var till := PackedVector2Array(Table.TILL)
-	till.append(Vector2(47.7, 78.6))
+	till.append(Vector2(47.7, 100.6))
 	prism(soft(till, 0.5), 0.0, 2.2, mat(GREEN))
-	var body := PackedVector2Array([Vector2(42.6, 66.8), Vector2(47.2, 66.8), Vector2(47.2, 72.8), Vector2(42.6, 70.6)])
+	var body := PackedVector2Array([Vector2(42.6, 88.8), Vector2(47.2, 88.8), Vector2(47.2, 94.8), Vector2(42.6, 92.6)])
 	prism(soft(body, 0.5), 2.2, 5.4, mat(CROISSANT, 0.5, 0.3))
-	box(Vector3(4.2, 0.3, 1.8), v3(Vector2(44.9, 67.9), 5.5), mat(WHITE, 0.6))
+	box(Vector3(4.2, 0.3, 1.8), v3(Vector2(44.9, 89.9), 5.5), mat(WHITE, 0.6))
 	for k in 6:
-		var kp := Vector2(43.4 + (k % 3) * 1.3, 67.6 + (k / 3) * 0.9)
+		var kp := Vector2(43.4 + (k % 3) * 1.3, 89.6 + (k / 3) * 0.9)
 		cyl(0.35, 0.35, 0.4, v3(kp, 5.5), mat(NAVY), 10)
-	box(Vector3(3.6, 1.6, 0.25), v3(Vector2(44.9, 72.0), 6.6), mat(WHITE, 0.5))
-	label("0,90", Vector2(44.9, 72.0) + Vector2(0, -0.14), 1.0, GREEN_DARK, 0.0, 7.0).rotation = Vector3(0, 0, 0)
+	box(Vector3(3.6, 1.6, 0.25), v3(Vector2(44.9, 94.0), 6.6), mat(WHITE, 0.5))
+	label("0,90", Vector2(44.9, 94.0) + Vector2(0, -0.14), 1.0, GREEN_DARK, 0.0, 7.0).rotation = Vector3(0, 0, 0)
 	# The espresso machine: a zinc body, red dome, two groups and cups.
 	var esp := PackedVector2Array(Table.ESPRESSO)
 	esp.remove_at(esp.size() - 1)
 	prism(soft(esp, 0.6), 0.0, 4.6, mat(ZINC, 0.35, 0.55))
-	cyl(1.3, 1.8, 1.4, v3(Vector2(6.7, 81.6), 4.6), mat(RED, 0.5), 24)
-	cyl(0.5, 0.5, 0.7, v3(Vector2(6.7, 81.6), 6.2), mat(CROISSANT, 0.4, 0.4), 12)
+	cyl(1.3, 1.8, 1.4, v3(Vector2(6.7, 103.6), 4.6), mat(RED, 0.5), 24)
+	cyl(0.5, 0.5, 0.7, v3(Vector2(6.7, 103.6), 6.2), mat(CROISSANT, 0.4, 0.4), 12)
 	for gx in [5.6, 7.8]:
-		cyl(0.55, 0.55, 1.2, v3(Vector2(gx, 77.6), 2.2), mat(NAVY, 0.5), 12)
-		cyl(0.6, 0.45, 0.9, v3(Vector2(gx, 77.2), 0.0), mat(WHITE, 0.6), 12)
+		cyl(0.55, 0.55, 1.2, v3(Vector2(gx, 99.6), 2.2), mat(NAVY, 0.5), 12)
+		cyl(0.6, 0.45, 0.9, v3(Vector2(gx, 99.2), 0.0), mat(WHITE, 0.6), 12)
 
 
 func _apron() -> void:
@@ -744,10 +744,10 @@ func arrow(c: Vector2, dir: float, size: float) -> PackedVector2Array:
 func _inserts() -> void:
 	for i in 4:
 		var cx: float = (Table.LANE_GUIDES[i] + Table.LANE_GUIDES[i + 1]) * 0.5
-		insert("lane%d" % i, circle_poly(Vector2(cx, 88.4), 1.3, 20), AMBER)
-		label(Table.LANE_NAMES[i], Vector2(cx, 88.4), 1.7, GREEN_DARK, 0.0, 0.08, 800)
+		insert("lane%d" % i, circle_poly(Vector2(cx, 110.4), 1.3, 20), AMBER)
+		label(Table.LANE_NAMES[i], Vector2(cx, 110.4), 1.7, GREEN_DARK, 0.0, 0.08, 800)
 	for i in 4:
-		var p := Vector2(18.75 + i * 3.5, 50.5)
+		var p := Vector2(18.75 + i * 3.5, 51.6)
 		insert("mult%d" % i, circle_poly(p, 1.25, 20), AMBER)
 		label("%dX" % (i + 2), p, 0.95, GREEN_DARK, 0.0, 0.08, 800)
 	var names := ["EXPRESS", "CROISSANT", "CRÈME", "ADDITION"]
@@ -758,19 +758,20 @@ func _inserts() -> void:
 	insert("again", circle_poly(Vector2(24.0, 9.6), 1.6, 24), RED)
 	label("SHOOT\nAGAIN", Vector2(24.0, 9.6), 0.6, WHITE, 0.0, 0.08, 800)
 	insert("kickback", arrow(Vector2(2.1, 16.0), 0.0, 1.6), AMBER)
-	insert("ramp", arrow(Vector2(9.25, 41.4), 0.0, 1.8), GREEN)
-	insert("jackpot", circle_poly(Vector2(9.25, 51.4), 1.2, 20), RED)
-	label("JACKPOT", Vector2(9.25, 53.2), 0.62, GREEN_DARK, 0.0, 0.06, 800)
-	insert("orbit", arrow(Vector2(2.3, 40.5), 0.0, 1.6), AMBER)
-	insert("scoop", arrow(Vector2(37.6, 59.5), -0.5, 2.0), RED)
+	insert("ramp", arrow(Vector2(9.25, 63.4), 0.0, 1.8), GREEN)
+	insert("wire", arrow(Vector2(24.0, 57.4), 0.0, 1.6), AMBER)
+	insert("jackpot", circle_poly(Vector2(9.25, 73.4), 1.2, 20), RED)
+	label("JACKPOT", Vector2(9.25, 75.2), 0.62, GREEN_DARK, 0.0, 0.06, 800)
+	insert("orbit", arrow(Vector2(2.3, 62.5), 0.0, 1.6), AMBER)
+	insert("scoop", arrow(Vector2(37.6, 81.5), -0.5, 2.0), RED)
 	for i in 3:
-		insert("lock%d" % i, circle_poly(Vector2(35.2 - i * 1.6, 55.8 - i * 2.4), 0.8, 16), GREEN)
-	insert("extra", circle_poly(Vector2(36.0, 64.2), 1.0, 16), AMBER)
-	label("EB", Vector2(36.0, 64.2), 0.75, GREEN_DARK, 0.0, 0.08, 800)
-	insert("drops", arrow(Vector2(40.6, 45.2), -PI / 2, 2.0), AMBER)
+		insert("lock%d" % i, circle_poly(Vector2(35.2 - i * 1.6, 77.8 - i * 2.4), 0.8, 16), GREEN)
+	insert("extra", circle_poly(Vector2(36.0, 86.2), 1.0, 16), AMBER)
+	label("EB", Vector2(36.0, 86.2), 0.75, GREEN_DARK, 0.0, 0.08, 800)
+	insert("drops", arrow(Vector2(40.6, 67.2), -PI / 2, 2.0), AMBER)
 	for i in 3:
 		var sx: float = (Table.STANDUPS[i][0].x + Table.STANDUPS[i][1].x) * 0.5
-		insert("standup%d" % i, circle_poly(Vector2(sx, 55.0), 0.8, 16), [GREEN, RED, AMBER][i])
+		insert("standup%d" % i, circle_poly(Vector2(sx, 77.0), 0.8, 16), [GREEN, RED, AMBER][i])
 
 
 func lamp(name: String, on: bool, blink: bool = false) -> void:
@@ -822,7 +823,7 @@ func _process(delta: float) -> void:
 				_shadows[id].queue_free()
 				_shadows.erase(id)
 	# flippers
-	for i in 2:
+	for i in flipper_nodes.size():
 		flipper_nodes[i].rotation.y = sim.flippers[i].angle()
 	# bumpers flash, skirts dip
 	for i in 3:
@@ -859,6 +860,7 @@ func _lamps() -> void:
 	lamp("again", sim.extra_balls > 0 or sim.ball_save > 0.0 and play, sim.ball_save > 0.0 and sim.ball_save < 3.0)
 	lamp("kickback", sim.kickback and play)
 	lamp("ramp", play and (sim.multiball or sim.order == 2 or sim.combo > 0), true)
+	lamp("wire", play and (sim.multiball or sim.order == 2 or sim.combo > 0), true)
 	lamp("jackpot", sim.multiball, true)
 	lamp("orbit", play and (sim.order == 3 or sim.combo > 0), true)
 	lamp("scoop", play and (sim.lock_lit or sim.extra_ball_lit or sim.order < 0), true)
@@ -912,7 +914,7 @@ class PlayfieldArt extends Node2D:
 		var terr := []
 		for i in 40:
 			var a := TAU * i / 40.0
-			terr.append(Vector2(22.0, 76.0) + Vector2(cos(a) * 14.5, sin(a) * 11.5))
+			terr.append(Vector2(22.0, 98.0) + Vector2(cos(a) * 14.5, sin(a) * 11.5))
 		poly(terr, Color("dfe9df"))
 		for b in Table.BUMPERS:
 			disc(b, 4.6, Color("cfe0d3"))
@@ -922,25 +924,28 @@ class PlayfieldArt extends Node2D:
 			var x0 := 0.0 + i * 3.0
 			if i % 2 == 1:
 				continue
-			poly([Vector2(x0, 92.5), Vector2(x0 + 3.0, 92.5), Vector2(x0 + 3.0, 107.0), Vector2(x0, 107.0)], Color("e9a08f"))
+			poly([Vector2(x0, 114.5), Vector2(x0 + 3.0, 114.5), Vector2(x0 + 3.0, 129.0), Vector2(x0, 129.0)], Color("e9a08f"))
 		for i in 18:
 			var cx := 1.5 + i * 3.0
-			disc(Vector2(cx, 92.5), 1.5, Color("e9a08f") if i % 2 == 0 else CREAM)
+			disc(Vector2(cx, 114.5), 1.5, Color("e9a08f") if i % 2 == 0 else CREAM)
 		# a marble café table in the middle with the name
-		disc(Vector2(24.0, 38.5), 9.6, Color("d9d3c4"))
-		disc(Vector2(24.0, 38.5), 9.2, PAPER)
-		text("ZINC", Vector2(24.0, 40.6), 4.6, GREEN, 900, 0.5)
-		text("CAFÉ · BAR · FLIPPER", Vector2(24.0, 35.6), 0.95, GREEN_DARK, 700, 0.15)
+		disc(Vector2(24.0, 40.2), 7.4, Color("d9d3c4"))
+		disc(Vector2(24.0, 40.2), 7.05, PAPER)
+		text("ZINC", Vector2(24.0, 41.6), 3.5, GREEN, 900, 0.4)
+		text("CAFÉ · BAR · FLIPPER", Vector2(24.0, 37.8), 0.72, GREEN_DARK, 700, 0.12)
+		# the steel bar top's lane up the middle
+		poly([Vector2(Table.WIRE_X0, 53.0), Vector2(Table.WIRE_X1, 53.0), Vector2(Table.WIRE_X1, 63.0), Vector2(Table.WIRE_X0, 63.0)], Color("dde2e4"))
+		text("LE ZINC", Vector2(24.0, 54.3), 0.75, GREEN_DARK, 800, 0.12)
 		# shot lanes painted in soft colours
-		poly([Vector2(0.0, 36.0), Vector2(Table.ORBIT_X, 36.0), Vector2(Table.ORBIT_X, 74.0), Vector2(0.0, 76.5)], Color("efe1c2"))
-		poly([Vector2(Table.RAMP_X0, 38.5), Vector2(Table.RAMP_X1, 38.5), Vector2(Table.RAMP_X1, 61.0), Vector2(Table.RAMP_X0, 61.0)], Color("cfe3d8"))
-		text("TICKET", Vector2(2.3, 62.0), 0.9, Color("b07a3c"), 800, 0.1)
-		text("LE", Vector2(9.25, 46.1), 0.8, GREEN_DARK, 800, 0.1)
-		text("COMPTOIR", Vector2(9.25, 44.9), 0.8, GREEN_DARK, 800, 0.05)
-		text("LA CAISSE", Vector2(37.2, 67.6), 1.0, RED, 800, 0.1)
-		text("CROISSANTS", Vector2(39.0, 52.6), 0.9, Color("b07a3c"), 800, 0.1)
+		poly([Vector2(0.0, 36.0), Vector2(Table.ORBIT_X, 36.0), Vector2(Table.ORBIT_X, 96.0), Vector2(0.0, 98.5)], Color("efe1c2"))
+		poly([Vector2(Table.RAMP_X0, 60.5), Vector2(Table.RAMP_X1, 60.5), Vector2(Table.RAMP_X1, 83.0), Vector2(Table.RAMP_X0, 83.0)], Color("cfe3d8"))
+		text("TICKET", Vector2(2.3, 84.0), 0.9, Color("b07a3c"), 800, 0.1)
+		text("LE", Vector2(9.25, 68.1), 0.8, GREEN_DARK, 800, 0.1)
+		text("COMPTOIR", Vector2(9.25, 66.9), 0.8, GREEN_DARK, 800, 0.05)
+		text("LA CAISSE", Vector2(37.2, 89.6), 1.0, RED, 800, 0.1)
+		text("CROISSANTS", Vector2(38.6, 76.4), 0.9, Color("b07a3c"), 800, 0.1)
 		text("COMMANDES", Vector2(24.0, 30.2), 0.9, RED, 800, 0.2)
-		text("BONUS", Vector2(24.0, 48.4), 0.8, GREEN_DARK, 800, 0.2)
+		text("BONUS", Vector2(24.0, 49.6), 0.8, GREEN_DARK, 800, 0.2)
 		text("KICKBACK", Vector2(2.1, 12.8), 0.55, Color("b07a3c"), 800, 0.0)
 		# shooter lane
-		poly([Vector2(Table.PLAY_W, 0), Vector2(W, 0), Vector2(W, 80), Vector2(Table.PLAY_W, 80)], Color("efe6d2"))
+		poly([Vector2(Table.PLAY_W, 0), Vector2(W, 0), Vector2(W, 102), Vector2(Table.PLAY_W, 102)], Color("efe6d2"))
