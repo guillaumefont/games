@@ -275,6 +275,8 @@ func current_input() -> Dictionary:
 
 func _physics_process(_delta: float) -> void:
 	_clock += 1.0 / Sim.HZ
+	if paused or demo:
+		sfx.roll(0.0)
 	if paused:
 		return
 	var was := sim.state
@@ -300,14 +302,44 @@ func _physics_process(_delta: float) -> void:
 const BUZZ := {"bumper": 18, "sling": 14, "drop": 16, "kickback": 30, "drained": 70, "tilt": 250, "warning": 60, "jackpot": 90, "multiball": 120, "flip_hit": 8}
 
 
+## How hard the table jolts (camera, in cm) on heavy events: the ball has weight.
+const SHAKE := {"bumper": 0.16, "sling": 0.1, "kickback": 0.3, "plunge": 0.18, "drained": 0.12, "tilt": 0.6, "nudge": 0.45, "jackpot": 0.3, "multiball": 0.25, "eject": 0.15, "scoop": 0.12}
+var _shake := 0.0
+
+
+func _roll_sound() -> void:
+	var fastest := 0.0
+	for b in sim.balls:
+		if b.state == "play" and b.p.x < Table.PLAY_W:
+			fastest = maxf(fastest, b.v.length() * Sim.SPEED)
+	sfx.roll(fastest)
+	# the jolt: a quick decaying wobble of the view
+	if _shake > 0.001:
+		var t := Time.get_ticks_msec() * 0.001
+		cam.h_offset = sin(t * 71.0) * _shake
+		cam.v_offset = cos(t * 53.0) * _shake * 0.7
+		_shake *= 0.82
+	elif cam.h_offset != 0.0:
+		cam.h_offset = 0.0
+		cam.v_offset = 0.0
+		_shake = 0.0
+
+
 func _sounds() -> void:
 	for ev in sim.events:
 		var kind: String = ev[0]
 		if BUZZ.has(kind) and save.get("buzz", true) and OS.has_feature("mobile"):
 			Input.vibrate_handheld(BUZZ[kind], 0.5)
+		if SHAKE.has(kind):
+			_shake = maxf(_shake, SHAKE[kind])
 		match kind:
 			"rubber", "clack":
 				sfx.play(kind, linear_to_db(clampf(ev[2] / 300.0, 0.15, 1.0)))
+				if ev[2] > 160.0:
+					sfx.play("thud", linear_to_db(clampf(ev[2] / 400.0, 0.2, 1.0)))
+					_shake = maxf(_shake, clampf(ev[2] / 900.0, 0.0, 0.35))
+			"flip_hit":
+				sfx.play("thud", linear_to_db(clampf(ev[2] / 250.0, 0.3, 1.0)))
 			"spinner":
 				_spin_ticks += int(ev[2])
 			"lane":
@@ -328,6 +360,7 @@ func _sounds() -> void:
 				sfx.play("eject")
 			"warning", "tilt", "flip", "unflip", "bumper", "sling", "drop", "standup", "scoop", "eject", "plunge", "saved", "skill", "cafe", "jackpot", "multiball", "lock", "order", "served", "game_over", "nudge":
 				sfx.play(kind)
+	_roll_sound()
 	if _spin_ticks > 0:
 		_spin_wait -= 1.0 / Sim.HZ
 		if _spin_wait <= 0.0:
