@@ -2,18 +2,19 @@ class_name Table
 extends RefCounted
 ## The playfield as data, in centimetres. x to the right, y up the table (away from the player),
 ## 0 at the bottom edge. The playfield proper spans x 0..48; the shooter lane runs up the right
-## side, x 48..52. A real table is about 51 x 107 cm; this one is 52 x 106.
+## side, x 48..52. A real table is about 51 x 107 cm; this one is 52 x 128, longer, for a
+## centre wire ramp and an upper flipper (Guillaume, 2026-12-09: bigger, more impressive tables).
 ##
 ## Every solid is a capsule (a segment with a radius, 0 for a thin wall) or a circle, so the
 ## physics (sim.gd) needs only one collision routine. Kinds tell the rules what was hit.
 
 const W := 52.0
-const L := 106.0
+const L := 128.0
 const BALL_R := 1.35          # a real pinball is 27 mm across
 const PLAY_W := 48.0          # inner right wall = shooter lane separator
 const LANE_X := 50.15         # ball centre in the shooter lane
 const PLUNGER_Y := 4.0        # top of the plunger tip
-const ARC_C := Vector2(26.0, 80.0)
+const ARC_C := Vector2(26.0, 102.0)
 const ARC_R := 26.0
 const DRAIN_Y := -2.0
 
@@ -27,15 +28,40 @@ const FLIP_UP := 30.0
 const FLIP_L := Vector2(15.2, 15.0)
 const FLIP_R := Vector2(32.8, 15.0)
 
+## Upper flipper on the right, mid-table, worked by the right button: it shoots up the left at
+## the counter ramp and the orbit.
+const FLIP_U := Vector2(43.4, 50.5)
+const FLIP_U_LEN := 5.8
+const UGUIDE_TOP := Vector2(PLAY_W - 0.4, 58.6)
+const UBLOCK := [Vector2(45.5, 47.0), Vector2(45.5, 39.6), Vector2(PLAY_W, 38.4)]
+
+## The centre wireform ("le zinc", the bar top in steel): its mouth in the middle of the table,
+## climbing over the menu board and the cups, crossing above the counter ramp at the top,
+## and coming down the left side into the left inlane.
+const WIRE_X0 := 21.4
+const WIRE_X1 := 26.6
+const WIRE_Y0 := 56.0
+const WIRE_Y1 := 63.0
+const WIRE_SENSOR_Y := 59.0
+const WIRE_PATH := [
+	Vector3(24.0, 59.0, 0.0), Vector3(24.0, 65.0, 1.8), Vector3(24.0, 72.0, 4.4),
+	Vector3(23.6, 80.0, 6.8), Vector3(23.0, 90.0, 9.0), Vector3(21.0, 100.0, 10.6),
+	Vector3(17.5, 107.5, 11.4), Vector3(11.5, 112.0, 11.4), Vector3(5.2, 109.0, 10.8),
+	Vector3(2.6, 100.0, 9.6), Vector3(2.5, 86.0, 7.6), Vector3(2.5, 70.0, 5.6),
+	Vector3(2.6, 56.0, 4.2), Vector3(3.2, 46.0, 3.2), Vector3(4.8, 39.5, 2.0),
+	Vector3(5.9, 34.0, 0.7), Vector3(6.0, 31.5, 0.2), Vector3(6.0, 29.0, 0.0),
+]
+const WIRE_HALF := 1.75
+
 ## Pop bumpers ("les tasses": three espresso cups seen from above).
-const BUMPERS := [Vector2(16.0, 79.0), Vector2(28.0, 79.0), Vector2(22.0, 70.5)]
+const BUMPERS := [Vector2(16.0, 101.0), Vector2(28.0, 101.0), Vector2(22.0, 92.5)]
 const BUMPER_R := 2.6
 
 ## Top rollover lanes C A F E: guides at x 12, 18, 24, 30, 36.
 const LANE_GUIDES := [12.0, 18.0, 24.0, 30.0, 36.0]
-const LANE_Y0 := 87.0
-const LANE_Y1 := 94.0
-const LANE_SENSOR_Y := 90.5
+const LANE_Y0 := 109.0
+const LANE_Y1 := 116.0
+const LANE_SENSOR_Y := 112.5
 const LANE_NAMES := ["C", "A", "F", "E"]
 
 ## Slingshots (left; right mirrors): top, bottom-left, bottom-right corners. A-C is the kicker.
@@ -52,24 +78,25 @@ const GUIDE_B := Vector2(15.0, 16.3)
 ## Left orbit (the spinner lane): guide wall, one-way gate at its top, spinner line.
 const ORBIT_X := 4.6
 const ORBIT_Y0 := 46.0
-const ORBIT_Y1 := 73.5
-const SPINNER_Y := 55.0
+const ORBIT_Y1 := 95.5
+const SPINNER_Y := 77.0
 
 ## The ramp ("le comptoir", the bar counter): its mouth on the upper left, returning over the
 ## top of the table and setting the ball down inside the right inlane, past its posts.
 const RAMP_X0 := 6.0
 const RAMP_X1 := 12.5
-const RAMP_Y0 := 49.0
-const RAMP_Y1 := 61.0
-const RAMP_SENSOR_Y := 54.0
-const RAMP_ROOF := Vector2(4.6, 67.0)
+const RAMP_Y0 := 71.0
+const RAMP_Y1 := 83.0
+const RAMP_SENSOR_Y := 76.0
+const RAMP_ROOF := Vector2(4.6, 89.0)
 ## The ride, in 3D (x, y, height above the playfield).
 const RAMP_PATH := [
-	Vector3(9.25, 54.0, 0.0), Vector3(9.4, 62.0, 1.8), Vector3(10.2, 72.0, 4.0),
-	Vector3(13.0, 84.0, 6.2), Vector3(19.0, 95.5, 7.6), Vector3(27.0, 99.0, 8.0),
-	Vector3(35.5, 96.0, 7.6), Vector3(43.0, 87.0, 6.8), Vector3(46.6, 74.0, 5.8),
-	Vector3(47.6, 60.0, 4.8), Vector3(47.8, 50.0, 3.8), Vector3(47.3, 46.0, 3.0),
-	Vector3(45.0, 42.0, 1.9), Vector3(42.4, 38.0, 1.0), Vector3(42.0, 33.5, 0.4), Vector3(42.0, 29.0, 0.0),
+	Vector3(9.25, 76.0, 0.0), Vector3(9.4, 84.0, 1.8), Vector3(10.2, 94.0, 4.0),
+	Vector3(13.0, 105.0, 5.8), Vector3(19.0, 116.5, 6.6), Vector3(27.0, 120.5, 7.0),
+	Vector3(35.5, 118.0, 7.0), Vector3(43.0, 109.0, 6.6), Vector3(46.6, 96.0, 5.8),
+	Vector3(47.6, 82.0, 4.8), Vector3(47.8, 70.0, 3.8), Vector3(47.6, 58.0, 3.0),
+	Vector3(47.3, 48.0, 2.2), Vector3(46.5, 41.5, 1.5), Vector3(44.4, 37.4, 0.9),
+	Vector3(42.3, 34.6, 0.4), Vector3(42.0, 32.0, 0.15), Vector3(42.0, 29.0, 0.0),
 ]
 const RAMP_HALF := 2.0         # half the ramp's inside width
 ## How hard height pulls the ball back along a ramp, cm/s² per unit of slope. Real gravity is
@@ -77,31 +104,31 @@ const RAMP_HALF := 2.0         # half the ramp's inside width
 const RAMP_GV := 2200.0
 
 ## The saucer ("la caisse", the till), kicks out toward the left flipper.
-const SCOOP := Vector2(40.5, 64.0)
+const SCOOP := Vector2(40.5, 86.0)
 const SCOOP_R := 1.25
 const SCOOP_MAX_SPEED := 230.0
 const SCOOP_KICK := Vector2(-150.0, -105.0)
 
 ## Drop targets ("les croissants"), a bank of three facing left, and a backstop.
 const DROP_X := 44.6
-const DROPS := [[40.5, 43.3], [43.8, 46.6], [47.1, 49.9]]
+const DROPS := [[62.5, 65.3], [65.8, 68.6], [69.1, 71.9]]
 
 ## Stand-up targets ("la carte"), three along the front of the menu board under the bumpers.
-const STANDUP_Y := 57.6
-const STANDUPS := [[Vector2(16.4, 57.6), Vector2(20.1, 57.6)], [Vector2(20.1, 57.6), Vector2(23.9, 57.6)],
-	[Vector2(23.9, 57.6), Vector2(27.6, 57.6)]]
-const BOARD := [Vector2(27.6, 57.6), Vector2(27.6, 59.2), Vector2(22.0, 62.5), Vector2(16.4, 59.2), Vector2(16.4, 57.6)]
+const STANDUP_Y := 79.6
+const STANDUPS := [[Vector2(16.4, 79.6), Vector2(20.1, 79.6)], [Vector2(20.1, 79.6), Vector2(23.9, 79.6)],
+	[Vector2(23.9, 79.6), Vector2(27.6, 79.6)]]
+const BOARD := [Vector2(27.6, 79.6), Vector2(27.6, 81.2), Vector2(22.0, 84.5), Vector2(16.4, 81.2), Vector2(16.4, 79.6)]
 
 ## Toys, as outlines (no flat tops facing up: a ball could rest there).
-const TILL := [Vector2(42.0, 72.9), Vector2(42.0, 66.2), Vector2(47.7, 66.2)]
-const ESPRESSO := [Vector2(4.6, 83.6), Vector2(4.6, 78.0), Vector2(8.8, 78.0), Vector2(8.8, 83.6), Vector2(6.7, 86.6), Vector2(4.6, 83.6)]
+const TILL := [Vector2(42.0, 94.9), Vector2(42.0, 88.2), Vector2(47.7, 88.2)]
+const ESPRESSO := [Vector2(4.6, 105.6), Vector2(4.6, 100.0), Vector2(8.8, 100.0), Vector2(8.8, 105.6), Vector2(6.7, 108.6), Vector2(4.6, 105.6)]
 
 ## Kickback in the left outlane.
 const KICKBACK_V := Vector2(42.0, 175.0)
 
 ## Right upper deflector, from the gate post down-left.
-const DEFLECT_A := Vector2(48.0, 79.0)
-const DEFLECT_B := Vector2(41.5, 72.5)
+const DEFLECT_A := Vector2(48.0, 101.0)
+const DEFLECT_B := Vector2(41.5, 94.5)
 
 
 class Seg:
@@ -218,9 +245,9 @@ func _init() -> void:
 	_poly(PackedVector2Array([Vector2(W, ARC_C.y), Vector2(W, -6)]), 0.0, 0.45)
 	segs.append(Seg.new(Vector2(PLAY_W, PLUNGER_Y), Vector2(W, PLUNGER_Y), 0.0, 0.1, "plunger"))
 	# Shooter lane separator, its post, and the one-way gate at its top.
-	segs.append(Seg.new(Vector2(PLAY_W, -6), Vector2(PLAY_W, 79.0), 0.3, 0.45, "wall"))
-	circles.append(Circle.new(Vector2(PLAY_W, 79.0), 0.5, 0.45, "post"))
-	var gate := Seg.new(Vector2(48.2, 79.5), Vector2(51.95, 81.6), 0.15, 0.3, "gate")
+	segs.append(Seg.new(Vector2(PLAY_W, -6), Vector2(PLAY_W, 101.0), 0.3, 0.45, "wall"))
+	circles.append(Circle.new(Vector2(PLAY_W, 101.0), 0.5, 0.45, "post"))
+	var gate := Seg.new(Vector2(48.2, 101.5), Vector2(51.95, 103.6), 0.15, 0.3, "gate")
 	gate.one_way = Vector2(-2.1, 3.75).normalized()
 	segs.append(gate)
 	# Upper right deflector.
@@ -242,11 +269,11 @@ func _init() -> void:
 	# Left orbit: guide wall, gate at its top (one way: up only), spinner.
 	segs.append(Seg.new(Vector2(ORBIT_X, ORBIT_Y0), Vector2(ORBIT_X, ORBIT_Y1), 0.35, 0.45, "wall"))
 	circles.append(Circle.new(Vector2(ORBIT_X, ORBIT_Y0), 0.6, 0.7, "post"))
-	var og := Seg.new(Vector2(ORBIT_X, ORBIT_Y1), Vector2(0.05, 76.5), 0.15, 0.3, "gate")
+	var og := Seg.new(Vector2(ORBIT_X, ORBIT_Y1), Vector2(0.05, 98.5), 0.15, 0.3, "gate")
 	og.one_way = Vector2(3.0, 4.55).normalized()
 	segs.append(og)
 	sensors.append(Sensor.new(Vector2(0, SPINNER_Y), Vector2(ORBIT_X, SPINNER_Y), "spinner"))
-	sensors.append(Sensor.new(Vector2(0, 66.0), Vector2(ORBIT_X, 66.0), "orbit"))
+	sensors.append(Sensor.new(Vector2(0, 88.0), Vector2(ORBIT_X, 88.0), "orbit"))
 
 	# Ramp mouth: two side walls and a back wall; the sensor decides if the ball goes up.
 	segs.append(Seg.new(Vector2(RAMP_X0, RAMP_Y0), Vector2(RAMP_X0, RAMP_Y1), 0.4, 0.4, "wall"))
@@ -265,6 +292,29 @@ func _init() -> void:
 	sensors.append(rs)
 	_add_ramp(RAMP_PATH, RAMP_HALF, (RAMP_X1 - RAMP_X0) * 0.5 - 0.4, false)
 
+	# The centre wireform's mouth: side walls and posts on every layer, a pointed roof behind
+	# them on the floor so balls coming down glance off it.
+	for x in [WIRE_X0, WIRE_X1]:
+		var sw := Seg.new(Vector2(x, WIRE_Y0), Vector2(x, WIRE_Y1), 0.4, 0.4, "wall")
+		sw.layer = -1
+		segs.append(sw)
+		var sp := Circle.new(Vector2(x, WIRE_Y0), 0.7, 0.7, "post")
+		sp.layer = -1
+		circles.append(sp)
+	segs.append(Seg.new(Vector2(WIRE_X0, WIRE_Y1), Vector2(24.0, WIRE_Y1 + 2.6), 0.4, 0.3, "wall"))
+	segs.append(Seg.new(Vector2(24.0, WIRE_Y1 + 2.6), Vector2(WIRE_X1, WIRE_Y1), 0.4, 0.3, "wall"))
+	var ws := Sensor.new(Vector2(WIRE_X0, WIRE_SENSOR_Y), Vector2(WIRE_X1, WIRE_SENSOR_Y), "ramp", 1)
+	ws.layer = -1
+	sensors.append(ws)
+	_add_ramp(WIRE_PATH, WIRE_HALF, (WIRE_X1 - WIRE_X0) * 0.5 - 0.4, true)
+
+	# Upper flipper: a guide from the right wall feeds it. Under it a closed block runs down to
+	# just above the right outlane, as the drop bank did on the shorter table: the right side
+	# must not be one long chute into the outlane.
+	segs.append(Seg.new(UGUIDE_TOP, FLIP_U + Vector2(0.2, 1.0), 0.35, 0.4, "wall"))
+	_poly(PackedVector2Array([FLIP_U + Vector2(0.3, -1.0), UBLOCK[0], UBLOCK[1], UBLOCK[2]]), 0.3, 0.4)
+	circles.append(Circle.new(UBLOCK[1] + Vector2(-0.3, 0.0), 0.55, 0.6, "post"))
+
 	# La carte: the café's menu board, three stand-up targets on its front edge, a roof
 	# on top so no ball rests on it.
 	for i in STANDUPS.size():
@@ -273,11 +323,11 @@ func _init() -> void:
 	# Drop targets and their backstop.
 	for i in DROPS.size():
 		segs.append(Seg.new(Vector2(DROP_X, DROPS[i][0]), Vector2(DROP_X, DROPS[i][1]), 0.25, 0.3, "drop", i))
-	segs.append(Seg.new(Vector2(DROP_X + 0.9, 39.6), Vector2(DROP_X + 0.9, 50.8), 0.3, 0.3, "wall"))
-	segs.append(Seg.new(Vector2(DROP_X + 0.9, 50.8), Vector2(PLAY_W, 52.5), 0.3, 0.4, "wall"))
-	segs.append(Seg.new(Vector2(DROP_X + 0.9, 39.6), Vector2(PLAY_W, 38.4), 0.3, 0.4, "wall"))
-	circles.append(Circle.new(Vector2(DROP_X + 0.3, 39.6), 0.55, 0.6, "post"))
-	circles.append(Circle.new(Vector2(DROP_X + 0.3, 50.8), 0.55, 0.6, "post"))
+	segs.append(Seg.new(Vector2(DROP_X + 0.9, 61.6), Vector2(DROP_X + 0.9, 72.8), 0.3, 0.3, "wall"))
+	segs.append(Seg.new(Vector2(DROP_X + 0.9, 72.8), Vector2(PLAY_W, 74.5), 0.3, 0.4, "wall"))
+	segs.append(Seg.new(Vector2(DROP_X + 0.9, 61.6), Vector2(PLAY_W, 60.4), 0.3, 0.4, "wall"))
+	circles.append(Circle.new(Vector2(DROP_X + 0.3, 61.6), 0.55, 0.6, "post"))
+	circles.append(Circle.new(Vector2(DROP_X + 0.3, 72.8), 0.55, 0.6, "post"))
 
 	# Toys: the till (cash register) under the deflector, the espresso machine top left.
 	_poly(TILL, 0.25, 0.4, "toy")
