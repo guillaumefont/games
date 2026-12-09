@@ -30,7 +30,7 @@ const FLIP_R := Vector2(32.8, 15.0)
 
 ## Upper flipper on the right, mid-table, worked by the right button: it shoots up the left at
 ## the counter ramp and the orbit.
-const FLIP_U := Vector2(46.4, 50.5)
+const FLIP_U := Vector2(46.4, 54.0)
 const FLIP_U_LEN := 5.8
 ## The upper flipper hangs almost vertical against the right wall and swings up to just under
 ## horizontal (Guillaume, 2026-12-09: "flipper almost vertical, on the far right").
@@ -39,7 +39,7 @@ const FLIP_U_UP := -10.0
 const UGUIDE_TOP := Vector2(PLAY_W - 0.4, 58.6)
 ## Behind the hanging upper flipper: a slim block between it and the right wall, so no ball gets
 ## trapped there; the space under and left of the flipper stays open.
-const UBODY := [Vector2(47.3, 48.6), Vector2(46.5, 45.4), Vector2(46.7, 44.0), Vector2(PLAY_W, 43.2)]
+const UBODY := [Vector2(47.3, 52.1), Vector2(46.5, 48.9), Vector2(46.7, 47.5), Vector2(PLAY_W, 46.7)]
 
 ## The centre wireform ("le zinc", the bar top in steel): its mouth in the middle of the table,
 ## climbing over the menu board and the cups, crossing above the counter ramp at the top,
@@ -131,8 +131,9 @@ const ESPRESSO := [Vector2(4.6, 105.6), Vector2(4.6, 100.0), Vector2(8.8, 100.0)
 
 ## Bottom corners (left; right mirrors): from the outer wall, a sharp corner, then a straight
 ## guide under the inlane and the flipper down to the drain, so a ball through an outlane is seen
-## going to the middle. Angular on purpose to slow it (Guillaume's sketches, 2026-12-09).
-const CORNER := [Vector2(0.0, 22.0), Vector2(0.0, 9.0), Vector2(17.2, 5.5)]
+## going to the middle. Angular on purpose to slow it (Guillaume's sketches, 2026-12-09), and only
+## about a ball wide under the inlane guide and the flipper ("11 is too deep").
+const CORNER := [Vector2(0.0, 22.0), Vector2(0.0, 17.2), Vector2(3.0, 16.0), Vector2(15.2, 9.6), Vector2(17.2, 7.9), Vector2(17.2, 5.5)]
 
 ## Kickback in the left outlane: straight up, hard enough to ride the orbit round the top and
 ## come back in (a weaker kick died in the orbit lane and fell back to the outlane: Guillaume,

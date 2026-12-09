@@ -19,6 +19,9 @@ const FLIP_DOWN_SPEED := 20.0
 const FLIP_E := 0.42
 const FLIP_E_REST := 0.05      # a resting flipper soaks the ball up: it lands and stays
 const BUMPER_KICK := 275.0
+# a ramp drops the ball onto its inlane and keeps half its speed, like a real ramp exit's drop
+# (Guillaume, 2026-12-09: "5 to 9 and 6 to 9 is still too fast"; ramp returns arrived at 1.4 m/s)
+const RAMP_EXIT_KEEP := 0.5
 const SLING_KICK := 230.0
 const SLING_MIN := 28.0
 const PLUNGE_MIN := 190.0
@@ -429,7 +432,7 @@ func _ramp_ends(b: Ball) -> void:
 		var e0 := r.pts[r.pts.size() - 3]
 		var dir := Vector2(e.x - e0.x, e.y - e0.y).normalized()
 		b.p = Vector2(e.x, e.y)
-		b.v = dir * b.v.length() * 0.9
+		b.v = dir * b.v.length() * RAMP_EXIT_KEEP
 		b.layer = 0
 		b.z = 0.0
 		_event("ramp", r.layer - 1)

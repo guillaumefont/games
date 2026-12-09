@@ -7,8 +7,8 @@ extends SceneTree
 const ELEMENTS := [
 	["Left flipper", "FLIP_L", Vector2(18.0, 13.0)],
 	["Right flipper", "FLIP_R", Vector2(30.0, 13.0)],
-	["Upper flipper", "FLIP_U", Vector2(40.5, 49.5)],
-	["Upper body", "UBODY", Vector2(46.0, 43.0)],
+	["Upper flipper (hanging)", "FLIP_U", Vector2(44.6, 50.0)],
+	["Strip behind the upper flipper", "UBODY", Vector2(47.4, 48.0)],
 	["Left inlane", "inlane 0", Vector2(6.0, 27.0)],
 	["Right inlane", "inlane 1", Vector2(42.0, 27.0)],
 	["Left outlane + kickback", "outlane 0", Vector2(2.1, 25.0)],
