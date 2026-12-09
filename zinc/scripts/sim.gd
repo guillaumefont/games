@@ -9,9 +9,6 @@ const HZ := 60
 ## Every speed, kick and the gravity keep their tuning; the ball just moves slower, about like a
 ## real table seen at arm's length: a fall from the top to the flippers takes ~1.5 s.
 const SPEED := 0.55
-## Paces offered in the pause card; `pace` is the one in use (1.0 = SPEED).
-const PACES := {"SLOW": 0.8, "NORMAL": 1.0, "FAST": 1.3}
-var pace := 1.0
 const SUB := 8
 const G := 265.0               # cm/s² down the table: a real 6.5° slope is ~111, the screen is small
 const ROLL := 5.0              # rolling resistance, cm/s²
@@ -307,7 +304,7 @@ func step(input: Dictionary = {}) -> void:
 	if nudge != Vector2.ZERO and state == "play":
 		_nudge(nudge)
 
-	var h := dt * SPEED * pace / SUB
+	var h := dt * SPEED / SUB
 	for i in SUB:
 		_move_flippers(h)
 		for b in balls:
@@ -545,10 +542,10 @@ func _special(b: Ball, dt: float) -> void:
 	match b.state:
 		"ramp":
 			var l := Table.ramp_length()
-			b.ramp_s += b.ramp_speed * dt * SPEED * pace
+			b.ramp_s += b.ramp_speed * dt * SPEED
 			# a little slower climbing, faster coming down
 			var p3 := Table.ramp_point(b.ramp_s)
-			b.ramp_speed = clampf(b.ramp_speed + (-60.0 if b.ramp_s < l * 0.4 else 120.0) * dt * SPEED * pace, 120.0, 320.0)
+			b.ramp_speed = clampf(b.ramp_speed + (-60.0 if b.ramp_s < l * 0.4 else 120.0) * dt * SPEED, 120.0, 320.0)
 			b.p = Vector2(p3.x, p3.y)
 			b.z = p3.z
 			if b.ramp_s >= l:

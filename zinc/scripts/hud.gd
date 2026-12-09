@@ -8,7 +8,6 @@ signal play_pressed
 signal resume_pressed
 signal sound_toggled
 signal buzz_toggled
-signal pace_pressed
 signal quit_pressed
 
 var sim: Sim
@@ -189,11 +188,10 @@ func show_title(highs: Array) -> void:
 		_scores(box, highs, -1)
 
 
-func show_pause(sound_on: bool, buzz_on: bool = true, pace: String = "NORMAL") -> void:
+func show_pause(sound_on: bool, buzz_on: bool = true) -> void:
 	var box := _card("pause")
 	_label(box, "PAUSED", 44, Stage.GREEN, heavy)
 	_button(box, "RESUME", true, func(): resume_pressed.emit())
-	_button(box, "BALL SPEED: " + pace, false, func(): pace_pressed.emit())
 	_button(box, "SOUND: " + ("ON" if sound_on else "OFF"), false, func(): sound_toggled.emit())
 	if OS.has_feature("mobile"):
 		_button(box, "VIBRATION: " + ("ON" if buzz_on else "OFF"), false, func(): buzz_toggled.emit())

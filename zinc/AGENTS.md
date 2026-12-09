@@ -15,8 +15,8 @@ other games." Godot 4.7, portrait (720 x 1440 base, `expand`). Original theme an
   everywhere to check it (three such traps were found and fixed on day one).
 - `scripts/sim.gd`: physics and rules, node-free and deterministic. **Pace**: Guillaume found the
   first version "too fast, impossible to play" (2026-12-09): table time runs at `Sim.SPEED` (0.55)
-  of real time, every tuned speed kept, so a fall from the top takes ~1.5 s; the pause card offers
-  slow / normal / fast (`PACES`, saved as `pace`). Rule timers (orders, ball save) stay in real
+  of real time, every tuned speed kept, so a fall from the top takes ~1.5 s. No speed setting: Guillaume, 2026-12-09:
+  "it's part of the game identity, not a difficulty setting". Rule timers (orders, ball save) stay in real
   seconds. 60 Hz steps of 8 substeps, a
   spatial grid for the walls, kinematic flippers (contact velocity from their angular speed),
   bumper/sling kicks, ramp and saucer move the ball outside the physics (ramp path in 3D from
