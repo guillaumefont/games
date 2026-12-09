@@ -273,8 +273,9 @@ func _light() -> void:
 	add_child(sun)
 	var env := Environment.new()
 	_env = env
-	# only real light sources (flashers, lit bumpers) bloom; the clean daylight look stays
-	env.glow_enabled = true
+	# only real light sources (flashers, lit bumpers) bloom; the clean daylight look stays.
+	# Not on phones: the mobile GL renderer drew big green blocks with it (Guillaume, 2026-12-09)
+	env.glow_enabled = not OS.has_feature("mobile")
 	env.glow_hdr_threshold = 1.1
 	env.glow_intensity = 0.7
 	env.glow_bloom = 0.0
