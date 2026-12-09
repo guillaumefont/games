@@ -139,10 +139,16 @@ var spinner_spin := 0.0        # spinner angular speed, for drawing
 var bumper_flash := [0.0, 0.0, 0.0]
 var sling_flash := [0.0, 0.0]
 var messages: Array = []       # [text, sub, seconds] for the backglass display
+## The orders this board can serve: Le Zinc's, or on a generated board (no spinner, maybe no
+## drop targets) the same four with the orbits and the standups standing in.
+var orders: Array = ORDERS
+var flow_shots := 0            # generated boards without drop targets: ramps and orbits light the lock
 
 
-func _init(seed_value: int = 1) -> void:
+func _init(seed_value: int = 1, board: Dictionary = {}) -> void:
 	rng.seed = seed_value
+	if not board.is_empty():
+		table = Table.new(board)
 	flippers = []
 	for right in [false, true]:
 		var f := Flipper.new()
@@ -156,6 +162,13 @@ func _init(seed_value: int = 1) -> void:
 	up.rest = deg_to_rad(Table.FLIP_U_REST)
 	up.up = deg_to_rad(Table.FLIP_U_UP)
 	up.a = up.rest
+	if not table.spec.is_empty():
+		orders = ORDERS.duplicate(true)
+		orders[3] = {"name": "L'ADDITION", "hint": "SHOOT THE ORBITS", "what": "orbit", "goal": 4, "award": 125000}
+		if table.spec.get("banks", []).is_empty():
+			orders[1] = {"name": "UN CROISSANT", "hint": "HIT THE TARGETS", "what": "standup", "goal": 4, "award": 100000}
+	if not table.has_upper:
+		up.pivot = Vector2(-500.0, -500.0)   # no upper flipper on this board: parked off the table
 	flippers.append(up)
 	_build_grid()
 
@@ -192,6 +205,7 @@ func start_game() -> void:
 	orders_done = [false, false, false, false]
 	orders_total = 0
 	locks = 0
+	flow_shots = 0
 	match_no = -1
 	matched = false
 	game_stats = {}
@@ -582,7 +596,7 @@ func _cross(b: Ball, from: Vector2, s: Table.Sensor) -> void:
 			_event("spinner", 0, spins)
 		"orbit":
 			if up:
-				_event("orbit", 0)
+				_event("orbit", s.id)
 		"ramp":
 			if up and b.layer == 0:
 				b.layer = s.id + 1
@@ -617,8 +631,8 @@ func _special(b: Ball, dt: float) -> void:
 			if b.hold <= 0.0:
 				b.state = "play"
 				b.z = 0.0
-				b.p = Table.SCOOP + Table.SCOOP_KICK.normalized() * 1.6
-				b.v = Table.SCOOP_KICK
+				b.p = table.scoop + table.scoop_kick.normalized() * 1.6
+				b.v = table.scoop_kick
 				_event("eject", 0)
 		"play":
 			if b.v.length() < 4.0 and b.p.x < Table.PLAY_W and not _on_raised_flipper(b):
@@ -630,10 +644,10 @@ func _special(b: Ball, dt: float) -> void:
 					_event("search", 0)
 			else:
 				b.still = 0.0
-			if b.layer == 0 and b.p.distance_to(Table.SCOOP) < Table.SCOOP_R and b.v.length() < Table.SCOOP_MAX_SPEED:
+			if table.has_scoop and b.layer == 0 and b.p.distance_to(table.scoop) < Table.SCOOP_R and b.v.length() < Table.SCOOP_MAX_SPEED:
 				b.state = "held"
 				b.hold = 1.4
-				b.p = Table.SCOOP
+				b.p = table.scoop
 				b.v = Vector2.ZERO
 				_event("scoop", 0)
 
@@ -706,7 +720,7 @@ func _rules(dt: float) -> void:
 	if order >= 0:
 		order_t -= dt
 		if order_t <= 0.0:
-			say(ORDERS[order].name, "TOO LATE", 2.0)
+			say(orders[order].name, "TOO LATE", 2.0)
 			order = -1
 			_event("order_fail", 0)
 	for ev in events.duplicate():
@@ -769,10 +783,13 @@ func _on(kind: String, id: int, value: float) -> void:
 		"orbit":
 			add_score(SCORES.orbit)
 			_count("orbit")
+			_order_progress("orbit", 1)
+			_flow_lock()
 			_combo()
 		"standup":
 			add_score(SCORES.standup)
 			_count("standup")
+			_order_progress("standup", 1)
 			standups[id] = true
 			if standups.all(func(x): return x):
 				standups = [false, false, false]
@@ -804,6 +821,7 @@ func _on(kind: String, id: int, value: float) -> void:
 		"ramp":
 			_count("ramp")
 			_order_progress("ramp", 1)
+			_flow_lock()
 			if multiball:
 				add_score(jackpot)
 				say("JACKPOT", _fmt(jackpot), 2.5)
@@ -832,6 +850,18 @@ func _on(kind: String, id: int, value: float) -> void:
 			_drain(id)
 
 
+## A generated board with no drop targets lights the lock after three ramps or orbits.
+func _flow_lock() -> void:
+	if table.spec.is_empty() or not table.spec.get("banks", []).is_empty() or multiball or lock_lit:
+		return
+	flow_shots += 1
+	if flow_shots >= 3:
+		flow_shots = 0
+		lock_lit = true
+		say("LOCK IS LIT", "AT THE TILL", 2.0)
+		_event("lock_lit", 0)
+
+
 func _combo() -> void:
 	combo = combo + 1 if combo_t > 0.0 else 1
 	combo_t = COMBO_TIME
@@ -856,18 +886,18 @@ func _scoop_award() -> void:
 		order = order_next
 		order_t = ORDER_TIME
 		order_count = 0
-		say(ORDERS[order].name, ORDERS[order].hint, 2.5)
+		say(orders[order].name, orders[order].hint, 2.5)
 		_event("order", order)
 	else:
 		say("LA CAISSE", _fmt(SCORES.scoop), 1.2)
 
 
 func _order_progress(what: String, n: int) -> void:
-	if order < 0 or ORDERS[order].what != what:
+	if order < 0 or orders[order].what != what:
 		return
 	order_count += n
-	if order_count >= ORDERS[order].goal:
-		var o: Dictionary = ORDERS[order]
+	if order_count >= orders[order].goal:
+		var o: Dictionary = orders[order]
 		var award: int = o.award * (1 + orders_total / 4)
 		add_score(award)
 		say(o.name, "SERVED  " + _fmt(award), 2.5)
@@ -876,7 +906,7 @@ func _order_progress(what: String, n: int) -> void:
 		_count("order")
 		_event("served", order)
 		order = -1
-		order_next = (order_next + 1) % ORDERS.size()
+		order_next = (order_next + 1) % orders.size()
 		if orders_total % 4 == 0:
 			add_score(500000)
 			say("SERVICE COMPRIS", _fmt(500000), 3.0)

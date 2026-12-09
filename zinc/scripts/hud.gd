@@ -12,9 +12,6 @@ signal back_pressed
 signal option_changed(key: String, value: Variant)
 signal update_pressed
 
-## The boards in the menu. Only one table exists (Guillaume, 2026-12-09: "don't start multiple
-## boards yet"); the menu lists this so a second one is a new entry, not a new screen.
-const BOARDS := [{"id": "zinc", "name": "LE ZINC", "about": "Café table · two ramps · three flippers"}]
 
 var sim: Sim
 var table_rect := Rect2()      # where the table view is, for placing the marks
@@ -234,7 +231,7 @@ func show_menu(o: Dictionary, from: String) -> void:
 	_label(box, "MENU", 44, Stage.GREEN, heavy)
 
 	_section(box, "BOARD")
-	for b in BOARDS:
+	for b in Boards.menu():
 		_board(box, b, b.id == str(o.get("board", "zinc")))
 
 	_section(box, "OPTIONS")

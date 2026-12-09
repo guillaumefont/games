@@ -1,0 +1,193 @@
+class_name Board
+extends RefCounted
+## A generated board (tools/board_gen.gd) built into a Table. The lower third is Le Zinc's and is
+## the same on every board (flippers, slings, inlanes, outlanes, corner guides, shooter lane,
+## arch): players keep their muscle memory and only the shots above change ("Pinball board
+## generation theory", Guillaume's doc, 2026-12-09).
+##
+## The spec is plain JSON, in centimetres like the table (x right, y up the table):
+##   orbits:   [{side: "left"|"right", guide_x, y0, y1}]
+##   ramps:    [{mouth: [x, y], dir: [x, y], half: mouth half-width, path: [[x, y, z]...], wire}]
+##   scoop:    {p: [x, y], kick: [vx, vy]}
+##   banks:    [{c: [x, y], n: [x, y], count, w}]   drop targets, facing n
+##   standups: [{c: [x, y], n: [x, y], w}]
+##   bumpers:  [[x, y]...]
+##   lanes:    {guides: [x...], y0, y1}
+##   digital:  [{kind, ...}]   reserved for elements only a digital table can have (Guillaume,
+##             2026-12-09: things that fly off, explosions, secret doors); not built yet
+## Generated boards have no upper flipper.
+
+const MOUTH_BACK := 3.0      # mouth walls start this far before the ramp's sensor line
+const MOUTH_FRONT := 5.0     # and end this far past it
+
+
+static func v2(a: Variant) -> Vector2:
+	return Vector2(a[0], a[1])
+
+
+static func build(t: Table, spec: Dictionary) -> void:
+	t.has_upper = false
+	t.has_scoop = spec.has("scoop")
+	if t.has_scoop:
+		t.scoop = v2(spec.scoop.p)
+		t.scoop_kick = v2(spec.scoop.kick)
+	_cabinet(t, spec)
+	_lower(t)
+	for o in spec.get("orbits", []):
+		_orbit(t, o)
+	var ramps: Array = spec.get("ramps", [])
+	for i in ramps.size():
+		_ramp(t, ramps[i], i)
+	var banks: Array = spec.get("banks", [])
+	var id := 0
+	for bank in banks:
+		var c := v2(bank.c)
+		var n := v2(bank.n).normalized()
+		var along := n.orthogonal()
+		var count := int(bank.count)
+		var w: float = bank.w
+		var half := count * w * 0.5
+		for k in count:
+			var a := c + along * (-half + k * w)
+			t.segs.append(Table.Seg.new(a, a + along * w, 0.25, 0.3, "drop", id))
+			id += 1
+		# shallow behind a drop bank: a dropped target must not leave a pocket a ball can sit in
+		# when the bank comes back up (a bot game rattled there for 20 minutes)
+		_backing(t, c, n, half, 1.2)
+	var standups: Array = spec.get("standups", [])
+	for i in standups.size():
+		var c := v2(standups[i].c)
+		var n := v2(standups[i].n).normalized()
+		var half: float = standups[i].w * 0.5
+		var along := n.orthogonal()
+		t.segs.append(Table.Seg.new(c - along * half, c + along * half, 0.25, 0.35, "standup", i))
+		_backing(t, c, n, half)
+	var bumpers: Array = spec.get("bumpers", [])
+	for i in bumpers.size():
+		t.circles.append(Table.Circle.new(v2(bumpers[i]), Table.BUMPER_R, 0.6, "bumper", i))
+	if spec.has("lanes"):
+		var g: Array = spec.lanes.guides
+		var y0: float = spec.lanes.y0
+		var y1: float = spec.lanes.y1
+		for x in g:
+			t.segs.append(Table.Seg.new(Vector2(x, y0), Vector2(x, y1), 0.35, 0.5, "wall"))
+			t.circles.append(Table.Circle.new(Vector2(x, y1), 0.6, 0.6, "post"))
+			t.circles.append(Table.Circle.new(Vector2(x, y0), 0.6, 0.7, "post"))
+		for i in g.size() - 1:
+			t.sensors.append(Table.Sensor.new(Vector2(g[i], (y0 + y1) * 0.5), Vector2(g[i + 1], (y0 + y1) * 0.5), "lane", i))
+
+
+## Cabinet walls, plunger, shooter lane and its gate, and the deflectors at the top of the arch
+## where no orbit lane takes the ball.
+static func _cabinet(t: Table, spec: Dictionary) -> void:
+	var sides := {}
+	for o in spec.get("orbits", []):
+		sides[o.side] = true
+	t._poly(PackedVector2Array([Vector2(0, -6), Vector2(0, Table.ARC_C.y)]), 0.0, 0.45)
+	t._poly(Table.arc_points(Table.ARC_C, Table.ARC_R, 180.0, 0.0, 48), 0.0, 0.45)
+	t._poly(PackedVector2Array([Vector2(Table.W, Table.ARC_C.y), Vector2(Table.W, -6)]), 0.0, 0.45)
+	t.segs.append(Table.Seg.new(Vector2(Table.PLAY_W, Table.PLUNGER_Y), Vector2(Table.W, Table.PLUNGER_Y), 0.0, 0.1, "plunger"))
+	t.segs.append(Table.Seg.new(Vector2(Table.PLAY_W, -6), Vector2(Table.PLAY_W, 101.0), 0.3, 0.45, "wall"))
+	t.circles.append(Table.Circle.new(Vector2(Table.PLAY_W, 101.0), 0.5, 0.45, "post"))
+	var gate := Table.Seg.new(Vector2(48.2, 101.5), Vector2(51.95, 103.6), 0.15, 0.3, "gate")
+	gate.one_way = Vector2(-2.1, 3.75).normalized()
+	t.segs.append(gate)
+	# A ball going round the arch clockwise (a left orbit) meets the right orbit's gate if there
+	# is one, else this deflector puts it in the upper field (Le Zinc's).
+	if not sides.has("right"):
+		t.segs.append(Table.Seg.new(Table.DEFLECT_A, Table.DEFLECT_B, 0.35, 0.5, "wall"))
+		t.circles.append(Table.Circle.new(Table.DEFLECT_B, 0.6, 0.7, "post"))
+	# The launch goes round anticlockwise: the left orbit's one-way gate or this deflector
+	# stops it at the far end of the arch (doc: "Launch deflector").
+	if not sides.has("left"):
+		var a := Table.mirror(Table.DEFLECT_A)
+		var b := Table.mirror(Table.DEFLECT_B)
+		t.segs.append(Table.Seg.new(a, b, 0.35, 0.5, "wall"))
+		t.circles.append(Table.Circle.new(b, 0.6, 0.7, "post"))
+
+
+## The skeleton's lower third, as on Le Zinc: inlane/outlane separators, angular inlane guides,
+## slingshots, corner guides to the drain, lane sensors.
+static func _lower(t: Table) -> void:
+	for right in [false, true]:
+		var m := func(p: Vector2) -> Vector2: return Table.mirror(p) if right else p
+		t.circles.append(Table.Circle.new(m.call(Vector2(Table.SEP_X, Table.SEP_TOP)), 0.65, 0.75, "post"))
+		var lane := PackedVector2Array([Vector2(Table.SEP_X, Table.SEP_TOP), Table.GUIDE_A, Table.GUIDE_B])
+		for i in lane.size():
+			lane[i] = m.call(lane[i])
+		t._poly(lane, 0.35, 0.3)
+		var a: Vector2 = m.call(Table.SLING_A)
+		var b: Vector2 = m.call(Table.SLING_B)
+		var c: Vector2 = m.call(Table.SLING_C)
+		var side := 1 if right else 0
+		t.segs.append(Table.Seg.new(a, c, 0.35, 0.7, "sling", side))
+		t.segs.append(Table.Seg.new(a, b, 0.35, 0.5, "wall"))
+		t.segs.append(Table.Seg.new(b, c, 0.35, 0.5, "wall"))
+		for p in [a, b, c]:
+			t.circles.append(Table.Circle.new(p, 0.55, 0.7, "post"))
+		var pts := PackedVector2Array()
+		for p in Table.CORNER:
+			pts.append(m.call(p))
+		t._poly(pts, 0.3, 0.3)
+	t.sensors.append(Table.Sensor.new(Vector2(0, 24.0), Vector2(Table.SEP_X, 24.0), "outlane", 0))
+	t.sensors.append(Table.Sensor.new(Table.mirror(Vector2(0, 24.0)), Table.mirror(Vector2(Table.SEP_X, 24.0)), "outlane", 1))
+	t.sensors.append(Table.Sensor.new(Vector2(Table.SEP_X, 26.0), Table.SLING_B + Vector2(0, 3.0), "inlane", 0))
+	t.sensors.append(Table.Sensor.new(Table.mirror(Vector2(Table.SEP_X, 26.0)), Table.mirror(Table.SLING_B + Vector2(0, 3.0)), "inlane", 1))
+
+
+## An orbit: a lane up a side wall into the arch, with a one-way gate at its top.
+static func _orbit(t: Table, o: Dictionary) -> void:
+	var left: bool = o.side == "left"
+	var gx: float = o.guide_x
+	var y0: float = o.y0
+	var y1: float = o.y1
+	t.segs.append(Table.Seg.new(Vector2(gx, y0), Vector2(gx, y1), 0.35, 0.45, "wall"))
+	t.circles.append(Table.Circle.new(Vector2(gx, y0), 0.6, 0.7, "post"))
+	var outer := 0.0 if left else Table.PLAY_W
+	var sid := 0 if left else 1
+	var sy := y0 + (y1 - y0) * 0.6
+	t.sensors.append(Table.Sensor.new(Vector2(outer, sy), Vector2(gx, sy), "orbit", sid))
+	# a one-way gate at the top: the ball goes up and round the arch, and the deflector or the
+	# other orbit's gate at the far end puts it in the upper field (the launch does the same)
+	var tip := Vector2(0.05, y1 + 3.0) if left else Vector2(Table.PLAY_W - 0.05, y1 + 3.0)
+	var g := Table.Seg.new(Vector2(gx, y1), tip, 0.15, 0.3, "gate")
+	g.one_way = Vector2(3.0 if left else -3.0, absf(gx - outer)).normalized()
+	t.segs.append(g)
+
+
+## A ramp: the mouth (side walls on every layer, a pointed roof behind on the floor) and the
+## sloped ride on its own layer, ending in an inlane.
+static func _ramp(t: Table, r: Dictionary, i: int) -> void:
+	var c := v2(r.mouth)
+	var dir := v2(r.dir).normalized()
+	var p := dir.orthogonal()
+	var hw: float = r.half
+	var a0 := c - dir * MOUTH_BACK
+	var a1 := c + dir * MOUTH_FRONT
+	for side in [-1.0, 1.0]:
+		var sw := Table.Seg.new(a0 + p * side * hw, a1 + p * side * hw, 0.4, 0.4, "wall")
+		sw.layer = -1
+		t.segs.append(sw)
+		var post := Table.Circle.new(a0 + p * side * hw, 0.7, 0.7, "post")
+		post.layer = -1
+		t.circles.append(post)
+	var apex := a1 + dir * 2.6
+	t.segs.append(Table.Seg.new(a1 + p * hw, apex, 0.4, 0.3, "wall"))
+	t.segs.append(Table.Seg.new(apex, a1 - p * hw, 0.4, 0.3, "wall"))
+	var s := Table.Sensor.new(c + p * hw, c - p * hw, "ramp", i)
+	s.layer = -1
+	t.sensors.append(s)
+	var path := []
+	for q in r.path:
+		path.append(Vector3(q[0], q[1], q[2]))
+	t._add_ramp(path, 2.0, hw - 0.4, r.get("wire", true))
+
+
+## Behind a target face: a pointed back, so no ball rests on top of it.
+static func _backing(t: Table, c: Vector2, n: Vector2, half: float, depth: float = -1.0) -> void:
+	var along := n.orthogonal()
+	var apex := c - n * (depth if depth > 0.0 else maxf(2.5, half * 0.8))
+	t.segs.append(Table.Seg.new(c - along * half, apex, 0.3, 0.3, "wall"))
+	t.segs.append(Table.Seg.new(apex, c + along * half, 0.3, 0.3, "wall"))
+	t.circles.append(Table.Circle.new(c - along * half, 0.55, 0.6, "post"))
+	t.circles.append(Table.Circle.new(c + along * half, 0.55, 0.6, "post"))
