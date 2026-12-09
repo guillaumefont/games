@@ -169,8 +169,19 @@ func _place_lamps() -> void:
 ## ("the left and right light don't reach the middle of the road"). Shortened in bends and
 ## switchbacks until no road's centre line is inside it; empty if it can't reach the road.
 ## Points: the apex (lamp head), then the far arc.
-const CONE_HALF_ANGLE := 0.5  # radians, ~29 degrees each side; the light fades out before the edge
-const CONE_ARC := 12
+const CONE_HALF_ANGLE := 0.95  # radians, ~54 degrees each side (Guillaume, 2026-12-09: "the cone is too narrow"); the light fades out before the edge
+const CONE_ARC := 18
+
+
+## Is p inside a lamp's cone (a circular sector: apex, then its far arc)? By distance and angle:
+## Geometry2D.is_point_in_polygon misreported points hundreds of metres away for wide fans.
+static func in_cone(p: Vector2, cone: PackedVector2Array) -> bool:
+	var head := cone[0]
+	var tip := cone[(cone.size() - 1) / 2 + 1]
+	var d := p - head
+	if d.length() > head.distance_to(tip):
+		return false
+	return absf(d.angle_to(tip - head)) <= CONE_HALF_ANGLE + 0.001
 
 
 func _fit_cone(head: Vector2, dir: Vector2, t: Sim.Track) -> PackedVector2Array:
@@ -186,7 +197,7 @@ func _fit_cone(head: Vector2, dir: Vector2, t: Sim.Track) -> PackedVector2Array:
 		for k in CONE_ARC + 1:
 			var a := lerpf(-CONE_HALF_ANGLE, CONE_HALF_ANGLE, float(k) / CONE_ARC)
 			cone.append(head + dir.rotated(a) * length)
-		if not Array(near).any(func(m): return Geometry2D.is_point_in_polygon(m, cone)):
+		if not Array(near).any(func(m): return in_cone(m, cone)):
 			return cone
 		length *= 0.9
 	return PackedVector2Array()

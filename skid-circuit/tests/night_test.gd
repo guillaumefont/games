@@ -36,7 +36,7 @@ func _lamp_gaps(w: World) -> void:
 	var mid_lit := 0
 	for j in t.n:
 		var m := t.pos(j)
-		if lamps.any(func(l): return Geometry2D.is_point_in_polygon(m, l[2])):
+		if lamps.any(func(l): return Night.in_cone(m, l[2])):
 			mid_lit += 1
 	var on_road := lamps.filter(func(l): return Sim.locate(t, (l[2] as PackedVector2Array)[CONE_TIP].x, (l[2] as PackedVector2Array)[CONE_TIP].y)[2] < t.half)
 	check(lamps.size() > 8, "%s: %d lamps" % [t.def.id, lamps.size()])
@@ -45,7 +45,7 @@ func _lamp_gaps(w: World) -> void:
 	check(mid_lit == 0, "%s: no lamp cone reaches the middle of any road (%d samples)" % [t.def.id, mid_lit])
 
 
-const CONE_TIP := 7  # the middle of the far arc
+const CONE_TIP := 10  # the middle of the far arc
 
 
 func _process(_d: float) -> bool:
