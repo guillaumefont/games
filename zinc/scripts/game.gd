@@ -76,8 +76,7 @@ func _ready() -> void:
 	hud.resume_pressed.connect(_resume)
 	hud.sound_toggled.connect(_toggle_sound)
 	hud.buzz_toggled.connect(_toggle_buzz)
-	hud.pace_pressed.connect(_next_pace)
-	_apply_pace()
+
 	hud.quit_pressed.connect(_quit_game)
 	sfx = Sfx.new()
 	add_child(sfx)
@@ -348,21 +347,7 @@ func _toggle_sound() -> void:
 
 
 func _show_pause() -> void:
-	hud.show_pause(not sfx.muted, save.get("buzz", true), str(save.get("pace", "NORMAL")))
-
-
-func _apply_pace() -> void:
-	sim.pace = Sim.PACES.get(str(save.get("pace", "NORMAL")), 1.0)
-
-
-## The pause card's ball speed button: slow, normal, fast, round again.
-func _next_pace() -> void:
-	var names: Array = Sim.PACES.keys()
-	var i := names.find(str(save.get("pace", "NORMAL")))
-	save.pace = names[(i + 1) % names.size()]
-	_apply_pace()
-	_store()
-	_show_pause()
+	hud.show_pause(not sfx.muted, save.get("buzz", true))
 
 
 func _toggle_buzz() -> void:
