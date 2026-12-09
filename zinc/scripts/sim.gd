@@ -51,10 +51,11 @@ const SCORES := {
 class Ball:
 	var p := Vector2.ZERO
 	var v := Vector2.ZERO
-	var state := "play"        # play, ramp, held, gone
-	var z := 0.0               # height above the playfield (ramp, saucer), for drawing
-	var ramp_s := 0.0
-	var ramp_speed := 0.0
+	var state := "play"        # play, held, gone
+	var z := 0.0               # height above the playfield (ramp, saucer)
+	var layer := 0             # 0 the playfield, n on ramp n-1
+	var ramp_i := 0            # where on the ramp's centre line the ball was last
+	var ramp_d := 0.0          # distance along the ramp
 	var hold := 0.0
 	var auto := 0.0            # >0: auto-plunge after this delay
 	var still := 0.0           # seconds without moving (ball search)
@@ -350,6 +351,8 @@ func _move_flippers(h: float) -> void:
 func _move_ball(b: Ball, h: float) -> void:
 	var prev := b.p
 	b.v.y -= G * h
+	if b.layer > 0:
+		_on_ramp(b, h)
 	var sp := b.v.length()
 	if sp > 0.0:
 		b.v -= b.v / sp * minf(sp, ROLL * h)
@@ -359,16 +362,66 @@ func _move_ball(b: Ball, h: float) -> void:
 	var cell: Array = grid.get(Vector2i(floori(b.p.x / CELL), floori(b.p.y / CELL)), [])
 	if not cell.is_empty():
 		for i in cell[0]:
-			_hit_seg(b, table.segs[i])
+			var sg: Table.Seg = table.segs[i]
+			if sg.layer == b.layer or sg.layer < 0:
+				_hit_seg(b, sg)
 		for i in cell[1]:
-			_hit_circle(b, table.circles[i])
-	for f in flippers:
-		_hit_flipper(b, f)
+			var c: Table.Circle = table.circles[i]
+			if c.layer == b.layer or c.layer < 0:
+				_hit_circle(b, c)
+	if b.layer == 0:
+		for f in flippers:
+			_hit_flipper(b, f)
 	for s in table.sensors:
-		_cross(b, prev, s)
-	if b.p.y < Table.DRAIN_Y:
+		if s.layer == b.layer or s.layer < 0:
+			_cross(b, prev, s)
+	if b.layer > 0:
+		_ramp_ends(b)
+	elif b.p.y < Table.DRAIN_Y:
 		b.state = "gone"
 		_event("drain", b.id)
+
+
+## On a ramp: find the ball on the centre line, set its height, and let the slope pull it.
+func _on_ramp(b: Ball, h: float) -> void:
+	var r: Table.Ramp = table.ramps[b.layer - 1]
+	var best := INF
+	var bi := b.ramp_i
+	var bt := 0.0
+	for i in range(maxi(b.ramp_i - 3, 0), mini(b.ramp_i + 4, r.pts.size() - 1)):
+		var a := Vector2(r.pts[i].x, r.pts[i].y)
+		var c := Vector2(r.pts[i + 1].x, r.pts[i + 1].y)
+		var ab := c - a
+		var t := clampf((b.p - a).dot(ab) / maxf(ab.length_squared(), 1e-6), 0.0, 1.0)
+		var dd := b.p.distance_squared_to(a + ab * t)
+		if dd < best:
+			best = dd
+			bi = i
+			bt = t
+	b.ramp_i = bi
+	var p0 := r.pts[bi]
+	var p1 := r.pts[bi + 1]
+	var seg := Vector2(p1.x - p0.x, p1.y - p0.y)
+	var l := maxf(seg.length(), 1e-4)
+	b.ramp_d = r.cum[bi] + l * bt
+	b.z = lerpf(p0.z, p1.z, bt)
+	var slope := (p1.z - p0.z) / l
+	b.v -= seg / l * Table.RAMP_GV * slope * h
+
+
+## Leaving a ramp: over its far end onto the playfield, or rolling back out of its mouth.
+func _ramp_ends(b: Ball) -> void:
+	var r: Table.Ramp = table.ramps[b.layer - 1]
+	if b.ramp_d >= r.length() - 0.3:
+		# the exit's guides hand the ball over along the ramp's end, centred
+		var e := r.pts[r.pts.size() - 1]
+		var e0 := r.pts[r.pts.size() - 3]
+		var dir := Vector2(e.x - e0.x, e.y - e0.y).normalized()
+		b.p = Vector2(e.x, e.y)
+		b.v = dir * b.v.length() * 0.9
+		b.layer = 0
+		b.z = 0.0
+		_event("ramp", r.layer - 1)
 
 
 func _hit_seg(b: Ball, s: Table.Seg) -> void:
@@ -473,7 +526,7 @@ func _ball_ball() -> void:
 			continue
 		for j in range(i + 1, balls.size()):
 			var b := balls[j]
-			if b.state != "play":
+			if b.state != "play" or b.layer != a.layer:
 				continue
 			var d := b.p - a.p
 			var dist := d.length()
@@ -517,14 +570,15 @@ func _cross(b: Ball, from: Vector2, s: Table.Sensor) -> void:
 			if up:
 				_event("orbit", 0)
 		"ramp":
-			if up:
-				if b.v.length() >= Table.RAMP_MIN_SPEED:
-					b.state = "ramp"
-					b.ramp_s = 0.0
-					b.ramp_speed = clampf(b.v.length() * 0.75, 150.0, 260.0)
-					_event("ramp_enter", 0)
-				else:
-					_event("ramp_fail", 0)
+			if up and b.layer == 0:
+				b.layer = s.id + 1
+				b.ramp_i = 0
+				b.ramp_d = 0.0
+				_event("ramp_enter", s.id)
+			elif not up and b.layer == s.id + 1:
+				b.layer = 0
+				b.z = 0.0
+				_event("ramp_fail", s.id)
 		"outlane":
 			if not up:
 				if s.id == 0 and kickback and not tilted:
@@ -542,20 +596,6 @@ func _cross(b: Ball, from: Vector2, s: Table.Sensor) -> void:
 ## Ramps and the saucer move the ball outside the physics.
 func _special(b: Ball, dt: float) -> void:
 	match b.state:
-		"ramp":
-			var l := Table.ramp_length()
-			b.ramp_s += b.ramp_speed * dt * SPEED
-			# a little slower climbing, faster coming down
-			var p3 := Table.ramp_point(b.ramp_s)
-			b.ramp_speed = clampf(b.ramp_speed + (-60.0 if b.ramp_s < l * 0.4 else 120.0) * dt * SPEED, 120.0, 320.0)
-			b.p = Vector2(p3.x, p3.y)
-			b.z = p3.z
-			if b.ramp_s >= l:
-				b.state = "play"
-				b.z = 0.0
-				b.p = Vector2(p3.x, p3.y)
-				b.v = Table.RAMP_EXIT_V
-				_event("ramp", 0)
 		"held":
 			b.hold -= dt
 			b.z = -0.7
@@ -575,7 +615,7 @@ func _special(b: Ball, dt: float) -> void:
 					_event("search", 0)
 			else:
 				b.still = 0.0
-			if b.p.distance_to(Table.SCOOP) < Table.SCOOP_R and b.v.length() < Table.SCOOP_MAX_SPEED:
+			if b.layer == 0 and b.p.distance_to(Table.SCOOP) < Table.SCOOP_R and b.v.length() < Table.SCOOP_MAX_SPEED:
 				b.state = "held"
 				b.hold = 1.4
 				b.p = Table.SCOOP

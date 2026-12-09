@@ -354,6 +354,8 @@ func _walls() -> void:
 	var white := mat(GREEN, 0.7)
 	var rubber := mat(Color("f7f6f1"), 0.9)
 	for s in sim.table.segs:
+		if s.layer > 0:
+			continue     # ramp walls are drawn with their ramp
 		match s.kind:
 			"wall":
 				if s.r > 0.0:
@@ -547,46 +549,79 @@ func _targets() -> void:
 
 
 func _ramp() -> void:
-	# smooth the path, then a floor ribbon with two side walls, see-through plastic
-	var pts: Array[Vector3] = []
-	var path: Array = Table.RAMP_PATH
-	for i in path.size() - 1:
-		var p0: Vector3 = path[maxi(i - 1, 0)]
-		var p1: Vector3 = path[i]
-		var p2: Vector3 = path[i + 1]
-		var p3: Vector3 = path[mini(i + 2, path.size() - 1)]
-		for k in 6:
-			var t := k / 6.0
-			var t2 := t * t
-			var t3 := t2 * t
-			pts.append(0.5 * ((2.0 * p1) + (-p0 + p2) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2 + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3))
-	pts.append(path[-1])
+	for r in sim.table.ramps:
+		if r.wire:
+			_wire_ramp(r)
+		else:
+			_plastic_ramp(r)
+
+
+## Where a ramp's edge runs: centre point i pushed sideways by the half-width (+ extra).
+func _ramp_edge(r: Table.Ramp, i: int, side: float, extra: float, up: float) -> Vector3:
+	var pts := r.pts
+	var p := pts[i]
+	var d: Vector3 = pts[mini(i + 1, pts.size() - 1)] - pts[maxi(i - 1, 0)]
+	var n := Vector2(d.x, d.y).normalized().orthogonal()
+	var o := n * side * (r.half_at(r.cum[i]) + extra)
+	return Vector3(p.x + o.x, p.z + up, -(p.y + o.y))
+
+
+## A round tube along a 3D polyline (wire rails, ramp lips).
+func tube(line: Array, radius: float, m: Material, sides: int = 8) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rings := []
+	for i in line.size():
+		var p: Vector3 = line[i]
+		var d: Vector3 = (line[mini(i + 1, line.size() - 1)] - line[maxi(i - 1, 0)]).normalized()
+		var side := d.cross(Vector3.UP).normalized()
+		if side.length() < 0.1:
+			side = Vector3.RIGHT
+		var up := side.cross(d).normalized()
+		var ring := []
+		for k in sides:
+			var a := TAU * k / sides
+			var nrm := side * cos(a) + up * sin(a)
+			ring.append([p + nrm * radius, nrm])
+		rings.append(ring)
+	for i in rings.size() - 1:
+		for k in sides:
+			var k2 := (k + 1) % sides
+			var quad = [rings[i][k], rings[i + 1][k], rings[i + 1][k2], rings[i][k], rings[i + 1][k2], rings[i][k2]]
+			for v in quad:
+				st.set_normal(v[1])
+				st.add_vertex(v[0])
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = m
+	add_child(mi)
+
+
+func _plastic_ramp(r: Table.Ramp) -> void:
+	var pts := r.pts
 	var floor_st := SurfaceTool.new()
 	floor_st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var wall_st := SurfaceTool.new()
 	wall_st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var half := 2.0
 	var wall_h := 1.7
-	var prev_l := Vector3.ZERO
-	var prev_r := Vector3.ZERO
+	var lips := [[], []]
 	for i in pts.size():
-		var p := pts[i]
-		var d: Vector3 = (pts[mini(i + 1, pts.size() - 1)] - pts[maxi(i - 1, 0)])
-		var side := Vector2(d.x, d.y).orthogonal().normalized()   # in table coords
-		var l := Vector3(p.x - side.x * half, p.z - 0.25, -(p.y - side.y * half))
-		var r := Vector3(p.x + side.x * half, p.z - 0.25, -(p.y + side.y * half))
+		var l := _ramp_edge(r, i, -1.0, 0.4, -0.25)
+		var rr := _ramp_edge(r, i, 1.0, 0.4, -0.25)
+		lips[0].append(l + Vector3(0, wall_h, 0))
+		lips[1].append(rr + Vector3(0, wall_h, 0))
 		if i > 0:
+			var pl := _ramp_edge(r, i - 1, -1.0, 0.4, -0.25)
+			var pr := _ramp_edge(r, i - 1, 1.0, 0.4, -0.25)
 			floor_st.set_normal(Vector3.UP)
-			for v in [prev_l, prev_r, r, prev_l, r, l]:
+			for v in [pl, pr, rr, pl, rr, l]:
 				floor_st.add_vertex(v)
-			for pair in [[prev_l, l], [prev_r, r]]:
+			for pair in [[pl, l], [pr, rr]]:
 				var a: Vector3 = pair[0]
 				var b: Vector3 = pair[1]
 				var up := Vector3(0, wall_h, 0)
 				for v in [a, b, b + up, a, b + up, a + up]:
 					wall_st.add_vertex(v)
-		prev_l = l
-		prev_r = r
 	var fm := StandardMaterial3D.new()
 	fm.albedo_color = Color(0.55, 0.8, 0.72, 0.5)
 	fm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -595,41 +630,38 @@ func _ramp() -> void:
 	fm.metallic_specular = 0.6
 	var wm := fm.duplicate()
 	wm.albedo_color = Color(0.8, 0.92, 0.88, 0.42)
-	var fi := MeshInstance3D.new()
-	fi.mesh = floor_st.commit()
-	fi.material_override = fm
-	fi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(fi)
-	var wi := MeshInstance3D.new()
-	wi.mesh = wall_st.commit()
-	wi.material_override = wm
-	wi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(wi)
-	# zinc rails on top of the walls and posts holding the ramp up
-	var rail := ImmediateMesh.new()
-	for side in [-1.0, 1.0]:
-		rail.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
-		for i in pts.size() - 1:
-			var a := pts[i]
-			var b := pts[i + 1]
-			var d := Vector2(b.x - a.x, b.y - a.y)
-			var sd := Vector2(d.x, d.y).orthogonal().normalized()
-			var off: Vector2 = sd * half * side
-			var A := Vector3(a.x + off.x, a.z - 0.25 + wall_h, -(a.y + off.y))
-			var B := Vector3(b.x + off.x, b.z - 0.25 + wall_h, -(b.y + off.y))
-			var w := Vector3(sd.x, 0, -sd.y) * 0.25
-			rail.surface_set_normal(Vector3.UP)
-			for v in [A - w, B - w, B + w, A - w, B + w, A + w]:
-				rail.surface_add_vertex(v)
-		rail.surface_end()
-	var ri := MeshInstance3D.new()
-	ri.mesh = rail
-	ri.material_override = mat(ZINC, 0.3, 0.7)
-	add_child(ri)
+	for pair in [[floor_st, fm], [wall_st, wm]]:
+		var mi := MeshInstance3D.new()
+		mi.mesh = pair[0].commit()
+		mi.material_override = pair[1]
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+	# rounded zinc lips on the walls, posts holding the ramp up
+	for lip in lips:
+		tube(lip, 0.22, mat(Color("dfe3e6"), 0.35, 0.45))
 	for i in range(0, pts.size(), 6):
 		var p := pts[i]
 		if p.z > 1.5:
 			cyl(0.25, 0.25, p.z - 0.25, Vector3(p.x, 0, -p.y), mat(ZINC, 0.3, 0.7), 8)
+
+
+## A wireform: two rails under the ball, two higher at its sides, hoops holding them.
+func _wire_ramp(r: Table.Ramp) -> void:
+	var m := mat(ZINC, 0.15, 0.95)
+	var rails := [[], [], [], []]
+	for i in r.pts.size():
+		rails[0].append(_ramp_edge(r, i, -1.0, -r.half * 0.55, -Table.BALL_R * 0.55))
+		rails[1].append(_ramp_edge(r, i, 1.0, -r.half * 0.55, -Table.BALL_R * 0.55))
+		rails[2].append(_ramp_edge(r, i, -1.0, 0.1, Table.BALL_R * 0.5))
+		rails[3].append(_ramp_edge(r, i, 1.0, 0.1, Table.BALL_R * 0.5))
+	for rail in rails:
+		tube(rail, 0.16, m, 6)
+	for i in range(0, r.pts.size(), 3):
+		var hoop := [rails[2][i], rails[0][i], rails[1][i], rails[3][i]]
+		tube(hoop, 0.1, m, 5)
+		var p := r.pts[i]
+		if p.z > 2.5 and i % 6 == 0:
+			cyl(0.2, 0.2, p.z - Table.BALL_R, Vector3(p.x, 0, -p.y), mat(ZINC, 0.3, 0.7), 8)
 
 
 func _toys() -> void:

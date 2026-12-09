@@ -17,7 +17,7 @@ func _init() -> void:
 				tally[e[0]] = tally.get(e[0], 0) + 1
 		frames += n
 	var out := ""
-	for k in ["ramp", "orbit", "scoop", "spinner", "bumper", "sling", "drop", "standup", "inlane", "drained", "flip_hit"]:
+	for k in ["ramp_enter", "ramp_fail", "ramp", "orbit", "scoop", "spinner", "bumper", "sling", "drop", "standup", "inlane", "drained", "flip_hit"]:
 		out += "%s %.1f  " % [k, tally.get(k, 0) / float(games)]
 	print("per game: ", out)
 	print("seconds per game %.0f" % (frames / 60.0 / games))

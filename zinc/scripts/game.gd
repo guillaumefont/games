@@ -131,40 +131,109 @@ func _layout() -> void:
 	_fit_camera.call_deferred()
 
 
-## The camera looks down the table from above the player; pulled back until the whole table fits.
+## Three framings, all from the same pitch, blended as the ball moves (Guillaume chose a
+## follow camera, 2026-12-09, so tables can be bigger and the ball bigger on screen):
+## low: close, the table's full width at the flippers, the far end foreshortened;
+## high: the same distance slid up the table until the top of the arch shows;
+## full: pulled back until the whole table fits (title, multiball).
+var _pose_low := Transform3D()
+var _pose_high := Transform3D()
+var _pose_full := Transform3D()
+var _cam_t := 0.0          # 0 low .. 1 high
+var _cam_full := 1.0       # 0 follow .. 1 full table
+var _follow_on := false    # the table is long enough for the close look to help
+const FOLLOW_Y0 := 42.0    # ball heights (cm up the table) where the view starts / ends sliding up
+const FOLLOW_Y1 := 88.0
+
+
 func _fit_camera() -> void:
 	var size := Vector2(vp.size)
 	if size.x < 2 or size.y < 2:
 		return
 	var aspect := size.x / size.y
-	# steep enough that the long table fills a tall screen, still looking down it like a player
 	var pitch := deg_to_rad(lerpf(72.0, 54.0, clampf((aspect - 0.45) / 0.4, 0.0, 1.0)))
-	var target := Vector3(Table.W * 0.5, 0, -Table.L * 0.47)
 	var fwd := Vector3(0, -sin(pitch), -cos(pitch))
-	# the playfield from just under the flippers' drain to the top of the arch; the apron
-	# and the side rails may run off the edges
+	# full: the playfield from just under the flippers to the top of the arch
+	var target := Vector3(Table.W * 0.5, 0, -Table.L * 0.47)
 	var pts := [Vector3(-0.5, 2, 1.0), Vector3(Table.W + 0.5, 2, 1.0), Vector3(-0.5, 2, -Table.ARC_C.y),
 		Vector3(Table.W + 0.5, 2, -Table.ARC_C.y), Vector3(Table.ARC_C.x, 2, -Table.L - 0.5)]
 	var dist := 200.0
 	for round in 3:
 		dist = _fit_distance(target, fwd, pts, size)
-		# centre the table vertically: slide the aim along the table until both margins match
-		var a := -40.0
-		var b := 40.0
-		var base_z := target.z
-		for i in 24:
-			var m := (a + b) * 0.5
-			target.z = base_z + m
-			_aim(target, fwd, dist)
-			var top := cam.unproject_position(pts[4]).y
-			var bottom := size.y - cam.unproject_position(pts[0]).y
-			if top > bottom:
-				a = m
-			else:
-				b = m
-		target.z = base_z + (a + b) * 0.5
+		target.z = _slide(target, fwd, dist, func() -> bool:
+			return cam.unproject_position(pts[4]).y > size.y - cam.unproject_position(pts[0]).y)
 	dist = _fit_distance(target, fwd, pts, size)
 	_aim(target, fwd, dist)
+	_pose_full = cam.transform
+	# low: a lower, closer look; the width at the flipper line fills the screen
+	var lpitch := pitch - deg_to_rad(8.0)
+	var lfwd := Vector3(0, -sin(lpitch), -cos(lpitch))
+	var wide := [Vector3(-0.3, 2, 4.0), Vector3(Table.W + 0.3, 2, 4.0), Vector3(-0.3, 2, -40.0), Vector3(Table.W + 0.3, 2, -40.0)]
+	var lt := Vector3(Table.W * 0.5, 0, -30.0)
+	var ld := 120.0
+	for round in 4:
+		ld = _fit_distance(lt, lfwd, wide, size, true)
+		lt.z = _slide(lt, lfwd, ld, func() -> bool:
+			return cam.unproject_position(Vector3(Table.W * 0.5, 0, 2.5)).y < size.y * 0.985)
+	_aim(lt, lfwd, ld)
+	_pose_low = cam.transform
+	# high: same look slid up until the arch's top is in view
+	var ht := lt
+	ht.z = _slide(lt, lfwd, ld, func() -> bool:
+		return cam.unproject_position(Vector3(Table.ARC_C.x, 2, -Table.L - 0.5)).y < size.y * 0.01)
+	_aim(ht, lfwd, ld)
+	_pose_high = cam.transform
+	if ht.z > lt.z:
+		_pose_high = _pose_low
+	# follow only pays when the close look is really closer than the whole table
+	_follow_on = _pose_full.origin.distance_to(lt) > (_pose_low.origin.distance_to(lt)) * 1.12
+	_place_camera()
+
+
+## Slides the aim along the table (z) by bisection until `below()` flips: returns the z where
+## `below()` turns false (it must be true for small slides and false for large ones, or the reverse).
+func _slide(target: Vector3, fwd: Vector3, dist: float, below: Callable) -> float:
+	var a := target.z - 80.0
+	var b := target.z + 80.0
+	_aim(Vector3(target.x, target.y, a), fwd, dist)
+	var at_a: bool = below.call()
+	for i in 28:
+		var m := (a + b) * 0.5
+		_aim(Vector3(target.x, target.y, m), fwd, dist)
+		if below.call() == at_a:
+			a = m
+		else:
+			b = m
+	return (a + b) * 0.5
+
+
+func _process(delta: float) -> void:
+	if sim != null and cam != null:
+		_follow(delta)
+
+
+## Blend the framings for the current play.
+func _follow(delta: float) -> void:
+	var want_t := 0.0
+	var want_full := 1.0
+	if sim.state == "play" and not demo:
+		var live := 0
+		var top := -100.0
+		for b in sim.balls:
+			if b.state != "gone":
+				live += 1
+				top = maxf(top, b.p.y)
+		want_full = 1.0 if live > 1 or not _follow_on else 0.0
+		want_t = smoothstep(FOLLOW_Y0, FOLLOW_Y1, top) if live > 0 else 0.0
+	var k := 1.0 - exp(-delta * 3.2)
+	_cam_t = lerpf(_cam_t, want_t, k)
+	_cam_full = lerpf(_cam_full, want_full, 1.0 - exp(-delta * 2.0))
+	_place_camera()
+
+
+func _place_camera() -> void:
+	var follow := _pose_low.interpolate_with(_pose_high, _cam_t)
+	cam.transform = follow.interpolate_with(_pose_full, _cam_full)
 
 
 func _aim(target: Vector3, fwd: Vector3, dist: float) -> void:
@@ -172,7 +241,7 @@ func _aim(target: Vector3, fwd: Vector3, dist: float) -> void:
 	cam.look_at(target, Vector3.UP)
 
 
-func _fit_distance(target: Vector3, fwd: Vector3, pts: Array, size: Vector2) -> float:
+func _fit_distance(target: Vector3, fwd: Vector3, pts: Array, size: Vector2, width_only := false) -> float:
 	var lo := 40.0
 	var hi := 900.0
 	for i in 30:
@@ -181,7 +250,7 @@ func _fit_distance(target: Vector3, fwd: Vector3, pts: Array, size: Vector2) -> 
 		var ok := true
 		for p in pts:
 			var sp := cam.unproject_position(p)
-			if sp.x < 0.0 or sp.x > size.x or sp.y < size.y * 0.005 or sp.y > size.y:
+			if sp.x < 0.0 or sp.x > size.x or (not width_only and (sp.y < size.y * 0.005 or sp.y > size.y)):
 				ok = false
 				break
 		if ok:

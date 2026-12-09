@@ -56,23 +56,25 @@ const ORBIT_Y1 := 73.5
 const SPINNER_Y := 55.0
 
 ## The ramp ("le comptoir", the bar counter): its mouth on the upper left, returning over the
-## top of the table to the right inlane.
+## top of the table and setting the ball down inside the right inlane, past its posts.
 const RAMP_X0 := 6.0
 const RAMP_X1 := 12.5
 const RAMP_Y0 := 49.0
 const RAMP_Y1 := 61.0
 const RAMP_SENSOR_Y := 54.0
 const RAMP_ROOF := Vector2(4.6, 67.0)
-const RAMP_MIN_SPEED := 150.0
 ## The ride, in 3D (x, y, height above the playfield).
 const RAMP_PATH := [
 	Vector3(9.25, 54.0, 0.0), Vector3(9.4, 62.0, 1.8), Vector3(10.2, 72.0, 4.0),
 	Vector3(13.0, 84.0, 6.2), Vector3(19.0, 95.5, 7.6), Vector3(27.0, 99.0, 8.0),
 	Vector3(35.5, 96.0, 7.6), Vector3(43.0, 87.0, 6.8), Vector3(46.6, 74.0, 5.8),
-	Vector3(47.6, 60.0, 4.8), Vector3(47.8, 50.0, 3.8), Vector3(47.2, 41.0, 2.6),
-	Vector3(44.4, 36.0, 1.2), Vector3(42.0, 34.5, 0.3),
+	Vector3(47.6, 60.0, 4.8), Vector3(47.8, 50.0, 3.8), Vector3(47.3, 46.0, 3.0),
+	Vector3(45.0, 42.0, 1.9), Vector3(42.4, 38.0, 1.0), Vector3(42.0, 33.5, 0.4), Vector3(42.0, 29.0, 0.0),
 ]
-const RAMP_EXIT_V := Vector2(-6.0, -90.0)
+const RAMP_HALF := 2.0         # half the ramp's inside width
+## How hard height pulls the ball back along a ramp, cm/s² per unit of slope. Real gravity is
+## 981; the table's own slope pull (Sim.G) is ~2.9x real, so this matches.
+const RAMP_GV := 2200.0
 
 ## The saucer ("la caisse", the till), kicks out toward the left flipper.
 const SCOOP := Vector2(40.5, 64.0)
@@ -103,6 +105,7 @@ const DEFLECT_B := Vector2(41.5, 72.5)
 
 
 class Seg:
+	var layer := 0         # 0 the playfield, n ramp n-1's surface, -1 every layer
 	var a: Vector2
 	var b: Vector2
 	var r: float
@@ -122,6 +125,7 @@ class Seg:
 
 
 class Circle:
+	var layer := 0
 	var c: Vector2
 	var r: float
 	var e: float
@@ -138,6 +142,7 @@ class Circle:
 
 ## A line the ball crosses (lanes, spinner, ramp mouth): fires with the crossing direction.
 class Sensor:
+	var layer := 0
 	var a: Vector2
 	var b: Vector2
 	var kind: String
@@ -150,6 +155,27 @@ class Sensor:
 		id = id_
 
 
+## A ramp: a real sloped surface on its own layer. The ball goes up it on its own speed and
+## rolls back down if it is too slow. pts is the smoothed centre line (x, y, height); the ball
+## enters across pts[0] and leaves the layer at the far end.
+class Ramp:
+	var layer := 1
+	var pts: Array[Vector3] = []
+	var cum: PackedFloat32Array = []   # 2D distance along pts
+	var half := 2.0
+	var mouth_half := 3.0
+	var wire := false
+
+	func length() -> float:
+		return cum[cum.size() - 1]
+
+	## Half-width at distance s: wide at the mouth, narrowing to the ramp proper.
+	func half_at(d: float) -> float:
+		var l := length()
+		return lerpf(mouth_half, half, smoothstep(0.0, 7.0, d)) - 0.4 * smoothstep(l - 7.0, l - 2.0, d)
+
+
+var ramps: Array[Ramp] = []
 var segs: Array[Seg] = []
 var circles: Array[Circle] = []
 var sensors: Array[Sensor] = []
@@ -229,7 +255,15 @@ func _init() -> void:
 	segs.append(Seg.new(RAMP_ROOF, Vector2(RAMP_X1, RAMP_Y1), 0.4, 0.15, "wall"))
 	circles.append(Circle.new(Vector2(RAMP_X1, RAMP_Y0), 0.7, 0.7, "post"))
 	circles.append(Circle.new(Vector2(RAMP_X0, RAMP_Y0), 0.7, 0.7, "post"))
-	sensors.append(Sensor.new(Vector2(RAMP_X0, RAMP_SENSOR_Y), Vector2(RAMP_X1, RAMP_SENSOR_Y), "ramp"))
+	# the mouth's side walls and posts guide the ball on the floor and on the ramp alike
+	segs[segs.size() - 3].layer = -1
+	segs[segs.size() - 2].layer = -1
+	circles[circles.size() - 1].layer = -1
+	circles[circles.size() - 2].layer = -1
+	var rs := Sensor.new(Vector2(RAMP_X0, RAMP_SENSOR_Y), Vector2(RAMP_X1, RAMP_SENSOR_Y), "ramp", 0)
+	rs.layer = -1
+	sensors.append(rs)
+	_add_ramp(RAMP_PATH, RAMP_HALF, (RAMP_X1 - RAMP_X0) * 0.5 - 0.4, false)
 
 	# La carte: the café's menu board, three stand-up targets on its front edge, a roof
 	# on top so no ball rests on it.
@@ -272,20 +306,47 @@ func _init() -> void:
 	sensors.append(Sensor.new(mirror(Vector2(SEP_X, 26.0)), mirror(SLING_B + Vector2(0, 3.0)), "inlane", 1))
 
 
-## Ramp path length (cm) and the point at distance s along it.
-static func ramp_length() -> float:
-	var l := 0.0
-	for i in RAMP_PATH.size() - 1:
-		l += (RAMP_PATH[i + 1] - RAMP_PATH[i]).length()
-	return l
+## Catmull-Rom through the control points, 6 steps per span.
+static func smooth(path: Array) -> Array[Vector3]:
+	var pts: Array[Vector3] = []
+	for i in path.size() - 1:
+		var p0: Vector3 = path[maxi(i - 1, 0)]
+		var p1: Vector3 = path[i]
+		var p2: Vector3 = path[i + 1]
+		var p3: Vector3 = path[mini(i + 2, path.size() - 1)]
+		for k in 6:
+			var t := k / 6.0
+			var t2 := t * t
+			var t3 := t2 * t
+			pts.append(0.5 * ((2.0 * p1) + (-p0 + p2) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2 + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3))
+	pts.append(path[-1])
+	return pts
 
 
-static func ramp_point(s: float) -> Vector3:
-	for i in RAMP_PATH.size() - 1:
-		var a: Vector3 = RAMP_PATH[i]
-		var b: Vector3 = RAMP_PATH[i + 1]
-		var l := (b - a).length()
-		if s <= l:
-			return a.lerp(b, s / l)
-		s -= l
-	return RAMP_PATH[-1]
+func _add_ramp(path: Array, half: float, mouth_half: float, wire: bool) -> void:
+	var r := Ramp.new()
+	r.layer = ramps.size() + 1
+	r.pts = smooth(path)
+	r.half = half
+	r.mouth_half = mouth_half
+	r.wire = wire
+	var d := 0.0
+	r.cum.append(0.0)
+	for i in range(1, r.pts.size()):
+		d += Vector2(r.pts[i].x - r.pts[i - 1].x, r.pts[i].y - r.pts[i - 1].y).length()
+		r.cum.append(d)
+	ramps.append(r)
+	# its side walls, on its own layer
+	for side in [-1.0, 1.0]:
+		var prev := Vector2.ZERO
+		for i in r.pts.size():
+			var p := Vector2(r.pts[i].x, r.pts[i].y)
+			var q := Vector2(r.pts[mini(i + 1, r.pts.size() - 1)].x, r.pts[mini(i + 1, r.pts.size() - 1)].y)
+			var o := Vector2(r.pts[maxi(i - 1, 0)].x, r.pts[maxi(i - 1, 0)].y)
+			var n: Vector2 = (q - o).normalized().orthogonal()
+			var w: Vector2 = p + n * side * (r.half_at(r.cum[i]) + 0.2)
+			if i > 0:
+				var sg := Seg.new(prev, w, 0.2, 0.3, "wall")
+				sg.layer = r.layer
+				segs.append(sg)
+			prev = w
