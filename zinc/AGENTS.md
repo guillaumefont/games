@@ -13,7 +13,11 @@ other games." Godot 4.7, portrait (720 x 1440 base, `expand`). Original theme an
   lines. **No upward-facing flat top and no gap narrower than a ball between two solids**: with
   gravity straight down the table, either one holds a ball forever. `tests/sim_test.gd` drops balls
   everywhere to check it (three such traps were found and fixed on day one).
-- `scripts/sim.gd`: physics and rules, node-free and deterministic. 60 Hz steps of 12 substeps, a
+- `scripts/sim.gd`: physics and rules, node-free and deterministic. **Pace**: Guillaume found the
+  first version "too fast, impossible to play" (2026-12-09): table time runs at `Sim.SPEED` (0.55)
+  of real time, every tuned speed kept, so a fall from the top takes ~1.5 s; the pause card offers
+  slow / normal / fast (`PACES`, saved as `pace`). Rule timers (orders, ball save) stay in real
+  seconds. 60 Hz steps of 8 substeps, a
   spatial grid for the walls, kinematic flippers (contact velocity from their angular speed),
   bumper/sling kicks, ramp and saucer move the ball outside the physics (ramp path in 3D from
   `Table.RAMP_PATH`). Rules react to `events` (`[kind, id, value]`), which the scene also uses for
