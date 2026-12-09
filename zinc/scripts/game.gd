@@ -159,8 +159,9 @@ var _pose_full := Transform3D()
 var _cam_t := 0.0          # 0 low .. 1 high
 var _cam_full := 1.0       # 0 follow .. 1 full table
 var _follow_on := false    # the table is long enough for the close look to help
-const FOLLOW_Y0 := 42.0    # ball heights (cm up the table) where the view starts / ends sliding up
-const FOLLOW_Y1 := 88.0
+const PLAY_PITCH := 76.0   # degrees: the play view, steeper than the whole-table view so the far end stays wide
+var _follow_y0 := 42.0     # ball heights (cm up the table) where the view starts / ends sliding up
+var _follow_y1 := 88.0
 
 
 func _fit_camera() -> void:
@@ -198,28 +199,34 @@ func _fit_camera() -> void:
 			lo = pitch
 	_aim(target, fwd, dist)
 	_pose_full = cam.transform
-	# low: a lower, closer look; the width at the flipper line fills the screen
-	var lpitch := pitch - deg_to_rad(8.0)
+	# play: the board across the full width of the screen, scrolling up and down with the ball
+	# (Guillaume, 2026-12-09: "use the full width of the screen for the board, and move the
+	# viewport up and down to follow the ball"). A steeper look than the full view, so the far
+	# end isn't narrowed; low has the table's foot on the screen's bottom, high the arch on top.
+	var lpitch := maxf(pitch, deg_to_rad(PLAY_PITCH))
 	var lfwd := Vector3(0, -sin(lpitch), -cos(lpitch))
-	var wide := [Vector3(-0.3, 2, 4.0), Vector3(Table.W + 0.3, 2, 4.0), Vector3(-0.3, 2, -40.0), Vector3(Table.W + 0.3, 2, -40.0)]
+	var wide := [Vector3(-0.3, 2, 1.0), Vector3(Table.W + 0.3, 2, 1.0), Vector3(-0.3, 2, -40.0), Vector3(Table.W + 0.3, 2, -40.0)]
 	var lt := Vector3(Table.W * 0.5, 0, -30.0)
 	var ld := 120.0
 	for round in 4:
 		ld = _fit_distance(lt, lfwd, wide, size, true)
 		lt.z = _slide(lt, lfwd, ld, func() -> bool:
-			return cam.unproject_position(Vector3(Table.W * 0.5, 0, 2.5)).y < size.y * 0.985)
+			return cam.unproject_position(low_pt).y < bottom)
 	_aim(lt, lfwd, ld)
 	_pose_low = cam.transform
-	# high: same look slid up until the arch's top is in view
+	# how far up the table the low view reaches: the view starts sliding before the ball gets there
+	var seen := _table_y_at(size.y * 0.16)
 	var ht := lt
 	ht.z = _slide(lt, lfwd, ld, func() -> bool:
-		return cam.unproject_position(Vector3(Table.ARC_C.x, 2, -Table.L - 0.5)).y < size.y * 0.01)
+		return cam.unproject_position(top_pt).y < size.y * 0.004)
 	_aim(ht, lfwd, ld)
 	_pose_high = cam.transform
+	_follow_y0 = seen - 14.0
+	_follow_y1 = maxf(_follow_y0 + 10.0, seen - 14.0 + (lt.z - ht.z))
 	if ht.z > lt.z:
 		_pose_high = _pose_low
-	# follow only pays when the close look is really closer than the whole table
-	_follow_on = _pose_full.origin.distance_to(lt) > (_pose_low.origin.distance_to(lt)) * 1.12
+	# follow when the play view is really closer than the whole table
+	_follow_on = lt.z - ht.z > 3.0
 	_place_camera()
 
 
@@ -257,8 +264,8 @@ func _follow(delta: float) -> void:
 				live += 1
 				top = maxf(top, b.p.y)
 		want_full = 1.0 if live > 1 or not _follow_on else 0.0
-		want_t = smoothstep(FOLLOW_Y0, FOLLOW_Y1, top) if live > 0 else 0.0
-	var k := 1.0 - exp(-delta * 3.2)
+		want_t = smoothstep(_follow_y0, _follow_y1, top) if live > 0 else 0.0
+	var k := 1.0 - exp(-delta * 4.5)
 	_cam_t = lerpf(_cam_t, want_t, k)
 	_cam_full = lerpf(_cam_full, want_full, 1.0 - exp(-delta * 2.0))
 	_place_camera()
@@ -267,6 +274,17 @@ func _follow(delta: float) -> void:
 func _place_camera() -> void:
 	var follow := _pose_low.interpolate_with(_pose_high, _cam_t)
 	cam.transform = follow.interpolate_with(_pose_full, _cam_full)
+
+
+## The table y (cm up the playfield) seen at a screen height, through the middle of the screen.
+func _table_y_at(sy: float) -> float:
+	var sp := Vector2(vp.size.x * 0.5, sy)
+	var o := cam.project_ray_origin(sp)
+	var n := cam.project_ray_normal(sp)
+	if absf(n.y) < 1e-4:
+		return Table.L
+	var hit := o + n * (-o.y / n.y)
+	return -hit.z
 
 
 func _aim(target: Vector3, fwd: Vector3, dist: float) -> void:
