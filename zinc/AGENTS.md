@@ -6,6 +6,29 @@ other games." Godot 4.7, portrait (720 x 1440 base, `expand`). Original theme an
 (awning, espresso cups, bar counter, till, croissants); only the genre and the parts of a real table
 (flippers, slings, pop bumpers, ramp, saucer, drop targets, kickback, tilt, match) are borrowed.
 
+## Design principle: use the board's digital nature (Guillaume, 2026-12-09)
+
+"We can get creative and take advantage of the digital nature of the board: you can have objects fly
+off, explosions, secret doors..." This holds for Le Zinc and every future board. A real table is
+bound by what a machine can build; ours is not, so every board should have moments no real cabinet
+could do. Look at video pinball like Ultra Pinball 3D for the spirit of it, but invent our own: never
+copy a table's toys, modes or look.
+
+- Physical, not lights. Guillaume removed the playfield light shows: the magic is in things that
+  move, break, open, fly or transform, and the ball must feel it (they are solids in `sim.gd`, not
+  decoration).
+- Ideas to draw from: toys that fly off the table when hit enough (and come back); explosions that
+  clear or reshape a lane; secret doors or trapdoors that open into a hidden lane or a lower level;
+  walls that rise or sink; targets that walk, roll or hide; ramps that build or break; a part of the
+  board that rotates; a mini playfield that appears; the ball changing size or splitting.
+- Earn it, then pay it off: a transformation is a reward for a shot pattern (see "Shot patterns"),
+  announced on the display, readable at a glance, and short enough not to stall play.
+- Keep the rules fair: a change never traps a ball, never blocks both flippers' main shots, and
+  resets at the end of the ball or the mode. Run the stuck-ball and bot tests with the board in every
+  state it can take.
+- Stay in theme: on Le Zinc that means café things (the till spitting coins, the espresso machine
+  steaming open a passage, croissants flying off the counter).
+
 ## Code
 
 - `scripts/table.gd`: the playfield as data, in centimetres (x right, y up the table, 52 x 106 cm,
