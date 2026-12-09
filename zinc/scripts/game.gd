@@ -96,6 +96,19 @@ func _start_demo() -> void:
 	sim.start_game()
 
 
+## The screen's bottom safe inset (gesture bar) in UI units. Phones only.
+func _safe_bottom() -> float:
+	if not (OS.has_feature("android") or OS.has_feature("ios")):
+		return 0.0
+	var win := Vector2(DisplayServer.window_get_size())
+	var v := get_viewport().get_visible_rect().size
+	var safe := DisplayServer.get_display_safe_area()
+	if win.y <= 0.0 or v.y <= 0.0 or safe.size.y <= 0:
+		return 0.0
+	var wp := Vector2(DisplayServer.window_get_position())
+	return clampf(wp.y + win.y - safe.end.y, 0.0, win.y * 0.08) * v.y / win.y
+
+
 ## The screen's top safe inset (notch, camera cutout, status bar) in UI units. Phones only;
 ## ZINC_NOTCH=<px> fakes one for screenshots.
 func _safe_top() -> float:
@@ -153,16 +166,32 @@ func _fit_camera() -> void:
 	var aspect := size.x / size.y
 	var pitch := deg_to_rad(lerpf(72.0, 54.0, clampf((aspect - 0.45) / 0.4, 0.0, 1.0)))
 	var fwd := Vector3(0, -sin(pitch), -cos(pitch))
-	# full: the playfield from just under the flippers to the top of the arch
+	# full: the playfield from just above the apron to the top of the arch, no strip left over
+	# (Guillaume, 2026-12-09: "recover the space at the bottom"). On a tall screen the table is
+	# fitted to its width, so the pitch is searched until the table also fills the height:
+	# its bottom edge at the screen's bottom (above the gesture bar), the arch at the top.
+	var bottom := size.y - _safe_bottom() * size.y / maxf(1.0, ui.get_viewport_rect().size.y)
+	var low_pt := Vector3(Table.W * 0.5, 0, -3.0)
+	var top_pt := Vector3(Table.ARC_C.x, 2, -Table.L - 0.5)
+	var pts := [Vector3(-0.5, 2, -3.0), Vector3(Table.W + 0.5, 2, -3.0), Vector3(-0.5, 2, -Table.ARC_C.y),
+		Vector3(Table.W + 0.5, 2, -Table.ARC_C.y), top_pt]
 	var target := Vector3(Table.W * 0.5, 0, -Table.L * 0.47)
-	var pts := [Vector3(-0.5, 2, 1.0), Vector3(Table.W + 0.5, 2, 1.0), Vector3(-0.5, 2, -Table.ARC_C.y),
-		Vector3(Table.W + 0.5, 2, -Table.ARC_C.y), Vector3(Table.ARC_C.x, 2, -Table.L - 0.5)]
 	var dist := 200.0
-	for round in 3:
-		dist = _fit_distance(target, fwd, pts, size)
-		target.z = _slide(target, fwd, dist, func() -> bool:
-			return cam.unproject_position(pts[4]).y > size.y - cam.unproject_position(pts[0]).y)
-	dist = _fit_distance(target, fwd, pts, size)
+	var lo := deg_to_rad(40.0)
+	var hi := deg_to_rad(89.0)
+	for it in 22:
+		pitch = (lo + hi) * 0.5
+		fwd = Vector3(0, -sin(pitch), -cos(pitch))
+		for round in 3:
+			dist = _fit_distance(target, fwd, pts, size, true)
+			target.z = _slide(target, fwd, dist, func() -> bool:
+				return cam.unproject_position(low_pt).y < bottom)
+		_aim(target, fwd, dist)
+		# the arch above the screen: look less steeply (squashes the table); room above: steeper
+		if cam.unproject_position(top_pt).y < size.y * 0.004:
+			hi = pitch
+		else:
+			lo = pitch
 	_aim(target, fwd, dist)
 	_pose_full = cam.transform
 	# low: a lower, closer look; the width at the flipper line fills the screen
@@ -401,6 +430,7 @@ func _sounds() -> void:
 			Input.vibrate_handheld(BUZZ[kind], 0.5)
 		if SHAKE.has(kind):
 			_shake = maxf(_shake, SHAKE[kind])
+		stage.on_event(kind, ev[1], ev[2])
 		match kind:
 			"rubber", "clack":
 				sfx.play(kind, linear_to_db(clampf(ev[2] / 300.0, 0.15, 1.0)))

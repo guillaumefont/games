@@ -453,7 +453,10 @@ func _hit_seg(b: Ball, s: Table.Seg) -> void:
 		return
 	var e := s.e * WALL_DEAD if s.kind == "wall" else s.e
 	b.v -= (1.0 + e) * vn * n
-	b.v -= (b.v - b.v.dot(n) * n) * 0.03   # grip along the wall: the ball rolls, it does not skate
+	# grip on a real knock only: a ball rolling along a guide must keep its speed (Guillaume,
+	# 2026-12-09: "rolling is very slow" on the inlane guides, the grip was eating it every substep)
+	if -vn > 25.0:
+		b.v -= (b.v - b.v.dot(n) * n) * 0.03
 	match s.kind:
 		"sling":
 			if -vn > SLING_MIN and not tilted and _ready("sling%d" % s.id, 0.12):

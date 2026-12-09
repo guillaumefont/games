@@ -123,6 +123,12 @@ const BOARD := [Vector2(27.6, 79.6), Vector2(27.6, 81.2), Vector2(22.0, 84.5), V
 const TILL := [Vector2(42.0, 94.9), Vector2(42.0, 88.2), Vector2(47.7, 88.2)]
 const ESPRESSO := [Vector2(4.6, 105.6), Vector2(4.6, 100.0), Vector2(8.8, 100.0), Vector2(8.8, 105.6), Vector2(6.7, 108.6), Vector2(4.6, 105.6)]
 
+## Bottom corners (left; right mirrors): a curved guide from the outer wall under the inlane and
+## the flipper down to the drain, so a ball through an outlane is seen going to the middle
+## (Guillaume's sketch, 2026-12-09), instead of the old open floor in the corners.
+const CORNER := [Vector2(0.0, 22.0), Vector2(0.45, 16.5), Vector2(2.1, 12.0), Vector2(5.0, 8.8),
+	Vector2(9.2, 6.6), Vector2(13.8, 5.7), Vector2(17.2, 5.5)]
+
 ## Kickback in the left outlane.
 const KICKBACK_V := Vector2(42.0, 175.0)
 
@@ -348,6 +354,13 @@ func _init() -> void:
 		segs.append(Seg.new(b, c, 0.35, 0.5, "wall"))
 		for p in [a, b, c]:
 			circles.append(Circle.new(p, 0.55, 0.7, "post"))
+
+	# Bottom corners: curved guides to the drain.
+	for right in [false, true]:
+		var pts := PackedVector2Array()
+		for p in CORNER:
+			pts.append(mirror(p) if right else p)
+		_poly(pts, 0.3, 0.3)
 
 	# Saucer and outlane sensors are areas, checked by the sim directly.
 	sensors.append(Sensor.new(Vector2(0, 24.0), Vector2(SEP_X, 24.0), "outlane", 0))
