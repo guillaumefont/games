@@ -33,10 +33,12 @@ const FLIP_R := Vector2(32.8, 15.0)
 const FLIP_U := Vector2(43.4, 50.5)
 const FLIP_U_LEN := 5.8
 const UGUIDE_TOP := Vector2(PLAY_W - 0.4, 58.6)
-## Under the upper flipper: one smooth convex body from its pivot down to the right wall (the
-## old block made a hook there, Guillaume 2026-12-09: "smooth the space below, fill it").
-const UBODY := [Vector2(43.75, 49.3), Vector2(43.95, 47.6), Vector2(44.35, 45.6), Vector2(44.95, 43.5),
-	Vector2(45.75, 41.4), Vector2(46.75, 39.5), Vector2(PLAY_W, 37.9)]
+## Under the upper flipper: one solid block, its face tucked just under the resting flipper and
+## curving down to the right wall. No hook below the flipper, and a shot from the left flipper
+## meets this block rather than the flipper's underside (Guillaume, 2026-12-09: "space below 3
+## should be filled with a block otherwise the ball kicked from 1 hits 3").
+const UBODY := [Vector2(43.0, 48.6), Vector2(41.0, 47.4), Vector2(39.2, 46.3), Vector2(38.7, 45.4),
+	Vector2(39.2, 43.8), Vector2(40.7, 41.8), Vector2(42.7, 40.0), Vector2(45.0, 38.7), Vector2(PLAY_W, 37.9)]
 
 ## The centre wireform ("le zinc", the bar top in steel): its mouth in the middle of the table,
 ## climbing over the menu board and the cups, crossing above the counter ramp at the top,
