@@ -40,7 +40,8 @@ func _ready() -> void:
 		save.board = OS.get_environment("ZINC_BOARD")   # screenshots of one board (tools/shots.gd)
 	if not Boards.has(str(save.board)):
 		save.board = "zinc"
-	sim = Sim.new(int(Time.get_unix_time_from_system()) & 0xffff, Boards.spec(str(save.board)))
+	_on_table = str(save.board)
+	sim = Sim.new(int(Time.get_unix_time_from_system()) & 0xffff, Boards.spec(_on_table))
 	ui = Control.new()
 	ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -60,9 +61,7 @@ func _ready() -> void:
 	vp.msaa_3d = Viewport.MSAA_2X
 	vp.handle_input_locally = false
 	view.add_child(vp)
-	stage = Stage.new()
-	vp.add_child(stage)
-	stage.setup(sim)
+	_build_stage()
 	cam = Camera3D.new()
 	cam.fov = 34.0
 	cam.near = 1.0
@@ -83,6 +82,10 @@ func _ready() -> void:
 	hud.back_pressed.connect(_menu_back)
 	hud.option_changed.connect(_set_option)
 	hud.update_pressed.connect(update_tap)
+	hud.board_pressed.connect(_show_boards)
+	hud.board_step.connect(_step_board)
+	hud.board_play.connect(_play_board)
+	hud.board_back.connect(_boards_back)
 	sfx = Sfx.new()
 	add_child(sfx)
 	if not save.get("sound", true):
@@ -149,6 +152,7 @@ func _layout() -> void:
 	view.position = Vector2(x0, bh)
 	view.size = Vector2(col_w, s.y - bh)
 	hud.table_rect = Rect2(view.position, view.size)
+	hud.bottom_inset = _safe_bottom()
 	_fit_camera.call_deferred()
 
 
@@ -357,11 +361,17 @@ func _key(e: InputEventKey) -> void:
 		keys.pull = e.pressed
 		if e.pressed and hud.card_kind in ["title", "over"] and k != KEY_DOWN:
 			_play()
+		elif e.pressed and hud.card_kind == "boards" and k != KEY_DOWN:
+			_play_board()
+	if e.pressed and hud.card_kind == "boards" and k in [KEY_LEFT, KEY_RIGHT]:
+		_step_board(-1 if k == KEY_LEFT else 1)
 	if k == KEY_UP and e.pressed:
 		_nudge = Vector2(0, 1.0)
 	if k == KEY_ESCAPE and e.pressed:
 		if hud.card_kind == "menu":
 			_menu_back()
+		elif hud.card_kind == "boards":
+			_boards_back()
 		elif paused:
 			_resume()
 		elif sim.state == "play":
@@ -550,6 +560,93 @@ func _show_menu() -> void:
 	}, from)
 
 
+## The 3D table for `sim`, replacing the one shown (the board picker swaps boards live).
+func _build_stage() -> void:
+	if stage != null:
+		vp.remove_child(stage)
+		stage.queue_free()
+	stage = Stage.new()
+	vp.add_child(stage)
+	vp.move_child(stage, 0)
+	stage.setup(sim)
+
+
+# ---------------------------------------------------------------- board picker
+# Guillaume, 2026-12-10: "choose boards while seeing them". The picker is a panel over the
+# bottom of the screen (the lower third is the same on every board); above it the real table of
+# the board on show, built live and played by the demo bot, so each board is seen as it plays.
+
+var _shown_board := ""           # the board on show while the picker is open
+var _on_table := ""              # the board the table is built on now
+
+
+## Opens the picker on the board being played. From the pause card it ends that game first.
+func _show_boards() -> void:
+	if paused:
+		paused = false
+		backglass.clear_messages()
+		_start_demo()
+	_shown_board = str(save.board)
+	_boards_card()
+
+
+func _boards_card() -> void:
+	var list := Boards.menu()
+	var i := 0
+	for j in list.size():
+		if list[j].id == _shown_board:
+			i = j
+	hud.show_boards(list, i, _highs_of(_shown_board), str(save.board))
+
+
+## Shows the next (+1) or previous (-1) board on the table.
+func _step_board(d: int) -> void:
+	if hud.card_kind != "boards":
+		return
+	var list := Boards.menu()
+	var i := 0
+	for j in list.size():
+		if list[j].id == _shown_board:
+			i = j
+	_shown_board = list[posmod(i + d, list.size())].id
+	_load_board(_shown_board)
+	_boards_card()
+	sfx.play("flip")
+
+
+## Rebuilds the table on board `id` in place (no scene reload) and lets the bot play it.
+func _load_board(id: String) -> void:
+	if id == _on_table:
+		return
+	_on_table = id
+	sim = Sim.new(int(Time.get_unix_time_from_system()) & 0xffff, Boards.spec(id))
+	backglass.sim = sim
+	hud.sim = sim
+	_build_stage()
+	backglass.clear_messages()
+	backglass.high = int(_highs_of(id)[0]) if not _highs_of(id).is_empty() else 0
+	backglass.highs = _highs_of(id).duplicate()
+	touches.clear()
+	_start_demo()
+
+
+## PLAY: the board on show becomes the board, saved, and a game starts on it.
+func _play_board() -> void:
+	if hud.card_kind != "boards":
+		return
+	save.board = _shown_board
+	_store()
+	_update_high()
+	_play()
+
+
+## BACK: the board being played goes back on the table and the menu opens again.
+func _boards_back() -> void:
+	_load_board(str(save.board))
+	_update_high()
+	_show_menu()
+
+
 func _menu_back() -> void:
 	if hud.menu_from == "pause" and paused:
 		_show_pause()
@@ -558,16 +655,7 @@ func _menu_back() -> void:
 
 
 func _set_option(key: String, value: Variant) -> void:
-	if key == "board":
-		if value == save.board:
-			return
-		save.board = value
-		_store()
-		# a new board is a new table: rebuild the scene on it, back to the title
-		get_tree().reload_current_scene.call_deferred()
-		return
-	else:
-		save[key] = value
+	save[key] = value
 	_store()
 	_apply_options()
 	if key == "volume":
@@ -717,6 +805,9 @@ func _game_over() -> void:
 
 
 func _update_high() -> void:
+	for b in Boards.menu():
+		if b.id == str(save.board):
+			hud.board_name = b.name
 	backglass.high = int(_highs()[0]) if not _highs().is_empty() else 0
 	backglass.highs = _highs().duplicate()
 
@@ -730,6 +821,11 @@ func _highs() -> Array:
 	if not save.has(_high_key()):
 		save[_high_key()] = []
 	return save[_high_key()]
+
+
+func _highs_of(id: String) -> Array:
+	var v = save.get("high" if id == "zinc" else "high_" + id, [])
+	return v if v is Array else []
 
 
 func _load() -> void:
