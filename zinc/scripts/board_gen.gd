@@ -639,7 +639,75 @@ static func rest_points(spec: Dictionary, step: float) -> Array:
 				bad.append([p.x, p.y, b.p.x, b.p.y])
 			x += step
 		y += step
+	if not t.deck.is_empty():
+		bad.append_array(deck_rest_points(spec, step))
 	return bad
+
+
+## G2 on the mezzanine: a ball let go anywhere on its floor must reach one of its flippers or
+## leave it (down the stairs).
+static func deck_rest_points(spec: Dictionary, step: float) -> Array:
+	var bad := []
+	var t := Table.new(spec)
+	var r := Rect2(t.deck_poly[0], Vector2.ZERO)
+	for q in t.deck_poly:
+		r = r.expand(q)
+	var y := r.position.y + step * 0.5
+	while y < r.end.y:
+		var x := r.position.x + step * 0.5
+		while x < r.end.x:
+			var p := Vector2(x, y)
+			x += step
+			if not Geometry2D.is_point_in_polygon(p, t.deck_poly) or _deck_solid(t, p):
+				continue
+			var sim := Sim.new(1, spec)
+			sim.start_game()
+			var b: Sim.Ball = sim.balls[0]
+			b.p = p
+			b.v = Vector2.ZERO
+			b.layer = Table.DECK
+			b.z = t.deck_z
+			var ok := true
+			for i in int(6.0 / Sim.SPEED * Sim.HZ):
+				sim.step()
+				if b.layer != Table.DECK or b.state != "play" or not (b in sim.balls):
+					break
+				var cradled := false
+				for f in sim.flippers:
+					if f.layer == Table.DECK and b.p.distance_to(f.pivot) < f.len + 2.0 and b.p.y < f.pivot.y + 2.5:
+						cradled = true
+				if cradled:
+					break
+				var searched := false
+				for e in sim.events:
+					searched = searched or e[0] == "search"
+				if b.still > 2.5 or searched:
+					ok = false
+					break
+			if not ok:
+				bad.append([p.x, p.y, b.p.x, b.p.y])
+		y += step
+	return bad
+
+
+static func _deck_solid(t: Table, p: Vector2) -> bool:
+	for s in t.segs:
+		if s.layer != Table.DECK and s.layer >= 0:
+			continue
+		var ab := s.b - s.a
+		var tt := clampf((p - s.a).dot(ab) / maxf(ab.length_squared(), 1e-6), 0.0, 1.0)
+		if p.distance_to(s.a + ab * tt) < s.r + Table.BALL_R + 0.1:
+			return true
+	for c in t.circles:
+		if (c.layer == Table.DECK or c.layer < 0) and p.distance_to(c.c) < c.r + Table.BALL_R + 0.1:
+			return true
+	for poly in t.deck.get("solid", []):
+		var pp := PackedVector2Array()
+		for q in poly:
+			pp.append(Board.v2(q))
+		if Geometry2D.is_point_in_polygon(p, pp):
+			return true
+	return false
 
 
 static func _inside_solid(t: Table, p: Vector2) -> bool:
@@ -653,6 +721,9 @@ static func _inside_solid(t: Table, p: Vector2) -> bool:
 	for c in t.circles:
 		if c.layer <= 0 and p.distance_to(c.c) < c.r + Table.BALL_R + 0.1:
 			return true
+	# under the mezzanine
+	if not t.deck_poly.is_empty() and Geometry2D.is_point_in_polygon(p, t.deck_poly):
+		return true
 	# inside a loop's closed-off middle
 	for lp in t.spec.get("loops", []):
 		if lp.has("solid"):

@@ -245,6 +245,83 @@ static func boulevard() -> Dictionary:
 		"digital": []}
 
 
+## La Mezzanine (Guillaume, 2026-12-10: "now with that knowledge can you design an original
+## intricate design?"). Two levels, after the expired two-level playfield patent (US 4,606,545):
+## the café's mezzanine stands over the top left of the table with its own pair of flippers,
+## three bottles and a balcony lane that runs round its top (a mini orbit). The stairs (the left
+## ramp, shot from the right flipper) climb onto it; a ball past its flippers goes down the stairs
+## and comes out of the scoop. Down below, a 90s fan: left orbit, the stairs, a drop bank under the
+## mezzanine, the scoop, the lane into the pops, the right ramp that crosses over the mezzanine to
+## the left inlane, the right orbit, two glasses on the right wall. Both orbits and the launch
+## feed the pops (a gate on the arch). Stages: crates block the stairs until the drops are
+## cleared; then the mezzanine is open; then the grand service at the scoop.
+static func mezzanine() -> Dictionary:
+	var sa := aim(Vector2(13.0, 62.0), false)
+	var stairs := {"name": "L'ESCALIER", "mouth": [13.0, 62.0], "dir": [sa.x, sa.y], "half": 3.4, "wire": true, "flipper": 1}
+	stairs.path = [[13.0, 62.0, 0.0], [10.65, 68.6, 0.5], [8.6, 74.5, 2.0], [7.0, 80.0, 3.6], [6.4, 84.0, 4.9],
+		[6.5, 88.0, 5.3], [6.9, 92.5, 5.2], [7.3, 96.5, 5.0]]
+	stairs.to_deck = true
+	var right := ramp(Vector2(34.0, 60.0), true, true, 3.4)
+	right.name = "LE ZINC"
+	var sc := Board.v2(stairs.mouth)
+	var sd := Board.v2(stairs.dir)
+	var sp := sd.orthogonal()
+	var blk := []
+	for q in [sc - sd * 2.2 - sp * 3.4, sc + sd * 5.0 - sp * 3.4, sc + sd * 7.5, sc + sd * 5.0 + sp * 3.4, sc - sd * 2.2 + sp * 3.4, sc - sd * 2.2 - sp * 3.4]:
+		blk.append([q.x, q.y])
+	var bottle := func(x: float) -> Dictionary:
+		return {"c": [x, 106.5], "n": [0.0, -1.0], "w": 2.4}
+	var sdeg := rad_to_deg(sd.angle())
+	var rdeg := rad_to_deg(Board.v2(right.dir).angle())
+	return {"name": "La Mezzanine", "id": "la_mezzanine", "pattern": "stages",
+		"orbits": [{"side": "left", "guide_x": 4.6, "y0": 48.0, "y1": 95.5, "gate": false, "name": "LE TOUR"},
+			{"side": "right", "guide_x": Table.PLAY_W - 4.6, "y0": 48.0, "y1": 97.0, "name": "LA RUE"}],
+		"ramps": [stairs, right],
+		"arch_gate": [[30.46, 127.3], [28.6, 115.4]],
+		"scoop": {"p": [24.2, 73.0], "kick": [0.0, -150.0], "fixed": true},
+		"banks": [{"c": [14.6, 80.8], "n": [0.0, -1.0], "count": 3, "w": 2.6}],
+		"standups": [{"c": [40.4, 69.5], "n": [-1.0, 0.0], "w": 2.6}, {"c": [40.4, 74.0], "n": [-1.0, 0.0], "w": 2.6}],
+		"bumpers": [[38.8, 105.0], [33.4, 98.0], [39.0, 91.0]],
+		"deck": {
+			"z": 5.0,
+			"poly": [[5.0, 92.0], [10.0, 86.0], [14.9, 84.0], [19.6, 84.0], [24.5, 86.0], [29.5, 92.0], [29.5, 113.5], [27.5, 117.2], [21.0, 118.2], [15.0, 115.8], [10.0, 111.0], [6.6, 104.5], [5.0, 99.0]],
+			"walls": [
+				# its rail all round but the gap between its flippers (the stairs down)
+				[[14.9, 84.0], [10.0, 86.0], [5.0, 92.0], [5.0, 99.0], [6.6, 104.5], [10.0, 111.0], [15.0, 115.8], [21.0, 118.2], [27.5, 117.2], [29.5, 113.5], [29.5, 92.0], [24.5, 86.0], [19.6, 84.0]],
+				# the lanes up each side to the balcony
+				[[9.8, 95.0], [9.8, 103.0]], [[24.8, 95.0], [24.8, 105.0]],
+				# inlane slopes onto the flippers
+				[[5.0, 93.0], [9.9, 89.3]], [[29.5, 93.0], [24.6, 89.3]]],
+			"solid": [[[5.0, 92.0], [5.0, 93.0], [9.9, 89.3], [10.6, 88.0], [10.0, 86.0]],
+				[[29.5, 92.0], [29.5, 93.0], [24.6, 89.3], [23.9, 88.0], [24.5, 86.0]]],
+			"flippers": [{"pivot": [10.6, 88.0], "right": false, "len": 4.8, "rest": -30.0, "up": 30.0},
+				{"pivot": [23.9, 88.0], "right": true, "len": 4.8, "rest": -30.0, "up": 30.0}],
+			"bottles": [bottle.call(14.85), bottle.call(17.25), bottle.call(19.65)],
+			"sensors": [{"a": [25.2, 100.0], "b": [29.1, 100.0], "kind": "deckloop", "id": 0}],
+			"labels": [{"text": "LA MEZZANINE", "p": [17.25, 96.5], "size": 1.0}, {"text": "LE BALCON", "p": [27.2, 98.0], "size": 0.6, "deg": 90.0}],
+			"drain": "scoop"},
+		"walls": [
+			# the scoop's backstop: a ball past it comes back down into it
+			{"pts": [[21.8, 74.6], [23.0, 76.3], [25.4, 76.3], [26.6, 74.6], [24.2, 79.2], [21.8, 74.6]], "stage": [1, 99], "style": "wall"},
+			# a sloped cap over the glasses
+			{"pts": [[43.05, 78.2], [40.4, 75.4]], "stage": [1, 99], "style": "wall"},
+			# the morning: crates stacked on the stairs
+			{"pts": blk, "stage": [1, 1], "style": "crates"}],
+		"stages": [
+			{"name": "LE COMPTOIR", "sub": "CLEAR THE DROPS", "what": "drop", "goal": 3},
+			{"name": "LA MEZZANINE", "sub": "UP THE STAIRS", "what": "bottle+deckloop+deck", "goal": 12},
+			{"name": "LE GRAND SERVICE", "sub": "SHOOT THE SCOOP", "what": "scoop", "goal": 2}],
+		"arrows": [
+			{"p": [2.4, 44.0], "deg": 92.0, "text": ""},
+			{"p": [sc.x + 1.4, 52.0], "deg": sdeg, "text": ""},
+			{"p": [15.4, 56.0], "deg": 97.0, "text": "CROISSANTS"},
+			{"p": [23.6, 56.0], "deg": 90.0, "text": "LA CAISSE"},
+			{"p": [28.0, 58.0], "deg": 70.0, "text": "LES TASSES"},
+			{"p": [right.mouth[0] - 1.0, 50.0], "deg": rdeg, "text": ""},
+			{"p": [45.6, 44.0], "deg": 88.0, "text": ""}],
+		"digital": []}
+
+
 ## Every state a multi-stage board can be in: each stage, with the flaps all at a and all at b.
 static func states(spec: Dictionary) -> Array:
 	var out := []
@@ -350,7 +427,7 @@ func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	var out: String = args[0] if args.size() > 0 else "/tmp/pat"
 	DirAccess.make_dir_recursive_absolute(out)
-	for spec in [fan(), side_bank(), loop_stack(), grand_cafe(), boulevard()]:
+	for spec in [fan(), side_bank(), loop_stack(), grand_cafe(), boulevard(), mezzanine()]:
 		var id: String = spec.get("id", spec.name.to_snake_case())
 		if args.size() > 2 and not id in args.slice(2):
 			continue

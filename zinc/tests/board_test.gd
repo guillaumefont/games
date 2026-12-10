@@ -73,6 +73,8 @@ func _init() -> void:
 		var per_ball := secs / (3.0 * played.size() * Sim.BALLS_PER_GAME)
 		check(per_ball > 15.0, "balls last %.0f s on average" % per_ball)
 		for kind in ["ramp", "orbit", "bumper", "lane"]:
+			if kind == "lane" and not spec.has("lanes"):
+				continue     # no top lanes on this board (La Mezzanine's mezzanine stands there)
 			check(events.get(kind, 0) > 0, "%s made (%d)" % [kind, events.get(kind, 0)])
 		if spec.has("scoop"):
 			check(events.get("scoop", 0) > 0, "saucer made (%d)" % events.get("scoop", 0))
@@ -80,6 +82,11 @@ func _init() -> void:
 			check(events.get("blast", 0) > 0, "crates blown up (%d)" % events.get("blast", 0))
 		if spec.has("stages"):
 			check(events.get("stage", 0) > 0, "the board moves on a stage (%d)" % events.get("stage", 0))
-			check(events.get("toggle", 0) > 0, "flaps swing (%d)" % events.get("toggle", 0))
+			if spec.has("toggles"):
+				check(events.get("toggle", 0) > 0, "flaps swing (%d)" % events.get("toggle", 0))
+		if spec.has("deck"):
+			# the mezzanine: reached up the stairs, its bottles hit, and left down the stairs
+			for kind in ["deck", "bottle", "deck_drain"]:
+				check(events.get(kind, 0) > 0, "mezzanine: %s (%d)" % [kind, events.get(kind, 0)])
 	print("FAILED %d" % fails if fails > 0 else "ALL PASSED")
 	quit(1 if fails > 0 else 0)
