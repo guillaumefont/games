@@ -1,14 +1,15 @@
 """Plan views of Le Grand Café in each stage, with flaps, shot arrows and the upper flipper:
-   godot ... tools/board_patterns.gd -- /tmp/pat none le_grand_cafe; python3 tools/board_stages_plan.py out.png"""
+   godot ... tools/board_patterns.gd -- /tmp/pat none le_grand_cafe; python3 tools/board_stages_plan.py out.png [board id]"""
 import json, sys, math, subprocess
 from PIL import Image, ImageDraw, ImageFont
-d = json.load(open('/tmp/pat/le_grand_cafe_dump.json'))
+d = json.load(open('/tmp/pat/%s_dump.json' % (sys.argv[2] if len(sys.argv) > 2 else 'le_grand_cafe') + ''))
 spec = d['spec']
 S=12; H=130
 def P(x,y): return (20+x*S, 20+(H-2-y)*S)
 names = [st['name'].title()+': '+st['sub'].lower() for st in spec['stages']]
 imgs=[]
-for si in range(1,4):
+N=len(spec['stages'])
+for si in range(1,N+1):
     dd = json.loads(json.dumps(d)); dd['flips']=[]; dd['shots']={}
     # drop stage walls not in this stage (dump segs are in build order; match by coordinates)
     drop=set()
@@ -49,7 +50,7 @@ for si in range(1,4):
             else: dr.line(pts,fill=col,width=26)
     imgs.append(im)
 w,h=imgs[0].size
-out=Image.new('RGB',(w*3+40,int(h*0.86)+70),'white'); dr=ImageDraw.Draw(out); f=ImageFont.load_default(size=40)
+out=Image.new('RGB',(w*N+20*(N-1),int(h*0.86)+70),'white'); dr=ImageDraw.Draw(out); f=ImageFont.load_default(size=40)
 for i,im in enumerate(imgs):
     out.paste(im.crop((0,0,w,int(h*0.86))),(i*(w+20),70)); dr.text((i*(w+20)+20,15),f'{i+1}. '+names[i],fill='black',font=f)
 out.resize((out.width*2//3,out.height*2//3)).save(sys.argv[1])

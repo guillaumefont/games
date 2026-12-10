@@ -561,7 +561,7 @@ func _targets() -> void:
 			var cols := [GREEN, RED, AMBER]
 			if gen:
 				n.rotation.y = -(s.b - s.a).angle()
-			box(Vector3((s.b - s.a).length() - 0.3, 2.2, 0.5), Vector3(0, 1.1, 0.0), mat(cols[s.id], 0.7), 0.0, n)
+			box(Vector3((s.b - s.a).length() - 0.3, 2.2, 0.5), Vector3(0, 1.1, 0.0), mat(cols[s.id % cols.size()], 0.7), 0.0, n)
 	if gen:
 		_gen_targets()
 		return
