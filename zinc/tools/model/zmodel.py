@@ -387,7 +387,7 @@ def _upper(b, u):
 # ------------------------------------------------------------------ ramps
 def _ramp(b, rid, r, i):
     kind = r.get("kind", "plastic")          # plastic | wire | plastic>wire (plastic, then a wireform)
-    rmin = RAMP_R_MIN["wire" if kind == "wire" else "plastic"]
+    rmin = RAMP_R_MIN["plastic" if kind == "plastic" else "wire"]
     mouth = cell(r["mouth"])
     feeder = r["from"]                        # L, R (or U): the flipper that makes it
     tip = {"L": (21.8, 18.8), "R": (W - 21.8, 18.8)}.get(feeder)
@@ -413,6 +413,14 @@ def _ramp(b, rid, r, i):
         pts += [cell(p) for p in ex]
     path, rmin_used = rounded(pts, float(r.get("r", RAMP_R_WANT)), rmin, f"Ramp {rid}", RAMP_STRAIGHT)
     b.ok(True, f"Ramp {rid} curves", f"every turn >= {rmin_used:.1f} cm radius (needs >= {rmin:.0f}): no corners")
+    if kind == "plastic>wire":
+        # the plastic part (wide, solid) needs the plastic radius; the wireform after it the wire one
+        cum0 = cumlen(path)
+        cut = float(r.get("plastic_to", 0.45)) * cum0[-1]
+        part = [p for p, s_ in zip(path, cum0) if s_ <= cut]
+        rp = min_radius(part)
+        b.must(rp >= RAMP_R_MIN["plastic"] - 0.3, f"Ramp {rid} plastic part",
+               f"plastic for {cut:.0f} cm, turning at >= {min(rp, 99):.1f} cm (needs >= {RAMP_R_MIN['plastic']:.0f}), then a wireform")
     # height: climb at a set grade to the peak, hold, come down; a return drops steeply at the end
     cum = cumlen(path)
     total = cum[-1]
