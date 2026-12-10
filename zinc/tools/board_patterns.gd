@@ -178,6 +178,72 @@ static func grand_cafe() -> Dictionary:
 		"digital": []}
 
 
+## Le Boulevard (Guillaume, 2026-12-10, after a photo of a dense 90s table: "what you are designing
+## is far inferior"): an original café board with that kind of table's shot structure, dense and
+## intricate. From left to right: left orbit, left wireform ramp, the centre lane up to a scoop,
+## the short lane up into the cup nest at the top right, right wireform ramp, right orbit; a
+## target splits the two centre lanes. The ramps cross over the upper field. An upper flipper on
+## the left wall, fed by the left orbit's guide, has its own fan: the top lanes, a drop bank, the
+## nest. Two stages: morning, crates close the right ramp and the scoop lane; evening, all open,
+## three scoops pour the round (TOURNÉE GÉNÉRALE) and morning comes back.
+static func boulevard() -> Dictionary:
+	var left := ramp(Vector2(15.0, 60.0), false, false, 3.4)
+	var right := ramp(Vector2(34.0, 60.0), true, true, 3.4)
+	var rc := Board.v2(right.mouth)
+	var rd := Board.v2(right.dir)
+	var rp := rd.orthogonal()
+	var blk := []
+	for q in [rc - rd * 2.2 - rp * 3.4, rc + rd * 5.0 - rp * 3.4, rc + rd * 7.5, rc + rd * 5.0 + rp * 3.4, rc - rd * 2.2 + rp * 3.4, rc - rd * 2.2 - rp * 3.4]:
+		blk.append([q.x, q.y])
+	var arch := func(deg: float) -> Array:
+		var p := Table.ARC_C + Vector2(cos(deg_to_rad(deg)), sin(deg_to_rad(deg))) * (Table.ARC_R - 0.35)
+		return [p.x, p.y]
+	var ld := rad_to_deg(Board.v2(left.dir).angle())
+	var rdd := rad_to_deg(rd.angle())
+	return {"name": "Le Boulevard", "id": "le_boulevard", "pattern": "stages",
+		"orbits": [orbit("left"), orbit("right")],
+		"ramps": [left, right],
+		"scoop": {"p": [22.8, 81.0], "kick": [0.0, -150.0], "fixed": true},
+		"banks": [{"c": [11.5, 102.5], "n": [-0.42, -0.91], "count": 3, "w": 2.7}],
+		# a pair of glasses on each side wall
+		"standups": [
+			{"c": [7.6, 69.5], "n": [1.0, 0.0], "w": 2.6}, {"c": [7.6, 74.0], "n": [1.0, 0.0], "w": 2.6},
+			{"c": [40.4, 69.5], "n": [-1.0, 0.0], "w": 2.6}, {"c": [40.4, 74.0], "n": [-1.0, 0.0], "w": 2.6}],
+		"bumpers": cups(Vector2(33.0, 95.0), 9.0),
+		"lanes": {"guides": [14.0, 20.0, 26.0, 32.0], "y0": 109.0, "y1": 116.0},
+		"loops": [
+			# the nest lane: up between the scoop lane and this guide, then out to the right into the cups
+			{"kind": "cuplane", "id": 0, "sensor": [[25.0, 70.0], [27.6, 70.0]], "walls": [
+				[[28.0, 64.0], [28.0, 74.0], [32.6, 85.0]]]}],
+		"walls": [
+			# the scoop lane: a dead end with the scoop at the top, a pointed cap over it
+			{"pts": [[21.0, 64.0], [21.0, 84.0], [22.8, 88.5], [24.6, 84.0], [24.6, 61.0]], "stage": [1, 99], "style": "wall"},
+			# sloped caps over the glasses on the side walls (no pocket against the orbit guides)
+			{"pts": [[4.95, 78.2], [7.6, 75.4]], "stage": [1, 99], "style": "wall"},
+			{"pts": [[43.05, 78.2], [40.4, 75.4]], "stage": [1, 99], "style": "wall"},
+			# morning: crates fill the right ramp's mouth and the scoop lane's
+			{"pts": blk, "stage": [1, 1], "style": "crates"},
+			{"pts": [[21.4, 64.2], [21.4, 67.5], [22.8, 70.0], [24.2, 67.5], [24.2, 64.2], [21.4, 64.2]], "stage": [1, 1], "style": "crates"}],
+		"upper": {"pivot": [6.3, 83.5], "right": false, "len": 5.8, "rest": -35.0, "up": 30.0, "stage": [1, 99]},
+		"stages": [
+			{"name": "LE MATIN", "sub": "OPEN THE BOULEVARD", "what": "ramp+orbit+drop", "goal": 5},
+			{"name": "LE SOIR", "sub": "THE SCOOP IS OPEN", "what": "scoop", "goal": 3}],
+		"toggles": [
+			{"pivot": arch.call(60.0), "len": 5.0, "a": -30.0, "b": 215.0, "on": "ramp:0"},
+			{"pivot": arch.call(120.0), "len": 5.0, "a": 30.0, "b": -60.0, "on": "ramp:1"}],
+		"arrows": [
+			{"p": [2.4, 44.0], "deg": 92.0, "text": "TICKET"},
+			{"p": [left.mouth[0] + 1.0, 50.0], "deg": ld, "text": "NOISETTE"},
+			{"p": [22.8, 54.0], "deg": 90.0, "text": "LE COMPTOIR"},
+			{"p": [26.6, 54.0], "deg": 80.0, "text": ""},
+			{"p": [right.mouth[0] - 1.0, 50.0], "deg": rdd, "text": "ALLONGÉ"},
+			{"p": [45.6, 44.0], "deg": 88.0, "text": "POURBOIRE"},
+			{"p": [11.5, 90.0], "deg": 72.0, "text": ""},
+			{"p": [13.0, 88.0], "deg": 52.0, "text": ""},
+			{"p": [14.0, 85.7], "deg": 34.0, "text": ""}],
+		"digital": []}
+
+
 ## Every state a multi-stage board can be in: each stage, with the flaps all at a and all at b.
 static func states(spec: Dictionary) -> Array:
 	var out := []
@@ -239,7 +305,7 @@ static func tune(spec: Dictionary) -> void:
 			if absf(w - TARGET_MS) < best[0]:
 				best = [absf(w - TARGET_MS), spec.ramps[i].duplicate(true)]
 		spec.ramps[i] = best[1]
-	if spec.has("scoop"):
+	if spec.has("scoop") and not spec.scoop.get("fixed", false):
 		var p0 := Board.v2(spec.scoop.p)
 		var best := [INF, p0]
 		for off in [Vector2.ZERO, Vector2(-3, 0), Vector2(3, 0), Vector2(-3, -3), Vector2(3, -3), Vector2(0, 3)]:
@@ -283,7 +349,7 @@ func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	var out: String = args[0] if args.size() > 0 else "/tmp/pat"
 	DirAccess.make_dir_recursive_absolute(out)
-	for spec in [fan(), side_bank(), loop_stack(), grand_cafe()]:
+	for spec in [fan(), side_bank(), loop_stack(), grand_cafe(), boulevard()]:
 		var id: String = spec.get("id", spec.name.to_snake_case())
 		if args.size() > 2 and not id in args.slice(2):
 			continue
