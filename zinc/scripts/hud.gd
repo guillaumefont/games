@@ -11,6 +11,10 @@ signal menu_pressed
 signal back_pressed
 signal option_changed(key: String, value: Variant)
 signal update_pressed
+signal board_pressed            # open the board picker
+signal board_step(d: int)       # picker: previous (-1) / next (+1) board
+signal board_play               # picker: play the board on show
+signal board_back               # picker: back to the menu
 
 
 var sim: Sim
@@ -82,6 +86,8 @@ func close_card() -> void:
 		card.queue_free()
 	card = null
 	card_kind = ""
+	_boards_panel = null
+	_swipe.clear()
 
 
 func _card(kind: String) -> VBoxContainer:
@@ -117,6 +123,9 @@ func _card(kind: String) -> VBoxContainer:
 
 func _place_card() -> void:
 	if card == null:
+		return
+	if card_kind == "boards":
+		_place_boards()
 		return
 	var w := minf(table_rect.size.x - 60, 520)
 	card.custom_minimum_size.x = w
@@ -189,6 +198,7 @@ func show_title(highs: Array) -> void:
 	_label(box, "ZINC", 76, Stage.GREEN, heavy)
 	_label(box, "A café pinball table, three balls a game.", 22, Stage.NAVY)
 	_button(box, "PLAY", true, func(): play_pressed.emit())
+	_button(box, "BOARD: " + board_name, false, func(): board_pressed.emit())
 	_button(box, "MENU", false, func(): menu_pressed.emit())
 	_label(box, "Touch the left or right half to flip.\nHold the %s half to pull the plunger." % ("left" if plunger_left else "right") + "\nSlide a finger up to nudge (not too often).", 19, Color(Stage.NAVY, 0.8), bold)
 	if not highs.is_empty():
@@ -232,7 +242,8 @@ func show_menu(o: Dictionary, from: String) -> void:
 
 	_section(box, "BOARD")
 	for b in Boards.menu():
-		_board(box, b, b.id == str(o.get("board", "zinc")))
+		if b.id == str(o.get("board", "zinc")):
+			_board(box, b)
 
 	_section(box, "OPTIONS")
 	var vol := float(o.get("volume", 1.0))
@@ -402,10 +413,12 @@ static func _knob(d: int) -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 
-## A board to pick: its name and what it holds; the one being played is outlined and ticked.
-func _board(box: Control, b: Dictionary, chosen: bool) -> void:
+## The board being played, in the menu: its name and what it holds; a tap opens the picker.
+func _board(box: Control, b: Dictionary) -> void:
+	var chosen := true
 	var btn := Button.new()
 	btn.custom_minimum_size.y = 84
+	btn.clip_contents = true
 	for st in ["normal", "hover", "pressed", "focus"]:
 		var sb := StyleBoxFlat.new()
 		sb.bg_color = Color(Stage.GREEN, 0.12 if chosen else 0.0)
@@ -413,7 +426,7 @@ func _board(box: Control, b: Dictionary, chosen: bool) -> void:
 		sb.set_border_width_all(3 if chosen else 2)
 		sb.set_corner_radius_all(18)
 		btn.add_theme_stylebox_override(st, sb)
-	btn.pressed.connect(func(): option_changed.emit("board", b.id))
+	btn.pressed.connect(func(): board_pressed.emit())
 	box.add_child(btn)
 	var m := MarginContainer.new()
 	m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -421,6 +434,8 @@ func _board(box: Control, b: Dictionary, chosen: bool) -> void:
 	for side in ["left", "right"]:
 		m.add_theme_constant_override("margin_" + side, 22)
 	btn.add_child(m)
+	# the button grows with its text (a long "about" wraps onto two lines)
+	m.minimum_size_changed.connect(func(): btn.custom_minimum_size.y = maxf(84.0, m.get_combined_minimum_size().y + 20.0))
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	m.add_child(row)
@@ -434,18 +449,166 @@ func _board(box: Control, b: Dictionary, chosen: bool) -> void:
 	n.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	var a := _label(col, b.about, 17, Color(Stage.NAVY, 0.75), bold)
 	a.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	if chosen:
-		var dot := TickMark.new()
-		dot.custom_minimum_size = Vector2(34, 34)
-		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_child(dot)
+	a.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	a.custom_minimum_size.x = 180
+	var ch := _label(row, "CHANGE", 18, Stage.GREEN, heavy)
+	ch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var chev := Chevron.new()
+	chev.custom_minimum_size = Vector2(22, 34)
+	chev.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	chev.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(chev)
 
 
-## A green disc with a white tick: the chosen board.
-class TickMark extends Control:
+# ---------------------------------------------------------------- board picker
+
+var board_name := "LE ZINC"      # the board being played, for the title card
+var _boards_panel: PanelContainer = null
+var _swipe := {}                 # touch index -> start position
+
+
+## The board picker (Guillaume, 2026-12-10: "choose boards while seeing them"): the table above
+## shows the board on show, live; this panel sits low on the screen, over the lower third that
+## every board shares. Arrows or a swipe across the table step through the boards.
+## `list`: Boards.menu(); `i`: the one on show; `highs`: its top scores; `playing`: the saved board.
+func show_boards(list: Array, i: int, highs: Array, playing: String) -> void:
+	close_card()
+	card_kind = "boards"
+	var root := Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.gui_input.connect(_swipe_input)
+	add_child(root)
+	card = root
+	var panel := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(Stage.PAPER, 0.96)
+	sb.set_corner_radius_all(22)
+	sb.border_color = Stage.GREEN
+	sb.set_border_width_all(3)
+	sb.content_margin_left = 18
+	sb.content_margin_right = 18
+	sb.content_margin_top = 16
+	sb.content_margin_bottom = 20
+	sb.shadow_color = Color(0, 0, 0, 0.14)
+	sb.shadow_size = 12
+	panel.add_theme_stylebox_override("panel", sb)
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(panel)
+	_boards_panel = panel
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	panel.add_child(box)
+	var b: Dictionary = list[i]
+	var head := _label(box, "CHOOSE A BOARD  ·  %d / %d" % [i + 1, list.size()], 16, Stage.RED, heavy)
+	head.name = "Head"
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	box.add_child(row)
+	_arrow(row, -1)
+	var mid := VBoxContainer.new()
+	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mid.alignment = BoxContainer.ALIGNMENT_CENTER
+	mid.add_theme_constant_override("separation", 2)
+	row.add_child(mid)
+	var n := _label(mid, b.name, 34, Stage.GREEN_DARK, heavy)
+	n.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var a := _label(mid, b.about, 17, Color(Stage.NAVY, 0.75), bold)
+	a.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	a.custom_minimum_size.x = 200
+	_arrow(row, 1)
+	var best := "BEST  " + Sim._fmt(int(highs[0])) if not highs.is_empty() else "NOT PLAYED YET"
+	if b.id == playing:
+		best += "  ·  YOUR BOARD"
+	_label(box, best, 17, Stage.RED if not highs.is_empty() else Color(Stage.NAVY, 0.55), heavy)
+	var dots := Dots.new()
+	dots.count = list.size()
+	dots.on = i
+	dots.custom_minimum_size = Vector2(0, 14)
+	dots.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(dots)
+	var btns := HBoxContainer.new()
+	btns.add_theme_constant_override("separation", 12)
+	box.add_child(btns)
+	var back := _button(btns, "BACK", false, func(): board_back.emit())
+	back.custom_minimum_size = Vector2(150, 70)
+	var play := _button(btns, "PLAY THIS BOARD", true, func(): board_play.emit())
+	play.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	play.custom_minimum_size.y = 70
+	play.add_theme_font_size_override("font_size", 26)
+	panel.resized.connect(_place_card)
+	panel.minimum_size_changed.connect(_place_card)
+	_place_card.call_deferred()
+
+
+func _place_boards() -> void:
+	if not is_instance_valid(_boards_panel):
+		return
+	var w := minf(table_rect.size.x - 24, 640)
+	_boards_panel.custom_minimum_size.x = w
+	_boards_panel.size = _boards_panel.get_combined_minimum_size()
+	_boards_panel.position = Vector2(table_rect.get_center().x - w * 0.5,
+		table_rect.end.y - _boards_panel.size.y - 12 - bottom_inset)
+
+
+var bottom_inset := 0.0          # the phone's gesture bar, kept clear by the picker
+
+
+func _arrow(row: Control, d: int) -> void:
+	var btn := Button.new()
+	btn.custom_minimum_size = Vector2(64, 96)
+	btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	for st in ["normal", "hover", "pressed", "focus"]:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(Stage.GREEN, 0.22 if st == "pressed" else 0.08)
+		sb.border_color = Color(Stage.GREEN, 0.5)
+		sb.set_border_width_all(2)
+		sb.set_corner_radius_all(18)
+		btn.add_theme_stylebox_override(st, sb)
+	btn.name = "Prev" if d < 0 else "Next"
+	btn.pressed.connect(func(): board_step.emit(d))
+	row.add_child(btn)
+	var chev := Chevron.new()
+	chev.flip = d < 0
+	chev.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	chev.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	btn.add_child(chev)
+
+
+## A swipe across the table steps the boards like the arrows.
+func _swipe_input(e: InputEvent) -> void:
+	if e is InputEventScreenTouch:
+		if e.pressed:
+			_swipe[e.index] = e.position
+		elif _swipe.has(e.index):
+			var dv: Vector2 = e.position - _swipe[e.index]
+			_swipe.erase(e.index)
+			if absf(dv.x) > 70.0 and absf(dv.x) > absf(dv.y) * 1.3:
+				board_step.emit(-1 if dv.x > 0.0 else 1)
+
+
+## A chevron pointing right (left when `flip`), green.
+class Chevron extends Control:
+	var flip := false
+
 	func _draw() -> void:
 		var c := size * 0.5
-		draw_circle(c, size.x * 0.5, Stage.GREEN)
-		var k := size.x / 34.0
-		draw_polyline(PackedVector2Array([c + Vector2(-8, 0) * k, c + Vector2(-2, 6) * k, c + Vector2(9, -6) * k]), Stage.PAPER, 3.5 * k, true)
+		var s := -1.0 if flip else 1.0
+		var h := minf(size.y, 34.0) * 0.32
+		draw_polyline(PackedVector2Array([c + Vector2(-h * 0.5 * s, -h), c + Vector2(h * 0.5 * s, 0), c + Vector2(-h * 0.5 * s, h)]), Stage.GREEN, 4.0, true)
+
+
+## One dot per board, the one on show filled.
+class Dots extends Control:
+	var count := 1
+	var on := 0
+
+	func _draw() -> void:
+		var gap := 20.0
+		var x0 := size.x * 0.5 - gap * (count - 1) * 0.5
+		for i in count:
+			var p := Vector2(x0 + gap * i, size.y * 0.5)
+			if i == on:
+				draw_circle(p, 6.0, Stage.GREEN)
+			else:
+				draw_circle(p, 5.0, Color(Stage.GREEN, 0.3))
