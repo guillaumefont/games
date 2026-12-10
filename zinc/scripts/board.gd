@@ -13,8 +13,11 @@ extends RefCounted
 ##   standups: [{c: [x, y], n: [x, y], w}]
 ##   bumpers:  [[x, y]...]
 ##   lanes:    {guides: [x...], y0, y1}
-##   digital:  [{kind, ...}]   reserved for elements only a digital table can have (Guillaume,
-##             2026-12-09: things that fly off, explosions, secret doors); not built yet
+##   digital:  [{kind, ...}]   elements only a digital table can have (Guillaume, 2026-12-09:
+##             "objects fly off, explosions, secret doors"):
+##             {kind: "kiosk", c: [x, y], r, ramp}: a newspaper kiosk that sinks into the table
+##             when la caisse bursts, over a secret door; a ball through it comes out on ramp
+##             `ramp`'s descent (Le Zinc's espresso machine trick)
 ## Generated boards have no upper flipper.
 
 const MOUTH_BACK := 3.0      # mouth walls start this far before the ramp's sensor line
@@ -27,6 +30,7 @@ static func v2(a: Variant) -> Vector2:
 
 static func build(t: Table, spec: Dictionary) -> void:
 	t.has_upper = false
+	t.has_door = false
 	t.has_scoop = spec.has("scoop")
 	if t.has_scoop:
 		t.scoop = v2(spec.scoop.p)
@@ -65,6 +69,17 @@ static func build(t: Table, spec: Dictionary) -> void:
 	var bumpers: Array = spec.get("bumpers", [])
 	for i in bumpers.size():
 		t.circles.append(Table.Circle.new(v2(bumpers[i]), Table.BUMPER_R, 0.6, "bumper", i))
+	for d in spec.get("digital", []):
+		if d.kind == "kiosk" and int(d.ramp) < t.ramps.size():
+			var c := v2(d.c)
+			var r: float = d.r
+			t._poly(kiosk(c, r), 0.25, 0.4, "espresso")   # "espresso": the sim sinks it with the door
+			t.has_door = true
+			t.door_zone = Rect2(c - Vector2(r + 0.6, r + 0.6), Vector2(2.0 * r + 1.2, 2.0 * r + 1.2))
+			var ramp: Table.Ramp = t.ramps[int(d.ramp)]
+			var k := ramp.pts.size() * 13 / 20      # on the way down
+			t.door_out = Vector2(ramp.pts[k].x, ramp.pts[k].y)
+			t.door_ramp = int(d.ramp)
 	if spec.has("lanes"):
 		var g: Array = spec.lanes.guides
 		var y0: float = spec.lanes.y0
@@ -181,6 +196,15 @@ static func _ramp(t: Table, r: Dictionary, i: int) -> void:
 	for q in r.path:
 		path.append(Vector3(q[0], q[1], q[2]))
 	t._add_ramp(path, 2.0, hw - 0.4, r.get("wire", true))
+
+
+## The kiosk's outline: a hexagon with a corner on top (no flat top for a ball to rest on).
+static func kiosk(c: Vector2, r: float) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for k in 7:
+		var a := PI / 2.0 + k * TAU / 6.0
+		pts.append(c + Vector2(cos(a), sin(a)) * r)
+	return pts
 
 
 ## Behind a target face: a pointed back, so no ball rests on top of it.

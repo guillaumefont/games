@@ -720,6 +720,7 @@ func _wire_ramp(r: Table.Ramp) -> void:
 func _toys() -> void:
 	if gen:
 		_flyer_meshes()
+		_kiosk()
 		return
 	# The till: a brass cash register on a green counter.
 	var till := PackedVector2Array(Table.TILL)
@@ -753,6 +754,44 @@ func _toys() -> void:
 		cyl(0.55, 0.55, 1.2, v3(Vector2(gx, 99.6), 2.2), mat(NAVY, 0.5), 12, espresso)
 		cyl(0.6, 0.45, 0.9, v3(Vector2(gx, 99.2), 0.0), mat(WHITE, 0.6), 12, espresso)
 	_flyer_meshes()
+
+
+## A generated board's newspaper kiosk: green panels, a red and cream striped roof, papers on
+## its sides. It sinks into the table over the secret door like Le Zinc's espresso machine.
+func _kiosk() -> void:
+	for d in sim.table.spec.get("digital", []):
+		if d.kind != "kiosk":
+			continue
+		var c := Board.v2(d.c)
+		var r: float = d.r
+		door_hole = Node3D.new()
+		add_child(door_hole)
+		var rim := Board.kiosk(c, r + 1.0)
+		rim.remove_at(rim.size() - 1)
+		var hole := Board.kiosk(c, r + 0.4)
+		hole.remove_at(hole.size() - 1)
+		prism(soft(rim, 0.8), -0.05, 0.03, mat(Color("c9a25a"), 0.35, 0.7), door_hole)
+		prism(soft(hole, 0.6), -0.05, 0.045, mat(Color("1d1714"), 0.95), door_hole)
+		door_hole.visible = false
+		espresso = Node3D.new()
+		add_child(espresso)
+		var body := Board.kiosk(c, r)
+		body.remove_at(body.size() - 1)
+		prism(soft(body, 0.4), 0.0, 4.2, mat(GREEN, 0.7), espresso)
+		# papers pinned round the sides
+		for k in 6:
+			var a := PI / 2.0 + (k + 0.5) * TAU / 6.0
+			var p := c + Vector2(cos(a), sin(a)) * (r * 0.87 + 0.08)
+			var paper := box(Vector3(1.6, 1.9, 0.08), v3(p, 2.0), mat(PAPER if k % 2 == 0 else Color("f3e7d0"), 0.8), 0.0, espresso)
+			paper.rotation.y = a + PI / 2.0
+		# striped roof and a finial
+		for k in 12:
+			var a0 := TAU * k / 12.0
+			var tri := PackedVector2Array([c, c + Vector2(cos(a0), sin(a0)) * (r + 0.7), c + Vector2(cos(a0 + TAU / 12.0), sin(a0 + TAU / 12.0)) * (r + 0.7)])
+			prism(tri, 4.2, 4.5, mat(RED if k % 2 == 0 else CREAM, 0.6), espresso)
+		cyl(0.3, r * 0.75, 1.6, v3(c, 4.5), mat(RED, 0.6), 12, espresso)
+		cyl(0.35, 0.35, 0.5, v3(c, 6.1), mat(ZINC, 0.3, 0.7), 10, espresso)
+		label("JOURNAUX", c + Vector2(0, -r - 1.6), 0.7, GREEN_DARK, 0.0, 0.08, 800)
 
 
 ## Coins and steam puffs, for la caisse's burst.
@@ -803,10 +842,39 @@ func _steam() -> void:
 		m.albedo_color = Color(1, 1, 1, 0.55)
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		var n := add_mesh(_puff_mesh, m, v3(Vector2(randf_range(4.0, 9.4), randf_range(98.5, 108.0)), randf_range(0.5, 2.5)))
+		var z := sim.table.door_zone
+		var n := add_mesh(_puff_mesh, m, v3(Vector2(randf_range(z.position.x + 1.0, z.end.x - 1.0), randf_range(z.position.y + 1.5, z.end.y - 1.5)), randf_range(0.5, 2.5)))
 		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		n.scale = Vector3.ONE * randf_range(0.6, 1.2)
 		_flyers.append([n, Vector3(randf_range(-2, 2), randf_range(5.0, 11.0), randf_range(-2, 2)), Vector3.ZERO, 1.6, true])
+
+
+var _was_down := []
+var _was_lit := []
+
+
+## Digital touch on a generated board (Guillaume: "objects fly off"): a drop target knocked down
+## and a standup's first hit throw a copy of the target spinning off the table.
+func _targets_fly() -> void:
+	if _was_down.size() != sim.drops.size():
+		_was_down = sim.drops.duplicate()
+		_was_lit = sim.standups.duplicate()
+	for i in mini(drop_nodes.size(), sim.drops.size()):
+		if sim.drops[i] and not _was_down[i]:
+			_fly_off(drop_nodes[i].global_position, CROISSANT)
+	for i in mini(standup_nodes.size(), sim.standups.size()):
+		if sim.standups[i] and not _was_lit[i]:
+			_fly_off(standup_nodes[i].global_position, [GREEN, RED, AMBER][i % 3])
+	_was_down = sim.drops.duplicate()
+	_was_lit = sim.standups.duplicate()
+
+
+func _fly_off(at: Vector3, c: Color) -> void:
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.7, 2.4, 2.4)
+	var n := add_mesh(bm, mat(c, 0.6), at + Vector3(0, 1.4, 0))
+	var a := randf_range(-PI, PI)
+	_flyers.append([n, Vector3(cos(a) * 14.0, randf_range(55.0, 75.0), sin(a) * 14.0 - 10.0), Vector3(randf_range(-8, 8), randf_range(-8, 8), randf_range(-8, 8)), 2.2, false])
 
 
 func _fly(delta: float) -> void:
@@ -1036,13 +1104,15 @@ func _process(delta: float) -> void:
 	if bursts > _bursts_seen:
 		_burst()
 	_bursts_seen = bursts
-	var open := sim.door_t > 0.0 and not gen
+	var open := sim.door_t > 0.0 and sim.table.has_door
 	if open != _door_open:
 		_door_open = open
 		_steam()
 	if espresso != null:
 		espresso.position.y = move_toward(espresso.position.y, -7.0 if open else 0.0, delta * (9.0 if open else 14.0))
 		door_hole.visible = espresso.position.y < -0.2
+	if gen:
+		_targets_fly()
 	_fly(delta)
 	_lamps()
 
