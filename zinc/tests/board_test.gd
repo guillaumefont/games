@@ -24,6 +24,16 @@ func _init() -> void:
 		check(rest.is_empty(), "G2 no rest points %s" % [rest])
 		var launch := BoardGen.launch_rate(spec)
 		check(launch >= 0.95, "G4 launches reach the upper field (%.0f%%)" % (launch * 100.0))
+		if spec.has("stages"):
+			# every stage, flaps all one way then the other: no ball can rest anywhere
+			for s in range(1, spec.stages.size() + 1):
+				for side in ["a", "b"]:
+					var v: Dictionary = spec.duplicate(true)
+					v.start_stage = s
+					for tg in v.get("toggles", []):
+						tg.start = side
+					var rs := BoardGen.rest_points(v, 4.0)
+					check(rs.is_empty(), "G2 stage %d, flaps at %s: no rest points %s" % [s, side, rs])
 		var crated := false
 		for d in spec.get("digital", []):
 			crated = crated or d.kind == "crates"
@@ -38,6 +48,11 @@ func _init() -> void:
 			played.append(open)
 			var rest_open := BoardGen.rest_points(open, 4.0)
 			check(rest_open.is_empty(), "G2 no rest points with the crates gone %s" % [rest_open])
+		if spec.has("stages"):
+			# and in its last stage, where the cellar saucer behind the crates opens
+			var last: Dictionary = spec.duplicate(true)
+			last.start_stage = spec.stages.size()
+			played.append(last)
 		for g in 3 * played.size():
 			var sim := Sim.new(200 + g, played[g / 3])
 			var bot := Bot.new(200 + g)
@@ -63,5 +78,8 @@ func _init() -> void:
 			check(events.get("scoop", 0) > 0, "saucer made (%d)" % events.get("scoop", 0))
 		if crated:
 			check(events.get("blast", 0) > 0, "crates blown up (%d)" % events.get("blast", 0))
+		if spec.has("stages"):
+			check(events.get("stage", 0) > 0, "the board moves on a stage (%d)" % events.get("stage", 0))
+			check(events.get("toggle", 0) > 0, "flaps swing (%d)" % events.get("toggle", 0))
 	print("FAILED %d" % fails if fails > 0 else "ALL PASSED")
 	quit(1 if fails > 0 else 0)

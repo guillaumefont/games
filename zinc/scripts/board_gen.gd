@@ -112,7 +112,7 @@ const ARCHETYPES := {
 }
 
 ## Shot events: what counts as making a shot, per element.
-const SHOT_EVENTS := ["ramp", "orbit", "scoop", "drop", "standup"]
+const SHOT_EVENTS := ["ramp", "orbit", "scoop", "drop", "standup", "loop", "cuplane"]
 
 
 # ---------------------------------------------------------------- a candidate
@@ -653,6 +653,25 @@ static func _inside_solid(t: Table, p: Vector2) -> bool:
 	for c in t.circles:
 		if c.layer <= 0 and p.distance_to(c.c) < c.r + Table.BALL_R + 0.1:
 			return true
+	# inside a loop's closed-off middle
+	for lp in t.spec.get("loops", []):
+		if lp.has("solid"):
+			var poly := PackedVector2Array()
+			for q in lp.solid:
+				poly.append(Board.v2(q))
+			if Geometry2D.is_point_in_polygon(p, poly):
+				return true
+	# inside a closed stage wall (a panel, a crate block) standing in the stage being checked
+	var st := int(t.spec.get("start_stage", 1))
+	for w in t.spec.get("walls", []):
+		var pts: Array = w.pts
+		var on: Array = w.get("stage", [1, 99])
+		if pts.size() > 3 and Board.v2(pts[0]) == Board.v2(pts[-1]) and st >= on[0] and st <= on[1]:
+			var poly := PackedVector2Array()
+			for q in pts:
+				poly.append(Board.v2(q))
+			if Geometry2D.is_point_in_polygon(p, poly):
+				return true
 	return false
 
 

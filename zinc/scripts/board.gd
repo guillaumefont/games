@@ -21,7 +21,21 @@ extends RefCounted
 ##             {kind: "crates", c: [x, y], half, trigger, goal}: a stack of wine
 ##             crates walls in the saucer at c; `goal` trigger shots ("+"-joined kinds: ramp, orbit, drop, bank) blow it up (the crates fly off
 ##             the table) and open the cellar for a jackpot; it is rebuilt after
-## Generated boards have no upper flipper.
+##   stages:   [{name, sub, what, goal}]  multi-stage board: `goal` events of kind `what` (any
+##             kind the rules see, "+"-joined) move to the next stage; after the last, back to
+##             the first with a big award
+##   walls:    [{pts: [[x, y]...], stage: [lo, hi], style: "crates"|"panel"|"wall"}]  solid
+##             polylines present only in those stages (they blow up, sink or rise between)
+##   toggles:  [{pivot: [x, y], len, a, b (degrees), on, start: "a"|"b"}]  diverter flaps that
+##             swing between two angles each time an `on` event happens ("orbit", "ramp:1"...)
+##   loops:    [{walls: [[[x, y]...]...], sensor: [[x, y], [x, y]], kind: "loop"|"cuplane", id}]
+##             shot lanes on the playfield: a loop that goes up one side of a ramp, round behind
+##             it and back down the other ("loop" when the ball crosses the sensor either way),
+##             or a short lane up into the cups ("cuplane" going up)
+##   arrows:   [{p: [x, y], deg, text}]  painted shot-line arrows, one per shot of the fan
+##   upper:    {pivot: [x, y], right, len, rest, up, stage: [lo, hi]}  a flipper on the playfield
+##             (worked by its side's button) that rises out of the table in those stages
+## Generated boards have no upper flipper unless `upper` says so.
 
 const MOUTH_BACK := 3.0      # mouth walls start this far before the ramp's sensor line
 const MOUTH_FRONT := 5.0     # and end this far past it
@@ -91,6 +105,39 @@ static func build(t: Table, spec: Dictionary) -> void:
 			t.crate_trigger = d.trigger
 			t.crate_goal = int(d.goal)
 			t._poly(crates(t.crates_c, t.crates_half), 0.3, 0.3, "crate")
+	for lp in spec.get("loops", []):
+		for w in lp.walls:
+			for i in w.size() - 1:
+				t.segs.append(Table.Seg.new(v2(w[i]), v2(w[i + 1]), 0.35, 0.45, "wall"))
+		t.sensors.append(Table.Sensor.new(v2(lp.sensor[0]), v2(lp.sensor[1]), lp.kind, int(lp.id)))
+	t.stages = spec.get("stages", [])
+	for w in spec.get("walls", []):
+		var pts: Array = w.pts
+		var st: Array = w.get("stage", [1, 99])
+		var poly := PackedVector2Array()
+		if pts.size() > 3 and v2(pts[0]) == v2(pts[-1]):
+			for q in pts:
+				poly.append(v2(q))
+		for i in pts.size() - 1:
+			var sg := Table.Seg.new(v2(pts[i]), v2(pts[i + 1]), 0.35, 0.4, "stagewall")
+			t.segs.append(sg)
+			t.stage_segs.append([sg, int(st[0]), int(st[1]), w.get("style", "wall"), poly])
+	for tg in spec.get("toggles", []):
+		var p := v2(tg.pivot)
+		var l: float = tg.len
+		var segs := []
+		for k in ["a", "b"]:
+			var ang := deg_to_rad(float(tg[k]))
+			var sg := Table.Seg.new(p, p + Vector2(cos(ang), sin(ang)) * l, 0.3, 0.35, "toggle", t.toggles.size())
+			t.segs.append(sg)
+			segs.append(sg)
+		t.toggles.append({"pivot": p, "len": l, "a": deg_to_rad(float(tg.a)), "b": deg_to_rad(float(tg.b)),
+			"segs": segs, "on": tg.on, "start": tg.get("start", "a")})
+	if spec.has("upper"):
+		var u: Dictionary = spec.upper
+		var st: Array = u.get("stage", [1, 99])
+		t.upper = {"pivot": v2(u.pivot), "right": u.right, "len": u.len, "rest": u.rest, "up": u.up,
+			"lo": int(st[0]), "hi": int(st[1])}
 	if spec.has("lanes"):
 		var g: Array = spec.lanes.guides
 		var y0: float = spec.lanes.y0

@@ -45,6 +45,15 @@ func _process(_d: float) -> bool:
 	if frame == int(OS.get_environment("ZINC_SHOT_BLAST")) and game.sim.table.has_crates:
 		game.sim.crate_hits = game.sim.table.crate_goal - 1
 		game.sim._crate_progress(game.sim.table.crate_trigger.split("+")[0])
+	# ZINC_SHOT_STAGES="<frame>:<stage>,..." moves a multi-stage board to a stage, flaps swung
+	for pair in OS.get_environment("ZINC_SHOT_STAGES").split(",", false):
+		var fs := pair.split(":")
+		if frame == int(fs[0]):
+			game.sim.stage = int(fs[1])
+			game.sim._apply_stage()
+			for i in game.sim.toggle_b.size():
+				game.sim._toggle_wait[i] = true
+				game.sim._flip_toggle(i)
 	if shots.has(frame):
 		RenderingServer.frame_post_draw.connect(_grab.bind(shots[frame]), CONNECT_ONE_SHOT)
 	return frame > last + 2
