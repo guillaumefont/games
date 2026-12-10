@@ -3,7 +3,7 @@ extends SceneTree
 ##   xvfb-run -a -s "-screen 0 720x1440x24" godot --rendering-driver opengl3 --resolution 720x1440 --path . --script tools/shots.gd -- out_dir [frames...]
 ## ZINC_BOARD=<id> (scripts/boards.gd) shoots a generated board instead of Le Zinc.
 ## ZINC_SHOT_DOOR=<frame> opens the secret door at that frame; ZINC_SHOT_BLAST=<frame> blows up
-## the crates.
+## the crates. ZINC_SHOT_DECK=<frame> puts the ball on a mezzanine.
 ## The title over the attract demo, then a real game played by the bot; extra frame numbers
 ## in the arguments add shots.
 
@@ -54,6 +54,19 @@ func _process(_d: float) -> bool:
 			for i in game.sim.toggle_b.size():
 				game.sim._toggle_wait[i] = true
 				game.sim._flip_toggle(i)
+	# ZINC_SHOT_DECK=<frame> puts the ball on a board's mezzanine then, rolling down its floor
+	if frame == int(OS.get_environment("ZINC_SHOT_DECK")) and not game.sim.table.deck.is_empty():
+		for b in game.sim.balls:
+			if b.state == "play":
+				var poly: PackedVector2Array = game.sim.table.deck_poly
+				var c := Vector2.ZERO
+				for q in poly:
+					c += q
+				b.p = c / poly.size() + Vector2(0, 6)
+				b.v = Vector2(-20, 0)
+				b.layer = Table.DECK
+				b.z = game.sim.table.deck_z
+				break
 	if shots.has(frame):
 		RenderingServer.frame_post_draw.connect(_grab.bind(shots[frame]), CONNECT_ONE_SHOT)
 	return frame > last + 2

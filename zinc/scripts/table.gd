@@ -17,6 +17,10 @@ const PLUNGER_Y := 4.0        # top of the plunger tip
 const ARC_C := Vector2(26.0, 102.0)
 const ARC_R := 26.0
 const DRAIN_Y := -2.0
+## The mezzanine's layer: a raised second playfield (US 4,606,545, expired): its walls, targets,
+## sensors and flippers are on this layer, ramps can end on it, and a ball off its open edge
+## drops onto the playfield below.
+const DECK := 50
 
 ## Flippers: pivot, length, pivot radius, tip radius, rest and raised angles (degrees, for the
 ## left flipper; the right one mirrors).
@@ -219,6 +223,7 @@ class Ramp:
 	var mouth_half := 3.0
 	var taper := 7.0      # how long the mouth takes to narrow to the ramp proper
 	var wire := false
+	var to_deck := false  # ends on the mezzanine instead of the playfield
 
 	func length() -> float:
 		return cum[cum.size() - 1]
@@ -230,6 +235,10 @@ class Ramp:
 
 
 var ramps: Array[Ramp] = []
+## The mezzanine (Board: spec.deck), empty without one.
+var deck := {}
+var deck_z := 0.0
+var deck_poly := PackedVector2Array()
 ## Set for a generated board (Board.build), empty for Le Zinc.
 var spec: Dictionary = {}
 var scoop := SCOOP

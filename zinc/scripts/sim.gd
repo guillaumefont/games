@@ -47,7 +47,8 @@ const ORDERS := [
 const SCORES := {
 	"bumper": 1000, "sling": 110, "lane": 500, "lane_lit": 5000, "spin": 100, "standup": 1500,
 	"drop": 2500, "bank": 25000, "ramp": 10000, "orbit": 5000, "inlane": 500, "outlane": 5000,
-	"scoop": 5000, "skill": 50000, "jackpot": 100000, "burst": 100000, "blast": 50000, "cellar": 150000, "stage": 75000, "loop": 15000, "cuplane": 5000, "tournee": 500000, "door": 250000,
+	"scoop": 5000, "skill": 50000, "jackpot": 100000, "burst": 100000, "blast": 50000, "cellar": 150000, "stage": 75000, "loop": 15000, "cuplane": 5000, "tournee": 500000,
+	"deck": 20000, "bottle": 3000, "champagne": 50000, "deckloop": 25000, "door": 250000,
 }
 ## La caisse bursts every few visits in a ball and opens the secret door for a while.
 const CAISSE_BURST_EVERY := 3
@@ -77,6 +78,7 @@ class Flipper:
 	var w := 0.0
 	var held := false
 	var len := Table.FLIP_LEN
+	var layer := 0             # Table.DECK for the mezzanine's flippers
 
 	func angle() -> float:
 		return PI - a if right else a
@@ -113,6 +115,7 @@ var mult := 1
 var lanes := [false, false, false, false]
 var drops := [false, false, false]
 var standups := [false, false, false]
+var bottles := []              # the mezzanine's bottles hit this round
 var kickback := true
 var kick_v := Table.KICKBACK_V
 var lock_lit := false
@@ -193,6 +196,17 @@ func _init(seed_value: int = 1, board: Dictionary = {}) -> void:
 		up.up = deg_to_rad(table.upper.up)
 		up.a = up.rest
 	flippers.append(up)
+	# the mezzanine's own flippers (flippers[3...]), on its layer, worked by their side's button
+	for df in table.deck.get("flippers", []):
+		var f := Flipper.new()
+		f.right = df.right
+		f.pivot = Board.v2(df.pivot)
+		f.len = df.get("len", 5.0)
+		f.rest = deg_to_rad(df.get("rest", Table.FLIP_REST))
+		f.up = deg_to_rad(df.get("up", Table.FLIP_UP))
+		f.a = f.rest
+		f.layer = Table.DECK
+		flippers.append(f)
 	_build_grid()
 	_reset_board()
 
@@ -343,7 +357,8 @@ func step(input: Dictionary = {}) -> void:
 	var can_flip := state == "play" and not tilted
 	flippers[0].held = left and can_flip
 	flippers[1].held = right and can_flip
-	flippers[2].held = (right if flippers[2].right else left) and can_flip
+	for k in range(2, flippers.size()):
+		flippers[k].held = (right if flippers[k].right else left) and can_flip
 	if state == "play":
 		if left and not _prev_left:
 			_lane_change(-1)
@@ -421,7 +436,7 @@ func _move_flippers(h: float) -> void:
 func _move_ball(b: Ball, h: float) -> void:
 	var prev := b.p
 	b.v.y -= G * h
-	if b.layer > 0:
+	if b.layer > 0 and b.layer < Table.DECK:
 		_on_ramp(b, h)
 	var sp := b.v.length()
 	if sp > 0.0:
@@ -439,13 +454,26 @@ func _move_ball(b: Ball, h: float) -> void:
 			var c: Table.Circle = table.circles[i]
 			if c.layer == b.layer or c.layer < 0:
 				_hit_circle(b, c)
-	if b.layer == 0:
-		for f in flippers:
+	for f in flippers:
+		if f.layer == b.layer:
 			_hit_flipper(b, f)
 	for s in table.sensors:
 		if s.layer == b.layer or s.layer < 0:
 			_cross(b, prev, s)
-	if b.layer > 0:
+	if b.layer == Table.DECK:
+		b.z = table.deck_z
+		if not Geometry2D.is_point_in_polygon(b.p, table.deck_poly):
+			# off the mezzanine's open edge: down the stairs (a hatch under the deck flippers)
+			# and out of the scoop, which kicks it to a flipper; or onto the playfield below
+			b.layer = 0
+			b.z = 0.0
+			if table.deck.get("drain", "") == "scoop" and table.has_scoop:
+				b.state = "held"
+				b.hold = 1.0
+				b.p = table.scoop
+				b.v = Vector2.ZERO
+			_event("deck_drain", 0)
+	elif b.layer > 0:
 		_ramp_ends(b)
 	elif b.p.y < Table.DRAIN_Y:
 		b.state = "gone"
@@ -491,7 +519,14 @@ func _ramp_ends(b: Ball) -> void:
 		b.v = dir * b.v.length() * RAMP_EXIT_KEEP
 		b.layer = 0
 		b.z = 0.0
+		if r.to_deck:
+			# this ramp climbs to the mezzanine: the ball rolls out onto its floor
+			b.layer = Table.DECK
+			b.z = table.deck_z
+			b.v = dir * b.v.length() * 0.8
 		_event("ramp", r.layer - 1)
+		if r.to_deck:
+			_event("deck", r.layer - 1)
 
 
 func _hit_seg(b: Ball, s: Table.Seg) -> void:
@@ -538,6 +573,9 @@ func _hit_seg(b: Ball, s: Table.Seg) -> void:
 		"standup":
 			if -vn > 15.0 and n.y < 0.0 and _ready("standup%d" % s.id, 0.2):
 				_event("standup", s.id)
+		"bottle":
+			if -vn > 15.0 and _ready("bottle%d" % s.id, 0.2):
+				_event("bottle", s.id)
 		_:
 			if -vn > 60.0:
 				_event("clack", 0, -vn)
@@ -640,6 +678,9 @@ func _cross(b: Ball, from: Vector2, s: Table.Sensor) -> void:
 		"cuplane":
 			if up:
 				_event("cuplane", s.id)
+		"deckloop":
+			if up:
+				_event("deckloop", s.id)
 		"spinner":
 			var spins := int(absf(b.v.y) / 28.0) + 1
 			spinner_spin = absf(b.v.y) * 0.25 * (1.0 if up else -1.0)
@@ -732,7 +773,7 @@ func _special(b: Ball, dt: float) -> void:
 
 func _on_raised_flipper(b: Ball) -> bool:
 	for f in flippers:
-		if f.held and b.p.distance_to(f.pivot) < f.len + 3.0:
+		if f.held and f.layer == b.layer and b.p.distance_to(f.pivot) < f.len + 3.0:
 			return true
 	return false
 
@@ -1031,6 +1072,34 @@ func _on(kind: String, id: int, value: float) -> void:
 			add_score(SCORES.cuplane)
 			_count("cuplane")
 			say("AUX TASSES", _fmt(SCORES.cuplane), 1.0)
+		"deck":
+			add_score(SCORES.deck)
+			_count("deck")
+			_combo()
+			say("LA MEZZANINE", _fmt(SCORES.deck), 1.4)
+		"bottle":
+			add_score(SCORES.bottle)
+			_count("bottle")
+			if bottles.size() != table.deck.get("bottles", []).size():
+				bottles = []
+				for k in table.deck.get("bottles", []).size():
+					bottles.append(false)
+			if id < bottles.size():
+				bottles[id] = true
+			if not bottles.is_empty() and bottles.all(func(x): return x):
+				for k in bottles.size():
+					bottles[k] = false
+				add_score(SCORES.champagne)
+				_count("champagne")
+				say("CHAMPAGNE", _fmt(SCORES.champagne), 2.0)
+				_event("champagne", 0)
+		"deckloop":
+			add_score(SCORES.deckloop)
+			_count("deckloop")
+			_combo()
+			say("LE BALCON", _fmt(SCORES.deckloop), 1.2)
+		"deck_drain":
+			say("L'ESCALIER", "DOWN THE STAIRS", 1.0)
 		"orbit":
 			_crate_progress("orbit")
 			add_score(SCORES.orbit)

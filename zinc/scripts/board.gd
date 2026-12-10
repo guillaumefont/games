@@ -6,7 +6,7 @@ extends RefCounted
 ## generation theory", Guillaume's doc, 2026-12-09).
 ##
 ## The spec is plain JSON, in centimetres like the table (x right, y up the table):
-##   orbits:   [{side: "left"|"right", guide_x, y0, y1}]
+##   orbits:   [{side: "left"|"right", guide_x, y0, y1, gate (default true)}]
 ##   ramps:    [{mouth: [x, y], dir: [x, y], half: mouth half-width, path: [[x, y, z]...], wire}]
 ##   scoop:    {p: [x, y], kick: [vx, vy]}
 ##   banks:    [{c: [x, y], n: [x, y], count, w}]   drop targets, facing n
@@ -35,6 +35,15 @@ extends RefCounted
 ##   arrows:   [{p: [x, y], deg, text}]  painted shot-line arrows, one per shot of the fan
 ##   upper:    {pivot: [x, y], right, len, rest, up, stage: [lo, hi]}  a flipper on the playfield
 ##             (worked by its side's button) that rises out of the table in those stages
+##   deck:     {poly: [[x, y]...], z, walls: [[[x, y]...]...], flippers: [{pivot, right, len, rest,
+##             up}], bottles: [{c, n, w}], sensors: [{a, b, kind, id}], drain: "scoop"}
+##             the mezzanine, a raised second playfield on its own layer (Table.DECK; the
+##             two-level playfield of US 4,606,545, expired): solid underneath, its own flippers
+##             (worked by their side's buttons), bottle targets and lanes. A ramp with `to_deck`
+##             ends on it; a ball off its open edge goes down the stairs (a hatch) and comes out
+##             of the scoop.
+##   arch_gate: [[x, y], [x, y]]  a one-way gate across the arch: a ball going round clockwise
+##             passes, one coming the other way is turned down into the field
 ## Generated boards have no upper flipper unless `upper` says so.
 
 const MOUTH_BACK := 3.0      # mouth walls start this far before the ramp's sensor line
@@ -60,6 +69,20 @@ static func build(t: Table, spec: Dictionary) -> void:
 	var ramps: Array = spec.get("ramps", [])
 	for i in ramps.size():
 		_ramp(t, ramps[i], i)
+	if spec.has("deck"):
+		_deck(t, spec.deck)
+		for i in ramps.size():
+			if ramps[i].get("to_deck", false):
+				t.ramps[i].to_deck = true
+	if spec.has("arch_gate"):
+		var ga := v2(spec.arch_gate[0])
+		var gb := v2(spec.arch_gate[1])
+		var gs := Table.Seg.new(ga, gb, 0.15, 0.3, "gate")
+		var gn := (gb - ga).orthogonal().normalized()
+		# passes the clockwise way round the arch (from the left, over the top, to the right)
+		var cw := Vector2(ga.y - Table.ARC_C.y, -(ga.x - Table.ARC_C.x)).normalized()
+		gs.one_way = gn if gn.dot(cw) > 0.0 else -gn
+		t.segs.append(gs)
 	var banks: Array = spec.get("banks", [])
 	var id := 0
 	for bank in banks:
@@ -222,6 +245,8 @@ static func _orbit(t: Table, o: Dictionary) -> void:
 	t.sensors.append(Table.Sensor.new(Vector2(outer, sy), Vector2(gx, sy), "orbit", sid))
 	# a one-way gate at the top: the ball goes up and round the arch, and the deflector or the
 	# other orbit's gate at the far end puts it in the upper field (the launch does the same)
+	if not o.get("gate", true):
+		return     # no gate: a ball that falls short comes back down its lane (an arch_gate turns the launch)
 	var tip := Vector2(0.05, y1 + 3.0) if left else Vector2(Table.PLAY_W - 0.05, y1 + 3.0)
 	var g := Table.Seg.new(Vector2(gx, y1), tip, 0.15, 0.3, "gate")
 	g.one_way = Vector2(3.0 if left else -3.0, absf(gx - outer)).normalized()
@@ -254,6 +279,45 @@ static func _ramp(t: Table, r: Dictionary, i: int) -> void:
 	for q in r.path:
 		path.append(Vector3(q[0], q[1], q[2]))
 	t._add_ramp(path, 2.0, hw - 0.4, r.get("wire", true))
+
+
+## The mezzanine: a solid block on the playfield under it, and on its own layer its walls,
+## flippers (Sim builds them from t.deck), bottles and lanes.
+static func _deck(t: Table, d: Dictionary) -> void:
+	t.deck = d
+	t.deck_z = d.get("z", 5.0)
+	var poly := PackedVector2Array()
+	for q in d.poly:
+		poly.append(v2(q))
+	t.deck_poly = poly
+	for i in poly.size():
+		t.segs.append(Table.Seg.new(poly[i], poly[(i + 1) % poly.size()], 0.35, 0.4, "deckside"))
+	var on := func(sg: Table.Seg) -> void:
+		sg.layer = Table.DECK
+		t.segs.append(sg)
+	for w in d.get("walls", []):
+		for i in w.size() - 1:
+			on.call(Table.Seg.new(v2(w[i]), v2(w[i + 1]), 0.35, 0.45, "wall"))
+	var bottles: Array = d.get("bottles", [])
+	for i in bottles.size():
+		var c := v2(bottles[i].c)
+		var n := v2(bottles[i].n).normalized()
+		var half: float = bottles[i].w * 0.5
+		var along := n.orthogonal()
+		on.call(Table.Seg.new(c - along * half, c + along * half, 0.25, 0.35, "bottle", i))
+	if not bottles.is_empty():
+		# one pointed back behind the whole row (no V between bottles for a ball to sit in)
+		var n0 := v2(bottles[0].n).normalized()
+		var al := n0.orthogonal()
+		var e0: Vector2 = v2(bottles[0].c) - al * bottles[0].w * 0.5
+		var e1: Vector2 = v2(bottles[-1].c) + al * bottles[-1].w * 0.5
+		var apex: Vector2 = (e0 + e1) * 0.5 - n0 * maxf(2.5, e0.distance_to(e1) * 0.45)
+		on.call(Table.Seg.new(e0, apex, 0.3, 0.3, "wall"))
+		on.call(Table.Seg.new(apex, e1, 0.3, 0.3, "wall"))
+	for sd in d.get("sensors", []):
+		var s := Table.Sensor.new(v2(sd.a), v2(sd.b), sd.kind, int(sd.id))
+		s.layer = Table.DECK
+		t.sensors.append(s)
 
 
 ## The crate stack's outline: a diamond, corner on top (no flat top for a ball to rest on).

@@ -28,6 +28,7 @@ var bumper_skirts: Array[Node3D] = []
 var sling_mats: Array[StandardMaterial3D] = []
 var drop_nodes: Array[Node3D] = []
 var standup_nodes: Array[Node3D] = []
+var bottle_nodes: Array[Node3D] = []
 var spinner: Node3D
 var spinner_angle := 0.0
 var plunger: Node3D
@@ -68,6 +69,7 @@ func setup(s: Sim) -> void:
 	_bumpers()
 	_flippers()
 	_targets()
+	_deck()
 	_ramp()
 	_toys()
 	_kicker()
@@ -533,7 +535,7 @@ func _flipper_poly(len: float, r1: float, r2: float) -> PackedVector2Array:
 func _flippers() -> void:
 	for f in sim.flippers:
 		var n := Node3D.new()
-		n.position = v3(f.pivot)
+		n.position = v3(f.pivot, sim.table.deck_z if f.layer == Table.DECK else 0.0)
 		add_child(n)
 		flipper_nodes.append(n)
 		var body := _flipper_poly(f.len, Table.FLIP_R1 - 0.12, Table.FLIP_R2 - 0.12)
@@ -585,6 +587,41 @@ func _targets() -> void:
 	# the till's saucer: a dark hole with a zinc rim
 	cyl(Table.SCOOP_R + 0.9, Table.SCOOP_R + 0.9, 0.08, v3(Table.SCOOP, 0.0), mat(ZINC, 0.3, 0.7), 24)
 	cyl(Table.SCOOP_R + 0.35, Table.SCOOP_R + 0.35, 0.1, v3(Table.SCOOP, 0.02), mat(Color("2a2522")), 24)
+
+
+## The mezzanine: a wooden block standing on the playfield with a pale floor on top, green
+## rails round its walls, its bottles and its painted names (Board: spec.deck).
+func _deck() -> void:
+	if sim.table.deck.is_empty():
+		return
+	var z := sim.table.deck_z
+	var outline := soft(sim.table.deck_poly, 0.4)
+	prism(outline, 0.0, z - 0.3, mat(WOOD, 0.8))
+	prism(outline, z - 0.3, z, mat(SAND, 0.85))
+	var d: Dictionary = sim.table.deck
+	var rail := mat(GREEN, 0.7)
+	for sg in sim.table.segs:
+		if sg.layer != Table.DECK:
+			continue
+		match sg.kind:
+			"wall":
+				wall(sg.a, sg.b, 0.7, 2.0, rail, z)
+			"bottle":
+				var mid := (sg.a + sg.b) * 0.5
+				var e := sg.b - sg.a
+				box(Vector3(e.length() - 0.2, 1.8, 0.45), v3(mid, z + 0.9), mat(WHITE, 0.6), atan2(e.y, e.x))
+				var bn := Node3D.new()
+				bn.position = v3(mid, z)
+				add_child(bn)
+				bottle_nodes.append(bn)
+				var glass := mat(Color("2e6b4a"), 0.25, 0.1)
+				var n := (sg.b - sg.a).orthogonal().normalized()
+				var back := -n * 0.9
+				cyl(0.75, 0.75, 2.6, Vector3(back.x, 0, -back.y), glass, 14, bn)
+				cyl(0.3, 0.7, 1.0, Vector3(back.x, 2.6, -back.y), glass, 14, bn)
+				cyl(0.32, 0.32, 0.6, Vector3(back.x, 3.6, -back.y), mat(AMBER, 0.5), 10, bn)
+	for lb in d.get("labels", []):
+		label(lb.text, Board.v2(lb.p), lb.get("size", 0.9), GREEN, deg_to_rad(lb.get("deg", 0.0)), z + 0.06, 800)
 
 
 ## A generated board's target backs (wood, pointed behind the faces) and its saucer.
@@ -1020,6 +1057,8 @@ func _smoke(c: Vector2, r: float) -> void:
 
 var _was_down := []
 var _was_lit := []
+var _was_bottle := []
+var _champagne_seen := 0
 
 
 ## Digital touch on a generated board (Guillaume: "objects fly off"): a drop target knocked down
@@ -1036,6 +1075,19 @@ func _targets_fly() -> void:
 			_fly_off(standup_nodes[i].global_position, [GREEN, RED, AMBER][i % 3])
 	_was_down = sim.drops.duplicate()
 	_was_lit = sim.standups.duplicate()
+	# the mezzanine's bottles: a hit pops the cork; all three pour the champagne, the bottles fly
+	if not bottle_nodes.is_empty():
+		if _was_bottle.size() != sim.bottles.size():
+			_was_bottle = sim.bottles.duplicate()
+		for i in mini(bottle_nodes.size(), sim.bottles.size()):
+			if sim.bottles[i] and not _was_bottle[i]:
+				_fly_off(bottle_nodes[i].global_position + Vector3(0, 3.0, 0), AMBER)
+		_was_bottle = sim.bottles.duplicate()
+		var ch: int = sim.game_stats.get("champagne", 0)
+		if ch > _champagne_seen:
+			for bn in bottle_nodes:
+				_fly_off(bn.global_position + Vector3(0, 1.5, 0), Color("2e6b4a"))
+		_champagne_seen = ch
 
 
 func _fly_off(at: Vector3, c: Color) -> void:
@@ -1441,10 +1493,10 @@ class PlayfieldArt extends Node2D:
 			var gx: float = o.guide_x
 			if o.side == "left":
 				poly([Vector2(0.0, o.y0 - 2.0), Vector2(gx, o.y0 - 2.0), Vector2(gx, o.y1), Vector2(0.0, o.y1 + 3.0)], Color("efe1c2"))
-				text("TICKET", Vector2(gx * 0.5, o.y0 + 14.0), 0.85, Color("b07a3c"), 800, 0.1)
+				text(o.get("name", "TICKET"), Vector2(gx * 0.5, o.y0 + 14.0), 0.85, Color("b07a3c"), 800, 0.1)
 			else:
 				poly([Vector2(gx, o.y0 - 2.0), Vector2(Table.PLAY_W, o.y0 - 2.0), Vector2(Table.PLAY_W, o.y1 + 3.0), Vector2(gx, o.y1)], Color("efe1c2"))
-				text("POURBOIRE", Vector2((gx + Table.PLAY_W) * 0.5, o.y0 + 14.0), 0.62, Color("b07a3c"), 800, 0.0)
+				text(o.get("name", "POURBOIRE"), Vector2((gx + Table.PLAY_W) * 0.5, o.y0 + 14.0), 0.62, Color("b07a3c"), 800, 0.0)
 		# the ramp mouths, painted along the shot
 		var names := ["NOISETTE", "ALLONGÉ"]
 		var ramps: Array = spec.get("ramps", [])
@@ -1456,7 +1508,7 @@ class PlayfieldArt extends Node2D:
 			var a0 := c - d * 7.0
 			var a1 := c + d * 5.0
 			poly([a0 - p * hw, a0 + p * hw, a1 + p * hw, a1 - p * hw], Color("cfe3d8") if i == 0 else Color("dde2e4"))
-			text(names[i], c - d * 3.2, 0.72, GREEN_DARK, 800, 0.05)
+			text(ramps[i].get("name", names[i % 2]), c - d * 3.2, 0.72, GREEN_DARK, 800, 0.05)
 		# the shot lines: an arrow painted in front of each shot of the fan (like a 90s table's)
 		for ar in spec.get("arrows", []):
 			var ap := Vector2(ar.p[0], ar.p[1])

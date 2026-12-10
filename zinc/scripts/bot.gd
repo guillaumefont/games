@@ -5,8 +5,8 @@ extends RefCounted
 ## sometimes holds a flipper up to catch the ball. Deterministic from its seed.
 
 var rng := RandomNumberGenerator.new()
-var hold := [0, 0, 0]           # frames left to keep each flipper up
-var wait := [0, 0, 0]           # frames to wait before flipping at an incoming ball
+var hold := [0, 0, 0, 0, 0, 0]         # frames left to keep each flipper up
+var wait := [0, 0, 0, 0, 0, 0]         # frames to wait before flipping at an incoming ball
 var pull_frames := 0
 var pull_target := 0
 var nudges := false
@@ -38,7 +38,7 @@ func input(sim: Sim) -> Dictionary:
 				continue
 			var d := b.p.distance_to(f.pivot)
 			var dx := (b.p.x - f.pivot.x) * (-1.0 if f.right else 1.0)
-			if b.layer == 0 and d < f.len + 2.5 and dx > -1.0 and b.p.y < f.pivot.y + 6.0 and b.v.y < 40.0:
+			if b.layer == f.layer and d < f.len + 2.5 and dx > -1.0 and b.p.y < f.pivot.y + 6.0 and b.v.y < 40.0:
 				near = true
 		if near and hold[i] == 0:
 			if wait[i] == 0:

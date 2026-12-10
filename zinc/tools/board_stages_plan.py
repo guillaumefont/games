@@ -19,7 +19,7 @@ for si in range(1,N+1):
             for i in range(len(w['pts'])-1):
                 drop.add(tuple(round(v,3) for v in (*w['pts'][i],*w['pts'][i+1])))
     tog=set()
-    for t in spec['toggles']:
+    for t in spec.get('toggles',[]):
         for k in ('a','b'):
             a=math.radians(t[k]); p=t['pivot']
             tog.add(tuple(round(v,3) for v in (p[0],p[1],p[0]+math.cos(a)*t['len'],p[1]+math.sin(a)*t['len'])))
@@ -27,7 +27,7 @@ for si in range(1,N+1):
     json.dump(dd,open(f'/tmp/pat/gc{si}.json','w'))
     subprocess.run(['python3','tools/board_plan.py',f'/tmp/pat/gc{si}.json',f'/tmp/pat/gc{si}.png'],check=True)
     im=Image.open(f'/tmp/pat/gc{si}.png'); dr=ImageDraw.Draw(im,'RGBA')
-    for t in spec['toggles']:
+    for t in spec.get('toggles',[]):
         p=t['pivot']
         for k,col in (('a',(30,140,60,255)),('b',(30,140,60,110))):
             a=math.radians(t[k]); q=(p[0]+math.cos(a)*t['len'],p[1]+math.sin(a)*t['len'])
@@ -37,10 +37,24 @@ for si in range(1,N+1):
         p=a['p']; t=math.radians(a['deg'])
         tip=(p[0]+math.cos(t)*2.2,p[1]+math.sin(t)*2.2); l=(p[0]+math.cos(t+2.5)*1.2,p[1]+math.sin(t+2.5)*1.2); r=(p[0]+math.cos(t-2.5)*1.2,p[1]+math.sin(t-2.5)*1.2)
         dr.polygon([P(*tip),P(*l),P(*r)],fill=(220,120,30,230))
-    u=spec['upper']
-    if u['stage'][0]<=si<=u['stage'][1]:
+    u=spec.get('upper')
+    if u and u['stage'][0]<=si<=u['stage'][1]:
         p=u['pivot']; a=math.radians(u['rest']); q=(p[0]+math.cos(a)*u['len'],p[1]+math.sin(a)*u['len'])
         dr.line([P(*p),P(*q)],fill=(200,60,50,255),width=22)
+    dk=spec.get('deck')
+    if dk:
+        # the mezzanine: a raised floor (tan), its rails, flippers and bottles
+        dr.polygon([P(*q) for q in dk['poly']],fill=(205,170,120,150),outline=(120,80,40,255))
+        for sg in d['segs']:
+            if sg[6]==50:
+                col={'bottle':(30,110,70,255)}.get(sg[5],(60,45,35,255))
+                dr.line([P(sg[0],sg[1]),P(sg[2],sg[3])],fill=col,width=max(4,int(2*sg[4]*S)) if sg[5]!='bottle' else 10)
+        for f in dk['flippers']:
+            p=f['pivot']; a=math.radians(f['rest']); a=math.pi-a if f['right'] else a
+            q=(p[0]+math.cos(a)*f['len'],p[1]+math.sin(a)*f['len'])
+            dr.line([P(*p),P(*q)],fill=(200,60,50,255),width=16)
+        for sd in dk.get('sensors',[]):
+            dr.line([P(*sd['a']),P(*sd['b'])],fill=(220,120,30,255),width=4)
     for w in spec['walls']:
         lo,hi=w['stage']
         if lo<=si<=hi and w['style']!='wall':
