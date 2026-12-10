@@ -44,6 +44,19 @@ extends RefCounted
 ##             of the scoop.
 ##   arch_gate: [[x, y], [x, y]]  a one-way gate across the arch: a ball going round clockwise
 ##             passes, one coming the other way is turned down into the field
+##   corner:   "square": the top right corner squared off (a small rounding) instead of the arch
+##   deflectors: false: no deflectors at the far ends of the arch (a board without orbits whose own
+##             lanes take the ball there)
+##   rails:    [[[x, y]...]...]  plain guide walls on the playfield (lanes drawn by hand)
+##   posts:    [[x, y]...]       rubber posts
+##   sensors:  [{a, b, kind, id}]  lines on the playfield, e.g. kind "orbit" across a hand-drawn
+##             side lane
+##   paint:    [{pts, w, color}]  painted bands on the playfield (floor lanes), drawing only
+##   ramps also take: plastic_to (fraction of the length where a plastic ramp becomes a wireform),
+##             draw_to (drawn only up to there: it rides onto another ramp), mouth_layers "own"
+##             (mouth walls on the playfield and its own layer only, so other ramps pass over it),
+##             mouth_back / mouth_front (mouth wall lengths), roof false (no pointed roof
+##             behind the mouth: a ball on the playfield rolls on under the raised ramp)
 ## Generated boards have no upper flipper unless `upper` says so.
 
 const MOUTH_BACK := 3.0      # mouth walls start this far before the ramp's sensor line
@@ -62,8 +75,16 @@ static func build(t: Table, spec: Dictionary) -> void:
 	if t.has_scoop:
 		t.scoop = v2(spec.scoop.p)
 		t.scoop_kick = v2(spec.scoop.kick)
+	t.square_corner = spec.get("corner", "") == "square"
 	_cabinet(t, spec)
 	_lower(t)
+	for rl in spec.get("rails", []):
+		for i in rl.size() - 1:
+			t.segs.append(Table.Seg.new(v2(rl[i]), v2(rl[i + 1]), 0.35, 0.45, "wall"))
+	for q in spec.get("posts", []):
+		t.circles.append(Table.Circle.new(v2(q), 0.65, 0.7, "post"))
+	for sd in spec.get("sensors", []):
+		t.sensors.append(Table.Sensor.new(v2(sd.a), v2(sd.b), sd.kind, int(sd.id)))
 	for o in spec.get("orbits", []):
 		_orbit(t, o)
 	var ramps: Array = spec.get("ramps", [])
@@ -180,7 +201,7 @@ static func _cabinet(t: Table, spec: Dictionary) -> void:
 	for o in spec.get("orbits", []):
 		sides[o.side] = true
 	t._poly(PackedVector2Array([Vector2(0, -6), Vector2(0, Table.ARC_C.y)]), 0.0, 0.45)
-	t._poly(Table.arc_points(Table.ARC_C, Table.ARC_R, 180.0, 0.0, 48), 0.0, 0.45)
+	t._poly(t.rim(0.0), 0.0, 0.45)
 	t._poly(PackedVector2Array([Vector2(Table.W, Table.ARC_C.y), Vector2(Table.W, -6)]), 0.0, 0.45)
 	t.segs.append(Table.Seg.new(Vector2(Table.PLAY_W, Table.PLUNGER_Y), Vector2(Table.W, Table.PLUNGER_Y), 0.0, 0.1, "plunger"))
 	t.segs.append(Table.Seg.new(Vector2(Table.PLAY_W, -6), Vector2(Table.PLAY_W, 101.0), 0.3, 0.45, "wall"))
@@ -190,6 +211,8 @@ static func _cabinet(t: Table, spec: Dictionary) -> void:
 	t.segs.append(gate)
 	# A ball going round the arch clockwise (a left orbit) meets the right orbit's gate if there
 	# is one, else this deflector puts it in the upper field (Le Zinc's).
+	if not spec.get("deflectors", true):
+		return
 	if not sides.has("right"):
 		t.segs.append(Table.Seg.new(Table.DEFLECT_A, Table.DEFLECT_B, 0.35, 0.5, "wall"))
 		t.circles.append(Table.Circle.new(Table.DEFLECT_B, 0.6, 0.7, "post"))
@@ -260,25 +283,34 @@ static func _ramp(t: Table, r: Dictionary, i: int) -> void:
 	var dir := v2(r.dir).normalized()
 	var p := dir.orthogonal()
 	var hw: float = r.half
-	var a0 := c - dir * MOUTH_BACK
-	var a1 := c + dir * MOUTH_FRONT
+	var a0 := c - dir * float(r.get("mouth_back", MOUTH_BACK))
+	var a1 := c + dir * float(r.get("mouth_front", MOUTH_FRONT))
+	# mouth walls on every layer, or ("own") only on the playfield and this ramp's layer, so that
+	# another ramp can pass over the mouth
+	var layers := [0, i + 1] if r.get("mouth_layers", "") == "own" else [-1]
 	for side in [-1.0, 1.0]:
-		var sw := Table.Seg.new(a0 + p * side * hw, a1 + p * side * hw, 0.4, 0.4, "wall")
-		sw.layer = -1
-		t.segs.append(sw)
-		var post := Table.Circle.new(a0 + p * side * hw, 0.7, 0.7, "post")
-		post.layer = -1
-		t.circles.append(post)
-	var apex := a1 + dir * 2.6
-	t.segs.append(Table.Seg.new(a1 + p * hw, apex, 0.4, 0.3, "wall"))
-	t.segs.append(Table.Seg.new(apex, a1 - p * hw, 0.4, 0.3, "wall"))
+		for ly in layers:
+			var sw := Table.Seg.new(a0 + p * side * hw, a1 + p * side * hw, 0.4, 0.4, "wall")
+			sw.layer = ly
+			t.segs.append(sw)
+			var post := Table.Circle.new(a0 + p * side * hw, 0.7, 0.7, "post")
+			post.layer = ly
+			t.circles.append(post)
+	if r.get("roof", true):
+		var apex := a1 + dir * 2.6
+		t.segs.append(Table.Seg.new(a1 + p * hw, apex, 0.4, 0.3, "wall"))
+		t.segs.append(Table.Seg.new(apex, a1 - p * hw, 0.4, 0.3, "wall"))
 	var s := Table.Sensor.new(c + p * hw, c - p * hw, "ramp", i)
 	s.layer = -1
 	t.sensors.append(s)
 	var path := []
 	for q in r.path:
 		path.append(Vector3(q[0], q[1], q[2]))
-	t._add_ramp(path, 2.0, hw - 0.4, r.get("wire", true))
+	var rp := t._add_ramp(path, 2.0, hw - 0.4, r.get("wire", true))
+	if r.has("plastic_to"):
+		rp.plastic_to = rp.length() * float(r.plastic_to)
+	if r.has("draw_to"):
+		rp.draw_to = rp.length() * float(r.draw_to)
 
 
 ## The mezzanine: a solid block on the playfield under it, and on its own layer its walls,

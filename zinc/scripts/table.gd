@@ -157,6 +157,8 @@ const CORNER := [Vector2(0.0, 22.0), Vector2(0.0, 17.2), Vector2(3.0, 16.0), Vec
 const KICKBACK_V := Vector2(0.0, 320.0)
 
 ## Right upper deflector, from the gate post down-left.
+const CORNER_C := Vector2(47.0, 123.0)   # a square top right corner's rounding (Board "corner")
+const CORNER_R := 5.0
 const DEFLECT_A := Vector2(48.0, 101.0)
 const DEFLECT_B := Vector2(41.5, 94.5)
 
@@ -170,6 +172,7 @@ class Seg:
 	var kind: String       # wall, rubber, sling, drop, standup, gate
 	var id: int
 	var one_way := Vector2.ZERO   # if set: solid only from the side this normal points to
+	var along := -1.0      # a ramp's side wall: its distance along the ramp (only a ball near it there hits it)
 	var active := true
 
 	func _init(a_: Vector2, b_: Vector2, r_: float, e_: float, kind_: String, id_: int = -1) -> void:
@@ -224,6 +227,8 @@ class Ramp:
 	var taper := 7.0      # how long the mouth takes to narrow to the ramp proper
 	var wire := false
 	var to_deck := false  # ends on the mezzanine instead of the playfield
+	var plastic_to := -1.0  # a plastic ramp that turns into a wireform at this distance (-1: one kind)
+	var draw_to := -1.0     # drawn only up to this distance (it rides onto another ramp drawn already)
 
 	func length() -> float:
 		return cum[cum.size() - 1]
@@ -263,6 +268,7 @@ var stages: Array = []         # [{name, sub, what, goal}]: the board changes as
 var stage_segs: Array = []     # [seg, lo, hi, style, poly]: solid only in stages lo..hi (1-based);
                                # poly: the closed outline the seg belongs to (or empty)
 var toggles: Array = []        # [{pivot, len, a, b, segs: [seg A, seg B], on, start}]: diverter flaps
+var square_corner := false     # top right corner squared off (Board "corner": "square")
 var upper := {}                # a flipper on the playfield in some stages: {pivot, right, len, rest, up, lo, hi}
 var segs: Array[Seg] = []
 var circles: Array[Circle] = []
@@ -293,6 +299,26 @@ static func arc_points(c: Vector2, r: float, a0: float, a1: float, n: int) -> Pa
 static func outline() -> PackedVector2Array:
 	var pts := PackedVector2Array([Vector2(0, 0)])
 	pts.append_array(arc_points(ARC_C, ARC_R, 180.0, 0.0, 48))
+	pts.append(Vector2(W, 0))
+	return pts
+
+
+## The top of the cabinet, `off` outside its inside edge, from the left wall's top (x -off,
+## ARC_C.y) to the right wall's: the arch, or with a square corner the left half of the arch, the
+## top straight and a small rounding into the right wall.
+func rim(off: float, n: int = 48) -> PackedVector2Array:
+	if not square_corner:
+		return arc_points(ARC_C, ARC_R + off, 180.0, 0.0, n)
+	var pts := arc_points(ARC_C, ARC_R + off, 180.0, 90.0, n / 2)
+	pts.append_array(arc_points(CORNER_C, CORNER_R + off, 90.0, 0.0, 8))
+	pts.append(Vector2(W + off, ARC_C.y))
+	return pts
+
+
+## This table's outline (for drawing).
+func shape() -> PackedVector2Array:
+	var pts := PackedVector2Array([Vector2(0, 0)])
+	pts.append_array(rim(0.0))
 	pts.append(Vector2(W, 0))
 	return pts
 
@@ -482,6 +508,8 @@ func _add_ramp(path: Array, half: float, mouth_half: float, wire: bool, taper: f
 			if i > 0:
 				var sg := Seg.new(prev, w, 0.2, 0.3, "wall")
 				sg.layer = r.layer
+				sg.along = r.cum[i]
 				segs.append(sg)
 			prev = w
 	return r
+

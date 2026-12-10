@@ -4,6 +4,7 @@ extends SceneTree
 ##   xvfb-run -a -s "-screen 0 720x1560x24" godot --rendering-driver opengl3 --resolution 720x1560 --path . --script tools/shot_map.gd -- out_dir
 ##   python3 tools/shot_map.py out_dir
 ## Headless (no picture, just the tally): godot --headless --path . --script tools/shot_map.gd -- out_dir
+## ZINC_BOARD=<id> maps a packed board (scripts/boards.gd) instead of Le Zinc (tally only).
 const GOALS := ["ramp", "ramp_fail", "orbit", "scoop", "drop", "standup", "lane", "spinner", "bumper"]
 
 var out := "/tmp/zinc_shots"
@@ -50,7 +51,7 @@ func _shots() -> Array:
 
 
 func _shot(fi: int, d: float, roll: float) -> Dictionary:
-	var s := Sim.new(1)
+	var s := Sim.new(1, Boards.spec(OS.get_environment("ZINC_BOARD")) if OS.get_environment("ZINC_BOARD") != "" else {})
 	s.start_game()
 	s.ball_save = 30.0
 	var f: Sim.Flipper = s.flippers[fi]

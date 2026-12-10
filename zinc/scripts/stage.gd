@@ -304,10 +304,9 @@ func _light() -> void:
 
 func _cabinet() -> void:
 	# The wooden body under the playfield and the green side rails.
-	var outer := Table.outline()
 	var body := PackedVector2Array()
 	body.append(Vector2(-2.2, -9))
-	for p in Table.arc_points(Table.ARC_C, Table.ARC_R + 2.2, 180.0, 0.0, 48):
+	for p in sim.table.rim(2.2):
 		body.append(p)
 	body.append(Vector2(Table.W + 2.2, -9))
 	prism(body, -3.0, -0.02, mat(GREEN_DARK))
@@ -315,7 +314,7 @@ func _cabinet() -> void:
 	var rail_h := 4.2
 	wall(Vector2(-1.1, -9), Vector2(-1.1, Table.ARC_C.y), 2.2, rail_h, mat(GREEN), 0.0, false)
 	wall(Vector2(Table.W + 1.1, -9), Vector2(Table.W + 1.1, Table.ARC_C.y), 2.2, rail_h, mat(GREEN), 0.0, false)
-	var arc := Table.arc_points(Table.ARC_C, Table.ARC_R + 1.1, 180.0, 0.0, 40)
+	var arc := sim.table.rim(1.1, 40)
 	for i in arc.size() - 1:
 		var d := arc[i + 1] - arc[i]
 		wall(arc[i] - d * 0.08, arc[i + 1] + d * 0.08, 2.2, rail_h, mat(GREEN), 0.0, false)
@@ -350,7 +349,7 @@ func _playfield() -> void:
 	m.metallic_specular = 0.3
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	# the board, cut to the cabinet's outline, the art mapped on it
-	var outline := Table.outline()
+	var outline := sim.table.shape()
 	outline[0] = Vector2(0, -9)
 	outline[outline.size() - 1] = Vector2(Table.W, -9)
 	var tri := Geometry2D.triangulate_polygon(outline)
@@ -409,11 +408,13 @@ func _walls() -> void:
 	if gen:
 		# a generated board's ramp mouths: a green plastic over the back of each
 		for r in sim.table.spec.get("ramps", []):
+			if not r.get("roof", true):
+				continue
 			var c := Board.v2(r.mouth)
 			var d := Board.v2(r.dir).normalized()
 			var p := d.orthogonal()
 			var hw: float = r.half + 0.9
-			var a1 := c + d * (Board.MOUTH_FRONT - 0.6)
+			var a1 := c + d * (float(r.get("mouth_front", Board.MOUTH_FRONT)) - 0.6)
 			prism(soft(PackedVector2Array([a1 - p * hw, a1 + p * hw, a1 + p * hw + d * 2.2, a1 + d * 3.6, a1 - p * hw + d * 2.2]), 0.6), 3.0, 3.25, mat(GREEN))
 
 
@@ -640,10 +641,27 @@ func _gen_targets() -> void:
 
 func _ramp() -> void:
 	for r in sim.table.ramps:
+		var n := r.pts.size()
+		var last := n - 1
+		if r.draw_to > 0.0:
+			last = _ramp_index(r, r.draw_to)
 		if r.wire:
-			_wire_ramp(r)
+			_wire_ramp(r, 0, last)
+		elif r.plastic_to > 0.0:
+			var k := _ramp_index(r, r.plastic_to)
+			_plastic_ramp(r, 0, mini(k, last))
+			if k < last:
+				_wire_ramp(r, k, last)
 		else:
-			_plastic_ramp(r)
+			_plastic_ramp(r, 0, last)
+
+
+## The first centre point at or past distance d along a ramp.
+func _ramp_index(r: Table.Ramp, d: float) -> int:
+	for i in r.cum.size():
+		if r.cum[i] >= d:
+			return i
+	return r.cum.size() - 1
 
 
 ## Where a ramp's edge runs: centre point i pushed sideways by the half-width (+ extra).
@@ -687,7 +705,7 @@ func tube(line: Array, radius: float, m: Material, sides: int = 8) -> void:
 	add_child(mi)
 
 
-func _plastic_ramp(r: Table.Ramp) -> void:
+func _plastic_ramp(r: Table.Ramp, i0: int, i1: int) -> void:
 	var pts := r.pts
 	var floor_st := SurfaceTool.new()
 	floor_st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -695,12 +713,12 @@ func _plastic_ramp(r: Table.Ramp) -> void:
 	wall_st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var wall_h := 1.7
 	var lips := [[], []]
-	for i in pts.size():
+	for i in range(i0, i1 + 1):
 		var l := _ramp_edge(r, i, -1.0, 0.4, -0.25)
 		var rr := _ramp_edge(r, i, 1.0, 0.4, -0.25)
 		lips[0].append(l + Vector3(0, wall_h, 0))
 		lips[1].append(rr + Vector3(0, wall_h, 0))
-		if i > 0:
+		if i > i0:
 			var pl := _ramp_edge(r, i - 1, -1.0, 0.4, -0.25)
 			var pr := _ramp_edge(r, i - 1, 1.0, 0.4, -0.25)
 			floor_st.set_normal(Vector3.UP)
@@ -729,26 +747,27 @@ func _plastic_ramp(r: Table.Ramp) -> void:
 	# rounded zinc lips on the walls, posts holding the ramp up
 	for lip in lips:
 		tube(lip, 0.22, mat(Color("dfe3e6"), 0.35, 0.45))
-	for i in range(0, pts.size(), 6):
+	for i in range(i0, i1 + 1, 6):
 		var p := pts[i]
 		if p.z > 1.5:
 			cyl(0.25, 0.25, p.z - 0.25, Vector3(p.x, 0, -p.y), mat(ZINC, 0.3, 0.7), 8)
 
 
 ## A wireform: two rails under the ball, two higher at its sides, hoops holding them.
-func _wire_ramp(r: Table.Ramp) -> void:
+func _wire_ramp(r: Table.Ramp, i0: int, i1: int) -> void:
 	var m := mat(Color("eef1f3"), 0.28, 0.55)
 	var rails := [[], [], [], []]
-	for i in r.pts.size():
+	for i in range(i0, i1 + 1):
 		rails[0].append(_ramp_edge(r, i, -1.0, -r.half * 0.55, -Table.BALL_R * 0.55))
 		rails[1].append(_ramp_edge(r, i, 1.0, -r.half * 0.55, -Table.BALL_R * 0.55))
 		rails[2].append(_ramp_edge(r, i, -1.0, 0.1, Table.BALL_R * 0.5))
 		rails[3].append(_ramp_edge(r, i, 1.0, 0.1, Table.BALL_R * 0.5))
 	for rail in rails:
 		tube(rail, 0.16, m, 6)
-	for i in range(2, r.pts.size() - 1, 5):
-		var hoop := [rails[2][i], rails[0][i], rails[1][i], rails[3][i]]
+	for k in range(2, rails[0].size() - 1, 5):
+		var hoop := [rails[2][k], rails[0][k], rails[1][k], rails[3][k]]
 		tube(hoop, 0.1, m, 5)
+		var i := i0 + k
 		var p := r.pts[i]
 		if p.z > 2.5 and i % 6 == 0:
 			cyl(0.2, 0.2, p.z - Table.BALL_R, Vector3(p.x, 0, -p.y), mat(ZINC, 0.3, 0.7), 8)
@@ -1303,7 +1322,7 @@ func _process(delta: float) -> void:
 	for i in flipper_nodes.size():
 		flipper_nodes[i].rotation.y = sim.flippers[i].angle()
 	# bumpers flash, skirts dip
-	for i in 3:
+	for i in mini(bumper_mats.size(), sim.bumper_flash.size()):
 		var f: float = sim.bumper_flash[i] / 0.15
 		bumper_mats[i].emission_energy_multiplier = 1.6 * f
 		bumper_skirts[i].position.y = -0.7 * f
@@ -1465,6 +1484,12 @@ class PlayfieldArt extends Node2D:
 					var x0 := gx * tile
 					var y0 := gy * tile
 					poly([Vector2(x0, y0), Vector2(x0 + tile, y0), Vector2(x0 + tile, y0 + tile), Vector2(x0, y0 + tile)], Color("ede4d0"))
+		# painted floor lanes (a board drawn by hand)
+		for band in spec.get("paint", []):
+			var line := PackedVector2Array()
+			for q in band.pts:
+				line.append(P(q[0], q[1]))
+			draw_polyline(line, Color(band.color), float(band.w) * px, true)
 		var cups := []
 		for b in spec.get("bumpers", []):
 			cups.append(Vector2(b[0], b[1]))
