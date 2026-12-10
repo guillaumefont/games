@@ -1,4 +1,4 @@
-"""Packs boards/*.json (written by tools/board_gen.gd) into scripts/boards.gd, so the boards ship
+"""Packs boards/*.json (written by tools/board_patterns.gd or tools/board_gen.gd) into scripts/boards.gd, so the boards ship
 inside the game (the export only takes resources and scripts): python3 tools/boards_pack.py"""
 import glob, json, os
 
@@ -8,8 +8,9 @@ for path in sorted(glob.glob(os.path.join(here, "boards", "*.json"))):
     spec = json.load(open(path))
     keep = {k: v for k, v in spec.items() if k not in ("plan",)}
     boards.append(keep)
-order = {"flow": 0, "stop_and_go": 1, "classic": 2}
-boards.sort(key=lambda b: (order.get(b["archetype"], 9), b["name"]))
+# boards laid out from real-table patterns (tools/board_patterns.gd) first, then the searched ones
+order = {"fan": 0, "side_bank": 1, "loop_stack": 2, "flow": 3, "stop_and_go": 4, "classic": 5}
+boards.sort(key=lambda b: (order.get(b.get("pattern", b.get("archetype")), 9), b["name"]))
 
 
 def lit(v, ind):

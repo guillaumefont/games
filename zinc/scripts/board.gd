@@ -18,6 +18,9 @@ extends RefCounted
 ##             {kind: "kiosk", c: [x, y], r, ramp}: a newspaper kiosk that sinks into the table
 ##             when la caisse bursts, over a secret door; a ball through it comes out on ramp
 ##             `ramp`'s descent (Le Zinc's espresso machine trick)
+##             {kind: "crates", c: [x, y], half, trigger, goal}: a stack of wine
+##             crates walls in the saucer at c; `goal` trigger shots ("+"-joined kinds: ramp, orbit, drop, bank) blow it up (the crates fly off
+##             the table) and open the cellar for a jackpot; it is rebuilt after
 ## Generated boards have no upper flipper.
 
 const MOUTH_BACK := 3.0      # mouth walls start this far before the ramp's sensor line
@@ -31,6 +34,7 @@ static func v2(a: Variant) -> Vector2:
 static func build(t: Table, spec: Dictionary) -> void:
 	t.has_upper = false
 	t.has_door = false
+	t.has_crates = false
 	t.has_scoop = spec.has("scoop")
 	if t.has_scoop:
 		t.scoop = v2(spec.scoop.p)
@@ -80,6 +84,13 @@ static func build(t: Table, spec: Dictionary) -> void:
 			var k := ramp.pts.size() * 13 / 20      # on the way down
 			t.door_out = Vector2(ramp.pts[k].x, ramp.pts[k].y)
 			t.door_ramp = int(d.ramp)
+		if d.kind == "crates":
+			t.has_crates = true
+			t.crates_c = v2(d.c)
+			t.crates_half = d.half
+			t.crate_trigger = d.trigger
+			t.crate_goal = int(d.goal)
+			t._poly(crates(t.crates_c, t.crates_half), 0.3, 0.3, "crate")
 	if spec.has("lanes"):
 		var g: Array = spec.lanes.guides
 		var y0: float = spec.lanes.y0
@@ -196,6 +207,11 @@ static func _ramp(t: Table, r: Dictionary, i: int) -> void:
 	for q in r.path:
 		path.append(Vector3(q[0], q[1], q[2]))
 	t._add_ramp(path, 2.0, hw - 0.4, r.get("wire", true))
+
+
+## The crate stack's outline: a diamond, corner on top (no flat top for a ball to rest on).
+static func crates(c: Vector2, h: float) -> PackedVector2Array:
+	return PackedVector2Array([c + Vector2(0, h), c + Vector2(h, 0), c + Vector2(0, -h), c + Vector2(-h, 0), c + Vector2(0, h)])
 
 
 ## The kiosk's outline: a hexagon with a corner on top (no flat top for a ball to rest on).

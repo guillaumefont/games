@@ -47,7 +47,7 @@ const ORDERS := [
 const SCORES := {
 	"bumper": 1000, "sling": 110, "lane": 500, "lane_lit": 5000, "spin": 100, "standup": 1500,
 	"drop": 2500, "bank": 25000, "ramp": 10000, "orbit": 5000, "inlane": 500, "outlane": 5000,
-	"scoop": 5000, "skill": 50000, "jackpot": 100000, "burst": 100000, "door": 250000,
+	"scoop": 5000, "skill": 50000, "jackpot": 100000, "burst": 100000, "blast": 50000, "cellar": 150000, "door": 250000,
 }
 ## La caisse bursts every few visits in a ball and opens the secret door for a while.
 const CAISSE_BURST_EVERY := 3
@@ -121,6 +121,9 @@ var multiball := false
 var jackpot := 0
 var jackpots := 0
 var caisse := 0                # visits to la caisse this ball
+var crates_up := true         # a generated board's crate stack walls in the saucer
+var crate_hits := 0
+var crate_rebuild := 0.0      # >0: the crates stack up again after this
 var door_t := 0.0             # the secret door is open while > 0
 var extra_ball_lit := false
 var order := -1                # running order, -1 none
@@ -208,6 +211,7 @@ func _grid_add(lo: Vector2, hi: Vector2, which: int, i: int) -> void:
 func start_game() -> void:
 	state = "play"
 	score = 0
+	_set_crates(true)
 	ball_no = 0
 	extra_balls = 0
 	order_next = 0
@@ -231,9 +235,12 @@ func _new_ball(next: bool) -> void:
 		ball_no += 1
 	mult = 1
 	lanes = [false, false, false, false]
-	drops = [false, false, false]
+	drops = _blank("drop")
 	_raise_drops()
-	standups = [false, false, false]
+	standups = _blank("standup")
+	if not crates_up:
+		_set_crates(true)       # blown crates stack up again; progress towards a blast carries on
+	crate_rebuild = 0.0
 	kickback = true
 	lock_lit = false
 	multiball = false
@@ -715,6 +722,42 @@ func _set_door(open: bool) -> void:
 			s.active = not open
 
 
+## The crate stack: up walls in the saucer, down (blown away) opens the cellar.
+func _set_crates(up: bool) -> void:
+	crates_up = up
+	crate_hits = 0
+	for s in table.segs:
+		if s.kind == "crate":
+			s.active = up
+
+
+## A trigger shot for the crates: enough of them and the stack blows up.
+func _crate_progress(kind: String) -> void:
+	if not table.has_crates or not crates_up or not kind in table.crate_trigger.split("+"):
+		return
+	crate_hits += 1
+	if crate_hits >= table.crate_goal:
+		_set_crates(false)
+		add_score(SCORES.blast)
+		_count("blast")
+		say("BOUM !", "THE CELLAR IS OPEN", 2.4)
+		_event("blast", 0)
+	elif kind != "drop":
+		say("LES CAISSES", "%d MORE TO BLOW" % (table.crate_goal - crate_hits), 1.2)
+
+
+## One flag per target of that kind on the table (a generated board's bank can hold 4).
+func _blank(kind: String) -> Array:
+	var n := 0
+	for sg in table.segs:
+		if sg.kind == kind:
+			n = maxi(n, sg.id + 1)
+	var out := []
+	out.resize(n if n > 0 else 3)
+	out.fill(false)
+	return out
+
+
 func _raise_drops() -> void:
 	for s in table.segs:
 		if s.kind == "drop":
@@ -772,6 +815,16 @@ func _rules(dt: float) -> void:
 			say(orders[order].name, "TOO LATE", 2.0)
 			order = -1
 			_event("order_fail", 0)
+	if crate_rebuild > 0.0:
+		crate_rebuild -= dt
+		if crate_rebuild <= 0.0:
+			for b in balls:
+				if b.p.distance_to(table.crates_c) < table.crates_half + Table.BALL_R * 2.0:
+					crate_rebuild = 0.2      # not over a ball: wait for it to leave
+			if crate_rebuild <= 0.0:
+				_set_crates(true)
+				say("LES CAISSES", "STACKED AGAIN", 1.4)
+				_event("crates_up", 0)
 	if door_t > 0.0:
 		door_t -= dt
 		if door_t <= 0.0:
@@ -836,6 +889,7 @@ func _on(kind: String, id: int, value: float) -> void:
 			_count("spin", n)
 			_order_progress("spin", n)
 		"orbit":
+			_crate_progress("orbit")
 			add_score(SCORES.orbit)
 			_count("orbit")
 			_order_progress("orbit", 1)
@@ -845,9 +899,10 @@ func _on(kind: String, id: int, value: float) -> void:
 			add_score(SCORES.standup)
 			_count("standup")
 			_order_progress("standup", 1)
+			_crate_progress("standup")
 			standups[id] = true
 			if standups.all(func(x): return x):
-				standups = [false, false, false]
+				standups = _blank("standup")
 				if kickback:
 					add_score(25000)
 					say("LA CARTE", _fmt(25000), 1.6)
@@ -860,10 +915,11 @@ func _on(kind: String, id: int, value: float) -> void:
 			_count("drop")
 			drops[id] = true
 			_order_progress("drop", 1)
+			_crate_progress("drop")
 			if drops.all(func(x): return x):
 				add_score(SCORES.bank)
 				_count("bank")
-				drops = [false, false, false]
+				drops = _blank("drop")
 				_raise_drops()
 				if not multiball and not lock_lit:
 					lock_lit = true
@@ -871,11 +927,13 @@ func _on(kind: String, id: int, value: float) -> void:
 				else:
 					say("CROISSANTS", _fmt(SCORES.bank), 1.6)
 				_event("bank", 0)
+				_crate_progress("bank")
 		"ramp_enter":
 			pass
 		"ramp":
 			_count("ramp")
 			_order_progress("ramp", 1)
+			_crate_progress("ramp")
 			_flow_lock()
 			if multiball:
 				add_score(jackpot)
@@ -900,6 +958,11 @@ func _on(kind: String, id: int, value: float) -> void:
 		"scoop":
 			_count("scoop")
 			add_score(SCORES.scoop)
+			if table.has_crates and not crates_up and crate_rebuild <= 0.0:
+				add_score(SCORES.cellar)
+				_count("cellar")
+				say("LA CAVE", _fmt(SCORES.cellar), 2.2)
+				crate_rebuild = 2.5   # after the saucer lets go
 			_scoop_award()
 			caisse += 1
 			if caisse % CAISSE_BURST_EVERY == 0 and door_t <= 0.0:

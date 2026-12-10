@@ -24,10 +24,22 @@ func _init() -> void:
 		check(rest.is_empty(), "G2 no rest points %s" % [rest])
 		var launch := BoardGen.launch_rate(spec)
 		check(launch >= 0.95, "G4 launches reach the upper field (%.0f%%)" % (launch * 100.0))
+		var crated := false
+		for d in spec.get("digital", []):
+			crated = crated or d.kind == "crates"
 		var events := {}
 		var secs := 0.0
-		for g in 3:
-			var sim := Sim.new(200 + g, spec)
+		var played := [spec]
+		if crated:
+			# the board in its other state too (AGENTS.md: "run the tests with the board in every
+			# state"): crates blown away for good, so the cellar saucer behind them gets played
+			var open: Dictionary = spec.duplicate(true)
+			open.digital = open.digital.filter(func(d): return d.kind != "crates")
+			played.append(open)
+			var rest_open := BoardGen.rest_points(open, 4.0)
+			check(rest_open.is_empty(), "G2 no rest points with the crates gone %s" % [rest_open])
+		for g in 3 * played.size():
+			var sim := Sim.new(200 + g, played[g / 3])
 			var bot := Bot.new(200 + g)
 			sim.step({"start": true})
 			var out := false
@@ -43,11 +55,13 @@ func _init() -> void:
 			check(sim.state == "over", "game %d ends (score %s, %.0f s)" % [g, Sim._fmt(sim.score), sim.t])
 			check(not out, "game %d: balls stay on the table" % g)
 			secs += sim.t
-		var per_ball := secs / (3.0 * Sim.BALLS_PER_GAME)
+		var per_ball := secs / (3.0 * played.size() * Sim.BALLS_PER_GAME)
 		check(per_ball > 15.0, "balls last %.0f s on average" % per_ball)
 		for kind in ["ramp", "orbit", "bumper", "lane"]:
 			check(events.get(kind, 0) > 0, "%s made (%d)" % [kind, events.get(kind, 0)])
 		if spec.has("scoop"):
 			check(events.get("scoop", 0) > 0, "saucer made (%d)" % events.get("scoop", 0))
+		if crated:
+			check(events.get("blast", 0) > 0, "crates blown up (%d)" % events.get("blast", 0))
 	print("FAILED %d" % fails if fails > 0 else "ALL PASSED")
 	quit(1 if fails > 0 else 0)

@@ -381,7 +381,7 @@ func _walls() -> void:
 				wall(s.a, s.b, 0.3, 1.8, mat(ZINC, 0.3, 0.7), 0.9, false)
 			"plunger":
 				pass
-			"toy", "espresso":
+			"toy", "espresso", "crate":
 				pass
 	for c in sim.table.circles:
 		if c.kind == "post":
@@ -721,6 +721,7 @@ func _toys() -> void:
 	if gen:
 		_flyer_meshes()
 		_kiosk()
+		_crates()
 		return
 	# The till: a brass cash register on a green counter.
 	var till := PackedVector2Array(Table.TILL)
@@ -847,6 +848,70 @@ func _steam() -> void:
 		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		n.scale = Vector3.ONE * randf_range(0.6, 1.2)
 		_flyers.append([n, Vector3(randf_range(-2, 2), randf_range(5.0, 11.0), randf_range(-2, 2)), Vector3.ZERO, 1.6, true])
+
+
+var crate_stack: Node3D = null
+var _crates_were_up := true
+
+
+## A generated board's stack of wine crates over the saucer: a diamond of crates two high with a
+## few bottles on top.
+func _crates() -> void:
+	if not sim.table.has_crates:
+		return
+	var c := sim.table.crates_c
+	var h := sim.table.crates_half
+	crate_stack = Node3D.new()
+	add_child(crate_stack)
+	var wood := mat(WOOD, 0.85)
+	var dark := mat(COFFEE, 0.85)
+	var k := 0
+	for e in 4:
+		var a := Vector2(0, h).rotated(-e * PI / 2.0)
+		var b := Vector2(0, h).rotated(-(e + 1) * PI / 2.0)
+		for t in [0.25, 0.75]:
+			var p: Vector2 = c + a.lerp(b, t)
+			for lvl in 2:
+				var bx := box(Vector3(2.3, 1.5, 1.7), v3(p, 0.75 + lvl * 1.5), wood if (k + lvl) % 2 == 0 else dark, -PI / 4.0 + e * PI / 2.0, crate_stack)
+				bx.set_meta("crate", true)
+			k += 1
+	for i in 3:
+		var bp := c + Vector2(-1.0 + i, 0.4 * (i % 2))
+		cyl(0.35, 0.35, 2.2, v3(bp, 3.0), mat(GREEN_DARK, 0.2, 0.3), 10, crate_stack)
+	label("CAISSES", c + Vector2(0, -h - 1.8), 0.7, COFFEE, 0.0, 0.08, 800)
+
+
+## Blown up: the crates fly off the table in a puff of smoke; stacked again: they drop back in.
+func _crates_watch(delta: float) -> void:
+	if crate_stack == null:
+		return
+	if _crates_were_up and not sim.crates_up:
+		for n in crate_stack.get_children():
+			if n is MeshInstance3D and n.has_meta("crate"):
+				var a := randf_range(-PI, PI)
+				var cp := add_mesh(n.mesh, n.material_override, n.global_position)
+				cp.rotation = n.rotation
+				_flyers.append([cp, Vector3(cos(a) * randf_range(10.0, 30.0), randf_range(50.0, 90.0), sin(a) * randf_range(10.0, 30.0)), Vector3(randf_range(-10, 10), randf_range(-10, 10), randf_range(-10, 10)), 2.5, false])
+		_smoke(sim.table.crates_c, sim.table.crates_half)
+		crate_stack.visible = false
+	elif not _crates_were_up and sim.crates_up:
+		crate_stack.visible = true
+		crate_stack.position.y = 14.0
+	if crate_stack.visible and crate_stack.position.y > 0.0:
+		crate_stack.position.y = maxf(0.0, crate_stack.position.y - delta * 30.0)
+	_crates_were_up = sim.crates_up
+
+
+func _smoke(c: Vector2, r: float) -> void:
+	for i in 16:
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.85, 0.82, 0.78, 0.6)
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		var n := add_mesh(_puff_mesh, m, v3(c + Vector2(randf_range(-r, r), randf_range(-r, r)), randf_range(0.5, 3.0)))
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		n.scale = Vector3.ONE * randf_range(1.0, 2.0)
+		_flyers.append([n, Vector3(randf_range(-6, 6), randf_range(6.0, 14.0), randf_range(-6, 6)), Vector3.ZERO, 1.4, true])
 
 
 var _was_down := []
@@ -1113,6 +1178,7 @@ func _process(delta: float) -> void:
 		door_hole.visible = espresso.position.y < -0.2
 	if gen:
 		_targets_fly()
+		_crates_watch(delta)
 	_fly(delta)
 	_lamps()
 
@@ -1144,7 +1210,7 @@ func _lamps() -> void:
 		lamp("lock%d" % i, sim.locks > i or (sim.lock_lit and sim.locks == i), sim.lock_lit and sim.locks == i)
 	lamp("extra", sim.extra_ball_lit, true)
 	lamp("drops", play and (sim.order == 1 or not sim.lock_lit), sim.order == 1)
-	for i in 3:
+	for i in sim.standups.size():
 		lamp("standup%d" % i, sim.standups[i])
 
 
@@ -1288,7 +1354,10 @@ class PlayfieldArt extends Node2D:
 			text(names[i], c - d * 3.2, 0.72, GREEN_DARK, 800, 0.05)
 		if spec.has("scoop"):
 			var sp := Vector2(spec.scoop.p[0], spec.scoop.p[1])
-			text("LA CAISSE", sp + Vector2(0, 2.8), 0.85, RED, 800, 0.1)
+			var crated := false
+			for d in spec.get("digital", []):
+				crated = crated or d.kind == "crates"
+			text("LA CAVE" if crated else "LA CAISSE", sp + Vector2(0, 4.4 if crated else 2.8), 0.85, RED, 800, 0.1)
 		# a marble café table with the board's name
 		var name: String = spec.get("name", "")
 		var tc := Vector2(24.0, 40.0)

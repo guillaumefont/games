@@ -242,6 +242,13 @@ var has_door := true
 var door_zone := DOOR_ZONE
 var door_out := DOOR_OUT
 var door_ramp := 1
+# a generated board's stack of wine crates over the saucer (Board "crates"): blown up by the
+# trigger shots, rebuilt once the cellar behind it is collected
+var has_crates := false
+var crates_c := Vector2.ZERO
+var crates_half := 3.4
+var crate_trigger := ""      # what counts, "+"-joined: "ramp", "orbit", "drop" (a target), "bank" (cleared)
+var crate_goal := 3
 var segs: Array[Seg] = []
 var circles: Array[Circle] = []
 var sensors: Array[Sensor] = []
