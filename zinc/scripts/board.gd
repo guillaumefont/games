@@ -77,7 +77,7 @@ static func build(t: Table, spec: Dictionary) -> void:
 		t.scoop_kick = v2(spec.scoop.kick)
 	t.square_corner = spec.get("corner", "") == "square"
 	_cabinet(t, spec)
-	_lower(t)
+	_lower(t, spec)
 	for rl in spec.get("rails", []):
 		for i in rl.size() - 1:
 			t.segs.append(Table.Seg.new(v2(rl[i]), v2(rl[i + 1]), 0.35, 0.45, "wall"))
@@ -227,17 +227,36 @@ static func _cabinet(t: Table, spec: Dictionary) -> void:
 
 ## The skeleton's lower third, as on Le Zinc: inlane/outlane separators, angular inlane guides,
 ## slingshots, corner guides to the drain, lane sensors.
-static func _lower(t: Table) -> void:
+static func _lower(t: Table, spec: Dictionary) -> void:
+	if spec.has("lower"):
+		var lw: Dictionary = spec.lower
+		t.sep_top = v2(lw.sep_top)
+		t.guide_a = v2(lw.guide_a)
+		t.guide_b = v2(lw.guide_b)
+		t.sling_a = v2(lw.sling[0])
+		t.sling_b = v2(lw.sling[1])
+		t.sling_c = v2(lw.sling[2])
+		var cn := []
+		for q in lw.corner:
+			cn.append(v2(q))
+		t.corner = cn
+		t.drain_x = cn[-1].x
+		for w in lw.get("walls", []):
+			for right in [false, true]:
+				for i in w.size() - 1:
+					var a := v2(w[i])
+					var b := v2(w[i + 1])
+					t.segs.append(Table.Seg.new(Table.mirror(a) if right else a, Table.mirror(b) if right else b, 0.35, 0.45, "wall"))
 	for right in [false, true]:
 		var m := func(p: Vector2) -> Vector2: return Table.mirror(p) if right else p
-		t.circles.append(Table.Circle.new(m.call(Vector2(Table.SEP_X, Table.SEP_TOP)), 0.65, 0.75, "post"))
-		var lane := PackedVector2Array([Vector2(Table.SEP_X, Table.SEP_TOP), Table.GUIDE_A, Table.GUIDE_B])
+		t.circles.append(Table.Circle.new(m.call(t.sep_top), 0.65, 0.75, "post"))
+		var lane := PackedVector2Array([t.sep_top, t.guide_a, t.guide_b])
 		for i in lane.size():
 			lane[i] = m.call(lane[i])
 		t._poly(lane, 0.35, 0.3)
-		var a: Vector2 = m.call(Table.SLING_A)
-		var b: Vector2 = m.call(Table.SLING_B)
-		var c: Vector2 = m.call(Table.SLING_C)
+		var a: Vector2 = m.call(t.sling_a)
+		var b: Vector2 = m.call(t.sling_b)
+		var c: Vector2 = m.call(t.sling_c)
 		var side := 1 if right else 0
 		t.segs.append(Table.Seg.new(a, c, 0.35, 0.7, "sling", side))
 		t.segs.append(Table.Seg.new(a, b, 0.35, 0.5, "wall"))
@@ -245,13 +264,14 @@ static func _lower(t: Table) -> void:
 		for p in [a, b, c]:
 			t.circles.append(Table.Circle.new(p, 0.55, 0.7, "post"))
 		var pts := PackedVector2Array()
-		for p in Table.CORNER:
+		for p in t.corner:
 			pts.append(m.call(p))
 		t._poly(pts, 0.3, 0.3)
-	t.sensors.append(Table.Sensor.new(Vector2(0, 24.0), Vector2(Table.SEP_X, 24.0), "outlane", 0))
-	t.sensors.append(Table.Sensor.new(Table.mirror(Vector2(0, 24.0)), Table.mirror(Vector2(Table.SEP_X, 24.0)), "outlane", 1))
-	t.sensors.append(Table.Sensor.new(Vector2(Table.SEP_X, 26.0), Table.SLING_B + Vector2(0, 3.0), "inlane", 0))
-	t.sensors.append(Table.Sensor.new(Table.mirror(Vector2(Table.SEP_X, 26.0)), Table.mirror(Table.SLING_B + Vector2(0, 3.0)), "inlane", 1))
+	var sx := t.sep_top.x
+	t.sensors.append(Table.Sensor.new(Vector2(0, 24.0), Vector2(sx, 24.0), "outlane", 0))
+	t.sensors.append(Table.Sensor.new(Table.mirror(Vector2(0, 24.0)), Table.mirror(Vector2(sx, 24.0)), "outlane", 1))
+	t.sensors.append(Table.Sensor.new(Vector2(sx, 26.0), t.sling_b + Vector2(0, 3.0), "inlane", 0))
+	t.sensors.append(Table.Sensor.new(Table.mirror(Vector2(sx, 26.0)), Table.mirror(t.sling_b + Vector2(0, 3.0)), "inlane", 1))
 
 
 ## An orbit: a lane up a side wall into the arch, with a one-way gate at its top.

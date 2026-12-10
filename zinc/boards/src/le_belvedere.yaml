@@ -1,0 +1,57 @@
+board: {id: le_belvedere, name: "LE BELVÉDÈRE", about: "Described board · 3 flippers · 3 ramps · gates · pops"}
+
+bottom: {inlane: 4.0, outlane: 4.0, top: 34}
+
+orbits:
+  left:  {guide: 5.4,  from: 44, to: 96, gate: true, name: "LE TOUR"}
+  right: {guide: 42.6, from: 46, to: 90, gate: false, name: "LA RUE"}   # the flap is its gate
+
+upper:
+  pivot: [37.6, 86.0]
+  side: right
+  length: 6.0
+  feed: {guide: [[42.6, 90.0], [37.8, 87.3]]}
+
+ramps:
+  A:
+    name: LE BALCON
+    from: R
+    mouth: [17.0, 50.0]
+    dir: [-0.08, 1.0]
+    kind: wire
+    via: [[18.0, 70], [18.5, 88], [3.4, 88]]
+    exit: inlane L
+    peak: 6.5
+    over: [orbit left]
+  B:
+    name: LE TOIT
+    from: L
+    mouth: [31.5, 46.0]
+    dir: [0.08, 1.0]
+    kind: wire
+    via: [[30.2, 80], [30.2, 104], [45.2, 104]]
+    exit: inlane R
+    peak: 6.0
+    over: [orbit right]
+  C:
+    name: LE BELVÉDÈRE
+    from: U
+    mouth: [26.5, 98.0]
+    dir: [-0.3, 0.95]
+    kind: wire
+    lead: 10
+    climb: 0.16
+    via: [[22.0, 117.0]]
+    exit: [[12.0, 119.5], [8.5, 115.0]]
+    peak: 3.4
+
+flaps:
+  # every ride on LE TOIT swings it: up the right orbit, the ball is turned onto the upper flipper
+  orbit right: {pivot: [42.6, 90.0], length: 7.4, open: 90, closed: 44, swap: "ramp B"}
+
+pops: [[7.4, 104.0], [16.4, 104.0], [11.9, 96.2]]
+bank: {at: [11.3, 72.0], facing: [1.0, 0.3], count: 3, w: 3.2}
+scoop: {at: [24.0, 68.0], kick: [13.1, -149.4]}   # BoardGen.scoop_eject: 100% to a flipper
+
+digital:
+  - {kind: crates, half: 3.0, trigger: "ramp+orbit", goal: 3}

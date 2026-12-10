@@ -270,6 +270,16 @@ var stage_segs: Array = []     # [seg, lo, hi, style, poly]: solid only in stage
 var toggles: Array = []        # [{pivot, len, a, b, segs: [seg A, seg B], on, start}]: diverter flaps
 var square_corner := false     # top right corner squared off (Board "corner": "square")
 var upper := {}                # a flipper on the playfield in some stages: {pivot, right, len, rest, up, lo, hi}
+## The lower third's shape (left side; the right mirrors): Le Zinc's constants, or a described
+## board's (Board "lower", written by the board model in tools/model/).
+var sep_top := Vector2(SEP_X, SEP_TOP)
+var guide_a := GUIDE_A
+var guide_b := GUIDE_B
+var sling_a := SLING_A
+var sling_b := SLING_B
+var sling_c := SLING_C
+var corner: Array = CORNER
+var drain_x := 17.2          # the drain's left edge (the right one mirrors)
 var segs: Array[Seg] = []
 var circles: Array[Circle] = []
 var sensors: Array[Sensor] = []

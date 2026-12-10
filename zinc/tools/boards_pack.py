@@ -9,7 +9,7 @@ for path in sorted(glob.glob(os.path.join(here, "boards", "*.json"))):
     keep = {k: v for k, v in spec.items() if k not in ("plan",)}
     boards.append(keep)
 # boards laid out from real-table patterns (tools/board_patterns.gd) first, then the searched ones
-order = {"design": -2, "stages": -1, "fan": 0, "side_bank": 1, "loop_stack": 2, "flow": 3, "stop_and_go": 4, "classic": 5}
+order = {"model": -3, "design": -2, "stages": -1, "fan": 0, "side_bank": 1, "loop_stack": 2, "flow": 3, "stop_and_go": 4, "classic": 5}
 boards.sort(key=lambda b: (order.get(b.get("pattern", b.get("archetype")), 9), b["name"]))
 
 

@@ -421,9 +421,9 @@ func _walls() -> void:
 func _slings() -> void:
 	for right in [false, true]:
 		var m := func(p: Vector2) -> Vector2: return Table.mirror(p) if right else p
-		var a: Vector2 = m.call(Table.SLING_A)
-		var b: Vector2 = m.call(Table.SLING_B)
-		var c: Vector2 = m.call(Table.SLING_C)
+		var a: Vector2 = m.call(sim.table.sling_a)
+		var b: Vector2 = m.call(sim.table.sling_b)
+		var c: Vector2 = m.call(sim.table.sling_c)
 		var tri := PackedVector2Array([a, b, c])
 		# the rubber ring stretched round three posts, the wooden body inside it
 		var ring := Geometry2D.offset_polygon(tri, 0.55, Geometry2D.JOIN_ROUND)[0]
@@ -1146,21 +1146,21 @@ func _apron() -> void:
 	# the bottom corners: solid, rising to a rounded edge along the curved guides
 	for right in [false, true]:
 		var poly := PackedVector2Array()
-		for p in Table.CORNER:
+		for p in sim.table.corner:
 			poly.append(Table.mirror(p) if right else p)
-		poly.append(Table.mirror(Vector2(17.2, -1.0)) if right else Vector2(17.2, -1.0))
+		poly.append(Table.mirror(Vector2(sim.table.drain_x, -1.0)) if right else Vector2(sim.table.drain_x, -1.0))
 		poly.append(Table.mirror(Vector2(-0.1, -1.0)) if right else Vector2(-0.1, -1.0))
 		prism(poly, 0.0, 2.2, mat(Color("ddd2ba"), 0.8))
 		var line := []
-		for p in Table.CORNER:
+		for p in sim.table.corner:
 			var q: Vector2 = Table.mirror(p) if right else p
 			line.append(Vector3(q.x, 2.2, -q.y))
 		tube(line, 0.32, mat(GREEN, 0.6))
 	# no apron panel or instruction cards (Guillaume, 2026-12-09: "remove the bottom off-white
 	# panel"): the table ends at the corner guides, with the drain between them
-	prism(PackedVector2Array([Vector2(17.2, -1.0), Vector2(30.8, -1.0), Vector2(30.8, 5.5), Vector2(17.2, 5.5)]),
+	prism(PackedVector2Array([Vector2(sim.table.drain_x, -1.0), Vector2(Table.PLAY_W - sim.table.drain_x, -1.0), Vector2(Table.PLAY_W - sim.table.drain_x, 5.5), Vector2(sim.table.drain_x, 5.5)]),
 		-0.6, 0.02, mat(NAVY, 0.9))
-	prism(PackedVector2Array([Vector2(17.2, -1.0), Vector2(30.8, -1.0), Vector2(30.8, 0.2), Vector2(17.2, 0.2)]),
+	prism(PackedVector2Array([Vector2(sim.table.drain_x, -1.0), Vector2(Table.PLAY_W - sim.table.drain_x, -1.0), Vector2(Table.PLAY_W - sim.table.drain_x, 0.2), Vector2(sim.table.drain_x, 0.2)]),
 		0.0, 2.2, mat(GREEN))
 
 
