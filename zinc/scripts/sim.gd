@@ -21,6 +21,9 @@ const FLIP_E_REST := 0.05      # a resting flipper soaks the ball up: it lands a
 const BUMPER_KICK := 275.0
 # a ramp drops the ball onto its inlane and keeps half its speed, like a real ramp exit's drop
 # (Guillaume, 2026-12-09: "5 to 9 and 6 to 9 is still too fast"; ramp returns arrived at 1.4 m/s)
+## A ball on a ramp only meets that ramp's side walls near where it is along it: a ramp can pass
+## over its own run (an S back over its climb) on the same layer.
+const RAMP_WALL_NEAR := 14.0
 const RAMP_EXIT_KEEP := 0.5
 const SLING_KICK := 230.0
 const SLING_MIN := 28.0
@@ -448,7 +451,7 @@ func _move_ball(b: Ball, h: float) -> void:
 	if not cell.is_empty():
 		for i in cell[0]:
 			var sg: Table.Seg = table.segs[i]
-			if sg.layer == b.layer or sg.layer < 0:
+			if (sg.layer == b.layer or sg.layer < 0) and (sg.along < 0.0 or absf(sg.along - b.ramp_d) < RAMP_WALL_NEAR):
 				_hit_seg(b, sg)
 		for i in cell[1]:
 			var c: Table.Circle = table.circles[i]
@@ -689,6 +692,11 @@ func _cross(b: Ball, from: Vector2, s: Table.Sensor) -> void:
 			if up:
 				_event("orbit", s.id)
 		"ramp":
+			# into the ramp means along its mouth's direction (up the table on most ramps; a
+			# ramp can also open sideways)
+			var rr: Table.Ramp = table.ramps[s.id]
+			var rd := Vector2(rr.pts[2].x - rr.pts[0].x, rr.pts[2].y - rr.pts[0].y)
+			up = b.v.dot(rd) > 0.0
 			if up and b.layer == 0:
 				b.layer = s.id + 1
 				b.ramp_i = 0
