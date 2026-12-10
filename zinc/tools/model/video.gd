@@ -29,6 +29,8 @@ func _process(_d: float) -> bool:
 	if frame == 120:
 		game._play()
 		game.autoplay = true
+	if frame > 120:
+		game.sim.ball_save = 5.0      # a video of play, not of the game-over card
 	var ramps: Array = game.sim.table.spec.get("ramps", [])
 	if frame > START + 60 and (frame - START) % GAP == 0 and not ramps.is_empty():
 		for b in game.sim.balls:
