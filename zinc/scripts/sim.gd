@@ -47,7 +47,7 @@ const ORDERS := [
 const SCORES := {
 	"bumper": 1000, "sling": 110, "lane": 500, "lane_lit": 5000, "spin": 100, "standup": 1500,
 	"drop": 2500, "bank": 25000, "ramp": 10000, "orbit": 5000, "inlane": 500, "outlane": 5000,
-	"scoop": 5000, "skill": 50000, "jackpot": 100000, "burst": 100000, "blast": 50000, "cellar": 150000, "door": 250000,
+	"scoop": 5000, "skill": 50000, "jackpot": 100000, "burst": 100000, "blast": 50000, "cellar": 150000, "stage": 75000, "loop": 15000, "cuplane": 5000, "tournee": 500000, "door": 250000,
 }
 ## La caisse bursts every few visits in a ball and opens the secret door for a while.
 const CAISSE_BURST_EVERY := 3
@@ -121,6 +121,11 @@ var multiball := false
 var jackpot := 0
 var jackpots := 0
 var caisse := 0                # visits to la caisse this ball
+var stage := 1                # multi-stage boards: the stage the board is in (1-based)
+var stage_hits := 0
+var _stage_wait := false       # a part that must come back is over a ball: wait
+var toggle_b: Array = []       # per diverter flap: true when at its "b" angle
+var _toggle_wait: Array = []
 var crates_up := true         # a generated board's crate stack walls in the saucer
 var crate_hits := 0
 var crate_rebuild := 0.0      # >0: the crates stack up again after this
@@ -181,8 +186,28 @@ func _init(seed_value: int = 1, board: Dictionary = {}) -> void:
 			orders[1] = {"name": "UN CROISSANT", "hint": "HIT THE TARGETS", "what": "standup", "goal": 4, "award": 100000}
 	if not table.has_upper:
 		up.pivot = Vector2(-500.0, -500.0)   # no upper flipper on this board: parked off the table
+	if not table.upper.is_empty():
+		up.right = table.upper.right
+		up.len = table.upper.len
+		up.rest = deg_to_rad(table.upper.rest)
+		up.up = deg_to_rad(table.upper.up)
+		up.a = up.rest
 	flippers.append(up)
 	_build_grid()
+	_reset_board()
+
+
+## A multi-stage board back to its first stage, flaps at their start angles.
+func _reset_board() -> void:
+	stage = int(table.spec.get("start_stage", 1))     # start_stage / toggle starts: tests freeze a state
+	stage_hits = 0
+	toggle_b = []
+	_toggle_wait = []
+	for tg in table.toggles:
+		toggle_b.append(tg.start == "b")
+		_toggle_wait.append(false)
+		_set_toggle(toggle_b.size() - 1)
+	_apply_stage()
 
 
 func _build_grid() -> void:
@@ -212,6 +237,7 @@ func start_game() -> void:
 	state = "play"
 	score = 0
 	_set_crates(true)
+	_reset_board()
 	ball_no = 0
 	extra_balls = 0
 	order_next = 0
@@ -317,7 +343,7 @@ func step(input: Dictionary = {}) -> void:
 	var can_flip := state == "play" and not tilted
 	flippers[0].held = left and can_flip
 	flippers[1].held = right and can_flip
-	flippers[2].held = right and can_flip
+	flippers[2].held = (right if flippers[2].right else left) and can_flip
 	if state == "play":
 		if left and not _prev_left:
 			_lane_change(-1)
@@ -609,6 +635,11 @@ func _cross(b: Ball, from: Vector2, s: Table.Sensor) -> void:
 		"lane":
 			if not up:
 				_event("lane", s.id)
+		"loop":
+			_event("loop", s.id)
+		"cuplane":
+			if up:
+				_event("cuplane", s.id)
 		"spinner":
 			var spins := int(absf(b.v.y) / 28.0) + 1
 			spinner_spin = absf(b.v.y) * 0.25 * (1.0 if up else -1.0)
@@ -722,6 +753,101 @@ func _set_door(open: bool) -> void:
 			s.active = not open
 
 
+## Multi-stage boards and diverters: what each rules event does to the board.
+func _board_hooks(kind: String, id: int) -> void:
+	for i in table.toggles.size():
+		var on: String = table.toggles[i].on
+		if on == kind or on == "%s:%d" % [kind, id]:
+			_toggle_wait[i] = true
+			_flip_toggle(i)
+	if table.stages.is_empty():
+		return
+	var st: Dictionary = table.stages[stage - 1]
+	if not kind in String(st.what).split("+"):
+		return
+	stage_hits += 1
+	if stage_hits < int(st.goal):
+		if kind != "bumper":
+			say(st.name, "%d MORE" % (int(st.goal) - stage_hits), 1.0)
+		return
+	stage_hits = 0
+	if stage < table.stages.size():
+		stage += 1
+		add_score(SCORES.stage)
+		_count("stage")
+		say(table.stages[stage - 1].name, table.stages[stage - 1].sub, 3.0)
+	else:
+		stage = 1
+		add_score(SCORES.tournee)
+		_count("tournee")
+		say("TOURNÉE GÉNÉRALE", _fmt(SCORES.tournee), 3.0)
+	_event("stage", stage)
+	_apply_stage()
+
+
+## Sets the board's parts for the current stage. A part coming back over a ball waits for it.
+func _apply_stage() -> void:
+	_stage_wait = false
+	for e in table.stage_segs:
+		var s: Table.Seg = e[0]
+		var want: bool = stage >= e[1] and stage <= e[2]
+		if want and not s.active and (_ball_near_seg(s, 0.4) or _ball_inside(e[4])):
+			_stage_wait = true
+			continue
+		s.active = want
+	if not table.upper.is_empty():
+		var u: Dictionary = table.upper
+		var want: bool = stage >= u.lo and stage <= u.hi
+		var f: Flipper = flippers[2]
+		if want and f.pivot != u.pivot:
+			var near := false
+			for b in balls:
+				near = near or b.p.distance_to(u.pivot) < u.len + Table.BALL_R + 1.0
+			if near:
+				_stage_wait = true
+			else:
+				f.pivot = u.pivot
+				f.a = f.rest
+				f.w = 0.0
+		elif not want:
+			f.pivot = Vector2(-500.0, -500.0)
+
+
+## A ball (in the saucer, say) inside a closed outline that is about to stand up again.
+func _ball_inside(poly: PackedVector2Array) -> bool:
+	if poly.is_empty():
+		return false
+	for b in balls:
+		if b.layer == 0 and Geometry2D.is_point_in_polygon(b.p, poly):
+			return true
+	return false
+
+
+func _ball_near_seg(s: Table.Seg, pad: float) -> bool:
+	for b in balls:
+		if b.layer == 0 and Geometry2D.get_closest_point_to_segment(b.p, s.a, s.b).distance_to(b.p) < s.r + Table.BALL_R + pad:
+			return true
+	return false
+
+
+## A diverter flap swings to its other angle, unless a ball is in its sweep (it waits).
+func _flip_toggle(i: int) -> void:
+	var tg: Dictionary = table.toggles[i]
+	for b in balls:
+		if b.layer == 0 and b.p.distance_to(tg.pivot) < tg.len + Table.BALL_R + 0.5:
+			return
+	_toggle_wait[i] = false
+	toggle_b[i] = not toggle_b[i]
+	_set_toggle(i)
+	_event("toggle", i)
+
+
+func _set_toggle(i: int) -> void:
+	var segs: Array = table.toggles[i].segs
+	segs[0].active = not toggle_b[i]
+	segs[1].active = toggle_b[i]
+
+
 ## The crate stack: up walls in the saucer, down (blown away) opens the cellar.
 func _set_crates(up: bool) -> void:
 	crates_up = up
@@ -815,6 +941,11 @@ func _rules(dt: float) -> void:
 			say(orders[order].name, "TOO LATE", 2.0)
 			order = -1
 			_event("order_fail", 0)
+	if _stage_wait:
+		_apply_stage()
+	for i in _toggle_wait.size():
+		if _toggle_wait[i]:
+			_flip_toggle(i)
 	if crate_rebuild > 0.0:
 		crate_rebuild -= dt
 		if crate_rebuild <= 0.0:
@@ -857,6 +988,7 @@ func _on(kind: String, id: int, value: float) -> void:
 		return
 	if kind in ["bumper", "sling", "lane", "spinner", "standup", "drop", "ramp_enter", "scoop", "orbit", "inlane", "outlane"]:
 		_skill_check(kind, id)
+	_board_hooks(kind, id)
 	match kind:
 		"plunge":
 			ball_save_armed = true
@@ -888,6 +1020,17 @@ func _on(kind: String, id: int, value: float) -> void:
 			add_score(SCORES.spin * n)
 			_count("spin", n)
 			_order_progress("spin", n)
+		"loop":
+			add_score(SCORES.loop)
+			_count("loop")
+			_order_progress("orbit", 1)
+			_flow_lock()
+			_combo()
+			say("LE TOUR", _fmt(SCORES.loop), 1.0)
+		"cuplane":
+			add_score(SCORES.cuplane)
+			_count("cuplane")
+			say("AUX TASSES", _fmt(SCORES.cuplane), 1.0)
 		"orbit":
 			_crate_progress("orbit")
 			add_score(SCORES.orbit)
@@ -928,6 +1071,7 @@ func _on(kind: String, id: int, value: float) -> void:
 					say("CROISSANTS", _fmt(SCORES.bank), 1.6)
 				_event("bank", 0)
 				_crate_progress("bank")
+				_board_hooks("bank", 0)
 		"ramp_enter":
 			pass
 		"ramp":

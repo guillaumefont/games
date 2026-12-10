@@ -249,6 +249,12 @@ var crates_c := Vector2.ZERO
 var crates_half := 3.4
 var crate_trigger := ""      # what counts, "+"-joined: "ramp", "orbit", "drop" (a target), "bank" (cleared)
 var crate_goal := 3
+# Multi-stage boards (Board "stages", "walls", "toggles", "upper"):
+var stages: Array = []         # [{name, sub, what, goal}]: the board changes as each goal is met
+var stage_segs: Array = []     # [seg, lo, hi, style, poly]: solid only in stages lo..hi (1-based);
+                               # poly: the closed outline the seg belongs to (or empty)
+var toggles: Array = []        # [{pivot, len, a, b, segs: [seg A, seg B], on, start}]: diverter flaps
+var upper := {}                # a flipper on the playfield in some stages: {pivot, right, len, rest, up, lo, hi}
 var segs: Array[Seg] = []
 var circles: Array[Circle] = []
 var sensors: Array[Sensor] = []

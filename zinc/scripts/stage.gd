@@ -381,7 +381,7 @@ func _walls() -> void:
 				wall(s.a, s.b, 0.3, 1.8, mat(ZINC, 0.3, 0.7), 0.9, false)
 			"plunger":
 				pass
-			"toy", "espresso", "crate":
+			"toy", "espresso", "crate", "stagewall", "toggle":
 				pass
 	for c in sim.table.circles:
 		if c.kind == "post":
@@ -722,6 +722,7 @@ func _toys() -> void:
 		_flyer_meshes()
 		_kiosk()
 		_crates()
+		_stage_parts()
 		return
 	# The till: a brass cash register on a green counter.
 	var till := PackedVector2Array(Table.TILL)
@@ -848,6 +849,109 @@ func _steam() -> void:
 		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		n.scale = Vector3.ONE * randf_range(0.6, 1.2)
 		_flyers.append([n, Vector3(randf_range(-2, 2), randf_range(5.0, 11.0), randf_range(-2, 2)), Vector3.ZERO, 1.6, true])
+
+
+var stage_parts: Array = []     # [node, first seg, style, centre, was solid]
+var toggle_nodes: Array = []
+
+
+## A multi-stage board's moving parts: crate walls, the bar panel, guide walls, diverter flaps.
+func _stage_parts() -> void:
+	var k := 0
+	for w in sim.table.spec.get("walls", []):
+		var pts: Array = w.pts
+		var style: String = w.get("style", "wall")
+		var n := Node3D.new()
+		add_child(n)
+		var mid := Vector2.ZERO
+		for q in pts:
+			mid += Board.v2(q)
+		mid /= pts.size()
+		if style == "panel":
+			var poly := PackedVector2Array()
+			for q in pts.slice(0, pts.size() - 1):
+				poly.append(Board.v2(q))
+			prism(soft(poly, 0.5), 0.0, 2.6, mat(COFFEE, 0.75), n)
+			prism(soft(poly, 0.5), 2.6, 3.0, mat(ZINC, 0.3, 0.7), n)
+			var lb := Label3D.new()
+			lb.text = "BAR"
+			lb.font_size = 64
+			lb.pixel_size = 0.012
+			lb.modulate = CREAM
+			lb.rotation.x = -PI / 2
+			lb.position = v3(mid, 3.05)
+			n.add_child(lb)
+		else:
+			for i in pts.size() - 1:
+				var a := Board.v2(pts[i])
+				var b := Board.v2(pts[i + 1])
+				var d := b - a
+				if style == "crates":
+					var count := maxi(1, int(round(d.length() / 2.3)))
+					for c in count:
+						var p := a + d * (c + 0.5) / count
+						for lvl in 2:
+							var bx := box(Vector3(d.length() / count - 0.1, 1.5, 1.8), v3(p, 0.75 + lvl * 1.5),
+								mat(WOOD if (c + lvl) % 2 == 0 else COFFEE, 0.85), atan2(d.y, d.x), n)
+							bx.set_meta("crate", true)
+				else:
+					box(Vector3(d.length(), 2.2, 0.7), v3((a + b) * 0.5, 1.1), mat(GREEN, 0.7), atan2(d.y, d.x), n)
+					for p in [a, b]:
+						cyl(0.35, 0.35, 2.2, v3(p, 0.0), mat(GREEN, 0.7), 10, n)
+		stage_parts.append([n, sim.table.stage_segs[k][0], style, mid, true])
+		k += pts.size() - 1
+	for tg in sim.table.toggles:
+		var n := Node3D.new()
+		n.position = v3(tg.pivot)
+		add_child(n)
+		var flap := box(Vector3(tg.len, 1.9, 0.55), Vector3(tg.len * 0.5, 0.95, 0), mat(AMBER, 0.5), 0.0, n)
+		flap.position.x = tg.len * 0.5
+		cyl(0.5, 0.5, 2.3, Vector3.ZERO, mat(ZINC, 0.3, 0.7), 12, n)
+		n.rotation.y = tg.a
+		toggle_nodes.append(n)
+
+
+func _stage_watch(delta: float) -> void:
+	for e in stage_parts:
+		var n: Node3D = e[0]
+		var solid: bool = e[1].active
+		if e[2] == "crates":
+			if e[4] and not solid:
+				for c in n.get_children():
+					if c is MeshInstance3D and c.has_meta("crate"):
+						var a := randf_range(-PI, PI)
+						var cp := add_mesh(c.mesh, c.material_override, c.global_position)
+						cp.rotation = c.rotation
+						_flyers.append([cp, Vector3(cos(a) * randf_range(10.0, 30.0), randf_range(50.0, 90.0), sin(a) * randf_range(10.0, 30.0)), Vector3(randf_range(-10, 10), randf_range(-10, 10), randf_range(-10, 10)), 2.5, false])
+				_smoke(e[3], 3.0)
+				n.visible = false
+			elif not e[4] and solid:
+				n.visible = true
+				n.position.y = 14.0
+			if n.visible and n.position.y > 0.0:
+				n.position.y = maxf(0.0, n.position.y - delta * 30.0)
+		else:
+			# panels and guides sink into the table and rise back
+			n.position.y = move_toward(n.position.y, 0.0 if solid else -3.2, delta * 6.0)
+			n.visible = n.position.y > -3.1
+			if e[4] != solid:
+				_smoke(e[3], 2.0)
+		e[4] = solid
+	for i in toggle_nodes.size():
+		var tg: Dictionary = sim.table.toggles[i]
+		var want: float = tg.b if sim.toggle_b[i] else tg.a
+		toggle_nodes[i].rotation.y = rotate_toward(toggle_nodes[i].rotation.y, want, delta * 14.0)
+	# a flipper that rises out of the table for its stages
+	if flipper_nodes.size() > 2 and not sim.table.upper.is_empty():
+		var f: Sim.Flipper = sim.flippers[2]
+		var n: Node3D = flipper_nodes[2]
+		if f.pivot.x < -100.0:
+			n.visible = false
+			n.position.y = -2.5
+		else:
+			n.visible = true
+			var p := v3(f.pivot)
+			n.position = Vector3(p.x, move_toward(n.position.y, 0.0, delta * 3.0), p.z)
 
 
 var crate_stack: Node3D = null
@@ -1179,6 +1283,7 @@ func _process(delta: float) -> void:
 	if gen:
 		_targets_fly()
 		_crates_watch(delta)
+		_stage_watch(delta)
 	_fly(delta)
 	_lamps()
 
@@ -1352,6 +1457,14 @@ class PlayfieldArt extends Node2D:
 			var a1 := c + d * 5.0
 			poly([a0 - p * hw, a0 + p * hw, a1 + p * hw, a1 - p * hw], Color("cfe3d8") if i == 0 else Color("dde2e4"))
 			text(names[i], c - d * 3.2, 0.72, GREEN_DARK, 800, 0.05)
+		# the shot lines: an arrow painted in front of each shot of the fan (like a 90s table's)
+		for ar in spec.get("arrows", []):
+			var ap := Vector2(ar.p[0], ar.p[1])
+			var ad := Vector2.from_angle(deg_to_rad(float(ar.deg)))
+			var an := ad.orthogonal()
+			poly([ap + ad * 2.4, ap - ad * 1.2 + an * 1.3, ap - ad * 0.4, ap - ad * 1.2 - an * 1.3], Color("e98a5a"))
+			if ar.text != "":
+				text(ar.text, ap - ad * 2.6, 0.5, Color("b07a3c"), 800, 0.0)
 		if spec.has("scoop"):
 			var sp := Vector2(spec.scoop.p[0], spec.scoop.p[1])
 			var crated := false

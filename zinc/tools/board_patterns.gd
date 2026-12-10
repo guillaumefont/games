@@ -87,10 +87,116 @@ static func loop_stack() -> Dictionary:
 		"digital": [{"kind": "crates", "c": [16.0, 84.0], "half": 3.6, "trigger": "drop+orbit", "goal": 4}]}
 
 
+## Le Grand Café: a fan of shot lines like a 90s table (Guillaume's reference photo, 2026-12-10:
+## "when hitting one or two I want to be able to shoot multiple targets: the ramp, a loop that
+## goes behind the ramp, a short loop to the bumper"). From left to right: left orbit, the loop
+## up behind the left ramp, the left ramp, the loop's way back, the lane up to the cups, the right
+## ramp, the right orbit. Upstairs, an upper flipper (evening only) has its own fan: the three top
+## lanes and the arch. Three stages through the day change the board:
+## morning, the right ramp is behind crates; noon, both ramps open; evening, the bar panel sinks,
+## the upper flipper rises and the crates round the cellar saucer blow up. Two cellar shots pour
+## a round for the house (TOURNÉE GÉNÉRALE) and the day starts again.
+static func grand_cafe() -> Dictionary:
+	var left := ramp(Vector2(15.0, 60.0), false, false, 3.2)
+	var right := ramp(Vector2(34.0, 60.0), true, true, 3.2)
+	var cr := func(r: Dictionary, side: float, along: float) -> Array:
+		var c := Board.v2(r.mouth)
+		var d := Board.v2(r.dir)
+		var q: Vector2 = c + d * along + d.orthogonal() * side * float(r.half)
+		return [q.x, q.y]
+	# the ramps' mouth corners: -1 the left wall, +1 the right (orthogonal() points right of dir)
+	var l_top_left: Array = cr.call(left, -1.0, Board.MOUTH_FRONT)
+	var l_top_right: Array = cr.call(left, 1.0, Board.MOUTH_FRONT)
+	var r_bot_left: Array = cr.call(right, -1.0, -Board.MOUTH_BACK)
+	var r_apex: Array = cr.call(right, 0.0, Board.MOUTH_FRONT + 2.6)    # the roof's point behind the mouth
+	var rc := Board.v2(right.mouth)
+	var rd := Board.v2(right.dir)
+	var rp := rd.orthogonal()
+	var blk := []
+	for q in [rc - rd * 2.2 - rp * 3.2, rc + rd * 5.0 - rp * 3.2, rc + rd * 7.5, rc + rd * 5.0 + rp * 3.2, rc - rd * 2.2 + rp * 3.2, rc - rd * 2.2 - rp * 3.2]:
+		blk.append([q.x, q.y])
+	var cellar := Vector2(36.5, 86.0)
+	var dpts := []
+	for q in Board.crates(cellar, 3.2):
+		dpts.append([q.x, q.y])
+	var arch := func(deg: float) -> Array:
+		var p := Table.ARC_C + Vector2(cos(deg_to_rad(deg)), sin(deg_to_rad(deg))) * (Table.ARC_R - 0.35)
+		return [p.x, p.y]
+	return {"name": "Le Grand Café", "id": "le_grand_cafe", "pattern": "stages",
+		"orbits": [orbit("left"), orbit("right")],
+		"ramps": [left, right],
+		"scoop": {"p": [cellar.x, cellar.y], "kick": [0.0, -150.0]},
+		"banks": [],
+		"standups": [],
+		"bumpers": cups(Vector2(30.5, 97.5), 9.2),
+		"lanes": {"guides": [14.0, 20.0, 26.0, 32.0], "y0": 109.0, "y1": 116.0},
+		"loops": [
+			# up beside the left orbit, round behind the left ramp, down beside the cups lane
+			{"kind": "loop", "id": 0, "sensor": [[13.5, 85.6], [13.5, 88.8]],
+				# inside the inner wall (round the left ramp's mouth) is closed off: no ball gets there
+				"solid": [l_top_left, [9.4, 72.0], [10.8, 80.5], [13.5, 85.2], [16.4, 83.8], [18.8, 79.0], [19.4, 72.0], l_top_right],
+				"walls": [
+				[[5.3, 56.0], [5.3, 76.0], [6.6, 83.0], [10.0, 88.0], [13.5, 89.2], [17.0, 88.0], [21.6, 83.0], [23.6, 76.0], [23.6, 61.0]],
+				[l_top_left, [9.4, 72.0], [10.8, 80.5], [13.5, 85.2], [16.4, 83.8], [18.8, 79.0], [19.4, 72.0], l_top_right],
+				# a sloped cap over the loop's top, so nothing settles between it and the orbit
+				[[4.7, 92.0], [15.0, 88.9]]]},
+			# the short lane up into the cups, its right side a solid wedge down to the right ramp
+			{"kind": "cuplane", "id": 0, "sensor": [[23.8, 76.0], [28.0, 76.0]], "walls": [
+				[[28.2, 82.0], [28.2, 62.5], r_bot_left],
+				[[28.2, 82.0], r_apex]]}],
+		"arrows": [
+			{"p": [2.4, 44.0], "deg": 92.0, "text": "TICKET"},
+			{"p": [7.6, 50.0], "deg": 92.0, "text": "LE TOUR"},
+			{"p": [left.mouth[0], 51.5], "deg": rad_to_deg(Board.v2(left.dir).angle()), "text": "NOISETTE"},
+			{"p": [21.0, 54.0], "deg": 95.0, "text": "RETOUR"},
+			{"p": [26.0, 54.0], "deg": 90.0, "text": "TASSES"},
+			{"p": [right.mouth[0], 51.5], "deg": rad_to_deg(rd.angle()), "text": "ALLONGÉ"},
+			{"p": [45.6, 44.0], "deg": 88.0, "text": "POURBOIRE"},
+			{"p": [17.0, 103.0], "deg": 72.0, "text": ""},
+			{"p": [19.2, 101.6], "deg": 52.0, "text": ""},
+			{"p": [20.8, 99.8], "deg": 36.0, "text": ""}],
+		"stages": [
+			{"name": "LE MATIN", "sub": "OPEN THE TERRACE", "what": "loop+orbit+cuplane", "goal": 5},
+			{"name": "LE MIDI", "sub": "BOTH RAMPS OPEN", "what": "ramp", "goal": 4},
+			{"name": "LE SOIR", "sub": "THE CELLAR IS OPEN", "what": "scoop", "goal": 2}],
+		"walls": [
+			# morning: crates filling the right ramp's mouth (pointed on top: nothing rests in it)
+			{"pts": blk, "stage": [1, 1], "style": "crates"},
+			# morning and noon: the bar panel over the upper flipper, and crates round the cellar
+			{"pts": [[8.6, 96.4], [8.6, 102.5], [13.5, 100.2], [16.4, 96.0], [8.6, 96.4]], "stage": [1, 2], "style": "panel"},
+			{"pts": dpts, "stage": [1, 2], "style": "crates"},
+			# evening: a guide down the left wall onto the upper flipper
+			{"pts": [[6.0, 105.6], [9.2, 100.6]], "stage": [3, 3], "style": "wall"}],
+		"upper": {"pivot": [10.5, 98.8], "right": false, "len": 5.8, "rest": -40.0, "up": 30.0, "stage": [3, 3]},
+		"toggles": [
+			# over the top: each left-ramp shot swings it across the arch, dropping orbit and launch
+			# balls into the lanes instead of round to the left side
+			{"pivot": arch.call(60.0), "len": 5.0, "a": -30.0, "b": 215.0, "on": "ramp:0"},
+			# at the top of the cups lane: each loop swings it, sending the lane's ball off left
+			# into the cups or right towards the cellar
+			{"pivot": [27.8, 84.0], "len": 3.6, "a": 120.0, "b": 60.0, "on": "loop"}],
+		"digital": []}
+
+
+## Every state a multi-stage board can be in: each stage, with the flaps all at a and all at b.
+static func states(spec: Dictionary) -> Array:
+	var out := []
+	for s in range(1, spec.get("stages", []).size() + 1):
+		for side in ["a", "b"]:
+			var v: Dictionary = spec.duplicate(true)
+			v.start_stage = s
+			for tg in v.get("toggles", []):
+				tg.start = side
+			out.append(v)
+	return out
+
+
 ## The spec with its crates blown away: the shots behind them are measured open.
 static func opened(spec: Dictionary) -> Dictionary:
 	var o := spec.duplicate(true)
 	o.digital = o.digital.filter(func(d): return d.kind != "crates")
+	if o.has("stages"):
+		o.start_stage = o.stages.size()     # a multi-stage board measured in its last, most open stage
 	return o
 
 
@@ -164,6 +270,10 @@ static func check(spec: Dictionary) -> Dictionary:
 		print("  %-10s from %s  %4.0f ms  %s" % [sh.shot, "LR"[sh.flipper], sh.total, sh.tier])
 	print("  F %.2f, ball time %.0f s" % [m.fitness, m.metrics.ball_time[0]])
 	print("  launch %.2f, rest points %d" % [BoardGen.launch_rate(spec), BoardGen.rest_points(spec, 4.0).size()])
+	for v in states(spec):
+		var rp := BoardGen.rest_points(v, 4.0)
+		if not rp.is_empty():
+			print("  stage %d flaps %s: rest points %s" % [v.start_stage, v.toggles[0].start if v.has("toggles") else "-", rp])
 	var games := BoardGen.bot_games(spec, 3)
 	print("  bot games end %s, %.0f s a ball" % [games[0], games[1]])
 	return sw
@@ -173,8 +283,8 @@ func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	var out: String = args[0] if args.size() > 0 else "/tmp/pat"
 	DirAccess.make_dir_recursive_absolute(out)
-	for spec in [fan(), side_bank(), loop_stack()]:
-		var id: String = spec.name.to_snake_case()
+	for spec in [fan(), side_bank(), loop_stack(), grand_cafe()]:
+		var id: String = spec.get("id", spec.name.to_snake_case())
 		if args.size() > 2 and not id in args.slice(2):
 			continue
 		spec.id = id
