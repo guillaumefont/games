@@ -1,0 +1,693 @@
+"""Zinc board model: a board DESCRIPTION (boards/src/<id>.yaml) compiled into the game's board
+spec (boards/<id>.json, read by scripts/board.gd), with the invariants checked on the way.
+
+Guillaume, 2026-12-10, after L'Escalier ("the ramps are cramped, angular"): "build some way to
+describe a board model that forces the game to build proper playable boards". A board is
+described by its parts (flippers, lanes, orbits, ramps, kickers, targets, holes, gates) and
+how they join; the geometry is derived here, never drawn by hand, and a description that
+breaks a rule is refused with the reason. Static rules live here; the dynamic ones (shots
+makeable from their flippers, no resting places, ball time) are measured in the game by
+tests/board_test.gd and tools/shot_map.gd.
+
+    python3 tools/model/zmodel.py boards/src/<id>.yaml          # check + write boards/<id>.json
+    python3 tools/model/plan.py boards/src/<id>.yaml out.png    # plan preview with the checks
+
+Units: cm, x right (playfield 0..48, shooter lane 48..52), y up the table. Ball 2.7 cm.
+"""
+import json, math, os, sys
+import yaml
+
+# ------------------------------------------------------------------ physical constants (table.gd)
+BALL = 2.7
+W = 48.0
+L = 128.0
+ARC_C = (26.0, 102.0)
+ARC_R = 26.0
+FLIP_L = (15.2, 15.0)
+FLIP_LEN = 7.6
+FLIP_R1, FLIP_R2 = 1.25, 0.62
+WALL_R = 0.35
+BUMPER_R = 2.6
+
+# ------------------------------------------------------------------ the rules (invariants)
+PLAY = 1.0                    # every lane is at least a ball + this wide
+LANE_MIN = BALL + PLAY        # 3.7
+GAP_MIN, GAP_MAX = BALL + 0.3, BALL + 1.3     # flipper tips apart at rest
+RAMP_HALF = 2.0               # a ramp's inside half-width (scripts/table.gd _add_ramp): 4 cm clear
+RAMP_R_MIN = {"plastic": 9.0, "wire": 7.0}    # centre-line turn radius
+RAMP_R_WANT = 14.0            # what the builder tries first on every corner
+RAMP_CLIMB_MAX = 0.16         # grade on the way up (rise over run)
+RAMP_DESCENT_MAX = 0.20       # grade on the way down
+RAMP_DROP_MAX = 0.45          # grade over the last DROP_LEN of a return (a wire dropping into its inlane)
+DROP_LEN = 14.0
+RAMP_STRAIGHT = 6.0           # a straight run behind the mouth (its walls) before the first turn
+RAMP_CLEAR = 4.0              # height between a ball's floor and anything over it (ball + 1.3 of structure)
+FLOOR_PART_H = 3.2            # walls, posts and targets stand this tall; bumpers 2.6
+CROSS_ANGLE_MIN = 25.0        # crossing ramps cross, they don't run on top of each other
+STACK_MAX = 12.0              # longest run a track may ride over another without saying `over`
+MOUTH_CENTRE_CLEAR = 7.0      # no ramp mouth right in front of the flippers (|x - 24| >= 7)
+POP_GAP_MIN = LANE_MIN        # between two pop bumpers' skirts
+PART_GAP = BALL + 0.15        # between any two floor solids: 0 (joined) or more than a ball
+
+
+class Refused(Exception):
+    pass
+
+
+# ------------------------------------------------------------------ geometry
+def add(a, b): return (a[0] + b[0], a[1] + b[1])
+def sub(a, b): return (a[0] - b[0], a[1] - b[1])
+def mul(a, k): return (a[0] * k, a[1] * k)
+def dot(a, b): return a[0] * b[0] + a[1] * b[1]
+def cross(a, b): return a[0] * b[1] - a[1] * b[0]
+def length(a): return math.hypot(a[0], a[1])
+def dist(a, b): return math.hypot(a[0] - b[0], a[1] - b[1])
+def perp(a): return (-a[1], a[0])
+def mirror(p): return (W - p[0], p[1])
+
+
+def norm(a):
+    l = length(a)
+    return (a[0] / l, a[1] / l) if l > 1e-9 else (0.0, 0.0)
+
+
+def seg_dist(p, a, b):
+    ab = sub(b, a)
+    t = max(0.0, min(1.0, dot(sub(p, a), ab) / (dot(ab, ab) + 1e-12)))
+    return dist(p, add(a, mul(ab, t)))
+
+
+def segseg(a, b, c, d):
+    """Distance between segments a-b and c-d."""
+    r, s = sub(b, a), sub(d, c)
+    den = cross(r, s)
+    if abs(den) > 1e-12:
+        t = cross(sub(c, a), s) / den
+        u = cross(sub(c, a), r) / den
+        if 0 <= t <= 1 and 0 <= u <= 1:
+            return 0.0
+    return min(seg_dist(a, c, d), seg_dist(b, c, d), seg_dist(c, a, b), seg_dist(d, a, b))
+
+
+def offset_line(a, b, d):
+    n = perp(norm(sub(b, a)))
+    return add(a, mul(n, d)), add(b, mul(n, d))
+
+
+def intersect(a, b, c, d):
+    r, s = sub(b, a), sub(d, c)
+    t = cross(sub(c, a), s) / cross(r, s)
+    return add(a, mul(r, t))
+
+
+def cell(v):
+    """[x, y] in cm, or a grid cell like "c12" (columns a-h of 6 cm, rows 1-16 of 8 cm): its centre."""
+    if isinstance(v, str):
+        col = "abcdefgh".index(v[0].lower())
+        row = int(v[1:])
+        return (col * 6.0 + 3.0, (row - 1) * 8.0 + 4.0)
+    return (float(v[0]), float(v[1]))
+
+
+def arch_y(x):
+    """The cabinet's inside top at x."""
+    dx = x - ARC_C[0]
+    return ARC_C[1] + math.sqrt(max(0.0, ARC_R ** 2 - dx * dx))
+
+
+def rounded(pts, r_want, r_min, what, first_straight=0.0, step=1.0):
+    """The polyline through pts with every corner replaced by a circular arc: the largest radius
+    up to r_want that fits between its neighbours. Refuses a corner that can only take less than
+    r_min. Returns (samples, min radius used)."""
+    pts = [tuple(p) for p in pts]
+    n = len(pts)
+    if n < 2:
+        raise Refused(f"{what}: needs at least two points")
+    turn = [0.0] * n
+    for i in range(1, n - 1):
+        u, v = norm(sub(pts[i], pts[i - 1])), norm(sub(pts[i + 1], pts[i]))
+        turn[i] = math.acos(max(-1.0, min(1.0, dot(u, v))))
+        if turn[i] > math.radians(170):
+            raise Refused(f"{what}: turns back on itself at {fmt(pts[i])}: give the turn two corners")
+    # each segment is shared by its two corners, in proportion to how much each turns
+    seglen = [dist(pts[i], pts[i + 1]) for i in range(n - 1)]
+    avail = [0.0] * n
+    for i in range(1, n - 1):
+        def share(j, k_this, k_other, end_need):
+            if k_other <= 0:
+                return max(0.0, seglen[j] - end_need)
+            tt, to = math.tan(turn[k_this] / 2), math.tan(turn[k_other] / 2)
+            return seglen[j] * tt / (tt + to + 1e-12)
+        before = share(i - 1, i, i - 1 if i - 1 > 0 else -1, first_straight if i - 1 == 0 else 0.0)
+        after = share(i, i, i + 1 if i + 1 < n - 1 else -1, 0.0)
+        avail[i] = min(before, after)
+    out = [pts[0]]
+    rmin = math.inf
+    for i in range(1, n - 1):
+        if turn[i] < 1e-3:
+            out.append(pts[i])
+            continue
+        t_need = r_want * math.tan(turn[i] / 2)
+        tl = min(t_need, avail[i])
+        r = tl / math.tan(turn[i] / 2)
+        if r < r_min - 1e-6:
+            raise Refused(f"{what}: the corner at {fmt(pts[i])} turns {math.degrees(turn[i]):.0f} deg but only "
+                          f"fits a {r:.1f} cm radius (needs >= {r_min:.0f}): move its neighbours away or soften the turn")
+        rmin = min(rmin, r)
+        u, v = norm(sub(pts[i], pts[i - 1])), norm(sub(pts[i + 1], pts[i]))
+        a = sub(pts[i], mul(u, tl))
+        b = add(pts[i], mul(v, tl))
+        side = 1.0 if cross(u, v) > 0 else -1.0
+        c = add(a, mul(perp(u), r * side))
+        a0 = math.atan2(a[1] - c[1], a[0] - c[0])
+        sweep = turn[i] * side
+        k = max(2, int(abs(sweep) * r / step))
+        out.append(a)
+        for j in range(1, k):
+            ang = a0 + sweep * j / k
+            out.append((c[0] + r * math.cos(ang), c[1] + r * math.sin(ang)))
+        out.append(b)
+    out.append(pts[-1])
+    return resample(out, step), rmin
+
+
+def resample(pts, step):
+    out = [pts[0]]
+    for i in range(len(pts) - 1):
+        a, b = pts[i], pts[i + 1]
+        d = dist(a, b)
+        k = max(1, int(round(d / step)))
+        for j in range(1, k + 1):
+            out.append(add(a, mul(sub(b, a), j / k)))
+    # drop duplicates
+    clean = [out[0]]
+    for p in out[1:]:
+        if dist(p, clean[-1]) > 1e-3:
+            clean.append(p)
+    return clean
+
+
+def cumlen(pts):
+    c = [0.0]
+    for i in range(1, len(pts)):
+        c.append(c[-1] + dist(pts[i], pts[i - 1]))
+    return c
+
+
+def min_radius(pts):
+    best = math.inf
+    for i in range(2, len(pts) - 2):
+        a, b, c = pts[i - 2], pts[i], pts[i + 2]
+        cr = abs(cross(sub(b, a), sub(c, a)))
+        if cr > 1e-9:
+            best = min(best, dist(a, b) * dist(b, c) * dist(c, a) / (2 * cr))
+    return best
+
+
+def fmt(p):
+    return f"({p[0]:.0f}, {p[1]:.0f}) [{cell_name(p)}]"
+
+
+def cell_name(p):
+    col = "abcdefgh"[max(0, min(7, int(p[0] // 6)))]
+    return f"{col}{max(1, min(16, int(p[1] // 8) + 1))}"
+
+
+# ------------------------------------------------------------------ the board
+class Board:
+    def __init__(self, desc):
+        self.d = desc
+        self.spec = {}
+        self.checks = []       # (ok, rule, detail)
+        self.floor = []        # floor solids for the pinch check: (kind, name, segments [(a, b)], radius)
+        self.tracks = []       # (name, kind, pts [(x, y)], z [..], half width, over [names])
+        self.draw = {"lanes": [], "labels": []}
+
+    def ok(self, cond, rule, detail):
+        self.checks.append((bool(cond), rule, detail))
+        return cond
+
+    def must(self, cond, rule, detail):
+        self.ok(cond, rule, detail)
+        if not cond:
+            raise Refused(f"{rule}: {detail}")
+
+    def solid(self, kind, name, pts, r, closed=False):
+        segs = [(tuple(pts[i]), tuple(pts[i + 1])) for i in range(len(pts) - 1)]
+        if closed:
+            segs.append((tuple(pts[-1]), tuple(pts[0])))
+        if len(pts) == 1:
+            segs = [(tuple(pts[0]), tuple(pts[0]))]
+        self.floor.append((kind, name, segs, r))
+
+
+def compile_board(desc):
+    b = Board(desc)
+    meta = desc["board"]
+    b.spec.update({"id": meta["id"], "name": meta["name"], "about": meta.get("about", ""),
+                   "pattern": "model", "deflectors": False})
+    _bottom(b, desc.get("bottom", {}))
+    for side, o in desc.get("orbits", {}).items():
+        _orbit(b, side, o)
+    if "upper" in desc:
+        _upper(b, desc["upper"])
+    for i, (rid, r) in enumerate(desc.get("ramps", {}).items()):
+        _ramp(b, rid, r, i)
+    b.ramp_ids = list(desc.get("ramps", {}).keys())
+    for name, f in desc.get("flaps", {}).items():
+        _flap(b, name, f)
+    _pops(b, desc.get("pops", []))
+    if "lanes" in desc:
+        _top_lanes(b, desc["lanes"])
+    for name, rl in desc.get("rails", {}).items():
+        _rail(b, name, rl)
+    if "bank" in desc:
+        _bank(b, desc["bank"])
+    for name, t in desc.get("standups", {}).items():
+        _standup(b, name, t)
+    if "scoop" in desc:
+        _scoop(b, desc["scoop"])
+    for k in ("arrows", "paint"):
+        if k in desc:
+            b.spec[k] = desc[k]
+    for dg in desc.get("digital", []):
+        _digital(b, dg)
+    # (ramp mouths already get an arrow insert in the game)
+    _crossings(b)
+    _pinches(b)
+    return b
+
+
+# ------------------------------------------------------------------ bottom: flippers, lanes, slings
+def _bottom(b, d):
+    wo = float(d.get("outlane", 4.0))
+    wi = float(d.get("inlane", 4.0))
+    top = float(d.get("top", 34.0))
+    piv = FLIP_L
+    b.must(wi >= LANE_MIN, "Inlane width", f"{wi:.1f} cm clear (needs >= {LANE_MIN:.1f})")
+    b.must(wo >= LANE_MIN, "Outlane width", f"{wo:.1f} cm clear (needs >= {LANE_MIN:.1f})")
+    tip = add(piv, mul((math.cos(math.radians(-30)), math.sin(math.radians(-30))), FLIP_LEN))
+    gap = (W - tip[0]) - tip[0] - 2 * FLIP_R2
+    b.must(GAP_MIN <= gap <= GAP_MAX, "Flipper gap", f"tips {gap:.1f} cm apart at rest ({GAP_MIN:.1f}-{GAP_MAX:.1f})")
+    xs = wo + WALL_R
+    xi = xs + WALL_R + wi + WALL_R
+    guide_a = (xs, 20.0)
+    guide_b = (piv[0] - 0.2, piv[1] + FLIP_R1 + 0.05)
+    ga, gb = offset_line(guide_a, guide_b, wi + 2 * WALL_R)
+    corner_in = intersect((xi, top), (xi, 0), ga, gb)
+    end_in = add(gb, mul(norm(sub(ga, gb)), 2.4))
+    oa, ob = offset_line(guide_a, guide_b, -(wo + 2 * WALL_R))
+    corner_out = intersect((0, 30), (0, 0), oa, ob)
+    under = (piv[0] - 3.0, piv[1] - (FLIP_R1 + BALL + PLAY + WALL_R + 0.6))
+    drain = (piv[0] + 2.0, under[1] - 1.6)
+    corner = [(0.0, 22.0), corner_out, under, drain, (drain[0], 5.5)]
+    # the sling: posts just inside the island's corners
+    isl = [(xi, top - 3.0), corner_in, end_in]
+    c = mul(add(add(isl[0], isl[1]), isl[2]), 1 / 3)
+    sl = [add(p, mul(norm(sub(c, p)), 0.6)) for p in isl]
+    face = dist(sl[0], sl[2])
+    ang = math.degrees(math.atan2(abs(sl[2][1] - sl[0][1]), abs(sl[2][0] - sl[0][0])))
+    b.must(dist(sl[1], sl[2]) >= 4.0, "Sling body", f"{dist(sl[1], sl[2]):.1f} cm at the base (>= 4)")
+    b.must(face >= 7.0, "Sling face", f"{face:.1f} cm (>= 7)")
+    b.must(55 <= ang <= 72, "Sling angle", f"{ang:.0f} deg from horizontal (55-72)")
+    b.ok(True, "Inlane feeds its flipper", f"guide ends on the flipper base")
+    clear = min(seg_dist(piv, under, drain), seg_dist(piv, drain, (drain[0], 5.5))) - WALL_R - FLIP_R1
+    b.must(clear >= LANE_MIN, "Outlane reaches the drain", f"{clear:.1f} cm under the flipper pivot")
+    b.spec["lower"] = {"sep_top": [xs, top], "guide_a": list(guide_a), "guide_b": list(guide_b),
+                       "sling": [list(p) for p in sl], "corner": [list(p) for p in corner],
+                       "walls": [[[xi, top], [xi, top - 3.0]]]}
+    b.lower = b.spec["lower"]
+    b.inlane_x = (xs + xi) / 2          # centre of the left inlane
+    b.inlane_top = top
+    for m in (lambda p: p, mirror):
+        b.solid("wall", "inlane guide", [m((xs, top)), m(guide_a), m(guide_b)], WALL_R)
+        b.solid("wall", "corner", [m(p) for p in corner], WALL_R)
+        b.solid("sling", "sling", [m(p) for p in sl], 0.55, closed=True)
+        b.solid("wall", "inlane wall", [m((xi, top)), m((xi, top - 3.0))], WALL_R)
+    b.solid("wall", "cabinet", [(0, 22), (0, ARC_C[1])], 0.0)
+    b.solid("wall", "cabinet", [(W, 22), (W, ARC_C[1])], 0.0)
+
+
+# ------------------------------------------------------------------ orbits
+def _orbit(b, side, o):
+    left = side == "left"
+    gx = float(o["guide"])
+    clear = (gx - WALL_R) if left else (W - gx - WALL_R)
+    b.must(clear >= LANE_MIN, f"Orbit {side} width", f"{clear:.1f} cm clear (needs >= {LANE_MIN:.1f})")
+    y0, y1 = float(o["from"]), float(o["to"])
+    b.spec.setdefault("orbits", []).append({"side": side, "guide_x": gx, "y0": y0, "y1": y1,
+                                             "gate": o.get("gate", True), "name": o.get("name", "")})
+    b.solid("wall", f"orbit {side} guide", [(gx, y0), (gx, y1)], WALL_R)
+    b.solid("post", f"orbit {side} post", [(gx, y0)], 0.6)
+    outer = 0.0 if left else W
+    b.tracks.append((f"orbit {side}", "floor", [((outer + gx) / 2, y) for y in frange(y0, y1, 1.0)],
+                     None, clear / 2, []))
+    b.draw["lanes"].append(([(outer, y0), (gx, y0), (gx, y1), (outer, y1)], "orbit", o.get("name", f"orbit")))
+
+
+def frange(a, b, s):
+    n = max(1, int(abs(b - a) / s))
+    return [a + (b - a) * i / n for i in range(n + 1)]
+
+
+# ------------------------------------------------------------------ upper flipper
+def _upper(b, u):
+    piv = cell(u["pivot"])
+    right = u.get("side", "left") == "right"
+    ln = float(u.get("length", 6.0))
+    rest, up = float(u.get("rest", -30)), float(u.get("up", 28))
+    b.spec["upper"] = {"pivot": list(piv), "right": right, "len": ln,
+                       "rest": (180 - rest if right else rest) if False else rest, "up": up}
+    # the flipper sweeps a fan: nothing solid may sit in it
+    sweep = []
+    for a in frange(rest, up, 4.0):
+        ar = math.radians(a)
+        d = (math.cos(ar) * (-1 if right else 1), math.sin(ar))
+        sweep.append(add(piv, mul(d, ln)))
+    b.upper_sweep = (piv, sweep, ln)
+    b.solid("flipper", "upper flipper", [piv] + sweep, FLIP_R2)
+    b.solid("flipper", "upper flipper pivot", [piv], FLIP_R1)
+    if "feed" in u:
+        # a lane down onto the flipper's base, like an inlane: the guide ends on the pivot
+        f = u["feed"]
+        pts = [cell(p) for p in f["guide"]]
+        b.spec.setdefault("rails", []).append([list(p) for p in pts])
+        b.solid("wall", "upper feed guide", pts, WALL_R)
+        if "inner" in f:
+            pin = [cell(p) for p in f["inner"]]
+            b.spec["rails"].append([list(p) for p in pin])
+            b.solid("wall", "upper feed inner", pin, WALL_R)
+            w = min(seg_dist(p, pts[i], pts[i + 1]) for p in pin[:-1] for i in range(len(pts) - 1)) - 2 * WALL_R
+            b.must(w >= LANE_MIN, "Upper flipper feed width", f"{w:.1f} cm clear (needs >= {LANE_MIN:.1f})")
+        end = pts[-1]
+        gapf = dist(end, piv) - FLIP_R1
+        b.must(gapf < 0.8, "Feed ends on the upper flipper", f"{gapf:.1f} cm from its base")
+
+
+# ------------------------------------------------------------------ ramps
+def _ramp(b, rid, r, i):
+    kind = r.get("kind", "plastic")          # plastic | wire | plastic>wire (plastic, then a wireform)
+    rmin = RAMP_R_MIN["plastic" if kind == "plastic" else "wire"]
+    mouth = cell(r["mouth"])
+    feeder = r["from"]                        # L, R (or U): the flipper that makes it
+    tip = {"L": (21.8, 18.8), "R": (W - 21.8, 18.8)}.get(feeder)
+    if feeder == "U":
+        piv, sweep, ln = b.upper_sweep
+        tip = sweep[len(sweep) // 2]
+    face = norm(sub(mouth, tip))                # the mouth faces the flipper that shoots it...
+    dirv = norm(cell(r["dir"])) if "dir" in r else face
+    off = math.degrees(math.acos(max(-1.0, min(1.0, dot(dirv, face)))))
+    b.must(off <= 25.0, f"Ramp {rid} faces its flipper", f"mouth turned {off:.0f} deg from flipper {feeder}'s line (max 25)")
+    if feeder in ("L", "R"):
+        b.must(abs(mouth[0] - W / 2) >= MOUTH_CENTRE_CLEAR, f"Ramp {rid} mouth",
+               f"x {mouth[0]:.0f}: not right in front of the flippers (|x - 24| >= {MOUTH_CENTRE_CLEAR:.0f})")
+    lead = float(r.get("lead", RAMP_STRAIGHT + 8.0))
+    pts = [mouth, add(mouth, mul(dirv, lead))] + [cell(p) for p in r["via"]]
+    ex = r["exit"]
+    exit_kind = "inlane" if isinstance(ex, str) and ex.startswith("inlane") else "point"
+    if exit_kind == "inlane":
+        x = b.inlane_x if ex.endswith("L") else W - b.inlane_x
+        end_y = b.inlane_top - 4.0
+        pts += [(x, b.inlane_top + 16.0), (x, end_y)]
+    else:
+        pts += [cell(p) for p in ex]
+    path, rmin_used = rounded(pts, float(r.get("r", RAMP_R_WANT)), rmin, f"Ramp {rid}", RAMP_STRAIGHT)
+    b.ok(True, f"Ramp {rid} curves", f"every turn >= {rmin_used:.1f} cm radius (needs >= {rmin:.0f}): no corners")
+    if kind == "plastic>wire":
+        # the plastic part (wide, solid) needs the plastic radius; the wireform after it the wire one
+        cum0 = cumlen(path)
+        cut = float(r.get("plastic_to", 0.45)) * cum0[-1]
+        part = [p for p, s_ in zip(path, cum0) if s_ <= cut]
+        rp = min_radius(part)
+        b.must(rp >= RAMP_R_MIN["plastic"] - 0.3, f"Ramp {rid} plastic part",
+               f"plastic for {cut:.0f} cm, turning at >= {min(rp, 99):.1f} cm (needs >= {RAMP_R_MIN['plastic']:.0f}), then a wireform")
+    # height: climb at a set grade to the peak, hold, come down; a return drops steeply at the end
+    cum = cumlen(path)
+    total = cum[-1]
+    peak = float(r.get("peak", 6.5))
+    climb = float(r.get("climb", 0.13))
+    desc = float(r.get("descent", 0.12))
+    drop = float(r.get("drop", 0.40))
+    z = []
+    for s in cum:
+        up = climb * s
+        tail = total - s
+        down = desc * tail if tail > DROP_LEN else min(desc * DROP_LEN, peak) * 0 + drop * tail
+        if tail > DROP_LEN:
+            down = drop * DROP_LEN + desc * (tail - DROP_LEN)
+        z.append(max(0.0, min(peak, up, down)))
+    if r.get("hold"):
+        # keep the height until `hold` cm from the end (a return riding over floor parts)
+        pass
+    b.must(max(z) >= peak - 0.05, f"Ramp {rid} height",
+           f"reaches {max(z):.1f} of {peak:.1f} cm: too short for its climb and descent")
+    gr = max((z[k + 1] - z[k]) / max(1e-6, cum[k + 1] - cum[k]) for k in range(len(z) - 1))
+    gd = max((z[k] - z[k + 1]) / max(1e-6, cum[k + 1] - cum[k]) for k in range(len(z) - 1))
+    b.must(gr <= RAMP_CLIMB_MAX + 1e-6, f"Ramp {rid} climb", f"{gr * 100:.0f}% (max {RAMP_CLIMB_MAX * 100:.0f}%)")
+    b.must(gd <= RAMP_DROP_MAX + 1e-6, f"Ramp {rid} descent", f"{gd * 100:.0f}% (max {RAMP_DROP_MAX * 100:.0f}% at the drop)")
+    b.ok(True, f"Ramp {rid} profile", f"{total:.0f} cm long, climbs {climb * 100:.0f}% to {peak:.1f} cm, "
+         f"drops {drop * 100:.0f}% into {ex if isinstance(ex, str) else 'its exit'}")
+    # cabinet: the ramp's walls stay inside the table
+    half = RAMP_HALF + 0.6
+    for p in path:
+        inside = half <= p[0] <= W - half and p[1] <= arch_y(p[0]) - half
+        if not inside:
+            b.must(False, f"Ramp {rid} inside the cabinet", f"its wall leaves the table at {fmt(p)}")
+    b.ok(True, f"Ramp {rid} inside the cabinet", "walls clear of the cabinet")
+    mouth_half = float(r.get("mouth_half", 2.9))
+    spec = {"name": r.get("name", rid), "mouth": list(mouth), "dir": [round(dirv[0], 4), round(dirv[1], 4)],
+            "half": mouth_half, "wire": kind == "wire",
+            "path": _sparse(path, z, 3.0)}
+    if kind == "plastic>wire":
+        spec["plastic_to"] = float(r.get("plastic_to", 0.55))
+    spec["mouth_layers"] = "own"     # mouth walls on the floor and its own layer: other ramps pass over
+    b.spec.setdefault("ramps", []).append(spec)
+    b.tracks.append((f"ramp {rid}", "ramp", path, z, half, [o for o in r.get("over", [])]))
+    # the mouth walls are floor solids
+    pv = perp(dirv)
+    a0, a1 = sub(mouth, mul(dirv, 3.0)), add(mouth, mul(dirv, 5.0))
+    for sd in (-1, 1):
+        b.solid("wall", f"ramp {rid} mouth", [add(a0, mul(pv, sd * mouth_half)), add(a1, mul(pv, sd * mouth_half))], 0.4)
+    apex = add(a1, mul(dirv, 2.6))
+    b.solid("wall", f"ramp {rid} roof", [add(a1, mul(pv, mouth_half)), apex, add(a1, mul(pv, -mouth_half))], 0.4)
+
+
+def _digital(b, dg):
+    """Things only a digital table can do (Guillaume, 2026-12-09). crates: a diamond stack of
+    wine crates walls in the scoop; `goal` shots of the `trigger` kinds blow it up."""
+    if dg["kind"] == "crates":
+        c = cell(dg.get("at", b.spec["scoop"]["p"]))
+        h = float(dg.get("half", 3.4))
+        b.spec.setdefault("digital", []).append({"kind": "crates", "c": list(c), "half": h,
+                                                 "trigger": dg["trigger"], "goal": int(dg["goal"])})
+        b.solid("wall", "crates", [(c[0], c[1] + h), (c[0] + h, c[1]), (c[0], c[1] - h), (c[0] - h, c[1])], 0.3, closed=True)
+        b.ok(True, "Crates", f"blown up by {dg['goal']} shots of {dg['trigger']}")
+    else:
+        b.spec.setdefault("digital", []).append(dg)
+
+
+def _auto_arrows(b):
+    """A painted arrow in front of every ramp mouth, along the shot."""
+    if "arrows" in b.spec:
+        return
+    arrows = []
+    for r in b.spec.get("ramps", []):
+        m, d = r["mouth"], r["dir"]
+        arrows.append({"p": [round(m[0] - d[0] * 9.5, 2), round(m[1] - d[1] * 9.5, 2)],
+                       "deg": round(math.degrees(math.atan2(d[1], d[0])), 1), "text": ""})
+    b.spec["arrows"] = arrows
+
+
+def _flap(b, name, f):
+    """A diverter flap on the floor: swings between `open` and `closed` (degrees) each time
+    `swap` happens ("ramp B", "orbit", ...). Both positions must keep the no-pinch rule."""
+    piv = cell(f["pivot"])
+    ln = float(f["length"])
+    sw = f["swap"]
+    if sw.startswith("ramp "):
+        sw = "ramp:%d" % b.ramp_ids.index(sw.split()[1])
+    b.spec.setdefault("toggles", []).append({"pivot": list(piv), "len": ln, "a": float(f["open"]),
+                                             "b": float(f["closed"]), "on": sw, "start": "a"})
+    for k in ("open", "closed"):
+        a = math.radians(float(f[k]))
+        b.solid("wall", f"flap {name} ({k})", [piv, add(piv, (math.cos(a) * ln, math.sin(a) * ln))], 0.3)
+    b.ok(True, f"Flap {name}", f"swaps on {f['swap']}; checked for pinches in both positions")
+
+
+def _sparse(path, z, step):
+    """Every `step` cm of the centre line (the game smooths it again with Catmull-Rom): dense
+    points make the wireform's rails wobble."""
+    cum = cumlen(path)
+    out, nxt = [], 0.0
+    for p, zz, s in zip(path, z, cum):
+        if s >= nxt:
+            out.append([round(p[0], 2), round(p[1], 2), round(zz, 2)])
+            nxt = s + step
+    last = [round(path[-1][0], 2), round(path[-1][1], 2), round(z[-1], 2)]
+    if out[-1] != last:
+        if cum[-1] - (nxt - step) < step * 0.5:
+            out[-1] = last
+        else:
+            out.append(last)
+    return out
+
+
+# ------------------------------------------------------------------ pops, top lanes, rails, targets, scoop
+def _pops(b, pops):
+    ps = [cell(p) for p in pops]
+    b.spec["bumpers"] = [list(p) for p in ps]
+    for i, p in enumerate(ps):
+        b.solid("bumper", f"pop {i + 1}", [p], BUMPER_R)
+    for i in range(len(ps)):
+        for j in range(i + 1, len(ps)):
+            g = dist(ps[i], ps[j]) - 2 * BUMPER_R
+            b.must(g >= POP_GAP_MIN, "Pop spacing", f"pops {i + 1} and {j + 1}: {g:.1f} cm apart (>= {POP_GAP_MIN:.1f})")
+    if ps:
+        b.ok(True, "Pop spacing", f"{len(ps)} pops, every pair more than a ball + 1 cm apart")
+
+
+def _top_lanes(b, ln):
+    g = [float(x) for x in ln["guides"]]
+    y0, y1 = float(ln["y"][0]), float(ln["y"][1])
+    for i in range(len(g) - 1):
+        b.must(g[i + 1] - g[i] - 2 * WALL_R >= LANE_MIN, "Top lane width", f"{g[i + 1] - g[i] - 0.7:.1f} cm")
+    b.spec["lanes"] = {"guides": g, "y0": y0, "y1": y1}
+    for x in g:
+        b.solid("wall", "top lane guide", [(x, y0), (x, y1)], WALL_R)
+        b.must(y1 <= arch_y(x) - LANE_MIN or x in (0, W), "Top lanes under the arch",
+               f"guide at x {x:.0f} ends {arch_y(x) - y1:.1f} cm under the arch (a ball must pass over it)")
+    b.ok(True, "Top lane width", f"{len(g) - 1} lanes, each >= {LANE_MIN:.1f} cm")
+
+
+def _rail(b, name, rl):
+    pts = [cell(p) for p in rl["pts"]]
+    if rl.get("round", True) and len(pts) > 2:
+        pts, r = rounded(pts, float(rl.get("r", 8.0)), 4.0, f"Rail {name}")
+        pts = pts[::2] + ([pts[-1]] if len(pts) % 2 == 0 else [])
+    b.spec.setdefault("rails", []).append([[round(p[0], 2), round(p[1], 2)] for p in pts])
+    b.solid("wall", f"rail {name}", pts, WALL_R)
+
+
+def _bank(b, k):
+    c = cell(k["at"])
+    n = norm(cell(k["facing"]))
+    b.spec["banks"] = [{"c": list(c), "n": list(n), "count": int(k.get("count", 3)), "w": float(k.get("w", 3.2))}]
+    half = int(k.get("count", 3)) * float(k.get("w", 3.2)) / 2
+    al = perp(n)
+    a, e = sub(c, mul(al, half)), add(c, mul(al, half))
+    apex = sub(c, mul(n, 1.2))
+    b.solid("target", "drop bank", [a, apex, e, a], 0.3)
+    b.bank_face = (a, e, n)
+
+
+def _standup(b, name, t):
+    """A standup target facing `facing` (it should face the flipper that shoots it), with a
+    pointed back so nothing rests on it."""
+    c = cell(t["at"])
+    n = norm(cell(t["facing"]))
+    w = float(t.get("w", 3.0))
+    b.spec.setdefault("standups", []).append({"c": list(c), "n": list(n), "w": w})
+    al = perp(n)
+    a, e = sub(c, mul(al, w / 2)), add(c, mul(al, w / 2))
+    apex = sub(c, mul(n, max(2.5, w / 2 * 0.8)))
+    b.solid("target", f"standup {name}", [a, apex, e, a], 0.3)
+
+
+def _scoop(b, s):
+    p = cell(s["at"])
+    if "kick" in s:          # measured with BoardGen.scoop_eject (tools/model/check.gd prints it)
+        v = cell(s["kick"])
+    else:
+        tgt = {"L": (20.0, 20.0), "R": (W - 20.0, 20.0)}[s.get("kick_to", "L")]
+        v = mul(norm(sub(tgt, p)), float(s.get("speed", 150)))
+    b.spec["scoop"] = {"p": list(p), "kick": [round(v[0], 1), round(v[1], 1)], "fixed": True}
+
+
+# ------------------------------------------------------------------ crossing and spacing rules
+def _crossings(b):
+    tr = b.tracks
+    floor_parts = [f for f in b.floor if f[0] in ("wall", "post", "bumper", "target", "sling", "flipper")]
+    for i in range(len(tr)):
+        n1, k1, p1, z1, h1, over1 = tr[i]
+        # a ramp over floor parts: high enough above them
+        if k1 == "ramp":
+            low = []
+            for kind, name, segs, rr in floor_parts:
+                if name.startswith(n1):
+                    continue
+                need = FLOOR_PART_H + 1.0
+                for j, p in enumerate(p1):
+                    if j < 12:
+                        continue   # its own mouth, on the floor
+                    if j > len(p1) - 18 and name in ("inlane guide", "inlane wall", "sling"):
+                        continue   # it sets the ball down inside its inlane
+                    near = min(seg_dist(p, a, c) for a, c in segs) - rr - h1
+                    if near < 0 and z1[j] < need:
+                        low.append((name, p, z1[j]))
+                        break
+            if low:
+                name, p, zz = low[0]
+                b.must(False, f"{n1} clears the floor", f"{zz:.1f} cm high over the {name} at {fmt(p)} "
+                       f"(needs >= {FLOOR_PART_H + 1.0:.1f})")
+            b.ok(True, f"{n1} clears the floor", "high enough over every floor part it passes")
+        for j in range(i + 1, len(tr)):
+            n2, k2, p2, z2, h2, over2 = tr[j]
+            stacked = 0.0
+            worst = None
+            for a in range(len(p1)):
+                for c in range(0, len(p2)):
+                    dd = dist(p1[a], p2[c])
+                    if dd < h1 + h2:
+                        za = z1[a] if z1 else 0.0
+                        zc = z2[c] if z2 else 0.0
+                        dz = abs(za - zc)
+                        if dz < RAMP_CLEAR:
+                            worst = (p1[a], dz)
+                        stacked += 1.0
+                        break
+            if worst:
+                b.must(False, f"{n1} / {n2}", f"collide at {fmt(worst[0])}: only {worst[1]:.1f} cm apart in height "
+                       f"(needs >= {RAMP_CLEAR:.1f})")
+            if stacked:
+                declared = n2 in over1 or n1 in over2 or n2.split()[-1] in over1 or n1.split()[-1] in over2
+                b.must(stacked <= STACK_MAX or declared, f"{n1} / {n2}",
+                       f"run {stacked:.0f} cm on top of each other (max {STACK_MAX:.0f} unless `over:` says so)")
+                b.ok(True, f"{n1} / {n2}", f"{'rides over' if stacked > STACK_MAX else 'crosses'} with "
+                     f">= {RAMP_CLEAR:.1f} cm clearance ({stacked:.0f} cm overlap)")
+
+
+def _pinches(b):
+    sol = b.floor
+    worst = None
+    for i in range(len(sol)):
+        for j in range(i + 1, len(sol)):
+            gi, gj = sol[i], sol[j]
+            if gi[1] == gj[1] or {gi[1], gj[1]} <= {"upper flipper", "upper flipper pivot", "upper feed guide"}:
+                continue
+            if gi[1].split(" (")[0] == gj[1].split(" (")[0]:
+                continue
+            g = min(segseg(a, c, e, f) for a, c in gi[2] for e, f in gj[2]) - gi[3] - gj[3]
+            if 0.2 < g < PART_GAP and (worst is None or g < worst[0]):
+                worst = (g, gi[1], gj[1])
+    b.must(worst is None, "No pinch gaps", "every gap between floor parts is closed or wider than a ball" if worst is None
+           else f"{worst[0]:.1f} cm between the {worst[1]} and the {worst[2]}: close it or open it to a ball")
+
+
+def main(src, out=None):
+    desc = yaml.safe_load(open(src))
+    try:
+        b = compile_board(desc)
+    except Refused as e:
+        print("REFUSED:", e)
+        return None
+    for ok, rule, detail in b.checks:
+        print(("  ok  " if ok else "  BAD ") + rule + ": " + detail)
+    if out is None:
+        out = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(src))), b.spec["id"] + ".json")
+    json.dump(b.spec, open(out, "w"), indent=1, ensure_ascii=False)
+    print("wrote", out)
+    return b
+
+
+if __name__ == "__main__":
+    main(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else None)
