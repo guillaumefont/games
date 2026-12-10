@@ -652,10 +652,10 @@ func _special(b: Ball, dt: float) -> void:
 			b.z = -2.0
 			if b.hold <= 0.0:
 				# up through the hidden lane and out onto le zinc's descent
-				var r: Table.Ramp = table.ramps[1]
+				var r: Table.Ramp = table.ramps[table.door_ramp]
 				var bi := 0
 				for i in r.pts.size():
-					if Vector2(r.pts[i].x, r.pts[i].y).distance_to(Table.DOOR_OUT) < Vector2(r.pts[bi].x, r.pts[bi].y).distance_to(Table.DOOR_OUT):
+					if Vector2(r.pts[i].x, r.pts[i].y).distance_to(table.door_out) < Vector2(r.pts[bi].x, r.pts[bi].y).distance_to(table.door_out):
 						bi = i
 				var a := r.pts[bi]
 				var c := r.pts[mini(bi + 2, r.pts.size() - 1)]
@@ -668,11 +668,11 @@ func _special(b: Ball, dt: float) -> void:
 				b.v = Vector2(c.x - a.x, c.y - a.y).normalized() * 70.0
 				_event("door_out", 0)
 		"play":
-			if door_t > 0.0 and b.layer == 0 and table.spec.is_empty() and Table.DOOR_ZONE.has_point(b.p):
+			if door_t > 0.0 and b.layer == 0 and table.has_door and table.door_zone.has_point(b.p):
 				b.state = "door"
 				b.hold = 1.3
 				b.v = Vector2.ZERO
-				b.p = Table.DOOR_ZONE.get_center()
+				b.p = table.door_zone.get_center()
 				_event("door", 0)
 				return
 			if b.v.length() < 4.0 and b.p.x < Table.PLAY_W and not _on_raised_flipper(b):
@@ -905,7 +905,7 @@ func _on(kind: String, id: int, value: float) -> void:
 			if caisse % CAISSE_BURST_EVERY == 0 and door_t <= 0.0:
 				add_score(SCORES.burst)
 				_count("burst")
-				if table.spec.is_empty():
+				if table.has_door:
 					say("CAISSE PLEINE", "A SECRET DOOR OPENS", 2.6)
 					_set_door(true)
 				else:

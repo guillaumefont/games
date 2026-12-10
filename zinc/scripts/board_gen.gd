@@ -208,19 +208,62 @@ static func candidate(seed_value: int, archetype: String, flips: Array) -> Dicti
 		r.path = ramp_path(Board.v2(r.mouth), Board.v2(r.dir), r.dir[0] < 0.0, i == 1, rng)
 		if r.path.is_empty():
 			return {}
-	# Upper field: three cups in a triangle, top lanes above them.
-	var bx := rng.randf_range(17.0, 31.0)
-	var by := rng.randf_range(90.0, 98.0)
-	var sp := rng.randf_range(9.0, 10.5)
-	var rot := rng.randf_range(-0.35, 0.35)
-	spec.bumpers = []
-	for k in 3:
-		var a := rot + PI / 2.0 + k * TAU / 3.0
-		var p := Vector2(bx, by) + Vector2(cos(a), sin(a)) * sp / sqrt(3.0)
-		spec.bumpers.append([p.x, p.y])
-	var lx := clampf(bx - 9.0 + rng.randf_range(-3.0, 3.0), 11.0, 19.0)
-	spec.lanes = {"guides": [lx, lx + 6.0, lx + 12.0, lx + 18.0], "y0": 109.0, "y1": 116.0}
+	# Upper field: three cups in a triangle (clear of the shots' paths and the elements), top
+	# lanes above them.
+	if spec.has("scoop"):
+		foot.append([Board.v2(spec.scoop.p), 3.2])
+	var cups_ok := false
+	for attempt in 30:
+		var bx := rng.randf_range(15.0, 33.0)
+		var by := rng.randf_range(88.0, 99.0)
+		var sp := rng.randf_range(9.0, 10.5)
+		var rot := rng.randf_range(-0.35, 0.35)
+		var cups := []
+		var fp := []
+		for k in 3:
+			var a := rot + PI / 2.0 + k * TAU / 3.0
+			var p := Vector2(bx, by) + Vector2(cos(a), sin(a)) * sp / sqrt(3.0)
+			cups.append([p.x, p.y])
+			fp.append([p, Table.BUMPER_R + 0.5])
+		if not _clear(fp, PackedVector2Array(), foot, paths, spec.orbits):
+			continue
+		spec.bumpers = cups
+		foot.append_array(fp)
+		var lx := clampf(bx - 9.0 + rng.randf_range(-3.0, 3.0), 11.0, 19.0)
+		spec.lanes = {"guides": [lx, lx + 6.0, lx + 12.0, lx + 18.0], "y0": 109.0, "y1": 116.0}
+		cups_ok = true
+		break
+	if not cups_ok:
+		return {}
+	# Digital (Guillaume: "objects fly off, explosions, secret doors"): a kiosk that sinks over a
+	# secret door when la caisse bursts, out on a ramp's descent. Needs a ramp and a saucer.
+	spec.digital = []
+	if spec.has("scoop") and not spec.ramps.is_empty():
+		for attempt in 40:
+			var c := Vector2(rng.randf_range(8.0, 40.0), rng.randf_range(76.0, 104.0))
+			if c.y > Table.ARC_C.y and c.distance_to(Table.ARC_C) > Table.ARC_R - 7.0:
+				continue
+			if c.y > 104.0 or (c.x > 16.0 and c.x < 32.0 and c.y > 105.0):
+				continue
+			var fp := [[c, 4.0]]
+			if _near_ramp(c, spec.ramps, 7.0) or not _clear(fp, PackedVector2Array(), foot, paths, spec.orbits):
+				continue
+			spec.digital.append({"kind": "kiosk", "c": [c.x, c.y], "r": 3.0, "ramp": rng.randi_range(0, spec.ramps.size() - 1)})
+			foot.append_array(fp)
+			break
 	return spec
+
+
+## True when c lies within d of any ramp's path seen from above (the kiosk stands 4 cm tall).
+static func _near_ramp(c: Vector2, ramps: Array, d: float) -> bool:
+	for r in ramps:
+		var pts: Array = r.path
+		for i in pts.size() - 1:
+			var a := Vector2(pts[i][0], pts[i][1])
+			var b := Vector2(pts[i + 1][0], pts[i + 1][1])
+			if Geometry2D.get_closest_point_to_segment(c, a, b).distance_to(c) < d:
+				return true
+	return false
 
 
 ## Circles covering an element on the floor.
@@ -329,6 +372,7 @@ static func play_flip(spec: Dictionary, fi: int, st: Array) -> Dictionary:
 	var sim := Sim.new(1, spec)
 	sim.start_game()
 	sim.ball_save = 0.0
+	sim.kickback = false       # measured without the kickback: a ball through an outlane is gone
 	var b: Sim.Ball = sim.balls[0]
 	b.p = st[0]
 	b.v = st[1]
@@ -336,37 +380,77 @@ static func play_flip(spec: Dictionary, fi: int, st: Array) -> Dictionary:
 	var f: Sim.Flipper = sim.flippers[fi]
 	f.held = true
 	var shot := ""
-	var after := ""
-	var t_shot := 0.0
 	var path := PackedVector2Array([b.p])
-	var tail := PackedVector2Array()
-	for i in 180 * Sim.SUB:
-		if i == 24 * Sim.SUB:
-			f.held = false
+	# the flip itself, substep by substep (the flip time is finer than a frame)
+	for i in 24 * Sim.SUB:
 		sim.events.clear()
 		sim._move_flippers(h)
 		if b.state == "play":
 			sim._move_ball(b, h)
 		if i % Sim.SUB == 0:
 			sim._special(b, 1.0 / Sim.HZ)
-			if shot == "":
-				path.append(b.p)
-			else:
-				tail.append(b.p)
+			path.append(b.p)
 		for e in sim.events:
 			if shot == "" and e[0] in SHOT_EVENTS:
 				shot = "%s:%d" % [e[0], e[1]]
-				t_shot = i
-			if e[0] == "drain" or e[0] == "outlane":
-				after = "drain"
-		if after == "drain":
-			break
-		if shot != "" and i - t_shot > 30 and b.layer == 0 and b.state == "play" and _controllable(sim, b):
-			after = "control"
-			break
-	if after == "" :
-		after = "wild"
-	return {"shot": shot, "after": after, "path": path, "tail": tail}
+	f.held = false
+	# then the game goes on, a survival player flipping at what comes down, to the next state
+	var nx := _next_state(sim, b, 3.0, [], b.p.y > 36.0, shot == "")
+	if shot == "":
+		shot = nx.shot
+		path.append_array(nx.trail)
+	return {"shot": shot, "after": nx.state, "secs": 0.4 + nx.secs, "path": path, "tail": nx.trail if shot != "" else PackedVector2Array(),
+		"unfair": nx.unfair}
+
+
+## Plays on from where the ball is, with Bot flipping at balls that come down (the doc's survival
+## player), until the next state: under control at a flipper (rolling in from an inlane, or slow
+## on a flipper), drained (an outlane, or down the middle), or still loose after limit seconds.
+## A ball must first leave the flippers' area (away) before coming back counts as control.
+static func _next_state(sim: Sim, b: Sim.Ball, limit: float, cups: Array, away: bool, watch_shots: bool) -> Dictionary:
+	var bot := Bot.new(3)
+	var dt := 1.0 / Sim.HZ
+	var in_cups := 0.0
+	var trail := PackedVector2Array()
+	var shot := ""
+	for i in int(limit * Sim.HZ):
+		sim.step(bot.input(sim))
+		trail.append(b.p)
+		var secs := (i + 1) * dt
+		for e in sim.events:
+			if watch_shots and shot == "" and e[0] in SHOT_EVENTS:
+				shot = "%s:%d" % [e[0], e[1]]
+			if e[0] == "outlane":
+				return {"state": "X_out", "secs": secs, "cups": in_cups, "unfair": false, "shot": shot, "trail": trail}
+			if e[0] == "drain":
+				return {"state": "X_ctr", "secs": secs, "cups": in_cups, "unfair": not _passed_flippers(trail), "shot": shot, "trail": trail}
+			if e[0] == "inlane" and away:
+				return {"state": "C_L" if e[1] == 0 else "C_R", "secs": secs, "cups": in_cups, "unfair": false, "shot": shot, "trail": trail}
+		if not (b in sim.balls):
+			return {"state": "X_ctr", "secs": secs, "cups": in_cups, "unfair": false, "shot": shot, "trail": trail}
+		for c in cups:
+			if b.p.distance_to(c) < Table.BUMPER_R + 4.0:
+				in_cups += dt
+				break
+		if away and b.p.y < 36.0 and b.layer == 0:
+			watch_shots = false    # back down: what the survival flips make is not this shot
+		away = away or b.p.y > 36.0
+		if away and b.layer == 0 and b.state == "play" and b.v.length() < 80.0:
+			for k in 2:
+				var f: Sim.Flipper = sim.flippers[k]
+				if b.p.distance_to(f.pivot) < f.len + 2.0 and b.p.y < f.pivot.y + 5.0:
+					return {"state": "C_L" if k == 0 else "C_R", "secs": secs, "cups": in_cups, "unfair": false, "shot": shot, "trail": trail}
+	return {"state": "W", "secs": limit, "cups": in_cups, "unfair": false, "shot": shot, "trail": trail}
+
+
+## Whether a drained ball's path came within a flipper's reach (doc: an unfair drain is one the
+## player had no way to save).
+static func _passed_flippers(path: PackedVector2Array) -> bool:
+	for k in range(maxi(path.size() - 40, 0), path.size()):
+		var p := path[k]
+		if p.distance_to(Table.FLIP_L) < Table.FLIP_LEN + Table.BALL_R + 0.5 or p.distance_to(Table.FLIP_R) < Table.FLIP_LEN + Table.BALL_R + 0.5:
+			return true
+	return false
 
 
 ## A ball the player can deal with: low on the table, slow, over a flipper or its inlane.
@@ -403,7 +487,8 @@ static func sweep(spec: Dictionary) -> Dictionary:
 				var sh: Dictionary = shots[k]
 				sh.total += SUB_MS
 				sh.n += 1
-				sh[r.after] = sh.get(r.after, 0) + 1
+				var kind: String = "control" if r.after.begins_with("C_") else ("drain" if r.after.begins_with("X") else "wild")
+				sh[kind] = sh.get(kind, 0) + 1
 				run = run + 1 if run_key == k else 1
 				run_key = k
 				sh.window = maxf(sh.window, run * SUB_MS)
@@ -436,7 +521,7 @@ static func dump(spec: Dictionary, sw: Dictionary) -> Dictionary:
 		var tail := []
 		for p in f.tail:
 			tail.append([snappedf(p.x, 0.1), snappedf(p.y, 0.1)])
-		flips.append({"flipper": f.flipper, "t_ms": f.t_ms, "shot": f.shot, "after": f.after, "path": pts, "tail": tail})
+		flips.append({"flipper": f.flipper, "t_ms": f.t_ms, "shot": f.shot, "after": "control" if f.after.begins_with("C_") else f.after, "path": pts, "tail": tail})
 	var scoop := []
 	if t.has_scoop:
 		scoop = [t.scoop.x, t.scoop.y]
@@ -452,7 +537,7 @@ const MIN_SHOT_MS := 4.0
 
 ## The doc's metrics that the shot sweep can measure, each with its target, weight and
 ## satisfaction (1 inside the range, down to 0 at 50% outside it), and the fitness F.
-static func metrics(spec: Dictionary, sw: Dictionary) -> Dictionary:
+static func metrics(spec: Dictionary, sw: Dictionary, mk: Dictionary = {}) -> Dictionary:
 	var shots := []
 	for k in sw.shots:
 		if sw.shots[k].total >= MIN_SHOT_MS:
@@ -470,7 +555,7 @@ static func metrics(spec: Dictionary, sw: Dictionary) -> Dictionary:
 		if sh.shot.begins_with("scoop"):
 			stops += 1
 	var n := shots.size()
-	var q: Dictionary = ARCHETYPES[spec.archetype]
+	var q: Dictionary = ARCHETYPES[spec.get("archetype", "flow")]
 	# a ramp nobody misses is no challenge (Guillaume, 2026-12-09: "the middle ramp is so wide
 	# that I never miss it anymore"): an easy ramp sinks the board
 	var easy_ramp := 0
@@ -485,6 +570,18 @@ static func metrics(spec: Dictionary, sw: Dictionary) -> Dictionary:
 	m.stop_shots = [mini(stops, 1) + (1 if spec.has("scoop") else 0) - mini(stops, 1), 1, 2, 0.5]
 	m.flipper_balance = [float(per_flipper[0]) / maxf(n, 1), 0.4, 0.6, 0.5]
 	m.easy_ramps = [easy_ramp, 0, 0, 2.0]
+	if not mk.is_empty():
+		var mid: Dictionary = mk.intermediate
+		# the doc's 60-120 s, calibrated as it asks on a board Guillaume plays: Le Zinc measures
+		# ~27 s for the intermediate player in this chain (no kickback, survival bot)
+		m.ball_time = [mid.t_ball, 30.0, 60.0, 2.0]
+		m.skill_gradient = [mk.expert.t_ball / maxf(mk.novice.t_ball, 0.1), 4.0, 8.0, 1.5]
+		m.drain_mix = [mid.outlane_share, 0.4, 0.6, 0.5]
+		m.unfair_drains = [mk.unfair_share, 0.0, 0.02, 2.0]
+		m.flipper_balance = [mid.left_share, 0.4, 0.6, 0.5]
+		m.chaos_share = [mid.chaos_share, 0.1, 0.2, 0.5]
+		m.asymmetry = [mk.asymmetry, 0.3, 0.7, 0.5]
+		m.combos = [mk.combos, 3, 99, 1.0]
 	var total := 0.0
 	var wsum := 0.0
 	for k in m:
@@ -630,3 +727,272 @@ static func bot_games(spec: Dictionary, n: int) -> Array:
 		ended = ended and sim.state == "over"
 		secs += sim.t
 	return [ended, secs / (n * Sim.BALLS_PER_GAME)]
+
+
+# ---------------------------------------------------------------- the board as a Markov chain
+
+## Timing error of a novice, an intermediate and an expert player, ms (doc: "Hit probability").
+const SIGMA := {"novice": 30.0, "intermediate": 15.0, "expert": 7.0}
+## Seconds a player spends with the ball under control before shooting (the roll in from the
+## inlane, a cradle): added to every control state's dwell.
+const CONTROL_DWELL := 1.5
+const STATES := ["L", "C_L", "C_R", "W"]       # transient: launch, control left/right, wild
+const SINKS := ["X_out", "X_ctr"]
+
+
+## Wild balls (doc: "Wild outcomes"): balls let go across the mid and upper field with a random
+## push, no flipping, until a flipper has them, they drain, or 8 s pass. Also how long each
+## spends among the cups (the chaos share).
+static func wild_runs(spec: Dictionary, n: int) -> Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	var t := Table.new(spec)
+	var cups := []
+	for c in t.circles:
+		if c.kind == "bumper":
+			cups.append(c.c)
+	var runs := []
+	while runs.size() < n:
+		var p := Vector2(rng.randf_range(6.0, 42.0), rng.randf_range(44.0, 104.0))
+		if p.y > Table.ARC_C.y and p.distance_to(Table.ARC_C) > Table.ARC_R - 3.0:
+			continue
+		if _inside_solid(t, p):
+			continue
+		var a := rng.randf_range(0.0, TAU)
+		runs.append(_follow(spec, p, Vector2(cos(a), sin(a)) * rng.randf_range(40.0, 200.0), cups, 8.0))
+	return runs
+
+
+## Follows one loose ball (no flipping) to its next state: [state, seconds, seconds among the
+## cups, and for a centre drain whether it was unfair].
+static func _follow(spec: Dictionary, p: Vector2, v: Vector2, cups: Array, limit: float) -> Array:
+	var sim := Sim.new(1, spec)
+	sim.start_game()
+	sim.ball_save = 0.0
+	sim.kickback = false
+	var b: Sim.Ball = sim.balls[0]
+	b.p = p
+	b.v = v
+	var nx := _next_state(sim, b, limit, cups, p.y > 36.0, false)
+	return [nx.state, nx.secs, nx.cups, nx.unfair]
+
+
+## Launches across the plunger's useful range, to their next state.
+static func launch_runs(spec: Dictionary) -> Array:
+	var runs := []
+	for k in 10:
+		var speed := Sim.plunge_speed(0.45 + 0.55 * k / 9.0)
+		runs.append(_follow(spec, Vector2(Table.LANE_X, Table.PLUNGER_Y + Table.BALL_R + 0.01), Vector2(0, speed), [], 8.0))
+	return runs
+
+
+## The chain for one player (doc: "The board as a Markov chain"). From a control state the player
+## aims at one of that flipper's shots, chosen uniformly; their flip lands around the shot's
+## centre with a normal timing error of sigma ms, and the flips actually measured at those times
+## say where the ball goes next and how long it takes. Returns ball time, drain mix, flipper
+## balance, chaos share and each shot's hit probability and risk.
+static func chain(sw: Dictionary, wild: Array, launch: Array, sigma: float) -> Dictionary:
+	var Q := []
+	var R := []
+	var tau := []
+	for s in STATES:
+		Q.append([0.0, 0.0, 0.0, 0.0])
+		R.append([0.0, 0.0])
+		tau.append(0.0)
+	var cups_per_wild := 0.0
+	var shot_stats := {}
+	# launch and wild: straight from their runs
+	for pair in [[0, launch], [3, wild]]:
+		var row: int = pair[0]
+		var runs: Array = pair[1]
+		for r in runs:
+			_add(Q, R, row, r[0], 1.0 / runs.size())
+			tau[row] += r[1] / runs.size()
+			if row == 3:
+				cups_per_wild += r[2] / runs.size()
+	# control states: an aimed flip at each shot of that flipper
+	for fi in 2:
+		var row := 1 + fi
+		var flips := []
+		for f in sw.flips:
+			if f.flipper == fi:
+				flips.append(f)
+		var aims := {}
+		for k in sw.shots:
+			var sh: Dictionary = sw.shots[k]
+			if sh.flipper == fi and sh.total >= MIN_SHOT_MS:
+				aims[k] = _aim(flips, sh.shot)
+		if aims.is_empty():
+			aims["none"] = flips[flips.size() / 2].t_ms
+		for k in aims:
+			var w := _weights(flips, aims[k], sigma)
+			var hit := 0.0
+			var risk := 0.0
+			for j in flips.size():
+				var f: Dictionary = flips[j]
+				_add(Q, R, row, f.after, w[j] / aims.size())
+				tau[row] += w[j] * f.secs / aims.size()
+				if f.shot != "" and "%d/%s" % [fi, f.shot] == k:
+					hit += w[j]
+				if f.after.begins_with("X"):
+					risk += w[j]
+			shot_stats[k] = {"p_hit": hit, "risk": risk}
+		tau[row] += CONTROL_DWELL
+	# N = (I - Q)^-1: expected visits from each state
+	var I_Q := []
+	for i in 4:
+		var r := []
+		for j in 4:
+			r.append((1.0 if i == j else 0.0) - Q[i][j])
+		I_Q.append(r)
+	var visits := _solve_row0(I_Q)       # visits to each state starting from the launch
+	var t_ball := 0.0
+	for i in 4:
+		t_ball += visits[i] * tau[i]
+	var out := 0.0
+	var ctr := 0.0
+	for i in 4:
+		out += visits[i] * R[i][0]
+		ctr += visits[i] * R[i][1]
+	var ctl_l: float = visits[1] * tau[1]
+	var ctl_r: float = visits[2] * tau[2]
+	return {"t_ball": t_ball, "outlane_share": out / maxf(out + ctr, 1e-6),
+		"left_share": ctl_l / maxf(ctl_l + ctl_r, 1e-6), "chaos_share": visits[3] * cups_per_wild / maxf(t_ball, 1e-6),
+		"shots": shot_stats, "visits": visits}
+
+
+static func _add(Q: Array, R: Array, row: int, state: String, p: float) -> void:
+	var j := STATES.find(state)
+	if j >= 0:
+		Q[row][j] += p
+	else:
+		R[row][SINKS.find(state)] += p
+
+
+## Where to aim at a shot: the middle of its longest run of flip times.
+static func _aim(flips: Array, shot: String) -> float:
+	var best := [0, 0]
+	var start := -1
+	for j in flips.size() + 1:
+		var on: bool = j < flips.size() and flips[j].shot == shot
+		if on and start < 0:
+			start = j
+		elif not on and start >= 0:
+			if j - start > best[1] - best[0]:
+				best = [start, j]
+			start = -1
+	return (flips[best[0]].t_ms + flips[maxi(best[1] - 1, 0)].t_ms) * 0.5
+
+
+static func _weights(flips: Array, aim: float, sigma: float) -> PackedFloat32Array:
+	var w := PackedFloat32Array()
+	var sum := 0.0
+	for f in flips:
+		var d: float = (f.t_ms - aim) / sigma
+		var x := exp(-0.5 * d * d)
+		w.append(x)
+		sum += x
+	for j in w.size():
+		w[j] /= sum
+	return w
+
+
+## Row 0 of the inverse of a (here 4x4) matrix: solves x A = e0 by Gaussian elimination on A^T.
+static func _solve_row0(A: Array) -> Array:
+	var n := A.size()
+	var M := []
+	for i in n:
+		var r := []
+		for j in n:
+			r.append(A[j][i])
+		r.append(1.0 if i == 0 else 0.0)
+		M.append(r)
+	for c in n:
+		var piv := c
+		for r in range(c + 1, n):
+			if absf(M[r][c]) > absf(M[piv][c]):
+				piv = r
+		var tmp = M[c]
+		M[c] = M[piv]
+		M[piv] = tmp
+		if absf(M[c][c]) < 1e-9:
+			return [INF, INF, INF, INF]
+		for r in n:
+			if r != c:
+				var k: float = M[r][c] / M[c][c]
+				for j in range(c, n + 1):
+					M[r][j] -= k * M[c][j]
+	var x := []
+	for i in n:
+		x.append(M[i][n] / M[i][i])
+	return x
+
+
+
+## Everything the chain gives for the doc's metrics 5-15 that need it, plus combos and the upper
+## field's asymmetry.
+static func markov(spec: Dictionary, sw: Dictionary) -> Dictionary:
+	var wild := wild_runs(spec, 40)
+	var launch := launch_runs(spec)
+	var mk := {}
+	for who in SIGMA:
+		mk[who] = chain(sw, wild, launch, SIGMA[who])
+	# unfair drains: centre drains that never came within a flipper's reach
+	var drains := 0
+	var unfair := 0
+	for r in wild:
+		if r[0].begins_with("X"):
+			drains += 1
+			if r.size() > 3 and r[3]:
+				unfair += 1
+	for f in sw.flips:
+		if f.after.begins_with("X"):
+			drains += 1
+			if f.get("unfair", false):
+				unfair += 1
+	mk.unfair_share = float(unfair) / maxf(drains, 1)
+	# combos: a flowing shot (phi >= 0.7) whose exit feeds a flipper, times that flipper's shots
+	var per_flipper := [0, 0]
+	for k in sw.shots:
+		if sw.shots[k].total >= MIN_SHOT_MS:
+			per_flipper[sw.shots[k].flipper] += 1
+	var combos := 0
+	for k in sw.shots:
+		var sh: Dictionary = sw.shots[k]
+		if sh.total < MIN_SHOT_MS or float(sh.get("control", 0)) / sh.n < 0.7:
+			continue
+		var to := [0, 0]
+		for f in sw.flips:
+			if f.flipper == sh.flipper and f.shot == sh.shot and f.after.begins_with("C_"):
+				to[0 if f.after == "C_L" else 1] += 1
+		combos += per_flipper[0 if to[0] >= to[1] else 1]
+	mk.combos = combos
+	mk.asymmetry = asymmetry(spec)
+	return mk
+
+
+## Metric 14: 1 minus how much of the upper field (y > 76) is mirrored by a like element.
+static func asymmetry(spec: Dictionary) -> float:
+	var items := []
+	for b in spec.get("bumpers", []):
+		items.append(["bumper", Vector2(b[0], b[1])])
+	for k in ["banks", "standups"]:
+		for t in spec.get(k, []):
+			items.append([k, Board.v2(t.c)])
+	for r in spec.get("ramps", []):
+		items.append(["ramp", Board.v2(r.mouth)])
+	if spec.has("scoop"):
+		items.append(["scoop", Board.v2(spec.scoop.p)])
+	for o in spec.get("orbits", []):
+		items.append(["orbit", Vector2(o.guide_x, o.y0)])
+	var upper := 0
+	var mirrored := 0
+	for a in items:
+		if a[1].y < 76.0 and a[0] != "orbit":
+			continue
+		upper += 1
+		for b in items:
+			if b[0] == a[0] and Table.mirror(a[1]).distance_to(b[1]) < 4.0:
+				mirrored += 1
+				break
+	return 1.0 - float(mirrored) / maxf(upper, 1)

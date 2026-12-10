@@ -23,7 +23,7 @@ func _initialize() -> void:
 			continue
 		made += 1
 		var sw := BoardGen.sweep(spec)
-		var m := BoardGen.metrics(spec, sw)
+		var m := BoardGen.metrics(spec, sw, BoardGen.markov(spec, sw))
 		ranked.append([m.fitness, spec, sw, m])
 		print("seed %d F=%.2f shots=%d %s" % [spec.seed, m.fitness, m.shots.size(), m.tiers])
 	ranked.sort_custom(func(a, b): return a[0] > b[0])
@@ -40,7 +40,7 @@ func _initialize() -> void:
 			if ej[1] < 0.95:
 				continue
 			r[2] = BoardGen.sweep(spec)
-			r[3] = BoardGen.metrics(spec, r[2])
+			r[3] = BoardGen.metrics(spec, r[2], BoardGen.markov(spec, r[2]))
 		var launch := BoardGen.launch_rate(spec)
 		var rest := BoardGen.rest_points(spec, 4.0)
 		print("check seed %d F=%.2f launch=%.2f rest=%d" % [spec.seed, r[0], launch, rest.size()])

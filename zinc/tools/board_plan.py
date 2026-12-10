@@ -28,7 +28,7 @@ if len(sys.argv) > 3:
 for s in d["segs"]:
     if s[6] > 0: continue
     w = max(2, int(2 * max(s[4], 0.15) * S))
-    col = {"sling": "#c0392b", "drop": "#e67e22", "standup": "#d35400", "gate": "#7f8c8d"}.get(s[5], "#3d3530")
+    col = {"sling": "#c0392b", "drop": "#e67e22", "standup": "#d35400", "gate": "#7f8c8d", "espresso": "#2c7a4b"}.get(s[5], "#3d3530")
     dr.line([P(s[0], s[1]), P(s[2], s[3])], fill=col, width=w)
 for c in d["circles"]:
     x, y = P(c[0], c[1]); r = c[2] * S

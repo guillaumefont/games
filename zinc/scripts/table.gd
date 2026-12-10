@@ -236,6 +236,12 @@ var scoop := SCOOP
 var scoop_kick := SCOOP_KICK
 var has_scoop := true
 var has_upper := true
+## The secret door: where it opens (a ball over it drops in), which ramp's descent it comes out
+## on and near where. Le Zinc's is under the espresso machine; a generated board's under its kiosk.
+var has_door := true
+var door_zone := DOOR_ZONE
+var door_out := DOOR_OUT
+var door_ramp := 1
 var segs: Array[Seg] = []
 var circles: Array[Circle] = []
 var sensors: Array[Sensor] = []
