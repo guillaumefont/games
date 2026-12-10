@@ -187,7 +187,7 @@ static func grand_cafe() -> Dictionary:
 ## nest. Two stages: morning, crates close the right ramp and the scoop lane; evening, all open,
 ## three scoops pour the round (TOURNÉE GÉNÉRALE) and morning comes back.
 static func boulevard() -> Dictionary:
-	var left := ramp(Vector2(15.0, 60.0), false, false, 3.4)
+	var left := ramp(Vector2(13.9, 60.0), false, false, 3.4)
 	var right := ramp(Vector2(34.0, 60.0), true, true, 3.4)
 	var rc := Board.v2(right.mouth)
 	var rd := Board.v2(right.dir)
@@ -203,7 +203,7 @@ static func boulevard() -> Dictionary:
 	return {"name": "Le Boulevard", "id": "le_boulevard", "pattern": "stages",
 		"orbits": [orbit("left"), orbit("right")],
 		"ramps": [left, right],
-		"scoop": {"p": [22.8, 81.0], "kick": [0.0, -150.0], "fixed": true},
+		"scoop": {"p": [21.6, 74.0], "kick": [0.0, -150.0], "fixed": true},
 		"banks": [{"c": [11.5, 102.5], "n": [-0.42, -0.91], "count": 3, "w": 2.7}],
 		# a pair of glasses on each side wall
 		"standups": [
@@ -212,18 +212,19 @@ static func boulevard() -> Dictionary:
 		"bumpers": cups(Vector2(33.0, 95.0), 9.0),
 		"lanes": {"guides": [14.0, 20.0, 26.0, 32.0], "y0": 109.0, "y1": 116.0},
 		"loops": [
-			# the nest lane: up between the scoop lane and this guide, then out to the right into the cups
-			{"kind": "cuplane", "id": 0, "sensor": [[25.0, 70.0], [27.6, 70.0]], "walls": [
-				[[28.0, 64.0], [28.0, 74.0], [32.6, 85.0]]]}],
+			# the nest lane: up past the scoop, between its wall and this guide, then out to the right into the cups
+			{"kind": "cuplane", "id": 0, "sensor": [[24.4, 70.0], [28.0, 70.0]], "walls": [
+				[[28.0, 64.0], [28.9, 68.0], [28.9, 74.0], [33.2, 85.0]]]}],
 		"walls": [
-			# the scoop lane: a dead end with the scoop at the top, a pointed cap over it
-			{"pts": [[21.0, 64.0], [21.0, 84.0], [22.8, 88.5], [24.6, 84.0], [24.6, 61.0]], "stage": [1, 99], "style": "wall"},
+			# the nest lane's left wall, and the open scoop against it under a pointed cap
+			{"pts": [[24.0, 62.0], [24.0, 84.0]], "stage": [1, 99], "style": "wall"},
+			{"pts": [[19.2, 75.4], [20.6, 77.2], [24.0, 77.2], [24.0, 80.5], [19.2, 75.4]], "stage": [1, 99], "style": "wall"},
 			# sloped caps over the glasses on the side walls (no pocket against the orbit guides)
 			{"pts": [[4.95, 78.2], [7.6, 75.4]], "stage": [1, 99], "style": "wall"},
 			{"pts": [[43.05, 78.2], [40.4, 75.4]], "stage": [1, 99], "style": "wall"},
-			# morning: crates fill the right ramp's mouth and the scoop lane's
+			# morning: crates fill the right ramp's mouth and cover the scoop
 			{"pts": blk, "stage": [1, 1], "style": "crates"},
-			{"pts": [[21.4, 64.2], [21.4, 67.5], [22.8, 70.0], [24.2, 67.5], [24.2, 64.2], [21.4, 64.2]], "stage": [1, 1], "style": "crates"}],
+			{"pts": [[19.5, 71.5], [19.5, 75.2], [20.7, 76.8], [23.6, 76.8], [23.6, 71.5], [21.6, 70.0], [19.5, 71.5]], "stage": [1, 1], "style": "crates"}],
 		"upper": {"pivot": [6.3, 83.5], "right": false, "len": 5.8, "rest": -35.0, "up": 30.0, "stage": [1, 99]},
 		"stages": [
 			{"name": "LE MATIN", "sub": "OPEN THE BOULEVARD", "what": "ramp+orbit+drop", "goal": 5},
@@ -234,8 +235,8 @@ static func boulevard() -> Dictionary:
 		"arrows": [
 			{"p": [2.4, 44.0], "deg": 92.0, "text": "TICKET"},
 			{"p": [left.mouth[0] + 1.0, 50.0], "deg": ld, "text": "NOISETTE"},
-			{"p": [22.8, 54.0], "deg": 90.0, "text": "LE COMPTOIR"},
-			{"p": [26.6, 54.0], "deg": 80.0, "text": ""},
+			{"p": [22.2, 54.0], "deg": 90.0, "text": "LE COMPTOIR"},
+			{"p": [26.2, 54.0], "deg": 80.0, "text": ""},
 			{"p": [right.mouth[0] - 1.0, 50.0], "deg": rdd, "text": "ALLONGÉ"},
 			{"p": [45.6, 44.0], "deg": 88.0, "text": "POURBOIRE"},
 			{"p": [11.5, 90.0], "deg": 72.0, "text": ""},
