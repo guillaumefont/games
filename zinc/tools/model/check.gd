@@ -3,6 +3,7 @@ extends SceneTree
 ## no rest points, launches reach the upper field, the shot fan from each flipper (where 32 flips
 ## per flipper go first), and the bot's games (seconds per ball, shots made per game).
 ##   godot --headless --path . --script tools/model/check.gd -- <id|zinc> [fast]
+var paths := []          # every fan shot's path, written to $FAN_OUT for plan.py
 const GOALS := ["ramp", "ramp_fail", "orbit", "scoop", "drop", "standup", "lane", "bumper"]
 
 
@@ -28,7 +29,7 @@ func _init() -> void:
 	var fans := {}
 	var nfl := 3 if (spec.is_empty() or spec.has("upper")) else 2
 	for fi in nfl:
-		if only != "" and ["L", "R", "U"][fi] != only:
+		if only != "" and only != "fans" and ["L", "R", "U"][fi] != only:
 			continue
 		var tally := {}
 		for k in 16:
@@ -38,6 +39,10 @@ func _init() -> void:
 				tally[hit] = tally.get(hit, 0) + 1
 		fans[["L", "R", "U"][fi]] = tally
 		print("fan ", ["L", "R", "U"][fi], ": ", tally)
+	if OS.get_environment("FAN_OUT") != "":
+		var f := FileAccess.open(OS.get_environment("FAN_OUT"), FileAccess.WRITE)
+		f.store_string(JSON.stringify(paths))
+		f.close()
 	if only != "":
 		quit()
 		return
@@ -83,11 +88,19 @@ func shot(spec: Dictionary, fi: int, d: float, roll: float) -> String:
 	var key := "left" if not f.right else "right"
 	if fi == 2:
 		key = "right" if f.right else "left"
+	var pts := []
+	var hit := "none"
 	for i in 200:
 		s.step({key: true})
+		if i % 3 == 0:
+			pts.append([snappedf(b.p.x, 0.1), snappedf(b.p.y, 0.1)])
 		for e in s.events:
-			if e[0] in GOALS:
-				return e[0] + (str(e[1]) if e[0] in ["ramp", "ramp_fail", "drop"] else "")
+			if e[0] in GOALS and hit == "none":
+				hit = e[0] + (str(e[1]) if e[0] in ["ramp", "ramp_fail", "drop"] else "")
+		if hit != "none":
+			break
 		if not (b in s.balls):
-			return "drain"
-	return "none"
+			hit = "drain"
+			break
+	paths.append({"f": fi, "hit": hit, "pts": pts})
+	return hit

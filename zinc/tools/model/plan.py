@@ -25,7 +25,7 @@ def font(size, w='Regular'):
         return ImageFont.load_default()
 
 
-def render(src, out):
+def render(src, out, fan=None):
     desc = yaml.safe_load(open(src))
     refused = None
     try:
@@ -55,6 +55,13 @@ def render(src, out):
         d.text(P((-1.9, j * 8 + 4)), str(j + 1), font=fs, fill=(170, 155, 130), anchor='mm')
     if b:
         draw_board(b, d, P, img)
+    if fan:
+        import json
+        cols = [(40, 110, 220, 150), (220, 60, 60, 150), (120, 60, 180, 160)]
+        for sh in json.load(open(fan)):
+            pts = [P(p) for p in sh['pts']]
+            if len(pts) > 1:
+                d.line(pts, fill=cols[sh['f']] if sh['hit'] != 'none' else cols[sh['f']][:3] + (60,), width=2 * S)
     # panel
     x0 = bw + 8 * S
     y = M
@@ -193,5 +200,5 @@ def add(a, b):
 
 
 if __name__ == '__main__':
-    b, refused = render(sys.argv[1], sys.argv[2])
+    b, refused = render(sys.argv[1], sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None)
     print('REFUSED: ' + refused if refused else f'ok, {len(b.checks)} rules')

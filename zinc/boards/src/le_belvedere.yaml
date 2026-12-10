@@ -1,6 +1,6 @@
 board: {id: le_belvedere, name: "LE BELVÉDÈRE", about: "Described board · 3 flippers · 3 ramps · gates · pops"}
 
-bottom: {inlane: 4.0, outlane: 4.0, top: 34}
+bottom: {inlane: 4.2, outlane: 3.75, top: 34}
 
 orbits:
   left:  {guide: 5.4,  from: 44, to: 96, gate: true, name: "LE TOUR"}
@@ -50,6 +50,12 @@ flaps:
   orbit right: {pivot: [42.6, 90.0], length: 7.4, open: 90, closed: 44, swap: "ramp B"}
 
 pops: [[7.4, 104.0], [16.4, 104.0], [11.9, 96.2]]
+lanes: {guides: [27.0, 31.5, 36.0, 40.5], y: [112.0, 119.0]}
+
+standups:
+  left:  {at: [12.0, 59.0], facing: [0.75, -0.66]}
+  right: {at: [37.0, 64.0], facing: [-0.75, -0.66]}
+
 bank: {at: [11.3, 72.0], facing: [1.0, 0.3], count: 3, w: 3.2}
 scoop: {at: [24.0, 68.0], kick: [13.1, -149.4]}   # BoardGen.scoop_eject: 100% to a flipper
 

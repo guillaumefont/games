@@ -263,6 +263,8 @@ def compile_board(desc):
         _rail(b, name, rl)
     if "bank" in desc:
         _bank(b, desc["bank"])
+    for name, t in desc.get("standups", {}).items():
+        _standup(b, name, t)
     if "scoop" in desc:
         _scoop(b, desc["scoop"])
     for k in ("arrows", "paint"):
@@ -568,6 +570,19 @@ def _bank(b, k):
     apex = sub(c, mul(n, 1.2))
     b.solid("target", "drop bank", [a, apex, e, a], 0.3)
     b.bank_face = (a, e, n)
+
+
+def _standup(b, name, t):
+    """A standup target facing `facing` (it should face the flipper that shoots it), with a
+    pointed back so nothing rests on it."""
+    c = cell(t["at"])
+    n = norm(cell(t["facing"]))
+    w = float(t.get("w", 3.0))
+    b.spec.setdefault("standups", []).append({"c": list(c), "n": list(n), "w": w})
+    al = perp(n)
+    a, e = sub(c, mul(al, w / 2)), add(c, mul(al, w / 2))
+    apex = sub(c, mul(n, max(2.5, w / 2 * 0.8)))
+    b.solid("target", f"standup {name}", [a, apex, e, a], 0.3)
 
 
 def _scoop(b, s):
