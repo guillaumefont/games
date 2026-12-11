@@ -188,6 +188,9 @@ jobs:
           # the board editor (tools/editor/, a web page for phones) with the board model it runs
           mkdir -p "$OUT/stage/editor"
           cp tools/editor/index.html tools/editor/worker.js tools/editor/assist.py tools/editor/starters.json tools/model/zmodel.py "$OUT/stage/editor/"
+          # stamp the build so the page shows it and an old copy kept by a phone's browser reloads itself
+          sed -i "s/__BUILD__/b$BUILD ${GITHUB_SHA::7}/" "$OUT/stage/editor/index.html"
+          printf '{"build": "b%s %s"}\n' "$BUILD" "${GITHUB_SHA::7}" > "$OUT/stage/editor/version.json"
           bash "$GITHUB_WORKSPACE/.github/publish-pages.sh" "$OUT/stage" "$DEST" "Build of ${GITHUB_SHA::7} for $DEST"
 
       - name: Deploy the site
