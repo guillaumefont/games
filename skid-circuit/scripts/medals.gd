@@ -33,6 +33,17 @@ static func make_cup(cup_id: String, d := 22.0) -> Medals:
 	return m
 
 
+## A circuit's three drift medals: its best drift score (or `score`) against the bronze, silver and
+## gold targets (Drift.targets).
+static func drift(def: Dictionary, d := 22.0, score := -1) -> Medals:
+	var m := make("", "", d)
+	var id: String = def.id
+	m.won = func(l: String) -> bool:
+		var have := maxi(Save.drift_best(id), score)
+		return Drift.medals(def, have) > LEVELS.find(l)
+	return m
+
+
 ## One medal of a level's colour, shown won or not.
 static func disc(level: String, is_won: bool, d := 26.0) -> Medals:
 	var m := make("", level, d)

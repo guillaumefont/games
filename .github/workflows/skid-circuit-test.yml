@@ -34,7 +34,9 @@ jobs:
         run: ./godot --headless --path . --import
       - name: The simulation (tracks, handling, drafting, dirt, a human-like driver and an AI race on every track)
         run: ./godot --headless --path . --script tests/sim_test.gd
-      - name: The game (menus, quick race, time trial ghost, a championship to its trophy)
+      - name: Drift mode (scoring rules, medal targets, a drifting driver on every circuit)
+        run: ./godot --headless --path . --script tests/drift_test.gd
+      - name: The game (menus, quick race, time trial ghost, a drift run, a championship to its trophy)
         run: ./godot --headless --path . --script tests/game_test.gd
       - name: Menus scroll with a finger (a drag on a tile reaches the scroll, a tap still picks)
         run: ./godot --headless --path . --script tests/menu_scroll_test.gd

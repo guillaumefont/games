@@ -139,3 +139,17 @@ physics, drafting, road dirt".
   `go_button` on the right. Put a screen's actions there, never at the end of the list. Results and standings
   are full-width boards (`Game._board_row`). Screenshots of these screens: `--screen=pause|results|
   cup_results|standings|final` (a one-lap race run to the end in one go) and `--theme=light|dark`.
+- **Drift mode** (Guillaume, 2026-12-11: "I realize the fun part is the drift. Make a mode centered about
+  drift racing"): `scripts/drift.gd` (`Drift`, node-free). Main menu row 4 "Drift" -> circuit list (Road/Dirt,
+  three drift medals each) -> car pick (button "Drift") -> straight into the run, no level screen. Two laps
+  alone on the Medium feel with `Drift.TUNING` over it (`lift`: the throttle stays half on in a held turn so a
+  slide is driven, not bogged). Scoring: a slide (over ~10 degrees, over 11 m/s) fills a chain by angle and
+  speed; a new slide within `GRACE` links (+x1), each `HOLD_STEP` s of one slide adds x1, up to x8; when the
+  grace runs out the chain x multiplier is banked. A wall (`Car.knocks`, counted in `step_car` because the
+  renderer eats `hit`) or more than `GRASS_GRACE` on the grass loses the chain. Medals are scores
+  (`Drift.targets`: per radian of bend, bronze 0.5 / silver 1 / gold 2.5 x what the keyboard drifter scores);
+  best score per circuit in save section `drift`. HUD: score in the time card, chain + multiplier + grace bar
+  under it in the top band (middle stays free). `tests/drift_test.gd` checks the rules and that the drifting
+  keyboard driver (`Drift.bot_key`, also the autopilot with `--mode=drift --autoplay`) lands between bronze
+  and gold. Screens: `--screen=drift|drift_results`. Clips: Godot's `--write-movie x.avi --fixed-fps 30
+  --resolution 720x1280` (match the window override or the frame is cropped).

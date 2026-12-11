@@ -4,7 +4,7 @@ extends Node2D
 ## live in sim.gd; this file runs them, reads the controls and shows the screens.
 ##
 ## Command line (after --): --autoplay (the player's car drives itself), --track=<id>,
-## --mode=race|trial, --tutorial, --theme=light|dark, --touch (show the touch steering wheel), --shot=<png> --shot-at=<seconds>: save a screenshot and quit.
+## --mode=race|trial|drift, --tutorial, --theme=light|dark, --touch (show the touch steering wheel), --shot=<png> --shot-at=<seconds>: save a screenshot and quit.
 
 var world: World
 var hud: Hud
@@ -29,6 +29,9 @@ var race_level := "easy"
 var pick_class := ""  # the class picked for a quick race or time trial ("" = the usual)
 var car_pick := {}  # picking the car for a race in the garage view: {kind, id}; empty in the real garage
 var garage_view := -1  # the car shown in the garage (may be one you don't own yet)
+
+# drift mode's scoring (Drift), or null in other races
+var drift: Drift = null
 
 # the tutorial in progress, or null
 var tut: Tutorial = null
@@ -87,10 +90,10 @@ func _ready() -> void:
 		start_race(Tracks.by_id(args.track), {"mode": args.get("mode", "race"), "rivals": 0 if args.get("mode", "") == "trial" else 5})
 	else:
 		show_menu()
-		# preview a menu straight away (screenshots): --screen=cups|quick|trial|levels|cars|settings
+		# preview a menu straight away (screenshots): --screen=cups|quick|trial|drift|drift_results|levels|cars|settings
 		match args.get("screen", ""):
 			"cups": show_cups()
-			"quick", "trial": show_tracks(args.screen)
+			"quick", "trial", "drift": show_tracks(args.screen)
 			"levels": show_levels("quick", Tracks.ALL[0].id)
 			"settings": show_settings()
 			"garage":  # --car=<model id> to show that car
@@ -100,6 +103,13 @@ func _ready() -> void:
 			"pause":
 				start_race(Tracks.ALL[0], {"mode": "race", "rivals": 5})
 				_pause()
+			"drift_results":  # a made-up drift run's results
+				start_race(Tracks.ALL[0], {"mode": "drift"})
+				drift.score = 12840
+				drift.best_chain = 5120
+				drift.drift_time = 61.0
+				drift.lost = 4
+				show_results()
 			"results", "cup_results", "standings", "final":
 				if args.screen != "results":
 					cup_run = {"cup": 0, "round": 0, "points": {}, "level": race_level}
@@ -154,6 +164,15 @@ func start_race(def: Dictionary, opts := {}) -> void:
 	if mode == "trial":
 		ro.player_slot = 0
 	ro.tuning = Sim.HANDLING.get("easy" if tut else race_level, {})
+	drift = null
+	if mode == "drift":
+		# alone, two laps, the Medium feel with the power kept on in a slide (Drift.TUNING)
+		ro.rivals = 0
+		ro.player_slot = 0
+		ro.laps = Drift.LAPS
+		ro.tuning = Sim.HANDLING[Drift.LEVEL].duplicate()
+		ro.tuning.merge(Drift.TUNING, true)
+		drift = Drift.new()
 	ro.player_color = Garage.paint()
 	ro.player_model = Garage.model_index()
 	# a cup is raced in its class of car: yours if it fits, else your car in that class
@@ -170,7 +189,7 @@ func start_race(def: Dictionary, opts := {}) -> void:
 		if c.is_player:
 			player = c
 	sfx.music(Sim.class_of(player.model), true)  # each class has its own race music
-	if autoplay:
+	if autoplay and not drift:
 		player.ai = Sim.make_ai(0.92)
 	world.set_race(race)
 	world.focus = player
@@ -187,7 +206,12 @@ func start_race(def: Dictionary, opts := {}) -> void:
 	hud.coach("", "", 0, 0)
 	hud.race_ui.visible = true
 	hud.set_touch(touch_seen)
-	hud.flash(def.name, "Time trial: beat your ghost" if mode == "trial" else _race_sub(), 2.2, true)
+	hud.drift = drift
+	hud.drift_target = _drift_next_target() if drift else 0
+	var sub: String = "Time trial: beat your ghost" if mode == "trial" else _race_sub()
+	if drift:
+		sub = "Slide to score · link slides · keep off walls and grass"
+	hud.flash(def.name, sub, 2.4, true)
 	state = "race"
 
 
@@ -221,6 +245,9 @@ func _process(dt: float) -> void:
 		"race", "results":
 			_read_input()
 			var events := Sim.step_race(race, dt)
+			if drift and player.lap >= 1 and not player.finished and race.time > 0.0:
+				for e in drift.step(player, dt):
+					_on_drift(e)
 			for e in events:
 				_on_event(e)
 			_countdown()
@@ -266,9 +293,12 @@ func _on_event(e: Dictionary) -> void:
 	if c != player:
 		return
 	if e.type == "lap":
-		var rec := Save.offer_lap(track_def.id, e.time)
+		var rec := Save.offer_lap(track_def.id, e.time) if not drift else false
 		if tut:
 			pass
+		elif drift:
+			if c.lap == race.laps:
+				hud.flash("Final lap", "%s points so far" % _thousands(drift.score), 1.4, true)
 		elif race.mode == "trial":
 			if rec or _ghost.is_empty():
 				Save.set_ghost(track_def.id, _rec.duplicate())
@@ -285,6 +315,14 @@ func _on_event(e: Dictionary) -> void:
 			sfx.shot("win", 0.6)
 		_rec = PackedVector3Array()
 		_rec_t = 0.0
+	elif e.type == "finish" and drift:
+		for b in drift.bank():
+			_on_drift(b)
+		var best := Save.drift_best(track_def.id)
+		hud.flash(_thousands(drift.score), "New best!" if drift.score > best else "Best %s" % _thousands(best), 2.5)
+		sfx.shot("win", 1.0)
+		player.ai = Sim.make_ai(0.85)
+		_after_finish = 0.0
 	elif e.type == "finish":
 		var sub := "Finished!" if e.place > 1 else "You win!"
 		if e.place == 1 and race.mode == "race" and not tut and Save.award_medal(track_def.id, race_level):
@@ -293,6 +331,32 @@ func _on_event(e: Dictionary) -> void:
 		sfx.shot("win" if e.place <= 3 else "whoosh", 1.0)
 		player.ai = Sim.make_ai(0.85)  # cruise round while the others finish
 		_after_finish = 0.0
+
+
+## Drift scoring events: a slide linked into the chain, a chain banked, a chain lost.
+func _on_drift(e: Dictionary) -> void:
+	match e.type:
+		"link":
+			sfx.shot("beep", 0.5)
+			hud.drift_pop("x%d" % e.mult)
+		"bank":
+			hud.drift_bank(Drift.praise(e.points), "+" + _thousands(e.points))
+			sfx.shot("win" if e.points >= 1500 else "beep", 0.45 if e.points >= 1500 else 0.7)
+			var tg := _drift_next_target()
+			if tg != hud.drift_target:
+				hud.drift_target = tg
+		"lost":
+			hud.drift_bank("CHAIN LOST", ("-" + _thousands(e.points)) if e.points > 0 else "", true)
+			sfx.shot("whoosh", 0.8)
+
+
+## The next drift medal to beat on this circuit (0 when gold is already beaten this run).
+func _drift_next_target() -> int:
+	var have := maxi(Save.drift_best(track_def.id), drift.score if drift else 0)
+	for v in Drift.targets(track_def):
+		if have < v:
+			return v
+	return 0
 
 
 ## Records the player's lap at 20 Hz and moves the ghost along its best lap.
@@ -321,6 +385,10 @@ func _ghost_step(dt: float) -> void:
 
 func _read_input() -> void:
 	if player.ai != null:
+		return
+	if autoplay and drift:
+		player.in_steer = Drift.bot_key(race.track, player)  # the autopilot drifts
+		player.in_analog = false
 		return
 	var left := Input.is_key_pressed(KEY_LEFT) or Input.is_key_pressed(KEY_A)
 	var right := Input.is_key_pressed(KEY_RIGHT) or Input.is_key_pressed(KEY_D)
@@ -465,7 +533,10 @@ func _on_action(act: String, arg: Variant) -> void:
 			if Garage.owns(arg[2]):
 				Garage.choose(arg[2])  # the car picked to race becomes your car
 			pick_class = Sim.class_of(arg[2])
-			show_levels(arg[0], arg[1])
+			if arg[0] == "drift":
+				_on_action("drift", arg[1])  # no level to pick: the drift medals are scores
+			else:
+				show_levels(arg[0], arg[1])
 		"level":
 			race_level = arg[2]
 			Save.set_setting("level", race_level)
@@ -480,6 +551,10 @@ func _on_action(act: String, arg: Variant) -> void:
 			tut = null
 			cup_run = {}
 			start_race(Tracks.by_id(arg), _pick_opts({"mode": "trial", "rivals": 0}))
+		"drift":
+			tut = null
+			cup_run = {}
+			start_race(Tracks.by_id(arg), _pick_opts({"mode": "drift", "rivals": 0}))
 		"settings":
 			show_settings()
 		"garage":
@@ -565,6 +640,8 @@ func _on_action(act: String, arg: Variant) -> void:
 
 
 func _opts_now() -> Dictionary:
+	if race.mode == "drift":
+		return _pick_opts({"mode": "drift", "rivals": 0})
 	if race.mode == "trial":
 		return _pick_opts({"mode": "trial", "rivals": 0})
 	if not cup_run.is_empty():
@@ -656,7 +733,7 @@ func show_menu() -> void:
 	hud.focus_first()
 
 
-## The main menu's four modes, each with one line of where you are in it.
+## The main menu's five modes, each with one line of where you are in it.
 func _home_rows() -> Array:
 	var rows := []
 	# the championship: the first open cup not yet finished on the podium at your level
@@ -676,6 +753,16 @@ func _home_rows() -> Array:
 			best = b
 			best_name = t.name
 	rows.append({"title": "Time trial", "sub": ("Best lap %s · %s" % [Hud.fmt(best), best_name]) if best > 0.0 else "Just you and your ghost", "act": "pick", "arg": "trial"})
+	# drift mode (Guillaume, 2026-12-11: "the fun part is the drift"): scored slides, no rivals
+	var dbest := 0
+	var dname := ""
+	for id in Cups.open_tracks():
+		var d := Tracks.by_id(id)
+		var b := Save.drift_best(id)
+		if b > dbest:
+			dbest = b
+			dname = d.name
+	rows.append({"title": "Drift", "sub": ("Best %s · %s" % [_thousands(dbest), dname]) if dbest > 0 else "Slide for points, link slides", "act": "pick", "arg": "drift"})
 	var mi := Garage.model_index()
 	var owned := 0
 	for i in Garage.MODELS.size():
@@ -701,8 +788,11 @@ func show_cups() -> void:
 
 
 func show_tracks(kind: String) -> void:
-	var v := hud.open_screen("Quick race" if kind == "quick" else "Time trial",
-		"Five rivals, three laps. Win on Easy, Medium and Hard for each circuit's three medals." if kind == "quick" else "Just you and your ghost. Your best lap is saved.", 620)
+	var titles := {"quick": "Quick race", "trial": "Time trial", "drift": "Drift"}
+	var subs := {"quick": "Five rivals, three laps. Win on Easy, Medium and Hard for each circuit's three medals.",
+		"trial": "Just you and your ghost. Your best lap is saved.",
+		"drift": "Two laps, alone. Hold a turn to slide: angle and speed score. Slide again quickly to link and multiply. A wall or the grass loses the chain."}
+	var v := hud.open_screen(titles[kind], subs[kind], 620)
 	hud.screen.set_meta("sub", true)
 	# grouped by ground, road then dirt, under one tag each (the class is picked after the circuit)
 	var ids := Cups.open_tracks()
@@ -726,13 +816,22 @@ func show_tracks(kind: String) -> void:
 			continue
 		var d := Tracks.by_id(id)
 		var best := Save.best_lap(id)
-		var t := hud.tile(v, d.name, ("best lap " + Hud.fmt(best)) if best > 0.0 else d.blurb, "choose", [kind, id], false, true, 22.0)
+		var line: String = ("best lap " + Hud.fmt(best)) if best > 0.0 else d.blurb
+		if kind == "drift":
+			var db := Save.drift_best(id)
+			var tg := Drift.targets(d)
+			var n := Drift.medals(d, db)
+			line = ("best %s" % _thousands(db)) if db > 0 else d.blurb
+			line += ("  ·  next %s" % _thousands(tg[n])) if n < 3 else "  ·  all three"
+		var t := hud.tile(v, d.name, line, "choose", [kind, id], false, true, 22.0)
 		var th := Ui.TrackThumb.new()
 		th.pts = map_line(d)
 		th.custom_minimum_size = Vector2(70, 54)
 		t.lead.add_child(th)
 		if kind == "quick":
 			t.extra.add_child(Medals.make(id, "", 22.0))
+		elif kind == "drift":
+			t.extra.add_child(Medals.drift(d, 22.0))
 	if Cups.open_tracks().size() < 13:
 		hud.note(v, "More circuits open as you win cups.", 15)
 	hud.back_button("Back", "menu")
@@ -982,7 +1081,7 @@ func show_garage(focus := -1) -> void:
 	var ar := hud.actions()
 	if not car_pick.is_empty():
 		hud.back_button("Back", "pick", car_pick.kind)
-		hud.go_button(ar, "Race", "car", [car_pick.kind, car_pick.id, mi])
+		hud.go_button(ar, "Drift" if car_pick.kind == "drift" else "Race", "car", [car_pick.kind, car_pick.id, mi])
 	else:
 		hud.back_button("Done", "menu")
 		if own:
@@ -1295,6 +1394,9 @@ func show_settings() -> void:
 
 func show_results() -> void:
 	state = "results"
+	if drift:
+		_drift_results()
+		return
 	var order := Sim.standings(race)
 	var cup_line := ""
 	if not cup_run.is_empty():
@@ -1326,6 +1428,48 @@ func show_results() -> void:
 	else:
 		var last: bool = cup_run.round + 1 >= Cups.ALL[cup_run.cup].tracks.size()
 		hud.go_button(r, "Final standings" if last else "Next race", "results_next")
+	hud.focus_first()
+
+
+## The end of a drift run: the score, the medals it reached, credits, and how it was made.
+func _drift_results() -> void:
+	var before := Save.drift_best(track_def.id)
+	var rec := Save.offer_drift(track_def.id, drift.score)
+	var had := Drift.medals(track_def, before)
+	var got := Drift.medals(track_def, drift.score)
+	var pay := mini(3000, drift.score / 10)
+	if got > had:
+		pay += [0, 500, 1000, 2000][got] - [0, 500, 1000, 2000][had]
+	Garage.add_credits(pay)
+	var sub: String = track_def.name
+	if got > had:
+		sub = "%s medal on %s!" % [["", "Bronze", "Silver", "Gold"][got], track_def.name]
+	elif rec:
+		sub = "New best on %s!" % track_def.name
+	var v := hud.open_screen(_thousands(drift.score), sub, 600)
+	var ml := HBoxContainer.new()
+	ml.alignment = BoxContainer.ALIGNMENT_CENTER
+	ml.add_child(Medals.drift(track_def, 34.0, drift.score))
+	v.add_child(ml)
+	if pay > 0:
+		var pl := Ui.shadow_label(hud.label("+%s credits  ·  %s in the bank" % [_thousands(pay), _thousands(Garage.credits())], 22, true, Ui.accent_on_page()))
+		pl.add_theme_font_override("font", Ui.italic())
+		v.add_child(pl)
+	hud.gap(v, 6)
+	var tg := Drift.targets(track_def)
+	var rows := [
+		["Score", _thousands(drift.score)],
+		["Best before", _thousands(before) if before > 0 else "-"],
+		["Biggest chain", _thousands(drift.best_chain)],
+		["Time sliding", "%.0f s" % drift.drift_time],
+		["Chains lost", str(drift.lost)],
+		["Bronze · silver · gold", "%s · %s · %s" % [_thousands(tg[0]), _thousands(tg[1]), _thousands(tg[2])]],
+	]
+	for r in rows:
+		_board_row(v, ["", r[0], r[1]], Ui.accent_on_page() if r[0] == "Score" else Color.WHITE, 22, r[0] == "Score")
+	var a := hud.actions()
+	hud.back_button("Menu", "menu")
+	hud.go_button(a, "Drift again", "restart")
 	hud.focus_first()
 
 
