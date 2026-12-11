@@ -60,12 +60,13 @@ header button:disabled{opacity:.35}
 .warn button{height:32px;font-size:13px}
 .hint{color:var(--mut);font-size:13px}
 textarea{width:100%;height:220px;font:12px ui-monospace,monospace;border:1px solid var(--line);border-radius:8px;padding:8px}
+#ver{display:block;font-size:10px;font-weight:500;opacity:.65;line-height:1}
 </style>
 </head>
 <body>
 <div id="app">
   <header>
-    <h1 id="title">Zinc board editor</h1>
+    <h1><span id="title">Zinc board editor</span><small id="ver"></small></h1>
     <button id="bUndo" title="Undo" aria-label="Undo">↶</button>
     <button id="bRedo" title="Redo" aria-label="Redo">↷</button>
     <button id="bBoard" title="Board settings">Board</button>
@@ -108,6 +109,14 @@ textarea{width:100%;height:220px;font:12px ui-monospace,monospace;border:1px sol
 </div></div>
 
 <script>
+// the build this page is (the Pages build writes it); an older copy kept by a phone's browser reloads itself
+const BUILD = "__BUILD__";
+document.getElementById("ver").textContent = BUILD.startsWith("__") ? "dev" : "build " + BUILD;
+if (!BUILD.startsWith("__")) fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then((r) => r.json()).then((v) => {
+  if (v.build && v.build !== BUILD && sessionStorage.getItem("zinc-editor-reload") !== v.build) {
+    sessionStorage.setItem("zinc-editor-reload", v.build); location.replace(location.pathname + "?v=" + encodeURIComponent(v.build));
+  }
+}).catch(() => {});
 "use strict";
 // ------------------------------------------------------------------ setup
 const PYODIDE = new URLSearchParams(location.search).get("pyodide") || "https://cdn.jsdelivr.net/pyodide/v0.27.7/full/";
@@ -657,7 +666,7 @@ function afterLoad() {
   save(); compile(); render(); updateButtons(); inspector(); $("title").textContent = desc.board.name;
 }
 
-const worker = new Worker("worker.js");
+const worker = new Worker("worker.js?v=" + encodeURIComponent(BUILD));
 worker.onmessage = (ev) => {
   const m = ev.data;
   if (window.ZDEBUG) console.log("worker", m.type, m.id, runId, m.ms, sentSnap === lastSaved);
@@ -1360,7 +1369,7 @@ $("eJson").onclick = () => { if (!result) { toast(["The rules are still loading"
 window.addEventListener("resize", () => { fit(); render(); });
 (async () => {
   buildPalette();
-  try { starters = await (await fetch("starters.json")).json(); } catch (e) { starters = []; }
+  try { starters = await (await fetch("starters.json?v=" + encodeURIComponent(BUILD), { cache: "no-cache" })).json(); } catch (e) { starters = []; }
   const saved = localStorage.getItem("zinc-editor-desc");
   const blank = (starters.find((s) => s.id === "blank") || {}).desc;
   desc = saved ? JSON.parse(saved) : JSON.parse(JSON.stringify(blank || { board: { id: "my_board", name: "MY BOARD" }, table: { length: 107 }, bottom: {} }));

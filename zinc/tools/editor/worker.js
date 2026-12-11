@@ -4,7 +4,7 @@ let py = null;
 
 async function fetchFirst(urls) {
   for (const u of urls) {
-    try { const r = await fetch(u); if (r.ok) return await r.text(); } catch (e) { /* next */ }
+    try { const r = await fetch(u + (self.location.search || ""), { cache: "no-cache" }); if (r.ok) return await r.text(); } catch (e) { /* next */ }
   }
   throw new Error("can't load " + urls.join(" or "));
 }
