@@ -185,6 +185,9 @@ jobs:
           mkdir -p "$OUT/stage"
           cp -r "$OUT/web/." "$OUT/stage/"
           cp "$OUT/android/zinc.apk" "$OUT/android/zinc.pck" "$OUT/android/update.json" "$OUT/stage/"
+          # the board editor (tools/editor/, a web page for phones) with the board model it runs
+          mkdir -p "$OUT/stage/editor"
+          cp tools/editor/index.html tools/editor/worker.js tools/editor/assist.py tools/editor/starters.json tools/model/zmodel.py "$OUT/stage/editor/"
           bash "$GITHUB_WORKSPACE/.github/publish-pages.sh" "$OUT/stage" "$DEST" "Build of ${GITHUB_SHA::7} for $DEST"
 
       - name: Deploy the site
