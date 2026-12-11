@@ -881,9 +881,13 @@ function hitPart(p, tol) {
   const consider = (key, d) => { if (d < tol && (!best || d < best.d)) best = { key, d }; };
   for (const key of allKeys()) {
     const [k, n] = key.split(".");
+    // a ramp or lane is grabbed anywhere on its width; ramps sit above the floor, and the part
+    // already selected wins a near tie, so a ramp over an orbit is easy to pick up
+    const width = k === "ramps" ? K.RAMP_HALF + 0.4 : k === "tracks" ? (+(getPart(key) || {}).width || K.TRACK_WIDTH) / 2 : 0;
+    const bias = (k === "ramps" ? 0.8 : 0) + (key === sel ? 0.8 : 0);
     const H = handles(key);
     for (const h of H) consider(key, dist(p, h.p) - (k === "pops" ? K.BUMPER_R : 0));
-    for (const line of partLines(key)) for (let i = 1; i < line.length; i++) consider(key, dist(p, segProj(p, line[i - 1], line[i])) + (k === "bottom" ? 0.6 : 0.3));
+    for (const line of partLines(key)) for (let i = 1; i < line.length; i++) consider(key, Math.max(0, dist(p, segProj(p, line[i - 1], line[i])) - width) + (k === "bottom" ? 0.6 : 0.3) - bias);
   }
   return best;
 }
