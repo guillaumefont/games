@@ -177,6 +177,15 @@ func _init(seed_value: int = 1, board: Dictionary = {}) -> void:
 		var f := Flipper.new()
 		f.right = right
 		f.pivot = Table.FLIP_R if right else Table.FLIP_L
+		# a described board can place and size its main flippers (spec.lower.flipper, the left one)
+		var mf: Dictionary = table.spec.get("lower", {}).get("flipper", {})
+		if not mf.is_empty():
+			var p := Board.v2(mf.pivot)
+			f.pivot = Table.mirror(p) if right else p
+			f.len = float(mf.get("len", Table.FLIP_LEN))
+			f.rest = deg_to_rad(float(mf.get("rest", Table.FLIP_REST)))
+			f.up = deg_to_rad(float(mf.get("up", Table.FLIP_UP)))
+			f.a = f.rest
 		flippers.append(f)
 	var up := Flipper.new()
 	up.right = true
