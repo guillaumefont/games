@@ -372,7 +372,10 @@ function toOptions(key) {
   if (desc.scoop) o.push(["scoop", "the scoop"]);
   if (desc.lanes) o.push(["lanes", "the top lanes"]);
   for (const t of Object.keys(desc.tracks || {})) if (!(k === "tracks" && t === n)) o.push(["track " + t, "mouth of lane " + t]);
-  for (const r of Object.keys(desc.ramps || {})) if (!(k === "ramps" && r === n)) o.push([(k === "ramps" ? "join " : "ramp ") + r, k === "ramps" ? "merge into ramp " + r : "mouth of ramp " + r]);
+  for (const r of Object.keys(desc.ramps || {})) if (!(k === "ramps" && r === n)) {
+    o.push(["ramp " + r, (k === "ramps" ? "start of ramp " : "mouth of ramp ") + r]);
+    if (k === "ramps") o.push(["join " + r, "merge into ramp " + r]);
+  }
   o.push(["open", "opens into the playfield"]);
   return o;
 }
@@ -408,6 +411,9 @@ function setFrom(key, v) {
 function setTo(key, v) {
   const [k, n] = key.split("."); const part = getPart(key); const me = (k === "ramps" ? "ramp " : "track ") + n;
   const end = endOf(key);
+  // whatever this part fed before goes back to being fed by a flipper (or nothing, for a lane)
+  for (const [rn, r] of Object.entries(desc.ramps || {})) if (r.from === me && v !== "ramp " + rn) { r.from = cell(r.mouth)[0] < 24 ? "R" : "L"; r.lead = 9; }
+  for (const [tn, t] of Object.entries(desc.tracks || {})) if (t.from === me && v !== "track " + tn) delete t.from;
   if (k === "ramps") {
     delete part.to;
     if (v.startsWith("inlane ")) { part.exit = v; return; }
@@ -419,7 +425,7 @@ function setTo(key, v) {
     if (!v) { part.exit = [rp(end)]; return; }
     part.exit = [rp(v === "open" ? end : targetPoint(v, end))]; part.to = v;
     if (v.startsWith("track ")) { /* the lane takes it from here */ }
-    if (v.startsWith("ramp ")) { desc.ramps[v.split(" ")[1]].from = me; }
+    if (v.startsWith("ramp ")) { const z = desc.ramps[v.split(" ")[1]]; unlinkFrom("ramps." + v.split(" ")[1]); part.to = v; z.from = me; z.lead = 6; delete z.dir; }
   } else {
     delete part.to;
     if (!v) return;
@@ -1351,7 +1357,7 @@ window.addEventListener("resize", () => { fit(); render(); });
   toast([HINT.select]);
 })();
 // for tests and screenshots
-window.zed = { get state() { return { running, pending: !!pending, runId, engineReady, same: sentSnap === lastSaved }; }, get desc() { return desc; }, get result() { return result; }, set: (d) => { desc = d; lastSaved = snapshot(); afterLoad(); }, tool: (t) => document.querySelector(`.tool[data-tool="${t}"]`).click() };
+window.zed = { get state() { return { running, pending: !!pending, runId, engineReady, same: sentSnap === lastSaved }; }, get desc() { return desc; }, get result() { return result; }, set: (d) => { desc = d; lastSaved = snapshot(); afterLoad(); }, tool: (t) => document.querySelector(`.tool[data-tool="${t}"]`).click(), select: (k) => { sel = k; render(); inspector(); } };
 </script>
 </body>
 </html>

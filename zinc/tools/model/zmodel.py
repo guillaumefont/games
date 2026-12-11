@@ -773,6 +773,8 @@ def _crossings(b):
                         continue   # its own mouth, on the floor
                     if j > len(p1) - 18 and name in ("inlane guide", "inlane wall", "sling"):
                         continue   # it sets the ball down inside its inlane
+                    if any(dist(p, cp) < 14.0 for x, y, cp in b.chains if n1 in (x, y) and name.startswith(x if y == n1 else y)):
+                        continue   # it sets the ball down into the part it is chained to
                     near = min(seg_dist(p, a, c) for a, c in segs) - rr - h1
                     if near < 0 and z1[j] < need:
                         low.append((name, p, z1[j]))
