@@ -28,8 +28,17 @@ func _init() -> void:
 			print("scoop eject to a flipper: %d/6, best: %s" % [ok, BoardGen.scoop_eject(spec)])
 	var fans := {}
 	var nfl := 3 if (spec.is_empty() or spec.has("upper")) else 2
-	for fi in nfl:
-		if only != "" and only != "fans" and ["L", "R", "U"][fi] != only:
+	var names := ["L", "R", "U"]
+	for k in spec.get("flippers", []).size():   # more playfield flippers: U2, U3...
+		names.append("U%d" % (k + 2))
+	var fis: Array = range(nfl)
+	var first_extra: int = 3 + spec.get("deck", {}).get("flippers", []).size()
+	for k in spec.get("flippers", []).size():
+		fis.append(first_extra + k)
+	for j in fis.size():
+		var fi: int = fis[j]
+		var nm: String = names[j]
+		if only != "" and only != "fans" and nm != only:
 			continue
 		var tally := {}
 		for k in 16:
@@ -37,8 +46,8 @@ func _init() -> void:
 			for roll in [0.0, 80.0]:
 				var hit := shot(spec, fi, d, roll)
 				tally[hit] = tally.get(hit, 0) + 1
-		fans[["L", "R", "U"][fi]] = tally
-		print("fan ", ["L", "R", "U"][fi], ": ", tally)
+		fans[nm] = tally
+		print("fan ", nm, ": ", tally)
 	if OS.get_environment("FAN_OUT") != "":
 		var f := FileAccess.open(OS.get_environment("FAN_OUT"), FileAccess.WRITE)
 		f.store_string(JSON.stringify(paths))
@@ -86,7 +95,7 @@ func shot(spec: Dictionary, fi: int, d: float, roll: float) -> String:
 	b.p = f.pivot + dir * f.len * d + n * (r + Table.BALL_R + 0.05)
 	b.v = -dir * roll
 	var key := "left" if not f.right else "right"
-	if fi == 2:
+	if fi >= 2:
 		key = "right" if f.right else "left"
 	var pts := []
 	var hit := "none"

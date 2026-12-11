@@ -389,7 +389,7 @@ func _walls() -> void:
 			cyl(c.r, c.r, 2.6, v3(c.c), rubber, 16)
 			cyl(c.r * 0.55, c.r * 0.55, 0.5, v3(c.c, 2.6), mat(ZINC, 0.3, 0.7), 12)
 	# shooter lane separator, taller, wood
-	wall(Vector2(Table.PLAY_W, -9), Vector2(Table.PLAY_W, 101.0), 0.8, 3.2, mat(WOOD, 0.8))
+	wall(Vector2(Table.PLAY_W, -9), Vector2(Table.PLAY_W, Table.ARC_C.y - 1.0), 0.8, 3.2, mat(WOOD, 0.8))
 	# plunger: rod, spring, knob below the front
 	plunger = Node3D.new()
 	add_child(plunger)
