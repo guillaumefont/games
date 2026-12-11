@@ -71,6 +71,11 @@ def smooth(desc):
                 lo = 1 if kind == "rails" else 0          # a wall keeps its two ends
                 hi = len(pts) - 1 if kind == "rails" else len(pts)
                 if hi - lo < 1:
+                    # no corner left to drop: a longer straight behind the mouth leaves room for the turn
+                    if kind == "ramps" and float(part.get("lead", 14)) < 18:
+                        part["lead"] = float(part.get("lead", 14)) + 3.0
+                        fixes.append({"part": f"{kind}.{name}", "what": "smoothed: a longer straight behind the mouth so its first turn takes the minimum radius"})
+                        continue
                     break
                 orig = [zm.cell(p) for p in pts]
                 best = None

@@ -290,10 +290,16 @@ def compile_board(desc, lenient=False):
     for name, t in desc.get("tracks", {}).items():
         part(f"tracks.{name}", _track, name, t)
     ramps = desc.get("ramps", {})
-    order = [k for k in ramps if not (isinstance(ramps[k].get("exit"), dict))]
-    for _ in range(len(ramps)):      # a ramp that joins another comes after it
+    def needs(k):      # the ramps this one is built from: the one it joins, the one it continues
+        r = ramps[k]
+        out = [str(r["exit"]["join"])] if isinstance(r.get("exit"), dict) else []
+        if str(r.get("from", "")).startswith("ramp "):
+            out.append(str(r["from"]).split()[1])
+        return [n for n in out if n in ramps]
+    order = [k for k in ramps if not needs(k)]
+    for _ in range(len(ramps)):      # a ramp comes after those it is built from
         for k in ramps:
-            if k not in order and str(ramps[k]["exit"].get("join")) in order:
+            if k not in order and all(n in order for n in needs(k)):
                 order.append(k)
     order += [k for k in ramps if k not in order]
     b.ramp_ids = order
@@ -478,9 +484,12 @@ def _ramp(b, rid, r, i):
     rmin = RAMP_R_MIN["plastic" if kind == "plastic" else "wire"]
     mouth = cell(r["mouth"])
     feeder = r["from"]                        # L, R, U (U2...): the flipper that makes it; or "track X"
-    if str(feeder).startswith("track "):
-        # chained: the ramp continues a floor lane, its mouth on the lane's end, facing along it
-        lane = b.track_geo.get(feeder.split()[1])
+    chained = str(feeder).startswith(("track ", "ramp "))
+    if chained:
+        # chained: the ramp continues a floor lane (or where another ramp sets its ball down),
+        # its mouth on that end, facing along it
+        src = feeder.split()[1]
+        lane = b.track_geo.get(src) if feeder.startswith("track ") else (b.ramp_geo.get(src) or [None])[0]
         if lane is None:
             raise Refused(f"Ramp {rid}: continues {feeder}, which isn't on the board")
         d = norm(sub(lane[-1], lane[max(0, len(lane) - 6)]))
@@ -497,7 +506,7 @@ def _ramp(b, rid, r, i):
     if feeder in ("L", "R"):
         b.must(abs(mouth[0] - W / 2) >= MOUTH_CENTRE_CLEAR, f"Ramp {rid} mouth",
                f"x {mouth[0]:.0f}: not right in front of the flippers (|x - 24| >= {MOUTH_CENTRE_CLEAR:.0f})")
-    lead = float(r.get("lead", RAMP_STRAIGHT if str(feeder).startswith("track ") else RAMP_STRAIGHT + 8.0))
+    lead = float(r.get("lead", RAMP_STRAIGHT if chained else RAMP_STRAIGHT + 8.0))
     pts = [mouth, add(mouth, mul(dirv, lead))] + [cell(p) for p in r["via"]]
     ex = r["exit"]
     exit_kind = "inlane" if isinstance(ex, str) and ex.startswith("inlane") else "point"
@@ -600,7 +609,7 @@ def _ramp(b, rid, r, i):
         b.tracks.append((f"ramp {rid}", "ramp", path[:keep], z[:keep], half, [o for o in r.get("over", [])]))
     else:
         b.tracks.append((f"ramp {rid}", "ramp", path, z, half, [o for o in r.get("over", [])]))
-    if not str(feeder).startswith("track "):
+    if not chained:
         b.shots.append((f"ramp {rid}", tip, mouth))
     if exit_kind == "point":
         b.ends.append((f"ramp {rid}", path[-1], r.get("to")))
