@@ -210,6 +210,16 @@ func _init(seed_value: int = 1, board: Dictionary = {}) -> void:
 		f.a = f.rest
 		f.layer = Table.DECK
 		flippers.append(f)
+	# more flippers on the playfield (`flippers` in the spec), after those, worked by their side's button
+	for xf in table.spec.get("flippers", []):
+		var f := Flipper.new()
+		f.right = xf.right
+		f.pivot = Board.v2(xf.pivot)
+		f.len = xf.get("len", 5.0)
+		f.rest = deg_to_rad(xf.get("rest", Table.FLIP_REST))
+		f.up = deg_to_rad(xf.get("up", Table.FLIP_UP))
+		f.a = f.rest
+		flippers.append(f)
 	_build_grid()
 	_reset_board()
 

@@ -9,12 +9,12 @@ extends RefCounted
 ## physics (sim.gd) needs only one collision routine. Kinds tell the rules what was hit.
 
 const W := 52.0
-const L := 128.0
+static var L := 128.0          # table length: 128 for Le Zinc, a board's `length` otherwise (set in _init)
 const BALL_R := 1.35          # a real pinball is 27 mm across
 const PLAY_W := 48.0          # inner right wall = shooter lane separator
 const LANE_X := 50.15         # ball centre in the shooter lane
 const PLUNGER_Y := 4.0        # top of the plunger tip
-const ARC_C := Vector2(26.0, 102.0)
+static var ARC_C := Vector2(26.0, 102.0)   # the arch's centre: (26, L - ARC_R)
 const ARC_R := 26.0
 const DRAIN_Y := -2.0
 ## The mezzanine's layer: a raised second playfield (US 4,606,545, expired): its walls, targets,
@@ -320,7 +320,7 @@ func rim(off: float, n: int = 48) -> PackedVector2Array:
 	if not square_corner:
 		return arc_points(ARC_C, ARC_R + off, 180.0, 0.0, n)
 	var pts := arc_points(ARC_C, ARC_R + off, 180.0, 90.0, n / 2)
-	pts.append_array(arc_points(CORNER_C, CORNER_R + off, 90.0, 0.0, 8))
+	pts.append_array(arc_points(Vector2(CORNER_C.x, ARC_C.y + CORNER_C.y - 102.0), CORNER_R + off, 90.0, 0.0, 8))
 	pts.append(Vector2(W + off, ARC_C.y))
 	return pts
 
@@ -344,6 +344,8 @@ func _both(fn: Callable) -> void:
 
 
 func _init(board: Dictionary = {}) -> void:
+	L = float(board.get("length", 128.0))
+	ARC_C = Vector2(26.0, L - ARC_R)
 	if not board.is_empty():
 		spec = board
 		Board.build(self, board)

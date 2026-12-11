@@ -242,15 +242,22 @@ class Board:
 
 
 def compile_board(desc):
+    global L, ARC_C
+    L = float(desc.get("table", {}).get("length", 128.0))
+    ARC_C = (26.0, L - ARC_R)
     b = Board(desc)
     meta = desc["board"]
     b.spec.update({"id": meta["id"], "name": meta["name"], "about": meta.get("about", ""),
                    "pattern": "model", "deflectors": False})
+    if L != 128.0:
+        b.spec["length"] = L
     _bottom(b, desc.get("bottom", {}))
     for side, o in desc.get("orbits", {}).items():
         _orbit(b, side, o)
     if "upper" in desc:
-        _upper(b, desc["upper"])
+        ups = desc["upper"] if isinstance(desc["upper"], list) else [desc["upper"]]
+        for k, u in enumerate(ups):
+            _upper(b, u, k)
     for i, (rid, r) in enumerate(desc.get("ramps", {}).items()):
         _ramp(b, rid, r, i)
     b.ramp_ids = list(desc.get("ramps", {}).keys())
@@ -351,22 +358,28 @@ def frange(a, b, s):
 
 
 # ------------------------------------------------------------------ upper flipper
-def _upper(b, u):
+def _upper(b, u, k=0):
+    """An upper flipper. The first is the board's `upper` (flippers[2]); more go in `flippers`."""
     piv = cell(u["pivot"])
     right = u.get("side", "left") == "right"
     ln = float(u.get("length", 6.0))
     rest, up = float(u.get("rest", -30)), float(u.get("up", 28))
-    b.spec["upper"] = {"pivot": list(piv), "right": right, "len": ln,
-                       "rest": (180 - rest if right else rest) if False else rest, "up": up}
+    fl = {"pivot": list(piv), "right": right, "len": ln, "rest": rest, "up": up}
+    if k == 0:
+        b.spec["upper"] = fl
+    else:
+        b.spec.setdefault("flippers", []).append(fl)
+    name = u.get("name", "upper flipper" if k == 0 else f"upper flipper {k + 1}")
     # the flipper sweeps a fan: nothing solid may sit in it
     sweep = []
     for a in frange(rest, up, 4.0):
         ar = math.radians(a)
         d = (math.cos(ar) * (-1 if right else 1), math.sin(ar))
         sweep.append(add(piv, mul(d, ln)))
-    b.upper_sweep = (piv, sweep, ln)
-    b.solid("flipper", "upper flipper", [piv] + sweep, FLIP_R2)
-    b.solid("flipper", "upper flipper pivot", [piv], FLIP_R1)
+    if k == 0:
+        b.upper_sweep = (piv, sweep, ln)
+    b.solid("flipper", name, [piv] + sweep, FLIP_R2)
+    b.solid("flipper", name + " pivot", [piv], FLIP_R1)
     if "feed" in u:
         # a lane down onto the flipper's base, like an inlane: the guide ends on the pivot
         f = u["feed"]

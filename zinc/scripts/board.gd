@@ -34,6 +34,8 @@ extends RefCounted
 ##             or a short lane up into the cups ("cuplane" going up)
 ##   arrows:   [{p: [x, y], deg, text}]  painted shot-line arrows, one per shot of the fan
 ##   upper:    {pivot: [x, y], right, len, rest, up, stage: [lo, hi]}  a flipper on the playfield
+##   flippers: [{pivot, right, len, rest, up}...]  more playfield flippers (Sim.flippers after the deck's)
+##   length:   the table's length in cm (default 128; the arch's centre is length - 26)
 ##             (worked by its side's button) that rises out of the table in those stages
 ##   deck:     {poly: [[x, y]...], z, walls: [[[x, y]...]...], flippers: [{pivot, right, len, rest,
 ##             up}], bottles: [{c, n, w}], sensors: [{a, b, kind, id}], drain: "scoop"}
@@ -204,9 +206,10 @@ static func _cabinet(t: Table, spec: Dictionary) -> void:
 	t._poly(t.rim(0.0), 0.0, 0.45)
 	t._poly(PackedVector2Array([Vector2(Table.W, Table.ARC_C.y), Vector2(Table.W, -6)]), 0.0, 0.45)
 	t.segs.append(Table.Seg.new(Vector2(Table.PLAY_W, Table.PLUNGER_Y), Vector2(Table.W, Table.PLUNGER_Y), 0.0, 0.1, "plunger"))
-	t.segs.append(Table.Seg.new(Vector2(Table.PLAY_W, -6), Vector2(Table.PLAY_W, 101.0), 0.3, 0.45, "wall"))
-	t.circles.append(Table.Circle.new(Vector2(Table.PLAY_W, 101.0), 0.5, 0.45, "post"))
-	var gate := Table.Seg.new(Vector2(48.2, 101.5), Vector2(51.95, 103.6), 0.15, 0.3, "gate")
+	var top := Table.ARC_C.y - 1.0     # the shooter lane's separator ends just under the arch
+	t.segs.append(Table.Seg.new(Vector2(Table.PLAY_W, -6), Vector2(Table.PLAY_W, top), 0.3, 0.45, "wall"))
+	t.circles.append(Table.Circle.new(Vector2(Table.PLAY_W, top), 0.5, 0.45, "post"))
+	var gate := Table.Seg.new(Vector2(48.2, top + 0.5), Vector2(51.95, top + 2.6), 0.15, 0.3, "gate")
 	gate.one_way = Vector2(-2.1, 3.75).normalized()
 	t.segs.append(gate)
 	# A ball going round the arch clockwise (a left orbit) meets the right orbit's gate if there
