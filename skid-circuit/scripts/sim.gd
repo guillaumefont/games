@@ -250,6 +250,7 @@ class Car:
 	var drift := 0.0
 	var drift_time := 0.0
 	var hit := 0.0
+	var knocks := 0  # wall hits so far (the drift score loses its chain on one; `hit` is eaten by the renderer)
 	var wrong_t := 0.0
 	var grip := 1.0      # grip under the car right now (1 = clean racing line)
 	var draft := 0.0     # 0..1, how much slipstream the car is in
@@ -646,7 +647,7 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 	c.grip = mu
 
 	# speed: always accelerating toward a top speed; holding a hard turn lifts off the throttle
-	c.throttle = 1.0 - 0.85 * maxf(0.0, (ramp - 0.55) / 0.45)
+	c.throttle = 1.0 - tun.get("lift", 0.85) * maxf(0.0, (ramp - 0.55) / 0.45)
 	var top: float = tun.top * tun.top_k * c.skill * (1.0 + tun.draft * c.draft)
 	if c.surface == "grass":
 		top = tun.grass_top
@@ -742,6 +743,8 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 			c.vx = cos(c.va) * c.s
 			c.vy = sin(c.va) * c.s
 			c.hit = maxf(c.hit, minf(1.0, vn / 18.0))
+			if vn > 2.5:
+				c.knocks += 1
 			c.drift = 0.0
 
 	# coming back from the grass drags dirt onto the road (where the wheels rejoin)
@@ -1052,7 +1055,7 @@ static func _lap_logic(race: Race, c: Car, prev: int, events: Array) -> void:
 			c.lap += 1
 			c.lap_start = now
 			c.halfway = false
-			if race.mode == "race" and c.lap > race.laps and not c.finished:
+			if race.mode != "trial" and c.lap > race.laps and not c.finished:
 				c.finished = true
 				c.finish_time = now
 				race.finish_order.append(c)

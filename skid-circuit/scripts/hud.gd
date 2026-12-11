@@ -48,6 +48,18 @@ var coach_title: Label
 var coach_text: Label
 var _board_t := 0.0
 var wedge: Wedge
+# drift mode: the scoring to show (null in other races), the next medal score, and the chain readout
+# centred under the score, in the top band (the middle of the screen stays free)
+var drift: Drift = null
+var drift_target := 0
+var drift_box: Control
+var chain_l: Label
+var mult_l: Label
+var grace_bar: ColorRect
+var bank_l: Label
+var bank_sub: Label
+var _bank_t := 0.0
+var _pop_t := 0.0
 
 
 func _ready() -> void:
@@ -263,7 +275,38 @@ func _build_race_ui() -> void:
 	pause_btn.visible = false
 	pause_btn.pressed.connect(func(): action.emit("pause", null))
 	race_ui.add_child(pause_btn)
-	for c: Control in [tl, tv, bc, speed_ring, draft_l, minimap, bn, wheel, pause_btn, coach_card]:
+	# drift mode: the running chain (points x multiplier) and the time left to link the next slide
+	var db := VBoxContainer.new()
+	db.custom_minimum_size = Vector2(300, 0)
+	db.add_theme_constant_override("separation", -6)
+	db.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var cr := HBoxContainer.new()
+	cr.alignment = BoxContainer.ALIGNMENT_CENTER
+	cr.add_theme_constant_override("separation", 10)
+	cr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chain_l = _float_label("", 40)
+	mult_l = _float_label("", 30)
+	mult_l.pivot_offset = Vector2(24, 24)
+	cr.add_child(chain_l)
+	cr.add_child(mult_l)
+	db.add_child(cr)
+	var gm := CenterContainer.new()
+	gm.custom_minimum_size = Vector2(300, 12)
+	gm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	grace_bar = ColorRect.new()
+	grace_bar.custom_minimum_size = Vector2(160, 3)
+	grace_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gm.add_child(grace_bar)
+	db.add_child(gm)
+	bank_l = _float_label("", 24)
+	bank_sub = _float_label("", 20)
+	for l in [bank_l, bank_sub]:
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		db.add_child(l)
+	db.visible = false
+	race_ui.add_child(db)
+	drift_box = db
+	for c: Control in [tl, tv, bc, speed_ring, draft_l, minimap, bn, wheel, pause_btn, coach_card, db]:
 		c.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	get_viewport().size_changed.connect(_layout)
 	_layout()
@@ -286,6 +329,7 @@ func _layout() -> void:
 		time_top = clampf(Ui.safe_insets(get_viewport()).x + 14.0, 92.0, 130.0)
 	top_left.position = Vector2(mx, top - 6.0)
 	time_card.position = Vector2((v.x - 260.0) / 2.0, time_top)
+	drift_box.position = Vector2((v.x - 300.0) / 2.0, time_top + 78.0)
 	board_card.position = Vector2(v.x - 206.0, 14)
 	pause_btn.position = Vector2(v.x - mx - 54.0, top)
 	banner_box.position = Vector2(v.x / 2.0 - 400.0, v.y * 0.3 - 60.0)
@@ -354,8 +398,47 @@ static func ordinal(n: int) -> String:
 	return "%d%s" % [n, suf]
 
 
+## A slide linked: the multiplier pops.
+func drift_pop(_text: String) -> void:
+	_pop_t = 0.35
+
+
+## A chain banked (or lost): a word and the points under the chain readout.
+func drift_bank(word: String, points: String, lost := false) -> void:
+	bank_l.text = word
+	bank_sub.text = points
+	var col := Color(1, 1, 1, 0.75) if lost else Ui.accent
+	bank_l.add_theme_color_override("font_color", col)
+	bank_sub.add_theme_color_override("font_color", Color(1, 1, 1, 0.6) if lost else Color.WHITE)
+	_bank_t = 1.6
+
+
+func _update_drift(p: Sim.Car, dt: float) -> void:
+	var d := drift
+	lap_l.text = "LAP %d/%d" % [clampi(p.lap, 1, Drift.LAPS), Drift.LAPS]
+	time_l.text = Game._thousands(d.score)
+	sub_l.text = ("next medal %s" % Game._thousands(drift_target)) if drift_target > 0 else "all three medals"
+	var live := d.chain >= 1.0
+	chain_l.text = Game._thousands(int(d.chain)) if live else ""
+	mult_l.text = ("x%d" % d.mult) if live else ""
+	chain_l.add_theme_color_override("font_color", Color.WHITE)
+	mult_l.add_theme_color_override("font_color", Ui.accent)
+	_pop_t = maxf(0.0, _pop_t - dt)
+	mult_l.scale = Vector2.ONE * (1.0 + 0.5 * (_pop_t / 0.35))
+	# the grace bar: full while sliding, shrinking while the chain waits for the next slide
+	var g := 1.0 if d.sliding else clampf(d.grace / Drift.GRACE, 0.0, 1.0)
+	grace_bar.visible = live
+	grace_bar.custom_minimum_size.x = 220.0 * g
+	grace_bar.color = Ui.accent if d.sliding else Color(1, 1, 1, 0.8)
+	_bank_t = maxf(0.0, _bank_t - dt)
+	var ba := clampf(_bank_t / 0.3, 0.0, 1.0)
+	bank_l.modulate.a = ba
+	bank_sub.modulate.a = ba
+
+
 func update_race(race: Sim.Race, p: Sim.Car, order: Array, record: float, dt: float) -> void:
-	var trial := race.mode == "trial"
+	var trial := race.mode != "race"
+	drift_box.visible = drift != null
 	pos_l.get_parent().get_parent().visible = not trial
 	board.get_parent().visible = not trial and not touch_mode
 	pos_l.text = "%d" % p.place
@@ -366,6 +449,8 @@ func update_race(race: Sim.Race, p: Sim.Car, order: Array, record: float, dt: fl
 		cur = (p.finish_time if p.finished else race.time) - p.lap_start
 	time_l.text = fmt(cur) if cur > 0.0 else "0:00.00"
 	sub_l.text = "best %s%s" % [fmt(p.best_lap), ("  · record %s" % fmt(record)) if record > 0.0 else ""]
+	if drift:
+		_update_drift(p, dt)
 	speed_ring.kmh = absf(Sim.forward_speed(p)) * 3.6
 	speed_ring.drift = clampf(p.drift, 0.0, 1.0)
 	speed_ring.font = font_italic
