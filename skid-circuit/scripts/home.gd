@@ -146,11 +146,11 @@ func _build() -> void:
 	var list_x := _col.position.x
 	var list_w := _col.size.x
 	if wide:
-		row_h = minf((room - 3.0 * gap) / 4.0, (82.0 if carbon else 104.0) * k)
+		row_h = minf((room - (rows.size() - 1) * gap) / rows.size(), (82.0 if carbon else 104.0) * k)
 		list_x = _col.position.x + _col.size.x * 0.5
 		list_w = _col.size.x * 0.5
 	else:
-		row_h = clampf((room - 150.0 * k) / 4.0, 56.0 * k * 0.9, (82.0 if carbon else 104.0) * k)
+		row_h = clampf((room - 150.0 * k) / rows.size(), 56.0 * k * 0.9, (82.0 if carbon else 104.0) * k)
 	var list_h := rows.size() * row_h + (rows.size() - 1) * gap
 	_list_top = _col.end.y - foot_h - 10.0 * k - list_h
 	if wide:

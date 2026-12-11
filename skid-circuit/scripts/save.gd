@@ -48,6 +48,19 @@ static func offer_lap(track_id: String, t: float) -> bool:
 	return false
 
 
+## Drift mode: the best score on a circuit.
+static func drift_best(track_id: String) -> int:
+	return get_v("drift", track_id, 0)
+
+
+## Saves a drift score if it beats the best; returns true if it did.
+static func offer_drift(track_id: String, score: int) -> bool:
+	if score > drift_best(track_id):
+		set_v("drift", track_id, score)
+		return true
+	return false
+
+
 static func ghost(track_id: String) -> PackedVector3Array:
 	return get_v("ghosts", track_id, PackedVector3Array())
 

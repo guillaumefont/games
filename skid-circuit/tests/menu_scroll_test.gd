@@ -12,6 +12,7 @@ var step := 0
 var screens := [
 	["Quick race list", "pick", "quick"],
 	["Time trial list", "pick", "trial"],
+	["Drift list", "pick", "drift"],
 	["Championship", "cups", null],
 	["Garage", "garage", null],
 	["Settings", "settings", null],
@@ -107,7 +108,7 @@ func _process(_d: float) -> bool:
 		return false
 	if step == screens.size() + 3:
 		var rows := find(g.hud.screen, func(n): return n is Home.Row)
-		check(rows.size() == 4, "the main menu shows its four modes")
+		check(rows.size() == 5, "the main menu shows its five modes (drift is the fifth)")
 		if rows.size() > 0:
 			var before := g.hud.screen
 			press(rows[0].get_global_rect().get_center(), true)
