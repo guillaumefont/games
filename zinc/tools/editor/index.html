@@ -391,7 +391,7 @@ function toOptions(key) {
 }
 function currentTo(key) {
   const [k] = key.split("."); const part = getPart(key);
-  if (k === "ramps") { if (typeof part.exit === "string") return part.exit; if (part.exit && part.exit.join) return "join " + part.exit.join; }
+  if (k === "ramps") { if (typeof part.exit === "string") return part.exit; if (part.exit && !Array.isArray(part.exit) && part.exit.join) return "join " + part.exit.join; }
   return part.to || "";
 }
 function targetPoint(v, from) {
@@ -647,6 +647,57 @@ function resnap(key, hi) {
     const sp = desc.spinners[+n]; const s = snapSpinner(cell(sp.at));
     if (s) { sp.at = rp(s.q); sp.along = [r1(s.along[0] * 10) / 10, r1(s.along[1] * 10) / 10]; sp.w = r1(s.w); }
   } else if (k === "scoop") { const at = cell(desc.scoop.at); desc.scoop = { at: rp(at), kick_to: at[0] > K.W / 2 ? "R" : "L" }; }
+  return msgs;
+}
+
+// every ramp and lane linked to this one, through any number of links (dragging a part's body moves them all)
+function linkedChain(key) {
+  const [k0] = key.split("."); if (k0 !== "ramps" && k0 !== "tracks") return [key];
+  const nameOf = (kk) => { const [k, n] = kk.split("."); return (k === "ramps" ? "ramp " : "track ") + n; };
+  const keyOf = (nm) => { const [k, n] = String(nm).split(" "); return k === "ramp" ? "ramps." + n : k === "track" ? "tracks." + n : null; };
+  const edges = [];
+  for (const [n, r] of Object.entries(desc.ramps || {})) {
+    const me = "ramps." + n;
+    if (isChained(r.from)) edges.push([me, keyOf(r.from)]);
+    if (r.to) edges.push([me, keyOf(r.to)]);
+    if (r.exit && !Array.isArray(r.exit) && r.exit.join) edges.push([me, "ramps." + r.exit.join]);
+  }
+  for (const [n, t] of Object.entries(desc.tracks || {})) { const me = "tracks." + n; if (t.to) edges.push([me, keyOf(t.to)]); if (isChained(t.from)) edges.push([me, keyOf(t.from)]); }
+  const seen = new Set([key]); const todo = [key];
+  while (todo.length) { const x = todo.pop(); for (const [a, b] of edges) { const y = a === x ? b : b === x ? a : null; if (y && !seen.has(y) && getPart(y)) { seen.add(y); todo.push(y); } } }
+  return [...seen];
+}
+
+// a part moved: whatever it is linked to keeps the link. The part feeding it ends where it now
+// starts, and the part it feeds now starts where it ends (the shared point moves with it).
+function moveLinked(key, hi) {
+  const [k, n] = key.split(".");
+  if (k !== "ramps" && k !== "tracks") return resnap(key, hi);
+  const part = getPart(key); const me = (k === "ramps" ? "ramp " : "track ") + n;
+  const msgs = [];
+  const setEnd = (sk, p) => {
+    const [sk0, sn] = sk.split("."); const src = getPart(sk); if (!src) return;
+    if (sk0 === "tracks") src.end[src.end.length - 1] = rp(p);
+    else if (Array.isArray(src.exit)) src.exit[src.exit.length - 1] = rp(p); else src.exit = [rp(p)];
+    msgs.push(`${sk0 === "tracks" ? "lane" : "ramp"} ${sn} follows`);
+  };
+  // the part that feeds this one: its end moves to this one's (new) start
+  const m = cell(part.mouth); const back = mul(dirAt(me, false), 1.5);
+  const feeders_ = [];
+  if (k === "ramps" && isChained(part.from)) { const [fk, fn] = part.from.split(" "); feeders_.push((fk === "track" ? "tracks." : "ramps.") + fn); }
+  for (const [rn, r] of Object.entries(desc.ramps || {})) if (r.to === me && !feeders_.includes("ramps." + rn)) feeders_.push("ramps." + rn);
+  for (const [tn, t] of Object.entries(desc.tracks || {})) if (t.to === me && !feeders_.includes("tracks." + tn)) feeders_.push("tracks." + tn);
+  for (const sk of feeders_) if (sk !== key) setEnd(sk, sub(m, back));
+  msgs.push(...resnap(key, hi));
+  // the part this one feeds: its start moves to this one's (new) end
+  const to = currentTo(key);
+  if (to.startsWith("ramp ") || to.startsWith("track ")) {
+    const [tk, tn] = to.split(" "); const tkey = (tk === "ramp" ? "ramps." : "tracks.") + tn; const tgt = getPart(tkey);
+    if (tgt && tkey !== key) {
+      const e = endOf(key); tgt.mouth = rp(add(e, mul(dirAt(me, true), 1.5)));
+      msgs.push(`${tk === "ramp" ? "ramp" : "lane"} ${tn} follows`); msgs.push(...resnap(tkey, -1));
+    }
+  }
   return msgs;
 }
 
@@ -1101,7 +1152,7 @@ svg.addEventListener("pointerdown", (e) => {
       sel = hit.key; inspector(); render();
       const H = handles(sel);
       if (["bottom", "orbits", "lanes"].includes(sel.split(".")[0])) { gesture = null; return; }   // tap selects; drag its handles
-      gesture = H.length === 1 || sel.startsWith("flaps") ? { type: "handle", i: 0, start: p, moved: false } : { type: "move", start: p, orig: JSON.stringify(desc), moved: false };
+      gesture = H.length === 1 || sel.startsWith("flaps") ? { type: "handle", i: 0, start: p, moved: false } : { type: "move", start: p, orig: JSON.stringify(desc), moved: false, chain: linkedChain(sel) };
       return;
     }
     sel = null; inspector(); render();
@@ -1142,7 +1193,8 @@ svg.addEventListener("pointermove", (e) => {
   if (gesture.type === "move") {
     if (!gesture.moved && dist(p, gesture.start) < 0.8) return;
     gesture.moved = true; desc = JSON.parse(gesture.orig); const d = sub(p, gesture.start);
-    for (const h of handles(sel)) h.set(add(h.p, d)); liveRender(); return;
+    for (const key of gesture.chain || [sel]) for (const h of handles(key)) h.set(add(h.p, d));
+    liveRender(); return;
   }
   if (gesture.type === "place") { gesture.cur = p; }
 });
@@ -1194,7 +1246,12 @@ function endPointer(e) {
   if (gesture.type === "pinch") { if (pointers.size === 0) gesture = null; return; }
   const g = gesture; gesture = null;
   if (g.type === "draw") { const st = drawing.pts, ch = drawing.chain; drawing = null; finishStroke(st, ch); return; }
-  if (g.type === "handle" || g.type === "move") { if (g.moved) commit(resnap(sel, g.type === "handle" ? g.i : -1)); else render(); return; }
+  if (g.type === "handle" || g.type === "move") {
+    if (!g.moved) { render(); return; }
+    const n = (g.chain || []).length;
+    commit(moveLinked(sel, g.type === "handle" ? g.i : -1).concat(n > 1 ? [`moved with the ${n - 1} part${n > 2 ? "s" : ""} linked to it`] : []));
+    return;
+  }
   if (g.type === "place") place(g.start, g.cur);
 }
 svg.addEventListener("pointerup", endPointer);
