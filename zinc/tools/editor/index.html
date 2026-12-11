@@ -313,7 +313,8 @@ function makeRamp(stroke, kind, feedTrack, selfKey) {
   const face = norm(sub(mouth, tipOf(fe.f)));
   const leadEnd = add(mouth, mul(face, r.lead));
   let rest = pts.slice(1).filter((p) => dist(p, mouth) > r.lead + 3 && dist(p, leadEnd) > 4);
-  let end = rest.length ? rest[rest.length - 1] : add(leadEnd, mul(face, 10));
+  const last = stroke[stroke.length - 1];
+  let end = rest.length ? rest[rest.length - 1] : dist(last, mouth) > 8 ? last : add(leadEnd, mul(face, 10));
   // exit: merge into another ramp, down a side wall into its inlane, or onto something
   const jn = joinTarget(end, selfKey);
   if (jn) {
@@ -400,7 +401,17 @@ function setFrom(key, v) {
   if (k === "ramps") {
     part.from = v;
     if (v.startsWith("track ")) desc.tracks[v.split(" ")[1]].to = me;
-    if (v.startsWith("ramp ")) { const src = desc.ramps[v.split(" ")[1]]; src.exit = [rp(cell(part.mouth))]; src.to = me; }
+    if (v.startsWith("ramp ")) {
+      // the ramp it comes from stays as drawn: this one starts where that one sets its ball down
+      const sk = "ramps." + v.split(" ")[1]; const src = desc.ramps[v.split(" ")[1]];
+      if (!Array.isArray(src.exit)) src.exit = [rp(endOf(sk))];
+      src.to = me;
+    }
+    if (isChained(v)) {
+      const e = v.startsWith("ramp ") ? endOf("ramps." + v.split(" ")[1]) : cell(desc.tracks[v.split(" ")[1]].end.slice(-1)[0]);
+      const m = add(e, mul(dirAt(v, true), 1.5)); part.mouth = rp(m);
+      part.via = (part.via || []).filter((q) => dist(cell(q), m) > 9);
+    }
     part.lead = isChained(v) ? 6 : 9;
   } else {
     if (!v || v.startsWith("ramp ") || v.startsWith("track ")) delete part.from; else part.from = v;
