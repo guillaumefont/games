@@ -274,7 +274,7 @@ def compile_board(desc):
         _standup(b, name, t)
     if "scoop" in desc:
         _scoop(b, desc["scoop"])
-    for k in ("arrows", "paint"):
+    for k in ("arrows", "paint", "sensors"):
         if k in desc:
             b.spec[k] = desc[k]
     for dg in desc.get("digital", []):

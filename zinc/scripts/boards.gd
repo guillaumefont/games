@@ -469,6 +469,14 @@ const GENERATED := [
 				"text": "",
 			},
 		],
+		"sensors": [
+			{
+				"a": [18.8, 72.0],
+				"b": [23.3, 72.0],
+				"kind": "orbit",
+				"id": 2,
+			},
+		],
 	},
 	{
 		"id": "l_escalier",
