@@ -123,11 +123,11 @@ static func engine_of(model: int) -> Dictionary:
 	e.rasp = clampf(e.rasp + r.randf_range(-0.08, 0.08), 0.0, 1.0)
 	e.bright = clampf(e.bright + r.randf_range(-0.08, 0.08), 0.1, 1.0)
 	e.seed = r.randi()
-	# ratings: a faster car revs higher, a punchier one is louder and rougher
+	# ratings: a more powerful car revs higher, louder and rougher
 	var rt: Dictionary = m.get("rating", {})
-	e.red *= 1.0 + 0.03 * (rt.get("top", 3) - 3)
-	e.vol *= 1.0 + 0.04 * (rt.get("acc", 3) - 3)
-	e.rasp = clampf(e.rasp * (1.0 + 0.06 * (rt.get("acc", 3) - 3)), 0.0, 1.0)
+	e.red *= 1.0 + 0.03 * (rt.get("pow", 3) - 3)
+	e.vol *= 1.0 + 0.04 * (rt.get("pow", 3) - 3)
+	e.rasp = clampf(e.rasp * (1.0 + 0.06 * (rt.get("pow", 3) - 3)), 0.0, 1.0)
 	return e
 
 
