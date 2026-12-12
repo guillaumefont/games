@@ -424,8 +424,8 @@ func _update_drift(p: Sim.Car, dt: float) -> void:
 		sub_l.text = _battle_line(p)
 	else:
 		sub_l.text = ("next medal %s" % Game._thousands(drift_target)) if drift_target > 0 else "all three medals"
-	var live := d.chain >= 1.0
-	chain_l.text = Game._thousands(int(d.chain)) if live else ""
+	var live := d.chain_shown() >= 1
+	chain_l.text = Game._thousands(d.chain_shown()) if live else ""
 	mult_l.text = ("x%d" % d.mult) if live else ""
 	chain_l.add_theme_color_override("font_color", Color.WHITE)
 	mult_l.add_theme_color_override("font_color", Ui.accent)

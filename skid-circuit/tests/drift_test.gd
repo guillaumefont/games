@@ -65,7 +65,7 @@ func rules() -> void:
 		a.step(_car(0.3, 20.0), 1.0 / 60.0)
 		b.step(_car(0.7, 32.0), 1.0 / 60.0)
 	check(b.chain > a.chain * 1.8, "more angle and speed score more (%.0f vs %.0f)" % [b.chain, a.chain])
-	# a wall cashes the chain at x1: its points stay, its multiplier is lost
+	# a wall drops the multiplier to x1: the chain and the score keep their points
 	var w := Drift.new()
 	for i in roundi(Drift.HOLD_STEP * 3.0 * 60.0) + 2:
 		w.step(c, 1.0 / 60.0)
@@ -74,11 +74,13 @@ func rules() -> void:
 	c.knocks += 1
 	var lost := w.step(c, 1.0 / 60.0)
 	check(lost.any(func(e): return e.type == "lost" and e.why == "wall"), "a wall is reported")
-	check(w.score == int(chain0) and w.chain == 0.0 and w.mult == 1 and mult0 > 1,
-		"a wall cashes the chain at x1 (%d of %.0f, was x%d) and the next starts at x1" % [w.score, chain0, mult0])
+	check(w.score == 0 and w.chain_shown() == int(chain0) and w.mult == 1 and mult0 > 1,
+		"a wall keeps the chain's points (%d of %.0f) and only the multiplier drops (x%d to x1)" % [w.chain_shown(), chain0, mult0])
 	for i in 60:
 		w.step(c, 1.0 / 60.0)
-	check(w.chain > 0.0 and w.mult == 1, "sliding again starts a new chain")
+	check(w.chain_shown() > int(chain0) and w.mult == 1 and w.score == 0, "sliding again carries on the same chain at x1")
+	var before_bank := w.pending()
+	check(before_bank == int(chain0) + int(w.chain), "the points from before the crash bank at x1 (%d)" % before_bank)
 
 	# leaving the track: a moment on the line is forgiven, staying off loses the chain and costs points
 	var g := Drift.new(8.0)
@@ -99,11 +101,11 @@ func rules() -> void:
 	check(g2.lost == 0 and g2.chain > 0.0, "two wheels over the line is still on the track")
 	for i in roundi(Drift.OFF_GRACE * 60.0) + 2:
 		g.step(cg, 1.0 / 60.0)
-	check(g.chain == 0.0 and g.lost == 1 and g.mult == 1 and g.score > 1000, "off the track: chain cashed at x1, no points off (score %d)" % g.score)
-	var cashed := g.score
+	check(g.chain_shown() > 0 and g.lost == 1 and g.mult == 1 and g.score == 1000, "off the track: score and chain kept, multiplier x1 (score %d, chain %d)" % [g.score, g.chain_shown()])
+	var kept := g.chain_shown()
 	for i in 60:
 		g.step(cg, 1.0 / 60.0)
-	check(g.score == cashed and g.chain == 0.0, "no points while off")
+	check(g.score == 1000 and g.chain_shown() == kept, "no points while off, the chain waits")
 	# a wiggle doesn't raise the multiplier: the slide before a link must be a real one
 	var q := Drift.new()
 	for k in 4:
