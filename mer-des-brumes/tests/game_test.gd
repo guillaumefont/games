@@ -719,6 +719,8 @@ func fleet() -> void:
 	cor.aggro_cd = 0
 	pir.hp = 9999
 	pir.max_hp = 9999
+	cor.hp = 9999   # neither sinks during the check (a big pirate could sink a small corsair)
+	cor.max_hp = 9999
 	for i in 60 * 12:
 		g.step(1.0 / 60)
 	check(cor.foe == pir and pir.foe == cor, "a corsair hunts a pirate; the pirate fights back")
