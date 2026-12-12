@@ -286,6 +286,7 @@ var sling_a := SLING_A
 var sling_b := SLING_B
 var sling_c := SLING_C
 var corner: Array = CORNER
+var kick_gate: Array = []     # [a, b]: the left kickback's gate on the outlane guide (Board lower.kick_gate)
 var drain_x := 17.2          # the drain's left edge (the right one mirrors)
 var segs: Array[Seg] = []
 var circles: Array[Circle] = []

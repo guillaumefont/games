@@ -299,6 +299,8 @@ static func _lower(t: Table, spec: Dictionary) -> void:
 			cn.append(v2(q))
 		t.corner = cn
 		t.drain_x = cn[-1].x
+		if lw.has("kick_gate"):
+			t.kick_gate = [v2(lw.kick_gate[0]), v2(lw.kick_gate[1])]
 		for w in lw.get("walls", []):
 			for right in [false, true]:
 				for i in w.size() - 1:
@@ -324,10 +326,29 @@ static func _lower(t: Table, spec: Dictionary) -> void:
 		var pts := PackedVector2Array()
 		for p in t.corner:
 			pts.append(m.call(p))
+		var n0 := t.segs.size()
 		t._poly(pts, 0.3, 0.3)
+		if t.kick_gate.size() == 2:
+			# the gate's stretch of the guide is drawn as the gate, not as a rail
+			var g0: Vector2 = m.call(t.kick_gate[0])
+			var g1: Vector2 = m.call(t.kick_gate[1])
+			for i in range(n0, t.segs.size()):
+				var sg: Table.Seg = t.segs[i]
+				if (sg.a.distance_to(g0) < 0.01 and sg.b.distance_to(g1) < 0.01) or (sg.a.distance_to(g1) < 0.01 and sg.b.distance_to(g0) < 0.01):
+					sg.hidden = true
 	var sx := t.sep_top.x
-	t.sensors.append(Table.Sensor.new(Vector2(0, 24.0), Vector2(sx, 24.0), "outlane", 0))
-	t.sensors.append(Table.Sensor.new(Table.mirror(Vector2(0, 24.0)), Table.mirror(Vector2(sx, 24.0)), "outlane", 1))
+	if t.kick_gate.size() == 2:
+		# the kick sensor runs just over the gate, across the outlane's foot
+		var u: Vector2 = (t.kick_gate[1] - t.kick_gate[0]).normalized()
+		var up := Vector2(-u.y, u.x)
+		var g: Vector2 = t.kick_gate[0]
+		var a0: Vector2 = g + u * ((0.0 - g.x) / u.x) + up * (Table.BALL_R + 0.6)
+		var a1: Vector2 = g + u * ((sx - g.x) / u.x) + up * (Table.BALL_R + 0.6)
+		t.sensors.append(Table.Sensor.new(a0, a1, "outlane", 0))
+		t.sensors.append(Table.Sensor.new(Table.mirror(a0), Table.mirror(a1), "outlane", 1))
+	else:
+		t.sensors.append(Table.Sensor.new(Vector2(0, 24.0), Vector2(sx, 24.0), "outlane", 0))
+		t.sensors.append(Table.Sensor.new(Table.mirror(Vector2(0, 24.0)), Table.mirror(Vector2(sx, 24.0)), "outlane", 1))
 	t.sensors.append(Table.Sensor.new(Vector2(sx, 26.0), t.sling_b + Vector2(0, 3.0), "inlane", 0))
 	t.sensors.append(Table.Sensor.new(Table.mirror(Vector2(sx, 26.0)), Table.mirror(t.sling_b + Vector2(0, 3.0)), "inlane", 1))
 

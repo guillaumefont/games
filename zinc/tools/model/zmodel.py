@@ -542,6 +542,9 @@ def _bottom(b, d):
     b.spec["lower"] = {"sep_top": list(sep), "guide_a": list(guide_a), "guide_b": list(guide_b),
                        "sling": [list(p) for p in sl], "corner": [list(p) for p in corner],
                        "walls": [[list(p) for p in iw]]}
+    if "kick_gate" in d:
+        # the kickback sits in an inset under the outlane's bottom guide, behind a gate on it
+        b.spec["lower"]["kick_gate"] = [list(cell(p)) for p in d["kick_gate"]]
     if fl:
         b.spec["lower"]["flipper"] = {"pivot": list(piv), "len": fln, "rest": frest, "up": fup}
     b.lower = b.spec["lower"]

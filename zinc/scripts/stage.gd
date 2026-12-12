@@ -45,7 +45,8 @@ var kicker: Node3D               # the kickback's little plunger in the left out
 var kicker_tip: StandardMaterial3D
 var kicker_r: Node3D             # recessed kickbacks (spec "kickbacks": 2): the right one
 var kick_flaps: Array = []       # [flap node, side] that open while a recessed kickback fires
-var kick_marks: Array = []       # [material, side]: the chevron, lit while its kickback is
+var kick_marks: Array = []
+var kick_dirs: Array = []        # inset kickbacks: how far each plunger head travels on a kick       # [material, side]: the chevron, lit while its kickback is
 var espresso: Node3D             # sinks when the secret door opens
 var door_hole: Node3D
 var _door_open := false
@@ -984,6 +985,9 @@ func _kick_y() -> float:
 ## a chevron painted above it that lights while it is lit; on a kick the flap swings up and the
 ## plunger head punches out of the slot.
 func _recessed_kickers() -> void:
+	if sim.table.kick_gate.size() == 2:
+		_inset_kickers()
+		return
 	for side in [0, 1]:
 		var base := Vector2(2.1, _kick_y())
 		if side == 1:
@@ -1011,6 +1015,58 @@ func _recessed_kickers() -> void:
 		var m := own_mat(Color("8d8a84"))
 		var c := base + Vector2(0, 3.6)
 		var chev := PackedVector2Array([c + Vector2(0, 1.0), c + Vector2(0.9, -0.2), c + Vector2(0.55, -0.5), c + Vector2(0, 0.25), c + Vector2(-0.55, -0.5), c + Vector2(-0.9, -0.2)])
+		prism(chev, 0.0, 0.05, m)
+		kick_marks.append([m, side])
+
+
+## Kickbacks in an inset under each outlane (Guillaume, 2026-12-12: "remove the plunger from the
+## lane and put it in an inset below the outlane, under a gate"): a dark pocket cut into the apron
+## under the outlane's bottom guide, a zinc plunger in it, and a gate standing on the guide over
+## it; on a kick the gate swings up and the head punches through to the outlane.
+func _inset_kickers() -> void:
+	for side in [0, 1]:
+		var g0: Vector2 = sim.table.kick_gate[0]
+		var g1: Vector2 = sim.table.kick_gate[1]
+		if side == 1:
+			g0 = Table.mirror(g0)
+			g1 = Table.mirror(g1)
+		var u := (g1 - g0).normalized()
+		var below := Vector2(u.y, -u.x)
+		if below.y > 0.0:
+			below = -below
+		var c := (g0 + g1) * 0.5
+		var ln := g0.distance_to(g1)
+		var r := atan2(u.y, u.x)
+		# the pocket and its zinc rim, cut into the apron's top behind the guide
+		var pc := c + below * 1.5
+		box(Vector3(ln + 0.4, 0.04, 2.8), v3(pc, 2.21), mat(ZINC, 0.35, 0.7), r)
+		box(Vector3(ln - 0.1, 0.05, 2.4), v3(pc, 2.23), mat(Color("1d1714"), 0.95), r)
+		# the plunger head at the back of the pocket
+		var k := Node3D.new()
+		add_child(k)
+		box(Vector3(ln * 0.6, 0.6, 0.8), v3(c + below * 2.1, 2.4), mat(ZINC, 0.25, 0.8), r, k)
+		box(Vector3(0.35, 0.3, 1.2), v3(c + below * 2.7, 2.35), mat(ZINC, 0.25, 0.8), r, k)
+		if side == 0:
+			kicker = k
+		else:
+			kicker_r = k
+		kick_dirs.append(v3(-below * 2.1, 0.0))
+		# the gate in the guide's face: a plate hanging from a zinc hinge along its top edge
+		var hinge := Node3D.new()
+		hinge.position = v3(c, 2.2)
+		hinge.rotation.y = r
+		add_child(hinge)
+		var gate := box(Vector3(ln + 0.1, 2.1, 0.16), Vector3(0, -1.05, 0), mat(Color("3a3430"), 0.6, 0.3), 0.0, hinge)
+		gate.name = "gate"
+		cyl(0.16, 0.16, ln + 0.5, Vector3.ZERO, mat(ZINC, 0.25, 0.8), 8, hinge).rotation.z = PI / 2
+		kick_flaps.append([hinge, side])
+		# a chevron up the outlane, lit while the kickback is
+		var m := own_mat(Color("8d8a84"))
+		var xc: float = sim.table.sep_top.x * 0.5
+		var cc := Vector2(xc, c.y + 3.6)
+		if side == 1:
+			cc = Vector2(Table.mirror(Vector2(xc, 0)).x, c.y + 3.6)
+		var chev := PackedVector2Array([cc + Vector2(0, 1.0), cc + Vector2(0.9, -0.2), cc + Vector2(0.55, -0.5), cc + Vector2(0, 0.25), cc + Vector2(-0.55, -0.5), cc + Vector2(-0.9, -0.2)])
 		prism(chev, 0.0, 0.05, m)
 		kick_marks.append([m, side])
 
@@ -1283,9 +1339,13 @@ func _apron() -> void:
 		poly.append(Table.mirror(Vector2(-0.1, -1.0)) if right else Vector2(-0.1, -1.0))
 		prism(poly, 0.0, 2.2, mat(Color("ddd2ba"), 0.8))
 		var line := []
+		var gate: Array = sim.table.kick_gate
 		for p in sim.table.corner:
 			var q: Vector2 = Table.mirror(p) if right else p
 			line.append(Vector3(q.x, 2.2, -q.y))
+			if gate.size() == 2 and p.distance_to(gate[0]) < 0.01:
+				tube(line, 0.32, mat(GREEN, 0.6))     # the rail stops at the kickback gate
+				line = []
 		tube(line, 0.32, mat(GREEN, 0.6))
 	# no apron panel or instruction cards (Guillaume, 2026-12-09: "remove the bottom off-white
 	# panel"): the table ends at the corner guides, with the drain between them
@@ -1472,9 +1532,13 @@ func _process(delta: float) -> void:
 		for i in 2:
 			var fl: float = clampf((sim.kick_flash if i == 0 else sim.kick_flash_r) / 0.25, 0.0, 1.0)
 			var k: Node3D = kicker if i == 0 else kicker_r
-			k.position.y = 1.0 * fl          # the head punches up out of the slot
-			k.position.z = -1.6 * fl
-			kick_flaps[i][0].rotation.x = -1.2 * fl
+			if kick_dirs.size() == 2:
+				k.position = kick_dirs[i] * fl    # the head punches out of the inset, through the gate
+				kick_flaps[i][0].rotation.x = (1.3 if i == 0 else -1.3) * fl
+			else:
+				k.position.y = 1.0 * fl          # the head punches up out of the slot
+				k.position.z = -1.6 * fl
+				kick_flaps[i][0].rotation.x = -1.2 * fl
 			var lit: bool = sim.kickback if i == 0 else sim.kickback_r
 			kick_marks[i][0].albedo_color = RED if lit else Color("8d8a84")
 	else:
