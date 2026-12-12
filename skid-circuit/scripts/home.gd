@@ -19,7 +19,7 @@ const PAGE_DARK := Color("#0f1114")
 
 var carbon := true  # the layout: Carbon livery (true) or Livery
 var dark := true  # the palette: dark or light (each layout has both)
-var rows: Array = []  # [{title, sub, act, arg, medals: cup id or ""}]
+var rows: Array = []  # [{title, sub, act, arg, medals: a track id or ""}]
 var credits := 0
 var model := 0
 var paint := Color("#ff7a1a")
@@ -135,7 +135,7 @@ func _build() -> void:
 	# title, tagline, credits
 	var title := _label("SKIDIT", _spaced(_font_b, (8.0 if carbon else 2.0) * k), (64.0 if carbon else 76.0) * k, ink)
 	title.position = _col.position + Vector2(0, -6.0 * k)
-	var tag := _label("STEER  ·  SLIDE  ·  SLIPSTREAM", _spaced(_font_m, (5.0 if carbon else 3.0) * k), (11.0 if carbon else 14.0) * k,
+	var tag := _label("STEER  ·  SLIDE  ·  SCORE", _spaced(_font_m, (5.0 if carbon else 3.0) * k), (11.0 if carbon else 14.0) * k,
 		(Color("#888888") if dark else Color("#666a72")) if carbon else ink)
 	tag.position = _col.position + Vector2(2.0 * k, (74.0 if carbon else 88.0) * k)
 	var cr := _label("%s CR" % Game._thousands(credits), _spaced(_font_b, 1.5 * k), 15.0 * k, ink)
@@ -402,7 +402,7 @@ class Row:
 		tl.position = Vector2(tx, y0)
 		sl.position = Vector2(tx, y0 + th)
 		if str(data.get("medals", "")) != "":
-			var m := Medals.make_cup(data.medals, 14.0 * k)
+			var m := Medals.drift(Tracks.by_id(data.medals), 14.0 * k)  # your best circuit's drift medals
 			m.position = Vector2(tx + sl.get_combined_minimum_size().x + 10.0 * k, y0 + th + (sh - 14.0 * k) / 2.0)
 			m.size = m.custom_minimum_size
 			add_child(m)

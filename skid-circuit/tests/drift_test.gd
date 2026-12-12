@@ -165,8 +165,7 @@ func battle_rules() -> void:
 ## speed on the start straight holds a full turn: the slide angle over the first second, each surface.
 func slide_curve(def: Dictionary) -> Array:
 	var t := Sim.build_track(def)
-	var tuning: Dictionary = Sim.HANDLING[Drift.LEVEL].duplicate()
-	tuning.merge(Drift.TUNING, true)
+	var tuning: Dictionary = {}  # Sim.TUNING is the drift feel
 	var cls := Sim.track_class(def)
 	var race := Sim.make_race(t, {"rivals": 0, "mode": "drift", "laps": 2, "player_slot": 0, "tuning": tuning, "car_class": cls, "player_model": Sim.CLASS_MODELS[cls][0]})
 	var p := race.cars[0]
@@ -207,8 +206,7 @@ func wheel_holds_angle() -> void:
 		for w in [0.6, 0.8, 1.0]:
 			var def := Tracks.by_id(id)
 			var t := Sim.build_track(def)
-			var tuning: Dictionary = Sim.HANDLING[Drift.LEVEL].duplicate()
-			tuning.merge(Drift.TUNING, true)
+			var tuning: Dictionary = {}
 			var cls := Sim.track_class(def)
 			var race := Sim.make_race(t, {"rivals": 0, "mode": "drift", "laps": 2, "player_slot": 0, "tuning": tuning, "car_class": cls, "player_model": Sim.CLASS_MODELS[cls][0]})
 			var p := race.cars[0]
@@ -232,8 +230,7 @@ func wheel_holds_angle() -> void:
 ## A thumb on the touch wheel (late, wobbly, thumb speed) drifts two laps on every tarmac drift
 ## track: it should rarely touch a wall or drop its multiplier.
 func thumb() -> void:
-	var tuning: Dictionary = Sim.HANDLING[Drift.LEVEL].duplicate()
-	tuning.merge(Drift.TUNING, true)
+	var tuning: Dictionary = {}  # Sim.TUNING is the drift feel
 	var walls := 0.0
 	var lost := 0.0
 	var mean := 0.0
@@ -253,8 +250,7 @@ func thumb() -> void:
 ## The drifting keyboard driver (Drift.bot_key with a human's 0.15 s reaction) runs two laps.
 func run(def: Dictionary) -> float:
 	var t := Sim.build_track(def)
-	var tuning: Dictionary = Sim.HANDLING[Drift.LEVEL].duplicate()
-	tuning.merge(Drift.TUNING, true)
+	var tuning: Dictionary = {}  # Sim.TUNING is the drift feel
 	var o := {"rivals": 0, "mode": "drift", "laps": Drift.LAPS, "player_slot": 0, "tuning": tuning}
 	var cls := Sim.track_class(def)
 	o.car_class = cls

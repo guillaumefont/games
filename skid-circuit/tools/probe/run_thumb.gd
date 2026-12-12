@@ -1,10 +1,8 @@
 extends SceneTree
-# Compares the drift handling with and without "hold_angle" using the thumb drifter (tests/thumb_drift.gd):
+# The thumb drifter (tests/thumb_drift.gd) on every track, a few driving styles:
 #   godot --headless --path . --script tools/probe/run_thumb.gd
 func tuning() -> Dictionary:
-	var t: Dictionary = Sim.HANDLING[Drift.LEVEL].duplicate()
-	t.merge(Drift.TUNING, true)
-	return t
+	return {}  # Sim.TUNING as it is; put changes to try here
 
 func summary(tun: Dictionary, p: Dictionary, ids: Array, seeds := 2) -> Dictionary:
 	var acc := {}
@@ -30,9 +28,7 @@ func _init() -> void:
 	var tun := tuning()
 	var pols := [{"line": 2.0, "mid": 1.0}, {"line": 2.5, "mid": 1.0, "look_s": 0.8}, {"line": 3.0, "mid": 1.0}, {"line": 1.2, "mid": 1.0}]
 	for set in [["tarmac", ids], ["dirt", dirt]]:
-		for hold in [false, true]:
-			tun.hold_angle = hold
-			print("\n== %s, %s ==" % [set[0], "NEW" if hold else "now"])
-			for pp in pols:
-				print(line(str(pp), summary(tun, pp, set[1], 2)))
+		print("\n== %s ==" % set[0])
+		for pp in pols:
+			print(line(str(pp), summary(tun, pp, set[1], 2)))
 	quit()

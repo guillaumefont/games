@@ -10,8 +10,6 @@ var f := 0
 var got := []
 var step := 0
 var screens := [
-	["Drift modes", "drift_modes", null],
-	["Championship", "cups", null],
 	["Garage", "garage", null],
 	["Settings", "settings", null],
 ]
@@ -81,9 +79,9 @@ func _process(_d: float) -> bool:
 		step += 1
 		f = 2
 		return false
-	# a tap still picks a circuit: the quick race list, a tap on the first circuit
+	# a tap still picks a circuit: the drift race list, a tap on the first circuit
 	if step == screens.size():
-		g._on_action("pick", "quick")
+		g._on_action("pick", "drift_race")
 		step += 1
 		return false
 	if step == screens.size() + 1:
@@ -114,12 +112,12 @@ func _process(_d: float) -> bool:
 		return false
 	if step == screens.size() + 3:
 		var rows := find(g.hud.screen, func(n): return n is Home.Row)
-		check(rows.size() == 5, "the main menu shows its five modes (drift is the first)")
+		check(rows.size() == 3, "the main menu shows Race, Score Attack and the garage")
 		if rows.size() > 0:
 			var before := g.hud.screen
 			press(rows[0].get_global_rect().get_center(), true)
 			press(rows[0].get_global_rect().get_center(), false)
-			check(g.hud.screen != before, "a tap on Drift opens the drift modes")
+			check(g.hud.screen != before, "a tap on Race opens its track picker")
 		print("FAILED: %d" % fails if fails else "ALL PASSED")
 		quit(1 if fails else 0)
 		step += 1

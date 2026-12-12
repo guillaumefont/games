@@ -1,10 +1,12 @@
 class_name Game
 extends Node2D
-## Skidit: menus, races, the championship, time trials and input. The rules of driving
-## live in sim.gd; this file runs them, reads the controls and shows the screens.
+## Skidit: menus, the two drift modes (Race and Score Attack) and input. Skidit is a drift game
+## only since 2026-12-12 (Guillaume: "Remove" the races, cups and time trial; git history keeps
+## them). The rules of driving live in sim.gd and of scoring in drift.gd; this file runs them,
+## reads the controls and shows the screens.
 ##
 ## Command line (after --): --autoplay (the player's car drives itself), --track=<id>,
-## --mode=race|trial|drift|drift_race, --tutorial, --theme=light|dark, --touch (show the touch steering wheel), --shot=<png> --shot-at=<seconds>: save a screenshot and quit.
+## --mode=drift|drift_race, --tutorial, --theme=light|dark, --touch (show the touch steering wheel), --shot=<png> --shot-at=<seconds>: save a screenshot and quit.
 
 var world: World
 var hud: Hud
@@ -19,18 +21,12 @@ var _maps := {}  # id -> centre line, for menu maps
 var _menu_t := 0.0
 var _after_finish := -1.0
 var _beeps := 0
-var _final_lap_said := false
 
-# the championship in progress: {cup, round, points: {name: pts}}
-var cup_run := {}
-## The level of the race being driven: "easy", "normal" (Medium) or "pro" (Hard). Picked for each
-## race; winning on it earns that circuit's medal.
-var race_level := "easy"
-var pick_class := ""  # the class picked for a quick race or time trial ("" = the usual)
+var pick_class := ""  # the class of the car picked for this run ("" = your car's)
 var car_pick := {}  # picking the car for a race in the garage view: {kind, id}; empty in the real garage
 var garage_view := -1  # the car shown in the garage (may be one you don't own yet)
 
-# drift mode's scoring (Drift), or null in other races
+# the player's drift scoring (Drift)
 var drift: Drift = null
 # a drift race (rivals on the same scoring, the most points wins), or null; `drift` is then the player's
 var battle: Drift.Battle = null
@@ -38,11 +34,6 @@ var _auto_rival: Drift.Rival = null  # --autoplay in a drift race drives like a 
 
 # the tutorial in progress, or null
 var tut: Tutorial = null
-
-# time trial: this lap's poses at 20 Hz, and the ghost to race
-var _rec := PackedVector3Array()
-var _rec_t := 0.0
-var _ghost := PackedVector3Array()
 
 # input
 var invert := false
@@ -85,21 +76,18 @@ func _ready() -> void:
 	if args.has("paint"):
 		Save.set_setting("car_paint", int(args.paint))
 	Ui.accent = Garage.accent_for(Garage.paint())
-	race_level = args.get("level", Save.setting("level", Save.setting("handling", "easy")))
 	check_update()
 	if args.has("tutorial"):
 		start_tutorial()
 	elif args.has("track"):
-		start_race(Tracks.by_id(args.track), {"mode": args.get("mode", "race"), "rivals": 0 if args.get("mode", "") == "trial" else 5})
+		start_race(Tracks.by_id(args.track), {"mode": args.get("mode", "drift")})
 		if autoplay and battle:
 			_auto_rival = Drift.make_rival(3)
 	else:
 		show_menu()
-		# preview a menu straight away (screenshots): --screen=cups|quick|trial|drift|drift_results|levels|cars|settings
+		# preview a menu straight away (screenshots): --screen=drift|drift_race|drift_results|drift_race_results|cars|garage|settings|pause
 		match args.get("screen", ""):
-			"cups": show_cups()
-			"quick", "trial", "drift", "drift_race": show_tracks(args.screen)
-			"drift_modes": show_drift_modes()
+			"drift", "drift_race": show_tracks(args.screen)
 			"drift_race_results":  # a drift race run to the end by the drivers in one go
 				start_race(Tracks.ALL[0], {"mode": "drift_race"})
 				player.ai = null
@@ -112,14 +100,13 @@ func _ready() -> void:
 						break
 				world.race = null
 				show_results()
-			"levels": show_levels("quick", Tracks.ALL[0].id)
 			"settings": show_settings()
 			"garage":  # --car=<model id> to show that car
 				garage_view = Garage.MODELS.map(func(m): return m.id).find(args.get("car", ""))
 				show_garage()
-			"cars": _on_action("choose", ["quick", Tracks.ALL[0].id])
+			"cars": _on_action("choose", ["drift_race", Tracks.ALL[0].id])
 			"pause":
-				start_race(Tracks.ALL[0], {"mode": "race", "rivals": 5})
+				start_race(Tracks.ALL[0], {"mode": "drift_race"})
 				_pause()
 			"drift_results":  # a made-up drift run's results
 				start_race(Tracks.ALL[0], {"mode": "drift"})
@@ -128,30 +115,10 @@ func _ready() -> void:
 				drift.drift_time = 61.0
 				drift.lost = 4
 				show_results()
-			"results", "cup_results", "standings", "final":
-				if args.screen != "results":
-					cup_run = {"cup": 0, "round": 0, "points": {}, "level": race_level}
-					if args.screen == "final":
-						cup_run.round = Cups.ALL[0].tracks.size() - 1
-				_shot_race()
-				show_results()
-				if args.screen == "standings" or args.screen == "final":
-					_cup_next()
-
-
-## Screenshots of the end-of-race screens: a one-lap race driven to the end by the AI, in one go.
-func _shot_race() -> void:
-	start_race(Tracks.ALL[0], {"mode": "race", "rivals": 5, "laps": 1})
-	player.ai = Sim.make_ai(0.95)
-	for i in 30 * 600:
-		Sim.step_race(race, 1.0 / 30.0)
-		if race.cars.all(func(c): return c.finished):
-			break
-	world.race = null
 
 
 ## A circuit's outline for a menu map. Only the centre line: building every circuit in full for its
-## map made the Quick race menu take seconds to open (Guillaume, 2026-12-07).
+## map made the track menu take seconds to open (Guillaume, 2026-12-07).
 func map_line(def: Dictionary) -> PackedVector2Array:
 	if not _maps.has(def.id):
 		_maps[def.id] = Sim.centre_line(def)
@@ -169,39 +136,31 @@ func built(def: Dictionary) -> Sim.Track:
 # ---------------------------------------------------------------------------------------
 # Races
 
-## opts: mode ("race" / "trial"), rivals, skill, laps.
+## opts: mode ("drift": Score Attack, alone; "drift_race": against drifting rivals), car_class.
 func start_race(def: Dictionary, opts := {}) -> void:
 	track_def = def
 	sfx.gravel = def.get("surface", "tarmac") == "gravel"
 	var t := built(def)
 	if world.track != t:
 		world.setup(t)
-	var mode: String = opts.get("mode", "race")
-	var ro := {"mode": mode, "rivals": opts.get("rivals", 5), "skill": opts.get("skill", 0.9),
-		"laps": opts.get("laps", 99 if mode == "trial" else def.get("laps", 3))}
-	if mode == "trial":
-		ro.player_slot = 0
-	ro.tuning = Sim.HANDLING.get("easy" if tut else race_level, {})
+	var mode: String = opts.get("mode", "drift")
+	var ro := {"mode": mode}
 	drift = null
 	battle = null
 	if mode == "drift_race":
-		# rivals who drift too, on the same scoring and feel as Score Attack (Drift.battle)
+		# rivals who drift too, on the same scoring as Score Attack (Drift.battle)
 		ro.rivals = Drift.RACE_RIVALS
 		ro.player_slot = 2
 		ro.laps = Drift.RACE_LAPS
-		ro.tuning = Sim.HANDLING[Drift.LEVEL].duplicate()
-		ro.tuning.merge(Drift.TUNING, true)
-	if mode == "drift":
-		# alone, two laps, the Medium feel with the power kept on in a slide (Drift.TUNING)
+	else:
+		# Score Attack: alone, two laps
 		ro.rivals = 0
 		ro.player_slot = 0
 		ro.laps = Drift.LAPS
-		ro.tuning = Sim.HANDLING[Drift.LEVEL].duplicate()
-		ro.tuning.merge(Drift.TUNING, true)
 		drift = Drift.new(t.half)
 	ro.player_color = Garage.paint()
 	ro.player_model = Garage.model_index()
-	# a cup is raced in its class of car: yours if it fits, else your car in that class
+	# the car picked for the run: yours if it is of that class, else your car in that class
 	if opts.has("car_class"):
 		ro.car_class = opts.car_class
 		if Sim.class_of(ro.player_model) != opts.car_class:
@@ -218,40 +177,23 @@ func start_race(def: Dictionary, opts := {}) -> void:
 		battle = Drift.battle(race)
 		drift = battle.scores[player]
 	sfx.music(Sim.class_of(player.model), true)  # each class has its own race music
-	if autoplay and not drift:
-		player.ai = Sim.make_ai(0.92)
 	world.set_race(race)
 	world.focus = player
 	world.snap_camera()
-	_ghost = Save.ghost(def.id) if mode == "trial" else PackedVector3Array()
-	world.ghost_on = not _ghost.is_empty()
-	world.ghost_pose = Vector3(0, 0, INF)
-	_rec.clear()
-	_rec_t = 0.0
 	_after_finish = -1.0
 	_beeps = 0
-	_final_lap_said = false
 	hud.clear_screen()
 	hud.coach("", "", 0, 0)
 	hud.race_ui.visible = true
 	hud.set_touch(touch_seen)
 	hud.drift = drift
 	hud.battle = battle
-	hud.drift_target = _drift_next_target() if drift and not battle else 0
-	var sub: String = "Time trial: beat your ghost" if mode == "trial" else _race_sub()
-	if drift:
-		sub = "Slide to score · link slides · keep off walls and grass"
+	hud.drift_target = _drift_next_target() if not battle else 0
+	var sub := "Slide to score · link slides · keep off walls and grass"
 	if battle:
 		sub = "Most points wins · once someone finishes, the rest lose points"
 	hud.flash(def.name, sub, 2.4, true)
 	state = "race"
-
-
-func _race_sub() -> String:
-	if cup_run.is_empty():
-		return "%d laps · steer only, the car does the gas" % race.laps
-	var cup: Dictionary = Cups.ALL[cup_run.cup]
-	return "%s · race %d of %d" % [cup.name, cup_run.round + 1, cup.tracks.size()]
 
 
 func _process(dt: float) -> void:
@@ -297,7 +239,6 @@ func _process(dt: float) -> void:
 			for e in events:
 				_on_event(e)
 			_countdown()
-			_ghost_step(dt)
 			if tut:
 				tut.update(dt)
 			world.tick_effects(dt)
@@ -307,7 +248,7 @@ func _process(dt: float) -> void:
 				order = battle.order(race)
 				for k in order.size():
 					order[k].place = k + 1
-			hud.update_race(race, player, order, Save.best_lap(track_def.id), dt)
+			hud.update_race(race, player, order, dt)
 			if _touch_id < 0:
 				_wheel *= exp(-dt * 14.0)  # spring back to centre
 				if absf(_wheel) < 0.01:
@@ -340,54 +281,26 @@ func _countdown() -> void:
 
 func _on_event(e: Dictionary) -> void:
 	var c: Sim.Car = e.car
-	if c != player:
+	if c != player or tut:  # the tutorial ends on its own, and its run is not scored
 		return
 	if e.type == "lap":
-		var rec := Save.offer_lap(track_def.id, e.time) if not drift else false
-		if tut:
-			pass
-		elif drift:
-			if c.lap == race.laps:
-				hud.flash("Final lap", "%s points so far" % _thousands(drift.score), 1.4, true)
-		elif race.mode == "trial":
-			if rec or _ghost.is_empty():
-				Save.set_ghost(track_def.id, _rec.duplicate())
-				_ghost = _rec.duplicate()
-				world.ghost_on = true
-			hud.flash(Hud.fmt(e.time), "New record!" if rec else "Record %s" % Hud.fmt(Save.best_lap(track_def.id)), 1.6, true)
-		elif not c.finished:
-			if c.lap == race.laps and not _final_lap_said:
-				_final_lap_said = true
-				hud.flash("Final lap", "Lap %s%s" % [Hud.fmt(e.time), "  · new record!" if rec else ""], 1.6, true)
-			else:
-				hud.flash(Hud.fmt(e.time), "New record!" if rec else "", 1.2, true)
-		if rec:
-			sfx.shot("win", 0.6)
-		_rec = PackedVector3Array()
-		_rec_t = 0.0
+		if not tut and c.lap == race.laps and not c.finished:
+			hud.flash("Final lap", "%s points so far" % _thousands(drift.score), 1.4, true)
 	elif e.type == "finish" and battle:
 		# banked by the battle already; the first home loses nothing, the rest bled on the way
 		var bled: int = battle.bled.get(player, 0)
 		hud.flash("Home first!" if e.place == 1 else "Home %s" % Hud.ordinal(e.place),
 			"No points lost" if bled == 0 else "-%s for the time" % _thousands(bled), 2.5)
 		sfx.shot("win" if e.place == 1 else "whoosh", 1.0)
-		player.ai = Sim.make_ai(0.85)
+		player.ai = Sim.make_ai(0.85)  # cruise round while the others finish
 		_after_finish = 0.0
-	elif e.type == "finish" and drift:
+	elif e.type == "finish":
 		for b in drift.bank():
 			_on_drift(b)
 		var best := Save.drift_best(track_def.id)
 		hud.flash(_thousands(drift.score), "New best!" if drift.score > best else "Best %s" % _thousands(best), 2.5)
 		sfx.shot("win", 1.0)
 		player.ai = Sim.make_ai(0.85)
-		_after_finish = 0.0
-	elif e.type == "finish":
-		var sub := "Finished!" if e.place > 1 else "You win!"
-		if e.place == 1 and race.mode == "race" and not tut and Save.award_medal(track_def.id, race_level):
-			sub = "%s medal: %s won on %s!" % [Medals.METAL[race_level].capitalize(), track_def.name, Medals.NAMES[race_level]]
-		hud.flash(Hud.ordinal(e.place), sub, 2.5)
-		sfx.shot("win" if e.place <= 3 else "whoosh", 1.0)
-		player.ai = Sim.make_ai(0.85)  # cruise round while the others finish
 		_after_finish = 0.0
 
 
@@ -420,27 +333,6 @@ func _drift_next_target() -> int:
 	return 0
 
 
-## Records the player's lap at 20 Hz and moves the ghost along its best lap.
-func _ghost_step(dt: float) -> void:
-	if race.mode != "trial" or tut != null or race.time < 0.0 or player.lap < 1:
-		return
-	var lt := race.time - player.lap_start
-	_rec_t += dt
-	if _rec_t >= 0.05:
-		_rec_t -= 0.05
-		_rec.append(Vector3(player.x, player.y, player.h))
-	if _ghost.size() > 1:
-		var f := lt / 0.05
-		var i := int(f)
-		if i + 1 < _ghost.size():
-			var a := _ghost[i]
-			var b := _ghost[i + 1]
-			var w := f - i
-			world.ghost_pose = Vector3(lerpf(a.x, b.x, w), lerpf(a.y, b.y, w), a.z + Sim.wrap_angle(b.z - a.z) * w)
-		else:
-			world.ghost_pose = Vector3(0, 0, INF)
-
-
 # ---------------------------------------------------------------------------------------
 # Input: steering only. Keys, a gamepad, or a finger sliding anywhere on the screen.
 
@@ -452,7 +344,7 @@ func _read_input() -> void:
 			_auto_rival = Drift.make_rival(3)
 		Drift.drive(player, _auto_rival, race.track, race.cars, race.time)
 		return
-	if autoplay and drift:
+	if autoplay:
 		player.in_steer = Drift.bot_key(race.track, player)  # the autopilot drifts
 		player.in_analog = false
 		return
@@ -563,37 +455,26 @@ func _on_action(act: String, arg: Variant) -> void:
 			tut = null
 			show_menu()
 		"quit":
-			cup_run = {}
 			tut = null
 			show_menu()
 		"menu":
 			car_pick = {}
 			show_menu()
-		"cups":
-			if state != "menu":
-				show_menu()
-			show_cups()
-		"cup":
-			tut = null
-			cup_run = {"cup": arg, "round": 0, "points": {}, "level": race_level}
-			_cup_race()
 		"pick":
 			car_pick = {}
+			if state != "menu":
+				show_menu()  # from the end of the tutorial
 			show_tracks(arg)
 		"choose":
-			if arg[0] == "cup":
-				pick_class = ""
-				show_levels(arg[0], arg[1])
+			var cars := cars_for(Tracks.by_id(arg[1]))
+			if cars.size() > 1:
+				# the garage, showing only your cars (Guillaume, 2026-12-07: "choose the car by
+				# seeing it like in the garage")
+				car_pick = {"kind": arg[0], "id": arg[1]}
+				garage_view = Garage.model_index() if cars.has(Garage.model_index()) else cars[0]
+				show_garage()
 			else:
-				var cars := cars_for(Tracks.by_id(arg[1]))
-				if cars.size() > 1:
-					# the garage, showing only your cars that race here (Guillaume, 2026-12-07:
-					# "choose the car by seeing it like in the garage")
-					car_pick = {"kind": arg[0], "id": arg[1]}
-					garage_view = Garage.model_index() if cars.has(Garage.model_index()) else cars[0]
-					show_garage()
-				else:
-					_on_action("car", [arg[0], arg[1], cars[0]])
+				_on_action("car", [arg[0], arg[1], cars[0]])
 		"car":
 			car_pick = {}
 			if Garage.owns(arg[2]):
@@ -601,36 +482,12 @@ func _on_action(act: String, arg: Variant) -> void:
 			pick_class = Sim.class_of(arg[2])
 			# the car picks the ground (Guillaume, 2026-12-12: road or dirt "is now implied by the car
 			# choice"): rally cars drive the dirt version, every other car the tarmac one
-			var on := Tracks.on_ground(arg[1], pick_class)
-			if arg[0] == "drift" or arg[0] == "drift_race":
-				_on_action(arg[0], on)  # no level to pick: drift is scored in points
-			else:
-				show_levels(arg[0], on)
-		"level":
-			race_level = arg[2]
-			Save.set_setting("level", race_level)
-			_on_action(arg[0], arg[1])
+			_on_action(arg[0], Tracks.on_ground(arg[1], pick_class))
 		"garage_race":
-			show_tracks("quick")
-		"quick":
+			show_tracks("drift_race")
+		"drift", "drift_race":
 			tut = null
-			cup_run = {}
-			start_race(Tracks.by_id(arg), _pick_opts({"mode": "race", "skill": _skill_for(arg)}))
-		"trial":
-			tut = null
-			cup_run = {}
-			start_race(Tracks.by_id(arg), _pick_opts({"mode": "trial", "rivals": 0}))
-		"drift":
-			tut = null
-			cup_run = {}
-			start_race(Tracks.by_id(arg), _pick_opts({"mode": "drift", "rivals": 0}))
-		"drift_race":
-			tut = null
-			cup_run = {}
-			start_race(Tracks.by_id(arg), _pick_opts({"mode": "drift_race"}))
-		"drift_modes":
-			car_pick = {}
-			show_drift_modes()
+			start_race(Tracks.by_id(arg), _pick_opts({"mode": act}))
 		"settings":
 			show_settings()
 		"garage":
@@ -664,7 +521,7 @@ func _on_action(act: String, arg: Variant) -> void:
 				Garage.choose(garage_view)
 				garage_msg = "Yours! Upgrade it with the chips above"
 			else:
-				garage_msg = "%s more credits: win races and cups" % _thousands(price - Garage.credits())
+				garage_msg = "%s more credits: race and score" % _thousands(price - Garage.credits())
 			show_garage(-2)
 		"garage_up":
 			var stat := str(arg)
@@ -709,37 +566,18 @@ func _on_action(act: String, arg: Variant) -> void:
 		"update":
 			refresh_game()
 		"results_next":
-			if not cup_run.is_empty():
-				_cup_next()
-			else:
-				show_menu()
+			show_menu()
 
 
 func _opts_now() -> Dictionary:
-	if race.mode == "drift":
-		return _pick_opts({"mode": "drift", "rivals": 0})
-	if race.mode == "drift_race":
-		return _pick_opts({"mode": "drift_race"})
-	if race.mode == "trial":
-		return _pick_opts({"mode": "trial", "rivals": 0})
-	if not cup_run.is_empty():
-		return {"mode": "race", "skill": Cups.ALL[cup_run.cup].skill, "car_class": Cups.car_class(cup_run.cup)}
-	return _pick_opts({"mode": "race", "skill": _skill_for(track_def.id)})
+	return _pick_opts({"mode": race.mode})
 
 
-## A quick race or time trial is run in the class picked for it (when one was).
+## A run is driven in the class of the car picked for it (when one was).
 func _pick_opts(o: Dictionary) -> Dictionary:
 	if pick_class != "":
 		o.car_class = pick_class
 	return o
-
-
-## Quick races use the skill of the cup the track belongs to.
-func _skill_for(id: String) -> float:
-	for cup in Cups.ALL:
-		if cup.tracks.has(id):
-			return cup.skill
-	return 0.9
 
 
 func _toggle_camera() -> void:
@@ -754,10 +592,10 @@ func _pause() -> void:
 	_touch_id = -1
 	var v := hud.open_screen("Paused", track_def.name)
 	hud.go_button(hud.actions(), "Resume", "resume")
-	hud.tile(v, "Restart", "Back to the grid" + (", the championship goes on" if not cup_run.is_empty() else ""), "restart")
+	hud.tile(v, "Restart", "Back to the start", "restart")
 	if tut:
 		hud.tile(v, "Skip tutorial", "Straight to the menu", "skip_tutorial")
-	hud.tile(v, "Quit to menu", "Leave this race", "quit")
+	hud.tile(v, "Quit to menu", "Leave this run", "quit")
 	hud.focus_first()
 
 
@@ -779,7 +617,7 @@ func show_menu() -> void:
 	tut = null
 	if not Save.setting("tutorial_offered", false):
 		Save.set_setting("tutorial_offered", true)
-		var w := hud.open_screen("Welcome to Skidit", "You only steer: the car does the gas. Two minutes to learn the drift and the slipstream?", 520)
+		var w := hud.open_screen("Welcome to Skidit", "You only steer: the car does the gas. Two minutes to learn to drift?", 520)
 		hud.back_button("Skip", "menu")
 		hud.go_button(hud.actions(), "Start the tutorial", "tutorial")
 		hud.focus_first()
@@ -811,36 +649,21 @@ func show_menu() -> void:
 	hud.focus_first()
 
 
-## The main menu's five modes, each with one line of where you are in it.
+## The main menu: the two drift modes and the garage, each with one line of where you are in it
+## (Guillaume, 2026-12-12: drift only, so Race and Score Attack sit on the main menu itself).
 func _home_rows() -> Array:
 	var rows := []
-	# the championship: the first open cup not yet finished on the podium at your level
-	var next := 0
-	for i in Cups.ALL.size():
-		if Cups.unlocked(i, race_level) and Save.cup_trophy(Cups.ALL[i].id, race_level) < 1:
-			next = i
-			break
-	var cup: Dictionary = Cups.ALL[next]
-	rows.append({"title": "Championship", "sub": "Next: %s" % cup.name, "act": "cups", "medals": cup.id})
-	rows.append({"title": "Quick race", "sub": "%d circuits · 5 rivals" % Cups.open_tracks().size(), "act": "pick", "arg": "quick"})
-	var best := 0.0
-	var best_name := ""
+	var wins := 0
+	var best := 0
+	var best_id := ""
 	for id in Tracks.variants():
-		var b := Save.best_lap(id)
-		if b > 0.0 and (best == 0.0 or b < best):
-			best = b
-			best_name = Tracks.by_id(id).name
-	rows.append({"title": "Time trial", "sub": ("Best lap %s · %s" % [Hud.fmt(best), best_name]) if best > 0.0 else "Just you and your ghost", "act": "pick", "arg": "trial"})
-	# drift, first (Guillaume, 2026-12-12: drift is the main act): Race or Score Attack
-	var dbest := 0
-	var dname := ""
-	for id in Tracks.variants():
-		var d := Tracks.by_id(id)
+		wins += Save.drift_wins(id)
 		var b := Save.drift_best(id)
-		if b > dbest:
-			dbest = b
-			dname = d.name
-	rows.insert(0, {"title": "Drift", "sub": ("Race or Score Attack · best %s" % _thousands(dbest)) if dbest > 0 else "Race rivals for points, or Score Attack", "act": "drift_modes"})
+		if b > best:
+			best = b
+			best_id = id
+	rows.append({"title": "Race", "sub": "%d drifting rivals · most points wins%s" % [Drift.RACE_RIVALS, (" · %d won" % wins) if wins > 0 else ""], "act": "pick", "arg": "drift_race"})
+	rows.append({"title": "Score Attack", "sub": ("Alone · best %s" % _thousands(best)) if best > 0 else "Alone · %d laps · beat the medals" % Drift.LAPS, "act": "pick", "arg": "drift", "medals": best_id})
 	var mi := Garage.model_index()
 	var owned := 0
 	for i in Garage.MODELS.size():
@@ -850,26 +673,9 @@ func _home_rows() -> Array:
 	return rows
 
 
-func show_cups() -> void:
-	var v := hud.open_screen("Championship", "Points 10, 8, 6, 4, 2, 1. Finish a cup on the podium to open the next one at the same level.", 620)
-	hud.screen.set_meta("sub", true)
-	for i in Cups.ALL.size():
-		var cup: Dictionary = Cups.ALL[i]
-		var open := Cups.unlocked(i)
-		var names := ", ".join(cup.tracks.map(func(id): return Tracks.by_id(id).name))
-		var sub: String = ("%s\n%s" % [cup.blurb, names]) if open else "Finish %s on the podium to open" % Cups.ALL[Cups.gate(i)].name
-		var t := hud.tile(v, cup.name, sub, "choose", ["cup", i], i == 0, open)
-		t.extra.add_child(Medals.make_cup(cup.id, 30.0))
-		_class_tag(t, Cups.car_class(i))
-	hud.back_button("Back", "menu")
-	hud.focus_first()
-
-
 func show_tracks(kind: String) -> void:
-	var titles := {"quick": "Quick race", "trial": "Time trial", "drift": "Score Attack", "drift_race": "Drift race"}
-	var subs := {"quick": "Five rivals. Win on Easy, Medium and Hard for each circuit's three medals.",
-		"trial": "Just you and your ghost. Your best lap is saved.",
-		"drift_race": "Three rivals, two laps, drift scoring. The most points wins, not the first home: but once a car finishes, every car still racing loses %d points a second." % Drift.BLEED,
+	var titles := {"drift": "Score Attack", "drift_race": "Race"}
+	var subs := {"drift_race": "Three rivals, two laps, drift scoring. The most points wins, not the first home: but once a car finishes, every car still racing loses %d points a second." % Drift.BLEED,
 		"drift": "Two laps, alone. Hold a turn to slide: angle and speed score. Link slides to multiply. Leaving the track or a wall puts the multiplier back to x1."}
 	var v := hud.open_screen(titles[kind], subs[kind], 620)
 	hud.screen.set_meta("sub", true)
@@ -910,15 +716,14 @@ func show_tracks(kind: String) -> void:
 	bl.custom_minimum_size.x = 1
 	v.add_child(bl)
 	# one line of your record here, always there so nothing moves from track to track
-	var best := Save.best_lap(id)
-	var line: String = "%d laps  ·  %s" % [d.laps, ("best lap " + Hud.fmt(best)) if best > 0.0 else "no lap yet"]
+	var line := ""
 	if kind == "drift":
 		var db := Save.drift_best(id)
 		var tg := Drift.targets(d)
 		var n := Drift.medals(d, db)
 		line = ("best %s" % _thousands(db)) if db > 0 else "no score yet"
 		line += ("  ·  next medal %s" % _thousands(tg[n])) if n < 3 else "  ·  all three medals"
-	elif kind == "drift_race":
+	else:
 		var w := Save.drift_wins(id)
 		line = ("won %d" % w) if w > 0 else "not won yet"
 	var rl := Ui.shadow_label(hud.label(line, 18, true))
@@ -929,139 +734,28 @@ func show_tracks(kind: String) -> void:
 	v.add_child(rl)
 	var mr := CenterContainer.new()
 	mr.custom_minimum_size = Vector2(0, 40)
-	if kind == "quick":
-		mr.add_child(Medals.make(id, "", 30.0))
-	elif kind == "drift":
+	if kind == "drift":
 		mr.add_child(Medals.drift(d, 30.0))
 	v.add_child(mr)
 	v.add_child(_spacer())
-	hud.back_button("Back", "drift_modes" if kind.begins_with("drift") else "menu")
-	hud.go_button(hud.actions(), {"quick": "Race", "trial": "Drive", "drift": "Drift", "drift_race": "Race"}[kind], "choose", [kind, menu])
-	hud.focus_first()
-
-
-## Drift (Guillaume, 2026-12-12: drift is the main act of the game): race rivals on drift
-## points, or Score Attack (the drift mode as it was: alone, for medals).
-func show_drift_modes() -> void:
-	state = "menu"
-	var v := hud.open_screen("Drift", "Hold a turn to slide. Link slides to multiply.", 620)
-	hud.screen.set_meta("sub", true)
-	# two big live cards, not a text list (Guillaume, 2026-12-12: "This menu is boring")
-	var wins := 0
-	var best := 0
-	var best_medals := 0
-	for id in Tracks.variants():
-		wins += Save.drift_wins(id)
-		var b := Save.drift_best(id)
-		if b > best:
-			best = b
-			best_medals = Drift.medals(Tracks.by_id(id), b)
-	_drift_card(v, "drift_race", 1, "Race", "3 rivals · most points wins" + ((" · %d won" % wins) if wins > 0 else ""))
-	_drift_card(v, "drift", 2, "Score Attack", ("Alone · best %s" % _thousands(best)) if best > 0 else "Alone · 2 laps · beat the medals", best_medals if best > 0 else -1)
 	hud.back_button("Back", "menu")
+	hud.go_button(hud.actions(), {"drift": "Drift", "drift_race": "Race"}[kind], "choose", [kind, menu])
 	hud.focus_first()
 
 
-func _drift_card(v: VBoxContainer, kind: String, n: int, title: String, line: String, medals := -1) -> void:
-	var b := hud.button(v, "", "pick", kind)
-	b.custom_minimum_size.y = 260
-	b.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	for ch in b.get_children():
-		if ch is Ui.Chip:
-			ch.visible = false
-	var card := DriftCard.new()
-	card.mode = kind
-	card.number = n
-	card.title = title
-	card.line = line
-	card.medals = medals
-	card.font_b = hud.font_bold
-	card.font_m = hud.font_med
-	b.add_child(card)
-
-
-## Every class of car that races on a circuit: its own class, and the class of each cup that runs it
-## (Guillaume, 2026-12-07: "GT and F1 share the circuits but do not compete against each other").
-static func track_classes(d: Dictionary) -> Array:
-	var out := [Sim.track_class(d)]
-	var sim: Script = Sim
-	if sim.get_script_method_list().any(func(m): return m.name == "track_classes"):
-		for c in sim.call("track_classes", d):
-			if not out.has(c):
-				out.append(c)
-	for i in Cups.ALL.size():
-		if Cups.ALL[i].tracks.has(d.id) and not out.has(Cups.car_class(i)):
-			out.append(Cups.car_class(i))
-	return out
-
-
-## Puts the tag of a car class under a menu tile's title: which cars race there.
-func _class_tag(t: Dictionary, cls: String) -> void:
-	_class_tags(t, [cls])
-
-
-func _class_tags(t: Dictionary, classes: Array) -> void:
-	_tags(t, classes.map(func(c): return Ui.ClassTag.new(c)))
-
-
-func _tags(t: Dictionary, tags: Array) -> void:
-	var m := MarginContainer.new()
-	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	m.add_theme_constant_override("margin_top", 3)
-	m.add_theme_constant_override("margin_bottom", 4)
-	var r := HBoxContainer.new()
-	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	r.add_theme_constant_override("separation", 6)
-	for tag in tags:
-		r.add_child(tag)
-	m.add_child(r)
-	var col: Node = t.title.get_parent()
-	col.add_child(m)
-	col.move_child(m, t.title.get_index() + 1)
-
-
-## The cars you can race on a circuit: those you own in the classes that race there (garage order),
-## or the class's own car when you have none of them. A circuit as the menus list it (tarmac) is raced
+## The cars you can drive on a circuit: those you own in the classes that drive there (garage order),
+## or the class's own car when you have none of them. A circuit as the menus list it (tarmac) is driven
 ## by every class: rally cars take its dirt version.
 static func cars_for(d: Dictionary) -> Array:
-	var classes := track_classes(d)
+	var classes := Sim.track_classes(d)
 	if d.id == Tracks.menu_id(d.id):
-		for c in track_classes(Tracks.dirt(d)):
+		for c in Sim.track_classes(Tracks.dirt(d)):
 			if not classes.has(c):
 				classes.append(c)
 	var out: Array = Garage.browse_order().filter(func(mi): return Garage.owns(mi) and classes.has(Sim.class_of(mi)))
 	if out.is_empty():
 		out = classes.map(func(c): return Garage.car_for_class(c))
 	return out
-
-
-## Pick the level of a race: Easy, Medium or Hard, each with its medal colour.
-## kind: "quick", "trial" or "cup" (arg: track id, or cup index).
-func show_levels(kind: String, arg: Variant) -> void:
-	var title: String = Cups.ALL[arg].name if kind == "cup" else Tracks.by_id(arg).name
-	var sub: String = {"quick": "Win the race to take this circuit's medal.",
-		"cup": "Finish on the podium to take the cup's medal and open the next cup at that level.",
-		"trial": "Just you and your ghost: no medal here."}[kind]
-	var v := hud.open_screen(title, sub, 560)
-	hud.screen.set_meta("sub", true)
-	var blurb := {"easy": "Slower, a little more grip", "normal": "Faster, less grip", "pro": "Full speed, real grip limits"}
-	var last: String = Save.setting("level", "easy")
-	for l: String in Medals.LEVELS:
-		var open := kind != "cup" or Cups.unlocked(arg, l)
-		var won := false
-		if kind == "quick":
-			won = Save.medal(arg, l)
-		elif kind == "cup":
-			won = Save.cup_trophy(Cups.ALL[arg].id, l) >= 1
-		var line: String = blurb[l] if open else "Finish %s on the podium at %s first" % [Cups.ALL[Cups.gate(arg)].name, Medals.NAMES[l]]
-		var t := hud.tile(v, Medals.NAMES[l], line, "level", [kind, arg, l], false, open, 22.0)
-		if kind != "trial":
-			t.lead.add_child(Medals.disc(l, won, 42.0))
-		if l == last and open:
-			t.button.grab_focus.call_deferred()  # the level raced last
-	hud.back_button("Back", "menu")
-	if not Cups.unlocked(arg, last) if kind == "cup" else false:
-		hud.focus_first()
 
 
 ## The garage (Guillaume, 2026-12-07: "a very open garage", "You start with low rate cars and you
@@ -1093,9 +787,9 @@ func show_garage(focus := -1) -> void:
 	# the balance, and how to earn more (Guillaume: "how am I supposed to get more credits?")
 	var v: VBoxContainer
 	if car_pick.is_empty():
-		v = hud.open_screen("Garage", "%s credits  ·  every race finish pays, cups pay more, Hard pays double" % _thousands(Garage.credits()), 560)
+		v = hud.open_screen("Garage", "%s credits  ·  every race and Score Attack run pays, medals pay more" % _thousands(Garage.credits()), 560)
 	else:
-		v = hud.open_screen(Tracks.by_id(car_pick.id).name, "Pick your car: swipe through yours that race here  ·  %s credits" % _thousands(Garage.credits()), 560)
+		v = hud.open_screen(Tracks.by_id(car_pick.id).name, "Pick your car: swipe through yours  ·  %s credits" % _thousands(Garage.credits()), 560)
 	hud.screen.set_meta("sub", true)
 	var m: Dictionary = Garage.MODELS[mi]
 	var focus_btn: Control = null
@@ -1193,7 +887,7 @@ func show_garage(focus := -1) -> void:
 		elif Garage.credits() >= m.price:
 			line = "Buy it to race it and upgrade it"
 		else:
-			line = "%s more credits: win races and cups" % _thousands(m.price - Garage.credits())
+			line = "%s more credits: race and score" % _thousands(m.price - Garage.credits())
 	var ml := Ui.shadow_label(hud.label(line, 16, false, Color(1, 1, 1, 0.9)))
 	ml.add_theme_font_override("font", Ui.italic_med())
 	ml.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1225,8 +919,8 @@ func show_garage(focus := -1) -> void:
 		if focus == 2 + i:
 			focus_btn = b
 	# the action: the same row for every car. Back / Done on the left, the big block on the right
-	# under a right thumb (Guillaume, 2026-12-09): Race, or in the garage Race for your car (to the
-	# Quick race circuits) and Buy for one on sale
+	# under a right thumb (Guillaume, 2026-12-09): Race / Drift, or in the garage Race for your car
+	# (to the drift race circuits) and Buy for one on sale
 	var ar := hud.actions()
 	if not car_pick.is_empty():
 		hud.back_button("Back", "pick", car_pick.kind)
@@ -1591,41 +1285,7 @@ func show_results() -> void:
 	if battle:
 		_drift_race_results()
 		return
-	if drift:
-		_drift_results()
-		return
-	var order := Sim.standings(race)
-	var cup_line := ""
-	if not cup_run.is_empty():
-		for c in order:
-			cup_run.points[c.name] = cup_run.points.get(c.name, 0) + Cups.points_for(c.place)
-		var cup: Dictionary = Cups.ALL[cup_run.cup]
-		cup_line = "%s · race %d of %d" % [cup.name, cup_run.round + 1, cup.tracks.size()]
-	# credits for the finish (not in the tutorial or a time trial)
-	var pay := 0
-	if race.mode == "race" and not tut:
-		pay = Garage.race_pay(player.place, race_level)
-		Garage.add_credits(pay)
-	var v := hud.open_screen("%s place" % Hud.ordinal(player.place), cup_line if cup_line != "" else track_def.name, 600)
-	if pay > 0:
-		var pl := Ui.shadow_label(hud.label("+%s credits  ·  %s in the bank" % [_thousands(pay), _thousands(Garage.credits())], 22, true, Ui.accent_on_page()))
-		pl.add_theme_font_override("font", Ui.italic())
-		v.add_child(pl)
-	hud.gap(v, 6)
-	_board_row(v, ["", "Driver", "Time", "Best lap" if cup_run.is_empty() else "Points"], Color(1, 1, 1, 0.55), 15, false)
-	var win_t: float = order[0].finish_time
-	for c in order:
-		var tt := Hud.fmt(c.finish_time) if c == order[0] else ("+%.2f" % (c.finish_time - win_t) if c.finished else "running")
-		_board_row(v, [str(c.place), c.name, tt, Hud.fmt(c.best_lap) if cup_run.is_empty() else "+%d" % Cups.points_for(c.place)],
-			Ui.accent_on_page() if c.is_player else Color.WHITE, 24, c.is_player)
-	var r := hud.actions()
-	if cup_run.is_empty():
-		hud.back_button("Menu", "menu")
-		hud.go_button(r, "Race again", "restart")
-	else:
-		var last: bool = cup_run.round + 1 >= Cups.ALL[cup_run.cup].tracks.size()
-		hud.go_button(r, "Final standings" if last else "Next race", "results_next")
-	hud.focus_first()
+	_drift_results()
 
 
 ## The end of a drift race: everyone by points, what the clock took off each, credits by place.
@@ -1636,7 +1296,7 @@ func _drift_race_results() -> void:
 			(battle.scores[c] as Drift).bank()
 	var order := battle.order(race)
 	var place := order.find(player) + 1
-	var pay := Garage.race_pay(place, Drift.LEVEL) + clampi(drift.score / 20, 0, 1500)
+	var pay := Garage.race_pay(place) + clampi(drift.score / 20, 0, 1500)
 	Garage.add_credits(pay)
 	if place == 1:
 		Save.offer_drift_win(track_def.id)
@@ -1731,55 +1391,6 @@ func _board_row(v: VBoxContainer, cells: Array, col: Color, size: int, bold: boo
 		v.add_child(rule)
 
 
-func _cup_race() -> void:
-	var cup: Dictionary = Cups.ALL[cup_run.cup]
-	start_race(Tracks.by_id(cup.tracks[cup_run.round]), {"mode": "race", "skill": cup.skill, "car_class": Cups.car_class(cup_run.cup)})
-
-
-func _cup_next() -> void:
-	var cup: Dictionary = Cups.ALL[cup_run.cup]
-	if cup_run.round + 1 < cup.tracks.size():
-		cup_run.round += 1
-		_show_standings(false)
-	else:
-		_show_standings(true)
-
-
-func _show_standings(final: bool) -> void:
-	state = "menu"
-	hud.race_ui.visible = false
-	var cup: Dictionary = Cups.ALL[cup_run.cup]
-	var names: Array = cup_run.points.keys()
-	names.sort_custom(func(a, b): return cup_run.points[a] > cup_run.points[b])
-	var place := names.find("You") + 1
-	var title := "Standings"
-	var sub := "Next: %s" % Tracks.by_id(cup.tracks[cup_run.round]).name
-	if final:
-		var tr := Cups.trophy_for(place)
-		var lvl: String = cup_run.get("level", "easy")
-		Save.offer_cup_trophy(cup.id, lvl, tr)
-		var bonus := Garage.cup_pay(tr, lvl)
-		Garage.add_credits(bonus)
-		title = ["%s place" % Hud.ordinal(place), "3rd overall!", "2nd overall!", "Champion!"][tr]
-		sub = "%s complete." % cup.name + (" Next cup open on %s." % Medals.NAMES[lvl] if tr >= 1 and Cups.opens_next(cup_run.cup) else "")
-		if tr == 0 and Cups.opens_next(cup_run.cup):
-			sub += " Finish in the top 3 to open the next cup."
-		if bonus > 0:
-			sub += " Podium bonus: +%s credits." % _thousands(bonus)
-	var v := hud.open_screen(title, sub, 480)
-	hud.gap(v, 6)
-	for k in names.size():
-		var n: String = names[k]
-		_board_row(v, [str(k + 1), n, "%d pts" % cup_run.points[n]], Ui.accent_on_page() if n == "You" else Color.WHITE, 24, n == "You")
-	if final:
-		cup_run = {}
-		hud.go_button(hud.actions(), "Championship", "cups")
-	else:
-		var b := hud.go_button(hud.actions(), "Start race %d" % (cup_run.round + 1), "noop")
-		b.pressed.connect(_cup_race)
-	hud.focus_first()
-
-
 # ---------------------------------------------------------------------------------------
 # Updates (like the other games): scripts/boot.gd updates at launch; this looks again from the
 # menu, so a build published while the game is open is offered too.
@@ -1864,21 +1475,18 @@ func refresh_game() -> void:
 # Tutorial
 
 func start_tutorial() -> void:
-	cup_run = {}
 	tut = null
-	start_race(Tracks.by_id(Tutorial.TRACK), {"mode": "trial", "rivals": 0})
+	start_race(Tracks.by_id(Tutorial.TRACK), {"mode": "drift"})
 	tut = Tutorial.new(self)
 	race.time = -1.5  # a short countdown
 	_beeps = 2
-	world.ghost_on = false
-	_ghost = PackedVector3Array()
 	hud.flash("Tutorial", "", 1.2, true)
 
 
 func tutorial_done() -> void:
 	Save.set_setting("tutorial_done", true)
 	state = "results"
-	var v := hud.open_screen("You're ready", "Drift is your brake, the slipstream is free speed, and dirt on the road slides. The Club Cup is waiting.", 520)
+	var v := hud.open_screen("You're ready", "Hold a turn to slide, link slides to multiply, keep off the walls and the grass. Score Attack is waiting.", 520)
 	hud.back_button("Menu", "menu")
-	hud.go_button(hud.actions(), "Championship", "cups")
+	hud.go_button(hud.actions(), "Score Attack", "pick", "drift")
 	hud.focus_first()

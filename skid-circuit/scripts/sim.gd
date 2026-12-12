@@ -5,46 +5,49 @@ extends RefCounted
 ## web/sim.js (the spec). Units: metres, seconds, radians. World axes are screen axes
 ## (y points down), so a positive heading change turns the car clockwise (to its right).
 
-## Handling numbers. Arcade, built for two directions: the car always accelerates by itself;
-## a tap turns gently, holding turns harder and the tail steps out (a drift, which scrubs speed).
-## No boost after a drift (Guillaume removed it, 2026-12-06). Walls never stop you: they turn you along the road.
+## Handling numbers: the drift feel, the only one since Skidit became a drift game (Guillaume,
+## 2026-12-12: "Remove" the races, cups and time trial; git history keeps the racing presets
+## Easy / Medium / Hard). The car always accelerates by itself; a tap turns gently, holding turns
+## harder and the tail steps out. Past the slide point the wheel asks for a slide angle and the nose
+## settles on it (`hold_*`). No boost after a drift (Guillaume removed it, 2026-12-06). Walls never
+## stop you: they turn you along the road.
 const TUNING := {
-	"top": 40.0,         # top speed on the road (m/s)
+	"top": 37.0,         # top speed on the road (m/s)
 	"accel": 0.42,       # how fast it gets there (1/s)
 	"grip": 1.15,        # turn rate at speed, gripping (rad/s)
 	"drift": 2.35,       # turn rate while drifting (rad/s)
 	"drift_delay": 0.5,  # seconds of holding a turn to reach the tightest, sliding turn
 	"slide": 2.6,        # how fast the direction of travel follows the nose in a drift
-	"assist": 0.65,      # eases the nose along the road when you don't steer (0 = off)
-	"grip_g": 1.4,       # tyre grip on clean rubbered road, in g: caps how fast the car can change direction (was 2.2; Guillaume, 2026-12-06: "lower the car grip so I have to skid")
-	"slide_drag": 0.7,   # how much a sideways slide scrubs speed (fraction of grip; raised from 0.45 with the lower grip, so a slide still slows the car as much)
+	"assist": 0.75,      # eases the nose along the road when you don't steer (0 = off)
+	"grip_g": 1.5,       # tyre grip on clean rubbered road, in g: caps how fast the car can change direction
+	"slide_drag": 0.7,   # how much a sideways slide scrubs speed (fraction of grip)
 	"draft": 0.09,       # top speed gained right behind another car
-	"dirt": 0.25,        # grip lost on fully dirty road
+	"dirt": 0.18,        # grip lost on fully dirty road
 	"rubber": 0.07,      # grip lost on road black with skid marks (slightly; dirt is worse)
-	"offline": 0.08,     # grip lost off the rubbered racing line (dust)
-	"bite": 0.0,         # turning harder than the tyres hold: they scrub this much speed (m/s per second), so the car tightens its line instead of running wide
-	"loose": 0.7,        # grip on a gravel road (rally stages), as a share of tarmac; rally cars keep more
+	"offline": 0.05,     # grip lost off the rubbered racing line (dust)
+	"bite": 2.0,         # turning harder than the tyres hold: they scrub this much speed (m/s per second), so the car tightens its line instead of running wide
+	"loose": 0.7,        # grip on a gravel road, as a share of tarmac; rally cars keep more
+	"loose_k": 0.85,     # and a little less again: dirt is "more progressive because you have less grip"
 	"catch": 4.0,        # with no input, how fast the car straightens its own slide
 	"grass_mu": 0.55,    # grip on the grass
 	"grass_top": 17.0,   # top speed on the grass (m/s)
 	"top_k": 1.0,        # the car class's share of the top speed
+	"spin": 0.8,         # rad of slide where the nose stops swinging further (the Angle rating widens it)
+	"lift": 0.5,         # a held hard turn keeps the throttle half on, so a slide is driven, not bogged
+	# how the tail lets go, per surface (Guillaume, 2026-12-12: "asphalt should stick, and when you
+	# go into drift, should be quite sudden"; dirt "more progressive because you have less grip"):
+	# onset = the curve of the hold-to-slide ramp, slide_from = where on it the slide starts,
+	# kick = turn rate once it lets go
+	"onset_tarmac": 3.2, "slide_from_tarmac": 0.62, "kick_tarmac": 1.35,
+	"onset_gravel": 0.7, "slide_from_gravel": 0.3, "kick_gravel": 0.8,
+	# the wheel holds the slide angle: past `wheel_from` (touch) the wheel asks for an angle from
+	# `angle_from` up to the spin guard at full lock, and the nose settles on it at `hold` per second
+	"wheel_from_tarmac": 0.45, "angle_from_tarmac": 0.3, "hold_tarmac": 6.0,
+	"wheel_from_gravel": 0.2, "angle_from_gravel": 0.1, "hold_gravel": 3.5,
 }
-
-## Handling presets, picked in Settings, applied over TUNING (which is "pro").
-## Easy is the default (Guillaume, 2026-12-05: "still hard to drive", "cornering is hard", and the
-## bar: a lap without leaving the tarmac; then "slightly back up"). Slower and a little more grip than pro; turning harder than the
-## tyres hold scrubs speed so the car tightens its line instead of running wide ("bite"). There is
-## no help near the edge: Guillaume had it removed. tests/thumb_test.gd measures how often a late,
-## clumsy thumb at race pace stays on the tarmac.
-const HANDLING := {
-	"easy": {"top": 35.5, "grip_g": 1.6, "assist": 0.8, "dirt": 0.12, "offline": 0.04, "bite": 3.0},
-	"normal": {"top": 37.0, "grip_g": 1.5, "assist": 0.75, "dirt": 0.18, "offline": 0.05, "bite": 2.0},
-	"pro": {},
-}
-const HANDLING_NAMES := ["easy", "normal", "pro"]
 
 ## Car classes (Guillaume, 2026-12-07: car types with their own feel, races that don't mix them, and
-## each class on its own kind of track). Applied over the level's tuning, per car. Same two controls;
+## each class on its own kind of track). Applied over TUNING, per car. Same two controls;
 ## only the feel changes, and it should be felt in the first corner, not read off a stats sheet.
 ## "gt" (Guillaume, 2026-12-07, "I want it for GT series"): the road-going racers, on the tarmac
 ## circuits with kerbs. The reference feel the game was tuned on: planted, and it slides when you push.
@@ -61,7 +64,7 @@ const CLASSES := {
 	"muscle": {
 		"accel": 0.6,        # pulls hardest of all
 		"top_k": 0.97,       # but tops out lower
-		"grip_k": 0.95,       # x the level's tyre grip: less grip
+		"grip_k": 0.95,       # x the tyre grip: less grip
 		"grip": 1.05,        # a lazier turn-in
 		"drift_delay": 0.42, # the tail steps out early
 		"slide": 2.1,        # and wide
@@ -81,7 +84,7 @@ const CLASSES := {
 ## Which garage models (Garage.MODELS indices) belong to which class (Guillaume, 2026-12-07: "Proto
 ## should be a gt, roadster a muscle car"): GT = Proto, Dart, Wedge, Speedster; Muscle = Muscle,
 ## Roadster; Rally = Arches (2010s), Hybrid (2020). The first of each is the
-## car a cup lends you when yours is of another class. Retired models (Formula, the old Rally) are in none.
+## class's starter. Retired models (Formula, the old Rally) are in none.
 const CLASS_MODELS := {"gt": [6, 0, 1, 7], "muscle": [4, 3], "rally": [8, 9]}
 ## A garage car's ratings (Garage.MODELS rating, 1-10), for drifting (Guillaume, 2026-12-12: the
 ## acceleration / top speed / grip ratings were "tuned for racing, not for drifting"; he picked
@@ -110,9 +113,9 @@ static func rating_tuning(tun: Dictionary, r: Dictionary, cls := "gt") -> void:
 	var a: float = r.get("ang", b.ang) - b.ang
 	var c: float = r.get("ctl", b.ctl) - b.ctl
 	tun.accel = tun.accel * (1.0 + 0.04 * p)
-	tun.top_k = tun.get("top_k", 1.0) * (1.0 + 0.015 * p)
+	tun.top_k = tun.top_k * (1.0 + 0.015 * p)
 	tun.slide = clampf(tun.slide * (1.0 - 0.06 * a), 1.2, 4.0)
-	tun.spin = tun.get("spin", 0.8) + 0.025 * a
+	tun.spin = tun.spin + 0.025 * a
 	tun.catch = clampf(tun.catch * (1.0 - 0.06 * a), 1.5, 8.0)
 	tun.drift_delay = clampf(tun.drift_delay * (1.0 - 0.05 * c), 0.2, 0.8)
 	tun.grip_g = tun.grip_g * (1.0 + 0.015 * c)
@@ -295,7 +298,7 @@ class Race:
 	var laps := 3
 	var time := -3.2  # countdown: the race starts at 0
 	var finish_order: Array[Car] = []
-	var mode := "race"
+	var mode := "drift"  # "drift" (Score Attack, alone) or "drift_race"
 
 
 static func wrap_angle(a: float) -> float:
@@ -650,17 +653,17 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 	else:
 		c.hold_t = dt if dir != 0 else 0.0
 		c.hold_dir = dir
-	# how the tail lets go, per surface (drift mode sets these; races keep the curve of 1.5): a high
-	# "onset" holds grip and then lets go at once (tarmac), a low one slides early and builds (dirt)
+	# how the tail lets go, per surface: a high "onset" holds grip and then lets go at once
+	# (tarmac), a low one slides early and builds (dirt)
 	var gravel: bool = t.def.get("surface", "tarmac") == "gravel"
-	var onset: float = tun.get("onset_gravel" if gravel else "onset_tarmac", 1.5)
+	var onset: float = tun["onset_gravel" if gravel else "onset_tarmac"]
 	var ramp := 0.0 if dir == 0 else minf(1.0, 0.3 + 0.7 * pow(minf(1.0, c.hold_t / tun.drift_delay), onset))
 	# analog input (the touch slide): how far you slide is how hard you turn; a deep slide drifts
 	if c.in_analog:
 		ramp = 0.0 if absf(steer) < 0.06 else minf(1.0, 0.3 + 0.7 * pow((absf(steer) - 0.06) / 0.94, 1.3))
 
 	# grip under the tyres: surface, then dust off the rubbered line, then dirt dragged on
-	var mu: float = tun.loose * tun.get("loose_k", 1.0) if gravel else 1.0
+	var mu: float = tun.loose * tun.loose_k if gravel else 1.0
 	if c.surface == "kerb":
 		mu = 0.9
 	elif c.surface == "apron":
@@ -674,14 +677,14 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 		mu *= 1.0 - tun.dirt * dd
 		# skid marks: rubber laid by sliding tyres makes the road a touch slippery (Guillaume, 2026-12-06)
 		if not gravel:
-			mu *= 1.0 - tun.get("rubber", 0.07) * t.rubber[c.idx * t.lanes + t.lane_of(c.off)]
+			mu *= 1.0 - tun.rubber * t.rubber[c.idx * t.lanes + t.lane_of(c.off)]
 		# tyres clean the road a little as they pass (and pick some up)
 		if dd > 0.0:
 			t.dirt[c.idx * t.lanes + t.lane_of(c.off)] = maxf(0.0, dd - dt * 0.04 * minf(1.0, c.s / 20.0))
 	c.grip = mu
 
 	# speed: always accelerating toward a top speed; holding a hard turn lifts off the throttle
-	c.throttle = 1.0 - tun.get("lift", 0.85) * maxf(0.0, (ramp - 0.55) / 0.45)
+	c.throttle = 1.0 - tun.lift * maxf(0.0, (ramp - 0.55) / 0.45)
 	var top: float = tun.top * tun.top_k * c.skill * (1.0 + tun.draft * c.draft)
 	if c.surface == "grass":
 		top = tun.grass_top
@@ -699,7 +702,7 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 	var w_grip: float = tun.grip * 1.6 / (1.0 + c.s / 28.0)
 	# a gentle turn stays within what the tyres can hold here (fast and planted when gripping)
 	w_grip = minf(w_grip, tun.grip_g * G * mu / maxf(c.s, 4.0) * 0.95)
-	var w_max: float = maxf(w_grip, tun.drift * tun.get("kick_gravel" if gravel else "kick_tarmac", 1.0))
+	var w_max: float = maxf(w_grip, tun.drift * tun["kick_gravel" if gravel else "kick_tarmac"])
 	var w := dir * speed_k * (w_grip + (w_max - w_grip) * maxf(0.0, (ramp - 0.3) / 0.7)) * ramp
 	# assist: not steering, nose near the road's direction: ease it along the road
 	if dir == 0 and tun.assist > 0.0 and c.surface != "grass":
@@ -713,13 +716,13 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 	var bs := wrap_angle(c.h - c.va)
 	if dir == 0 and absf(bs) > 0.05:
 		w -= clampf(bs * tun.catch, -2.5, 2.5)
-	var guard: float = tun.get("spin", 0.8)  # the car's Angle rating widens it
+	var guard: float = tun.spin  # the car's Angle rating widens it
 	if signf(w) == signf(bs) and absf(bs) > guard:
 		w *= maxf(0.0, 1.0 - (absf(bs) - guard) / 0.4)
-	var from: float = tun.get("slide_from_gravel" if gravel else "slide_from_tarmac", 0.5)
+	var from: float = tun["slide_from_gravel" if gravel else "slide_from_tarmac"]
 	# how far the tyres can bend the path this frame: lateral acceleration <= grip
 	var max_dva: float = tun.grip_g * G * mu / maxf(c.s, 4.0) * dt
-	# The wheel holds the slide angle (drift modes; Guillaume, 2026-12-12: "I was imagining bliss
+	# The wheel holds the slide angle (Guillaume, 2026-12-12: "I was imagining bliss
 	# while chasing the right angle ... I'm struggling"). Without this the wheel sets how fast the
 	# nose swings, while the tyres cap how fast the path can follow: any wheel past the grip limit
 	# makes the angle grow until the spin guard (a 9 degree finger move went from 8 to 47 degrees of
@@ -727,20 +730,20 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 	# turns on its tyres and never turns its nose faster than the path; past it, the wheel asks for
 	# an angle (more wheel, more angle and a tighter line) and the nose settles on it.
 	var depth := 0.0
-	if tun.get("hold_angle", false) and dir != 0 and c.s > 9.0:
+	if dir != 0 and c.s > 9.0:
 		if c.in_analog:
-			var s0: float = tun.get("wheel_from_gravel" if gravel else "wheel_from_tarmac", 0.5)
+			var s0: float = tun["wheel_from_gravel" if gravel else "wheel_from_tarmac"]
 			depth = clampf((absf(steer) - s0) / (1.0 - s0), 0.0, 1.0)
 		else:
 			depth = clampf((ramp - from) / (1.0 - from), 0.0, 1.0)
-		var b0: float = tun.get("angle_from_gravel" if gravel else "angle_from_tarmac", 0.25)
+		var b0: float = tun["angle_from_gravel" if gravel else "angle_from_tarmac"]
 		var pr: float = max_dva / dt  # the path bends as hard as the tyres allow
 		if depth <= 0.0:
 			# gripping: the nose turns no faster than the path can follow (no creeping slide)
 			w = clampf(w, -pr, pr) - clampf(bs * tun.catch, -2.5, 2.5)
 		else:
 			var want: float = dir * (b0 + (guard - b0) * depth)
-			var k_hold: float = tun.get("hold_gravel" if gravel else "hold_tarmac", 5.0)
+			var k_hold: float = tun["hold_gravel" if gravel else "hold_tarmac"]
 			w = clampf(dir * pr + k_hold * wrap_angle(want - bs), -tun.drift * 1.4, tun.drift * 1.4)
 			# a shallow slide carries the car wider than a deep one
 			max_dva *= 0.85 + 0.15 * depth
@@ -951,7 +954,7 @@ static func collide_cars(cars: Array[Car]) -> void:
 # ---------------------------------------------------------------------------------------
 # A race: grid, countdown, laps, standings.
 
-## opts: rivals (5), laps (track's), mode ("race" / "trial"), skill (0.9), player_slot,
+## opts: rivals (5), laps (track's), mode ("drift" / "drift_race"), skill (0.9), player_slot,
 ## no_player, tuning (overrides).
 static func make_race(t: Track, opts := {}) -> Race:
 	var race := Race.new()
@@ -959,7 +962,7 @@ static func make_race(t: Track, opts := {}) -> Race:
 	race.tun = TUNING.duplicate()
 	race.tun.merge(opts.get("tuning", {}), true)
 	race.laps = opts.get("laps", t.def.get("laps", 3))
-	race.mode = opts.get("mode", "race")
+	race.mode = opts.get("mode", "drift")
 	var rivals: int = opts.get("rivals", 5)
 	var no_player: bool = opts.get("no_player", false)
 	var total := rivals + (0 if no_player else 1)
@@ -1118,7 +1121,7 @@ static func _lap_logic(race: Race, c: Car, prev: int, events: Array) -> void:
 			c.lap += 1
 			c.lap_start = now
 			c.halfway = false
-			if race.mode != "trial" and c.lap > race.laps and not c.finished:
+			if c.lap > race.laps and not c.finished:
 				c.finished = true
 				c.finish_time = now
 				race.finish_order.append(c)

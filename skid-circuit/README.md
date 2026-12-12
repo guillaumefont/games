@@ -17,36 +17,38 @@ each pull request: `/games/skid-circuit/pr/N/`). The original web prototype stay
 | Turn | arrows or A / D | stick or d-pad | turn the on-screen wheel with a finger; it springs back when you let go (Settings: invert) |
 | Pause | P / Esc | Start | the II button, or Back |
 
-- **Tap** to nudge. **Hold** and the turn tightens; past half a second the tail steps out and the car drifts.
-  On a phone, how far you turn the wheel is how hard you turn; past the orange marks it drifts.
-- **A drift is your brake.** The tyres have a grip limit: arrive too fast and the car runs wide. Swing it
-  into a slide before the corner to scrub speed, then let go: the drift charge fires a boost.
-- **Drafting.** Tuck in behind a rival (up to 30 m) and the slipstream pulls you up to a higher top speed.
-- **Road dirt.** The rubbered racing line has full grip; off it the road is dusty. Run wide onto the grass
-  and you drag dirt back onto the track, where it stays (for you and the rivals) until tyres wear it off.
-- Walls slide you along, and a car facing backwards is put back on the road: nothing to get stuck on.
+- **Tap** to nudge. **Hold** and the turn tightens until the tail steps out. On a phone, past the orange
+  marks on the wheel the car slides, and how far you turn the wheel is the slide angle you hold.
+- **Sliding scores.** Angle and speed fill the running chain; start the next slide before the bar runs out to
+  link it (x1 more), up to x8. A wall or a trip off the track puts the multiplier back to x1.
+- Asphalt grips, then lets go at once; dirt slides early and builds. Rally cars drive the dirt versions.
 
-**Tutorial:** offered on first launch (skippable) and always on the menu: six steps on Pine Hairpins (steer, drift, boost, racing line, slipstream behind Vega, a full lap), each waiting until you've done it.
+Skidit is a drift game only (Guillaume, 2026-12-12; the races, cups and time trial are in git history):
 
-**Championship:** Club Cup (3 races), National Cup (3), Masters Cup (4 reversed tracks). Points 10-8-6-4-2-1;
-a podium in a cup opens the next one and its tracks. **Quick race** and **Time trial** (race your saved
-best-lap ghost) on every open track. 6 circuits, each also run in reverse.
+- **Race:** three drifting rivals, two laps. The most points wins, not the first home: once a car finishes,
+  every car still out loses 100 points a second.
+- **Score Attack:** alone, two laps, bronze / silver / gold scores on each circuit.
+- **Garage:** buy cars with the credits both modes pay, upgrade Power, Angle and Control, pick a paint.
+
+Five drift tracks, each both ways round and on tarmac or dirt. **Tutorial:** offered on first launch and on
+the menu: steer, slide, link two slides, finish the lap.
 
 ## Code (Godot 4.7, GDScript)
 
 | File | What it does |
 | --- | --- |
-| `scripts/sim.gd` | All the rules: tracks (Catmull-Rom centreline, racing line), the car (grip limit, slide, boost, drafting, dirt), AI, collisions, laps. No nodes, so tests run it headless. |
-| `scripts/tracks.gd`, `scripts/cups.gd` | Track control points and themes; the championship. |
+| `scripts/sim.gd` | All the rules: tracks (Catmull-Rom centreline, racing line), the car (grip limit, held slide angle, drafting, dirt), collisions, laps. No nodes, so tests run it headless. |
+| `scripts/drift.gd` | Drift scoring, medal targets, the drifting rivals and the drift race. |
+| `scripts/tracks.gd` | Track control points and themes. |
 | `scripts/world.gd` | Drawing: ground meshes, kerbs, dirt, skid marks, cars, particles, the camera. |
-| `scripts/hud.gd`, `scripts/game.gd` | HUD and screens; menus, races, input, ghost. |
+| `scripts/hud.gd`, `scripts/game.gd`, `scripts/home.gd` | HUD and screens; the main menu, runs, input. |
 | `scripts/tutorial.gd` | The first-run tutorial's steps and their checks. |
-| `scripts/sfx.gd`, `scripts/save.gd` | Synthesised engine / tyre sound; saves (settings, lap records, ghosts, trophies). |
+| `scripts/sfx.gd`, `scripts/save.gd` | Synthesised engine / tyre sound; saves (settings, garage, drift bests and wins). |
 | `scripts/boot.gd` | Self-update (downloads newer game packs), shared with the other Godot games. |
 | `web/` | The original web prototype (the reference feel), with `tests/sim_test.mjs`. |
 
-Tests: `godot --headless --path . --script tests/sim_test.gd` (handling, drafting, dirt, and a keyboard
-driver with human reaction time lapping every track near the AI's pace), `tests/game_test.gd` (menus,
-quick race, time trial ghost, a full cup), `tests/update_test.gd`. Screenshot of a race:
-`godot --path . -- --autoplay --track=pines --shot=/tmp/race.png --shot-at=12`.
+Tests: `godot --headless --path . --script tests/sim_test.gd` (tracks, handling, drafting, dirt),
+`tests/drift_test.gd` (scoring, the feel, a thumb and a keyboard drifter on every circuit), `tests/game_test.gd`
+(tutorial, menus, garage, Score Attack and a drift race, an old save), `tests/update_test.gd`. Screenshot of a
+run: `godot --path . -- --autoplay --track=driftpark --mode=drift_race --shot=/tmp/race.png --shot-at=12`.
 Icons: `python3 tools/icon.py`.

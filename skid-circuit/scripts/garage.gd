@@ -170,20 +170,15 @@ static func choose(mi: int) -> void:
 	Save.set_setting("class_car_" + Sim.class_of(mi), mi)
 
 
-## Credits for a race finish (1st to 6th), more on harder levels; a cup podium pays a bonus.
-const RACE_PAY := [1000, 700, 500, 300, 200, 100]
-const CUP_PAY := [0, 1000, 2000, 3000]  # by trophy: none, bronze, silver, gold
-const LEVEL_PAY := {"easy": 1.0, "normal": 1.5, "pro": 2.0}
+## Credits for a drift race finish, by place (the Medium rates of the old races, which drift
+## races paid). Score Attack pays by score and medals (Game._drift_results).
+const RACE_PAY := [1500, 1050, 750, 450]
 
 
-static func race_pay(place: int, level: String) -> int:
+static func race_pay(place: int) -> int:
 	if place < 1 or place > RACE_PAY.size():
 		return 0
-	return int(RACE_PAY[place - 1] * LEVEL_PAY.get(level, 1.0))
-
-
-static func cup_pay(trophy: int, level: String) -> int:
-	return int(CUP_PAY[clampi(trophy, 0, 3)] * LEVEL_PAY.get(level, 1.0))
+	return RACE_PAY[place - 1]
 
 
 static func paint_index() -> int:

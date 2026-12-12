@@ -1,7 +1,7 @@
 class_name Tutorial
 extends RefCounted
-## The first-run lesson, played on Drift Park: steer, drift (the brake), the
-## slipstream, then a full lap. Each step waits until you have done it.
+## The first-run lesson, played on Drift Park with Score Attack's scoring: steer, hold a turn to
+## slide, link two slides, then finish the lap. Each step waits until you have done it.
 
 const TRACK := "driftpark"
 
@@ -12,9 +12,7 @@ var shown := -1
 var t_step := 0.0
 var seen_left := false
 var seen_right := false
-var hold := 0.0
 var start_lap := 0
-var rival: Sim.Car
 var done := false
 
 
@@ -26,12 +24,12 @@ func steps(touch: bool) -> Array:
 	return [
 		["The car does the gas. You only steer.",
 			"Turn the wheel at the bottom with your thumb. Let go and it springs back." if touch else "Steer with the arrows (or A / D). Try both ways."],
-		["Hold a turn to drift",
-			("Turn the wheel further, past the orange marks: the tail steps out." if touch else "Keep the key down: the tail steps out.") + " A drift scrubs speed, so it is your brake for hairpins."],
-		["Slipstream",
-			"Tuck in right behind Vega: the air in its wake pulls you along faster."],
+		["Hold a turn to slide",
+			("Turn the wheel further, past the orange marks: the tail steps out. More wheel, more angle." if touch else "Keep the key down: the tail steps out.") + " Sliding is what scores."],
+		["Link two slides",
+			"After a slide, start the next one before the bar under the chain runs out: the multiplier goes up."],
 		["Now finish the lap",
-			"Turn in early, slide through the bends, and stay off the grass: it drags dirt onto the road. The lap ends at the chequered line."],
+			"Slide through the bends and keep off the walls and the grass: they put the multiplier back to x1. The lap ends at the chequered line."],
 	]
 
 
@@ -61,16 +59,13 @@ func update(dt: float) -> void:
 		1:
 			ok = p.drift >= 0.45
 		2:
-			if p.draft > 0.2:
-				hold += dt
-			ok = hold > 0.4 or t_step > 25.0  # never stuck on it: Vega may get away
+			ok = (game.drift != null and game.drift.mult >= 2) or t_step > 30.0  # never stuck on it
 		3:
 			ok = p.lap > start_lap
 	game.hud.coach(list[step][0], list[step][1], step + 1, list.size())
 	if ok:
 		game.sfx.shot("win", 0.5)
 		step += 1
-		hold = 0.0
 		t_step = 0.0
 		if step >= list.size():
 			done = true
@@ -83,30 +78,5 @@ func update(dt: float) -> void:
 
 func _enter(s: int) -> void:
 	shown = s
-	var p := game.player
-	if s == 4 and rival == null:
-		rival = _spawn_rival(p)
-	if s == 5:
-		start_lap = p.lap if p.lap > 0 else 1
-
-
-## A slower car just ahead on the racing line, to tuck in behind.
-func _spawn_rival(p: Sim.Car) -> Sim.Car:
-	var t := game.race.track
-	var c := Sim.Car.new()
-	c.name = "Vega"
-	c.color = Sim.ROSTER[0].color
-	c.skill = 0.8
-	c.ai = Sim.make_ai(0.8)
-	c.ai.bias = 0.0
-	c.idx = (p.idx + roundi(18.0 / t.ds)) % t.n
-	Sim.reset_car(t, c)
-	c.lap = p.lap
-	c.halfway = p.halfway
-	var v := maxf(15.0, p.s * 0.85)
-	c.vx = cos(c.h) * v
-	c.vy = sin(c.h) * v
-	c.s = v
-	game.race.cars.append(c)
-	game.world.set_race(game.race)
-	return c
+	if s == 3:
+		start_lap = maxi(1, game.player.lap)
