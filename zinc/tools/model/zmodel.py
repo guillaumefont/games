@@ -367,6 +367,8 @@ def compile_board(desc, lenient=False):
     # plungers, one for each outlane", recessed behind a flap
     if tb.get("labels", True) is False:
         b.spec["labels"] = False
+    if tb.get("mouth_plastics", True) is False:
+        b.spec["mouth_plastics"] = False   # Guillaume: "remove the green doors at the entrance of each ramp"
     if tb.get("ramps_outside"):
         b.spec["ramps_outside"] = True   # tests/board_test.gd lets a ball riding a ramp pass outside
     if int(tb.get("kickbacks", 1)) != 1:

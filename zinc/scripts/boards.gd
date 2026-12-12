@@ -14,6 +14,7 @@ const GENERATED := [
 		"deflectors": false,
 		"length": 107.0,
 		"labels": false,
+		"mouth_plastics": false,
 		"ramps_outside": true,
 		"kickbacks": 2,
 		"corner": "square",

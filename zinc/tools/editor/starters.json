@@ -51,7 +51,8 @@
     "corner_r": 8.0,
     "labels": false,
     "kickbacks": 2,
-    "covers": "hidden"
+    "covers": "hidden",
+    "mouth_plastics": false
    },
    "bottom": {
     "inlane": 4.2,
@@ -2256,7 +2257,7 @@
        29.0
       ]
      ],
-     "peak": 4.5,
+     "peak": 10.0,
      "arms": [
       [
        -0.81,
@@ -2294,7 +2295,8 @@
        -2.25,
        -6.25
       ]
-     ]
+     ],
+     "climb": 0.115
     },
     "B": {
      "name": "RAMP B",
@@ -2387,8 +2389,7 @@
        1.01,
        -5.47
       ]
-     ],
-     "climb": 0.16
+     ]
     }
    },
    "pops": [

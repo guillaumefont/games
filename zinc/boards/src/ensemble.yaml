@@ -12,6 +12,7 @@ table:
   labels: false
   kickbacks: 2
   covers: hidden
+  mouth_plastics: false
 bottom:
   inlane: 4.2
   outlane: 4.2

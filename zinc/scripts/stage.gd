@@ -410,7 +410,7 @@ func _walls() -> void:
 	plunger.position = v3(Vector2(Table.LANE_X, Table.PLUNGER_Y))
 	# a sign up the shooter lane
 	label("ZINC", Vector2(Table.LANE_X, 40.0), 2.2, GREEN, PI / 2, 0.06, 800)
-	if gen:
+	if gen and sim.table.spec.get("mouth_plastics", true):
 		# a generated board's ramp mouths: a green plastic over the back of each
 		for r in sim.table.spec.get("ramps", []):
 			if not r.get("roof", true):
