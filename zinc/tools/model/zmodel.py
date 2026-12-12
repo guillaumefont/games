@@ -711,6 +711,12 @@ def _ramp(b, rid, r, i):
     # Guillaume, 2026-12-12: "the rails should be above, and the ball should drop from the rail right in
     # the inlane": `end_height` keeps the end of the wire up there; the ball falls off it onto the floor
     end_h = float(r.get("end_height", 0.0))
+    # Guillaume, 2026-12-12: "ramp 3's left entrance should be a right flipper target": a two-way ramp
+    # (`back_from: R`) whose far end is an entrance too, so it sits on the floor and climbs at the same grade
+    back = r.get("back_from")
+    if back:
+        end_h = 0.0
+        desc = drop = climb
     z = []
     for s in cum:
         up = climb * s
@@ -759,6 +765,24 @@ def _ramp(b, rid, r, i):
         else:
             b.ok(True, f"Ramp {rid} climbs in one sweep",
                  f"turns one way only on its way up ({cum[top]:.0f} cm)" if bends else f"straight on its way up ({cum[top]:.0f} cm)")
+    back_tip = None
+    if back and not join:
+        back_tip = _tip(b, str(back))
+        end = path[-1]
+        k0 = next(k for k in range(len(path) - 2, -1, -1) if dist(path[k], end) >= 3.0)
+        into = norm(sub(path[k0], end))                     # the way in from that end
+        off3 = math.degrees(math.acos(max(-1.0, min(1.0, dot(into, norm(sub(end, back_tip)))))))
+        b.must(off3 <= 25.0, f"Ramp {rid} far end faces flipper {back}",
+               f"far end turned {off3:.0f} deg from {back}'s line (max 25)")
+        if back in ("L", "R"):
+            b.must(abs(end[0] - W / 2) >= MOUTH_CENTRE_CLEAR, f"Ramp {rid} far end",
+                   f"x {end[0]:.0f}: not right in front of the flippers (|x - 24| >= {MOUTH_CENTRE_CLEAR:.0f})")
+        rp = path[::-1]
+        top = max(range(len(rp)), key=lambda k: rp[k][1])
+        bends = [(a_, p) for a_, p in s_turns(rp[:top + 1]) if abs(a_) >= S_TURN_MIN]
+        flips = [bends[k + 1] for k in range(len(bends) - 1) if (bends[k][0] > 0) != (bends[k + 1][0] > 0)]
+        b.must(not flips, f"Ramp {rid} climbs in one sweep from its far end",
+               f"S-bend on the climb at {fmt(flips[0][1])}" if flips else "turns one way only on its way up")
     # cabinet: the ramp's walls stay inside the table
     half = RAMP_HALF + 0.6
     # Guillaume, 2026-12-12: "allow ramps to go outside the board" (`table: {ramps_outside: true}`):
@@ -795,6 +819,8 @@ def _ramp(b, rid, r, i):
         b.shots.append((f"ramp {rid}", tip, mouth))
     for f2, t2 in extra_tips:
         b.shots.append((f"ramp {rid} from {f2}", t2, mouth))
+    if back_tip:
+        b.shots.append((f"ramp {rid} from {back}", back_tip, path[-1]))
     if exit_kind == "point":
         b.ends.append((f"ramp {rid}", path[-1], r.get("to")))
         if r.get("to"):
