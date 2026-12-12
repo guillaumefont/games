@@ -226,3 +226,6 @@ physics, drafting, road dirt".
   line, carrying cars (Race: your car leading three rivals in other paints; Score Attack: your car alone,
   turned into a slide), then one main-menu row (rule, outlined number, spaced title, quiet line, medal dots).
   Text is drawn by the card so `Hud._restyle` leaves it alone; one child canvas item per car (paint shader).
+- **Light wind** (Guillaume, 2026-12-12: "You can do a light wind effect (incl main menu)"): `Ui.Wind`, thin
+  streaks drifting back along the accent stripe behind the cars (white on the stripe, faint ink beside it),
+  on the main menu (Carbon only) and on both Drift cards. Keep it faint: he called animated scenes "cheesy".

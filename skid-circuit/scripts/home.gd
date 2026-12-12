@@ -37,6 +37,7 @@ var _list_top := 0.0
 var _hero := Rect2()
 var wide := false
 var _clip := Rect2()  # solid stripes stay inside this (never behind the list)
+var _wind: Ui.Wind
 var _car_at := []  # where _draw_hero put the car: [centre, angle, width]
 
 
@@ -122,6 +123,9 @@ func _build() -> void:
 	_col = Rect2((vp.x - w) / 2.0 + 22.0 * k, top, w - 44.0 * k, vp.y - top - bottom)
 	if wide:
 		_col = Rect2((vp.x - w) / 2.0, top, w, vp.y - top - bottom)
+	# a light wind past the car, behind it (Guillaume, 2026-12-12)
+	_wind = Ui.Wind.new()
+	add_child(_wind)
 	var art := CarArt.new()
 	art.home = self
 	art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -160,6 +164,11 @@ func _build() -> void:
 		_hero = Rect2(_col.position.x, _col.position.y + 110.0 * k, _col.size.x, _list_top - _col.position.y - 110.0 * k)
 		_clip = Rect2(0, 0, vp.x, _list_top - 14.0 * k)
 	_place_car()
+	if carbon:
+		var hs := _hero_scale()
+		_wind.fit(_clip, _hero.get_center() + Vector2(0, 30.0 * hs), 150.0 * hs, deg_to_rad(-16.0))
+	else:
+		_wind.visible = false
 	for i in rows.size():
 		var r := Row.new()
 		r.home = self
