@@ -76,8 +76,10 @@ def render(src, out, fan=None):
         for line in wrap(refused, 64):
             d.text((x0, y), line, font=font(15), fill=(40, 52, 46)); y += 22 * S
     else:
-        d.text((x0, y), f'{len(b.checks)} rules checked, all pass', font=font(16, 'SemiBold'), fill=(52, 140, 90)); y += 30 * S
-        for ok, rule, detail in b.checks:
+        bad = sum(1 for c in b.checks if not c[0])
+        head = f'{len(b.checks)} rules checked, ' + (f'{bad} broken' if bad else 'all pass')
+        d.text((x0, y), head, font=font(16, 'SemiBold'), fill=(205, 60, 45) if bad else (52, 140, 90)); y += 30 * S
+        for ok, rule, detail in sorted(b.checks, key=lambda c: c[0]):
             if y > bh - 40 * S:
                 d.text((x0, y), '...', font=font(13), fill=(100, 110, 104)); break
             d.text((x0, y), '✓' if ok else '✗', font=font(14, 'Bold'), fill=(52, 140, 90) if ok else (205, 60, 45))
