@@ -406,7 +406,8 @@ func _on_drift(e: Dictionary) -> void:
 		"lost":
 			var word := "WALL" if e.why == "wall" else "OFF TRACK"
 			var pen: int = e.get("penalty", 0)
-			hud.drift_bank(word, ("-%s penalty" % _thousands(pen)) if pen > 0 else ("chain lost" if e.points > 0 else ""), true)
+			var kept: int = e.get("kept", 0)
+			hud.drift_bank(word, ("+%s at x1" % _thousands(kept)) if kept > 0 else ("-%s" % _thousands(pen) if pen > 0 else ""), true)
 			sfx.shot("whoosh", 0.8)
 
 
@@ -866,7 +867,7 @@ func show_tracks(kind: String) -> void:
 	var subs := {"quick": "Five rivals, three laps. Win on Easy, Medium and Hard for each circuit's three medals.",
 		"trial": "Just you and your ghost. Your best lap is saved.",
 		"drift_race": "Three rivals, two laps, drift scoring. The most points wins, not the first home: but once a car finishes, every car still racing loses %d points a second." % Drift.BLEED,
-		"drift": "Two laps, alone. Hold a turn to slide: angle and speed score. Link slides to multiply. Leaving the track or a wall loses the chain and costs %d points." % Drift.PENALTY}
+		"drift": "Two laps, alone. Hold a turn to slide: angle and speed score. Link slides to multiply. Leaving the track or a wall puts the multiplier back to x1."}
 	var v := hud.open_screen(titles[kind], subs[kind], 620)
 	hud.screen.set_meta("sub", true)
 	# grouped by ground, road then dirt, under one tag each (the class is picked after the circuit)
