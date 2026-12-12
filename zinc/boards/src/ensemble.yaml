@@ -17,11 +17,12 @@ table:
   pins_as_walls: true
 bottom:
   align: true
-  inlane_wall: [[9.45, 31.0], [9.45, 30.9]]
-  corner: [[0.0, 22.0], [0.0, 21.23], [1.4, 20.26], [4.1, 18.38], [9.78, 14.44], [10.19, 12.86], [11.05, 11.46], [12.29, 10.39], [13.79, 9.74], [17.2, 8.74], [17.2, 5.5]]
-  kick_gate: [[1.4, 20.26], [4.1, 18.38]]
-  inlane: 4.2
-  outlane: 4.2
+  inlane_stub: false
+  sling: [[7.63, 30.47], [7.95, 26.24], [12.92, 22.61]]
+  outlane_bottom: parallel
+  kick_gate: auto
+  inlane: 3.3
+  outlane: 3.3
   top: 34
 ramps:
   A:
@@ -85,9 +86,9 @@ ramps:
     - - 3.89
       - 36.78
     exit:
-    - - 6.4
+    - - 5.45
       - 31
-    peak: 9.5
+    peak: 8.0
     climb: 0.16
     to: inlane L
     end_height: 4.5
@@ -114,6 +115,7 @@ ramps:
       - 62
     to: open
     peak: 6
+    inner_half: 2.0
     climb: 0.16
     over:
     - track bumper exit
@@ -184,9 +186,9 @@ ramps:
     - - 45.05
       - 35.92
     exit:
-    - - 41.6
+    - - 42.55
       - 31
-    peak: 10
+    peak: 9.5
     climb: 0.16
     to: inlane R
     end_height: 4.5
@@ -348,12 +350,8 @@ rails:
     round: false
   right outlane joint:
     pts:
-    - - 47.65
-      - 34.89
-    - - 47.61
-      - 35.5
-    - - 47.51
-      - 36.11
+    - - 47.75
+      - 35.9
     - - 47.33
       - 36.7
     - - 47.08
@@ -390,7 +388,7 @@ lanes:
 upper:
 - name: ramp 3 flipper
   pivot:
-  - 15.68
+  - 15.55
   - 59.58
   side: left
   length: 6

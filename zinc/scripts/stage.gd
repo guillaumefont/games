@@ -393,7 +393,7 @@ func _walls() -> void:
 		match s.kind:
 			"wall":
 				if s.r > 0.0:
-					wall(s.a, s.b, maxf(0.7, s.r * 2.0), 2.6, white)
+					wall(s.a, s.b, maxf(2.0 * sim.table.wall_r, s.r * 2.0), 2.6, white)
 			"gate":
 				wall(s.a, s.b, 0.3, 1.8, mat(ZINC, 0.3, 0.7), 0.9, false)
 			"plunger":
@@ -1344,9 +1344,9 @@ func _apron() -> void:
 			var q: Vector2 = Table.mirror(p) if right else p
 			line.append(Vector3(q.x, 2.2, -q.y))
 			if gate.size() == 2 and p.distance_to(gate[0]) < 0.01:
-				tube(line, 0.32, mat(GREEN, 0.6))     # the rail stops at the kickback gate
+				tube(line, sim.table.wall_r * 0.92, mat(GREEN, 0.6))     # the rail stops at the kickback gate
 				line = []
-		tube(line, 0.32, mat(GREEN, 0.6))
+		tube(line, sim.table.wall_r * 0.92, mat(GREEN, 0.6))
 	# no apron panel or instruction cards (Guillaume, 2026-12-09: "remove the bottom off-white
 	# panel"): the table ends at the corner guides, with the drain between them
 	prism(PackedVector2Array([Vector2(sim.table.drain_x, -1.0), Vector2(Table.PLAY_W - sim.table.drain_x, -1.0), Vector2(Table.PLAY_W - sim.table.drain_x, 5.5), Vector2(sim.table.drain_x, 5.5)]),

@@ -26,22 +26,22 @@ ARC_R = 26.0
 FLIP_L = (15.2, 15.0)
 FLIP_LEN = 7.6
 FLIP_R1, FLIP_R2 = 1.25, 0.62
-WALL_R = 0.35
+WALL_R = 0.25                 # walls 0.5 cm thick (Guillaume, 2026-12-12: "tighten the rules"; was 0.35)
 BUMPER_R = 2.6
 
 # ------------------------------------------------------------------ the rules (invariants)
-PLAY = 1.0                    # every lane is at least a ball + this wide
-LANE_MIN = BALL + PLAY        # 3.7
+PLAY = 0.5                    # every lane is at least a ball + this wide (was 1.0 until 2026-12-12)
+LANE_MIN = BALL + PLAY        # 3.2
 GAP_MIN, GAP_MAX = BALL + 0.3, BALL + 1.3     # flipper tips apart at rest
-RAMP_HALF = 2.0               # a ramp's inside half-width (scripts/table.gd _add_ramp): 4 cm clear
-RAMP_R_MIN = {"plastic": 7.0, "wire": 7.0}    # centre-line turn radius (the ball rides plastic and wire alike; 2026-12-12 Guillaume wanted clear plastic over the 7.5 cm loops)
+RAMP_HALF = 1.75              # a ramp's inside half-width (spec ramp_half -> board.gd): 3.5 cm clear (was 2.0)
+RAMP_R_MIN = {"plastic": 5.5, "wire": 5.5}    # centre-line turn radius (the ball rides plastic and wire alike; 2026-12-12 Guillaume wanted clear plastic over the 7.5 cm loops)
 RAMP_R_WANT = 14.0            # what the builder tries first on every corner
 RAMP_CLIMB_MAX = 0.16         # grade on the way up (rise over run)
 RAMP_DESCENT_MAX = 0.20       # grade on the way down
 RAMP_DROP_MAX = 0.45          # grade over the last DROP_LEN of a return (a wire dropping into its inlane)
 DROP_LEN = 14.0
-RAMP_STRAIGHT = 6.0           # a straight run behind the mouth (its walls) before the first turn
-RAMP_CLEAR = 4.0              # height between a ball's floor and anything over it (ball + 1.3 of structure)
+RAMP_STRAIGHT = 4.0           # a straight run behind the mouth (its walls) before the first turn
+RAMP_CLEAR = 3.3              # height between a ball's floor and anything over it (ball + 0.6 of structure; was 4.0)
 CABINET_UNDER_CLEAR = 1.5      # a ramp leaving the board over the side rail (the rail is cut under it)
 LANE_UNDER_CLEAR = 3.0        # Guillaume, 2026-12-12: a lane needs only 3 cm under a ramp (ball 2.7);
                               # the lane's walls are cut down to the ramp's underside where it passes over
@@ -375,6 +375,8 @@ def compile_board(desc, lenient=False):
         b.spec["mouth_plastics"] = False   # Guillaume: "remove the green doors at the entrance of each ramp"
     if tb.get("ramps_outside"):
         b.spec["ramps_outside"] = True   # tests/board_test.gd lets a ball riding a ramp pass outside
+    b.spec["wall_r"] = WALL_R          # the game draws and collides walls at this radius
+    b.spec["ramp_half"] = RAMP_HALF
     if int(tb.get("kickbacks", 1)) != 1:
         b.spec["kickbacks"] = int(tb["kickbacks"])
     if SQUARE:
@@ -505,6 +507,9 @@ def _bottom(b, d):
         sep, guide_a, guide_b = (xs, top), (xs, 20.0), (piv[0] - 0.2, piv[1] + FLIP_R1 + 0.05)
     if "inlane_wall" in d:
         iw = [cell(p) for p in d["inlane_wall"]]
+    elif d.get("inlane_stub") is False:
+        # no wall above the sling (Guillaume, 2026-12-12: balls back from the bumper lane hit it)
+        iw = [(xi, top - 3.0), (xi, top - 3.1)]
     else:
         iw = [(xi, top), (xi, top - 3.0)]
     ga, gb = offset_line(guide_a, guide_b, wi + 2 * WALL_R)
@@ -516,8 +521,37 @@ def _bottom(b, d):
         isl = [(xi, top - 3.0), corner_in, end_in]
         c = mul(add(add(isl[0], isl[1]), isl[2]), 1 / 3)
         sl = [add(p, mul(norm(sub(c, p)), 0.6)) for p in isl]
+    kick_gate = [cell(p) for p in d["kick_gate"]] if isinstance(d.get("kick_gate"), list) else None
     if "corner" in d:
         corner = [cell(p) for p in d["corner"]]
+    elif d.get("outlane_bottom") == "parallel":
+        # Guillaume, 2026-12-12: the outlane one ball wide all the way down: its bottom guide runs
+        # parallel to the inlane guide, then rounds under the flipper pivot (one ball clear) to the drain
+        u = norm(sub(guide_b, guide_a))
+        dn = (u[1], -u[0])
+        off = LANE_MIN + 2 * WALL_R + 0.05
+        p0 = add(guide_a, mul(dn, off))
+        at = lambda x: add(p0, mul(u, (x - p0[0]) / u[0]))
+        rr = FLIP_R1 + WALL_R + LANE_MIN + 0.15
+        f = sub(p0, piv)
+        bq = 2 * dot(f, u)
+        tq = (-bq - math.sqrt(bq * bq - 4 * (dot(f, f) - rr * rr))) / 2
+        k = add(p0, mul(u, tq))
+        a0 = math.degrees(math.atan2(k[1] - piv[1], k[0] - piv[0]))
+        if a0 > 0:
+            a0 -= 360.0      # go round under the pivot, not over it
+        arc = [add(piv, mul((math.cos(math.radians(a)), math.sin(math.radians(a))), rr))
+               for a in [a0 + (-105 - a0) * i / 4 for i in range(1, 5)]]
+        drain = (piv[0] + 2.0, arc[-1][1] - 1.0)
+        mid = []
+        if d.get("kick_gate") == "auto":
+            # the kickback's gate: the stretch of the bottom guide across the outlane's foot
+            kick_gate = [at(1.4), at(xs - WALL_R - 0.2)]
+            mid = kick_gate
+        corner = [(0.0, max(22.0, at(0.0)[1] + 0.1)), at(0.0)] + mid + [k] + arc + [drain, (drain[0], 5.5)]
+        corner = [(round(p[0], 2), round(p[1], 2)) for p in corner]
+        if kick_gate:
+            kick_gate = [(round(p[0], 2), round(p[1], 2)) for p in kick_gate]
     else:
         oa, ob = offset_line(guide_a, guide_b, -(wo + 2 * WALL_R))
         corner_out = intersect((0, 30), (0, 0), oa, ob)
@@ -542,9 +576,9 @@ def _bottom(b, d):
     b.spec["lower"] = {"sep_top": list(sep), "guide_a": list(guide_a), "guide_b": list(guide_b),
                        "sling": [list(p) for p in sl], "corner": [list(p) for p in corner],
                        "walls": [[list(p) for p in iw]]}
-    if "kick_gate" in d:
+    if kick_gate:
         # the kickback sits in an inset under the outlane's bottom guide, behind a gate on it
-        b.spec["lower"]["kick_gate"] = [list(cell(p)) for p in d["kick_gate"]]
+        b.spec["lower"]["kick_gate"] = [list(p) for p in kick_gate]
     if fl:
         b.spec["lower"]["flipper"] = {"pivot": list(piv), "len": fln, "rest": frest, "up": fup}
     b.lower = b.spec["lower"]
@@ -836,7 +870,7 @@ def _ramp(b, rid, r, i):
         b.must(not flips, f"Ramp {rid} climbs in one sweep from its far end",
                f"S-bend on the climb at {fmt(flips[0][1])}" if flips else "turns one way only on its way up")
     # cabinet: the ramp's walls stay inside the table
-    half = RAMP_HALF + 0.6
+    half = float(r.get("inner_half", RAMP_HALF)) + 0.6
     # Guillaume, 2026-12-12: "allow ramps to go outside the board" (`table: {ramps_outside: true}`):
     # a ramp may ride over the side walls and past them, like a wireform hung on the side rail
     outside = [p for p in path if not (half <= p[0] <= W - half and p[1] <= arch_y(p[0]) - half)]
@@ -864,6 +898,8 @@ def _ramp(b, rid, r, i):
         spec["floor_sides"] = True  # low somewhere past its mouth: its sides are walls on the floor too
     if r.get("from") == "plunger":
         spec["exit_keep"] = 1.0     # a launch ramp only guides the launch: it keeps its speed
+    if "inner_half" in r:
+        spec["inner_half"] = float(r["inner_half"])   # this ramp's own inside half-width
     if back_tip:
         spec["two_way"] = True      # its far end is an entrance too (Sim: "ramp_back" sensor)
     if join:
