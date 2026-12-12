@@ -51,6 +51,7 @@ var wedge: Wedge
 # drift mode: the scoring to show (null in other races), the next medal score, and the chain readout
 # centred under the score, in the top band (the middle of the screen stays free)
 var drift: Drift = null
+var battle: Drift.Battle = null  # a drift race: rank and gap by points
 var drift_target := 0
 var drift_box: Control
 var chain_l: Label
@@ -415,9 +416,14 @@ func drift_bank(word: String, points: String, lost := false) -> void:
 
 func _update_drift(p: Sim.Car, dt: float) -> void:
 	var d := drift
-	lap_l.text = "LAP %d/%d" % [clampi(p.lap, 1, Drift.LAPS), Drift.LAPS]
+	var laps := Drift.RACE_LAPS if battle else Drift.LAPS
+	lap_l.text = "LAP %d/%d" % [clampi(p.lap, 1, laps), laps]
 	time_l.text = Game._thousands(d.score)
-	sub_l.text = ("next medal %s" % Game._thousands(drift_target)) if drift_target > 0 else "all three medals"
+	if battle:
+		# the gap by points to the car above (or below, when leading); bleeding: say so
+		sub_l.text = _battle_line(p)
+	else:
+		sub_l.text = ("next medal %s" % Game._thousands(drift_target)) if drift_target > 0 else "all three medals"
 	var live := d.chain >= 1.0
 	chain_l.text = Game._thousands(int(d.chain)) if live else ""
 	mult_l.text = ("x%d" % d.mult) if live else ""
@@ -436,8 +442,30 @@ func _update_drift(p: Sim.Car, dt: float) -> void:
 	bank_sub.modulate.a = ba
 
 
+## A drift race's line under the score: the points to the car ahead, or the lead; while the clock
+## takes points off, that first.
+func _battle_line(p: Sim.Car) -> String:
+	if battle.bleeding(p):
+		return "-%d a second · finish!" % Drift.BLEED
+	var cars: Array = battle.scores.keys()
+	var mine: int = battle.total(p)
+	var ahead := -1
+	var behind := -1
+	for c in cars:
+		if c == p:
+			continue
+		var t: int = battle.total(c)
+		if t >= mine and (ahead < 0 or t < ahead):
+			ahead = t
+		if t < mine and t > behind:
+			behind = t
+	if ahead >= 0:
+		return "%s to %s" % [Game._thousands(ahead - mine), ordinal(p.place - 1)]
+	return "leading by %s" % Game._thousands(mine - maxi(behind, 0)) if behind >= 0 else "leading"
+
+
 func update_race(race: Sim.Race, p: Sim.Car, order: Array, record: float, dt: float) -> void:
-	var trial := race.mode != "race"
+	var trial := race.mode != "race" and race.mode != "drift_race"
 	drift_box.visible = drift != null
 	pos_l.get_parent().get_parent().visible = not trial
 	board.get_parent().visible = not trial and not touch_mode
@@ -474,7 +502,9 @@ func update_race(race: Sim.Race, p: Sim.Car, order: Array, record: float, dt: fl
 			sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			row.add_child(sp)
 			var gap := ""
-			if c.finished:
+			if battle:
+				gap = Game._thousands(battle.total(c))
+			elif c.finished:
 				gap = "FIN"
 			elif c != lead:
 				var dl: int = (lead.lap * race.track.n + lead.idx) - (c.lap * race.track.n + c.idx)
