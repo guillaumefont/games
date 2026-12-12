@@ -65,11 +65,20 @@ physics, drafting, road dirt".
   cup's circuits. Menu labels read `Sim.CLASS_NAMES`.
 - **Open garage** (Guillaume, 2026-12-07: "a very open garage with dozens of models, rated acceleration, top
   speed, grip", "You start with low rate cars and you buy the new ones, upgrade them"): each `Garage.MODELS`
-  entry has `rating` (acc/top/grip, 1-10; 3 = the tuned feel, what rivals drive) and `price` (0 = a starter,
+  entry has `rating` and `price` (0 = a starter,
   owned from the start: one per class). Credits come from race finishes and cup podiums (`Garage.race_pay`,
   `cup_pay`); each rating takes up to 3 upgrades. `Sim.rating_tuning` turns ratings into small multipliers over
   the class feel. Optional `secret` tuning is an Easter egg no rating shows ("There should be some Easter eggs,
   like really formula ones could be good on dirt?"). Old saves keep the car they had picked (`legacy`).
+- **Drift ratings** (Guillaume, 2026-12-12: the ratings were "tuned for racing not for drifting"; he picked
+  Power, Angle, Control over keeping acc/top/grip). Grip as a rating made a car score fewer drift points (a
+  straighter, slower slide), and a maxed Dart scored no more than the free Proto. Now `rating` is pow/ang/ctl,
+  1-10, comparable across classes: `Sim.CLASS_RATING` is what each class's tuning already is (rivals drive
+  that), and `Sim.rating_tuning` applies the difference. Power = accel + top_k; Angle = wider spin guard
+  (`spin`), more slide lag, lazier catch; Control = shorter `drift_delay`, a little more `grip_g`. Checked with
+  `Drift.bot_key` on four circuits: 1->10 Power ~+40% slide points, Angle ~+14%, both lose more chains;
+  Control cuts chains lost by about a third. Old acc/top/grip upgrades become pow (bigger of acc/top), ang (the
+  other), ctl (grip) in `Garage._ups`.
 - **Sound and music** (Guillaume, 2026-12-07: "Work on the background music and car specific engine sound"):
   `scripts/sfx.gd`. Engines are synthesised live: `Sfx.CLASS_ENGINES` gives each class its engine (Muscle: a
   lumpy V8 burble; Formula: a 10-cylinder scream; Rally: a raspy turbo four with pops; GT: a six in between),

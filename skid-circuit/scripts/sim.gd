@@ -83,12 +83,39 @@ const CLASSES := {
 ## Roadster; Rally = Arches (2010s), Hybrid (2020). The first of each is the
 ## car a cup lends you when yours is of another class. Retired models (Formula, the old Rally) are in none.
 const CLASS_MODELS := {"gt": [6, 0, 1, 7], "muscle": [4, 3], "rally": [8, 9]}
-## A garage car's ratings (Garage.MODELS rating, 1-10, 3 = as tuned) over its class tuning: each
-## point is a little more pull, top speed or grip. Rivals drive 3s.
-static func rating_tuning(tun: Dictionary, r: Dictionary) -> void:
-	tun.accel = tun.accel * (1.0 + 0.04 * (r.get("acc", 3) - 3))
-	tun.top_k = tun.get("top_k", 1.0) * (1.0 + 0.015 * (r.get("top", 3) - 3))
-	tun.grip_g = tun.grip_g * (1.0 + 0.025 * (r.get("grip", 3) - 3))
+## A garage car's ratings (Garage.MODELS rating, 1-10), for drifting (Guillaume, 2026-12-12: the
+## acceleration / top speed / grip ratings were "tuned for racing, not for drifting"; he picked
+## Power, Angle and Control). Grip as its own rating made a car drift worse (a straighter, slower
+## slide), so it is folded into Control.
+##   pow  Power: pull out of a slide and top speed. Speed multiplies drift points.
+##   ang  Angle: the slide swings wider and lasts longer after you let go. More points, harder to
+##        place.
+##   ctl  Control: the tail comes out the moment you ask and the car follows its nose more tightly:
+##        fewer trips off the track, fewer lost chains.
+## Measured with Drift.bot_key on four circuits (2026-12-12): from 1 to 10, Power adds ~40% slide
+## points, Angle ~14%, and both lose more chains; Control cuts the chains lost by about a third.
+## CLASS_RATING is what each class's tuning (CLASSES) already is; a car's rating is applied as the
+## difference from it, so the numbers in the garage compare across classes. Rivals drive the class
+## as tuned.
+const CLASS_RATING := {
+	"gt": {"pow": 3, "ang": 3, "ctl": 4},
+	"muscle": {"pow": 5, "ang": 5, "ctl": 2},
+	"rally": {"pow": 4, "ang": 6, "ctl": 5},
+}
+
+
+static func rating_tuning(tun: Dictionary, r: Dictionary, cls := "gt") -> void:
+	var b: Dictionary = CLASS_RATING.get(cls, CLASS_RATING.gt)
+	var p: float = r.get("pow", b.pow) - b.pow
+	var a: float = r.get("ang", b.ang) - b.ang
+	var c: float = r.get("ctl", b.ctl) - b.ctl
+	tun.accel = tun.accel * (1.0 + 0.04 * p)
+	tun.top_k = tun.get("top_k", 1.0) * (1.0 + 0.015 * p)
+	tun.slide = clampf(tun.slide * (1.0 - 0.06 * a), 1.2, 4.0)
+	tun.spin = tun.get("spin", 0.8) + 0.025 * a
+	tun.catch = clampf(tun.catch * (1.0 - 0.06 * a), 1.5, 8.0)
+	tun.drift_delay = clampf(tun.drift_delay * (1.0 - 0.05 * c), 0.2, 0.8)
+	tun.grip_g = tun.grip_g * (1.0 + 0.015 * c)
 
 
 ## The names shown in menus. Read class labels from here.
@@ -683,8 +710,9 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 	var bs := wrap_angle(c.h - c.va)
 	if dir == 0 and absf(bs) > 0.05:
 		w -= clampf(bs * tun.catch, -2.5, 2.5)
-	if signf(w) == signf(bs) and absf(bs) > 0.8:
-		w *= maxf(0.0, 1.0 - (absf(bs) - 0.8) / 0.4)
+	var guard: float = tun.get("spin", 0.8)  # the car's Angle rating widens it
+	if signf(w) == signf(bs) and absf(bs) > guard:
+		w *= maxf(0.0, 1.0 - (absf(bs) - guard) / 0.4)
 	c.r = w
 	c.h = wrap_angle(c.h + w * dt)
 
@@ -939,7 +967,7 @@ static func make_race(t: Track, opts := {}) -> Race:
 		if car.is_player and opts.has("player_rating"):
 			if car.tun.is_empty():
 				car.tun = race.tun.duplicate()
-			rating_tuning(car.tun, opts.player_rating)
+			rating_tuning(car.tun, opts.player_rating, class_of(car.model))
 		if car.is_player and opts.has("player_secret"):
 			# a hidden strength no rating shows (Guillaume, 2026-12-07: "There should be some Easter eggs")
 			if car.tun.is_empty():
