@@ -289,6 +289,12 @@ func _road_surface(parent: Node2D) -> void:
 	var t := track
 	var th := theme
 	var always := func(c: Color) -> Callable: return func(_i): return c
+	if t.apron > 0.0:
+		# a drift track's paved run-off: the same tarmac, a shade paler, out to its own edge line
+		var ap: Color = th.road.lerp(Color(0.62, 0.62, 0.6), 0.22)
+		parent.add_child(_band_mesh(-(t.half + t.apron), t.half + t.apron, always.call(ap)))
+		for sg in [-1.0, 1.0]:
+			parent.add_child(_band_mesh(sg * (t.half + t.apron - 0.5), sg * (t.half + t.apron - 0.2), always.call(Color(1, 0.82, 0.2, 0.8))))
 	parent.add_child(_band_mesh(-t.half, t.half, always.call(th.road)))
 	if gravel:
 		_dirt_ruts(parent)
