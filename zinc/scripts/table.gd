@@ -157,8 +157,7 @@ const CORNER := [Vector2(0.0, 22.0), Vector2(0.0, 17.2), Vector2(3.0, 16.0), Vec
 const KICKBACK_V := Vector2(0.0, 320.0)
 
 ## Right upper deflector, from the gate post down-left.
-const CORNER_C := Vector2(47.0, 123.0)   # a square top right corner's rounding (Board "corner")
-const CORNER_R := 5.0
+var corner_r := 5.0            # a square top right corner's rounding radius (Board "corner_r")
 const DEFLECT_A := Vector2(48.0, 101.0)
 const DEFLECT_B := Vector2(41.5, 94.5)
 
@@ -229,6 +228,8 @@ class Ramp:
 	var to_deck := false  # ends on the mezzanine instead of the playfield
 	var plastic_to := -1.0  # a plastic ramp that turns into a wireform at this distance (-1: one kind)
 	var draw_to := -1.0     # drawn only up to this distance (it rides onto another ramp drawn already)
+	var exit_keep := -1.0   # speed kept at the far end (-1: Sim.RAMP_EXIT_KEEP)
+	var two_way := false    # its far end is an entrance too (Board: spec ramp two_way)
 
 	func length() -> float:
 		return cum[cum.size() - 1]
@@ -320,7 +321,8 @@ func rim(off: float, n: int = 48) -> PackedVector2Array:
 	if not square_corner:
 		return arc_points(ARC_C, ARC_R + off, 180.0, 0.0, n)
 	var pts := arc_points(ARC_C, ARC_R + off, 180.0, 90.0, n / 2)
-	pts.append_array(arc_points(Vector2(CORNER_C.x, ARC_C.y + CORNER_C.y - 102.0), CORNER_R + off, 90.0, 0.0, 8))
+	var c := Vector2(W - corner_r, ARC_C.y + ARC_R - corner_r)
+	pts.append_array(arc_points(c, corner_r + off, 90.0, 0.0, 8 if corner_r <= 5.0 else int(corner_r * 2.0)))
 	pts.append(Vector2(W + off, ARC_C.y))
 	return pts
 

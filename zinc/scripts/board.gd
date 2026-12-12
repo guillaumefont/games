@@ -47,6 +47,7 @@ extends RefCounted
 ##   arch_gate: [[x, y], [x, y]]  a one-way gate across the arch: a ball going round clockwise
 ##             passes, one coming the other way is turned down into the field
 ##   corner:   "square": the top right corner squared off (a small rounding) instead of the arch
+##   corner_r: the square corner's rounding radius (default 5)
 ##   deflectors: false: no deflectors at the far ends of the arch (a board without orbits whose own
 ##             lanes take the ball there)
 ##   rails:    [[[x, y]...]...]  plain guide walls on the playfield (lanes drawn by hand)
@@ -54,6 +55,14 @@ extends RefCounted
 ##   sensors:  [{a, b, kind, id}]  lines on the playfield, e.g. kind "orbit" across a hand-drawn
 ##             side lane
 ##   paint:    [{pts, w, color}]  painted bands on the playfield (floor lanes), drawing only
+##   shooter_top: y where the shooter lane's separator stops (a launch ramp takes the ball up; no lane gate)
+##   blocks:   [{name, pts: [[x, y]...], style}]  solid islands filling dead space (a closed outline;
+##             style "bank": the body of a standup bank)
+##   gates:    [{a, b, pass: [x, y]}]  one-way gates: a ball crossing along `pass` goes through
+##   covers:   {res, z, runs: [[row, x0, x1]...], edge}  raised plastic panels over the dead zones (drawing only)
+##   ramps also take two_way: its far end (on the floor) is an entrance too ("ramp_back" sensor),
+##             exit_keep: share of its speed a ball keeps leaving the far end (a launch ramp: 1),
+##             floor_sides: where it runs lower than a ball, its sides are walls on the playfield too
 ##   ramps also take: plastic_to (fraction of the length where a plastic ramp becomes a wireform),
 ##             draw_to (drawn only up to there: it rides onto another ramp), mouth_layers "own"
 ##             (mouth walls on the playfield and its own layer only, so other ramps pass over it),
@@ -78,11 +87,20 @@ static func build(t: Table, spec: Dictionary) -> void:
 		t.scoop = v2(spec.scoop.p)
 		t.scoop_kick = v2(spec.scoop.kick)
 	t.square_corner = spec.get("corner", "") == "square"
+	t.corner_r = float(spec.get("corner_r", 5.0))
 	_cabinet(t, spec)
 	_lower(t, spec)
 	for rl in spec.get("rails", []):
 		for i in rl.size() - 1:
 			t.segs.append(Table.Seg.new(v2(rl[i]), v2(rl[i + 1]), 0.35, 0.45, "wall"))
+	for bl in spec.get("blocks", []):
+		var pts: Array = bl.pts
+		for i in pts.size():
+			t.segs.append(Table.Seg.new(v2(pts[i]), v2(pts[(i + 1) % pts.size()]), 0.3, 0.4, "wall"))
+	for gt in spec.get("gates", []):
+		var gs := Table.Seg.new(v2(gt.a), v2(gt.b), 0.15, 0.3, "gate")
+		gs.one_way = v2(gt.pass).normalized()
+		t.segs.append(gs)
 	for q in spec.get("posts", []):
 		t.circles.append(Table.Circle.new(v2(q), 0.65, 0.7, "post"))
 	for sd in spec.get("sensors", []):
@@ -207,11 +225,13 @@ static func _cabinet(t: Table, spec: Dictionary) -> void:
 	t._poly(PackedVector2Array([Vector2(Table.W, Table.ARC_C.y), Vector2(Table.W, -6)]), 0.0, 0.45)
 	t.segs.append(Table.Seg.new(Vector2(Table.PLAY_W, Table.PLUNGER_Y), Vector2(Table.W, Table.PLUNGER_Y), 0.0, 0.1, "plunger"))
 	var top := Table.ARC_C.y - 1.0     # the shooter lane's separator ends just under the arch
-	t.segs.append(Table.Seg.new(Vector2(Table.PLAY_W, -6), Vector2(Table.PLAY_W, top), 0.3, 0.45, "wall"))
-	t.circles.append(Table.Circle.new(Vector2(Table.PLAY_W, top), 0.5, 0.45, "post"))
-	var gate := Table.Seg.new(Vector2(48.2, top + 0.5), Vector2(51.95, top + 2.6), 0.15, 0.3, "gate")
-	gate.one_way = Vector2(-2.1, 3.75).normalized()
-	t.segs.append(gate)
+	if spec.has("shooter_top"):
+		# a launch ramp takes the ball up out of a short shooter lane: no gate at the top
+		top = float(spec.shooter_top)
+		t.segs.append(Table.Seg.new(Vector2(Table.PLAY_W, -6), Vector2(Table.PLAY_W, top), 0.3, 0.45, "wall"))
+		t.circles.append(Table.Circle.new(Vector2(Table.PLAY_W, top), 0.5, 0.45, "post"))
+	else:
+		_shooter(t, top)
 	# A ball going round the arch clockwise (a left orbit) meets the right orbit's gate if there
 	# is one, else this deflector puts it in the upper field (Le Zinc's).
 	if not spec.get("deflectors", true):
@@ -226,6 +246,14 @@ static func _cabinet(t: Table, spec: Dictionary) -> void:
 		var b := Table.mirror(Table.DEFLECT_B)
 		t.segs.append(Table.Seg.new(a, b, 0.35, 0.5, "wall"))
 		t.circles.append(Table.Circle.new(b, 0.6, 0.7, "post"))
+
+
+static func _shooter(t: Table, top: float) -> void:
+	t.segs.append(Table.Seg.new(Vector2(Table.PLAY_W, -6), Vector2(Table.PLAY_W, top), 0.3, 0.45, "wall"))
+	t.circles.append(Table.Circle.new(Vector2(Table.PLAY_W, top), 0.5, 0.45, "post"))
+	var gate := Table.Seg.new(Vector2(48.2, top + 0.5), Vector2(51.95, top + 2.6), 0.15, 0.3, "gate")
+	gate.one_way = Vector2(-2.1, 3.75).normalized()
+	t.segs.append(gate)
 
 
 ## The skeleton's lower third, as on Le Zinc: inlane/outlane separators, angular inlane guides,
@@ -330,11 +358,57 @@ static func _ramp(t: Table, r: Dictionary, i: int) -> void:
 	for q in r.path:
 		path.append(Vector3(q[0], q[1], q[2]))
 	var rp := t._add_ramp(path, 2.0, hw - 0.4, r.get("wire", true))
+	if r.has("exit_keep"):
+		rp.exit_keep = float(r.exit_keep)
+	if r.get("floor_sides", false):
+		_low_sides(t, rp, float(r.get("mouth_front", MOUTH_FRONT)) + 1.0)
+	if r.get("two_way", false):
+		# its far end lies on the floor and is an entrance too: a sensor across it
+		rp.two_way = true
+		var e := Vector2(path[-1].x, path[-1].y)
+		var e0 := Vector2(path[-3].x, path[-3].y)
+		var ep := (e - e0).normalized().orthogonal()
+		var sb := Table.Sensor.new(e + ep * hw, e - ep * hw, "ramp_back", i)
+		sb.layer = -1
+		t.sensors.append(sb)
 	if r.has("plastic_to"):
 		rp.plastic_to = rp.length() * float(r.plastic_to)
 	if r.has("draw_to"):
 		rp.draw_to = rp.length() * float(r.draw_to)
 
+
+## Where a ramp runs lower than a ball over the playfield, its sides are walls for balls on the
+## floor too (a ball once rolled in under ENSEMBLE's ramp 3, only 3 cm high, and sat there).
+static func _low_sides(t: Table, rp: Table.Ramp, from_d: float) -> void:
+	var low := Table.BALL_R * 2.0 + 0.5
+	var to_d := rp.length() - (from_d if rp.two_way else 0.0)
+	var edge := func(k: int, side: float) -> Vector2:
+		var p := Vector2(rp.pts[k].x, rp.pts[k].y)
+		var q := Vector2(rp.pts[mini(k + 1, rp.pts.size() - 1)].x, rp.pts[mini(k + 1, rp.pts.size() - 1)].y)
+		var o := Vector2(rp.pts[maxi(k - 1, 0)].x, rp.pts[maxi(k - 1, 0)].y)
+		return p + (q - o).normalized().orthogonal() * side * (rp.half_at(rp.cum[k]) + 0.2)
+	var runs := []      # [first, last] point indices where the ramp is lower than a ball
+	var first := -1
+	for k in rp.pts.size():
+		var keep := rp.pts[k].z < low and rp.cum[k] >= from_d and rp.cum[k] <= to_d
+		if keep and first < 0:
+			first = k
+		elif not keep and first >= 0:
+			runs.append([first, k - 1])
+			first = -1
+	if first >= 0:
+		runs.append([first, rp.pts.size() - 1])
+	for run in runs:
+		var a: int = run[0]
+		var e: int = run[1]
+		for side in [-1.0, 1.0]:
+			for k in range(a, e):
+				t.segs.append(Table.Seg.new(edge.call(k, side), edge.call(k + 1, side), 0.25, 0.4, "rampside"))
+		# closed across where it comes down lower than a ball (not at a mouth or a floor end)
+		if rp.cum[a] > from_d + 0.5:
+			t.segs.append(Table.Seg.new(edge.call(a, -1.0), edge.call(a, 1.0), 0.25, 0.4, "rampside"))
+		if e < rp.pts.size() - 1 and rp.cum[e] < to_d - 0.5:
+			t.segs.append(Table.Seg.new(edge.call(e, -1.0), edge.call(e, 1.0), 0.25, 0.4, "rampside"))
 
 ## The mezzanine: a solid block on the playfield under it, and on its own layer its walls,
 ## flippers (Sim builds them from t.deck), bottles and lanes.

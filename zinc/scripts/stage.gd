@@ -65,6 +65,7 @@ func setup(s: Sim) -> void:
 	_cabinet()
 	_playfield()
 	_walls()
+	_blocks()
 	_slings()
 	_bumpers()
 	_flippers()
@@ -75,6 +76,7 @@ func setup(s: Sim) -> void:
 	_kicker()
 	_inserts()
 	_apron()
+	_covers()
 	_ball_mesh = SphereMesh.new()
 	_ball_mesh.radius = Table.BALL_R
 	_ball_mesh.height = Table.BALL_R * 2.0
@@ -382,14 +384,14 @@ func _walls() -> void:
 				wall(s.a, s.b, 0.3, 1.8, mat(ZINC, 0.3, 0.7), 0.9, false)
 			"plunger":
 				pass
-			"toy", "espresso", "crate", "stagewall", "toggle":
+			"toy", "espresso", "crate", "stagewall", "toggle", "rampside":
 				pass
 	for c in sim.table.circles:
 		if c.kind == "post":
 			cyl(c.r, c.r, 2.6, v3(c.c), rubber, 16)
 			cyl(c.r * 0.55, c.r * 0.55, 0.5, v3(c.c, 2.6), mat(ZINC, 0.3, 0.7), 12)
 	# shooter lane separator, taller, wood
-	wall(Vector2(Table.PLAY_W, -9), Vector2(Table.PLAY_W, Table.ARC_C.y - 1.0), 0.8, 3.2, mat(WOOD, 0.8))
+	wall(Vector2(Table.PLAY_W, -9), Vector2(Table.PLAY_W, float(sim.table.spec.get("shooter_top", Table.ARC_C.y - 1.0))), 0.8, 3.2, mat(WOOD, 0.8))
 	# plunger: rod, spring, knob below the front
 	plunger = Node3D.new()
 	add_child(plunger)
@@ -416,6 +418,59 @@ func _walls() -> void:
 			var hw: float = r.half + 0.9
 			var a1 := c + d * (float(r.get("mouth_front", Board.MOUTH_FRONT)) - 0.6)
 			prism(soft(PackedVector2Array([a1 - p * hw, a1 + p * hw, a1 + p * hw + d * 2.2, a1 + d * 3.6, a1 - p * hw + d * 2.2]), 0.6), 3.0, 3.25, mat(GREEN))
+
+
+## Solid islands (spec.blocks): wood blocks filling the dead space between parts, a standup
+## bank's body in green.
+func _blocks() -> void:
+	for bl in sim.table.spec.get("blocks", []):
+		var poly := PackedVector2Array()
+		for q in bl.pts:
+			poly.append(Board.v2(q))
+		var bank: bool = bl.get("style", "") == "bank"
+		prism(soft(poly, 0.4), 0.0, 2.4 if bank else 2.9, mat(GREEN_DARK if bank else WOOD, 0.8))
+
+
+## Playfield plastics (spec.covers, tools/model/covers.py): smoked panels on posts over every
+## place the ball can't reach, from the cabinet walls to the edge of the play area.
+func _covers() -> void:
+	var cv: Dictionary = sim.table.spec.get("covers", {})
+	if cv.is_empty():
+		return
+	var res: float = cv.res
+	var w := int(ceil(Table.W / res)) + 1
+	var h := int(ceil(Table.L / res)) + 1
+	# the covered cells as a mask, smoothed up 2x so the panels' edges come out round, then
+	# coloured: smoked plastic inside, a green rim along the edge
+	var mask := Image.create(w, h, false, Image.FORMAT_L8)
+	mask.fill(Color(0, 0, 0))
+	for run in cv.runs:
+		for x in range(int(run[1]), int(run[2]) + 1):
+			mask.set_pixel(x, h - 1 - int(run[0]), Color(1, 1, 1))
+	mask.resize(w * 2, h * 2, Image.INTERPOLATE_CUBIC)
+	var img := Image.create(w * 2, h * 2, false, Image.FORMAT_RGBA8)
+	var fill := Color(0.28, 0.29, 0.34, 0.62)
+	var rim := Color(0.24, 0.48, 0.39, 0.95)
+	for y in h * 2:
+		for x in w * 2:
+			var a := mask.get_pixel(x, y).r
+			if a > 0.6:
+				img.set_pixel(x, y, fill)
+			elif a > 0.22:
+				img.set_pixel(x, y, rim)
+			else:
+				img.set_pixel(x, y, Color(0, 0, 0, 0))
+	var tex := ImageTexture.create_from_image(img)
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = tex
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+	m.roughness = 0.35
+	var q := QuadMesh.new()
+	q.size = Vector2(w * res, h * res)
+	q.orientation = PlaneMesh.FACE_Y
+	var z: float = cv.get("z", 4.6)
+	add_mesh(q, m, Vector3(w * res * 0.5 - res * 0.5, z, -(h * res * 0.5 - res * 0.5)))
 
 
 func _slings() -> void:
@@ -744,33 +799,21 @@ func _plastic_ramp(r: Table.Ramp, i0: int, i1: int) -> void:
 		mi.material_override = pair[1]
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
-	# rounded zinc lips on the walls, posts holding the ramp up
+	# rounded zinc lips on the walls; no posts (Guillaume, 2026-12-12: "no support for ramps")
 	for lip in lips:
 		tube(lip, 0.22, mat(Color("dfe3e6"), 0.35, 0.45))
-	for i in range(i0, i1 + 1, 6):
-		var p := pts[i]
-		if p.z > 1.5:
-			cyl(0.25, 0.25, p.z - 0.25, Vector3(p.x, 0, -p.y), mat(ZINC, 0.3, 0.7), 8)
 
 
-## A wireform: two rails under the ball, two higher at its sides, hoops holding them.
+## A wireform: two rods under the ball and nothing else (Guillaume, 2026-12-12: "simplify the
+## design: no support for ramps, only two rods for rails").
 func _wire_ramp(r: Table.Ramp, i0: int, i1: int) -> void:
 	var m := mat(Color("eef1f3"), 0.28, 0.55)
-	var rails := [[], [], [], []]
+	var rails := [[], []]
 	for i in range(i0, i1 + 1):
 		rails[0].append(_ramp_edge(r, i, -1.0, -r.half * 0.55, -Table.BALL_R * 0.55))
 		rails[1].append(_ramp_edge(r, i, 1.0, -r.half * 0.55, -Table.BALL_R * 0.55))
-		rails[2].append(_ramp_edge(r, i, -1.0, 0.1, Table.BALL_R * 0.5))
-		rails[3].append(_ramp_edge(r, i, 1.0, 0.1, Table.BALL_R * 0.5))
 	for rail in rails:
-		tube(rail, 0.16, m, 6)
-	for k in range(2, rails[0].size() - 1, 5):
-		var hoop := [rails[2][k], rails[0][k], rails[1][k], rails[3][k]]
-		tube(hoop, 0.1, m, 5)
-		var i := i0 + k
-		var p := r.pts[i]
-		if p.z > 2.5 and i % 6 == 0:
-			cyl(0.2, 0.2, p.z - Table.BALL_R, Vector3(p.x, 0, -p.y), mat(ZINC, 0.3, 0.7), 8)
+		tube(rail, 0.2, m, 8)
 
 
 func _toys() -> void:

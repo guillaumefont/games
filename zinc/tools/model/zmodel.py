@@ -34,7 +34,7 @@ PLAY = 1.0                    # every lane is at least a ball + this wide
 LANE_MIN = BALL + PLAY        # 3.7
 GAP_MIN, GAP_MAX = BALL + 0.3, BALL + 1.3     # flipper tips apart at rest
 RAMP_HALF = 2.0               # a ramp's inside half-width (scripts/table.gd _add_ramp): 4 cm clear
-RAMP_R_MIN = {"plastic": 9.0, "wire": 7.0}    # centre-line turn radius
+RAMP_R_MIN = {"plastic": 7.0, "wire": 7.0}    # centre-line turn radius (the ball rides plastic and wire alike; 2026-12-12 Guillaume wanted clear plastic over the 7.5 cm loops)
 RAMP_R_WANT = 14.0            # what the builder tries first on every corner
 RAMP_CLIMB_MAX = 0.16         # grade on the way up (rise over run)
 RAMP_DESCENT_MAX = 0.20       # grade on the way down
@@ -113,7 +113,7 @@ def cell(v):
 
 SQUARE = False                # `table: {corner: square}`: the top right corner squared off (Table.rim)
 SHOOTER_TOP = 81.0            # `table: {shooter_top: y}`: where the shooter lane wall stops
-CORNER_X, CORNER_R = 47.0, 5.0
+CORNER_R = 5.0                # `table: {corner_r: r}`: the square corner's rounding radius
 
 
 def arch_y(x):
@@ -121,10 +121,11 @@ def arch_y(x):
     dx = x - ARC_C[0]
     if SQUARE and dx > 0:
         # Guillaume, 2026-12-12: room for a bumper zone top right ("it cannot be as rounded")
-        if x <= CORNER_X:
+        cx = 52.0 - CORNER_R
+        if x <= cx:
             return ARC_C[1] + ARC_R
         cy = ARC_C[1] + ARC_R - CORNER_R
-        return cy + math.sqrt(max(0.0, CORNER_R ** 2 - (x - CORNER_X) ** 2))
+        return cy + math.sqrt(max(0.0, CORNER_R ** 2 - (x - cx) ** 2))
     return ARC_C[1] + math.sqrt(max(0.0, ARC_R ** 2 - dx * dx))
 
 
@@ -343,13 +344,15 @@ class Board:
 def compile_board(desc, lenient=False):
     """Build the board. lenient (the editor, tools/editor/): don't stop at the first broken rule,
     record each one against its part and build the rest, so every problem shows at once."""
-    global L, ARC_C, SQUARE, SHOOTER_TOP
+    global L, ARC_C, SQUARE, SHOOTER_TOP, CORNER_R
     L = float(desc.get("table", {}).get("length", 128.0))
     ARC_C = (26.0, L - ARC_R)
     # Guillaume, 2026-12-12: "shorten the start ramp" -- the shooter lane wall can stop lower,
     # opening the right column (x 48-52) to the playfield above it (`table: {shooter_top: y}`)
     SHOOTER_TOP = float(desc.get("table", {}).get("shooter_top", ARC_C[1]))
     SQUARE = desc.get("table", {}).get("corner") == "square"
+    # Guillaume, 2026-12-12: "round the top right corner instead of cutting it"
+    CORNER_R = float(desc.get("table", {}).get("corner_r", 5.0))
     b = Board(desc)
     b.lenient = lenient
     meta = desc["board"]
@@ -359,6 +362,8 @@ def compile_board(desc, lenient=False):
         b.spec["length"] = L
     if SQUARE:
         b.spec["corner"] = "square"
+        if CORNER_R != 5.0:
+            b.spec["corner_r"] = CORNER_R
 
     def part(name, fn, *args):
         b.part = name
@@ -412,6 +417,12 @@ def compile_board(desc, lenient=False):
         part("bank", _bank, desc["bank"])
     for name, t in desc.get("standups", {}).items():
         part(f"standups.{name}", _standup, name, t)
+    for name, bl in desc.get("blocks", {}).items():
+        part(f"blocks.{name}", _block, name, bl)
+    for name, g in desc.get("gates", {}).items():
+        part(f"gates.{name}", _gate, name, g)
+    for name, t in desc.get("standup_banks", {}).items():
+        part(f"standup_banks.{name}", _standup_bank, name, t)
     if "scoop" in desc:
         part("scoop", _scoop, desc["scoop"])
     for k in ("arrows", "paint", "sensors"):
@@ -711,6 +722,12 @@ def _ramp(b, rid, r, i):
     # Guillaume, 2026-12-12: "the rails should be above, and the ball should drop from the rail right in
     # the inlane": `end_height` keeps the end of the wire up there; the ball falls off it onto the floor
     end_h = float(r.get("end_height", 0.0))
+    # Guillaume, 2026-12-12: "ramp 3's left entrance should be a right flipper target": a two-way ramp
+    # (`back_from: R`) whose far end is an entrance too, so it sits on the floor and climbs at the same grade
+    back = r.get("back_from")
+    if back:
+        end_h = 0.0
+        desc = drop = climb
     z = []
     for s in cum:
         up = climb * s
@@ -759,6 +776,24 @@ def _ramp(b, rid, r, i):
         else:
             b.ok(True, f"Ramp {rid} climbs in one sweep",
                  f"turns one way only on its way up ({cum[top]:.0f} cm)" if bends else f"straight on its way up ({cum[top]:.0f} cm)")
+    back_tip = None
+    if back and not join:
+        back_tip = _tip(b, str(back))
+        end = path[-1]
+        k0 = next(k for k in range(len(path) - 2, -1, -1) if dist(path[k], end) >= 3.0)
+        into = norm(sub(path[k0], end))                     # the way in from that end
+        off3 = math.degrees(math.acos(max(-1.0, min(1.0, dot(into, norm(sub(end, back_tip)))))))
+        b.must(off3 <= 25.0, f"Ramp {rid} far end faces flipper {back}",
+               f"far end turned {off3:.0f} deg from {back}'s line (max 25)")
+        if back in ("L", "R"):
+            b.must(abs(end[0] - W / 2) >= MOUTH_CENTRE_CLEAR, f"Ramp {rid} far end",
+                   f"x {end[0]:.0f}: not right in front of the flippers (|x - 24| >= {MOUTH_CENTRE_CLEAR:.0f})")
+        rp = path[::-1]
+        top = max(range(len(rp)), key=lambda k: rp[k][1])
+        bends = [(a_, p) for a_, p in s_turns(rp[:top + 1]) if abs(a_) >= S_TURN_MIN]
+        flips = [bends[k + 1] for k in range(len(bends) - 1) if (bends[k][0] > 0) != (bends[k + 1][0] > 0)]
+        b.must(not flips, f"Ramp {rid} climbs in one sweep from its far end",
+               f"S-bend on the climb at {fmt(flips[0][1])}" if flips else "turns one way only on its way up")
     # cabinet: the ramp's walls stay inside the table
     half = RAMP_HALF + 0.6
     # Guillaume, 2026-12-12: "allow ramps to go outside the board" (`table: {ramps_outside: true}`):
@@ -780,6 +815,12 @@ def _ramp(b, rid, r, i):
             "path": _sparse(path, z, 3.0)}
     if kind == "plastic>wire":
         spec["plastic_to"] = float(r.get("plastic_to", 0.55))
+    if min(z[min(len(z) - 1, 4):]) < BALL + 0.5 if len(z) > 4 else False:
+        spec["floor_sides"] = True  # low somewhere past its mouth: its sides are walls on the floor too
+    if r.get("from") == "plunger":
+        spec["exit_keep"] = 1.0     # a launch ramp only guides the launch: it keeps its speed
+    if back_tip:
+        spec["two_way"] = True      # its far end is an entrance too (Sim: "ramp_back" sensor)
     if join:
         spec["draw_to"] = round(total_own / total, 4)     # the shared part is drawn by the other ramp
     spec["mouth_layers"] = "own"     # mouth walls on the floor and its own layer: other ramps pass over
@@ -795,6 +836,8 @@ def _ramp(b, rid, r, i):
         b.shots.append((f"ramp {rid}", tip, mouth))
     for f2, t2 in extra_tips:
         b.shots.append((f"ramp {rid} from {f2}", t2, mouth))
+    if back_tip:
+        b.shots.append((f"ramp {rid} from {back}", back_tip, path[-1]))
     if exit_kind == "point":
         b.ends.append((f"ramp {rid}", path[-1], r.get("to")))
         if r.get("to"):
@@ -933,6 +976,59 @@ def _standup(b, name, t):
     a, e = sub(c, mul(al, w / 2)), add(c, mul(al, w / 2))
     apex = sub(c, mul(n, max(2.5, w / 2 * 0.8)))
     b.solid("target", f"standup {name}", [a, apex, e, a], 0.3)
+
+
+def _standup_bank(b, name, t):
+    """Guillaume, 2026-12-12: "rotate them to fill the gaps properly". A row of standups that fills a
+    gap: `face` is the line of target faces (one target per segment, so a bent line fans them), `back`
+    the points behind it that close the block against the walls around (no pocket behind the bank).
+    Each target faces away from the block."""
+    face = [cell(p) for p in t["face"]]
+    back = [cell(p) for p in t.get("back", [])]
+    ctr = mul(reduce_add(back), 1.0 / len(back)) if back else None
+    for k in range(len(face) - 1):
+        a, e = face[k], face[k + 1]
+        c = mul(add(a, e), 0.5)
+        n = perp(norm(sub(e, a)))
+        # away from the block: the matching back segment when the back follows the face point for point
+        bk = mul(add(back[k], back[k + 1]), 0.5) if len(back) == len(face) else ctr
+        if bk is not None and dot(n, sub(bk, c)) > 0:
+            n = mul(n, -1.0)
+        b.spec.setdefault("standups", []).append({"c": list(c), "n": list(n), "w": round(dist(a, e), 2)})
+    outline = face + back[::-1] + [face[0]] if back else face
+    b.solid("target", f"standup bank {name}", outline, 0.3)
+    if back:
+        # the game builds the bank's body as a solid block behind its targets
+        b.spec.setdefault("blocks", []).append({"name": f"bank {name}", "pts": [list(p) for p in face + back[::-1]], "style": "bank"})
+    b.ok(True, f"Standup bank {name}", f"{len(face) - 1} targets, closed behind")
+
+
+def _block(b, name, bl):
+    """Guillaume, 2026-12-12: "assemble groups that belong together as blocks": a solid island
+    (wood/plastic) filling the dead space between parts, outlined by `pts` (closed)."""
+    pts = [cell(p) for p in bl["pts"]]
+    b.solid("wall", f"block {name}", pts + [pts[0]], 0.3)
+    b.spec.setdefault("blocks", []).append({"name": name, "pts": [list(p) for p in pts]})
+    b.ok(True, f"Block {name}", f"solid island, {len(pts)} corners")
+
+
+def _gate(b, name, g):
+    """Guillaume, 2026-12-12: "add anti rollback when appropriate". A one-way gate across a lane,
+    from `a` to `b`: the ball passes in the `pass` direction and is stopped coming back. It swings
+    up out of the way, so it is not a floor solid for the gap rules."""
+    a, e = cell(g["a"]), cell(g["b"])
+    n = norm(cell(g["pass"]))
+    span = dist(a, e)
+    b.must(span >= BALL + 0.3, f"Gate {name}", f"{span:.1f} cm wide (a ball needs {BALL + 0.3:.1f})")
+    b.spec.setdefault("gates", []).append({"a": list(a), "b": list(e), "pass": [round(n[0], 4), round(n[1], 4)]})
+    b.ok(True, f"Gate {name}", f"one way, {span:.1f} cm across")
+
+
+def reduce_add(pts):
+    x = y = 0.0
+    for p in pts:
+        x += p[0]; y += p[1]
+    return (x, y)
 
 
 def _scoop(b, s):
