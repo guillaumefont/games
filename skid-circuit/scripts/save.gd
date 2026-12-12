@@ -61,6 +61,15 @@ static func offer_drift(track_id: String, score: int) -> bool:
 	return false
 
 
+## Drift races won on a circuit.
+static func drift_wins(track_id: String) -> int:
+	return get_v("drift_wins", track_id, 0)
+
+
+static func offer_drift_win(track_id: String) -> void:
+	set_v("drift_wins", track_id, drift_wins(track_id) + 1)
+
+
 static func ghost(track_id: String) -> PackedVector3Array:
 	return get_v("ghosts", track_id, PackedVector3Array())
 
