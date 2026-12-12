@@ -165,6 +165,7 @@ class Track:
 	var half: float
 	var runoff: float
 	var wall: float  # distance from the centreline to the tyre wall
+	var apron := 0.0  # paved run-off beyond each road edge (drift tracks): no grass until past it
 	## Dirt on the road: lanes of 2 m across the road and kerbs, per sample. 0 clean, 1 filthy.
 	## Cars that run wide onto the grass drag dirt back onto the road; it wears off as cars
 	## drive over it.
@@ -362,6 +363,7 @@ static func build_track(def: Dictionary, ds := 2.0) -> Track:
 	tr.width = def.width
 	tr.half = def.width / 2.0
 	tr.runoff = def.runoff
+	tr.apron = def.get("apron", 0.0)
 	tr.wall = def.width / 2.0 + 1.4 + def.runoff
 	tr.curv = _curvature(tr.x, tr.y, N, tr.ds, 4)
 	_racing_line(tr)
@@ -608,7 +610,7 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 	c.off = loc[1]
 	c.level = t.over[c.idx] if t.over.size() > c.idx else 0
 	var ao := absf(c.off)
-	c.surface = "road" if ao <= t.half else ("kerb" if ao <= t.half + 1.4 and t.kerb_side[c.idx] == int(signf(c.off)) else "grass")
+	c.surface = "road" if ao <= t.half else ("kerb" if ao <= t.half + 1.4 and t.kerb_side[c.idx] == int(signf(c.off)) else ("apron" if ao <= t.half + t.apron else "grass"))
 	var tangent := t.heading(c.idx)
 
 	var steer := clampf(c.in_steer, -1.0, 1.0)
@@ -631,6 +633,8 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 	var mu: float = tun.loose if gravel else 1.0
 	if c.surface == "kerb":
 		mu = 0.9
+	elif c.surface == "apron":
+		mu = 0.85  # paved run-off: dusty, a touch less grip
 	elif c.surface == "grass":
 		mu = tun.grass_mu
 	if c.surface != "grass":

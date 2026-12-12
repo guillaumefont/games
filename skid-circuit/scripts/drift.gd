@@ -150,6 +150,8 @@ static var _targets := {}
 
 
 static func targets(def: Dictionary) -> Array:
+	if def.has("drift_targets"):
+		return def.drift_targets  # a drift track sets its own (it chains far longer)
 	if _targets.has(def.id):
 		return _targets[def.id]
 	var t := Sim.build_track(def)

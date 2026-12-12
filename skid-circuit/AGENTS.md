@@ -153,3 +153,11 @@ physics, drafting, road dirt".
   keyboard driver (`Drift.bot_key`, also the autopilot with `--mode=drift --autoplay`) lands between bronze
   and gold. Screens: `--screen=drift|drift_results`. Clips: Godot's `--write-movie x.avi --fixed-fps 30
   --resolution 720x1280` (match the window override or the frame is cropped).
+- **Drift Park** (Guillaume, 2026-12-12, after playing drift mode: "Sliding feels good but the track is not
+  appropriate. Design a special track to chain good drifts"): `driftpark` in `tracks.gd`, `"drift": true` =
+  listed only in Drift mode (`Tracks.drift_only()`, both directions, first in the list), never in cups.
+  Built from arcs (radius 35-50 m, 70-200 degrees) flicking straight into the next bend, at most ~30 m of
+  straight after the start straight, so a slide links within `Drift.GRACE`. `apron` (paved run-off, metres
+  past each road edge): `Car.surface` = "apron" (grip 0.85, not grass), drawn a paler tarmac with a yellow
+  edge line; a wide slide keeps its chain, only the walls or real grass end it. Own medal scores
+  (`drift_targets`) because the drifting test driver links most of a lap here (20-30k vs ~5k elsewhere).
