@@ -1,11 +1,8 @@
 extends SceneTree
-# The touch wheel held still on open ground: where the slide settles, with and without "hold_angle".
+# The touch wheel held still on open ground: where the slide settles (Sim.TUNING).
 #   godot --headless --path . --script tools/probe/field.gd
-func tun_for(cls: String, hold: bool) -> Dictionary:
+func tun_for(cls: String) -> Dictionary:
 	var t: Dictionary = Sim.TUNING.duplicate()
-	t.merge(Sim.HANDLING[Drift.LEVEL], true)
-	t.merge(Drift.TUNING, true)
-	t.hold_angle = hold
 	var ct: Dictionary = Sim.CLASSES[cls]
 	var g: float = t.grip_g
 	t.merge(ct, true)
@@ -24,9 +21,9 @@ func field(gravel: bool) -> Sim.Track:
 func _init() -> void:
 	for cfg in [["gt", false], ["rally", true]]:
 		var t := field(cfg[1])
-		for hold in [false, true]:
-			var tun := tun_for(cfg[0], hold)
-			print("\n== %s on %s, %s: wheel held still from 28 m/s ==" % [cfg[0], "dirt" if cfg[1] else "tarmac", "NEW" if hold else "now"])
+		for _once in 1:
+			var tun := tun_for(cfg[0])
+			print("\n== %s on %s: wheel held still from 28 m/s ==" % [cfg[0], "dirt" if cfg[1] else "tarmac"])
 			print("wheel  angle@0.3s @0.6s  @1s  @2s  @3s   speed@3s  radius@3s")
 			for w in [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]:
 				var c := Sim.Car.new()

@@ -32,18 +32,16 @@ jobs:
           mv Godot_v4.7.2-stable_linux.x86_64 godot
       - name: Import project
         run: ./godot --headless --path . --import
-      - name: The simulation (tracks, handling, drafting, dirt, a human-like driver and an AI race on every track)
+      - name: The simulation (tracks, bridges, the drift handling, drafting, dirt)
         run: ./godot --headless --path . --script tests/sim_test.gd
       - name: Drift mode (scoring rules, medal targets, a drifting driver on every circuit)
         run: ./godot --headless --path . --script tests/drift_test.gd
-      - name: The game (menus, quick race, time trial ghost, a drift run, a championship to its trophy)
+      - name: The game (drift tutorial, menus, garage, Score Attack and a drift race to their results, an old save)
         run: ./godot --headless --path . --script tests/game_test.gd
       - name: Menus scroll with a finger (a drag on a tile reaches the scroll, a tap still picks)
         run: ./godot --headless --path . --script tests/menu_scroll_test.gd
       - name: Switching tracks (every track from the menu, with a live camera)
         run: ./godot --headless --path . --script tests/track_switch_test.gd
-      - name: Clumsy thumb does clean laps on easy
-        run: ./godot --headless --path . --script tests/thumb_test.gd
       - name: Self-update (game pack download, checks, APK offer)
         run: ./godot --headless --path . --script tests/update_test.gd
       - name: Music and engines (loops load, every car's engine is audible and its class sounds apart)
