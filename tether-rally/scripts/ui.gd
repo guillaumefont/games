@@ -15,9 +15,9 @@ const Settings = preload("res://scripts/settings.gd")
 const Paper = preload("res://scripts/paper.gd")
 
 const TIPS := [
-	"Hook the tower as you enter the bend, let go when your nose points down the exit.",
+	"Hook as the tower comes beside you, from the inside of the road, and let go when your nose points down the exit.",
 	"Rubbing the rail cuts your throttle. Let go a touch earlier to stay off it.",
-	"Every bend has its own tower. The rope keeps its length, so grab timing sets your line.",
+	"Every bend has its own tower. The rope keeps its length: the shorter it is, the tighter the turn.",
 	"After you let go the car slides for a moment before it grips again. Aim for it.",
 	"Win Gold to open the next stop on the Road Trip.",
 	"In Collect, the gems trace the ideal line. Each one missed costs a quarter second.",

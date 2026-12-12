@@ -91,6 +91,10 @@ func _init() -> void:
 	var cb: Dictionary = WorldView.WIDEN_BY_GRADE
 	check(wb["perfect"] > wb["good"] and wb["good"] > wb[""], "wind grows with the grade")
 	check(cb["perfect"] > cb["good"] and cb["good"] > cb[""], "camera widening grows with the grade")
+	# letting go adds no speed, so a release with no grade gets no speed effect at all
+	# (Guillaume, 2026-12-12: wind and widening only on GOOD and PERFECT, softer)
+	check(wb[""] == 0.0 and cb[""] == 0.0, "no wind or widening without a grade")
+	check(WorldView.WIDEN_DEG <= 5.0, "a soft widening (%.1f deg)" % WorldView.WIDEN_DEG)
 	var peak := 0.0
 	for i in 60:
 		peak = maxf(peak, WorldView.widen_deg(1.0, i / 60.0))

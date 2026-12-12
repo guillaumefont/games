@@ -41,5 +41,12 @@ func _init() -> void:
 	var smooth := _swing(tr, cap * 0.8, 0)
 	var jerk := _swing(tr, cap * 0.8, 6)
 	check(jerk[3] < smooth[3] - 20.0, "a rope that snaps taut costs speed (%.0f vs %.0f beside the tower)" % [jerk[3], smooth[3]])
+	# speed above cruise (a boost strip) fades while hooked, as on a straight, instead of lasting
+	# the whole bend (Guillaume, 2026-12-12)
+	var fast := _swing(tr, cap * 1.2, 0)
+	check(fast[1] < cap * 1.2 - 60.0, "a boost's extra speed fades round the bend (%.0f after starting at %.0f)" % [fast[1], cap * 1.2])
+	# boost strips throw the car to the top speed they were tuned for (1.38 x the old 860 cruise),
+	# not 38% past cruise as they did once cruise went to 980
+	check(absf(Race.MAX * Race.BOOST_K - 1187.0) < 30.0, "a boost strip tops out at its designed speed (%.0f)" % (Race.MAX * Race.BOOST_K))
 	print("FAILS: %d" % fails)
 	quit(1 if fails > 0 else 0)

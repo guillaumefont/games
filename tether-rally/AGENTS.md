@@ -342,7 +342,9 @@ Only redo the ones where the change is visible, and put before/after images in t
   `standings()`, never its own sort. Covered by `tests/race_results_test.gd` (the Twin Bend case).
 - Release grade (Guillaume, 2026-12-02): letting go is graded Perfect / Good / none by how far the heading is
   from the bend's exit (`Race.release_grade`, windows `GRADE_PERFECT` / `GRADE_GOOD`), feedback only, never score.
-  The grade sets the release wind and camera widening (`WorldView.WIND_BY_GRADE`, `WIDEN_BY_GRADE`). "Clean" is
+  The grade sets the release wind and camera widening (`WorldView.WIND_BY_GRADE`, `WIDEN_BY_GRADE`). A release with no grade gets
+  neither, and the release sound is a flat click: letting go adds no speed, so nothing may sell a speed kick
+  (Guillaume, 2026-12-12). "Clean" is
   already the no-touch streak's word, so grades never use it. After changing the driving rules, rerun
   `tools/release_grade_sweep.gd` and check Perfect still covers the fastest angles.
 - Tether: fixed length, set by the distance to the tower at the moment of hooking. It never

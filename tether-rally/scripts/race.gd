@@ -36,7 +36,10 @@ const GRADE_PERFECT := [-1.0, 8.0]   # degrees still to turn when letting go
 const GRADE_GOOD := [-5.0, 16.0]
 const GRADE_LOOK := [260.0, 720.0]  # how far ahead that line is checked (up to the next bend)
 const JUMP_MIN := 360.0     # slower than this at the ramp and you drop into the gap
-const BOOST_K := 1.38       # a boost strip throws the car up to this x its cruise speed
+# a boost strip throws the car up to this x its cruise speed. 1.21 is the top speed the strips
+# were tuned for (1.38 x the old 860 cruise); left at 1.38 after cruise went to 980 they threw
+# the car 38% past anything else (Guillaume, 2026-12-12: back to the designed strength)
+const BOOST_K := 1.21
 const OBS_PEN := 1.0        # seconds per post hit (Obstacles), Time trial only
 const TOKEN_PEN := 0.25     # seconds per gem missed over the whole run (Collect), Time trial only
 # In a Race the first car over the line wins: a post costs speed on the road, never seconds
@@ -260,7 +263,7 @@ func detach(c: Car, kick: bool) -> void:
 			if g != "":
 				c.grades[g] += 1
 			events.append({ "t": "release", "h": c.human, "g": g })
-			blip(260, 0.2, "triangle", 0.07, 420)
+			blip(300, 0.06, "triangle", 0.06)   # a flat click, not a rising whoosh: letting go adds no speed
 
 # How short a rope of length `rope` is on bend `a`: 1 when it only reaches the inner edge of
 # the road (the apex), 0 in the middle of the road, -1 at the outer edge.
@@ -340,6 +343,11 @@ func step_car(c: Car, dt: float) -> void:
 		# the engine keeps driving round the arc, up to cruise speed, never past it
 		if sp > 1.0 and sp < cap:
 			c.vel *= 1.0 + minf(ACC * dt, cap - sp) / sp
+		elif sp > cap * 1.01:
+			# speed above cruise (a boost strip) fades round the arc as on a straight, instead of
+			# lasting the whole bend (the 1% leaves the few frames a hooked car brushes past
+			# cruise alone)
+			c.vel *= 1.0 - (sp - cap) * 0.9 * dt / sp
 		c.pos += c.vel * dt
 		var rv := c.pos - a.pos
 		var d := rv.length()

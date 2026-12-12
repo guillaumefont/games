@@ -15,8 +15,8 @@ const GRID_ROWS := [90.0, 240.0]
 const BRIDGE_H := 160.0    # visual deck height of a bridge (world units)
 const RAMP := 520.0        # visual length of the slope up to a bridge deck
 # Boost strips: a short pad of chevrons on a straight, covering part of the road's width.
-# Driving over one throws the car up to BOOST_K x its cruise speed; the extra bleeds off
-# on the straight but is kept through a bend if the car hooks while still fast.
+# Driving over one throws the car up to BOOST_K x its cruise speed; the extra bleeds off,
+# on the straight and round a bend alike.
 const BOOST_LEN := 240.0
 const BOOST_W := 190.0     # strip width (the lane is 2 * HW = 360)
 const BOOST_OFF := 85.0    # lateral offset of a side strip from the centre line
