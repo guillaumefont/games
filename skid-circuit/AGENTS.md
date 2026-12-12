@@ -158,9 +158,9 @@ physics, drafting, road dirt".
   then 5 s / 1 s was "hard to keep the multiplier up": a 0.18 s-reaction test driver averaged x1.6);
   when the grace runs out the chain x multiplier is banked. A wall (`Car.knocks`, counted in `step_car`
   because the renderer eats `hit`) or leaving the track (all four wheels past the edge line: centre
-  `OFF_MARGIN` m past the road and its kerb, apron included, for `OFF_GRACE` s; `Drift.new(track.half)`) loses the chain AND takes `PENALTY` points off the score ("I should be
+  `OFF_MARGIN` m past the road and its kerb, apron included, for `OFF_GRACE` s; `Drift.new(track.half)`) cashed the chain at x1 since 2026-12-12 evening, see "Crashes cost no points" below; it first lost the chain AND took `PENALTY` points off ("I should be
   penalized for going off track"). Medals are scores (`Drift.targets`: `PER_RADIAN` = the keyboard
-  drifter's slide points per radian per lap, before multipliers; bronze x2, silver x4, gold x7);
+  drifter's slide points per radian per lap, before multipliers; bronze x1.5, silver x3.5, gold x7);
   best score per circuit in save section `drift`. HUD: score in the time card, chain + multiplier + grace bar
   under it in the top band (middle stays free). `tests/drift_test.gd` checks the rules and that the drifting
   keyboard driver (`Drift.bot_key`, also the autopilot with `--mode=drift --autoplay`) lands between bronze
@@ -190,14 +190,15 @@ physics, drafting, road dirt".
   `Game.show_drift_modes`: **Race** (mode `drift_race`) and **Score Attack** (mode `drift`, the solo drift
   mode, renamed: "score attack kind of sells it"). A drift race is `Drift.RACE_RIVALS` (3) rivals,
   `RACE_LAPS` (2), the drift feel, one `Drift` scorer per car in a `Drift.Battle` (`Drift.battle(race)`):
-  once the first car finishes, every car still racing loses `BLEED` (150, raised from 100 when crashes got cheaper) points a second (it can go below
+  once the first car finishes, every car still racing loses `BLEED` (100) points a second (it can go below
   zero) until it finishes; the race ends when all are home or `CUTOFF` s after the first. Most points wins.
   Rivals drop the racing AI and drive as `Drift.Rival` (the keyboard drifter with a reaction delay and a
   style from `STYLES`: `eager` < 1 slides earlier, slower). Tuned so the winner scores about bronze to
   silver of Score Attack's targets, and the first home doesn't always win. HUD: place and gap by points,
-  "-150 a second" while bleeding. Wins per circuit in save section `drift_wins`. Screens:
+  "-100 a second" while bleeding. Wins per circuit in save section `drift_wins`. Screens:
   `--screen=drift_modes|drift_race|drift_race_results`; `--track=<id> --mode=drift_race --autoplay`.
-- **Crashes are cheap** (Guillaume, 2026-12-12 evening, after playing: "Combo reset and penalty is too
-  punishing"). A wall or a trip off the track no longer ends the chain: it keeps `CRASH_KEEP` (2/3) of it,
-  the multiplier drops `CRASH_DROP` (2) steps, and `PENALTY` is 100 (was 300, chain and multiplier lost).
-  Scores rose ~1.7x, so the medal targets went from x1.5/3/5 to x2/4/7 and the race bleed from 100 to 150.
+- **Crashes cost no points** (Guillaume, 2026-12-12 evening, after playing: "Combo reset and penalty is too
+  punishing", "In case of off-road reset the combo to 1 but remove the 300 point penalty", "Crashing is its
+  own penalty as it slows you down"). A wall or a trip off the track cashes the running chain at x1 (its
+  points kept, its multiplier lost) and the next chain starts at x1; `PENALTY` is 0 (was 300 and the whole
+  chain lost). The test driver then passed gold, so silver/gold went from x3/x5 to x3.5/x7.
