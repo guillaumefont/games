@@ -229,6 +229,7 @@ class Ramp:
 	var plastic_to := -1.0  # a plastic ramp that turns into a wireform at this distance (-1: one kind)
 	var draw_to := -1.0     # drawn only up to this distance (it rides onto another ramp drawn already)
 	var exit_keep := -1.0   # speed kept at the far end (-1: Sim.RAMP_EXIT_KEEP)
+	var ring := false       # the wire ends in a ring the ball drops through, losing its speed
 	var two_way := false    # its far end is an entrance too (Board: spec ramp two_way)
 
 	func length() -> float:

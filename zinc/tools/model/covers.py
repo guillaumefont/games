@@ -179,6 +179,10 @@ def main(src):
     out = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(src))), b.spec["id"] + ".json")
     spec = json.load(open(out))
     spec["covers"] = {"res": OUT_RES, "z": COVER_Z, "runs": _runs(small), "closed": _runs(down(closed))}
+    if desc.get("table", {}).get("covers") == "hidden":
+        # Guillaume, 2026-12-12: "remove blocks and cover, geometry first": the sealed zones are
+        # still known (checks skip them) but no panel is drawn
+        spec["covers"]["runs"] = []
     json.dump(spec, open(out, "w"), indent=1, ensure_ascii=False)
     print(f"covers: {small.sum() * OUT_RES * OUT_RES:.0f} cm2 in {len(spec['covers']['runs'])} runs -> {out}")
 

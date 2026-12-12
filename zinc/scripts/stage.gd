@@ -431,8 +431,11 @@ func _blocks() -> void:
 		for q in bl.pts:
 			poly.append(Board.v2(q))
 		var bank: bool = bl.get("style", "") == "bank"
-		var hgt := 2.4 if bank else (1.0 if bl.get("low", false) else 2.9)
-		prism(soft(poly, 0.4), 0.0, hgt, mat(GREEN_DARK if bank else WOOD, 0.8))
+		# style "fill": a small filler between walls, drawn like the walls so it reads as one piece
+		var fill: bool = bl.get("style", "") == "fill"
+		var hgt := 2.4 if bank or fill else (1.0 if bl.get("low", false) else 2.9)
+		var col := GREEN_DARK if bank else (GREEN if fill else WOOD)
+		prism(soft(poly, 0.4), 0.0, hgt, mat(col, 0.8))
 
 
 ## Playfield plastics (spec.covers, tools/model/covers.py): smoked panels on posts over every
@@ -808,11 +811,31 @@ func _plastic_ramp(r: Table.Ramp, i0: int, i1: int) -> void:
 		tube(lip, 0.22, mat(Color("dfe3e6"), 0.35, 0.45))
 
 
+const RING_R := 1.9          # a wire's end ring (Table.Ramp.ring): wide enough for the ball to drop through
+
+
 ## A wireform: two rods under the ball and nothing else (Guillaume, 2026-12-12: "simplify the
 ## design: no support for ramps, only two rods for rails").
 func _wire_ramp(r: Table.Ramp, i0: int, i1: int) -> void:
 	var m := mat(Color("eef1f3"), 0.28, 0.55)
 	var rails := [[], []]
+	var ring := r.ring and i1 == r.pts.size() - 1
+	if ring:
+		# the rods stop on the ring's rim (Guillaume: "a round stop so that the ball can fall
+		# through the round and lose its momentum")
+		var e := r.pts[i1]
+		while i1 > i0 + 1 and Vector2(r.pts[i1].x - e.x, r.pts[i1].y - e.y).length() < RING_R:
+			i1 -= 1
+		var t := TorusMesh.new()
+		t.inner_radius = RING_R - 0.2
+		t.outer_radius = RING_R + 0.2
+		t.rings = 24
+		t.ring_segments = 8
+		var mi := MeshInstance3D.new()
+		mi.mesh = t
+		mi.material_override = m
+		mi.position = Vector3(e.x, e.z - Table.BALL_R * 0.55, -e.y)
+		add_child(mi)
 	for i in range(i0, i1 + 1):
 		rails[0].append(_ramp_edge(r, i, -1.0, -r.half * 0.55, -Table.BALL_R * 0.55))
 		rails[1].append(_ramp_edge(r, i, 1.0, -r.half * 0.55, -Table.BALL_R * 0.55))

@@ -25,6 +25,7 @@ const BUMPER_KICK := 275.0
 ## over its own run (an S back over its climb) on the same layer.
 const RAMP_WALL_NEAR := 14.0
 const RAMP_EXIT_KEEP := 0.5
+const RING_DROP_V := 18.0      # a ball dropping through a wire's end ring leaves it this slow
 const SLING_KICK := 230.0
 const SLING_MIN := 28.0
 const PLUNGE_MIN := 190.0
@@ -527,6 +528,14 @@ func _on_ramp(b: Ball, h: float) -> void:
 			bi = i
 			bt = t
 	b.ramp_i = bi
+	if sqrt(best) > r.half_at(r.cum[bi]) + 1.5:
+		# slipped out sideways (between a mouth wall and the ramp's own wall, where the ramp turns
+		# at once): it falls to the playfield rather than flying on with no floor
+		b.layer = 0
+		b.z = 0.0
+		b.ramp_back = false
+		_event("ramp_fail", r.layer - 1)
+		return
 	var p0 := r.pts[bi]
 	var p1 := r.pts[bi + 1]
 	var seg := Vector2(p1.x - p0.x, p1.y - p0.y)
@@ -558,6 +567,8 @@ func _ramp_ends(b: Ball) -> void:
 			return
 		b.p = Vector2(e.x, e.y)
 		b.v = dir * b.v.length() * (r.exit_keep if r.exit_keep >= 0.0 else RAMP_EXIT_KEEP)
+		if r.ring:
+			b.v = dir * minf(b.v.length(), RING_DROP_V)   # dropped through the ring: almost dead
 		b.layer = 0
 		b.z = 0.0
 		if r.to_deck:

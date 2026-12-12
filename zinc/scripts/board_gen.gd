@@ -669,7 +669,7 @@ static func _closed_off(t: Table, spec: Dictionary, p: Vector2) -> bool:
 			continue
 		var r: Table.Ramp = t.ramps[i]
 		for k in r.pts.size() - 1:
-			if r.pts[k].z >= Table.BALL_R * 2.0 + 0.5 or r.cum[k] < 4.0:
+			if r.pts[k].z >= Table.BALL_R * 2.0 + 1.2 or r.cum[k] < 4.0:
 				continue
 			var a := Vector2(r.pts[k].x, r.pts[k].y)
 			var c := Vector2(r.pts[k + 1].x, r.pts[k + 1].y)

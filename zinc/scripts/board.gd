@@ -48,7 +48,8 @@ extends RefCounted
 ##             passes, one coming the other way is turned down into the field
 ##   corner:   "square": the top right corner squared off (a small rounding) instead of the arch
 ##   corner_r: the square corner's rounding radius (default 5)
-##   ramps also take mouth_back_ext [side -1, side +1]: a mouth wall reaching further down
+##   ramps also take mouth_back_ext [side -1, side +1]: a mouth wall reaching further down,
+##             mouth_open [side -1, side +1]: a mouth wall splayed out at its front (a funnel)
 ##   deflectors: false: no deflectors at the far ends of the arch (a board without orbits whose own
 ##             lanes take the ball there)
 ##   rails:    [[[x, y]...]...]  plain guide walls on the playfield (lanes drawn by hand)
@@ -58,7 +59,7 @@ extends RefCounted
 ##   paint:    [{pts, w, color}]  painted bands on the playfield (floor lanes), drawing only
 ##   shooter_top: y where the shooter lane's separator stops (a launch ramp takes the ball up; no lane gate)
 ##   blocks:   [{name, pts: [[x, y]...], style}]  solid islands filling dead space (a closed outline;
-##             style "bank": the body of a standup bank; low: 1 cm tall wood beside the side wall,
+##             style "bank": the body of a standup bank, "fill": a small filler drawn like the walls; low: 1 cm tall wood beside the side wall,
 ##             under a ramp leaving the board)
 ##   gates:    [{a, b, pass: [x, y]}]  one-way gates: a ball crossing along `pass` goes through
 ##   covers:   {res, z, runs: [[row, x0, x1]...], edge}  raised plastic panels over the dead zones (drawing only)
@@ -66,7 +67,8 @@ extends RefCounted
 ##   ramps also take two_way: its far end (on the floor) is an entrance too ("ramp_back" sensor),
 ##             exit_keep: share of its speed a ball keeps leaving the far end (a launch ramp: 1),
 ##             floor_sides: where it runs lower than a ball, its sides are walls on the playfield too
-##   ramps also take: plastic_to (fraction of the length where a plastic ramp becomes a wireform),
+##   ramps also take: ring (a wire's end is a ring the ball drops through, losing its speed),
+##             plastic_to (fraction of the length where a plastic ramp becomes a wireform),
 ##             draw_to (drawn only up to there: it rides onto another ramp), mouth_layers "own"
 ##             (mouth walls on the playfield and its own layer only, so other ramps pass over it),
 ##             mouth_back / mouth_front (mouth wall lengths), roof false (no pointed roof
@@ -345,8 +347,11 @@ static func _ramp(t: Table, r: Dictionary, i: int) -> void:
 	# mouth_back_ext [side -1, side +1]: a side wall that reaches further down, shared with the lane
 	# beside it (tools/model/zmodel.py _share)
 	var ext: Array = r.get("mouth_back_ext", [0.0, 0.0])
+	# mouth_open [side -1, side +1]: that wall splays out at the front, a funnel into the mouth
+	var opn: Array = r.get("mouth_open", [0.0, 0.0])
 	for side in [-1.0, 1.0]:
-		var s0 := a0 - dir * float(ext[0 if side < 0.0 else 1])
+		var o := float(opn[0 if side < 0.0 else 1])
+		var s0: Vector2 = a0 - dir * float(ext[0 if side < 0.0 else 1]) + p * side * o
 		for ly in layers:
 			# on the ramp's own layer the mouth walls stop at the sensor line, where the ramp's own
 			# walls take over (past it, a straight mouth wall cut across a ramp that turns at once:
@@ -386,6 +391,7 @@ static func _ramp(t: Table, r: Dictionary, i: int) -> void:
 		t.sensors.append(sb)
 	if r.has("plastic_to"):
 		rp.plastic_to = rp.length() * float(r.plastic_to)
+	rp.ring = r.get("ring", false)
 	if r.has("draw_to"):
 		rp.draw_to = rp.length() * float(r.draw_to)
 
@@ -393,7 +399,7 @@ static func _ramp(t: Table, r: Dictionary, i: int) -> void:
 ## Where a ramp runs lower than a ball over the playfield, its sides are walls for balls on the
 ## floor too (a ball once rolled in under ENSEMBLE's ramp 3, only 3 cm high, and sat there).
 static func _low_sides(t: Table, rp: Table.Ramp, from_d: float) -> void:
-	var low := Table.BALL_R * 2.0 + 0.5
+	var low := Table.BALL_R * 2.0 + 1.2   # up to ~4 cm: a ball rolled in under ENSEMBLE ramp 2 at 3.3 cm and sat there
 	var to_d := rp.length() - (from_d if rp.two_way else 0.0)
 	var edge := func(k: int, side: float) -> Vector2:
 		var p := Vector2(rp.pts[k].x, rp.pts[k].y)
