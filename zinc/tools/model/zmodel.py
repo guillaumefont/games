@@ -625,7 +625,15 @@ def _ramp(b, rid, r, i):
     dirv = norm(cell(r["dir"])) if "dir" in r else face
     off = math.degrees(math.acos(max(-1.0, min(1.0, dot(dirv, face)))))
     b.must(off <= 25.0, f"Ramp {rid} faces its flipper", f"mouth turned {off:.0f} deg from {feeder}'s line (max 25)")
-    if feeder in ("L", "R"):
+    # Guillaume, 2026-12-12: a mouth can be a shot for a second flipper too (`also_from: [R]`):
+    # it must face that flipper's line as well (both within 25 deg of the mouth's direction)
+    extra_tips = []
+    for f2 in r.get("also_from", []) or []:
+        t2 = _tip(b, str(f2))
+        off2 = math.degrees(math.acos(max(-1.0, min(1.0, dot(dirv, norm(sub(mouth, t2)))))))
+        b.must(off2 <= 25.0, f"Ramp {rid} faces flipper {f2} too", f"mouth turned {off2:.0f} deg from {f2}'s line (max 25)")
+        extra_tips.append((str(f2), t2))
+    if feeder in ("L", "R") or any(f2 in ("L", "R") for f2, _ in extra_tips):
         b.must(abs(mouth[0] - W / 2) >= MOUTH_CENTRE_CLEAR, f"Ramp {rid} mouth",
                f"x {mouth[0]:.0f}: not right in front of the flippers (|x - 24| >= {MOUTH_CENTRE_CLEAR:.0f})")
     lead = float(r.get("lead", RAMP_STRAIGHT if chained else RAMP_STRAIGHT + 8.0))
@@ -785,6 +793,8 @@ def _ramp(b, rid, r, i):
         b.tracks.append((f"ramp {rid}", "ramp", path, z, half, [o for o in r.get("over", [])]))
     if not chained and feeder != "plunger":
         b.shots.append((f"ramp {rid}", tip, mouth))
+    for f2, t2 in extra_tips:
+        b.shots.append((f"ramp {rid} from {f2}", t2, mouth))
     if exit_kind == "point":
         b.ends.append((f"ramp {rid}", path[-1], r.get("to")))
         if r.get("to"):
@@ -1124,7 +1134,7 @@ def _shot_lines(b):
         e = sub(mouth, mul(norm(sub(mouth, tip)), 1.5))
         hit = None
         for kind, pname, segs, rr in b.floor:
-            if kind == "flipper" or pname.startswith(name):
+            if kind == "flipper" or pname.startswith(name.split(" from ")[0]):
                 continue
             g = min(segseg(a, e, p, q) for p, q in segs) - rr - BALL / 2
             if g < 0 and (hit is None or g < hit[0]):
