@@ -65,11 +65,20 @@ physics, drafting, road dirt".
   cup's circuits. Menu labels read `Sim.CLASS_NAMES`.
 - **Open garage** (Guillaume, 2026-12-07: "a very open garage with dozens of models, rated acceleration, top
   speed, grip", "You start with low rate cars and you buy the new ones, upgrade them"): each `Garage.MODELS`
-  entry has `rating` (acc/top/grip, 1-10; 3 = the tuned feel, what rivals drive) and `price` (0 = a starter,
+  entry has `rating` and `price` (0 = a starter,
   owned from the start: one per class). Credits come from race finishes and cup podiums (`Garage.race_pay`,
   `cup_pay`); each rating takes up to 3 upgrades. `Sim.rating_tuning` turns ratings into small multipliers over
   the class feel. Optional `secret` tuning is an Easter egg no rating shows ("There should be some Easter eggs,
   like really formula ones could be good on dirt?"). Old saves keep the car they had picked (`legacy`).
+- **Drift ratings** (Guillaume, 2026-12-12: the ratings were "tuned for racing not for drifting"; he picked
+  Power, Angle, Control over keeping acc/top/grip). Grip as a rating made a car score fewer drift points (a
+  straighter, slower slide), and a maxed Dart scored no more than the free Proto. Now `rating` is pow/ang/ctl,
+  1-10, comparable across classes: `Sim.CLASS_RATING` is what each class's tuning already is (rivals drive
+  that), and `Sim.rating_tuning` applies the difference. Power = accel + top_k; Angle = wider spin guard
+  (`spin`), more slide lag, lazier catch; Control = shorter `drift_delay`, a little more `grip_g`. Checked with
+  `Drift.bot_key` on four circuits: 1->10 Power ~+40% slide points, Angle ~+14%, both lose more chains;
+  Control cuts chains lost by about a third. Old acc/top/grip upgrades become pow (bigger of acc/top), ang (the
+  other), ctl (grip) in `Garage._ups`.
 - **Sound and music** (Guillaume, 2026-12-07: "Work on the background music and car specific engine sound"):
   `scripts/sfx.gd`. Engines are synthesised live: `Sfx.CLASS_ENGINES` gives each class its engine (Muscle: a
   lumpy V8 burble; Formula: a 10-cylinder scream; Rally: a raspy turbo four with pops; GT: a six in between),
@@ -166,6 +175,15 @@ physics, drafting, road dirt".
   1357 m, tightest radius 13.8 m, desert theme, width 16, runoff 5 (runoff 3.5 gave the keyboard driver
   6 wall hits). `apron` (paved run-off, `Car.surface` = "apron", grip 0.85) still works in sim/world but
   Drift Park no longer uses it. Earlier asks still hold: varied radii and straight lengths.
+- **Drift tracks only in Drift** (Guillaume, 2026-12-12: yes to more drift tracks, "drop the ones that are
+  not fit"): the Drift list shows only `"drift": true` tracks (the regular circuits stay for races). Five:
+  Drift Park, Harbour Hook, Snow Snake, Pine Ring (`medal_k` 1.7: its sweepers make big multipliers easy),
+  Mesa Bends. Each comes on tarmac and on dirt ("maybe even the same tracks, but as dirt or as asphalt"):
+  `Tracks.dirt` makes `<id>-dirt` (gravel, rally class, dirt theme); `drift_only()` lists all four
+  variants. Drift-mode surface feel (`Drift.TUNING`, Guillaume: "asphalt should stick, and when you go
+  into drift, should be quite sudden... dirt should be more progressive because you have less grip"):
+  `onset_*` (curve of the hold-to-slide ramp), `slide_from_*`, `kick_*` (turn rate once it lets go),
+  `loose_k` (extra dirt grip loss). Races keep the old curve. `drift_test` prints both slide curves.
 - **Drift race and Score Attack** (Guillaume, 2026-12-12: drift is the main act; "it's not the fastest who
   wins. It's the one with the most points at the end. But if you arrive first, you have no point deduction.
   But as soon as the first arrives, the others start losing points"). Main menu row 1 "Drift" opens

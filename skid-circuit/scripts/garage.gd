@@ -1,34 +1,34 @@
 class_name Garage
 extends RefCounted
 ## The garage: car models and paints. Each model belongs to a class (Sim.CLASS_MODELS) with its own
-## feel, and has its own ratings (acceleration, top speed, grip) that you can upgrade with credits. The chosen paint also colours the race HUD (Guillaume, 2026-12-06).
+## feel, and has its own ratings (power, angle, control) that you can upgrade with credits. The chosen paint also colours the race HUD (Guillaume, 2026-12-06).
 ## Cars are drawn in car space, in metres: +x is the nose, the body is Sim.CAR_LENGTH x CAR_WIDTH.
 
-## rating: acceleration, top speed and grip, 1 to 10 (Guillaume, 2026-12-07: "a very open garage with
-## dozens of models, rated acceleration, top speed, grip"). 3 is the feel the game was tuned on (and
-## what rivals drive); each point above it is a little more, applied over the car's class feel
-## (Sim.rating_tuning). price: credits to buy it; 0 = a starter you own from the start ("You start
+## rating: power, angle and control, 1 to 10 (Guillaume, 2026-12-07: "a very open garage with
+## dozens of models, rated..."; 2026-12-12 the ratings were made for drifting, see
+## Sim.rating_tuning). The numbers compare across classes: each class's own feel has a rating
+## (Sim.CLASS_RATING) and a car is applied as the difference from it. price: credits to buy it; 0 = a starter you own from the start ("You start
 ## with low rated cars and you buy the new ones, upgrade them"). secret: optional tuning merged over
 ## the class feel that no rating shows, an Easter egg to find (e.g. an old Formula car that keeps its
 ## grip on gravel, {"loose": 0.92}). retired: no longer in the game (see below).
 const MODELS := [
-	{"id": "dart", "name": "Dart", "blurb": "Rear-engined track coupe, huge wing", "rating": {"acc": 6, "top": 6, "grip": 7}, "price": 12000},
-	{"id": "wedge", "name": "Wedge", "blurb": "Sharp V12 wedge, engine on show", "rating": {"acc": 6, "top": 7, "grip": 5}, "price": 9000},
+	{"id": "dart", "name": "Dart", "blurb": "Rear-engined track coupe, huge wing", "rating": {"pow": 7, "ang": 6, "ctl": 6}, "price": 12000},
+	{"id": "wedge", "name": "Wedge", "blurb": "Sharp V12 wedge, engine on show", "rating": {"pow": 7, "ang": 6, "ctl": 4}, "price": 9000},
 	# retired (Guillaume, 2026-12-07: "Remove F1 class and old rally cars", "F1 cars don't skid"): kept
 	# in the list so saved car numbers still point at the right cars, but never shown or raced.
-	{"id": "formula", "name": "Formula", "blurb": "Open wheels, halo, front and rear wings", "rating": {"acc": 6, "top": 6, "grip": 6}, "price": 10000, "retired": true},
-	{"id": "bubble", "name": "Roadster", "blurb": "Open 60s V8 roadster, twin stripes", "rating": {"acc": 3, "top": 3, "grip": 3}, "price": 0},
-	{"id": "muscle", "name": "Muscle", "blurb": "Long bonnet, twin stripes, chrome", "rating": {"acc": 3, "top": 3, "grip": 3}, "price": 0},
-	{"id": "rally", "name": "Rally", "blurb": "Box arches, roof scoop, light pod", "rating": {"acc": 3, "top": 3, "grip": 3}, "price": 0, "retired": true},
-	{"id": "proto", "name": "Proto", "blurb": "Endurance prototype with a shark fin", "rating": {"acc": 3, "top": 3, "grip": 3}, "price": 0},
-	{"id": "pickup", "name": "Speedster", "blurb": "Open-top mid-engined hypercar", "rating": {"acc": 5, "top": 5, "grip": 4}, "price": 4000},
+	{"id": "formula", "name": "Formula", "blurb": "Open wheels, halo, front and rear wings", "rating": {"pow": 6, "ang": 2, "ctl": 7}, "price": 10000, "retired": true},
+	{"id": "bubble", "name": "Roadster", "blurb": "Open 60s V8 roadster, twin stripes", "rating": {"pow": 4, "ang": 6, "ctl": 2}, "price": 0},
+	{"id": "muscle", "name": "Muscle", "blurb": "Long bonnet, twin stripes, chrome", "rating": {"pow": 5, "ang": 5, "ctl": 2}, "price": 0},
+	{"id": "rally", "name": "Rally", "blurb": "Box arches, roof scoop, light pod", "rating": {"pow": 3, "ang": 6, "ctl": 5}, "price": 0, "retired": true},
+	{"id": "proto", "name": "Proto", "blurb": "Endurance prototype with a shark fin", "rating": {"pow": 3, "ang": 3, "ctl": 4}, "price": 0},
+	{"id": "pickup", "name": "Speedster", "blurb": "Open-top mid-engined hypercar", "rating": {"pow": 5, "ang": 4, "ctl": 4}, "price": 4000},
 	# Rally cars drawn from Guillaume's photos (2026-12-07); he kept only the recent ones ("I don't
 	# want to play old ones"): the 2010s car is the rally starter.
-	{"id": "r10", "name": "Arches", "blurb": "2010s: wide arches, short and nimble", "rating": {"acc": 3, "top": 3, "grip": 3}, "price": 0},
-	{"id": "r20", "name": "Hybrid", "blurb": "2020: the big wing, the most of everything", "rating": {"acc": 7, "top": 6, "grip": 7}, "price": 12000},
+	{"id": "r10", "name": "Arches", "blurb": "2010s: wide arches, short and nimble", "rating": {"pow": 4, "ang": 6, "ctl": 5}, "price": 0},
+	{"id": "r20", "name": "Hybrid", "blurb": "2020: the big wing, the most of everything", "rating": {"pow": 7, "ang": 7, "ctl": 6}, "price": 12000},
 ]
-const STATS := ["acc", "top", "grip"]
-const STAT_NAMES := {"acc": "Acceleration", "top": "Top speed", "grip": "Grip"}
+const STATS := ["pow", "ang", "ctl"]
+const STAT_NAMES := {"pow": "Power", "ang": "Angle", "ctl": "Control"}
 const MAX_UPGRADES := 3   # per rating, per car
 const UPGRADE_COST := [1000, 2000, 3000]  # the 1st, 2nd and 3rd step of a rating
 
@@ -98,7 +98,21 @@ static func buy(mi: int) -> bool:
 
 ## Upgrade steps bought on one rating of a car (0 to MAX_UPGRADES).
 static func upgrades(mi: int, stat: String) -> int:
-	return int((Save.get_v("garage", "up_" + MODELS[mi].id, {}) as Dictionary).get(stat, 0))
+	return int(_ups(mi).get(stat, 0))
+
+
+## A car's bought upgrades. Saves from the racing ratings (acceleration, top speed, grip; replaced
+## 2026-12-12) keep every step: the bigger of acceleration and top speed becomes Power, the other
+## Angle, grip becomes Control.
+static func _ups(mi: int) -> Dictionary:
+	var key: String = "up_" + MODELS[mi].id
+	var u: Dictionary = Save.get_v("garage", key, {})
+	if u.has("acc") or u.has("top") or u.has("grip"):
+		var a := int(u.get("acc", 0))
+		var t := int(u.get("top", 0))
+		u = {"pow": maxi(a, t), "ang": mini(a, t), "ctl": int(u.get("grip", 0))}
+		Save.set_v("garage", key, u)
+	return u
 
 
 ## Credits for the next step of a rating, or -1 when it is maxed.
@@ -112,7 +126,7 @@ static func upgrade(mi: int, stat: String) -> bool:
 	if not owns(mi) or cost < 0 or credits() < cost:
 		return false
 	add_credits(-cost)
-	var u: Dictionary = (Save.get_v("garage", "up_" + MODELS[mi].id, {}) as Dictionary).duplicate()
+	var u: Dictionary = _ups(mi).duplicate()
 	u[stat] = int(u.get(stat, 0)) + 1
 	Save.set_v("garage", "up_" + MODELS[mi].id, u)
 	return true
