@@ -82,6 +82,7 @@ func _ready() -> void:
 	hud.back_pressed.connect(_menu_back)
 	hud.option_changed.connect(_set_option)
 	hud.update_pressed.connect(update_tap)
+	hud.editor_pressed.connect(open_editor)
 	hud.board_pressed.connect(_show_boards)
 	hud.board_step.connect(_step_board)
 	hud.board_play.connect(_play_board)
@@ -557,7 +558,23 @@ func _show_menu() -> void:
 		"show_buzz": OS.has_feature("mobile") or OS.get_environment("ZINC_PHONE") != "",
 		"build": running_id(), "can_update": not OS.has_feature("store"), "note": _update_note,
 		"update_label": "CHECKING…" if _checking else ("UPDATE TO BUILD %d" % int(_found.build) if not _found.is_empty() else "CHECK FOR UPDATES"),
+		"editor": editor_url() != "",
 	}, from)
+
+
+## The board editor on the site (Guillaume, 2026-12-12: "add a link to the editor from the game
+## site"): the main build's editor/, next to the game.
+func editor_url() -> String:
+	var base := str(ProjectSettings.get_setting("zinc/update_fallback_url", ""))
+	if base == "":
+		base = str(ProjectSettings.get_setting("zinc/update_url", ""))
+	return (base if base.ends_with("/") or base == "" else base + "/") + ("editor/" if base != "" else "")
+
+
+func open_editor() -> void:
+	var url := editor_url()
+	if url != "":
+		OS.shell_open(url)
 
 
 ## The 3D table for `sim`, replacing the one shown (the board picker swaps boards live).
