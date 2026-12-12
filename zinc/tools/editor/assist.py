@@ -67,6 +67,8 @@ def smooth(desc):
                     continue
                 if not err or "only fits" not in err:
                     break
+                if part.get("curve") == "bezier" and any(a_ is not None for a_ in part.get("arms") or []):
+                    break          # shaped by hand: leave its points, the warning says which arm to ease
                 pts = part.get(key, [])
                 lo = 1 if kind == "rails" else 0          # a wall keeps its two ends
                 hi = len(pts) - 1 if kind == "rails" else len(pts)
@@ -91,6 +93,8 @@ def smooth(desc):
                 k = best[1]
                 gone = pts[k]
                 part[key] = pts[:k] + pts[k + 1:]
+                if part.get("arms"):
+                    part["arms"] = part["arms"][:k] + part["arms"][k + 1:]
                 fixes.append({"part": f"{kind}.{name}", "what": f"smoothed: dropped the corner at "
                               f"({zm.cell(gone)[0]:.0f}, {zm.cell(gone)[1]:.0f}) so every turn takes the minimum radius"})
     return fixes
@@ -166,4 +170,5 @@ def run(desc_json):
     for name, tip, mouth in b.shots:
         shots.append({"name": name, "tip": list(tip), "mouth": list(mouth), "ok": name.lower() not in bad})
     return json.dumps({"desc": desc, "fixes": fixes, "spec": b.spec, "checks": checks, "tracks": tracks,
-                       "floor": floor, "shots": shots, "L": zm.L})
+                       "floor": floor, "shots": shots, "L": zm.L,
+                       "bez": {k: [[list(p), list(a)] for p, a in v] for k, v in b.bez.items()}})

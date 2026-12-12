@@ -171,6 +171,82 @@ def rounded(pts, r_want, r_min, what, first_straight=0.0, step=1.0):
     return resample(out, step), rmin
 
 
+def bezier(pts, arms, what, lead_dir=None, step=1.0):
+    """The smooth curve through pts, a cubic Bezier between each pair of points. A point's tangent
+    arm (out-arm; the in-arm mirrors it) comes from `arms` (index -> [dx, dy]) or, by default, a
+    centripetal Catmull-Rom spline (no loops or cusps, stays close to the points), so an unedited
+    curve passes smoothly through every point. lead_dir keeps the first segment straight (a
+    ramp's lead behind its mouth). Returns (samples, tightest radius, where, [(point, out-arm)])."""
+    pts = [tuple(p) for p in pts]
+    n = len(pts)
+    if n < 2:
+        raise Refused(f"{what}: needs at least two points")
+    dt = [max(1e-6, dist(pts[k], pts[k + 1]) ** 0.5) for k in range(n - 1)]
+    t_out, t_in = [None] * n, [None] * n
+    for i in range(n):
+        if i in arms:
+            t_out[i] = t_in[i] = tuple(arms[i])
+        elif i == 0:
+            d = dist(pts[0], pts[1])
+            t_out[i] = mul(lead_dir, d / 3) if lead_dir else mul(sub(pts[1], pts[0]), 1 / 3)
+        elif i == 1 and lead_dir is not None and n > 2:
+            t_out[i] = mul(lead_dir, dist(pts[1], pts[2]) / 3)
+            t_in[i] = mul(lead_dir, dist(pts[0], pts[1]) / 3)
+        elif i == n - 1:
+            t_in[i] = mul(sub(pts[i], pts[i - 1]), 1 / 3)
+        else:
+            a, b_ = dt[i - 1], dt[i]
+            m = add(sub(mul(sub(pts[i], pts[i - 1]), 1 / a), mul(sub(pts[i + 1], pts[i - 1]), 1 / (a + b_))),
+                    mul(sub(pts[i + 1], pts[i]), 1 / b_))
+            t_out[i] = mul(m, b_ / 3)      # Hermite tangent * the segment's knot interval, / 3
+            t_in[i] = mul(m, a / 3)
+    if n > 2 and (n - 1) not in arms:
+        # a free end: the last piece bends evenly (a natural end, no kink just before it)
+        t_in[n - 1] = mul(sub(pts[-1], add(pts[-2], t_out[n - 2])), 0.5)
+    if n > 2 and 0 not in arms and lead_dir is None:
+        t_out[0] = mul(sub(sub(pts[1], t_in[1]), pts[0]), 0.5)
+    for i in range(n):
+        t_out[i] = t_out[i] or t_in[i]
+        t_in[i] = t_in[i] or t_out[i]
+    tan = t_out
+    out = [pts[0]]
+    rmin, where = math.inf, pts[0]
+    for i in range(n - 1):
+        p0, p3 = pts[i], pts[i + 1]
+        p1, p2 = add(p0, t_out[i]), sub(p3, t_in[i + 1])
+        k = max(8, int(dist(p0, p3) * 4))
+        for j in range(1, k + 1):
+            t = j / k
+            u = 1 - t
+            q = tuple(u * u * u * p0[c] + 3 * u * u * t * p1[c] + 3 * u * t * t * p2[c] + t * t * t * p3[c] for c in (0, 1))
+            out.append(q)
+            if i == 0 and lead_dir is not None:
+                continue          # the lead is straight
+            d1 = tuple(3 * u * u * (p1[c] - p0[c]) + 6 * u * t * (p2[c] - p1[c]) + 3 * t * t * (p3[c] - p2[c]) for c in (0, 1))
+            d2 = tuple(6 * u * (p2[c] - 2 * p1[c] + p0[c]) + 6 * t * (p3[c] - 2 * p2[c] + p1[c]) for c in (0, 1))
+            cr = abs(d1[0] * d2[1] - d1[1] * d2[0])
+            sp = math.hypot(*d1)
+            if cr > 1e-9 and sp > 1e-6:
+                r = sp ** 3 / cr
+                if r < rmin:
+                    rmin, where = r, q
+    # even spacing along the curve, like the arc paths (the rules count samples as cm)
+    even, acc = [out[0]], 0.0
+    for i in range(1, len(out)):
+        seg = dist(out[i - 1], out[i])
+        while acc + seg >= step and seg > 0:
+            t = (step - acc) / seg
+            q = add(out[i - 1], mul(sub(out[i], out[i - 1]), t))
+            even.append(q)
+            out[i - 1] = q
+            seg = dist(q, out[i])
+            acc = 0.0
+        acc += seg
+    if dist(even[-1], out[-1]) > 1e-6:
+        even.append(out[-1])
+    return even, rmin, where, [(pts[i], tan[i]) for i in range(n)]
+
+
 def resample(pts, step):
     out = [pts[0]]
     for i in range(len(pts) - 1):
@@ -229,6 +305,7 @@ class Board:
         self.ends = []         # (name, end point, `to`): where a track hands the ball on
         self.ramp_geo = {}     # ramp id -> (centre line, heights), for ramps that join it
         self.track_geo = {}    # track name -> centre line, for ramps that continue it
+        self.bez = {}          # part key -> [(point, arm)] for the points a Bezier part's user edits
         self.chains = []       # (name, name, point): two tracks chained there (not a collision)
 
     def ok(self, cond, rule, detail):
@@ -536,8 +613,33 @@ def _ramp(b, rid, r, i):
         pts += [(x, b.inlane_top + 16.0), (x, end_y)]
     elif exit_kind == "point":
         pts += [cell(p) for p in ex]
-    path, rmin_used = rounded(pts, float(r.get("r", RAMP_R_WANT)), rmin, f"Ramp {rid}", min(RAMP_STRAIGHT, lead - 2.0))
-    b.ok(True, f"Ramp {rid} curves", f"every turn >= {rmin_used:.1f} cm radius (needs >= {rmin:.0f}): no corners")
+    if r.get("curve") == "bezier":
+        # Bezier: the user's points are on the curve; arms (one per via / exit point) bend it
+        arms = {2 + k: cell(a_) for k, a_ in enumerate(r.get("arms", [])) if a_ is not None and 2 + k < len(pts)}
+        bpts = list(pts)
+        if exit_kind == "inlane":
+            # the drop into the inlane keeps its straight line
+            d = norm(sub(pts[-1], pts[-2]))
+            for k in (len(pts) - 2, len(pts) - 1):
+                arms[k] = mul(d, dist(pts[-1], pts[-2]) / 3)
+        elif exit_kind == "join":
+            # a Bezier merges in one sweep: arrive along the other ramp's line (no approach point)
+            bpts = pts[:-2] + [pts[-1]]
+            d = norm(sub(join[2][join[1] + 2], join[2][join[1] - 2]))
+            arms[len(bpts) - 1] = mul(d, dist(bpts[-1], bpts[-2]) / 1.5)
+        # no corner to round: the mouth's arm (along its line, the lead long) gives the straight entry
+        bpts = bpts[:1] + bpts[2:]
+        arms = {k - 1: v for k, v in arms.items()}
+        arms[0] = mul(dirv, min(lead, dist(bpts[0], bpts[1]) * 0.6))
+        path, rmin_used, tight, ctl = bezier(bpts, arms, f"Ramp {rid}")
+        ctl = [None] + ctl
+        b.bez[f"ramps.{rid}"] = ctl[2:]
+        b.must(rmin_used >= rmin - 0.05, f"Ramp {rid} curves",
+               f"tightest turn only fits a {rmin_used:.1f} cm radius at {fmt(tight)} (needs >= {rmin:.0f}): shorten its arms or move the points apart")
+        b.ok(True, f"Ramp {rid} curves", f"tightest turn {min(rmin_used, 99):.1f} cm radius (needs >= {rmin:.0f})")
+    else:
+        path, rmin_used = rounded(pts, float(r.get("r", RAMP_R_WANT)), rmin, f"Ramp {rid}", min(RAMP_STRAIGHT, lead - 2.0))
+        b.ok(True, f"Ramp {rid} curves", f"every turn >= {rmin_used:.1f} cm radius (needs >= {rmin:.0f}): no corners")
     if kind == "plastic>wire":
         # the plastic part (wide, solid) needs the plastic radius; the wireform after it the wire one
         cum0 = cumlen(path)
@@ -790,7 +892,7 @@ def _crossings(b):
             worst = None
             links = [cp for x, y, cp in b.chains if {x, y} == {n1, n2}]
             for a in range(len(p1)):
-                if any(dist(p1[a], cp) < 14.0 for cp in links):
+                if any(dist(p1[a], cp) < 16.0 for cp in links):
                     continue      # where the two are chained, they meet on purpose
                 for c in range(0, len(p2)):
                     dd = dist(p1[a], p2[c])
@@ -860,8 +962,17 @@ def _track(b, name, t):
         b.shots.append((f"track {name}", tip, mouth))
     pts += [cell(p) for p in t.get("via", [])] + [cell(p) for p in t.get("end", [])]
     rmin = max(6.0, half + 4.0)      # the inner wall still turns at >= 4 cm (a rail's minimum)
-    path, used = rounded(pts, float(t.get("r", TRACK_R_WANT)), rmin, f"Track {name}", first)
-    b.ok(True, f"Track {name} curves", f"centre line turns at >= {min(used, 99):.1f} cm (needs >= {rmin:.1f}): no corners")
+    if t.get("curve") == "bezier":
+        off = 2 if feeder else 1
+        arms = {off + k: cell(a_) for k, a_ in enumerate(t.get("arms", [])) if a_ is not None and off + k < len(pts)}
+        path, used, tight, ctl = bezier(pts, arms, f"Track {name}", lead_dir=norm(sub(pts[1], pts[0])) if feeder else None)
+        b.bez[f"tracks.{name}"] = ctl[off:]
+        b.must(used >= rmin - 0.05, f"Track {name} curves",
+               f"tightest turn only fits a {used:.1f} cm radius at {fmt(tight)} (needs >= {rmin:.1f}): shorten its arms or move the points apart")
+        b.ok(True, f"Track {name} curves", f"tightest turn {min(used, 99):.1f} cm (needs >= {rmin:.1f})")
+    else:
+        path, used = rounded(pts, float(t.get("r", TRACK_R_WANT)), rmin, f"Track {name}", first)
+        b.ok(True, f"Track {name} curves", f"centre line turns at >= {min(used, 99):.1f} cm (needs >= {rmin:.1f}): no corners")
     walls = ([], [])
     for k, p in enumerate(path):
         a, c = path[max(0, k - 1)], path[min(len(path) - 1, k + 1)]

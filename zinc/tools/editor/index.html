@@ -279,7 +279,7 @@ function connectTo(end, selfKey, allowInlane) {
     for (const s of ["L", "R"]) { const x = inlaneX(s); cands.push({ d: dist(end, [x, inlaneTop() + 2]), max: 10, to: "inlane " + s, p: [x, inlaneTop() + 2], say: `the ${s === "L" ? "left" : "right"} inlane` }); }
   }
   for (const t of (result && result.tracks) || []) {
-    const key = keyOfTrack(t.name); if (!key || key === selfKey || !t.pts.length) continue;
+    const key = keyOfTrack(t.name); if (!key || key === selfKey || !t.pts.length || !/^(ramp|track) /.test(t.name)) continue;
     // a ramp only takes a ball at its mouth (the rest is in the air)
     const pts = t.kind === "ramp" ? t.pts.slice(0, 3) : t.pts;
     let best = null; for (const p of pts) { const d = dist(end, p); if (!best || d < best.d) best = { d, p }; }
@@ -301,7 +301,7 @@ function makeRamp(stroke, kind, feedTrack, selfKey) {
   let mouth = clampInside(pts[0], half);
   const d0 = norm(sub(pointAlong(stroke, Math.min(8, polyLen(stroke) * 0.3)), stroke[0]));
   const fe = feedTrack ? { f: "track " + feedTrack } : chooseFeeder(mouth, d0);
-  const r = { name: "", from: fe.f, mouth: null, kind, via: [], exit: null, peak: 7.5, climb: 0.13, lead: feedTrack ? 6 : 9 };
+  const r = { name: "", from: fe.f, mouth: null, kind, curve: "bezier", via: [], exit: null, peak: 7.5, climb: 0.13, lead: feedTrack ? 6 : 9 };
   if (kind === "plastic>wire") r.plastic_to = 0.35;
   if (feedTrack) {
     // chained onto a lane: the mouth sits on its end, along it
@@ -498,7 +498,7 @@ function makeTrack(stroke) {
   let mouth = clampInside(pts[0], half);
   const d0 = norm(sub(pointAlong(stroke, Math.min(6, polyLen(stroke) * 0.3)), stroke[0]));
   const fe = chooseFeeder(mouth, d0);
-  const t = { mouth: rp(mouth), via: [], end: [], width: w };
+  const t = { mouth: rp(mouth), via: [], end: [], width: w, curve: "bezier" };
   if (fe && fe.a < 40 && mouth[1] > 28) {
     t.from = fe.f; msgs.push(`mouth aimed at the ${fe.f === "L" ? "left" : fe.f === "R" ? "right" : "upper"} flipper's shot line`);
   }
@@ -828,6 +828,7 @@ function handles(key) {
     else if (part.exit && part.exit.at) H.push(Object.assign(pt(part.exit, "at"), { list: "join" }));
   }
   else if (k === "tracks") { H.push(pt(part, "mouth")); (part.via || []).forEach((_, i) => H.push(arr(part.via, i, "via"))); (part.end || []).forEach((_, i) => H.push(arr(part.end, i, "end"))); }
+  if ((k === "ramps" || k === "tracks") && part.curve === "bezier") H.push(...armHandles(key, part, H));
   else if (k === "rails") { const closed = isClosed(part);
     part.pts.forEach((_, i) => { if (closed && i === part.pts.length - 1) return; H.push({ p: cell(part.pts[i]), list: "pts", idx: i, set: (q) => { part.pts[i] = rp(q); if (closed && i === 0) part.pts[part.pts.length - 1] = rp(q); } }); }); }
   else if (k === "pops") H.push({ p: cell(desc.pops[+n]), set: (q) => { desc.pops[+n] = rp(q); } });
@@ -869,7 +870,7 @@ function allKeys() {
 // the lines a part is drawn along, for tapping it
 function partLines(key) {
   const [k] = key.split("."); const H = handles(key);
-  if (k === "ramps" || k === "tracks") { const t = (result && result.tracks || []).find((t) => keyOfTrack(t.name) === key); return [t ? t.pts : H.map((h) => h.p)]; }
+  if (k === "ramps" || k === "tracks") { const t = (result && result.tracks || []).find((t) => keyOfTrack(t.name) === key); return [t ? t.pts : H.filter((h) => !h.arm).map((h) => h.p)]; }
   if (k === "rails" || k === "orbits") return [H.map((h) => h.p)];
   if (k === "lanes") return desc.lanes.guides.map((x) => [[+x, +desc.lanes.y[0]], [+x, +desc.lanes.y[1]]]);
   if (k === "bottom") { const B = bottomPoints(); if (!B) return []; const L1 = [B.guide, B.sling.concat([B.sling[0]]), B.corner, B.wall, [B.f.pivot, flipTip(B.f, B.f.rest)]]; return L1.concat(L1.map((l) => l.map(mir))); }
@@ -886,7 +887,7 @@ function hitPart(p, tol) {
     const width = k === "ramps" ? K.RAMP_HALF + 0.4 : k === "tracks" ? (+(getPart(key) || {}).width || K.TRACK_WIDTH) / 2 : 0;
     const bias = (k === "ramps" ? 0.8 : 0) + (key === sel ? 0.8 : 0);
     const H = handles(key);
-    for (const h of H) consider(key, dist(p, h.p) - (k === "pops" ? K.BUMPER_R : 0));
+    for (const h of H) if (!h.arm || key === sel) consider(key, dist(p, h.p) - (k === "pops" ? K.BUMPER_R : 0));
     for (const line of partLines(key)) for (let i = 1; i < line.length; i++) consider(key, Math.max(0, dist(p, segProj(p, line[i - 1], line[i])) - width) + (k === "bottom" ? 0.6 : 0.3) - bias);
   }
   return best;
@@ -979,7 +980,7 @@ function render() {
     });
   } else {
     // engine not ready: the drawn control lines
-    for (const key of allKeys()) { const H = handles(key); if (H.length > 1) poly(H.map((h) => h.p), { stroke: "#1f4d43", "stroke-width": 0.5, "stroke-dasharray": "1 0.7" }, g); }
+    for (const key of allKeys()) { const H = handles(key).filter((h) => !h.arm); if (H.length > 1) poly(H.map((h) => h.p), { stroke: "#1f4d43", "stroke-width": 0.5, "stroke-dasharray": "1 0.7" }, g); }
     for (const p of desc.pops || []) el("circle", { cx: cell(p)[0], cy: Y(cell(p)), r: K.BUMPER_R, fill: "#f3d9a6" }, g);
   }
   // broken parts glow red
@@ -993,8 +994,12 @@ function render() {
   // the selected part's handles
   if (sel && getPart(sel)) {
     const H = handles(sel); const px = pxPerCm();
-    if (H.length > 1 && !["bottom", "lanes", "upper", "flaps"].includes(sel.split(".")[0])) poly(H.map((h) => h.p), { stroke: "#2a2420", "stroke-width": 0.25, "stroke-dasharray": "0.8 0.6", opacity: 0.7 }, g);
-    H.forEach((h, i) => el("circle", { cx: h.p[0], cy: Y(h.p), r: Math.max(0.9, 9 / px), fill: i === 0 ? "#1f4d43" : "#fff", stroke: "#1f4d43", "stroke-width": Math.max(0.25, 2 / px) }, g));
+    const bez = getPart(sel).curve === "bezier";
+    if (H.length > 1 && !bez && !["bottom", "lanes", "upper", "flaps"].includes(sel.split(".")[0])) poly(H.filter((h) => !h.arm).map((h) => h.p), { stroke: "#2a2420", "stroke-width": 0.25, "stroke-dasharray": "0.8 0.6", opacity: 0.7 }, g);
+    for (const h of H) if (h.arm) poly([h.base, h.p], { stroke: "#7a4fb0", "stroke-width": Math.max(0.2, 1.6 / px) }, g);
+    H.forEach((h, i) => h.arm
+      ? el("rect", { x: h.p[0] - Math.max(0.7, 7 / px), y: Y(h.p) - Math.max(0.7, 7 / px), width: 2 * Math.max(0.7, 7 / px), height: 2 * Math.max(0.7, 7 / px), fill: "#efe6fa", stroke: "#7a4fb0", "stroke-width": Math.max(0.25, 2 / px) }, g)
+      : el("circle", { cx: h.p[0], cy: Y(h.p), r: Math.max(0.9, 9 / px), fill: i === 0 ? "#1f4d43" : "#fff", stroke: "#1f4d43", "stroke-width": Math.max(0.25, 2 / px) }, g));
   }
   if (["ramp", "wire", "lane", "wall"].includes(tool) && !drawing) {
     const fam = { ramp: ["ramp", "track"], wire: ["ramp", "track"], lane: ["track", "ramp"], wall: ["rail"] }[tool];
@@ -1069,6 +1074,7 @@ function inspector() {
     h += `<label><select data-f="kind">${opts([["plastic>wire", "plastic → wire"], ["plastic", "plastic"], ["wire", "wireform"]], part.kind || "plastic")}</select></label>`;
     h += `<label>comes from <select data-link="from">${opts(fromOptions(sel), part.from)}</select></label>`;
     h += `<label>goes to <select data-link="to">${opts(toOptions(sel), currentTo(sel))}</select></label>`;
+    h += `<label>curve <select data-curve="1">${opts([["bezier", "Bézier"], ["arcs", "arcs"]], part.curve === "bezier" ? "bezier" : "arcs")}</select></label>`;
     h += `<label>height <input type="range" min="5" max="11" step="0.5" data-f="peak" value="${part.peak || 6.5}"><span>${part.peak || 6.5}</span></label>`;
   } else if (k === "tracks") {
     h += `<label>width <input type="range" min="${K.LANE_MIN}" max="6.5" step="0.1" data-f="width" value="${part.width || K.TRACK_WIDTH}"><span>${part.width || K.TRACK_WIDTH}</span></label>`;
@@ -1076,6 +1082,7 @@ function inspector() {
     const curFrom = part.from || (feedR ? "ramp " + feedR[0] : feedT ? "track " + feedT[0] : "");
     h += `<label>comes from <select data-link="from">${opts(fromOptions(sel), curFrom)}</select></label>`;
     h += `<label>goes to <select data-link="to">${opts(toOptions(sel), currentTo(sel))}</select></label>`;
+    h += `<label>curve <select data-curve="1">${opts([["bezier", "Bézier"], ["arcs", "arcs"]], part.curve === "bezier" ? "bezier" : "arcs")}</select></label>`;
   } else if (k === "bank") {
     h += `<label>targets <select data-f="count">${opts([[2, 2], [3, 3], [4, 4], [5, 5]], part.count || 3)}</select></label>`;
   } else if (k === "flaps") {
@@ -1109,6 +1116,7 @@ function inspector() {
     $("iLaneAdd").onclick = () => { const g = desc.lanes.guides; g.push(r1(+g[g.length - 1] + 4.5)); commit(resnap("lanes", -1)); };
     $("iLaneDel").onclick = () => { if (desc.lanes.guides.length > 2) { desc.lanes.guides.pop(); commit([]); } };
   }
+  box.querySelectorAll("[data-curve]").forEach((inp) => inp.addEventListener("change", () => setCurve(sel, inp.value)));
   box.querySelectorAll("[data-link]").forEach((inp) => inp.addEventListener("change", () => {
     (inp.dataset.link === "from" ? setFrom : setTo)(sel, inp.value);
     const label = inp.options[inp.selectedIndex].text;
@@ -1197,7 +1205,7 @@ svg.addEventListener("pointermove", (e) => {
   if (gesture.type === "move") {
     if (!gesture.moved && dist(p, gesture.start) < 0.8) return;
     gesture.moved = true; desc = JSON.parse(gesture.orig); const d = sub(p, gesture.start);
-    for (const key of gesture.chain || [sel]) for (const h of handles(key)) h.set(add(h.p, d));
+    for (const key of gesture.chain || [sel]) for (const h of handles(key)) if (!h.arm) h.set(add(h.p, d));
     liveRender(); return;
   }
   if (gesture.type === "place") { gesture.cur = p; }
@@ -1218,16 +1226,42 @@ function chainStart(p, tol) {
   return best;
 }
 // Double tap on the selected part: a new control point on its line, or remove the tapped one
+// switch a ramp or lane between arcs (points are corners the line rounds) and Bezier (points on the
+// line, with tangent arms): each point moves onto the current line so the shape stays the same
+function setCurve(key, v) {
+  const part = getPart(key); const [k, n] = key.split(".");
+  const t = ((result && result.tracks) || []).find((t) => keyOfTrack(t.name) === key);
+  const onLine = (q) => { if (!t) return q; let best = t.pts[0], bd = 1e9; for (const p of t.pts) { const d = dist(p, cell(q)); if (d < bd) { bd = d; best = p; } } return rp(best); };
+  if (v === "bezier") { part.curve = "bezier"; part.via = (part.via || []).map(onLine); }
+  else { delete part.curve; delete part.arms; }
+  commit([v === "bezier" ? "Bézier: drag the purple arms to bend it" : "arcs: the points are corners the line rounds"]); inspector();
+}
+// Bezier parts: each point after the mouth has a tangent arm (two handles, one each side; the
+// curve passes through the point and leaves along the arm). Unedited arms show the model's default.
+function armHandles(key, part, H) {
+  const pts = H.filter((h) => h.list === "via" || h.list === "exit" || h.list === "end");
+  const ctl = (result && result.bez && result.bez[key]) || [];
+  const out = [];
+  pts.forEach((h, i) => {
+    const own = part.arms && part.arms[i];
+    const arm = own ? cell(own) : ctl[i] ? ctl[i][1] : null; if (!arm) return;
+    const setArm = (v) => { part.arms = part.arms || []; while (part.arms.length < pts.length) part.arms.push(null); part.arms[i] = rp(v); };
+    out.push({ p: add(h.p, arm), arm: true, base: h.p, set: (q) => setArm(sub(q, h.p)) });
+    out.push({ p: sub(h.p, arm), arm: true, base: h.p, set: (q) => setArm(sub(h.p, q)) });
+  });
+  return out;
+}
 function editPoints(key, p, tol) {
   const [k] = key.split("."); const part = getPart(key);
   if (!["ramps", "tracks", "rails"].includes(k) || !part) return false;
-  const H = handles(key);
+  const H = handles(key).filter((h) => !h.arm);
   const hi = H.findIndex((h) => dist(h.p, p) < tol);
   if (hi >= 0) {
     const h = H[hi];
     if (h.list === "via" || (h.list === "pts" && part.pts.length > 2 && !isClosed(part))) {
       if (h.list === "pts" && (h.idx === 0 || h.idx === part.pts.length - 1)) return false;
-      part[h.list].splice(h.idx, 1); commit(["point removed"]); return true;
+      part[h.list].splice(h.idx, 1); if (h.list === "via" && part.arms) part.arms.splice(h.idx, 1);
+      commit(["point removed"]); return true;
     }
     return false;
   }
@@ -1239,7 +1273,7 @@ function editPoints(key, p, tol) {
   if (bi < 0) return false;
   const q = rp(p);
   if (k === "rails") part.pts.splice(bi, 0, q);
-  else { part.via = part.via || []; part.via.splice(Math.min(part.via.length, Math.max(0, bi - 1)), 0, q); }
+  else { part.via = part.via || []; const at = Math.min(part.via.length, Math.max(0, bi - 1)); part.via.splice(at, 0, q); if (part.arms) part.arms.splice(at, 0, null); }
   commit(["point added: drag it to shape the curve"]); return true;
 }
 let liveT = 0;
