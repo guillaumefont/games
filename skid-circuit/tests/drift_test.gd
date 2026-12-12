@@ -71,14 +71,22 @@ func rules() -> void:
 	var lost := w.step(c, 1.0 / 60.0)
 	check(w.chain == 0.0 and w.score == 0 and lost.any(func(e): return e.type == "lost" and e.why == "wall"), "a wall loses the chain")
 	# leaving the track: a moment on the line is forgiven, staying off loses the chain and costs points
-	var g := Drift.new()
+	var g := Drift.new(8.0)
 	g.score = 1000
 	var cg := _car(0.6, 28.0)
 	for i in 60:
 		g.step(cg, 1.0 / 60.0)
 	cg.surface = "apron"
+	cg.off = 10.0  # all four wheels past the edge of a road 16 m wide
 	g.step(cg, 1.0 / 60.0)
 	check(g.chain > 0.0, "a frame past the edge keeps the chain")
+	var g2 := Drift.new(8.0)
+	var c2 := _car(0.6, 28.0)
+	c2.surface = "apron"
+	c2.off = 8.6  # two wheels over the line
+	for i in 120:
+		g2.step(c2, 1.0 / 60.0)
+	check(g2.lost == 0 and g2.chain > 0.0, "two wheels over the line is still on the track")
 	for i in roundi(Drift.OFF_GRACE * 60.0) + 2:
 		g.step(cg, 1.0 / 60.0)
 	check(g.chain == 0.0 and g.lost == 1 and g.score == 1000 - Drift.PENALTY, "off the track: chain lost and %d points off (score %d)" % [Drift.PENALTY, g.score])
@@ -114,7 +122,7 @@ func run(def: Dictionary) -> float:
 	o.player_model = Sim.CLASS_MODELS[cls][0]
 	var race := Sim.make_race(t, o)
 	var p := race.cars[0]
-	var d := Drift.new()
+	var d := Drift.new(t.half)
 	var queue := []
 	var decide := 0.0
 	var key := 0.0

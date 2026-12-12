@@ -20,13 +20,21 @@ const MIN_SPEED := 11.0     # m/s; slower slides don't count
 const RATE := 110.0         # points per second at full angle and REF_SPEED
 const REF_SPEED := 28.0
 const GRACE := 1.3          # s to start the next slide and keep the chain
-const HOLD_STEP := 5.0      # s of one slide for another x1 (was 2: "goes up too quickly")
-const MIN_LINK := 1.0       # s a slide must last for the next one to raise the multiplier
+# The multiplier, after "goes up too quickly" (2026-12-12 morning: was x1 per 2 s held, any slide
+# linked) then "It seems hard to keep the multiplier up" (afternoon, after 5 s and 1 s): a test
+# driver with a human's reaction averaged x1.6 there; with these it averages x3-5.
+const HOLD_STEP := 3.0      # s of one slide for another x1
+const MIN_LINK := 0.6       # s a slide must last for the next one to raise the multiplier
 const MAX_MULT := 8
 const LAPS := 2
-const OFF_GRACE := 0.15    # s off the track before it counts (one frame on the line is not off)
+# Off the track = all four wheels past the edge line (the car's centre a metre past it), as in
+# real track limits, for OFF_GRACE s. With the centre on the line, a test driver following the
+# racing line was "off" 5-12 times in two laps of plain driving.
+const OFF_GRACE := 0.3
+const OFF_MARGIN := 1.0
 const PENALTY := 300        # points off the score for leaving the track or hitting a wall
 
+var road_half := 0.0  # the track's half width (Sim.Track.half)
 var score := 0
 var chain := 0.0
 var mult := 1
@@ -46,6 +54,10 @@ var _slide_len := 0.0
 var _last_slide := 0.0  # how long the slide that just ended lasted
 
 
+func _init(half := 0.0) -> void:
+	road_half = half
+
+
 ## The chain as it would bank now.
 func pending() -> int:
 	return int(chain) * mult
@@ -61,7 +73,7 @@ func step(c: Sim.Car, dt: float) -> Array:
 	angle = rad_to_deg(slip)
 	# a wall or leaving the track (the paved run-off counts as off) ends the chain, its points
 	# are lost, and a penalty comes off the score: once per excursion
-	var off_now := c.surface != "road" and c.surface != "kerb"
+	var off_now := c.surface != "road" and c.surface != "kerb" and absf(c.off) > road_half + OFF_MARGIN
 	_off = _off + dt if off_now else 0.0
 	var why := ""
 	if c.knocks != _knocks:
@@ -143,6 +155,9 @@ static func bot_key(t: Sim.Track, p: Sim.Car) -> float:
 	var corner := Sim.corner_ahead(t, p.idx, p.s)
 	if corner[0] != 0.0 and p.s > corner[1]:
 		want = corner[0]
+	# at the edge and still heading out: turn back in
+	if absf(p.off) > t.half and sin(p.va - t.heading(p.idx)) * signf(p.off) > 0.0:
+		want = -signf(p.off)
 	return want
 
 
