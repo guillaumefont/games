@@ -346,7 +346,9 @@ func _on_drift(e: Dictionary) -> void:
 			if tg != hud.drift_target:
 				hud.drift_target = tg
 		"lost":
-			hud.drift_bank("CHAIN LOST", ("-" + _thousands(e.points)) if e.points > 0 else "", true)
+			var word := "WALL" if e.why == "wall" else "OFF TRACK"
+			var pen: int = e.get("penalty", 0)
+			hud.drift_bank(word, ("-%s penalty" % _thousands(pen)) if pen > 0 else ("chain lost" if e.points > 0 else ""), true)
 			sfx.shot("whoosh", 0.8)
 
 
@@ -791,7 +793,7 @@ func show_tracks(kind: String) -> void:
 	var titles := {"quick": "Quick race", "trial": "Time trial", "drift": "Drift"}
 	var subs := {"quick": "Five rivals, three laps. Win on Easy, Medium and Hard for each circuit's three medals.",
 		"trial": "Just you and your ghost. Your best lap is saved.",
-		"drift": "Two laps, alone. Hold a turn to slide: angle and speed score. Slide again quickly to link and multiply. A wall or the grass loses the chain."}
+		"drift": "Two laps, alone. Hold a turn to slide: angle and speed score. Link slides to multiply. Leaving the track or a wall loses the chain and costs %d points." % Drift.PENALTY}
 	var v := hud.open_screen(titles[kind], subs[kind], 620)
 	hud.screen.set_meta("sub", true)
 	# grouped by ground, road then dirt, under one tag each (the class is picked after the circuit)
@@ -1465,6 +1467,7 @@ func _drift_results() -> void:
 		["Biggest chain", _thousands(drift.best_chain)],
 		["Time sliding", "%.0f s" % drift.drift_time],
 		["Chains lost", str(drift.lost)],
+		["Penalties", ("-" + _thousands(drift.penalties)) if drift.penalties > 0 else "-"],
 		["Bronze · silver · gold", "%s · %s · %s" % [_thousands(tg[0]), _thousands(tg[1]), _thousands(tg[2])]],
 	]
 	for r in rows:

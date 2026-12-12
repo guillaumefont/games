@@ -6,9 +6,12 @@ extends RefCounted
 ##
 ## While the car slides (nose off its direction of travel), points pour into the running CHAIN:
 ## more for a bigger angle, more for more speed. Straighten up and the chain waits a moment (GRACE):
-## start another slide in time and it links, adding x1 to the multiplier. A long unbroken slide
-## also adds x1 every HOLD_STEP seconds. Let the grace run out and the chain is banked: chain x
-## multiplier goes into the score. Touch a wall or put the car on the grass and the chain is lost.
+## start another slide in time and it links, adding x1 to the multiplier, but only if the slide
+## before it was a real one (MIN_LINK s: a wiggle doesn't count). A long unbroken slide also adds
+## x1 every HOLD_STEP seconds. Let the grace run out and the chain is banked: chain x multiplier
+## goes into the score. Leave the track (past the road and its kerb) or touch a wall and the chain
+## is lost AND PENALTY points come off the score (Guillaume, 2026-12-12: "Drift multiplier goes up
+## too quickly, and I should be penalized for going off track").
 ## Same two controls as racing: holding a turn is what throws the tail out.
 
 const MIN_ANGLE := 0.17     # rad (~10 degrees) of slide before it counts
@@ -17,10 +20,12 @@ const MIN_SPEED := 11.0     # m/s; slower slides don't count
 const RATE := 110.0         # points per second at full angle and REF_SPEED
 const REF_SPEED := 28.0
 const GRACE := 1.3          # s to start the next slide and keep the chain
-const HOLD_STEP := 2.0      # s of one slide for another x1
+const HOLD_STEP := 5.0      # s of one slide for another x1 (was 2: "goes up too quickly")
+const MIN_LINK := 1.0       # s a slide must last for the next one to raise the multiplier
 const MAX_MULT := 8
 const LAPS := 2
-const GRASS_GRACE := 0.5   # s on the grass before the chain is lost (a dropped wheel is forgiven)
+const OFF_GRACE := 0.15    # s off the track before it counts (one frame on the line is not off)
+const PENALTY := 300        # points off the score for leaving the track or hitting a wall
 
 var score := 0
 var chain := 0.0
@@ -31,9 +36,14 @@ var held := 0.0       # length of the current slide
 var angle := 0.0      # slide angle now, degrees (HUD)
 var best_chain := 0   # the biggest banked chain (chain x mult)
 var drift_time := 0.0
-var lost := 0         # chains lost to walls or grass
+var lost := 0         # chains lost to walls or leaving the track
+var penalties := 0    # points taken off the score
+var raw := 0.0        # every slide point earned, before multipliers and losses (calibration)
 var _knocks := -1
-var _grass := 0.0
+var _off := 0.0
+var _was_off := false
+var _slide_len := 0.0
+var _last_slide := 0.0  # how long the slide that just ended lasted
 
 
 ## The chain as it would bank now.
@@ -49,29 +59,39 @@ func step(c: Sim.Car, dt: float) -> Array:
 		_knocks = c.knocks
 	var slip := absf(c.body_slip)
 	angle = rad_to_deg(slip)
-	# a wall or the grass ends the chain, and its points are lost
+	# a wall or leaving the track (the paved run-off counts as off) ends the chain, its points
+	# are lost, and a penalty comes off the score: once per excursion
+	var off_now := c.surface != "road" and c.surface != "kerb"
+	_off = _off + dt if off_now else 0.0
 	var why := ""
-	_grass = _grass + dt if c.surface == "grass" else 0.0
 	if c.knocks != _knocks:
 		why = "wall"
-	elif _grass > GRASS_GRACE:
-		why = "grass"
+	elif _off > OFF_GRACE and not _was_off:
+		why = "off"
+	_was_off = _off > OFF_GRACE
 	_knocks = c.knocks
 	if why != "":
+		var pen := mini(PENALTY, score)
+		score -= pen
+		penalties += pen
 		if chain > 0.0:
-			ev.append({"type": "lost", "points": pending(), "why": why})
 			lost += 1
+		ev.append({"type": "lost", "points": pending(), "why": why, "penalty": pen})
 		_reset()
 		return ev
-	var now := slip > MIN_ANGLE and c.s > MIN_SPEED and _grass == 0.0
+	if _was_off:
+		return ev  # no points until back on the track
+	var now := slip > MIN_ANGLE and c.s > MIN_SPEED
 	if now:
 		if not sliding:
 			sliding = true
 			held = 0.0
-			if grace > 0.0 and chain > 0.0 and mult < MAX_MULT:
+			_slide_len = 0.0
+			if grace > 0.0 and chain > 0.0 and mult < MAX_MULT and _last_slide >= MIN_LINK:
 				mult += 1
 				ev.append({"type": "link", "mult": mult})
 		held += dt
+		_slide_len += dt
 		if held >= HOLD_STEP:
 			held -= HOLD_STEP
 			if mult < MAX_MULT:
@@ -79,9 +99,13 @@ func step(c: Sim.Car, dt: float) -> Array:
 				ev.append({"type": "link", "mult": mult})
 		drift_time += dt
 		var a := clampf((slip - MIN_ANGLE) / (FULL_ANGLE - MIN_ANGLE), 0.0, 1.0)
-		chain += dt * RATE * (0.35 + 0.65 * a) * clampf(c.s / REF_SPEED, 0.4, 1.4)
+		var gain := dt * RATE * (0.35 + 0.65 * a) * clampf(c.s / REF_SPEED, 0.4, 1.4)
+		chain += gain
+		raw += gain
 		grace = GRACE
 	else:
+		if sliding:
+			_last_slide = _slide_len
 		sliding = false
 		if grace > 0.0:
 			grace -= dt
@@ -107,6 +131,7 @@ func _reset() -> void:
 	sliding = false
 	grace = 0.0
 	held = 0.0
+	_last_slide = 0.0
 
 
 ## A keyboard driver who drifts (tests, screenshots, the autopilot in drift mode): steers for the
@@ -142,16 +167,14 @@ const TUNING := {"lift": 0.5}
 const LEVEL := "normal"
 
 ## Medal targets for a circuit (bronze, silver, gold), from how much it turns: every radian of
-## bend is a chance to slide. PER_RADIAN is about what tests/drift_test.gd's keyboard driver scores
-## (it loses a chain in most corners): bronze is half that, silver matches it, gold takes long
-## linked chains.
-const PER_RADIAN := 300.0
+## bend is a chance to slide. PER_RADIAN is about the slide points (before multipliers) that
+## tests/drift_test.gd's keyboard driver earns per radian per lap, so the targets ask for that much
+## sliding banked at about x1.5 (bronze), x3 (silver) and x5 (gold) with nothing lost.
+const PER_RADIAN := 90.0
 static var _targets := {}
 
 
 static func targets(def: Dictionary) -> Array:
-	if def.has("drift_targets"):
-		return def.drift_targets  # a drift track sets its own (it chains far longer)
 	if _targets.has(def.id):
 		return _targets[def.id]
 	var t := Sim.build_track(def)
@@ -159,7 +182,7 @@ static func targets(def: Dictionary) -> Array:
 	for i in t.n:
 		turn += absf(t.curv[i]) * t.ds
 	var base := turn * PER_RADIAN * LAPS
-	_targets[def.id] = [_round(base * 0.5), _round(base * 1.0), _round(base * 2.5)]
+	_targets[def.id] = [_round(base * 1.5), _round(base * 3.0), _round(base * 5.0)]
 	return _targets[def.id]
 
 
