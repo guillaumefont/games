@@ -1,21 +1,22 @@
 class_name Cups
 extends RefCounted
 ## The championship: cups of races, points per place, and what each cup opens.
+## Cups run the drift tracks (the only circuits since 2026-12-12); the ids keep the saved trophies.
 
 ## skill: how quick the rivals are (their top speed share and reaction time).
 const ALL := [
-	{"id": "club", "name": "Club Cup", "skill": 0.84, "tracks": ["pines", "eight", "harbour"],
-		"blurb": "Learn the car, and your first bridge"},
-	{"id": "national", "name": "National Cup", "skill": 0.90, "tracks": ["snow", "spiral", "mile", "docks"],
-		"blurb": "Switchbacks, a loop over itself, quicker rivals"},
-	{"id": "masters", "name": "Masters Cup", "skill": 0.95, "tracks": ["switch", "canyon", "eight-r", "spiral-r", "pines-r"],
-		"blurb": "Hairpin Pass and the hardest corners the other way round"},
+	{"id": "club", "name": "Club Cup", "skill": 0.84, "tracks": ["driftpark", "harbourhook", "pinering"],
+		"blurb": "Learn the car on the three friendliest tracks"},
+	{"id": "national", "name": "National Cup", "skill": 0.90, "tracks": ["snowsnake", "mesa", "driftpark-r", "harbourhook-r"],
+		"blurb": "The snake, the mesa, and two the other way round"},
+	{"id": "masters", "name": "Masters Cup", "skill": 0.95, "tracks": ["snowsnake-r", "mesa-r", "pinering-r", "harbourhook", "driftpark"],
+		"blurb": "Every track, the hardest ones the other way round"},
 	# The first car class (Guillaume, 2026-12-07): rally cars only, on gravel. Open from the start
 	# while it is a trial.
-	{"id": "rally", "name": "Rally Cup", "skill": 0.86, "tracks": ["timber", "quarry", "timber-r", "quarry-r"],
-		"blurb": "Rally cars only, on gravel", "class": "rally", "open": true},
+	{"id": "rally", "name": "Rally Cup", "skill": 0.86, "tracks": ["driftpark-dirt", "snowsnake-dirt", "pinering-dirt", "mesa-dirt-r"],
+		"blurb": "Rally cars only, on the dirt versions", "class": "rally", "open": true},
 	# Muscle cars race only each other, on the wide circuits (Guillaume, 2026-12-07). Opens after the Club Cup.
-	{"id": "muscle", "name": "Muscle Cup", "skill": 0.88, "tracks": ["mile", "canyon", "harbour"],
+	{"id": "muscle", "name": "Muscle Cup", "skill": 0.88, "tracks": ["mesa", "harbourhook", "mesa-r", "harbourhook-r"],
 		"blurb": "Muscle cars only, big power, little grip", "class": "muscle", "after": "club"},
 ]
 
@@ -54,15 +55,11 @@ static func gate(index: int) -> int:
 	return index - 1
 
 
-## Every track id you can pick for a single race or time trial: the tracks of open cups.
+## Every track id you can pick for a single race or time trial: all of them, as the menus list them
+## (the five drift tracks both ways round; the car picks the ground). Cups no longer gate circuits:
+## there are only five since the old racing circuits went (2026-12-12).
 static func open_tracks() -> Array:
-	var out := []
-	for i in ALL.size():
-		if unlocked(i):
-			for id in ALL[i].tracks:
-				if not out.has(id):
-					out.append(id)
-	return out
+	return Tracks.listed()
 
 
 ## The class of car a cup is raced with (GT unless it says: Club, National and Masters are the GT series).

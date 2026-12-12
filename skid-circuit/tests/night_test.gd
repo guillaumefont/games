@@ -25,7 +25,7 @@ func _initialize() -> void:
 	check(Night.wanted(), "night on: night")
 	for cup in Cups.ALL:
 		Save.offer_trophy(cup.id, 1)
-	ids = Cups.open_tracks()
+	ids = Tracks.variants()
 	g = load("res://scenes/main.tscn").instantiate()
 	root.add_child(g)
 

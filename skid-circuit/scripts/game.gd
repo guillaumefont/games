@@ -101,7 +101,7 @@ func _ready() -> void:
 			"quick", "trial", "drift", "drift_race": show_tracks(args.screen)
 			"drift_modes": show_drift_modes()
 			"drift_race_results":  # a drift race run to the end by the drivers in one go
-				start_race(Tracks.by_id(Tracks.drift_only()[0]), {"mode": "drift_race"})
+				start_race(Tracks.ALL[0], {"mode": "drift_race"})
 				player.ai = null
 				var me := Drift.make_rival(3)
 				for i in 30 * 400:
@@ -406,8 +406,8 @@ func _on_drift(e: Dictionary) -> void:
 		"lost":
 			var word := "WALL" if e.why == "wall" else "OFF TRACK"
 			var pen: int = e.get("penalty", 0)
-			var kept: int = e.get("kept", 0)
-			hud.drift_bank(word, ("+%s at x1" % _thousands(kept)) if kept > 0 else ("-%s" % _thousands(pen) if pen > 0 else ""), true)
+			var drop: int = e.get("drop", 0)
+			hud.drift_bank(word, ("back to x1" if drop > 0 else "") if pen == 0 else "-%s" % _thousands(pen), true)
 			sfx.shot("whoosh", 0.8)
 
 
@@ -599,10 +599,13 @@ func _on_action(act: String, arg: Variant) -> void:
 			if Garage.owns(arg[2]):
 				Garage.choose(arg[2])  # the car picked to race becomes your car
 			pick_class = Sim.class_of(arg[2])
+			# the car picks the ground (Guillaume, 2026-12-12: road or dirt "is now implied by the car
+			# choice"): rally cars drive the dirt version, every other car the tarmac one
+			var on := Tracks.on_ground(arg[1], pick_class)
 			if arg[0] == "drift" or arg[0] == "drift_race":
-				_on_action(arg[0], arg[1])  # no level to pick: drift is scored in points
+				_on_action(arg[0], on)  # no level to pick: drift is scored in points
 			else:
-				show_levels(arg[0], arg[1])
+				show_levels(arg[0], on)
 		"level":
 			race_level = arg[2]
 			Save.set_setting("level", race_level)
@@ -822,16 +825,16 @@ func _home_rows() -> Array:
 	rows.append({"title": "Quick race", "sub": "%d circuits · 5 rivals" % Cups.open_tracks().size(), "act": "pick", "arg": "quick"})
 	var best := 0.0
 	var best_name := ""
-	for t in Tracks.ALL:
-		var b := Save.best_lap(t.id)
+	for id in Tracks.variants():
+		var b := Save.best_lap(id)
 		if b > 0.0 and (best == 0.0 or b < best):
 			best = b
-			best_name = t.name
+			best_name = Tracks.by_id(id).name
 	rows.append({"title": "Time trial", "sub": ("Best lap %s · %s" % [Hud.fmt(best), best_name]) if best > 0.0 else "Just you and your ghost", "act": "pick", "arg": "trial"})
 	# drift, first (Guillaume, 2026-12-12: drift is the main act): Race or Score Attack
 	var dbest := 0
 	var dname := ""
-	for id in Tracks.drift_only():
+	for id in Tracks.variants():
 		var d := Tracks.by_id(id)
 		var b := Save.drift_best(id)
 		if b > dbest:
@@ -864,59 +867,76 @@ func show_cups() -> void:
 
 func show_tracks(kind: String) -> void:
 	var titles := {"quick": "Quick race", "trial": "Time trial", "drift": "Score Attack", "drift_race": "Drift race"}
-	var subs := {"quick": "Five rivals, three laps. Win on Easy, Medium and Hard for each circuit's three medals.",
+	var subs := {"quick": "Five rivals. Win on Easy, Medium and Hard for each circuit's three medals.",
 		"trial": "Just you and your ghost. Your best lap is saved.",
 		"drift_race": "Three rivals, two laps, drift scoring. The most points wins, not the first home: but once a car finishes, every car still racing loses %d points a second." % Drift.BLEED,
 		"drift": "Two laps, alone. Hold a turn to slide: angle and speed score. Link slides to multiply. Leaving the track or a wall puts the multiplier back to x1."}
 	var v := hud.open_screen(titles[kind], subs[kind], 620)
 	hud.screen.set_meta("sub", true)
-	# grouped by ground, road then dirt, under one tag each (the class is picked after the circuit)
-	var ids := Cups.open_tracks()
-	if kind == "drift" or kind == "drift_race":
-		# only the tracks built for drifting (Guillaume, 2026-12-12: "drop the ones that are not fit")
-		ids = Tracks.drift_only()
-	var grounds := []
-	for id in ids:
-		if not grounds.has(Tracks.surface(Tracks.by_id(id))):
-			grounds.append(Tracks.surface(Tracks.by_id(id)))
-	var order := []
-	for g in grounds:
-		order.append(g)
-		order.append_array(ids.filter(func(i): return Tracks.surface(Tracks.by_id(i)) == g))
-	for id in order:
-		if id in grounds:
-			var hm := MarginContainer.new()
-			hm.add_theme_constant_override("margin_top", 6 if id == grounds[0] else 16)
-			hm.add_theme_constant_override("margin_left", 4)
-			var tag := Ui.SurfaceTag.new(id)
-			tag.scale_up()
-			hm.add_child(tag)
-			v.add_child(hm)
-			continue
-		var d := Tracks.by_id(id)
-		var best := Save.best_lap(id)
-		var line: String = ("best lap " + Hud.fmt(best)) if best > 0.0 else d.blurb
-		if kind == "drift":
-			var db := Save.drift_best(id)
-			var tg := Drift.targets(d)
-			var n := Drift.medals(d, db)
-			line = ("best %s" % _thousands(db)) if db > 0 else d.blurb
-			line += ("  ·  next %s" % _thousands(tg[n])) if n < 3 else "  ·  all three"
-		elif kind == "drift_race":
-			var w := Save.drift_wins(id)
-			line = ("won %d" % w) if w > 0 else d.blurb
-		var t := hud.tile(v, d.name, line, "choose", [kind, id], false, true, 22.0)
-		var th := Ui.TrackThumb.new()
-		th.pts = map_line(d)
-		th.custom_minimum_size = Vector2(70, 54)
-		t.lead.add_child(th)
-		if kind == "quick":
-			t.extra.add_child(Medals.make(id, "", 22.0))
-		elif kind == "drift":
-			t.extra.add_child(Medals.drift(d, 22.0))
-	if not kind.begins_with("drift") and Cups.open_tracks().size() < 13:
-		hud.note(v, "More circuits open as you win cups.", 15)
+	# one big circuit at a time, flipped by a swipe or the arrows like the garage's cars (Guillaume,
+	# 2026-12-12: "switch the race choice UX from list to flipping from one track to another"). No
+	# road/dirt choice (it "is now implied by the car choice"): best, medals and scores shown are those
+	# of the ground your current car drives.
+	var list := Tracks.listed()
+	track_view = posmod(track_view, list.size())
+	var menu: String = list[track_view]
+	var ground := Sim.class_of(Garage.model_index())
+	var id := Tracks.on_ground(menu, ground)
+	var d := Tracks.by_id(id)
+	var pick := Carousel.new()
+	for k in range(-2, 3):
+		pick.maps.append(map_line(Tracks.by_id(list[posmod(track_view + k, list.size())])))
+	pick.off = track_slide
+	track_slide = 0.0
+	pick.dots = list.size()
+	pick.dot_i = track_view
+	pick.dot_col = Ui.accent_mark()
+	pick.custom_minimum_size = Vector2(0, 400)
+	pick.step.connect(func(dir: int, off: float):
+		track_view = posmod(track_view + dir, list.size())
+		track_slide = off + dir
+		show_tracks(kind))
+	v.add_child(_spacer())
+	v.add_child(pick)
+	var nl := Ui.shadow_label(hud.label(Tracks.by_id(menu).name, 38, true))
+	nl.add_theme_font_override("font", Ui.italic())
+	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	nl.clip_text = true
+	nl.custom_minimum_size.x = 1
+	v.add_child(nl)
+	var bl := Ui.shadow_label(hud.label(d.blurb, 16, false, Color(1, 1, 1, 0.85)))
+	bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	bl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	bl.custom_minimum_size.x = 1
+	v.add_child(bl)
+	# one line of your record here, always there so nothing moves from track to track
+	var best := Save.best_lap(id)
+	var line: String = "%d laps  ·  %s" % [d.laps, ("best lap " + Hud.fmt(best)) if best > 0.0 else "no lap yet"]
+	if kind == "drift":
+		var db := Save.drift_best(id)
+		var tg := Drift.targets(d)
+		var n := Drift.medals(d, db)
+		line = ("best %s" % _thousands(db)) if db > 0 else "no score yet"
+		line += ("  ·  next medal %s" % _thousands(tg[n])) if n < 3 else "  ·  all three medals"
+	elif kind == "drift_race":
+		var w := Save.drift_wins(id)
+		line = ("won %d" % w) if w > 0 else "not won yet"
+	var rl := Ui.shadow_label(hud.label(line, 18, true))
+	rl.add_theme_font_override("font", Ui.italic_med())
+	rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rl.clip_text = true
+	rl.custom_minimum_size.x = 1
+	v.add_child(rl)
+	var mr := CenterContainer.new()
+	mr.custom_minimum_size = Vector2(0, 40)
+	if kind == "quick":
+		mr.add_child(Medals.make(id, "", 30.0))
+	elif kind == "drift":
+		mr.add_child(Medals.drift(d, 30.0))
+	v.add_child(mr)
+	v.add_child(_spacer())
 	hud.back_button("Back", "drift_modes" if kind.begins_with("drift") else "menu")
+	hud.go_button(hud.actions(), {"quick": "Race", "trial": "Drive", "drift": "Drift", "drift_race": "Race"}[kind], "choose", [kind, menu])
 	hud.focus_first()
 
 
@@ -924,12 +944,40 @@ func show_tracks(kind: String) -> void:
 ## points, or Score Attack (the drift mode as it was: alone, for medals).
 func show_drift_modes() -> void:
 	state = "menu"
-	var v := hud.open_screen("Drift", "Hold a turn to slide. Angle and speed score, linked slides multiply.", 620)
+	var v := hud.open_screen("Drift", "Hold a turn to slide. Link slides to multiply.", 620)
 	hud.screen.set_meta("sub", true)
-	hud.tile(v, "Race", "Three rivals who drift too. Most points wins, not the first home: once a car finishes, the rest lose %d points a second." % Drift.BLEED, "pick", "drift_race", true)
-	hud.tile(v, "Score Attack", "Alone, two laps: beat the medal scores.", "pick", "drift")
+	# two big live cards, not a text list (Guillaume, 2026-12-12: "This menu is boring")
+	var wins := 0
+	var best := 0
+	var best_medals := 0
+	for id in Tracks.variants():
+		wins += Save.drift_wins(id)
+		var b := Save.drift_best(id)
+		if b > best:
+			best = b
+			best_medals = Drift.medals(Tracks.by_id(id), b)
+	_drift_card(v, "drift_race", 1, "Race", "3 rivals · most points wins" + ((" · %d won" % wins) if wins > 0 else ""))
+	_drift_card(v, "drift", 2, "Score Attack", ("Alone · best %s" % _thousands(best)) if best > 0 else "Alone · 2 laps · beat the medals", best_medals if best > 0 else -1)
 	hud.back_button("Back", "menu")
 	hud.focus_first()
+
+
+func _drift_card(v: VBoxContainer, kind: String, n: int, title: String, line: String, medals := -1) -> void:
+	var b := hud.button(v, "", "pick", kind)
+	b.custom_minimum_size.y = 260
+	b.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	for ch in b.get_children():
+		if ch is Ui.Chip:
+			ch.visible = false
+	var card := DriftCard.new()
+	card.mode = kind
+	card.number = n
+	card.title = title
+	card.line = line
+	card.medals = medals
+	card.font_b = hud.font_bold
+	card.font_m = hud.font_med
+	b.add_child(card)
 
 
 ## Every class of car that races on a circuit: its own class, and the class of each cup that runs it
@@ -973,9 +1021,14 @@ func _tags(t: Dictionary, tags: Array) -> void:
 
 
 ## The cars you can race on a circuit: those you own in the classes that race there (garage order),
-## or the class's own car when you have none of them.
+## or the class's own car when you have none of them. A circuit as the menus list it (tarmac) is raced
+## by every class: rally cars take its dirt version.
 static func cars_for(d: Dictionary) -> Array:
 	var classes := track_classes(d)
+	if d.id == Tracks.menu_id(d.id):
+		for c in track_classes(Tracks.dirt(d)):
+			if not classes.has(c):
+				classes.append(c)
 	var out: Array = Garage.browse_order().filter(func(mi): return Garage.owns(mi) and classes.has(Sim.class_of(mi)))
 	if out.is_empty():
 		out = classes.map(func(c): return Garage.car_for_class(c))
@@ -1018,6 +1071,8 @@ func show_levels(kind: String, arg: Variant) -> void:
 ## class. Every car shows the same layout whether you own it or not ("it depends on whether you have
 ## bought the car already or not, which makes no sense"): only the values and the bottom action change.
 ## focus: -1 the car, 2+ a paint swatch, 10+ an upgrade, -2 the buy button.
+var track_view := 0  # the circuit shown in the track picker (index in Tracks.listed())
+var track_slide := 0.0  # where it slides in from, as garage_slide
 var garage_slide := 0.0  # where the shown car slides in from, in car slots (+1 = from the right)
 var garage_msg := ""  # a one-line answer under the ratings (e.g. "1 000 more credits")
 
@@ -1292,6 +1347,7 @@ class Carousel:
 	extends Control
 	signal step(dir: int, off: float)
 	var models: Array = []  # the cars two before to two after the shown one
+	var maps: Array = []  # or circuit maps (centre lines), two before to two after: the track picker
 	var paint := Color.WHITE
 	var off := 0.0  # slide, in car slots (+ = cars moved right)
 	var dots := 0
@@ -1318,6 +1374,11 @@ class Carousel:
 			c.paint = paint
 			add_child(c)
 			_cars.append(c)
+		for pts in maps:
+			var m := MapSlot.new()
+			m.pts = pts
+			add_child(m)
+			_cars.append(m)
 		_top = Overlay.new()
 		_top.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		add_child(_top)
@@ -1340,9 +1401,10 @@ class Carousel:
 		var big := minf((size.x - 170.0) / Sim.CAR_LENGTH, size.y * 0.62 / Sim.CAR_WIDTH)
 		px = big
 		for i in _cars.size():
-			var c: CarSlot = _cars[i]
+			var c: Control = _cars[i]
 			var d := float(i - 2) + off
-			c.px = big
+			if c is CarSlot:
+				c.px = big
 			c.size = size
 			c.position = Vector2(d * slot(), 0.0)
 			c.modulate.a = 1.0 - smoothstep(0.35, 0.95, absf(d))
@@ -1428,9 +1490,47 @@ class Carousel:
 				var x0 := size.x * 0.5 - gap * (p.dots - 1) * 0.5
 				for i in p.dots:
 					# just under the car (the row can be much taller than the car)
-					var c := Vector2(x0 + gap * i, minf(size.y - 9.0, size.y * 0.5 + p.px * Sim.CAR_WIDTH * 0.5 + 34.0))
+					var c := Vector2(x0 + gap * i, size.y - 9.0 if not p.maps.is_empty() else minf(size.y - 9.0, size.y * 0.5 + p.px * Sim.CAR_WIDTH * 0.5 + 34.0))
 					draw_circle(c + Vector2(1, 2), 5.0, Color(0, 0, 0, 0.35))
 					draw_circle(c, 5.0 if i == p.dot_i else 4.0, p.dot_col if i == p.dot_i else Ui.ink(0.85))
+
+
+## One circuit in the track picker: its map, big, the start marked in the accent.
+class MapSlot:
+	extends Control
+	var pts := PackedVector2Array()
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		if pts.size() < 3:
+			return
+		var lo := pts[0]
+		var hi := pts[0]
+		for p in pts:
+			lo = lo.min(p)
+			hi = hi.max(p)
+		var span := hi - lo
+		# room for the arrows at the sides and the dots below
+		var box := Vector2(size.x - 150.0, size.y - 60.0)
+		var sc := minf(box.x / maxf(span.x, 1.0), box.y / maxf(span.y, 1.0))
+		var o := (size - Vector2(0, 24) - span * sc) / 2.0
+		var line := PackedVector2Array()
+		for i in range(0, pts.size(), 2):
+			line.append((pts[i] - lo) * sc + o)
+		line.append(line[0])
+		var sh := PackedVector2Array()
+		for p in line:
+			sh.append(p + Vector2(2, 4))
+		draw_polyline(sh, Color(0, 0, 0, 0.35), 15.0, true)
+		draw_polyline(line, Ui.ink(), 11.0, true)
+		# the start: a chequered-flag dot in the accent, and an arrow for the way round
+		var dir := (line[1] - line[0]).normalized()
+		draw_circle(line[0], 11.0, Ui.accent_mark())
+		var tip := line[0] + dir * 30.0
+		var side := Vector2(-dir.y, dir.x)
+		draw_colored_polygon(PackedVector2Array([tip + dir * 12.0, tip + side * 10.0, tip - side * 10.0]), Ui.accent_mark())
 
 
 ## One car in the showroom, side on, nose right.

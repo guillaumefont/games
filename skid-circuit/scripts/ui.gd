@@ -393,53 +393,61 @@ class CarIcon:
 		Garage.draw_icon(self, size / 2.0, px, model, Color("#f1f3f6"))
 
 
-## The kinds of ground a circuit is on (Guillaume, 2026-12-07: "Find another category system like
-## road vs dirt. Then choose the class"): one tag per circuit; the class is picked after it.
-const SURFACES := {
-	"tarmac": {"name": "Road", "color": Color("#4f6f95")},
-	"gravel": {"name": "Dirt", "color": Color("#a8642a")},
-}
-
-
-## A circuit's ground: a solid chip in its colour, a little strip of that road, and its name.
-class SurfaceTag:
+## A light wind past the menus' cars (Guillaume, 2026-12-12: "You can do a light wind effect (incl
+## main menu)"): thin streaks drifting back along the stripe, against the way the cars face, fading in
+## and out. White on the stripe, the page's ink faintly beside it. Clipped to its own rect; give it
+## the stripe's centre, angle and thickness in its own coordinates (`fit`).
+class Wind:
 	extends Control
-	var surface := "tarmac"
-	var text := ""
-	var H := 26.0
-	var FS := 15
+	var angle := deg_to_rad(-16.0)
+	var centre := Vector2.ZERO
+	var band := 100.0
+	var _streaks: Array = []
+	var _rng := RandomNumberGenerator.new()
 
-	func _init(s := "tarmac") -> void:
-		surface = s
-		text = str(Ui.SURFACES.get(s, {"name": s.capitalize()}).name).to_upper()
+	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		var w := Ui.italic().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, FS).x
-		custom_minimum_size = Vector2(ceilf(w) + 62.0, H)
+		clip_contents = true
+		_rng.seed = 7
 
-	## The bigger tag that heads a group of circuits.
-	func scale_up() -> void:
-		H = 34.0
-		FS = 20
-		var w := Ui.italic().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, FS).x
-		custom_minimum_size = Vector2(ceilf(w) + 74.0, H)
+	func fit(at: Rect2, c: Vector2, h: float, ang: float) -> void:
+		position = at.position
+		size = at.size
+		centre = c
+		band = h
+		angle = ang
+		_streaks.clear()
+		for i in 16:
+			_streaks.append(_spawn(_rng.randf()))
+
+	## One streak: where across the stripe, how long, how fast, and its phase along its run.
+	func _spawn(phase: float) -> Dictionary:
+		var inside := _rng.randf() < 0.75
+		var lane := _rng.randf_range(-0.45, 0.45) if inside else _rng.randf_range(0.6, 1.2) * (1.0 if _rng.randf() < 0.5 else -1.0)
+		return {"lane": lane, "len": _rng.randf_range(0.6, 1.4) * band, "speed": _rng.randf_range(0.5, 0.85),
+			"t": phase, "w": _rng.randf_range(1.4, 2.8), "inside": inside}
+
+	func _process(dt: float) -> void:
+		if not is_visible_in_tree() or _streaks.is_empty():
+			return
+		for i in _streaks.size():
+			var s: Dictionary = _streaks[i]
+			s.t += dt * s.speed * 0.5
+			if s.t >= 1.0:
+				_streaks[i] = _spawn(0.0)
+		queue_redraw()
 
 	func _draw() -> void:
-		var r := Rect2(Vector2.ZERO, size)
-		var k := 8.0
-		var col: Color = Ui.SURFACES.get(surface, {"color": Color("#6a7a8a")}).color
-		draw_colored_polygon(Ui.slant(Rect2(r.position + Vector2(2, 2), r.size), k), Color(0, 0, 0, 0.3))
-		draw_colored_polygon(Ui.slant(r, k), col)
-		# a short stretch of the road itself, seen from above
-		var g := Rect2(k + 4.0, H * 0.27, H, H * 0.46)
-		if surface == "gravel":
-			draw_colored_polygon(Ui.slant(g, 4.0), Color("#d9a066"))
-			for i in 7:
-				draw_circle(g.position + Vector2(3.0 + i * g.size.x / 7.6, g.size.y * (0.25 + (i % 3) * 0.25)), 1.2, Color("#6e3d16"))
-		else:
-			draw_colored_polygon(Ui.slant(g, 4.0), Color("#24262c"))
-			for i in 3:
-				draw_rect(Rect2(g.position + Vector2(3.0 + i * g.size.x / 3.2, g.size.y / 2.0 - 1.0), Vector2(g.size.x / 5.0, 2.0)), Color.WHITE)
-		var f := Ui.italic()
-		var y := (H + f.get_ascent(FS) - f.get_descent(FS)) / 2.0
-		draw_string(f, Vector2(k + H + 12.0, y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, FS, Color.WHITE)
+		var dir := Vector2.RIGHT.rotated(angle)
+		var nrm := Vector2(-dir.y, dir.x)
+		var run := size.length() * 0.6
+		var ink := Ui.ink()
+		for s in _streaks:
+			# drifts from ahead of the cars to behind them; fades in and out over its run
+			var head: Vector2 = centre + nrm * band * float(s.lane) + dir * lerpf(run, -run, float(s.t))
+			var tail: Vector2 = head + dir * float(s.len)
+			var fade := sin(PI * float(s.t))
+			var col := Color(1, 1, 1, 0.34 * fade) if s.inside else Color(ink, 0.12 * fade)
+			var w: float = s.w * maxf(1.0, band / 120.0)
+			draw_polygon(PackedVector2Array([head - nrm * w * 0.5, tail - nrm * w * 0.2, tail + nrm * w * 0.2, head + nrm * w * 0.5]),
+				PackedColorArray([col, Color(col, 0.0), Color(col, 0.0), col]))

@@ -34,13 +34,15 @@ const OFF_GRACE := 0.3
 const OFF_MARGIN := 1.0
 # A wall or a trip off the track (Guillaume, 2026-12-12 evening: "Combo reset and penalty is too
 # punishing", then "In case of off-road reset the combo to 1 but remove the 300 point penalty"):
-# the chain is cashed at x1 (its points kept, its multiplier lost), nothing comes off the score.
+# then "When going off track the multiplier should reset to 1 not the score": the chain carries on
+# with its points so far kept (counted at x1, `carried`) and only the multiplier drops to x1.
 const PENALTY := 0          # points off the score for leaving the track or hitting a wall (was 300)
-const CRASH_KEEP := 1.0     # share of the running chain's points cashed (at x1) on a crash
+const CRASH_KEEP := 1.0     # share of the running chain's points carried on (at x1) after a crash
 
 var road_half := 0.0  # the track's half width (Sim.Track.half)
 var score := 0
 var chain := 0.0
+var carried := 0      # chain points from before a crash: kept, counted at x1 when the chain banks
 var mult := 1
 var sliding := false
 var grace := 0.0      # time left to link (counts down after a slide ends)
@@ -64,7 +66,12 @@ func _init(half := 0.0) -> void:
 
 ## The chain as it would bank now.
 func pending() -> int:
-	return int(chain) * mult
+	return carried + int(chain) * mult
+
+
+## The running chain's points as shown (before the multiplier).
+func chain_shown() -> int:
+	return carried + int(chain)
 
 
 ## Advances the scoring by dt for car c. Returns events: {"type": "link", "mult"},
@@ -75,8 +82,8 @@ func step(c: Sim.Car, dt: float) -> Array:
 		_knocks = c.knocks
 	var slip := absf(c.body_slip)
 	angle = rad_to_deg(slip)
-	# a wall or leaving the track (the paved run-off counts as off) cashes the chain at x1 and
-	# starts the next one at x1: once per excursion
+	# a wall or leaving the track (the paved run-off counts as off) drops the multiplier to x1;
+	# the chain and the score keep their points: once per excursion
 	var off_now := c.surface != "road" and c.surface != "kerb" and absf(c.off) > road_half + OFF_MARGIN
 	_off = _off + dt if off_now else 0.0
 	var why := ""
@@ -92,12 +99,18 @@ func step(c: Sim.Car, dt: float) -> Array:
 		penalties += pen
 		var before := pending()
 		var drop := mult - 1
-		var kept := int(chain * CRASH_KEEP)
-		if chain > 0.0:
+		var live := chain > 0.0 or carried > 0
+		if live:
 			lost += 1
-		score += kept  # the chain is cashed at x1: only its multiplier is lost
-		ev.append({"type": "lost", "points": before - kept, "kept": kept, "why": why, "penalty": pen, "drop": drop})
-		_reset()
+			# the chain goes on: its points so far are kept at x1, the multiplier starts again
+			carried += int(chain * CRASH_KEEP)
+			chain = 0.0
+			grace = GRACE
+		mult = 1
+		sliding = false
+		held = 0.0
+		_last_slide = 0.0  # the next slide doesn't link up straight away
+		ev.append({"type": "lost", "points": before - pending(), "why": why, "penalty": pen, "drop": drop})
 		return ev
 	if _was_off:
 		return ev  # no points until back on the track
@@ -107,7 +120,7 @@ func step(c: Sim.Car, dt: float) -> Array:
 			sliding = true
 			held = 0.0
 			_slide_len = 0.0
-			if grace > 0.0 and chain > 0.0 and mult < MAX_MULT and _last_slide >= MIN_LINK:
+			if grace > 0.0 and (chain > 0.0 or carried > 0) and mult < MAX_MULT and _last_slide >= MIN_LINK:
 				mult += 1
 				ev.append({"type": "link", "mult": mult})
 		held += dt
@@ -147,6 +160,7 @@ func bank() -> Array:
 
 func _reset() -> void:
 	chain = 0.0
+	carried = 0
 	mult = 1
 	sliding = false
 	grace = 0.0

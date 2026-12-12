@@ -45,8 +45,7 @@ physics, drafting, road dirt".
   driver hit the trees 4x as often.
 - **Class tags in the menus** (Guillaume, 2026-12-07): cups carry one `Ui.ClassTag` (class colour, its car, its
   name). Circuits do not: after "every circuit has three tags" he asked "Find another category system like road
-  vs dirt. Then choose the class". So Quick race / Time trial list circuits grouped under a `Ui.SurfaceTag`
-  (`Tracks.surface`: tarmac = Road, gravel = Dirt). Then the car, not the class ("you may have more than one
+  vs dirt. Then choose the class". (Superseded 2026-12-12: no road/dirt grouping, the car picks the ground, see below.) Then the car, not the class ("you may have more than one
   in a single class"): the garage screen itself ("choose the car by seeing it like in the garage"): `car_pick`
   set, `show_garage` swipes only through your cars that race there (`Game.cars_for` via `_garage_order`) and
   its action row is Back plus a big solid RACE block on the right (Guillaume, 2026-12-09: "much more obvious... on the right side"; `Hud.go_button`, used for every screen's main action); the pick's class is the race's `car_class`. One car: no pick screen. Class names come from
@@ -199,6 +198,36 @@ physics, drafting, road dirt".
   `--screen=drift_modes|drift_race|drift_race_results`; `--track=<id> --mode=drift_race --autoplay`.
 - **Crashes cost no points** (Guillaume, 2026-12-12 evening, after playing: "Combo reset and penalty is too
   punishing", "In case of off-road reset the combo to 1 but remove the 300 point penalty", "Crashing is its
-  own penalty as it slows you down"). A wall or a trip off the track cashes the running chain at x1 (its
-  points kept, its multiplier lost) and the next chain starts at x1; `PENALTY` is 0 (was 300 and the whole
-  chain lost). The test driver then passed gold, so silver/gold went from x3/x5 to x3.5/x7.
+  own penalty as it slows you down", then "When going off track the multiplier should reset to 1 not the
+  score"). A wall or a trip off the track only drops the multiplier to x1: the running chain carries on, its
+  points so far kept in `Drift.carried` (counted at x1 when it banks) and still shown in the chain counter
+  (`chain_shown()`); `PENALTY` is 0. Cashing the chain on a crash cleared the counter, which read as a reset.
+  The test driver then passed gold, so silver/gold went from x3/x5 to x3.5/x7.
+- **Drift tracks only, everywhere** (Guillaume, 2026-12-12, asked whether to drop the old racing circuits
+  from the whole game: "Yes remove"; git history before this change keeps Pine Hairpins, Harbour Loop, Desert
+  Mile, Snow Ridge, Dockside, Figure Eight, Loop Road, Hairpin Pass, Canyon Run, Timber Stage and Red Quarry).
+  `Tracks.ALL` is the five drift tracks; every mode (cups, quick race, time trial, drift) runs them.
+  `Tracks.listed()` = each both ways round (what the menus show), `Tracks.variants()` = also the dirt versions.
+  Cups keep their ids (saved trophies) and run drift tracks; the Rally Cup runs the dirt versions; the Muscle
+  Cup only Mesa Bends and Harbour Hook both ways (the keyboard driver hit the walls too often in a muscle car
+  elsewhere). Every circuit is open from the start; cups still open in order. Old save keys on removed ids
+  are simply ignored (`Tracks.by_id` falls back to `ALL[0]`). `tests/sim_test.gd` keeps the Figure Eight
+  inline to test bridges (no drift track crosses itself; the bridge code stays).
+- **The car picks the ground** (Guillaume, 2026-12-12: the road/dirt choice "is now implied by the car
+  choice"): no surface grouping in the menus (`Ui.SurfaceTag` removed); `Game.cars_for` offers every class on
+  a listed circuit, and the "car" action turns the id into `Tracks.on_ground(id, class)`: rally cars drive
+  `<id>-dirt`, the rest tarmac. Records/medals stay per variant; the picker shows those of your current car's ground.
+- **Track picker flips** (Guillaume, 2026-12-12: "switch the race choice UX from list to flipping from one
+  track to another"): `Game.show_tracks` shows one big map at a time in the garage's `Carousel` (its `maps`
+  mode, `MapSlot`), swipe / tap a side / arrow keys, dots for position (`track_view`), name, blurb, your
+  record and medals under it, and the big go button (Race / Drive / Drift) bottom right.
+- **Drift screen = two main-menu heroes** (Guillaume, 2026-12-12: the plain Race / Score Attack list was
+  "boring"; animated drift-mat cards (PR 477) were "too cheesy": "Take the graphics from the main menu instead
+  with one or multiple cars"). `Game.show_drift_modes` shows two `DriftCard`s (`scripts/drift_card.gd`, inside
+  each mode's button), still, no animation: the main menu's fading accent band at -16 degrees with its thin
+  line, carrying cars (Race: your car leading three rivals in other paints; Score Attack: your car alone,
+  turned into a slide), then one main-menu row (rule, outlined number, spaced title, quiet line, medal dots).
+  Text is drawn by the card so `Hud._restyle` leaves it alone; one child canvas item per car (paint shader).
+- **Light wind** (Guillaume, 2026-12-12: "You can do a light wind effect (incl main menu)"): `Ui.Wind`, thin
+  streaks drifting back along the accent stripe behind the cars (white on the stripe, faint ink beside it),
+  on the main menu (Carbon only) and on both Drift cards. Keep it faint: he called animated scenes "cheesy".
