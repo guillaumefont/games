@@ -1037,20 +1037,21 @@ func _inset_kickers() -> void:
 		var c := (g0 + g1) * 0.5
 		var ln := g0.distance_to(g1)
 		var r := atan2(u.y, u.x)
-		# the pocket and its zinc rim, cut into the apron's top behind the guide
-		var pc := c + below * 1.5
-		box(Vector3(ln + 0.4, 0.04, 2.8), v3(pc, 2.21), mat(ZINC, 0.35, 0.7), r)
-		box(Vector3(ln - 0.1, 0.05, 2.4), v3(pc, 2.23), mat(Color("1d1714"), 0.95), r)
-		# the plunger head at the back of the pocket
+		# the pocket and its zinc rim, cut upright into the apron's top under the guide: the plunger
+		# stands vertical (Guillaume, 2026-12-12: "outlane plungers should be vertical")
+		var pc := c + Vector2(0, -1.7)
+		box(Vector3(2.9, 0.04, 3.4), v3(pc, 2.21), mat(ZINC, 0.35, 0.7))
+		box(Vector3(2.4, 0.05, 2.9), v3(pc, 2.23), mat(Color("1d1714"), 0.95))
+		# the plunger head at the bottom of the pocket, pointing straight up the outlane
 		var k := Node3D.new()
 		add_child(k)
-		box(Vector3(ln * 0.6, 0.6, 0.8), v3(c + below * 2.1, 2.4), mat(ZINC, 0.25, 0.8), r, k)
-		box(Vector3(0.35, 0.3, 1.2), v3(c + below * 2.7, 2.35), mat(ZINC, 0.25, 0.8), r, k)
+		box(Vector3(1.6, 0.6, 0.7), v3(c + Vector2(0, -2.4), 2.4), mat(ZINC, 0.25, 0.8), 0.0, k)
+		box(Vector3(0.35, 0.3, 1.2), v3(c + Vector2(0, -3.1), 2.35), mat(ZINC, 0.25, 0.8), 0.0, k)
 		if side == 0:
 			kicker = k
 		else:
 			kicker_r = k
-		kick_dirs.append(v3(-below * 2.1, 0.0))
+		kick_dirs.append(v3(Vector2(0, 2.0), 0.0))
 		# the gate in the guide's face: a plate hanging from a zinc hinge along its top edge
 		var hinge := Node3D.new()
 		hinge.position = v3(c, 2.2)

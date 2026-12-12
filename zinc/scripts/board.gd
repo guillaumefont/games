@@ -429,20 +429,19 @@ static func _ramp(t: Table, r: Dictionary, i: int) -> void:
 	var path := []
 	for q in r.path:
 		path.append(Vector3(q[0], q[1], q[2]))
-	var rp := t._add_ramp(path, float(r.get("inner_half", t.spec.get("ramp_half", 2.0))), hw - 0.4, r.get("wire", true))
+	var rp := t._add_ramp(path, float(r.get("inner_half", t.spec.get("ramp_half", 2.0))), hw - 0.4, r.get("wire", true), 7.0, r.get("two_way", false))
 	if r.has("exit_keep"):
 		rp.exit_keep = float(r.exit_keep)
-	if r.get("floor_sides", false):
-		_low_sides(t, rp, float(r.get("mouth_front", MOUTH_FRONT)) + 1.0)
 	if r.get("two_way", false):
 		# its far end lies on the floor and is an entrance too: a sensor across it
-		rp.two_way = true
 		var e := Vector2(path[-1].x, path[-1].y)
 		var e0 := Vector2(path[-3].x, path[-3].y)
 		var ep := (e - e0).normalized().orthogonal()
 		var sb := Table.Sensor.new(e + ep * hw, e - ep * hw, "ramp_back", i)
 		sb.layer = -1
 		t.sensors.append(sb)
+	if r.get("floor_sides", false):
+		_low_sides(t, rp, float(r.get("mouth_front", MOUTH_FRONT)) + 1.0)
 	if r.has("plastic_to"):
 		rp.plastic_to = rp.length() * float(r.plastic_to)
 	rp.ring = r.get("ring", false)
@@ -478,9 +477,11 @@ static func _low_sides(t: Table, rp: Table.Ramp, from_d: float) -> void:
 			for k in range(a, e):
 				t.segs.append(Table.Seg.new(edge.call(k, side), edge.call(k + 1, side), 0.25, 0.4, "rampside"))
 		# closed across where it comes down lower than a ball (not at a mouth or a floor end)
-		if rp.cum[a] > from_d + 0.5:
+		# (a run cut short only by the mouth or far-end margins is open there: ENSEMBLE's two-way
+		# ramp 3 had its far end walled off, so the right flipper could never get in)
+		if rp.cum[a] > from_d + 0.5 and a > 0 and rp.pts[a - 1].z >= low:
 			t.segs.append(Table.Seg.new(edge.call(a, -1.0), edge.call(a, 1.0), 0.25, 0.4, "rampside"))
-		if e < rp.pts.size() - 1 and rp.cum[e] < to_d - 0.5:
+		if e < rp.pts.size() - 1 and rp.cum[e] < to_d - 0.5 and rp.pts[e + 1].z >= low:
 			t.segs.append(Table.Seg.new(edge.call(e, -1.0), edge.call(e, 1.0), 0.25, 0.4, "rampside"))
 
 ## The mezzanine: a solid block on the playfield under it, and on its own layer its walls,

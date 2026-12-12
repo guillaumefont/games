@@ -532,23 +532,22 @@ def _bottom(b, d):
         off = LANE_MIN + 2 * WALL_R + 0.05
         p0 = add(guide_a, mul(dn, off))
         at = lambda x: add(p0, mul(u, (x - p0[0]) / u[0]))
+        # Guillaume, 2026-12-12: "straighten the outlane bottom": one straight guide from the
+        # outlane's foot, tangent to one ball's clearance under the flipper pivot, to the drain
         rr = FLIP_R1 + WALL_R + LANE_MIN + 0.15
-        f = sub(p0, piv)
-        bq = 2 * dot(f, u)
-        tq = (-bq - math.sqrt(bq * bq - 4 * (dot(f, f) - rr * rr))) / 2
-        k = add(p0, mul(u, tq))
-        a0 = math.degrees(math.atan2(k[1] - piv[1], k[0] - piv[0]))
-        if a0 > 0:
-            a0 -= 360.0      # go round under the pivot, not over it
-        arc = [add(piv, mul((math.cos(math.radians(a)), math.sin(math.radians(a))), rr))
-               for a in [a0 + (-105 - a0) * i / 4 for i in range(1, 5)]]
-        drain = (piv[0] + 2.0, arc[-1][1] - 1.0)
+        q0 = at(0.0)
+        v = sub(piv, q0)
+        dd = length(v)
+        ang = math.atan2(v[1], v[0]) - math.asin(rr / dd)        # the tangent passing under the pivot
+        su = (math.cos(ang), math.sin(ang))
+        line = lambda x: add(q0, mul(su, (x - q0[0]) / su[0]))
+        drain = line(piv[0] + 2.0)
         mid = []
         if d.get("kick_gate") == "auto":
             # the kickback's gate: the stretch of the bottom guide across the outlane's foot
-            kick_gate = [at(1.4), at(xs - WALL_R - 0.2)]
+            kick_gate = [line(1.4), line(xs - WALL_R - 0.2)]
             mid = kick_gate
-        corner = [(0.0, max(22.0, at(0.0)[1] + 0.1)), at(0.0)] + mid + [k] + arc + [drain, (drain[0], 5.5)]
+        corner = [(0.0, max(22.0, q0[1] + 0.1)), q0] + mid + [drain, (drain[0], 5.5)]
         corner = [(round(p[0], 2), round(p[1], 2)) for p in corner]
         if kick_gate:
             kick_gate = [(round(p[0], 2), round(p[1], 2)) for p in kick_gate]

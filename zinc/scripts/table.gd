@@ -504,7 +504,7 @@ static func smooth(path: Array) -> Array[Vector3]:
 	return pts
 
 
-func _add_ramp(path: Array, half: float, mouth_half: float, wire: bool, taper: float = 7.0) -> Ramp:
+func _add_ramp(path: Array, half: float, mouth_half: float, wire: bool, taper: float = 7.0, two_way: bool = false) -> Ramp:
 	var r := Ramp.new()
 	r.taper = taper
 	r.layer = ramps.size() + 1
@@ -512,6 +512,7 @@ func _add_ramp(path: Array, half: float, mouth_half: float, wire: bool, taper: f
 	r.half = half
 	r.mouth_half = mouth_half
 	r.wire = wire
+	r.two_way = two_way     # before its walls: a two-way ramp's far end flares like a mouth
 	var d := 0.0
 	r.cum.append(0.0)
 	for i in range(1, r.pts.size()):
