@@ -616,7 +616,7 @@ static func rest_points(spec: Dictionary, step: float) -> Array:
 			if p.y > Table.ARC_C.y and p.distance_to(Table.ARC_C) > Table.ARC_R - 1.5:
 				x += step
 				continue
-			if _inside_solid(t, p):
+			if _inside_solid(t, p) or _closed_off(t, spec, p):
 				x += step
 				continue
 			var sim := Sim.new(1, spec)
@@ -642,6 +642,39 @@ static func rest_points(spec: Dictionary, step: float) -> Array:
 	if not t.deck.is_empty():
 		bad.append_array(deck_rest_points(spec, step))
 	return bad
+
+
+## Places a ball can't get to, so G2 doesn't drop balls there: inside a solid block, under a
+## playfield plastic (spec.covers: zmodel's covers.py found no way in), or under a ramp running
+## lower than a ball past its mouth (its sides are walls on the floor there).
+static func _closed_off(t: Table, spec: Dictionary, p: Vector2) -> bool:
+	for bl in spec.get("blocks", []):
+		var poly := PackedVector2Array()
+		for q in bl.pts:
+			poly.append(Board.v2(q))
+		if Geometry2D.is_point_in_polygon(p, poly):
+			return true
+	var cv: Dictionary = spec.get("covers", {})
+	if not cv.is_empty():
+		var res: float = cv.res
+		var row := int(p.y / res)
+		var col := int(p.x / res)
+		for run in cv.get("closed", cv.runs):
+			if int(run[0]) == row and col >= int(run[1]) and col <= int(run[2]):
+				return true
+	var rs: Array = spec.get("ramps", [])
+	for i in mini(rs.size(), t.ramps.size()):
+		if not rs[i].get("floor_sides", false):
+			continue
+		var r: Table.Ramp = t.ramps[i]
+		for k in r.pts.size() - 1:
+			if r.pts[k].z >= Table.BALL_R * 2.0 + 0.5 or r.cum[k] < 4.0:
+				continue
+			var a := Vector2(r.pts[k].x, r.pts[k].y)
+			var c := Vector2(r.pts[k + 1].x, r.pts[k + 1].y)
+			if Geometry2D.get_closest_point_to_segment(p, a, c).distance_to(p) < r.half_at(r.cum[k]) + 0.3:
+				return true
+	return false
 
 
 ## G2 on the mezzanine: a ball let go anywhere on its floor must reach one of its flippers or

@@ -66,6 +66,7 @@ class Ball:
 	var layer := 0             # 0 the playfield, n on ramp n-1
 	var ramp_i := 0            # where on the ramp's centre line the ball was last
 	var ramp_d := 0.0          # distance along the ramp
+	var ramp_back := false     # came onto a two-way ramp from its far end
 	var hold := 0.0
 	var auto := 0.0            # >0: auto-plunge after this delay
 	var still := 0.0           # seconds without moving (ball search)
@@ -526,6 +527,8 @@ func _on_ramp(b: Ball, h: float) -> void:
 	b.ramp_d = r.cum[bi] + l * bt
 	b.z = lerpf(p0.z, p1.z, bt)
 	var slope := (p1.z - p0.z) / l
+	if r.exit_keep >= 1.0:
+		return     # a launch ramp only lifts the shooter lane over the parts it crosses: no extra pull
 	b.v -= seg / l * Table.RAMP_GV * slope * h
 
 
@@ -537,8 +540,17 @@ func _ramp_ends(b: Ball) -> void:
 		var e := r.pts[r.pts.size() - 1]
 		var e0 := r.pts[r.pts.size() - 3]
 		var dir := Vector2(e.x - e0.x, e.y - e0.y).normalized()
+		if r.two_way and b.v.dot(dir) <= 0.0:
+			return     # just came in at the far end of a two-way ramp
+		if r.two_way and b.ramp_back:
+			# fell back out of the far end it came in by: not made
+			b.layer = 0
+			b.z = 0.0
+			b.ramp_back = false
+			_event("ramp_fail", r.layer - 1)
+			return
 		b.p = Vector2(e.x, e.y)
-		b.v = dir * b.v.length() * RAMP_EXIT_KEEP
+		b.v = dir * b.v.length() * (r.exit_keep if r.exit_keep >= 0.0 else RAMP_EXIT_KEEP)
 		b.layer = 0
 		b.z = 0.0
 		if r.to_deck:
@@ -720,11 +732,28 @@ func _cross(b: Ball, from: Vector2, s: Table.Sensor) -> void:
 				b.layer = s.id + 1
 				b.ramp_i = 0
 				b.ramp_d = 0.0
+				b.ramp_back = false
 				_event("ramp_enter", s.id)
 			elif not up and b.layer == s.id + 1:
 				b.layer = 0
 				b.z = 0.0
-				_event("ramp_fail", s.id)
+				if b.ramp_back and b.ramp_d < 3.0:
+					# a two-way ramp ridden from its far end comes out of the mouth: made
+					_event("ramp", s.id)
+				else:
+					_event("ramp_fail", s.id)
+				b.ramp_back = false
+		"ramp_back":
+			# a two-way ramp's far end: into it means against the way its end points
+			var rb: Table.Ramp = table.ramps[s.id]
+			var n := rb.pts.size()
+			var ed := Vector2(rb.pts[n - 1].x - rb.pts[n - 3].x, rb.pts[n - 1].y - rb.pts[n - 3].y)
+			if b.v.dot(ed) < 0.0 and b.layer == 0:
+				b.layer = s.id + 1
+				b.ramp_i = n - 2
+				b.ramp_d = rb.length()
+				b.ramp_back = true
+				_event("ramp_enter", s.id)
 		"outlane":
 			if not up:
 				if s.id == 0 and kickback and not tilted:

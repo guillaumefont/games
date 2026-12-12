@@ -810,6 +810,12 @@ def _ramp(b, rid, r, i):
             "path": _sparse(path, z, 3.0)}
     if kind == "plastic>wire":
         spec["plastic_to"] = float(r.get("plastic_to", 0.55))
+    if min(z[min(len(z) - 1, 4):]) < BALL + 0.5 if len(z) > 4 else False:
+        spec["floor_sides"] = True  # low somewhere past its mouth: its sides are walls on the floor too
+    if r.get("from") == "plunger":
+        spec["exit_keep"] = 1.0     # a launch ramp only guides the launch: it keeps its speed
+    if back_tip:
+        spec["two_way"] = True      # its far end is an entrance too (Sim: "ramp_back" sensor)
     if join:
         spec["draw_to"] = round(total_own / total, 4)     # the shared part is drawn by the other ramp
     spec["mouth_layers"] = "own"     # mouth walls on the floor and its own layer: other ramps pass over
@@ -986,6 +992,9 @@ def _standup_bank(b, name, t):
         b.spec.setdefault("standups", []).append({"c": list(c), "n": list(n), "w": round(dist(a, e), 2)})
     outline = face + back[::-1] + [face[0]] if back else face
     b.solid("target", f"standup bank {name}", outline, 0.3)
+    if back:
+        # the game builds the bank's body as a solid block behind its targets
+        b.spec.setdefault("blocks", []).append({"name": f"bank {name}", "pts": [list(p) for p in face + back[::-1]], "style": "bank"})
     b.ok(True, f"Standup bank {name}", f"{len(face) - 1} targets, closed behind")
 
 

@@ -229,6 +229,8 @@ class Ramp:
 	var to_deck := false  # ends on the mezzanine instead of the playfield
 	var plastic_to := -1.0  # a plastic ramp that turns into a wireform at this distance (-1: one kind)
 	var draw_to := -1.0     # drawn only up to this distance (it rides onto another ramp drawn already)
+	var exit_keep := -1.0   # speed kept at the far end (-1: Sim.RAMP_EXIT_KEEP)
+	var two_way := false    # its far end is an entrance too (Board: spec ramp two_way)
 
 	func length() -> float:
 		return cum[cum.size() - 1]
