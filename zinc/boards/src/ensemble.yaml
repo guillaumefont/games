@@ -22,7 +22,7 @@ ramps:
     - 48
     lead: 5
     kind: plastic>wire
-    plastic_to: 0.9
+    plastic_to: 0.44
     via:
     - - 3.65
       - 67.38
@@ -79,7 +79,7 @@ ramps:
     - 46.45
     lead: 3
     kind: plastic>wire
-    plastic_to: 0.9
+    plastic_to: 0.46
     via:
     - - 41.0
       - 56

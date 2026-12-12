@@ -1015,7 +1015,7 @@
      4.5
     ]
    ],
-   "plastic_to": 0.9,
+   "plastic_to": 0.44,
    "floor_sides": true,
    "mouth_layers": "own"
   },
@@ -1346,7 +1346,7 @@
      4.5
     ]
    ],
-   "plastic_to": 0.9,
+   "plastic_to": 0.46,
    "floor_sides": true,
    "mouth_layers": "own"
   },
