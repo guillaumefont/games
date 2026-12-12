@@ -217,6 +217,26 @@ static func build(t: Table, spec: Dictionary) -> void:
 			t.circles.append(Table.Circle.new(Vector2(x, y0), 0.6, 0.7, "post"))
 		for i in g.size() - 1:
 			t.sensors.append(Table.Sensor.new(Vector2(g[i], (y0 + y1) * 0.5), Vector2(g[i + 1], (y0 + y1) * 0.5), "lane", i))
+	if spec.get("pins_as_walls", false):
+		_walls_as_thick_as_pins(t, spec)
+
+
+## Guillaume, 2026-12-12: "each time you've put a pin at the end of a wall, make sure that the wall
+## is as thick as the pin": a post on a wall's end takes the wall's radius, so they read as one
+## piece. (Growing the wall instead narrowed the inlanes of the older boards and trapped balls; a
+## wall's end is round already, so a smaller post opens no gap.)
+static func _walls_as_thick_as_pins(t: Table, spec: Dictionary) -> void:
+	# the top lanes' guides keep their round heads: a ball must roll off them into a lane, never
+	# balance on a pin as thin as the guide
+	var top_y: float = spec.lanes.y1 if spec.has("lanes") else INF
+	for c in t.circles:
+		if c.kind != "post" or absf(c.c.y - top_y) < 0.2:
+			continue
+		for s in t.segs:
+			if s.kind == "wall" and s.r > 0.0 and s.r < c.r and (s.layer == c.layer or s.layer < 0 or c.layer < 0) \
+					and (c.c.distance_to(s.a) < 0.2 or c.c.distance_to(s.b) < 0.2):
+				c.r = s.r
+				break
 
 
 ## Cabinet walls, plunger, shooter lane and its gate, and the deflectors at the top of the arch

@@ -52,7 +52,9 @@
     "labels": false,
     "kickbacks": 2,
     "covers": "hidden",
-    "mouth_plastics": false
+    "mouth_plastics": false,
+    "frame": false,
+    "pins_as_walls": true
    },
    "bottom": {
     "inlane": 4.2,
@@ -355,10 +357,6 @@
       "ramp S"
      ],
      "descent": 0.12,
-     "dir": [
-      0.4067,
-      0.9135
-     ],
      "curve": "arcs",
      "ring": true,
      "mouth_open": {
@@ -2257,7 +2255,7 @@
        29.0
       ]
      ],
-     "peak": 10.0,
+     "peak": 4.5,
      "arms": [
       [
        -0.81,
@@ -2295,8 +2293,7 @@
        -2.25,
        -6.25
       ]
-     ],
-     "climb": 0.115
+     ]
     },
     "B": {
      "name": "RAMP B",
@@ -2389,7 +2386,8 @@
        1.01,
        -5.47
       ]
-     ]
+     ],
+     "climb": 0.16
     }
    },
    "pops": [

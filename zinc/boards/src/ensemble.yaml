@@ -13,6 +13,8 @@ table:
   kickbacks: 2
   covers: hidden
   mouth_plastics: false
+  frame: false
+  pins_as_walls: true
 bottom:
   inlane: 4.2
   outlane: 4.2
@@ -189,9 +191,6 @@ ramps:
     - ramp C
     - ramp S
     descent: 0.12
-    dir:
-    - 0.4067
-    - 0.9135
     curve: arcs
     ring: true
     mouth_open:

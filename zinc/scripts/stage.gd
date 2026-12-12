@@ -315,6 +315,16 @@ func _cabinet() -> void:
 		body.append(p)
 	body.append(Vector2(Table.W + 2.2, -9))
 	prism(body, -3.0, -0.02, mat(GREEN_DARK))
+	if not sim.table.spec.get("frame", true):
+		# no frame (Guillaume, 2026-12-12 on ENSEMBLE: "remove the board frame"): the outline is a
+		# plain wall like the others, the ball's boundary and nothing more
+		var edge := sim.table.rim(0.0, 40)
+		var lo := Vector2(0.0, -9.0)
+		wall(lo, Vector2(0.0, Table.ARC_C.y), 0.8, 2.6, mat(GREEN, 0.7))
+		wall(Vector2(Table.W, -9.0), Vector2(Table.W, Table.ARC_C.y), 0.8, 2.6, mat(GREEN, 0.7))
+		for i in edge.size() - 1:
+			wall(edge[i], edge[i + 1], 0.8, 2.6, mat(GREEN, 0.7))
+		return
 	# side rails: a ring between the outline and 2.2 cm outside
 	var rail_h := 4.2
 	wall(Vector2(-1.1, -9), Vector2(-1.1, Table.ARC_C.y), 2.2, rail_h, mat(GREEN), 0.0, false)

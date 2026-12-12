@@ -367,6 +367,10 @@ def compile_board(desc, lenient=False):
     # plungers, one for each outlane", recessed behind a flap
     if tb.get("labels", True) is False:
         b.spec["labels"] = False
+    if tb.get("pins_as_walls"):
+        b.spec["pins_as_walls"] = True   # posts on wall ends as thick as the wall (board.gd)
+    if tb.get("frame", True) is False:
+        b.spec["frame"] = False   # Guillaume: "remove the board frame" (drawing only, the walls stay)
     if tb.get("mouth_plastics", True) is False:
         b.spec["mouth_plastics"] = False   # Guillaume: "remove the green doors at the entrance of each ramp"
     if tb.get("ramps_outside"):
@@ -878,6 +882,7 @@ def _ramp(b, rid, r, i):
     if mo:
         spec["mouth_open"] = [opn[1], opn[-1]]      # board.gd's [side -1, side +1] = [left, right]
     for sd in (-1, 1):
+        # 0.4, and the pin on its front end is 0.4 too (Guillaume: wall as thick as the pin)
         b.solid("wall", f"ramp {rid} mouth", [add(a0, mul(pv, sd * (mouth_half + opn[sd]))), add(a1, mul(pv, sd * mouth_half))], 0.4)
     if r.get("roof", True) is False:
         spec["roof"] = False    # nothing behind the mouth on the floor (a hidden block seals it)
