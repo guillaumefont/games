@@ -254,18 +254,42 @@ func _process(_d: float) -> bool:
 	# drift mode: the circuit list, then the car pick's Drift button straight into a two-lap run
 	# (no level to pick); the autopilot drifts, scores, and the run ends on its results
 	g._on_action("pick", "drift")
-	g._on_action("choose", ["drift", "harbour"])
+	g._on_action("choose", ["drift", "pinering"])
 	if g.state == "menu":
-		g._on_action("car", ["drift", "harbour", g.garage_view])
+		g._on_action("car", ["drift", "pinering", g.garage_view])
 	check(g.state == "race" and g.drift != null and g.race.cars.size() == 1, "drift: alone on the circuit")
 	var credits0 := Garage.credits()
 	run_until(g, func(): return g.state == "results", 400.0)
 	check(g.state == "results" and g.drift.score > 0, "drift: two laps scored %d points" % g.drift.score)
-	check(Save.drift_best("harbour") == g.drift.score and Garage.credits() >= credits0 + g.drift.score / 10, "drift: best score saved, credits paid")
+	check(Save.drift_best("pinering") == g.drift.score and Garage.credits() >= credits0 + g.drift.score / 10, "drift: best score saved, credits paid")
 	g._on_action("restart", null)
 	check(g.state == "race" and g.drift != null and g.drift.score == 0, "drift: Drift again restarts a drift run")
 	g._on_action("quit", null)
 	check(g.drift == null or g.state == "menu", "drift: back to the menu")
+
+	# drift race: three rivals who drift too, the most points wins; once the first car is home the
+	# others lose points until they finish; the results rank by points
+	g._on_action("drift_modes", null)
+	g._on_action("pick", "drift_race")
+	g._on_action("choose", ["drift_race", Tracks.drift_only()[0]])
+	if g.state == "menu":
+		g._on_action("car", ["drift_race", Tracks.drift_only()[0], g.garage_view])
+	check(g.state == "race" and g.battle != null and g.race.cars.size() == Drift.RACE_RIVALS + 1, "drift race: %d rivals on the grid" % Drift.RACE_RIVALS)
+	check(g.race.cars.all(func(c): return c.is_player or c.ai == null), "drift race: rivals drive as drifters, not the racing AI")
+	run_until(g, func(): return g.state == "results", 400.0)
+	var b: Drift.Battle = g.battle
+	check(g.state == "results" and b.over, "drift race: ends on its results")
+	var first: Sim.Car = g.race.finish_order[0]
+	check(b.bled.get(first, 0) == 0, "drift race: the first home (%s) loses nothing" % first.name)
+	var bled_any := g.race.cars.any(func(c): return b.bled.get(c, 0) > 0)
+	check(bled_any, "drift race: the cars behind lose points to the clock")
+	var scored := g.race.cars.filter(func(c): return not c.is_player and (b.scores[c] as Drift).raw > 500.0).size()
+	check(scored == Drift.RACE_RIVALS, "drift race: every rival drifts and scores")
+	var ord := b.order(g.race)
+	check(b.total(ord[0]) >= b.total(ord[ord.size() - 1]), "drift race: results ranked by points")
+	g._on_action("restart", null)
+	check(g.state == "race" and g.battle != null and g.drift.score == 0, "drift race: Race again restarts it")
+	g._on_action("quit", null)
 
 	# the Club Cup, start to trophy
 	g._on_action("cup", 0)

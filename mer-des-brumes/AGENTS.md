@@ -18,9 +18,12 @@ Guillaume's decisions so far (keep them unless he changes his mind):
 - 2026-11-27: the player's guns reach 50 m (`Rules.PLAYER_RANGE`; the AI keeps 24 m) and fire at any
   bearing: the loaded battery facing closest to the aim fires (no arcs shown for the player). Each ball
   leaves from its own gun (`Models.gun_spots`, `Game.gun_mouths`) and homes on the ship the red line
-  meets. No ring on the target of the red or purple line; a line fades when it can't act there.
-- Grapple and boarding (2026-11-25): a purple stick (bottom left) and purple line, same handling; letting
-  go throws the grapple at the first ship on the line within `st.grapple` (10 m + 4 per Grappins level).
+  meets. No ring on the red line's target (the purple one has its landing ring since 2026-12-12); a line fades when it can't act there.
+- Grapple and boarding (2026-11-25): a purple stick (bottom left). Since 2026-12-12 its direction AND its
+  reach count: aiming shows a dashed curve and a small ring where the grapple lands (`Game.hook_target`,
+  from `HOOK_MIN` to `st.grapple`, 10 m + 4 per Grappins level); it catches a ship under the ring.
+  At a boarding the swordsmen of the side that threw walk across the rope one by one and duel on the other
+  deck (`Game.boarders`); pistols and muskets keep shooting from their deck.
   Caught: the ships are pulled side by side, guns stop, and the crews and captains fight
   (`Rules.fighters` / `Rules.melee`: blows hit the crew first, the captain last). All of theirs down:
   treasure ×2 (coins and map chance) and a prompt to take the ship (`Rules.take_hull`, your old hull is
@@ -40,6 +43,18 @@ Guillaume's decisions so far (keep them unless he changes his mind):
   Abysses, Volcan. They change the hull, sails, crew clothes and weapons, the balls (snowballs, fireballs...)
   and the boarding puffs. Never bought: each unlocks by a feat (`need`, counted in `s.stats`) when you next
   enter the port, then is chosen for free in the Chantier. Some enemies (level 2+) show styles too.
+- Islands (2026-12-12): bigger (`Rules.ISLE_R`), wooded, with animals (goats, crabs, turtles, parrots) and
+  landmarks (`scripts/isles.gd`). The biggest hold a port of one kind (`Rules.PORTS`): pirate den, royal
+  fort, trading post; others a watchtower, windmill, old fort or lighthouse. All decoration for now:
+  their towers and guns never fire (gameplay effects may come later).
+- Three kinds of ships (2026-12-12, `Rules.FLEET`, `Rules.npc_build`, `Boat.kind`), each sailing out of
+  its own ports: pirates (as before: online attack, offline only defend); the king's corsairs (warriors
+  only, sabres and muskets, little gold; they hunt the other pirates (`Boat.foe`, AI against AI) and you);
+  merchants (lots of gold, one gun a side and one astern, no grapple; never attack, flee when attacked).
+  A ship sunk by another ship pays you nothing.
+- Fight camera (2026-12-12): in a fight the camera comes in on both ships (`Game.fit_zoom`, `cam_zoom`),
+  closest at a boarding, so the crews' musket balls and grenades (`Game.shots`, show only: no damage)
+  and the sword strokes can be seen.
 - Upgrades are capped per hull; past the caps you buy a new hull (Sloop: fast; Frégate: better armed, bow
   and stern guns; Galion). A new hull starts without upgrades.
 - Coins only: the diamond currency was dropped ("stupide"); never reintroduce a premium storage currency.
@@ -76,14 +91,15 @@ under an `## AGENTS.md` heading in the PR body.
 
 ```
 godot --headless --path . --import
-godot --headless --path . --script tests/game_test.gd    # rules, joystick, aim and grapple sticks, boarding, crew, styles, broadsides, AI, sinking, treasure, port
+godot --headless --path . --script tests/game_test.gd    # rules, joystick, aim and grapple sticks, boarding, crew, styles, broadsides, AI, sinking, treasure, port, islands, fleet, fight camera
 godot --headless --path . --script tests/update_test.gd  # self-update: pack download, checks, APK offer
 godot --headless --path . --script tests/icon_test.gd    # project icon and Android launcher layers
 ```
 
 Screenshots (needs a display):
 `xvfb-run -a godot --path . --rendering-method gl_compatibility --resolution 540x1170 --script tools/shots.gd -- /tmp/shots`
-Close-ups of every style and of a boarding: same command with `tools/style_shots.gd`. Tools must `await` a
+Close-ups of every style and of a boarding: same command with `tools/style_shots.gd`. The islands' ports,
+landmarks and animals and the three kinds of ships: `tools/isle_shots.gd`. Tools must `await` a
 frame after `root.add_child(game)` before touching `game.s` (`_ready` hasn't run yet; an error there hangs
 the tool silently).
 
@@ -96,7 +112,9 @@ the tool silently).
   take flat normals from screen derivatives. Heading h faces (sin h, cos h); `rotation.y = h`.
 - `scripts/game.gd` (`Game`): world, player, enemies (`Game.Boat`), combat, balls, effects, treasure, camera.
 - `scripts/crew.gd` (`Crew`): the men on deck (figures per kind and style, places, animation, the port lineup).
-- `scripts/looks.gd` (`Looks`): the colours and weapon shapes of each ship style.
+- `scripts/looks.gd` (`Looks`): the colours and weapon shapes of each ship style (plus `royal` and
+  `negoce`, the corsairs' and merchants' looks, never unlocked by the player).
+- `scripts/isles.gd` (`Isles`): what stands and lives on the islands (ports, landmarks, animals).
 - `scripts/hud.gd` (`Hud`): glass HUD, gauge, joystick, edge arrows, labels, toasts, prompt, the port.
 
 ## Self-update (Android)

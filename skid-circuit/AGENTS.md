@@ -175,3 +175,25 @@ physics, drafting, road dirt".
   1357 m, tightest radius 13.8 m, desert theme, width 16, runoff 5 (runoff 3.5 gave the keyboard driver
   6 wall hits). `apron` (paved run-off, `Car.surface` = "apron", grip 0.85) still works in sim/world but
   Drift Park no longer uses it. Earlier asks still hold: varied radii and straight lengths.
+- **Drift tracks only in Drift** (Guillaume, 2026-12-12: yes to more drift tracks, "drop the ones that are
+  not fit"): the Drift list shows only `"drift": true` tracks (the regular circuits stay for races). Five:
+  Drift Park, Harbour Hook, Snow Snake, Pine Ring (`medal_k` 1.7: its sweepers make big multipliers easy),
+  Mesa Bends. Each comes on tarmac and on dirt ("maybe even the same tracks, but as dirt or as asphalt"):
+  `Tracks.dirt` makes `<id>-dirt` (gravel, rally class, dirt theme); `drift_only()` lists all four
+  variants. Drift-mode surface feel (`Drift.TUNING`, Guillaume: "asphalt should stick, and when you go
+  into drift, should be quite sudden... dirt should be more progressive because you have less grip"):
+  `onset_*` (curve of the hold-to-slide ramp), `slide_from_*`, `kick_*` (turn rate once it lets go),
+  `loose_k` (extra dirt grip loss). Races keep the old curve. `drift_test` prints both slide curves.
+- **Drift race and Score Attack** (Guillaume, 2026-12-12: drift is the main act; "it's not the fastest who
+  wins. It's the one with the most points at the end. But if you arrive first, you have no point deduction.
+  But as soon as the first arrives, the others start losing points"). Main menu row 1 "Drift" opens
+  `Game.show_drift_modes`: **Race** (mode `drift_race`) and **Score Attack** (mode `drift`, the solo drift
+  mode, renamed: "score attack kind of sells it"). A drift race is `Drift.RACE_RIVALS` (3) rivals,
+  `RACE_LAPS` (2), the drift feel, one `Drift` scorer per car in a `Drift.Battle` (`Drift.battle(race)`):
+  once the first car finishes, every car still racing loses `BLEED` (100) points a second (it can go below
+  zero) until it finishes; the race ends when all are home or `CUTOFF` s after the first. Most points wins.
+  Rivals drop the racing AI and drive as `Drift.Rival` (the keyboard drifter with a reaction delay and a
+  style from `STYLES`: `eager` < 1 slides earlier, slower). Tuned so the winner scores about bronze to
+  silver of Score Attack's targets, and the first home doesn't always win. HUD: place and gap by points,
+  "-100 a second" while bleeding. Wins per circuit in save section `drift_wins`. Screens:
+  `--screen=drift_modes|drift_race|drift_race_results`; `--track=<id> --mode=drift_race --autoplay`.

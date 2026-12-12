@@ -83,7 +83,7 @@ func step(c: Sim.Car, dt: float) -> Array:
 	_was_off = _off > OFF_GRACE
 	_knocks = c.knocks
 	if why != "":
-		var pen := mini(PENALTY, score)
+		var pen := clampi(score, 0, PENALTY)
 		score -= pen
 		penalties += pen
 		if chain > 0.0:
@@ -178,7 +178,13 @@ static func praise(points: int) -> String:
 
 ## The handling in drift mode: the Medium feel the player knows, but the throttle stays half on
 ## in a held turn, so a slide is driven on the power instead of bogging down.
-const TUNING := {"lift": 0.5}
+# How the surfaces feel (Guillaume, 2026-12-12: "asphalt should stick, and when you go into drift,
+# should be quite sudden, because you lose grip ... dirt should be more progressive because you have
+# less grip"). Tarmac: the tail holds, then lets go all at once and the car is sliding. Dirt: less
+# grip, and the slide starts early and grows as you hold the turn. Races keep their own feel.
+const TUNING := {"lift": 0.5,
+	"onset_tarmac": 3.2, "slide_from_tarmac": 0.62, "kick_tarmac": 1.35,
+	"onset_gravel": 0.7, "slide_from_gravel": 0.3, "kick_gravel": 0.8, "loose_k": 0.85}
 const LEVEL := "normal"
 
 ## Medal targets for a circuit (bronze, silver, gold), from how much it turns: every radian of
@@ -196,7 +202,8 @@ static func targets(def: Dictionary) -> Array:
 	var turn := 0.0
 	for i in t.n:
 		turn += absf(t.curv[i]) * t.ds
-	var base := turn * PER_RADIAN * LAPS
+	# medal_k: a track whose long sweepers make big multipliers easy asks for more
+	var base: float = turn * PER_RADIAN * LAPS * def.get("medal_k", 1.0)
 	_targets[def.id] = [_round(base * 1.5), _round(base * 3.0), _round(base * 5.0)]
 	return _targets[def.id]
 
@@ -213,3 +220,171 @@ static func medals(def: Dictionary, best: int) -> int:
 
 static func _round(v: float) -> int:
 	return maxi(500, roundi(v / 500.0) * 500)
+
+
+# ---------------------------------------------------------------------------------------
+# Drift race (Guillaume, 2026-12-12): race rivals on the same scoring. The most points at the end
+# wins, not the first home. The first car across the line loses nothing, but from that moment every
+# car still racing bleeds points each second until it finishes: slide to score, but don't dawdle.
+
+const RACE_RIVALS := 3
+const RACE_LAPS := 2
+## Points lost per second by each car still racing once the first car has finished. Each rival
+## style slides about 25-35 points a second over a race (banked, multipliers in); the bleed is
+## a big multiple of that, so a second behind costs more than any slide can earn back.
+const BLEED := 100
+## After the first finish, the race ends anyway after this long (the rest stop bleeding there).
+const CUTOFF := 20.0
+
+
+## An AI drifter: the drifting keyboard driver with a reaction time, and a style. `eager` < 1
+## throws the car sideways earlier (more sliding, slower); `look` shifts where it aims.
+class Rival:
+	var react := 0.15
+	var eager := 1.0
+	var look := 0.0
+	var lane := 0.0       # aims this far right of the racing line (m), drifting slowly
+	var wobble := 0.0
+	var decide := 0.0
+	var queue := []        # [time, key] decided but not yet acted on (reaction time)
+	var key := 0.0
+
+
+## Rival styles, from the tidiest racer to the biggest showboat. Picked per car in order.
+const STYLES := [
+	{"react": 0.13, "eager": 1.0, "look": 1.0},   # races: slides only when the corner asks
+	{"react": 0.15, "eager": 0.95, "look": 0.0},  # balanced
+	{"react": 0.17, "eager": 0.9, "look": -0.5},  # throws it sideways a little early
+	{"react": 0.15, "eager": 0.97, "look": 0.5},
+]
+
+
+static func make_rival(i: int) -> Rival:
+	var r := Rival.new()
+	var st: Dictionary = STYLES[i % STYLES.size()]
+	r.react = st.react + randf() * 0.03
+	r.eager = st.eager + (randf() - 0.5) * 0.06
+	r.look = st.look
+	r.wobble = randf() * 10.0
+	return r
+
+
+## Drives a rival for this frame (called before Sim.step_race): decides a key 12 times a second
+## and acts on it after its reaction time, like the keyboard driver in the tests.
+static func drive(c: Sim.Car, r: Rival, t: Sim.Track, cars: Array, time: float) -> void:
+	if time >= r.decide:
+		r.decide = time + 1.0 / 12.0
+		# keep a little room from the car ahead on the same line
+		var dodge := sin(time * 0.3 + r.wobble) * 1.5
+		for oc in cars:
+			var o: Sim.Car = oc
+			if o == c:
+				continue
+			var di: int = (o.idx - c.idx + t.n) % t.n
+			if di > 0 and di * t.ds < 18.0 and absf(o.off - c.off) < 3.0:
+				dodge += -3.0 if o.off > c.off else 3.0
+		r.lane += (dodge - r.lane) * 0.3
+		r.queue.append([time + r.react, rival_key(t, c, r)])
+	while not r.queue.is_empty() and r.queue[0][0] <= time:
+		r.key = r.queue.pop_front()[1]
+	c.in_steer = r.key
+	c.in_analog = false
+
+
+static func rival_key(t: Sim.Track, p: Sim.Car, r: Rival) -> float:
+	var k := (p.idx + roundi((8.0 + r.look + p.s * 0.45) / t.ds)) % t.n
+	var lim := t.half - 2.0
+	var off := clampf(t.line_d[k] + r.lane, -lim, lim)
+	var tx := t.x[k] + t.nx[k] * off
+	var ty := t.y[k] + t.ny[k] * off
+	var ang := Sim.wrap_angle(atan2(ty - p.y, tx - p.x) - p.h)
+	var want := signf(ang) if absf(ang) > 0.07 else 0.0
+	var corner := Sim.corner_ahead(t, p.idx, p.s)
+	if corner[0] != 0.0 and p.s > corner[1] * r.eager:
+		want = corner[0]
+	if absf(p.off) > t.half and sin(p.va - t.heading(p.idx)) * signf(p.off) > 0.0:
+		want = -signf(p.off)
+	return want
+
+
+## A drift race in progress: one scorer per car, the bleed after the first finish.
+class Battle:
+	var scores := {}       # Car -> Drift
+	var rivals := {}       # Car -> Rival (AI cars only)
+	var first_at := -1.0   # race time the first car finished (-1: nobody yet)
+	var bled := {}         # Car -> points lost to the bleed so far
+	var _bleed_acc := {}   # Car -> fraction of a point not yet taken
+	var over := false
+
+	## The points a car has now: its score plus the chain it would bank.
+	func total(c: Sim.Car) -> int:
+		var d: Drift = scores[c]
+		return d.score + d.pending()
+
+	## Advances every car's scoring and the bleed. Call after Sim.step_race with its events.
+	## Returns the scoring events of each car: [[car, event], ...].
+	func step(race: Sim.Race, dt: float, events: Array) -> Array:
+		var out := []
+		for e in events:
+			if e.type == "finish":
+				var d: Drift = scores[e.car]
+				for b in d.bank():
+					out.append([e.car, b])
+				if first_at < 0.0:
+					first_at = race.time
+		for c in race.cars:
+			var d: Drift = scores[c]
+			if c.lap >= 1 and not c.finished and race.time > 0.0:
+				for ev in d.step(c, dt):
+					out.append([c, ev])
+			if first_at >= 0.0 and not c.finished and not over:
+				_bleed_acc[c] = _bleed_acc.get(c, 0.0) + BLEED * dt
+				var take: int = int(_bleed_acc[c])
+				if take > 0:
+					_bleed_acc[c] -= take
+					d.score -= take  # may go below zero: crawling home is worse than nothing
+					bled[c] = bled.get(c, 0) + take
+		if first_at >= 0.0 and not over:
+			var all_in := race.cars.all(func(c): return c.finished)
+			if all_in or race.time - first_at > CUTOFF:
+				over = true
+				for c in race.cars:
+					if not c.finished:
+						for b in (scores[c] as Drift).bank():
+							out.append([c, b])
+		return out
+
+	func bleeding(c: Sim.Car) -> bool:
+		return first_at >= 0.0 and not c.finished and not over
+
+	## Cars by points, most first (ties: the earlier finisher).
+	func order(race: Sim.Race) -> Array:
+		var cars := race.cars.duplicate()
+		cars.sort_custom(func(a, b):
+			var ta: int = total(a)
+			var tb: int = total(b)
+			if ta != tb:
+				return ta > tb
+			return race.finish_order.find(a) < race.finish_order.find(b) if a.finished and b.finished else a.finished)
+		return cars
+
+
+## Sets up a drift race's scoring on a race made by Sim.make_race (rivals get their drivers here:
+## their Sim AI is taken off so they drift instead of racing the line).
+static func battle(race: Sim.Race) -> Battle:
+	var b := Battle.new()
+	var i := 0
+	for c in race.cars:
+		b.scores[c] = Drift.new(race.track.half)
+		if not c.is_player:
+			c.ai = null
+			c.skill = 1.0
+			b.rivals[c] = make_rival(i)
+			i += 1
+	return b
+
+
+## Drives every rival for this frame.
+static func drive_rivals(b: Battle, race: Sim.Race) -> void:
+	for c in b.rivals:
+		drive(c, b.rivals[c], race.track, race.cars, race.time)

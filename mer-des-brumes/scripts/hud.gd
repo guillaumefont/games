@@ -865,7 +865,13 @@ func _update_labels(hide: bool) -> void:
 		var name_l: Label = l.get_child(0)
 		name_l.text = "%s · %s" % [e.name, Rules.HULLS[e.hk].name]
 		name_l.add_theme_color_override("font_color", Color8(0xff, 0xc4, 0xae) if foe else FOAM)
-		(l.get_child(1) as Label).text = "hors ligne · défense auto" if e.offline else "en ligne"
+		var sub := "hors ligne · défense auto" if e.offline else "en ligne"
+		match e.kind:
+			"corsaire":
+				sub = "corsaire du roi · chasse les pirates"
+			"marchand":
+				sub = "marchand · riche cargaison"
+		(l.get_child(1) as Label).text = sub
 		var bar: Bar = l.get_child(2)
 		bar.ratio = maxf(0, e.hp / e.max_hp)
 		bar.queue_redraw()

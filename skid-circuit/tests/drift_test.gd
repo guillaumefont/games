@@ -3,7 +3,7 @@ extends SceneTree
 ##   godot --headless --path . --script tests/drift_test.gd
 ## The scoring rules (a slide scores, a quick second slide links and multiplies, a pause banks the
 ## chain, a wall or the grass loses it), the medal targets, and the drifting keyboard driver on
-## every circuit: it slides about as much as the medal targets assume, and stays under gold.
+## every drift track: it slides about as much as the medal targets assume, and stays under gold.
 
 var fails := 0
 
@@ -16,9 +16,11 @@ func check(ok: bool, what: String) -> void:
 
 func _init() -> void:
 	rules()
+	feel()
 	var ratios := []
-	for def in Tracks.ALL:
-		ratios.append(run(def))
+	for id in Tracks.drift_only():  # drift mode runs only on the tracks built for it, tarmac and dirt
+		if not id.ends_with("-r"):
+			ratios.append(run(Tracks.by_id(id)))
 	ratios.sort()
 	var med: float = ratios[ratios.size() / 2]
 	check(med > 0.6 and med < 1.6, "the keyboard drifter's slide points match what the medal targets assume (%.2f x)" % med)
@@ -109,6 +111,78 @@ func rules() -> void:
 	check(z.chain == 0.0, "a wobble or a slow spin scores nothing")
 	var tg := Drift.targets(Tracks.ALL[0])
 	check(tg[0] < tg[1] and tg[1] < tg[2], "medal targets rise bronze < silver < gold %s" % str(tg))
+	battle_rules()
+
+
+## Drift race: the first car home keeps its points, every car still racing then loses BLEED a
+## second (never below zero), and the race ends when all are home or after CUTOFF.
+func battle_rules() -> void:
+	var t := Sim.build_track(Tracks.by_id(Tracks.drift_only()[0]))
+	var race := Sim.make_race(t, {"rivals": 2, "mode": "drift_race", "laps": 1, "player_slot": 0})
+	var b := Drift.battle(race)
+	var a: Sim.Car = race.cars[0]
+	var c1: Sim.Car = race.cars[1]
+	var c2: Sim.Car = race.cars[2]
+	for c in race.cars:
+		(b.scores[c] as Drift).score = 5000
+	race.time = 10.0
+	a.finished = true
+	race.finish_order.append(a)
+	b.step(race, 0.0, [{"type": "finish", "car": a, "place": 1}])
+	for i in 60:
+		b.step(race, 1.0 / 60.0, [])
+	check(b.bled.get(a, 0) == 0 and (b.scores[a] as Drift).score == 5000, "the first home loses nothing")
+	check(absi(b.bled.get(c1, 0) - Drift.BLEED) <= 1, "a car still racing loses %d a second (%d)" % [Drift.BLEED, b.bled.get(c1, 0)])
+	c1.finished = true
+	race.finish_order.append(c1)
+	var at := (b.scores[c1] as Drift).score
+	for i in 60:
+		b.step(race, 1.0 / 60.0, [])
+	check((b.scores[c1] as Drift).score == at, "a car stops losing points once home")
+	(b.scores[c2] as Drift).score = 50
+	for i in roundi(Drift.CUTOFF * 60.0) + 2:
+		race.time += 1.0 / 60.0
+		b.step(race, 1.0 / 60.0, [])
+	check((b.scores[c2] as Drift).score < 0, "the clock can take a score below zero (%d)" % (b.scores[c2] as Drift).score)
+	check(b.over, "the race ends %.0f s after the first finish even if a car is still out" % Drift.CUTOFF)
+	check(b.order(race)[0] == c1 or b.order(race)[0] == a, "the order is by points")
+
+
+## Asphalt sticks, then lets go at once; dirt slides early and builds (Guillaume, 2026-12-12). A car at
+## speed on the start straight holds a full turn: the slide angle over the first second, each surface.
+func slide_curve(def: Dictionary) -> Array:
+	var t := Sim.build_track(def)
+	var tuning: Dictionary = Sim.HANDLING[Drift.LEVEL].duplicate()
+	tuning.merge(Drift.TUNING, true)
+	var cls := Sim.track_class(def)
+	var race := Sim.make_race(t, {"rivals": 0, "mode": "drift", "laps": 2, "player_slot": 0, "tuning": tuning, "car_class": cls, "player_model": Sim.CLASS_MODELS[cls][0]})
+	var p := race.cars[0]
+	for i in 600:  # up to speed down the straight
+		Sim.step_race(race, 1.0 / 60.0)
+		if p.s > 26.0 and race.time > 2.0:
+			break
+	var out := []
+	for i in 60:
+		p.in_steer = -1.0
+		Sim.step_race(race, 1.0 / 60.0)
+		if i % 6 == 5:
+			out.append(rad_to_deg(absf(p.body_slip)))
+	return out
+
+
+func feel() -> void:
+	var road := slide_curve(Tracks.by_id("driftpark"))
+	var dirt := slide_curve(Tracks.by_id("driftpark-dirt"))
+	var fmt := func(a): return " ".join(a.map(func(v): return "%.0f" % v))
+	print("     slide angle every 0.1 s holding a turn, asphalt: %s" % fmt.call(road))
+	print("     slide angle every 0.1 s holding a turn, dirt:    %s" % fmt.call(dirt))
+	check(dirt[1] > road[1] + 3.0, "dirt starts sliding sooner (%.0f vs %.0f deg at 0.2 s)" % [dirt[1], road[1]])
+	var jump_road := 0.0
+	var jump_dirt := 0.0
+	for i in range(1, road.size()):
+		jump_road = maxf(jump_road, road[i] - road[i - 1])
+		jump_dirt = maxf(jump_dirt, dirt[i] - dirt[i - 1])
+	check(jump_road > jump_dirt * 1.3, "asphalt lets go suddenly (+%.0f deg in 0.1 s vs +%.0f on dirt)" % [jump_road, jump_dirt])
 
 
 ## The drifting keyboard driver (Drift.bot_key with a human's 0.15 s reaction) runs two laps.
