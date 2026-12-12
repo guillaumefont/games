@@ -11,6 +11,7 @@ signal menu_pressed
 signal back_pressed
 signal option_changed(key: String, value: Variant)
 signal update_pressed
+signal editor_pressed
 signal board_pressed            # open the board picker
 signal board_step(d: int)       # picker: previous (-1) / next (+1) board
 signal board_play               # picker: play the board on show
@@ -280,6 +281,9 @@ func show_menu(o: Dictionary, from: String) -> void:
 	update_note = _label(box, str(o.get("note", "")), 18, Color(Stage.NAVY, 0.7), bold)
 	update_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	update_note.visible = update_note.text != ""
+	if o.get("editor", false):
+		_section(box, "MAKE A BOARD")
+		_button(box, "BOARD EDITOR", false, func(): editor_pressed.emit())
 	var gap := Control.new()
 	gap.custom_minimum_size.y = 4
 	box.add_child(gap)
