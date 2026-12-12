@@ -756,7 +756,7 @@ func _home_rows() -> Array:
 	# drift mode (Guillaume, 2026-12-11: "the fun part is the drift"): scored slides, no rivals
 	var dbest := 0
 	var dname := ""
-	for id in Cups.open_tracks():
+	for id in Tracks.drift_only() + Cups.open_tracks():
 		var d := Tracks.by_id(id)
 		var b := Save.drift_best(id)
 		if b > dbest:
@@ -796,6 +796,8 @@ func show_tracks(kind: String) -> void:
 	hud.screen.set_meta("sub", true)
 	# grouped by ground, road then dirt, under one tag each (the class is picked after the circuit)
 	var ids := Cups.open_tracks()
+	if kind == "drift":
+		ids = Tracks.drift_only() + ids  # the drift tracks first
 	var grounds := []
 	for id in ids:
 		if not grounds.has(Tracks.surface(Tracks.by_id(id))):

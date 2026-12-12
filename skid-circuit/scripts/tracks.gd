@@ -51,6 +51,18 @@ const ALL := [
 		"width": 14.5, "runoff": 6.0, "theme": "desert",
 		"points": [[0, 0], [140, -10], [220, 30], [230, 100], [170, 140], [200, 210], [160, 270], [80, 260], [40, 200], [-30, 230], [-100, 200], [-110, 120], [-75, 75], [-80, 25]],
 	},
+	# A drift track (Guillaume, 2026-12-11, after playing drift mode: "Sliding feels good but the track
+	# is not appropriate. Design a special track to chain good drifts"). Raced in Drift mode only.
+	# Big constant-radius bends flicking straight into the next one (never more than ~30 m of straight
+	# after the start, so a slide links within the grace), a carousel, and paved run-off (`apron`):
+	# a slide that runs wide or cuts the apex stays on tarmac and keeps its chain; the tyre walls end it.
+	{
+		"id": "driftpark", "name": "Drift Park", "blurb": "Built to slide: linked bends, paved run-off", "laps": 2,
+		"width": 18.0, "runoff": 9.0, "apron": 7.0, "theme": "harbour", "drift": true,
+		# the drifting test driver links most of a lap here and scores 20 000 - 30 000
+		"drift_targets": [8000, 20000, 40000],
+		"points": [[0, 0], [14, 0], [29, 0], [43, 0], [57, 0], [72, 0], [86, 0], [100, 0], [115, 0], [129, 0], [144, 0], [157, 2], [169, 8], [178, 16], [185, 28], [188, 41], [188, 54], [183, 66], [175, 77], [165, 85], [154, 93], [147, 104], [145, 118], [147, 131], [153, 142], [160, 154], [161, 168], [158, 181], [149, 191], [137, 198], [124, 200], [111, 196], [100, 188], [92, 178], [84, 169], [72, 160], [59, 156], [44, 156], [31, 162], [21, 172], [15, 185], [9, 199], [-1, 210], [-13, 218], [-28, 222], [-42, 221], [-57, 217], [-69, 208], [-82, 199], [-98, 196], [-114, 200], [-127, 204], [-141, 202], [-154, 195], [-163, 184], [-167, 170], [-167, 156], [-161, 143], [-150, 134], [-137, 128], [-123, 126], [-108, 123], [-96, 118], [-86, 111], [-78, 100], [-73, 88], [-72, 75], [-75, 62], [-79, 48], [-77, 33], [-71, 20], [-61, 9], [-48, 2], [-34, 0], [-17, 0]],
+	},
 	# Rally stages (Guillaume, 2026-12-07: "Kind of feel like there's a rally"): gravel, raced by
 	# rally cars only. A first trial of car classes.
 	{
@@ -83,6 +95,15 @@ static func reversed(def: Dictionary) -> Dictionary:
 ## The ground a circuit is on: "tarmac" (road) or "gravel" (dirt).
 static func surface(def: Dictionary) -> String:
 	return def.get("surface", "tarmac")
+
+
+## Tracks built for drift mode only (never in a cup, a quick race or a time trial).
+static func drift_only() -> Array:
+	var out := []
+	for d in ALL:
+		if d.get("drift", false):
+			out.append_array([d.id, d.id + "-r"])
+	return out
 
 
 static func by_id(id: String) -> Dictionary:
