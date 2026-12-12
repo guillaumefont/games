@@ -412,6 +412,8 @@ def compile_board(desc, lenient=False):
         part("bank", _bank, desc["bank"])
     for name, t in desc.get("standups", {}).items():
         part(f"standups.{name}", _standup, name, t)
+    for name, bl in desc.get("blocks", {}).items():
+        part(f"blocks.{name}", _block, name, bl)
     for name, g in desc.get("gates", {}).items():
         part(f"gates.{name}", _gate, name, g)
     for name, t in desc.get("standup_banks", {}).items():
@@ -985,6 +987,15 @@ def _standup_bank(b, name, t):
     outline = face + back[::-1] + [face[0]] if back else face
     b.solid("target", f"standup bank {name}", outline, 0.3)
     b.ok(True, f"Standup bank {name}", f"{len(face) - 1} targets, closed behind")
+
+
+def _block(b, name, bl):
+    """Guillaume, 2026-12-12: "assemble groups that belong together as blocks": a solid island
+    (wood/plastic) filling the dead space between parts, outlined by `pts` (closed)."""
+    pts = [cell(p) for p in bl["pts"]]
+    b.solid("wall", f"block {name}", pts + [pts[0]], 0.3)
+    b.spec.setdefault("blocks", []).append({"name": name, "pts": [list(p) for p in pts]})
+    b.ok(True, f"Block {name}", f"solid island, {len(pts)} corners")
 
 
 def _gate(b, name, g):
