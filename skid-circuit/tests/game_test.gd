@@ -52,7 +52,29 @@ func _process(_d: float) -> bool:
 	check(g.state == "results" and g.tut.done, "tutorial completed by the autopilot")
 	check(Save.setting("tutorial_done", false), "tutorial remembered as done")
 	g._on_action("menu", null)
-	check(Cups.open_tracks().size() == 3 + rally_tracks(), "only the Club Cup tracks and the Rally Cup's stages are open at first")
+	check(Cups.open_tracks() == Tracks.listed() and Tracks.ALL.size() == 5, "every drift track is open from the start, and only those (%d)" % Tracks.ALL.size())
+	check(Cups.ALL.all(func(c): return c.tracks.all(func(id): return Tracks.variants().has(id))), "every cup runs on the drift tracks")
+	# a save from before (records, medals, ghosts on the removed circuits) still loads: old ids are ignored
+	Save.set_v("records", "pines", 61.0)
+	Save.set_v("medals", "canyon/easy", true)
+	check(Tracks.by_id("pines").id == Tracks.ALL[0].id and g._home_rows().size() == 5, "an old circuit id from a save falls back to a drift track")
+	Save.cfg().erase_section_key("records", "pines")
+	Save.cfg().erase_section_key("medals", "canyon/easy")
+	# no road/dirt choice: the car picks the ground (rally cars the dirt version, the rest tarmac)
+	var keep_model = Save.setting("car_model", 0)
+	Save.set_setting("car_model", Sim.CLASS_MODELS.rally[0])
+	g._on_action("pick", "quick")
+	g._on_action("choose", ["quick", "mesa-r"])
+	if g.state == "menu" and g.car_pick.size() > 0:
+		check(g.cars_for(Tracks.by_id("mesa-r")).any(func(mi): return Sim.class_of(mi) == "rally") and g.cars_for(Tracks.by_id("mesa-r")).any(func(mi): return Sim.class_of(mi) == "gt"), "every class can pick a circuit")
+	g._on_action("menu", null)
+	g._on_action("car", ["drift", "mesa-r", Sim.CLASS_MODELS.rally[0]])
+	check(g.state == "race" and g.track_def.id == "mesa-dirt-r" and Tracks.surface(g.track_def) == "gravel", "a rally car takes the dirt version (%s)" % g.track_def.id)
+	g._on_action("quit", null)
+	g._on_action("car", ["drift", "mesa", Sim.CLASS_MODELS.gt[0]])
+	check(g.state == "race" and g.track_def.id == "mesa" and Tracks.surface(g.track_def) == "tarmac", "a GT car takes the tarmac one (%s)" % g.track_def.id)
+	g._on_action("quit", null)
+	Save.set_setting("car_model", keep_model)
 	# the Rally Cup (a trial of car classes): rally cars only, yours swapped in if you drive another
 	var ri := Cups.ALL.map(func(c): return c.id).find("rally")
 	g.cup_run = {"cup": ri, "round": 0, "points": {}, "level": g.race_level}
@@ -111,7 +133,7 @@ func _process(_d: float) -> bool:
 	check(ta.spin > t0.spin and ta.slide < t0.slide and ta.catch < t0.catch, "Angle: a wider slide that lasts longer")
 	check(tc.drift_delay < t0.drift_delay and tc.grip_g > t0.grip_g, "Control: breaks loose on demand, follows its nose")
 	Garage.choose(wedge)
-	g._on_action("quick", "pines")
+	g._on_action("quick", "driftpark")
 	check(g.player.model == wedge and g.player.tun.grip_g > g.race.tun.grip_g and g.player.tun.top_k > 1.0, "the Wedge races with its ratings (grip %.2f vs %.2f)" % [g.player.tun.grip_g, g.race.tun.grip_g])
 	var rival_gt := true
 	for c in g.race.cars:
@@ -153,7 +175,7 @@ func _process(_d: float) -> bool:
 
 	# the touch wheel: a quarter turn of the finger round it steers 3/4 right; let go, it centres
 	g.autoplay = false
-	g._on_action("quick", "pines")
+	g._on_action("quick", "driftpark")
 	var c: Vector2 = g.hud.wheel.centre()
 	var ev := InputEventScreenTouch.new()
 	ev.index = 0
@@ -182,6 +204,9 @@ func _process(_d: float) -> bool:
 		g._process(1.0 / 30.0)
 	check(absf(g.player.in_steer) < 0.05, "let go: the wheel springs back (%.2f after 0.3 s)" % g.player.in_steer)
 	# a hard wall knock: a short bump, then calm (the shake used to never stop)
+	# (from a standstill on the start straight, so the steering test above can't knock it into another wall)
+	g.player.idx = 0
+	Sim.reset_car(g.race.track, g.player)
 	g.player.hit = 1.0
 	for k in 30:
 		g._process(1.0 / 30.0)
@@ -190,24 +215,24 @@ func _process(_d: float) -> bool:
 	g._on_action("quit", null)
 
 	# quick race to the results screen
-	g._on_action("quick", "pines")
+	g._on_action("quick", "driftpark")
 	check(g.state == "race" and g.race.cars.size() == 6, "quick race: six cars on the grid")
 	var t := run_until(g, func(): return g.state == "results", 400.0)
 	check(g.state == "results", "quick race finishes (%.0f s)" % t)
 	check(g.player.finished and g.player.place >= 1, "player placed %d" % g.player.place)
-	check(Save.best_lap("pines") > 0.0, "lap record saved: %s" % Hud.fmt(Save.best_lap("pines")))
+	check(Save.best_lap("driftpark") > 0.0, "lap record saved: %s" % Hud.fmt(Save.best_lap("driftpark")))
 	g._on_action("results_next", null)
 	check(g.state == "menu", "back to the menu")
 
 	# levels and medals: each circuit has a bronze (Easy), silver (Medium) and gold (Hard) medal
-	g._on_action("choose", ["quick", "pines"])
+	g._on_action("choose", ["quick", "driftpark"])
 	check(g.hud.screen != null and g.state == "menu", "picking a circuit asks for the level")
-	g._on_action("level", ["quick", "pines", "pro"])
+	g._on_action("level", ["quick", "driftpark", "pro"])
 	check(g.state == "race" and g.race_level == "pro" and is_equal_approx(g.race.tun.top, Sim.TUNING.top), "Hard races at full speed")
 	g._on_action("quit", null)
-	check(not Save.medal("harbour", "pro") and Save.award_medal("harbour", "pro") and Save.medal("harbour", "pro") and not Save.award_medal("harbour", "pro"),
+	check(not Save.medal("harbourhook", "pro") and Save.award_medal("harbourhook", "pro") and Save.medal("harbourhook", "pro") and not Save.award_medal("harbourhook", "pro"),
 		"a medal is won once and kept")
-	g._on_action("level", ["quick", "pines", "easy"])
+	g._on_action("level", ["quick", "driftpark", "easy"])
 	g._on_action("quit", null)
 
 	# the garage: models and paints; the paint goes on the car and colours the HUD
@@ -215,7 +240,7 @@ func _process(_d: float) -> bool:
 	g._on_action("garage_model", 1)
 	g._on_action("garage_paint", 5)
 	check(Garage.model_index() == 1 and Ui.accent == Garage.PAINTS[5].color, "garage: model and paint saved, the HUD takes the paint")
-	g._on_action("quick", "harbour")
+	g._on_action("quick", "harbourhook")
 	check(g.player.model == 1 and g.player.color == Garage.PAINTS[5].color, "the player races the chosen car")
 	var clash := false
 	for rc in g.race.cars:
@@ -241,9 +266,9 @@ func _process(_d: float) -> bool:
 	g._on_action("menu", null)
 
 	# time trial: two laps, a ghost appears
-	g._on_action("trial", "harbour")
+	g._on_action("trial", "harbourhook")
 	run_until(g, func(): return g.player.lap >= 3, 300.0)
-	check(Save.ghost("harbour").size() > 100, "ghost saved (%d poses)" % Save.ghost("harbour").size())
+	check(Save.ghost("harbourhook").size() > 100, "ghost saved (%d poses)" % Save.ghost("harbourhook").size())
 	check(g.world.ghost_on, "ghost shown on the next lap")
 	g._on_action("pause", null)
 	check(g.state == "pause", "pause")
@@ -271,9 +296,9 @@ func _process(_d: float) -> bool:
 	# others lose points until they finish; the results rank by points
 	g._on_action("drift_modes", null)
 	g._on_action("pick", "drift_race")
-	g._on_action("choose", ["drift_race", Tracks.drift_only()[0]])
+	g._on_action("choose", ["drift_race", Tracks.listed()[0]])
 	if g.state == "menu":
-		g._on_action("car", ["drift_race", Tracks.drift_only()[0], g.garage_view])
+		g._on_action("car", ["drift_race", Tracks.listed()[0], g.garage_view])
 	check(g.state == "race" and g.battle != null and g.race.cars.size() == Drift.RACE_RIVALS + 1, "drift race: %d rivals on the grid" % Drift.RACE_RIVALS)
 	check(g.race.cars.all(func(c): return c.is_player or c.ai == null), "drift race: rivals drive as drifters, not the racing AI")
 	run_until(g, func(): return g.state == "results", 400.0)
@@ -303,25 +328,7 @@ func _process(_d: float) -> bool:
 	print("     club cup trophy: %d, points %s" % [tr, str(g.cup_run)])
 	check(g.state == "menu" and g.cup_run.is_empty(), "cup ends on the final standings")
 	if tr >= 1:
-		check(Cups.unlocked(1, g.race_level) and Cups.open_tracks().size() == tracks_of(["club", "national", "muscle", "rally"]), "the National Cup opens (and the Muscle Cup)")
+		check(Cups.unlocked(1, g.race_level) and Cups.unlocked(Cups.ALL.map(func(c): return c.id).find("muscle"), g.race_level), "the National Cup opens (and the Muscle Cup)")
 	print("all checks passed" if fails == 0 else "%d FAILED" % fails)
 	quit(1 if fails else 0)
 	return true
-
-
-## The Rally Cup is open from the start while it is a trial: its stages count among the open tracks.
-## How many different tracks these cups race on.
-func tracks_of(ids: Array) -> int:
-	var seen := {}
-	for c in Cups.ALL:
-		if ids.has(c.id):
-			for t in c.tracks:
-				seen[t] = true
-	return seen.size()
-
-
-func rally_tracks() -> int:
-	for c in Cups.ALL:
-		if c.get("open", false):
-			return c.tracks.size()
-	return 0

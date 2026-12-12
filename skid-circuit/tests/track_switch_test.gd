@@ -21,7 +21,7 @@ func _initialize() -> void:
 	Save.set_setting("tutorial_offered", true)
 	for cup in Cups.ALL:
 		Save.offer_trophy(cup.id, 1)  # open every track
-	ids = Cups.open_tracks()
+	ids = Tracks.variants()
 	g = load("res://scenes/main.tscn").instantiate()
 	root.add_child(g)
 

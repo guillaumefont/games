@@ -6,6 +6,11 @@ extends SceneTree
 
 var fails := 0
 
+const FIGURE_EIGHT := {
+	"id": "eight", "name": "Figure Eight", "laps": 3, "width": 13.0, "runoff": 5.0, "theme": "harbour",
+	"points": [[-40, -40], [80, 80], [150, 125], [215, 110], [240, 55], [225, -5], [175, -40], [110, -55], [70, -20], [0, 40], [-70, 100], [-140, 125], [-210, 105], [-240, 50], [-225, -10], [-170, -50], [-110, -80]],
+}
+
 
 func check(ok: bool, what: String) -> void:
 	print(("  ok   " if ok else "  FAIL ") + what)
@@ -27,8 +32,7 @@ func _init() -> void:
 	# Muscle cars (big power, little grip, Guillaume: "quick from the start but should handle like
 	# shit") are measured on their own cup's wide circuits; they're a handful on the tight ones.
 	for id in Cups.ALL.filter(func(c): return c.get("class", "") == "muscle")[0].tracks:
-		for def in [Tracks.by_id(id), Tracks.by_id(id + "-r")]:
-			races(def, "muscle")
+		races(Tracks.by_id(id), "muscle")
 	print("\n%s" % ("all checks passed" if fails == 0 else "%d check(s) failed" % fails))
 	quit(1 if fails > 0 else 0)
 
@@ -62,7 +66,9 @@ func geometry(def: Dictionary) -> void:
 
 ## Where the road crosses itself, a car on the bridge and one passing under don't touch.
 func bridges() -> void:
-	var t := Sim.build_track(Tracks.by_id("eight"))
+	# the old Figure Eight (removed from the game with the other racing circuits on 2026-12-12): the
+	# drift tracks don't cross themselves, but the bridge code stays
+	var t := Sim.build_track(FIGURE_EIGHT)
 	var race := Sim.make_race(t, {"rivals": 1, "mode": "race"})
 	var a := race.cars[0]
 	var b := race.cars[1]
@@ -150,8 +156,8 @@ func handling() -> void:
 
 
 func draft_and_dirt() -> void:
-	# two cars on the long straight of Desert Mile, one 12 m behind the other
-	var t := Sim.build_track(Tracks.by_id("mile"))
+	# two cars on the start straight of Drift Park, one 12 m behind the other
+	var t := Sim.build_track(Tracks.by_id("driftpark"))
 	var race := Sim.make_race(t, {"rivals": 0, "mode": "trial", "laps": 99, "player_slot": 0})
 	var lead := race.cars[0]
 	var chase := Sim.Car.new()
@@ -170,7 +176,7 @@ func draft_and_dirt() -> void:
 
 	# grip: racing line > off line > dirt
 	var c := Sim.Car.new()
-	var tt := Sim.build_track(Tracks.by_id("pines"))
+	var tt := Sim.build_track(Tracks.by_id("driftpark"))
 	var probe := func(off: float) -> float:
 		c.idx = 40
 		var p := tt.pos(40, off)
