@@ -169,6 +169,7 @@ class Seg:
 	var r: float
 	var e: float           # restitution
 	var kind: String       # wall, rubber, sling, drop, standup, gate
+	var hidden := false    # solid but not drawn (a blocker under a ramp, Board: mouth_plastics false)
 	var id: int
 	var one_way := Vector2.ZERO   # if set: solid only from the side this normal points to
 	var along := -1.0      # a ramp's side wall: its distance along the ramp (only a ball near it there hits it)

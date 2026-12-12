@@ -387,8 +387,8 @@ func _walls() -> void:
 	var white := mat(GREEN, 0.7)
 	var rubber := mat(Color("f7f6f1"), 0.9)
 	for s in sim.table.segs:
-		if s.layer > 0:
-			continue     # ramp walls are drawn with their ramp
+		if s.layer > 0 or s.hidden:
+			continue     # ramp walls are drawn with their ramp; hidden blockers not at all
 		match s.kind:
 			"wall":
 				if s.r > 0.0:

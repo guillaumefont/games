@@ -101,7 +101,9 @@ static func build(t: Table, spec: Dictionary) -> void:
 	for bl in spec.get("blocks", []):
 		var pts: Array = bl.pts
 		for i in pts.size():
-			t.segs.append(Table.Seg.new(v2(pts[i]), v2(pts[(i + 1) % pts.size()]), 0.3, 0.4, "wall"))
+			var bs := Table.Seg.new(v2(pts[i]), v2(pts[(i + 1) % pts.size()]), 0.3, 0.4, "wall")
+			bs.hidden = bl.get("style", "") == "hidden"   # a sealed pocket: its outline isn't drawn either
+			t.segs.append(bs)
 	for gt in spec.get("gates", []):
 		var gs := Table.Seg.new(v2(gt.a), v2(gt.b), 0.15, 0.3, "gate")
 		gs.one_way = v2(gt.pass).normalized()
@@ -359,6 +361,7 @@ static func _ramp(t: Table, r: Dictionary, i: int) -> void:
 	var dir := v2(r.dir).normalized()
 	var p := dir.orthogonal()
 	var hw: float = r.half
+	var spec_plastics: bool = t.spec.get("mouth_plastics", true)
 	var a0 := c - dir * float(r.get("mouth_back", MOUTH_BACK))
 	var a1 := c + dir * float(r.get("mouth_front", MOUTH_FRONT))
 	# mouth walls on every layer, or ("own") only on the playfield and this ramp's layer, so that
@@ -377,18 +380,27 @@ static func _ramp(t: Table, r: Dictionary, i: int) -> void:
 			# walls take over (past it, a straight mouth wall cut across a ramp that turns at once:
 			# ENSEMBLE's ramp 3 wedged balls there), and only hit balls near the start (a ramp's
 			# return may pass over its own mouth: ENSEMBLE's ramp 1)
-			var sw := Table.Seg.new(s0 + p * side * hw, (a1 if ly <= 0 else c) + p * side * hw, 0.4, 0.4, "wall")
+			var bare: bool = ly <= 0 and not spec_plastics
+			var sw := Table.Seg.new(s0 + p * side * hw, (a1 if ly <= 0 and not bare else c) + p * side * hw, 0.4, 0.4, "wall")
 			sw.layer = ly
 			if ly > 0:
 				sw.along = 0.0
 			t.segs.append(sw)
+			if bare:
+				# no plastic over the mouth (Guillaume: "remove this"): the wall is drawn up to the
+				# sensor line only; on under the ramp it's still there, unseen
+				var hid := Table.Seg.new(c + p * side * hw, a1 + p * side * hw, 0.4, 0.4, "wall")
+				hid.layer = ly
+				hid.hidden = true
+				t.segs.append(hid)
 			var post := Table.Circle.new(s0 + p * side * hw, 0.7, 0.7, "post")
 			post.layer = ly
 			t.circles.append(post)
 	if r.get("roof", true):
 		var apex := a1 + dir * 2.6
-		t.segs.append(Table.Seg.new(a1 + p * hw, apex, 0.4, 0.3, "wall"))
-		t.segs.append(Table.Seg.new(apex, a1 - p * hw, 0.4, 0.3, "wall"))
+		for rs in [Table.Seg.new(a1 + p * hw, apex, 0.4, 0.3, "wall"), Table.Seg.new(apex, a1 - p * hw, 0.4, 0.3, "wall")]:
+			rs.hidden = not spec_plastics    # under the ramp: unseen without a mouth plastic
+			t.segs.append(rs)
 	var s := Table.Sensor.new(c + p * hw, c - p * hw, "ramp", i)
 	s.layer = -1
 	t.sensors.append(s)
