@@ -48,6 +48,8 @@ extends RefCounted
 ##             passes, one coming the other way is turned down into the field
 ##   corner:   "square": the top right corner squared off (a small rounding) instead of the arch
 ##   corner_r: the square corner's rounding radius (default 5)
+##   ramps also take mouth_back_ext [side -1, side +1]: a mouth wall reaching further down,
+##             mouth_open [side -1, side +1]: a mouth wall splayed out at its front (a funnel)
 ##   deflectors: false: no deflectors at the far ends of the arch (a board without orbits whose own
 ##             lanes take the ball there)
 ##   rails:    [[[x, y]...]...]  plain guide walls on the playfield (lanes drawn by hand)
@@ -57,13 +59,16 @@ extends RefCounted
 ##   paint:    [{pts, w, color}]  painted bands on the playfield (floor lanes), drawing only
 ##   shooter_top: y where the shooter lane's separator stops (a launch ramp takes the ball up; no lane gate)
 ##   blocks:   [{name, pts: [[x, y]...], style}]  solid islands filling dead space (a closed outline;
-##             style "bank": the body of a standup bank)
+##             style "bank": the body of a standup bank, "fill": a small filler drawn like the walls; low: 1 cm tall wood beside the side wall,
+##             under a ramp leaving the board)
 ##   gates:    [{a, b, pass: [x, y]}]  one-way gates: a ball crossing along `pass` goes through
 ##   covers:   {res, z, runs: [[row, x0, x1]...], edge}  raised plastic panels over the dead zones (drawing only)
+##   ramps_outside: true where ramps may ride outside the playfield (tests let balls on a ramp go 7 cm out)
 ##   ramps also take two_way: its far end (on the floor) is an entrance too ("ramp_back" sensor),
 ##             exit_keep: share of its speed a ball keeps leaving the far end (a launch ramp: 1),
 ##             floor_sides: where it runs lower than a ball, its sides are walls on the playfield too
-##   ramps also take: plastic_to (fraction of the length where a plastic ramp becomes a wireform),
+##   ramps also take: ring (a wire's end is a ring the ball drops through, losing its speed),
+##             plastic_to (fraction of the length where a plastic ramp becomes a wireform),
 ##             draw_to (drawn only up to there: it rides onto another ramp), mouth_layers "own"
 ##             (mouth walls on the playfield and its own layer only, so other ramps pass over it),
 ##             mouth_back / mouth_front (mouth wall lengths), roof false (no pointed roof
@@ -96,7 +101,9 @@ static func build(t: Table, spec: Dictionary) -> void:
 	for bl in spec.get("blocks", []):
 		var pts: Array = bl.pts
 		for i in pts.size():
-			t.segs.append(Table.Seg.new(v2(pts[i]), v2(pts[(i + 1) % pts.size()]), 0.3, 0.4, "wall"))
+			var bs := Table.Seg.new(v2(pts[i]), v2(pts[(i + 1) % pts.size()]), 0.3, 0.4, "wall")
+			bs.hidden = bl.get("style", "") == "hidden"   # a sealed pocket: its outline isn't drawn either
+			t.segs.append(bs)
 	for gt in spec.get("gates", []):
 		var gs := Table.Seg.new(v2(gt.a), v2(gt.b), 0.15, 0.3, "gate")
 		gs.one_way = v2(gt.pass).normalized()
@@ -212,6 +219,26 @@ static func build(t: Table, spec: Dictionary) -> void:
 			t.circles.append(Table.Circle.new(Vector2(x, y0), 0.6, 0.7, "post"))
 		for i in g.size() - 1:
 			t.sensors.append(Table.Sensor.new(Vector2(g[i], (y0 + y1) * 0.5), Vector2(g[i + 1], (y0 + y1) * 0.5), "lane", i))
+	if spec.get("pins_as_walls", false):
+		_walls_as_thick_as_pins(t, spec)
+
+
+## Guillaume, 2026-12-12: "each time you've put a pin at the end of a wall, make sure that the wall
+## is as thick as the pin": a post on a wall's end takes the wall's radius, so they read as one
+## piece. (Growing the wall instead narrowed the inlanes of the older boards and trapped balls; a
+## wall's end is round already, so a smaller post opens no gap.)
+static func _walls_as_thick_as_pins(t: Table, spec: Dictionary) -> void:
+	# the top lanes' guides keep their round heads: a ball must roll off them into a lane, never
+	# balance on a pin as thin as the guide
+	var top_y: float = spec.lanes.y1 if spec.has("lanes") else INF
+	for c in t.circles:
+		if c.kind != "post" or absf(c.c.y - top_y) < 0.2:
+			continue
+		for s in t.segs:
+			if s.kind == "wall" and s.r > 0.0 and s.r < c.r and (s.layer == c.layer or s.layer < 0 or c.layer < 0) \
+					and (c.c.distance_to(s.a) < 0.2 or c.c.distance_to(s.b) < 0.2):
+				c.r = s.r
+				break
 
 
 ## Cabinet walls, plunger, shooter lane and its gate, and the deflectors at the top of the arch
@@ -334,23 +361,46 @@ static func _ramp(t: Table, r: Dictionary, i: int) -> void:
 	var dir := v2(r.dir).normalized()
 	var p := dir.orthogonal()
 	var hw: float = r.half
+	var spec_plastics: bool = t.spec.get("mouth_plastics", true)
 	var a0 := c - dir * float(r.get("mouth_back", MOUTH_BACK))
 	var a1 := c + dir * float(r.get("mouth_front", MOUTH_FRONT))
 	# mouth walls on every layer, or ("own") only on the playfield and this ramp's layer, so that
 	# another ramp can pass over the mouth
 	var layers := [0, i + 1] if r.get("mouth_layers", "") == "own" else [-1]
+	# mouth_back_ext [side -1, side +1]: a side wall that reaches further down, shared with the lane
+	# beside it (tools/model/zmodel.py _share)
+	var ext: Array = r.get("mouth_back_ext", [0.0, 0.0])
+	# mouth_open [side -1, side +1]: that wall splays out at the front, a funnel into the mouth
+	var opn: Array = r.get("mouth_open", [0.0, 0.0])
 	for side in [-1.0, 1.0]:
+		var o := float(opn[0 if side < 0.0 else 1])
+		var s0: Vector2 = a0 - dir * float(ext[0 if side < 0.0 else 1]) + p * side * o
 		for ly in layers:
-			var sw := Table.Seg.new(a0 + p * side * hw, a1 + p * side * hw, 0.4, 0.4, "wall")
+			# on the ramp's own layer the mouth walls stop at the sensor line, where the ramp's own
+			# walls take over (past it, a straight mouth wall cut across a ramp that turns at once:
+			# ENSEMBLE's ramp 3 wedged balls there), and only hit balls near the start (a ramp's
+			# return may pass over its own mouth: ENSEMBLE's ramp 1)
+			var bare: bool = ly <= 0 and not spec_plastics
+			var sw := Table.Seg.new(s0 + p * side * hw, (a1 if ly <= 0 and not bare else c) + p * side * hw, 0.4, 0.4, "wall")
 			sw.layer = ly
+			if ly > 0:
+				sw.along = 0.0
 			t.segs.append(sw)
-			var post := Table.Circle.new(a0 + p * side * hw, 0.7, 0.7, "post")
+			if bare:
+				# no plastic over the mouth (Guillaume: "remove this"): the wall is drawn up to the
+				# sensor line only; on under the ramp it's still there, unseen
+				var hid := Table.Seg.new(c + p * side * hw, a1 + p * side * hw, 0.4, 0.4, "wall")
+				hid.layer = ly
+				hid.hidden = true
+				t.segs.append(hid)
+			var post := Table.Circle.new(s0 + p * side * hw, 0.7, 0.7, "post")
 			post.layer = ly
 			t.circles.append(post)
 	if r.get("roof", true):
 		var apex := a1 + dir * 2.6
-		t.segs.append(Table.Seg.new(a1 + p * hw, apex, 0.4, 0.3, "wall"))
-		t.segs.append(Table.Seg.new(apex, a1 - p * hw, 0.4, 0.3, "wall"))
+		for rs in [Table.Seg.new(a1 + p * hw, apex, 0.4, 0.3, "wall"), Table.Seg.new(apex, a1 - p * hw, 0.4, 0.3, "wall")]:
+			rs.hidden = not spec_plastics    # under the ramp: unseen without a mouth plastic
+			t.segs.append(rs)
 	var s := Table.Sensor.new(c + p * hw, c - p * hw, "ramp", i)
 	s.layer = -1
 	t.sensors.append(s)
@@ -373,6 +423,7 @@ static func _ramp(t: Table, r: Dictionary, i: int) -> void:
 		t.sensors.append(sb)
 	if r.has("plastic_to"):
 		rp.plastic_to = rp.length() * float(r.plastic_to)
+	rp.ring = r.get("ring", false)
 	if r.has("draw_to"):
 		rp.draw_to = rp.length() * float(r.draw_to)
 
@@ -380,7 +431,7 @@ static func _ramp(t: Table, r: Dictionary, i: int) -> void:
 ## Where a ramp runs lower than a ball over the playfield, its sides are walls for balls on the
 ## floor too (a ball once rolled in under ENSEMBLE's ramp 3, only 3 cm high, and sat there).
 static func _low_sides(t: Table, rp: Table.Ramp, from_d: float) -> void:
-	var low := Table.BALL_R * 2.0 + 0.5
+	var low := Table.BALL_R * 2.0 + 1.2   # up to ~4 cm: a ball rolled in under ENSEMBLE ramp 2 at 3.3 cm and sat there
 	var to_d := rp.length() - (from_d if rp.two_way else 0.0)
 	var edge := func(k: int, side: float) -> Vector2:
 		var p := Vector2(rp.pts[k].x, rp.pts[k].y)

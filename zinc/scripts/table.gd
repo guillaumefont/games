@@ -169,6 +169,7 @@ class Seg:
 	var r: float
 	var e: float           # restitution
 	var kind: String       # wall, rubber, sling, drop, standup, gate
+	var hidden := false    # solid but not drawn (a blocker under a ramp, Board: mouth_plastics false)
 	var id: int
 	var one_way := Vector2.ZERO   # if set: solid only from the side this normal points to
 	var along := -1.0      # a ramp's side wall: its distance along the ramp (only a ball near it there hits it)
@@ -229,6 +230,7 @@ class Ramp:
 	var plastic_to := -1.0  # a plastic ramp that turns into a wireform at this distance (-1: one kind)
 	var draw_to := -1.0     # drawn only up to this distance (it rides onto another ramp drawn already)
 	var exit_keep := -1.0   # speed kept at the far end (-1: Sim.RAMP_EXIT_KEEP)
+	var ring := false       # the wire ends in a ring the ball drops through, losing its speed
 	var two_way := false    # its far end is an entrance too (Board: spec ramp two_way)
 
 	func length() -> float:
@@ -237,6 +239,10 @@ class Ramp:
 	## Half-width at distance s: wide at the mouth, narrowing to the ramp proper.
 	func half_at(d: float) -> float:
 		var l := length()
+		if two_way:
+			# both ends are entrances: flared like a mouth at each end (Guillaume, 2026-12-12: ramp 3's
+			# left entrance "is too narrow, the walls come together")
+			return lerpf(mouth_half, half, smoothstep(0.0, taper, minf(d, l - d)))
 		return lerpf(mouth_half, half, smoothstep(0.0, taper, d)) - 0.4 * smoothstep(l - 7.0, l - 2.0, d)
 
 

@@ -43,6 +43,9 @@ var _shadow_mat: StandardMaterial3D
 var _glow_tex: GradientTexture2D
 var kicker: Node3D               # the kickback's little plunger in the left outlane
 var kicker_tip: StandardMaterial3D
+var kicker_r: Node3D             # recessed kickbacks (spec "kickbacks": 2): the right one
+var kick_flaps: Array = []       # [flap node, side] that open while a recessed kickback fires
+var kick_marks: Array = []       # [material, side]: the chevron, lit while its kickback is
 var espresso: Node3D             # sinks when the secret door opens
 var door_hole: Node3D
 var _door_open := false
@@ -312,6 +315,16 @@ func _cabinet() -> void:
 		body.append(p)
 	body.append(Vector2(Table.W + 2.2, -9))
 	prism(body, -3.0, -0.02, mat(GREEN_DARK))
+	if not sim.table.spec.get("frame", true):
+		# no frame (Guillaume, 2026-12-12 on ENSEMBLE: "remove the board frame"): the outline is a
+		# plain wall like the others, the ball's boundary and nothing more
+		var edge := sim.table.rim(0.0, 40)
+		var lo := Vector2(0.0, -9.0)
+		wall(lo, Vector2(0.0, Table.ARC_C.y), 0.8, 2.6, mat(GREEN, 0.7))
+		wall(Vector2(Table.W, -9.0), Vector2(Table.W, Table.ARC_C.y), 0.8, 2.6, mat(GREEN, 0.7))
+		for i in edge.size() - 1:
+			wall(edge[i], edge[i + 1], 0.8, 2.6, mat(GREEN, 0.7))
+		return
 	# side rails: a ring between the outline and 2.2 cm outside
 	var rail_h := 4.2
 	wall(Vector2(-1.1, -9), Vector2(-1.1, Table.ARC_C.y), 2.2, rail_h, mat(GREEN), 0.0, false)
@@ -374,8 +387,8 @@ func _walls() -> void:
 	var white := mat(GREEN, 0.7)
 	var rubber := mat(Color("f7f6f1"), 0.9)
 	for s in sim.table.segs:
-		if s.layer > 0:
-			continue     # ramp walls are drawn with their ramp
+		if s.layer > 0 or s.hidden:
+			continue     # ramp walls are drawn with their ramp; hidden blockers not at all
 		match s.kind:
 			"wall":
 				if s.r > 0.0:
@@ -407,7 +420,7 @@ func _walls() -> void:
 	plunger.position = v3(Vector2(Table.LANE_X, Table.PLUNGER_Y))
 	# a sign up the shooter lane
 	label("ZINC", Vector2(Table.LANE_X, 40.0), 2.2, GREEN, PI / 2, 0.06, 800)
-	if gen:
+	if gen and sim.table.spec.get("mouth_plastics", true):
 		# a generated board's ramp mouths: a green plastic over the back of each
 		for r in sim.table.spec.get("ramps", []):
 			if not r.get("roof", true):
@@ -427,8 +440,14 @@ func _blocks() -> void:
 		var poly := PackedVector2Array()
 		for q in bl.pts:
 			poly.append(Board.v2(q))
+		if bl.get("style", "") == "hidden":
+			continue    # a sealed pocket nobody sees: solid for the ball, nothing drawn (Guillaume: geometry first)
 		var bank: bool = bl.get("style", "") == "bank"
-		prism(soft(poly, 0.4), 0.0, 2.4 if bank else 2.9, mat(GREEN_DARK if bank else WOOD, 0.8))
+		# style "fill": a small filler between walls, drawn like the walls so it reads as one piece
+		var fill: bool = bl.get("style", "") == "fill"
+		var hgt := 2.4 if bank or fill else (1.0 if bl.get("low", false) else 2.9)
+		var col := GREEN_DARK if bank else (GREEN if fill else WOOD)
+		prism(soft(poly, 0.4), 0.0, hgt, mat(col, 0.8))
 
 
 ## Playfield plastics (spec.covers, tools/model/covers.py): smoked panels on posts over every
@@ -804,11 +823,31 @@ func _plastic_ramp(r: Table.Ramp, i0: int, i1: int) -> void:
 		tube(lip, 0.22, mat(Color("dfe3e6"), 0.35, 0.45))
 
 
+const RING_R := 1.9          # a wire's end ring (Table.Ramp.ring): wide enough for the ball to drop through
+
+
 ## A wireform: two rods under the ball and nothing else (Guillaume, 2026-12-12: "simplify the
 ## design: no support for ramps, only two rods for rails").
 func _wire_ramp(r: Table.Ramp, i0: int, i1: int) -> void:
 	var m := mat(Color("eef1f3"), 0.28, 0.55)
 	var rails := [[], []]
+	var ring := r.ring and i1 == r.pts.size() - 1
+	if ring:
+		# the rods stop on the ring's rim (Guillaume: "a round stop so that the ball can fall
+		# through the round and lose its momentum")
+		var e := r.pts[i1]
+		while i1 > i0 + 1 and Vector2(r.pts[i1].x - e.x, r.pts[i1].y - e.y).length() < RING_R:
+			i1 -= 1
+		var t := TorusMesh.new()
+		t.inner_radius = RING_R - 0.2
+		t.outer_radius = RING_R + 0.2
+		t.rings = 24
+		t.ring_segments = 8
+		var mi := MeshInstance3D.new()
+		mi.mesh = t
+		mi.material_override = m
+		mi.position = Vector3(e.x, e.z - Table.BALL_R * 0.55, -e.y)
+		add_child(mi)
 	for i in range(i0, i1 + 1):
 		rails[0].append(_ramp_edge(r, i, -1.0, -r.half * 0.55, -Table.BALL_R * 0.55))
 		rails[1].append(_ramp_edge(r, i, 1.0, -r.half * 0.55, -Table.BALL_R * 0.55))
@@ -913,6 +952,9 @@ func _flyer_meshes() -> void:
 ## The kickback: a small plunger standing in the left outlane, its tip red while lit; it shoots
 ## up when it fires.
 func _kicker() -> void:
+	if int(sim.table.spec.get("kickbacks", 1)) >= 2:
+		_recessed_kickers()
+		return
 	# low in a slot in the outlane floor, so a ball rolls over it when it is not lit
 	var base := Vector2(2.1, 19.6)
 	box(Vector3(1.3, 0.06, 4.2), v3(base + Vector2(0, 1.5), 0.0), mat(Color("2a2522"), 0.9))
@@ -925,6 +967,42 @@ func _kicker() -> void:
 	var tip := cyl(0.55, 0.55, 0.5, Vector3.ZERO, kicker_tip, 16, kicker)
 	tip.rotation.x = -PI / 2.0
 	tip.position = v3(base + Vector2(0, 2.65), 0.42)
+
+
+## Recessed kickbacks (Guillaume, 2026-12-12: "this style of plungers, recessed behind a flap",
+## "two plungers, one for each outlane"): a dark slot in each outlane floor under a flush flap,
+## a chevron painted above it that lights while it is lit; on a kick the flap swings up and the
+## plunger head punches out of the slot.
+func _recessed_kickers() -> void:
+	for side in [0, 1]:
+		var base := Vector2(2.1, 19.4)
+		if side == 1:
+			base = Table.mirror(base)
+		# the slot and its zinc rim, flush with the floor
+		box(Vector3(1.9, 0.05, 3.2), v3(base, 0.0), mat(ZINC, 0.35, 0.7))
+		box(Vector3(1.4, 0.06, 2.7), v3(base, 0.01), mat(Color("1d1714"), 0.95))
+		# the plunger head, hidden under the floor until it kicks
+		var k := Node3D.new()
+		add_child(k)
+		var head := box(Vector3(1.2, 1.0, 0.5), Vector3.ZERO, mat(ZINC, 0.25, 0.8), 0.0, k)
+		head.position = v3(base + Vector2(0, 1.0), -0.6)
+		if side == 0:
+			kicker = k
+		else:
+			kicker_r = k
+		# the flap over the slot: hinged at its top edge, flush when closed
+		var hinge := Node3D.new()
+		hinge.position = v3(base + Vector2(0, 1.35), 0.04)
+		add_child(hinge)
+		var flap := box(Vector3(1.35, 0.06, 2.65), Vector3(0, 0, 1.32), mat(Color("3a3430"), 0.6, 0.3), 0.0, hinge)
+		flap.name = "flap"
+		kick_flaps.append([hinge, side])
+		# a chevron pointing up the outlane
+		var m := own_mat(Color("8d8a84"))
+		var c := base + Vector2(0, 3.6)
+		var chev := PackedVector2Array([c + Vector2(0, 1.0), c + Vector2(0.9, -0.2), c + Vector2(0.55, -0.5), c + Vector2(0, 0.25), c + Vector2(-0.55, -0.5), c + Vector2(-0.9, -0.2)])
+		prism(chev, 0.0, 0.05, m)
+		kick_marks.append([m, side])
 
 
 ## La caisse bursts: coins fly up out of the till and off the table.
@@ -1380,8 +1458,18 @@ func _process(delta: float) -> void:
 		spinner.rotation.x = spinner_angle
 	plunger.position.z = -Table.PLUNGER_Y + 4.5 * _pull_shown
 	# the kickback plunger: a quick stroke up the outlane, then back
-	kicker.position.z = -2.4 * clampf(sim.kick_flash / 0.25, 0.0, 1.0) * 1.0
-	kicker_tip.albedo_color = RED if sim.kickback else Color("8d8a84")
+	if kicker_r != null:
+		for i in 2:
+			var fl: float = clampf((sim.kick_flash if i == 0 else sim.kick_flash_r) / 0.25, 0.0, 1.0)
+			var k: Node3D = kicker if i == 0 else kicker_r
+			k.position.y = 1.0 * fl          # the head punches up out of the slot
+			k.position.z = -1.6 * fl
+			kick_flaps[i][0].rotation.x = -1.2 * fl
+			var lit: bool = sim.kickback if i == 0 else sim.kickback_r
+			kick_marks[i][0].albedo_color = RED if lit else Color("8d8a84")
+	else:
+		kicker.position.z = -2.4 * clampf(sim.kick_flash / 0.25, 0.0, 1.0) * 1.0
+		kicker_tip.albedo_color = RED if sim.kickback else Color("8d8a84")
 	# the secret door and la caisse
 	var bursts: int = sim.game_stats.get("burst", 0)
 	if bursts > _bursts_seen:
@@ -1576,7 +1664,8 @@ class PlayfieldArt extends Node2D:
 			var a0 := c - d * 7.0
 			var a1 := c + d * 5.0
 			poly([a0 - p * hw, a0 + p * hw, a1 + p * hw, a1 - p * hw], Color("cfe3d8") if i == 0 else Color("dde2e4"))
-			text(ramps[i].get("name", names[i % 2]), c - d * 3.2, 0.72, GREEN_DARK, 800, 0.05)
+			if spec.get("labels", true):
+				text(ramps[i].get("name", names[i % 2]), c - d * 3.2, 0.72, GREEN_DARK, 800, 0.05)
 		# the shot lines: an arrow painted in front of each shot of the fan (like a 90s table's)
 		for ar in spec.get("arrows", []):
 			var ap := Vector2(ar.p[0], ar.p[1])
@@ -1604,5 +1693,6 @@ class PlayfieldArt extends Node2D:
 			text(name.to_upper(), tc, 1.75, GREEN, 900, 0.12)
 		text("CAFÉ · BAR · FLIPPER", tc + Vector2(0, -3.3), 0.52, GREEN_DARK, 700, 0.08)
 		text("BONUS", Vector2(24.0, 29.0), 0.8, GREEN_DARK, 800, 0.2)
-		text("KICKBACK", Vector2(2.3, 17.9), 0.5, Color("b07a3c"), 800, 0.0)
+		if spec.get("labels", true):
+			text("KICKBACK", Vector2(2.3, 17.9), 0.5, Color("b07a3c"), 800, 0.0)
 		poly([Vector2(Table.PLAY_W, 0), Vector2(W, 0), Vector2(W, 102), Vector2(Table.PLAY_W, 102)], Color("efe6d2"))

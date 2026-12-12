@@ -373,6 +373,7 @@ static func play_flip(spec: Dictionary, fi: int, st: Array) -> Dictionary:
 	sim.start_game()
 	sim.ball_save = 0.0
 	sim.kickback = false       # measured without the kickback: a ball through an outlane is gone
+	sim.kickback_r = false
 	var b: Sim.Ball = sim.balls[0]
 	b.p = st[0]
 	b.v = st[1]
@@ -668,7 +669,7 @@ static func _closed_off(t: Table, spec: Dictionary, p: Vector2) -> bool:
 			continue
 		var r: Table.Ramp = t.ramps[i]
 		for k in r.pts.size() - 1:
-			if r.pts[k].z >= Table.BALL_R * 2.0 + 0.5 or r.cum[k] < 4.0:
+			if r.pts[k].z >= Table.BALL_R * 2.0 + 1.2 or r.cum[k] < 4.0:
 				continue
 			var a := Vector2(r.pts[k].x, r.pts[k].y)
 			var c := Vector2(r.pts[k + 1].x, r.pts[k + 1].y)
@@ -893,6 +894,7 @@ static func _follow(spec: Dictionary, p: Vector2, v: Vector2, cups: Array, limit
 	sim.start_game()
 	sim.ball_save = 0.0
 	sim.kickback = false
+	sim.kickback_r = false
 	var b: Sim.Ball = sim.balls[0]
 	b.p = p
 	b.v = v

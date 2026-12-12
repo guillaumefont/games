@@ -142,7 +142,7 @@ func menu_checks(size: Vector2) -> void:
 	await click(m.get_global_rect().get_center())
 	await frames(2)
 	check(game.hud.card_kind == "menu" and game.paused, "Menu opens over the paused game")
-	check(_find_label(game.hud.card, "LE ZINC") != null, "the menu shows the board")
+	check(_find_label(game.hud.card, Boards.menu()[0].name) != null, "the menu shows the board")
 	check(_find_label(game.hud.card, "Dev build") != null, "the menu shows the build")
 	check(_find_button(game.hud.card, "CHECK FOR UPDATES") != null, "the menu offers an update check")
 	check(_find_button(game.hud.card, "BALL SPEED: NORMAL") == null and _find_label(game.hud.card, "Ball speed") == null, "no ball speed option in the menu either")
@@ -202,63 +202,30 @@ func menu_checks(size: Vector2) -> void:
 	check(Hud.build_name("b132 pr423 abc1234") == "Build 132" and Hud.build_tag("b132 pr423 abc1234") == "PR 423 · abc1234", "build ids read well")
 
 
-## The board picker: the table shows each board live as you step through them; only PLAY keeps it.
+## The board picker. Since 2026-12-12 ENSEMBLE is the only board (Guillaume removed Le Zinc and
+## the older ones): the picker still opens, shows it and plays it.
 func board_checks(size: Vector2) -> void:
-	var zinc_stage = game.stage
-	await click(_find_button(game.hud.card, "BOARD: LE ZINC").get_global_rect().get_center())
+	var name: String = Boards.menu()[0].name
+	await click(_find_button(game.hud.card, "BOARD: " + name).get_global_rect().get_center())
 	await frames(2)
-	check(game.hud.card_kind == "boards" and _find_label(game.hud.card, "LE ZINC") != null, "the title opens the board picker on the board played")
+	check(game.hud.card_kind == "boards" and _find_label(game.hud.card, name) != null, "the title opens the board picker on the board played")
 	await click(game.hud.card.find_child("Next", true, false).get_global_rect().get_center())
 	await frames(3)
-	var second: Dictionary = Boards.menu()[1]
-	check(_find_label(game.hud.card, second.name) != null, "Next shows the next board's name")
-	check(game.sim.table.spec == Boards.spec(second.id) and game.stage != zinc_stage and is_instance_valid(game.stage),
-		"and builds that board on the table")
+	check(_find_label(game.hud.card, name) != null and game.sim.table.spec == Boards.spec(Boards.DEFAULT),
+		"Next stays on the only board")
 	check(game.demo and game.sim.state == "play", "the bot plays the board on show")
-	check(str(game.save.board) == "zinc", "stepping through boards doesn't change the board played")
-	await frames(30)
-	check(game.sim.balls.size() > 0, "the preview runs")
-	# a swipe right goes back
-	touch(3, Vector2(size.x * 0.2, size.y * 0.35), true)
-	await frames(1)
-	var drag := InputEventScreenTouch.new()
-	drag.index = 3
-	drag.position = Vector2(size.x * 0.75, size.y * 0.36)
-	drag.pressed = false
-	root.push_input(drag, true)
-	await frames(3)
-	check(game.sim.table.spec.is_empty() and _find_label(game.hud.card, "LE ZINC") != null, "a swipe across the table steps back")
-	await click(game.hud.card.find_child("Prev", true, false).get_global_rect().get_center())
-	await frames(3)
-	var last: Dictionary = Boards.menu()[-1]
-	check(_find_label(game.hud.card, last.name) != null, "Prev wraps round to the last board")
 	await click(_find_button(game.hud.card, "BACK").get_global_rect().get_center())
 	await frames(3)
-	check(game.hud.card_kind == "menu" and game.sim.table.spec.is_empty(), "Back puts the board played back and opens the menu")
+	check(game.hud.card_kind == "menu", "Back opens the menu")
 	await click(_find_label(game.hud.card, "CHANGE").get_global_rect().get_center())
 	await frames(2)
 	check(game.hud.card_kind == "boards", "the menu's board opens the picker")
-	await click(game.hud.card.find_child("Next", true, false).get_global_rect().get_center())
-	await frames(3)
 	await click(_find_button(game.hud.card, "PLAY THIS BOARD").get_global_rect().get_center())
 	await frames(3)
-	check(str(game.save.board) == second.id and not game.demo and game.sim.state == "play" and not game.hud.menu_open(),
-		"Play this board keeps it and starts a game on it")
+	check(str(game.save.board) == Boards.DEFAULT and not game.demo and game.sim.state == "play" and not game.hud.menu_open(),
+		"Play this board starts a game on it")
 	var saved = JSON.parse_string(FileAccess.get_file_as_string("user://zinc.json"))
-	check(saved.board == second.id, "the board is saved")
-	# back to Le Zinc, from the pause card (which ends the game)
-	game._pause()
-	await frames(2)
-	await click(_find_button(game.hud.card, "MENU").get_global_rect().get_center())
-	await frames(2)
-	await click(_find_label(game.hud.card, "CHANGE").get_global_rect().get_center())
-	await frames(2)
-	check(game.hud.card_kind == "boards" and not game.paused and game.demo, "the picker from the pause card ends the game")
-	await click(game.hud.card.find_child("Prev", true, false).get_global_rect().get_center())
-	await frames(3)
-	await click(_find_button(game.hud.card, "PLAY THIS BOARD").get_global_rect().get_center())
-	await frames(3)
-	check(str(game.save.board) == "zinc" and game.sim.table.spec.is_empty(), "and Le Zinc can be picked again")
+	check(saved.board == Boards.DEFAULT, "the board is saved")
 	game._quit_game()
 	await frames(2)
 

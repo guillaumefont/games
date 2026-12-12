@@ -25,6 +25,7 @@ const BUMPER_KICK := 275.0
 ## over its own run (an S back over its climb) on the same layer.
 const RAMP_WALL_NEAR := 14.0
 const RAMP_EXIT_KEEP := 0.5
+const RING_DROP_V := 18.0      # a ball dropping through a wire's end ring leaves it this slow
 const SLING_KICK := 230.0
 const SLING_MIN := 28.0
 const PLUNGE_MIN := 190.0
@@ -121,6 +122,8 @@ var drops := [false, false, false]
 var standups := [false, false, false]
 var bottles := []              # the mezzanine's bottles hit this round
 var kickback := true
+var kickback_r := false       # a second kickback in the right outlane (Board spec "kickbacks": 2)
+var has_kick_r := false
 var kick_v := Table.KICKBACK_V
 var lock_lit := false
 var locks := 0
@@ -162,6 +165,7 @@ var spinner_spin := 0.0        # spinner angular speed, for drawing
 var bumper_flash := [0.0, 0.0, 0.0]
 var sling_flash := [0.0, 0.0]
 var kick_flash := 0.0           # the kickback plunger's stroke, for drawing
+var kick_flash_r := 0.0
 var messages: Array = []       # [text, sub, seconds] for the backglass display
 ## The orders this board can serve: Le Zinc's, or on a generated board (no spinner, maybe no
 ## drop targets) the same four with the orbits and the standups standing in.
@@ -173,6 +177,8 @@ func _init(seed_value: int = 1, board: Dictionary = {}) -> void:
 	rng.seed = seed_value
 	if not board.is_empty():
 		table = Table.new(board)
+	has_kick_r = int(table.spec.get("kickbacks", 1)) >= 2
+	kickback_r = has_kick_r
 	flippers = []
 	for right in [false, true]:
 		var f := Flipper.new()
@@ -305,6 +311,7 @@ func _new_ball(next: bool) -> void:
 		_set_crates(true)       # blown crates stack up again; progress towards a blast carries on
 	crate_rebuild = 0.0
 	kickback = true
+	kickback_r = has_kick_r
 	lock_lit = false
 	multiball = false
 	extra_ball_lit = false
@@ -432,6 +439,7 @@ func step(input: Dictionary = {}) -> void:
 	for i in 2:
 		sling_flash[i] = maxf(0.0, sling_flash[i] - dt)
 	kick_flash = maxf(0.0, kick_flash - dt)
+	kick_flash_r = maxf(0.0, kick_flash_r - dt)
 	_rules(dt)
 
 
@@ -520,6 +528,14 @@ func _on_ramp(b: Ball, h: float) -> void:
 			bi = i
 			bt = t
 	b.ramp_i = bi
+	if sqrt(best) > r.half_at(r.cum[bi]) + 1.5:
+		# slipped out sideways (between a mouth wall and the ramp's own wall, where the ramp turns
+		# at once): it falls to the playfield rather than flying on with no floor
+		b.layer = 0
+		b.z = 0.0
+		b.ramp_back = false
+		_event("ramp_fail", r.layer - 1)
+		return
 	var p0 := r.pts[bi]
 	var p1 := r.pts[bi + 1]
 	var seg := Vector2(p1.x - p0.x, p1.y - p0.y)
@@ -551,6 +567,8 @@ func _ramp_ends(b: Ball) -> void:
 			return
 		b.p = Vector2(e.x, e.y)
 		b.v = dir * b.v.length() * (r.exit_keep if r.exit_keep >= 0.0 else RAMP_EXIT_KEEP)
+		if r.ring:
+			b.v = dir * minf(b.v.length(), RING_DROP_V)   # dropped through the ring: almost dead
 		b.layer = 0
 		b.z = 0.0
 		if r.to_deck:
@@ -763,6 +781,13 @@ func _cross(b: Ball, from: Vector2, s: Table.Sensor) -> void:
 					kickback = false
 					kick_flash = 0.25
 					_event("kickback", 0)
+				elif s.id == 1 and kickback_r and not tilted:
+					b.v = Vector2(-kick_v.x, kick_v.y)
+					b.p.x = Table.mirror(Vector2(2.1, 0.0)).x
+					b.p.y = maxf(b.p.y, 24.5)
+					kickback_r = false
+					kick_flash_r = 0.25
+					_event("kickback", 1)
 				else:
 					_event("outlane", s.id)
 		"inlane":
@@ -1171,12 +1196,13 @@ func _on(kind: String, id: int, value: float) -> void:
 			standups[id] = true
 			if standups.all(func(x): return x):
 				standups = _blank("standup")
-				if kickback:
+				if kickback and (kickback_r or not has_kick_r):
 					add_score(25000)
 					say("LA CARTE", _fmt(25000), 1.6)
 				else:
 					kickback = true
-					say("KICKBACK", "IS LIT", 1.6)
+					kickback_r = has_kick_r
+					say("KICKBACKS" if has_kick_r else "KICKBACK", "ARE LIT" if has_kick_r else "IS LIT", 1.6)
 				_event("carte", 0)
 		"drop":
 			add_score(SCORES.drop)

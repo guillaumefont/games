@@ -17,7 +17,7 @@ var backglass: Backglass
 var hud: Hud
 var sfx: Sfx
 var ui: Control
-var save := {"high": [], "sound": true, "games": 0, "volume": 1.0, "buzz": true, "left": false, "shake": true, "board": "zinc"}
+var save := {"high": [], "sound": true, "games": 0, "volume": 1.0, "buzz": true, "left": false, "shake": true, "board": Boards.DEFAULT}
 var paused := false
 var demo := false               # attract mode: the bot plays behind the title, silently
 var demo_bot := Bot.new(11)
@@ -39,7 +39,7 @@ func _ready() -> void:
 	if OS.get_environment("ZINC_BOARD") != "":
 		save.board = OS.get_environment("ZINC_BOARD")   # screenshots of one board (tools/shots.gd)
 	if not Boards.has(str(save.board)):
-		save.board = "zinc"
+		save.board = Boards.DEFAULT   # Le Zinc and the older boards are gone (2026-12-12)
 	_on_table = str(save.board)
 	sim = Sim.new(int(Time.get_unix_time_from_system()) & 0xffff, Boards.spec(_on_table))
 	ui = Control.new()
