@@ -716,16 +716,43 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 	var guard: float = tun.get("spin", 0.8)  # the car's Angle rating widens it
 	if signf(w) == signf(bs) and absf(bs) > guard:
 		w *= maxf(0.0, 1.0 - (absf(bs) - guard) / 0.4)
+	var from: float = tun.get("slide_from_gravel" if gravel else "slide_from_tarmac", 0.5)
+	# how far the tyres can bend the path this frame: lateral acceleration <= grip
+	var max_dva: float = tun.grip_g * G * mu / maxf(c.s, 4.0) * dt
+	# The wheel holds the slide angle (drift modes; Guillaume, 2026-12-12: "I was imagining bliss
+	# while chasing the right angle ... I'm struggling"). Without this the wheel sets how fast the
+	# nose swings, while the tyres cap how fast the path can follow: any wheel past the grip limit
+	# makes the angle grow until the spin guard (a 9 degree finger move went from 8 to 47 degrees of
+	# slide), so no thumb position held an angle in between. Here, below the slide point the car
+	# turns on its tyres and never turns its nose faster than the path; past it, the wheel asks for
+	# an angle (more wheel, more angle and a tighter line) and the nose settles on it.
+	var depth := 0.0
+	if tun.get("hold_angle", false) and dir != 0 and c.s > 9.0:
+		if c.in_analog:
+			var s0: float = tun.get("wheel_from_gravel" if gravel else "wheel_from_tarmac", 0.5)
+			depth = clampf((absf(steer) - s0) / (1.0 - s0), 0.0, 1.0)
+		else:
+			depth = clampf((ramp - from) / (1.0 - from), 0.0, 1.0)
+		var b0: float = tun.get("angle_from_gravel" if gravel else "angle_from_tarmac", 0.25)
+		var pr: float = max_dva / dt  # the path bends as hard as the tyres allow
+		if depth <= 0.0:
+			# gripping: the nose turns no faster than the path can follow (no creeping slide)
+			w = clampf(w, -pr, pr) - clampf(bs * tun.catch, -2.5, 2.5)
+		else:
+			var want: float = dir * (b0 + (guard - b0) * depth)
+			var k_hold: float = tun.get("hold_gravel" if gravel else "hold_tarmac", 5.0)
+			w = clampf(dir * pr + k_hold * wrap_angle(want - bs), -tun.drift * 1.4, tun.drift * 1.4)
+			# a shallow slide carries the car wider than a deep one
+			max_dva *= 0.85 + 0.15 * depth
 	c.r = w
 	c.h = wrap_angle(c.h + w * dt)
 
 	# direction of travel follows the nose: snappy in a gentle turn, lagging in a hard one
-	var from: float = tun.get("slide_from_gravel" if gravel else "slide_from_tarmac", 0.5)
 	var follow: float = 12.0 - (12.0 - tun.slide) * clampf((ramp - from) / (1.0 - from), 0.0, 1.0) * minf(1.0, c.s / 20.0)
+	if depth > 0.0:
+		follow = tun.slide
 	var e := wrap_angle(c.h - c.va)
 	var dva := e * minf(1.0, follow * dt)
-	# ...but no faster than the tyres can bend the path: lateral acceleration <= grip
-	var max_dva: float = tun.grip_g * G * mu / maxf(c.s, 4.0) * dt
 	c.understeer = 0.0
 	if absf(dva) > max_dva:
 		c.understeer = clampf((absf(dva) - max_dva) / max_dva, 0.0, 1.0)

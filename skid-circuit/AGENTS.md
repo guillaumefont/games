@@ -231,3 +231,16 @@ physics, drafting, road dirt".
 - **Light wind** (Guillaume, 2026-12-12: "You can do a light wind effect (incl main menu)"): `Ui.Wind`, thin
   streaks drifting back along the accent stripe behind the cars (white on the stripe, faint ink beside it),
   on the main menu (Carbon only) and on both Drift cards. Keep it faint: he called animated scenes "cheesy".
+- **The wheel holds the slide angle** (Guillaume, 2026-12-12: "I was imagining bliss while chasing the right
+  angle but that's not happening, I'm struggling"). The handling set how fast the nose swings, while grip
+  caps how fast the path can follow, so any wheel past the grip limit made the angle grow until the spin
+  guard: held still from 28 m/s, wheel 0.35 gave 8 degrees and 0.45 gave 47, everything above ended at
+  55-60 degrees with the speed falling to 12-20 m/s. No thumb position held an angle in between. Drift
+  modes now set `hold_angle` (`Drift.TUNING`): below the slide point (`wheel_from_*` on touch, the hold
+  ramp on keys) the nose never turns faster than the path; past it the wheel asks for an angle
+  (`angle_from_*` up to the `spin` guard at full lock, so the Angle rating still widens it) and the nose
+  settles on it at `hold_*` per second (tarmac snappier, dirt gentler). Wheel 0.6 / 0.8 / 1.0 now holds
+  ~26 / 36 / 46 degrees. Races keep the old model. `tests/thumb_drift.gd` is a thumb on the touch wheel
+  (0.25 s late, wobble, thumb speed) that drifts; `tools/probe/run_thumb.gd` and `tools/probe/field.gd`
+  compare the handling with and without `hold_angle`. Bots with keys did not show this: they bang the key
+  and let the catch straighten the car; the thumb holds a position, which is what broke.

@@ -206,7 +206,10 @@ static func praise(points: int) -> String:
 # grip, and the slide starts early and grows as you hold the turn. Races keep their own feel.
 const TUNING := {"lift": 0.5,
 	"onset_tarmac": 3.2, "slide_from_tarmac": 0.62, "kick_tarmac": 1.35,
-	"onset_gravel": 0.7, "slide_from_gravel": 0.3, "kick_gravel": 0.8, "loose_k": 0.85}
+	"onset_gravel": 0.7, "slide_from_gravel": 0.3, "kick_gravel": 0.8, "loose_k": 0.85,
+	"hold_angle": true,
+	"wheel_from_tarmac": 0.45, "angle_from_tarmac": 0.3, "hold_tarmac": 6.0,
+	"wheel_from_gravel": 0.2, "angle_from_gravel": 0.1, "hold_gravel": 3.5}
 const LEVEL := "normal"
 
 ## Medal targets for a circuit (bronze, silver, gold), from how much it turns: every radian of
