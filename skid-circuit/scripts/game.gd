@@ -944,12 +944,40 @@ func show_tracks(kind: String) -> void:
 ## points, or Score Attack (the drift mode as it was: alone, for medals).
 func show_drift_modes() -> void:
 	state = "menu"
-	var v := hud.open_screen("Drift", "Hold a turn to slide. Angle and speed score, linked slides multiply.", 620)
+	var v := hud.open_screen("Drift", "Hold a turn to slide. Link slides to multiply.", 620)
 	hud.screen.set_meta("sub", true)
-	hud.tile(v, "Race", "Three rivals who drift too. Most points wins, not the first home: once a car finishes, the rest lose %d points a second." % Drift.BLEED, "pick", "drift_race", true)
-	hud.tile(v, "Score Attack", "Alone, two laps: beat the medal scores.", "pick", "drift")
+	# two big live cards, not a text list (Guillaume, 2026-12-12: "This menu is boring")
+	var wins := 0
+	var best := 0
+	var golds := 0
+	for id in Tracks.variants():
+		wins += Save.drift_wins(id)
+		var b := Save.drift_best(id)
+		best = maxi(best, b)
+		if b > 0 and Drift.medals(Tracks.by_id(id), b) == 3:
+			golds += 1
+	_drift_card(v, "drift_race", "Race", "3 rivals · most points wins", ("%d won" % wins) if wins > 0 else "Finish first: the rest bleed points")
+	_drift_card(v, "drift", "Score Attack", "Alone · 2 laps · beat the medals", ("best %s" % _thousands(best)) if best > 0 else "No score yet", golds if best > 0 else 0)
 	hud.back_button("Back", "menu")
 	hud.focus_first()
+
+
+func _drift_card(v: VBoxContainer, kind: String, title: String, line: String, stat: String, medals := -1) -> void:
+	var b := hud.button(v, "", "pick", kind)
+	b.custom_minimum_size.y = 300
+	b.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	for ch in b.get_children():
+		if ch is Ui.Chip:
+			ch.visible = false
+	var card := DriftCard.new()
+	card.mode = kind
+	card.title = title
+	card.line = line
+	card.stat = stat
+	card.medals = medals
+	card.font_title = Ui.italic()
+	card.font_text = Home._spaced(hud.font_med, 0.5)
+	b.add_child(card)
 
 
 ## Every class of car that races on a circuit: its own class, and the class of each cup that runs it
