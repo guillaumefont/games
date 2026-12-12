@@ -373,6 +373,7 @@ static func play_flip(spec: Dictionary, fi: int, st: Array) -> Dictionary:
 	sim.start_game()
 	sim.ball_save = 0.0
 	sim.kickback = false       # measured without the kickback: a ball through an outlane is gone
+	sim.kickback_r = false
 	var b: Sim.Ball = sim.balls[0]
 	b.p = st[0]
 	b.v = st[1]
@@ -893,6 +894,7 @@ static func _follow(spec: Dictionary, p: Vector2, v: Vector2, cups: Array, limit
 	sim.start_game()
 	sim.ball_save = 0.0
 	sim.kickback = false
+	sim.kickback_r = false
 	var b: Sim.Ball = sim.balls[0]
 	b.p = p
 	b.v = v

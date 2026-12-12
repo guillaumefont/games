@@ -237,6 +237,10 @@ class Ramp:
 	## Half-width at distance s: wide at the mouth, narrowing to the ramp proper.
 	func half_at(d: float) -> float:
 		var l := length()
+		if two_way:
+			# both ends are entrances: flared like a mouth at each end (Guillaume, 2026-12-12: ramp 3's
+			# left entrance "is too narrow, the walls come together")
+			return lerpf(mouth_half, half, smoothstep(0.0, taper, minf(d, l - d)))
 		return lerpf(mouth_half, half, smoothstep(0.0, taper, d)) - 0.4 * smoothstep(l - 7.0, l - 2.0, d)
 
 

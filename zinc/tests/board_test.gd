@@ -63,7 +63,10 @@ func _init() -> void:
 				for e in sim.events:
 					events[e[0]] = events.get(e[0], 0) + 1
 				for b in sim.balls:
-					if b.state == "play" and (b.p.x < -1.0 or b.p.x > Table.W + 1.0 or b.p.y > Table.L + 1.0):
+					# a ball riding a ramp may pass outside the playfield where the board lets ramps
+					# go out (ENSEMBLE's ramp 1; zmodel allows up to 6 cm out), never further
+					var m := 7.0 if b.layer > 0 and spec.get("ramps_outside", false) else 1.0
+					if b.state == "play" and (b.p.x < -m or b.p.x > Table.W + m or b.p.y > Table.L + 1.0):
 						out = true
 				if sim.state == "over":
 					break

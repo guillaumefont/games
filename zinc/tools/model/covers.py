@@ -21,9 +21,11 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import zmodel as zm
 
 RES = 0.25          # flood grid (cm)
+BLOCK_MARGIN = 1.2  # no plastic within this of a solid block
 OUT_RES = 0.25      # grid stored in the spec (cm)
 COVER_Z = 4.6       # the panels' height above the playfield (cm): ramps lower than this cut them
-MIN_AREA = 6.0      # smaller covered bits (cm2) are dropped: wall bodies, post tops
+MIN_AREA = 40.0     # smaller covered bits (cm2) are dropped: wall bodies, post tops, slivers by blocks
+                    # (Guillaume, 2026-12-12: small grey patches read as leftover pieces)
 
 
 def _disk(r_cells):
@@ -110,12 +112,30 @@ def cover_mask(b):
         for p, h in zip(path, z):
             if h < COVER_Z + 1.0:
                 cover &= np.hypot(X - p[0], Y - p[1]) > zm.RAMP_HALF + 0.9
+    # a solid block is its own cover: plastic over it left a ragged grey halo round the wood
+    # (Guillaume, 2026-12-12: "clean up the leftover pieces")
+    for bl in b.spec.get("blocks", []):
+        inb = _in_poly(X, Y, bl["pts"])
+        cover &= ~_dilate(inb, BLOCK_MARGIN / RES)
     cover = _dilate(_erode(cover, 4), 4)          # drop slivers along the walls
     lab, n = _components(cover)
     for k in range(1, n + 1):
         if (lab == k).sum() * RES * RES < MIN_AREA:
             cover[lab == k] = False
     return cover, closed
+
+
+def _in_poly(X, Y, pts):
+    """Cells inside a closed polygon (even-odd ray casting)."""
+    inside = np.zeros(X.shape, dtype=bool)
+    n = len(pts)
+    for k in range(n):
+        (x1, y1), (x2, y2) = pts[k], pts[(k + 1) % n]
+        if y1 == y2:
+            continue
+        crosses = ((y1 > Y) != (y2 > Y)) & (X < x1 + (Y - y1) * (x2 - x1) / (y2 - y1))
+        inside ^= crosses
+    return inside
 
 
 def _smooth(m, sigma):

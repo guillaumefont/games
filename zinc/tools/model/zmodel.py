@@ -42,6 +42,7 @@ RAMP_DROP_MAX = 0.45          # grade over the last DROP_LEN of a return (a wire
 DROP_LEN = 14.0
 RAMP_STRAIGHT = 6.0           # a straight run behind the mouth (its walls) before the first turn
 RAMP_CLEAR = 4.0              # height between a ball's floor and anything over it (ball + 1.3 of structure)
+CABINET_UNDER_CLEAR = 1.5      # a ramp leaving the board over the side rail (the rail is cut under it)
 LANE_UNDER_CLEAR = 3.0        # Guillaume, 2026-12-12: a lane needs only 3 cm under a ramp (ball 2.7);
                               # the lane's walls are cut down to the ramp's underside where it passes over
 FLOOR_PART_H = 3.2            # walls, posts and targets stand this tall; bumpers 2.6
@@ -319,6 +320,7 @@ class Board:
         self.ends = []         # (name, end point, `to`): where a track hands the ball on
         self.ramp_geo = {}     # ramp id -> (centre line, heights), for ramps that join it
         self.track_geo = {}    # track name -> centre line, for ramps that continue it
+        self.track_walls = {}  # track name -> [(index in spec rails, index in floor)] of its walls
         self.bez = {}          # part key -> [(point, arm)] for the points a Bezier part's user edits
         self.chains = []       # (name, name, point): two tracks chained there (not a collision)
 
@@ -360,6 +362,15 @@ def compile_board(desc, lenient=False):
                    "pattern": "model", "deflectors": False})
     if L != 128.0:
         b.spec["length"] = L
+    tb = desc.get("table", {})
+    # Guillaume, 2026-12-12 on ENSEMBLE: "remove the labels from the playing board" and "two
+    # plungers, one for each outlane", recessed behind a flap
+    if tb.get("labels", True) is False:
+        b.spec["labels"] = False
+    if tb.get("ramps_outside"):
+        b.spec["ramps_outside"] = True   # tests/board_test.gd lets a ball riding a ramp pass outside
+    if int(tb.get("kickbacks", 1)) != 1:
+        b.spec["kickbacks"] = int(tb["kickbacks"])
     if SQUARE:
         b.spec["corner"] = "square"
         if CORNER_R != 5.0:
@@ -433,6 +444,9 @@ def compile_board(desc, lenient=False):
     for dg in desc.get("digital", []):
         part("digital", _digital, dg)
     # (ramp mouths already get an arrow insert in the game)
+    for name, t in desc.get("tracks", {}).items():
+        if t.get("share"):
+            part(f"tracks.{name}.share", _share, name, t)
     part("crossings", _crossings)
     part("pinches", _pinches)
     part("shots", _shot_lines)
@@ -1006,9 +1020,17 @@ def _standup_bank(b, name, t):
 def _block(b, name, bl):
     """Guillaume, 2026-12-12: "assemble groups that belong together as blocks": a solid island
     (wood/plastic) filling the dead space between parts, outlined by `pts` (closed)."""
-    pts = [cell(p) for p in bl["pts"]]
+    pts = []
+    for p in (cell(q) for q in bl["pts"]):
+        if not pts or dist(p, pts[-1]) > 0.05:
+            pts.append(p)   # a repeated corner would make a zero-length wall (NaN in the sim)
+    if len(pts) > 2 and dist(pts[0], pts[-1]) <= 0.05:
+        pts.pop()
     b.solid("wall", f"block {name}", pts + [pts[0]], 0.3)
-    b.spec.setdefault("blocks", []).append({"name": name, "pts": [list(p) for p in pts]})
+    sb = {"name": name, "pts": [list(p) for p in pts]}
+    if bl.get("cabinet"):
+        sb["low"] = True   # wood beside the side wall, low enough for a ramp leaving the board above it
+    b.spec.setdefault("blocks", []).append(sb)
     b.ok(True, f"Block {name}", f"solid island, {len(pts)} corners")
 
 
@@ -1059,6 +1081,11 @@ def _crossings(b):
                 need = FLOOR_PART_H + 1.0
                 if name.startswith("track ") and name.endswith(" wall"):
                     need = LANE_UNDER_CLEAR   # a lane's walls stop under the ramp
+                if (name == "cabinet" or (name.startswith("block ") and (b.d.get("blocks") or {}).get(name[6:], {}).get("cabinet"))) \
+                        and b.d.get("table", {}).get("ramps_outside"):
+                    # Guillaume, 2026-12-12 (his sketch): ramp 1 sweeps out over the side wall soon
+                    # after its mouth; the side rail is cut under a ramp leaving the board (Stage)
+                    need = CABINET_UNDER_CLEAR
                 for j, p in enumerate(p1):
                     if j < 12:
                         continue   # its own mouth, on the floor
@@ -1105,6 +1132,90 @@ def _crossings(b):
                      f">= {RAMP_CLEAR:.1f} cm clearance ({stacked:.0f} cm overlap)")
 
 
+def _share(b, name, t):
+    """A lane beside a ramp mouth shares one wall with it (Guillaume, 2026-12-12: "pull the common
+    wall a bit further, but the shared wall should be kept shared"): the ramp's mouth wall on the
+    lane's side reaches `pull` cm further towards the flippers, and the lane's wall on that side
+    starts where it meets that wall instead of crossing it."""
+    rid = str(t["share"])
+    rs = b.spec["ramps"][b.ramp_ids.index(rid)]
+    m, dv, hw = rs["mouth"], norm(rs["dir"]), rs["half"]
+    pull = float(t.get("pull", 3.0))
+    pv = perp(dv)
+    tm = b.track_geo[name][0]
+    sd = 1 if dot(sub(tm, m), pv) > 0 else -1               # the side of the ramp the lane is on
+    w0 = add(sub(m, mul(dv, 3.0 + pull)), mul(pv, sd * hw))   # the shared wall, pulled down
+    w1 = add(add(m, mul(dv, 5.0)), mul(pv, sd * hw))
+    best = None
+    for ri, fi in b.track_walls[name]:
+        pts = b.spec["rails"][ri]
+        for k in range(len(pts) - 1):
+            x = seg_hit(w0, w1, pts[k], pts[k + 1])
+            if x is not None:
+                best = (ri, fi, k, x)
+                break
+        if best:
+            break
+    if best is None:
+        # the walls don't cross: the lane's wall nearest the mouth wall reaches over to meet it
+        cand = []
+        for ri, fi in b.track_walls[name]:
+            p0 = b.spec["rails"][ri][0]
+            u = max(0.0, min(1.0, dot(sub(p0, w0), sub(w1, w0)) / dot(sub(w1, w0), sub(w1, w0))))
+            q = add(w0, mul(sub(w1, w0), u))
+            cand.append((dist(p0, q), ri, fi, q))
+        dd, ri, fi, q = min(cand)
+        b.must(dd < 4.0, f"Track {name} shares a wall", f"its wall is {dd:.1f} cm from ramp {rid}'s mouth wall")
+        best = (ri, fi, -1, q)
+    ri, fi, k, x = best
+    pts = [[round(x[0], 2), round(x[1], 2)]] + b.spec["rails"][ri][k + 1:]
+    b.spec["rails"][ri] = pts
+    kind, nm, segs, r = b.floor[fi]
+    b.floor[fi] = (kind, nm, [(tuple(pts[i]), tuple(pts[i + 1])) for i in range(len(pts) - 1)], r)
+    # the game's board.gd measures its mouth sides with dir.orthogonal(), the other way round
+    ext = rs.setdefault("mouth_back_ext", [0.0, 0.0])
+    ext[0 if sd == 1 else 1] = pull
+    b.solid("wall", f"ramp {rid} mouth", [w0, add(sub(m, mul(dv, 3.0)), mul(pv, sd * hw))], 0.4)
+    b.ok(True, f"Track {name} shares a wall", f"one wall with ramp {rid}'s mouth, {pull:.0f} cm further down")
+
+
+def seg_hit(a, b_, c, d):
+    """Where segments ab and cd cross, or None."""
+    r, s_ = sub(b_, a), sub(d, c)
+    den = r[0] * s_[1] - r[1] * s_[0]
+    if abs(den) < 1e-9:
+        return None
+    q = sub(c, a)
+    tt = (q[0] * s_[1] - q[1] * s_[0]) / den
+    uu = (q[0] * r[1] - q[1] * r[0]) / den
+    if 0.0 <= tt <= 1.0 and 0.0 <= uu <= 1.0:
+        return add(a, mul(r, tt))
+    return None
+
+
+def _filled(b, sa, sb):
+    """Whether the narrowest spot between two parts lies inside a solid block."""
+    def samples(segs):
+        out = []
+        for a, c in segs:
+            for k in range(9):
+                out.append(add(a, mul(sub(c, a), k / 8.0)))
+        return out
+    pa, pb = samples(sa), samples(sb)
+    _, p, q = min((dist(p, q), p, q) for p in pa for q in pb)
+    m = mul(add(p, q), 0.5)
+    for bl in b.spec.get("blocks", []):
+        poly = bl["pts"]
+        inside = False
+        for k in range(len(poly)):
+            (x1, y1), (x2, y2) = poly[k], poly[(k + 1) % len(poly)]
+            if (y1 > m[1]) != (y2 > m[1]) and m[0] < x1 + (m[1] - y1) * (x2 - x1) / (y2 - y1):
+                inside = not inside
+        if inside:
+            return True
+    return False
+
+
 def _pinches(b):
     sol = b.floor
     worst = None
@@ -1116,6 +1227,8 @@ def _pinches(b):
             if gi[1].split(" (")[0] == gj[1].split(" (")[0]:
                 continue
             g = min(segseg(a, c, e, f) for a, c in gi[2] for e, f in gj[2]) - gi[3] - gj[3]
+            if 0.2 < g < PART_GAP and _filled(b, gi[2], gj[2]):
+                continue   # a solid block fills the gap
             if 0.2 < g < PART_GAP and (worst is None or g < worst[0]):
                 worst = (g, gi[1], gj[1])
             if "bumper" in (gi[0], gj[0]) and g < -0.05:
@@ -1178,6 +1291,7 @@ def _track(b, name, t):
         thin = wl[::2] + ([wl[-1]] if len(wl) % 2 == 0 else [])
         b.spec.setdefault("rails", []).append([[round(p[0], 2), round(p[1], 2)] for p in thin])
         b.solid("wall", f"track {name} wall", thin, WALL_R)
+        b.track_walls.setdefault(name, []).append((len(b.spec["rails"]) - 1, len(b.floor) - 1))
     for p in path:
         right = (W + 4.0 if p[1] >= SHOOTER_TOP + half else W) - half   # the shooter column opens above its wall
         if not (half <= p[0] <= right and p[1] <= arch_y(p[0]) - half + 0.01):

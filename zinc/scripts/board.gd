@@ -48,6 +48,7 @@ extends RefCounted
 ##             passes, one coming the other way is turned down into the field
 ##   corner:   "square": the top right corner squared off (a small rounding) instead of the arch
 ##   corner_r: the square corner's rounding radius (default 5)
+##   ramps also take mouth_back_ext [side -1, side +1]: a mouth wall reaching further down
 ##   deflectors: false: no deflectors at the far ends of the arch (a board without orbits whose own
 ##             lanes take the ball there)
 ##   rails:    [[[x, y]...]...]  plain guide walls on the playfield (lanes drawn by hand)
@@ -57,9 +58,11 @@ extends RefCounted
 ##   paint:    [{pts, w, color}]  painted bands on the playfield (floor lanes), drawing only
 ##   shooter_top: y where the shooter lane's separator stops (a launch ramp takes the ball up; no lane gate)
 ##   blocks:   [{name, pts: [[x, y]...], style}]  solid islands filling dead space (a closed outline;
-##             style "bank": the body of a standup bank)
+##             style "bank": the body of a standup bank; low: 1 cm tall wood beside the side wall,
+##             under a ramp leaving the board)
 ##   gates:    [{a, b, pass: [x, y]}]  one-way gates: a ball crossing along `pass` goes through
 ##   covers:   {res, z, runs: [[row, x0, x1]...], edge}  raised plastic panels over the dead zones (drawing only)
+##   ramps_outside: true where ramps may ride outside the playfield (tests let balls on a ramp go 7 cm out)
 ##   ramps also take two_way: its far end (on the floor) is an entrance too ("ramp_back" sensor),
 ##             exit_keep: share of its speed a ball keeps leaving the far end (a launch ramp: 1),
 ##             floor_sides: where it runs lower than a ball, its sides are walls on the playfield too
@@ -339,12 +342,22 @@ static func _ramp(t: Table, r: Dictionary, i: int) -> void:
 	# mouth walls on every layer, or ("own") only on the playfield and this ramp's layer, so that
 	# another ramp can pass over the mouth
 	var layers := [0, i + 1] if r.get("mouth_layers", "") == "own" else [-1]
+	# mouth_back_ext [side -1, side +1]: a side wall that reaches further down, shared with the lane
+	# beside it (tools/model/zmodel.py _share)
+	var ext: Array = r.get("mouth_back_ext", [0.0, 0.0])
 	for side in [-1.0, 1.0]:
+		var s0 := a0 - dir * float(ext[0 if side < 0.0 else 1])
 		for ly in layers:
-			var sw := Table.Seg.new(a0 + p * side * hw, a1 + p * side * hw, 0.4, 0.4, "wall")
+			# on the ramp's own layer the mouth walls stop at the sensor line, where the ramp's own
+			# walls take over (past it, a straight mouth wall cut across a ramp that turns at once:
+			# ENSEMBLE's ramp 3 wedged balls there), and only hit balls near the start (a ramp's
+			# return may pass over its own mouth: ENSEMBLE's ramp 1)
+			var sw := Table.Seg.new(s0 + p * side * hw, (a1 if ly <= 0 else c) + p * side * hw, 0.4, 0.4, "wall")
 			sw.layer = ly
+			if ly > 0:
+				sw.along = 0.0
 			t.segs.append(sw)
-			var post := Table.Circle.new(a0 + p * side * hw, 0.7, 0.7, "post")
+			var post := Table.Circle.new(s0 + p * side * hw, 0.7, 0.7, "post")
 			post.layer = ly
 			t.circles.append(post)
 	if r.get("roof", true):
