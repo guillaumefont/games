@@ -475,8 +475,8 @@ def _bottom(b, d):
     fln = float(fl.get("length", FLIP_LEN))
     frest, fup = float(fl.get("rest", -30.0)), float(fl.get("up", 30.0))
     b.must(5.5 <= fln <= 9.0, "Flipper length", f"{fln:.1f} cm (5.5-9)")
-    b.must(-40.0 <= frest <= -20.0 and 20.0 <= fup <= 42.0, "Flipper stroke",
-           f"rests at {frest:.0f} deg, flips to {fup:.0f} deg (rest -40 to -20, up 20 to 42)")
+    b.must(-40.0 <= frest <= -10.0 and 20.0 <= fup <= 42.0, "Flipper stroke",
+           f"rests at {frest:.0f} deg, flips to {fup:.0f} deg (rest -40 to -10, up 20 to 42)")
     tip = add(piv, mul((math.cos(math.radians(frest)), math.sin(math.radians(frest))), fln))
     gap = (W - tip[0]) - tip[0] - 2 * FLIP_R2
     b.must(GAP_MIN <= gap <= GAP_MAX, "Flipper gap", f"tips {gap:.1f} cm apart at rest ({GAP_MIN:.1f}-{GAP_MAX:.1f})")
@@ -487,6 +487,20 @@ def _bottom(b, d):
     xi = xs + WALL_R + wi + WALL_R
     if "guide" in d:
         sep, guide_a, guide_b = [cell(p) for p in d["guide"]]
+    elif d.get("align"):
+        # the inlane guide continues the flipper's top edge at rest (Guillaume, 2026-12-12: "I want
+        # the flippers aligned with the inlane"): tangent to the flipper's base, at its rest angle
+        # the flipper tapers, so its top edge runs below its centre line: align the guide with that edge
+        ge = math.radians(frest) - math.asin((FLIP_R1 - FLIP_R2) / fln)
+        dv = (math.cos(ge), math.sin(ge))
+        nv = (-dv[1], dv[0])
+        # the ball rolls on the guide's TOP face, so that face (centre line + WALL_R) is flush with
+        # the flipper's top edge; the guide stops where its rounded end meets the flipper's base
+        foot = add(piv, mul(nv, FLIP_R1 - WALL_R))
+        back = math.sqrt((FLIP_R1 + WALL_R) ** 2 - (FLIP_R1 - WALL_R) ** 2) + 0.05
+        guide_b = add(foot, mul(dv, -back))
+        guide_a = add(guide_b, mul(dv, (xs - guide_b[0]) / dv[0]))
+        sep = (xs, top)
     else:
         sep, guide_a, guide_b = (xs, top), (xs, 20.0), (piv[0] - 0.2, piv[1] + FLIP_R1 + 0.05)
     if "inlane_wall" in d:

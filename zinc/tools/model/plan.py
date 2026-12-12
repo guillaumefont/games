@@ -132,9 +132,11 @@ def draw_board(b, d, P, img):
             d.line([P(pts[0]), P(pts[2])], fill=(214, 82, 60), width=int(0.35 * K))
     # flippers
     lw = sp['lower']
+    fp = lw.get('flipper', {})
+    lp, fln, frest = tuple(fp.get('pivot', zm.FLIP_L)), fp.get('len', zm.FLIP_LEN), fp.get('rest', -30)
     for right in (False, True):
-        piv = (zm.W - zm.FLIP_L[0], zm.FLIP_L[1]) if right else zm.FLIP_L
-        flipper(d, P, piv, zm.FLIP_LEN, -30, right)
+        piv = (zm.W - lp[0], lp[1]) if right else lp
+        flipper(d, P, piv, fln, frest, right)
     if 'upper' in sp:
         u = sp['upper']
         piv, sweep, ln = b.upper_sweep

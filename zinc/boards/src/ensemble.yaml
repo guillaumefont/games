@@ -16,6 +16,7 @@ table:
   frame: false
   pins_as_walls: true
 bottom:
+  align: true
   inlane: 4.2
   outlane: 4.2
   top: 34
