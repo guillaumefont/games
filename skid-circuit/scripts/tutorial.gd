@@ -1,9 +1,9 @@
 class_name Tutorial
 extends RefCounted
-## The first-run lesson, played on Pine Hairpins: steer, drift (the brake), the
+## The first-run lesson, played on Drift Park: steer, drift (the brake), the
 ## slipstream, then a full lap. Each step waits until you have done it.
 
-const TRACK := "pines"
+const TRACK := "driftpark"
 
 var game: Game
 var step := 0

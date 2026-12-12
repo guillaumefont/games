@@ -10,11 +10,7 @@ var f := 0
 var got := []
 var step := 0
 var screens := [
-	["Quick race list", "pick", "quick"],
-	["Time trial list", "pick", "trial"],
 	["Drift modes", "drift_modes", null],
-	["Score Attack list", "pick", "drift"],
-	["Drift race list", "pick", "drift_race"],
 	["Championship", "cups", null],
 	["Garage", "garage", null],
 	["Settings", "settings", null],
@@ -94,12 +90,20 @@ func _process(_d: float) -> bool:
 		step += 1
 		return false
 	if step == screens.size() + 2:
-		var sc: ScrollContainer = find(g.hud.screen, func(n): return n is ScrollContainer).front()
-		var tiles := find(sc, func(n): return n is Button and find(n, func(x): return x is Ui.TrackThumb).size() > 0)
+		# the track picker flips one circuit at a time (Guillaume, 2026-12-12): a tap on its right
+		# side shows the next circuit, its big button opens what comes next
+		var pick := find(g.hud.screen, func(n): return n.has_meta("own_drag"))
+		check(pick.size() == 1 and pick[0].mouse_filter == Control.MOUSE_FILTER_STOP, "the track picker keeps its own swipe")
+		var v0 := g.track_view
+		var pr: Rect2 = pick[0].get_global_rect()
+		press(Vector2(pr.end.x - 30.0, pr.get_center().y), true)
+		press(Vector2(pr.end.x - 30.0, pr.get_center().y), false)
+		check(g.track_view == (v0 + 1) % Tracks.listed().size(), "a tap on the right flips to the next circuit (%d -> %d)" % [v0, g.track_view])
+		var go := find(g.hud.screen, func(n): return n is Button and n.has_meta("cta"))
 		var before := g.hud.screen
-		press(tiles[0].get_global_rect().get_center(), true)
-		press(tiles[0].get_global_rect().get_center(), false)
-		check(g.hud.screen != before, "a tap on a circuit still opens what comes next")
+		press(go[0].get_global_rect().get_center(), true)
+		press(go[0].get_global_rect().get_center(), false)
+		check(g.hud.screen != before, "the Race button opens what comes next")
 		# the garage carousel keeps its swipe
 		g._on_action("garage", null)
 		var car := find(g.hud.screen, func(n): return n.has_meta("own_drag"))

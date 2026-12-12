@@ -18,7 +18,7 @@ func _init() -> void:
 	rules()
 	feel()
 	var ratios := []
-	for id in Tracks.drift_only():  # drift mode runs only on the tracks built for it, tarmac and dirt
+	for id in Tracks.variants():  # every circuit, tarmac and dirt
 		if not id.ends_with("-r"):
 			ratios.append(run(Tracks.by_id(id)))
 	ratios.sort()
@@ -126,7 +126,7 @@ func rules() -> void:
 ## Drift race: the first car home keeps its points, every car still racing then loses BLEED a
 ## second (never below zero), and the race ends when all are home or after CUTOFF.
 func battle_rules() -> void:
-	var t := Sim.build_track(Tracks.by_id(Tracks.drift_only()[0]))
+	var t := Sim.build_track(Tracks.by_id(Tracks.listed()[0]))
 	var race := Sim.make_race(t, {"rivals": 2, "mode": "drift_race", "laps": 1, "player_slot": 0})
 	var b := Drift.battle(race)
 	var a: Sim.Car = race.cars[0]
