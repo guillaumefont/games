@@ -430,6 +430,8 @@ func _blocks() -> void:
 		var poly := PackedVector2Array()
 		for q in bl.pts:
 			poly.append(Board.v2(q))
+		if bl.get("style", "") == "hidden":
+			continue    # a sealed pocket nobody sees: solid for the ball, nothing drawn (Guillaume: geometry first)
 		var bank: bool = bl.get("style", "") == "bank"
 		# style "fill": a small filler between walls, drawn like the walls so it reads as one piece
 		var fill: bool = bl.get("style", "") == "fill"

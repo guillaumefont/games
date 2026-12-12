@@ -296,6 +296,7 @@ const GENERATED := [
 				"floor_sides": true,
 				"mouth_layers": "own",
 				"mouth_open": [1.5, 0.0],
+				"roof": false,
 				"mouth_back_ext": [0.0, 0.0],
 			},
 			{
@@ -427,7 +428,7 @@ const GENERATED := [
 					[8.0, 54.4],
 					[9.45, 54.95],
 				],
-				"style": "fill",
+				"style": "hidden",
 			},
 			{
 				"name": "behind the kickback deflector",
@@ -445,7 +446,7 @@ const GENERATED := [
 					[3.6, 54.0],
 					[0.3, 55.5],
 				],
-				"style": "fill",
+				"style": "hidden",
 				"low": true,
 			},
 			{
@@ -468,7 +469,7 @@ const GENERATED := [
 					[-0.5, 94.04],
 					[-0.5, 66.73],
 				],
-				"style": "fill",
+				"style": "hidden",
 				"low": true,
 			},
 			{
@@ -489,7 +490,7 @@ const GENERATED := [
 					[40.29, 45.13],
 					[39.04, 43.63],
 				],
-				"style": "fill",
+				"style": "hidden",
 			},
 			{
 				"name": "wall flipper cap",
@@ -502,7 +503,7 @@ const GENERATED := [
 					[11.3, 68.2],
 					[12.75, 62.8],
 				],
-				"style": "fill",
+				"style": "hidden",
 			},
 		],
 		"gates": [

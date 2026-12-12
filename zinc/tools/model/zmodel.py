@@ -877,6 +877,9 @@ def _ramp(b, rid, r, i):
         spec["mouth_open"] = [opn[1], opn[-1]]      # board.gd's [side -1, side +1] = [left, right]
     for sd in (-1, 1):
         b.solid("wall", f"ramp {rid} mouth", [add(a0, mul(pv, sd * (mouth_half + opn[sd]))), add(a1, mul(pv, sd * mouth_half))], 0.4)
+    if r.get("roof", True) is False:
+        spec["roof"] = False    # nothing behind the mouth on the floor (a hidden block seals it)
+        return
     apex = add(a1, mul(dirv, 2.6))
     b.solid("wall", f"ramp {rid} roof", [add(a1, mul(pv, mouth_half)), apex, add(a1, mul(pv, -mouth_half))], 0.4)
 

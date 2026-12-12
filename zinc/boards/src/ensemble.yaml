@@ -92,6 +92,7 @@ ramps:
     ring: true
     mouth_open:
       left: 1.5
+    roof: false
   S:
     name: LAUNCH
     from: plunger
@@ -427,7 +428,7 @@ blocks:
       - 54.4
     - - 9.45
       - 54.95
-    style: fill
+    style: hidden
   behind the kickback deflector:
     pts:
     - - 0.3
@@ -454,7 +455,7 @@ blocks:
       - 54.0
     - - 0.3
       - 55.5
-    style: fill
+    style: hidden
     cabinet: true
   back lane / cabinet:
     pts:
@@ -491,7 +492,7 @@ blocks:
     - - -0.5
       - 66.73
     cabinet: true
-    style: fill
+    style: hidden
   ramp 2 / bumper lane wedge:
     pts:
     - - 37.3
@@ -522,7 +523,7 @@ blocks:
       - 45.13
     - - 39.04
       - 43.63
-    style: fill
+    style: hidden
   wall flipper cap:
     pts:
     - - 13.3
@@ -539,4 +540,4 @@ blocks:
       - 68.2
     - - 12.75
       - 62.8
-    style: fill
+    style: hidden

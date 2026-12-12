@@ -992,6 +992,7 @@
     1.5,
     0.0
    ],
+   "roof": false,
    "mouth_back_ext": [
     0.0,
     0.0
@@ -1456,7 +1457,7 @@
      54.95
     ]
    ],
-   "style": "fill"
+   "style": "hidden"
   },
   {
    "name": "behind the kickback deflector",
@@ -1510,7 +1511,7 @@
      55.5
     ]
    ],
-   "style": "fill",
+   "style": "hidden",
    "low": true
   },
   {
@@ -1581,7 +1582,7 @@
      66.73
     ]
    ],
-   "style": "fill",
+   "style": "hidden",
    "low": true
   },
   {
@@ -1644,7 +1645,7 @@
      43.63
     ]
    ],
-   "style": "fill"
+   "style": "hidden"
   },
   {
    "name": "wall flipper cap",
@@ -1678,7 +1679,7 @@
      62.8
     ]
    ],
-   "style": "fill"
+   "style": "hidden"
   }
  ],
  "gates": [

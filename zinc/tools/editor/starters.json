@@ -190,7 +190,8 @@
      "ring": true,
      "mouth_open": {
       "left": 1.5
-     }
+     },
+     "roof": false
     },
     "S": {
      "name": "LAUNCH",
@@ -763,7 +764,7 @@
        54.95
       ]
      ],
-     "style": "fill"
+     "style": "hidden"
     },
     "behind the kickback deflector": {
      "pts": [
@@ -816,7 +817,7 @@
        55.5
       ]
      ],
-     "style": "fill",
+     "style": "hidden",
      "cabinet": true
     },
     "back lane / cabinet": {
@@ -887,7 +888,7 @@
       ]
      ],
      "cabinet": true,
-     "style": "fill"
+     "style": "hidden"
     },
     "ramp 2 / bumper lane wedge": {
      "pts": [
@@ -948,7 +949,7 @@
        43.63
       ]
      ],
-     "style": "fill"
+     "style": "hidden"
     },
     "wall flipper cap": {
      "pts": [
@@ -981,7 +982,7 @@
        62.8
       ]
      ],
-     "style": "fill"
+     "style": "hidden"
     }
    }
   }
@@ -2263,7 +2264,7 @@
        29.0
       ]
      ],
-     "peak": 4.5,
+     "peak": 10.0,
      "arms": [
       [
        -0.81,
@@ -2301,7 +2302,8 @@
        -2.25,
        -6.25
       ]
-     ]
+     ],
+     "climb": 0.115
     },
     "B": {
      "name": "RAMP B",
@@ -2394,8 +2396,7 @@
        1.01,
        -5.47
       ]
-     ],
-     "climb": 0.16
+     ]
     }
    },
    "pops": [
