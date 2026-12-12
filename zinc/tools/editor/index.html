@@ -95,7 +95,8 @@ textarea{width:100%;height:220px;font:12px ui-monospace,monospace;border:1px sol
   <div class="row"><label><input type="checkbox" id="fOrbL"> Left orbit</label><label><input type="checkbox" id="fOrbR"> Right orbit</label></div>
   <div class="row"><label>Inlanes <input type="number" id="fIn" step="0.1" min="3.7"> cm</label><label>Outlanes <input type="number" id="fOut" step="0.05" min="3.7"> cm</label></div>
   <div class="row"><label><input type="checkbox" id="fLanes"> Top lanes over the pops</label></div>
-  <div class="row"><b style="font-size:14px">Start from</b><span id="starters"></span></div>
+  <div class="row"><b style="font-size:14px">Open a board</b><select id="fStart" style="font:15px system-ui;height:36px;border:1px solid var(--line);border-radius:8px;max-width:200px"></select><button id="bStart">Open</button></div>
+  <div class="hint">Every board in the game is here. Boards without a description are converted: ramps, walls, pops, targets, the scoop and the top lanes come across; what the editor has no part for is left out (it says what).</div>
   <div class="hint">The lower third (flippers, slings, in/outlanes) comes from the model and its rules: lane widths, flipper gap, sling angles.</div>
   <div class="row"><button class="pri" data-close>Done</button></div>
 </div></div>
@@ -705,6 +706,14 @@ function moveLinked(key, hi) {
     }
   }
   return msgs;
+}
+
+// open a board from the list (undo goes back to the drawing before it)
+function openStarter(s) {
+  if (!s) return;
+  undoStack.push(lastSaved); desc = JSON.parse(JSON.stringify(s.desc)); lastSaved = snapshot(); sel = null; result = null;
+  fit(); afterLoad(); $("shBoard").classList.remove("on");
+  toast([`opened ${s.title}`].concat(s.lost && s.lost.length ? [`not converted (no editor part yet): ${s.lost.join(", ")}`] : []));
 }
 
 // ------------------------------------------------------------------ state, undo, the rule engine
@@ -1428,8 +1437,15 @@ function renderWarnings() {
 $("bBoard").onclick = () => {
   $("fName").value = desc.board.name; $("fOrbL").checked = !!(desc.orbits && desc.orbits.left); $("fOrbR").checked = !!(desc.orbits && desc.orbits.right);
   $("fIn").value = (desc.bottom || {}).inlane ?? 4.2; $("fOut").value = (desc.bottom || {}).outlane ?? 3.75; $("fLanes").checked = !!desc.lanes;
-  const st = $("starters"); st.innerHTML = "";
-  for (const s of starters) { const b = document.createElement("button"); b.textContent = s.title; b.onclick = () => { undoStack.push(lastSaved); desc = JSON.parse(JSON.stringify(s.desc)); lastSaved = snapshot(); sel = null; result = null; fit(); afterLoad(); $("shBoard").classList.remove("on"); }; st.appendChild(b); }
+  const st = $("fStart"); st.innerHTML = "";
+  const groups = [["Start", starters.filter((s) => s.id === "blank")], ["Boards in the game", starters.filter((s) => s.id !== "blank" && !s.lost)], ["Converted from the game", starters.filter((s) => s.lost)]];
+  for (const [label, list] of groups) if (list.length) {
+    const g = document.createElement("optgroup"); g.label = label;
+    for (const s of list) { const o = document.createElement("option"); o.value = s.id; o.textContent = s.title + (s.desc.table && +s.desc.table.length !== 107 ? ` · ${s.desc.table.length} cm` : ""); g.appendChild(o); }
+    st.appendChild(g);
+  }
+  if (desc && desc.board && starters.some((s) => s.id === desc.board.id)) st.value = desc.board.id;
+  $("bStart").onclick = () => openStarter(starters.find((s) => s.id === st.value));
   $("shBoard").classList.add("on");
 };
 $("fName").onchange = () => { const v = $("fName").value.trim() || "MY BOARD"; desc.board.name = v.toUpperCase(); desc.board.id = v.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") || "my_board"; $("title").textContent = desc.board.name; commit([]); };
