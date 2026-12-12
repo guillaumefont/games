@@ -412,6 +412,8 @@ def compile_board(desc, lenient=False):
         part("bank", _bank, desc["bank"])
     for name, t in desc.get("standups", {}).items():
         part(f"standups.{name}", _standup, name, t)
+    for name, t in desc.get("standup_banks", {}).items():
+        part(f"standup_banks.{name}", _standup_bank, name, t)
     if "scoop" in desc:
         part("scoop", _scoop, desc["scoop"])
     for k in ("arrows", "paint", "sensors"):
@@ -959,6 +961,35 @@ def _standup(b, name, t):
     a, e = sub(c, mul(al, w / 2)), add(c, mul(al, w / 2))
     apex = sub(c, mul(n, max(2.5, w / 2 * 0.8)))
     b.solid("target", f"standup {name}", [a, apex, e, a], 0.3)
+
+
+def _standup_bank(b, name, t):
+    """Guillaume, 2026-12-12: "rotate them to fill the gaps properly". A row of standups that fills a
+    gap: `face` is the line of target faces (one target per segment, so a bent line fans them), `back`
+    the points behind it that close the block against the walls around (no pocket behind the bank).
+    Each target faces away from the block."""
+    face = [cell(p) for p in t["face"]]
+    back = [cell(p) for p in t.get("back", [])]
+    ctr = mul(reduce_add(back), 1.0 / len(back)) if back else None
+    for k in range(len(face) - 1):
+        a, e = face[k], face[k + 1]
+        c = mul(add(a, e), 0.5)
+        n = perp(norm(sub(e, a)))
+        # away from the block: the matching back segment when the back follows the face point for point
+        bk = mul(add(back[k], back[k + 1]), 0.5) if len(back) == len(face) else ctr
+        if bk is not None and dot(n, sub(bk, c)) > 0:
+            n = mul(n, -1.0)
+        b.spec.setdefault("standups", []).append({"c": list(c), "n": list(n), "w": round(dist(a, e), 2)})
+    outline = face + back[::-1] + [face[0]] if back else face
+    b.solid("target", f"standup bank {name}", outline, 0.3)
+    b.ok(True, f"Standup bank {name}", f"{len(face) - 1} targets, closed behind")
+
+
+def reduce_add(pts):
+    x = y = 0.0
+    for p in pts:
+        x += p[0]; y += p[1]
+    return (x, y)
 
 
 def _scoop(b, s):
