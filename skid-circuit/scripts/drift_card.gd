@@ -5,7 +5,7 @@ extends Control
 ## instead with one or multiple cars"). The upper part is the main menu's hero: a fading accent band
 ## at -16 degrees with a thin line under it, carrying cars (Race: your car leading three rivals; Score
 ## Attack: your car alone, sideways in a slide). Under it, one row as on the main menu: a rule, an
-## outlined number, the title and a quiet line. Still, no animation.
+## outlined number, the title and a quiet line. Only motion: the main menu's light wind (`Ui.Wind`).
 ## Lives inside the mode's button (`Hud.button`); ignores the mouse, the button takes the tap. Text
 ## is drawn here so `Hud._restyle` leaves it alone; each car is its own canvas item (paint shader).
 
@@ -21,6 +21,7 @@ var font_m: Font
 
 var _hero: _Hero
 var _btn: Button
+var _wind: Ui.Wind
 
 
 func _ready() -> void:
@@ -53,6 +54,9 @@ func _ready() -> void:
 		cars.append([me, Garage.paint(), 0.28, 0.12, -0.24, 1.05])
 	else:
 		cars.append([me, Garage.paint(), 0.04, 0.0, -0.5, 1.0])  # alone, sideways in a slide
+	# a light wind past the cars, as on the main menu (Guillaume, 2026-12-12)
+	_wind = Ui.Wind.new()
+	_hero.add_child(_wind)
 	for c in cars:
 		var art := _CarArt.new()
 		art.card = self
@@ -142,6 +146,9 @@ class _Hero:
 		size = r.size
 		queue_redraw()
 		for c in get_children():
+			if c is Ui.Wind:
+				c.fit(Rect2(Vector2.ZERO, size), centre(), band_h(), deg_to_rad(DriftCard.ANGLE))
+				continue
 			c.size = size
 			c.queue_redraw()
 

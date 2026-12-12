@@ -391,3 +391,63 @@ class CarIcon:
 
 	func _draw() -> void:
 		Garage.draw_icon(self, size / 2.0, px, model, Color("#f1f3f6"))
+
+
+## A light wind past the menus' cars (Guillaume, 2026-12-12: "You can do a light wind effect (incl
+## main menu)"): thin streaks drifting back along the stripe, against the way the cars face, fading in
+## and out. White on the stripe, the page's ink faintly beside it. Clipped to its own rect; give it
+## the stripe's centre, angle and thickness in its own coordinates (`fit`).
+class Wind:
+	extends Control
+	var angle := deg_to_rad(-16.0)
+	var centre := Vector2.ZERO
+	var band := 100.0
+	var _streaks: Array = []
+	var _rng := RandomNumberGenerator.new()
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		clip_contents = true
+		_rng.seed = 7
+
+	func fit(at: Rect2, c: Vector2, h: float, ang: float) -> void:
+		position = at.position
+		size = at.size
+		centre = c
+		band = h
+		angle = ang
+		_streaks.clear()
+		for i in 16:
+			_streaks.append(_spawn(_rng.randf()))
+
+	## One streak: where across the stripe, how long, how fast, and its phase along its run.
+	func _spawn(phase: float) -> Dictionary:
+		var inside := _rng.randf() < 0.75
+		var lane := _rng.randf_range(-0.45, 0.45) if inside else _rng.randf_range(0.6, 1.2) * (1.0 if _rng.randf() < 0.5 else -1.0)
+		return {"lane": lane, "len": _rng.randf_range(0.6, 1.4) * band, "speed": _rng.randf_range(0.5, 0.85),
+			"t": phase, "w": _rng.randf_range(1.4, 2.8), "inside": inside}
+
+	func _process(dt: float) -> void:
+		if not is_visible_in_tree() or _streaks.is_empty():
+			return
+		for i in _streaks.size():
+			var s: Dictionary = _streaks[i]
+			s.t += dt * s.speed * 0.5
+			if s.t >= 1.0:
+				_streaks[i] = _spawn(0.0)
+		queue_redraw()
+
+	func _draw() -> void:
+		var dir := Vector2.RIGHT.rotated(angle)
+		var nrm := Vector2(-dir.y, dir.x)
+		var run := size.length() * 0.6
+		var ink := Ui.ink()
+		for s in _streaks:
+			# drifts from ahead of the cars to behind them; fades in and out over its run
+			var head: Vector2 = centre + nrm * band * float(s.lane) + dir * lerpf(run, -run, float(s.t))
+			var tail: Vector2 = head + dir * float(s.len)
+			var fade := sin(PI * float(s.t))
+			var col := Color(1, 1, 1, 0.34 * fade) if s.inside else Color(ink, 0.12 * fade)
+			var w: float = s.w * maxf(1.0, band / 120.0)
+			draw_polygon(PackedVector2Array([head - nrm * w * 0.5, tail - nrm * w * 0.2, tail + nrm * w * 0.2, head + nrm * w * 0.5]),
+				PackedColorArray([col, Color(col, 0.0), Color(col, 0.0), col]))
