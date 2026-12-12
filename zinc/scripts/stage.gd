@@ -969,13 +969,23 @@ func _kicker() -> void:
 	tip.position = v3(base + Vector2(0, 2.65), 0.42)
 
 
+## Height of a recessed kickback slot: 3 cm above where the outlane's bottom guide meets the side
+## wall, so a steeper inlane (and its parallel outlane) doesn't bury the slot under the guide.
+func _kick_y() -> float:
+	var lw: Dictionary = sim.table.spec.get("lower", {})
+	var cn: Array = lw.get("corner", [])
+	if cn.size() > 1:
+		return maxf(19.4, float(cn[1][1]) + 3.0)
+	return 19.4
+
+
 ## Recessed kickbacks (Guillaume, 2026-12-12: "this style of plungers, recessed behind a flap",
 ## "two plungers, one for each outlane"): a dark slot in each outlane floor under a flush flap,
 ## a chevron painted above it that lights while it is lit; on a kick the flap swings up and the
 ## plunger head punches out of the slot.
 func _recessed_kickers() -> void:
 	for side in [0, 1]:
-		var base := Vector2(2.1, 19.4)
+		var base := Vector2(2.1, _kick_y())
 		if side == 1:
 			base = Table.mirror(base)
 		# the slot and its zinc rim, flush with the floor
@@ -1343,7 +1353,7 @@ func _inserts() -> void:
 		label(names[i], p + Vector2(0, -2.4), 0.72, GREEN_DARK, 0.0, 0.06, 700)
 	insert("again", circle_poly(Vector2(24.0, 9.6), 1.6, 24), RED)
 	label("SHOOT\nAGAIN", Vector2(24.0, 9.6), 0.6, WHITE, 0.0, 0.08, 800)
-	insert("kickback", arrow(Vector2(2.2, 20.4), 0.0, 1.4), AMBER)
+	insert("kickback", arrow(Vector2(2.2, _kick_y() + 1.0), 0.0, 1.4), AMBER)
 	insert("ramp", arrow(Vector2(9.25, 63.4), 0.0, 1.8), GREEN)
 	insert("wire", arrow(Vector2((Table.WIRE_X0 + Table.WIRE_X1) * 0.5, Table.WIRE_Y0 + 1.4), 0.0, 1.6), AMBER)
 	insert("jackpot", circle_poly(Vector2(9.25, 73.4), 1.2, 20), RED)
@@ -1386,7 +1396,7 @@ func _gen_inserts() -> void:
 		label("%dX" % (i + 2), p, 0.95, GREEN_DARK, 0.0, 0.08, 800)
 	insert("again", circle_poly(Vector2(24.0, 9.6), 1.6, 24), RED)
 	label("SHOOT\nAGAIN", Vector2(24.0, 9.6), 0.6, WHITE, 0.0, 0.08, 800)
-	insert("kickback", arrow(Vector2(2.2, 20.4), 0.0, 1.4), AMBER)
+	insert("kickback", arrow(Vector2(2.2, _kick_y() + 1.0), 0.0, 1.4), AMBER)
 
 
 func lamp(name: String, on: bool, blink: bool = false) -> void:
