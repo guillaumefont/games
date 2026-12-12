@@ -13,8 +13,8 @@ func check(cond: bool, what: String) -> void:
 
 
 func _init() -> void:
-	check(Boards.has("zinc") and Boards.spec("zinc").is_empty(), "Le Zinc is the built-in board")
-	check(Boards.menu().size() == Boards.GENERATED.size() + 1, "the menu lists every board")
+	check(not Boards.has("zinc") and Boards.has(Boards.DEFAULT), "ENSEMBLE is the board, Le Zinc is gone")
+	check(Boards.menu().size() == Boards.GENERATED.size(), "the menu lists every board")
 	for spec in Boards.GENERATED:
 		print(spec.name)
 		var t := Table.new(spec)

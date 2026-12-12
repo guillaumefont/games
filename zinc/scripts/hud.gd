@@ -242,7 +242,7 @@ func show_menu(o: Dictionary, from: String) -> void:
 
 	_section(box, "BOARD")
 	for b in Boards.menu():
-		if b.id == str(o.get("board", "zinc")):
+		if b.id == str(o.get("board", Boards.DEFAULT)):
 			_board(box, b)
 
 	_section(box, "OPTIONS")
