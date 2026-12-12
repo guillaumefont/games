@@ -10,7 +10,7 @@ extends RefCounted
 ## before it was a real one (MIN_LINK s: a wiggle doesn't count). A long unbroken slide also adds
 ## x1 every HOLD_STEP seconds. Let the grace run out and the chain is banked: chain x multiplier
 ## goes into the score. Leave the track (past the road and its kerb) or touch a wall and the chain
-## is lost AND PENALTY points come off the score (Guillaume, 2026-12-12: "Drift multiplier goes up
+## cut (CRASH_KEEP, CRASH_DROP) and PENALTY points come off the score (Guillaume, 2026-12-12: "Drift multiplier goes up
 ## too quickly, and I should be penalized for going off track").
 ## Same two controls as racing: holding a turn is what throws the tail out.
 
@@ -32,7 +32,12 @@ const LAPS := 2
 # racing line was "off" 5-12 times in two laps of plain driving.
 const OFF_GRACE := 0.3
 const OFF_MARGIN := 1.0
-const PENALTY := 300        # points off the score for leaving the track or hitting a wall
+# A wall or a trip off the track (Guillaume, 2026-12-12 evening: "Combo reset and penalty is too
+# punishing", after 300 points off and the whole chain lost): the chain survives, cut by a third,
+# the multiplier drops two steps, and a small penalty comes off the score.
+const PENALTY := 100        # points off the score for leaving the track or hitting a wall
+const CRASH_KEEP := 0.67    # share of the running chain kept
+const CRASH_DROP := 2       # multiplier steps lost
 
 var road_half := 0.0  # the track's half width (Sim.Track.half)
 var score := 0
@@ -71,8 +76,8 @@ func step(c: Sim.Car, dt: float) -> Array:
 		_knocks = c.knocks
 	var slip := absf(c.body_slip)
 	angle = rad_to_deg(slip)
-	# a wall or leaving the track (the paved run-off counts as off) ends the chain, its points
-	# are lost, and a penalty comes off the score: once per excursion
+	# a wall or leaving the track (the paved run-off counts as off) cuts the chain and its
+	# multiplier, and a small penalty comes off the score: once per excursion
 	var off_now := c.surface != "road" and c.surface != "kerb" and absf(c.off) > road_half + OFF_MARGIN
 	_off = _off + dt if off_now else 0.0
 	var why := ""
@@ -86,10 +91,17 @@ func step(c: Sim.Car, dt: float) -> Array:
 		var pen := clampi(score, 0, PENALTY)
 		score -= pen
 		penalties += pen
+		var before := pending()
+		var drop := mult - maxi(1, mult - CRASH_DROP)
 		if chain > 0.0:
 			lost += 1
-		ev.append({"type": "lost", "points": pending(), "why": why, "penalty": pen})
-		_reset()
+			chain *= CRASH_KEEP
+			mult -= drop
+			grace = GRACE  # the chain waits for the next slide as after any slide
+		sliding = false
+		held = 0.0
+		_last_slide = 0.0  # the next slide restarts it without a link bonus
+		ev.append({"type": "lost", "points": before - pending(), "why": why, "penalty": pen, "drop": drop})
 		return ev
 	if _was_off:
 		return ev  # no points until back on the track
@@ -190,7 +202,8 @@ const LEVEL := "normal"
 ## Medal targets for a circuit (bronze, silver, gold), from how much it turns: every radian of
 ## bend is a chance to slide. PER_RADIAN is about the slide points (before multipliers) that
 ## tests/drift_test.gd's keyboard driver earns per radian per lap, so the targets ask for that much
-## sliding banked at about x1.5 (bronze), x3 (silver) and x5 (gold) with nothing lost.
+## sliding banked at about x2 (bronze), x4 (silver) and x7 (gold) (raised from 1.5 / 3 / 5 when
+## crashes stopped ending the chain, 2026-12-12).
 const PER_RADIAN := 90.0
 static var _targets := {}
 
@@ -204,7 +217,7 @@ static func targets(def: Dictionary) -> Array:
 		turn += absf(t.curv[i]) * t.ds
 	# medal_k: a track whose long sweepers make big multipliers easy asks for more
 	var base: float = turn * PER_RADIAN * LAPS * def.get("medal_k", 1.0)
-	_targets[def.id] = [_round(base * 1.5), _round(base * 3.0), _round(base * 5.0)]
+	_targets[def.id] = [_round(base * 2.0), _round(base * 4.0), _round(base * 7.0)]
 	return _targets[def.id]
 
 
@@ -229,10 +242,10 @@ static func _round(v: float) -> int:
 
 const RACE_RIVALS := 3
 const RACE_LAPS := 2
-## Points lost per second by each car still racing once the first car has finished. Each rival
-## style slides about 25-35 points a second over a race (banked, multipliers in); the bleed is
-## a big multiple of that, so a second behind costs more than any slide can earn back.
-const BLEED := 100
+## Points lost per second by each car still racing once the first car has finished. A rival
+## banks about 100 points a second over a race (multipliers in), so a car still out loses more
+## than it can slide back: about 10% of a winning score for 10 s behind.
+const BLEED := 150
 ## After the first finish, the race ends anyway after this long (the rest stop bleeding there).
 const CUTOFF := 20.0
 
