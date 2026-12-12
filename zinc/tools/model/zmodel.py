@@ -577,6 +577,26 @@ def _upper(b, u, k=0):
 
 
 # ------------------------------------------------------------------ ramps
+
+S_TURN_MIN = 12.0   # degrees: a bend smaller than this on a climb is a wiggle, not an S
+
+
+def s_turns(path):
+    """Runs of same-direction turning along a path: [(signed degrees, where the run is), ...]."""
+    runs = []
+    for k in range(1, len(path) - 1):
+        a_ = sub(path[k], path[k - 1]); c = sub(path[k + 1], path[k])
+        if math.hypot(*a_) < 1e-6 or math.hypot(*c) < 1e-6:
+            continue
+        t = math.degrees(math.atan2(a_[0] * c[1] - a_[1] * c[0], a_[0] * c[0] + a_[1] * c[1]))
+        if abs(t) < 0.05:
+            continue
+        if runs and (runs[-1][0] > 0) == (t > 0):
+            runs[-1] = (runs[-1][0] + t, runs[-1][1])
+        else:
+            runs.append((t, path[k]))
+    return runs
+
 def _ramp(b, rid, r, i):
     kind = r.get("kind", "plastic")          # plastic | wire | plastic>wire (plastic, then a wireform)
     rmin = RAMP_R_MIN["plastic" if kind == "plastic" else "wire"]
@@ -715,6 +735,20 @@ def _ramp(b, rid, r, i):
     b.must(gd <= RAMP_DROP_MAX + 1e-6, f"Ramp {rid} descent", f"{gd * 100:.0f}% (max {RAMP_DROP_MAX * 100:.0f}% at the drop)")
     b.ok(True, f"Ramp {rid} profile", f"{total:.0f} cm long, climbs {climb * 100:.0f}% to {peak:.1f} cm, "
          f"drops {drop * 100:.0f}% into {ex if isinstance(ex, str) else ('ramp ' + join[0]) if join else 'its exit'}")
+    # Guillaume, 2026-12-12: "avoid S-shape curves when ramps go up, because you lose the momentum":
+    # while the ramp climbs (mouth to peak) it may turn one way only
+    if not r.get("from") == "plunger":
+        top = next((k for k, h in enumerate(z) if h >= peak - 0.05), len(z) - 1)
+        runs = s_turns(path[:top + 1])
+        bends = [(a_, p) for a_, p in runs if abs(a_) >= S_TURN_MIN]
+        flips = [bends[k + 1] for k in range(len(bends) - 1) if (bends[k][0] > 0) != (bends[k + 1][0] > 0)]
+        if flips:
+            b.must(False, f"Ramp {rid} climbs in one sweep",
+                   f"S-bend on the climb at {fmt(flips[0][1])}: it turns {'left' if flips[0][0] < 0 else 'right'}, "
+                   f"then {'left' if flips[0][0] > 0 else 'right'} before its peak (loses the ball's momentum)")
+        else:
+            b.ok(True, f"Ramp {rid} climbs in one sweep",
+                 f"turns one way only up to its peak ({cum[top]:.0f} cm)" if bends else f"straight up to its peak ({cum[top]:.0f} cm)")
     # cabinet: the ramp's walls stay inside the table
     half = RAMP_HALF + 0.6
     # Guillaume, 2026-12-12: "allow ramps to go outside the board" (`table: {ramps_outside: true}`):
