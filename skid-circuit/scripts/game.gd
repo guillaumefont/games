@@ -406,8 +406,8 @@ func _on_drift(e: Dictionary) -> void:
 		"lost":
 			var word := "WALL" if e.why == "wall" else "OFF TRACK"
 			var pen: int = e.get("penalty", 0)
-			var kept: int = e.get("kept", 0)
-			hud.drift_bank(word, ("+%s at x1" % _thousands(kept)) if kept > 0 else ("-%s" % _thousands(pen) if pen > 0 else ""), true)
+			var drop: int = e.get("drop", 0)
+			hud.drift_bank(word, ("back to x1" if drop > 0 else "") if pen == 0 else "-%s" % _thousands(pen), true)
 			sfx.shot("whoosh", 0.8)
 
 

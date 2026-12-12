@@ -198,9 +198,11 @@ physics, drafting, road dirt".
   `--screen=drift_modes|drift_race|drift_race_results`; `--track=<id> --mode=drift_race --autoplay`.
 - **Crashes cost no points** (Guillaume, 2026-12-12 evening, after playing: "Combo reset and penalty is too
   punishing", "In case of off-road reset the combo to 1 but remove the 300 point penalty", "Crashing is its
-  own penalty as it slows you down"). A wall or a trip off the track cashes the running chain at x1 (its
-  points kept, its multiplier lost) and the next chain starts at x1; `PENALTY` is 0 (was 300 and the whole
-  chain lost). The test driver then passed gold, so silver/gold went from x3/x5 to x3.5/x7.
+  own penalty as it slows you down", then "When going off track the multiplier should reset to 1 not the
+  score"). A wall or a trip off the track only drops the multiplier to x1: the running chain carries on, its
+  points so far kept in `Drift.carried` (counted at x1 when it banks) and still shown in the chain counter
+  (`chain_shown()`); `PENALTY` is 0. Cashing the chain on a crash cleared the counter, which read as a reset.
+  The test driver then passed gold, so silver/gold went from x3/x5 to x3.5/x7.
 - **Drift tracks only, everywhere** (Guillaume, 2026-12-12, asked whether to drop the old racing circuits
   from the whole game: "Yes remove"; git history before this change keeps Pine Hairpins, Harbour Loop, Desert
   Mile, Snow Ridge, Dockside, Figure Eight, Loop Road, Hairpin Pass, Canyon Run, Timber Stage and Red Quarry).
