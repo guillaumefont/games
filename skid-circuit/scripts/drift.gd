@@ -178,7 +178,13 @@ static func praise(points: int) -> String:
 
 ## The handling in drift mode: the Medium feel the player knows, but the throttle stays half on
 ## in a held turn, so a slide is driven on the power instead of bogging down.
-const TUNING := {"lift": 0.5}
+# How the surfaces feel (Guillaume, 2026-12-12: "asphalt should stick, and when you go into drift,
+# should be quite sudden, because you lose grip ... dirt should be more progressive because you have
+# less grip"). Tarmac: the tail holds, then lets go all at once and the car is sliding. Dirt: less
+# grip, and the slide starts early and grows as you hold the turn. Races keep their own feel.
+const TUNING := {"lift": 0.5,
+	"onset_tarmac": 3.2, "slide_from_tarmac": 0.62, "kick_tarmac": 1.35,
+	"onset_gravel": 0.7, "slide_from_gravel": 0.3, "kick_gravel": 0.8, "loose_k": 0.85}
 const LEVEL := "normal"
 
 ## Medal targets for a circuit (bronze, silver, gold), from how much it turns: every radian of
@@ -196,7 +202,8 @@ static func targets(def: Dictionary) -> Array:
 	var turn := 0.0
 	for i in t.n:
 		turn += absf(t.curv[i]) * t.ds
-	var base := turn * PER_RADIAN * LAPS
+	# medal_k: a track whose long sweepers make big multipliers easy asks for more
+	var base: float = turn * PER_RADIAN * LAPS * def.get("medal_k", 1.0)
 	_targets[def.id] = [_round(base * 1.5), _round(base * 3.0), _round(base * 5.0)]
 	return _targets[def.id]
 

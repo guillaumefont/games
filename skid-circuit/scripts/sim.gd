@@ -623,14 +623,17 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 	else:
 		c.hold_t = dt if dir != 0 else 0.0
 		c.hold_dir = dir
-	var ramp := 0.0 if dir == 0 else minf(1.0, 0.3 + 0.7 * pow(minf(1.0, c.hold_t / tun.drift_delay), 1.5))
+	# how the tail lets go, per surface (drift mode sets these; races keep the curve of 1.5): a high
+	# "onset" holds grip and then lets go at once (tarmac), a low one slides early and builds (dirt)
+	var gravel: bool = t.def.get("surface", "tarmac") == "gravel"
+	var onset: float = tun.get("onset_gravel" if gravel else "onset_tarmac", 1.5)
+	var ramp := 0.0 if dir == 0 else minf(1.0, 0.3 + 0.7 * pow(minf(1.0, c.hold_t / tun.drift_delay), onset))
 	# analog input (the touch slide): how far you slide is how hard you turn; a deep slide drifts
 	if c.in_analog:
 		ramp = 0.0 if absf(steer) < 0.06 else minf(1.0, 0.3 + 0.7 * pow((absf(steer) - 0.06) / 0.94, 1.3))
 
 	# grip under the tyres: surface, then dust off the rubbered line, then dirt dragged on
-	var gravel: bool = t.def.get("surface", "tarmac") == "gravel"
-	var mu: float = tun.loose if gravel else 1.0
+	var mu: float = tun.loose * tun.get("loose_k", 1.0) if gravel else 1.0
 	if c.surface == "kerb":
 		mu = 0.9
 	elif c.surface == "apron":
@@ -669,7 +672,7 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 	var w_grip: float = tun.grip * 1.6 / (1.0 + c.s / 28.0)
 	# a gentle turn stays within what the tyres can hold here (fast and planted when gripping)
 	w_grip = minf(w_grip, tun.grip_g * G * mu / maxf(c.s, 4.0) * 0.95)
-	var w_max: float = maxf(w_grip, tun.drift)
+	var w_max: float = maxf(w_grip, tun.drift * tun.get("kick_gravel" if gravel else "kick_tarmac", 1.0))
 	var w := dir * speed_k * (w_grip + (w_max - w_grip) * maxf(0.0, (ramp - 0.3) / 0.7)) * ramp
 	# assist: not steering, nose near the road's direction: ease it along the road
 	if dir == 0 and tun.assist > 0.0 and c.surface != "grass":
@@ -689,7 +692,8 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 	c.h = wrap_angle(c.h + w * dt)
 
 	# direction of travel follows the nose: snappy in a gentle turn, lagging in a hard one
-	var follow: float = 12.0 - (12.0 - tun.slide) * maxf(0.0, (ramp - 0.5) / 0.5) * minf(1.0, c.s / 20.0)
+	var from: float = tun.get("slide_from_gravel" if gravel else "slide_from_tarmac", 0.5)
+	var follow: float = 12.0 - (12.0 - tun.slide) * clampf((ramp - from) / (1.0 - from), 0.0, 1.0) * minf(1.0, c.s / 20.0)
 	var e := wrap_angle(c.h - c.va)
 	var dva := e * minf(1.0, follow * dt)
 	# ...but no faster than the tyres can bend the path: lateral acceleration <= grip

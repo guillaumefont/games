@@ -235,14 +235,14 @@ func _process(_d: float) -> bool:
 	# drift mode: the circuit list, then the car pick's Drift button straight into a two-lap run
 	# (no level to pick); the autopilot drifts, scores, and the run ends on its results
 	g._on_action("pick", "drift")
-	g._on_action("choose", ["drift", "harbour"])
+	g._on_action("choose", ["drift", "pinering"])
 	if g.state == "menu":
-		g._on_action("car", ["drift", "harbour", g.garage_view])
+		g._on_action("car", ["drift", "pinering", g.garage_view])
 	check(g.state == "race" and g.drift != null and g.race.cars.size() == 1, "drift: alone on the circuit")
 	var credits0 := Garage.credits()
 	run_until(g, func(): return g.state == "results", 400.0)
 	check(g.state == "results" and g.drift.score > 0, "drift: two laps scored %d points" % g.drift.score)
-	check(Save.drift_best("harbour") == g.drift.score and Garage.credits() >= credits0 + g.drift.score / 10, "drift: best score saved, credits paid")
+	check(Save.drift_best("pinering") == g.drift.score and Garage.credits() >= credits0 + g.drift.score / 10, "drift: best score saved, credits paid")
 	g._on_action("restart", null)
 	check(g.state == "race" and g.drift != null and g.drift.score == 0, "drift: Drift again restarts a drift run")
 	g._on_action("quit", null)

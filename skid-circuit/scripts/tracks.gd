@@ -64,6 +64,28 @@ const ALL := [
 		"width": 16.0, "runoff": 5.0, "theme": "desert", "drift": true,
 		"points": [[0, 0], [68, 0], [136, 0], [183, -10], [211, -42], [212, -85], [194, -119], [162, -128], [136, -109], [128, -81], [102, -64], [76, -76], [72, -110], [89, -140], [128, -157], [170, -166], [204, -183], [208, -212], [178, -225], [128, -223], [76, -217], [34, -200], [17, -170], [26, -136], [21, -102], [-8, -81], [-34, -100], [-44, -136], [-76, -144], [-106, -128], [-110, -85], [-94, -42], [-60, -8]],
 	},
+	# More drift tracks (Guillaume, 2026-12-12: yes to more tracks in Drift Park's style, "drop the ones
+	# that are not fit"). Original layouts, packed like a drift mat, each with its own character.
+	{
+		"id": "harbourhook", "name": "Harbour Hook", "blurb": "A long carousel, a hooked pocket, a fast top", "laps": 2,
+		"width": 16.0, "runoff": 5.0, "theme": "harbour", "drift": true,
+		"points": [[0, 0], [100, 0], [190, 0], [228, -20], [240, -60], [220, -100], [180, -112], [140, -100], [105, -78], [70, -90], [55, -125], [70, -160], [110, -175], [160, -180], [205, -195], [220, -230], [195, -258], [140, -262], [70, -255], [10, -235], [-25, -200], [-30, -150], [-55, -115], [-95, -100], [-115, -65], [-100, -25], [-60, -4]],
+	},
+	{
+		"id": "snowsnake", "name": "Snow Snake", "blurb": "Flick through the snake, then two hairpins", "laps": 2,
+		"width": 17.5, "runoff": 6.0, "theme": "snow", "drift": true,
+		"points": [[0, 0], [80, 0], [150, 0], [180, -10], [188, -28], [176, -44], [150, -50], [110, -50], [70, -55], [42, -84], [58, -120], [40, -156], [70, -186], [125, -192], [160, -170], [190, -150], [215, -165], [218, -200], [195, -235], [150, -250], [90, -260], [20, -250], [-35, -225], [-70, -185], [-84, -140], [-80, -90], [-64, -38], [-38, -3]],
+	},
+	{
+		"id": "pinering", "name": "Pine Ring", "blurb": "Fast sweepers round a keyhole infield", "laps": 2,
+		"width": 16.0, "runoff": 5.0, "theme": "pines", "drift": true, "medal_k": 1.7,
+		"points": [[0, 0], [120, 0], [220, 5], [275, 35], [290, 90], [265, 140], [215, 155], [175, 140], [140, 120], [100, 125], [70, 160], [80, 205], [120, 225], [170, 230], [230, 245], [250, 285], [220, 315], [150, 320], [60, 310], [-10, 290], [-55, 250], [-70, 190], [-45, 140], [-70, 90], [-60, 35], [-35, 8]],
+	},
+	{
+		"id": "mesa", "name": "Mesa Bends", "blurb": "Long linked bends round a twisty middle", "laps": 2,
+		"width": 17.0, "runoff": 5.0, "theme": "desert", "drift": true,
+		"points": [[0, 0], [110, 0], [190, -15], [240, -60], [245, -120], [210, -160], [150, -165], [110, -140], [95, -100], [60, -80], [20, -95], [0, -135], [20, -180], [70, -210], [140, -225], [200, -240], [215, -275], [180, -295], [100, -290], [20, -280], [-60, -250], [-100, -200], [-100, -130], [-120, -80], [-100, -30], [-55, -4]],
+	},
 	# Rally stages (Guillaume, 2026-12-07: "Kind of feel like there's a rally"): gravel, raced by
 	# rally cars only. A first trial of car classes.
 	{
@@ -93,23 +115,43 @@ static func reversed(def: Dictionary) -> Dictionary:
 	return d
 
 
+## A drift track's dirt version (Guillaume, 2026-12-12, asked whether to keep a dirt drift mode: "maybe
+## even the same tracks, but as dirt or as asphalt"): the same layout on gravel, raced by rally cars,
+## with a dirt look for its theme.
+const DIRT_THEMES := {"desert": "quarry"}
+
+
+static func dirt(def: Dictionary) -> Dictionary:
+	var d := def.duplicate(true)
+	d.id = def.id + "-dirt"
+	d.name = def.name + " Dirt"
+	d.surface = "gravel"
+	d["class"] = "rally"
+	d.theme = DIRT_THEMES.get(def.theme, "forest")
+	return d
+
+
 ## The ground a circuit is on: "tarmac" (road) or "gravel" (dirt).
 static func surface(def: Dictionary) -> String:
 	return def.get("surface", "tarmac")
 
 
-## Tracks built for drift mode only (never in a cup, a quick race or a time trial).
+## Tracks built for drift mode only (never in a cup, a quick race or a time trial): each both ways
+## round, on tarmac and on dirt.
 static func drift_only() -> Array:
 	var out := []
 	for d in ALL:
 		if d.get("drift", false):
-			out.append_array([d.id, d.id + "-r"])
+			out.append_array([d.id, d.id + "-r", d.id + "-dirt", d.id + "-dirt-r"])
 	return out
 
 
 static func by_id(id: String) -> Dictionary:
 	var base := id.trim_suffix("-r")
+	var on_dirt := base.ends_with("-dirt")
+	base = base.trim_suffix("-dirt")
 	for d in ALL:
 		if d.id == base:
-			return reversed(d) if id.ends_with("-r") else d
+			var v: Dictionary = dirt(d) if on_dirt else d
+			return reversed(v) if id.ends_with("-r") else v
 	return ALL[0]
