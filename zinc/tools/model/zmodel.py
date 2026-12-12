@@ -412,6 +412,8 @@ def compile_board(desc, lenient=False):
         part("bank", _bank, desc["bank"])
     for name, t in desc.get("standups", {}).items():
         part(f"standups.{name}", _standup, name, t)
+    for name, g in desc.get("gates", {}).items():
+        part(f"gates.{name}", _gate, name, g)
     for name, t in desc.get("standup_banks", {}).items():
         part(f"standup_banks.{name}", _standup_bank, name, t)
     if "scoop" in desc:
@@ -983,6 +985,18 @@ def _standup_bank(b, name, t):
     outline = face + back[::-1] + [face[0]] if back else face
     b.solid("target", f"standup bank {name}", outline, 0.3)
     b.ok(True, f"Standup bank {name}", f"{len(face) - 1} targets, closed behind")
+
+
+def _gate(b, name, g):
+    """Guillaume, 2026-12-12: "add anti rollback when appropriate". A one-way gate across a lane,
+    from `a` to `b`: the ball passes in the `pass` direction and is stopped coming back. It swings
+    up out of the way, so it is not a floor solid for the gap rules."""
+    a, e = cell(g["a"]), cell(g["b"])
+    n = norm(cell(g["pass"]))
+    span = dist(a, e)
+    b.must(span >= BALL + 0.3, f"Gate {name}", f"{span:.1f} cm wide (a ball needs {BALL + 0.3:.1f})")
+    b.spec.setdefault("gates", []).append({"a": list(a), "b": list(e), "pass": [round(n[0], 4), round(n[1], 4)]})
+    b.ok(True, f"Gate {name}", f"one way, {span:.1f} cm across")
 
 
 def reduce_add(pts):
