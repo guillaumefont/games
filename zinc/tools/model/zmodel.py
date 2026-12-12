@@ -34,7 +34,7 @@ PLAY = 1.0                    # every lane is at least a ball + this wide
 LANE_MIN = BALL + PLAY        # 3.7
 GAP_MIN, GAP_MAX = BALL + 0.3, BALL + 1.3     # flipper tips apart at rest
 RAMP_HALF = 2.0               # a ramp's inside half-width (scripts/table.gd _add_ramp): 4 cm clear
-RAMP_R_MIN = {"plastic": 9.0, "wire": 7.0}    # centre-line turn radius
+RAMP_R_MIN = {"plastic": 7.0, "wire": 7.0}    # centre-line turn radius (the ball rides plastic and wire alike; 2026-12-12 Guillaume wanted clear plastic over the 7.5 cm loops)
 RAMP_R_WANT = 14.0            # what the builder tries first on every corner
 RAMP_CLIMB_MAX = 0.16         # grade on the way up (rise over run)
 RAMP_DESCENT_MAX = 0.20       # grade on the way down
@@ -113,7 +113,7 @@ def cell(v):
 
 SQUARE = False                # `table: {corner: square}`: the top right corner squared off (Table.rim)
 SHOOTER_TOP = 81.0            # `table: {shooter_top: y}`: where the shooter lane wall stops
-CORNER_X, CORNER_R = 47.0, 5.0
+CORNER_R = 5.0                # `table: {corner_r: r}`: the square corner's rounding radius
 
 
 def arch_y(x):
@@ -121,10 +121,11 @@ def arch_y(x):
     dx = x - ARC_C[0]
     if SQUARE and dx > 0:
         # Guillaume, 2026-12-12: room for a bumper zone top right ("it cannot be as rounded")
-        if x <= CORNER_X:
+        cx = 52.0 - CORNER_R
+        if x <= cx:
             return ARC_C[1] + ARC_R
         cy = ARC_C[1] + ARC_R - CORNER_R
-        return cy + math.sqrt(max(0.0, CORNER_R ** 2 - (x - CORNER_X) ** 2))
+        return cy + math.sqrt(max(0.0, CORNER_R ** 2 - (x - cx) ** 2))
     return ARC_C[1] + math.sqrt(max(0.0, ARC_R ** 2 - dx * dx))
 
 
@@ -343,13 +344,15 @@ class Board:
 def compile_board(desc, lenient=False):
     """Build the board. lenient (the editor, tools/editor/): don't stop at the first broken rule,
     record each one against its part and build the rest, so every problem shows at once."""
-    global L, ARC_C, SQUARE, SHOOTER_TOP
+    global L, ARC_C, SQUARE, SHOOTER_TOP, CORNER_R
     L = float(desc.get("table", {}).get("length", 128.0))
     ARC_C = (26.0, L - ARC_R)
     # Guillaume, 2026-12-12: "shorten the start ramp" -- the shooter lane wall can stop lower,
     # opening the right column (x 48-52) to the playfield above it (`table: {shooter_top: y}`)
     SHOOTER_TOP = float(desc.get("table", {}).get("shooter_top", ARC_C[1]))
     SQUARE = desc.get("table", {}).get("corner") == "square"
+    # Guillaume, 2026-12-12: "round the top right corner instead of cutting it"
+    CORNER_R = float(desc.get("table", {}).get("corner_r", 5.0))
     b = Board(desc)
     b.lenient = lenient
     meta = desc["board"]
@@ -359,6 +362,8 @@ def compile_board(desc, lenient=False):
         b.spec["length"] = L
     if SQUARE:
         b.spec["corner"] = "square"
+        if CORNER_R != 5.0:
+            b.spec["corner_r"] = CORNER_R
 
     def part(name, fn, *args):
         b.part = name

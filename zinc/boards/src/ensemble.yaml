@@ -8,6 +8,7 @@ table:
   ramps_outside: true
   corner: square
   shooter_top: 40
+  corner_r: 8.0
 bottom:
   inlane: 4.2
   outlane: 3.75
@@ -21,7 +22,7 @@ ramps:
     - 48
     lead: 5
     kind: plastic>wire
-    plastic_to: 0.2
+    plastic_to: 0.9
     via:
     - - 3.65
       - 67.38
@@ -51,9 +52,6 @@ ramps:
     over:
     - track back lane
     - ramp C
-    dir:
-    - -0.3127
-    - 0.9498
   S:
     name: LAUNCH
     from: plunger
@@ -64,7 +62,7 @@ ramps:
     kind: plastic
     via: []
     exit:
-    - - 49.4
+    - - 50.0
       - 62
     to: open
     peak: 6
@@ -81,7 +79,7 @@ ramps:
     - 46.45
     lead: 3
     kind: plastic>wire
-    plastic_to: 0.2
+    plastic_to: 0.9
     via:
     - - 41.0
       - 56
@@ -124,9 +122,6 @@ ramps:
     - track bumper exit
     - ramp C
     - ramp S
-    dir:
-    - 0.6379
-    - 0.7701
     descent: 0.12
   C:
     name: RAMP 3
@@ -135,7 +130,7 @@ ramps:
     - 31.5
     - 60
     lead: 2
-    kind: wire
+    kind: plastic
     via:
     - - 35.79
       - 63.5
@@ -154,8 +149,8 @@ ramps:
     - - 15.5
       - 68.0
     exit:
-    - - 16.02
-      - 65.05
+    - - 16.47
+      - 63.61
     peak: 3
     climb: 0.16
     to: open
@@ -177,7 +172,7 @@ tracks:
     to: open
   back lane:
     mouth:
-    - 14.69
+    - 13.79
     - 48.2
     from: R
     lead: 5
@@ -204,9 +199,6 @@ tracks:
     width: 4.4
     to: open
     walls: both
-    dir:
-    - -0.5106
-    - 0.8598
 rails:
   kickback deflector:
     pts:
@@ -293,14 +285,6 @@ rails:
     - - 42.96
       - 40.37
     cabinet: true
-  launch deflector:
-    pts:
-    - - 52.0
-      - 101.0
-    - - 48.6
-      - 106.4
-    round: false
-    cabinet: true
 pops:
 - - 31.95
   - 92
@@ -386,7 +370,7 @@ gates:
     - 102.0
     b:
     - 47.05
-    - 106.6
+    - 106.1
     pass:
     - -1
     - 0

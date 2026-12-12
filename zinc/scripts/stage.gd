@@ -799,33 +799,21 @@ func _plastic_ramp(r: Table.Ramp, i0: int, i1: int) -> void:
 		mi.material_override = pair[1]
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
-	# rounded zinc lips on the walls, posts holding the ramp up
+	# rounded zinc lips on the walls; no posts (Guillaume, 2026-12-12: "no support for ramps")
 	for lip in lips:
 		tube(lip, 0.22, mat(Color("dfe3e6"), 0.35, 0.45))
-	for i in range(i0, i1 + 1, 6):
-		var p := pts[i]
-		if p.z > 1.5:
-			cyl(0.25, 0.25, p.z - 0.25, Vector3(p.x, 0, -p.y), mat(ZINC, 0.3, 0.7), 8)
 
 
-## A wireform: two rails under the ball, two higher at its sides, hoops holding them.
+## A wireform: two rods under the ball and nothing else (Guillaume, 2026-12-12: "simplify the
+## design: no support for ramps, only two rods for rails").
 func _wire_ramp(r: Table.Ramp, i0: int, i1: int) -> void:
 	var m := mat(Color("eef1f3"), 0.28, 0.55)
-	var rails := [[], [], [], []]
+	var rails := [[], []]
 	for i in range(i0, i1 + 1):
 		rails[0].append(_ramp_edge(r, i, -1.0, -r.half * 0.55, -Table.BALL_R * 0.55))
 		rails[1].append(_ramp_edge(r, i, 1.0, -r.half * 0.55, -Table.BALL_R * 0.55))
-		rails[2].append(_ramp_edge(r, i, -1.0, 0.1, Table.BALL_R * 0.5))
-		rails[3].append(_ramp_edge(r, i, 1.0, 0.1, Table.BALL_R * 0.5))
 	for rail in rails:
-		tube(rail, 0.16, m, 6)
-	for k in range(2, rails[0].size() - 1, 5):
-		var hoop := [rails[2][k], rails[0][k], rails[1][k], rails[3][k]]
-		tube(hoop, 0.1, m, 5)
-		var i := i0 + k
-		var p := r.pts[i]
-		if p.z > 2.5 and i % 6 == 0:
-			cyl(0.2, 0.2, p.z - Table.BALL_R, Vector3(p.x, 0, -p.y), mat(ZINC, 0.3, 0.7), 8)
+		tube(rail, 0.2, m, 8)
 
 
 func _toys() -> void:

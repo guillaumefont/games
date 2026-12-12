@@ -47,6 +47,7 @@ extends RefCounted
 ##   arch_gate: [[x, y], [x, y]]  a one-way gate across the arch: a ball going round clockwise
 ##             passes, one coming the other way is turned down into the field
 ##   corner:   "square": the top right corner squared off (a small rounding) instead of the arch
+##   corner_r: the square corner's rounding radius (default 5)
 ##   deflectors: false: no deflectors at the far ends of the arch (a board without orbits whose own
 ##             lanes take the ball there)
 ##   rails:    [[[x, y]...]...]  plain guide walls on the playfield (lanes drawn by hand)
@@ -86,6 +87,7 @@ static func build(t: Table, spec: Dictionary) -> void:
 		t.scoop = v2(spec.scoop.p)
 		t.scoop_kick = v2(spec.scoop.kick)
 	t.square_corner = spec.get("corner", "") == "square"
+	t.corner_r = float(spec.get("corner_r", 5.0))
 	_cabinet(t, spec)
 	_lower(t, spec)
 	for rl in spec.get("rails", []):

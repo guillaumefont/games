@@ -47,7 +47,8 @@
     "length": 107,
     "ramps_outside": true,
     "corner": "square",
-    "shooter_top": 40
+    "shooter_top": 40,
+    "corner_r": 8.0
    },
    "bottom": {
     "inlane": 4.2,
@@ -64,7 +65,7 @@
      ],
      "lead": 5,
      "kind": "plastic>wire",
-     "plastic_to": 0.2,
+     "plastic_to": 0.9,
      "via": [
       [
        3.65,
@@ -116,10 +117,6 @@
      "over": [
       "track back lane",
       "ramp C"
-     ],
-     "dir": [
-      -0.3127,
-      0.9498
      ]
     },
     "S": {
@@ -134,7 +131,7 @@
      "via": [],
      "exit": [
       [
-       49.4,
+       50.0,
        62
       ]
      ],
@@ -156,7 +153,7 @@
      ],
      "lead": 3,
      "kind": "plastic>wire",
-     "plastic_to": 0.2,
+     "plastic_to": 0.9,
      "via": [
       [
        41.0,
@@ -234,10 +231,6 @@
       "ramp C",
       "ramp S"
      ],
-     "dir": [
-      0.6379,
-      0.7701
-     ],
      "descent": 0.12
     },
     "C": {
@@ -248,7 +241,7 @@
       60
      ],
      "lead": 2,
-     "kind": "wire",
+     "kind": "plastic",
      "via": [
       [
        35.79,
@@ -285,8 +278,8 @@
      ],
      "exit": [
       [
-       16.02,
-       65.05
+       16.47,
+       63.61
       ]
      ],
      "peak": 3,
@@ -319,7 +312,7 @@
     },
     "back lane": {
      "mouth": [
-      14.69,
+      13.79,
       48.2
      ],
      "from": "R",
@@ -366,11 +359,7 @@
      ],
      "width": 4.4,
      "to": "open",
-     "walls": "both",
-     "dir": [
-      -0.5106,
-      0.8598
-     ]
+     "walls": "both"
     }
    },
    "rails": {
@@ -538,20 +527,6 @@
       ]
      ],
      "cabinet": true
-    },
-    "launch deflector": {
-     "pts": [
-      [
-       52.0,
-       101.0
-      ],
-      [
-       48.6,
-       106.4
-      ]
-     ],
-     "round": false,
-     "cabinet": true
     }
    },
    "pops": [
@@ -701,7 +676,7 @@
      ],
      "b": [
       47.05,
-      106.6
+      106.1
      ],
      "pass": [
       -1,
