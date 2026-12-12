@@ -1,0 +1,1478 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#1F4D43">
+<title>Zinc board editor</title>
+<style>
+/* Zinc board editor: draw a 48 x 107 cm board with a finger. Every part snaps to good pinball
+   practice as it is drawn, and the board model's own rules (tools/model/zmodel.py, run in the
+   browser) check the result live. Exports the description format (boards/src/<id>.yaml). */
+:root{--bg:#2b211b;--panel:#fbf6ec;--ink:#2a2420;--mut:#6b5a4c;--green:#1f4d43;--terra:#d2553d;--line:#dccfb8;--ok:#2f8a5a;--bad:#c8402c;--warn:#c98a1b}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;overscroll-behavior:none}
+#app{display:flex;flex-direction:column;height:100dvh;padding-top:env(safe-area-inset-top)}
+header{display:flex;align-items:center;gap:6px;padding:6px 8px;background:var(--green);color:#fff}
+header h1{font-size:16px;font-weight:800;margin:0 auto 0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header button{background:rgba(255,255,255,.12);color:#fff;border:0;border-radius:9px;min-width:40px;height:36px;font:600 15px system-ui;padding:0 10px}
+header button:disabled{opacity:.35}
+#stage{position:relative;flex:1;min-height:0;touch-action:none}
+#svg{position:absolute;inset:0;width:100%;height:100%;touch-action:none;user-select:none;-webkit-user-select:none;display:block}
+#status{position:absolute;left:8px;top:8px;display:flex;gap:6px;flex-wrap:wrap;pointer-events:none}
+.pill{pointer-events:auto;border:0;border-radius:999px;padding:6px 11px;font:700 13px system-ui;background:var(--panel);color:var(--ink);box-shadow:0 2px 8px rgba(0,0,0,.25)}
+.pill.ok{background:#e3f3ea;color:var(--ok)}.pill.bad{background:#fbe3de;color:var(--bad)}.pill.busy{background:#efe7d6;color:var(--mut)}
+#toast{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);max-width:78%;background:rgba(31,77,67,.95);color:#fff;border-radius:12px;padding:8px 12px;font-size:12.5px;line-height:1.3;opacity:0;transition:opacity .25s;pointer-events:none;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+#toast.on{opacity:1}
+#stage.insp #toast{bottom:auto;top:54px}
+#zoombar{position:absolute;right:8px;top:8px;display:flex;flex-direction:column;gap:6px}
+#zoombar button{width:40px;height:40px;border-radius:10px;border:0;background:var(--panel);font:700 18px system-ui;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+#insp{position:absolute;left:0;right:0;bottom:0;background:rgba(251,246,236,.97);border-top:1px solid var(--line);box-shadow:0 -4px 14px rgba(0,0,0,.2);padding:8px 10px;display:none;gap:8px;flex-wrap:wrap;align-items:center;font-size:14px}
+#insp.on{display:flex}
+#insp.top{top:0;bottom:auto;border-top:0;border-bottom:1px solid var(--line);box-shadow:0 4px 14px rgba(0,0,0,.2)}
+#stage.insp.instop #status,#stage.insp.instop #zoombar{display:none}
+#stage.insp.instop #toast{top:auto;bottom:10px}
+#insp b{font-weight:800}
+#insp label{display:flex;align-items:center;gap:5px;color:var(--mut);font-size:13px}
+#insp select,#insp input[type=text]{font:15px system-ui;height:34px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);padding:0 6px;max-width:150px}
+#insp input[type=range]{width:110px}
+#insp button{height:34px;border-radius:8px;border:1px solid var(--line);background:#fff;font:600 14px system-ui;padding:0 10px;color:var(--ink)}
+#insp button.del{color:var(--bad);border-color:#efc3ba}
+#palette{display:flex;gap:4px;overflow-x:auto;background:var(--panel);padding:6px 6px calc(6px + env(safe-area-inset-bottom));border-top:1px solid var(--line);scrollbar-width:none}
+#palette::-webkit-scrollbar{display:none}
+.tool{flex:0 0 auto;width:62px;height:58px;border-radius:12px;border:1.5px solid transparent;background:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font:600 11px system-ui;color:var(--ink);padding:0}
+.tool svg{width:28px;height:28px}
+.tool.on{background:#dfeee9;border-color:var(--green)}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.4);display:none;align-items:flex-end;z-index:10}
+.sheet.on{display:flex}
+.sheet>div{background:var(--panel);width:100%;max-height:78dvh;overflow:auto;border-radius:16px 16px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom))}
+.sheet h2{margin:0 0 8px;font-size:17px}
+.sheet .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.sheet button{height:40px;border-radius:10px;border:1px solid var(--line);background:#fff;font:600 14.5px system-ui;padding:0 12px;color:var(--ink)}
+.sheet button.pri{background:var(--green);color:#fff;border-color:var(--green)}
+.sheet label{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--mut)}
+.sheet input[type=text],.sheet input[type=number]{font:16px system-ui;height:38px;border:1px solid var(--line);border-radius:8px;padding:0 8px;width:100px}
+.warn{display:flex;gap:8px;padding:9px 0;border-bottom:1px solid var(--line);align-items:flex-start}
+.warn .ico{flex:0 0 22px;height:22px;border-radius:50%;background:var(--bad);color:#fff;font:800 13px/22px system-ui;text-align:center}
+.warn.ok .ico{background:var(--ok)}
+.warn .txt{flex:1}
+.warn .txt small{display:block;color:var(--mut)}
+.warn button{height:32px;font-size:13px}
+.hint{color:var(--mut);font-size:13px}
+textarea{width:100%;height:220px;font:12px ui-monospace,monospace;border:1px solid var(--line);border-radius:8px;padding:8px}
+#ver{display:block;font-size:10px;font-weight:500;opacity:.65;line-height:1}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1><span id="title">Zinc board editor</span><small id="ver"></small></h1>
+    <button id="bUndo" title="Undo" aria-label="Undo">↶</button>
+    <button id="bRedo" title="Redo" aria-label="Redo">↷</button>
+    <button id="bBoard" title="Board settings">Board</button>
+    <button id="bExport" title="Export">Export</button>
+  </header>
+  <div id="stage">
+    <svg id="svg" xmlns="http://www.w3.org/2000/svg"></svg>
+    <div id="status"><button class="pill busy" id="pRules">Loading rules…</button></div>
+    <div id="zoombar"><button id="zIn" aria-label="Zoom in">+</button><button id="zOut" aria-label="Zoom out">−</button><button id="zFit" aria-label="Fit" style="font-size:13px">fit</button></div>
+    <div id="toast"></div>
+    <div id="insp"></div>
+  </div>
+  <div id="palette"></div>
+</div>
+
+<div class="sheet" id="shWarn"><div>
+  <h2 id="warnTitle">Rules</h2>
+  <div class="hint">These come from the board model's rule set (tools/model/zmodel.py). The editor fixes what it can while you draw; these are what it couldn't.</div>
+  <div id="warnList"></div>
+  <div class="row"><button id="showOk">Show passing rules too</button><button class="pri" data-close>Close</button></div>
+</div></div>
+
+<div class="sheet" id="shBoard"><div>
+  <h2>Board</h2>
+  <div class="row"><label>Name <input type="text" id="fName" style="width:180px"></label></div>
+  <div class="row"><label><input type="checkbox" id="fOrbL"> Left orbit</label><label><input type="checkbox" id="fOrbR"> Right orbit</label></div>
+  <div class="row"><label>Inlanes <input type="number" id="fIn" step="0.1" min="3.7"> cm</label><label>Outlanes <input type="number" id="fOut" step="0.05" min="3.7"> cm</label></div>
+  <div class="row"><label><input type="checkbox" id="fLanes"> Top lanes over the pops</label></div>
+  <div class="row"><b style="font-size:14px">Start from</b><span id="starters"></span></div>
+  <div class="hint">The lower third (flippers, slings, in/outlanes) comes from the model and its rules: lane widths, flipper gap, sling angles.</div>
+  <div class="row"><button class="pri" data-close>Done</button></div>
+</div></div>
+
+<div class="sheet" id="shExport"><div>
+  <h2>Export</h2>
+  <div class="hint">The board description (boards/src/&lt;id&gt;.yaml). Send it in the project thread and it gets built into the game with <code>tools/model/zmodel.py</code>.</div>
+  <div class="row"><button class="pri" id="eShare">Share .yaml</button><button id="eCopy">Copy</button><button id="eJson">Game spec .json</button></div>
+  <textarea id="eText" readonly></textarea>
+  <div class="row"><button data-close>Close</button></div>
+</div></div>
+
+<script>
+// the build this page is (the Pages build writes it); an older copy kept by a phone's browser reloads itself
+const BUILD = "b1148 3384c10";
+document.getElementById("ver").textContent = BUILD.startsWith("__") ? "dev" : "build " + BUILD;
+if (!BUILD.startsWith("__")) fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then((r) => r.json()).then((v) => {
+  if (v.build && v.build !== BUILD && sessionStorage.getItem("zinc-editor-reload") !== v.build) {
+    sessionStorage.setItem("zinc-editor-reload", v.build); location.replace(location.pathname + "?v=" + encodeURIComponent(v.build));
+  }
+}).catch(() => {});
+"use strict";
+// ------------------------------------------------------------------ setup
+const PYODIDE = new URLSearchParams(location.search).get("pyodide") || "https://cdn.jsdelivr.net/pyodide/v0.27.7/full/";
+const $ = (id) => document.getElementById(id);
+const svg = $("svg");
+const NS = "http://www.w3.org/2000/svg";
+// Defaults until the rule engine reports zmodel's own constants
+let K = { W: 48, BALL: 2.7, LANE_MIN: 3.7, WALL_R: 0.35, BUMPER_R: 2.6, POP_GAP_MIN: 3.7, PART_GAP: 2.85,
+  MOUTH_CENTRE_CLEAR: 7, RAMP_R_MIN: { plastic: 9, wire: 7 }, RAMP_STRAIGHT: 6, TRACK_WIDTH: 4.4, TRACK_LEAD: 5, RAMP_HALF: 2 };
+const TIPS = { L: [21.8, 18.8], R: [26.2, 18.8] };
+const RAMP_COL = ["#4f8fd0", "#e07a46", "#9a6ec2", "#3ca08c", "#c85a8c", "#8a9a3c"];
+
+let starters = [];
+let desc = null;
+let L = 107;
+let sel = null;            // selected part key, e.g. "ramps.A"
+let tool = "select";
+let result = null;         // last compile from the rule engine
+let pending = null, running = false, runId = 0, engineReady = false;
+let undoStack = [], redoStack = [];
+let showOk = false;
+
+// ------------------------------------------------------------------ geometry
+const add = (a, b) => [a[0] + b[0], a[1] + b[1]];
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1]];
+const mul = (a, k) => [a[0] * k, a[1] * k];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1];
+const len = (a) => Math.hypot(a[0], a[1]);
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+const norm = (a) => { const l = len(a); return l > 1e-9 ? [a[0] / l, a[1] / l] : [0, 0]; };
+const perp = (a) => [-a[1], a[0]];
+const r1 = (v) => Math.round(v * 10) / 10;
+const rp = (p) => [r1(p[0]), r1(p[1])];
+function segProj(p, a, b) {
+  const ab = sub(b, a); const t = Math.max(0, Math.min(1, dot(sub(p, a), ab) / (dot(ab, ab) + 1e-12)));
+  return add(a, mul(ab, t));
+}
+function archY(x) { const dx = x - 26; return (L - 26) + Math.sqrt(Math.max(0, 26 * 26 - dx * dx)); }
+function cell(v) {
+  if (typeof v === "string") { const c = "abcdefgh".indexOf(v[0].toLowerCase()); return [c * 6 + 3, (parseInt(v.slice(1)) - 1) * 8 + 4]; }
+  return [Number(v[0]), Number(v[1])];
+}
+function angleBetween(u, v) { return Math.acos(Math.max(-1, Math.min(1, dot(norm(u), norm(v))))) * 180 / Math.PI; }
+function polyLen(p) { let s = 0; for (let i = 1; i < p.length; i++) s += dist(p[i - 1], p[i]); return s; }
+function pointAlong(p, s) {
+  for (let i = 1; i < p.length; i++) { const d = dist(p[i - 1], p[i]); if (s <= d) return add(p[i - 1], mul(norm(sub(p[i], p[i - 1])), s)); s -= d; }
+  return p[p.length - 1];
+}
+function rdp(pts, eps) {
+  if (pts.length < 3) return pts.slice();
+  let idx = 0, md = 0; const a = pts[0], b = pts[pts.length - 1];
+  for (let i = 1; i < pts.length - 1; i++) { const d = dist(pts[i], segProj(pts[i], a, b)); if (d > md) { md = d; idx = i; } }
+  if (md <= eps) return [a, b];
+  return rdp(pts.slice(0, idx + 1), eps).slice(0, -1).concat(rdp(pts.slice(idx), eps));
+}
+function spaced(pts, minGap) { // keep corners at least minGap apart (ends kept)
+  const out = [pts[0]];
+  for (let i = 1; i < pts.length - 1; i++) if (dist(pts[i], out[out.length - 1]) >= minGap) out.push(pts[i]);
+  const last = pts[pts.length - 1];
+  if (out.length > 1 && dist(last, out[out.length - 1]) < minGap * 0.6) out.pop();
+  out.push(last);
+  return out;
+}
+function clampInside(p, half) {
+  const x = Math.max(half + 0.4, Math.min(K.W - half - 0.4, p[0]));
+  const y = Math.max(20, Math.min(archY(x) - half - 0.4, p[1]));
+  return [x, y];
+}
+
+// ------------------------------------------------------------------ the model's parts
+function inlaneX(side) {
+  const b = desc.bottom || {}; const wo = +(b.outlane ?? 4), wi = +(b.inlane ?? 4);
+  const x = wo + K.WALL_R + K.WALL_R + wi / 2; return side === "L" ? x : K.W - x;
+}
+function inlaneTop() { return +((desc.bottom || {}).top ?? 34); }
+function uppers() { return desc.upper ? (Array.isArray(desc.upper) ? desc.upper : [desc.upper]) : []; }
+function mainFlipper() {
+  const f = (desc.bottom || {}).flipper || {};
+  return { pivot: f.pivot ? cell(f.pivot) : [15.2, 15], length: +(f.length ?? 7.6), rest: +(f.rest ?? -30), up: +(f.up ?? 30) };
+}
+function flipTip(f, ang, right) { const a = ang * Math.PI / 180; const t = add(f.pivot, [Math.cos(a) * f.length, Math.sin(a) * f.length]); return right ? [K.W - t[0], t[1]] : t; }
+function tipOf(f) {
+  if (f === "L" || f === "R") return flipTip(mainFlipper(), mainFlipper().up, f === "R");
+  if (String(f).startsWith("track ") || String(f).startsWith("ramp ")) { const t = ((result && result.tracks) || []).find((t) => t.name === f); if (t && t.pts.length > 1) { const e = t.pts[t.pts.length - 1], d = norm(sub(e, t.pts[Math.max(0, t.pts.length - 4)])); return sub(e, mul(d, 20)); } return null; }
+  const u = uppers()[parseInt(f.slice(1) || "1") - 1]; if (!u) return null;
+  const piv = cell(u.pivot), ln = +(u.length ?? 6), rest = +(u.rest ?? -30), up = +(u.up ?? 28);
+  const a = (rest + up) / 2 * Math.PI / 180; const right = u.side === "right";
+  return add(piv, [Math.cos(a) * ln * (right ? -1 : 1), Math.sin(a) * ln]);
+}
+function feeders() { return ["L", "R"].concat(uppers().map((_, i) => "U" + (i + 1))); }
+// The flipper whose shot line best matches where the stroke starts heading
+function chooseFeeder(mouth, d0) {
+  let best = null;
+  for (const f of feeders()) {
+    const tip = tipOf(f); if (!tip) continue;
+    if (f[0] === "U" && (mouth[1] < tip[1] - 4 || dist(mouth, tip) > 50)) continue;
+    const face = norm(sub(mouth, tip));
+    let a = angleBetween(d0, face);
+    // real tables favour cross shots (the left flipper shoots the right side): a small preference
+    const cross = (f === "L" && mouth[0] > K.W / 2) || (f === "R" && mouth[0] < K.W / 2);
+    const score = a - (cross ? 8 : 0);
+    if (!best || score < best.score) best = { f, a, score };
+  }
+  return best;
+}
+function nextName(map, prefix, letters) {
+  if (letters) { for (const c of "ABCDEFGHIJKLMNOPQRSTUVWXYZ") if (!map || !(c in map)) return c; }
+  for (let i = 1; ; i++) if (!map || !((prefix + i) in map)) return prefix + i;
+}
+function partLabel(key) {
+  if (!key) return "board";
+  const [k, n] = key.split(".");
+  const nm = { ramps: "Ramp", tracks: "Lane", rails: "Wall", pops: "Bumpers", standups: "Target", bank: "Drop bank", scoop: "Scoop",
+    flaps: "Gate", spinners: "Spinner", upper: "Upper flipper", orbits: "Orbit", lanes: "Top lanes", bottom: "Lower third",
+    crossings: "Crossing", pinches: "Spacing", shots: "Shot line", ends: "Track end" }[k] || k;
+  if (k === "ramps" && desc.ramps && desc.ramps[n]) return `Ramp ${n} ${desc.ramps[n].name && desc.ramps[n].name !== n ? "· " + desc.ramps[n].name : ""}`;
+  if (k === "upper") return `Upper flipper ${+n + 1}`;
+  if (k === "pops" && n !== undefined) return `Bumper ${+n + 1}`;
+  return n !== undefined ? `${nm} ${n}` : nm;
+}
+// "ramp A / track t1" → the parts a check speaks about
+function partsOfCheck(c) {
+  const out = new Set(); if (c.part) out.add(c.part);
+  const txt = c.rule + " " + c.detail;
+  for (const m of txt.matchAll(/\b(ramp|track|orbit|rail|standup|flap) ([A-Za-z0-9_]+)/gi)) {
+    const kind = { ramp: "ramps", track: "tracks", orbit: "orbits", rail: "rails", standup: "standups", flap: "flaps" }[m[1].toLowerCase()];
+    out.add(`${kind}.${m[2]}`);
+  }
+  for (const m of txt.matchAll(/\bpops? (\d+)(?: and (\d+))?/g)) { out.add(`pops.${+m[1] - 1}`); if (m[2]) out.add(`pops.${+m[2] - 1}`); }
+  out.delete("pops");
+  return out;
+}
+
+// ------------------------------------------------------------------ snapping: good practice applied while drawing
+let toastTimer = null;
+function toast(msgs) {
+  if (!msgs || !msgs.length) return;
+  const t = $("toast"); t.innerHTML = msgs.map((m) => "✓ " + m).join("<br>"); t.classList.add("on");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("on"), 2200 + 700 * msgs.length);
+}
+
+// connectors a track end can hand the ball on to
+function connectTo(end, selfKey, allowInlane) {
+  const cands = [];
+  uppers().forEach((u, i) => {
+    const piv = cell(u.pivot), right = u.side === "right";
+    const base = add(piv, [right ? 1.6 : -1.6, 2.6]);  // just above the flipper's base, like an inlane
+    cands.push({ d: dist(end, piv), max: 9, to: "upper " + (i + 1), p: base, say: `upper flipper ${i + 1}` });
+  });
+  if (desc.scoop) { const s = cell(desc.scoop.at); cands.push({ d: dist(end, s), max: 8, to: "scoop", p: add(s, mul(norm(sub(end, s)), 4.2)), say: "the scoop" }); }
+  (desc.pops || []).forEach((p) => { const c = cell(p);
+    // stop short of the bumper: a ball's width between the lane's walls and its skirt
+    const keep = K.BUMPER_R + K.TRACK_WIDTH / 2 + K.WALL_R + K.PART_GAP + 0.4;
+    cands.push({ d: dist(end, c) - K.BUMPER_R, max: 9, to: "pops", p: dist(end, c) < keep ? add(c, mul(norm(sub(end, c)), keep)) : end, say: "the bumpers" }); });
+  if (desc.lanes) {
+    const g = desc.lanes.guides, y0 = +desc.lanes.y[0];
+    if (end[0] > Math.min(...g) - 5 && end[0] < Math.max(...g) + 5) cands.push({ d: Math.abs(end[1] - (y0 - 4)), max: 7, to: "lanes", p: end, say: "the top lanes" });
+  }
+  if (allowInlane && end[1] < inlaneTop() + 20) {
+    for (const s of ["L", "R"]) { const x = inlaneX(s); cands.push({ d: dist(end, [x, inlaneTop() + 2]), max: 10, to: "inlane " + s, p: [x, inlaneTop() + 2], say: `the ${s === "L" ? "left" : "right"} inlane` }); }
+  }
+  for (const t of (result && result.tracks) || []) {
+    const key = keyOfTrack(t.name); if (!key || key === selfKey || !t.pts.length || !/^(ramp|track) /.test(t.name)) continue;
+    // a ramp only takes a ball at its mouth (the rest is in the air)
+    const pts = t.kind === "ramp" ? t.pts.slice(0, 3) : t.pts;
+    let best = null; for (const p of pts) { const d = dist(end, p); if (!best || d < best.d) best = { d, p }; }
+    if (best) cands.push({ d: best.d - t.half, max: 5, to: t.name, p: best.p, say: t.name });
+  }
+  cands.sort((a, b) => a.d / a.max - b.d / b.max);
+  return cands.find((c) => c.d <= c.max) || null;
+}
+function keyOfTrack(name) {
+  const [k, n] = name.split(" ");
+  return { ramp: "ramps", track: "tracks", orbit: "orbits" }[k] ? `${{ ramp: "ramps", track: "tracks", orbit: "orbits" }[k]}.${n}` : null;
+}
+
+// A ramp drawn as a stroke: mouth facing its flipper, off the centre line, an exit that connects
+function makeRamp(stroke, kind, feedTrack, selfKey) {
+  const msgs = [];
+  let pts = spaced(rdp(stroke, 1.6), 7);
+  const half = K.RAMP_HALF + 0.6;
+  let mouth = clampInside(pts[0], half);
+  const d0 = norm(sub(pointAlong(stroke, Math.min(8, polyLen(stroke) * 0.3)), stroke[0]));
+  const fe = feedTrack ? { f: "track " + feedTrack } : chooseFeeder(mouth, d0);
+  const r = { name: "", from: fe.f, mouth: null, kind, curve: "bezier", via: [], exit: null, peak: 7.5, climb: 0.13, lead: feedTrack ? 6 : 9 };
+  if (kind === "plastic>wire") r.plastic_to = 0.35;
+  if (feedTrack) {
+    // chained onto a lane: the mouth sits on its end, along it
+    const t = ((result && result.tracks) || []).find((t) => t.name === "track " + feedTrack);
+    if (t) { const e = t.pts[t.pts.length - 1], d = norm(sub(e, t.pts[Math.max(0, t.pts.length - 4)])); mouth = add(e, mul(d, 1.5)); }
+    msgs.push(`continues lane ${feedTrack}: its mouth sits on the lane's end`);
+  }
+  if (fe.f === "L" || fe.f === "R") {
+    if (Math.abs(mouth[0] - K.W / 2) < K.MOUTH_CENTRE_CLEAR) {
+      mouth = [K.W / 2 + Math.sign(mouth[0] - K.W / 2 || d0[0] || 1) * (K.MOUTH_CENTRE_CLEAR + 0.2), mouth[1]];
+      msgs.push(`mouth moved out of the line straight in front of the flippers (|x − 24| ≥ ${K.MOUTH_CENTRE_CLEAR})`);
+    }
+  }
+  if (!feedTrack) { const m2 = mouthOffWalls(mouth, fe.f); if (m2) { mouth = m2; msgs.push("mouth moved off the wall beside it (no gap a ball could stick in)"); } }
+  if ((fe.f === "L" || fe.f === "R") && Math.abs(mouth[0] - K.W / 2) < K.MOUTH_CENTRE_CLEAR) mouth = [K.W / 2 + Math.sign(mouth[0] - K.W / 2 || 1) * (K.MOUTH_CENTRE_CLEAR + 0.2), mouth[1]];
+  r.mouth = rp(mouth);
+  if (!feedTrack) msgs.push(`mouth aimed at the ${fe.f === "L" ? "left" : fe.f === "R" ? "right" : "upper"} flipper's shot line`);
+  const face = norm(sub(mouth, tipOf(fe.f)));
+  const leadEnd = add(mouth, mul(face, r.lead));
+  let rest = pts.slice(1).filter((p) => dist(p, mouth) > r.lead + 3 && dist(p, leadEnd) > 4);
+  const last = stroke[stroke.length - 1];
+  let end = rest.length ? rest[rest.length - 1] : dist(last, mouth) > 8 ? last : add(leadEnd, mul(face, 10));
+  // exit: merge into another ramp, down a side wall into its inlane, or onto something
+  const jn = joinTarget(end, selfKey);
+  if (jn) {
+    rest = rest.slice(0, -1);
+    r.exit = { join: jn.id, at: rp(jn.p) }; r.climb = 0.15;
+    msgs.push(`merges into ramp ${jn.id} and rides it from there`);
+  } else if (end[1] < inlaneTop() + 24 && (end[0] < 15 || end[0] > K.W - 15)) {
+    const s = end[0] < 24 ? "L" : "R";
+    r.exit = "inlane " + s;
+    rest = rest.slice(0, -1).filter((p) => p[1] > inlaneTop() + 21);
+    msgs.push(`exit drops into the ${s === "L" ? "left" : "right"} inlane`);
+    const orb = s === "L" ? "left" : "right";
+    if (desc.orbits && desc.orbits[orb]) { r.over = ["orbit " + orb]; msgs.push(`returns over the ${orb} orbit`); }
+  } else {
+    rest = rest.slice(0, -1);
+    const c = connectTo(end, null, false);
+    if (c) { end = c.p; r.to = c.to; msgs.push(`exit hands the ball to ${c.say}`); }
+    r.exit = [rp(clampInside(end, half))];
+  }
+  r.via = rest.map((p) => rp(clampInside(p, half)));
+  return { r, msgs };
+}
+
+function isChained(f) { return String(f || "").startsWith("track ") || String(f || "").startsWith("ramp "); }
+// ------------------------------------------------------------------ chaining by hand: pick what a part comes from and goes to
+function endOf(key) {
+  const [k, n] = key.split("."); const part = getPart(key);
+  if (k === "tracks") return cell(part.end[part.end.length - 1]);
+  if (Array.isArray(part.exit)) return cell(part.exit[part.exit.length - 1]);
+  if (part.exit && part.exit.at) return cell(part.exit.at);
+  return part.via.length ? cell(part.via[part.via.length - 1]) : cell(part.mouth);
+}
+function dirAt(name, atEnd) {
+  const t = ((result && result.tracks) || []).find((t) => t.name === name); if (!t || t.pts.length < 2) return [0, 1];
+  return atEnd ? norm(sub(t.pts[t.pts.length - 1], t.pts[Math.max(0, t.pts.length - 4)])) : norm(sub(t.pts[Math.min(3, t.pts.length - 1)], t.pts[0]));
+}
+function unlinkFrom(key) {
+  // whatever handed its ball to this part forgets it
+  const [k, n] = key.split("."); const me = (k === "ramps" ? "ramp " : "track ") + n;
+  for (const r of Object.values(desc.ramps || {})) if (r.to === me) delete r.to;
+  for (const t of Object.values(desc.tracks || {})) if (t.to === me) delete t.to;
+}
+function fromOptions(key) {
+  const [k, n] = key.split(".");
+  const o = feeders().map((f) => [f, f === "L" ? "left flipper" : f === "R" ? "right flipper" : "upper flipper " + f.slice(1)]);
+  if (k === "tracks") o.unshift(["", "nothing (free lane)"]);
+  for (const t of Object.keys(desc.tracks || {})) if (!(k === "tracks" && t === n)) o.push(["track " + t, "end of lane " + t]);
+  for (const r of Object.keys(desc.ramps || {})) if (!(k === "ramps" && r === n)) o.push(["ramp " + r, "end of ramp " + r]);
+  return o;
+}
+function toOptions(key) {
+  const [k, n] = key.split(".");
+  const o = [["", "auto (snap to what's near)"], ["inlane L", "left inlane"], ["inlane R", "right inlane"]];
+  uppers().forEach((_, i) => o.push(["upper " + (i + 1), "upper flipper " + (i + 1)]));
+  if (desc.pops && desc.pops.length) o.push(["pops", "the bumpers"]);
+  if (desc.scoop) o.push(["scoop", "the scoop"]);
+  if (desc.lanes) o.push(["lanes", "the top lanes"]);
+  for (const t of Object.keys(desc.tracks || {})) if (!(k === "tracks" && t === n)) o.push(["track " + t, "mouth of lane " + t]);
+  for (const r of Object.keys(desc.ramps || {})) if (!(k === "ramps" && r === n)) {
+    o.push(["ramp " + r, (k === "ramps" ? "start of ramp " : "mouth of ramp ") + r]);
+    if (k === "ramps") o.push(["join " + r, "merge into ramp " + r]);
+  }
+  o.push(["open", "opens into the playfield"]);
+  return o;
+}
+function currentTo(key) {
+  const [k] = key.split("."); const part = getPart(key);
+  if (k === "ramps") { if (typeof part.exit === "string") return part.exit; if (part.exit && !Array.isArray(part.exit) && part.exit.join) return "join " + part.exit.join; }
+  return part.to || "";
+}
+function targetPoint(v, from) {
+  if (v.startsWith("upper ")) { const u = uppers()[+v.split(" ")[1] - 1]; const piv = cell(u.pivot); return add(piv, [u.side === "right" ? 1.6 : -1.6, 2.6]); }
+  if (v === "scoop") { const sc = cell(desc.scoop.at); return add(sc, mul(norm(sub(from, sc)), 4.2)); }
+  if (v === "pops") { const ps = desc.pops.map(cell); const c = ps.reduce((a, p) => dist(p, from) < dist(a, from) ? p : a); return add(c, mul(norm(sub(from, c)), K.BUMPER_R + K.TRACK_WIDTH / 2 + K.WALL_R + K.PART_GAP + 0.4)); }
+  if (v === "lanes") { const g = desc.lanes.guides; return [(+g[0] + +g[g.length - 1]) / 2, +desc.lanes.y[0] - 5]; }
+  if (v.startsWith("inlane ")) return [inlaneX(v.slice(-1)), inlaneTop() + 2];
+  if (v.startsWith("track ")) { const t = desc.tracks[v.split(" ")[1]]; return sub(cell(t.mouth), mul(dirAt(v, false), 1.5)); }
+  if (v.startsWith("ramp ")) { const r = desc.ramps[v.split(" ")[1]]; return sub(cell(r.mouth), mul(dirAt(v, false), 1.5)); }
+  return from;
+}
+function setFrom(key, v) {
+  const [k, n] = key.split("."); const part = getPart(key); const me = (k === "ramps" ? "ramp " : "track ") + n;
+  unlinkFrom(key); delete part.dir;
+  if (k === "ramps") {
+    part.from = v;
+    if (v.startsWith("track ")) desc.tracks[v.split(" ")[1]].to = me;
+    if (v.startsWith("ramp ")) {
+      // the ramp it comes from stays as drawn: this one starts where that one sets its ball down
+      const sk = "ramps." + v.split(" ")[1]; const src = desc.ramps[v.split(" ")[1]];
+      if (!Array.isArray(src.exit)) src.exit = [rp(endOf(sk))];
+      src.to = me;
+    }
+    if (isChained(v)) {
+      const e = v.startsWith("ramp ") ? endOf("ramps." + v.split(" ")[1]) : cell(desc.tracks[v.split(" ")[1]].end.slice(-1)[0]);
+      const m = add(e, mul(dirAt(v, true), 1.5)); part.mouth = rp(m);
+      part.via = (part.via || []).filter((q) => dist(cell(q), m) > 9);
+    }
+    part.lead = isChained(v) ? 6 : 9;
+  } else {
+    if (!v || v.startsWith("ramp ") || v.startsWith("track ")) delete part.from; else part.from = v;
+    if (v.startsWith("ramp ")) { const src = desc.ramps[v.split(" ")[1]]; src.exit = [rp(cell(part.mouth))]; src.to = me; }
+    if (v.startsWith("track ")) { const src = desc.tracks[v.split(" ")[1]]; src.end = [rp(sub(cell(part.mouth), mul(dirAt(me, false), 1.0)))]; src.to = me; }
+  }
+}
+function setTo(key, v) {
+  const [k, n] = key.split("."); const part = getPart(key); const me = (k === "ramps" ? "ramp " : "track ") + n;
+  const end = endOf(key);
+  // whatever this part fed before goes back to being fed by a flipper (or nothing, for a lane)
+  for (const [rn, r] of Object.entries(desc.ramps || {})) if (r.from === me && v !== "ramp " + rn) { r.from = cell(r.mouth)[0] < 24 ? "R" : "L"; r.lead = 9; }
+  for (const [tn, t] of Object.entries(desc.tracks || {})) if (t.from === me && v !== "track " + tn) delete t.from;
+  if (k === "ramps") {
+    delete part.to;
+    if (v.startsWith("inlane ")) { part.exit = v; return; }
+    if (v.startsWith("join ")) {
+      const id = v.split(" ")[1]; const t = ((result && result.tracks) || []).find((t) => t.name === "ramp " + id);
+      let at = end; if (t) { let bd = 1e9; for (const p of t.pts.slice(6, -4)) { const d = dist(p, end); if (d < bd) { bd = d; at = p; } } }
+      part.exit = { join: id, at: rp(at) }; part.climb = Math.max(+part.climb || 0.13, 0.15); return;
+    }
+    if (!v) { part.exit = [rp(end)]; return; }
+    part.exit = [rp(v === "open" ? end : targetPoint(v, end))]; part.to = v;
+    if (v.startsWith("track ")) { /* the lane takes it from here */ }
+    if (v.startsWith("ramp ")) { const z = desc.ramps[v.split(" ")[1]]; unlinkFrom("ramps." + v.split(" ")[1]); part.to = v; z.from = me; z.lead = 6; delete z.dir; }
+  } else {
+    delete part.to;
+    if (!v) return;
+    if (v.startsWith("ramp ")) { const z = desc.ramps[v.split(" ")[1]]; unlinkFrom("ramps." + v.split(" ")[1]); z.from = me; z.lead = 6; delete z.dir; part.end = [rp(sub(cell(z.mouth), mul(dirAt(v, false), 1.5)))]; part.to = v; return; }
+    part.end = [rp(v === "open" ? end : targetPoint(v, end))]; part.to = v;
+  }
+}
+
+// a ramp mouth's side walls either touch a floor wall or leave a ball's width
+function mouthOffWalls(m, from) {
+  // the mouth's two side walls, as zmodel builds them: ±2.9 cm beside it, 3 cm behind to 5 cm in
+  let p = m, moved = false;
+  for (let it = 0; it < 5; it++) {
+    const tip = tipOf(from); if (!tip) return null;
+    const d = norm(sub(p, tip)), pv = perp(d);
+    let worst = null;
+    for (const sd of [-1, 1]) for (let k = 0; k <= 8; k++) {
+      const w = add(add(p, mul(pv, sd * 2.9)), mul(d, -3 + k));
+      for (const f of (result && result.floor) || []) {
+        if (f.kind === "flipper" || f.name.includes("mouth") || f.name.includes("roof")) continue;
+        for (const [a, b] of f.segs) { const q = segProj(w, a, b), g = dist(w, q) - 0.4 - f.r;
+          if (g > 0.2 && g < K.PART_GAP + 0.2 && (!worst || g < worst.g)) worst = { g, away: norm(sub(w, q)) }; }
+      }
+    }
+    if (!worst) break;
+    p = add(p, mul(worst.away, K.PART_GAP + 0.35 - worst.g)); moved = true;
+  }
+  return moved ? p : null;
+}
+// a ramp whose line (past its mouth, before its end) passes under a point: a ramp can merge into it
+function joinTarget(p, selfKey) {
+  let best = null;
+  for (const t of (result && result.tracks) || []) {
+    if (t.kind !== "ramp") continue; const key = keyOfTrack(t.name); if (!key || key === selfKey) continue;
+    const pts = t.pts; let s = 0;
+    for (let i = 1; i < pts.length; i++) {
+      s += dist(pts[i - 1], pts[i]);
+      if (s < 15 || polyLen(pts) - s < 10) continue;
+      const d = dist(p, pts[i]); if (d < 4.5 && (!best || d < best.d)) best = { d, p: pts[i], id: key.split(".")[1] };
+    }
+  }
+  return best;
+}
+
+// A floor lane between two walls, drawn along its centre
+function makeTrack(stroke) {
+  const msgs = [];
+  const w = K.TRACK_WIDTH, half = w / 2 + K.WALL_R;
+  let pts = spaced(rdp(stroke, 1.4), 5);
+  let mouth = clampInside(pts[0], half);
+  const d0 = norm(sub(pointAlong(stroke, Math.min(6, polyLen(stroke) * 0.3)), stroke[0]));
+  const fe = chooseFeeder(mouth, d0);
+  const t = { mouth: rp(mouth), via: [], end: [], width: w, curve: "bezier" };
+  if (fe && fe.a < 40 && mouth[1] > 28) {
+    t.from = fe.f; msgs.push(`mouth aimed at the ${fe.f === "L" ? "left" : fe.f === "R" ? "right" : "upper"} flipper's shot line`);
+  }
+  const face = t.from ? norm(sub(mouth, tipOf(t.from))) : d0;
+  const leadEnd = add(mouth, mul(face, K.TRACK_LEAD));
+  let rest = pts.slice(1).filter((p) => !t.from || (dist(p, mouth) > K.TRACK_LEAD + 2 && dist(p, leadEnd) > 3));
+  let end = rest.length ? rest[rest.length - 1] : add(leadEnd, mul(face, 8));
+  rest = rest.slice(0, -1);
+  const c = connectTo(end, null, true);
+  if (c) { end = c.p; t.to = c.to; msgs.push(`end hands the ball to ${c.say}`); }
+  t.via = rest.map((p) => rp(clampInside(p, half)));
+  t.end = [rp(clampInside(end, half))];
+  msgs.push(`${w} cm wide`);
+  return { t, msgs };
+}
+
+// A wall: ends snap onto the nearest wall so no ball-trapping gap is left
+function snapWallEnd(p, selfName) {
+  let best = null;
+  const tryP = (q, what) => { const d = dist(p, q); if (d < 3.2 && (!best || d < best.d)) best = { d, q, what }; };
+  for (const f of (result && result.floor) || []) {
+    if (f.name === `rail ${selfName}` || f.kind === "flipper" || f.kind === "bumper") continue;
+    for (const [a, b] of f.segs) tryP(segProj(p, a, b), f.name);
+  }
+  if (p[0] < 3.2) tryP([0, p[1]], "cabinet"); if (p[0] > K.W - 3.2) tryP([K.W, p[1]], "cabinet");
+  if (p[1] > archY(p[0]) - 3.2) tryP([p[0], archY(p[0])], "cabinet");
+  return best;
+}
+function makeWall(stroke, name) {
+  const msgs = [];
+  let pts = spaced(rdp(stroke, 0.9), 2.5);
+  const closed = pts.length >= 3 && dist(pts[0], pts[pts.length - 1]) < 4 && polyLen(pts) > 10;
+  if (closed) { pts[pts.length - 1] = pts[0]; msgs.push("closed into a block"); }
+  else {
+    for (const i of [0, pts.length - 1]) {
+      const s = snapWallEnd(pts[i], name);
+      if (s) { pts[i] = s.q; msgs.push(`end joined to the ${s.what} (no gap a ball could stick in)`); }
+    }
+  }
+  return { rl: { pts: pts.map(rp), round: true }, msgs };
+}
+
+function snapPop(i) {
+  // pops: a ball + 1 cm between skirts; walls: touching or a ball's width away, never a gap that holds a ball
+  const ps = desc.pops.map(cell); let p = ps[i]; const need = 2 * K.BUMPER_R + K.POP_GAP_MIN + 0.15;
+  let moved = false, walled = false;
+  for (let it = 0; it < 12; it++) {
+    let ok = true;
+    for (let j = 0; j < ps.length; j++) if (j !== i) {
+      const d = dist(p, ps[j]); if (d < need) { const n = d > 1e-6 ? norm(sub(p, ps[j])) : [0, 1]; p = add(ps[j], mul(n, need)); moved = true; ok = false; }
+    }
+    for (const f of (result && result.floor) || []) {
+      if (f.kind === "bumper" || f.kind === "flipper") continue;
+      for (const [a, b] of f.segs) {
+        const q = segProj(p, a, b), g = dist(p, q) - K.BUMPER_R - f.r;
+        if (g > 0.2 && g < K.PART_GAP + 0.2) { p = add(q, mul(norm(sub(p, q)), K.BUMPER_R + f.r + K.PART_GAP + 0.35)); walled = true; ok = false; }
+      }
+    }
+    p = clampInside(p, K.BUMPER_R + 0.5);
+    if (ok) break;
+  }
+  desc.pops[i] = rp(p);
+  const out = [];
+  if (moved) out.push("spaced from the other bumpers (≥ a ball + 1 cm between skirts)");
+  if (walled) out.push("moved off the wall so a ball can't wedge between");
+  return out;
+}
+function faceShooter(at) {
+  // targets face the flipper across the table (the cross shot real tables favour)
+  const f = at[0] < K.W / 2 ? "R" : "L";
+  const n = norm(sub(tipOf(f), at));
+  return { n: [Math.round(n[0] * 100) / 100, Math.round(n[1] * 100) / 100], f };
+}
+function snapSpinner(p) {
+  let best = null;
+  for (const t of (result && result.tracks) || []) for (let i = 1; i < t.pts.length; i++) {
+    const q = segProj(p, t.pts[i - 1], t.pts[i]); const d = dist(p, q);
+    if (d < Math.max(6, t.half + 2) && (!best || d < best.d)) best = { d, q, along: norm(sub(t.pts[i], t.pts[i - 1])), w: Math.min(2 * t.half, 6), name: t.name };
+  }
+  return best;
+}
+
+// Re-apply the snapping of one part after its handles moved
+function resnap(key, hi) {
+  const [k, n] = key.split(".");
+  const msgs = [];
+  if (k === "bottom") {
+    const bt = ensureBottom(); const f = bt.flipper;
+    const role = (handles("bottom")[hi] || {}).role;
+    // the flippers keep a ball-and-a-bit between their tips
+    const fl = mainFlipper(); const tip = flipTip(fl, fl.rest); const gap = K.W - 2 * tip[0] - 2 * 0.62;
+    if (gap < 3.0 || gap > 4.0) { const want = (K.W - 1.24 - 3.3) / 2; f.pivot = rp([cell(f.pivot)[0] + want - tip[0], cell(f.pivot)[1]]); msgs.push("flipper moved to keep the tips 3.3 cm apart"); }
+    if (role === "sling") {
+      // the sling's face stays 55-72 degrees from horizontal: swing the corner that moved
+      const sl = bt.sling.map(cell); const v = sub(sl[2], sl[0]); const ang = Math.atan2(Math.abs(v[1]), Math.abs(v[0])) * 180 / Math.PI;
+      if (ang < 55 || ang > 72) {
+        const want = (ang < 55 ? 56 : 71) * Math.PI / 180, L0 = len(v), sx = Math.sign(v[0]) || 1, sy = Math.sign(v[1]) || -1;
+        const moved = (hi >> 1) - 6 === 2 ? 2 : 0;   // handle order: 3 flipper pairs, 3 guide pairs, then sling pairs
+        if (moved === 2) bt.sling[2] = rp(add(sl[0], [sx * Math.cos(want) * L0, sy * Math.sin(want) * L0]));
+        else bt.sling[0] = rp(sub(sl[2], [sx * Math.cos(want) * L0, sy * Math.sin(want) * L0]));
+        msgs.push(`sling face kept at ${ang < 55 ? 56 : 71}° (55-72)`);
+      }
+    }
+    if (role === "pivot" || role === "rest" || role === "up" || gap < 3.0 || gap > 4.0) {
+      // the inlane guide still ends on the flipper's base
+      const pv = cell(f.pivot); bt.guide[2] = rp([pv[0] - 0.2, pv[1] + 1.3]);
+      if (role === "pivot") msgs.push("inlane guide follows the flipper");
+    }
+    return msgs;
+  }
+  if (k === "orbits") { const o = desc.orbits[n]; o.guide = r1(Math.max(K.LANE_MIN + 0.4, Math.min(K.W - K.LANE_MIN - 0.4, n === "left" ? Math.min(+o.guide, 20) : Math.max(+o.guide, 28)))); if (+o.to < +o.from + 6) o.to = r1(+o.from + 6); return msgs; }
+  if (k === "lanes") { const g = desc.lanes.guides; g.sort((a, b) => a - b);
+    for (let i = 1; i < g.length; i++) if (g[i] - g[i - 1] < K.LANE_MIN + 2 * K.WALL_R + 0.1) { g[i] = r1(g[i - 1] + K.LANE_MIN + 2 * K.WALL_R + 0.1); msgs.push("top lanes kept a ball + 1 cm wide"); }
+    return msgs; }
+  if (k === "ramps") {
+    const r = desc.ramps[n]; const half = K.RAMP_HALF + 0.6;
+    let m = clampInside(cell(r.mouth), half);
+    if ((r.from === "L" || r.from === "R") && Math.abs(m[0] - K.W / 2) < K.MOUTH_CENTRE_CLEAR) {
+      m = [K.W / 2 + Math.sign(m[0] - K.W / 2 || 1) * (K.MOUTH_CENTRE_CLEAR + 0.2), m[1]]; msgs.push("mouth kept out of the centre line");
+    }
+    if (isChained(r.from)) {
+      // the mouth sits on the end it continues (from the description: the compiled line may be a step behind)
+      const [fk, fn] = r.from.split(" "); const src = fk === "track" ? (desc.tracks || {})[fn] : (desc.ramps || {})[fn];
+      let e = null; if (src) { if (fk === "track") e = cell(src.end[src.end.length - 1]); else if (Array.isArray(src.exit)) e = cell(src.exit[src.exit.length - 1]); }
+      if (e) m = add(e, mul(dirAt(r.from, true), 1.5));
+    }
+    if (!isChained(r.from)) { const m2 = mouthOffWalls(m, r.from); if (m2) { m = m2; msgs.push("mouth moved off the wall beside it"); } }
+    if ((r.from === "L" || r.from === "R") && Math.abs(m[0] - K.W / 2) < K.MOUTH_CENTRE_CLEAR) m = [K.W / 2 + Math.sign(m[0] - K.W / 2 || 1) * (K.MOUTH_CENTRE_CLEAR + 0.2), m[1]];
+    r.mouth = rp(m); delete r.dir;
+    if (Array.isArray(r.exit)) {
+      const e = cell(r.exit[r.exit.length - 1]); const c = connectTo(e, key, false);
+      if (!r.to) { if (c) { r.exit[r.exit.length - 1] = rp(c.p); msgs.push(`exit hands the ball to ${c.say}`); r.to = c.to; } }
+    }
+  } else if (k === "tracks") {
+    const t = desc.tracks[n]; delete t.dir;
+    const e = cell(t.end[t.end.length - 1]); const c = connectTo(e, key, true);
+    if (!t.to && c) { t.end[t.end.length - 1] = rp(c.p); msgs.push(`end hands the ball to ${c.say}`); t.to = c.to; }
+  } else if (k === "rails") {
+    const rl = desc.rails[n]; const pts = rl.pts;
+    const closed = pts.length > 2 && dist(cell(pts[0]), cell(pts[pts.length - 1])) < 0.5;
+    if (!closed) for (const i of [0, pts.length - 1]) { const s = snapWallEnd(cell(pts[i]), n); if (s) pts[i] = rp(s.q); }
+  } else if (k === "pops") msgs.push(...snapPop(+n));
+  else if (k === "standups") { const s = desc.standups[n]; const f = faceShooter(cell(s.at)); s.facing = f.n; }
+  else if (k === "bank") { const f = faceShooter(cell(desc.bank.at)); desc.bank.facing = f.n; }
+  else if (k === "spinners") {
+    const sp = desc.spinners[+n]; const s = snapSpinner(cell(sp.at));
+    if (s) { sp.at = rp(s.q); sp.along = [r1(s.along[0] * 10) / 10, r1(s.along[1] * 10) / 10]; sp.w = r1(s.w); }
+  } else if (k === "scoop") { const at = cell(desc.scoop.at); desc.scoop = { at: rp(at), kick_to: at[0] > K.W / 2 ? "R" : "L" }; }
+  return msgs;
+}
+
+// every ramp and lane linked to this one, through any number of links (dragging a part's body moves them all)
+function linkedChain(key) {
+  const [k0] = key.split("."); if (k0 !== "ramps" && k0 !== "tracks") return [key];
+  const nameOf = (kk) => { const [k, n] = kk.split("."); return (k === "ramps" ? "ramp " : "track ") + n; };
+  const keyOf = (nm) => { const [k, n] = String(nm).split(" "); return k === "ramp" ? "ramps." + n : k === "track" ? "tracks." + n : null; };
+  const edges = [];
+  for (const [n, r] of Object.entries(desc.ramps || {})) {
+    const me = "ramps." + n;
+    if (isChained(r.from)) edges.push([me, keyOf(r.from)]);
+    if (r.to) edges.push([me, keyOf(r.to)]);
+    if (r.exit && !Array.isArray(r.exit) && r.exit.join) edges.push([me, "ramps." + r.exit.join]);
+  }
+  for (const [n, t] of Object.entries(desc.tracks || {})) { const me = "tracks." + n; if (t.to) edges.push([me, keyOf(t.to)]); if (isChained(t.from)) edges.push([me, keyOf(t.from)]); }
+  const seen = new Set([key]); const todo = [key];
+  while (todo.length) { const x = todo.pop(); for (const [a, b] of edges) { const y = a === x ? b : b === x ? a : null; if (y && !seen.has(y) && getPart(y)) { seen.add(y); todo.push(y); } } }
+  return [...seen];
+}
+
+// a part moved: whatever it is linked to keeps the link. The part feeding it ends where it now
+// starts, and the part it feeds now starts where it ends (the shared point moves with it).
+function moveLinked(key, hi) {
+  const [k, n] = key.split(".");
+  if (k !== "ramps" && k !== "tracks") return resnap(key, hi);
+  const part = getPart(key); const me = (k === "ramps" ? "ramp " : "track ") + n;
+  const msgs = [];
+  const setEnd = (sk, p) => {
+    const [sk0, sn] = sk.split("."); const src = getPart(sk); if (!src) return;
+    if (sk0 === "tracks") src.end[src.end.length - 1] = rp(p);
+    else if (Array.isArray(src.exit)) src.exit[src.exit.length - 1] = rp(p); else src.exit = [rp(p)];
+    msgs.push(`${sk0 === "tracks" ? "lane" : "ramp"} ${sn} follows`);
+  };
+  // the part that feeds this one: its end moves to this one's (new) start
+  const m = cell(part.mouth); const back = mul(dirAt(me, false), 1.5);
+  const feeders_ = [];
+  if (k === "ramps" && isChained(part.from)) { const [fk, fn] = part.from.split(" "); feeders_.push((fk === "track" ? "tracks." : "ramps.") + fn); }
+  for (const [rn, r] of Object.entries(desc.ramps || {})) if (r.to === me && !feeders_.includes("ramps." + rn)) feeders_.push("ramps." + rn);
+  for (const [tn, t] of Object.entries(desc.tracks || {})) if (t.to === me && !feeders_.includes("tracks." + tn)) feeders_.push("tracks." + tn);
+  for (const sk of feeders_) if (sk !== key) setEnd(sk, sub(m, back));
+  msgs.push(...resnap(key, hi));
+  // the part this one feeds: its start moves to this one's (new) end
+  const to = currentTo(key);
+  if (to.startsWith("ramp ") || to.startsWith("track ")) {
+    const [tk, tn] = to.split(" "); const tkey = (tk === "ramp" ? "ramps." : "tracks.") + tn; const tgt = getPart(tkey);
+    if (tgt && tkey !== key) {
+      const e = endOf(key); tgt.mouth = rp(add(e, mul(dirAt(me, true), 1.5)));
+      msgs.push(`${tk === "ramp" ? "ramp" : "lane"} ${tn} follows`); msgs.push(...resnap(tkey, -1));
+    }
+  }
+  return msgs;
+}
+
+// ------------------------------------------------------------------ state, undo, the rule engine
+function snapshot() { return JSON.stringify(desc); }
+function commit(msgs) {
+  undoStack.push(lastSaved); if (undoStack.length > 80) undoStack.shift(); redoStack = [];
+  lastSaved = snapshot(); save(); toast(msgs); compile(); render(); updateButtons();
+}
+let lastSaved = null;
+function save() { try { localStorage.setItem("zinc-editor-desc", lastSaved); } catch (e) { } }
+function updateButtons() { $("bUndo").disabled = !undoStack.length; $("bRedo").disabled = !redoStack.length; }
+$("bUndo").onclick = () => { if (!undoStack.length) return; redoStack.push(lastSaved); lastSaved = undoStack.pop(); desc = JSON.parse(lastSaved); afterLoad(); };
+$("bRedo").onclick = () => { if (!redoStack.length) return; undoStack.push(lastSaved); lastSaved = redoStack.pop(); desc = JSON.parse(lastSaved); afterLoad(); };
+function afterLoad() {
+  L = +((desc.table || {}).length || 107); if (sel && !getPart(sel)) sel = null;
+  save(); compile(); render(); updateButtons(); inspector(); $("title").textContent = desc.board.name;
+}
+
+const worker = new Worker("worker.js?v=" + encodeURIComponent(BUILD));
+worker.onmessage = (ev) => {
+  const m = ev.data;
+  if (window.ZDEBUG) console.log("worker", m.type, m.id, runId, m.ms, sentSnap === lastSaved);
+  if (m.type === "ready") {
+    K = Object.assign(K, m.constants); engineReady = true; compile();
+  } else if (m.type === "result") {
+    running = false;
+    // only a result for the board as it is now: a stale one would drop parts drawn since
+    if (m.id === runId && sentSnap === lastSaved) {
+      result = m;
+      // the engine's smoothing dropped corners that couldn't take the minimum radius: adopt it
+      if (m.fixes && m.fixes.length) {
+        desc = m.desc; lastSaved = snapshot(); save();
+        const by = {};
+        for (const f of m.fixes) { const w = f.what.startsWith("smoothed") ? "smoothed: corners too tight for the minimum radius dropped" : f.what; (by[f.part] = by[f.part] || new Set()).add(w); }
+        toast(Object.entries(by).map(([k, ws]) => `${partLabel(k)} ${[...ws].join("; ")}`));
+      }
+      render(); inspector();
+    }
+    if (pending) { const d = pending; pending = null; send(d); }
+  } else if (m.type === "error") {
+    running = false; $("pRules").className = "pill bad"; $("pRules").textContent = "Rules failed: " + m.error.slice(0, 80);
+    console.error(m.error);
+  }
+};
+worker.postMessage({ type: "boot", pyodideUrl: PYODIDE });
+function compile() {
+  if (!engineReady || !desc) return;
+  const d = JSON.parse(snapshot());
+  if (running) { pending = d; return; }
+  send(d);
+}
+let sentSnap = null;
+function send(d) { running = true; runId++; sentSnap = JSON.stringify(d); worker.postMessage({ type: "run", id: runId, desc: d }); statusPill(true); }
+function statusPill(busy) {
+  const p = $("pRules");
+  if (!engineReady) { p.className = "pill busy"; p.textContent = "Loading rules…"; return; }
+  if (busy) { p.className = "pill busy"; p.textContent = "Checking the rules…"; return; }
+  if (!result) return;
+  const bad = result.checks.filter((c) => !c.ok).length;
+  p.className = "pill " + (bad ? "bad" : "ok");
+  p.textContent = bad ? `⚠ ${bad} rule${bad > 1 ? "s" : ""} broken` : `✓ ${result.checks.length} rules pass`;
+}
+
+// ------------------------------------------------------------------ parts and handles
+function getPart(key) {
+  const [k, n] = key.split(".");
+  if (n === undefined) return desc[k];
+  const c = desc[k]; if (!c) return null;
+  return Array.isArray(c) ? c[+n] : c[n];
+}
+const mir = (q) => [K.W - q[0], q[1]];
+// The lower third as explicit points (the model derives them until the first edit)
+function ensureBottom() {
+  const bt = desc.bottom = desc.bottom || {};
+  const lw = result && result.spec && result.spec.lower;
+  if (!lw) return bt;
+  if (!bt.guide) bt.guide = [lw.sep_top, lw.guide_a, lw.guide_b].map(rp);
+  if (!bt.sling) bt.sling = lw.sling.map(rp);
+  if (!bt.corner) bt.corner = lw.corner.map(rp);
+  if (!bt.inlane_wall) bt.inlane_wall = (lw.walls[0] || [[lw.sep_top[0] + 4.9, lw.sep_top[1]], [lw.sep_top[0] + 4.9, lw.sep_top[1] - 3]]).map(rp);
+  if (!bt.flipper) bt.flipper = { pivot: [15.2, 15], length: 7.6, rest: -30, up: 30 };
+  return bt;
+}
+function bottomPoints() {
+  // the left side's points, read from the description or the compiled board
+  const bt = desc.bottom || {}; const lw = result && result.spec && result.spec.lower;
+  if (!lw && !bt.guide) return null;
+  const f = mainFlipper();
+  return { guide: (bt.guide || [lw.sep_top, lw.guide_a, lw.guide_b]).map(cell), sling: (bt.sling || lw.sling).map(cell),
+    corner: (bt.corner || lw.corner).map(cell), wall: (bt.inlane_wall || lw.walls[0]).map(cell), f };
+}
+// [{p, set(p), list, idx}] for a part; `list`/`idx` say which array a control point lives in
+function handles(key) {
+  const [k, n] = key.split(".");
+  if (k === "bottom") {
+    const B = bottomPoints(); if (!B) return [];
+    const H = [];
+    const both = (p, setL, role) => { H.push({ p, set: setL, role }); H.push({ p: mir(p), set: (q) => setL(mir(q)), role }); };
+    const f = B.f;
+    both(f.pivot, (q) => { const bt = ensureBottom(); bt.flipper.pivot = rp(q); }, "pivot");
+    both(flipTip(f, f.rest), (q) => { const bt = ensureBottom(); const v = sub(q, cell(bt.flipper.pivot));
+      bt.flipper.length = r1(Math.max(5.5, Math.min(9, len(v)))); bt.flipper.rest = Math.round(Math.max(-40, Math.min(-20, Math.atan2(v[1], v[0]) * 180 / Math.PI))); }, "rest");
+    both(flipTip(f, f.up), (q) => { const bt = ensureBottom(); const v = sub(q, cell(bt.flipper.pivot));
+      bt.flipper.up = Math.round(Math.max(20, Math.min(42, Math.atan2(v[1], v[0]) * 180 / Math.PI))); }, "up");
+    for (const [arrName, pts] of [["guide", B.guide], ["sling", B.sling], ["corner", B.corner], ["inlane_wall", B.wall]])
+      pts.forEach((p, i) => both(p, (q) => { const bt = ensureBottom(); bt[arrName][i] = rp(q); }, arrName));
+    return H;
+  }
+  if (k === "orbits") {
+    const o = desc.orbits && desc.orbits[n]; if (!o) return [];
+    return [{ p: [+o.guide, +o.from], set: (q) => { o.guide = r1(q[0]); o.from = r1(q[1]); } },
+            { p: [+o.guide, +o.to], set: (q) => { o.guide = r1(q[0]); o.to = r1(q[1]); } }];
+  }
+  if (k === "lanes") {
+    const ln = desc.lanes; if (!ln) return [];
+    const H = ln.guides.map((x, i) => ({ p: [+x, +ln.y[0]], set: (q) => { ln.guides[i] = r1(q[0]); ln.y[0] = r1(q[1]); } }));
+    H.push({ p: [+ln.guides[0], +ln.y[1]], set: (q) => { ln.y[1] = r1(Math.max(+ln.y[0] + 2, q[1])); } });
+    return H;
+  }
+  const part = getPart(key); if (!part || (Array.isArray(part) && n === undefined)) return [];
+  const H = [];
+  const pt = (obj, f) => ({ p: cell(obj[f]), set: (q) => { obj[f] = rp(q); } });
+  const arr = (a, i, list) => ({ p: cell(a[i]), set: (q) => { a[i] = rp(q); }, list, idx: i });
+  if (k === "ramps") {
+    H.push(pt(part, "mouth")); part.via.forEach((_, i) => H.push(arr(part.via, i, "via")));
+    if (Array.isArray(part.exit)) part.exit.forEach((_, i) => H.push(arr(part.exit, i, "exit")));
+    else if (part.exit && part.exit.at) H.push(Object.assign(pt(part.exit, "at"), { list: "join" }));
+  }
+  else if (k === "tracks") { H.push(pt(part, "mouth")); (part.via || []).forEach((_, i) => H.push(arr(part.via, i, "via"))); (part.end || []).forEach((_, i) => H.push(arr(part.end, i, "end"))); }
+  if ((k === "ramps" || k === "tracks") && part.curve === "bezier") H.push(...armHandles(key, part, H));
+  else if (k === "rails") { const closed = isClosed(part);
+    part.pts.forEach((_, i) => { if (closed && i === part.pts.length - 1) return; H.push({ p: cell(part.pts[i]), list: "pts", idx: i, set: (q) => { part.pts[i] = rp(q); if (closed && i === 0) part.pts[part.pts.length - 1] = rp(q); } }); }); }
+  else if (k === "pops") H.push({ p: cell(desc.pops[+n]), set: (q) => { desc.pops[+n] = rp(q); } });
+  else if (k === "standups" || k === "bank" || k === "scoop" || k === "spinners") H.push(pt(part, "at"));
+  else if (k === "upper") {
+    H.push(pt(part, "pivot"));
+    const right = part.side === "right";
+    for (const f of ["rest", "up"]) {
+      const a = (+part[f]) * Math.PI / 180, ln = +part.length;
+      H.push({ p: add(cell(part.pivot), [Math.cos(a) * ln * (right ? -1 : 1), Math.sin(a) * ln]), set: (q) => {
+        const v = sub(q, cell(part.pivot)); const ang = Math.atan2(v[1], right ? -v[0] : v[0]) * 180 / Math.PI;
+        part[f] = Math.round(Math.max(-85, Math.min(60, ang)));
+        if (f === "rest") part.length = r1(Math.max(4, Math.min(7.6, len(v)))); } });
+    }
+  }
+  else if (k === "flaps") {
+    H.push(pt(part, "pivot"));
+    for (const f of ["open", "closed"]) {
+      const a = (+part[f]) * Math.PI / 180;
+      H.push({ p: add(cell(part.pivot), [Math.cos(a) * part.length, Math.sin(a) * part.length]), set: (q) => {
+        const v = sub(q, cell(part.pivot)); part[f] = Math.round(Math.atan2(v[1], v[0]) * 180 / Math.PI);
+        part.length = r1(Math.max(3, Math.min(9, len(v)))); } });
+    }
+  }
+  return H;
+}
+function isClosed(rl) { return rl.pts.length > 2 && dist(cell(rl.pts[0]), cell(rl.pts[rl.pts.length - 1])) < 0.5; }
+function allKeys() {
+  const keys = [];
+  for (const k of ["ramps", "tracks", "rails", "standups", "flaps"]) for (const n of Object.keys(desc[k] || {})) keys.push(`${k}.${n}`);
+  (desc.pops || []).forEach((_, i) => keys.push(`pops.${i}`));
+  (desc.spinners || []).forEach((_, i) => keys.push(`spinners.${i}`));
+  uppers().forEach((_, i) => keys.push(`upper.${i}`));
+  for (const k of ["bank", "scoop", "lanes"]) if (desc[k]) keys.push(k);
+  for (const n of Object.keys(desc.orbits || {})) keys.push(`orbits.${n}`);
+  keys.push("bottom");
+  return keys;
+}
+// the lines a part is drawn along, for tapping it
+function partLines(key) {
+  const [k] = key.split("."); const H = handles(key);
+  if (k === "ramps" || k === "tracks") { const t = (result && result.tracks || []).find((t) => keyOfTrack(t.name) === key); return [t ? t.pts : H.filter((h) => !h.arm).map((h) => h.p)]; }
+  if (k === "rails" || k === "orbits") return [H.map((h) => h.p)];
+  if (k === "lanes") return desc.lanes.guides.map((x) => [[+x, +desc.lanes.y[0]], [+x, +desc.lanes.y[1]]]);
+  if (k === "bottom") { const B = bottomPoints(); if (!B) return []; const L1 = [B.guide, B.sling.concat([B.sling[0]]), B.corner, B.wall, [B.f.pivot, flipTip(B.f, B.f.rest)]]; return L1.concat(L1.map((l) => l.map(mir))); }
+  return [];
+}
+// what part is under a point (cm); tol in cm
+function hitPart(p, tol) {
+  let best = null;
+  const consider = (key, d) => { if (d < tol && (!best || d < best.d)) best = { key, d }; };
+  for (const key of allKeys()) {
+    const [k, n] = key.split(".");
+    // a ramp or lane is grabbed anywhere on its width; ramps sit above the floor, and the part
+    // already selected wins a near tie, so a ramp over an orbit is easy to pick up
+    const width = k === "ramps" ? K.RAMP_HALF + 0.4 : k === "tracks" ? (+(getPart(key) || {}).width || K.TRACK_WIDTH) / 2 : 0;
+    const bias = (k === "ramps" ? 0.8 : 0) + (key === sel ? 0.8 : 0);
+    const H = handles(key);
+    for (const h of H) if (!h.arm || key === sel) consider(key, dist(p, h.p) - (k === "pops" ? K.BUMPER_R : 0));
+    for (const line of partLines(key)) for (let i = 1; i < line.length; i++) consider(key, Math.max(0, dist(p, segProj(p, line[i - 1], line[i])) - width) + (k === "bottom" ? 0.6 : 0.3) - bias);
+  }
+  return best;
+}
+
+// ------------------------------------------------------------------ drawing
+let view = null; // {x, y, w, h} in screen cm (Y = L - y)
+function fit() {
+  const r = svg.getBoundingClientRect(); const W = 53.5, H = L + 3; const k = Math.min(r.width / W, r.height / H);
+  const w = r.width / k, h = r.height / k; view = { x: -0.8 - (w - W) / 2, y: -1.5 - (h - H) / 2, w, h };
+}
+function applyView() { svg.setAttribute("viewBox", `${view.x} ${view.y} ${view.w} ${view.h}`); }
+const X = (p) => p[0], Y = (p) => L - p[1];
+const P = (p) => `${X(p).toFixed(2)},${Y(p).toFixed(2)}`;
+function el(tag, attrs, parent) { const e = document.createElementNS(NS, tag); for (const a in attrs) e.setAttribute(a, attrs[a]); (parent || svg).appendChild(e); return e; }
+function poly(pts, attrs, parent) { return el("polyline", Object.assign({ points: pts.map(P).join(" "), fill: "none", "stroke-linecap": "round", "stroke-linejoin": "round" }, attrs), parent); }
+function smoothPath(pts) {
+  if (pts.length < 3) return "M" + pts.map(P).join("L");
+  let d = "M" + P(pts[0]);
+  for (let i = 1; i < pts.length - 1; i++) { const m = mul(add(pts[i], pts[i + 1]), 0.5); d += ` Q${P(pts[i])} ${P(m)}`; }
+  return d + " L" + P(pts[pts.length - 1]);
+}
+function badParts() {
+  const s = new Set(); if (!result) return s;
+  for (const c of result.checks) if (!c.ok) for (const k of partsOfCheck(c)) s.add(k);
+  return s;
+}
+
+let drawing = null; // live stroke
+function render() {
+  if (!desc) return;
+  if (!view) fit(); applyView();
+  svg.textContent = "";
+  const spec = result && result.spec;
+  const bad = badParts();
+  const g = el("g", {});
+  // cabinet
+  const arch = []; for (let a = 180; a >= 0; a -= 4) arch.push([26 + 26 * Math.cos(a * Math.PI / 180), L - 26 + 26 * Math.sin(a * Math.PI / 180)]);
+  el("path", { d: "M" + P([0, 0]) + " L" + arch.map(P).join(" L") + " L" + P([52, 0]) + " Z", fill: "#f6efdf", stroke: "#1f4d43", "stroke-width": 0.5 }, g);
+  el("rect", { x: 48, y: Y([0, L - 26]), width: 4, height: L - 26, fill: "#e6dcc6" }, g);
+  // grid every 8 cm
+  for (let y = 8; y < L; y += 8) {
+    const dy = y - (L - 26), hw = dy > 0 ? Math.sqrt(Math.max(0, 26 * 26 - dy * dy)) : 99;
+    el("line", { x1: Math.max(0, 26 - hw), x2: Math.min(48, 26 + hw), y1: Y([0, y]), y2: Y([0, y]), stroke: "#e4d8c0", "stroke-width": 0.12 }, g);
+  }
+  for (let x = 6; x < 48; x += 6) el("line", { x1: x, x2: x, y1: Y([0, 0]), y2: Y([0, archY(x)]), stroke: "#e4d8c0", "stroke-width": 0.12 }, g);
+  // shot lines: from each flipper tip to the mouths it feeds
+  if (result) for (const s of result.shots) {
+    el("line", { x1: X(s.tip), y1: Y(s.tip), x2: X(s.mouth), y2: Y(s.mouth), stroke: s.ok ? "#2f8a5a" : "#c8402c", "stroke-width": 0.35, "stroke-dasharray": "1.2 0.8", opacity: 0.75 }, g);
+  }
+  // the lower third and fixed parts from the compiled spec
+  const wall = { stroke: "#1f4d43", "stroke-width": 0.7 };
+  const lw = spec && spec.lower;
+  if (lw) for (const m of [(p) => p, (p) => [K.W - p[0], p[1]]]) {
+    poly([lw.sep_top, lw.guide_a, lw.guide_b].map(m), wall, g);
+    poly(lw.corner.map(m), wall, g);
+    for (const w of lw.walls) poly(w.map(m), wall, g);
+    el("polygon", { points: lw.sling.map(m).map(P).join(" "), fill: "#d2553d", stroke: "#8c2f1f", "stroke-width": 0.3, "stroke-linejoin": "round" }, g);
+  }
+  // main flippers at rest
+  { const f = mainFlipper();
+    for (const right of [false, true]) {
+      const piv = right ? mir(f.pivot) : f.pivot, tip = flipTip(f, f.rest, right), upt = flipTip(f, f.up, right);
+      poly([piv, upt], { stroke: "#c8402c", "stroke-width": 1.2, opacity: 0.18 }, g);
+      poly([piv, tip], { stroke: "#f2f2f2", "stroke-width": 2.2 }, g); poly([piv, tip], { stroke: "#c8402c", "stroke-width": 1.4 }, g);
+    } }
+  if (spec) {
+    for (const o of spec.orbits || []) poly([[o.guide_x, o.y0], [o.guide_x, o.y1]], wall, g);
+    for (const r of spec.rails || []) poly(r, wall, g);
+    if (spec.lanes) for (const x of spec.lanes.guides) poly([[x, spec.lanes.y0], [x, spec.lanes.y1]], wall, g);
+    for (const b of spec.bumpers || []) { el("circle", { cx: b[0], cy: Y(b), r: K.BUMPER_R, fill: "#f3d9a6", stroke: "#8c5a2b", "stroke-width": 0.5 }, g); el("circle", { cx: b[0], cy: Y(b), r: 1.2, fill: "#d2553d" }, g); }
+    for (const s of spec.standups || []) { const a = perp(s.n); poly([add(s.c, mul(a, s.w / 2)), sub(s.c, mul(a, s.w / 2))], { stroke: "#e0a21a", "stroke-width": 1.1 }, g); }
+    for (const bk of spec.banks || []) { const a = perp(bk.n), h = bk.count * bk.w / 2; for (let i = 0; i < bk.count; i++) { const c = add(sub(bk.c, mul(a, h)), mul(a, bk.w * (i + 0.5))); poly([add(c, mul(a, bk.w * 0.42)), sub(c, mul(a, bk.w * 0.42))], { stroke: "#2f6fb0", "stroke-width": 1.1 }, g); } }
+    if (spec.scoop) { el("circle", { cx: spec.scoop.p[0], cy: Y(spec.scoop.p), r: 1.9, fill: "#2a2420" }, g); poly([spec.scoop.p, add(spec.scoop.p, mul(norm(spec.scoop.kick), 5))], { stroke: "#2a2420", "stroke-width": 0.3, "stroke-dasharray": "0.6 0.5" }, g); }
+    for (const t of spec.toggles || []) for (const [k, op] of [["a", 1], ["b", 0.35]]) { const a = t[k] * Math.PI / 180; poly([t.pivot, add(t.pivot, [Math.cos(a) * t.len, Math.sin(a) * t.len])], { stroke: "#7a4bb0", "stroke-width": 0.8, opacity: op }, g); }
+    for (const s of spec.sensors || []) if (s.kind === "spinner") { const c = mul(add(s.a, s.b), 0.5); poly([s.a, s.b], { stroke: "#9aa3a8", "stroke-width": 0.5 }, g); el("rect", { x: c[0] - 1.2, y: Y(c) - 0.4, width: 2.4, height: 0.8, fill: "#9aa3a8", transform: `rotate(${-Math.atan2(s.b[1] - s.a[1], s.b[0] - s.a[0]) * 180 / Math.PI} ${c[0]} ${Y(c)})` }, g); }
+    const ups = (spec.upper ? [spec.upper] : []).concat(spec.flippers || []);
+    for (const u of ups) { const au = u.up * Math.PI / 180; poly([u.pivot, add(u.pivot, [Math.cos(au) * u.len * (u.right ? -1 : 1), Math.sin(au) * u.len])], { stroke: "#c8402c", "stroke-width": 1, opacity: 0.18 }, g); const a = u.rest * Math.PI / 180; const tip = add(u.pivot, [Math.cos(a) * u.len * (u.right ? -1 : 1), Math.sin(a) * u.len]); poly([u.pivot, tip], { stroke: "#f2f2f2", "stroke-width": 1.9 }, g); poly([u.pivot, tip], { stroke: "#c8402c", "stroke-width": 1.1 }, g); }
+    // ramps on top, shaded by height
+    (spec.ramps || []).forEach((r, i) => {
+      const col = RAMP_COL[i % RAMP_COL.length]; let pts = r.path.map((q) => [q[0], q[1]]);
+      if (r.draw_to) { const cut = polyLen(pts) * r.draw_to; let acc = 0, k = 1; for (; k < pts.length && acc < cut; k++) acc += dist(pts[k - 1], pts[k]); pts = pts.slice(0, k); }
+      poly(pts, { stroke: col, "stroke-width": 4.4, opacity: r.wire ? 0.18 : 0.32 }, g);
+      poly(pts, { stroke: col, "stroke-width": r.wire ? 0.35 : 0.5 }, g);
+      if (r.wire) for (const s of [-1, 1]) { const off = pts.map((q, j) => { const a = pts[Math.max(0, j - 1)], c = pts[Math.min(pts.length - 1, j + 1)]; return add(q, mul(perp(norm(sub(c, a))), s * 1.8)); }); poly(off, { stroke: col, "stroke-width": 0.25 }, g); }
+      const d = r.dir, m = r.mouth, pv = perp(d);
+      poly([add(m, mul(pv, r.half)), add(add(m, mul(pv, r.half)), mul(d, 4))], { stroke: col, "stroke-width": 0.8 }, g);
+      poly([sub(m, mul(pv, r.half)), add(sub(m, mul(pv, r.half)), mul(d, 4))], { stroke: col, "stroke-width": 0.8 }, g);
+      const nm = el("text", { x: m[0], y: Y(m) + 2.6, "font-size": 2, "font-weight": 800, fill: col, "text-anchor": "middle" }, g); nm.textContent = r.name;
+    });
+  } else {
+    // engine not ready: the drawn control lines
+    for (const key of allKeys()) { const H = handles(key).filter((h) => !h.arm); if (H.length > 1) poly(H.map((h) => h.p), { stroke: "#1f4d43", "stroke-width": 0.5, "stroke-dasharray": "1 0.7" }, g); }
+    for (const p of desc.pops || []) el("circle", { cx: cell(p)[0], cy: Y(cell(p)), r: K.BUMPER_R, fill: "#f3d9a6" }, g);
+  }
+  // broken parts glow red
+  for (const key of bad) {
+    const H = handles(key); if (!H.length) continue;
+    const [k] = key.split(".");
+    const lines = partLines(key);
+    if (lines.length) for (const line of lines) poly(line, { stroke: "#c8402c", "stroke-width": 1.4, opacity: 0.35 }, g);
+    else el("circle", { cx: H[0].p[0], cy: Y(H[0].p), r: 3.4, fill: "none", stroke: "#c8402c", "stroke-width": 0.6, opacity: 0.8 }, g);
+  }
+  // the selected part's handles
+  if (sel && getPart(sel)) {
+    const H = handles(sel); const px = pxPerCm();
+    const bez = getPart(sel).curve === "bezier";
+    if (H.length > 1 && !bez && !["bottom", "lanes", "upper", "flaps"].includes(sel.split(".")[0])) poly(H.filter((h) => !h.arm).map((h) => h.p), { stroke: "#2a2420", "stroke-width": 0.25, "stroke-dasharray": "0.8 0.6", opacity: 0.7 }, g);
+    for (const h of H) if (h.arm) poly([h.base, h.p], { stroke: "#7a4fb0", "stroke-width": Math.max(0.2, 1.6 / px) }, g);
+    H.forEach((h, i) => h.arm
+      ? el("rect", { x: h.p[0] - Math.max(0.7, 7 / px), y: Y(h.p) - Math.max(0.7, 7 / px), width: 2 * Math.max(0.7, 7 / px), height: 2 * Math.max(0.7, 7 / px), fill: "#efe6fa", stroke: "#7a4fb0", "stroke-width": Math.max(0.25, 2 / px) }, g)
+      : el("circle", { cx: h.p[0], cy: Y(h.p), r: Math.max(0.9, 9 / px), fill: i === 0 ? "#1f4d43" : "#fff", stroke: "#1f4d43", "stroke-width": Math.max(0.25, 2 / px) }, g));
+  }
+  if (["ramp", "wire", "lane", "wall"].includes(tool) && !drawing) {
+    const fam = { ramp: ["ramp", "track"], wire: ["ramp", "track"], lane: ["track", "ramp"], wall: ["rail"] }[tool];
+    for (const e of ends()) if (fam.includes(e.kind)) {
+      el("circle", { cx: e.p[0], cy: Y(e.p), r: 1.6, fill: "rgba(210,85,61,.25)", stroke: "#d2553d", "stroke-width": 0.3, "stroke-dasharray": "0.6 0.4" }, g);
+    }
+  }
+  if (drawing && drawing.pts.length > 1) poly(drawing.pts, { stroke: "#d2553d", "stroke-width": drawing.width || 0.8, opacity: 0.55 }, g);
+  statusPill(running);
+}
+function pxPerCm() { return svg.getBoundingClientRect().width / view.w; }
+
+// ------------------------------------------------------------------ palette
+const ICON = {
+  select: '<path d="M6 4l14 8-6 1.5L11 20z" fill="currentColor"/>',
+  ramp: '<path d="M6 24C6 10 22 4 24 14" stroke="#4f8fd0" stroke-width="5" fill="none" opacity=".45"/><path d="M6 24C6 10 22 4 24 14" stroke="#4f8fd0" stroke-width="1.6" fill="none"/>',
+  wire: '<path d="M6 24C6 10 22 4 24 14" stroke="#9a6ec2" stroke-width="1.2" fill="none"/><path d="M3.5 24C3.5 8 23 0 26.5 14" stroke="#9a6ec2" stroke-width="1" fill="none"/><path d="M8.5 24C8.5 12 21 8 21.5 14" stroke="#9a6ec2" stroke-width="1" fill="none"/>',
+  lane: '<path d="M9 26V12c0-5 3-7 6-7" stroke="#1f4d43" stroke-width="1.8" fill="none"/><path d="M17 26V13c0-1.5 1-2.5 2.5-2.5" stroke="#1f4d43" stroke-width="1.8" fill="none"/>',
+  wall: '<path d="M5 22C10 22 12 8 24 7" stroke="#1f4d43" stroke-width="2.2" fill="none" stroke-linecap="round"/>',
+  bumper: '<circle cx="15" cy="15" r="9" fill="#f3d9a6" stroke="#8c5a2b" stroke-width="1.5"/><circle cx="15" cy="15" r="4" fill="#d2553d"/>',
+  target: '<path d="M8 20L22 10" stroke="#e0a21a" stroke-width="4" stroke-linecap="round"/>',
+  bank: '<path d="M5 9h6M12 9h6M19 9h6" stroke="#2f6fb0" stroke-width="4"/><path d="M5 16h20" stroke="#2f6fb0" stroke-width="1" opacity=".4"/>',
+  scoop: '<circle cx="15" cy="15" r="6" fill="#2a2420"/><path d="M15 15l-6 9" stroke="#2a2420" stroke-dasharray="2 1.5"/>',
+  gate: '<circle cx="9" cy="9" r="2.3" fill="#7a4bb0"/><path d="M9 9l13 9" stroke="#7a4bb0" stroke-width="2.4" stroke-linecap="round"/><path d="M9 9l15 1" stroke="#7a4bb0" stroke-width="2" opacity=".35"/>',
+  spinner: '<path d="M6 15h18" stroke="#9aa3a8" stroke-width="1.4"/><rect x="11" y="12.5" width="8" height="5" fill="#9aa3a8"/>',
+  flipper: '<path d="M7 11L23 19" stroke="#c8402c" stroke-width="4.5" stroke-linecap="round"/><circle cx="7" cy="11" r="3" fill="#c8402c"/>',
+};
+const TOOLS = [
+  ["select", "Select"], ["ramp", "Ramp"], ["wire", "Wireform"], ["lane", "Lane"], ["wall", "Wall"], ["bumper", "Bumper"],
+  ["target", "Target"], ["bank", "Drops"], ["scoop", "Scoop"], ["gate", "Gate"], ["spinner", "Spinner"], ["flipper", "Flipper"],
+];
+const HINT = {
+  ramp: "Draw a ramp from its mouth: it aims at the flipper you shoot it from, curves at ≥ 9 cm, drops into an inlane if you end low on a side, merges if you end on another ramp. Start on a lane's or ramp's end to chain.",
+  wire: "Draw a wireform from its mouth (curves ≥ 7 cm).", lane: "Draw a lane along its centre, from its mouth: 4.4 cm wide, aimed at a flipper, end on what it feeds. Start on a lane's or ramp's end to chain.",
+  wall: "Draw a wall. Ends snap onto nearby walls; end where you started for a block; start on a wall's end to extend it.", bumper: "Tap to place a pop bumper.",
+  target: "Tap to place a target: it faces the flipper across the table.", bank: "Tap to place the drop target bank.", scoop: "Tap to place the scoop.",
+  gate: "Tap for the gate's pivot, drag to set its arm.", spinner: "Tap on a lane or orbit: the spinner snaps across it.",
+  flipper: "Tap to place an upper flipper (it points away from the nearer wall).", select: "Tap a part to edit it and drag its handles; double-tap its line to add a point, double-tap a point to remove it. Tap the flippers, slings or guides to edit the lower third. One finger on empty space pans, two fingers zoom.",
+};
+function buildPalette() {
+  const pal = $("palette");
+  for (const [id, label] of TOOLS) {
+    const b = document.createElement("button"); b.className = "tool" + (id === tool ? " on" : ""); b.dataset.tool = id;
+    b.innerHTML = `<svg viewBox="0 0 30 30" fill="none">${ICON[id]}</svg>${label}`;
+    b.onclick = () => { tool = id; document.querySelectorAll(".tool").forEach((t) => t.classList.toggle("on", t.dataset.tool === id)); if (id !== "select") { sel = null; inspector(); render(); } toast([HINT[id]]); };
+    pal.appendChild(b);
+  }
+}
+
+// ------------------------------------------------------------------ inspector
+function inspector() {
+  const box = $("insp");
+  $("stage").classList.toggle("insp", !!(sel && getPart(sel)));
+  if (!sel || !getPart(sel)) { box.classList.remove("on"); box.innerHTML = ""; return; }
+  const [k, n] = sel.split("."); const part = getPart(sel);
+  box.classList.add("on");
+  // keep the panel away from what is being edited: at the top while editing the lower half
+  const Hs = handles(sel); const low = Hs.length && Hs.reduce((a, h) => a + h.p[1], 0) / Hs.length < L * 0.45;
+  box.classList.toggle("top", !!low); $("stage").classList.toggle("instop", !!low);
+  const errs = result ? result.checks.filter((c) => !c.ok && partsOfCheck(c).has(sel)) : [];
+  let h = `<b>${partLabel(sel)}</b>`;
+  const opts = (list, cur) => list.map((v) => `<option value="${v[0]}"${String(v[0]) === String(cur) ? " selected" : ""}>${v[1]}</option>`).join("");
+  const fl = feeders().map((f) => [f, f === "L" ? "left flipper" : f === "R" ? "right flipper" : "upper " + f.slice(1)]);
+  if (k === "bottom") {
+    h += `<span class="hint">Drag the flipper (pivot, tip at rest, raised tip), sling corners, inlane guide and corner guide. The right side mirrors.</span><button id="iReset">Reset to the model's</button>`;
+  } else if (k === "orbits") {
+    h += `<label>Name <input type="text" data-f="name" value="${part.name || ""}"></label><label><input type="checkbox" data-f="gate"${part.gate ? " checked" : ""}> one-way gate at the top</label>`;
+  } else if (k === "lanes") {
+    h += `<button id="iLaneAdd">+ lane</button><button id="iLaneDel">− lane</button>`;
+  } else if (k === "ramps") {
+    h += `<label>Name <input type="text" data-f="name" value="${part.name || ""}"></label>`;
+    h += `<label><select data-f="kind">${opts([["plastic>wire", "plastic → wire"], ["plastic", "plastic"], ["wire", "wireform"]], part.kind || "plastic")}</select></label>`;
+    h += `<label>comes from <select data-link="from">${opts(fromOptions(sel), part.from)}</select></label>`;
+    h += `<label>goes to <select data-link="to">${opts(toOptions(sel), currentTo(sel))}</select></label>`;
+    h += `<label>curve <select data-curve="1">${opts([["bezier", "Bézier"], ["arcs", "arcs"]], part.curve === "bezier" ? "bezier" : "arcs")}</select></label>`;
+    h += `<label>height <input type="range" min="5" max="11" step="0.5" data-f="peak" value="${part.peak || 6.5}"><span>${part.peak || 6.5}</span></label>`;
+  } else if (k === "tracks") {
+    h += `<label>width <input type="range" min="${K.LANE_MIN}" max="6.5" step="0.1" data-f="width" value="${part.width || K.TRACK_WIDTH}"><span>${part.width || K.TRACK_WIDTH}</span></label>`;
+    const feedR = Object.entries(desc.ramps || {}).find(([, r]) => r.to === "track " + n); const feedT = Object.entries(desc.tracks || {}).find(([t, x]) => x.to === "track " + n && t !== n);
+    const curFrom = part.from || (feedR ? "ramp " + feedR[0] : feedT ? "track " + feedT[0] : "");
+    h += `<label>comes from <select data-link="from">${opts(fromOptions(sel), curFrom)}</select></label>`;
+    h += `<label>goes to <select data-link="to">${opts(toOptions(sel), currentTo(sel))}</select></label>`;
+    h += `<label>curve <select data-curve="1">${opts([["bezier", "Bézier"], ["arcs", "arcs"]], part.curve === "bezier" ? "bezier" : "arcs")}</select></label>`;
+  } else if (k === "bank") {
+    h += `<label>targets <select data-f="count">${opts([[2, 2], [3, 3], [4, 4], [5, 5]], part.count || 3)}</select></label>`;
+  } else if (k === "flaps") {
+    const ev = [["orbit", "an orbit"], ["bumper", "a bumper"], ["spinner", "the spinner"], ["lane", "a top lane"]].concat(Object.keys(desc.ramps || {}).map((r) => ["ramp " + r, "ramp " + r]));
+    h += `<label>swings on <select data-f="swap">${opts(ev, part.swap)}</select></label>`;
+  } else if (k === "upper") {
+    h += `<label><select data-f="side">${opts([["left", "points right"], ["right", "points left"]], part.side)}</select></label>`;
+    h += `<label>length <input type="range" min="4" max="7.6" step="0.2" data-f="length" value="${part.length}"><span>${part.length}</span></label>`;
+  } else if (k === "rails") {
+    h += `<label><input type="checkbox" data-f="round"${part.round !== false ? " checked" : ""}> rounded</label>`;
+  }
+  h += `<button class="del" id="iDel">Delete</button>`;
+  if (errs.length) h += `<div style="flex-basis:100%;color:var(--bad);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">⚠ ${esc(errs[0].rule + ": " + errs[0].detail)}${errs.length > 1 ? ` (+${errs.length - 1} more: tap the red pill)` : ""}</div>`;
+  box.innerHTML = h;
+  box.querySelectorAll("[data-f]").forEach((inp) => {
+    const f = inp.dataset.f;
+    const apply = () => {
+      let v = inp.type === "checkbox" ? inp.checked : inp.value;
+      if (inp.type === "range" || f === "count") v = +v;
+      if (v === "" && f === "from") delete part.from; else part[f] = v;
+      if (inp.nextElementSibling && inp.type === "range") inp.nextElementSibling.textContent = v;
+      if (f === "kind") { if (v === "plastic>wire") part.plastic_to = part.plastic_to || 0.35; else delete part.plastic_to; }
+      if (f === "from") delete part.dir;
+      commit(resnap(sel, -1));
+    };
+    inp.addEventListener(inp.type === "range" ? "change" : (inp.type === "text" ? "change" : "change"), apply);
+    if (inp.type === "range") inp.addEventListener("input", () => { if (inp.nextElementSibling) inp.nextElementSibling.textContent = inp.value; });
+  });
+  if (k === "bottom") { $("iDel").remove(); $("iReset").onclick = () => { const b = desc.bottom; for (const f of ["guide", "sling", "corner", "inlane_wall", "flipper"]) delete b[f]; commit(["lower third back to the model's"]); }; }
+  if (k === "lanes") {
+    $("iLaneAdd").onclick = () => { const g = desc.lanes.guides; g.push(r1(+g[g.length - 1] + 4.5)); commit(resnap("lanes", -1)); };
+    $("iLaneDel").onclick = () => { if (desc.lanes.guides.length > 2) { desc.lanes.guides.pop(); commit([]); } };
+  }
+  box.querySelectorAll("[data-curve]").forEach((inp) => inp.addEventListener("change", () => setCurve(sel, inp.value)));
+  box.querySelectorAll("[data-link]").forEach((inp) => inp.addEventListener("change", () => {
+    (inp.dataset.link === "from" ? setFrom : setTo)(sel, inp.value);
+    const label = inp.options[inp.selectedIndex].text;
+    const msgs = [`${inp.dataset.link === "from" ? "comes from" : "goes to"} ${label}`].concat(resnap(sel, -1));
+    // the other end of the link snaps too
+    const [lk, ln] = inp.value.split(" "); const partner = { track: "tracks.", ramp: "ramps.", join: "ramps." }[lk];
+    if (partner && getPart(partner + ln)) resnap(partner + ln, -1);
+    commit(msgs);
+  }));
+  if ($("iDel")) $("iDel").onclick = () => { deletePart(sel); sel = null; inspector(); commit([]); };
+}
+function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]); }
+function deletePart(key) {
+  const [k, n] = key.split(".");
+  if (k === "upper") { const u = uppers(); u.splice(+n, 1); desc.upper = u; if (!u.length) delete desc.upper; return; }
+  if (n === undefined) { delete desc[k]; return; }
+  if (Array.isArray(desc[k])) { desc[k].splice(+n, 1); if (!desc[k].length) delete desc[k]; }
+  else { delete desc[k][n]; if (!Object.keys(desc[k]).length) delete desc[k]; }
+}
+
+// ------------------------------------------------------------------ pointer input
+const pointers = new Map();
+let gesture = null;
+function toTable(e) {
+  const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+  const q = pt.matrixTransform(svg.getScreenCTM().inverse()); return [q.x, L - q.y];
+}
+svg.addEventListener("pointerdown", (e) => {
+  svg.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, [e.clientX, e.clientY]);
+  if (pointers.size === 2) { drawing = null; gesture = { type: "pinch", start: pinchState(), view: Object.assign({}, view) }; render(); return; }
+  if (pointers.size > 2) return;
+  const p = toTable(e); const tol = 16 / pxPerCm();
+  if (tool === "select") {
+    // double tap: add a control point on the selected line, or remove the one tapped
+    const now = performance.now();
+    const dbl = lastTap && now - lastTap.t < 380 && dist(p, lastTap.p) < tol;
+    lastTap = { t: now, p };
+    if (dbl && sel && editPoints(sel, p, tol)) { lastTap = null; gesture = null; return; }
+    if (sel) { const H = handles(sel); let hi = -1, hd = tol * 1.3;
+      H.forEach((h, i) => { const d = dist(h.p, p); if (d < hd) { hd = d; hi = i; } });
+      if (hi >= 0) { gesture = { type: "handle", i: hi, start: p, moved: false }; return; } }
+    const hit = hitPart(p, tol);
+    if (hit) {
+      sel = hit.key; inspector(); render();
+      const H = handles(sel);
+      if (["bottom", "orbits", "lanes"].includes(sel.split(".")[0])) { gesture = null; return; }   // tap selects; drag its handles
+      gesture = H.length === 1 || sel.startsWith("flaps") ? { type: "handle", i: 0, start: p, moved: false } : { type: "move", start: p, orig: JSON.stringify(desc), moved: false, chain: linkedChain(sel) };
+      return;
+    }
+    sel = null; inspector(); render();
+    gesture = { type: "pan", start: [e.clientX, e.clientY], view: Object.assign({}, view) };
+    return;
+  }
+  if (["ramp", "wire", "lane", "wall"].includes(tool)) {
+    const chain = chainStart(p, Math.max(tol * 2.2, 3.5));
+    if (chain) toast([`continuing from ${chain.kind === "rail" ? "wall" : chain.kind === "track" ? "lane" : "ramp"} ${chain.n}`]);
+    drawing = { pts: [chain ? chain.p : p], width: tool === "lane" ? K.TRACK_WIDTH : tool === "wall" ? 0.8 : 4, chain }; gesture = { type: "draw" }; render(); return;
+  }
+  gesture = { type: "place", start: p, cur: p };
+});
+svg.addEventListener("pointermove", (e) => {
+  if (!pointers.has(e.pointerId)) return;
+  pointers.set(e.pointerId, [e.clientX, e.clientY]);
+  if (!gesture) return;
+  if (gesture.type === "pinch" && pointers.size >= 2) {
+    const s = pinchState(); const k = gesture.start.d / Math.max(10, s.d);
+    const v0 = gesture.view; const r = svg.getBoundingClientRect();
+    const w = Math.max(12, Math.min(140, v0.w * k)), h = v0.h * (w / v0.w);
+    // keep the point under the fingers' centre fixed, follow the centre's motion
+    const fx = (gesture.start.c[0] - r.left) / r.width, fy = (gesture.start.c[1] - r.top) / r.height;
+    const ax = v0.x + fx * v0.w, ay = v0.y + fy * v0.h;
+    const cx = (s.c[0] - r.left) / r.width, cy = (s.c[1] - r.top) / r.height;
+    view = { x: ax - cx * w, y: ay - cy * h, w, h }; render(); return;
+  }
+  const p = toTable(e);
+  if (gesture.type === "pan") {
+    const r = svg.getBoundingClientRect(); const k = view.w / r.width;
+    view = Object.assign({}, gesture.view, { x: gesture.view.x - (e.clientX - gesture.start[0]) * k, y: gesture.view.y - (e.clientY - gesture.start[1]) * k }); applyView(); return;
+  }
+  if (gesture.type === "draw") { const last = drawing.pts[drawing.pts.length - 1]; if (dist(last, p) > 0.4) { drawing.pts.push(p); render(); } return; }
+  if (gesture.type === "handle") {
+    if (!gesture.moved && dist(p, gesture.start) < 0.6) return;
+    gesture.moved = true; const H = handles(sel); if (H[gesture.i]) { H[gesture.i].set(p); liveRender(); } return;
+  }
+  if (gesture.type === "move") {
+    if (!gesture.moved && dist(p, gesture.start) < 0.8) return;
+    gesture.moved = true; desc = JSON.parse(gesture.orig); const d = sub(p, gesture.start);
+    for (const key of gesture.chain || [sel]) for (const h of handles(key)) if (!h.arm) h.set(add(h.p, d));
+    liveRender(); return;
+  }
+  if (gesture.type === "place") { gesture.cur = p; }
+});
+let lastTap = null;
+// Chaining: a stroke that starts on the end of a ramp, lane or wall carries on from it
+function ends() {
+  const out = [];
+  for (const [n, r] of Object.entries(desc.ramps || {})) if (Array.isArray(r.exit)) out.push({ kind: "ramp", n, p: cell(r.exit[r.exit.length - 1]) });
+  for (const [n, t] of Object.entries(desc.tracks || {})) if (t.end && t.end.length) out.push({ kind: "track", n, p: cell(t.end[t.end.length - 1]) });
+  for (const [n, rl] of Object.entries(desc.rails || {})) if (!isClosed(rl)) { out.push({ kind: "rail", n, p: cell(rl.pts[rl.pts.length - 1]) }); out.push({ kind: "rail", n, p: cell(rl.pts[0]), first: true }); }
+  return out;
+}
+function chainStart(p, tol) {
+  const fam = { ramp: ["ramp", "track"], wire: ["ramp", "track"], lane: ["track", "ramp"], wall: ["rail"] }[tool];
+  let best = null;
+  for (const e of ends()) if (fam.includes(e.kind)) { const d = dist(p, e.p); if (d < tol && (!best || d < best.d)) best = Object.assign({ d }, e); }
+  return best;
+}
+// Double tap on the selected part: a new control point on its line, or remove the tapped one
+// switch a ramp or lane between arcs (points are corners the line rounds) and Bezier (points on the
+// line, with tangent arms): each point moves onto the current line so the shape stays the same
+function setCurve(key, v) {
+  const part = getPart(key); const [k, n] = key.split(".");
+  const t = ((result && result.tracks) || []).find((t) => keyOfTrack(t.name) === key);
+  const onLine = (q) => { if (!t) return q; let best = t.pts[0], bd = 1e9; for (const p of t.pts) { const d = dist(p, cell(q)); if (d < bd) { bd = d; best = p; } } return rp(best); };
+  if (v === "bezier") { part.curve = "bezier"; part.via = (part.via || []).map(onLine); }
+  else { delete part.curve; delete part.arms; }
+  commit([v === "bezier" ? "Bézier: drag the purple arms to bend it" : "arcs: the points are corners the line rounds"]); inspector();
+}
+// Bezier parts: each point after the mouth has a tangent arm (two handles, one each side; the
+// curve passes through the point and leaves along the arm). Unedited arms show the model's default.
+function armHandles(key, part, H) {
+  const pts = H.filter((h) => h.list === "via" || h.list === "exit" || h.list === "end");
+  const ctl = (result && result.bez && result.bez[key]) || [];
+  const out = [];
+  pts.forEach((h, i) => {
+    const own = part.arms && part.arms[i];
+    const arm = own ? cell(own) : ctl[i] ? ctl[i][1] : null; if (!arm) return;
+    const setArm = (v) => { part.arms = part.arms || []; while (part.arms.length < pts.length) part.arms.push(null); part.arms[i] = rp(v); };
+    out.push({ p: add(h.p, arm), arm: true, base: h.p, set: (q) => setArm(sub(q, h.p)) });
+    out.push({ p: sub(h.p, arm), arm: true, base: h.p, set: (q) => setArm(sub(h.p, q)) });
+  });
+  return out;
+}
+function editPoints(key, p, tol) {
+  const [k] = key.split("."); const part = getPart(key);
+  if (!["ramps", "tracks", "rails"].includes(k) || !part) return false;
+  const H = handles(key).filter((h) => !h.arm);
+  const hi = H.findIndex((h) => dist(h.p, p) < tol);
+  if (hi >= 0) {
+    const h = H[hi];
+    if (h.list === "via" || (h.list === "pts" && part.pts.length > 2 && !isClosed(part))) {
+      if (h.list === "pts" && (h.idx === 0 || h.idx === part.pts.length - 1)) return false;
+      part[h.list].splice(h.idx, 1); if (h.list === "via" && part.arms) part.arms.splice(h.idx, 1);
+      commit(["point removed"]); return true;
+    }
+    return false;
+  }
+  // insert on the nearest leg of the control polygon
+  const poly = H.map((h) => h.p); let bi = -1, bd = tol * 2.5;
+  for (let i = 1; i < poly.length; i++) { const d = dist(p, segProj(p, poly[i - 1], poly[i])); if (d < bd) { bd = d; bi = i; } }
+  // or on the drawn curve beyond the last point (an inlane return): append
+  if (bi < 0) { const line = partLines(key)[0] || []; for (let i = 1; i < line.length; i++) if (dist(p, segProj(p, line[i - 1], line[i])) < tol * 1.5) { bi = poly.length; break; } }
+  if (bi < 0) return false;
+  const q = rp(p);
+  if (k === "rails") part.pts.splice(bi, 0, q);
+  else { part.via = part.via || []; const at = Math.min(part.via.length, Math.max(0, bi - 1)); part.via.splice(at, 0, q); if (part.arms) part.arms.splice(at, 0, null); }
+  commit(["point added: drag it to shape the curve"]); return true;
+}
+let liveT = 0;
+function liveRender() { const now = performance.now(); if (now - liveT > 30) { liveT = now; render(); } }
+function endPointer(e) {
+  pointers.delete(e.pointerId);
+  if (!gesture) return;
+  if (gesture.type === "pinch") { if (pointers.size === 0) gesture = null; return; }
+  const g = gesture; gesture = null;
+  if (g.type === "draw") { const st = drawing.pts, ch = drawing.chain; drawing = null; finishStroke(st, ch); return; }
+  if (g.type === "handle" || g.type === "move") {
+    if (!g.moved) { render(); return; }
+    const n = (g.chain || []).length;
+    commit(moveLinked(sel, g.type === "handle" ? g.i : -1).concat(n > 1 ? [`moved with the ${n - 1} part${n > 2 ? "s" : ""} linked to it`] : []));
+    return;
+  }
+  if (g.type === "place") place(g.start, g.cur);
+}
+svg.addEventListener("pointerup", endPointer);
+svg.addEventListener("pointercancel", endPointer);
+function pinchState() { const ps = [...pointers.values()]; return { d: dist(ps[0], ps[1]), c: mul(add(ps[0], ps[1]), 0.5) }; }
+svg.addEventListener("wheel", (e) => { e.preventDefault(); zoomAt(e.deltaY > 0 ? 1.15 : 1 / 1.15, [e.clientX, e.clientY]); }, { passive: false });
+function zoomAt(k, c) {
+  const r = svg.getBoundingClientRect(); c = c || [r.left + r.width / 2, r.top + r.height / 2];
+  const fx = (c[0] - r.left) / r.width, fy = (c[1] - r.top) / r.height;
+  const w = Math.max(12, Math.min(140, view.w * k)), h = view.h * (w / view.w);
+  view = { x: view.x + fx * (view.w - w), y: view.y + fy * (view.h - h), w, h }; render();
+}
+$("zIn").onclick = () => zoomAt(1 / 1.4); $("zOut").onclick = () => zoomAt(1.4); $("zFit").onclick = () => { fit(); render(); };
+
+function finishStroke(st, chain) {
+  render();
+  if (st.length < 2 || polyLen(st) < 6) { toast([HINT[tool]]); return; }
+  if (chain && chain.kind === "ramp" && (tool === "ramp" || tool === "wire")) {
+    // carry on the ramp: its drawn line plus the new stroke, mouth and settings kept
+    const old = desc.ramps[chain.n]; const H = handles("ramps." + chain.n).map((h) => h.p);
+    const { r, msgs } = makeRamp(H.concat(st.slice(1)), old.kind || "plastic", null, "ramps." + chain.n);
+    old.via = r.via; old.exit = r.exit; if (r.to) old.to = r.to; else delete old.to; if (r.over) old.over = r.over;
+    sel = "ramps." + chain.n; commit([`ramp ${chain.n} extended`].concat(msgs.filter((m) => !m.startsWith("mouth")))); inspector(); return;
+  }
+  if (chain && chain.kind === "track" && tool === "lane") {
+    const t = desc.tracks[chain.n]; const pts = spaced(rdp(st, 1.4), 5).slice(1);
+    t.via = (t.via || []).concat(t.end || []).concat(pts.slice(0, -1).map(rp)); t.end = [rp(pts[pts.length - 1])];
+    const c = connectTo(pts[pts.length - 1], "tracks." + chain.n, true); delete t.to; if (c) { t.end = [rp(c.p)]; t.to = c.to; }
+    sel = "tracks." + chain.n; commit([`lane ${chain.n} extended`].concat(c ? [`end hands the ball to ${c.say}`] : [])); inspector(); return;
+  }
+  if (chain && chain.kind === "rail" && tool === "wall") {
+    const rl = desc.rails[chain.n]; const pts = spaced(rdp(st, 0.9), 2.5).slice(1).map(rp);
+    if (chain.first) rl.pts = pts.reverse().concat(rl.pts); else rl.pts = rl.pts.concat(pts);
+    sel = "rails." + chain.n; commit([`wall ${chain.n} extended`]); inspector(); return;
+  }
+  if (chain && chain.kind === "track" && (tool === "ramp" || tool === "wire")) {
+    const { r, msgs } = makeRamp(st, tool === "wire" ? "wire" : "plastic>wire", chain.n);
+    const n = nextName(desc.ramps, "", true); r.name = "RAMP " + n;
+    desc.ramps = desc.ramps || {}; desc.ramps[n] = r; desc.tracks[chain.n].to = "ramp " + n; sel = "ramps." + n;
+    commit(msgs); inspector(); return;
+  }
+  if (chain && chain.kind === "ramp" && tool === "lane") {
+    const { t, msgs } = makeTrack(st); delete t.from; t.mouth = rp(chain.p);
+    const n = nextName(desc.tracks, "t"); desc.tracks = desc.tracks || {}; desc.tracks[n] = t;
+    desc.ramps[chain.n].to = "track " + n; sel = "tracks." + n;
+    commit([`takes the ball from ramp ${chain.n}`].concat(msgs.filter((m) => !m.startsWith("mouth")))); inspector(); return;
+  }
+  if (tool === "ramp" || tool === "wire") {
+    const { r, msgs } = makeRamp(st, tool === "wire" ? "wire" : "plastic>wire");
+    const n = nextName(desc.ramps, "", true); r.name = "RAMP " + n;
+    desc.ramps = desc.ramps || {}; desc.ramps[n] = r; sel = "ramps." + n;
+
+    commit(msgs);
+  } else if (tool === "lane") {
+    const { t, msgs } = makeTrack(st); const n = nextName(desc.tracks, "t");
+    desc.tracks = desc.tracks || {}; desc.tracks[n] = t; sel = "tracks." + n; commit(msgs);
+  } else if (tool === "wall") {
+    const n = nextName(desc.rails, "w"); const { rl, msgs } = makeWall(st, n);
+    desc.rails = desc.rails || {}; desc.rails[n] = rl; sel = "rails." + n; commit(msgs);
+  }
+  inspector();
+}
+function place(p, cur) {
+  let msgs = [];
+  if (tool === "bumper") { desc.pops = desc.pops || []; desc.pops.push(rp(p)); sel = "pops." + (desc.pops.length - 1); msgs = snapPop(desc.pops.length - 1); }
+  else if (tool === "target") {
+    const n = nextName(desc.standups, "s"); const f = faceShooter(p); desc.standups = desc.standups || {};
+    desc.standups[n] = { at: rp(p), facing: f.n }; sel = "standups." + n; msgs.push(`faces the ${f.f === "L" ? "left" : "right"} flipper (cross shot)`);
+  } else if (tool === "bank") {
+    if (desc.bank) msgs.push("one drop bank per board: moved it here");
+    const f = faceShooter(p); desc.bank = { at: rp(p), facing: f.n, count: (desc.bank && desc.bank.count) || 3, w: 3.0 }; sel = "bank";
+    msgs.push(`faces the ${f.f === "L" ? "left" : "right"} flipper`);
+  } else if (tool === "scoop") {
+    if (desc.scoop) msgs.push("one scoop per board: moved it here");
+    desc.scoop = { at: rp(p), kick_to: p[0] > K.W / 2 ? "R" : "L" }; sel = "scoop";
+    msgs.push(`kicks out to the ${p[0] > K.W / 2 ? "right" : "left"} flipper`);
+  } else if (tool === "gate") {
+    const n = nextName(desc.flaps, "g"); let v = sub(cur, p); if (len(v) < 2) v = [0, -1];
+    const a = Math.round(Math.atan2(v[1], v[0]) * 180 / Math.PI);
+    desc.flaps = desc.flaps || {}; desc.flaps[n] = { pivot: rp(p), length: r1(Math.max(3, Math.min(8, len(v) < 2 ? 5 : len(v)))), open: a, closed: a + 40, swap: desc.orbits ? "orbit" : "bumper" };
+    sel = "flaps." + n; msgs.push("swings between its two positions each time the ball takes " + desc.flaps[n].swap.replace("orbit", "an orbit"));
+  } else if (tool === "spinner") {
+    const s = snapSpinner(p); desc.spinners = desc.spinners || [];
+    if (s) { desc.spinners.push({ at: rp(s.q), along: [r1(s.along[0]), r1(s.along[1])], w: r1(s.w) }); msgs.push(`snapped across ${s.name}`); }
+    else { desc.spinners.push({ at: rp(p), along: [0, 1], w: 4 }); msgs.push("not on a lane: a spinner belongs across a lane or orbit"); }
+    sel = "spinners." + (desc.spinners.length - 1);
+  } else if (tool === "flipper") {
+    const side = p[0] > K.W / 2 ? "right" : "left"; const u = uppers();
+    u.push({ name: "upper flipper " + (u.length + 1), pivot: rp(p), side, length: 5.6, rest: -25, up: 25 }); desc.upper = u;
+    sel = "upper." + (u.length - 1); msgs.push(`points ${side === "right" ? "left" : "right"}, away from the nearer wall`);
+  }
+  inspector(); commit(msgs);
+}
+
+// ------------------------------------------------------------------ sheets: rules, board, export
+document.querySelectorAll(".sheet").forEach((s) => s.addEventListener("click", (e) => { if (e.target === s || e.target.dataset.close !== undefined) s.classList.remove("on"); }));
+$("pRules").onclick = () => { renderWarnings(); $("shWarn").classList.add("on"); };
+$("showOk").onclick = () => { showOk = !showOk; $("showOk").textContent = showOk ? "Hide passing rules" : "Show passing rules too"; renderWarnings(); };
+function quickFix(c) {
+  const parts = [...partsOfCheck(c)];
+  const ramp = parts.find((p) => p.startsWith("ramps."));
+  let m;
+  if ((m = c.detail.match(/run (\d+) cm on top of each other/)) && ramp) {
+    const other = parts.find((p) => p !== ramp && !["crossings"].includes(p));
+    if (!other) return null;
+    const nm = other.replace("ramps.", "ramp ").replace("tracks.", "track ").replace("orbits.", "orbit ");
+    return { label: "Let it ride over", run: () => { const r = getPart(ramp); r.over = (r.over || []).concat([nm]); } };
+  }
+  if ((m = c.detail.match(/reaches ([\d.]+) of/)) && ramp) return { label: "Lower it to fit", run: () => { getPart(ramp).peak = Math.max(4.5, Math.floor(+m[1] * 2) / 2); } };
+  if (/in the open: connect it/.test(c.detail)) { const k = parts.find((p) => p.startsWith("tracks.") || p.startsWith("ramps.")); if (k) return { label: "It opens on purpose", run: () => { getPart(k).to = "open"; } }; }
+  return null;
+}
+function renderWarnings() {
+  const box = $("warnList"); box.innerHTML = "";
+  if (!result) { box.innerHTML = '<p class="hint">The rules are still loading (first time takes a few seconds on a phone).</p>'; return; }
+  const bad = result.checks.filter((c) => !c.ok);
+  $("warnTitle").textContent = bad.length ? `${bad.length} rule${bad.length > 1 ? "s" : ""} the editor couldn't fix` : `All ${result.checks.length} rules pass`;
+  const list = showOk ? result.checks : bad;
+  if (!list.length) box.innerHTML = '<p class="hint">Nothing broken. Export when you like it.</p>';
+  for (const c of list) {
+    const d = document.createElement("div"); d.className = "warn" + (c.ok ? " ok" : "");
+    d.innerHTML = `<div class="ico">${c.ok ? "✓" : "!"}</div><div class="txt">${esc(c.rule)}<small>${esc(c.detail)}</small></div>`;
+    const fx = !c.ok && quickFix(c);
+    if (fx) { const b = document.createElement("button"); b.textContent = fx.label; b.onclick = (e) => { e.stopPropagation(); fx.run(); commit([fx.label]); $("shWarn").classList.remove("on"); }; d.appendChild(b); }
+    d.onclick = () => { const ps = [...partsOfCheck(c)].filter((p) => getPart(p) && handles(p).length); if (ps.length) { sel = ps[0]; tool = "select"; document.querySelectorAll(".tool").forEach((t) => t.classList.toggle("on", t.dataset.tool === "select")); inspector(); render(); $("shWarn").classList.remove("on"); } };
+    box.appendChild(d);
+  }
+}
+$("bBoard").onclick = () => {
+  $("fName").value = desc.board.name; $("fOrbL").checked = !!(desc.orbits && desc.orbits.left); $("fOrbR").checked = !!(desc.orbits && desc.orbits.right);
+  $("fIn").value = (desc.bottom || {}).inlane ?? 4.2; $("fOut").value = (desc.bottom || {}).outlane ?? 3.75; $("fLanes").checked = !!desc.lanes;
+  const st = $("starters"); st.innerHTML = "";
+  for (const s of starters) { const b = document.createElement("button"); b.textContent = s.title; b.onclick = () => { undoStack.push(lastSaved); desc = JSON.parse(JSON.stringify(s.desc)); lastSaved = snapshot(); sel = null; result = null; fit(); afterLoad(); $("shBoard").classList.remove("on"); }; st.appendChild(b); }
+  $("shBoard").classList.add("on");
+};
+$("fName").onchange = () => { const v = $("fName").value.trim() || "MY BOARD"; desc.board.name = v.toUpperCase(); desc.board.id = v.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") || "my_board"; $("title").textContent = desc.board.name; commit([]); };
+for (const [id, side, def] of [["fOrbL", "left", { guide: 5.4, from: 46, to: 80, gate: true, name: "LEFT ORBIT" }], ["fOrbR", "right", { guide: 42.6, from: 46.8, to: 80, gate: false, name: "RIGHT ORBIT" }]])
+  $(id).onchange = () => { desc.orbits = desc.orbits || {}; if ($(id).checked) desc.orbits[side] = def; else delete desc.orbits[side]; if (!Object.keys(desc.orbits).length) delete desc.orbits; commit([]); };
+function rederive() { const b = desc.bottom || {}; let had = false; for (const f of ["guide", "sling", "corner", "inlane_wall"]) if (b[f]) { delete b[f]; had = true; } return had ? ["lower third redrawn from the new lane widths"] : []; }
+$("fIn").onchange = () => { desc.bottom = desc.bottom || {}; const m = rederive(); desc.bottom.inlane = Math.max(K.LANE_MIN, +$("fIn").value); $("fIn").value = desc.bottom.inlane; commit(m); };
+$("fOut").onchange = () => { desc.bottom = desc.bottom || {}; const m = rederive(); desc.bottom.outlane = Math.max(K.LANE_MIN, +$("fOut").value); $("fOut").value = desc.bottom.outlane; commit(m); };
+$("fLanes").onchange = () => { if ($("fLanes").checked) desc.lanes = { guides: [24.0, 28.5, 33.0], y: [L - 9, L - 5] }; else delete desc.lanes; commit([]); };
+
+// YAML: block maps at the top two levels, JSON flow style inside (valid YAML, reads like the hand-written files)
+function toYaml(d) {
+  const order = ["board", "table", "bottom", "orbits", "upper", "ramps", "tracks", "rails", "flaps", "pops", "lanes", "bank", "standups", "scoop", "spinners", "arrows", "paint", "sensors", "digital"];
+  const keys = order.filter((k) => k in d).concat(Object.keys(d).filter((k) => !order.includes(k)));
+  const flow = (v) => JSON.stringify(v).replace(/"([A-Za-z_][A-Za-z0-9_]*)":/g, "$1: ").replace(/,(?=[^\s])/g, ", ");
+  let out = `# Drawn in the Zinc board editor (zinc/tools/editor/), ${new Date().toISOString().slice(0, 10)}\n# Build: python3 tools/model/zmodel.py boards/src/${d.board.id}.yaml\n`;
+  for (const k of keys) {
+    const v = d[k];
+    if (v && typeof v === "object" && !Array.isArray(v) && ["orbits", "ramps", "tracks", "rails", "flaps", "standups"].includes(k)) {
+      out += `\n${k}:\n`; for (const n of Object.keys(v)) out += `  ${/^[A-Za-z0-9_]+$/.test(n) ? n : JSON.stringify(n)}: ${flow(v[n])}\n`;
+    } else if (Array.isArray(v) && v.length && typeof v[0] === "object" && !Array.isArray(v[0])) {
+      out += `\n${k}:\n`; for (const it of v) out += `  - ${flow(it)}\n`;
+    } else out += `${["board", "table"].includes(k) ? "" : "\n"}${k}: ${flow(v)}\n`;
+  }
+  return out;
+}
+$("bExport").onclick = () => { $("eText").value = toYaml(desc); $("shExport").classList.add("on"); };
+$("eCopy").onclick = async () => { try { await navigator.clipboard.writeText($("eText").value); toast(["Copied"]); } catch (e) { $("eText").select(); document.execCommand("copy"); toast(["Copied"]); } };
+function download(name, text, type) {
+  const blob = new Blob([text], { type });
+  const file = new File([blob], name, { type });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) { navigator.share({ files: [file], title: name }).catch(() => { }); return; }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+$("eShare").onclick = () => download(desc.board.id + ".yaml", $("eText").value, "text/yaml");
+$("eJson").onclick = () => { if (!result) { toast(["The rules are still loading"]); return; } download(desc.board.id + ".json", JSON.stringify(result.spec, null, 1), "application/json"); };
+
+// ------------------------------------------------------------------ start
+window.addEventListener("resize", () => { fit(); render(); });
+(async () => {
+  buildPalette();
+  try { starters = await (await fetch("starters.json?v=" + encodeURIComponent(BUILD), { cache: "no-cache" })).json(); } catch (e) { starters = []; }
+  const saved = localStorage.getItem("zinc-editor-desc");
+  const blank = (starters.find((s) => s.id === "blank") || {}).desc;
+  desc = saved ? JSON.parse(saved) : JSON.parse(JSON.stringify(blank || { board: { id: "my_board", name: "MY BOARD" }, table: { length: 107 }, bottom: {} }));
+  lastSaved = snapshot(); afterLoad(); fit(); render();
+  toast([HINT.select]);
+})();
+// for tests and screenshots
+window.zed = { get state() { return { running, pending: !!pending, runId, engineReady, same: sentSnap === lastSaved }; }, get desc() { return desc; }, get result() { return result; }, set: (d) => { desc = d; lastSaved = snapshot(); afterLoad(); }, tool: (t) => document.querySelector(`.tool[data-tool="${t}"]`).click(), select: (k) => { sel = k; render(); inspector(); } };
+</script>
+</body>
+</html>
