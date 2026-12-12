@@ -450,29 +450,135 @@ static func map_chance(lvl: int) -> float:
 	return 0.2 + 0.1 * lvl
 
 
-## The archipelago, always the same: the port island at the centre and 18 more.
+## The archipelago, always the same: the port island at the centre and 18 more, big ones
+## (2026-12-12: bigger islands, more to see on them).
+const ISLE_R := [8.0, 20.0]
+
 static func islands() -> Array:
 	var sd := ISLAND_SEED
-	var out := [{"x": 0.0, "z": 0.0, "r": BASE_R}]
+	var out := [{"x": 0.0, "z": 0.0, "r": BASE_R, "port": "", "deco": ""}]
 	var tries := 0
-	while out.size() < 19 and tries < 500:
+	while out.size() < 19 and tries < 2000:
 		tries += 1
 		sd = (sd * 16807) % 2147483647
 		var a := (sd - 1) / 2147483646.0 * TAU
 		sd = (sd * 16807) % 2147483647
-		var d := 55.0 + (sd - 1) / 2147483646.0 * (WORLD_R - 70.0)
+		var d := 60.0 + (sd - 1) / 2147483646.0 * (WORLD_R - 80.0)
 		sd = (sd * 16807) % 2147483647
-		var r := 5.0 + (sd - 1) / 2147483646.0 * 9.0
+		var r: float = ISLE_R[0] + (sd - 1) / 2147483646.0 * (ISLE_R[1] - ISLE_R[0])
 		var x := cos(a) * d
 		var z := sin(a) * d
 		var ok := true
 		for i in out:
-			if Vector2(i.x - x, i.z - z).length() <= i.r + r + 26.0:
+			if Vector2(i.x - x, i.z - z).length() <= i.r + r + 22.0:
 				ok = false
 				break
 		if ok:
-			out.append({"x": x, "z": z, "r": r})
+			out.append({"x": x, "z": z, "r": r, "port": "", "deco": ""})
+	# the biggest islands have a port of their own: pirates, the king's corsairs, merchants.
+	# Ships of that kind sail out of them. Others get a watchtower, a windmill or a fort
+	# (decoration only for now: nothing there fires).
+	var order := range(1, out.size())
+	order.sort_custom(func(i, j): return out[i].r > out[j].r)
+	for n in order.size():
+		var isl: Dictionary = out[order[n]]
+		if n < PORTS.size():
+			isl.port = PORTS[n]
+		else:
+			isl.deco = DECOS[n % DECOS.size()]
+		# the side the jetty faces: toward the open sea in the middle of the map
+		isl["pa"] = atan2(-isl.z, -isl.x)
+		# a landmark stands on the far side, its own clearing in the trees
+		isl["da"] = isl.pa + PI
 	return out
+
+
+## Which port each of the biggest islands holds, biggest first.
+const PORTS := ["pirate", "corsaire", "marchand", "pirate", "marchand", "corsaire", "marchand"]
+const DECOS := ["tour", "moulin", "", "fort", "tour", "", "moulin", "phare"]
+const PORT_NAMES := {"pirate": "Repaire pirate", "corsaire": "Port royal", "marchand": "Comptoir marchand"}
+
+
+## Where a ship leaves a port island: off the end of its jetty.
+static func port_mouth(isl: Dictionary) -> Vector2:
+	var pa: float = isl.get("pa", 0.0)
+	return Vector2(isl.x, isl.z) + Vector2(cos(pa), sin(pa)) * (float(isl.r) + 9.0)
+
+
+static func ports_of(isles: Array, kind: String) -> Array:
+	var out := []
+	for isl in isles:
+		if isl.get("port", "") == kind:
+			out.append(isl)
+	return out
+
+
+# ---------------------------------------------------------------- the three kinds of ships
+
+## Ships at sea (2026-12-12): pirates (other players: attack or only defend), the king's
+## corsairs (warriors who hunt pirates: you and the other pirates) and merchants (rich, nearly
+## unarmed, they flee). Each kind sails out of its own ports.
+const FLEET := {"pirate": 6, "corsaire": 2, "marchand": 3}
+const KIND_NAMES := {"pirate": "Pirate", "corsaire": "Corsaire du roi", "marchand": "Marchand"}
+const SHIP_NAMES := {
+	"corsaire": ["Le Fier", "La Royale", "L'Intrépide", "Le Lys d'Argent", "La Couronne", "Le Vigilant"],
+	"marchand": ["La Belle Cargaison", "Le Bon Négoce", "La Fortune", "Le Pélican", "La Douce Épice", "Le Comptoir"],
+}
+
+
+## A ship of `kind` and level 1..5: hull, upgrades, stats, crew (counts by kind) and how many
+## coins it carries; `rng` varies the crew and coins.
+static func npc_build(kind: String, lvl: int, rng: RandomNumberGenerator) -> Dictionary:
+	var bd: Dictionary
+	var crew := {}
+	var coins := 0
+	match kind:
+		"corsaire":
+			var hk: String = ["sloop", "sloop", "fregate", "fregate", "galion"][lvl - 1]
+			var f: float = [0.5, 0.8, 0.5, 0.8, 0.5][lvl - 1]
+			var up := {}
+			for k in HULLS[hk].caps:
+				up[k] = roundi(HULLS[hk].caps[k] * f)
+			# warriors only: sabres and muskets, many of them
+			crew = {"sabre": 2 + lvl, "fusil": 1 + lvl}
+			var st := ship_stats(hk, up, crew_power({"crew": _full(crew)}), true)
+			st.dmg *= 0.9
+			st.speed *= 0.95
+			bd = {"hull": hk, "up": up, "st": st}
+			coins = 40 * lvl + rng.randi_range(0, 80)
+		"marchand":
+			var hk: String = ["sloop", "fregate", "fregate", "galion", "galion"][lvl - 1]
+			crew = {"sabre": rng.randi_range(2, 3)}
+			var st := ship_stats(hk, {}, 1.0, false)
+			# nearly unarmed: one gun a side and one astern to cover its flight
+			st.side = 1
+			st.bow = 0
+			st.stern = 1
+			st.dmg *= 0.5
+			st.speed *= 0.8
+			bd = {"hull": hk, "up": {}, "st": st}
+			coins = 900 + 450 * lvl + rng.randi_range(0, 600)
+		_:
+			bd = enemy_build(lvl)
+			for i in 2 + lvl * 2:
+				var c: Dictionary = CREW[mini(3, int(rng.randf() * lvl))]
+				crew[c.k] = int(crew.get(c.k, 0)) + 1
+			coins = 140 * lvl + rng.randi_range(0, 220)
+	bd.crew = crew
+	bd.coins = coins
+	return bd
+
+
+static func _full(crew: Dictionary) -> Dictionary:
+	var out := {}
+	for c in CREW:
+		out[c.k] = int(crew.get(c.k, 0))
+	return out
+
+
+## A sunk ship sometimes carries a treasure map, more often a big one, often a merchant.
+static func npc_map_chance(kind: String, lvl: int) -> float:
+	return map_chance(lvl) + (0.25 if kind == "marchand" else 0.0)
 
 
 static func wave(x: float, z: float, t: float) -> float:
