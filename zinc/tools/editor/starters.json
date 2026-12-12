@@ -57,6 +57,28 @@
     "pins_as_walls": true
    },
    "bottom": {
+    "align": true,
+    "sling": [
+     [
+      9.62,
+      30.42
+     ],
+     [
+      9.84,
+      24.4
+     ],
+     [
+      13.97,
+      22.9
+     ]
+    ],
+    "flipper": {
+     "pivot": [
+      14.45,
+      15.27
+     ],
+     "rest": -16.1
+    },
     "inlane": 4.2,
     "outlane": 4.2,
     "top": 34
