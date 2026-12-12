@@ -277,36 +277,51 @@ static func _wreck(b: Builder, x: float, z: float, y: float, a: float) -> void:
 
 ## An island at (x, z) of radius r, with its seed: rocks, sand, grass, maybe a hill, trees,
 ## palms, and now and then a hut, ruins or a wreck.
-static func island(x: float, z: float, r: float, port := false) -> Node3D:
+static func island(x: float, z: float, r: float, port := false, clear_a := NAN) -> Node3D:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(absf(x) * 131 + absf(z) * 17 + r * 7)
 	var b := Builder.new()
-	var segs := 7 + rng.randi() % 3
+	var segs := 7 + rng.randi() % 3 + (3 if r > 12 else 0)
 	b.prim(cyl(r * 1.0, r * 1.12, 1.4, segs), at(0, -0.6, 0, Vector3(0, 0.3, 0)), Color8(0x8b, 0x86, 0x7a), 0.9, x + 7, z)
 	b.prim(cyl(r * 0.92, r * 1.06, 2.8, segs), at(0, 0.1, 0), Color8(0xd5, 0xc7, 0xa2), 0.9, x, z)
 	b.prim(cyl(r * 0.6, r * 0.8, 1.6, segs), at(0, 1.9, 0), Color8(0x7c, 0x96, 0x68), 0.8, x + 3, z)
 	b.prim(cyl(r * 0.45, r * 0.62, 0.5, segs), at(0, 2.8, 0, Vector3(0, 0.4, 0)), Color8(0x6c, 0x88, 0x5c), 0.7, x, z + 3)
-	if r > 9 and not port:
-		b.prim(cyl(0.0, r * 0.42, r * 0.45, segs), at(0, 2.7 + r * 0.22, 0), Color8(0x8a, 0x9a, 0x86), 0.6, x, z + 5)
-		b.prim(cyl(0.0, r * 0.2, r * 0.18, segs), at(0, 2.7 + r * 0.4, 0, Vector3(0, 0.6, 0)), Color8(0xa4, 0xae, 0xa0), 0.4, x + 1, z + 5)
-	var nt := int(r * 0.45) - (3 if port else 0)
+	var hill := r > 9 and not port
+	if hill:
+		b.prim(cyl(0.0, r * 0.42, r * 0.45, segs), at(0, 2.7 + r * 0.22, 0), Color8(0x76, 0x8c, 0x6c), 0.6, x, z + 5)
+		b.prim(cyl(0.0, r * 0.2, r * 0.18, segs), at(0, 2.7 + r * 0.4, 0, Vector3(0, 0.6, 0)), Color8(0x96, 0x9c, 0x8e), 0.4, x + 1, z + 5)
+	var clear := func(a: float, w: float) -> bool:
+		return not is_nan(clear_a) and absf(wrapf(a - clear_a, -PI, PI)) < w
+	# a wood of trees (2026-12-12: more of them), up the hill's flanks too
+	var nt := int(r * 1.1) - (3 if port else 0)
 	for i in nt:
 		var a := rng.randf() * TAU
-		var d := r * (0.2 + rng.randf() * 0.4)
-		_tree(b, cos(a) * d, sin(a) * d, 2.6, 0.8 + rng.randf() * 0.5, rng)
+		var d := r * (0.15 + rng.randf() * 0.45)
+		if clear.call(a, 0.9):
+			continue
+		var y := 2.6
+		if hill:
+			y += maxf(0.0, r * 0.45 * (1.0 - d / (r * 0.42))) * 0.85
+			if d < r * 0.2:
+				continue
+		_tree(b, cos(a) * d, sin(a) * d, y, 0.8 + rng.randf() * 0.6, rng)
 	# palms on the beach
-	for i in 2 + rng.randi() % 3:
+	for i in 2 + rng.randi() % 3 + int(r / 4.0):
 		var a := rng.randf() * TAU
 		if port and absf(wrapf(a - PI / 2, -PI, PI)) < 0.8:
+			continue
+		if clear.call(a, 0.5):
 			continue
 		var d := r * (0.74 + rng.randf() * 0.12)
 		_palm(b, cos(a) * d, sin(a) * d, 1.45, 0.9 + rng.randf() * 0.4, rng)
 	# bushes
-	for i in 4:
+	for i in 4 + int(r * 0.6):
 		var a := rng.randf() * TAU
-		var d := r * (0.55 + rng.randf() * 0.2)
-		b.prim(ball(0.5 + rng.randf() * 0.4, 6, 3), at(cos(a) * d, 2.65, sin(a) * d, Vector3.ZERO, Vector3(1, 0.7, 1)), Color8(0x58, 0x7a, 0x4c))
-	for i in 5:
+		var d := r * (0.5 + rng.randf() * 0.25)
+		if clear.call(a, 0.7):
+			continue
+		b.prim(ball(0.5 + rng.randf() * 0.4, 6, 3), at(cos(a) * d, 2.65, sin(a) * d, Vector3.ZERO, Vector3(1, 0.7, 1)), Color8(0x58, 0x7a, 0x4c).lightened(rng.randf() * 0.1))
+	for i in 5 + int(r * 0.3):
 		var a := rng.randf() * TAU
 		var rr := 0.5 + rng.randf() * 1.1
 		b.prim(ball(rr, 5, 2), at(cos(a) * r * 1.04, 0.3, sin(a) * r * 1.04, Vector3(rng.randf() * 3, rng.randf() * 3, 0)), Color8(0x8b, 0x8f, 0x8c).darkened(rng.randf() * 0.15))
@@ -314,6 +329,8 @@ static func island(x: float, z: float, r: float, port := false) -> Node3D:
 		_port(b)
 	elif r > 6.5:
 		var a := rng.randf() * TAU
+		if clear.call(a, 1.2):
+			a += PI
 		match rng.randi() % 4:
 			0:
 				_hut(b, cos(a) * r * 0.45, sin(a) * r * 0.45, 2.6, a)
@@ -848,7 +865,16 @@ static func ship(c: Dictionary) -> Node3D:
 		b.prim(cyl(0.03, 0.03, 0.45, 4), at(-0.75, deck_y(1.6) + 0.3, 1.6), Color8(0x3b, 0x3f, 0x42))
 		b.prim(box(0.32, 0.05, 0.05), at(-0.75, deck_y(1.6) + 0.52, 1.6, Vector3(0, 0, 0.4)), Color8(0x3b, 0x3f, 0x42))
 		b.prim(box(0.32, 0.05, 0.05), at(-0.75, deck_y(1.6) + 0.52, 1.6, Vector3(0, 0, -0.4)), Color8(0x3b, 0x3f, 0x42))
-	_style_extras(b, gl, c.skin, L, zs, qd)
+	if c.get("cargo", false):
+		# a merchant's deck piled with crates, bales and barrels
+		for k in 6:
+			var cz := 1.9 - k * 0.55
+			if absf(cz - z0) < 0.35 or (zs.size() > 1 and absf(cz - float(zs[1])) < 0.35):
+				continue
+			for sx in [-0.45, 0.45]:
+				var col: Color = [Color8(0x9a, 0x74, 0x48), Color8(0xc8, 0xb0, 0x80), Color8(0x8a, 0x5e, 0x36)][(k + int(sx > 0)) % 3]
+				b.prim(box(0.4, 0.34, 0.4), at(sx * minf(1.0, _half_w(cz) / 1.1), deck_y(cz) + 0.17, cz, Vector3(0, k * 0.4, 0)), col)
+		_style_extras(b, gl, c.skin, L, zs, qd)
 	var hull := instance(b.commit(), mat(true))
 	hull.name = "Hull"
 	body.add_child(hull)

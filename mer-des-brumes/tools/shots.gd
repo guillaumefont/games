@@ -26,6 +26,13 @@ func _mouse(pos: Vector2, pressed: bool, motion := false) -> void:
 	root.push_input(ev, true)
 
 
+func _bomb_in_air() -> bool:
+	for sh in g.shots:
+		if sh.k == "grenade" and sh.t > sh.dur * 0.3 and sh.t < sh.dur * 0.7:
+			return true
+	return false
+
+
 func frames(n: int) -> void:
 	for i in n:
 		await process_frame
@@ -57,9 +64,9 @@ func _initialize() -> void:
 	# a fight: an enemy off our quarter
 	var e: Game.Boat = g.enemies[0]
 	var pp := g.P.pos()
-	g.P.node.position = Vector3(60, 0, 60)
+	g.P.node.position = Vector3(-140, 0, 140)   # open sea, away from the islands
 	g.camera.position = g.P.node.position + g.cam_off
-	e.node.position = Vector3(72, 0, 66)
+	e.node.position = Vector3(-132, 0, 150)
 	e.h = 2.0
 	e.st = e.st.duplicate()
 	e.st.grapple = 0.0   # no boarding of its own before the boarding shots
@@ -69,6 +76,15 @@ func _initialize() -> void:
 	g.on_fight()
 	await frames(150)
 	await shot("3-fight")
+	# up close: the muskets fire, the grenades fly
+	e.node.position = g.P.node.position + Vector3(4, 0, 11)
+	e.h = g.P.h
+	for i in 200:
+		e.node.position = g.P.node.position + Vector3(4, 0, 11)
+		await process_frame
+		if i > 120 and _bomb_in_air():
+			break
+	await shot("3-mousquets")
 	# aiming: the green stick held toward the enemy
 	var ac := g.hud.aim_center()
 	_mouse(ac, true)
@@ -106,17 +122,26 @@ func _initialize() -> void:
 	_mouse(hc, true)
 	for i in 12:
 		var d2 := e.xz() - g.P.xz()
-		_mouse(hc + d2.normalized() * Hud.AIM_R, true, true)
+		var k := (d2.length() - Game.HOOK_MIN) / (float(g.P.st.grapple) - Game.HOOK_MIN)
+		_mouse(hc + d2.normalized() * Hud.AIM_R * (Hud.AIM_DEAD + clampf(k, 0, 1) * (1 - Hud.AIM_DEAD)), true, true)
 		await process_frame
 	await shot("3-grappin")
-	_mouse(hc, false)
 	g.hud.cancel_sticks()
-	g.start_boarding(e, true)
-	await frames(90)
-	await shot("3-abordage")
-	g.combat.board.theirs = []
+	_mouse(hc, false)
+	# a long fight, to see it: four swordsmen go across
+	g.s.crew = {"sabre": 4, "pistolet": 1, "fusil": 1, "grenade": 0}
+	g.rebuild_player()
+	e.fighters = Rules.fighters({"sabre": 3, "fusil": 1}, 3)
 	for m in e.fighters:
-		m.hp = 0
+		m.hp *= 3.0
+	g.start_boarding(e, true)
+	await frames(40)
+	await shot("3-abordage-corde")
+	await frames(80)
+	await shot("3-abordage")
+	if g.combat.has("board"):
+		for m in e.fighters:
+			m.hp = 0
 	await frames(5)
 	await shot("3-prise")
 	g.hud.hide_prompt()
