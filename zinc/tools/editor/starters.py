@@ -14,7 +14,8 @@ blank = {"board": {"id": "my_board", "name": "MY BOARD", "about": "Drawn in the 
          "orbits": {"left": {"guide": 5.4, "from": 46, "to": 80, "gate": True, "name": "LEFT ORBIT"},
                     "right": {"guide": 42.6, "from": 46.8, "to": 80, "gate": False, "name": "RIGHT ORBIT"}}}
 out = [{"id": "blank", "title": "Blank table (48 x 107)", "desc": blank}]
-for p in sorted(glob.glob(os.path.join(src, "*.yaml"))):
+# drafts: boards being designed in a thread, not in the game yet (tools/editor/drafts/*.yaml)
+for p in sorted(glob.glob(os.path.join(src, "*.yaml")) + glob.glob(os.path.join(here, "drafts", "*.yaml"))):
     if p.endswith(".sketch.yaml"):
         continue
     d = yaml.safe_load(open(p))

@@ -42,6 +42,8 @@ RAMP_DROP_MAX = 0.45          # grade over the last DROP_LEN of a return (a wire
 DROP_LEN = 14.0
 RAMP_STRAIGHT = 6.0           # a straight run behind the mouth (its walls) before the first turn
 RAMP_CLEAR = 4.0              # height between a ball's floor and anything over it (ball + 1.3 of structure)
+LANE_UNDER_CLEAR = 3.0        # Guillaume, 2026-12-12: a lane needs only 3 cm under a ramp (ball 2.7);
+                              # the lane's walls are cut down to the ramp's underside where it passes over
 FLOOR_PART_H = 3.2            # walls, posts and targets stand this tall; bumpers 2.6
 CROSS_ANGLE_MIN = 25.0        # crossing ramps cross, they don't run on top of each other
 STACK_MAX = 12.0              # longest run a track may ride over another without saying `over`
@@ -109,9 +111,20 @@ def cell(v):
     return (float(v[0]), float(v[1]))
 
 
+SQUARE = False                # `table: {corner: square}`: the top right corner squared off (Table.rim)
+SHOOTER_TOP = 81.0            # `table: {shooter_top: y}`: where the shooter lane wall stops
+CORNER_X, CORNER_R = 47.0, 5.0
+
+
 def arch_y(x):
     """The cabinet's inside top at x."""
     dx = x - ARC_C[0]
+    if SQUARE and dx > 0:
+        # Guillaume, 2026-12-12: room for a bumper zone top right ("it cannot be as rounded")
+        if x <= CORNER_X:
+            return ARC_C[1] + ARC_R
+        cy = ARC_C[1] + ARC_R - CORNER_R
+        return cy + math.sqrt(max(0.0, CORNER_R ** 2 - (x - CORNER_X) ** 2))
     return ARC_C[1] + math.sqrt(max(0.0, ARC_R ** 2 - dx * dx))
 
 
@@ -330,9 +343,13 @@ class Board:
 def compile_board(desc, lenient=False):
     """Build the board. lenient (the editor, tools/editor/): don't stop at the first broken rule,
     record each one against its part and build the rest, so every problem shows at once."""
-    global L, ARC_C
+    global L, ARC_C, SQUARE, SHOOTER_TOP
     L = float(desc.get("table", {}).get("length", 128.0))
     ARC_C = (26.0, L - ARC_R)
+    # Guillaume, 2026-12-12: "shorten the start ramp" -- the shooter lane wall can stop lower,
+    # opening the right column (x 48-52) to the playfield above it (`table: {shooter_top: y}`)
+    SHOOTER_TOP = float(desc.get("table", {}).get("shooter_top", ARC_C[1]))
+    SQUARE = desc.get("table", {}).get("corner") == "square"
     b = Board(desc)
     b.lenient = lenient
     meta = desc["board"]
@@ -340,6 +357,8 @@ def compile_board(desc, lenient=False):
                    "pattern": "model", "deflectors": False})
     if L != 128.0:
         b.spec["length"] = L
+    if SQUARE:
+        b.spec["corner"] = "square"
 
     def part(name, fn, *args):
         b.part = name
@@ -489,7 +508,9 @@ def _bottom(b, d):
         b.solid("sling", "sling", [m(p) for p in sl], 0.55, closed=True)
         b.solid("wall", "inlane wall", [m(p) for p in iw], WALL_R)
     b.solid("wall", "cabinet", [(0, 22), (0, ARC_C[1])], 0.0)
-    b.solid("wall", "cabinet", [(W, 22), (W, ARC_C[1])], 0.0)
+    b.solid("wall", "cabinet", [(W, 22), (W, SHOOTER_TOP)], 0.0)
+    if SHOOTER_TOP < ARC_C[1]:
+        b.spec["shooter_top"] = SHOOTER_TOP
 
 
 # ------------------------------------------------------------------ orbits
@@ -574,6 +595,10 @@ def _ramp(b, rid, r, i):
         b.must(gapm <= 6.0, f"Ramp {rid} continues {feeder}", f"mouth {gapm:.1f} cm from the lane's end (<= 6)")
         tip = sub(mouth, mul(d, 20.0))
         b.chains.append((f"ramp {rid}", feeder, mouth))
+    elif feeder == "plunger":
+        # Guillaume, 2026-12-12: the launch rides a straight ramp up from the shooter lane
+        tip = (mouth[0], mouth[1] - 20.0)
+        b.plunger_ramps = getattr(b, "plunger_ramps", set()) | {f"ramp {rid}"}
     else:
         tip = _tip(b, feeder)
     face = norm(sub(mouth, tip))                # the mouth faces the flipper that shoots it...
@@ -655,13 +680,16 @@ def _ramp(b, rid, r, i):
     climb = float(r.get("climb", 0.13))
     desc = float(r.get("descent", 0.12))
     drop = float(r.get("drop", 0.40))
+    # Guillaume, 2026-12-12: "the rails should be above, and the ball should drop from the rail right in
+    # the inlane": `end_height` keeps the end of the wire up there; the ball falls off it onto the floor
+    end_h = float(r.get("end_height", 0.0))
     z = []
     for s in cum:
         up = climb * s
         tail = total - s
-        down = desc * tail if tail > DROP_LEN else min(desc * DROP_LEN, peak) * 0 + drop * tail
+        down = end_h + drop * tail
         if tail > DROP_LEN:
-            down = drop * DROP_LEN + desc * (tail - DROP_LEN)
+            down = end_h + drop * DROP_LEN + desc * (tail - DROP_LEN)
         z.append(max(0.0, min(peak, up, down)))
     own = len(path)
     if join:
@@ -689,11 +717,19 @@ def _ramp(b, rid, r, i):
          f"drops {drop * 100:.0f}% into {ex if isinstance(ex, str) else ('ramp ' + join[0]) if join else 'its exit'}")
     # cabinet: the ramp's walls stay inside the table
     half = RAMP_HALF + 0.6
-    for p in path:
-        inside = half <= p[0] <= W - half and p[1] <= arch_y(p[0]) - half
-        if not inside:
+    # Guillaume, 2026-12-12: "allow ramps to go outside the board" (`table: {ramps_outside: true}`):
+    # a ramp may ride over the side walls and past them, like a wireform hung on the side rail
+    outside = [p for p in path if not (half <= p[0] <= W - half and p[1] <= arch_y(p[0]) - half)]
+    if b.d.get("table", {}).get("ramps_outside"):
+        far = [p for p in outside if p[0] < -6.0 or p[0] > W + 6.0]
+        if far:
+            b.must(False, f"Ramp {rid} beside the cabinet", f"more than 6 cm out at {fmt(far[0])}")
+        b.ok(True, f"Ramp {rid} beside the cabinet",
+             f"rides outside the playfield for {len(outside)} cm" if outside else "walls clear of the cabinet")
+    else:
+        for p in outside[:1]:
             b.must(False, f"Ramp {rid} inside the cabinet", f"its wall leaves the table at {fmt(p)}")
-    b.ok(True, f"Ramp {rid} inside the cabinet", "walls clear of the cabinet")
+        b.ok(True, f"Ramp {rid} inside the cabinet", "walls clear of the cabinet")
     mouth_half = float(r.get("mouth_half", 2.9))
     spec = {"name": r.get("name", rid), "mouth": list(mouth), "dir": [round(dirv[0], 4), round(dirv[1], 4)],
             "half": mouth_half, "wire": kind == "wire",
@@ -711,12 +747,14 @@ def _ramp(b, rid, r, i):
         b.tracks.append((f"ramp {rid}", "ramp", path[:keep], z[:keep], half, [o for o in r.get("over", [])]))
     else:
         b.tracks.append((f"ramp {rid}", "ramp", path, z, half, [o for o in r.get("over", [])]))
-    if not chained:
+    if not chained and feeder != "plunger":
         b.shots.append((f"ramp {rid}", tip, mouth))
     if exit_kind == "point":
         b.ends.append((f"ramp {rid}", path[-1], r.get("to")))
         if r.get("to"):
             b.chains.append((f"ramp {rid}", str(r["to"]), path[-1]))
+    if feeder == "plunger":
+        return     # the shooter lane's own walls are its mouth
     # the mouth walls are floor solids
     pv = perp(dirv)
     a0, a1 = sub(mouth, mul(dirv, 3.0)), add(mouth, mul(dirv, 5.0))
@@ -798,6 +836,10 @@ def _pops(b, pops):
             b.must(g >= POP_GAP_MIN, "Pop spacing", f"pops {i + 1} and {j + 1}: {g:.1f} cm apart (>= {POP_GAP_MIN:.1f})")
     if ps:
         b.ok(True, "Pop spacing", f"{len(ps)} pops, every pair more than a ball + 1 cm apart")
+    for i, p in enumerate(ps):
+        # the cabinet top: a pop sits clear of it by more than a ball (no pinch against the rim)
+        gap = min(math.hypot(x - p[0], arch_y(x) - p[1]) for x in frange(max(0.0, p[0] - 12), min(52.0, p[0] + 12), 0.25)) - BUMPER_R
+        b.must(gap >= PART_GAP, "Pop clear of the cabinet", f"pop {i + 1}: {gap:.1f} cm from the cabinet top (>= {PART_GAP:.1f})")
 
 
 def _top_lanes(b, ln):
@@ -869,7 +911,12 @@ def _crossings(b):
             for kind, name, segs, rr in floor_parts:
                 if name.startswith(n1):
                     continue
+                if n1 in getattr(b, "plunger_ramps", ()) and (name in ("cabinet", "corner") or (
+                        name.startswith("rail ") and (b.d.get("rails") or {}).get(name[5:], {}).get("cabinet"))):
+                    continue   # the launch ramp rises out of the shooter lane, between its own walls
                 need = FLOOR_PART_H + 1.0
+                if name.startswith("track ") and name.endswith(" wall"):
+                    need = LANE_UNDER_CLEAR   # a lane's walls stop under the ramp
                 for j, p in enumerate(p1):
                     if j < 12:
                         continue   # its own mouth, on the floor
@@ -884,7 +931,7 @@ def _crossings(b):
             if low:
                 name, p, zz = low[0]
                 b.must(False, f"{n1} clears the floor", f"{zz:.1f} cm high over the {name} at {fmt(p)} "
-                       f"(needs >= {FLOOR_PART_H + 1.0:.1f})")
+                       f"(needs >= {LANE_UNDER_CLEAR if name.startswith('track ') else FLOOR_PART_H + 1.0:.1f})")
             b.ok(True, f"{n1} clears the floor", "high enough over every floor part it passes")
         for j in range(i + 1, len(tr)):
             n2, k2, p2, z2, h2, over2 = tr[j]
@@ -900,13 +947,14 @@ def _crossings(b):
                         za = z1[a] if z1 else 0.0
                         zc = z2[c] if z2 else 0.0
                         dz = abs(za - zc)
-                        if dz < RAMP_CLEAR:
+                        lane_under = "floor" in (k1, k2) and "ramp" in (k1, k2)
+                        if dz < (LANE_UNDER_CLEAR if lane_under else RAMP_CLEAR):
                             worst = (p1[a], dz)
                         stacked += 1.0
                         break
             if worst:
                 b.must(False, f"{n1} / {n2}", f"collide at {fmt(worst[0])}: only {worst[1]:.1f} cm apart in height "
-                       f"(needs >= {RAMP_CLEAR:.1f})")
+                       f"(needs >= {LANE_UNDER_CLEAR if 'floor' in (k1, k2) and 'ramp' in (k1, k2) else RAMP_CLEAR:.1f})")
             if stacked:
                 declared = n2 in over1 or n1 in over2 or n2.split()[-1] in over1 or n1.split()[-1] in over2
                 b.must(stacked <= STACK_MAX or declared, f"{n1} / {n2}",
@@ -928,6 +976,9 @@ def _pinches(b):
             g = min(segseg(a, c, e, f) for a, c in gi[2] for e, f in gj[2]) - gi[3] - gj[3]
             if 0.2 < g < PART_GAP and (worst is None or g < worst[0]):
                 worst = (g, gi[1], gj[1])
+            if "bumper" in (gi[0], gj[0]) and g < -0.05:
+                # a pop bumper never stands in a wall (2026-12-12: a zone wall drawn through a pop passed)
+                b.must(False, "Pops clear of walls", f"the {gi[1]} and the {gj[1]} overlap by {-g:.1f} cm")
     b.must(worst is None, "No pinch gaps", "every gap between floor parts is closed or wider than a ball" if worst is None
            else f"{worst[0]:.1f} cm between the {worst[1]} and the {worst[2]}: close it or open it to a ball")
 
@@ -986,7 +1037,8 @@ def _track(b, name, t):
         b.spec.setdefault("rails", []).append([[round(p[0], 2), round(p[1], 2)] for p in thin])
         b.solid("wall", f"track {name} wall", thin, WALL_R)
     for p in path:
-        if not (half <= p[0] <= W - half and p[1] <= arch_y(p[0]) - half + 0.01):
+        right = (W + 4.0 if p[1] >= SHOOTER_TOP + half else W) - half   # the shooter column opens above its wall
+        if not (half <= p[0] <= right and p[1] <= arch_y(p[0]) - half + 0.01):
             b.must(False, f"Track {name} inside the cabinet", f"its wall leaves the table at {fmt(p)}")
             break
     b.tracks.append((f"track {name}", "floor", path, None, w / 2, []))

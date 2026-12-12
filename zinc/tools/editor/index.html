@@ -114,7 +114,7 @@ const BUILD = "__BUILD__";
 document.getElementById("ver").textContent = BUILD.startsWith("__") ? "dev" : "build " + BUILD;
 if (!BUILD.startsWith("__")) fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then((r) => r.json()).then((v) => {
   if (v.build && v.build !== BUILD && sessionStorage.getItem("zinc-editor-reload") !== v.build) {
-    sessionStorage.setItem("zinc-editor-reload", v.build); location.replace(location.pathname + "?v=" + encodeURIComponent(v.build));
+    sessionStorage.setItem("zinc-editor-reload", v.build); { const q = new URLSearchParams(location.search); q.set("v", v.build); location.replace(location.pathname + "?" + q.toString()); }
   }
 }).catch(() => {});
 "use strict";
@@ -154,7 +154,12 @@ function segProj(p, a, b) {
   const ab = sub(b, a); const t = Math.max(0, Math.min(1, dot(sub(p, a), ab) / (dot(ab, ab) + 1e-12)));
   return add(a, mul(ab, t));
 }
-function archY(x) { const dx = x - 26; return (L - 26) + Math.sqrt(Math.max(0, 26 * 26 - dx * dx)); }
+let SQUARE = false, SHOOTER_TOP = null;
+function archY(x) {
+  const dx = x - 26;
+  if (SQUARE && dx > 0) { if (x <= 47) return L; return L - 5 + Math.sqrt(Math.max(0, 25 - (x - 47) * (x - 47))); }   // zmodel `table: {corner: square}`
+  return (L - 26) + Math.sqrt(Math.max(0, 26 * 26 - dx * dx));
+}
 function cell(v) {
   if (typeof v === "string") { const c = "abcdefgh".indexOf(v[0].toLowerCase()); return [c * 6 + 3, (parseInt(v.slice(1)) - 1) * 8 + 4]; }
   return [Number(v[0]), Number(v[1])];
@@ -713,7 +718,7 @@ function updateButtons() { $("bUndo").disabled = !undoStack.length; $("bRedo").d
 $("bUndo").onclick = () => { if (!undoStack.length) return; redoStack.push(lastSaved); lastSaved = undoStack.pop(); desc = JSON.parse(lastSaved); afterLoad(); };
 $("bRedo").onclick = () => { if (!redoStack.length) return; undoStack.push(lastSaved); lastSaved = redoStack.pop(); desc = JSON.parse(lastSaved); afterLoad(); };
 function afterLoad() {
-  L = +((desc.table || {}).length || 107); if (sel && !getPart(sel)) sel = null;
+  L = +((desc.table || {}).length || 107); SQUARE = (desc.table || {}).corner === "square"; SHOOTER_TOP = (desc.table || {}).shooter_top ?? null; if (sel && !getPart(sel)) sel = null;
   save(); compile(); render(); updateButtons(); inspector(); $("title").textContent = desc.board.name;
 }
 
@@ -925,9 +930,10 @@ function render() {
   const bad = badParts();
   const g = el("g", {});
   // cabinet
-  const arch = []; for (let a = 180; a >= 0; a -= 4) arch.push([26 + 26 * Math.cos(a * Math.PI / 180), L - 26 + 26 * Math.sin(a * Math.PI / 180)]);
+  const arch = []; for (let x = 0; x <= 52; x += 0.5) arch.push([x, archY(x)]);
   el("path", { d: "M" + P([0, 0]) + " L" + arch.map(P).join(" L") + " L" + P([52, 0]) + " Z", fill: "#f6efdf", stroke: "#1f4d43", "stroke-width": 0.5 }, g);
-  el("rect", { x: 48, y: Y([0, L - 26]), width: 4, height: L - 26, fill: "#e6dcc6" }, g);
+  const shTop = SHOOTER_TOP ?? L - 26;   // the shooter lane wall (zmodel `table: {shooter_top: y}` stops it lower)
+  el("rect", { x: 48, y: Y([0, shTop]), width: 4, height: shTop, fill: "#e6dcc6" }, g);
   // grid every 8 cm
   for (let y = 8; y < L; y += 8) {
     const dy = y - (L - 26), hw = dy > 0 ? Math.sqrt(Math.max(0, 26 * 26 - dy * dy)) : 99;
@@ -1465,7 +1471,11 @@ window.addEventListener("resize", () => { fit(); render(); });
 (async () => {
   buildPalette();
   try { starters = await (await fetch("starters.json?v=" + encodeURIComponent(BUILD), { cache: "no-cache" })).json(); } catch (e) { starters = []; }
-  const saved = localStorage.getItem("zinc-editor-desc");
+  // ?board=<id> opens that starter (a link straight to a board); otherwise the last drawing on this phone
+  const want = new URLSearchParams(location.search).get("board");
+  const pick = want && sessionStorage.getItem("zinc-editor-opened") !== want && starters.find((s) => s.id === want);
+  if (pick) sessionStorage.setItem("zinc-editor-opened", want);   // once per visit, so a reload keeps the edits
+  const saved = pick ? JSON.stringify(pick.desc) : localStorage.getItem("zinc-editor-desc");
   const blank = (starters.find((s) => s.id === "blank") || {}).desc;
   desc = saved ? JSON.parse(saved) : JSON.parse(JSON.stringify(blank || { board: { id: "my_board", name: "MY BOARD" }, table: { length: 107 }, bottom: {} }));
   lastSaved = snapshot(); afterLoad(); fit(); render();
