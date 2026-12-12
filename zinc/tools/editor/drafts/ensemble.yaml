@@ -1,5 +1,5 @@
-# ENSEMBLE draft, designed with Guillaume in the thread (step 46)
-board: {id: ensemble, name: ENSEMBLE, about: "Step 46 \xB7 ramps 1 and 2 climb in one C-shape; ramp 2 back beside the bumper lane"}
+# ENSEMBLE draft, designed with Guillaume in the thread (step 49)
+board: {id: ensemble, name: ENSEMBLE, about: "Step 49 \xB7 returns swing out to the side walls in an S and cut back into the inlanes"}
 table: {length: 107, ramps_outside: true, corner: square, shooter_top: 40}
 bottom: {inlane: 4.2, outlane: 3.75, top: 34}
 ramps:
@@ -16,7 +16,10 @@ ramps:
     - [1.84, 87.28]
     - [8, 100]
     - [29, 90]
-    - [22, 74]
+    - [22.3, 72]
+    - [14, 66]
+    - [0, 50]
+    - [1, 42]
     exit:
     - [6.4, 31]
     peak: 9.5
@@ -59,14 +62,19 @@ ramps:
     - [34.25, 102.5]
     - [31.5, 99.75]
     - [30.5, 96.0]
+    - [33, 86]
+    - [41, 72]
+    - [51, 52]
+    - [50, 42]
     exit:
     - [41.6, 31]
-    peak: 9.5
+    peak: 10
     climb: 0.16
     to: inlane R
     end_height: 4.5
-    over: [track bumper exit, ramp C]
+    over: [track bumper exit, ramp C, ramp S]
     dir: [0.6379, 0.7701]
+    descent: 0.12
   C:
     name: RAMP 3
     from: R
