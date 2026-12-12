@@ -53,15 +53,16 @@ const ALL := [
 	},
 	# A drift track (Guillaume, 2026-12-11, after playing drift mode: "Sliding feels good but the track
 	# is not appropriate. Design a special track to chain good drifts"). Raced in Drift mode only.
-	# Then (2026-12-12): "make various bend radius and length, this is too much of the same, unlike a
-	# real track". Bends from a 20 m hairpin to a 96 m kink, 45 to 170 degrees, straights from 20 to
-	# 125 m: a fast opening sweeper, a flick into the hairpin, a kink, an S, a long carousel, the back
-	# straight, a closing esse. Paved run-off (`apron`) keeps a wide slide off the grass, but it is
-	# off the track: leaving the road still costs the chain and a penalty.
+	# Redrawn 2026-12-12 after "make various bend radius and length" and three reference drift mats he
+	# sent ("Here is an example of a good drift track layouts"): an original layout in their spirit.
+	# A long main straight into a big sweeper, a fold back into the infield with a tight pocket, a
+	# long sweeping top, a hairpin, an S that drops through the middle, a second pocket, and a wide
+	# sweeper home. Roads packed close (narrow infields, low run-off) like a drift mat, bends from a
+	# 13 m pocket to 60 m+ sweepers.
 	{
-		"id": "driftpark", "name": "Drift Park", "blurb": "Built to slide: hairpin, sweepers, a carousel", "laps": 2,
-		"width": 18.0, "runoff": 9.0, "apron": 7.0, "theme": "harbour", "drift": true,
-		"points": [[0, 0], [14, 0], [28, 0], [41, 0], [55, 0], [69, 0], [83, 0], [96, 0], [110, 0], [124, 0], [138, 2], [151, 6], [164, 13], [174, 23], [182, 35], [187, 48], [190, 62], [189, 76], [185, 90], [177, 109], [175, 121], [179, 133], [187, 142], [196, 155], [193, 170], [180, 179], [167, 181], [154, 184], [141, 186], [129, 188], [116, 191], [102, 195], [88, 201], [76, 209], [64, 219], [55, 230], [45, 240], [33, 247], [19, 249], [6, 246], [-7, 240], [-16, 230], [-23, 219], [-30, 209], [-40, 200], [-52, 198], [-64, 201], [-73, 210], [-82, 221], [-94, 229], [-107, 234], [-122, 234], [-136, 230], [-148, 222], [-157, 211], [-163, 198], [-165, 184], [-162, 170], [-158, 157], [-154, 144], [-150, 131], [-145, 119], [-141, 106], [-137, 93], [-133, 80], [-127, 69], [-119, 58], [-109, 50], [-98, 45], [-85, 42], [-73, 38], [-63, 31], [-56, 20], [-50, 9], [-41, 2], [-29, 0], [-14, 0]],
+		"id": "driftpark", "name": "Drift Park", "blurb": "Built to slide: pockets, sweepers, an S through the middle", "laps": 2,
+		"width": 16.0, "runoff": 5.0, "theme": "desert", "drift": true,
+		"points": [[0, 0], [68, 0], [136, 0], [183, -10], [211, -42], [212, -85], [194, -119], [162, -128], [136, -109], [128, -81], [102, -64], [76, -76], [72, -110], [89, -140], [128, -157], [170, -166], [204, -183], [208, -212], [178, -225], [128, -223], [76, -217], [34, -200], [17, -170], [26, -136], [21, -102], [-8, -81], [-34, -100], [-44, -136], [-76, -144], [-106, -128], [-110, -85], [-94, -42], [-60, -8]],
 	},
 	# Rally stages (Guillaume, 2026-12-07: "Kind of feel like there's a rally"): gravel, raced by
 	# rally cars only. A first trial of car classes.
