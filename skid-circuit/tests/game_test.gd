@@ -242,7 +242,7 @@ func _process(_d: float) -> bool:
 	var credits0 := Garage.credits()
 	run_until(g, func(): return g.state == "results", 400.0)
 	check(g.state == "results" and g.drift.score > 0, "drift: two laps scored %d points" % g.drift.score)
-	check(Save.drift_best("harbour") == g.drift.score and Garage.credits() > credits0, "drift: best score saved, credits paid")
+	check(Save.drift_best("harbour") == g.drift.score and Garage.credits() >= credits0 + g.drift.score / 10, "drift: best score saved, credits paid")
 	g._on_action("restart", null)
 	check(g.state == "race" and g.drift != null and g.drift.score == 0, "drift: Drift again restarts a drift run")
 	g._on_action("quit", null)

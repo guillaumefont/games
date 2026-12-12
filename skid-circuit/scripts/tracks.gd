@@ -53,15 +53,15 @@ const ALL := [
 	},
 	# A drift track (Guillaume, 2026-12-11, after playing drift mode: "Sliding feels good but the track
 	# is not appropriate. Design a special track to chain good drifts"). Raced in Drift mode only.
-	# Big constant-radius bends flicking straight into the next one (never more than ~30 m of straight
-	# after the start, so a slide links within the grace), a carousel, and paved run-off (`apron`):
-	# a slide that runs wide or cuts the apex stays on tarmac and keeps its chain; the tyre walls end it.
+	# Then (2026-12-12): "make various bend radius and length, this is too much of the same, unlike a
+	# real track". Bends from a 20 m hairpin to a 96 m kink, 45 to 170 degrees, straights from 20 to
+	# 125 m: a fast opening sweeper, a flick into the hairpin, a kink, an S, a long carousel, the back
+	# straight, a closing esse. Paved run-off (`apron`) keeps a wide slide off the grass, but it is
+	# off the track: leaving the road still costs the chain and a penalty.
 	{
-		"id": "driftpark", "name": "Drift Park", "blurb": "Built to slide: linked bends, paved run-off", "laps": 2,
+		"id": "driftpark", "name": "Drift Park", "blurb": "Built to slide: hairpin, sweepers, a carousel", "laps": 2,
 		"width": 18.0, "runoff": 9.0, "apron": 7.0, "theme": "harbour", "drift": true,
-		# the drifting test driver links most of a lap here and scores 20 000 - 30 000
-		"drift_targets": [8000, 20000, 40000],
-		"points": [[0, 0], [14, 0], [29, 0], [43, 0], [57, 0], [72, 0], [86, 0], [100, 0], [115, 0], [129, 0], [144, 0], [157, 2], [169, 8], [178, 16], [185, 28], [188, 41], [188, 54], [183, 66], [175, 77], [165, 85], [154, 93], [147, 104], [145, 118], [147, 131], [153, 142], [160, 154], [161, 168], [158, 181], [149, 191], [137, 198], [124, 200], [111, 196], [100, 188], [92, 178], [84, 169], [72, 160], [59, 156], [44, 156], [31, 162], [21, 172], [15, 185], [9, 199], [-1, 210], [-13, 218], [-28, 222], [-42, 221], [-57, 217], [-69, 208], [-82, 199], [-98, 196], [-114, 200], [-127, 204], [-141, 202], [-154, 195], [-163, 184], [-167, 170], [-167, 156], [-161, 143], [-150, 134], [-137, 128], [-123, 126], [-108, 123], [-96, 118], [-86, 111], [-78, 100], [-73, 88], [-72, 75], [-75, 62], [-79, 48], [-77, 33], [-71, 20], [-61, 9], [-48, 2], [-34, 0], [-17, 0]],
+		"points": [[0, 0], [14, 0], [28, 0], [41, 0], [55, 0], [69, 0], [83, 0], [96, 0], [110, 0], [124, 0], [138, 2], [151, 6], [164, 13], [174, 23], [182, 35], [187, 48], [190, 62], [189, 76], [185, 90], [177, 109], [175, 121], [179, 133], [187, 142], [196, 155], [193, 170], [180, 179], [167, 181], [154, 184], [141, 186], [129, 188], [116, 191], [102, 195], [88, 201], [76, 209], [64, 219], [55, 230], [45, 240], [33, 247], [19, 249], [6, 246], [-7, 240], [-16, 230], [-23, 219], [-30, 209], [-40, 200], [-52, 198], [-64, 201], [-73, 210], [-82, 221], [-94, 229], [-107, 234], [-122, 234], [-136, 230], [-148, 222], [-157, 211], [-163, 198], [-165, 184], [-162, 170], [-158, 157], [-154, 144], [-150, 131], [-145, 119], [-141, 106], [-137, 93], [-133, 80], [-127, 69], [-119, 58], [-109, 50], [-98, 45], [-85, 42], [-73, 38], [-63, 31], [-56, 20], [-50, 9], [-41, 2], [-29, 0], [-14, 0]],
 	},
 	# Rally stages (Guillaume, 2026-12-07: "Kind of feel like there's a rally"): gravel, raced by
 	# rally cars only. A first trial of car classes.

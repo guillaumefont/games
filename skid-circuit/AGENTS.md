@@ -144,10 +144,13 @@ physics, drafting, road dirt".
   three drift medals each) -> car pick (button "Drift") -> straight into the run, no level screen. Two laps
   alone on the Medium feel with `Drift.TUNING` over it (`lift`: the throttle stays half on in a held turn so a
   slide is driven, not bogged). Scoring: a slide (over ~10 degrees, over 11 m/s) fills a chain by angle and
-  speed; a new slide within `GRACE` links (+x1), each `HOLD_STEP` s of one slide adds x1, up to x8; when the
-  grace runs out the chain x multiplier is banked. A wall (`Car.knocks`, counted in `step_car` because the
-  renderer eats `hit`) or more than `GRASS_GRACE` on the grass loses the chain. Medals are scores
-  (`Drift.targets`: per radian of bend, bronze 0.5 / silver 1 / gold 2.5 x what the keyboard drifter scores);
+  speed; a new slide within `GRACE` links (+x1) only if the slide before lasted `MIN_LINK` s, each
+  `HOLD_STEP` (5) s of one slide adds x1, up to x8 (2026-12-12: "Drift multiplier goes up too quickly");
+  when the grace runs out the chain x multiplier is banked. A wall (`Car.knocks`, counted in `step_car`
+  because the renderer eats `hit`) or leaving the track (centre past the road and its kerb, apron
+  included, for `OFF_GRACE` s) loses the chain AND takes `PENALTY` points off the score ("I should be
+  penalized for going off track"). Medals are scores (`Drift.targets`: `PER_RADIAN` = the keyboard
+  drifter's slide points per radian per lap, before multipliers; bronze x1.5, silver x3, gold x5);
   best score per circuit in save section `drift`. HUD: score in the time card, chain + multiplier + grace bar
   under it in the top band (middle stays free). `tests/drift_test.gd` checks the rules and that the drifting
   keyboard driver (`Drift.bot_key`, also the autopilot with `--mode=drift --autoplay`) lands between bronze
@@ -159,5 +162,6 @@ physics, drafting, road dirt".
   Built from arcs (radius 35-50 m, 70-200 degrees) flicking straight into the next bend, at most ~30 m of
   straight after the start straight, so a slide links within `Drift.GRACE`. `apron` (paved run-off, metres
   past each road edge): `Car.surface` = "apron" (grip 0.85, not grass), drawn a paler tarmac with a yellow
-  edge line; a wide slide keeps its chain, only the walls or real grass end it. Own medal scores
-  (`drift_targets`) because the drifting test driver links most of a lap here (20-30k vs ~5k elsewhere).
+  edge line. It was a safe zone for the chain at first; since the off-track penalty it only saves your
+  speed (the chain and points are lost). Layout redrawn 2026-12-12 ("make various bend radius and
+  length, this is too much of the same, unlike a real track"): radii 20-96 m, straights 20-125 m.
