@@ -949,34 +949,34 @@ func show_drift_modes() -> void:
 	# two big live cards, not a text list (Guillaume, 2026-12-12: "This menu is boring")
 	var wins := 0
 	var best := 0
-	var golds := 0
+	var best_medals := 0
 	for id in Tracks.variants():
 		wins += Save.drift_wins(id)
 		var b := Save.drift_best(id)
-		best = maxi(best, b)
-		if b > 0 and Drift.medals(Tracks.by_id(id), b) == 3:
-			golds += 1
-	_drift_card(v, "drift_race", "Race", "3 rivals · most points wins", ("%d won" % wins) if wins > 0 else "Finish first: the rest bleed points")
-	_drift_card(v, "drift", "Score Attack", "Alone · 2 laps · beat the medals", ("best %s" % _thousands(best)) if best > 0 else "No score yet", golds if best > 0 else 0)
+		if b > best:
+			best = b
+			best_medals = Drift.medals(Tracks.by_id(id), b)
+	_drift_card(v, "drift_race", 1, "Race", "3 rivals · most points wins" + ((" · %d won" % wins) if wins > 0 else ""))
+	_drift_card(v, "drift", 2, "Score Attack", ("Alone · best %s" % _thousands(best)) if best > 0 else "Alone · 2 laps · beat the medals", best_medals if best > 0 else -1)
 	hud.back_button("Back", "menu")
 	hud.focus_first()
 
 
-func _drift_card(v: VBoxContainer, kind: String, title: String, line: String, stat: String, medals := -1) -> void:
+func _drift_card(v: VBoxContainer, kind: String, n: int, title: String, line: String, medals := -1) -> void:
 	var b := hud.button(v, "", "pick", kind)
-	b.custom_minimum_size.y = 300
+	b.custom_minimum_size.y = 260
 	b.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	for ch in b.get_children():
 		if ch is Ui.Chip:
 			ch.visible = false
 	var card := DriftCard.new()
 	card.mode = kind
+	card.number = n
 	card.title = title
 	card.line = line
-	card.stat = stat
 	card.medals = medals
-	card.font_title = Ui.italic()
-	card.font_text = Home._spaced(hud.font_med, 0.5)
+	card.font_b = hud.font_bold
+	card.font_m = hud.font_med
 	b.add_child(card)
 
 

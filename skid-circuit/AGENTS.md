@@ -219,10 +219,10 @@ physics, drafting, road dirt".
   track to another"): `Game.show_tracks` shows one big map at a time in the garage's `Carousel` (its `maps`
   mode, `MapSlot`), swipe / tap a side / arrow keys, dots for position (`track_view`), name, blurb, your
   record and medals under it, and the big go button (Race / Drive / Drift) bottom right.
-- **Drift screen = two live cards** (Guillaume, 2026-12-12, of the plain Race / Score Attack list: "This menu
-  is boring"). `Game.show_drift_modes` fills the screen with two big slanted slabs (`scripts/drift_card.gd`,
-  `DriftCard`, inside the mode's button): a little drift mat with cars sliding round it, tyre marks, smoke and
-  kerbs. Race: your car (model + paint) and three rivals; Score Attack: your car alone on dirt with a ticking
-  score, multiplier and "+points" pops, plus medal dots. Text is drawn by the card (not Labels) so
-  `Hud._restyle` doesn't ink it on the light page; the slab clips its children (`clip_children`), so scene
-  layers and cars are children (`_Layer`, `_CarArt`: one canvas item per car for the paint shader).
+- **Drift screen = two main-menu heroes** (Guillaume, 2026-12-12: the plain Race / Score Attack list was
+  "boring"; animated drift-mat cards (PR 477) were "too cheesy": "Take the graphics from the main menu instead
+  with one or multiple cars"). `Game.show_drift_modes` shows two `DriftCard`s (`scripts/drift_card.gd`, inside
+  each mode's button), still, no animation: the main menu's fading accent band at -16 degrees with its thin
+  line, carrying cars (Race: your car leading three rivals in other paints; Score Attack: your car alone,
+  turned into a slide), then one main-menu row (rule, outlined number, spaced title, quiet line, medal dots).
+  Text is drawn by the card so `Hud._restyle` leaves it alone; one child canvas item per car (paint shader).

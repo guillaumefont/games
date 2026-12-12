@@ -1,81 +1,63 @@
 class_name DriftCard
 extends Control
-## A big mode card on the Drift screen (Guillaume, 2026-12-12, of the plain two-row list: "This menu
-## is boring"). A slanted dark slab, like the menus' chips grown to half the screen, with a live drift
-## scene in it: cars sliding round a little drift mat, leaving tyre marks and smoke. Race shows your
-## car and three rivals chasing; Score Attack shows your car alone with its score and multiplier
-## ticking up. Text is drawn here (not Labels) so the menus' light palette doesn't turn it to ink.
-## Lives inside the mode's button (`Hud.button`), ignores the mouse, the button takes the tap.
+## A mode on the Drift screen, in the main menu's own look (Guillaume, 2026-12-12: the plain list was
+## "boring", then animated drift-mat cards were "too cheesy": "Take the graphics from the main menu
+## instead with one or multiple cars"). The upper part is the main menu's hero: a fading accent band
+## at -16 degrees with a thin line under it, carrying cars (Race: your car leading three rivals; Score
+## Attack: your car alone, sideways in a slide). Under it, one row as on the main menu: a rule, an
+## outlined number, the title and a quiet line. Still, no animation.
+## Lives inside the mode's button (`Hud.button`); ignores the mouse, the button takes the tap. Text
+## is drawn here so `Hud._restyle` leaves it alone; each car is its own canvas item (paint shader).
 
-const SLANT := 26.0            # px, the slab's slant (the chips' family)
-const LAP := 6.5               # s for one lap of the mat
-const SLIP_MAX := 0.8          # rad, the deepest drift angle drawn
-const MARK_LIFE := 2.4         # s a tyre mark stays
+const ANGLE := -16.0           # degrees, the main menu's stripe
 
 var mode := "drift_race"       # "drift_race" (Race) or "drift" (Score Attack)
+var number := 1
 var title := ""
-var line := ""                 # one short line under the title
-var stat := ""                 # your record, bottom left
-var medals := -1               # Score Attack: gold medals won (-1: none to show)
-var font_title: Font
-var font_text: Font
+var line := ""                 # the quiet line under the title
+var medals := -1               # Score Attack: medals of your best run (-1: none to show)
+var font_b: Font
+var font_m: Font
 
-var _t := 0.0
-var _path := PackedVector2Array()  # the mat's centre line, card space
-var _cum := PackedFloat32Array()   # arc length at each point
-var _len := 1.0
-var _cars: Array = []              # {art, model, paint, phase, slip, pos, yaw, marks: [], speed_k}
-var _smoke: Array = []             # {p, v, age, r}
-var _score := 0.0
-var _mult := 1
-var _chain := 0.0
-var _pop := []                     # {text, p, age}
+var _hero: _Hero
 var _btn: Button
-var _over: Control
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
 	_btn = get_parent() as Button
 	if _btn:
-		for sig in ["mouse_entered", "mouse_exited", "button_down", "button_up", "focus_entered", "focus_exited"]:
-			_btn.connect(sig, _refresh)
+		for sig in ["mouse_entered", "mouse_exited", "focus_entered", "focus_exited"]:
+			_btn.connect(sig, queue_redraw)
+	_hero = _Hero.new()
+	_hero.card = self
+	add_child(_hero)
 	var me := Garage.model_index()
-	var paints := [Garage.paint()]
-	var models := [me]
+	# each car: [model, paint, along (fraction of the width), lane (fraction of the band), extra yaw, scale]
+	var cars: Array = []
 	if mode == "drift_race":
-		var rivals := ["dart", "wedge", "pickup", "muscle"]
-		for c in [Color("#e8323c"), Color("#16c0b0"), Color("#ffc93c"), Color("#2f7cf6"), Color("#f1f3f6")]:
-			if paints.size() < 4 and Ui.contrast(c, paints[0]) > 1.4:
+		var paints: Array = []
+		for c in [Color("#e8323c"), Color("#16c0b0"), Color("#2f7cf6"), Color("#ffc93c"), Color("#f1f3f6"), Color("#2a2d34")]:
+			if paints.size() < 3 and Ui.contrast(c, Ui.accent) > 1.3:
 				paints.append(c)
-		for id in rivals:
+		var models: Array = []
+		for id in ["dart", "wedge", "pickup", "proto", "muscle"]:
 			var mi := _model(id)
-			if models.size() < 4 and mi != me and mi >= 0:
+			if models.size() < 3 and mi >= 0 and mi != me:
 				models.append(mi)
-	var under := _Layer.new()
-	under.card = self
-	add_child(under)
-	for i in models.size():
+		# a pack in echelon down the band, you at its head
+		cars.append([models[2], paints[2], -0.36, -0.2, -0.05, 0.9])
+		cars.append([models[1], paints[1], -0.15, 0.2, -0.1, 0.95])
+		cars.append([models[0], paints[0], 0.06, -0.18, -0.16, 1.0])
+		cars.append([me, Garage.paint(), 0.28, 0.12, -0.24, 1.05])
+	else:
+		cars.append([me, Garage.paint(), 0.04, 0.0, -0.5, 1.0])  # alone, sideways in a slide
+	for c in cars:
 		var art := _CarArt.new()
 		art.card = self
-		art.index = i
-		add_child(art)
-		_cars.append({"art": art, "model": models[i], "paint": paints[i], "phase": -0.085 * i,
-			"slip": 0.0, "pos": Vector2.ZERO, "yaw": 0.0, "marks": [], "speed_k": 1.0})
-	_over = _Layer.new()
-	_over.card = self
-	_over.top = true
-	add_child(_over)
-	resized.connect(_build_path)
-	_build_path()
-
-
-func _refresh() -> void:
-	queue_redraw()
-	if _over:
-		_over.queue_redraw()
+		art.spec = c
+		_hero.add_child(art)
 
 
 static func _model(id: String) -> int:
@@ -85,291 +67,139 @@ static func _model(id: String) -> int:
 	return -1
 
 
-## Pixels per metre: the card's height is about 34 m of mat.
-func px() -> float:
-	return maxf(size.y, 120.0) / 30.0
+## The main menu's scale: its mock-up was a 412-wide phone.
+func k() -> float:
+	return clampf(size.x / 380.0, 0.8, 1.9)
 
 
-## The mat: a closed loop that bulges in and out (r = 1 + e sin 3θ), so it bends both ways:
-## long sweepers that flick into the next slide, as on a drift mat.
-func _build_path() -> void:
-	_path.clear()
-	_cum.clear()
-	var c := Vector2(size.x * 0.61, size.y * 0.61)
-	var rx := size.x * 0.28
-	var ry := size.y * 0.27
-	var ph := 0.4 if mode == "drift_race" else 2.3
-	var n := 360
-	for i in n + 1:
-		var a := TAU * i / n
-		var r := 1.0 + 0.2 * sin(3.0 * a + ph)
-		_path.append(c + Vector2(cos(a) * rx, sin(a) * ry) * r)
-	_cum.append(0.0)
-	for i in range(1, _path.size()):
-		_cum.append(_cum[i - 1] + _path[i].distance_to(_path[i - 1]))
-	_len = maxf(_cum[_cum.size() - 1], 1.0)
-	for car in _cars:
-		car.marks.clear()
-	_smoke.clear()
+func row_h() -> float:
+	return minf(size.y * 0.42, 82.0 * k())
 
 
-## Position, heading and signed curvature (rad per px) at arc length `s`.
-func _at(s: float) -> Array:
-	s = fposmod(s, _len)
-	var lo := 0
-	var hi := _cum.size() - 1
-	while hi - lo > 1:
-		var mid := (lo + hi) / 2
-		if _cum[mid] <= s:
-			lo = mid
-		else:
-			hi = mid
-	var f := (s - _cum[lo]) / maxf(_cum[hi] - _cum[lo], 0.001)
-	var p := _path[lo].lerp(_path[hi], f)
-	var d := (_path[hi] - _path[lo]).angle()
-	var j := (lo + 6) % (_path.size() - 1)
-	var k := (lo - 6 + _path.size() - 1) % (_path.size() - 1)
-	var d2 := (_path[j + 1] - _path[j]).angle()
-	var d1 := (_path[k + 1] - _path[k]).angle()
-	var curv := wrapf(d2 - d1, -PI, PI) / maxf(_path[j].distance_to(_path[k]), 1.0)
-	return [p, d, curv]
+func hero_rect() -> Rect2:
+	return Rect2(Vector2.ZERO, Vector2(size.x, size.y - row_h()))
 
 
-func _process(dt: float) -> void:
-	if _path.size() < 3 or not is_visible_in_tree():
-		return
-	dt = minf(dt, 0.05)
-	_t += dt
-	var pxm := px()
-	var speed := _len / LAP
-	for i in _cars.size():
-		var car: Dictionary = _cars[i]
-		# rivals breathe a little faster or slower so the pack shuffles
-		var s: float = _t * speed + car.phase * _len + (sin(_t * 0.7 + i * 1.9) * 0.03 * _len if i > 0 else 0.0)
-		var at := _at(s)
-		var target := clampf(at[2] * pxm * 9.0, -SLIP_MAX, SLIP_MAX)
-		car.slip = lerpf(car.slip, target, 1.0 - exp(-dt * 3.2))  # the lag swings the tail on the flicks
-		car.pos = at[0]
-		car.yaw = at[1] + car.slip
-		var amt := absf(car.slip)
-		if amt > 0.22:
-			for side in [-1.0, 1.0]:
-				var w: Vector2 = car.pos + Vector2(-1.45, 0.78 * side).rotated(car.yaw) * pxm
-				car.marks.append({"p": w, "side": side, "age": 0.0, "a": clampf((amt - 0.22) * 2.2, 0.0, 1.0)})
-			if randf() < amt * 0.9:
-				var back: Vector2 = car.pos + Vector2(-1.8, randf_range(-0.8, 0.8)).rotated(car.yaw) * pxm
-				_smoke.append({"p": back, "v": Vector2(-14.0, randf_range(-8, 8)).rotated(car.yaw), "age": 0.0, "r": pxm * randf_range(0.7, 1.1)})
-		else:
-			car.marks.append({"p": Vector2.INF, "side": 0.0, "age": 0.0, "a": 0.0})  # a break in the line
-		for m in car.marks:
-			m.age += dt
-		while not car.marks.is_empty() and car.marks[0].age > MARK_LIFE:
-			car.marks.pop_front()
-		car.art.queue_redraw()
-	for p in _smoke:
-		p.age += dt
-		p.p += p.v * dt
-		p.v *= 1.0 - dt * 1.5
-		p.r += dt * px() * 2.2
-	_smoke = _smoke.filter(func(p): return p.age < 1.3)
-	if mode == "drift":
-		_tick_score(dt)
-	for ch in get_children():
-		if ch is _Layer:
-			ch.queue_redraw()
-
-
-## Score Attack's little HUD: points while sliding, a multiplier that climbs as the slide is held,
-## banked with a pop when the chain ends; the run starts again every two laps.
-func _tick_score(dt: float) -> void:
-	var slip: float = absf(_cars[0].slip)
-	if fposmod(_t, LAP * 2.0) < dt:
-		_score = 0.0
-		_mult = 1
-		_chain = 0.0
-	if slip > 0.22:
-		_chain += dt * 120.0 * slip
-		_mult = mini(8, 1 + int(_chain / 90.0))
-	elif _chain > 0.0:
-		var bank := roundi(_chain * _mult / 10.0) * 10
-		_score += bank
-		if bank >= 50:
-			_pop.append({"text": "+%d" % bank, "p": _cars[0].pos, "age": 0.0})
-		_chain = 0.0
-		_mult = 1
-	for p in _pop:
-		p.age += dt
-	_pop = _pop.filter(func(p): return p.age < 1.1)
-
-
-func _slab() -> PackedVector2Array:
-	return Ui.slant(Rect2(Vector2.ZERO, size), SLANT)
+func lit() -> bool:
+	return _btn != null and (_btn.has_focus() or _btn.is_hovered())
 
 
 func _draw() -> void:
-	# the slab: night tarmac for Race, sun-baked dirt for Score Attack; the layers above are clipped to it
-	var down := _btn != null and _btn.button_pressed
-	draw_colored_polygon(_slab(), _ground().lightened(0.06) if down else _ground())
-
-
-func _ground() -> Color:
-	return Color("#1d2026") if mode == "drift_race" else Color("#2a2420")
-
-
-## Under the cars: painted mat lines, the mat, tyre marks, smoke.
-func _draw_under(ci: CanvasItem) -> void:
-	var pxm := px()
-	var step := pxm * 6.0
-	var x := -size.y
-	while x < size.x:
-		ci.draw_line(Vector2(x, size.y), Vector2(x + size.y * 0.45, 0), Color(1, 1, 1, 0.025), 2.0)
-		x += step
-	_draw_mat(ci, pxm)
-	_draw_marks(ci)
-	for p in _smoke:
-		var a: float = (1.0 - p.age / 1.3) * 0.22
-		ci.draw_circle(p.p, p.r, Color(0.92, 0.92, 0.94, a))
-		ci.draw_circle(p.p, p.r * 0.6, Color(0.95, 0.95, 0.97, a))
-
-
-## Over the cars: a dark wash under the text, the text, the accent stripe.
-func _draw_over(ci: CanvasItem) -> void:
-	var g := _ground()
-	var hot := _btn != null and (_btn.has_focus() or _btn.is_hovered())
-	ci.draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(size.x * 0.62, 0), Vector2(size.x * 0.42, size.y), Vector2(0, size.y)]),
-		PackedColorArray([Color(g, 0.92), Color(g, 0.0), Color(g, 0.0), Color(g, 0.92)]))
-	_draw_text(ci)
-	# the accent: a thick slanted stripe down the left edge, thicker on the one you're on
-	var sw := 16.0 if hot else 9.0
-	ci.draw_colored_polygon(PackedVector2Array([Vector2(SLANT, 0), Vector2(SLANT + sw, 0), Vector2(sw, size.y), Vector2(0, size.y)]), Ui.accent)
-	if hot:
-		ci.draw_polyline(_closed(_slab()), Color(Ui.accent, 0.9), 5.0, true)
-
-
-func _closed(p: PackedVector2Array) -> PackedVector2Array:
-	var out := p.duplicate()
-	out.append(p[0])
-	return out
-
-
-## The mat: a wide band of tarmac (or packed dirt), white edge lines, kerbs on the tight bits.
-func _draw_mat(ci: CanvasItem, pxm: float) -> void:
-	var w := pxm * 8.0
-	var road := Color("#3a3e46") if mode == "drift_race" else Color("#8a6b48")
-	var loop := _path
-	ci.draw_polyline(loop, Color(0, 0, 0, 0.25), w + pxm * 2.0, true)
-	ci.draw_polyline(loop, road, w, true)
-	# edge lines: offset copies of the centre line
-	for side in [-1.0, 1.0]:
-		var edge := PackedVector2Array()
-		for i in loop.size():
-			var a := loop[i]
-			var b := loop[(i + 1) % (loop.size() - 1)]
-			var nrm := (b - a).orthogonal().normalized()
-			edge.append(a + nrm * side * (w * 0.5 - pxm * 0.35))
-		ci.draw_polyline(edge, Color(1, 1, 1, 0.55 if mode == "drift_race" else 0.35), maxf(1.5, pxm * 0.22), true)
-	# kerbs: red and white blocks on the inside of the tightest bends
-	for i in range(0, loop.size() - 1, 4):
-		var at := _at(_cum[i])
-		var curv: float = at[2]
-		if absf(curv) * pxm < 0.05:
-			continue
-		var a := loop[i]
-		var nrm := Vector2.from_angle(at[1]).orthogonal() * signf(curv)
-		var c := Color("#e8323c") if (i / 4) % 2 == 0 else Color(1, 1, 1, 0.9)
-		ci.draw_line(a + nrm * (w * 0.5), a + nrm * (w * 0.5 + pxm * 0.9), c, pxm * 1.6)
-
-
-func _draw_marks(ci: CanvasItem) -> void:
-	for car in _cars:
-		var m: Array = car.marks
-		for side in [-1.0, 1.0]:
-			var prev = null
-			for k in m.size():
-				var e: Dictionary = m[k]
-				if e.side != side and e.side != 0.0:
-					continue
-				if e.side == 0.0:
-					prev = null
-					continue
-				if prev != null:
-					var fade: float = (1.0 - e.age / MARK_LIFE) * e.a
-					ci.draw_line(prev, e.p, Color(0.05, 0.05, 0.06, 0.55 * fade), px() * 0.45, true)
-				prev = e.p
-
-
-func _draw_text(ci: CanvasItem) -> void:
-	var pad := Vector2(SLANT + 34.0, 0)
-	var big := clampi(int(size.y * 0.15), 34, 64)
-	var ink := Color.WHITE
-	var y := 18.0 + big
-	ci.draw_string(font_title, Vector2(pad.x, y), title.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, big, ink)
-	if line != "":
-		ci.draw_string(font_text, Vector2(pad.x + 4, y + 30), line, HORIZONTAL_ALIGNMENT_LEFT, size.x * 0.6, 18, Color(1, 1, 1, 0.82))
-	# bottom left: your record, and the go chevrons on the right
-	var by := size.y - 22.0
-	var sx := pad.x - SLANT * 0.7
+	if font_b == null:
+		return
+	var kk := k()
+	var fg := Ui.ink()
+	var dark := Home.is_dark()
+	var rh := row_h()
+	var top := size.y - rh
+	var a := Ui.accent
+	# the row, as on the main menu: a rule above, a soft wash and an accent tick when it's the one you're on
+	draw_rect(Rect2(0, top, size.x, 1.0), Color(fg, 0.12 if dark else 0.18))
+	if lit():
+		draw_rect(Rect2(0, top + 1.0, size.x, rh - 1.0), Color(fg, 0.05))
+		draw_rect(Rect2(0, top + rh * 0.2, 3.0 * kk, rh * 0.6), a)
+	var num_px := int(round(54.0 * kk))
+	var asc := font_b.get_ascent(num_px)
+	draw_string_outline(font_b, Vector2(14.0 * kk, top + (rh + asc * 0.75) / 2.0), str(number), HORIZONTAL_ALIGNMENT_LEFT, -1, num_px,
+		maxi(2, int(round(3.0 * kk))), Ui.accent_mark() if lit() else Color(fg, 0.55))
+	var tx := 76.0 * kk
+	var tpx := int(round(24.0 * kk))
+	var spx := int(round(12.0 * kk))
+	var tf := Home._spaced(font_b, 2.0 * kk)
+	var sf := Home._spaced(font_m, 1.0 * kk)
+	var th := tf.get_height(tpx)
+	var sh := sf.get_height(spx)
+	var y0 := top + (rh - th - sh) / 2.0
+	draw_string(tf, Vector2(tx, y0 + tf.get_ascent(tpx)), title.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, tpx, Ui.accent_on_page() if lit() else fg)
+	var quiet := Color("#9a9da4") if dark else Color("#5d6169")
+	var sy := y0 + th + sf.get_ascent(spx)
+	draw_string(sf, Vector2(tx, sy), line, HORIZONTAL_ALIGNMENT_LEFT, size.x - tx - 20.0 * kk, spx, quiet)
 	if medals >= 0:
+		var mx := tx + sf.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, spx).x + 12.0 * kk
+		var r := 7.0 * kk
 		for i in 3:
 			var col: Color = [Color("#d08a4e"), Color("#d9dde3"), Color("#ffc93c")][i]
-			ci.draw_circle(Vector2(sx + 10 + i * 26, by - 7), 9.0, col if i < medals else Color(col, 0.22))
-		sx += 3 * 26 + 8
-	if stat != "":
-		ci.draw_string(font_text, Vector2(sx, by), stat, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 1, 1, 0.9))
-	var cx := size.x - 40.0
-	for i in 3:
-		var o := cx - (2 - i) * 18.0 - SLANT * 0.3
-		var a := 0.35 + 0.65 * clampf(sin(_t * 4.0 - i * 0.9) * 0.5 + 0.5, 0.0, 1.0)
-		ci.draw_colored_polygon(PackedVector2Array([Vector2(o, by - 22), Vector2(o + 10, by - 22), Vector2(o + 22, by - 8), Vector2(o + 10, by + 6), Vector2(o, by + 6), Vector2(o + 12, by - 8)]), Color(Ui.accent, a))
-	if mode == "drift":
-		_draw_score(ci, pad)
+			var c := Vector2(mx + r + i * (r * 2.0 + 4.0 * kk), sy - sf.get_ascent(spx) * 0.4)
+			if i < medals:
+				draw_circle(c, r, col)
+			draw_arc(c, r - 0.8 * kk, 0, TAU, 24, col.darkened(0.15), 1.6 * kk, true)
 
 
-func _draw_score(ci: CanvasItem, pad: Vector2) -> void:
-	var sc := Game._thousands(roundi(_score + _chain))
-	var top := 18.0 + clampi(int(size.y * 0.15), 34, 64) + 62.0
-	ci.draw_string(font_title, Vector2(pad.x + 2, top + 30), sc, HORIZONTAL_ALIGNMENT_LEFT, -1, 34, Color.WHITE)
-	if _chain > 0.0:
-		ci.draw_string(font_title, Vector2(pad.x + 4 + font_title.get_string_size(sc, HORIZONTAL_ALIGNMENT_LEFT, -1, 34).x + 12, top + 30), "x%d" % _mult, HORIZONTAL_ALIGNMENT_LEFT, -1, 34, Ui.accent)
-	for p in _pop:
-		var a: float = 1.0 - p.age / 1.1
-		ci.draw_string(font_title, p.p + Vector2(-20, -30 - p.age * 40.0), p.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color(Ui.accent, a))
+## The hero: the main menu's band and line, clipped to the card's upper part, cars on top.
+class _Hero:
+	extends Control
+	var card: DriftCard
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		clip_contents = true
+		card.resized.connect(_fit)
+		_fit()
+
+	func _fit() -> void:
+		var r := card.hero_rect()
+		position = r.position
+		size = r.size
+		queue_redraw()
+		for c in get_children():
+			c.size = size
+			c.queue_redraw()
+
+	func band_h() -> float:
+		return minf(size.y * 0.42, size.x * 0.24)
+
+	func centre() -> Vector2:
+		return Vector2(size.x * 0.5, size.y * 0.5)
+
+	func _draw() -> void:
+		var a := Ui.accent
+		var c := centre()
+		var dir := Vector2.RIGHT.rotated(deg_to_rad(DriftCard.ANGLE))
+		var nrm := Vector2(-dir.y, dir.x)
+		var half := size.x * 0.54
+		var h := band_h()
+		# the accent band: clear at both ends, full in the middle, as on the main menu
+		var stops := [[-1.0, 0.0], [-0.45, 0.9], [0.3, 1.0], [1.0, 0.0]]
+		for i in stops.size() - 1:
+			var p0: Vector2 = c + dir * half * float(stops[i][0])
+			var p1: Vector2 = c + dir * half * float(stops[i + 1][0])
+			var c0 := Color(a, float(stops[i][1]))
+			var c1 := Color(a, float(stops[i + 1][1]))
+			draw_polygon(PackedVector2Array([p0 - nrm * h / 2.0, p1 - nrm * h / 2.0, p1 + nrm * h / 2.0, p0 + nrm * h / 2.0]),
+				PackedColorArray([c0, c1, c1, c0]))
+		# the thin line under it, brightest in the middle
+		var lc := Color.WHITE if Home.is_dark() else Home.INK
+		var lo := c + nrm * h * 0.58
+		var lh := maxf(2.0, h * 0.027)
+		for s in [-1.0, 1.0]:
+			var e: Vector2 = lo + dir * half * s
+			draw_polygon(PackedVector2Array([lo - nrm * lh / 2.0, e - nrm * lh / 2.0, e + nrm * lh / 2.0, lo + nrm * lh / 2.0]),
+				PackedColorArray([Color(lc, 0.7), Color(lc, 0.0), Color(lc, 0.0), Color(lc, 0.7)]))
 
 
-## One car: its own canvas item, since the paint shader goes on whatever draws it.
+## One car on the band: its own canvas item, since the paint shader goes on whatever draws it.
 class _CarArt:
 	extends Control
 	var card: DriftCard
-	var index := 0
+	var spec: Array
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	func _draw() -> void:
-		var car: Dictionary = card._cars[index]
-		if car.pos == Vector2.ZERO:
+		var hero := card._hero
+		if hero == null or hero.size.y <= 0.0:
 			return
-		var yaw: float = car.yaw
-		Garage._base = Transform2D(yaw, Vector2.ONE * card.px(), 0.0, car.pos)
+		var ang := deg_to_rad(DriftCard.ANGLE)
+		var dir := Vector2.RIGHT.rotated(ang)
+		var nrm := Vector2(-dir.y, dir.x)
+		var h := hero.band_h()
+		var at: Vector2 = hero.centre() + dir * hero.size.x * float(spec[2]) + nrm * h * float(spec[3])
+		var yaw: float = ang + float(spec[4])
+		# as on the main menu the car is about as wide as 0.8 of the band; the pack's a little smaller
+		var px: float = h * (0.8 if card.mode == "drift" else 0.5) * float(spec[5]) / Garage.SPRITE_M.y
+		Garage._base = Transform2D(yaw, Vector2.ONE * px, 0.0, at)
 		draw_set_transform_matrix(Garage._base)
-		Garage.draw_car(self, car.model, car.paint, 0.0, false, Vector2(0.35, 0.55).rotated(-yaw), false, true)
+		Garage.draw_car(self, spec[0], spec[1], 0.0, false, Vector2(-0.35, 0.55).rotated(-yaw) * 0.9)
 		Garage._base = Transform2D.IDENTITY
 		draw_set_transform_matrix(Garage._base)
-
-
-## A drawing layer of the card (under or over the cars), clipped to the slab like the cars.
-class _Layer:
-	extends Control
-	var card: DriftCard
-	var top := false
-
-	func _ready() -> void:
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-
-	func _draw() -> void:
-		if top:
-			card._draw_over(self)
-		else:
-			card._draw_under(self)
