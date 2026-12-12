@@ -578,7 +578,7 @@ def _upper(b, u, k=0):
 
 # ------------------------------------------------------------------ ramps
 
-S_TURN_MIN = 12.0   # degrees: a bend smaller than this on a climb is a wiggle, not an S
+S_TURN_MIN = 4.0   # degrees: a bend smaller than this on a climb is a wiggle, not an S
 
 
 def s_turns(path):
@@ -738,17 +738,19 @@ def _ramp(b, rid, r, i):
     # Guillaume, 2026-12-12: "avoid S-shape curves when ramps go up, because you lose the momentum":
     # while the ramp climbs (mouth to peak) it may turn one way only
     if not r.get("from") == "plunger":
-        top = next((k for k, h in enumerate(z) if h >= peak - 0.05), len(z) - 1)
+        # "the way up": from the mouth to the highest point of the ramp on the board (the top of its loop),
+        # not just to the height peak -- Guillaume saw an S after the ramp had reached its height
+        top = max(range(len(path)), key=lambda k: path[k][1])
         runs = s_turns(path[:top + 1])
         bends = [(a_, p) for a_, p in runs if abs(a_) >= S_TURN_MIN]
         flips = [bends[k + 1] for k in range(len(bends) - 1) if (bends[k][0] > 0) != (bends[k + 1][0] > 0)]
         if flips:
             b.must(False, f"Ramp {rid} climbs in one sweep",
                    f"S-bend on the climb at {fmt(flips[0][1])}: it turns {'left' if flips[0][0] < 0 else 'right'}, "
-                   f"then {'left' if flips[0][0] > 0 else 'right'} before its peak (loses the ball's momentum)")
+                   f"then {'left' if flips[0][0] > 0 else 'right'} on its way up (loses the ball's momentum)")
         else:
             b.ok(True, f"Ramp {rid} climbs in one sweep",
-                 f"turns one way only up to its peak ({cum[top]:.0f} cm)" if bends else f"straight up to its peak ({cum[top]:.0f} cm)")
+                 f"turns one way only on its way up ({cum[top]:.0f} cm)" if bends else f"straight on its way up ({cum[top]:.0f} cm)")
     # cabinet: the ramp's walls stay inside the table
     half = RAMP_HALF + 0.6
     # Guillaume, 2026-12-12: "allow ramps to go outside the board" (`table: {ramps_outside: true}`):
