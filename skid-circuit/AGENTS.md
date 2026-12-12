@@ -160,9 +160,22 @@ physics, drafting, road dirt".
 - **Drift Park** (Guillaume, 2026-12-12, after playing drift mode: "Sliding feels good but the track is not
   appropriate. Design a special track to chain good drifts"): `driftpark` in `tracks.gd`, `"drift": true` =
   listed only in Drift mode (`Tracks.drift_only()`, both directions, first in the list), never in cups.
-  Built from arcs (radius 35-50 m, 70-200 degrees) flicking straight into the next bend, at most ~30 m of
-  straight after the start straight, so a slide links within `Drift.GRACE`. `apron` (paved run-off, metres
-  past each road edge): `Car.surface` = "apron" (grip 0.85, not grass), drawn a paler tarmac with a yellow
-  edge line. It was a safe zone for the chain at first; since the off-track penalty it only saves your
-  speed (the chain and points are lost). Layout redrawn 2026-12-12 ("make various bend radius and
-  length, this is too much of the same, unlike a real track"): radii 20-96 m, straights 20-125 m.
+  Redrawn 2026-12-12 after Guillaume sent three drift-mat layouts ("Here is an example of a good drift
+  track layouts"): an original layout in their spirit, not a copy. Long start straight into a huge
+  sweeper, two hairpin pockets, an S folding through the middle, roads packed close with narrow islands;
+  1357 m, tightest radius 13.8 m, desert theme, width 16, runoff 5 (runoff 3.5 gave the keyboard driver
+  6 wall hits). `apron` (paved run-off, `Car.surface` = "apron", grip 0.85) still works in sim/world but
+  Drift Park no longer uses it. Earlier asks still hold: varied radii and straight lengths.
+- **Drift race and Score Attack** (Guillaume, 2026-12-12: drift is the main act; "it's not the fastest who
+  wins. It's the one with the most points at the end. But if you arrive first, you have no point deduction.
+  But as soon as the first arrives, the others start losing points"). Main menu row 1 "Drift" opens
+  `Game.show_drift_modes`: **Race** (mode `drift_race`) and **Score Attack** (mode `drift`, the solo drift
+  mode, renamed: "score attack kind of sells it"). A drift race is `Drift.RACE_RIVALS` (3) rivals,
+  `RACE_LAPS` (2), the drift feel, one `Drift` scorer per car in a `Drift.Battle` (`Drift.battle(race)`):
+  once the first car finishes, every car still racing loses `BLEED` (100) points a second (it can go below
+  zero) until it finishes; the race ends when all are home or `CUTOFF` s after the first. Most points wins.
+  Rivals drop the racing AI and drive as `Drift.Rival` (the keyboard drifter with a reaction delay and a
+  style from `STYLES`: `eager` < 1 slides earlier, slower). Tuned so the winner scores about bronze to
+  silver of Score Attack's targets, and the first home doesn't always win. HUD: place and gap by points,
+  "-100 a second" while bleeding. Wins per circuit in save section `drift_wins`. Screens:
+  `--screen=drift_modes|drift_race|drift_race_results`; `--track=<id> --mode=drift_race --autoplay`.
