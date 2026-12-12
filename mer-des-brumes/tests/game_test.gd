@@ -268,7 +268,7 @@ func game() -> void:
 	touch(ac + Vector2(Hud.AIM_R, 0), false)
 	await process_frame
 	check(g.s.balls == balls - 1 and g.balls.size() >= 1 and not g.hud.aim_active, "letting go fires the battery that bears")
-	var b0: Dictionary = g.balls[0]
+	var b0: Dictionary = g.balls.filter(func(b): return b.by_player)[0]   # (not the enemy's)
 	check(float(b0.dur) < 0.2, "the balls are very fast: under 0.2 s for 12 m")
 	var from: Vector3 = b0.from
 	check(from.x - g.P.pos().x > 1.2 and absf(from.z - g.P.pos().z) < 2.5 and from.y > 0.9, "each ball leaves from a gun on the side, not from the middle of the ship")
@@ -522,7 +522,20 @@ func boarding() -> void:
 	await process_frame
 	g.step(1.0 / 60)
 	check(g.hud.hook_active and not g.hud.aim_active and not g.hud.joy_active, "a thumb on the purple stick aims the grapple")
-	check(g.hook_mark.visible and g._hook_line.material_override == Models.flat_mat(Game.HOOK_PURPLE, 0.9), "a bright purple line runs to the ship in reach")
+	check(g.hook_mark.visible and g._hook_line.material_override == Models.flat_mat(Game.HOOK_PURPLE, 0.9), "a bright purple curve runs to the ship in reach")
+	var ht: Dictionary = g.hook_target()
+	check(absf(float(ht.dist) - float(g.P.st.grapple)) < 0.1 and ht.boat == e, "full reach: the ring lands at the grapple's length, on the ship")
+	check(g.hook_arc(g.P.pos(), ht.at, 0.5).y > 3.0 and g.hook_arc(g.P.pos(), ht.at, 1.0).y < 1.0, "the grapple flies in a curve and comes down on the ring")
+	# a short push: the ring lands near the ship (direction AND distance count)
+	touch(hc + Vector2(reach(g, 5.0), 0), true, true)
+	await process_frame
+	g.step(1.0 / 60)
+	ht = g.hook_target()
+	check(absf(float(ht.dist) - 5.0) < 0.1 and ht.boat == null, "a short push: the ring lands 5 m off, short of the ship")
+	check(g._hook_line.material_override == Models.flat_mat(Game.HOOK_PURPLE, 0.35), "nothing under the ring: the curve fades")
+	touch(hc + Vector2(Hud.AIM_R, 0), true, true)
+	await process_frame
+	g.step(1.0 / 60)
 	# a strong crew boards a weak one
 	g.s.crew = {"sabre": 0, "pistolet": 0, "fusil": 6, "grenade": 0}
 	e.fighters = Rules.fighters({"sabre": 2}, 0)
@@ -533,8 +546,36 @@ func boarding() -> void:
 	run(g, 0.5)
 	check(g.combat.has("board"), "the grapple catches: boarding")
 	check(not g.hud._aim.visible and not g.hud._hook.visible and g.hud._board.visible, "no sticks at a boarding, the melee shows")
-	run(g, 1.5)
+	check(g.boarders.size() > 0 and g.boarders_across() == 0, "our men line up to cross the rope")
+	check(g.cam_zoom < 0.9, "the camera comes in on the boarding")
+	run(g, 0.9)
+	var on_rope := false
+	for bd in g.boarders:
+		var n: Node3D = bd.n
+		var a := g.P.pos()
+		var b := e.pos()
+		var along := (n.position - a).dot((b - a).normalized())
+		if bd.t > 0 and bd.t < Game.CROSS_T and along > 0.5 and along < a.distance_to(b) - 0.5 and n.position.y > 1.0:
+			on_rope = true
+	check(on_rope, "a man walks across on the grapple's rope")
+	var hidden := 0
+	for n: Node3D in g.P.node.get_meta("men"):
+		if not n.visible:
+			hidden += 1
+	check(hidden == g.boarders.size(), "the men who cross are no longer on our deck")
+	run(g, 0.6)
 	check(e.xz().distance_to(g.P.xz()) < 6.5, "the ships are pulled side by side")
+	run(g, 0.4)
+	var over := 0
+	for bd in g.boarders:
+		if (bd.n as Node3D).position.distance_to(e.pos()) < 3.0 and bd.t > Game.CROSS_T:
+			over += 1
+	check(over > 0 and g.boarders_across() > 0, "they fight on the other deck")
+	var arm0: float = (g.boarders[0].n as Node3D).get_child(1).rotation.x
+	g.step(1.0 / 60)
+	g.step(1.0 / 60)
+	g.step(1.0 / 60)
+	check(absf((g.boarders[0].n as Node3D).get_child(1).rotation.x - arm0) > 0.02, "swinging their swords")
 	var fallen := 0
 	for n: Node3D in e.node.get_meta("men"):
 		if absf(n.rotation.x) > 1.0:
@@ -542,6 +583,7 @@ func boarding() -> void:
 	check(fallen > 0, "their fallen men lie on deck")
 	run(g, 10)
 	check(e.state == "taken" and g.combat.is_empty(), "nobody left over there: the ship is ours")
+	check(g.boarders.is_empty(), "the boarders are back")
 	check(g.s.coins == coins + e.coins * 2, "and its treasure counts twice")
 	check(g.hud.prompt_visible() and g.s.crew.fusil == 6, "keep it or sink it? (no man lost)")
 	var hk := e.hk
@@ -562,14 +604,14 @@ func boarding() -> void:
 	await process_frame
 	run(g, 1.5)
 	check(not g.combat.has("board"), "a ship out of the grapple's reach isn't caught")
-	# sinking the prize instead
+	# sinking the prize instead (the grapple thrown just as far as the ship: 9 m)
 	f.node.position = g.P.pos() + Vector3(9, 0, 0)
 	f.fighters = Rules.fighters({}, 0)
 	g.hook_cd = 0
 	g.step(1.0 / 60)
 	touch(hc, true)
-	touch(hc + Vector2(Hud.AIM_R, 0), true, true)
-	touch(hc + Vector2(Hud.AIM_R, 0), false)
+	touch(hc + Vector2(reach(g, 9.0), 0), true, true)
+	touch(hc + Vector2(reach(g, 9.0), 0), false)
 	await process_frame
 	run(g, 8)
 	check(f.state == "taken", "a lone captain is beaten")
@@ -614,6 +656,151 @@ func boarding() -> void:
 	await process_frame
 
 
+## The islands (bigger, with ports, landmarks and animals) and the three kinds of ships.
+func fleet() -> void:
+	print("islands and fleet")
+	var isl := Rules.islands()
+	var small := 99.0
+	var kinds := {}
+	for i in range(1, isl.size()):
+		small = minf(small, float(isl[i].r))
+		if isl[i].port != "":
+			kinds[isl[i].port] = int(kinds.get(isl[i].port, 0)) + 1
+	check(small >= Rules.ISLE_R[0] and isl[0].r == Rules.BASE_R, "the islands are bigger (8 m and up)")
+	check(kinds.has("pirate") and kinds.has("corsaire") and kinds.has("marchand"), "pirate dens, royal ports and trading posts")
+	var dr := Isles.dress(isl[1])
+	check(dr.get_meta("animals").size() >= 3, "animals live on the islands")
+	var crab: Node3D = null
+	for n: Node3D in dr.get_meta("animals"):
+		if n.get_meta("kind") == "crab":
+			crab = n
+	Isles.animate(dr, 0.0)
+	var c0 := crab.position
+	Isles.animate(dr, 1.3)
+	check(crab.position.distance_to(c0) > 0.2, "a crab scuttles on the beach")
+	dr.free()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var m := Rules.npc_build("marchand", 3, rng)
+	var p := Rules.npc_build("pirate", 3, rng)
+	var c := Rules.npc_build("corsaire", 3, rng)
+	check(m.coins > p.coins * 2 and m.st.side == 1 and not m.st.hook, "merchants: lots of gold, one gun a side, no grapple")
+	check(c.crew.keys().all(func(k): return k == "sabre" or k == "fusil") and c.st.hook and c.coins < p.coins, "corsairs: warriors only, grapple, little gold")
+
+	var g := make_game()
+	await process_frame
+	var n := {}
+	for e in g.enemies:
+		n[e.kind] = int(n.get(e.kind, 0)) + 1
+	check(n == Rules.FLEET, "the sea holds pirates, corsairs and merchants")
+	var near_port := 0
+	for e in g.enemies:
+		for il in Rules.ports_of(g.isles, e.kind):
+			if e.xz().distance_to(Rules.port_mouth(il)) < 6:
+				near_port += 1
+	check(near_port == g.enemies.size(), "each ship sails out of a port of its kind")
+	clear_sea(g)
+	g.isles = []
+	g.P.node.position = Vector3(100, 0, -120)
+	g.P.hp = 99999
+	var cor: Game.Boat = null
+	var pir: Game.Boat = null
+	var mer: Game.Boat = null
+	for e in g.enemies:
+		if e.kind == "corsaire" and cor == null:
+			cor = e
+		elif e.kind == "pirate" and pir == null:
+			pir = e
+		elif e.kind == "marchand" and mer == null:
+			mer = e
+	# a corsair hunts a pirate, who fights back
+	cor.node.position = Vector3(-100, 0, 100)
+	pir.node.position = Vector3(-85, 0, 100)
+	cor.aggro_cd = 0
+	pir.hp = 9999
+	pir.max_hp = 9999
+	cor.hp = 9999   # neither sinks during the check (a big pirate could sink a small corsair)
+	cor.max_hp = 9999
+	for i in 60 * 12:
+		g.step(1.0 / 60)
+	check(cor.foe == pir and pir.foe == cor, "a corsair hunts a pirate; the pirate fights back")
+	check(pir.hp < 9999, "the corsair's balls hit the pirate")
+	var coins: int = g.s.coins
+	g.hurt(pir, 99999, false, cor)
+	check(pir.state == "sink" and g.s.coins == coins and g.combat.is_empty(), "a pirate sunk by a corsair pays you nothing")
+	# a corsair hunts you too
+	cor.foe = null
+	cor.node.position = g.P.pos() + Vector3(15, 0, 0)
+	cor.aggro_cd = 0
+	for i in 60 * 30:
+		g.step(1.0 / 60)
+		if g.combat:
+			break
+	check(g.combat and g.combat.e == cor and g.hud.prompt_visible(), "a corsair comes for you")
+	g.end_combat()
+	cor.aggro_cd = 999
+	cor.node.position = Vector3(-200, 0, 200)
+	# a merchant never attacks; attacked, it flees
+	mer.node.position = g.P.pos() + Vector3(15, 0, 0)
+	mer.aggro_cd = 0
+	run(g, 8)
+	check(g.combat.is_empty(), "a merchant never attacks")
+	mer.node.position = g.P.pos() + Vector3(12, 0, 0)
+	g.start_combat(mer, "fight")
+	var d0 := mer.xz().distance_to(g.P.xz())
+	run(g, 5)
+	check(mer.xz().distance_to(g.P.xz()) > d0 + 8, "attacked, the merchant flees")
+	coins = g.s.coins
+	g.hurt(mer, 99999, true)
+	check(g.s.coins == coins + mer.coins and mer.coins > 900, "a sunk merchant pays its rich cargo")
+	g.queue_free()
+	await process_frame
+
+
+## In a fight the camera comes in; the crews fire muskets and throw grenades.
+func fight_view() -> void:
+	print("fight view")
+	var g := make_game()
+	await process_frame
+	clear_sea(g)
+	g.isles = []
+	g.P.node.position = Vector3(100, 0, -120)
+	g.P.hp = 99999
+	g.s.crew = {"sabre": 1, "pistolet": 2, "fusil": 2, "grenade": 2}
+	g.rebuild_player()
+	run(g, 1)
+	check(is_equal_approx(g.cam_zoom, 1.0), "sailing: the camera stays high")
+	var e: Game.Boat = g.enemies[0]
+	e.offline = true
+	e.hp = 99999
+	e.node.position = g.P.pos() + Vector3(12, 0, 0)
+	g.start_combat(e, "fight")
+	for i in 60 * 6:
+		e.node.position = g.P.pos() + Vector3(12, 0, 0)
+		g.step(1.0 / 60)
+	check(g.cam_zoom < 0.6, "attacking: the camera zooms in on the two ships")
+	check(g.shot_count.balle > 3, "pistols and muskets fire across")
+	check(g.shot_count.grenade > 0, "grenades are thrown")
+	var flying := false
+	for i in 60:
+		g.step(1.0 / 60)
+		for sh in g.shots:
+			if sh.k == "grenade" and (sh.n as Node3D).position.y > 2.5:
+				flying = true
+	check(flying, "a grenade flies in an arc")
+	g.end_combat()
+	run(g, 4)
+	check(g.cam_zoom > 0.9, "the fight over, the camera goes back up")
+	g.queue_free()
+	await process_frame
+
+
+## How far to push the purple stick (pixels) for the grapple to land `d` metres away.
+func reach(g: Game, d: float) -> float:
+	var k := (d - Game.HOOK_MIN) / (float(g.P.st.grapple) - Game.HOOK_MIN)
+	return Hud.AIM_R * (Hud.AIM_DEAD + clampf(k, 0, 1) * (1.0 - Hud.AIM_DEAD))
+
+
 func find_button(n: Node, prefix: String) -> Button:
 	for c in n.get_children():
 		if c is Button and c.text.begins_with(prefix):
@@ -629,6 +816,8 @@ func _initialize() -> void:
 	rules()
 	await game()
 	await boarding()
+	await fleet()
+	await fight_view()
 	if FileAccess.file_exists(SAVE):
 		DirAccess.remove_absolute(SAVE)
 	print("game test: ", "PASS" if fails == 0 else "%d FAILED" % fails)

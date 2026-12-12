@@ -111,6 +111,41 @@ func rules() -> void:
 	check(z.chain == 0.0, "a wobble or a slow spin scores nothing")
 	var tg := Drift.targets(Tracks.ALL[0])
 	check(tg[0] < tg[1] and tg[1] < tg[2], "medal targets rise bronze < silver < gold %s" % str(tg))
+	battle_rules()
+
+
+## Drift race: the first car home keeps its points, every car still racing then loses BLEED a
+## second (never below zero), and the race ends when all are home or after CUTOFF.
+func battle_rules() -> void:
+	var t := Sim.build_track(Tracks.by_id(Tracks.drift_only()[0]))
+	var race := Sim.make_race(t, {"rivals": 2, "mode": "drift_race", "laps": 1, "player_slot": 0})
+	var b := Drift.battle(race)
+	var a: Sim.Car = race.cars[0]
+	var c1: Sim.Car = race.cars[1]
+	var c2: Sim.Car = race.cars[2]
+	for c in race.cars:
+		(b.scores[c] as Drift).score = 5000
+	race.time = 10.0
+	a.finished = true
+	race.finish_order.append(a)
+	b.step(race, 0.0, [{"type": "finish", "car": a, "place": 1}])
+	for i in 60:
+		b.step(race, 1.0 / 60.0, [])
+	check(b.bled.get(a, 0) == 0 and (b.scores[a] as Drift).score == 5000, "the first home loses nothing")
+	check(absi(b.bled.get(c1, 0) - Drift.BLEED) <= 1, "a car still racing loses %d a second (%d)" % [Drift.BLEED, b.bled.get(c1, 0)])
+	c1.finished = true
+	race.finish_order.append(c1)
+	var at := (b.scores[c1] as Drift).score
+	for i in 60:
+		b.step(race, 1.0 / 60.0, [])
+	check((b.scores[c1] as Drift).score == at, "a car stops losing points once home")
+	(b.scores[c2] as Drift).score = 50
+	for i in roundi(Drift.CUTOFF * 60.0) + 2:
+		race.time += 1.0 / 60.0
+		b.step(race, 1.0 / 60.0, [])
+	check((b.scores[c2] as Drift).score < 0, "the clock can take a score below zero (%d)" % (b.scores[c2] as Drift).score)
+	check(b.over, "the race ends %.0f s after the first finish even if a car is still out" % Drift.CUTOFF)
+	check(b.order(race)[0] == c1 or b.order(race)[0] == a, "the order is by points")
 
 
 ## Asphalt sticks, then lets go at once; dirt slides early and builds (Guillaume, 2026-12-12). A car at

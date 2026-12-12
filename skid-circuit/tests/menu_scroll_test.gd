@@ -12,7 +12,9 @@ var step := 0
 var screens := [
 	["Quick race list", "pick", "quick"],
 	["Time trial list", "pick", "trial"],
-	["Drift list", "pick", "drift"],
+	["Drift modes", "drift_modes", null],
+	["Score Attack list", "pick", "drift"],
+	["Drift race list", "pick", "drift_race"],
 	["Championship", "cups", null],
 	["Garage", "garage", null],
 	["Settings", "settings", null],
@@ -108,12 +110,12 @@ func _process(_d: float) -> bool:
 		return false
 	if step == screens.size() + 3:
 		var rows := find(g.hud.screen, func(n): return n is Home.Row)
-		check(rows.size() == 5, "the main menu shows its five modes (drift is the fifth)")
+		check(rows.size() == 5, "the main menu shows its five modes (drift is the first)")
 		if rows.size() > 0:
 			var before := g.hud.screen
 			press(rows[0].get_global_rect().get_center(), true)
 			press(rows[0].get_global_rect().get_center(), false)
-			check(g.hud.screen != before, "a tap on Championship opens the cups")
+			check(g.hud.screen != before, "a tap on Drift opens the drift modes")
 		print("FAILED: %d" % fails if fails else "ALL PASSED")
 		quit(1 if fails else 0)
 		step += 1
