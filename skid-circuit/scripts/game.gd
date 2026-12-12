@@ -758,7 +758,7 @@ func _home_rows() -> Array:
 	# drift mode (Guillaume, 2026-12-11: "the fun part is the drift"): scored slides, no rivals
 	var dbest := 0
 	var dname := ""
-	for id in Tracks.drift_only() + Cups.open_tracks():
+	for id in Tracks.drift_only():
 		var d := Tracks.by_id(id)
 		var b := Save.drift_best(id)
 		if b > dbest:
@@ -799,7 +799,8 @@ func show_tracks(kind: String) -> void:
 	# grouped by ground, road then dirt, under one tag each (the class is picked after the circuit)
 	var ids := Cups.open_tracks()
 	if kind == "drift":
-		ids = Tracks.drift_only() + ids  # the drift tracks first
+		# only the tracks built for drifting (Guillaume, 2026-12-12: "drop the ones that are not fit")
+		ids = Tracks.drift_only()
 	var grounds := []
 	for id in ids:
 		if not grounds.has(Tracks.surface(Tracks.by_id(id))):
@@ -836,7 +837,7 @@ func show_tracks(kind: String) -> void:
 			t.extra.add_child(Medals.make(id, "", 22.0))
 		elif kind == "drift":
 			t.extra.add_child(Medals.drift(d, 22.0))
-	if Cups.open_tracks().size() < 13:
+	if kind != "drift" and Cups.open_tracks().size() < 13:
 		hud.note(v, "More circuits open as you win cups.", 15)
 	hud.back_button("Back", "menu")
 	hud.focus_first()
