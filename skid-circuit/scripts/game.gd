@@ -172,7 +172,7 @@ func start_race(def: Dictionary, opts := {}) -> void:
 		ro.laps = Drift.LAPS
 		ro.tuning = Sim.HANDLING[Drift.LEVEL].duplicate()
 		ro.tuning.merge(Drift.TUNING, true)
-		drift = Drift.new()
+		drift = Drift.new(t.half)
 	ro.player_color = Garage.paint()
 	ro.player_model = Garage.model_index()
 	# a cup is raced in its class of car: yours if it fits, else your car in that class

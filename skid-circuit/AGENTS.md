@@ -145,10 +145,11 @@ physics, drafting, road dirt".
   alone on the Medium feel with `Drift.TUNING` over it (`lift`: the throttle stays half on in a held turn so a
   slide is driven, not bogged). Scoring: a slide (over ~10 degrees, over 11 m/s) fills a chain by angle and
   speed; a new slide within `GRACE` links (+x1) only if the slide before lasted `MIN_LINK` s, each
-  `HOLD_STEP` (5) s of one slide adds x1, up to x8 (2026-12-12: "Drift multiplier goes up too quickly");
+  `HOLD_STEP` (3) s of one slide adds x1, up to x8 (2026-12-12: "Drift multiplier goes up too quickly",
+  then 5 s / 1 s was "hard to keep the multiplier up": a 0.18 s-reaction test driver averaged x1.6);
   when the grace runs out the chain x multiplier is banked. A wall (`Car.knocks`, counted in `step_car`
-  because the renderer eats `hit`) or leaving the track (centre past the road and its kerb, apron
-  included, for `OFF_GRACE` s) loses the chain AND takes `PENALTY` points off the score ("I should be
+  because the renderer eats `hit`) or leaving the track (all four wheels past the edge line: centre
+  `OFF_MARGIN` m past the road and its kerb, apron included, for `OFF_GRACE` s; `Drift.new(track.half)`) loses the chain AND takes `PENALTY` points off the score ("I should be
   penalized for going off track"). Medals are scores (`Drift.targets`: `PER_RADIAN` = the keyboard
   drifter's slide points per radian per lap, before multipliers; bronze x1.5, silver x3, gold x5);
   best score per circuit in save section `drift`. HUD: score in the time card, chain + multiplier + grace bar
