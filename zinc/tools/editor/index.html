@@ -632,13 +632,14 @@ function resnap(key, hi) {
     }
     if (!isChained(r.from)) { const m2 = mouthOffWalls(m, r.from); if (m2) { m = m2; msgs.push("mouth moved off the wall beside it"); } }
     if ((r.from === "L" || r.from === "R") && Math.abs(m[0] - K.W / 2) < K.MOUTH_CENTRE_CLEAR) m = [K.W / 2 + Math.sign(m[0] - K.W / 2 || 1) * (K.MOUTH_CENTRE_CLEAR + 0.2), m[1]];
-    r.mouth = rp(m); delete r.dir;
+    // a hand-set `dir` is kept unless the mouth itself was dragged (dragging a via point lost it, 2026-12-12)
+    r.mouth = rp(m); if (hi === 0) delete r.dir;
     if (Array.isArray(r.exit)) {
       const e = cell(r.exit[r.exit.length - 1]); const c = connectTo(e, key, false);
       if (!r.to) { if (c) { r.exit[r.exit.length - 1] = rp(c.p); msgs.push(`exit hands the ball to ${c.say}`); r.to = c.to; } }
     }
   } else if (k === "tracks") {
-    const t = desc.tracks[n]; delete t.dir;
+    const t = desc.tracks[n]; if (hi === 0) delete t.dir;
     const e = cell(t.end[t.end.length - 1]); const c = connectTo(e, key, true);
     if (!t.to && c) { t.end[t.end.length - 1] = rp(c.p); msgs.push(`end hands the ball to ${c.say}`); t.to = c.to; }
   } else if (k === "rails") {

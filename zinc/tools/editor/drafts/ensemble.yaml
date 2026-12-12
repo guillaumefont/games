@@ -1,18 +1,19 @@
-# ENSEMBLE draft, designed with Guillaume in the thread (step 44: his editor export, straight climbs)
-board: {id: ensemble, name: ENSEMBLE, about: 'Designed step by step with Guillaume, 2026-12-12 (step 44)'}
+# ENSEMBLE draft, designed with Guillaume in the thread (step 45)
+board: {id: ensemble, name: ENSEMBLE, about: "Step 45 \xB7 ramp 1 mouth back on the left, straight climbs, ramp 3 1 cm right"}
 table: {length: 107, ramps_outside: true, corner: square, shooter_top: 40}
 bottom: {inlane: 4.2, outlane: 3.75, top: 34}
 ramps:
   A:
     name: RAMP 1
     from: R
-    mouth: [16.5, 41.1]
+    mouth: [8.5, 48]
     lead: 5
     kind: plastic>wire
     plastic_to: 0.2
     via:
-    - [-0.8, 74.7]
-    - [0, 86]
+    - [3.4, 58]
+    - [3.4, 76]
+    - [1, 90]
     - [8, 100]
     - [29, 90]
     - [22, 74]
@@ -71,10 +72,10 @@ ramps:
     lead: 3
     kind: plastic>wire
     via:
-    - [13.3, 68.5]
-    - [12.8, 75.6]
-    - [13.3, 80.6]
-    - [16.7, 83.4]
+    - [14.3, 68.5]
+    - [13.8, 75.6]
+    - [14.3, 80.6]
+    - [17.7, 83.4]
     - [22.3, 85.9]
     - [27.2, 85.8]
     - [30.59, 84.66]
@@ -121,6 +122,7 @@ tracks:
     width: 4.4
     to: open
     walls: both
+    dir: [-0.5106, 0.8598]
 rails:
   kickback deflector:
     pts:

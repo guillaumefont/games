@@ -363,7 +363,7 @@
    "board": {
     "id": "ensemble",
     "name": "ENSEMBLE",
-    "about": "Designed step by step with Guillaume, 2026-12-12 (step 44)"
+    "about": "Step 45 · ramp 1 mouth back on the left, straight climbs, ramp 3 1 cm right"
    },
    "table": {
     "length": 107,
@@ -381,20 +381,24 @@
      "name": "RAMP 1",
      "from": "R",
      "mouth": [
-      16.5,
-      41.1
+      8.5,
+      48
      ],
      "lead": 5,
      "kind": "plastic>wire",
      "plastic_to": 0.2,
      "via": [
       [
-       -0.8,
-       74.7
+       3.4,
+       58
       ],
       [
-       0,
-       86
+       3.4,
+       76
+      ],
+      [
+       1,
+       90
       ],
       [
        8,
@@ -531,19 +535,19 @@
      "kind": "plastic>wire",
      "via": [
       [
-       13.3,
+       14.3,
        68.5
       ],
       [
-       12.8,
+       13.8,
        75.6
       ],
       [
-       13.3,
+       14.3,
        80.6
       ],
       [
-       16.7,
+       17.7,
        83.4
       ],
       [
@@ -674,7 +678,11 @@
      ],
      "width": 4.4,
      "to": "open",
-     "walls": "both"
+     "walls": "both",
+     "dir": [
+      -0.5106,
+      0.8598
+     ]
     }
    },
    "rails": {
