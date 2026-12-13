@@ -624,6 +624,10 @@ def _upper(b, u, k=0):
     ln = float(u.get("length", 6.0))
     rest, up = float(u.get("rest", -30)), float(u.get("up", 28))
     fl = {"pivot": list(piv), "right": right, "len": ln, "rest": rest, "up": up}
+    if "speed" in u:
+        # Guillaume, 2026-12-13: the U flipper "is very close, the shot should be powerful": a short
+        # flipper swings faster (rad/s; the main flippers swing at 48)
+        fl["speed"] = float(u["speed"])
     if k == 0:
         b.spec["upper"] = fl
     else:
@@ -915,6 +919,10 @@ def _ramp(b, rid, r, i):
         spec["floor_sides"] = True  # low somewhere past its mouth: its sides are walls on the floor too
     if r.get("from") == "plunger":
         spec["exit_keep"] = 1.0     # a launch ramp only guides the launch: it keeps its speed
+    if "exit_keep" in r:
+        # Guillaume, 2026-12-13: balls out of ramp 3's left end must still drop onto the U flipper
+        # to be fed back in: a lower share keeps them from rushing past it
+        spec["exit_keep"] = float(r["exit_keep"])
     if "inner_half" in r:
         spec["inner_half"] = float(r["inner_half"])   # this ramp's own inside half-width
     if back_tip:

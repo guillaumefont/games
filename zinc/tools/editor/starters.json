@@ -742,7 +742,8 @@
      "side": "left",
      "length": 6,
      "rest": -72,
-     "up": -34.0
+     "up": -34.0,
+     "speed": 90
     }
    ],
    "gates": {

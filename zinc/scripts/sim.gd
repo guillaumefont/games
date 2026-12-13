@@ -83,6 +83,7 @@ class Flipper:
 	var w := 0.0
 	var held := false
 	var len := Table.FLIP_LEN
+	var speed := FLIP_UP_SPEED    # rad/s going up (a short upper flipper may swing faster)
 	var layer := 0             # Table.DECK for the mezzanine's flippers
 
 	func angle() -> float:
@@ -213,6 +214,8 @@ func _init(seed_value: int = 1, board: Dictionary = {}) -> void:
 		up.len = table.upper.len
 		up.rest = deg_to_rad(table.upper.rest)
 		up.up = deg_to_rad(table.upper.up)
+		if float(table.upper.get("speed", 0.0)) > 0.0:
+			up.speed = float(table.upper.speed)
 		up.a = up.rest
 	flippers.append(up)
 	# the mezzanine's own flippers (flippers[3...]), on its layer, worked by their side's button
@@ -458,7 +461,7 @@ func _move_flippers(h: float) -> void:
 		var target := f.up if f.held else f.rest
 		var old := f.a
 		if f.a < target:
-			f.a = minf(target, f.a + FLIP_UP_SPEED * h)
+			f.a = minf(target, f.a + f.speed * h)
 		elif f.a > target:
 			f.a = maxf(target, f.a - FLIP_DOWN_SPEED * h)
 		f.w = (f.a - old) / h

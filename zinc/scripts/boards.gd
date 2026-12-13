@@ -58,6 +58,7 @@ const GENERATED := [
 			"len": 6.0,
 			"rest": -72.0,
 			"up": -34.0,
+			"speed": 90.0,
 		},
 		"rails": [
 			[
