@@ -140,6 +140,16 @@ physics, drafting, road dirt".
   over one soft blurred shadow (`Garage.shadow`), with a fading light pool and no drawn rim. The race keeps
   `cars/<id>.png`. The garage / car pick column fills the screen's height; spare room goes above the car and
   above the ratings, so car + name float mid-screen and the controls sit at the bottom.
+- **Baked light on every car** (Guillaume, 2026-12-13: "I want each car to be carefully designed with
+  baked-in ambient occlusion, shading, etc."). `draw_cars.py` no longer paints fake gradients for shading:
+  it renders each car flat (`flat` / `flat_clean` modes: dark lines and faces kept, painted gradients and
+  white fake highlights dropped) plus a glass mask, and `tools/cars/bake.py` lights it. A height map comes
+  from the drawing (body: rounded shoulder from the outline + wide parts crowning; cabin = the glass and the
+  roof it frames, raised again; dark vents sink in), then normals, ambient occlusion over four radii, a sky
+  + key light, and a studio environment (two long soft boxes, a bounce card, a dark floor) reflected by the
+  clear coat and the glass. Paint stays grey near the shader's `ref`, so any paint keeps the light. Glass
+  is any fill `url(#glass...)`, `url(#hglass)` or `url(#hsky)`: give a new car's glass one of those so its
+  cabin rises. Tune the look in `bake.py`'s constants, not per car. Needs numpy + scipy.
 - **Every menu is balanced** (Guillaume, 2026-12-09: "make sure that every menu is balanced... the pause menu
   is tiny on the top, so is the end of race menu"). `Hud.open_screen` is a column: the content (title, rule,
   subtitle, rows) in a scroll that is at least the screen's height and centres a short screen in it, then an
