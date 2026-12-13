@@ -111,9 +111,14 @@ func _ready() -> void:
 			"drift_results":  # a made-up drift run's results
 				start_race(Tracks.ALL[0], {"mode": "drift"})
 				drift.score = 12840
-				drift.best_chain = 5120
+				drift.best_corner = 2140
+				drift.judged = 16
+				drift.score_sum = 16 * 71
+				drift.links = 5
+				drift.best_streak = 3
 				drift.drift_time = 61.0
-				drift.lost = 4
+				drift.lost = 1
+				drift.penalties = 300
 				show_results()
 
 
@@ -157,7 +162,7 @@ func start_race(def: Dictionary, opts := {}) -> void:
 		ro.rivals = 0
 		ro.player_slot = 0
 		ro.laps = Drift.LAPS
-		drift = Drift.new(t.half)
+		drift = Drift.new(t)
 	ro.player_color = Garage.paint()
 	ro.player_model = Garage.model_index()
 	# the car picked for the run: yours if it is of that class, else your car in that class
@@ -304,28 +309,26 @@ func _on_event(e: Dictionary) -> void:
 		_after_finish = 0.0
 
 
-## Drift scoring events: a slide linked into the chain, a chain banked, a chain lost.
+## Drift scoring events: a bend entered still in the drift (linked), a bend judged, off the track.
 func _on_drift(e: Dictionary) -> void:
 	match e.type:
 		"link":
 			sfx.shot("beep", 0.5)
-			hud.drift_pop("x%d" % e.mult)
-		"bank":
-			hud.drift_bank(Drift.praise(e.points), "+" + _thousands(e.points))
-			sfx.shot("win" if e.points >= 1500 else "beep", 0.45 if e.points >= 1500 else 0.7)
+			hud.drift_pop("LINK")
+		"judge":
+			if e.off:
+				return  # already said: OFF TRACK
+			var bits := ["+" + _thousands(e.points)]
+			if e.linked:
+				bits.append("linked" if e.streak < 2 else "%d linked" % e.streak)
+			hud.drift_bank("%s  %d" % [Drift.praise(e.score), e.score], "  ·  ".join(bits), e.score < 45)
+			sfx.shot("win" if e.score >= 80 else "beep", 0.45 if e.score >= 80 else 0.7)
 			var tg := _drift_next_target()
 			if tg != hud.drift_target:
 				hud.drift_target = tg
 		"lost":
-			var word := "WALL" if e.why == "wall" else "OFF TRACK"
 			var pen: int = e.get("penalty", 0)
-			var drop: int = e.get("drop", 0)
-			var bits := []
-			if drop > 0:
-				bits.append("back to x1")
-			if pen > 0:
-				bits.append("-%s" % _thousands(pen))
-			hud.drift_bank(word, "  ·  ".join(bits), true)
+			hud.drift_bank("OFF TRACK", "bend scores 0" + (("  ·  -%s" % _thousands(pen)) if pen > 0 else ""), true)
 			sfx.shot("whoosh", 0.8)
 
 
@@ -681,7 +684,7 @@ func _home_rows() -> Array:
 func show_tracks(kind: String) -> void:
 	var titles := {"drift": "Score Attack", "drift_race": "Race"}
 	var subs := {"drift_race": "Three rivals, two laps, drift scoring. The most points wins, not the first home: but once a car finishes, every car still racing loses %d points a second." % Drift.BLEED,
-		"drift": "Two laps, alone. Hold a turn to slide: angle and speed score. Link slides to multiply. A wall puts the multiplier back to x1; leaving the track does too and costs %d points." % Drift.PENALTY}
+		"drift": "Two laps, alone. Every bend is judged out of 100: angle, staying sideways, and passing close to the clipping post. Swing straight from one slide into the next to link: +50%%. Leaving the track zeroes the bend and costs %d points." % Drift.PENALTY}
 	var v := hud.open_screen(titles[kind], subs[kind], 620)
 	hud.screen.set_meta("sub", true)
 	# one big circuit at a time, flipped by a swipe or the arrows like the garage's cars (Guillaume,
@@ -1356,9 +1359,10 @@ func _drift_results() -> void:
 	var rows := [
 		["Score", _thousands(drift.score)],
 		["Best before", _thousands(before) if before > 0 else "-"],
-		["Biggest chain", _thousands(drift.best_chain)],
+		["Average corner", ("%d / 100" % drift.average()) if drift.judged > 0 else "-"],
+		["Best corner", _thousands(drift.best_corner)],
+		["Corners linked", ("%d of %d" % [drift.links, drift.judged]) if drift.judged > 0 else "-"],
 		["Time sliding", "%.0f s" % drift.drift_time],
-		["Chains lost", str(drift.lost)],
 		["Penalties", ("-" + _thousands(drift.penalties)) if drift.penalties > 0 else "-"],
 		["Bronze · silver · gold", "%s · %s · %s" % [_thousands(tg[0]), _thousands(tg[1]), _thousands(tg[2])]],
 	]
