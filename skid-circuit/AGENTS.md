@@ -247,6 +247,9 @@ physics, drafting, road dirt".
 - **Light wind** (Guillaume, 2026-12-12: "You can do a light wind effect (incl main menu)"): `Ui.Wind`, thin
   streaks drifting back along the accent stripe behind the cars (white on the stripe, faint ink beside it),
   on the main menu (Carbon only) and on both Drift cards. Keep it faint: he called animated scenes "cheesy".
+- **Dirt runs slower** (Guillaume, 2026-12-13: "It's too hard to stay on track on dirt"): `top_gravel`
+  0.85 of the top speed on gravel, grip and slide unchanged (still loose and progressive). A clumsy test
+  thumb went off 17 times in two laps on dirt vs 8.5 on tarmac; now ~7. `tools/probe/dirt.gd` measures it.
 - **The wheel holds the slide angle** (Guillaume, 2026-12-12: "I was imagining bliss while chasing the right
   angle but that's not happening, I'm struggling"). The handling set how fast the nose swings, while grip
   caps how fast the path can follow, so any wheel past the grip limit made the angle grow until the spin

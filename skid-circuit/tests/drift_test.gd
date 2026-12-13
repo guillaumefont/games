@@ -327,6 +327,15 @@ func thumb() -> void:
 	check(avg > 40.0 and avg < 80.0, "the judges give the thumb's bends %.0f / 100 on average" % avg)
 	var tg := Drift.MEDAL_SHARE
 	check(share > tg[0] * 0.8 and share < tg[2], "the thumb scores %.2f of par: around bronze (%.2f), under gold (%.2f)" % [share, tg[0], tg[2]])
+	# dirt (Guillaume, 2026-12-13: "It's too hard to stay on track on dirt"): a clumsy thumb leaves
+	# the dirt road no more often than the tarmac one
+	var clumsy := {"line": 2.0, "mid": 1.0, "wobble": 0.18, "react": 0.3}
+	var offs := {"": 0.0, "-dirt": 0.0}
+	for ground in offs:
+		for id in ids:
+			for sd in 2:
+				offs[ground] += ThumbDrift.drive(Tracks.by_id(id + ground), tuning, clumsy, sd + 1).get("lost_off", 0) / (ids.size() * 2.0)
+	check(offs["-dirt"] <= offs[""] * 1.1, "a clumsy thumb goes off %.1f times a run on dirt, %.1f on tarmac" % [offs["-dirt"], offs[""]])
 
 
 ## The drifting keyboard driver (Drift.bot_key with a human's 0.15 s reaction) runs two laps.
