@@ -48,6 +48,7 @@ func _init() -> void:
 	# it carries the race so the cars are drawn on it
 	check(ui.minimap.visible and not ui.minimap.bg and ui.minimap.ink and ui.minimap.race != null,
 		"minimap: outline only, no background, cars on it")
+	check(ui.MINIMAP >= 130.0, "minimap: a tad bigger than the old 110 px panel")
 
 	main._toggle_pause()
 	await frames(3)

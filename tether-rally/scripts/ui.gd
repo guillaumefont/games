@@ -42,7 +42,7 @@ signal restore_pressed        # Settings: restore purchases
 signal starter_pressed        # the Starter pack card on the results
 signal privacy_pressed        # Settings: privacy choices (the ad consent form)
 
-const MINIMAP := 110.0
+const MINIMAP := 135.0   # a tad bigger once it lost its panel (Guillaume, 2026-12-13)
 const C_PANEL := Color(0.035, 0.075, 0.082, 0.92)
 const C_FG := Color("#f3efe6")
 const C_MUTED := Color("#9fb3b0")
