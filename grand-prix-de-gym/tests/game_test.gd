@@ -49,6 +49,28 @@ func play_well(ev: GymEvent) -> void:
 		ev.update(DT)
 
 
+## Plays a routine by drawing each next move as early as possible (before its moment): she must
+## do every one by herself at the right moment (Guillaume, 2026-12-13).
+var _armed_seen := 0
+
+
+func play_ahead(ev: GymEvent) -> void:
+	var guard := 0
+	while not (ev.is_done() and ev.result_in <= 0.0) and guard < 120 * 120:
+		guard += 1
+		if ev is VaultEvent and (ev as VaultEvent).phase in ["ready", "run"]:
+			ev.tap(400.0)
+		var cd := ev.current()
+		if not cd.is_empty() and not ev.armed and ev.can_arm():
+			if not ev.timing_ok():
+				ev.input(cd.dir)
+				if ev.armed:
+					_armed_seen += 1
+			elif ev.perfect_now():
+				ev.input(cd.dir)   # a vault figure right after the push: no time to draw it before
+		ev.update(DT)
+
+
 ## Lets the routine run with no input at all.
 func play_idle(ev: GymEvent) -> void:
 	var guard := 0
@@ -88,6 +110,20 @@ func _init() -> void:
 				check(is_equal_approx(ev.d_score, ev.best_d), tag + ": every figure counted (D %.1f)" % ev.d_score)
 				check(is_equal_approx(ev.e_score, 10.0), tag + ": no deduction (E %.2f %s)" % [ev.e_score, ", ".join(ev.notes)])
 				check(Rules.medal(ev.total(), ev.best_d + 10.0) == "or", tag + ": gold")
+
+	print("next move drawn in advance")
+	for app: String in ["vault", "bars", "floor", "beam"]:
+		for lv: int in [0, 9]:
+			_armed_seen = 0
+			var ea := Game.make_event(app, lv, 1)
+			play_ahead(ea)
+			var tag2 := "%s level %d" % [app, lv + 1]
+			check(_armed_seen * 2 >= ea.cards.size(), tag2 + ": moves can be drawn early (%d of %d)" % [_armed_seen, ea.cards.size()])
+			check(ea.fail == "" and not ea.fell and is_equal_approx(ea.d_score, ea.best_d), tag2 + ": every early move is done (D %.1f / %.1f)" % [ea.d_score, ea.best_d])
+			check(is_equal_approx(ea.e_score, 10.0), tag2 + ": on time, no deduction (E %.2f %s)" % [ea.e_score, ", ".join(ea.notes)])
+	var ew := Game.make_event("beam", 0, 1)
+	ew.input("D" if ew.current().dir != "D" else "U")
+	check(not ew.armed and ew.e_score < 10.0, "a wrong gesture is not kept and costs points as before")
 
 	print("doing nothing")
 	var v := Game.make_event("vault", 0, 1)

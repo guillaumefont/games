@@ -24,6 +24,10 @@ var sounds: PackedStringArray = []
 ## A shape takes a moment to draw: when the finger starts drawing it while the gesture is due,
 ## its timing counts from that start, and the window stays open until the finger lifts.
 var stroke_in := false
+## The next move was drawn early (before its moment): she does it by herself at the right moment.
+## Guillaume, 2026-12-13: "pas seulement quand le geste est dans le carré", the next one, earlier.
+var armed := false
+var armed_idx := -1
 
 
 func spd() -> float:
@@ -93,6 +97,14 @@ func update(dt: float) -> void:
 	if result_in > 0.0:
 		result_in -= dt
 	_step(dt)
+	if armed:
+		var cd := current()
+		if cd.is_empty() or cd.done or idx != armed_idx or phase == "done":
+			armed = false
+		elif perfect_now():
+			armed = false
+			stroke_in = false
+			gesture(cd.dir)
 
 
 func _step(_dt: float) -> void:
@@ -101,6 +113,30 @@ func _step(_dt: float) -> void:
 
 func gesture(_dir: String) -> void:
 	pass
+
+
+## A gesture from the player. The right gesture for the next move, drawn before its moment, is
+## kept ("Prête !") and done at the best moment; anything else goes to gesture() as before.
+func input(dir: String) -> void:
+	var cd := current()
+	if not cd.is_empty() and dir == cd.dir and not timing_ok() and not stroke_in and can_arm():
+		if not armed:
+			armed = true
+			armed_idx = idx
+			say("Prête !", Rules.GOOD)
+			sound("tap")
+		return
+	gesture(dir)
+
+
+## True when the next move can be drawn in advance now (she is on her way to it).
+func can_arm() -> bool:
+	return false
+
+
+## True at the best moment for the next move: where a move drawn in advance is done.
+func perfect_now() -> bool:
+	return in_window()
 
 
 ## A tap (no swipe). lx is the logical x of the finger (0-800).

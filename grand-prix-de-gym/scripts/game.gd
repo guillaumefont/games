@@ -472,8 +472,9 @@ func _send(dir: String) -> void:
 	stroke_used = true
 	var before := ev.idx
 	var e := ev.e_score
-	ev.gesture(dir)
-	if ev.idx > before:
+	var was_armed := ev.armed
+	ev.input(dir)
+	if ev.idx > before or (ev.armed and not was_armed):
 		stroke_col = Rules.GOOD
 	elif ev.e_score < e:
 		stroke_col = Rules.BAD

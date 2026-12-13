@@ -121,6 +121,18 @@ func in_window() -> bool:
 	return phase == "walk" and anim.is_empty() and not cd.is_empty() and on_mark(cd)
 
 
+func can_arm() -> bool:
+	return phase == "walk"
+
+
+## Near the middle of the spot (or as soon as she waits at the end, for the half-turn).
+func perfect_now() -> bool:
+	var cd := current()
+	if not in_window():
+		return false
+	return cd.key == "demitour" or s >= cd.s - zone_half(cd) * 0.3
+
+
 func gesture(dir: String) -> void:
 	var cd := current()
 	if cd.is_empty() or phase != "walk" or not anim.is_empty():
