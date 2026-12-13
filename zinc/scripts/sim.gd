@@ -62,7 +62,7 @@ const DOOR_TIME := 20.0
 class Ball:
 	var p := Vector2.ZERO
 	var v := Vector2.ZERO
-	var state := "play"        # play, held (saucer), door (in the trapdoor), gone
+	var state := "play"        # play, held (saucer), door (in the trapdoor), locked (stored in a ball lock), gone
 	var z := 0.0               # height above the playfield (ramp, saucer)
 	var layer := 0             # 0 the playfield, n on ramp n-1
 	var ramp_i := 0            # where on the ramp's centre line the ball was last
@@ -330,6 +330,7 @@ func _new_ball(next: bool) -> void:
 	ball_save_armed = true
 	skill_lane = (ball_no * 3 + orders_total) % 4
 	_add_ball_in_lane(0.0)
+	_restock_lock()
 	say("BALL %d" % ball_no, "SHOOT FOR THE LIT LANE" if skill_lane >= 0 else "", 2.0)
 
 
@@ -361,7 +362,7 @@ func _count(key: String, n: int = 1) -> void:
 func balls_live() -> int:
 	var n := 0
 	for b in balls:
-		if b.state != "gone":
+		if b.state != "gone" and not (b.state == "locked" and b.hold < 0.0):
 			n += 1
 	return n
 
@@ -799,6 +800,15 @@ func _cross(b: Ball, from: Vector2, s: Table.Sensor) -> void:
 ## Ramps and the saucer move the ball outside the physics.
 func _special(b: Ball, dt: float) -> void:
 	match b.state:
+		"locked":
+			if b.hold > 0.0:     # released: out of the scoop one after the other
+				b.hold -= dt
+				if b.hold <= 0.0:
+					b.state = "play"
+					b.z = 0.0
+					b.p = table.scoop + table.scoop_kick.normalized() * 1.6
+					b.v = table.scoop_kick
+					_event("eject", 0)
 		"held":
 			b.hold -= dt
 			b.z = -0.7
@@ -846,6 +856,9 @@ func _special(b: Ball, dt: float) -> void:
 			else:
 				b.still = 0.0
 			if table.has_scoop and b.layer == 0 and b.p.distance_to(table.scoop) < Table.SCOOP_R and b.v.length() < Table.SCOOP_MAX_SPEED:
+				if not table.lock_slots.is_empty() and not multiball:
+					_lock_ball(b)
+					return
 				b.state = "held"
 				b.hold = 1.4
 				b.p = table.scoop
@@ -1216,7 +1229,7 @@ func _on(kind: String, id: int, value: float) -> void:
 				_count("bank")
 				drops = _blank("drop")
 				_raise_drops()
-				if not multiball and not lock_lit:
+				if not multiball and not lock_lit and table.lock_slots.is_empty():
 					lock_lit = true
 					say("CROISSANTS", "LOCK IS LIT", 2.0)
 				else:
@@ -1254,6 +1267,8 @@ func _on(kind: String, id: int, value: float) -> void:
 		"scoop":
 			_count("scoop")
 			add_score(SCORES.scoop)
+			if id == 1:
+				return      # a ball stored in the lock (_lock_ball says so itself)
 			if table.has_crates and not crates_up and crate_rebuild <= 0.0:
 				add_score(SCORES.cellar)
 				_count("cellar")
@@ -1347,15 +1362,57 @@ func _order_progress(what: String, n: int) -> void:
 			say("EXTRA BALL", "IS LIT AT THE TILL", 2.0)
 
 
-func _start_multiball() -> void:
+## La Cafetiere (spec.lock): the ball is stored in the next place of the glass tube and a new one
+## is served; the ball that takes the last place lets them all out of the scoop: multiball.
+func _lock_ball(b: Ball) -> void:
+	b.v = Vector2.ZERO
+	_event("scoop", 1)
+	if locks < table.lock_slots.size() - 1:
+		b.state = "locked"
+		b.hold = -1.0
+		b.p = table.lock_slots[locks]
+		b.z = table.lock_z
+		locks += 1
+		say("BALL %d STORED" % locks, "LA CAFETIÈRE", 2.0)
+		_event("lock", locks)
+		_add_ball_in_lane(0.8)
+		return
+	b.state = "locked"
+	b.hold = 1.0
+	b.p = table.scoop
+	b.z = -0.7
+	var k := 0
+	for o in balls:
+		if o.state == "locked" and o.hold < 0.0:
+			k += 1
+			o.hold = 1.0 + 0.9 * k
+	locks = 0
+	_start_multiball(false)
+
+
+## A new ball after a drain: the balls stored in the lock are still there.
+func _restock_lock() -> void:
+	for k in mini(locks, table.lock_slots.size()):
+		var o := Ball.new()
+		o.id = _next_ball_id
+		_next_ball_id += 1
+		o.state = "locked"
+		o.hold = -1.0
+		o.p = table.lock_slots[k]
+		o.z = table.lock_z
+		balls.append(o)
+
+
+func _start_multiball(serve: bool = true) -> void:
 	multiball = true
 	jackpot = SCORES.jackpot
 	ball_save = MB_BALL_SAVE
 	ball_save_armed = true
 	say("HAPPY HOUR", "JACKPOT ON THE RAMP", 3.0)
 	_event("multiball", 0)
-	_add_ball_in_lane(0.6)
-	_add_ball_in_lane(1.6)
+	if serve:
+		_add_ball_in_lane(0.6)
+		_add_ball_in_lane(1.6)
 
 
 func _drain(id: int) -> void:

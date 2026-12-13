@@ -504,6 +504,40 @@ func _walls() -> void:
 			prism(soft(PackedVector2Array([a1 - p * hw, a1 + p * hw, a1 + p * hw + d * 2.2, a1 + d * 3.6, a1 - p * hw + d * 2.2]), 0.6), 3.0, 3.25, mat(GREEN))
 
 
+## La Cafetiere's glass tube (spec.lock): a clear tube along the stored balls' places, on top of
+## the block behind the scoop, with a zinc ring at each end.
+func _lock_tube() -> void:
+	var sl: Array[Vector2] = sim.table.lock_slots
+	if sl.size() < 2:
+		return
+	var y := sim.table.lock_z + Table.BALL_R
+	var pts: Array[Vector2] = []
+	pts.append(sl[0] - (sl[1] - sl[0]).normalized() * 1.5)
+	for i in sl.size() - 1:
+		for k in 4:
+			pts.append(sl[i].lerp(sl[i + 1], k / 4.0))
+	pts.append(sl[-1])
+	pts.append(sl[-1] + (sl[-1] - sl[-2]).normalized() * 1.5)
+	var line := []
+	for q in pts:
+		line.append(v3(q, y))
+	var g := StandardMaterial3D.new()
+	g.albedo_color = Color(0.8, 0.93, 1.0, 0.38)
+	g.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	g.roughness = 0.05
+	g.metallic_specular = 0.9
+	g.cull_mode = BaseMaterial3D.CULL_DISABLED
+	tube(line, Table.BALL_R + 0.25, g, 16)
+	# zinc rings at the ends and between the places
+	for q in [pts[0], pts[-1]]:
+		var ring := TorusMesh.new()
+		ring.inner_radius = Table.BALL_R + 0.15
+		ring.outer_radius = Table.BALL_R + 0.45
+		var n := add_mesh(ring, mat(ZINC, 0.3, 0.7), v3(q, y))
+		var d := (pts[1] - pts[0]) if q == pts[0] else (pts[-1] - pts[-2])
+		n.basis = Basis(Quaternion(Vector3.UP, Vector3(d.x, 0.0, -d.y).normalized()))
+
+
 ## Solid islands (spec.blocks): wood blocks filling the dead space between parts, a standup
 ## bank's body in green.
 func _blocks() -> void:
@@ -782,6 +816,7 @@ func _gen_targets() -> void:
 	if sim.table.has_scoop:
 		cyl(Table.SCOOP_R + 0.9, Table.SCOOP_R + 0.9, 0.08, v3(sim.table.scoop, 0.0), mat(ZINC, 0.3, 0.7), 24)
 		cyl(Table.SCOOP_R + 0.35, Table.SCOOP_R + 0.35, 0.1, v3(sim.table.scoop, 0.02), mat(Color("2a2522")), 24)
+	_lock_tube()
 	# a described board's spinner: a zinc blade hanging from a wire across its lane
 	for sd in sim.table.spec.get("sensors", []):
 		if sd.kind != "spinner" or spinner != null:
@@ -1534,7 +1569,8 @@ func _gen_inserts() -> void:
 		var x: float = o.guide_x * 0.5 if o.side == "left" else (o.guide_x + Table.PLAY_W) * 0.5
 		insert("orbit" if o.side == "left" else "orbit_r", arrow(Vector2(x, o.y0 + 6.0), 0.0, 1.4), AMBER)
 	if sim.table.has_scoop:
-		insert("scoop", circle_poly(sim.table.scoop + Vector2(0, -3.6), 1.0, 16), RED)
+		var ins := sim.table.scoop + (sim.table.scoop_kick.normalized() * 4.2 if not sim.table.lock_slots.is_empty() else Vector2(0, -3.6))
+		insert("scoop", circle_poly(ins, 1.0, 16), RED)
 	for i in 4:
 		var p := Vector2(18.75 + i * 3.5, 31.4)
 		insert("mult%d" % i, circle_poly(p, 1.25, 20), AMBER)
@@ -1671,7 +1707,7 @@ func _lamps() -> void:
 	lamp("jackpot", sim.multiball, true)
 	lamp("orbit", play and (sim.order == 3 or sim.combo > 0), true)
 	lamp("orbit_r", play and sim.combo > 0, true)
-	lamp("scoop", play and (sim.lock_lit or sim.extra_ball_lit or sim.order < 0), true)
+	lamp("scoop", play and (sim.lock_lit or sim.extra_ball_lit or sim.order < 0 or (not sim.table.lock_slots.is_empty() and not sim.multiball)), true)
 	for i in 3:
 		lamp("lock%d" % i, sim.locks > i or (sim.lock_lit and sim.locks == i), sim.lock_lit and sim.locks == i)
 	lamp("extra", sim.extra_ball_lit, true)

@@ -81,6 +81,9 @@ func _init() -> void:
 			check(events.get(kind, 0) > 0, "%s made (%d)" % [kind, events.get(kind, 0)])
 		if spec.has("scoop"):
 			check(events.get("scoop", 0) > 0, "saucer made (%d)" % events.get("scoop", 0))
+		if spec.has("lock"):
+			check(events.get("lock", 0) > 0 and events.get("multiball", 0) > 0, "La Cafetière: balls stored (%d), multiballs (%d)" % [events.get("lock", 0), events.get("multiball", 0)])
+			_lock_rules(spec)
 		if crated:
 			check(events.get("blast", 0) > 0, "crates blown up (%d)" % events.get("blast", 0))
 		if spec.has("stages"):
@@ -93,3 +96,54 @@ func _init() -> void:
 				check(events.get(kind, 0) > 0, "mezzanine: %s (%d)" % [kind, events.get(kind, 0)])
 	print("FAILED %d" % fails if fails > 0 else "ALL PASSED")
 	quit(1 if fails > 0 else 0)
+
+
+## Sink a ball in the scoop: the free ball in play.
+func _sink(sim: Sim) -> void:
+	for b in sim.balls:
+		if b.state == "play":
+			b.p = sim.table.scoop
+			b.v = Vector2.ZERO
+			b.layer = 0
+			b.z = 0.0
+			break
+	for i in 30:
+		sim.step()
+
+
+func _stored(sim: Sim) -> int:
+	var n := 0
+	for b in sim.balls:
+		if b.state == "locked" and b.hold < 0.0:
+			n += 1
+	return n
+
+
+## The ball lock (spec.lock): two balls stored, the third lets all three out; stored balls stay
+## for the next ball after a drain.
+func _lock_rules(spec: Dictionary) -> void:
+	var sim := Sim.new(7, spec)
+	sim.step({"start": true})
+	_sink(sim)
+	check(_stored(sim) == 1 and sim.balls_live() == 1, "1st ball stored, a new one served")
+	_sink(sim)
+	check(_stored(sim) == 2 and sim.balls_live() == 1, "2nd ball stored")
+	_sink(sim)
+	var out := 0
+	for i in int(4.0 * Sim.HZ):
+		sim.step()
+		for e in sim.events:
+			if e[0] == "eject":
+				out += 1
+	check(sim.multiball and _stored(sim) == 0 and out == 3, "3rd ball: all three come out of the scoop, multiball (%d ejects)" % out)
+	var sim2 := Sim.new(8, spec)
+	sim2.step({"start": true})
+	sim2.ball_save = 0.0
+	_sink(sim2)
+	for b in sim2.balls:
+		if b.state == "play":
+			b.p = Vector2(Table.PLAY_W * 0.5, -5.0)
+			b.v = Vector2(0, -50)
+	for i in int(8.0 * Sim.HZ):
+		sim2.step()
+	check(sim2.ball_no == 2 and _stored(sim2) == 1, "after a drain the stored ball is still there (ball %d, %d stored)" % [sim2.ball_no, _stored(sim2)])

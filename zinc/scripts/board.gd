@@ -9,6 +9,8 @@ extends RefCounted
 ##   orbits:   [{side: "left"|"right", guide_x, y0, y1, gate (default true)}]
 ##   ramps:    [{mouth: [x, y], dir: [x, y], half: mouth half-width, path: [[x, y, z]...], wire}]
 ##   scoop:    {p: [x, y], kick: [vx, vy]}
+##   lock:     {slots: [[x, y]...], z}  balls sunk in the scoop are stored there, the last one
+##             releases them all (multiball)
 ##   banks:    [{c: [x, y], n: [x, y], count, w}]   drop targets, facing n
 ##   standups: [{c: [x, y], n: [x, y], w}]
 ##   bumpers:  [[x, y]...]
@@ -92,6 +94,10 @@ static func build(t: Table, spec: Dictionary) -> void:
 	if t.has_scoop:
 		t.scoop = v2(spec.scoop.p)
 		t.scoop_kick = v2(spec.scoop.kick)
+	t.lock_slots.clear()
+	for q in spec.get("lock", {}).get("slots", []):
+		t.lock_slots.append(v2(q))
+	t.lock_z = float(spec.get("lock", {}).get("z", 2.6))
 	t.square_corner = spec.get("corner", "") == "square"
 	t.corner_r = float(spec.get("corner_r", 5.0))
 	_cabinet(t, spec)

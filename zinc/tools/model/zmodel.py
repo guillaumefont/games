@@ -449,6 +449,8 @@ def compile_board(desc, lenient=False):
         part(f"standup_banks.{name}", _standup_bank, name, t)
     if "scoop" in desc:
         part("scoop", _scoop, desc["scoop"])
+    if "lock" in desc:
+        part("lock", _lock, desc["lock"])
     for k in ("arrows", "paint", "sensors"):
         if k in desc:
             b.spec[k] = list(desc[k])
@@ -1184,6 +1186,17 @@ def _scoop(b, s):
         tgt = {"L": (20.0, 20.0), "R": (W - 20.0, 20.0)}[s.get("kick_to", "L")]
         v = mul(norm(sub(tgt, p)), float(s.get("speed", 150)))
     b.spec["scoop"] = {"p": list(p), "kick": [round(v[0], 1), round(v[1], 1)], "fixed": True}
+
+
+def _lock(b, lk):
+    """Guillaume, 2026-12-13: "storing balls here then releasing" (La Cafetiere, inside ramp 3's
+    curve). A ball that sinks in the scoop is stored in the next `slots` place (a glass tube drawn
+    over the block behind the scoop, `z` cm up) and a new ball is served; when the last place is
+    taken, every stored ball comes back out of the scoop: multiball. The slots sit inside a solid
+    block, so no ball in play can touch them."""
+    slots = [cell(q) for q in lk["slots"]]
+    b.spec["lock"] = {"slots": [[round(q[0], 2), round(q[1], 2)] for q in slots], "z": float(lk.get("z", 2.6))}
+    b.ok("scoop" in b.spec and len(slots) >= 2, "Ball lock", f"{len(slots)} places behind the scoop")
 
 
 # ------------------------------------------------------------------ crossing and spacing rules

@@ -268,7 +268,7 @@ func _follow(delta: float) -> void:
 		var live := 0
 		var top := -100.0
 		for b in sim.balls:
-			if b.state != "gone":
+			if b.state != "gone" and b.state != "locked":
 				live += 1
 				top = maxf(top, b.p.y)
 		want_full = 1.0 if live > 1 or not _follow_on else 0.0
