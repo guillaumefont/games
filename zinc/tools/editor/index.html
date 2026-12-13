@@ -236,7 +236,7 @@ function partLabel(key) {
   if (!key) return "board";
   const [k, n] = key.split(".");
   const nm = { ramps: "Ramp", tracks: "Lane", rails: "Wall", pops: "Bumpers", standups: "Target", bank: "Drop bank", scoop: "Scoop",
-    flaps: "Gate", spinners: "Spinner", upper: "Upper flipper", orbits: "Orbit", lanes: "Top lanes", bottom: "Lower third",
+    flaps: "Gate", spinners: "Spinner", blocks: "Block", cutouts: "Cutout", banks: "Drop row", gates: "One-way gate", upper: "Upper flipper", orbits: "Orbit", lanes: "Top lanes", bottom: "Lower third",
     crossings: "Crossing", pinches: "Spacing", shots: "Shot line", ends: "Track end" }[k] || k;
   if (k === "ramps" && desc.ramps && desc.ramps[n]) return `Ramp ${n} ${desc.ramps[n].name && desc.ramps[n].name !== n ? "· " + desc.ramps[n].name : ""}`;
   if (k === "upper") return `Upper flipper ${+n + 1}`;
@@ -846,6 +846,10 @@ function handles(key) {
   if ((k === "ramps" || k === "tracks") && part.curve === "bezier") H.push(...armHandles(key, part, H));
   else if (k === "rails") { const closed = isClosed(part);
     part.pts.forEach((_, i) => { if (closed && i === part.pts.length - 1) return; H.push({ p: cell(part.pts[i]), list: "pts", idx: i, set: (q) => { part.pts[i] = rp(q); if (closed && i === 0) part.pts[part.pts.length - 1] = rp(q); } }); }); }
+  else if (k === "blocks" || k === "cutouts")
+    part.pts.forEach((_, i) => H.push({ p: cell(part.pts[i]), list: "pts", idx: i, set: (q) => { part.pts[i] = rp(q); } }));
+  else if (k === "gates") { H.push(pt(part, "a")); H.push(pt(part, "b")); }
+  else if (k === "banks") H.push(pt(part, "at"));
   else if (k === "pops") H.push({ p: cell(desc.pops[+n]), set: (q) => { desc.pops[+n] = rp(q); } });
   else if (k === "standups" || k === "bank" || k === "scoop" || k === "spinners") H.push(pt(part, "at"));
   else if (k === "upper") {
@@ -873,7 +877,9 @@ function handles(key) {
 function isClosed(rl) { return rl.pts.length > 2 && dist(cell(rl.pts[0]), cell(rl.pts[rl.pts.length - 1])) < 0.5; }
 function allKeys() {
   const keys = [];
-  for (const k of ["ramps", "tracks", "rails", "standups", "flaps"]) for (const n of Object.keys(desc[k] || {})) keys.push(`${k}.${n}`);
+  for (const k of ["ramps", "tracks", "rails", "standups", "flaps", "blocks", "cutouts"]) for (const n of Object.keys(desc[k] || {})) keys.push(`${k}.${n}`);
+  (desc.banks || []).forEach((_, i) => keys.push(`banks.${i}`));
+  (desc.gates ? Object.keys(desc.gates) : []).forEach((n) => keys.push(`gates.${n}`));
   (desc.pops || []).forEach((_, i) => keys.push(`pops.${i}`));
   (desc.spinners || []).forEach((_, i) => keys.push(`spinners.${i}`));
   uppers().forEach((_, i) => keys.push(`upper.${i}`));
@@ -886,7 +892,8 @@ function allKeys() {
 function partLines(key) {
   const [k] = key.split("."); const H = handles(key);
   if (k === "ramps" || k === "tracks") { const t = (result && result.tracks || []).find((t) => keyOfTrack(t.name) === key); return [t ? t.pts : H.filter((h) => !h.arm).map((h) => h.p)]; }
-  if (k === "rails" || k === "orbits") return [H.map((h) => h.p)];
+  if (k === "rails" || k === "orbits" || k === "gates") return [H.map((h) => h.p)];
+  if (k === "blocks" || k === "cutouts") { const q = H.map((h) => h.p); return [q.concat([q[0]])]; }
   if (k === "lanes") return desc.lanes.guides.map((x) => [[+x, +desc.lanes.y[0]], [+x, +desc.lanes.y[1]]]);
   if (k === "bottom") { const B = bottomPoints(); if (!B) return []; const L1 = [B.guide, B.sling.concat([B.sling[0]]), B.corner, B.wall, [B.f.pivot, flipTip(B.f, B.f.rest)]]; return L1.concat(L1.map((l) => l.map(mir))); }
   return [];
@@ -903,6 +910,9 @@ function hitPart(p, tol) {
     const bias = (k === "ramps" ? 0.8 : 0) + (key === sel ? 0.8 : 0);
     const H = handles(key);
     for (const h of H) if (!h.arm || key === sel) consider(key, dist(p, h.p) - (k === "pops" ? K.BUMPER_R : 0));
+    if (k === "blocks" || k === "cutouts") { const q = H.map((h) => h.p); let inside = false;
+      for (let i = 0, j = q.length - 1; i < q.length; j = i++) if ((q[i][1] > p[1]) !== (q[j][1] > p[1]) && p[0] < (q[j][0] - q[i][0]) * (p[1] - q[i][1]) / (q[j][1] - q[i][1]) + q[i][0]) inside = !inside;
+      if (inside) consider(key, k === "cutouts" ? 0.9 : 0.6); }
     for (const line of partLines(key)) for (let i = 1; i < line.length; i++) consider(key, Math.max(0, dist(p, segProj(p, line[i - 1], line[i])) - width) + (k === "bottom" ? 0.6 : 0.3) - bias);
   }
   return best;
@@ -1117,6 +1127,11 @@ function inspector() {
     h += `<label>length <input type="range" min="4" max="7.6" step="0.2" data-f="length" value="${part.length}"><span>${part.length}</span></label>`;
   } else if (k === "rails") {
     h += `<label><input type="checkbox" data-f="round"${part.round !== false ? " checked" : ""}> rounded</label>`;
+  } else if (k === "blocks") {
+    h += `<label>look <select data-f="style">${opts([["", "wood"], ["hidden", "hidden (solid, not drawn)"], ["fill", "like the walls"]], part.style || "")}</select></label>`;
+    h += `<span class="hint">Drag corners; double-tap an edge to add one, a corner to remove it.</span>`;
+  } else if (k === "cutouts") {
+    h += `<span class="hint">A hole in the board. Drag corners; double-tap an edge to add one, a corner to remove it.</span>`;
   }
   h += `<button class="del" id="iDel">Delete</button>`;
   if (errs.length) h += `<div style="flex-basis:100%;color:var(--bad);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">⚠ ${esc(errs[0].rule + ": " + errs[0].detail)}${errs.length > 1 ? ` (+${errs.length - 1} more: tap the red pill)` : ""}</div>`;
@@ -1126,7 +1141,7 @@ function inspector() {
     const apply = () => {
       let v = inp.type === "checkbox" ? inp.checked : inp.value;
       if (inp.type === "range" || f === "count") v = +v;
-      if (v === "" && f === "from") delete part.from; else part[f] = v;
+      if (v === "" && (f === "from" || f === "style")) delete part[f]; else part[f] = v;
       if (inp.nextElementSibling && inp.type === "range") inp.nextElementSibling.textContent = v;
       if (f === "kind") { if (v === "plastic>wire") part.plastic_to = part.plastic_to || 0.35; else delete part.plastic_to; }
       if (f === "from") delete part.dir;
@@ -1277,8 +1292,17 @@ function armHandles(key, part, H) {
 }
 function editPoints(key, p, tol) {
   const [k] = key.split("."); const part = getPart(key);
-  if (!["ramps", "tracks", "rails"].includes(k) || !part) return false;
+  if (!["ramps", "tracks", "rails", "blocks", "cutouts"].includes(k) || !part) return false;
   const H = handles(key).filter((h) => !h.arm);
+  if (k === "blocks" || k === "cutouts") {
+    // a closed outline: double-tap a corner to remove it (3 stay), or an edge to add one
+    const ci = H.findIndex((h) => dist(h.p, p) < tol);
+    if (ci >= 0) { if (part.pts.length <= 3) return false; part.pts.splice(ci, 1); commit(["corner removed"]); return true; }
+    const q0 = H.map((h) => h.p); let bi = -1, bd = tol * 2.5;
+    for (let i = 0; i < q0.length; i++) { const a = q0[i], b = q0[(i + 1) % q0.length]; const d = dist(p, segProj(p, a, b)); if (d < bd) { bd = d; bi = i + 1; } }
+    if (bi < 0) return false;
+    part.pts.splice(bi, 0, rp(p)); commit(["corner added: drag it"]); return true;
+  }
   const hi = H.findIndex((h) => dist(h.p, p) < tol);
   if (hi >= 0) {
     const h = H[hi];
@@ -1472,7 +1496,7 @@ function toYaml(d) {
   let out = `# Drawn in the Zinc board editor (zinc/tools/editor/), ${new Date().toISOString().slice(0, 10)}\n# Build: python3 tools/model/zmodel.py boards/src/${d.board.id}.yaml\n`;
   for (const k of keys) {
     const v = d[k];
-    if (v && typeof v === "object" && !Array.isArray(v) && ["orbits", "ramps", "tracks", "rails", "flaps", "standups"].includes(k)) {
+    if (v && typeof v === "object" && !Array.isArray(v) && ["orbits", "ramps", "tracks", "rails", "flaps", "standups", "blocks", "cutouts", "gates"].includes(k)) {
       out += `\n${k}:\n`; for (const n of Object.keys(v)) out += `  ${/^[A-Za-z0-9_]+$/.test(n) ? n : JSON.stringify(n)}: ${flow(v[n])}\n`;
     } else if (Array.isArray(v) && v.length && typeof v[0] === "object" && !Array.isArray(v[0])) {
       out += `\n${k}:\n`; for (const it of v) out += `  - ${flow(it)}\n`;
