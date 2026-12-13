@@ -94,10 +94,11 @@ static func build(t: Table, spec: Dictionary) -> void:
 	t.square_corner = spec.get("corner", "") == "square"
 	t.corner_r = float(spec.get("corner_r", 5.0))
 	_cabinet(t, spec)
+	t.wall_r = float(spec.get("wall_r", 0.35))
 	_lower(t, spec)
 	for rl in spec.get("rails", []):
 		for i in rl.size() - 1:
-			t.segs.append(Table.Seg.new(v2(rl[i]), v2(rl[i + 1]), 0.35, 0.45, "wall"))
+			t.segs.append(Table.Seg.new(v2(rl[i]), v2(rl[i + 1]), t.wall_r, 0.45, "wall"))
 	for bl in spec.get("blocks", []):
 		var pts: Array = bl.pts
 		for i in pts.size():
@@ -179,7 +180,7 @@ static func build(t: Table, spec: Dictionary) -> void:
 	for lp in spec.get("loops", []):
 		for w in lp.walls:
 			for i in w.size() - 1:
-				t.segs.append(Table.Seg.new(v2(w[i]), v2(w[i + 1]), 0.35, 0.45, "wall"))
+				t.segs.append(Table.Seg.new(v2(w[i]), v2(w[i + 1]), t.wall_r, 0.45, "wall"))
 		t.sensors.append(Table.Sensor.new(v2(lp.sensor[0]), v2(lp.sensor[1]), lp.kind, int(lp.id)))
 	t.stages = spec.get("stages", [])
 	for w in spec.get("walls", []):
@@ -208,13 +209,13 @@ static func build(t: Table, spec: Dictionary) -> void:
 		var u: Dictionary = spec.upper
 		var st: Array = u.get("stage", [1, 99])
 		t.upper = {"pivot": v2(u.pivot), "right": u.right, "len": u.len, "rest": u.rest, "up": u.up,
-			"lo": int(st[0]), "hi": int(st[1])}
+			"lo": int(st[0]), "hi": int(st[1]), "speed": float(u.get("speed", 0.0))}
 	if spec.has("lanes"):
 		var g: Array = spec.lanes.guides
 		var y0: float = spec.lanes.y0
 		var y1: float = spec.lanes.y1
 		for x in g:
-			t.segs.append(Table.Seg.new(Vector2(x, y0), Vector2(x, y1), 0.35, 0.5, "wall"))
+			t.segs.append(Table.Seg.new(Vector2(x, y0), Vector2(x, y1), t.wall_r, 0.5, "wall"))
 			t.circles.append(Table.Circle.new(Vector2(x, y1), 0.6, 0.6, "post"))
 			t.circles.append(Table.Circle.new(Vector2(x, y0), 0.6, 0.7, "post"))
 		for i in g.size() - 1:
@@ -271,7 +272,7 @@ static func _cabinet(t: Table, spec: Dictionary) -> void:
 	if not sides.has("left"):
 		var a := Table.mirror(Table.DEFLECT_A)
 		var b := Table.mirror(Table.DEFLECT_B)
-		t.segs.append(Table.Seg.new(a, b, 0.35, 0.5, "wall"))
+		t.segs.append(Table.Seg.new(a, b, t.wall_r, 0.5, "wall"))
 		t.circles.append(Table.Circle.new(b, 0.6, 0.7, "post"))
 
 
@@ -299,19 +300,21 @@ static func _lower(t: Table, spec: Dictionary) -> void:
 			cn.append(v2(q))
 		t.corner = cn
 		t.drain_x = cn[-1].x
+		if lw.has("kick_gate"):
+			t.kick_gate = [v2(lw.kick_gate[0]), v2(lw.kick_gate[1])]
 		for w in lw.get("walls", []):
 			for right in [false, true]:
 				for i in w.size() - 1:
 					var a := v2(w[i])
 					var b := v2(w[i + 1])
-					t.segs.append(Table.Seg.new(Table.mirror(a) if right else a, Table.mirror(b) if right else b, 0.35, 0.45, "wall"))
+					t.segs.append(Table.Seg.new(Table.mirror(a) if right else a, Table.mirror(b) if right else b, t.wall_r, 0.45, "wall"))
 	for right in [false, true]:
 		var m := func(p: Vector2) -> Vector2: return Table.mirror(p) if right else p
 		t.circles.append(Table.Circle.new(m.call(t.sep_top), 0.65, 0.75, "post"))
 		var lane := PackedVector2Array([t.sep_top, t.guide_a, t.guide_b])
 		for i in lane.size():
 			lane[i] = m.call(lane[i])
-		t._poly(lane, 0.35, 0.3)
+		t._poly(lane, t.wall_r, 0.3)
 		var a: Vector2 = m.call(t.sling_a)
 		var b: Vector2 = m.call(t.sling_b)
 		var c: Vector2 = m.call(t.sling_c)
@@ -324,10 +327,29 @@ static func _lower(t: Table, spec: Dictionary) -> void:
 		var pts := PackedVector2Array()
 		for p in t.corner:
 			pts.append(m.call(p))
+		var n0 := t.segs.size()
 		t._poly(pts, 0.3, 0.3)
+		if t.kick_gate.size() == 2:
+			# the gate's stretch of the guide is drawn as the gate, not as a rail
+			var g0: Vector2 = m.call(t.kick_gate[0])
+			var g1: Vector2 = m.call(t.kick_gate[1])
+			for i in range(n0, t.segs.size()):
+				var sg: Table.Seg = t.segs[i]
+				if (sg.a.distance_to(g0) < 0.01 and sg.b.distance_to(g1) < 0.01) or (sg.a.distance_to(g1) < 0.01 and sg.b.distance_to(g0) < 0.01):
+					sg.hidden = true
 	var sx := t.sep_top.x
-	t.sensors.append(Table.Sensor.new(Vector2(0, 24.0), Vector2(sx, 24.0), "outlane", 0))
-	t.sensors.append(Table.Sensor.new(Table.mirror(Vector2(0, 24.0)), Table.mirror(Vector2(sx, 24.0)), "outlane", 1))
+	if t.kick_gate.size() == 2:
+		# the kick sensor runs just over the gate, across the outlane's foot
+		var u: Vector2 = (t.kick_gate[1] - t.kick_gate[0]).normalized()
+		var up := Vector2(-u.y, u.x)
+		var g: Vector2 = t.kick_gate[0]
+		var a0: Vector2 = g + u * ((0.0 - g.x) / u.x) + up * (Table.BALL_R + 0.6)
+		var a1: Vector2 = g + u * ((sx - g.x) / u.x) + up * (Table.BALL_R + 0.6)
+		t.sensors.append(Table.Sensor.new(a0, a1, "outlane", 0))
+		t.sensors.append(Table.Sensor.new(Table.mirror(a0), Table.mirror(a1), "outlane", 1))
+	else:
+		t.sensors.append(Table.Sensor.new(Vector2(0, 24.0), Vector2(sx, 24.0), "outlane", 0))
+		t.sensors.append(Table.Sensor.new(Table.mirror(Vector2(0, 24.0)), Table.mirror(Vector2(sx, 24.0)), "outlane", 1))
 	t.sensors.append(Table.Sensor.new(Vector2(sx, 26.0), t.sling_b + Vector2(0, 3.0), "inlane", 0))
 	t.sensors.append(Table.Sensor.new(Table.mirror(Vector2(sx, 26.0)), Table.mirror(t.sling_b + Vector2(0, 3.0)), "inlane", 1))
 
@@ -338,7 +360,7 @@ static func _orbit(t: Table, o: Dictionary) -> void:
 	var gx: float = o.guide_x
 	var y0: float = o.y0
 	var y1: float = o.y1
-	t.segs.append(Table.Seg.new(Vector2(gx, y0), Vector2(gx, y1), 0.35, 0.45, "wall"))
+	t.segs.append(Table.Seg.new(Vector2(gx, y0), Vector2(gx, y1), t.wall_r, 0.45, "wall"))
 	t.circles.append(Table.Circle.new(Vector2(gx, y0), 0.6, 0.7, "post"))
 	var outer := 0.0 if left else Table.PLAY_W
 	var sid := 0 if left else 1
@@ -407,20 +429,19 @@ static func _ramp(t: Table, r: Dictionary, i: int) -> void:
 	var path := []
 	for q in r.path:
 		path.append(Vector3(q[0], q[1], q[2]))
-	var rp := t._add_ramp(path, 2.0, hw - 0.4, r.get("wire", true))
+	var rp := t._add_ramp(path, float(r.get("inner_half", t.spec.get("ramp_half", 2.0))), hw - 0.4, r.get("wire", true), 7.0, r.get("two_way", false))
 	if r.has("exit_keep"):
 		rp.exit_keep = float(r.exit_keep)
-	if r.get("floor_sides", false):
-		_low_sides(t, rp, float(r.get("mouth_front", MOUTH_FRONT)) + 1.0)
 	if r.get("two_way", false):
 		# its far end lies on the floor and is an entrance too: a sensor across it
-		rp.two_way = true
 		var e := Vector2(path[-1].x, path[-1].y)
 		var e0 := Vector2(path[-3].x, path[-3].y)
 		var ep := (e - e0).normalized().orthogonal()
 		var sb := Table.Sensor.new(e + ep * hw, e - ep * hw, "ramp_back", i)
 		sb.layer = -1
 		t.sensors.append(sb)
+	if r.get("floor_sides", false):
+		_low_sides(t, rp, float(r.get("mouth_front", MOUTH_FRONT)) + 1.0)
 	if r.has("plastic_to"):
 		rp.plastic_to = rp.length() * float(r.plastic_to)
 	rp.ring = r.get("ring", false)
@@ -456,9 +477,11 @@ static func _low_sides(t: Table, rp: Table.Ramp, from_d: float) -> void:
 			for k in range(a, e):
 				t.segs.append(Table.Seg.new(edge.call(k, side), edge.call(k + 1, side), 0.25, 0.4, "rampside"))
 		# closed across where it comes down lower than a ball (not at a mouth or a floor end)
-		if rp.cum[a] > from_d + 0.5:
+		# (a run cut short only by the mouth or far-end margins is open there: ENSEMBLE's two-way
+		# ramp 3 had its far end walled off, so the right flipper could never get in)
+		if rp.cum[a] > from_d + 0.5 and a > 0 and rp.pts[a - 1].z >= low:
 			t.segs.append(Table.Seg.new(edge.call(a, -1.0), edge.call(a, 1.0), 0.25, 0.4, "rampside"))
-		if e < rp.pts.size() - 1 and rp.cum[e] < to_d - 0.5:
+		if e < rp.pts.size() - 1 and rp.cum[e] < to_d - 0.5 and rp.pts[e + 1].z >= low:
 			t.segs.append(Table.Seg.new(edge.call(e, -1.0), edge.call(e, 1.0), 0.25, 0.4, "rampside"))
 
 ## The mezzanine: a solid block on the playfield under it, and on its own layer its walls,
@@ -477,7 +500,7 @@ static func _deck(t: Table, d: Dictionary) -> void:
 		t.segs.append(sg)
 	for w in d.get("walls", []):
 		for i in w.size() - 1:
-			on.call(Table.Seg.new(v2(w[i]), v2(w[i + 1]), 0.35, 0.45, "wall"))
+			on.call(Table.Seg.new(v2(w[i]), v2(w[i + 1]), t.wall_r, 0.45, "wall"))
 	var bottles: Array = d.get("bottles", [])
 	for i in bottles.size():
 		var c := v2(bottles[i].c)

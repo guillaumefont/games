@@ -464,8 +464,8 @@ func _battle_line(p: Sim.Car) -> String:
 	return "leading by %s" % Game._thousands(mine - maxi(behind, 0)) if behind >= 0 else "leading"
 
 
-func update_race(race: Sim.Race, p: Sim.Car, order: Array, record: float, dt: float) -> void:
-	var trial := race.mode != "race" and race.mode != "drift_race"
+func update_race(race: Sim.Race, p: Sim.Car, order: Array, dt: float) -> void:
+	var trial := battle == null  # Score Attack: alone, no place or board
 	drift_box.visible = drift != null
 	pos_l.get_parent().get_parent().visible = not trial
 	board.get_parent().visible = not trial and not touch_mode
@@ -476,7 +476,6 @@ func update_race(race: Sim.Race, p: Sim.Car, order: Array, record: float, dt: fl
 	if race.time > 0.0 and p.lap > 0:
 		cur = (p.finish_time if p.finished else race.time) - p.lap_start
 	time_l.text = fmt(cur) if cur > 0.0 else "0:00.00"
-	sub_l.text = "best %s%s" % [fmt(p.best_lap), ("  · record %s" % fmt(record)) if record > 0.0 else ""]
 	if drift:
 		_update_drift(p, dt)
 	speed_ring.kmh = absf(Sim.forward_speed(p)) * 3.6
@@ -489,7 +488,6 @@ func update_race(race: Sim.Race, p: Sim.Car, order: Array, record: float, dt: fl
 		_board_t = 0.25
 		for c in board.get_children():
 			c.queue_free()
-		var lead: Sim.Car = order[0]
 		for c in order:
 			var row := HBoxContainer.new()
 			var sw := ColorRect.new()
@@ -501,14 +499,7 @@ func update_race(race: Sim.Race, p: Sim.Car, order: Array, record: float, dt: fl
 			var sp := Control.new()
 			sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			row.add_child(sp)
-			var gap := ""
-			if battle:
-				gap = Game._thousands(battle.total(c))
-			elif c.finished:
-				gap = "FIN"
-			elif c != lead:
-				var dl: int = (lead.lap * race.track.n + lead.idx) - (c.lap * race.track.n + c.idx)
-				gap = "+%.1f" % (dl * race.track.ds / maxf(15.0, Vector2(c.vx, c.vy).length()))
+			var gap := Game._thousands(battle.total(c))
 			row.add_child(label(gap, 15, false, Color(1, 1, 1, 0.7)))
 			board.add_child(row)
 	if banner_t > 0.0:

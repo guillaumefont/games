@@ -23,8 +23,6 @@ func _initialize() -> void:
 	check(not Night.wanted(), "night off: day")
 	Save.set_setting("night", "on")
 	check(Night.wanted(), "night on: night")
-	for cup in Cups.ALL:
-		Save.offer_trophy(cup.id, 1)
 	ids = Tracks.variants()
 	g = load("res://scenes/main.tscn").instantiate()
 	root.add_child(g)
@@ -67,5 +65,5 @@ func _process(_d: float) -> bool:
 		print("all checks passed" if fails == 0 else "%d FAILED" % fails)
 		quit(1 if fails else 0)
 		return true
-	g._on_action("quick", ids[k])
+	g._on_action("drift_race", ids[k])
 	return false

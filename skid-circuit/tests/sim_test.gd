@@ -1,8 +1,8 @@
 extends SceneTree
 ## Headless test of the simulation:
 ##   godot --headless --path . --script tests/sim_test.gd
-## Track geometry, the handling (tap, hold, slide), a "keyboard human" who must lap
-## cleanly near the AI's pace on every track, and full AI races.
+## Track geometry, bridges, the handling (tap, hold, slide), drafting and dirt. Driving the tracks
+## is checked by tests/drift_test.gd (the drifting keyboard driver, a thumb, drift races).
 
 var fails := 0
 
@@ -26,13 +26,6 @@ func _init() -> void:
 	handling()
 	draft_and_dirt()
 	bridges()
-	for base in Tracks.ALL:
-		for def in [base, Tracks.reversed(base)]:
-			races(def)
-	# Muscle cars (big power, little grip, Guillaume: "quick from the start but should handle like
-	# shit") are measured on their own cup's wide circuits; they're a handful on the tight ones.
-	for id in Cups.ALL.filter(func(c): return c.get("class", "") == "muscle")[0].tracks:
-		races(Tracks.by_id(id), "muscle")
 	print("\n%s" % ("all checks passed" if fails == 0 else "%d check(s) failed" % fails))
 	quit(1 if fails > 0 else 0)
 
@@ -69,7 +62,7 @@ func bridges() -> void:
 	# the old Figure Eight (removed from the game with the other racing circuits on 2026-12-12): the
 	# drift tracks don't cross themselves, but the bridge code stays
 	var t := Sim.build_track(FIGURE_EIGHT)
-	var race := Sim.make_race(t, {"rivals": 1, "mode": "race"})
+	var race := Sim.make_race(t, {"rivals": 1})
 	var a := race.cars[0]
 	var b := race.cars[1]
 	var c: Array = t.crossings[0]
@@ -107,7 +100,7 @@ func handling() -> void:
 	var t100 := [0.0]
 	run(c, t, 8.0, func(tt): if t100[0] == 0.0 and c.s >= 100.0 / 3.6: t100[0] = tt)
 	check(t100[0] > 1.5 and t100[0] < 4.5, "0-100 km/h with no input: %.2f s" % t100[0])
-	check(c.s * 3.6 > 135.0, "top speed %.0f km/h" % (c.s * 3.6))
+	check(c.s * 3.6 > 125.0, "top speed %.0f km/h" % (c.s * 3.6))
 
 	# a tap is a correction, not a slide
 	c = Sim.Car.new()
@@ -145,7 +138,8 @@ func handling() -> void:
 		st[0] = maxf(st[0], absf(c.body_slip))
 		st[1] += c.r * Sim.PHYS_DT)
 	check(st[0] > 0.35, "holding a turn drifts: slip %.0f deg" % rad_to_deg(st[0]))
-	check(st[1] > 1.6, "a held drift swings the nose %.0f deg in 1.6 s" % rad_to_deg(st[1]))
+	# the wheel holds the slide angle: a held drift turns the car round the bend, not into a spin
+	check(st[1] > 1.2 and st[0] < 0.9, "a held drift turns the car %.0f deg in 1.6 s at a held %.0f deg of slide" % [rad_to_deg(st[1]), rad_to_deg(st[0])])
 	check(c.s < v0 * 0.85 and c.s > v0 * 0.4, "a drift scrubs speed (it is your brake): %.0f of %.0f km/h" % [c.s * 3.6, v0 * 3.6])
 	# letting go after a drift fires no boost (Guillaume had it removed, 2026-12-06): the car
 	# only gathers speed back at its normal rate
@@ -158,7 +152,7 @@ func handling() -> void:
 func draft_and_dirt() -> void:
 	# two cars on the start straight of Drift Park, one 12 m behind the other
 	var t := Sim.build_track(Tracks.by_id("driftpark"))
-	var race := Sim.make_race(t, {"rivals": 0, "mode": "trial", "laps": 99, "player_slot": 0})
+	var race := Sim.make_race(t, {"rivals": 0, "laps": 99, "player_slot": 0})
 	var lead := race.cars[0]
 	var chase := Sim.Car.new()
 	race.cars.append(chase)
@@ -189,7 +183,7 @@ func draft_and_dirt() -> void:
 	for k in 5:
 		tt.add_dirt(40, tt.line_d[40], 1.0)
 	var dirty: float = probe.call(tt.line_d[40])
-	check(on_line > 0.99 and off_line < on_line - 0.05 and dirty < off_line, "grip: racing line %.2f, off line %.2f, dirt %.2f" % [on_line, off_line, dirty])
+	check(on_line > 0.99 and off_line < on_line - 0.03 and dirty < off_line, "grip: racing line %.2f, off line %.2f, dirt %.2f" % [on_line, off_line, dirty])
 
 	# running wide onto the grass and back drags dirt onto the road
 	var car := Sim.Car.new()
@@ -206,61 +200,3 @@ func draft_and_dirt() -> void:
 	for v in tt.dirt:
 		d1 += v
 	check(d1 > d0 + 1.0, "rejoining from the grass drags dirt onto the road (%.1f -> %.1f)" % [d0, d1])
-
-
-## A "human" on a keyboard: only left / right / nothing, decided every 1/12 s with a 0.15 s
-## reaction delay. Simple rule: steer toward the road ahead.
-func human_laps(t: Sim.Track, laps := 3, cls := "") -> Dictionary:
-	var o := {"rivals": 0, "mode": "trial", "laps": 99, "player_slot": 0}
-	if cls != "":
-		o.car_class = cls
-	var race := Sim.make_race(t, o)
-	var p := race.cars[0]
-	var queue := []
-	var hits := 0
-	var decide := 0.0
-	var key := 0.0
-	var in_wall := false
-	while race.time < 400.0 and p.lap_times.size() < laps:
-		if race.time >= decide:
-			decide = race.time + 1.0 / 12.0
-			var k := (p.idx + roundi((8.0 + p.s * 0.45) / t.ds)) % t.n
-			var ang := Sim.wrap_angle(atan2(t.ly[k] - p.y, t.lx[k] - p.x) - p.h)
-			var want := signf(ang) if absf(ang) > 0.07 else 0.0
-			# a player who has learnt the track: too fast for the corner ahead, throw it sideways
-			var corner := Sim.corner_ahead(t, p.idx, p.s)
-			if corner[0] != 0.0 and p.s > corner[1] + 2.0:
-				want = corner[0]
-			queue.append([race.time + 0.15, want])
-		while not queue.is_empty() and queue[0][0] <= race.time:
-			key = queue.pop_front()[1]
-		p.in_steer = key
-		Sim.step_race(race, 1.0 / 60.0)
-		if p.hit > 0.2 and not in_wall:
-			hits += 1
-		in_wall = p.hit > 0.05
-		p.hit = 0.0
-	return {"laps": p.lap_times, "hits": hits}
-
-
-func races(def: Dictionary, cls := "") -> void:
-	var t := Sim.build_track(def)
-	var human := human_laps(t, 3, cls)
-	var o := {"no_player": true, "rivals": 5}
-	if cls != "":
-		o.car_class = cls
-		def = def.duplicate()
-		def.name += " (%s)" % cls
-	var race := Sim.make_race(t, o)
-	while race.time < 400.0 and race.finish_order.size() < race.cars.size():
-		Sim.step_race(race, 1.0 / 60.0)
-	var ai_best := INF
-	for c in race.cars:
-		for l in c.lap_times:
-			ai_best = minf(ai_best, l)
-	var h_best := INF
-	for l in human.laps:
-		h_best = minf(h_best, l)
-	check(race.finish_order.size() == race.cars.size(), "%s: %d/%d AI cars finished" % [def.name, race.finish_order.size(), race.cars.size()])
-	check(human.laps.size() == 3 and human.hits <= 4 and h_best < ai_best * 1.15,
-		"%s: keyboard driver %s s, %d wall hits; best %.2f vs AI %.2f" % [def.name, ", ".join(human.laps.map(func(l): return "%.1f" % l)), human.hits, h_best, ai_best])

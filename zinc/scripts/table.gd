@@ -286,6 +286,8 @@ var sling_a := SLING_A
 var sling_b := SLING_B
 var sling_c := SLING_C
 var corner: Array = CORNER
+var wall_r := 0.35            # wall radius (Board spec wall_r; ENSEMBLE 0.25 since 2026-12-12)
+var kick_gate: Array = []     # [a, b]: the left kickback's gate on the outlane guide (Board lower.kick_gate)
 var drain_x := 17.2          # the drain's left edge (the right one mirrors)
 var segs: Array[Seg] = []
 var circles: Array[Circle] = []
@@ -502,7 +504,7 @@ static func smooth(path: Array) -> Array[Vector3]:
 	return pts
 
 
-func _add_ramp(path: Array, half: float, mouth_half: float, wire: bool, taper: float = 7.0) -> Ramp:
+func _add_ramp(path: Array, half: float, mouth_half: float, wire: bool, taper: float = 7.0, two_way: bool = false) -> Ramp:
 	var r := Ramp.new()
 	r.taper = taper
 	r.layer = ramps.size() + 1
@@ -510,6 +512,7 @@ func _add_ramp(path: Array, half: float, mouth_half: float, wire: bool, taper: f
 	r.half = half
 	r.mouth_half = mouth_half
 	r.wire = wire
+	r.two_way = two_way     # before its walls: a two-way ramp's far end flares like a mouth
 	var d := 0.0
 	r.cum.append(0.0)
 	for i in range(1, r.pts.size()):
