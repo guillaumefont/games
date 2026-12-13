@@ -901,7 +901,7 @@ var ad_card: ColorRect
 func show_ad_card(on: bool) -> void:
 	if on and ad_card == null:
 		ad_card = ColorRect.new()
-		ad_card.color = Color("#06121b")
+		ad_card.color = Art.C_NIGHT_BOT   # the loading teal
 		ad_card.set_anchors_preset(Control.PRESET_FULL_RECT)
 		ad_card.mouse_filter = Control.MOUSE_FILTER_STOP   # nothing behind it takes a tap
 		var l := _label("AD\n(test build: a real ad shows here)", 22, Color("#f3efe6"), f_bold)
