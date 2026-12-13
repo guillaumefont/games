@@ -15,7 +15,7 @@ static func drive(def: Dictionary, tuning: Dictionary, p: Dictionary, seed := 1,
 	var cls := Sim.track_class(def)
 	var race := Sim.make_race(t, {"rivals": 0, "mode": "drift", "laps": laps, "player_slot": 0, "tuning": tuning, "car_class": cls, "player_model": Sim.CLASS_MODELS[cls][0]})
 	var c := race.cars[0]
-	var d := Drift.new(t.half)
+	var d := Drift.new(t)
 	var react: float = p.get("react", 0.25)
 	var wob: float = p.get("wobble", 0.12)
 	var target: float = deg_to_rad(p.get("angle", 30.0))
@@ -24,7 +24,7 @@ static func drive(def: Dictionary, tuning: Dictionary, p: Dictionary, seed := 1,
 	var decide := 0.0
 	var want := 0.0
 	var wheel := 0.0
-	var res := {"score": 0, "slide_s": 0.0, "spins": 0, "walls": 0, "lost": 0, "time": 0.0, "sd": 0.0, "mult": 0.0, "banks": 0, "flips": 0}
+	var res := {"sheet": [], "signs": [0, 0], "score": 0, "slide_s": 0.0, "spins": 0, "walls": 0, "lost": 0, "time": 0.0, "sd": 0.0, "mult": 0.0, "banks": 0, "flips": 0}
 	var n := 0; var sum := 0.0; var sq := 0.0
 	var spun := false
 	var last_sign := 0.0
@@ -56,10 +56,17 @@ static func drive(def: Dictionary, tuning: Dictionary, p: Dictionary, seed := 1,
 		for e in d.step(c, dt):
 			if e.type == "lost":
 				res["lost_" + e.why] = res.get("lost_" + e.why, 0) + 1
-				res["lost_mult"] = res.get("lost_mult", 0) + e.drop
-			if e.type == "bank":
+				pass
+			if e.type == "judge":
 				res.banks += 1
-				res.mult += float(e.points)
+				res.sheet.append("%d%s" % [e.score, "L" if e.linked else ""])
+				if not e.off:
+					for k in ["angle_k", "style", "line"]:
+						res["m_" + k] = res.get("m_" + k, 0.0) + e[k]
+					res.m_n = res.get("m_n", 0) + 1
+		if d.zone >= 0 and d.sliding:
+			var zd: Dictionary = d.zone_list[d.zone]
+			res.signs[0 if signf(c.body_slip) == zd.dir else 1] += 1
 		var sl := absf(c.body_slip)
 		if absf(c.off) > t.half:
 			res["edge_s"] = res.get("edge_s", 0.0) + dt
@@ -82,4 +89,7 @@ static func drive(def: Dictionary, tuning: Dictionary, p: Dictionary, seed := 1,
 		res.sd = rad_to_deg(sqrt(maxf(0.0, sq / n - m * m)))
 		res.mean = rad_to_deg(m)
 	res.raw = d.raw
+	res.avg = d.average()
+	res.links = d.links
+	res.judged = d.judged
 	return res

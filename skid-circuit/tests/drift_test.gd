@@ -1,9 +1,9 @@
 extends SceneTree
 ## Drift mode, headless:
 ##   godot --headless --path . --script tests/drift_test.gd
-## The scoring rules (a slide scores, a quick second slide links and multiplies, a pause banks the
-## chain, a wall or the grass cuts it), the medal targets, and the drifting keyboard driver on
-## every drift track: it slides about as much as the medal targets assume, and stays under gold.
+## The judging (each bend scored out of 100 on angle, style and line; a slide swung straight into
+## the next bend links it, a wiggle never does; the grass zeroes a bend), the medal targets, a thumb
+## and the drifting keyboard driver on every drift track: around bronze, under gold.
 
 var fails := 0
 
@@ -25,7 +25,7 @@ func _init() -> void:
 			ratios.append(run(Tracks.by_id(id)))
 	ratios.sort()
 	var med: float = ratios[ratios.size() / 2]
-	check(med > 0.6 and med < 1.6, "the keyboard drifter's slide points match what the medal targets assume (%.2f x)" % med)
+	check(med > 0.05 and med < Drift.MEDAL_SHARE[2], "the keyboard drifter scores %.2f of par on the median circuit, under gold" % med)
 	print("\n%s" % ("all checks passed" if fails == 0 else "%d check(s) failed" % fails))
 	quit(1 if fails > 0 else 0)
 
@@ -38,100 +38,163 @@ func _car(slip: float, speed: float) -> Sim.Car:
 	return c
 
 
-func rules() -> void:
-	var d := Drift.new()
-	var c := _car(0.6, 28.0)
+## Drives a made-up car along the track from sample i0 to i1 at 28 m/s, `off` metres right of the
+## centre, its slide angle given by slip(time) (radians, signed). Returns [events, time taken].
+func _drive(d: Drift, t: Sim.Track, i0: int, i1: int, off: float, slip: Callable, t0 := 0.0, speed := 28.0) -> Array:
+	var c := _car(0.0, speed)
 	var ev := []
-	for i in 60:
-		ev.append_array(d.step(c, 1.0 / 60.0))
-	check(d.chain > 50.0 and d.score == 0, "a second of slide fills the chain (%.0f) without banking it" % d.chain)
-	var straight := _car(0.0, 28.0)
-	for i in 30:
-		ev.append_array(d.step(straight, 1.0 / 60.0))
-	for i in 30:
-		ev.append_array(d.step(c, 1.0 / 60.0))
-	check(d.mult == 2 and ev.any(func(e): return e.type == "link"), "a slide within the grace links: x%d" % d.mult)
-	var chain := d.pending()
-	for i in roundi((Drift.GRACE + 0.1) * 60.0):
-		ev.append_array(d.step(straight, 1.0 / 60.0))
-	check(d.score == chain and d.chain == 0.0, "after the grace the chain banks chain x multiplier (%d)" % d.score)
-	# a long unbroken slide adds to the multiplier by itself
-	var d2 := Drift.new()
-	for i in roundi(Drift.HOLD_STEP * 2.0 * 60.0 + 2):
-		d2.step(c, 1.0 / 60.0)
-	check(d2.mult == 3, "a slide held %.0f s reaches x3 (x%d)" % [Drift.HOLD_STEP * 2.0, d2.mult])
-	# a small slide scores but never raises the multiplier, held or linked
-	var sm := Drift.new()
-	var small := _car(0.3, 28.0)
-	var flat := _car(0.0, 28.0)
-	for k in 3:
-		for i in roundi(Drift.HOLD_STEP * 60.0) + 2:
-			sm.step(small, 1.0 / 60.0)
-		for i in 30:
-			sm.step(flat, 1.0 / 60.0)
-	check(sm.mult == 1 and sm.chain > 100.0, "small slides (%.0f degrees) score (%.0f) but stay at x1" % [rad_to_deg(0.3), sm.chain])
-	# a bigger angle and more speed score more
-	var a := Drift.new()
-	var b := Drift.new()
-	for i in 60:
-		a.step(_car(0.3, 20.0), 1.0 / 60.0)
-		b.step(_car(0.7, 32.0), 1.0 / 60.0)
-	check(b.chain > a.chain * 1.8, "more angle and speed score more (%.0f vs %.0f)" % [b.chain, a.chain])
-	# a wall drops the multiplier to x1: the chain and the score keep their points
-	var w := Drift.new()
-	for i in roundi(Drift.HOLD_STEP * 3.0 * 60.0) + 2:
-		w.step(c, 1.0 / 60.0)
-	var chain0 := w.chain
-	var mult0 := w.mult
-	c.knocks += 1
-	var lost := w.step(c, 1.0 / 60.0)
-	check(lost.any(func(e): return e.type == "lost" and e.why == "wall"), "a wall is reported")
-	check(w.score == 0 and w.chain_shown() == int(chain0) and w.mult == 1 and mult0 > 1,
-		"a wall keeps the chain's points (%d of %.0f) and only the multiplier drops (x%d to x1)" % [w.chain_shown(), chain0, mult0])
-	for i in 60:
-		w.step(c, 1.0 / 60.0)
-	check(w.chain_shown() > int(chain0) and w.mult == 1 and w.score == 0, "sliding again carries on the same chain at x1")
-	var before_bank := w.pending()
-	check(before_bank == int(chain0) + int(w.chain), "the points from before the crash bank at x1 (%d)" % before_bank)
+	var dt := 1.0 / 60.0
+	var pos := float(i0)
+	var n := ((i1 - i0 + t.n) % t.n)
+	var time := t0
+	var steps := 0
+	while steps < 100000:
+		var i := roundi(pos) % t.n
+		c.idx = i
+		var p := t.pos(i, off)
+		c.x = p.x
+		c.y = p.y
+		c.off = off
+		c.body_slip = slip.call(time)
+		ev.append_array(d.step(c, dt))
+		pos += c.s * dt / t.ds
+		time += dt
+		steps += 1
+		if (roundi(pos) - i0) >= n:
+			break
+	return [ev, time]
 
-	# leaving the track: a moment on the line is forgiven, staying off loses the chain and costs points
-	var g := Drift.new(8.0)
+
+func _judged(ev: Array) -> Array:
+	return ev.filter(func(e): return e.type == "judge")
+
+
+## A pair of bends one after the other, turning opposite ways, with a short gap between.
+func _pair(t: Sim.Track) -> Array:
+	var zl := Drift.zones(t)
+	for i in zl.size():
+		var a: Dictionary = zl[i]
+		var b: Dictionary = zl[(i + 1) % zl.size()]
+		if a.dir != b.dir and ((b.start - a.end + t.n) % t.n) * t.ds < 15.0:
+			return [a, b]
+	return []
+
+
+## The judging (Guillaume, 2026-12-13: real drift competitions judge each bend; "small wiggling
+## does not count as linking").
+func rules() -> void:
+	var t := Sim.build_track(Tracks.by_id("driftpark"))
+	var zl := Drift.zones(t)
+	check(zl.size() >= 5, "Drift Park has judged bends (%d)" % zl.size())
+	var pr := _pair(t)
+	check(not pr.is_empty(), "Drift Park has a left-right pair to link")
+	var A: Dictionary = pr[0]
+	var B: Dictionary = pr[1]
+	var big := deg_to_rad(40.0)
+	var before: int = (A.start - roundi(20.0 / t.ds) + t.n) % t.n
+	var inside: float = A.dir * (t.half - 2.0)
+	# a steady big slide, close to the clipping point, all through the bend
+	var d := Drift.new(t)
+	_drive(d, t, before, A.start, 0.0, func(_x): return 0.0)
+	var r := _drive(d, t, A.start, A.end, inside, func(_x): return A.dir * big)
+	var j := _judged(r[0])
+	check(j.is_empty(), "nothing is judged before the bend ends")
+	r = _drive(d, t, A.end, (A.end + 3) % t.n, inside, func(_x): return 0.0)
+	j = _judged(r[0])
+	var good: int = j[0].score if not j.is_empty() else 0
+	check(good >= 90 and d.score == j[0].points, "a steady 40 degree slide past the clipping point scores %d / 100 (%d points)" % [good, d.score])
+	check(j[0].points > 0 and absf(j[0].points - good * Drift.POINTS * A.quarters) < good * Drift.POINTS * A.quarters * 0.3,
+		"a bend pays its score x its size (%.1f quarter turns: %d)" % [A.quarters, j[0].points])
+	# driven straight through: nothing judged, nothing scored
+	var s0 := Drift.new(t)
+	r = _drive(s0, t, before, (A.end + 3) % t.n, inside, func(_x): return 0.0)
+	check(_judged(r[0]).is_empty() and s0.score == 0, "a bend driven straight scores nothing")
+	# the same slide, wide of the clipping point: fewer marks for line
+	var w := Drift.new(t)
+	r = _drive(w, t, A.start, (A.end + 3) % t.n, -A.dir * (t.half - 2.0), func(_x): return A.dir * big)
+	var wide: int = _judged(r[0])[0].score
+	check(wide < good - 15, "the same slide wide of the clipping point scores less (%d vs %d)" % [wide, good])
+	# a swinging angle (as big on average): fewer marks for angle
+	var sh := Drift.new(t)
+	r = _drive(sh, t, A.start, (A.end + 3) % t.n, inside, func(x): return A.dir * (big + deg_to_rad(18.0) * sin(x * 9.0)))
+	var shaky: int = _judged(r[0])[0].score
+	check(shaky < good - 8, "a slide swinging +-18 degrees scores less than a steady one (%d vs %d)" % [shaky, good])
+	# a small angle: points, but little for angle
+	var sm := Drift.new(t)
+	r = _drive(sm, t, A.start, (A.end + 3) % t.n, inside, func(_x): return A.dir * deg_to_rad(16.0))
+	var small: int = _judged(r[0])[0].score
+	check(small > 0 and small < good - 25, "a 16 degree slide scores, less (%d)" % small)
+	# too slow doesn't count
+	var z := Drift.new(t)
+	_drive(z, t, A.start, (A.end + 3) % t.n, inside, func(_x): return A.dir * big, 0.0, 6.0)
+	check(z.score == 0, "a slow spin scores nothing")
+
+	# LINKING: swing straight from one slide into the next bend, both real drifts
+	var L := Drift.new(t)
+	r = _drive(L, t, A.start, A.end, inside, func(_x): return A.dir * big)
+	var t_end: float = r[1]
+	var swing := func(x: float) -> float:  # through zero in 0.4 s, then held the other way
+		var k := clampf((x - t_end) / 0.4, 0.0, 1.0)
+		return lerpf(A.dir * big, B.dir * big, k)
+	var r2 := _drive(L, t, A.end, (B.end + 3) % t.n, B.dir * (t.half - 2.0), swing, t_end)
+	var links: Array = r2[0].filter(func(e): return e.type == "link")
+	var jb := _judged(r2[0])
+	var lb: Dictionary = jb[-1] if not jb.is_empty() else {}
+	check(links.size() == 1 and lb.get("linked", false), "a slide swung straight into the next bend links it")
+	# the same bend alone, unlinked, for the bonus
+	var U := Drift.new(t)
+	var r3 := _drive(U, t, B.start, (B.end + 3) % t.n, B.dir * (t.half - 2.0), func(_x): return B.dir * big)
+	var ub: Dictionary = _judged(r3[0])[0]
+	check(lb.get("points", 0) >= roundi(ub.points * (1.0 + Drift.LINK_BONUS)) - 5, "a linked bend pays +%d%% (%d vs %d)" % [roundi(Drift.LINK_BONUS * 100), lb.get("points", 0), ub.points])
+	# a tail wiggle between the bends doesn't link: under BIG_ANGLE for longer than the swing allows
+	var W := Drift.new(t)
+	r = _drive(W, t, A.start, A.end, inside, func(_x): return A.dir * big)
+	t_end = r[1]
+	var wiggle := func(x: float) -> float:
+		if x < t_end + 1.0:
+			return deg_to_rad(14.0) * sin((x - t_end) * 12.0)
+		return B.dir * big
+	r2 = _drive(W, t, A.end, (B.end + 3) % t.n, B.dir * (t.half - 2.0), wiggle, t_end)
+	check(r2[0].all(func(e): return e.type != "link"), "wiggling the tail between bends doesn't link")
+	# wiggling through a bend: a poor score, and the next bend can't link from it
+	var W2 := Drift.new(t)
+	r = _drive(W2, t, A.start, A.end, inside, func(x): return deg_to_rad(20.0) * sin(x * 12.0))
+	t_end = r[1]
+	r2 = _drive(W2, t, A.end, (B.end + 3) % t.n, B.dir * (t.half - 2.0), func(_x): return B.dir * big, t_end)
+	var jw := _judged(r2[0])
+	check(not jw.is_empty() and jw[0].score < Drift.LINK_MIN and r2[0].all(func(e): return e.type != "link"),
+		"wiggling through a bend scores %d and doesn't link the next" % (jw[0].score if not jw.is_empty() else -1))
+	# straightening up between the bends breaks the link
+	var S := Drift.new(t)
+	r = _drive(S, t, A.start, A.end, inside, func(_x): return A.dir * big)
+	t_end = r[1]
+	r2 = _drive(S, t, A.end, (B.end + 3) % t.n, B.dir * (t.half - 2.0), func(x): return 0.0 if x < t_end + 0.9 else B.dir * big, t_end)
+	check(r2[0].all(func(e): return e.type != "link"), "straightening up for most of a second breaks the link")
+
+	# leaving the track: a moment past the edge is forgiven; staying off zeroes the bend and costs points
+	var g := Drift.new(t)
 	g.score = 1000
-	var cg := _car(0.6, 28.0)
-	for i in 60:
-		g.step(cg, 1.0 / 60.0)
+	var off_at: int = (A.start + roundi(10.0 / t.ds)) % t.n
+	_drive(g, t, A.start, off_at, inside, func(_x): return A.dir * big)
+	var cg := _car(A.dir * big, 28.0)
+	cg.idx = off_at
 	cg.surface = "apron"
-	cg.off = 10.0  # all four wheels past the edge of a road 16 m wide
-	g.step(cg, 1.0 / 60.0)
-	check(g.chain > 0.0, "a frame past the edge keeps the chain")
+	cg.off = t.half + 2.0  # all four wheels past the edge
+	var ev := g.step(cg, 1.0 / 60.0)
+	check(ev.is_empty(), "a frame past the edge is forgiven")
+	for i in roundi(Drift.OFF_GRACE * 60.0) + 2:
+		ev.append_array(g.step(cg, 1.0 / 60.0))
+	check(ev.any(func(e): return e.type == "lost") and g.score == 1000 - Drift.PENALTY, "off the track costs %d (score %d)" % [Drift.PENALTY, g.score])
+	r = _drive(g, t, off_at, (A.end + 3) % t.n, inside, func(_x): return A.dir * big)
+	var jo := _judged(r[0])
+	check(not jo.is_empty() and jo[0].score == 0 and g.score == 1000 - Drift.PENALTY, "the bend left is judged 0")
 	var g2 := Drift.new(8.0)
 	var c2 := _car(0.6, 28.0)
 	c2.surface = "apron"
 	c2.off = 8.6  # two wheels over the line
 	for i in 120:
 		g2.step(c2, 1.0 / 60.0)
-	check(g2.lost == 0 and g2.chain > 0.0, "two wheels over the line is still on the track")
-	for i in roundi(Drift.OFF_GRACE * 60.0) + 2:
-		g.step(cg, 1.0 / 60.0)
-	check(g.chain_shown() > 0 and g.lost == 1 and g.mult == 1 and g.score == 1000 - Drift.PENALTY, "off the track: chain kept, multiplier x1, %d points off (score %d, chain %d)" % [Drift.PENALTY, g.score, g.chain_shown()])
-	var kept := g.chain_shown()
-	for i in 60:
-		g.step(cg, 1.0 / 60.0)
-	check(g.score == 1000 - Drift.PENALTY and g.chain_shown() == kept, "one penalty per trip off, no points while off")
-	# a wiggle doesn't raise the multiplier: the slide before a link must be a real one
-	var q := Drift.new()
-	for k in 4:
-		for i in 20:
-			q.step(c, 1.0 / 60.0)
-		for i in 20:
-			q.step(straight, 1.0 / 60.0)
-	check(q.mult == 1, "short flicks don't raise the multiplier (x%d)" % q.mult)
-	# too slow or too straight doesn't count
-	var z := Drift.new()
-	for i in 60:
-		z.step(_car(0.1, 30.0), 1.0 / 60.0)
-		z.step(_car(0.6, 6.0), 1.0 / 60.0)
-	check(z.chain == 0.0, "a wobble or a slow spin scores nothing")
+	check(g2.lost == 0, "two wheels over the line is still on the track")
 	var tg := Drift.targets(Tracks.ALL[0])
 	check(tg[0] < tg[1] and tg[1] < tg[2], "medal targets rise bronze < silver < gold %s" % str(tg))
 	battle_rules()
@@ -244,17 +307,26 @@ func thumb() -> void:
 	var walls := 0.0
 	var lost := 0.0
 	var mean := 0.0
-	var ids := ["driftpark", "harbourhook", "snowsnake", "pinering", "mesabends"]
+	var avg := 0.0
+	var share := 0.0
+	var ids := ["driftpark", "harbourhook", "snowsnake", "pinering", "mesa"]
 	for id in ids:
-		var r := ThumbDrift.drive(Tracks.by_id(id), tuning, {"line": 2.5, "mid": 1.0, "look_s": 0.8}, 1)
+		var r := ThumbDrift.drive(Tracks.by_id(id), tuning, {"line": 3.0, "mid": 1.0, "look_s": 0.9, "angle": 26.0}, 1)
 		walls += r.walls
 		lost += r.lost
 		mean += r.get("mean", 0.0)
+		avg += r.avg
+		share += r.score / Drift.par(Tracks.by_id(id))
 	walls /= ids.size()
 	lost /= ids.size()
 	mean /= ids.size()
-	check(walls <= 1.0 and lost <= 8.0 and mean > 20.0 and mean < 45.0,
-		"a thumb drifts two laps with %.1f wall hits and %.1f chains lost a run, at %.0f degrees on average" % [walls, lost, mean])
+	avg /= ids.size()
+	share /= ids.size()
+	check(walls <= 1.0 and lost <= 6.0 and mean > 20.0 and mean < 45.0,
+		"a thumb drifts two laps with %.1f wall hits and %.1f trips off a run, at %.0f degrees on average" % [walls, lost, mean])
+	check(avg > 40.0 and avg < 80.0, "the judges give the thumb's bends %.0f / 100 on average" % avg)
+	var tg := Drift.MEDAL_SHARE
+	check(share > tg[0] * 0.8 and share < tg[2], "the thumb scores %.2f of par: around bronze (%.2f), under gold (%.2f)" % [share, tg[0], tg[2]])
 
 
 ## The drifting keyboard driver (Drift.bot_key with a human's 0.15 s reaction) runs two laps.
@@ -267,7 +339,7 @@ func run(def: Dictionary) -> float:
 	o.player_model = Sim.CLASS_MODELS[cls][0]
 	var race := Sim.make_race(t, o)
 	var p := race.cars[0]
-	var d := Drift.new(t.half)
+	var d := Drift.new(t)
 	var queue := []
 	var decide := 0.0
 	var key := 0.0
@@ -290,5 +362,5 @@ func run(def: Dictionary) -> float:
 	for i in t.n:
 		turn += absf(t.curv[i]) * t.ds
 	check(finished and d.score < tg[2],
-		"%s: two laps in %.0f s, %d points, %.0f before multipliers (bronze %d, gold %d), %.0f s sliding, %d chains lost" % [def.name, race.time, d.score, d.raw, tg[0], tg[2], d.drift_time, d.lost])
-	return d.raw / (turn * Drift.LAPS * Drift.PER_RADIAN)
+		"%s: two laps in %.0f s, %d points, bends %d / 100 on average, %d linked (bronze %d, gold %d), %.0f s sliding, %d trips off" % [def.name, race.time, d.score, d.average(), d.links, tg[0], tg[2], d.drift_time, d.lost])
+	return d.score / Drift.par(def)
