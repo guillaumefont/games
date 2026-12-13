@@ -196,13 +196,15 @@ physics, drafting, road dirt".
   silver of Score Attack's targets, and the first home doesn't always win. HUD: place and gap by points,
   "-100 a second" while bleeding. Wins per circuit in save section `drift_wins`. Screens:
   `--screen=drift_modes|drift_race|drift_race_results`; `--track=<id> --mode=drift_race --autoplay`.
-- **Crashes cost no points** (Guillaume, 2026-12-12 evening, after playing: "Combo reset and penalty is too
-  punishing", "In case of off-road reset the combo to 1 but remove the 300 point penalty", "Crashing is its
-  own penalty as it slows you down", then "When going off track the multiplier should reset to 1 not the
-  score"). A wall or a trip off the track only drops the multiplier to x1: the running chain carries on, its
-  points so far kept in `Drift.carried` (counted at x1 when it banks) and still shown in the chain counter
-  (`chain_shown()`); `PENALTY` is 0. Cashing the chain on a crash cleared the counter, which read as a reset.
-  The test driver then passed gold, so silver/gold went from x3/x5 to x3.5/x7.
+- **Crashes** (Guillaume, 2026-12-12 evening: "Combo reset and penalty is too punishing", "Crashing is its
+  own penalty as it slows you down", "When going off track the multiplier should reset to 1 not the
+  score"; 2026-12-13, after the wheel held the angle: "Now that the angle is easier to master restore the
+  penalty for going off track"). A wall or a trip off the track drops the multiplier to x1; the running
+  chain carries on, its points so far kept in `Drift.carried` (x1 when it banks) and still shown
+  (`chain_shown()`). Off track also costs `PENALTY` (300); a wall costs nothing. Medals back at x1.5/3/5.
+- **Only real drifts multiply** (Guillaume, 2026-12-13: "it's too easy to increase the multiplier with
+  small drifts"): `MIN_LINK` and `HOLD_STEP` count only time past `BIG_ANGLE` (~24 degrees). Smaller
+  slides still score, at the current multiplier.
 - **Drift tracks only, everywhere** (Guillaume, 2026-12-12, asked whether to drop the old racing circuits
   from the whole game: "Yes remove"; git history before this change keeps Pine Hairpins, Harbour Loop, Desert
   Mile, Snow Ridge, Dockside, Figure Eight, Loop Road, Hairpin Pass, Canyon Run, Timber Stage and Red Quarry).

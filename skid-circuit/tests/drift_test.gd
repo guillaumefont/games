@@ -60,6 +60,16 @@ func rules() -> void:
 	for i in roundi(Drift.HOLD_STEP * 2.0 * 60.0 + 2):
 		d2.step(c, 1.0 / 60.0)
 	check(d2.mult == 3, "a slide held %.0f s reaches x3 (x%d)" % [Drift.HOLD_STEP * 2.0, d2.mult])
+	# a small slide scores but never raises the multiplier, held or linked
+	var sm := Drift.new()
+	var small := _car(0.3, 28.0)
+	var flat := _car(0.0, 28.0)
+	for k in 3:
+		for i in roundi(Drift.HOLD_STEP * 60.0) + 2:
+			sm.step(small, 1.0 / 60.0)
+		for i in 30:
+			sm.step(flat, 1.0 / 60.0)
+	check(sm.mult == 1 and sm.chain > 100.0, "small slides (%.0f degrees) score (%.0f) but stay at x1" % [rad_to_deg(0.3), sm.chain])
 	# a bigger angle and more speed score more
 	var a := Drift.new()
 	var b := Drift.new()
@@ -103,11 +113,11 @@ func rules() -> void:
 	check(g2.lost == 0 and g2.chain > 0.0, "two wheels over the line is still on the track")
 	for i in roundi(Drift.OFF_GRACE * 60.0) + 2:
 		g.step(cg, 1.0 / 60.0)
-	check(g.chain_shown() > 0 and g.lost == 1 and g.mult == 1 and g.score == 1000, "off the track: score and chain kept, multiplier x1 (score %d, chain %d)" % [g.score, g.chain_shown()])
+	check(g.chain_shown() > 0 and g.lost == 1 and g.mult == 1 and g.score == 1000 - Drift.PENALTY, "off the track: chain kept, multiplier x1, %d points off (score %d, chain %d)" % [Drift.PENALTY, g.score, g.chain_shown()])
 	var kept := g.chain_shown()
 	for i in 60:
 		g.step(cg, 1.0 / 60.0)
-	check(g.score == 1000 and g.chain_shown() == kept, "no points while off, the chain waits")
+	check(g.score == 1000 - Drift.PENALTY and g.chain_shown() == kept, "one penalty per trip off, no points while off")
 	# a wiggle doesn't raise the multiplier: the slide before a link must be a real one
 	var q := Drift.new()
 	for k in 4:

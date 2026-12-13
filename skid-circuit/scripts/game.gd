@@ -320,7 +320,12 @@ func _on_drift(e: Dictionary) -> void:
 			var word := "WALL" if e.why == "wall" else "OFF TRACK"
 			var pen: int = e.get("penalty", 0)
 			var drop: int = e.get("drop", 0)
-			hud.drift_bank(word, ("back to x1" if drop > 0 else "") if pen == 0 else "-%s" % _thousands(pen), true)
+			var bits := []
+			if drop > 0:
+				bits.append("back to x1")
+			if pen > 0:
+				bits.append("-%s" % _thousands(pen))
+			hud.drift_bank(word, "  ·  ".join(bits), true)
 			sfx.shot("whoosh", 0.8)
 
 
@@ -676,7 +681,7 @@ func _home_rows() -> Array:
 func show_tracks(kind: String) -> void:
 	var titles := {"drift": "Score Attack", "drift_race": "Race"}
 	var subs := {"drift_race": "Three rivals, two laps, drift scoring. The most points wins, not the first home: but once a car finishes, every car still racing loses %d points a second." % Drift.BLEED,
-		"drift": "Two laps, alone. Hold a turn to slide: angle and speed score. Link slides to multiply. Leaving the track or a wall puts the multiplier back to x1."}
+		"drift": "Two laps, alone. Hold a turn to slide: angle and speed score. Link slides to multiply. A wall puts the multiplier back to x1; leaving the track does too and costs %d points." % Drift.PENALTY}
 	var v := hud.open_screen(titles[kind], subs[kind], 620)
 	hud.screen.set_meta("sub", true)
 	# one big circuit at a time, flipped by a swipe or the arrows like the garage's cars (Guillaume,
