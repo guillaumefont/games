@@ -404,74 +404,567 @@ const BLEED := 100
 const CUTOFF := 20.0
 
 
-## An AI drifter: the drifting keyboard driver with a reaction time, and a style. `eager` < 1
-## throws the car sideways earlier (more sliding, slower); `look` shifts where it aims.
+## An AI drifter (Guillaume, 2026-12-13: the rivals "drive like shit"). It drives the touch wheel
+## like a good player since the wheel sets the slide angle (PR 482). In this handling a drift bends
+## the path as hard as the tyres allow, so where the car goes is decided mostly by WHEN the tail is
+## kicked out: too early and the arc cuts across the inside, too late and it runs wide. So before
+## every judged bend the rival looks ahead along the arc it would drive if it kicked now, and kicks
+## the moment that arc reaches the apex without cutting the inside: past the clipping point, on the
+## road. In the bend it holds its angle (picking among a few angles the one whose arc stays on the
+## road, closest to the angle it likes), and it swings the tail straight into the next bend as soon
+## as that bend's arc works (a link), or catches the slide on a straight.
+## Each rival has a skill (STYLES): the angle it holds, how close to the clipping point it dares
+## to pass, how steady its thumb is and how quickly it reacts, so races are not three clones.
 class Rival:
-	var react := 0.15
-	var eager := 1.0
-	var look := 0.0
-	var lane := 0.0       # aims this far right of the racing line (m), drifting slowly
-	var wobble := 0.0
+	var angle := 36.0      # degrees of slide it aims to hold in a bend
+	var react := 0.08      # s between seeing and acting
+	var shake := 0.03      # wobble of its thumb (wheel units)
+	var slip := 0.0        # now and then it kicks this much late or early
+	var clip := 1.0        # how much it goes for the clipping point
+	var link := 1.0        # how much it goes for links
+	var lane := 0.0        # aims this far right of the line (m): room from the car ahead
 	var decide := 0.0
-	var queue := []        # [time, key] decided but not yet acted on (reaction time)
-	var key := 0.0
+	var queue := []        # [time, wheel] decided but not yet acted on (reaction time)
+	var want := 0.0        # wheel it has decided on
+	var last := 0.0        # race time of the last frame
+	var key := 0.0         # wheel now (moves no faster than a thumb)
+	var dir := 0.0         # the way it is drifting (+1 right, -1 left, 0 gripping)
+	var zone := -1         # the bend it is drifting for
+	var done := -1         # the bend it has finished (no second kick in it)
+	var hold := -1.0       # the angle it picked last (rad)
+	var miss := 0.0        # this bend's kick error (m)
+	var rng := RandomNumberGenerator.new()
+	var pred := []         # tools (Drift.probing): the plan it took, as Drift.probe
+	var vals := []         # tools (Drift.probing): what each plan was worth
+	var ctx: Ctx = null    # the planner's view of the track and car (Drift._ctx)
 
 
-## Rival styles, from the tidiest racer to the biggest showboat. Picked per car in order.
+## Rival skills, from the best down. Picked per car in order (a drift race has three): the angle
+## each likes to hold (more angle, more marks), how quickly it reacts, how steady its thumb is, how
+## far off its timing can be (`slip`: a kick a little late or early), and how much it goes for the
+## clipping point and for links. Shakier thumbs mostly mean trips off the road, which reads as bad
+## driving, so the weaker rivals are tidy but less ambitious instead.
 const STYLES := [
-	{"react": 0.13, "eager": 1.0, "look": 1.0},   # races: slides only when the corner asks
-	{"react": 0.15, "eager": 0.95, "look": 0.0},  # balanced
-	{"react": 0.17, "eager": 0.9, "look": -0.5},  # throws it sideways a little early
-	{"react": 0.15, "eager": 0.97, "look": 0.5},
+	{"angle": 35.0, "react": 0.05, "shake": 0.01, "slip": 0.3, "clip": 1.0, "link": 1.0},   # the ace
+	{"angle": 31.0, "react": 0.06, "shake": 0.012, "slip": 0.6, "clip": 0.6, "link": 0.5},  # a pro
+	{"angle": 27.0, "react": 0.06, "shake": 0.012, "slip": 0.8, "clip": 0.2, "link": 0.0},  # a club drifter
+	{"angle": 37.0, "react": 0.06, "shake": 0.015, "slip": 0.5, "clip": 0.8, "link": 0.8},  # (the autopilot)
 ]
 
 
 static func make_rival(i: int) -> Rival:
 	var r := Rival.new()
 	var st: Dictionary = STYLES[i % STYLES.size()]
-	r.react = st.react + randf() * 0.03
-	r.eager = st.eager + (randf() - 0.5) * 0.06
-	r.look = st.look
-	r.wobble = randf() * 10.0
+	r.rng.randomize()
+	r.angle = st.angle + r.rng.randf_range(-1.0, 1.0)
+	r.react = st.react
+	r.shake = st.shake
+	r.slip = st.slip
+	r.clip = st.clip
+	r.link = st.link
 	return r
 
 
-## Drives a rival for this frame (called before Sim.step_race): decides a key 12 times a second
-## and acts on it after its reaction time, like the keyboard driver in the tests.
+## Drives a rival for this frame (called before Sim.step_race): decides 10 times a second, acts
+## after its reaction time, and its thumb moves the wheel no faster than a person's.
 static func drive(c: Sim.Car, r: Rival, t: Sim.Track, cars: Array, time: float) -> void:
 	if time >= r.decide:
-		r.decide = time + 1.0 / 12.0
-		# keep a little room from the car ahead on the same line
-		var dodge := sin(time * 0.3 + r.wobble) * 1.5
+		r.decide = time + 1.0 / 10.0
+		# keep a little room from the car just ahead on the same line
+		var dodge := 0.0
 		for oc in cars:
 			var o: Sim.Car = oc
 			if o == c:
 				continue
 			var di: int = (o.idx - c.idx + t.n) % t.n
-			if di > 0 and di * t.ds < 18.0 and absf(o.off - c.off) < 3.0:
-				dodge += -3.0 if o.off > c.off else 3.0
-		r.lane += (dodge - r.lane) * 0.3
-		r.queue.append([time + r.react, rival_key(t, c, r)])
+			if di > 0 and di * t.ds < 16.0 and absf(o.off - c.off) < 2.6:
+				dodge += -2.0 if o.off > c.off else 2.0
+		r.lane += (dodge - r.lane) * 0.2
+		r.queue.append([time + r.react, rival_wheel(t, c, r)])
 	while not r.queue.is_empty() and r.queue[0][0] <= time:
-		r.key = r.queue.pop_front()[1]
+		r.want = r.queue.pop_front()[1]
+	r.key = move_toward(r.key, r.want, 10.0 * clampf(time - r.last, 0.0, 0.1))  # a quick thumb
+	r.last = time
 	c.in_steer = r.key
-	c.in_analog = false
+	c.in_analog = true
 
 
-static func rival_key(t: Sim.Track, p: Sim.Car, r: Rival) -> float:
-	var k := (p.idx + roundi((8.0 + r.look + p.s * 0.45) / t.ds)) % t.n
-	var lim := t.half - 2.0
-	var off := clampf(t.line_d[k] + r.lane, -lim, lim)
-	var tx := t.x[k] + t.nx[k] * off
-	var ty := t.y[k] + t.ny[k] * off
-	var ang := Sim.wrap_angle(atan2(ty - p.y, tx - p.x) - p.h)
-	var want := signf(ang) if absf(ang) > 0.07 else 0.0
-	var corner := Sim.corner_ahead(t, p.idx, p.s)
-	if corner[0] != 0.0 and p.s > corner[1] * r.eager:
-		want = corner[0]
-	if absf(p.off) > t.half and sin(p.va - t.heading(p.idx)) * signf(p.off) > 0.0:
-		want = -signf(p.off)
-	return want
+## The line a rival follows between bends (an offset from the centreline per sample): outside on
+## the way into each judged bend, inside at its apex, outside on the way out, smoothed.
+static var _lines := {}
+
+
+static func drift_line(t: Sim.Track) -> PackedFloat64Array:
+	var key: String = str(t.def.get("id", "")) + ":%d" % t.n
+	if _lines.has(key):
+		return _lines[key]
+	var N := t.n
+	var zl := zones(t)
+	var out_d := t.half - 2.5
+	var in_d := t.half - 1.5
+	var lead := roundi(24.0 / t.ds)
+	var pts := []  # [sample, offset]
+	for zi in zl.size():
+		var zd: Dictionary = zl[zi]
+		var dir: float = zd.dir
+		var prev: Dictionary = zl[(zi - 1 + zl.size()) % zl.size()]
+		if zl.size() == 1 or (zd.start - prev.end + N) % N > lead * 2 or prev.dir == dir:
+			pts.append([(zd.start - lead + N) % N, -dir * out_d])
+		pts.append([zd.apex, dir * in_d])
+		var nxt: Dictionary = zl[(zi + 1) % zl.size()]
+		if zl.size() == 1 or (nxt.start - zd.end + N) % N > lead * 2 or nxt.dir == dir:
+			pts.append([(zd.end + lead) % N, -dir * out_d])
+	pts.sort_custom(func(a, b): return a[0] < b[0])
+	var d := PackedFloat64Array()
+	d.resize(N)
+	d.fill(0.0)
+	for pi in pts.size():
+		var a: Array = pts[pi]
+		var b: Array = pts[(pi + 1) % pts.size()]
+		var span: int = (int(b[0]) - int(a[0]) + N) % N
+		if span == 0:
+			span = N
+		for j in span:
+			var f := float(j) / span
+			f = f * f * (3.0 - 2.0 * f)
+			d[(int(a[0]) + j) % N] = lerpf(a[1], b[1], f)
+	var w := maxi(1, roundi(5.0 / t.ds))
+	var sm := PackedFloat64Array()
+	sm.resize(N)
+	for i in N:
+		var s := 0.0
+		for k in range(-w, w + 1):
+			s += d[(i + k + N) % N]
+		sm[i] = s / (2 * w + 1)
+	_lines[key] = sm
+	return sm
+
+
+static var _maps := {}
+
+
+static func zone_map(t: Sim.Track) -> PackedInt32Array:
+	var key: String = str(t.def.get("id", "")) + ":%d" % t.n
+	if not _maps.has(key):
+		_maps[key] = _zone_map(t, zones(t))
+	return _maps[key]
+
+
+## Samples from i forward to j (0..N-1).
+static func _ahead(t: Sim.Track, i: int, j: int) -> int:
+	return (j - i + t.n) % t.n
+
+
+## What a plan would be worth to a rival over the next PLAN_T seconds, by a simple model of
+## Sim.step_car (checked against it: within ~0.5 m over 1.2 s). The plan: slide at angle `a` (rad)
+## the way of bend `z` until it ends (or for `release` s), then into the next bend if it follows
+## close behind (a link), else grip and steer for the line. `a` < 0: grip from now on. `z` < 0: a
+## slide the way of `side` outside the judged bends (to scrub speed in a fast bend on dirt), then
+## grip, or with `then_z` a flick into that bend (a feint: shed speed before a fast bend). In a drift the path bends as hard
+## as the tyres allow and the angle scrubs speed, so where the car goes is set by when it kicks and
+## how much speed the angle sheds. Higher is better: time sideways in the bends at a good angle,
+## passing near the clipping points, minus leaving the road (by far the biggest term).
+const PLAN_T := 3.0
+const PLAN_DT := 0.1
+static var probe := []  # tools: the planned [off, speed, slide, sample] each step of the last plan
+static var probing := false  # tools: keep each rival's chosen plan in Rival.pred
+
+
+static func _plan(c: Ctx, p: Sim.Car, r: Rival, z: int, a: float, release := INF, side := 0.0, then_z := -1) -> float:
+	var t := c.t
+	var N := t.n
+	var zm := c.zm
+	var line := c.line
+	var x := p.x
+	var y := p.y
+	var va := p.va
+	var s := p.s
+	var bs := p.body_slip
+	var i := p.idx
+	var mu := maxf(0.5, p.grip)
+	var dt := PLAN_DT
+	var dir := 0.0 if a < 0.0 else (side if z < 0 else c.zdir[z])
+	var ang := a
+	# what it does until its thumb gets there: what it was doing
+	var lag := r.react + 0.12
+	release += lag
+	var new_dir := dir
+	var new_ang := ang
+	dir = r.dir
+	ang = r.hold
+	var cur := z      # the bend the slide is for
+	var end_i: int = c.zend[z] if z >= 0 else -1
+	var value := 0.0
+	var lim := t.half - 0.6
+	var clip_best := INF
+	var last_z := zm[p.idx]
+	var slid := absf(p.body_slip) >= BIG_ANGLE  # sideways in the bend it is leaving (a link needs it)
+	var g := c.grip_g * Sim.G * mu
+	var link_look := roundi(45.0 / t.ds)
+	if probing:
+		probe.clear()
+	for n in roundi(PLAN_T / dt):
+		if lag >= 0.0 and n * dt >= lag:
+			lag = -1.0
+			dir = new_dir
+			ang = new_ang
+		if n * dt >= release:
+			release = INF
+			if then_z >= 0:
+				# the flick: from the feint straight into the bend
+				cur = then_z
+				dir = c.zdir[then_z]
+				ang = c.like
+				end_i = c.zend[then_z]
+			else:
+				dir = 0.0
+		# past the end of the bend: carry the slide into the next one if it is close, else grip
+		if dir != 0.0 and end_i >= 0:
+			var past := (i - end_i + N) % N
+			if past > 0 and past < N / 2:
+				var nz := -1
+				for j in range(1, link_look):
+					var zj := zm[(i + j) % N]
+					if zj >= 0 and zj != cur:
+						nz = zj
+						break
+				if nz >= 0:
+					cur = nz
+					dir = c.zdir[nz]
+					ang = c.like
+					end_i = c.zend[nz]
+				else:
+					dir = 0.0
+					end_i = -1
+		var depth := 0.0 if dir == 0.0 else clampf((ang - c.b0) / (c.guard - c.b0), 0.0, 1.0)
+		var wheel := c.s0 * 0.5 if dir == 0.0 else c.s0 + (1.0 - c.s0) * depth
+		var ramp := minf(1.0, 0.3 + 0.7 * pow((wheel - 0.06) / 0.94, 1.3))
+		var thr := 1.0 - c.lift * maxf(0.0, (ramp - 0.55) / 0.45)
+		var cap := g / maxf(s, 4.0)
+		var turn := 0.0
+		if dir == 0.0:
+			# the nose comes back to the path (and on to where it steers); until it has, the path
+			# still bends towards the nose as hard as the tyres allow
+			var gm := c.grip_max(s)
+			var cmd := clampf(_pursue(t, line, r.lane, i, x, y, va, s), -gm, gm)
+			var tsum := 0.0
+			for q in 2:
+				var tq := clampf(12.0 * bs, -cap, cap)
+				var nose := cmd * (1.0 + c.catch / 12.0) - clampf(bs * c.catch, -2.5, 2.5)
+				bs += (nose - tq) * dt / 2.0
+				tsum += tq
+			turn = tsum / 2.0
+		else:
+			# the nose swings to the angle asked (no faster than the car can rotate), the path
+			# bends after it as hard as the tyres allow
+			var bend := cap * (0.85 + 0.15 * depth)
+			var tsum := 0.0
+			for q in 4:
+				var tq := signf(bs) * minf(c.slide * absf(bs), bend)
+				var nose := clampf(dir * cap + c.k_hold * (dir * ang - bs), -c.spin_rate, c.spin_rate)
+				bs += (nose - tq) * dt / 4.0
+				tsum += tq
+			turn = tsum / 4.0
+			s *= 1.0 - maxf(0.0, ramp - 0.4) * 0.22 * dt * minf(1.0, s / 25.0)
+			# the tyres past their limit (the path can't follow the nose): they bite off speed
+			var under := clampf((c.slide * absf(bs) - bend) / maxf(bend, 1e-3), 0.0, 1.0)
+			if under > 0.0:
+				s = maxf(minf(s, 12.0), s - c.bite * minf(1.0, under * 3.0) * dt)
+		if s < c.top:
+			s += (c.top - s) * minf(1.0, c.accel * thr * dt)
+			if thr > 0.5:
+				s = minf(c.top, s + 2.5 * dt)
+		s = maxf(4.0, s - c.slide_drag * g * absf(sin(bs)) * dt)
+		va += turn * dt
+		x += cos(va) * s * dt
+		y += sin(va) * s * dt
+		for m in 8:
+			var j := (i + 1) % N
+			var ax := x - t.x[i]
+			var ay := y - t.y[i]
+			var bx := x - t.x[j]
+			var by := y - t.y[j]
+			if bx * bx + by * by < ax * ax + ay * ay:
+				i = j
+			else:
+				break
+		var off := (x - t.x[i]) * t.nx[i] + (y - t.y[i]) * t.ny[i]
+		if probing:
+			probe.append([off, s, bs, i])
+		var w := 1.0 - 0.4 * n * dt / PLAN_T  # the near future counts a little more
+		# off the road: the worst thing (a zero for the bend and points off)
+		if absf(off) > lim:
+			value -= 40.0 * (absf(off) - lim) * dt * w
+			if absf(off) > t.half + 1.5:
+				value -= 20.0 * w
+				break
+		# sideways in a bend, the right way, at a good angle
+		var zi := zm[i]
+		if zi >= 0 and zi != last_z:
+			# into the next bend still sideways from the last one: a link (half as much again)
+			if last_z >= 0 and slid and bs * c.zdir[zi] >= BIG_ANGLE:
+				value += r.link * w
+			last_z = zi
+			slid = false
+		if zi >= 0:
+			var side_slip := bs * c.zdir[zi]
+			if side_slip >= BIG_ANGLE:
+				slid = true
+			value += clampf((rad_to_deg(side_slip) - ANGLE_LOW) / (ANGLE_FULL - ANGLE_LOW), -0.3, 1.0) * dt * w
+			var cx := x - c.clipx[zi]
+			var cy := y - c.clipy[zi]
+			clip_best = minf(clip_best, cx * cx + cy * cy)
+		# keep near the line between bends (where the next kick starts from)
+		value -= absf(off - line[i] - r.lane) / t.half * 0.15 * dt
+	if clip_best < INF:
+		value += 0.4 * r.clip * clampf(1.0 - (sqrt(clip_best) - CLIP_NEAR) / (CLIP_FAR - CLIP_NEAR), 0.0, 1.0)
+	return value
+
+
+## What a rival's planner needs about the track and its car, read once per decision (Dictionary
+## look-ups are slow in a loop that runs thousands of times a second).
+class Ctx:
+	var t: Sim.Track
+	var zl: Array
+	var zm: PackedInt32Array
+	var line: PackedFloat64Array
+	var zdir := PackedFloat64Array()
+	var zend := PackedInt32Array()
+	var clipx := PackedFloat64Array()
+	var clipy := PackedFloat64Array()
+	var gravel := false
+	var s0 := 0.0
+	var b0 := 0.0
+	var guard := 0.0
+	var like := 0.0
+	var top := 0.0
+	var k_hold := 0.0
+	var grip_g := 0.0
+	var lift := 0.0
+	var catch := 0.0
+	var slide := 0.0
+	var spin_rate := 0.0
+	var bite := 0.0
+	var accel := 0.0
+	var slide_drag := 0.0
+	var turns: Array  # Drift._turn_table
+
+	## How hard the car can turn gripping at speed s (rad/s): the top of the turn table.
+	func grip_max(s: float) -> float:
+		var fi := clampf((s - TURN_SPEEDS[0]) / (TURN_SPEEDS[1] - TURN_SPEEDS[0]), 0.0, TURN_SPEEDS.size() - 1.001)
+		var k := int(fi)
+		return lerpf(turns[k][TURN_WHEELS - 1][1], turns[k + 1][TURN_WHEELS - 1][1], fi - k)
+
+
+static func _ctx(t: Sim.Track, p: Sim.Car, r: Rival) -> Ctx:
+	var c := Ctx.new()
+	c.t = t
+	c.zl = zones(t)
+	c.zm = zone_map(t)
+	c.line = drift_line(t)
+	for zd: Dictionary in c.zl:
+		c.zdir.append(zd.dir)
+		c.zend.append(zd.end)
+		c.clipx.append(zd.clip.x)
+		c.clipy.append(zd.clip.y)
+	c.gravel = t.def.get("surface", "tarmac") == "gravel"
+	var tun: Dictionary = Sim.TUNING if p.tun.is_empty() else p.tun
+	c.s0 = tun["wheel_from_gravel" if c.gravel else "wheel_from_tarmac"]
+	c.b0 = tun["angle_from_gravel" if c.gravel else "angle_from_tarmac"]
+	c.guard = tun.spin
+	c.like = clampf(deg_to_rad(r.angle), c.b0 + 0.05, c.guard - 0.04)
+	c.top = tun.top * tun.top_k * (tun.get("top_gravel", 1.0) if c.gravel else 1.0)
+	c.k_hold = tun["hold_gravel" if c.gravel else "hold_tarmac"]
+	c.grip_g = tun.grip_g
+	c.lift = tun.lift
+	c.catch = tun.catch
+	c.slide = tun.slide
+	c.spin_rate = tun.drift * 1.4
+	c.bite = tun.bite
+	c.accel = tun.accel
+	c.slide_drag = tun.slide_drag
+	c.turns = _turn_table(tun, c.gravel)
+	return c
+
+
+## The wheel a rival wants now: -1..1 (the touch wheel, analog). It weighs a few plans (grip, or
+## slide into the bend at a few angles around the one it likes) and takes the best.
+static func rival_wheel(t: Sim.Track, p: Sim.Car, r: Rival) -> float:
+	var N := t.n
+	var zl := zones(t)
+	if zl.is_empty():
+		return 0.0
+	var zm := zone_map(t)
+	var line := drift_line(t)
+	var gravel: bool = t.def.get("surface", "tarmac") == "gravel"
+	var tun: Dictionary = Sim.TUNING if p.tun.is_empty() else p.tun
+	var s0: float = tun["wheel_from_gravel" if gravel else "wheel_from_tarmac"]
+	var b0: float = tun["angle_from_gravel" if gravel else "angle_from_tarmac"]
+	var guard: float = tun.spin
+	var like := clampf(deg_to_rad(r.angle), b0 + 0.05, guard - 0.04)
+	if r.ctx == null or r.ctx.t != t:
+		r.ctx = _ctx(t, p, r)
+	var cx: Ctx = r.ctx
+	# the bends worth a plan: the one it is in, and the next one within reach
+	var cands := []
+	var here := zm[p.idx]
+	if here >= 0:
+		cands.append(here)
+	# (no swinging into the next bend before this one's apex: it saves the phone the planning)
+	var before_apex: bool = here >= 0 and (zl[here].apex - p.idx + N) % N < N / 2
+	for j in range(1, 0 if before_apex else roundi((p.s * PLAN_T) / t.ds)):
+		var zj := zm[(p.idx + j) % N]
+		if zj >= 0 and zj != here:
+			cands.append(zj)
+			break
+	var pick := -1.0
+	var pz := -1
+	var pdir := 0.0
+	if p.s > 11.0:
+		# gripping on: a little worse if it is sliding now (no dithering between the two)
+		var best := _plan(cx, p, r, cands[0] if not cands.is_empty() else -1, -1.0) + r.miss - (0.1 if r.dir != 0.0 else 0.0)
+		if probing:
+			r.vals = ["grip:%.2f" % best]
+		# a short slide outside the bends, when gripping can't hold the road (dirt)
+		var side := signf(_pursue(t, line, r.lane, p.idx, p.x, p.y, p.va, p.s))
+		if here < 0 and side != 0.0:
+			for rel in [0.5, 1.0]:
+				var v := _plan(cx, p, r, -1, like, rel, side) - (0.1 if r.dir != side else 0.0)
+				if v > best:
+					best = v
+					pick = like
+					pz = -1
+					pdir = side
+		# a feint: slide away from the next bend to shed speed, then flick into it
+		if cands.size() > 0 and here < 0:
+			var fz: int = cands[cands.size() - 1]
+			var fdir: float = -zl[fz].dir
+			for rel in [0.4, 0.8]:
+				var v := _plan(cx, p, r, -1, like, rel, fdir, fz) - (0.1 if r.dir != fdir else 0.0)
+				if probing:
+					r.vals.append("feint%.1f:%.2f" % [rel, v])
+				if v > best:
+					best = v
+					pick = like
+					pz = -1
+					pdir = fdir
+		for z: int in cands:
+			var zdir: float = zl[z].dir
+			var same := r.dir == zdir
+			var steady := r.hold if r.hold >= 0.0 and same else like
+			for plan in [[0.0, INF], [-6.0, INF], [6.0, INF], [-12.0, INF], [10.0, INF], [-19.0, INF], [99.0, 0.3], [99.0, 0.7]]:
+				if plan[1] < INF and not same:
+					continue  # letting go soon only makes sense in a slide
+				var a := steady if plan[0] > 90.0 else clampf(like + deg_to_rad(plan[0]), b0 + 0.03, guard - 0.03)
+				var v := _plan(cx, p, r, z, a, plan[1])
+				if not same:
+					v -= 0.1  # a kick (or a swing the other way) has to be clearly worth it
+				v -= 0.15 * absf(a - like) / 0.17  # its own angle, unless the road asks for another
+				if r.hold >= 0.0 and same:
+					v -= 0.25 * absf(a - r.hold) / 0.17  # a steady angle (judged)
+				if probing:
+					r.vals.append("%s%d%s:%.2f" % ["R" if zdir > 0 else "L", roundi(rad_to_deg(a)), "" if plan[1] == INF else "r%.1f" % plan[1], v])
+				if v > best:
+					best = v
+					pick = a
+					pz = z
+					pdir = zdir
+	if probing:
+		# tools: keep the prediction of the plan taken
+		if pick >= 0.0:
+			_plan(cx, p, r, pz, pick, INF, pdir)
+		else:
+			_plan(cx, p, r, cands[0] if not cands.is_empty() else -1, -1.0)
+		r.pred = probe.duplicate()
+	if pick >= 0.0:
+		if r.dir != pdir:
+			r.miss = r.rng.randfn(0.0, r.slip) * 0.1
+		r.dir = pdir
+		r.hold = pick
+		var depth := (pick - b0) / (guard - b0)
+		return clampf(r.dir * (s0 + (1.0 - s0) * depth) + r.rng.randfn(0.0, r.shake), -1.0, 1.0)
+	r.dir = 0.0
+	r.hold = -1.0
+	# gripping: turn for the line as the plans assume, through the wheel that gives that turn
+	return clampf(_grip_wheel(p, tun, gravel, _pursue(t, line, r.lane, p.idx, p.x, p.y, p.va, p.s)) + r.rng.randfn(0.0, r.shake), -s0 * 0.97, s0 * 0.97)
+
+
+## Pure pursuit of the line: the turn rate (rad/s) that arcs onto the line a little way ahead.
+static func _pursue(t: Sim.Track, line: PackedFloat64Array, lane: float, i: int, x: float, y: float, va: float, s: float) -> float:
+	var look := 10.0 + s * 0.8
+	var k := (i + roundi(look / t.ds)) % t.n
+	var lo := clampf(line[k] + lane, -t.half + 1.0, t.half - 1.0)
+	var dx := t.x[k] + t.nx[k] * lo - x
+	var dy := t.y[k] + t.ny[k] * lo - y
+	var e := Sim.wrap_angle(atan2(dy, dx) - va)
+	return 2.0 * s * sin(e) / maxf(4.0, sqrt(dx * dx + dy * dy))
+
+
+## The wheel (under the slide point) that turns the car at `w` rad/s, from a table of how the
+## car really turns (Sim.step_car on a scratch straight, measured once per kind of car and ground).
+static var _turns := {}
+const TURN_SPEEDS := [6.0, 10.0, 14.0, 18.0, 22.0, 26.0, 30.0, 34.0, 38.0]
+const TURN_WHEELS := 10
+static var _scratch: Sim.Track = null
+
+
+## [speed row][wheel step] = [wheel, turn rad/s].
+static func _turn_table(tun: Dictionary, gravel: bool) -> Array:
+	var key := "%s:%s:%s:%s:%s" % [gravel, tun.grip, tun.grip_g, tun.drift, tun.get("loose", 0.0)]
+	if _turns.has(key):
+		return _turns[key]
+	if _scratch == null:
+		var pts := []
+		for k in 12:
+			var ang := TAU * k / 12.0
+			pts.append([cos(ang) * 400.0, sin(ang) * 400.0])
+		_scratch = Sim.build_track({"id": "_scratch", "points": pts, "width": 40.0, "runoff": 5.0}, 12.0)
+	var t := _scratch
+	t.def["surface"] = "gravel" if gravel else "tarmac"
+	var s0: float = tun["wheel_from_gravel" if gravel else "wheel_from_tarmac"]
+	var table := []
+	for sp in TURN_SPEEDS:
+		var row := []
+		for k in TURN_WHEELS:
+			var st := 0.06 + (s0 * 0.97 - 0.06) * k / (TURN_WHEELS - 1.0)
+			var c := Sim.Car.new()
+			c.idx = 0
+			var p0 := t.pos(0)
+			c.x = p0.x; c.y = p0.y
+			c.h = t.heading(0); c.va = c.h
+			c.in_steer = st
+			c.in_analog = true
+			var va0 := 0.0
+			for n in 48:
+				if n == 24:
+					va0 = c.va
+				c.vx = cos(c.va) * sp; c.vy = sin(c.va) * sp
+				Sim.step_car(c, 1.0 / 120.0, tun, t)
+			row.append([st, absf(Sim.wrap_angle(c.va - va0)) / 0.2])
+		table.append(row)
+	_turns[key] = table
+	return table
+
+
+static func _grip_wheel(p: Sim.Car, tun: Dictionary, gravel: bool, w: float) -> float:
+	var table := _turn_table(tun, gravel)
+	var fi := clampf((p.s - TURN_SPEEDS[0]) / (TURN_SPEEDS[1] - TURN_SPEEDS[0]), 0.0, TURN_SPEEDS.size() - 1.001)
+	var r0: Array = table[int(fi)]
+	var r1: Array = table[int(fi) + 1]
+	var f := fi - int(fi)
+	var want := absf(w)
+	var prev_st := 0.0
+	var prev_w := 0.0
+	for k in TURN_WHEELS:
+		var st: float = r0[k][0]
+		var tw: float = lerpf(r0[k][1], r1[k][1], f)
+		if tw >= want:
+			if k == 0:
+				return signf(w) * st if want > tw * 0.5 else 0.0
+			return signf(w) * lerpf(prev_st, st, (want - prev_w) / maxf(1e-4, tw - prev_w))
+		prev_st = st
+		prev_w = tw
+	return signf(w) * prev_st
 
 
 ## A drift race in progress: one scorer per car, the bleed after the first finish.
@@ -546,7 +1039,14 @@ static func battle(race: Sim.Race) -> Battle:
 			c.ai = null
 			c.skill = 1.0
 			b.rivals[c] = make_rival(i)
+			# each thinks on its own frame (the planner is the costly part)
+			(b.rivals[c] as Rival).decide = race.time + i * 0.1 / RACE_RIVALS
 			i += 1
+			# the planner's tables, now rather than in the first bend (a hitch on a phone)
+			var gravel: bool = race.track.def.get("surface", "tarmac") == "gravel"
+			_turn_table(race.tun if c.tun.is_empty() else c.tun, gravel)
+	drift_line(race.track)
+	zone_map(race.track)
 	return b
 
 
