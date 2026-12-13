@@ -1421,7 +1421,7 @@ def _tip(b, feeder):
 
 def _spinner(b, sp):
     """A spinner across a lane: `at` its centre, `along` the lane's direction, `w` its width.
-    The game scores it as a spinner switch (no 3D spinner on described boards yet)."""
+    The game scores it as a spinner switch and draws a blade hanging across the lane."""
     c = cell(sp["at"])
     d = norm(cell(sp.get("along", [0, 1])))
     n = perp(d)
@@ -1429,7 +1429,7 @@ def _spinner(b, sp):
     b.spec.setdefault("sensors", []).append({"a": [round(v, 2) for v in add(c, mul(n, w / 2))],
                                              "b": [round(v, 2) for v in sub(c, mul(n, w / 2))],
                                              "kind": "spinner", "id": 0})
-    b.ok(True, "Spinner", f"at {fmt(c)}: a scoring switch; the game doesn't draw a 3D spinner on described boards yet")
+    b.ok(True, "Spinner", f"at {fmt(c)}: a blade across the lane, {w:.1f} cm wide")
 
 
 # ------------------------------------------------------------------ shot lines and track ends

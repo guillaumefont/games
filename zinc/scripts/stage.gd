@@ -712,6 +712,20 @@ func _gen_targets() -> void:
 	if sim.table.has_scoop:
 		cyl(Table.SCOOP_R + 0.9, Table.SCOOP_R + 0.9, 0.08, v3(sim.table.scoop, 0.0), mat(ZINC, 0.3, 0.7), 24)
 		cyl(Table.SCOOP_R + 0.35, Table.SCOOP_R + 0.35, 0.1, v3(sim.table.scoop, 0.02), mat(Color("2a2522")), 24)
+	# a described board's spinner: a zinc blade hanging from a wire across its lane
+	for sd in sim.table.spec.get("sensors", []):
+		if sd.kind != "spinner" or spinner != null:
+			continue
+		var a := Board.v2(sd.a)
+		var b := Board.v2(sd.b)
+		var w := (b - a).length()
+		spinner = Node3D.new()
+		spinner.position = v3((a + b) * 0.5, 2.9)
+		spinner.rotation.y = -(b - a).angle()
+		add_child(spinner)
+		box(Vector3(w - 0.6, 2.0, 0.12), Vector3(0, -1.0, 0), mat(ZINC, 0.25, 0.8), 0.0, spinner)
+		box(Vector3(w - 1.6, 0.9, 0.14), Vector3(0, -1.1, 0), mat(AMBER, 0.6), 0.0, spinner)
+		wall(a, b, 0.15, 0.15, mat(ZINC, 0.3, 0.8), 2.9, false)
 
 
 func _ramp() -> void:
@@ -1749,7 +1763,7 @@ class PlayfieldArt extends Node2D:
 			poly([ap + ad * 2.4, ap - ad * 1.2 + an * 1.3, ap - ad * 0.4, ap - ad * 1.2 - an * 1.3], Color("e98a5a"))
 			if ar.text != "":
 				text(ar.text, ap - ad * 2.6, 0.5, Color("b07a3c"), 800, 0.0)
-		if spec.has("scoop"):
+		if spec.has("scoop") and spec.get("labels", true):
 			var sp := Vector2(spec.scoop.p[0], spec.scoop.p[1])
 			var crated := false
 			for d in spec.get("digital", []):
