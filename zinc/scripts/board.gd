@@ -209,7 +209,7 @@ static func build(t: Table, spec: Dictionary) -> void:
 		var u: Dictionary = spec.upper
 		var st: Array = u.get("stage", [1, 99])
 		t.upper = {"pivot": v2(u.pivot), "right": u.right, "len": u.len, "rest": u.rest, "up": u.up,
-			"lo": int(st[0]), "hi": int(st[1])}
+			"lo": int(st[0]), "hi": int(st[1]), "speed": float(u.get("speed", 0.0))}
 	if spec.has("lanes"):
 		var g: Array = spec.lanes.guides
 		var y0: float = spec.lanes.y0
