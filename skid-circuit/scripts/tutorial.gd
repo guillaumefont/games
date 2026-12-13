@@ -29,7 +29,7 @@ func steps(touch: bool) -> Array:
 		["Link two slides",
 			"After a slide, start the next one before the bar under the chain runs out: the multiplier goes up."],
 		["Now finish the lap",
-			"Slide through the bends and keep off the walls and the grass: they put the multiplier back to x1. The lap ends at the chequered line."],
+			"Slide through the bends and keep off the walls and the grass: they put the multiplier back to x1, and the grass costs %d points. The lap ends at the chequered line." % Drift.PENALTY],
 	]
 
 

@@ -25,6 +25,10 @@ const GRACE := 1.3          # s to start the next slide and keep the chain
 # driver with a human's reaction averaged x1.6 there; with these it averages x3-5.
 const HOLD_STEP := 3.0      # s of one slide for another x1
 const MIN_LINK := 0.6       # s a slide must last for the next one to raise the multiplier
+# Only a real drift raises the multiplier (Guillaume, 2026-12-13: "it's too easy to increase the
+# multiplier with small drifts"): MIN_LINK and HOLD_STEP count only the time spent past BIG_ANGLE.
+# Smaller slides still score points, they just don't multiply.
+const BIG_ANGLE := 0.42     # rad (~24 degrees)
 const MAX_MULT := 8
 const LAPS := 2
 # Off the track = all four wheels past the edge line (the car's centre a metre past it), as in
@@ -36,7 +40,10 @@ const OFF_MARGIN := 1.0
 # punishing", then "In case of off-road reset the combo to 1 but remove the 300 point penalty"):
 # then "When going off track the multiplier should reset to 1 not the score": the chain carries on
 # with its points so far kept (counted at x1, `carried`) and only the multiplier drops to x1.
-const PENALTY := 0          # points off the score for leaving the track or hitting a wall (was 300)
+# 2026-12-13, once the wheel held the slide angle (PR 482): "Now that the angle is easier to master
+# restore the penalty for going off track". Walls stay free ("Crashing is its own penalty as it
+# slows you down").
+const PENALTY := 300        # points off the score for leaving the track (not for a wall)
 const CRASH_KEEP := 1.0     # share of the running chain's points carried on (at x1) after a crash
 
 var road_half := 0.0  # the track's half width (Sim.Track.half)
@@ -94,7 +101,7 @@ func step(c: Sim.Car, dt: float) -> Array:
 	_was_off = _off > OFF_GRACE
 	_knocks = c.knocks
 	if why != "":
-		var pen := clampi(score, 0, PENALTY)
+		var pen := clampi(score, 0, PENALTY) if why == "off" else 0
 		score -= pen
 		penalties += pen
 		var before := pending()
@@ -123,8 +130,9 @@ func step(c: Sim.Car, dt: float) -> Array:
 			if grace > 0.0 and (chain > 0.0 or carried > 0) and mult < MAX_MULT and _last_slide >= MIN_LINK:
 				mult += 1
 				ev.append({"type": "link", "mult": mult})
-		held += dt
-		_slide_len += dt
+		if slip >= BIG_ANGLE:
+			held += dt
+			_slide_len += dt
 		if held >= HOLD_STEP:
 			held -= HOLD_STEP
 			if mult < MAX_MULT:
@@ -216,7 +224,7 @@ static func targets(def: Dictionary) -> Array:
 		turn += absf(t.curv[i]) * t.ds
 	# medal_k: a track whose long sweepers make big multipliers easy asks for more
 	var base: float = turn * PER_RADIAN * LAPS * def.get("medal_k", 1.0)
-	_targets[def.id] = [_round(base * 1.5), _round(base * 3.5), _round(base * 7.0)]
+	_targets[def.id] = [_round(base * 1.5), _round(base * 3.0), _round(base * 5.0)]
 	return _targets[def.id]
 
 
