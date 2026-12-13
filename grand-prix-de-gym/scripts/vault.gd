@@ -60,6 +60,23 @@ func in_window() -> bool:
 	return false
 
 
+func can_arm() -> bool:
+	return phase in ["ready", "run", "pre", "push", "flight"]
+
+
+func perfect_now() -> bool:
+	var cd := current()
+	if cd.is_empty():
+		return false
+	if cd.kind == "board":
+		return phase == "run" and absf(x - BOARD_X) < 10.0 * tm()
+	if cd.kind == "skill":
+		return in_window() and u > 0.12
+	if cd.kind == "land":
+		return in_window() and (1.0 - u) * flight_dur < 0.15 * tm()
+	return in_window()
+
+
 func tap(_lx: float) -> void:
 	if phase == "ready":
 		phase = "run"

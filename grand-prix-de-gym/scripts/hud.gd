@@ -498,7 +498,14 @@ func _draw_card_slot() -> void:
 		var cur: bool = i == ev.idx and is_same(cd, shown)
 		var shake := Vector2(sin(shown_t * 70.0) * 8.0, 0) if cd.flash > 0.0 and i == ev.idx else Vector2.ZERO
 		var border := Color("#e11d48") if cd.flash > 0.0 and i == ev.idx else (PINK if cur or i == ev.idx else Color("#c7d4ef"))
+		var ready := ev.armed and i == ev.idx
+		if ready:
+			border = Color("#2e9d4a")
 		_draw_card(Vector2(rest.x, l.y) + shake, c * l.s, cd, l.a, border, false)
+		if ready and l.a > 0.0:
+			# drawn in advance: a green tick, she will do it by herself at the right moment
+			var cs: float = c * l.s
+			_mark(Vector2(rest.x + cs * 0.5, l.y - cs * 0.56), cs * 0.16, Color("#2e9d4a", l.a), "v")
 	for lv: Dictionary in leaving:
 		var k: float = lv.t / LEAVE
 		var cd2: Dictionary = lv.cd
@@ -642,7 +649,7 @@ func _draw_routine(ev: GymEvent) -> void:
 		var sb := StyleBoxFlat.new()
 		sb.bg_color = look[0]
 		sb.set_corner_radius_all(int(w * 0.14))
-		sb.border_color = look[1]
+		sb.border_color = Color("#2e9d4a") if cur and ev.armed else look[1]
 		sb.set_border_width_all(maxi(2, int(w * (0.07 if cur else 0.035))))
 		board.draw_style_box(sb, r)
 		var icon := Rect2(r.position + Vector2(r.size.x * 0.2, r.size.x * 0.12), Vector2(r.size.x * 0.6, r.size.x * 0.6))

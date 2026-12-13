@@ -78,6 +78,15 @@ func gesture(dir: String) -> void:
 		"from": wp, "to": (wp + 1) % PATH.size()}
 
 
+func can_arm() -> bool:
+	return phase == "play"
+
+
+func perfect_now() -> bool:
+	var cd := current()
+	return not cd.is_empty() and phase == "play" and clock >= cd.time - PERFECT * tm() * 0.5
+
+
 func near_beat() -> bool:
 	var cd := current()
 	return not cd.is_empty() and phase == "play" and absf(clock - cd.time) < WINDOW * tm()

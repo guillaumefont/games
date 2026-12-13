@@ -16,7 +16,7 @@ French text, big shapes, short words.
   gesture is due, as the slow motion starts; on the floor they come down with the music and reach
   the frame on the beat. The finger's line is drawn on screen
   (green when it counted, red when not). A shape started on time keeps its timing until the finger
-  lifts, and time almost freezes while it is drawn. Taps only for the vault's run-up. Keyboard:
+  lifts, and time almost freezes while it is drawn. The next move can also be drawn early, as soon as its card is shown: it is kept ("Prête !", green tick on the card) and she does it by herself at its best moment (`GymEvent.input`, `armed`, `perfect_now()`; only the next move, order unchanged; a wrong gesture still costs points). Guillaume, 2026-12-13. Taps only for the vault's run-up. Keyboard:
   arrows, O U L J Z, space. Guillaume, 2026-11-30.
 - The camera follows her a little when she is in the air (`Game.air`).
 - Score like real gymnastics: D (difficulty, sum of the figures done) + E (execution out of 10, minus
