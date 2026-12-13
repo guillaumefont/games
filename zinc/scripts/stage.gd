@@ -315,16 +315,30 @@ func _cabinet() -> void:
 	for p in sim.table.rim(2.2):
 		body.append(p)
 	body.append(Vector2(Table.W + 2.2, -9))
-	prism(body, -3.0, -0.02, mat(GREEN_DARK))
+	for piece in _cut(body):
+		prism(piece, -3.0, -0.02, mat(GREEN_DARK))
 	if not sim.table.spec.get("frame", true):
 		# no frame (Guillaume, 2026-12-12 on ENSEMBLE: "remove the board frame"): the outline is a
 		# plain wall like the others, the ball's boundary and nothing more
 		var edge := sim.table.rim(0.0, 40)
 		var lo := Vector2(0.0, -9.0)
-		wall(lo, Vector2(0.0, Table.ARC_C.y), 0.8, 2.6, mat(GREEN, 0.7))
-		wall(Vector2(Table.W, -9.0), Vector2(Table.W, Table.ARC_C.y), 0.8, 2.6, mat(GREEN, 0.7))
+		_cut_wall(lo, Vector2(0.0, Table.ARC_C.y), 0.8, 2.6, mat(GREEN, 0.7))
+		_cut_wall(Vector2(Table.W, -9.0), Vector2(Table.W, Table.ARC_C.y), 0.8, 2.6, mat(GREEN, 0.7))
 		for i in edge.size() - 1:
-			wall(edge[i], edge[i + 1], 0.8, 2.6, mat(GREEN, 0.7))
+			_cut_wall(edge[i], edge[i + 1], 0.8, 2.6, mat(GREEN, 0.7))
+		# the outline follows a cutout's edge (Guillaume, 2026-12-13: "the board cutout should follow
+		# the new outline instead of disappearing"): the same wall along every edge inside the board
+		var board := sim.table.shape()
+		for cu in sim.table.spec.get("cutouts", []):
+			var hole := PackedVector2Array()
+			for q in cu.pts:
+				hole.append(Board.v2(q))
+			for i in hole.size():
+				var a := hole[i]
+				var b := hole[(i + 1) % hole.size()]
+				var mid := (a + b) * 0.5
+				if mid.x > 0.3 and Geometry2D.is_point_in_polygon(mid, board):
+					wall(a, b, 0.8, 2.6, mat(GREEN, 0.7))
 		return
 	# side rails: a ring between the outline and 2.2 cm outside
 	var rail_h := 4.2
@@ -342,6 +356,59 @@ func _cabinet() -> void:
 		wall(arc[i] - d * 0.08, arc[i + 1] + d * 0.08, 2.4, 0.4, mat(ZINC, 0.35, 0.6), rail_h, false)
 	# lockdown bar at the front
 	box(Vector3(Table.W + 4.6, 3.0, 3.0), v3(Vector2(Table.W * 0.5, -10.2), 1.2), mat(ZINC, 0.35, 0.6))
+
+
+## Holes in the board (spec.cutouts; Guillaume, 2026-12-13: "removed from the board so we can see
+## the background colour behind it"): `poly` minus every cutout, as one or more polygons.
+func _cut(poly: PackedVector2Array) -> Array:
+	var out: Array = [poly]
+	for cu in sim.table.spec.get("cutouts", []):
+		var hole := PackedVector2Array()
+		for q in cu.pts:
+			hole.append(Board.v2(q))
+		var nxt: Array = []
+		for p in out:
+			var res := Geometry2D.clip_polygons(p, hole)
+			if res.size() > 1:
+				# a hole fully inside would come back as an outline + a clockwise hole: keep the
+				# outlines only (cutouts are meant to open onto the board's edge)
+				var outer := []
+				for r in res:
+					if not Geometry2D.is_polygon_clockwise(r):
+						outer.append(r)
+				if outer.size() < res.size():
+					push_warning("cutout %s is inside the board: drawn closed" % cu.get("name", ""))
+					nxt.append(p)
+					continue
+			nxt.append_array(res)
+		out = nxt
+	return out
+
+
+## A wall drawn only where it doesn't cross a cutout (the frame-less board edge beside a hole).
+func _cut_wall(a: Vector2, b: Vector2, w: float, h: float, m: Material) -> void:
+	var cuts: Array = sim.table.spec.get("cutouts", [])
+	if cuts.is_empty():
+		wall(a, b, w, h, m)
+		return
+	var n := maxi(1, int(ceil(a.distance_to(b) / 0.5)))
+	var run_start := -1
+	for i in n + 1:
+		var inside := false
+		if i < n:
+			var mid := a.lerp(b, (i + 0.5) / n)
+			for cu in cuts:
+				var hole := PackedVector2Array()
+				for q in cu.pts:
+					hole.append(Board.v2(q))
+				if Geometry2D.is_point_in_polygon(mid, hole):
+					inside = true
+					break
+		if not inside and i < n and run_start < 0:
+			run_start = i
+		elif (inside or i == n) and run_start >= 0:
+			wall(a.lerp(b, float(run_start) / n), a.lerp(b, float(i) / n), w, h, m)
+			run_start = -1
 
 
 func _playfield() -> void:
@@ -368,15 +435,18 @@ func _playfield() -> void:
 	var outline := sim.table.shape()
 	outline[0] = Vector2(0, -9)
 	outline[outline.size() - 1] = Vector2(Table.W, -9)
-	var tri := Geometry2D.triangulate_polygon(outline)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_normal(Vector3.UP)
-	for i in range(0, tri.size(), 3):
-		for k in [0, 2, 1]:
-			var p := outline[tri[i + k]]
-			st.set_uv(Vector2(p.x / Table.W, 1.0 - p.y / Table.L))
-			st.add_vertex(Vector3(p.x, 0, -p.y))
+	for piece: PackedVector2Array in _cut(outline):
+		if Geometry2D.is_polygon_clockwise(piece):
+			piece.reverse()
+		var tri := Geometry2D.triangulate_polygon(piece)
+		for i in range(0, tri.size(), 3):
+			for k in [0, 2, 1]:
+				var p := piece[tri[i + k]]
+				st.set_uv(Vector2(p.x / Table.W, 1.0 - p.y / Table.L))
+				st.add_vertex(Vector3(p.x, 0, -p.y))
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
 	mi.material_override = m

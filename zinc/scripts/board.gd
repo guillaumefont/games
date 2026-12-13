@@ -50,6 +50,7 @@ extends RefCounted
 ##   corner_r: the square corner's rounding radius (default 5)
 ##   ramps also take mouth_back_ext [side -1, side +1]: a mouth wall reaching further down,
 ##             mouth_open [side -1, side +1]: a mouth wall splayed out at its front (a funnel)
+##             mouth_shown [side -1, side +1]: draw that mouth wall past the sensor line (no mouth plastics)
 ##   deflectors: false: no deflectors at the far ends of the arch (a board without orbits whose own
 ##             lanes take the ball there)
 ##   rails:    [[[x, y]...]...]  plain guide walls on the playfield (lanes drawn by hand)
@@ -394,6 +395,9 @@ static func _ramp(t: Table, r: Dictionary, i: int) -> void:
 	var ext: Array = r.get("mouth_back_ext", [0.0, 0.0])
 	# mouth_open [side -1, side +1]: that wall splays out at the front, a funnel into the mouth
 	var opn: Array = r.get("mouth_open", [0.0, 0.0])
+	# mouth_shown [side -1, side +1]: that wall is drawn past the sensor too, where a floor part
+	# (a drop row) leans on it (Guillaume, 2026-12-13: the ball hit an unseen wall there)
+	var shown: Array = r.get("mouth_shown", [false, false])
 	for side in [-1.0, 1.0]:
 		var o := float(opn[0 if side < 0.0 else 1])
 		var s0: Vector2 = a0 - dir * float(ext[0 if side < 0.0 else 1]) + p * side * o
@@ -413,7 +417,7 @@ static func _ramp(t: Table, r: Dictionary, i: int) -> void:
 				# sensor line only; on under the ramp it's still there, unseen
 				var hid := Table.Seg.new(c + p * side * hw, a1 + p * side * hw, 0.4, 0.4, "wall")
 				hid.layer = ly
-				hid.hidden = true
+				hid.hidden = not bool(shown[0 if side < 0.0 else 1])
 				t.segs.append(hid)
 			var post := Table.Circle.new(s0 + p * side * hw, 0.7, 0.7, "post")
 			post.layer = ly
