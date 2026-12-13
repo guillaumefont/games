@@ -15,7 +15,9 @@ const PATH := "user://records.cfg"
 #    and ghosts set round moving towers no longer match the road.
 # 5: no swing boost or release kick, cruise 860 -> 980 (2026-12-04): laps changed by up to 12%
 #    either way, so old bests were out of reach or too easy and old ghosts drove a lost line.
-const LAYOUT_VERSION := 5
+# 6: boost strips back to their designed top speed (1.21 x cruise), and a boost fades while
+#    hooked too (2026-12-12): times on the boost tracks change.
+const LAYOUT_VERSION := 6
 const META := "meta"
 static var _cfg: ConfigFile
 

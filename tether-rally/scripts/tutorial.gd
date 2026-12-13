@@ -154,10 +154,10 @@ func update(dt: float) -> float:
 		_bend_hooked = true
 	if k != _bend:
 		if _bend >= 0 and not _bend_hooked and c.lap >= 1 and stage != "intro":
-			_show("MISSED THAT TOWER", "Hold as the bend starts: the ring lights up on the tower when it is in reach.", "", 3.5)
+			_show("MISSED THAT TOWER", "Hold as the tower comes beside you: the ring lights up on the tower when it is in reach.", "", 3.5)
 		if _bend >= 0 and not _told_flip and track.anchors[k].sign != track.anchors[_bend].sign and hooks >= 2:
 			_told_flip = true
-			_show("THIS ONE TURNS THE OTHER WAY", "Same move, and no more slow motion: hold as the bend starts, let go as you point down the road.", "", 4.0)
+			_show("THIS ONE TURNS THE OTHER WAY", "Same move, and no more slow motion: hook as the tower comes beside you, let go as you point down the road.", "", 4.0)
 		_bend = k
 		_bend_hooked = hooked and c.hook == k
 	# just let go: one more bend done
@@ -169,12 +169,12 @@ func update(dt: float) -> float:
 	if hooked and not _was_hooked:
 		_set_hint("")
 	if hooked and not _was_hooked and hooks == 0:
-		_show("KEEP HOLDING", "The rope keeps the length it had when you hooked, so you swing round on a clean arc. Hook as the tower comes beside you: a short rope turns tighter, and a rope that snaps taut costs you speed.")
+		_show("KEEP HOLDING", "The rope keeps the length it had when you hooked, so you swing round on a clean arc. Hook as the tower comes beside you, from the inside of the road: a short rope turns tighter, and a rope that snaps taut costs you speed.")
 	_was_hooked = hooked
 	# rubbing the road edge, the first time
 	if c.scrape > 0.0 and not _told_edge and hooks >= 1 and stage != "intro":
 		_told_edge = true
-		_show("MIND THE EDGE", "Rubbing the edge brakes you hard and cuts the throttle. Hook as the bend starts and let go on time to stay in the middle.", "", 4.0)
+		_show("MIND THE EDGE", "Rubbing the edge brakes you hard and cuts the throttle. Hook as the tower comes beside you and let go on time to stay in the middle.", "", 4.0)
 
 	var guide := stage == "guided"
 	var level := 0
@@ -265,7 +265,7 @@ func on_lap(lap: int, lt: float) -> void:
 			elif tries >= TRIES:
 				_start_extras("%.2f s, ALMOST!" % lt)
 			else:
-				_show("%.2f s, GO AGAIN!" % lt, "Target %s. Hook as the bend starts, let go as soon as you point down the road, and keep off the edges." % target_text(), "", 5.0)
+				_show("%.2f s, GO AGAIN!" % lt, "Target %s. Hook as the tower comes beside you, from the inside, let go as soon as you point down the road, and keep off the edges." % target_text(), "", 5.0)
 		"extras":
 			stage = "done"
 			complete = true

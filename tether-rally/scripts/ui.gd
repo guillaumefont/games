@@ -15,9 +15,9 @@ const Settings = preload("res://scripts/settings.gd")
 const Paper = preload("res://scripts/paper.gd")
 
 const TIPS := [
-	"Hook the tower as you enter the bend, let go when your nose points down the exit.",
+	"Hook as the tower comes beside you, from the inside of the road, and let go when your nose points down the exit.",
 	"Rubbing the rail cuts your throttle. Let go a touch earlier to stay off it.",
-	"Every bend has its own tower. The rope keeps its length, so grab timing sets your line.",
+	"Every bend has its own tower. The rope keeps its length: the shorter it is, the tighter the turn.",
 	"After you let go the car slides for a moment before it grips again. Aim for it.",
 	"Win Gold to open the next stop on the Road Trip.",
 	"In Collect, the gems trace the ideal line. Each one missed costs a quarter second.",
@@ -50,6 +50,13 @@ const C_ACCENT := Color("#f3efe6")   # no coloured accent: chalk cream on dark, 
 const C_COIN := Color("#f2b134")     # coin amounts stay gold
 const C_GAIN := Color("#5fd38d")   # time gained on a record (same green as the lap delta)
 const C_ASPHALT := Color("#393e46")
+# The race screen in the roadbook's paper (Guillaume, 2026-12-13: cream cards with ink text, like
+# the menus, no dark boxes over the clean look). The grade and streak words over the road keep
+# C_FG (chalk white with a dark outline).
+const H_PANEL := Color(0.984, 0.973, 0.945, 0.92)   # Paper.CARD, a touch see-through
+const H_FG := Color("#15222e")                      # Paper.INK
+const H_MUTED := Color("#56636e")                   # Paper.INK_SOFT
+const H_EDGE := Color(0.082, 0.133, 0.18, 0.25)     # a faint ink edge
 
 var f_display: Font = preload("res://fonts/Bungee-Regular.ttf")
 var f_bold: Font = preload("res://fonts/ChakraPetch-Bold.ttf")
@@ -197,6 +204,7 @@ func _ready() -> void:
 
 	minimap = TrackMap.new()
 	minimap.bg = true
+	minimap.ink = true   # the roadbook drawing on cream, like the race screen's cards
 	minimap.custom_minimum_size = Vector2(MINIMAP, MINIMAP)
 	minimap.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	minimap.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -551,14 +559,15 @@ func _build_pause() -> void:
 	pause_btn.tooltip_text = "Pause"
 	var pi := Art.Icon.new()
 	pi.kind = "pause"
+	pi.col = H_FG
 	pi.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	pi.offset_left = 12; pi.offset_right = -12; pi.offset_top = 10; pi.offset_bottom = -10
 	pi.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pause_btn.add_child(pi)
 	var pb := StyleBoxFlat.new()
-	pb.bg_color = C_PANEL
+	pb.bg_color = H_PANEL
 	pb.set_corner_radius_all(6)
-	pb.border_color = Color(0.86, 0.93, 0.98, 0.35)
+	pb.border_color = H_EDGE
 	pb.border_width_top = 3
 	for st in ["normal", "hover", "pressed", "hover_pressed"]:
 		pause_btn.add_theme_stylebox_override(st, pb)
@@ -892,7 +901,7 @@ var ad_card: ColorRect
 func show_ad_card(on: bool) -> void:
 	if on and ad_card == null:
 		ad_card = ColorRect.new()
-		ad_card.color = Color("#06121b")
+		ad_card.color = Art.C_NIGHT_BOT   # the loading teal
 		ad_card.set_anchors_preset(Control.PRESET_FULL_RECT)
 		ad_card.mouse_filter = Control.MOUSE_FILTER_STOP   # nothing behind it takes a tap
 		var l := _label("AD\n(test build: a real ad shows here)", 22, Color("#f3efe6"), f_bold)
@@ -1011,7 +1020,7 @@ func show_menu() -> void:
 func _panel(col := Color(0, 0, 0, 0), radius := 6) -> PanelContainer:
 	var pc := PanelContainer.new()
 	var s := StyleBoxFlat.new()
-	s.bg_color = C_PANEL
+	s.bg_color = H_PANEL
 	s.set_corner_radius_all(radius)
 	s.border_color = col
 	if col.a > 0.0:
@@ -1032,14 +1041,14 @@ func _chip(parent: Control, label: String, key: String, col: Color, tpl: Array =
 	hb.add_theme_constant_override("separation", 6)
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var ts := 10 if narrow else 11
-	var l := _label(label.to_upper(), ts, C_MUTED, f_bold)
+	var l := _label(label.to_upper(), ts, H_MUTED, f_bold)
 	l.autowrap_mode = TextServer.AUTOWRAP_OFF
 	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	for t in tags:   # a tag that changes (medal names) keeps the width of the longest
 		l.custom_minimum_size.x = maxf(l.custom_minimum_size.x, f_bold.get_string_size(String(t).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, ts).x)
 	hb.add_child(l)
 	var v := MonoLabel.new()
-	v.setup(f_bold, size if size > 0 else (17 if narrow else 20), C_FG, tpl)
+	v.setup(f_bold, size if size > 0 else (17 if narrow else 20), H_FG, tpl)
 	hb.add_child(v)
 	pc.add_child(hb)
 	parent.add_child(pc)
@@ -1057,7 +1066,7 @@ func _timer(key: String) -> HBoxContainer:
 	var s: StyleBoxFlat = pc.get_theme_stylebox("panel")
 	s.content_margin_left = 14; s.content_margin_right = 14; s.content_margin_top = 1; s.content_margin_bottom = 2
 	var v := MonoLabel.new()
-	v.setup(f_bold, 26 if is_portrait() else 30, C_FG, ["00:00.00"])
+	v.setup(f_bold, 26 if is_portrait() else 30, H_FG, ["00:00.00"])
 	pc.add_child(v)
 	row.add_child(pc)
 	hud_mid.add_child(row)
@@ -1077,12 +1086,12 @@ func _subline(items: Array) -> void:
 		var pair := HBoxContainer.new()
 		pair.add_theme_constant_override("separation", 5)
 		pair.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var l := _label(String(it[0]).to_upper(), 11, it[2], f_bold)
+		var l := _label(String(it[0]).to_upper(), 11, hud_ink(it[2]), f_bold)
 		l.autowrap_mode = TextServer.AUTOWRAP_OFF
 		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		pair.add_child(l)
 		var v := MonoLabel.new()
-		v.setup(f_bold, 15, C_FG, it[3])
+		v.setup(f_bold, 15, H_FG, it[3])
 		pair.add_child(v)
 		hb.add_child(pair)
 		hud_vals[it[1]] = v
@@ -1102,10 +1111,10 @@ func build_hud(race, gems_total: int, medals: bool, tutorial := false) -> void:
 	var laps := "%d/%d" % [race.laps_total, race.laps_total]
 	var n_gems := "%d/%d" % [gems_total, gems_total]
 	var places := ["1st", "2nd", "3rd", "4th", "5th", "6th"]
-	var gem_col := Color("#7fe3d0")
+	var gem_col := Color("#2f8f80")   # gem teal, deep enough to read on the cream card
 	if tutorial:
 		_timer("time")   # alone: the corner holds SKIP and pause
-		_subline([["Lap", "lap0", C_MUTED, ["3/3"]], ["Target", "rec", C_ACCENT, ["00.0 s"]]])
+		_subline([["Lap", "lap0", H_MUTED, ["3/3"]], ["Target", "rec", H_FG, ["00.0 s"]]])
 		# icon only in portrait, where the corner has no room for the word
 		skip_btn = icon_button("next", "" if is_portrait() else "SKIP", "card", false, 44)
 		skip_btn.focus_mode = Control.FOCUS_NONE
@@ -1116,7 +1125,7 @@ func build_hud(race, gems_total: int, medals: bool, tutorial := false) -> void:
 		var row := _timer("time")
 		if medals:   # ahead of (-) or behind (+) the pace of the best medal in reach
 			_chip(row, "Gold", "gap", Medals.COLORS[2], ["+00.00"], ["Target"] + Medals.NAMES, 15)
-		var sub := [["Lap", "lap0", C_MUTED, [laps]]]
+		var sub := [["Lap", "lap0", H_MUTED, [laps]]]
 		if gems:
 			sub.append(["Gems", "gems", gem_col, [n_gems]])
 		_subline(sub)
@@ -1138,7 +1147,7 @@ func build_hud(race, gems_total: int, medals: bool, tutorial := false) -> void:
 		else:
 			var row := _timer("time")
 			_chip(row, "Pos", "pos0", hs[0].color, places, [], 15)
-			var sub := [["Lap", "lap0", C_MUTED, [laps]], ["Medal", "target", C_MUTED, ["BRONZE", "SILVER", "GOLD", "PIVOT", "NONE"]]]
+			var sub := [["Lap", "lap0", H_MUTED, [laps]], ["Medal", "target", H_MUTED, ["BRONZE", "SILVER", "GOLD", "PIVOT", "NONE"]]]
 			if gems:
 				sub.append(["Gems", "gems", gem_col, [n_gems]])
 			_subline(sub)
@@ -1155,7 +1164,12 @@ func set_hud(key: String, text: String) -> void:
 	if hud_vals.has(key):
 		hud_vals[key].text = text
 
+# a colour as text on the cream HUD: light ones (silver, Pivot teal, gold) deepened to read
+static func hud_ink(col: Color) -> Color:
+	return col.darkened(0.5) if col.get_luminance() > 0.45 else col
+
 func set_hud_color(key: String, col: Color) -> void:
+	col = hud_ink(col)
 	if hud_vals.has(key) and hud_vals[key].color != col:
 		hud_vals[key].color = col
 		hud_vals[key].queue_redraw()
@@ -1164,7 +1178,7 @@ func set_hud_color(key: String, col: Color) -> void:
 func set_hud_tag(key: String, label: String, col: Color) -> void:
 	if hud_tags.has(key):
 		hud_tags[key][0].text = label.to_upper()
-		hud_tags[key][0].add_theme_color_override("font_color", col)
+		hud_tags[key][0].add_theme_color_override("font_color", hud_ink(col))
 		hud_tags[key][1].border_color = col
 
 # "CLEAN x3" under the HUD after bends taken without touching a rail or a post

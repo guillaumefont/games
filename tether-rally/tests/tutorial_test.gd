@@ -62,6 +62,13 @@ func _init() -> void:
 		if " ice" in tip.to_lower():
 			bad += 1
 			printerr("tip talks about ice in every world: " + tip)
+	# one hook advice everywhere, the one the release grade rewards (a short rope: the tower
+	# beside you), never the older "as the bend starts" (Guillaume, 2026-12-12)
+	var said: String = " ".join(UI.TIPS) + FileAccess.get_file_as_string("res://scripts/tutorial.gd")
+	for old in ["as the bend starts", "as you enter the bend"]:
+		if old in said.to_lower():
+			bad += 1
+			printerr("hint still says to hook " + old)
 	if c.gems == 0:
 		bad += 1
 		printerr("no gem picked up on the extras lap")

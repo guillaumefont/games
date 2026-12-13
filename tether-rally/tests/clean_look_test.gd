@@ -7,6 +7,8 @@ const Defs = preload("res://scripts/track_defs.gd")
 const WorldView = preload("res://scripts/world_view.gd")
 const Cosmetics = preload("res://scripts/cosmetics.gd")
 const Themes = preload("res://scripts/themes.gd")
+const UI = preload("res://scripts/ui.gd")
+const Medals = preload("res://scripts/medals.gd")
 
 var bad := 0
 func fail(m: String) -> void:
@@ -240,6 +242,13 @@ func _initialize() -> void:
 		for mi in _meshes(view.showroom_land):
 			if mi.mesh is ArrayMesh and mi.material_override == null:
 				fail("%s garage: scenery drawn without its material (plain white)" % theme)
+	# the race screen in the roadbook's paper (Guillaume, 2026-12-13): cream cards with ink text,
+	# no dark boxes; light colours used as text on it (silver, Pivot teal, gold) are deepened
+	if UI.H_PANEL.get_luminance() < 0.8 or UI.H_FG.get_luminance() > 0.2:
+		fail("race screen: the HUD cards are not cream with ink text")
+	for col: Color in Medals.COLORS:
+		if UI.hud_ink(col).get_luminance() > 0.45:
+			fail("race screen: medal colour %s unreadable on cream" % col.to_html(false))
 	quit(1 if bad > 0 else 0)
 
 func _meshes(n: Node, out: Array = []) -> Array:

@@ -2316,18 +2316,19 @@ static func shadow_range(dist: float, w: float, current: float) -> float:
 	var n := ceilf(log(need / SHADOW_MIN) / log(SHADOW_STEP) - 0.001)
 	return minf(SHADOW_MIN * pow(SHADOW_STEP, maxf(n, 0.0)), SHADOW_MAX)
 
-# Speed feel: letting go of the tether sends a moment of wind streaming past the car:
-# thin light streaks along its sides and over the roof, left hanging in the air so the
-# car pulls away from them (not on Low graphics). wind: human index -> 0..1, decays.
+# Release feel: a GOOD or PERFECT release sends a light gust of wind past the car (thin
+# streaks along its sides and over the roof, left hanging so the car pulls away from them; not
+# on Low graphics) and opens the view a little. A release with no grade gets neither: letting
+# go adds no speed (a simulation, not an arcade racer), so the effects reward the line, they
+# don't sell a speed kick (Guillaume, 2026-12-12: "only on GOOD and PERFECT, softer").
 const WIND_MAX := 48
 const WIND_LIFE := 0.32
-# wind strength by release grade (Race.release_grade): a better line, a stronger gust
-const WIND_BY_GRADE := { "": 0.75, "good": 1.0, "perfect": 1.35 }
-# Letting go also widens the view for a moment (a wider lens, the camera pulled in a little
-# so the car keeps its size): the scenery stretches past as the car shoots out of the bend.
-# Camera only, so it costs nothing to draw; eased out by the cinematic shots.
-const WIDEN_DEG := 7.0
-const WIDEN_BY_GRADE := { "": 0.55, "good": 0.8, "perfect": 1.0 }
+# wind strength by release grade (Race.release_grade); no grade, no wind
+const WIND_BY_GRADE := { "": 0.0, "good": 0.6, "perfect": 0.9 }
+# the view widens for a moment (a wider lens, the camera pulled in a little so the car keeps
+# its size). Camera only, so it costs nothing to draw; eased out by the cinematic shots.
+const WIDEN_DEG := 4.5
+const WIDEN_BY_GRADE := { "": 0.0, "good": 0.6, "perfect": 1.0 }
 const WIDEN_RISE := 0.07     # s to open up
 const WIDEN_FALL := 0.5      # s (time constant) to settle back
 const WIDEN_KEEP := 0.7      # how much of the car's size the pull-in keeps (1 = all)
@@ -2339,8 +2340,10 @@ var _wind_mats: Array = []     # a few alpha steps, shared (no per-instance colo
 var _winds: Array = []         # {p: Vector3, dir: Vector3, len, life}
 var _wind_acc := {}            # human -> fractional streaks owed
 func kick_release(human: int, grade := "") -> void:
-	wind[human] = maxf(float(wind.get(human, 0.0)), WIND_BY_GRADE.get(grade, 1.0))
-	widen = WIDEN_BY_GRADE.get(grade, 0.55)
+	if WIND_BY_GRADE.get(grade, 0.0) <= 0.0:
+		return   # no grade: nothing
+	wind[human] = maxf(float(wind.get(human, 0.0)), WIND_BY_GRADE[grade])
+	widen = WIDEN_BY_GRADE.get(grade, 0.0)
 	widen_t = 0.0
 
 # extra field of view (degrees) t seconds after a release of strength k
