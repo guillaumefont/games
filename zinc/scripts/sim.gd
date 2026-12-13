@@ -776,15 +776,13 @@ func _cross(b: Ball, from: Vector2, s: Table.Sensor) -> void:
 			if not up:
 				if s.id == 0 and kickback and not tilted:
 					b.v = kick_v
-					b.p.x = 2.1
-					b.p.y = maxf(b.p.y, 24.5)
+					_kick_place(b, false)
 					kickback = false
 					kick_flash = 0.25
 					_event("kickback", 0)
 				elif s.id == 1 and kickback_r and not tilted:
 					b.v = Vector2(-kick_v.x, kick_v.y)
-					b.p.x = Table.mirror(Vector2(2.1, 0.0)).x
-					b.p.y = maxf(b.p.y, 24.5)
+					_kick_place(b, true)
 					kickback_r = false
 					kick_flash_r = 0.25
 					_event("kickback", 1)
@@ -1413,3 +1411,18 @@ static func _fmt(n: int) -> String:
 		out = "," + s.right(3) + out
 		s = s.left(s.length() - 3)
 	return s + out
+
+
+## Where a kickback sends the ball from: above its gate when the board has one (the plunger
+## in an inset under the outlane guide), else the old fixed spot up the outlane.
+func _kick_place(b: Ball, right: bool) -> void:
+	if table.kick_gate.size() == 2:
+		var g0: Vector2 = table.kick_gate[0]
+		var g1: Vector2 = table.kick_gate[1]
+		# straight up the middle of the outlane, just clear of the gate
+		var xc: float = table.sep_top.x * 0.5
+		var p := Vector2(xc, g0.y + (xc - g0.x) * (g1.y - g0.y) / (g1.x - g0.x) + Table.BALL_R / cos(atan2(g0.y - g1.y, g1.x - g0.x)) + 0.4)
+		b.p = Table.mirror(p) if right else p
+		return
+	b.p.x = Table.mirror(Vector2(2.1, 0.0)).x if right else 2.1
+	b.p.y = maxf(b.p.y, 24.5)
