@@ -19,6 +19,7 @@ func _init() -> void:
 	feel()
 	wheel_holds_angle()
 	thumb()
+	rivals()
 	var ratios := []
 	for id in Tracks.variants():  # every circuit, tarmac and dirt
 		if not id.ends_with("-r"):
@@ -198,6 +199,45 @@ func rules() -> void:
 	var tg := Drift.targets(Tracks.ALL[0])
 	check(tg[0] < tg[1] and tg[1] < tg[2], "medal targets rise bronze < silver < gold %s" % str(tg))
 	battle_rules()
+
+
+## The drift race rivals (Guillaume, 2026-12-13: they "drive like shit"): on four circuits, tarmac
+## and dirt, both ways, three rivals race each other. They must drift like good players (bends judged
+## well, links), stay on the road, and the ace must beat the club drifter over the four races.
+## Before the planner (PR for this check) they averaged ~33/100 a bend and left the road ~6 times a race.
+func rivals() -> void:
+	var bend := {}
+	var offs := {}
+	var score := {}
+	var links := 0
+	var n := 0
+	for id: String in ["driftpark", "snowsnake-r", "mesa-dirt", "harbourhook-dirt-r"]:
+		var def := Tracks.by_id(id)
+		var t := Sim.build_track(def)
+		seed(id.hash())
+		var race := Sim.make_race(t, {"rivals": Drift.RACE_RIVALS, "no_player": true, "mode": "drift_race", "laps": Drift.RACE_LAPS, "car_class": Sim.track_class(def)})
+		var b := Drift.battle(race)
+		var k := 0
+		for c in race.cars:
+			(b.rivals[c] as Drift.Rival).rng.seed = id.hash() + k
+			k += 1
+		while not b.over and race.time < 400.0:
+			Drift.drive_rivals(b, race)
+			b.step(race, 1.0 / 60.0, Sim.step_race(race, 1.0 / 60.0))
+		k = 0
+		for c in race.cars:
+			var d: Drift = b.scores[c]
+			bend[k] = bend.get(k, 0.0) + d.average() / 4.0
+			offs[k] = offs.get(k, 0.0) + d.lost / 4.0
+			score[k] = score.get(k, 0.0) + d.score / 4.0
+			links += d.links
+			k += 1
+		n += 1
+	for k in bend:
+		check(bend[k] >= 55.0, "rival %d drifts well: %.0f/100 a bend on average" % [k, bend[k]])
+		check(offs[k] <= 3.0, "rival %d stays on the road: %.1f trips off a race" % [k, offs[k]])
+	check(links >= n * 2, "the rivals link bends (%d links in %d races)" % [links, n])
+	check(score[0] > score[2], "the ace outscores the club drifter (%d vs %d)" % [score[0], score[2]])
 
 
 ## Drift race: the first car home keeps its points, every car still racing then loses BLEED a

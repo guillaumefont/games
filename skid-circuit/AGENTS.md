@@ -201,8 +201,21 @@ physics, drafting, road dirt".
   `RACE_LAPS` (2), the drift feel, one `Drift` scorer per car in a `Drift.Battle` (`Drift.battle(race)`):
   once the first car finishes, every car still racing loses `BLEED` (100) points a second (it can go below
   zero) until it finishes; the race ends when all are home or `CUTOFF` s after the first. Most points wins.
-  Rivals drop the racing AI and drive as `Drift.Rival` (the keyboard drifter with a reaction delay and a
-  style from `STYLES`: `eager` < 1 slides earlier, slower). Tuned so the winner scores about bronze to
+  Rivals drop the racing AI and drive as `Drift.Rival`: a planner on the touch wheel (Guillaume, 2026-12-13:
+  they "drive like shit"; the old keyboard drifter averaged ~33/100 a bend and ~6 trips off a race). Ten
+  times a second it rolls a simple model of `Sim.step_car` 3 s ahead (`Drift._plan`, within ~0.3 m of the
+  real car over 0.6 s) for a few plans: grip, slide into the bend at a few angles, let go soon, a short
+  slide outside the bends, a feint (slide away, then flick in: sheds speed before a fast bend). It scores
+  each by time sideways at a good angle in the judged bends, the clipping point, links, and above all
+  staying on the road, and takes the best. Lessons: in this handling a drift bends the path as hard as the
+  tyres allow, so the line is set by when the tail is kicked and how much speed the angle sheds; model the
+  thumb's lag and the nose's swing rate or the flicks run off; grip steering goes through
+  `Drift._turn_table` (measured turn per wheel). Skills in `STYLES` (ace/pro/club): angle, reaction,
+  thumb shake, timing, and how much it goes for clipping points and links. Shakier thumbs just meant
+  trips off the road, so weaker rivals are tidy but less ambitious. `tests/drift_test.gd` (`rivals`)
+  checks bends >= 55/100, <= 3 trips off a race, links, ace > club. Probes: `tools/probe/rivals.gd`
+  (every circuit, totals per skill), `tools/probe/rival_trace.gd` (one rival, traced; `vals` prints
+  each plan's worth). Cost: ~0.5 ms a frame for three rivals on a desktop CPU, each on its own frame. Tuned so the winner scores about bronze to
   silver of Score Attack's targets, and the first home doesn't always win. HUD: place and gap by points,
   "-100 a second" while bleeding. Wins per circuit in save section `drift_wins`. Screens:
   `--screen=drift_modes|drift_race|drift_race_results`; `--track=<id> --mode=drift_race --autoplay`.
