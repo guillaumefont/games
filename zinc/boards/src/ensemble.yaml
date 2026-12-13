@@ -369,18 +369,10 @@ rails:
     - - 44.28
       - 39.91
     cabinet: true
-scoop:
-  at: [28.5, 70]
-  kick_to: L
 spinners:
 - at: [12.4, 55.5]
   along: [-0.35, 1]
   w: 4.6
-bank:
-  at: [33.05, 54.13]
-  facing: [-0.611, -0.792]
-  count: 3
-  w: 1.85
 pops:
 - - 31.95
   - 92
@@ -428,9 +420,6 @@ gates:
     - -1
     - 0
 blocks:
-  behind the drop bank:
-    pts: [[30.75, 55.9], [35.35, 52.35], [37.3, 58.4]]
-    style: hidden
   ramp 1 / back lane sliver:
     pts:
     - - 12.0
