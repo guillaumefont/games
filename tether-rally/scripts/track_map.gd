@@ -30,7 +30,7 @@ func _draw() -> void:
 	var sc := minf((size.x - pad * 2) / b.size.x, (size.y - pad * 2) / b.size.y)
 	var off := (size - b.size * sc) * 0.5 - b.position * sc
 	if bg:
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0.035, 0.075, 0.08, 0.78))
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.984, 0.973, 0.945, 0.88) if ink else Color(0.035, 0.075, 0.08, 0.78))
 	var pts := PackedVector2Array()
 	for p in track.P:
 		pts.append(p * sc + off)

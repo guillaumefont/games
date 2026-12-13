@@ -16,6 +16,9 @@ func _img(svg: String) -> Image:
 		return null
 	return img
 
+func _near(a: Color, b: Color) -> bool:
+	return absf(a.r - b.r) < 0.06 and absf(a.g - b.g) < 0.06 and absf(a.b - b.b) < 0.06
+
 func _init() -> void:
 	# every icon kind draws
 	for kind in ["icon", "square", "background", "foreground", "monochrome"]:
@@ -50,23 +53,28 @@ func _init() -> void:
 		var edge := 216 - int(432.0 * 33.3 / 100.0) + 2
 		if fg.get_pixel(216, edge).a < 0.99 or fg.get_pixel(edge, 216).a < 0.99:
 			fail("launcher foreground does not reach the visible edge: the dark ring is back")
-		# the medal's frame is cream at its edge, its disc dark inside
+		# the medal's frame is cream at its edge, its disc the soft teal inside (Guillaume,
+		# 2026-12-13; it was a dark navy gradient)
 		var frame := fg.get_pixel(216, 216 - int(37 * Logo.ADAPTIVE_SCALE * 4.32))
 		if frame.get_luminance() < 0.6:
 			fail("launcher foreground: the frame is not cream (%s)" % frame.to_html())
-		if fg.get_pixel(216, 216 - int(25 * Logo.ADAPTIVE_SCALE * 4.32)).get_luminance() > 0.3:
-			fail("launcher foreground: the disc is not dark")
+		if not _near(fg.get_pixel(216, 216 - int(25 * Logo.ADAPTIVE_SCALE * 4.32)), Color(Logo.DISC)):
+			fail("launcher foreground: the disc is not the teal")
 	# the adaptive background is the frame's cream, so no dark ring shows round the medal
 	var abg := Image.load_from_file("res://icons/adaptive-background-432.png")
 	if abg == null or abg.get_pixel(5, 5).get_luminance() < 0.75:
 		fail("launcher background is not the cream: run tools/gen_icons.gd")
-	# the frame texture the game draws is the right size, dark in the middle, cream at the rim
+	# the frame texture the game draws is the right size, teal in the middle, cream at the rim
 	var tex := Logo.medal_frame(200)
 	var fi := tex.get_image()
 	if fi.get_size() != Vector2i(200, 200):
 		fail("medal frame texture size %s" % fi.get_size())
-	elif fi.get_pixel(100, 100).get_luminance() > 0.25 or fi.get_pixel(100, 100 - 74).get_luminance() < 0.6:
-		fail("medal frame: disc not dark or rim not cream")
+	elif not _near(fi.get_pixel(100, 100), Color(Logo.DISC)) or fi.get_pixel(100, 100 - 74).get_luminance() < 0.6:
+		fail("medal frame: disc not teal or rim not cream")
+	# no dark leftovers round the logo: the store icon's ground is pale
+	var sq := _img(Logo.icon_svg("square", 64))
+	if sq != null and sq.get_pixel(1, 1).get_luminance() < 0.75:
+		fail("store icon: the ground round the medal is dark")
 	# the launcher icons live in the APK, not the game data: a new icon must make installed test
 	# APKs offer the new APK ("the icon that didn't change" case, 2026-11-14: the medal reached
 	# phones through a data update while the launcher kept the old icon)

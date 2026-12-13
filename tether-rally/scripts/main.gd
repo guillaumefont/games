@@ -857,13 +857,13 @@ func _update_hud() -> void:
 			ui.set_hud("pos%d" % c.human, _ordinal(st.find(c) + 1))
 	ui.set_hud("time", UI.fmt_hud(race.clock))
 	if race.humans == 1 and free_run:   # no medal to race for: say who you're up against
-		ui.set_hud_tag("target", "Rivals", UI.C_MUTED)
+		ui.set_hud_tag("target", "Rivals", UI.H_MUTED)
 		ui.set_hud("target", Rivals.tier_name(rival_tier).to_upper())
-		ui.set_hud_color("target", UI.C_MUTED)
+		ui.set_hud_color("target", UI.H_MUTED)
 	elif race.humans == 1:
 		var me = race.cars.filter(func(c): return c.human >= 0)[0]
 		var t := Medals.race_tier(st.find(me) + 1, 0.0)
-		var col: Color = Medals.COLORS[t - 1] if t > 0 else UI.C_MUTED
+		var col: Color = Medals.COLORS[t - 1] if t > 0 else UI.H_MUTED
 		ui.set_hud_tag("target", "Medal", col)
 		ui.set_hud("target", Medals.NAMES[t - 1].to_upper() if t > 0 else "NONE")
 		ui.set_hud_color("target", col)
@@ -880,9 +880,9 @@ func _update_gap(c, lap_t: float, gems: bool) -> void:
 	if c.finished:
 		pace = c.finish_time if gems else c.best_lap
 	elif c.lap < 1:   # before the line on the first lap
-		ui.set_hud_tag("gap", "Target", UI.C_MUTED)
+		ui.set_hud_tag("gap", "Target", UI.H_MUTED)
 		ui.set_hud("gap", "--.--")
-		ui.set_hud_color("gap", UI.C_MUTED)
+		ui.set_hud_color("gap", UI.H_MUTED)
 		return
 	elif gems:
 		frac = ((c.lap - 1) * track.L + c.prog) / (race.laps_total * track.L)
@@ -903,11 +903,11 @@ func _update_gap(c, lap_t: float, gems: bool) -> void:
 	var shown := tier if tier >= 0 else lowest
 	var gap: float = pace - medal_targets[shown] * frac
 	if stage_run:
-		ui.set_hud_tag("gap", "Best", UI.C_MUTED)
+		ui.set_hud_tag("gap", "Best", UI.H_MUTED)
 	else:
 		ui.set_hud_tag("gap", Medals.NAMES[shown], Medals.COLORS[shown])
 	ui.set_hud("gap", "%s%.2f" % ["-" if gap <= 0.0 else "+", minf(absf(gap), 99.99)])
-	ui.set_hud_color("gap", Color("#7be38b") if gap <= 0.0 else Color("#e2574c"))
+	ui.set_hud_color("gap", Color("#2f9a52") if gap <= 0.0 else Color("#c8443a"))   # read on the cream HUD
 
 static func _ordinal(n: int) -> String:
 	return Race.ordinal(n)
