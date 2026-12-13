@@ -410,7 +410,6 @@ func _draw_board() -> void:
 	board.draw_set_transform(f[0], 0.0, Vector2(f[1], f[1]))
 	if ev != null and game.state != "menu":
 		_draw_hud(ev)
-		_draw_progress(ev)
 	for fl: Dictionary in floats:
 		var y: float = fl.y - (1.2 - fl.life) * 30.0
 		var col: Color = fl.color
@@ -418,6 +417,7 @@ func _draw_board() -> void:
 		_text(Vector2(lw / 2.0, y + top() - 10.0 + (60.0 if portrait() else 0.0)), fl.text, 30, col, HORIZONTAL_ALIGNMENT_CENTER, lw - 40.0, 10, Color(0.06, 0.1, 0.24, col.a))
 	board.draw_set_transform(Vector2.ZERO)
 	if ev != null and game.state == "play":
+		_draw_routine(ev)
 		_draw_card_slot()
 	_draw_trails()
 
@@ -458,26 +458,6 @@ func _draw_hud(ev: GymEvent) -> void:
 			var i := floori(fe.clock / fe.beat)
 			var m: String = ["Prête ?", "3", "2", "1"][clampi(i, 0, 3)]
 			_text(Vector2(mid, y1 + 86), m, 44, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 400.0, 12, BLUE)
-
-
-## Bottom of the cards: a bit above the edge of the screen in portrait (thumbs, rounded corners).
-func _bottom() -> float:
-	return lh - (24.0 if portrait() else 8.0)
-
-
-## A row of small dots at the bottom: one per gesture, green done, red missed, pink next.
-func _draw_progress(ev: GymEvent) -> void:
-	var n := ev.cards.size()
-	for i in n:
-		var cd: Dictionary = ev.cards[i]
-		var c := Color(1, 1, 1, 0.75)
-		if cd.done:
-			c = Rules.BAD if cd.missed else Color("#2e9d4a")
-		elif i == ev.idx:
-			c = PINK
-		var p := Vector2(lw / 2.0 + (i - (n - 1) / 2.0) * 20.0, _bottom() - 10.0)
-		board.draw_circle(p, 7.0, Color(0.06, 0.1, 0.24, 0.6))
-		board.draw_circle(p, 5.0 if i != ev.idx else 6.0, c)
 
 
 # ------------------------------------------------------------------ the pancarte (screen pixels)
@@ -599,3 +579,83 @@ func _draw_line(pts: PackedVector2Array, col: Color, alpha: float, w: float) -> 
 	board.draw_polyline(pts, Color(glow, 0.45 * alpha), w * 1.9, true)
 	board.draw_polyline(pts, Color(col, 0.95 * alpha), w, true)
 	board.draw_circle(pts[-1], w * 0.75, Color(col, alpha))
+
+
+# ------------------------------------------------------------------ the whole routine (screen pixels)
+
+## Background, border and mark of a move in the strip: done (green ✓), missed (red ✗), current
+## (pink), still to do (grey).
+func _move_look(ev: GymEvent, i: int) -> Array:
+	var cd: Dictionary = ev.cards[i]
+	if cd.done and cd.missed:
+		return [Color("#ffd9d9"), Color("#d23b3b"), "x"]
+	if cd.done:
+		return [Color("#d8f7d8"), Color("#2e9d4a"), "v"]
+	if i == ev.idx:
+		return [Color.WHITE, PINK, ""]
+	return [Color(1, 1, 1, 0.82), Color("#c7d4ef"), ""]
+
+
+## A round mark on a card: a tick (sym "v") or a cross ("x").
+func _mark(at: Vector2, r: float, col: Color, sym: String) -> void:
+	board.draw_circle(at, r, col)
+	var w := r * 0.3
+	if sym == "v":
+		board.draw_polyline(PackedVector2Array([at + Vector2(-r * 0.5, 0), at + Vector2(-r * 0.12, r * 0.4), at + Vector2(r * 0.52, -r * 0.42)]), Color.WHITE, w, true)
+	else:
+		board.draw_line(at + Vector2(-r * 0.4, -r * 0.4), at + Vector2(r * 0.4, r * 0.4), Color.WHITE, w, true)
+		board.draw_line(at + Vector2(r * 0.4, -r * 0.4), at + Vector2(-r * 0.4, r * 0.4), Color.WHITE, w, true)
+
+
+## The whole routine in a strip at the bottom of the screen: one small card per move, in order,
+## numbered, with its gesture and its name. Guillaume and Constance, 2026-12-13 ("une liste avec
+## tous les mouvements", picked from two mockups). In landscape it stays left of the frame.
+func _draw_routine(ev: GymEvent) -> void:
+	var sz := board.size
+	var n := ev.cards.size()
+	if n == 0:
+		return
+	var pad := minf(sz.x, sz.y) * 0.03
+	var room := sz.x - 2.0 * pad
+	if sz.x >= sz.y:
+		var c := card_size()
+		room = card_rest().x - c * 0.62 - 2.0 * pad
+	var gap := minf(sz.x, sz.y) * 0.012
+	var w := minf(minf(sz.x, sz.y) * 0.16, (room - gap * (n - 1)) / n)
+	var fs := int(maxf(w * 0.17, minf(sz.x, sz.y) * 0.022))
+	var h := w * 0.8 + fs * 2.3
+	var total := w * n + gap * (n - 1)
+	var x0 := pad + (room - total) / 2.0
+	var y0 := sz.y - h - (sz.y * 0.025 if sz.y > sz.x else pad * 0.6)
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0.06, 0.1, 0.24, 0.55)
+	bg.set_corner_radius_all(int(w * 0.22))
+	board.draw_style_box(bg, Rect2(x0 - gap * 1.5, y0 - gap * 1.5 - h * 0.08, total + gap * 3.0, h + gap * 3.0 + h * 0.08))
+	for i in n:
+		var cd: Dictionary = ev.cards[i]
+		var look := _move_look(ev, i)
+		var cur: bool = i == ev.idx and not cd.done
+		var r := Rect2(x0 + i * (w + gap), y0, w, h)
+		if cur:
+			r = r.grow(w * 0.05)
+			r.position.y -= h * 0.08
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = look[0]
+		sb.set_corner_radius_all(int(w * 0.14))
+		sb.border_color = look[1]
+		sb.set_border_width_all(maxi(2, int(w * (0.07 if cur else 0.035))))
+		board.draw_style_box(sb, r)
+		var icon := Rect2(r.position + Vector2(r.size.x * 0.2, r.size.x * 0.12), Vector2(r.size.x * 0.6, r.size.x * 0.6))
+		var ic: Color = look[1] if cd.done else (PINK if cur else Color("#8a97bd"))
+		draw_gesture(board, cd.dir, icon, ic, r.size.x * 0.07)
+		# a long word gets a smaller font so it stays inside its card
+		var tfs := fs
+		for word: String in String(cd.name).split(" "):
+			var ww := font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, tfs).x
+			if ww > r.size.x - 6:
+				tfs = maxi(6, int(tfs * (r.size.x - 6) / ww))
+		var ty := icon.end.y + fs * 1.0
+		board.draw_multiline_string(font, Vector2(r.position.x + 2, ty), cd.name, HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 4, tfs, 2, INK, TextServer.BREAK_WORD_BOUND | TextServer.BREAK_MANDATORY)
+		board.draw_string(font, r.position + Vector2(w * 0.09, w * 0.2), str(i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, int(w * 0.15), Color(INK, 0.55))
+		if cd.done:
+			_mark(r.position + Vector2(r.size.x - w * 0.1, w * 0.1), w * 0.16, look[1], look[2])
