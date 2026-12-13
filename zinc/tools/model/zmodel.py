@@ -830,6 +830,18 @@ def _ramp(b, rid, r, i):
     b.must(gd <= RAMP_DROP_MAX + 1e-6, f"Ramp {rid} descent", f"{gd * 100:.0f}% (max {RAMP_DROP_MAX * 100:.0f}% at the drop)")
     b.ok(True, f"Ramp {rid} profile", f"{total:.0f} cm long, climbs {climb * 100:.0f}% to {peak:.1f} cm, "
          f"drops {drop * 100:.0f}% into {ex if isinstance(ex, str) else ('ramp ' + join[0]) if join else 'its exit'}")
+    if r.get("loop"):
+        # a ramp that crosses over itself: where its two passes overlap they must clear each other
+        worst = None
+        for i in range(len(path)):
+            for j in range(i + 1, len(path)):
+                if cum[j] - cum[i] > 8.0 and dist(path[i], path[j]) < 2 * float(r.get("inner_half", RAMP_HALF)):
+                    dz = abs(z[i] - z[j])
+                    if worst is None or dz < worst[0]:
+                        worst = (dz, path[i])
+        b.must(worst is not None and worst[0] >= RAMP_CLEAR - 0.05, f"Ramp {rid} crosses itself",
+               f"{worst[0]:.1f} cm between its two passes at {fmt(worst[1])} (needs >= {RAMP_CLEAR:.1f})"
+               if worst else "a `loop` ramp that never crosses itself: drop `loop`")
     # Guillaume, 2026-12-12: "avoid S-shape curves when ramps go up, because you lose the momentum":
     # while the ramp climbs (mouth to peak) it may turn one way only
     if not r.get("from") == "plunger":
@@ -839,7 +851,13 @@ def _ramp(b, rid, r, i):
         runs = s_turns(path[:top + 1])
         bends = [(a_, p) for a_, p in runs if abs(a_) >= S_TURN_MIN]
         flips = [bends[k + 1] for k in range(len(bends) - 1) if (bends[k][0] > 0) != (bends[k + 1][0] > 0)]
-        if flips:
+        if flips and r.get("loop"):
+            # Guillaume, 2026-12-13 (ENSEMBLE ramp 3): "from the left entrance go up, loop left, then back
+            # right into the other entrance". A loop that crosses over itself turns both ways from one of
+            # the ends; he accepted it from the side that is at full height by the loop
+            b.ok(True, f"Ramp {rid} climbs in one sweep",
+                 f"turns back at {fmt(flips[0][1])} into its loop (`loop`, accepted by Guillaume)")
+        elif flips:
             b.must(False, f"Ramp {rid} climbs in one sweep",
                    f"S-bend on the climb at {fmt(flips[0][1])}: it turns {'left' if flips[0][0] < 0 else 'right'}, "
                    f"then {'left' if flips[0][0] > 0 else 'right'} on its way up (loses the ball's momentum)")
