@@ -80,9 +80,11 @@ Per apparatus (`scripts/vault.gd`, `bars.gd`, `floor_event.gd`, `beam.gd`, all `
   720-wide portrait page, scaled and centred.
 - `gestures.gd`: the shape models (also drawn on the cards and beam signs) and the recognizer
   (resample, normalise, mean distance; a loop is total turning). Tested in `tests/gesture_test.gd`.
-- `hud.gd`: result, score boxes, progress dots, pop-up words, drawn in logical units with 400 on
+- `hud.gd`: result, score boxes, pop-up words, drawn in logical units with 400 on
   the short side (`frame()`, `lw` x `lh`: about 400 x 800 in portrait, 800 x 400 in landscape);
-  the column of pancartes and the finger's line in screen pixels (frame on the right: at the
+  the column of pancartes, the strip of the whole routine at the bottom (`_draw_routine`: one small
+  card per move, ✓ done, ✗ missed, pink current; Guillaume and Constance, 2026-12-13, it replaced
+  the progress dots) and the finger's line in screen pixels (frame on the right: at the
   bottom in landscape, at 3/4 of the height in portrait).
 - Portrait is the normal way (Guillaume, 2026-11-30): `project.godot` is 720 x 1280, orientation
   portrait on Android. A landscape window (computer browser) still works: `Game._fit_window()` switches
