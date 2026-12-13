@@ -721,7 +721,7 @@ func _gen_targets() -> void:
 		var w := (b - a).length()
 		spinner = Node3D.new()
 		spinner.position = v3((a + b) * 0.5, 2.9)
-		spinner.rotation.y = -(b - a).angle()
+		spinner.rotation.y = (b - a).angle()
 		add_child(spinner)
 		box(Vector3(w - 0.6, 2.0, 0.12), Vector3(0, -1.0, 0), mat(ZINC, 0.25, 0.8), 0.0, spinner)
 		box(Vector3(w - 1.6, 0.9, 0.14), Vector3(0, -1.1, 0), mat(AMBER, 0.6), 0.0, spinner)
