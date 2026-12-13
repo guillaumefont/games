@@ -40,6 +40,10 @@ const TUNING := {
 	# kick = turn rate once it lets go
 	"onset_tarmac": 3.2, "slide_from_tarmac": 0.62, "kick_tarmac": 1.35,
 	"onset_gravel": 0.7, "slide_from_gravel": 0.3, "kick_gravel": 0.8,
+	# dirt runs at this share of the top speed (Guillaume, 2026-12-13: "It's too hard to stay on track
+	# on dirt"). Same grip and slide, so it stays loose and progressive, but the car reaches each bend
+	# slower: a late, wobbly test thumb went off 17 times in two laps at full speed, 7 here (tarmac: 8.5).
+	"top_gravel": 0.85,
 	# the wheel holds the slide angle: past `wheel_from` (touch) the wheel asks for an angle from
 	# `angle_from` up to the spin guard at full lock, and the nose settles on it at `hold` per second
 	"wheel_from_tarmac": 0.45, "angle_from_tarmac": 0.3, "hold_tarmac": 6.0,
@@ -686,6 +690,8 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 	# speed: always accelerating toward a top speed; holding a hard turn lifts off the throttle
 	c.throttle = 1.0 - tun.lift * maxf(0.0, (ramp - 0.55) / 0.45)
 	var top: float = tun.top * tun.top_k * c.skill * (1.0 + tun.draft * c.draft)
+	if gravel:
+		top *= tun.get("top_gravel", 1.0)  # loose ground: the car runs slower into the bends
 	if c.surface == "grass":
 		top = tun.grass_top
 	var rate: float
