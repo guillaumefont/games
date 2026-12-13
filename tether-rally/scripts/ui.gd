@@ -203,8 +203,10 @@ func _ready() -> void:
 	root.add_child(lap_note)
 
 	minimap = TrackMap.new()
-	minimap.bg = true
-	minimap.ink = true   # the roadbook drawing on cream, like the race screen's cards
+	# the circuit's outline alone, no panel behind it (Guillaume, 2026-12-13): the roadbook drawing
+	# (ink edges, paper road) reads over every world's ground and over the road
+	minimap.bg = false
+	minimap.ink = true
 	minimap.custom_minimum_size = Vector2(MINIMAP, MINIMAP)
 	minimap.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	minimap.mouse_filter = Control.MOUSE_FILTER_IGNORE
