@@ -28,15 +28,12 @@ var zoom_mul := 1.0
 var shake := 0.0
 var kick := 0.0
 var focus: Sim.Car  # the car the camera follows
-var ghost_pose := Vector3.ZERO  # x, y, heading; z = INF: none
-var ghost_on := false
 
 var _ground: Node2D
 var _skid_nodes: Array[SkidChunk] = []
 var _skid_cur := 0
 var _dirt_node: DirtLayer
 var _car_nodes: Array[CarSprite] = []
-var _ghost: CarSprite
 var _fx: Effects
 var _crowd: Crowd
 var night: Night  # null by day
@@ -76,10 +73,6 @@ func setup(t: Sim.Track) -> void:
 	_dirt_node = DirtLayer.new()
 	_dirt_node.track = t
 	add_child(_dirt_node)
-	_ghost = CarSprite.new()
-	_ghost.ghost = true
-	_ghost.visible = false
-	add_child(_ghost)
 	_crowd = Crowd.new()
 	_crowd.build(t, gravel, _stand)
 	add_child(_crowd)
@@ -482,12 +475,6 @@ func tick_effects(dt: float) -> void:
 	for n in _car_nodes:
 		n.sync()
 		n.z_index = 3 if n.car.level == 1 else 0
-	if ghost_on and ghost_pose.z != INF:
-		_ghost.visible = true
-		_ghost.position = Vector2(ghost_pose.x, ghost_pose.y)
-		_ghost.rotation = ghost_pose.z
-	else:
-		_ghost.visible = false
 
 
 func _add_skid(a: Vector2, b: Vector2, alpha: float) -> void:
@@ -624,7 +611,6 @@ class DirtLayer:
 class CarSprite:
 	extends Node2D
 	var car: Sim.Car
-	var ghost := false
 
 	func sync() -> void:
 		position = Vector2(car.x, car.y)
@@ -632,9 +618,6 @@ class CarSprite:
 		queue_redraw()
 
 	func _draw() -> void:
-		if ghost:
-			Garage.draw_car(self, 0, Color(1, 1, 1, 0.38), 0.0, false, Vector2.ZERO, true)
-			return
 		var braking := car.drifting != 0 or car.throttle < 0.5
 		Garage.draw_car(self, car.model, car.color, car.steer, braking, Vector2(0.45, 0.6).rotated(-rotation))
 		if car.is_player:

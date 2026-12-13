@@ -19,8 +19,6 @@ func check(ok: bool, what: String) -> void:
 func _initialize() -> void:
 	Save.reset()
 	Save.set_setting("tutorial_offered", true)
-	for cup in Cups.ALL:
-		Save.offer_trophy(cup.id, 1)  # open every track
 	ids = Tracks.variants()
 	g = load("res://scenes/main.tscn").instantiate()
 	root.add_child(g)
@@ -32,12 +30,12 @@ func _process(_d: float) -> bool:
 		return false
 	if k >= 0:
 		var cam_ok := is_instance_valid(g.world.cam) and g.get_viewport().get_camera_2d() == g.world.cam
-		check(cam_ok and g.state == "race" and g.world.track.def.id == ids[k], "quick race on %s: camera live" % ids[k])
+		check(cam_ok and g.state == "race" and g.world.track.def.id == ids[k], "drift race on %s: camera live" % ids[k])
 		g._on_action("quit", null)
 	k += 1
 	if k >= ids.size():
 		print("all checks passed" if fails == 0 else "%d FAILED" % fails)
 		quit(1 if fails else 0)
 		return true
-	g._on_action("quick", ids[k])
+	g._on_action("drift_race", ids[k])
 	return false

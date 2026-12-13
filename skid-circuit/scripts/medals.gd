@@ -1,23 +1,19 @@
 class_name Medals
 extends Control
-## Three medals for a circuit, one per level: bronze (Easy), silver (Medium), gold (Hard).
+## A circuit's three drift medals: bronze, silver and gold scores in Score Attack (Drift.targets).
 ## Won ones are solid and shiny; the others are dim discs of the same colour.
 
-const LEVELS := ["easy", "normal", "pro"]
-const NAMES := {"easy": "Easy", "normal": "Medium", "pro": "Hard"}
-const METAL := {"easy": "bronze", "normal": "silver", "pro": "gold"}
-const COLORS := {"easy": Color("#d08a4e"), "normal": Color("#d9dde3"), "pro": Color("#ffc93c")}
+const LEVELS := ["bronze", "silver", "gold"]
+const COLORS := {"bronze": Color("#d08a4e"), "silver": Color("#d9dde3"), "gold": Color("#ffc93c")}
 
-var track_id := ""
-var only := ""  # draw just this level's medal
-var won: Callable  # level -> bool
+var only := ""  # draw just this medal
+var won: Callable  # medal -> bool
 
 
-static func make(id: String, level := "", d := 22.0) -> Medals:
+static func make(level := "", d := 22.0) -> Medals:
 	var m := Medals.new()
-	m.track_id = id
 	m.only = level
-	m.won = func(l: String) -> bool: return Save.medal(id, l)
+	m.won = func(_l: String) -> bool: return false
 	var n := 1 if level != "" else 3
 	m.custom_minimum_size = Vector2(n * d + (n - 1) * 6.0, d)
 	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -26,28 +22,14 @@ static func make(id: String, level := "", d := 22.0) -> Medals:
 	return m
 
 
-## A cup's three medals: completed on the podium at each level.
-static func make_cup(cup_id: String, d := 22.0) -> Medals:
-	var m := make("", "", d)
-	m.won = func(l: String) -> bool: return Save.cup_trophy(cup_id, l) >= 1
-	return m
-
-
 ## A circuit's three drift medals: its best drift score (or `score`) against the bronze, silver and
 ## gold targets (Drift.targets).
 static func drift(def: Dictionary, d := 22.0, score := -1) -> Medals:
-	var m := make("", "", d)
+	var m := make("", d)
 	var id: String = def.id
 	m.won = func(l: String) -> bool:
 		var have := maxi(Save.drift_best(id), score)
 		return Drift.medals(def, have) > LEVELS.find(l)
-	return m
-
-
-## One medal of a level's colour, shown won or not.
-static func disc(level: String, is_won: bool, d := 26.0) -> Medals:
-	var m := make("", level, d)
-	m.won = func(_l: String) -> bool: return is_won
 	return m
 
 

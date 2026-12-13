@@ -12,7 +12,7 @@ extends RefCounted
 ## goes into the score. Leave the track (past the road and its kerb) or touch a wall and the chain
 ## keeps its points but its multiplier goes back to x1 (no penalty since 2026-12-12 evening) (Guillaume, 2026-12-12: "Drift multiplier goes up
 ## too quickly, and I should be penalized for going off track").
-## Same two controls as racing: holding a turn is what throws the tail out.
+## Two controls: holding a turn is what throws the tail out. The handling is Sim.TUNING.
 
 const MIN_ANGLE := 0.17     # rad (~10 degrees) of slide before it counts
 const FULL_ANGLE := 0.75    # rad (~43 degrees): full points
@@ -197,17 +197,6 @@ static func praise(points: int) -> String:
 		return "NICE DRIFT"
 	return "DRIFT"
 
-
-## The handling in drift mode: the Medium feel the player knows, but the throttle stays half on
-## in a held turn, so a slide is driven on the power instead of bogging down.
-# How the surfaces feel (Guillaume, 2026-12-12: "asphalt should stick, and when you go into drift,
-# should be quite sudden, because you lose grip ... dirt should be more progressive because you have
-# less grip"). Tarmac: the tail holds, then lets go all at once and the car is sliding. Dirt: less
-# grip, and the slide starts early and grows as you hold the turn. Races keep their own feel.
-const TUNING := {"lift": 0.5,
-	"onset_tarmac": 3.2, "slide_from_tarmac": 0.62, "kick_tarmac": 1.35,
-	"onset_gravel": 0.7, "slide_from_gravel": 0.3, "kick_gravel": 0.8, "loose_k": 0.85}
-const LEVEL := "normal"
 
 ## Medal targets for a circuit (bronze, silver, gold), from how much it turns: every radian of
 ## bend is a chance to slide. PER_RADIAN is about the slide points (before multipliers) that

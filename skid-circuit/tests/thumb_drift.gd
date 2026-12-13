@@ -1,0 +1,85 @@
+class_name ThumbDrift
+extends RefCounted
+## A person drifting with a thumb on the touch wheel (tests/drift_test.gd; tools/probe/run_thumb.gd
+## compares handling models with it). They follow the road ahead and, in a bend,
+## push the wheel past the point where the tail lets go, then work it by the slide they see:
+## less wheel if the nose swings too far, more if it straightens or the car runs wide.
+## Human limits: they see 0.25 s late, decide 20 times a second, their thumb wobbles (24 px on a
+## 200 px wheel) and moves no faster than a thumb. `p` holds their habits (gains), so each handling
+## model gets the habits that suit it best: a player learns the car.
+
+static func drive(def: Dictionary, tuning: Dictionary, p: Dictionary, seed := 1, laps := 2) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed
+	var t := Sim.build_track(def)
+	var cls := Sim.track_class(def)
+	var race := Sim.make_race(t, {"rivals": 0, "mode": "drift", "laps": laps, "player_slot": 0, "tuning": tuning, "car_class": cls, "player_model": Sim.CLASS_MODELS[cls][0]})
+	var c := race.cars[0]
+	var d := Drift.new(t.half)
+	var react: float = p.get("react", 0.25)
+	var wob: float = p.get("wobble", 0.12)
+	var target: float = deg_to_rad(p.get("angle", 30.0))
+	var dt := 1.0 / 60.0
+	var queue := []
+	var decide := 0.0
+	var want := 0.0
+	var wheel := 0.0
+	var res := {"score": 0, "slide_s": 0.0, "spins": 0, "walls": 0, "lost": 0, "time": 0.0, "sd": 0.0, "mult": 0.0, "banks": 0, "flips": 0}
+	var n := 0; var sum := 0.0; var sq := 0.0
+	var spun := false
+	var last_sign := 0.0
+	var knocks := 0
+	while race.time < 300.0 and not c.finished:
+		if race.time >= decide:
+			decide = race.time + 1.0 / 20.0
+			var look: float = p.get("look0", 8.0) + c.s * p.get("look_s", 0.55)
+			var k := (c.idx + roundi(look / t.ds)) % t.n
+			var mix: float = p.get("mid", 0.0)  # 1 = aims down the middle of the road, 0 = the racing line
+			var ax: float = lerpf(t.lx[k], t.x[k], mix)
+			var ay: float = lerpf(t.ly[k], t.y[k], mix)
+			var err := Sim.wrap_angle(atan2(ay - c.y, ax - c.x) - c.va)
+			var bend: float = t.line_curv[(c.idx + roundi(look * 0.7 / t.ds)) % t.n]
+			# turn toward the road ahead, by how far off it the car is heading
+			var aim: float = err * p.get("line", 2.0)
+			# in a bend: the wheel that throws the tail out, then worked by the slide angle
+			if absf(bend) > 1.0 / 70.0 and c.s > 14.0:
+				var dir := signf(bend)
+				var over: float = (c.body_slip * dir - target) / deg_to_rad(45.0)
+				aim = dir * p.get("base", 0.5) + err * p.get("line", 2.0) - dir * over * p.get("angle_k", 1.0)
+			queue.append([race.time + react, clampf(aim + rng.randfn(0.0, wob * 0.5), -1.0, 1.0)])
+		while not queue.is_empty() and queue[0][0] <= race.time:
+			want = queue.pop_front()[1]
+		wheel = move_toward(wheel, want, 4.5 * dt)
+		c.in_steer = wheel
+		c.in_analog = true
+		var ev := Sim.step_race(race, dt)
+		for e in d.step(c, dt):
+			if e.type == "lost":
+				res["lost_" + e.why] = res.get("lost_" + e.why, 0) + 1
+				res["lost_mult"] = res.get("lost_mult", 0) + e.drop
+			if e.type == "bank":
+				res.banks += 1
+				res.mult += float(e.points)
+		var sl := absf(c.body_slip)
+		if absf(c.off) > t.half:
+			res["edge_s"] = res.get("edge_s", 0.0) + dt
+		if d.sliding:
+			n += 1; sum += sl; sq += sl * sl
+		if sl > deg_to_rad(75.0) and not spun:
+			res.spins += 1
+		spun = sl > deg_to_rad(60.0)
+		if absf(wheel) > 0.3 and signf(wheel) != last_sign:
+			res.flips += 1
+			last_sign = signf(wheel)
+	d.bank()
+	res.score = d.score
+	res.slide_s = d.drift_time
+	res.lost = d.lost
+	res.walls = c.knocks
+	res.time = race.time
+	if n > 0:
+		var m := sum / n
+		res.sd = rad_to_deg(sqrt(maxf(0.0, sq / n - m * m)))
+		res.mean = rad_to_deg(m)
+	res.raw = d.raw
+	return res

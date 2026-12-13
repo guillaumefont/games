@@ -17,6 +17,8 @@ func check(ok: bool, what: String) -> void:
 func _init() -> void:
 	rules()
 	feel()
+	wheel_holds_angle()
+	thumb()
 	var ratios := []
 	for id in Tracks.variants():  # every circuit, tarmac and dirt
 		if not id.ends_with("-r"):
@@ -163,8 +165,7 @@ func battle_rules() -> void:
 ## speed on the start straight holds a full turn: the slide angle over the first second, each surface.
 func slide_curve(def: Dictionary) -> Array:
 	var t := Sim.build_track(def)
-	var tuning: Dictionary = Sim.HANDLING[Drift.LEVEL].duplicate()
-	tuning.merge(Drift.TUNING, true)
+	var tuning: Dictionary = {}  # Sim.TUNING is the drift feel
 	var cls := Sim.track_class(def)
 	var race := Sim.make_race(t, {"rivals": 0, "mode": "drift", "laps": 2, "player_slot": 0, "tuning": tuning, "car_class": cls, "player_model": Sim.CLASS_MODELS[cls][0]})
 	var p := race.cars[0]
@@ -196,11 +197,60 @@ func feel() -> void:
 	check(jump_road > jump_dirt * 1.3, "asphalt lets go suddenly (+%.0f deg in 0.1 s vs +%.0f on dirt)" % [jump_road, jump_dirt])
 
 
+## The touch wheel holds a slide angle (Guillaume, 2026-12-12: "I was imagining bliss while
+## chasing the right angle ... I'm struggling"). Before, any wheel past the grip limit made the
+## angle grow until the spin guard (~60 degrees), so no thumb position held an angle in between.
+func wheel_holds_angle() -> void:
+	for id in ["driftpark", "driftpark-dirt"]:
+		var got := []
+		for w in [0.6, 0.8, 1.0]:
+			var def := Tracks.by_id(id)
+			var t := Sim.build_track(def)
+			var tuning: Dictionary = {}
+			var cls := Sim.track_class(def)
+			var race := Sim.make_race(t, {"rivals": 0, "mode": "drift", "laps": 2, "player_slot": 0, "tuning": tuning, "car_class": cls, "player_model": Sim.CLASS_MODELS[cls][0]})
+			var p := race.cars[0]
+			for i in 600:
+				Sim.step_race(race, 1.0 / 60.0)
+				if p.s > 26.0 and race.time > 2.0:
+					break
+			var at := []
+			for i in 90:
+				p.in_steer = -w
+				p.in_analog = true
+				Sim.step_race(race, 1.0 / 60.0)
+				if i == 59 or i == 89:
+					at.append(rad_to_deg(absf(p.body_slip)))
+			got.append(at)
+		print("     %s, wheel 0.6 / 0.8 / 1.0 held: %s degrees after 1 s and 1.5 s" % [id, " / ".join(got.map(func(a): return "%.0f-%.0f" % [a[0], a[1]]))])
+		check(got[0][1] + 4.0 < got[1][1] and got[1][1] + 4.0 < got[2][1], "%s: more wheel, more angle" % id)
+		check(got.all(func(a): return absf(a[1] - a[0]) < 4.0) and got[2][1] < 52.0, "%s: a still thumb holds a steady angle, full lock under 52 degrees" % id)
+
+
+## A thumb on the touch wheel (late, wobbly, thumb speed) drifts two laps on every tarmac drift
+## track: it should rarely touch a wall or drop its multiplier.
+func thumb() -> void:
+	var tuning: Dictionary = {}  # Sim.TUNING is the drift feel
+	var walls := 0.0
+	var lost := 0.0
+	var mean := 0.0
+	var ids := ["driftpark", "harbourhook", "snowsnake", "pinering", "mesabends"]
+	for id in ids:
+		var r := ThumbDrift.drive(Tracks.by_id(id), tuning, {"line": 2.5, "mid": 1.0, "look_s": 0.8}, 1)
+		walls += r.walls
+		lost += r.lost
+		mean += r.get("mean", 0.0)
+	walls /= ids.size()
+	lost /= ids.size()
+	mean /= ids.size()
+	check(walls <= 1.0 and lost <= 8.0 and mean > 20.0 and mean < 45.0,
+		"a thumb drifts two laps with %.1f wall hits and %.1f chains lost a run, at %.0f degrees on average" % [walls, lost, mean])
+
+
 ## The drifting keyboard driver (Drift.bot_key with a human's 0.15 s reaction) runs two laps.
 func run(def: Dictionary) -> float:
 	var t := Sim.build_track(def)
-	var tuning: Dictionary = Sim.HANDLING[Drift.LEVEL].duplicate()
-	tuning.merge(Drift.TUNING, true)
+	var tuning: Dictionary = {}  # Sim.TUNING is the drift feel
 	var o := {"rivals": 0, "mode": "drift", "laps": Drift.LAPS, "player_slot": 0, "tuning": tuning}
 	var cls := Sim.track_class(def)
 	o.car_class = cls

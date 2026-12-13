@@ -8,11 +8,11 @@ physics, drafting, road dirt".
 - Standing rule: **great game feel and very simple controls**. Steering only (auto throttle): keys, gamepad, or
   on touch an on-screen steering wheel turned with a finger, springing back on release (Guillaume found the slide's sensitivity strange, 2026-12-05; invert option kept). Don't add buttons.
 - `scripts/sim.gd` holds every rule and number (`TUNING`) and must stay node-free for the headless tests.
-- `tests/sim_test.gd` drives every track with a "keyboard human" (left/right/nothing, 0.15 s reaction, aims
-  with the nose, brakes by drifting). It must finish with at most 4 wall hits and a best lap within 15% of the
-  AI: this is the controllability check, keep it passing when tuning the handling, tracks or AI.
+- `tests/sim_test.gd` checks track geometry, bridges, the handling basics, drafting and dirt. The
+  controllability checks are in `tests/drift_test.gd` (a keyboard drifter and a thumb on the touch wheel on
+  every circuit): keep them passing when tuning the handling or tracks.
 - Track rules (checked): tightest radius over 9 m, separate stretches further apart than the walls need.
-- Cups and their AI skill live in `scripts/cups.gd`; saves in `user://save.cfg` (`scripts/save.gd`).
+- Saves in `user://save.cfg` (`scripts/save.gd`).
 - `scripts/boot.gd` is the shared self-update (settings section `[skid_circuit]`, stamped by CI). Packs cannot change the launcher icon: the icons are part of the CI "shell" hash, so an icon change makes installed apps offer the new APK. `Game.check_update`
   looks again from the menu, whose version line offers "Update to build N" (as in the other games).
 - CI: `skid-circuit-test.yml` (Node prototype test + Godot tests); `skid-circuit-build.yml` exports Web +
@@ -145,8 +145,8 @@ physics, drafting, road dirt".
   subtitle, rows) in a scroll that is at least the screen's height and centres a short screen in it, then an
   action bar pinned at the bottom (`Hud.actions()`): `Hud.back_button` (Back / Menu / Done) on the left, the
   `go_button` on the right. Put a screen's actions there, never at the end of the list. Results and standings
-  are full-width boards (`Game._board_row`). Screenshots of these screens: `--screen=pause|results|
-  cup_results|standings|final` (a one-lap race run to the end in one go) and `--theme=light|dark`.
+  are full-width boards (`Game._board_row`). Screenshots of these screens: `--screen=pause|drift_results|
+  drift_race_results` and `--theme=light|dark`.
 - **Drift mode** (Guillaume, 2026-12-11: "I realize the fun part is the drift. Make a mode centered about
   drift racing"): `scripts/drift.gd` (`Drift`, node-free). Main menu row 4 "Drift" -> circuit list (Road/Dirt,
   three drift medals each) -> car pick (button "Drift") -> straight into the run, no level screen. Two laps
@@ -231,3 +231,27 @@ physics, drafting, road dirt".
 - **Light wind** (Guillaume, 2026-12-12: "You can do a light wind effect (incl main menu)"): `Ui.Wind`, thin
   streaks drifting back along the accent stripe behind the cars (white on the stripe, faint ink beside it),
   on the main menu (Carbon only) and on both Drift cards. Keep it faint: he called animated scenes "cheesy".
+- **The wheel holds the slide angle** (Guillaume, 2026-12-12: "I was imagining bliss while chasing the right
+  angle but that's not happening, I'm struggling"). The handling set how fast the nose swings, while grip
+  caps how fast the path can follow, so any wheel past the grip limit made the angle grow until the spin
+  guard: held still from 28 m/s, wheel 0.35 gave 8 degrees and 0.45 gave 47, everything above ended at
+  55-60 degrees with the speed falling to 12-20 m/s. No thumb position held an angle in between. Drift
+  modes now set `hold_angle` (`Drift.TUNING`): below the slide point (`wheel_from_*` on touch, the hold
+  ramp on keys) the nose never turns faster than the path; past it the wheel asks for an angle
+  (`angle_from_*` up to the `spin` guard at full lock, so the Angle rating still widens it) and the nose
+  settles on it at `hold_*` per second (tarmac snappier, dirt gentler). Wheel 0.6 / 0.8 / 1.0 now holds
+  ~26 / 36 / 46 degrees. Races keep the old model. `tests/thumb_drift.gd` is a thumb on the touch wheel
+  (0.25 s late, wobble, thumb speed) that drifts; `tools/probe/run_thumb.gd` and `tools/probe/field.gd`
+  compare the handling with and without `hold_angle`. Bots with keys did not show this: they bang the key
+  and let the catch straighten the car; the thumb holds a position, which is what broke.
+- **Drift only** (Guillaume, 2026-12-12, asked whether to keep the regular races, cups and time trial or
+  remove them: "Remove"; git history before this change keeps them, `cups.gd`, the Easy/Medium/Hard
+  presets, per-circuit race medals, lap records and ghosts). The game has two modes: Race (`drift_race`) and
+  Score Attack (`drift`). The main menu rows are Race, Score Attack, Garage (the in-between Drift screen and
+  `drift_card.gd` went: with nothing else on the menu it was an extra tap). `Sim.TUNING` *is* the drift feel
+  (the old Medium preset + what was `Drift.TUNING`); there is no race handling path or `hold_angle` flag any
+  more, and `Sim.make_race` defaults to mode `drift`. Rivals in a drift race are `Drift.Rival`s; `Sim.make_ai`
+  only cruises a car round after it finishes. Credits: `Garage.race_pay(place)` for a drift race, score and
+  medals for Score Attack. The tutorial runs on Score Attack's scoring (steer, slide, link two slides, finish
+  the lap) and its run is not scored. Old saves keep their `records`, `ghosts`, `medals`, `cups`,
+  `cup_levels` sections and `level` setting: nothing reads them (`tests/game_test.gd` loads such a save).
