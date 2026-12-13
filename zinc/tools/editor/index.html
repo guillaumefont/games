@@ -971,6 +971,14 @@ function render() {
       poly([piv, tip], { stroke: "#f2f2f2", "stroke-width": 2.2 }, g); poly([piv, tip], { stroke: "#c8402c", "stroke-width": 1.4 }, g);
     } }
   if (spec) {
+    // holes cut out of the board (zmodel `cutouts`): the page shows through, the edge is a wall
+    for (const cu of spec.cutouts || []) el("polygon", { points: cu.pts.map(P).join(" "), fill: "#2b211b", stroke: "#1f4d43", "stroke-width": 0.6, "stroke-linejoin": "round" }, g);
+    // solid blocks (zmodel `blocks`): wood; hidden fillers (solid, not drawn in the game) dashed
+    for (const b of spec.blocks || []) {
+      const hid = b.style === "hidden", bank = b.style === "bank";
+      el("polygon", { points: b.pts.map(P).join(" "), fill: hid ? "rgba(201,138,85,.18)" : (bank ? "#2f5d50" : "#c98a55"), stroke: hid ? "#a06a3a" : "#6e4422", "stroke-width": 0.3, "stroke-dasharray": hid ? "0.8 0.5" : "none", "stroke-linejoin": "round" }, g);
+    }
+    for (const gt of spec.gates || []) poly([gt.a, gt.b], { stroke: "#8a96a0", "stroke-width": 0.6, "stroke-dasharray": "0.7 0.4" }, g);
     for (const o of spec.orbits || []) poly([[o.guide_x, o.y0], [o.guide_x, o.y1]], wall, g);
     for (const r of spec.rails || []) poly(r, wall, g);
     if (spec.lanes) for (const x of spec.lanes.guides) poly([[x, spec.lanes.y0], [x, spec.lanes.y1]], wall, g);
