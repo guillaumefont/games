@@ -140,16 +140,16 @@ physics, drafting, road dirt".
   over one soft blurred shadow (`Garage.shadow`), with a fading light pool and no drawn rim. The race keeps
   `cars/<id>.png`. The garage / car pick column fills the screen's height; spare room goes above the car and
   above the ratings, so car + name float mid-screen and the controls sit at the bottom.
-- **Baked light on every car** (Guillaume, 2026-12-13: "I want each car to be carefully designed with
-  baked-in ambient occlusion, shading, etc."). `draw_cars.py` no longer paints fake gradients for shading:
-  it renders each car flat (`flat` / `flat_clean` modes: dark lines and faces kept, painted gradients and
-  white fake highlights dropped) plus a glass mask, and `tools/cars/bake.py` lights it. A height map comes
-  from the drawing (body: rounded shoulder from the outline + wide parts crowning; cabin = the glass and the
-  roof it frames, raised again; dark vents sink in), then normals, ambient occlusion over four radii, a sky
-  + key light, and a studio environment (two long soft boxes, a bounce card, a dark floor) reflected by the
-  clear coat and the glass. Paint stays grey near the shader's `ref`, so any paint keeps the light. Glass
-  is any fill `url(#glass...)`, `url(#hglass)` or `url(#hsky)`: give a new car's glass one of those so its
-  cabin rises. Tune the look in `bake.py`'s constants, not per car. Needs numpy + scipy.
+- **Car design, from scratch** (Guillaume, 2026-12-13: after a baked-lighting pass, PR 492, "There not good
+  enough. Try new design from scratch that I want both simple and carefully designed", with two screenshots
+  of top-down GT racers from another game as the style he means). The 8 garage cars now come from
+  `tools/cars/design.py` (not draw_cars.py, which still holds the retired cars and the PR 492 `bake.py`):
+  each car is a short spec (plan-view half widths, glass, roof, slots, louvres, trim strips along the
+  outline, wing, stripes, number panel) drawn in one language: flat paint with one soft single-tone falloff
+  to the edges, flat dark slate glass with the cabin faintly through it, near-black slits and louvres, slim
+  lamp and tail strips set into the outline, black wing with paint-coloured end plates, a white number panel
+  on the race cars. No hairlines, gradients, mesh or highlights. Race and showroom sprites are the same art.
+  Keep designs original (references are style only).
 - **Every menu is balanced** (Guillaume, 2026-12-09: "make sure that every menu is balanced... the pause menu
   is tiny on the top, so is the end of race menu"). `Hud.open_screen` is a column: the content (title, rule,
   subtitle, rows) in a scroll that is at least the screen's height and centres a short screen in it, then an
