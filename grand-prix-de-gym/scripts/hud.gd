@@ -43,6 +43,7 @@ const QSCALE := 0.62                ## their size (the card in the frame is 1)
 var lane := {}                      ## card index -> {y, s, a}: where it is drawn in the column
 var lane_ev: GymEvent = null
 const LEAVE := 0.4
+static var list_style := 0          ## MAQUETTE: 0 none, 1 strip at the bottom, 2 list on the left
 
 
 func _init() -> void:
@@ -410,7 +411,8 @@ func _draw_board() -> void:
 	board.draw_set_transform(f[0], 0.0, Vector2(f[1], f[1]))
 	if ev != null and game.state != "menu":
 		_draw_hud(ev)
-		_draw_progress(ev)
+		if list_style == 0:
+			_draw_progress(ev)
 	for fl: Dictionary in floats:
 		var y: float = fl.y - (1.2 - fl.life) * 30.0
 		var col: Color = fl.color
@@ -418,6 +420,10 @@ func _draw_board() -> void:
 		_text(Vector2(lw / 2.0, y + top() - 10.0 + (60.0 if portrait() else 0.0)), fl.text, 30, col, HORIZONTAL_ALIGNMENT_CENTER, lw - 40.0, 10, Color(0.06, 0.1, 0.24, col.a))
 	board.draw_set_transform(Vector2.ZERO)
 	if ev != null and game.state == "play":
+		if list_style == 1:
+			_draw_list_strip(ev)
+		elif list_style == 2:
+			_draw_list_left(ev)
 		_draw_card_slot()
 	_draw_trails()
 
@@ -599,3 +605,114 @@ func _draw_line(pts: PackedVector2Array, col: Color, alpha: float, w: float) -> 
 	board.draw_polyline(pts, Color(glow, 0.45 * alpha), w * 1.9, true)
 	board.draw_polyline(pts, Color(col, 0.95 * alpha), w, true)
 	board.draw_circle(pts[-1], w * 0.75, Color(col, alpha))
+
+
+# ------------------------------------------------------------------ MAQUETTE: the whole routine
+
+func _state_col(ev: GymEvent, i: int) -> Array:
+	var cd: Dictionary = ev.cards[i]
+	if cd.done and cd.missed:
+		return [Color("#ffd9d9"), Color("#d23b3b"), "✗"]
+	if cd.done:
+		return [Color("#d8f7d8"), Color("#2e9d4a"), "✓"]
+	if i == ev.idx:
+		return [Color.WHITE, PINK, ""]
+	return [Color(1, 1, 1, 0.82), Color("#c7d4ef"), ""]
+
+
+func _mark(at: Vector2, r: float, col: Color, sym: String) -> void:
+	board.draw_circle(at, r, col)
+	if sym == "✓":
+		board.draw_polyline(PackedVector2Array([at + Vector2(-r * 0.5, 0), at + Vector2(-r * 0.12, r * 0.4), at + Vector2(r * 0.52, -r * 0.42)]), Color.WHITE, r * 0.3, true)
+	else:
+		board.draw_line(at + Vector2(-r * 0.4, -r * 0.4), at + Vector2(r * 0.4, r * 0.4), Color.WHITE, r * 0.3, true)
+		board.draw_line(at + Vector2(r * 0.4, -r * 0.4), at + Vector2(-r * 0.4, r * 0.4), Color.WHITE, r * 0.3, true)
+
+
+## Strip at the bottom: one small card per move, in order.
+func _draw_list_strip(ev: GymEvent) -> void:
+	var sz := board.size
+	var n := ev.cards.size()
+	var pad := sz.x * 0.03
+	var gap := sz.x * 0.012
+	var w := minf(sz.x * 0.16, (sz.x - 2.0 * pad - gap * (n - 1)) / n)
+	var h := w * 1.18
+	var total := w * n + gap * (n - 1)
+	var x0 := (sz.x - total) / 2.0
+	var y0 := sz.y - h - sz.y * 0.025
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0.06, 0.1, 0.24, 0.55)
+	bg.set_corner_radius_all(int(w * 0.22))
+	board.draw_style_box(bg, Rect2(x0 - gap * 1.5, y0 - gap * 1.5 - h * 0.1, total + gap * 3.0, h + gap * 3.0 + h * 0.1))
+	for i in n:
+		var cd: Dictionary = ev.cards[i]
+		var st := _state_col(ev, i)
+		var cur: bool = i == ev.idx and not cd.done
+		var r := Rect2(x0 + i * (w + gap), y0, w, h)
+		if cur:
+			r = r.grow(w * 0.05)
+			r.position.y -= h * 0.1
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = st[0]
+		sb.set_corner_radius_all(int(w * 0.14))
+		sb.border_color = st[1]
+		sb.set_border_width_all(maxi(2, int(w * (0.07 if cur else 0.035))))
+		board.draw_style_box(sb, r)
+		var icon := Rect2(r.position + Vector2(r.size.x * 0.2, r.size.y * 0.07), Vector2(r.size.x * 0.6, r.size.x * 0.6))
+		var ic: Color = PINK if not cd.done else (Color("#2e9d4a") if not cd.missed else Color("#d23b3b"))
+		if not cd.done and not cur:
+			ic = Color("#8a97bd")
+		draw_gesture(board, cd.dir, icon, ic, r.size.x * 0.07)
+		var name: String = cd.name
+		var fs := int(r.size.x * (0.17 if name.length() <= 9 else 0.135))
+		board.draw_string(font, Vector2(r.position.x + 2, r.end.y - r.size.y * 0.1), name, HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 4, fs, INK, TextServer.JUSTIFICATION_NONE)
+		if cd.done:
+			_mark(r.position + Vector2(r.size.x - w * 0.1, w * 0.1), w * 0.16, st[1], st[2])
+		# number
+		board.draw_string(font, r.position + Vector2(w * 0.09, w * 0.2), str(i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, int(w * 0.15), Color(INK, 0.55))
+
+
+## List on the left: one line per move, like a check-list.
+func _draw_list_left(ev: GymEvent) -> void:
+	var sz := board.size
+	var n := ev.cards.size()
+	var w := sz.x * 0.4
+	var lh2 := minf(sz.y * 0.052, sz.x * 0.1)
+	var x0 := sz.x * 0.025
+	var y0 := sz.y - lh2 * (n + 0.9) - sz.y * 0.03
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0.06, 0.1, 0.24, 0.6)
+	bg.set_corner_radius_all(int(lh2 * 0.35))
+	board.draw_style_box(bg, Rect2(x0, y0, w, lh2 * n + lh2 * 0.9))
+	board.draw_string(font, Vector2(x0 + lh2 * 0.3, y0 + lh2 * 0.6), "MON ENCHAÎNEMENT", HORIZONTAL_ALIGNMENT_LEFT, -1, int(lh2 * 0.32), Color(1, 1, 1, 0.85))
+	var yy := y0 + lh2 * 0.8
+	for i in n:
+		var cd: Dictionary = ev.cards[i]
+		var st := _state_col(ev, i)
+		var cur: bool = i == ev.idx and not cd.done
+		var r := Rect2(x0 + lh2 * 0.12, yy + lh2 * 0.06, w - lh2 * 0.24, lh2 * 0.88)
+		if cur:
+			r = r.grow(lh2 * 0.06)
+			r.size.x += lh2 * 0.35
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = st[0]
+		sb.set_corner_radius_all(int(lh2 * 0.25))
+		sb.border_color = st[1]
+		sb.set_border_width_all(maxi(2, int(lh2 * (0.08 if cur else 0.03))))
+		board.draw_style_box(sb, r)
+		var isz := r.size.y * 0.78
+		var icon := Rect2(r.position + Vector2(r.size.y * 0.15, (r.size.y - isz) / 2.0), Vector2(isz, isz))
+		var ic: Color = PINK if not cd.done else (Color("#2e9d4a") if not cd.missed else Color("#d23b3b"))
+		if not cd.done and not cur:
+			ic = Color("#8a97bd")
+		draw_gesture(board, cd.dir, icon, ic, isz * 0.09)
+		var name: String = cd.name
+		var fs := int(r.size.y * (0.36 if cur else 0.32))
+		board.draw_string(font, Vector2(icon.end.x + r.size.y * 0.15, r.get_center().y + fs * 0.36), name, HORIZONTAL_ALIGNMENT_LEFT, r.end.x - icon.end.x - r.size.y * 0.7, fs, INK)
+		if cd.done:
+			_mark(Vector2(r.end.x - r.size.y * 0.42, r.get_center().y), r.size.y * 0.26, st[1], st[2])
+		elif cur:
+			var a := Vector2(r.end.x - r.size.y * 0.42, r.get_center().y)
+			var t := r.size.y * 0.2
+			board.draw_colored_polygon(PackedVector2Array([a + Vector2(t, 0), a + Vector2(-t * 0.6, -t), a + Vector2(-t * 0.6, t)]), PINK)
+		yy += lh2
