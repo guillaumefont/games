@@ -196,15 +196,29 @@ physics, drafting, road dirt".
   silver of Score Attack's targets, and the first home doesn't always win. HUD: place and gap by points,
   "-100 a second" while bleeding. Wins per circuit in save section `drift_wins`. Screens:
   `--screen=drift_modes|drift_race|drift_race_results`; `--track=<id> --mode=drift_race --autoplay`.
-- **Crashes** (Guillaume, 2026-12-12 evening: "Combo reset and penalty is too punishing", "Crashing is its
+- **Crashes** (superseded by judged bends below/above; kept for history) (Guillaume, 2026-12-12 evening: "Combo reset and penalty is too punishing", "Crashing is its
   own penalty as it slows you down", "When going off track the multiplier should reset to 1 not the
   score"; 2026-12-13, after the wheel held the angle: "Now that the angle is easier to master restore the
   penalty for going off track"). A wall or a trip off the track drops the multiplier to x1; the running
   chain carries on, its points so far kept in `Drift.carried` (x1 when it banks) and still shown
   (`chain_shown()`). Off track also costs `PENALTY` (300); a wall costs nothing. Medals back at x1.5/3/5.
-- **Only real drifts multiply** (Guillaume, 2026-12-13: "it's too easy to increase the multiplier with
-  small drifts"): `MIN_LINK` and `HOLD_STEP` count only time past `BIG_ANGLE` (~24 degrees). Smaller
-  slides still score, at the current multiplier.
+- **Judged bends, no multiplier** (Guillaume, 2026-12-13: "How does a real drift competition work? I
+  don't see them wiggling their tail to keep a multiplier", then "small wiggling does not count as
+  linking"). Replaces the chain/multiplier/grace scoring and the two notes above about it. Like Formula
+  Drift / D1GP judging: `Drift.zones(t)` = every bend tighter than `ZONE_RADIUS` (centreline,
+  same-way bends within `ZONE_MERGE` merged, under `ZONE_MIN_TURN` dropped), each with a clipping point
+  on the inside edge at its apex (drawn by `World.ClipMarks`: orange-and-white post + painted edge
+  line). Each bend is scored /100: angle (40, mean slide angle `ANGLE_LOW`..`ANGLE_FULL`, less if it
+  swings: `STEADY_SD`/`SHAKY_SD`), style (35, share of the bend past `STYLE_ANGLE`) and line (25,
+  closest pass to the clip, `CLIP_NEAR`..`CLIP_FAR`). Pays score x `POINTS` x quarter turns x speed.
+  LINK (+`LINK_BONUS`): the bend is entered still drifting from the last one: that one judged at least
+  `LINK_MIN`, and the angle never under `BIG_ANGLE` for more than `LINK_GAP` s in between (the swing
+  through zero). Wiggles never reach `BIG_ANGLE`, so never link. Off track zeroes the bend, breaks the
+  link and costs `PENALTY`; walls cost nothing. Straights score nothing. Medals = `MEDAL_SHARE` of
+  `Drift.par` (every bend 100, unlinked). HUD: the live bend score, LINK, an angle bar (accent past
+  `BIG_ANGLE`); a verdict ("GREAT 84", "+1,240 · linked") when a bend ends. The thumb test driver
+  averages ~50/100 a bend and ~0.3 of par (bronze); the keyboard drifter (and race rivals) ~0.17.
+  `tools/probe/judge_probe.gd` prints each track's bends and the thumb's score sheet.
 - **Drift tracks only, everywhere** (Guillaume, 2026-12-12, asked whether to drop the old racing circuits
   from the whole game: "Yes remove"; git history before this change keeps Pine Hairpins, Harbour Loop, Desert
   Mile, Snow Ridge, Dockside, Figure Eight, Loop Road, Hairpin Pass, Canyon Run, Timber Stage and Red Quarry).
@@ -233,6 +247,9 @@ physics, drafting, road dirt".
 - **Light wind** (Guillaume, 2026-12-12: "You can do a light wind effect (incl main menu)"): `Ui.Wind`, thin
   streaks drifting back along the accent stripe behind the cars (white on the stripe, faint ink beside it),
   on the main menu (Carbon only) and on both Drift cards. Keep it faint: he called animated scenes "cheesy".
+- **Dirt runs slower** (Guillaume, 2026-12-13: "It's too hard to stay on track on dirt"): `top_gravel`
+  0.85 of the top speed on gravel, grip and slide unchanged (still loose and progressive). A clumsy test
+  thumb went off 17 times in two laps on dirt vs 8.5 on tarmac; now ~7. `tools/probe/dirt.gd` measures it.
 - **The wheel holds the slide angle** (Guillaume, 2026-12-12: "I was imagining bliss while chasing the right
   angle but that's not happening, I'm struggling"). The handling set how fast the nose swings, while grip
   caps how fast the path can follow, so any wheel past the grip limit made the angle grow until the spin

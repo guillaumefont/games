@@ -181,6 +181,7 @@ func _build_ground() -> void:
 	_layer = -1
 	_ground.add_child(StartLine.new_for(t))
 	_ground.add_child(CornerSigns.new_for(t))
+	_ground.add_child(ClipMarks.new_for(t))
 	_stand = Stand.new_for(t, _rng)
 	_ground.add_child(_stand)
 
@@ -771,6 +772,39 @@ class CornerSigns:
 			for st in b + 1:
 				draw_rect(Rect2(-0.55 + st * 0.4, -1.1, 0.22, 2.2), Color("#1b1b1e"))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## The clipping points of the judged bends (Drift.zones), as in a real drift competition: a
+## striped post just off the inside edge at the apex, and a short painted line along the edge
+## either side of it, the stretch a car passing close to the post earns its line marks on.
+class ClipMarks:
+	extends Node2D
+	var t: Sim.Track
+
+	static func new_for(tr: Sim.Track) -> ClipMarks:
+		var m := ClipMarks.new()
+		m.t = tr
+		return m
+
+	func _draw() -> void:
+		var reach := roundi(Drift.CLIP_NEAR * 3.0 / t.ds)
+		for zd in Drift.zones(t):
+			var a: int = zd.apex
+			var dir: float = zd.dir
+			# the painted clipping line, just inside the road edge, fading out at its ends
+			for k in range(-reach, reach):
+				var i := (a + k + t.n) % t.n
+				var i2 := (i + 1) % t.n
+				var fade := 1.0 - absf(k + 0.5) / reach
+				var col := Color(1, 1, 1, 0.75 * fade) if ((k + reach) / 3) % 2 == 0 else Color(1, 0.42, 0.07, 0.85 * fade)
+				draw_line(t.pos(i, dir * (t.half - 0.5)), t.pos(i2, dir * (t.half - 0.5)), col, 0.7)
+			# the post: a white ring round orange (it stands out on the kerb's red and white), a shadow
+			var p := t.pos(a, dir * (t.half + 1.0))
+			draw_circle(p + Vector2(0.4, 0.5), 1.2, Color(0, 0, 0, 0.28), true, -1.0, true)
+			draw_circle(p, 1.2, Color("#1b1b1e"), true, -1.0, true)
+			draw_circle(p, 1.0, Color("#f4f4f0"), true, -1.0, true)
+			draw_circle(p, 0.75, Color("#ff6a13"), true, -1.0, true)
+			draw_circle(p, 0.3, Color("#f4f4f0"), true, -1.0, true)
 
 
 class Stand:

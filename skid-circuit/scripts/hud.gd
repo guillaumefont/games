@@ -48,7 +48,7 @@ var coach_title: Label
 var coach_text: Label
 var _board_t := 0.0
 var wedge: Wedge
-# drift mode: the scoring to show (null in other races), the next medal score, and the chain readout
+# drift mode: the scoring to show (null in other races), the next medal score, and the judged bend readout
 # centred under the score, in the top band (the middle of the screen stays free)
 var drift: Drift = null
 var battle: Drift.Battle = null  # a drift race: rank and gap by points
@@ -276,7 +276,7 @@ func _build_race_ui() -> void:
 	pause_btn.visible = false
 	pause_btn.pressed.connect(func(): action.emit("pause", null))
 	race_ui.add_child(pause_btn)
-	# drift mode: the running chain (points x multiplier) and the time left to link the next slide
+	# drift modes: the bend being judged (score so far, LINK) and the slide angle
 	var db := VBoxContainer.new()
 	db.custom_minimum_size = Vector2(300, 0)
 	db.add_theme_constant_override("separation", -6)
@@ -399,12 +399,12 @@ static func ordinal(n: int) -> String:
 	return "%d%s" % [n, suf]
 
 
-## A slide linked: the multiplier pops.
+## A bend entered still in the drift: LINK pops.
 func drift_pop(_text: String) -> void:
 	_pop_t = 0.35
 
 
-## A chain banked (or lost): a word and the points under the chain readout.
+## A bend judged (or the track left): a word and the points under the live readout.
 func drift_bank(word: String, points: String, lost := false) -> void:
 	bank_l.text = word
 	bank_sub.text = points
@@ -424,18 +424,18 @@ func _update_drift(p: Sim.Car, dt: float) -> void:
 		sub_l.text = _battle_line(p)
 	else:
 		sub_l.text = ("next medal %s" % Game._thousands(drift_target)) if drift_target > 0 else "all three medals"
-	var live := d.chain_shown() >= 1
-	chain_l.text = Game._thousands(d.chain_shown()) if live else ""
-	mult_l.text = ("x%d" % d.mult) if live else ""
+	# the bend being judged: its score so far out of 100, LINK if it was entered still in the drift
+	var live := d.zone >= 0 and d.live() > 0
+	chain_l.text = str(d.live()) if live else ""
+	mult_l.text = ("LINK" if d.streak < 2 else "LINK %d" % d.streak) if live and d.linked else ""
 	chain_l.add_theme_color_override("font_color", Color.WHITE)
 	mult_l.add_theme_color_override("font_color", Ui.accent)
 	_pop_t = maxf(0.0, _pop_t - dt)
 	mult_l.scale = Vector2.ONE * (1.0 + 0.5 * (_pop_t / 0.35))
-	# the grace bar: full while sliding, shrinking while the chain waits for the next slide
-	var g := 1.0 if d.sliding else clampf(d.grace / Drift.GRACE, 0.0, 1.0)
-	grace_bar.visible = live
-	grace_bar.custom_minimum_size.x = 220.0 * g
-	grace_bar.color = Ui.accent if d.sliding else Color(1, 1, 1, 0.8)
+	# the angle now: the bar grows with the slide, in the accent once it is a real drift
+	grace_bar.visible = d.sliding
+	grace_bar.custom_minimum_size.x = 220.0 * clampf(d.angle / 50.0, 0.0, 1.0)
+	grace_bar.color = Ui.accent if d.angle >= rad_to_deg(Drift.BIG_ANGLE) else Color(1, 1, 1, 0.8)
 	_bank_t = maxf(0.0, _bank_t - dt)
 	var ba := clampf(_bank_t / 0.3, 0.0, 1.0)
 	bank_l.modulate.a = ba
