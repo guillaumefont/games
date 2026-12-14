@@ -118,3 +118,5 @@ jobs:
         run: ./godot --headless --path . --script tests/road_trip_colour_test.gd
       - name: Test builds update themselves (game data, APK offer, safe launch)
         run: ./godot --headless --path . --script tests/self_update_test.gd
+      - name: Crash report test (tombstone text, home slip)
+        run: ./godot --headless --path . --script tests/crash_report_test.gd
