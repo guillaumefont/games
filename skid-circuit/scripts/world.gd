@@ -36,6 +36,7 @@ var _dirt_node: DirtLayer
 var _car_nodes: Array[CarSprite] = []
 var _fx: Effects
 var _crowd: Crowd
+var clip_guide: ClipGuide  # the next clipping point, shown ahead of the followed car
 var night: Night  # null by day
 var _prev_wheels := {}  # car -> PackedVector2Array(left, right)
 var _rng := RandomNumberGenerator.new()
@@ -73,6 +74,8 @@ func setup(t: Sim.Track) -> void:
 	_dirt_node = DirtLayer.new()
 	_dirt_node.track = t
 	add_child(_dirt_node)
+	clip_guide = ClipGuide.new_for(self)
+	add_child(clip_guide)
 	_crowd = Crowd.new()
 	_crowd.build(t, gravel, _stand)
 	add_child(_crowd)
@@ -90,6 +93,13 @@ func setup(t: Sim.Track) -> void:
 		night = Night.new()
 		night.build(self)
 		add_child(night)
+		# the clipping guide stays bright at night: drawn over the night's darkness (which would
+		# turn its orange to a dull brown), still following the camera
+		var over := CanvasLayer.new()
+		over.layer = 2
+		over.follow_viewport_enabled = true
+		add_child(over)
+		clip_guide.reparent(over, false)
 	if cam == null:
 		cam = Camera2D.new()
 		cam.ignore_rotation = false
@@ -425,6 +435,8 @@ func _kerb_mesh(o1: float, o2: float, kerb_on: PackedByteArray) -> MeshInstance2
 # Per frame: effects from the simulation, then the camera
 
 func tick_effects(dt: float) -> void:
+	if clip_guide:
+		clip_guide.tick(dt)
 	if race == null:
 		return
 	for c in race.cars:
@@ -805,6 +817,121 @@ class ClipMarks:
 			draw_circle(p, 1.0, Color("#f4f4f0"), true, -1.0, true)
 			draw_circle(p, 0.75, Color("#ff6a13"), true, -1.0, true)
 			draw_circle(p, 0.3, Color("#f4f4f0"), true, -1.0, true)
+
+
+## The NEXT clipping point, shown well before the bend (Guillaume, 2026-12-14: "when entering a
+## corner, I don't know if there's going to be an apex point to hit"). For the bend the followed
+## car comes to next:
+##  - a dotted orange line on the road, the line to take (Drift.drift_line), from GUIDE_LEAD metres
+##    before the apex to the post, with arrowheads: seen as soon as the road ahead is, and it shows
+##    the bend's way and that it has a post at all (a bend without a post gets none);
+##  - an orange target at the post, the size of the full-marks distance (Drift.CLIP_NEAR), beating;
+##  - passing close: the target bursts white (all the line marks) or orange (some).
+## All of it is on the ground, nothing on the screen's HUD.
+class ClipGuide:
+	extends Node2D
+	const GUIDE_LEAD := 70.0  # m before the apex the line starts
+	const DOT := 2.2          # m between the line's dots
+	var w: World
+	var target := -1          # zone index whose post is next (-1: none)
+	var _closest := INF       # the followed car's closest pass to the target so far
+	var _bursts: Array = []   # [pos, age, colour]
+	var _t := 0.0
+	var _zones: Array = []
+	var _map := PackedInt32Array()
+	var _line := PackedFloat64Array()
+
+	static func new_for(world: World) -> ClipGuide:
+		var g := ClipGuide.new()
+		g.w = world
+		g._zones = Drift.zones(world.track)
+		g._map = Drift.zone_map(world.track)
+		g._line = Drift.drift_line(world.track)
+		return g
+
+	## The zone whose apex the car at sample i comes to next (still before it, or in a later bend).
+	static func next_zone(t: Sim.Track, zl: Array, i: int) -> int:
+		var best := -1
+		var best_d := t.n + 1
+		for zi in zl.size():
+			var d: int = (int(zl[zi].apex) - i + t.n) % t.n
+			if d < best_d:
+				best_d = d
+				best = zi
+		return best
+
+	func tick(dt: float) -> void:
+		_t += dt
+		var c: Sim.Car = w.focus
+		var t: Sim.Track = w.track
+		if c == null or t == null or _zones.is_empty() or w.race == null:
+			if target >= 0 or not _bursts.is_empty():
+				target = -1
+				_bursts.clear()
+				queue_redraw()
+			return
+		# a few samples of grace past the apex, so a car level with the post still has it as target
+		var grace := roundi(4.0 / t.ds)
+		var nz := next_zone(t, _zones, (c.idx - grace + t.n) % t.n)
+		if target >= 0:
+			_closest = minf(_closest, Vector2(c.x, c.y).distance_to(_zones[target].clip))
+		if nz != target:
+			if target >= 0 and _closest < Drift.CLIP_FAR:
+				var full := _closest <= Drift.CLIP_NEAR
+				_bursts.append([_zones[target].clip, 0.0, Color.WHITE if full else Ui.accent])
+			target = nz
+			_closest = INF
+		for b in _bursts:
+			b[1] += dt
+		_bursts = _bursts.filter(func(b): return b[1] < 0.6)
+		queue_redraw()
+
+	func _draw() -> void:
+		var t: Sim.Track = w.track
+		var c: Sim.Car = w.focus
+		for b in _bursts:
+			var f: float = b[1] / 0.6
+			var col: Color = b[2]
+			draw_arc(b[0], Drift.CLIP_NEAR + f * 6.0, 0, TAU, 40, Color(col, 0.9 * (1.0 - f)), 0.9 * (1.0 - f) + 0.2, true)
+		if target < 0 or c == null:
+			return
+		var zd: Dictionary = _zones[target]
+		var apex: int = zd.apex
+		var to_apex: int = (apex - c.idx + t.n) % t.n
+		if to_apex > t.n / 2:
+			to_apex = 0  # level with the post (the grace above)
+		var lead := roundi(GUIDE_LEAD / t.ds)
+		var step := maxi(1, roundi(DOT / t.ds))
+		# the dotted line: from GUIDE_LEAD before the apex (or the car, if nearer) to the post
+		var first := maxi(0, lead - to_apex + roundi(3.0 / t.ds))
+		var k := lead
+		while k > 0:
+			var back := k  # samples before the apex
+			k -= step
+			if lead - back < first:
+				continue
+			var i := (apex - back + t.n) % t.n
+			var p := t.pos(i, _line[i])
+			# fades in at the far end and out right by the post (the target takes over)
+			var a := clampf(float(lead - back) / (lead * 0.12), 0.0, 1.0) * clampf(float(back) / roundi(4.0 / t.ds), 0.0, 1.0)
+			var big := (back / step) % 4 == 0
+			if big:
+				# an arrowhead along the line every fourth dot: the bend's way
+				var j := (i + 1) % t.n
+				var fwd := (t.pos(j, _line[j]) - p).normalized()
+				var side := Vector2(-fwd.y, fwd.x)
+				var tip := p + fwd * 1.3
+				var pts := PackedVector2Array([tip, p - fwd * 0.9 + side * 1.2, p - fwd * 0.3, p - fwd * 0.9 - side * 1.2])
+				draw_colored_polygon(pts, Color(Ui.accent, 0.95 * a))
+			else:
+				draw_circle(p, 0.55, Color(Ui.accent, 0.95 * a), true, -1.0, true)
+		# the target: a beating orange disc and ring round the post, the full-marks distance
+		var cp: Vector2 = zd.clip
+		var beat := 0.5 + 0.5 * sin(_t * TAU * 1.6)
+		var near := clampf(1.0 - (to_apex * t.ds - 15.0) / (GUIDE_LEAD + 30.0), 0.35, 1.0)
+		draw_circle(cp, Drift.CLIP_NEAR, Color(Ui.accent, (0.22 + 0.12 * beat) * near), true, -1.0, true)
+		draw_arc(cp, Drift.CLIP_NEAR, 0, TAU, 40, Color(Ui.accent, 0.95 * near), 0.45, true)
+		draw_arc(cp, Drift.CLIP_NEAR + 0.8 + 1.6 * beat, 0, TAU, 40, Color(Ui.accent, 0.6 * (1.0 - beat) * near), 0.35, true)
 
 
 class Stand:

@@ -149,20 +149,26 @@ func _gui_input(e: InputEvent) -> void:
 		accept_event()
 
 
+## The pause button, up in the top-right corner beside the notch (Guillaume, 2026-12-14: "put
+## the pause icon further top in the corner ... the space between is devoted to the display").
 func pause_rect() -> Rect2:
-	var aw := AWNING + inset
-	return Rect2(Vector2(size.x - 56, aw + (size.y - aw) * 0.5 - 22), Vector2(44, 44))
+	var rr := _corner_r()
+	var c := Vector2(size.x - 14 - rr, (AWNING + inset) * 0.5)
+	return Rect2(c - Vector2(rr, rr), Vector2(rr, rr) * 2.0)
+
+
+func _corner_r() -> float:
+	return clampf((AWNING + inset) * 0.5 - 4.0, 10.0, 18.0)
 
 
 const AWNING := 26.0
-const NAME_W := 150.0
+const NAME_W := 0.0           # no name on the left (Guillaume, 2026-12-14: everything in the panel)
 
 
 func _display_rect() -> Rect2:
 	var aw := AWNING + inset
-	var x0 := 16.0 + NAME_W
-	var pr := pause_rect()
-	return Rect2(x0, aw + 8, pr.position.x - 12 - x0, size.y - aw - 16)
+	var x0 := 10.0 + NAME_W
+	return Rect2(x0, aw + 6, size.x - 2.0 * x0, size.y - aw - 12)
 
 
 func _layout() -> void:
@@ -185,20 +191,21 @@ func _draw() -> void:
 		var c := Stage.RED if i % 2 == 0 else Stage.PAPER
 		draw_rect(Rect2(i * stripe, 0, stripe + 1, aw - stripe * 0.25), c)
 		draw_circle(Vector2(i * stripe + stripe * 0.5, aw - stripe * 0.25), stripe * 0.5, c)
-	var row := Rect2(0, aw, w, h - aw)
-	var cy := row.get_center().y
-	# name, and under it the ball or the café's line
-	var tx := 16.0
-	draw_string(heavy, Vector2(tx, cy + 6), "ZINC", HORIZONTAL_ALIGNMENT_LEFT, -1, 44, Stage.GREEN)
-	var sub := "CAFÉ PINBALL"
-	if sim != null and sim.state in ["play", "bonus"] and not demo:
-		sub = "BALL %d / %d" % [sim.ball_no, Sim.BALLS_PER_GAME] + ("  +%d" % sim.extra_balls if sim.extra_balls > 0 else "")
-	draw_string(bold, Vector2(tx + 2, cy + 28), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Stage.RED)
-	# pause button
+	# pause button and the name, up in the top corners beside the notch
 	var pr := pause_rect()
-	draw_circle(pr.get_center(), 21, Stage.GREEN)
-	draw_rect(Rect2(pr.get_center() + Vector2(-7, -9), Vector2(5, 18)), Stage.PAPER)
-	draw_rect(Rect2(pr.get_center() + Vector2(2, -9), Vector2(5, 18)), Stage.PAPER)
+	var rr := _corner_r()
+	var k := rr / 21.0
+	draw_circle(pr.get_center(), rr, Stage.GREEN)
+	draw_rect(Rect2(pr.get_center() + Vector2(-7, -9) * k, Vector2(5, 18) * k), Stage.PAPER)
+	draw_rect(Rect2(pr.get_center() + Vector2(2, -9) * k, Vector2(5, 18) * k), Stage.PAPER)
+	var fs := int(rr * 1.25)
+	var tw := heavy.get_string_size("ZINC", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var tag := StyleBoxFlat.new()
+	tag.bg_color = Stage.CREAM
+	tag.set_corner_radius_all(int(rr))
+	var nc := Vector2(14 + tw * 0.5 + rr * 0.6, pr.get_center().y)
+	draw_style_box(tag, Rect2(nc - Vector2(tw * 0.5 + rr * 0.6, rr), Vector2(tw + rr * 1.2, rr * 2.0)))
+	draw_string(heavy, Vector2(nc.x - tw * 0.5, nc.y + fs * 0.36), "ZINC", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Stage.GREEN)
 	# the display's frame; the glass itself is drawn by _draw_screen
 	var d := _display_rect()
 	var sb := StyleBoxFlat.new()
@@ -258,6 +265,7 @@ func _draw_score(r: Rect2, status: String) -> void:
 	var sc := 1.0 + 0.14 * _punch * _punch
 	var col := DOT.lerp(DOT_HOT, _punch)
 	_line(Sim._fmt(int(_shown)), cx, r.size.y * 0.5 + big * 0.18 + dy, big, heavy, col, sc)
+	_draw_balls(r, dy)
 	if status != "":
 		_marquee_line(status, r, r.size.y * 0.88 + dy, small, bold)
 	for p in _pops:
@@ -267,6 +275,25 @@ func _draw_score(r: Rect2, status: String) -> void:
 		var y := r.size.y * 0.34 - a * r.size.y * 0.3
 		var c := Color(DOT_HOT, 1.0 - a * a)
 		_screen.draw_string(bold, Vector2(r.end.x - tw - 6, y), t, HORIZONTAL_ALIGNMENT_LEFT, -1, small, c)
+
+
+## The balls of the game as dots on the left of the panel (Guillaume, 2026-12-14: "replace the
+## ball counts by a visual indicator ... in the digital panel"): played balls dark, the ball in
+## play bright, the ones still to come lit, an extra ball as one more hot dot.
+func _draw_balls(r: Rect2, dy: float) -> void:
+	var rad := clampf(r.size.y * 0.11, 4.0, 9.0)
+	var n := Sim.BALLS_PER_GAME + sim.extra_balls
+	var x := 8.0 + rad
+	var y0 := r.size.y * 0.5 - (n - 1) * rad * 1.25 + dy
+	for i in n:
+		var c := Color(DOT, 0.14)
+		if i >= Sim.BALLS_PER_GAME:
+			c = DOT_HOT
+		elif i + 1 == sim.ball_no:
+			c = DOT_HOT if fmod(_time, 1.2) < 0.9 or sim.state != "play" else DOT
+		elif i + 1 > sim.ball_no:
+			c = Color(DOT, 0.5)
+		_screen.draw_circle(Vector2(x, y0 + i * rad * 2.5), rad, c)
 
 
 ## A line that fits, or scrolls by when it doesn't.
@@ -520,7 +547,7 @@ func _status_line() -> String:
 		return "EXTRA BALL AT THE TILL"
 	if sim.mult > 1:
 		return "BONUS X%d" % sim.mult
-	return "BALL %d" % sim.ball_no
+	return ""      # the ball is shown as dots on the left (_draw_balls)
 
 
 func _marquee() -> String:
