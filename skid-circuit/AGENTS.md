@@ -298,7 +298,8 @@ physics, drafting, road dirt".
   the lap) and its run is not scored. Old saves keep their `records`, `ghosts`, `medals`, `cups`,
   `cup_levels` sections and `level` setting: nothing reads them (`tests/game_test.gd` loads such a save).
 - **Next clipping point shown ahead** (Guillaume, 2026-12-14: "when entering a corner, I don't know if there's
-  going to be an apex point to hit"). `World.ClipGuide` draws, for the followed car's next judged bend only, a
-  dotted orange line with arrowheads along `Drift.drift_line` from 70 m before the apex to the post, and a beating
-  orange target of radius `Drift.CLIP_NEAR` round the post; passing close bursts it white (full line marks) or
-  orange (some). All on the ground, nothing added to the HUD. A bend with no post gets no line.
+  going to be an apex point to hit"). `World.ClipGuide`, for the followed car's next judged bend only: from 120 m
+  before the apex an orange arrowhead beside the car points at the post, and a beating orange target of radius
+  `Drift.CLIP_NEAR` marks the post; passing close bursts it white (full line marks) or orange (some). Direction
+  only: a dotted line along the drift line was tried and dropped ("That makes it too easy... don't show the
+  trajectory"). At night it's drawn above the night overlay, which otherwise dims orange to brown.
