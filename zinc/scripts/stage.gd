@@ -1602,6 +1602,17 @@ func lamp(name: String, on: bool, blink: bool = false) -> void:
 
 # ---------------------------------------------------------------- per frame
 
+## How far the ball is onto a bare wire part of its ramp: 0 on a floor, 1 on the rods, faded over
+## the first few cm where a plastic ramp turns into a wireform.
+func _wire_bare(b: Sim.Ball) -> float:
+	if b.layer <= 0 or b.layer > sim.table.ramps.size():
+		return 0.0
+	var r: Table.Ramp = sim.table.ramps[b.layer - 1]
+	if r.plastic_to >= 0.0:
+		return clampf((b.ramp_d - r.plastic_to) / 3.0, 0.0, 1.0)
+	return 1.0 if r.wire else 0.0
+
+
 func _process(delta: float) -> void:
 	if sim == null:
 		return
@@ -1624,8 +1635,13 @@ func _process(delta: float) -> void:
 			sh = add_mesh(_shadow_mesh, _shadow_mat, Vector3.ZERO)
 			sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			_shadows[b.id] = sh
+		# the contact spot only where the ball sits on a floor: on a wire rail there is nothing
+		# under it but two rods, and a dark spot floating between them looks wrong (Guillaume,
+		# 2026-12-14). The sun's shadow on the playfield is enough there.
+		var bare := _wire_bare(b)
+		sh.visible = bare < 1.0
+		sh.transparency = bare
 		sh.position = v3(b.p + Vector2(0.35, 0.25), b.z + 0.04)
-		sh.scale = Vector3.ONE * (1.0 + b.z * 0.08)
 		# roll: turn about the axis across the motion
 		var dist := Vector2(moved.x, moved.z).length()
 		if dist > 0.0001 and dist < 10.0:
