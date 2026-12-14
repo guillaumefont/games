@@ -822,17 +822,19 @@ class ClipMarks:
 ## The NEXT clipping point, shown well before the bend (Guillaume, 2026-12-14: "when entering a
 ## corner, I don't know if there's going to be an apex point to hit"). For the bend the followed
 ## car comes to next:
-##  - from GUIDE_LEAD metres before the apex, an orange arrowhead beside the car points at its post:
-##    the direction only, never the line to take (a dotted line along Drift.drift_line was tried
-##    first; Guillaume: "That makes it too easy. Just point the direction of the incoming apex
-##    point, don't show the trajectory"). A bend without a post gets no arrow;
-##  - an orange target at the post, the size of the full-marks distance (Drift.CLIP_NEAR), beating;
+##  - from GUIDE_LEAD metres before the apex, an orange arrow on the frame of the screen points at
+##    its post (EdgeArrow), growing and brightening as the apex nears, gone once the post is on
+##    screen. The direction only, never the line to take (a dotted line along Drift.drift_line was
+##    tried first: "That makes it too easy. Just point the direction of the incoming apex point,
+##    don't show the trajectory"; then an arrow beside the car, which he wanted "on the frame of
+##    the screen" with "some kind of effect that gives an indication of distance"). A bend without
+##    a post gets no arrow;
+##  - an orange target at the post, the size of the full-marks distance (Drift.CLIP_NEAR), steady;
 ##  - passing close: the target bursts white (all the line marks) or orange (some).
 ## All of it is on the ground, nothing on the screen's HUD.
 class ClipGuide:
 	extends Node2D
-	const GUIDE_LEAD := 120.0  # m before the apex the pointer shows
-	const POINT_R := 4.6      # m from the car's centre to the pointer
+	const GUIDE_LEAD := 160.0  # m before the apex the pointer shows
 	var w: World
 	var target := -1          # zone index whose post is next (-1: none)
 	var _closest := INF       # the followed car's closest pass to the target so far
@@ -840,9 +842,16 @@ class ClipGuide:
 	var _t := 0.0
 	var _zones: Array = []
 
+	var _edge: EdgeArrow
+
 	static func new_for(world: World) -> ClipGuide:
 		var g := ClipGuide.new()
 		g.w = world
+		var layer := CanvasLayer.new()  # screen space, under the HUD (layer 5)
+		layer.layer = 4
+		g.add_child(layer)
+		g._edge = EdgeArrow.new()
+		layer.add_child(g._edge)
 		g._zones = Drift.zones(world.track)
 		return g
 
@@ -891,35 +900,95 @@ class ClipGuide:
 			var col: Color = b[2]
 			draw_arc(b[0], Drift.CLIP_NEAR + f * 6.0, 0, TAU, 40, Color(col, 0.9 * (1.0 - f)), 0.9 * (1.0 - f) + 0.2, true)
 		if target < 0 or c == null:
+			_edge.hide_it()
 			return
 		var zd: Dictionary = _zones[target]
 		var apex: int = zd.apex
 		var to_apex: int = (apex - c.idx + t.n) % t.n
 		if to_apex > t.n / 2:
 			to_apex = 0  # level with the post (the grace above)
-		# the pointer: an orange arrowhead just off the car, aimed at the post (the direction only,
-		# not the line: Guillaume, 2026-12-14, the line "makes it too easy")
 		var cp: Vector2 = zd.clip
-		var car := Vector2(c.x, c.y)
-		var dist := car.distance_to(cp)
-		var along := to_apex * t.ds
-		var pa := clampf((GUIDE_LEAD - along) / 12.0, 0.0, 1.0) * clampf((dist - 5.0) / 4.0, 0.0, 1.0)
-		if pa > 0.0:
-			var to := (cp - car).normalized()
-			var side := Vector2(-to.y, to.x)
-			var at := car + to * POINT_R
-			var pts := PackedVector2Array([at + to * 2.0, at - to * 0.8 + side * 1.6, at - to * 0.15, at - to * 0.8 - side * 1.6])
-			var sh := PackedVector2Array()
-			for q in pts:
-				sh.append(q + Vector2(0.25, 0.3))
-			draw_colored_polygon(sh, Color(0, 0, 0, 0.3 * pa))
-			draw_colored_polygon(pts, Color(Ui.accent, pa))
-		# the target: a beating orange disc and ring round the post, the full-marks distance
-		var beat := 0.5 + 0.5 * sin(_t * TAU * 1.6)
+		_edge.show_for(cp, Vector2(c.x, c.y), to_apex * t.ds, GUIDE_LEAD)
+		# the target: a steady orange disc and ring round the post, the full-marks distance, plainer
+		# far off and stronger as the apex nears (no pulsing: Guillaume, 2026-12-14)
 		var near := clampf(1.0 - (to_apex * t.ds - 15.0) / (GUIDE_LEAD + 30.0), 0.35, 1.0)
-		draw_circle(cp, Drift.CLIP_NEAR, Color(Ui.accent, (0.22 + 0.12 * beat) * near), true, -1.0, true)
+		draw_circle(cp, Drift.CLIP_NEAR, Color(Ui.accent, 0.3 * near), true, -1.0, true)
 		draw_arc(cp, Drift.CLIP_NEAR, 0, TAU, 40, Color(Ui.accent, 0.95 * near), 0.45, true)
-		draw_arc(cp, Drift.CLIP_NEAR + 0.8 + 1.6 * beat, 0, TAU, 40, Color(Ui.accent, 0.6 * (1.0 - beat) * near), 0.35, true)
+
+
+## The arrow on the screen's frame pointing at the next clipping post (see ClipGuide). It sits
+## where the line from the car to the post leaves the screen (the frame's top runs under the HUD's
+## top row, so it never hides behind the speed or the map), kept off the rounded corners, and
+## points along that line. Distance: from far (GUIDE_LEAD along the road) to near it grows from
+## 0.75x to 1.3x and goes from half see-through to solid orange. Hidden while the post itself is on
+## screen (its target takes over).
+class EdgeArrow:
+	extends Node2D
+	const EDGE := 26.0     # px from the screen's edge to the arrow's tip
+	const CORNER := 130.0  # px kept clear at each corner (rounded screens)
+	const SIZE := 80.0     # px, the arrow's length at 1x
+	const TOP_BAND := 300.0  # px at the top kept for the HUD (speed, score, map): the frame starts under it
+	var _show := false
+	var _at := Vector2.ZERO
+	var _dir := Vector2.UP
+	var _k := 0.0          # 0 far .. 1 near
+	var _a := 0.0          # opacity
+
+	func hide_it() -> void:
+		if _show:
+			_show = false
+			queue_redraw()
+
+	func show_for(post: Vector2, car: Vector2, along: float, lead: float) -> void:
+		var xf := get_viewport().get_canvas_transform()
+		var view := get_viewport().get_visible_rect().size
+		var sp := xf * post
+		var sc := xf * car
+		var ins := Ui.safe_insets(get_viewport())
+		var top := TOP_BAND + ins.x
+		var r := Rect2(Vector2(EDGE, top), view - Vector2(EDGE * 2.0, top + EDGE + ins.y))
+		var fade_in := clampf((lead - along) / 15.0, 0.0, 1.0)
+		if fade_in <= 0.0 or r.has_point(sp) or (sp - sc).length() < 1.0:
+			hide_it()
+			return
+		# where the car-to-post line leaves the frame
+		var d := (sp - sc).normalized()
+		var tmax := INF
+		if d.x > 0.0: tmax = minf(tmax, (r.end.x - sc.x) / d.x)
+		if d.x < 0.0: tmax = minf(tmax, (r.position.x - sc.x) / d.x)
+		if d.y > 0.0: tmax = minf(tmax, (r.end.y - sc.y) / d.y)
+		if d.y < 0.0: tmax = minf(tmax, (r.position.y - sc.y) / d.y)
+		var p := sc + d * maxf(tmax, 0.0)
+		# off the corners: slide along the edge it is on
+		var on_side := absf(p.x - r.position.x) < 0.5 or absf(p.x - r.end.x) < 0.5
+		if on_side:
+			p.y = clampf(p.y, r.position.y + CORNER, r.end.y - CORNER)
+		else:
+			p.x = clampf(p.x, r.position.x + CORNER, r.end.x - CORNER)
+		_at = p
+		_dir = (sp - p).normalized()
+		_k = clampf(1.0 - along / lead, 0.0, 1.0)
+		_a = fade_in * lerpf(0.55, 1.0, _k)
+		_show = true
+		queue_redraw()
+
+	func _draw() -> void:
+		if not _show:
+			return
+		var s := SIZE * lerpf(0.75, 1.3, _k)
+		var f := _dir
+		var sd := Vector2(-f.y, f.x)
+		var tip := _at
+		var pts := PackedVector2Array([tip, tip - f * s + sd * s * 0.62, tip - f * s * 0.62, tip - f * s - sd * s * 0.62])
+		var sh := PackedVector2Array()
+		for q in pts:
+			sh.append(q + Vector2(2, 3))
+		draw_colored_polygon(sh, Color(0, 0, 0, 0.3 * _a))
+		# a white rim so it reads on the orange kerbs and sand too
+		var rim := PackedVector2Array(pts)
+		rim.append(pts[0])
+		draw_colored_polygon(pts, Color(Ui.accent, _a))
+		draw_polyline(rim, Color(1, 1, 1, 0.9 * _a), 4.0, true)
 
 
 class Stand:
