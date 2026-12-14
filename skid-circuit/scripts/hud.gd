@@ -14,6 +14,7 @@ const CARD := Color(0.086, 0.094, 0.114, 0.78)
 ## numbers and thin white lines floating on the track with a soft shadow, one orange accent, no panels.
 const ACCENT := Color("#ff7a1a")  # orange (Guillaume, 2026-12-06: "change the HUD to orange"); was hot pink
 const SHADE := Color(0, 0, 0, 0.42)
+const BATTLE_LINE := 26  # a drift race's gap line under the score (px)
 
 var font_bold: Font = preload("res://fonts/ChakraPetch-Bold.ttf")
 var font_med: Font = preload("res://fonts/ChakraPetch-Medium.ttf")
@@ -330,7 +331,9 @@ func _layout() -> void:
 		time_top = clampf(Ui.safe_insets(get_viewport()).x + 14.0, 92.0, 130.0)
 	top_left.position = Vector2(mx, top - 6.0)
 	time_card.position = Vector2((v.x - 260.0) / 2.0, time_top)
-	drift_box.position = Vector2((v.x - 300.0) / 2.0, time_top + 78.0)
+	# a drift race's gap line is bigger than the other modes' line: the bend readout moves down for it
+	var under := 78.0 + (BATTLE_LINE - 14.0 if battle else 0.0)
+	drift_box.position = Vector2((v.x - 300.0) / 2.0, time_top + under)
 	board_card.position = Vector2(v.x - 206.0, 14)
 	pause_btn.position = Vector2(v.x - mx - 54.0, top)
 	banner_box.position = Vector2(v.x / 2.0 - 400.0, v.y * 0.3 - 60.0)
@@ -420,10 +423,15 @@ func _update_drift(p: Sim.Car, dt: float) -> void:
 	lap_l.text = "LAP %d/%d" % [clampi(p.lap, 1, laps), laps]
 	time_l.text = Game._thousands(d.score)
 	if battle:
-		# the gap by points to the car above (or below, when leading); bleeding: say so
+		# the gap by points to the car above (or below, when leading); bleeding: say so. Big and
+		# fully white: at 14 px it went unnoticed (Guillaume, 2026-12-14: "I didn't see it clearly")
 		sub_l.text = _battle_line(p)
+		sub_l.add_theme_font_size_override("font_size", BATTLE_LINE)
+		sub_l.add_theme_color_override("font_color", Ui.accent if battle.bleeding(p) else Color.WHITE)
 	else:
 		sub_l.text = ("next medal %s" % Game._thousands(drift_target)) if drift_target > 0 else "all three medals"
+		sub_l.add_theme_font_size_override("font_size", 14)
+		sub_l.add_theme_color_override("font_color", Color(1, 1, 1, 0.8))
 	# the bend being judged: its score so far out of 100, LINK if it was entered still in the drift
 	var live := d.zone >= 0 and d.live() > 0
 	chain_l.text = str(d.live()) if live else ""

@@ -193,6 +193,7 @@ func start_race(def: Dictionary, opts := {}) -> void:
 	hud.set_touch(touch_seen)
 	hud.drift = drift
 	hud.battle = battle
+	hud._layout()  # a drift race's bigger gap line moves the bend readout down
 	hud.drift_target = _drift_next_target() if not battle else 0
 	var sub := "Slide to score · link slides · keep off walls and grass"
 	if battle:
