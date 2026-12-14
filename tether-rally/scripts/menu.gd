@@ -26,6 +26,7 @@ const AwardMedal = preload("res://scripts/award_medal.gd")
 const Paper = preload("res://scripts/paper.gd")
 const Ads = preload("res://scripts/ads.gd")
 const Ranking = preload("res://scripts/ranking.gd")
+const CrashReport = preload("res://scripts/crash_report.gd")
 # world card pictures: the land of each theme, no track (tools/gen_loading_art.gd ART_SCENERY=1)
 const WORLD_ART := {
 	"snow": preload("res://art/world_snow.jpg"), "forest": preload("res://art/world_forest.jpg"),
@@ -545,6 +546,7 @@ func show_home() -> void:
 	daily.rotation = deg_to_rad(3.5 if not tall else 2.5)
 	daily.resized.connect(func(): daily.pivot_offset = daily.size * 0.5)
 	_update_slip()
+	_crash_slip()
 
 # Test builds update themselves (scripts/updater.gd). In the top right corner of the desk, a
 # pencilled note gives the build and checks for an update when tapped (Guillaume, 2026-11-14:
@@ -606,6 +608,54 @@ func _update_slip() -> void:
 	b.rotation = deg_to_rad(2.0 if loud else 0.0)
 	b.pivot_offset = sz * 0.5
 	b.pressed.connect(func(): su.press())
+	body.add_child(b)
+
+# After the app crashed (Guillaume, 2026-12-14: "I'd prefer to copy a log in app from the previous
+# crash"), a red taped slip under the build note: tap it to copy what Android kept of the crash
+# (scripts/crash_report.gd), then paste it into the project chat. Shown until copied.
+func _crash_slip() -> void:
+	if screen != "home" or body == null or not is_instance_valid(body):
+		return
+	var rep := CrashReport.pending()
+	if rep.is_empty():
+		return
+	var tall: bool = ui.is_portrait()
+	var ins: Dictionary = ui.safe_insets()
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.tooltip_text = "The game crashed last time: tap to copy the crash report"
+	b.set_meta("crash_slip", true)
+	for st in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		var sb := Paper.box(Paper.CARD.darkened(0.06) if st != "normal" else Paper.CARD, Paper.INK_FAINT, 1, 1 if st.contains("pressed") else 3)
+		sb.content_margin_left = 14; sb.content_margin_right = 14
+		b.add_theme_stylebox_override(st, sb)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	var l := Paper.note("it crashed  ·  copy report  ›", 20 if tall or _short() else 22, Paper.RED_INK, 0.0)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var sz := Vector2(l.get_minimum_size().x + 28, maxf(l.get_minimum_size().y + 4, 40.0))
+	b.custom_minimum_size = sz
+	b.add_child(l)
+	b.draw.connect(func(): Paper.draw_tape(b, Vector2(b.size.x * 0.5, 1.0), 34.0, 11.0, 0.05))
+	# on the desk, clear of the page and the build note: top left above the page (portrait),
+	# bottom left under it (landscape)
+	b.offset_left = (18.0 if tall else 40.0) + float(ins["l"])
+	b.offset_right = b.offset_left + sz.x
+	if tall:
+		b.offset_top = 12.0 + float(ins["t"])
+	else:
+		b.anchor_top = 1.0; b.anchor_bottom = 1.0
+		b.offset_top = -sz.y - 4.0 - float(ins["b"])
+	b.offset_bottom = b.offset_top + sz.y
+	b.rotation = deg_to_rad(-1.5)
+	b.pivot_offset = sz * 0.5
+	b.pressed.connect(func():
+		CrashReport.copy(rep)
+		l.text = "copied: paste it to Claude"
+		b.disabled = true
+		get_tree().create_timer(2.5).timeout.connect(func(): if is_instance_valid(b): b.queue_free()))
 	body.add_child(b)
 
 # the discreet way into Off the Map: a scrap of paper taped down with "off the map ›"

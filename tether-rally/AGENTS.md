@@ -34,6 +34,11 @@
   mounted data and so updates itself. A PR's APK falls back to main's `update.json` once its PR
   folder is gone. The home page shows the build as a discreet pencil note in the top corner (tap =
   check now); it becomes a red taped slip only when there is an update to take (`menu._update_slip`).
+- Crash reports (Guillaume, 2026-12-14: crashes when the app opens, "I'd prefer to copy a log in app"):
+  `scripts/crash_report.gd` reads Android's record of the app's last exits (ApplicationExitInfo, through
+  `JavaClassWrapper`, no plugin, so it ships in the game data) and turns a native crash's tombstone or an
+  ANR trace into text. After a crash the home page shows a red slip, "it crashed · copy report" (`menu._crash_slip`);
+  a tap copies it. Ask Guillaume for that report instead of guessing at a crash on his phone.
 - Settings is two columns in landscape (`_set_cols`, switched in `ui.layout()`): a landscape phone
   is only ~450 logical px tall. Check that anything added there still fits (the self-update test does).
 
@@ -111,6 +116,7 @@ godot --headless --path . --script tests/underpass_test.gd # all deck over a low
 godot --headless --path . --script tests/ghost_bridge_test.gd # ghosts stay on the deck over a bridge, under it below
 godot --headless --path . --script tests/road_trip_colour_test.gd # Road Trip pages in their world's colour, stop names fit
 godot --headless --path . --script tests/self_update_test.gd  # test APKs update themselves safely
+godot --headless --path . --script tests/crash_report_test.gd # Android crash report: tombstone as text, home slip to copy it
 godot --headless --path . --script tests/premium_test.gd   # premium look: palette, gradient props, triangle budget
 godot --headless --path . --script tests/pieces_test.gd    # boost strips, the late worlds use them, towers never move
 godot --headless --path . --script tests/release_grade_test.gd # release grade follows the fastest line, wind/widening, word over the car
