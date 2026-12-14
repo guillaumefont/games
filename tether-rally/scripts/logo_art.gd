@@ -1,5 +1,5 @@
 # The Tether Rally logo, "the medal" (picked by Guillaume 2026-11-14): a round chalk-cream
-# medal, soft teal inside, with the amber car swinging round the tower seen from above, three speed
+# medal, dark inside, with the amber car swinging round the tower seen from above, three speed
 # trails behind it. No background behind it (where an icon must be opaque: flat ICON_BG).
 # Everything is SVG in a -50..50 box (medal radius 40, the loading ring at 48), so the icons
 # (tools/gen_icons.gd), the web loading page and the game draw the same shapes. In the game the
@@ -8,7 +8,7 @@
 extends RefCounted
 
 const R_FRAME := 40.0      # outer edge of the cream frame
-const R_DISC := 34.5       # the teal disc inside it
+const R_DISC := 34.5       # the dark disc inside it
 const R_LINE := 31.5       # thin cream line inside the disc
 const R_RING := 48.0       # the loading ring round the medal
 const ORBIT := 21.0        # the car's distance from the tower
@@ -28,11 +28,9 @@ const CAR := [
 	[8.2, -3.6, 1.0, 1.6, "#fff4c8"], [8.2, 2.0, 1.0, 1.6, "#fff4c8"],
 ]
 const CREAM := "#f3efe6"
-# Soft teal disc in a flat cream frame on a pale ground (Guillaume, 2026-12-13, out of four
-# colours; it was a dark navy gradient disc on a dark ground, from before the clean look)
-const DISC := "#3f7d74"
-const FRAME := "#efe9dc"
-const ICON_BG := "#e8efe9"   # flat fill where an icon must be opaque (store icon)
+# The navy disc and dark ground stay (Guillaume, 2026-12-14: "It gives the game more character,
+# otherwise everything gets pastel"; a soft teal disc on a pale ground was tried in PR 484 and undone)
+const ICON_BG := "#10292b"   # flat fill where an icon must be opaque (store icon)
 # Android adaptive icon (Guillaume, 2026-11-14: "the medal fills the icon"): the launcher shows the
 # middle 72 of 108 dp (radius 33.3 in this box), so the medal is scaled to just past that edge and
 # the background is the frame's cream: no dark ring round the medal on the home screen.
@@ -74,15 +72,17 @@ static func draw_medal(ci: CanvasItem, c: Vector2, k: float, a: float) -> void:
 		ci.draw_rect(Rect2(r[0], r[1], r[2], r[3]), Color(r[4]))
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-# the frame alone: soft shadow, flat cream ring, teal disc, thin line (no car)
+# the frame alone: shadow, cream bevelled ring, dark disc, thin line (no car)
 static func frame_svg(size: int) -> String:
 	return _svg(size, _frame())
 
 static func _frame(mono := false) -> String:
 	if mono:
 		return "<circle r='%s' fill='none' stroke='#fff' stroke-width='%s'/>" % [(R_FRAME + R_DISC) * 0.5, R_FRAME - R_DISC]
-	return """<circle cy='2.5' r='%s' fill='#000' fill-opacity='.12'/><circle r='%s' fill='%s'/><circle r='%s' fill='%s'/>
-<circle r='%s' fill='none' stroke='%s' stroke-opacity='.5' stroke-width='.8'/>""" % [R_FRAME, R_FRAME, FRAME, R_DISC, DISC, R_LINE, CREAM]
+	return """<defs><linearGradient id='fm' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='#fbf8f1'/><stop offset='.5' stop-color='#e3dccb'/><stop offset='1' stop-color='#a39c8c'/></linearGradient>
+<radialGradient id='fd' cx='.5' cy='.35' r='.75'><stop offset='0' stop-color='#1f3a45'/><stop offset='1' stop-color='#081822'/></radialGradient></defs>
+<circle cy='2.5' r='%s' fill='#000' fill-opacity='.35'/><circle r='%s' fill='url(#fm)'/><circle r='%s' fill='url(#fd)'/>
+<circle r='%s' fill='none' stroke='%s' stroke-opacity='.5' stroke-width='.8'/>""" % [R_FRAME, R_FRAME, R_DISC, R_LINE, CREAM]
 
 # trails, rope, tower top and car at angle `a` (degrees)
 static func _parts(a: float, mono := false) -> String:

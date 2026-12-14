@@ -323,10 +323,10 @@ class Cabinet extends Control:
 # The emblem is also the game's only loading indicator: set `progress` (0..1) and an amber ring
 # fills around it while the car keeps lapping the tower; `spinner` runs an endless chasing arc
 # instead (web/shell_template.html draws the same emblem in SVG for the browser loader).
-# The loading screen's shading and the colour shown while the game starts: the logo's soft teal
-# (Guillaume, 2026-12-13: "finish converting to teal"; it was a night blue, #0d2233 / #06121b)
-const C_NIGHT_TOP := Color("#3f7d74")
-const C_NIGHT_BOT := Color("#2c5f58")
+# Night blue, matching the logo's navy disc (Guillaume, 2026-12-14: keep it for character; the
+# logo's teal was tried in PR 484 and undone). The boot colour and web/shell.html use C_NIGHT_BOT.
+const C_NIGHT_TOP := Color("#0d2233")
+const C_NIGHT_BOT := Color("#06121b")
 
 class Splash extends Control:
 	var font: Font
@@ -397,7 +397,7 @@ class Splash extends Control:
 			var y := fposmod(rng.randf() * h + t * (18.0 + rng.randf() * 22.0), h)
 			draw_circle(Vector2(x, y), 1.0 + rng.randf() * 1.8, Color(1, 1, 1, 0.25 + rng.randf() * 0.4))
 
-	# the artwork scaled to cover the screen, with a slow drift, and teal shading
+	# the artwork scaled to cover the screen, with a slow drift, and night-blue shading
 	# at the top (under the logo) and the bottom (under the text and the bar)
 	func _draw_art(w: float, h: float) -> void:
 		var ts := bg.get_size()

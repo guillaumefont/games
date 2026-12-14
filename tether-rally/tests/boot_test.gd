@@ -25,9 +25,7 @@ func _run() -> void:
 	check(ProjectSettings.get_setting("application/boot_splash/show_image") == false,
 		"boot splash shows no picture")
 	var bg: Color = ProjectSettings.get_setting("application/boot_splash/bg_color")
-	check(Vector3(bg.r, bg.g, bg.b).distance_to(Vector3(MenuArt.C_NIGHT_BOT.r, MenuArt.C_NIGHT_BOT.g, MenuArt.C_NIGHT_BOT.b)) < 0.003, "boot colour is the loading screen's teal: %s" % bg)
-	# the logo's teal, not the old night blue (Guillaume, 2026-12-13)
-	check(MenuArt.C_NIGHT_BOT.get_luminance() > 0.25 and MenuArt.C_NIGHT_BOT.g > MenuArt.C_NIGHT_BOT.r, "loading and boot colour is the teal, not night blue")
+	check(Vector3(bg.r, bg.g, bg.b).distance_to(Vector3(MenuArt.C_NIGHT_BOT.r, MenuArt.C_NIGHT_BOT.g, MenuArt.C_NIGHT_BOT.b)) < 0.003, "boot colour is the loading screen's night blue: %s" % bg)
 
 	# launched as the app's scene: the loading screen is up before the menu is built
 	change_scene_to_file("res://scenes/main.tscn")
