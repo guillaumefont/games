@@ -140,6 +140,16 @@ physics, drafting, road dirt".
   over one soft blurred shadow (`Garage.shadow`), with a fading light pool and no drawn rim. The race keeps
   `cars/<id>.png`. The garage / car pick column fills the screen's height; spare room goes above the car and
   above the ratings, so car + name float mid-screen and the controls sit at the bottom.
+- **Car design, from scratch** (Guillaume, 2026-12-13: after a baked-lighting pass, PR 492, "There not good
+  enough. Try new design from scratch that I want both simple and carefully designed", with two screenshots
+  of top-down GT racers from another game as the style he means). The 8 garage cars now come from
+  `tools/cars/design.py` (not draw_cars.py, which still holds the retired cars and the PR 492 `bake.py`):
+  each car is a short spec (plan-view half widths, glass, roof, slots, louvres, trim strips along the
+  outline, wing, stripes, number panel) drawn in one language: flat paint with one soft single-tone falloff
+  to the edges, flat dark slate glass with the cabin faintly through it, near-black slits and louvres, slim
+  lamp and tail strips set into the outline, black wing with paint-coloured end plates, a white number panel
+  on the race cars. No hairlines, gradients, mesh or highlights. Race and showroom sprites are the same art.
+  Keep designs original (references are style only).
 - **Every menu is balanced** (Guillaume, 2026-12-09: "make sure that every menu is balanced... the pause menu
   is tiny on the top, so is the end of race menu"). `Hud.open_screen` is a column: the content (title, rule,
   subtitle, rows) in a scroll that is at least the screen's height and centres a short screen in it, then an
@@ -191,18 +201,47 @@ physics, drafting, road dirt".
   `RACE_LAPS` (2), the drift feel, one `Drift` scorer per car in a `Drift.Battle` (`Drift.battle(race)`):
   once the first car finishes, every car still racing loses `BLEED` (100) points a second (it can go below
   zero) until it finishes; the race ends when all are home or `CUTOFF` s after the first. Most points wins.
-  Rivals drop the racing AI and drive as `Drift.Rival` (the keyboard drifter with a reaction delay and a
-  style from `STYLES`: `eager` < 1 slides earlier, slower). Tuned so the winner scores about bronze to
+  Rivals drop the racing AI and drive as `Drift.Rival`: a planner on the touch wheel (Guillaume, 2026-12-13:
+  they "drive like shit"; the old keyboard drifter averaged ~33/100 a bend and ~6 trips off a race). Ten
+  times a second it rolls a simple model of `Sim.step_car` 3 s ahead (`Drift._plan`, within ~0.3 m of the
+  real car over 0.6 s) for a few plans: grip, slide into the bend at a few angles, let go soon, a short
+  slide outside the bends, a feint (slide away, then flick in: sheds speed before a fast bend). It scores
+  each by time sideways at a good angle in the judged bends, the clipping point, links, and above all
+  staying on the road, and takes the best. Lessons: in this handling a drift bends the path as hard as the
+  tyres allow, so the line is set by when the tail is kicked and how much speed the angle sheds; model the
+  thumb's lag and the nose's swing rate or the flicks run off; grip steering goes through
+  `Drift._turn_table` (measured turn per wheel). Skills in `STYLES` (ace/pro/club): angle, reaction,
+  thumb shake, timing, and how much it goes for clipping points and links. Shakier thumbs just meant
+  trips off the road, so weaker rivals are tidy but less ambitious. `tests/drift_test.gd` (`rivals`)
+  checks bends >= 55/100, <= 3 trips off a race, links, ace > club. Probes: `tools/probe/rivals.gd`
+  (every circuit, totals per skill), `tools/probe/rival_trace.gd` (one rival, traced; `vals` prints
+  each plan's worth). Cost: ~0.5 ms a frame for three rivals on a desktop CPU, each on its own frame. Tuned so the winner scores about bronze to
   silver of Score Attack's targets, and the first home doesn't always win. HUD: place and gap by points,
   "-100 a second" while bleeding. Wins per circuit in save section `drift_wins`. Screens:
   `--screen=drift_modes|drift_race|drift_race_results`; `--track=<id> --mode=drift_race --autoplay`.
-- **Crashes cost no points** (Guillaume, 2026-12-12 evening, after playing: "Combo reset and penalty is too
-  punishing", "In case of off-road reset the combo to 1 but remove the 300 point penalty", "Crashing is its
-  own penalty as it slows you down", then "When going off track the multiplier should reset to 1 not the
-  score"). A wall or a trip off the track only drops the multiplier to x1: the running chain carries on, its
-  points so far kept in `Drift.carried` (counted at x1 when it banks) and still shown in the chain counter
-  (`chain_shown()`); `PENALTY` is 0. Cashing the chain on a crash cleared the counter, which read as a reset.
-  The test driver then passed gold, so silver/gold went from x3/x5 to x3.5/x7.
+- **Crashes** (superseded by judged bends below/above; kept for history) (Guillaume, 2026-12-12 evening: "Combo reset and penalty is too punishing", "Crashing is its
+  own penalty as it slows you down", "When going off track the multiplier should reset to 1 not the
+  score"; 2026-12-13, after the wheel held the angle: "Now that the angle is easier to master restore the
+  penalty for going off track"). A wall or a trip off the track drops the multiplier to x1; the running
+  chain carries on, its points so far kept in `Drift.carried` (x1 when it banks) and still shown
+  (`chain_shown()`). Off track also costs `PENALTY` (300); a wall costs nothing. Medals back at x1.5/3/5.
+- **Judged bends, no multiplier** (Guillaume, 2026-12-13: "How does a real drift competition work? I
+  don't see them wiggling their tail to keep a multiplier", then "small wiggling does not count as
+  linking"). Replaces the chain/multiplier/grace scoring and the two notes above about it. Like Formula
+  Drift / D1GP judging: `Drift.zones(t)` = every bend tighter than `ZONE_RADIUS` (centreline,
+  same-way bends within `ZONE_MERGE` merged, under `ZONE_MIN_TURN` dropped), each with a clipping point
+  on the inside edge at its apex (drawn by `World.ClipMarks`: orange-and-white post + painted edge
+  line). Each bend is scored /100: angle (40, mean slide angle `ANGLE_LOW`..`ANGLE_FULL`, less if it
+  swings: `STEADY_SD`/`SHAKY_SD`), style (35, share of the bend past `STYLE_ANGLE`) and line (25,
+  closest pass to the clip, `CLIP_NEAR`..`CLIP_FAR`). Pays score x `POINTS` x quarter turns x speed.
+  LINK (+`LINK_BONUS`): the bend is entered still drifting from the last one: that one judged at least
+  `LINK_MIN`, and the angle never under `BIG_ANGLE` for more than `LINK_GAP` s in between (the swing
+  through zero). Wiggles never reach `BIG_ANGLE`, so never link. Off track zeroes the bend, breaks the
+  link and costs `PENALTY`; walls cost nothing. Straights score nothing. Medals = `MEDAL_SHARE` of
+  `Drift.par` (every bend 100, unlinked). HUD: the live bend score, LINK, an angle bar (accent past
+  `BIG_ANGLE`); a verdict ("GREAT 84", "+1,240 · linked") when a bend ends. The thumb test driver
+  averages ~50/100 a bend and ~0.3 of par (bronze); the keyboard drifter (and race rivals) ~0.17.
+  `tools/probe/judge_probe.gd` prints each track's bends and the thumb's score sheet.
 - **Drift tracks only, everywhere** (Guillaume, 2026-12-12, asked whether to drop the old racing circuits
   from the whole game: "Yes remove"; git history before this change keeps Pine Hairpins, Harbour Loop, Desert
   Mile, Snow Ridge, Dockside, Figure Eight, Loop Road, Hairpin Pass, Canyon Run, Timber Stage and Red Quarry).
@@ -231,6 +270,9 @@ physics, drafting, road dirt".
 - **Light wind** (Guillaume, 2026-12-12: "You can do a light wind effect (incl main menu)"): `Ui.Wind`, thin
   streaks drifting back along the accent stripe behind the cars (white on the stripe, faint ink beside it),
   on the main menu (Carbon only) and on both Drift cards. Keep it faint: he called animated scenes "cheesy".
+- **Dirt runs slower** (Guillaume, 2026-12-13: "It's too hard to stay on track on dirt"): `top_gravel`
+  0.85 of the top speed on gravel, grip and slide unchanged (still loose and progressive). A clumsy test
+  thumb went off 17 times in two laps on dirt vs 8.5 on tarmac; now ~7. `tools/probe/dirt.gd` measures it.
 - **The wheel holds the slide angle** (Guillaume, 2026-12-12: "I was imagining bliss while chasing the right
   angle but that's not happening, I'm struggling"). The handling set how fast the nose swings, while grip
   caps how fast the path can follow, so any wheel past the grip limit made the angle grow until the spin

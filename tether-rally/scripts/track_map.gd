@@ -43,6 +43,8 @@ func _draw() -> void:
 		return
 	if ink:
 		_draw_ink(pts, sc, off, w)
+		if race != null:
+			_draw_race(sc, off, true)   # the cars on it (they were missing on the paper minimap)
 		return
 	if race == null:
 		draw_polyline(pts, Color("#d4452f"), (TrackData.HW * 2 + 22) * sc, true)
@@ -72,13 +74,21 @@ func _draw() -> void:
 		var sp: Vector2 = st["pos"] * sc + off
 		draw_line(sp - n2, sp + n2, Color("#ece6d8"), 3.0)
 	else:
-		for o in track.obstacles:
-			if not o["gone"]:
-				draw_rect(Rect2(o["pos"] * sc + off - Vector2(1.5, 1.5), Vector2(3, 3)), Color("#d4452f"))
-		var cars: Array = race.cars.duplicate()
-		cars.reverse()
-		for c in cars:
-			draw_circle(c.pos * sc + off, 4.5 if c.human >= 0 else 3.0, c.color)
+		_draw_race(sc, off, false)
+
+# the race on the map: posts still standing and the cars (the player's bigger), ringed in ink
+# on the paper drawing so a pale car still shows on the cream road
+func _draw_race(sc: float, off: Vector2, inked: bool) -> void:
+	for o in track.obstacles:
+		if not o["gone"]:
+			draw_rect(Rect2(o["pos"] * sc + off - Vector2(1.5, 1.5), Vector2(3, 3)), Color("#d4452f"))
+	var cars: Array = race.cars.duplicate()
+	cars.reverse()
+	for c in cars:
+		var r := 4.5 if c.human >= 0 else 3.0
+		if inked:
+			draw_circle(c.pos * sc + off, r + 1.2, Color("#15222e"))
+		draw_circle(c.pos * sc + off, r, c.color)
 
 # the roadbook drawing: the road as two ink edges (bridges drawn over with a thicker deck),
 # jump gaps left blank, towers as chalk dots, the start line as a dash across

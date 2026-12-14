@@ -1,7 +1,7 @@
 class_name Tutorial
 extends RefCounted
 ## The first-run lesson, played on Drift Park with Score Attack's scoring: steer, hold a turn to
-## slide, link two slides, then finish the lap. Each step waits until you have done it.
+## slide, see two bends judged, then finish the lap. Each step waits until you have done it.
 
 const TRACK := "driftpark"
 
@@ -13,6 +13,7 @@ var t_step := 0.0
 var seen_left := false
 var seen_right := false
 var start_lap := 0
+var start_judged := 0
 var done := false
 
 
@@ -26,10 +27,10 @@ func steps(touch: bool) -> Array:
 			"Turn the wheel at the bottom with your thumb. Let go and it springs back." if touch else "Steer with the arrows (or A / D). Try both ways."],
 		["Hold a turn to slide",
 			("Turn the wheel further, past the orange marks: the tail steps out. More wheel, more angle." if touch else "Keep the key down: the tail steps out.") + " Sliding is what scores."],
-		["Link two slides",
-			"After a slide, start the next one before the bar under the chain runs out: the multiplier goes up."],
+		["Every bend is judged",
+			"Out of 100: a big steady angle, sideways all the way round, and close to the striped post on the inside. Swing straight from one slide into the next bend to LINK it: +50%."],
 		["Now finish the lap",
-			"Slide through the bends and keep off the walls and the grass: they put the multiplier back to x1. The lap ends at the chequered line."],
+			"Keep off the grass: it zeroes the bend and costs %d points. The lap ends at the chequered line." % Drift.PENALTY],
 	]
 
 
@@ -59,7 +60,7 @@ func update(dt: float) -> void:
 		1:
 			ok = p.drift >= 0.45
 		2:
-			ok = (game.drift != null and game.drift.mult >= 2) or t_step > 30.0  # never stuck on it
+			ok = (game.drift != null and game.drift.judged >= start_judged + 2) or t_step > 30.0  # never stuck on it
 		3:
 			ok = p.lap > start_lap
 	game.hud.coach(list[step][0], list[step][1], step + 1, list.size())
@@ -78,5 +79,7 @@ func update(dt: float) -> void:
 
 func _enter(s: int) -> void:
 	shown = s
+	if s == 2:
+		start_judged = game.drift.judged if game.drift else 0
 	if s == 3:
 		start_lap = maxi(1, game.player.lap)

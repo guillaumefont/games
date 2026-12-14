@@ -105,6 +105,17 @@ class Car:
                 c = _clean(s) if kind == "shade" else s  # parts stay: the paint mask leaves them out
                 if c:
                     out.append(c)
+            elif mode in ("flat", "flat_clean"):
+                # the bare drawing for tools/cars/bake.py: painted shading gradients and fake
+                # highlights go (the bake lights the car for real); dark lines and faces stay.
+                # flat_clean also drops the hairline edges, for the showroom (see _clean)
+                if kind != "shade" or _is_detail(s):
+                    c = _clean(s) if (mode == "flat_clean" and kind == "shade") else s
+                    if c:
+                        out.append(c.replace("url(#paint)", "#bdbdbd"))
+            elif mode == "glass":
+                if kind != "shade":
+                    out.append(_fill_all(s, "#ffffff" if re.search(r'fill="url\(#h?(glass|sky)', s) else "#000000"))
             elif kind == "paint":
                 out.append(_fill_all(s, "#ffffff"))
             elif kind == "part":
@@ -122,6 +133,19 @@ def _clean(s):
     if 'fill="none"' in s and 'stroke="#000"' in s and "soft2" in s:
         return re.sub(r'stroke-opacity="([0-9.]+)"', lambda m: f'stroke-opacity="{float(m.group(1)) * 0.35:.3f}"', s)
     return s
+
+
+def _is_detail(s):
+    """A shade element that is drawn detail (a shut line, a dark face or lip), not painted lighting."""
+    if 'fill="url(' in s:
+        return False
+    m = re.search(r'(?:fill|stroke)="(#[0-9a-fA-F]+)"', s.replace('fill="none"', ""))
+    if not m:
+        return False
+    col = m.group(1).lstrip("#")
+    if len(col) == 3:
+        col = "".join(ch * 2 for ch in col)
+    return int(col[:2], 16) < 0x60  # dark: a line or a face; light: a fake highlight
 
 
 def _fill_all(s, col):
@@ -1274,18 +1298,33 @@ if __name__ == "__main__":
         DETAIL = int(args[i + 1])
         del args[i:i + 2]
     ids = args or list(CARS)
+    import tempfile
+    import numpy as np
+    from PIL import Image
+    from bake import bake
+    tmp = tempfile.mkdtemp()
+    sizes = [(1, ""), (2, "_big")] if preview else [(1, "")]
     jobs = []
     for cid in ids:
         car = CARS[cid]()
-        jobs.append((car.svg("color"), os.path.join(OUT, cid + ".png"), W_PX, H_PX))
         jobs.append((car.svg("mask"), os.path.join(OUT, cid + "_mask.png"), W_PX, H_PX))
-        jobs.append((car.svg("clean"), os.path.join(OUT, cid + "_show.png"), W_PX, H_PX))
-        if preview:
-            os.makedirs(preview, exist_ok=True)
-            jobs.append((car.svg("color", 2), os.path.join(preview, cid + "_big.png"), W_PX * 2, H_PX * 2))
-            jobs.append((car.svg("mask", 2), os.path.join(preview, cid + "_big_mask.png"), W_PX * 2, H_PX * 2))
-            jobs.append((car.svg("clean", 2), os.path.join(preview, cid + "_big_show.png"), W_PX * 2, H_PX * 2))
+        for k, tag in sizes:
+            for mode in ("flat", "flat_clean", "glass", "mask"):
+                jobs.append((car.svg(mode, k), os.path.join(tmp, f"{cid}{tag}_{mode}.png"), W_PX * k, H_PX * k))
     render_svgs(jobs)
+    # light each drawing (tools/cars/bake.py): the race sprite keeps its fine edge, the showroom one not
+    for cid in ids:
+        for k, tag in sizes:
+            ld = lambda m: np.array(Image.open(os.path.join(tmp, f"{cid}{tag}_{m}.png")).convert("RGBA"))
+            glass, mask = ld("glass"), ld("mask")
+            for mode, name in (("flat", ""), ("flat_clean", "_show")):
+                lit = Image.fromarray(bake(ld(mode), glass, mask, k))
+                if tag:
+                    os.makedirs(preview, exist_ok=True)
+                    lit.save(os.path.join(preview, f"{cid}_big{name}.png"))
+                    Image.fromarray(mask).save(os.path.join(preview, f"{cid}_big_mask.png"))
+                else:
+                    lit.save(os.path.join(OUT, f"{cid}{name}.png"))
     if preview:
         for cid in ids:
             tint(os.path.join(preview, cid + "_big.png"), os.path.join(preview, cid + "_big_mask.png"),

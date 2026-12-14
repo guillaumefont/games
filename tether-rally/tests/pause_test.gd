@@ -44,6 +44,11 @@ func _init() -> void:
 		await frames(1)
 	check(main._can_pause(), "a Time trial starts and can be paused")
 	var ui = main.ui
+	# the minimap is the circuit's outline alone, no panel behind it (Guillaume, 2026-12-13), and
+	# it carries the race so the cars are drawn on it
+	check(ui.minimap.visible and not ui.minimap.bg and ui.minimap.ink and ui.minimap.race != null,
+		"minimap: outline only, no background, cars on it")
+	check(ui.MINIMAP >= 130.0, "minimap: a tad bigger than the old 110 px panel")
 
 	main._toggle_pause()
 	await frames(3)

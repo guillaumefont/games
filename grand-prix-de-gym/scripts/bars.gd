@@ -71,6 +71,15 @@ func in_window() -> bool:
 	return phase == "swing" and in_zone()
 
 
+func can_arm() -> bool:
+	return phase in ["swing", "fly"]
+
+
+func perfect_now() -> bool:
+	# near the middle of the arc, or already past it
+	return phase == "swing" and in_zone() and wrapf(zone_angle() - theta, -PI, PI) < zone_tol() * 0.4
+
+
 func gesture(dir: String) -> void:
 	var cd := current()
 	if cd.is_empty() or phase != "swing":
