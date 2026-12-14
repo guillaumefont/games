@@ -1044,7 +1044,9 @@ class ClassChip:
 ## "I would like the selected car to be horizontal. Hide the other two": the cars before and after it
 ## are off screen and only slide in while you swipe. Drag it sideways (or flick, tap a side, press
 ## left/right) to step car to car; it follows the finger and glides into place. step(dir, off) asks
-## for the next car (dir +1) or the previous.
+## for the next car (dir +1) or the previous. Guillaume, 2026-12-14: flipping "happens too quickly":
+## one car per swipe, a slower eased glide, a real swipe needed (a third of the way, or a clear flick
+## the same way), and no second step until the last one has mostly landed.
 class Carousel:
 	extends Control
 	signal step(dir: int, off: float)
@@ -1060,7 +1062,13 @@ class Carousel:
 	var _off0 := 0.0
 	var _moved := 0.0
 	var _vel := 0.0
+	var _glide_from := 0.0  # where the eased glide back to centre started
+	var _glide_t := 1.0  # its progress, 0..1 (1 = settled)
 	var _cars: Array = []
+	const GLIDE_S := 0.5  # a flip's glide into place, seconds
+	const SNAP_S := 0.3  # a drag let go short of a flip, back to centre
+	const STEP_GAP_MS := 420  # one flip at a time: no new step until the last has landed
+	static var _last_step_ms := -100000
 	var _top: Control
 	var px := 40.0  # the car's pixels per metre
 
@@ -1086,6 +1094,7 @@ class Carousel:
 		add_child(_top)
 		focus_entered.connect(_top.queue_redraw)
 		focus_exited.connect(_top.queue_redraw)
+		_glide(off)
 		_place()
 
 	func slot() -> float:
@@ -1093,10 +1102,17 @@ class Carousel:
 
 	func _process(dt: float) -> void:
 		if not _drag and off != 0.0:
-			off = lerpf(off, 0.0, 1.0 - exp(-dt * 12.0))
-			if absf(off) < 0.002:
+			var dur := GLIDE_S if absf(_glide_from) > 0.5 else SNAP_S
+			_glide_t = minf(1.0, _glide_t + dt / dur)
+			var u := 1.0 - _glide_t
+			off = _glide_from * u * u  # ease out: a smooth start, a long soft landing
+			if _glide_t >= 1.0:
 				off = 0.0
 		_place()
+
+	func _glide(from: float) -> void:
+		_glide_from = from
+		_glide_t = 0.0
 
 	func _place() -> void:
 		# side on, leaving room for the arrows at the sides
@@ -1143,14 +1159,15 @@ class Carousel:
 				_vel = 0.0
 			elif _drag:
 				_drag = false
+				_glide(off)
 				if _moved < 14.0:
 					if e.position.x < size.x * 0.3:
 						_go(-1)
 					elif e.position.x > size.x * 0.7:
 						_go(1)
-				elif off < -0.2 or _vel < -500.0:
+				elif off < -0.33 or (off < -0.08 and _vel < -1100.0):
 					_go(1)
-				elif off > 0.2 or _vel > 500.0:
+				elif off > 0.33 or (off > 0.08 and _vel > 1100.0):
 					_go(-1)
 			accept_event()
 		elif e is InputEventMouseMotion and _drag:
@@ -1166,6 +1183,10 @@ class Carousel:
 			accept_event()
 
 	func _go(dir: int) -> void:
+		var now := Time.get_ticks_msec()
+		if now - _last_step_ms < STEP_GAP_MS:
+			return  # the last car is still gliding in: one car per swipe
+		_last_step_ms = now
 		step.emit(dir, off)
 
 	## Arrows at the sides and the class's dots, over the cars.
