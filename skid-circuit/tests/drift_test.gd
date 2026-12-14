@@ -216,11 +216,8 @@ func rivals() -> void:
 		var t := Sim.build_track(def)
 		seed(id.hash())
 		var race := Sim.make_race(t, {"rivals": Drift.RACE_RIVALS, "no_player": true, "mode": "drift_race", "laps": Drift.RACE_LAPS, "car_class": Sim.track_class(def)})
-		var b := Drift.battle(race)
+		var b := Drift.battle(race, id.hash())
 		var k := 0
-		for c in race.cars:
-			(b.rivals[c] as Drift.Rival).rng.seed = id.hash() + k
-			k += 1
 		while not b.over and race.time < 400.0:
 			Drift.drive_rivals(b, race)
 			b.step(race, 1.0 / 60.0, Sim.step_race(race, 1.0 / 60.0))

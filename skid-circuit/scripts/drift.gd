@@ -452,10 +452,15 @@ const STYLES := [
 ]
 
 
-static func make_rival(i: int) -> Rival:
+## seed: 0 for a random rival; tests pass one so the whole race repeats exactly (the angle is drawn
+## from the same generator, so seeding it afterwards left each run's angles different).
+static func make_rival(i: int, seed_v := 0) -> Rival:
 	var r := Rival.new()
 	var st: Dictionary = STYLES[i % STYLES.size()]
-	r.rng.randomize()
+	if seed_v == 0:
+		r.rng.randomize()
+	else:
+		r.rng.seed = seed_v
 	r.angle = st.angle + r.rng.randf_range(-1.0, 1.0)
 	r.react = st.react
 	r.shake = st.shake
@@ -1030,7 +1035,7 @@ class Battle:
 
 ## Sets up a drift race's scoring on a race made by Sim.make_race (rivals get their drivers here:
 ## their Sim AI is taken off so they drift instead of racing the line).
-static func battle(race: Sim.Race) -> Battle:
+static func battle(race: Sim.Race, seed_v := 0) -> Battle:
 	var b := Battle.new()
 	var i := 0
 	for c in race.cars:
@@ -1038,7 +1043,7 @@ static func battle(race: Sim.Race) -> Battle:
 		if not c.is_player:
 			c.ai = null
 			c.skill = 1.0
-			b.rivals[c] = make_rival(i)
+			b.rivals[c] = make_rival(i, seed_v + i if seed_v != 0 else 0)
 			# each thinks on its own frame (the planner is the costly part)
 			(b.rivals[c] as Rival).decide = race.time + i * 0.1 / RACE_RIVALS
 			i += 1
