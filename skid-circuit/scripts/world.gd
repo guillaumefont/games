@@ -926,7 +926,7 @@ class EdgeArrow:
 	extends Node2D
 	const EDGE := 26.0     # px from the screen's edge to the arrow's tip
 	const CORNER := 130.0  # px kept clear at each corner (rounded screens)
-	const SIZE := 80.0     # px, the arrow's length at 1x
+	const SIZE := 48.0     # px, the arrow's length at 1x
 	const TOP_BAND := 300.0  # px at the top kept for the HUD (speed, score, map): the frame starts under it
 	var _show := false
 	var _at := Vector2.ZERO
@@ -988,7 +988,7 @@ class EdgeArrow:
 		var rim := PackedVector2Array(pts)
 		rim.append(pts[0])
 		draw_colored_polygon(pts, Color(Ui.accent, _a))
-		draw_polyline(rim, Color(1, 1, 1, 0.9 * _a), 4.0, true)
+		draw_polyline(rim, Color(1, 1, 1, 0.9 * _a), 3.0, true)
 
 
 class Stand:
