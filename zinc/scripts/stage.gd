@@ -1158,14 +1158,22 @@ func _inset_kickers() -> void:
 		var r := atan2(u.y, u.x)
 		# the pocket and its zinc rim, cut upright into the apron's top under the guide: the plunger
 		# stands vertical (Guillaume, 2026-12-12: "outlane plungers should be vertical")
-		var pc := c + Vector2(0, -1.7)
-		box(Vector3(2.9, 0.04, 3.4), v3(pc, 2.21), mat(ZINC, 0.35, 0.7))
-		box(Vector3(2.4, 0.05, 2.9), v3(pc, 2.23), mat(Color("1d1714"), 0.95))
+		# (Guillaume, 2026-12-14: "inside a small space delimited by the same teal border as the rest
+		# of the board"): the pocket's top follows the guide, its sides and bottom are a teal rail
+		var lo := minf(g0.x, g1.x) - 0.75
+		var hi := maxf(g0.x, g1.x) + 0.55
+		var on_guide := func(x: float) -> float: return g0.y + (x - g0.x) * u.y / u.x
+		var bot := c.y - 3.6
+		var pocket := PackedVector2Array([Vector2(lo, on_guide.call(lo)), Vector2(hi, on_guide.call(hi)), Vector2(hi, bot), Vector2(lo, bot)])
+		prism(soft(pocket, 0.3), 0.0, 2.22, mat(Color("1d1714"), 0.95))
+		var rim := [Vector2(lo, on_guide.call(lo)), Vector2(lo, bot), Vector2(hi, bot), Vector2(hi, on_guide.call(hi))]
+		for i in 3:
+			wall(rim[i], rim[i + 1], sim.table.wall_r * 1.84, 0.35, mat(GREEN, 0.6), 2.0)
 		# the plunger head at the bottom of the pocket, pointing straight up the outlane
 		var k := Node3D.new()
 		add_child(k)
-		box(Vector3(1.6, 0.6, 0.7), v3(c + Vector2(0, -2.4), 2.4), mat(ZINC, 0.25, 0.8), 0.0, k)
-		box(Vector3(0.35, 0.3, 1.2), v3(c + Vector2(0, -3.1), 2.35), mat(ZINC, 0.25, 0.8), 0.0, k)
+		box(Vector3(1.6, 0.6, 0.7), v3(c + Vector2(0, -2.3), 2.4), mat(ZINC, 0.25, 0.8), 0.0, k)
+		box(Vector3(0.35, 0.3, 0.9), v3(c + Vector2(0, -3.0), 2.35), mat(ZINC, 0.25, 0.8), 0.0, k)
 		if side == 0:
 			kicker = k
 		else:
