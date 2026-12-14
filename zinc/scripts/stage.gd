@@ -315,16 +315,30 @@ func _cabinet() -> void:
 	for p in sim.table.rim(2.2):
 		body.append(p)
 	body.append(Vector2(Table.W + 2.2, -9))
-	prism(body, -3.0, -0.02, mat(GREEN_DARK))
+	for piece in _cut(body):
+		prism(piece, -3.0, -0.02, mat(GREEN_DARK))
 	if not sim.table.spec.get("frame", true):
 		# no frame (Guillaume, 2026-12-12 on ENSEMBLE: "remove the board frame"): the outline is a
 		# plain wall like the others, the ball's boundary and nothing more
 		var edge := sim.table.rim(0.0, 40)
 		var lo := Vector2(0.0, -9.0)
-		wall(lo, Vector2(0.0, Table.ARC_C.y), 0.8, 2.6, mat(GREEN, 0.7))
-		wall(Vector2(Table.W, -9.0), Vector2(Table.W, Table.ARC_C.y), 0.8, 2.6, mat(GREEN, 0.7))
+		_cut_wall(lo, Vector2(0.0, Table.ARC_C.y), 0.8, 2.6, mat(GREEN, 0.7))
+		_cut_wall(Vector2(Table.W, -9.0), Vector2(Table.W, Table.ARC_C.y), 0.8, 2.6, mat(GREEN, 0.7))
 		for i in edge.size() - 1:
-			wall(edge[i], edge[i + 1], 0.8, 2.6, mat(GREEN, 0.7))
+			_cut_wall(edge[i], edge[i + 1], 0.8, 2.6, mat(GREEN, 0.7))
+		# the outline follows a cutout's edge (Guillaume, 2026-12-13: "the board cutout should follow
+		# the new outline instead of disappearing"): the same wall along every edge inside the board
+		var board := sim.table.shape()
+		for cu in sim.table.spec.get("cutouts", []):
+			var hole := PackedVector2Array()
+			for q in cu.pts:
+				hole.append(Board.v2(q))
+			for i in hole.size():
+				var a := hole[i]
+				var b := hole[(i + 1) % hole.size()]
+				var mid := (a + b) * 0.5
+				if mid.x > 0.3 and Geometry2D.is_point_in_polygon(mid, board):
+					wall(a, b, 0.8, 2.6, mat(GREEN, 0.7))
 		return
 	# side rails: a ring between the outline and 2.2 cm outside
 	var rail_h := 4.2
@@ -342,6 +356,59 @@ func _cabinet() -> void:
 		wall(arc[i] - d * 0.08, arc[i + 1] + d * 0.08, 2.4, 0.4, mat(ZINC, 0.35, 0.6), rail_h, false)
 	# lockdown bar at the front
 	box(Vector3(Table.W + 4.6, 3.0, 3.0), v3(Vector2(Table.W * 0.5, -10.2), 1.2), mat(ZINC, 0.35, 0.6))
+
+
+## Holes in the board (spec.cutouts; Guillaume, 2026-12-13: "removed from the board so we can see
+## the background colour behind it"): `poly` minus every cutout, as one or more polygons.
+func _cut(poly: PackedVector2Array) -> Array:
+	var out: Array = [poly]
+	for cu in sim.table.spec.get("cutouts", []):
+		var hole := PackedVector2Array()
+		for q in cu.pts:
+			hole.append(Board.v2(q))
+		var nxt: Array = []
+		for p in out:
+			var res := Geometry2D.clip_polygons(p, hole)
+			if res.size() > 1:
+				# a hole fully inside would come back as an outline + a clockwise hole: keep the
+				# outlines only (cutouts are meant to open onto the board's edge)
+				var outer := []
+				for r in res:
+					if not Geometry2D.is_polygon_clockwise(r):
+						outer.append(r)
+				if outer.size() < res.size():
+					push_warning("cutout %s is inside the board: drawn closed" % cu.get("name", ""))
+					nxt.append(p)
+					continue
+			nxt.append_array(res)
+		out = nxt
+	return out
+
+
+## A wall drawn only where it doesn't cross a cutout (the frame-less board edge beside a hole).
+func _cut_wall(a: Vector2, b: Vector2, w: float, h: float, m: Material) -> void:
+	var cuts: Array = sim.table.spec.get("cutouts", [])
+	if cuts.is_empty():
+		wall(a, b, w, h, m)
+		return
+	var n := maxi(1, int(ceil(a.distance_to(b) / 0.5)))
+	var run_start := -1
+	for i in n + 1:
+		var inside := false
+		if i < n:
+			var mid := a.lerp(b, (i + 0.5) / n)
+			for cu in cuts:
+				var hole := PackedVector2Array()
+				for q in cu.pts:
+					hole.append(Board.v2(q))
+				if Geometry2D.is_point_in_polygon(mid, hole):
+					inside = true
+					break
+		if not inside and i < n and run_start < 0:
+			run_start = i
+		elif (inside or i == n) and run_start >= 0:
+			wall(a.lerp(b, float(run_start) / n), a.lerp(b, float(i) / n), w, h, m)
+			run_start = -1
 
 
 func _playfield() -> void:
@@ -368,15 +435,18 @@ func _playfield() -> void:
 	var outline := sim.table.shape()
 	outline[0] = Vector2(0, -9)
 	outline[outline.size() - 1] = Vector2(Table.W, -9)
-	var tri := Geometry2D.triangulate_polygon(outline)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_normal(Vector3.UP)
-	for i in range(0, tri.size(), 3):
-		for k in [0, 2, 1]:
-			var p := outline[tri[i + k]]
-			st.set_uv(Vector2(p.x / Table.W, 1.0 - p.y / Table.L))
-			st.add_vertex(Vector3(p.x, 0, -p.y))
+	for piece: PackedVector2Array in _cut(outline):
+		if Geometry2D.is_polygon_clockwise(piece):
+			piece.reverse()
+		var tri := Geometry2D.triangulate_polygon(piece)
+		for i in range(0, tri.size(), 3):
+			for k in [0, 2, 1]:
+				var p := piece[tri[i + k]]
+				st.set_uv(Vector2(p.x / Table.W, 1.0 - p.y / Table.L))
+				st.add_vertex(Vector3(p.x, 0, -p.y))
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
 	mi.material_override = m
@@ -432,6 +502,40 @@ func _walls() -> void:
 			var hw: float = r.half + 0.9
 			var a1 := c + d * (float(r.get("mouth_front", Board.MOUTH_FRONT)) - 0.6)
 			prism(soft(PackedVector2Array([a1 - p * hw, a1 + p * hw, a1 + p * hw + d * 2.2, a1 + d * 3.6, a1 - p * hw + d * 2.2]), 0.6), 3.0, 3.25, mat(GREEN))
+
+
+## La Cafetiere's glass tube (spec.lock): a clear tube along the stored balls' places, on top of
+## the block behind the scoop, with a zinc ring at each end.
+func _lock_tube() -> void:
+	var sl: Array[Vector2] = sim.table.lock_slots
+	if sl.size() < 2:
+		return
+	var y := sim.table.lock_z + Table.BALL_R
+	var pts: Array[Vector2] = []
+	pts.append(sl[0] - (sl[1] - sl[0]).normalized() * 1.5)
+	for i in sl.size() - 1:
+		for k in 4:
+			pts.append(sl[i].lerp(sl[i + 1], k / 4.0))
+	pts.append(sl[-1])
+	pts.append(sl[-1] + (sl[-1] - sl[-2]).normalized() * 1.5)
+	var line := []
+	for q in pts:
+		line.append(v3(q, y))
+	var g := StandardMaterial3D.new()
+	g.albedo_color = Color(0.8, 0.93, 1.0, 0.38)
+	g.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	g.roughness = 0.05
+	g.metallic_specular = 0.9
+	g.cull_mode = BaseMaterial3D.CULL_DISABLED
+	tube(line, Table.BALL_R + 0.25, g, 16)
+	# zinc rings at the ends and between the places
+	for q in [pts[0], pts[-1]]:
+		var ring := TorusMesh.new()
+		ring.inner_radius = Table.BALL_R + 0.15
+		ring.outer_radius = Table.BALL_R + 0.45
+		var n := add_mesh(ring, mat(ZINC, 0.3, 0.7), v3(q, y))
+		var d := (pts[1] - pts[0]) if q == pts[0] else (pts[-1] - pts[-2])
+		n.basis = Basis(Quaternion(Vector3.UP, Vector3(d.x, 0.0, -d.y).normalized()))
 
 
 ## Solid islands (spec.blocks): wood blocks filling the dead space between parts, a standup
@@ -712,6 +816,7 @@ func _gen_targets() -> void:
 	if sim.table.has_scoop:
 		cyl(Table.SCOOP_R + 0.9, Table.SCOOP_R + 0.9, 0.08, v3(sim.table.scoop, 0.0), mat(ZINC, 0.3, 0.7), 24)
 		cyl(Table.SCOOP_R + 0.35, Table.SCOOP_R + 0.35, 0.1, v3(sim.table.scoop, 0.02), mat(Color("2a2522")), 24)
+	_lock_tube()
 	# a described board's spinner: a zinc blade hanging from a wire across its lane
 	for sd in sim.table.spec.get("sensors", []):
 		if sd.kind != "spinner" or spinner != null:
@@ -1464,7 +1569,8 @@ func _gen_inserts() -> void:
 		var x: float = o.guide_x * 0.5 if o.side == "left" else (o.guide_x + Table.PLAY_W) * 0.5
 		insert("orbit" if o.side == "left" else "orbit_r", arrow(Vector2(x, o.y0 + 6.0), 0.0, 1.4), AMBER)
 	if sim.table.has_scoop:
-		insert("scoop", circle_poly(sim.table.scoop + Vector2(0, -3.6), 1.0, 16), RED)
+		var ins := sim.table.scoop + (sim.table.scoop_kick.normalized() * 4.2 if not sim.table.lock_slots.is_empty() else Vector2(0, -3.6))
+		insert("scoop", circle_poly(ins, 1.0, 16), RED)
 	for i in 4:
 		var p := Vector2(18.75 + i * 3.5, 31.4)
 		insert("mult%d" % i, circle_poly(p, 1.25, 20), AMBER)
@@ -1601,7 +1707,7 @@ func _lamps() -> void:
 	lamp("jackpot", sim.multiball, true)
 	lamp("orbit", play and (sim.order == 3 or sim.combo > 0), true)
 	lamp("orbit_r", play and sim.combo > 0, true)
-	lamp("scoop", play and (sim.lock_lit or sim.extra_ball_lit or sim.order < 0), true)
+	lamp("scoop", play and (sim.lock_lit or sim.extra_ball_lit or sim.order < 0 or (not sim.table.lock_slots.is_empty() and not sim.multiball)), true)
 	for i in 3:
 		lamp("lock%d" % i, sim.locks > i or (sim.lock_lit and sim.locks == i), sim.lock_lit and sim.locks == i)
 	lamp("extra", sim.extra_ball_lit, true)

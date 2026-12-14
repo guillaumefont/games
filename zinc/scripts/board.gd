@@ -9,6 +9,8 @@ extends RefCounted
 ##   orbits:   [{side: "left"|"right", guide_x, y0, y1, gate (default true)}]
 ##   ramps:    [{mouth: [x, y], dir: [x, y], half: mouth half-width, path: [[x, y, z]...], wire}]
 ##   scoop:    {p: [x, y], kick: [vx, vy]}
+##   lock:     {slots: [[x, y]...], z}  balls sunk in the scoop are stored there, the last one
+##             releases them all (multiball)
 ##   banks:    [{c: [x, y], n: [x, y], count, w}]   drop targets, facing n
 ##   standups: [{c: [x, y], n: [x, y], w}]
 ##   bumpers:  [[x, y]...]
@@ -50,6 +52,7 @@ extends RefCounted
 ##   corner_r: the square corner's rounding radius (default 5)
 ##   ramps also take mouth_back_ext [side -1, side +1]: a mouth wall reaching further down,
 ##             mouth_open [side -1, side +1]: a mouth wall splayed out at its front (a funnel)
+##             mouth_shown [side -1, side +1]: draw that mouth wall past the sensor line (no mouth plastics)
 ##   deflectors: false: no deflectors at the far ends of the arch (a board without orbits whose own
 ##             lanes take the ball there)
 ##   rails:    [[[x, y]...]...]  plain guide walls on the playfield (lanes drawn by hand)
@@ -91,6 +94,10 @@ static func build(t: Table, spec: Dictionary) -> void:
 	if t.has_scoop:
 		t.scoop = v2(spec.scoop.p)
 		t.scoop_kick = v2(spec.scoop.kick)
+	t.lock_slots.clear()
+	for q in spec.get("lock", {}).get("slots", []):
+		t.lock_slots.append(v2(q))
+	t.lock_z = float(spec.get("lock", {}).get("z", 2.6))
 	t.square_corner = spec.get("corner", "") == "square"
 	t.corner_r = float(spec.get("corner_r", 5.0))
 	_cabinet(t, spec)
@@ -394,6 +401,9 @@ static func _ramp(t: Table, r: Dictionary, i: int) -> void:
 	var ext: Array = r.get("mouth_back_ext", [0.0, 0.0])
 	# mouth_open [side -1, side +1]: that wall splays out at the front, a funnel into the mouth
 	var opn: Array = r.get("mouth_open", [0.0, 0.0])
+	# mouth_shown [side -1, side +1]: that wall is drawn past the sensor too, where a floor part
+	# (a drop row) leans on it (Guillaume, 2026-12-13: the ball hit an unseen wall there)
+	var shown: Array = r.get("mouth_shown", [false, false])
 	for side in [-1.0, 1.0]:
 		var o := float(opn[0 if side < 0.0 else 1])
 		var s0: Vector2 = a0 - dir * float(ext[0 if side < 0.0 else 1]) + p * side * o
@@ -413,7 +423,7 @@ static func _ramp(t: Table, r: Dictionary, i: int) -> void:
 				# sensor line only; on under the ramp it's still there, unseen
 				var hid := Table.Seg.new(c + p * side * hw, a1 + p * side * hw, 0.4, 0.4, "wall")
 				hid.layer = ly
-				hid.hidden = true
+				hid.hidden = not bool(shown[0 if side < 0.0 else 1])
 				t.segs.append(hid)
 			var post := Table.Circle.new(s0 + p * side * hw, 0.7, 0.7, "post")
 			post.layer = ly

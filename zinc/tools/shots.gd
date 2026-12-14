@@ -3,7 +3,8 @@ extends SceneTree
 ##   xvfb-run -a -s "-screen 0 720x1440x24" godot --rendering-driver opengl3 --resolution 720x1440 --path . --script tools/shots.gd -- out_dir [frames...]
 ## ZINC_BOARD=<id> (scripts/boards.gd) shoots a generated board instead of Le Zinc.
 ## ZINC_SHOT_DOOR=<frame> opens the secret door at that frame; ZINC_SHOT_BLAST=<frame> blows up
-## the crates. ZINC_SHOT_DECK=<frame> puts the ball on a mezzanine.
+## the crates. ZINC_SHOT_DECK=<frame> puts the ball on a mezzanine. ZINC_SHOT_LOCK=<frame> stores
+## two balls in the ball lock.
 ## The title over the attract demo, then a real game played by the bot; extra frame numbers
 ## in the arguments add shots.
 
@@ -41,6 +42,10 @@ func _process(_d: float) -> bool:
 	if frame == int(OS.get_environment("ZINC_SHOT_DOOR")) and game.sim.table.has_door:
 		game.sim._set_door(true)
 		game.sim.game_stats["burst"] = game.sim.game_stats.get("burst", 0) + 1
+	# ZINC_SHOT_LOCK=<frame> stores two balls in a board's ball lock (La Cafetière) then
+	if frame == int(OS.get_environment("ZINC_SHOT_LOCK")) and not game.sim.table.lock_slots.is_empty():
+		game.sim.locks = 2
+		game.sim._restock_lock()
 	# ZINC_SHOT_BLAST=<frame> blows up a generated board's crates then
 	if frame == int(OS.get_environment("ZINC_SHOT_BLAST")) and game.sim.table.has_crates:
 		game.sim.crate_hits = game.sim.table.crate_goal - 1

@@ -434,16 +434,23 @@ def compile_board(desc, lenient=False):
         part(f"rails.{name}", _rail, name, rl)
     if "bank" in desc:
         part("bank", _bank, desc["bank"])
+    # Guillaume, 2026-12-13: drop target rows in several places (`banks:` list)
+    for i, bk in enumerate(desc.get("banks", [])):
+        part(f"banks.{i}", _bank, bk)
     for name, t in desc.get("standups", {}).items():
         part(f"standups.{name}", _standup, name, t)
     for name, bl in desc.get("blocks", {}).items():
         part(f"blocks.{name}", _block, name, bl)
+    for name, cu in desc.get("cutouts", {}).items():
+        part(f"cutouts.{name}", _cutout, name, cu)
     for name, g in desc.get("gates", {}).items():
         part(f"gates.{name}", _gate, name, g)
     for name, t in desc.get("standup_banks", {}).items():
         part(f"standup_banks.{name}", _standup_bank, name, t)
     if "scoop" in desc:
         part("scoop", _scoop, desc["scoop"])
+    if "lock" in desc:
+        part("lock", _lock, desc["lock"])
     for k in ("arrows", "paint", "sensors"):
         if k in desc:
             b.spec[k] = list(desc[k])
@@ -955,6 +962,10 @@ def _ramp(b, rid, r, i):
     a0, a1 = sub(mouth, mul(dirv, 3.0)), add(mouth, mul(dirv, 5.0))
     # mouth_open: {left, right}: that side's wall splays out at the front, a funnel into the mouth
     # (Guillaume, 2026-12-12: "you can open ramp 1 entrance on the left as well")
+    ms = r.get("mouth_shown") or []
+    if ms:
+        # Guillaume, 2026-12-13: a drop row leans on this mouth wall, so it must be seen
+        spec["mouth_shown"] = ["left" in ms, "right" in ms]
     mo = r.get("mouth_open") or {}
     opn = {1: float(mo.get("left", 0.0)), -1: float(mo.get("right", 0.0))}
     if mo:
@@ -1072,7 +1083,7 @@ def _rail(b, name, rl):
 def _bank(b, k):
     c = cell(k["at"])
     n = norm(cell(k["facing"]))
-    b.spec["banks"] = [{"c": list(c), "n": list(n), "count": int(k.get("count", 3)), "w": float(k.get("w", 3.2))}]
+    b.spec.setdefault("banks", []).append({"c": list(c), "n": list(n), "count": int(k.get("count", 3)), "w": float(k.get("w", 3.2))})
     half = int(k.get("count", 3)) * float(k.get("w", 3.2)) / 2
     al = perp(n)
     a, e = sub(c, mul(al, half)), add(c, mul(al, half))
@@ -1138,6 +1149,16 @@ def _block(b, name, bl):
     b.ok(True, f"Block {name}", f"solid island, {len(pts)} corners")
 
 
+def _cutout(b, name, cu):
+    """Guillaume, 2026-12-13: "D should not be filled at all, it should be removed from the board so
+    we can see the background colour behind it". A hole in the board where no ball can go: drawn
+    only (the playfield and the wood under it are cut), no solid of its own. The walls round it keep
+    the ball out; the dynamic checks (rest points, bot games) prove nothing lands in it."""
+    pts = [cell(q) for q in cu["pts"]]
+    b.spec.setdefault("cutouts", []).append({"name": name, "pts": [[round(p[0], 2), round(p[1], 2)] for p in pts]})
+    b.ok(len(pts) >= 3, f"Cutout {name}", f"hole in the board, {len(pts)} corners")
+
+
 def _gate(b, name, g):
     """Guillaume, 2026-12-12: "add anti rollback when appropriate". A one-way gate across a lane,
     from `a` to `b`: the ball passes in the `pass` direction and is stopped coming back. It swings
@@ -1165,6 +1186,17 @@ def _scoop(b, s):
         tgt = {"L": (20.0, 20.0), "R": (W - 20.0, 20.0)}[s.get("kick_to", "L")]
         v = mul(norm(sub(tgt, p)), float(s.get("speed", 150)))
     b.spec["scoop"] = {"p": list(p), "kick": [round(v[0], 1), round(v[1], 1)], "fixed": True}
+
+
+def _lock(b, lk):
+    """Guillaume, 2026-12-13: "storing balls here then releasing" (La Cafetiere, inside ramp 3's
+    curve). A ball that sinks in the scoop is stored in the next `slots` place (a glass tube drawn
+    over the block behind the scoop, `z` cm up) and a new ball is served; when the last place is
+    taken, every stored ball comes back out of the scoop: multiball. The slots sit inside a solid
+    block, so no ball in play can touch them."""
+    slots = [cell(q) for q in lk["slots"]]
+    b.spec["lock"] = {"slots": [[round(q[0], 2), round(q[1], 2)] for q in slots], "z": float(lk.get("z", 2.6))}
+    b.ok("scoop" in b.spec and len(slots) >= 2, "Ball lock", f"{len(slots)} places behind the scoop")
 
 
 # ------------------------------------------------------------------ crossing and spacing rules
