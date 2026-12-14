@@ -1,7 +1,8 @@
 class_name Backglass
 extends Control
-## The backbox at the top of the screen: the café awning, the name, and the score display
-## (amber dots, like the dot-matrix displays of later café tables), drawn flat and clean.
+## The backbox at the top of the screen: the café awning, the name, and the score, painted in
+## green straight onto the cream band like the café's sign (Guillaume, 2026-12-14: no digital
+## display, it doesn't fit the look; he picked "painted, green on cream, balls as red tokens").
 ##
 ## The display animates like a real one (Guillaume, 2026-12-09): the score rolls up and
 ## punches on big awards with a "+points" tag, callouts slide in, big news flashes in
@@ -9,11 +10,10 @@ extends Control
 ## attract loop plays (the name, high score, top scores, a scrolling marquee, touch to play).
 ## It stays inside the compact one-row backglass: nothing here changes its size.
 
-const DISPLAY_BG := Color("1d211f")
-const DOT := Color("ffb347")
-const DOT_HOT := Color("ffe4b0")
-const DOT_DIM := Color("ffb347", 0.16)
-const PIX := 3.0              # dot pitch of the display
+const DISPLAY_BG := Stage.CREAM   # the band the score is painted on
+const DOT := Stage.GREEN          # the paint
+const DOT_HOT := Stage.RED        # a fresh award, big news
+const PIX := 3.0                  # size unit of the sparks and the typing caret
 
 ## Callouts that get the full show (flash, zoom, sparks, shimmer).
 const BIG_NEWS := ["JACKPOT", "EXTRA BALL", "HAPPY HOUR", "SERVICE COMPRIS", "SKILL SHOT",
@@ -206,20 +206,13 @@ func _draw() -> void:
 	var nc := Vector2(14 + tw * 0.5 + rr * 0.6, pr.get_center().y)
 	draw_style_box(tag, Rect2(nc - Vector2(tw * 0.5 + rr * 0.6, rr), Vector2(tw + rr * 1.2, rr * 2.0)))
 	draw_string(heavy, Vector2(nc.x - tw * 0.5, nc.y + fs * 0.36), "ZINC", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Stage.GREEN)
-	# the display's frame; the glass itself is drawn by _draw_screen
-	var d := _display_rect()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = DISPLAY_BG
-	sb.set_corner_radius_all(10)
-	sb.border_color = Stage.ZINC
-	sb.set_border_width_all(3)
-	draw_style_box(sb, d)
+	# no frame: the score is painted on the band itself (_draw_screen)
 
 
 # ---------------------------------------------------------------- the glass
 
 func _big() -> int:
-	return int(clampf(_screen.size.y * 0.52, 20, 60))
+	return int(clampf(_screen.size.y * 0.64, 20, 72))
 
 
 func _small() -> int:
@@ -229,8 +222,6 @@ func _small() -> int:
 func _draw_screen() -> void:
 	var s := _screen
 	var r := Rect2(Vector2.ZERO, s.size)
-	# unlit dots glow faintly, like a real panel
-	s.draw_rect(r, Color(DOT, 0.06))
 	if not _msg.is_empty():
 		_draw_msg(r)
 	elif sim != null and sim.state in ["play", "bonus"] and not demo:
@@ -239,19 +230,6 @@ func _draw_screen() -> void:
 		_draw_score(r, "GAME OVER" if fmod(_time, 1.6) < 1.1 else "")
 	else:
 		_draw_attract(r)
-	_grid(r)
-
-
-func _grid(r: Rect2) -> void:
-	var s := _screen
-	var x := 0.0
-	while x < r.end.x:
-		s.draw_line(Vector2(x, 0), Vector2(x, r.end.y), DISPLAY_BG, 0.9)
-		x += PIX
-	var y := 0.0
-	while y < r.end.y:
-		s.draw_line(Vector2(0, y), Vector2(r.end.x, y), DISPLAY_BG, 0.9)
-		y += PIX
 
 
 ## The score with its status line; it rises back in after a callout, punches on a big
@@ -277,23 +255,30 @@ func _draw_score(r: Rect2, status: String) -> void:
 		_screen.draw_string(bold, Vector2(r.end.x - tw - 6, y), t, HORIZONTAL_ALIGNMENT_LEFT, -1, small, c)
 
 
-## The balls of the game as dots on the left of the panel (Guillaume, 2026-12-14: "replace the
-## ball counts by a visual indicator ... in the digital panel"): played balls dark, the ball in
-## play bright, the ones still to come lit, an extra ball as one more hot dot.
+## The balls of the game as red tokens on the left, with BALL under them (Guillaume,
+## 2026-12-14): the ball in play solid, the ones still to come pale, played ones an empty ring,
+## an extra ball one more token (green-edged).
 func _draw_balls(r: Rect2, dy: float) -> void:
-	var rad := clampf(r.size.y * 0.11, 4.0, 9.0)
+	var rad := clampf(r.size.y * 0.13, 5.0, 11.0)
 	var n := Sim.BALLS_PER_GAME + sim.extra_balls
-	var x := 8.0 + rad
-	var y0 := r.size.y * 0.5 - (n - 1) * rad * 1.25 + dy
+	var gap := rad * 2.6
+	var x0 := 8.0 + rad
+	var y := r.size.y * 0.42 + dy
 	for i in n:
-		var c := Color(DOT, 0.14)
-		if i >= Sim.BALLS_PER_GAME:
-			c = DOT_HOT
-		elif i + 1 == sim.ball_no:
-			c = DOT_HOT if fmod(_time, 1.2) < 0.9 or sim.state != "play" else DOT
+		var c := Vector2(x0 + i * gap, y)
+		if i + 1 == sim.ball_no:
+			_screen.draw_circle(c, rad, Stage.RED)
 		elif i + 1 > sim.ball_no:
-			c = Color(DOT, 0.5)
-		_screen.draw_circle(Vector2(x, y0 + i * rad * 2.5), rad, c)
+			_screen.draw_circle(c, rad, Color(Stage.RED, 0.4))
+			_screen.draw_arc(c, rad - 0.75, 0, TAU, 24, Stage.RED, 1.5, true)
+		else:
+			_screen.draw_arc(c, rad - 0.75, 0, TAU, 24, Color(Stage.RED, 0.45), 1.5, true)
+		if i >= Sim.BALLS_PER_GAME:
+			_screen.draw_arc(c, rad + 1.5, 0, TAU, 24, Stage.GREEN, 1.5, true)
+	var fs := int(clampf(r.size.y * 0.17, 10, 16))
+	var lw := (n - 1) * gap
+	var tw := bold.get_string_size("BALL", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	_screen.draw_string(bold, Vector2(x0 + lw * 0.5 - tw * 0.5, y + rad + fs + 2), "BALL", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Stage.RED)
 
 
 ## A line that fits, or scrolls by when it doesn't.
@@ -331,11 +316,10 @@ func _draw_msg(r: Rect2) -> void:
 	var chars := Callable()
 	match m.style:
 		"big":
-			# inverse-video flashes, the title zooms in, sparks fly, then a shimmer runs over it
-			var flash := a < 0.5 and int(a / 0.1) % 2 == 0
-			if flash:
-				s.draw_rect(r, DOT)
-				ink = DISPLAY_BG
+			# the paint flashes red and green, the title zooms in, confetti flies, then a
+			# shimmer runs over it (no lit panel to invert any more)
+			if a < 0.5 and int(a / 0.1) % 2 == 0:
+				ink = DOT_HOT
 			sc = 1.0 + 0.7 * (1.0 - _ease_out(clampf(a / 0.32, 0, 1)))
 			_sparks(r, a)
 			if a > 0.5:
@@ -372,7 +356,7 @@ func _draw_msg(r: Rect2) -> void:
 			s.draw_rect(Rect2(x + cw + 1, y_s + oy - small * 0.75, PIX * 2, small * 0.8), DOT_HOT)
 
 
-## Dots bursting out from the middle, snapped to the dot grid.
+## Confetti bursting out from the middle, red and green.
 func _sparks(r: Rect2, a: float) -> void:
 	if a > 0.9:
 		return
@@ -382,8 +366,8 @@ func _sparks(r: Rect2, a: float) -> void:
 		var ang := float(i) / 22.0 * TAU + float(i % 3) * 0.3
 		var sp := 260.0 + float((i * 37) % 5) * 60.0
 		var p := c + Vector2(cos(ang) * sp, sin(ang) * sp * 0.45) * a
-		p = (p / PIX).floor() * PIX
-		_screen.draw_rect(Rect2(p, Vector2(PIX * 2, PIX * 2)), Color(DOT_HOT, alpha))
+		var col := DOT_HOT if i % 2 == 0 else DOT
+		_screen.draw_circle(p, PIX * (1.0 + float(i % 3) * 0.4), Color(col, alpha))
 
 
 # ---------------------------------------------------------------- attract loop

@@ -93,6 +93,13 @@ func setup(t: Sim.Track) -> void:
 		night = Night.new()
 		night.build(self)
 		add_child(night)
+		# the clipping guide stays bright at night: drawn over the night's darkness (which would
+		# turn its orange to a dull brown), still following the camera
+		var over := CanvasLayer.new()
+		over.layer = 2
+		over.follow_viewport_enabled = true
+		add_child(over)
+		clip_guide.reparent(over, false)
 	if cam == null:
 		cam = Camera2D.new()
 		cam.ignore_rotation = false
