@@ -17,12 +17,6 @@ const GENERATED := [
 		"pins_as_walls": true,
 		"frame": false,
 		"mouth_plastics": false,
-		"decor": {
-			"awning": {
-				"stripes": 14,
-				"colors": ["red", "paper"],
-			},
-		},
 		"ramps_outside": true,
 		"wall_r": 0.25,
 		"ramp_half": 1.75,
