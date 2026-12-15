@@ -59,7 +59,7 @@ copy a table's toys, modes or look.
   there since 2026-12-15 (Guillaume: "it should be a decoration linked to this pinball board"): a board's
   decoration is `decor:` in its description (`decor: {awning: {stripes, colors, depth}}`), built in 3D
   above the board's head by `Stage._decor`; the whole-table view frames it (`Stage.head_point`), the
-  close play views stop at the board's own edge.
+  close play views stop at the board's own edge. ENSEMBLE has none (Guillaume, 2026-12-15: "remove altogether, keep just the board").
   The display animates inside a clipped child (`_screen`, drawn by `_draw_screen`): the score rolls up and
   punches on awards >= 25,000 with floating "+points" tags, callouts slide in letter by letter, `BIG_NEWS`
   flashes in inverse video with sparks and a shimmer, `ALERTS` blink and shake, sub lines type on, long

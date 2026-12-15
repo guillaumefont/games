@@ -1,6 +1,5 @@
 board: {id: ensemble, name: ENSEMBLE, about: 'Designed step by step with Guillaume: 3 ramps (one two-way), a wall flipper, target banks, blocks and covers'}
 table: {length: 107, ramps_outside: true, corner: square, shooter_top: 40, corner_r: 8.0, labels: false, kickbacks: 2, covers: hidden, mouth_plastics: false, frame: false, pins_as_walls: true}
-decor: {awning: {stripes: 14, colors: [red, paper]}}   # the board's own decoration, not the game's (Guillaume, 2026-12-15)
 bottom:
   align: true
   inlane_stub: false
