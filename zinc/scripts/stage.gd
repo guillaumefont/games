@@ -67,6 +67,7 @@ func setup(s: Sim) -> void:
 	font = load("res://fonts/Inter-Variable.ttf")
 	_light()
 	_cabinet()
+	_decor()
 	_playfield()
 	_walls()
 	_blocks()
@@ -356,6 +357,99 @@ func _cabinet() -> void:
 		wall(arc[i] - d * 0.08, arc[i + 1] + d * 0.08, 2.4, 0.4, mat(ZINC, 0.35, 0.6), rail_h, false)
 	# lockdown bar at the front
 	box(Vector3(Table.W + 4.6, 3.0, 3.0), v3(Vector2(Table.W * 0.5, -10.2), 1.2), mat(ZINC, 0.35, 0.6))
+
+
+# ---------------------------------------------------------------- the board's decoration
+
+## The board's own decoration above its head (spec.decor), not the game's: each board can have
+## its own, or none (Guillaume, 2026-12-15: the striped storefront awning left the top of the
+## screen, "it should be a decoration linked to this pinball board, it may change from one to
+## another"). Pure looks: nothing here is in the sim.
+##   decor: {awning: {stripes: 14, colors: [red, paper], depth: 5}}
+## awning: a café awning across the head of the cabinet, behind the board's top edge, sloping
+## down toward the player and ending in scallops right at the edge.
+const AWNING_BACK_H := 6.0     # cm above the board at the wall
+const AWNING_FRONT_H := 3.5    # at the scalloped edge
+
+
+static func awning(spec: Dictionary) -> Dictionary:
+	var d: Variant = spec.get("decor", {})
+	if not (d is Dictionary) or not d.has("awning"):
+		return {}
+	var a: Dictionary = d.awning if d.awning is Dictionary else {}
+	return {"stripes": int(a.get("stripes", 14)), "depth": float(a.get("depth", 5.0)),
+		"colors": a.get("colors", ["red", "paper"])}
+
+
+## The farthest point the full view must show: the board's top edge, or its decoration's.
+static func head_point(spec: Dictionary) -> Vector3:
+	var aw := awning(spec)
+	if aw.is_empty():
+		return Vector3(Table.ARC_C.x, 2, -Table.L - 0.5)
+	return Vector3(Table.W * 0.5, AWNING_BACK_H, -Table.L - float(aw.depth) - 0.3)
+
+
+static func _decor_colour(c: Variant) -> Color:
+	match str(c):
+		"red": return RED
+		"paper": return PAPER
+		"cream": return CREAM
+		"green": return GREEN
+		"zinc": return ZINC
+	return Color(str(c))
+
+
+func _decor() -> void:
+	var aw := awning(sim.table.spec)
+	if aw.is_empty():
+		return
+	var n: int = maxi(2, aw.stripes)
+	var x0 := -2.2
+	var x1 := Table.W + 2.2
+	var s := (x1 - x0) / n
+	var r := s * 0.5
+	var depth: float = aw.depth
+	var front := Table.L + r             # the scallops' tips land on the board's top edge
+	var back := front + depth
+	var cols: Array = aw.colors
+	# a point on the canvas: v = distance from the back edge along the table (past `depth` on the
+	# scallops), on the slope from the back's height down to the front's
+	var at := func(u: float, v: float) -> Vector3:
+		var k := v / depth
+		return Vector3(u, lerpf(AWNING_BACK_H, AWNING_FRONT_H, k), -(back - v))
+	var slope := Vector3(0, depth, AWNING_BACK_H - AWNING_FRONT_H).normalized()
+	for i in n:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		st.set_normal(slope)
+		var a := x0 + i * s
+		var b := a + s
+		var quad := [at.call(a, 0.0), at.call(b, 0.0), at.call(b, depth), at.call(a, depth)]
+		for k in [0, 1, 2, 0, 2, 3]:
+			st.add_vertex(quad[k])
+		# the scallop: a half disc past the front edge
+		var c: Vector3 = at.call(a + r, depth)
+		var m := 12
+		for j in m:
+			var t0 := PI * j / m
+			var t1 := PI * (j + 1) / m
+			st.add_vertex(c)
+			st.add_vertex(at.call(a + r + cos(t0) * r, depth + sin(t0) * r))
+			st.add_vertex(at.call(a + r + cos(t1) * r, depth + sin(t1) * r))
+		var mt := own_mat(_decor_colour(cols[i % cols.size()]))
+		mt.cull_mode = BaseMaterial3D.CULL_DISABLED
+		var mi := MeshInstance3D.new()
+		mi.mesh = st.commit()
+		mi.material_override = mt
+		mi.name = "Awning%d" % i
+		add_child(mi)
+	# the rail it hangs from, along the back
+	var rail := CylinderMesh.new()
+	rail.top_radius = 0.35
+	rail.bottom_radius = 0.35
+	rail.height = x1 - x0 + 1.0
+	var ri := add_mesh(rail, mat(ZINC, 0.35, 0.6), Vector3((x0 + x1) * 0.5, AWNING_BACK_H, -back))
+	ri.rotation.z = PI * 0.5
 
 
 ## Holes in the board (spec.cutouts; Guillaume, 2026-12-13: "removed from the board so we can see

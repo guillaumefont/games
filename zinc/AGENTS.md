@@ -55,7 +55,11 @@ copy a table's toys, modes or look.
   Clean look: flat soft colours, white sun + ambient, no bloom. The playfield art is drawn once in a
   SubViewport (`PlayfieldArt`); lamps (inserts) are unshaded flat meshes recoloured each frame from
   the rules (`_lamps`); Label3D for text lying on the table.
-- `scripts/backglass.gd`: the backbox at the top (awning, title, amber dot-matrix display, pause button).
+- `scripts/backglass.gd`: the backbox at the top (title, painted score display, pause button). No awning
+  there since 2026-12-15 (Guillaume: "it should be a decoration linked to this pinball board"): a board's
+  decoration is `decor:` in its description (`decor: {awning: {stripes, colors, depth}}`), built in 3D
+  above the board's head by `Stage._decor`; the whole-table view frames it (`Stage.head_point`), the
+  close play views stop at the board's own edge.
   The display animates inside a clipped child (`_screen`, drawn by `_draw_screen`): the score rolls up and
   punches on awards >= 25,000 with floating "+points" tags, callouts slide in letter by letter, `BIG_NEWS`
   flashes in inverse video with sparks and a shimmer, `ALERTS` blink and shake, sub lines type on, long

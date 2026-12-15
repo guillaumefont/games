@@ -185,7 +185,11 @@ func _fit_camera() -> void:
 	# its bottom edge at the screen's bottom (above the gesture bar), the arch at the top.
 	var bottom := size.y - _safe_bottom() * size.y / maxf(1.0, ui.get_viewport_rect().size.y)
 	var low_pt := Vector3(Table.W * 0.5, 0, 1.0)
-	var top_pt := Vector3(Table.ARC_C.x, 2, -Table.L - 0.5)
+	# the whole-table view shows the board's decoration above its head too (the awning,
+	# Stage.head_point); the play views stop at the board's own top edge (`edge_pt`), so a
+	# decoration never makes the table scroll or shrink while playing
+	var edge_pt := Vector3(Table.ARC_C.x, 2, -Table.L - 0.5)
+	var top_pt := Stage.head_point(sim.table.spec) if sim != null else edge_pt
 	var pts := [Vector3(-0.5, 2, 1.0), Vector3(Table.W + 0.5, 2, 1.0), Vector3(-0.5, 2, -Table.ARC_C.y),
 		Vector3(Table.W + 0.5, 2, -Table.ARC_C.y), top_pt]
 	var target := Vector3(Table.W * 0.5, 0, -Table.L * 0.47)
@@ -226,7 +230,7 @@ func _fit_camera() -> void:
 	var seen := _table_y_at(size.y * 0.16)
 	var ht := lt
 	ht.z = _slide(lt, lfwd, ld, func() -> bool:
-		return cam.unproject_position(top_pt).y < size.y * 0.004)
+		return cam.unproject_position(edge_pt).y < size.y * 0.004)
 	_aim(ht, lfwd, ld)
 	_pose_high = cam.transform
 	_follow_y0 = seen - 14.0

@@ -185,12 +185,8 @@ func _draw() -> void:
 	var w := size.x
 	var h := size.y
 	draw_rect(Rect2(0, 0, w, h), Stage.CREAM)
-	var aw := AWNING + inset
-	var stripe := w / 14.0
-	for i in 14:
-		var c := Stage.RED if i % 2 == 0 else Stage.PAPER
-		draw_rect(Rect2(i * stripe, 0, stripe + 1, aw - stripe * 0.25), c)
-		draw_circle(Vector2(i * stripe + stripe * 0.5, aw - stripe * 0.25), stripe * 0.5, c)
+	# no awning stripes here (Guillaume, 2026-12-15): the awning is the board's decoration now
+	# (spec.decor, Stage._decor), so it can change from one board to another
 	# pause button and the name, up in the top corners beside the notch
 	var pr := pause_rect()
 	var rr := _corner_r()
