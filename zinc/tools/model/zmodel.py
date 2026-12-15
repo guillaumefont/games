@@ -1046,19 +1046,21 @@ def _sparse(path, z, step):
 
 # ------------------------------------------------------------------ pops, top lanes, rails, targets, scoop
 def _pops(b, pops):
-    ps = [cell(p) for p in pops]
-    b.spec["bumpers"] = [list(p) for p in ps]
+    # a pop is [x, y] or [x, y, r]: its own radius for a big one (Guillaume, 2026-12-15)
+    ps = [cell(p[:2]) for p in pops]
+    rs = [float(p[2]) if len(p) > 2 else BUMPER_R for p in pops]
+    b.spec["bumpers"] = [list(p) + ([r] if r != BUMPER_R else []) for p, r in zip(ps, rs)]
     for i, p in enumerate(ps):
-        b.solid("bumper", f"pop {i + 1}", [p], BUMPER_R)
+        b.solid("bumper", f"pop {i + 1}", [p], rs[i])
     for i in range(len(ps)):
         for j in range(i + 1, len(ps)):
-            g = dist(ps[i], ps[j]) - 2 * BUMPER_R
+            g = dist(ps[i], ps[j]) - rs[i] - rs[j]
             b.must(g >= POP_GAP_MIN, "Pop spacing", f"pops {i + 1} and {j + 1}: {g:.1f} cm apart (>= {POP_GAP_MIN:.1f})")
     if ps:
         b.ok(True, "Pop spacing", f"{len(ps)} pops, every pair more than a ball + 1 cm apart")
     for i, p in enumerate(ps):
         # the cabinet top: a pop sits clear of it by more than a ball (no pinch against the rim)
-        gap = min(math.hypot(x - p[0], arch_y(x) - p[1]) for x in frange(max(0.0, p[0] - 12), min(52.0, p[0] + 12), 0.25)) - BUMPER_R
+        gap = min(math.hypot(x - p[0], arch_y(x) - p[1]) for x in frange(max(0.0, p[0] - 12), min(52.0, p[0] + 12), 0.25)) - rs[i]
         b.must(gap >= PART_GAP, "Pop clear of the cabinet", f"pop {i + 1}: {gap:.1f} cm from the cabinet top (>= {PART_GAP:.1f})")
 
 
