@@ -330,7 +330,7 @@ physics, drafting, road dirt".
   (starter hatch, roof light pod), Fjord (saloon, bonnet pod), Aurora (wide racer, big wing), all with a white
   roof and snow flaps (`roof_col`, `roof_lights`, `flaps` in `tools/cars/design.py`). Tracks: Frozen Lake,
   Glacier Run, Polar Ring, dedicated (`Tracks.dedicated`: the def sets its own surface): ice cars only (and
-  ice cars only there), no dirt version, `on_ground` leaves them alone, the picker says "Ice cars only". Wider
+  ice cars only there), no dirt version, `on_ground` leaves them alone, blurbs start "Ice only:". Wider
   (20 m) and built from open bends so the slide has room. Look: themes `lake` / `glacier`, `World._ice_glaze`
   (snow-dusted edges, a polished middle, streaks of clear ice), white stud scratches, snow spray off a slide,
   no kerbs or painted edges. Sound: studs scratch (`Tyres.ice`), a turbo five engine, music `ice`.
