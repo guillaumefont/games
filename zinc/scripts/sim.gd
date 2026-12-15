@@ -119,6 +119,7 @@ var ball_no := 0
 var extra_balls := 0
 var mult := 1
 var lanes := [false, false, false, false]
+var lane_n := 4                  # how many top lanes this board has (ENSEMBLE: 3)
 var drops := [false, false, false]
 var standups := [false, false, false]
 var bottles := []              # the mezzanine's bottles hit this round
@@ -179,6 +180,12 @@ func _init(seed_value: int = 1, board: Dictionary = {}) -> void:
 	if not board.is_empty():
 		table = Table.new(board)
 	has_kick_r = int(table.spec.get("kickbacks", 1)) >= 2
+	var top := 0
+	for sn in table.sensors:
+		if sn.kind == "lane":
+			top = maxi(top, sn.id + 1)
+	if top > 0:
+		lane_n = mini(top, 4)
 	# one flash per pop (a board may have more than Le Zinc's three)
 	var pops := 0
 	for c in table.circles:
@@ -335,7 +342,7 @@ func _new_ball(next: bool) -> void:
 	stats = {}
 	ball_save = BALL_SAVE
 	ball_save_armed = true
-	skill_lane = (ball_no * 3 + orders_total) % 4
+	skill_lane = (ball_no * 3 + orders_total) % lane_n
 	_add_ball_in_lane(0.0)
 	_restock_lock()
 	say("BALL %d" % ball_no, "SHOOT FOR THE LIT LANE" if skill_lane >= 0 else "", 2.0)
@@ -1056,11 +1063,11 @@ func _nudge(dir: Vector2) -> void:
 
 func _lane_change(dir: int) -> void:
 	if skill_lane >= 0:
-		skill_lane = posmod(skill_lane + dir, 4)
+		skill_lane = posmod(skill_lane + dir, lane_n)
 		return
 	var l: Array = lanes.duplicate()
-	for i in 4:
-		lanes[i] = l[posmod(i - dir, 4)]
+	for i in lane_n:
+		lanes[i] = l[posmod(i - dir, lane_n)]
 
 
 # ---------------------------------------------------------------- rules
@@ -1145,11 +1152,14 @@ func _on(kind: String, id: int, value: float) -> void:
 		"lane":
 			_count("lane")
 			if lanes[id]:
+				# rolling over a lit lane turns it off again (Guillaume, 2026-12-15: "the ball can
+				# light up an item but also turn it off when it comes back over it")
+				lanes[id] = false
 				add_score(SCORES.lane)
 			else:
 				lanes[id] = true
 				add_score(SCORES.lane_lit)
-				if lanes.all(func(x): return x):
+				if lanes.slice(0, lane_n).all(func(x): return x):
 					lanes = [false, false, false, false]
 					if mult < 5:
 						mult += 1
