@@ -200,6 +200,63 @@ CARS = {
         number="7", number_at=(-0.62, 0.0, 0.34, 0.38),
         wing=(-1.72, -1.98, 0.97),
     ),
+    # Ice cars (Guillaume, 2026-12-15: dedicated cars for the ice tracks). Studded four-wheel-drive
+    # winter racers: a light pod for the dark of the north, snow flaps behind the wheels.
+    # Frost: a short studded hatch, rounder than the rally box, a four-lamp pod on the roof's front edge
+    "frost": dict(
+        tension=0.8,
+        half=[(1.92, 0.0), (1.9, 0.34), (1.8, 0.6), (1.58, 0.8), (1.12, 0.86), (0.72, 0.8), (-0.6, 0.8),
+              (-0.98, 0.86), (-1.45, 0.86), (-1.74, 0.76), (-1.88, 0.5), (-1.9, 0.0)],
+        glass=[[(0.6, -0.64), (0.66, 0.0), (0.6, 0.64), (-1.3, 0.62), (-1.35, 0.0), (-1.3, -0.62)]],
+        roof=[(0.16, -0.58), (0.18, 0.0), (0.16, 0.58), (-1.12, 0.56), (-1.15, 0.0), (-1.12, -0.56)],
+        cabin_in=[[(0.54, -0.52), (0.58, -0.1), (0.34, -0.1), (0.31, -0.52)]],
+        roof_lights=(0.06, 0.46, 4),
+        roof_col="#f1f1ec",
+        centre_slots=[[(1.55, -0.26), (1.55, 0.26), (1.36, 0.22), (1.36, -0.22)]],
+        mirrors=[[(0.58, -0.78), (0.53, -0.95), (0.43, -0.95), (0.46, -0.78)]],
+        flaps=[(0.95, 0.74), (-1.62, 0.74)],
+        trim=[("lamp", "front", 1.62, 0.48, 0.8, 0.03, 0.09), ("dark1", "front", 1.78, -1, 0.42, 0.0, 0.07),
+              ("tail", "back", -1.68, 0.52, 0.82, 0.02, 0.07)],
+        number="3", number_at=(-0.62, 0.0, 0.36, 0.36),
+    ),
+    # Fjord: a long three-box saloon, bonnet and boot clearly apart, a light pod on the bonnet's nose,
+    # bonnet louvres and a lip on the boot
+    "fjord": dict(
+        tension=0.75,
+        half=[(2.35, 0.0), (2.34, 0.4), (2.26, 0.72), (2.02, 0.86), (1.35, 0.88), (0.95, 0.83), (-0.9, 0.83),
+              (-1.3, 0.88), (-2.0, 0.86), (-2.28, 0.72), (-2.34, 0.4), (-2.35, 0.0)],
+        glass=[[(0.86, -0.66), (0.93, 0.0), (0.86, 0.66), (-0.95, 0.64), (-1.0, 0.0), (-0.95, -0.64)]],
+        roof=[(0.38, -0.6), (0.4, 0.0), (0.38, 0.6), (-0.62, 0.6), (-0.64, 0.0), (-0.62, -0.6)],
+        cabin_in=[[(0.78, -0.54), (0.83, -0.1), (0.56, -0.1), (0.52, -0.54)]],
+        roof_lights=(2.0, 0.5, 4),
+        roof_col="#f1f1ec",
+        louvres=[(1.62, 1.2, 0.18, 0.46, 5)],
+        mirrors=[[(0.82, -0.8), (0.77, -0.97), (0.67, -0.97), (0.7, -0.8)]],
+        flaps=[(1.1, 0.76), (-1.55, 0.76)],
+        trim=[("lamp", "front", 2.08, 0.5, 0.84, 0.03, 0.09), ("tail", "back", -2.12, 0.46, 0.86, 0.02, 0.07)],
+        number="21", number_at=(-0.12, 0.0, 0.4, 0.34),
+        wing=(-2.02, -2.16, 0.78),
+    ),
+    # Aurora: a wide, low ice racer on a short body, arches swollen far out over the studded tyres,
+    # roof scoop, louvred bonnet, a tall wing across the whole tail
+    "aurora": dict(
+        tension=0.8,
+        half=[(2.1, 0.0), (2.09, 0.45), (2.0, 0.8), (1.76, 0.99), (1.16, 1.01), (0.8, 0.86), (-0.55, 0.86),
+              (-0.92, 1.03), (-1.6, 1.03), (-1.95, 0.93), (-2.08, 0.6), (-2.1, 0.0)],
+        glass=[[(0.56, -0.62), (0.63, 0.0), (0.56, 0.62), (-1.1, 0.6), (-1.15, 0.0), (-1.1, -0.6)]],
+        roof=[(0.15, -0.56), (0.17, 0.0), (0.15, 0.56), (-0.95, 0.55), (-0.98, 0.0), (-0.95, -0.55)],
+        cabin_in=[[(0.5, -0.5), (0.54, -0.1), (0.3, -0.1), (0.27, -0.5)]],
+        roof_col="#f1f1ec",
+        top_dark=[[(0.0, -0.12), (0.0, 0.12), (-0.3, 0.14), (-0.3, -0.14)]],
+        louvres=[(1.66, 1.12, 0.2, 0.5, 5)],
+        slots=[[(1.7, -0.92), (1.2, -0.95), (1.2, -0.88), (1.7, -0.85)], [(-0.95, -0.95), (-1.5, -0.97), (-1.5, -0.9), (-0.95, -0.88)]],
+        mirrors=[[(0.55, -0.84), (0.5, -1.0), (0.4, -1.0), (0.43, -0.84)]],
+        flaps=[(0.84, 0.86), (-1.7, 0.9)],
+        trim=[("lamp", "front", 1.8, 0.5, 0.9, 0.03, 0.09), ("dark1", "front", 1.95, -1, 0.55, 0.0, 0.08),
+              ("tail", "back", -1.85, 0.55, 0.92, 0.02, 0.07)],
+        number="1", number_at=(-0.62, 0.0, 0.32, 0.36),
+        wing=(-1.8, -2.08, 1.03),
+    ),
 }
 
 
@@ -324,6 +381,11 @@ def draw(cid):
     g.add("light", f'<g {clip}><path d="{bd}" fill="none" stroke="#000" stroke-opacity="0.16" stroke-width="0.3" filter="url(#b2)"/></g>')
     g.add("light", f'<g {clip}><path d="{bd}" fill="none" stroke="#000" stroke-opacity="0.18" stroke-width="0.06" filter="url(#b1)"/></g>')
 
+    # snow flaps hang behind the wheels, just past the body's side (drawn first: the body covers
+    # their top edge)
+    for fx, fy in sp.get("flaps", []):
+        both("part", [(fx, -fy + 0.1), (fx, -fy - 0.08), (fx - 0.06, -fy - 0.08), (fx - 0.06, -fy + 0.1)], SLOT, 0.03)
+
     # mirrors stand off the doors (drawn first: the body's edge covers their stalk)
     for m in sp.get("mirrors", []):
         both("part", m, SLOT, 0.03)
@@ -350,7 +412,11 @@ def draw(cid):
         both("part", pts, GLASS, 0.03)
     for pts in sp.get("cabin_in", []):
         both("part", pts, GLASS_IN, 0.04)
-    if sp.get("roof"):
+    if sp.get("roof") and sp.get("roof_col"):
+        # a roof in a fixed colour (the ice cars' white roof): not paint
+        poly("part", sp["roof"], sp["roof_col"], 0.05)
+        g.add("light", f'<path d="{d_of(sp["roof"])}" fill="none" stroke="#000" stroke-opacity="0.2" stroke-width="0.03" filter="url(#b1)"/>')
+    elif sp.get("roof"):
         poly("paint", sp["roof"], grey(0.78), 0.05)
         g.add("light", f'<path d="{d_of(sp["roof"])}" fill="none" stroke="#000" stroke-opacity="0.2" stroke-width="0.03" filter="url(#b1)"/>')
         g.defs.append(f'<clipPath id="roof"><path d="{d_of(sp["roof"])}"/></clipPath>')
@@ -359,6 +425,14 @@ def draw(cid):
     for pts in sp.get("roof_pieces", []):
         poly("paint", pts, grey(0.8), 0.03)
         g.add("light", f'<path d="{d_of(pts)}" fill="none" stroke="#000" stroke-opacity="0.3" stroke-width="0.025" filter="url(#b1)"/>')
+    if sp.get("roof_lights"):
+        # a light pod: a dark bar carrying n round lamps
+        lx, lhw, ln = sp["roof_lights"]
+        g.add("light", f'<rect x="{lx - 0.09:.3f}" y="{-lhw + 0.02:.3f}" width="0.18" height="{2 * lhw:.3f}" rx="0.06" fill="#000" opacity="0.3" filter="url(#b1)"/>')
+        g.add("part", f'<rect x="{lx - 0.08:.3f}" y="{-lhw:.3f}" width="0.16" height="{2 * lhw:.3f}" rx="0.06" fill="{SLOT}"/>')
+        for k in range(ln):
+            y = -lhw + (2 * lhw) * (k + 0.5) / ln
+            g.add("part", f'<circle cx="{lx + 0.015:.3f}" cy="{y:.3f}" r="{min(0.065, lhw / ln * 0.75):.3f}" fill="{LAMP}"/>')
     for x0, x1, hw, n in sp.get("bars", []):  # slats across an engine cover
         for k in range(n):
             x = x0 + (x1 - x0) * (k + 0.5) / n

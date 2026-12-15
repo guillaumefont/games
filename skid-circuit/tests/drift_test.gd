@@ -403,6 +403,14 @@ func thumb() -> void:
 			for sd in 2:
 				offs[ground] += ThumbDrift.drive(Tracks.by_id(id + ground), tuning, clumsy, sd + 1).get("lost_off", 0) / (ids.size() * 2.0)
 	check(offs["-dirt"] <= offs[""] * 1.1, "a clumsy thumb goes off %.1f times a run on dirt, %.1f on tarmac" % [offs["-dirt"], offs[""]])
+	# ice (Guillaume, 2026-12-15: dedicated ice tracks and cars): the ice cars on the ice tracks are
+	# no harder to keep on the road for the clumsy thumb than the tarmac
+	var ice_ids := Tracks.ALL.filter(func(d): return Tracks.surface(d) == "ice").map(func(d): return d.id)
+	var ice_off := 0.0
+	for id in ice_ids:
+		for sd in 2:
+			ice_off += ThumbDrift.drive(Tracks.by_id(id), tuning, clumsy, sd + 1).get("lost_off", 0) / (ice_ids.size() * 2.0)
+	check(ice_ids.size() >= 3 and ice_off <= offs[""] * 1.1, "a clumsy thumb goes off %.1f times a run on ice (%d tracks), %.1f on tarmac" % [ice_off, ice_ids.size(), offs[""]])
 
 
 ## The drifting keyboard driver (Drift.bot_key with a human's 0.15 s reaction) runs two laps.

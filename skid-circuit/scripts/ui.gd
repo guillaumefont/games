@@ -332,6 +332,7 @@ const CLASS_COLORS := {
 	"gt": Color("#3f7fe0"),
 	"muscle": Color("#7d4fd0"),
 	"rally": Color("#c7832f"),
+	"ice": Color("#2f9fd0"),
 }
 
 

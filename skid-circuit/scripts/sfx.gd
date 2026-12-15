@@ -27,6 +27,9 @@ const CLASS_ENGINES := {
 		"body": 85.0, "sub": 1.0, "rasp": 0.3, "bright": 0.3, "turbo": 0.0, "crackle": 0.55, "vol": 0.8},
 	"rally": {"cyl": 4, "idle": 1100.0, "red": 7800.0, "gears": 5, "uneven": 0.15, "res": 780.0, "ring": 0.4,
 		"body": 190.0, "sub": 0.35, "rasp": 0.75, "bright": 0.55, "turbo": 0.8, "crackle": 1.0, "vol": 1.0},
+	# ice racers: a turbo five, its odd warble between the rally four and the GT six
+	"ice": {"cyl": 5, "idle": 950.0, "red": 7200.0, "gears": 5, "uneven": 0.3, "res": 640.0, "ring": 0.5,
+		"body": 170.0, "sub": 0.5, "rasp": 0.45, "bright": 0.5, "turbo": 0.6, "crackle": 0.6, "vol": 1.0},
 }
 ## Per-car touches by Garage.MODELS id, over the class engine (optional: a car without one still gets
 ## its own variation from its id and ratings).
@@ -52,6 +55,8 @@ var _theirs := PackedFloat32Array()
 var tyres := Tyres.new()
 ## The race is on gravel (a rally stage): the tyres crunch stones instead of scrubbing rubber.
 var gravel := false
+## The race is on ice: studded tyres scratch and hiss.
+var ice := false
 var _shots := {}
 var _players: Array[AudioStreamPlayer] = []
 var _preview_t := -1.0  # garage rev, seconds since it started (-1: none)
@@ -142,7 +147,7 @@ func shot(name: String, vol := 1.0) -> void:
 			return
 
 
-## Plays a music loop: "menu" or a class ("gt", "formula", "muscle", "rally"); quieter during races so
+## Plays a music loop: "menu" or a class ("gt", "formula", "muscle", "rally", "ice"); quieter during races so
 ## the engines come through. Crossfades from the one playing.
 func music(name: String, race := false) -> void:
 	_music_db = -15.0 if race else -9.0
@@ -209,6 +214,7 @@ func update(car: Sim.Car, others: Array, running: bool) -> void:
 			_me.model = car.model
 		_me.drive(car, 1.0)
 		tyres.gravel = gravel
+		tyres.ice = ice
 		tyres.target = car.skid
 		tyres.slip = minf(1.0, absf(car.body_slip))
 		if _me.shifted:
@@ -292,9 +298,11 @@ func _fill() -> void:
 class Tyres:
 	const LEVEL := 0.09         # loudness at a full slide (was ~0.66 as a hiss up to 4 kHz)
 	const GRAVEL_LEVEL := 0.11
+	const ICE_LEVEL := 0.07
 	var target := 0.0           # 0..1, how hard the tyres slide (Sim.Car.skid)
 	var slip := 0.0             # 0..1, slip angle: a wider slide sounds a little brighter
 	var gravel := false
+	var ice := false
 	var _amp := 0.0
 	var _slip := 0.0
 	var _seed := 777
@@ -324,7 +332,20 @@ class Tyres:
 			_wob += (_wob_t - _wob) * 0.004
 			var nz := _noise()
 			var v := 0.0
-			if gravel:
+			if ice:
+				# studs on ice: a thin, bright scratch (noise ~1-2.5 kHz) with fine ticks of ice chips
+				var fc := 1700.0 + 800.0 * _slip
+				var k := 1.0 - exp(-TAU * fc / RATE)
+				_lp1 += (nz - _lp1) * k
+				_lp2 += (_lp1 - _lp2) * k
+				var hk := 1.0 - exp(-TAU * 900.0 / RATE)
+				_hp += (_lp2 - _hp) * hk
+				v = (_lp2 - _hp) * 2.2 * _wob
+				if _noise() > 1.0 - 0.003 * _amp:
+					_stone = 0.3 + 0.4 * (0.5 + 0.5 * _noise())
+				_stone *= 0.992
+				v = (v + nz * _stone * 0.35) * ICE_LEVEL
+			elif gravel:
 				# rumble: noise under ~300 Hz
 				var fc := 220.0 + 160.0 * _slip
 				var k := 1.0 - exp(-TAU * fc / RATE)

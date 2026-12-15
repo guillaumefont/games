@@ -26,6 +26,11 @@ const MODELS := [
 	# want to play old ones"): the 2010s car is the rally starter.
 	{"id": "r10", "name": "Arches", "blurb": "2010s: wide arches, short and nimble", "rating": {"pow": 4, "ang": 6, "ctl": 5}, "price": 0},
 	{"id": "r20", "name": "Hybrid", "blurb": "2020: the big wing, the most of everything", "rating": {"pow": 7, "ang": 7, "ctl": 6}, "price": 12000},
+	# Ice cars (Guillaume, 2026-12-15: "develop dedicated cars as well ... not yet for ice"): studded
+	# tyres, four-wheel drive, raced on the ice tracks only. Frost is the ice starter.
+	{"id": "frost", "name": "Frost", "blurb": "Studded hatch, roof lights, snow flaps", "rating": {"pow": 3, "ang": 6, "ctl": 4}, "price": 0},
+	{"id": "fjord", "name": "Fjord", "blurb": "Four-wheel-drive saloon on long studs", "rating": {"pow": 5, "ang": 6, "ctl": 6}, "price": 6000},
+	{"id": "aurora", "name": "Aurora", "blurb": "Wide ice racer, swollen arches, big wing", "rating": {"pow": 7, "ang": 8, "ctl": 6}, "price": 13000},
 ]
 const STATS := ["pow", "ang", "ctl"]
 const STAT_NAMES := {"pow": "Power", "ang": "Angle", "ctl": "Control"}

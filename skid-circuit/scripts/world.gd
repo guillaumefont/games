@@ -11,6 +11,10 @@ const THEMES := {
 	# rally stages (gravel): "dust" colours the clouds the cars throw up, "skid" the grooves they cut
 	"forest": {"grass": Color("#557f3e"), "grass2": Color("#4d7638"), "road": Color("#a68559"), "props": [Color("#24533a"), Color("#2c6142"), Color("#1d4730")], "wall": Color("#e0b85c"), "sand": Color("#8d6c47"), "kind": "pine", "dust": Color(0.72, 0.6, 0.42), "skid": Color(0.42, 0.31, 0.19)},
 	"quarry": {"grass": Color("#e2b07c"), "grass2": Color("#d9a571"), "road": Color("#b0603c"), "props": [Color("#8c4a32"), Color("#9e5a3c"), Color("#7a3f2b")], "wall": Color("#f2f0ea"), "sand": Color("#c98a5a"), "kind": "rock", "dust": Color(0.8, 0.5, 0.33), "skid": Color(0.45, 0.2, 0.12)},
+	# frozen lakes (ice tracks): snow beside a pale blue sheet of ice; the studs cut white scratches and
+	# a slide throws up a fine spray of snow and ice
+	"lake": {"grass": Color("#eef3f7"), "grass2": Color("#e4ecf2"), "road": Color("#9fc7db"), "props": [Color("#2c5a45"), Color("#356b52"), Color("#264d3c")], "wall": Color("#1f6fb2"), "sand": Color("#dbe6ee"), "kind": "pine", "dust": Color(0.94, 0.97, 1.0), "skid": Color(0.96, 0.99, 1.0, 0.7)},
+	"glacier": {"grass": Color("#e9f0f5"), "grass2": Color("#dde7ee"), "road": Color("#8fbfd6"), "props": [Color("#7d8a96"), Color("#6c7884"), Color("#8e9aa5")], "wall": Color("#e2402f"), "sand": Color("#d3e0ea"), "kind": "rock", "dust": Color(0.94, 0.97, 1.0), "skid": Color(0.96, 0.99, 1.0, 0.7)},
 	# moorland for the dirt-only Moor Snake: olive heath, peaty track, heather clumps and grey stones
 	"heath": {"grass": Color("#8c8a58"), "grass2": Color("#827f50"), "road": Color("#7a5d43"), "props": [Color("#7d4f7a"), Color("#8e5b88"), Color("#6c6a64")], "wall": Color("#e8e2d0"), "sand": Color("#6b5a44"), "kind": "tree", "dust": Color(0.62, 0.52, 0.4), "skid": Color(0.33, 0.24, 0.17)},
 	"snow": {"grass": Color("#eef2f5"), "grass2": Color("#e3e9ee"), "road": Color("#565c66"), "props": [Color("#2c5a45"), Color("#356b52"), Color("#264d3c")], "wall": Color("#c0392b"), "sand": Color("#d5dde4"), "kind": "pine"},
@@ -22,6 +26,7 @@ const SKID_CHUNKS := 18
 var track: Sim.Track
 var theme: Dictionary
 var gravel := false  # a rally stage: dust behind every car, grooves instead of rubber
+var ice := false  # a frozen lake: snow spray off a slide, white scratches instead of rubber
 var race: Sim.Race
 var bounds := Rect2()
 var cam: Camera2D
@@ -57,6 +62,7 @@ func setup(t: Sim.Track) -> void:
 	track = t
 	theme = THEMES.get(t.def.get("theme", "pines"), THEMES.pines)
 	gravel = t.def.get("surface", "tarmac") == "gravel"
+	ice = t.def.get("surface", "tarmac") == "ice"
 	_rng.seed = hash(t.def.id)
 	var minp := Vector2(INF, INF)
 	var maxp := Vector2(-INF, -INF)
@@ -79,7 +85,7 @@ func setup(t: Sim.Track) -> void:
 	clip_guide = ClipGuide.new_for(self)
 	add_child(clip_guide)
 	_crowd = Crowd.new()
-	_crowd.build(t, gravel, _stand)
+	_crowd.build(t, gravel or ice, _stand)
 	add_child(_crowd)
 	move_child(_crowd, _ground.get_index() + 1)  # on the ground, under the skid marks and cars
 	var props := Props.new()
@@ -304,6 +310,8 @@ func _road_surface(parent: Node2D) -> void:
 	parent.add_child(_band_mesh(-t.half, t.half, always.call(th.road)))
 	if gravel:
 		_dirt_ruts(parent)
+	elif ice:
+		_ice_glaze(parent)
 	for sg in [-1, 1]:
 		# kerbs only on the inside of the bends (Guillaume, 2026-12-06)
 		var kerb_on := PackedByteArray()
@@ -311,8 +319,8 @@ func _road_surface(parent: Node2D) -> void:
 		for i in t.n:
 			kerb_on[i] = 1 if t.kerb_side[i] == sg else 0
 		parent.add_child(_kerb_mesh(sg * t.half, sg * (t.half + 1.4), kerb_on))
-		if gravel:
-			continue  # a gravel road has no painted edge
+		if gravel or ice:
+			continue  # a gravel road or a ploughed lake has no painted edge
 		parent.add_child(_band_mesh(sg * (t.half - 0.6), sg * (t.half - 0.3), always.call(Color(1, 1, 1, 0.75))))
 
 
@@ -375,6 +383,80 @@ func _dirt_ruts(parent: Node2D) -> void:
 			var cb1 := Color(base, amax * p1[2] * fj)
 			verts.append_array([a0, a1, b1, a0, b1, b0])
 			cols.append_array([ca0, ca1, cb1, ca0, cb1, cb0])
+	if verts.is_empty():
+		return
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_COLOR] = cols
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var mi := MeshInstance2D.new()
+	mi.mesh = m
+	parent.add_child(mi)
+
+
+## Ice tracks: a ploughed sheet of ice. Snow dusts its edges (whiter, fading into the banks), the
+## middle is polished glassy and paler where the cars run, and a few long darker streaks of clear ice
+## run along it. Soft-edged, one strip like the dirt ruts. Looks only: grip is the same everywhere.
+const ICE_PROFILE := [
+	# [offset / half width, colour (0 snow, 1 polish, 2 clear ice), strength]
+	[-1.0, 0, 0.85], [-0.86, 0, 0.35], [-0.7, 0, 0.0],
+	[-0.5, 1, 0.0], [-0.25, 1, 0.55], [0.1, 1, 0.55], [0.4, 1, 0.0],
+	[0.7, 0, 0.0], [0.86, 0, 0.35], [1.0, 0, 0.85],
+]
+const ICE_STREAKS := [[-0.62, 0.05], [-0.1, 0.03], [0.48, 0.04]]  # [offset, half width] / half width
+
+
+func _ice_glaze(parent: Node2D) -> void:
+	var t := track
+	var road: Color = theme.road
+	var snow: Color = theme.grass
+	var polish := road.lerp(Color(1, 1, 1), 0.35)
+	var clear := road.darkened(0.18)
+	var verts := PackedVector2Array()
+	var cols := PackedColorArray()
+	var ph := float(hash(t.def.id) % 1000)
+	var quad := func(i: int, j: int, o0: float, o1: float, c0i: Color, c1i: Color, c0j: Color, c1j: Color, wi: float, wj: float) -> void:
+		var a0 := t.pos(i, o0 * t.half + wi)
+		var a1 := t.pos(i, o1 * t.half + wi)
+		var b0 := t.pos(j, o0 * t.half + wj)
+		var b1 := t.pos(j, o1 * t.half + wj)
+		verts.append_array([a0, a1, b1, a0, b1, b0])
+		cols.append_array([c0i, c1i, c1j, c0i, c1j, c0j])
+	for i in t.n:
+		if _layer >= 0 and t.over[i] != _layer:
+			continue
+		var j := (i + 1) % t.n
+		var si := i * t.ds
+		var sj := si + t.ds
+		for k in ICE_PROFILE.size() - 1:
+			var p0: Array = ICE_PROFILE[k]
+			var p1: Array = ICE_PROFILE[k + 1]
+			if p0[1] != p1[1] or (p0[2] == 0.0 and p1[2] == 0.0):
+				continue
+			var base: Color = snow if p0[1] == 0 else polish
+			# the snow on the edges comes and goes in drifts; the polish follows the cars' line
+			var fi := 1.0
+			var fj := 1.0
+			if p0[1] == 0:
+				fi = 0.75 + 0.25 * sin(si / 13.0 + ph + p0[0] * 5.0)
+				fj = 0.75 + 0.25 * sin(sj / 13.0 + ph + p0[0] * 5.0)
+			var wi := 0.0 if p0[1] == 0 else t.line_d[i] * 0.5
+			var wj := 0.0 if p0[1] == 0 else t.line_d[j] * 0.5
+			quad.call(i, j, p0[0], p1[0], Color(base, p0[2] * fi), Color(base, p1[2] * fi), Color(base, p0[2] * fj), Color(base, p1[2] * fj), wi, wj)
+		# long streaks of clear (darker) ice, fading in and out
+		for sk: Array in ICE_STREAKS:
+			var ai := maxf(0.0, sin(si / 37.0 + ph * 1.7 + sk[0] * 9.0)) * 0.5
+			var aj := maxf(0.0, sin(sj / 37.0 + ph * 1.7 + sk[0] * 9.0)) * 0.5
+			if ai <= 0.0 and aj <= 0.0:
+				continue
+			var wi2 := sin(si / 19.0 + ph) * 0.6
+			var wj2 := sin(sj / 19.0 + ph) * 0.6
+			var o0: float = sk[0] - sk[1]
+			var o1: float = sk[0] + sk[1]
+			quad.call(i, j, o0, sk[0], Color(clear, 0.0), Color(clear, ai), Color(clear, 0.0), Color(clear, aj), wi2, wj2)
+			quad.call(i, j, sk[0], o1, Color(clear, ai), Color(clear, 0.0), Color(clear, aj), Color(clear, 0.0), wi2, wj2)
 	if verts.is_empty():
 		return
 	var arr := []
@@ -460,9 +542,14 @@ func tick_effects(dt: float) -> void:
 			if sl > 8.0 and _rng.randf() < 0.2 + c.skid * 0.45:
 				var w := wl if _rng.randf() < 0.5 else wr
 				_fx.puff(w, -spd * 0.08 + Vector2(_rng.randf() - 0.5, _rng.randf() - 0.5) * 2.0, "dust", 0.55 + c.skid * 0.8 + sl / 80.0)
+		elif ice and c.level == 0:
+			# ice: a slide throws a fine spray of snow and ice off the studs
+			if c.skid > 0.25 and _rng.randf() < c.skid * 0.3:
+				var w := wl if _rng.randf() < 0.5 else wr
+				_fx.puff(w, -spd * 0.05 + Vector2(_rng.randf() - 0.5, _rng.randf() - 0.5) * 3.0, "dust", 0.3 + c.skid * 0.45)
 		elif c.skid > 0.35 and _rng.randf() < c.skid * 0.3:
 			_fx.puff(wl if _rng.randf() < 0.5 else wr, spd * 0.2, "smoke", 0.8 + c.skid)
-		if gravel:
+		if gravel or ice:
 			pass  # its dust is above
 		elif c.surface == "grass" and spd.length() > 6.0 and _rng.randf() < 0.5:
 			_fx.puff(rear, -spd * 0.1 + Vector2(_rng.randf() - 0.5, _rng.randf() - 0.5) * 3.0, "dust", 1.0)

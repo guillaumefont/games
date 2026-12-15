@@ -12,7 +12,7 @@ func check(ok: bool, what: String) -> void:
 
 
 func _init() -> void:
-	for name in ["menu", "gt", "formula", "muscle", "rally"]:
+	for name in ["menu", "gt", "formula", "muscle", "rally", "ice"]:
 		var s = load("res://music/%s.ogg" % name)
 		check(s is AudioStreamOggVorbis and s.get_length() > 20.0, "music %s loads (%.1f s)" % [name, s.get_length() if s else 0.0])
 	for k in Sim.CLASS_MODELS:

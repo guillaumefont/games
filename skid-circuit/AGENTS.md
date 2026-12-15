@@ -320,3 +320,19 @@ physics, drafting, road dirt".
   point: 0.45 of the wheel on tarmac, 0.2 on dirt, or a key tap) trims the angle and the path keeps bending
   round the bend; more countersteer straightens it; past the slide point it still flicks into the opposite
   slide (links and rivals rely on that). `tools/probe/overshoot.gd` prints the recovery.
+- **Ice** (Guillaume, 2026-12-15: "Did you create dedicated circuits for dirt and ice?", then "Yes, do it. And
+  develop dedicated cars as well. There are dedicated cars for tarmac, for dirt, but not yet for ice"). A third
+  ground, `"surface": "ice"`. Per-ground handling numbers are `<key>_<ground>` in `Sim.TUNING`, read through
+  `Sim.gk(tun, key, ground)` (falls back to tarmac) and `Sim.ground_of(def)`: `ice` is the grip share on ice,
+  `top_ice` its top speed, `onset/slide_from/kick/wheel_from/angle_from/hold_ice` the slide (lets go early and
+  gently, the angle settles slowly: long floating slides that scrub little speed). The `ice` class (studded
+  tyres, `Sim.CLASSES.ice`) keeps more grip on ice (`ice` 0.62 vs 0.42) and comes back lazily. Cars: Frost
+  (starter hatch, roof light pod), Fjord (saloon, bonnet pod), Aurora (wide racer, big wing), all with a white
+  roof and snow flaps (`roof_col`, `roof_lights`, `flaps` in `tools/cars/design.py`). Tracks: Frozen Lake,
+  Glacier Run, Polar Ring, dedicated (`Tracks.dedicated`: the def sets its own surface): ice cars only (and
+  ice cars only there), no dirt version, `on_ground` leaves them alone, blurbs start "Ice only:". Wider
+  (20 m) and built from open bends so the slide has room. Look: themes `lake` / `glacier`, `World._ice_glaze`
+  (snow-dusted edges, a polished middle, streaks of clear ice), white stud scratches, snow spray off a slide,
+  no kerbs or painted edges. Sound: studs scratch (`Tyres.ice`), a turbo five engine, music `ice`.
+  Measured with `tools/probe/ice.gd` (thumbs): the clumsy thumb leaves the ice ~5 times a run vs ~9 on tarmac,
+  the steady one ~0; `top_ice` 0.82 made the clumsy one go off 11 times. Numbers are my picks; tune on his feel.

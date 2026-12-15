@@ -147,6 +147,7 @@ func built(def: Dictionary) -> Sim.Track:
 func start_race(def: Dictionary, opts := {}) -> void:
 	track_def = def
 	sfx.gravel = def.get("surface", "tarmac") == "gravel"
+	sfx.ice = def.get("surface", "tarmac") == "ice"
 	var t := built(def)
 	if world.track != t:
 		world.setup(t)
@@ -756,7 +757,7 @@ func show_tracks(kind: String) -> void:
 
 ## The cars you can drive on a circuit: those you own in the classes that drive there (garage order),
 ## or the class's own car when you have none of them. A circuit as the menus list it (tarmac) is driven
-## by every class: rally cars take its dirt version. A dirt-only circuit is driven by rally cars alone.
+## by every class: rally cars take its dirt version. A dedicated circuit (dirt-only, ice) is driven by its own class alone.
 static func cars_for(d: Dictionary) -> Array:
 	var classes := Sim.track_classes(d)
 	if d.id == Tracks.menu_id(d.id) and not Tracks.dedicated(d):
