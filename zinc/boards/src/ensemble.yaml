@@ -190,7 +190,6 @@ tracks:
     curve: bezier
     share: A
     pull: 0.0
-    flare: {right: 1.5, len: 4.0}
 rails:
   kickback deflector:
     pts:
@@ -246,10 +245,10 @@ lanes:
   y: [98, 102]
 upper:
 - name: ramp 3 flipper
-  pivot: [16.05, 58.17]
+  pivot: [16.50, 56.20]
   side: left
   length: 6
-  rest: -72
+  rest: -70
   up: -34.0
   speed: 90
 gates:
@@ -336,17 +335,25 @@ blocks:
     - [40.29, 45.13]
     - [39.04, 43.63]
     style: hidden
+  # fills the sliver between the lowered flipper and the back lane wall (no pinch); hidden, it sits under the flipper
+  upper flipper / back lane strip:
+    pts:
+    - [14.79, 56.89]
+    - [16.50, 56.20]
+    - [18.04, 50.37]
+    - [17.32, 50.06]
+    style: hidden
   wall flipper cap:
     pts:
-    - [13.8, 59.29]
-    - [16.18, 58.17]
-    - [17.2, 58.89]
-    - [15.9, 61.89]
-    - [15.4, 63.3]
-    - [15.1, 68.2]
-    - [11.3, 68.2]
-    - [12.6, 63.3]
-    - [13.25, 61.39]
+    - [14.25, 57.32]
+    - [16.63, 56.20]
+    - [17.65, 56.92]
+    - [16.35, 59.92]
+    - [15.85, 61.33]
+    - [15.10, 68.20]
+    - [11.30, 68.20]
+    - [13.05, 61.33]
+    - [13.70, 59.42]
   behind the ramp 2/3 drop row:
     pts:
     - [30.75, 55.9]

@@ -33,6 +33,8 @@ var spinner: Node3D
 var spinner_angle := 0.0
 var plunger: Node3D
 var inserts := {}                # name -> [StandardMaterial3D, Color]
+var beacons := {}                # name -> [[Node3D, Array of ring nodes]...]: the next-target lights
+var _beam_tex: GradientTexture2D
 var _ball_mesh: SphereMesh
 var _ball_mat: StandardMaterial3D
 var _time := 0.0
@@ -1687,13 +1689,16 @@ func _gen_inserts() -> void:
 	for i in ramps.size():
 		var c := Board.v2(ramps[i].mouth)
 		var d := Board.v2(ramps[i].dir).normalized()
-		insert("ramp" if i == 0 else "wire", arrow(c - d * 7.5, -d.angle() + PI / 2, 1.7), GREEN if i == 0 else AMBER)
+		# a light beacon on the shot instead of a painted arrow (Guillaume, 2026-12-15: "take
+		# advantage of the digital nature of the game and put another indicator as to where the
+		# next target is"; "light beacon, but it gets transparent progressively towards the top")
+		if c.x < Table.PLAY_W:     # not the launch ramp, which starts in the shooter lane
+			beacon("ramp" if i == 0 else "wire", c + d * 1.5)
 	for o in spec.get("orbits", []):
 		var x: float = o.guide_x * 0.5 if o.side == "left" else (o.guide_x + Table.PLAY_W) * 0.5
-		insert("orbit" if o.side == "left" else "orbit_r", arrow(Vector2(x, o.y0 + 6.0), 0.0, 1.4), AMBER)
+		beacon("orbit" if o.side == "left" else "orbit_r", Vector2(x, o.y0 + 6.0))
 	if sim.table.has_scoop:
-		var ins := sim.table.scoop + (sim.table.scoop_kick.normalized() * 4.2 if not sim.table.lock_slots.is_empty() else Vector2(0, -3.6))
-		insert("scoop", circle_poly(ins, 1.0, 16), RED)
+		beacon("scoop", sim.table.scoop)
 	for i in 4:
 		var p := Vector2(18.75 + i * 3.5, 31.4)
 		insert("mult%d" % i, circle_poly(p, 1.25, 20), AMBER)
@@ -1703,7 +1708,69 @@ func _gen_inserts() -> void:
 	insert("kickback", arrow(Vector2(2.2, _kick_y() + 1.0), 0.0, 1.4), AMBER)
 
 
+## A next-target beacon: a column of light standing on the shot, fading out toward the top, and
+## rings pulsing on the floor round its foot. Hidden until lamp() lights it.
+func beacon(name: String, at: Vector2) -> void:
+	if _beam_tex == null:
+		var g := Gradient.new()
+		g.set_color(0, Color(1, 1, 1, 0.0))
+		g.set_color(1, Color(1, 1, 1, 0.55))
+		_beam_tex = GradientTexture2D.new()
+		_beam_tex.gradient = g
+		_beam_tex.width = 4
+		_beam_tex.height = 64
+		_beam_tex.fill_from = Vector2(0, 0)
+		_beam_tex.fill_to = Vector2(0, 1)
+	var root := Node3D.new()
+	root.position = v3(at, 0.0)
+	root.visible = false
+	add_child(root)
+	var bm := StandardMaterial3D.new()
+	bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	bm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	bm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	bm.albedo_color = Color(1.0, 0.78, 0.35)
+	bm.albedo_texture = _beam_tex
+	var cm := CylinderMesh.new()
+	cm.top_radius = 2.0
+	cm.bottom_radius = 2.4
+	cm.height = 16.0
+	cm.cap_top = false
+	cm.cap_bottom = false
+	cm.radial_segments = 32
+	var beam := add_mesh(cm, bm, Vector3(0, 8.0, 0), root)
+	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var rings := []
+	for k in 3:
+		var tm := TorusMesh.new()
+		tm.inner_radius = 2.35
+		tm.outer_radius = 2.6
+		tm.rings = 32
+		var rm := StandardMaterial3D.new()
+		rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		rm.albedo_color = Color(1.0, 0.7, 0.25, 0.8)
+		var ri := add_mesh(tm, rm, Vector3(0, 0.08, 0), root)
+		ri.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		rings.append(ri)
+	if not beacons.has(name):
+		beacons[name] = []
+	beacons[name].append([root, rings])
+
+
 func lamp(name: String, on: bool, blink: bool = false) -> void:
+	if beacons.has(name):
+		for b in beacons[name]:
+			var root: Node3D = b[0]
+			root.visible = on
+			if on:
+				# the rings ripple out from the foot of the beam and fade
+				for k in 3:
+					var f := fmod(_time * 0.8 + k / 3.0, 1.0)
+					var ri: MeshInstance3D = b[1][k]
+					ri.scale = Vector3.ONE * (1.0 + f * 0.9)
+					(ri.material_override as StandardMaterial3D).albedo_color.a = 0.85 * (1.0 - f)
 	if not inserts.has(name):
 		return     # not on this board
 	var e: Array = inserts[name]
