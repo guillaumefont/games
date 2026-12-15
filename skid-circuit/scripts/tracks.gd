@@ -7,7 +7,9 @@ extends RefCounted
 ## version, every other car the tarmac one.
 ## width: road width (widened ~25% on 2026-12-07, Guillaume: "Make the road larger"). runoff: grass between the kerb and the tyre wall. theme: the look.
 ## class: the kind of car it is raced with (Sim.CLASSES, "gt" by default); surface: "tarmac"
-## (default) or "gravel" (rally stages: looser, no kerbs).
+## (default), "gravel" (rally stages: looser, no kerbs) or "ice" (frozen lakes: ice cars only).
+## A track that sets its own surface is dedicated to it (Tracks.dedicated): raced only by its class,
+## listed as it is, with no dirt version.
 
 const ALL := [
 	# A drift track (Guillaume, 2026-12-11, after playing drift mode: "Sliding feels good but the track
@@ -45,6 +47,25 @@ const ALL := [
 		"width": 17.0, "runoff": 5.0, "theme": "desert",
 		"points": [[0, 0], [110, 0], [190, -15], [240, -60], [245, -120], [210, -160], [150, -165], [110, -140], [95, -100], [60, -80], [20, -95], [0, -135], [20, -180], [70, -210], [140, -225], [200, -240], [215, -275], [180, -295], [100, -290], [20, -280], [-60, -250], [-100, -200], [-100, -130], [-120, -80], [-100, -30], [-55, -4]],
 	},
+	# Ice tracks (Guillaume, 2026-12-15: "Did you create dedicated circuits for dirt and ice?", then
+	# "Yes, do it. And develop dedicated cars as well"). Ploughed out of frozen lakes, raced by the ice
+	# cars only. Wider than the tarmac tracks and built from long, open bends: on ice the slide starts
+	# early and floats, so the bends give it room to be set up and carried.
+	{
+		"id": "frozenlake", "name": "Frozen Lake", "blurb": "Long sweepers round the lake, one tight pocket", "laps": 2,
+		"width": 20.0, "runoff": 7.0, "theme": "lake", "surface": "ice", "class": "ice",
+		"points": [[0, 0], [120, 0], [210, 0], [250, -18], [264, -58], [255, -105], [222, -140], [175, -150], [135, -140], [112, -112], [80, -92], [42, -100], [22, -135], [38, -178], [90, -205], [170, -218], [228, -235], [255, -272], [245, -315], [200, -338], [120, -342], [35, -338], [-45, -320], [-92, -282], [-105, -228], [-85, -180], [-112, -130], [-108, -62], [-72, -12]],
+	},
+	{
+		"id": "glacier", "name": "Glacier Run", "blurb": "Swing left, swing right: an ice slalom and two hairpins", "laps": 2,
+		"width": 20.0, "runoff": 7.0, "theme": "glacier", "surface": "ice", "class": "ice",
+		"points": [[0, 0], [100, 0], [180, 0], [228, -22], [240, -70], [205, -105], [160, -105], [120, -125], [110, -170], [140, -210], [200, -225], [250, -258], [252, -310], [205, -340], [130, -335], [70, -305], [20, -330], [-40, -345], [-100, -320], [-125, -265], [-95, -215], [-120, -160], [-95, -105], [-120, -50], [-80, -8]],
+	},
+	{
+		"id": "polarring", "name": "Polar Ring", "blurb": "A fast ring with a folded infield: carry the slide", "laps": 2,
+		"width": 20.0, "runoff": 7.0, "theme": "lake", "surface": "ice", "class": "ice",
+		"points": [[0, 0], [130, 0], [240, 10], [300, 55], [305, 125], [265, 175], [205, 180], [160, 150], [115, 160], [100, 210], [135, 255], [200, 265], [255, 290], [255, 340], [205, 365], [120, 362], [30, 350], [-40, 320], [-80, 265], [-60, 205], [-95, 150], [-90, 80], [-60, 22]],
+	},
 ]
 
 
@@ -78,9 +99,18 @@ static func dirt(def: Dictionary) -> Dictionary:
 	return d
 
 
-## The ground a circuit is on: "tarmac" (road) or "gravel" (dirt).
+## The ground a circuit is on: "tarmac" (road), "gravel" (dirt) or "ice".
 static func surface(def: Dictionary) -> String:
 	return def.get("surface", "tarmac")
+
+
+## A track built for one ground and its class (an ice track): no dirt version, the car does not
+## pick its ground.
+static func dedicated(def: Dictionary) -> bool:
+	for d in ALL:
+		if d.id == def.id.trim_suffix("-r"):
+			return d.has("surface")
+	return false
 
 
 ## The circuits as the menus list them: each one both ways round, on tarmac (the car picked
@@ -96,12 +126,16 @@ static func listed() -> Array:
 static func variants() -> Array:
 	var out := []
 	for d in ALL:
-		out.append_array([d.id, d.id + "-r", d.id + "-dirt", d.id + "-dirt-r"])
+		out.append_array([d.id, d.id + "-r"])
+		if not d.has("surface"):
+			out.append_array([d.id + "-dirt", d.id + "-dirt-r"])
 	return out
 
 
 ## A listed circuit on the ground a class of car drives: dirt for rally cars, tarmac for the rest.
 static func on_ground(id: String, cls: String) -> String:
+	if dedicated({"id": id}):
+		return id
 	var rev := id.ends_with("-r")
 	var base := id.trim_suffix("-r").trim_suffix("-dirt")
 	return base + ("-dirt" if cls == "rally" else "") + ("-r" if rev else "")

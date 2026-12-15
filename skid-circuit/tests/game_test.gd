@@ -56,7 +56,7 @@ func _process(_d: float) -> bool:
 	# drift only (Guillaume, 2026-12-12: "Remove"): the main menu is Race, Score Attack and the garage
 	var rows: Array = g._home_rows()
 	check(rows.map(func(r): return r.title) == ["Race", "Score Attack", "Garage"], "the main menu: %s" % str(rows.map(func(r): return r.title)))
-	check(Tracks.listed().size() == 10 and Tracks.ALL.size() == 5, "the five drift tracks, both ways round")
+	check(Tracks.listed().size() == Tracks.ALL.size() * 2 and Tracks.ALL.size() >= 8, "every drift track, both ways round (%d)" % Tracks.ALL.size())
 	# a save from before (records, medals, ghosts, cup trophies, a level; old circuit ids) still loads
 	Save.set_v("records", "pines", 61.0)
 	Save.set_v("records", "driftpark", 58.0)
@@ -100,6 +100,20 @@ func _process(_d: float) -> bool:
 	check(models.keys() == ["rally"] and Sim.track_class(g.track_def) == "rally", "a drift race in a rally car is all rally cars on dirt (%s on %s)" % [str(models.keys()), g.track_def.id])
 	var rp: Sim.Car = g.player
 	check(rp.tun.get("loose", 0.0) > Sim.TUNING.loose, "the rally car grips the gravel better than a GT car would")
+	g._on_action("quit", null)
+	Save.set_setting("car_model", saved_model)
+	# ice (Guillaume, 2026-12-15): ice tracks are raced by the ice cars only, all of them on ice
+	var ice_d := Tracks.by_id("glacier-r")
+	check(Tracks.dedicated(ice_d) and Tracks.surface(ice_d) == "ice" and Tracks.on_ground("glacier-r", "rally") == "glacier-r" and not Tracks.variants().has("glacier-dirt"),
+		"an ice track has no dirt version and the car does not change its ground")
+	check(g.cars_for(ice_d).size() > 0 and g.cars_for(ice_d).all(func(mi): return Sim.class_of(mi) == "ice"), "only ice cars are offered on an ice track")
+	check(not g.cars_for(Tracks.by_id("mesa")).any(func(mi): return Sim.class_of(mi) == "ice"), "ice cars are not offered on the tarmac tracks")
+	g._on_action("car", ["drift_race", "glacier-r", Sim.CLASS_MODELS.ice[0]])
+	models = {}
+	for c in g.race.cars:
+		models[Sim.class_of(c.model)] = true
+	check(g.state == "race" and g.track_def.id == "glacier-r" and models.keys() == ["ice"], "a drift race on ice is all ice cars (%s on %s)" % [str(models.keys()), g.track_def.id])
+	check(g.player.tun.get("ice", 0.0) > Sim.TUNING.ice, "the ice car's studs grip the ice better than a road car would")
 	g._on_action("quit", null)
 	Save.set_setting("car_model", saved_model)
 	# retired cars (the Formula, the old Rally) are never shown, and a save that had one picked gets a car of today

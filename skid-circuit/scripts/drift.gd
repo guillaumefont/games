@@ -737,7 +737,7 @@ class Ctx:
 	var zend := PackedInt32Array()
 	var clipx := PackedFloat64Array()
 	var clipy := PackedFloat64Array()
-	var gravel := false
+	var ground := "tarmac"
 	var s0 := 0.0
 	var b0 := 0.0
 	var guard := 0.0
@@ -772,14 +772,14 @@ static func _ctx(t: Sim.Track, p: Sim.Car, r: Rival) -> Ctx:
 		c.zend.append(zd.end)
 		c.clipx.append(zd.clip.x)
 		c.clipy.append(zd.clip.y)
-	c.gravel = t.def.get("surface", "tarmac") == "gravel"
+	c.ground = Sim.ground_of(t.def)
 	var tun: Dictionary = Sim.TUNING if p.tun.is_empty() else p.tun
-	c.s0 = tun["wheel_from_gravel" if c.gravel else "wheel_from_tarmac"]
-	c.b0 = tun["angle_from_gravel" if c.gravel else "angle_from_tarmac"]
+	c.s0 = Sim.gk(tun, "wheel_from", c.ground)
+	c.b0 = Sim.gk(tun, "angle_from", c.ground)
 	c.guard = tun.spin
 	c.like = clampf(deg_to_rad(r.angle), c.b0 + 0.05, c.guard - 0.04)
-	c.top = tun.top * tun.top_k * (tun.get("top_gravel", 1.0) if c.gravel else 1.0)
-	c.k_hold = tun["hold_gravel" if c.gravel else "hold_tarmac"]
+	c.top = tun.top * tun.top_k * tun.get("top_" + c.ground, 1.0)
+	c.k_hold = Sim.gk(tun, "hold", c.ground)
 	c.grip_g = tun.grip_g
 	c.lift = tun.lift
 	c.catch = tun.catch
@@ -788,7 +788,7 @@ static func _ctx(t: Sim.Track, p: Sim.Car, r: Rival) -> Ctx:
 	c.bite = tun.bite
 	c.accel = tun.accel
 	c.slide_drag = tun.slide_drag
-	c.turns = _turn_table(tun, c.gravel)
+	c.turns = _turn_table(tun, c.ground)
 	return c
 
 
@@ -801,10 +801,10 @@ static func rival_wheel(t: Sim.Track, p: Sim.Car, r: Rival) -> float:
 		return 0.0
 	var zm := zone_map(t)
 	var line := drift_line(t)
-	var gravel: bool = t.def.get("surface", "tarmac") == "gravel"
+	var ground := Sim.ground_of(t.def)
 	var tun: Dictionary = Sim.TUNING if p.tun.is_empty() else p.tun
-	var s0: float = tun["wheel_from_gravel" if gravel else "wheel_from_tarmac"]
-	var b0: float = tun["angle_from_gravel" if gravel else "angle_from_tarmac"]
+	var s0: float = Sim.gk(tun, "wheel_from", ground)
+	var b0: float = Sim.gk(tun, "angle_from", ground)
 	var guard: float = tun.spin
 	var like := clampf(deg_to_rad(r.angle), b0 + 0.05, guard - 0.04)
 	if r.ctx == null or r.ctx.t != t:
@@ -891,7 +891,7 @@ static func rival_wheel(t: Sim.Track, p: Sim.Car, r: Rival) -> float:
 	r.dir = 0.0
 	r.hold = -1.0
 	# gripping: turn for the line as the plans assume, through the wheel that gives that turn
-	return clampf(_grip_wheel(p, tun, gravel, _pursue(t, line, r.lane, p.idx, p.x, p.y, p.va, p.s)) + r.rng.randfn(0.0, r.shake), -s0 * 0.97, s0 * 0.97)
+	return clampf(_grip_wheel(p, tun, ground, _pursue(t, line, r.lane, p.idx, p.x, p.y, p.va, p.s)) + r.rng.randfn(0.0, r.shake), -s0 * 0.97, s0 * 0.97)
 
 
 ## Pure pursuit of the line: the turn rate (rad/s) that arcs onto the line a little way ahead.
@@ -914,8 +914,8 @@ static var _scratch: Sim.Track = null
 
 
 ## [speed row][wheel step] = [wheel, turn rad/s].
-static func _turn_table(tun: Dictionary, gravel: bool) -> Array:
-	var key := "%s:%s:%s:%s:%s" % [gravel, tun.grip, tun.grip_g, tun.drift, tun.get("loose", 0.0)]
+static func _turn_table(tun: Dictionary, ground: String) -> Array:
+	var key := "%s:%s:%s:%s:%s:%s" % [ground, tun.grip, tun.grip_g, tun.drift, tun.get("loose", 0.0), tun.get("ice", 0.0)]
 	if _turns.has(key):
 		return _turns[key]
 	if _scratch == null:
@@ -925,8 +925,8 @@ static func _turn_table(tun: Dictionary, gravel: bool) -> Array:
 			pts.append([cos(ang) * 400.0, sin(ang) * 400.0])
 		_scratch = Sim.build_track({"id": "_scratch", "points": pts, "width": 40.0, "runoff": 5.0}, 12.0)
 	var t := _scratch
-	t.def["surface"] = "gravel" if gravel else "tarmac"
-	var s0: float = tun["wheel_from_gravel" if gravel else "wheel_from_tarmac"]
+	t.def["surface"] = ground
+	var s0: float = Sim.gk(tun, "wheel_from", ground)
 	var table := []
 	for sp in TURN_SPEEDS:
 		var row := []
@@ -951,8 +951,8 @@ static func _turn_table(tun: Dictionary, gravel: bool) -> Array:
 	return table
 
 
-static func _grip_wheel(p: Sim.Car, tun: Dictionary, gravel: bool, w: float) -> float:
-	var table := _turn_table(tun, gravel)
+static func _grip_wheel(p: Sim.Car, tun: Dictionary, ground: String, w: float) -> float:
+	var table := _turn_table(tun, ground)
 	var fi := clampf((p.s - TURN_SPEEDS[0]) / (TURN_SPEEDS[1] - TURN_SPEEDS[0]), 0.0, TURN_SPEEDS.size() - 1.001)
 	var r0: Array = table[int(fi)]
 	var r1: Array = table[int(fi) + 1]
@@ -1048,8 +1048,7 @@ static func battle(race: Sim.Race, seed_v := 0) -> Battle:
 			(b.rivals[c] as Rival).decide = race.time + i * 0.1 / RACE_RIVALS
 			i += 1
 			# the planner's tables, now rather than in the first bend (a hitch on a phone)
-			var gravel: bool = race.track.def.get("surface", "tarmac") == "gravel"
-			_turn_table(race.tun if c.tun.is_empty() else c.tun, gravel)
+			_turn_table(race.tun if c.tun.is_empty() else c.tun, Sim.ground_of(race.track.def))
 	drift_line(race.track)
 	zone_map(race.track)
 	return b

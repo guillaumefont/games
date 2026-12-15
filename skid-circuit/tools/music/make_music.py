@@ -7,6 +7,7 @@ each with its own mood, so a Muscle race sounds nothing like a Formula race:
   formula  fast four-on-the-floor electro with a racing arpeggio
   muscle   swaggering bluesy shuffle with a fuzz riff
   rally    breakbeat with a gritty bass and a folk-ish lead
+  ice      crisp, cold half-time groove: bell plucks, a wide pad, a sub bass (2026-12-15, ice class)
 
 Every loop is a whole number of bars and wraps its echo tail round to the start, so it loops without a
 seam. Run:  python3 tools/music/make_music.py   (numpy + scipy + ffmpeg)  ->  music/<name>.ogg
@@ -542,7 +543,47 @@ def rally():
                  echo={"lead": (0.75, 0.35, 0.45)}, verb=0.5)
 
 
-TUNES = {"menu": menu, "gt": gt, "formula": formula, "muscle": muscle, "rally": rally}
+def ice():
+    """Cold and glassy, F# minor, 124 bpm in half time: a steady kick, a snare on 3, ticking hats,
+    bell-like plucks in a slow cascade, a wide airy pad and a round sub bass. Glides, like a slide on ice."""
+    s = Song(124, 16)
+    prog = [("F#2", "min"), ("D2", "maj"), ("A2", "maj"), ("E2", "maj")]
+    for bar in range(16):
+        root, kind = prog[(bar // 2) % 4]
+        rm = midi(root)
+        s.put("kick", kick(0.9, 0.4, 140, 40), bar, 0)
+        s.put("kick", kick(0.7, 0.4, 140, 40), bar, 2.5)
+        s.put("snare", snare(220, 0.35, 0.8), bar, 2)
+        for k in range(16):
+            if k % 4 != 0:
+                s.put("hat", hat(False, 0.03), bar, k * 0.25, 0.35 if k % 2 else 0.2)
+        if bar % 2 == 0:
+            s.put("pad", pad(chord_names(root, kind) + [note_name(rm + 19)], 8 * s.beat, 2400), bar, 0)
+            s.put("bass", bass_synth(note_name(rm - 12), 3.5 * s.beat, cut=220, res_env=300, grit=0.4), bar, 0)
+        else:
+            s.put("bass", bass_synth(note_name(rm - 12), 1.5 * s.beat, cut=220, res_env=300, grit=0.4), bar, 0)
+            s.put("bass", bass_synth(note_name(rm - 5), 1.5 * s.beat, cut=220, res_env=300, grit=0.4), bar, 2)
+        # bells: a slow falling cascade over the chord, from bar 4
+        if bar >= 4:
+            ch = chord(root, kind)
+            seq = [ch[2] + 24, ch[1] + 24, ch[0] + 24, ch[2] + 12, ch[1] + 24, ch[0] + 12]
+            for k in range(6):
+                s.put("bell", pluck(note_name(seq[k]), 0.7 * s.beat, 6000, 0.35), bar, k * (4 / 6))
+        if bar % 8 == 0:
+            s.put("crash", crash(2.4), bar, 0)
+    melody = [("C#6", 0, 2), ("B5", 2, 1), ("A5", 3, 1), ("F#5", 0, 3), ("E5", 3, 1),
+              ("A5", 0, 2), ("C#6", 2, 2), ("B5", 0, 4)]
+    bars = [8, 8, 8, 9, 9, 10, 10, 11]
+    for (n, st, du), bar in zip(melody, bars):
+        s.put("lead", lead(n, du * s.beat, 2200, vib=0.004, detune=0.003), bar, st)
+        s.put("lead", lead(n, du * s.beat, 2200, vib=0.004, detune=0.003), bar + 4, st)
+    return s.mix({"kick": 0.9, "snare": 0.4, "hat": 0.22, "bass": 0.6, "pad": 0.32, "bell": 0.22, "lead": 0.35,
+                  "crash": 0.3},
+                 pans={"bell": 0.4, "hat": -0.25, "lead": -0.1},
+                 echo={"bell": (0.75, 0.45, 0.55), "lead": (0.75, 0.4, 0.5), "snare": (0.75, 0.25, 0.3)}, verb=0.9)
+
+
+TUNES = {"menu": menu, "gt": gt, "formula": formula, "muscle": muscle, "rally": rally, "ice": ice}
 
 
 def write_ogg(name, st):
