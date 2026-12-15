@@ -171,6 +171,11 @@ func test_rules() -> void:
 	for i in 4:
 		t._on("lane", i, 0)
 	check(t.mult == 2, "C-A-F-E raises the bonus multiplier")
+	# rolling over a lit lane turns it off again
+	var tg := fresh()
+	tg._on("lane", 1, 0)
+	tg._on("lane", 1, 0)
+	check(not tg.lanes[1], "a lit lane goes dark when the ball rolls over it again")
 	t.lanes = [true, false, false, false]
 	t._lane_change(1)
 	check(t.lanes == [false, true, false, false], "a flipper moves the lit lanes")
