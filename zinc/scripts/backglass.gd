@@ -153,7 +153,7 @@ func _gui_input(e: InputEvent) -> void:
 ## the pause icon further top in the corner ... the space between is devoted to the display").
 func pause_rect() -> Rect2:
 	var rr := _corner_r()
-	var c := Vector2(size.x - 14 - rr, (AWNING + inset) * 0.5)
+	var c := Vector2(size.x - CORNER_IN - rr, (AWNING + inset) * 0.5)
 	return Rect2(c - Vector2(rr, rr), Vector2(rr, rr) * 2.0)
 
 
@@ -162,13 +162,19 @@ func _corner_r() -> float:
 
 
 const AWNING := 26.0
+## the ZINC name and the pause button, in from the screen's edges (Guillaume, 2026-12-15:
+## "can be brought closer to the middle slightly")
+const CORNER_IN := 40.0
+const BOARD_GAP := 16.0      # cream left between the score and the board
 const NAME_W := 0.0           # no name on the left (Guillaume, 2026-12-14: everything in the panel)
 
 
 func _display_rect() -> Rect2:
 	var aw := AWNING + inset
 	var x0 := 10.0 + NAME_W
-	return Rect2(x0, aw + 6, size.x - 2.0 * x0, size.y - aw - 12)
+	# up against the corner row and clear of the board below (Guillaume, 2026-12-15: "push it a
+	# little bit higher, it's awkwardly close to the board"); the notch is already in `aw`
+	return Rect2(x0, aw - 4, size.x - 2.0 * x0, size.y - aw - BOARD_GAP)
 
 
 func _layout() -> void:
@@ -199,7 +205,7 @@ func _draw() -> void:
 	var tag := StyleBoxFlat.new()
 	tag.bg_color = Stage.CREAM
 	tag.set_corner_radius_all(int(rr))
-	var nc := Vector2(14 + tw * 0.5 + rr * 0.6, pr.get_center().y)
+	var nc := Vector2(CORNER_IN + tw * 0.5 + rr * 0.6, pr.get_center().y)
 	draw_style_box(tag, Rect2(nc - Vector2(tw * 0.5 + rr * 0.6, rr), Vector2(tw + rr * 1.2, rr * 2.0)))
 	draw_string(heavy, Vector2(nc.x - tw * 0.5, nc.y + fs * 0.36), "ZINC", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Stage.GREEN)
 	# no frame: the score is painted on the band itself (_draw_screen)
