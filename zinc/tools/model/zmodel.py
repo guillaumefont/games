@@ -373,6 +373,10 @@ def compile_board(desc, lenient=False):
         b.spec["frame"] = False   # Guillaume: "remove the board frame" (drawing only, the walls stay)
     if tb.get("mouth_plastics", True) is False:
         b.spec["mouth_plastics"] = False   # Guillaume: "remove the green doors at the entrance of each ramp"
+    if desc.get("decor"):
+        # the board's own decoration (Guillaume, 2026-12-15: the awning belongs to the board, not
+        # the game): looks only, drawn by Stage._decor
+        b.spec["decor"] = desc["decor"]
     if tb.get("ramps_outside"):
         b.spec["ramps_outside"] = True   # tests/board_test.gd lets a ball riding a ramp pass outside
     b.spec["wall_r"] = WALL_R          # the game draws and collides walls at this radius
