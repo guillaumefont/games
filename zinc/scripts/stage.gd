@@ -968,9 +968,25 @@ func _wire_ramp(r: Table.Ramp, i0: int, i1: int) -> void:
 		mi.material_override = m
 		mi.position = Vector3(e.x, e.z - Table.BALL_R * 0.55, -e.y)
 		add_child(mi)
+	# the rods stay parallel to the end: Table.Ramp.half_at narrows the last few cm, which drew
+	# the rods closing in before the ring (Guillaume, 2026-12-15: "the two rails staying parallel
+	# up until they touch the ring")
+	var l := r.length()
 	for i in range(i0, i1 + 1):
-		rails[0].append(_ramp_edge(r, i, -1.0, -r.half * 0.55, -Table.BALL_R * 0.55))
-		rails[1].append(_ramp_edge(r, i, 1.0, -r.half * 0.55, -Table.BALL_R * 0.55))
+		var keep := 0.0 if r.two_way else 0.4 * smoothstep(l - 7.0, l - 2.0, r.cum[i])
+		rails[0].append(_ramp_edge(r, i, -1.0, keep - r.half * 0.55, -Table.BALL_R * 0.55))
+		rails[1].append(_ramp_edge(r, i, 1.0, keep - r.half * 0.55, -Table.BALL_R * 0.55))
+	if ring:
+		# and end exactly on the ring's rim
+		var e := r.pts[r.pts.size() - 1]
+		var c := r.pts[i1]
+		var u := Vector2(e.x - c.x, e.y - c.y).normalized()
+		var o := r.half * 0.45
+		var back := sqrt(maxf(RING_R * RING_R - o * o, 0.0))
+		for k in 2:
+			var side := -1.0 if k == 0 else 1.0
+			var q := Vector2(e.x, e.y) - u * back + u.orthogonal() * side * o
+			rails[k].append(Vector3(q.x, e.z - Table.BALL_R * 0.55, -q.y))
 	for rail in rails:
 		tube(rail, 0.2, m, 8)
 
@@ -1131,7 +1147,8 @@ func _recessed_kickers() -> void:
 		flap.name = "flap"
 		kick_flaps.append([hinge, side])
 		# a chevron pointing up the outlane
-		var m := own_mat(Color("8d8a84"))
+		var m := own_mat(Color(RED, 0.0))
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		var c := base + Vector2(0, 3.6)
 		var chev := PackedVector2Array([c + Vector2(0, 1.0), c + Vector2(0.9, -0.2), c + Vector2(0.55, -0.5), c + Vector2(0, 0.25), c + Vector2(-0.55, -0.5), c + Vector2(-0.9, -0.2)])
 		prism(chev, 0.0, 0.05, m)
@@ -1165,7 +1182,9 @@ func _inset_kickers() -> void:
 		var on_guide := func(x: float) -> float: return g0.y + (x - g0.x) * u.y / u.x
 		var bot := c.y - 3.6
 		var pocket := PackedVector2Array([Vector2(lo, on_guide.call(lo)), Vector2(hi, on_guide.call(hi)), Vector2(hi, bot), Vector2(lo, bot)])
-		prism(soft(pocket, 0.3), 0.0, 2.22, mat(Color("1d1714"), 0.95))
+		# a light floor, not a black hole (Guillaume, 2026-12-15: "they currently have a black
+		# background that's not very nice to see")
+		prism(soft(pocket, 0.3), 0.0, 2.22, mat(SAND, 0.85))
 		var rim := [Vector2(lo, on_guide.call(lo)), Vector2(lo, bot), Vector2(hi, bot), Vector2(hi, on_guide.call(hi))]
 		for i in 3:
 			wall(rim[i], rim[i + 1], sim.table.wall_r * 1.84, 0.35, mat(GREEN, 0.6), 2.0)
@@ -1189,7 +1208,8 @@ func _inset_kickers() -> void:
 		cyl(0.16, 0.16, ln + 0.5, Vector3.ZERO, mat(ZINC, 0.25, 0.8), 8, hinge).rotation.z = PI / 2
 		kick_flaps.append([hinge, side])
 		# a chevron up the outlane, lit while the kickback is
-		var m := own_mat(Color("8d8a84"))
+		var m := own_mat(Color(RED, 0.0))
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		var xc: float = sim.table.sep_top.x * 0.5
 		var cc := Vector2(xc, c.y + 3.6)
 		if side == 1:
@@ -1488,7 +1508,8 @@ func _apron() -> void:
 func insert(name: String, poly: PackedVector2Array, c: Color) -> void:
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.albedo_color = c
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = Color(c, 0.0)
 	prism(poly, 0.0, 0.05, m)
 	# the bulb's glow spilling round the insert when lit
 	var lo := poly[0]
@@ -1595,7 +1616,10 @@ func lamp(name: String, on: bool, blink: bool = false) -> void:
 	var m: StandardMaterial3D = e[0]
 	var c: Color = e[1]
 	var lit := on and (not blink or fmod(_time, 0.5) < 0.3)
-	m.albedo_color = c.lightened(0.18) if lit else c.lerp(SAND, 0.72)
+	# an unlit insert isn't there at all: lights show only when they're needed (Guillaume,
+	# 2026-12-15: "unlike a real pinball, I don't want the light indication to show before they
+	# are actually needed")
+	m.albedo_color = c.lightened(0.18) if lit else Color(c, 0.0)
 	var gm: StandardMaterial3D = e[2]
 	gm.albedo_color = Color(c.lightened(0.3), 0.4 if lit else 0.0)
 
@@ -1685,7 +1709,7 @@ func _process(delta: float) -> void:
 				k.position.z = -1.6 * fl
 				kick_flaps[i][0].rotation.x = -1.2 * fl
 			var lit: bool = sim.kickback if i == 0 else sim.kickback_r
-			kick_marks[i][0].albedo_color = RED if lit else Color("8d8a84")
+			kick_marks[i][0].albedo_color = RED if lit else Color(RED, 0.0)
 	else:
 		kicker.position.z = -2.4 * clampf(sim.kick_flash / 0.25, 0.0, 1.0) * 1.0
 		kicker_tip.albedo_color = RED if sim.kickback else Color("8d8a84")
