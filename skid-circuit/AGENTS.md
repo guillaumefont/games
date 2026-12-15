@@ -256,6 +256,17 @@ physics, drafting, road dirt".
   choice"): no surface grouping in the menus (`Ui.SurfaceTag` removed); `Game.cars_for` offers every class on
   a listed circuit, and the "car" action turns the id into `Tracks.on_ground(id, class)`: rally cars drive
   `<id>-dirt`, the rest tarmac. Records/medals stay per variant; the picker shows those of your current car's ground.
+- **Dirt-only tracks** (Guillaume, 2026-12-15: "Did you create dedicated circuits for dirt?" ... "Yes, do
+  it"): Timber Flick (forest: a pendulum of alternating flicks, a fold into the infield, a long carousel),
+  Quarry Sweep (quarry: big open sweepers, an S on the far side), Moor Snake (new `heath` theme:
+  switchbacks). Entries in `Tracks.ALL` that set their own `"surface": "gravel", "class": "rally"`
+  (`Tracks.dedicated`, the convention shared with ice tracks): no tarmac or `-dirt` version,
+  `on_ground`/`menu_id` leave them alone, `Game.cars_for` offers rally cars only, listed after the five
+  shared tracks with "Dirt only:" in the blurb. Drawn for dirt's progressive feel: width 18, tightest
+  radius ~19 m (no 13 m pockets), alternating bends to swing from slide to slide. The shared tracks keep
+  their dirt versions. `tools/probe/layout.gd` draws layouts to PNG with their judged bends. Measured with
+  `ThumbDrift` (2 seeds, both ways): an average thumb went off 0-1.5 times a run vs 1-6.5 on the shared
+  dirt versions, judged ~56-66 vs 26-65.
 - **Track picker flips** (Guillaume, 2026-12-12: "switch the race choice UX from list to flipping from one
   track to another"): `Game.show_tracks` shows one big map at a time in the garage's `Carousel` (its `maps`
   mode, `MapSlot`), swipe / tap a side / arrow keys, dots for position (`track_view`), name, blurb, your

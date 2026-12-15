@@ -56,7 +56,10 @@ func _process(_d: float) -> bool:
 	# drift only (Guillaume, 2026-12-12: "Remove"): the main menu is Race, Score Attack and the garage
 	var rows: Array = g._home_rows()
 	check(rows.map(func(r): return r.title) == ["Race", "Score Attack", "Garage"], "the main menu: %s" % str(rows.map(func(r): return r.title)))
-	check(Tracks.listed().size() == 10 and Tracks.ALL.size() == 5, "the five drift tracks, both ways round")
+	var shared := Tracks.ALL.filter(func(d): return not Tracks.dedicated(d))
+	var dirt_only := Tracks.ALL.filter(func(d): return Tracks.dedicated(d) and Tracks.surface(d) == "gravel")
+	check(shared.size() == 5 and dirt_only.size() >= 3 and Tracks.listed().size() == Tracks.ALL.size() * 2, "the five shared drift tracks and %d dirt-only ones, both ways round" % dirt_only.size())
+	check(not Tracks.variants().has("timberflick-dirt") and Tracks.variants().has("timberflick-r") and Tracks.variants().has("mesa-dirt-r"), "a dirt-only track has no other version; the shared ones keep theirs")
 	# a save from before (records, medals, ghosts, cup trophies, a level; old circuit ids) still loads
 	Save.set_v("records", "pines", 61.0)
 	Save.set_v("records", "driftpark", 58.0)
@@ -89,6 +92,14 @@ func _process(_d: float) -> bool:
 	g._on_action("quit", null)
 	g._on_action("car", ["drift", "mesa", Sim.CLASS_MODELS.gt[0]])
 	check(g.state == "race" and g.track_def.id == "mesa" and Tracks.surface(g.track_def) == "tarmac", "a GT car takes the tarmac one (%s)" % g.track_def.id)
+	g._on_action("quit", null)
+	# dirt-only circuits (Guillaume, 2026-12-15): rally cars alone, and they stay on their own gravel
+	check(g.cars_for(Tracks.by_id("moorsnake-r")).all(func(mi): return Sim.class_of(mi) == "rally"), "only rally cars are offered on a dirt-only circuit")
+	g._on_action("pick", "drift")
+	g._on_action("choose", ["drift", "moorsnake-r"])
+	if g.state == "menu" and g.car_pick.size() > 0:
+		g._on_action("car", ["drift", "moorsnake-r", g.cars_for(Tracks.by_id("moorsnake-r"))[0]])
+	check(g.state == "race" and g.track_def.id == "moorsnake-r" and Tracks.surface(g.track_def) == "gravel" and Sim.class_of(g.race.cars[0].model) == "rally", "a dirt-only circuit runs on gravel in a rally car (%s)" % g.track_def.id)
 	g._on_action("quit", null)
 	Save.set_setting("car_model", keep_model)
 	# a drift race is one class: a rally car races rally cars on the dirt version
