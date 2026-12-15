@@ -85,10 +85,10 @@ func _ready() -> void:
 			_auto_rival = Drift.make_rival(3)
 	else:
 		show_menu()
-		# preview a menu straight away (screenshots): --screen=drift|drift_race (--show=<circuit>)|drift_results|drift_race_results|cars|garage|settings|pause
+		# preview a menu straight away (screenshots): --screen=drift|drift_race (--view=<id>)|drift_results|drift_race_results|cars|garage|settings|pause
 		match args.get("screen", ""):
-			"drift", "drift_race":  # --show=<id> to show that circuit
-				track_view = maxi(0, Tracks.listed().find(args.get("show", "")))
+			"drift", "drift_race":  # --view=<circuit id> to show that circuit in the picker
+				track_view = maxi(0, Tracks.listed().find(args.get("view", "")))
 				show_tracks(args.screen)
 			"drift_race_results":  # a drift race run to the end by the drivers in one go
 				start_race(Tracks.ALL[0], {"mode": "drift_race"})
@@ -722,9 +722,7 @@ func show_tracks(kind: String) -> void:
 	nl.clip_text = true
 	nl.custom_minimum_size.x = 1
 	v.add_child(nl)
-	# a dedicated track says which cars race it (the ice tracks: ice cars only)
-	var blurb: String = ("%s cars only · %s" % [Sim.CLASS_NAMES.get(Sim.track_class(d), ""), d.blurb]) if Tracks.dedicated(d) else d.blurb
-	var bl := Ui.shadow_label(hud.label(blurb, 16, false, Color(1, 1, 1, 0.85)))
+	var bl := Ui.shadow_label(hud.label(d.blurb, 16, false, Color(1, 1, 1, 0.85)))
 	bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	bl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	bl.custom_minimum_size.x = 1
@@ -759,7 +757,7 @@ func show_tracks(kind: String) -> void:
 
 ## The cars you can drive on a circuit: those you own in the classes that drive there (garage order),
 ## or the class's own car when you have none of them. A circuit as the menus list it (tarmac) is driven
-## by every class: rally cars take its dirt version. A dedicated track (ice) only by its own class.
+## by every class: rally cars take its dirt version. A dedicated circuit (dirt-only, ice) is driven by its own class alone.
 static func cars_for(d: Dictionary) -> Array:
 	var classes := Sim.track_classes(d)
 	if d.id == Tracks.menu_id(d.id) and not Tracks.dedicated(d):

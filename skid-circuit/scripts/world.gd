@@ -15,6 +15,8 @@ const THEMES := {
 	# a slide throws up a fine spray of snow and ice
 	"lake": {"grass": Color("#eef3f7"), "grass2": Color("#e4ecf2"), "road": Color("#9fc7db"), "props": [Color("#2c5a45"), Color("#356b52"), Color("#264d3c")], "wall": Color("#1f6fb2"), "sand": Color("#dbe6ee"), "kind": "pine", "dust": Color(0.94, 0.97, 1.0), "skid": Color(0.96, 0.99, 1.0, 0.7)},
 	"glacier": {"grass": Color("#e9f0f5"), "grass2": Color("#dde7ee"), "road": Color("#8fbfd6"), "props": [Color("#7d8a96"), Color("#6c7884"), Color("#8e9aa5")], "wall": Color("#e2402f"), "sand": Color("#d3e0ea"), "kind": "rock", "dust": Color(0.94, 0.97, 1.0), "skid": Color(0.96, 0.99, 1.0, 0.7)},
+	# moorland for the dirt-only Moor Snake: olive heath, peaty track, heather clumps and grey stones
+	"heath": {"grass": Color("#8c8a58"), "grass2": Color("#827f50"), "road": Color("#7a5d43"), "props": [Color("#7d4f7a"), Color("#8e5b88"), Color("#6c6a64")], "wall": Color("#e8e2d0"), "sand": Color("#6b5a44"), "kind": "tree", "dust": Color(0.62, 0.52, 0.4), "skid": Color(0.33, 0.24, 0.17)},
 	"snow": {"grass": Color("#eef2f5"), "grass2": Color("#e3e9ee"), "road": Color("#565c66"), "props": [Color("#2c5a45"), Color("#356b52"), Color("#264d3c")], "wall": Color("#c0392b"), "sand": Color("#d5dde4"), "kind": "pine"},
 }
 
