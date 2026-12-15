@@ -45,7 +45,28 @@ const ALL := [
 		"width": 17.0, "runoff": 5.0, "theme": "desert",
 		"points": [[0, 0], [110, 0], [190, -15], [240, -60], [245, -120], [210, -160], [150, -165], [110, -140], [95, -100], [60, -80], [20, -95], [0, -135], [20, -180], [70, -210], [140, -225], [200, -240], [215, -275], [180, -295], [100, -290], [20, -280], [-60, -250], [-100, -200], [-100, -130], [-120, -80], [-100, -30], [-55, -4]],
 	},
+	# Dirt-only drift tracks (Guillaume, 2026-12-15: "Did you create dedicated circuits for dirt?" ...
+	# "Yes, do it"). Drawn for dirt's feel rather than shared with tarmac: dirt lets go progressively
+	# and runs slower (top_gravel), so these trade tight pockets for long sweepers and chains of
+	# alternating bends to swing the car from one slide into the next (the pendulum flick), on wider
+	# gravel. Rally cars only; no tarmac version.
+	{
+		"id": "timberflick", "name": "Timber Flick", "blurb": "Dirt only: a pendulum of flicks, then a long carousel", "laps": 2,
+		"width": 18.0, "runoff": 6.0, "theme": "forest", "surface": "gravel", "class": "rally",
+		"points": [[0, 0], [80, 0], [150, 0], [195, -22], [240, -4], [285, -26], [330, -6], [375, -28], [398, -72], [380, -118], [335, -142], [280, -142], [240, -125], [215, -92], [180, -76], [148, -96], [140, -138], [115, -175], [65, -188], [20, -165], [-5, -120], [-35, -85], [-72, -72], [-95, -40], [-80, -10], [-45, 0]],
+	},
+	{
+		"id": "quarrysweep", "name": "Quarry Sweep", "blurb": "Dirt only: huge open sweepers round the pit", "laps": 2,
+		"width": 18.0, "runoff": 6.0, "theme": "quarry", "surface": "gravel", "class": "rally",
+		"points": [[0, 0], [100, 0], [170, -15], [215, -55], [220, -105], [190, -140], [150, -150], [115, -172], [108, -212], [135, -245], [185, -255], [245, -245], [292, -218], [318, -172], [318, -120], [300, -80], [318, -35], [318, 15], [282, 48], [228, 72], [170, 58], [118, 78], [60, 98], [0, 88], [-45, 58], [-55, 22], [-35, 2]],
+	},
+	{
+		"id": "moorsnake", "name": "Moor Snake", "blurb": "Dirt only: switchbacks over the heather", "laps": 2,
+		"width": 18.0, "runoff": 6.0, "theme": "heath", "surface": "gravel", "class": "rally",
+		"points": [[0, 0], [90, 0], [150, -5], [185, -30], [190, -65], [165, -90], [125, -95], [85, -105], [65, -135], [80, -170], [120, -185], [165, -195], [200, -220], [205, -255], [175, -280], [120, -285], [60, -275], [10, -255], [-20, -220], [-15, -180], [-35, -150], [-70, -135], [-90, -100], [-80, -60], [-60, -30], [-35, -5]],
+	},
 ]
+
 
 
 ## A track driven the other way round: same ground, new corners.
@@ -68,6 +89,12 @@ static func reversed(def: Dictionary) -> Dictionary:
 const DIRT_THEMES := {"desert": "quarry"}
 
 
+## A track built for one ground (a dirt-only track): it sets its own surface, has no other version,
+## and only its class drives it.
+static func dedicated(def: Dictionary) -> bool:
+	return def.has("surface")
+
+
 static func dirt(def: Dictionary) -> Dictionary:
 	var d := def.duplicate(true)
 	d.id = def.id + "-dirt"
@@ -83,8 +110,8 @@ static func surface(def: Dictionary) -> String:
 	return def.get("surface", "tarmac")
 
 
-## The circuits as the menus list them: each one both ways round, on tarmac (the car picked
-## afterwards decides the ground, see on_ground).
+## The circuits as the menus list them: each one both ways round, the shared ones on tarmac (the car
+## picked afterwards decides the ground, see on_ground), the dirt-only ones as they are.
 static func listed() -> Array:
 	var out := []
 	for d in ALL:
@@ -96,7 +123,9 @@ static func listed() -> Array:
 static func variants() -> Array:
 	var out := []
 	for d in ALL:
-		out.append_array([d.id, d.id + "-r", d.id + "-dirt", d.id + "-dirt-r"])
+		out.append_array([d.id, d.id + "-r"])
+		if not dedicated(d):
+			out.append_array([d.id + "-dirt", d.id + "-dirt-r"])
 	return out
 
 
@@ -104,6 +133,9 @@ static func variants() -> Array:
 static func on_ground(id: String, cls: String) -> String:
 	var rev := id.ends_with("-r")
 	var base := id.trim_suffix("-r").trim_suffix("-dirt")
+	for d in ALL:
+		if d.id == base and dedicated(d):
+			return id  # a dirt-only track stays itself
 	return base + ("-dirt" if cls == "rally" else "") + ("-r" if rev else "")
 
 
@@ -118,6 +150,6 @@ static func by_id(id: String) -> Dictionary:
 	base = base.trim_suffix("-dirt")
 	for d in ALL:
 		if d.id == base:
-			var v: Dictionary = dirt(d) if on_dirt else d
+			var v: Dictionary = dirt(d) if on_dirt and not dedicated(d) else d
 			return reversed(v) if id.ends_with("-r") else v
 	return ALL[0]

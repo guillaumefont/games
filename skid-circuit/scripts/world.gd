@@ -11,6 +11,8 @@ const THEMES := {
 	# rally stages (gravel): "dust" colours the clouds the cars throw up, "skid" the grooves they cut
 	"forest": {"grass": Color("#557f3e"), "grass2": Color("#4d7638"), "road": Color("#a68559"), "props": [Color("#24533a"), Color("#2c6142"), Color("#1d4730")], "wall": Color("#e0b85c"), "sand": Color("#8d6c47"), "kind": "pine", "dust": Color(0.72, 0.6, 0.42), "skid": Color(0.42, 0.31, 0.19)},
 	"quarry": {"grass": Color("#e2b07c"), "grass2": Color("#d9a571"), "road": Color("#b0603c"), "props": [Color("#8c4a32"), Color("#9e5a3c"), Color("#7a3f2b")], "wall": Color("#f2f0ea"), "sand": Color("#c98a5a"), "kind": "rock", "dust": Color(0.8, 0.5, 0.33), "skid": Color(0.45, 0.2, 0.12)},
+	# moorland for the dirt-only Moor Snake: olive heath, peaty track, heather clumps and grey stones
+	"heath": {"grass": Color("#8c8a58"), "grass2": Color("#827f50"), "road": Color("#7a5d43"), "props": [Color("#7d4f7a"), Color("#8e5b88"), Color("#6c6a64")], "wall": Color("#e8e2d0"), "sand": Color("#6b5a44"), "kind": "tree", "dust": Color(0.62, 0.52, 0.4), "skid": Color(0.33, 0.24, 0.17)},
 	"snow": {"grass": Color("#eef2f5"), "grass2": Color("#e3e9ee"), "road": Color("#565c66"), "props": [Color("#2c5a45"), Color("#356b52"), Color("#264d3c")], "wall": Color("#c0392b"), "sand": Color("#d5dde4"), "kind": "pine"},
 }
 

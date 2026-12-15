@@ -85,9 +85,11 @@ func _ready() -> void:
 			_auto_rival = Drift.make_rival(3)
 	else:
 		show_menu()
-		# preview a menu straight away (screenshots): --screen=drift|drift_race|drift_results|drift_race_results|cars|garage|settings|pause
+		# preview a menu straight away (screenshots): --screen=drift|drift_race (--view=<id>)|drift_results|drift_race_results|cars|garage|settings|pause
 		match args.get("screen", ""):
-			"drift", "drift_race": show_tracks(args.screen)
+			"drift", "drift_race":  # --view=<circuit id> to show that circuit in the picker
+				track_view = maxi(0, Tracks.listed().find(args.get("view", "")))
+				show_tracks(args.screen)
 			"drift_race_results":  # a drift race run to the end by the drivers in one go
 				start_race(Tracks.ALL[0], {"mode": "drift_race"})
 				player.ai = null
@@ -754,10 +756,10 @@ func show_tracks(kind: String) -> void:
 
 ## The cars you can drive on a circuit: those you own in the classes that drive there (garage order),
 ## or the class's own car when you have none of them. A circuit as the menus list it (tarmac) is driven
-## by every class: rally cars take its dirt version.
+## by every class: rally cars take its dirt version. A dirt-only circuit is driven by rally cars alone.
 static func cars_for(d: Dictionary) -> Array:
 	var classes := Sim.track_classes(d)
-	if d.id == Tracks.menu_id(d.id):
+	if d.id == Tracks.menu_id(d.id) and not Tracks.dedicated(d):
 		for c in Sim.track_classes(Tracks.dirt(d)):
 			if not classes.has(c):
 				classes.append(c)
