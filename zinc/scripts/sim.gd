@@ -179,6 +179,13 @@ func _init(seed_value: int = 1, board: Dictionary = {}) -> void:
 	if not board.is_empty():
 		table = Table.new(board)
 	has_kick_r = int(table.spec.get("kickbacks", 1)) >= 2
+	# one flash per pop (a board may have more than Le Zinc's three)
+	var pops := 0
+	for c in table.circles:
+		if c.kind == "bumper":
+			pops = maxi(pops, c.id + 1)
+	bumper_flash.resize(maxi(3, pops))
+	bumper_flash.fill(0.0)
 	kickback_r = has_kick_r
 	flippers = []
 	for right in [false, true]:
@@ -438,7 +445,7 @@ func step(input: Dictionary = {}) -> void:
 	for k in _cool.keys():
 		_cool[k] -= dt
 	spinner_spin *= exp(-2.2 * dt)
-	for i in 3:
+	for i in bumper_flash.size():
 		bumper_flash[i] = maxf(0.0, bumper_flash[i] - dt)
 	for i in 2:
 		sling_flash[i] = maxf(0.0, sling_flash[i] - dt)
