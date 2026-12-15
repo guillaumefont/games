@@ -60,12 +60,17 @@ func run() -> void:
 	var size := root.get_visible_rect().size
 	check(game.hud.card_kind == "title", "the title card shows first")
 	check(game.demo and game.sim.state == "play", "the table plays itself behind the title")
+	check(game.sfx._tune == "valse" and game.sfx._tunes.valse.playing, "the waltz plays on the title")
+	check(game.sfx._tunes.valse.stream.loop and game.sfx._tunes.valse.stream.get_length() > 20.0, "and loops")
 	# press the PLAY button
 	var btn: Button = _find_button(game.hud.card, "PLAY")
 	check(btn != null, "the title has a Play button")
 	await click(btn.get_global_rect().get_center())
 	await frames(3)
 	check(game.sim.state == "play" and not game.hud.menu_open(), "Play starts a game")
+	check(game.sfx._tune == "swing" and game.sfx._tunes.swing.playing, "the swing plays under the game")
+	await frames(90)
+	check(not game.sfx._tunes.valse.playing and absf(game.sfx._tunes.swing.volume_db - game.sfx._tune_target("swing")) < 0.5, "the waltz has faded out, the swing in (%.1f dB)" % game.sfx._tunes.swing.volume_db)
 	check(game.sim.ball_on_plunger() != null, "the ball waits on the plunger")
 	# hold the right half: the plunger pulls, release fires
 	var right := Vector2(size.x * 0.8, size.y * 0.8)
@@ -153,6 +158,15 @@ func menu_checks(size: Vector2) -> void:
 	sl.value = 0.6
 	await frames(1)
 	check(not game.sfx.muted and absf(float(game.save.volume) - 0.6) < 0.01, "and sets the volume")
+	check(game.sfx._duck, "the music is lower under the pause")
+	var ms: HSlider = _find_slider_after(game.hud.card, sl)
+	check(ms != null and absf(ms.value - 0.7) < 0.01, "a Music slider, 70% by default")
+	ms.value = 0.0
+	await frames(1)
+	check(game.sfx.music_level == 0.0 and game.sfx._tune_target("swing") <= -60.0, "the music slider at 0 silences the band")
+	ms.value = 0.5
+	await frames(1)
+	check(absf(game.sfx.music_level - 0.5) < 0.01 and absf(float(game.save.music) - 0.5) < 0.01, "and sets its level")
 	await click(_find_button(game.hud.card, "LEFT").get_global_rect().get_center())
 	await frames(2)
 	check(game.save.left and game.hud.card_kind == "menu", "Plunger hand: left")
@@ -198,7 +212,7 @@ func menu_checks(size: Vector2) -> void:
 	await frames(10)
 	check(game.sim.ball_on_plunger() == null, "and letting go launches")
 	var saved = JSON.parse_string(FileAccess.get_file_as_string("user://zinc.json"))
-	check(saved.left == true and absf(float(saved.volume) - 0.6) < 0.01, "the options are saved")
+	check(saved.left == true and absf(float(saved.volume) - 0.6) < 0.01 and absf(float(saved.music) - 0.5) < 0.01, "the options are saved")
 	check(Hud.build_name("b132 pr423 abc1234") == "Build 132" and Hud.build_tag("b132 pr423 abc1234") == "PR 423 · abc1234", "build ids read well")
 
 
@@ -248,6 +262,21 @@ func _find_slider(n: Node) -> HSlider:
 		if l != null:
 			return l
 	return null
+
+
+## The next slider after `first` in the tree.
+func _find_slider_after(n: Node, first: HSlider) -> HSlider:
+	var all: Array[HSlider] = []
+	_sliders(n, all)
+	var i := all.find(first)
+	return all[i + 1] if i >= 0 and i + 1 < all.size() else null
+
+
+func _sliders(n: Node, out: Array[HSlider]) -> void:
+	if n is HSlider:
+		out.append(n)
+	for ch in n.get_children():
+		_sliders(ch, out)
 
 
 func _find_button(n: Node, text: String) -> Button:
