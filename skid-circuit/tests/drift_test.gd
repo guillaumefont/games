@@ -18,6 +18,7 @@ func _init() -> void:
 	rules()
 	feel()
 	wheel_holds_angle()
+	countersteer_catches()
 	thumb()
 	rivals()
 	var ratios := []
@@ -335,6 +336,35 @@ func wheel_holds_angle() -> void:
 		print("     %s, wheel 0.6 / 0.8 / 1.0 held: %s degrees after 1 s and 1.5 s" % [id, " / ".join(got.map(func(a): return "%.0f-%.0f" % [a[0], a[1]]))])
 		check(got[0][1] + 4.0 < got[1][1] and got[1][1] + 4.0 < got[2][1], "%s: more wheel, more angle" % id)
 		check(got.all(func(a): return absf(a[1] - a[0]) < 4.0) and got[2][1] < 52.0, "%s: a still thumb holds a steady angle, full lock under 52 degrees" % id)
+
+
+## Overshoot, then countersteer (Guillaume, 2026-12-15: "when I overshoot the drift, it's over ...
+## I want to overcorrect"): a slide pushed to full lock, then the wheel turned a little against it,
+## eases back to a smaller angle and keeps sliding round the bend; letting go straightens it; full
+## countersteer still swings the tail over into a slide the other way.
+func countersteer_catches() -> void:
+	var got := {}
+	for cs in [0.0, -0.2, -1.0]:
+		var def := Tracks.by_id("driftpark")
+		var t := Sim.build_track(def)
+		var race := Sim.make_race(t, {"rivals": 0, "mode": "drift", "laps": 2, "player_slot": 0, "tuning": {}, "car_class": "gt", "player_model": Sim.CLASS_MODELS["gt"][0]})
+		var p := race.cars[0]
+		for i in 600:
+			Sim.step_race(race, 1.0 / 60.0)
+			if p.s > 26.0 and race.time > 2.0:
+				break
+		var at := []
+		for i in 90:
+			p.in_steer = 1.0 if i < 60 else cs
+			p.in_analog = true
+			Sim.step_race(race, 1.0 / 60.0)
+			if i == 59 or i == 89:
+				at.append(rad_to_deg(p.body_slip))
+		got[cs] = at
+	print("     full lock then let go / countersteer 0.2 / full countersteer: %s degrees before and 0.5 s after" % " / ".join(got.values().map(func(a): return "%.0f>%.0f" % [a[0], a[1]])))
+	check(got[0.0][1] < 5.0, "letting go of an overshot slide straightens the car")
+	check(got[-0.2][1] > 12.0 and got[-0.2][1] < got[-0.2][0] - 10.0, "a little countersteer catches an overshot slide: smaller angle, still sliding")
+	check(got[-1.0][1] < -12.0, "full countersteer swings it over into a slide the other way")
 
 
 ## A thumb on the touch wheel (late, wobbly, thumb speed) drifts two laps on every tarmac drift

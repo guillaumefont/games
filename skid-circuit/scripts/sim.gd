@@ -736,7 +736,22 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 	# turns on its tyres and never turns its nose faster than the path; past it, the wheel asks for
 	# an angle (more wheel, more angle and a tighter line) and the nose settles on it.
 	var depth := 0.0
-	if dir != 0 and c.s > 9.0:
+	# Countersteer catches the slide (Guillaume, 2026-12-15: "when I overshoot the drift, it's over
+	# ... when I overshoot, I want to overcorrect"). Before this, a wheel turned against a slide
+	# either killed it (the car gripped and turned out of the bend) or, past the slide point, flung
+	# it the other way. Now, in a real slide, turning against it eases the angle back and the path
+	# keeps bending round the bend: a little countersteer trims the angle, more straightens it, and
+	# held on, once the tail is back in line, the car swings into a slide the other way (a link).
+	var s0c: float = tun["wheel_from_gravel" if gravel else "wheel_from_tarmac"] if c.in_analog else from
+	var a := absf(steer) if c.in_analog else ramp
+	if dir != 0 and c.s > 9.0 and absf(bs) > tun.get("catch_from", 0.2) and dir != int(signf(bs)) and a < s0c:
+		var sd := signf(bs)
+		var b0c: float = tun["angle_from_gravel" if gravel else "angle_from_tarmac"]
+		var want_c: float = sd * (b0c + (guard - b0c) * tun.get("catch_keep", 0.4)) * (1.0 - clampf(a / s0c, 0.0, 1.0)) * (1.0 if c.in_analog else 0.5)
+		var pr_c: float = max_dva / dt
+		w = clampf(sd * pr_c + tun.get("catch_k", 5.0) * wrap_angle(want_c - bs), -tun.drift * 1.4, tun.drift * 1.4)
+		depth = 0.5
+	elif dir != 0 and c.s > 9.0:
 		if c.in_analog:
 			var s0: float = tun["wheel_from_gravel" if gravel else "wheel_from_tarmac"]
 			depth = clampf((absf(steer) - s0) / (1.0 - s0), 0.0, 1.0)
