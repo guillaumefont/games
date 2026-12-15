@@ -48,6 +48,13 @@ const TUNING := {
 	# `angle_from` up to the spin guard at full lock, and the nose settles on it at `hold` per second
 	"wheel_from_tarmac": 0.45, "angle_from_tarmac": 0.3, "hold_tarmac": 6.0,
 	"wheel_from_gravel": 0.2, "angle_from_gravel": 0.1, "hold_gravel": 3.5,
+	# ice (Guillaume, 2026-12-15: dedicated ice tracks and ice cars). Little grip, so the tail lets go
+	# early and gently, the slide swings in slowly and floats long, and it scrubs little speed: you
+	# set the car up early and carry the slide. Slower everywhere, so a thumb can place it.
+	"ice": 0.42,         # grip on ice, as a share of tarmac; ice cars on studded tyres keep more
+	"top_ice": 0.77,
+	"onset_ice": 0.55, "slide_from_ice": 0.22, "kick_ice": 0.72,
+	"wheel_from_ice": 0.18, "angle_from_ice": 0.14, "hold_ice": 2.6,
 }
 
 ## Car classes (Guillaume, 2026-12-07: car types with their own feel, races that don't mix them, and
@@ -84,12 +91,25 @@ const CLASSES := {
 		"accel": 0.5,
 		"top_k": 0.96,       # a touch slower flat out (on tarmac, against GT cars)
 	},
+	# "ice" (Guillaume, 2026-12-15: "develop dedicated cars as well ... not yet for ice"): studded
+	# tyres and four-wheel drive, raced on the ice tracks only. They keep far more grip on ice than a
+	# road car would, slide long and lazily, and come back gently when you let go.
+	"ice": {
+		"ice": 0.62,         # studs: most of the grip a car can find on ice
+		"drift_delay": 0.4,
+		"slide": 1.8,        # the direction of travel lags the nose: long, floating slides
+		"catch": 3.6,        # let go and it straightens, but lazily
+		"grass_mu": 0.6,     # the snowbank beside the ice
+		"grass_top": 18.0,
+		"accel": 0.48,
+	},
 }
 ## Which garage models (Garage.MODELS indices) belong to which class (Guillaume, 2026-12-07: "Proto
 ## should be a gt, roadster a muscle car"): GT = Proto, Dart, Wedge, Speedster; Muscle = Muscle,
 ## Roadster; Rally = Arches (2010s), Hybrid (2020). The first of each is the
 ## class's starter. Retired models (Formula, the old Rally) are in none.
-const CLASS_MODELS := {"gt": [6, 0, 1, 7], "muscle": [4, 3], "rally": [8, 9]}
+## Ice = Frost (a studded hatch), Fjord (a four-wheel-drive saloon), Aurora (a wide ice racer).
+const CLASS_MODELS := {"gt": [6, 0, 1, 7], "muscle": [4, 3], "rally": [8, 9], "ice": [10, 11, 12]}
 ## A garage car's ratings (Garage.MODELS rating, 1-10), for drifting (Guillaume, 2026-12-12: the
 ## acceleration / top speed / grip ratings were "tuned for racing, not for drifting"; he picked
 ## Power, Angle and Control). Grip as its own rating made a car drift worse (a straighter, slower
@@ -108,6 +128,7 @@ const CLASS_RATING := {
 	"gt": {"pow": 3, "ang": 3, "ctl": 4},
 	"muscle": {"pow": 5, "ang": 5, "ctl": 2},
 	"rally": {"pow": 4, "ang": 6, "ctl": 5},
+	"ice": {"pow": 3, "ang": 6, "ctl": 4},
 }
 
 
@@ -126,7 +147,7 @@ static func rating_tuning(tun: Dictionary, r: Dictionary, cls := "gt") -> void:
 
 
 ## The names shown in menus. Read class labels from here.
-const CLASS_NAMES := {"gt": "GT", "muscle": "Muscle", "rally": "Rally"}
+const CLASS_NAMES := {"gt": "GT", "muscle": "Muscle", "rally": "Rally", "ice": "Ice"}
 
 
 static func class_of(model: int) -> String:
@@ -141,7 +162,22 @@ static func class_of(model: int) -> String:
 static func track_classes(def: Dictionary) -> Array:
 	if def.has("class"):
 		return [def.class]
-	return ["rally"] if def.get("surface", "tarmac") == "gravel" else ["gt", "muscle"]
+	match ground_of(def):
+		"gravel":
+			return ["rally"]
+		"ice":
+			return ["ice"]
+	return ["gt", "muscle"]
+
+
+## The ground a track is on: "tarmac", "gravel" (dirt) or "ice".
+static func ground_of(def: Dictionary) -> String:
+	return def.get("surface", "tarmac")
+
+
+## A per-ground handling number: tun["<key>_<ground>"], the tarmac one when the ground has none.
+static func gk(tun: Dictionary, key: String, ground: String) -> float:
+	return tun.get(key + "_" + ground, tun[key + "_tarmac"])
 
 
 ## The main class of a track (the first of track_classes).
@@ -415,8 +451,8 @@ static func build_track(def: Dictionary, ds := 2.0) -> Track:
 static func _find_kerbs(t: Track) -> void:
 	var n := t.n
 	t.kerb_side.resize(n)
-	if t.def.get("surface", "tarmac") == "gravel":
-		return  # a rally stage: gravel all the way to the trees, no kerbs
+	if ground_of(t.def) != "tarmac":
+		return  # a rally stage or a frozen lake: loose all the way to the trees, no kerbs
 	for i in n:
 		var m := 0.0
 		var at := i
@@ -659,15 +695,16 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 		c.hold_dir = dir
 	# how the tail lets go, per surface: a high "onset" holds grip and then lets go at once
 	# (tarmac), a low one slides early and builds (dirt)
-	var gravel: bool = t.def.get("surface", "tarmac") == "gravel"
-	var onset: float = tun["onset_gravel" if gravel else "onset_tarmac"]
+	var ground := ground_of(t.def)
+	var gravel := ground == "gravel"
+	var onset: float = gk(tun, "onset", ground)
 	var ramp := 0.0 if dir == 0 else minf(1.0, 0.3 + 0.7 * pow(minf(1.0, c.hold_t / tun.drift_delay), onset))
 	# analog input (the touch slide): how far you slide is how hard you turn; a deep slide drifts
 	if c.in_analog:
 		ramp = 0.0 if absf(steer) < 0.06 else minf(1.0, 0.3 + 0.7 * pow((absf(steer) - 0.06) / 0.94, 1.3))
 
 	# grip under the tyres: surface, then dust off the rubbered line, then dirt dragged on
-	var mu: float = tun.loose * tun.loose_k if gravel else 1.0
+	var mu: float = tun.loose * tun.loose_k if gravel else (tun.ice if ground == "ice" else 1.0)
 	if c.surface == "kerb":
 		mu = 0.9
 	elif c.surface == "apron":
@@ -680,7 +717,7 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 		var dd := t.dirt_at(c.idx, c.off)
 		mu *= 1.0 - tun.dirt * dd
 		# skid marks: rubber laid by sliding tyres makes the road a touch slippery (Guillaume, 2026-12-06)
-		if not gravel:
+		if ground == "tarmac":
 			mu *= 1.0 - tun.rubber * t.rubber[c.idx * t.lanes + t.lane_of(c.off)]
 		# tyres clean the road a little as they pass (and pick some up)
 		if dd > 0.0:
@@ -690,8 +727,7 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 	# speed: always accelerating toward a top speed; holding a hard turn lifts off the throttle
 	c.throttle = 1.0 - tun.lift * maxf(0.0, (ramp - 0.55) / 0.45)
 	var top: float = tun.top * tun.top_k * c.skill * (1.0 + tun.draft * c.draft)
-	if gravel:
-		top *= tun.get("top_gravel", 1.0)  # loose ground: the car runs slower into the bends
+	top *= tun.get("top_" + ground, 1.0)  # loose ground (dirt, ice): the car runs slower into the bends
 	if c.surface == "grass":
 		top = tun.grass_top
 	var rate: float
@@ -708,7 +744,7 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 	var w_grip: float = tun.grip * 1.6 / (1.0 + c.s / 28.0)
 	# a gentle turn stays within what the tyres can hold here (fast and planted when gripping)
 	w_grip = minf(w_grip, tun.grip_g * G * mu / maxf(c.s, 4.0) * 0.95)
-	var w_max: float = maxf(w_grip, tun.drift * tun["kick_gravel" if gravel else "kick_tarmac"])
+	var w_max: float = maxf(w_grip, tun.drift * gk(tun, "kick", ground))
 	var w := dir * speed_k * (w_grip + (w_max - w_grip) * maxf(0.0, (ramp - 0.3) / 0.7)) * ramp
 	# assist: not steering, nose near the road's direction: ease it along the road
 	if dir == 0 and tun.assist > 0.0 and c.surface != "grass":
@@ -725,7 +761,7 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 	var guard: float = tun.spin  # the car's Angle rating widens it
 	if signf(w) == signf(bs) and absf(bs) > guard:
 		w *= maxf(0.0, 1.0 - (absf(bs) - guard) / 0.4)
-	var from: float = tun["slide_from_gravel" if gravel else "slide_from_tarmac"]
+	var from: float = gk(tun, "slide_from", ground)
 	# how far the tyres can bend the path this frame: lateral acceleration <= grip
 	var max_dva: float = tun.grip_g * G * mu / maxf(c.s, 4.0) * dt
 	# The wheel holds the slide angle (Guillaume, 2026-12-12: "I was imagining bliss
@@ -742,29 +778,29 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 	# it the other way. Now, in a real slide, turning against it eases the angle back and the path
 	# keeps bending round the bend: a little countersteer trims the angle, more straightens it, and
 	# held on, once the tail is back in line, the car swings into a slide the other way (a link).
-	var s0c: float = tun["wheel_from_gravel" if gravel else "wheel_from_tarmac"] if c.in_analog else from
+	var s0c: float = gk(tun, "wheel_from", ground) if c.in_analog else from
 	var a := absf(steer) if c.in_analog else ramp
 	if dir != 0 and c.s > 9.0 and absf(bs) > tun.get("catch_from", 0.2) and dir != int(signf(bs)) and a < s0c:
 		var sd := signf(bs)
-		var b0c: float = tun["angle_from_gravel" if gravel else "angle_from_tarmac"]
+		var b0c: float = gk(tun, "angle_from", ground)
 		var want_c: float = sd * (b0c + (guard - b0c) * tun.get("catch_keep", 0.4)) * (1.0 - clampf(a / s0c, 0.0, 1.0)) * (1.0 if c.in_analog else 0.5)
 		var pr_c: float = max_dva / dt
 		w = clampf(sd * pr_c + tun.get("catch_k", 5.0) * wrap_angle(want_c - bs), -tun.drift * 1.4, tun.drift * 1.4)
 		depth = 0.5
 	elif dir != 0 and c.s > 9.0:
 		if c.in_analog:
-			var s0: float = tun["wheel_from_gravel" if gravel else "wheel_from_tarmac"]
+			var s0: float = gk(tun, "wheel_from", ground)
 			depth = clampf((absf(steer) - s0) / (1.0 - s0), 0.0, 1.0)
 		else:
 			depth = clampf((ramp - from) / (1.0 - from), 0.0, 1.0)
-		var b0: float = tun["angle_from_gravel" if gravel else "angle_from_tarmac"]
+		var b0: float = gk(tun, "angle_from", ground)
 		var pr: float = max_dva / dt  # the path bends as hard as the tyres allow
 		if depth <= 0.0:
 			# gripping: the nose turns no faster than the path can follow (no creeping slide)
 			w = clampf(w, -pr, pr) - clampf(bs * tun.catch, -2.5, 2.5)
 		else:
 			var want: float = dir * (b0 + (guard - b0) * depth)
-			var k_hold: float = tun["hold_gravel" if gravel else "hold_tarmac"]
+			var k_hold: float = gk(tun, "hold", ground)
 			w = clampf(dir * pr + k_hold * wrap_angle(want - bs), -tun.drift * 1.4, tun.drift * 1.4)
 			# a shallow slide carries the car wider than a deep one
 			max_dva *= 0.85 + 0.15 * depth
