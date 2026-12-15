@@ -54,6 +54,15 @@
   driving, but must not change the car's speed. A short rope is its own reward, so it only
   counts in the grade words, not as a bonus.
 - Boost strips are a track element (a placed piece, taken by line), not a timing reward.
+- Walls must cost real time (Guillaume, 2026-12-14: one of the best incentives for a good line).
+  The engine wins lost speed back fast, so check any change to speed, throttle or wall tuning with
+  `tools/wall_cost.gd` (about 0.1 / 0.2 / 0.4 s for ANG 6 / 12 / 25).
+- Difficulty (Guillaume, 2026-12-15: the game got too hard, the 2026-12-14 tuning "could be used for
+  hard difficulty"): Easy / Normal (default) / Hard in the home Settings (`scripts/difficulty.gd`).
+  A level only changes the rivals (pace, hook error, blunders, blocking) and what a wall touch costs;
+  never the player's car, rope or engine. Hard is the tuning the medal times and Gold ghosts were
+  set with; Special Stages always run Hard. Tune levels with `tools/difficulty_sweep.gd` (places
+  per world and level) and `DIFF=n tools/wall_cost.gd`.
 
 ## Keeping this file up to date
 
@@ -88,6 +97,7 @@ godot --headless --path . --script tests/home_tabs_test.gd # home bookmark tabs 
 godot --headless --path . --script tests/boot_test.gd    # launch: no splash picture, loading screen drawn first
 godot --headless --path . --script tests/pause_test.gd   # pause page stays short, options on its Settings page
 godot --headless --path . --script tests/wall_test.gd    # a car on the road edge always gets off it again
+godot --headless --path . --script tests/difficulty_test.gd # Easy / Normal / Hard: rivals and walls only, Settings button, Stages Hard
 godot --headless --path . --script tests/tutorial_test.gd  # the first-launch tutorial can be finished
 godot --headless --path . --script tests/cosmetics_test.gd  # garage items: prices, every look builds, looks only
 godot --headless --path . --script tests/car_ao_test.gd    # baked car AO fits every vehicle's current parts

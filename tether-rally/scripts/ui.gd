@@ -12,6 +12,7 @@ const Art = preload("res://scripts/menu_art.gd")
 const Campaign = preload("res://scripts/campaign.gd")
 const MonoLabel = preload("res://scripts/mono_label.gd")
 const Settings = preload("res://scripts/settings.gd")
+const Difficulty = preload("res://scripts/difficulty.gd")
 const Paper = preload("res://scripts/paper.gd")
 
 const TIPS := [
@@ -711,6 +712,18 @@ func _make_options() -> Dictionary:
 		option_changed.emit("quality", v))
 	box.add_child(q)
 	o["quality"] = q
+	# one tap steps Easy -> Normal -> Hard -> Easy (Difficulty.LEVELS); home Settings only
+	var dl := icon_button("flag", "DIFFICULTY  NORMAL", "card", false, 50)
+	dl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dl.focus_mode = Control.FOCUS_NONE
+	dl.tooltip_text = "How fast the rivals are and how much the road edge costs"
+	dl.set_meta("d", 1)
+	dl.pressed.connect(func():
+		var v: int = (int(dl.get_meta("d")) + 1) % Difficulty.NAMES.size()
+		_set_difficulty_btn(dl, v)
+		option_changed.emit("difficulty", v))
+	box.add_child(dl)
+	o["difficulty"] = dl
 	var grid := _grid(2)
 	for t in [["ghost", "GHOST", "ghost"], ["haptics", "VIBRATION", "vibrate"]]:
 		var b := icon_button(t[2], t[1], "card", false, 50)
@@ -743,8 +756,16 @@ func _set_quality_btn(b: Button, v: int) -> void:
 	var ic: Art.Icon = b.get_meta("icon")
 	ic.col = Paper.INK if v > 0 else Paper.INK_FAINT
 
+func _set_difficulty_btn(b: Button, v: int) -> void:
+	b.set_meta("d", v)
+	var l: Label = b.get_meta("label")
+	l.text = "DIFFICULTY  %s" % Difficulty.name_of(v)
+
 func set_options(o: Dictionary, opts: Dictionary) -> void:
 	_set_quality_btn(o["quality"], int(opts.get("quality", 1)))
+	o["difficulty"].visible = opts.get("difficulty") != null
+	if o["difficulty"].visible:
+		_set_difficulty_btn(o["difficulty"], int(opts["difficulty"]))
 	for key in o["sliders"]:
 		var sl: HSlider = o["sliders"][key][0]
 		var v: Label = o["sliders"][key][1]

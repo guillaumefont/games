@@ -53,9 +53,13 @@ func _init() -> void:
 		printerr("AI needed %d tries at the target" % tut.tries)
 	# the target is REF_LAP x TARGET_K: REF_LAP must still be what the AI laps (it stayed at the
 	# old 10.0 after the swing boost went, making the target tighter than meant)
-	if laps.size() >= 2 and absf(laps[1] - tut.REF_LAP) > tut.REF_LAP * 0.05:
-		bad += 1
-		printerr("REF_LAP %.2f is off the AI's lap %.2f" % [tut.REF_LAP, laps[1]])
+	# (its best flying lap: a lap with a wall touch costs a few tenths since walls hurt again,
+	# 2026-12-14, and which lap the AI brushes a wall on differs between machines)
+	if laps.size() >= 2:
+		var best: float = laps.slice(1).min()
+		if absf(best - tut.REF_LAP) > tut.REF_LAP * 0.05:
+			bad += 1
+			printerr("REF_LAP %.2f is off the AI's best lap %.2f" % [tut.REF_LAP, best])
 	# loading tips show in every world: no "ice" outside the snow (the slide after letting go
 	# was "on the ice" in the dunes too)
 	for tip: String in UI.TIPS:

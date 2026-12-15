@@ -43,6 +43,8 @@ jobs:
         run: ./godot --headless --path . --script tests/pause_test.gd
       - name: Cars never stay pinned on the road edge
         run: ./godot --headless --path . --script tests/wall_test.gd
+      - name: Difficulty levels change only rivals and walls
+        run: ./godot --headless --path . --script tests/difficulty_test.gd
       - name: Tutorial can be finished
         run: ./godot --headless --path . --script tests/tutorial_test.gd
       - name: Garage items are well formed and looks only
