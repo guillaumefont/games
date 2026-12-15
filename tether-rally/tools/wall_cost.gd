@@ -2,6 +2,7 @@ extends SceneTree
 # How much time a wall touch costs. The AI drives a Time Trial (fixed seeds, every track);
 # once per run, on a straight at speed, the car is turned ANG degrees toward the near edge.
 # Cost = time to cover DIST past that point minus the same run without the push.
+# DIFF=0/1/2 measures Easy / Normal / Hard (default Hard, scripts/difficulty.gd).
 # Usage: ANG=12 godot --headless --path . --script tools/wall_cost.gd  (~30 s; try 6, 12, 25)
 const TrackData = preload("res://scripts/track.gd")
 const Race = preload("res://scripts/race.gd")
@@ -12,6 +13,8 @@ func run(d, sd: int, ang: float, at: float, goal: float) -> Array:
 	seed(sd)
 	var tr := TrackData.new(d, "standard")
 	var race := Race.new(tr, "trial", 1)
+	if OS.get_environment("DIFF") != "":
+		race.set_difficulty(int(OS.get_environment("DIFF")))
 	var c = race.cars[0]
 	var dt := 1.0 / 60.0
 	var done := ang == 0.0

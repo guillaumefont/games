@@ -13,6 +13,7 @@ const Sfx = preload("res://scripts/sfx.gd")
 const Settings = preload("res://scripts/settings.gd")
 const Campaign = preload("res://scripts/campaign.gd")
 const Rivals = preload("res://scripts/rivals.gd")
+const Difficulty = preload("res://scripts/difficulty.gd")
 const Themes = preload("res://scripts/themes.gd")
 const Tutorial = preload("res://scripts/tutorial.gd")
 const Cosmetics = preload("res://scripts/cosmetics.gd")
@@ -95,7 +96,7 @@ func _ready() -> void:
 	view.set_quality(Settings.get_opt("quality"))
 	ui.option_changed.connect(_option_changed)
 	ui.reward_popped.connect(_reward_popped)
-	ui.menu.settings_pressed.connect(func(): ui.show_settings(_options(true)))
+	ui.menu.settings_pressed.connect(func(): ui.show_settings(_options(true, true)))
 	ui.pause_pressed.connect(_toggle_pause)
 	ui.reset_pressed.connect(_reset_progress)
 	ui.pause_action.connect(_pause_action)
@@ -348,8 +349,11 @@ func _pause_opts() -> Dictionary:
 	return _options(mode == "trial" and not tutorial)
 
 # current option values for the pause / settings screens (no ghost toggle outside time trials)
-func _options(with_ghost: bool) -> Dictionary:
+func _options(with_ghost: bool, home := false) -> Dictionary:
 	return {
+		# picked on the home Settings only: the pause menu hides it, so a race never
+		# changes level halfway
+		"difficulty": Settings.get_opt("difficulty") if home else null,
 		"music_vol": Settings.get_opt("music_vol"),
 		"sfx_vol": Settings.get_opt("sfx_vol"),
 		"ghost": Settings.get_opt("ghost") if with_ghost else null,
@@ -464,6 +468,7 @@ func new_race(built: TrackData = null) -> void:
 	race = Race.new(track, mode, humans)
 	if free_laps > 0:
 		race.laps_total = free_laps
+	race.set_difficulty(Difficulty.for_run(Settings.get_opt("difficulty"), stage_run))
 	race.set_rivals(rival_tier, catch_up)
 	themes_before = Themes.ORDER.filter(func(t): return Campaign.theme_unlocked(t))
 	worlds_before = range(Campaign.CHAPTERS.size()).filter(func(c): return Campaign.chapter_done(c))
@@ -1403,7 +1408,7 @@ func _run_demo(arg: String) -> void:
 		out = "user://"
 	await get_tree().process_frame
 	var shots := [["menu_home", func(): ui.loading.visible = false; ui.menu.show_home()],
-		["settings", func(): ui.show_settings(_options(true))],
+		["settings", func(): ui.show_settings(_options(true, true))],
 		["menu_home_again", func(): ui.hide_settings()],
 		["menu_campaign", func(): ui.menu.kind = "campaign"; ui.menu.world = -1; ui.menu.focus = 0; ui.menu.show_list()],
 		["menu_world", func(): ui.menu.kind = "campaign"; ui.menu.world = 0; ui.menu.focus = 0; ui.menu.show_list()],
@@ -1416,7 +1421,7 @@ func _run_demo(arg: String) -> void:
 			var p := Daily.current()
 			ui.menu.ev = { "track": p["track"], "variant": p["variant"], "mode": "trial", "humans": 1, "kind": "daily", "idx": 0, "theme": Campaign.track_theme(p["track"]) }
 			ui.menu.show_event()],
-		["settings_reset", func(): ui.show_settings(_options(true)); ui._reset_tap()],
+		["settings_reset", func(): ui.show_settings(_options(true, true)); ui._reset_tap()],
 		["results_coins", func():
 			ui.hide_settings()
 			ui.menu.visible = false

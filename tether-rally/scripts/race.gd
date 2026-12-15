@@ -6,6 +6,7 @@ extends RefCounted
 const TrackData = preload("res://scripts/track.gd")
 const Defs = preload("res://scripts/track_defs.gd")
 const Rivals = preload("res://scripts/rivals.gd")
+const Difficulty = preload("res://scripts/difficulty.gd")
 
 # ---------- tuning ----------
 const HW := TrackData.HW
@@ -51,6 +52,8 @@ const TOKEN_PEN := 0.25     # seconds per gem missed over the whole run (Collect
 # third of what it did; these put it back where it was (Guillaume, 2026-12-14: walls are one
 # of the best incentives for a good line). `tools/wall_cost.gd` measures it: about 0.1 s for
 # a light touch, 0.2 s for a 12 degree hit, 0.4 s for a hard one.
+# The four numbers depend on the difficulty (Difficulty.LEVELS); these are Hard's, the default
+# of a Race built without set_difficulty (tests and tools).
 const WALL_KEEP := 0.68
 const WALL_HEADON := 0.2    # extra loss for a square hit (vn ~ speed)
 const WALL_GRAZE := 0.7     # a light first touch keeps this much
@@ -141,6 +144,12 @@ var clock := 0.0
 var inputs := [{ "held": false, "press_t": -9.0, "armed": false }, { "held": false, "press_t": -9.0, "armed": false }]
 var events: Array = []
 var catchup := false  # campaign races: rivals ease off ahead of the player, push behind
+var difficulty: int = Difficulty.HARD
+var wall_keep := WALL_KEEP
+var wall_headon := WALL_HEADON
+var wall_graze := WALL_GRAZE
+var scrape_drag := SCRAPE_DRAG
+var _tier := 0
 var focus := -1       # the car rivals measure catch-up and blocking against (first player)
 
 func _init(tr: TrackData, mode_name: String, n_humans: int) -> void:
@@ -187,10 +196,18 @@ func _init(tr: TrackData, mode_name: String, n_humans: int) -> void:
 
 # rivals' difficulty tier (Rivals.TIERS) and whether they rubber-band to the player
 func set_rivals(tier: int, catch_up: bool = false) -> void:
+	_tier = tier
 	catchup = catch_up and focus >= 0
 	for c in cars:
 		if c.human < 0:
-			Rivals.apply(c, tier)
+			Rivals.apply(c, tier, difficulty)
+
+# Easy / Normal / Hard (Difficulty.LEVELS): the walls' cost and the rivals' pace and tidiness
+func set_difficulty(d: int) -> void:
+	difficulty = clampi(d, 0, Difficulty.LEVELS.size() - 1)
+	var lv := Difficulty.level(difficulty)
+	wall_keep = lv["keep"]; wall_headon = lv["headon"]; wall_graze = lv["graze"]; scrape_drag = lv["scrape"]
+	set_rivals(_tier, catchup)
 
 func progress_of(sv: float) -> float:
 	return fposmod(sv - track.start_s, track.L)
@@ -411,7 +428,7 @@ func step_car(c: Car, dt: float) -> void:
 		var vn := c.vel.dot(nv)
 		var fresh := c.scrape <= 0.0  # first touch, not still rubbing from the last step
 		# rubbing along the rail: steady speed loss and sparks
-		c.vel *= exp(-SCRAPE_DRAG * dt)
+		c.vel *= exp(-scrape_drag * dt)
 		c.scrape = 0.1
 		c.clean = false
 		c.lap_touched = true
@@ -422,9 +439,9 @@ func step_car(c: Car, dt: float) -> void:
 			c.vel -= 1.35 * vn * nv
 			# a real knock costs more the squarer it is; a graze costs WALL_GRAZE
 			if vn > 40.0:
-				c.vel *= WALL_KEEP - WALL_HEADON * clampf(vn / maxf(1.0, spd), 0.0, 1.0)
+				c.vel *= wall_keep - wall_headon * clampf(vn / maxf(1.0, spd), 0.0, 1.0)
 			elif fresh:
-				c.vel *= WALL_GRAZE
+				c.vel *= wall_graze
 			# (sliding on along a curved rail touches it again every substep: that is the
 			# rub above, not a new graze, or the graze loss would grind the car to a crawl)
 			c.wall_t = 0.3

@@ -32,11 +32,14 @@ static func campaign_tier(chapter: int) -> int:
 static func tier_name(t: int) -> String:
 	return TIERS[clampi(t, 0, TIERS.size() - 1)]["name"]
 
-# fills a car's driving traits for tier t
-static func apply(c, t: int) -> void:
+const Difficulty = preload("res://scripts/difficulty.gd")
+
+# fills a car's driving traits for tier t, softened on Normal and Easy (Difficulty.LEVELS)
+static func apply(c, t: int, diff: int = Difficulty.HARD) -> void:
 	var tier: Dictionary = TIERS[clampi(t, 0, TIERS.size() - 1)]
 	var st: Dictionary = STYLES.get(c.name, { "pace": 0.0, "aim": 1.0, "blunder": 1.0, "block": 1.0 })
-	c.skill = tier["pace"] + st["pace"]
-	c.aim = tier["aim"] * st["aim"]
-	c.blunder = tier["blunder"] * st["blunder"]
-	c.block = tier["block"] * st["block"]
+	var lv: Dictionary = Difficulty.level(diff)
+	c.skill = tier["pace"] + st["pace"] + lv["pace"]
+	c.aim = tier["aim"] * st["aim"] * lv["aim"]
+	c.blunder = tier["blunder"] * st["blunder"] * lv["blunder"]
+	c.block = tier["block"] * st["block"] * lv["block"]
