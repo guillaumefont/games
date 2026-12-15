@@ -1,7 +1,9 @@
 class_name Sfx
 extends Node
 ## Sounds of an old café table, synthesised once at start (no audio files): the solenoids'
-## thunk, pops, rubber snaps and the three chime bells of the score reels.
+## thunk, pops, rubber snaps and the three chime bells of the score reels. The café's band plays
+## underneath: pre-made loops in `music/` (tools/music/make_music.py), a musette waltz on the
+## title and menus, a quieter swing under play.
 
 const RATE := 22050
 
@@ -57,6 +59,67 @@ func _ready() -> void:
 	_rumble.stream = _rumble_loop()
 	_rumble.volume_db = -60.0
 	add_child(_rumble)
+
+
+# ---------------------------------------------------------------- music
+
+## Each tune's level at full music volume: the swing sits lower, under the table's own sounds.
+const TUNES := {"valse": -9.0, "swing": -14.0}
+const FADE := 1.2           # seconds of crossfade between tunes
+const DUCK := -8.0          # dB under the pause card
+
+var music_level := 0.7      # the menu's Music slider, 0..1
+var _tunes := {}            # name -> AudioStreamPlayer
+var _tune := ""
+var _duck := false
+
+
+## Plays `name` (looping, crossfaded from the tune before); "" fades the music out.
+## `duck` lowers it (the game is paused). Cheap to call every frame.
+func music(name: String, duck := false) -> void:
+	_duck = duck
+	if name == _tune:
+		return
+	_tune = name
+	if name != "" and not _tunes.has(name):
+		var stream := load("res://music/%s.ogg" % name) as AudioStreamOggVorbis
+		if stream == null:
+			return
+		stream.loop = true
+		var p := AudioStreamPlayer.new()
+		p.stream = stream
+		p.volume_db = -60.0
+		add_child(p)
+		_tunes[name] = p
+	if _tunes.has(name) and not _tunes[name].playing:
+		_tunes[name].volume_db = -60.0
+		_tunes[name].play()
+
+
+func _exit_tree() -> void:
+	for p in _tunes.values():
+		p.stop()
+		p.stream = null
+
+
+## The volume each tune is heading to now, in dB.
+func _tune_target(name: String) -> float:
+	if name != _tune or music_level <= 0.001:
+		return -60.0
+	return TUNES.get(name, -12.0) + linear_to_db(music_level) + (DUCK if _duck else 0.0)
+
+
+func _process(delta: float) -> void:
+	for name in _tunes:
+		var p: AudioStreamPlayer = _tunes[name]
+		if not p.playing:
+			continue
+		var target := _tune_target(name)
+		p.volume_db = move_toward(p.volume_db, target, delta * 50.0 / FADE)
+		if p.volume_db <= -59.9 and target <= -59.9:
+			p.stop()   # the next time it is chosen it starts again from the top
+	if _tunes.has(_tune) and not _tunes[_tune].playing and _tune_target(_tune) > -59.9:
+		_tunes[_tune].play()
 
 
 func play(kind: String, vol_db: float = 0.0) -> void:

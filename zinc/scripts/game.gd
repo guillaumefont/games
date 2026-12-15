@@ -17,7 +17,7 @@ var backglass: Backglass
 var hud: Hud
 var sfx: Sfx
 var ui: Control
-var save := {"high": [], "sound": true, "games": 0, "volume": 1.0, "buzz": true, "left": false, "shake": true, "board": Boards.DEFAULT}
+var save := {"high": [], "sound": true, "games": 0, "volume": 1.0, "music": 0.7, "buzz": true, "left": false, "shake": true, "board": Boards.DEFAULT}
 var paused := false
 var demo := false               # attract mode: the bot plays behind the title, silently
 var demo_bot := Bot.new(11)
@@ -411,6 +411,7 @@ func current_input() -> Dictionary:
 
 func _physics_process(_delta: float) -> void:
 	_clock += 1.0 / Sim.HZ
+	_music()
 	if paused or demo:
 		sfx.roll(0.0)
 	if paused:
@@ -433,6 +434,12 @@ func _physics_process(_delta: float) -> void:
 	_sounds()
 	if was != "over" and sim.state == "over":
 		_game_over()
+
+
+## The café's band: the waltz on the title, menus and demo; the swing once a game is on
+## (through the pause, quieter, and until the game-over card).
+func _music() -> void:
+	sfx.music("valse" if demo or sim.state == "over" else "swing", paused)
 
 
 const BUZZ := {"bumper": 18, "sling": 14, "drop": 16, "kickback": 30, "drained": 70, "tilt": 250, "warning": 60, "jackpot": 90, "multiball": 120, "flip_hit": 8}
@@ -552,7 +559,7 @@ var _chime_t := -1.0
 func _show_menu() -> void:
 	var from := "pause" if paused else "title"
 	hud.show_menu({
-		"volume": float(save.volume), "buzz": bool(save.buzz), "left": bool(save.left),
+		"volume": float(save.volume), "music": float(save.get("music", 0.7)), "buzz": bool(save.buzz), "left": bool(save.left),
 		"shake": bool(save.shake), "board": str(save.board),
 		"show_buzz": OS.has_feature("mobile") or OS.get_environment("ZINC_PHONE") != "",
 		"build": running_id(), "can_update": not OS.has_feature("store"), "note": _update_note,
@@ -658,7 +665,9 @@ func _set_option(key: String, value: Variant) -> void:
 	save[key] = value
 	_store()
 	_apply_options()
-	if key == "volume":
+	if key == "music":
+		pass   # the music itself is the preview
+	elif key == "volume":
 		if value > 0.0 and _clock - _chime_t > 0.2:
 			_chime_t = _clock
 			sfx.play("chime_mid")  # hear the new level, without rebuilding the card under the finger
@@ -669,6 +678,7 @@ func _set_option(key: String, value: Variant) -> void:
 func _apply_options() -> void:
 	var v := clampf(float(save.volume), 0.0, 1.0)
 	sfx.muted = v <= 0.001
+	sfx.music_level = clampf(float(save.get("music", 0.7)), 0.0, 1.0)
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(v, 0.001)))
 	hud.plunger_left = bool(save.left)
 

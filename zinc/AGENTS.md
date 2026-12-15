@@ -68,7 +68,13 @@ copy a table's toys, modes or look.
   saves (`user://zinc.json`: top 5 scores and the menu's options). Behind the title and the game-over card
   the bot plays silently (`demo`), like a real table's attract mode; `autoplay` lets the shots tool
   have it play a real game.
-- `scripts/sfx.gd`: synthesised sounds (solenoid thunks, chime bells, arpeggios). No audio files.
+- `scripts/sfx.gd`: synthesised sounds (solenoid thunks, chime bells, arpeggios), no audio files for
+  them. **Music** (Guillaume, 2026-12-15: "add a background music, it's quite empty sound for now"): the
+  café's band, two original loops in `music/` made by `tools/music/make_music.py` (numpy + scipy +
+  ffmpeg; the tunes are written note by note there): `valse`, a musette waltz (accordion) on the title,
+  menus and demo, and `swing` (clarinet, walking bass, guitar pompe, brushes) under play, lower and ducked
+  under the pause card. `Game._music` picks the tune each frame, `Sfx.music` crossfades. The menu has a
+  Music slider (0.7 by default, saved as `music`) next to Sound.
 - `scripts/bot.gd`: a simple player (tests, screenshots).
 - Inter font (OFL) in `fonts/`. Font weights are FontVariations keyed by
   `TextServerManager.get_primary_interface().name_to_tag("wght")` as the key: a plain `"wght"`

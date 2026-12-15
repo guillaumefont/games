@@ -232,7 +232,7 @@ var menu_from := ""              # "title" or "pause": where BACK goes
 
 
 ## The menu (from the title or the pause card): the board, the options, the build and a
-## check for updates. `o`: volume 0..1, buzz, show_buzz, left, shake, board, build, status,
+## check for updates. `o`: volume 0..1, music 0..1, buzz, show_buzz, left, shake, board, build, status,
 ## can_update, note.
 func show_menu(o: Dictionary, from: String) -> void:
 	menu_from = from
@@ -246,21 +246,8 @@ func show_menu(o: Dictionary, from: String) -> void:
 			_board(box, b)
 
 	_section(box, "OPTIONS")
-	var vol := float(o.get("volume", 1.0))
-	var row := _row(box, "Sound")
-	var pct := Label.new()
-	pct.custom_minimum_size.x = 64
-	pct.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	pct.add_theme_font_override("font", bold)
-	pct.add_theme_font_size_override("font_size", 20)
-	pct.add_theme_color_override("font_color", Color(Stage.NAVY, 0.7))
-	pct.text = _pct(vol)
-	var sl := _slider(vol)
-	row.add_child(sl)
-	row.add_child(pct)
-	sl.value_changed.connect(func(v: float):
-		pct.text = _pct(v)
-		option_changed.emit("volume", v))
+	_level(box, "Sound", "volume", float(o.get("volume", 1.0)))
+	_level(box, "Music", "music", float(o.get("music", 0.7)))
 	if o.get("show_buzz", false):
 		_toggle(_row(box, "Vibration"), ["OFF", "ON"], 1 if o.get("buzz", true) else 0, func(i): option_changed.emit("buzz", i == 1))
 	_toggle(_row(box, "Plunger hand"), ["LEFT", "RIGHT"], 0 if o.get("left", false) else 1, func(i): option_changed.emit("left", i == 0))
@@ -373,6 +360,24 @@ func _toggle(row: Control, names: Array, on: int, cb: Callable) -> void:
 			if i != on:
 				cb.call(i))
 		seg.add_child(b)
+
+
+## A 0..1 level row (a slider and its percentage) for the option `key`.
+func _level(box: Control, text: String, key: String, v: float) -> void:
+	var row := _row(box, text)
+	var pct := Label.new()
+	pct.custom_minimum_size.x = 64
+	pct.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	pct.add_theme_font_override("font", bold)
+	pct.add_theme_font_size_override("font_size", 20)
+	pct.add_theme_color_override("font_color", Color(Stage.NAVY, 0.7))
+	pct.text = _pct(v)
+	var sl := _slider(v)
+	row.add_child(sl)
+	row.add_child(pct)
+	sl.value_changed.connect(func(nv: float):
+		pct.text = _pct(nv)
+		option_changed.emit(key, nv))
 
 
 func _slider(v: float) -> HSlider:
