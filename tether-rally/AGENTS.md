@@ -54,6 +54,9 @@
   driving, but must not change the car's speed. A short rope is its own reward, so it only
   counts in the grade words, not as a bonus.
 - Boost strips are a track element (a placed piece, taken by line), not a timing reward.
+- Walls must cost real time (Guillaume, 2026-12-14: one of the best incentives for a good line).
+  The engine wins lost speed back fast, so check any change to speed, throttle or wall tuning with
+  `tools/wall_cost.gd` (about 0.1 / 0.2 / 0.4 s for ANG 6 / 12 / 25).
 
 ## Keeping this file up to date
 

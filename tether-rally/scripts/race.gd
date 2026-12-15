@@ -46,10 +46,15 @@ const TOKEN_PEN := 0.25     # seconds per gem missed over the whole run (Collect
 # added after the line (that once showed a win as "4th place", the Twin Bend case).
 # Touching the road edge is punished: a hit keeps WALL_KEEP of the speed (scaled down
 # further for head-on hits) and every moment spent rubbing along the rail bleeds speed:
-# the throttle cuts out and the car drags.
-const WALL_KEEP := 0.82
-const WALL_HEADON := 0.18   # extra loss for a square hit (vn ~ speed)
-const SCRAPE_DRAG := 0.8    # 1/s speed decay while rubbing the edge (no throttle then)
+# the throttle cuts out and the car drags. Since the swing boost went (2026-12-04) the engine
+# wins lost speed back in a fraction of a second, so the old 0.82 / 0.9 / 0.8 cost a touch a
+# third of what it did; these put it back where it was (Guillaume, 2026-12-14: walls are one
+# of the best incentives for a good line). `tools/wall_cost.gd` measures it: about 0.1 s for
+# a light touch, 0.2 s for a 12 degree hit, 0.4 s for a hard one.
+const WALL_KEEP := 0.68
+const WALL_HEADON := 0.2    # extra loss for a square hit (vn ~ speed)
+const WALL_GRAZE := 0.7     # a light first touch keeps this much
+const SCRAPE_DRAG := 3.0    # 1/s speed decay while rubbing the edge (no throttle then)
 const PEEL := 0.12          # rad: after a wall contact the car points this far back into the road
 const GAP := TrackData.GAP
 const SUBSTEPS := 4
@@ -415,13 +420,13 @@ func step_car(c: Car, dt: float) -> void:
 			events.append({ "t": "wall", "pos": c.pos + nv * CR, "n": nv, "count": 1, "s": c.s })
 		if vn > 0.0:
 			c.vel -= 1.35 * vn * nv
-			# a real knock costs more the squarer it is; a graze only the old 10%
+			# a real knock costs more the squarer it is; a graze costs WALL_GRAZE
 			if vn > 40.0:
 				c.vel *= WALL_KEEP - WALL_HEADON * clampf(vn / maxf(1.0, spd), 0.0, 1.0)
 			elif fresh:
-				c.vel *= 0.9
+				c.vel *= WALL_GRAZE
 			# (sliding on along a curved rail touches it again every substep: that is the
-			# rub above, not a new graze, or the 10% would grind the car to a crawl)
+			# rub above, not a new graze, or the graze loss would grind the car to a crawl)
 			c.wall_t = 0.3
 			# slide along the wall in the racing direction
 			var fd: Vector2 = track.seg_dir[(int(nr["i"]) + 1) % track.n]

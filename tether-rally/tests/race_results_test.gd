@@ -72,7 +72,7 @@ func _init() -> void:
 
 	# --- the Twin Bend case: first over the line with posts hit on the way
 	var wins_with_hits := 0
-	for r in 6:
+	for r in 12:
 		seed(700 + r)
 		var run := _run(d, "obstacles", "race", tier, 3)
 		var race = run["race"]
