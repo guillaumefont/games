@@ -165,7 +165,8 @@ static func build(t: Table, spec: Dictionary) -> void:
 		_backing(t, c, n, half)
 	var bumpers: Array = spec.get("bumpers", [])
 	for i in bumpers.size():
-		t.circles.append(Table.Circle.new(v2(bumpers[i]), Table.BUMPER_R, 0.6, "bumper", i))
+		var br: float = bumpers[i][2] if bumpers[i].size() > 2 else Table.BUMPER_R   # [x, y, r]: a big pop
+		t.circles.append(Table.Circle.new(v2(bumpers[i]), br, 0.6, "bumper", i))
 	for d in spec.get("digital", []):
 		if d.kind == "kiosk" and int(d.ramp) < t.ramps.size():
 			var c := v2(d.c)
