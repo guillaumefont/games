@@ -304,3 +304,8 @@ physics, drafting, road dirt".
   `Drift.CLIP_NEAR` marks the post; passing close bursts it white (full line marks) or orange (some). Direction
   only: a dotted line along the drift line was tried and dropped ("That makes it too easy... don't show the
   trajectory"). At night it's drawn above the night overlay, which otherwise dims orange to brown.
+- **Countersteer catches a slide** (Guillaume, 2026-12-15: "when I overshoot the drift, it's over ... I want
+  to overcorrect"). In a real slide (over ~11 degrees), a wheel turned a little against it (under the slide
+  point: 0.45 of the wheel on tarmac, 0.2 on dirt, or a key tap) trims the angle and the path keeps bending
+  round the bend; more countersteer straightens it; past the slide point it still flicks into the opposite
+  slide (links and rivals rely on that). `tools/probe/overshoot.gd` prints the recovery.
