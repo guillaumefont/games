@@ -653,20 +653,29 @@ func _lock_tube_upright() -> void:
 	g.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var chrome := mat(ZINC, 0.15, 0.9)
 	var r := Table.BALL_R + 0.25
-	var base := sim.table.lock_z - 0.95
-	var top := sim.table.lock_z + sl.size() * Table.BALL_R * 2.0 + 0.6
-	cyl(r, r, top - base, v3(c, (base + top) * 0.5), g, 28)
-	cyl(r + 0.35, r + 0.45, 0.9, v3(c, base + 0.45), chrome, 28)
-	cyl(r + 0.35, r + 0.35, 0.5, v3(c, top + 0.25), chrome, 28)
+	# Guillaume, 2026-12-17: "angle the cafetière tube so that we can see the balls": the tube leans
+	# lock_tilt degrees toward lock_lean, through the balls' line (Sim._lock_place)
+	var t := deg_to_rad(sim.table.lock_tilt)
+	var ln := sim.table.lock_lean
+	var axis := Vector3(ln.x * sin(t), cos(t), -ln.y * sin(t)).normalized()
+	var foot := Node3D.new()
+	add_child(foot)
+	foot.position = v3(c, sim.table.lock_z) - axis * 0.95
+	if t > 0.001:
+		foot.basis = Basis(Quaternion(Vector3.UP, axis))
+	var length := 0.95 + sl.size() * Table.BALL_R * 2.0 + 0.6
+	cyl(r, r, length, Vector3.ZERO, g, 28, foot)
+	cyl(r + 0.35, r + 0.45, 0.9, Vector3(0, -0.45, 0), chrome, 28, foot)
+	cyl(r + 0.35, r + 0.35, 0.5, Vector3(0, length, 0), chrome, 28, foot)
 	var knob := SphereMesh.new()
 	knob.radius = 0.6
 	knob.height = 1.2
-	add_mesh(knob, mat(RED, 0.4), v3(c, top + 0.6))
+	add_mesh(knob, mat(RED, 0.4), Vector3(0, length + 0.85, 0), foot)
 	for q in sl.size():
 		var ring := TorusMesh.new()
 		ring.inner_radius = r - 0.02
 		ring.outer_radius = r + 0.12
-		add_mesh(ring, chrome, v3(c, sim.table.lock_z + (q + 1) * Table.BALL_R * 2.0))
+		add_mesh(ring, chrome, Vector3(0, 0.95 + (q + 1) * Table.BALL_R * 2.0, 0), foot)
 
 
 ## Solid islands (spec.blocks): wood blocks filling the dead space between parts, a standup

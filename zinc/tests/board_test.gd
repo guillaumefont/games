@@ -139,7 +139,7 @@ func _lock_rules(spec: Dictionary) -> void:
 		var zs := []
 		for b in sim.balls:
 			if b.state == "locked" and b.hold < 0.0:
-				zs.append(snappedf(b.z - float(spec.lock.z), 0.01))
+				zs.append(snappedf((b.z - float(spec.lock.z)) / cos(deg_to_rad(float(spec.lock.get("tilt", 0.0)))), 0.01))
 		zs.sort()
 		check(zs == [0.0, snappedf(2.0 * Table.BALL_R, 0.01)], "upright tube: the balls stack from the foot up (%s)" % str(zs))
 	_sink(sim)
