@@ -110,6 +110,8 @@ func set_race(r: Sim.Race) -> void:
 		return
 	for c: Sim.Car in r.cars:
 		var node := make_car(c.model, c.color)
+		if world.night:
+			set_car_glow(node, Night.CAR_GLOW_PLAYER if c.is_player else Night.CAR_GLOW)
 		add_child(node)
 		_cars.append([c, node, node.get_meta("front")])
 	if world.night:
@@ -712,6 +714,15 @@ static func make_car(model: int, col: Color) -> Node3D:
 	return root
 
 
+## A car's own light at night (0 = none): see the car shader's glow.
+static func set_car_glow(car: Node3D, k: float) -> void:
+	for n in car.get_children():
+		if n is MeshInstance3D:
+			var m := (n as MeshInstance3D).get_surface_override_material(0)
+			if m is ShaderMaterial:
+				(m as ShaderMaterial).set_shader_parameter("glow", k)
+
+
 static func car_shader() -> Shader:
 	if _car_shader:
 		return _car_shader
@@ -727,6 +738,9 @@ uniform sampler2D mask : filter_linear_mipmap;
 uniform vec4 paint : source_color = vec4(1.0, 0.48, 0.1, 1.0);
 uniform float ref = 0.70;
 uniform float depth = 0.6;
+// at night a car carries a light of its own (Night.CarLights' glow in 2D), so it never sinks into
+// the dark blue (Guillaume, 2026-12-16: "Cars too dark at night"): this share of its colour shines
+uniform float glow = 0.0;
 varying vec2 puv;
 varying float v_side;
 varying float v_h;
@@ -758,6 +772,7 @@ void fragment() {
 	// the sills are darker
 	col *= mix(1.0, 0.55, v_side * (1.0 - smoothstep(0.15, 0.45, v_h)));
 	ALBEDO = to_linear(col);
+	EMISSION = ALBEDO * glow;
 	ROUGHNESS = mix(0.85, 0.35, m);
 	SPECULAR = mix(0.2, 0.6, m);
 }

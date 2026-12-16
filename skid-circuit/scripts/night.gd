@@ -21,6 +21,10 @@ const LAMP := Color(1.0, 0.86, 0.64)  # warm white
 const LAMP_GAIN := 0.55
 const HEAD := Color(1.0, 0.95, 0.82)
 const TAIL := Color(1.0, 0.12, 0.08)
+# how much of its own colour a car shows in the dark, lamps or not (Guillaume, 2026-12-16: "Cars
+# too dark at night"): the 3D view's emission share, and the 2D glow's strength
+const CAR_GLOW := 0.6
+const CAR_GLOW_PLAYER := 0.7
 const MAP_SCALE := 0.5  # the light map is soft, half the screen's size is plenty
 
 var world: World
@@ -294,6 +298,11 @@ class CarLights:
 			# the car itself stays readable in the dark
 			var own := 4.2 if c.is_player else 3.4
 			draw_texture_rect(tex, Rect2(p - Vector2(own, own), Vector2(own, own) * 2.0), false, Color(1, 1, 1, 0.55))
+			# and the body itself up to near daylight: a tight glow the size of the car, so the
+			# road round it stays dark
+			draw_set_transform(p, c.h, Vector2(1.0, 0.55))
+			draw_texture_rect(tex, Rect2(-Vector2(3.2, 3.2), Vector2(6.4, 6.4)), false, Color(1, 1, 1, CAR_GLOW_PLAYER if c.is_player else CAR_GLOW))
+			draw_set_transform(Vector2.ZERO)
 			# two beams that merge into one cone ahead
 			var nose := p + f * 2.0
 			var reach := 26.0 if c.is_player else 18.0
