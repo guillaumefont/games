@@ -222,7 +222,9 @@ static func build(t: Table, spec: Dictionary) -> void:
 		var g: Array = spec.lanes.guides
 		var y0: float = spec.lanes.y0
 		var y1: float = spec.lanes.y1
-		for x in g:
+		# outer_walls: the first and last guides are the zone's own walls (only sensors there)
+		var inner: Array = g.slice(1, g.size() - 1) if spec.lanes.get("outer_walls", false) else g
+		for x in inner:
 			t.segs.append(Table.Seg.new(Vector2(x, y0), Vector2(x, y1), t.wall_r, 0.5, "wall"))
 			t.circles.append(Table.Circle.new(Vector2(x, y1), 0.6, 0.6, "post"))
 			t.circles.append(Table.Circle.new(Vector2(x, y0), 0.6, 0.7, "post"))

@@ -1290,19 +1290,17 @@ func _inset_kickers() -> void:
 		# the plunger head at the bottom of the pocket, pointing straight up the outlane
 		var k := Node3D.new()
 		add_child(k)
-		# drawn to be seen (Guillaume, 2026-12-15: the outlane plungers were "not visible enough"):
-		# a red head on a zinc rod with its spring, like the main plunger
-		box(Vector3(1.9, 0.75, 0.8), v3(c + Vector2(0, -2.2), 2.45), mat(RED, 0.45), 0.0, k)
-		box(Vector3(1.9, 0.12, 0.82), v3(c + Vector2(0, -2.2), 2.85), mat(WHITE, 0.5), 0.0, k)
-		var rod := cyl(0.18, 0.18, 1.4, v3(c + Vector2(0, -3.2), 2.45), mat(ZINC, 0.25, 0.8), 10, k)
-		rod.rotation.x = PI / 2
-		for q in 4:
-			var coil := TorusMesh.new()
-			coil.inner_radius = 0.26
-			coil.outer_radius = 0.38
-			coil.rings = 12
-			coil.ring_segments = 6
-			add_mesh(coil, mat(ZINC, 0.25, 0.8), v3(c + Vector2(0, -2.75 - q * 0.28), 2.45), k).rotation.x = PI / 2
+		# drawn to be seen (Guillaume, 2026-12-15: the outlane plungers were "not visible enough")
+		# a piston (Guillaume, 2026-12-16, picked from four designs): a zinc sleeve with a red
+		# domed cap poking out toward the outlane
+		var sleeve := cyl(0.55, 0.55, 1.5, v3(c + Vector2(0, -3.0), 2.85), mat(ZINC, 0.25, 0.85), 20, k)
+		sleeve.rotation.x = PI / 2
+		var cap := cyl(0.45, 0.45, 0.7, v3(c + Vector2(0, -2.0), 2.85), mat(RED, 0.4), 20, k)
+		cap.rotation.x = PI / 2
+		var dome := SphereMesh.new()
+		dome.radius = 0.45
+		dome.height = 0.9
+		add_mesh(dome, mat(RED, 0.4), v3(c + Vector2(0, -1.65), 2.85), k)
 		if side == 0:
 			kicker = k
 		else:
@@ -1695,10 +1693,12 @@ func _gen_inserts() -> void:
 	var spec: Dictionary = sim.table.spec
 	if spec.has("lanes"):
 		var g: Array = spec.lanes.guides
+		# four lanes spell C A F E, three spell A F E
+		var off := maxi(0, 4 - (g.size() - 1))
 		for i in g.size() - 1:
 			var cx: float = (g[i] + g[i + 1]) * 0.5
 			insert("lane%d" % i, circle_poly(Vector2(cx, spec.lanes.y0 + 1.4), 1.3, 20), AMBER)
-			label(Table.LANE_NAMES[i + 1], Vector2(cx, spec.lanes.y0 + 1.4), 1.7, GREEN_DARK, 0.0, 0.08, 800)
+			label(Table.LANE_NAMES[i + off], Vector2(cx, spec.lanes.y0 + 1.4), 1.7, GREEN_DARK, 0.0, 0.08, 800)
 	var ramps: Array = spec.get("ramps", [])
 	for i in ramps.size():
 		var c := Board.v2(ramps[i].mouth)
