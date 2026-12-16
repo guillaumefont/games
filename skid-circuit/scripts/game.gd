@@ -223,6 +223,8 @@ func _process(dt: float) -> void:
 			var img := get_viewport().get_texture().get_image()
 			img.save_png(_shot)
 			print("shot saved: ", _shot)
+			if world.view3d and world.view3d.active:  # the 3D view's ground picture beside it
+				world.view3d.ground_vp.get_texture().get_image().save_png(_shot.get_basename() + "_ground.png")
 			get_tree().quit()
 			_shot = ""
 	match state:
@@ -1387,8 +1389,8 @@ func show_settings() -> void:
 	hud.screen.set_meta("sub", true)
 	hud.button(v, "Touch wheel: %s" % ("inverted" if invert else "normal"), "invert")
 	hud.note(v, "Turn the wheel at the bottom: put a finger on it (or anywhere) and turn it round.", 15)
-	hud.button(v, "Camera: %s" % {"chase": "classic", "tilt": "tilted", "ahead": "look-ahead", "map": "north up"}.get(world.cam_mode, "classic"), "camera")
-	hud.note(v, "Classic turns with the car. Tilted tips it forward to show more road ahead. Look-ahead turns with the road coming up.", 15)
+	hud.button(v, "Camera: %s" % {"chase": "classic", "tilt": "3D", "ahead": "look-ahead", "map": "north up"}.get(world.cam_mode, "classic"), "camera")
+	hud.note(v, "Classic turns with the car. 3D shows the race in 3D, tipped forward to see more road ahead. Look-ahead turns with the road coming up.", 15)
 	hud.button(v, "Sound: %s" % ("off" if sfx.muted else "on"), "mute")
 	hud.button(v, "Music: %s" % ("off" if not sfx.music_on else "on"), "music")
 	var th := str(Save.setting("theme", "auto"))

@@ -325,35 +325,6 @@ static func draw_car(ci: CanvasItem, model: int, col: Color, _steer := 0.0, brak
 			ci.draw_circle(Vector2(-2.1, 0.6 * side), 0.16, Color(1, 0.3, 0.3, 0.8))
 
 
-## The tilted camera's 2.5D car (World.CarSprite): its shadow on the ground, then its body's
-## sides as the car's outline stacked in darker copies up to the waist, the drawing itself on top
-## at the roof. `lift` gives the transform for a height in metres (the camera's perspective).
-const BODY_H := 1.5
-const BODY_LAYERS := 12
-
-
-static func draw_car_lifted(ci: CanvasItem, model: int, col: Color, braking: bool, shadow_dir: Vector2, lift: Callable) -> void:
-	_paint(ci, model, Color(col, 1.0))
-	var tex := texture(model, false)
-	var r := Rect2(-SPRITE_M / 2.0, SPRITE_M)
-	for k in 3:
-		ci.draw_set_transform_matrix(_base * Transform2D(0.0, Vector2.ONE * (1.0 + k * 0.035), 0.0, shadow_dir * 1.2))
-		ci.draw_texture_rect(tex, r, false, Color(0, 0, 0, 0.16))
-	for k in BODY_LAYERS:
-		var f := float(k) / BODY_LAYERS
-		ci.draw_set_transform_matrix(_base * lift.call(BODY_H * f) * Transform2D(0.0, Vector2.ONE * (0.97 + 0.03 * f), 0.0, Vector2.ZERO))
-		var g := 0.3 + 0.32 * f
-		ci.draw_texture_rect(tex, r, false, Color(g, g, g * 1.05))
-	var roof: Transform2D = lift.call(BODY_H)
-	ci.draw_set_transform_matrix(_base * roof)
-	ci.draw_texture_rect(tex, r, false)
-	if braking:
-		for side in [-1.0, 1.0]:
-			ci.draw_circle(Vector2(-2.25, 0.6 * side), 0.5, Color(1, 0.16, 0.16, 0.22))
-			ci.draw_circle(Vector2(-2.1, 0.6 * side), 0.16, Color(1, 0.3, 0.3, 0.8))
-	ci.draw_set_transform_matrix(_base)
-
-
 ## A car drawn in a menu: nose up, `px` pixels per metre, centred on `at`.
 static func draw_preview(ci: CanvasItem, at: Vector2, px: float, model: int, col: Color, steer := 0.0, rot := -PI / 2.0) -> void:
 	_base = Transform2D(rot, Vector2.ONE * px, 0.0, at)

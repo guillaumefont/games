@@ -326,6 +326,31 @@ func _process(_d: float) -> bool:
 	check(g.state == "race" and g.battle != null and g.drift.score == 0, "drift race: Race again restarts it")
 	g._on_action("quit", null)
 
+	# the 3D view (Settings > Camera > 3D; Guillaume, 2026-12-16: "Go full 3d")
+	g.world.cam_mode = "tilt"
+	g.start_race(Tracks.by_id("harbourhook"), {"mode": "drift_race"})
+	for k in 30:
+		g._process(1.0 / 30.0)
+		g.world.view3d._process(1.0 / 30.0)
+	var v3: View3D = g.world.view3d
+	check(v3.active and v3._cars.size() == g.race.cars.size(), "3D: on, a 3D car for each of the %d cars" % g.race.cars.size())
+	check(g.get_viewport().canvas_cull_mask & View3D.WORLD_LAYER == 0 and v3.ground_vp.canvas_cull_mask & View3D.FLAT_ONLY == 0, "3D: the flat world goes to the ground picture, not the screen")
+	var car_node: Node3D = v3._cars[0][1]
+	var pc: Sim.Car = v3._cars[0][0]
+	check(Vector2(car_node.position.x, car_node.position.z).distance_to(Vector2(pc.x, pc.y)) < 0.01, "3D: the cars follow the race")
+	var bad := []
+	for k in Garage.MODELS.size():
+		if Garage.MODELS[k].get("retired", false):
+			continue
+		var built: Array = View3D.build_car_mesh(Garage.MODELS[k].id, Sim.class_of(k))
+		if built[0].get_surface_count() == 0 or built[1].size() != 4:
+			bad.append(Garage.MODELS[k].id)
+	check(bad.is_empty(), "3D: every car has a body and four wheels %s" % str(bad))
+	g.world.cam_mode = "chase"
+	g._process(1.0 / 30.0)
+	check(not v3.active and g.get_viewport().canvas_cull_mask & View3D.WORLD_LAYER != 0, "3D: back to the classic camera, flat on screen again")
+	g._on_action("quit", null)
+
 	print("all checks passed" if fails == 0 else "%d FAILED" % fails)
 	quit(1 if fails else 0)
 	return true
