@@ -87,9 +87,11 @@ func _ready() -> void:
 		show_menu()
 		# preview a menu straight away (screenshots): --screen=drift|drift_race (--view=<id>)|drift_results|drift_race_results|cars|garage|settings|pause
 		match args.get("screen", ""):
-			"drift", "drift_race":  # --view=<circuit id> to show that circuit in the picker
-				track_view = maxi(0, Tracks.listed().find(args.get("view", "")))
+			"drift", "drift_race":  # --world=tarmac|gravel|ice, --view=<circuit id> to show that circuit in the picker
+				Save.set_setting("world", args.get("world", "tarmac"))
+				track_view = maxi(0, Tracks.in_world(args.get("world", "tarmac")).find(args.get("view", "")))
 				show_tracks(args.screen)
+			"worlds": show_worlds("drift_race")
 			"drift_race_results":  # a drift race run to the end by the drivers in one go
 				start_race(Tracks.ALL[0], {"mode": "drift_race"})
 				player.ai = null
@@ -476,6 +478,15 @@ func _on_action(act: String, arg: Variant) -> void:
 			car_pick = {}
 			if state != "menu":
 				show_menu()  # from the end of the tutorial
+			show_worlds(arg)
+		"world":
+			# the world first (Guillaume, 2026-12-16), then its tracks, then its cars
+			if Save.setting("world", "tarmac") != arg[1]:
+				track_view = 0
+			Save.set_setting("world", arg[1])
+			show_tracks(arg[0])
+		"tracks":
+			car_pick = {}
 			show_tracks(arg)
 		"choose":
 			var cars := cars_for(Tracks.by_id(arg[1]))
@@ -496,6 +507,8 @@ func _on_action(act: String, arg: Variant) -> void:
 			# choice"): rally cars drive the dirt version, every other car the tarmac one
 			_on_action(arg[0], Tracks.on_ground(arg[1], pick_class))
 		"garage_race":
+			Save.set_setting("world", Sim.world_of(Sim.class_of(garage_view)))
+			track_view = 0
 			show_tracks("drift_race")
 		"drift", "drift_race":
 			tut = null
@@ -517,10 +530,17 @@ func _on_action(act: String, arg: Variant) -> void:
 			show_garage()
 			sfx.rev(garage_view)  # hear each car's engine as you browse
 		"garage_class":
+			# a class, or a world: your car in its first class
 			var order := _garage_order()
-			var to := Garage.car_for_class(str(arg))
+			var c := str(arg)
+			if Sim.WORLDS.has(c):
+				var w := c
+				c = Sim.WORLDS[w][0]
+				if Sim.world_of(Sim.class_of(garage_view)) == w:
+					c = Sim.class_of(garage_view)
+			var to := Garage.car_for_class(c)
 			if not order.has(to):
-				to = order.filter(func(x): return Sim.class_of(x) == str(arg)).front()
+				to = order.filter(func(x): return Sim.class_of(x) == c).front()
 			garage_slide = float(signi(order.find(to) - order.find(garage_view)))
 			garage_view = to
 			if Garage.owns(to):
@@ -531,20 +551,10 @@ func _on_action(act: String, arg: Variant) -> void:
 			var price: int = Garage.MODELS[garage_view].price
 			if Garage.buy(garage_view):
 				Garage.choose(garage_view)
-				garage_msg = "Yours! Upgrade it with the chips above"
+				garage_msg = "Yours! Race it in %s" % Sim.WORLD_NAMES[Sim.world_of(Sim.class_of(garage_view))]
 			else:
 				garage_msg = "%s more credits: race and score" % _thousands(price - Garage.credits())
 			show_garage(-2)
-		"garage_up":
-			var stat := str(arg)
-			var cost := Garage.upgrade_cost(garage_view, stat)
-			if not Garage.owns(garage_view):
-				garage_msg = "Buy the %s first to upgrade it" % Garage.MODELS[garage_view].name
-			elif cost < 0:
-				garage_msg = "%s is maxed out" % Garage.STAT_NAMES[stat]
-			elif not Garage.upgrade(garage_view, stat):
-				garage_msg = "%s more credits for that upgrade" % _thousands(cost - Garage.credits())
-			show_garage(10 + Garage.STATS.find(stat))
 		"garage_paint":
 			Save.set_setting("car_paint", int(arg))
 			Ui.accent = Garage.accent_for(Garage.paint())
@@ -681,7 +691,7 @@ func _home_rows() -> Array:
 	for i in Garage.MODELS.size():
 		if Garage.owns(i) and not Garage.MODELS[i].get("retired", false):
 			owned += 1
-	rows.append({"title": "Garage", "sub": "%s · %s class · %d cars" % [Garage.MODELS[mi].name, Sim.CLASS_NAMES.get(Sim.class_of(mi), "GT"), owned], "act": "garage"})
+	rows.append({"title": "Garage", "sub": "%s · %s · %d cars" % [Garage.MODELS[mi].name, Sim.CLASS_NAMES.get(Sim.class_of(mi), "Street"), owned], "act": "garage"})
 	return rows
 
 
@@ -689,17 +699,17 @@ func show_tracks(kind: String) -> void:
 	var titles := {"drift": "Score Attack", "drift_race": "Race"}
 	var subs := {"drift_race": "Three rivals, two laps, drift scoring. The most points wins, not the first home: but once a car finishes, every car still racing loses %d points a second." % Drift.BLEED,
 		"drift": "Two laps, alone. Every bend is judged out of 100: angle, staying sideways, and passing close to the clipping post. Swing straight from one slide into the next to link: +50%%. Leaving the track zeroes the bend and costs %d points." % Drift.PENALTY}
-	var v := hud.open_screen(titles[kind], subs[kind], 620)
+	var v := hud.open_screen("%s · %s" % [titles[kind], Sim.WORLD_NAMES.get(Save.setting("world", "tarmac"), "Tarmac")], subs[kind], 620)
 	hud.screen.set_meta("sub", true)
 	# one big circuit at a time, flipped by a swipe or the arrows like the garage's cars (Guillaume,
 	# 2026-12-12: "switch the race choice UX from list to flipping from one track to another"). No
 	# road/dirt choice (it "is now implied by the car choice"): best, medals and scores shown are those
 	# of the ground your current car drives.
-	var list := Tracks.listed()
+	var world := str(Save.setting("world", "tarmac"))
+	var list := Tracks.in_world(world)
 	track_view = posmod(track_view, list.size())
 	var menu: String = list[track_view]
-	var ground := Sim.class_of(Garage.model_index())
-	var id := Tracks.on_ground(menu, ground)
+	var id := menu
 	var d := Tracks.by_id(id)
 	var pick := Carousel.new()
 	for k in range(-2, 3):
@@ -750,20 +760,101 @@ func show_tracks(kind: String) -> void:
 		mr.add_child(Medals.drift(d, 30.0))
 	v.add_child(mr)
 	v.add_child(_spacer())
-	hud.back_button("Back", "menu")
+	hud.back_button("Back", "pick", kind)
 	hud.go_button(hud.actions(), {"drift": "Drift", "drift_race": "Race"}[kind], "choose", [kind, menu])
 	hud.focus_first()
 
 
+## The world first (Guillaume, 2026-12-16: car and circuit were picked apart and didn't match, "a bit
+## messy"): Tarmac, Dirt or Ice, each a big card with its two classes' cars. Its tracks and cars follow.
+func show_worlds(kind: String) -> void:
+	var titles := {"drift": "Score Attack", "drift_race": "Race"}
+	var v := hud.open_screen(titles[kind], "Pick a world: its tracks and its cars follow", 620)
+	hud.screen.set_meta("sub", true)
+	var cur := str(Save.setting("world", Sim.world_of(Sim.class_of(Garage.model_index()))))
+	var focus_btn: Control = null
+	for w in Sim.WORLDS:
+		var card := WorldCard.new()
+		card.world = w
+		card.kind = kind
+		card.custom_minimum_size = Vector2(0, 150)
+		card.pressed.connect(_on_action.bind("world", [kind, w]))
+		v.add_child(card)
+		if w == cur:
+			focus_btn = card
+	hud.back_button("Back", "menu")
+	if focus_btn:
+		focus_btn.grab_focus.call_deferred()
+
+
+## A world on the world screen: its colour in a slanted band carrying your car of each of its two
+## classes, the world's name, its classes, how many tracks, and where you are in it.
+class WorldCard:
+	extends Button
+	var world := "tarmac"
+	var kind := "drift_race"
+
+	func _ready() -> void:
+		flat = true
+		for st in ["focus", "normal", "hover", "pressed"]:
+			add_theme_stylebox_override(st, StyleBoxEmpty.new())
+		focus_entered.connect(queue_redraw)
+		focus_exited.connect(queue_redraw)
+		resized.connect(_place)
+		var classes: Array = Sim.WORLDS[world]
+		for i in classes.size():
+			var ic := Ui.CarIcon.new()
+			ic.model = Garage.car_for_class(classes[i])
+			ic.paint = Garage.paint() if i == 0 else Color("#f1f3f6")
+			ic.name = "car%d" % i
+			add_child(ic)
+		_place()
+
+	func _place() -> void:
+		var bw := minf(size.x * 0.42, 220.0)
+		for i in 2:
+			var ic := get_node_or_null("car%d" % i) as Ui.CarIcon
+			if ic == null:
+				continue
+			ic.px = minf(bw * 0.62 / Sim.CAR_LENGTH, size.y * 0.34 / Sim.CAR_WIDTH)
+			ic.size = Vector2(bw * 0.8, size.y * 0.45)
+			ic.position = Vector2(bw * 0.08 + i * bw * 0.12, size.y * (0.04 + 0.46 * i))
+
+	func _draw() -> void:
+		var r := Rect2(Vector2.ZERO, size)
+		var k := size.y * 0.22
+		var bw := minf(size.x * 0.42, 220.0)
+		var c: Color = Ui.WORLD_COLORS[world]
+		draw_colored_polygon(Ui.slant(Rect2(r.position + Vector2(3, 3), r.size), k), Color(0, 0, 0, 0.3))
+		draw_colored_polygon(Ui.slant(r, k), Color(0.05, 0.055, 0.07, 0.88))
+		draw_colored_polygon(Ui.slant(Rect2(Vector2.ZERO, Vector2(bw + k, size.y)), k), c)
+		var f := Ui.italic()
+		var x := bw + k + 18.0
+		var title: String = Sim.WORLD_NAMES[world].to_upper()
+		draw_string(f, Vector2(x, size.y * 0.4), title, HORIZONTAL_ALIGNMENT_LEFT, size.x - x - 10.0, 34, Color.WHITE)
+		var classes: Array = Sim.WORLDS[world]
+		var line := "%s · %s" % [Sim.CLASS_NAMES[classes[0]], Sim.CLASS_NAMES[classes[1]]]
+		draw_string(Ui.italic_med(), Vector2(x, size.y * 0.62), line, HORIZONTAL_ALIGNMENT_LEFT, size.x - x - 10.0, 18, Color(1, 1, 1, 0.9))
+		var owned := 0
+		var all := 0
+		for cl in classes:
+			for mi in Sim.CLASS_MODELS[cl]:
+				all += 1
+				if Garage.owns(mi):
+					owned += 1
+		var sub := "%d tracks · %d of %d cars" % [Tracks.in_world(world).size(), owned, all]
+		draw_string(Ui.italic_med(), Vector2(x, size.y * 0.82), sub, HORIZONTAL_ALIGNMENT_LEFT, size.x - x - 10.0, 15, Color(1, 1, 1, 0.65))
+		if has_focus():
+			var p := Ui.slant(r.grow(3), k)
+			p.append(p[0])
+			draw_polyline(p, Color.WHITE, 2.0, true)
+
+
 ## The cars you can drive on a circuit: those you own in the classes that drive there (garage order),
-## or the class's own car when you have none of them. A circuit as the menus list it (tarmac) is driven
-## by every class: rally cars take its dirt version. A dedicated circuit (dirt-only, ice) is driven by its own class alone.
+## or the class's own car when you have none of them. A circuit is driven by its world's two classes
+## (Sim.WORLDS): the menus list each ground's version of a shared track in its own world.
 static func cars_for(d: Dictionary) -> Array:
 	var classes := Sim.track_classes(d)
-	if d.id == Tracks.menu_id(d.id) and not Tracks.dedicated(d):
-		for c in Sim.track_classes(Tracks.dirt(d)):
-			if not classes.has(c):
-				classes.append(c)
 	var out: Array = Garage.browse_order().filter(func(mi): return Garage.owns(mi) and classes.has(Sim.class_of(mi)))
 	if out.is_empty():
 		out = classes.map(func(c): return Garage.car_for_class(c))
@@ -805,14 +896,16 @@ func show_garage(focus := -1) -> void:
 	hud.screen.set_meta("sub", true)
 	var m: Dictionary = Garage.MODELS[mi]
 	var focus_btn: Control = null
-	# the classes: a chip each, the shown car's class filled; a tap jumps to your car in that class
+	# the worlds (or, picking a car for a race, the world's two classes): a chip each, the shown
+	# car's filled; a tap jumps to your car there
 	var cr := hud.row(v, 8)
-	for c in Sim.CLASS_MODELS:
-		if not order.any(func(x): return Sim.class_of(x) == c):
+	var chips: Array = Sim.WORLDS[Sim.world_of(cls)] if not car_pick.is_empty() else Sim.WORLDS.keys()
+	for c in chips:
+		if not order.any(func(x): return Sim.class_of(x) == c or Sim.world_of(Sim.class_of(x)) == c):
 			continue
 		var cb := ClassChip.new()
 		cb.cls = c
-		cb.on = c == cls
+		cb.on = c == cls or c == Sim.world_of(cls)
 		cb.custom_minimum_size = Vector2(0, 42)
 		cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cb.pressed.connect(_on_action.bind("garage_class", c))
@@ -854,17 +947,13 @@ func show_garage(focus := -1) -> void:
 	bl.custom_minimum_size.x = 1
 	v.add_child(bl)
 	v.add_child(_spacer())
-	# ratings: the bar shows the car's own (accent), bought upgrades (white) and the upgrades still
-	# on offer (outlined); the chip on the right is the next upgrade and its price
-	var base: Dictionary = m.rating
+	# ratings: one bar each, the car's own (no upgrades since 2026-12-16: better cars instead)
 	var rt := Garage.rating(mi)
 	for k in Garage.STATS.size():
 		var stat: String = Garage.STATS[k]
-		var sr := hud.row(v, 14)
 		var col := VBoxContainer.new()
-		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		col.add_theme_constant_override("separation", 4)
-		sr.add_child(col)
+		v.add_child(col)
 		var head := HBoxContainer.new()
 		col.add_child(head)
 		var sl := Ui.shadow_label(hud.label(Garage.STAT_NAMES[stat].to_upper(), 15, true))
@@ -876,28 +965,19 @@ func show_garage(focus := -1) -> void:
 		head.add_child(nv)
 		var bar := RatingBar.new()
 		bar.value = rt[stat]
-		bar.base = base[stat]
-		bar.room = Garage.MAX_UPGRADES - Garage.upgrades(mi, stat)
+		bar.base = rt[stat]
 		bar.custom_minimum_size = Vector2(0, 22)
 		col.add_child(bar)
-		var cost := Garage.upgrade_cost(mi, stat)
-		var ub := hud.button(sr, ("+1 · %s" % _thousands(cost)) if cost >= 0 else "MAX", "garage_up", stat, own and cost >= 0 and Garage.credits() >= cost)
-		ub.custom_minimum_size = Vector2(156, 56)
-		ub.alignment = HORIZONTAL_ALIGNMENT_CENTER
-		ub.add_theme_font_size_override("font_size", 21)
-		if focus == 10 + k:
-			focus_btn = ub
 	# one line for what happens next: always there, so the layout holds
 	var line := garage_msg
 	garage_msg = ""
 	if line == "":
-		var ups := 0
-		for s in Garage.STATS:
-			ups += Garage.upgrades(mi, s)
+		var in_class: Array = Sim.CLASS_MODELS.get(cls, [])
+		var step := "%s %d of %d" % [Sim.CLASS_NAMES.get(cls, cls), in_class.find(mi) + 1, in_class.size()]
 		if own:
-			line = "Your car  ·  %d of %d upgrades" % [ups, Garage.MAX_UPGRADES * Garage.STATS.size()]
+			line = "Your car  ·  " + step
 		elif Garage.credits() >= m.price:
-			line = "Buy it to race it and upgrade it"
+			line = "Buy it to race it  ·  " + step
 		else:
 			line = "%s more credits: race and score" % _thousands(m.price - Garage.credits())
 	var ml := Ui.shadow_label(hud.label(line, 16, false, Color(1, 1, 1, 0.9)))
@@ -935,7 +1015,7 @@ func show_garage(focus := -1) -> void:
 	# (to the drift race circuits) and Buy for one on sale
 	var ar := hud.actions()
 	if not car_pick.is_empty():
-		hud.back_button("Back", "pick", car_pick.kind)
+		hud.back_button("Back", "tracks", car_pick.kind)
 		hud.go_button(ar, "Drift" if car_pick.kind == "drift" else "Race", "car", [car_pick.kind, car_pick.id, mi])
 	else:
 		hud.back_button("Done", "menu")
@@ -1027,14 +1107,14 @@ class ClassChip:
 	func _draw() -> void:
 		var r := Rect2(Vector2.ZERO, size)
 		var k := size.y * 0.3
-		var c := Ui.class_color(cls)
+		var c: Color = Ui.WORLD_COLORS[cls] if Ui.WORLD_COLORS.has(cls) else Ui.class_color(cls)
 		draw_colored_polygon(Ui.slant(Rect2(r.position + Vector2(3, 3), r.size), k), Color(0, 0, 0, 0.3))
 		draw_colored_polygon(Ui.slant(r, k), c if on else Color(0.05, 0.055, 0.07, 0.85))
 		if not on:
 			draw_colored_polygon(PackedVector2Array([Vector2(k, 0), Vector2(k + 6, 0), Vector2(6, r.size.y), Vector2(0, r.size.y)]), c)
 		var f := Ui.italic()
 		var fs := 17
-		var t := Ui.class_name_of(cls).to_upper()
+		var t: String = (Sim.WORLD_NAMES[cls] if Sim.WORLD_NAMES.has(cls) else Ui.class_name_of(cls)).to_upper()
 		var w := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		var y := (size.y + f.get_ascent(fs) - f.get_descent(fs)) / 2.0
 		draw_string(f, Vector2((size.x - w) / 2.0 + 3, y), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)

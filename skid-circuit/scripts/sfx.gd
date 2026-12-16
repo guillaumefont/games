@@ -27,6 +27,15 @@ const CLASS_ENGINES := {
 		"body": 85.0, "sub": 1.0, "rasp": 0.3, "bright": 0.3, "turbo": 0.0, "crackle": 0.55, "vol": 0.8},
 	"rally": {"cyl": 4, "idle": 1100.0, "red": 7800.0, "gears": 5, "uneven": 0.15, "res": 780.0, "ring": 0.4,
 		"body": 190.0, "sub": 0.35, "rasp": 0.75, "bright": 0.55, "turbo": 0.8, "crackle": 1.0, "vol": 1.0},
+	# street drift (2026-12-16): a turbo six with a whistle, between the muscle burble and the rally rasp
+	"street": {"cyl": 6, "idle": 850.0, "red": 7400.0, "gears": 5, "uneven": 0.1, "res": 480.0, "ring": 0.55,
+		"body": 140.0, "sub": 0.5, "rasp": 0.3, "bright": 0.45, "turbo": 0.55, "crackle": 0.45, "vol": 1.0},
+	# buggies: an air-cooled flat four, chattering and buzzy, not much of it
+	"buggy": {"cyl": 4, "idle": 900.0, "red": 5800.0, "gears": 4, "uneven": 0.45, "res": 560.0, "ring": 0.35,
+		"body": 160.0, "sub": 0.35, "rasp": 0.65, "bright": 0.4, "turbo": 0.0, "crackle": 0.5, "vol": 0.9},
+	# ice-racing pickups: a big lazy truck V8, deep and low-revving
+	"pickup": {"cyl": 8, "idle": 600.0, "red": 5200.0, "gears": 4, "uneven": 0.6, "res": 220.0, "ring": 0.4,
+		"body": 75.0, "sub": 1.0, "rasp": 0.35, "bright": 0.28, "turbo": 0.15, "crackle": 0.35, "vol": 0.85},
 	# ice racers: a turbo five, its odd warble between the rally four and the GT six
 	"ice": {"cyl": 5, "idle": 950.0, "red": 7200.0, "gears": 5, "uneven": 0.3, "res": 640.0, "ring": 0.5,
 		"body": 170.0, "sub": 0.5, "rasp": 0.45, "bright": 0.5, "turbo": 0.6, "crackle": 0.6, "vol": 1.0},
@@ -39,7 +48,16 @@ const ENGINE_HINTS := {
 	"dart": {"cyl": 6, "red": 9000.0, "rasp": 0.35, "res": 600.0},                     # rear-engined flat six
 	"pickup": {"cyl": 8, "uneven": 0.0, "red": 9200.0, "turbo": 0.35, "bright": 0.6},   # flat-plane hypercar V8
 	"proto": {"cyl": 6, "red": 12000.0, "turbo": 0.5, "res": 820.0, "uneven": 0.05},    # turbo endurance V6
+	"notch": {"cyl": 4, "red": 7600.0, "turbo": 0.0, "res": 620.0, "rasp": 0.4},       # little twin-cam four
+	"box": {"cyl": 4, "red": 7000.0, "turbo": 0.0, "res": 560.0},                      # 80s saloon four
+	"rotor": {"cyl": 2, "uneven": 0.0, "red": 9000.0, "rasp": 0.55, "bright": 0.7, "res": 700.0},  # rotary buzz
+	"kaiju": {"turbo": 0.95, "red": 8000.0},                                            # big turbo six
+	"outlaw": {"turbo": 0.7, "sub": 1.0, "vol": 0.85},                                  # the blower's whine
+	"talon": {"cyl": 4, "uneven": 0.1, "red": 8000.0, "turbo": 0.6, "rasp": 0.5},       # a race four
+	"mammoth": {"turbo": 0.5, "red": 6000.0},
 }
+## Music loops by class (a class without its own shares its world's).
+const CLASS_MUSIC := {"street": "gt", "buggy": "rally", "pickup": "ice"}
 
 var muted := false
 var music_on := true
@@ -116,7 +134,7 @@ func toggle_music() -> void:
 ## The engine profile of a garage model: its class's engine, its hints, and a little of its own.
 static func engine_of(model: int) -> Dictionary:
 	var cls := Sim.class_of(model)
-	var e: Dictionary = CLASS_ENGINES.get(cls, CLASS_ENGINES.gt).duplicate()
+	var e: Dictionary = CLASS_ENGINES.get(cls, CLASS_ENGINES.street).duplicate()
 	var m: Dictionary = Garage.MODELS[clampi(model, 0, Garage.MODELS.size() - 1)]
 	e.merge(ENGINE_HINTS.get(m.id, {}), true)
 	e.merge(m.get("engine", {}), true)
@@ -156,7 +174,7 @@ func music(name: String, race := false) -> void:
 		return
 	if DisplayServer.get_name() == "headless":
 		return  # tests: no music (tests/audio_test.gd checks the loops)
-	var path := "res://music/%s.ogg" % name
+	var path := "res://music/%s.ogg" % CLASS_MUSIC.get(name, name)
 	if not ResourceLoader.exists(path):
 		path = "res://music/gt.ogg"
 	var s = load(path)
@@ -420,7 +438,7 @@ class Motor:
 	var _seed := 12345
 
 	func _init() -> void:
-		setup(CLASS_ENGINES.gt.duplicate().merged({"seed": 1}))
+		setup(CLASS_ENGINES.street.duplicate().merged({"seed": 1}))
 
 	func setup(e: Dictionary) -> void:
 		p = e

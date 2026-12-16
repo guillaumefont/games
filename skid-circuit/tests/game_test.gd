@@ -79,56 +79,53 @@ func _process(_d: float) -> bool:
 	check(Tracks.by_id("pines").id == Tracks.ALL[0].id and g._home_rows().size() == 3, "an old circuit id from a save falls back to a drift track")
 	for sec in ["records", "medals", "ghosts", "cups", "cup_levels"]:
 		Save.cfg().erase_section(sec)
-	# no road/dirt choice: the car picks the ground (rally cars the dirt version, the rest tarmac)
-	var keep_model = Save.setting("car_model", 0)
-	Save.set_setting("car_model", Sim.CLASS_MODELS.rally[0])
-	g._on_action("pick", "drift_race")
-	g._on_action("choose", ["drift_race", "mesa-r"])
-	if g.state == "menu" and g.car_pick.size() > 0:
-		check(g.cars_for(Tracks.by_id("mesa-r")).any(func(mi): return Sim.class_of(mi) == "rally") and g.cars_for(Tracks.by_id("mesa-r")).any(func(mi): return Sim.class_of(mi) == "gt"), "every class can pick a circuit")
-	g._on_action("menu", null)
-	g._on_action("car", ["drift", "mesa-r", Sim.CLASS_MODELS.rally[0]])
-	check(g.state == "race" and g.track_def.id == "mesa-dirt-r" and Tracks.surface(g.track_def) == "gravel", "a rally car takes the dirt version (%s)" % g.track_def.id)
-	g._on_action("quit", null)
-	g._on_action("car", ["drift", "mesa", Sim.CLASS_MODELS.gt[0]])
-	check(g.state == "race" and g.track_def.id == "mesa" and Tracks.surface(g.track_def) == "tarmac", "a GT car takes the tarmac one (%s)" % g.track_def.id)
-	g._on_action("quit", null)
-	# dirt-only circuits (Guillaume, 2026-12-15): rally cars alone, and they stay on their own gravel
-	check(g.cars_for(Tracks.by_id("moorsnake-r")).all(func(mi): return Sim.class_of(mi) == "rally"), "only rally cars are offered on a dirt-only circuit")
-	g._on_action("pick", "drift")
-	g._on_action("choose", ["drift", "moorsnake-r"])
-	if g.state == "menu" and g.car_pick.size() > 0:
-		g._on_action("car", ["drift", "moorsnake-r", g.cars_for(Tracks.by_id("moorsnake-r"))[0]])
-	check(g.state == "race" and g.track_def.id == "moorsnake-r" and Tracks.surface(g.track_def) == "gravel" and Sim.class_of(g.race.cars[0].model) == "rally", "a dirt-only circuit runs on gravel in a rally car (%s)" % g.track_def.id)
-	g._on_action("quit", null)
-	Save.set_setting("car_model", keep_model)
-	# a drift race is one class: a rally car races rally cars on the dirt version
+	# worlds (Guillaume, 2026-12-16: "pick the world first"): Race / Score Attack open the world
+	# screen; a world lists its own tracks, and a track offers its world's two classes only
 	var saved_model = Save.setting("car_model", 0)
-	g._on_action("car", ["drift_race", "driftpark", Sim.CLASS_MODELS.rally[0]])
+	g._on_action("pick", "drift_race")
+	check(g.hud.screen != null and g.hud.screen.find_children("*", "", true, false).filter(func(n): return n.get_script() != null and n.has_method("_place") and n.get("world") != null).size() == 3, "the world screen shows Tarmac, Dirt and Ice")
+	g._on_action("world", ["drift_race", "gravel"])
+	check(Save.setting("world", "") == "gravel" and Tracks.in_world("gravel").size() == 16 and Tracks.in_world("gravel").has("mesa-dirt-r") and Tracks.in_world("gravel").has("moorsnake")
+		and Tracks.in_world("tarmac").size() == 10 and not Tracks.in_world("tarmac").has("moorsnake") and Tracks.in_world("ice").size() == 6, "each world lists its own tracks (%d / %d / %d)" % [Tracks.in_world("tarmac").size(), Tracks.in_world("gravel").size(), Tracks.in_world("ice").size()])
+	for w in Sim.WORLDS:
+		for id in Tracks.in_world(w):
+			var d := Tracks.by_id(id)
+			check(Tracks.surface(d) == w and g.cars_for(d).all(func(mi): return Sim.world_of(Sim.class_of(mi)) == w), "%s is on %s and offers %s cars only" % [id, w, w])
+	var dirt_cars: Array = g.cars_for(Tracks.by_id("mesa-dirt-r"))
+	check(dirt_cars.any(func(mi): return Sim.class_of(mi) == "rally") and dirt_cars.any(func(mi): return Sim.class_of(mi) == "buggy"), "a dirt track offers rally cars and buggies")
+	g._on_action("choose", ["drift_race", "mesa-dirt-r"])
+	check(g.car_pick.size() > 0, "two classes: the car pick opens")
+	g._on_action("menu", null)
+	g._on_action("car", ["drift", "mesa-dirt-r", Sim.CLASS_MODELS.buggy[0]])
+	check(g.state == "race" and g.track_def.id == "mesa-dirt-r" and Tracks.surface(g.track_def) == "gravel" and Sim.class_of(g.player.model) == "buggy", "a buggy drifts the dirt version (%s)" % g.track_def.id)
+	check(g.player.tun.loose < Sim.CLASSES.rally.loose and g.player.tun.top_k < 0.95, "a buggy is slipperier and slower than a rally car")
+	g._on_action("quit", null)
+	g._on_action("car", ["drift", "mesa", Sim.CLASS_MODELS.street[0]])
+	check(g.state == "race" and g.track_def.id == "mesa" and Tracks.surface(g.track_def) == "tarmac", "a street car takes the tarmac (%s)" % g.track_def.id)
+	g._on_action("quit", null)
+	# a drift race is one class: a rally car races rally cars
+	g._on_action("car", ["drift_race", "driftpark-dirt", Sim.CLASS_MODELS.rally[0]])
 	var models := {}
 	for c in g.race.cars:
 		models[Sim.class_of(c.model)] = true
-	check(models.keys() == ["rally"] and Sim.track_class(g.track_def) == "rally", "a drift race in a rally car is all rally cars on dirt (%s on %s)" % [str(models.keys()), g.track_def.id])
-	var rp: Sim.Car = g.player
-	check(rp.tun.get("loose", 0.0) > Sim.TUNING.loose, "the rally car grips the gravel better than a GT car would")
+	check(models.keys() == ["rally"] and Tracks.surface(g.track_def) == "gravel", "a drift race in a rally car is all rally cars on dirt (%s on %s)" % [str(models.keys()), g.track_def.id])
+	check(g.player.tun.get("loose", 0.0) > Sim.TUNING.loose, "the rally car grips the gravel better than a road car would")
 	g._on_action("quit", null)
-	Save.set_setting("car_model", saved_model)
-	# ice (Guillaume, 2026-12-15): ice tracks are raced by the ice cars only, all of them on ice
+	# ice: studded ice cars and the ice-racing pickups
 	var ice_d := Tracks.by_id("glacier-r")
 	check(Tracks.dedicated(ice_d) and Tracks.surface(ice_d) == "ice" and Tracks.on_ground("glacier-r", "rally") == "glacier-r" and not Tracks.variants().has("glacier-dirt"),
 		"an ice track has no dirt version and the car does not change its ground")
-	check(g.cars_for(ice_d).size() > 0 and g.cars_for(ice_d).all(func(mi): return Sim.class_of(mi) == "ice"), "only ice cars are offered on an ice track")
-	check(not g.cars_for(Tracks.by_id("mesa")).any(func(mi): return Sim.class_of(mi) == "ice"), "ice cars are not offered on the tarmac tracks")
-	g._on_action("car", ["drift_race", "glacier-r", Sim.CLASS_MODELS.ice[0]])
+	check(not g.cars_for(Tracks.by_id("mesa")).any(func(mi): return Sim.world_of(Sim.class_of(mi)) == "ice"), "ice cars are not offered on the tarmac tracks")
+	g._on_action("car", ["drift_race", "glacier-r", Sim.CLASS_MODELS.pickup[0]])
 	models = {}
 	for c in g.race.cars:
 		models[Sim.class_of(c.model)] = true
-	check(g.state == "race" and g.track_def.id == "glacier-r" and models.keys() == ["ice"], "a drift race on ice is all ice cars (%s on %s)" % [str(models.keys()), g.track_def.id])
-	check(g.player.tun.get("ice", 0.0) > Sim.TUNING.ice, "the ice car's studs grip the ice better than a road car would")
+	check(g.state == "race" and g.track_def.id == "glacier-r" and models.keys() == ["pickup"], "a drift race in a pickup is all pickups (%s on %s)" % [str(models.keys()), g.track_def.id])
+	check(g.player.tun.get("ice", 0.0) > Sim.TUNING.ice and g.player.tun.ice < Sim.CLASSES.ice.ice and g.player.tun.get("roll", 0.0) > 0.0, "pickups: studded, but heavier than the ice cars, and they lean")
 	g._on_action("quit", null)
 	Save.set_setting("car_model", saved_model)
 	# retired cars (the Formula, the old Rally) are never shown, and a save that had one picked gets a car of today
-	for id in ["formula", "rally"]:
+	for id in ["formula", "rally", "dart", "wedge", "proto", "pickup"]:
 		var mi := Garage.MODELS.map(func(m): return m.id).find(id)
 		Save.set_setting("car_model", mi)
 		check(not Garage.browse_order().has(mi) and Garage.model_index() != mi and not Garage.MODELS[Garage.model_index()].get("retired", false),
@@ -137,41 +134,55 @@ func _process(_d: float) -> bool:
 	Save.set_setting("car_model", saved_model)
 	g._on_action("menu", null)
 
-	# the open garage: buy with credits, upgrade, and the ratings reach the car on the road
-	var wedge := Garage.MODELS.map(func(m): return m.id).find("wedge")
+	# the garage: buy with credits (no upgrades since 2026-12-16), and the ratings reach the car on the road
+	var kaiju := Garage.MODELS.map(func(m): return m.id).find("kaiju")
 	Save.set_v("garage", "credits", 0)
-	check(Garage.owns(Garage.STARTER) and not Garage.buy(wedge), "starters are yours; no credits, no Wedge")
-	Garage.add_credits(Garage.MODELS[wedge].price + 1000)
-	check(Garage.buy(wedge) and Garage.owns(wedge) and Garage.credits() == 1000, "buying the Wedge spends its price")
-	check(Garage.upgrade(wedge, "ctl") and Garage.rating(wedge).ctl == Garage.MODELS[wedge].rating.ctl + 1 and Garage.credits() == 0, "one Control upgrade")
-	check(not Garage.upgrade(wedge, "ctl"), "no credits, no upgrade")
-	# upgrades bought on the old racing ratings carry over, step for step
+	check(Garage.owns(Garage.STARTER) and not Garage.buy(kaiju), "starters are yours; no credits, no Kaiju")
+	Garage.add_credits(Garage.MODELS[kaiju].price + 1000)
+	check(Garage.buy(kaiju) and Garage.owns(kaiju) and Garage.credits() == 1000, "buying the Kaiju spends its price")
+	for cls in Sim.CLASS_MODELS:
+		var ms: Array = Sim.CLASS_MODELS[cls]
+		var ok: bool = ms.size() >= 5 and Garage.MODELS[ms[0]].price == 0
+		for k in range(1, ms.size()):
+			var a: Dictionary = Garage.MODELS[ms[k - 1]]
+			var b: Dictionary = Garage.MODELS[ms[k]]
+			ok = ok and b.price > a.price and b.rating.pow + b.rating.ctl >= a.rating.pow + a.rating.ctl and not b.get("retired", false)
+		check(ok, "%s: five or more cars, a free starter, each one dearer and stronger" % cls)
+	# an old save: what it spent on upgrades and on the retired GTs comes back as credits
 	var dart_i := Garage.MODELS.map(func(m): return m.id).find("dart")
-	Save.set_v("garage", "up_dart", {"acc": 2, "top": 1, "grip": 3})
-	check(Garage.upgrades(dart_i, "pow") == 2 and Garage.upgrades(dart_i, "ang") == 1 and Garage.upgrades(dart_i, "ctl") == 3, "old acceleration/top speed/grip upgrades become Power, Angle, Control")
+	Save.set_v("garage", "up_dart", {"pow": 2, "ctl": 1})
+	Save.set_v("garage", "owned", ["dart"])
+	Save.set_v("garage", "credits", 500)
+	Save.cfg().erase_section_key("garage", "worlds")
+	Garage._migrate_worlds(Save.cfg())
+	check(Garage.credits() == 500 + 1000 + 2000 + 1000 + Garage.MODELS[dart_i].price and Garage.owns(Garage.MODELS.map(func(m): return m.id).find("r10")), "an old save gets its upgrades and retired cars back as credits (%d) and keeps the Arches" % Garage.credits())
+	Garage._migrate_worlds(Save.cfg())
+	check(Garage.credits() == 500 + 4000 + Garage.MODELS[dart_i].price, "only once")
+	Save.set_v("garage", "owned", ["kaiju"])
 	Save.set_v("garage", "up_dart", {})
+	Save.set_v("garage", "credits", 1000)
 	# each drift rating moves the handling the way its name says (Sim.rating_tuning)
-	var cr: Dictionary = Sim.CLASS_RATING.gt
+	var cr: Dictionary = Sim.CLASS_RATING.street
 	var t0: Dictionary = Sim.TUNING.duplicate()
-	Sim.rating_tuning(t0, cr, "gt")
+	Sim.rating_tuning(t0, cr, "street")
 	var tp: Dictionary = Sim.TUNING.duplicate()
-	Sim.rating_tuning(tp, {"pow": cr.pow + 3, "ang": cr.ang, "ctl": cr.ctl}, "gt")
+	Sim.rating_tuning(tp, {"pow": cr.pow + 3, "ang": cr.ang, "ctl": cr.ctl}, "street")
 	var ta: Dictionary = Sim.TUNING.duplicate()
-	Sim.rating_tuning(ta, {"pow": cr.pow, "ang": cr.ang + 3, "ctl": cr.ctl}, "gt")
+	Sim.rating_tuning(ta, {"pow": cr.pow, "ang": cr.ang + 3, "ctl": cr.ctl}, "street")
 	var tc: Dictionary = Sim.TUNING.duplicate()
-	Sim.rating_tuning(tc, {"pow": cr.pow, "ang": cr.ang, "ctl": cr.ctl + 3}, "gt")
+	Sim.rating_tuning(tc, {"pow": cr.pow, "ang": cr.ang, "ctl": cr.ctl + 3}, "street")
 	check(is_equal_approx(t0.accel, Sim.TUNING.accel) and is_equal_approx(t0.drift_delay, Sim.TUNING.drift_delay), "a car rated as its class drives as the class is tuned")
 	check(tp.accel > t0.accel and tp.top_k > t0.top_k, "Power: more pull and top speed")
 	check(ta.spin > t0.spin and ta.slide < t0.slide and ta.catch < t0.catch, "Angle: a wider slide that lasts longer")
 	check(tc.drift_delay < t0.drift_delay and tc.grip_g > t0.grip_g, "Control: breaks loose on demand, follows its nose")
-	Garage.choose(wedge)
+	Garage.choose(kaiju)
 	g.pick_class = ""
 	g._on_action("drift_race", "driftpark")
-	check(g.player.model == wedge and g.player.tun.grip_g > g.race.tun.grip_g and g.player.tun.top_k > 1.0, "the Wedge races with its ratings (grip %.2f vs %.2f)" % [g.player.tun.grip_g, g.race.tun.grip_g])
-	var rival_gt := true
+	check(g.player.model == kaiju and g.player.tun.grip_g > g.race.tun.grip_g and g.player.tun.top_k > 1.0, "the Kaiju races with its ratings (grip %.2f vs %.2f)" % [g.player.tun.grip_g, g.race.tun.grip_g])
+	var rival_st := true
 	for c in g.race.cars:
-		rival_gt = rival_gt and Sim.class_of(c.model) == "gt"
-	check(rival_gt, "a drift race in a GT car is against GT cars")
+		rival_st = rival_st and Sim.class_of(c.model) == "street"
+	check(rival_st, "a drift race in a street car is against street cars")
 	var c0 := Garage.credits()
 	g.show_results()
 	check(Garage.credits() > c0 and Garage.race_pay(1) > Garage.race_pay(4) and Garage.race_pay(4) > 0, "a drift race pays credits (%d)" % [Garage.credits() - c0])
@@ -182,7 +193,9 @@ func _process(_d: float) -> bool:
 	check(bo.size() == Garage.MODELS.filter(func(m): return not m.get("retired", false)).size() and Sim.class_of(bo[0]) == Sim.class_of(bo[1]), "the garage shows every car, class by class")
 	g._on_action("garage_class", "rally")
 	check(Sim.class_of(g.garage_view) == "rally", "a class chip jumps to that class")
-	var dart := Garage.MODELS.map(func(m): return m.id).find("dart")
+	g._on_action("garage_class", "ice")
+	check(Sim.world_of(Sim.class_of(g.garage_view)) == "ice", "a world chip jumps to that world")
+	var dart := Garage.MODELS.map(func(m): return m.id).find("talon")
 	var layouts := []
 	for mi in [Garage.STARTER, dart]:
 		g.garage_view = mi
@@ -192,13 +205,13 @@ func _process(_d: float) -> bool:
 		var stack: Array[Node] = [g.hud.screen]
 		while not stack.is_empty():
 			var n: Node = stack.pop_front()
-			if n is VBoxContainer and n.get_child_count() > 8:
+			if n is VBoxContainer and n.get_child_count() > 6:
 				for c in n.get_children():
 					ys.append(roundi((c as Control).get_combined_minimum_size().y))
 				break
 			stack.append_array(n.get_children())
 		layouts.append(ys)
-	check(not Garage.owns(dart) and layouts[0].size() > 8 and layouts[0] == layouts[1], "an owned car and one for sale have the same layout")
+	check(not Garage.owns(dart) and layouts[0].size() > 6 and layouts[0] == layouts[1], "an owned car and one for sale have the same layout")
 	Save.set_setting("car_model", saved_model)
 	g._on_action("menu", null)
 	for k in Sim.CLASS_MODELS:
@@ -247,13 +260,16 @@ func _process(_d: float) -> bool:
 	g._on_action("quit", null)
 
 	# the garage: models and paints; the paint goes on the car and colours the HUD
+	Save.set_v("garage", "owned", ["kaiju", "box"])
+	Garage.choose(Garage.STARTER)
 	g._on_action("garage", null)
 	g._on_action("garage_model", 1)
 	g._on_action("garage_paint", 5)
-	check(Garage.model_index() == 1 and Ui.accent == Garage.PAINTS[5].color, "garage: model and paint saved, the HUD takes the paint")
+	var box := Garage.MODELS.map(func(m): return m.id).find("box")
+	check(Garage.model_index() == box and Ui.accent == Garage.PAINTS[5].color, "garage: model and paint saved, the HUD takes the paint")
 	g.pick_class = ""
 	g._on_action("drift_race", "harbourhook")
-	check(g.player.model == 1 and g.player.color == Garage.PAINTS[5].color, "the player races the chosen car")
+	check(g.player.model == box and g.player.color == Garage.PAINTS[5].color, "the player races the chosen car")
 	var clash := false
 	for rc in g.race.cars:
 		if not rc.is_player and not Sim.far_from(rc.color, g.player.color):
@@ -280,7 +296,7 @@ func _process(_d: float) -> bool:
 	check(g.state == "race" and g.drift != null and g.race.cars.size() == 1, "drift: alone on the circuit")
 	var credits0 := Garage.credits()
 	run_until(g, func(): return g.state == "results", 400.0)
-	check(g.state == "results" and g.drift.score > 0, "drift: two laps scored %d points" % g.drift.score)
+	check(g.state == "results" and g.drift.score > 0, "drift: two laps scored %d points (%s)" % [g.drift.score, Garage.MODELS[g.player.model].id])
 	check(Save.drift_best("pinering") == g.drift.score and Garage.credits() >= credits0 + g.drift.score / 10, "drift: best score saved, credits paid")
 	g._on_action("restart", null)
 	check(g.state == "race" and g.drift != null and g.drift.score == 0, "drift: Drift again restarts a drift run")
