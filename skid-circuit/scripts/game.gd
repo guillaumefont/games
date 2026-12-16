@@ -95,7 +95,7 @@ func _ready() -> void:
 				Save.set_setting("world", args.get("world", "tarmac"))
 				track_view = maxi(0, Tracks.in_world(args.get("world", "tarmac")).find(args.get("view", "")))
 				show_tracks(args.screen)
-			"worlds": show_worlds("drift_race")
+			"worlds": _on_action("pick", "drift_race")
 			"drift_race_results":  # a drift race run to the end by the drivers in one go
 				start_race(Tracks.ALL[0], {"mode": "drift_race"})
 				player.ai = null
@@ -484,26 +484,31 @@ func _on_action(act: String, arg: Variant) -> void:
 			car_pick = {}
 			if state != "menu":
 				show_menu()  # from the end of the tutorial
-			show_worlds(arg)
+			# straight to the tracks of the world you raced last (Guillaume, 2026-12-16: going between
+			# worlds and classes was "quite tedious"): the worlds are tabs on that screen
+			if not Sim.WORLDS.has(str(Save.setting("world", ""))):
+				Save.set_setting("world", Sim.world_of(Sim.class_of(Garage.model_index())))
+			track_slide = 0.0
+			show_tracks(arg)
 		"world":
-			# the world first (Guillaume, 2026-12-16), then its tracks, then its cars
+			# a world tab on the track screen: its tracks at once, then its cars
 			if Save.setting("world", "tarmac") != arg[1]:
 				track_view = 0
+				track_rush = true
 			Save.set_setting("world", arg[1])
 			show_tracks(arg[0])
 		"tracks":
 			car_pick = {}
 			show_tracks(arg)
 		"choose":
+			# the garage view (Guillaume, 2026-12-07: "choose the car by seeing it like in the
+			# garage") with every car of the world's two classes, yours and those on sale
+			# (2026-12-16: "when you choose a car, you can buy them as well")
+			car_pick = {"kind": arg[0], "id": arg[1]}
 			var cars := cars_for(Tracks.by_id(arg[1]))
-			if cars.size() > 1:
-				# the garage, showing only your cars (Guillaume, 2026-12-07: "choose the car by
-				# seeing it like in the garage")
-				car_pick = {"kind": arg[0], "id": arg[1]}
-				garage_view = Garage.model_index() if cars.has(Garage.model_index()) else cars[0]
-				show_garage()
-			else:
-				_on_action("car", [arg[0], arg[1], cars[0]])
+			garage_view = Garage.model_index() if cars.has(Garage.model_index()) else cars[0]
+			show_garage()
+			sfx.rev(garage_view)
 		"car":
 			car_pick = {}
 			if Garage.owns(arg[2]):
@@ -545,9 +550,12 @@ func _on_action(act: String, arg: Variant) -> void:
 				if Sim.world_of(Sim.class_of(garage_view)) == w:
 					c = Sim.class_of(garage_view)
 			var to := Garage.car_for_class(c)
-			if not order.has(to):
+			if not order.has(to) and order.any(func(x): return Sim.class_of(x) == c):
 				to = order.filter(func(x): return Sim.class_of(x) == c).front()
+			if not order.has(to):
+				return
 			garage_slide = float(signi(order.find(to) - order.find(garage_view)))
+			garage_rush = true
 			garage_view = to
 			if Garage.owns(to):
 				Garage.choose(to)
@@ -557,7 +565,10 @@ func _on_action(act: String, arg: Variant) -> void:
 			var price: int = Garage.MODELS[garage_view].price
 			if Garage.buy(garage_view):
 				Garage.choose(garage_view)
-				garage_msg = "Yours! Race it in %s" % Sim.WORLD_NAMES[Sim.world_of(Sim.class_of(garage_view))]
+				if car_pick.is_empty():
+					garage_msg = "Yours! Race it in %s" % Sim.WORLD_NAMES[Sim.world_of(Sim.class_of(garage_view))]
+				else:
+					garage_msg = "Yours! Race it here"
 			else:
 				garage_msg = "%s more credits: race and score" % _thousands(price - Garage.credits())
 			show_garage(-2)
@@ -704,10 +715,12 @@ func _home_rows() -> Array:
 
 func show_tracks(kind: String) -> void:
 	var titles := {"drift": "Score Attack", "drift_race": "Race"}
-	var subs := {"drift_race": "Three rivals, two laps, drift scoring. The most points wins, not the first home: but once a car finishes, every car still racing loses %d points a second." % Drift.BLEED,
-		"drift": "Two laps, alone. Every bend is judged out of 100: angle, staying sideways, and passing close to the clipping post. Swing straight from one slide into the next to link: +50%%. Leaving the track zeroes the bend and costs %d points." % Drift.PENALTY}
-	var v := hud.open_screen("%s · %s" % [titles[kind], Sim.WORLD_NAMES.get(Save.setting("world", "tarmac"), "Tarmac")], subs[kind], 620)
+	var subs := {"drift_race": "Three rivals · two laps · most drift points wins · %d a second off once a car is home" % Drift.BLEED,
+		"drift": "Alone · two laps · every bend judged out of 100 · link slides for +50%"}
+	var v := hud.open_screen(titles[kind], subs[kind], 620, true)
 	hud.screen.set_meta("sub", true)
+	# the worlds as big tabs: one tap to another world's tracks (Guillaume, 2026-12-16)
+	v.add_child(_tabs(Sim.WORLDS.keys(), str(Save.setting("world", "tarmac")), func(w): _on_action("world", [kind, w]), 46))
 	# one big circuit at a time, flipped by a swipe or the arrows like the garage's cars (Guillaume,
 	# 2026-12-12: "switch the race choice UX from list to flipping from one track to another"). No
 	# road/dirt choice (it "is now implied by the car choice"): best, medals and scores shown are those
@@ -726,13 +739,16 @@ func show_tracks(kind: String) -> void:
 	pick.dots = list.size()
 	pick.dot_i = track_view
 	pick.dot_col = Ui.accent_mark()
-	pick.custom_minimum_size = Vector2(0, 400)
+	pick.custom_minimum_size = Vector2(0, 380)
 	pick.step.connect(func(dir: int, off: float):
 		track_view = posmod(track_view + dir, list.size())
 		track_slide = off + dir
+		track_rush = true
 		show_tracks(kind))
 	v.add_child(_spacer())
 	v.add_child(pick)
+	_hero_band(pick, track_rush)
+	track_rush = false
 	var nl := Ui.shadow_label(hud.label(Tracks.by_id(menu).name, 38, true))
 	nl.add_theme_font_override("font", Ui.italic())
 	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -772,100 +788,12 @@ func show_tracks(kind: String) -> void:
 	hud.focus_first()
 
 
-## The world first (Guillaume, 2026-12-16: car and circuit were picked apart and didn't match, "a bit
-## messy"): Tarmac, Dirt or Ice, each a big card with its two classes' cars. Its tracks and cars follow.
-func show_worlds(kind: String) -> void:
-	var titles := {"drift": "Score Attack", "drift_race": "Race"}
-	var v := hud.open_screen(titles[kind], "Pick a world: its tracks and its cars follow", 620)
-	hud.screen.set_meta("sub", true)
-	var cur := str(Save.setting("world", Sim.world_of(Sim.class_of(Garage.model_index()))))
-	var focus_btn: Control = null
-	for w in Sim.WORLDS:
-		var card := WorldCard.new()
-		card.world = w
-		card.kind = kind
-		card.custom_minimum_size = Vector2(0, 150)
-		card.pressed.connect(_on_action.bind("world", [kind, w]))
-		v.add_child(card)
-		if w == cur:
-			focus_btn = card
-	hud.back_button("Back", "menu")
-	if focus_btn:
-		focus_btn.grab_focus.call_deferred()
-
-
-## A world on the world screen: its colour in a slanted band carrying your car of each of its two
-## classes, the world's name, its classes, how many tracks, and where you are in it.
-class WorldCard:
-	extends Button
-	var world := "tarmac"
-	var kind := "drift_race"
-
-	func _ready() -> void:
-		flat = true
-		for st in ["focus", "normal", "hover", "pressed"]:
-			add_theme_stylebox_override(st, StyleBoxEmpty.new())
-		focus_entered.connect(queue_redraw)
-		focus_exited.connect(queue_redraw)
-		resized.connect(_place)
-		var classes: Array = Sim.WORLDS[world]
-		for i in classes.size():
-			var ic := Ui.CarIcon.new()
-			ic.model = Garage.car_for_class(classes[i])
-			ic.paint = Garage.paint() if i == 0 else Color("#f1f3f6")
-			ic.name = "car%d" % i
-			add_child(ic)
-		_place()
-
-	func _place() -> void:
-		var bw := minf(size.x * 0.42, 220.0)
-		for i in 2:
-			var ic := get_node_or_null("car%d" % i) as Ui.CarIcon
-			if ic == null:
-				continue
-			ic.px = minf(bw * 0.62 / Sim.CAR_LENGTH, size.y * 0.34 / Sim.CAR_WIDTH)
-			ic.size = Vector2(bw * 0.8, size.y * 0.45)
-			ic.position = Vector2(bw * 0.08 + i * bw * 0.12, size.y * (0.04 + 0.46 * i))
-
-	func _draw() -> void:
-		var r := Rect2(Vector2.ZERO, size)
-		var k := size.y * 0.22
-		var bw := minf(size.x * 0.42, 220.0)
-		var c: Color = Ui.WORLD_COLORS[world]
-		draw_colored_polygon(Ui.slant(Rect2(r.position + Vector2(3, 3), r.size), k), Color(0, 0, 0, 0.3))
-		draw_colored_polygon(Ui.slant(r, k), Color(0.05, 0.055, 0.07, 0.88))
-		draw_colored_polygon(Ui.slant(Rect2(Vector2.ZERO, Vector2(bw + k, size.y)), k), c)
-		var f := Ui.italic()
-		var x := bw + k + 18.0
-		var title: String = Sim.WORLD_NAMES[world].to_upper()
-		draw_string(f, Vector2(x, size.y * 0.4), title, HORIZONTAL_ALIGNMENT_LEFT, size.x - x - 10.0, 34, Color.WHITE)
-		var classes: Array = Sim.WORLDS[world]
-		var line := "%s · %s" % [Sim.CLASS_NAMES[classes[0]], Sim.CLASS_NAMES[classes[1]]]
-		draw_string(Ui.italic_med(), Vector2(x, size.y * 0.62), line, HORIZONTAL_ALIGNMENT_LEFT, size.x - x - 10.0, 18, Color(1, 1, 1, 0.9))
-		var owned := 0
-		var all := 0
-		for cl in classes:
-			for mi in Sim.CLASS_MODELS[cl]:
-				all += 1
-				if Garage.owns(mi):
-					owned += 1
-		var sub := "%d tracks · %d of %d cars" % [Tracks.in_world(world).size(), owned, all]
-		draw_string(Ui.italic_med(), Vector2(x, size.y * 0.82), sub, HORIZONTAL_ALIGNMENT_LEFT, size.x - x - 10.0, 15, Color(1, 1, 1, 0.65))
-		if has_focus():
-			var p := Ui.slant(r.grow(3), k)
-			p.append(p[0])
-			draw_polyline(p, Color.WHITE, 2.0, true)
-
-
-## The cars you can drive on a circuit: those you own in the classes that drive there (garage order),
-## or the class's own car when you have none of them. A circuit is driven by its world's two classes
-## (Sim.WORLDS): the menus list each ground's version of a shared track in its own world.
+## The cars of a circuit's car pick: every car of the classes that drive there (garage order), yours
+## to race and the others to buy on the spot (Guillaume, 2026-12-16). A circuit is driven by its
+## world's two classes (Sim.WORLDS): the menus list each ground's version of a shared track in its own world.
 static func cars_for(d: Dictionary) -> Array:
 	var classes := Sim.track_classes(d)
-	var out: Array = Garage.browse_order().filter(func(mi): return Garage.owns(mi) and classes.has(Sim.class_of(mi)))
-	if out.is_empty():
-		out = classes.map(func(c): return Garage.car_for_class(c))
-	return out
+	return Garage.browse_order().filter(func(mi): return classes.has(Sim.class_of(mi)))
 
 
 ## The garage (Guillaume, 2026-12-07: "a very open garage", "You start with low rate cars and you
@@ -878,6 +806,8 @@ static func cars_for(d: Dictionary) -> Array:
 var track_view := 0  # the circuit shown in the track picker (index in Tracks.listed())
 var track_slide := 0.0  # where it slides in from, as garage_slide
 var garage_slide := 0.0  # where the shown car slides in from, in car slots (+1 = from the right)
+var garage_rush := false  # the wind behind the car gusts as a new one comes in
+var track_rush := false  # and behind the circuit
 var garage_msg := ""  # a one-line answer under the ratings (e.g. "1 000 more credits")
 
 
@@ -897,26 +827,15 @@ func show_garage(focus := -1) -> void:
 	# the balance, and how to earn more (Guillaume: "how am I supposed to get more credits?")
 	var v: VBoxContainer
 	if car_pick.is_empty():
-		v = hud.open_screen("Garage", "%s credits  ·  every race and Score Attack run pays, medals pay more" % _thousands(Garage.credits()), 560)
+		v = hud.open_screen("Garage", "%s credits  ·  every race and Score Attack run pays, medals pay more" % _thousands(Garage.credits()), 560, true)
 	else:
-		v = hud.open_screen(Tracks.by_id(car_pick.id).name, "Pick your car: swipe through yours  ·  %s credits" % _thousands(Garage.credits()), 560)
+		v = hud.open_screen(Tracks.by_id(car_pick.id).name, "Pick your car or buy one  ·  %s credits" % _thousands(Garage.credits()), 560, true)
 	hud.screen.set_meta("sub", true)
 	var m: Dictionary = Garage.MODELS[mi]
 	var focus_btn: Control = null
-	# the worlds (or, picking a car for a race, the world's two classes): a chip each, the shown
-	# car's filled; a tap jumps to your car there
-	var cr := hud.row(v, 8)
-	var chips: Array = Sim.WORLDS[Sim.world_of(cls)] if not car_pick.is_empty() else Sim.WORLDS.keys()
-	for c in chips:
-		if not order.any(func(x): return Sim.class_of(x) == c or Sim.world_of(Sim.class_of(x)) == c):
-			continue
-		var cb := ClassChip.new()
-		cb.cls = c
-		cb.on = c == cls or c == Sim.world_of(cls)
-		cb.custom_minimum_size = Vector2(0, 42)
-		cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		cb.pressed.connect(_on_action.bind("garage_class", c))
-		cr.add_child(cb)
+	# the garage's worlds as big tabs, as on the track screen; a tap jumps to your car there
+	if car_pick.is_empty():
+		v.add_child(_tabs(Sim.WORLDS.keys(), Sim.world_of(cls), func(w): _on_action("garage_class", w), 46))
 	# the car, big and side on; the cars before and after it only slide in while you swipe
 	var car := Carousel.new()
 	var at := order.find(mi)
@@ -931,6 +850,8 @@ func show_garage(focus := -1) -> void:
 	car.dot_col = Ui.class_color(cls)
 	car.custom_minimum_size = Vector2(0, 300)
 	car.step.connect(func(dir: int, off: float): _garage_step(dir, off))
+	_hero_band(car, garage_rush)
+	garage_rush = false
 	# the screen's spare height is shared out above the car and above the ratings: the car with its
 	# name floats in the middle, the ratings, paints and the action settle at the bottom by the thumb
 	# (Guillaume, 2026-12-08: it "sits on the top of the screen", "the layout doesn't feel natural")
@@ -944,7 +865,9 @@ func show_garage(focus := -1) -> void:
 	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	nl.clip_text = true
 	v.add_child(nl)
-	var ct := Ui.ClassTag.new(cls, " class")
+	# the world's two classes, the shown car's lit: one tap to the other class (2026-12-16)
+	var wc: Array = Sim.WORLDS[Sim.world_of(cls)]
+	var ct := _tabs(wc, cls, func(c): _on_action("garage_class", c), 26)
 	ct.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(ct)
 	var bl := Ui.shadow_label(hud.label(m.blurb, 15, false, Color(1, 1, 1, 0.8)))
@@ -1023,7 +946,10 @@ func show_garage(focus := -1) -> void:
 	var ar := hud.actions()
 	if not car_pick.is_empty():
 		hud.back_button("Back", "tracks", car_pick.kind)
-		hud.go_button(ar, "Drift" if car_pick.kind == "drift" else "Race", "car", [car_pick.kind, car_pick.id, mi])
+		if own:
+			hud.go_button(ar, "Drift" if car_pick.kind == "drift" else "Race", "car", [car_pick.kind, car_pick.id, mi])
+		else:
+			hud.go_button(ar, "Buy · %s" % _thousands(m.price), "garage_buy", null, Garage.credits() >= m.price)
 	else:
 		hud.back_button("Done", "menu")
 		if own:
@@ -1038,6 +964,32 @@ func show_garage(focus := -1) -> void:
 		hud.focus_first()
 
 
+## A row of big tabs (the worlds, or a world's two classes): the picked one solid with a bar in its
+## colour under it, the others outlined, like the main menu's numbers. on_pick(key) on a tap.
+func _tabs(keys: Array, on: String, on_pick: Callable, fs: int) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 0)
+	for key in keys:
+		var t := BigTab.new()
+		t.key = key
+		t.on = key == on
+		t.fs = fs
+		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL if fs > 30 else Control.SIZE_FILL
+		t.pressed.connect(func(): if not t.on: on_pick.call(key))
+		row.add_child(t)
+	return row
+
+
+## The main menu's slanted band and wind behind a screen's hero (the circuit or the car), across the
+## whole screen. rush: the wind gusts, as when a new circuit or car flips in.
+func _hero_band(anchor: Control, rush := false) -> void:
+	var b := HeroBand.new()
+	b.anchor = anchor
+	b.rush = rush
+	hud.screen.add_child(b)
+	hud.screen.move_child(b, 1)  # just above the page, under the column
+
+
 ## Empty room that takes a share of a column's spare height.
 static func _spacer() -> Control:
 	var c := Control.new()
@@ -1050,6 +1002,7 @@ static func _spacer() -> Control:
 func _garage_step(dir: int, off: float) -> void:
 	_on_action("garage_model", dir)
 	garage_slide = off + dir
+	garage_rush = true
 	show_garage()
 
 
@@ -1101,34 +1054,104 @@ class RatingBar:
 
 
 ## A class chip in the garage: the class colour, filled when it is the shown car's class.
-class ClassChip:
+## One big tab: a world or a class name in the main menu's spaced bold type.
+class BigTab:
 	extends Button
-	var cls := "gt"
+	var key := ""
 	var on := false
+	var fs := 46
+	var _font: Font
 
 	func _ready() -> void:
 		flat = true
+		for st in ["focus", "normal", "hover", "pressed", "hover_pressed"]:
+			add_theme_stylebox_override(st, StyleBoxEmpty.new())
+		_font = Home._spaced(preload("res://fonts/ChakraPetch-Bold.ttf"), fs * 0.1)
+		custom_minimum_size = Vector2(_font.get_string_size(_text(), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + fs * 0.9, fs * 1.55)
 		focus_entered.connect(queue_redraw)
 		focus_exited.connect(queue_redraw)
 
+	func _text() -> String:
+		return (Sim.WORLD_NAMES[key] if Sim.WORLD_NAMES.has(key) else Ui.class_name_of(key)).to_upper()
+
+	func _col() -> Color:
+		return Ui.WORLD_COLORS[key] if Ui.WORLD_COLORS.has(key) else Ui.class_color(key)
+
 	func _draw() -> void:
-		var r := Rect2(Vector2.ZERO, size)
-		var k := size.y * 0.3
-		var c: Color = Ui.WORLD_COLORS[cls] if Ui.WORLD_COLORS.has(cls) else Ui.class_color(cls)
-		draw_colored_polygon(Ui.slant(Rect2(r.position + Vector2(3, 3), r.size), k), Color(0, 0, 0, 0.3))
-		draw_colored_polygon(Ui.slant(r, k), c if on else Color(0.05, 0.055, 0.07, 0.85))
-		if not on:
-			draw_colored_polygon(PackedVector2Array([Vector2(k, 0), Vector2(k + 6, 0), Vector2(6, r.size.y), Vector2(0, r.size.y)]), c)
-		var f := Ui.italic()
-		var fs := 17
-		var t: String = (Sim.WORLD_NAMES[cls] if Sim.WORLD_NAMES.has(cls) else Ui.class_name_of(cls)).to_upper()
-		var w := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		var y := (size.y + f.get_ascent(fs) - f.get_descent(fs)) / 2.0
-		draw_string(f, Vector2((size.x - w) / 2.0 + 3, y), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)
-		if has_focus():
-			var p := Ui.slant(r.grow(3), k)
-			p.append(p[0])
-			draw_polyline(p, Color.WHITE, 2.0, true)
+		var t := _text()
+		var w := _font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var x := (size.x - w) / 2.0
+		var y := fs * 1.0
+		var ink := Ui.ink()
+		if on:
+			draw_string(_font, Vector2(x, y), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ink)
+			var bh := maxf(4.0, fs * 0.12)
+			var k := bh * 1.5
+			draw_colored_polygon(Ui.slant(Rect2(x, y + fs * 0.22, w, bh), k), _col())
+		else:
+			draw_string_outline(_font, Vector2(x, y), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, maxi(2, int(fs * 0.05)), Color(ink, 0.8))
+		if has_focus() and not on:
+			draw_rect(Rect2(x, y + fs * 0.22, w, 2.0), Color(ink, 0.5))
+
+
+## The main menu's accent band (Home's carbon look) behind a menu screen's hero, tilted and fading
+## out at both ends, with its wind streaks; it follows the hero as the column lays out or scrolls.
+class HeroBand:
+	extends Control
+	var anchor: Control
+	var rush := false
+	const TILT := -12.0
+	var _wind: Ui.Wind
+	var _at := Rect2()
+
+	func _ready() -> void:
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_wind = Ui.Wind.new()
+		add_child(_wind)
+
+	func _process(_dt: float) -> void:
+		if not is_instance_valid(anchor):
+			return
+		var r := anchor.get_global_rect()
+		r.position -= get_global_rect().position
+		if r.size.y <= 0.0 or r.is_equal_approx(_at):
+			return
+		var first := _at.size.y <= 0.0
+		_at = r
+		_wind.fit(Rect2(Vector2.ZERO, size), _centre(), _thick(), deg_to_rad(TILT))
+		if first and rush:
+			_wind.rush = 1.0
+		queue_redraw()
+
+	func _thick() -> float:
+		return clampf(_at.size.y * 0.62, 90.0, 300.0)
+
+	func _centre() -> Vector2:
+		return _at.get_center() + Vector2(0, _at.size.y * 0.04)
+
+	func _draw() -> void:
+		if _at.size.y <= 0.0:
+			return
+		var a := Ui.accent
+		var dir := Vector2.RIGHT.rotated(deg_to_rad(TILT))
+		var nrm := Vector2(-dir.y, dir.x)
+		var half := size.length()
+		var f := minf(size.x * 1.4, 1100.0) / (half * 2.0)
+		var t0 := Color(a, 0.0)
+		var stops := [[0.0, t0], [0.5 - f * 0.5, t0], [0.5 - f * 0.1, Color(a, 0.9)], [0.5 + f * 0.1, a], [0.5 + f * 0.5, t0], [1.0, t0]]
+		_band(dir, nrm, half, _centre(), _thick(), stops)
+		var lc := Ui.ink()
+		var w0 := Color(lc, 0.0)
+		_band(dir, nrm, half, _centre() + nrm * (_thick() * 0.58), maxf(3.0, _thick() * 0.027), [[0.0, w0], [0.5 - f * 0.5, w0], [0.5, Color(lc, 0.7)], [0.5 + f * 0.5, w0], [1.0, w0]])
+
+	func _band(dir: Vector2, nrm: Vector2, half: float, c: Vector2, h: float, stops: Array) -> void:
+		var n := stops.size()
+		for i in n - 1:
+			var p0: Vector2 = c + dir * lerpf(-half, half, stops[i][0])
+			var p1: Vector2 = c + dir * lerpf(-half, half, stops[i + 1][0])
+			draw_polygon(PackedVector2Array([p0 - nrm * h / 2.0, p1 - nrm * h / 2.0, p1 + nrm * h / 2.0, p0 + nrm * h / 2.0]),
+				PackedColorArray([stops[i][1], stops[i + 1][1], stops[i + 1][1], stops[i][1]]))
 
 
 ## The garage's showroom: the car big in the middle, side on (nose right). Guillaume, 2026-12-08:
