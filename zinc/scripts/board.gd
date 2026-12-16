@@ -70,6 +70,8 @@ extends RefCounted
 ##   ramps also take two_way: its far end (on the floor) is an entrance too ("ramp_back" sensor),
 ##             exit_keep: share of its speed a ball keeps leaving the far end (a launch ramp: 1),
 ##             floor_sides: where it runs lower than a ball, its sides are walls on the playfield too
+##   ramps also take fed (a rail starting inside a block: no mouth, no sensor) and branch [ramp
+##             indices] (the far end hands the ball to those rails in turn: board 3's switch),
 ##   ramps also take: ring (a wire's end is a ring the ball drops through, losing its speed),
 ##             plastic_to (fraction of the length where a plastic ramp becomes a wireform),
 ##             draw_to (drawn only up to there: it rides onto another ramp), mouth_layers "own"
@@ -390,6 +392,9 @@ static func _orbit(t: Table, o: Dictionary) -> void:
 ## A ramp: the mouth (side walls on every layer, a pointed roof behind on the floor) and the
 ## sloped ride on its own layer, ending in an inlane.
 static func _ramp(t: Table, r: Dictionary, i: int) -> void:
+	if r.get("fed", false):
+		_fed_ramp(t, r)
+		return
 	var c := v2(r.mouth)
 	var dir := v2(r.dir).normalized()
 	var p := dir.orthogonal()
@@ -461,6 +466,24 @@ static func _ramp(t: Table, r: Dictionary, i: int) -> void:
 	rp.ring = r.get("ring", false)
 	if r.has("draw_to"):
 		rp.draw_to = rp.length() * float(r.draw_to)
+	for k in r.get("branch", []):
+		rp.branch.append(int(k))
+
+
+## A rail out of a block (Guillaume, 2026-12-16, board 3): it starts up in the air inside the block,
+## with no mouth on the floor; another ramp's `branch` puts the ball on it.
+static func _fed_ramp(t: Table, r: Dictionary) -> void:
+	var path := []
+	for q in r.path:
+		path.append(Vector3(q[0], q[1], q[2]))
+	var half := float(r.get("inner_half", t.spec.get("ramp_half", 2.0)))
+	var rp := t._add_ramp(path, half, half, r.get("wire", true), 7.0, false)
+	rp.fed = true
+	rp.ring = r.get("ring", false)
+	if r.has("exit_keep"):
+		rp.exit_keep = float(r.exit_keep)
+	if r.has("plastic_to"):
+		rp.plastic_to = rp.length() * float(r.plastic_to)
 
 
 ## Where a ramp runs lower than a ball over the playfield, its sides are walls for balls on the

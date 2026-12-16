@@ -232,6 +232,9 @@ class Ramp:
 	var exit_keep := -1.0   # speed kept at the far end (-1: Sim.RAMP_EXIT_KEEP)
 	var ring := false       # the wire ends in a ring the ball drops through, losing its speed
 	var two_way := false    # its far end is an entrance too (Board: spec ramp two_way)
+	var fed := false        # starts inside a block, no mouth: only a branch puts a ball on it
+	var branch: Array[int] = []   # its far end hands the ball to these ramps in turn (a switch)
+	var branch_next := 0
 
 	func length() -> float:
 		return cum[cum.size() - 1]
