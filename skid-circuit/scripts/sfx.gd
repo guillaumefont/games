@@ -10,7 +10,7 @@ extends Node
 ## in ENGINE_HINTS. So a new car in Garage.MODELS gets a fitting, slightly different sound by itself.
 ## The model: one exhaust pulse per cylinder firing (lumpy when the firing is uneven) rings two
 ## resonators (the exhaust note and the body), plus noise for rasp, a low thump, a turbo whistle, and
-## pops when you lift off or change gear. The nearest rival gets its own engine, panned and Doppler-shifted.
+## pops when you lift off; an upshift is a soft dip. The nearest rival gets its own engine, panned and Doppler-shifted.
 
 const RATE := 22050.0
 
@@ -100,7 +100,6 @@ func _ready() -> void:
 	_shots.win = _tone(990.0, 0.4, 0.35)
 	_shots.thump = _noise_burst(0.25, 0.05, 0.9)
 	_shots.whoosh = _noise_burst(0.5, 0.25, 0.5)
-	_shots.blowoff = _blowoff()
 	for k in 6:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
@@ -235,10 +234,7 @@ func update(car: Sim.Car, others: Array, running: bool) -> void:
 		tyres.ice = ice
 		tyres.target = car.skid
 		tyres.slip = minf(1.0, absf(car.body_slip))
-		if _me.shifted:
-			_me.shifted = false
-			if _me.p.turbo > 0.3:
-				shot("blowoff", _me.p.turbo * 0.5)
+		_me.shifted = false
 		var nd := INF
 		var near: Sim.Car = null
 		for o in others:
@@ -403,7 +399,8 @@ class Motor:
 	var _fire := 30.0     # firings per second, smoothed
 	var _tfire := 30.0
 	var _vol := 0.0
-	var _cut := 0.0       # samples of ignition cut left (a gear change)
+	const CUT_LEN := RATE * 0.06
+	var _cut := 0.0       # samples of the upshift dip left
 	var _crackle := 0.0   # samples of popping left
 	var _ph := 0.0
 	var _cyl := 0
@@ -483,17 +480,21 @@ class Motor:
 		var g := 0
 		while g < ng - 1 and kmh > top_kmh * pow(float(g + 1) / ng, 0.8):
 			g += 1
+		# hold the gear until the speed has clearly dropped, so a drift hovering on a shift point
+		# doesn't flick up and down (each upshift was a noise)
+		if g < _gear and kmh > top_kmh * pow(float(_gear) / ng, 0.8) * 0.85:
+			g = _gear
 		var lo := top_kmh * pow(float(g) / ng, 0.8)
 		var hi := top_kmh * pow(float(g + 1) / ng, 0.8)
 		var frac := clampf((kmh - lo) / maxf(hi - lo, 1.0), 0.0, 1.0)
 		if g > 0:
 			frac = 0.5 + 0.5 * frac
 		frac = maxf(frac, car.wheelspin * 0.95)
+		# an upshift is a short, soft dip in the engine note: no pops, no hiss (Guillaume, 2026-12-16:
+		# a loud noise on gear changes was "disagreeable. And unrealistic")
 		if g > _gear:
-			_cut = RATE * 0.07
+			_cut = CUT_LEN
 			shifted = true
-			if p.crackle > 0.3:
-				_crackle = RATE * 0.18 * p.crackle
 		_gear = g
 		target_rpm = lerpf(p.idle, p.red, frac)
 		if car.throttle < 0.6 and _thr >= 0.6:
@@ -621,7 +622,7 @@ class Motor:
 			var o := lp
 			if cut > 0.0:
 				cut -= 1.0
-				o *= 0.2
+				o *= 1.0 - 0.25 * sin(PI * cut / CUT_LEN)  # smooth dip, no click
 			out[i] += o / (1.0 + absf(o)) * gain  # soft clip: grit when pushed
 		_fire = fire
 		_vol = vol
@@ -669,25 +670,6 @@ func _noise_burst(dur: float, rise: float, vol: float) -> AudioStreamWAV:
 		var k := 0.08 + (t * 0.5 if rise > 0.06 else 0.0)
 		lp += (rng.randf() * 2.0 - 1.0 - lp) * k
 		data.encode_s16(i * 2, int(clampf(lp * env * vol * 2.0, -1.0, 1.0) * 32000))
-	return _wav(data)
-
-
-## A turbo's blow-off valve: a bright hiss that falls away.
-func _blowoff() -> AudioStreamWAV:
-	var n := int(RATE * 0.35)
-	var data := PackedByteArray()
-	data.resize(n * 2)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 21
-	var a := 0.0
-	var b := 0.0
-	for i in n:
-		var t := float(i) / n
-		var nz := rng.randf() * 2.0 - 1.0
-		a += (nz - a) * (0.7 - 0.4 * t)
-		b += (a - b) * 0.15
-		var env := minf(1.0, t * 30.0) * pow(1.0 - t, 2.0)
-		data.encode_s16(i * 2, int(clampf((a - b) * env * 1.6, -1.0, 1.0) * 32000))
 	return _wav(data)
 
 

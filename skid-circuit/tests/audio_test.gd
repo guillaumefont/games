@@ -77,5 +77,44 @@ func _init() -> void:
 		var what := "gravel" if g else "tarmac"
 		check(rms > 0.008 and rms < 0.04, "%s slide is heard but quiet (rms %.3f, engines ~0.1)" % [what, rms])
 		check(hz < 2500.0, "%s slide is low, not a squeal (%.0f Hz)" % [what, hz])
+	# gear changes: an upshift is a soft dip, never a bang, and a drift hovering on a shift point
+	# doesn't keep changing gear (Guillaume, 2026-12-16: loud noise on gear change, "disagreeable")
+	for mi in Garage.MODELS.size():
+		var e := Sfx.Motor.new()
+		e.setup(Sfx.engine_of(mi))
+		var car := Sim.Car.new()
+		car.model = mi
+		car.throttle = 1.0
+		var blk := PackedFloat32Array()
+		blk.resize(367)
+		var shifts := 0
+		var worst := 0.0
+		var prev := -1.0
+		for step in 240:
+			car.vx = 5.0 + step * 0.15
+			e.drive(car, 1.0)
+			if e.shifted:
+				e.shifted = false
+				shifts += 1
+			blk.fill(0.0)
+			e.render(blk, 367)
+			var sq := 0.0
+			for v in blk:
+				sq += v * v
+			var r := sqrt(sq / 367.0)
+			if prev > 0.02 and step > 20:
+				worst = maxf(worst, r / prev)
+			prev = r
+		var m: Dictionary = Garage.MODELS[mi]
+		check(shifts > 0 and worst < 2.1, "%s upshifts stay smooth (%d shifts, worst jump x%.2f)" % [m.id, shifts, worst])
+		# wobble around a shift point like a drift does: at most one change
+		var flips := 0
+		for step in 120:
+			car.vx = 20.0 + 1.5 * sin(step * 0.4)
+			e.drive(car, 1.0)
+			if e.shifted:
+				e.shifted = false
+				flips += 1
+		check(flips <= 1, "%s holds its gear through a wobbling drift (%d upshifts)" % [m.id, flips])
 	print("audio test: PASS" if fails == 0 else "%d FAILED" % fails)
 	quit(1 if fails else 0)
