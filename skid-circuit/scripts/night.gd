@@ -21,10 +21,10 @@ const LAMP := Color(1.0, 0.86, 0.64)  # warm white
 const LAMP_GAIN := 0.55
 const HEAD := Color(1.0, 0.95, 0.82)
 const TAIL := Color(1.0, 0.12, 0.08)
-# how much of its own colour a car shows in the dark, lamps or not (Guillaume, 2026-12-16: "Cars
-# too dark at night"): the 3D view's emission share, and the 2D glow's strength
-const CAR_GLOW := 0.6
-const CAR_GLOW_PLAYER := 0.7
+# a car's own light on its body, over its wider glow (Guillaume, 2026-12-16: "Cars too dark at
+# night"); kept low enough that lamps and headlights still visibly light a car up
+const CAR_GLOW := 0.3
+const CAR_GLOW_PLAYER := 0.4
 const MAP_SCALE := 0.5  # the light map is soft, half the screen's size is plenty
 
 var world: World
