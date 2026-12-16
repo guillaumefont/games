@@ -374,7 +374,8 @@ func countersteer_catches() -> void:
 		at.append(last)
 		got[cs] = at
 	print("     full lock then let go / countersteer 0.2 / full countersteer: %s degrees before and 0.5 s after" % " / ".join(got.values().map(func(a): return "%.0f>%.0f" % [a[0], a[1]])))
-	check(got[0.0][1] < 5.0, "letting go of an overshot slide straightens the car")
+	# the slide lingers a little since 2026-12-16 (Guillaume: "I want more drift"): mostly straight in 0.5 s
+	check(got[0.0][1] < 10.0, "letting go of an overshot slide straightens the car")
 	check(got[-0.2][1] > 12.0 and got[-0.2][1] < got[-0.2][0] - 10.0, "a little countersteer catches an overshot slide: smaller angle, still sliding")
 	check(got[-1.0][1] < -12.0, "full countersteer swings it over into a slide the other way")
 

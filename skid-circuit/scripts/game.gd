@@ -30,7 +30,7 @@ var garage_view := -1  # the car shown in the garage (may be one you don't own y
 var drift: Drift = null
 # a drift race (rivals on the same scoring, the most points wins), or null; `drift` is then the player's
 var battle: Drift.Battle = null
-var _auto_rival: Drift.Rival = null  # --autoplay in a drift race drives like a rival
+var _auto_rival: Drift.Rival = null  # --autoplay drives like a rival
 
 # the tutorial in progress, or null
 var tut: Tutorial = null
@@ -85,8 +85,6 @@ func _ready() -> void:
 		start_tutorial()
 	elif args.has("track"):
 		start_race(Tracks.by_id(args.track), {"mode": args.get("mode", "drift")})
-		if autoplay and battle:
-			_auto_rival = Drift.make_rival(3)
 	else:
 		show_menu()
 		# preview a menu straight away (screenshots): --screen=drift|drift_race (--view=<id>)|drift_results|drift_race_results|cars|garage|settings|pause
@@ -151,6 +149,7 @@ func built(def: Dictionary) -> Sim.Track:
 
 ## opts: mode ("drift": Score Attack, alone; "drift_race": against drifting rivals), car_class.
 func start_race(def: Dictionary, opts := {}) -> void:
+	_auto_rival = null  # a fresh autopilot each run (it keeps its own clock and plan)
 	track_def = def
 	sfx.gravel = def.get("surface", "tarmac") == "gravel"
 	sfx.ice = def.get("surface", "tarmac") == "ice"
@@ -359,14 +358,12 @@ func _drift_next_target() -> int:
 func _read_input() -> void:
 	if player.ai != null:
 		return
-	if autoplay and battle:
+	if autoplay:
+		# the autopilot drifts like a rival, in Score Attack too (the old keyboard bot,
+		# Drift.bot_key, barely stayed on the road once the cars drifted more, 2026-12-16)
 		if _auto_rival == null:
 			_auto_rival = Drift.make_rival(3)
 		Drift.drive(player, _auto_rival, race.track, race.cars, race.time)
-		return
-	if autoplay:
-		player.in_steer = Drift.bot_key(race.track, player)  # the autopilot drifts
-		player.in_analog = false
 		return
 	var left := Input.is_key_pressed(KEY_LEFT) or Input.is_key_pressed(KEY_A)
 	var right := Input.is_key_pressed(KEY_RIGHT) or Input.is_key_pressed(KEY_D)
