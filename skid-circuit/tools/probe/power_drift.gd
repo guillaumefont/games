@@ -6,13 +6,13 @@ func run(tun: Dictionary, ids: Array, p: Dictionary) -> String:
 	for id in ids:
 		for sd in 4:
 			var r := ThumbDrift.drive(Tracks.by_id(id), tun, p, sd + 1)
-			for k in ["score", "lost", "walls", "time", "avg", "mean", "sd", "spins", "links"]:
+			for k in ["score", "lost", "walls", "time", "avg", "mean", "sd", "spins", "links", "slide_s"]:
 				a[k] = a.get(k, 0.0) + float(r.get(k, 0.0))
 			a.par = a.get("par", 0.0) + r.score / Drift.par(Tracks.by_id(id))
 	var n := ids.size() * 4.0
 	for k in a:
 		a[k] /= n
-	return "score %5.0f (%.2f par) bends %3.0f  off %4.1f walls %3.1f  lap %4.1f s  angle %4.1f+-%4.1f spins %3.1f links %4.1f" % [a.score, a.par, a.avg, a.lost, a.walls, a.time / 2.0, a.mean, a.sd, a.spins, a.links]
+	return "sideways %3.0f%%  score %5.0f (%.2f par) bends %3.0f  off %4.1f walls %3.1f  lap %4.1f s  angle %4.1f+-%4.1f spins %3.1f links %4.1f" % [100.0 * a.slide_s / a.time, a.score, a.par, a.avg, a.lost, a.walls, a.time / 2.0, a.mean, a.sd, a.spins, a.links]
 
 func _init() -> void:
 	var tar := ["driftpark", "harbourhook", "snowsnake", "pinering", "mesa"]

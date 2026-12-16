@@ -380,3 +380,11 @@ physics, drafting, road dirt".
   the slide point while sliding that way no longer snaps the car back to grip: down to `sustain_band` (0.6) of
   the slide point it holds a shallower angle (less wheel, less angle); below that, a gentle steer grips as
   before so you can still follow the road out of a bend. Keyboard unchanged. `tools/probe/shallow.gd` shows it.
+- **More drift, same arc for fast and slow cars** (Guillaume, 2026-12-16: "I want more drift", then "low speed
+  cars and high speed cars have to drift along the same curve. So the faster a car is, the less it should
+  drift"). `grip_g` 1.5 -> 1.35, the slide starts from less wheel (`wheel_from_*`), slides linger after you ease
+  off (`catch_mul` 0.65), the shallow-drift band goes lower (0.45). Each Power point above the class's rating
+  adds 8% grip (`pace_grip`) so a fast car drifts the same arc as a slow one at the same wheel
+  (`tools/probe/arc.gd`). Note: the thumb bot's habits are tuned to one grip level, so it goes off more in the
+  grippier fast cars; it does not tell what a person feels. Score Attack's `--autoplay` drives like a rival
+  (`Drift.drive`), not `Drift.bot_key`, which barely stayed on the road once the cars drifted more.

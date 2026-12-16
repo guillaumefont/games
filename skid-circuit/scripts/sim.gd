@@ -19,7 +19,8 @@ const TUNING := {
 	"drift_delay": 0.5,  # seconds of holding a turn to reach the tightest, sliding turn
 	"slide": 2.6,        # how fast the direction of travel follows the nose in a drift
 	"assist": 0.75,      # eases the nose along the road when you don't steer (0 = off)
-	"grip_g": 1.5,       # tyre grip on clean rubbered road, in g: caps how fast the car can change direction
+	"grip_g": 1.35,      # tyre grip on clean rubbered road, in g: caps how fast the car can change direction
+	# (1.5 until 2026-12-16, Guillaume: "I want more drift": less grip, so the car slides wider and more)
 	"slide_drag": 0.7,   # how much a sideways slide scrubs speed (fraction of grip)
 	"draft": 0.09,       # top speed gained right behind another car
 	"dirt": 0.18,        # grip lost on fully dirty road
@@ -29,6 +30,7 @@ const TUNING := {
 	"loose": 0.7,        # grip on a gravel road, as a share of tarmac; rally cars keep more
 	"loose_k": 0.85,     # and a little less again: dirt is "more progressive because you have less grip"
 	"catch": 4.0,        # with no input, how fast the car straightens its own slide
+	"catch_mul": 0.65,   # x every class's catch: a slide lingers after you ease off ("I want more drift")
 	"grass_mu": 0.55,    # grip on the grass
 	"grass_top": 17.0,   # top speed on the grass (m/s)
 	"top_k": 1.0,        # the car class's share of the top speed
@@ -59,15 +61,15 @@ const TUNING := {
 	"top_gravel": 0.85,
 	# the wheel holds the slide angle: past `wheel_from` (touch) the wheel asks for an angle from
 	# `angle_from` up to the spin guard at full lock, and the nose settles on it at `hold` per second
-	"wheel_from_tarmac": 0.45, "angle_from_tarmac": 0.3, "hold_tarmac": 6.0,
-	"wheel_from_gravel": 0.2, "angle_from_gravel": 0.1, "hold_gravel": 3.5,
+	"wheel_from_tarmac": 0.34, "angle_from_tarmac": 0.3, "hold_tarmac": 6.0,
+	"wheel_from_gravel": 0.15, "angle_from_gravel": 0.1, "hold_gravel": 3.5,
 	# ice (Guillaume, 2026-12-15: dedicated ice tracks and ice cars). Little grip, so the tail lets go
 	# early and gently, the slide swings in slowly and floats long, and it scrubs little speed: you
 	# set the car up early and carry the slide. Slower everywhere, so a thumb can place it.
 	"ice": 0.42,         # grip on ice, as a share of tarmac; ice cars on studded tyres keep more
 	"top_ice": 0.77,
 	"onset_ice": 0.55, "slide_from_ice": 0.22, "kick_ice": 0.72,
-	"wheel_from_ice": 0.18, "angle_from_ice": 0.14, "hold_ice": 2.6,
+	"wheel_from_ice": 0.14, "angle_from_ice": 0.14, "hold_ice": 2.6,
 }
 
 ## Car classes (Guillaume, 2026-12-07: car types with their own feel, races that don't mix them, and
@@ -213,7 +215,12 @@ static func rating_tuning(tun: Dictionary, r: Dictionary, cls := "street") -> vo
 	tun.spin = tun.spin + 0.025 * a
 	tun.catch = clampf(tun.catch * (1.0 - 0.06 * a), 1.5, 8.0)
 	tun.drift_delay = clampf(tun.drift_delay * (1.0 - 0.05 * c), 0.2, 0.8)
-	tun.grip_g = tun.grip_g * (1.0 + 0.015 * c)
+	# a faster car grips more, so it follows the same bends as a slow one (Guillaume, 2026-12-16:
+	# "low speed cars and high speed cars have to drift along the same curve. So the faster a car
+	# is, the less it should drift"). Measured with tools/probe/arc.gd: holding the same wheel, the
+	# Kaiju (Power 8) drifted a 90 m arc where the Notch (Power 2) drifted 63 m; ~8% grip a Power
+	# point brings them within a few metres on every ground.
+	tun.grip_g = tun.grip_g * (1.0 + 0.015 * c) * (1.0 + tun.get("pace_grip", 0.08) * p)
 
 
 ## The names shown in menus. Read class labels from here.
@@ -828,7 +835,7 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 	# input the car catches its own slide (the nose swings back to where it is going)
 	var bs := wrap_angle(c.h - c.va)
 	if dir == 0 and absf(bs) > 0.05:
-		w -= clampf(bs * tun.catch, -2.5, 2.5)
+		w -= clampf(bs * tun.catch * tun.get("catch_mul", 1.0), -2.5, 2.5)
 	var guard: float = tun.spin  # the car's Angle rating widens it
 	if signf(w) == signf(bs) and absf(bs) > guard:
 		w *= maxf(0.0, 1.0 - (absf(bs) - guard) / 0.4)
@@ -870,7 +877,7 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 			depth = clampf((ramp - from) / (1.0 - from), 0.0, 1.0)
 		var b0: float = gk(tun, "angle_from", ground)
 		var pr: float = max_dva / dt  # the path bends as hard as the tyres allow
-		if depth <= 0.0 and c.in_analog and dir * bs > tun.get("sustain_from", 0.12) and a >= s0c * tun.get("sustain_band", 0.6):
+		if depth <= 0.0 and c.in_analog and dir * bs > tun.get("sustain_from", 0.12) and a >= s0c * tun.get("sustain_band", 0.45):
 			# Under the slide point while already sliding this way (Guillaume, 2026-12-16: "the
 			# angle is not big enough, so you end up ending your drift too soon ... you just get on
 			# grip and it stops your drift"): the slide carries on at a shallower angle, less wheel
@@ -884,7 +891,7 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 			max_dva *= 0.85
 		elif depth <= 0.0:
 			# gripping: the nose turns no faster than the path can follow (no creeping slide)
-			w = clampf(w, -pr, pr) - clampf(bs * tun.catch, -2.5, 2.5)
+			w = clampf(w, -pr, pr) - clampf(bs * tun.catch * tun.get("catch_mul", 1.0), -2.5, 2.5)
 		else:
 			var want: float = dir * (b0 + (guard - b0) * depth)
 			var k_hold: float = gk(tun, "hold", ground)

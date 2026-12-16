@@ -796,7 +796,7 @@ static func _ctx(t: Sim.Track, p: Sim.Car, r: Rival) -> Ctx:
 	c.k_hold = Sim.gk(tun, "hold", c.ground)
 	c.grip_g = tun.grip_g
 	c.lift = tun.lift
-	c.catch = tun.catch
+	c.catch = tun.catch * tun.get("catch_mul", 1.0)
 	c.slide = tun.slide
 	c.spin_rate = tun.drift * 1.4
 	c.bite = tun.bite
