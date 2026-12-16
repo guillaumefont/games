@@ -336,3 +336,9 @@ physics, drafting, road dirt".
   no kerbs or painted edges. Sound: studs scratch (`Tyres.ice`), a turbo five engine, music `ice`.
   Measured with `tools/probe/ice.gd` (thumbs): the clumsy thumb leaves the ice ~5 times a run vs ~9 on tarmac,
   the steady one ~0; `top_ice` 0.82 made the clumsy one go off 11 times. Numbers are my picks; tune on his feel.
+- **Powered drift** (Guillaume, 2026-12-16: "I'm not having as much fun as I hoped going around the corners", on
+  every ground). A thumb's drift used to bog the car to ~45 km/h for 5-8 s a bend. Now, sideways the bend's way,
+  the throttle stays on, the slide scrubs less and part of the drive bends the path into the bend
+  (`power_*` in `Sim.TUNING`, per ground; dirt and ice keep more of their scrub). The last 0.2 rad up to full
+  lock is still the brake (`power_brake`): throw it fully sideways to make a hairpin. The rivals' planner
+  (`Drift._plan`) models the same. `tools/probe/power_drift.gd` compares it with the old drift (`power` = 0).

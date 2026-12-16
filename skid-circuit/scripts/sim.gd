@@ -34,6 +34,19 @@ const TUNING := {
 	"top_k": 1.0,        # the car class's share of the top speed
 	"spin": 0.8,         # rad of slide where the nose stops swinging further (the Angle rating widens it)
 	"lift": 0.5,         # a held hard turn keeps the throttle half on, so a slide is driven, not bogged
+	# a powered drift (Guillaume, 2026-12-16: "I'm not having as much fun as I hoped going around the
+	# corners"). A thumb in a bend sat at 11-13 m/s for 5-8 s: the slide scrubbed ~7 m/s every second
+	# and the throttle lifted. Now, once the car is properly sideways, the throttle stays on and the
+	# rear wheels push the nose's way, so part of the drive bends the path into the bend: more angle
+	# turns the car tighter instead of only slowing it. The drift carries speed and the angle is a tool.
+	# power_slide = share of the slide scrub left while sideways (1 = the old scrub); power_turn = m/s^2
+	# of drive turned into cornering at 45 degrees of slide (x the ground's grip)
+	"power_brake": 0.2,  # rad under full lock (the spin guard) where the speed keeping starts to fade
+	"power_slide_tarmac": 0.7, "power_gas_tarmac": 1.0, "power_turn_tarmac": 10.0,
+	# dirt and ice keep more of their scrub and lift (the scrub is how you slow on loose ground: with
+	# the tarmac numbers a clumsy test thumb went off half as often again on dirt and twice on ice)
+	"power_slide_gravel": 0.85, "power_gas_gravel": 0.3, "power_turn_gravel": 10.0,
+	"power_slide_ice": 1.0, "power_gas_ice": 0.0, "power_turn_ice": 10.0,
 	# how the tail lets go, per surface (Guillaume, 2026-12-12: "asphalt should stick, and when you
 	# go into drift, should be quite sudden"; dirt "more progressive because you have less grip"):
 	# onset = the curve of the hold-to-slide ramp, slide_from = where on it the slide starts,
@@ -726,6 +739,14 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 
 	# speed: always accelerating toward a top speed; holding a hard turn lifts off the throttle
 	c.throttle = 1.0 - tun.lift * maxf(0.0, (ramp - 0.55) / 0.45)
+	# sideways in the turn's direction: a driven drift, throttle back on
+	var bs0 := wrap_angle(c.h - c.va)
+	var sideways := clampf((absf(bs0) - 0.15) / 0.25, 0.0, 1.0) if dir == int(signf(bs0)) and c.s > 9.0 and c.surface != "grass" else 0.0
+	sideways *= tun.get("power", 1.0)  # 0 = the old unpowered drift (tools/probe/power_drift.gd)
+	# ...but the last of the angle, up to full lock, is the brake: the slide scrubs and the throttle
+	# lifts as before, so a hairpin is still made by throwing the car fully sideways
+	var keep := sideways * clampf((tun.spin - absf(bs0)) / tun.get("power_brake", 0.2), 0.0, 1.0)
+	c.throttle = lerpf(c.throttle, 1.0, keep * gk(tun, "power_gas", ground))
 	var top: float = tun.top * tun.top_k * c.skill * (1.0 + tun.draft * c.draft)
 	top *= tun.get("top_" + ground, 1.0)  # loose ground (dirt, ice): the car runs slower into the bends
 	if c.surface == "grass":
@@ -752,7 +773,7 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 		if absf(e0) < 0.5:
 			w += clampf(e0 * 3.0, -0.8, 0.8) * tun.assist
 	# hard turns scrub speed: tight corners slow you down by themselves
-	c.s *= 1.0 - maxf(0.0, ramp - 0.4) * 0.22 * dt * minf(1.0, c.s / 25.0)
+	c.s *= 1.0 - maxf(0.0, ramp - 0.4) * 0.22 * dt * minf(1.0, c.s / 25.0) * (1.0 - keep)
 	# spin guard: past ~45 degrees of slide the nose stops swinging further; and with no
 	# input the car catches its own slide (the nose swings back to where it is going)
 	var bs := wrap_angle(c.h - c.va)
@@ -764,6 +785,9 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 	var from: float = gk(tun, "slide_from", ground)
 	# how far the tyres can bend the path this frame: lateral acceleration <= grip
 	var max_dva: float = tun.grip_g * G * mu / maxf(c.s, 4.0) * dt
+	# the drive pushes the nose's way: in a slide part of it bends the path into the bend
+	var pw: float = gk(tun, "power_turn", ground) * sideways * minf(1.0, absf(sin(bs)) / 0.707) * mu
+	max_dva += pw / maxf(c.s, 4.0) * dt
 	# The wheel holds the slide angle (Guillaume, 2026-12-12: "I was imagining bliss
 	# while chasing the right angle ... I'm struggling"). Without this the wheel sets how fast the
 	# nose swings, while the tyres cap how fast the path can follow: any wheel past the grip limit
@@ -825,7 +849,7 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 		c.s = maxf(12.0, c.s - tun.bite * minf(1.0, c.understeer * 3.0) * dt)
 	c.body_slip = wrap_angle(c.h - c.va)
 	# a sideways slide scrubs speed: tyres dragged across the road
-	c.s = maxf(0.0, c.s - tun.slide_drag * tun.grip_g * G * mu * absf(sin(c.body_slip)) * dt)
+	c.s = maxf(0.0, c.s - tun.slide_drag * lerpf(1.0, gk(tun, "power_slide", ground), keep) * tun.grip_g * G * mu * absf(sin(c.body_slip)) * dt)
 	var slide := absf(c.body_slip)
 	if slide > 0.2 and c.s > 12.0:
 		c.drifting = int(signf(-c.body_slip)) if c.body_slip != 0.0 else 1
