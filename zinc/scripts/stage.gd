@@ -604,6 +604,9 @@ func _lock_tube() -> void:
 	var sl: Array[Vector2] = sim.table.lock_slots
 	if sl.size() < 2:
 		return
+	if sim.table.lock_vertical:
+		_lock_tube_upright()
+		return
 	var y := sim.table.lock_z + Table.BALL_R
 	var pts: Array[Vector2] = []
 	pts.append(sl[0] - (sl[1] - sl[0]).normalized() * 1.5)
@@ -630,6 +633,40 @@ func _lock_tube() -> void:
 		var n := add_mesh(ring, mat(ZINC, 0.3, 0.7), v3(q, y))
 		var d := (pts[1] - pts[0]) if q == pts[0] else (pts[-1] - pts[-2])
 		n.basis = Basis(Quaternion(Vector3.UP, Vector3(d.x, 0.0, -d.y).normalized()))
+
+
+## La Cafetiere's upright tube (spec.lock.vertical; Guillaume, 2026-12-16: the ball "disappears
+## into the hole downwards and shoots back up into a vertical tube", like the clear tubes on a
+## barista bar): a glass tube standing on the block, a zinc collar at its foot, a zinc cap and a red
+## knob on top, thin zinc rings marking each ball's place.
+func _lock_tube_upright() -> void:
+	var sl: Array[Vector2] = sim.table.lock_slots
+	var c := Vector2.ZERO
+	for q in sl:
+		c += q
+	c /= sl.size()
+	var g := StandardMaterial3D.new()
+	g.albedo_color = Color(0.8, 0.93, 1.0, 0.32)
+	g.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	g.roughness = 0.05
+	g.metallic_specular = 0.9
+	g.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var chrome := mat(ZINC, 0.15, 0.9)
+	var r := Table.BALL_R + 0.25
+	var base := sim.table.lock_z - 0.95
+	var top := sim.table.lock_z + sl.size() * Table.BALL_R * 2.0 + 0.6
+	cyl(r, r, top - base, v3(c, (base + top) * 0.5), g, 28)
+	cyl(r + 0.35, r + 0.45, 0.9, v3(c, base + 0.45), chrome, 28)
+	cyl(r + 0.35, r + 0.35, 0.5, v3(c, top + 0.25), chrome, 28)
+	var knob := SphereMesh.new()
+	knob.radius = 0.6
+	knob.height = 1.2
+	add_mesh(knob, mat(RED, 0.4), v3(c, top + 0.6))
+	for q in sl.size():
+		var ring := TorusMesh.new()
+		ring.inner_radius = r - 0.02
+		ring.outer_radius = r + 0.12
+		add_mesh(ring, chrome, v3(c, sim.table.lock_z + (q + 1) * Table.BALL_R * 2.0))
 
 
 ## Solid islands (spec.blocks): wood blocks filling the dead space between parts, a standup

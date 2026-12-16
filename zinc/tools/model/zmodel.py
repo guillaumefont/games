@@ -1202,6 +1202,10 @@ def _lock(b, lk):
     block, so no ball in play can touch them."""
     slots = [cell(q) for q in lk["slots"]]
     b.spec["lock"] = {"slots": [[round(q[0], 2), round(q[1], 2)] for q in slots], "z": float(lk.get("z", 2.6))}
+    # `vertical: true` (Guillaume, 2026-12-16): one upright glass tube at the slots' centre, filled
+    # from below (each stored ball is pushed up into the tube's foot and lifts the ones above)
+    if lk.get("vertical"):
+        b.spec["lock"]["vertical"] = True
     b.ok("scoop" in b.spec and len(slots) >= 2, "Ball lock", f"{len(slots)} places behind the scoop")
 
 

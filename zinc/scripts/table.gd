@@ -258,6 +258,7 @@ var scoop_kick := SCOOP_KICK
 var has_scoop := true
 var lock_slots: Array[Vector2] = []   # a described board's ball lock (spec.lock): where stored balls sit
 var lock_z := 2.6
+var lock_vertical := false          # spec.lock.vertical: one upright tube filled from below
 var has_upper := true
 ## The secret door: where it opens (a ball over it drops in), which ramp's descent it comes out
 ## on and near where. Le Zinc's is under the espresso machine; a generated board's under its kiosk.
