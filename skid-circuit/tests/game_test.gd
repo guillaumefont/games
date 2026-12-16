@@ -79,11 +79,12 @@ func _process(_d: float) -> bool:
 	check(Tracks.by_id("pines").id == Tracks.ALL[0].id and g._home_rows().size() == 3, "an old circuit id from a save falls back to a drift track")
 	for sec in ["records", "medals", "ghosts", "cups", "cup_levels"]:
 		Save.cfg().erase_section(sec)
-	# worlds (Guillaume, 2026-12-16: "pick the world first"): Race / Score Attack open the world
-	# screen; a world lists its own tracks, and a track offers its world's two classes only
+	# worlds (Guillaume, 2026-12-16: "pick the world first", then "quite tedious" to go between worlds):
+	# Race / Score Attack open the track screen with the worlds as tabs; a world lists its own tracks,
+	# and a track's car pick offers its world's two classes only, every car, to race or to buy
 	var saved_model = Save.setting("car_model", 0)
 	g._on_action("pick", "drift_race")
-	check(g.hud.screen != null and g.hud.screen.find_children("*", "", true, false).filter(func(n): return n.get_script() != null and n.has_method("_place") and n.get("world") != null).size() == 3, "the world screen shows Tarmac, Dirt and Ice")
+	check(g.hud.screen != null and g.hud.screen.find_children("*", "", true, false).filter(func(n): return n is Game.BigTab).size() == 3, "the track screen has Tarmac, Dirt and Ice tabs")
 	g._on_action("world", ["drift_race", "gravel"])
 	check(Save.setting("world", "") == "gravel" and Tracks.in_world("gravel").size() == 16 and Tracks.in_world("gravel").has("mesa-dirt-r") and Tracks.in_world("gravel").has("moorsnake")
 		and Tracks.in_world("tarmac").size() == 10 and not Tracks.in_world("tarmac").has("moorsnake") and Tracks.in_world("ice").size() == 6, "each world lists its own tracks (%d / %d / %d)" % [Tracks.in_world("tarmac").size(), Tracks.in_world("gravel").size(), Tracks.in_world("ice").size()])
@@ -93,8 +94,19 @@ func _process(_d: float) -> bool:
 			check(Tracks.surface(d) == w and g.cars_for(d).all(func(mi): return Sim.world_of(Sim.class_of(mi)) == w), "%s is on %s and offers %s cars only" % [id, w, w])
 	var dirt_cars: Array = g.cars_for(Tracks.by_id("mesa-dirt-r"))
 	check(dirt_cars.any(func(mi): return Sim.class_of(mi) == "rally") and dirt_cars.any(func(mi): return Sim.class_of(mi) == "buggy"), "a dirt track offers rally cars and buggies")
+	check(dirt_cars.size() == Sim.CLASS_MODELS.rally.size() + Sim.CLASS_MODELS.buggy.size(), "the car pick lists every rally car and buggy, owned or not")
 	g._on_action("choose", ["drift_race", "mesa-dirt-r"])
 	check(g.car_pick.size() > 0, "two classes: the car pick opens")
+	g._on_action("garage_class", "buggy")
+	check(Sim.class_of(g.garage_view) == "buggy" and g.car_pick.size() > 0, "a class tab in the car pick jumps to the buggies")
+	# buy a car on the spot: a dearer buggy, with the credits for it
+	var to_buy: int = Sim.CLASS_MODELS.buggy[1]
+	var cr0 := Garage.credits()
+	Garage.add_credits(Garage.MODELS[to_buy].price)
+	g._on_action("garage_model", 1)
+	check(g.garage_view == to_buy and not Garage.owns(to_buy), "the next buggy is on sale in the car pick")
+	g._on_action("garage_buy", null)
+	check(Garage.owns(to_buy) and Garage.credits() == cr0 and g.car_pick.size() > 0, "bought in the car pick, still picking a car for the race")
 	g._on_action("menu", null)
 	g._on_action("car", ["drift", "mesa-dirt-r", Sim.CLASS_MODELS.buggy[0]])
 	check(g.state == "race" and g.track_def.id == "mesa-dirt-r" and Tracks.surface(g.track_def) == "gravel" and Sim.class_of(g.player.model) == "buggy", "a buggy drifts the dirt version (%s)" % g.track_def.id)

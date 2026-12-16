@@ -352,8 +352,18 @@ physics, drafting, road dirt".
   `class` key on tracks any more). Menus: Race / Score Attack -> `Game.show_worlds` (three `WorldCard`s,
   setting `world`) -> `show_tracks` lists `Tracks.in_world(world)` (real ids, tarmac or `-dirt`
   versions; dedicated tracks in their own world) -> car pick (only that world's two classes; chips are
-  the classes). The garage chips are the worlds. Screens: `--screen=worlds`,
-  `--screen=drift_race --world=gravel`.
+  the classes). The garage chips are the worlds.
+- **Quicker worlds and classes, homepage look** (Guillaume, 2026-12-16: going between worlds and classes was
+  "quite tedious"; the screens after Race were "very bland compared to the homepage. Please reuse the slanted
+  background big type. The speed animation as well"; "when you choose a car, you can buy them as well"). No
+  world screen any more: Race / Score Attack open the track screen of the last world, with the worlds as big
+  tabs (`Game.BigTab` via `Game._tabs`: picked solid with a bar in its colour, others outlined). The garage has
+  the same world tabs, and under every car the world's two classes as small tabs (one tap to the other class).
+  The car pick lists every car of the world's two classes (`Game.cars_for`), owned or not; one on sale shows
+  Buy in place of Race. Titles use `open_screen(..., big = true)` (the home's big spaced type, shrunk to one
+  line), and `Game.HeroBand` draws the home's tilted accent band and `Ui.Wind` streaks behind the circuit or
+  the car, across the whole screen; the wind gusts (`Wind.rush`) as a new circuit, world or car flips in.
+  Screens: `--screen=drift_race --world=gravel`, `--screen=cars`.
 - **No upgrades, a ladder of cars** (same call: "scrap the car upgrade feature", more cars per class with
   progressive ratings, unlocked along the way, no real brands). Each class in `Sim.CLASS_MODELS` is five
   cars, cheapest (free starter) first, each dearer and stronger (`tests/game_test.gd` checks it); you buy
