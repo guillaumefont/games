@@ -372,14 +372,27 @@ func _key(e: InputEventKey) -> void:
 	if k == KEY_UP and e.pressed:
 		_nudge = Vector2(0, 1.0)
 	if k == KEY_ESCAPE and e.pressed:
-		if hud.card_kind == "menu":
-			_menu_back()
-		elif hud.card_kind == "boards":
-			_boards_back()
-		elif paused:
-			_resume()
-		elif sim.state == "play":
-			_pause()
+		_back()
+
+
+## The phone's back button (Guillaume, 2026-12-16: "I want the back button to open the pause
+## menu"). quit_on_go_back is off, so it never closes the game: it does what Escape does.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		_back()
+
+
+## Back (Escape or the phone's back button): in play it pauses; from the pause card it resumes;
+## in the menu or the board picker it steps back one card.
+func _back() -> void:
+	if hud.card_kind == "menu":
+		_menu_back()
+	elif hud.card_kind == "boards":
+		_boards_back()
+	elif paused:
+		_resume()
+	elif sim.state == "play":
+		_pause()
 
 
 func current_input() -> Dictionary:
