@@ -45,6 +45,11 @@ def render(src, out, fan=None):
         outline = [(0, 0)] + [(zm.ARC_C[0] + zm.ARC_R * math.cos(math.radians(a)), zm.ARC_C[1] + zm.ARC_R * math.sin(math.radians(a)))
                               for a in range(180, -1, -3)] + [(2 * zm.ARC_C[0], 0)]
     d.polygon([P(p) for p in outline], fill=(252, 248, 239), outline=(42, 110, 85))
+    if b is not None and b.spec.get('shooter') == 'merge':
+        sh = [(48, 0), (52, 0), (52, zm.ARC_C[1])] + zm.shooter_outer() + zm.shooter_arc(zm.ARC_R, zm.SHOOTER_JOIN, 0) + [(48, zm.ARC_C[1])]
+        d.polygon([P(p) for p in sh], fill=(252, 248, 239))
+        for g in b.spec.get('gates', []):
+            d.line([P(g['a']), P(g['b'])], fill=(205, 60, 45), width=int(5 * S))
     if not getattr(zm, 'NO_SHOOTER', False): d.rectangle([P((48, getattr(zm, 'SHOOTER_TOP', 101) if b is not None and getattr(zm, 'SHOOTER_TOP', 101) < zm.ARC_C[1] else 101)), P((52, 0))], fill=(236, 228, 210))
     fs = font(14, 'SemiBold')
     grid = (222, 212, 192)

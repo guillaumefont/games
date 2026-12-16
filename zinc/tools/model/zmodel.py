@@ -118,6 +118,25 @@ SHOOTER_TOP = 81.0            # `table: {shooter_top: y}`: where the shooter lan
 CORNER_R = 5.0                # `table: {corner_r: r}`: the square corner's rounding radius
 
 
+SHOOTER_SPLIT, SHOOTER_JOIN = 30.0, 60.0   # degrees on the cabinet arc: gate, outer wall meets it
+
+
+def shooter_arc(r, a0, a1, n=12):
+    return [(ARC_C[0] + r * math.cos(math.radians(a0 + (a1 - a0) * i / n)),
+             ARC_C[1] + r * math.sin(math.radians(a0 + (a1 - a0) * i / n))) for i in range(n + 1)]
+
+
+def shooter_outer():
+    """The merging shooter's outer wall: 4 cm outside the arc up to the gate, then easing onto it."""
+    pts = shooter_arc(ARC_R + 4, 0, SHOOTER_SPLIT)
+    for i in range(1, 13):
+        t = i / 12
+        a = SHOOTER_SPLIT + (SHOOTER_JOIN - SHOOTER_SPLIT) * t
+        r = ARC_R + 4 * (1 - (3 * t * t - 2 * t ** 3))
+        pts.append((ARC_C[0] + r * math.cos(math.radians(a)), ARC_C[1] + r * math.sin(math.radians(a))))
+    return pts
+
+
 def arch_y(x):
     """The cabinet's inside top at x."""
     dx = x - ARC_C[0]
@@ -351,7 +370,7 @@ def compile_board(desc, lenient=False):
     L = float(desc.get("table", {}).get("length", 128.0))
     # Guillaume, 2026-12-16 on CARREFOUR: "remove the start lane altogether" so the board is
     # symmetric: the cabinet is 48 wide and its top arc is centred on the playfield
-    NO_SHOOTER = desc.get("table", {}).get("shooter", True) is False
+    NO_SHOOTER = desc.get("table", {}).get("shooter", True) in (False, "merge")
     ARC_R = W / 2 if NO_SHOOTER else 26.0
     ARC_C = (ARC_R, L - ARC_R)
     # Guillaume, 2026-12-12: "shorten the start ramp" -- the shooter lane wall can stop lower,
@@ -615,7 +634,13 @@ def _bottom(b, d):
     if SHOOTER_TOP < ARC_C[1]:
         b.spec["shooter_top"] = SHOOTER_TOP
     if NO_SHOOTER:
-        b.spec["shooter"] = False
+        b.spec["shooter"] = b.d.get("table", {}).get("shooter")
+    if b.spec.get("shooter") == "merge":
+        # Guillaume, 2026-12-16: "the start lane merges into the right back lane, with a gate so
+        # the ball can't go back": the shooter column climbs outside the symmetric cabinet, round
+        # its arc, and joins the right back lane past a one-way gate (`gates:` in the board)
+        b.solid("wall", "shooter shared wall", shooter_arc(ARC_R, 0, SHOOTER_SPLIT), 0.0)
+        b.solid("wall", "shooter outer wall", [(W + 4, 0), (W + 4, ARC_C[1])] + shooter_outer(), 0.0)
 
 
 # ------------------------------------------------------------------ orbits
