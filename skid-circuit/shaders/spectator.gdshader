@@ -9,6 +9,11 @@ shader_type canvas_item;
 
 uniform vec2 cars[8];
 uniform int car_n = 0;
+// the tilted camera (lift.gdshader, World._update_lift): people stand up toward the horizon, those
+// in the grandstand from their tier (instance colour alpha = the seat's height / 10)
+uniform vec2 nadir;
+uniform float cam_h = 0.0;
+const float BODY = 1.6; // the height the figure (shoulders and head) is drawn at
 
 const float HALF = 1.5; // the quad's half size, metres (Crowd.HALF)
 const float SIZE = 1.35; // bigger than life, to read at race zoom on a phone
@@ -70,6 +75,17 @@ void vertex() {
 	v_arms = smoothstep(0.15, 0.55, cheer);
 	vec2 sun = vec2(0.32, 0.42); // as the cars' shadows: down and right on the map
 	v_shadow = vec2(dot(sun, ax), dot(sun, ay)) * (0.5 + v_hop * 1.6);
+	v_shirt.a = 1.0;
+	if (cam_h > 0.0) {
+		float seat = COLOR.a * 10.0;
+		vec2 to = c - nadir;
+		vec2 lifted = to * ((seat + BODY) / max(cam_h - seat - BODY, 1.0));
+		vec2 on_seat = to * (seat / max(cam_h - seat, 1.0));
+		VERTEX += vec2(dot(lifted, ax), dot(lifted, ay));
+		// the shadow stays where it falls, on the ground or the tier they sit on
+		vec2 back = lifted - on_seat;
+		v_shadow -= vec2(dot(back, ax), dot(back, ay));
+	}
 }
 
 // The figure's outline (for the shadow): shoulders, head, raised arms.

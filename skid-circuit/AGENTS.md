@@ -342,3 +342,12 @@ physics, drafting, road dirt".
   (`power_*` in `Sim.TUNING`, per ground; dirt and ice keep more of their scrub). The last 0.2 rad up to full
   lock is still the brake (`power_brake`): throw it fully sideways to make a hairpin. The rivals' planner
   (`Drift._plan`) models the same. `tools/probe/power_drift.gd` compares it with the old drift (`power` = 0).
+- **2.5D under the tilted camera** (Guillaume, 2026-12-16: the tilted view looked off with everything flat; a
+  2.5D look tried before going 3D). `World._update_lift` works out the perspective camera the tilt shader's
+  picture is taken from (nadir and height, from `TILT_R`), and `shaders/lift.gdshader` draws any vertex whose
+  `UV.y` is a height in metres where that camera would see it. Built with `World.LiftMesh`: tyre walls with
+  faces (`WALL_H`), the grandstand's stepped tiers, low-poly trees/pines/rocks/heather (`Props`, built only
+  when tilted; the flat discs stay for the other cameras), the clipping posts. Spectators lift in
+  `spectator.gdshader` (seat height in the instance colour's alpha); cars are stacked darker copies up to
+  `Garage.BODY_H` (`Garage.draw_car_lifted`). With any other camera `lift_cam` is 0 and everything is flat
+  exactly as before. Keep new scenery on `LiftMesh` so it stands up in the tilted view.

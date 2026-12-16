@@ -16,9 +16,14 @@ const THEMES := {
 	"lake": {"grass": Color("#eef3f7"), "grass2": Color("#e4ecf2"), "road": Color("#9fc7db"), "props": [Color("#2c5a45"), Color("#356b52"), Color("#264d3c")], "wall": Color("#1f6fb2"), "sand": Color("#dbe6ee"), "kind": "pine", "dust": Color(0.94, 0.97, 1.0), "skid": Color(0.96, 0.99, 1.0, 0.7)},
 	"glacier": {"grass": Color("#e9f0f5"), "grass2": Color("#dde7ee"), "road": Color("#8fbfd6"), "props": [Color("#7d8a96"), Color("#6c7884"), Color("#8e9aa5")], "wall": Color("#e2402f"), "sand": Color("#d3e0ea"), "kind": "rock", "dust": Color(0.94, 0.97, 1.0), "skid": Color(0.96, 0.99, 1.0, 0.7)},
 	# moorland for the dirt-only Moor Snake: olive heath, peaty track, heather clumps and grey stones
-	"heath": {"grass": Color("#8c8a58"), "grass2": Color("#827f50"), "road": Color("#7a5d43"), "props": [Color("#7d4f7a"), Color("#8e5b88"), Color("#6c6a64")], "wall": Color("#e8e2d0"), "sand": Color("#6b5a44"), "kind": "tree", "dust": Color(0.62, 0.52, 0.4), "skid": Color(0.33, 0.24, 0.17)},
+	"heath": {"grass": Color("#8c8a58"), "grass2": Color("#827f50"), "road": Color("#7a5d43"), "props": [Color("#7d4f7a"), Color("#8e5b88"), Color("#6c6a64")], "wall": Color("#e8e2d0"), "sand": Color("#6b5a44"), "kind": "tree", "prop_h": 0.35, "dust": Color(0.62, 0.52, 0.4), "skid": Color(0.33, 0.24, 0.17)},
 	"snow": {"grass": Color("#eef2f5"), "grass2": Color("#e3e9ee"), "road": Color("#565c66"), "props": [Color("#2c5a45"), Color("#356b52"), Color("#264d3c")], "wall": Color("#c0392b"), "sand": Color("#d5dde4"), "kind": "pine"},
 }
+
+## The sun's direction on the map (where shadows fall, per metre of height) and the light it
+## shades the sides of things with (from the top left, as the cars' shadows always were).
+const SUN := Vector2(0.45, 0.6)
+const LIGHT := Vector3(-0.45, -0.6, 0.9)
 
 const SKID_CHUNK := 400
 const SKID_CHUNKS := 18
@@ -38,6 +43,12 @@ const CAM_MODES := ["chase", "tilt", "ahead", "map"]
 const TILT_R := 0.6  # depth of the screen's bottom row over its top row (see tilt.gdshader)
 const TILT_CAR_Y := 0.68  # where the car sits down the tilted screen (0 top, 1 bottom)
 var _tilt_layer: CanvasLayer
+## 2.5D under the tilt (lift.gdshader): the perspective camera the tilted picture is taken from,
+## `lift_cam` metres above `lift_nadir`; 0 with the straight-down cameras (everything flat).
+var lift_mat: ShaderMaterial
+var lift_nadir := Vector2.ZERO
+var lift_cam := 0.0
+var _props: Props
 var zoom_mul := 1.0
 var shake := 0.0
 var kick := 0.0
@@ -77,6 +88,9 @@ func setup(t: Sim.Track) -> void:
 		minp = minp.min(Vector2(t.x[i], t.y[i]))
 		maxp = maxp.max(Vector2(t.x[i], t.y[i]))
 	bounds = Rect2(minp, maxp - minp)
+	lift_mat = ShaderMaterial.new()
+	lift_mat.shader = preload("res://shaders/lift.gdshader")
+	lift_cam = 0.0
 	_ground = Node2D.new()
 	add_child(_ground)
 	_build_ground()
@@ -99,6 +113,7 @@ func setup(t: Sim.Track) -> void:
 	props.world = self
 	props.avoid = _crowd.zones
 	add_child(props)
+	_props = props
 	_fx = Effects.new()
 	_fx.dust_col = theme.get("dust", _fx.dust_col)
 	add_child(_fx)
@@ -211,18 +226,55 @@ func _build_ground() -> void:
 	# sand run-off just inside the walls, the tyre walls, the road, kerbs on the bends, edge lines
 	for sg in [-1.0, 1.0]:
 		_ground.add_child(_band_mesh(sg * (t.wall - 1.6), sg * t.wall, always.call(th.sand)))
-		_ground.add_child(_band_mesh(sg * t.wall, sg * (t.wall + 1.5), always.call(Color("#2b2e33"))))
-		_ground.add_child(_band_mesh(sg * (t.wall + 0.55), sg * (t.wall + 0.9), always.call(th.wall)))
 	_road_surface(_ground)
+	_ground.add_child(_wall_mesh())
 	_layer = 1
 	if t.over.count(1) > 0:
 		_build_bridges()
 	_layer = -1
 	_ground.add_child(StartLine.new_for(t))
 	_ground.add_child(CornerSigns.new_for(t))
-	_ground.add_child(ClipMarks.new_for(t))
+	var clips := ClipMarks.new_for(t)
+	clips.add_child(clips.posts(lift_mat))
+	_ground.add_child(clips)
 	_stand = Stand.new_for(t, _rng)
+	_stand.add_child(_stand.mesh(lift_mat))
 	_ground.add_child(_stand)
+
+
+## The tyre walls, with height: a dark top with a stripe of the circuit's colour (all you see
+## from straight above, as before), and the faces, which only show under the tilted camera
+## (lift.gdshader): the stripe runs along the road-side face too. A soft shadow on the ground.
+const WALL_H := 1.6
+
+
+func _wall_mesh() -> MeshInstance2D:
+	var t := track
+	var lm := LiftMesh.new()
+	var stripe: Color = theme.wall
+	var top := Color("#2b2e33")
+	var face := Color("#1d2024")
+	var sun := SUN * WALL_H * 0.9
+	var segs := []  # [a_in, b_in, a_out, b_out, a_s1, b_s1, a_s2, b_s2, road side]
+	for i in t.n:
+		var j := (i + 1) % t.n
+		if t.over[i] != 0 or t.over[j] != 0:
+			continue
+		for sg in [-1.0, 1.0]:
+			segs.append([t.pos(i, sg * t.wall), t.pos(j, sg * t.wall), t.pos(i, sg * (t.wall + 1.5)), t.pos(j, sg * (t.wall + 1.5)),
+				t.pos(i, sg * (t.wall + 0.55)), t.pos(j, sg * (t.wall + 0.55)), t.pos(i, sg * (t.wall + 0.9)), t.pos(j, sg * (t.wall + 0.9))])
+	for g in segs:
+		lm.quad(g[0] + sun, g[1] + sun, g[3] + sun, g[2] + sun, 0.0, 0.0, 0.0, 0.0, Color(0, 0, 0, 0.16))
+	for g in segs:
+		# faces: tyres, the stripe across the middle of the road-side one
+		lm.quad(g[2], g[3], g[3], g[2], 0.0, 0.0, WALL_H, WALL_H, face)
+		var hs := [0.0, WALL_H * 0.38, WALL_H * 0.68, WALL_H]
+		for k in 3:
+			lm.quad(g[0], g[1], g[1], g[0], hs[k], hs[k], hs[k + 1], hs[k + 1], stripe.darkened(0.12) if k == 1 else face)
+	for g in segs:
+		lm.quad(g[0], g[1], g[3], g[2], WALL_H, WALL_H, WALL_H, WALL_H, top)
+		lm.quad(g[4], g[5], g[7], g[6], WALL_H, WALL_H, WALL_H, WALL_H, stripe)
+	return lm.node(lift_mat)
 
 
 ## Bridges: a shadow on whatever is below, a concrete deck with railings where the tyre walls
@@ -657,6 +709,29 @@ func update_camera(dt: float, view: Vector2) -> void:
 	shake = maxf(0.0, shake - dt * 4.0)
 	kick = maxf(0.0, kick - dt * 1.2)
 	cam.offset = Vector2(_rng.randf() - 0.5, _rng.randf() - 0.5) * shake * 1.6 if shake > 0.0 else Vector2.ZERO
+	_update_lift(tilt, view)
+
+
+## The camera the tilted picture is taken from (tilt.gdshader): its flat picture is the ground
+## seen by a perspective camera whose nadir lies (0.5 + r/2) screen heights below the middle of
+## the screen and that stands r * sin(pitch) / (1 - r) screen heights up, cos(pitch) = (1 + r) / 2.
+## Everything with height (walls, trees, stands, people, cars) is drawn as that camera sees it.
+func _update_lift(on: bool, view: Vector2) -> void:
+	if on:
+		var tall := view.y / cam.zoom.y
+		var down := Vector2(0.0, 1.0).rotated(cam.rotation)
+		lift_nadir = cam.get_screen_center_position() + down * (0.5 + TILT_R * 0.5) * tall
+		var cp := (1.0 + TILT_R) * 0.5
+		lift_cam = tall * sqrt(1.0 - cp * cp) * TILT_R / (1.0 - TILT_R)
+	else:
+		lift_cam = 0.0
+	if lift_mat:
+		lift_mat.set_shader_parameter("nadir", lift_nadir)
+		lift_mat.set_shader_parameter("cam_h", lift_cam)
+	if _crowd:
+		_crowd.lift(lift_nadir, lift_cam)
+	if _props and is_instance_valid(_props):
+		_props.set_lifted(lift_cam > 0.0)
 
 
 ## Depth (1 at the top row, TILT_R at the bottom) of the tilted screen's row at oy (0 top, 1 bottom).
@@ -775,6 +850,69 @@ class DirtLayer:
 				draw_circle(p + Vector2(0.6 - seed_v, seed_v - 0.3) * 1.6, 0.35 + d * 0.5, Color(0.38, 0.29, 0.18, 0.2 + d * 0.4))
 
 
+## Triangles with a height at every corner (UV.y), drawn with World.lift_mat: flat from straight
+## above, standing up under the tilted camera.
+class LiftMesh:
+	var v := PackedVector2Array()
+	var c := PackedColorArray()
+	var uv := PackedVector2Array()
+
+	func tri(a: Vector2, b: Vector2, d: Vector2, ha: float, hb: float, hd: float, col: Color) -> void:
+		v.append_array([a, b, d])
+		c.append_array([col, col, col])
+		uv.append_array([Vector2(0, ha), Vector2(0, hb), Vector2(0, hd)])
+
+	func quad(a: Vector2, b: Vector2, d: Vector2, e: Vector2, ha: float, hb: float, hd: float, he: float, col: Color) -> void:
+		tri(a, b, d, ha, hb, hd, col)
+		tri(a, d, e, ha, hd, he, col)
+
+	## A flat disc on the ground or at a height.
+	func disc(p: Vector2, r: float, h: float, col: Color, segs := 16) -> void:
+		for k in segs:
+			var a0 := TAU * k / segs
+			var a1 := TAU * (k + 1) / segs
+			tri(p, p + Vector2(cos(a0), sin(a0)) * r, p + Vector2(cos(a1), sin(a1)) * r, h, h, h, col)
+
+	## A solid of revolution round p, from its lowest ring up: rings are [radius, height]. Each
+	## facet is shaded by its slope against the light (flat colours, low-poly).
+	func lathe(p: Vector2, rings: Array, col: Color, segs: int, turn := 0.0) -> void:
+		for k in rings.size() - 1:
+			var r0: float = rings[k][0]
+			var h0: float = rings[k][1]
+			var r1: float = rings[k + 1][0]
+			var h1: float = rings[k + 1][1]
+			for sg in segs:
+				var a0 := turn + TAU * sg / segs
+				var a1 := turn + TAU * (sg + 1) / segs
+				var am := (a0 + a1) * 0.5
+				# the facet's normal: outward, tipped up by how fast it narrows
+				var n := Vector3(cos(am) * (h1 - h0), sin(am) * (h1 - h0), r0 - r1).normalized()
+				if (h1 - h0) < 0.0:
+					n = -n
+				var lit := maxf(0.0, n.dot(World.LIGHT.normalized()))
+				var shade := col.darkened(0.42 - lit * 0.42) if lit < 1.0 else col
+				if n.z > 0.92:
+					shade = shade.lightened(0.06)
+				var d0 := Vector2(cos(a0), sin(a0))
+				var d1 := Vector2(cos(a1), sin(a1))
+				quad(p + d0 * r0, p + d1 * r0, p + d1 * r1, p + d0 * r1, h0, h0, h1, h1, shade)
+
+	func node(mat: Material) -> MeshInstance2D:
+		var mi := MeshInstance2D.new()
+		mi.material = mat
+		if v.is_empty():
+			return mi
+		var arr := []
+		arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX] = v
+		arr[Mesh.ARRAY_COLOR] = c
+		arr[Mesh.ARRAY_TEX_UV] = uv
+		var m := ArrayMesh.new()
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		mi.mesh = m
+		return mi
+
+
 class CarSprite:
 	extends Node2D
 	var car: Sim.Car
@@ -786,9 +924,21 @@ class CarSprite:
 
 	func _draw() -> void:
 		var braking := car.drifting != 0 or car.throttle < 0.5
-		Garage.draw_car(self, car.model, car.color, car.steer, braking, Vector2(0.45, 0.6).rotated(-rotation))
+		var w := get_parent() as World
+		if w and w.lift_cam > 0.0:
+			Garage.draw_car_lifted(self, car.model, car.color, braking, World.SUN.rotated(-rotation), _lift.bind(w))
+		else:
+			Garage.draw_car(self, car.model, car.color, car.steer, braking, World.SUN.rotated(-rotation))
 		if car.is_player:
+			if w and w.lift_cam > 0.0:
+				draw_set_transform_matrix(_lift(Garage.BODY_H, w))
 			draw_colored_polygon(PackedVector2Array([Vector2(-0.7, -0.38), Vector2(-1.1, 0), Vector2(-0.7, 0.38), Vector2(-0.88, 0)]), Color.WHITE)
+			draw_set_transform_matrix(Transform2D.IDENTITY)
+
+	## Where the car's outline h metres up is drawn under the tilted camera, in its own frame.
+	func _lift(h: float, w: World) -> Transform2D:
+		var s := w.lift_cam / maxf(w.lift_cam - h, 1.0)
+		return Transform2D(0.0, Vector2(s, s), 0.0, (position - w.lift_nadir).rotated(-rotation) * (s - 1.0))
 
 	func _round_rect(r: Rect2, rad: float, col: Color) -> void:
 		draw_colored_polygon(World.round_rect_points(r, rad), col)
@@ -857,8 +1007,75 @@ class Props:
 			var cols: Array = world.theme.props
 			items.append([p, r, cols[rng.randi() % cols.size()]])
 
+	var _mesh: MeshInstance2D
+	var _lifted := false
+
+	## Under the tilted camera the trees, bushes and rocks stand up (a low-poly mesh, built the
+	## first time); from straight above they stay the flat discs.
+	func set_lifted(on: bool) -> void:
+		if on == _lifted:
+			return
+		_lifted = on
+		if on and _mesh == null:
+			_mesh = _build_mesh()
+			add_child(_mesh)
+		if _mesh:
+			_mesh.visible = on
+		queue_redraw()
+
+	func _build_mesh() -> MeshInstance2D:
+		var lm := LiftMesh.new()
+		var kind: String = world.theme.kind
+		var low: float = world.theme.get("prop_h", 1.0)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash(world.track.def.id) + 13
+		var shapes := []  # [centre, tiers (each a list of [radius, height] rings), colour, sides, turn, trunk height, shadow height]
+		for it in items:
+			var p: Vector2 = it[0]
+			var r: float = it[1]
+			var col: Color = it[2]
+			var turn := rng.randf() * TAU
+			var rings := []
+			var trunk := 0.0
+			if kind == "rock" or low < 0.5 and col.s < 0.15:
+				var vr := r * rng.randf_range(0.55, 0.8)
+				rings = [[r, 0.0], [r * 0.86, vr * 0.5], [r * 0.5, vr * 0.92], [0.0, vr]]
+				shapes.append([p, [rings], col, 7, turn, 0.0, vr * 0.5])
+				continue
+			if kind == "pine" and low >= 0.5:
+				var base := 0.9
+				var ht := r * rng.randf_range(2.4, 3.0)
+				var tier := (ht - base) / 2.2
+				for k in 3:
+					var b := base + k * tier * 0.6
+					rings.append([[r * (1.0 - 0.24 * k), b], [r * (0.42 - 0.1 * k), b + tier * 0.75], [0.0, b + tier]])
+				shapes.append([p, rings, col, 9, turn, base + 0.3, ht * 0.5])
+				continue
+			# a broadleaf crown (heather and bushes: low and wide, no trunk)
+			var hb := (1.6 + r * 0.35) * low
+			var vr2 := r * 0.95 * (low if low < 0.5 else 1.0)
+			var hc := hb + vr2 * 0.5
+			for a in [-0.55, 0.0, 0.5, 0.95, 1.3, PI / 2.0]:
+				rings.append([r * cos(a), hc + vr2 * sin(a)])
+			trunk = hb + 0.4 if low >= 0.5 else 0.0
+			shapes.append([p, [rings], col, 11, turn, trunk, hc])
+		# shadows first, all on the ground, then each shape from its trunk up
+		for sh in shapes:
+			var r: float = sh[1][0][0][0]  # the lowest ring of the first tier
+			lm.disc(sh[0] + World.SUN * sh[6] * 0.7, r, 0.0, Color(0, 0, 0, 0.16), 14)
+		for sh in shapes:
+			var p: Vector2 = sh[0]
+			var tr: float = sh[5]
+			if tr > 0.0:
+				lm.lathe(p, [[0.32, 0.0], [0.3, tr]], Color("#5b4532"), 5, sh[4])
+			for tier in sh[1]:
+				lm.lathe(p, tier, sh[2], sh[3], sh[4])
+		return lm.node(world.lift_mat)
+
 	## Flat, clean shapes: one flat shadow, the crown in one colour, one lighter flat disc on top.
 	func _draw() -> void:
+		if _lifted:
+			return
 		for it in items:
 			var p: Vector2 = it[0]
 			var r: float = it[1]
@@ -964,13 +1181,28 @@ class ClipMarks:
 				var fade := 1.0 - absf(k + 0.5) / reach
 				var col := Color(1, 1, 1, 0.75 * fade) if ((k + reach) / 3) % 2 == 0 else Color(1, 0.42, 0.07, 0.85 * fade)
 				draw_line(t.pos(i, dir * (t.half - 0.5)), t.pos(i2, dir * (t.half - 0.5)), col, 0.7)
-			# the post: a white ring round orange (it stands out on the kerb's red and white), a shadow
-			var p := t.pos(a, dir * (t.half + 1.0))
-			draw_circle(p + Vector2(0.4, 0.5), 1.2, Color(0, 0, 0, 0.28), true, -1.0, true)
-			draw_circle(p, 1.2, Color("#1b1b1e"), true, -1.0, true)
-			draw_circle(p, 1.0, Color("#f4f4f0"), true, -1.0, true)
-			draw_circle(p, 0.75, Color("#ff6a13"), true, -1.0, true)
-			draw_circle(p, 0.3, Color("#f4f4f0"), true, -1.0, true)
+
+	## The posts: a white ring round orange (it stands out on the kerb's red and white), a shadow.
+	## A real post with height: from straight above only its top shows, as it always did; under
+	## the tilted camera it stands up, striped orange and white.
+	func posts(mat: Material) -> MeshInstance2D:
+		var lm := LiftMesh.new()
+		const H := 1.8
+		var spots := []
+		for zd in Drift.zones(t):
+			spots.append(t.pos(zd.apex, zd.dir * (t.half + 1.0)))
+		for p in spots:
+			lm.disc(p + World.SUN * 0.9, 1.2, 0.0, Color(0, 0, 0, 0.28), 20)
+		for p in spots:
+			for k in 4:
+				var h0 := H * k / 4.0
+				var h1 := H * (k + 1) / 4.0
+				lm.lathe(p, [[1.2, h0], [1.2, h1]], Color("#ff6a13") if k % 2 == 0 else Color("#f4f4f0"), 20)
+			lm.disc(p, 1.2, H, Color("#1b1b1e"), 20)
+			lm.disc(p, 1.0, H, Color("#f4f4f0"), 20)
+			lm.disc(p, 0.75, H, Color("#ff6a13"), 20)
+			lm.disc(p, 0.3, H, Color("#f4f4f0"), 20)
+		return lm.node(mat)
 
 
 ## The NEXT clipping point, shown well before the bend (Guillaume, 2026-12-14: "when entering a
@@ -1154,15 +1386,52 @@ class Stand:
 		s.rotation = t.heading(gi)
 		return s
 
-	## Flat and tidy: the grandstand's tiers (its spectators are World.Crowd), a white roof edge.
-	func _draw() -> void:
-		draw_rect(Rect2(-30 + 1.2, -4.5 + 1.6, 60, 9), Color(0, 0, 0, 0.18))
-		draw_rect(Rect2(-30, -4.5, 60, 9), Color("#9aa1ab"))
+	## Flat and tidy from above: the grandstand's tiers (its spectators are World.Crowd), a white
+	## roof edge. The tiers step up away from the road, which shows under the tilted camera.
+	func mesh(mat: Material) -> MeshInstance2D:
+		var lm := LiftMesh.new()
+		var q := func(x0: float, y0: float, x1: float, y1: float) -> Array:
+			return [transform * Vector2(x0, y0), transform * Vector2(x1, y0), transform * Vector2(x1, y1), transform * Vector2(x0, y1)]
+		var top := row_h(0) + 0.6
+		var off := World.SUN.rotated(-rotation) * top * 0.6
+		var sh: Array = q.call(-30 + off.x, -5.7 + off.y, 30 + off.x, 4.5 + off.y)
+		lm.quad(sh[0], sh[1], sh[2], sh[3], 0, 0, 0, 0, Color(0, 0, 0, 0.18))
+		var body := Color("#9aa1ab")
+		var side := body.darkened(0.25)
+		# the back wall and the two ends, up to each tier
+		var b: Array = q.call(-30, -5.7, 30, -5.7)
+		lm.quad(b[0], b[1], b[1], b[0], 0, 0, top, top, side)
 		for row in ROWS:
-			draw_rect(Rect2(-29.4, row_y(row) - 0.95, 58.8, 1.9), Color("#b4bac3") if row % 2 == 0 else Color("#a8aeb8"))
-		draw_rect(Rect2(-30, -5.7, 60, 1.2), Color("#e9ecef"))
+			var y0 := row_y(row) - 1.05 if row > 0 else -5.7
+			var y1 := row_y(row) + 1.05 if row < ROWS - 1 else 4.5
+			for x in [-30.0, 30.0]:
+				var e: Array = q.call(x, y0, x, y1)
+				lm.quad(e[0], e[3], e[3], e[0], 0, 0, row_h(row), row_h(row), side)
+			# the riser in front of this tier, down to the next one (or the ground)
+			var r: Array = q.call(-30, y1, 30, y1)
+			var below := row_h(row + 1) if row < ROWS - 1 else 0.0
+			lm.quad(r[0], r[1], r[1], r[0], below, below, row_h(row), row_h(row), body.darkened(0.12))
+		for row in ROWS:
+			var h := row_h(row)
+			var y0 := row_y(row) - 1.05 if row > 0 else -4.5
+			var y1 := row_y(row) + 1.05 if row < ROWS - 1 else 4.5
+			var a: Array = q.call(-30, y0, 30, y1)
+			lm.quad(a[0], a[1], a[2], a[3], h, h, h, h, body)
+			var seat: Array = q.call(-29.4, row_y(row) - 0.95, 29.4, row_y(row) + 0.95)
+			lm.quad(seat[0], seat[1], seat[2], seat[3], h, h, h, h, Color("#b4bac3") if row % 2 == 0 else Color("#a8aeb8"))
+		# the white roof edge along the back, a little higher
+		var rf: Array = q.call(-30, -5.7, 30, -4.5)
+		lm.quad(rf[0], rf[1], rf[1], rf[0], top - 0.6, top - 0.6, top, top, Color("#c9ced4"))
+		lm.quad(rf[0], rf[1], rf[2], rf[3], top, top, top, top, Color("#e9ecef"))
+		var mi := lm.node(mat)
+		mi.transform = transform.affine_inverse()  # the corners above are already on the map
+		return mi
 
 	const ROWS := 4
+
+	## A tier's height above the ground: the back row is the highest.
+	static func row_h(row: int) -> float:
+		return 0.9 + (ROWS - 1 - row) * 0.75
 
 	## A row's middle, across the stand (+y: toward the road).
 	static func row_y(row: int) -> float:
@@ -1228,7 +1497,7 @@ class Crowd:
 			while x < 28.8:
 				if _rng.randf() > 0.1:  # a few empty seats
 					var p := xf * Vector2(x + _rng.randf_range(-0.08, 0.08), Stand.row_y(row) + _rng.randf_range(-0.12, 0.12))
-					_add(p, face + _rng.randf_range(-0.2, 0.2), 1.0)
+					_add(p, face + _rng.randf_range(-0.2, 0.2), 1.0, Stand.row_h(row))
 				x += 1.4
 		zones.append([xf * Vector2.ZERO, 32.0])
 
@@ -1280,8 +1549,9 @@ class Crowd:
 		if line.size() > 1:
 			fences.append(line)
 
-	func _add(p: Vector2, facing: float, seated: float) -> void:
-		_people.append([p, facing, _rng.randf(), _rng.randf(), seated, SHIRTS[_rng.randi() % SHIRTS.size()]])
+	## seat: the height they sit at in the stand (0 standing on the ground).
+	func _add(p: Vector2, facing: float, seated: float, seat := 0.0) -> void:
+		_people.append([p, facing, _rng.randf(), _rng.randf(), seated, SHIRTS[_rng.randi() % SHIRTS.size()], seat])
 
 	func _make_mesh() -> void:
 		if _people.is_empty():
@@ -1305,12 +1575,19 @@ class Crowd:
 		for k in _people.size():
 			var q: Array = _people[k]
 			mm.set_instance_transform_2d(k, Transform2D(q[1], q[0]))
-			mm.set_instance_color(k, q[5])
+			mm.set_instance_color(k, Color(q[5], q[6] / 10.0))  # alpha: the seat's height / 10 (spectator.gdshader)
 			mm.set_instance_custom_data(k, Color(q[2], q[3], q[3], q[4]))
 		_mm = MultiMeshInstance2D.new()
 		_mm.multimesh = mm
 		_mm.material = _mat
 		add_child(_mm)
+
+	## The tilted camera (World._update_lift): people stand up from the ground and the stand.
+	func lift(nadir: Vector2, cam_h: float) -> void:
+		if _mat == null:
+			return
+		_mat.set_shader_parameter("nadir", global_transform * nadir)
+		_mat.set_shader_parameter("cam_h", cam_h)
 
 	## Where the cars are, for the people to watch (every frame: one shader parameter).
 	func watch(cars: Array) -> void:
