@@ -413,6 +413,7 @@ class Wind:
 	var angle := deg_to_rad(-16.0)
 	var centre := Vector2.ZERO
 	var band := 100.0
+	var rush := 0.0  # a burst of speed (a menu flip): extra speed that dies away in about a second
 	var _streaks: Array = []
 	var _rng := RandomNumberGenerator.new()
 
@@ -441,9 +442,11 @@ class Wind:
 	func _process(dt: float) -> void:
 		if not is_visible_in_tree() or _streaks.is_empty():
 			return
+		var boost := 1.0 + rush * 3.0
+		rush = maxf(0.0, rush - dt * 1.2)
 		for i in _streaks.size():
 			var s: Dictionary = _streaks[i]
-			s.t += dt * s.speed * 0.5
+			s.t += dt * s.speed * 0.5 * boost
 			if s.t >= 1.0:
 				_streaks[i] = _spawn(0.0)
 		queue_redraw()
