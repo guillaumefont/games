@@ -101,6 +101,8 @@ static func build(t: Table, spec: Dictionary) -> void:
 		t.lock_slots.append(v2(q))
 	t.lock_z = float(spec.get("lock", {}).get("z", 2.6))
 	t.lock_vertical = spec.get("lock", {}).get("vertical", false)
+	t.lock_tilt = float(spec.get("lock", {}).get("tilt", 0.0))
+	t.lock_lean = v2(spec.get("lock", {}).get("lean", [-1.0, 0.0])).normalized()
 	t.square_corner = spec.get("corner", "") == "square"
 	t.corner_r = float(spec.get("corner_r", 5.0))
 	_cabinet(t, spec)
@@ -434,9 +436,13 @@ static func _ramp(t: Table, r: Dictionary, i: int) -> void:
 				hid.layer = ly
 				hid.hidden = not bool(shown[0 if side < 0.0 else 1])
 				t.segs.append(hid)
-			var post := Table.Circle.new(s0 + p * side * hw, 0.7, 0.7, "post")
-			post.layer = ly
-			t.circles.append(post)
+			# the post at the wall's foot only on the floor: a ball on the ramp is past it, and on
+			# the ramp's layer it would stop a return passing over the mouth (ENSEMBLE's ramp 1,
+			# 2026-12-17: balls stuck on its wire right over its own mouth post)
+			if ly <= 0:
+				var post := Table.Circle.new(s0 + p * side * hw, 0.7, 0.7, "post")
+				post.layer = ly
+				t.circles.append(post)
 	if r.get("roof", true):
 		var apex := a1 + dir * 2.6
 		for rs in [Table.Seg.new(a1 + p * hw, apex, 0.4, 0.3, "wall"), Table.Seg.new(apex, a1 - p * hw, 0.4, 0.3, "wall")]:

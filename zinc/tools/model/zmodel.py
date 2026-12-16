@@ -1263,6 +1263,11 @@ def _lock(b, lk):
     # from below (each stored ball is pushed up into the tube's foot and lifts the ones above)
     if lk.get("vertical"):
         b.spec["lock"]["vertical"] = True
+        # Guillaume, 2026-12-17: "angle the cafetière tube so that we can see the balls": the tube
+        # leans `tilt` degrees from upright toward `lean` (a plan direction)
+        if lk.get("tilt"):
+            b.spec["lock"]["tilt"] = float(lk["tilt"])
+            b.spec["lock"]["lean"] = [float(v) for v in lk.get("lean", [-1.0, 0.0])]
     b.ok("scoop" in b.spec and len(slots) >= 2, "Ball lock", f"{len(slots)} places behind the scoop")
 
 
