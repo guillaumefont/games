@@ -444,10 +444,12 @@ class Rival:
 ## far off its timing can be (`slip`: a kick a little late or early), and how much it goes for the
 ## clipping point and for links. Shakier thumbs mostly mean trips off the road, which reads as bad
 ## driving, so the weaker rivals are tidy but less ambitious instead.
+## Since the powered drift (2026-12-16) a shallow slide keeps its speed and turns less, so every
+## rival holds a few degrees more than before (a 27 degree club drifter went off 3-4 times a race).
 const STYLES := [
-	{"angle": 35.0, "react": 0.05, "shake": 0.01, "slip": 0.3, "clip": 1.0, "link": 1.0},   # the ace
-	{"angle": 31.0, "react": 0.06, "shake": 0.012, "slip": 0.6, "clip": 0.6, "link": 0.5},  # a pro
-	{"angle": 27.0, "react": 0.06, "shake": 0.012, "slip": 0.8, "clip": 0.2, "link": 0.0},  # a club drifter
+	{"angle": 37.0, "react": 0.05, "shake": 0.01, "slip": 0.3, "clip": 1.0, "link": 1.0},   # the ace
+	{"angle": 34.0, "react": 0.06, "shake": 0.012, "slip": 0.6, "clip": 0.6, "link": 0.5},  # a pro
+	{"angle": 32.0, "react": 0.06, "shake": 0.012, "slip": 0.8, "clip": 0.2, "link": 0.0},  # a club drifter
 	{"angle": 37.0, "react": 0.06, "shake": 0.015, "slip": 0.5, "clip": 0.8, "link": 0.8},  # (the autopilot)
 ]
 
@@ -646,6 +648,14 @@ static func _plan(c: Ctx, p: Sim.Car, r: Rival, z: int, a: float, release := INF
 		var ramp := minf(1.0, 0.3 + 0.7 * pow((wheel - 0.06) / 0.94, 1.3))
 		var thr := 1.0 - c.lift * maxf(0.0, (ramp - 0.55) / 0.45)
 		var cap := g / maxf(s, 4.0)
+		# the powered drift (Sim.step_car): sideways the bend's way, the throttle stays on, the
+		# slide scrubs less and the drive bends the path into the bend
+		var side_k := 0.0
+		if dir != 0.0 and signf(bs) == dir and s > 9.0:
+			side_k = clampf((absf(bs) - 0.15) / 0.25, 0.0, 1.0)
+		var keep := side_k * clampf((c.guard - absf(bs)) / c.power_brake, 0.0, 1.0)
+		thr = lerpf(thr, 1.0, keep * c.power_gas)
+		cap += c.power_turn * side_k * minf(1.0, absf(sin(bs)) / 0.707) * mu / maxf(s, 4.0)
 		var turn := 0.0
 		if dir == 0.0:
 			# the nose comes back to the path (and on to where it steers); until it has, the path
@@ -670,7 +680,7 @@ static func _plan(c: Ctx, p: Sim.Car, r: Rival, z: int, a: float, release := INF
 				bs += (nose - tq) * dt / 4.0
 				tsum += tq
 			turn = tsum / 4.0
-			s *= 1.0 - maxf(0.0, ramp - 0.4) * 0.22 * dt * minf(1.0, s / 25.0)
+			s *= 1.0 - maxf(0.0, ramp - 0.4) * 0.22 * dt * minf(1.0, s / 25.0) * (1.0 - keep)
 			# the tyres past their limit (the path can't follow the nose): they bite off speed
 			var under := clampf((c.slide * absf(bs) - bend) / maxf(bend, 1e-3), 0.0, 1.0)
 			if under > 0.0:
@@ -679,7 +689,7 @@ static func _plan(c: Ctx, p: Sim.Car, r: Rival, z: int, a: float, release := INF
 			s += (c.top - s) * minf(1.0, c.accel * thr * dt)
 			if thr > 0.5:
 				s = minf(c.top, s + 2.5 * dt)
-		s = maxf(4.0, s - c.slide_drag * g * absf(sin(bs)) * dt)
+		s = maxf(4.0, s - c.slide_drag * lerpf(1.0, c.power_slide, keep) * g * absf(sin(bs)) * dt)
 		va += turn * dt
 		x += cos(va) * s * dt
 		y += sin(va) * s * dt
@@ -752,6 +762,10 @@ class Ctx:
 	var bite := 0.0
 	var accel := 0.0
 	var slide_drag := 0.0
+	var power_slide := 1.0
+	var power_turn := 0.0
+	var power_gas := 0.0
+	var power_brake := 0.2
 	var turns: Array  # Drift._turn_table
 
 	## How hard the car can turn gripping at speed s (rad/s): the top of the turn table.
@@ -788,6 +802,11 @@ static func _ctx(t: Sim.Track, p: Sim.Car, r: Rival) -> Ctx:
 	c.bite = tun.bite
 	c.accel = tun.accel
 	c.slide_drag = tun.slide_drag
+	var pw: float = tun.get("power", 1.0)
+	c.power_slide = lerpf(1.0, Sim.gk(tun, "power_slide", c.ground), pw)
+	c.power_turn = Sim.gk(tun, "power_turn", c.ground) * pw
+	c.power_gas = Sim.gk(tun, "power_gas", c.ground) * pw
+	c.power_brake = tun.get("power_brake", 0.2)
 	c.turns = _turn_table(tun, c.ground)
 	return c
 

@@ -326,12 +326,19 @@ func wheel_holds_angle() -> void:
 				if p.s > 26.0 and race.time > 2.0:
 					break
 			var at := []
+			var last := 0.0
 			for i in 90:
 				p.in_steer = -w
 				p.in_analog = true
 				Sim.step_race(race, 1.0 / 60.0)
-				if i == 59 or i == 89:
-					at.append(rad_to_deg(absf(p.body_slip)))
+				# held in a circle the car can reach the tyre wall: a wall turns it along, so the
+				# angle is read up to the hit (the powered drift, 2026-12-16, gets there sooner)
+				if p.knocks > 0:
+					break
+				last = rad_to_deg(absf(p.body_slip))
+				if i == 59:
+					at.append(last)
+			at.append(last)
 			got.append(at)
 		print("     %s, wheel 0.6 / 0.8 / 1.0 held: %s degrees after 1 s and 1.5 s" % [id, " / ".join(got.map(func(a): return "%.0f-%.0f" % [a[0], a[1]]))])
 		check(got[0][1] + 4.0 < got[1][1] and got[1][1] + 4.0 < got[2][1], "%s: more wheel, more angle" % id)
@@ -354,12 +361,17 @@ func countersteer_catches() -> void:
 			if p.s > 26.0 and race.time > 2.0:
 				break
 		var at := []
+		var last := 0.0
 		for i in 90:
 			p.in_steer = 1.0 if i < 60 else cs
 			p.in_analog = true
 			Sim.step_race(race, 1.0 / 60.0)
-			if i == 59 or i == 89:
-				at.append(rad_to_deg(p.body_slip))
+			if p.knocks > 0:
+				break  # read up to a tyre wall, which turns the car along it (see wheel_holds_angle)
+			last = rad_to_deg(p.body_slip)
+			if i == 59:
+				at.append(last)
+		at.append(last)
 		got[cs] = at
 	print("     full lock then let go / countersteer 0.2 / full countersteer: %s degrees before and 0.5 s after" % " / ".join(got.values().map(func(a): return "%.0f>%.0f" % [a[0], a[1]])))
 	check(got[0.0][1] < 5.0, "letting go of an overshot slide straightens the car")
