@@ -37,13 +37,15 @@ var cam_mode := "chase"
 const CAM_MODES := ["chase", "tilt", "ahead", "map"]
 const TILT_R := 0.6  # depth of the screen's bottom row over its top row (see tilt.gdshader)
 const TILT_CAR_Y := 0.68  # where the car sits down the tilted screen (0 top, 1 bottom)
-var _tilt_layer: CanvasLayer
+var view3d: View3D
+var bridge_hgt := PackedFloat32Array()  # 0..1 up each bridge (0 on the ground), per sample
 var zoom_mul := 1.0
 var shake := 0.0
 var kick := 0.0
 var focus: Sim.Car  # the car the camera follows
 
 var _ground: Node2D
+var _props: Props
 var _skid_nodes: Array[SkidChunk] = []
 var _skid_cur := 0
 var _dirt_node: DirtLayer
@@ -98,7 +100,9 @@ func setup(t: Sim.Track) -> void:
 	var props := Props.new()
 	props.world = self
 	props.avoid = _crowd.zones
+	props.visibility_layer = View3D.FLAT_ONLY
 	add_child(props)
+	_props = props
 	_fx = Effects.new()
 	_fx.dust_col = theme.get("dust", _fx.dust_col)
 	add_child(_fx)
@@ -106,6 +110,7 @@ func setup(t: Sim.Track) -> void:
 	night = null
 	if Night.wanted():
 		night = Night.new()
+		night.visibility_layer = View3D.FLAT_ONLY  # its lamp posts stand up in the 3D view
 		night.build(self)
 		add_child(night)
 		# the clipping guide stays bright at night: drawn over the night's darkness (which would
@@ -118,20 +123,11 @@ func setup(t: Sim.Track) -> void:
 	if cam == null:
 		cam = Camera2D.new()
 		cam.ignore_rotation = false
-	# the tilt: the world as drawn so far (ground, cars, night, clip guide) re-projected, under
-	# the screen-space arrows (layer 4) and the HUD (layer 5)
-	_tilt_layer = CanvasLayer.new()
-	_tilt_layer.layer = 3
-	var warp := ColorRect.new()
-	warp.set_anchors_preset(Control.PRESET_FULL_RECT)
-	warp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var mat := ShaderMaterial.new()
-	mat.shader = preload("res://shaders/tilt.gdshader")
-	mat.set_shader_parameter("near_ratio", TILT_R)
-	warp.material = mat
-	_tilt_layer.add_child(warp)
-	_tilt_layer.visible = false
-	add_child(_tilt_layer)
+	# the 3D view (Settings > Camera > 3D): built the first time it shows
+	view3d = View3D.new()
+	view3d.world = self
+	add_child(view3d)
+	visibility_layer = View3D.WORLD_LAYER
 	if cam.get_parent():
 		cam.get_parent().remove_child(cam)
 	add_child(cam)
@@ -150,11 +146,14 @@ func set_race(r: Sim.Race) -> void:
 	for c in r.cars:
 		var s := CarSprite.new()
 		s.car = c
+		s.visibility_layer = View3D.FLAT_ONLY
 		add_child(s)
 		move_child(s, _fx.get_index())
 		_car_nodes.append(s)
 	if night:
 		night.set_cars(r.cars)
+	if view3d:
+		view3d.set_race(r)
 
 
 # ---------------------------------------------------------------------------------------
@@ -219,9 +218,16 @@ func _build_ground() -> void:
 		_build_bridges()
 	_layer = -1
 	_ground.add_child(StartLine.new_for(t))
-	_ground.add_child(CornerSigns.new_for(t))
+	var signs := CornerSigns.new_for(t)
+	signs.visibility_layer = View3D.FLAT_ONLY
+	_ground.add_child(signs)
 	_ground.add_child(ClipMarks.new_for(t))
+	var posts := ClipMarks.new_for(t)
+	posts.posts = true
+	posts.visibility_layer = View3D.FLAT_ONLY
+	_ground.add_child(posts)
 	_stand = Stand.new_for(t, _rng)
+	_stand.visibility_layer = View3D.FLAT_ONLY
 	_ground.add_child(_stand)
 
 
@@ -253,8 +259,10 @@ func _build_bridges() -> void:
 				d = k - 1
 				break
 		hgt[i] = smoothstep(0.0, 1.0, float(d) / ramp_n)
+	bridge_hgt = hgt
 	_bridge_shadow = Node2D.new()
 	_bridge_shadow.z_index = 1
+	_bridge_shadow.visibility_layer = View3D.FLAT_ONLY
 	var verts := PackedVector2Array()
 	var cols := PackedColorArray()
 	var o := t.wall + 1.0
@@ -288,6 +296,7 @@ func _build_bridges() -> void:
 	add_child(_bridge_shadow)
 	_deck = CanvasGroup.new()  # faded as one picture, not layer by layer
 	_deck.z_index = 2
+	_deck.visibility_layer = View3D.FLAT_ONLY
 	_deck.add_child(_band_mesh(-t.wall - 1.0, t.wall + 1.0, always.call(Color("#8d939b"))))
 	for sg in [-1.0, 1.0]:
 		_deck.add_child(_band_mesh(sg * t.wall, sg * (t.wall + 1.0), func(i): return Color("#c9ced4") if (i / 2) % 2 == 0 else Color("#b3b9c1")))
@@ -617,8 +626,8 @@ func update_camera(dt: float, view: Vector2) -> void:
 	var chase := cam_mode != "map"
 	var tilt := cam_mode == "tilt"
 	var ahead := cam_mode == "ahead"
-	if _tilt_layer:
-		_tilt_layer.visible = tilt
+	if view3d:
+		view3d.set_active(tilt)
 	# the faster you go the more road you see: the view widens with speed, so a sharp bend after
 	# a straight shows up in time. The classic camera follows only the car (Guillaume, 2026-12-05:
 	# a lean toward the road ahead felt weird)
@@ -697,9 +706,24 @@ func fly(t_sec: float, dt: float, view: Vector2) -> void:
 	cam.position = cam.position.lerp(Vector2(track.lx[i], track.ly[i]), minf(1.0, dt * 1.5))
 	cam.rotation = 0.0
 	cam.zoom = Vector2.ONE * (minf(view.x, view.y) / 90.0)
+	if view3d:
+		view3d.set_active(false)
 	_fx.step(dt)
 	if _crowd:
 		_crowd.watch([])
+
+
+## For the 3D view: the scenery the 2D world placed.
+func props_node() -> Props:
+	return _props if _props and is_instance_valid(_props) else null
+
+
+func stand_node() -> Stand:
+	return _stand if _stand and is_instance_valid(_stand) else null
+
+
+func crowd_node() -> Crowd:
+	return _crowd if _crowd and is_instance_valid(_crowd) else null
 
 
 func crowd_zones() -> Array:
@@ -958,6 +982,8 @@ class ClipMarks:
 	extends Node2D
 	var t: Sim.Track
 
+	var posts := false  # this one draws the posts only (they stand up in the 3D view instead)
+
 	static func new_for(tr: Sim.Track) -> ClipMarks:
 		var m := ClipMarks.new()
 		m.t = tr
@@ -968,13 +994,15 @@ class ClipMarks:
 		for zd in Drift.zones(t):
 			var a: int = zd.apex
 			var dir: float = zd.dir
-			# the painted clipping line, just inside the road edge, fading out at its ends
-			for k in range(-reach, reach):
-				var i := (a + k + t.n) % t.n
-				var i2 := (i + 1) % t.n
-				var fade := 1.0 - absf(k + 0.5) / reach
-				var col := Color(1, 1, 1, 0.75 * fade) if ((k + reach) / 3) % 2 == 0 else Color(1, 0.42, 0.07, 0.85 * fade)
-				draw_line(t.pos(i, dir * (t.half - 0.5)), t.pos(i2, dir * (t.half - 0.5)), col, 0.7)
+			if not posts:
+				# the painted clipping line, just inside the road edge, fading out at its ends
+				for k in range(-reach, reach):
+					var i := (a + k + t.n) % t.n
+					var i2 := (i + 1) % t.n
+					var fade := 1.0 - absf(k + 0.5) / reach
+					var col := Color(1, 1, 1, 0.75 * fade) if ((k + reach) / 3) % 2 == 0 else Color(1, 0.42, 0.07, 0.85 * fade)
+					draw_line(t.pos(i, dir * (t.half - 0.5)), t.pos(i2, dir * (t.half - 0.5)), col, 0.7)
+				continue
 			# the post: a white ring round orange (it stands out on the kerb's red and white), a shadow
 			var p := t.pos(a, dir * (t.half + 1.0))
 			draw_circle(p + Vector2(0.4, 0.5), 1.2, Color(0, 0, 0, 0.28), true, -1.0, true)
@@ -1291,6 +1319,10 @@ class Crowd:
 		if line.size() > 1:
 			fences.append(line)
 
+	## [pos, facing, phase, look, seated, shirt] of everyone (the 3D view's crowd).
+	func people() -> Array:
+		return _people
+
 	func _add(p: Vector2, facing: float, seated: float) -> void:
 		_people.append([p, facing, _rng.randf(), _rng.randf(), seated, SHIRTS[_rng.randi() % SHIRTS.size()]])
 
@@ -1319,6 +1351,7 @@ class Crowd:
 			mm.set_instance_color(k, q[5])
 			mm.set_instance_custom_data(k, Color(q[2], q[3], q[3], q[4]))
 		_mm = MultiMeshInstance2D.new()
+		_mm.visibility_layer = View3D.FLAT_ONLY
 		_mm.multimesh = mm
 		_mm.material = _mat
 		add_child(_mm)

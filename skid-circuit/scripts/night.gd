@@ -113,6 +113,17 @@ func _exit_tree() -> void:
 		RenderingServer.frame_pre_draw.disconnect(_follow)
 
 
+## The light map (the 3D view multiplies its ground by it, as the overlay does the screen).
+func light_map() -> Texture2D:
+	return _view.get_texture() if _view else null
+
+
+## The 3D view lights the night itself (its ground picture already carries the light map).
+func show_overlay(on: bool) -> void:
+	if _overlay:
+		_overlay.visible = on
+
+
 func set_cars(cars: Array) -> void:
 	_cars.cars = cars
 

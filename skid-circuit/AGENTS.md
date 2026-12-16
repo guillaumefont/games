@@ -364,3 +364,14 @@ physics, drafting, road dirt".
   (new pieces: `wheels` (exposed tyres, `top` to stand clear of the body), `panels`, `tubes`, `rounds`
   (spare, fan, spot lamp), a painted `wing`). `tools/probe/classes.gd` drives each class's starter and top
   car on its world with three test thumbs. Numbers are my picks; tune on Guillaume's feel.
+- **Full 3D under the tilted camera** (Guillaume, 2026-12-16: "Go full 3d", after the flat tilted view looked
+  off). Settings > Camera "3D" switches `View3D` (`scripts/view3d.gd`) on: a Camera3D placed to see the exact
+  picture of the 2D Camera2D, tipped by `TILT_R`. The ground is a quad over that picture's footprint textured
+  by `ground_vp`, a SubViewport sharing the main 2D world (track, kerbs, marks, smoke). Everything drawn in 3D
+  instead (cars, walls, bridges, stand + crowd, trees/rocks, corner boards, clip posts, night lamps) is
+  hidden from the 2D picture with `View3D.FLAT_ONLY`; the World is on `View3D.WORLD_LAYER`, culled from the
+  main viewport while 3D is on. Cars are real meshes built from the design specs: `tools/cars/shapes3d.py`
+  writes `scripts/car_shapes.gd`; rerun it after changing `tools/cars/design.py`. `tools/probe/cars3d.gd`
+  renders every car in 3D. Sun energy is calibrated so the ground matches the 2D colours on both renderers
+  (`SUN_COMPAT` for gl_compatibility); no custom `light()` in the ground shader (it crashed Vulkan on
+  lavapipe). Other cameras never build or run any of it. New scenery needs a 3D version in `View3D._build`.
