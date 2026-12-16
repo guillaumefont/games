@@ -1693,10 +1693,12 @@ func _gen_inserts() -> void:
 	var spec: Dictionary = sim.table.spec
 	if spec.has("lanes"):
 		var g: Array = spec.lanes.guides
+		# four lanes spell C A F E, three spell A F E
+		var off := maxi(0, 4 - (g.size() - 1))
 		for i in g.size() - 1:
 			var cx: float = (g[i] + g[i + 1]) * 0.5
 			insert("lane%d" % i, circle_poly(Vector2(cx, spec.lanes.y0 + 1.4), 1.3, 20), AMBER)
-			label(Table.LANE_NAMES[i + 1], Vector2(cx, spec.lanes.y0 + 1.4), 1.7, GREEN_DARK, 0.0, 0.08, 800)
+			label(Table.LANE_NAMES[i + off], Vector2(cx, spec.lanes.y0 + 1.4), 1.7, GREEN_DARK, 0.0, 0.08, 800)
 	var ramps: Array = spec.get("ramps", [])
 	for i in ramps.size():
 		var c := Board.v2(ramps[i].mouth)
