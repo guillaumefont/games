@@ -23,6 +23,7 @@ W = 48.0
 L = 128.0
 ARC_C = (26.0, 102.0)
 ARC_R = 26.0
+NO_SHOOTER = False
 FLIP_L = (15.2, 15.0)
 FLIP_LEN = 7.6
 FLIP_R1, FLIP_R2 = 1.25, 0.62
@@ -346,9 +347,13 @@ class Board:
 def compile_board(desc, lenient=False):
     """Build the board. lenient (the editor, tools/editor/): don't stop at the first broken rule,
     record each one against its part and build the rest, so every problem shows at once."""
-    global L, ARC_C, SQUARE, SHOOTER_TOP, CORNER_R
+    global L, ARC_C, ARC_R, SQUARE, SHOOTER_TOP, CORNER_R, NO_SHOOTER
     L = float(desc.get("table", {}).get("length", 128.0))
-    ARC_C = (26.0, L - ARC_R)
+    # Guillaume, 2026-12-16 on CARREFOUR: "remove the start lane altogether" so the board is
+    # symmetric: the cabinet is 48 wide and its top arc is centred on the playfield
+    NO_SHOOTER = desc.get("table", {}).get("shooter", True) is False
+    ARC_R = W / 2 if NO_SHOOTER else 26.0
+    ARC_C = (ARC_R, L - ARC_R)
     # Guillaume, 2026-12-12: "shorten the start ramp" -- the shooter lane wall can stop lower,
     # opening the right column (x 48-52) to the playfield above it (`table: {shooter_top: y}`)
     SHOOTER_TOP = float(desc.get("table", {}).get("shooter_top", ARC_C[1]))
@@ -609,6 +614,8 @@ def _bottom(b, d):
     b.solid("wall", "cabinet", [(W, 22), (W, SHOOTER_TOP)], 0.0)
     if SHOOTER_TOP < ARC_C[1]:
         b.spec["shooter_top"] = SHOOTER_TOP
+    if NO_SHOOTER:
+        b.spec["shooter"] = False
 
 
 # ------------------------------------------------------------------ orbits
@@ -1497,7 +1504,7 @@ def _track(b, name, t):
         b.solid("wall", f"track {name} wall", thin, WALL_R)
         b.track_walls.setdefault(name, []).append((len(b.spec["rails"]) - 1, len(b.floor) - 1))
     for p in path:
-        right = (W + 4.0 if p[1] >= SHOOTER_TOP + half else W) - half   # the shooter column opens above its wall
+        right = (W + 4.0 if p[1] >= SHOOTER_TOP + half and not NO_SHOOTER else W) - half   # the shooter column opens above its wall
         if not (half <= p[0] <= right and p[1] <= arch_y(p[0]) - half + 0.01):
             b.must(False, f"Track {name} inside the cabinet", f"its wall leaves the table at {fmt(p)}")
             break

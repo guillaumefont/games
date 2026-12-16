@@ -43,9 +43,9 @@ def render(src, out, fan=None):
         outline = [(0, 0)] + [(x, zm.arch_y(x)) for x in [i * 0.5 for i in range(105)]] + [(52, 0)]
     else:
         outline = [(0, 0)] + [(zm.ARC_C[0] + zm.ARC_R * math.cos(math.radians(a)), zm.ARC_C[1] + zm.ARC_R * math.sin(math.radians(a)))
-                              for a in range(180, -1, -3)] + [(52, 0)]
+                              for a in range(180, -1, -3)] + [(2 * zm.ARC_C[0], 0)]
     d.polygon([P(p) for p in outline], fill=(252, 248, 239), outline=(42, 110, 85))
-    d.rectangle([P((48, getattr(zm, 'SHOOTER_TOP', 101) if b is not None and getattr(zm, 'SHOOTER_TOP', 101) < zm.ARC_C[1] else 101)), P((52, 0))], fill=(236, 228, 210))
+    if not getattr(zm, 'NO_SHOOTER', False): d.rectangle([P((48, getattr(zm, 'SHOOTER_TOP', 101) if b is not None and getattr(zm, 'SHOOTER_TOP', 101) < zm.ARC_C[1] else 101)), P((52, 0))], fill=(236, 228, 210))
     fs = font(14, 'SemiBold')
     grid = (222, 212, 192)
     for i in range(9):
