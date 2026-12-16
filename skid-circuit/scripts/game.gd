@@ -60,6 +60,8 @@ func _ready() -> void:
 	invert = Save.setting("invert", false)
 	Ui.accent = Garage.accent_for(Garage.paint())
 	world.cam_mode = Save.setting("camera", "chase")
+	if not world.cam_mode in World.CAM_MODES:
+		world.cam_mode = "chase"
 	var args := {}
 	for a in OS.get_cmdline_user_args():
 		var kv := a.trim_prefix("--").split("=", true, 1)
@@ -69,6 +71,8 @@ func _ready() -> void:
 	_shot = args.get("shot", "")
 	_shot_at = float(args.get("shot-at", "6"))
 	_shot_when = args.get("shot-when", "")  # "under": as soon as the followed car is under a faded bridge
+	if args.has("cam"):  # screenshots: --cam=chase|tilt|ahead|map (not saved)
+		world.cam_mode = args.cam
 	if args.has("theme"):  # screenshots: --theme=light|dark|auto (saved, like the Settings row)
 		Save.set_setting("theme", args.theme)
 	if args.has("car"):
@@ -603,7 +607,8 @@ func _pick_opts(o: Dictionary) -> Dictionary:
 
 
 func _toggle_camera() -> void:
-	world.cam_mode = "map" if world.cam_mode == "chase" else "chase"
+	var i := World.CAM_MODES.find(world.cam_mode)
+	world.cam_mode = World.CAM_MODES[(i + 1) % World.CAM_MODES.size()]
 	Save.set_setting("camera", world.cam_mode)
 
 
@@ -1382,7 +1387,8 @@ func show_settings() -> void:
 	hud.screen.set_meta("sub", true)
 	hud.button(v, "Touch wheel: %s" % ("inverted" if invert else "normal"), "invert")
 	hud.note(v, "Turn the wheel at the bottom: put a finger on it (or anywhere) and turn it round.", 15)
-	hud.button(v, "Camera: %s" % ("turns with the car" if world.cam_mode == "chase" else "north up"), "camera")
+	hud.button(v, "Camera: %s" % {"chase": "classic", "tilt": "tilted", "ahead": "look-ahead", "map": "north up"}.get(world.cam_mode, "classic"), "camera")
+	hud.note(v, "Classic turns with the car. Tilted tips it forward to show more road ahead. Look-ahead turns with the road coming up.", 15)
 	hud.button(v, "Sound: %s" % ("off" if sfx.muted else "on"), "mute")
 	hud.button(v, "Music: %s" % ("off" if not sfx.music_on else "on"), "music")
 	var th := str(Save.setting("theme", "auto"))

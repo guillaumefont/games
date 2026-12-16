@@ -30,7 +30,14 @@ var ice := false  # a frozen lake: snow spray off a slide, white scratches inste
 var race: Sim.Race
 var bounds := Rect2()
 var cam: Camera2D
-var cam_mode := "chase"  # "chase": turns with the car; "map": north up
+## "chase": turns with the car (the default); "tilt": the same, tipped forward so more road
+## shows ahead; "ahead": turns with the road a little ahead, car lower on screen; "map": north up
+## (Guillaume, 2026-12-16: "can't see the shape of the upcoming curve", tilt and look-ahead to try)
+var cam_mode := "chase"
+const CAM_MODES := ["chase", "tilt", "ahead", "map"]
+const TILT_R := 0.6  # depth of the screen's bottom row over its top row (see tilt.gdshader)
+const TILT_CAR_Y := 0.68  # where the car sits down the tilted screen (0 top, 1 bottom)
+var _tilt_layer: CanvasLayer
 var zoom_mul := 1.0
 var shake := 0.0
 var kick := 0.0
@@ -111,6 +118,20 @@ func setup(t: Sim.Track) -> void:
 	if cam == null:
 		cam = Camera2D.new()
 		cam.ignore_rotation = false
+	# the tilt: the world as drawn so far (ground, cars, night, clip guide) re-projected, under
+	# the screen-space arrows (layer 4) and the HUD (layer 5)
+	_tilt_layer = CanvasLayer.new()
+	_tilt_layer.layer = 3
+	var warp := ColorRect.new()
+	warp.set_anchors_preset(Control.PRESET_FULL_RECT)
+	warp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/tilt.gdshader")
+	mat.set_shader_parameter("near_ratio", TILT_R)
+	warp.material = mat
+	_tilt_layer.add_child(warp)
+	_tilt_layer.visible = false
+	add_child(_tilt_layer)
 	if cam.get_parent():
 		cam.get_parent().remove_child(cam)
 	add_child(cam)
@@ -593,36 +614,80 @@ func update_camera(dt: float, view: Vector2) -> void:
 		return
 	var p := focus
 	var spd := Vector2(p.vx, p.vy).length()
-	var chase := cam_mode == "chase"
+	var chase := cam_mode != "map"
+	var tilt := cam_mode == "tilt"
+	var ahead := cam_mode == "ahead"
+	if _tilt_layer:
+		_tilt_layer.visible = tilt
 	# the faster you go the more road you see: the view widens with speed, so a sharp bend after
-	# a straight shows up in time. The camera follows only the car (Guillaume, 2026-12-05: a lean
-	# toward the road ahead felt weird)
+	# a straight shows up in time. The classic camera follows only the car (Guillaume, 2026-12-05:
+	# a lean toward the road ahead felt weird)
 	# zoomed in ~15% (Guillaume, 2026-12-07: "zoom in a bit more"), still widening with speed
 	var span: float = (12.0 + spd * 0.5 + kick * 6.0) * (1.0 if chase else 1.25) * zoom_mul
 	span *= 0.8 + 0.2 / maxf(0.5, minf(view.x, view.y) / maxf(view.x, view.y))
+	# tilted: the picture is magnified where the car sits, so take in that much more around it
+	# and the car keeps its size
+	var tz := _tilt_depth(TILT_CAR_Y)
+	if tilt:
+		span /= tz
 	var cur_span: float = minf(view.x, view.y) / cam.zoom.x
 	var new_span := cur_span + (span - cur_span) * (1.0 - exp(-dt * 2.0))
 	cam.zoom = Vector2.ONE * (minf(view.x, view.y) / new_span)
 	var dir := atan2(p.vy, p.vx) if spd > 3.0 else p.h
+	if ahead:
+		dir = _road_aim(p, spd, dir)
 	var tall := new_span * view.y / minf(view.x, view.y)  # the screen's height, in metres
 	# portrait: the car sits a little below the middle, clear of the thumb on the wheel
 	# (Guillaume, 2026-12-05: at 80% down the thumb hid it); landscape: lower, seeing far ahead
 	var portrait := tall > new_span * 1.05
-	var la := minf(10.0 + spd * (0.6 if portrait else 0.45), tall * (0.1 if portrait else 0.28)) if chase else minf(1.0, spd / 45.0) * 0.55 * spd
+	var la: float
+	if tilt:
+		# the camera centre goes where the tilted car row lands in the flat picture
+		la = (1.0 - (tz - TILT_R) / (1.0 - TILT_R) - 0.5) * tall
+	elif ahead:
+		la = minf(14.0 + spd * 0.8, tall * (0.22 if portrait else 0.3))
+	elif chase:
+		la = minf(10.0 + spd * (0.6 if portrait else 0.45), tall * (0.1 if portrait else 0.28))
+	else:
+		la = minf(1.0, spd / 45.0) * 0.55 * spd
 	var target := Vector2(p.x, p.y) + Vector2(cos(dir), sin(dir)) * la
-	cam.position = cam.position.lerp(target, 1.0 - exp(-dt * 6.0))
+	cam.position = cam.position.lerp(target, 1.0 - exp(-dt * (4.0 if ahead else 6.0)))
 	var want := dir + PI / 2.0 if chase else 0.0
-	cam.rotation += Sim.wrap_angle(want - cam.rotation) * (1.0 - exp(-dt * 4.0))
+	cam.rotation += Sim.wrap_angle(want - cam.rotation) * (1.0 - exp(-dt * (2.5 if ahead else 4.0)))
 	shake = maxf(0.0, shake - dt * 4.0)
 	kick = maxf(0.0, kick - dt * 1.2)
 	cam.offset = Vector2(_rng.randf() - 0.5, _rng.randf() - 0.5) * shake * 1.6 if shake > 0.0 else Vector2.ZERO
+
+
+## Depth (1 at the top row, TILT_R at the bottom) of the tilted screen's row at oy (0 top, 1 bottom).
+func _tilt_depth(oy: float) -> float:
+	return 1.0 / lerpf(1.0, 1.0 / TILT_R, oy)
+
+
+## Look-ahead: the direction to the road a little way ahead (averaged over three points along the
+## centreline), so a bend turns into view before the car gets there. Falls back to the car's
+## heading when it is far off the road (spun, on the grass).
+func _road_aim(p: Sim.Car, spd: float, fallback: float) -> float:
+	var t := track
+	if t == null or t.n == 0 or absf(p.off) > t.wall:
+		return fallback
+	var reach := 16.0 + spd * 0.7
+	var sum := Vector2.ZERO
+	for f in [0.5, 1.0, 1.5]:
+		var k := (p.idx + int(reach * f / t.ds)) % t.n
+		var d := Vector2(t.x[k] - p.x, t.y[k] - p.y)
+		if d.length() > 0.1:
+			sum += d.normalized()
+	# keep a share of the car's own travel, so the view never swings far from where it is going
+	sum += Vector2(cos(fallback), sin(fallback)) * 0.75
+	return sum.angle() if sum.length() > 0.1 else fallback
 
 
 func snap_camera() -> void:
 	if focus == null:
 		return
 	cam.position = Vector2(focus.x, focus.y) + Vector2(cos(focus.h), sin(focus.h)) * 18.0
-	cam.rotation = focus.h + PI / 2.0 if cam_mode == "chase" else 0.0
+	cam.rotation = focus.h + PI / 2.0 if cam_mode != "map" else 0.0
 	cam.zoom = Vector2.ONE * 12.0
 
 

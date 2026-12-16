@@ -122,6 +122,13 @@ func run() -> void:
 	await click(res.get_global_rect().get_center())
 	await frames(3)
 	check(not game.paused and game.sim.t > t0, "Resume carries on")
+	# the phone's back button pauses, and resumes from the pause card
+	game.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	await frames(2)
+	check(game.paused and game.hud.card_kind == "pause", "the back button opens the pause menu")
+	game.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	await frames(2)
+	check(not game.paused, "back again resumes")
 	# keys
 	var k := InputEventKey.new()
 	k.physical_keycode = KEY_LEFT
