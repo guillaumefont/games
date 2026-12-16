@@ -37,7 +37,6 @@ var ground_mat: ShaderMaterial
 var _built := false
 var _cars: Array = []  # [Sim.Car, Node3D, front wheels: Array[Node3D]]
 var _race: Sim.Race
-var _head: SpotLight3D
 var _crowd_mat: ShaderMaterial
 var _guide_layer: Node
 var _ground_sheet: MeshInstance3D
@@ -100,9 +99,6 @@ func set_race(r: Sim.Race) -> void:
 	if not _built:
 		return
 	_car_race = r
-	if _head:
-		_head.queue_free()
-		_head = null
 	for c in _cars:
 		c[1].queue_free()
 	_cars.clear()
@@ -111,18 +107,13 @@ func set_race(r: Sim.Race) -> void:
 	for c: Sim.Car in r.cars:
 		var node := make_car(c.model, c.color)
 		if world.night:
-			set_car_glow(node, Night.CAR_GLOW_PLAYER if c.is_player else Night.CAR_GLOW)
+			_car_mat(node).set_shader_parameter("night_tex", world.night.light_map())
+			_car_mat(node).set_shader_parameter("night_on", 1.0)
 		add_child(node)
 		_cars.append([c, node, node.get_meta("front")])
-	if world.night:
-		_head = SpotLight3D.new()
-		_head.light_color = Night.HEAD
-		_head.light_energy = 6.0
-		_head.spot_range = 40.0
-		_head.spot_angle = 32.0
-		_head.spot_attenuation = 0.6
-		_head.shadow_enabled = false
-		add_child(_head)
+	# no real headlight at night: every car's beams are painted in the night's light map, which lights
+	# the ground and the cars it reaches (Guillaume, 2026-12-16: "The lighting from my headlights can
+	# be faked as well")
 
 
 # ---------------------------------------------------------------------------------------
@@ -142,7 +133,7 @@ func _process(_dt: float) -> void:
 	var ct := (Transform2D(c2.rotation, Vector2.ONE / c2.zoom, 0.0, centre) * Transform2D(0.0, -view * 0.5)).affine_inverse()
 	ground_vp.canvas_transform = ct
 	_place_camera(ct, view)
-	_sync_cars()
+	_sync_cars(ct, view)
 	if _crowd_mat and _race:
 		var pts := PackedVector3Array()
 		for k in mini(_race.cars.size(), 8):
@@ -181,7 +172,10 @@ func _place_camera(ct: Transform2D, view: Vector2) -> void:
 		_ground_sheet.transform = Transform3D(Basis(Vector3(ax.x, 0.0, ax.y), Vector3.UP, Vector3(ay.x, 0.0, ay.y)), Vector3(mid.x, 0.0, mid.y))
 
 
-func _sync_cars() -> void:
+func _sync_cars(ct: Transform2D, view: Vector2) -> void:
+	# a map point's place in the night's light map: the 2D camera's view of it, over the screen size
+	var nu := Vector3(ct.x.x, ct.y.x, ct.origin.x) / view.x
+	var nv := Vector3(ct.x.y, ct.y.y, ct.origin.y) / view.y
 	for e in _cars:
 		var c: Sim.Car = e[0]
 		var node: Node3D = e[1]
@@ -190,10 +184,12 @@ func _sync_cars() -> void:
 			y = world.bridge_hgt[c.idx] * BRIDGE_TOP
 		node.position = Vector3(c.x, y, c.y)
 		node.rotation = Vector3(0.0, -c.h, 0.0)
+		if world.night:
+			var m := _car_mat(node)
+			m.set_shader_parameter("night_u", nu)
+			m.set_shader_parameter("night_v", nv)
 		for wn: Node3D in e[2]:
 			wn.rotation.y = -c.steer * 0.45
-		if _head and c == world.focus:
-			_head.global_transform = Transform3D(Basis.from_euler(Vector3(-0.28, -c.h - PI / 2.0, 0.0)), node.position + Vector3(cos(c.h) * 1.6, 0.9, sin(c.h) * 1.6))
 
 
 # ---------------------------------------------------------------------------------------
@@ -714,13 +710,12 @@ static func make_car(model: int, col: Color) -> Node3D:
 	return root
 
 
-## A car's own light at night (0 = none): see the car shader's glow.
-static func set_car_glow(car: Node3D, k: float) -> void:
+## A car's body material (the car shader).
+static func _car_mat(car: Node3D) -> ShaderMaterial:
 	for n in car.get_children():
 		if n is MeshInstance3D:
-			var m := (n as MeshInstance3D).get_surface_override_material(0)
-			if m is ShaderMaterial:
-				(m as ShaderMaterial).set_shader_parameter("glow", k)
+			return (n as MeshInstance3D).get_surface_override_material(0) as ShaderMaterial
+	return null
 
 
 static func car_shader() -> Shader:
@@ -738,10 +733,16 @@ uniform sampler2D mask : filter_linear_mipmap;
 uniform vec4 paint : source_color = vec4(1.0, 0.48, 0.1, 1.0);
 uniform float ref = 0.70;
 uniform float depth = 0.6;
-// at night a car carries a light of its own (Night.CarLights' glow in 2D), so it never sinks into
-// the dark blue (Guillaume, 2026-12-16: "Cars too dark at night"): this share of its colour shines
-uniform float glow = 0.0;
+// at night a car catches the light of the night's light map (lamps, every car's headlights and
+// its own glow; Night), as the ground does, read at the car's place on the map: the cars are lit
+// by the circuit's lamps and each other's beams for the price of one texture lookup (Guillaume,
+// 2026-12-16: "Cars too dark at night", and he expected the lamps and headlights to light them)
+uniform sampler2D night_tex : filter_linear;
+uniform float night_on = 0.0;
+uniform vec3 night_u;  // map point (x, y, 1) -> the light map's u, v
+uniform vec3 night_v;
 varying vec2 puv;
+varying vec2 luv;
 varying float v_side;
 varying float v_h;
 void vertex() {
@@ -751,6 +752,8 @@ void vertex() {
 	puv = vec2(p.x / 5.0 + 0.5, p.y / 2.5 + 0.5);
 	v_side = s;
 	v_h = VERTEX.y;
+	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	luv = vec2(dot(vec3(wp.xz, 1.0), night_u), dot(vec3(wp.xz, 1.0), night_v));
 }
 vec3 to_linear(vec3 c) { return pow(c, vec3(2.2)); }
 void fragment() {
@@ -772,7 +775,9 @@ void fragment() {
 	// the sills are darker
 	col *= mix(1.0, 0.55, v_side * (1.0 - smoothstep(0.15, 0.45, v_h)));
 	ALBEDO = to_linear(col);
-	EMISSION = ALBEDO * glow;
+	if (night_on > 0.0) {
+		EMISSION = ALBEDO * texture(night_tex, clamp(luv, vec2(0.0), vec2(1.0))).rgb * night_on;
+	}
 	ROUGHNESS = mix(0.85, 0.35, m);
 	SPECULAR = mix(0.2, 0.6, m);
 }
