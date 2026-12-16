@@ -385,3 +385,8 @@ physics, drafting, road dirt".
   renders every car in 3D. Sun energy is calibrated so the ground matches the 2D colours on both renderers
   (`SUN_COMPAT` for gl_compatibility); no custom `light()` in the ground shader (it crashed Vulkan on
   lavapipe). Other cameras never build or run any of it. New scenery needs a 3D version in `View3D._build`.
+- **Shallow drifts carry on** (Guillaume, 2026-12-16: "the angle is not big enough, so you end up ending your
+  drift too soon ... you just get on grip and it stops your drift"). On the touch wheel, a thumb that dips under
+  the slide point while sliding that way no longer snaps the car back to grip: down to `sustain_band` (0.6) of
+  the slide point it holds a shallower angle (less wheel, less angle); below that, a gentle steer grips as
+  before so you can still follow the road out of a bend. Keyboard unchanged. `tools/probe/shallow.gd` shows it.

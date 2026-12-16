@@ -682,6 +682,7 @@ func _blocks() -> void:
 		# style "fill": a small filler between walls, drawn like the walls so it reads as one piece
 		var fill: bool = bl.get("style", "") == "fill"
 		var hgt := 2.4 if bank or fill else (1.0 if bl.get("low", false) else 2.9)
+		hgt = float(bl.get("h", hgt))    # a taller block (board 3: the ramp block, its lift tower)
 		var col := GREEN_DARK if bank else (GREEN if fill else WOOD)
 		prism(soft(poly, 0.4), 0.0, hgt, mat(col, 0.8))
 
@@ -1738,6 +1739,8 @@ func _gen_inserts() -> void:
 			label(Table.LANE_NAMES[i + off], Vector2(cx, spec.lanes.y0 + 1.4), 1.7, GREEN_DARK, 0.0, 0.08, 800)
 	var ramps: Array = spec.get("ramps", [])
 	for i in ramps.size():
+		if ramps[i].get("fed", false):
+			continue    # a rail out of a block: no mouth to shoot
 		var c := Board.v2(ramps[i].mouth)
 		var d := Board.v2(ramps[i].dir).normalized()
 		# the arrows are back (Guillaume, 2026-12-15: the beacons were "not readable"); they still
@@ -2049,6 +2052,8 @@ class PlayfieldArt extends Node2D:
 		var names := ["NOISETTE", "ALLONGÉ"]
 		var ramps: Array = spec.get("ramps", [])
 		for i in ramps.size():
+			if ramps[i].get("fed", false):
+				continue
 			var c := Vector2(ramps[i].mouth[0], ramps[i].mouth[1])
 			var d := Vector2(ramps[i].dir[0], ramps[i].dir[1]).normalized()
 			var p := d.orthogonal()

@@ -846,6 +846,7 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 	# turns on its tyres and never turns its nose faster than the path; past it, the wheel asks for
 	# an angle (more wheel, more angle and a tighter line) and the nose settles on it.
 	var depth := 0.0
+	var sustain := false
 	# Countersteer catches the slide (Guillaume, 2026-12-15: "when I overshoot the drift, it's over
 	# ... when I overshoot, I want to overcorrect"). Before this, a wheel turned against a slide
 	# either killed it (the car gripped and turned out of the bend) or, past the slide point, flung
@@ -869,7 +870,19 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 			depth = clampf((ramp - from) / (1.0 - from), 0.0, 1.0)
 		var b0: float = gk(tun, "angle_from", ground)
 		var pr: float = max_dva / dt  # the path bends as hard as the tyres allow
-		if depth <= 0.0:
+		if depth <= 0.0 and c.in_analog and dir * bs > tun.get("sustain_from", 0.12) and a >= s0c * tun.get("sustain_band", 0.6):
+			# Under the slide point while already sliding this way (Guillaume, 2026-12-16: "the
+			# angle is not big enough, so you end up ending your drift too soon ... you just get on
+			# grip and it stops your drift"): the slide carries on at a shallower angle, less wheel
+			# less angle. Below that band (a gentle steer to follow the road out of the bend), the
+			# car grips as before. Before, the car gripped at once and the
+			# catch straightened it in a fraction of a second, so a thumb dipping a little under
+			# the slide point ended the drift.
+			sustain = true
+			var want_s: float = dir * b0 * clampf(a / s0c, 0.0, 1.0)
+			w = clampf(dir * pr + gk(tun, "hold", ground) * tun.get("sustain_k", 0.6) * wrap_angle(want_s - bs), -tun.drift * 1.4, tun.drift * 1.4)
+			max_dva *= 0.85
+		elif depth <= 0.0:
 			# gripping: the nose turns no faster than the path can follow (no creeping slide)
 			w = clampf(w, -pr, pr) - clampf(bs * tun.catch, -2.5, 2.5)
 		else:
@@ -883,7 +896,7 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 
 	# direction of travel follows the nose: snappy in a gentle turn, lagging in a hard one
 	var follow: float = 12.0 - (12.0 - tun.slide) * clampf((ramp - from) / (1.0 - from), 0.0, 1.0) * minf(1.0, c.s / 20.0)
-	if depth > 0.0:
+	if depth > 0.0 or sustain:
 		follow = tun.slide
 	var e := wrap_angle(c.h - c.va)
 	var dva := e * minf(1.0, follow * dt)
