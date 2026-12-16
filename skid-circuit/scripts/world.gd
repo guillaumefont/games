@@ -916,10 +916,21 @@ class LiftMesh:
 class CarSprite:
 	extends Node2D
 	var car: Sim.Car
+	var _va := INF
+	var lean := 0.0  # metres the body sways sideways over its shadow (tall cars: Sim.CLASSES roll)
 
 	func sync() -> void:
 		position = Vector2(car.x, car.y)
 		rotation = car.h
+		# body lean (Guillaume, 2026-12-16: the ice pickups are tall and wallowy, they lean): the
+		# body swings to the outside of the turn, by the cornering force, and settles slowly
+		var roll: float = car.tun.get("roll", 0.0) if not car.tun.is_empty() else 0.0
+		if roll > 0.0:
+			var dt := get_process_delta_time()
+			if _va != INF and dt > 0.0:
+				var lat := car.s * Sim.wrap_angle(car.va - _va) / dt / Sim.G  # in g, + = turning right
+				lean = lerpf(lean, -clampf(lat, -1.2, 1.2) * 0.2 * roll, clampf(dt * 4.0, 0.0, 1.0))
+			_va = car.va
 		queue_redraw()
 
 	func _draw() -> void:
@@ -928,7 +939,7 @@ class CarSprite:
 		if w and w.lift_cam > 0.0:
 			Garage.draw_car_lifted(self, car.model, car.color, braking, World.SUN.rotated(-rotation), _lift.bind(w))
 		else:
-			Garage.draw_car(self, car.model, car.color, car.steer, braking, World.SUN.rotated(-rotation))
+			Garage.draw_car(self, car.model, car.color, car.steer, braking, World.SUN.rotated(-rotation), false, false, lean)
 		if car.is_player:
 			if w and w.lift_cam > 0.0:
 				draw_set_transform_matrix(_lift(Garage.BODY_H, w))

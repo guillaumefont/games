@@ -81,7 +81,10 @@ const TUNING := {
 ## only a little slower: loose, but calm. (A slide still scrubs speed like any car's: that is how you
 ## slow for the bend on gravel. With less scrub, a test driver went into the trees 4x as often.)
 const CLASSES := {
-	"gt": {},
+	# "street" (Guillaume, 2026-12-16: the tarmac's serious class, replacing the supercar GTs):
+	# front-engined rear-drive drift coupes and saloons, on the reference feel the game was tuned on
+	"street": {},
+	"gt": {},  # retired (the supercar GTs): kept so an old run's class still resolves
 	# "muscle" (Guillaume, 2026-12-07: muscle cars don't race the others, their handling and
 	# performance should be different): big power, little grip. It pulls hard off the corner, the tail
 	# steps out early and wide, and it comes back lazily: you steer it with the slide.
@@ -104,6 +107,35 @@ const CLASSES := {
 		"accel": 0.5,
 		"top_k": 0.96,       # a touch slower flat out (on tarmac, against GT cars)
 	},
+	# "buggy" (Guillaume, 2026-12-16: the dirt's playful class, "slower but very slippery and fun"):
+	# light open buggies. Less grip on gravel than a rally car, the tail goes the moment you ask and
+	# swings wide, and it comes back lazily; a lower top speed keeps that slide in hand. The top
+	# buggies are more planted through their Control rating.
+	"buggy": {
+		"loose": 0.76,       # rally cars keep 0.9 of their grip on gravel
+		"top_k": 0.86,       # slower
+		"accel": 0.52,
+		"drift_delay": 0.3,  # lets go at once
+		"slide": 1.6,        # the path lags the nose a lot: big, floaty slides
+		"catch": 3.0,        # and straightens lazily
+		"grass_mu": 0.74,    # the verge is just looser dirt
+		"grass_top": 22.0,
+	},
+	# "pickup" (Guillaume, 2026-12-16: the ice's playful class, ice-racing pickups: "tall, heavy,
+	# slow, wallowy", they lean and slide a lot). Studs, but heavy: less grip than the ice cars,
+	# slow to pull and to turn in, long lazy slides; the body leans in the world (World draws it).
+	"pickup": {
+		"ice": 0.52,         # studded, but heavy (ice cars keep 0.62)
+		"top_k": 0.9,
+		"accel": 0.36,       # heavy: slow to pull
+		"grip": 0.95,        # a lazy turn-in
+		"drift_delay": 0.46,
+		"slide": 1.5,        # the direction of travel lags far behind the nose
+		"catch": 2.6,        # and the body comes back slowly
+		"grass_mu": 0.6,
+		"grass_top": 16.0,
+		"roll": 1.0,         # body lean, drawn
+	},
 	# "ice" (Guillaume, 2026-12-15: "develop dedicated cars as well ... not yet for ice"): studded
 	# tyres and four-wheel drive, raced on the ice tracks only. They keep far more grip on ice than a
 	# road car would, slide long and lazily, and come back gently when you let go.
@@ -122,7 +154,29 @@ const CLASSES := {
 ## Roadster; Rally = Arches (2010s), Hybrid (2020). The first of each is the
 ## class's starter. Retired models (Formula, the old Rally) are in none.
 ## Ice = Frost (a studded hatch), Fjord (a four-wheel-drive saloon), Aurora (a wide ice racer).
-const CLASS_MODELS := {"gt": [6, 0, 1, 7], "muscle": [4, 3], "rally": [8, 9], "ice": [10, 11, 12]}
+## 2026-12-16 (Guillaume, worlds): three worlds, two classes each, about five cars a class from a
+## starter up (Garage.MODELS order; the first is the starter, owned from the start). The supercar
+## GTs (Dart, Wedge, Proto, Speedster) were retired for the street drift class.
+const CLASS_MODELS := {
+	"street": [13, 14, 15, 16, 17],  # Notch, Box, Slide, Rotor, Kaiju
+	"muscle": [4, 3, 18, 19, 20],    # Muscle, Roadster, Fastback, Brute, Outlaw
+	"rally": [21, 8, 22, 23, 9],     # Pocket, Arches, Ridge, Storm, Hybrid
+	"buggy": [24, 25, 26, 27, 28],   # Dune, Scamp, Rail, Stinger, Talon
+	"ice": [10, 29, 11, 30, 12],     # Frost, Sleet, Fjord, Taiga, Aurora
+	"pickup": [31, 32, 33, 34, 35],  # Mule, Ranch, Hauler, Yeti, Mammoth
+}
+## The worlds (Guillaume, 2026-12-16: "pick the world first", then the cars and tracks of that
+## ground): each ground and its two classes, a serious one first and a playful one.
+const WORLDS := {"tarmac": ["street", "muscle"], "gravel": ["rally", "buggy"], "ice": ["ice", "pickup"]}
+const WORLD_NAMES := {"tarmac": "Tarmac", "gravel": "Dirt", "ice": "Ice"}
+
+
+## The world (ground) a class drives on.
+static func world_of(cls: String) -> String:
+	for w in WORLDS:
+		if WORLDS[w].has(cls):
+			return w
+	return "tarmac"
 ## A garage car's ratings (Garage.MODELS rating, 1-10), for drifting (Guillaume, 2026-12-12: the
 ## acceleration / top speed / grip ratings were "tuned for racing, not for drifting"; he picked
 ## Power, Angle and Control). Grip as its own rating made a car drift worse (a straighter, slower
@@ -138,15 +192,18 @@ const CLASS_MODELS := {"gt": [6, 0, 1, 7], "muscle": [4, 3], "rally": [8, 9], "i
 ## difference from it, so the numbers in the garage compare across classes. Rivals drive the class
 ## as tuned.
 const CLASS_RATING := {
+	"street": {"pow": 2, "ang": 4, "ctl": 6},  # the Notch drives the reference feel as tuned
 	"gt": {"pow": 3, "ang": 3, "ctl": 4},
+	"buggy": {"pow": 3, "ang": 7, "ctl": 3},
+	"pickup": {"pow": 2, "ang": 7, "ctl": 2},
 	"muscle": {"pow": 5, "ang": 5, "ctl": 2},
 	"rally": {"pow": 4, "ang": 6, "ctl": 5},
 	"ice": {"pow": 3, "ang": 6, "ctl": 4},
 }
 
 
-static func rating_tuning(tun: Dictionary, r: Dictionary, cls := "gt") -> void:
-	var b: Dictionary = CLASS_RATING.get(cls, CLASS_RATING.gt)
+static func rating_tuning(tun: Dictionary, r: Dictionary, cls := "street") -> void:
+	var b: Dictionary = CLASS_RATING.get(cls, CLASS_RATING.street)
 	var p: float = r.get("pow", b.pow) - b.pow
 	var a: float = r.get("ang", b.ang) - b.ang
 	var c: float = r.get("ctl", b.ctl) - b.ctl
@@ -160,27 +217,20 @@ static func rating_tuning(tun: Dictionary, r: Dictionary, cls := "gt") -> void:
 
 
 ## The names shown in menus. Read class labels from here.
-const CLASS_NAMES := {"gt": "GT", "muscle": "Muscle", "rally": "Rally", "ice": "Ice"}
+const CLASS_NAMES := {"street": "Street", "gt": "GT", "muscle": "Muscle", "rally": "Rally", "buggy": "Buggy", "ice": "Ice", "pickup": "Pickup"}
 
 
 static func class_of(model: int) -> String:
 	for k in CLASS_MODELS:
 		if CLASS_MODELS[k].has(model):
 			return k
-	return "gt"
+	return "street"
 
 
 ## The classes a track is raced by: tarmac circuits are shared by GT and Muscle (separate races,
 ## Guillaume 2026-12-07), gravel stages are the rally class's alone.
 static func track_classes(def: Dictionary) -> Array:
-	if def.has("class"):
-		return [def.class]
-	match ground_of(def):
-		"gravel":
-			return ["rally"]
-		"ice":
-			return ["ice"]
-	return ["gt", "muscle"]
+	return WORLDS.get(ground_of(def), WORLDS.tarmac)
 
 
 ## The ground a track is on: "tarmac", "gravel" (dirt) or "ice".

@@ -604,6 +604,9 @@ func _lock_tube() -> void:
 	var sl: Array[Vector2] = sim.table.lock_slots
 	if sl.size() < 2:
 		return
+	if sim.table.lock_vertical:
+		_lock_tube_upright()
+		return
 	var y := sim.table.lock_z + Table.BALL_R
 	var pts: Array[Vector2] = []
 	pts.append(sl[0] - (sl[1] - sl[0]).normalized() * 1.5)
@@ -630,6 +633,40 @@ func _lock_tube() -> void:
 		var n := add_mesh(ring, mat(ZINC, 0.3, 0.7), v3(q, y))
 		var d := (pts[1] - pts[0]) if q == pts[0] else (pts[-1] - pts[-2])
 		n.basis = Basis(Quaternion(Vector3.UP, Vector3(d.x, 0.0, -d.y).normalized()))
+
+
+## La Cafetiere's upright tube (spec.lock.vertical; Guillaume, 2026-12-16: the ball "disappears
+## into the hole downwards and shoots back up into a vertical tube", like the clear tubes on a
+## barista bar): a glass tube standing on the block, a zinc collar at its foot, a zinc cap and a red
+## knob on top, thin zinc rings marking each ball's place.
+func _lock_tube_upright() -> void:
+	var sl: Array[Vector2] = sim.table.lock_slots
+	var c := Vector2.ZERO
+	for q in sl:
+		c += q
+	c /= sl.size()
+	var g := StandardMaterial3D.new()
+	g.albedo_color = Color(0.8, 0.93, 1.0, 0.32)
+	g.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	g.roughness = 0.05
+	g.metallic_specular = 0.9
+	g.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var chrome := mat(ZINC, 0.15, 0.9)
+	var r := Table.BALL_R + 0.25
+	var base := sim.table.lock_z - 0.95
+	var top := sim.table.lock_z + sl.size() * Table.BALL_R * 2.0 + 0.6
+	cyl(r, r, top - base, v3(c, (base + top) * 0.5), g, 28)
+	cyl(r + 0.35, r + 0.45, 0.9, v3(c, base + 0.45), chrome, 28)
+	cyl(r + 0.35, r + 0.35, 0.5, v3(c, top + 0.25), chrome, 28)
+	var knob := SphereMesh.new()
+	knob.radius = 0.6
+	knob.height = 1.2
+	add_mesh(knob, mat(RED, 0.4), v3(c, top + 0.6))
+	for q in sl.size():
+		var ring := TorusMesh.new()
+		ring.inner_radius = r - 0.02
+		ring.outer_radius = r + 0.12
+		add_mesh(ring, chrome, v3(c, sim.table.lock_z + (q + 1) * Table.BALL_R * 2.0))
 
 
 ## Solid islands (spec.blocks): wood blocks filling the dead space between parts, a standup
@@ -1290,19 +1327,17 @@ func _inset_kickers() -> void:
 		# the plunger head at the bottom of the pocket, pointing straight up the outlane
 		var k := Node3D.new()
 		add_child(k)
-		# drawn to be seen (Guillaume, 2026-12-15: the outlane plungers were "not visible enough"):
-		# a red head on a zinc rod with its spring, like the main plunger
-		box(Vector3(1.9, 0.75, 0.8), v3(c + Vector2(0, -2.2), 2.45), mat(RED, 0.45), 0.0, k)
-		box(Vector3(1.9, 0.12, 0.82), v3(c + Vector2(0, -2.2), 2.85), mat(WHITE, 0.5), 0.0, k)
-		var rod := cyl(0.18, 0.18, 1.4, v3(c + Vector2(0, -3.2), 2.45), mat(ZINC, 0.25, 0.8), 10, k)
-		rod.rotation.x = PI / 2
-		for q in 4:
-			var coil := TorusMesh.new()
-			coil.inner_radius = 0.26
-			coil.outer_radius = 0.38
-			coil.rings = 12
-			coil.ring_segments = 6
-			add_mesh(coil, mat(ZINC, 0.25, 0.8), v3(c + Vector2(0, -2.75 - q * 0.28), 2.45), k).rotation.x = PI / 2
+		# drawn to be seen (Guillaume, 2026-12-15: the outlane plungers were "not visible enough")
+		# a piston (Guillaume, 2026-12-16, picked from four designs): a zinc sleeve with a red
+		# domed cap poking out toward the outlane
+		var sleeve := cyl(0.55, 0.55, 1.5, v3(c + Vector2(0, -3.0), 2.85), mat(ZINC, 0.25, 0.85), 20, k)
+		sleeve.rotation.x = PI / 2
+		var cap := cyl(0.45, 0.45, 0.7, v3(c + Vector2(0, -2.0), 2.85), mat(RED, 0.4), 20, k)
+		cap.rotation.x = PI / 2
+		var dome := SphereMesh.new()
+		dome.radius = 0.45
+		dome.height = 0.9
+		add_mesh(dome, mat(RED, 0.4), v3(c + Vector2(0, -1.65), 2.85), k)
 		if side == 0:
 			kicker = k
 		else:

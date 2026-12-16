@@ -98,6 +98,7 @@ static func build(t: Table, spec: Dictionary) -> void:
 	for q in spec.get("lock", {}).get("slots", []):
 		t.lock_slots.append(v2(q))
 	t.lock_z = float(spec.get("lock", {}).get("z", 2.6))
+	t.lock_vertical = spec.get("lock", {}).get("vertical", false)
 	t.square_corner = spec.get("corner", "") == "square"
 	t.corner_r = float(spec.get("corner_r", 5.0))
 	_cabinet(t, spec)
