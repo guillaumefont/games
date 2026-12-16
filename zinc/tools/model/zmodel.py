@@ -954,6 +954,24 @@ def _ramp(b, rid, r, i):
         spec["ring"] = True
     if min(z[min(len(z) - 1, 4):]) < BALL + 0.5 if len(z) > 4 else False:
         spec["floor_sides"] = True  # low somewhere past its mouth: its sides are walls on the floor too
+        # Guillaume, 2026-12-12: a lane needs only 3 cm under a ramp. Where this ramp crosses a lane it
+        # is `over` at that height or more, its low sides stay off the floor, or they'd wall the lane off
+        # (opt in with `lane_open: true`: ENSEMBLE's ramp 3 loop over the back lane)
+        runs, a_ = [], None
+        for k, q in (enumerate(path) if r.get("lane_open") else []):
+            inside = z[k] >= LANE_UNDER_CLEAR and any(
+                o.startswith("track ") and o[6:] in b.track_geo and min(
+                    seg_dist(q, u, v) for u, v in zip(b.track_geo[o[6:]], b.track_geo[o[6:]][1:]))
+                < float((b.d.get("tracks") or {}).get(o[6:], {}).get("width", 5.0)) / 2 + half + 0.4
+                for o in r.get("over", []))
+            if inside and a_ is None:
+                a_ = cum[k]
+            elif not inside and a_ is not None:
+                runs.append([round(a_, 2), round(cum[k - 1], 2)]); a_ = None
+        if a_ is not None:
+            runs.append([round(a_, 2), round(cum[-1], 2)])
+        if runs:
+            spec["lane_over"] = runs
     if r.get("from") == "plunger":
         spec["exit_keep"] = 1.0     # a launch ramp only guides the launch: it keeps its speed
     if "exit_keep" in r:
