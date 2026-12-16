@@ -128,6 +128,15 @@ func _lock_rules(spec: Dictionary) -> void:
 	check(_stored(sim) == 1 and sim.balls_live() == 1, "1st ball stored, a new one served")
 	_sink(sim)
 	check(_stored(sim) == 2 and sim.balls_live() == 1, "2nd ball stored")
+	if spec.lock.get("vertical", false):
+		for i in int(1.0 * Sim.HZ):
+			sim.step()
+		var zs := []
+		for b in sim.balls:
+			if b.state == "locked" and b.hold < 0.0:
+				zs.append(snappedf(b.z - float(spec.lock.z), 0.01))
+		zs.sort()
+		check(zs == [0.0, snappedf(2.0 * Table.BALL_R, 0.01)], "upright tube: the balls stack from the foot up (%s)" % str(zs))
 	_sink(sim)
 	var out := 0
 	for i in int(4.0 * Sim.HZ):

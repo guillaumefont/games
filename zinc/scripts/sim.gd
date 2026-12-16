@@ -69,6 +69,7 @@ class Ball:
 	var ramp_d := 0.0          # distance along the ramp
 	var ramp_back := false     # came onto a two-way ramp from its far end
 	var hold := 0.0
+	var lz := 0.0              # a stored ball's height in an upright lock tube (it glides there)
 	var auto := 0.0            # >0: auto-plunge after this delay
 	var still := 0.0           # seconds without moving (ball search)
 	var id := 0
@@ -815,6 +816,8 @@ func _cross(b: Ball, from: Vector2, s: Table.Sensor) -> void:
 func _special(b: Ball, dt: float) -> void:
 	match b.state:
 		"locked":
+			if table.lock_vertical:
+				b.z = move_toward(b.z, b.lz, 22.0 * dt)
 			if b.hold > 0.0:     # released: out of the scoop one after the other
 				b.hold -= dt
 				if b.hold <= 0.0:
@@ -1389,6 +1392,15 @@ func _lock_ball(b: Ball) -> void:
 		b.hold = -1.0
 		b.p = table.lock_slots[locks]
 		b.z = table.lock_z
+		if table.lock_vertical:
+			# down the hole, under the board, and pushed up into the tube's foot: the balls
+			# already stored ride up one place
+			b.p = _lock_centre()
+			b.z = table.lock_z - 4.0 * Table.BALL_R
+			b.lz = table.lock_z
+			for o in balls:
+				if o != b and o.state == "locked" and o.hold < 0.0:
+					o.lz += 2.0 * Table.BALL_R
 		locks += 1
 		say("BALL %d STORED" % locks, "LA CAFETIÈRE", 2.0)
 		_event("lock", locks)
@@ -1399,12 +1411,25 @@ func _lock_ball(b: Ball) -> void:
 	b.p = table.scoop
 	b.z = -0.7
 	var k := 0
-	for o in balls:
-		if o.state == "locked" and o.hold < 0.0:
-			k += 1
-			o.hold = 1.0 + 0.9 * k
+	var stored: Array = balls.filter(func(o): return o.state == "locked" and o.hold < 0.0)
+	# an upright tube lets its balls out at the foot: the lowest one first, each drops down out of
+	# sight on its way back to the scoop
+	stored.sort_custom(func(x, y): return x.lz < y.lz)
+	for o in stored:
+		k += 1
+		o.hold = 1.0 + 0.9 * k
+		if table.lock_vertical:
+			o.lz = table.lock_z - 6.0 * Table.BALL_R
 	locks = 0
 	_start_multiball(false)
+
+
+## Where an upright lock tube stands: the middle of the lock's places.
+func _lock_centre() -> Vector2:
+	var c := Vector2.ZERO
+	for q in table.lock_slots:
+		c += q
+	return c / table.lock_slots.size()
 
 
 ## A new ball after a drain: the balls stored in the lock are still there.
@@ -1417,6 +1442,10 @@ func _restock_lock() -> void:
 		o.hold = -1.0
 		o.p = table.lock_slots[k]
 		o.z = table.lock_z
+		if table.lock_vertical:
+			o.p = _lock_centre()
+			o.z = table.lock_z + (locks - 1 - k) * 2.0 * Table.BALL_R
+			o.lz = o.z
 		balls.append(o)
 
 

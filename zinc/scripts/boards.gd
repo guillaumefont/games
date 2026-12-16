@@ -751,7 +751,8 @@ const GENERATED := [
 				[31.68, 68.18],
 				[29.08, 69.02],
 			],
-			"z": 2.6,
+			"z": 3.85,
+			"vertical": true,
 		},
 		"covers": {
 			"res": 0.25,
