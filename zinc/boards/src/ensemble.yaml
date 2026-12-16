@@ -241,7 +241,8 @@ pops:
 - [41.3, 92]
 - [36.45, 84]
 lanes:
-  guides: [29.5, 34.0, 38.5, 43.0]
+  guides: [25.4, 30.8, 36.2, 41.6, 47.05]
+  outer: walls
   y: [98, 102]
 upper:
 - name: ramp 3 flipper

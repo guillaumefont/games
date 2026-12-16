@@ -1070,7 +1070,12 @@ def _top_lanes(b, ln):
     for i in range(len(g) - 1):
         b.must(g[i + 1] - g[i] - 2 * WALL_R >= LANE_MIN, "Top lane width", f"{g[i + 1] - g[i] - 0.7:.1f} cm")
     b.spec["lanes"] = {"guides": g, "y0": y0, "y1": y1}
-    for x in g:
+    # `outer: walls`: the first and last guides are the zone's own walls, so the outer lanes run
+    # against them and only the inner guides are built (no posts in front of the gates)
+    walls = ln.get("outer") == "walls"
+    if walls:
+        b.spec["lanes"]["outer_walls"] = True
+    for x in (g[1:-1] if walls else g):
         b.solid("wall", "top lane guide", [(x, y0), (x, y1)], WALL_R)
         b.must(y1 <= arch_y(x) - LANE_MIN or x in (0, W), "Top lanes under the arch",
                f"guide at x {x:.0f} ends {arch_y(x) - y1:.1f} cm under the arch (a ball must pass over it)")
