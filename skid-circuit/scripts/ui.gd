@@ -330,9 +330,18 @@ class CarView:
 const CLASS_COLORS := {
 	"circuit": Color("#3f7fe0"),
 	"gt": Color("#3f7fe0"),
+	"street": Color("#3f7fe0"),
 	"muscle": Color("#7d4fd0"),
 	"rally": Color("#c7832f"),
+	"buggy": Color("#d2a23a"),
 	"ice": Color("#2f9fd0"),
+	"pickup": Color("#5a8fb0"),
+}
+## Each world's colour (Sim.WORLDS): asphalt, dirt, ice.
+const WORLD_COLORS := {
+	"tarmac": Color("#4a5160"),
+	"gravel": Color("#a86a32"),
+	"ice": Color("#4fa8d8"),
 }
 
 
@@ -386,12 +395,13 @@ class CarIcon:
 	extends Control
 	var model := 0
 	var px := 6.4
+	var paint := Color("#f1f3f6")
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	func _draw() -> void:
-		Garage.draw_icon(self, size / 2.0, px, model, Color("#f1f3f6"))
+		Garage.draw_icon(self, size / 2.0, px, model, paint)
 
 
 ## A light wind past the menus' cars (Guillaume, 2026-12-12: "You can do a light wind effect (incl

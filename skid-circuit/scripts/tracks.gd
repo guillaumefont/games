@@ -6,8 +6,8 @@ extends RefCounted
 ## (Guillaume: the road/dirt choice "is now implied by the car choice"): rally cars drive the dirt
 ## version, every other car the tarmac one.
 ## width: road width (widened ~25% on 2026-12-07, Guillaume: "Make the road larger"). runoff: grass between the kerb and the tyre wall. theme: the look.
-## class: the kind of car it is raced with (Sim.CLASSES, "gt" by default); surface: "tarmac"
-## (default), "gravel" (rally stages: looser, no kerbs) or "ice" (frozen lakes: ice cars only).
+## surface: "tarmac" (default), "gravel" (dirt: looser, no kerbs) or "ice" (frozen lakes). The
+## ground decides who races there: its world's two classes (Sim.WORLDS).
 ## A track that sets its own surface is dedicated to it (Tracks.dedicated): raced only by its class,
 ## listed as it is, with no dirt version.
 
@@ -54,17 +54,17 @@ const ALL := [
 	# gravel. Rally cars only; no tarmac version.
 	{
 		"id": "timberflick", "name": "Timber Flick", "blurb": "Dirt only: a pendulum of flicks, then a long carousel", "laps": 2,
-		"width": 18.0, "runoff": 6.0, "theme": "forest", "surface": "gravel", "class": "rally",
+		"width": 18.0, "runoff": 6.0, "theme": "forest", "surface": "gravel",
 		"points": [[0, 0], [80, 0], [150, 0], [195, -22], [240, -4], [285, -26], [330, -6], [375, -28], [398, -72], [380, -118], [335, -142], [280, -142], [240, -125], [215, -92], [180, -76], [148, -96], [140, -138], [115, -175], [65, -188], [20, -165], [-5, -120], [-35, -85], [-72, -72], [-95, -40], [-80, -10], [-45, 0]],
 	},
 	{
 		"id": "quarrysweep", "name": "Quarry Sweep", "blurb": "Dirt only: huge open sweepers round the pit", "laps": 2,
-		"width": 18.0, "runoff": 6.0, "theme": "quarry", "surface": "gravel", "class": "rally",
+		"width": 18.0, "runoff": 6.0, "theme": "quarry", "surface": "gravel",
 		"points": [[0, 0], [100, 0], [170, -15], [215, -55], [220, -105], [190, -140], [150, -150], [115, -172], [108, -212], [135, -245], [185, -255], [245, -245], [292, -218], [318, -172], [318, -120], [300, -80], [318, -35], [318, 15], [282, 48], [228, 72], [170, 58], [118, 78], [60, 98], [0, 88], [-45, 58], [-55, 22], [-35, 2]],
 	},
 	{
 		"id": "moorsnake", "name": "Moor Snake", "blurb": "Dirt only: switchbacks over the heather", "laps": 2,
-		"width": 18.0, "runoff": 6.0, "theme": "heath", "surface": "gravel", "class": "rally",
+		"width": 18.0, "runoff": 6.0, "theme": "heath", "surface": "gravel",
 		"points": [[0, 0], [90, 0], [150, -5], [185, -30], [190, -65], [165, -90], [125, -95], [85, -105], [65, -135], [80, -170], [120, -185], [165, -195], [200, -220], [205, -255], [175, -280], [120, -285], [60, -275], [10, -255], [-20, -220], [-15, -180], [-35, -150], [-70, -135], [-90, -100], [-80, -60], [-60, -30], [-35, -5]],
 	},
 	# Ice tracks (Guillaume, 2026-12-15: "Did you create dedicated circuits for dirt and ice?", then
@@ -73,17 +73,17 @@ const ALL := [
 	# early and floats, so the bends give it room to be set up and carried.
 	{
 		"id": "frozenlake", "name": "Frozen Lake", "blurb": "Ice only: long sweepers round the lake, one tight pocket", "laps": 2,
-		"width": 20.0, "runoff": 7.0, "theme": "lake", "surface": "ice", "class": "ice",
+		"width": 20.0, "runoff": 7.0, "theme": "lake", "surface": "ice",
 		"points": [[0, 0], [120, 0], [210, 0], [250, -18], [264, -58], [255, -105], [222, -140], [175, -150], [135, -140], [112, -112], [80, -92], [42, -100], [22, -135], [38, -178], [90, -205], [170, -218], [228, -235], [255, -272], [245, -315], [200, -338], [120, -342], [35, -338], [-45, -320], [-92, -282], [-105, -228], [-85, -180], [-112, -130], [-108, -62], [-72, -12]],
 	},
 	{
 		"id": "glacier", "name": "Glacier Run", "blurb": "Ice only: an ice slalom and two hairpins", "laps": 2,
-		"width": 20.0, "runoff": 7.0, "theme": "glacier", "surface": "ice", "class": "ice",
+		"width": 20.0, "runoff": 7.0, "theme": "glacier", "surface": "ice",
 		"points": [[0, 0], [100, 0], [180, 0], [228, -22], [240, -70], [205, -105], [160, -105], [120, -125], [110, -170], [140, -210], [200, -225], [250, -258], [252, -310], [205, -340], [130, -335], [70, -305], [20, -330], [-40, -345], [-100, -320], [-125, -265], [-95, -215], [-120, -160], [-95, -105], [-120, -50], [-80, -8]],
 	},
 	{
 		"id": "polarring", "name": "Polar Ring", "blurb": "Ice only: a fast ring with a folded infield", "laps": 2,
-		"width": 20.0, "runoff": 7.0, "theme": "lake", "surface": "ice", "class": "ice",
+		"width": 20.0, "runoff": 7.0, "theme": "lake", "surface": "ice",
 		"points": [[0, 0], [130, 0], [240, 10], [300, 55], [305, 125], [265, 175], [205, 180], [160, 150], [115, 160], [100, 210], [135, 255], [200, 265], [255, 290], [255, 340], [205, 365], [120, 362], [30, 350], [-40, 320], [-80, 265], [-60, 205], [-95, 150], [-90, 80], [-60, 22]],
 	},
 ]
@@ -121,7 +121,6 @@ static func dirt(def: Dictionary) -> Dictionary:
 	d.id = def.id + "-dirt"
 	d.name = def.name + " Dirt"
 	d.surface = "gravel"
-	d["class"] = "rally"
 	d.theme = DIRT_THEMES.get(def.theme, "forest")
 	return d
 
@@ -157,7 +156,23 @@ static func on_ground(id: String, cls: String) -> String:
 	for d in ALL:
 		if d.id == base and dedicated(d):
 			return id  # a dirt-only track stays itself
-	return base + ("-dirt" if cls == "rally" else "") + ("-r" if rev else "")
+	return base + ("-dirt" if Sim.world_of(cls) == "gravel" else "") + ("-r" if rev else "")
+
+
+## The circuits of a world (Guillaume, 2026-12-16: "pick the world first"), each both ways round,
+## as raced: tarmac = the shared tracks; dirt = the dirt-only tracks, then the shared ones' dirt
+## versions; ice = the ice tracks.
+static func in_world(world: String) -> Array:
+	var out := []
+	for d in ALL:
+		if dedicated(d) and surface(d) == world:
+			out.append_array([d.id, d.id + "-r"])
+	if world == "tarmac" or world == "gravel":
+		var sfx := "-dirt" if world == "gravel" else ""
+		for d in ALL:
+			if not dedicated(d):
+				out.append_array([d.id + sfx, d.id + sfx + "-r"])
+	return out
 
 
 ## The menu's id for any variant (its tarmac version).

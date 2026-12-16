@@ -354,7 +354,7 @@ func countersteer_catches() -> void:
 	for cs in [0.0, -0.2, -1.0]:
 		var def := Tracks.by_id("driftpark")
 		var t := Sim.build_track(def)
-		var race := Sim.make_race(t, {"rivals": 0, "mode": "drift", "laps": 2, "player_slot": 0, "tuning": {}, "car_class": "gt", "player_model": Sim.CLASS_MODELS["gt"][0]})
+		var race := Sim.make_race(t, {"rivals": 0, "mode": "drift", "laps": 2, "player_slot": 0, "tuning": {}, "car_class": "street", "player_model": Sim.CLASS_MODELS["street"][0]})
 		var p := race.cars[0]
 		for i in 600:
 			Sim.step_race(race, 1.0 / 60.0)

@@ -1,7 +1,7 @@
 class_name Garage
 extends RefCounted
 ## The garage: car models and paints. Each model belongs to a class (Sim.CLASS_MODELS) with its own
-## feel, and has its own ratings (power, angle, control) that you can upgrade with credits. The chosen paint also colours the race HUD (Guillaume, 2026-12-06).
+## feel, and has its own ratings (power, angle, control); better cars cost more credits. The chosen paint also colours the race HUD (Guillaume, 2026-12-06).
 ## Cars are drawn in car space, in metres: +x is the nose, the body is Sim.CAR_LENGTH x CAR_WIDTH.
 
 ## rating: power, angle and control, 1 to 10 (Guillaume, 2026-12-07: "a very open garage with
@@ -12,30 +12,59 @@ extends RefCounted
 ## the class feel that no rating shows, an Easter egg to find (e.g. an old Formula car that keeps its
 ## grip on gravel, {"loose": 0.92}). retired: no longer in the game (see below).
 const MODELS := [
-	{"id": "dart", "name": "Dart", "blurb": "Rear-engined track coupe, huge wing", "rating": {"pow": 7, "ang": 6, "ctl": 6}, "price": 12000},
-	{"id": "wedge", "name": "Wedge", "blurb": "Sharp V12 wedge, engine on show", "rating": {"pow": 7, "ang": 6, "ctl": 4}, "price": 9000},
+	{"id": "dart", "name": "Dart", "blurb": "Rear-engined track coupe, huge wing", "rating": {"pow": 7, "ang": 6, "ctl": 6}, "price": 12000, "retired": true},
+	{"id": "wedge", "name": "Wedge", "blurb": "Sharp V12 wedge, engine on show", "rating": {"pow": 7, "ang": 6, "ctl": 4}, "price": 9000, "retired": true},
 	# retired (Guillaume, 2026-12-07: "Remove F1 class and old rally cars", "F1 cars don't skid"): kept
 	# in the list so saved car numbers still point at the right cars, but never shown or raced.
 	{"id": "formula", "name": "Formula", "blurb": "Open wheels, halo, front and rear wings", "rating": {"pow": 6, "ang": 2, "ctl": 7}, "price": 10000, "retired": true},
-	{"id": "bubble", "name": "Roadster", "blurb": "Open 60s V8 roadster, twin stripes", "rating": {"pow": 4, "ang": 6, "ctl": 2}, "price": 0},
+	{"id": "bubble", "name": "Roadster", "blurb": "Open 60s V8 roadster, twin stripes", "rating": {"pow": 4, "ang": 6, "ctl": 3}, "price": 2500},
 	{"id": "muscle", "name": "Muscle", "blurb": "Long bonnet, twin stripes, chrome", "rating": {"pow": 5, "ang": 5, "ctl": 2}, "price": 0},
 	{"id": "rally", "name": "Rally", "blurb": "Box arches, roof scoop, light pod", "rating": {"pow": 3, "ang": 6, "ctl": 5}, "price": 0, "retired": true},
-	{"id": "proto", "name": "Proto", "blurb": "Endurance prototype with a shark fin", "rating": {"pow": 3, "ang": 3, "ctl": 4}, "price": 0},
-	{"id": "pickup", "name": "Speedster", "blurb": "Open-top mid-engined hypercar", "rating": {"pow": 5, "ang": 4, "ctl": 4}, "price": 4000},
+	{"id": "proto", "name": "Proto", "blurb": "Endurance prototype with a shark fin", "rating": {"pow": 3, "ang": 3, "ctl": 4}, "price": 0, "retired": true},
+	{"id": "pickup", "name": "Speedster", "blurb": "Open-top mid-engined hypercar", "rating": {"pow": 5, "ang": 4, "ctl": 4}, "price": 4000, "retired": true},
 	# Rally cars drawn from Guillaume's photos (2026-12-07); he kept only the recent ones ("I don't
 	# want to play old ones"): the 2010s car is the rally starter.
-	{"id": "r10", "name": "Arches", "blurb": "2010s: wide arches, short and nimble", "rating": {"pow": 4, "ang": 6, "ctl": 5}, "price": 0},
-	{"id": "r20", "name": "Hybrid", "blurb": "2020: the big wing, the most of everything", "rating": {"pow": 7, "ang": 7, "ctl": 6}, "price": 12000},
+	{"id": "r10", "name": "Arches", "blurb": "Wide arches, short and nimble", "rating": {"pow": 4, "ang": 6, "ctl": 5}, "price": 2500},
+	{"id": "r20", "name": "Hybrid", "blurb": "The big wing, the most of everything", "rating": {"pow": 8, "ang": 7, "ctl": 7}, "price": 14000},
 	# Ice cars (Guillaume, 2026-12-15: "develop dedicated cars as well ... not yet for ice"): studded
 	# tyres, four-wheel drive, raced on the ice tracks only. Frost is the ice starter.
 	{"id": "frost", "name": "Frost", "blurb": "Studded hatch, roof lights, snow flaps", "rating": {"pow": 3, "ang": 6, "ctl": 4}, "price": 0},
 	{"id": "fjord", "name": "Fjord", "blurb": "Four-wheel-drive saloon on long studs", "rating": {"pow": 5, "ang": 6, "ctl": 6}, "price": 6000},
-	{"id": "aurora", "name": "Aurora", "blurb": "Wide ice racer, swollen arches, big wing", "rating": {"pow": 7, "ang": 8, "ctl": 6}, "price": 13000},
+	{"id": "aurora", "name": "Aurora", "blurb": "Wide ice racer, swollen arches, big wing", "rating": {"pow": 8, "ang": 8, "ctl": 7}, "price": 14000},
+	# 2026-12-16 (Guillaume, worlds: two classes a world, "more cars per class with progressive
+	# ratings, unlocked along the way" instead of upgrades). Original designs (tools/cars/design.py).
+	# Street drift (tarmac, the serious class): front-engined rear-drive coupes and saloons.
+	{"id": "notch", "name": "Notch", "blurb": "Light 80s hatch coupe, lamp lids", "rating": {"pow": 2, "ang": 4, "ctl": 6}, "price": 0},
+	{"id": "box", "name": "Box", "blurb": "Square 80s saloon, a little boot lip", "rating": {"pow": 3, "ang": 5, "ctl": 6}, "price": 2500},
+	{"id": "slide", "name": "Slide", "blurb": "Smooth 90s coupe, duck-tail wing", "rating": {"pow": 5, "ang": 6, "ctl": 6}, "price": 5500},
+	{"id": "rotor", "name": "Rotor", "blurb": "Curvy rotary coupe, light and eager", "rating": {"pow": 6, "ang": 7, "ctl": 6}, "price": 9000},
+	{"id": "kaiju", "name": "Kaiju", "blurb": "Wide-body turbo six, the tall wing", "rating": {"pow": 8, "ang": 8, "ctl": 7}, "price": 14000},
+	# Muscle (tarmac, the playful class): big power, little grip
+	{"id": "fastback", "name": "Fastback", "blurb": "Long 60s fastback, stripes over the roof", "rating": {"pow": 6, "ang": 6, "ctl": 3}, "price": 5500},
+	{"id": "brute", "name": "Brute", "blurb": "Modern muscle on wide arches, scooped", "rating": {"pow": 7, "ang": 7, "ctl": 3}, "price": 9000},
+	{"id": "outlaw", "name": "Outlaw", "blurb": "A blower through the bonnet, fat rear", "rating": {"pow": 9, "ang": 8, "ctl": 3}, "price": 14000},
+	# Rally (dirt, the serious class)
+	{"id": "pocket", "name": "Pocket", "blurb": "Small rally hatch, light pod, mud flaps", "rating": {"pow": 3, "ang": 5, "ctl": 5}, "price": 0},
+	{"id": "ridge", "name": "Ridge", "blurb": "Rally crossover, big arches, vented bonnet", "rating": {"pow": 5, "ang": 6, "ctl": 6}, "price": 5500},
+	{"id": "storm", "name": "Storm", "blurb": "Wide four-wheel-drive hatch, two scoops", "rating": {"pow": 6, "ang": 7, "ctl": 6}, "price": 9000},
+	# Buggies (dirt, the playful class): slower, very slippery
+	{"id": "dune", "name": "Dune", "blurb": "Classic beach buggy, spare on the nose", "rating": {"pow": 2, "ang": 7, "ctl": 2}, "price": 0},
+	{"id": "scamp", "name": "Scamp", "blurb": "Kit buggy, roll hoop, spot lamps", "rating": {"pow": 3, "ang": 7, "ctl": 3}, "price": 2500},
+	{"id": "rail", "name": "Rail", "blurb": "Sand rail: all frame, wheels on long arms", "rating": {"pow": 4, "ang": 8, "ctl": 4}, "price": 5500},
+	{"id": "stinger", "name": "Stinger", "blurb": "Angular autocross buggy, short wing", "rating": {"pow": 5, "ang": 7, "ctl": 5}, "price": 9000},
+	{"id": "talon", "name": "Talon", "blurb": "Super Buggy: low, wide, the big flat wing", "rating": {"pow": 7, "ang": 6, "ctl": 7}, "price": 14000},
+	# Ice (the serious class): studded tyres
+	{"id": "sleet", "name": "Sleet", "blurb": "Small studded coupe, light bar", "rating": {"pow": 4, "ang": 6, "ctl": 5}, "price": 2500},
+	{"id": "taiga", "name": "Taiga", "blurb": "Long studded estate, roof box", "rating": {"pow": 6, "ang": 7, "ctl": 6}, "price": 9000},
+	# Ice-racing pickups (ice, the playful class): tall, heavy, slow, wallowy
+	{"id": "mule", "name": "Mule", "blurb": "Little old pickup, ribbed bed", "rating": {"pow": 2, "ang": 7, "ctl": 2}, "price": 0},
+	{"id": "ranch", "name": "Ranch", "blurb": "Full-size pickup, sport bar, spare", "rating": {"pow": 3, "ang": 7, "ctl": 3}, "price": 2500},
+	{"id": "hauler", "name": "Hauler", "blurb": "Crew cab, covered bed, bull bar", "rating": {"pow": 4, "ang": 8, "ctl": 3}, "price": 5500},
+	{"id": "yeti", "name": "Yeti", "blurb": "Lifted, huge flares, a cage in the bed", "rating": {"pow": 5, "ang": 8, "ctl": 4}, "price": 9000},
+	{"id": "mammoth", "name": "Mammoth", "blurb": "Ice-racing truck, flat deck, wing on stilts", "rating": {"pow": 7, "ang": 8, "ctl": 5}, "price": 14000},
 ]
 const STATS := ["pow", "ang", "ctl"]
 const STAT_NAMES := {"pow": "Power", "ang": "Angle", "ctl": "Control"}
-const MAX_UPGRADES := 3   # per rating, per car
-const UPGRADE_COST := [1000, 2000, 3000]  # the 1st, 2nd and 3rd step of a rating
 
 const PAINTS := [
 	{"name": "Orange", "color": Color("#ff7a1a")},
@@ -56,20 +85,44 @@ static func model_index() -> int:
 	_migrate()
 	var mi := clampi(int(Save.setting("car_model", STARTER)), 0, MODELS.size() - 1)
 	if MODELS[mi].get("retired", false):
-		return car_for_class("rally" if MODELS[mi].id == "rally" else "gt")
+		return car_for_class("rally" if MODELS[mi].id == "rally" else "street")
 	return mi if owns(mi) else car_for_class(Sim.class_of(mi))
 
 
-const STARTER := 6  # the Proto (the GT starter)
+const STARTER := 13  # the Notch (the street starter)
 
 
 ## Saves from before prices keep the car they had picked.
 static func _migrate() -> void:
 	var c := Save.cfg()
+	_migrate_worlds(c)
 	if c.has_section_key("garage", "legacy"):
 		return
 	var had := c.has_section_key("settings", "car_model")
 	Save.set_v("garage", "legacy", MODELS[clampi(int(Save.setting("car_model", 0)), 0, MODELS.size() - 1)].id if had else "")
+
+
+## The worlds update (2026-12-16): upgrades scrapped and the supercar GTs retired. A save from before
+## gets back every credit it spent on upgrades and on the retired cars it bought, and keeps the
+## Roadster and the Arches, which were free starters then.
+static func _migrate_worlds(c: ConfigFile) -> void:
+	if c.has_section_key("garage", "worlds"):
+		return
+	Save.set_v("garage", "worlds", true)
+	var old_save := c.has_section_key("settings", "car_model") or c.has_section("garage") and c.get_section_keys("garage").size() > 1
+	if not old_save:
+		return
+	var back := 0
+	var owned: Array = (Save.get_v("garage", "owned", []) as Array).duplicate()
+	for m in MODELS:
+		back += _spent_on_upgrades(m.id)
+		if m.get("retired", false) and owned.has(m.id):
+			back += int(m.price)
+	for id in ["bubble", "r10"]:
+		if not owned.has(id):
+			owned.append(id)
+	Save.set_v("garage", "owned", owned)
+	Save.set_v("garage", "credits", credits() + back)
 
 
 ## Credits earned and spent in the garage.
@@ -101,48 +154,22 @@ static func buy(mi: int) -> bool:
 	return true
 
 
-## Upgrade steps bought on one rating of a car (0 to MAX_UPGRADES).
-static func upgrades(mi: int, stat: String) -> int:
-	return int(_ups(mi).get(stat, 0))
-
-
-## A car's bought upgrades. Saves from the racing ratings (acceleration, top speed, grip; replaced
-## 2026-12-12) keep every step: the bigger of acceleration and top speed becomes Power, the other
-## Angle, grip becomes Control.
-static func _ups(mi: int) -> Dictionary:
-	var key: String = "up_" + MODELS[mi].id
-	var u: Dictionary = Save.get_v("garage", key, {})
-	if u.has("acc") or u.has("top") or u.has("grip"):
-		var a := int(u.get("acc", 0))
-		var t := int(u.get("top", 0))
-		u = {"pow": maxi(a, t), "ang": mini(a, t), "ctl": int(u.get("grip", 0))}
-		Save.set_v("garage", key, u)
-	return u
-
-
-## Credits for the next step of a rating, or -1 when it is maxed.
-static func upgrade_cost(mi: int, stat: String) -> int:
-	var n := upgrades(mi, stat)
-	return UPGRADE_COST[n] if n < MAX_UPGRADES else -1
-
-
-static func upgrade(mi: int, stat: String) -> bool:
-	var cost := upgrade_cost(mi, stat)
-	if not owns(mi) or cost < 0 or credits() < cost:
-		return false
-	add_credits(-cost)
-	var u: Dictionary = _ups(mi).duplicate()
-	u[stat] = int(u.get(stat, 0)) + 1
-	Save.set_v("garage", "up_" + MODELS[mi].id, u)
-	return true
-
-
-## A car's ratings with its upgrades.
+## A car's ratings. No upgrades since 2026-12-16 (Guillaume: scrap them, more cars per class with
+## progressive ratings instead); what saves had spent on them was refunded (_migrate).
 static func rating(mi: int) -> Dictionary:
-	var r: Dictionary = MODELS[mi].rating.duplicate()
-	for k in STATS:
-		r[k] = mini(10, int(r[k]) + upgrades(mi, k))
-	return r
+	return MODELS[mi].rating.duplicate()
+
+
+## Credits spent on a car's upgrades before they were scrapped (old saves; the steps cost
+## UPGRADE_COST each). Racing-rating saves (acc/top/grip) counted every step too.
+const UPGRADE_COST := [1000, 2000, 3000]
+static func _spent_on_upgrades(id: String) -> int:
+	var u: Dictionary = Save.get_v("garage", "up_" + id, {})
+	var n := 0
+	for k in u:
+		for step in mini(int(u[k]), UPGRADE_COST.size()):
+			n += UPGRADE_COST[step]
+	return n
 
 
 ## The car you race in a class: the one you drove there last if still yours, else your first one in it.
@@ -272,7 +299,8 @@ static func _paint(ci: CanvasItem, model: int, col: Color) -> void:
 ## `steer` is kept for callers; the rendered wheels point straight.
 ## `clean`: the menu showroom's version (Guillaume, 2026-12-08: the car's "fine dark line" contour
 ## did not match the clean page): the sprite without hairline edges, over one soft blurred shadow.
-static func draw_car(ci: CanvasItem, model: int, col: Color, _steer := 0.0, braking := false, shadow_dir := Vector2(0.45, 0.6), ghost := false, clean := false) -> void:
+## `lean`: metres the body sits sideways of its shadow (a tall car leaning in a turn).
+static func draw_car(ci: CanvasItem, model: int, col: Color, _steer := 0.0, braking := false, shadow_dir := Vector2(0.45, 0.6), ghost := false, clean := false, lean := 0.0) -> void:
 	_paint(ci, model, Color(col, 1.0))
 	var tex := texture(model, false, clean)
 	var r := Rect2(-SPRITE_M / 2.0, SPRITE_M)
@@ -289,7 +317,7 @@ static func draw_car(ci: CanvasItem, model: int, col: Color, _steer := 0.0, brak
 	for k in 3:
 		ci.draw_set_transform_matrix(_base * Transform2D(0.0, Vector2.ONE * (1.0 + k * 0.035), 0.0, shadow_dir))
 		ci.draw_texture_rect(tex, r, false, Color(0, 0, 0, 0.16))
-	ci.draw_set_transform_matrix(_base)
+	ci.draw_set_transform_matrix(_base * Transform2D(0.0, Vector2(0.0, lean)))
 	ci.draw_texture_rect(tex, r, false)
 	if braking:
 		for side in [-1.0, 1.0]:
