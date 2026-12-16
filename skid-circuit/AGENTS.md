@@ -352,8 +352,18 @@ physics, drafting, road dirt".
   `class` key on tracks any more). Menus: Race / Score Attack -> `Game.show_worlds` (three `WorldCard`s,
   setting `world`) -> `show_tracks` lists `Tracks.in_world(world)` (real ids, tarmac or `-dirt`
   versions; dedicated tracks in their own world) -> car pick (only that world's two classes; chips are
-  the classes). The garage chips are the worlds. Screens: `--screen=worlds`,
-  `--screen=drift_race --world=gravel`.
+  the classes). The garage chips are the worlds.
+- **Quicker worlds and classes, homepage look** (Guillaume, 2026-12-16: going between worlds and classes was
+  "quite tedious"; the screens after Race were "very bland compared to the homepage. Please reuse the slanted
+  background big type. The speed animation as well"; "when you choose a car, you can buy them as well"). No
+  world screen any more: Race / Score Attack open the track screen of the last world, with the worlds as big
+  tabs (`Game.BigTab` via `Game._tabs`: picked solid with a bar in its colour, others outlined). The garage has
+  the same world tabs, and under every car the world's two classes as small tabs (one tap to the other class).
+  The car pick lists every car of the world's two classes (`Game.cars_for`), owned or not; one on sale shows
+  Buy in place of Race. Titles use `open_screen(..., big = true)` (the home's big spaced type, shrunk to one
+  line), and `Game.HeroBand` draws the home's tilted accent band and `Ui.Wind` streaks behind the circuit or
+  the car, across the whole screen; the wind gusts (`Wind.rush`) as a new circuit, world or car flips in.
+  Screens: `--screen=drift_race --world=gravel`, `--screen=cars`.
 - **No upgrades, a ladder of cars** (same call: "scrap the car upgrade feature", more cars per class with
   progressive ratings, unlocked along the way, no real brands). Each class in `Sim.CLASS_MODELS` is five
   cars, cheapest (free starter) first, each dearer and stronger (`tests/game_test.gd` checks it); you buy
@@ -364,3 +374,27 @@ physics, drafting, road dirt".
   (new pieces: `wheels` (exposed tyres, `top` to stand clear of the body), `panels`, `tubes`, `rounds`
   (spare, fan, spot lamp), a painted `wing`). `tools/probe/classes.gd` drives each class's starter and top
   car on its world with three test thumbs. Numbers are my picks; tune on Guillaume's feel.
+- **Full 3D under the tilted camera** (Guillaume, 2026-12-16: "Go full 3d", after the flat tilted view looked
+  off). Settings > Camera "3D" switches `View3D` (`scripts/view3d.gd`) on: a Camera3D placed to see the exact
+  picture of the 2D Camera2D, tipped by `TILT_R`. The ground is a quad over that picture's footprint textured
+  by `ground_vp`, a SubViewport sharing the main 2D world (track, kerbs, marks, smoke). Everything drawn in 3D
+  instead (cars, walls, bridges, stand + crowd, trees/rocks, corner boards, clip posts, night lamps) is
+  hidden from the 2D picture with `View3D.FLAT_ONLY`; the World is on `View3D.WORLD_LAYER`, culled from the
+  main viewport while 3D is on. Cars are real meshes built from the design specs: `tools/cars/shapes3d.py`
+  writes `scripts/car_shapes.gd`; rerun it after changing `tools/cars/design.py`. `tools/probe/cars3d.gd`
+  renders every car in 3D. Sun energy is calibrated so the ground matches the 2D colours on both renderers
+  (`SUN_COMPAT` for gl_compatibility); no custom `light()` in the ground shader (it crashed Vulkan on
+  lavapipe). Other cameras never build or run any of it. New scenery needs a 3D version in `View3D._build`.
+- **Shallow drifts carry on** (Guillaume, 2026-12-16: "the angle is not big enough, so you end up ending your
+  drift too soon ... you just get on grip and it stops your drift"). On the touch wheel, a thumb that dips under
+  the slide point while sliding that way no longer snaps the car back to grip: down to `sustain_band` (0.6) of
+  the slide point it holds a shallower angle (less wheel, less angle); below that, a gentle steer grips as
+  before so you can still follow the road out of a bend. Keyboard unchanged. `tools/probe/shallow.gd` shows it.
+- **More drift, same arc for fast and slow cars** (Guillaume, 2026-12-16: "I want more drift", then "low speed
+  cars and high speed cars have to drift along the same curve. So the faster a car is, the less it should
+  drift"). `grip_g` 1.5 -> 1.35, the slide starts from less wheel (`wheel_from_*`), slides linger after you ease
+  off (`catch_mul` 0.65), the shallow-drift band goes lower (0.45). Each Power point above the class's rating
+  adds 8% grip (`pace_grip`) so a fast car drifts the same arc as a slow one at the same wheel
+  (`tools/probe/arc.gd`). Note: the thumb bot's habits are tuned to one grip level, so it goes off more in the
+  grippier fast cars; it does not tell what a person feels. Score Attack's `--autoplay` drives like a rival
+  (`Drift.drive`), not `Drift.bot_key`, which barely stayed on the road once the cars drifted more.

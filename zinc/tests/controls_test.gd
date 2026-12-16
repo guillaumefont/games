@@ -154,7 +154,7 @@ func menu_checks(size: Vector2) -> void:
 	await click(m.get_global_rect().get_center())
 	await frames(2)
 	check(game.hud.card_kind == "menu" and game.paused, "Menu opens over the paused game")
-	check(_find_label(game.hud.card, Boards.menu()[0].name) != null, "the menu shows the board")
+	check(_find_label(game.hud.card, Boards.spec(game._on_table).name.to_upper()) != null, "the menu shows the board")
 	check(_find_label(game.hud.card, "Dev build") != null, "the menu shows the build")
 	check(_find_button(game.hud.card, "CHECK FOR UPDATES") != null, "the menu offers an update check")
 	check(_find_button(game.hud.card, "BALL SPEED: NORMAL") == null and _find_label(game.hud.card, "Ball speed") == null, "no ball speed option in the menu either")
@@ -223,17 +223,28 @@ func menu_checks(size: Vector2) -> void:
 	check(Hud.build_name("b132 pr423 abc1234") == "Build 132" and Hud.build_tag("b132 pr423 abc1234") == "PR 423 · abc1234", "build ids read well")
 
 
-## The board picker. Since 2026-12-12 ENSEMBLE is the only board (Guillaume removed Le Zinc and
-## the older ones): the picker still opens, shows it and plays it.
+## The board picker: ENSEMBLE is the board played (Le Zinc and the older boards are gone since
+## 2026-12-12); since 2026-12-16 CARREFOUR (board 3) is there too. The picker opens on the board
+## played, Next shows another one live, and comes round again.
 func board_checks(size: Vector2) -> void:
-	var name: String = Boards.menu()[0].name
+	var name: String = Boards.spec(game._on_table).name.to_upper()
 	await click(_find_button(game.hud.card, "BOARD: " + name).get_global_rect().get_center())
 	await frames(2)
 	check(game.hud.card_kind == "boards" and _find_label(game.hud.card, name) != null, "the title opens the board picker on the board played")
-	await click(game.hud.card.find_child("Next", true, false).get_global_rect().get_center())
-	await frames(3)
+	var n := Boards.menu().size()
+	if n > 1:
+		await click(game.hud.card.find_child("Next", true, false).get_global_rect().get_center())
+		await frames(3)
+		check(_find_label(game.hud.card, name) == null and game.sim.table.spec != Boards.spec(Boards.DEFAULT),
+			"Next shows another board")
+		for i in n - 1:
+			await click(game.hud.card.find_child("Next", true, false).get_global_rect().get_center())
+			await frames(3)
+	else:
+		await click(game.hud.card.find_child("Next", true, false).get_global_rect().get_center())
+		await frames(3)
 	check(_find_label(game.hud.card, name) != null and game.sim.table.spec == Boards.spec(Boards.DEFAULT),
-		"Next stays on the only board")
+		"Next comes round to the board played")
 	check(game.demo and game.sim.state == "play", "the bot plays the board on show")
 	await click(_find_button(game.hud.card, "BACK").get_global_rect().get_center())
 	await frames(3)

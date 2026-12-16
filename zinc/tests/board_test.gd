@@ -78,6 +78,8 @@ func _init() -> void:
 		for kind in ["ramp", "orbit", "bumper", "lane"]:
 			if kind == "lane" and not spec.has("lanes"):
 				continue     # no top lanes on this board (La Mezzanine's mezzanine stands there)
+			if kind == "bumper" and spec.get("bumpers", []).is_empty():
+				continue     # no pops on this board (board 3's first build: shots only)
 			check(events.get(kind, 0) > 0, "%s made (%d)" % [kind, events.get(kind, 0)])
 		if spec.has("scoop"):
 			check(events.get("scoop", 0) > 0, "saucer made (%d)" % events.get("scoop", 0))
@@ -90,6 +92,9 @@ func _init() -> void:
 			check(events.get("stage", 0) > 0, "the board moves on a stage (%d)" % events.get("stage", 0))
 			if spec.has("toggles"):
 				check(events.get("toggle", 0) > 0, "flaps swing (%d)" % events.get("toggle", 0))
+		for ri in spec.ramps.size():
+			if spec.ramps[ri].has("branch"):
+				_branch_rules(spec, ri)
 		if spec.has("deck"):
 			# the mezzanine: reached up the stairs, its bottles hit, and left down the stairs
 			for kind in ["deck", "bottle", "deck_drain"]:
@@ -156,3 +161,33 @@ func _lock_rules(spec: Dictionary) -> void:
 	for i in int(8.0 * Sim.HZ):
 		sim2.step()
 	check(sim2.ball_no == 2 and _stored(sim2) == 1, "after a drain the stored ball is still there (ball %d, %d stored)" % [sim2.ball_no, _stored(sim2)])
+
+
+## Board 3's block (Guillaume, 2026-12-16): a ball off the ramp's end goes out on one of its rails,
+## not always the same one, and each rail sets it down in its inlane.
+func _branch_rules(spec: Dictionary, ri: int) -> void:
+	var landed := {}
+	for k in 24:
+		var sim := Sim.new(100 + k, spec)
+		sim.start_game()
+		var b: Sim.Ball = sim.balls[0]
+		var r: Table.Ramp = sim.table.ramps[ri]
+		var n := r.pts.size()
+		var p := r.pts[n - 6]
+		b.state = "play"
+		b.layer = ri + 1
+		b.ramp_i = n - 6
+		b.ramp_d = r.cum[n - 6]
+		b.p = Vector2(p.x, p.y)
+		b.z = p.z
+		b.v = Vector2(r.pts[n - 1].x - p.x, r.pts[n - 1].y - p.y).normalized() * 120.0
+		var rail := -1
+		for s in 60 * 8:
+			sim.step({})
+			if b.layer > 0 and b.layer != ri + 1:
+				rail = b.layer - 1
+			if b.layer == 0:
+				break
+		if rail >= 0 and b.layer == 0 and b.p.y < 40.0:
+			landed[rail] = landed.get(rail, 0) + 1
+	check(landed.size() == spec.ramps[ri].branch.size(), "the block's switch uses every rail %s" % [landed])

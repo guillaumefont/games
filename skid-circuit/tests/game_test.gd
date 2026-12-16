@@ -79,11 +79,12 @@ func _process(_d: float) -> bool:
 	check(Tracks.by_id("pines").id == Tracks.ALL[0].id and g._home_rows().size() == 3, "an old circuit id from a save falls back to a drift track")
 	for sec in ["records", "medals", "ghosts", "cups", "cup_levels"]:
 		Save.cfg().erase_section(sec)
-	# worlds (Guillaume, 2026-12-16: "pick the world first"): Race / Score Attack open the world
-	# screen; a world lists its own tracks, and a track offers its world's two classes only
+	# worlds (Guillaume, 2026-12-16: "pick the world first", then "quite tedious" to go between worlds):
+	# Race / Score Attack open the track screen with the worlds as tabs; a world lists its own tracks,
+	# and a track's car pick offers its world's two classes only, every car, to race or to buy
 	var saved_model = Save.setting("car_model", 0)
 	g._on_action("pick", "drift_race")
-	check(g.hud.screen != null and g.hud.screen.find_children("*", "", true, false).filter(func(n): return n.get_script() != null and n.has_method("_place") and n.get("world") != null).size() == 3, "the world screen shows Tarmac, Dirt and Ice")
+	check(g.hud.screen != null and g.hud.screen.find_children("*", "", true, false).filter(func(n): return n is Game.BigTab).size() == 3, "the track screen has Tarmac, Dirt and Ice tabs")
 	g._on_action("world", ["drift_race", "gravel"])
 	check(Save.setting("world", "") == "gravel" and Tracks.in_world("gravel").size() == 16 and Tracks.in_world("gravel").has("mesa-dirt-r") and Tracks.in_world("gravel").has("moorsnake")
 		and Tracks.in_world("tarmac").size() == 10 and not Tracks.in_world("tarmac").has("moorsnake") and Tracks.in_world("ice").size() == 6, "each world lists its own tracks (%d / %d / %d)" % [Tracks.in_world("tarmac").size(), Tracks.in_world("gravel").size(), Tracks.in_world("ice").size()])
@@ -93,8 +94,19 @@ func _process(_d: float) -> bool:
 			check(Tracks.surface(d) == w and g.cars_for(d).all(func(mi): return Sim.world_of(Sim.class_of(mi)) == w), "%s is on %s and offers %s cars only" % [id, w, w])
 	var dirt_cars: Array = g.cars_for(Tracks.by_id("mesa-dirt-r"))
 	check(dirt_cars.any(func(mi): return Sim.class_of(mi) == "rally") and dirt_cars.any(func(mi): return Sim.class_of(mi) == "buggy"), "a dirt track offers rally cars and buggies")
+	check(dirt_cars.size() == Sim.CLASS_MODELS.rally.size() + Sim.CLASS_MODELS.buggy.size(), "the car pick lists every rally car and buggy, owned or not")
 	g._on_action("choose", ["drift_race", "mesa-dirt-r"])
 	check(g.car_pick.size() > 0, "two classes: the car pick opens")
+	g._on_action("garage_class", "buggy")
+	check(Sim.class_of(g.garage_view) == "buggy" and g.car_pick.size() > 0, "a class tab in the car pick jumps to the buggies")
+	# buy a car on the spot: a dearer buggy, with the credits for it
+	var to_buy: int = Sim.CLASS_MODELS.buggy[1]
+	var cr0 := Garage.credits()
+	Garage.add_credits(Garage.MODELS[to_buy].price)
+	g._on_action("garage_model", 1)
+	check(g.garage_view == to_buy and not Garage.owns(to_buy), "the next buggy is on sale in the car pick")
+	g._on_action("garage_buy", null)
+	check(Garage.owns(to_buy) and Garage.credits() == cr0 and g.car_pick.size() > 0, "bought in the car pick, still picking a car for the race")
 	g._on_action("menu", null)
 	g._on_action("car", ["drift", "mesa-dirt-r", Sim.CLASS_MODELS.buggy[0]])
 	check(g.state == "race" and g.track_def.id == "mesa-dirt-r" and Tracks.surface(g.track_def) == "gravel" and Sim.class_of(g.player.model) == "buggy", "a buggy drifts the dirt version (%s)" % g.track_def.id)
@@ -324,6 +336,31 @@ func _process(_d: float) -> bool:
 	check(b.total(ord[0]) >= b.total(ord[ord.size() - 1]), "drift race: results ranked by points")
 	g._on_action("restart", null)
 	check(g.state == "race" and g.battle != null and g.drift.score == 0, "drift race: Race again restarts it")
+	g._on_action("quit", null)
+
+	# the 3D view (Settings > Camera > 3D; Guillaume, 2026-12-16: "Go full 3d")
+	g.world.cam_mode = "tilt"
+	g.start_race(Tracks.by_id("harbourhook"), {"mode": "drift_race"})
+	for k in 30:
+		g._process(1.0 / 30.0)
+		g.world.view3d._process(1.0 / 30.0)
+	var v3: View3D = g.world.view3d
+	check(v3.active and v3._cars.size() == g.race.cars.size(), "3D: on, a 3D car for each of the %d cars" % g.race.cars.size())
+	check(g.get_viewport().canvas_cull_mask & View3D.WORLD_LAYER == 0 and v3.ground_vp.canvas_cull_mask & View3D.FLAT_ONLY == 0, "3D: the flat world goes to the ground picture, not the screen")
+	var car_node: Node3D = v3._cars[0][1]
+	var pc: Sim.Car = v3._cars[0][0]
+	check(Vector2(car_node.position.x, car_node.position.z).distance_to(Vector2(pc.x, pc.y)) < 0.01, "3D: the cars follow the race")
+	var bad := []
+	for k in Garage.MODELS.size():
+		if Garage.MODELS[k].get("retired", false):
+			continue
+		var built: Array = View3D.build_car_mesh(Garage.MODELS[k].id, Sim.class_of(k))
+		if built[0].get_surface_count() == 0 or built[1].size() != 4:
+			bad.append(Garage.MODELS[k].id)
+	check(bad.is_empty(), "3D: every car has a body and four wheels %s" % str(bad))
+	g.world.cam_mode = "chase"
+	g._process(1.0 / 30.0)
+	check(not v3.active and g.get_viewport().canvas_cull_mask & View3D.WORLD_LAYER != 0, "3D: back to the classic camera, flat on screen again")
 	g._on_action("quit", null)
 
 	print("all checks passed" if fails == 0 else "%d FAILED" % fails)

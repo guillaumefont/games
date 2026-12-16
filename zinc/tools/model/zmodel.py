@@ -429,6 +429,12 @@ def compile_board(desc, lenient=False):
     b.ramp_ids = order
     for i, rid in enumerate(order):
         part(f"ramps.{rid}", _ramp, rid, ramps[rid], i)
+    for sr in b.spec.get("ramps", []):
+        if "branch_ids" in sr:
+            ids = sr.pop("branch_ids")
+            bad = [x for x in ids if x not in order]
+            b.must(not bad, f"Ramp {sr['name']} branches", f"onto ramps {', '.join(ids)}" if not bad else f"names {', '.join(bad)}, not on the board")
+            sr["branch"] = [order.index(x) for x in ids if x in order]
     for name, f in desc.get("flaps", {}).items():
         part(f"flaps.{name}", _flap, name, f)
     part("pops", _pops, desc.get("pops", []))
@@ -699,7 +705,14 @@ def _ramp(b, rid, r, i):
     mouth = cell(r["mouth"])
     feeder = r["from"]                        # L, R, U (U2...): the flipper that makes it; or "track X"
     chained = str(feeder).startswith(("track ", "ramp "))
-    if chained:
+    # Guillaume, 2026-12-16 (board 3): rails leave a block. A ramp `from: block` starts up in the air
+    # inside it (no mouth on the floor): another ramp's `branch` hands it the ball
+    fed = feeder == "block"
+    if fed:
+        if "dir" not in r:
+            raise Refused(f"Ramp {rid}: a rail out of a block needs `dir`, the way it leaves")
+        tip = sub(mouth, mul(norm(cell(r["dir"])), 20.0))
+    elif chained:
         # chained: the ramp continues a floor lane (or where another ramp sets its ball down),
         # its mouth on that end, facing along it
         src = feeder.split()[1]
@@ -732,7 +745,7 @@ def _ramp(b, rid, r, i):
     if feeder in ("L", "R") or any(f2 in ("L", "R") for f2, _ in extra_tips):
         b.must(abs(mouth[0] - W / 2) >= MOUTH_CENTRE_CLEAR, f"Ramp {rid} mouth",
                f"x {mouth[0]:.0f}: not right in front of the flippers (|x - 24| >= {MOUTH_CENTRE_CLEAR:.0f})")
-    lead = float(r.get("lead", RAMP_STRAIGHT if chained else RAMP_STRAIGHT + 8.0))
+    lead = float(r.get("lead", RAMP_STRAIGHT if chained or fed else RAMP_STRAIGHT + 8.0))
     pts = [mouth, add(mouth, mul(dirv, lead))] + [cell(p) for p in r["via"]]
     ex = r["exit"]
     exit_kind = "inlane" if isinstance(ex, str) and ex.startswith("inlane") else "point"
@@ -821,6 +834,19 @@ def _ramp(b, rid, r, i):
         if tail > DROP_LEN:
             down = end_h + drop * DROP_LEN + desc * (tail - DROP_LEN)
         z.append(max(0.0, min(peak, up, down)))
+    if "zprof" in r:
+        # an explicit height profile, [[s, z]...] along the ramp (s < 0 or "end": from its far end);
+        # a rail out of a block starts high and is shaped where it passes over another (board 3's X)
+        zp = [(total if a_ == "end" else (total + float(a_) if float(a_) < 0 else float(a_)), float(z_)) for a_, z_ in r["zprof"]]
+        z = []
+        for s_ in cum:
+            for (s0, z0), (s1, z1) in zip(zp, zp[1:]):
+                if s0 <= s_ <= s1:
+                    z.append(z0 + (z1 - z0) * (s_ - s0) / max(1e-9, s1 - s0))
+                    break
+            else:
+                z.append(zp[0][1] if s_ < zp[0][0] else zp[-1][1])
+        peak = max(z)
     own = len(path)
     if join:
         # up to the other ramp's height where they meet, then its path and heights
@@ -859,7 +885,7 @@ def _ramp(b, rid, r, i):
                if worst else "a `loop` ramp that never crosses itself: drop `loop`")
     # Guillaume, 2026-12-12: "avoid S-shape curves when ramps go up, because you lose the momentum":
     # while the ramp climbs (mouth to peak) it may turn one way only
-    if not r.get("from") == "plunger":
+    if not r.get("from") in ("plunger", "block"):
         # "the way up": from the mouth to the highest point of the ramp on the board (the top of its loop),
         # not just to the height peak -- Guillaume saw an S after the ramp had reached its height
         top = max(range(len(path)), key=lambda k: path[k][1])
@@ -967,6 +993,12 @@ def _ramp(b, rid, r, i):
         b.tracks.append((f"ramp {rid}", "ramp", path[:keep], z[:keep], half, [o for o in r.get("over", [])]))
     else:
         b.tracks.append((f"ramp {rid}", "ramp", path, z, half, [o for o in r.get("over", [])]))
+    if r.get("branch"):
+        # the ball comes out of its far end onto one of these rails, picked in turn (a switch in the block)
+        spec["branch_ids"] = [str(x) for x in r["branch"]]
+    if fed:
+        spec["fed"] = True
+        return     # no mouth on the floor: nothing to shoot, no walls
     if not chained and feeder != "plunger":
         b.shots.append((f"ramp {rid}", tip, mouth))
     for f2, t2 in extra_tips:
@@ -1170,6 +1202,8 @@ def _block(b, name, bl):
         pts.pop()
     b.solid("wall", f"block {name}", pts + [pts[0]], 0.3)
     sb = {"name": name, "pts": [list(p) for p in pts]}
+    if "h" in bl:
+        sb["h"] = float(bl["h"])    # a taller block (board 3's ramp block, the lift tower)
     if bl.get("style"):
         sb["style"] = bl["style"]   # "fill": a small filler drawn like the walls round it
     if bl.get("cabinet"):

@@ -26,6 +26,7 @@ const BUMPER_KICK := 275.0
 const RAMP_WALL_NEAR := 14.0
 const RAMP_EXIT_KEEP := 0.5
 const RING_DROP_V := 18.0      # a ball dropping through a wire's end ring leaves it this slow
+const BRANCH_V := 90.0         # the push a block's switch gives a ball onto its rail (board 3)
 const SLING_KICK := 230.0
 const SLING_MIN := 28.0
 const PLUNGE_MIN := 190.0
@@ -570,6 +571,13 @@ func _on_ramp(b: Ball, h: float) -> void:
 ## Leaving a ramp: over its far end onto the playfield, or rolling back out of its mouth.
 func _ramp_ends(b: Ball) -> void:
 	var r: Table.Ramp = table.ramps[b.layer - 1]
+	if r.fed and b.ramp_d < 0.6:
+		# a rail out of a block has a closed back end: a ball rolling back bounces off it
+		var d0 := Vector2(r.pts[2].x - r.pts[0].x, r.pts[2].y - r.pts[0].y).normalized()
+		var vb := b.v.dot(d0)
+		if vb < 0.0:
+			b.v -= 1.5 * vb * d0
+		return
 	if b.ramp_d >= r.length() - 0.3:
 		# the exit's guides hand the ball over along the ramp's end, centred
 		var e := r.pts[r.pts.size() - 1]
@@ -583,6 +591,9 @@ func _ramp_ends(b: Ball) -> void:
 			b.z = 0.0
 			b.ramp_back = false
 			_event("ramp_fail", r.layer - 1)
+			return
+		if not r.branch.is_empty():
+			_branch(b, r)
 			return
 		b.p = Vector2(e.x, e.y)
 		b.v = dir * b.v.length() * (r.exit_keep if r.exit_keep >= 0.0 else RAMP_EXIT_KEEP)
@@ -598,6 +609,25 @@ func _ramp_ends(b: Ball) -> void:
 		_event("ramp", r.layer - 1)
 		if r.to_deck:
 			_event("deck", r.layer - 1)
+
+
+## A switch inside a block (Guillaume, 2026-12-16, board 3: "the player can't know in advance which
+## side the ball will come out"): the ramp's far end hands the ball to one of its rails, picked at
+## random, on at that rail's start with a gentle push along it.
+func _branch(b: Ball, r: Table.Ramp) -> void:
+	var k: int = r.branch[rng.randi_range(0, r.branch.size() - 1)]
+	var nr: Table.Ramp = table.ramps[k]
+	var p0 := nr.pts[0]
+	var d := Vector2(nr.pts[2].x - p0.x, nr.pts[2].y - p0.y).normalized()
+	b.p = Vector2(p0.x, p0.y) + d * 0.5
+	b.v = d * maxf(b.v.length() * 0.7, BRANCH_V)
+	b.layer = nr.layer
+	b.z = p0.z
+	b.ramp_i = 0
+	b.ramp_d = 0.5
+	b.ramp_back = false
+	_event("ramp", r.layer - 1)
+	_event("switch", k)
 
 
 func _hit_seg(b: Ball, s: Table.Seg) -> void:
