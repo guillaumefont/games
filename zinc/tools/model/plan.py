@@ -46,7 +46,7 @@ def render(src, out, fan=None):
                               for a in range(180, -1, -3)] + [(2 * zm.ARC_C[0], 0)]
     d.polygon([P(p) for p in outline], fill=(252, 248, 239), outline=(42, 110, 85))
     if b is not None and b.spec.get('shooter') == 'merge':
-        sh = [(48, 0), (52, 0), (52, zm.ARC_C[1])] + zm.shooter_outer() + zm.shooter_arc(zm.ARC_R, zm.SHOOTER_JOIN, 0) + [(48, zm.ARC_C[1])]
+        sh = [(48, 0), (52, 0), (52, zm.SHOOTER_KINK), (48, zm.SHOOTER_GATE[1])]
         d.polygon([P(p) for p in sh], fill=(252, 248, 239))
         for g in b.spec.get('gates', []):
             d.line([P(g['a']), P(g['b'])], fill=(205, 60, 45), width=int(5 * S))
