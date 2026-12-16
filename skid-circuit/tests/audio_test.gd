@@ -52,9 +52,9 @@ func _init() -> void:
 	for k in by_class:
 		avg[k] = by_class[k].reduce(func(a, b): return a + b, 0) / float(by_class[k].size())
 	print("     zero crossings by class: ", avg)
-	check(avg.gt > avg.muscle * 1.2, "a GT revs higher than a Muscle car's burble")
+	check(avg.street > avg.muscle * 1.2, "a street car revs higher than a Muscle car's burble")
 	if avg.has("formula"):
-		check(avg.formula > avg.gt * 1.3, "a Formula screams higher than a GT")
+		check(avg.formula > avg.street * 1.3, "a Formula screams higher than a street car")
 	# tyres: a full slide is heard for whole laps, so it stays soft and low under the engine
 	# (Guillaume, 2026-12-08: "The sliding noise is screeching, and too loud")
 	for g in [false, true]:

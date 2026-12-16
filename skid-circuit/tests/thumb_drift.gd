@@ -8,12 +8,16 @@ extends RefCounted
 ## 200 px wheel) and moves no faster than a thumb. `p` holds their habits (gains), so each handling
 ## model gets the habits that suit it best: a player learns the car.
 
-static func drive(def: Dictionary, tuning: Dictionary, p: Dictionary, seed := 1, laps := 2) -> Dictionary:
+## model: a garage car to drive (its class and ratings), else the track's main class as tuned.
+static func drive(def: Dictionary, tuning: Dictionary, p: Dictionary, seed := 1, laps := 2, model := -1) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
 	var t := Sim.build_track(def)
-	var cls := Sim.track_class(def)
-	var race := Sim.make_race(t, {"rivals": 0, "mode": "drift", "laps": laps, "player_slot": 0, "tuning": tuning, "car_class": cls, "player_model": Sim.CLASS_MODELS[cls][0]})
+	var cls := Sim.track_class(def) if model < 0 else Sim.class_of(model)
+	var opts := {"rivals": 0, "mode": "drift", "laps": laps, "player_slot": 0, "tuning": tuning, "car_class": cls, "player_model": Sim.CLASS_MODELS[cls][0] if model < 0 else model}
+	if model >= 0:
+		opts.player_rating = Garage.rating(model)
+	var race := Sim.make_race(t, opts)
 	var c := race.cars[0]
 	var d := Drift.new(t)
 	var react: float = p.get("react", 0.25)

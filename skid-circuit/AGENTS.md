@@ -342,3 +342,25 @@ physics, drafting, road dirt".
   (`power_*` in `Sim.TUNING`, per ground; dirt and ice keep more of their scrub). The last 0.2 rad up to full
   lock is still the brake (`power_brake`): throw it fully sideways to make a hairpin. The rivals' planner
   (`Drift._plan`) models the same. `tools/probe/power_drift.gd` compares it with the old drift (`power` = 0).
+- **Worlds** (Guillaume, 2026-12-16, on a call: car and circuit were picked apart and didn't match, "a bit
+  messy"). Supersedes the class notes above where they differ. Three worlds, each a ground with two classes,
+  a serious one and a playful one (`Sim.WORLDS`, `Sim.WORLD_NAMES`, `Sim.world_of`): Tarmac = `street`
+  (drift coupes and saloons; replaces the supercar GTs, now `retired`) + `muscle`; Dirt (`gravel`) =
+  `rally` + `buggy` (slower, very slippery: `Sim.CLASSES.buggy`); Ice = `ice` (studded) + `pickup`
+  (ice-racing pickups: heavy, lazy, long slides, and `roll`: `World.CarSprite` sways the body over its
+  shadow by the cornering force). A track's classes come from its ground only (`Sim.track_classes`; no
+  `class` key on tracks any more). Menus: Race / Score Attack -> `Game.show_worlds` (three `WorldCard`s,
+  setting `world`) -> `show_tracks` lists `Tracks.in_world(world)` (real ids, tarmac or `-dirt`
+  versions; dedicated tracks in their own world) -> car pick (only that world's two classes; chips are
+  the classes). The garage chips are the worlds. Screens: `--screen=worlds`,
+  `--screen=drift_race --world=gravel`.
+- **No upgrades, a ladder of cars** (same call: "scrap the car upgrade feature", more cars per class with
+  progressive ratings, unlocked along the way, no real brands). Each class in `Sim.CLASS_MODELS` is five
+  cars, cheapest (free starter) first, each dearer and stronger (`tests/game_test.gd` checks it); you buy
+  them with credits from races and Score Attack. `Garage.rating` is the model's own. `Garage._migrate_worlds`
+  (once, save key `garage/worlds`) refunds old saves what they spent on upgrades and on the retired GTs they
+  bought, and keeps the Roadster and Arches (free starters before). `Sim.CLASS_RATING.street` is the
+  Notch's rating, so the Notch drives the reference feel. New cars are specs in `tools/cars/design.py`
+  (new pieces: `wheels` (exposed tyres, `top` to stand clear of the body), `panels`, `tubes`, `rounds`
+  (spare, fan, spot lamp), a painted `wing`). `tools/probe/classes.gd` drives each class's starter and top
+  car on its world with three test thumbs. Numbers are my picks; tune on Guillaume's feel.

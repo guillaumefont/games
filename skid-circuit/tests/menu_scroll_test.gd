@@ -82,6 +82,7 @@ func _process(_d: float) -> bool:
 	# a tap still picks a circuit: the drift race list, a tap on the first circuit
 	if step == screens.size():
 		g._on_action("pick", "drift_race")
+		g._on_action("world", ["drift_race", "tarmac"])
 		step += 1
 		return false
 	if step == screens.size() + 1:
