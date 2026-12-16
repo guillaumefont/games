@@ -455,7 +455,7 @@ static func _ramp(t: Table, r: Dictionary, i: int) -> void:
 		sb.layer = -1
 		t.sensors.append(sb)
 	if r.get("floor_sides", false):
-		_low_sides(t, rp, float(r.get("mouth_front", MOUTH_FRONT)) + 1.0)
+		_low_sides(t, rp, float(r.get("mouth_front", MOUTH_FRONT)) + 1.0, r.get("lane_over", []))
 	if r.has("plastic_to"):
 		rp.plastic_to = rp.length() * float(r.plastic_to)
 	rp.ring = r.get("ring", false)
@@ -465,7 +465,7 @@ static func _ramp(t: Table, r: Dictionary, i: int) -> void:
 
 ## Where a ramp runs lower than a ball over the playfield, its sides are walls for balls on the
 ## floor too (a ball once rolled in under ENSEMBLE's ramp 3, only 3 cm high, and sat there).
-static func _low_sides(t: Table, rp: Table.Ramp, from_d: float) -> void:
+static func _low_sides(t: Table, rp: Table.Ramp, from_d: float, lane_over: Array = []) -> void:
 	var low := Table.BALL_R * 2.0 + 1.2   # up to ~4 cm: a ball rolled in under ENSEMBLE ramp 2 at 3.3 cm and sat there
 	var to_d := rp.length() - (from_d if rp.two_way else 0.0)
 	var edge := func(k: int, side: float) -> Vector2:
@@ -477,6 +477,10 @@ static func _low_sides(t: Table, rp: Table.Ramp, from_d: float) -> void:
 	var first := -1
 	for k in rp.pts.size():
 		var keep := rp.pts[k].z < low and rp.cum[k] >= from_d and rp.cum[k] <= to_d
+		# over a lane, 3 cm up or more (zmodel `lane_over`): balls in the lane roll on under it
+		for run in lane_over:
+			if rp.cum[k] >= float(run[0]) and rp.cum[k] <= float(run[1]):
+				keep = false
 		if keep and first < 0:
 			first = k
 		elif not keep and first >= 0:
