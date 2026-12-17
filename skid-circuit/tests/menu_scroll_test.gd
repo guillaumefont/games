@@ -97,14 +97,14 @@ func _process(_d: float) -> bool:
 		var pr: Rect2 = pick[0].get_global_rect()
 		press(Vector2(pr.end.x - 30.0, pr.get_center().y), true)
 		press(Vector2(pr.end.x - 30.0, pr.get_center().y), false)
-		check(g.track_view == (v0 + 1) % Tracks.listed().size(), "a tap on the right flips to the next circuit (%d -> %d)" % [v0, g.track_view])
+		check(g.track_view == (v0 + 1) % Tracks.in_world(str(Save.setting("world", "tarmac"))).size(), "a tap on the right flips to the next circuit (%d -> %d)" % [v0, g.track_view])
 		# one flip at a time (Guillaume, 2026-12-14: flipping "happens too quickly"): a second tap while
 		# the circuit is still gliding in does not skip on
 		pick = find(g.hud.screen, func(n): return n.has_meta("own_drag"))
 		pr = pick[0].get_global_rect()
 		press(Vector2(pr.end.x - 30.0, pr.get_center().y), true)
 		press(Vector2(pr.end.x - 30.0, pr.get_center().y), false)
-		check(g.track_view == (v0 + 1) % Tracks.listed().size(), "a second tap mid-glide does not skip a circuit (%d -> %d)" % [v0, g.track_view])
+		check(g.track_view == (v0 + 1) % Tracks.in_world(str(Save.setting("world", "tarmac"))).size(), "a second tap mid-glide does not skip a circuit (%d -> %d)" % [v0, g.track_view])
 		var go := find(g.hud.screen, func(n): return n is Button and n.has_meta("cta"))
 		var before := g.hud.screen
 		press(go[0].get_global_rect().get_center(), true)
