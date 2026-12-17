@@ -23,7 +23,6 @@ W = 48.0
 L = 128.0
 ARC_C = (26.0, 102.0)
 ARC_R = 26.0
-NO_SHOOTER = False
 FLIP_L = (15.2, 15.0)
 FLIP_LEN = 7.6
 FLIP_R1, FLIP_R2 = 1.25, 0.62
@@ -116,10 +115,6 @@ def cell(v):
 SQUARE = False                # `table: {corner: square}`: the top right corner squared off (Table.rim)
 SHOOTER_TOP = 81.0            # `table: {shooter_top: y}`: where the shooter lane wall stops
 CORNER_R = 5.0                # `table: {corner_r: r}`: the square corner's rounding radius
-
-
-SHOOTER_GATE = (67.5, 79.0)   # `shooter: merge`: the gap in the right wall the gate closes
-SHOOTER_KINK = 66.0           # where the shooter's outer wall starts slanting in to the gap
 
 
 def arch_y(x):
@@ -351,13 +346,9 @@ class Board:
 def compile_board(desc, lenient=False):
     """Build the board. lenient (the editor, tools/editor/): don't stop at the first broken rule,
     record each one against its part and build the rest, so every problem shows at once."""
-    global L, ARC_C, ARC_R, SQUARE, SHOOTER_TOP, CORNER_R, NO_SHOOTER
+    global L, ARC_C, SQUARE, SHOOTER_TOP, CORNER_R
     L = float(desc.get("table", {}).get("length", 128.0))
-    # Guillaume, 2026-12-16 on CARREFOUR: "remove the start lane altogether" so the board is
-    # symmetric: the cabinet is 48 wide and its top arc is centred on the playfield
-    NO_SHOOTER = desc.get("table", {}).get("shooter", True) in (False, "merge")
-    ARC_R = W / 2 if NO_SHOOTER else 26.0
-    ARC_C = (ARC_R, L - ARC_R)
+    ARC_C = (26.0, L - ARC_R)
     # Guillaume, 2026-12-12: "shorten the start ramp" -- the shooter lane wall can stop lower,
     # opening the right column (x 48-52) to the playfield above it (`table: {shooter_top: y}`)
     SHOOTER_TOP = float(desc.get("table", {}).get("shooter_top", ARC_C[1]))
@@ -618,17 +609,6 @@ def _bottom(b, d):
     b.solid("wall", "cabinet", [(W, 22), (W, SHOOTER_TOP)], 0.0)
     if SHOOTER_TOP < ARC_C[1]:
         b.spec["shooter_top"] = SHOOTER_TOP
-    if NO_SHOOTER:
-        b.spec["shooter"] = b.d.get("table", {}).get("shooter")
-    if b.spec.get("shooter") == "merge":
-        # Guillaume, 2026-12-16: "the start lane merges into the right back lane, much earlier,
-        # with a gate so the ball can't go back": the shooter column outside the symmetric cabinet
-        # stops low, its outer wall slants in and throws the ball up-left through a gap in the right
-        # wall into the right back lane; a one-way gate (`gates:` in the board) closes the gap
-        b.floor = [f for f in b.floor if not (f[1] == "cabinet" and f[2][0][0][0] == W)]
-        b.solid("wall", "cabinet", [(W, 22), (W, SHOOTER_GATE[0])], 0.0)
-        b.solid("wall", "cabinet", [(W, SHOOTER_GATE[1]), (W, ARC_C[1])], 0.0)
-        b.solid("wall", "shooter outer wall", [(W + 4, 0), (W + 4, SHOOTER_KINK), (W, SHOOTER_GATE[1])], 0.0)
 
 
 # ------------------------------------------------------------------ orbits
@@ -974,6 +954,24 @@ def _ramp(b, rid, r, i):
         spec["ring"] = True
     if min(z[min(len(z) - 1, 4):]) < BALL + 0.5 if len(z) > 4 else False:
         spec["floor_sides"] = True  # low somewhere past its mouth: its sides are walls on the floor too
+        # Guillaume, 2026-12-12: a lane needs only 3 cm under a ramp. Where this ramp crosses a lane it
+        # is `over` at that height or more, its low sides stay off the floor, or they'd wall the lane off
+        # (opt in with `lane_open: true`: ENSEMBLE's ramp 3 loop over the back lane)
+        runs, a_ = [], None
+        for k, q in (enumerate(path) if r.get("lane_open") else []):
+            inside = z[k] >= LANE_UNDER_CLEAR and any(
+                o.startswith("track ") and o[6:] in b.track_geo and min(
+                    seg_dist(q, u, v) for u, v in zip(b.track_geo[o[6:]], b.track_geo[o[6:]][1:]))
+                < float((b.d.get("tracks") or {}).get(o[6:], {}).get("width", 5.0)) / 2 + half + 0.4
+                for o in r.get("over", []))
+            if inside and a_ is None:
+                a_ = cum[k]
+            elif not inside and a_ is not None:
+                runs.append([round(a_, 2), round(cum[k - 1], 2)]); a_ = None
+        if a_ is not None:
+            runs.append([round(a_, 2), round(cum[-1], 2)])
+        if runs:
+            spec["lane_over"] = runs
     if r.get("from") == "plunger":
         spec["exit_keep"] = 1.0     # a launch ramp only guides the launch: it keeps its speed
     if "exit_keep" in r:
@@ -1265,6 +1263,11 @@ def _lock(b, lk):
     # from below (each stored ball is pushed up into the tube's foot and lifts the ones above)
     if lk.get("vertical"):
         b.spec["lock"]["vertical"] = True
+        # Guillaume, 2026-12-17: "angle the cafetière tube so that we can see the balls": the tube
+        # leans `tilt` degrees from upright toward `lean` (a plan direction)
+        if lk.get("tilt"):
+            b.spec["lock"]["tilt"] = float(lk["tilt"])
+            b.spec["lock"]["lean"] = [float(v) for v in lk.get("lean", [-1.0, 0.0])]
     b.ok("scoop" in b.spec and len(slots) >= 2, "Ball lock", f"{len(slots)} places behind the scoop")
 
 
@@ -1517,7 +1520,7 @@ def _track(b, name, t):
         b.solid("wall", f"track {name} wall", thin, WALL_R)
         b.track_walls.setdefault(name, []).append((len(b.spec["rails"]) - 1, len(b.floor) - 1))
     for p in path:
-        right = (W + 4.0 if p[1] >= SHOOTER_TOP + half and not NO_SHOOTER else W) - half   # the shooter column opens above its wall
+        right = (W + 4.0 if p[1] >= SHOOTER_TOP + half else W) - half   # the shooter column opens above its wall
         if not (half <= p[0] <= right and p[1] <= arch_y(p[0]) - half + 0.01):
             b.must(False, f"Track {name} inside the cabinet", f"its wall leaves the table at {fmt(p)}")
             break
