@@ -84,10 +84,22 @@ func _process(_d: float) -> bool:
 	# and a track's car pick offers its world's two classes only, every car, to race or to buy
 	var saved_model = Save.setting("car_model", 0)
 	g._on_action("pick", "drift_race")
-	check(g.hud.screen != null and g.hud.screen.find_children("*", "", true, false).filter(func(n): return n is Game.BigTab).size() == 3, "the track screen has Tarmac, Dirt and Ice tabs")
+	check(g.hud.screen != null and g.hud.screen.find_children("*", "", true, false).filter(func(n): return n is Game.BigTab and Sim.WORLDS.has(n.key)).size() == 3, "the track screen has Tarmac, Dirt and Ice tabs")
+	# reverse is an option on the circuit, not a circuit of its own (Guillaume, 2026-12-17)
+	var n0 := Tracks.in_world(str(Save.setting("world", "tarmac"))).size()
+	var tv := g.track_view
+	g._on_action("way", ["drift_race", "reverse"])
+	var ways: Array = g.hud.screen.find_children("*", "", true, false).filter(func(n): return n is Game.BigTab and n.key in ["forward", "reverse"])
+	var cta: Array = g.hud.screen.find_children("*", "", true, false).filter(func(n): return n is Button and n.has_meta("cta"))
+	check(ways.size() == 2 and ways[1].on and g.track_view == tv and Tracks.in_world(str(Save.setting("world", "tarmac"))).size() == n0, "a Forward / Reverse switch flips the shown circuit's way round, no new circuit")
+	g._on_action("choose", ["drift_race", Tracks.way(Tracks.in_world(str(Save.setting("world", "tarmac")))[tv], true)])
+	check(g.car_pick.id.ends_with("-r"), "the reverse way goes on to the car pick (%s)" % g.car_pick.id)
+	g._on_action("way", ["drift_race", "forward"])
+	g._on_action("pick", "drift_race")
 	g._on_action("world", ["drift_race", "gravel"])
-	check(Save.setting("world", "") == "gravel" and Tracks.in_world("gravel").size() == 16 and Tracks.in_world("gravel").has("mesa-dirt-r") and Tracks.in_world("gravel").has("moorsnake")
-		and Tracks.in_world("tarmac").size() == 10 and not Tracks.in_world("tarmac").has("moorsnake") and Tracks.in_world("ice").size() == 6, "each world lists its own tracks (%d / %d / %d)" % [Tracks.in_world("tarmac").size(), Tracks.in_world("gravel").size(), Tracks.in_world("ice").size()])
+	check(Save.setting("world", "") == "gravel" and Tracks.in_world("gravel").size() == 8 and Tracks.in_world("gravel").has("mesa-dirt") and Tracks.in_world("gravel").has("moorsnake")
+		and Tracks.in_world("tarmac").size() == 5 and not Tracks.in_world("tarmac").has("moorsnake") and Tracks.in_world("ice").size() == 3
+		and not Tracks.in_world("tarmac").has("mesa-r") and Tracks.way("mesa-dirt", true) == "mesa-dirt-r" and Tracks.way("mesa-r", false) == "mesa", "each world lists its own tracks (%d / %d / %d)" % [Tracks.in_world("tarmac").size(), Tracks.in_world("gravel").size(), Tracks.in_world("ice").size()])
 	for w in Sim.WORLDS:
 		for id in Tracks.in_world(w):
 			var d := Tracks.by_id(id)
