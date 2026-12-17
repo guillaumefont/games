@@ -50,7 +50,7 @@ def render(src, out, fan=None):
         d.polygon([P(p) for p in sh], fill=(252, 248, 239))
         for g in b.spec.get('gates', []):
             d.line([P(g['a']), P(g['b'])], fill=(205, 60, 45), width=int(5 * S))
-    if not getattr(zm, 'NO_SHOOTER', False): d.rectangle([P((48, getattr(zm, 'SHOOTER_TOP', 101) if b is not None and getattr(zm, 'SHOOTER_TOP', 101) < zm.ARC_C[1] else 101)), P((52, 0))], fill=(236, 228, 210))
+    if not getattr(zm, 'NO_SHOOTER', False): d.rectangle([P((48, getattr(zm, 'SHOOTER_TOP', 101) if b is not None and getattr(zm, 'SHOOTER_TOP', 101) < zm.ARC_C[1] else 101)), P((52, 0))], fill=(252, 248, 239))  # the shooter lane is part of the board (Guillaume, 2026-12-17)
     fs = font(14, 'SemiBold')
     grid = (222, 212, 192)
     for i in range(9):
