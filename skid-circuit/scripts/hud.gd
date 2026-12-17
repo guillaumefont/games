@@ -543,7 +543,9 @@ func clear_screen() -> void:
 ## pause menu is tiny on the top, so is the end of race menu"): a short screen's title and content sit
 ## together in the middle of the room above the action bar, and the main action stays at the bottom
 ## by the thumb; a long list starts at the top and scrolls. Returns the VBox to fill.
-func open_screen(title: String, subtitle := "", width := 640.0) -> VBoxContainer:
+## big: the main menu's big type for the title (Guillaume, 2026-12-16: the screens after Race were
+## "very bland compared to the homepage"), shrunk to one line.
+func open_screen(title: String, subtitle := "", width := 640.0, big := false) -> VBoxContainer:
 	clear_screen()
 	screen = Control.new()
 	screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -599,6 +601,15 @@ func open_screen(title: String, subtitle := "", width := 640.0) -> VBoxContainer
 		var tl := label(title.to_upper(), 48, true)
 		tl.add_theme_font_override("font", Home._spaced(font_bold, 4.0))
 		tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		if big:
+			var fs := 104
+			var sp := Home._spaced(font_bold, 8.0)
+			while fs > 48 and sp.get_string_size(title.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > width:
+				fs -= 4
+			tl.add_theme_font_override("font", sp)
+			tl.add_theme_font_size_override("font_size", fs)
+			tl.autowrap_mode = TextServer.AUTOWRAP_OFF
+			tl.clip_text = true
 		tl.custom_minimum_size.x = 1
 		v.add_child(tl)
 		var w := ColorRect.new()

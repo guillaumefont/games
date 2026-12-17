@@ -70,7 +70,9 @@ class Ball:
 	var ramp_d := 0.0          # distance along the ramp
 	var ramp_back := false     # came onto a two-way ramp from its far end
 	var hold := 0.0
-	var lz := 0.0              # a stored ball's height in an upright lock tube (it glides there)
+	var lz := 0.0              # a stored ball's place in an upright lock tube, as a height (it glides there)
+	var ls := 0.0              # where along the tube it is now (lz is where it's going)
+	var in_tube := false       # stored in an upright lock tube
 	var auto := 0.0            # >0: auto-plunge after this delay
 	var still := 0.0           # seconds without moving (ball search)
 	var id := 0
@@ -846,12 +848,14 @@ func _cross(b: Ball, from: Vector2, s: Table.Sensor) -> void:
 func _special(b: Ball, dt: float) -> void:
 	match b.state:
 		"locked":
-			if table.lock_vertical:
-				b.z = move_toward(b.z, b.lz, 22.0 * dt)
+			if table.lock_vertical and b.in_tube:
+				b.ls = move_toward(b.ls, b.lz, 22.0 * dt)
+				_lock_place(b)
 			if b.hold > 0.0:     # released: out of the scoop one after the other
 				b.hold -= dt
 				if b.hold <= 0.0:
 					b.state = "play"
+					b.in_tube = false
 					b.z = 0.0
 					b.p = table.scoop + table.scoop_kick.normalized() * 1.6
 					b.v = table.scoop_kick
@@ -1425,9 +1429,10 @@ func _lock_ball(b: Ball) -> void:
 		if table.lock_vertical:
 			# down the hole, under the board, and pushed up into the tube's foot: the balls
 			# already stored ride up one place
-			b.p = _lock_centre()
-			b.z = table.lock_z - 4.0 * Table.BALL_R
+			b.ls = table.lock_z - 4.0 * Table.BALL_R
 			b.lz = table.lock_z
+			b.in_tube = true
+			_lock_place(b)
 			for o in balls:
 				if o != b and o.state == "locked" and o.hold < 0.0:
 					o.lz += 2.0 * Table.BALL_R
@@ -1454,6 +1459,15 @@ func _lock_ball(b: Ball) -> void:
 	_start_multiball(false)
 
 
+## A ball in an upright lock tube, at height ls along it (Table.lock_tilt leans the tube toward
+## Table.lock_lean, so the balls in it show from the player's camera).
+func _lock_place(b: Ball) -> void:
+	var t := deg_to_rad(table.lock_tilt)
+	var off := b.ls - table.lock_z
+	b.p = _lock_centre() + table.lock_lean * sin(t) * off
+	b.z = table.lock_z + cos(t) * off
+
+
 ## Where an upright lock tube stands: the middle of the lock's places.
 func _lock_centre() -> Vector2:
 	var c := Vector2.ZERO
@@ -1473,9 +1487,10 @@ func _restock_lock() -> void:
 		o.p = table.lock_slots[k]
 		o.z = table.lock_z
 		if table.lock_vertical:
-			o.p = _lock_centre()
-			o.z = table.lock_z + (locks - 1 - k) * 2.0 * Table.BALL_R
-			o.lz = o.z
+			o.lz = table.lock_z + (locks - 1 - k) * 2.0 * Table.BALL_R
+			o.ls = o.lz
+			o.in_tube = true
+			_lock_place(o)
 		balls.append(o)
 
 

@@ -101,6 +101,8 @@ static func build(t: Table, spec: Dictionary) -> void:
 		t.lock_slots.append(v2(q))
 	t.lock_z = float(spec.get("lock", {}).get("z", 2.6))
 	t.lock_vertical = spec.get("lock", {}).get("vertical", false)
+	t.lock_tilt = float(spec.get("lock", {}).get("tilt", 0.0))
+	t.lock_lean = v2(spec.get("lock", {}).get("lean", [-1.0, 0.0])).normalized()
 	t.square_corner = spec.get("corner", "") == "square"
 	t.corner_r = float(spec.get("corner_r", 5.0))
 	_cabinet(t, spec)
@@ -434,9 +436,13 @@ static func _ramp(t: Table, r: Dictionary, i: int) -> void:
 				hid.layer = ly
 				hid.hidden = not bool(shown[0 if side < 0.0 else 1])
 				t.segs.append(hid)
-			var post := Table.Circle.new(s0 + p * side * hw, 0.7, 0.7, "post")
-			post.layer = ly
-			t.circles.append(post)
+			# the post at the wall's foot only on the floor: a ball on the ramp is past it, and on
+			# the ramp's layer it would stop a return passing over the mouth (ENSEMBLE's ramp 1,
+			# 2026-12-17: balls stuck on its wire right over its own mouth post)
+			if ly <= 0:
+				var post := Table.Circle.new(s0 + p * side * hw, 0.7, 0.7, "post")
+				post.layer = ly
+				t.circles.append(post)
 	if r.get("roof", true):
 		var apex := a1 + dir * 2.6
 		for rs in [Table.Seg.new(a1 + p * hw, apex, 0.4, 0.3, "wall"), Table.Seg.new(apex, a1 - p * hw, 0.4, 0.3, "wall")]:
@@ -460,7 +466,7 @@ static func _ramp(t: Table, r: Dictionary, i: int) -> void:
 		sb.layer = -1
 		t.sensors.append(sb)
 	if r.get("floor_sides", false):
-		_low_sides(t, rp, float(r.get("mouth_front", MOUTH_FRONT)) + 1.0)
+		_low_sides(t, rp, float(r.get("mouth_front", MOUTH_FRONT)) + 1.0, r.get("lane_over", []))
 	if r.has("plastic_to"):
 		rp.plastic_to = rp.length() * float(r.plastic_to)
 	rp.ring = r.get("ring", false)
@@ -488,7 +494,7 @@ static func _fed_ramp(t: Table, r: Dictionary) -> void:
 
 ## Where a ramp runs lower than a ball over the playfield, its sides are walls for balls on the
 ## floor too (a ball once rolled in under ENSEMBLE's ramp 3, only 3 cm high, and sat there).
-static func _low_sides(t: Table, rp: Table.Ramp, from_d: float) -> void:
+static func _low_sides(t: Table, rp: Table.Ramp, from_d: float, lane_over: Array = []) -> void:
 	var low := Table.BALL_R * 2.0 + 1.2   # up to ~4 cm: a ball rolled in under ENSEMBLE ramp 2 at 3.3 cm and sat there
 	var to_d := rp.length() - (from_d if rp.two_way else 0.0)
 	var edge := func(k: int, side: float) -> Vector2:
@@ -500,6 +506,10 @@ static func _low_sides(t: Table, rp: Table.Ramp, from_d: float) -> void:
 	var first := -1
 	for k in rp.pts.size():
 		var keep := rp.pts[k].z < low and rp.cum[k] >= from_d and rp.cum[k] <= to_d
+		# over a lane, 3 cm up or more (zmodel `lane_over`): balls in the lane roll on under it
+		for run in lane_over:
+			if rp.cum[k] >= float(run[0]) and rp.cum[k] <= float(run[1]):
+				keep = false
 		if keep and first < 0:
 			first = k
 		elif not keep and first >= 0:

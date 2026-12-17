@@ -70,6 +70,7 @@ var drift_time := 0.0
 var lost := 0         # trips off the track
 var penalties := 0    # points taken off the score
 var raw := 0.0        # every zone's pay before link bonus (calibration)
+var pay_k := 1.0      # share of each bend's points banked (rivals: their style's "pay", see STYLES)
 var _off := 0.0
 var _was_off := false
 # the zone being judged
@@ -217,7 +218,7 @@ func _judge() -> Array:
 	var s := 0 if _z_off else roundi(m[0])
 	var sp := clampf((_speed / _t_slide) / REF_SPEED, 0.6, 1.25) if _t_slide > 0.0 else 1.0
 	var base: float = s * POINTS * zd.quarters * sp
-	var pay := roundi(base * (1.0 + LINK_BONUS if linked else 1.0))
+	var pay := roundi(base * (1.0 + LINK_BONUS if linked else 1.0) * pay_k)
 	var was_linked := linked
 	zone = -1
 	linked = false
@@ -446,11 +447,18 @@ class Rival:
 ## driving, so the weaker rivals are tidy but less ambitious instead.
 ## Since the powered drift (2026-12-16) a shallow slide keeps its speed and turns less, so every
 ## rival holds a few degrees more than before (a 27 degree club drifter went off 3-4 times a race).
+## `pay`: the share of each bend's points a rival banks. Guillaume, 2026-12-17: races were "too
+## hard. You feel like you are doing a very good job and you end up third". The planner drives
+## every rival to 0.6-1.0 of par (Score Attack silver to past gold), all three close together, and
+## less angle, sloppier timing or ignoring the clipping point only cost them trips off (shallow or
+## late slides run wide), not points. So they keep their tidy driving and bank a share of it:
+## about 0.49 / 0.40 / 0.31 of par on average (tools/probe/race_par.gd), so a silver-level drive
+## wins, a bronze-level one makes the podium, and the three are spread out.
 const STYLES := [
-	{"angle": 37.0, "react": 0.05, "shake": 0.01, "slip": 0.3, "clip": 1.0, "link": 1.0},   # the ace
-	{"angle": 34.0, "react": 0.06, "shake": 0.012, "slip": 0.6, "clip": 0.6, "link": 0.5},  # a pro
-	{"angle": 32.0, "react": 0.06, "shake": 0.012, "slip": 0.8, "clip": 0.2, "link": 0.0},  # a club drifter
-	{"angle": 37.0, "react": 0.06, "shake": 0.015, "slip": 0.5, "clip": 0.8, "link": 0.8},  # (the autopilot)
+	{"angle": 37.0, "react": 0.05, "shake": 0.01, "slip": 0.3, "clip": 1.0, "link": 1.0, "pay": 0.65},   # the ace
+	{"angle": 34.0, "react": 0.06, "shake": 0.012, "slip": 0.6, "clip": 0.6, "link": 0.5, "pay": 0.55},  # a pro
+	{"angle": 32.0, "react": 0.06, "shake": 0.012, "slip": 0.8, "clip": 0.2, "link": 0.0, "pay": 0.45},  # a club drifter
+	{"angle": 37.0, "react": 0.06, "shake": 0.015, "slip": 0.5, "clip": 0.8, "link": 0.8, "pay": 1.0},   # (the autopilot)
 ]
 
 
@@ -796,7 +804,7 @@ static func _ctx(t: Sim.Track, p: Sim.Car, r: Rival) -> Ctx:
 	c.k_hold = Sim.gk(tun, "hold", c.ground)
 	c.grip_g = tun.grip_g
 	c.lift = tun.lift
-	c.catch = tun.catch
+	c.catch = tun.catch * tun.get("catch_mul", 1.0)
 	c.slide = tun.slide
 	c.spin_rate = tun.drift * 1.4
 	c.bite = tun.bite
@@ -1063,6 +1071,7 @@ static func battle(race: Sim.Race, seed_v := 0) -> Battle:
 			c.ai = null
 			c.skill = 1.0
 			b.rivals[c] = make_rival(i, seed_v + i if seed_v != 0 else 0)
+			(b.scores[c] as Drift).pay_k = STYLES[i % STYLES.size()].get("pay", 1.0)
 			# each thinks on its own frame (the planner is the costly part)
 			(b.rivals[c] as Rival).decide = race.time + i * 0.1 / RACE_RIVALS
 			i += 1
