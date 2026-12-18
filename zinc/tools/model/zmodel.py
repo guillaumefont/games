@@ -1251,6 +1251,8 @@ def _scoop(b, s):
         tgt = {"L": (20.0, 20.0), "R": (W - 20.0, 20.0)}[s.get("kick_to", "L")]
         v = mul(norm(sub(tgt, p)), float(s.get("speed", 150)))
     b.spec["scoop"] = {"p": list(p), "kick": [round(v[0], 1), round(v[1], 1)], "fixed": True}
+    if "light" in s:         # where its insert goes when the spot in front of it is covered
+        b.spec["scoop"]["light"] = list(cell(s["light"]))
 
 
 def _lock(b, lk):

@@ -264,6 +264,7 @@ var deck_poly := PackedVector2Array()
 var spec: Dictionary = {}
 var scoop := SCOOP
 var scoop_kick := SCOOP_KICK
+var scoop_light := Vector2.INF   # spec.scoop.light: where its insert sits (INF: in front of it)
 var has_scoop := true
 var lock_slots: Array[Vector2] = []   # a described board's ball lock (spec.lock): where stored balls sit
 var lock_z := 2.6
