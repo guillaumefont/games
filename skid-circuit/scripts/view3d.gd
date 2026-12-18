@@ -677,6 +677,7 @@ static func make_car(model: int, col: Color) -> Node3D:
 	mat.shader = car_shader()
 	mat.set_shader_parameter("tex", Garage.texture(model, false))
 	mat.set_shader_parameter("mask", Garage.texture(model, true))
+	mat.set_shader_parameter("ao_tex", Garage.ao(model))
 	mat.set_shader_parameter("paint", Color(col, 1.0))
 	body.set_surface_override_material(0, mat)
 	var glass := StandardMaterial3D.new()
@@ -744,9 +745,11 @@ uniform vec3 night_v;
 // by day the sun and the white ambient leave the paint at about 80% of its picked colour, duller
 // than the flat view and than the same car at night (Guillaume, 2026-12-17: "in daylight the car
 // colours are quite dull while racing"): a share of the body's own colour shines, most where the
-// sun hits it. A flat lift made the paint look "a bit flat" (2026-12-18), so by day the paint also
-// gets a clear coat: lighter down the body's crown, darker toward its edges, and a sun glint.
+// sun hits it. A flat lift made the paint look "a bit flat" (2026-12-18); a clear-coat shine
+// "looks fake", he asked for ambient occlusion and "no shininess": by day the body darkens softly
+// where it meets its own edges and the cabin, and lower down the sides.
 uniform float day_lift = 0.8;
+uniform sampler2D ao_tex : filter_linear, hint_default_white;
 uniform vec3 sun_dir = vec3(-0.36, 0.8, -0.48);  // toward the sun (View3D.SUN)
 varying vec3 v_wn;
 varying vec2 puv;
@@ -786,10 +789,11 @@ void fragment() {
 	vec3 n = normalize(v_wn);
 	float sunk = clamp(dot(n, normalize(sun_dir)), 0.0, 1.0);
 	if (night_on <= 0.0) {
-		// clear coat on the paint: the crown down the middle catches the sky, the flanks roll off
-		float across = abs(puv.y - 0.5) * 2.0;
-		float crown = 1.0 - smoothstep(0.3, 1.0, across);
-		col = mix(col, col * mix(0.62, 1.08, crown * crown), m);
+		// baked ambient occlusion (Garage.ao): the body's edges and the paint round the glass
+		float ao = mix(0.6, 1.0, smoothstep(0.3, 0.9, texture(ao_tex, puv).r));
+		// the sides see less sky the lower they go
+		ao *= mix(1.0, mix(0.7, 1.0, smoothstep(0.1, 0.6, v_h)), v_side);
+		col *= ao;
 	}
 	ALBEDO = to_linear(col);
 	if (night_on > 0.0) {
@@ -797,17 +801,9 @@ void fragment() {
 	} else {
 		// the lift follows the sun, so the shaded flanks stay darker than the lit top
 		EMISSION = ALBEDO * day_lift * mix(0.3, 1.0, sunk);
-		// the sun's glint on the clear coat, seen from the camera above
-		vec3 hv = normalize(normalize(sun_dir) + vec3(0.0, 1.0, 0.0));
-		float g = pow(clamp(dot(n, hv), 0.0, 1.0), 60.0);
-		float across2 = abs(puv.y - 0.5) * 2.0;
-		// a thin line of sky down one shoulder, on the sun's side
-		float sh = puv.y - 0.5;
-		float streak = smoothstep(0.12, 0.2, -sh) * smoothstep(0.34, 0.24, -sh);
-		EMISSION += vec3(0.25) * m * (g + streak * 0.5 * (1.0 - v_side));
 	}
-	ROUGHNESS = mix(0.85, 0.35, m);
-	SPECULAR = mix(0.2, 0.6, m);
+	ROUGHNESS = 0.85;  // matt paint, no shine (Guillaume, 2026-12-18)
+	SPECULAR = 0.2;
 }
 """
 	return _car_shader

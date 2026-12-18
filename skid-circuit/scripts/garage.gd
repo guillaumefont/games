@@ -283,6 +283,38 @@ static func shadow(model: int) -> Texture2D:
 	return _tex[key]
 
 
+## Baked ambient occlusion for the 3D car (Guillaume, 2026-12-18: "bake in some ambient
+## occlusion", "no shininess"): from the car's picture, how much open, light body lies round each
+## point, blurred: low by the body's edges and round the glass and dark gaps, which stand proud of
+## or sink into the paint. White = open sky. Made once per model.
+static func ao(model: int) -> Texture2D:
+	var key := "%d_ao" % model
+	if not _tex.has(key):
+		var img := texture(model).get_image()
+		if img == null or img.is_empty():  # no renderer (headless tests)
+			_tex[key] = PlaceholderTexture2D.new()
+			return _tex[key]
+		if img.is_compressed():
+			img.decompress()
+		img.convert(Image.FORMAT_RGBA8)
+		var w := img.get_width() / 8
+		var h := img.get_height() / 8
+		img.resize(w, h, Image.INTERPOLATE_BILINEAR)
+		var out := Image.create(w, h, false, Image.FORMAT_RGBA8)
+		for y in h:
+			for x in w:
+				var c := img.get_pixel(x, y)
+				var lum := c.r * 0.299 + c.g * 0.587 + c.b * 0.114
+				var v := c.a * smoothstep(0.08, 0.3, lum)
+				out.set_pixel(x, y, Color(v, v, v, 1.0))
+		# blur: shrink and grow back twice
+		for k in 2:
+			out.resize(maxi(4, w / 4), maxi(4, h / 4), Image.INTERPOLATE_BILINEAR)
+			out.resize(w, h, Image.INTERPOLATE_CUBIC)
+		_tex[key] = ImageTexture.create_from_image(out)
+	return _tex[key]
+
+
 ## Gives `ci` the paint shader (its own material, so every car keeps its paint).
 static func _paint(ci: CanvasItem, model: int, col: Color) -> void:
 	var m := ci.material as ShaderMaterial
