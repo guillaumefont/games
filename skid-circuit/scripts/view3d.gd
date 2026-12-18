@@ -741,6 +741,11 @@ uniform sampler2D night_tex : filter_linear;
 uniform float night_on = 0.0;
 uniform vec3 night_u;  // map point (x, y, 1) -> the light map's u, v
 uniform vec3 night_v;
+// by day the sun and the white ambient leave the paint at about 80% of its picked colour, duller
+// than the flat view and than the same car at night (Guillaume, 2026-12-17: "in daylight the car
+// colours are quite dull while racing"): this share of the body's own colour shines on top, so
+// the roof shows the garage's paint and the sun still shades the sides
+uniform float day_lift = 0.8;
 varying vec2 puv;
 varying vec2 luv;
 varying float v_side;
@@ -777,6 +782,8 @@ void fragment() {
 	ALBEDO = to_linear(col);
 	if (night_on > 0.0) {
 		EMISSION = ALBEDO * texture(night_tex, clamp(luv, vec2(0.0), vec2(1.0))).rgb * night_on;
+	} else {
+		EMISSION = ALBEDO * day_lift;
 	}
 	ROUGHNESS = mix(0.85, 0.35, m);
 	SPECULAR = mix(0.2, 0.6, m);
