@@ -454,7 +454,7 @@ static func _ramp(t: Table, r: Dictionary, i: int) -> void:
 	var path := []
 	for q in r.path:
 		path.append(Vector3(q[0], q[1], q[2]))
-	var rp := t._add_ramp(path, float(r.get("inner_half", t.spec.get("ramp_half", 2.0))), hw - 0.4, r.get("wire", true), 7.0, r.get("two_way", false))
+	var rp := t._add_ramp(path, float(r.get("inner_half", t.spec.get("ramp_half", 2.0))), hw - 0.4, r.get("wire", true), 7.0, r.get("two_way", false), float(r.get("top_half", -1.0)))
 	if r.has("exit_keep"):
 		rp.exit_keep = float(r.exit_keep)
 	if r.get("two_way", false):

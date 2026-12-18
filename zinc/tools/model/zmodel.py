@@ -980,6 +980,8 @@ def _ramp(b, rid, r, i):
         spec["exit_keep"] = float(r["exit_keep"])
     if "inner_half" in r:
         spec["inner_half"] = float(r["inner_half"])   # this ramp's own inside half-width
+    if "top_half" in r:
+        spec["top_half"] = float(r["top_half"])       # narrowing to this by its highest point
     if back_tip:
         spec["two_way"] = True      # its far end is an entrance too (Sim: "ramp_back" sensor)
     if join:
@@ -1402,8 +1404,9 @@ def seg_hit(a, b_, c, d):
     return None
 
 
-def _filled(b, sa, sb):
-    """Whether the narrowest spot between two parts lies inside a solid block."""
+def _filled(b, sa, sb, ra=0.0, rb=0.0):
+    """Whether the narrowest spot between two parts lies inside a solid block (ra, rb: the parts'
+    radii, so a pop's gap is measured from its rim, not its centre)."""
     def samples(segs):
         out = []
         for a, c in segs:
@@ -1411,8 +1414,8 @@ def _filled(b, sa, sb):
                 out.append(add(a, mul(sub(c, a), k / 8.0)))
         return out
     pa, pb = samples(sa), samples(sb)
-    _, p, q = min((dist(p, q), p, q) for p in pa for q in pb)
-    m = mul(add(p, q), 0.5)
+    d, p, q = min((dist(p, q), p, q) for p in pa for q in pb)
+    m = add(p, mul(sub(q, p), (ra + (d - ra - rb) / 2) / d)) if d > 0 else p
     for bl in b.spec.get("blocks", []):
         poly = bl["pts"]
         inside = False
@@ -1436,7 +1439,7 @@ def _pinches(b):
             if gi[1].split(" (")[0] == gj[1].split(" (")[0]:
                 continue
             g = min(segseg(a, c, e, f) for a, c in gi[2] for e, f in gj[2]) - gi[3] - gj[3]
-            if 0.2 < g < PART_GAP and _filled(b, gi[2], gj[2]):
+            if 0.2 < g < PART_GAP and _filled(b, gi[2], gj[2], gi[3], gj[3]):
                 continue   # a solid block fills the gap
             if 0.2 < g < PART_GAP and (worst is None or g < worst[0]):
                 worst = (g, gi[1], gj[1])
