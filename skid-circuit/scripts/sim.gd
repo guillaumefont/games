@@ -44,6 +44,10 @@ const TUNING := {
 	# power_slide = share of the slide scrub left while sideways (1 = the old scrub); power_turn = m/s^2
 	# of drive turned into cornering at 45 degrees of slide (x the ground's grip)
 	"power_brake": 0.2,  # rad under full lock (the spin guard) where the speed keeping starts to fade
+	# full lock is the hairpin brake (Guillaume, 2026-12-18: "I want tighter bends and hairpins"): a
+	# drift keeps its speed, so a car arriving at a hairpin had no way to slow for it and ran wide.
+	# Wheel at full lock and the slide within lock_from (rad) of the spin guard: m/s^2 more scrub.
+	"lock_brake": 10.0, "lock_from": 0.12,
 	"power_slide_tarmac": 0.7, "power_gas_tarmac": 1.0, "power_turn_tarmac": 10.0,
 	# dirt and ice keep more of their scrub and lift (the scrub is how you slow on loose ground: with
 	# the tarmac numbers a clumsy test thumb went off half as often again on dirt and twice on ice)
@@ -1047,6 +1051,10 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 	c.body_slip = wrap_angle(c.h - c.va)
 	# a sideways slide scrubs speed: tyres dragged across the road
 	c.s = maxf(0.0, c.s - tun.slide_drag * lerpf(1.0, gk(tun, "power_slide", ground), keep) * tun.grip_g * G * mu * absf(sin(c.body_slip)) * dt)
+	# full lock is the hairpin brake: thrown fully sideways the turn's way, the car sheds speed hard
+	var lock := clampf((absf(c.body_slip) - (tun.spin - tun.get("lock_from", 0.12))) / tun.get("lock_from", 0.12), 0.0, 1.0)
+	if lock > 0.0 and ramp > 0.95 and dir == int(signf(c.body_slip)) and c.s > 14.0:
+		c.s = maxf(14.0, c.s - tun.get("lock_brake", 0.0) * lock * mu * dt)
 	var slide := absf(c.body_slip)
 	if slide > 0.2 and c.s > 12.0:
 		c.drifting = int(signf(-c.body_slip)) if c.body_slip != 0.0 else 1

@@ -8,7 +8,7 @@ func _init() -> void:
 	var secs := float(a[2]) if a.size() > 2 else 40.0
 	var def := Tracks.by_id(id)
 	var t := Sim.build_track(def)
-	var cls := "rally" if id.contains("-dirt") else "gt"
+	var cls := Sim.track_class(def)
 	var race := Sim.make_race(t, {"rivals": 1, "no_player": true, "mode": "drift_race", "laps": 2, "car_class": cls})
 	var b := Drift.battle(race)
 	var c: Sim.Car = race.cars[0]
