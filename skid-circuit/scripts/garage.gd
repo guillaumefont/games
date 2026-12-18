@@ -360,6 +360,14 @@ static func _paint(ci: CanvasItem, model: int, col: Color) -> void:
 	m.set_shader_parameter("paint", col)
 
 
+## Gives the car drawn on `ci` the baked ambient occlusion of the 3D race cars (`k` 0 = none).
+static func shade_ao(ci: CanvasItem, model: int, k := 1.0) -> void:
+	var m := ci.material as ShaderMaterial
+	if m:
+		m.set_shader_parameter("ao_tex", ao(model))
+		m.set_shader_parameter("ao_k", k)
+
+
 ## Draws one car, nose along +x. `shadow_dir`: the shadow's offset in car space.
 ## `steer` is kept for callers; the rendered wheels point straight.
 ## `clean`: the menu showroom's version (Guillaume, 2026-12-08: the car's "fine dark line" contour

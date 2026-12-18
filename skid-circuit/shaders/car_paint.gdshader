@@ -10,6 +10,9 @@ uniform sampler2D mask : filter_linear_mipmap;
 uniform vec4 paint : source_color = vec4(1.0, 0.48, 0.1, 1.0);
 uniform float ref = 0.70; // the grey paint's usual brightness in the drawing
 uniform float depth = 0.6; // how much of the drawing's shading is kept (1 = all of it)
+// baked ambient occlusion (Garage.ao), as on the 3D race cars (Guillaume, 2026-12-18): 0 = off
+uniform sampler2D ao_tex : filter_linear, hint_default_white;
+uniform float ao_k = 0.0;
 
 // The vertex colour alone: in fragment(), COLOR already holds texture x vertex colour, and using it
 // as the modulate multiplied the car by its own grey a second time (the dark cars of 2026-12-07).
@@ -29,5 +32,7 @@ void fragment() {
 	base = mix(base, vec3(1.0), clamp((s - 1.0) * 0.8, 0.0, 0.35));
 	float hl = clamp((lum - 0.85) / 0.15, 0.0, 1.0);
 	vec3 painted = mix(base, vec3(1.0), hl);
-	COLOR = vec4(mix(c.rgb, painted, m), c.a) * vc;
+	vec3 col = mix(c.rgb, painted, m);
+	col *= mix(1.0, mix(0.6, 1.0, smoothstep(0.3, 0.9, texture(ao_tex, UV).r)), ao_k * m);  // the paint only, not the glass
+	COLOR = vec4(col, c.a) * vc;
 }
