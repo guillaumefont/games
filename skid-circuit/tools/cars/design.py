@@ -380,6 +380,7 @@ CARS.update({
         glass=[[(0.7, -0.66), (0.76, 0.0), (0.7, 0.66), (-1.62, 0.6), (-1.68, 0.0), (-1.62, -0.6)]],
         roof=[(0.32, -0.62), (0.34, 0.0), (0.32, 0.62), (-0.82, 0.62), (-0.84, 0.0), (-0.82, -0.62)],
         cabin_in=[[(0.64, -0.54), (0.68, -0.1), (0.44, -0.1), (0.41, -0.54)]],
+        centre_slots=[[(1.78, -0.62), (1.78, -0.3), (1.7, -0.3), (1.7, -0.62)], [(1.78, 0.62), (1.78, 0.3), (1.7, 0.3), (1.7, 0.62)]],
         lids=[([(1.84, -0.64), (1.84, -0.26), (1.6, -0.26), (1.6, -0.64)], True)],
         creases=[[(1.5, -0.2), (0.85, -0.22)]],
         rub=(0.4, -1.2, 0.02, 0.1),
@@ -839,7 +840,7 @@ def lid(hw, xa, xb, inset, front):
 
 def refine_body(g, sp, body):
     """Shut lines, door cuts, a handle and a fuel flap on a closed car's paint."""
-    if not sp.get("refined"):
+    if not sp.get("panel_lines"):  # off on every car: Guillaume found the lines "almost worse" (2026-12-18)
         return
     if sp.get("wheels"):  # buggies: open frames, no panels to cut
         return
@@ -908,7 +909,7 @@ def refine_body(g, sp, body):
 def refine_glass(g, sp):
     """The roof's curve and gutters, and wipers on the windscreen (and the hatch, `rear_wiper`)."""
     roof, glass = sp.get("roof"), sp.get("glass")
-    if not sp.get("refined") or not roof or not glass:
+    if not sp.get("panel_lines") or not roof or not glass:
         return
     gl, rf = corners(glass[0]), corners(roof)
     # the roof panel curves down to its edges, with a rain gutter down each side
