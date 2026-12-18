@@ -743,9 +743,12 @@ uniform vec3 night_u;  // map point (x, y, 1) -> the light map's u, v
 uniform vec3 night_v;
 // by day the sun and the white ambient leave the paint at about 80% of its picked colour, duller
 // than the flat view and than the same car at night (Guillaume, 2026-12-17: "in daylight the car
-// colours are quite dull while racing"): this share of the body's own colour shines on top, so
-// the roof shows the garage's paint and the sun still shades the sides
+// colours are quite dull while racing"): a share of the body's own colour shines, most where the
+// sun hits it. A flat lift made the paint look "a bit flat" (2026-12-18), so by day the paint also
+// gets a clear coat: lighter down the body's crown, darker toward its edges, and a sun glint.
 uniform float day_lift = 0.8;
+uniform vec3 sun_dir = vec3(-0.36, 0.8, -0.48);  // toward the sun (View3D.SUN)
+varying vec3 v_wn;
 varying vec2 puv;
 varying vec2 luv;
 varying float v_side;
@@ -757,6 +760,7 @@ void vertex() {
 	puv = vec2(p.x / 5.0 + 0.5, p.y / 2.5 + 0.5);
 	v_side = s;
 	v_h = VERTEX.y;
+	v_wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	luv = vec2(dot(vec3(wp.xz, 1.0), night_u), dot(vec3(wp.xz, 1.0), night_v));
 }
@@ -779,11 +783,28 @@ void fragment() {
 	col = mix(col, pc * 0.75, v_side * (1.0 - m) * smoothstep(0.3, 0.08, lumc) * 0.75);
 	// the sills are darker
 	col *= mix(1.0, 0.55, v_side * (1.0 - smoothstep(0.15, 0.45, v_h)));
+	vec3 n = normalize(v_wn);
+	float sunk = clamp(dot(n, normalize(sun_dir)), 0.0, 1.0);
+	if (night_on <= 0.0) {
+		// clear coat on the paint: the crown down the middle catches the sky, the flanks roll off
+		float across = abs(puv.y - 0.5) * 2.0;
+		float crown = 1.0 - smoothstep(0.3, 1.0, across);
+		col = mix(col, col * mix(0.62, 1.08, crown * crown), m);
+	}
 	ALBEDO = to_linear(col);
 	if (night_on > 0.0) {
 		EMISSION = ALBEDO * texture(night_tex, clamp(luv, vec2(0.0), vec2(1.0))).rgb * night_on;
 	} else {
-		EMISSION = ALBEDO * day_lift;
+		// the lift follows the sun, so the shaded flanks stay darker than the lit top
+		EMISSION = ALBEDO * day_lift * mix(0.3, 1.0, sunk);
+		// the sun's glint on the clear coat, seen from the camera above
+		vec3 hv = normalize(normalize(sun_dir) + vec3(0.0, 1.0, 0.0));
+		float g = pow(clamp(dot(n, hv), 0.0, 1.0), 60.0);
+		float across2 = abs(puv.y - 0.5) * 2.0;
+		// a thin line of sky down one shoulder, on the sun's side
+		float sh = puv.y - 0.5;
+		float streak = smoothstep(0.12, 0.2, -sh) * smoothstep(0.34, 0.24, -sh);
+		EMISSION += vec3(0.25) * m * (g + streak * 0.5 * (1.0 - v_side));
 	}
 	ROUGHNESS = mix(0.85, 0.35, m);
 	SPECULAR = mix(0.2, 0.6, m);
