@@ -159,20 +159,27 @@ static func on_ground(id: String, cls: String) -> String:
 	return base + ("-dirt" if Sim.world_of(cls) == "gravel" else "") + ("-r" if rev else "")
 
 
-## The circuits of a world (Guillaume, 2026-12-16: "pick the world first"), each both ways round,
-## as raced: tarmac = the shared tracks; dirt = the dirt-only tracks, then the shared ones' dirt
-## versions; ice = the ice tracks.
+## The circuits of a world (Guillaume, 2026-12-16: "pick the world first"), as raced: tarmac = the
+## shared tracks; dirt = the dirt-only tracks, then the shared ones' dirt versions; ice = the ice
+## tracks. Driven forward: the way round is an option on the circuit, not a circuit of its own
+## (Guillaume, 2026-12-17: "Make reverse an option instead of a completely separate track"), see way().
 static func in_world(world: String) -> Array:
 	var out := []
 	for d in ALL:
 		if dedicated(d) and surface(d) == world:
-			out.append_array([d.id, d.id + "-r"])
+			out.append(d.id)
 	if world == "tarmac" or world == "gravel":
 		var sfx := "-dirt" if world == "gravel" else ""
 		for d in ALL:
 			if not dedicated(d):
-				out.append_array([d.id + sfx, d.id + sfx + "-r"])
+				out.append(d.id + sfx)
 	return out
+
+
+## A circuit id driven forward or the other way round.
+static func way(id: String, rev: bool) -> String:
+	var base := id.trim_suffix("-r")
+	return base + "-r" if rev else base
 
 
 ## The menu's id for any variant (its tarmac version).
