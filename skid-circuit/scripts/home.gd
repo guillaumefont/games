@@ -345,6 +345,7 @@ class CarArt:
 		Garage._base = Transform2D(ang, Vector2.ONE * px, 0.0, at)
 		draw_set_transform_matrix(Garage._base)
 		Garage.draw_car(self, home.model, home.paint, 0.0, false, Vector2(-0.35, 0.55).rotated(-ang) * 0.9)
+		Garage.shade_ao(self, home.model)  # the race cars' baked shading (Guillaume, 2026-12-18)
 		Garage._base = Transform2D.IDENTITY
 		draw_set_transform_matrix(Garage._base)
 

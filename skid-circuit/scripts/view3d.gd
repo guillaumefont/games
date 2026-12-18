@@ -793,7 +793,11 @@ void fragment() {
 		float ao = mix(0.6, 1.0, smoothstep(0.3, 0.9, texture(ao_tex, puv).r));
 		// the sides see less sky the lower they go
 		ao *= mix(1.0, mix(0.7, 1.0, smoothstep(0.1, 0.6, v_h)), v_side);
-		col *= ao;
+		// toward a deeper, richer paint rather than grey (Guillaume, 2026-12-18: "un tout petit
+		// peu grisâtre")
+		float occ = (1.0 - ao) / 0.4;
+		vec3 rich = col * col / max(max(col.r, max(col.g, col.b)), 0.01);
+		col = mix(col, rich, clamp(occ * m * 0.65, 0.0, 1.0)) * mix(1.0, ao, 0.85);
 	}
 	ALBEDO = to_linear(col);
 	if (night_on > 0.0) {
