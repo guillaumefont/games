@@ -283,6 +283,71 @@ static func shadow(model: int) -> Texture2D:
 	return _tex[key]
 
 
+## Baked ambient occlusion for the 3D car (Guillaume, 2026-12-18: "bake in some ambient
+## occlusion", "no shininess"): from the car's picture, how much open, light body lies round each
+## point, blurred: low by the body's edges and round the glass and dark gaps, which stand proud of
+## or sink into the paint. White = open sky. Made once per model.
+static func ao(model: int) -> Texture2D:
+	var key := "%d_ao" % model
+	if not _tex.has(key):
+		var img := texture(model).get_image()
+		if img == null or img.is_empty():  # no renderer (headless tests)
+			_tex[key] = PlaceholderTexture2D.new()
+			return _tex[key]
+		if img.is_compressed():
+			img.decompress()
+		img.convert(Image.FORMAT_RGBA8)
+		var w := img.get_width() / 10
+		var h := img.get_height() / 10
+		img.resize(w, h, Image.INTERPOLATE_BILINEAR)
+		# what is not open body: off the car, the glass, dark gaps
+		var f := PackedFloat32Array()
+		f.resize(w * h)
+		for y in h:
+			for x in w:
+				var c := img.get_pixel(x, y)
+				var lum := c.r * 0.299 + c.g * 0.587 + c.b * 0.114
+				f[y * w + x] = 1.0 - c.a * smoothstep(0.08, 0.3, lum)
+		# thin lines and slots (vents, numbers, shut lines) don't shade: an opening (shrink the
+		# closed parts, grow them back) keeps only the broad ones
+		f = _ao_pass(f, w, h, 2, 0)
+		f = _ao_pass(f, w, h, 2, 1)
+		# then soften: what lies close shades most
+		for k in 2:
+			f = _ao_pass(f, w, h, 4, 2)
+		var out := Image.create(w, h, false, Image.FORMAT_L8)
+		for y in h:
+			for x in w:
+				var v := 1.0 - f[y * w + x]
+				out.set_pixel(x, y, Color(v, v, v))
+		_tex[key] = ImageTexture.create_from_image(out)
+	return _tex[key]
+
+
+## One pass over a w x h field, along x then y, `r` cells each way: 0 = min, 1 = max, 2 = mean.
+static func _ao_pass(f: PackedFloat32Array, w: int, h: int, r: int, op: int) -> PackedFloat32Array:
+	var g := f
+	for axis in 2:
+		var src := g
+		g = PackedFloat32Array()
+		g.resize(w * h)
+		for y in h:
+			for x in w:
+				var acc := 0.0 if op == 2 else (INF if op == 0 else -INF)
+				for d in range(-r, r + 1):
+					var xx := clampi(x + d, 0, w - 1) if axis == 0 else x
+					var yy := clampi(y + d, 0, h - 1) if axis == 1 else y
+					var v := src[yy * w + xx]
+					if op == 0:
+						acc = minf(acc, v)
+					elif op == 1:
+						acc = maxf(acc, v)
+					else:
+						acc += v
+				g[y * w + x] = acc / (2 * r + 1) if op == 2 else acc
+	return g
+
+
 ## Gives `ci` the paint shader (its own material, so every car keeps its paint).
 static func _paint(ci: CanvasItem, model: int, col: Color) -> void:
 	var m := ci.material as ShaderMaterial
