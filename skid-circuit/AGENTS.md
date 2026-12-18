@@ -380,12 +380,11 @@ physics, drafting, road dirt".
   (spare, fan, spot lamp), a painted `wing`). `tools/probe/classes.gd` drives each class's starter and top
   car on its world with three test thumbs. Numbers are my picks; tune on Guillaume's feel.
 - **Refined cars** (Guillaume, 2026-12-18: "some cars are too simple, not refined enough", "mainly the first
-  blocky tarmac cars"). A spec with `refined=True` (Notch, Box, Slide, Muscle) also gets, from its own outline
-  and glass (`refine_body` / `refine_glass` in `tools/cars/design.py`): bonnet and boot shut lines, door cuts,
-  a handle and a fuel flap, a soft shoulder under the side glass, a curved roof with gutters, wipers, and lamp
-  housings / darker tail-lamp halves. Optional pieces: `lids` (panels as shut lines, e.g. closed lamp lids),
-  `creases` (soft pressed character lines), `rub` (door rubbing strips), `lamp_split`, `rear_wiper`, `doors=4`.
-  Lines are dark only: the paint stays matt, no shine. Turn it on for another car by adding `refined=True`.
+  blocky tarmac cars", "I want the head light to be split in two"). Notch, Box, Slide and Muscle have deeper
+  headlights split in two (`lamp_split`), a housing behind each lens and darker tail-lamp halves (`refined=True`).
+  Panel shut lines, door cuts, handles, gutters and rub strips were tried (PRs 553, 555) and he found them
+  "almost worse": `refine_body` / `refine_glass` stay in `tools/cars/design.py` but only run for `panel_lines=True`,
+  which no car has. Don't refine cars by drawing lines on the paint.
 - **Full 3D under the tilted camera** (Guillaume, 2026-12-16: "Go full 3d", after the flat tilted view looked
   off). Settings > Camera "3D" switches `View3D` (`scripts/view3d.gd`) on: a Camera3D placed to see the exact
   picture of the 2D Camera2D, tipped by `TILT_R`. The ground is a quad over that picture's footprint textured

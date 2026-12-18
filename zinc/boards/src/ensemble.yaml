@@ -421,7 +421,7 @@ blocks:
 scoop:
   at: [26.54, 73.37]
   kick_to: L
-  light: [22.2, 71.3]
+  light: [23.4, 70.4]
 lock:
   slots:
   - [30.95, 72.5]
