@@ -49,7 +49,10 @@ static func drive(def: Dictionary, tuning: Dictionary, p: Dictionary, seed := 1,
 			if absf(bend) > 1.0 / 70.0 and c.s > 14.0:
 				var dir := signf(bend)
 				var over: float = (c.body_slip * dir - target) / deg_to_rad(45.0)
-				aim = dir * p.get("base", 0.5) + err * p.get("line", 2.0) - dir * over * p.get("angle_k", 1.0)
+				# a long open sweeper gets a gentler kick than a pocket: a person throws the tail out
+				# as hard as the bend needs (full kick from a 40 m radius, half on a 80 m sweeper or wider)
+				var kick: float = p.get("base", 0.5) * clampf(absf(bend) * 40.0, 0.5, 1.0)
+				aim = dir * kick + err * p.get("line", 2.0) - dir * over * p.get("angle_k", 1.0)
 			queue.append([race.time + react, clampf(aim + rng.randfn(0.0, wob * 0.5), -1.0, 1.0)])
 		while not queue.is_empty() and queue[0][0] <= race.time:
 			want = queue.pop_front()[1]
