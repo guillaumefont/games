@@ -1760,6 +1760,9 @@ func _gen_inserts() -> void:
 		insert("orbit" if o.side == "left" else "orbit_r", arrow(Vector2(x, o.y0 + 6.0), 0.0, 1.4), AMBER)
 	if sim.table.has_scoop:
 		var ins := sim.table.scoop + (sim.table.scoop_kick.normalized() * 4.2 if not sim.table.lock_slots.is_empty() else Vector2(0, -3.6))
+		if sim.table.scoop_light != Vector2.INF:
+			# ENSEMBLE, 2026-12-18: "the cafetière light is hidden" (under ramp 3's entrance)
+			ins = sim.table.scoop_light
 		insert("scoop", circle_poly(ins, 1.0, 16), RED)
 	for i in 4:
 		var p := Vector2(18.75 + i * 3.5, 31.4)
