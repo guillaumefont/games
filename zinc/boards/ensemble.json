@@ -2452,7 +2452,11 @@
    -18.2,
    -148.9
   ],
-  "fixed": true
+  "fixed": true,
+  "light": [
+   22.2,
+   71.3
+  ]
  },
  "lock": {
   "slots": [

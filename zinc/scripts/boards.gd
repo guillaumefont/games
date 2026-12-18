@@ -1010,6 +1010,7 @@ const GENERATED := [
 			"p": [26.54, 73.37],
 			"kick": [-18.2, -148.9],
 			"fixed": true,
+			"light": [22.2, 71.3],
 		},
 		"lock": {
 			"slots": [
