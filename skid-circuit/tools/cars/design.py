@@ -142,7 +142,8 @@ CARS = {
     # muscle coupe: long flat bonnet with a scoop, upright glass, short deck, chrome at both ends, stripes
     "muscle": dict(
         refined=True,
-        rub=(0.3, -1.3, 0.03, 0.065),
+        rub=(0.3, -1.3, 0.02, 0.1),
+        lamp_split=[0.64],
         tension=0.7,
         half=[(2.3, 0.0), (2.3, 0.5), (2.26, 0.8), (2.1, 0.88), (1.5, 0.9), (0.6, 0.88), (-0.4, 0.88), (-1.4, 0.9),
               (-2.05, 0.9), (-2.26, 0.84), (-2.3, 0.5), (-2.3, 0.0)],
@@ -153,7 +154,7 @@ CARS = {
         paint_pieces=[[(1.45, -0.2), (1.45, 0.2), (1.0, 0.24), (1.0, -0.24)]],
         top_dark=[[(1.45, -0.17), (1.45, 0.17), (1.38, 0.17), (1.38, -0.17)]],
         mirrors=[[(0.45, -0.86), (0.4, -0.98), (0.3, -0.98), (0.33, -0.86)]],
-        trim=[("chrome", "front", 2.1, 0.0, 0.9, 0.0, 0.05), ("lamp", "front", 2.1, 0.5, 0.78, 0.06, 0.12),
+        trim=[("chrome", "front", 2.1, 0.0, 0.9, 0.0, 0.05), ("lamp", "front", 2.1, 0.46, 0.8, 0.06, 0.16),
               ("chrome", "back", -2.1, 0.0, 0.9, 0.0, 0.05), ("tail", "back", -2.1, 0.4, 0.8, 0.06, 0.12)],
     ),
     # V8 roadster: long bonnet between rounded wings, small screen, two seats, short tail, stripes
@@ -381,11 +382,12 @@ CARS.update({
         cabin_in=[[(0.64, -0.54), (0.68, -0.1), (0.44, -0.1), (0.41, -0.54)]],
         lids=[([(1.84, -0.64), (1.84, -0.26), (1.6, -0.26), (1.6, -0.64)], True)],
         creases=[[(1.5, -0.2), (0.85, -0.22)]],
-        rub=(0.4, -1.2, 0.03, 0.07),
+        rub=(0.4, -1.2, 0.02, 0.1),
+        lamp_split=[0.41],
         rear_wiper=True,
         wing=(-1.7, -1.8, 0.64),
         mirrors=[[(0.66, -0.78), (0.6, -0.92), (0.5, -0.92), (0.54, -0.78)]],
-        trim=[("dark1", "front", 1.98, -1, 0.8, 0.0, 0.07), ("lamp", "front", 1.9, 0.2, 0.62, 0.07, 0.12),
+        trim=[("dark1", "front", 1.98, -1, 0.8, 0.0, 0.07), ("lamp", "front", 1.9, 0.2, 0.62, 0.06, 0.15),
               ("dark1", "back", -1.97, -1, 0.8, 0.0, 0.07), ("tail", "back", -1.9, 0.3, 0.76, 0.07, 0.14)],
     ),
     # Box: an 80s European saloon. Three square boxes, a flat bonnet with a centre grille, a crisp
@@ -401,10 +403,10 @@ CARS.update({
         bars=[(2.09, 2.03, 0.17, 2)],
         lamp_split=[0.5],
         creases=[[(1.9, -0.32), (0.95, -0.34)]],
-        rub=(0.6, -0.85, 0.03, 0.07),
+        rub=(0.6, -0.85, 0.02, 0.1),
         doors=4,
         mirrors=[[(0.76, -0.8), (0.7, -0.96), (0.6, -0.96), (0.64, -0.8)]],
-        trim=[("lamp", "front", 2.04, 0.24, 0.78, 0.04, 0.12), ("dark1", "back", -2.12, -1, 0.82, 0.0, 0.06),
+        trim=[("lamp", "front", 2.04, 0.24, 0.78, 0.04, 0.16), ("dark1", "back", -2.12, -1, 0.82, 0.0, 0.06),
               ("tail", "back", -2.0, 0.34, 0.8, 0.06, 0.15)],
         wing=(-1.92, -2.0, 0.74),
     ),
@@ -419,9 +421,10 @@ CARS.update({
         cabin_in=[[(0.6, -0.54), (0.65, -0.1), (0.4, -0.1), (0.37, -0.54)]],
         centre_slots=[[(1.5, -0.16), (1.5, 0.16), (1.22, 0.12), (1.22, -0.12)]],
         creases=[[(1.95, -0.42), (1.3, -0.36), (0.85, -0.38)]],
+        lamp_split=[0.63],
         slots=[[(-0.88, -0.8), (-1.22, -0.84), (-1.22, -0.77), (-0.9, -0.74)]],
         mirrors=[[(0.62, -0.8), (0.56, -0.95), (0.46, -0.95), (0.5, -0.8)]],
-        trim=[("lamp", "front", 1.84, 0.42, 0.82, 0.03, 0.09), ("dark1", "front", 2.12, -1, 0.5, 0.0, 0.06),
+        trim=[("lamp", "front", 1.84, 0.42, 0.82, 0.03, 0.14), ("dark1", "front", 2.12, -1, 0.5, 0.0, 0.06),
               ("tail", "back", -1.96, 0.3, 0.82, 0.03, 0.08)],
         wing=(-1.86, -2.02, 0.8),
     ),
@@ -794,7 +797,7 @@ def mirror_y(pts):
 # roof, wipers at the base of the windscreen, and lamps and tail lights with a lens and a housing.
 # Shut lines are soft dark lines only (no light edges, no shine: the paint stays matt).
 
-SHUT = 'stroke="#000" stroke-opacity="0.42" stroke-width="0.024" stroke-linecap="round" stroke-linejoin="round" fill="none"'
+SHUT = 'stroke="#000" stroke-opacity="0.55" stroke-width="0.05" stroke-linecap="round" stroke-linejoin="round" fill="none"'
 
 
 def half_width(body):
@@ -875,20 +878,20 @@ def refine_body(g, sp, body):
     yh = gy + 0.045
     if hw(hx) - gy > 0.1:
         for sg in (-1, 1):
-            g.add("light", f'<rect x="{hx + 0.05:.4f}" y="{sg * yh - 0.016:.4f}" width="0.13" height="0.032" rx="0.016" fill="#000" opacity="0.38"/>')
+            g.add("light", f'<rect x="{hx + 0.05:.4f}" y="{sg * yh - 0.016:.4f}" width="0.18" height="0.05" rx="0.025" fill="#000" opacity="0.5"/>')
     # fuel flap on the right rear quarter
     fx = cuts[-1] - 0.3
     if hw(fx) - gy > 0.12 and fx > tail + 0.45 and not bed:
         fy = hw(fx) - 0.1
-        g.add("light", f'<circle cx="{fx:.4f}" cy="{fy:.4f}" r="0.055" {SHUT}/>')
+        g.add("light", f'<circle cx="{fx:.4f}" cy="{fy:.4f}" r="0.07" {SHUT}/>')
     # a soft shoulder just outside the glass: the body tucks in under the side windows
     g.add("light", f'<g clip-path="url(#body)"><path d="M{xf:.4f},{-gy - 0.06:.4f} L{xr:.4f},{-gy - 0.06:.4f} '
-                   f'M{xf:.4f},{gy + 0.06:.4f} L{xr:.4f},{gy + 0.06:.4f}" stroke="#000" stroke-opacity="0.16" '
-                   f'stroke-width="0.07" stroke-linecap="round" filter="url(#b1)"/></g>')
+                   f'M{xf:.4f},{gy + 0.06:.4f} L{xr:.4f},{gy + 0.06:.4f}" stroke="#000" stroke-opacity="0.26" '
+                   f'stroke-width="0.1" stroke-linecap="round" filter="url(#b1)"/></g>')
     # character lines pressed into a panel: soft, matt shading, no light edge
     for pts in sp.get("creases", []):
         for q in (pts, mirror_y(pts)):
-            g.add("light", f'<path d="{_line(q)}" fill="none" stroke="#000" stroke-opacity="0.13" stroke-width="0.09" '
+            g.add("light", f'<path d="{_line(q)}" fill="none" stroke="#000" stroke-opacity="0.22" stroke-width="0.1" '
                            f'stroke-linecap="round" filter="url(#b2)"/>')
     # separate panels cut into the body (lamp lids, a grille surround), as shut lines
     for pts, mir in sp.get("lids", []):
@@ -910,19 +913,19 @@ def refine_glass(g, sp):
     gl, rf = corners(glass[0]), corners(roof)
     # the roof panel curves down to its edges, with a rain gutter down each side
     g.defs.append(f'<clipPath id="roofc"><path d="{d_of(roof)}"/></clipPath>')
-    g.add("light", f'<g clip-path="url(#roofc)"><path d="{d_of(roof)}" fill="none" stroke="#000" stroke-opacity="0.2" '
-                   f'stroke-width="0.16" filter="url(#b2)"/></g>')
+    g.add("light", f'<g clip-path="url(#roofc)"><path d="{d_of(roof)}" fill="none" stroke="#000" stroke-opacity="0.3" '
+                   f'stroke-width="0.24" filter="url(#b2)"/></g>')
     fl, fr, bl, br = rf
     for a, b in ((fl, bl), (fr, br)):
         sg = 1 if a[1] > 0 else -1
         g.add("light", f'<path d="M{a[0] - 0.04:.4f},{a[1] - sg * 0.035:.4f} L{b[0] + 0.04:.4f},{b[1] - sg * 0.035:.4f}" '
-                       f'stroke="#000" stroke-opacity="0.3" stroke-width="0.018" stroke-linecap="round"/>')
+                       f'stroke="#000" stroke-opacity="0.45" stroke-width="0.04" stroke-linecap="round"/>')
     # wipers parked along the base of the windscreen
     x = gl[0][0] - 0.06
     w = abs(gl[0][1])
     if gl[0][0] - rf[0][0] > 0.22:
         for y0, y1 in ((-w + 0.1, -0.08), (-0.02, w - 0.18)):
-            g.add("part", f'<path d="M{x:.4f},{y0:.4f} L{x + 0.03:.4f},{y1:.4f}" stroke="{SLOT}" stroke-width="0.022" stroke-linecap="round"/>')
+            g.add("part", f'<path d="M{x:.4f},{y0:.4f} L{x + 0.03:.4f},{y1:.4f}" stroke="{SLOT}" stroke-width="0.035" stroke-linecap="round"/>')
     if sp.get("rear_wiper"):
         x = gl[2][0] + 0.08
         g.add("part", f'<path d="M{x:.4f},0.0 L{x + 0.36:.4f},-0.12" stroke="{SLOT}" stroke-width="0.022" stroke-linecap="round"/>')
@@ -1062,7 +1065,7 @@ def draw(cid):
                 fx = max(x for x, y in body if abs(abs(y) - ys) < 0.04)
                 for sg in (-1, 1):
                     g.add("part", f'<path d="M{fx - d1 - 0.01:.4f},{sg * ys:.4f} L{fx + 0.01:.4f},{sg * ys:.4f}" stroke="{SLOT}" '
-                                  f'stroke-width="0.03" {clip}/>')
+                                  f'stroke-width="0.06" {clip}/>')
         elif kind == "tail":  # the lamp, its darker inner half
             both("part", strip(body, keep, d0, d1), TAIL, 0.01)
             if sp.get("refined"):
