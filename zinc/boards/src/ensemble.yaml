@@ -57,6 +57,8 @@ ramps:
     over: [track back lane, ramp C]
     curve: bezier
     mouth_half: 3.3
+    inner_half: 2.5
+    top_half: 2.0
     ring: true
     mouth_open: {left: 1.5}
     roof: false
@@ -237,7 +239,7 @@ pops:
 lanes:
   guides: [25.4, 30.8, 36.2, 41.6, 47.05]
   outer: walls
-  y: [98, 102]
+  y: [99.5, 103.5]
 upper:
 - name: ramp 3 flipper
   pivot: [13.97, 63.7]
@@ -251,6 +253,10 @@ gates:
     a: [25.3, 105.8]
     b: [25.7, 100.8]
     pass: [1, 0]
+  lane bottoms:
+    a: [25.5, 99.3]
+    b: [46.95, 99.3]
+    pass: [0, -1]
   top right:
     a: [47.05, 102.0]
     b: [47.05, 106.1]
