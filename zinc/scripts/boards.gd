@@ -556,6 +556,8 @@ const GENERATED := [
 				"plastic_to": 0.44,
 				"ring": true,
 				"floor_sides": true,
+				"inner_half": 2.5,
+				"top_half": 2.0,
 				"mouth_layers": "own",
 				"mouth_open": [1.5, 0.0],
 				"roof": false,

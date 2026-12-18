@@ -186,6 +186,7 @@ Notch (Guillaume, 2026-12-09: "the scoreboard interferes with the notch"): `game
   - `ramp.exit_keep`: speed kept at the far end (default `RAMP_EXIT_KEEP`); `>= 1` also skips the slope pull (a launch guide, not a climb). zmodel sets 1.0 for `from: plunger`.
   - `ramp.floor_sides`: ramp runs lower than a ball get layer-0 "rampside" walls so balls can't pass under them.
   - `ramp.lane_over`: [[from, to] cm] stretches over a lane it is `over`, 3 cm up or more, where those rampside walls are left out so the lane stays open (zmodel emits it for a ramp with `lane_open: true`; ENSEMBLE ramp 3's loop over the back lane).
+  - `ramp.top_half`: the ramp narrows from its `inner_half` to this half-width by its highest point and keeps it after (ENSEMBLE ramp 1: 2.5 then 2.0, a wide climb that narrows a little at the top).
   - `blocks` (closed polygons, solid wood or green standup-bank backs), `gates` ({a, b, pass}: one-way segs), `table.shooter_top` (the shooter separator stops there, no shooter gate).
   - `covers` ({res, z, runs, closed}) from `tools/model/covers.py`: a flood fill of the ball centre finds zones no ball can reach; they are drawn as raised smoked plastic (Guillaume: "you're going to need both" blocks and covers). `BoardGen.rest_points` skips blocks, covers and low ramps (`_closed_off`).
 - Not built (Guillaume doubted them): welds between near-touching walls.

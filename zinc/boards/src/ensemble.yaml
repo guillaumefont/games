@@ -57,6 +57,8 @@ ramps:
     over: [track back lane, ramp C]
     curve: bezier
     mouth_half: 3.3
+    inner_half: 2.5
+    top_half: 2.0
     ring: true
     mouth_open: {left: 1.5}
     roof: false
