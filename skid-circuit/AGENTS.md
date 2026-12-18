@@ -12,6 +12,7 @@ physics, drafting, road dirt".
   controllability checks are in `tests/drift_test.gd` (a keyboard drifter and a thumb on the touch wheel on
   every circuit): keep them passing when tuning the handling or tracks.
 - Track rules (checked): tightest radius over 9 m, separate stretches further apart than the walls need.
+- **Smooth bends** (Guillaume, 2026-12-18: "no break in the smoothness of the curves ... the curve can tighten or loosen, but not break"): control points go through a periodic cubic spline, then `Sim._smooth_bends` blurs the curvature (`SMOOTH_BENDS` m) and rebuilds the road, so every bend winds in and out. Draw tracks with points as before; the road moves up to ~3 m from them.
 - Saves in `user://save.cfg` (`scripts/save.gd`).
 - `scripts/boot.gd` is the shared self-update (settings section `[skid_circuit]`, stamped by CI). Packs cannot change the launcher icon: the icons are part of the CI "shell" hash, so an icon change makes installed apps offer the new APK. `Game.check_update`
   looks again from the menu, whose version line offers "Update to build N" (as in the other games).
