@@ -33,6 +33,10 @@ void fragment() {
 	float hl = clamp((lum - 0.85) / 0.15, 0.0, 1.0);
 	vec3 painted = mix(base, vec3(1.0), hl);
 	vec3 col = mix(c.rgb, painted, m);
-	col *= mix(1.0, mix(0.6, 1.0, smoothstep(0.3, 0.9, texture(ao_tex, UV).r)), ao_k * m);  // the paint only, not the glass
+	// the paint only, not the glass; shade toward a deeper, richer paint, not toward grey
+	// (Guillaume, 2026-12-18: "un tout petit peu grisâtre")
+	float occ = (1.0 - smoothstep(0.3, 0.9, texture(ao_tex, UV).r)) * ao_k * m;
+	vec3 rich = col * col / max(max(col.r, max(col.g, col.b)), 0.01);
+	col = mix(col, rich, clamp(occ * 0.9, 0.0, 1.0)) * (1.0 - 0.3 * occ);
 	COLOR = vec4(col, c.a) * vc;
 }
