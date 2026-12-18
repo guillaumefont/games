@@ -308,13 +308,16 @@ physics, drafting, road dirt".
   medals for Score Attack. The tutorial runs on Score Attack's scoring (steer, slide, link two slides, finish
   the lap) and its run is not scored. Old saves keep their `records`, `ghosts`, `medals`, `cups`,
   `cup_levels` sections and `level` setting: nothing reads them (`tests/game_test.gd` loads such a save).
-- **Next clipping point shown ahead** (Guillaume, 2026-12-14: "when entering a corner, I don't know if there's
-  going to be an apex point to hit"). `World.ClipGuide`, for the followed car's next judged bend only: from 160 m
-  before the apex an orange arrow on the screen's frame (`World.EdgeArrow`, off the rounded corners) points at the
-  post, growing and brightening as it nears and gone once the post is on screen, and a steady orange target (no pulsing: he dislikes it) of radius
-  `Drift.CLIP_NEAR` marks the post; passing close bursts it white (full line marks) or orange (some). Direction
-  only: a dotted line along the drift line was tried and dropped ("That makes it too easy... don't show the
-  trajectory"). At night it's drawn above the night overlay, which otherwise dims orange to brown.
+- **Worn tyre marks, no apex guides** (Guillaume, 2026-12-17, voice): every track has old rubber laid down "like
+  real tracks have", "not an apex guide at all ... you have no guarantee that it's the best course", "quite
+  shaded because it has been worn out over the years", matching the clipping posts. `World._worn_marks` draws
+  one static mesh: per judged bend (`Drift.zones`) ten past slides, each with its own entry, apex distance
+  from the post (some clip it, many are wide), exit and drift angle, faint and broken up, plus a soft rubbered
+  band. Rubber on tarmac, grooves on dirt, scratches on ice (`theme.skid`). Seeded by the track id, so a track
+  always looks the same. With it he removed the old guides ("remove the arrow that points to the apex point.
+  And remove the highlights around the apex points ... Leave the barrel as a target"): the screen-edge arrow
+  (`EdgeArrow`, 2026-12-14), the orange target disc and the painted line by the post are gone; `ClipGuide`
+  only bursts the post white/orange on a close pass. Don't bring back anything that shows the line to take.
 - **Countersteer catches a slide** (Guillaume, 2026-12-15: "when I overshoot the drift, it's over ... I want
   to overcorrect"). In a real slide (over ~11 degrees), a wheel turned a little against it (under the slide
   point: 0.45 of the wheel on tarmac, 0.2 on dirt, or a key tap) trims the angle and the path keeps bending

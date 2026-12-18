@@ -221,9 +221,7 @@ func _build_ground() -> void:
 	var signs := CornerSigns.new_for(t)
 	signs.visibility_layer = View3D.FLAT_ONLY
 	_ground.add_child(signs)
-	_ground.add_child(ClipMarks.new_for(t))
 	var posts := ClipMarks.new_for(t)
-	posts.posts = true
 	posts.visibility_layer = View3D.FLAT_ONLY
 	_ground.add_child(posts)
 	_stand = Stand.new_for(t, _rng)
@@ -342,6 +340,8 @@ func _road_surface(parent: Node2D) -> void:
 		_dirt_ruts(parent)
 	elif ice:
 		_ice_glaze(parent)
+	if _layer == 0:
+		_worn_marks(parent)
 	for sg in [-1, 1]:
 		# kerbs only on the inside of the bends (Guillaume, 2026-12-06)
 		var kerb_on := PackedByteArray()
@@ -487,6 +487,148 @@ func _ice_glaze(parent: Node2D) -> void:
 			var o1: float = sk[0] + sk[1]
 			quad.call(i, j, o0, sk[0], Color(clear, 0.0), Color(clear, ai), Color(clear, 0.0), Color(clear, aj), wi2, wj2)
 			quad.call(i, j, sk[0], o1, Color(clear, ai), Color(clear, 0.0), Color(clear, aj), Color(clear, 0.0), wi2, wj2)
+	if verts.is_empty():
+		return
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_COLOR] = cols
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var mi := MeshInstance2D.new()
+	mi.mesh = m
+	parent.add_child(mi)
+
+
+## Old tyre marks laid down over the years, as on a real track (Guillaume, 2026-12-17: "not an
+## Apex guide at all", "you have no guarantee that it's the best course", "not as defined as the
+## tire tracks that you put when you play ... quite shaded because it has been worn out over the
+## years"). Through every judged bend (Drift.zones, so they meet its clipping post) ten past
+## slides, each with its own turn-in, apex distance from the post (a few clipped it, most did not),
+## exit and angle, so they fan out and cross instead of drawing one line. Every mark is a soft strip,
+## faint, broken up along its length; a wide rubbered haze sits under them. Rubber on tarmac, grooves
+## on dirt, scratches on ice. Seeded by the track id: a track always wears the same marks.
+## Looks only: the sim's grip ignores them.
+const WORN_PASSES := 10
+const WORN_STEP := 2  # samples per strip segment
+
+
+func _worn_marks(parent: Node2D) -> void:
+	var t := track
+	var zl := Drift.zones(t)
+	if zl.is_empty():
+		return
+	var N := t.n
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(str(t.def.get("id", "")) + ":worn")
+	var col: Color = theme.get("skid", Color(0.09, 0.09, 0.1))
+	var strength := 1.5
+	if gravel:
+		strength = 2.3  # grooves read paler on dirt, among its ruts
+	elif ice:
+		strength = 1.7
+	var verts := PackedVector2Array()
+	var cols := PackedColorArray()
+	var lim := t.half - 0.35
+	# one soft strip: offsets and alphas per sample along idx (each a list of the same length)
+	var strip := func(idx: Array, off: Array, alpha: Array, half_w: float) -> void:
+		for k in idx.size() - 1:
+			var a0: float = alpha[k]
+			var a1: float = alpha[k + 1]
+			if a0 <= 0.003 and a1 <= 0.003:
+				continue
+			var i: int = idx[k]
+			var j: int = idx[k + 1]
+			if t.over[i] != 0 or t.over[j] != 0:
+				continue
+			var o0: float = off[k]
+			var o1: float = off[k + 1]
+			var ci := Color(col, a0)
+			var cj := Color(col, a1)
+			var ei := Color(col, 0.0)
+			var ej := Color(col, 0.0)
+			var m0 := t.pos(i, o0)
+			var m1 := t.pos(j, o1)
+			for sd in [-1.0, 1.0]:
+				var e0 := t.pos(i, o0 + sd * half_w)
+				var e1 := t.pos(j, o1 + sd * half_w)
+				verts.append_array([m0, e0, e1, m0, e1, m1])
+				cols.append_array([ci, ei, ej, ci, ej, cj])
+	var span := func(a: int, b: int) -> int: return (b - a + N) % N
+	for zd: Dictionary in zl:
+		var dir: float = zd.dir
+		var zlen: int = span.call(zd.start, zd.end)
+		var lead := roundi(22.0 / t.ds)
+		# the haze: a broad faint band of rubber where most cars slid, widest at the apex
+		var hz_i := []
+		var hz_o := []
+		var hz_a := []
+		var h0: int = (zd.start - lead + N) % N
+		var hn: int = zlen + lead * 2
+		for q in range(0, hn + 1, WORN_STEP):
+			var i: int = (h0 + q) % N
+			var f := float(q) / hn
+			var to_apex := float(q - span.call(h0, zd.apex))
+			var g := clampf(1.0 - absf(to_apex) / maxf(1.0, hn * 0.55), 0.0, 1.0)
+			hz_i.append(i)
+			hz_o.append(lerpf(-dir * (t.half - 3.0), dir * (t.half - 2.6), g * g * (3.0 - 2.0 * g)))
+			hz_a.append(0.05 * strength * sin(f * PI) * (0.7 + 0.3 * sin(q * 0.11 + rng.randf() * 0.5)))
+		strip.call(hz_i, hz_o, hz_a, 2.4)
+		for p in WORN_PASSES:
+			# this slide's own line: turn-in, apex and exit points with their offsets
+			var in_at: int = (zd.start - roundi(lead * rng.randf_range(0.5, 1.4)) + N) % N
+			var apex_at: int = (zd.apex + roundi(rng.randf_range(-6.0, 6.0) / t.ds) + N) % N
+			var out_at: int = (zd.end + roundi(lead * rng.randf_range(0.4, 1.5))) % N
+			var miss := pow(rng.randf(), 0.8) * minf(4.5, t.half * 0.7)  # metres off the post at the apex
+			var o_in := -dir * (t.half - rng.randf_range(1.2, 4.5))
+			var o_ap := dir * (t.half - 1.2 - miss)
+			var o_out := -dir * (t.half - rng.randf_range(1.0, 5.0))
+			var n_in: int = span.call(in_at, apex_at)
+			var n_out: int = span.call(apex_at, out_at)
+			if n_in > N / 2 or n_out > N / 2 or n_in + n_out < 4:
+				continue
+			var total: int = n_in + n_out
+			var angle := rng.randf_range(0.6, 1.0)  # how sideways: spreads the front wheels' marks out
+			var depth := rng.randf_range(0.35, 1.0) * strength  # how much rubber this one left
+			var ph := rng.randf() * 100.0
+			var idx := []
+			var off := []
+			var env := []
+			var slide := []
+			for q in range(0, total + 1, WORN_STEP):
+				var i: int = (in_at + q) % N
+				var o: float
+				if q <= n_in:
+					var f := float(q) / maxf(1.0, n_in)
+					o = lerpf(o_in, o_ap, f * f * (3.0 - 2.0 * f))
+				else:
+					var f := float(q - n_in) / maxf(1.0, n_out)
+					o = lerpf(o_ap, o_out, f * f * (3.0 - 2.0 * f))
+				var u := float(q) / total
+				idx.append(i)
+				off.append(o)
+				# fades in at the turn-in, strongest past the apex, worn away towards the exit
+				var e := clampf(u / 0.25, 0.0, 1.0) * clampf((1.0 - u) / 0.35, 0.0, 1.0)
+				# broken up: worn patches where the marks all but vanish
+				var brk := 0.55 + 0.3 * sin(q * 0.23 + ph) + 0.25 * sin(q * 0.071 + ph * 1.7)
+				env.append(e * clampf(brk, 0.0, 1.0))
+				slide.append(sin(clampf(u, 0.0, 1.0) * PI))
+			# rear wheels (two lines a track apart), then the fronts, swung out by the slide
+			for wheel in 4:
+				var side := -0.8 if wheel % 2 == 0 else 0.8
+				var front := wheel >= 2
+				var wo := []
+				var wa := []
+				for k in idx.size():
+					var o: float = off[k] + side
+					if front:
+						o += dir * angle * 1.1 * float(slide[k])  # the tail swings out: the fronts run inside the rears
+					wo.append(clampf(o, -lim, lim))
+					var a: float = float(env[k]) * depth * (0.075 if not front else 0.045)
+					if front:
+						a *= float(slide[k])
+					wa.append(a)
+				strip.call(idx, wo, wa, rng.randf_range(0.22, 0.34))
 	if verts.is_empty():
 		return
 	var arr := []
@@ -976,13 +1118,12 @@ class CornerSigns:
 
 
 ## The clipping points of the judged bends (Drift.zones), as in a real drift competition: a
-## striped post just off the inside edge at the apex, and a short painted line along the edge
-## either side of it, the stretch a car passing close to the post earns its line marks on.
+## striped post just off the inside edge at the apex (flat here; it stands up in the 3D view). The
+## post alone marks the apex: its painted line along the edge went with the target and the arrow
+## (Guillaume, 2026-12-17, see ClipGuide).
 class ClipMarks:
 	extends Node2D
 	var t: Sim.Track
-
-	var posts := false  # this one draws the posts only (they stand up in the 3D view instead)
 
 	static func new_for(tr: Sim.Track) -> ClipMarks:
 		var m := ClipMarks.new()
@@ -990,19 +1131,9 @@ class ClipMarks:
 		return m
 
 	func _draw() -> void:
-		var reach := roundi(Drift.CLIP_NEAR * 3.0 / t.ds)
 		for zd in Drift.zones(t):
 			var a: int = zd.apex
 			var dir: float = zd.dir
-			if not posts:
-				# the painted clipping line, just inside the road edge, fading out at its ends
-				for k in range(-reach, reach):
-					var i := (a + k + t.n) % t.n
-					var i2 := (i + 1) % t.n
-					var fade := 1.0 - absf(k + 0.5) / reach
-					var col := Color(1, 1, 1, 0.75 * fade) if ((k + reach) / 3) % 2 == 0 else Color(1, 0.42, 0.07, 0.85 * fade)
-					draw_line(t.pos(i, dir * (t.half - 0.5)), t.pos(i2, dir * (t.half - 0.5)), col, 0.7)
-				continue
 			# the post: a white ring round orange (it stands out on the kerb's red and white), a shadow
 			var p := t.pos(a, dir * (t.half + 1.0))
 			draw_circle(p + Vector2(0.4, 0.5), 1.2, Color(0, 0, 0, 0.28), true, -1.0, true)
@@ -1012,39 +1143,23 @@ class ClipMarks:
 			draw_circle(p, 0.3, Color("#f4f4f0"), true, -1.0, true)
 
 
-## The NEXT clipping point, shown well before the bend (Guillaume, 2026-12-14: "when entering a
-## corner, I don't know if there's going to be an apex point to hit"). For the bend the followed
-## car comes to next:
-##  - from GUIDE_LEAD metres before the apex, an orange arrow on the frame of the screen points at
-##    its post (EdgeArrow), growing and brightening as the apex nears, gone once the post is on
-##    screen. The direction only, never the line to take (a dotted line along Drift.drift_line was
-##    tried first: "That makes it too easy. Just point the direction of the incoming apex point,
-##    don't show the trajectory"; then an arrow beside the car, which he wanted "on the frame of
-##    the screen" with "some kind of effect that gives an indication of distance"). A bend without
-##    a post gets no arrow;
-##  - an orange target at the post, the size of the full-marks distance (Drift.CLIP_NEAR), steady;
-##  - passing close: the target bursts white (all the line marks) or orange (some).
-## All of it is on the ground, nothing on the screen's HUD.
+## Feedback at the clipping posts: passing close, the post bursts white (all the line marks) or
+## orange (some). Nothing else marks the apex: an arrow on the screen's frame pointing at the next
+## post and an orange target disc round it (2026-12-14) were removed on 2026-12-17 once the worn
+## tyre marks laid on the tracks lead to the posts (Guillaume: "remove the arrow that points to the
+## apex point. And remove the highlights around the apex points as well. Leave the barrel as a
+## target, should be enough"). Never show the line to take.
 class ClipGuide:
 	extends Node2D
-	const GUIDE_LEAD := 160.0  # m before the apex the pointer shows
 	var w: World
 	var target := -1          # zone index whose post is next (-1: none)
 	var _closest := INF       # the followed car's closest pass to the target so far
 	var _bursts: Array = []   # [pos, age, colour]
-	var _t := 0.0
 	var _zones: Array = []
-
-	var _edge: EdgeArrow
 
 	static func new_for(world: World) -> ClipGuide:
 		var g := ClipGuide.new()
 		g.w = world
-		var layer := CanvasLayer.new()  # screen space, under the HUD (layer 5)
-		layer.layer = 4
-		g.add_child(layer)
-		g._edge = EdgeArrow.new()
-		layer.add_child(g._edge)
 		g._zones = Drift.zones(world.track)
 		return g
 
@@ -1060,7 +1175,6 @@ class ClipGuide:
 		return best
 
 	func tick(dt: float) -> void:
-		_t += dt
 		var c: Sim.Car = w.focus
 		var t: Sim.Track = w.track
 		if c == null or t == null or _zones.is_empty() or w.race == null:
@@ -1086,102 +1200,10 @@ class ClipGuide:
 		queue_redraw()
 
 	func _draw() -> void:
-		var t: Sim.Track = w.track
-		var c: Sim.Car = w.focus
 		for b in _bursts:
 			var f: float = b[1] / 0.6
 			var col: Color = b[2]
 			draw_arc(b[0], Drift.CLIP_NEAR + f * 6.0, 0, TAU, 40, Color(col, 0.9 * (1.0 - f)), 0.9 * (1.0 - f) + 0.2, true)
-		if target < 0 or c == null:
-			_edge.hide_it()
-			return
-		var zd: Dictionary = _zones[target]
-		var apex: int = zd.apex
-		var to_apex: int = (apex - c.idx + t.n) % t.n
-		if to_apex > t.n / 2:
-			to_apex = 0  # level with the post (the grace above)
-		var cp: Vector2 = zd.clip
-		_edge.show_for(cp, Vector2(c.x, c.y), to_apex * t.ds, GUIDE_LEAD)
-		# the target: a steady orange disc and ring round the post, the full-marks distance, plainer
-		# far off and stronger as the apex nears (no pulsing: Guillaume, 2026-12-14)
-		var near := clampf(1.0 - (to_apex * t.ds - 15.0) / (GUIDE_LEAD + 30.0), 0.35, 1.0)
-		draw_circle(cp, Drift.CLIP_NEAR, Color(Ui.accent, 0.3 * near), true, -1.0, true)
-		draw_arc(cp, Drift.CLIP_NEAR, 0, TAU, 40, Color(Ui.accent, 0.95 * near), 0.45, true)
-
-
-## The arrow on the screen's frame pointing at the next clipping post (see ClipGuide). It sits
-## where the line from the car to the post leaves the screen (the frame's top runs under the HUD's
-## top row, so it never hides behind the speed or the map), kept off the rounded corners, and
-## points along that line. Distance: from far (GUIDE_LEAD along the road) to near it grows from
-## 0.75x to 1.3x and goes from half see-through to solid orange. Hidden while the post itself is on
-## screen (its target takes over).
-class EdgeArrow:
-	extends Node2D
-	const EDGE := 26.0     # px from the screen's edge to the arrow's tip
-	const CORNER := 130.0  # px kept clear at each corner (rounded screens)
-	const SIZE := 48.0     # px, the arrow's length at 1x
-	const TOP_BAND := 300.0  # px at the top kept for the HUD (speed, score, map): the frame starts under it
-	var _show := false
-	var _at := Vector2.ZERO
-	var _dir := Vector2.UP
-	var _k := 0.0          # 0 far .. 1 near
-	var _a := 0.0          # opacity
-
-	func hide_it() -> void:
-		if _show:
-			_show = false
-			queue_redraw()
-
-	func show_for(post: Vector2, car: Vector2, along: float, lead: float) -> void:
-		var xf := get_viewport().get_canvas_transform()
-		var view := get_viewport().get_visible_rect().size
-		var sp := xf * post
-		var sc := xf * car
-		var ins := Ui.safe_insets(get_viewport())
-		var top := TOP_BAND + ins.x
-		var r := Rect2(Vector2(EDGE, top), view - Vector2(EDGE * 2.0, top + EDGE + ins.y))
-		var fade_in := clampf((lead - along) / 15.0, 0.0, 1.0)
-		if fade_in <= 0.0 or r.has_point(sp) or (sp - sc).length() < 1.0:
-			hide_it()
-			return
-		# where the car-to-post line leaves the frame
-		var d := (sp - sc).normalized()
-		var tmax := INF
-		if d.x > 0.0: tmax = minf(tmax, (r.end.x - sc.x) / d.x)
-		if d.x < 0.0: tmax = minf(tmax, (r.position.x - sc.x) / d.x)
-		if d.y > 0.0: tmax = minf(tmax, (r.end.y - sc.y) / d.y)
-		if d.y < 0.0: tmax = minf(tmax, (r.position.y - sc.y) / d.y)
-		var p := sc + d * maxf(tmax, 0.0)
-		# off the corners: slide along the edge it is on
-		var on_side := absf(p.x - r.position.x) < 0.5 or absf(p.x - r.end.x) < 0.5
-		if on_side:
-			p.y = clampf(p.y, r.position.y + CORNER, r.end.y - CORNER)
-		else:
-			p.x = clampf(p.x, r.position.x + CORNER, r.end.x - CORNER)
-		_at = p
-		_dir = (sp - p).normalized()
-		_k = clampf(1.0 - along / lead, 0.0, 1.0)
-		_a = fade_in * lerpf(0.55, 1.0, _k)
-		_show = true
-		queue_redraw()
-
-	func _draw() -> void:
-		if not _show:
-			return
-		var s := SIZE * lerpf(0.75, 1.3, _k)
-		var f := _dir
-		var sd := Vector2(-f.y, f.x)
-		var tip := _at
-		var pts := PackedVector2Array([tip, tip - f * s + sd * s * 0.62, tip - f * s * 0.62, tip - f * s - sd * s * 0.62])
-		var sh := PackedVector2Array()
-		for q in pts:
-			sh.append(q + Vector2(2, 3))
-		draw_colored_polygon(sh, Color(0, 0, 0, 0.3 * _a))
-		# a white rim so it reads on the orange kerbs and sand too
-		var rim := PackedVector2Array(pts)
-		rim.append(pts[0])
-		draw_colored_polygon(pts, Color(Ui.accent, _a))
-		draw_polyline(rim, Color(1, 1, 1, 0.9 * _a), 3.0, true)
 
 
 class Stand:

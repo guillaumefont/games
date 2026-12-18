@@ -91,7 +91,9 @@ func _ready() -> void:
 		match args.get("screen", ""):
 			"drift", "drift_race":  # --world=tarmac|gravel|ice, --view=<circuit id> to show that circuit in the picker
 				Save.set_setting("world", args.get("world", "tarmac"))
-				track_view = maxi(0, Tracks.in_world(args.get("world", "tarmac")).find(args.get("view", "")))
+				var view: String = args.get("view", "")
+				Save.set_setting("reverse", view.ends_with("-r"))
+				track_view = maxi(0, Tracks.in_world(args.get("world", "tarmac")).find(Tracks.way(view, false)))
 				show_tracks(args.screen)
 			"worlds": _on_action("pick", "drift_race")
 			"drift_race_results":  # a drift race run to the end by the drivers in one go
@@ -494,6 +496,11 @@ func _on_action(act: String, arg: Variant) -> void:
 				track_rush = true
 			Save.set_setting("world", arg[1])
 			show_tracks(arg[0])
+		"way":
+			# forward or reverse on the shown circuit (Guillaume, 2026-12-17: reverse is "an option
+			# instead of a completely separate track"); remembered for the next circuits
+			Save.set_setting("reverse", arg[1] == "reverse")
+			show_tracks(arg[0])
 		"tracks":
 			car_pick = {}
 			show_tracks(arg)
@@ -725,12 +732,13 @@ func show_tracks(kind: String) -> void:
 	var world := str(Save.setting("world", "tarmac"))
 	var list := Tracks.in_world(world)
 	track_view = posmod(track_view, list.size())
-	var menu: String = list[track_view]
+	var rev := bool(Save.setting("reverse", false))
+	var menu: String = Tracks.way(list[track_view], rev)
 	var id := menu
 	var d := Tracks.by_id(id)
 	var pick := Carousel.new()
 	for k in range(-2, 3):
-		pick.maps.append(map_line(Tracks.by_id(list[posmod(track_view + k, list.size())])))
+		pick.maps.append(map_line(Tracks.by_id(Tracks.way(list[posmod(track_view + k, list.size())], rev))))
 	pick.off = track_slide
 	track_slide = 0.0
 	pick.dots = list.size()
@@ -746,7 +754,7 @@ func show_tracks(kind: String) -> void:
 	v.add_child(pick)
 	_hero_band(pick, track_rush)
 	track_rush = false
-	var nl := Ui.shadow_label(hud.label(Tracks.by_id(menu).name, 38, true))
+	var nl := Ui.shadow_label(hud.label(Tracks.by_id(list[track_view]).name, 38, true))  # the switch below says which way
 	nl.add_theme_font_override("font", Ui.italic())
 	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	nl.clip_text = true
@@ -757,6 +765,10 @@ func show_tracks(kind: String) -> void:
 	bl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	bl.custom_minimum_size.x = 1
 	v.add_child(bl)
+	# which way round: an option on the circuit, not a circuit of its own (Guillaume, 2026-12-17)
+	var ways := _tabs(["forward", "reverse"], "reverse" if rev else "forward", func(w): _on_action("way", [kind, w]), 24)
+	ways.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_child(ways)
 	# one line of your record here, always there so nothing moves from track to track
 	var line := ""
 	if kind == "drift":
@@ -800,7 +812,7 @@ static func cars_for(d: Dictionary) -> Array:
 ## class. Every car shows the same layout whether you own it or not ("it depends on whether you have
 ## bought the car already or not, which makes no sense"): only the values and the bottom action change.
 ## focus: -1 the car, 2+ a paint swatch, 10+ an upgrade, -2 the buy button.
-var track_view := 0  # the circuit shown in the track picker (index in Tracks.listed())
+var track_view := 0  # the circuit shown in the track picker (index in Tracks.in_world())
 var track_slide := 0.0  # where it slides in from, as garage_slide
 var garage_slide := 0.0  # where the shown car slides in from, in car slots (+1 = from the right)
 var garage_rush := false  # the wind behind the car gusts as a new one comes in
@@ -1069,9 +1081,13 @@ class BigTab:
 		focus_exited.connect(queue_redraw)
 
 	func _text() -> String:
+		if key in ["forward", "reverse"]:
+			return key.to_upper()
 		return (Sim.WORLD_NAMES[key] if Sim.WORLD_NAMES.has(key) else Ui.class_name_of(key)).to_upper()
 
 	func _col() -> Color:
+		if key in ["forward", "reverse"]:
+			return Ui.accent_mark()
 		return Ui.WORLD_COLORS[key] if Ui.WORLD_COLORS.has(key) else Ui.class_color(key)
 
 	func _draw() -> void:
