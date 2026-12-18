@@ -24,7 +24,7 @@ func _init() -> void:
 		var id: String = run[0]
 		var def := Tracks.by_id(id)
 		var t := Sim.build_track(def)
-		var cls := "rally" if id.contains("-dirt") else "gt"
+		var cls := Sim.track_class(def)
 		var line: String = id + ":"
 		seed(id.hash() + run[1] * 7919)
 		var race := Sim.make_race(t, {"rivals": 1 if solo else Drift.RACE_RIVALS, "no_player": true, "mode": "drift_race", "laps": Drift.RACE_LAPS, "car_class": cls})
