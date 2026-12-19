@@ -14,18 +14,19 @@ extends SceneTree
 ## The map is light / light with nothing on the board, in the sun and sky shares of the game's
 ## lighting, so open playfield stays at 1 and the art keeps its tones there.
 
-const SUN_SAMPLES := 24
+const SUN_SAMPLES := 16
 const SKY_SAMPLES := 96
-const SUN_SPREAD := 5.0          # degrees: the sun's disc, how soft the edge of a shadow is
+const SUN_SPREAD := 3.0          # degrees: the sun's disc. Guillaume, 2026-12-19: the first bake (5 deg + blur) was "too diffused"; of three options he picked this one
 const SKY_MIN := 12.0             # degrees above the playfield for the lowest sky direction
 const CLEAR_PASS := 0.55         # light through clear plastic
-const SKY_SHARE := 0.55          # ambient (sky) part of the light on the playfield; the sun the rest
+const SKY_SHARE := 0.5           # ambient (sky) part of the light on the playfield; the sun the rest
 const AO_FLOOR := 0.0            # nothing darker than this
-const SUN_BLUR := 1              # px: smooths the shadow map texels on the sun edges
+const SUN_BLUR := 0              # px: crisp sun edges
 const SKY_BLUR := 3              # px: the sky light is soft anyway
+const AO_STRENGTH := 0.35        # how much of the sky occlusion shows (Guillaume: "much more ambient lighting")
 
 var id := Boards.DEFAULT
-var px := 6.0
+var px := 8.0
 var frame := 0
 var vp: SubViewport
 var stage: Stage
@@ -258,7 +259,7 @@ func _finish() -> void:
 	for y in h:
 		for x in w:
 			var i := y * w + x
-			var v := maxf(AO_FLOOR, (1.0 - SKY_SHARE) * s[i] + SKY_SHARE * k[i])
+			var v := maxf(AO_FLOOR, (1.0 - SKY_SHARE) * s[i] + SKY_SHARE * (1.0 - AO_STRENGTH * (1.0 - k[i])))
 			img.set_pixel(x, y, Color(v, v, v).linear_to_srgb())
 	if OS.get_environment("BAKE_DEBUG") != "":
 		for pair in [["sun", s], ["sky", k]]:
