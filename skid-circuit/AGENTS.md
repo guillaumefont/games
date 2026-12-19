@@ -133,7 +133,7 @@ physics, drafting, road dirt".
   object on phones). Each lamp throws a soft cone (~108 degrees wide, Guillaume 2026-12-09: "the cone is too narrow") from its head across its own half of the road
   and never reaches the middle of any road (Guillaume, 2026-12-08: "Too much light in the dark, make it so that the
   left and right light don't reach the middle of the road", then "Lamp shine is too wide. Make it a cone shape";
-  "The cone is too defined make it softer": it fades smoothly to its sides and far end; `_fit_cone` shortens it in bends): the middle is lit by headlights only. `tests/night_test.gd` checks that. Settings: `night` = auto / on / off; `--night` / `--day` override for screenshots.
+  "The cone is too defined make it softer": it fades smoothly to its sides and far end; `_fit_cone` shortens it in bends): the middle is lit by headlights only. `tests/night_test.gd` checks that. Car headlights are two soft beams, one per lamp (`Night.beam_texture`, drawn twice per car): Guillaume (2026-12-19) found the old single polygon cone "jagged" (the half-size light map stepped its hard edges) and the headlights not "split"; keep beams as textures that fade to nothing at every edge, never hard-edged polygons. Settings: `night` = auto / on / off; `--night` / `--day` override for screenshots.
   Menus and circuits switch together: `Home.is_dark()` reads `Night.system_dark()` (web: prefers-color-scheme),
   and `Night.wanted()` on auto follows `Home.is_dark()` (so forcing the menus dark in Settings also brings night).
 - **Showroom car** (Guillaume, 2026-12-08: the car's "fine dark line" contour "doesn't match the clean
@@ -381,7 +381,7 @@ physics, drafting, road dirt".
   car on its world with three test thumbs. Numbers are my picks; tune on Guillaume's feel.
 - **Refined cars** (Guillaume, 2026-12-18: "some cars are too simple, not refined enough", "mainly the first
   blocky tarmac cars", "I want the head light to be split in two"). Notch, Box, Slide and Muscle have deeper
-  headlights split in two (`lamp_split`), a housing behind each lens and darker tail-lamp halves (`refined=True`).
+  headlights split in two (`lamp_split`: two separate lamp units with paint between them, so it reads at race size), a housing behind each lens and darker tail-lamp halves (`refined=True`).
   Panel shut lines, door cuts, handles, gutters and rub strips were tried (PRs 553, 555) and he found them
   "almost worse": `refine_body` / `refine_glass` stay in `tools/cars/design.py` but only run for `panel_lines=True`,
   which no car has. Don't refine cars by drawing lines on the paint.

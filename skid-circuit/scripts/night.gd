@@ -72,6 +72,25 @@ static func light_texture() -> GradientTexture2D:
 	return t
 
 
+## One headlight's beam, pointing along +x (Guillaume, 2026-12-19: the beam's edge was "jagged" and the
+## headlights didn't "seem split"): a cone whose strength fades to nothing towards its sides and far end,
+## so it has no edge to step, and the light map's filtering keeps it smooth at any angle. Each car
+## draws two, one per lamp, that overlap into one pool ahead.
+static func beam_texture() -> ImageTexture:
+	var w := 128
+	var h := 64
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	for x in w:
+		var u := (x + 0.5) / w
+		var half := 0.05 + 0.45 * u  # the cone widens from the lamp to the far end (in texture heights)
+		var along := (1.0 - smoothstep(0.35, 1.0, u)) * smoothstep(0.0, 0.05, u)
+		for y in h:
+			var v := absf((y + 0.5) / h - 0.5) / half
+			var across := 1.0 - smoothstep(0.25, 1.0, v)
+			img.set_pixel(x, y, Color(1, 1, 1, clampf(along * across, 0.0, 1.0)))
+	return ImageTexture.create_from_image(img)
+
+
 func build(w: World) -> void:
 	world = w
 	_place_lamps()
@@ -94,6 +113,7 @@ func build(w: World) -> void:
 	_view.add_child(pools)
 	_cars = CarLights.new()
 	_cars.tex = tex
+	_cars.beam = beam_texture()
 	_cars.material = add
 	_view.add_child(_cars)
 	# over the world, under the HUD (layer 5)
@@ -289,6 +309,7 @@ class CarLights:
 	extends Node2D
 	var cars: Array = []
 	var tex: Texture2D
+	var beam: Texture2D
 
 	func _draw() -> void:
 		for c: Sim.Car in cars:
@@ -303,15 +324,14 @@ class CarLights:
 			draw_set_transform(p, c.h, Vector2(1.0, 0.55))
 			draw_texture_rect(tex, Rect2(-Vector2(3.2, 3.2), Vector2(6.4, 6.4)), false, Color(1, 1, 1, CAR_GLOW_PLAYER if c.is_player else CAR_GLOW))
 			draw_set_transform(Vector2.ZERO)
-			# two beams that merge into one cone ahead
+			# two beams, one per lamp, soft on every side, splaying a little apart and merging ahead
 			var nose := p + f * 2.0
 			var reach := 26.0 if c.is_player else 18.0
 			var gain := 0.62 if c.is_player else 0.45
-			var far := nose + f * reach
-			var pts := PackedVector2Array([nose - s * 0.7, nose + s * 0.7, far + s * reach * 0.36, far - s * reach * 0.36])
-			var hot := Color(HEAD, gain)
-			var cool := Color(HEAD, 0.0)
-			draw_polygon(pts, PackedColorArray([hot, hot, cool, cool]))
+			for k: float in [-1.0, 1.0]:
+				draw_set_transform(nose + s * k * 0.6, c.h + k * 0.1, Vector2.ONE)
+				draw_texture_rect(beam, Rect2(0.0, -reach * 0.26, reach, reach * 0.52), false, Color(HEAD, gain))
+			draw_set_transform(Vector2.ZERO)
 			var mid := nose + f * reach * 0.45
 			draw_texture_rect(tex, Rect2(mid - Vector2(5.0, 5.0), Vector2(10.0, 10.0)), false, Color(HEAD, gain * 0.5))
 			for k: float in [-1.0, 1.0]:
