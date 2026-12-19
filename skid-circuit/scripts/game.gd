@@ -1568,22 +1568,30 @@ func check_update() -> bool:
 	if url == "" or OS.has_feature("store"):
 		update_error = "no update address"
 		return false
-	# a phone on mobile data can be slow to answer: wait longer, and try twice
+	# A PR build's preview is deleted when the PR closes: its update.json then answers 404, so
+	# follow main like the launch check does (boot.gd).
 	var r: Array = []
-	for attempt in 2:
-		var http := HTTPRequest.new()
-		http.timeout = 15
-		add_child(http)
-		if http.request(url + "update.json?t=%d" % int(Time.get_unix_time_from_system())) != OK:
+	for base in update_bases(url, ProjectSettings.get_setting("skid_circuit/update_fallback_url", "")):
+		# a phone on mobile data can be slow to answer: wait longer, and try twice
+		for attempt in 2:
+			var http := HTTPRequest.new()
+			http.timeout = 15
+			add_child(http)
+			if http.request(base + "update.json?t=%d" % int(Time.get_unix_time_from_system())) != OK:
+				http.queue_free()
+				update_error = "could not start the request"
+				continue
+			r = await http.request_completed
 			http.queue_free()
-			update_error = "could not start the request"
-			continue
-		r = await http.request_completed
-		http.queue_free()
-		if r[0] == HTTPRequest.RESULT_SUCCESS and r[1] == 200:
+			if r[0] == HTTPRequest.RESULT_SUCCESS and r[1] == 200:
+				break
+			update_error = ("server answered %d" % r[1]) if r[0] == HTTPRequest.RESULT_SUCCESS else _http_error(r[0])
+			var gone: bool = r[0] == HTTPRequest.RESULT_SUCCESS and r[1] == 404
+			r = []
+			if gone:
+				break  # no point asking a deleted preview twice
+		if not r.is_empty():
 			break
-		update_error = ("server answered %d" % r[1]) if r[0] == HTTPRequest.RESULT_SUCCESS else _http_error(r[0])
-		r = []
 	if r.is_empty():
 		return false
 	update_error = ""
@@ -1595,6 +1603,11 @@ func check_update() -> bool:
 		if state == "menu" and hud.screen and not hud.screen.has_meta("sub"):
 			show_menu()
 	return true
+
+
+## Where the menu looks for update.json: the build's own address, then main's for a PR build.
+static func update_bases(url: String, fallback: String) -> Array:
+	return [url] if fallback == "" or fallback == url else [url, fallback]
 
 
 static func _http_error(code: int) -> String:
