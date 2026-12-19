@@ -104,6 +104,11 @@ func _initialize() -> void:
 	check(presets.get_value("preset.2.options", "package/unique_name", "") == presets.get_value("preset.0.options", "package/unique_name", "-"),
 		"the store build keeps the app's package name")
 
+	# the menu's check (Game.check_update) also follows main once a PR preview is gone
+	var Game := load("res://scripts/game.gd")
+	check(Game.update_bases("https://x/pr/9/", "https://x/") == ["https://x/pr/9/", "https://x/"], "the menu check falls back to main for a PR build")
+	check(Game.update_bases("https://x/", "https://x/") == ["https://x/"], "a main build asks main once")
+
 	# decisions
 	var m := {"build": 12, "shell": "s1", "sha256": "x"}
 	check(Boot.decide(m, 10, "s1") == "pack", "newer build, same shell: download the pack")
