@@ -81,6 +81,10 @@ func _ready() -> void:
 		Save.set_setting("car_paint", int(args.paint))
 	Ui.accent = Garage.accent_for(Garage.paint())
 	check_update()
+	if args.has("note"):  # screenshots: --note=<text> on the menu's version line
+		version_note = args.note
+	if args.has("new_build"):  # screenshots: --new_build=<n> offers that update
+		new_build = int(args.new_build)
 	if args.has("tutorial"):
 		start_tutorial()
 	elif args.has("track"):
@@ -685,8 +689,10 @@ func show_menu() -> void:
 		var st := str(ProjectSettings.get_setting("skid_circuit/update_status", ""))
 		var note := version_note
 		if note == "" and (st.begins_with("pack download failed") or st.begins_with("offline")):
-			note = "update failed · tap to retry"
-		h.build_text = "build %s%s" % [build if build != "" else "dev", (" · " + note) if note != "" else ""]
+			note = "update failed · retry"
+		# the commit is left off: the line sits beside SETTINGS and must stay short
+		var shown := RegEx.create_from_string(" [0-9a-f]{7}$").sub(build, "")
+		h.build_text = "build %s%s" % [shown if shown != "" else "dev", (" · " + note) if note != "" else ""]
 	h.picked.connect(func(act, arg): hud.action.emit(act, arg))
 	hud.screen = h
 	hud.root.add_child(h)
@@ -1585,7 +1591,7 @@ func check_update() -> bool:
 			http.queue_free()
 			if r[0] == HTTPRequest.RESULT_SUCCESS and r[1] == 200:
 				break
-			update_error = ("server answered %d" % r[1]) if r[0] == HTTPRequest.RESULT_SUCCESS else _http_error(r[0])
+			update_error = ("error %d" % r[1]) if r[0] == HTTPRequest.RESULT_SUCCESS else _http_error(r[0])
 			var gone: bool = r[0] == HTTPRequest.RESULT_SUCCESS and r[1] == 404
 			r = []
 			if gone:
@@ -1612,8 +1618,8 @@ static func update_bases(url: String, fallback: String) -> Array:
 
 static func _http_error(code: int) -> String:
 	match code:
-		HTTPRequest.RESULT_CANT_RESOLVE: return "no internet (name lookup failed)"
-		HTTPRequest.RESULT_CANT_CONNECT: return "no internet (can't connect)"
+		HTTPRequest.RESULT_CANT_RESOLVE: return "no internet"
+		HTTPRequest.RESULT_CANT_CONNECT: return "no internet"
 		HTTPRequest.RESULT_TIMEOUT: return "timed out"
 		HTTPRequest.RESULT_TLS_HANDSHAKE_ERROR: return "secure connection failed"
 		HTTPRequest.RESULT_CONNECTION_ERROR: return "connection dropped"
@@ -1628,7 +1634,7 @@ func version_tap() -> void:
 	version_note = "checking…"
 	show_menu()
 	var ok := await check_update()
-	version_note = "" if new_build > 0 else ("latest version" if ok else "couldn't check: %s · tap to retry" % update_error)
+	version_note = "" if new_build > 0 else ("latest version" if ok else "%s · retry" % update_error)
 	if state == "menu":
 		show_menu()
 
