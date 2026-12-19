@@ -445,6 +445,8 @@ class Rival:
 ## far off its timing can be (`slip`: a kick a little late or early), and how much it goes for the
 ## clipping point and for links. Shakier thumbs mostly mean trips off the road, which reads as bad
 ## driving, so the weaker rivals are tidy but less ambitious instead.
+## 2026-12-18, with the hairpins: the club drifter holds 33 degrees (was 32) and slips 0.6 (was
+## 0.8); a late kick into a hairpin ran it off ~4 times a race.
 ## Since the powered drift (2026-12-16) a shallow slide keeps its speed and turns less, so every
 ## rival holds a few degrees more than before (a 27 degree club drifter went off 3-4 times a race).
 ## `pay`: the share of each bend's points a rival banks. Guillaume, 2026-12-17: races were "too
@@ -457,7 +459,7 @@ class Rival:
 const STYLES := [
 	{"angle": 37.0, "react": 0.05, "shake": 0.01, "slip": 0.3, "clip": 1.0, "link": 1.0, "pay": 0.65},   # the ace
 	{"angle": 34.0, "react": 0.06, "shake": 0.012, "slip": 0.6, "clip": 0.6, "link": 0.5, "pay": 0.55},  # a pro
-	{"angle": 32.0, "react": 0.06, "shake": 0.012, "slip": 0.8, "clip": 0.2, "link": 0.0, "pay": 0.45},  # a club drifter
+	{"angle": 33.0, "react": 0.06, "shake": 0.012, "slip": 0.6, "clip": 0.2, "link": 0.0, "pay": 0.45},  # a club drifter
 	{"angle": 37.0, "react": 0.06, "shake": 0.015, "slip": 0.5, "clip": 0.8, "link": 0.8, "pay": 1.0},   # (the autopilot)
 ]
 
@@ -698,6 +700,9 @@ static func _plan(c: Ctx, p: Sim.Car, r: Rival, z: int, a: float, release := INF
 			if thr > 0.5:
 				s = minf(c.top, s + 2.5 * dt)
 		s = maxf(4.0, s - c.slide_drag * lerpf(1.0, c.power_slide, keep) * g * absf(sin(bs)) * dt)
+		# full lock is the hairpin brake (Sim.step_car)
+		if c.lock_brake > 0.0 and ramp > 0.95 and dir != 0.0 and signf(bs) == dir and s > 14.0:
+			s = maxf(14.0, s - c.lock_brake * clampf((absf(bs) - (c.guard - c.lock_from)) / c.lock_from, 0.0, 1.0) * mu * dt)
 		va += turn * dt
 		x += cos(va) * s * dt
 		y += sin(va) * s * dt
@@ -774,6 +779,8 @@ class Ctx:
 	var power_turn := 0.0
 	var power_gas := 0.0
 	var power_brake := 0.2
+	var lock_brake := 0.0
+	var lock_from := 0.12
 	var turns: Array  # Drift._turn_table
 
 	## How hard the car can turn gripping at speed s (rad/s): the top of the turn table.
@@ -815,6 +822,8 @@ static func _ctx(t: Sim.Track, p: Sim.Car, r: Rival) -> Ctx:
 	c.power_turn = Sim.gk(tun, "power_turn", c.ground) * pw
 	c.power_gas = Sim.gk(tun, "power_gas", c.ground) * pw
 	c.power_brake = tun.get("power_brake", 0.2)
+	c.lock_brake = tun.get("lock_brake", 0.0)
+	c.lock_from = tun.get("lock_from", 0.12)
 	c.turns = _turn_table(tun, c.ground)
 	return c
 
@@ -852,7 +861,12 @@ static func rival_wheel(t: Sim.Track, p: Sim.Car, r: Rival) -> float:
 	var pick := -1.0
 	var pz := -1
 	var pdir := 0.0
-	if p.s > 11.0:
+	var hz := hairpin_ahead(t, p, zl, zm)  # too fast for a hairpin: brake at full lock
+	if hz >= 0:
+		pick = guard - 0.03
+		pz = hz
+		pdir = zl[hz].dir
+	elif p.s > 11.0:
 		# gripping on: a little worse if it is sliding now (no dithering between the two)
 		var best := _plan(cx, p, r, cands[0] if not cands.is_empty() else -1, -1.0) + r.miss - (0.1 if r.dir != 0.0 else 0.0)
 		if probing:
@@ -919,6 +933,39 @@ static func rival_wheel(t: Sim.Track, p: Sim.Car, r: Rival) -> float:
 	r.hold = -1.0
 	# gripping: turn for the line as the plans assume, through the wheel that gives that turn
 	return clampf(_grip_wheel(p, tun, ground, _pursue(t, line, r.lane, p.idx, p.x, p.y, p.va, p.s)) + r.rng.randfn(0.0, r.shake), -s0 * 0.97, s0 * 0.97)
+
+
+## A hairpin ahead (Guillaume, 2026-12-18: "I want tighter bends and hairpins"): a drift keeps
+## most of its speed, so arriving fast no plan within PLAN_T fit and the rivals ran wide in every
+## hairpin. In the bend that winds into one, too fast for its tightest point: full lock (the
+## brake, Sim TUNING lock_brake) until the speed is down to sqrt(HAIRPIN_G * radius), counting on
+## HAIRPIN_SCRUB m/s^2. Then the planner takes over again.
+const HAIRPIN_R := 24.0       # m: only bends tighter than this
+const HAIRPIN_G := 18.0
+const HAIRPIN_SCRUB := 9.0
+
+
+static func hairpin_ahead(t: Sim.Track, p: Sim.Car, zl: Array, zm: PackedInt32Array) -> int:
+	var here := zm[p.idx]
+	if here < 0:
+		return -1
+	var reach := roundi(p.s * PLAN_T / t.ds)
+	for j in reach:
+		var i := (p.idx + j) % t.n
+		var z := zm[i]
+		if z != here:
+			return -1
+		if zl[z].apex != i:
+			continue
+		var r := 1.0 / maxf(0.001, absf(t.curv[i]))
+		if r > HAIRPIN_R:
+			return -1
+		var ok := sqrt(HAIRPIN_G * r)
+		if p.s <= ok + 1.0:
+			return -1
+		var need := (p.s * p.s - ok * ok) / (2.0 * HAIRPIN_SCRUB)
+		return z if j * t.ds < need else -1
+	return -1
 
 
 ## Pure pursuit of the line: the turn rate (rad/s) that arcs onto the line a little way ahead.

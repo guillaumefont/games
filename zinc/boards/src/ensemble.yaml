@@ -57,6 +57,8 @@ ramps:
     over: [track back lane, ramp C]
     curve: bezier
     mouth_half: 3.3
+    inner_half: 2.5
+    top_half: 2.0
     ring: true
     mouth_open: {left: 1.5}
     roof: false
@@ -232,8 +234,8 @@ spinners:
   along: [-0.33, 0.94]
   w: 4.6
 pops:
-- [29.0, 92.0, 3.0]
-- [40.5, 92.0, 3.0]
+- [32.0, 92.2, 2.7]
+- [41.2, 92.0, 2.7]
 lanes:
   guides: [25.4, 30.8, 36.2, 41.6, 47.05]
   outer: walls
@@ -419,6 +421,7 @@ blocks:
 scoop:
   at: [26.54, 73.37]
   kick_to: L
+  light: [23.4, 70.4]
 lock:
   slots:
   - [30.95, 72.5]

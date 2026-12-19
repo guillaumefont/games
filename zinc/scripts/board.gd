@@ -8,7 +8,7 @@ extends RefCounted
 ## The spec is plain JSON, in centimetres like the table (x right, y up the table):
 ##   orbits:   [{side: "left"|"right", guide_x, y0, y1, gate (default true)}]
 ##   ramps:    [{mouth: [x, y], dir: [x, y], half: mouth half-width, path: [[x, y, z]...], wire}]
-##   scoop:    {p: [x, y], kick: [vx, vy]}
+##   scoop:    {p: [x, y], kick: [vx, vy], light: [x, y] (optional: where its insert sits)}
 ##   lock:     {slots: [[x, y]...], z}  balls sunk in the scoop are stored there, the last one
 ##             releases them all (multiball)
 ##   banks:    [{c: [x, y], n: [x, y], count, w}]   drop targets, facing n
@@ -96,6 +96,8 @@ static func build(t: Table, spec: Dictionary) -> void:
 	if t.has_scoop:
 		t.scoop = v2(spec.scoop.p)
 		t.scoop_kick = v2(spec.scoop.kick)
+		if spec.scoop.has("light"):
+			t.scoop_light = v2(spec.scoop.light)
 	t.lock_slots.clear()
 	for q in spec.get("lock", {}).get("slots", []):
 		t.lock_slots.append(v2(q))
@@ -454,7 +456,7 @@ static func _ramp(t: Table, r: Dictionary, i: int) -> void:
 	var path := []
 	for q in r.path:
 		path.append(Vector3(q[0], q[1], q[2]))
-	var rp := t._add_ramp(path, float(r.get("inner_half", t.spec.get("ramp_half", 2.0))), hw - 0.4, r.get("wire", true), 7.0, r.get("two_way", false))
+	var rp := t._add_ramp(path, float(r.get("inner_half", t.spec.get("ramp_half", 2.0))), hw - 0.4, r.get("wire", true), 7.0, r.get("two_way", false), float(r.get("top_half", -1.0)))
 	if r.has("exit_keep"):
 		rp.exit_keep = float(r.exit_keep)
 	if r.get("two_way", false):

@@ -44,6 +44,10 @@ const TUNING := {
 	# power_slide = share of the slide scrub left while sideways (1 = the old scrub); power_turn = m/s^2
 	# of drive turned into cornering at 45 degrees of slide (x the ground's grip)
 	"power_brake": 0.2,  # rad under full lock (the spin guard) where the speed keeping starts to fade
+	# full lock is the hairpin brake (Guillaume, 2026-12-18: "I want tighter bends and hairpins"): a
+	# drift keeps its speed, so a car arriving at a hairpin had no way to slow for it and ran wide.
+	# Wheel at full lock and the slide within lock_from (rad) of the spin guard: m/s^2 more scrub.
+	"lock_brake": 10.0, "lock_from": 0.12,
 	"power_slide_tarmac": 0.7, "power_gas_tarmac": 1.0, "power_turn_tarmac": 10.0,
 	# dirt and ice keep more of their scrub and lift (the scrub is how you slow on loose ground: with
 	# the tarmac numbers a clumsy test thumb went off half as often again on dirt and twice on ice)
@@ -422,29 +426,36 @@ static func wrap_angle(a: float) -> float:
 # ---------------------------------------------------------------------------------------
 # Tracks
 
-## Centripetal Catmull-Rom through the closed control points, resampled every `ds` metres: [x, y, length].
+## A smooth closed curve through the control points, resampled every `ds` metres: [x, y, length].
+## Since 2026-12-18 a periodic cubic spline (its curvature is continuous, unlike the Catmull-Rom it
+## replaced, whose radius jumped at every control point), knots spaced centripetally, then the
+## curvature blurred a little more (_smooth_bends).
 static func _resample(def: Dictionary, ds: float) -> Array:
 	var P: Array = def.points
 	var n := P.size()
+	var pts: Array[Vector2] = []
+	for i in n:
+		pts.append(_v(P[i]))
+	var hk := PackedFloat64Array()  # knot spacing
+	hk.resize(n)
+	for i in n:
+		hk[i] = _tj(pts[i], pts[(i + 1) % n])
+	var M := _periodic_spline(pts, hk)
 	var dense: Array[Vector2] = []
 	var seg := 48
 	for i in n:
-		var p0 := _v(P[(i - 1 + n) % n])
-		var p1 := _v(P[i])
-		var p2 := _v(P[(i + 1) % n])
-		var p3 := _v(P[(i + 2) % n])
-		var t0 := 0.0
-		var t1 := t0 + _tj(p0, p1)
-		var t2 := t1 + _tj(p1, p2)
-		var t3 := t2 + _tj(p2, p3)
+		var h := hk[i]
+		var y0 := pts[i]
+		var y1 := pts[(i + 1) % n]
+		var m0: Vector2 = M[i]
+		var m1: Vector2 = M[(i + 1) % n]
 		for k in seg:
-			var t := t1 + (t2 - t1) * (float(k) / seg)
-			var a1 := _lerp_t(p0, p1, t0, t1, t)
-			var a2 := _lerp_t(p1, p2, t1, t2, t)
-			var a3 := _lerp_t(p2, p3, t2, t3, t)
-			var b1 := _lerp_t(a1, a2, t0, t2, t)
-			var b2 := _lerp_t(a2, a3, t1, t3, t)
-			dense.append(_lerp_t(b1, b2, t1, t2, t))
+			var u := h * (float(k) / seg)  # t - t_i
+			var w := h - u                 # t_(i+1) - t
+			dense.append(m0 * (w * w * w / (6.0 * h)) + m1 * (u * u * u / (6.0 * h)) \
+				+ (y0 / h - m0 * (h / 6.0)) * w + (y1 / h - m1 * (h / 6.0)) * u)
+	if def.get("smooth", SMOOTH_BENDS) > 0.0:
+		dense = _smooth_bends(dense, def.get("smooth", SMOOTH_BENDS))
 	var cum := PackedFloat64Array([0.0])
 	for i in range(1, dense.size() + 1):
 		cum.append(cum[i - 1] + dense[i - 1].distance_to(dense[i % dense.size()]))
@@ -466,6 +477,92 @@ static func _resample(def: Dictionary, ds: float) -> Array:
 		x[i] = a.x + (b.x - a.x) * f
 		y[i] = a.y + (b.y - a.y) * f
 	return [x, y, length]
+
+
+## Bends without breaks (Guillaume, 2026-12-18: "no break in the smoothness of the curves because that
+## makes it difficult to handle during a drift ... the curve can tighten or loosen, but not break").
+## The Catmull-Rom spline the circuits were drawn with kept the road's direction smooth but not its
+## curvature: bends started at full lock within a few metres and the radius jumped at every control
+## point, so a held drift angle was suddenly wrong. Now a periodic cubic spline (curvature continuous)
+## and, on top, its curvature blurred over SMOOTH_BENDS metres (a Gaussian's spread) and the road
+## rebuilt from it: bends wind in and out like clothoids, and tighten or open gradually. The road
+## moves at most ~3 m from where it was drawn. A track can set its own "smooth" (0 = spline only).
+const SMOOTH_BENDS := 4.0
+
+
+static func _smooth_bends(dense: Array[Vector2], sigma: float) -> Array[Vector2]:
+	# 1. the spline, evenly spaced every h metres
+	var h := 0.5
+	var n0 := dense.size()
+	var cum := PackedFloat64Array([0.0])
+	for i in range(1, n0 + 1):
+		cum.append(cum[i - 1] + dense[i - 1].distance_to(dense[i % n0]))
+	var length := cum[n0]
+	var N := roundi(length / h)
+	h = length / N
+	var p: Array[Vector2] = []
+	var j := 0
+	for i in N:
+		var s := i * h
+		while cum[j + 1] < s:
+			j += 1
+		var d := cum[j + 1] - cum[j]
+		p.append(dense[j].lerp(dense[(j + 1) % n0], (s - cum[j]) / (d if d != 0.0 else 1.0)))
+	# 2. heading of each step and the curvature between steps
+	var head := PackedFloat64Array()
+	head.resize(N)
+	for i in N:
+		var v := p[(i + 1) % N] - p[i]
+		head[i] = atan2(v.y, v.x)
+	var k := PackedFloat64Array()
+	k.resize(N)
+	for i in N:
+		k[i] = wrap_angle(head[i] - head[(i - 1 + N) % N])  # turn at point i, radians per step
+	# 3. blur the curvature round the loop: three box passes ~ a Gaussian of spread sigma
+	var w := maxi(1, roundi(sqrt(4.0 * pow(sigma / h, 2.0) + 1.0)))
+	if w % 2 == 0:
+		w += 1
+	for _pass in 3:
+		var out := PackedFloat64Array()
+		out.resize(N)
+		var r := w / 2
+		var acc := 0.0
+		for q in range(-r, r + 1):
+			acc += k[(q + N) % N]
+		for i in N:
+			out[i] = acc / w
+			acc += k[(i + r + 1) % N] - k[(i - r + N) % N]
+		k = out
+	# 4. rebuild the headings (the turn round the lap is kept exactly), lined up with the old ones
+	var nh := PackedFloat64Array()
+	nh.resize(N)
+	nh[0] = 0.0
+	for i in range(1, N):
+		nh[i] = nh[i - 1] + k[i]
+	var sx := 0.0
+	var sy := 0.0
+	for i in N:
+		var e := wrap_angle(head[i] - nh[i])
+		sx += cos(e)
+		sy += sin(e)
+	var off := atan2(sy, sx)
+	# 5. walk the road again from the start line, then close the small gap left at the end evenly
+	var q: Array[Vector2] = [p[0]]
+	for i in range(0, N - 1):
+		q.append(q[i] + Vector2(cos(nh[i] + off), sin(nh[i] + off)) * h)
+	var gap := (q[N - 1] + Vector2(cos(nh[N - 1] + off), sin(nh[N - 1] + off)) * h) - p[0]
+	for i in N:
+		q[i] -= gap * (float(i) / N)
+	# keep the circuit where it was: same centre as the spline
+	var c0 := Vector2.ZERO
+	var c1 := Vector2.ZERO
+	for i in N:
+		c0 += p[i]
+		c1 += q[i]
+	var shift := (c0 - c1) / N
+	for i in N:
+		q[i] += shift
+	return q
 
 
 ## A circuit's centre line only, evenly spaced: what a map needs. Cheap, unlike build_track, whose
@@ -536,6 +633,40 @@ static func _find_kerbs(t: Track) -> void:
 			continue
 		var a := t.pos((at + 3) % n) - 2.0 * t.pos(at) + t.pos((at - 3 + n) % n)  # toward the centre
 		t.kerb_side[i] = 1 if a.dot(Vector2(t.nx[at], t.ny[at])) > 0.0 else -1
+
+
+## Second derivatives of the closed (periodic) cubic spline through pts, knot spacing hk.
+static func _periodic_spline(pts: Array[Vector2], hk: PackedFloat64Array) -> Array:
+	var n := pts.size()
+	var A: Array = []
+	var B: Array = []
+	for i in n:
+		var row := PackedFloat64Array()
+		row.resize(n)
+		var hp := hk[(i - 1 + n) % n]
+		var h := hk[i]
+		row[(i - 1 + n) % n] += hp
+		row[i] += 2.0 * (hp + h)
+		row[(i + 1) % n] += h
+		A.append(row)
+		B.append(6.0 * ((pts[(i + 1) % n] - pts[i]) / h - (pts[i] - pts[(i - 1 + n) % n]) / hp))
+	# Gaussian elimination (a few dozen points, diagonally dominant: no pivoting needed)
+	for c in n:
+		for r in range(c + 1, n):
+			var f: float = A[r][c] / A[c][c]
+			if f == 0.0:
+				continue
+			for q in range(c, n):
+				A[r][q] -= f * A[c][q]
+			B[r] -= B[c] * f
+	var M: Array = []
+	M.resize(n)
+	for r in range(n - 1, -1, -1):
+		var acc: Vector2 = B[r]
+		for q in range(r + 1, n):
+			acc -= M[q] * A[r][q]
+		M[r] = acc / A[r][r]
+	return M
 
 
 static func _v(p) -> Vector2:
@@ -920,6 +1051,10 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 	c.body_slip = wrap_angle(c.h - c.va)
 	# a sideways slide scrubs speed: tyres dragged across the road
 	c.s = maxf(0.0, c.s - tun.slide_drag * lerpf(1.0, gk(tun, "power_slide", ground), keep) * tun.grip_g * G * mu * absf(sin(c.body_slip)) * dt)
+	# full lock is the hairpin brake: thrown fully sideways the turn's way, the car sheds speed hard
+	var lock := clampf((absf(c.body_slip) - (tun.spin - tun.get("lock_from", 0.12))) / tun.get("lock_from", 0.12), 0.0, 1.0)
+	if lock > 0.0 and ramp > 0.95 and dir == int(signf(c.body_slip)) and c.s > 14.0:
+		c.s = maxf(14.0, c.s - tun.get("lock_brake", 0.0) * lock * mu * dt)
 	var slide := absf(c.body_slip)
 	if slide > 0.2 and c.s > 12.0:
 		c.drifting = int(signf(-c.body_slip)) if c.body_slip != 0.0 else 1

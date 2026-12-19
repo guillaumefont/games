@@ -232,6 +232,8 @@ class Ramp:
 	var exit_keep := -1.0   # speed kept at the far end (-1: Sim.RAMP_EXIT_KEEP)
 	var ring := false       # the wire ends in a ring the ball drops through, losing its speed
 	var two_way := false    # its far end is an entrance too (Board: spec ramp two_way)
+	var top_half := -1.0    # narrows from half to this by its highest point, and stays so (-1: no)
+	var top_at := 0.0       # distance of its highest point
 	var fed := false        # starts inside a block, no mouth: only a branch puts a ball on it
 	var branch: Array[int] = []   # its far end hands the ball to these ramps in turn (a switch)
 	var branch_next := 0
@@ -246,7 +248,11 @@ class Ramp:
 			# both ends are entrances: flared like a mouth at each end (Guillaume, 2026-12-12: ramp 3's
 			# left entrance "is too narrow, the walls come together")
 			return lerpf(mouth_half, half, smoothstep(0.0, taper, minf(d, l - d)))
-		return lerpf(mouth_half, half, smoothstep(0.0, taper, d)) - 0.4 * smoothstep(l - 7.0, l - 2.0, d)
+		var h := half
+		if top_half > 0.0:
+			# Guillaume, 2026-12-18: ramp 1 keeps its width up the climb and narrows only near the top
+			h = lerpf(half, top_half, smoothstep(top_at * 0.55, top_at, d))
+		return lerpf(mouth_half, h, smoothstep(0.0, taper, d)) - 0.4 * smoothstep(l - 7.0, l - 2.0, d)
 
 
 var ramps: Array[Ramp] = []
@@ -258,6 +264,7 @@ var deck_poly := PackedVector2Array()
 var spec: Dictionary = {}
 var scoop := SCOOP
 var scoop_kick := SCOOP_KICK
+var scoop_light := Vector2.INF   # spec.scoop.light: where its insert sits (INF: in front of it)
 var has_scoop := true
 var lock_slots: Array[Vector2] = []   # a described board's ball lock (spec.lock): where stored balls sit
 var lock_z := 2.6
@@ -512,7 +519,7 @@ static func smooth(path: Array) -> Array[Vector3]:
 	return pts
 
 
-func _add_ramp(path: Array, half: float, mouth_half: float, wire: bool, taper: float = 7.0, two_way: bool = false) -> Ramp:
+func _add_ramp(path: Array, half: float, mouth_half: float, wire: bool, taper: float = 7.0, two_way: bool = false, top_half: float = -1.0) -> Ramp:
 	var r := Ramp.new()
 	r.taper = taper
 	r.layer = ramps.size() + 1
@@ -523,9 +530,14 @@ func _add_ramp(path: Array, half: float, mouth_half: float, wire: bool, taper: f
 	r.two_way = two_way     # before its walls: a two-way ramp's far end flares like a mouth
 	var d := 0.0
 	r.cum.append(0.0)
+	var top_z := -1.0
 	for i in range(1, r.pts.size()):
 		d += Vector2(r.pts[i].x - r.pts[i - 1].x, r.pts[i].y - r.pts[i - 1].y).length()
 		r.cum.append(d)
+		if r.pts[i].z > top_z:
+			top_z = r.pts[i].z
+			r.top_at = d
+	r.top_half = top_half
 	ramps.append(r)
 	# its side walls, on its own layer
 	for side in [-1.0, 1.0]:

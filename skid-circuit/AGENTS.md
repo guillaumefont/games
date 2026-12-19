@@ -12,8 +12,10 @@ physics, drafting, road dirt".
   controllability checks are in `tests/drift_test.gd` (a keyboard drifter and a thumb on the touch wheel on
   every circuit): keep them passing when tuning the handling or tracks.
 - Track rules (checked): tightest radius over 9 m, separate stretches further apart than the walls need.
+- **Smooth bends** (Guillaume, 2026-12-18: "no break in the smoothness of the curves ... the curve can tighten or loosen, but not break"): control points go through a periodic cubic spline, then `Sim._smooth_bends` blurs the curvature (`SMOOTH_BENDS` m) and rebuilds the road, so every bend winds in and out. Draw tracks with points as before; the road moves up to ~3 m from them.
+- **Hairpins, long linked bends** (Guillaume, 2026-12-18: "I want tighter bends and hairpins"; 2026-12-19 after playing PR 558's version: "too many small curves, that you can't really drift around ... long curves, hairpins, continuous curves, not small sections"): the five shared drift tracks are a walk of straights and arcs in `tools/tracks/draw.py` (`--apply` writes the points into `tracks.gd`): a few long arcs (R40-80) linked straight into each other and one or two 18 m hairpins (~14-17 m after the blur), no short kinks or pockets. A drift keeps its speed, so a hairpin at the end of a plain straight can't be made by anyone: each hairpin is fed by a long bend winding tighter into it, and full lock is a real brake (`lock_brake`, `lock_from` in `Sim.TUNING`, also in the rivals' plan model). Rivals brake at full lock when too fast for a hairpin (`Drift.hairpin_ahead`). `tools/probe/track_feel.gd` prints thumb / clumsy thumb / rival results per circuit to compare layouts. Dirt-only and ice tracks are unchanged.
 - Saves in `user://save.cfg` (`scripts/save.gd`).
-- `scripts/boot.gd` is the shared self-update (settings section `[skid_circuit]`, stamped by CI). Packs cannot change the launcher icon: the icons are part of the CI "shell" hash, so an icon change makes installed apps offer the new APK. `Game.check_update`
+- `scripts/boot.gd` is the shared self-update (settings section `[skid_circuit]`, stamped by CI). Packs cannot change the launcher icon: the icons are part of the CI "shell" hash, so an icon change makes installed apps offer the new APK. `Game.check_update` (falls back to main, like boot, once a PR preview is gone)
   looks again from the menu, whose version line offers "Update to build N" (as in the other games).
 - CI: `skid-circuit-test.yml` (Node prototype test + Godot tests); `skid-circuit-build.yml` exports Web +
   Android, publishes `web/` under `prototype/`, and comments the preview links on PRs.
@@ -377,6 +379,12 @@ physics, drafting, road dirt".
   (new pieces: `wheels` (exposed tyres, `top` to stand clear of the body), `panels`, `tubes`, `rounds`
   (spare, fan, spot lamp), a painted `wing`). `tools/probe/classes.gd` drives each class's starter and top
   car on its world with three test thumbs. Numbers are my picks; tune on Guillaume's feel.
+- **Refined cars** (Guillaume, 2026-12-18: "some cars are too simple, not refined enough", "mainly the first
+  blocky tarmac cars", "I want the head light to be split in two"). Notch, Box, Slide and Muscle have deeper
+  headlights split in two (`lamp_split`), a housing behind each lens and darker tail-lamp halves (`refined=True`).
+  Panel shut lines, door cuts, handles, gutters and rub strips were tried (PRs 553, 555) and he found them
+  "almost worse": `refine_body` / `refine_glass` stay in `tools/cars/design.py` but only run for `panel_lines=True`,
+  which no car has. Don't refine cars by drawing lines on the paint.
 - **Full 3D under the tilted camera** (Guillaume, 2026-12-16: "Go full 3d", after the flat tilted view looked
   off). Settings > Camera "3D" switches `View3D` (`scripts/view3d.gd`) on: a Camera3D placed to see the exact
   picture of the 2D Camera2D, tipped by `TILT_R`. The ground is a quad over that picture's footprint textured
