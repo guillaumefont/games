@@ -1521,6 +1521,11 @@ def _track(b, name, t):
         if t.get("walls", "both") not in ("both", side):
             continue
         thin = wl[::2] + ([wl[-1]] if len(wl) % 2 == 0 else [])
+        if side in t.get("wall_end", {}):
+            # the wall stops at that height (`wall_end: {right: y}`): CARREFOUR's middle lane, where
+            # balls trapped beside the ramp's low climb drain back into the lane
+            top = float(t["wall_end"][side])
+            thin = [p for p in thin if p[1] <= top]
         b.spec.setdefault("rails", []).append([[round(p[0], 2), round(p[1], 2)] for p in thin])
         b.solid("wall", f"track {name} wall", thin, WALL_R)
         b.track_walls.setdefault(name, []).append((len(b.spec["rails"]) - 1, len(b.floor) - 1))
