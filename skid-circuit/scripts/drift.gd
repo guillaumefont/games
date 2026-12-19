@@ -497,7 +497,8 @@ static func drive(c: Sim.Car, r: Rival, t: Sim.Track, cars: Array, time: float) 
 			if di > 0 and di * t.ds < 16.0 and absf(o.off - c.off) < 2.6:
 				dodge += -2.0 if o.off > c.off else 2.0
 		r.lane += (dodge - r.lane) * 0.2
-		r.queue.append([time + r.react, rival_wheel(t, c, r)])
+		var real: bool = c.tun.get("physics", "") == "real"
+		r.queue.append([time + r.react, real_wheel(t, c, r) if real else rival_wheel(t, c, r)])
 	while not r.queue.is_empty() and r.queue[0][0] <= time:
 		r.want = r.queue.pop_front()[1]
 	r.key = move_toward(r.key, r.want, 10.0 * clampf(time - r.last, 0.0, 0.1))  # a quick thumb
@@ -933,6 +934,68 @@ static func rival_wheel(t: Sim.Track, p: Sim.Car, r: Rival) -> float:
 	r.hold = -1.0
 	# gripping: turn for the line as the plans assume, through the wheel that gives that turn
 	return clampf(_grip_wheel(p, tun, ground, _pursue(t, line, r.lane, p.idx, p.x, p.y, p.va, p.s)) + r.rng.randfn(0.0, r.shake), -s0 * 0.97, s0 * 0.97)
+
+
+## A rival on realistic physics (Settings > Physics, Sim._step_real; Guillaume, 2026-12-19, asked
+## whether the rivals drive it too: "Yes"). The planner above models Skidit's handling, so here a
+## simpler driver: it follows the drift line by pure pursuit on grip (front wheel angle for the turn
+## it needs, wheel through the realistic steering curve), kicks the tail out on the way into each
+## judged bend, and in the slide works the wheel to hold its style's angle, more angle when the
+## line needs a tighter turn. The car brakes for the bends by itself (Sim REAL foot) and countersteer
+## help is always on for rivals: they countersteer as a good driver would.
+static var REAL_KICK := 0.85       # wheel that throws the tail out
+static var REAL_HOLD := 0.65       # wheel that holds about 25-30 degrees at drift speed
+static var REAL_ANGLE_K := 0.3     # wheel per rad of angle error
+static var REAL_LINE_K := 0.35     # wheel per rad/s of turn the line still needs
+static var REAL_KICK_AHEAD := 14.0 # m before a judged bend that it kicks
+static var REAL_LINE_SHARE := 0.0  # share of the drift line it follows (0: the middle of the road)
+
+
+static func real_wheel(t: Sim.Track, p: Sim.Car, r: Rival) -> float:
+	var zl := zones(t)
+	var zm := zone_map(t)
+	var line := drift_line(t)
+	var N := t.n
+	# turn rate the line asks for: a tamer drift line (REAL_LINE_SHARE of it), a sliding car
+	# needs the room
+	var look := 10.0 + p.s * 0.8
+	var k := (p.idx + roundi(look / t.ds)) % N
+	var lo := clampf(line[k] * REAL_LINE_SHARE + r.lane, -t.half + 2.0, t.half - 2.0)
+	var dx := t.x[k] + t.nx[k] * lo - p.x
+	var dy := t.y[k] + t.ny[k] * lo - p.y
+	var need := 2.0 * p.s * sin(Sim.wrap_angle(atan2(dy, dx) - p.va)) / maxf(4.0, sqrt(dx * dx + dy * dy))
+	var z := zm[p.idx]
+	if z < 0:
+		var j := roundi(REAL_KICK_AHEAD / t.ds)
+		var zj := zm[(p.idx + j) % N]
+		if zj >= 0:
+			z = zj
+	var bs := p.body_slip  # + = nose right of travel = a slide to the right
+	var like := deg_to_rad(r.angle) * 0.8
+	var w := 0.0
+	if z >= 0 and p.s > 12.0 and zl[z].dir * need > 0.0:
+		var dir: float = zl[z].dir
+		var ang := dir * bs
+		if ang < deg_to_rad(8.0) and r.dir != dir:
+			w = dir * REAL_KICK * clampf(1.0 - (p.s - 22.0) / 30.0, 0.55, 1.0)  # throw it in (gentler when fast)
+		else:
+			r.dir = dir
+			var turn := dir * p.r
+			w = dir * (REAL_HOLD + REAL_ANGLE_K * (like - ang) + REAL_LINE_K * (dir * need - turn))
+		r.miss = 0.0
+	else:
+		r.dir = 0.0
+		# gripping: the front wheel angle for the turn the line needs, back through the steering curve
+		var R := Sim.REAL
+		var lock: float = R.lock
+		var slow_k: float = 1.0 / (1.0 + maxf(0.0, p.s - 8.0) / float(R.lock_speed))
+		var dl := need * (float(R.cg_front) + float(R.cg_rear)) / maxf(4.0, p.s) * 1.15
+		w = signf(dl) * pow(clampf(absf(dl) / (lock * slow_k), 0.0, 1.0), 1.0 / float(R.curve))
+		# a slide still running from the last bend: steer it straight
+		if absf(bs) > 0.15:
+			w -= signf(bs) * 0.3
+		w = clampf(w, -0.5, 0.5)
+	return clampf(w + r.rng.randfn(0.0, r.shake), -1.0, 1.0)
 
 
 ## A hairpin ahead (Guillaume, 2026-12-18: "I want tighter bends and hairpins"): a drift keeps

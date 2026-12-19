@@ -2,7 +2,8 @@ extends SceneTree
 ## How the drift race rivals drive (Drift.drive): on every drift circuit (both ways, tarmac and
 ## dirt), races the rivals and prints, per rival, the score, the average bend, links, trips off,
 ## wall hits, spins and the finish time, then totals per ground and per rival skill.
-## Run: godot --headless --path . --script tools/probe/rivals.gd -- [solo] [quiet] [style=N]
+## Run: godot --headless --path . --script tools/probe/rivals.gd -- [solo] [quiet] [style=N] [real]
+##   real: everyone on realistic physics (Settings > Physics)
 ##   solo: one rival alone (its own driving, no traffic); quiet: totals only; style=N: that skill.
 func _init() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -15,6 +16,18 @@ func _init() -> void:
 		if a.begins_with("seeds="):
 			seeds = int(a.trim_prefix("seeds="))
 	var tot := {}
+	var rt := {"physics": "real"}
+	for a: String in args:
+		if a.begins_with("rv="):  # Drift.REAL_* driver numbers to try, as JSON
+			var o: Dictionary = JSON.parse_string(a.trim_prefix("rv="))
+			if o.has("KICK"): Drift.REAL_KICK = o.KICK
+			if o.has("HOLD"): Drift.REAL_HOLD = o.HOLD
+			if o.has("ANGLE_K"): Drift.REAL_ANGLE_K = o.ANGLE_K
+			if o.has("LINE_K"): Drift.REAL_LINE_K = o.LINE_K
+			if o.has("KICK_AHEAD"): Drift.REAL_KICK_AHEAD = o.KICK_AHEAD
+			if o.has("LINE_SHARE"): Drift.REAL_LINE_SHARE = o.LINE_SHARE
+		if a.begins_with("rj="):  # Sim.REAL numbers to try, as JSON
+			rt.real = JSON.parse_string(a.trim_prefix("rj="))
 	var t0 := Time.get_ticks_msec()
 	var runs := []
 	for sd in seeds:
@@ -27,7 +40,7 @@ func _init() -> void:
 		var cls := Sim.track_class(def)
 		var line: String = id + ":"
 		seed(id.hash() + run[1] * 7919)
-		var race := Sim.make_race(t, {"rivals": 1 if solo else Drift.RACE_RIVALS, "no_player": true, "mode": "drift_race", "laps": Drift.RACE_LAPS, "car_class": cls})
+		var race := Sim.make_race(t, {"rivals": 1 if solo else Drift.RACE_RIVALS, "no_player": true, "mode": "drift_race", "laps": Drift.RACE_LAPS, "car_class": cls, "tuning": rt if "real" in args else {}})
 		var b := Drift.battle(race)
 		var st := {}
 		var k := 0
@@ -55,7 +68,7 @@ func _init() -> void:
 		for c in b.order(race):
 			var d: Drift = b.scores[c]
 			line += "\n   %-6s %d %6d  avg %3d  judged %2d links %2d off %d walls %2d spins %d  %s  %s" % [c.name, st[c].style, d.score, d.average(), d.judged, d.links, d.lost, c.knocks, st[c].spins, ("%.1fs" % c.finish_time) if c.finished else "DNF", str(st[c].sheet) if "-v" in args else ""]
-			for key: String in ["dirt" if cls == "rally" else "tarmac", "skill %d" % st[c].style]:
+			for key: String in ["dirt" if cls == "rally" else "tarmac"]:
 				if not tot.has(key):
 					tot[key] = {"avg": 0.0, "n": 0, "links": 0, "off": 0, "walls": 0, "spins": 0, "judged": 0, "score": 0}
 				tot[key].avg += d.average(); tot[key].n += 1; tot[key].links += d.links; tot[key].off += d.lost
