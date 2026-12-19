@@ -24,6 +24,7 @@ func _init() -> void:
 		for def in [base, Tracks.reversed(base)]:
 			geometry(def)
 	handling()
+	real_physics()
 	draft_and_dirt()
 	bridges()
 	print("\n%s" % ("all checks passed" if fails == 0 else "%d check(s) failed" % fails))
@@ -200,3 +201,38 @@ func draft_and_dirt() -> void:
 	for v in tt.dirt:
 		d1 += v
 	check(d1 > d0 + 1.0, "rejoining from the grass drags dirt onto the road (%.1f -> %.1f)" % [d0, d1])
+
+
+## Realistic physics (Settings > Physics, Sim._step_real): it drives like a car, a held wheel holds a
+## slide angle, and the thumb drifter gets round every drift track without living off the road.
+func real_physics() -> void:
+	var t := open_ground()
+	var tun: Dictionary = Sim.TUNING.duplicate()
+	tun.physics = "real"
+	var c := Sim.Car.new()
+	var t100 := 0.0
+	for k in int(12.0 / Sim.PHYS_DT):
+		Sim.step_car(c, Sim.PHYS_DT, tun, t)
+		if t100 == 0.0 and c.s > 27.78:
+			t100 = k * Sim.PHYS_DT
+	check(t100 > 3.0 and t100 < 8.0 and c.s * 3.6 > 100.0, "realistic: 0-100 km/h in %.1f s, %.0f km/h after 12 s (it brakes for the bends of the track under it)" % [t100, c.s * 3.6])
+	var angles := []
+	for w in [0.2, 0.5, 0.8]:
+		c = Sim.Car.new()
+		c.s = 25.0; c.vx = 25.0
+		c.in_analog = true
+		c.in_steer = w
+		var ok := true
+		for k in int(2.5 / Sim.PHYS_DT):
+			Sim.step_car(c, Sim.PHYS_DT, tun, t)
+			ok = ok and is_finite(c.x) and is_finite(c.r)
+		check(ok, "realistic: stays finite at wheel %.1f" % w)
+		angles.append(rad_to_deg(absf(c.body_slip)))
+	check(angles[0] < 6.0 and angles[1] > 12.0 and angles[2] > angles[1] and angles[2] < 60.0, "realistic: a held wheel holds a slide angle (0.2/0.5/0.8 -> %.0f/%.0f/%.0f deg)" % angles)
+	var off := 0.0
+	var laps := 0
+	for id in ["driftpark", "harbourhook", "snowsnake", "pinering", "mesabends"]:
+		var r := ThumbDrift.drive(Tracks.by_id(id), {"physics": "real"}, {"line": 2.0, "mid": 1.0, "base": 0.6, "angle_k": 2.5, "look_s": 0.9}, 1, 1)
+		off += r.get("edge_s", 0.0)
+		laps += 1 if r.time < 150.0 else 0
+	check(laps == 5 and off < 40.0, "realistic: the thumb gets round all 5 tracks (%d) with %.0f s off the road in all" % [laps, off])

@@ -75,6 +75,8 @@ func _ready() -> void:
 		world.cam_mode = args.cam
 	if args.has("theme"):  # screenshots: --theme=light|dark|auto (saved, like the Settings row)
 		Save.set_setting("theme", args.theme)
+	if args.has("physics"):  # --physics=skidit|real|real_raw (saved, like the Settings row)
+		Save.set_setting("physics", args.physics)
 	if args.has("car"):
 		Save.set_setting("car_model", int(args.car))
 	if args.has("paint"):
@@ -187,6 +189,7 @@ func start_race(def: Dictionary, opts := {}) -> void:
 	ro.player_rating = Garage.rating(ro.player_model)
 	if Garage.MODELS[ro.player_model].has("secret"):
 		ro.player_secret = Garage.MODELS[ro.player_model].secret
+	ro.player_tuning = physics_tuning()
 	hud.refresh_accent()
 	race = Sim.make_race(t, ro)
 	for c in race.cars:
@@ -603,6 +606,10 @@ func _on_action(act: String, arg: Variant) -> void:
 			show_settings()
 		"music":
 			sfx.toggle_music()
+			show_settings()
+		"physics":
+			var order: Array = PHYSICS.keys()
+			Save.set_setting("physics", order[(order.find(str(Save.setting("physics", "skidit"))) + 1) % order.size()])
 			show_settings()
 		"theme":
 			var order := ["auto", "light", "dark"]
@@ -1426,6 +1433,20 @@ class Swatch:
 			draw_polyline(o, Color.WHITE, 3.0 if chosen else 2.0, true)
 
 
+## Handling model for your car (Guillaume, 2026-12-19: "I want to try having a realistic physics
+## engine"). Rivals keep Skidit's handling: their planner models it (Drift.Rival).
+const PHYSICS := {"skidit": "Skidit", "real": "realistic", "real_raw": "realistic, no countersteer help"}
+
+
+static func physics_tuning() -> Dictionary:
+	match str(Save.setting("physics", "skidit")):
+		"real":
+			return {"physics": "real"}
+		"real_raw":
+			return {"physics": "real", "real_assist": 0.0}
+	return {}
+
+
 func show_settings() -> void:
 	var v := hud.open_screen("Settings", "", 560)
 	hud.screen.set_meta("sub", true)
@@ -1433,6 +1454,8 @@ func show_settings() -> void:
 	hud.note(v, "Turn the wheel at the bottom: put a finger on it (or anywhere) and turn it round.", 15)
 	hud.button(v, "Camera: %s" % {"chase": "classic", "tilt": "3D", "ahead": "look-ahead", "map": "north up"}.get(world.cam_mode, "classic"), "camera")
 	hud.note(v, "Classic turns with the car. 3D shows the race in 3D, tipped forward to see more road ahead. Look-ahead turns with the road coming up.", 15)
+	hud.button(v, "Physics: %s" % PHYSICS.get(str(Save.setting("physics", "skidit")), PHYSICS.skidit), "physics")
+	hud.note(v, "Realistic: a rear-drive car with real tyres, weight and grip. The throttle stays automatic and brakes for the bends; full lock brakes harder. Countersteer help lines the front wheels up in a slide.", 15)
 	hud.button(v, "Sound: %s" % ("off" if sfx.muted else "on"), "mute")
 	hud.button(v, "Music: %s" % ("off" if not sfx.music_on else "on"), "music")
 	var th := str(Save.setting("theme", "auto"))

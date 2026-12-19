@@ -409,3 +409,23 @@ physics, drafting, road dirt".
   (`tools/probe/arc.gd`). Note: the thumb bot's habits are tuned to one grip level, so it goes off more in the
   grippier fast cars; it does not tell what a person feels. Score Attack's `--autoplay` drives like a rival
   (`Drift.drive`), not `Drift.bot_key`, which barely stayed on the road once the cars drifted more.
+- **Realistic physics, a Settings choice** (Guillaume, 2026-12-19: "I want to try having a realistic physics
+  engine"; the 2026-12-05 "realistic physics" was a grip limit on the arcade model and he found it
+  "uncontrollable"). Settings > Physics: Skidit (default) / realistic / realistic, no countersteer help
+  (setting `physics`, `--physics=` for runs; `Game.physics_tuning` -> `player_tuning` -> your car's `tun`).
+  Your car only: rivals keep Skidit's handling because `Drift.Rival` plans with a model of it.
+  `Sim._step_real` (numbers in `Sim.REAL`) is a single-track rear-drive car: mass, yaw inertia, load moving
+  front/back with acceleration, a Pacejka tyre per axle (softer, more progressive B/C on gravel and ice),
+  the friction circle at the rear (drive eats cornering grip, wheelspin over it), drag and rolling
+  resistance. No scripted turn rates or speed keeping. Controls are unchanged, so the foot is automatic:
+  it keeps the rear under wheelspin on grip, asks for more than the rear has when you turn past
+  `foot_kick` or the car is sideways (power-over feeds the drift), lifts past `foot_lift`, and brakes
+  for the bend ahead down to `foot_hot` x its grip speed (`_real_speed_ahead`): without that the car
+  reached every bend at top speed and could only plough off. Wheel past `foot_brake` = trail braking.
+  Lock shrinks with speed on grip (game-pad style) but comes back fully in a slide. Countersteer help
+  (`real_assist`) lines the front wheels up with their travel in a slide, like caster; without it the
+  test thumb spun into nearly every bend. A car stopped for 1.2 s is put back on the road (stuck in a
+  wall). Measured with the thumb driver (`tools/probe/real_thumb.gd [-- dirt|ice]`): about as many trips
+  off as Skidit's handling, but laps ~20% slower, slides ~12% of the time instead of ~80%, so drift
+  scores are far lower. `tools/probe/real_basics.gd` (acceleration, held-wheel slide angles),
+  `tools/probe/real_drifter.gd` (a countersteering drifter). `tests/sim_test.gd` (`real_physics`) checks it.
