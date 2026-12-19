@@ -143,7 +143,7 @@ CARS = {
     "muscle": dict(
         refined=True,
         rub=(0.3, -1.3, 0.02, 0.1),
-        lamp_split=[0.64],
+        lamp_split=[0.61],
         tension=0.7,
         half=[(2.3, 0.0), (2.3, 0.5), (2.26, 0.8), (2.1, 0.88), (1.5, 0.9), (0.6, 0.88), (-0.4, 0.88), (-1.4, 0.9),
               (-2.05, 0.9), (-2.26, 0.84), (-2.3, 0.5), (-2.3, 0.0)],
@@ -154,7 +154,7 @@ CARS = {
         paint_pieces=[[(1.45, -0.2), (1.45, 0.2), (1.0, 0.24), (1.0, -0.24)]],
         top_dark=[[(1.45, -0.17), (1.45, 0.17), (1.38, 0.17), (1.38, -0.17)]],
         mirrors=[[(0.45, -0.86), (0.4, -0.98), (0.3, -0.98), (0.33, -0.86)]],
-        trim=[("chrome", "front", 2.1, 0.0, 0.9, 0.0, 0.05), ("lamp", "front", 2.1, 0.46, 0.8, 0.06, 0.16),
+        trim=[("chrome", "front", 2.1, 0.0, 0.9, 0.0, 0.05), ("lamp", "front", 2.1, 0.4, 0.82, 0.06, 0.2),
               ("chrome", "back", -2.1, 0.0, 0.9, 0.0, 0.05), ("tail", "back", -2.1, 0.4, 0.8, 0.06, 0.12)],
     ),
     # V8 roadster: long bonnet between rounded wings, small screen, two seats, short tail, stripes
@@ -388,7 +388,7 @@ CARS.update({
         rear_wiper=True,
         wing=(-1.7, -1.8, 0.64),
         mirrors=[[(0.66, -0.78), (0.6, -0.92), (0.5, -0.92), (0.54, -0.78)]],
-        trim=[("dark1", "front", 1.98, -1, 0.8, 0.0, 0.07), ("lamp", "front", 1.9, 0.2, 0.62, 0.06, 0.15),
+        trim=[("dark1", "front", 1.98, -1, 0.8, 0.0, 0.07), ("lamp", "front", 1.9, 0.16, 0.66, 0.05, 0.2),
               ("dark1", "back", -1.97, -1, 0.8, 0.0, 0.07), ("tail", "back", -1.9, 0.3, 0.76, 0.07, 0.14)],
     ),
     # Box: an 80s European saloon. Three square boxes, a flat bonnet with a centre grille, a crisp
@@ -407,7 +407,7 @@ CARS.update({
         rub=(0.6, -0.85, 0.02, 0.1),
         doors=4,
         mirrors=[[(0.76, -0.8), (0.7, -0.96), (0.6, -0.96), (0.64, -0.8)]],
-        trim=[("lamp", "front", 2.04, 0.24, 0.78, 0.04, 0.16), ("dark1", "back", -2.12, -1, 0.82, 0.0, 0.06),
+        trim=[("lamp", "front", 2.0, 0.22, 0.8, 0.03, 0.2), ("dark1", "back", -2.12, -1, 0.82, 0.0, 0.06),
               ("tail", "back", -2.0, 0.34, 0.8, 0.06, 0.15)],
         wing=(-1.92, -2.0, 0.74),
     ),
@@ -422,10 +422,10 @@ CARS.update({
         cabin_in=[[(0.6, -0.54), (0.65, -0.1), (0.4, -0.1), (0.37, -0.54)]],
         centre_slots=[[(1.5, -0.16), (1.5, 0.16), (1.22, 0.12), (1.22, -0.12)]],
         creases=[[(1.95, -0.42), (1.3, -0.36), (0.85, -0.38)]],
-        lamp_split=[0.63],
+        lamp_split=[0.6],
         slots=[[(-0.88, -0.8), (-1.22, -0.84), (-1.22, -0.77), (-0.9, -0.74)]],
         mirrors=[[(0.62, -0.8), (0.56, -0.95), (0.46, -0.95), (0.5, -0.8)]],
-        trim=[("lamp", "front", 1.84, 0.42, 0.82, 0.03, 0.14), ("dark1", "front", 2.12, -1, 0.5, 0.0, 0.06),
+        trim=[("lamp", "front", 1.8, 0.36, 0.84, 0.03, 0.19), ("dark1", "front", 2.12, -1, 0.5, 0.0, 0.06),
               ("tail", "back", -1.96, 0.3, 0.82, 0.03, 0.08)],
         wing=(-1.86, -2.02, 0.8),
     ),
@@ -1058,15 +1058,18 @@ def draw(cid):
         keep = (lambda xa, ya, yb: (lambda x, y: x > xa and ya <= -y <= yb))(xa, ya, yb) if end == "front" else \
                (lambda xa, ya, yb: (lambda x, y: x < xa and ya <= -y <= yb))(xa, ya, yb)
         if kind == "lamp":  # a dark bezel, the lens, and the housing behind it at the inner edge
-            both("part", strip(body, keep, d0, d1), SLOT, 0.025)
-            both("part", strip(body, keep, d0 + 0.012, d1 - 0.012), LAMP, 0.008)
-            if sp.get("refined"):
-                both("part", strip(body, keep, d0 + (d1 - d0) * 0.55, d1 - 0.016), LAMP_IN, 0.006)
-            for ys in (sp.get("lamp_split", []) if end == "front" else []):  # twin lamps: a bar between
-                fx = max(x for x, y in body if abs(abs(y) - ys) < 0.04)
-                for sg in (-1, 1):
-                    g.add("part", f'<path d="M{fx - d1 - 0.01:.4f},{sg * ys:.4f} L{fx + 0.01:.4f},{sg * ys:.4f}" stroke="{SLOT}" '
-                                  f'stroke-width="0.06" {clip}/>')
+            # twin lamps (`lamp_split`, Guillaume 2026-12-18: "I want the head light to be split in two"):
+            # two lamp units with body paint between them, wide enough to read at race size
+            cuts = [ya] + sorted(sp.get("lamp_split", []) if end == "front" else []) + [yb]
+            gap = 0.07 if len(cuts) > 2 else 0.0
+            for k in range(len(cuts) - 1):
+                y0 = cuts[k] + (gap if k > 0 else 0.0)
+                y1 = cuts[k + 1] - (gap if k < len(cuts) - 2 else 0.0)
+                kp = (lambda xa, y0, y1: (lambda x, y: x > xa and y0 <= -y <= y1))(xa, y0, y1)
+                both("part", strip(body, kp, d0, d1), SLOT, 0.025)
+                both("part", strip(body, kp, d0 + 0.012, d1 - 0.012), LAMP, 0.008)
+                if sp.get("refined"):
+                    both("part", strip(body, kp, d0 + (d1 - d0) * 0.55, d1 - 0.016), LAMP_IN, 0.006)
         elif kind == "tail":  # the lamp, its darker inner half
             both("part", strip(body, keep, d0, d1), TAIL, 0.01)
             if sp.get("refined"):
