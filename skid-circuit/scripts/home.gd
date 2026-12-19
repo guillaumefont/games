@@ -192,9 +192,22 @@ func _build() -> void:
 		if j == 1:
 			b.position.x -= b.size.x / 2.0
 	var vb := _text_button(build_text, build_act, (fs if build_hot else 11.0 * k), Ui.accent if build_hot else Color(fg(), 0.55), 0.5 * k)
-	vb.size = Vector2(_col.size.x * 0.4, foot_h)
-	vb.position = Vector2(_col.end.x - vb.size.x, fy)
+	# only the room right of SETTINGS (Guillaume, 2026-12-19: a long note ran over it): a long
+	# line breaks in two, the build on top and the note under it
+	var v_room := _col.size.x * (1.0 - 0.5 - 0.33 / 2.0) - 8.0 * k
+	var font_px := vb.get_theme_font_size("font_size")
+	if vb.get_theme_font("font").get_string_size(build_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_px).x > v_room:
+		# "build b1425 · error 404 · retry" / "UPDATE TO BUILD 1430": two lines
+		var cut := build_text.find(" · ")
+		if cut > 0:
+			vb.text = build_text.left(cut) + "\n" + build_text.substr(cut + 3)
+		elif build_text.contains(" BUILD "):
+			vb.text = build_text.replace(" BUILD ", "\nBUILD ")
+	vb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	vb.size = Vector2(v_room, foot_h)
+	vb.size.y = maxf(foot_h, vb.get_combined_minimum_size().y)
+	vb.position = Vector2(_col.end.x - v_room, fy + (foot_h - vb.size.y) / 2.0)
 	vb.name = "Version"
 	queue_redraw()
 
@@ -267,7 +280,7 @@ func _band(c: Vector2, h: float, deg: float, stops: Array) -> void:
 		draw_polygon(PackedVector2Array([pts[i], pts[i + 1], pts[j - 1], pts[j]]), PackedColorArray([cols[i], cols[i + 1], cols[j - 1], cols[j]]))
 
 
-## The mock-up's hero was 240 px tall: scale it to the room left above the list (a little past `k`).
+## The mock-up's hero was 240 px tall: scale it to the v_room left above the list (a little past `k`).
 func _hero_scale() -> float:
 	if wide:
 		return minf(k * 1.3, _hero.size.x / 330.0)
