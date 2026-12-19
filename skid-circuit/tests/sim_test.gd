@@ -209,13 +209,16 @@ func real_physics() -> void:
 	var t := open_ground()
 	var tun: Dictionary = Sim.TUNING.duplicate()
 	tun.physics = "real"
+	tun.real = {"foot_hot": 10.0}  # open ground over a real track: don't brake for its bends here
 	var c := Sim.Car.new()
 	var t100 := 0.0
 	for k in int(12.0 / Sim.PHYS_DT):
 		Sim.step_car(c, Sim.PHYS_DT, tun, t)
 		if t100 == 0.0 and c.s > 27.78:
 			t100 = k * Sim.PHYS_DT
-	check(t100 > 3.0 and t100 < 8.0 and c.s * 3.6 > 100.0, "realistic: 0-100 km/h in %.1f s, %.0f km/h after 12 s (it brakes for the bends of the track under it)" % [t100, c.s * 3.6])
+	check(t100 > 3.0 and t100 < 8.0 and c.s * 3.6 > 125.0, "realistic: 0-100 km/h in %.1f s, %.0f km/h after 12 s" % [t100, c.s * 3.6])
+	tun.erase("real")
+	tun.erase("_real")
 	var angles := []
 	for w in [0.2, 0.5, 0.8]:
 		c = Sim.Car.new()

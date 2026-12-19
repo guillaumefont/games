@@ -1433,8 +1433,8 @@ class Swatch:
 			draw_polyline(o, Color.WHITE, 3.0 if chosen else 2.0, true)
 
 
-## Handling model for your car (Guillaume, 2026-12-19: "I want to try having a realistic physics
-## engine"). Rivals keep Skidit's handling: their planner models it (Drift.Rival).
+## Handling model for every car (Guillaume, 2026-12-19: "I want to try having a realistic physics
+## engine"; rivals too: "Yes"). On realistic, rivals drive with Drift.real_wheel.
 const PHYSICS := {"skidit": "Skidit", "real": "realistic", "real_raw": "realistic, no countersteer help"}
 
 

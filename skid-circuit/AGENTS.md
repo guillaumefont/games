@@ -413,7 +413,11 @@ physics, drafting, road dirt".
   engine"; the 2026-12-05 "realistic physics" was a grip limit on the arcade model and he found it
   "uncontrollable"). Settings > Physics: Skidit (default) / realistic / realistic, no countersteer help
   (setting `physics`, `--physics=` for runs; `Game.physics_tuning` -> `player_tuning` -> your car's `tun`).
-  Your car only: rivals keep Skidit's handling because `Drift.Rival` plans with a model of it.
+  Everyone drives it (Guillaume, 2026-12-19, asked whether rivals should: "Yes"): rivals on realistic
+  physics use `Drift.real_wheel` (the planner models Skidit's handling): pure pursuit of the middle of
+  the road on grip, a kick before each judged bend, then a held wheel; countersteer help is always on
+  for them. `tools/probe/rivals.gd -- real` (`rj=` / `rv=` JSON to try numbers): ~3.5 trips off a race on
+  tarmac, ~0.6 on dirt, no spins (Skidit's planner: ~1-2).
   `Sim._step_real` (numbers in `Sim.REAL`) is a single-track rear-drive car: mass, yaw inertia, load moving
   front/back with acceleration, a Pacejka tyre per axle (softer, more progressive B/C on gravel and ice),
   the friction circle at the rear (drive eats cornering grip, wheelspin over it), drag and rolling
@@ -429,3 +433,15 @@ physics, drafting, road dirt".
   off as Skidit's handling, but laps ~20% slower, slides ~12% of the time instead of ~80%, so drift
   scores are far lower. `tools/probe/real_basics.gd` (acceleration, held-wheel slide angles),
   `tools/probe/real_drifter.gd` (a countersteering drifter). `tests/sim_test.gd` (`real_physics`) checks it.
+- **One wheel coordinates the drift on realistic physics** (Guillaume, 2026-12-19: "It's so hard to sustain a
+  drift now", asked to check Absolute Drift's mechanics, then "as we have a single input you will need to
+  manage the coordination"). Absolute Drift: rear slip bigger than the front's, enter with handbrake or
+  lift-off, throttle held through the bend keeps the rear loose and sets the angle, countersteer (with a
+  default assist) stops spins. Here the wheel does all of it: not sliding, past `foot_kick` a clutch kick
+  (`kick_grip`, fading by `kick_top`) breaks the rear loose; sliding, the wheel held the slide's way asks
+  for an angle (`foot_angle_from` at `foot_wheel_from` up to `foot_angle_full`, a shallow one centred,
+  none past `foot_exit` against it); the foot keeps the rear spinning (`foot_drift`) and eases off past
+  the angle; the countersteer help is a drifter's hands on the front wheels: lined up with their travel,
+  plus PI on the angle (`help_kp`, `help_ki`) and damping of its swing (`help_damp`), up to `angle_kit`
+  of lock. In a slide the foot brakes for bends only when far too fast. Held wheel at 20 m/s: 0.75 holds
+  35-45 degrees, 0.9 40-49; shallower wheels swing more. Spun to a crawl the car is put back on the road.
