@@ -84,6 +84,11 @@ copy a table's toys, modes or look.
   `TextServerManager.get_primary_interface().name_to_tag("wght")` as the key: a plain `"wght"`
   string key is silently ignored by Godot 4.7.
 
+## Baked light (Guillaume, 2026-12-19: "try baked lighting on the board", ENSEMBLE first)
+- `tools/bake_light.gd` renders the playfield's soft sun shadows and ambient occlusion from every fixed part (walls, blocks, ramps, rails, posts, bumpers) once, into `boards/light/<id>_<hash>.png` (8 px/cm, ~3 min under xvfb). It is a shadow-map bake: an orthographic camera looks straight down at a white playfield while the fixed parts cast shadows without being drawn, for 16 directions in a 3 deg disc round the sun and 96 over the sky, each divided by the same render with nothing on the board; clear plastic passes 55% of the light. Look (Guillaume, 2026-12-19): the first bake (5 deg sun, blurred, full sky occlusion) was "too diffused", he asked for "more defined shadows" and "much more ambient lighting" and picked, of three options, a 3 deg sun with only 35% of the sky occlusion (`SUN_SPREAD`, `AO_STRENGTH`). Previews in project files zinc/baked-light/. Usage in its header.
+- `Stage._baked_light` multiplies the playfield art by the map (detail texture, MUL) and switches off the live shadows of the fixed parts (`Stage.fixed_casters`), so the sun's live shadow map holds only what moves (`Stage.moving_parts`: balls, flippers, targets, kickbacks). Still no glow or light effects.
+- The file name carries a hash of the board's spec: after ANY change to a board the old map is simply not found and the board keeps today's live shadows. Re-bake (`xvfb-run ... --script tools/bake_light.gd -- <id>`, then `godot --headless --path . --import`) and commit the new png and its .import. `ZINC_NO_BAKE=1` shows the live shadows for before/after shots.
+
 ## Self-update (Android)
 
 Same scheme as the other games: `scenes/boot.tscn` (`scripts/boot.gd`, settings `[zinc]` stamped by

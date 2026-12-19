@@ -55,6 +55,8 @@ var _flyers: Array = []          # [node, velocity, spin, life, is_steam]: coins
 var _coin_mesh: CylinderMesh
 var _coin_mat: StandardMaterial3D
 var _puff_mesh: SphereMesh
+var playfield_mat: StandardMaterial3D
+var baked := false               # the board's light map is on (tools/bake_light.gd)
 
 
 func v3(p: Vector2, h: float = 0.0) -> Vector3:
@@ -99,6 +101,7 @@ func setup(s: Sim) -> void:
 	_shadow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_shadow_mat.albedo_texture = radial(Color(0.12, 0.09, 0.06, 0.55), Color(0.12, 0.09, 0.06, 0.0))
 	_shadow_mat.render_priority = -1
+	_baked_light()
 
 
 # ---------------------------------------------------------------- building helpers
@@ -307,6 +310,85 @@ func _light() -> void:
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
+
+
+# ---------------------------------------------------------------- baked light
+# Guillaume, 2026-12-19: "try baked lighting on the board". tools/bake_light.gd renders, once per
+# board, the playfield's soft sun shadows and ambient occlusion from every fixed part (walls,
+# blocks, ramps, posts, bumpers) into boards/light/<id>_<hash>.png. When the map matches the
+# board, the playfield multiplies its art by it and the fixed parts stop casting live shadows:
+# the sun's live shadow map then holds only what moves (balls, flippers, targets, kickbacks).
+# A board changed since its bake has no matching file and keeps the live shadows: re-bake it.
+
+const LIGHT_DIR := "res://boards/light/"
+const LIGHT_LOW := 0.35          # parts lower than this (inserts, painted labels) cast nothing
+
+
+## The light map's file for a board as it is now (its name changes with any change to the board).
+static func light_path(spec: Dictionary) -> String:
+	return LIGHT_DIR + "%s_%08x.png" % [str(spec.get("id", "")), str(spec).hash()]
+
+
+## The parts that move, are swapped or sink during play: they keep their live shadows.
+func moving_parts() -> Array:
+	var out: Array = []
+	out.append_array(flipper_nodes)
+	out.append_array(bumper_skirts)
+	out.append_array(drop_nodes)
+	out.append_array(standup_nodes)
+	out.append_array(bottle_nodes)
+	for k in kick_flaps:
+		out.append(k[0])
+	for n in [spinner, plunger, kicker, kicker_r, espresso, door_hole]:
+		if n != null:
+			out.append(n)
+	return out
+
+
+## Every fixed part that shadows the playfield: [GeometryInstance3D, clear plastic?].
+func fixed_casters() -> Array:
+	var skip := {}
+	for n in moving_parts():
+		skip[n] = true
+	var out: Array = []
+	var todo: Array = get_children()
+	while not todo.is_empty():
+		var n: Node = todo.pop_back()
+		if skip.has(n) or n is Viewport or n.name == "Playfield":
+			continue
+		todo.append_array(n.get_children())
+		var g := n as GeometryInstance3D
+		if g == null or not g.visible:
+			continue
+		var box := g.global_transform * g.get_aabb()
+		if box.end.y < LIGHT_LOW:
+			continue
+		var clear := false
+		var m := g.material_override as BaseMaterial3D
+		if m == null and g is MeshInstance3D and (g as MeshInstance3D).mesh != null and (g as MeshInstance3D).mesh.get_surface_count() > 0:
+			m = (g as MeshInstance3D).mesh.surface_get_material(0) as BaseMaterial3D
+		if m != null and m.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+			clear = true
+		if g is Label3D:
+			continue
+		out.append([g, clear])
+	return out
+
+
+func _baked_light() -> void:
+	if OS.get_environment("ZINC_NO_BAKE") != "":
+		return    # screenshots of the live shadows, to compare
+	var path := light_path(sim.table.spec)
+	if not ResourceLoader.exists(path):
+		return
+	var tex: Texture2D = load(path)
+	playfield_mat.detail_enabled = true
+	playfield_mat.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
+	playfield_mat.detail_uv_layer = BaseMaterial3D.DETAIL_UV_1
+	playfield_mat.detail_albedo = tex
+	for c in fixed_casters():
+		(c[0] as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	baked = true
 
 
 func _cabinet() -> void:
@@ -519,6 +601,7 @@ func _playfield() -> void:
 	vp.add_child(art)
 	add_child(vp)
 	var m := StandardMaterial3D.new()
+	playfield_mat = m
 	m.albedo_texture = vp.get_texture()
 	m.albedo_texture_force_srgb = true    # the 2D viewport holds sRGB colours
 	m.albedo_color = Color(0.84, 0.84, 0.84)   # top faces take the full sun: keep the art's own tones
