@@ -5,7 +5,8 @@ extends RefCounted
 ## one input a player has (-1, 0, +1).
 
 var look := 26.0               # metres ahead on the centre line when nothing else is aimed at
-var slack := 0.05              # rad of heading error it lets the skis drift
+var slack := 0.02              # rad of heading error it lets the skis drift
+var gain := 4.0                # steer per rad of heading error
 
 
 func target(r: Run) -> Vector2:
@@ -35,4 +36,18 @@ func steer(r: Run) -> float:
 	var err := wrapf(want - r.skier.heading, -PI, PI)
 	if absf(err) < slack:
 		return 0.0
-	return -signf(err)   # heading grows to the skier's left, steer +1 is right
+	# progressive like a player's finger; heading grows to the skier's left, steer +1 is right
+	return clampf(-err * gain, -1.0, 1.0)
+
+
+## Free riding: head for piste p's start gate, then follow its centre line.
+func steer_free(s: Skier, d: Domain, p: Dictionary) -> float:
+	var t := Vector2(Domain.center_x(p, Domain.START_Z), Domain.START_Z + 2.0)
+	if s.pos.y > Domain.START_Z - 2.0:
+		var z := s.pos.y + look
+		t = Vector2(Domain.center_x(d.nearest_piste(s.pos.x, s.pos.y), z), z)
+	var v := t - s.pos
+	var err := wrapf(atan2(v.x, v.y) - s.heading, -PI, PI)
+	if absf(err) < slack:
+		return 0.0
+	return clampf(-err * gain, -1.0, 1.0)

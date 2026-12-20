@@ -1,6 +1,7 @@
 extends SceneTree
-## Screenshots of the real game: the domain map, then the bot skiing the first piste
-## (start, mid-run, a carve), its result card, and the map with the clouds lifting.
+## Screenshots of the real game: the domain map, the bot skiing to a start gate and through
+## it, the run, its result card, the lift ride, the summit with the start gates, and the map
+## with the clouds lifting.
 ##   xvfb-run -a -s "-screen 0 720x1440x24" godot --rendering-driver opengl3 \
 ##     --resolution 720x1440 --path . --script tools/shots.gd -- out_dir [piste_id]
 ## Uses a fresh save (user://poudreuse.json is moved aside and put back).
@@ -47,29 +48,47 @@ func _process(_dt: float) -> bool:
 		25:
 			if piste != "marmottes":
 				game.progress.open[piste] = true
+				game.map.select(piste)
 			game.autoplay = true
-			game.start_run(piste)
+			game.go_to_gate(piste)
 		40:
-			snap("02_start")
+			snap("02_above_gate")
 		41:
-			ahead(14.0)
+			while game.state == game.State.FREE:
+				ahead(0.25)
+			ahead(1.0)
 		55:
-			snap("03_run")
+			snap("03_through_gate")
 		56:
-			ahead(26.0)
+			ahead(14.0)
 		70:
 			snap("04_run")
 		71:
+			ahead(26.0)
+		85:
+			snap("05_run")
+		86:
 			while game.state == game.State.RUN:
 				ahead(1.0)
 			ahead(2.0)
-		90:
-			snap("05_result")
-			game.show_map()
 		100:
-			snap("06_map_reveal")
-		260:
-			snap("07_map_after")
+			snap("06_result")
+			game.start_lift()
+		101:
+			ahead(2.2)
+		115:
+			snap("07_lift")
+		116:
+			while game.state == game.State.LIFT:
+				ahead(0.5)
+			ahead(1.5)
+		130:
+			snap("08_summit")
+			game.show_map()
+		140:
+			snap("09_map_reveal")
+		300:
+			snap("10_map_after")
 			var path: String = "user://poudreuse.json"
 			DirAccess.remove_absolute(path)
 			if _saved != "":

@@ -50,7 +50,7 @@ func setup(d: Domain, p: Progress) -> void:
 	v.add_child(_title)
 	v.add_child(_sub)
 	v.add_child(_info)
-	_play = UI.button("PLAY")
+	_play = UI.button("SKI THERE")
 	_play.pressed.connect(func(): play.emit(selected))
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_END
@@ -181,6 +181,13 @@ func _draw() -> void:
 			_draw_clouds(p, a)
 	for k in domain.pistes.size():
 		_draw_pin(domain.pistes[k], k + 1)
+	# the lifts up the sides
+	for l in Domain.LIFTS:
+		var a := to_screen(l[0], l[1])
+		var b := to_screen(l[0], maxf(l[2], 0.0))
+		draw_line(a, b, Color(UI.INK, 0.7), 3.0, true)
+		for k in 15:
+			draw_circle(a.lerp(b, k / 14.0), 4.0, World.LIFT)
 
 
 func _line(p: Dictionary) -> PackedVector2Array:

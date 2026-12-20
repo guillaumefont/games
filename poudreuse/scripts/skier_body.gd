@@ -5,8 +5,8 @@ extends Node3D
 ## along the slope, leaning into turns, crouching with speed, tumbling after a crash, and
 ## throws snow spray while carving.
 
-const JACKET := Color("d63c36")
-const PANTS := Color("1f3b57")
+const JACKET := Color("e8453c")
+const PANTS := Color("2f79e6")
 const HELMET := Color(0.97, 0.97, 0.98)
 const SKI := Color("f2b632")
 
@@ -20,19 +20,24 @@ var _tumble := 0.0
 func _ready() -> void:
 	_rig = Node3D.new()
 	add_child(_rig)
+	# a toy figure: chunky boots and skis, short legs, round body, a big round helmeted head
 	for side in [-1.0, 1.0]:
-		_part(_rig, BoxMesh, Vector3(0.1, 0.03, 1.75), Vector3(side * 0.13, 0.02, 0.1), SKI)
-		_part(_rig, BoxMesh, Vector3(0.13, 0.22, 0.3), Vector3(side * 0.13, 0.13, 0.0), Color(0.15, 0.15, 0.17))
-		_part(_rig, CapsuleMesh, Vector3(0.09, 0.8, 0), Vector3(side * 0.13, 0.55, -0.06), PANTS, Vector3(-0.35, 0, 0))
+		_part(_rig, BoxMesh, Vector3(0.16, 0.06, 1.8), Vector3(side * 0.16, 0.03, 0.1), SKI)
+		_part(_rig, SphereMesh, Vector3(0.09, 0.12, 0), Vector3(side * 0.16, 0.05, 0.98), SKI)   # ski tips
+		_part(_rig, BoxMesh, Vector3(0.2, 0.26, 0.34), Vector3(side * 0.16, 0.18, 0.0), Color(0.15, 0.15, 0.17))
+		_part(_rig, CapsuleMesh, Vector3(0.12, 0.62, 0), Vector3(side * 0.15, 0.55, -0.04), PANTS, Vector3(-0.3, 0, 0))
 	_upper = Node3D.new()
-	_upper.position = Vector3(0, 0.9, -0.12)
+	_upper.position = Vector3(0, 0.85, -0.1)
 	_rig.add_child(_upper)
-	_part(_upper, CapsuleMesh, Vector3(0.21, 0.72, 0), Vector3(0, 0.3, 0.05), JACKET, Vector3(0.45, 0, 0))
-	_part(_upper, SphereMesh, Vector3(0.15, 0.3, 0), Vector3(0, 0.78, 0.2), HELMET)
-	_part(_upper, BoxMesh, Vector3(0.22, 0.07, 0.06), Vector3(0, 0.77, 0.33), Color(0.95, 0.6, 0.2))
+	_part(_upper, CapsuleMesh, Vector3(0.3, 0.8, 0), Vector3(0, 0.3, 0.04), JACKET, Vector3(0.35, 0, 0))
+	_part(_upper, SphereMesh, Vector3(0.3, 0.6, 0), Vector3(0, 0.92, 0.18), Color(1.0, 0.85, 0.72))   # face
+	_part(_upper, SphereMesh, Vector3(0.32, 0.5, 0), Vector3(0, 1.0, 0.15), HELMET)             # helmet dome
+	_part(_upper, BoxMesh, Vector3(0.46, 0.13, 0.1), Vector3(0, 0.9, 0.44), Color(0.95, 0.55, 0.15))   # goggles
+	_part(_upper, SphereMesh, Vector3(0.09, 0.18, 0), Vector3(0, 1.3, 0.15), JACKET)            # pompom
 	for side in [-1.0, 1.0]:
-		_part(_upper, CapsuleMesh, Vector3(0.06, 0.55, 0), Vector3(side * 0.27, 0.35, 0.22), JACKET, Vector3(1.0, 0, side * 0.25))
-		_part(_upper, CylinderMesh, Vector3(0.015, 1.15, 0), Vector3(side * 0.36, -0.05, 0.25), Color(0.75, 0.77, 0.8), Vector3(-0.5, 0, side * 0.12))
+		_part(_upper, CapsuleMesh, Vector3(0.1, 0.6, 0), Vector3(side * 0.36, 0.35, 0.2), JACKET, Vector3(1.0, 0, side * 0.3))
+		_part(_upper, SphereMesh, Vector3(0.1, 0.2, 0), Vector3(side * 0.46, 0.18, 0.42), Color(0.2, 0.45, 0.85))   # mittens
+		_part(_upper, CylinderMesh, Vector3(0.025, 1.2, 0), Vector3(side * 0.48, -0.25, 0.4), Color(0.8, 0.82, 0.85), Vector3(-0.45, 0, side * 0.1))
 	_spray = CPUParticles3D.new()
 	_spray.amount = 70
 	_spray.lifetime = 0.6
@@ -77,10 +82,7 @@ func _part(parent: Node3D, kind, size: Vector3, at: Vector3, c: Color, rot := Ve
 	mi.mesh = mesh
 	mi.position = at
 	mi.rotation = rot
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = c
-	mat.roughness = 0.7
-	mi.material_override = mat
+	mi.material_override = World.toy(c)
 	parent.add_child(mi)
 	return mi
 

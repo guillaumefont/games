@@ -44,7 +44,7 @@ func _initialize() -> void:
 	check(a.time == b.time and a.skier.pos == b.skier.pos, "same inputs, same run")
 	# steering: +1 is the skier's right (-x when facing down the slope)
 	var p0: Dictionary = d.pistes[0]
-	var s := Skier.new(d, p0)
+	var s := Skier.at_gate(d, p0, 0.0)
 	for k in 60:
 		s.step(DT, 0.0)
 	var x0 := s.pos.x
@@ -71,7 +71,7 @@ func _initialize() -> void:
 			tree = t
 			break
 	check(tree != Vector2.INF, "there is a tree near the first piste to ski into")
-	var c := Skier.new(d, p0)
+	var c := Skier.at_gate(d, p0, 0.0)
 	c.pos = tree + Vector2(0, -6)
 	c.heading = 0.0
 	c.speed = 12.0
@@ -85,11 +85,31 @@ func _initialize() -> void:
 	check(fell, "skiing into a tree is a fall")
 	for k in int(Skier.CRASH_TIME * 60.0) + 2:
 		c.step(DT, 0.0)
-	check(not c.crashed() and absf(c.pos.x - Domain.center_x(p0, c.pos.y)) < 0.5, "after a fall the skier stands up on the piste")
+	check(not c.crashed() and absf(c.pos.x - Domain.center_x(d.nearest_piste(c.pos.x, c.pos.y), c.pos.y)) < 0.5, "after a fall the skier stands up on the nearest piste")
 	# hands off: still gets down
 	var idle := ride(d, p0, func(_r): return 0.0)
 	check(idle.done, "hands off, the skier still reaches the village (%.0f s, %d falls)" % [idle.time, idle.skier.crashes])
 	check(not idle.success and idle.lost(), "but hands off fails the slalom (%s)" % idle.status())
+	# progressive steering: half a turn turns about half as fast as a full one
+	var half := Skier.at_gate(d, p0, 0.0)
+	var full := Skier.at_gate(d, p0, 0.0)
+	for k in 20:
+		half.step(DT, 0.5)
+		full.step(DT, 1.0)
+	var hh := absf(wrapf(half.heading - half.fall_line(), -PI, PI))
+	var fh := absf(wrapf(full.heading - full.fall_line(), -PI, PI))
+	check(hh > fh * 0.3 and hh < fh * 0.75, "half steering turns less than full steering (%.2f vs %.2f rad)" % [hh, fh])
+	# free ride: from the lift's drop at the summit, every start gate can be reached
+	for p in d.pistes:
+		var f := Skier.new(d, Domain.SPAWN, 3.0)
+		var through := {}
+		for k in 60 * 40:
+			var before := f.pos
+			f.step(DT, bot.steer_free(f, d, p))
+			through = d.gate_crossed(before, f.pos)
+			if not through.is_empty() or f.pos.y > Domain.START_Z + 5.0:
+				break
+		check(not through.is_empty() and through.id == p.id, "from the summit the skier can ski through %s's start gate" % p.id)
 	# saves
 	var copy := Progress.new()
 	copy.from_dict(JSON.parse_string(JSON.stringify(progress.to_dict())))

@@ -9,10 +9,19 @@ extends RefCounted
 ## trough. Pistes are functions x = f(z), so the piste under a skier is one lookup.
 ##
 ## Discovery: each piste carries a challenge; completing it opens the pistes in `unlocks`.
-## Only PISTES[0] is open at first.
+## Only PISTES[0] is open at first. The pistes start side by side at START_Z, each behind a
+## start gate: skiing through an open piste's gate starts its challenge (Guillaume,
+## 2026-12-20: "choose the challenge by entering a slope, between two posts"). The lifts
+## bring the skier back from the village to the summit plateau.
 
 const WIDTH := 800.0
 const LENGTH := 1400.0
+const TOP := -80.0             # the summit plateau above the start gates (z < 0)
+const SPAWN := Vector2(0.0, -70.0)   # where the lift drops the skier
+const START_Z := 20.0          # every piste starts here, behind its start gate
+const GATE_HALF := 17.0        # start gates are at most this wide either side
+## Lifts (téléskis), straight up the side walls from the village to the summit: [x, z bottom, z top].
+const LIFTS := [[-330.0, 1385.0, -60.0], [330.0, 1385.0, -60.0]]
 const HALF := WIDTH * 0.5
 const EDGE := 300.0            # flat across |x| < EDGE, then the side walls rise
 const SUMMIT := 620.0          # height at z = 0
@@ -34,28 +43,28 @@ const LEVEL_COLOR := {
 ##   time:   reach the finish in under `limit` seconds
 const PISTES := [
 	{"id": "marmottes", "name": "Les Marmottes", "level": "green", "width": 46.0,
-		"points": [[20, 0], [200, -30], [420, 25], [640, -20], [880, 30], [1120, -15], [1370, 0]],
+		"points": [[20, -20], [200, -30], [420, 25], [640, -20], [880, 30], [1120, -15], [1370, 0]],
 		"challenge": {"kind": "gates", "count": 10, "need": 8, "gap": 12.0},
 		"unlocks": ["chamois", "edelweiss"]},
 	{"id": "chamois", "name": "Le Chamois", "level": "blue", "width": 38.0,
-		"points": [[20, -40], [180, -120], [400, -170], [620, -120], [860, -185], [1100, -140], [1370, -160]],
+		"points": [[20, -80], [180, -125], [400, -170], [620, -120], [860, -185], [1100, -140], [1370, -160]],
 		"challenge": {"kind": "flakes", "count": 12, "need": 9},
 		"unlocks": ["aigle"]},
 	{"id": "edelweiss", "name": "L'Edelweiss", "level": "blue", "width": 38.0,
-		"points": [[20, 40], [180, 120], [420, 160], [650, 120], [880, 190], [1120, 150], [1370, 160]],
+		"points": [[20, 95], [180, 130], [420, 160], [650, 120], [880, 190], [1120, 150], [1370, 160]],
 		"challenge": {"kind": "time", "limit": 84.0},
 		"unlocks": ["bouquetin"]},
 	{"id": "aigle", "name": "L'Aigle", "level": "red", "width": 32.0,
-		"points": [[60, -110], [240, -230], [460, -270], [680, -230], [900, -280], [1140, -240], [1370, -260]],
+		"points": [[20, -135], [240, -230], [460, -270], [680, -230], [900, -280], [1140, -240], [1370, -260]],
 		"challenge": {"kind": "gates", "count": 14, "need": 11, "gap": 9.0},
 		"unlocks": ["mur"]},
 	{"id": "bouquetin", "name": "Le Bouquetin", "level": "red", "width": 32.0,
-		"points": [[60, 110], [240, 230], [470, 275], [690, 230], [910, 280], [1150, 245], [1370, 260]],
+		"points": [[20, 150], [240, 230], [470, 275], [690, 230], [910, 280], [1150, 245], [1370, 260]],
 		"challenge": {"kind": "flakes", "count": 14, "need": 11},
 		"unlocks": ["mur"]},
 	{"id": "mur", "name": "Le Mur", "level": "black", "width": 28.0,
-		"points": [[560, 85], [700, 60], [840, 95], [980, 55], [1120, 90], [1250, 60], [1370, 80]],
-		"challenge": {"kind": "time", "limit": 52.0},
+		"points": [[20, 40], [140, 60], [300, 75], [470, 65], [580, 85], [700, 60], [840, 95], [980, 55], [1120, 90], [1250, 60], [1370, 80]],
+		"challenge": {"kind": "time", "limit": 79.0},
 		"unlocks": []},
 ]
 
@@ -145,6 +154,9 @@ func groom_any(x: float, z: float) -> float:
 
 ## Long profile: about 8 deg near the summit, 27 deg at the steepest, easing at the village.
 static func _profile(z: float) -> float:
+	if z < 0.0:
+		# the summit plateau: the slope eases from 27 deg at z 0 to about 11 deg at TOP
+		return SUMMIT - 0.496 * z - 0.00185 * z * z
 	return SUMMIT - (0.32 * z + 30.0 * sin(z / 170.0))
 
 
@@ -189,6 +201,9 @@ func tree_at(i: int, j: int) -> Vector2:
 	var z := (j + 0.15 + 0.7 * rnd(i, j, 3)) * TREE_CELL
 	if absf(x) > HALF - 4.0 or z < 30.0 or z > LENGTH - 4.0:
 		return Vector2.INF
+	for l in LIFTS:
+		if absf(x - l[0]) < 9.0:
+			return Vector2.INF
 	for p in pistes:
 		var z0: float = p.z0
 		var z1: float = p.z1
@@ -197,6 +212,34 @@ func tree_at(i: int, j: int) -> Vector2:
 			if absf(x - center_x(p, z)) < hw:
 				return Vector2.INF
 	return Vector2(x, z)
+
+
+## The piste (open or not) whose centre line is nearest to (x, z).
+func nearest_piste(x: float, z: float) -> Dictionary:
+	var best: Dictionary = pistes[0]
+	var bd := INF
+	for p in pistes:
+		var d := absf(x - center_x(p, z)) + maxf(float(p.z0) - z, 0.0) + maxf(z - float(p.z1), 0.0)
+		if d < bd:
+			bd = d
+			best = p
+	return best
+
+
+## Half width of a piste's start gate.
+static func gate_half(p: Dictionary) -> float:
+	return minf(float(p.width) * 0.5, GATE_HALF)
+
+
+## The piste whose start gate the move from a to b goes through, or {}.
+func gate_crossed(a: Vector2, b: Vector2) -> Dictionary:
+	if not (a.y < START_Z and b.y >= START_Z):
+		return {}
+	var x := lerpf(a.x, b.x, (START_Z - a.y) / (b.y - a.y))
+	for p in pistes:
+		if absf(x - center_x(p, START_Z)) <= gate_half(p):
+			return p
+	return {}
 
 
 ## Every tree, for the scene.

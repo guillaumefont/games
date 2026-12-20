@@ -1,24 +1,35 @@
 extends Node3D
-## The main scene: the domain map (home screen), then runs down the chosen piste in third
-## person. Steering is one touch: hold the left half of the screen to turn left, the right
-## half to turn right, let go and the skis come back to the fall line. Keys: Left/A,
-## Right/D, Esc to pause.
+## The main scene: the domain map (home screen), then the mountain in third person. The
+## skier free rides from the summit; going through an open piste's start gate starts its
+## challenge; at the village a lift takes them back up to the summit plateau.
+## Steering is one finger: rest it in the middle of the screen to ski straight, move it out to
+## the side to turn, the further out the sharper; let go and the skis come back to the fall
+## line. Keys: Left/A, Right/D, Esc to pause.
 ##
 ## Saves progress to user://poudreuse.json. `autoplay` lets the bot ski (tools, tests).
 
 const SAVE_PATH := "user://poudreuse.json"
-const CAM_BACK := 6.5
-const CAM_UP := 3.0
-const LOOK_AHEAD := 9.0
+## Camera far behind (Guillaume, 2026-12-20: "much further from the character").
+const CAM_BACK := 15.0
+const CAM_UP := 6.5
+const LOOK_AHEAD := 14.0
+## Progressive steering: a finger within DEAD of the centre (as a fraction of half the
+## screen) skis straight; the turn grows linearly to full at FULL of the way to the edge.
+const DEAD := 0.08
+const FULL := 0.85
 const CAM_TURN := 2.6          # 1/s, how fast the camera swings round behind the skis
 const END_DELAY := 1.4
 
-enum State { MAP, RUN, END, PAUSE }
+enum State { MAP, FREE, RUN, END, LIFT, PAUSE }
+
+const LIFT_TIME := 5.0         # the ride up, "a bit like a teleport"
+const VILLAGE_Z := Domain.LENGTH - 25.0
 
 var domain := Domain.new()
 var progress := Progress.new()
 var state := State.MAP
-var run: Run
+var skier: Skier
+var run: Run                   # null while free riding
 var autoplay := false
 var bot := Bot.new()
 var world: World
@@ -32,6 +43,10 @@ var _cam_dir := Vector3(0, 0, 1)
 var _end_t := 0.0
 var _opened: Array = []
 var _t := 0.0
+var _paused_from := State.FREE
+var _lift: Array = []          # the lift being ridden
+var _lift_t := 0.0
+var _closed_msg := 0.0
 
 
 func _ready() -> void:
@@ -44,8 +59,8 @@ func _ready() -> void:
 	body.name = "Skier"
 	add_child(body)
 	cam = Camera3D.new()
-	cam.fov = 68.0
-	cam.near = 0.2
+	cam.fov = 62.0
+	cam.near = 0.3
 	cam.far = World.VIEW + 80.0
 	cam.current = true
 	add_child(cam)
@@ -62,13 +77,16 @@ func _ready() -> void:
 	map.top_inset = _safe_top()
 	ui.add_child(map)
 	map.setup(domain, progress)
-	map.play.connect(start_run)
+	map.play.connect(go_to_gate)
 	autoplay = OS.get_environment("POUDREUSE_AUTOPLAY") == "1"
+	skier = Skier.new(domain, Domain.SPAWN, 3.0)
 	show_map()
 
 
 func show_map() -> void:
 	state = State.MAP
+	run = null
+	world.set_course({})
 	hud.hide_result()
 	hud.visible = false
 	map.visible = true
@@ -76,59 +94,93 @@ func show_map() -> void:
 	if not _opened.is_empty():
 		map.reveal(_opened)
 		_opened = []
-	# a still view of the summit behind the map, so the 3D is ready when a run starts
-	_preview(domain.piste(map.selected))
+	# a still view above the selected piste's start gate behind the map
+	var p := domain.piste(map.selected)
+	if not p.is_empty():
+		skier = Skier.at_gate(domain, p, 30.0)
+		_snap_camera()
 
 
-func _preview(p: Dictionary) -> void:
-	if p.is_empty():
-		return
-	run = Run.new(domain, p)
-	world.set_course(p)
-	_cam_dir = Vector3(run.skier.dir().x, 0, run.skier.dir().y)
-	_place_camera(1.0)
-	body.pose(run.skier, 1.0)
-
-
-func start_run(id: String) -> void:
+## From the map: stand a little above piste `id`'s start gate, free riding; going through the
+## gate starts the challenge.
+func go_to_gate(id: String) -> void:
 	var p := domain.piste(id)
 	if p.is_empty() or not progress.is_open(id):
 		return
-	run = Run.new(domain, p)
-	world.set_course(p)
+	skier = Skier.at_gate(domain, p, 30.0)
+	_free()
+
+
+## Free riding from wherever the skier is.
+func _free() -> void:
+	run = null
+	world.set_course({})
 	map.visible = false
 	hud.visible = true
-	hud.start(p)
+	hud.start_free()
 	_touches.clear()
 	_order.clear()
-	_cam_dir = Vector3(run.skier.dir().x, 0, run.skier.dir().y)
+	state = State.FREE
+	_snap_camera()
+
+
+## The challenge of piste p starts now, with the skier as they are (through its gate).
+func start_run(p: Dictionary) -> void:
+	run = Run.new(domain, p, skier)
+	world.set_course(p)
+	hud.start(p)
 	state = State.RUN
-	_place_camera(1.0)
+	_buzz(30)
 
 
+## Result card: TAKE THE LIFT. Pause card: RESUME.
 func _again() -> void:
 	if state == State.PAUSE:
-		state = State.RUN
-		hud.hide_result()
+		state = _paused_from
 		hud.start_resume()
 		return
-	start_run(run.piste.id)
+	start_lift()
 
 
 func _pause() -> void:
-	if state != State.RUN:
+	if state != State.RUN and state != State.FREE:
 		return
+	_paused_from = state
 	state = State.PAUSE
 	hud.show_pause()
 
 
-## The steering input: the newest held touch's half of the screen, else the keys.
+## Up the nearest lift to the summit plateau.
+func start_lift() -> void:
+	_lift = Domain.LIFTS[0] if skier.pos.x < 0.0 else Domain.LIFTS[1]
+	_lift_t = 0.0
+	run = null
+	world.set_course({})
+	hud.visible = true
+	hud.start_lift()
+	map.visible = false
+	state = State.LIFT
+
+
+## The steering input: where the newest held finger is across the screen, else the keys.
 func steer_input() -> float:
-	if autoplay and run:
-		return bot.steer(run)
+	if autoplay:
+		if run:
+			return bot.steer(run)
+		return bot.steer_free(skier, domain, _autopilot_target())
 	if not _order.is_empty():
-		var x: float = _touches[_order[-1]]
-		return -1.0 if x < get_viewport().get_visible_rect().size.x * 0.5 else 1.0
+		return steer_at(_touches[_order[-1]], get_viewport().get_visible_rect().size.x)
+	return _key_steer()
+
+
+## Steering for a finger at x on a screen w wide: 0 near the centre, up to -1 / +1 at the sides.
+static func steer_at(x: float, w: float) -> float:
+	var o := (x - w * 0.5) / (w * 0.5)
+	var a := clampf((absf(o) - DEAD) / (FULL - DEAD), 0.0, 1.0)
+	return signf(o) * a
+
+
+func _key_steer() -> float:
 	var s := 0.0
 	if Input.is_key_pressed(KEY_LEFT) or Input.is_key_pressed(KEY_A):
 		s -= 1.0
@@ -137,9 +189,15 @@ func steer_input() -> float:
 	return s
 
 
+## Autoplay while free riding heads for the selected piste's gate (tools and screenshots).
+func _autopilot_target() -> Dictionary:
+	var p := domain.piste(map.selected)
+	return p if progress.is_open(map.selected) else domain.pistes[0]
+
+
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
-		if e.pressed and state == State.RUN:
+		if e.pressed and (state == State.RUN or state == State.FREE):
 			_touches[e.index] = e.position.x
 			_order.erase(e.index)
 			_order.append(e.index)
@@ -149,34 +207,55 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e is InputEventScreenDrag and _touches.has(e.index):
 		_touches[e.index] = e.position.x
 	elif e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_ESCAPE:
-		if state == State.RUN:
+		if state == State.RUN or state == State.FREE:
 			_pause()
 		elif state == State.PAUSE:
 			_again()
 
 
 func _physics_process(dt: float) -> void:
-	if run == null:
-		return
-	if state == State.RUN:
-		run.step(dt, steer_input())
-		for ev in run.events:
-			_on_event(ev)
-		run.events.clear()
-		if run.done:
-			_finish()
-	elif state == State.END:
-		# coast to a stop past the line
-		run.skier.speed = maxf(run.skier.speed * (1.0 - 1.8 * dt), 0.0)
-		run.skier.pos += run.skier.dir() * run.skier.speed * dt
-		run.skier.pos.y = minf(run.skier.pos.y, Domain.LENGTH - 2.0)
-		run.skier.steer = 0.0
-		_end_t -= dt
-		if _end_t <= 0.0 and not hud.result_shown():
-			var names := []
-			for id in _opened:
-				names.append(str(domain.piste(id).name))
-			hud.show_result(run, _opened, names)
+	_closed_msg = maxf(_closed_msg - dt, 0.0)
+	match state:
+		State.FREE:
+			var before := skier.pos
+			skier.step(dt, steer_input())
+			for ev in skier.events:
+				_on_event(ev)
+			skier.events.clear()
+			var p := domain.gate_crossed(before, skier.pos)
+			if not p.is_empty():
+				if progress.is_open(p.id):
+					start_run(p)
+				elif _closed_msg <= 0.0:
+					_closed_msg = 2.0
+					hud.callout("%s is closed" % p.name, 1.6, 40)
+			elif skier.pos.y >= VILLAGE_Z:
+				start_lift()
+		State.RUN:
+			run.step(dt, steer_input())
+			for ev in run.events:
+				_on_event(ev)
+			run.events.clear()
+			if run.done:
+				_finish()
+		State.END:
+			# coast to a stop past the line
+			skier.speed = maxf(skier.speed * (1.0 - 1.8 * dt), 0.0)
+			skier.pos += skier.dir() * skier.speed * dt
+			skier.pos.y = minf(skier.pos.y, Domain.LENGTH - 2.0)
+			skier.steer = 0.0
+			_end_t -= dt
+			if _end_t <= 0.0 and not hud.result_shown():
+				var names := []
+				for id in _opened:
+					names.append(str(domain.piste(id).name))
+				hud.show_result(run, _opened, names)
+		State.LIFT:
+			_lift_t += dt / LIFT_TIME
+			if _lift_t >= 1.0:
+				skier = Skier.new(domain, Domain.SPAWN, 3.0)
+				_free()
+				hud.callout("Pick a start gate", 2.0, 40)
 
 
 func _on_event(ev: Array) -> void:
@@ -204,35 +283,57 @@ func _finish() -> void:
 	_save()
 	for id in _opened:
 		world.reveal(id)
+	world.refresh(progress)
 	hud.callout("Challenge met!" if run.success else "Finish", 1.2)
 
 
 func _process(dt: float) -> void:
 	_t += dt
 	world.spin_flakes(_t)
-	if run == null:
-		return
-	hud.steer = run.skier.steer if state == State.RUN else 0.0
+	var steering := state == State.RUN or state == State.FREE
+	hud.steer = skier.steer if steering else 0.0
+	hud.held = steering and (not _order.is_empty() or autoplay or _key_steer() != 0.0)
 	if state == State.RUN:
 		hud.update(run)
-	if state != State.MAP:
-		body.pose(run.skier, dt)
+	elif state == State.FREE:
+		hud.update_free(skier)
+	if state == State.LIFT:
+		_ride(dt)
+	elif state == State.END:
+		# the camera stops before the finish banner and watches the skier glide to a halt
+		body.pose(skier, dt)
+		cam.look_at(Vector3(skier.pos.x, skier.height() + 1.0, skier.pos.y), Vector3.UP)
+	elif state != State.MAP and state != State.PAUSE:
+		body.pose(skier, dt)
 		_place_camera(dt)
 
 
+func _snap_camera() -> void:
+	_cam_dir = Vector3(skier.dir().x, 0, skier.dir().y)
+	_place_camera(1.0)
+	body.pose(skier, 1.0)
+
+
 func _place_camera(dt: float) -> void:
-	var s := run.skier
-	var p := Vector3(s.pos.x, s.height(), s.pos.y)
-	var d := Vector3(s.dir().x, 0, s.dir().y)
+	var p := Vector3(skier.pos.x, skier.height(), skier.pos.y)
+	var d := Vector3(skier.dir().x, 0, skier.dir().y)
 	_cam_dir = _cam_dir.slerp(d, 1.0 - exp(-CAM_TURN * dt)).normalized()
 	var at := p - _cam_dir * CAM_BACK + Vector3.UP * CAM_UP
-	var ground := domain.height(at.x, at.z) + 1.6
-	at.y = maxf(at.y, ground)
+	at.y = maxf(at.y, domain.height(at.x, at.z) + 2.0)
 	cam.global_position = at
-	# look at the snow a little ahead, so the slope (not the sky) fills the screen
+	# look at the snow ahead, so the slope (not the sky) fills the screen
 	var ahead := p + _cam_dir * LOOK_AHEAD
 	ahead.y = lerpf(p.y, domain.height(ahead.x, ahead.z), 0.7) + 0.4
 	cam.look_at(ahead, Vector3.UP)
+
+
+## On the lift: the skier sits on a chair going up the cable, the camera rides behind.
+func _ride(_dt: float) -> void:
+	var t := smoothstep(0.0, 1.0, _lift_t)
+	var c := world.cable_point(_lift, t, -1.0)
+	body.global_transform = Transform3D(Basis(Vector3.UP, PI), c + Vector3(0, -3.0, 0))
+	cam.global_position = c + Vector3(-signf(_lift[0]) * 6.0, 1.0, 16.0)
+	cam.look_at(c + Vector3(0, -1.5, -10.0), Vector3.UP)
 
 
 func _buzz(ms: int) -> void:

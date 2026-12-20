@@ -1,7 +1,8 @@
 class_name Run
 extends RefCounted
 ## One descent of one piste and its challenge, node-free (the tests play whole runs).
-## `step` advances the skier and scores gates, snowflakes and the finish line.
+## It starts when the skier goes through the piste's start gate (the scene hands over its
+## skier); `step` advances the skier and scores gates, snowflakes and the finish line.
 
 var domain: Domain
 var piste: Dictionary
@@ -16,10 +17,10 @@ var success := false
 var events: Array = []         # [kind, ...]: gate (ok bool), flake, crash, finish
 
 
-func _init(d: Domain, p: Dictionary) -> void:
+func _init(d: Domain, p: Dictionary, s: Skier = null) -> void:
 	domain = d
 	piste = p
-	skier = Skier.new(d, p)
+	skier = s if s else Skier.at_gate(d, p, 0.0)
 
 
 func challenge() -> Dictionary:

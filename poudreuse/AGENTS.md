@@ -4,8 +4,20 @@ Poudreuse (working title) is Guillaume's 3D ski game for phones, started 2026-12
 notes: "a 3D game where you ski down slopes in third-person view; single-touch controls where
 touching left/right steers the skier; a 3D ski domain that the player discovers bit by bit by
 completing challenges". Platform not decided yet: Android and web builds today like the other games;
-iOS later. Godot 4.7, portrait (720 x 1440 base, `expand`), same clean look as the other games (flat
-soft colours, white sun, no bloom). English UI, French place names.
+iOS later. Godot 4.7, portrait (720 x 1440 base, `expand`). English UI, French place names.
+
+Guillaume's first feedback (2026-12-20), all in place since:
+- "a camera much further from the character": `CAM_BACK` 15 m, `CAM_UP` 6.5 m.
+- "progressive controls: finger in the middle goes straight, the more on the side the more it
+  turns": `Game.steer_at` (dead zone `DEAD`, full turn at `FULL`); the skier's steer is a float,
+  and the pull back to the fall line fades as the steer grows.
+- "téléskis ... teleported from the bottom of the mountain to the top": two lifts up the side
+  walls (`Domain.LIFTS`), a 5 s ride (`Game.LIFT_TIME`) on a chair, then the summit plateau.
+- "choose the challenge by entering a slope, between two posts": every piste starts at
+  `Domain.START_Z` behind a start gate (`World.refresh`); going through an open one starts its
+  Run (`Domain.gate_crossed`). The skier free rides otherwise (state FREE).
+- "the whole field a bit like a toy": glossy plastic materials (`World.toy`), knobbed posts
+  (`World.knob_post`), fat smooth firs, colourful chalets, a big-headed toy skier. No bloom.
 
 ## Code
 
@@ -39,10 +51,12 @@ soft colours, white sun, no bloom). English UI, French place names.
 - `scripts/map_view.gd` (`MapView`): the home screen, the domain from the valley (summit on top,
   +x right) with a baked hill-shade and forests; open pistes in colour, closed ones dashed under
   clouds that fade when they open. Tap a piste for its card, PLAY to ski it.
-- `scripts/hud.gd`: run overlay (piste, challenge progress, speed, pause, steering halves that
-  light while held, callouts), the result and pause cards.
-- `scripts/game.gd`: the scene. Map -> run -> result -> map. Touches: the newest finger held decides
-  the side. Third-person camera: behind the skis, swinging round at `CAM_TURN`, looking at the snow
+- `scripts/hud.gd`: run overlay (piste or free ride, challenge progress, speed, pause, the steering
+  gauge, callouts), the result card (MAP / TAKE THE LIFT) and the pause card.
+- `scripts/game.gd`: the scene. States MAP (home), FREE (free ride), RUN (a challenge), END, LIFT,
+  PAUSE. Map -> SKI THERE (above a start gate) -> through the gate -> run -> result -> lift ->
+  summit plateau (`Domain.SPAWN`, z < 0) -> another gate. Reaching the village free riding takes
+  the lift too. Touches: the newest finger held decides the steering. Third-person camera: behind the skis, swinging round at `CAM_TURN`, looking at the snow
   `LOOK_AHEAD` m ahead (so the slope, not the sky, fills the portrait screen), kept above the snow.
   `POUDREUSE_AUTOPLAY=1` lets the bot ski; `POUDREUSE_NOTCH=<px>` fakes a notch.
 - `scripts/ui.gd`: Inter font weights (FontVariation keyed by `name_to_tag("wght")`: a plain
@@ -65,10 +79,10 @@ reinstall).
 - `tests/domain_test.gd`: pistes run downhill all the way, no tree on a piste, gates and snowflakes
   on their piste, the unlock chain reaches every piste, no cliff.
 - `tests/play_test.gd`: the bot meets every challenge and opens the whole domain in order; same
-  inputs same run; steering direction; recentering; speed range; falls; hands-off fails the slalom;
-  saves.
-- `tests/controls_test.gd`: real scene, `root.push_input(e, true)`: map taps, PLAY, steering halves,
-  two fingers, pause, Esc.
+  inputs same run; steering direction; recentering; half vs full steering; speed range; falls;
+  hands-off fails the slalom; every start gate reachable from the summit; saves.
+- `tests/controls_test.gd`: real scene, `root.push_input(e, true)`: map taps, SKI THERE, progressive
+  steering, two fingers, the start gate, pause, Esc, the lift.
 - `tests/update_test.gd`: the updater.
 - `tools/balance.gd`: bot times per piste. Run it after any change to physics, pistes or limits;
   time limits are set from it (a fair player beats the bot by going straighter).

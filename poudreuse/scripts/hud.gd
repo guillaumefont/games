@@ -1,7 +1,7 @@
 class_name Hud
 extends Control
 ## The run's overlay: piste name and challenge progress at the top, speed, a pause button,
-## the two steering halves at the bottom (they light while held), short callouts in the
+## the steering gauge at the bottom (shows how hard the skier turns), short callouts in the
 ## middle, and the result card at the end of a run.
 
 signal pause_pressed
@@ -11,6 +11,7 @@ signal map_pressed
 var top_inset := 0.0
 var bottom_inset := 0.0
 var steer := 0.0
+var held := false              # a finger (or key) is steering
 var _name: Label
 var _status: Label
 var _speed: Label
@@ -70,12 +71,12 @@ func _ready() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 20)
 	row.alignment = BoxContainer.ALIGNMENT_END
-	_r_again = UI.button("AGAIN", false)
-	_r_map = UI.button("MAP")
+	_r_again = UI.button("TAKE THE LIFT")
+	_r_map = UI.button("MAP", false)
 	_r_again.pressed.connect(func(): again_pressed.emit())
 	_r_map.pressed.connect(func(): map_pressed.emit())
-	row.add_child(_r_again)
 	row.add_child(_r_map)
+	row.add_child(_r_again)
 	rv.add_child(row)
 	resized.connect(_layout)
 	_layout()
@@ -101,6 +102,32 @@ func start(p: Dictionary) -> void:
 	_pause.visible = true
 	_speed.visible = true
 	callout(Run.describe(p.challenge).trim_suffix("."), 2.6, 34)
+
+
+## Free riding: no challenge until a start gate.
+func start_free() -> void:
+	_name.text = "Free ride"
+	_name.add_theme_color_override("font_color", UI.INK)
+	_status.text = "Ski through a start gate"
+	_result.visible = false
+	_top.visible = true
+	_pause.visible = true
+	_speed.visible = true
+
+
+func update_free(s: Skier) -> void:
+	_speed.text = "%d km/h" % roundi(s.speed * 3.6)
+
+
+## On the lift: just the name, no steering.
+func start_lift() -> void:
+	_result.visible = false
+	_top.visible = true
+	_pause.visible = false
+	_speed.visible = false
+	_name.text = "Téléski du Sommet"
+	_name.add_theme_color_override("font_color", UI.INK)
+	_status.text = "Up to the summit…"
 
 
 func update(r: Run) -> void:
@@ -131,7 +158,7 @@ func show_result(r: Run, opened: Array, names: Array) -> void:
 		lines.append("The clouds lift: %s %s open." % [" and ".join(names), "is" if names.size() == 1 else "are"])
 	_r_info.text = "\n".join(lines)
 	_r_map.text = "SEE MAP" if not opened.is_empty() else "MAP"
-	_r_again.text = "AGAIN"
+	_r_again.text = "TAKE THE LIFT"
 
 
 func hide_result() -> void:
@@ -163,16 +190,29 @@ func _process(dt: float) -> void:
 	queue_redraw()
 
 
-## The two steering halves: a soft chevron in each bottom corner, brighter while held.
+## The steering gauge across the bottom: a track with the straight zone in the middle and a
+## knob that shows how hard the skier turns (progressive steering, centre = straight).
 func _draw() -> void:
-	if not _top.visible:
+	if not _speed.visible:
 		return
-	var y := size.y - 150.0 - bottom_inset
+	var y := size.y - 130.0 - bottom_inset
+	var x0 := size.x * 0.08
+	var x1 := size.x * 0.92
+	var mid := size.x * 0.5
+	draw_line(Vector2(x0, y), Vector2(x1, y), Color(1, 1, 1, 0.55), 14.0, true)
+	draw_circle(Vector2(x0, y), 7.0, Color(1, 1, 1, 0.55))
+	draw_circle(Vector2(x1, y), 7.0, Color(1, 1, 1, 0.55))
+	var dz: float = size.x * 0.5 * 0.08
+	draw_line(Vector2(mid - dz, y), Vector2(mid + dz, y), Color(UI.INK, 0.35), 14.0)
 	for side in [-1.0, 1.0]:
+		var cx: float = mid + side * size.x * 0.36
+		var s: float = side * 14.0
 		var on: bool = signf(steer) == side
-		var cx: float = size.x * 0.5 + side * size.x * 0.3
-		var a := 0.75 if on else 0.28
-		draw_circle(Vector2(cx, y), 62, Color(1, 1, 1, a * 0.6))
-		var s: float = side * 22.0
-		var pts := PackedVector2Array([Vector2(cx - s * 0.6, y - 26), Vector2(cx + s * 0.6, y), Vector2(cx - s * 0.6, y + 26)])
-		draw_polyline(pts, Color(UI.INK, a + 0.2), 9.0, true)
+		draw_polyline(PackedVector2Array([Vector2(cx - s * 0.6, y - 46), Vector2(cx + s * 0.6, y - 30), Vector2(cx - s * 0.6, y - 14)]),
+			Color(UI.INK, 0.25 + 0.6 * absf(steer) * float(on)), 6.0, true)
+	if held:
+		var kx := mid + steer * (x1 - mid)
+		if steer != 0.0:
+			draw_line(Vector2(mid, y), Vector2(kx, y), Color(UI.ACCENT, 0.8), 14.0)
+		draw_circle(Vector2(kx, y), 22.0, Color.WHITE)
+		draw_circle(Vector2(kx, y), 16.0, UI.INK)
