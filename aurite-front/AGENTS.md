@@ -1029,3 +1029,8 @@ taught boats, unloading, Kites, high ground and a hero at once under three or fo
 - `build.sh` runs only in the iOS workflow (macOS): it builds `bin/ios/afspeech.xcframework` and writes `res://speech.gdextension` (both git-ignored), so Android/desktop never try to load it. A future signed iOS release build must run it too.
 - iOS prompts live in the iOS preset: `privacy/microphone_usage_description` and `NSSpeechRecognitionUsageDescription` in `application/additional_plist_content`.
 - `main.gd` `_tk(op, arg)` hides which engine is used. Untested on a real iPhone (no Apple account yet): the iOS CI only proves it compiles and links.
+
+### Voice orders: showing what the mic did (2026-12-20, after "it doesn't show anything")
+- The mic button shows on every phone; if voice can't work (`talk_why`: old APK, no engine) it is crossed out and a tap shows a VOICE ORDERS OFF card with the reason. `AF_TALK_WHY=...` fakes that on desktop.
+- Speech.java falls back to the phone's regular recognizer (`createSpeechRecognizer`) when there is no on-device one; still the phone's own engine, no cost to us. States: starting -> listening (onReadyForSpeech) -> done/error:<code>; `level()` is the mic level.
+- While held: status line (MIC STARTING / SPEAK NOW / MIC: error), live words, a level bar and the VO_HELP phrase panel (its examples are in the sim corpus). After: the card always appears (HEARD NOTHING + `talk_err` reason, or HEARD: words + the engine's other guesses when no order went out). The time-out in `talk_tick` runs before any engine call, so a failing Java call can't leave LISTENING stuck.

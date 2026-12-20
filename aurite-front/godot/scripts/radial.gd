@@ -631,7 +631,7 @@ class Talk extends Control:
 			if off != was: queue_redraw()
 
 	func _process(dt: float) -> void:
-		var want: bool = ui.main.talk_ok and ui.wheel != null and ui.wheel.visible and ui.main.placing == null
+		var want: bool = (ui.main.talk_ok or ui.main.talk_why != "") and ui.wheel != null and ui.wheel.visible and ui.main.placing == null
 		if visible != want: visible = want
 		t += dt
 		if down or ui.main.talk_wait > 0.0: queue_redraw()
@@ -654,3 +654,5 @@ class Talk extends Control:
 		draw_arc(Vector2(c.x, c.y - 1), 9, 0.15, PI - 0.15, 16, mc, 2.0, true)
 		draw_line(Vector2(c.x, c.y + 8), Vector2(c.x, c.y + 13), mc, 2.0)
 		draw_line(Vector2(c.x - 6, c.y + 13), Vector2(c.x + 6, c.y + 13), mc, 2.0)
+		if not ui.main.talk_ok:   # voice can't work here: a tap says why
+			draw_line(c + Vector2(-13, -13), c + Vector2(13, 13), Color(SAND, 0.9), 3.0, true)
