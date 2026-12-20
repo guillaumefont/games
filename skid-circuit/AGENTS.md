@@ -525,3 +525,8 @@ Physics "Skidit clean" (`physics` = `clean`, `Sim._step_clean`); Skidit stays th
   off at `out_k`, and under `regrip` rad the tyres bite (`regrip_k`). Still no memory: the same wheel gives the
   same held angle either way. Test thumbs on dirt/ice went from ~20/44 trips off to ~6-8; rivals ~1.8 trips off
   a tarmac race (was ~3.7). Keys start gentle (`clean_straight.gd`: a 0.1 s tap turns the car 0.1 degrees).
+- Turn without drifting (Guillaume, 2026-12-20: "When I'm going forwards and I want to turn, the car doesn't turn.
+  Until suddenly it drifts. I should be able to turn without drifting"): the grip turn reaches all the tyres
+  hold at the point where the slide starts (`enter_lo` x the slide point), as (wheel / that) ^ `grip_curve`.
+  `tools/probe/clean_grip.gd` prints the arc per wheel under the slide point: at 100 km/h the tightest grip arc
+  is ~68 m (was 122; the tyres' limit is ~60).
