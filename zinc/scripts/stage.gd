@@ -747,13 +747,24 @@ func _lock_tube_upright() -> void:
 	if t > 0.001:
 		foot.basis = Basis(Quaternion(Vector3.UP, axis))
 	var length := 0.95 + sl.size() * Table.BALL_R * 2.0 + 0.6
+	var feed := sim.table.lock_feed
+	if feed >= 0:
+		# Guillaume, 2026-12-20: the tube reaches up to its rail; the balls leave by its open top
+		length = sim.table.ramps[feed].pts[0].z + Table.BALL_R + 0.3 - (sim.table.lock_z - 0.95)
 	cyl(r, r, length, Vector3.ZERO, g, 28, foot)
 	cyl(r + 0.35, r + 0.45, 0.9, Vector3(0, -0.45, 0), chrome, 28, foot)
-	cyl(r + 0.35, r + 0.35, 0.5, Vector3(0, length, 0), chrome, 28, foot)
-	var knob := SphereMesh.new()
-	knob.radius = 0.6
-	knob.height = 1.2
-	add_mesh(knob, mat(RED, 0.4), Vector3(0, length + 0.85, 0), foot)
+	if feed < 0:
+		cyl(r + 0.35, r + 0.35, 0.5, Vector3(0, length, 0), chrome, 28, foot)
+	else:
+		var lip := TorusMesh.new()     # an open top: a zinc lip, the rail leaves over it
+		lip.inner_radius = r - 0.05
+		lip.outer_radius = r + 0.3
+		add_mesh(lip, chrome, Vector3(0, length, 0), foot)
+	if feed < 0:
+		var knob := SphereMesh.new()
+		knob.radius = 0.6
+		knob.height = 1.2
+		add_mesh(knob, mat(RED, 0.4), Vector3(0, length + 0.85, 0), foot)
 	for q in sl.size():
 		var ring := TorusMesh.new()
 		ring.inner_radius = r - 0.02

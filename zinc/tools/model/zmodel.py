@@ -853,10 +853,18 @@ def _ramp(b, rid, r, i):
         tgt, j, tpath, tz = join
         zj = tz[j]
         pk = max(peak, zj)
-        z = [max(0.0, min(pk, climb * s_, zj + desc * (total - s_))) for s_ in cum]
-        b.must(climb * total >= zj - 0.05, f"Ramp {rid} joins ramp {tgt}",
-               (f"climbs {climb * total:.1f} cm by the merge, enough for ramp {tgt}'s {zj:.1f} cm" if climb * total >= zj - 0.05 else
-                f"climbs {climb * total:.1f} of the {zj:.1f} cm it meets ramp {tgt} at: start further back or climb steeper"))
+        if fed and "zprof" in r:
+            # Guillaume, 2026-12-20 (ENSEMBLE): a chute out of the top of La Cafetiere's tube runs
+            # down onto ramp 2's rail: from its start height straight down to the rail's
+            z0 = z[0]
+            b.must(z0 >= zj + 1.0, f"Ramp {rid} joins ramp {tgt}",
+                   f"starts {z0:.1f} cm up, {'above' if z0 >= zj + 1.0 else 'not above'} ramp {tgt}'s {zj:.1f} cm: it must roll down onto it")
+            z = [z0 + (zj - z0) * s_ / max(1e-9, total) for s_ in cum]
+        else:
+            z = [max(0.0, min(pk, climb * s_, zj + desc * (total - s_))) for s_ in cum]
+            b.must(climb * total >= zj - 0.05, f"Ramp {rid} joins ramp {tgt}",
+                   (f"climbs {climb * total:.1f} cm by the merge, enough for ramp {tgt}'s {zj:.1f} cm" if climb * total >= zj - 0.05 else
+                    f"climbs {climb * total:.1f} of the {zj:.1f} cm it meets ramp {tgt} at: start further back or climb steeper"))
         b.ok(True, f"Ramp {rid} joins ramp {tgt}", f"meets it {zj:.1f} cm up, along its line, and rides it from there")
         path = path + list(tpath[j + 1:])
         z = z + list(tz[j + 1:])
@@ -1272,6 +1280,14 @@ def _lock(b, lk):
         if lk.get("tilt"):
             b.spec["lock"]["tilt"] = float(lk["tilt"])
             b.spec["lock"]["lean"] = [float(v) for v in lk.get("lean", [-1.0, 0.0])]
+    # `feed: <ramp>` (Guillaume, 2026-12-20, ENSEMBLE): at multiball the stored balls shoot up the
+    # tube one by one onto that rail (a ramp `from: block` starting at the tube's top)
+    if lk.get("feed") is not None:
+        fid = str(lk["feed"])
+        ok = fid in b.ramp_ids and b.spec["ramps"][b.ramp_ids.index(fid)].get("fed")
+        b.must(ok, "Lock feeds a rail", f"ramp {fid} {'starts in the block at the tube' if ok else 'is not a rail out of a block'}")
+        if ok:
+            b.spec["lock"]["feed"] = b.ramp_ids.index(fid)
     b.ok("scoop" in b.spec and len(slots) >= 2, "Ball lock", f"{len(slots)} places behind the scoop")
 
 

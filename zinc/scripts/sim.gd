@@ -26,6 +26,8 @@ const BUMPER_KICK := 275.0
 const RAMP_WALL_NEAR := 14.0
 const RAMP_EXIT_KEEP := 0.5
 const RING_DROP_V := 18.0      # a ball dropping through a wire's end ring leaves it this slow
+const LOCK_LIFT := 0.5          # a stored ball rises to the tube's top this long before it leaves
+const LOCK_FEED_V := 40.0       # its push onto the feed rail
 const BRANCH_V := 90.0         # the push a block's switch gives a ball onto its rail (board 3)
 const SLING_KICK := 230.0
 const SLING_MIN := 28.0
@@ -849,11 +851,15 @@ func _special(b: Ball, dt: float) -> void:
 	match b.state:
 		"locked":
 			if table.lock_vertical and b.in_tube:
-				b.ls = move_toward(b.ls, b.lz, 22.0 * dt)
+				if table.lock_feed >= 0 and b.hold > 0.0 and b.hold < LOCK_LIFT:
+					b.lz = table.ramps[table.lock_feed].pts[0].z   # shot up to the tube's top
+				b.ls = move_toward(b.ls, b.lz, (40.0 if b.hold > 0.0 else 22.0) * dt)
 				_lock_place(b)
 			if b.hold > 0.0:     # released: out of the scoop one after the other
 				b.hold -= dt
-				if b.hold <= 0.0:
+				if b.hold <= 0.0 and b.in_tube and table.lock_feed >= 0:
+					_lock_feed(b)
+				elif b.hold <= 0.0:
 					b.state = "play"
 					b.in_tube = false
 					b.z = 0.0
@@ -1450,13 +1456,34 @@ func _lock_ball(b: Ball) -> void:
 	# an upright tube lets its balls out at the foot: the lowest one first, each drops down out of
 	# sight on its way back to the scoop
 	stored.sort_custom(func(x, y): return x.lz < y.lz)
+	if table.lock_feed >= 0:
+		stored.reverse()     # out of the top onto the rail: the highest ball first
 	for o in stored:
 		k += 1
 		o.hold = 1.0 + 0.9 * k
-		if table.lock_vertical:
+		if table.lock_vertical and table.lock_feed < 0:
 			o.lz = table.lock_z - 6.0 * Table.BALL_R
 	locks = 0
 	_start_multiball(false)
+
+
+## Guillaume, 2026-12-20 (ENSEMBLE): "when the multi-ball session starts, it shoots the balls up
+## the tube one by one into the right rail": a released ball leaves the tube's top onto the feed
+## rail (a ramp out of the block, running down into ramp 2's rail).
+func _lock_feed(b: Ball) -> void:
+	var nr: Table.Ramp = table.ramps[table.lock_feed]
+	var p0 := nr.pts[0]
+	var d := Vector2(nr.pts[2].x - p0.x, nr.pts[2].y - p0.y).normalized()
+	b.state = "play"
+	b.in_tube = false
+	b.p = Vector2(p0.x, p0.y) + d * 0.5
+	b.v = d * LOCK_FEED_V
+	b.layer = nr.layer
+	b.z = p0.z
+	b.ramp_i = 0
+	b.ramp_d = 0.5
+	b.ramp_back = false
+	_event("eject", 0)
 
 
 ## A ball in an upright lock tube, at height ls along it (Table.lock_tilt leans the tube toward
