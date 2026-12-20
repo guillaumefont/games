@@ -445,6 +445,11 @@ physics, drafting, road dirt".
   plus PI on the angle (`help_kp`, `help_ki`) and damping of its swing (`help_damp`), up to `angle_kit`
   of lock. In a slide the foot brakes for bends only when far too fast. Spun to a crawl the car is put
   back on the road.
+- **Your car doesn't brake by itself** (Guillaume, 2026-12-20, realistic mode: "Now I feel like the auto pilot
+  is doing the most. The car brakes itself"). The foot's braking for the bend ahead (`foot_plan_g`,
+  `foot_hot`) is for rivals only (`plan_player` 0); the player slows with the wheel (near full lock =
+  trail braking) or by throwing the car sideways. The foot still keeps traction, kicks, feeds the drift
+  and lifts past `foot_lift`. The test thumb never brakes, so its off-road bar went from 40 to 90 s.
 - **A held drift must not wobble** (Guillaume, 2026-12-20: "Difficult to sustain a drift, it wobbles", then
   "Your AI cars do it too. Don't forget the SIM"). The fix lives in `Sim._step_real`, so rivals get it too.
   Cause: the slide-angle rate was read as `bs - c.body_slip`, which is the same angle saved last step, so

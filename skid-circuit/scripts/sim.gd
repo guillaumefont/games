@@ -1209,7 +1209,10 @@ const REAL := {
 	"foot_brake": 0.85,  # wheel past this at speed: it brakes (full at full lock)
 	"brake_g": 0.9,      # braking force at full lock, in g
 	"brake_front": 0.65, # share of the braking on the front wheels (full lock: trail braking)
-	"foot_plan_g": 0.6,  # how hard it brakes for the bend ahead, in g
+	"foot_plan_g": 0.6,  # how hard it brakes for the bend ahead, in g (rivals only)
+	"plan_player": 0.0,  # 1: your car brakes for the bend ahead too (Guillaume, 2026-12-20: "I feel like the
+	                     # auto pilot is doing the most. The car brakes itself": it doesn't; you brake by
+	                     # turning the wheel to full lock, or by throwing the car sideways)
 	"brake_front_plan": 0.8, # and how much of that on the front: the car stays straight
 	"foot_hot": 0.8,     # x the grip speed of the bend ahead it brakes down to
 	"foot_lift": 0.9,    # rad of slide where it starts lifting (gone too far round)
@@ -1368,7 +1371,7 @@ static func _step_real(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 	# it only steps in when far too fast
 	var v_ok: float = _real_speed_ahead(t, c.idx, u, mu, float(R.foot_plan_g) * 0.7) * float(R.foot_hot) * (float(R.foot_hot_slide) if sliding else 1.0)
 	var bias: float = R.brake_front
-	if u > v_ok and brake <= 0.0:
+	if u > v_ok and brake <= 0.0 and (not c.is_player or float(R.plan_player) > 0.0):
 		# braking for the bend: steady, mostly on the front wheels, the car stays straight
 		brake = clampf((u - v_ok) / 3.0, 0.0, 1.0) * float(R.foot_plan_g) / float(R.brake_g)
 		bias = R.brake_front_plan
