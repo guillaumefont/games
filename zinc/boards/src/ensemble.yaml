@@ -149,6 +149,19 @@ ramps:
     over: [track back lane]
     loop: true
     lane_open: true
+  T:
+    name: CHUTE
+    from: block
+    dir: [0.75, 0.66]
+    mouth: [36.6, 64.6]
+    lead: 3.5
+    kind: wire
+    via: []
+    exit: {join: B, at: [47.6, 63.1]}
+    curve: bezier
+    zprof:
+    - [0, 12.5]
+    roof: false
 tracks:
   bumper exit:
     mouth: [45.0, 50.0]
@@ -424,13 +437,12 @@ scoop:
   light: [23.4, 70.4]
 lock:
   slots:
-  - [30.95, 72.5]
-  - [31.68, 75.18]
-  - [29.08, 76.02]
+  - [36.6, 64.6]
+  - [36.6, 64.6]
+  - [36.6, 64.6]
   z: 3.85
   vertical: true
-  tilt: 40.0
-  lean: [0.4, 1.0]
+  feed: T
 cutouts:
   left strip:
     pts:

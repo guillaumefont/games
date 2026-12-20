@@ -2154,6 +2154,7 @@ var talk_j = null          # com.godot.game.Speech on Android
 var talk_ios := false      # AfSpeech is loaded (iOS)
 var talk_ok := false       # this phone can recognize speech: TALK listens
 var talk_why := ""         # why TALK can't listen on this phone (the button still shows and says so when pressed)
+var talk_diag := ""        # what the phone reports about speech (Android version, recognizers): small print on that card
 var talk_st := ""          # the engine's state while TALK is held (starting, listening, error:<code>...)
 var talk_lvl := 0.0        # mic level 0..1 while listening: proof the microphone hears you
 var talk_on := false       # TALK held: listening
@@ -2195,9 +2196,12 @@ func talk_init() -> void:
 	if not _talk_eng(): return
 	talk_ok = _tk("available", TALK_LANG) == "1"
 	if not talk_ok:
-		talk_why = ("No speech engine on this phone: install or update the Google app, it brings speech recognition" if talk_j != null
+		talk_why = ("No speech engine on this phone: install \"Speech Recognition & Synthesis from Google\" (or the Google app) from the Play Store" if talk_j != null
 			else "Speech recognition isn't available on this iPhone")
-	print("voice orders: speech engine ", talk_ok, " ", talk_why)
+		if talk_j != null:
+			var dg = talk_j.diag(_activity())
+			talk_diag = String(dg) if dg is String else "the game's speech code didn't answer (%s)" % type_string(typeof(dg))
+	print("voice orders: speech engine ", talk_ok, " ", talk_why, " ", talk_diag)
 
 ## A card with no order: the title in orange, then one plain line (why voice can't work, what to do).
 func _vo_notice(title: String, note: String) -> void:
@@ -2217,7 +2221,8 @@ func _talk_bias() -> String:
 func talk_start() -> void:
 	if talk_on or S == null or S.teams.is_empty() or paused or S.cine: return
 	if not talk_ok:
-		_vo_notice("VOICE ORDERS OFF", talk_why if talk_why != "" else "No speech engine found"); return
+		_vo_notice("VOICE ORDERS OFF", talk_why if talk_why != "" else "No speech engine found")
+		vo_card.detail = talk_diag; return
 	if talk_j != null and not OS.get_granted_permissions().has("android.permission.RECORD_AUDIO"):
 		OS.request_permission("android.permission.RECORD_AUDIO")
 		_vo_notice("MICROPHONE NEEDED", "Allow the microphone, then hold the mic button again"); return
@@ -2322,8 +2327,9 @@ func _draw_vo(c: Control) -> void:
 		_draw_vo_listen(c, f, vr)
 	if vo_card.is_empty(): return
 	var age: float = _vo_now() - vo_card.t
-	if age > VO_SHOW: vo_card = {}; return
-	var a := clampf((VO_SHOW - age) / 0.5, 0.0, 1.0)
+	var show: float = VO_SHOW * (2.0 if vo_card.has("detail") else 1.0)   # the "voice off" card has more to read
+	if age > show: vo_card = {}; return
+	var a := clampf((show - age) / 0.5, 0.0, 1.0)
 	# the orders on the map: arrows (move, attack), a dog-leg (flank), a ring (hold)
 	for d in vo_card.draws:
 		var col: Color = VO_COL.attack if d.k in ["attack", "flank"] else VO_COL.what
@@ -2355,7 +2361,8 @@ func _draw_vo(c: Control) -> void:
 	var alts: Array = vo_card.get("alts", [])
 	var alt := ("OR: " + " / ".join(alts.map(func(x): return '"%s"' % x))).to_upper() if alts.size() else ""
 	var note: String = String(vo_card.get("note", "")).to_upper()
-	for extra in [alt, note]:
+	var detail: String = String(vo_card.get("detail", ""))
+	for extra in [alt, note, detail]:
 		if extra != "": w0 = maxf(w0, f.get_string_size(extra, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x)
 	for row in vo_card.rows:
 		var parts: Array = []
@@ -2373,7 +2380,7 @@ func _draw_vo(c: Control) -> void:
 	var hint := "TAP TO UNDO" if can_undo else ""
 	wmax = maxf(wmax, f.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x)
 	wmax = minf(wmax, vr.size.x - 80)
-	var h := 16.0 + (26.0 if heard.size() else 0.0) + lines.size() * 26.0 + (16.0 if hint != "" else 0.0) + (18.0 if alt != "" else 0.0) + (18.0 if note != "" else 0.0)
+	var h := 16.0 + (26.0 if heard.size() else 0.0) + lines.size() * 26.0 + (16.0 if hint != "" else 0.0) + (18.0 if alt != "" else 0.0) + (18.0 if note != "" else 0.0) + (18.0 if detail != "" else 0.0)
 	var r := Rect2(vr.size.x / 2 - wmax / 2 - 18, vr.end.y - U.ins_b - 64 - h, wmax + 36, h)
 	vo_card.rect = r
 	var ok: bool = vo_card.rows.any(func(x): return x[3] == "")
@@ -2397,7 +2404,7 @@ func _draw_vo(c: Control) -> void:
 			c.draw_string(f, Vector2(x, y + 19), parts[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, col)
 			x += f.get_string_size(parts[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x + 26
 		y += 26
-	for extra in [[alt, Color(1, 1, 1, 0.6 * a)], [note, Color(VO_COL.bad, a)]]:
+	for extra in [[alt, Color(1, 1, 1, 0.6 * a)], [note, Color(VO_COL.bad, a)], [detail, Color(1, 1, 1, 0.5 * a)]]:
 		if extra[0] != "":
 			c.draw_string(f, Vector2(r.position.x + 18, y + 14), extra[0], HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 30, 12, extra[1])
 			y += 18
@@ -3097,7 +3104,8 @@ func _vo_shots(dir: String) -> void:
 	voice_order(["banana the bridge", "panama the bridge", "and then the bridge"])
 	await get_tree().create_timer(0.5).timeout
 	await _shot(dir + "/vo_8_no_order_alts.png")
-	_vo_notice("VOICE ORDERS OFF", "No speech engine on this phone: install or update the Google app, it brings speech recognition")
+	_vo_notice("VOICE ORDERS OFF", "No speech engine on this phone: install \"Speech Recognition & Synthesis from Google\" (or the Google app) from the Play Store")
+	vo_card.detail = "Android 14 (samsung SM-S911B) · on-device false · recognizer false · default none · services none"
 	await get_tree().create_timer(0.5).timeout
 	await _shot(dir + "/vo_9_off.png")
 	vo_card = {}
