@@ -2173,8 +2173,10 @@ func _tk(op: String, arg := "") -> String:
 	if talk_ios: return String(ClassDB.class_call_static("AfSpeech", "cmd", op, arg))
 	if talk_j == null: return ""
 	match op:
-		"available": return "1" if talk_j.available(_activity()) == true else "0"
-		"level": return str(talk_j.level())
+		# Strings only: on Android 17 / Godot 4.7 a Java boolean came back as something that is not true,
+		# so the phone said yes and the game read no (Guillaume's Pixel 11 Pro, build 503)
+		"available": return "1" if String(talk_j.engine(_activity())) != "" else "0"
+		"level": return String(talk_j.level())
 		"state": return String(talk_j.state())
 		"partial": return String(talk_j.partial())
 		"results": return String(talk_j.results())
@@ -2196,7 +2198,7 @@ func talk_init() -> void:
 	if not _talk_eng(): return
 	talk_ok = _tk("available", TALK_LANG) == "1"
 	if not talk_ok:
-		talk_why = ("No speech engine on this phone: install \"Speech Recognition & Synthesis from Google\" (or the Google app) from the Play Store" if talk_j != null
+		talk_why = ("No speech engine found: install \"Speech Recognition & Synthesis\" by Google" if talk_j != null
 			else "Speech recognition isn't available on this iPhone")
 		if talk_j != null:
 			var dg = talk_j.diag(_activity())
@@ -2379,9 +2381,16 @@ func _draw_vo(c: Control) -> void:
 	var can_undo: bool = not vo_card.undo.is_empty()
 	var hint := "TAP TO UNDO" if can_undo else ""
 	wmax = maxf(wmax, f.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x)
-	wmax = minf(wmax, vr.size.x - 80)
+	# keep clear of the corner wheel: centre the card in the space beside it
+	var left := 40.0; var right := vr.size.x - 40.0
+	if U.wheel != null and U.wheel.visible:
+		var wr: Rect2 = U.wheel.get_global_rect()
+		if wr.get_center().x < vr.size.x / 2: left = maxf(left, wr.end.x + 12)
+		else: right = minf(right, wr.position.x - 12)
+	wmax = minf(wmax, right - left - 36)
 	var h := 16.0 + (26.0 if heard.size() else 0.0) + lines.size() * 26.0 + (16.0 if hint != "" else 0.0) + (18.0 if alt != "" else 0.0) + (18.0 if note != "" else 0.0) + (18.0 if detail != "" else 0.0)
-	var r := Rect2(vr.size.x / 2 - wmax / 2 - 18, vr.end.y - U.ins_b - 64 - h, wmax + 36, h)
+	# top centre, under the HUD and the tip line: the bottom corners hold the wheel and the selection plates
+	var r := Rect2(clampf(vr.size.x / 2 - wmax / 2 - 18, left, right - wmax - 36), U.ins_t + 136, wmax + 36, h)
 	vo_card.rect = r
 	var ok: bool = vo_card.rows.any(func(x): return x[3] == "")
 	var edge: Color = VO_COL.what if ok else VO_COL.bad
@@ -3104,7 +3113,7 @@ func _vo_shots(dir: String) -> void:
 	voice_order(["banana the bridge", "panama the bridge", "and then the bridge"])
 	await get_tree().create_timer(0.5).timeout
 	await _shot(dir + "/vo_8_no_order_alts.png")
-	_vo_notice("VOICE ORDERS OFF", "No speech engine on this phone: install \"Speech Recognition & Synthesis from Google\" (or the Google app) from the Play Store")
+	_vo_notice("VOICE ORDERS OFF", "No speech engine found: install \"Speech Recognition & Synthesis\" by Google")
 	vo_card.detail = "Android 14 (samsung SM-S911B) · on-device false · recognizer false · default none · services none"
 	await get_tree().create_timer(0.5).timeout
 	await _shot(dir + "/vo_9_off.png")
