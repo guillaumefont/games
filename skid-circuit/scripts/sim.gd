@@ -1157,6 +1157,7 @@ const CLEAN := {
 	"in_k": 0.8,        # x hold while the angle grows
 	"out_k": 1.8,       # x hold while the angle comes off
 	"regrip": 0.14, "regrip_k": 2.5,  # under this slide (rad), easing off: the tyres bite, x this again
+	"grip_curve": 1.5,  # grip turn = the most the tyres hold x (wheel / where the slide starts) ^ this
 	"slow_from": 10.0, "slow_to": 16.0,  # m/s: under slow_to the slide asked for fades out, gone at slow_from
 	"scrub": 1.6,       # side force dragging along the path, x its share (1 = a flat tyre; more: the body's scrub too)
 	"lift": 0.2,        # how much the automatic foot lifts at full lock
@@ -1201,6 +1202,7 @@ class CleanK:
 	var out_k := 1.0
 	var regrip := 0.0
 	var regrip_k := 1.0
+	var grip_curve := 1.5
 
 
 static var _clean_ks := {}
@@ -1219,6 +1221,7 @@ static func clean_k(tun: Dictionary, ground: String) -> CleanK:
 	k.out_k = _ck(tun, "out_k")
 	k.regrip = _ck(tun, "regrip")
 	k.regrip_k = _ck(tun, "regrip_k")
+	k.grip_curve = _ck(tun, "grip_curve")
 	k.b0 = gk(tun, "angle_from", ground)
 	k.spin = tun.spin
 	k.grip_turn = tun.grip
@@ -1258,9 +1261,13 @@ static func clean_rates(k: CleanK, wheel: float, s: float, bs: float, r: float, 
 	var A := k.A0 * mu  # the most the tyres can push (m/s^2)
 	# what the wheel asks for: a grip turn (the slip it takes) and a slide angle on top
 	var w_grip := minf(k.grip_turn * 1.6 / (1.0 + s / 28.0), A / sp * 0.95) * minf(1.0, s / 9.0)
-	# small wheels turn gently (squared below the slide point), so holding a straight is easy
-	var wf := clampf(absf(wheel) / k.s0, 0.0, 1.0)
-	var w_cmd := signf(wheel) * w_grip * wf * wf
+	# a grip turn: gentle for small wheels (so holding a straight is easy), up to all the tyres can
+	# hold by the time the tail starts to step out (Guillaume, 2026-12-20: "When I'm going forwards
+	# and I want to turn, the car doesn't turn. Until suddenly it drifts. I should be able to turn
+	# without drifting": the grip turn only reached its full strength at the slide point, past where
+	# the slide had already begun, so the tightest grip turn was half what the tyres allow)
+	var wf := clampf(absf(wheel) / k.lo, 0.0, 1.0)
+	var w_cmd := signf(wheel) * w_grip * pow(wf, k.grip_curve)
 	# a slow car can't hold a slide (sideways, the tyres drag as hard at any speed, so it would never
 	# pick up speed again): under slow_to the angle asked for fades out
 	var want := clean_want(k, wheel) * clampf((s - k.slow_from) / (k.slow_to - k.slow_from), 0.0, 1.0) + w_cmd / k.stiff
