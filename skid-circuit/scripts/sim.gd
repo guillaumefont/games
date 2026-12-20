@@ -1243,7 +1243,9 @@ static func clean_rates(k: CleanK, wheel: float, s: float, bs: float, r: float, 
 	var A := k.A0 * mu  # the most the tyres can push (m/s^2)
 	# what the wheel asks for: a grip turn (the slip it takes) and a slide angle on top
 	var w_grip := minf(k.grip_turn * 1.6 / (1.0 + s / 28.0), A / sp * 0.95) * minf(1.0, s / 9.0)
-	var w_cmd := signf(wheel) * w_grip * clampf(absf(wheel) / k.s0, 0.0, 1.0)
+	# small wheels turn gently (squared below the slide point), so holding a straight is easy
+	var wf := clampf(absf(wheel) / k.s0, 0.0, 1.0)
+	var w_cmd := signf(wheel) * w_grip * wf * wf
 	# a slow car can't hold a slide (sideways, the tyres drag as hard at any speed, so it would never
 	# pick up speed again): under slow_to the angle asked for fades out
 	var want := clean_want(k, wheel) * clampf((s - k.slow_from) / (k.slow_to - k.slow_from), 0.0, 1.0) + w_cmd / k.stiff
@@ -1302,7 +1304,11 @@ static func _step_clean(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 		c.hold_dir = dir
 	var wheel := steer
 	if not c.in_analog:
-		wheel = dir * minf(1.0, 0.3 + 0.7 * pow(minf(1.0, c.hold_t / tun.drift_delay), gk(tun, "onset", ground)))
+		# a key starts as a gentle wheel (a tap is a small correction, no slide) and winds on to
+		# full lock while held (Guillaume, 2026-12-20, on Skidit clean in a browser: "it's pretty
+		# hard to keep the car going straight": a tap used to start at 0.3, already a slide)
+		var w0: float = 0.5 * gk(tun, "wheel_from", ground) * gk(tun, "slide_lo", ground)
+		wheel = dir * (w0 + (1.0 - w0) * pow(minf(1.0, c.hold_t / tun.drift_delay), gk(tun, "onset", ground)))
 	if absf(wheel) < 0.04:
 		wheel = 0.0
 
