@@ -31,6 +31,7 @@ var standup_nodes: Array[Node3D] = []
 var bottle_nodes: Array[Node3D] = []
 var spinner: Node3D
 var spinner_angle := 0.0
+var wheel: Node3D              # board 3's switch wheel on top of the lift tower
 var plunger: Node3D
 var inserts := {}                # name -> [StandardMaterial3D, Color]
 var _ball_mesh: SphereMesh
@@ -787,7 +788,43 @@ func _blocks() -> void:
 		var hgt := 2.4 if bank or fill else (1.0 if bl.get("low", false) else 2.9)
 		hgt = float(bl.get("h", hgt))    # a taller block (board 3: the ramp block, its lift tower)
 		var col := GREEN_DARK if bank else (GREEN if fill else WOOD)
+		if bl.get("style", "") == "glass":
+			# board 3's lift tower: clear, so the ball can be seen going up (Guillaume, 2026-12-20)
+			var g := StandardMaterial3D.new()
+			g.albedo_color = Color(0.8, 0.93, 1.0, 0.3)
+			g.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			g.roughness = 0.05
+			g.metallic_specular = 0.9
+			g.cull_mode = BaseMaterial3D.CULL_DISABLED
+			prism(poly, 0.0, hgt, g)
+			continue
 		prism(soft(poly, 0.4), 0.0, hgt, mat(col, 0.8))
+	_switch_wheel()
+
+
+## Board 3's switch: a three-arm zinc wheel turning on top of the lift tower; where its arms are
+## when a ball comes up decides the rail (Sim.wheel_pick).
+func _switch_wheel() -> void:
+	for r in sim.table.ramps:
+		if r.branch.size() < 2:
+			continue
+		var top: Vector3 = sim.lift_top(r)
+		wheel = Node3D.new()
+		add_child(wheel)
+		wheel.position = v3(Vector2(top.x, top.y), top.z + 0.15)
+		# a zinc ring round the top and three gold paddles inside it, turning round the ball
+		var ring := TorusMesh.new()
+		ring.inner_radius = 2.3
+		ring.outer_radius = 2.6
+		add_mesh(ring, mat(ZINC, 0.25, 0.8), Vector3(0, 0.1, 0), wheel)
+		var gold := mat(Color("d6961e"), 0.4, 0.3)
+		for k in 3:
+			var arm := BoxMesh.new()
+			arm.size = Vector3(1.0, 1.4, 0.3)
+			var n := add_mesh(arm, gold, Vector3.ZERO, wheel)
+			n.rotation.y = k * TAU / 3.0
+			n.position = Vector3(cos(k * TAU / 3.0) * 1.8, 0.7, -sin(k * TAU / 3.0) * 1.8)
+		return
 
 
 ## Playfield plastics (spec.covers, tools/model/covers.py): smoked panels on posts over every
@@ -1953,6 +1990,8 @@ func _process(delta: float) -> void:
 	spinner_angle += sim.spinner_spin * Sim.SPEED * delta
 	if spinner != null:
 		spinner.rotation.x = spinner_angle
+	if wheel != null:
+		wheel.rotation.y = sim.wheel_a
 	plunger.position.z = -Table.PLUNGER_Y + 4.5 * _pull_shown
 	# the kickback plunger: a quick stroke up the outlane, then back
 	if kicker_r != null:
