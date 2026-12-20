@@ -13,6 +13,10 @@ const EV := {
 	"low_power": [2, 30.0], "signal_lost": [2, 20.0], "wave": [2, 20.0], "new_enemy": [2, 20.0], "bld_stolen": [2, 15.0],
 	"built": [3, 4.0], "unit_ready": [3, 4.0], "naval_ready": [3, 4.0], "air_ready": [3, 4.0], "landed": [3, 6.0], "upgraded": [3, 6.0], "sw_ready": [3, 20.0],
 	"objective": [3, 6.0], "captured": [3, 6.0], "repaired": [3, 10.0], "muster": [3, -1.0], "fusion": [3, 10.0],
+	# voice orders (scripts/orders.gd): the announcer answers the player's spoken order at once
+	"ord_attack": [1, 0.0], "ord_move": [1, 0.0], "ord_hold": [1, 0.0], "ord_flank_l": [1, 0.0], "ord_flank_r": [1, 0.0],
+	"ord_stop": [1, 0.0], "ord_home": [1, 0.0], "ord_scatter": [1, 0.0], "ord_regroup": [1, 0.0], "ord_nofire": [1, 0.0],
+	"ord_fire": [1, 0.0], "ord_again": [1, 0.0],
 }
 const GAP := 2.5          # quiet time after any line (priority 1 ignores it)
 const STALE := 6.0        # a waiting line older than this is no longer worth saying

@@ -117,6 +117,7 @@ var rearm_t := 0.0      # a parked jet: seconds until it is rearmed
 var hop = null         # a jump in flight: {x0, y0, x1, y1, t, d}
 var hold := false      # stance "Hold ground": fights only what is in reach, never chases (then walks back to its spot)
 var nofire := false    # stance "Hold fire": picks no targets on its own (an attack order still fires)
+var then = null        # voice orders: what to do on arrival, {"o": "hold"} or {"o": "amove", "x", "y"} (scripts/orders.gd)
 var strip := false     # Scrapper: strips wrecks for aurite even when they could be revived
 var cargo: Array = []  # dropship: unit types on board
 var paid := 0.0        # dropship: what the cargo cost
