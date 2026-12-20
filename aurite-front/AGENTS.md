@@ -1022,3 +1022,10 @@ taught boats, unloading, Kites, high ground and a hero at once under three or fo
 - `patch_build.py` copies it and adds the `<queries>` entry for `android.speech.RecognitionService`; `export_presets.cfg` asks for RECORD_AUDIO. Both change the shell hash: players need the new APK, a `.pck` update alone has no Speech class (`talk_ok` stays false, button hidden).
 - `main.gd` talk_init/talk_start/talk_end/talk_tick poll the Java class each frame (same pattern as IconSwap); results go to `voice_order()`, which shows the understood-order card.
 - `radial.gd` `Talk`: hold to speak, release to send, slide off to cancel. Sits above the left half ring (mirrors with the wheel). `AF_TALK=1` shows it on desktop for screenshots.
+
+### Voice orders: iOS (phase 3)
+- `tools/ios/speech/`: `af_speech.c` is a plain-C GDExtension (no godot-cpp) exposing `ClassDB.class_call_static("AfSpeech", "cmd", op, arg)`; `af_speech_ios.m` drives SFSpeechRecognizer with `requiresOnDeviceRecognition` and `contextualStrings` (same protocol as Speech.java). `af_speech_stub.c` is a desktop stand-in to test the binding (build a .so against `godot --dump-gdextension-interface`), never shipped.
+- The class is registered with `is_exposed = 0`: exposed, the 4.7 editor segfaults on quit (doc generation).
+- `build.sh` runs only in the iOS workflow (macOS): it builds `bin/ios/afspeech.xcframework` and writes `res://speech.gdextension` (both git-ignored), so Android/desktop never try to load it. A future signed iOS release build must run it too.
+- iOS prompts live in the iOS preset: `privacy/microphone_usage_description` and `NSSpeechRecognitionUsageDescription` in `application/additional_plist_content`.
+- `main.gd` `_tk(op, arg)` hides which engine is used. Untested on a real iPhone (no Apple account yet): the iOS CI only proves it compiles and links.

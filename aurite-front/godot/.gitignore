@@ -1,2 +1,6 @@
 /android/
 __pycache__/
+
+# iOS speech GDExtension, built by the iOS workflow (tools/ios/speech/build.sh)
+/speech.gdextension
+/bin/ios/
