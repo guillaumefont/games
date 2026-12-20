@@ -1,6 +1,6 @@
 extends SceneTree
 # The thumb drifter (tests/thumb_drift.gd) on every track with realistic physics against Skidit's.
-#   godot --headless --path . --script tools/probe/real_thumb.gd [-- tarmac|dirt|ice]
+#   godot --headless --path . --script tools/probe/real_thumb.gd [-- tarmac|dirt|ice] [real] [rj={REAL numbers}]
 func summary(tun: Dictionary, p: Dictionary, ids: Array, seeds := 2) -> Dictionary:
 	var acc := {}
 	var cnt := 0
@@ -29,9 +29,13 @@ func _init() -> void:
 		for ak in [2.5]:
 			for ls in [0.55, 0.9]:
 				pols.append({"line": 2.0, "mid": 1.0, "base": b, "angle_k": ak, "look_s": ls})
+	var rj := {}
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("rj="):
+			rj = JSON.parse_string(a.substr(3))
 	var which: Array = ["", "real"] if not OS.get_cmdline_user_args().has("real") else ["real"]
 	for phys in which:
 		print("\n== physics %s ==" % (phys if phys != "" else "skidit"))
 		for pp in pols:
-			print(line(str(pp), summary({"physics": phys}, pp, ids, 1)))
+			print(line(str(pp), summary({"physics": phys, "real": rj} if phys == "real" else {"physics": phys}, pp, ids, 1)))
 	quit()

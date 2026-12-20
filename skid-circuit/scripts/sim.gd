@@ -408,6 +408,10 @@ class Car:
 	var ax := 0.0     # longitudinal acceleration felt by the body (weight transfer)
 	var stuck_t := 0.0
 	var help_i := 0.0  # countersteer help's integral (Sim._step_real)
+	var slide_dir := 0  # the drift it is in (+1 nose right of travel, 0 none), latched
+	var want_f := 0.0  # the slide angle asked for, smoothed
+	var slip_last := 0.0  # the slide angle a step ago
+	var slip_rate := 0.0  # how fast it moves (rad/s, smoothed)
 
 
 class Race:
@@ -1186,17 +1190,21 @@ const REAL := {
 	"foot_kick": 0.55,   # wheel past this, not yet sliding: a clutch kick breaks the rear loose
 	"kick_grip": 1.3,    # drive of the kick, x the rear grip
 	"kick_top": 30.0,    # m/s where it fades out (fast, lift-off and trail braking turn the car in)
-	"foot_slide": 0.12,  # rad of slide from which the foot holds the drift
+	"foot_slide": 0.12,  # rad of slide from which it is a drift (the foot and the help hold it)
+	"foot_slide_off": 0.08, # and under which it is over
+	"want_follow": 10.0,  # how quickly the angle asked for follows the thumb (1/s)
 	# in a slide the wheel asks for an angle: foot_angle_from at foot_wheel_from, up to foot_angle_full
 	"foot_wheel_from": 0.2, "foot_angle_from": 0.3, "foot_angle_full": 0.85,
 	"foot_exit": 0.2,    # wheel against the slide past this: no angle wanted, the foot comes off
-	"foot_drift": 1.12,  # in a slide: share of the rear grip asked for (over 1: the wheels spin, the rear stays loose)
-	"foot_min": 0.85,    # past the angle it eases off, but keeps the rear a little loose (no snap back)
+	# in a slide the foot asks for a share of the rear grip (over 1: the wheels spin, the rear stays
+	# loose): foot_drift at the angle asked for, + foot_angle_k per rad short of it, - foot_rate_k per
+	# rad/s of the angle growing (so it eases off before the tail swings past), within foot_min..foot_max
+	"foot_drift": 1.12, "foot_angle_k": 3.0, "foot_rate_k": 2.0, "foot_min": 0.95, "foot_max": 1.8,
+	"help_from": 0.04, "help_ramp": 0.14,  # the help comes in from this slide angle (rad), fully over this
 	# in a slide the wheel says the angle (foot_* above); the help's hands hold it and the foot feeds it
 	"help_kp": 0.5,      # help: front wheel per rad of angle off the one asked for
-	"help_ki": 1.5,      # help: and per rad of angle short, per second
-	"help_damp": 0.5,    # help: countersteer per rad/s of the angle swinging
-	"catch_slack": 0.15, # rad past the asked angle over which the foot eases off
+	"help_ki": 0.5,      # help: and per rad of angle short, per second
+	"help_damp": 0.1,    # help: countersteer per rad/s of the angle swinging
 	"foot_hot_slide": 1.0,  # sliding, it only brakes for a bend when this much faster still
 	"foot_brake": 0.85,  # wheel past this at speed: it brakes (full at full lock)
 	"brake_g": 0.9,      # braking force at full lock, in g
@@ -1267,28 +1275,49 @@ static func _step_real(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 	# wheel slip through their hands, and the thumb steers from there (more into the bend = more
 	# angle, the other way = straighten up). On grip it does nothing.
 	var bs: float = wrap_angle(c.h - c.va) if c.s > 2.0 else 0.0
-	var sliding: bool = absf(bs) > float(R.foot_slide) and c.s > 6.0
+	# The drift is latched (Guillaume, 2026-12-20: "Difficult to sustain a drift, it wobbles"): once
+	# the tail is out it counts as a drift, the way it went, until the angle has really gone
+	# (foot_slide_off) or the tail swings out past foot_slide the other way (a link). Before, each
+	# swing of the angle through the slide point dropped the foot and the help and kicked again.
+	if c.s < 6.0:
+		c.slide_dir = 0
+	elif absf(bs) > float(R.foot_slide) and signf(bs) != c.slide_dir:
+		c.slide_dir = int(signf(bs))
+	elif c.slide_dir != 0 and bs * c.slide_dir < float(R.foot_slide_off):
+		c.slide_dir = 0
+	# how fast the slide angle is moving, for the damping of the help and the foot. (It was read as
+	# bs - c.body_slip, but body_slip is this same angle saved at the end of the last step, so the
+	# damping always saw 0 and nothing stopped the tail swinging through the angle and back.)
+	c.slip_rate += ((wrap_angle(bs - c.slip_last) / dt if c.s > 3.0 else 0.0) - c.slip_rate) * minf(1.0, 40.0 * dt)
+	c.slip_last = bs
+	var sliding: bool = c.slide_dir != 0
+	var sd: float = c.slide_dir
 	var kicking: bool = absf(steer) > float(R.foot_kick) and not sliding
 	var want_a := 0.0
 	if sliding:
-		var into: float = steer * signf(bs)  # + = the wheel held the slide's way
+		var into: float = steer * sd  # + = the wheel held the slide's way
 		var a0: float = R.foot_angle_from
 		var w0: float = R.foot_wheel_from
 		if into >= w0:
 			want_a = a0 + (float(R.foot_angle_full) - a0) * clampf((into - w0) / (1.0 - w0), 0.0, 1.0)
 		elif into > -float(R.foot_exit):
 			want_a = a0 * clampf((into + float(R.foot_exit)) / (w0 + float(R.foot_exit)), 0.0, 1.0)
+		# the angle asked for follows the thumb smoothly: a shaky thumb doesn't shake the car
+		c.want_f += (want_a - c.want_f) * minf(1.0, float(R.want_follow) * dt)
+		want_a = c.want_f
+	else:
+		c.want_f = absf(bs)
 	var bs_now: float = absf(bs) if c.s > 3.0 else 0.0
-	var help: float = float(tun.get("real_assist", 1.0)) * clampf((bs_now - 0.04) / 0.14, 0.0, 1.0)
+	var help: float = float(tun.get("real_assist", 1.0)) * clampf((bs_now - float(R.help_from)) / float(R.help_ramp), 0.0, 1.0)
 	if help > 0.0:
 		# In a slide the help drives the front wheels like a drifter's hands: lined up with their
 		# travel (caster), then steered to hold the angle the thumb asks for (want_a, below the
 		# foot) and to damp the swing, so the car neither spins nor snaps back. Your thumb sets the
 		# angle; turned against the slide it asks for none and the help straightens the car.
-		var bs_rate: float = wrap_angle(bs - c.body_slip) / dt if c.s > 3.0 else 0.0
+		var bs_rate: float = c.slip_rate
 		# (with a slow integral: a steady drift needs the front pushing the nose in against the rear)
-		c.help_i = clampf(c.help_i + (want_a - bs_now) * float(R.help_ki) * dt, -0.3, 0.5) if sliding else 0.0
-		var hold: float = signf(bs) * (float(R.help_kp) * (want_a - bs_now) + c.help_i) - float(R.help_damp) * bs_rate if sliding else 0.0
+		c.help_i = clampf(c.help_i + (want_a - bs * sd) * float(R.help_ki) * dt, -0.3, 0.5) if sliding else 0.0
+		var hold: float = sd * (float(R.help_kp) * (want_a - bs * sd) + c.help_i) - float(R.help_damp) * bs_rate if sliding else 0.0
 		d = d * (1.0 - help) + help * (atan2(v + a * r, ux) + hold)
 		d = clampf(d, -float(R.angle_kit), float(R.angle_kit))
 	var slip_f: float = atan2(v + a * r, ux) - d * signf(u if absf(u) > 0.5 else 1.0)
@@ -1318,7 +1347,7 @@ static func _step_real(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 	# off, the rear grips and the car straightens.
 	var use: float = R.foot_grip
 	if sliding:
-		use = lerpf(float(R.foot_drift), float(R.foot_min), clampf((absf(bs) - want_a) / float(R.catch_slack), 0.0, 1.0))
+		use = clampf(float(R.foot_drift) + float(R.foot_angle_k) * (want_a - bs * sd) - float(R.foot_rate_k) * sd * c.slip_rate, float(R.foot_min), float(R.foot_max))
 	var fy_need: float = minf(absf(fy_r), grip_r)
 	var fx_ok: float = sqrt(maxf(0.0, use * use * grip_r * grip_r - fy_need * fy_need))
 	if use > 1.0:
