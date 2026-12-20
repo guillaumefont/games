@@ -16,19 +16,21 @@ Play: https://guillaumefont.github.io/games/poudreuse/ (Android APK: `poudreuse.
 
 ## The domain
 
-Six pistes on one toy-like mountain, coloured like French piste maps. Every piste starts at a
+Six pistes on one steep, toy-like mountain, coloured like French piste maps. Every piste starts at a
 **start gate** on the summit: ski between its two posts to take its challenge. Closed pistes
 have a grey gate with a rope and are hidden under clouds; only Les Marmottes is open at first.
 At the village, **the lift** (téléski) takes you back up to the summit. The map (home screen,
 and from the pause card) shows the domain; SKI THERE drops you above a piste's start gate.
 
-| # | Piste | Level | Challenge | Opens |
-| --- | --- | --- | --- | --- |
-| 1 | Les Marmottes | Green | Slalom: 8 of 10 gates | Le Chamois, L'Edelweiss |
-| 2 | Le Chamois | Blue | 9 of 12 snowflakes | L'Aigle |
-| 3 | L'Edelweiss | Blue | Village in under 1:24 | Le Bouquetin |
-| 4 | L'Aigle | Red | Slalom: 11 of 14 gates (narrow) | Le Mur |
-| 5 | Le Bouquetin | Red | 11 of 14 snowflakes | Le Mur |
-| 6 | Le Mur | Black | Village in under 1:19 | |
+Every piste is a race. Gates set the line; what a missed gate costs depends on the race.
+
+| # | Piste | Level | Race | Rule | Features | Opens |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | Les Marmottes | Green | Giant slalom, 30 gates | Pass 80% of the gates | 3 jumps | Le Chamois, L'Edelweiss |
+| 2 | Le Chamois | Blue | Slalom, 53 gates | Pass 85% of the gates | | L'Aigle |
+| 3 | L'Edelweiss | Blue | Super-G, 19 gates | Under 1:22, +3 s per miss | 3 jumps | Le Bouquetin |
+| 4 | L'Aigle | Red | Slalom, 53 gates | Under 1:44, +3 s per miss | moguls | Le Mur |
+| 5 | Le Bouquetin | Red | Descent, no gates | Under 1:14 | 4 jumps, moguls | Le Mur |
+| 6 | Le Mur | Black | Giant slalom, 34 gates | No miss at all | 2 mogul fields | |
 
 See `AGENTS.md` for how the code is laid out.

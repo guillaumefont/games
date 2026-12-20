@@ -154,7 +154,7 @@ func select(id: String) -> void:
 		best = "  ·  best " + Run.clock(float(progress.best[id]))
 	_sub.text = "%s piste  ·  %s%s" % [UI.LEVEL_NAME[p.level], state, best]
 	if open:
-		_info.text = Run.describe(p.challenge)
+		_info.text = Run.describe(p.challenge, p.gates.size())
 	else:
 		var from := []
 		for q in domain.pistes:

@@ -1,8 +1,10 @@
 class_name Run
 extends RefCounted
-## One descent of one piste and its challenge, node-free (the tests play whole runs).
-## It starts when the skier goes through the piste's start gate (the scene hands over its
-## skier); `step` advances the skier and scores gates, snowflakes and the finish line.
+## One slalom down one piste, node-free (the tests play whole runs). It starts when the skier
+## goes through the piste's start gate (the scene hands over its skier); `step` advances the
+## skier, scores each slalom gate (crossed between its poles or missed) and the finish line.
+## What a miss costs is the piste's rule (see Domain.PISTES): count, clean, penalty, or time
+## (a descent with no gates).
 
 var domain: Domain
 var piste: Dictionary
@@ -11,10 +13,12 @@ var time := 0.0
 var gate_i := 0                # next gate to cross
 var gates_ok := 0
 var gates_missed := 0
-var taken := {}                # snowflake index -> true
+var streak := 0                # gates in a row without a miss
+var best_streak := 0
 var done := false
 var success := false
-var events: Array = []         # [kind, ...]: gate (ok bool), flake, crash, finish
+var out := false               # a clean run that missed a gate
+var events: Array = []         # [kind, ...]: gate (ok bool, index), crash, finish (success), out
 
 
 func _init(d: Domain, p: Dictionary, s: Skier = null) -> void:
@@ -25,6 +29,22 @@ func _init(d: Domain, p: Dictionary, s: Skier = null) -> void:
 
 func challenge() -> Dictionary:
 	return piste.challenge
+
+
+func rule() -> String:
+	return str(piste.challenge.rule)
+
+
+func gate_count() -> int:
+	return piste.gates.size()
+
+
+## The time that counts: run time plus missed-gate penalties on a penalty piste.
+func total() -> float:
+	var c: Dictionary = piste.challenge
+	if c.rule == "penalty":
+		return time + gates_missed * float(c.penalty)
+	return time
 
 
 func step(dt: float, steer: float) -> void:
@@ -45,15 +65,19 @@ func step(dt: float, steer: float) -> void:
 		var ok := absf(x - g.x) <= g.z and before.y < g.y
 		if ok:
 			gates_ok += 1
+			streak += 1
+			best_streak = maxi(best_streak, streak)
 		else:
 			gates_missed += 1
+			streak = 0
 		events.append(["gate", ok, gate_i])
 		gate_i += 1
-	var flakes: Array = piste.flakes
-	for i in flakes.size():
-		if not taken.has(i) and flakes[i].distance_to(now) < 3.0:
-			taken[i] = true
-			events.append(["flake", i])
+		if not ok and rule() == "clean":
+			out = true
+			done = true
+			success = false
+			events.append(["out"])
+			return
 	if now.y >= float(piste.z1):
 		done = true
 		success = passed()
@@ -63,11 +87,13 @@ func step(dt: float, steer: float) -> void:
 ## Whether the challenge is met (as it stands; final once `done`).
 func passed() -> bool:
 	var c: Dictionary = piste.challenge
-	match c.kind:
-		"gates":
-			return gates_ok >= int(c.need)
-		"flakes":
-			return taken.size() >= int(c.need)
+	match c.rule:
+		"count":
+			return gates_ok >= int(c.need_n)
+		"penalty":
+			return total() <= float(c.limit)
+		"clean":
+			return not out and gates_missed == 0
 		"time":
 			return time <= float(c.limit)
 	return false
@@ -76,15 +102,13 @@ func passed() -> bool:
 ## Whether the challenge can no longer be met before the finish.
 func lost() -> bool:
 	var c: Dictionary = piste.challenge
-	match c.kind:
-		"gates":
-			return gates_missed > int(c.count) - int(c.need)
-		"flakes":
-			var left := 0
-			for i in piste.flakes.size():
-				if not taken.has(i) and piste.flakes[i].y > skier.pos.y:
-					left += 1
-			return taken.size() + left < int(c.need)
+	match c.rule:
+		"count":
+			return gates_missed > gate_count() - int(c.need_n)
+		"penalty":
+			return total() > float(c.limit)
+		"clean":
+			return out or gates_missed > 0
 		"time":
 			return time > float(c.limit)
 	return false
@@ -93,24 +117,30 @@ func lost() -> bool:
 ## Short progress line for the HUD.
 func status() -> String:
 	var c: Dictionary = piste.challenge
-	match c.kind:
-		"gates":
-			return "Gates %d / %d  (need %d)" % [gates_ok, int(c.count), int(c.need)]
-		"flakes":
-			return "Snowflakes %d / %d  (need %d)" % [taken.size(), int(c.count), int(c.need)]
-		"time":
-			return "%s  /  limit %s" % [clock(time), clock(float(c.limit))]
-	return ""
+	if c.rule == "time":
+		return "%s  /  %s" % [clock(time), clock(float(c.limit))]
+	var gates := "Gate %d / %d" % [mini(gate_i, gate_count()), gate_count()]
+	match c.rule:
+		"count":
+			return "%s  ·  missed %d of %d allowed" % [gates, gates_missed, gate_count() - int(c.need_n)]
+		"penalty":
+			return "%s  ·  %s (+%ds) / %s" % [gates, clock(total()), int(gates_missed * float(c.penalty)), clock(float(c.limit))]
+		"clean":
+			return "%s  ·  no miss allowed" % gates
+	return gates
 
 
-static func describe(c: Dictionary) -> String:
-	match c.kind:
-		"gates":
-			return "Slalom: pass at least %d of the %d gates." % [int(c.need), int(c.count)]
-		"flakes":
-			return "Pick up at least %d of the %d snowflakes." % [int(c.need), int(c.count)]
+static func describe(c: Dictionary, n: int) -> String:
+	var race: String = Domain.DISCIPLINES[c.race].name
+	match c.rule:
+		"count":
+			return "%s, %d gates. Your line: pass at least %d of them." % [race, n, int(c.need_n)]
+		"penalty":
+			return "%s, %d gates. Speed: reach the village in under %s; a missed gate costs %d s." % [race, n, clock(float(c.limit)), int(c.penalty)]
+		"clean":
+			return "%s, %d gates. A perfect line: miss one and you're out." % [race, n]
 		"time":
-			return "Reach the village in under %s." % clock(float(c.limit))
+			return "%s, no gates: straight down as fast as you dare, under %s." % [race, clock(float(c.limit))]
 	return ""
 
 

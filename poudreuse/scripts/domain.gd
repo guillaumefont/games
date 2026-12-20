@@ -24,7 +24,7 @@ const GATE_HALF := 17.0        # start gates are at most this wide either side
 const LIFTS := [[-330.0, 1385.0, -60.0], [330.0, 1385.0, -60.0]]
 const HALF := WIDTH * 0.5
 const EDGE := 300.0            # flat across |x| < EDGE, then the side walls rise
-const SUMMIT := 620.0          # height at z = 0
+const SUMMIT := 1000.0          # height at z = 0
 const STEP := 2.0              # piste centre lines are sampled every STEP metres of z
 const TREE_CELL := 11.0        # one tree candidate per cell
 const TREE_R := 0.7            # trunk radius for collisions
@@ -36,35 +36,58 @@ const LEVEL_COLOR := {
 	"red": Color("d63c36"), "black": Color("22262c"),
 }
 
-## The pistes. `points` are control points [z, x] of the centre line (smoothed),
-## `width` the groomed width. Challenges:
-##   gates:  pass at least `need` of the slalom gates (`count` of them, `gap` metres wide)
-##   flakes: pick up at least `need` of the `count` snowflakes on the way down
-##   time:   reach the finish in under `limit` seconds
+## Race disciplines (Guillaume, 2026-12-20: "slalom, giant slalom, super-G, downhill; some
+## are by speed, some are about trajectory"): classic alternating gates, `spacing` metres apart
+## down the hill, `swing` metres either side of the centre line, `gap` metres between the poles.
+const DISCIPLINES := {
+	"slalom": {"name": "Slalom", "spacing": 24.0, "swing": 6.0, "gap": 7.0},
+	"giant": {"name": "Giant slalom", "spacing": 38.0, "swing": 9.0, "gap": 9.0},
+	"superg": {"name": "Super-G", "spacing": 60.0, "swing": 12.0, "gap": 12.0},
+	"downhill": {"name": "Downhill", "spacing": 90.0, "swing": 11.0, "gap": 16.0},
+	# no gates at all, just down as fast as possible (Guillaume: "sometimes challenges do not
+	# have gates"); the gates are what set the line, so here the line is the skier's own
+	"descent": {"name": "Descent", "spacing": 0.0, "swing": 0.0, "gap": 0.0},
+}
+
+## The pistes. `points` are control points [z, x] of the centre line (smoothed), `width` the
+## groomed width, `race` a discipline. The rule says what a missed gate costs (Guillaume: "that
+## depends on the challenge"):
+##   count:   about the line, pass at least `need` (a fraction) of the gates
+##   clean:   about the line, no gate missed at all (a miss ends the run)
+##   penalty: about speed, each missed gate adds `penalty` seconds; reach the village under `limit`
+##   time:    about speed only (no gates): reach the village under `limit`
+## Terrain features (Guillaume: "slopes with bumps, jumps"): `jumps` are kickers across the
+## piste at these z (a 20 m ramp up 2.4 m, then a sharp lip: the skier flies), `moguls` are
+## [z0, z1] stretches of bumps.
 const PISTES := [
 	{"id": "marmottes", "name": "Les Marmottes", "level": "green", "width": 46.0,
 		"points": [[20, -20], [200, -30], [420, 25], [640, -20], [880, 30], [1120, -15], [1370, 0]],
-		"challenge": {"kind": "gates", "count": 10, "need": 8, "gap": 12.0},
+		"challenge": {"race": "giant", "rule": "count", "need": 0.8},
+		"jumps": [330.0, 760.0, 1180.0],
 		"unlocks": ["chamois", "edelweiss"]},
 	{"id": "chamois", "name": "Le Chamois", "level": "blue", "width": 38.0,
 		"points": [[20, -80], [180, -125], [400, -170], [620, -120], [860, -185], [1100, -140], [1370, -160]],
-		"challenge": {"kind": "flakes", "count": 12, "need": 9},
+		"challenge": {"race": "slalom", "rule": "count", "need": 0.85},
 		"unlocks": ["aigle"]},
-	{"id": "edelweiss", "name": "L'Edelweiss", "level": "blue", "width": 38.0,
+	{"id": "edelweiss", "name": "L'Edelweiss", "level": "blue", "width": 40.0,
 		"points": [[20, 95], [180, 130], [420, 160], [650, 120], [880, 190], [1120, 150], [1370, 160]],
-		"challenge": {"kind": "time", "limit": 84.0},
+		"challenge": {"race": "superg", "rule": "penalty", "penalty": 3.0, "limit": 82.0},
+		"jumps": [350.0, 700.0, 1050.0],
 		"unlocks": ["bouquetin"]},
 	{"id": "aigle", "name": "L'Aigle", "level": "red", "width": 32.0,
 		"points": [[20, -135], [240, -230], [460, -270], [680, -230], [900, -280], [1140, -240], [1370, -260]],
-		"challenge": {"kind": "gates", "count": 14, "need": 11, "gap": 9.0},
+		"challenge": {"race": "slalom", "rule": "penalty", "penalty": 3.0, "limit": 104.0},
+		"moguls": [[700.0, 900.0]],
 		"unlocks": ["mur"]},
-	{"id": "bouquetin", "name": "Le Bouquetin", "level": "red", "width": 32.0,
+	{"id": "bouquetin", "name": "Le Bouquetin", "level": "red", "width": 36.0,
 		"points": [[20, 150], [240, 230], [470, 275], [690, 230], [910, 280], [1150, 245], [1370, 260]],
-		"challenge": {"kind": "flakes", "count": 14, "need": 11},
+		"challenge": {"race": "descent", "rule": "time", "limit": 74.0},
+		"jumps": [250.0, 600.0, 950.0, 1250.0], "moguls": [[420.0, 560.0]],
 		"unlocks": ["mur"]},
-	{"id": "mur", "name": "Le Mur", "level": "black", "width": 28.0,
+	{"id": "mur", "name": "Le Mur", "level": "black", "width": 32.0,
 		"points": [[20, 40], [140, 60], [300, 75], [470, 65], [580, 85], [700, 60], [840, 95], [980, 55], [1120, 90], [1250, 60], [1370, 80]],
-		"challenge": {"kind": "time", "limit": 79.0},
+		"challenge": {"race": "giant", "rule": "clean"},
+		"moguls": [[300.0, 520.0], [900.0, 1100.0]],
 		"unlocks": []},
 ]
 
@@ -80,7 +103,6 @@ func _init() -> void:
 		d["xs"] = _sample(p.points)
 		d["color"] = LEVEL_COLOR[p.level]
 		d["gates"] = []
-		d["flakes"] = []
 		pistes.append(d)
 		_by_id[d.id] = d
 	for d in pistes:
@@ -152,12 +174,13 @@ func groom_any(x: float, z: float) -> float:
 	return g
 
 
-## Long profile: about 8 deg near the summit, 27 deg at the steepest, easing at the village.
+## Long profile, steep all the way: rise per metre 0.62 +- 0.2 (23 to 39 deg).
 static func _profile(z: float) -> float:
 	if z < 0.0:
-		# the summit plateau: the slope eases from 27 deg at z 0 to about 11 deg at TOP
-		return SUMMIT - 0.496 * z - 0.00185 * z * z
-	return SUMMIT - (0.32 * z + 30.0 * sin(z / 170.0))
+		# the summit plateau: the slope eases from 32 deg at z 0 to about 14 deg at TOP
+		return SUMMIT - 0.62 * z - 0.0023 * z * z
+	# steep (Guillaume, 2026-12-20: "I want to feel the slope, this is too flat"): 23 to 39 deg
+	return SUMMIT - (0.62 * z + 32.0 - 32.0 * cos(z / 160.0))
 
 
 static func _bumps(x: float, z: float) -> float:
@@ -169,8 +192,40 @@ static func _bumps(x: float, z: float) -> float:
 func height(x: float, z: float) -> float:
 	var e := maxf(absf(x) - EDGE, 0.0)
 	var walls := e * e * 0.012
-	var g := groom_any(x, z)
-	return _profile(z) + walls + _bumps(x, z) * (1.0 - 0.8 * g) - 1.6 * g
+	var g := 0.0
+	var extra := 0.0
+	for p in pistes:
+		var gp := groom(p, x, z)
+		if gp <= 0.0:
+			continue
+		g = maxf(g, gp)
+		var f := gp * features(p, x, z)
+		if absf(f) > absf(extra):
+			extra = f
+	return _profile(z) + walls + _bumps(x, z) * (1.0 - 0.8 * g) - 1.6 * g + extra
+
+
+const JUMP_RAMP := 20.0        # metres of run-up
+const JUMP_HIGH := 2.4         # height of the lip
+const JUMP_DROP := 4.0         # the lip falls back to the slope over this many metres
+
+## Height added by piste p's jumps and moguls at (x, z).
+static func features(p: Dictionary, x: float, z: float) -> float:
+	var f := 0.0
+	for zj in p.get("jumps", []):
+		var dz: float = z - float(zj)
+		if dz > -JUMP_RAMP and dz < 0.0:
+			var t := (dz + JUMP_RAMP) / JUMP_RAMP
+			f += JUMP_HIGH * t * t
+		elif dz >= 0.0 and dz < JUMP_DROP:
+			f += JUMP_HIGH * (1.0 - dz / JUMP_DROP)
+	for m in p.get("moguls", []):
+		var z0: float = m[0]
+		var z1: float = m[1]
+		if z > z0 and z < z1:
+			var fade := smoothstep(z0, z0 + 15.0, z) * (1.0 - smoothstep(z1 - 15.0, z1, z))
+			f += 0.9 * fade * sin(x * 0.45 + z * 0.12) * sin(z * 0.45 - x * 0.15)
+	return f
 
 
 ## (dh/dx, dh/dz).
@@ -267,22 +322,29 @@ func tree_hit(x: float, z: float, r: float) -> Vector2:
 	return Vector2.INF
 
 
-## Gates and snowflakes of a piste, placed from its centre line (deterministic).
+## The slalom gates of a piste, alternating either side of its centre line (deterministic):
+## Vector3(x of the gate's middle, z, half the gap).
 func _place_challenge(p: Dictionary) -> void:
 	var c: Dictionary = p.challenge
-	var z0: float = p.z0 + 80.0
-	var z1: float = p.z1 - 60.0
-	match c.kind:
-		"gates":
-			var n: int = c.count
-			for k in n:
-				var z := lerpf(z0, z1, (k + 0.5) / n)
-				var side := -1.0 if k % 2 == 0 else 1.0
-				var off: float = side * (p.width * 0.5 - c.gap * 0.5 - 4.0) * 0.75
-				p.gates.append(Vector3(center_x(p, z) + off, z, c.gap * 0.5))   # x, z, half gap
-		"flakes":
-			var n: int = c.count
-			for k in n:
-				var z := lerpf(z0, z1, (k + 0.5) / n)
-				var off: float = sin(k * 1.9 + p.width) * (p.width * 0.5 - 5.0)
-				p.flakes.append(Vector2(center_x(p, z) + off, z))
+	var race: Dictionary = DISCIPLINES[c.race]
+	if float(race.spacing) <= 0.0:
+		return
+	var gap: float = race.gap
+	var room := float(p.width) * 0.5 - gap * 0.5 - 1.0
+	var z: float = p.z0 + 50.0
+	var k := 0
+	while z < float(p.z1) - 40.0:
+		var near_jump := false
+		for zj in p.get("jumps", []):
+			if z > float(zj) - JUMP_RAMP - 8.0 and z < float(zj) + 35.0:
+				near_jump = true
+		if near_jump:
+			z += 6.0
+			continue
+		var side := -1.0 if k % 2 == 0 else 1.0
+		var swing := minf(float(race.swing) * (0.85 + 0.3 * rnd(k, p.id.length(), 13)), room)
+		p.gates.append(Vector3(center_x(p, z) + side * swing, z, gap * 0.5))
+		z += float(race.spacing)
+		k += 1
+	if c.has("need"):
+		c["need_n"] = int(ceil(float(c.need) * p.gates.size()))

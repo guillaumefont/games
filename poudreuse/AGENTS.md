@@ -7,7 +7,7 @@ completing challenges". Platform not decided yet: Android and web builds today l
 iOS later. Godot 4.7, portrait (720 x 1440 base, `expand`). English UI, French place names.
 
 Guillaume's first feedback (2026-12-20), all in place since:
-- "a camera much further from the character": `CAM_BACK` 15 m, `CAM_UP` 6.5 m.
+- "a camera much further from the character" (then higher still, see below).
 - "progressive controls: finger in the middle goes straight, the more on the side the more it
   turns": `Game.steer_at` (dead zone `DEAD`, full turn at `FULL`); the skier's steer is a float,
   and the pull back to the fall line fades as the steer grows.
@@ -19,14 +19,29 @@ Guillaume's first feedback (2026-12-20), all in place since:
 - "the whole field a bit like a toy": glossy plastic materials (`World.toy`), knobbed posts
   (`World.knob_post`), fat smooth firs, colourful chalets, a big-headed toy skier. No bloom.
 
+Guillaume's second round (2026-12-20, after trying build 1003: "not good enough"):
+- "even higher, I want to feel the slope, this is too flat": the mountain is steep (rise 0.62 +-
+  0.2 per metre, 23 to 39 deg, `Domain._profile`); the camera sits 17 m behind and 21 m above
+  the skier and looks down past them with a level horizon (`CAM_*`, `LOOK_*`), so the slope is
+  seen dropping away. Drag raised (`Skier.DRAG`) so top speed stays ~90 km/h; carving quicker.
+- "the main driver of the game is slalom ... slalom, giant slalom, super-G, downhill; some are
+  by speed, some are about trajectory" and "the line is controlled by the gates you put" and
+  "sometimes challenges do not have gates, just going down as fast as possible": every piste is
+  a race (`Domain.DISCIPLINES`: slalom, giant, superg, downhill, descent = no gates). What a
+  missed gate costs "depends on the challenge" (`rule`: count, clean, penalty, time).
+- "slopes with bumps, jumps": `jumps` (kickers with a lip: the skier flies, `Skier.air`) and
+  `moguls` stretches per piste, in `Domain.features`; no gates near a kicker.
+- Mood reference he likes: the game Grand Mountain Adventure (open steep mountain, high camera).
+  Use it for feel only, never copy its look or content.
+
 ## Code
 
 - `scripts/domain.gd` (`Domain`): the mountain as data, in metres. x across (left -, right +),
   z down from the summit (0) to the village (1400), y up. The terrain is a function (`height`): a
-  long profile that steepens and eases (8 to 27 deg), side walls past |x| 300, bumps off-piste, each
-  piste a smooth groomed trough. `PISTES` holds the pistes: control points `[z, x]` of the centre
+  steep long profile (23 to 39 deg), side walls past |x| 300, bumps off-piste, each piste a smooth
+  groomed trough with its jumps and moguls. `PISTES` holds the pistes: control points `[z, x]` of the centre
   line (Catmull-Rom, sampled every 2 m; pistes are functions x = f(z)), width, level, challenge,
-  and `unlocks`. Gates and snowflakes are placed from the centre line in `_place_challenge`.
+  and `unlocks`. Race gates are placed from the centre line in `_place_challenge`.
   Trees: one candidate per 11 m cell, hashed (`tree_at`), never within 5 m of a piste's edge;
   collisions look up the 3 x 3 cells around the skier, no list needed.
 - `scripts/skier.gd` (`Skier`): physics, node-free and deterministic at 60 Hz. One input, steer
@@ -35,11 +50,12 @@ Guillaume's first feedback (2026-12-20), all in place since:
   the skis come back to the fall line (`RECENTER`): that is what makes one-finger steering easy.
   Gravity along the skis, snow friction, air drag (top speed ~85 km/h on the steep part). A tree is
   a fall (`CRASH_TIME`), then the skier stands up on the piste's centre line.
-- `scripts/run.gd` (`Run`): one descent and its challenge (gates crossed between the poles,
-  snowflakes within 3 m, the finish at the piste's last z), `passed`, `lost`, HUD status lines.
+- `scripts/run.gd` (`Run`): one race (gates crossed between the poles, streaks, penalties, a
+  clean run ends on the first miss, the finish at the piste's last z), `passed`, `lost`, `total`.
 - `scripts/progress.gd` (`Progress`): open pistes, met challenges, best times; JSON in
   `user://poudreuse.json` (saved by `game.gd`).
-- `scripts/bot.gd`: aims at the next gate, snowflake, or the centre line ahead. Tests and tools.
+- `scripts/bot.gd`: aims a little inside the next gate, or at the centre line ahead; progressive
+  steering like a finger. Tests and tools.
 - `scripts/world.gd` (`World`): the 3D mountain from the Domain: terrain chunks (5 m grid, vertex
   colours: groomed pistes whiter, world-space snow texture for a sense of speed), fir trees as
   MultiMeshes per 100 m band with a visibility range, piste edge poles in the piste's colour,
@@ -64,8 +80,9 @@ Guillaume's first feedback (2026-12-20), all in place since:
 
 ## Lighting (compatibility renderer)
 
-Snow is nearly white, so light clips fast: ambient 0.1 (colour source) and sun 0.65 keep lit snow
-around 85-90% grey with visible shading. Above ~0.15 ambient the whole slope burns to flat white.
+Snow is nearly white, so light clips fast: ambient 0.1 (colour source), sun 0.58 from the side
+(so steep slopes and bumps keep some shading) and groomed snow at 0.9-0.98 keep the slope from
+burning to flat white. Above ~0.15 ambient everything clips.
 
 ## Self-update (Android)
 
@@ -81,13 +98,14 @@ reinstall).
 
 ## Tests and tools
 
-- `tests/domain_test.gd`: pistes run downhill all the way, no tree on a piste, gates and snowflakes
-  on their piste, the unlock chain reaches every piste, no cliff.
+- `tests/domain_test.gd`: pistes run downhill all the way, no tree on a piste, race gates on
+  their piste, the unlock chain reaches every piste, no cliff.
 - `tests/play_test.gd`: the bot meets every challenge and opens the whole domain in order; same
   inputs same run; steering direction; recentering; half vs full steering; speed range; falls;
   hands-off fails the slalom; every start gate reachable from the summit; saves.
 - `tests/controls_test.gd`: real scene, `root.push_input(e, true)`: map taps, SKI THERE, progressive
   steering, two fingers, the start gate, pause, Esc, the lift, the update button.
+- `play_test` also checks the kickers send the skier flying.
 - `tests/update_test.gd`: the updater.
 - `tools/balance.gd`: bot times per piste. Run it after any change to physics, pistes or limits;
   time limits are set from it (a fair player beats the bot by going straighter).

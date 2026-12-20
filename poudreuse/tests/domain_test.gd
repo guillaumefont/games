@@ -1,6 +1,6 @@
 extends SceneTree
 ## The domain as data: every piste runs downhill all the way, no tree stands on a piste,
-## gates and snowflakes lie on their piste, the unlock chain reaches every piste from the
+## slalom gates lie on their piste, the unlock chain reaches every piste from the
 ## first one, and the terrain has no hole or spike.
 
 var fails := 0
@@ -35,11 +35,8 @@ func _initialize() -> void:
 		for g in p.gates:
 			if absf(g.x - Domain.center_x(p, g.y)) + g.z > float(p.width) * 0.5:
 				on = false
-		for f in p.flakes:
-			if absf(f.x - Domain.center_x(p, f.y)) > float(p.width) * 0.5:
-				on = false
-		check(on, "%s's gates and snowflakes are on the piste" % p.id)
-		check(Run.describe(p.challenge) != "", "%s has a challenge" % p.id)
+		check(on, "%s's slalom gates are on the piste" % p.id)
+		check((p.gates.size() >= 14 or p.challenge.rule == "time") and Run.describe(p.challenge, p.gates.size()) != "", "%s is a race (gates, or a descent)" % p.id)
 		for u in p.unlocks:
 			check(not d.piste(u).is_empty(), "%s opens a real piste (%s)" % [p.id, u])
 	# start gates: side by side at START_Z, none overlapping, on the open summit (no trees)
@@ -67,7 +64,7 @@ func _initialize() -> void:
 				clear_line = false
 	check(clear_line, "no tree on the lift lines")
 	# the summit plateau rises gently above the gates
-	check(d.height(0, Domain.TOP) > d.height(0, 0) and d.grad(0, Domain.TOP).y > -0.25, "the summit plateau is gentle at the lift's drop")
+	check(d.height(0, Domain.TOP) > d.height(0, 0) and d.grad(0, Domain.TOP).y > -0.3, "the summit plateau is gentle at the lift's drop")
 	# the unlock chain reaches every piste
 	var open := {d.pistes[0].id: true}
 	var grew := true

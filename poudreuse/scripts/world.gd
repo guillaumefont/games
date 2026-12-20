@@ -4,7 +4,7 @@ extends Node3D
 ## start gates at the top of every piste (open: in the piste's colour; closed: grey and roped
 ## off), the lifts up the sides, the summit station and the village, sky, sun and fog, and
 ## cloud banks over the pistes that are still closed (they lift when a piste opens). The
-## current run's gates, snowflakes and finish live in `course` (rebuilt by `set_course`).
+## current run's slalom gates and finish live in `course` (rebuilt by `set_course`).
 ##
 ## Toy look (Guillaume, 2026-12-20: "the whole field a bit like a toy"): chunky rounded
 ## shapes, bright saturated colours, glossy plastic materials (`toy`), round knobs on posts,
@@ -15,13 +15,12 @@ const CHUNK_ROWS := 40          # terrain rows per chunk (200 m)
 const TREE_BAND := 100.0        # trees are batched per band of z
 const VIEW := 330.0             # trees and poles beyond this are not drawn (fog hides them)
 
-const SNOW := Color(0.84, 0.89, 0.98)
-const GROOMED := Color(0.99, 0.995, 1.0)
+const SNOW := Color(0.8, 0.85, 0.95)
+const GROOMED := Color(0.9, 0.93, 0.98)
 const FIR := Color(0.13, 0.62, 0.42)
 const FIR_DARK := Color(0.08, 0.5, 0.36)
 const TRUNK := Color(0.62, 0.36, 0.2)
 const GATE_COLORS := [Color("e8453c"), Color("2f79e6")]
-const FLAKE := Color(0.1, 0.55, 1.0)
 const CLOSED := Color(0.62, 0.66, 0.72)
 const LIFT := Color("f2b632")
 const CHALET_WALLS := [Color("e8453c"), Color("f2b632"), Color("2f79e6"), Color("3fb06a"), Color("f07f3c")]
@@ -30,7 +29,6 @@ var domain: Domain
 var course: Node3D
 var clouds := {}                # piste id -> Node3D of cloud quads
 var _gates: Array = []          # Node3D per gate
-var _flakes: Array = []         # Node3D per snowflake
 static var _disc: Texture2D
 var _fade := {}                 # piste id -> seconds left of the cloud lift
 var _starts: Node3D             # the start gates (rebuilt by `refresh`)
@@ -46,6 +44,7 @@ func build(d: Domain, progress: Progress) -> void:
 	_poles()
 	_stations()
 	_lifts()
+	_features()
 	_starts = Node3D.new()
 	_starts.name = "StartGates"
 	add_child(_starts)
@@ -116,8 +115,8 @@ func _environment() -> void:
 	var sun := DirectionalLight3D.new()
 	sun.name = "Sun"
 	sun.light_color = Color(1.0, 0.97, 0.92)
-	sun.light_energy = 0.65
-	sun.rotation_degrees = Vector3(-38.0, 150.0, 0.0)
+	sun.light_energy = 0.58
+	sun.rotation_degrees = Vector3(-40.0, -70.0, 0.0)   # from the side: slopes and bumps get shading
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 70.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
@@ -346,6 +345,36 @@ func _poles() -> void:
 		add_child(mi)
 
 
+## Jumps: an orange post either side of the lip and a blue line painted across it; moguls:
+## a sign post with a bump pictogram colour (orange knob) at their start.
+func _features() -> void:
+	for p in domain.pistes:
+		for zj in p.get("jumps", []):
+			var z: float = zj
+			var cx := Domain.center_x(p, z)
+			var hw: float = float(p.width) * 0.5
+			for side in [-1.0, 1.0]:
+				var x: float = cx + side * (hw - 1.0)
+				var post := knob_post(2.2, 0.12, Color("f07f3c"), Color("f07f3c"))
+				post.position = Vector3(x, domain.height(x, z), z)
+				add_child(post)
+			var line := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(hw * 2.0 - 2.0, 0.06, 0.6)
+			line.mesh = bm
+			line.position = Vector3(cx, domain.height(cx, z - 0.4) + 0.02, z - 0.4)
+			line.material_override = toy(Color("2f79e6"))
+			add_child(line)
+		for m in p.get("moguls", []):
+			var z: float = m[0]
+			var cx := Domain.center_x(p, z)
+			for side in [-1.0, 1.0]:
+				var x: float = cx + side * (float(p.width) * 0.5 + 1.5)
+				var post := knob_post(2.6, 0.12, Color("f2b632"), Color("22262c"))
+				post.position = Vector3(x, domain.height(x, z), z)
+				add_child(post)
+
+
 ## The summit station by the lifts' top and a few chalets in the village at the bottom.
 func _stations() -> void:
 	_chalet(Vector3(-205, 0, -62), Vector3(14, 6, 9), 0.0)
@@ -523,7 +552,7 @@ func _start_gate(p: Dictionary, open: bool, done: bool) -> void:
 	band.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	n.add_child(band)
 	var title := str(p.name).to_upper() + ("  ✓" if done else "")
-	var sub := _short(p.challenge) if open else "CLOSED"
+	var sub := _short(p) if open else "CLOSED"
 	for face in [-1.0, 1.0]:
 		var l := Label3D.new()
 		l.text = title + "\n" + sub
@@ -553,14 +582,19 @@ func _start_gate(p: Dictionary, open: bool, done: bool) -> void:
 			n.add_child(seg)
 
 
-static func _short(c: Dictionary) -> String:
-	match c.kind:
-		"gates":
-			return "SLALOM  %d / %d GATES" % [int(c.need), int(c.count)]
-		"flakes":
-			return "SNOWFLAKES  %d / %d" % [int(c.need), int(c.count)]
+static func _short(p: Dictionary) -> String:
+	var c: Dictionary = p.challenge
+	var n: int = p.gates.size()
+	var race := str(Domain.DISCIPLINES[c.race].name).to_upper()
+	match c.rule:
+		"count":
+			return "%s  %d / %d GATES" % [race, int(c.need_n), n]
+		"penalty":
+			return "%s  UNDER %s" % [race, Run.clock(float(c.limit))]
+		"clean":
+			return "%s  NO MISS" % race
 		"time":
-			return "UNDER %s" % Run.clock(float(c.limit))
+			return "%s  UNDER %s" % [race, Run.clock(float(c.limit))]
 	return ""
 
 
@@ -594,19 +628,16 @@ func _cloud_bank(p: Dictionary) -> void:
 		k += 1
 
 
-## Gates, snowflakes and the finish of the run on piste `p` (nothing for a free ride: {}).
+## Slalom gates and the finish of the run on piste `p` (nothing for a free ride: {}).
 func set_course(p: Dictionary) -> void:
 	for c in course.get_children():
 		c.queue_free()
 	_gates.clear()
-	_flakes.clear()
 	if p.is_empty():
 		return
 	for k in p.gates.size():
 		var g: Vector3 = p.gates[k]
 		_gates.append(_gate(g, GATE_COLORS[k % 2]))
-	for f in p.flakes:
-		_flakes.append(_flake(f))
 	_finish(p)
 
 
@@ -625,34 +656,6 @@ func _gate(g: Vector3, c: Color) -> Node3D:
 		flag.position = pole.position + Vector3(-side * 0.5, 1.75, 0)
 		flag.material_override = toy(c)
 		n.add_child(flag)
-	return n
-
-
-func _flake(f: Vector2) -> Node3D:
-	var n := Node3D.new()
-	n.position = Vector3(f.x, domain.height(f.x, f.y) + 1.7, f.y)
-	course.add_child(n)
-	var mat := toy(FLAKE)
-	mat.emission_enabled = true
-	mat.emission = FLAKE
-	mat.emission_energy_multiplier = 0.5
-	mat.disable_fog = true
-	for k in 3:
-		var arm := MeshInstance3D.new()
-		var cm := CapsuleMesh.new()
-		cm.radius = 0.16
-		cm.height = 2.3
-		arm.mesh = cm
-		arm.rotation.z = k * PI / 3.0
-		arm.material_override = mat
-		n.add_child(arm)
-	var core := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 0.35
-	sm.height = 0.7
-	core.mesh = sm
-	core.material_override = toy(Color.WHITE)
-	n.add_child(core)
 	return n
 
 
@@ -685,7 +688,7 @@ func _finish(p: Dictionary) -> void:
 	course.add_child(l)
 
 
-## Gate k passed (green poles) or missed (grey); a snowflake taken disappears.
+## Gate k passed (green poles) or missed (grey).
 func mark_gate(k: int, ok: bool) -> void:
 	if k < _gates.size():
 		for c in _gates[k].get_children():
@@ -695,13 +698,3 @@ func mark_gate(k: int, ok: bool) -> void:
 			else:
 				for m in c.get_children():
 					m.material_override.albedo_color = c3
-
-
-func take_flake(k: int) -> void:
-	if k < _flakes.size():
-		_flakes[k].visible = false
-
-
-func spin_flakes(t: float) -> void:
-	for k in _flakes.size():
-		_flakes[k].rotation.y = t * 2.0 + k

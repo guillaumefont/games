@@ -60,9 +60,11 @@ func _process(_dt: float) -> bool:
 		55:
 			snap("03_through_gate")
 		56:
-			ahead(14.0)
+			while not game.skier.air:
+				ahead(0.1)
+			ahead(0.45)
 		70:
-			snap("04_run")
+			snap("04_jump")
 		71:
 			ahead(26.0)
 		85:

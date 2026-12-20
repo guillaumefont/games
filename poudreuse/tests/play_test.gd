@@ -38,6 +38,19 @@ func _initialize() -> void:
 				progress.record(r)
 				order.append(p.id)
 	check(progress.open.size() == d.pistes.size(), "the whole domain opens, in the order %s" % ", ".join(order))
+	# jumps: the green piste's three kickers send the skier flying
+	var jr := Run.new(d, d.piste("marmottes"))
+	var jumps := 0
+	var longest := 0.0
+	while not jr.done:
+		jr.step(DT, bot.steer(jr))
+		for e in jr.events:
+			if e[0] == "jump":
+				jumps += 1
+			elif e[0] == "land":
+				longest = maxf(longest, e[1])
+		jr.events.clear()
+	check(jumps >= 3 and longest > 0.8 and longest < 3.0, "the kickers send the skier flying (%d jumps, longest %.1f s)" % [jumps, longest])
 	# determinism
 	var a := ride(d, d.pistes[0], bot.steer)
 	var b := ride(d, d.pistes[0], bot.steer)
@@ -67,12 +80,12 @@ func _initialize() -> void:
 	# trees: aim straight at one
 	var tree := Vector2.INF
 	for t in d.trees():
-		if t.y > 300.0 and t.y < 400.0 and absf(t.x - Domain.center_x(p0, t.y)) < 50.0:
+		if t.y > 450.0 and t.y < 550.0 and absf(t.x - Domain.center_x(p0, t.y)) < 50.0:
 			tree = t
 			break
 	check(tree != Vector2.INF, "there is a tree near the first piste to ski into")
 	var c := Skier.at_gate(d, p0, 0.0)
-	c.pos = tree + Vector2(0, -6)
+	c.place(tree + Vector2(0, -6))
 	c.heading = 0.0
 	c.speed = 12.0
 	var fell := false

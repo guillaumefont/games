@@ -9,10 +9,13 @@ extends Node3D
 ## Saves progress to user://poudreuse.json. `autoplay` lets the bot ski (tools, tests).
 
 const SAVE_PATH := "user://poudreuse.json"
-## Camera far behind (Guillaume, 2026-12-20: "much further from the character").
-const CAM_BACK := 15.0
-const CAM_UP := 6.5
-const LOOK_AHEAD := 14.0
+## Camera far behind and high above (Guillaume, 2026-12-20: "much further from the
+## character", then "even higher, I want to feel the slope"): the horizon stays level and the
+## camera looks down past the skier, so the mountain is seen dropping away below.
+const CAM_BACK := 17.0
+const CAM_UP := 21.0           # above the skier (the snow behind is ~10 m higher on this slope)
+const LOOK_AHEAD := 12.0
+const LOOK_DOWN := 4.0         # the look point sits this far below the skier
 ## Progressive steering: a finger within DEAD of the centre (as a fraction of half the
 ## screen) skis straight; the turn grows linearly to full at FULL of the way to the edge.
 const DEAD := 0.08
@@ -59,7 +62,7 @@ func _ready() -> void:
 	body.name = "Skier"
 	add_child(body)
 	cam = Camera3D.new()
-	cam.fov = 62.0
+	cam.fov = 58.0
 	cam.near = 0.3
 	cam.far = World.VIEW + 80.0
 	cam.current = true
@@ -246,8 +249,8 @@ func _physics_process(dt: float) -> void:
 		State.END:
 			# coast to a stop past the line
 			skier.speed = maxf(skier.speed * (1.0 - 1.8 * dt), 0.0)
-			skier.pos += skier.dir() * skier.speed * dt
-			skier.pos.y = minf(skier.pos.y, Domain.LENGTH - 2.0)
+			var to := skier.pos + skier.dir() * skier.speed * dt
+			skier.place(Vector2(to.x, minf(to.y, Domain.LENGTH - 2.0)))
 			skier.steer = 0.0
 			_end_t -= dt
 			if _end_t <= 0.0 and not hud.result_shown():
@@ -272,13 +275,16 @@ func _on_event(ev: Array) -> void:
 			else:
 				hud.callout("Missed", 0.8, 44)
 				_buzz(40)
-		"flake":
-			world.take_flake(ev[1])
-			hud.callout("+1", 0.6, 52)
-			_buzz(15)
+		"out":
+			hud.callout("Out!", 1.4)
+			_buzz(160)
 		"crash":
 			hud.callout("Ouch!", 1.0)
 			_buzz(120)
+		"land":
+			if ev[1] > 0.5:
+				hud.callout("Air %.1f s" % ev[1], 0.9, 44)
+			_buzz(25)
 
 
 func _finish() -> void:
@@ -294,7 +300,6 @@ func _finish() -> void:
 
 func _process(dt: float) -> void:
 	_t += dt
-	world.spin_flakes(_t)
 	var steering := state == State.RUN or state == State.FREE
 	hud.steer = skier.steer if steering else 0.0
 	hud.held = steering and (not _order.is_empty() or autoplay or _key_steer() != 0.0)
@@ -324,12 +329,9 @@ func _place_camera(dt: float) -> void:
 	var d := Vector3(skier.dir().x, 0, skier.dir().y)
 	_cam_dir = _cam_dir.slerp(d, 1.0 - exp(-CAM_TURN * dt)).normalized()
 	var at := p - _cam_dir * CAM_BACK + Vector3.UP * CAM_UP
-	at.y = maxf(at.y, domain.height(at.x, at.z) + 2.0)
+	at.y = maxf(at.y, domain.height(at.x, at.z) + 6.0)
 	cam.global_position = at
-	# look at the snow ahead, so the slope (not the sky) fills the screen
-	var ahead := p + _cam_dir * LOOK_AHEAD
-	ahead.y = lerpf(p.y, domain.height(ahead.x, ahead.z), 0.7) + 0.4
-	cam.look_at(ahead, Vector3.UP)
+	cam.look_at(p + _cam_dir * LOOK_AHEAD - Vector3.UP * LOOK_DOWN, Vector3.UP)
 
 
 ## On the lift: the skier sits on a chair going up the cable, the camera rides behind.

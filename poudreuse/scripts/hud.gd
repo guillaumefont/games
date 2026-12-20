@@ -54,6 +54,7 @@ func _ready() -> void:
 	_callout.add_theme_color_override("font_outline_color", Color(UI.INK, 0.55))
 	_callout.add_theme_constant_override("outline_size", 14)
 	_callout.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_callout.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	add_child(_callout)
 	_result = PanelContainer.new()
 	_result.add_theme_stylebox_override("panel", UI.box(Color.WHITE, 40))
@@ -88,8 +89,8 @@ func _layout() -> void:
 	_top.size = Vector2(w - 48 - 120, 0)
 	_pause.position = Vector2(w - 24 - 96, 30 + top_inset)
 	_speed.position = Vector2(36, 150 + top_inset)
-	_callout.position = Vector2(0, size.y * 0.3)
-	_callout.size = Vector2(w, 80)
+	_callout.position = Vector2(40, size.y * 0.3)
+	_callout.size = Vector2(w - 80, 80)
 	_result.position = Vector2(30, size.y * 0.5 - 220)
 	_result.size = Vector2(w - 60, 0)
 
@@ -101,7 +102,7 @@ func start(p: Dictionary) -> void:
 	_top.visible = true
 	_pause.visible = true
 	_speed.visible = true
-	callout(Run.describe(p.challenge).trim_suffix("."), 2.6, 34)
+	callout(Run.describe(p.challenge, p.gates.size()).trim_suffix("."), 2.6, 30)
 
 
 ## Free riding: no challenge until a start gate.
