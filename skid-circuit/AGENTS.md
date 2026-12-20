@@ -450,6 +450,16 @@ physics, drafting, road dirt".
   `foot_hot`) is for rivals only (`plan_player` 0); the player slows with the wheel (near full lock =
   trail braking) or by throwing the car sideways. The foot still keeps traction, kicks, feeds the drift
   and lifts past `foot_lift`. The test thumb never brakes, so its off-road bar went from 40 to 90 s.
+- **The wheel draws the curve** (Guillaume, 2026-12-20, after "the realistic engine was an error... we aim
+  for ease of use and freedom to draw a curve": "Keep the realistic. But bring up the assistance. So it's
+  usable", and no brake assist that knows the track: "the car should not know that you're in a bend";
+  braking from going sideways is fine). Settings > Physics "realistic, wheel draws the curve"
+  (`tun.real_draw`, player only; rivals keep Drift.real_wheel): the wheel asks for a curve (full wheel =
+  `draw_r` m, curvature x wheel^`draw_curve`); on grip the front wheels are steered for it; asking more
+  than `draw_kick` of the grip kicks the rear loose, then the wheel sets the slide angle as in "realistic".
+  No wheel brake in this mode. `tools/probe/real_draw.gd` prints radius/angle/speed per held wheel.
+  He liked the realistic engine's slower acceleration (0-100 in 4.9 s vs Skidit's 2.5 s,
+  `tools/probe/accel.gd`); not yet brought into Skidit.
 - **A held drift must not wobble** (Guillaume, 2026-12-20: "Difficult to sustain a drift, it wobbles", then
   "Your AI cars do it too. Don't forget the SIM"). The fix lives in `Sim._step_real`, so rivals get it too.
   Cause: the slide-angle rate was read as `bs - c.body_slip`, which is the same angle saved last step, so

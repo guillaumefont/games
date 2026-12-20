@@ -1192,7 +1192,12 @@ const REAL := {
 	"kick_top": 30.0,    # m/s where it fades out (fast, lift-off and trail braking turn the car in)
 	"foot_slide": 0.12,  # rad of slide from which it is a drift (the foot and the help hold it)
 	"foot_slide_off": 0.08, # and under which it is over
-	"want_follow": 10.0,  # how quickly the angle asked for follows the thumb (1/s)
+	"want_follow": 10.0, # how quickly the angle asked for follows the thumb (1/s)
+	# the wheel draws the curve (Settings > Physics "realistic, wheel draws the curve": tun.real_draw):
+	# full wheel asks for a draw_r m radius (x wheel^draw_curve as curvature); on grip the front wheels
+	# are steered for it (+ draw_kp per rad/s short); asked for over draw_kick x draw_grip of the tyres'
+	# grip, the rear is kicked loose
+	"draw_r": 12.0, "draw_curve": 1.5, "draw_grip": 0.9, "draw_kick": 1.1, "draw_kp": 0.15,
 	# in a slide the wheel asks for an angle: foot_angle_from at foot_wheel_from, up to foot_angle_full
 	"foot_wheel_from": 0.2, "foot_angle_from": 0.3, "foot_angle_full": 0.85,
 	"foot_exit": 0.2,    # wheel against the slide past this: no angle wanted, the foot comes off
@@ -1246,6 +1251,7 @@ static func _step_real(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 		c.hold_dir = dir
 	# keys: a tap turns a little, holding winds on to three quarters, a long hold goes to full lock
 	var want_d: float = steer if c.in_analog else dir * (minf(0.75, 0.25 + c.hold_t / 0.5) if c.hold_t < 1.0 else 1.0)
+	var wheel: float = want_d
 	# like a game pad's steering curve: the middle of the wheel is finer, and at speed the same
 	# thumb turns the front wheels less (a real car's few degrees at 120 km/h are a hair on a phone)
 	# In a slide the whole lock comes back, so you can always countersteer.
@@ -1297,6 +1303,28 @@ static func _step_real(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 	var sd: float = c.slide_dir
 	var kicking: bool = absf(steer) > float(R.foot_kick) and not sliding
 	var want_a := 0.0
+	# The wheel draws the curve (`draw`, Guillaume 2026-12-20: "Keep the realistic. But bring up the
+	# assistance. So it's usable", and he wants "ease of use and freedom to draw a curve"). The wheel
+	# says how tight a bend you want (full wheel: a draw_r m radius, finer in the middle), and q is how
+	# much that asks of the tyres at this speed (1: all their grip). On grip the assists steer the front
+	# wheels for that curve; asked for more than draw_kick of the grip, the rear is kicked loose, and in
+	# the drift the wheel sets the slide angle as before (foot_* below). No brake: the slide is the brake.
+	var draw: bool = float(tun.get("real_draw", 0.0)) > 0.0
+	var psi_now: float = r - c.slip_rate  # how fast the path turns (rad/s, + = right)
+	var psi_want := 0.0
+	var lim: float = mu * G * float(R.draw_grip) / maxf(absf(u), 4.0)
+	if draw:
+		var kappa: float = pow(absf(wheel), float(R.draw_curve)) / float(R.draw_r)  # 1/m asked for
+		psi_want = signf(wheel) * minf(kappa * absf(u), absf(u) * tan(float(R.lock)) / L)
+		var q: float = absf(psi_want) / lim
+		kicking = q > float(R.draw_kick) and not sliding and c.s > 8.0
+		if not sliding:
+			c.want_f = absf(bs)
+			# on grip the front wheels are steered for the curve: the geometry of it, plus a nudge for
+			# whatever the tyres' slip leaves short
+			var dg: float = atan(L * psi_want / ux) + float(R.draw_kp) * (psi_want - psi_now)
+			c.delta = move_toward(c.delta, clampf(dg, -float(R.lock), float(R.lock)), float(R.steer_rate) * 2.0 * dt)
+			d = c.delta
 	if sliding:
 		var into: float = steer * sd  # + = the wheel held the slide's way
 		var a0: float = R.foot_angle_from
@@ -1364,7 +1392,7 @@ static func _step_real(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 	# too fast for the bend: the front tyres are past their grip and the wheel is near full lock.
 	# It brakes, as hard as the wheel is past foot_brake: the car slows, the load comes onto the
 	# nose and off the tail, so the front bites and the rear lets go (trail braking into a slide)
-	var brake: float = clampf((absf(steer) - float(R.foot_brake)) / (1.0 - float(R.foot_brake)), 0.0, 1.0) if u > 12.0 and not sliding else 0.0
+	var brake: float = clampf((absf(steer) - float(R.foot_brake)) / (1.0 - float(R.foot_brake)), 0.0, 1.0) if u > 12.0 and not sliding and not draw else 0.0
 	# the driver's foot also knows the road: it brakes for the bend ahead, down to a little over the
 	# speed the tyres could carry round it (foot_hot), so the car arrives hot enough to be thrown
 	# into a slide but not so fast that nothing can save it. In a drift the slide is the brake:

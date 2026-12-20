@@ -1435,13 +1435,15 @@ class Swatch:
 
 ## Handling model for every car (Guillaume, 2026-12-19: "I want to try having a realistic physics
 ## engine"; rivals too: "Yes"). On realistic, rivals drive with Drift.real_wheel.
-const PHYSICS := {"skidit": "Skidit", "real": "realistic", "real_raw": "realistic, no countersteer help"}
+const PHYSICS := {"skidit": "Skidit", "real_draw": "realistic, wheel draws the curve", "real": "realistic", "real_raw": "realistic, no countersteer help"}
 
 
 static func physics_tuning() -> Dictionary:
 	match str(Save.setting("physics", "skidit")):
 		"real":
 			return {"physics": "real"}
+		"real_draw":  # Guillaume, 2026-12-20: "Keep the realistic. But bring up the assistance. So it's usable"
+			return {"physics": "real", "real_draw": 1.0}
 		"real_raw":
 			return {"physics": "real", "real_assist": 0.0}
 	return {}
