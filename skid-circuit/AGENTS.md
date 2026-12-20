@@ -500,3 +500,22 @@ to get into it", and liking the realistic model's slower pull.
   class's accel / 0.42), so 0-100 km/h takes ~4.7 s (was 2.5) while the pull at drift pace is nearly unchanged. A
   flat cap (5.5 m/s^2) trapped a car sliding at 45 degrees around 45 km/h: the scrub beat the drive, and the test
   thumb crawled round at half pace. The rivals' planner models the cap (`Ctx.launch`).
+
+## Skidit clean: the model rebuilt (2026-12-20)
+After a critique of the Skidit model (a pile of special cases: held angle, shallow band, countersteer catch,
+powered drift, lock brake, pace grip, a road-following assist), Guillaume: "go for rebuild". Built as Settings >
+Physics "Skidit clean" (`physics` = `clean`, `Sim._step_clean`); Skidit stays the default until he picks.
+- One function, `Sim.clean_rates`, shared by the car and the rivals' planner (`Drift._plan` runs it when
+  `Ctx.ck` is set). Numbers in `Sim.CLEAN` (`tun.clean` overrides), per car and ground in `Sim.CleanK`.
+- The wheel asks for a slide angle (`clean_want`, the one-curve map) plus the small slip a grip turn needs.
+  The nose's yaw rate eases toward "path rate + `hold` x angle short" at `yaw_<ground>` per second (the
+  car's turning momentum). Tyres: side force `stiff` x speed x slip, capped by grip, across the nose; the
+  drive pushes along the nose, and sideways the spinning rear wheels push up to `push` x grip. The path
+  bends with what is across it; speed changes with what is along it (`scrub` drags). More angle = more
+  scrub = slower = a tighter arc: no lock brake, no power-turn rule. Auto throttle lifts a little at
+  big angles (`lift`), from the wheel only. Under `slow_to` the slide asked for fades: sideways a slow car
+  never picked up speed again (a test thumb crawled whole laps at 40 km/h). No assist knows the road.
+- Measured (`tools/probe/arc_wheel.gd` arc per wheel, `tools/probe/clean_feel.gd` thumbs, `rivals.gd --
+  tj={"physics":"clean"}`): tarmac thumb 0 trips off, bends ~66/100 (Skidit 1-3, ~58); dirt/ice clumsy
+  thumb goes off more than on Skidit; rivals ~60/100 a bend, ~3.4 trips off a race on tarmac, ~1.1 on dirt
+  (Skidit ~69, ~1.4). Keys ramp up the wheel while held. `tests/sim_test.gd` (`clean_physics`) checks it.

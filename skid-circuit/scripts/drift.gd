@@ -598,6 +598,7 @@ static func _plan(c: Ctx, p: Sim.Car, r: Rival, z: int, a: float, release := INF
 	var va := p.va
 	var s := p.s
 	var bs := p.body_slip
+	var yr := p.r
 	var i := p.idx
 	var mu := maxf(0.5, p.grip)
 	var dt := PLAN_DT
@@ -668,42 +669,55 @@ static func _plan(c: Ctx, p: Sim.Car, r: Rival, z: int, a: float, release := INF
 		thr = lerpf(thr, 1.0, keep * c.power_gas)
 		cap += c.power_turn * side_k * minf(1.0, absf(sin(bs)) / 0.707) * mu / maxf(s, 4.0)
 		var turn := 0.0
-		if dir == 0.0:
-			# the nose comes back to the path (and on to where it steers); until it has, the path
-			# still bends towards the nose as hard as the tyres allow
-			var gm := c.grip_max(s)
-			var cmd := clampf(_pursue(t, line, r.lane, i, x, y, va, s), -gm, gm)
-			var tsum := 0.0
-			for q in 2:
-				var tq := clampf(12.0 * bs, -cap, cap)
-				var nose := cmd * (1.0 + c.catch / 12.0) - clampf(bs * c.catch, -2.5, 2.5)
-				bs += (nose - tq) * dt / 2.0
-				tsum += tq
-			turn = tsum / 2.0
+		if c.ck != null:
+			# Skidit clean (Sim.clean_rates): the same equations the car runs
+			var wh := dir * wheel
+			if dir == 0.0:
+				var gm := c.grip_max(s)
+				wh = _grip_wheel_at(c.turns, s, clampf(_pursue(t, line, r.lane, i, x, y, va, s), -gm, gm))
+			for q in 3:  # in steps a third of the plan's, as the turning momentum settles fast
+				var o: Array = Sim.clean_rates(c.ck, wh, s, bs, yr, mu, c.top, 0.0, false, dt / 3.0)
+				turn += o[0] / 3.0
+				yr = o[1]
+				bs = Sim.wrap_angle(bs + (yr - o[0]) * dt / 3.0)
+				s = maxf(4.0, s + o[2] * dt / 3.0)
 		else:
-			# the nose swings to the angle asked (no faster than the car can rotate), the path
-			# bends after it as hard as the tyres allow
-			var bend := cap * (0.85 + 0.15 * depth)
-			var tsum := 0.0
-			for q in 4:
-				var tq := signf(bs) * minf(c.slide * absf(bs), bend)
-				var nose := clampf(dir * cap + c.k_hold * (dir * ang - bs), -c.spin_rate, c.spin_rate)
-				bs += (nose - tq) * dt / 4.0
-				tsum += tq
-			turn = tsum / 4.0
-			s *= 1.0 - maxf(0.0, ramp - 0.4) * 0.22 * dt * minf(1.0, s / 25.0) * (1.0 - keep)
-			# the tyres past their limit (the path can't follow the nose): they bite off speed
-			var under := clampf((c.slide * absf(bs) - bend) / maxf(bend, 1e-3), 0.0, 1.0)
-			if under > 0.0:
-				s = maxf(minf(s, 12.0), s - c.bite * minf(1.0, under * 3.0) * dt)
-		if s < c.top:
-			s += minf((c.top - s) * minf(1.0, c.accel * thr * dt), (c.launch + c.launch_s * s) * dt)
-			if thr > 0.5:
-				s = minf(c.top, s + 2.5 * dt)
-		s = maxf(4.0, s - c.slide_drag * lerpf(1.0, c.power_slide, keep) * g * absf(sin(bs)) * dt)
-		# full lock is the hairpin brake (Sim.step_car)
-		if c.lock_brake > 0.0 and ramp > 0.95 and dir != 0.0 and signf(bs) == dir and s > 14.0:
-			s = maxf(14.0, s - c.lock_brake * clampf((absf(bs) - (c.guard - c.lock_from)) / c.lock_from, 0.0, 1.0) * mu * dt)
+			if dir == 0.0:
+				# the nose comes back to the path (and on to where it steers); until it has, the path
+				# still bends towards the nose as hard as the tyres allow
+				var gm := c.grip_max(s)
+				var cmd := clampf(_pursue(t, line, r.lane, i, x, y, va, s), -gm, gm)
+				var tsum := 0.0
+				for q in 2:
+					var tq := clampf(12.0 * bs, -cap, cap)
+					var nose := cmd * (1.0 + c.catch / 12.0) - clampf(bs * c.catch, -2.5, 2.5)
+					bs += (nose - tq) * dt / 2.0
+					tsum += tq
+				turn = tsum / 2.0
+			else:
+				# the nose swings to the angle asked (no faster than the car can rotate), the path
+				# bends after it as hard as the tyres allow
+				var bend := cap * (0.85 + 0.15 * depth)
+				var tsum := 0.0
+				for q in 4:
+					var tq := signf(bs) * minf(c.slide * absf(bs), bend)
+					var nose := clampf(dir * cap + c.k_hold * (dir * ang - bs), -c.spin_rate, c.spin_rate)
+					bs += (nose - tq) * dt / 4.0
+					tsum += tq
+				turn = tsum / 4.0
+				s *= 1.0 - maxf(0.0, ramp - 0.4) * 0.22 * dt * minf(1.0, s / 25.0) * (1.0 - keep)
+				# the tyres past their limit (the path can't follow the nose): they bite off speed
+				var under := clampf((c.slide * absf(bs) - bend) / maxf(bend, 1e-3), 0.0, 1.0)
+				if under > 0.0:
+					s = maxf(minf(s, 12.0), s - c.bite * minf(1.0, under * 3.0) * dt)
+			if s < c.top:
+				s += minf((c.top - s) * minf(1.0, c.accel * thr * dt), (c.launch + c.launch_s * s) * dt)
+				if thr > 0.5:
+					s = minf(c.top, s + 2.5 * dt)
+			s = maxf(4.0, s - c.slide_drag * lerpf(1.0, c.power_slide, keep) * g * absf(sin(bs)) * dt)
+			# full lock is the hairpin brake (Sim.step_car)
+			if c.lock_brake > 0.0 and ramp > 0.95 and dir != 0.0 and signf(bs) == dir and s > 14.0:
+				s = maxf(14.0, s - c.lock_brake * clampf((absf(bs) - (c.guard - c.lock_from)) / c.lock_from, 0.0, 1.0) * mu * dt)
 		va += turn * dt
 		x += cos(va) * s * dt
 		y += sin(va) * s * dt
@@ -785,6 +799,7 @@ class Ctx:
 	var lock_brake := 0.0
 	var lock_from := 0.12
 	var turns: Array  # Drift._turn_table
+	var ck: Sim.CleanK = null  # Skidit clean's numbers (null: the Skidit model)
 
 	## How hard the car can turn gripping at speed s (rad/s): the top of the turn table.
 	func grip_max(s: float) -> float:
@@ -830,6 +845,8 @@ static func _ctx(t: Sim.Track, p: Sim.Car, r: Rival) -> Ctx:
 	c.lock_brake = tun.get("lock_brake", 0.0)
 	c.lock_from = tun.get("lock_from", 0.12)
 	c.turns = _turn_table(tun, c.ground)
+	if tun.get("physics", "") == "clean":
+		c.ck = Sim.clean_k(tun, c.ground)
 	return c
 
 
@@ -1093,8 +1110,11 @@ static func _turn_table(tun: Dictionary, ground: String) -> Array:
 
 
 static func _grip_wheel(p: Sim.Car, tun: Dictionary, ground: String, w: float) -> float:
-	var table := _turn_table(tun, ground)
-	var fi := clampf((p.s - TURN_SPEEDS[0]) / (TURN_SPEEDS[1] - TURN_SPEEDS[0]), 0.0, TURN_SPEEDS.size() - 1.001)
+	return _grip_wheel_at(_turn_table(tun, ground), p.s, w)
+
+
+static func _grip_wheel_at(table: Array, sp: float, w: float) -> float:
+	var fi := clampf((sp - TURN_SPEEDS[0]) / (TURN_SPEEDS[1] - TURN_SPEEDS[0]), 0.0, TURN_SPEEDS.size() - 1.001)
 	var r0: Array = table[int(fi)]
 	var r1: Array = table[int(fi) + 1]
 	var f := fi - int(fi)
