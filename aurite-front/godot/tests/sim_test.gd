@@ -1376,6 +1376,15 @@ func voice_order_tests(s, h) -> bool:
 		["go", "", "move", "missing=where"],
 		["tanks the bridge", "cat:veh", "", "missing=what"],
 		["banana", "-", ""],
+		# the examples on the listening help panel (main.VO_HELP) must all work
+		["tanks hold the central ford", "cat:veh", "hold", "kind=cross"],
+		["all army attack the enemy base", "all", "attack", "base=enemy"],
+		["infantry flank left", "cat:inf", "flank", "side=left"],
+		# one order, said several ways (Guillaume 2026-12-20)
+		["move all units northeast", "all", "move"],
+		["all units move north east", "all", "move"],
+		["send everyone to the north east", "all", "move"],
+		["everybody go northeast", "all", "move"],
 	]
 	for row in corpus:
 		var r: Dictionary = O.parse([row[0]], ctx)
