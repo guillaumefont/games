@@ -1196,6 +1196,14 @@ const REAL := {
 	# the angle falling rekick_gap rad short of the one asked for (not already swinging back out
 	# faster than rekick_rate rad/s) kicks again
 	"kick_side": 0.4, "kick_drag": 0.15, "rekick_gap": 0.15, "rekick_rate": 0.6,
+	"flick_angle": 0.3,  # rad: a slide under this, wheel thrown past foot_kick the other way = a new drift that way
+	# swing: with the wheel past swing_from the slide's way, the car is helped to rotate toward the
+	# angle it asks for, up to swing_rate rad/s (less within swing_soft rad of it), at swing_k per s,
+	# at most swing_max rad/s^2
+	"swing_from": 0.35, "swing_rate": 2.0, "swing_soft": 0.3, "swing_k": 10.0, "swing_max": 12.0,
+	# hairpins: past hairpin_from of the wheel the tyres get up to hairpin_grip more grip, and the
+	# slide asks for up to hairpin_angle (fading out below hairpin_slow + hairpin_fade m/s)
+	"hairpin_from": 0.8, "hairpin_grip": 1.0, "hairpin_grip_r": 0.5, "hairpin_angle": 1.1, "hairpin_slow": 8.0, "hairpin_fade": 8.0,
 	"foot_slide": 0.12,  # rad of slide from which it is a drift (the foot and the help hold it)
 	"foot_slide_off": 0.08, # and under which it is over
 	"want_follow": 10.0, # how quickly the angle asked for follows the thumb (1/s)
@@ -1258,6 +1266,14 @@ static func _step_real(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 	# keys: a tap turns a little, holding winds on to three quarters, a long hold goes to full lock
 	var want_d: float = steer if c.in_analog else dir * (minf(0.75, 0.25 + c.hold_t / 0.5) if c.hold_t < 1.0 else 1.0)
 	var wheel: float = want_d
+	# Hairpins (Guillaume, 2026-12-20: "even when I try to turn the steering wheel all the way, it
+	# doesn't turn as sharply as it should for the hairpins"). Borrowed from arcade racers (Kenney's
+	# Starter Kit Racing turns the car at the rate the stick asks, whatever the tyres): the last of the
+	# wheel, past hairpin_from, lends the tyres up to hairpin_grip more grip, so full wheel always bends
+	# the path hard. It knows nothing of the track: only how far the thumb is out.
+	var hp: float = clampf((absf(wheel) - float(R.hairpin_from)) / (1.0 - float(R.hairpin_from)), 0.0, 1.0)
+	var mu_r: float = mu * (1.0 + float(R.hairpin_grip_r) * hp)
+	mu *= 1.0 + float(R.hairpin_grip) * hp
 	# like a game pad's steering curve: the middle of the wheel is finer, and at speed the same
 	# thumb turns the front wheels less (a real car's few degrees at 120 km/h are a hair on a phone)
 	# In a slide the whole lock comes back, so you can always countersteer.
@@ -1294,7 +1310,14 @@ static func _step_real(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 	# the tail is out it counts as a drift, the way it went, until the angle has really gone
 	# (foot_slide_off) or the tail swings out past foot_slide the other way (a link). Before, each
 	# swing of the angle through the slide point dropped the foot and the help and kicked again.
-	if c.s < 6.0:
+	# A small slide and the wheel thrown hard the other way is a new drift that way, not a catch
+	# (Guillaume, 2026-12-20: "if I haven't gone out of it completely, just started to... I cannot go
+	# back until I actually am completely out of it": coming out, the tail swung a little past
+	# straight, that latched a slide the other way, and the wheel thrown back in only straightened
+	# it). Under flick_angle with the wheel hard against it, the slide isn't latched (or is let go):
+	# the car kicks the wheel's way as from grip.
+	var flick: bool = absf(steer) > float(R.foot_kick) and signf(steer) != signf(bs) and absf(bs) < float(R.flick_angle)
+	if c.s < 6.0 or flick:
 		c.slide_dir = 0
 	elif absf(bs) > float(R.foot_slide) and signf(bs) != c.slide_dir:
 		c.slide_dir = int(signf(bs))
@@ -1337,6 +1360,10 @@ static func _step_real(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 		var w0: float = R.foot_wheel_from
 		if into >= w0:
 			want_a = a0 + (float(R.foot_angle_full) - a0) * clampf((into - w0) / (1.0 - w0), 0.0, 1.0)
+			# hairpins: the last of the wheel asks for a lot more angle, and the extra sideways scrubs speed
+			var hp_in: float = clampf((into - float(R.hairpin_from)) / (1.0 - float(R.hairpin_from)), 0.0, 1.0)
+			hp_in *= clampf((c.s - float(R.hairpin_slow)) / float(R.hairpin_fade), 0.0, 1.0)
+			want_a += (float(R.hairpin_angle) - float(R.foot_angle_full)) * hp_in
 		elif into > -float(R.foot_exit):
 			want_a = a0 * clampf((into + float(R.foot_exit)) / (w0 + float(R.foot_exit)), 0.0, 1.0)
 		# the angle asked for follows the thumb smoothly: a shaky thumb doesn't shake the car
@@ -1363,11 +1390,11 @@ static func _step_real(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 	var C: float = R["C_" + ground]
 	var E: float = R["E_" + ground]
 	var fy_f: float = -_pacejka(slip_f, B, C, E) * mu * fz_f
-	var fy_r: float = -_pacejka(slip_r, B, C, E) * mu * float(R.mu_rear) * fz_r
+	var fy_r: float = -_pacejka(slip_r, B, C, E) * mu_r * float(R.mu_rear) * fz_r
 
 	# the automatic foot
 	var thr := 1.0
-	var grip_r: float = mu * float(R.mu_rear) * fz_r
+	var grip_r: float = mu_r * float(R.mu_rear) * fz_r
 	var top: float = tun.top * tun.top_k * c.skill * (1.0 + tun.draft * c.draft) * tun.get("top_" + ground, 1.0)
 	var power: float = R.power * tun.accel / 0.42
 	var f_eng: float = minf(float(R.push) * m * G, power / maxf(u, 1.0))
@@ -1456,6 +1483,30 @@ static func _step_real(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 	var du: float = fx / m + v * r
 	var dv: float = fy / m - u * r
 	var dr: float = (a * (fy_f * cos(d) + fx_f * sin(d)) - b * fy_r) / float(R.inertia)
+	# Swing (Guillaume, 2026-12-20: "if I haven't gone out of it completely, just started to... I
+	# cannot go back until I actually am completely out of it"): the tail swung back out at the pace the
+	# tyres allowed, near a second from straight to 25 degrees, where the arcade handling takes a fifth
+	# of one. Borrowed from arcade racers (Kenney's Starter Kit Racing turns the car at the rate the
+	# stick asks): when the wheel asks for more angle than the car has (a drift being re-entered, or a
+	# kick from grip), the car is helped to rotate toward it at up to swing_rate rad/s, by at most
+	# swing_max rad/s^2. It only ever adds angle toward what the wheel asks; it never holds or catches.
+	# (The player's car only: the rivals plan their drifts on the car turning at the tyres' own pace,
+	# and with the swing they overshot and went off three times as often.)
+	if float(R.swing_max) > 0.0 and u > 8.0 and c.is_player:
+		var s_dir := 0.0
+		var s_gap := 0.0
+		if sliding:
+			s_dir = sd
+			s_gap = want_a - bs * sd
+		elif kicking:
+			s_dir = signf(steer)
+			var a0k: float = R.foot_angle_from
+			s_gap = a0k + (float(R.foot_angle_full) - a0k) * clampf((absf(steer) - float(R.foot_wheel_from)) / (1.0 - float(R.foot_wheel_from)), 0.0, 1.0) - bs * s_dir
+		if s_dir != 0.0 and s_gap > 0.0 and steer * s_dir > float(R.swing_from):
+			var rate_t: float = float(R.swing_rate) * clampf(s_gap / float(R.swing_soft), 0.0, 1.0)
+			var short: float = rate_t - c.slip_rate * s_dir
+			if short > 0.0:
+				dr += s_dir * minf(float(R.swing_k) * short, float(R.swing_max))
 	c.ax += (fx / m - c.ax) * minf(1.0, dt * 8.0)  # the body settles on its springs
 	u += du * dt
 	v += dv * dt
