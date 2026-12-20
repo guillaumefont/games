@@ -29,6 +29,13 @@ const RING_DROP_V := 18.0      # a ball dropping through a wire's end ring leave
 const LOCK_LIFT := 0.5          # a stored ball rises to the tube's top this long before it leaves
 const LOCK_FEED_V := 40.0       # its push onto the feed rail
 const BRANCH_V := 90.0         # the push a block's switch gives a ball onto its rail (board 3)
+# board 3's switch (Guillaume, 2026-12-20: "an explicit way of showing how the ball chooses"): the
+# ball rolls into the tower, the lift raises it to the rails' height, and the wheel turning on top
+# sends it left or right depending on where its arms are when the ball arrives
+const WHEEL_W := 2.6           # the wheel's turn, rad/s
+const LIFT_ROLL := 0.3         # s from the ramp's end into the tower
+const LIFT_RISE := 0.7         # s up the lift
+const LIFT_OUT := 0.25         # s pushed across the wheel to its rail
 const SLING_KICK := 230.0
 const SLING_MIN := 28.0
 const PLUNGE_MIN := 190.0
@@ -78,6 +85,11 @@ class Ball:
 	var auto := 0.0            # >0: auto-plunge after this delay
 	var still := 0.0           # seconds without moving (ball search)
 	var id := 0
+	var lift_r := -1           # in board 3's lift: the ramp whose switch it came through
+	var lift_t := 0.0
+	var lift_k := -1           # the rail the wheel sent it to
+	var lift_from := Vector2.ZERO
+	var lift_z := 0.0
 
 
 class Flipper:
@@ -170,6 +182,7 @@ var matched := false
 var stats := {}                # per-ball counts for the bonus, and whole-game counts for tests
 var game_stats := {}
 var spinner_spin := 0.0        # spinner angular speed, for drawing
+var wheel_a := 0.0             # board 3's switch wheel, its angle (it never stops)
 var bumper_flash := [0.0, 0.0, 0.0]
 var sling_flash := [0.0, 0.0]
 var kick_flash := 0.0           # the kickback plunger's stroke, for drawing
@@ -183,6 +196,7 @@ var flow_shots := 0            # generated boards without drop targets: ramps an
 
 func _init(seed_value: int = 1, board: Dictionary = {}) -> void:
 	rng.seed = seed_value
+	wheel_a = rng.randf() * TAU    # the switch wheel is already turning, somewhere, when the game starts
 	if not board.is_empty():
 		table = Table.new(board)
 	has_kick_r = int(table.spec.get("kickbacks", 1)) >= 2
@@ -458,6 +472,7 @@ func step(input: Dictionary = {}) -> void:
 	for k in _cool.keys():
 		_cool[k] -= dt
 	spinner_spin *= exp(-2.2 * dt)
+	wheel_a = fposmod(wheel_a + WHEEL_W * dt, TAU)
 	for i in bumper_flash.size():
 		bumper_flash[i] = maxf(0.0, bumper_flash[i] - dt)
 	for i in 2:
@@ -616,22 +631,69 @@ func _ramp_ends(b: Ball) -> void:
 
 
 ## A switch inside a block (Guillaume, 2026-12-16, board 3: "the player can't know in advance which
-## side the ball will come out"): the ramp's far end hands the ball to one of its rails, picked at
-## random, on at that rail's start with a gentle push along it.
+## side the ball will come out"). The ramp's far end hands the ball to the lift: it rolls into the
+## tower between the rails' starts, rises to their height, and the wheel on top sends it to one of
+## them (_lift_step), on at that rail's start with a gentle push along it.
 func _branch(b: Ball, r: Table.Ramp) -> void:
-	var k: int = r.branch[rng.randi_range(0, r.branch.size() - 1)]
-	var nr: Table.Ramp = table.ramps[k]
-	var p0 := nr.pts[0]
+	b.state = "lift"
+	b.lift_r = table.ramps.find(r)
+	b.lift_t = 0.0
+	b.lift_k = -1
+	b.lift_from = b.p
+	b.lift_z = b.z
+	b.v = Vector2.ZERO
+	_event("ramp", r.layer - 1)
+
+
+## The tower's centre and top: between the starts of the rails the switch feeds.
+func lift_top(r: Table.Ramp) -> Vector3:
+	var c := Vector3.ZERO
+	for k in r.branch:
+		c += table.ramps[k].pts[0]
+	return c / r.branch.size()
+
+
+## Which rail the wheel sends a ball to now: the arm nearest the top sweeps it to the side it is
+## turning toward, so the choice follows the wheel's angle (three arms, so it flips every 60 deg).
+func wheel_pick(r: Table.Ramp) -> int:
+	var a := fposmod(wheel_a, TAU / 3.0)
+	return r.branch[0] if a < TAU / 6.0 or r.branch.size() < 2 else r.branch[1]
+
+
+func _lift_step(b: Ball, dt: float) -> void:
+	var r: Table.Ramp = table.ramps[b.lift_r]
+	var top := lift_top(r)
+	var c := Vector2(top.x, top.y)
+	b.lift_t += dt
+	var t := b.lift_t
+	if t < LIFT_ROLL:
+		b.p = b.lift_from.lerp(c, t / LIFT_ROLL)
+		return
+	t -= LIFT_ROLL
+	if t < LIFT_RISE:
+		b.p = c
+		b.z = lerpf(b.lift_z, top.z, smoothstep(0.0, 1.0, t / LIFT_RISE))
+		return
+	t -= LIFT_RISE
+	if b.lift_k < 0:
+		b.lift_k = wheel_pick(r)
+		_event("switch", b.lift_k)
+	var nr: Table.Ramp = table.ramps[b.lift_k]
+	var p0 := Vector2(nr.pts[0].x, nr.pts[0].y)
+	b.z = top.z
+	if t < LIFT_OUT:
+		b.p = c.lerp(p0, t / LIFT_OUT)
+		return
 	var d := Vector2(nr.pts[2].x - p0.x, nr.pts[2].y - p0.y).normalized()
-	b.p = Vector2(p0.x, p0.y) + d * 0.5
-	b.v = d * maxf(b.v.length() * 0.7, BRANCH_V)
+	b.state = "play"
+	b.p = p0 + d * 0.5
+	b.v = d * BRANCH_V
 	b.layer = nr.layer
-	b.z = p0.z
+	b.z = nr.pts[0].z
 	b.ramp_i = 0
 	b.ramp_d = 0.5
 	b.ramp_back = false
-	_event("ramp", r.layer - 1)
-	_event("switch", k)
+	b.lift_r = -1
 
 
 func _hit_seg(b: Ball, s: Table.Seg) -> void:
@@ -866,6 +928,8 @@ func _special(b: Ball, dt: float) -> void:
 					b.p = table.scoop + table.scoop_kick.normalized() * 1.6
 					b.v = table.scoop_kick
 					_event("eject", 0)
+		"lift":
+			_lift_step(b, dt)
 		"held":
 			b.hold -= dt
 			b.z = -0.7

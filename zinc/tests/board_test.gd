@@ -23,7 +23,7 @@ func _init() -> void:
 		var rest := BoardGen.rest_points(spec, 4.0)
 		check(rest.is_empty(), "G2 no rest points %s" % [rest])
 		var launch := BoardGen.launch_rate(spec)
-		check(launch >= 0.95, "G4 launches reach the upper field (%.0f%%)" % (launch * 100.0))
+		check(launch >= 0.95, "G4 launches reach the upper field (or cross it, curved start lane) (%.0f%%)" % (launch * 100.0))
 		if spec.has("stages"):
 			# every stage, flaps all one way then the other: no ball can rest anywhere
 			for s in range(1, spec.stages.size() + 1):

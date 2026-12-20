@@ -783,6 +783,9 @@ static func _inside_solid(t: Table, p: Vector2) -> bool:
 ## G4: launches across the plunger range reach the upper field.
 static func launch_rate(spec: Dictionary) -> float:
 	var good := 0
+	# Guillaume, 2026-12-20 (CARREFOUR): a start lane may curve left and shoot across the board, low,
+	# toward the upper left: that counts too once the ball crosses to the left half above the lane's top
+	var top := float(spec.get("shooter_top", 999.0))
 	for k in 20:
 		var sim := Sim.new(1, spec)
 		sim.start_game()
@@ -790,7 +793,7 @@ static func launch_rate(spec: Dictionary) -> float:
 		b.v = Vector2(0, Sim.plunge_speed(0.45 + 0.55 * k / 19.0))
 		for i in 240:
 			sim.step()
-			if b.p.x < Table.PLAY_W - 1.0 and b.p.y > 76.0 and b.layer == 0:
+			if b.layer == 0 and ((b.p.x < Table.PLAY_W - 1.0 and b.p.y > 76.0) or (b.p.x < Table.PLAY_W * 0.5 and b.p.y > top + 3.0)):
 				good += 1
 				break
 	return good / 20.0
