@@ -55,6 +55,11 @@ jobs:
           dest="$HOME/Library/Application Support/Godot/export_templates/${GODOT_VERSION}.stable"
           mkdir -p "$dest" && mv templates/* "$dest/" && rm -rf tpl.tpz templates
 
+      # Voice orders: Apple's on-device speech recognizer as a small GDExtension (tools/ios/speech).
+      # Built here only, so Android and desktop never load it.
+      - name: Build speech extension
+        run: sh tools/ios/speech/build.sh
+
       - name: Import project
         run: $GODOT --headless --path . --import
 
