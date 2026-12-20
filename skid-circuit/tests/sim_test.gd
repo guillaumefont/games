@@ -246,4 +246,7 @@ func real_physics() -> void:
 		var r := ThumbDrift.drive(Tracks.by_id(id), {"physics": "real"}, {"line": 2.0, "mid": 1.0, "base": 0.6, "angle_k": 2.5, "look_s": 0.9}, 1, 1)
 		off += r.get("edge_s", 0.0)
 		laps += 1 if r.time < 150.0 else 0
-	check(laps == 5 and off < 40.0, "realistic: the thumb gets round all 5 tracks (%d) with %.0f s off the road in all" % [laps, off])
+	# (90 s: since 2026-12-20 your car no longer brakes for bends by itself, Guillaume: "the auto pilot is
+	# doing the most. The car brakes itself". This thumb never brakes, so it arrives hot; with the
+	# self-braking it was under 40 s)
+	check(laps == 5 and off < 90.0, "realistic: the thumb gets round all 5 tracks (%d) with %.0f s off the road in all" % [laps, off])
