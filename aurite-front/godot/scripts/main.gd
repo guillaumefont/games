@@ -2138,8 +2138,11 @@ func vo_card_tap(p: Vector2) -> bool:
 	sfx("click"); buzz(10); update_cmd()
 	return true
 
-# ---------------- TALK: the phone's own speech engine (tools/android/Speech.java) ----------------
-var talk_j = null          # com.godot.game.Speech on Android, null elsewhere
+# ---------------- TALK: the phone's own speech engine ----------------
+# Android: tools/android/Speech.java (JavaClassWrapper). iOS: the AfSpeech GDExtension built from
+# tools/ios/speech (Apple's on-device recognizer). Both on the device only: nothing costs per order.
+var talk_j = null          # com.godot.game.Speech on Android
+var talk_ios := false      # AfSpeech is loaded (iOS)
 var talk_ok := false       # this phone can recognize speech on the device: the TALK button shows
 var talk_on := false       # TALK held: listening
 var talk_wait := 0.0       # TALK released: seconds left to wait for the engine's final words
@@ -2149,17 +2152,35 @@ const TALK_LANG := "en-US"
 func _activity():
 	return Engine.get_singleton("AndroidRuntime").getActivity()
 
+func _talk_eng() -> bool:
+	return talk_j != null or talk_ios
+
+## One call into whichever engine this phone has (same little protocol on both).
+func _tk(op: String, arg := "") -> String:
+	if talk_ios: return String(ClassDB.class_call_static("AfSpeech", "cmd", op, arg))
+	if talk_j == null: return ""
+	match op:
+		"available": return "1" if bool(talk_j.available(_activity())) else "0"
+		"state": return String(talk_j.state())
+		"partial": return String(talk_j.partial())
+		"results": return String(talk_j.results())
+		"start": talk_j.start(_activity(), TALK_LANG, arg); return "ok"
+		"stop": talk_j.stop(_activity())
+		"cancel": talk_j.cancel(_activity())
+	return ""
+
 ## Once at start: is there an on-device recognizer? Only then does TALK show (Guillaume: native engines only).
 func talk_init() -> void:
 	talk_ok = OS.get_environment("AF_TALK") == "1"   # screenshots on desktop
-	if OS.get_name() != "Android" or not Engine.has_singleton("AndroidRuntime"): return
-	var j = JavaClassWrapper.wrap("com.godot.game.Speech")
-	if j == null: return
-	talk_j = j
-	talk_ok = bool(j.available(_activity()))
+	if OS.get_name() == "iOS" and ClassDB.class_exists("AfSpeech"):
+		talk_ios = true
+	elif OS.get_name() == "Android" and Engine.has_singleton("AndroidRuntime"):
+		talk_j = JavaClassWrapper.wrap("com.godot.game.Speech")
+	if not _talk_eng(): return
+	talk_ok = _tk("available", TALK_LANG) == "1"
 	print("voice orders: on-device speech ", talk_ok)
 
-## Words the engine should expect (Android 13+ biases toward them): our orders, the army's names, the map's places.
+## Words the engine should expect (Android 13+ and iOS bias toward them): our orders, the army's names, the map's places.
 func _talk_bias() -> String:
 	var out: Array = []
 	for t in [Orders.WHAT, Orders.WHO, Orders.KINDS]:
@@ -2174,10 +2195,15 @@ func talk_start() -> void:
 	if talk_j != null and not OS.get_granted_permissions().has("android.permission.RECORD_AUDIO"):
 		OS.request_permission("android.permission.RECORD_AUDIO")
 		toast("Allow the microphone, then hold TALK again", "gold"); return
+	if talk_ios:
+		var r := _tk("start", TALK_LANG + "\n" + _talk_bias())
+		if r == "perm": toast("Allow the microphone and speech, then hold TALK again", "gold"); return
+		if r != "ok":
+			toast("Speech is off for this game: turn on Microphone and Speech Recognition in Settings", "gold"); return
 	vo_card = {}; vo_live = ""; vo_tap = null; vo_listen = true; talk_on = true; talk_wait = 0.0
 	var mi := AudioServer.get_bus_index("Master")
 	talk_vol = AudioServer.get_bus_volume_db(mi); AudioServer.set_bus_volume_db(mi, talk_vol - 14.0)
-	if talk_j != null: talk_j.start(_activity(), TALK_LANG, _talk_bias())
+	if talk_j != null: _tk("start", _talk_bias())
 	buzz(12)
 
 ## Released: wait for the final words (cancel: the thumb slid off, nothing is sent).
@@ -2185,21 +2211,21 @@ func talk_end(cancel: bool) -> void:
 	if not talk_on: return
 	talk_on = false
 	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Master"), talk_vol)
-	if cancel or talk_j == null:
-		if talk_j != null: talk_j.cancel(_activity())
+	if cancel or not _talk_eng():
+		_tk("cancel")
 		vo_listen = false; vo_live = ""; return
-	talk_j.stop(_activity()); talk_wait = 4.0
+	_tk("stop"); talk_wait = 4.0
 
 func talk_tick(dt: float) -> void:
-	if talk_j == null or (not talk_on and talk_wait <= 0.0): return
-	var st: String = talk_j.state()
-	var part: String = talk_j.partial()
+	if not _talk_eng() or (not talk_on and talk_wait <= 0.0): return
+	var st := _tk("state")
+	var part := _tk("partial")
 	if part != "": vo_live = part
 	if talk_on: return
 	talk_wait -= dt
 	var guesses: Array = []
 	if st == "done":
-		guesses = Array(String(talk_j.results()).split("\n", false))
+		guesses = Array(_tk("results").split("\n", false))
 	elif st == "download":
 		toast("Your phone is fetching its English speech pack: try TALK again in a minute", "gold")
 		talk_wait = 0.0; vo_listen = false; return
