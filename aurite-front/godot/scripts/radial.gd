@@ -602,3 +602,55 @@ class Ring extends Control:
 			var up := -1.0 if e[0] == 0 else 1.0
 			var pts := PackedVector2Array([tip + Vector2(-10, -up * 5), tip + Vector2(0, up * 5), tip + Vector2(10, -up * 5)])
 			draw_polyline(pts, Color(BR, 0.9 + 0.1 * sin(Time.get_ticks_msec() / 200.0)), 3.0, true)
+
+class Talk extends Control:
+	## Voice orders (Guillaume 2026-12-20): hold TALK and speak an order, release to send it, slide off to cancel.
+	## A round button just above the half ring on the commands side; shown only where the phone can recognize speech
+	## on the device (main.talk_ok). Mouse events only: touches arrive as emulated mouse here, like the wheel.
+	var ui
+	const D := 52.0
+	var down := false
+	var off := false
+	var t := 0.0
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		custom_minimum_size = Vector2(D, D)
+
+	func _gui_input(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
+			accept_event()
+			if ev.pressed:
+				down = true; off = false; ui.main.talk_start()
+			elif down:
+				down = false; ui.main.talk_end(off)
+			queue_redraw()
+		elif ev is InputEventMouseMotion and down:
+			var was := off
+			off = (ev.position - size / 2).length() > D * 1.4
+			if off != was: queue_redraw()
+
+	func _process(dt: float) -> void:
+		var want: bool = ui.main.talk_ok and ui.wheel != null and ui.wheel.visible and ui.main.placing == null
+		if visible != want: visible = want
+		t += dt
+		if down or ui.main.talk_wait > 0.0: queue_redraw()
+
+	func _draw() -> void:
+		var c := size / 2; var r := D / 2 - 2
+		var live: bool = down and not off
+		var col: Color = RED if live else (SAND if off else BR)
+		draw_circle(c, r, PL1 if not live else ON1)
+		draw_arc(c, r, 0, TAU, 40, col, 2.0, true)
+		if live:
+			var k := 0.5 + 0.5 * sin(t * 9.0)
+			draw_arc(c, r + 3 + 3 * k, 0, TAU, 40, Color(col, 0.55 - 0.3 * k), 2.0, true)
+		elif ui.main.talk_wait > 0.0:
+			draw_arc(c, r + 3, t * 6.0, t * 6.0 + PI * 0.8, 20, Color(BR, 0.8), 2.0, true)
+		# a microphone: capsule, cradle, stem, foot
+		var mc := Color(KH, 0.95) if not off else Color(SAND, 0.7)
+		draw_rect(Rect2(c.x - 5, c.y - 14, 10, 15), mc)
+		draw_circle(Vector2(c.x, c.y - 14), 5, mc); draw_circle(Vector2(c.x, c.y + 1), 5, mc)
+		draw_arc(Vector2(c.x, c.y - 1), 9, 0.15, PI - 0.15, 16, mc, 2.0, true)
+		draw_line(Vector2(c.x, c.y + 8), Vector2(c.x, c.y + 13), mc, 2.0)
+		draw_line(Vector2(c.x - 6, c.y + 13), Vector2(c.x + 6, c.y + 13), mc, 2.0)

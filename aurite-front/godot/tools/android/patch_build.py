@@ -6,6 +6,8 @@ Usage (from godot/): python3 tools/android/patch_build.py android/build
 - Stage 1 is Godot's own launcher alias (GodotAppLauncher, icon = the project icon).
 - Stage 2 and 3 become disabled launcher aliases with their own adaptive icons from store/icons/.
 - IconSwap.java (called from main.gd) turns one alias on and the others off.
+- Speech.java: voice orders through the phone's own on-device speech recognizer (main.gd talk_*), plus the
+  RecognitionService query it needs (RECORD_AUDIO is in the export preset).
 """
 import os, shutil, sys
 
@@ -51,6 +53,14 @@ for n in (2, 3):
 </adaptive-icon>
 ''')
 
+# Voice orders (2026-12-20): the phone's own speech service must be visible (Android 11+); the microphone
+# permission is in export_presets.cfg (permissions/record_audio)
+xml = open(man).read()
+if 'android.speech.RecognitionService' not in xml:
+    xml = xml.replace('<application', '<queries>\n        <intent>\n            <action android:name="android.speech.RecognitionService" />\n        </intent>\n    </queries>\n\n    <application', 1)
+    open(man, 'w').write(xml)
+
 dst = os.path.join(build, 'src', 'main', 'java', 'com', 'godot', 'game')
 shutil.copy(os.path.join(here, 'IconSwap.java'), dst)
+shutil.copy(os.path.join(here, 'Speech.java'), dst)
 print('stage icons added to', build)
