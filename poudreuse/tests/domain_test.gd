@@ -1,0 +1,65 @@
+extends SceneTree
+## The domain as data: every piste runs downhill all the way, no tree stands on a piste,
+## gates and snowflakes lie on their piste, the unlock chain reaches every piste from the
+## first one, and the terrain has no hole or spike.
+
+var fails := 0
+
+
+func check(cond: bool, what: String) -> void:
+	print("  ok   " if cond else "  FAIL ", what)
+	if not cond:
+		fails += 1
+
+
+func _initialize() -> void:
+	var d := Domain.new()
+	for p in d.pistes:
+		var ok := true
+		var z: float = p.z0
+		var h0 := d.height(Domain.center_x(p, z), z)
+		while z + 20.0 <= float(p.z1):
+			z += 20.0
+			var h := d.height(Domain.center_x(p, z), z)
+			if h >= h0 - 0.5:
+				ok = false
+				print("    %s climbs at z %d" % [p.id, z])
+			h0 = h
+		check(ok, "%s runs downhill all the way" % p.id)
+		var clear := true
+		for t in d.trees():
+			if t.y > float(p.z0) and t.y < float(p.z1) and absf(t.x - Domain.center_x(p, t.y)) < float(p.width) * 0.5 + 1.0:
+				clear = false
+		check(clear, "%s has no tree on it" % p.id)
+		var on := true
+		for g in p.gates:
+			if absf(g.x - Domain.center_x(p, g.y)) + g.z > float(p.width) * 0.5:
+				on = false
+		for f in p.flakes:
+			if absf(f.x - Domain.center_x(p, f.y)) > float(p.width) * 0.5:
+				on = false
+		check(on, "%s's gates and snowflakes are on the piste" % p.id)
+		check(Run.describe(p.challenge) != "", "%s has a challenge" % p.id)
+		for u in p.unlocks:
+			check(not d.piste(u).is_empty(), "%s opens a real piste (%s)" % [p.id, u])
+	# the unlock chain reaches every piste
+	var open := {d.pistes[0].id: true}
+	var grew := true
+	while grew:
+		grew = false
+		for p in d.pistes:
+			if open.has(p.id):
+				for u in p.unlocks:
+					if not open.has(u):
+						open[u] = true
+						grew = true
+	check(open.size() == d.pistes.size(), "every piste can be opened from %s" % d.pistes[0].id)
+	# smooth terrain: no step bigger than the slope allows between 2 m samples
+	var worst := 0.0
+	for j in range(0, int(Domain.LENGTH), 7):
+		for i in range(-int(Domain.HALF) + 10, int(Domain.HALF) - 10, 7):
+			var g := d.grad(i, j)
+			worst = maxf(worst, g.length())
+	check(worst < 3.0, "terrain has no cliff inside the domain (steepest gradient %.2f)" % worst)
+	print("domain_test: ", "FAILED %d" % fails if fails else "all passed")
+	quit(1 if fails else 0)

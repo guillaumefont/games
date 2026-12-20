@@ -1,0 +1,78 @@
+# Notes for coding agents
+
+Poudreuse (working title) is Guillaume's 3D ski game for phones, started 2026-12-20 from his voice
+notes: "a 3D game where you ski down slopes in third-person view; single-touch controls where
+touching left/right steers the skier; a 3D ski domain that the player discovers bit by bit by
+completing challenges". Platform not decided yet: Android and web builds today like the other games;
+iOS later. Godot 4.7, portrait (720 x 1440 base, `expand`), same clean look as the other games (flat
+soft colours, white sun, no bloom). English UI, French place names.
+
+## Code
+
+- `scripts/domain.gd` (`Domain`): the mountain as data, in metres. x across (left -, right +),
+  z down from the summit (0) to the village (1400), y up. The terrain is a function (`height`): a
+  long profile that steepens and eases (8 to 27 deg), side walls past |x| 300, bumps off-piste, each
+  piste a smooth groomed trough. `PISTES` holds the pistes: control points `[z, x]` of the centre
+  line (Catmull-Rom, sampled every 2 m; pistes are functions x = f(z)), width, level, challenge,
+  and `unlocks`. Gates and snowflakes are placed from the centre line in `_place_challenge`.
+  Trees: one candidate per 11 m cell, hashed (`tree_at`), never within 5 m of a piste's edge;
+  collisions look up the 3 x 3 cells around the skier, no list needed.
+- `scripts/skier.gd` (`Skier`): physics, node-free and deterministic at 60 Hz. One input, steer
+  -1/0/+1; +1 is the skier's right, which is -x when facing down the slope (heading 0 = +z,
+  heading grows to +x). Carving turns up to `TURN` rad/s and costs speed (`CARVE`); hands off,
+  the skis come back to the fall line (`RECENTER`): that is what makes one-finger steering easy.
+  Gravity along the skis, snow friction, air drag (top speed ~85 km/h on the steep part). A tree is
+  a fall (`CRASH_TIME`), then the skier stands up on the piste's centre line.
+- `scripts/run.gd` (`Run`): one descent and its challenge (gates crossed between the poles,
+  snowflakes within 3 m, the finish at the piste's last z), `passed`, `lost`, HUD status lines.
+- `scripts/progress.gd` (`Progress`): open pistes, met challenges, best times; JSON in
+  `user://poudreuse.json` (saved by `game.gd`).
+- `scripts/bot.gd`: aims at the next gate, snowflake, or the centre line ahead. Tests and tools.
+- `scripts/world.gd` (`World`): the 3D mountain from the Domain: terrain chunks (5 m grid, vertex
+  colours: groomed pistes whiter, world-space snow texture for a sense of speed), fir trees as
+  MultiMeshes per 100 m band with a visibility range, piste edge poles in the piste's colour,
+  stations and village chalets, sky, sun, depth fog, and **cloud banks over closed pistes** that
+  lift when a piste opens (`reveal`). The run's gates, snowflakes and START/FINISH banners are in
+  `course` (`set_course`).
+- `scripts/skier_body.gd`: the skier from simple shapes, posed on the slope, leaning into turns,
+  crouching with speed, tumbling on a fall, snow spray while carving.
+- `scripts/map_view.gd` (`MapView`): the home screen, the domain from the valley (summit on top,
+  +x right) with a baked hill-shade and forests; open pistes in colour, closed ones dashed under
+  clouds that fade when they open. Tap a piste for its card, PLAY to ski it.
+- `scripts/hud.gd`: run overlay (piste, challenge progress, speed, pause, steering halves that
+  light while held, callouts), the result and pause cards.
+- `scripts/game.gd`: the scene. Map -> run -> result -> map. Touches: the newest finger held decides
+  the side. Third-person camera: behind the skis, swinging round at `CAM_TURN`, looking at the snow
+  `LOOK_AHEAD` m ahead (so the slope, not the sky, fills the portrait screen), kept above the snow.
+  `POUDREUSE_AUTOPLAY=1` lets the bot ski; `POUDREUSE_NOTCH=<px>` fakes a notch.
+- `scripts/ui.gd`: Inter font weights (FontVariation keyed by `name_to_tag("wght")`: a plain
+  `"wght"` key is ignored by Godot 4.7), buttons, cards.
+
+## Lighting (compatibility renderer)
+
+Snow is nearly white, so light clips fast: ambient 0.1 (colour source) and sun 0.65 keep lit snow
+around 85-90% grey with visible shading. Above ~0.15 ambient the whole slope burns to flat white.
+
+## Self-update (Android)
+
+Same scheme as the other games: `scenes/boot.tscn` (`scripts/boot.gd`, settings `[poudreuse]`
+stamped by CI) is the main scene and must not use any game class. Avoid needless edits to
+`project.godot`, `export_presets.cfg` and the updater (they make a new shell, so installed apps must
+reinstall).
+
+## Tests and tools
+
+- `tests/domain_test.gd`: pistes run downhill all the way, no tree on a piste, gates and snowflakes
+  on their piste, the unlock chain reaches every piste, no cliff.
+- `tests/play_test.gd`: the bot meets every challenge and opens the whole domain in order; same
+  inputs same run; steering direction; recentering; speed range; falls; hands-off fails the slalom;
+  saves.
+- `tests/controls_test.gd`: real scene, `root.push_input(e, true)`: map taps, PLAY, steering halves,
+  two fingers, pause, Esc.
+- `tests/update_test.gd`: the updater.
+- `tools/balance.gd`: bot times per piste. Run it after any change to physics, pistes or limits;
+  time limits are set from it (a fair player beats the bot by going straighter).
+- `tools/shots.gd`: screenshots of the map, a run and the reveal, with physics stepped ahead so it
+  is fast under software rendering:
+  `xvfb-run -a -s "-screen 0 720x1440x24" godot --rendering-driver opengl3 --resolution 720x1440 --path . --script tools/shots.gd -- out_dir [piste]`
+- `tools/icon.py`: the icons (Pillow).
