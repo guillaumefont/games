@@ -991,3 +991,28 @@ taught boats, unloading, Kites, high ground and a hero at once under three or fo
   re-render them all together. Check the mix with `AF_MODE=scale AF_MIX=all|sfx|music ... --write-movie x.avi
   --fixed-fps 20` and ffmpeg's `ebur128`: a fight's effects should sit about level with the music (-16 LUFS).
   `AF_MODE=scale` alone shoots the same fight at the start zoom (`AF_ZOOM` overrides) for size checks.
+
+## Voice orders (Guillaume 2026-12-20: "act as a general who speaks broad orders"; "it should not cost per order"; "only native"; "give feedback on understood commands")
+
+- Plan: Claude Doc "Voice orders for generals: plan" (https://claude.ai/artifact/KBwqCYHYotenLFfbCjeX8b). Speech is turned
+  into text by the phone's OWN on-device engine only (no paid API, no bundled or downloaded speech model: Guillaume
+  refused an extra package). A phone without an on-device engine simply has no TALK button.
+- `scripts/orders.gd` (preloaded as `Orders`, no class_name) reads text: `parse(guesses, ctx)` takes the engine's
+  guesses (best first) and returns the best reading as clauses of WHO (`all`, `sel`, `rest`, `cat:inf|veh|air|sea`,
+  `type:<unit>`, `sq:<n>`) + WHAT (`attack`, `move`, `hold`, `flank` + `side`, `stop`, `home`, `scatter`, `regroup`,
+  `nofire`, `fire`) + WHERE (`dir`, `kind` cross/high/ore, `base` own/enemy, `bld`, `there`, `enemy`), and every heard
+  word with the slot it filled ("" = not understood, shown dim). All words are in its tables (`WHO`, `WHAT`, `DIRS`,
+  `KINDS`, `BASES`, `ELSE`, `SIDES`, sound-alikes in `HEARD`, `FILLER`): a language later gets its own tables.
+  A WHO after an order with its own WHO or place starts a new order ("tanks hold the bridge, infantry flank right").
+- Places: `Orders.landmarks(S, D)` finds crossings (bridges, fords, causeways), high ground (`Sim.hl` > 0) and ore
+  fields and names them by compass ("central ford"); `place_for` picks the one furthest along a spoken direction,
+  else the nearest. Only explored places count. `main.vo_marks` is rebuilt on `on_terrain`.
+- `main.voice_order(guesses)` runs each clause through the existing commands (`command`, `cmd_btn`; the units get
+  selected so the player sees who got it), shows the understood-order card (`_draw_vo`: heard words coloured by slot,
+  then WHO · WHAT · WHERE per order, or SAY AGAIN; the order drawn on the map; a tap on it within `VO_SHOW` undoes the
+  order from a snapshot) and has the announcer answer (`ord_*` keys in `voice_lines.tsv`, priority 1).
+- New in the sim: `Ent.then`, the second part of an order when its move ends (`Sim.arrive_then`): `{"o": "hold"}`
+  (hold-a-place: Hold ground where it arrived) or `{"o": "amove", x, y}` (a flank's second leg). `group_move`,
+  `attack_order` and STOP clear it.
+- Desktop: Enter opens a box to type an order (same path as speech). Tests: `voice_order_tests` (`AF_ONLY=voiceorders`,
+  a phrase corpus plus places, flank sides, hold-a-place, the second leg). Shots: `AF_MODE=voiceorders AF_SHOT=dir`.

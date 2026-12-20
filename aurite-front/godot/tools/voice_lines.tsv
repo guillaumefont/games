@@ -30,3 +30,15 @@ fusion	-	-	Four become one.
 naval_ready	Naval unit ready.	Boat's in the water!	A child of the deep awakens.
 air_ready	Aircraft ready.	Bird's in the air!	A child of the sky awakens.
 transport_attack	Transport under attack.	They're on the transport!	They strike at the Leviathan.
+ord_attack	Engaging.	Get stuck in, lads!	We go to feed.
+ord_move	Moving out.	On our way!	We walk.
+ord_hold	Holding position.	Dig in, we hold here!	We take root here.
+ord_flank_l	Flanking left.	Round the left, go!	Left, around them.
+ord_flank_r	Flanking right.	Round the right, go!	Right, around them.
+ord_stop	All stop.	Halt!	We are still.
+ord_home	Falling back to base.	Back to the Hearth!	Back to the Garden.
+ord_scatter	Spreading out.	Scatter!	We scatter like seed.
+ord_regroup	Regrouping.	On me, form up!	We gather.
+ord_nofire	Holding fire.	Hold your fire!	We keep silent.
+ord_fire	Weapons free.	Let 'em have it!	Sing, all of you.
+ord_again	Say again, Commander?	Come again, chief?	We did not hear you.

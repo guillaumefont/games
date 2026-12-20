@@ -296,6 +296,8 @@ func _ready():
 		print("ONLY ", choir_tests(s, h, OS.get_environment("AF_ONLY") == "choirsoak")); get_tree().quit(0); return
 	if OS.get_environment("AF_ONLY") == "vanguard":
 		print("ONLY ", vanguard_tests(s, h)); get_tree().quit(0); return
+	if OS.get_environment("AF_ONLY") == "voiceorders":
+		print("ONLY ", voice_order_tests(s, h)); get_tree().quit(0); return
 	if OS.get_environment("AF_ONLY") == "orders":
 		print("ONLY ", order_tests(s, h)); get_tree().quit(0); return
 	if OS.get_environment("AF_ONLY") == "perf":   # cost of vision on every mission with raised ground (cached, and all sight lists rebuilt)
@@ -410,6 +412,7 @@ func _ready():
 	if not tutorial_tests(s, h): get_tree().quit(1); return
 	if not squad_tests(s, h): get_tree().quit(1); return
 	if not order_tests(s, h): get_tree().quit(1); return
+	if not voice_order_tests(s, h): get_tree().quit(1); return
 	if not gfx_tests(): get_tree().quit(1); return
 	if not voice_tests(s, h): get_tree().quit(1); return
 	if not map_tests(s, h): get_tree().quit(1); return
@@ -1341,6 +1344,115 @@ func _ofail(msg: String) -> bool:
 	print("ORDER TEST FAILED: ", msg); return false
 
 ## Unit orders from the side panel: Hold ground (fights only what is in reach), Hold fire, JUMP and the Scrapper's strip.
+## Voice orders (scripts/orders.gd): the words a general says become the right WHO / WHAT / WHERE, places are found on
+## the map, and hold-a-place and flank carry on after the first move. AF_ONLY=voiceorders.
+func voice_order_tests(s, h) -> bool:
+	var O = preload("res://scripts/orders.gd").new()
+	var Ostat = preload("res://scripts/orders.gd")
+	var ctx: Dictionary = Ostat.names(D, "vanguard")
+	# [said, who, what, extra checks "key=value"...]; "-" = no order understood; several clauses split by "|"
+	var corpus := [
+		["flank left", "", "flank", "side=left"],
+		["plank right", "", "flank", "side=right"],
+		["all army attack the north base", "all", "attack", "dir=north", "base=enemy"],
+		["tanks hold the bridge", "cat:veh", "hold", "kind=cross"],
+		["thanks hold the bridge", "cat:veh", "hold", "kind=cross"],
+		["infantry fall back", "cat:inf", "home"],
+		["everyone stop", "all", "stop"],
+		["hold fire", "", "nofire"],
+		["weapons free", "", "fire"],
+		["hold", "", "hold"],
+		["uh okay troops go to the east ridge please", "cat:inf", "move", "dir=east", "kind=high"],
+		["squad two attack", "sq:2", "attack"],
+		["attack there", "", "attack", "there=true"],
+		["charge!", "", "attack"],
+		["atack the enemy", "", "attack", "enemy=true"],
+		["send the troopers to the ford", "type:rifle", "move", "kind=cross"],
+		["air units strike the enemy yard", "cat:air", "attack", "base=enemy"],
+		["the rest regroup", "rest", "regroup"],
+		["scatter", "", "scatter"],
+		["fleet move to the middle", "cat:sea", "move", "dir=middle"],
+		["defend our base", "", "hold", "base=own"],
+		["go", "", "move", "missing=where"],
+		["tanks the bridge", "cat:veh", "", "missing=what"],
+		["banana", "-", ""],
+	]
+	for row in corpus:
+		var r: Dictionary = O.parse([row[0]], ctx)
+		if row[1] == "-":
+			if r.orders.size(): return _vofail2("'%s' became an order: %s" % [row[0], r.orders])
+			continue
+		if r.orders.size() != 1: return _vofail2("'%s' gave %d orders: %s" % [row[0], r.orders.size(), r.orders])
+		var c: Dictionary = r.orders[0]
+		if (",".join(c.who)) != row[1]: return _vofail2("'%s' who %s, wanted %s" % [row[0], c.who, row[1]])
+		if c.what != row[2]: return _vofail2("'%s' what %s, wanted %s" % [row[0], c.what, row[2]])
+		for k in range(3, row.size()):
+			var kv: PackedStringArray = String(row[k]).split("=")
+			if str(c[kv[0]]) != kv[1]: return _vofail2("'%s' %s = %s, wanted %s %s %s" % [row[0], kv[0], c[kv[0]], kv[1], c, r.words])
+		if c.missing == "" and not String(row[2]).is_empty() and Ostat.card_parts(c, D)[1] == "?": return _vofail2("no card verb for " + c.what)
+	# two orders in one breath, and the best of the engine's guesses
+	var two: Dictionary = O.parse(["tanks hold the bridge, infantry flank right"], ctx)
+	if two.orders.size() != 2 or two.orders[0].what != "hold" or two.orders[1].what != "flank" or two.orders[1].side != "right" or two.orders[1].who != ["cat:inf"]:
+		return _vofail2("two orders: " + str(two.orders))
+	var nb: Dictionary = O.parse(["flank lift the bridge", "flank left the bridge"], ctx)
+	if nb.orders[0].side != "left": return _vofail2("the second guess should win: " + str(nb.orders))
+	# every word on the card is marked: understood words lit, the rest dim
+	var lit: Dictionary = O.parse(["uh tanks quietly hold the north bridge"], ctx)
+	var slots: Array = lit.words.map(func(w): return w[1])
+	if slots != ["fill", "who", "", "what", "fill", "dir", "kind"]: return _vofail2("word marks " + str(lit.words))
+	# places on the river map: crossings, ore fields, each with a compass name
+	s.new_game("normal", {"fac": "vanguard", "enemy": "ashen", "seed": 95, "map": "crossing"})
+	for v in s.vis.size(): s.vis[v] = 2
+	var marks: Array = Ostat.landmarks(s, D)
+	var kinds := {}
+	for l in marks: kinds[l.kind] = kinds.get(l.kind, 0) + 1
+	print("voice orders: places ", marks.map(func(l): return l.name))
+	if kinds.get("cross", 0) < 1 or kinds.get("ore", 0) < 2: return _vofail2("places on the river map: " + str(kinds))
+	# "north crossing" is the crossing furthest north
+	var cn: Dictionary = O.parse(["move to the north crossing"], ctx).orders[0]
+	var pn: Dictionary = Ostat.place_for(s, cn, [], {"marks": marks, "cam": Vector2(1000, 1000)})
+	var cs: Dictionary = O.parse(["move to the south crossing"], ctx).orders[0]
+	var ps: Dictionary = Ostat.place_for(s, cs, [], {"marks": marks, "cam": Vector2(1000, 1000)})
+	if kinds.cross > 1 and pn.p.y > ps.p.y: return _vofail2("north crossing %s is south of the south one %s" % [pn.p, ps.p])
+	# who: categories and types out of the army
+	for e in s.ents:
+		if e.team == 1: e.alive = false
+	s.ents = s.ents.filter(func(e): return e.alive)
+	var x := 20.0 * D.T + 16; var y := 40.0 * D.T + 16
+	var r1 = s.spawn_unit(0, "rifle", x, y); var r2 = s.spawn_unit(0, "rifle", x + D.T, y); var tk = s.spawn_unit(0, "tank", x, y + D.T)
+	var inf: Array = Ostat.units_for(s, O.parse(["infantry stop"], ctx).orders[0], {"sel": []})
+	if inf.size() < 2 or not inf.has(r1) or inf.has(tk): return _vofail2("infantry picked " + str(inf.map(func(e): return e.type)))
+	var picked: Array = Ostat.units_for(s, O.parse(["stop"], ctx).orders[0], {"sel": [tk]})
+	if picked != [tk]: return _vofail2("no WHO should mean the pick")
+	# flank: facing east, left is north (map y up)
+	var fp: Vector2 = Ostat.flank_point(s, Vector2(x, y), Vector2(x + 16 * D.T, y), "left", [r1])
+	var fr: Vector2 = Ostat.flank_point(s, Vector2(x, y), Vector2(x + 16 * D.T, y), "right", [r1])
+	if not (fp.y < y - 3 * D.T and fr.y > y + 3 * D.T): return _vofail2("flank sides %s %s" % [fp, fr])
+	# hold-a-place: walk there, then Hold ground on the spot
+	var to := Vector2(x + 6 * D.T, y)
+	s.group_move([r2], to.x, to.y, "move"); r2.then = {"o": "hold"}
+	for i in 400:
+		s.step(0.05)
+		if r2.hold: break
+	if not r2.hold or Vector2(r2.x, r2.y).distance_to(to) > 1.5 * D.T: return _vofail2("hold-a-place: hold %s at %s" % [r2.hold, Vector2(r2.x, r2.y) / D.T])
+	# flank's second leg: on arrival the unit attack-moves on to the target
+	var tgt := Vector2(x + 12 * D.T, y + 4 * D.T)
+	s.group_move([r1], x + 3 * D.T, y - 3 * D.T, "move"); r1.then = {"o": "amove", "x": tgt.x, "y": tgt.y}
+	var leg2 := false
+	for i in 600:
+		s.step(0.05)
+		if r1.order == "amove": leg2 = true; break
+	if not leg2: return _vofail2("flank: no second leg (order %s)" % r1.order)
+	# a new order drops the pending second part
+	r1.then = {"o": "hold"}; s.group_move([r1], x, y, "move")
+	if r1.then != null: return _vofail2("a new order kept the old second part")
+	print("voice orders OK: %d phrases, %d places" % [corpus.size(), marks.size()])
+	return true
+
+func _vofail2(m: String) -> bool:
+	print("VOICE ORDER TEST FAILED: ", m)
+	return false
+
 func order_tests(s, h) -> bool:
 	s.new_game("normal", {"fac": "vanguard", "enemy": "ashen", "seed": 91})
 	for e in s.ents:

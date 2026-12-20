@@ -1419,7 +1419,7 @@ func group_move(units: Array, wx: float, wy: float, order: String, face = null, 
 		if u.intun > 0:
 			if u.tun != null: u.tun.dest = sl; u.tun.order = order; u.face = face
 			continue
-		u.order = order; u.target = null; u.auto = false; u.guard = null; u.face = face; u.board = null; u.unl = null; u.run = 0
+		u.order = order; u.target = null; u.auto = false; u.guard = null; u.face = face; u.board = null; u.unl = null; u.run = 0; u.then = null
 		if u.d.harv: u.hs = "manual"
 		set_path(u, sl.x, sl.y)
 		plan_tunnel(u, sl)
@@ -1466,10 +1466,21 @@ func follow_esc(u: Ent, dt: float) -> bool:
 	u.path = []
 	return false
 
+## Voice orders (scripts/orders.gd): the second part of an order, when the first move ends. "hold" = Hold ground
+## on the spot it reached; "amove" = attack-move on (a flank's second leg).
+func arrive_then(u: Ent) -> void:
+	var t: Dictionary = u.then
+	u.then = null
+	if t.o == "hold":
+		u.hold = true; u.guard = Vector2(u.x, u.y)
+	elif t.o == "amove":
+		group_move([u], t.x, t.y, "amove")
+		if t.has("hold"): u.then = {"o": "hold"}
+
 func attack_order(units: Array, t: Ent) -> void:
 	for u in units:
 		if u.d.dmg == 0 or not can_hit(u.d, t) or u.intun > 0: continue
-		u.order = "attack"; u.target = t; u.auto = false; u.path = []; u.rp = 0.0; u.face = null; u.tun = null; u.board = null; u.unl = null
+		u.order = "attack"; u.target = t; u.auto = false; u.path = []; u.rp = 0.0; u.face = null; u.tun = null; u.board = null; u.unl = null; u.then = null
 
 func eng_order(us: Array, b: Ent) -> void:
 	for u in us:
@@ -2079,6 +2090,7 @@ func upd_unit(u: Ent, dt: float) -> void:
 		moving = move_unit(u, dt)
 		if u.path.is_empty() and u.order != "none":
 			u.order = "none"; u.guard = Vector2(u.x, u.y)
+			if u.then != null: arrive_then(u)
 		if not moving and u.face != null:
 			u.ang = turn_to(u.ang, u.face, (18.0 if d.armor == "inf" else 3.0) * dt)
 			if d.turret: u.tang = turn_to(u.tang, u.ang, 3 * dt)

@@ -10,6 +10,7 @@ const Tutor := preload("res://scripts/tutorial.gd")   # in-campaign tutorial: un
 const Squads := preload("res://scripts/squads.gd")  # squads on the bottom strip
 const GFX := preload("res://scripts/gfx.gd")    # graphics level: Low, Medium, High
 const Radar := preload("res://scripts/radar.gd")
+const Orders := preload("res://scripts/orders.gd")   # voice orders: words -> orders (the phone hears, this reads)
 const Radial := preload("res://scripts/radial.gd")   # the corner wheel and the structure rings  # radar mode: the whole map as icons when zoomed far out
 
 var S: Sim
@@ -61,6 +62,15 @@ var preview_slots: Array = []
 var pv_from = null
 var pv_to = null
 var sq := Squads.new()           # squads on the bottom strip (scripts/squads.gd)
+var vo := Orders.new()           # voice orders (scripts/orders.gd)
+var vo_marks: Array = []         # named places of this map (crossings, high ground, ore fields)
+var vo_names := {}               # spoken unit and building names of the player's army
+var vo_card := {}                # the understood-order card on screen: what was heard, what it became, how to undo
+var vo_last: Array = []          # ids of the units the last voice order went to ("the rest")
+var vo_listen := false           # TALK held (or the typing box open): place names show on the map
+var vo_live := ""                # words heard so far while TALK is held
+var vo_tap = null                # world point tapped while TALK is held: "there"
+var vo_box: LineEdit = null      # typed orders (desktop: Enter), the same path as speech
 var sel_src := ""                # "all", "sq" or "new" while the selection is (part of) what a chip picked, else ""
 var sel_set: Array = []          # what that chip picked
 var sq_full_t := -99.0           # when the "five squads" warning last showed
@@ -457,7 +467,7 @@ func on_region(_id: String) -> void:
 
 ## The ground changed (Sim.change_terrain): redraw it.
 func on_terrain() -> void:
-	V.rebuild_terrain(); V.upd_fog()
+	V.rebuild_terrain(); V.upd_fog(); vo_marks = Orders.landmarks(S, D)
 
 func add_scorch(x: float, y: float, r: float) -> void:
 	V.add_scorch(x, y, r)
@@ -880,6 +890,7 @@ func new_game(d: String, opt: Dictionary) -> void:
 	if icons_for != S.teams[0].fac and not headless: render_icons(S.teams[0].fac)
 	_setup_producers(); ctx_key = ""; peek = false; refresh_panel(true); update_cmd(); end_placing()
 	_obj_vis()
+	vo_setup()
 	tut.start(S.mission)
 	if S.mission: toast(S.mission.title, "gold")
 	else:
@@ -1229,7 +1240,7 @@ func cmd_btn(k: String) -> void:
 		"stop":
 			for u in S.sel:
 				if u.kind == "u":
-					u.path = []; u.order = "none"; u.target = null; u.guard = Vector2(u.x, u.y); u.face = null
+					u.path = []; u.order = "none"; u.target = null; u.guard = Vector2(u.x, u.y); u.face = null; u.then = null
 					if u.d.harv: u.hs = "idle"
 		"desel": S.set_sel([])
 		"hold", "nofire":
@@ -1676,6 +1687,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 		var k: String = OS.get_keycode_string(ev.keycode).to_lower()
 		keys[k] = ev.pressed
 		if ev.pressed and not ev.echo and ev.keycode >= KEY_1 and ev.keycode <= KEY_5: squad_tap(ev.keycode - KEY_0)
+		if ev.pressed and not ev.echo and (ev.keycode == KEY_ENTER or ev.keycode == KEY_KP_ENTER): vo_type()
 		if ev.pressed and ev.keycode == KEY_ESCAPE:
 			if placing != null: end_placing()
 			elif amove: amove = false; update_cmd()
@@ -1690,6 +1702,9 @@ func _zoom_at(p: Vector2, f: float) -> void:
 
 func _down(id: int, p: Vector2, mouse: bool, button: int) -> void:
 	if not _in_view(p): return
+	if vo_card_tap(p): return
+	if vo_listen and not mouse:
+		vo_tap = V.s2w(p.x, p.y); ring(vo_tap.x, vo_tap.y, Color("8fd3ff")); return
 	ptrs[id] = p
 	if ptrs.size() == 2:
 		var v := ptrs.values(); var a: Vector2 = v[0]; var b: Vector2 = v[1]
@@ -1886,6 +1901,7 @@ func draw_hud(c: Control) -> void:
 	if placing != null and D.rule(S.fac_of(0), "place") == "signal": _draw_signal(c)
 	if D.rule(S.fac_of(0), "place") == "hum" and (placing != null or S.sel.any(func(e): return e.team == 0 and e.d.get("hum", 0.0) > 0)): _draw_hum(c)
 	_draw_mission_marks(c)
+	_draw_vo(c)
 	# floating "+N" aurite numbers (refinery deliveries, sales)
 	for p in S.parts:
 		if p.k != "txt": continue
@@ -2011,6 +2027,224 @@ func render_icons(fac: String) -> void:
 	vp.queue_free()
 
 # ---------------- loop ----------------
+# ---------------- voice orders (scripts/orders.gd) ----------------
+## Guillaume 2026-12-20: speak broad orders as a general ("flank left", "hold the bridge"), at no cost per order
+## (the phone's own speech engine, nothing else), and always show what was understood. Plan: Claude Doc
+## "Voice orders for generals: plan".
+const VO_SHOW := 3.5        # seconds the understood-order card stays (a tap on it inside that time undoes the order)
+const VO_COL := {"who": Color("f0c23f"), "what": Color("7fd68e"), "attack": Color("ff7a6a"), "where": Color("8fd3ff"), "dim": Color(0.62, 0.64, 0.58, 0.75), "bad": Color("ffb35a")}
+
+func _vo_now() -> float:
+	return Time.get_ticks_msec() * 0.001
+
+## Per match: the map's named places and the spoken names of the player's units and buildings.
+func vo_setup() -> void:
+	vo_marks = Orders.landmarks(S, D)
+	vo_names = Orders.names(D, S.teams[0].fac)
+	vo_card = {}; vo_last = []; vo_listen = false; vo_live = ""; vo_tap = null
+
+## The recognizer's guesses (best first), or typed words. Reads them, runs each understood order and shows the card.
+func voice_order(guesses: Array) -> void:
+	if S == null or S.teams.is_empty() or S.cine or S.over: return
+	if vo_names.is_empty(): vo_setup()
+	var r: Dictionary = vo.parse(guesses, vo_names)
+	var rows: Array = []; var undo: Array = []; var draws: Array = []; var ack := ""
+	for c in r.orders:
+		var row: Array = Orders.card_parts(c, D)
+		if c.missing != "":
+			if c.missing == "what": row[1] = ""
+			rows.append(row + ["SAY AGAIN: WHICH ORDER?" if c.missing == "what" else "SAY AGAIN: WHERE?"]); continue
+		var why := _vo_run(c, undo, draws)
+		if c.has("place"): row[2] = String(c.place).to_upper()   # the place it found, by its map name
+		rows.append(row + [why])
+		if why == "" and ack == "": ack = "ord_" + (c.what + ("_r" if c.side == "right" else "_l") if c.what == "flank" else c.what)
+	if rows.is_empty(): rows.append(["", "", "", "SAY AGAIN?"])
+	vo_card = {"t": _vo_now(), "heard": r.heard, "words": r.words, "rows": rows, "undo": undo, "draws": draws, "rect": Rect2()}
+	say(ack if ack != "" else "ord_again")
+	if ack == "": sfx("click")
+	vo_tap = null
+	print("VOICE ", r.heard, " -> ", rows)
+
+## Runs one understood order; "" when it went out, else why not (shown on the card).
+func _vo_run(c: Dictionary, undo: Array, draws: Array) -> String:
+	var units: Array = Orders.units_for(S, c, {"sel": S.sel, "last": vo_last, "squads": func(n): return sq.members(S, n)})
+	if c.what in ["attack", "hold", "flank", "nofire", "fire"]:
+		var armed := units.filter(func(u): return u.d.dmg > 0)
+		if armed.size(): units = armed
+	if units.is_empty(): return "NO UNITS FOR THAT"
+	for u in units: undo.append(_vo_snap(u))
+	var from := Orders.centre(units)
+	sel_src = "all" if c.who.has("all") else ""
+	S.set_sel(units)
+	amove = false
+	match c.what:
+		"stop", "home", "scatter": cmd_btn(c.what)
+		"nofire", "fire":
+			for u in units:
+				u.nofire = c.what == "nofire"
+				if u.nofire and u.auto: u.target = null; u.auto = false
+			update_cmd()
+		"regroup":
+			command(null, from.x, from.y, units)
+			draws.append({"k": "regroup", "to": from})
+		_:
+			var pl: Dictionary = Orders.place_for(S, c, units, {"marks": vo_marks, "tap": vo_tap, "cam": Vector2(V.cam_x, V.cam_y)})
+			var p = pl.p
+			if pl.has("name"): c.place = pl.name
+			if p == null:
+				if c.what != "hold": undo.resize(undo.size() - units.size()); return String(pl.get("why", "NO PLACE")).to_upper()
+				p = from
+			match c.what:
+				"attack":
+					if pl.ent != null: command(pl.ent, p.x, p.y, units)
+					else: amove = true; command(null, p.x, p.y, units)
+					draws.append({"k": "attack", "from": from, "to": p})
+				"move":
+					command(null, p.x, p.y, units)
+					draws.append({"k": "move", "from": from, "to": p})
+				"hold":
+					if (p as Vector2).distance_to(from) < 2.5 * T:
+						for u in units: u.hold = true; u.guard = Vector2(u.x, u.y); u.then = null
+					else:
+						command(null, p.x, p.y, units)
+						for u in units: u.then = {"o": "hold"}
+					draws.append({"k": "hold", "from": from, "to": p})
+				"flank":
+					var wp: Vector2 = Orders.flank_point(S, from, p, c.side, units)
+					command(null, wp.x, wp.y, units)
+					for u in units:
+						var ofs := Vector2.ZERO
+						if u.dest != null: ofs = (Vector2(u.dest.x + 0.5, u.dest.y + 0.5) * T - wp).limit_length(3.0 * T)
+						u.then = {"o": "amove", "x": clampf(p.x + ofs.x, T, D.WW - T), "y": clampf(p.y + ofs.y, T, D.WH - T)}
+					draws.append({"k": "flank", "from": from, "via": wp, "to": p})
+	vo_last = units.map(func(u): return u.id)
+	return ""
+
+func _vo_snap(u: Ent) -> Dictionary:
+	return {"e": u, "path": u.path.duplicate(), "order": u.order, "target": u.target, "auto": u.auto, "guard": u.guard, "dest": u.dest,
+		"face": u.face, "hold": u.hold, "nofire": u.nofire, "then": u.then}
+
+## A tap on the card while it shows: the order is taken back and the units go back to what they were doing.
+func vo_card_tap(p: Vector2) -> bool:
+	if vo_card.is_empty() or _vo_now() - vo_card.t > VO_SHOW or not (vo_card.rect as Rect2).has_point(p): return false
+	if vo_card.undo.is_empty(): vo_card = {}; return true
+	for s in vo_card.undo:
+		var u: Ent = s.e
+		if not u.alive: continue
+		u.path = s.path; u.order = s.order; u.target = s.target; u.auto = s.auto; u.guard = s.guard; u.dest = s.dest
+		u.face = s.face; u.hold = s.hold; u.nofire = s.nofire; u.then = s.then
+	vo_card = {"t": _vo_now(), "heard": "", "words": [], "rows": [["", "ORDER CANCELLED", "", ""]], "undo": [], "draws": [], "rect": Rect2()}
+	sfx("click"); buzz(10); update_cmd()
+	return true
+
+## Desktop and tests: Enter opens a box to type an order, read exactly like speech.
+func vo_type() -> void:
+	if S == null or S.teams.is_empty() or paused or S.cine: return
+	if vo_box == null:
+		vo_box = LineEdit.new()
+		vo_box.placeholder_text = "Order, e.g. tanks hold the north bridge"
+		vo_box.custom_minimum_size = Vector2(420, 34)
+		vo_box.add_theme_font_override("font", U.f_disp)
+		vo_box.text_submitted.connect(func(t: String):
+			vo_box.hide(); vo_listen = false
+			if t.strip_edges() != "": voice_order([t]))
+		vo_box.focus_exited.connect(func(): vo_box.hide(); vo_listen = false)
+		U.add_child(vo_box)
+	var vr := V.view_rect()
+	vo_box.position = Vector2(vr.size.x / 2 - 210, vr.end.y - U.ins_b - 150)
+	vo_box.text = ""; vo_box.show(); vo_box.grab_focus(); vo_listen = true
+
+## The card (heard words lit by what they meant, then WHO · WHAT · WHERE per order), the orders drawn on the map,
+## and, while listening, the names of the places you can say.
+func _draw_vo(c: Control) -> void:
+	var f: Font = U.f_disp; var vr := V.view_rect()
+	if vo_listen:
+		for l in vo_marks:
+			if not Orders._known(S, l): continue
+			var q := V.w2s(l.p.x, l.p.y, S.h_at(l.p.x, l.p.y) + 0.4)
+			if q.z < 0 or not vr.has_point(Vector2(q.x, q.y)): continue
+			var txt := String(l.name).to_upper()
+			var tw := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+			c.draw_rect(Rect2(q.x - tw / 2 - 6, q.y - 15, tw + 12, 19), Color(0.05, 0.06, 0.045, 0.72))
+			c.draw_string(f, Vector2(q.x - tw / 2, q.y), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, VO_COL.where)
+		var live := "LISTENING..." if vo_live == "" else vo_live
+		var lw := f.get_string_size(live, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+		var lr := Rect2(vr.size.x / 2 - lw / 2 - 16, vr.end.y - U.ins_b - 110, lw + 32, 30)
+		c.draw_style_box(UI.cut(Color(0.055, 0.062, 0.045, 0.9), Color(VO_COL.where, 0.8), 1, 8, 0), lr)
+		c.draw_string(f, Vector2(lr.position.x + 16, lr.position.y + 21), live, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE)
+	if vo_card.is_empty(): return
+	var age: float = _vo_now() - vo_card.t
+	if age > VO_SHOW: vo_card = {}; return
+	var a := clampf((VO_SHOW - age) / 0.5, 0.0, 1.0)
+	# the orders on the map: arrows (move, attack), a dog-leg (flank), a ring (hold)
+	for d in vo_card.draws:
+		var col: Color = VO_COL.attack if d.k in ["attack", "flank"] else VO_COL.what
+		col.a = a
+		var pts: Array = []
+		for k in ["from", "via", "to"]:
+			if d.has(k):
+				var w: Vector2 = d[k]; var q := V.w2s(w.x, w.y, S.h_at(w.x, w.y) + 0.2)
+				if q.z > 0: pts.append(Vector2(q.x, q.y))
+		if pts.size() >= 2:
+			c.draw_polyline(PackedVector2Array(pts), col, 3.0, true)
+			var e: Vector2 = pts[-1]; var dv: Vector2 = (e - pts[-2]).normalized()
+			if dv != Vector2.ZERO: c.draw_colored_polygon(PackedVector2Array([e, e - dv * 14 + dv.orthogonal() * 7, e - dv * 14 - dv.orthogonal() * 7]), col)
+		if d.k in ["hold", "regroup"] and pts.size():
+			c.draw_arc(pts[-1], 22.0, 0, TAU, 32, col, 3.0, true)
+	# the card
+	var lines: Array = []   # [[text, colour]] per line
+	var heard: Array = []
+	for wd in vo_card.words:
+		var col: Color = VO_COL.dim
+		match wd[1]:
+			"who": col = VO_COL.who
+			"what": col = VO_COL.what
+			"dir", "kind", "base", "bld", "there", "enemy", "side": col = VO_COL.where
+		heard.append([String(wd[0]).to_upper(), col])
+	var w0 := 0.0
+	for h in heard: w0 += f.get_string_size(h[0] + " ", HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+	for row in vo_card.rows:
+		var parts: Array = []
+		if row[0] != "": parts.append([row[0], VO_COL.who])
+		if row[1] != "": parts.append([row[1], VO_COL.attack if row[1].begins_with("ATTACK") or row[1].begins_with("FLANK") else VO_COL.what])
+		if row[2] != "": parts.append([row[2], VO_COL.where])
+		if row[3] != "": parts.append([row[3], VO_COL.bad])
+		lines.append(parts)
+	var wmax := w0
+	for parts in lines:
+		var lw := 0.0
+		for p in parts: lw += f.get_string_size(p[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x + 26
+		wmax = maxf(wmax, lw)
+	var can_undo: bool = not vo_card.undo.is_empty()
+	var hint := "TAP TO UNDO" if can_undo else ""
+	wmax = maxf(wmax, f.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x)
+	var h := 16.0 + (22.0 if heard.size() else 0.0) + lines.size() * 26.0 + (16.0 if hint != "" else 0.0)
+	var r := Rect2(vr.size.x / 2 - wmax / 2 - 18, vr.end.y - U.ins_b - 64 - h, wmax + 36, h)
+	vo_card.rect = r
+	var ok: bool = vo_card.rows.any(func(x): return x[3] == "")
+	var edge: Color = VO_COL.what if ok else VO_COL.bad
+	c.draw_style_box(UI.cut(Color(0.055, 0.062, 0.045, 0.92 * a), Color(edge, 0.8 * a), 1, 8, 0), r)
+	c.draw_rect(Rect2(r.position.x, r.position.y + 8, 3, r.size.y - 8), Color(edge, a))
+	var y := r.position.y + 8
+	if heard.size():
+		var x := r.position.x + 18
+		for hw in heard:
+			var col: Color = hw[1]; col.a *= a
+			c.draw_string(f, Vector2(x, y + 14), hw[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, col)
+			x += f.get_string_size(hw[0] + " ", HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+		y += 22
+	for parts in lines:
+		var x := r.position.x + 18
+		for i in parts.size():
+			var col: Color = parts[i][1]; col.a = a
+			if i > 0:
+				c.draw_string(f, Vector2(x - 17, y + 19), "·", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(1, 1, 1, 0.5 * a))
+			c.draw_string(f, Vector2(x, y + 19), parts[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, col)
+			x += f.get_string_size(parts[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x + 26
+		y += 26
+	if hint != "":
+		c.draw_string(f, Vector2(r.position.x + 18, y + 11), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1, 1, 1, 0.55 * a))
+
 func _process(delta: float) -> void:
 	var dt: float = min(.05, delta)
 	if bc.active and not footage.is_empty():
@@ -2195,6 +2429,8 @@ func _autotest(dir: String) -> void:
 		await _height_shots(dir); get_tree().quit(); return
 	if mode == "scale":
 		await _scale_shots(dir); get_tree().quit(); return
+	if mode == "voiceorders":
+		await _vo_shots(dir); get_tree().quit(); return
 	if mode == "levels":
 		await _levels_shots(dir); get_tree().quit(); return
 	if mode == "sea":
@@ -2630,6 +2866,34 @@ func _scale_shots(dir: String) -> void:
 	V.cam_z = 1.8
 	await get_tree().create_timer(0.4).timeout
 	await _shot(dir + "/scale_close.png")
+
+## AF_MODE=voiceorders: spoken orders on the river map (typed here, read like speech): place names while listening,
+## the understood-order card and the drawn orders for a hold, a flank, two orders at once and one not understood.
+func _vo_shots(dir: String) -> void:
+	play({"fac": "vanguard", "enemy": "ashen", "diff": "normal", "seed": 95, "map": "crossing"})
+	for v in S.vis.size(): S.vis[v] = 2
+	for e in S.ents:
+		if e.team == 1 and e.kind == "u": e.alive = false
+	var hq: Ent = S.find_hq(0)
+	var x0: float = hq.x + T * 6; var y0: float = hq.y - T * 6
+	for i in 4:
+		S.spawn_unit(0, "tank", x0 + i * T, y0)
+		S.spawn_unit(0, "rifle", x0 + i * T, y0 + T * 1.5)
+		S.spawn_unit(0, "rifle", x0 + i * T, y0 + T * 2.2)
+	var foe := S.spawn_unit(1, "tank", x0 + T * 5, y0 - T * 4); foe.post = true; foe.d = foe.d.duplicate(); foe.d.dmg = 0
+	S.update_vision(); V.fog_clear(true)
+	V.cam_z = 0.75; V.center_on(x0 + T * 5, y0 - T * 4)
+	await get_tree().create_timer(0.6).timeout
+	vo_listen = true; vo_live = "tanks hold the central ford"
+	await get_tree().create_timer(0.3).timeout
+	await _shot(dir + "/vo_1_listening.png")
+	vo_listen = false; vo_live = ""
+	var says := ["tanks hold the central ford", "infantry flank left", "tanks hold the ford, infantry flank right", "banana the bridge", "everyone go"]
+	for i in says.size():
+		voice_order([says[i]])
+		await get_tree().create_timer(0.5).timeout
+		await _shot(dir + "/vo_%d_%s.png" % [i + 2, says[i].replace(" ", "_").replace(",", "")])
+		vo_card = {}
 
 ## AF_MODE=levels: every campaign mission with raised ground, fog lifted and the HUD hidden: the whole map, then
 ## close on its first ramp. A check that cliffs, ramps and decor read well at the current level height.
