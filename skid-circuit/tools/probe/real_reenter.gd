@@ -22,6 +22,7 @@ func _init() -> void:
 		if draw:
 			tun.real_draw = 1.0
 		var c := Sim.Car.new()
+		c.is_player = true
 		var p0 := t.pos(0)
 		c.x = p0.x; c.y = p0.y; c.h = t.heading(0); c.va = c.h
 		c.vx = cos(c.h) * 22.0; c.vy = sin(c.h) * 22.0; c.s = 22.0

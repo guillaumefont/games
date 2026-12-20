@@ -211,6 +211,7 @@ func real_physics() -> void:
 	tun.physics = "real"
 	tun.real = {"foot_hot": 10.0}  # open ground over a real track: don't brake for its bends here
 	var c := Sim.Car.new()
+	c.is_player = true
 	var t100 := 0.0
 	for k in int(12.0 / Sim.PHYS_DT):
 		Sim.step_car(c, Sim.PHYS_DT, tun, t)
@@ -222,6 +223,7 @@ func real_physics() -> void:
 	var angles := []
 	for w in [0.2, 0.5, 0.8]:
 		c = Sim.Car.new()
+		c.is_player = true
 		c.s = 25.0; c.vx = 25.0
 		c.in_analog = true
 		c.in_steer = w
@@ -242,8 +244,10 @@ func real_physics() -> void:
 	# the wheel draws the curve (Guillaume, 2026-12-20: "bring up the assistance. So it's usable"; "freedom
 	# to draw a curve"): a held wheel gives a steady curve, tighter the more it is turned
 	var radii := []
-	for w in [0.3, 0.6, 0.9]:
+	# (0.8 at most: past it the wheel is the hairpin help, a pivot, not a curve to hold)
+	for w in [0.3, 0.6, 0.8]:
 		c = Sim.Car.new()
+		c.is_player = true
 		c.s = 25.0; c.vx = 25.0
 		c.in_analog = true
 		c.in_steer = w
@@ -257,7 +261,7 @@ func real_physics() -> void:
 				ks.append(absf(Sim.wrap_angle(c.va - va0)) / maxf(0.01, c.s * Sim.PHYS_DT))
 		ks.sort()
 		radii.append([1.0 / ks[ks.size() / 2], ks[ks.size() / 10] / ks[ks.size() * 9 / 10]])
-	check(radii[0][0] > radii[1][0] and radii[1][0] > radii[2][0] and radii[2][1] > 0.6 and radii[1][1] > 0.6, "realistic, wheel draws the curve: held 0.3/0.6/0.9 -> radius %.0f/%.0f/%.0f m (steady %.2f/%.2f/%.2f)" % [radii[0][0], radii[1][0], radii[2][0], radii[0][1], radii[1][1], radii[2][1]])
+	check(radii[0][0] > radii[1][0] and radii[1][0] > radii[2][0] and radii[2][1] > 0.6 and radii[1][1] > 0.6, "realistic, wheel draws the curve: held 0.3/0.6/0.8 -> radius %.0f/%.0f/%.0f m (steady %.2f/%.2f/%.2f)" % [radii[0][0], radii[1][0], radii[2][0], radii[0][1], radii[1][1], radii[2][1]])
 	check(angles[0] < 6.0 and angles[1] > 12.0 and angles[2] > angles[1] and angles[2] < 60.0, "realistic: a held wheel holds a slide angle (0.2/0.5/0.8 -> %.0f/%.0f/%.0f deg)" % angles)
 	var off := 0.0
 	var laps := 0

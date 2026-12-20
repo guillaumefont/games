@@ -472,3 +472,13 @@ physics, drafting, road dirt".
   (steady and shaky thumb): 0.6/0.75/0.9 hold 30/35/39-40 degrees, +-0-3. Tried and dropped: a yaw-rate
   inverse-dynamics help (steadiest, but held the angle against the thumb's line, car ran wide), steering
   the rear force direction directly, less side grip while spinning. Tarmac rivals ~4 trips off a race.
+
+## Realistic physics: hairpins, swing, flick (2026-12-20)
+Borrowed from arcade racers (Kenney's Starter Kit Racing sets the car's turn rate straight from the stick):
+- Hairpins (`hairpin_*`, shared with rivals): past 0.8 of the wheel the tyres get up to +100% front / +50% rear grip and
+  the slide asks for up to 63 degrees. Judge with `tools/probe/real_hairpin.gd` (time and width of a 180).
+- Swing (`swing_*`, player only): when the wheel asks for more angle than the car has, the car is helped to rotate
+  toward it. Rivals plan on the tyres' own pace and went off 3x as often with it, so it is gated on `is_player`;
+  probes that model the player set `c.is_player = true`. Judge with `tools/probe/real_reenter.gd`.
+- Flick (`flick_angle`, shared): a slide under 0.3 rad with the wheel hard the other way is let go, so it kicks the
+  wheel's way instead of being caught.
