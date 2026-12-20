@@ -1150,6 +1150,13 @@ const CLEAN := {
 	"grip": 1.0, "grip_gravel": 1.2, "grip_ice": 1.4,  # x grip_g (x the ground's share): loose ground keeps
 	# a little more of its grip here, since nothing else bends the path for it
 	"push": 1.0,        # the spinning rear wheels' push in a slide, x the grip
+	# a bit of effort in, easy out (Guillaume, 2026-12-20: "it should take a bit of effort to go into
+	# a drift, but it should be slightly easier to get out of it, as soon as the car straightens out"),
+	# as a tyre does: past its peak it lets go, and once nearly straight it bites again
+	"enter_lo": 0.75,   # the tail only steps out past this share of the slide point (Skidit: slide_lo)
+	"in_k": 0.8,        # x hold while the angle grows
+	"out_k": 1.8,       # x hold while the angle comes off
+	"regrip": 0.14, "regrip_k": 2.5,  # under this slide (rad), easing off: the tyres bite, x this again
 	"slow_from": 10.0, "slow_to": 16.0,  # m/s: under slow_to the slide asked for fades out, gone at slow_from
 	"scrub": 1.6,       # side force dragging along the path, x its share (1 = a flat tyre; more: the body's scrub too)
 	"lift": 0.2,        # how much the automatic foot lifts at full lock
@@ -1190,6 +1197,10 @@ class CleanK:
 	var accel := 0.42
 	var launch := 99.0
 	var launch_s := 0.0
+	var in_k := 1.0
+	var out_k := 1.0
+	var regrip := 0.0
+	var regrip_k := 1.0
 
 
 static var _clean_ks := {}
@@ -1203,7 +1214,11 @@ static func clean_k(tun: Dictionary, ground: String) -> CleanK:
 	k.A0 = tun.grip_g * G * _ck(tun, "grip", ground)
 	k.stiff = _ck(tun, "stiff")
 	k.s0 = gk(tun, "wheel_from", ground)
-	k.lo = k.s0 * gk(tun, "slide_lo", ground)
+	k.lo = k.s0 * _ck(tun, "enter_lo")
+	k.in_k = _ck(tun, "in_k")
+	k.out_k = _ck(tun, "out_k")
+	k.regrip = _ck(tun, "regrip")
+	k.regrip_k = _ck(tun, "regrip_k")
 	k.b0 = gk(tun, "angle_from", ground)
 	k.spin = tun.spin
 	k.grip_turn = tun.grip
@@ -1275,7 +1290,15 @@ static func clean_rates(k: CleanK, wheel: float, s: float, bs: float, r: float, 
 	var lon := thrust * cos(bs) - k.scrub * absf(side * sin(bs))
 	var path_rate := lat / sp
 	# the nose: toward the angle asked for, through its turning momentum
-	var r_want := clampf(path_rate + k.hold * wrap_angle(want - bs), -k.lim, k.lim)
+	# into a slide at in_k of the hold rate; out of it (the wheel asks for less than there is) at
+	# out_k, and once nearly straight the tyres bite and pull it the rest of the way at regrip_k more
+	var err := wrap_angle(want - bs)
+	var kh := k.hold * k.in_k
+	if absf(want) < absf(bs) or signf(want) != signf(bs):
+		kh = k.hold * k.out_k
+		if absf(bs) < k.regrip and absf(want) < k.regrip:
+			kh *= k.regrip_k
+	var r_want := clampf(path_rate + kh * err, -k.lim, k.lim)
 	r += (r_want - r) * minf(1.0, k.yaw * dt)
 	return [path_rate, r, lon, thr, under]
 

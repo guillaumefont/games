@@ -519,3 +519,9 @@ Physics "Skidit clean" (`physics` = `clean`, `Sim._step_clean`); Skidit stays th
   tj={"physics":"clean"}`): tarmac thumb 0 trips off, bends ~66/100 (Skidit 1-3, ~58); dirt/ice clumsy
   thumb goes off more than on Skidit; rivals ~60/100 a bend, ~3.4 trips off a race on tarmac, ~1.1 on dirt
   (Skidit ~69, ~1.4). Keys ramp up the wheel while held. `tests/sim_test.gd` (`clean_physics`) checks it.
+- Effort in, easy out (Guillaume, 2026-12-20, after trying it: "it should take a bit of effort to go into a
+  drift, but it should be slightly easier to get out of it, as soon as the car straightens out"): the slide only
+  starts past `enter_lo` of the slide point and the angle grows at `in_k` of the hold rate; easing off it comes
+  off at `out_k`, and under `regrip` rad the tyres bite (`regrip_k`). Still no memory: the same wheel gives the
+  same held angle either way. Test thumbs on dirt/ice went from ~20/44 trips off to ~6-8; rivals ~1.8 trips off
+  a tarmac race (was ~3.7). Keys start gentle (`clean_straight.gd`: a 0.1 s tap turns the car 0.1 degrees).
