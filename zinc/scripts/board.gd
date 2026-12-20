@@ -105,6 +105,7 @@ static func build(t: Table, spec: Dictionary) -> void:
 	t.lock_vertical = spec.get("lock", {}).get("vertical", false)
 	t.lock_tilt = float(spec.get("lock", {}).get("tilt", 0.0))
 	t.lock_lean = v2(spec.get("lock", {}).get("lean", [-1.0, 0.0])).normalized()
+	t.lock_feed = int(spec.get("lock", {}).get("feed", -1))
 	t.square_corner = spec.get("corner", "") == "square"
 	t.corner_r = float(spec.get("corner_r", 5.0))
 	_cabinet(t, spec)
