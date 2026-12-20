@@ -443,5 +443,17 @@ physics, drafting, road dirt".
   none past `foot_exit` against it); the foot keeps the rear spinning (`foot_drift`) and eases off past
   the angle; the countersteer help is a drifter's hands on the front wheels: lined up with their travel,
   plus PI on the angle (`help_kp`, `help_ki`) and damping of its swing (`help_damp`), up to `angle_kit`
-  of lock. In a slide the foot brakes for bends only when far too fast. Held wheel at 20 m/s: 0.75 holds
-  35-45 degrees, 0.9 40-49; shallower wheels swing more. Spun to a crawl the car is put back on the road.
+  of lock. In a slide the foot brakes for bends only when far too fast. Spun to a crawl the car is put
+  back on the road.
+- **A held drift must not wobble** (Guillaume, 2026-12-20: "Difficult to sustain a drift, it wobbles", then
+  "Your AI cars do it too. Don't forget the SIM"). The fix lives in `Sim._step_real`, so rivals get it too.
+  Cause: the slide-angle rate was read as `bs - c.body_slip`, which is the same angle saved last step, so
+  every damping term saw 0 and the tail swung through the angle and back in a 3-4 s cycle. Now
+  `c.slip_rate` is the real (smoothed) rate. The drift is latched (`c.slide_dir`, until under
+  `foot_slide_off`) so a swing through the slide point doesn't drop the foot and kick again; the angle
+  asked for follows the thumb at `want_follow`; the foot is proportional to the angle short
+  (`foot_angle_k`) minus the angle's growth (`foot_rate_k`), kept within `foot_min`..`foot_max` so the rear
+  never fully regrips and snaps back. `tools/probe/real_wobble.gd` prints mean +- sd per held wheel
+  (steady and shaky thumb): 0.6/0.75/0.9 hold 30/35/39-40 degrees, +-0-3. Tried and dropped: a yaw-rate
+  inverse-dynamics help (steadiest, but held the angle against the thumb's line, car ran wide), steering
+  the rear force direction directly, less side grip while spinning. Tarmac rivals ~4 trips off a race.

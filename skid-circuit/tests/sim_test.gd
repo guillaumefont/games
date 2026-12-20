@@ -226,11 +226,19 @@ func real_physics() -> void:
 		c.in_analog = true
 		c.in_steer = w
 		var ok := true
-		for k in int(2.5 / Sim.PHYS_DT):
+		var lo := 99.0
+		var hi := 0.0
+		for k in int(5.0 / Sim.PHYS_DT):
 			Sim.step_car(c, Sim.PHYS_DT, tun, t)
 			ok = ok and is_finite(c.x) and is_finite(c.r)
+			if k * Sim.PHYS_DT > 2.0:
+				lo = minf(lo, rad_to_deg(absf(c.body_slip)))
+				hi = maxf(hi, rad_to_deg(absf(c.body_slip)))
 		check(ok, "realistic: stays finite at wheel %.1f" % w)
 		angles.append(rad_to_deg(absf(c.body_slip)))
+		# Guillaume, 2026-12-20: "Difficult to sustain a drift, it wobbles"
+		if w > 0.3:
+			check(hi - lo < 10.0, "realistic: a held wheel %.1f holds the angle steady (%.0f..%.0f deg)" % [w, lo, hi])
 	check(angles[0] < 6.0 and angles[1] > 12.0 and angles[2] > angles[1] and angles[2] < 60.0, "realistic: a held wheel holds a slide angle (0.2/0.5/0.8 -> %.0f/%.0f/%.0f deg)" % angles)
 	var off := 0.0
 	var laps := 0
