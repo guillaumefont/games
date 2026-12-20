@@ -239,6 +239,25 @@ func real_physics() -> void:
 		# Guillaume, 2026-12-20: "Difficult to sustain a drift, it wobbles"
 		if w > 0.3:
 			check(hi - lo < 10.0, "realistic: a held wheel %.1f holds the angle steady (%.0f..%.0f deg)" % [w, lo, hi])
+	# the wheel draws the curve (Guillaume, 2026-12-20: "bring up the assistance. So it's usable"; "freedom
+	# to draw a curve"): a held wheel gives a steady curve, tighter the more it is turned
+	var radii := []
+	for w in [0.3, 0.6, 0.9]:
+		c = Sim.Car.new()
+		c.s = 25.0; c.vx = 25.0
+		c.in_analog = true
+		c.in_steer = w
+		var dtun: Dictionary = tun.duplicate()
+		dtun.real_draw = 1.0
+		var ks := []
+		for k in int(6.0 / Sim.PHYS_DT):
+			var va0 := c.va
+			Sim.step_car(c, Sim.PHYS_DT, dtun, t)
+			if k * Sim.PHYS_DT > 3.0:
+				ks.append(absf(Sim.wrap_angle(c.va - va0)) / maxf(0.01, c.s * Sim.PHYS_DT))
+		ks.sort()
+		radii.append([1.0 / ks[ks.size() / 2], ks[ks.size() / 10] / ks[ks.size() * 9 / 10]])
+	check(radii[0][0] > radii[1][0] and radii[1][0] > radii[2][0] and radii[2][1] > 0.6 and radii[1][1] > 0.6, "realistic, wheel draws the curve: held 0.3/0.6/0.9 -> radius %.0f/%.0f/%.0f m (steady %.2f/%.2f/%.2f)" % [radii[0][0], radii[1][0], radii[2][0], radii[0][1], radii[1][1], radii[2][1]])
 	check(angles[0] < 6.0 and angles[1] > 12.0 and angles[2] > angles[1] and angles[2] < 60.0, "realistic: a held wheel holds a slide angle (0.2/0.5/0.8 -> %.0f/%.0f/%.0f deg)" % angles)
 	var off := 0.0
 	var laps := 0
