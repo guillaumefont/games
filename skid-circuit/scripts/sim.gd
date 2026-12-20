@@ -892,6 +892,9 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 	if tun.get("physics", "") == "real":
 		_step_real(c, dt, tun, t)
 		return
+	if tun.get("physics", "") == "clean":
+		_step_clean(c, dt, tun, t)
+		return
 	# collisions may have changed the velocity: read it back
 	c.s = sqrt(c.vx * c.vx + c.vy * c.vy)
 	if c.s > 0.05:
@@ -1127,6 +1130,216 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 	c.x += c.vx * dt
 	c.y += c.vy * dt
 
+	_after_move(c, dt, tun, t, ao, tangent, slide)
+
+
+## Skidit, rebuilt clean (Guillaume, 2026-12-20, after a critique of the Skidit model as a pile of
+## patches: "go for rebuild"). Settings > Physics "Skidit clean". The same idea as Skidit (the wheel
+## asks for a slide angle) with one small model under it and no special cases:
+##  - The wheel asks for a slide angle (`clean_want`: one curve, the same going in and coming out)
+##    plus the little slip a grip turn needs. Nothing knows where the road goes.
+##  - The nose turns toward that angle through one layer of turning momentum: the yaw rate eases to
+##    the rate wanted at `yaw_<ground>` per second, so the car has weight to throw and to catch.
+##  - The tyres: sideways slip makes a side force, `stiff` x slip up to the grip (`grip_g` x the
+##    ground), across the nose. Across the path it bends the path; along the path it scrubs speed. The
+##    drive pushes along the nose, so sideways it also bends the path into the bend (a powered drift
+##    with no rule for it) and full lock scrubs hard (a hairpin brake with no rule for it).
+##  - Auto throttle, always on, capped by traction (`launch`, `launch_s`).
+const CLEAN := {
+	"stiff": 12.0,      # side force per rad of slip, as path turn rate (1/s) at grip
+	"grip": 1.0, "grip_gravel": 1.2, "grip_ice": 1.4,  # x grip_g (x the ground's share): loose ground keeps
+	# a little more of its grip here, since nothing else bends the path for it
+	"push": 1.0,        # the spinning rear wheels' push in a slide, x the grip
+	"slow_from": 10.0, "slow_to": 16.0,  # m/s: under slow_to the slide asked for fades out, gone at slow_from
+	"scrub": 1.6,       # side force dragging along the path, x its share (1 = a flat tyre; more: the body's scrub too)
+	"lift": 0.2,        # how much the automatic foot lifts at full lock
+	"yaw_tarmac": 14.0, "yaw_gravel": 8.0, "yaw_ice": 8.0,  # 1/s: how quickly the turning settles
+	"spin_k": 1.4,      # the nose's turn rate never past tun.drift x this
+}
+
+
+static func _ck(tun: Dictionary, key: String, ground := "") -> float:
+	var o: Dictionary = tun.get("clean", {})
+	if ground != "" and o.has(key + "_" + ground):
+		return o[key + "_" + ground]
+	if o.has(key):
+		return o[key]
+	if ground != "" and CLEAN.has(key + "_" + ground):
+		return CLEAN[key + "_" + ground]
+	return CLEAN.get(key, 0.0)
+
+
+## Skidit clean's numbers for one car on one ground, read once (the rivals' planner runs the same
+## equations thousands of times a decision).
+class CleanK:
+	var A0 := 0.0       # grip in m/s^2 before the ground under the wheels (x mu)
+	var stiff := 12.0
+	var s0 := 0.34
+	var lo := 0.17
+	var b0 := 0.3
+	var spin := 0.8
+	var grip_turn := 1.15
+	var slow_from := 10.0
+	var slow_to := 16.0
+	var lift := 0.0
+	var push := 1.0
+	var scrub := 1.0
+	var hold := 6.0
+	var yaw := 14.0
+	var lim := 3.0
+	var accel := 0.42
+	var launch := 99.0
+	var launch_s := 0.0
+
+
+static var _clean_ks := {}
+
+
+static func clean_k(tun: Dictionary, ground: String) -> CleanK:
+	var key := "%s:%d" % [ground, tun.hash()]
+	if _clean_ks.has(key):
+		return _clean_ks[key]
+	var k := CleanK.new()
+	k.A0 = tun.grip_g * G * _ck(tun, "grip", ground)
+	k.stiff = _ck(tun, "stiff")
+	k.s0 = gk(tun, "wheel_from", ground)
+	k.lo = k.s0 * gk(tun, "slide_lo", ground)
+	k.b0 = gk(tun, "angle_from", ground)
+	k.spin = tun.spin
+	k.grip_turn = tun.grip
+	k.slow_from = _ck(tun, "slow_from")
+	k.slow_to = _ck(tun, "slow_to")
+	k.lift = _ck(tun, "lift")
+	k.push = _ck(tun, "push", ground)
+	k.scrub = _ck(tun, "scrub")
+	k.hold = gk(tun, "hold", ground)
+	k.yaw = _ck(tun, "yaw", ground)
+	k.lim = tun.drift * _ck(tun, "spin_k")
+	k.accel = tun.accel
+	k.launch = tun.get("launch", 99.0) * tun.accel / 0.42
+	k.launch_s = tun.get("launch_s", 0.0) * tun.accel / 0.42
+	if _clean_ks.size() > 64:
+		_clean_ks.clear()
+	_clean_ks[key] = k
+	return k
+
+
+## The slide angle a wheel asks for (rad, signed): none up to slide_lo of the slide point, a smooth
+## rise to angle_from at the slide point, then on to the spin guard at full lock.
+static func clean_want(k: CleanK, wheel: float) -> float:
+	var a := absf(wheel)
+	if a <= k.lo:
+		return 0.0
+	if a < k.s0:
+		var f := (a - k.lo) / (k.s0 - k.lo)
+		return signf(wheel) * k.b0 * f * f * (3.0 - 2.0 * f)
+	return signf(wheel) * (k.b0 + (k.spin - k.b0) * (a - k.s0) / (1.0 - k.s0))
+
+
+## One step of Skidit clean: [path turn rate, new yaw rate, speed change per second, throttle,
+## understeer]. s speed, bs slide angle, r yaw rate, mu grip share under the wheels, top speed.
+static func clean_rates(k: CleanK, wheel: float, s: float, bs: float, r: float, mu: float, top: float, draft: float, grass: bool, dt: float) -> Array:
+	var sp := maxf(s, 4.0)
+	var A := k.A0 * mu  # the most the tyres can push (m/s^2)
+	# what the wheel asks for: a grip turn (the slip it takes) and a slide angle on top
+	var w_grip := minf(k.grip_turn * 1.6 / (1.0 + s / 28.0), A / sp * 0.95) * minf(1.0, s / 9.0)
+	var w_cmd := signf(wheel) * w_grip * clampf(absf(wheel) / k.s0, 0.0, 1.0)
+	# a slow car can't hold a slide (sideways, the tyres drag as hard at any speed, so it would never
+	# pick up speed again): under slow_to the angle asked for fades out
+	var want := clean_want(k, wheel) * clampf((s - k.slow_from) / (k.slow_to - k.slow_from), 0.0, 1.0) + w_cmd / k.stiff
+	want = clampf(want, -k.spin, k.spin)
+	# the tyres: side force from the slip, capped by grip, across the nose
+	var side := clampf(k.stiff * sp * bs, -A, A)  # m/s^2, + bends the path toward +
+	var under := clampf((absf(k.stiff * sp * bs) - A) / A, 0.0, 1.0)
+	# the automatic foot: full throttle, eased off as the wheel asks for more angle than the slide
+	# point's (the one coordination a single input needs: lifting tightens the arc)
+	var deep := clampf((absf(want) - k.b0) / maxf(0.05, k.spin - k.b0), 0.0, 1.0)
+	var thr := 1.0 - k.lift * deep
+	# drive along the nose: toward top speed, capped by traction
+	var drive := 0.0
+	if s < top:
+		drive = minf(k.accel * (1.0 + draft) * (top - s) + 2.5, k.launch + k.launch_s * s) * thr
+	else:
+		drive = -(s - top) * (2.2 if grass else 1.8)
+	# sideways with the throttle on, the rear wheels spin: they push along the nose as hard as their
+	# grip allows (`push` x the grip), not just as hard as the engine pulls. Along a nose that points
+	# into the bend, that push bends the path (the powered drift) and holds the speed against the
+	# scrub; the further sideways, the more of it bends and the less of it drives
+	var thrust := drive
+	if drive > 0.0 and want != 0.0 and signf(bs) == signf(want):
+		var slid := clampf((absf(bs) - 0.12) / 0.25, 0.0, 1.0)
+		thrust = maxf(drive, k.push * A * slid * thr)
+	var lat := side * cos(bs) + thrust * sin(bs)
+	var lon := thrust * cos(bs) - k.scrub * absf(side * sin(bs))
+	var path_rate := lat / sp
+	# the nose: toward the angle asked for, through its turning momentum
+	var r_want := clampf(path_rate + k.hold * wrap_angle(want - bs), -k.lim, k.lim)
+	r += (r_want - r) * minf(1.0, k.yaw * dt)
+	return [path_rate, r, lon, thr, under]
+
+
+static func _step_clean(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
+	c.s = sqrt(c.vx * c.vx + c.vy * c.vy)
+	if c.s > 0.05:
+		c.va = atan2(c.vy, c.vx)
+	var loc := locate(t, c.x, c.y, c.idx, 20)
+	c.idx = loc[0]
+	c.off = loc[1]
+	c.level = t.over[c.idx] if t.over.size() > c.idx else 0
+	var ao := absf(c.off)
+	c.surface = "road" if ao <= t.half else ("kerb" if ao <= t.half + 1.4 and t.kerb_side[c.idx] == int(signf(c.off)) else ("apron" if ao <= t.half + t.apron else "grass"))
+	var tangent := t.heading(c.idx)
+	var ground := ground_of(t.def)
+	var mu := _ground_mu(c, dt, tun, t, ground)
+
+	# the wheel: touch is analog; keys ramp up while held (a tap is a small wheel)
+	var steer := clampf(c.in_steer, -1.0, 1.0)
+	var dir := 0 if absf(steer) < 0.06 else int(signf(steer))
+	if dir != 0 and dir == c.hold_dir:
+		c.hold_t += dt
+	else:
+		c.hold_t = dt if dir != 0 else 0.0
+		c.hold_dir = dir
+	var wheel := steer
+	if not c.in_analog:
+		wheel = dir * minf(1.0, 0.3 + 0.7 * pow(minf(1.0, c.hold_t / tun.drift_delay), gk(tun, "onset", ground)))
+	if absf(wheel) < 0.04:
+		wheel = 0.0
+
+	var bs := wrap_angle(c.h - c.va)  # the slide angle now
+	var k := clean_k(tun, ground)
+	var top: float = tun.top * tun.top_k * c.skill * (1.0 + tun.draft * c.draft)
+	top *= tun.get("top_" + ground, 1.0)
+	var grass := c.surface == "grass"
+	if grass:
+		top = tun.grass_top
+	var o := clean_rates(k, wheel, c.s, bs, c.r, mu, top, c.draft, grass, dt)
+	c.throttle = o[3]
+	c.understeer = o[4]
+	c.r = o[1]
+	c.h = wrap_angle(c.h + c.r * dt)
+	c.va = wrap_angle(c.va + o[0] * dt)
+	c.s = maxf(0.0, c.s + o[2] * dt)
+
+	c.body_slip = wrap_angle(c.h - c.va)
+	var slide := absf(c.body_slip)
+	if slide > 0.2 and c.s > 12.0:
+		c.drifting = int(signf(-c.body_slip)) if c.body_slip != 0.0 else 1
+	else:
+		c.drifting = 0
+	var want_steer := c.body_slip * 0.8 if c.drifting != 0 else wheel * 0.45
+	c.steer += (want_steer - c.steer) * minf(1.0, dt * 14.0)
+	if c.drifting != 0 and c.surface != "grass":
+		c.drift_time += dt
+		c.drift = minf(1.2, c.drift + dt * 0.8)
+	elif slide < 0.1 or c.surface == "grass":
+		c.drift = 0.0
+		c.drift_time = 0.0
+
+	c.vx = cos(c.va) * c.s
+	c.vy = sin(c.va) * c.s
+	c.x += c.vx * dt
+	c.y += c.vy * dt
 	_after_move(c, dt, tun, t, ao, tangent, slide)
 
 

@@ -25,6 +25,7 @@ func _init() -> void:
 			geometry(def)
 	handling()
 	real_physics()
+	clean_physics()
 	draft_and_dirt()
 	bridges()
 	print("\n%s" % ("all checks passed" if fails == 0 else "%d check(s) failed" % fails))
@@ -290,3 +291,45 @@ func real_physics() -> void:
 	# (120 s, 2026-12-20: the handbrake kick for re-entering drifts; this run is chaotic, a change in
 	# the 4th decimal moved it between 77 and 109 s, so only a big jump means something)
 	check(laps == 5 and off < 120.0, "realistic: the thumb gets round all 5 tracks (%d) with %.0f s off the road in all" % [laps, off])
+
+
+## Skidit clean (Sim._step_clean; Guillaume, 2026-12-20: "go for rebuild"): stays finite, a held
+## wheel gives one angle whichever way it came, more wheel draws a tighter arc, and a car at full
+## lock picks its speed up again instead of crawling round sideways.
+func clean_physics() -> void:
+	var t := open_ground()
+	var tun: Dictionary = Sim.TUNING.duplicate()
+	tun.physics = "clean"
+	var radii := []
+	for w in [0.3, 0.5, 0.7, 0.9]:
+		var got := []
+		for from_drift in [false, true]:
+			var c := Sim.Car.new()
+			for k in int(6.0 / Sim.PHYS_DT):
+				Sim.step_car(c, Sim.PHYS_DT, tun, t)
+			c.in_analog = true
+			var va0 := 0.0
+			for k in int(2.0 / Sim.PHYS_DT):
+				c.in_steer = 0.85 if from_drift and k < int(0.8 / Sim.PHYS_DT) else w
+				c.s = maxf(c.s, 26.0)  # hold the pace: compare angles and arcs, not speeds
+				c.vx = cos(c.va) * c.s
+				c.vy = sin(c.va) * c.s
+				va0 = c.va
+				Sim.step_car(c, Sim.PHYS_DT, tun, t)
+			check(is_finite(c.x) and is_finite(c.h), "clean: stays finite at wheel %.1f" % w)
+			got.append(rad_to_deg(absf(c.body_slip)))
+			if not from_drift:
+				radii.append(c.s / maxf(1e-4, absf(Sim.wrap_angle(c.va - va0)) / Sim.PHYS_DT))
+		check(absf(got[0] - got[1]) < 3.0, "clean: wheel %.1f held: %.0f deg from straight, %.0f deg after a drift" % [w, got[0], got[1]])
+	check(radii[0] > radii[1] and radii[1] > radii[2] and radii[2] > radii[3], "clean: more wheel, tighter arc at the same pace (%s m)" % " > ".join(radii.map(func(r): return "%.0f" % r)))
+	var c2 := Sim.Car.new()
+	for k in int(6.0 / Sim.PHYS_DT):
+		Sim.step_car(c2, Sim.PHYS_DT, tun, t)
+	c2.in_analog = true
+	var low := 99.0
+	for k in int(8.0 / Sim.PHYS_DT):
+		c2.in_steer = 1.0
+		Sim.step_car(c2, Sim.PHYS_DT, tun, t)
+		if k > int(2.0 / Sim.PHYS_DT):
+			low = minf(low, c2.s)
+	check(low > 9.0, "clean: full lock held for 8 s never bogs under 9 m/s (lowest %.1f)" % low)

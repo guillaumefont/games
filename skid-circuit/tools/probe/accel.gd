@@ -7,12 +7,15 @@ func _init() -> void:
 	var extra: Dictionary = {}
 	for a in OS.get_cmdline_user_args():
 		extra = JSON.parse_string(a)
-	for phys in ["", "real", "skidit+"]:
+	for phys in ["", "real", "skidit+", "clean"]:
 		var tun: Dictionary = Sim.TUNING.duplicate()
 		if phys == "real":
 			tun.physics = "real"
 			tun.real = {"foot_hot": 50.0}
 		if phys == "skidit+":
+			tun.merge(extra, true)
+		if phys == "clean":
+			tun.physics = "clean"
 			tun.merge(extra, true)
 		var c := Sim.Car.new()
 		var p0 := t.pos(0)
