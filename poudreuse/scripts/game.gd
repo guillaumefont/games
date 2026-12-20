@@ -78,6 +78,11 @@ func _ready() -> void:
 	ui.add_child(map)
 	map.setup(domain, progress)
 	map.play.connect(go_to_gate)
+	var updater := Updater.new()
+	updater.name = "Updater"
+	updater.before_restart = _save
+	add_child(updater)
+	map.set_updater(updater)
 	autoplay = OS.get_environment("POUDREUSE_AUTOPLAY") == "1"
 	skier = Skier.new(domain, Domain.SPAWN, 3.0)
 	show_map()

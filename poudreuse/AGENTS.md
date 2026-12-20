@@ -69,6 +69,11 @@ around 85-90% grey with visible shading. Above ~0.15 ambient the whole slope bur
 
 ## Self-update (Android)
 
+The map has Zinc's update button (Guillaume, 2026-12-20: "add such a button"), in
+`scripts/updater.gd` (`Updater`): CHECK FOR UPDATES only reports; then UPDATE TO BUILD n restarts
+into a pack for the same shell, opens the APK download for a new shell, or reloads the web page.
+Hidden in store builds.
+
 Same scheme as the other games: `scenes/boot.tscn` (`scripts/boot.gd`, settings `[poudreuse]`
 stamped by CI) is the main scene and must not use any game class. Avoid needless edits to
 `project.godot`, `export_presets.cfg` and the updater (they make a new shell, so installed apps must
@@ -82,7 +87,7 @@ reinstall).
   inputs same run; steering direction; recentering; half vs full steering; speed range; falls;
   hands-off fails the slalom; every start gate reachable from the summit; saves.
 - `tests/controls_test.gd`: real scene, `root.push_input(e, true)`: map taps, SKI THERE, progressive
-  steering, two fingers, the start gate, pause, Esc, the lift.
+  steering, two fingers, the start gate, pause, Esc, the lift, the update button.
 - `tests/update_test.gd`: the updater.
 - `tools/balance.gd`: bot times per piste. Run it after any change to physics, pistes or limits;
   time limits are set from it (a fair player beats the bot by going straighter).

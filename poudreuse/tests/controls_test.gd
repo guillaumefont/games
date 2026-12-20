@@ -69,8 +69,13 @@ func _initialize() -> void:
 	await frames(5)
 	var size: Vector2 = root.get_visible_rect().size
 	check(game.state == game.State.MAP and game.map.visible, "the game opens on the domain map")
-	# tap a closed piste: no PLAY
 	var map: MapView = game.map
+	# the update button (no update source outside CI: it says so)
+	check(map._update.visible and map._update.text == "CHECK FOR UPDATES", "the map has a CHECK FOR UPDATES button")
+	await click(map._update.get_global_rect().get_center())
+	await frames(3)
+	check(map._update_note.text.contains("no update source"), "checking in a dev build says there is no update source")
+	# tap a closed piste: no PLAY
 	var p2: Dictionary = game.domain.piste("chamois")
 	await click(map.to_screen(Domain.center_x(p2, 600.0), 600.0))
 	check(map.selected == "chamois" and map._play.disabled, "tapping a closed piste selects it, PLAY is off")

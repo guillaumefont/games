@@ -24,6 +24,9 @@ var _sub: Label
 var _info: Label
 var _play: Button
 var _build: Label
+var _update: Button
+var _update_note: Label
+var updater: Updater
 
 static var _shade_cache: ImageTexture
 
@@ -58,8 +61,34 @@ func setup(d: Domain, p: Progress) -> void:
 	v.add_child(row)
 	_build = UI.label(UI.build_name(str(ProjectSettings.get_setting("application/config/version", ""))), 20, 500, UI.SOFT)
 	add_child(_build)
+	# the update button (as Zinc's), under the card next to the build number
+	_update = UI.button("CHECK FOR UPDATES", false)
+	_update.custom_minimum_size = Vector2(0, 64)
+	_update.add_theme_font_size_override("font_size", 22)
+	_update.visible = Updater.available()
+	_update.pressed.connect(_on_update)
+	add_child(_update)
+	_update_note = UI.label("", 20, 500, UI.SOFT)
+	_update_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	add_child(_update_note)
 	resized.connect(_layout)
 	select(_first_todo())
+	_layout()
+
+
+func _on_update() -> void:
+	if updater:
+		updater.tap()
+
+
+func set_updater(u: Updater) -> void:
+	updater = u
+	u.changed.connect(_on_update_changed)
+
+
+func _on_update_changed() -> void:
+	_update.text = updater.label()
+	_update_note.text = updater.note
 	_layout()
 
 
@@ -90,11 +119,16 @@ func _process(dt: float) -> void:
 func _layout() -> void:
 	var w := size.x
 	var card_h := 330.0
-	_card.position = Vector2(30, size.y - card_h - 30)
+	var foot := 96.0 if _update.visible else 30.0
+	_card.position = Vector2(30, size.y - card_h - foot)
 	_card.size = Vector2(w - 60, card_h)
-	_build.position = Vector2(30, size.y - 28)
+	_build.position = Vector2(34, size.y - 84)
+	_update.position = Vector2(w - 30 - _update.get_combined_minimum_size().x, size.y - 82)
+	_update.size = _update.get_combined_minimum_size()
+	_update_note.position = Vector2(34, size.y - 56)
+	_update_note.size = Vector2(_update.position.x - 50, 50)
 	var top := 150.0 + top_inset
-	var avail := Rect2(30, top, w - 60, size.y - top - card_h - 70)
+	var avail := Rect2(30, top, w - 60, size.y - top - card_h - foot - 40)
 	var aspect := Domain.WIDTH / Domain.LENGTH
 	var mw := minf(avail.size.x, avail.size.y * aspect)
 	var mh := mw / aspect
