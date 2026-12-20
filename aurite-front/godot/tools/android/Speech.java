@@ -76,7 +76,8 @@ public class Speech {
 
 	public static boolean available(Activity a) { return !engine(a).isEmpty(); }
 
-	public static float level() { return level; }
+	/** Mic level 0..1 as text: Godot's JavaClassWrapper reads Java Strings reliably, not every primitive. */
+	public static String level() { return Float.toString(level); }
 
 	public static String state() { return state; }
 	public static String partial() { return partial; }
