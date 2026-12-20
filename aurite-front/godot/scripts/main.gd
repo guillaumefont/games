@@ -88,6 +88,7 @@ func _ready() -> void:
 	var layer := CanvasLayer.new(); add_child(layer)
 	U = UI.new(); U.main = self; layer.add_child(U); U.build()
 	A = GameAudio.new(); add_child(A)
+	talk_init()
 	U.on_voice = A.story_line
 	A.voice_on = _load_prefs().get("voice", true); U.btn.voice.text = voice_label()
 	cut = CutscenePlayer.new(); cut.main = self; layer.add_child(cut); cut.build(U, V)
@@ -2137,6 +2138,80 @@ func vo_card_tap(p: Vector2) -> bool:
 	sfx("click"); buzz(10); update_cmd()
 	return true
 
+# ---------------- TALK: the phone's own speech engine (tools/android/Speech.java) ----------------
+var talk_j = null          # com.godot.game.Speech on Android, null elsewhere
+var talk_ok := false       # this phone can recognize speech on the device: the TALK button shows
+var talk_on := false       # TALK held: listening
+var talk_wait := 0.0       # TALK released: seconds left to wait for the engine's final words
+var talk_vol := 0.0        # master volume before listening (the game goes quiet while you speak)
+const TALK_LANG := "en-US"
+
+func _activity():
+	return Engine.get_singleton("AndroidRuntime").getActivity()
+
+## Once at start: is there an on-device recognizer? Only then does TALK show (Guillaume: native engines only).
+func talk_init() -> void:
+	talk_ok = OS.get_environment("AF_TALK") == "1"   # screenshots on desktop
+	if OS.get_name() != "Android" or not Engine.has_singleton("AndroidRuntime"): return
+	var j = JavaClassWrapper.wrap("com.godot.game.Speech")
+	if j == null: return
+	talk_j = j
+	talk_ok = bool(j.available(_activity()))
+	print("voice orders: on-device speech ", talk_ok)
+
+## Words the engine should expect (Android 13+ biases toward them): our orders, the army's names, the map's places.
+func _talk_bias() -> String:
+	var out: Array = []
+	for t in [Orders.WHAT, Orders.WHO, Orders.KINDS]:
+		for k in t: out.append(k)
+	for k in ["north", "south", "east", "west", "left", "right", "flank left", "flank right", "enemy base", "our base", "there"]: out.append(k)
+	for k in vo_names.get("types", {}): out.append(k)
+	for l in vo_marks: out.append(String(l.name).replace("-", " "))
+	return "\n".join(out.slice(0, 150))
+
+func talk_start() -> void:
+	if not talk_ok or talk_on or S == null or S.teams.is_empty() or paused or S.cine: return
+	if talk_j != null and not OS.get_granted_permissions().has("android.permission.RECORD_AUDIO"):
+		OS.request_permission("android.permission.RECORD_AUDIO")
+		toast("Allow the microphone, then hold TALK again", "gold"); return
+	vo_card = {}; vo_live = ""; vo_tap = null; vo_listen = true; talk_on = true; talk_wait = 0.0
+	var mi := AudioServer.get_bus_index("Master")
+	talk_vol = AudioServer.get_bus_volume_db(mi); AudioServer.set_bus_volume_db(mi, talk_vol - 14.0)
+	if talk_j != null: talk_j.start(_activity(), TALK_LANG, _talk_bias())
+	buzz(12)
+
+## Released: wait for the final words (cancel: the thumb slid off, nothing is sent).
+func talk_end(cancel: bool) -> void:
+	if not talk_on: return
+	talk_on = false
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Master"), talk_vol)
+	if cancel or talk_j == null:
+		if talk_j != null: talk_j.cancel(_activity())
+		vo_listen = false; vo_live = ""; return
+	talk_j.stop(_activity()); talk_wait = 4.0
+
+func talk_tick(dt: float) -> void:
+	if talk_j == null or (not talk_on and talk_wait <= 0.0): return
+	var st: String = talk_j.state()
+	var part: String = talk_j.partial()
+	if part != "": vo_live = part
+	if talk_on: return
+	talk_wait -= dt
+	var guesses: Array = []
+	if st == "done":
+		guesses = Array(String(talk_j.results()).split("\n", false))
+	elif st == "download":
+		toast("Your phone is fetching its English speech pack: try TALK again in a minute", "gold")
+		talk_wait = 0.0; vo_listen = false; return
+	elif st.begins_with("error") or talk_wait <= 0.0:
+		print("voice orders: engine ", st)
+	else:
+		return
+	if guesses.is_empty() and vo_live != "": guesses = [vo_live]
+	talk_wait = 0.0; vo_listen = false
+	voice_order(guesses if guesses.size() else [""])
+	vo_live = ""
+
 ## Desktop and tests: Enter opens a box to type an order, read exactly like speech.
 func vo_type() -> void:
 	if S == null or S.teams.is_empty() or paused or S.cine: return
@@ -2247,6 +2322,7 @@ func _draw_vo(c: Control) -> void:
 
 func _process(delta: float) -> void:
 	var dt: float = min(.05, delta)
+	talk_tick(dt)
 	if bc.active and not footage.is_empty():
 		# the fight is the news's: under the briefing's map the ground holds still
 		if bc._line().get("seg", "news") == "news":
@@ -2884,10 +2960,10 @@ func _vo_shots(dir: String) -> void:
 	S.update_vision(); V.fog_clear(true)
 	V.cam_z = 0.75; V.center_on(x0 + T * 5, y0 - T * 4)
 	await get_tree().create_timer(0.6).timeout
-	vo_listen = true; vo_live = "tanks hold the central ford"
+	vo_listen = true; vo_live = "tanks hold the central ford"; U.talk.down = true
 	await get_tree().create_timer(0.3).timeout
 	await _shot(dir + "/vo_1_listening.png")
-	vo_listen = false; vo_live = ""
+	vo_listen = false; vo_live = ""; U.talk.down = false
 	var says := ["tanks hold the central ford", "infantry flank left", "tanks hold the ford, infantry flank right", "banana the bridge", "everyone go"]
 	for i in says.size():
 		voice_order([says[i]])

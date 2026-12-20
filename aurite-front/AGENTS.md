@@ -1016,3 +1016,9 @@ taught boats, unloading, Kites, high ground and a hero at once under three or fo
   `attack_order` and STOP clear it.
 - Desktop: Enter opens a box to type an order (same path as speech). Tests: `voice_order_tests` (`AF_ONLY=voiceorders`,
   a phrase corpus plus places, flank sides, hold-a-place, the second leg). Shots: `AF_MODE=voiceorders AF_SHOT=dir`.
+
+### Voice orders: TALK button (Android, phase 2)
+- `godot/tools/android/Speech.java` wraps the phone's own on-device recognizer (`SpeechRecognizer.createOnDeviceSpeechRecognizer`, API 31+; biasing strings on API 33+, `triggerModelDownload` on error 13). No bundled or downloaded model, no cloud: nothing costs per order.
+- `patch_build.py` copies it and adds the `<queries>` entry for `android.speech.RecognitionService`; `export_presets.cfg` asks for RECORD_AUDIO. Both change the shell hash: players need the new APK, a `.pck` update alone has no Speech class (`talk_ok` stays false, button hidden).
+- `main.gd` talk_init/talk_start/talk_end/talk_tick poll the Java class each frame (same pattern as IconSwap); results go to `voice_order()`, which shows the understood-order card.
+- `radial.gd` `Talk`: hold to speak, release to send, slide off to cancel. Sits above the left half ring (mirrors with the wheel). `AF_TALK=1` shows it on desktop for screenshots.

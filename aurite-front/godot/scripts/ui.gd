@@ -91,6 +91,7 @@ var place_bar: VBoxContainer  # while placing a building: its hint, Build here a
 var place_hint: Label
 var panel: PanelContainer     # the old side column: no longer shown; it keeps the build items and order buttons the radial controls read
 var wheel: Control            # Radial.Wheel: the corner wheel under the action thumb
+var talk: Control             # Radial.Talk: hold to speak an order (voice orders), above the wheel
 var ring: Control             # Radial.Ring: the ring menu around a selected structure
 var plates: VBoxContainer     # above the wheel: what is picked, type chips, JOIN, Launch, ✕
 var plate_row: HBoxContainer
@@ -482,6 +483,7 @@ func _build_radial() -> void:
 	hud.move_child(ring, 2)   # over the 3D view and the HUD drawing, under every button
 	wheel = Radial.Wheel.new(); wheel.ui = self
 	wheel.custom_minimum_size = Vector2(Radial.Wheel.W, Radial.Wheel.H); hud.add_child(wheel)
+	talk = Radial.Talk.new(); talk.ui = self; talk.visible = false; hud.add_child(talk)
 	plates = VBoxContainer.new(); plates.add_theme_constant_override("separation", 6); plates.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	plates.alignment = BoxContainer.ALIGNMENT_END; hud.add_child(plates)
 	ctx_box.reparent(plates)
@@ -507,6 +509,12 @@ func _place_radial() -> void:
 	# beside the wheel at the bottom, not above it: stacked over the wheel, the selection plate climbed into the
 	# objective box on a phone and covered its text (review 2026-12-02)
 	plates.offset_bottom = -8
+	# TALK sits just above the half ring, on the edge the commands live on
+	talk.anchor_left = 0.0 if L else 1.0; talk.anchor_right = talk.anchor_left; talk.anchor_top = 1.0; talk.anchor_bottom = 1.0
+	talk.size = Vector2(Radial.Talk.D, Radial.Talk.D)
+	var tx := 14.0 + (ins_l if L else ins_r)
+	talk.offset_left = tx if L else -tx - Radial.Talk.D; talk.offset_right = talk.offset_left + Radial.Talk.D
+	talk.offset_top = -(Radial.Wheel.H + 8 + Radial.Talk.D); talk.offset_bottom = -(Radial.Wheel.H + 8)
 	if L: plates.offset_left = Radial.Wheel.W + 10
 	else: plates.offset_right = -(Radial.Wheel.W + 10)
 	# the producer shortcuts: a column on the other side, under the top bar
