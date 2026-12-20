@@ -268,4 +268,6 @@ func real_physics() -> void:
 	# (90 s: since 2026-12-20 your car no longer brakes for bends by itself, Guillaume: "the auto pilot is
 	# doing the most. The car brakes itself". This thumb never brakes, so it arrives hot; with the
 	# self-braking it was under 40 s)
-	check(laps == 5 and off < 90.0, "realistic: the thumb gets round all 5 tracks (%d) with %.0f s off the road in all" % [laps, off])
+	# (120 s, 2026-12-20: the handbrake kick for re-entering drifts; this run is chaotic, a change in
+	# the 4th decimal moved it between 77 and 109 s, so only a big jump means something)
+	check(laps == 5 and off < 120.0, "realistic: the thumb gets round all 5 tracks (%d) with %.0f s off the road in all" % [laps, off])
