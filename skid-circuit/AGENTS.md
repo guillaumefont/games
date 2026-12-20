@@ -459,7 +459,7 @@ physics, drafting, road dirt".
   than `draw_kick` of the grip kicks the rear loose, then the wheel sets the slide angle as in "realistic".
   No wheel brake in this mode. `tools/probe/real_draw.gd` prints radius/angle/speed per held wheel.
   He liked the realistic engine's slower acceleration (0-100 in 4.9 s vs Skidit's 2.5 s,
-  `tools/probe/accel.gd`); not yet brought into Skidit.
+  `tools/probe/accel.gd`); brought into Skidit on 2026-12-20 (see below).
 - **A held drift must not wobble** (Guillaume, 2026-12-20: "Difficult to sustain a drift, it wobbles", then
   "Your AI cars do it too. Don't forget the SIM"). The fix lives in `Sim._step_real`, so rivals get it too.
   Cause: the slide-angle rate was read as `bs - c.body_slip`, which is the same angle saved last step, so
@@ -482,3 +482,21 @@ Borrowed from arcade racers (Kenney's Starter Kit Racing sets the car's turn rat
   probes that model the player set `c.is_player = true`. Judge with `tools/probe/real_reenter.gd`.
 - Flick (`flick_angle`, shared): a slide under 0.3 rad with the wheel hard the other way is let go, so it kicks the
   wheel's way instead of being caught.
+
+## Skidit model: one curve, slower launch (2026-12-20)
+Guillaume went back to the Skidit model ("much closer to what I want to achieve"), with the complaint he had
+about the drift: "You're in drift mode, it's hard to get out of it, and when you're in not drift mode, it's hard
+to get into it", and liking the realistic model's slower pull.
+- **One curve** (`one_curve`, touch wheel only; keys keep the hold ramp): every wheel position asks for one slide
+  angle, the same going in and coming out. Before, the touch wheel was a switch with memory: under `wheel_from`
+  (0.34 on tarmac) the car could not slide at all, past it the tail jumped to 17 degrees, and once sliding the
+  shallow-drift band (down to 0.15) and a light countersteer held a slide for ~3 s. Now: no slide up to
+  `slide_lo` x `wheel_from` (0.17 tarmac, 0.06 dirt), a smooth rise to `angle_from` at `wheel_from`, then as before
+  to the spin guard. The `sustain` band and the countersteer hold are gone for the touch wheel; a light
+  countersteer still trims an overshot slide (`trim_k`) while the path keeps bending, but lets it go within ~0.7 s.
+  `tools/probe/sticky.gd` prints the angle per held wheel from straight vs from a drift, and the time into and out
+  of a slide; `tests/sim_test.gd` checks both give the same angle. Rivals drive it (bends ~67/100, fewer trips off).
+- **Slower launch** (`launch`, `launch_s`): traction caps the speed gain at `launch + launch_s x speed` m/s^2 (x the
+  class's accel / 0.42), so 0-100 km/h takes ~4.7 s (was 2.5) while the pull at drift pace is nearly unchanged. A
+  flat cap (5.5 m/s^2) trapped a car sliding at 45 degrees around 45 km/h: the scrub beat the drive, and the test
+  thumb crawled round at half pace. The rivals' planner models the cap (`Ctx.launch`).
