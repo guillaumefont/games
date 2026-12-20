@@ -1,6 +1,9 @@
 package com.godot.game;
 
 import android.app.Activity;
+import android.content.ComponentName;
+import android.content.pm.ResolveInfo;
+import android.provider.Settings;
 import android.content.Intent;
 import android.os.Build;
 import android.os.Bundle;
@@ -10,6 +13,7 @@ import android.speech.SpeechRecognizer;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 
 /**
  * Voice orders (Guillaume 2026-12-20: "it should not cost per order", "only native"): the phone's OWN on-device
@@ -35,7 +39,39 @@ public class Speech {
 		try {
 			if (SpeechRecognizer.isRecognitionAvailable(a)) return "phone";
 		} catch (Throwable e) { }
-		return "";
+		// Some phones answer "no" above yet have a speech service installed (no default picked): use it by name.
+		ComponentName c = service(a);
+		return c == null ? "" : "svc:" + c.flattenToShortString();
+	}
+
+	/** The first installed speech recognition service, preferring Google's, or null. */
+	private static ComponentName service(Activity a) {
+		try {
+			List<ResolveInfo> l = a.getPackageManager().queryIntentServices(new Intent("android.speech.RecognitionService"), 0);
+			ComponentName best = null;
+			for (ResolveInfo r : l) {
+				if (r.serviceInfo == null) continue;
+				ComponentName c = new ComponentName(r.serviceInfo.packageName, r.serviceInfo.name);
+				if (best == null || r.serviceInfo.packageName.contains("google")) best = c;
+			}
+			return best;
+		} catch (Throwable e) {
+			return null;
+		}
+	}
+
+	/** One line for the card when voice can't work: what this phone reports, to find out why. */
+	public static String diag(Activity a) {
+		StringBuilder s = new StringBuilder("Android " + Build.VERSION.RELEASE + " (" + Build.MANUFACTURER + " " + Build.MODEL + ")");
+		try { s.append(" · on-device ").append(Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(a)); } catch (Throwable e) { s.append(" · on-device ?"); }
+		try { s.append(" · recognizer ").append(SpeechRecognizer.isRecognitionAvailable(a)); } catch (Throwable e) { s.append(" · recognizer ?"); }
+		try {
+			String d = Settings.Secure.getString(a.getContentResolver(), "voice_recognition_service");
+			s.append(" · default ").append(d == null || d.isEmpty() ? "none" : d);
+		} catch (Throwable e) { }
+		ComponentName c = service(a);
+		s.append(" · services ").append(c == null ? "none" : c.flattenToShortString());
+		return s.toString();
 	}
 
 	public static boolean available(Activity a) { return !engine(a).isEmpty(); }
@@ -52,8 +88,11 @@ public class Speech {
 		a.runOnUiThread(new Runnable() { public void run() {
 			try {
 				if (rec == null) {
-					onDevice = "device".equals(engine(a));
-					rec = onDevice ? SpeechRecognizer.createOnDeviceSpeechRecognizer(a) : SpeechRecognizer.createSpeechRecognizer(a);
+					String e = engine(a);
+					onDevice = "device".equals(e);
+					if (onDevice) rec = SpeechRecognizer.createOnDeviceSpeechRecognizer(a);
+					else if (e.startsWith("svc:")) rec = SpeechRecognizer.createSpeechRecognizer(a, ComponentName.unflattenFromString(e.substring(4)));
+					else rec = SpeechRecognizer.createSpeechRecognizer(a);
 					rec.setRecognitionListener(new Listener(a, lang));
 				}
 				rec.cancel();   // a session still open from the last order makes the next start fail (busy)
