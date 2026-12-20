@@ -14,6 +14,7 @@ static AVAudioEngine *eng;
 static NSString *st = @"idle", *part = @"", *res = @"";
 static NSString *oldCat; static AVAudioSessionCategoryOptions oldOpts;
 static char out[16384];
+static volatile float lvl;   // mic level 0..1 while listening
 
 static void set_state(NSString *s) { @synchronized([NSObject class]) { st = s; } }
 
@@ -81,7 +82,14 @@ static NSString *begin(NSString *lang, NSArray<NSString *> *bias) {
 	AVAudioInputNode *in = eng.inputNode;
 	AVAudioFormat *f = [in outputFormatForBus:0];
 	SFSpeechAudioBufferRecognitionRequest *rq = req;
-	[in installTapOnBus:0 bufferSize:1024 format:f block:^(AVAudioPCMBuffer *b, AVAudioTime *t) { (void)t; [rq appendAudioPCMBuffer:b]; }];
+	[in installTapOnBus:0 bufferSize:1024 format:f block:^(AVAudioPCMBuffer *b, AVAudioTime *t) {
+		(void)t; [rq appendAudioPCMBuffer:b];
+		if (b.floatChannelData != NULL && b.frameLength > 0) {
+			float sum = 0; const float *d = b.floatChannelData[0];
+			for (AVAudioFrameCount i = 0; i < b.frameLength; i++) sum += d[i] * d[i];
+			lvl = fminf(1.0f, sqrtf(sum / b.frameLength) * 12.0f);
+		}
+	}];
 	[eng prepare];
 	if (![eng startAndReturnError:&e]) { teardown(); return [NSString stringWithFormat:@"error:%ld", (long)e.code]; }
 
@@ -110,6 +118,7 @@ const char *af_speech_cmd(const char *op_c, const char *arg_c) {
 	if ([op isEqualToString:@"state"]) { @synchronized([NSObject class]) { return give(st); } }
 	if ([op isEqualToString:@"partial"]) { @synchronized([NSObject class]) { return give(part); } }
 	if ([op isEqualToString:@"results"]) { @synchronized([NSObject class]) { return give(res); } }
+	if ([op isEqualToString:@"level"]) return give([NSString stringWithFormat:@"%.2f", lvl]);
 	if ([op isEqualToString:@"available"]) return give(on_device(recognizer(arg.length ? arg : @"en-US")) ? @"1" : @"0");
 	__block NSString *r = @"";
 	void (^work)(void) = ^{

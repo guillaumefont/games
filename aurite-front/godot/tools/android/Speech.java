@@ -20,18 +20,27 @@ import java.util.Arrays;
  */
 public class Speech {
 	private static SpeechRecognizer rec;
-	private static volatile String state = "idle";   // idle, listening, done, error:<code>, download
+	private static volatile String state = "idle";   // idle, starting, listening, done, error:<code>, download
+	private static volatile float level = 0f;         // mic level 0..1 while listening (proof the mic hears you)
+	private static boolean onDevice = false;          // false: the phone's regular recognizer (still the phone's own, free)
 	private static volatile String partial = "";
 	private static volatile String results = "";     // the engine's guesses, best first, one per line
 
-	/** True when this phone has an on-device recognizer (Android 12 and later). */
-	public static boolean available(Activity a) {
+	/** "device" when this phone has an on-device recognizer (Android 12+), "phone" when it only has its regular
+	 *  recognizer (e.g. the Google app's, which may use the network but costs nothing), "" when none. */
+	public static String engine(Activity a) {
 		try {
-			return Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(a);
-		} catch (Throwable e) {
-			return false;
-		}
+			if (Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(a)) return "device";
+		} catch (Throwable e) { }
+		try {
+			if (SpeechRecognizer.isRecognitionAvailable(a)) return "phone";
+		} catch (Throwable e) { }
+		return "";
 	}
+
+	public static boolean available(Activity a) { return !engine(a).isEmpty(); }
+
+	public static float level() { return level; }
 
 	public static String state() { return state; }
 	public static String partial() { return partial; }
@@ -39,13 +48,15 @@ public class Speech {
 
 	/** Starts listening. lang: a BCP 47 tag such as "en-US"; bias: our order words, one per line (Android 13+). */
 	public static void start(final Activity a, final String lang, final String bias) {
-		state = "listening"; partial = ""; results = "";
+		state = "starting"; partial = ""; results = ""; level = 0f;
 		a.runOnUiThread(new Runnable() { public void run() {
 			try {
 				if (rec == null) {
-					rec = SpeechRecognizer.createOnDeviceSpeechRecognizer(a);
+					onDevice = "device".equals(engine(a));
+					rec = onDevice ? SpeechRecognizer.createOnDeviceSpeechRecognizer(a) : SpeechRecognizer.createSpeechRecognizer(a);
 					rec.setRecognitionListener(new Listener(a, lang));
 				}
+				rec.cancel();   // a session still open from the last order makes the next start fail (busy)
 				rec.startListening(intent(lang, bias));
 			} catch (Throwable e) {
 				state = "error:start";
@@ -75,6 +86,9 @@ public class Speech {
 		i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
 		i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5);
 		i.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true);
+		// hold-to-talk: don't stop at the first short pause (some engines ignore these)
+		i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 4000L);
+		i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 4000L);
 		if (Build.VERSION.SDK_INT >= 33 && bias != null && !bias.isEmpty()) {
 			i.putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, new ArrayList<String>(Arrays.asList(bias.split("\n"))));
 		}
@@ -92,9 +106,9 @@ public class Speech {
 	private static class Listener implements RecognitionListener {
 		final Activity a; final String lang;
 		Listener(Activity a, String lang) { this.a = a; this.lang = lang; }
-		public void onReadyForSpeech(Bundle p) { }
+		public void onReadyForSpeech(Bundle p) { if (state.equals("starting")) state = "listening"; }
 		public void onBeginningOfSpeech() { }
-		public void onRmsChanged(float db) { }
+		public void onRmsChanged(float db) { level = Math.max(0f, Math.min(1f, (db + 2f) / 12f)); }
 		public void onBufferReceived(byte[] b) { }
 		public void onEndOfSpeech() { }
 		public void onEvent(int t, Bundle p) { }
@@ -104,6 +118,7 @@ public class Speech {
 		}
 		public void onResults(Bundle b) {
 			results = join(b);
+			if (results.isEmpty()) results = partial;
 			state = "done";
 		}
 		public void onError(int code) {

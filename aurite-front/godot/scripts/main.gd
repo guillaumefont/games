@@ -2032,7 +2032,7 @@ func render_icons(fac: String) -> void:
 ## Guillaume 2026-12-20: speak broad orders as a general ("flank left", "hold the bridge"), at no cost per order
 ## (the phone's own speech engine, nothing else), and always show what was understood. Plan: Claude Doc
 ## "Voice orders for generals: plan".
-const VO_SHOW := 3.5        # seconds the understood-order card stays (a tap on it inside that time undoes the order)
+const VO_SHOW := 6.0        # seconds the understood-order card stays (a tap on it inside that time undoes the order)
 const VO_COL := {"who": Color("f0c23f"), "what": Color("7fd68e"), "attack": Color("ff7a6a"), "where": Color("8fd3ff"), "dim": Color(0.62, 0.64, 0.58, 0.75), "bad": Color("ffb35a")}
 
 func _vo_now() -> float:
@@ -2045,7 +2045,7 @@ func vo_setup() -> void:
 	vo_card = {}; vo_last = []; vo_listen = false; vo_live = ""; vo_tap = null
 
 ## The recognizer's guesses (best first), or typed words. Reads them, runs each understood order and shows the card.
-func voice_order(guesses: Array) -> void:
+func voice_order(guesses: Array, none_why := "") -> void:
 	if S == null or S.teams.is_empty() or S.cine or S.over: return
 	if vo_names.is_empty(): vo_setup()
 	var r: Dictionary = vo.parse(guesses, vo_names)
@@ -2059,8 +2059,17 @@ func voice_order(guesses: Array) -> void:
 		if c.has("place"): row[2] = String(c.place).to_upper()   # the place it found, by its map name
 		rows.append(row + [why])
 		if why == "" and ack == "": ack = "ord_" + (c.what + ("_r" if c.side == "right" else "_l") if c.what == "flank" else c.what)
-	if rows.is_empty(): rows.append(["", "", "", "SAY AGAIN?"])
-	vo_card = {"t": _vo_now(), "heard": r.heard, "words": r.words, "rows": rows, "undo": undo, "draws": draws, "rect": Rect2()}
+	var note := ""
+	if String(r.heard).strip_edges() == "":
+		rows = [["", "", "", "HEARD NOTHING"]]; note = none_why if none_why != "" else "Hold the mic button, speak, then let go"
+	elif rows.is_empty():
+		rows.append(["", "", "", "NO ORDER IN THAT: SAY AGAIN?"]); note = "Try: WHO + ORDER + WHERE, like \"tanks hold the north ford\""
+	var alts: Array = []   # the engine's other guesses, shown when nothing went out (to see what it confused)
+	if undo.is_empty():
+		for g in guesses:
+			var gs := String(g).strip_edges()
+			if gs != "" and gs.to_lower() != String(r.heard).to_lower() and alts.size() < 2: alts.append(gs)
+	vo_card = {"t": _vo_now(), "heard": r.heard, "words": r.words, "alts": alts, "note": note, "rows": rows, "undo": undo, "draws": draws, "rect": Rect2()}
 	say(ack if ack != "" else "ord_again")
 	if ack == "": sfx("click")
 	vo_tap = null
@@ -2143,7 +2152,10 @@ func vo_card_tap(p: Vector2) -> bool:
 # tools/ios/speech (Apple's on-device recognizer). Both on the device only: nothing costs per order.
 var talk_j = null          # com.godot.game.Speech on Android
 var talk_ios := false      # AfSpeech is loaded (iOS)
-var talk_ok := false       # this phone can recognize speech on the device: the TALK button shows
+var talk_ok := false       # this phone can recognize speech: TALK listens
+var talk_why := ""         # why TALK can't listen on this phone (the button still shows and says so when pressed)
+var talk_st := ""          # the engine's state while TALK is held (starting, listening, error:<code>...)
+var talk_lvl := 0.0        # mic level 0..1 while listening: proof the microphone hears you
 var talk_on := false       # TALK held: listening
 var talk_wait := 0.0       # TALK released: seconds left to wait for the engine's final words
 var talk_vol := 0.0        # master volume before listening (the game goes quiet while you speak)
@@ -2160,7 +2172,8 @@ func _tk(op: String, arg := "") -> String:
 	if talk_ios: return String(ClassDB.class_call_static("AfSpeech", "cmd", op, arg))
 	if talk_j == null: return ""
 	match op:
-		"available": return "1" if bool(talk_j.available(_activity())) else "0"
+		"available": return "1" if talk_j.available(_activity()) == true else "0"
+		"level": return str(talk_j.level())
 		"state": return String(talk_j.state())
 		"partial": return String(talk_j.partial())
 		"results": return String(talk_j.results())
@@ -2172,13 +2185,24 @@ func _tk(op: String, arg := "") -> String:
 ## Once at start: is there an on-device recognizer? Only then does TALK show (Guillaume: native engines only).
 func talk_init() -> void:
 	talk_ok = OS.get_environment("AF_TALK") == "1"   # screenshots on desktop
-	if OS.get_name() == "iOS" and ClassDB.class_exists("AfSpeech"):
-		talk_ios = true
-	elif OS.get_name() == "Android" and Engine.has_singleton("AndroidRuntime"):
-		talk_j = JavaClassWrapper.wrap("com.godot.game.Speech")
+	talk_why = OS.get_environment("AF_TALK_WHY")      # tests: the button's "why not" card
+	if OS.get_name() == "iOS":
+		talk_ios = ClassDB.class_exists("AfSpeech")
+		if not talk_ios: talk_why = "This build has no speech engine for iPhone"
+	elif OS.get_name() == "Android":
+		if Engine.has_singleton("AndroidRuntime"): talk_j = JavaClassWrapper.wrap("com.godot.game.Speech")
+		if talk_j == null: talk_why = "Install the new APK: a game update alone can't add the microphone"
 	if not _talk_eng(): return
 	talk_ok = _tk("available", TALK_LANG) == "1"
-	print("voice orders: on-device speech ", talk_ok)
+	if not talk_ok:
+		talk_why = ("No speech engine on this phone: install or update the Google app, it brings speech recognition" if talk_j != null
+			else "Speech recognition isn't available on this iPhone")
+	print("voice orders: speech engine ", talk_ok, " ", talk_why)
+
+## A card with no order: the title in orange, then one plain line (why voice can't work, what to do).
+func _vo_notice(title: String, note: String) -> void:
+	vo_card = {"t": _vo_now(), "heard": "", "words": [], "alts": [], "note": note, "rows": [["", "", "", title]], "undo": [], "draws": [], "rect": Rect2()}
+	sfx("click")
 
 ## Words the engine should expect (Android 13+ and iOS bias toward them): our orders, the army's names, the map's places.
 func _talk_bias() -> String:
@@ -2191,16 +2215,19 @@ func _talk_bias() -> String:
 	return "\n".join(out.slice(0, 150))
 
 func talk_start() -> void:
-	if not talk_ok or talk_on or S == null or S.teams.is_empty() or paused or S.cine: return
+	if talk_on or S == null or S.teams.is_empty() or paused or S.cine: return
+	if not talk_ok:
+		_vo_notice("VOICE ORDERS OFF", talk_why if talk_why != "" else "No speech engine found"); return
 	if talk_j != null and not OS.get_granted_permissions().has("android.permission.RECORD_AUDIO"):
 		OS.request_permission("android.permission.RECORD_AUDIO")
-		toast("Allow the microphone, then hold TALK again", "gold"); return
+		_vo_notice("MICROPHONE NEEDED", "Allow the microphone, then hold the mic button again"); return
 	if talk_ios:
 		var r := _tk("start", TALK_LANG + "\n" + _talk_bias())
-		if r == "perm": toast("Allow the microphone and speech, then hold TALK again", "gold"); return
+		if r == "perm": _vo_notice("MICROPHONE NEEDED", "Allow the microphone and speech, then hold the mic button again"); return
 		if r != "ok":
-			toast("Speech is off for this game: turn on Microphone and Speech Recognition in Settings", "gold"); return
+			_vo_notice("VOICE ORDERS OFF", "Turn on Microphone and Speech Recognition for this game in Settings"); return
 	vo_card = {}; vo_live = ""; vo_tap = null; vo_listen = true; talk_on = true; talk_wait = 0.0
+	talk_st = "starting"; talk_lvl = 0.0
 	var mi := AudioServer.get_bus_index("Master")
 	talk_vol = AudioServer.get_bus_volume_db(mi); AudioServer.set_bus_volume_db(mi, talk_vol - 14.0)
 	if talk_j != null: _tk("start", _talk_bias())
@@ -2211,32 +2238,56 @@ func talk_end(cancel: bool) -> void:
 	if not talk_on: return
 	talk_on = false
 	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Master"), talk_vol)
+	# state first, engine call last: if the engine call fails, the wait still ends with a card
 	if cancel or not _talk_eng():
-		_tk("cancel")
-		vo_listen = false; vo_live = ""; return
-	_tk("stop"); talk_wait = 4.0
+		vo_listen = false; vo_live = ""
+		_tk("cancel"); return
+	talk_wait = 4.0
+	_tk("stop")
 
 func talk_tick(dt: float) -> void:
 	if not _talk_eng() or (not talk_on and talk_wait <= 0.0): return
+	# the time-out runs before any engine call, so a failing engine can never leave LISTENING on screen
+	if not talk_on:
+		talk_wait -= dt
+		if talk_wait <= 0.0: _talk_finish(talk_st if talk_st.begins_with("error") else "timeout"); return
 	var st := _tk("state")
+	talk_st = st
 	var part := _tk("partial")
 	if part != "": vo_live = part
+	var lv := _tk("level")
+	talk_lvl = lerpf(talk_lvl, clampf(lv.to_float(), 0.0, 1.0), 0.35) if lv != "" else 0.0
 	if talk_on: return
-	talk_wait -= dt
-	var guesses: Array = []
-	if st == "done":
-		guesses = Array(_tk("results").split("\n", false))
-	elif st == "download":
-		toast("Your phone is fetching its English speech pack: try TALK again in a minute", "gold")
-		talk_wait = 0.0; vo_listen = false; return
-	elif st.begins_with("error") or talk_wait <= 0.0:
-		print("voice orders: engine ", st)
-	else:
-		return
-	if guesses.is_empty() and vo_live != "": guesses = [vo_live]
+	if st == "download":
+		talk_wait = 0.0; vo_listen = false
+		_vo_notice("SPEECH PACK DOWNLOADING", "Your phone is fetching its English speech pack: try again in a minute")
+	elif st == "done" or st.begins_with("error"):
+		_talk_finish(st)
+
+## The engine finished (or gave up): read its guesses and show the card, even when it heard nothing.
+func _talk_finish(st: String) -> void:
 	talk_wait = 0.0; vo_listen = false
-	voice_order(guesses if guesses.size() else [""])
-	vo_live = ""
+	var live := vo_live; vo_live = ""
+	print("voice orders: engine ", st, " live '", live, "'")
+	var guesses: Array = []
+	if st == "done": guesses = Array(_tk("results").split("\n", false))
+	if guesses.is_empty() and live != "": guesses = [live]
+	voice_order(guesses if guesses.size() else [""], talk_err(st))
+
+## The engine's state in plain words, for the card when nothing was heard.
+func talk_err(st: String) -> String:
+	if st == "done": return "The speech engine heard no words"
+	if not st.begins_with("error"): return "The speech engine gave no answer (state: %s)" % (talk_st if talk_st != "" else "none")
+	match st.trim_prefix("error:"):
+		"1", "2", "4", "11": return "The speech engine needs the network and couldn't reach it"
+		"3": return "The microphone couldn't record (another app may be using it)"
+		"5", "start", "stop": return "The speech engine stopped: try again"
+		"6": return "No speech heard: start speaking right after pressing"
+		"7": return "Sound heard, but no words recognized: speak a bit louder and closer"
+		"8": return "The speech engine was busy: try again"
+		"9": return "Microphone permission is missing"
+		"12", "13": return "English speech isn't installed on this phone"
+	return "Speech engine error " + st.trim_prefix("error:")
 
 ## Desktop and tests: Enter opens a box to type an order, read exactly like speech.
 func vo_type() -> void:
@@ -2268,11 +2319,7 @@ func _draw_vo(c: Control) -> void:
 			var tw := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 			c.draw_rect(Rect2(q.x - tw / 2 - 6, q.y - 15, tw + 12, 19), Color(0.05, 0.06, 0.045, 0.72))
 			c.draw_string(f, Vector2(q.x - tw / 2, q.y), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, VO_COL.where)
-		var live := "LISTENING..." if vo_live == "" else vo_live
-		var lw := f.get_string_size(live, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
-		var lr := Rect2(vr.size.x / 2 - lw / 2 - 16, vr.end.y - U.ins_b - 110, lw + 32, 30)
-		c.draw_style_box(UI.cut(Color(0.055, 0.062, 0.045, 0.9), Color(VO_COL.where, 0.8), 1, 8, 0), lr)
-		c.draw_string(f, Vector2(lr.position.x + 16, lr.position.y + 21), live, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE)
+		_draw_vo_listen(c, f, vr)
 	if vo_card.is_empty(): return
 	var age: float = _vo_now() - vo_card.t
 	if age > VO_SHOW: vo_card = {}; return
@@ -2302,8 +2349,14 @@ func _draw_vo(c: Control) -> void:
 			"what": col = VO_COL.what
 			"dir", "kind", "base", "bld", "there", "enemy", "side": col = VO_COL.where
 		heard.append([String(wd[0]).to_upper(), col])
+	if heard.size(): heard.push_front(["HEARD:", Color(1, 1, 1, 0.55)])
 	var w0 := 0.0
-	for h in heard: w0 += f.get_string_size(h[0] + " ", HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+	for h in heard: w0 += f.get_string_size(h[0] + " ", HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+	var alts: Array = vo_card.get("alts", [])
+	var alt := ("OR: " + " / ".join(alts.map(func(x): return '"%s"' % x))).to_upper() if alts.size() else ""
+	var note: String = String(vo_card.get("note", "")).to_upper()
+	for extra in [alt, note]:
+		if extra != "": w0 = maxf(w0, f.get_string_size(extra, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x)
 	for row in vo_card.rows:
 		var parts: Array = []
 		if row[0] != "": parts.append([row[0], VO_COL.who])
@@ -2319,7 +2372,8 @@ func _draw_vo(c: Control) -> void:
 	var can_undo: bool = not vo_card.undo.is_empty()
 	var hint := "TAP TO UNDO" if can_undo else ""
 	wmax = maxf(wmax, f.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x)
-	var h := 16.0 + (22.0 if heard.size() else 0.0) + lines.size() * 26.0 + (16.0 if hint != "" else 0.0)
+	wmax = minf(wmax, vr.size.x - 80)
+	var h := 16.0 + (26.0 if heard.size() else 0.0) + lines.size() * 26.0 + (16.0 if hint != "" else 0.0) + (18.0 if alt != "" else 0.0) + (18.0 if note != "" else 0.0)
 	var r := Rect2(vr.size.x / 2 - wmax / 2 - 18, vr.end.y - U.ins_b - 64 - h, wmax + 36, h)
 	vo_card.rect = r
 	var ok: bool = vo_card.rows.any(func(x): return x[3] == "")
@@ -2331,9 +2385,9 @@ func _draw_vo(c: Control) -> void:
 		var x := r.position.x + 18
 		for hw in heard:
 			var col: Color = hw[1]; col.a *= a
-			c.draw_string(f, Vector2(x, y + 14), hw[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, col)
-			x += f.get_string_size(hw[0] + " ", HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
-		y += 22
+			c.draw_string(f, Vector2(x, y + 17), hw[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, col)
+			x += f.get_string_size(hw[0] + " ", HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+		y += 26
 	for parts in lines:
 		var x := r.position.x + 18
 		for i in parts.size():
@@ -2343,8 +2397,54 @@ func _draw_vo(c: Control) -> void:
 			c.draw_string(f, Vector2(x, y + 19), parts[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, col)
 			x += f.get_string_size(parts[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x + 26
 		y += 26
+	for extra in [[alt, Color(1, 1, 1, 0.6 * a)], [note, Color(VO_COL.bad, a)]]:
+		if extra[0] != "":
+			c.draw_string(f, Vector2(r.position.x + 18, y + 14), extra[0], HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 30, 12, extra[1])
+			y += 18
 	if hint != "":
 		c.draw_string(f, Vector2(r.position.x + 18, y + 11), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1, 1, 1, 0.55 * a))
+
+## While TALK is held: what the engine is doing, the mic level, the words so far, and what you can say.
+const VO_HELP := [
+	["WHO", "ALL ARMY · TANKS · INFANTRY · AIR · NAVY · SQUAD 2 · THESE (picked units)"],
+	["ORDER", "ATTACK · MOVE · HOLD · FLANK LEFT / RIGHT · STOP · FALL BACK · REGROUP · SCATTER · HOLD FIRE"],
+	["WHERE", "NORTH · SOUTH-EAST... · CENTRE · ENEMY BASE · OUR BASE · A PLACE NAME ON THE MAP · THERE (tap the map)"],
+	["SAY", "\"TANKS HOLD THE CENTRAL FORD\" · \"ALL ARMY ATTACK THE ENEMY BASE\" · \"INFANTRY FLANK LEFT\""],
+]
+func _draw_vo_listen(c: Control, f: Font, vr: Rect2) -> void:
+	var status := ""
+	var scol := Color(1, 1, 1, 0.6)
+	if talk_on or OS.get_environment("AF_TALK") == "1":
+		if talk_st == "starting" or talk_st == "idle": status = "MIC STARTING..."
+		elif talk_st.begins_with("error"): status = "MIC: " + talk_err(talk_st).to_upper(); scol = VO_COL.bad
+		elif talk_st == "done": status = "GOT IT: LET GO TO SEND"; scol = VO_COL.what
+		else: status = "MIC ON: SPEAK NOW"; scol = VO_COL.what
+	elif talk_wait > 0.0:
+		status = "READING YOUR WORDS..."
+	var live := vo_live if vo_live != "" else ("LISTENING..." if status == "" else "...")
+	var lw := maxf(f.get_string_size(live, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x, f.get_string_size(status, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x)
+	lw = minf(lw, vr.size.x - 120)
+	var lr := Rect2(vr.size.x / 2 - lw / 2 - 18, vr.end.y - U.ins_b - 132, lw + 36, 52)
+	c.draw_style_box(UI.cut(Color(0.055, 0.062, 0.045, 0.92), Color(VO_COL.where, 0.8), 1, 8, 0), lr)
+	c.draw_string(f, Vector2(lr.position.x + 18, lr.position.y + 15), status, HORIZONTAL_ALIGNMENT_LEFT, lw, 11, scol)
+	c.draw_string(f, Vector2(lr.position.x + 18, lr.position.y + 38), live, HORIZONTAL_ALIGNMENT_LEFT, lw, 18, Color.WHITE)
+	# the mic level: a bar along the bubble's foot
+	if talk_on:
+		c.draw_rect(Rect2(lr.position.x + 8, lr.end.y - 5, (lr.size.x - 16) * talk_lvl, 3), Color(VO_COL.what, 0.9))
+	# what you can say
+	var hw := 0.0
+	for l in VO_HELP: hw = maxf(hw, f.get_string_size(l[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x)
+	hw = minf(hw + 70, vr.size.x - 260)
+	var hh := 14.0 + VO_HELP.size() * 20
+	var hr := Rect2(vr.size.x / 2 - hw / 2 - 14, lr.position.y - hh - 10, hw + 28, hh)   # just above the words
+	c.draw_style_box(UI.cut(Color(0.055, 0.062, 0.045, 0.85), Color(1, 1, 1, 0.25), 1, 8, 0), hr)
+	var y := hr.position.y + 22
+	for l in VO_HELP:
+		var k: String = l[0]
+		var kc: Color = VO_COL.who if k == "WHO" else (VO_COL.what if k == "ORDER" else (VO_COL.where if k == "WHERE" else Color(1, 1, 1, 0.8)))
+		c.draw_string(f, Vector2(hr.position.x + 14, y), k, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, kc)
+		c.draw_string(f, Vector2(hr.position.x + 70, y), l[1], HORIZONTAL_ALIGNMENT_LEFT, hw - 60, 12, Color(1, 1, 1, 0.85))
+		y += 20
 
 func _process(delta: float) -> void:
 	var dt: float = min(.05, delta)
@@ -2986,10 +3086,21 @@ func _vo_shots(dir: String) -> void:
 	S.update_vision(); V.fog_clear(true)
 	V.cam_z = 0.75; V.center_on(x0 + T * 5, y0 - T * 4)
 	await get_tree().create_timer(0.6).timeout
-	vo_listen = true; vo_live = "tanks hold the central ford"; U.talk.down = true
+	vo_listen = true; vo_live = "tanks hold the central ford"; U.talk.down = true; talk_st = "listening"; talk_lvl = 0.6; talk_on = true
 	await get_tree().create_timer(0.3).timeout
 	await _shot(dir + "/vo_1_listening.png")
-	vo_listen = false; vo_live = ""; U.talk.down = false
+	vo_listen = false; vo_live = ""; U.talk.down = false; talk_on = false
+	# the cards that say what went wrong: nothing heard, words but no order (with the engine's other guesses), voice off
+	voice_order([""], talk_err("error:7"))
+	await get_tree().create_timer(0.5).timeout
+	await _shot(dir + "/vo_7_heard_nothing.png")
+	voice_order(["banana the bridge", "panama the bridge", "and then the bridge"])
+	await get_tree().create_timer(0.5).timeout
+	await _shot(dir + "/vo_8_no_order_alts.png")
+	_vo_notice("VOICE ORDERS OFF", "No speech engine on this phone: install or update the Google app, it brings speech recognition")
+	await get_tree().create_timer(0.5).timeout
+	await _shot(dir + "/vo_9_off.png")
+	vo_card = {}
 	var says := ["tanks hold the central ford", "infantry flank left", "tanks hold the ford, infantry flank right", "banana the bridge", "everyone go"]
 	for i in says.size():
 		voice_order([says[i]])
