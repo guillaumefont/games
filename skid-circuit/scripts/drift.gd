@@ -697,7 +697,7 @@ static func _plan(c: Ctx, p: Sim.Car, r: Rival, z: int, a: float, release := INF
 			if under > 0.0:
 				s = maxf(minf(s, 12.0), s - c.bite * minf(1.0, under * 3.0) * dt)
 		if s < c.top:
-			s += (c.top - s) * minf(1.0, c.accel * thr * dt)
+			s += minf((c.top - s) * minf(1.0, c.accel * thr * dt), (c.launch + c.launch_s * s) * dt)
 			if thr > 0.5:
 				s = minf(c.top, s + 2.5 * dt)
 		s = maxf(4.0, s - c.slide_drag * lerpf(1.0, c.power_slide, keep) * g * absf(sin(bs)) * dt)
@@ -775,6 +775,8 @@ class Ctx:
 	var spin_rate := 0.0
 	var bite := 0.0
 	var accel := 0.0
+	var launch := 99.0
+	var launch_s := 0.0
 	var slide_drag := 0.0
 	var power_slide := 1.0
 	var power_turn := 0.0
@@ -817,6 +819,8 @@ static func _ctx(t: Sim.Track, p: Sim.Car, r: Rival) -> Ctx:
 	c.spin_rate = tun.drift * 1.4
 	c.bite = tun.bite
 	c.accel = tun.accel
+	c.launch = tun.get("launch", 99.0) * tun.accel / 0.42
+	c.launch_s = tun.get("launch_s", 0.0) * tun.accel / 0.42
 	c.slide_drag = tun.slide_drag
 	var pw: float = tun.get("power", 1.0)
 	c.power_slide = lerpf(1.0, Sim.gk(tun, "power_slide", c.ground), pw)

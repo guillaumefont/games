@@ -100,7 +100,8 @@ func handling() -> void:
 	var c := Sim.Car.new()
 	var t100 := [0.0]
 	run(c, t, 8.0, func(tt): if t100[0] == 0.0 and c.s >= 100.0 / 3.6: t100[0] = tt)
-	check(t100[0] > 1.5 and t100[0] < 4.5, "0-100 km/h with no input: %.2f s" % t100[0])
+	# traction caps the launch (Guillaume, 2026-12-20, liked the realistic model's slower pull, 4.9 s)
+	check(t100[0] > 4.0 and t100[0] < 6.0, "0-100 km/h with no input: %.2f s" % t100[0])
 	check(c.s * 3.6 > 125.0, "top speed %.0f km/h" % (c.s * 3.6))
 
 	# a tap is a correction, not a slide
@@ -118,7 +119,7 @@ func handling() -> void:
 	c.in_analog = true
 	var small := [0.0]
 	run(c, t, 1.0, func(_tt):
-		c.in_steer = 0.3
+		c.in_steer = 0.15
 		small[0] = maxf(small[0], absf(c.body_slip)))
 	var d := Sim.Car.new()
 	run(d, t, 6.0)
@@ -128,6 +129,20 @@ func handling() -> void:
 		d.in_steer = -1.0
 		deep[0] = maxf(deep[0], absf(d.body_slip)))
 	check(small[0] < 0.12 and deep[0] > 0.35, "slide: small %.1f deg, deep %.0f deg" % [rad_to_deg(small[0]), rad_to_deg(deep[0])])
+	# one curve both ways (Guillaume, 2026-12-20: "You're in drift mode, it's hard to get out of it,
+	# and when you're in not drift mode, it's hard to get into it"): a wheel held still gives the
+	# same slide whether the car was driving straight or drifting hard just before
+	for w in [0.15, 0.25, 0.3, 0.5]:
+		var got := []
+		for from_drift in [false, true]:
+			var e := Sim.Car.new()
+			run(e, t, 6.0)
+			e.in_analog = true
+			run(e, t, 2.5, func(tt):
+				e.in_steer = 0.85 if from_drift and tt < 1.0 else w
+				e.s = maxf(e.s, 24.0))
+			got.append(rad_to_deg(absf(e.body_slip)))
+		check(absf(got[0] - got[1]) < 3.0, "wheel %.2f held: %.0f deg from straight, %.0f deg after a drift" % [w, got[0], got[1]])
 
 	# holding drifts
 	c = Sim.Car.new()

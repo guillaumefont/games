@@ -17,6 +17,10 @@ func _init() -> void:
 			seeds = int(a.trim_prefix("seeds="))
 	var tot := {}
 	var rt := {"physics": "real"}
+	var skt := {}  # Skidit model numbers to try: tj={"accel_k": 1.0, ...}
+	for a: String in args:
+		if a.begins_with("tj="):
+			skt = JSON.parse_string(a.trim_prefix("tj="))
 	for a: String in args:
 		if a.begins_with("rv="):  # Drift.REAL_* driver numbers to try, as JSON
 			var o: Dictionary = JSON.parse_string(a.trim_prefix("rv="))
@@ -40,7 +44,7 @@ func _init() -> void:
 		var cls := Sim.track_class(def)
 		var line: String = id + ":"
 		seed(id.hash() + run[1] * 7919)
-		var race := Sim.make_race(t, {"rivals": 1 if solo else Drift.RACE_RIVALS, "no_player": true, "mode": "drift_race", "laps": Drift.RACE_LAPS, "car_class": cls, "tuning": rt if "real" in args else {}})
+		var race := Sim.make_race(t, {"rivals": 1 if solo else Drift.RACE_RIVALS, "no_player": true, "mode": "drift_race", "laps": Drift.RACE_LAPS, "car_class": cls, "tuning": rt if "real" in args else skt})
 		var b := Drift.battle(race)
 		var st := {}
 		var k := 0

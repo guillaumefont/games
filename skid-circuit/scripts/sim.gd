@@ -14,6 +14,7 @@ extends RefCounted
 const TUNING := {
 	"top": 37.0,         # top speed on the road (m/s)
 	"accel": 0.42,       # how fast it gets there (1/s)
+	"launch": 3.0, "launch_s": 0.3,  # traction: the car gains at most launch + launch_s x speed m/s^2 (x accel / 0.42)
 	"grip": 1.15,        # turn rate at speed, gripping (rad/s)
 	"drift": 2.35,       # turn rate while drifting (rad/s)
 	"drift_delay": 0.5,  # seconds of holding a turn to reach the tightest, sliding turn
@@ -66,6 +67,9 @@ const TUNING := {
 	# the wheel holds the slide angle: past `wheel_from` (touch) the wheel asks for an angle from
 	# `angle_from` up to the spin guard at full lock, and the nose settles on it at `hold` per second
 	"wheel_from_tarmac": 0.34, "angle_from_tarmac": 0.3, "hold_tarmac": 6.0,
+	# one curve (2026-12-20): the share of `wheel_from` where the tail starts to step out, the same
+	# wheel going in and coming out (tarmac late and quick, loose ground early and gradual)
+	"slide_lo_tarmac": 0.5, "slide_lo": 0.4, "one_curve": 1.0,
 	"wheel_from_gravel": 0.15, "angle_from_gravel": 0.1, "hold_gravel": 3.5,
 	# ice (Guillaume, 2026-12-15: dedicated ice tracks and ice cars). Little grip, so the tail lets go
 	# early and gently, the slide swings in slowly and floats long, and it scrubs little speed: you
@@ -879,6 +883,11 @@ static func locate(t: Track, px: float, py: float, hint := -1, window := 40) -> 
 # ---------------------------------------------------------------------------------------
 # Car handling
 
+## Traction: the most the car's speed can grow per second (Skidit model).
+static func launch_cap(tun: Dictionary, s: float) -> float:
+	return (tun.get("launch", 99.0) + tun.get("launch_s", 0.0) * s) * tun.accel / 0.42
+
+
 static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 	if tun.get("physics", "") == "real":
 		_step_real(c, dt, tun, t)
@@ -933,6 +942,7 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 	if c.surface == "grass":
 		top = tun.grass_top
 	var rate: float
+	var s_was := c.s
 	if c.s < top:
 		rate = tun.accel * (1.0 + c.draft) * c.throttle
 	else:
@@ -940,6 +950,12 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 	c.s += (top - c.s) * minf(1.0, rate * dt)
 	if c.s < top and c.throttle > 0.5:
 		c.s = minf(top, c.s + 2.5 * dt)  # a firm push off the line
+	# the tyres can only push so hard (Guillaume, 2026-12-20, liked the realistic model's slower
+	# pull: 0-100 km/h took 2.5 s here, 4.9 s there). The pull above toward top speed is strongest
+	# from low speed (1.6 g off the line); traction caps it at `launch` m/s^2 (x the class's accel),
+	# so the start and the exit of a slow hairpin build up, while at drift pace (over ~70 km/h) the
+	# pull is as before and a slide still carries its speed.
+	c.s = minf(c.s, s_was + launch_cap(tun, s_was) * dt) if c.s > s_was else c.s
 
 	# turning: from a gentle grip turn (tap) up to a tight sliding turn (held)
 	var speed_k := minf(1.0, c.s / 9.0)
@@ -948,6 +964,7 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 	w_grip = minf(w_grip, tun.grip_g * G * mu / maxf(c.s, 4.0) * 0.95)
 	var w_max: float = maxf(w_grip, tun.drift * gk(tun, "kick", ground))
 	var w := dir * speed_k * (w_grip + (w_max - w_grip) * maxf(0.0, (ramp - 0.3) / 0.7)) * ramp
+	var w_cmd := w  # the grip turn the wheel asks for (the one-curve wheel below starts from it)
 	# assist: not steering, nose near the road's direction: ease it along the road
 	if dir == 0 and tun.assist > 0.0 and c.surface != "grass":
 		var e0 := wrap_angle(tangent - c.h)
@@ -984,9 +1001,48 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 	# it the other way. Now, in a real slide, turning against it eases the angle back and the path
 	# keeps bending round the bend: a little countersteer trims the angle, more straightens it, and
 	# held on, once the tail is back in line, the car swings into a slide the other way (a link).
+	var share := -1.0  # the one-curve wheel's share of a slide (-1: the older stateful model)
 	var s0c: float = gk(tun, "wheel_from", ground) if c.in_analog else from
 	var a := absf(steer) if c.in_analog else ramp
-	if dir != 0 and c.s > 9.0 and absf(bs) > tun.get("catch_from", 0.2) and dir != int(signf(bs)) and a < s0c:
+	if c.in_analog and tun.get("one_curve", 1.0) > 0.0:
+		# One curve, both ways (Guillaume, 2026-12-20: "You're in drift mode, it's hard to get out
+		# of it, and when you're in not drift mode, it's hard to get into it"). The touch wheel used
+		# to work like a switch with memory: under the slide point (0.34 on tarmac) the car could not
+		# slide at all, past it the tail went straight to 17 degrees, and once sliding a wheel down to
+		# 0.15 (or a little countersteer) still held a slide for seconds. The same wheel gave a grip
+		# turn or a drift depending on what the car was doing before. Now every wheel position asks
+		# for one slide angle, the same going in and coming out: nothing up to `slide_lo` of the
+		# slide point, then the tail steps out smoothly (quicker on tarmac) up to `angle_from` at the
+		# slide point, and on to the spin guard at full lock as before. Ease the wheel off and the
+		# angle comes off with it; go under `slide_lo` and the car grips again.
+		var lo: float = s0c * gk(tun, "slide_lo", ground)
+		var want_u := 0.0
+		var b0u: float = gk(tun, "angle_from", ground)
+		if c.s > 9.0 and a > lo:
+			if a < s0c:
+				var f := (a - lo) / (s0c - lo)
+				want_u = b0u * f * f * (3.0 - 2.0 * f)
+			else:
+				depth = (a - s0c) / (1.0 - s0c)
+				want_u = b0u + (guard - b0u) * depth
+			want_u *= signf(steer) * clampf((c.s - 9.0) / 3.0, 0.0, 1.0)
+		share = clampf(absf(want_u) / b0u, 0.0, 1.0)
+		var pr_u: float = max_dva / dt  # the path bends as hard as the tyres allow
+		var k_u: float = lerpf(tun.catch * tun.get("catch_mul", 1.0), gk(tun, "hold", ground), share)
+		w = lerpf(clampf(w_cmd, -pr_u, pr_u), signf(want_u) * pr_u, share) + k_u * wrap_angle(want_u - bs)
+		if dir != 0 and c.s > 9.0 and absf(bs) > tun.get("catch_from", 0.2) and dir != int(signf(bs)) and a < s0c:
+			# a little countersteer in a slide trims it (Guillaume, 2026-12-15: "when I overshoot, I
+			# want to overcorrect"): the path keeps bending round the bend while the angle comes off,
+			# quicker the more you countersteer. It no longer holds a slide there: that kept the car
+			# sideways for seconds after he asked it to straighten.
+			w = signf(bs) * pr_u - tun.get("trim_k", 2.0) * (0.5 + a / s0c) * bs
+		if dir == 0 and tun.assist > 0.0 and c.surface != "grass":
+			var e1 := wrap_angle(tangent - c.h)
+			if absf(e1) < 0.5:
+				w += clampf(e1 * 3.0, -0.8, 0.8) * tun.assist
+		w = clampf(w, -tun.drift * 1.4, tun.drift * 1.4)
+		max_dva *= lerpf(1.0, 0.85 + 0.15 * depth, share)
+	elif dir != 0 and c.s > 9.0 and absf(bs) > tun.get("catch_from", 0.2) and dir != int(signf(bs)) and a < s0c:
 		var sd := signf(bs)
 		var b0c: float = gk(tun, "angle_from", ground)
 		var want_c: float = sd * (b0c + (guard - b0c) * tun.get("catch_keep", 0.4)) * (1.0 - clampf(a / s0c, 0.0, 1.0)) * (1.0 if c.in_analog else 0.5)
@@ -1027,7 +1083,9 @@ static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 
 	# direction of travel follows the nose: snappy in a gentle turn, lagging in a hard one
 	var follow: float = 12.0 - (12.0 - tun.slide) * clampf((ramp - from) / (1.0 - from), 0.0, 1.0) * minf(1.0, c.s / 20.0)
-	if depth > 0.0 or sustain:
+	if share >= 0.0:
+		follow = lerpf(follow, tun.slide, share)
+	elif depth > 0.0 or sustain:
 		follow = tun.slide
 	var e := wrap_angle(c.h - c.va)
 	var dva := e * minf(1.0, follow * dt)
