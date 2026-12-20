@@ -308,18 +308,21 @@ func clean_physics() -> void:
 			for k in int(6.0 / Sim.PHYS_DT):
 				Sim.step_car(c, Sim.PHYS_DT, tun, t)
 			c.in_analog = true
-			var va0 := 0.0
-			for k in int(2.0 / Sim.PHYS_DT):
+			var turned := 0.0  # path turn over the last 0.5 s (one frame is noisy: grip varies along the road)
+			var n := int(2.0 / Sim.PHYS_DT)
+			for k in n:
 				c.in_steer = 0.85 if from_drift and k < int(0.8 / Sim.PHYS_DT) else w
 				c.s = maxf(c.s, 26.0)  # hold the pace: compare angles and arcs, not speeds
 				c.vx = cos(c.va) * c.s
 				c.vy = sin(c.va) * c.s
-				va0 = c.va
+				var va0 := c.va
 				Sim.step_car(c, Sim.PHYS_DT, tun, t)
+				if k >= n - int(0.5 / Sim.PHYS_DT):
+					turned += absf(Sim.wrap_angle(c.va - va0))
 			check(is_finite(c.x) and is_finite(c.h), "clean: stays finite at wheel %.1f" % w)
 			got.append(rad_to_deg(absf(c.body_slip)))
 			if not from_drift:
-				radii.append(c.s / maxf(1e-4, absf(Sim.wrap_angle(c.va - va0)) / Sim.PHYS_DT))
+				radii.append(c.s / maxf(1e-4, turned / 0.5))
 		check(absf(got[0] - got[1]) < 3.0, "clean: wheel %.1f held: %.0f deg from straight, %.0f deg after a drift" % [w, got[0], got[1]])
 	check(radii[0] > radii[1] and radii[1] > radii[2] and radii[2] > radii[3], "clean: more wheel, tighter arc at the same pace (%s m)" % " > ".join(radii.map(func(r): return "%.0f" % r)))
 	var c2 := Sim.Car.new()
