@@ -1190,6 +1190,12 @@ const REAL := {
 	"foot_kick": 0.55,   # wheel past this, not yet sliding: a clutch kick breaks the rear loose
 	"kick_grip": 1.3,    # drive of the kick, x the rear grip
 	"kick_top": 30.0,    # m/s where it fades out (fast, lift-off and trail braking turn the car in)
+	# Guillaume, 2026-12-20: "when I start to exit the drift and I want to re enter it, it doesn't work"
+	# (easing out then back in took 1-1.6 s to swing the tail out again): a kick is also a handbrake
+	# pull, the rear loses side grip (x kick_side) and scrubs (kick_drag x its grip), and in a drift
+	# the angle falling rekick_gap rad short of the one asked for (not already swinging back out
+	# faster than rekick_rate rad/s) kicks again
+	"kick_side": 0.4, "kick_drag": 0.15, "rekick_gap": 0.15, "rekick_rate": 0.6,
 	"foot_slide": 0.12,  # rad of slide from which it is a drift (the foot and the help hold it)
 	"foot_slide_off": 0.08, # and under which it is over
 	"want_follow": 10.0, # how quickly the angle asked for follows the thumb (1/s)
@@ -1409,7 +1415,10 @@ static func _step_real(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 		thr *= 0.3  # the nose is washing wide: lift
 	c.throttle = thr
 	var fx_dem: float = f_eng * thr
-	if kicking and brake <= 0.0 and u > 8.0:
+	# well short of the angle asked for in a drift: kick the clutch again (the engine alone can't spin
+	# the rear up fast enough at speed, so coming back into a drift took a second or more)
+	var rekick: bool = sliding and float(R.rekick_gap) > 0.0 and want_a - bs * sd > float(R.rekick_gap) and c.slip_rate * sd < float(R.rekick_rate)
+	if (kicking or rekick) and brake <= 0.0 and u > 8.0:
 		# the clutch kick: revs dumped into the rear wheels break them loose at any speed
 		fx_dem = maxf(fx_dem, float(R.kick_grip) * grip_r * clampf((float(R.kick_top) - u) / 8.0, 0.0, 1.0))
 	var f_brk: float = brake * float(R.brake_g) * m * G
@@ -1429,6 +1438,12 @@ static func _step_real(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 	if ask_f > grip_f:
 		fx_f *= grip_f / ask_f
 		fy_f *= grip_f / ask_f
+	if (kicking or rekick) and float(R.kick_side) < 1.0 and u > 8.0:
+		# the handbrake: a pull locks the rear wheels and their side grip goes, so the tail swings
+		# out at once (and the locked wheels scrub a little speed)
+		fy_r *= float(R.kick_side)
+		fx_r = minf(fx_r, -float(R.kick_drag) * grip_r)
+		spin = 1.0
 	c.wheelspin = spin
 	# resistance: air, rolling, the grass
 	var res: float = float(R.drag) * u * absf(u) + (float(R.roll) + (float(R.grass_drag) if c.surface == "grass" else 0.0)) * m * G * signf(u)
