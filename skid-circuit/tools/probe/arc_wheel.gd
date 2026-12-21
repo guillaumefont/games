@@ -1,6 +1,6 @@
 extends SceneTree
 ## Held wheel from 95 km/h on an open ground: after 1 and 3 s, the slide angle, the speed and the
-## radius of the path, Skidit vs Skidit clean. The arc per wheel is what a thumb learns.
+## radius of the path. The arc per wheel is what a thumb learns.
 ##   godot --headless --path . --script tools/probe/arc_wheel.gd [-- '{"clean": {...}}']
 func _init() -> void:
 	var extra: Dictionary = {}
@@ -13,8 +13,8 @@ func _init() -> void:
 			pts.append([cos(ang) * 3000.0, sin(ang) * 3000.0])
 		var t := Sim.build_track({"id": "_open", "points": pts, "width": 900.0, "runoff": 5.0, "surface": ground}, 12.0)
 		var cls: String = {"tarmac": "street", "gravel": "rally", "ice": "ice"}[ground]
-		for tun in [{}, {"physics": "clean"}.merged(extra)]:
-			var line := "%-7s %-6s" % [ground, "clean" if tun.has("physics") else "skidit"]
+		for tun in [extra]:
+			var line := "%-7s" % ground
 			for w in [0.2, 0.3, 0.5, 0.7, 0.9, 1.0]:
 				var race := Sim.make_race(t, {"rivals": 0, "mode": "drift", "laps": 9, "player_slot": 0, "tuning": tun, "car_class": cls, "player_model": Sim.CLASS_MODELS[cls][0]})
 				var c := race.cars[0]

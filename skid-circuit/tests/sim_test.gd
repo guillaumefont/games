@@ -24,7 +24,6 @@ func _init() -> void:
 		for def in [base, Tracks.reversed(base)]:
 			geometry(def)
 	handling()
-	real_physics()
 	clean_physics()
 	draft_and_dirt()
 	bridges()
@@ -157,7 +156,8 @@ func handling() -> void:
 	check(st[0] > 0.35, "holding a turn drifts: slip %.0f deg" % rad_to_deg(st[0]))
 	# the wheel holds the slide angle: a held drift turns the car round the bend, not into a spin
 	check(st[1] > 1.2 and st[0] < 0.9, "a held drift turns the car %.0f deg in 1.6 s at a held %.0f deg of slide" % [rad_to_deg(st[1]), rad_to_deg(st[0])])
-	check(c.s < v0 * 0.85 and c.s > v0 * 0.4, "a drift scrubs speed (it is your brake): %.0f of %.0f km/h" % [c.s * 3.6, v0 * 3.6])
+	# a powered drift keeps most of its pace (PR 525), but going sideways still costs some
+	check(c.s < v0 * 0.92 and c.s > v0 * 0.4, "a drift scrubs speed (it is your brake): %.0f of %.0f km/h" % [c.s * 3.6, v0 * 3.6])
 	# letting go after a drift fires no boost (Guillaume had it removed, 2026-12-06): the car
 	# only gathers speed back at its normal rate
 	c.in_steer = 0.0
@@ -174,10 +174,13 @@ func draft_and_dirt() -> void:
 	var chase := Sim.Car.new()
 	race.cars.append(chase)
 	var i0 := 4
+	var h0 := t.heading(i0)
 	for c in [lead, chase]:
-		var i := i0 if c == lead else (i0 - 6 + t.n) % t.n
-		c.x = t.x[i]; c.y = t.y[i]; c.h = t.heading(i); c.va = c.h; c.idx = i
-		c.s = 30.0; c.vx = cos(c.h) * 30.0; c.vy = sin(c.h) * 30.0
+		# the same heading, the chaser 12 m straight behind (on the centreline the start bends a little)
+		var back := 0.0 if c == lead else 12.0
+		c.x = t.x[i0] - cos(h0) * back; c.y = t.y[i0] - sin(h0) * back
+		c.h = h0; c.va = h0; c.idx = i0 if c == lead else (i0 - 6 + t.n) % t.n
+		c.s = 30.0; c.vx = cos(h0) * 30.0; c.vy = sin(h0) * 30.0
 	race.time = 0.0
 	var gap0 := Vector2(lead.x - chase.x, lead.y - chase.y).length()
 	for k in 60 * 3:
@@ -219,87 +222,11 @@ func draft_and_dirt() -> void:
 	check(d1 > d0 + 1.0, "rejoining from the grass drags dirt onto the road (%.1f -> %.1f)" % [d0, d1])
 
 
-## Realistic physics (Settings > Physics, Sim._step_real): it drives like a car, a held wheel holds a
-## slide angle, and the thumb drifter gets round every drift track without living off the road.
-func real_physics() -> void:
-	var t := open_ground()
-	var tun: Dictionary = Sim.TUNING.duplicate()
-	tun.physics = "real"
-	tun.real = {"foot_hot": 10.0}  # open ground over a real track: don't brake for its bends here
-	var c := Sim.Car.new()
-	c.is_player = true
-	var t100 := 0.0
-	for k in int(12.0 / Sim.PHYS_DT):
-		Sim.step_car(c, Sim.PHYS_DT, tun, t)
-		if t100 == 0.0 and c.s > 27.78:
-			t100 = k * Sim.PHYS_DT
-	check(t100 > 3.0 and t100 < 8.0 and c.s * 3.6 > 125.0, "realistic: 0-100 km/h in %.1f s, %.0f km/h after 12 s" % [t100, c.s * 3.6])
-	tun.erase("real")
-	tun.erase("_real")
-	var angles := []
-	for w in [0.2, 0.5, 0.8]:
-		c = Sim.Car.new()
-		c.is_player = true
-		c.s = 25.0; c.vx = 25.0
-		c.in_analog = true
-		c.in_steer = w
-		var ok := true
-		var lo := 99.0
-		var hi := 0.0
-		for k in int(5.0 / Sim.PHYS_DT):
-			Sim.step_car(c, Sim.PHYS_DT, tun, t)
-			ok = ok and is_finite(c.x) and is_finite(c.r)
-			if k * Sim.PHYS_DT > 2.0:
-				lo = minf(lo, rad_to_deg(absf(c.body_slip)))
-				hi = maxf(hi, rad_to_deg(absf(c.body_slip)))
-		check(ok, "realistic: stays finite at wheel %.1f" % w)
-		angles.append(rad_to_deg(absf(c.body_slip)))
-		# Guillaume, 2026-12-20: "Difficult to sustain a drift, it wobbles"
-		if w > 0.3:
-			check(hi - lo < 10.0, "realistic: a held wheel %.1f holds the angle steady (%.0f..%.0f deg)" % [w, lo, hi])
-	# the wheel draws the curve (Guillaume, 2026-12-20: "bring up the assistance. So it's usable"; "freedom
-	# to draw a curve"): a held wheel gives a steady curve, tighter the more it is turned
-	var radii := []
-	# (0.8 at most: past it the wheel is the hairpin help, a pivot, not a curve to hold)
-	for w in [0.3, 0.6, 0.8]:
-		c = Sim.Car.new()
-		c.is_player = true
-		c.s = 25.0; c.vx = 25.0
-		c.in_analog = true
-		c.in_steer = w
-		var dtun: Dictionary = tun.duplicate()
-		dtun.real_draw = 1.0
-		var ks := []
-		for k in int(6.0 / Sim.PHYS_DT):
-			var va0 := c.va
-			Sim.step_car(c, Sim.PHYS_DT, dtun, t)
-			if k * Sim.PHYS_DT > 3.0:
-				ks.append(absf(Sim.wrap_angle(c.va - va0)) / maxf(0.01, c.s * Sim.PHYS_DT))
-		ks.sort()
-		radii.append([1.0 / ks[ks.size() / 2], ks[ks.size() / 10] / ks[ks.size() * 9 / 10]])
-	check(radii[0][0] > radii[1][0] and radii[1][0] > radii[2][0] and radii[2][1] > 0.6 and radii[1][1] > 0.6, "realistic, wheel draws the curve: held 0.3/0.6/0.8 -> radius %.0f/%.0f/%.0f m (steady %.2f/%.2f/%.2f)" % [radii[0][0], radii[1][0], radii[2][0], radii[0][1], radii[1][1], radii[2][1]])
-	check(angles[0] < 6.0 and angles[1] > 12.0 and angles[2] > angles[1] and angles[2] < 60.0, "realistic: a held wheel holds a slide angle (0.2/0.5/0.8 -> %.0f/%.0f/%.0f deg)" % angles)
-	var off := 0.0
-	var laps := 0
-	for id in ["driftpark", "harbourhook", "snowsnake", "pinering", "mesabends"]:
-		var r := ThumbDrift.drive(Tracks.by_id(id), {"physics": "real"}, {"line": 2.0, "mid": 1.0, "base": 0.6, "angle_k": 2.5, "look_s": 0.9}, 1, 1)
-		off += r.get("edge_s", 0.0)
-		laps += 1 if r.time < 150.0 else 0
-	# (90 s: since 2026-12-20 your car no longer brakes for bends by itself, Guillaume: "the auto pilot is
-	# doing the most. The car brakes itself". This thumb never brakes, so it arrives hot; with the
-	# self-braking it was under 40 s)
-	# (120 s, 2026-12-20: the handbrake kick for re-entering drifts; this run is chaotic, a change in
-	# the 4th decimal moved it between 77 and 109 s, so only a big jump means something)
-	check(laps == 5 and off < 120.0, "realistic: the thumb gets round all 5 tracks (%d) with %.0f s off the road in all" % [laps, off])
-
-
-## Skidit clean (Sim._step_clean; Guillaume, 2026-12-20: "go for rebuild"): stays finite, a held
-## wheel gives one angle whichever way it came, more wheel draws a tighter arc, and a car at full
-## lock picks its speed up again instead of crawling round sideways.
+## The model (Sim.clean_rates): stays finite, a held wheel gives one slide angle whatever came
+## before, more wheel draws a tighter arc, and full lock never bogs the car down.
 func clean_physics() -> void:
 	var t := open_ground()
 	var tun: Dictionary = Sim.TUNING.duplicate()
-	tun.physics = "clean"
 	var radii := []
 	for w in [0.3, 0.5, 0.7, 0.9]:
 		var got := []
@@ -319,12 +246,12 @@ func clean_physics() -> void:
 				Sim.step_car(c, Sim.PHYS_DT, tun, t)
 				if k >= n - int(0.5 / Sim.PHYS_DT):
 					turned += absf(Sim.wrap_angle(c.va - va0))
-			check(is_finite(c.x) and is_finite(c.h), "clean: stays finite at wheel %.1f" % w)
+			check(is_finite(c.x) and is_finite(c.h), "stays finite at wheel %.1f" % w)
 			got.append(rad_to_deg(absf(c.body_slip)))
 			if not from_drift:
 				radii.append(c.s / maxf(1e-4, turned / 0.5))
-		check(absf(got[0] - got[1]) < 3.0, "clean: wheel %.1f held: %.0f deg from straight, %.0f deg after a drift" % [w, got[0], got[1]])
-	check(radii[0] > radii[1] and radii[1] > radii[2] and radii[2] > radii[3], "clean: more wheel, tighter arc at the same pace (%s m)" % " > ".join(radii.map(func(r): return "%.0f" % r)))
+		check(absf(got[0] - got[1]) < 3.0, "wheel %.1f held: %.0f deg from straight, %.0f deg after a drift" % [w, got[0], got[1]])
+	check(radii[0] > radii[1] and radii[1] > radii[2] and radii[2] > radii[3], "more wheel, tighter arc at the same pace (%s m)" % " > ".join(radii.map(func(r): return "%.0f" % r)))
 	var c2 := Sim.Car.new()
 	for k in int(6.0 / Sim.PHYS_DT):
 		Sim.step_car(c2, Sim.PHYS_DT, tun, t)
@@ -335,4 +262,4 @@ func clean_physics() -> void:
 		Sim.step_car(c2, Sim.PHYS_DT, tun, t)
 		if k > int(2.0 / Sim.PHYS_DT):
 			low = minf(low, c2.s)
-	check(low > 9.0, "clean: full lock held for 8 s never bogs under 9 m/s (lowest %.1f)" % low)
+	check(low > 9.0, "full lock held for 8 s never bogs under 9 m/s (lowest %.1f)" % low)

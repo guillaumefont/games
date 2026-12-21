@@ -4,10 +4,8 @@ extends SceneTree
 func _init() -> void:
 	var pts := [[0.0, 0.0], [40000.0, 0.0], [40000.0, 3000.0], [0.0, 3000.0]]
 	var t := Sim.build_track({"id": "_s", "points": pts, "width": 400.0, "runoff": 5.0}, 12.0)
-	for phys in ["", "clean"]:
+	for phys in ["clean"]:
 		var tun: Dictionary = Sim.TUNING.duplicate()
-		if phys != "":
-			tun.physics = phys
 		for test in ["none", "tap 0.1 s", "tap 0.25 s", "nudge 0.15", "nudge 0.25"]:
 			var c := Sim.Car.new()
 			var p0 := t.pos(0)
@@ -26,5 +24,5 @@ func _init() -> void:
 					c.in_steer = float(test.split(" ")[1])
 				Sim.step_car(c, Sim.PHYS_DT, tun, t)
 				mx = maxf(mx, absf(c.body_slip))
-			print("%-7s %-11s max slide %4.1f deg, heading turned %5.1f deg, still turning %5.2f rad/s" % [phys if phys != "" else "skidit", test, rad_to_deg(mx), rad_to_deg(Sim.wrap_angle(c.h - h0)), c.r])
+			print("%-7s %-11s max slide %4.1f deg, heading turned %5.1f deg, still turning %5.2f rad/s" % [phys, test, rad_to_deg(mx), rad_to_deg(Sim.wrap_angle(c.h - h0)), c.r])
 	quit()

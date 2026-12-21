@@ -1,5 +1,5 @@
 extends SceneTree
-## Skidit vs Skidit clean (Sim._step_clean) for the test thumbs on the drift tracks: lap time, bends
+## The model (Sim._step_clean) for the test thumbs on the drift tracks: lap time, bends
 ## judged, trips off, mean slide angle, and the slowest speed in a bend.
 ##   godot --headless --path . --script tools/probe/clean_feel.gd [-- '{"clean": {"stiff": 10}}']
 func _init() -> void:
@@ -7,7 +7,7 @@ func _init() -> void:
 	for a in OS.get_cmdline_user_args():
 		extra = JSON.parse_string(a)
 	var ids := ["driftpark", "mesa", "driftpark-dirt", "mesa-dirt", "frozenlake", "glacier"]
-	for tun in ([{}] if extra.is_empty() else []) + [{"physics": "clean"}.merged(extra)]:
+	for tun in [extra]:
 		print(JSON.stringify(tun))
 		for id in ids:
 			var def := Tracks.by_id(id)
