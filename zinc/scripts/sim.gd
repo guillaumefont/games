@@ -967,7 +967,10 @@ func _special(b: Ball, dt: float) -> void:
 				b.p = table.door_zone.get_center()
 				_event("door", 0)
 				return
-			if b.v.length() < 4.0 and b.p.x < Table.PLAY_W and not _on_raised_flipper(b):
+			# a ball at rest anywhere but on the plunger: in the start lane's column too, above its
+			# wall's top (a weak launch there must never stay put; CARREFOUR, 2026-12-20)
+			var in_shooter := b.p.x >= Table.PLAY_W and b.p.y <= float(table.spec.get("shooter_top", 999.0)) + 1.0
+			if b.v.length() < 4.0 and not in_shooter and not _on_raised_flipper(b):
 				b.still += dt
 				if b.still > 3.0:
 					# ball search: the machine fires its coils until the ball moves

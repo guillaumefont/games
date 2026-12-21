@@ -609,10 +609,15 @@ static func metrics(spec: Dictionary, sw: Dictionary, mk: Dictionary = {}) -> Di
 static func rest_points(spec: Dictionary, step: float) -> Array:
 	var bad := []
 	var t := Table.new(spec)
+	# the start lane's column is open to the board above its wall's top: a weak launch falls back
+	# there, so it is scanned too (Guillaume, 2026-12-20: a ball stuck on CARREFOUR's start lane
+	# flap, "isn't there a rule for that?")
+	var top := float(spec.get("shooter_top", 999.0))
 	var y := 32.0
 	while y < 120.0:
 		var x := 1.5
-		while x < Table.PLAY_W - 1.0:
+		var x_end := Table.PLAY_W + 3.0 if y > top + 1.5 else Table.PLAY_W - 1.0
+		while x < x_end:
 			var p := Vector2(x, y)
 			if p.y > Table.ARC_C.y and p.distance_to(Table.ARC_C) > Table.ARC_R - 1.5:
 				x += step
