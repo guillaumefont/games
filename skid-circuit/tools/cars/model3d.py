@@ -670,7 +670,7 @@ def join(parts, name):
 # ---------------------------------------------------------------------------------------------
 # Ambient occlusion baked into the vertex colours (the game multiplies it in)
 
-def bake_ao(obs, samples=96):
+def bake_ao(obs, samples=160):
     sc = bpy.context.scene
     sc.render.engine = "CYCLES"
     sc.cycles.device = "CPU"
@@ -685,7 +685,31 @@ def bake_ao(obs, samples=96):
         ob.data.color_attributes.active_color = ob.data.color_attributes["ao"]
         select_only(ob)
         bpy.ops.object.bake(type="AO", target="VERTEX_COLORS")
+        soften_ao(ob)
     bpy.data.objects.remove(ground)
+
+
+def soften_ao(ob, passes=4):
+    """Average the baked occlusion with each vertex's neighbours: a per-vertex bake is grainy, and the
+    grain read as speckles on the paint and a ragged line round the glass."""
+    me = ob.data
+    att = me.color_attributes["ao"]
+    n = len(me.vertices)
+    col = np.zeros(n * 4, np.float32)
+    att.data.foreach_get("color", col)
+    ao = col.reshape(n, 4)[:, 0].copy()
+    e = np.zeros(len(me.edges) * 2, np.int64)
+    me.edges.foreach_get("vertices", e)
+    e = e.reshape(-1, 2)
+    deg = np.bincount(e.ravel(), minlength=n).astype(np.float32)
+    for _ in range(passes):
+        acc = np.zeros(n, np.float32)
+        np.add.at(acc, e[:, 0], ao[e[:, 1]])
+        np.add.at(acc, e[:, 1], ao[e[:, 0]])
+        ao = np.where(deg > 0, 0.5 * ao + 0.5 * acc / np.maximum(deg, 1), ao)
+    c = col.reshape(n, 4)
+    c[:, 0] = c[:, 1] = c[:, 2] = ao
+    att.data.foreach_set("color", c.ravel())
 
 
 # ---------------------------------------------------------------------------------------------
