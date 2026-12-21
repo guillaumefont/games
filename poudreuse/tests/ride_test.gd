@@ -5,7 +5,6 @@ extends SceneTree
 ## start flags (that starts its challenge) and reaches its finish in a fair time with few falls;
 ## no fir on a piste; the real scene: SKI -> roam -> flags start a race -> finish -> a lift.
 
-const SEEDS := [1, 2]
 
 var fails := 0
 
@@ -52,44 +51,42 @@ func _slopes() -> void:
 	var t0 := Time.get_ticks_msec()
 	var good := 0
 	var total := 0
-	for sd in SEEDS:
-		var m := Mountain.new(sd)
-		var r := Resort.new(m)
-		var st := Station.new(m, r)
-		for k in r.pistes.size():
-			var p: Dictionary = r.pistes[k]
-			var line: Dictionary = st.lines[k]
-			var gy: PackedFloat32Array = line.gy
-			var tag := "seed %d piste %d %s" % [sd, k + 1, p.name]
-			# the snow along the line never climbs more than a skater can push up (over 40 m)
-			var along: PackedFloat32Array = line.along
-			var pts0: PackedVector2Array = line.pts
-			var steep := 0.0
-			for i in range(10, pts0.size()):
-				var a := st.height(pts0[i - 10].x, pts0[i - 10].y)
-				var b := st.height(pts0[i].x, pts0[i].y)
-				steep = maxf(steep, (b - a) / (along[i] - along[i - 10]))
-			check(gy[gy.size() - 1] < gy[0] - 25.0, "%s: the groomed line drops" % tag)
-			var on := 0
-			var pts: PackedVector2Array = line.pts
-			for i in range(0, pts.size(), 3):
-				if st.tree_hit(pts[i].x, pts[i].y, Station.HALF_W) != Vector2.INF:
-					on += 1
-			check(on == 0, "%s: %d firs on the piste" % [tag, on])
-			var res := run_bot(st, k)
-			var avg: float = (line.length - st.starts[k] - Station.FINISH_AT) / maxf(res[2], 0.01)
-			print("  %s (%s, %.1f km): %s in %.0f s, %.0f km/h avg, %d falls" % [tag, ["green", "blue", "red", "black"][p.level],
-				line.length / 1000.0, "finished" if res[1] else "NOT finished", res[2], avg * 3.6, res[3]])
-			check(res[0], "%s: the bot goes through the start flags" % tag)
-			total += 1
-			if res[1] and res[3] <= 2 and avg > 4.0 and steep < 0.1:
-				good += 1
-			else:
-				print("    rough: %s" % tag)
-	# a few long traverses of the generated network are still rough (climbs into a station,
-	# crossings of steep runs): most pistes must ride clean
+	var m := Mountain.new()
+	var r := Resort.new(m)
+	var st := Station.new(m, r)
+	for k in r.pistes.size():
+		var p: Dictionary = r.pistes[k]
+		var line: Dictionary = st.lines[k]
+		var gy: PackedFloat32Array = line.gy
+		var tag := "piste %d %s" % [k + 1, p.name]
+		# the snow along the line never climbs more than a skater can push up (over 40 m)
+		var along: PackedFloat32Array = line.along
+		var pts0: PackedVector2Array = line.pts
+		var steep := 0.0
+		for i in range(10, pts0.size()):
+			var a := st.height(pts0[i - 10].x, pts0[i - 10].y)
+			var b := st.height(pts0[i].x, pts0[i].y)
+			steep = maxf(steep, (b - a) / (along[i] - along[i - 10]))
+		check(gy[gy.size() - 1] < gy[0] - 25.0, "%s: the groomed line drops" % tag)
+		var on := 0
+		var pts: PackedVector2Array = line.pts
+		for i in range(0, pts.size(), 3):
+			if st.tree_hit(pts[i].x, pts[i].y, Station.HALF_W) != Vector2.INF:
+				on += 1
+		check(on == 0, "%s: %d firs on the piste" % [tag, on])
+		var res := run_bot(st, k)
+		var avg: float = (line.length - st.starts[k] - Station.FINISH_AT) / maxf(res[2], 0.01)
+		print("  %s (%s, %.1f km): %s in %.0f s, %.0f km/h avg, %d falls" % [tag, ["green", "blue", "red", "black"][p.level],
+			line.length / 1000.0, "finished" if res[1] else "NOT finished", res[2], avg * 3.6, res[3]])
+		check(res[0], "%s: the bot goes through the start flags" % tag)
+		total += 1
+		if res[1] and res[3] <= 2 and avg > 4.0 and steep < 0.1:
+			good += 1
+		else:
+			print("    rough: %s" % tag)
+	# the station is drawn by hand: every piste must ride clean
 	print("  %d of %d pistes ridden clean by the bot" % [good, total])
-	check(good >= total * 0.85, "at least 85%% of pistes ride clean (%d of %d)" % [good, total])
+	check(good == total, "every piste rides clean (%d of %d)" % [good, total])
 	print("  slopes: %d ms" % (Time.get_ticks_msec() - t0))
 
 

@@ -39,11 +39,11 @@ show me the results". The app now opens on the mountain on its own (`scenes/main
 `scripts/mountain_view.gd`); the ski prototype is behind SKI PROTOTYPE (`scenes/ski.tscn`, Back or
 Esc on its map returns).
 
-- `scripts/mountain.gd` (`Mountain`): node-free, deterministic per seed, a 10 km tile. Shaped by
+- `scripts/mountain.gd` (`Mountain`): node-free, one fixed mountain, a 10 km tile. Shaped by
   Guillaume on 2026-12-21: "expand so you can find a lot of places to put ski slopes", "a mountain
   cirque, with mountains all around", "you will be able to cross a mountain to go into the next
   valley", then "too circular, it's supposed to be the end of a valley, with a valley entrance".
-  So: the head of a valley. A horseshoe crest (`CREST`, jittered) round the back (-z, main summit
+  So: the head of a valley. A horseshoe crest (`CREST`) round the back (-z, main summit
   ~3 km above the floor) and down both sides, lower towards the front; spurs (`SPUR_ROOTS`)
   reaching into the valley and leaning down it, splitting its sides into bowls; the cirque floor
   at the back with the village (since the station layout); the valley floor (`axis`, a gentle
@@ -53,36 +53,46 @@ Esc on its map returns).
   domain-warped, ridged noise up high. Next step for "the next valley": make the tile a cell of
   an endless world (crests on shared borders hashed from cell coordinates so neighbours match)
   and load the neighbour through a col.
+  Then (2026-12-21): "forget the randomly generated mountain. The mountain should be carefully
+  hand drawn by you, so that it's always interesting, well structured, it's a static mountain".
+  No seeds any more (`STATIC` only seeds the fixed fine noise; NEW MOUNTAIN is gone). Crest,
+  spurs (`SPURS`), cols, village and lake are placed by hand, and the ski bowl round the village is
+  drawn as terraces (`SKI_BANDS`: [fraction of the way from the village to the crest in that
+  direction, height above the village]): green apron, blue band, mid bench, red band, upper bench,
+  black faces, top bench under the rock walls, like a real station stepping up. `_ski_bowl`
+  replaces the raw terrain there (fading out on the open side and at the crest, `_crest_r` gives
+  the crest distance every 5 deg) and stands `SKI_SPURS` on it as ridges between the sectors.
   `piste_level` says which piste colour a slope suits (green 6-17, blue 17-24, red 24-31, black
   31-40 deg).
 - `scripts/mountain_view.gd`: a toy diorama on a plinth cut like a cake (snow, earth, rock layers
   following the surface), smooth snow with blue hollows, rock in toy strata, firs as one
   MultiMesh, chalets and a church, a frozen lake, cotton clouds. Drag turns/tilts, pinch or wheel
-  zooms, it turns by itself after 3 s idle. Orange flags mark the cols. NEW MOUNTAIN = next seed. SKI ZONES swaps to a copy of
+  zooms, it turns by itself after 3 s idle. Orange flags mark the cols. SKI ZONES swaps to a copy of
   the terrain tinted by `piste_level` (slope read over ~120 m). The height grid, terrain colours
   and trees are built row by row on WorkerThreadPool (about 1 s on 4 desktop cores). Update button as on the map.
-- `scripts/resort.gd` (`Resort`): the ski station laid out on the Mountain. Guillaume (2026-12-21):
+- `scripts/resort.gd` (`Resort`) and `scripts/station_plan.gd` (`StationPlan`): the ski station
+  drawn on the Mountain. Guillaume (2026-12-21):
   "lay out like twenty ski slopes ... staggered so they don't all go from the top to the bottom
   ... some very steep, some quite wavy ... inspiration from real ski station maps", "be sure you
   can easily go from one side of the station to the other", then on the first layout: "at the
   bottom there should be a village; no ski station where all slopes join the same single point;
   very strange to have slopes on the open side of the valley; usually it's an arc from left to
   right where all the slopes are displayed". So the slopes fill the cirque's arc (left wall, back,
-  right wall) above the village on the cirque floor (`Mountain.village`, `VILLAGE_RADIUS`). `STATIONS`
-  are placed by bearing and distance from the village: five bases round its edge (walking through
-  the village links them), mid stations, tops on shoulders below the crest. `LIFTS` go base -> mid
+  right wall) above the village on the cirque floor (`Mountain.village`, `VILLAGE_RADIUS`).
+  Since the static mountain everything is drawn by hand in `StationPlan`: stations in rings on the
+  terraces (five bases round the village's edge, walking through the village links them; four
+  mid stations on the first bench; Aiguille and Dôme on the upper bench; Crête, Glacier and
+  Balcon on the top bench) and each piste as a few control points. `Resort.LIFTS` go base -> mid
   -> top per sector; `PISTES` [name, from, to, style] end at different bases and mids, some cross
-  to the next sector (that is how you cross the arc). Each piste is an A* path on a 40 m grid (16
-  directions so it can traverse; never climbs more than a groomed bump; cliffs out; styles weigh
-  the grade: cruise zigzags, steep dives, wavy meanders), simplified and rounded, its profile
-  groomed (smoothed, never rising), its colour from the steepest 300 m. Stations that can't be
-  left are closed with their lifts and pistes. Grid rows and pistes run on WorkerThreadPool.
-  The inner walls were made gentler for this (ridge profile `0.34u + 0.66u^3.4`, wider, a bit
-  lower): before, the arc was all black. `reachable` walks the network.
+  to the next sector (that is how you cross the arc). A piste's control points are rounded
+  (Chaikin), resampled every ~10 m and laid on the snow, the profile groomed (smoothed over
+  ~150 m, never rising), its colour from the steepest 300 m. To change the layout, edit
+  `StationPlan` and check it with `tests/resort_test.gd` (no piste climbs more than 30 m on the raw
+  snow, rings, network) and `tests/ride_test.gd`. `reachable` walks the network.
 - The viewer draws the station like a piste map (`_resort_layer`): ribbons in the piste colour
   with numbers (fixed-size Label3D), lifts as dark cables on yellow pylons with stations (red for
   gondolas). PISTES toggles it.
-- `tests/mountain_test.gd`, `tests/resort_test.gd`, `tools/mountain_shots.gd` (screenshots from several angles and seeds).
+- `tests/mountain_test.gd`, `tests/resort_test.gd`, `tools/mountain_shots.gd` (screenshots from several angles).
 
 Fourth round (2026-12-21): "now I want to ride on those", then "I don't want to pick a slope. I
 want to roam in the station, all slopes available, and challenge starts when I cross flags" and
@@ -113,9 +123,7 @@ prototype scene still exists for its tests) drops the skier off the village's go
   size and the skier, its body (`SkierBody.world_scale`, `size`) and the camera are drawn TOY times
   bigger, which is the same picture. Physics runs at `PACE` 1.15; the field of view widens with
   speed (62 to 84 deg) with wind streaks past the camera above 12 m/s.
-- Known rough spots: a few long cross-sector traverses (La Traversée, La Liaison) cross steep runs
-  or climb; the bot rides 40 of 46 pistes clean over seeds 1 and 2. Better: make `Resort`'s paths
-  avoid long climbs and shallow crossings of steep pistes.
+- Since the hand-drawn station the bot rides all 23 pistes clean, and `ride_test` requires it.
 - `tests/ride_test.gd` (bot from every piste's flags to its finish, the scene: SKI, steering,
   race start/finish, lift, back), `tools/ride_shots.gd` (screenshots of a ride).
 

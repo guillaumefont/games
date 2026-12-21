@@ -1,8 +1,11 @@
 class_name Mountain
 extends RefCounted
-## A whole mountain range, on its own (Guillaume, 2026-12-21: "start building a mountain, forget the
-## slopes for now"). Node-free and deterministic for a seed: `height(x, z)` and `rock(x, z)` are
-## pure functions, so the viewer, the tests and later the game can all share them.
+## The mountain (Guillaume, 2026-12-21: "start building a mountain, forget the slopes for now";
+## then "forget the randomly generated mountain. The mountain should be carefully hand drawn by
+## you, so that it's always interesting, well structured, it's a static mountain"). One fixed
+## mountain: every crest point, spur, col and the village are placed by hand below; only the fine
+## texture (rock arêtes, rolls) comes from fixed noise. Node-free: `height(x, z)` is a pure
+## function, so the viewer, the tests and the game all share it.
 ##
 ## The tile is SIZE metres square, centred on the origin; y is up, 1 unit = 1 metre. It is the
 ## head of a valley (Guillaume, 2026-12-21: "a mountain cirque, with mountains all around", then
@@ -30,11 +33,42 @@ const CREST := [
 ]
 const MAIN := 6
 const COL_GAPS := [2, 6, 9]      # crest gaps (k to k+1) that dip to a pass: left side, back, right side
-const SPUR_ROOTS := [3, 5, 8, 10]   # crest summits a spur reaches in from
+const COL_HEIGHTS := [1000, 1250, 1000]
+## Spurs: [crest summit, mid x, mid z, mid height (fraction of the summit's), tip x, tip z, tip
+## height (fraction)]. They split the arc into sectors: the Marmottes on the left, the Chamois and
+## Glacier at the back, the Bouquetins and Edelweiss on the right.
+const SPURS := [
+	[3, -2130, -250, 0.64, -1460, -60, 0.33],
+	[5, -560, -2990, 0.64, 20, -2590, 0.33],
+	[8, 2040, -1630, 0.64, 1370, -1420, 0.33],
+	[10, 2000, 2080, 0.64, 1330, 2300, 0.33],
+]
+## The ski bowl round the village, drawn as terraces: [fraction of the way from the village to
+## the crest, height above the village]. A green apron, a blue band, the mid-station bench, a long
+## red band, the upper bench, the black faces, the top bench under the rock walls. Real stations
+## step up like this; it leaves room for pistes that stop halfway and lifts that start on a bench.
+const SKI_BANDS := [
+	[0.19, 0.0], [0.31, 55.0], [0.44, 170.0], [0.52, 195.0], [0.70, 470.0], [0.77, 495.0],
+	[0.90, 810.0], [0.95, 835.0], [1.05, 1300.0],
+]
+## Spurs on the terraces: [from, to, height above the terraces at from, at to]; half width.
+const SKI_SPURS := [
+	[Vector2(-2900, -480), Vector2(-1500, -120), 320.0, 40.0],
+	[Vector2(-1250, -3350), Vector2(-560, -2900), 380.0, 200.0],
+	[Vector2(-560, -2900), Vector2(-260, -2620), 200.0, 40.0],
+	[Vector2(2750, -1850), Vector2(2150, -1700), 380.0, 160.0],
+	[Vector2(2150, -1700), Vector2(1700, -1550), 160.0, 30.0],
+]
+const SPUR_WIDTH := 420.0
+const BEND := 200.0              # the valley's bend below the cirque
+const VILLAGE := Vector2(40, -400)
+const LAKE := Vector3(120, 2200, 265)
+const STATIC := 1                # the fixed mountain's noise seed
 const CIRQUE := Vector2(0, -1400)  # the middle of the cirque floor
 const SADDLE := 0.16             # a ridge sags this fraction of its lower end between two points
 
-var seed := 1
+## Seed of the fixed fine noise (the station's rolls and the firs use it too).
+var seed := STATIC
 ## Ridge segments: [Vector2 a, Vector2 b, height a, height b, radius a, radius b, Rect2 reach].
 var ridges: Array = []
 ## Peaks: [Vector2 position, height, radius], highest first (for clouds and the summit).
@@ -50,32 +84,29 @@ const VILLAGE_RADIUS := 650.0    # the flat for the village and the lifts' botto
 var col_dirs: Array[Vector2] = []
 ## The valley's middle line, cirque to entrance (three points, z increasing).
 var axis: Array = []
+var _crest_r := PackedFloat32Array()  # village to crest, every 5 degrees
+var _spur_lines: Array = SKI_SPURS
 var _warp: FastNoiseLite
 var _ridge: FastNoiseLite
 var _soft: FastNoiseLite
 
 
-func _init(s := 1) -> void:
-	seed = s
-	var rng := RandomNumberGenerator.new()
-	rng.seed = s
+func _init() -> void:
 	var crest := []
 	for k in CREST.size():
 		var c: Array = CREST[k]
-		var pt := [Vector2(c[0] + rng.randf_range(-250, 250), c[1] + rng.randf_range(-250, 250)),
-			c[2] * rng.randf_range(0.9, 1.06), c[3]]
+		var pt := [Vector2(c[0], c[1]), float(c[2]), float(c[3])]
 		crest.append(pt)
 		if c[2] > 1600:
 			peaks.append(pt)
-	# the valley's middle line: from the cirque out to the entrance, with a gentle bend
-	var bend := rng.randf_range(-350.0, 350.0)
-	axis = [CIRQUE, Vector2(bend, 1500), Vector2(-bend * 0.4, HALF + 400)]
+	axis = [CIRQUE, Vector2(BEND, 1500), Vector2(-BEND * 0.4, HALF + 400)]
 	for k in CREST.size() - 1:
 		var a: Array = crest[k]
 		var b: Array = crest[k + 1]
-		if k in COL_GAPS:
+		var gi := COL_GAPS.find(k)
+		if gi >= 0:
 			var mid: Vector2 = (a[0] + b[0]) * 0.5
-			var col := [mid, clampf(minf(a[1], b[1]) * rng.randf_range(0.46, 0.54), 950.0, 1250.0), 1800.0]
+			var col := [mid, float(COL_HEIGHTS[gi]), 1800.0]
 			var out := (mid - _axis_point(maxf(mid.y, CIRQUE.y))).normalized()
 			cols.append(Vector3(mid.x, col[1], mid.y))
 			col_dirs.append(out)
@@ -83,24 +114,20 @@ func _init(s := 1) -> void:
 			_add_ridge(col, b)
 		else:
 			_add_ridge(a, b)
-	# spurs: from crest summits into the valley, leaning down-valley
-	for k in SPUR_ROOTS:
-		var from: Array = crest[k]
-		var p: Vector2 = from[0]
-		var dir := (_axis_point(p.y + 900.0) - p).normalized().rotated(rng.randf_range(-0.2, 0.2))
-		var mid := [p + dir * rng.randf_range(800.0, 1000.0), from[1] * rng.randf_range(0.6, 0.68), 1700.0]
-		var tip := [mid[0] + dir * rng.randf_range(600.0, 800.0), from[1] * rng.randf_range(0.3, 0.36), 1150.0]
+	# spurs, drawn by hand: from a crest summit into the valley, splitting the arc into sectors
+	for sp in SPURS:
+		var from: Array = crest[sp[0]]
+		var mid := [Vector2(sp[1], sp[2]), from[1] * sp[3], 1700.0]
+		var tip := [Vector2(sp[4], sp[5]), from[1] * sp[6], 1150.0]
 		_add_ridge(from, mid)
 		_add_ridge(mid, tip)
+	_crest_r = _crest_distances(crest)
 	peaks.sort_custom(func(a: Array, b: Array) -> bool: return a[1] > b[1])
-	# the village on the cirque floor at the foot of the slopes, the lake down the valley
-	var lz := rng.randf_range(1800.0, 2600.0)
-	lake = Vector3(_axis_point(lz).x + rng.randf_range(-300.0, 300.0), lz, rng.randf_range(230, 300))
-	var vz := CIRQUE.y + rng.randf_range(900.0, 1100.0)
-	village = Vector2(_axis_point(vz).x + rng.randf_range(-150.0, 150.0), vz)
-	_warp = _noise(s, 1.0 / 1800.0, 3, FastNoiseLite.FRACTAL_FBM)
-	_ridge = _noise(s + 1, 1.0 / 1300.0, 5, FastNoiseLite.FRACTAL_RIDGED)
-	_soft = _noise(s + 2, 1.0 / 600.0, 3, FastNoiseLite.FRACTAL_FBM)
+	lake = LAKE
+	village = VILLAGE
+	_warp = _noise(STATIC, 1.0 / 1800.0, 3, FastNoiseLite.FRACTAL_FBM)
+	_ridge = _noise(STATIC + 1, 1.0 / 1300.0, 5, FastNoiseLite.FRACTAL_RIDGED)
+	_soft = _noise(STATIC + 2, 1.0 / 600.0, 3, FastNoiseLite.FRACTAL_FBM)
 	# the lake sits a little below the valley floor where it lies, the village on the floor
 	var r := lake.z
 	lake.z = -1000.0             # no bowl and no village square while measuring the floor
@@ -108,6 +135,21 @@ func _init(s := 1) -> void:
 	lake_level = height(lake.x, lake.y) - 6.0
 	village_level = height(village.x, village.y)
 	lake.z = r
+
+
+## How far the crest stands from the village, every 5 degrees round (far where no crest).
+func _crest_distances(crest: Array) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	for k in 72:
+		var dir := Vector2.from_angle(TAU * k / 72.0)
+		var best := 1e6
+		for c in crest.size() - 1:
+			var hit: Variant = Geometry2D.segment_intersects_segment(VILLAGE, VILLAGE + dir * 9000.0,
+				crest[c][0], crest[c + 1][0])
+			if hit != null:
+				best = minf(best, VILLAGE.distance_to(hit))
+		out.append(best)
+	return out
 
 
 ## The valley's middle line at z (x on it).
@@ -166,9 +208,14 @@ func height(x: float, z: float) -> float:
 		if w > 0.0:
 			var trough := c.y - 0.36 * absf(along) + 0.0006 * across * across
 			h = lerpf(h, minf(h, trough), w)
+	# the ski bowl, shaped by hand round the village (see SKI_BANDS)
+	var bowl := Vector2.ZERO
+	if village_level > -INF:
+		bowl = _ski_bowl(q)
+		h = lerpf(h, bowl.x, bowl.y)
 	# arêtes and couloirs, stronger the higher you go
 	var r := _ridge.get_noise_2d(q.x, q.y)
-	h += r * 200.0 * smoothstep(1500.0, 2400.0, h) + r * 50.0 * smoothstep(200.0, 900.0, h)
+	h += r * 200.0 * smoothstep(1500.0, 2400.0, h) + r * 50.0 * smoothstep(200.0, 900.0, h) * (1.0 - 0.7 * bowl.y)
 	h += _soft.get_noise_2d(x, z) * 35.0 * smoothstep(0.0, 600.0, h)
 	# the valley floor, gently rolling
 	var ground := FLOOR + 14.0 * _soft.get_noise_2d(x * 0.5, z * 0.5)
@@ -181,6 +228,43 @@ func height(x: float, z: float) -> float:
 	var dl := Vector2(x, z).distance_to(Vector2(lake.x, lake.y))
 	h = lerpf(h, lake_level - 8.0, 1.0 - smoothstep(lake.z - 40.0, lake.z + 420.0, dl))
 	return h
+
+
+## The station's ground at q: the terraces of SKI_BANDS round the village, scaled to the
+## crest in that direction, with the spurs standing on them as ridges between the sectors.
+## Returns (height, weight): the weight fades out on the open side and up at the crest.
+func _ski_bowl(q: Vector2) -> Vector2:
+	var d := q - village
+	var w := 1.0 - smoothstep(-100.0, 700.0, d.y)
+	if w <= 0.0:
+		return Vector2.ZERO
+	var r := d.length()
+	var ang := fposmod(atan2(d.y, d.x), TAU) / TAU * _crest_r.size()
+	var i := int(ang) % _crest_r.size()
+	var rc := lerpf(_crest_r[i], _crest_r[(i + 1) % _crest_r.size()], ang - floorf(ang))
+	var f := r / rc
+	w *= 1.0 - smoothstep(0.93, 1.03, f)
+	if w <= 0.0:
+		return Vector2.ZERO
+	var y := 0.0
+	var prev: Array = SKI_BANDS[0]
+	for k in range(1, SKI_BANDS.size()):
+		var b: Array = SKI_BANDS[k]
+		if f <= b[0]:
+			y = lerpf(prev[1], b[1], clampf((f - prev[0]) / (b[0] - prev[0]), 0.0, 1.0))
+			break
+		y = b[1]
+		prev = b
+	# the spurs: ridges standing on the terraces, highest at the crest end
+	var ridge := 0.0
+	for sp in _spur_lines:
+		var a: Vector2 = sp[0]
+		var ab: Vector2 = sp[1] - a
+		var t := clampf((q - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
+		var u := 1.0 - q.distance_to(a + ab * t) / SPUR_WIDTH
+		if u > 0.0:
+			ridge = maxf(ridge, lerpf(sp[2], sp[3], t) * u * u * (3.0 - 2.0 * u))
+	return Vector2(village_level + y + ridge, w)
 
 
 ## Surface normal from central differences (e metres apart).

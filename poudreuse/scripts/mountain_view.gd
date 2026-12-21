@@ -2,8 +2,8 @@ class_name MountainView
 extends Node3D
 ## The mountain on its own, as a toy diorama on a plinth (the home screen for now, while the
 ## slopes wait: Guillaume, 2026-12-21). Drag to turn around it, drag up/down to tilt, pinch (or
-## the mouse wheel) to zoom; it turns slowly by itself when left alone. NEW MOUNTAIN rolls another
-## seed; SKI ZONES tints every slope by the piste colour it suits (`Mountain.piste_level`), to
+## the mouse wheel) to zoom; it turns slowly by itself when left alone. One fixed, hand-drawn
+## mountain (Guillaume, 2026-12-21: "forget the randomly generated mountain"); SKI ZONES tints every slope by the piste colour it suits (`Mountain.piste_level`), to
 ## spot where pistes could go; SKI drops you in the station to roam it on skis (`Ride`).
 ##
 ## Look: smooth snow with blue shade, bare rock in warm toy colours on the steep faces, fat firs
@@ -33,7 +33,6 @@ const LAYERS := [                # the plinth's cut: [depth below the surface, c
 ]
 
 var mountain: Mountain
-var seed := 1
 var cam: Camera3D
 var yaw := 0.25                  # radians round the mountain
 var pitch := 0.42               # radians above the horizon
@@ -45,7 +44,7 @@ var resort: Resort
 var _resort_node: Node3D
 var _pistes_btn: Button
 var idle := 0.0                  # seconds since the last touch (it turns by itself after 3 s)
-var _scene: Node3D               # everything built from the seed
+var _scene: Node3D               # everything built from the mountain
 var _touches := {}               # index -> position
 var _pinch := 0.0
 var _ui: Control
@@ -79,17 +78,16 @@ func _ready() -> void:
 	updater.name = "Updater"
 	add_child(updater)
 	updater.changed.connect(_on_update_changed)
-	generate(seed)
+	generate()
 	_place_camera()
 
 
-## Builds the mountain for a seed (drops the previous one).
-func generate(s: int) -> void:
-	seed = s
+## Builds the mountain (drops a previous build).
+func generate() -> void:
 	if _scene:
 		remove_child(_scene)
 		_scene.queue_free()
-	mountain = Mountain.new(s)
+	mountain = Mountain.new()
 	_scene = Node3D.new()
 	_scene.name = "Mountain"
 	add_child(_scene)
@@ -104,7 +102,7 @@ func generate(s: int) -> void:
 	_clouds()
 	_resort_layer()
 	var top := mountain.summit()
-	_info.text = "Mountain #%d  ·  summit %d m  ·  %d pistes  ·  %d lifts" % [s, int(top.y - Mountain.FLOOR), resort.pistes.size(), resort.lifts.size()]
+	_info.text = "Summit %d m  ·  %d pistes  ·  %d lifts" % [int(top.y - Mountain.FLOOR), resort.pistes.size(), resort.lifts.size()]
 	set_zones(zones)
 
 
@@ -446,7 +444,7 @@ func _village() -> void:
 	root.name = "Village"
 	_scene.add_child(root)
 	var rng := RandomNumberGenerator.new()
-	rng.seed = seed * 31 + 7
+	rng.seed = Mountain.STATIC * 31 + 7
 	var placed: Array[Vector2] = []
 	var tries := 0
 	while placed.size() < 70 and tries < 1500:
@@ -637,7 +635,7 @@ func _lift(l: Dictionary) -> void:
 ## Cotton clouds: clusters of soft white balls hanging round the summit and the shoulders.
 func _clouds() -> void:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = seed * 17 + 3
+	rng.seed = Mountain.STATIC * 17 + 3
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(1, 1, 1)
 	mat.roughness = 1.0
@@ -739,7 +737,7 @@ func end_ride() -> void:
 	ride = null
 	_ride_look(false)
 	cam.make_current()
-	_info.text = "Mountain #%d  ·  summit %d m  ·  %d pistes  ·  %d lifts" % [seed, int(mountain.summit().y - Mountain.FLOOR), resort.pistes.size(), resort.lifts.size()]
+	_info.text = "Summit %d m  ·  %d pistes  ·  %d lifts" % [int(mountain.summit().y - Mountain.FLOOR), resort.pistes.size(), resort.lifts.size()]
 
 
 ## While riding: the map's layers that are drawn at map scale hide, the light and haze come in
@@ -784,17 +782,13 @@ func _build_ui() -> void:
 	_ui.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(_ui)
-	_title = UI.label("THE MOUNTAIN", 44, 800)
+	_title = UI.label("POUDREUSE", 44, 800)
 	_ui.add_child(_title)
 	_info = UI.label("", 22, 500, UI.SOFT)
 	_ui.add_child(_info)
 	var hint := UI.label("Drag to turn · pinch to zoom", 22, 500, UI.SOFT)
 	hint.name = "Hint"
 	_ui.add_child(hint)
-	var again := UI.button("NEW MOUNTAIN", false)
-	again.name = "NewMountain"
-	again.pressed.connect(_on_new)
-	_ui.add_child(again)
 	_pistes_btn = UI.button("HIDE PISTES", false)
 	_pistes_btn.name = "Pistes"
 	_pistes_btn.custom_minimum_size = Vector2(0, 72)
@@ -856,25 +850,13 @@ func _layout() -> void:
 	var legend: Control = _ui.get_node("Legend")
 	legend.size = legend.get_combined_minimum_size()
 	legend.position = Vector2(36, s.y - 318)
-	var again: Button = _ui.get_node("NewMountain")
 	var ski: Button = _ui.get_node("Ski")
-	var w := (s.x - 36 * 2 - 20) * 0.5
-	again.size = Vector2(w, 96)
-	ski.size = Vector2(w, 96)
-	again.position = Vector2(36, s.y - 230)
-	ski.position = Vector2(36 + w + 20, s.y - 230)
+	ski.size = Vector2(s.x - 36 * 2, 104)
+	ski.position = Vector2(36, s.y - 236)
 	_build.position = Vector2(38, s.y - 84)
 	_update.size = _update.get_combined_minimum_size()
 	_update.position = Vector2(s.x - 36 - _update.size.x, s.y - 100)
 	_update_note.position = Vector2(38, s.y - 56)
-
-
-## NEW MOUNTAIN: says so first (building takes a second or two on a phone), then builds.
-func _on_new() -> void:
-	_info.text = "Building mountain #%d…" % (seed + 1)
-	await get_tree().process_frame
-	await get_tree().process_frame
-	generate(seed + 1)
 
 
 func _on_update() -> void:

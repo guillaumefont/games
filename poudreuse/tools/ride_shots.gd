@@ -3,7 +3,7 @@ extends SceneTree
 ## flags, racing down (the follower bot steers; physics stepped ahead so it is quick under
 ## software rendering), the finish card, at a lift:
 ##   xvfb-run -a -s "-screen 0 720x1440x24" godot --rendering-driver opengl3 \
-##     --resolution 720x1440 --path . --script tools/ride_shots.gd -- out_dir [seed]
+##     --resolution 720x1440 --path . --script tools/ride_shots.gd -- out_dir
 
 var out := "shots"
 var view: MountainView
@@ -18,7 +18,6 @@ func _initialize() -> void:
 		out = args[0]
 	DirAccess.make_dir_recursive_absolute(out)
 	view = load("res://scenes/main.tscn").instantiate()
-	view.seed = int(args[1]) if args.size() > 1 else 1
 	root.add_child(view)
 	plan = [
 		["r0_map", func() -> void: pass],
