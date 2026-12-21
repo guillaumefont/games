@@ -79,25 +79,27 @@ MODELS = {
     # hips and a tall tail, round arches close round flush 17-inch wheels. Ours: split lamps in a
     # teardrop lens, one wide mouth, a hoop wing, twin round tail lamps a side.
     "slide": dict(
-        wheel_r=0.32, wheel_w=0.235, wheels_x=(1.24, -1.3), track=0.755,
+        wheel_r=0.32, wheel_w=0.255, wheels_x=(1.24, -1.3), track=0.8,
         bulge_z=0.47,  # the flank's widest line
         # plan: half width along the car, between the end domes (dome = how far each end rounds on)
-        plan=[(2.13, 0.5), (2.05, 0.65), (1.9, 0.765), (1.65, 0.845), (1.25, 0.875), (0.8, 0.86),
-              (0.2, 0.855), (-0.5, 0.865), (-1.0, 0.885), (-1.3, 0.89), (-1.7, 0.88), (-1.95, 0.82),
-              (-2.08, 0.72), (-2.15, 0.58)],
+        # the wings swell out over each wheel and the waist pinches in between (2026-12-21: "accentuate
+        # arches to make the car more muscular")
+        plan=[(2.13, 0.5), (2.05, 0.67), (1.9, 0.81), (1.6, 0.905), (1.25, 0.93), (0.9, 0.89),
+              (0.5, 0.835), (-0.2, 0.83), (-0.75, 0.885), (-1.3, 0.955), (-1.7, 0.935), (-1.95, 0.85),
+              (-2.08, 0.73), (-2.15, 0.58)],
         dome=(0.1, 0.08),
         # centreline top: nose, bonnet, cowl, screen top, roof, rear window, deck, tail
         top=[(2.13, 0.56), (2.0, 0.635), (1.7, 0.69), (1.2, 0.75), (0.85, 0.81), (0.05, 1.215),
              (-0.35, 1.265), (-0.7, 1.225), (-1.1, 1.085), (-1.45, 0.965), (-1.8, 0.935), (-2.05, 0.925),
              (-2.15, 0.87)],
         # the shoulder: front wing tops, belt line rising to the rear hips
-        shoulder=[(2.13, 0.56), (2.0, 0.655), (1.7, 0.735), (1.3, 0.785), (0.9, 0.79), (0.3, 0.825),
-                  (-0.5, 0.865), (-1.1, 0.895), (-1.4, 0.9), (-1.8, 0.89), (-2.05, 0.855), (-2.15, 0.8)],
+        shoulder=[(2.13, 0.56), (2.0, 0.675), (1.7, 0.78), (1.25, 0.825), (0.8, 0.795), (0.3, 0.81),
+                  (-0.5, 0.855), (-1.3, 0.935), (-1.8, 0.905), (-2.05, 0.86), (-2.15, 0.8)],
         bottom=[(2.13, 0.3), (1.95, 0.2), (1.7, 0.15), (-1.75, 0.15), (-2.0, 0.2), (-2.15, 0.32)],
         glass_half=0.665, roof_half=0.555,
         screen=(0.85, 0.05),  # windscreen base, top
         backlight=(-0.7, -1.45),  # rear window top, base
-        side_glass=(0.8, -1.18),  # side windows from, to
+        side_glass=(0.8, -1.02),  # side windows from (unused: they start at the A pillar), to the C pillar
         wing=(-1.8, -2.03, 0.76, 1.07),  # front, back, half span, height
     ),
 }
@@ -116,7 +118,7 @@ MATS = {
     "trim": ((0.03, 0.032, 0.035), 0.7, 0.0),
     "well": ((0.012, 0.012, 0.014), 0.9, 0.0),
     "lamp": ((0.9, 0.92, 0.95), 0.15, 0.0),
-    "lamp_in": ((0.35, 0.37, 0.4), 0.3, 0.6),
+    "lamp_in": ((0.72, 0.75, 0.8), 0.15, 0.3),
     "tail": ((0.6, 0.02, 0.02), 0.2, 0.0),
     "chrome": ((0.75, 0.76, 0.78), 0.2, 1.0),
     "tyre": ((0.025, 0.025, 0.027), 0.85, 0.0),
@@ -253,17 +255,12 @@ def body(cid, m):
                     verts.append((x, sg * y, z))
     faces, fmats = [], []
     for si in range(len(sections) - 1):
-        xm = (sections[si][0] + sections[si + 1][0]) / 2
         for k in range(n_pts - 1):
             for sgi in (0, 1):
                 a, b = idx[(si, k, sgi)], idx[(si, k + 1, sgi)]
                 c_, d = idx[(si + 1, k + 1, sgi)], idx[(si + 1, k, sgi)]
                 f = [a, d, c_, b] if sgi == 0 else [a, b, c_, d]
                 fm = 0
-                if k in (10, 11) and sg1 < xm < sg0:
-                    fm = 1  # side windows
-                if k >= 12 and (s1 < xm < s0 or b1 < xm < b0):
-                    fm = 1  # windscreen, rear window
                 if k < 2:
                     fm = 2  # the floor
                 faces.append(f)
@@ -426,6 +423,21 @@ def mirrored(pts):
     return [pts, [(x, -y) for x, y in pts]]
 
 
+def rounded_open(pts, steps=6):
+    """An open Catmull-Rom curve through the points, ends included."""
+    n = len(pts)
+    out = []
+    for i in range(n - 1):
+        p0, p1, p2, p3 = pts[max(i - 1, 0)], pts[i], pts[i + 1], pts[min(i + 2, n - 1)]
+        for k in range(steps):
+            t = k / steps
+            t2, t3 = t * t, t * t * t
+            out.append(tuple(0.5 * (2 * p1[j] + (-p0[j] + p2[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t2
+                                    + (-p0[j] + 3 * p1[j] - 3 * p2[j] + p3[j]) * t3) for j in range(2)))
+    out.append(pts[-1])
+    return out
+
+
 def rounded(pts, steps=6):
     """A closed Catmull-Rom curve through the points."""
     n = len(pts)
@@ -442,36 +454,66 @@ def rounded(pts, steps=6):
 
 def details(cid, m, body_ob):
     parts = []
-    # split headlamps in a teardrop lens sweeping back along each front corner
+    # Guillaume, 2026-12-21: "no black bumper, no black in the lights, lightbar in the back": the
+    # bumpers are the body's own paint, the lamps clear and bright all through, one light bar
+    # across the tail.
+    # headlamps: a clear teardrop lens sweeping back along each front corner, two lamp units in it
     lens = rounded([(2.11, -0.44), (2.04, -0.62), (1.9, -0.72), (1.74, -0.775), (1.72, -0.735), (1.86, -0.65),
                     (2.0, -0.52), (2.06, -0.41)])
     for p in mirrored(lens):
-        parts.append(laid("lamp_bed", p, body_ob, "trim", lift=0.002, thick=0.006))
+        parts.append(laid("lens", p, body_ob, "lamp_in", lift=0.003, thick=0.006))
     for p in mirrored(rounded([(2.08, -0.45), (2.03, -0.57), (1.98, -0.61), (1.95, -0.57), (2.03, -0.45)], 5)):
-        parts.append(laid("lamp_a", p, body_ob, "lamp", lift=0.009, thick=0.006))
+        parts.append(laid("lamp_a", p, body_ob, "lamp", lift=0.01, thick=0.006))
     for p in mirrored(rounded([(1.9, -0.67), (1.83, -0.715), (1.77, -0.735), (1.79, -0.7), (1.87, -0.645)], 5)):
-        parts.append(laid("lamp_b", p, body_ob, "lamp", lift=0.009, thick=0.006))
-    # one wide mouth low in the nose, a slim duct either side of it
-    mouth = rounded([(-0.5, 0.22), (-0.52, 0.31), (-0.3, 0.36), (0.0, 0.37), (0.3, 0.36), (0.52, 0.31),
-                     (0.5, 0.22), (0.0, 0.2)], 6)
-    parts.append(laid("intake", mouth, body_ob, "trim", axis="X", lift=0.002, thick=0.01))
-    duct = rounded([(-0.74, 0.24), (-0.72, 0.29), (-0.6, 0.29), (-0.59, 0.24)], 4)
-    for p in (duct, [(-a, b) for a, b in duct]):
-        parts.append(laid("duct", p, body_ob, "trim", axis="X", lift=0.002, thick=0.01))
-    # twin round tail lamps a side on a dark band across the tail
-    band = rounded([(-0.7, 0.66), (-0.7, 0.8), (0.7, 0.8), (0.7, 0.66)], 3)
-    parts.append(laid("tail_band", band, body_ob, "trim", axis="-X", lift=0.002, thick=0.006, res=0.04))
-    for cy in (-0.58, -0.37, 0.37, 0.58):
-        circ = [(cy + 0.068 * math.cos(2 * math.pi * k / 24), 0.73 + 0.06 * math.sin(2 * math.pi * k / 24))
-                for k in range(24)]
-        parts.append(laid("tail", circ, body_ob, "tail", axis="-X", lift=0.007, thick=0.006, res=0.03))
-    # side skirts between the arches
-    skirt = rounded([(-0.9, 0.16), (-0.9, 0.215), (0.86, 0.215), (0.86, 0.16)], 3)
+        parts.append(laid("lamp_b", p, body_ob, "lamp", lift=0.01, thick=0.006))
+    # the glass, laid onto the body-coloured glasshouse so the pillars frame it (2026-12-21: "it's
+    # missing A and C pillars"): a windscreen and a rear window seen from above, a side window
+    # (door and quarter glass in one) seen from each side
+    s0, s1 = m["screen"]
+    b0, b1 = m["backlight"]
+    gh, rh = m["glass_half"], m["roof_half"]
+    screen = rounded([(s0 - 0.04, -(gh - 0.1)), (s1 + 0.05, -(rh - 0.07)), (s1 + 0.03, 0.0), (s1 + 0.05, rh - 0.07),
+                      (s0 - 0.04, gh - 0.1), (s0 - 0.015, 0.0)], 6)
+    parts.append(laid("screen", screen, body_ob, "glass", lift=0.004, thick=0.004, res=0.025))
+    back = rounded([(b0 - 0.04, -(rh - 0.08)), (b1 + 0.07, -(gh - 0.13)), (b1 + 0.05, 0.0), (b1 + 0.07, gh - 0.13),
+                    (b0 - 0.04, rh - 0.08), (b0 - 0.02, 0.0)], 6)
+    parts.append(laid("backlight", back, body_ob, "glass", lift=0.004, thick=0.004, res=0.025))
+    sh, top = curve(m["shoulder"]), curve(m["top"])
+
+    def belt(x):
+        return sh(x) + 0.05
+
+    def head(x):  # just under the roof's edge
+        zd = sh(x) + 0.03
+        return zd + (top(x) - zd) * 0.87 - 0.03
+    xa0, xa1 = s0 - 0.2, s1 + 0.06  # the A pillar's back edge, foot to top
+    xc0, xc1 = m["side_glass"][1], b0 + 0.06  # the C pillar's front edge, foot to top
+    side = [(xa0, belt(xa0) + 0.01)]
+    for k in range(1, 6):
+        t = k / 6
+        x = xa0 + (xa1 - xa0) * t
+        side.append((x, belt(x) + (head(xa1) - belt(x)) * t))
+    for k in range(7):
+        x = xa1 + (xc1 - xa1) * k / 6
+        side.append((x, head(x)))
+    for k in range(1, 6):
+        t = k / 6
+        x = xc1 + (xc0 - xc1) * t
+        side.append((x, head(xc1) + (belt(x) - head(xc1)) * t ** 0.8))
+    for k in range(7):
+        x = xc0 + (xa0 - xc0) * k / 6
+        side.append((x, belt(x)))
+    side = rounded(side[::2], 4)
     for ax in ("Y", "-Y"):
-        parts.append(laid("skirt", skirt, body_ob, "trim", axis=ax, lift=0.002, thick=0.012))
-    # diffuser and twin exhausts
-    parts.append(laid("diffuser", rounded([(-0.55, 0.33), (-0.55, 0.42), (0.55, 0.42), (0.55, 0.33)], 3),
-                      body_ob, "trim", axis="-X", lift=0.002, thick=0.01, res=0.04))
+        parts.append(laid("side_glass", side, body_ob, "glass", axis=ax, lift=0.004, thick=0.004, res=0.025))
+    # one slim mouth low in the nose
+    mouth = rounded([(-0.42, 0.24), (-0.44, 0.3), (-0.25, 0.33), (0.0, 0.335), (0.25, 0.33), (0.44, 0.3),
+                     (0.42, 0.24), (0.0, 0.225)], 6)
+    parts.append(laid("intake", mouth, body_ob, "trim", axis="X", lift=0.002, thick=0.01))
+    # the light bar: one red strip across the whole tail, a little deeper at each end
+    bar = rounded([(-0.74, 0.745), (-0.74, 0.8), (0.0, 0.795), (0.74, 0.8), (0.74, 0.745), (0.0, 0.765)], 6)
+    parts.append(laid("tail", bar, body_ob, "tail", axis="-X", lift=0.004, thick=0.006, res=0.03))
+    # twin exhausts
     for sg in (-1, 1):
         bpy.ops.mesh.primitive_cylinder_add(vertices=20, radius=0.042, depth=0.14, location=(-2.17, sg * 0.32, 0.375),
                                             rotation=(0, math.pi / 2, 0))
@@ -495,60 +537,53 @@ def details(cid, m, body_ob):
         st = bpy.context.active_object
         st.data.materials.append(mat("paint"))
         parts += [mi, st]
-    # the hoop wing: a blade carried on two uprights that grow out of the rear wings
+    # the hoop wing: one swept airfoil that rises out of each rear wing and arches over the tail in a
+    # single curve (2026-12-21: a straight blade on posts looked "strange")
     if m.get("wing"):
         wx1, wx0, whw, zw = m["wing"]
         chord = wx1 - wx0
-        prof = [(0.0, 0.0), (0.2, 0.026), (0.55, 0.022), (1.0, 0.004), (0.55, -0.008), (0.2, -0.008)]
+        sh = curve(m["shoulder"])
+        zb = sh((wx0 + wx1) / 2) - 0.02  # the feet sink into the deck
+        # the hoop's path across the car (y, z): up from each foot, round a tight shoulder, a gentle
+        # arch over the middle
+        half = [(-whw, zb), (-whw - 0.005, zb + (zw - zb) * 0.45), (-whw + 0.01, zb + (zw - zb) * 0.8),
+                (-whw + 0.07, zw - 0.005), (-whw + 0.2, zw + 0.008), (-0.3, zw + 0.016), (0.0, zw + 0.02)]
+        ctrl = half + [(-y, z) for y, z in reversed(half[:-1])]
+        path = rounded_open(ctrl, 8)
+        prof = [(0.0, 0.0), (0.12, 0.016), (0.4, 0.019), (0.75, 0.011), (1.0, 0.002), (0.75, -0.006),
+                (0.4, -0.009), (0.12, -0.008)]
         verts, faces = [], []
-        span = 20
-        for k in range(span + 1):
-            y = -whw + 2 * whw * k / span
+        for i, (y, z) in enumerate(path):
+            a = path[max(i - 1, 0)]
+            b = path[min(i + 1, len(path) - 1)]
+            ty, tz = b[0] - a[0], b[1] - a[1]
+            ln = math.hypot(ty, tz) or 1.0
+            ny, nz = -tz / ln, ty / ln  # the path's normal in the y-z plane (up along the top)
+            if nz < 0:
+                ny, nz = -ny, -nz
+            if abs(y) > whw - 0.1:  # the legs: thickness points outward, not up
+                ny, nz = (math.copysign(1.0, y), 0.0) if nz < 0.5 else (ny, nz)
+            # the legs rake forward a touch at the foot and the chord grows into the deck
+            foot = max(0.0, 1.0 - (z - zb) / (zw - zb))
+            lead = wx1 + 0.08 * foot
+            c = chord + 0.1 * foot
             for u, t in prof:
-                verts.append((wx1 - u * chord, y, zw + t))
+                verts.append((lead - u * c, y + ny * t, z + nz * t))
         n = len(prof)
-        for k in range(span):
+        for i in range(len(path) - 1):
             for j in range(n):
-                a, b = k * n + j, k * n + (j + 1) % n
+                a, b = i * n + j, i * n + (j + 1) % n
                 faces.append([a, b, b + n, a + n])
         faces.append(list(range(n))[::-1])
-        faces.append([span * n + j for j in range(n)])
-        blade = obj_from("wing", verts, faces, ["paint"])
-        select_only(blade)
+        faces.append([(len(path) - 1) * n + j for j in range(n)])
+        hoop = obj_from("wing", verts, faces, ["paint"])
+        select_only(hoop)
         bpy.ops.object.mode_set(mode="EDIT")
         bpy.ops.mesh.select_all(action="SELECT")
         bpy.ops.mesh.normals_make_consistent(inside=False)
         bpy.ops.object.mode_set(mode="OBJECT")
-        smooth(blade, 50)
-        parts.append(blade)
-        sh = curve(m["shoulder"])
-        for sg in (-1, 1):
-            # an upright: a thin rounded fin from the deck up to the blade's end, leaning back
-            zb = sh((wx0 + wx1) / 2) + 0.02
-            verts, faces = [], []
-            prof2 = [(0.0, -0.012), (0.5, -0.016), (1.0, -0.006), (1.0, 0.006), (0.5, 0.016), (0.0, 0.012)]
-            rows = 6
-            for i in range(rows + 1):
-                t = i / rows
-                z = zb + (zw - zb) * t
-                xlead = wx1 + 0.06 * (1 - t)  # wider at the foot
-                c = chord + 0.08 * (1 - t)
-                for u, dy in prof2:
-                    verts.append((xlead - u * c, sg * (whw - 0.02) + dy, z))
-            n2 = len(prof2)
-            for i in range(rows):
-                for j in range(n2):
-                    a, b = i * n2 + j, i * n2 + (j + 1) % n2
-                    faces.append([a, b, b + n2, a + n2])
-            faces.append([rows * n2 + j for j in range(n2)])
-            up = obj_from("upright", verts, faces, ["paint"])
-            select_only(up)
-            bpy.ops.object.mode_set(mode="EDIT")
-            bpy.ops.mesh.select_all(action="SELECT")
-            bpy.ops.mesh.normals_make_consistent(inside=False)
-            bpy.ops.object.mode_set(mode="OBJECT")
-            smooth(up, 50)
-            parts.append(up)
+        smooth(hoop, 60)
+        parts.append(hoop)
     return parts
 
 
