@@ -39,6 +39,10 @@ var pitch := 0.42               # radians above the horizon
 var dist := 12000.0
 var target := Vector3(0, 500, -500)
 var zones := false               # SKI ZONES: slopes tinted by the piste colour they suit
+var show_pistes := true          # PISTES: the station's pistes and lifts, ski-map style
+var resort: Resort
+var _resort_node: Node3D
+var _pistes_btn: Button
 var idle := 0.0                  # seconds since the last touch (it turns by itself after 3 s)
 var _scene: Node3D               # everything built from the seed
 var _touches := {}               # index -> position
@@ -94,9 +98,19 @@ func generate(s: int) -> void:
 	_village()
 	_cols()
 	_clouds()
+	_resort_layer()
 	var top := mountain.summit()
-	_info.text = "Mountain #%d  ·  summit %d m above the valley  ·  %d km wide" % [s, int(top.y - Mountain.FLOOR), int(Mountain.SIZE / 1000.0)]
+	_info.text = "Mountain #%d  ·  summit %d m  ·  %d pistes  ·  %d lifts" % [s, int(top.y - Mountain.FLOOR), resort.pistes.size(), resort.lifts.size()]
 	set_zones(zones)
+
+
+## Shows or hides the station's pistes and lifts.
+func set_pistes(on: bool) -> void:
+	show_pistes = on
+	if _resort_node:
+		_resort_node.visible = on
+	if _pistes_btn:
+		_pistes_btn.text = "HIDE PISTES" if on else "PISTES"
 
 
 ## Shows or hides the ski zones tint.
@@ -509,6 +523,111 @@ func _cols() -> void:
 		root.add_child(flag)
 
 
+## The station drawn like a piste map: each piste a ribbon in its colour on the snow with its
+## number, each lift a dark cable on pylons between two yellow stations.
+func _resort_layer() -> void:
+	resort = Resort.new(mountain)
+	_resort_node = Node3D.new()
+	_resort_node.name = "Resort"
+	_resort_node.visible = show_pistes
+	_scene.add_child(_resort_node)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var num := 0
+	for p in resort.pistes:
+		num += 1
+		var path: PackedVector3Array = p.path
+		var c: Color = ZONES[p.level]
+		st.set_color(c)
+		var pts := PackedVector3Array()
+		for k in range(0, path.size(), 3):
+			pts.append(path[k])
+		pts.append(path[path.size() - 1])
+		var half := 26.0
+		var prev_l := Vector3.ZERO
+		var prev_r := Vector3.ZERO
+		for k in pts.size():
+			var a := pts[maxi(k - 1, 0)]
+			var b := pts[mini(k + 1, pts.size() - 1)]
+			var side := Vector3(b.z - a.z, 0.0, a.x - b.x).normalized() * half
+			var l := pts[k] + side
+			var r := pts[k] - side
+			l.y = grid_height(l.x, l.z) + 5.0
+			r.y = grid_height(r.x, r.z) + 5.0
+			if k > 0:
+				for v in [prev_l, l, prev_r, prev_r, l, r]:
+					st.add_vertex(v)
+			prev_l = l
+			prev_r = r
+		var lab := Label3D.new()
+		lab.text = str(num)
+		lab.font = UI.font(800)
+		lab.font_size = 40
+		lab.outline_size = 14
+		lab.modulate = c.lightened(0.1) if p.level < 3 else Color("1d2733")
+		lab.outline_modulate = Color.WHITE
+		lab.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		lab.fixed_size = true
+		lab.pixel_size = 0.0009
+		lab.no_depth_test = true
+		var at := path[mini(path.size() / 3, path.size() - 1)]
+		lab.position = Vector3(at.x, grid_height(at.x, at.z) + 40.0, at.z)
+		_resort_node.add_child(lab)
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var mi := MeshInstance3D.new()
+	mi.name = "Pistes"
+	mi.mesh = st.commit()
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_resort_node.add_child(mi)
+	for l in resort.lifts:
+		_lift(l)
+
+
+func _lift(l: Dictionary) -> void:
+	var a: Vector3 = l.a
+	var b: Vector3 = l.b
+	var up := 45.0
+	var cable := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	var span := (b - a)
+	box.size = Vector3(14.0, 14.0, span.length())
+	cable.mesh = box
+	cable.material_override = World.toy(Color("1d2733"))
+	cable.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mid := (a + b) * 0.5 + Vector3(0, up, 0)
+	cable.look_at_from_position(mid, b + Vector3(0, up, 0), Vector3.UP)
+	_resort_node.add_child(cable)
+	var pylons := int(span.length() / 260.0)
+	for k in range(1, pylons + 1):
+		var p := a.lerp(b, float(k) / (pylons + 1))
+		var g := grid_height(p.x, p.z)
+		var top := p.y + up
+		if top - g < 8.0:
+			continue
+		var post := MeshInstance3D.new()
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = 7.0
+		cyl.bottom_radius = 9.0
+		cyl.height = top - g
+		cyl.radial_segments = 6
+		post.mesh = cyl
+		post.material_override = World.toy(Color("f2b632"))
+		post.position = Vector3(p.x, (g + top) * 0.5, p.z)
+		_resort_node.add_child(post)
+	for end in [a, b]:
+		var stn := MeshInstance3D.new()
+		var sb := BoxMesh.new()
+		sb.size = Vector3(80, 50, 80)
+		stn.mesh = sb
+		stn.material_override = World.toy(Color("f2b632") if l.kind != "gondola" else Color("e8453c"))
+		stn.position = end + Vector3(0, 25, 0)
+		_resort_node.add_child(stn)
+
+
 ## Cotton clouds: clusters of soft white balls hanging round the summit and the shoulders.
 func _clouds() -> void:
 	var rng := RandomNumberGenerator.new()
@@ -614,6 +733,12 @@ func _build_ui() -> void:
 	again.name = "NewMountain"
 	again.pressed.connect(_on_new)
 	_ui.add_child(again)
+	_pistes_btn = UI.button("HIDE PISTES", false)
+	_pistes_btn.name = "Pistes"
+	_pistes_btn.custom_minimum_size = Vector2(0, 72)
+	_pistes_btn.add_theme_font_size_override("font_size", 24)
+	_pistes_btn.pressed.connect(func() -> void: set_pistes(not show_pistes))
+	_ui.add_child(_pistes_btn)
 	_zones_btn = UI.button("SKI ZONES", false)
 	_zones_btn.name = "Zones"
 	_zones_btn.custom_minimum_size = Vector2(0, 72)
@@ -664,6 +789,8 @@ func _layout() -> void:
 	hint.position = Vector2(38, top + 140)
 	_zones_btn.size = _zones_btn.get_combined_minimum_size()
 	_zones_btn.position = Vector2(s.x - 36 - _zones_btn.size.x, s.y - 330)
+	_pistes_btn.size = _pistes_btn.get_combined_minimum_size()
+	_pistes_btn.position = Vector2(s.x - 36 - _pistes_btn.size.x, s.y - 420)
 	var legend: Control = _ui.get_node("Legend")
 	legend.size = legend.get_combined_minimum_size()
 	legend.position = Vector2(36, s.y - 318)

@@ -61,7 +61,22 @@ Esc on its map returns).
   zooms, it turns by itself after 3 s idle. Orange flags mark the cols. NEW MOUNTAIN = next seed. SKI ZONES swaps to a copy of
   the terrain tinted by `piste_level` (slope read over ~120 m). The height grid, terrain colours
   and trees are built row by row on WorkerThreadPool (about 1 s on 4 desktop cores). Update button as on the map.
-- `tests/mountain_test.gd`, `tools/mountain_shots.gd` (screenshots from several angles and seeds).
+- `scripts/resort.gd` (`Resort`): the ski station laid out on the Mountain (Guillaume, 2026-12-21:
+  "lay out like twenty ski slopes ... staggered so they don't all go from the top to the bottom
+  ... some very steep, some quite wavy ... inspiration from real ski station maps" and "be sure
+  you can easily go from one side of the station to the other"). `STATIONS` (placed across the
+  valley, snapped to the terrain), `LIFTS` in stages (village -> mid stations -> high stations,
+  cirque -> back crest -> glacier), `PISTES` [name, from, to, style]. Each piste is an A* path on a
+  40 m grid (16 directions so it can traverse; never climbs more than a groomed bump; cliffs out;
+  styles weigh the grade: cruise zigzags, steep dives, wavy meanders), simplified and rounded,
+  its profile groomed (smoothed, never rising), its colour from the steepest 300 m. Stations that
+  can't be left are closed with their lifts and pistes. Pistes and grid rows run on
+  WorkerThreadPool (~2 s on 4 desktop cores). The colour mix leans red/black: the valley is steep.
+  `reachable` walks the network (lifts up, pistes down).
+- The viewer draws the station like a piste map (`_resort_layer`): ribbons in the piste colour
+  with numbers (fixed-size Label3D), lifts as dark cables on yellow pylons with stations (red for
+  gondolas). PISTES toggles it.
+- `tests/mountain_test.gd`, `tests/resort_test.gd`, `tools/mountain_shots.gd` (screenshots from several angles and seeds).
 
 ## Code
 

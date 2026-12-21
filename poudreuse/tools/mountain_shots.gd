@@ -20,7 +20,7 @@ func _initialize() -> void:
 	root.add_child(view)
 	shots = [
 		["m1_home", s, 0.25, 0.42, 12000.0, Vector3(0, 500, -500), false],
-		["m2_zones", s, 0.25, 0.42, 12000.0, Vector3(0, 500, -500), true],
+		["m2_map", s, 0.0, 0.9, 11000.0, Vector3(0, 300, -200), false],
 		["m3_inside", s, 0.1, 0.38, 6500.0, Vector3(0, 700, -1400), false],
 		["m4_inside_zones", s, 0.1, 0.38, 6500.0, Vector3(0, 700, -1400), true],
 		["m5_col", s, 0.0, 0.35, 2600.0, Vector3(0, 1100, 0), false],
@@ -45,6 +45,7 @@ func _process(_dt: float) -> bool:
 		view.dist = sh[4]
 		view.target = sh[5]
 		view.set_zones(sh[6])
+		view.set_pistes(true)
 		if sh[0] == "m5_col":
 			var c: Vector3 = view.mountain.cols[0]
 			view.target = c + Vector3(0, 100, 0)

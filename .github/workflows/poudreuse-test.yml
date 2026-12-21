@@ -29,6 +29,8 @@ jobs:
         run: ./godot --headless --path . --import
       - name: Mountain (grand, steep, skiable, flat village and lake; the viewer turns and zooms)
         run: ./godot --headless --path . --script tests/mountain_test.gd
+      - name: Ski station (twenty-odd staggered pistes in every colour, all downhill, every lift reachable, side to side)
+        run: ./godot --headless --path . --script tests/resort_test.gd
       - name: Domain (pistes run downhill, no tree on a piste, gates and snowflakes on their piste, every piste can open)
         run: ./godot --headless --path . --script tests/domain_test.gd
       - name: Runs (the bot meets every challenge and opens the whole domain, steering, falls, saves)
