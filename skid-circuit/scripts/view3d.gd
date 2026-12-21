@@ -107,8 +107,9 @@ func set_race(r: Sim.Race) -> void:
 	for c: Sim.Car in r.cars:
 		var node := make_car(c.model, c.color)
 		if world.night:
-			_car_mat(node).set_shader_parameter("night_tex", world.night.light_map())
-			_car_mat(node).set_shader_parameter("night_on", 1.0)
+			for m in _car_mats(node):
+				m.set_shader_parameter("night_tex", world.night.light_map())
+				m.set_shader_parameter("night_on", 1.0)
 		add_child(node)
 		_cars.append([c, node, node.get_meta("front")])
 	# no real headlight at night: every car's beams are painted in the night's light map, which lights
@@ -185,9 +186,9 @@ func _sync_cars(ct: Transform2D, view: Vector2) -> void:
 		node.position = Vector3(c.x, y, c.y)
 		node.rotation = Vector3(0.0, -c.h, 0.0)
 		if world.night:
-			var m := _car_mat(node)
-			m.set_shader_parameter("night_u", nu)
-			m.set_shader_parameter("night_v", nv)
+			for m in _car_mats(node):
+				m.set_shader_parameter("night_u", nu)
+				m.set_shader_parameter("night_v", nv)
 		for wn: Node3D in e[2]:
 			wn.rotation.y = -c.steer * 0.45
 
@@ -667,6 +668,8 @@ const CLASS_3D := {
 static func make_car(model: int, col: Color) -> Node3D:
 	var m: Dictionary = Garage.MODELS[clampi(model, 0, Garage.MODELS.size() - 1)]
 	var id: String = m.id
+	if use_models and ResourceLoader.exists(MODELLED % id):
+		return _make_modelled(id, col)
 	if not _car_meshes.has(id):
 		_car_meshes[id] = build_car_mesh(id, Sim.class_of(model))
 	var built: Array = _car_meshes[id]
@@ -711,12 +714,148 @@ static func make_car(model: int, col: Color) -> Node3D:
 	return root
 
 
-## A car's body material (the car shader).
-static func _car_mat(car: Node3D) -> ShaderMaterial:
+## A car's materials that the night lights: the body's car shader, or every surface of a modelled car.
+static func _car_mats(car: Node3D) -> Array:
+	if car.has_meta("mats"):
+		return car.get_meta("mats")
 	for n in car.get_children():
 		if n is MeshInstance3D:
-			return (n as MeshInstance3D).get_surface_override_material(0) as ShaderMaterial
-	return null
+			return [(n as MeshInstance3D).get_surface_override_material(0)]
+	return []
+
+
+# ---------------------------------------------------------------------------------------
+# Modelled cars (Guillaume, 2026-12-21: "I want the 3D models to be very detailed but smooth"):
+# a real model from tools/cars/model3d.py (cars/models/<id>.glb) in place of the body extruded from
+# the plan. One smooth body with its detail as geometry, ambient occlusion baked in its vertex
+# colours, and its own wheels (wheel_fl, wheel_fr, wheel_rl, wheel_rr). Its materials are named
+# after what they are; the paint takes the car's colour, the rest keep the model's own.
+
+const MODELLED := "res://cars/models/%s.glb"
+# material name -> [colour, roughness, specular, glows by day (lamps)]
+const MODEL_MATS := {
+	"paint": [Color(), 0.85, 0.2, 0.0],  # the car's colour, a touch deeper (PAINT_K)
+	"glass": [Color("#1a222c"), 0.12, 0.7, 0.0],
+	"trim": [Color("#17191c"), 0.75, 0.25, 0.0],
+	"well": [Color("#0b0b0c"), 0.95, 0.0, 0.0],
+	"lamp": [Color("#e8ecf2"), 0.15, 0.8, 0.35],
+	"tail": [Color("#b3121a"), 0.2, 0.6, 0.25],
+	"chrome": [Color("#c4c8ce"), 0.25, 0.9, 0.0],
+	"tyre": [Color("#1b1c1e"), 0.9, 0.1, 0.0],
+	"rim": [Color("#a9aeb6"), 0.35, 0.7, 0.0],
+	"disc": [Color("#55575b"), 0.5, 0.4, 0.0],
+}
+const PAINT_K := 0.86
+static var _models := {}  # id -> PackedScene
+static var use_models := true  # false: every car extruded from its plan (before/after probes)
+static var _model_shader: Shader
+
+
+static func _make_modelled(id: String, col: Color) -> Node3D:
+	if not _models.has(id):
+		_models[id] = load(MODELLED % id)
+	var scene: Node3D = (_models[id] as PackedScene).instantiate()
+	var root := Node3D.new()
+	var mats := []
+	var by_name := {}
+	var front: Array[Node3D] = []
+	for mi: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+		var xf := mi.global_transform if mi.is_inside_tree() else _scene_xf(mi, scene)
+		mi.get_parent().remove_child(mi)
+		mi.owner = null
+		mi.transform = Transform3D.IDENTITY
+		for k in mi.mesh.get_surface_count():
+			var src := mi.mesh.surface_get_material(k)
+			var mname := src.resource_name if src else "paint"
+			if not by_name.has(mname):
+				by_name[mname] = _model_mat(mname, col)
+				mats.append(by_name[mname])
+			mi.set_surface_override_material(k, by_name[mname])
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		# every part hangs from a pivot at its own place, so a front wheel steers round its centre
+		var pivot := Node3D.new()
+		pivot.transform = Transform3D(Basis.IDENTITY, xf.origin)
+		mi.transform = Transform3D(xf.basis, Vector3.ZERO)
+		pivot.add_child(mi)
+		root.add_child(pivot)
+		if mi.name.begins_with("wheel_f"):
+			front.append(pivot)
+	scene.free()
+	root.set_meta("front", front)
+	root.set_meta("mats", mats)
+	return root
+
+
+## A node's transform relative to the scene root (the scene is not in the tree yet).
+static func _scene_xf(n: Node3D, top: Node3D) -> Transform3D:
+	var t := n.transform
+	var p := n.get_parent()
+	while p and p != top:
+		if p is Node3D:
+			t = (p as Node3D).transform * t
+		p = p.get_parent()
+	return t
+
+
+static func _model_mat(mname: String, col: Color) -> ShaderMaterial:
+	var d: Array = MODEL_MATS.get(mname, MODEL_MATS.trim)
+	var m := ShaderMaterial.new()
+	m.shader = model_shader()
+	# the other cars' paint keeps ~85% of the picked colour (their picture's shading): match it
+	m.set_shader_parameter("base", Color(col.r * PAINT_K, col.g * PAINT_K, col.b * PAINT_K) if mname == "paint" else d[0])
+	m.set_shader_parameter("rough", d[1])
+	m.set_shader_parameter("spec", d[2])
+	m.set_shader_parameter("glow", d[3])
+	m.resource_name = mname
+	return m
+
+
+static func model_shader() -> Shader:
+	if _model_shader:
+		return _model_shader
+	_model_shader = Shader.new()
+	_model_shader.code = """
+shader_type spatial;
+render_mode diffuse_lambert;
+// A modelled car (View3D._make_modelled): flat colours, the model's baked ambient occlusion in its
+// vertex colours, lit like the other cars (the sun-following day lift, the night's light map).
+uniform vec4 base : source_color = vec4(1.0, 0.48, 0.1, 1.0);
+uniform float rough = 0.85;
+uniform float spec = 0.2;
+uniform float glow = 0.0;
+uniform float day_lift = 0.8;
+uniform sampler2D night_tex : filter_linear;
+uniform float night_on = 0.0;
+uniform vec3 night_u;
+uniform vec3 night_v;
+uniform vec3 sun_dir = vec3(-0.36, 0.8, -0.48);
+varying vec3 v_wn;
+varying vec2 luv;
+varying float v_ao;
+void vertex() {
+	v_ao = COLOR.r;
+	v_wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	luv = vec2(dot(vec3(wp.xz, 1.0), night_u), dot(vec3(wp.xz, 1.0), night_v));
+}
+void fragment() {
+	vec3 col = base.rgb;
+	// the baked occlusion, toward a deeper colour rather than grey (as the other cars' paint)
+	float ao = mix(0.3, 1.0, smoothstep(0.15, 0.95, v_ao));
+	vec3 rich = col * col / max(max(col.r, max(col.g, col.b)), 0.01);
+	col = mix(col, rich, clamp((1.0 - ao) * 0.9, 0.0, 1.0)) * mix(1.0, ao, 0.85);
+	ALBEDO = col;
+	float sunk = clamp(dot(normalize(v_wn), normalize(sun_dir)), 0.0, 1.0);
+	if (night_on > 0.0) {
+		EMISSION = ALBEDO * texture(night_tex, clamp(luv, vec2(0.0), vec2(1.0))).rgb * night_on + base.rgb * glow * 2.0;
+	} else {
+		EMISSION = ALBEDO * (day_lift * mix(0.3, 1.0, sunk) + glow);
+	}
+	ROUGHNESS = rough;
+	SPECULAR = spec;
+}
+"""
+	return _model_shader
 
 
 static func car_shader() -> Shader:

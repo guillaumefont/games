@@ -396,6 +396,19 @@ physics, drafting, road dirt".
   renders every car in 3D. Sun energy is calibrated so the ground matches the 2D colours on both renderers
   (`SUN_COMPAT` for gl_compatibility); no custom `light()` in the ground shader (it crashed Vulkan on
   lavapipe). Other cameras never build or run any of it. New scenery needs a 3D version in `View3D._build`.
+- **Modelled cars** (Guillaume, 2026-12-21: "I want the 3D models to be very detailed but smooth", "let's try
+  with one car"; a first pass lofted from the flat outline got "the pointy nose and back are strange, the side
+  line is disproportionate, the arches are ugly", then "start from an existing model, like a supra, then
+  modify it"). `tools/cars/model3d.py` (Blender as a module, `pip install bpy`) builds a real model per car in
+  its `MODELS`: a smooth body lofted through rounded sections from a real car's proportions (length, width,
+  height, wheelbase, side profile), blunt domed ends, round arches cut close round the tyres with a lip and dark
+  wells, the detail as geometry laid onto the body (lamps, intakes, tail lamps, skirts, mirrors, wing; never
+  lines on the paint), wheels with rims, ambient occlusion baked into the vertex colours. It writes
+  `cars/models/<id>.glb`; `View3D.make_car` uses it in place of the extruded body when it exists
+  (`_make_modelled`: materials by name, the paint takes the car's colour, `MODEL_MATS` the rest).
+  `tools/probe/car_model.gd` renders the old and the modelled car side by side from the 3D camera; `--preview
+  DIR` renders it in Blender. Only the Slide so far (Supra Mk4 proportions, our own details); the garage and
+  the flat views still use the 2D pictures.
 - **Shallow drifts carry on** (Guillaume, 2026-12-16: "the angle is not big enough, so you end up ending your
   drift too soon ... you just get on grip and it stops your drift"). On the touch wheel, a thumb that dips under
   the slide point while sliding that way no longer snaps the car back to grip: down to `sustain_band` (0.6) of
