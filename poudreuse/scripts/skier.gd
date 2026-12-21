@@ -1,6 +1,8 @@
 class_name Skier
 extends RefCounted
-## The skier's physics on the Domain's terrain, node-free and deterministic (60 Hz steps).
+## The skier's physics on a terrain, node-free and deterministic (60 Hz steps). The terrain is
+## the ski prototype's Domain or a Slope of the generated station (duck-typed: height, grad,
+## normal, tree_hit, bounds, stand_up_point).
 ##
 ## One input: `steer` from -1 (full turn to the skier's left) through 0 (straight) to +1
 ## (full right), from where one finger rests across the screen (Guillaume, 2026-12-20:
@@ -18,12 +20,13 @@ const TURN := 2.1              # rad/s at full carve
 const CARVE := 0.22            # speed lost per second at full carve, as a fraction
 const RECENTER := 1.1          # 1/s, how fast free skis come back to the fall line
 const MAX_ACROSS := 1.45       # rad, the most the skis can point away from the fall line
+const FLAT := 0.06              # rise per metre below which the skis turn freely (no fall line)
 const MIN_SPEED := 2.0         # skating: never quite stops
 const RADIUS := 0.45
 const CRASH_TIME := 1.4
 const TAKEOFF := 0.03          # m the snow must fall below the flight path in one step
 
-var domain: Domain
+var domain                     # Domain or Slope
 var pos := Vector2.ZERO        # (x, z)
 var heading := 0.0             # rad, 0 = straight down the domain (+z), + turns to +x (skier's left)
 var speed := 0.0
@@ -37,7 +40,7 @@ var air_t := 0.0
 var events: Array = []         # [kind, ...] since the last read: "crash"
 
 
-func _init(d: Domain, at: Vector2, start_speed := 4.0) -> void:
+func _init(d, at: Vector2, start_speed := 4.0) -> void:
 	domain = d
 	pos = at
 	heading = fall_line()
@@ -69,7 +72,7 @@ func height() -> float:
 
 
 func fall_line() -> float:
-	var g := domain.grad(pos.x, pos.y)
+	var g: Vector2 = domain.grad(pos.x, pos.y)
 	if g.length() < 0.0001:
 		return 0.0
 	return atan2(-g.x, -g.y)
@@ -85,32 +88,36 @@ func step(dt: float, input: float) -> void:
 	if air:
 		_fly(dt)
 		return
-	var fl := fall_line()
-	# heading relative to the fall line, kept in (-PI, PI]
-	var rel := wrapf(heading - fl, -PI, PI)
 	var rate := TURN * clampf(0.45 + speed / 14.0, 0.45, 1.0)
-	rel -= steer * rate * dt
 	speed -= speed * CARVE * absf(steer) * dt
-	# the less the skier steers, the more the skis come back to the fall line
-	rel *= exp(-RECENTER * (1.0 - absf(steer)) * dt)
-	rel = clampf(rel, -MAX_ACROSS, MAX_ACROSS)
-	heading = fl + rel
+	if domain.grad(pos.x, pos.y).length() < FLAT:
+		# on the flat there is no fall line: the skis point where they are steered
+		heading -= steer * rate * dt
+	else:
+		var fl := fall_line()
+		# heading relative to the fall line, kept in (-PI, PI]
+		var rel := wrapf(heading - fl, -PI, PI)
+		rel -= steer * rate * dt
+		# the less the skier steers, the more the skis come back to the fall line
+		rel *= exp(-RECENTER * (1.0 - absf(steer)) * dt)
+		rel = clampf(rel, -MAX_ACROSS, MAX_ACROSS)
+		heading = fl + rel
 	# gravity along the skis, friction, drag
 	var d := dir()
-	var g := domain.grad(pos.x, pos.y)
+	var g: Vector2 = domain.grad(pos.x, pos.y)
 	var s := g.dot(d)                          # rise per metre along the skis
 	var a := -G * s / sqrt(1.0 + s * s) - MU * G - DRAG * speed * speed
 	speed = maxf(speed + a * dt, MIN_SPEED)
 	var nxt := pos + d * speed * dt
-	# side walls of the domain: slide along them
-	var lim := Domain.HALF - 6.0
-	if absf(nxt.x) > lim:
-		nxt.x = signf(nxt.x) * lim
+	# side walls of the terrain: slide along them
+	var b: Rect2 = domain.bounds()
+	if nxt.x < b.position.x or nxt.x > b.end.x:
+		nxt.x = clampf(nxt.x, b.position.x, b.end.x)
 		speed *= 0.97
-	nxt.y = clampf(nxt.y, Domain.TOP, Domain.LENGTH)
+	nxt.y = clampf(nxt.y, b.position.y, b.end.y)
 	pos = nxt
 	# the snow falls away faster than a body would (a jump's lip): take off
-	var h := domain.height(pos.x, pos.y)
+	var h: float = domain.height(pos.x, pos.y)
 	var ballistic := y + vy * dt - 0.5 * G * dt * dt
 	if h < ballistic - TAKEOFF and speed > 8.0:
 		air = true
@@ -133,10 +140,11 @@ func _fly(dt: float) -> void:
 	heading -= steer * TURN * 0.3 * dt
 	speed = maxf(speed - DRAG * speed * speed * dt, MIN_SPEED)
 	pos += dir() * speed * dt
-	pos.y = clampf(pos.y, Domain.TOP, Domain.LENGTH)
+	var b: Rect2 = domain.bounds()
+	pos.y = clampf(pos.y, b.position.y, b.end.y)
 	vy -= G * dt
 	y += vy * dt
-	var h := domain.height(pos.x, pos.y)
+	var h: float = domain.height(pos.x, pos.y)
 	if y - h < 6.0 and domain.tree_hit(pos.x, pos.y, RADIUS) != Vector2.INF:
 		air = false
 		y = h
@@ -157,7 +165,7 @@ func _ground_vy() -> float:
 
 
 func _stand_up() -> void:
-	pos.x = Domain.center_x(domain.nearest_piste(pos.x, pos.y), pos.y)
+	pos = domain.stand_up_point(pos)
 	heading = fall_line()
 	speed = MIN_SPEED
 	air = false

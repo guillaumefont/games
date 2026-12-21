@@ -234,6 +234,16 @@ func grad(x: float, z: float) -> Vector2:
 	return Vector2(height(x + e, z) - height(x - e, z), height(x, z + e) - height(x, z - e)) / (2.0 * e)
 
 
+## Where the skier may go (x, z): between the side walls, from the top to the village.
+func bounds() -> Rect2:
+	return Rect2(-HALF + 6.0, TOP, 2.0 * (HALF - 6.0), LENGTH - TOP)
+
+
+## Where a fallen skier stands up: the nearest piste's centre line at the same depth.
+func stand_up_point(at: Vector2) -> Vector2:
+	return Vector2(center_x(nearest_piste(at.x, at.y), at.y), at.y)
+
+
 func normal(x: float, z: float) -> Vector3:
 	var g := grad(x, z)
 	return Vector3(-g.x, 1.0, -g.y).normalized()

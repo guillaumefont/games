@@ -1,9 +1,10 @@
+class_name MountainView
 extends Node3D
 ## The mountain on its own, as a toy diorama on a plinth (the home screen for now, while the
 ## slopes wait: Guillaume, 2026-12-21). Drag to turn around it, drag up/down to tilt, pinch (or
 ## the mouse wheel) to zoom; it turns slowly by itself when left alone. NEW MOUNTAIN rolls another
 ## seed; SKI ZONES tints every slope by the piste colour it suits (`Mountain.piste_level`), to
-## spot where pistes could go; SKI PROTOTYPE opens the old ski game.
+## spot where pistes could go; SKI drops you in the station to roam it on skis (`Ride`).
 ##
 ## Look: smooth snow with blue shade, bare rock in warm toy colours on the steep faces, fat firs
 ## up to the tree line, a village of bright chalets and a frozen lake in the valley, cotton clouds
@@ -60,6 +61,9 @@ var _zones_btn: Button
 var _h := PackedFloat32Array()   # the height grid of the current mountain
 var _n := 0                      # vertices per side
 var _rows := []                  # per-row results of the worker threads
+var ride: Ride                   # skiing a piste (SKI IT), or null on the map
+var _sun: DirectionalLight3D
+var _env: Environment
 
 
 func _ready() -> void:
@@ -173,6 +177,7 @@ func _environment() -> void:
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
+	_env = env
 	var sun := DirectionalLight3D.new()
 	sun.name = "Sun"
 	sun.light_color = Color(1.0, 0.96, 0.88)
@@ -185,6 +190,7 @@ func _environment() -> void:
 	sun.shadow_normal_bias = 2.0
 	sun.shadow_blur = 1.5
 	add_child(sun)
+	_sun = sun
 
 
 func _terrain(h: PackedFloat32Array) -> void:
@@ -663,6 +669,8 @@ func _clouds() -> void:
 # --- camera and touches -------------------------------------------------------------------
 
 func _process(dt: float) -> void:
+	if ride:
+		return
 	idle += dt
 	if idle > 3.0:
 		yaw += dt * 0.06
@@ -678,6 +686,8 @@ func _place_camera() -> void:
 
 
 func _unhandled_input(e: InputEvent) -> void:
+	if ride:
+		return
 	if e is InputEventScreenTouch:
 		if e.pressed:
 			_touches[e.index] = e.position
@@ -706,6 +716,51 @@ func _unhandled_input(e: InputEvent) -> void:
 		idle = 0.0
 
 
+## SKI: into the station, at the top of the village's gondola (the map stays built underneath).
+func ski() -> void:
+	if ride:
+		return
+	_info.text = "Taking the gondola…"
+	await get_tree().process_frame
+	await get_tree().process_frame
+	ride = Ride.new(self)
+	ride.name = "Ride"
+	ride.ended.connect(end_ride)
+	_ride_look(true)
+	add_child(ride)
+
+
+## Back from a ride to the map.
+func end_ride() -> void:
+	if not ride:
+		return
+	remove_child(ride)
+	ride.queue_free()
+	ride = null
+	_ride_look(false)
+	cam.make_current()
+	_info.text = "Mountain #%d  ·  summit %d m  ·  %d pistes  ·  %d lifts" % [seed, int(mountain.summit().y - Mountain.FLOOR), resort.pistes.size(), resort.lifts.size()]
+
+
+## While riding: the map's layers that are drawn at map scale hide, the light and haze come in
+## to ski scale (shadows round the skier, the far mountain in blue haze).
+func _ride_look(on: bool) -> void:
+	_ui.visible = not on
+	for n in ["Terrain", "SkiZones", "Firs", "Plinth", "Resort", "Clouds"]:
+		var node := _scene.get_node_or_null(n)
+		if node:
+			node.visible = not on if n != "SkiZones" else (zones and not on)
+	if not on:
+		_terrain_mi.visible = not zones
+	_env.fog_depth_begin = 250.0 if on else 10000.0
+	_env.fog_depth_end = 4500.0 if on else 32000.0
+	_env.fog_density = 0.85 if on else 0.35
+	_env.ambient_light_energy = 0.12 if on else 0.18
+	_sun.directional_shadow_max_distance = 90.0 if on else 24000.0
+	_sun.shadow_bias = 0.05 if on else 0.6
+	_sun.shadow_normal_bias = 1.0 if on else 2.0
+
+
 func _spread() -> float:
 	if _touches.size() < 2:
 		return 0.0
@@ -729,7 +784,7 @@ func _build_ui() -> void:
 	var hint := UI.label("Drag to turn · pinch to zoom", 22, 500, UI.SOFT)
 	hint.name = "Hint"
 	_ui.add_child(hint)
-	var again := UI.button("NEW MOUNTAIN")
+	var again := UI.button("NEW MOUNTAIN", false)
 	again.name = "NewMountain"
 	again.pressed.connect(_on_new)
 	_ui.add_child(again)
@@ -761,10 +816,10 @@ func _build_ui() -> void:
 		p.add_child(l)
 		legend.add_child(p)
 	_ui.add_child(legend)
-	var ski := UI.button("SKI PROTOTYPE", false)
-	ski.name = "SkiPrototype"
-	ski.pressed.connect(_on_ski)
-	_ui.add_child(ski)
+	var go := UI.button("SKI")
+	go.name = "Ski"
+	go.pressed.connect(ski)
+	_ui.add_child(go)
 	_build = UI.label(UI.build_name(str(ProjectSettings.get_setting("application/config/version", ""))), 20, 500, UI.SOFT)
 	_ui.add_child(_build)
 	_update = UI.button("CHECK FOR UPDATES", false)
@@ -795,7 +850,7 @@ func _layout() -> void:
 	legend.size = legend.get_combined_minimum_size()
 	legend.position = Vector2(36, s.y - 318)
 	var again: Button = _ui.get_node("NewMountain")
-	var ski: Button = _ui.get_node("SkiPrototype")
+	var ski: Button = _ui.get_node("Ski")
 	var w := (s.x - 36 * 2 - 20) * 0.5
 	again.size = Vector2(w, 96)
 	ski.size = Vector2(w, 96)
@@ -813,10 +868,6 @@ func _on_new() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	generate(seed + 1)
-
-
-func _on_ski() -> void:
-	get_tree().change_scene_to_file("res://scenes/ski.tscn")
 
 
 func _on_update() -> void:

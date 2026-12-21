@@ -84,6 +84,34 @@ Esc on its map returns).
   gondolas). PISTES toggles it.
 - `tests/mountain_test.gd`, `tests/resort_test.gd`, `tools/mountain_shots.gd` (screenshots from several angles and seeds).
 
+Fourth round (2026-12-21): "now I want to ride on those", then "I don't want to pick a slope. I
+want to roam in the station, all slopes available, and challenge starts when I cross flags" and
+"don't bother with slalom poles from now". SKI on the map (it replaced SKI PROTOTYPE; the old
+prototype scene still exists for its tests) drops the skier off the village's gondola:
+- `scripts/station.gd` (`Station`): the whole station as terrain for the `Skier` (duck-typed like
+  `Domain`: height, grad, normal, tree_hit, bounds, stand_up_point). Each piste's line resampled
+  every 4 m with a groomed profile (smoothed over ~150 m, climbing at most `MAX_RISE`; where it
+  meets a piste laid before, eased over `PIN` m onto that one's snow so crossings agree; a line
+  that climbs into its end station is cut at its low point), flat across `HALF_W` m either side,
+  blending into the mountain over `EDGE` m (nearest line wins, weights 1/d^2). Firs from the
+  Mountain's forest per 9 m cell, never on a piste or under a lift. `starts`: each piste's start
+  flags stand where it has left the pistes it shares a station with. `crossed_start`, `finished`.
+- `scripts/ride.gd` (`Ride`, built by `MountainView.ski()`, which hides the map's layers and sets
+  haze and shadows to ski scale): detailed snow (4 m grid), firs and coloured edge poles in 64 m
+  chunks streamed round the skier on WorkerThreadPool; beyond ~380 m the map's own terrain and firs,
+  sunk under the detailed disc by a vertex shader (`FAR_SHADER`). Start flags with the piste's
+  number and name; through them a timed race starts (chip and clock, a FINISH arch at its end,
+  lost 1.5 s after leaving the piste by 70 m), the result on a card that fades (best time per
+  piste this session). Lifts drawn at ski scale; ski within 30 m of a bottom hut to be taken to
+  the top (not during a race). On a piste's flats and in the village the skier skates up to 32 km/h
+  (`skate`); `Skier.FLAT`: on flat snow the skis turn freely (no fall line to come back to). Steering
+  and chase camera are the prototype's. ✕, Esc or Back return to the map.
+- Known rough spots: a few long cross-sector traverses (La Traversée, La Liaison) cross steep runs
+  or climb; the bot rides 40 of 46 pistes clean over seeds 1 and 2. Better: make `Resort`'s paths
+  avoid long climbs and shallow crossings of steep pistes.
+- `tests/ride_test.gd` (bot from every piste's flags to its finish, the scene: SKI, steering,
+  race start/finish, lift, back), `tools/ride_shots.gd` (screenshots of a ride).
+
 ## Code
 
 - `scripts/domain.gd` (`Domain`): the mountain as data, in metres. x across (left -, right +),

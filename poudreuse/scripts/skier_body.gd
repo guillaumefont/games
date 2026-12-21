@@ -90,7 +90,7 @@ func _part(parent: Node3D, kind, size: Vector3, at: Vector3, c: Color, rot := Ve
 func pose(s: Skier, dt: float) -> void:
 	var d := s.dir()
 	var p := Vector3(s.pos.x, s.height(), s.pos.y)
-	var n := s.domain.normal(s.pos.x, s.pos.y)
+	var n: Vector3 = s.domain.normal(s.pos.x, s.pos.y)
 	var fwd := Vector3(d.x, 0, d.y)
 	fwd = (fwd - n * fwd.dot(n)).normalized()
 	var right := fwd.cross(n).normalized()       # Basis: x = -right so that +z looks along fwd
