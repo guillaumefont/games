@@ -530,3 +530,8 @@ Physics "Skidit clean" (`physics` = `clean`, `Sim._step_clean`); Skidit stays th
   hold at the point where the slide starts (`enter_lo` x the slide point), as (wheel / that) ^ `grip_curve`.
   `tools/probe/clean_grip.gd` prints the arc per wheel under the slide point: at 100 km/h the tightest grip arc
   is ~68 m (was 122; the tyres' limit is ~60).
+- Calmer switch between drifts (Guillaume, 2026-12-21, in the Kaiju: "the tilting is too lively, the car goes too
+  fast from one drift to the other"): the tail swings into a slide or across to the other side no faster than
+  `swing` rad/s (easing off and the regrip stay quick). +20 to -20 degrees: 0.23 s -> ~0.45 s
+  (`tools/probe/clean_flick.gd`). 1.4 rad/s made links impossible (`Drift.LINK_GAP` 0.6 s under 24 degrees);
+  at 1.8 rivals link ~0.7 a tarmac race (was 1.4).
