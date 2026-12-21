@@ -19,13 +19,14 @@ func _initialize() -> void:
 		var m := Mountain.new(s)
 		var top := m.summit()
 		check(top.y - Mountain.FLOOR > 1800.0, "seed %d: summit %d m above the valley" % [s, int(top.y)])
+		check(m.peaks.size() >= 8, "seed %d: a range of %d peaks" % [s, m.peaks.size()])
 		check(is_equal_approx(Mountain.new(s).height(123.0, -456.0), m.height(123.0, -456.0)), "seed %d: same seed, same mountain" % s)
 		# slopes: count steep faces (> 45 deg) and ski slopes (15-35 deg)
 		var steep := 0
 		var ski := 0
 		var n := 0
-		for z in range(-1900, 1900, 100):
-			for x in range(-1900, 1900, 100):
+		for z in range(-3900, 3900, 200):
+			for x in range(-3900, 3900, 200):
 				var nr := m.normal(x, z)
 				var deg := rad_to_deg(acos(nr.y))
 				n += 1
@@ -33,6 +34,16 @@ func _initialize() -> void:
 					steep += 1
 				elif deg > 15.0 and deg < 35.0:
 					ski += 1
+		# room for pistes: every colour has big areas, and together they cover much of the range
+		var lv := [0, 0, 0, 0]
+		var any := 0
+		for z in range(-3900, 3000, 150):
+			for x in range(-3900, 3900, 150):
+				var l := Mountain.piste_level(m.normal(x, z, 60.0))
+				if l >= 0 and m.height(x, z) > Mountain.FLOOR + 80.0:
+					lv[l] += 1
+					any += 1
+		check(any > 0.4 * 52 * 46 and lv.min() > 100, "seed %d: ski zones %s of %d" % [s, str(lv), 52 * 46])
 		check(steep > n * 0.03, "seed %d: steep faces (%d of %d)" % [s, steep, n])
 		check(ski > n * 0.2, "seed %d: skiable slopes (%d of %d)" % [s, ski, n])
 		var v := m.village

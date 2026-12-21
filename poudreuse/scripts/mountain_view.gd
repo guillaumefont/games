@@ -2,14 +2,16 @@ extends Node3D
 ## The mountain on its own, as a toy diorama on a plinth (the home screen for now, while the
 ## slopes wait: Guillaume, 2026-12-21). Drag to turn around it, drag up/down to tilt, pinch (or
 ## the mouse wheel) to zoom; it turns slowly by itself when left alone. NEW MOUNTAIN rolls another
-## seed; SKI PROTOTYPE opens the old ski game.
+## seed; SKI ZONES tints every slope by the piste colour it suits (`Mountain.piste_level`), to
+## spot where pistes could go; SKI PROTOTYPE opens the old ski game.
 ##
 ## Look: smooth snow with blue shade, bare rock in warm toy colours on the steep faces, fat firs
 ## up to the tree line, a village of bright chalets and a frozen lake in the valley, cotton clouds
 ## round the summit, the tile cut out like a cake (snow, earth, rock layers) at the sides.
 
-const GRID := 16.0               # terrain vertex spacing (m)
-const BOTTOM := -420.0           # bottom of the plinth
+const GRID := 20.0               # terrain vertex spacing (m)
+const BOTTOM := -520.0
+const TREE_CELL := 30.0          # one fir candidate per cell, jittered          # bottom of the plinth
 const SNOW := Color(0.8, 0.85, 0.94)
 const SNOW_SHADE := Color(0.62, 0.72, 0.9)
 const ROCK := [Color("8a7a8c"), Color("a08d84"), Color("75687e")]
@@ -19,6 +21,7 @@ const FIR := Color(0.13, 0.6, 0.42)
 const FIR_DARK := Color(0.07, 0.46, 0.34)
 const TRUNK := Color(0.6, 0.35, 0.2)
 const CHALET_WALLS := [Color("e8453c"), Color("f2b632"), Color("2f79e6"), Color("3fb06a"), Color("f07f3c")]
+const ZONES := [Color("3fb06a"), Color("2f79e6"), Color("e8453c"), Color("1d2733")]   # green blue red black
 const LAYERS := [                # the plinth's cut: [depth below the surface, colour]
 	[16.0, Color(0.93, 0.95, 1.0)],
 	[60.0, Color("7a5238")],
@@ -33,8 +36,9 @@ var seed := 1
 var cam: Camera3D
 var yaw := 0.45                  # radians round the mountain
 var pitch := 0.38                # radians above the horizon
-var dist := 4700.0
-var target := Vector3(0, 700, 0)
+var dist := 9500.0
+var target := Vector3(0, 900, 0)
+var zones := false               # SKI ZONES: slopes tinted by the piste colour they suit
 var idle := 0.0                  # seconds since the last touch (it turns by itself after 3 s)
 var _scene: Node3D               # everything built from the seed
 var _touches := {}               # index -> position
@@ -46,6 +50,12 @@ var _build: Label
 var _update: Button
 var _update_note: Label
 var updater: Updater
+var _terrain_mi: MeshInstance3D
+var _zones_mi: MeshInstance3D
+var _zones_btn: Button
+var _h := PackedFloat32Array()   # the height grid of the current mountain
+var _n := 0                      # vertices per side
+var _rows := []                  # per-row results of the worker threads
 
 
 func _ready() -> void:
@@ -54,7 +64,7 @@ func _ready() -> void:
 	cam.keep_aspect = Camera3D.KEEP_WIDTH
 	cam.fov = 62.0
 	cam.near = 5.0
-	cam.far = 40000.0
+	cam.far = 60000.0
 	add_child(cam)
 	_build_ui()
 	updater = Updater.new()
@@ -76,24 +86,50 @@ func generate(s: int) -> void:
 	_scene.name = "Mountain"
 	add_child(_scene)
 	var h := _heights()
+	_h = h
 	_terrain(h)
 	_plinth(h)
 	_lake()
-	_trees(h)
+	_trees()
 	_village()
 	_clouds()
 	var top := mountain.summit()
-	_info.text = "Mountain #%d  ·  summit %d m above the valley" % [s, int(top.y - Mountain.FLOOR)]
+	_info.text = "Mountain #%d  ·  summit %d m above the valley  ·  %d km wide" % [s, int(top.y - Mountain.FLOOR), int(Mountain.SIZE / 1000.0)]
+	set_zones(zones)
 
 
+## Shows or hides the ski zones tint.
+func set_zones(on: bool) -> void:
+	zones = on
+	if _terrain_mi:
+		_terrain_mi.visible = not on
+		_zones_mi.visible = on
+	if _zones_btn:
+		_zones_btn.text = "HIDE SKI ZONES" if on else "SKI ZONES"
+	if _ui and _ui.has_node("Legend"):
+		_ui.get_node("Legend").visible = on
+
+
+## The height grid, row by row on all cores (a phone has several; this is most of the build).
 func _heights() -> PackedFloat32Array:
 	var n := int(Mountain.SIZE / GRID) + 1
+	_n = n
+	_rows.resize(n)
+	var task := WorkerThreadPool.add_group_task(_height_row, n, -1, true, "mountain heights")
+	WorkerThreadPool.wait_for_group_task_completion(task)
 	var h := PackedFloat32Array()
-	h.resize(n * n)
-	for j in n:
-		for i in n:
-			h[j * n + i] = mountain.height(-Mountain.HALF + i * GRID, -Mountain.HALF + j * GRID)
+	for row in _rows:
+		h.append_array(row)
+	_rows.clear()
 	return h
+
+
+func _height_row(j: int) -> void:
+	var row := PackedFloat32Array()
+	row.resize(_n)
+	for i in _n:
+		row[i] = mountain.height(-Mountain.HALF + i * GRID, -Mountain.HALF + j * GRID)
+	_rows[j] = row
 
 
 func _environment() -> void:
@@ -116,8 +152,8 @@ func _environment() -> void:
 	env.fog_mode = Environment.FOG_MODE_DEPTH
 	env.fog_light_color = Color(0.82, 0.9, 1.0)
 	env.fog_density = 0.35
-	env.fog_depth_begin = 4000.0
-	env.fog_depth_end = 14000.0
+	env.fog_depth_begin = 8000.0
+	env.fog_depth_end = 26000.0
 	env.fog_sky_affect = 0.0
 	var we := WorldEnvironment.new()
 	we.environment = env
@@ -129,7 +165,7 @@ func _environment() -> void:
 	sun.rotation_degrees = Vector3(-32.0, -55.0, 0.0)
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = 12000.0
+	sun.directional_shadow_max_distance = 20000.0
 	sun.shadow_bias = 0.6
 	sun.shadow_normal_bias = 2.0
 	sun.shadow_blur = 1.5
@@ -137,27 +173,21 @@ func _environment() -> void:
 
 
 func _terrain(h: PackedFloat32Array) -> void:
-	var n := int(Mountain.SIZE / GRID) + 1
+	var n := _n
+	_rows.resize(n)
+	var task := WorkerThreadPool.add_group_task(_colour_row, n, -1, true, "mountain colours")
+	WorkerThreadPool.wait_for_group_task_completion(task)
 	var verts := PackedVector3Array()
 	var norms := PackedVector3Array()
 	var cols := PackedColorArray()
+	var zcols := PackedColorArray()
 	var idx := PackedInt32Array()
-	verts.resize(n * n)
-	norms.resize(n * n)
-	cols.resize(n * n)
-	for j in n:
-		for i in n:
-			var k := j * n + i
-			var x := -Mountain.HALF + i * GRID
-			var z := -Mountain.HALF + j * GRID
-			verts[k] = Vector3(x, h[k], z)
-			var hl := h[j * n + maxi(i - 1, 0)]
-			var hr := h[j * n + mini(i + 1, n - 1)]
-			var hu := h[maxi(j - 1, 0) * n + i]
-			var hd := h[mini(j + 1, n - 1) * n + i]
-			var nrm := Vector3(hl - hr, 2.0 * GRID, hu - hd).normalized()
-			norms[k] = nrm
-			cols[k] = _ground_colour(x, z, h[k], nrm, (hl + hr + hu + hd) * 0.25 - h[k])
+	for row in _rows:
+		verts.append_array(row[0])
+		norms.append_array(row[1])
+		cols.append_array(row[2])
+		zcols.append_array(row[3])
+	_rows.clear()
 	for j in n - 1:
 		for i in n - 1:
 			var a := j * n + i
@@ -168,17 +198,58 @@ func _terrain(h: PackedFloat32Array) -> void:
 	arr[Mesh.ARRAY_NORMAL] = norms
 	arr[Mesh.ARRAY_COLOR] = cols
 	arr[Mesh.ARRAY_INDEX] = idx
-	var m := ArrayMesh.new()
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	var mi := MeshInstance3D.new()
-	mi.name = "Terrain"
-	mi.mesh = m
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
 	mat.roughness = 0.9
 	mat.metallic_specular = 0.2
+	_terrain_mi = _mesh_node("Terrain", arr, mat)
+	arr[Mesh.ARRAY_COLOR] = zcols
+	_zones_mi = _mesh_node("SkiZones", arr, mat)
+
+
+## One row of the terrain: [vertices, normals, colours, ski zone colours].
+func _colour_row(j: int) -> void:
+	var n := _n
+	var h := _h
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var cols := PackedColorArray()
+	var zcols := PackedColorArray()
+	verts.resize(n)
+	norms.resize(n)
+	cols.resize(n)
+	zcols.resize(n)
+	for i in n:
+		var k := j * n + i
+		var x := -Mountain.HALF + i * GRID
+		var z := -Mountain.HALF + j * GRID
+		verts[i] = Vector3(x, h[k], z)
+		var hl := h[j * n + maxi(i - 1, 0)]
+		var hr := h[j * n + mini(i + 1, n - 1)]
+		var hu := h[maxi(j - 1, 0) * n + i]
+		var hd := h[mini(j + 1, n - 1) * n + i]
+		var nrm := Vector3(hl - hr, 2.0 * GRID, hu - hd).normalized()
+		norms[i] = nrm
+		cols[i] = _ground_colour(x, z, h[k], nrm, (hl + hr + hu + hd) * 0.25 - h[k])
+		# zones read the slope over ~120 m, as a piste would, not every bump
+		var e := 3
+		var wide := Vector3(h[j * n + maxi(i - e, 0)] - h[j * n + mini(i + e, n - 1)], 2.0 * GRID * e,
+			h[maxi(j - e, 0) * n + i] - h[mini(j + e, n - 1) * n + i]).normalized()
+		var lv := Mountain.piste_level(wide)
+		var plain := lv < 0 or h[k] < Mountain.FLOOR + 80.0 or Mountain.rockiness(h[k], nrm) > 0.5
+		zcols[i] = cols[i] if plain else cols[i].lerp(ZONES[lv], 0.6)
+	_rows[j] = [verts, norms, cols, zcols]
+
+
+func _mesh_node(name_: String, arr: Array, mat: Material) -> MeshInstance3D:
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var mi := MeshInstance3D.new()
+	mi.name = name_
+	mi.mesh = m
 	mi.material_override = mat
 	_scene.add_child(mi)
+	return mi
 
 
 func _ground_colour(x: float, z: float, y: float, nrm: Vector3, dip: float) -> Color:
@@ -208,9 +279,11 @@ func _plinth(h: PackedFloat32Array) -> void:
 		[func(t: int) -> int: return (n - 1 - t) * n, Vector3(-1, 0, 0)],          # left
 		[func(t: int) -> int: return t * n + (n - 1), Vector3(1, 0, 0)],           # right
 	]
+	var light := {Vector3(0, 0, -1): 0.62, Vector3(0, 0, 1): 0.95, Vector3(-1, 0, 0): 0.72, Vector3(1, 0, 0): 0.85}
 	for side in sides:
 		var at: Callable = side[0]
 		var nrm: Vector3 = side[1]
+		var lit: float = light[nrm]
 		st.set_normal(nrm)
 		for t in n - 1:
 			var a := _grid_point(at.call(t), n, h)
@@ -221,14 +294,14 @@ func _plinth(h: PackedFloat32Array) -> void:
 				var lo_a := maxf(a.y - layer[0], BOTTOM)
 				var lo_b := maxf(b.y - layer[0], BOTTOM)
 				if top_a > lo_a or top_b > lo_b:
-					st.set_color(layer[1])
+					st.set_color((layer[1] as Color) * Color(lit, lit, lit))
 					_quad(st, Vector3(a.x, top_a, a.z), Vector3(b.x, top_b, b.z),
 						Vector3(b.x, lo_b, b.z), Vector3(a.x, lo_a, a.z), nrm)
 				top_a = lo_a
 				top_b = lo_b
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
-	mat.roughness = 0.6
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED   # toy cut: flat colours, lit per side
 	var mi := MeshInstance3D.new()
 	mi.name = "Plinth"
 	mi.mesh = st.commit()
@@ -271,22 +344,15 @@ func _lake() -> void:
 
 
 ## Toy firs on a 26 m grid, jittered, where the forest is dense enough; bigger in the valley.
-func _trees(h: PackedFloat32Array) -> void:
+func _trees() -> void:
+	var cells := int(Mountain.SIZE / TREE_CELL)
+	_rows.resize(cells)
+	var task := WorkerThreadPool.add_group_task(_tree_row, cells, -1, true, "mountain trees")
+	WorkerThreadPool.wait_for_group_task_completion(task)
 	var xforms: Array[Transform3D] = []
-	var cell := 26.0
-	var cells := int(Mountain.SIZE / cell)
-	for j in cells:
-		for i in cells:
-			var x := -Mountain.HALF + (i + Mountain.rnd(i, j, 1)) * cell
-			var z := -Mountain.HALF + (j + Mountain.rnd(i, j, 2)) * cell
-			var y := mountain.height(x, z)
-			var nrm := mountain.normal(x, z)
-			var f := mountain.forest(x, z, y, nrm)
-			if f <= 0.0 or Mountain.rnd(i, j, 3) > f * 0.95:
-				continue
-			var s := lerpf(2.2, 3.4, Mountain.rnd(i, j, 4)) * lerpf(1.0, 0.7, smoothstep(200.0, 800.0, y))
-			var b := Basis(Vector3.UP, Mountain.rnd(i, j, 5) * TAU).scaled(Vector3(s, s, s))
-			xforms.append(Transform3D(b, Vector3(x, y - 1.0, z)))
+	for row in _rows:
+		xforms.append_array(row)
+	_rows.clear()
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = _fir_mesh()
@@ -300,6 +366,42 @@ func _trees(h: PackedFloat32Array) -> void:
 	mat.vertex_color_use_as_albedo = true
 	mi.material_override = mat
 	_scene.add_child(mi)
+
+
+## One row of tree cells: the firs' transforms.
+func _tree_row(j: int) -> void:
+	var out: Array[Transform3D] = []
+	for i in int(Mountain.SIZE / TREE_CELL):
+		var x := -Mountain.HALF + (i + Mountain.rnd(i, j, 1)) * TREE_CELL
+		var z := -Mountain.HALF + (j + Mountain.rnd(i, j, 2)) * TREE_CELL
+		var y := grid_height(x, z)
+		var nrm := grid_normal(x, z)
+		var f := mountain.forest(x, z, y, nrm)
+		if f <= 0.0 or Mountain.rnd(i, j, 3) > f * 0.95:
+			continue
+		var s := lerpf(2.6, 4.0, Mountain.rnd(i, j, 4)) * lerpf(1.0, 0.7, smoothstep(200.0, 800.0, y))
+		var b := Basis(Vector3.UP, Mountain.rnd(i, j, 5) * TAU).scaled(Vector3(s, s, s))
+		out.append(Transform3D(b, Vector3(x, y - 1.0, z)))
+	_rows[j] = out
+
+
+## Height from the built grid (bilinear): what the eye sees, and much cheaper than `height`.
+func grid_height(x: float, z: float) -> float:
+	var gx := clampf((x + Mountain.HALF) / GRID, 0.0, _n - 1.001)
+	var gz := clampf((z + Mountain.HALF) / GRID, 0.0, _n - 1.001)
+	var i := int(gx)
+	var j := int(gz)
+	var fx := gx - i
+	var fz := gz - j
+	var a := lerpf(_h[j * _n + i], _h[j * _n + i + 1], fx)
+	var b := lerpf(_h[(j + 1) * _n + i], _h[(j + 1) * _n + i + 1], fx)
+	return lerpf(a, b, fz)
+
+
+func grid_normal(x: float, z: float) -> Vector3:
+	var e := GRID
+	return Vector3(grid_height(x - e, z) - grid_height(x + e, z), 2.0 * e,
+		grid_height(x, z - e) - grid_height(x, z + e)).normalized()
 
 
 ## A light fir for the far view: stem, three cones, a snowy tip (about 70 triangles).
@@ -402,7 +504,7 @@ func _clouds() -> void:
 	var root := Node3D.new()
 	root.name = "Clouds"
 	_scene.add_child(root)
-	for k in 4:
+	for k in 6:
 		var pk: Array = mountain.peaks[k % mountain.peaks.size()]
 		var a := rng.randf() * TAU
 		var c := Vector3(pk[0].x + cos(a) * 700.0, pk[1] * rng.randf_range(0.55, 0.75), pk[0].y + sin(a) * 500.0 + 300.0)
@@ -428,7 +530,7 @@ func _process(dt: float) -> void:
 
 func _place_camera() -> void:
 	pitch = clampf(pitch, 0.08, 1.35)
-	dist = clampf(dist, 900.0, 9000.0)
+	dist = clampf(dist, 900.0, 16000.0)
 	var off := Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch)) * dist
 	cam.position = target + off
 	cam.look_at(target, Vector3.UP)
@@ -488,8 +590,30 @@ func _build_ui() -> void:
 	_ui.add_child(hint)
 	var again := UI.button("NEW MOUNTAIN")
 	again.name = "NewMountain"
-	again.pressed.connect(func() -> void: generate(seed + 1))
+	again.pressed.connect(_on_new)
 	_ui.add_child(again)
+	_zones_btn = UI.button("SKI ZONES", false)
+	_zones_btn.name = "Zones"
+	_zones_btn.custom_minimum_size = Vector2(0, 72)
+	_zones_btn.add_theme_font_size_override("font_size", 24)
+	_zones_btn.pressed.connect(func() -> void: set_zones(not zones))
+	_ui.add_child(_zones_btn)
+	var legend := HBoxContainer.new()
+	legend.name = "Legend"
+	legend.add_theme_constant_override("separation", 18)
+	legend.visible = false
+	for k in 4:
+		var l := UI.label(["Green", "Blue", "Red", "Black"][k], 24, 800, Color.WHITE)
+		var p := PanelContainer.new()
+		var sb := UI.box(ZONES[k], 20)
+		sb.content_margin_top = 6
+		sb.content_margin_bottom = 6
+		sb.content_margin_left = 16
+		sb.content_margin_right = 16
+		p.add_theme_stylebox_override("panel", sb)
+		p.add_child(l)
+		legend.add_child(p)
+	_ui.add_child(legend)
 	var ski := UI.button("SKI PROTOTYPE", false)
 	ski.name = "SkiPrototype"
 	ski.pressed.connect(_on_ski)
@@ -516,6 +640,11 @@ func _layout() -> void:
 	_info.position = Vector2(38, top + 104)
 	var hint: Label = _ui.get_node("Hint")
 	hint.position = Vector2(38, top + 140)
+	_zones_btn.size = _zones_btn.get_combined_minimum_size()
+	_zones_btn.position = Vector2(s.x - 36 - _zones_btn.size.x, s.y - 330)
+	var legend: Control = _ui.get_node("Legend")
+	legend.size = legend.get_combined_minimum_size()
+	legend.position = Vector2(36, s.y - 318)
 	var again: Button = _ui.get_node("NewMountain")
 	var ski: Button = _ui.get_node("SkiPrototype")
 	var w := (s.x - 36 * 2 - 20) * 0.5
@@ -527,6 +656,14 @@ func _layout() -> void:
 	_update.size = _update.get_combined_minimum_size()
 	_update.position = Vector2(s.x - 36 - _update.size.x, s.y - 100)
 	_update_note.position = Vector2(38, s.y - 56)
+
+
+## NEW MOUNTAIN: says so first (building takes a second or two on a phone), then builds.
+func _on_new() -> void:
+	_info.text = "Building mountain #%d…" % (seed + 1)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	generate(seed + 1)
 
 
 func _on_ski() -> void:

@@ -39,15 +39,20 @@ show me the results". The app now opens on the mountain on its own (`scenes/main
 `scripts/mountain_view.gd`); the ski prototype is behind SKI PROTOTYPE (`scenes/ski.tscn`, Back or
 Esc on its map returns).
 
-- `scripts/mountain.gd` (`Mountain`): node-free, deterministic per seed. A 4 km tile, +z down the
-  valley: four peaks (main ~2.3 km above the valley) shaped as a steady ~20 deg ski slope under a
-  steep sharp top, domain-warped, with ridged noise for aretes and couloirs higher up; a rolling
-  valley floor, a flattened village site and a lake bowl. `rockiness` (steep and high = bare
+- `scripts/mountain.gd` (`Mountain`): node-free, deterministic per seed. Since "expand so you can
+  find a lot of places to put ski slopes" (2026-12-21) an 8 km tile, +z down the valley: ridge
+  lines (`CHAINS`): a crest at the back with the main summit (~2.7 km above the valley) and three
+  spurs coming forward, framing four big basins; each ridge is a long steady slope (15-30 deg)
+  under a steep sharp crest, domain-warped, with ridged noise for aretes up high; a rolling
+  valley floor, a flattened village site and a lake bowl. `piste_level` says which piste colour a
+  slope suits (green 6-17, blue 17-24, red 24-31, black 31-40 deg). `rockiness` (steep and high = bare
   rock), `forest` (tree line ~720 m with noise, clearings).
 - `scripts/mountain_view.gd`: a toy diorama on a plinth cut like a cake (snow, earth, rock layers
   following the surface), smooth snow with blue hollows, rock in toy strata, firs as one
   MultiMesh, chalets and a church, a frozen lake, cotton clouds. Drag turns/tilts, pinch or wheel
-  zooms, it turns by itself after 3 s idle. NEW MOUNTAIN = next seed. Update button as on the map.
+  zooms, it turns by itself after 3 s idle. NEW MOUNTAIN = next seed. SKI ZONES swaps to a copy of
+  the terrain tinted by `piste_level` (slope read over ~120 m). The height grid, terrain colours
+  and trees are built row by row on WorkerThreadPool (about 1 s on 4 desktop cores). Update button as on the map.
 - `tests/mountain_test.gd`, `tools/mountain_shots.gd` (screenshots from several angles and seeds).
 
 ## Code

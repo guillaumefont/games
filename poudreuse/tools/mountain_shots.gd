@@ -19,13 +19,14 @@ func _initialize() -> void:
 	view.seed = s
 	root.add_child(view)
 	shots = [
-		["m1_home", s, 0.45, 0.38, 4700.0, Vector3(0, 700, 0)],
-		["m2_side", s, 1.6, 0.3, 5200.0, Vector3(0, 650, 0)],
-		["m3_face", s, 0.1, 0.16, 3000.0, Vector3(0, 900, -500)],
-		["m4_village", s, 0.7, 0.35, 1500.0, Vector3(0, 200, 1300)],
-		["m5_slope", s, 0.2, 0.05, 1400.0, Vector3(150, 700, 100)],
-		["m6_seed2", s + 1, 0.45, 0.38, 4700.0, Vector3(0, 700, 0)],
-		["m7_seed3", s + 2, 0.45, 0.38, 4700.0, Vector3(0, 700, 0)],
+		["m1_home", s, 0.45, 0.38, 9500.0, Vector3(0, 900, 0), false],
+		["m2_zones", s, 0.45, 0.38, 9500.0, Vector3(0, 900, 0), true],
+		["m3_basin", s, 0.15, 0.3, 4200.0, Vector3(-1000, 900, -600), false],
+		["m4_basin_zones", s, 0.15, 0.3, 4200.0, Vector3(-1000, 900, -600), true],
+		["m5_side", s, 1.7, 0.3, 9000.0, Vector3(0, 800, 0), false],
+		["m6_village", s, 0.7, 0.35, 2200.0, Vector3(0, 300, 2600), false],
+		["m7_seed2", s + 1, 0.45, 0.38, 9500.0, Vector3(0, 900, 0), false],
+		["m8_seed3", s + 2, 0.45, 0.38, 9500.0, Vector3(0, 900, 0), false],
 	]
 
 
@@ -43,6 +44,7 @@ func _process(_dt: float) -> bool:
 		view.pitch = sh[3]
 		view.dist = sh[4]
 		view.target = sh[5]
+		view.set_zones(sh[6])
 		view.idle = -1e9
 		view._place_camera()
 	elif step == 5:
