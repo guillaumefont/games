@@ -40,7 +40,9 @@ const STYLE_ANGLE := 0.26   # rad (~15 degrees): sideways enough to count for st
 const POINTS := 10.0        # points per score point per quarter turn (a perfect right angle: 1000)
 const LINK_BONUS := 0.5     # a linked zone pays this much more
 const LINK_MIN := 50        # a zone judged under this can't be linked out of
-const LINK_GAP := 0.6       # s the angle may stay under BIG_ANGLE between two slides that link
+const LINK_GAP := 0.8       # s the angle may stay under BIG_ANGLE between two slides that link
+# (0.6 until 2026-12-21: the tail now swings across at most ~100 deg/s, Guillaume found the switch
+# "too lively", so going from one real drift to the other takes ~0.5 s before the slide builds)
 # The zones: bends tighter than ZONE_RADIUS, merged across short gaps, big enough to judge.
 const ZONE_RADIUS := 80.0
 const ZONE_MERGE := 25.0    # m: a same-way bend after a gap shorter than this is the same zone
@@ -497,8 +499,7 @@ static func drive(c: Sim.Car, r: Rival, t: Sim.Track, cars: Array, time: float) 
 			if di > 0 and di * t.ds < 16.0 and absf(o.off - c.off) < 2.6:
 				dodge += -2.0 if o.off > c.off else 2.0
 		r.lane += (dodge - r.lane) * 0.2
-		var real: bool = c.tun.get("physics", "") == "real"
-		r.queue.append([time + r.react, real_wheel(t, c, r) if real else rival_wheel(t, c, r)])
+		r.queue.append([time + r.react, rival_wheel(t, c, r)])
 	while not r.queue.is_empty() and r.queue[0][0] <= time:
 		r.want = r.queue.pop_front()[1]
 	r.key = move_toward(r.key, r.want, 10.0 * clampf(time - r.last, 0.0, 0.1))  # a quick thumb
@@ -618,7 +619,6 @@ static func _plan(c: Ctx, p: Sim.Car, r: Rival, z: int, a: float, release := INF
 	var clip_best := INF
 	var last_z := zm[p.idx]
 	var slid := absf(p.body_slip) >= BIG_ANGLE  # sideways in the bend it is leaving (a link needs it)
-	var g := c.grip_g * Sim.G * mu
 	var link_look := roundi(45.0 / t.ds)
 	if probing:
 		probe.clear()
@@ -657,67 +657,18 @@ static func _plan(c: Ctx, p: Sim.Car, r: Rival, z: int, a: float, release := INF
 					end_i = -1
 		var depth := 0.0 if dir == 0.0 else clampf((ang - c.b0) / (c.guard - c.b0), 0.0, 1.0)
 		var wheel := c.s0 * 0.5 if dir == 0.0 else c.s0 + (1.0 - c.s0) * depth
-		var ramp := minf(1.0, 0.3 + 0.7 * pow((wheel - 0.06) / 0.94, 1.3))
-		var thr := 1.0 - c.lift * maxf(0.0, (ramp - 0.55) / 0.45)
-		var cap := g / maxf(s, 4.0)
-		# the powered drift (Sim.step_car): sideways the bend's way, the throttle stays on, the
-		# slide scrubs less and the drive bends the path into the bend
-		var side_k := 0.0
-		if dir != 0.0 and signf(bs) == dir and s > 9.0:
-			side_k = clampf((absf(bs) - 0.15) / 0.25, 0.0, 1.0)
-		var keep := side_k * clampf((c.guard - absf(bs)) / c.power_brake, 0.0, 1.0)
-		thr = lerpf(thr, 1.0, keep * c.power_gas)
-		cap += c.power_turn * side_k * minf(1.0, absf(sin(bs)) / 0.707) * mu / maxf(s, 4.0)
 		var turn := 0.0
-		if c.ck != null:
-			# Skidit clean (Sim.clean_rates): the same equations the car runs
-			var wh := dir * wheel
-			if dir == 0.0:
-				var gm := c.grip_max(s)
-				wh = _grip_wheel_at(c.turns, s, clampf(_pursue(t, line, r.lane, i, x, y, va, s), -gm, gm))
-			for q in 3:  # in steps a third of the plan's, as the turning momentum settles fast
-				var o: Array = Sim.clean_rates(c.ck, wh, s, bs, yr, mu, c.top, 0.0, false, dt / 3.0)
-				turn += o[0] / 3.0
-				yr = o[1]
-				bs = Sim.wrap_angle(bs + (yr - o[0]) * dt / 3.0)
-				s = maxf(4.0, s + o[2] * dt / 3.0)
-		else:
-			if dir == 0.0:
-				# the nose comes back to the path (and on to where it steers); until it has, the path
-				# still bends towards the nose as hard as the tyres allow
-				var gm := c.grip_max(s)
-				var cmd := clampf(_pursue(t, line, r.lane, i, x, y, va, s), -gm, gm)
-				var tsum := 0.0
-				for q in 2:
-					var tq := clampf(12.0 * bs, -cap, cap)
-					var nose := cmd * (1.0 + c.catch / 12.0) - clampf(bs * c.catch, -2.5, 2.5)
-					bs += (nose - tq) * dt / 2.0
-					tsum += tq
-				turn = tsum / 2.0
-			else:
-				# the nose swings to the angle asked (no faster than the car can rotate), the path
-				# bends after it as hard as the tyres allow
-				var bend := cap * (0.85 + 0.15 * depth)
-				var tsum := 0.0
-				for q in 4:
-					var tq := signf(bs) * minf(c.slide * absf(bs), bend)
-					var nose := clampf(dir * cap + c.k_hold * (dir * ang - bs), -c.spin_rate, c.spin_rate)
-					bs += (nose - tq) * dt / 4.0
-					tsum += tq
-				turn = tsum / 4.0
-				s *= 1.0 - maxf(0.0, ramp - 0.4) * 0.22 * dt * minf(1.0, s / 25.0) * (1.0 - keep)
-				# the tyres past their limit (the path can't follow the nose): they bite off speed
-				var under := clampf((c.slide * absf(bs) - bend) / maxf(bend, 1e-3), 0.0, 1.0)
-				if under > 0.0:
-					s = maxf(minf(s, 12.0), s - c.bite * minf(1.0, under * 3.0) * dt)
-			if s < c.top:
-				s += minf((c.top - s) * minf(1.0, c.accel * thr * dt), (c.launch + c.launch_s * s) * dt)
-				if thr > 0.5:
-					s = minf(c.top, s + 2.5 * dt)
-			s = maxf(4.0, s - c.slide_drag * lerpf(1.0, c.power_slide, keep) * g * absf(sin(bs)) * dt)
-			# full lock is the hairpin brake (Sim.step_car)
-			if c.lock_brake > 0.0 and ramp > 0.95 and dir != 0.0 and signf(bs) == dir and s > 14.0:
-				s = maxf(14.0, s - c.lock_brake * clampf((absf(bs) - (c.guard - c.lock_from)) / c.lock_from, 0.0, 1.0) * mu * dt)
+		# the car's own equations (Sim.clean_rates)
+		var wh := dir * wheel
+		if dir == 0.0:
+			var gm := c.grip_max(s)
+			wh = _grip_wheel_at(c.turns, s, clampf(_pursue(t, line, r.lane, i, x, y, va, s), -gm, gm))
+		for q in 3:  # in steps a third of the plan's, as the turning momentum settles fast
+			var o: Array = Sim.clean_rates(c.ck, wh, s, bs, yr, mu, c.top, 0.0, false, dt / 3.0)
+			turn += o[0] / 3.0
+			yr = o[1]
+			bs = Sim.wrap_angle(bs + (yr - o[0]) * dt / 3.0)
+			s = maxf(4.0, s + o[2] * dt / 3.0)
 		va += turn * dt
 		x += cos(va) * s * dt
 		y += sin(va) * s * dt
@@ -781,25 +732,8 @@ class Ctx:
 	var guard := 0.0
 	var like := 0.0
 	var top := 0.0
-	var k_hold := 0.0
-	var grip_g := 0.0
-	var lift := 0.0
-	var catch := 0.0
-	var slide := 0.0
-	var spin_rate := 0.0
-	var bite := 0.0
-	var accel := 0.0
-	var launch := 99.0
-	var launch_s := 0.0
-	var slide_drag := 0.0
-	var power_slide := 1.0
-	var power_turn := 0.0
-	var power_gas := 0.0
-	var power_brake := 0.2
-	var lock_brake := 0.0
-	var lock_from := 0.12
 	var turns: Array  # Drift._turn_table
-	var ck: Sim.CleanK = null  # Skidit clean's numbers (null: the Skidit model)
+	var ck: Sim.CleanK = null  # the car's numbers for Sim.clean_rates
 
 	## How hard the car can turn gripping at speed s (rad/s): the top of the turn table.
 	func grip_max(s: float) -> float:
@@ -826,27 +760,8 @@ static func _ctx(t: Sim.Track, p: Sim.Car, r: Rival) -> Ctx:
 	c.guard = tun.spin
 	c.like = clampf(deg_to_rad(r.angle), c.b0 + 0.05, c.guard - 0.04)
 	c.top = tun.top * tun.top_k * tun.get("top_" + c.ground, 1.0)
-	c.k_hold = Sim.gk(tun, "hold", c.ground)
-	c.grip_g = tun.grip_g
-	c.lift = tun.lift
-	c.catch = tun.catch * tun.get("catch_mul", 1.0)
-	c.slide = tun.slide
-	c.spin_rate = tun.drift * 1.4
-	c.bite = tun.bite
-	c.accel = tun.accel
-	c.launch = tun.get("launch", 99.0) * tun.accel / 0.42
-	c.launch_s = tun.get("launch_s", 0.0) * tun.accel / 0.42
-	c.slide_drag = tun.slide_drag
-	var pw: float = tun.get("power", 1.0)
-	c.power_slide = lerpf(1.0, Sim.gk(tun, "power_slide", c.ground), pw)
-	c.power_turn = Sim.gk(tun, "power_turn", c.ground) * pw
-	c.power_gas = Sim.gk(tun, "power_gas", c.ground) * pw
-	c.power_brake = tun.get("power_brake", 0.2)
-	c.lock_brake = tun.get("lock_brake", 0.0)
-	c.lock_from = tun.get("lock_from", 0.12)
 	c.turns = _turn_table(tun, c.ground)
-	if tun.get("physics", "") == "clean":
-		c.ck = Sim.clean_k(tun, c.ground)
+	c.ck = Sim.clean_k(tun, c.ground)
 	return c
 
 
@@ -955,68 +870,6 @@ static func rival_wheel(t: Sim.Track, p: Sim.Car, r: Rival) -> float:
 	r.hold = -1.0
 	# gripping: turn for the line as the plans assume, through the wheel that gives that turn
 	return clampf(_grip_wheel(p, tun, ground, _pursue(t, line, r.lane, p.idx, p.x, p.y, p.va, p.s)) + r.rng.randfn(0.0, r.shake), -s0 * 0.97, s0 * 0.97)
-
-
-## A rival on realistic physics (Settings > Physics, Sim._step_real; Guillaume, 2026-12-19, asked
-## whether the rivals drive it too: "Yes"). The planner above models Skidit's handling, so here a
-## simpler driver: it follows the drift line by pure pursuit on grip (front wheel angle for the turn
-## it needs, wheel through the realistic steering curve), kicks the tail out on the way into each
-## judged bend, and in the slide works the wheel to hold its style's angle, more angle when the
-## line needs a tighter turn. The car brakes for the bends by itself (Sim REAL foot) and countersteer
-## help is always on for rivals: they countersteer as a good driver would.
-static var REAL_KICK := 0.85       # wheel that throws the tail out
-static var REAL_HOLD := 0.65       # wheel that holds about 25-30 degrees at drift speed
-static var REAL_ANGLE_K := 0.3     # wheel per rad of angle error
-static var REAL_LINE_K := 0.35     # wheel per rad/s of turn the line still needs
-static var REAL_KICK_AHEAD := 14.0 # m before a judged bend that it kicks
-static var REAL_LINE_SHARE := 0.0  # share of the drift line it follows (0: the middle of the road)
-
-
-static func real_wheel(t: Sim.Track, p: Sim.Car, r: Rival) -> float:
-	var zl := zones(t)
-	var zm := zone_map(t)
-	var line := drift_line(t)
-	var N := t.n
-	# turn rate the line asks for: a tamer drift line (REAL_LINE_SHARE of it), a sliding car
-	# needs the room
-	var look := 10.0 + p.s * 0.8
-	var k := (p.idx + roundi(look / t.ds)) % N
-	var lo := clampf(line[k] * REAL_LINE_SHARE + r.lane, -t.half + 2.0, t.half - 2.0)
-	var dx := t.x[k] + t.nx[k] * lo - p.x
-	var dy := t.y[k] + t.ny[k] * lo - p.y
-	var need := 2.0 * p.s * sin(Sim.wrap_angle(atan2(dy, dx) - p.va)) / maxf(4.0, sqrt(dx * dx + dy * dy))
-	var z := zm[p.idx]
-	if z < 0:
-		var j := roundi(REAL_KICK_AHEAD / t.ds)
-		var zj := zm[(p.idx + j) % N]
-		if zj >= 0:
-			z = zj
-	var bs := p.body_slip  # + = nose right of travel = a slide to the right
-	var like := deg_to_rad(r.angle) * 0.8
-	var w := 0.0
-	if z >= 0 and p.s > 12.0 and zl[z].dir * need > 0.0:
-		var dir: float = zl[z].dir
-		var ang := dir * bs
-		if ang < deg_to_rad(8.0) and r.dir != dir:
-			w = dir * REAL_KICK * clampf(1.0 - (p.s - 22.0) / 30.0, 0.55, 1.0)  # throw it in (gentler when fast)
-		else:
-			r.dir = dir
-			var turn := dir * p.r
-			w = dir * (REAL_HOLD + REAL_ANGLE_K * (like - ang) + REAL_LINE_K * (dir * need - turn))
-		r.miss = 0.0
-	else:
-		r.dir = 0.0
-		# gripping: the front wheel angle for the turn the line needs, back through the steering curve
-		var R := Sim.REAL
-		var lock: float = R.lock
-		var slow_k: float = 1.0 / (1.0 + maxf(0.0, p.s - 8.0) / float(R.lock_speed))
-		var dl := need * (float(R.cg_front) + float(R.cg_rear)) / maxf(4.0, p.s) * 1.15
-		w = signf(dl) * pow(clampf(absf(dl) / (lock * slow_k), 0.0, 1.0), 1.0 / float(R.curve))
-		# a slide still running from the last bend: steer it straight
-		if absf(bs) > 0.15:
-			w -= signf(bs) * 0.3
-		w = clampf(w, -0.5, 0.5)
-	return clampf(w + r.rng.randfn(0.0, r.shake), -1.0, 1.0)
 
 
 ## A hairpin ahead (Guillaume, 2026-12-18: "I want tighter bends and hairpins"): a drift keeps

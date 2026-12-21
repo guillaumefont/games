@@ -1,7 +1,7 @@
 extends SceneTree
 ## Skidit clean, switching from one drift to the other (a flick): a held 0.7 drift, then the wheel
 ## thrown to -0.7. Time from +20 to -20 degrees, the peak swing rate, and the overshoot past the
-## angle held after. Per street car (Notch .. Kaiju) and for Skidit.
+## angle held after. Per street car (Notch .. Kaiju).
 ##   godot --headless --path . --script tools/probe/clean_flick.gd [-- '{"clean": {...}}']
 func _init() -> void:
 	var extra: Dictionary = {}
@@ -12,9 +12,9 @@ func _init() -> void:
 		var ang := TAU * k / 16.0
 		pts.append([cos(ang) * 3000.0, sin(ang) * 3000.0])
 	var t := Sim.build_track({"id": "_open", "points": pts, "width": 900.0, "runoff": 5.0, "surface": "tarmac"}, 12.0)
-	for phys in ["", "clean"]:
+	for phys in ["clean"]:
 		for model: int in Sim.CLASS_MODELS["street"]:
-			var tun := {} if phys == "" else {"physics": "clean"}.merged(extra)
+			var tun := extra
 			var race := Sim.make_race(t, {"rivals": 0, "mode": "drift", "laps": 9, "player_slot": 0, "tuning": tun, "car_class": "street", "player_model": model, "player_rating": Garage.rating(model)})
 			var c := race.cars[0]
 			race.time = 5.0
@@ -38,5 +38,5 @@ func _init() -> void:
 						t_a = i / 60.0
 					if t_b < 0.0 and c.body_slip < deg_to_rad(-20.0):
 						t_b = i / 60.0
-			print("%-6s %-8s +20 to -20 deg in %.2f s, swing peak %3.0f deg/s, deepest %3.0f, settles %3.0f" % [phys if phys != "" else "skidit", Garage.MODELS[model].name, t_b - t_a, rad_to_deg(peak), rad_to_deg(low), rad_to_deg(c.body_slip)])
+			print("%-6s %-8s +20 to -20 deg in %.2f s, swing peak %3.0f deg/s, deepest %3.0f, settles %3.0f" % [phys, Garage.MODELS[model].name, t_b - t_a, rad_to_deg(peak), rad_to_deg(low), rad_to_deg(c.body_slip)])
 	quit()

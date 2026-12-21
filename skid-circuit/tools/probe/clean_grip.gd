@@ -1,6 +1,6 @@
 extends SceneTree
 ## Skidit clean, turning without drifting: for wheels under the slide point, the slide angle and the
-## radius of the turn at 70 and 100 km/h (held 1.5 s, speed held). Skidit for comparison.
+## radius of the turn at 70 and 100 km/h (held 1.5 s, speed held).
 ##   godot --headless --path . --script tools/probe/clean_grip.gd [-- '{"clean": {...}}']
 func _init() -> void:
 	var extra: Dictionary = {}
@@ -9,13 +9,11 @@ func _init() -> void:
 	var t := Sim.build_track(Tracks.ALL[0])
 	t.half = 1e9
 	t.wall = 1e9
-	for phys in ["", "clean"]:
+	for phys in ["clean"]:
 		var tun: Dictionary = Sim.TUNING.duplicate()
-		if phys != "":
-			tun.physics = phys
-			tun.merge(extra, true)
+		tun.merge(extra, true)
 		for kmh in [70.0, 100.0]:
-			var line := "%-6s %3.0f km/h:" % [phys if phys != "" else "skidit", kmh]
+			var line := "%-6s %3.0f km/h:" % [phys, kmh]
 			for w in [0.1, 0.15, 0.2, 0.25, 0.3, 0.35]:
 				var c := Sim.Car.new()
 				for k in int(6.0 / Sim.PHYS_DT):
