@@ -1157,6 +1157,7 @@ const CLEAN := {
 	"in_k": 0.8,        # x hold while the angle grows
 	"out_k": 1.8,       # x hold while the angle comes off
 	"regrip": 0.14, "regrip_k": 2.5,  # under this slide (rad), easing off: the tyres bite, x this again
+	"swing": 1.8,       # rad/s: the fastest the tail swings into a slide or across to the other side
 	"grip_curve": 1.5,  # grip turn = the most the tyres hold x (wheel / where the slide starts) ^ this
 	"slow_from": 10.0, "slow_to": 16.0,  # m/s: under slow_to the slide asked for fades out, gone at slow_from
 	"scrub": 1.6,       # side force dragging along the path, x its share (1 = a flat tyre; more: the body's scrub too)
@@ -1203,6 +1204,7 @@ class CleanK:
 	var regrip := 0.0
 	var regrip_k := 1.0
 	var grip_curve := 1.5
+	var swing := 99.0
 
 
 static var _clean_ks := {}
@@ -1222,6 +1224,7 @@ static func clean_k(tun: Dictionary, ground: String) -> CleanK:
 	k.regrip = _ck(tun, "regrip")
 	k.regrip_k = _ck(tun, "regrip_k")
 	k.grip_curve = _ck(tun, "grip_curve")
+	k.swing = _ck(tun, "swing")
 	k.b0 = gk(tun, "angle_from", ground)
 	k.spin = tun.spin
 	k.grip_turn = tun.grip
@@ -1301,11 +1304,18 @@ static func clean_rates(k: CleanK, wheel: float, s: float, bs: float, r: float, 
 	# out_k, and once nearly straight the tyres bite and pull it the rest of the way at regrip_k more
 	var err := wrap_angle(want - bs)
 	var kh := k.hold * k.in_k
+	var easing := absf(want) < k.regrip or (signf(want) == signf(bs) and absf(want) < absf(bs))
 	if absf(want) < absf(bs) or signf(want) != signf(bs):
 		kh = k.hold * k.out_k
 		if absf(bs) < k.regrip and absf(want) < k.regrip:
 			kh *= k.regrip_k
-	var r_want := clampf(path_rate + kh * err, -k.lim, k.lim)
+	var swing := kh * err
+	if not easing:
+		# the tail swings no faster than `swing` rad/s into a slide or across to the other side
+		# (Guillaume, 2026-12-21, in the Kaiju: "the tilting is too lively, the car goes too fast from
+		# one drift to the other": +20 to -20 degrees took 0.23 s); easing off stays quick
+		swing = clampf(swing, -k.swing, k.swing)
+	var r_want := clampf(path_rate + swing, -k.lim, k.lim)
 	r += (r_want - r) * minf(1.0, k.yaw * dt)
 	return [path_rate, r, lon, thr, under]
 
