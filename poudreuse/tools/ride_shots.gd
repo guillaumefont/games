@@ -63,6 +63,7 @@ func _ahead(secs: float) -> void:
 	for i in n:
 		var was := ride.challenge
 		ride._physics_process(1.0 / 60.0)
+		ride._lay_tracks()
 		if was >= 0 and ride.challenge < 0:
 			break
 		if i % 60 == 0:

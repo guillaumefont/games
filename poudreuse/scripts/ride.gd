@@ -29,14 +29,16 @@ const POLE_STEP := 24.0
 # rides a toy mountain: the station seen TOY times smaller (`ToyScale`), drawn at full size with a
 # skier and camera TOY times bigger, which is the same picture. The skier keeps its look.
 const TOY := 3.0                 # the mountain is this many times smaller than life
-const CAM_BACK := 12.0           # camera, in toy metres (times TOY in the world)
-const CAM_UP := 10.0
-const LOOK_AHEAD := 12.0
-const LOOK_DOWN := 2.5
+# And his reference shot (a high camera looking down the slope, the skier small, the valley below
+# filling the frame): the camera sits high behind and looks steeply down past the skier.
+const CAM_BACK := 13.0           # camera, in toy metres (times TOY in the world)
+const CAM_UP := 17.0
+const LOOK_AHEAD := 9.0
+const LOOK_DOWN := 4.0
 const CAM_TURN := 3.0
 const PACE := 1.15               # physics runs this much faster than the clock
-const FOV_SLOW := 62.0
-const FOV_FAST := 84.0           # at FAST m/s
+const FOV_SLOW := 58.0
+const FOV_FAST := 74.0           # at FAST m/s
 const FAST := 28.0
 const STREAKS_FROM := 12.0       # m/s: wind streaks past the camera
 const BOARD := 30.0              # m from a lift's bottom station to get on
@@ -108,6 +110,9 @@ var _far_mat: ShaderMaterial
 var _far_fir_mat: ShaderMaterial
 var _finish: Node3D
 var _wind: CPUParticles3D
+var _tracks: MultiMesh           # ski tracks left in the snow (a ring of short marks)
+var _track_next := 0
+var _track_from := Vector2.INF   # world (x, z) where the last mark ended
 var _off_t := 0.0
 var _lift_cool := 0.0
 var _ui: Control
@@ -147,6 +152,7 @@ func _ready() -> void:
 	cam.far = 9000.0
 	add_child(cam)
 	_streaks()
+	_track_layer()
 	cam.make_current()
 	_hud()
 	arrive(spawn_lift())
@@ -260,7 +266,7 @@ func _adopt() -> void:
 		var mi := MeshInstance3D.new()
 		mi.mesh = m
 		mi.material_override = _snow_mat
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON   # mounds cast long shadows
 		node.add_child(mi)
 		var firs: Array = []
 		for t in b[4]:
@@ -319,7 +325,7 @@ func _chunk(k: int) -> void:
 			var x := x0 + (i - 1) * CELL
 			var z := z0 + (j - 1) * CELL
 			var g := station.groom(x, z)
-			h[j * w + i] = g.y if g.x >= 1.0 else lerpf(mountain.height(x, z), g.y, g.x)
+			h[j * w + i] = g.y if g.x >= 1.0 else lerpf(station.snow(x, z), g.y, g.x)
 			groomed[j * w + i] = smoothstep(0.75, 1.0, g.x)
 	var verts := PackedVector3Array()
 	var norms := PackedVector3Array()
@@ -354,7 +360,7 @@ func _chunk(k: int) -> void:
 			if t != Vector2.INF:
 				var s := lerpf(1.5, 2.3, Mountain.rnd(ti, tj, 24))
 				var bs := Basis(Vector3.UP, Mountain.rnd(ti, tj, 25) * TAU).scaled(Vector3(s, s, s))
-				xf = Transform3D(bs, Vector3(t.x, mountain.height(t.x, t.y) - 0.3, t.y))
+				xf = Transform3D(bs, Vector3(t.x, station.snow(t.x, t.y) - 0.3, t.y))
 			trees.append([ti, tj, t, xf])
 	var poles := []
 	for pk in station.lines.size():
@@ -377,7 +383,7 @@ func _chunk(k: int) -> void:
 				if e.x < x0 or e.x >= x1 or e.y < z0 or e.y >= z1 or _inside_other(pk, e):
 					continue
 				var g := station.groom(e.x, e.y)
-				var y := g.y if g.x >= 1.0 else lerpf(mountain.height(e.x, e.y), g.y, g.x)
+				var y := g.y if g.x >= 1.0 else lerpf(station.snow(e.x, e.y), g.y, g.x)
 				poles.append([Transform3D(Basis.IDENTITY, Vector3(e.x, y - 0.1, e.y)), colour])
 	_built[k] = [verts, norms, cols, idx, trees, poles]
 
@@ -388,6 +394,62 @@ func _inside_other(pk: int, e: Vector2) -> bool:
 		if r[0] != pk and r[1] < Station.HALF_W:
 			return true
 	return false
+
+
+const TRACKS := 6000             # marks kept (two per step)
+const TRACK_STEP := 1.6          # world metres per mark
+const TRACK := Color(0.66, 0.73, 0.88)
+
+
+## Ski tracks: two thin bluish grooves behind the skis, left in the snow (the oldest go first).
+func _track_layer() -> void:
+	var q := PlaneMesh.new()
+	q.size = Vector2(0.22, 1.0)
+	_tracks = MultiMesh.new()
+	_tracks.transform_format = MultiMesh.TRANSFORM_3D
+	_tracks.mesh = q
+	_tracks.instance_count = TRACKS
+	_tracks.visible_instance_count = 0
+	var mi := MultiMeshInstance3D.new()
+	mi.name = "Tracks"
+	mi.multimesh = _tracks
+	var m := StandardMaterial3D.new()
+	m.albedo_color = TRACK
+	m.roughness = 1.0
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+
+
+func _lay_tracks() -> void:
+	var here := world_pos()
+	if skier.air or skier.crashed():
+		_track_from = Vector2.INF
+		return
+	if _track_from == Vector2.INF:
+		_track_from = here
+		return
+	var step := here - _track_from
+	if step.length() < TRACK_STEP:
+		return
+	if step.length() > TRACK_STEP * 6.0:          # a lift, a teleport: start afresh
+		_track_from = here
+		return
+	var mid := (here + _track_from) * 0.5
+	var fwd := Vector3(step.x, 0, step.y).normalized()
+	var n := station.normal(mid.x, mid.y)
+	fwd = (fwd - n * fwd.dot(n)).normalized()
+	var side := n.cross(fwd).normalized()
+	for o in [-0.17, 0.17]:
+		var p: Vector2 = mid + Vector2(side.x, side.z) * o * TOY
+		var y := station.height(p.x, p.y) + 0.06
+		var b := Basis(side, n, fwd * (step.length() + 0.1))
+		_tracks.set_instance_transform(_track_next, Transform3D(b, Vector3(p.x, y, p.y)))
+		_track_next = (_track_next + 1) % TRACKS
+		_tracks.visible_instance_count = maxi(_tracks.visible_instance_count, mini(_track_next, TRACKS))
+		if _track_next == 0:
+			_tracks.visible_instance_count = TRACKS
+	_track_from = here
 
 
 ## Thin white streaks rushing past the camera when fast (they sell the speed).
@@ -718,6 +780,7 @@ func _process(dt: float) -> void:
 		return
 	stream()
 	_far_follow()
+	_lay_tracks()
 	body.pose(skier, dt)
 	_place_camera(dt)
 	var f := smoothstep(4.0, FAST, skier.speed)

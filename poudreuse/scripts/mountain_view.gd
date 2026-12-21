@@ -755,10 +755,17 @@ func _ride_look(on: bool) -> void:
 	_env.fog_depth_begin = 250.0 if on else 10000.0
 	_env.fog_depth_end = 4500.0 if on else 32000.0
 	_env.fog_density = 0.85 if on else 0.35
-	_env.ambient_light_energy = 0.12 if on else 0.18
-	_sun.directional_shadow_max_distance = 90.0 if on else 24000.0
-	_sun.shadow_bias = 0.05 if on else 0.6
-	_sun.shadow_normal_bias = 1.0 if on else 2.0
+	_env.ambient_light_energy = 0.2 if on else 0.18
+	# riding: a warm low sun from the side, long blue shadows behind the mounds (Guillaume's
+	# reference shot, 2026-12-21)
+	_sun.rotation_degrees = Vector3(-27.0, -110.0, 0.0) if on else Vector3(-48.0, -40.0, 0.0)
+	_sun.light_color = Color(1.0, 0.88, 0.72) if on else Color(1.0, 0.96, 0.88)
+	_sun.light_energy = 0.62 if on else 0.5
+	_sun.shadow_opacity = 0.6 if on else 1.0
+	_env.ambient_light_color = Color(0.55, 0.68, 1.0) if on else Color(0.6, 0.72, 1.0)
+	_sun.directional_shadow_max_distance = 180.0 if on else 24000.0
+	_sun.shadow_bias = 0.1 if on else 0.6
+	_sun.shadow_normal_bias = 1.5 if on else 2.0
 
 
 func _spread() -> float:

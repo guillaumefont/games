@@ -29,12 +29,18 @@ var resort: Resort
 var lines: Array = []            # per piste: {pts: PackedVector2Array, gy, along: PackedFloat32Array, length}
 var _hash := {}                  # Vector2i -> PackedInt32Array of piste << 16 | sample
 var _trees := {}                 # Vector2i -> Vector2 (x, z) or Vector2.INF
+var _rolls: FastNoiseLite        # off-piste snow: rolls and mounds at the skier's scale
 var starts := PackedFloat32Array()   # per piste: where its start flags stand (m along it)
 
 
 func _init(m: Mountain, r: Resort) -> void:
 	mountain = m
 	resort = r
+	_rolls = FastNoiseLite.new()
+	_rolls.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	_rolls.seed = m.seed * 31 + 5
+	_rolls.frequency = 1.0 / 55.0
+	_rolls.fractal_octaves = 2
 	# one piste after the other, each hashed once laid, so the next ones meet its snow
 	for k in r.pistes.size():
 		var line := _line(r.pistes[k].path)
@@ -237,11 +243,25 @@ func groom(x: float, z: float) -> Vector2:
 	return Vector2(wmax, hsum / wsum)
 
 
+## The snow off the pistes: the mountain with rolls and mounds a few metres high (Guillaume's
+## reference shot, 2026-12-21: open snow to ski anywhere, with rolls and mounds at the skier's
+## scale), flattened where the mountain is flat (the village, the valley floor).
+func snow(x: float, z: float) -> float:
+	var h := mountain.height(x, z)
+	var r := _rolls.get_noise_2d(x, z)
+	# soft mounds: the positive lobes rounded up, the rest gentle
+	var mound := smoothstep(0.05, 0.7, r) * 7.0 + r * 2.0
+	var flat := smoothstep(Mountain.FLOOR + 20.0, Mountain.FLOOR + 120.0, h)
+	if Vector2(x, z).distance_to(mountain.village) < Mountain.VILLAGE_RADIUS * 1.1:
+		flat = 0.0
+	return h + mound * flat
+
+
 func height(x: float, z: float) -> float:
 	var g := groom(x, z)
 	if g.x >= 1.0:
 		return g.y
-	var base := mountain.height(x, z)
+	var base := snow(x, z)
 	if g.x <= 0.0:
 		return base
 	return lerpf(base, g.y, g.x)
