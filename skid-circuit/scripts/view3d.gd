@@ -1,7 +1,7 @@
 class_name View3D
 extends Node3D
 ## The race in 3D (Guillaume, 2026-12-16: "Go full 3d", after the tilted camera showed how flat
-## everything was). Settings > Camera > 3D. The camera is the tilted camera's: World.update_camera
+## everything was). The only race view (2026-12-21). The camera is the tilted camera's: World.update_camera
 ## still frames the flat map as before (the same view he liked), and this camera is the
 ## perspective camera that sees exactly that patch of ground from above and behind the car
 ## (see _place_camera). The road surface, kerbs, lines, skid marks, dirt and dust stay the flat
@@ -12,7 +12,7 @@ extends Node3D
 ## posts, lamp posts. Real shadows from one sun, where the 2D shadows always fell.
 ##
 ## World's 2D nodes that this replaces are on the FLAT_ONLY visibility layer: the ground texture
-## leaves them out. With any other camera this node is hidden and costs nothing.
+## leaves them out. Behind the menus this node is hidden and costs nothing.
 
 const FLAT_ONLY := 4  # visibility layer bit of the 2D nodes that are 3D here
 const WORLD_LAYER := 2  # World's own visibility layer: off the screen while 3D shows
@@ -144,7 +144,7 @@ func _process(_dt: float) -> void:
 
 
 ## The perspective camera that sees the flat picture (the 2D camera's view of the map) exactly as
-## the tilted camera warped it (tilt.gdshader): depth over the bottom row's is r = World.TILT_R at
+## the tilted camera warps it: depth over the bottom row's is r = World.TILT_R at
 ## the top. Solving the pinhole camera for that gives a pitch of acos((1 + r) / 2) from straight
 ## down, a vertical field of view of 2 atan(1/3) (r = 0.6), the nadir (0.5 + r/2) screen heights
 ## below the middle of the picture and a height of r sin(pitch) / (1 - r) screen heights.

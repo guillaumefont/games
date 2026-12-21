@@ -59,9 +59,6 @@ func _ready() -> void:
 	add_child(sfx)
 	invert = Save.setting("invert", false)
 	Ui.accent = Garage.accent_for(Garage.paint())
-	world.cam_mode = Save.setting("camera", "chase")
-	if not world.cam_mode in World.CAM_MODES:
-		world.cam_mode = "chase"
 	var args := {}
 	for a in OS.get_cmdline_user_args():
 		var kv := a.trim_prefix("--").split("=", true, 1)
@@ -71,8 +68,6 @@ func _ready() -> void:
 	_shot = args.get("shot", "")
 	_shot_at = float(args.get("shot-at", "6"))
 	_shot_when = args.get("shot-when", "")  # "under": as soon as the followed car is under a faded bridge
-	if args.has("cam"):  # screenshots: --cam=chase|tilt|ahead|map (not saved)
-		world.cam_mode = args.cam
 	if args.has("theme"):  # screenshots: --theme=light|dark|auto (saved, like the Settings row)
 		Save.set_setting("theme", args.theme)
 	if args.has("car"):
@@ -426,8 +421,6 @@ func _input(e: InputEvent) -> void:
 				_back()
 			KEY_M:
 				sfx.toggle_mute()
-			KEY_C:
-				_toggle_camera()
 	elif e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_START:
 		_back()
 
@@ -589,9 +582,6 @@ func _on_action(act: String, arg: Variant) -> void:
 			invert = not invert
 			Save.set_setting("invert", invert)
 			show_settings()
-		"camera":
-			_toggle_camera()
-			show_settings()
 		"mute":
 			sfx.toggle_mute()
 			show_settings()
@@ -625,12 +615,6 @@ func _pick_opts(o: Dictionary) -> Dictionary:
 	if pick_class != "":
 		o.car_class = pick_class
 	return o
-
-
-func _toggle_camera() -> void:
-	var i := World.CAM_MODES.find(world.cam_mode)
-	world.cam_mode = World.CAM_MODES[(i + 1) % World.CAM_MODES.size()]
-	Save.set_setting("camera", world.cam_mode)
 
 
 func _pause() -> void:
@@ -1431,14 +1415,12 @@ func show_settings() -> void:
 	hud.screen.set_meta("sub", true)
 	hud.button(v, "Touch wheel: %s" % ("inverted" if invert else "normal"), "invert")
 	hud.note(v, "Turn the wheel at the bottom: put a finger on it (or anywhere) and turn it round.", 15)
-	hud.button(v, "Camera: %s" % {"chase": "classic", "tilt": "3D", "ahead": "look-ahead", "map": "north up"}.get(world.cam_mode, "classic"), "camera")
-	hud.note(v, "Classic turns with the car. 3D shows the race in 3D, tipped forward to see more road ahead. Look-ahead turns with the road coming up.", 15)
 	hud.button(v, "Sound: %s" % ("off" if sfx.muted else "on"), "mute")
 	hud.button(v, "Music: %s" % ("off" if not sfx.music_on else "on"), "music")
 	var th := str(Save.setting("theme", "auto"))
 	hud.button(v, "Menu look: %s" % {"auto": "follows the phone", "light": "light", "dark": "dark"}.get(th, th), "theme")
 	hud.button(v, "Night circuits: %s" % {"auto": "with dark mode", "on": "always", "off": "never"}.get(Save.setting("night", "auto"), "with dark mode"), "night")
-	hud.note(v, "Keys: arrows or A/D steer · P pause · C camera · M sound", 15)
+	hud.note(v, "Keys: arrows or A/D steer · P pause · M sound", 15)
 	hud.back_button("Back", "menu")
 	hud.focus_first()
 
