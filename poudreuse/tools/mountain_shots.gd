@@ -19,14 +19,14 @@ func _initialize() -> void:
 	view.seed = s
 	root.add_child(view)
 	shots = [
-		["m1_home", s, 0.45, 0.5, 12500.0, Vector3(0, 500, 0), false],
-		["m2_zones", s, 0.45, 0.5, 12500.0, Vector3(0, 500, 0), true],
-		["m3_inside", s, 0.3, 0.55, 7500.0, Vector3(0, 600, -800), false],
-		["m4_inside_zones", s, 0.3, 0.55, 7500.0, Vector3(0, 600, -800), true],
+		["m1_home", s, 0.25, 0.42, 12000.0, Vector3(0, 500, -500), false],
+		["m2_zones", s, 0.25, 0.42, 12000.0, Vector3(0, 500, -500), true],
+		["m3_inside", s, 0.1, 0.38, 6500.0, Vector3(0, 700, -1400), false],
+		["m4_inside_zones", s, 0.1, 0.38, 6500.0, Vector3(0, 700, -1400), true],
 		["m5_col", s, 0.0, 0.35, 2600.0, Vector3(0, 1100, 0), false],
-		["m6_village", s, 0.7, 0.35, 3000.0, Vector3(0, 200, 0), false],
-		["m7_seed2", s + 1, 0.45, 0.5, 12500.0, Vector3(0, 500, 0), false],
-		["m8_seed3", s + 2, 0.45, 0.5, 12500.0, Vector3(0, 500, 0), false],
+		["m6_village", s, 0.4, 0.3, 3200.0, Vector3(0, 200, 2800), false],
+		["m7_seed2", s + 1, 0.25, 0.42, 12000.0, Vector3(0, 500, -500), false],
+		["m8_seed3", s + 2, 0.25, 0.42, 12000.0, Vector3(0, 500, -500), false],
 	]
 
 

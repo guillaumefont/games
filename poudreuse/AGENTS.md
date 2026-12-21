@@ -40,16 +40,19 @@ show me the results". The app now opens on the mountain on its own (`scenes/main
 Esc on its map returns).
 
 - `scripts/mountain.gd` (`Mountain`): node-free, deterministic per seed, a 10 km tile. Shaped by
-  Guillaume on 2026-12-21: "expand so you can find a lot of places to put ski slopes", then "a
-  mountain cirque, with mountains all around", and "you will be able to cross a mountain to go
-  into the next valley". So: a closed crest (`RING`, squarish so the corners are mountains, the
-  main summit ~2.9 km above the basin at the back), spurs reaching in that split the inner side
-  into bowls, a basin in the middle with the village and the lake, and `cols`: low passes in the
-  crest with a skiable trough down both sides (into the cirque and out towards the next valley,
-  which the plinth's edge hints at). Ridges are segments, each a long steady slope (15-30 deg)
-  under a steep crest, domain-warped, ridged noise up high. Next step for "the next valley": make
-  the tile a cell of an endless world (crest points on shared borders hashed from the cell
-  coordinates, so neighbours match) and load the neighbour through a col.
+  Guillaume on 2026-12-21: "expand so you can find a lot of places to put ski slopes", "a mountain
+  cirque, with mountains all around", "you will be able to cross a mountain to go into the next
+  valley", then "too circular, it's supposed to be the end of a valley, with a valley entrance".
+  So: the head of a valley. A horseshoe crest (`CREST`, jittered) round the back (-z, main summit
+  ~3 km above the floor) and down both sides, lower towards the front; spurs (`SPUR_ROOTS`)
+  reaching into the valley and leaning down it, splitting its sides into bowls; the cirque floor
+  at the back with the lake (`lake_level` follows the floor); the valley floor (`axis`, a gentle
+  bend) falling to the entrance at the front edge, with the village near it; `cols`
+  (`COL_GAPS`: left, back, right) are passes with a skiable trough down both sides along
+  `col_dirs`. Ridges are segments, each a long steady slope (15-30 deg) under a steep crest,
+  domain-warped, ridged noise up high. Next step for "the next valley": make the tile a cell of
+  an endless world (crests on shared borders hashed from cell coordinates so neighbours match)
+  and load the neighbour through a col.
   `piste_level` says which piste colour a slope suits (green 6-17, blue 17-24, red 24-31, black
   31-40 deg).
 - `scripts/mountain_view.gd`: a toy diorama on a plinth cut like a cake (snow, earth, rock layers

@@ -34,10 +34,10 @@ const LAYERS := [                # the plinth's cut: [depth below the surface, c
 var mountain: Mountain
 var seed := 1
 var cam: Camera3D
-var yaw := 0.45                  # radians round the mountain
-var pitch := 0.5                # radians above the horizon
-var dist := 12500.0
-var target := Vector3(0, 500, 0)
+var yaw := 0.25                  # radians round the mountain
+var pitch := 0.42               # radians above the horizon
+var dist := 12000.0
+var target := Vector3(0, 500, -500)
 var zones := false               # SKI ZONES: slopes tinted by the piste colour they suit
 var idle := 0.0                  # seconds since the last touch (it turns by itself after 3 s)
 var _scene: Node3D               # everything built from the seed
@@ -340,7 +340,7 @@ func _lake() -> void:
 	mi.name = "Lake"
 	mi.mesh = mesh
 	mi.material_override = mat
-	mi.position = Vector3(l.x, Mountain.LAKE_LEVEL, l.y)
+	mi.position = Vector3(l.x, mountain.lake_level, l.y)
 	_scene.add_child(mi)
 
 
