@@ -32,6 +32,9 @@ func _initialize() -> void:
 		["r8_close_side", func() -> void: _close(Vector3(2.6, 0.9, 2.2))],
 		["r9_close_back", func() -> void: _close(Vector3(-1.2, 1.6, -3.4))],
 		["r10_close_front", func() -> void: _close(Vector3(-0.4, 1.0, 3.2))],
+		["r11_powder", func() -> void: _powder(); _close(Vector3(2.0, 2.6, 7.0))],
+		["r12_powder_behind", func() -> void: ride.cam_hold = false; ride._place_camera(1.0)],
+		["r13_piste_turns", func() -> void: _at_flags(_piste("red")); _ahead(8.0); _turns(7.0); _close(Vector3(1.5, 2.4, 6.5))],
 	]
 
 
@@ -74,6 +77,43 @@ func _ahead(secs: float) -> void:
 	ride.stream(true)
 	ride._cam_dir = Vector3(ride.skier.dir().x, 0, ride.skier.dir().y)
 	ride._place_camera(1.0)
+
+
+## Off the piste beside the longest red, carving S turns down the powder.
+func _powder() -> void:
+	_at_flags(_piste("red"))
+	var st := ride.station
+	var k := _piste("red")
+	var at := st.point(k, 500.0)
+	var side := st.direction(k, 500.0)
+	side = Vector2(-side.y, side.x)
+	for o in range(60, 400, 20):
+		var q := at + side * o
+		if st.groom(q.x, q.y).x <= 0.0 and st.tree_hit(q.x, q.y, 12.0) == Vector2.INF and st.grad(q.x, q.y).length() > 0.2:
+			at = q
+			break
+	ride.skier = Skier.new(st, at, 12.0)
+	ride.skier.min_speed = 0.0
+	ride._track_from = Vector2.INF
+	ride.stream(true)
+	_turns(9.0)
+
+
+## S turns by hand for `secs` seconds (the player's steering, not the bot's).
+func _turns(secs: float) -> void:
+	ride.autoplay = false
+	var n := int(secs * 60.0)
+	for i in n:
+		var steer := 0.75 * signf(sin(i / 60.0 * PI / 1.1))
+		ride.skier.step(1.0 / 60.0, steer)
+		ride.skier.events.clear()
+		ride._lay_tracks()
+		if i % 60 == 0:
+			ride.stream(true)
+	ride.stream(true)
+	ride._cam_dir = Vector3(ride.skier.dir().x, 0, ride.skier.dir().y)
+	ride._place_camera(1.0)
+	ride.body.pose(ride.skier, 0.1)
 
 
 ## A close look at the skier (offset in the skier's frame: x left, y up, z ahead), mid-turn.

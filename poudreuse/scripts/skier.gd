@@ -12,6 +12,14 @@ extends RefCounted
 ## that is what makes one-finger steering easy. Gravity along the skis, snow friction and air
 ## drag set the speed. A tree means a crash: a short tumble, then the skier stands up on the
 ## nearest piste's centre line at the same depth.
+##
+## Skill (Guillaume on build 1016: "descending a slope requires no skill whatsoever"): the
+## edges hold only so much (GRIP). Asking a sharper turn than that at speed makes the skis
+## skid, which scrubs speed (that is how you slow down); asking far more than they hold, fast,
+## for a moment catches an edge: a fall. Rollers throw a fast skier in the air, and a landing
+## with the skis across the slope, or flat onto a steep landing, is a fall too. Off the pistes
+## the soft snow holds the skis back (POWDER_DRAG, by its depth). A fall costs CRASH_TIME and
+## all the speed.
 
 const G := 9.81
 const MU := 0.05               # snow friction
@@ -23,7 +31,16 @@ const MAX_ACROSS := 1.45       # rad, the most the skis can point away from the 
 const FLAT := 0.06              # rise per metre below which the skis turn freely (no fall line)
 const MIN_SPEED := 2.0         # skating: never quite stops
 const RADIUS := 0.45
-const CRASH_TIME := 1.4
+const CRASH_TIME := 2.2
+const GRIP := 10.0             # m/s^2 of sideways pull the edges hold before skidding
+const SKID := 0.9              # speed scrubbed per second when skidding twice past the grip
+const CATCH := 2.3             # times the grip asked for...
+const CATCH_SPEED := 15.0      # ...above this speed (m/s, 54 km/h)...
+const CATCH_TIME := 0.3        # ...for this long (s): an edge catches
+const LAND_ACROSS := 0.85      # rad between the skis and the fall line a long landing forgives
+const LAND_HARD := 10.0        # m/s into the snow a landing absorbs
+const POWDER_DRAG := 1.4       # per second per metre of soft snow
+const ABSORB := 1.8            # g the legs can pull the body down over a crest before it flies
 const TAKEOFF := 0.03          # m the snow must fall below the flight path in one step
 
 var domain                     # Domain or Slope
@@ -34,6 +51,11 @@ var min_speed := MIN_SPEED     # the player's skier can stop (and skate off); th
 var steer := 0.0               # last input (for the body's lean)
 var crash_t := 0.0             # > 0 while tumbling
 var crashes := 0
+var skid := 0.0                # > 0 while the skis skid (how far past the grip)
+var depth := 0.0               # how deep the skis are in the snow (m)
+var _over := 0.0               # how long the edges have been asked far too much
+var skill := false             # the station's rules (grip, rollers, landings, powder); the old
+                               # gate prototype's Domain keeps its forgiving physics
 var y := 0.0                   # height of the skis (the snow's, except in the air)
 var vy := 0.0                  # vertical speed
 var air := false               # flying off a jump (or a mogul's crest at speed)
@@ -43,6 +65,7 @@ var events: Array = []         # [kind, ...] since the last read: "crash"
 
 func _init(d, at: Vector2, start_speed := 4.0) -> void:
 	domain = d
+	skill = d.has_method("depth")
 	pos = at
 	heading = fall_line()
 	speed = start_speed
@@ -91,6 +114,18 @@ func step(dt: float, input: float) -> void:
 		return
 	var rate := TURN * clampf(0.45 + speed / 14.0, 0.45, 1.0)
 	speed -= speed * CARVE * absf(steer) * dt
+	# the edges hold GRIP: past it the skis turn only that much and skid, scrubbing speed
+	var ask := speed * rate * absf(steer)
+	skid = 0.0
+	if skill and ask > GRIP and speed > 1.0:
+		skid = ask / GRIP - 1.0
+		rate *= GRIP / ask
+		speed -= speed * SKID * minf(skid, 2.0) * 0.5 * dt
+	_over = _over + dt if skill and ask > GRIP * CATCH and speed > CATCH_SPEED else maxf(_over - 2.0 * dt, 0.0)
+	if _over > CATCH_TIME:
+		_fall("edge")
+		return
+	depth = domain.depth(pos.x, pos.y) if skill else 0.0
 	if domain.grad(pos.x, pos.y).length() < FLAT:
 		# on the flat there is no fall line: the skis point where they are steered
 		heading -= steer * rate * dt
@@ -107,7 +142,7 @@ func step(dt: float, input: float) -> void:
 	var d := dir()
 	var g: Vector2 = domain.grad(pos.x, pos.y)
 	var s := g.dot(d)                          # rise per metre along the skis
-	var a := -G * s / sqrt(1.0 + s * s) - MU * G - DRAG * speed * speed
+	var a := -G * s / sqrt(1.0 + s * s) - MU * G - DRAG * speed * speed - POWDER_DRAG * maxf(depth - 0.06, 0.0) * speed
 	speed = maxf(speed + a * dt, min_speed)
 	var nxt := pos + d * speed * dt
 	# side walls of the terrain: slide along them
@@ -119,7 +154,10 @@ func step(dt: float, input: float) -> void:
 	pos = nxt
 	# the snow falls away faster than a body would (a jump's lip): take off
 	var h: float = domain.height(pos.x, pos.y)
-	var ballistic := y + vy * dt - 0.5 * G * dt * dt
+	# the legs soak up a convex roll until the snow falls away faster than ABSORB g (a kicker's
+	# lip, going up, can't be soaked up: off it the skier flies)
+	var pull := G * (ABSORB if skill and vy <= 0.0 else 1.0)
+	var ballistic := y + vy * dt - 0.5 * pull * dt * dt
 	if h < ballistic - TAKEOFF and speed > 8.0:
 		air = true
 		air_t = 0.0
@@ -127,12 +165,24 @@ func step(dt: float, input: float) -> void:
 		vy -= G * dt
 		events.append(["jump"])
 	else:
-		vy = (h - y) / dt
+		# (kept near what the slope under the skis says: a kink in the snow is no springboard)
+		var gv := _ground_vy()
+		vy = clampf((h - y) / dt, gv - 2.0, gv + 1.0) if skill else (h - y) / dt
 		y = h
 	if domain.tree_hit(pos.x, pos.y, RADIUS) != Vector2.INF:
-		crash_t = CRASH_TIME
-		crashes += 1
-		events.append(["crash"])
+		_fall("tree")
+
+
+## A fall: a tumble, the speed gone.
+func _fall(why: String) -> void:
+	crash_t = CRASH_TIME
+	crashes += 1
+	speed = 0.0
+	skid = 0.0
+	_over = 0.0
+	air = false
+	y = domain.height(pos.x, pos.y)
+	events.append(["crash", why])
 
 
 ## In the air: the skis keep their heading and speed (a little steering, drag), gravity pulls.
@@ -147,16 +197,22 @@ func _fly(dt: float) -> void:
 	y += vy * dt
 	var h: float = domain.height(pos.x, pos.y)
 	if y - h < 6.0 and domain.tree_hit(pos.x, pos.y, RADIUS) != Vector2.INF:
-		air = false
-		y = h
-		crash_t = CRASH_TIME
-		crashes += 1
-		events.append(["crash"])
+		_fall("tree")
 		return
 	if y <= h:
 		air = false
 		y = h
-		vy = _ground_vy()
+		var ground := _ground_vy()
+		var across := absf(wrapf(heading - fall_line(), -PI, PI))
+		var g: Vector2 = domain.grad(pos.x, pos.y)
+		var steep := g.length() > FLAT
+		var impact := (ground - vy) / sqrt(1.0 + g.length_squared())   # square into the snow
+		var flat_landing := impact > LAND_HARD
+		var across_landing := steep and air_t > 0.45 and across > LAND_ACROSS and speed > 11.0
+		if skill and (flat_landing or across_landing):
+			_fall("landing")
+			return
+		vy = ground
 		events.append(["land", air_t])
 
 

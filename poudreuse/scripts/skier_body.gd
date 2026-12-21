@@ -195,6 +195,8 @@ func pose(s: Skier, dt: float) -> void:
 	_t += dt
 	var d := s.dir()
 	var p := Vector3(s.pos.x, s.height(), s.pos.y)
+	if not s.air and not s.crashed():
+		p.y -= s.depth * 0.4                     # the skis sink into soft snow
 	var n: Vector3 = s.domain.normal(s.pos.x, s.pos.y)
 	var fwd := Vector3(d.x, 0, d.y)
 	fwd = (fwd - n * fwd.dot(n)).normalized()
@@ -220,13 +222,16 @@ func pose(s: Skier, dt: float) -> void:
 		_rig.rotation = Vector3(0, 0, _lean)
 		_rig.position.y = 0.0
 	_joints(s)
-	var bite := absf(s.steer) * smoothstep(4.0, 20.0, s.speed)
-	_spray.emitting = (bite > 0.15 and not s.air) or s.crashed()
-	_spray.initial_velocity_max = 2.0 + 5.0 * bite
+	# snow thrown off the skis: in a carve or a skid to the outside, and fast through powder a
+	# plume kicked up behind both skis
+	var bite := maxf(absf(s.steer) * smoothstep(4.0, 20.0, s.speed), minf(s.skid, 1.0))
+	var plume := smoothstep(0.12, 0.3, s.depth) * smoothstep(5.0, 15.0, s.speed)
+	_spray.emitting = ((bite > 0.15 or plume > 0.2) and not s.air) or s.crashed()
+	_spray.initial_velocity_max = 2.0 + 5.0 * maxf(bite, plume * 0.6)
 	_spray.initial_velocity_min = 1.0 + 2.0 * bite
-	var out := signf(s.steer)     # the outside of a right turn is the skier's left (+x)
+	var out := signf(s.steer) if bite > 0.15 else 0.0     # the outside of a right turn is the skier's left (+x)
 	_spray.position = Vector3(out * (FEET + 0.08), 0.05, -0.35)
-	_spray.direction = Vector3(out, 1.1, -0.7)
+	_spray.direction = Vector3(out, 1.1 + plume, -0.7 - plume)
 
 
 func _joints(s: Skier) -> void:

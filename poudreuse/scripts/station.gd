@@ -23,6 +23,10 @@ const LIFT_CLEAR := 9.0          # nor this close under a lift's line
 const TRUNK := 0.7               # collision radius of a fir (m)
 const START_AT := 24.0           # the start flags stand this far down a piste (m)
 const FINISH_AT := 14.0          # the finish this far before its end (m)
+const ROLL := 22.0               # rollers across the steep pistes: wavelength (m)
+const ROLLS := [0.0, 0.3, 0.75, 1.15]   # their height by level (green, blue, red, black, m)
+const POWDER := 0.32             # depth of the soft snow off the pistes (m); the pistes are packed
+const PACKED := 0.05
 const PLATFORM := 30.0           # every lift station stands on a flat platform this wide (radius, m)
 const PLATFORM_EDGE := 45.0      # blending back into the snow round it (m)
 
@@ -81,6 +85,30 @@ func _init(m: Mountain, r: Resort) -> void:
 				most = gap
 				at = along[i]
 		starts.append(at)
+	# rollers (Guillaume on build 1016: "descending a slope requires no skill"): the steep
+	# parts of the blue, red and black pistes roll in waves across the run, higher the harder
+	# the piste; taken too fast they throw the skier in the air, and a bad landing is a fall
+	for k in lines.size():
+		var line: Dictionary = lines[k]
+		var gy: PackedFloat32Array = line.gy
+		var along: PackedFloat32Array = line.along
+		var n := gy.size()
+		var amp := PackedFloat32Array()
+		amp.resize(n)
+		var top: float = ROLLS[r.pistes[k].level]
+		for i in n:
+			var a := maxi(i - 5, 0)
+			var b := mini(i + 5, n - 1)
+			var grade := (gy[a] - gy[b]) / maxf(along[b] - along[a], 1.0)
+			var ends := smoothstep(30.0, 70.0, along[i]) * smoothstep(30.0, 70.0, line.length - along[i])
+			# never so high that a roll climbs (a slow skier is never trapped in a trough),
+			# and only where the piste runs on its own (not where it shares snow with another)
+			var alone := 1.0
+			for o in near_all(line.pts[i].x, line.pts[i].y):
+				if o[0] != k:
+					alone = minf(alone, smoothstep(HALF_W * 2.0, HALF_W * 2.0 + EDGE, o[1]))
+			amp[i] = minf(top, 0.8 * grade * ROLL / TAU) * smoothstep(0.13, 0.3, grade) * ends * alone
+		line["rolls"] = amp
 
 
 ## A piste's line resampled evenly, with its groomed profile and distance along.
@@ -134,12 +162,14 @@ func _line(path: PackedVector3Array) -> Dictionary:
 		gy[k] = raw[0] if k == 0 else sum / cnt
 		if k > 0:
 			gy[k] = minf(gy[k], gy[k - 1] + MAX_RISE * (along[k] - along[k - 1]))
-	# through a station it runs on the station's flat platform
+	# through a station it runs on the station's flat platform (eased in over twice the
+	# platform's edge, so a piste arriving a little high or low has no step in it)
+	var ease := PLATFORM_EDGE * 2.0
 	for k in n:
 		for pl in platforms:
 			var d: float = pts[k].distance_to(pl[0])
-			if d < PLATFORM + PLATFORM_EDGE:
-				gy[k] = lerpf(gy[k], pl[1], 1.0 - smoothstep(PLATFORM, PLATFORM + PLATFORM_EDGE, d))
+			if d < PLATFORM + ease:
+				gy[k] = lerpf(gy[k], pl[1], 1.0 - smoothstep(PLATFORM, PLATFORM + ease, d))
 	# where it runs on or across a piste laid before, it meets that one's snow: the difference
 	# is eased in over PIN m either side, so crossings and shared stretches agree
 	var pin_i := PackedInt32Array()
@@ -204,6 +234,12 @@ func near_all(x: float, z: float) -> Array:
 			var d := p.distance_to(a + ab * t)
 			if d < r[1]:
 				r = [k, d, lerpf(gy[i], gy[i + 1], t), lerpf(along[i], along[i + 1], t)]
+		if line.has("rolls"):
+			var amp: float = line.rolls[bi]
+			if amp > 0.0:
+				# waves across the run, a little skewed so they don't look ruled
+				var ph: float = r[3] / ROLL + 0.35 * sin(x * 0.083 + z * 0.061)
+				r[2] += amp * sin(TAU * ph)
 		out.append(r)
 	return out
 
@@ -267,6 +303,24 @@ func snow(x: float, z: float) -> float:
 	if Vector2(x, z).distance_to(mountain.village) < Mountain.VILLAGE_RADIUS * 1.1:
 		flat = 0.0
 	return h + mound * flat
+
+
+## The highest rollers on piste k between `along` and `ahead` m further down it.
+func rolls_ahead(k: int, along: float, ahead: float) -> float:
+	var line: Dictionary = lines[k]
+	var amp: PackedFloat32Array = line.rolls
+	var i0 := clampi(int(along / SAMPLE), 0, amp.size() - 1)
+	var i1 := clampi(int((along + ahead) / SAMPLE), 0, amp.size() - 1)
+	var top := 0.0
+	for i in range(i0, i1 + 1):
+		top = maxf(top, amp[i])
+	return top
+
+
+## How deep the skis sink at (x, z): packed on the pistes, soft powder off them (Guillaume on
+## build 1016: "I want to feel the thickness of the snow").
+func depth(x: float, z: float) -> float:
+	return lerpf(POWDER, PACKED, groom(x, z).x)
 
 
 func height(x: float, z: float) -> float:

@@ -120,8 +120,7 @@ prototype scene still exists for its tests) drops the skier off the village's go
   the mountain, feels slow", then on 1012 (a bigger skier): "I was talking about the scale, not the
   look of the player". Builds 1013-1015 shrank the station 3x round the skier (`ToyScale`); on
   1015 he asked to "rollback the ratio skier/mountain": gone again, the skier is life size on the
-  life-size mountain. Physics runs at `PACE` 1.15; the field of view widens with speed with wind
-  streaks past the camera above 12 m/s; the camera sits 11 m behind, 12 m up.
+  life-size mountain. (Speed feel: see the sixth round.)
 
 Fifth round (2026-12-21, on build 1015):
 - "I want the skier to look like a realistic skier": `SkierBody` is a jointed person (~1.8 m):
@@ -150,6 +149,32 @@ Fifth round (2026-12-21, on build 1015):
   a small search until no line climbs (scratch tooling, not in the repo), then written as
   coordinates.
 - Since the hand-drawn station the bot must ride every piste clean (`ride_test`).
+
+Sixth round (2026-12-21, on build 1016):
+- "when on the flat patch I can't see where I'm supposed to go": `Ride._signposts` puts a
+  signpost (number, name, arrow, in the piste's colour) where each piste leaves its station and
+  chevrons on the snow every 22 m down to its start flags; `start_on_top` stands the skier beside
+  the top hut facing the easiest piste from there, its name called out.
+- "descending a slope requires no skill whatsoever, make the slope more challenging" (Station
+  domain only, `Skier.skill`; the old gate prototype's `Domain` keeps its forgiving physics and
+  its tests): edges hold `GRIP` m/s^2; asking more skids (scrubs speed: the way to slow down);
+  asking `CATCH` x the grip above 54 km/h for 0.3 s catches an edge (a fall). The steep parts of
+  blue/red/black pistes have rollers (`Station.ROLLS`, never high enough to climb, only where a
+  piste runs alone), the legs soak up crests to `ABSORB` g, beyond that the skier flies; landing
+  hard (`LAND_HARD`) or with the skis across the slope fast is a fall. Falls last 2.2 s and stop
+  the skier. Soft snow off the pistes (`Station.depth`, 0.32 m powder vs 0.05 m packed) holds the
+  skis back. The bot checks its speed before rollers by skidding (`BOT_ROLLERS`).
+- "I want to feel the thickness of the snow, and I want the skis to push it on the side": tracks
+  are a trench (`_groove_mesh`: two ski lines in a floor, walls, a berm each side), wider and
+  deeper in powder, shifted and widened to the outside in a turn, laid on the drawn mesh
+  (`mesh_height`); the skier sinks into powder; a powder plume at speed off-piste.
+- "the impression of speed is low. and remove the wind traces it seems fake": wind streaks gone.
+  The snow shader (`SNOW_SHADER`) adds grain, glints and the groomer's corduroy along each piste
+  (chunk UV = piste direction) so the snow rushes under the skis; the camera drops from 11 m
+  behind / 12 m up to 7 / 5.5 m at speed with a slight judder (more on rollers and in powder);
+  FOV up to 82; `PACE` 1.25.
+- `tests/skill_test.gd`: edge catch, skid slows, bad landing, rollers by level, powder depth,
+  signposts and chevrons at the start, no wind streaks.
 - `tests/ride_test.gd` (bot from every piste's flags to its finish, the scene: SKI, steering,
   race start/finish, lift, back), `tools/ride_shots.gd` (screenshots of a ride).
 

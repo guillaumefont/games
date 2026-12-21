@@ -30,16 +30,23 @@ const POLE_STEP := 24.0
 # skier": the skier is a life-size person on a life-size mountain again. From his reference shot
 # (a high camera looking down the slope, the skier small, the valley below filling the frame) the
 # camera sits high behind and looks down past the skier; close enough that the snow rushes by.
-const CAM_BACK := 11.0           # camera (m)
+const CAM_BACK := 11.0           # camera (m), standing still...
 const CAM_UP := 12.0
+const CAM_BACK_FAST := 7.0       # ...and at FAST: it drops in behind the skier, the snow rushing
+const CAM_UP_FAST := 5.5         # under it (Guillaume on build 1016: "the impression of speed is low")
+const SHAKE := 0.07              # m of judder at FAST (more on rollers and in powder)
 const LOOK_AHEAD := 7.0
 const LOOK_DOWN := 2.0
 const CAM_TURN := 3.0
-const PACE := 1.15               # physics runs this much faster than the clock
+const BOT_FAST := 23.0            # the bot's speed (m/s) on open pistes...
+const BOT_ROLLERS := 13.0         # ...and before the biggest rollers
+const PACE := 1.25               # physics runs this much faster than the clock
 const FOV_SLOW := 58.0
-const FOV_FAST := 74.0           # at FAST m/s
+const FOV_FAST := 82.0           # at FAST m/s
 const FAST := 28.0
-const STREAKS_FROM := 12.0       # m/s: wind streaks past the camera
+const SIGN_AT := 22.0            # a piste's signpost stands this far down it (m)
+const CHEVRON_STEP := 22.0       # chevrons on the snow from a station to the start flags (m)
+const CHEVRONS_TO := 420.0
 const BOARD := 30.0              # m from a lift's bottom station to get on
 const OFF_PISTE := 70.0          # m from the challenge's line: the challenge is lost
 const SKATE := 9.0               # the follower bot skates up to this on gentle groomed snow (m/s)
@@ -106,7 +113,7 @@ var _chunks := {}                # Vector2i -> Node3D (built)
 var _queue: Array = []           # Vector2i being built on the workers
 var _built: Array = []
 var _task := -1
-var _snow_mat: StandardMaterial3D
+var _snow_mat: ShaderMaterial
 var _fir_mat: StandardMaterial3D
 var _pole_mat: StandardMaterial3D
 var _fir_mesh: ArrayMesh
@@ -114,7 +121,8 @@ var _pole_mesh: ArrayMesh
 var _far_mat: ShaderMaterial
 var _far_fir_mat: ShaderMaterial
 var _finish: Node3D
-var _wind: CPUParticles3D
+var _cam_f := 0.0
+var _shake_t := 0.0
 var _tracks: MultiMesh           # ski tracks left in the snow (a ring of short marks)
 var _track_next := 0
 var _track_from := Vector2.INF   # world (x, z) where the last mark ended
@@ -147,6 +155,7 @@ func _ready() -> void:
 	_materials()
 	_far()
 	_flags()
+	_signposts()
 	_lifts()
 	body = SkierBody.new()
 	body.name = "Skier"
@@ -157,7 +166,6 @@ func _ready() -> void:
 	cam.near = 0.5
 	cam.far = 9000.0
 	add_child(cam)
-	_streaks()
 	_track_layer()
 	cam.make_current()
 	_hud()
@@ -174,10 +182,20 @@ func start_on_top() -> void:
 			top = name
 	var at3: Vector3 = resort.stations[top]
 	var at := Vector2(at3.x, at3.z)
-	var down := (mountain.village - at).normalized()
-	at += Vector2(-down.y, down.x) * 14.0           # beside the hut, not in it
+	# facing the easiest piste that leaves from here, its signpost and chevrons in sight
+	var first := -1
+	for k in resort.pistes.size():
+		if resort.pistes[k].from == top and (first < 0 or resort.pistes[k].level < resort.pistes[first].level):
+			first = k
+	var aim := mountain.village if first < 0 else station.point(first, 60.0)
+	var down := (aim - at).normalized()
+	at += Vector2(-down.y, down.x) * 16.0            # beside the hut, the piste in front
+	down = (aim - at).normalized()
 	skier = Skier.new(station, at, 0.0)
 	skier.heading = atan2(down.x, down.y)
+	if first >= 0:
+		var p: Dictionary = resort.pistes[first]
+		say("%d %s  ↓" % [first + 1, p.name], 3.5)
 	_last_side = 0.0
 	_player_skis()
 	_lift_cool = 3.0
@@ -207,18 +225,52 @@ func arrive(l: Dictionary) -> void:
 	say(l.name, 1.8)
 
 
+# The snow up close (Guillaume on build 1016: "the impression of speed is low", and the wind
+# streaks "seem fake"): the speed shows in the snow itself rushing under the skis. Soft blotches
+# (8 m), a fine grain and glints that catch the sun, and on the pistes the groomer's corduroy:
+# ridges 25 cm apart along the run (COLOR.a = how groomed, UV = the piste's direction).
+const SNOW_SHADER := """
+shader_type spatial;
+render_mode specular_disabled;
+uniform sampler2D blotches : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+varying vec3 wpos;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment() {
+	vec2 xz = wpos.xz;
+	vec3 col = COLOR.rgb * texture(blotches, xz / 8.0).rgb;
+	float dist = length(wpos - CAMERA_POSITION_WORLD);
+	float near = 1.0 - smoothstep(25.0, 90.0, dist);
+	// grain: 6 cm specks, faint
+	float g = hash(floor(xz / 0.06));
+	col *= 1.0 - 0.035 * g * near;
+	// corduroy on the pistes
+	vec2 d = UV;
+	if (dot(d, d) > 0.01) {
+		vec2 across = normalize(vec2(-d.y, d.x));
+		float w = dot(xz, across) / 0.25;
+		float rib = abs(fract(w) - 0.5) * 2.0;
+		float fade = 1.0 - smoothstep(30.0, 140.0, dist);
+		col *= 1.0 - 0.06 * smoothstep(0.6, 1.0, rib) * COLOR.a * fade;
+	}
+	// glints: a few specks flash white
+	float s = hash(floor(xz / 0.05) + 17.0);
+	float glint = step(0.996, s) * (1.0 - smoothstep(6.0, 30.0, dist));
+	ALBEDO = mix(col, vec3(1.0), glint * 0.7);
+	EMISSION = vec3(glint * 0.25);
+	ROUGHNESS = 0.95;
+}
+"""
+
+
 # --- the world round the skier --------------------------------------------------------------
 
 func _materials() -> void:
-	_snow_mat = StandardMaterial3D.new()
-	_snow_mat.vertex_color_use_as_albedo = true
-	_snow_mat.roughness = 0.95
-	_snow_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	_snow_mat.albedo_texture = World.snow_texture()      # blotches stream past: a sense of speed
-	_snow_mat.uv1_triplanar = true
-	_snow_mat.uv1_world_triplanar = true
-	_snow_mat.uv1_scale = Vector3(0.125, 0.125, 0.125)
-	_snow_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	_snow_mat = ShaderMaterial.new()
+	var sh := Shader.new()
+	sh.code = SNOW_SHADER
+	_snow_mat.shader = sh
+	_snow_mat.set_shader_parameter("blotches", World.snow_texture())
 	_fir_mat = World.toy(Color.WHITE)
 	_fir_mat.vertex_color_use_as_albedo = true
 	_pole_mat = World.toy(Color.WHITE)
@@ -287,6 +339,7 @@ func _adopt() -> void:
 		arr[Mesh.ARRAY_VERTEX] = b[0]
 		arr[Mesh.ARRAY_NORMAL] = b[1]
 		arr[Mesh.ARRAY_COLOR] = b[2]
+		arr[Mesh.ARRAY_TEX_UV] = b[6]
 		arr[Mesh.ARRAY_INDEX] = b[3]
 		var m := ArrayMesh.new()
 		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
@@ -357,6 +410,7 @@ func _chunk(k: int) -> void:
 	var verts := PackedVector3Array()
 	var norms := PackedVector3Array()
 	var cols := PackedColorArray()
+	var uvs := PackedVector2Array()
 	for j in range(1, n + 1):
 		for i in range(1, n + 1):
 			var y := h[j * w + i]
@@ -372,7 +426,18 @@ func _chunk(k: int) -> void:
 			var rk := Mountain.rockiness(y, nrm)
 			if rk > 0.0:
 				col = col.lerp(MountainView.ROCK[posmod(int(floor(y / 14.0)), 3)], rk)
-			cols.append(col.lerp(GROOMED, groomed[j * w + i]))
+			var gr := groomed[j * w + i]
+			col = col.lerp(GROOMED, gr)
+			col.a = gr
+			cols.append(col)
+			var dir := Vector2.ZERO
+			if gr > 0.0:
+				var vx := x0 + (i - 1) * CELL
+				var vz := z0 + (j - 1) * CELL
+				var nr := station.near(vx, vz)
+				if nr[0] >= 0:
+					dir = station.direction(nr[0], nr[3])
+			uvs.append(dir)
 	var idx := PackedInt32Array()
 	for j in CHUNK:
 		for i in CHUNK:
@@ -412,7 +477,7 @@ func _chunk(k: int) -> void:
 				var g := station.groom(e.x, e.y)
 				var y := g.y if g.x >= 1.0 else lerpf(station.snow(e.x, e.y), g.y, g.x)
 				poles.append([Transform3D(Basis.IDENTITY, Vector3(e.x, y - 0.1, e.y)), colour])
-	_built[k] = [verts, norms, cols, idx, trees, poles]
+	_built[k] = [verts, norms, cols, idx, trees, poles, uvs]
 
 
 ## True when e is on another piste's snow (no edge pole in the middle of a run).
@@ -423,29 +488,79 @@ func _inside_other(pk: int, e: Vector2) -> bool:
 	return false
 
 
-const TRACKS := 6000             # marks kept (two per step)
+const TRACKS := 3000             # trench stretches kept
 const TRACK_STEP := 1.6          # world metres per mark
-const TRACK := Color(0.72, 0.78, 0.92)
 
 
 ## Ski tracks: two thin bluish grooves behind the skis, left in the snow (the oldest go first).
 func _track_layer() -> void:
-	var q := PlaneMesh.new()
-	q.size = Vector2(0.08, 1.0)
 	_tracks = MultiMesh.new()
 	_tracks.transform_format = MultiMesh.TRANSFORM_3D
-	_tracks.mesh = q
+	_tracks.mesh = _groove_mesh()
 	_tracks.instance_count = TRACKS
 	_tracks.visible_instance_count = 0
 	var mi := MultiMeshInstance3D.new()
 	mi.name = "Tracks"
 	mi.multimesh = _tracks
 	var m := StandardMaterial3D.new()
-	m.albedo_color = TRACK
+	m.vertex_color_use_as_albedo = true
 	m.roughness = 1.0
+	m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mi.material_override = m
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON    # the berms' little shadows
 	add_child(mi)
+
+
+## One stretch of the trench the skis cut (Guillaume on build 1016: "not only do I want the
+## skis to make a trail, I want to feel the thickness of the snow, and I want the skis to push
+## it on the side"): two pressed ski lines in a flattened floor, walls, and the snow pushed up
+## in a berm on each side (a turn shifts it, and widens it, to the outside). Across -1..1,
+## height 0..1 (the berm), along -0.5..0.5; each mark scales it to the snow's depth.
+static func _groove_mesh() -> ArrayMesh:
+	var prof := [[-1.0, 0.0], [-0.82, 0.75], [-0.62, 0.35], [-0.5, 0.03], [-0.3, 0.0], [-0.12, 0.03],
+		[0.12, 0.03], [0.3, 0.0], [0.5, 0.03], [0.62, 0.35], [0.82, 0.75], [1.0, 0.0]]
+	# the snow's own colours (GROOMED at the rims), a little darker in the floor
+	var rim_c := GROOMED
+	var floor_c := Color(0.78, 0.83, 0.95)
+	var line_c := Color(0.7, 0.77, 0.92)
+	var wall_c := Color(0.85, 0.88, 0.97)
+	var crest_c := Color(0.93, 0.95, 1.0)
+	var cols := [rim_c, crest_c, wall_c, floor_c, line_c, floor_c, floor_c, line_c,
+		floor_c, wall_c, crest_c, rim_c]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in prof.size() - 1:
+		var a: Array = prof[i]
+		var b: Array = prof[i + 1]
+		var q := [Vector3(a[0], a[1], -0.5), Vector3(b[0], b[1], -0.5), Vector3(b[0], b[1], 0.5), Vector3(a[0], a[1], 0.5)]
+		var c := [cols[i], cols[i + 1], cols[i + 1], cols[i]]
+		for t in [0, 2, 1, 0, 3, 2]:
+			st.set_color(c[t])
+			st.add_vertex(q[t])
+	st.generate_normals()
+	return st.commit()
+
+
+## The snow's height as drawn (the terrain mesh, CELL m triangles), not the exact surface the
+## skis run on: what lies on the snow (the trench) must sit on what the eye sees.
+func mesh_height(x: float, z: float) -> float:
+	var i := floorf(x / CELL)
+	var j := floorf(z / CELL)
+	var fx := x / CELL - i
+	var fz := z / CELL - j
+	var h00 := _drawn(i * CELL, j * CELL)
+	var h10 := _drawn((i + 1.0) * CELL, j * CELL)
+	var h01 := _drawn(i * CELL, (j + 1.0) * CELL)
+	if fx + fz <= 1.0:
+		return h00 + (h10 - h00) * fx + (h01 - h00) * fz
+	var h11 := _drawn((i + 1.0) * CELL, (j + 1.0) * CELL)
+	return h11 + (h01 - h11) * (1.0 - fx) + (h10 - h11) * (1.0 - fz)
+
+
+func _drawn(x: float, z: float) -> float:
+	var g := station.groom(x, z)
+	return g.y if g.x >= 1.0 else lerpf(station.snow(x, z), g.y, g.x)
 
 
 func _lay_tracks() -> void:
@@ -466,48 +581,24 @@ func _lay_tracks() -> void:
 	var fwd := Vector3(step.x, 0, step.y).normalized()
 	var n := station.normal(mid.x, mid.y)
 	fwd = (fwd - n * fwd.dot(n)).normalized()
-	var side := n.cross(fwd).normalized()
-	# carving leaves two thin grooves; a hard turn at speed digs wider, scraped marks
-	var dig := 1.0 + 2.5 * absf(skier.steer) * smoothstep(6.0, 20.0, skier.speed)
-	for o in [-SkierBody.FEET, SkierBody.FEET]:
-		var p: Vector2 = mid + Vector2(side.x, side.z) * o
-		var y := station.height(p.x, p.y) + 0.04
-		var b := Basis(side * dig, n, fwd * (step.length() + 0.1))
-		_tracks.set_instance_transform(_track_next, Transform3D(b, Vector3(p.x, y, p.y)))
-		_track_next = (_track_next + 1) % TRACKS
-		_tracks.visible_instance_count = maxi(_tracks.visible_instance_count, mini(_track_next, TRACKS))
-		if _track_next == 0:
-			_tracks.visible_instance_count = TRACKS
+	var side := n.cross(fwd).normalized()          # the skier's left
+	# deeper snow, a wider trench and higher berms; a hard turn at speed (or a skid) throws
+	# more snow to the outside
+	var deep := skier.depth
+	var dig := absf(skier.steer) * smoothstep(6.0, 20.0, skier.speed) + minf(skier.skid, 1.0) * 0.6
+	var soft := smoothstep(Station.PACKED, Station.POWDER, deep)
+	var half := 0.24 + soft * 0.24 + dig * 0.1
+	var berm := 0.012 + soft * 0.16 + dig * 0.02
+	var out := -1.0 if skier.steer > 0.0 else 1.0  # +steer turns right: the outside is the left
+	var at := mid + Vector2(side.x, side.z) * out * dig * 0.12
+	var y := mesh_height(at.x, at.y) + 0.03
+	var b := Basis(side * half, n * berm, fwd * (step.length() + 0.5))
+	_tracks.set_instance_transform(_track_next, Transform3D(b, Vector3(at.x, y, at.y)))
+	_track_next = (_track_next + 1) % TRACKS
+	_tracks.visible_instance_count = maxi(_tracks.visible_instance_count, mini(_track_next, TRACKS))
+	if _track_next == 0:
+		_tracks.visible_instance_count = TRACKS
 	_track_from = here
-
-
-## Thin white streaks rushing past the camera when fast (they sell the speed).
-func _streaks() -> void:
-	_wind = CPUParticles3D.new()
-	_wind.name = "Wind"
-	_wind.amount = 40
-	_wind.lifetime = 0.35
-	_wind.emitting = false
-	_wind.local_coords = true
-	_wind.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	_wind.emission_box_extents = Vector3(7.0, 5.0, 2.0)
-	_wind.position = Vector3(0, 0, -14.0)
-	_wind.direction = Vector3(0, 0, 1)
-	_wind.spread = 2.0
-	_wind.gravity = Vector3.ZERO
-	_wind.initial_velocity_min = 38.0
-	_wind.initial_velocity_max = 50.0
-	_wind.particle_flag_align_y = true
-	var q := QuadMesh.new()
-	q.size = Vector2(0.025, 1.6)
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.albedo_color = Color(1, 1, 1, 0.55)
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	q.material = m
-	_wind.mesh = q
-	cam.add_child(_wind)
 
 
 ## The map's mountain beyond the detailed disc: its grid and firs, sunk under the disc.
@@ -582,6 +673,60 @@ func _flags() -> void:
 		sign.position = Vector3(mid.x, station.height(mid.x, mid.y) + 6.0, mid.y)
 		sign.visibility_range_end = 450.0
 		root.add_child(sign)
+
+
+## Way-finding (Guillaume on build 1016: "when on the flat patch I can't see where I'm supposed
+## to go"): at every station, a signpost per piste leaving it (its number and name, in its
+## colour, standing where it sets off) and chevrons painted on the snow in the piste's colour,
+## every CHEVRON_STEP m from the station down to the piste's start flags.
+func _signposts() -> void:
+	var root := Node3D.new()
+	root.name = "Signposts"
+	add_child(root)
+	var arrow := PrismMesh.new()
+	arrow.size = Vector3(2.6, 2.2, 0.05)
+	for k in resort.pistes.size():
+		var p: Dictionary = resort.pistes[k]
+		var c: Color = MountainView.ZONES[p.level]
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = c
+		mat.roughness = 0.8
+		var at := station.point(k, SIGN_AT)
+		var post := World.knob_post(3.2, 0.1, Color.WHITE, c)
+		var side := station.direction(k, SIGN_AT)
+		var off := Vector2(-side.y, side.x) * (Station.HALF_W - 3.0)
+		post.position = Vector3(at.x + off.x, station.height(at.x + off.x, at.y + off.y) - 0.2, at.y + off.y)
+		root.add_child(post)
+		var sign := Label3D.new()
+		sign.text = "%d  %s  ↓" % [k + 1, p.name]
+		sign.font = UI.font(800)
+		sign.font_size = 56
+		sign.pixel_size = 0.025
+		sign.outline_size = 16
+		sign.modulate = c if p.level < 3 else Color("1d2733")
+		sign.outline_modulate = Color.WHITE
+		sign.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+		sign.position = post.position + Vector3(0, 3.8, 0)
+		sign.visibility_range_end = 300.0
+		root.add_child(sign)
+		var until := minf(station.starts[k], CHEVRONS_TO)
+		var s := 10.0
+		while s < until:
+			var q := station.point(k, s)
+			var d := station.direction(k, s)
+			var n := station.normal(q.x, q.y)
+			var fwd := Vector3(d.x, 0, d.y)
+			fwd = (fwd - n * fwd.dot(n)).normalized()
+			var right := fwd.cross(n).normalized()
+			var mi := MeshInstance3D.new()
+			mi.mesh = arrow
+			mi.material_override = mat
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			# the prism lies flat on the snow, its point down the piste
+			mi.transform = Transform3D(Basis(right, fwd, -n), Vector3(q.x, station.height(q.x, q.y) + 0.06, q.y))
+			mi.visibility_range_end = 250.0
+			root.add_child(mi)
+			s += CHEVRON_STEP
 
 
 ## The lifts at ski scale: two cables on yellow pylons, a hut at each end, a sign at the bottom.
@@ -672,7 +817,8 @@ func _physics_process(dt: float) -> void:
 	_carve_feel(dt)
 	for ev in skier.events:
 		if ev[0] == "crash":
-			say("Ouch!", 1.0)
+			var why: String = ev[1] if ev.size() > 1 else ""
+			say({"edge": "Caught an edge!", "landing": "Bad landing!"}.get(why, "Ouch!"), 1.4)
 			_buzz(120)
 	skier.events.clear()
 	if skier.crashed():
@@ -818,12 +964,22 @@ func _carve_feel(dt: float) -> void:
 
 
 ## A follower: aims at piste k's line a little ahead (further when fast), steers like a finger.
+## Before rollers it checks its speed as a good skier would: pushing the turn past what the
+## edges hold (a skid scrubs speed), never so far that an edge catches.
 static func bot_steer(s: Skier, st: Station, k: int) -> float:
 	var p := s.pos
 	var aim := st.ahead_of(k, p, 10.0 + s.speed * 0.5)
 	var d := aim - p
 	var want := atan2(d.x, d.y)
-	return clampf(wrapf(s.heading - want, -PI, PI) * 2.5, -1.0, 1.0)
+	var steer := clampf(wrapf(s.heading - want, -PI, PI) * 2.5, -1.0, 1.0)
+	var o := st.on_piste(k, p)
+	var target := lerpf(BOT_FAST, BOT_ROLLERS, clampf(st.rolls_ahead(k, o[1], 20.0 + s.speed * 3.0) / 0.8, 0.0, 1.0))
+	if s.speed > target and not s.air:
+		var cap := Skier.GRIP * Skier.CATCH * 0.8 / (maxf(s.speed, 1.0) * Skier.TURN)
+		var push := clampf((s.speed - target) * 0.25, 0.0, cap)
+		var side := signf(steer) if absf(steer) > 0.02 else 1.0
+		steer = side * clampf(maxf(absf(steer), push), 0.0, maxf(cap, absf(steer)))
+	return steer
 
 
 ## Where the skier is on the full-size station.
@@ -849,12 +1005,13 @@ func _process(dt: float) -> void:
 	_far_follow()
 	_lay_tracks()
 	body.pose(skier, dt)
+	if not skier.air:
+		# stand on the snow as drawn (the mesh's triangles round off the small mounds)
+		body.global_position.y += mesh_height(skier.pos.x, skier.pos.y) - skier.height()
 	if not cam_hold:
 		_place_camera(dt)
 	var f := smoothstep(4.0, FAST, skier.speed)
 	cam.fov = lerpf(cam.fov, lerpf(FOV_SLOW, FOV_FAST, f), 1.0 - exp(-3.0 * dt))
-	_wind.emitting = skier.speed > STREAKS_FROM and not skier.crashed()
-	_wind.speed_scale = clampf(skier.speed / FAST, 0.5, 1.6)
 	_clock.text = _time_text(time)
 	_speed.text = "%d km/h" % int(skier.speed * 3.6)
 	if _callout_t > 0.0:
@@ -877,10 +1034,16 @@ func _place_camera(dt: float) -> void:
 	var p := Vector3(skier.pos.x, skier.height(), skier.pos.y)
 	var d := Vector3(skier.dir().x, 0, skier.dir().y)
 	_cam_dir = _cam_dir.slerp(d, 1.0 - exp(-CAM_TURN * dt)).normalized()
-	var at := p + -_cam_dir * CAM_BACK + Vector3.UP * CAM_UP
-	at.y = maxf(at.y, station.height(at.x, at.z) + 4.0)
-	cam.global_position = at
-	cam.look_at(p + _cam_dir * LOOK_AHEAD - Vector3.UP * LOOK_DOWN, Vector3.UP)
+	var f := smoothstep(6.0, FAST, skier.speed) if not skier.crashed() else 0.0
+	_cam_f = lerpf(_cam_f, f, 1.0 - exp(-1.5 * minf(dt, 1.0)))
+	var at := p + -_cam_dir * lerpf(CAM_BACK, CAM_BACK_FAST, _cam_f) + Vector3.UP * lerpf(CAM_UP, CAM_UP_FAST, _cam_f)
+	at.y = maxf(at.y, station.height(at.x, at.z) + 3.0)
+	# the snow under the skis shakes the camera a little: more fast, on rollers, in powder
+	_shake_t += dt * (20.0 + skier.speed)
+	var rough := _cam_f * (1.0 + skier.depth * 4.0 + absf(skier.vy) * 0.08) * SHAKE
+	var jit := Vector3(sin(_shake_t * 1.7) + 0.5 * sin(_shake_t * 4.3), sin(_shake_t * 2.3 + 1.0) + 0.5 * sin(_shake_t * 5.9), 0.0) * rough
+	cam.global_position = at + jit
+	cam.look_at(p + _cam_dir * LOOK_AHEAD - Vector3.UP * LOOK_DOWN + jit * 0.5, Vector3.UP)
 
 
 func _unhandled_input(e: InputEvent) -> void:
