@@ -18,6 +18,7 @@ func _initialize() -> void:
 		out = args[0]
 	DirAccess.make_dir_recursive_absolute(out)
 	view = load("res://scenes/main.tscn").instantiate()
+	view.autostart = false
 	root.add_child(view)
 	plan = [
 		["r0_map", func() -> void: pass],
@@ -28,6 +29,9 @@ func _initialize() -> void:
 		["r5_finish", func() -> void: _ahead(600.0)],
 		["r6_blue", func() -> void: _at_flags(_piste("blue")); _ahead(18.0)],
 		["r7_red", func() -> void: _at_flags(_piste("red")); _ahead(22.0)],
+		["r8_close_side", func() -> void: _close(Vector3(2.6, 0.9, 2.2))],
+		["r9_close_back", func() -> void: _close(Vector3(-1.2, 1.6, -3.4))],
+		["r10_close_front", func() -> void: _close(Vector3(-0.4, 1.0, 3.2))],
 	]
 
 
@@ -70,6 +74,20 @@ func _ahead(secs: float) -> void:
 	ride.stream(true)
 	ride._cam_dir = Vector3(ride.skier.dir().x, 0, ride.skier.dir().y)
 	ride._place_camera(1.0)
+
+
+## A close look at the skier (offset in the skier's frame: x left, y up, z ahead), mid-turn.
+func _close(off: Vector3) -> void:
+	ride = view.ride
+	ride.skier.steer = 0.8
+	ride.cam_hold = true
+	var d := ride.skier.dir()
+	var fwd := Vector3(d.x, 0, d.y)
+	var left := Vector3.UP.cross(fwd)
+	var p := Vector3(ride.skier.pos.x, ride.skier.height(), ride.skier.pos.y)
+	ride.cam.global_position = p + left * off.x + Vector3.UP * off.y + fwd * off.z
+	ride.cam.look_at(p + Vector3.UP * 0.8, Vector3.UP)
+	ride.cam.fov = 50.0
 
 
 func _process(_dt: float) -> bool:

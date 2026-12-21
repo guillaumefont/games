@@ -118,12 +118,38 @@ prototype scene still exists for its tests) drops the skier off the village's go
   and chase camera are the prototype's. ✕, Esc or Back return to the map.
 - Guillaume on build 1011: "a more toy-like vibe, right now the skier is lost in the immensity of
   the mountain, feels slow", then on 1012 (a bigger skier): "I was talking about the scale, not the
-  look of the player". So the skier rides the station `Ride.TOY` (3) times smaller: `ToyScale`
-  wraps the Station (toy coordinates, world = toy * TOY, slopes unchanged); the scene stays full
-  size and the skier, its body (`SkierBody.world_scale`, `size`) and the camera are drawn TOY times
-  bigger, which is the same picture. Physics runs at `PACE` 1.15; the field of view widens with
-  speed (62 to 84 deg) with wind streaks past the camera above 12 m/s.
-- Since the hand-drawn station the bot rides all 23 pistes clean, and `ride_test` requires it.
+  look of the player". Builds 1013-1015 shrank the station 3x round the skier (`ToyScale`); on
+  1015 he asked to "rollback the ratio skier/mountain": gone again, the skier is life size on the
+  life-size mountain. Physics runs at `PACE` 1.15; the field of view widens with speed with wind
+  streaks past the camera above 12 m/s; the camera sits 11 m behind, 12 m up.
+
+Fifth round (2026-12-21, on build 1015):
+- "I want the skier to look like a realistic skier": `SkierBody` is a jointed person (~1.8 m):
+  skis, boots, legs (two-bone IK, knees forward), pelvis, torso, helmet, goggles, arms (IK) and
+  poles. `pose` sets the joints each frame: crouch with speed, the whole body inclined into the
+  turn and the upper body counter-rolled (angulation), pole plant on a new turn, `stride` for a
+  skating push, spray off the outside ski when carving.
+- "I want to feel the snow when I'm turning": spray scaled by how hard and fast the carve is,
+  wider scraped tracks (`_lay_tracks`, `dig`), short phone buzzes while the edges bite
+  (`_carve_feel`).
+- "when there is no slope I can alternate left right to skate": `Ride.skate_by_hand` (a switch
+  from one side to the other within `SKATE_GAP` s on gentle snow is a push of `SKATE_KICK`). The
+  player's `Skier.min_speed` is 0 (it can stop); the bot keeps the old automatic `skate`.
+- "no menu, start on a flat patch at the top of the mountain": `MountainView.autostart` (tests and
+  tools set it false) opens straight onto the skis, `Ride.start_on_top` stands the skier still on
+  the highest station's platform. MAP (top right) shows the map with CHECK FOR UPDATES and SKI.
+  `Station.platforms`: every lift station stands on a flat platform (`PLATFORM` m).
+- "the cirque is too regular, add lobes to a bigger cirque", "make the mountain higher": the tile
+  is 14 km, the crest zigzags (spur roots near, lobe backs far, summit ~3350 m), the terraces
+  follow it (crest distance smoothed +-10 deg) and `Mountain.LOBES` scoop five combes of different
+  sizes into them, spurs (`SKI_SPURS`) standing between.
+- "add transversal ski slopes, from one lift top to another ... staggered lifts" and "overall the
+  slopes should be more dense": `StationPlan` now has 19 stations, 14 lifts climbing each sector in
+  stages (base -> mid -> upper -> top), 36 pistes, the last five traverses from a lift top across
+  to the next sector. Laid out in (fraction to the crest, angle) and the control points nudged by
+  a small search until no line climbs (scratch tooling, not in the repo), then written as
+  coordinates.
+- Since the hand-drawn station the bot must ride every piste clean (`ride_test`).
 - `tests/ride_test.gd` (bot from every piste's flags to its finish, the scene: SKI, steering,
   race start/finish, lift, back), `tools/ride_shots.gd` (screenshots of a ride).
 

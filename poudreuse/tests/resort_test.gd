@@ -18,8 +18,8 @@ func check(ok: bool, what: String) -> void:
 
 func _initialize() -> void:
 	var r := Resort.new(Mountain.new())
-	check(r.pistes.size() >= 20, "%d pistes" % [r.pistes.size()])
-	check(r.lifts.size() >= 10, "%d lifts" % [r.lifts.size()])
+	check(r.pistes.size() >= 35, "dense: %d pistes" % [r.pistes.size()])
+	check(r.lifts.size() >= 14, "%d lifts" % [r.lifts.size()])
 	var levels := [0, 0, 0, 0]
 	var downhill := true
 	var drops := []
@@ -42,7 +42,7 @@ func _initialize() -> void:
 		var band := int(l.b.y / 150.0)
 		if not band in tops:
 			tops.append(band)
-	check(tops.size() >= 3, "lifts end at %d different levels (mid bench, upper bench, glacier)" % [tops.size()])
+	check(tops.size() >= 4, "staggered: lifts end at %d different levels" % [tops.size()])
 	var ends := {}
 	for p in r.pistes:
 		ends[p.to] = true
@@ -90,5 +90,17 @@ func _initialize() -> void:
 		"stations in rings: bases %d-%d m, mid %d-%d m, tops %d-%d m" % [ring.base[0], ring.base[1],
 		ring.mid[0], ring.mid[1], ring.top[0], ring.top[1]])
 	check(r.pistes.size() == StationPlan.LINES.size(), "every drawn piste is in the station")
+	# traverses: pistes from one lift's top across to another sector's lift top
+	var tops_of := {}
+	for l in r.lifts:
+		tops_of[l.to] = l.from
+	var across := 0
+	for p in r.pistes:
+		if tops_of.has(p.from) and tops_of.has(p.to) and p.from != tops_of[p.to] and tops_of[p.from] != p.to:
+			var a: Vector3 = r.stations[p.from]
+			var b: Vector3 = r.stations[p.to]
+			if Vector2(a.x, a.z).distance_to(Vector2(b.x, b.z)) > 1200.0:
+				across += 1
+	check(across >= 4, "%d traverses from one lift top to another" % across)
 	print("FAILED %d" % failed if failed else "ALL PASSED")
 	quit(1 if failed else 0)

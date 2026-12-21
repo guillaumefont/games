@@ -30,6 +30,7 @@ var domain                     # Domain or Slope
 var pos := Vector2.ZERO        # (x, z)
 var heading := 0.0             # rad, 0 = straight down the domain (+z), + turns to +x (skier's left)
 var speed := 0.0
+var min_speed := MIN_SPEED     # the player's skier can stop (and skate off); the bot never does
 var steer := 0.0               # last input (for the body's lean)
 var crash_t := 0.0             # > 0 while tumbling
 var crashes := 0
@@ -107,7 +108,7 @@ func step(dt: float, input: float) -> void:
 	var g: Vector2 = domain.grad(pos.x, pos.y)
 	var s := g.dot(d)                          # rise per metre along the skis
 	var a := -G * s / sqrt(1.0 + s * s) - MU * G - DRAG * speed * speed
-	speed = maxf(speed + a * dt, MIN_SPEED)
+	speed = maxf(speed + a * dt, min_speed)
 	var nxt := pos + d * speed * dt
 	# side walls of the terrain: slide along them
 	var b: Rect2 = domain.bounds()

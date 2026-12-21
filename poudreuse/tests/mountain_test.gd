@@ -96,6 +96,7 @@ func _initialize() -> void:
 			bands.append(rad_to_deg(acos(m.normal(p.x, p.y, 60.0).y)))
 		check(bands[1] < bands[0] and bands[1] < bands[2], "a bench at %.2f of the way to the crest (%d deg between %d and %d)" % [f, int(bands[1]), int(bands[0]), int(bands[2])])
 	var view: Node3D = load("res://scenes/main.tscn").instantiate()
+	view.autostart = false
 	root.add_child(view)
 	await process_frame
 	check(view.get_node("Mountain/Terrain") != null and view.get_node("Mountain/Plinth") != null, "viewer builds terrain and plinth")

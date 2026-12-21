@@ -15,16 +15,17 @@ func _initialize() -> void:
 		out = args[0]
 	DirAccess.make_dir_recursive_absolute(out)
 	view = load("res://scenes/main.tscn").instantiate()
+	view.autostart = false
 	root.add_child(view)
 	shots = [
-		["m1_home", 0, 0.25, 0.42, 12000.0, Vector3(0, 500, -500), false],
-		["m2_map", 0, 0.0, 0.9, 11000.0, Vector3(0, 300, -200), false],
-		["m3_inside", 0, 0.0, 0.32, 6200.0, Vector3(0, 800, -1800), false],
-		["m4_inside_zones", 0, 0.0, 0.32, 6200.0, Vector3(0, 800, -1800), true],
+		["m1_home", 0, 0.25, 0.42, 16500.0, Vector3(0, 700, -900), false],
+		["m2_map", 0, 0.0, 0.9, 15500.0, Vector3(0, 400, -400), false],
+		["m3_inside", 0, 0.0, 0.32, 8600.0, Vector3(0, 1000, -2500), false],
+		["m4_inside_zones", 0, 0.0, 0.32, 8600.0, Vector3(0, 1000, -2500), true],
 		["m5_col", 0, 0.0, 0.35, 2600.0, Vector3(0, 1100, 0), false],
 		["m6_village", 0, 0.0, 0.35, 3800.0, Vector3(0, 500, -1000), false],
-		["m7_left", 0, -0.9, 0.38, 5200.0, Vector3(-1200, 500, -1200), false],
-		["m8_right", 0, 0.9, 0.38, 5200.0, Vector3(1200, 500, -1200), false],
+		["m7_left", 0, -0.9, 0.38, 7000.0, Vector3(-1700, 700, -1700), false],
+		["m8_right", 0, 0.9, 0.38, 7000.0, Vector3(1700, 700, -1700), false],
 	]
 
 
@@ -41,7 +42,7 @@ func _process(_dt: float) -> bool:
 		view.dist = sh[4]
 		view.target = sh[5]
 		view.set_zones(sh[6])
-		view.set_pistes(true)
+		view.set_pistes(false)
 		if sh[0] == "m5_col":
 			var c: Vector3 = view.mountain.cols[0]
 			view.target = c + Vector3(0, 100, 0)

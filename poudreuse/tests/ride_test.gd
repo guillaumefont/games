@@ -24,7 +24,7 @@ func _init() -> void:
 
 
 ## The bot down piste k from just above its flags: [flags crossed, finished, seconds, falls].
-static func run_bot(st: Station, k: int, limit := 300.0) -> Array:
+static func run_bot(st: Station, k: int, limit := 480.0) -> Array:
 	var at := st.point(k, st.starts[k] - 8.0)
 	var s := Skier.new(st, at, 6.0)
 	var d := st.direction(k, st.starts[k] - 8.0)
@@ -32,7 +32,9 @@ static func run_bot(st: Station, k: int, limit := 300.0) -> Array:
 	var t := 0.0
 	var dt := 1.0 / 60.0
 	var started := false
-	while t < limit:
+	var clock := 0.0                 # all the time spent, before the flags too
+	while t < limit and clock < limit * 1.5:
+		clock += dt
 		var before := s.pos
 		Ride.skate(s, st, dt)
 		s.step(dt, Ride.bot_steer(s, st, k))
@@ -96,23 +98,57 @@ func _frames(n: int) -> void:
 
 
 func _scene() -> void:
+	# no menu: the app opens on the skis, standing on a flat patch at the top of the mountain
 	var view: MountainView = load("res://scenes/main.tscn").instantiate()
 	root.add_child(view)
+	await _frames(8)
+	var ride := view.ride
+	check(ride != null, "the app opens straight onto the skis")
+	if ride == null:
+		return
+	check(not view._ui.visible, "no menu on screen")
+	var highest := -INF
+	for st in ride.resort.stations:
+		highest = maxf(highest, ride.resort.stations[st].y)
+	var here0 := ride.world_pos()
+	check(absf(ride.station.height(here0.x, here0.y) - highest) < 3.0, "the skier starts at the top station (%d m)" % int(highest))
+	check(ride.station.grad(here0.x, here0.y).length() < 0.03, "on a flat patch (grade %.3f)" % ride.station.grad(here0.x, here0.y).length())
+	check(ride.skier.speed < 0.1, "standing still")
+	ride.set_physics_process(false)
+	for i in 60:
+		ride.skier.step(1.0 / 60.0, 0.0)
+	check(ride.skier.speed < 0.5, "and stays put on the flat (%.2f m/s)" % ride.skier.speed)
+	# skating: alternate left and right, each switch a push; holding one side only turns
+	for i in 6:
+		for j in 12:
+			ride.skate_by_hand(1.0 if i % 2 == 0 else -1.0, 1.0 / 60.0)
+			ride.skier.step(1.0 / 60.0, 0.0)
+	check(ride.skier.speed > 3.0, "left, right, left... skates off (%.1f m/s)" % ride.skier.speed)
+	ride.start_on_top()
+	for j in 72:
+		ride.skate_by_hand(1.0, 1.0 / 60.0)
+		ride.skier.step(1.0 / 60.0, 0.0)
+	check(ride.skier.speed < 0.5, "holding one side does not skate (%.2f m/s)" % ride.skier.speed)
+	ride.set_physics_process(true)
+	# MAP: the map (with its update button); SKI comes back to the top
+	var stop0: Button = ride._ui.get_node("Stop")
+	stop0.pressed.emit()
 	await _frames(3)
+	check(view.ride == null and view._ui.visible, "MAP shows the map")
+	check(view._ui.get_node_or_null("Updater") != null or view.updater != null, "the update button is on the map")
 	var ski: Button = view._ui.get_node("Ski")
 	check(ski.visible, "SKI button on the map")
 	ski.pressed.emit()
 	await _frames(6)
-	var ride := view.ride
+	ride = view.ride
 	check(ride != null, "SKI opens the station")
 	if ride == null:
 		return
 	check(not view._ui.visible, "the map's buttons hide while skiing")
 	check(ride.cam.current, "the chase camera is on")
 	check(ride._chunks.size() > 50, "detailed snow round the skier (%d chunks)" % ride._chunks.size())
-	var gondola := ride.spawn_lift()
-	var top: Vector3 = gondola.b
-	check(ride.world_pos().distance_to(Vector2(top.x, top.z)) < 60.0, "the skier starts off the gondola")
+	var here1 := ride.world_pos()
+	check(absf(ride.station.height(here1.x, here1.y) - highest) < 3.0, "SKI starts at the top again")
 	check(ride.challenge == -1, "roaming, no race at first")
 	# a finger on the right turns right (+1), on the left turns left, in the middle goes straight
 	var w := root.get_visible_rect().size.x
@@ -138,7 +174,7 @@ func _scene() -> void:
 	check(ride._chip.visible and ride._clock.visible, "the race's name and clock show")
 	check(ride.has_node("Finish"), "the finish arch is up")
 	var end := ride.station.point(k, ride.station.lines[k].length - Station.FINISH_AT - 6.0)
-	ride.skier.place(end / Ride.TOY)
+	ride.skier.place(end)
 	for i in 120:
 		ride._physics_process(1.0 / 60.0)
 		if ride.challenge < 0:
@@ -149,14 +185,14 @@ func _scene() -> void:
 	# into a lift's bottom station: up at its top
 	var l: Dictionary = ride.resort.lifts[1]
 	ride._lift_cool = 0.0
-	ride.skier.place((Vector2(l.a.x, l.a.z) + Vector2(5, 5)) / Ride.TOY)
+	ride.skier.place(Vector2(l.a.x, l.a.z) + Vector2(5, 5))
 	ride._physics_process(1.0 / 60.0)
 	check(ride.world_pos().distance_to(Vector2(l.b.x, l.b.z)) < 60.0, "a lift takes the skier up")
-	# ✕: back to the map
+	# MAP: back to the map
 	var stop: Button = ride._ui.get_node("Stop")
 	stop.pressed.emit()
 	await _frames(3)
-	check(view.ride == null, "✕ goes back to the map")
+	check(view.ride == null, "MAP goes back to the map")
 	check(view._ui.visible and view.cam.current, "the map is back")
 	view.queue_free()
 	await _frames(2)

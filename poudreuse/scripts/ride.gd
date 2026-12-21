@@ -25,16 +25,15 @@ const POLE_STEP := 24.0
 # Guillaume (2026-12-21, on build 1011): "a more toy-like vibe, right now the skier is lost in the
 # immensity of the mountain, feels slow". So: a big toy skier, a camera close behind it, the game
 # running a bit faster than life (PACE), and the view widening with wind streaks as speed builds.
-# Then, on build 1012: "I was talking about the scale, not the look of the player". So the skier
-# rides a toy mountain: the station seen TOY times smaller (`ToyScale`), drawn at full size with a
-# skier and camera TOY times bigger, which is the same picture. The skier keeps its look.
-const TOY := 3.0                 # the mountain is this many times smaller than life
-# And his reference shot (a high camera looking down the slope, the skier small, the valley below
-# filling the frame): the camera sits high behind and looks steeply down past the skier.
-const CAM_BACK := 13.0           # camera, in toy metres (times TOY in the world)
-const CAM_UP := 17.0
-const LOOK_AHEAD := 9.0
-const LOOK_DOWN := 4.0
+# Builds 1013-1015 shrank the station 3x round the skier (a "toy" scale); on build 1015 he
+# asked to "rollback the ratio skier/mountain" and for "the skier to look like a realistic
+# skier": the skier is a life-size person on a life-size mountain again. From his reference shot
+# (a high camera looking down the slope, the skier small, the valley below filling the frame) the
+# camera sits high behind and looks down past the skier; close enough that the snow rushes by.
+const CAM_BACK := 11.0           # camera (m)
+const CAM_UP := 12.0
+const LOOK_AHEAD := 7.0
+const LOOK_DOWN := 2.0
 const CAM_TURN := 3.0
 const PACE := 1.15               # physics runs this much faster than the clock
 const FOV_SLOW := 58.0
@@ -43,8 +42,15 @@ const FAST := 28.0
 const STREAKS_FROM := 12.0       # m/s: wind streaks past the camera
 const BOARD := 30.0              # m from a lift's bottom station to get on
 const OFF_PISTE := 70.0          # m from the challenge's line: the challenge is lost
-const SKATE := 9.0               # on gentle groomed snow the skier skates up to this (m/s)
-const SKATE_PUSH := 1.6          # m/s^2 of skating
+const SKATE := 9.0               # the follower bot skates up to this on gentle groomed snow (m/s)
+const SKATE_PUSH := 1.6          # m/s^2 of the bot's skating
+# Guillaume (on build 1015): "when there is no slope I can alternate left right to skate in the
+# snow". The player skates by hand: each switch from one side to the other (within SKATE_GAP s)
+# on gentle snow is a push of SKATE_KICK m/s, up to SKATE_TOP.
+const SKATE_KICK := 1.3
+const SKATE_TOP := 10.0
+const SKATE_GAP := 0.8
+const SKATE_FALL := 0.15         # steepest fall line (grade) you'd skate on
 const GROOMED := Color(0.92, 0.94, 0.99)
 const SNOW := Color(0.8, 0.85, 0.95)
 const SNOW_SHADE := Color(0.66, 0.74, 0.9)
@@ -85,7 +91,6 @@ var view: MountainView
 var mountain: Mountain
 var resort: Resort
 var station: Station
-var toy: ToyScale                # what the skier rides: the station TOY times smaller
 var skier: Skier
 var body: SkierBody
 var cam: Camera3D
@@ -115,6 +120,10 @@ var _track_next := 0
 var _track_from := Vector2.INF   # world (x, z) where the last mark ended
 var _off_t := 0.0
 var _lift_cool := 0.0
+var _last_side := 0.0            # the side last held (skating: left and right in turn)
+var _side_t := 9.0               # seconds since a side was last held
+var _carve_t := 0.0
+var cam_hold := false            # tools: leave the camera where it was put
 var _ui: Control
 var _chip: PanelContainer
 var _chip_label: Label
@@ -131,7 +140,6 @@ func _init(v: MountainView) -> void:
 	mountain = v.mountain
 	resort = v.resort
 	station = Station.new(mountain, resort)
-	toy = ToyScale.new(station, TOY)
 	autoplay = OS.get_environment("POUDREUSE_AUTOPLAY") == "1"
 
 
@@ -142,8 +150,6 @@ func _ready() -> void:
 	_lifts()
 	body = SkierBody.new()
 	body.name = "Skier"
-	body.size = TOY
-	body.world_scale = TOY
 	add_child(body)
 	cam = Camera3D.new()
 	cam.keep_aspect = Camera3D.KEEP_WIDTH
@@ -155,15 +161,35 @@ func _ready() -> void:
 	_track_layer()
 	cam.make_current()
 	_hud()
-	arrive(spawn_lift())
+	start_on_top()
 
 
-## The village's gondola (or the first lift): where SKI drops the skier.
-func spawn_lift() -> Dictionary:
-	for l in resort.lifts:
-		if l.kind == "gondola":
-			return l
-	return resort.lifts[0]
+## Where the game starts (Guillaume, on build 1015: "no menu, start on a flat patch at the top
+## of the mountain"): standing still on the platform of the highest lift station, beside its hut,
+## facing down the valley. Skating (left, right, left) gets the skier going.
+func start_on_top() -> void:
+	var top := ""
+	for name in resort.stations:
+		if top == "" or resort.stations[name].y > resort.stations[top].y:
+			top = name
+	var at3: Vector3 = resort.stations[top]
+	var at := Vector2(at3.x, at3.z)
+	var down := (mountain.village - at).normalized()
+	at += Vector2(-down.y, down.x) * 14.0           # beside the hut, not in it
+	skier = Skier.new(station, at, 0.0)
+	skier.heading = atan2(down.x, down.y)
+	_last_side = 0.0
+	_player_skis()
+	_lift_cool = 3.0
+	stream(true)
+	_snap_camera()
+
+
+## The player's skier can come to a stop (the bot keeps a little speed).
+func _player_skis() -> void:
+	if not autoplay:
+		skier.min_speed = 0.0
+		skier.speed = maxf(skier.speed, 0.0)
 
 
 ## Off a lift at its top station, skis pointing down the slope; the snow round it built now.
@@ -173,7 +199,8 @@ func arrive(l: Dictionary) -> void:
 	var g := station.grad(at.x, at.y)
 	if g.length() > 0.001:
 		at -= g.normalized() * 40.0      # down the slope, clear of the hut
-	skier = Skier.new(toy, at / TOY, 3.0)
+	skier = Skier.new(station, at, 3.0)
+	_player_skis()
 	_lift_cool = 3.0
 	stream(true)
 	_snap_camera()
@@ -398,13 +425,13 @@ func _inside_other(pk: int, e: Vector2) -> bool:
 
 const TRACKS := 6000             # marks kept (two per step)
 const TRACK_STEP := 1.6          # world metres per mark
-const TRACK := Color(0.66, 0.73, 0.88)
+const TRACK := Color(0.72, 0.78, 0.92)
 
 
 ## Ski tracks: two thin bluish grooves behind the skis, left in the snow (the oldest go first).
 func _track_layer() -> void:
 	var q := PlaneMesh.new()
-	q.size = Vector2(0.22, 1.0)
+	q.size = Vector2(0.08, 1.0)
 	_tracks = MultiMesh.new()
 	_tracks.transform_format = MultiMesh.TRANSFORM_3D
 	_tracks.mesh = q
@@ -440,10 +467,12 @@ func _lay_tracks() -> void:
 	var n := station.normal(mid.x, mid.y)
 	fwd = (fwd - n * fwd.dot(n)).normalized()
 	var side := n.cross(fwd).normalized()
-	for o in [-0.17, 0.17]:
-		var p: Vector2 = mid + Vector2(side.x, side.z) * o * TOY
-		var y := station.height(p.x, p.y) + 0.06
-		var b := Basis(side, n, fwd * (step.length() + 0.1))
+	# carving leaves two thin grooves; a hard turn at speed digs wider, scraped marks
+	var dig := 1.0 + 2.5 * absf(skier.steer) * smoothstep(6.0, 20.0, skier.speed)
+	for o in [-SkierBody.FEET, SkierBody.FEET]:
+		var p: Vector2 = mid + Vector2(side.x, side.z) * o
+		var y := station.height(p.x, p.y) + 0.04
+		var b := Basis(side * dig, n, fwd * (step.length() + 0.1))
 		_tracks.set_instance_transform(_track_next, Transform3D(b, Vector3(p.x, y, p.y)))
 		_track_next = (_track_next + 1) % TRACKS
 		_tracks.visible_instance_count = maxi(_tracks.visible_instance_count, mini(_track_next, TRACKS))
@@ -634,8 +663,13 @@ func _physics_process(dt: float) -> void:
 	if skier == null:
 		return
 	var before := world_pos()
-	skate(skier, station, dt * PACE, TOY)
-	skier.step(dt * PACE, steer_input())
+	var steer := steer_input()
+	if autoplay:
+		skate(skier, station, dt * PACE)
+	else:
+		skate_by_hand(steer, dt)
+	skier.step(dt * PACE, steer)
+	_carve_feel(dt)
 	for ev in skier.events:
 		if ev[0] == "crash":
 			say("Ouch!", 1.0)
@@ -724,7 +758,7 @@ func take_lift(l: Dictionary) -> void:
 ## The steering: the newest finger held (progressive, as in the prototype), else the keys.
 func steer_input() -> float:
 	if autoplay:
-		return bot_steer(skier, station, bot_piste, TOY)
+		return bot_steer(skier, station, bot_piste)
 	if not _order.is_empty():
 		return GameScript.steer_at(_touches[_order[-1]], get_viewport().get_visible_rect().size.x)
 	var s := 0.0
@@ -737,11 +771,10 @@ func steer_input() -> float:
 
 ## On a piste's flats (catwalks, traverses) and through the village the skier skates: a push
 ## up to SKATE m/s, never on the steep.
-## `scale`: the skier rides the station that many times smaller (`ToyScale`).
-static func skate(s: Skier, st: Station, dt: float, scale := 1.0) -> void:
+static func skate(s: Skier, st: Station, dt: float) -> void:
 	if s.crashed() or s.air or s.speed >= SKATE:
 		return
-	var p := s.pos * scale
+	var p := s.pos
 	var on := st.near(p.x, p.y)
 	var village := p.distance_to(st.mountain.village) < Mountain.VILLAGE_RADIUS
 	if on[1] < Station.HALF_W or village:
@@ -750,10 +783,44 @@ static func skate(s: Skier, st: Station, dt: float, scale := 1.0) -> void:
 			s.speed = minf(s.speed + SKATE_PUSH * dt, SKATE)
 
 
+## The player's skating: alternate left and right on gentle snow, each switch is a push.
+func skate_by_hand(steer: float, dt: float) -> void:
+	var side := signf(steer) if absf(steer) > 0.2 else 0.0
+	if side == 0.0:
+		_side_t += dt
+		return
+	if side != _last_side and _last_side != 0.0 and _side_t < SKATE_GAP and can_skate():
+		skier.speed = minf(maxf(skier.speed, 1.0) + SKATE_KICK, maxf(SKATE_TOP, skier.speed))
+		body.stride(side)
+		_buzz(15)
+	_last_side = side
+	_side_t = 0.0
+
+
+## Gentle enough under the skis to skate (not in the air, not after a fall, not too fast).
+func can_skate() -> bool:
+	if skier.crashed() or skier.air or skier.speed >= SKATE_TOP:
+		return false
+	return -station.grad(skier.pos.x, skier.pos.y).dot(skier.dir()) < SKATE_FALL
+
+
+## Feeling the snow in a turn (Guillaume: "I want to feel the snow when I'm turning"): the
+## harder and faster the carve, the more the phone hums, in short ticks like edges biting.
+func _carve_feel(dt: float) -> void:
+	var bite := absf(skier.steer) * smoothstep(5.0, 22.0, skier.speed)
+	if skier.air or skier.crashed() or bite < 0.25:
+		_carve_t = 0.0
+		return
+	_carve_t -= dt
+	if _carve_t <= 0.0:
+		_buzz(int(6 + 14 * bite))
+		_carve_t = lerpf(0.22, 0.09, bite)
+
+
 ## A follower: aims at piste k's line a little ahead (further when fast), steers like a finger.
-static func bot_steer(s: Skier, st: Station, k: int, scale := 1.0) -> float:
-	var p := s.pos * scale
-	var aim := st.ahead_of(k, p, (10.0 + s.speed * 0.5) * scale)
+static func bot_steer(s: Skier, st: Station, k: int) -> float:
+	var p := s.pos
+	var aim := st.ahead_of(k, p, 10.0 + s.speed * 0.5)
 	var d := aim - p
 	var want := atan2(d.x, d.y)
 	return clampf(wrapf(s.heading - want, -PI, PI) * 2.5, -1.0, 1.0)
@@ -761,13 +828,13 @@ static func bot_steer(s: Skier, st: Station, k: int, scale := 1.0) -> float:
 
 ## Where the skier is on the full-size station.
 func world_pos() -> Vector2:
-	return skier.pos * TOY
+	return skier.pos
 
 
 ## Puts the skier just above piste k's start flags, heading down it (tests, screenshots).
 func put_at_start(k: int, ahead := -8.0) -> void:
 	var at := station.point(k, station.starts[k] + ahead)
-	skier = Skier.new(toy, at / TOY, 6.0)
+	skier = Skier.new(station, at, 6.0)
 	var d := station.direction(k, station.starts[k] + ahead)
 	skier.heading = atan2(d.x, d.y)
 	bot_piste = k
@@ -782,7 +849,8 @@ func _process(dt: float) -> void:
 	_far_follow()
 	_lay_tracks()
 	body.pose(skier, dt)
-	_place_camera(dt)
+	if not cam_hold:
+		_place_camera(dt)
 	var f := smoothstep(4.0, FAST, skier.speed)
 	cam.fov = lerpf(cam.fov, lerpf(FOV_SLOW, FOV_FAST, f), 1.0 - exp(-3.0 * dt))
 	_wind.emitting = skier.speed > STREAKS_FROM and not skier.crashed()
@@ -806,13 +874,13 @@ func _snap_camera() -> void:
 
 
 func _place_camera(dt: float) -> void:
-	var p := Vector3(skier.pos.x, skier.height(), skier.pos.y) * TOY
+	var p := Vector3(skier.pos.x, skier.height(), skier.pos.y)
 	var d := Vector3(skier.dir().x, 0, skier.dir().y)
 	_cam_dir = _cam_dir.slerp(d, 1.0 - exp(-CAM_TURN * dt)).normalized()
-	var at := p + (-_cam_dir * CAM_BACK + Vector3.UP * CAM_UP) * TOY
-	at.y = maxf(at.y, station.height(at.x, at.z) + 5.0 * TOY)
+	var at := p + -_cam_dir * CAM_BACK + Vector3.UP * CAM_UP
+	at.y = maxf(at.y, station.height(at.x, at.z) + 4.0)
 	cam.global_position = at
-	cam.look_at(p + (_cam_dir * LOOK_AHEAD - Vector3.UP * LOOK_DOWN) * TOY, Vector3.UP)
+	cam.look_at(p + _cam_dir * LOOK_AHEAD - Vector3.UP * LOOK_DOWN, Vector3.UP)
 
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -913,17 +981,17 @@ func _hud() -> void:
 	_clock.visible = false
 	_speed = _outlined("", 30, 10)
 	_speed.position = Vector2(34, vs.y - 90)
-	var stop := UI.button("✕", false)
+	var stop := UI.button("MAP", false)        # the map, its update button, SKI to start again
 	stop.name = "Stop"
-	stop.custom_minimum_size = Vector2(88, 88)
+	stop.custom_minimum_size = Vector2(150, 88)
 	stop.pressed.connect(quit)
 	_ui.add_child(stop)
-	stop.position = Vector2(vs.x - 28 - 88, top + 28)
+	stop.position = Vector2(vs.x - 28 - 150, top + 28)
 	_callout = _outlined("", 52, 16)
 	_callout.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_callout.size = Vector2(680, 80)
 	_callout.position = Vector2(vs.x * 0.5 - 340, top + 300)
-	var hint := _outlined("Hold left or right to turn\nGo through a piste's flags to race it", 26, 10)
+	var hint := _outlined("Hold left or right to turn  ·  left, right, left to skate\nGo through a piste's flags to race it", 26, 10)
 	hint.name = "Hint"
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.size = Vector2(680, 80)

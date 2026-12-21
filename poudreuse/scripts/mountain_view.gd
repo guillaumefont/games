@@ -10,7 +10,7 @@ extends Node3D
 ## up to the tree line, a village of bright chalets and a frozen lake in the valley, cotton clouds
 ## round the summit, the tile cut out like a cake (snow, earth, rock layers) at the sides.
 
-const GRID := 25.0               # terrain vertex spacing (m)
+const GRID := 30.0               # terrain vertex spacing (m)
 const BOTTOM := -520.0
 const TREE_CELL := 32.0          # one fir candidate per cell, jittered          # bottom of the plinth
 const SNOW := Color(0.8, 0.85, 0.94)
@@ -33,11 +33,15 @@ const LAYERS := [                # the plinth's cut: [depth below the surface, c
 ]
 
 var mountain: Mountain
+## Guillaume (on build 1015): "no menu, start on a flat patch at the top of the mountain". The
+## app opens straight onto the skis; this map (with CHECK FOR UPDATES) is behind MAP while
+## skiing. Tests and tools turn it off to look at the map first.
+var autostart := true
 var cam: Camera3D
 var yaw := 0.25                  # radians round the mountain
 var pitch := 0.42               # radians above the horizon
-var dist := 12000.0
-var target := Vector3(0, 500, -500)
+var dist := 16500.0
+var target := Vector3(0, 700, -900)
 var zones := false               # SKI ZONES: slopes tinted by the piste colour they suit
 var show_pistes := true          # PISTES: the station's pistes and lifts, ski-map style
 var resort: Resort
@@ -80,6 +84,9 @@ func _ready() -> void:
 	updater.changed.connect(_on_update_changed)
 	generate()
 	_place_camera()
+	if autostart:
+		_ui.visible = false
+		ski()
 
 
 ## Builds the mountain (drops a previous build).
@@ -718,7 +725,6 @@ func _unhandled_input(e: InputEvent) -> void:
 func ski() -> void:
 	if ride:
 		return
-	_info.text = "Taking the gondola…"
 	await get_tree().process_frame
 	await get_tree().process_frame
 	ride = Ride.new(self)

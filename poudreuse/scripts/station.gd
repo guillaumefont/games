@@ -23,6 +23,8 @@ const LIFT_CLEAR := 9.0          # nor this close under a lift's line
 const TRUNK := 0.7               # collision radius of a fir (m)
 const START_AT := 24.0           # the start flags stand this far down a piste (m)
 const FINISH_AT := 14.0          # the finish this far before its end (m)
+const PLATFORM := 30.0           # every lift station stands on a flat platform this wide (radius, m)
+const PLATFORM_EDGE := 45.0      # blending back into the snow round it (m)
 
 var mountain: Mountain
 var resort: Resort
@@ -30,6 +32,7 @@ var lines: Array = []            # per piste: {pts: PackedVector2Array, gy, alon
 var _hash := {}                  # Vector2i -> PackedInt32Array of piste << 16 | sample
 var _trees := {}                 # Vector2i -> Vector2 (x, z) or Vector2.INF
 var _rolls: FastNoiseLite        # off-piste snow: rolls and mounds at the skier's scale
+var platforms: Array = []        # [Vector2 (x, z), height] of every station
 var starts := PackedFloat32Array()   # per piste: where its start flags stand (m along it)
 
 
@@ -41,6 +44,9 @@ func _init(m: Mountain, r: Resort) -> void:
 	_rolls.seed = m.seed * 31 + 5
 	_rolls.frequency = 1.0 / 55.0
 	_rolls.fractal_octaves = 2
+	for name in r.stations:
+		var at: Vector3 = r.stations[name]
+		platforms.append([Vector2(at.x, at.z), at.y])
 	# one piste after the other, each hashed once laid, so the next ones meet its snow
 	for k in r.pistes.size():
 		var line := _line(r.pistes[k].path)
@@ -103,7 +109,7 @@ func _line(path: PackedVector3Array) -> Dictionary:
 		if h < low_h:
 			low_h = h
 			low = k
-	if mountain.height(pts[n - 1].x, pts[n - 1].y) - low_h > 12.0 and low > n * 0.6:
+	if mountain.height(pts[n - 1].x, pts[n - 1].y) - low_h > 4.0 and low > n * 0.6:
 		pts = pts.slice(0, low + 1)
 		n = pts.size()
 	var along := PackedFloat32Array()
@@ -128,6 +134,12 @@ func _line(path: PackedVector3Array) -> Dictionary:
 		gy[k] = raw[0] if k == 0 else sum / cnt
 		if k > 0:
 			gy[k] = minf(gy[k], gy[k - 1] + MAX_RISE * (along[k] - along[k - 1]))
+	# through a station it runs on the station's flat platform
+	for k in n:
+		for pl in platforms:
+			var d: float = pts[k].distance_to(pl[0])
+			if d < PLATFORM + PLATFORM_EDGE:
+				gy[k] = lerpf(gy[k], pl[1], 1.0 - smoothstep(PLATFORM, PLATFORM + PLATFORM_EDGE, d))
 	# where it runs on or across a piste laid before, it meets that one's snow: the difference
 	# is eased in over PIN m either side, so crossings and shared stretches agree
 	var pin_i := PackedInt32Array()
@@ -262,6 +274,11 @@ func height(x: float, z: float) -> float:
 	if g.x >= 1.0:
 		return g.y
 	var base := snow(x, z)
+	# the stations' platforms: flat snow round each lift station (the pistes keep their own line)
+	for pl in platforms:
+		var d: float = Vector2(x, z).distance_to(pl[0])
+		if d < PLATFORM + PLATFORM_EDGE:
+			base = lerpf(base, pl[1], 1.0 - smoothstep(PLATFORM, PLATFORM + PLATFORM_EDGE, d))
 	if g.x <= 0.0:
 		return base
 	return lerpf(base, g.y, g.x)
@@ -294,6 +311,9 @@ func tree_compute(i: int, j: int) -> Vector2:
 	if near(x, z)[1] <= HALF_W + TREE_CLEAR:
 		return Vector2.INF
 	var p := Vector2(x, z)
+	for pl in platforms:
+		if p.distance_to(pl[0]) < PLATFORM + 10.0:
+			return Vector2.INF
 	for l in resort.lifts:
 		var a := Vector2(l.a.x, l.a.z)
 		var b := Vector2(l.b.x, l.b.z)
