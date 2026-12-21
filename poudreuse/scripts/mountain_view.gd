@@ -443,41 +443,41 @@ func _village() -> void:
 	rng.seed = seed * 31 + 7
 	var placed: Array[Vector2] = []
 	var tries := 0
-	while placed.size() < 26 and tries < 400:
+	while placed.size() < 70 and tries < 1500:
 		tries += 1
 		var a := rng.randf() * TAU
-		var r := sqrt(rng.randf()) * 230.0 + 30.0
+		var r := sqrt(rng.randf()) * Mountain.VILLAGE_RADIUS * 0.75 + 40.0
 		var p := v + Vector2(cos(a), sin(a)) * r
 		var ok := true
 		for q in placed:
-			if q.distance_to(p) < 42.0:
+			if q.distance_to(p) < 70.0:
 				ok = false
 				break
 		if not ok:
 			continue
 		placed.append(p)
-		var size := Vector3(rng.randf_range(16, 24), rng.randf_range(10, 15), rng.randf_range(18, 26))
+		var size := Vector3(rng.randf_range(30, 46), rng.randf_range(20, 30), rng.randf_range(34, 50))
 		_chalet(root, Vector3(p.x, mountain.height(p.x, p.y), p.y), size, rng.randf_range(-0.3, 0.3),
 			CHALET_WALLS[rng.randi() % CHALET_WALLS.size()])
 	# the church in the middle
 	var y := mountain.height(v.x, v.y)
-	_chalet(root, Vector3(v.x, y, v.y), Vector3(22, 18, 34), 0.0, Color(0.96, 0.94, 0.88))
+	_chalet(root, Vector3(v.x, y, v.y), Vector3(44, 34, 66), 0.0, Color(0.96, 0.94, 0.88))
 	var tower := MeshInstance3D.new()
 	var box := BoxMesh.new()
-	box.size = Vector3(10, 34, 10)
+	box.size = Vector3(20, 70, 20)
 	tower.mesh = box
 	tower.material_override = World.toy(Color(0.96, 0.94, 0.88))
-	tower.position = Vector3(v.x, y + 17.0, v.y + 20.0)
+	tower.position = Vector3(v.x, y + 35.0, v.y + 40.0)
 	root.add_child(tower)
 	var spire := MeshInstance3D.new()
 	var cone := CylinderMesh.new()
 	cone.top_radius = 0.0
-	cone.bottom_radius = 7.5
-	cone.height = 18.0
+	cone.bottom_radius = 15.0
+	cone.height = 36.0
 	cone.radial_segments = 8
 	spire.mesh = cone
 	spire.material_override = World.toy(Color("e8453c"))
-	spire.position = Vector3(v.x, y + 43.0, v.y + 20.0)
+	spire.position = Vector3(v.x, y + 88.0, v.y + 40.0)
 	root.add_child(spire)
 
 

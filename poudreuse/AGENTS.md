@@ -46,8 +46,8 @@ Esc on its map returns).
   So: the head of a valley. A horseshoe crest (`CREST`, jittered) round the back (-z, main summit
   ~3 km above the floor) and down both sides, lower towards the front; spurs (`SPUR_ROOTS`)
   reaching into the valley and leaning down it, splitting its sides into bowls; the cirque floor
-  at the back with the lake (`lake_level` follows the floor); the valley floor (`axis`, a gentle
-  bend) falling to the entrance at the front edge, with the village near it; `cols`
+  at the back with the village (since the station layout); the valley floor (`axis`, a gentle
+  bend) falling to the entrance at the front edge past the lake (`lake_level` follows the floor); `cols`
   (`COL_GAPS`: left, back, right) are passes with a skiable trough down both sides along
   `col_dirs`. Ridges are segments, each a long steady slope (15-30 deg) under a steep crest,
   domain-warped, ridged noise up high. Next step for "the next valley": make the tile a cell of
@@ -61,18 +61,24 @@ Esc on its map returns).
   zooms, it turns by itself after 3 s idle. Orange flags mark the cols. NEW MOUNTAIN = next seed. SKI ZONES swaps to a copy of
   the terrain tinted by `piste_level` (slope read over ~120 m). The height grid, terrain colours
   and trees are built row by row on WorkerThreadPool (about 1 s on 4 desktop cores). Update button as on the map.
-- `scripts/resort.gd` (`Resort`): the ski station laid out on the Mountain (Guillaume, 2026-12-21:
+- `scripts/resort.gd` (`Resort`): the ski station laid out on the Mountain. Guillaume (2026-12-21):
   "lay out like twenty ski slopes ... staggered so they don't all go from the top to the bottom
-  ... some very steep, some quite wavy ... inspiration from real ski station maps" and "be sure
-  you can easily go from one side of the station to the other"). `STATIONS` (placed across the
-  valley, snapped to the terrain), `LIFTS` in stages (village -> mid stations -> high stations,
-  cirque -> back crest -> glacier), `PISTES` [name, from, to, style]. Each piste is an A* path on a
-  40 m grid (16 directions so it can traverse; never climbs more than a groomed bump; cliffs out;
-  styles weigh the grade: cruise zigzags, steep dives, wavy meanders), simplified and rounded,
-  its profile groomed (smoothed, never rising), its colour from the steepest 300 m. Stations that
-  can't be left are closed with their lifts and pistes. Pistes and grid rows run on
-  WorkerThreadPool (~2 s on 4 desktop cores). The colour mix leans red/black: the valley is steep.
-  `reachable` walks the network (lifts up, pistes down).
+  ... some very steep, some quite wavy ... inspiration from real ski station maps", "be sure you
+  can easily go from one side of the station to the other", then on the first layout: "at the
+  bottom there should be a village; no ski station where all slopes join the same single point;
+  very strange to have slopes on the open side of the valley; usually it's an arc from left to
+  right where all the slopes are displayed". So the slopes fill the cirque's arc (left wall, back,
+  right wall) above the village on the cirque floor (`Mountain.village`, `VILLAGE_RADIUS`). `STATIONS`
+  are placed by bearing and distance from the village: five bases round its edge (walking through
+  the village links them), mid stations, tops on shoulders below the crest. `LIFTS` go base -> mid
+  -> top per sector; `PISTES` [name, from, to, style] end at different bases and mids, some cross
+  to the next sector (that is how you cross the arc). Each piste is an A* path on a 40 m grid (16
+  directions so it can traverse; never climbs more than a groomed bump; cliffs out; styles weigh
+  the grade: cruise zigzags, steep dives, wavy meanders), simplified and rounded, its profile
+  groomed (smoothed, never rising), its colour from the steepest 300 m. Stations that can't be
+  left are closed with their lifts and pistes. Grid rows and pistes run on WorkerThreadPool.
+  The inner walls were made gentler for this (ridge profile `0.34u + 0.66u^3.4`, wider, a bit
+  lower): before, the arc was all black. `reachable` walks the network.
 - The viewer draws the station like a piste map (`_resort_layer`): ribbons in the piste colour
   with numbers (fixed-size Label3D), lifts as dark cables on yellow pylons with stations (red for
   gondolas). PISTES toggles it.

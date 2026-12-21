@@ -21,10 +21,10 @@ func _initialize() -> void:
 	shots = [
 		["m1_home", s, 0.25, 0.42, 12000.0, Vector3(0, 500, -500), false],
 		["m2_map", s, 0.0, 0.9, 11000.0, Vector3(0, 300, -200), false],
-		["m3_inside", s, 0.1, 0.38, 6500.0, Vector3(0, 700, -1400), false],
-		["m4_inside_zones", s, 0.1, 0.38, 6500.0, Vector3(0, 700, -1400), true],
+		["m3_inside", s, 0.0, 0.32, 6200.0, Vector3(0, 800, -1800), false],
+		["m4_inside_zones", s, 0.0, 0.32, 6200.0, Vector3(0, 800, -1800), true],
 		["m5_col", s, 0.0, 0.35, 2600.0, Vector3(0, 1100, 0), false],
-		["m6_village", s, 0.4, 0.3, 3200.0, Vector3(0, 200, 2800), false],
+		["m6_village", s, 0.0, 0.35, 3800.0, Vector3(0, 500, -1000), false],
 		["m7_seed2", s + 1, 0.25, 0.42, 12000.0, Vector3(0, 500, -500), false],
 		["m8_seed3", s + 2, 0.25, 0.42, 12000.0, Vector3(0, 500, -500), false],
 	]

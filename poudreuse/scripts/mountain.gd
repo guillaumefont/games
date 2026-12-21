@@ -8,8 +8,9 @@ extends RefCounted
 ## head of a valley (Guillaume, 2026-12-21: "a mountain cirque, with mountains all around", then
 ## "too circular, it's supposed to be the end of a valley, with a valley entrance"): a horseshoe
 ## crest round the back (-z) and down both sides, the main summit at the back, spurs reaching
-## into the valley and splitting its sides into bowls, the cirque floor with a frozen lake at the
-## back, and the valley running out to its entrance at the front (+z) with the village. Cols in
+## into the valley and splitting its sides into bowls, the village on the cirque floor at the foot
+## of the slopes (Guillaume: "at the bottom, there should be a village"), and the valley running
+## out to its entrance at the front (+z) past a frozen lake. Cols in
 ## the crest lead over to the next valleys ("you will be able to cross a mountain to go into the
 ## next valley").
 
@@ -23,9 +24,9 @@ const ROCK_STEEP := 0.64         # normal.y below this is bare rock (about 50 de
 ## [x, z, height, base radius]. Jittered per seed; index MAIN is the main summit.
 const CREST := [
 	[-2000, 5300, 1250, 1500], [-2500, 3300, 1550, 1800], [-2800, 1400, 1900, 2100],
-	[-3000, -500, 2200, 2400], [-2600, -2400, 2350, 2500], [-1300, -3500, 2550, 2600],
-	[250, -3800, 2900, 2700], [1800, -3300, 2450, 2600], [2900, -1900, 2250, 2500],
-	[3050, 0, 2150, 2400], [2850, 1800, 1850, 2100], [2550, 3500, 1500, 1800], [2000, 5300, 1250, 1500],
+	[-3000, -500, 1950, 2900], [-2600, -2400, 2050, 3000], [-1300, -3500, 2200, 3100],
+	[250, -3800, 2500, 3200], [1800, -3300, 2100, 3100], [2900, -1900, 2000, 3000],
+	[3050, 0, 1900, 2900], [2850, 1800, 1850, 2100], [2550, 3500, 1500, 1800], [2000, 5300, 1250, 1500],
 ]
 const MAIN := 6
 const COL_GAPS := [2, 6, 9]      # crest gaps (k to k+1) that dip to a pass: left side, back, right side
@@ -43,6 +44,8 @@ var lake_level := 28.0           # its water line
 ## The passes in the crest (x, height, z): where a skier will cross into the next valley.
 var cols: Array[Vector3] = []
 var village := Vector2.ZERO
+var village_level := 0.0         # the village's ground
+const VILLAGE_RADIUS := 650.0    # the flat for the village and the lifts' bottom stations
 ## Outward direction of each col (over the crest, away from this valley).
 var col_dirs: Array[Vector2] = []
 ## The valley's middle line, cirque to entrance (three points, z increasing).
@@ -90,18 +93,20 @@ func _init(s := 1) -> void:
 		_add_ridge(from, mid)
 		_add_ridge(mid, tip)
 	peaks.sort_custom(func(a: Array, b: Array) -> bool: return a[1] > b[1])
-	# the lake on the cirque floor, the village down the valley towards the entrance
-	var lz := rng.randf_range(-1600.0, -1000.0)
+	# the village on the cirque floor at the foot of the slopes, the lake down the valley
+	var lz := rng.randf_range(1800.0, 2600.0)
 	lake = Vector3(_axis_point(lz).x + rng.randf_range(-300.0, 300.0), lz, rng.randf_range(230, 300))
-	var vz := rng.randf_range(2600.0, 3400.0)
+	var vz := CIRQUE.y + rng.randf_range(900.0, 1100.0)
 	village = Vector2(_axis_point(vz).x + rng.randf_range(-150.0, 150.0), vz)
 	_warp = _noise(s, 1.0 / 1800.0, 3, FastNoiseLite.FRACTAL_FBM)
 	_ridge = _noise(s + 1, 1.0 / 1300.0, 5, FastNoiseLite.FRACTAL_RIDGED)
 	_soft = _noise(s + 2, 1.0 / 600.0, 3, FastNoiseLite.FRACTAL_FBM)
-	# the lake sits a little below the cirque floor where it lies
+	# the lake sits a little below the valley floor where it lies, the village on the floor
 	var r := lake.z
-	lake.z = -1000.0             # no bowl while measuring the floor
+	lake.z = -1000.0             # no bowl and no village square while measuring the floor
+	village_level = -INF
 	lake_level = height(lake.x, lake.y) - 6.0
+	village_level = height(village.x, village.y)
 	lake.z = r
 
 
@@ -148,7 +153,7 @@ func height(x: float, z: float) -> float:
 		if u <= 0.0:
 			continue
 		# long steady ski slopes (the linear part, 15-30 deg) under a steep, sharp crest
-		h = _smax(h, top * (0.72 * u + 0.28 * pow(u, 4.0)), 160.0)
+		h = _smax(h, top * (0.34 * u + 0.66 * pow(u, 3.4)), 160.0)
 	# a gentle way over every col: a broad trough down both sides (into the cirque and out to the
 	# next valley), so the pass is skiable and never blocked by a spur
 	for ci in cols.size():
@@ -169,8 +174,9 @@ func height(x: float, z: float) -> float:
 	var ground := FLOOR + 14.0 * _soft.get_noise_2d(x * 0.5, z * 0.5)
 	h = _smax(h, ground, 90.0)
 	# flat ground for the village
-	var dv := Vector2(x, z).distance_to(village)
-	h = lerpf(h, FLOOR + 4.0, 1.0 - smoothstep(260.0, 700.0, dv))
+	if village_level > -INF:
+		var dv := Vector2(x, z).distance_to(village)
+		h = lerpf(h, village_level, 1.0 - smoothstep(VILLAGE_RADIUS * 0.6, VILLAGE_RADIUS * 1.3, dv))
 	# the lake bowl
 	var dl := Vector2(x, z).distance_to(Vector2(lake.x, lake.y))
 	h = lerpf(h, lake_level - 8.0, 1.0 - smoothstep(lake.z - 40.0, lake.z + 420.0, dl))
@@ -209,7 +215,7 @@ func forest(x: float, z: float, h: float, n: Vector3) -> float:
 	f *= smoothstep(0.8, 0.88, n.y)
 	# clearings and stands
 	f *= smoothstep(-0.15, 0.25, _soft.get_noise_2d(x * 2.2 - 300.0, z * 2.2 + 700.0))
-	if Vector2(x, z).distance_to(village) < 360.0:
+	if Vector2(x, z).distance_to(village) < VILLAGE_RADIUS * 0.8:
 		f = 0.0
 	if Vector2(x, z).distance_to(Vector2(lake.x, lake.y)) < lake.z + 50.0:
 		f = 0.0

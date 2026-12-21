@@ -83,7 +83,7 @@ func _initialize() -> void:
 			check(inside < at - 150.0 and outside < at - 150.0 and flank > at + 100.0,
 				"seed %d: col at %d m: down %d in, down %d out to the next valley, crest %d higher beside" % [s, int(at), int(at - inside), int(at - outside), int(flank - at)])
 		var v := m.village
-		check(absf(m.height(v.x, v.y) - Mountain.FLOOR) < 30.0 and m.normal(v.x, v.y).y > 0.97, "seed %d: village on flat ground" % s)
+		check(absf(m.height(v.x, v.y) - m.village_level) < 5.0 and m.normal(v.x, v.y).y > 0.97, "seed %d: village on flat ground" % s)
 		check(m.height(m.lake.x, m.lake.y) < m.lake_level, "seed %d: the lake bowl holds water" % s)
 		check(m.forest(v.x, v.y, m.height(v.x, v.y), Vector3.UP) == 0.0, "seed %d: no forest in the village" % s)
 	var view: Node3D = load("res://scenes/main.tscn").instantiate()

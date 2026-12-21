@@ -6,12 +6,16 @@ extends RefCounted
 ## ski station maps", and "be sure that you can easily go from one side of the station to the
 ## other ... in multiple lifts").
 ##
-## Like a real station: lifts climb in stages (village -> mid stations -> high stations -> the
-## glacier), each side of the valley has its own sector, and the cirque at the back links them:
-## from the top of either side a piste runs into the cirque, whose lifts reach the back crest, from
-## which pistes run down to the other side. Node-free: stations are points (x, z) snapped onto the
-## terrain, pistes are paths found on a height grid (A*, never uphill, never through rock or past
-## 42 deg), each piste's colour comes from its steepest sustained 100 m, like a real piste map.
+## Like a real station (Guillaume, after the first layout: "at the bottom there should be a
+## village; there is no ski station where all the slopes join the same single point; it's very
+## strange to have slopes on the open side of the valley; usually it's an arc from left to right
+## where all the slopes are displayed"): the slopes fill the arc of the cirque, left wall, back
+## and right wall, all facing down to the village on the cirque floor. Several base stations stand
+## round the village's edge, each sector of the arc has its lifts (some in two stages via a mid
+## station), pistes end at different bases and mid stations, and some cross to the next sector:
+## that is how you go from one side to the other. Node-free: stations are points snapped onto the
+## terrain, pistes are paths found on a height grid (A*, downhill, no cliffs), each piste's colour
+## from its steepest sustained 300 m, like a real piste map.
 
 const STEP := 40.0               # path grid (m)
 const MAX_DEG := 55.0            # never across ground steeper than this (cliffs)
@@ -22,69 +26,64 @@ const MOVES := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)
 	Vector2i(2, 1), Vector2i(2, -1), Vector2i(-2, 1), Vector2i(-2, -1),
 	Vector2i(1, 2), Vector2i(1, -2), Vector2i(-1, 2), Vector2i(-1, -2)]
 
-## Stations: name -> [across the valley (-1 left crest .. 1 right crest), z, kind]. Kind "top"
-## snaps to the highest gentle spot nearby, "bottom" to the lowest, "mid" to the gentlest.
+## Stations: name -> [bearing round the village (deg, 0 = the back of the cirque, - = left wall),
+## distance from the village (m), kind]. "base" stands at the village's edge (you walk between
+## bases through the village), "mid" on the slope, "top" high on a shoulder below the crest.
 const STATIONS := {
-	"village": [0.06, 3000.0, "bottom"],
-	"jardin": [-0.2, 2650.0, "top"],
-	"marmottes": [-0.45, 1900.0, "mid"],
-	"crete_ouest": [-0.68, 900.0, "top"],
-	"pre": [-0.22, 1150.0, "bottom"],
-	"aiguille": [-0.66, -300.0, "top"],
-	"soleil": [0.45, 2100.0, "mid"],
-	"balcon": [0.68, 1300.0, "top"],
-	"torrent": [0.22, 650.0, "bottom"],
-	"dome": [0.66, -500.0, "top"],
-	"lac": [0.0, -900.0, "bottom"],
-	"col_ouest": [-0.5, -2450.0, "top"],
-	"col_est": [0.45, -2350.0, "top"],
-	"glacier": [0.15, -3450.0, "top"],
-	"plan": [0.0, 1700.0, "bottom"],
+	"pre_ouest": [-80.0, 760.0, "base"],
+	"pre_nord_ouest": [-40.0, 720.0, "base"],
+	"pre_nord": [0.0, 720.0, "base"],
+	"pre_nord_est": [40.0, 720.0, "base"],
+	"pre_est": [80.0, 760.0, "base"],
+	"marmottes": [-68.0, 1500.0, "mid"],
+	"chamois": [-22.0, 1450.0, "mid"],
+	"bouquetins": [24.0, 1450.0, "mid"],
+	"edelweiss": [66.0, 1500.0, "mid"],
+	"aiguille": [-85.0, 2250.0, "top"],
+	"crete": [-48.0, 2200.0, "top"],
+	"glacier": [-6.0, 2250.0, "top"],
+	"dome": [36.0, 2200.0, "top"],
+	"balcon": [78.0, 2250.0, "top"],
 }
 ## Lifts: [name, from, to, kind]. Kind is only looks: gondola, chair, drag.
 const LIFTS := [
-	["Télécabine des Marmottes", "village", "marmottes", "gondola"],
-	["Télésiège du Soleil", "village", "soleil", "chair"],
-	["Fil neige du Jardin", "village", "jardin", "drag"],
-	["Télésiège de la Crête", "marmottes", "crete_ouest", "chair"],
-	["Télésiège de l'Aiguille", "pre", "aiguille", "chair"],
-	["Télésiège du Balcon", "soleil", "balcon", "chair"],
-	["Télésiège du Dôme", "torrent", "dome", "chair"],
-	["Téléski du Plan", "plan", "soleil", "drag"],
-	["Télésiège du Col Ouest", "lac", "col_ouest", "chair"],
-	["Télécabine du Col Est", "lac", "col_est", "gondola"],
-	["Téléski du Glacier", "col_est", "glacier", "drag"],
+	["Télésiège des Marmottes", "pre_ouest", "marmottes", "chair"],
+	["Télésiège de l'Aiguille", "marmottes", "aiguille", "chair"],
+	["Télécabine de la Crête", "pre_nord_ouest", "crete", "gondola"],
+	["Téléski des Chamois", "pre_nord", "chamois", "drag"],
+	["Télécabine du Glacier", "pre_nord", "glacier", "gondola"],
+	["Télésiège des Bouquetins", "pre_nord_est", "bouquetins", "chair"],
+	["Télésiège du Dôme", "bouquetins", "dome", "chair"],
+	["Télésiège de l'Edelweiss", "pre_est", "edelweiss", "chair"],
+	["Télésiège du Balcon", "edelweiss", "balcon", "chair"],
+	["Téléski de la Combe", "chamois", "crete", "drag"],
 ]
 ## Pistes: [name, from, to, style]. Styles: cruise (stays near 12-24 deg), steep (seeks the
-## steepest line), wavy (meanders through rolls and bowls).
+## steepest line), wavy (meanders through rolls and bowls). Some cross to the next sector.
 const PISTES := [
-	["Jardin des Neiges", "jardin", "village", "cruise"],
-	["Les Marmottes", "marmottes", "village", "cruise"],
-	["La Combe", "marmottes", "plan", "wavy"],
-	["Le Mur Ouest", "crete_ouest", "marmottes", "steep"],
-	["Les Sapins", "crete_ouest", "pre", "cruise"],
-	["L'Aiguille", "aiguille", "pre", "steep"],
-	["Les Ondulations", "aiguille", "marmottes", "wavy"],
-	["Le Passage", "aiguille", "lac", "cruise"],
-	["Le Soleil", "soleil", "village", "cruise"],
-	["Les Bosses", "soleil", "plan", "wavy"],
-	["Le Couloir", "balcon", "soleil", "steep"],
-	["Le Balcon", "balcon", "torrent", "cruise"],
-	["La Directe", "dome", "torrent", "steep"],
-	["Le Vallon", "dome", "lac", "wavy"],
-	["Le Grand Tour", "dome", "soleil", "cruise"],
-	["Le Col Ouest", "col_ouest", "lac", "steep"],
-	["La Traversée", "col_ouest", "pre", "cruise"],
-	["Le Cirque", "col_est", "lac", "cruise"],
-	["La Face Nord", "glacier", "col_est", "steep"],
-	["Le Glacier", "glacier", "lac", "wavy"],
-	["La Longue", "col_est", "torrent", "cruise"],
-	["Le Fond de Vallée", "lac", "plan", "cruise"],
-	["Le Retour", "plan", "village", "cruise"],
-	["Le Chemin des Crêtes", "marmottes", "pre", "cruise"],
-	["La Forêt", "soleil", "torrent", "cruise"],
-	["Les Écureuils", "crete_ouest", "plan", "cruise"],
-	["Le Belvédère", "dome", "plan", "cruise"],
+	["L'Aiguille", "aiguille", "pre_ouest", "steep"],
+	["Les Sapins", "aiguille", "marmottes", "cruise"],
+	["La Traversée", "aiguille", "chamois", "cruise"],
+	["Les Marmottes", "marmottes", "pre_ouest", "cruise"],
+	["La Combe Ouest", "marmottes", "pre_nord_ouest", "wavy"],
+	["Le Couloir", "crete", "pre_nord_ouest", "steep"],
+	["Les Ondulations", "crete", "marmottes", "wavy"],
+	["La Crête", "crete", "chamois", "cruise"],
+	["Les Chamois", "chamois", "pre_nord", "cruise"],
+	["La Bosse", "chamois", "pre_nord_ouest", "wavy"],
+	["La Face Nord", "glacier", "pre_nord", "steep"],
+	["Le Glacier", "glacier", "chamois", "cruise"],
+	["Le Grand Tour", "glacier", "bouquetins", "wavy"],
+	["Les Bouquetins", "bouquetins", "pre_nord_est", "cruise"],
+	["Le Vallon", "bouquetins", "pre_nord", "wavy"],
+	["La Directe", "dome", "pre_nord_est", "steep"],
+	["Le Dôme", "dome", "bouquetins", "cruise"],
+	["Le Belvédère", "dome", "edelweiss", "cruise"],
+	["L'Edelweiss", "edelweiss", "pre_est", "cruise"],
+	["Les Bosses", "edelweiss", "pre_nord_est", "wavy"],
+	["Le Mur", "balcon", "pre_est", "steep"],
+	["Le Balcon", "balcon", "edelweiss", "cruise"],
+	["La Liaison", "balcon", "bouquetins", "cruise"],
 ]
 
 var mountain: Mountain
@@ -129,8 +128,8 @@ func _init(m: Mountain) -> void:
 	while closing:
 		closing = false
 		for st in stations.keys():
-			if st == "village":
-				continue
+			if STATIONS[st][2] == "base":
+				continue         # bases are left by walking through the village
 			var out := false
 			for p in pistes:
 				if p.from == st:
@@ -197,10 +196,10 @@ func _pos(c: Vector2i) -> Vector3:
 ## Where a station goes: from its place across the valley, the best spot within `reach` m (and
 ## above `above`).
 func _snap(st: Array, reach := 320.0, above := -INF) -> Vector3:
-	var z: float = st[1]
-	var mid: Vector2 = mountain._axis_point(maxf(z, Mountain.CIRQUE.y))
-	var width := lerpf(2700.0, 2100.0, smoothstep(1500.0, Mountain.HALF, z))
-	var want := Vector2(mid.x + st[0] * width, z)
+	var ang := deg_to_rad(st[0])
+	var want: Vector2 = mountain.village + Vector2(sin(ang), -cos(ang)) * st[1]
+	if st[2] == "base":
+		reach = minf(reach, 160.0)   # stay at the village's edge, in front of its own slope
 	var c0 := _cell(want)
 	var best := c0
 	var score := -INF
@@ -217,7 +216,7 @@ func _snap(st: Array, reach := 320.0, above := -INF) -> Vector3:
 			match st[2]:
 				"top":
 					s = _h[k] - 40.0 * maxf(_deg[k] - 22.0, 0.0)
-				"bottom":
+				"base":
 					s = -_h[k] - 40.0 * maxf(_deg[k] - 12.0, 0.0)
 				_:
 					s = _h[k] * 0.5 - 30.0 * maxf(_deg[k] - 22.0, 0.0)
@@ -445,13 +444,19 @@ static func _pop(f: PackedFloat32Array, ids: PackedInt32Array) -> int:
 
 # --- the network ----------------------------------------------------------------------
 
-## Stations reachable from `start` riding lifts up and pistes down.
+## Stations reachable from `start` riding lifts up, pistes down, and walking through the village
+## between the bases ("village" stands for the village itself).
 func reachable(start: String) -> Dictionary:
+	var edges: Array = lifts + pistes
+	for st in stations:
+		if STATIONS[st][2] == "base":
+			edges.append({"from": st, "to": "village"})
+			edges.append({"from": "village", "to": st})
 	var seen := {start: true}
 	var todo := [start]
 	while todo.size() > 0:
 		var at: String = todo.pop_back()
-		for e in lifts + pistes:
+		for e in edges:
 			if e.from == at and not seen.has(e.to):
 				seen[e.to] = true
 				todo.append(e.to)
