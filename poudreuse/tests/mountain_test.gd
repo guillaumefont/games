@@ -19,7 +19,7 @@ func _initialize() -> void:
 		var m := Mountain.new(s)
 		var top := m.summit()
 		check(top.y - Mountain.FLOOR > 1800.0, "seed %d: summit %d m above the valley" % [s, int(top.y)])
-		check(m.peaks.size() >= 8, "seed %d: a range of %d peaks" % [s, m.peaks.size()])
+		check(m.peaks.size() >= 9, "seed %d: a range of %d peaks" % [s, m.peaks.size()])
 		check(is_equal_approx(Mountain.new(s).height(123.0, -456.0), m.height(123.0, -456.0)), "seed %d: same seed, same mountain" % s)
 		# slopes: count steep faces (> 45 deg) and ski slopes (15-35 deg)
 		var steep := 0
@@ -37,15 +37,38 @@ func _initialize() -> void:
 		# room for pistes: every colour has big areas, and together they cover much of the range
 		var lv := [0, 0, 0, 0]
 		var any := 0
-		for z in range(-3900, 3000, 150):
+		var cells := 0
+		for z in range(-3900, 3900, 150):
 			for x in range(-3900, 3900, 150):
+				if Vector2(x, z).length() > Mountain.RING:
+					continue         # the cirque and its inner flanks
+				cells += 1
 				var l := Mountain.piste_level(m.normal(x, z, 60.0))
 				if l >= 0 and m.height(x, z) > Mountain.FLOOR + 80.0:
 					lv[l] += 1
 					any += 1
-		check(any > 0.4 * 52 * 46 and lv.min() > 100, "seed %d: ski zones %s of %d" % [s, str(lv), 52 * 46])
+		check(any > 0.4 * cells and lv.min() > 50, "seed %d: ski zones %s of %d in the cirque" % [s, str(lv), cells])
 		check(steep > n * 0.03, "seed %d: steep faces (%d of %d)" % [s, steep, n])
 		check(ski > n * 0.2, "seed %d: skiable slopes (%d of %d)" % [s, ski, n])
+		# a cirque: the crest all round is higher than the basin, with cols to cross over
+		var low := INF
+		for k in 36:
+			var dir := Vector2(sin(TAU * k / 36.0), -cos(TAU * k / 36.0))
+			var best := 0.0
+			for r in range(2500, 4800, 100):
+				best = maxf(best, m.height(dir.x * r, dir.y * r))
+			low = minf(low, best)
+		check(low > 700.0, "seed %d: mountains all around (lowest crest %d m)" % [s, int(low)])
+		check(m.cols.size() == 3, "seed %d: %d cols" % [s, m.cols.size()])
+		for c in m.cols:
+			var d := Vector2(c.x, c.z).normalized()
+			var at := m.height(c.x, c.z)
+			var inside := m.height(c.x - d.x * 900.0, c.z - d.y * 900.0)
+			var outside := m.height(c.x + d.x * 900.0, c.z + d.y * 900.0)
+			var side := Vector2(-d.y, d.x) * 900.0
+			var flank := maxf(m.height(c.x + side.x, c.z + side.y), m.height(c.x - side.x, c.z - side.y))
+			check(inside < at - 150.0 and outside < at - 150.0 and flank > at + 100.0,
+				"seed %d: col at %d m: down %d in, down %d out to the next valley, crest %d higher beside" % [s, int(at), int(at - inside), int(at - outside), int(flank - at)])
 		var v := m.village
 		check(absf(m.height(v.x, v.y) - Mountain.FLOOR) < 30.0 and m.normal(v.x, v.y).y > 0.97, "seed %d: village on flat ground" % s)
 		check(m.height(m.lake.x, m.lake.y) < Mountain.LAKE_LEVEL, "seed %d: the lake bowl holds water" % s)

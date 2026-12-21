@@ -9,9 +9,9 @@ extends Node3D
 ## up to the tree line, a village of bright chalets and a frozen lake in the valley, cotton clouds
 ## round the summit, the tile cut out like a cake (snow, earth, rock layers) at the sides.
 
-const GRID := 20.0               # terrain vertex spacing (m)
+const GRID := 25.0               # terrain vertex spacing (m)
 const BOTTOM := -520.0
-const TREE_CELL := 30.0          # one fir candidate per cell, jittered          # bottom of the plinth
+const TREE_CELL := 32.0          # one fir candidate per cell, jittered          # bottom of the plinth
 const SNOW := Color(0.8, 0.85, 0.94)
 const SNOW_SHADE := Color(0.62, 0.72, 0.9)
 const ROCK := [Color("8a7a8c"), Color("a08d84"), Color("75687e")]
@@ -35,9 +35,9 @@ var mountain: Mountain
 var seed := 1
 var cam: Camera3D
 var yaw := 0.45                  # radians round the mountain
-var pitch := 0.38                # radians above the horizon
-var dist := 9500.0
-var target := Vector3(0, 900, 0)
+var pitch := 0.5                # radians above the horizon
+var dist := 12500.0
+var target := Vector3(0, 500, 0)
 var zones := false               # SKI ZONES: slopes tinted by the piste colour they suit
 var idle := 0.0                  # seconds since the last touch (it turns by itself after 3 s)
 var _scene: Node3D               # everything built from the seed
@@ -92,6 +92,7 @@ func generate(s: int) -> void:
 	_lake()
 	_trees()
 	_village()
+	_cols()
 	_clouds()
 	var top := mountain.summit()
 	_info.text = "Mountain #%d  ·  summit %d m above the valley  ·  %d km wide" % [s, int(top.y - Mountain.FLOOR), int(Mountain.SIZE / 1000.0)]
@@ -152,8 +153,8 @@ func _environment() -> void:
 	env.fog_mode = Environment.FOG_MODE_DEPTH
 	env.fog_light_color = Color(0.82, 0.9, 1.0)
 	env.fog_density = 0.35
-	env.fog_depth_begin = 8000.0
-	env.fog_depth_end = 26000.0
+	env.fog_depth_begin = 10000.0
+	env.fog_depth_end = 32000.0
 	env.fog_sky_affect = 0.0
 	var we := WorldEnvironment.new()
 	we.environment = env
@@ -162,10 +163,10 @@ func _environment() -> void:
 	sun.name = "Sun"
 	sun.light_color = Color(1.0, 0.96, 0.88)
 	sun.light_energy = 0.5
-	sun.rotation_degrees = Vector3(-32.0, -55.0, 0.0)
+	sun.rotation_degrees = Vector3(-48.0, -40.0, 0.0)
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = 20000.0
+	sun.directional_shadow_max_distance = 24000.0
 	sun.shadow_bias = 0.6
 	sun.shadow_normal_bias = 2.0
 	sun.shadow_blur = 1.5
@@ -487,6 +488,27 @@ func _chalet(root: Node3D, at: Vector3, size: Vector3, yaw_: float, wall: Color)
 	house.add_child(roof)
 
 
+## A tall orange flag on every col: the way over to the next valley.
+func _cols() -> void:
+	var root := Node3D.new()
+	root.name = "Cols"
+	_scene.add_child(root)
+	for c in mountain.cols:
+		var post := World.knob_post(150.0, 9.0, Color("f07f3c"), Color("f2b632"))
+		post.scale = Vector3.ONE
+		post.position = Vector3(c.x, grid_height(c.x, c.z) - 2.0, c.z)
+		root.add_child(post)
+		var flag := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = Vector3(110.0, 60.0, 4.0)
+		flag.mesh = box
+		flag.material_override = World.toy(Color("f07f3c"))
+		flag.position = post.position + Vector3(0.0, 115.0, 0.0)
+		flag.rotation.y = atan2(c.x, c.z) + PI * 0.5
+		flag.position += Vector3(cos(flag.rotation.y), 0.0, -sin(flag.rotation.y)) * 55.0
+		root.add_child(flag)
+
+
 ## Cotton clouds: clusters of soft white balls hanging round the summit and the shoulders.
 func _clouds() -> void:
 	var rng := RandomNumberGenerator.new()
@@ -530,7 +552,7 @@ func _process(dt: float) -> void:
 
 func _place_camera() -> void:
 	pitch = clampf(pitch, 0.08, 1.35)
-	dist = clampf(dist, 900.0, 16000.0)
+	dist = clampf(dist, 900.0, 20000.0)
 	var off := Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch)) * dist
 	cam.position = target + off
 	cam.look_at(target, Vector3.UP)

@@ -19,14 +19,14 @@ func _initialize() -> void:
 	view.seed = s
 	root.add_child(view)
 	shots = [
-		["m1_home", s, 0.45, 0.38, 9500.0, Vector3(0, 900, 0), false],
-		["m2_zones", s, 0.45, 0.38, 9500.0, Vector3(0, 900, 0), true],
-		["m3_basin", s, 0.15, 0.3, 4200.0, Vector3(-1000, 900, -600), false],
-		["m4_basin_zones", s, 0.15, 0.3, 4200.0, Vector3(-1000, 900, -600), true],
-		["m5_side", s, 1.7, 0.3, 9000.0, Vector3(0, 800, 0), false],
-		["m6_village", s, 0.7, 0.35, 2200.0, Vector3(0, 300, 2600), false],
-		["m7_seed2", s + 1, 0.45, 0.38, 9500.0, Vector3(0, 900, 0), false],
-		["m8_seed3", s + 2, 0.45, 0.38, 9500.0, Vector3(0, 900, 0), false],
+		["m1_home", s, 0.45, 0.5, 12500.0, Vector3(0, 500, 0), false],
+		["m2_zones", s, 0.45, 0.5, 12500.0, Vector3(0, 500, 0), true],
+		["m3_inside", s, 0.3, 0.55, 7500.0, Vector3(0, 600, -800), false],
+		["m4_inside_zones", s, 0.3, 0.55, 7500.0, Vector3(0, 600, -800), true],
+		["m5_col", s, 0.0, 0.35, 2600.0, Vector3(0, 1100, 0), false],
+		["m6_village", s, 0.7, 0.35, 3000.0, Vector3(0, 200, 0), false],
+		["m7_seed2", s + 1, 0.45, 0.5, 12500.0, Vector3(0, 500, 0), false],
+		["m8_seed3", s + 2, 0.45, 0.5, 12500.0, Vector3(0, 500, 0), false],
 	]
 
 
@@ -45,6 +45,10 @@ func _process(_dt: float) -> bool:
 		view.dist = sh[4]
 		view.target = sh[5]
 		view.set_zones(sh[6])
+		if sh[0] == "m5_col":
+			var c: Vector3 = view.mountain.cols[0]
+			view.target = c + Vector3(0, 100, 0)
+			view.yaw = atan2(-c.x, -c.z)
 		view.idle = -1e9
 		view._place_camera()
 	elif step == 5:
