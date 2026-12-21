@@ -34,6 +34,22 @@ Guillaume's second round (2026-12-20, after trying build 1003: "not good enough"
 - Mood reference he likes: the game Grand Mountain Adventure (open steep mountain, high camera).
   Use it for feel only, never copy its look or content.
 
+Third round (2026-12-21, on a call): "start building a mountain, forget the slopes for now, and
+show me the results". The app now opens on the mountain on its own (`scenes/main.tscn`,
+`scripts/mountain_view.gd`); the ski prototype is behind SKI PROTOTYPE (`scenes/ski.tscn`, Back or
+Esc on its map returns).
+
+- `scripts/mountain.gd` (`Mountain`): node-free, deterministic per seed. A 4 km tile, +z down the
+  valley: four peaks (main ~2.3 km above the valley) shaped as a steady ~20 deg ski slope under a
+  steep sharp top, domain-warped, with ridged noise for aretes and couloirs higher up; a rolling
+  valley floor, a flattened village site and a lake bowl. `rockiness` (steep and high = bare
+  rock), `forest` (tree line ~720 m with noise, clearings).
+- `scripts/mountain_view.gd`: a toy diorama on a plinth cut like a cake (snow, earth, rock layers
+  following the surface), smooth snow with blue hollows, rock in toy strata, firs as one
+  MultiMesh, chalets and a church, a frozen lake, cotton clouds. Drag turns/tilts, pinch or wheel
+  zooms, it turns by itself after 3 s idle. NEW MOUNTAIN = next seed. Update button as on the map.
+- `tests/mountain_test.gd`, `tools/mountain_shots.gd` (screenshots from several angles and seeds).
+
 ## Code
 
 - `scripts/domain.gd` (`Domain`): the mountain as data, in metres. x across (left -, right +),

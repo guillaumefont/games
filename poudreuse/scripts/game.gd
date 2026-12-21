@@ -219,6 +219,18 @@ func _unhandled_input(e: InputEvent) -> void:
 			_pause()
 		elif state == State.PAUSE:
 			_again()
+		elif state == State.MAP:
+			back_to_mountain()
+
+
+## The ski prototype sits behind the mountain viewer for now: Back (or Esc) on its map returns.
+func back_to_mountain() -> void:
+	get_tree().change_scene_to_file("res://scenes/main.tscn")
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and state == State.MAP:
+		back_to_mountain()
 
 
 func _physics_process(dt: float) -> void:

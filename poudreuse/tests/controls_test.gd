@@ -61,7 +61,7 @@ func _initialize() -> void:
 	var path := "user://poudreuse.json"
 	if FileAccess.file_exists(path):
 		DirAccess.remove_absolute(path)
-	game = load("res://scenes/main.tscn").instantiate()
+	game = load("res://scenes/ski.tscn").instantiate()
 	root.add_child(game)
 	create_timer(90.0).timeout.connect(func():
 		printerr("  FAIL timed out")

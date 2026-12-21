@@ -24,7 +24,7 @@ func _initialize() -> void:
 	if FileAccess.file_exists(path):
 		_saved = FileAccess.get_file_as_string(path)
 		DirAccess.remove_absolute(path)
-	game = load("res://scenes/main.tscn").instantiate()
+	game = load("res://scenes/ski.tscn").instantiate()
 	root.add_child(game)
 
 
