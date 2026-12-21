@@ -350,8 +350,7 @@ func _process(_d: float) -> bool:
 	check(g.state == "race" and g.battle != null and g.drift.score == 0, "drift race: Race again restarts it")
 	g._on_action("quit", null)
 
-	# the 3D view (Settings > Camera > 3D; Guillaume, 2026-12-16: "Go full 3d")
-	g.world.cam_mode = "tilt"
+	# the 3D view, the only race view (Guillaume, 2026-12-16: "Go full 3d"; 2026-12-21: "make 3d the only model")
 	g.start_race(Tracks.by_id("harbourhook"), {"mode": "drift_race"})
 	for k in 30:
 		g._process(1.0 / 30.0)
@@ -370,10 +369,9 @@ func _process(_d: float) -> bool:
 		if built[0].get_surface_count() == 0 or built[1].size() != 4:
 			bad.append(Garage.MODELS[k].id)
 	check(bad.is_empty(), "3D: every car has a body and four wheels %s" % str(bad))
-	g.world.cam_mode = "chase"
-	g._process(1.0 / 30.0)
-	check(not v3.active and g.get_viewport().canvas_cull_mask & View3D.WORLD_LAYER != 0, "3D: back to the classic camera, flat on screen again")
 	g._on_action("quit", null)
+	g._process(1.0 / 30.0)
+	check(v3.is_queued_for_deletion() and not g.world.view3d.active, "3D: off behind the menus (the race's view goes with its circuit)")
 
 	print("all checks passed" if fails == 0 else "%d FAILED" % fails)
 	quit(1 if fails else 0)
