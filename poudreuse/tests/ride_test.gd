@@ -17,7 +17,8 @@ func check(ok: bool, what: String) -> void:
 
 
 func _init() -> void:
-	_slopes()
+	if OS.get_environment("RIDE_SCENE_ONLY") != "1":
+		_slopes()
 	await _scene()
 	print("ride_test: %s" % ("OK" if fails == 0 else "%d failures" % fails))
 	quit(1 if fails > 0 else 0)
@@ -114,7 +115,7 @@ func _scene() -> void:
 	check(ride._chunks.size() > 50, "detailed snow round the skier (%d chunks)" % ride._chunks.size())
 	var gondola := ride.spawn_lift()
 	var top: Vector3 = gondola.b
-	check(ride.skier.pos.distance_to(Vector2(top.x, top.z)) < 40.0, "the skier starts off the gondola")
+	check(ride.world_pos().distance_to(Vector2(top.x, top.z)) < 60.0, "the skier starts off the gondola")
 	check(ride.challenge == -1, "roaming, no race at first")
 	# a finger on the right turns right (+1), on the left turns left, in the middle goes straight
 	var w := root.get_visible_rect().size.x
@@ -140,7 +141,7 @@ func _scene() -> void:
 	check(ride._chip.visible and ride._clock.visible, "the race's name and clock show")
 	check(ride.has_node("Finish"), "the finish arch is up")
 	var end := ride.station.point(k, ride.station.lines[k].length - Station.FINISH_AT - 6.0)
-	ride.skier.place(end)
+	ride.skier.place(end / Ride.TOY)
 	for i in 120:
 		ride._physics_process(1.0 / 60.0)
 		if ride.challenge < 0:
@@ -151,9 +152,9 @@ func _scene() -> void:
 	# into a lift's bottom station: up at its top
 	var l: Dictionary = ride.resort.lifts[1]
 	ride._lift_cool = 0.0
-	ride.skier.place(Vector2(l.a.x, l.a.z) + Vector2(5, 5))
+	ride.skier.place((Vector2(l.a.x, l.a.z) + Vector2(5, 5)) / Ride.TOY)
 	ride._physics_process(1.0 / 60.0)
-	check(ride.skier.pos.distance_to(Vector2(l.b.x, l.b.z)) < 40.0, "a lift takes the skier up")
+	check(ride.world_pos().distance_to(Vector2(l.b.x, l.b.z)) < 60.0, "a lift takes the skier up")
 	# ✕: back to the map
 	var stop: Button = ride._ui.get_node("Stop")
 	stop.pressed.emit()

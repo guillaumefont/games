@@ -13,7 +13,8 @@ const SKI := Color("f2b632")
 var _rig: Node3D           # turns with the lean and crouch
 var _upper: Node3D
 var _spray: CPUParticles3D
-var size := 1.0           # the whole figure's scale (the station shows a big toy skier)
+var size := 1.0           # the whole figure's scale
+var world_scale := 1.0    # the skier's coordinates are this many times smaller than the scene's
 var _lean := 0.0
 var _tumble := 0.0
 
@@ -90,7 +91,7 @@ func _part(parent: Node3D, kind, size: Vector3, at: Vector3, c: Color, rot := Ve
 
 func pose(s: Skier, dt: float) -> void:
 	var d := s.dir()
-	var p := Vector3(s.pos.x, s.height(), s.pos.y)
+	var p := Vector3(s.pos.x, s.height(), s.pos.y) * world_scale
 	var n: Vector3 = s.domain.normal(s.pos.x, s.pos.y)
 	var fwd := Vector3(d.x, 0, d.y)
 	fwd = (fwd - n * fwd.dot(n)).normalized()
