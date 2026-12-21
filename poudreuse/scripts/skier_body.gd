@@ -13,6 +13,7 @@ const SKI := Color("f2b632")
 var _rig: Node3D           # turns with the lean and crouch
 var _upper: Node3D
 var _spray: CPUParticles3D
+var size := 1.0           # the whole figure's scale (the station shows a big toy skier)
 var _lean := 0.0
 var _tumble := 0.0
 
@@ -94,7 +95,7 @@ func pose(s: Skier, dt: float) -> void:
 	var fwd := Vector3(d.x, 0, d.y)
 	fwd = (fwd - n * fwd.dot(n)).normalized()
 	var right := fwd.cross(n).normalized()       # Basis: x = -right so that +z looks along fwd
-	global_transform = Transform3D(Basis(-right, n, fwd), p)
+	global_transform = Transform3D(Basis(-right, n, fwd).scaled(Vector3.ONE * size), p)
 	var want := s.steer * 0.42 * clampf(s.speed / 12.0, 0.2, 1.0)
 	_lean = lerpf(_lean, want, 1.0 - exp(-8.0 * dt))
 	var crouch := clampf(s.speed / 25.0, 0.0, 1.0)

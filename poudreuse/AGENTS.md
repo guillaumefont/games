@@ -106,6 +106,10 @@ prototype scene still exists for its tests) drops the skier off the village's go
   the top (not during a race). On a piste's flats and in the village the skier skates up to 32 km/h
   (`skate`); `Skier.FLAT`: on flat snow the skis turn freely (no fall line to come back to). Steering
   and chase camera are the prototype's. ✕, Esc or Back return to the map.
+- Guillaume on build 1011: "a more toy-like vibe, right now the skier is lost in the immensity of
+  the mountain, feels slow". So the skier is a big toy (`SKIER_SIZE` 2.3, `SkierBody.size`), the
+  camera sits close behind (10 m back, 7.5 m up), physics runs at `PACE` 1.3, and the field of view
+  widens with speed (62 to 84 deg) with wind streaks past the camera above 12 m/s.
 - Known rough spots: a few long cross-sector traverses (La Traversée, La Liaison) cross steep runs
   or climb; the bot rides 40 of 46 pistes clean over seeds 1 and 2. Better: make `Resort`'s paths
   avoid long climbs and shallow crossings of steep pistes.

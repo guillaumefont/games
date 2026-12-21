@@ -22,11 +22,20 @@ const CHUNK := 16                # cells per chunk side (64 m)
 const RADIUS := 380.0            # detailed terrain round the skier
 const KEEP := 500.0              # chunks further than this are dropped
 const POLE_STEP := 24.0
-const CAM_BACK := 17.0
-const CAM_UP := 21.0
-const LOOK_AHEAD := 12.0
-const LOOK_DOWN := 4.0
-const CAM_TURN := 2.6
+# Guillaume (2026-12-21, on build 1011): "a more toy-like vibe, right now the skier is lost in the
+# immensity of the mountain, feels slow". So: a big toy skier, a camera close behind it, the game
+# running a bit faster than life (PACE), and the view widening with wind streaks as speed builds.
+const SKIER_SIZE := 2.3          # the toy skier, scaled up
+const CAM_BACK := 10.0
+const CAM_UP := 7.5
+const LOOK_AHEAD := 14.0
+const LOOK_DOWN := 1.0
+const CAM_TURN := 3.0
+const PACE := 1.3                # physics runs this much faster than the clock
+const FOV_SLOW := 62.0
+const FOV_FAST := 84.0           # at FAST m/s
+const FAST := 28.0
+const STREAKS_FROM := 12.0       # m/s: wind streaks past the camera
 const BOARD := 30.0              # m from a lift's bottom station to get on
 const OFF_PISTE := 70.0          # m from the challenge's line: the challenge is lost
 const SKATE := 9.0               # on gentle groomed snow the skier skates up to this (m/s)
@@ -94,6 +103,7 @@ var _pole_mesh: ArrayMesh
 var _far_mat: ShaderMaterial
 var _far_fir_mat: ShaderMaterial
 var _finish: Node3D
+var _wind: CPUParticles3D
 var _off_t := 0.0
 var _lift_cool := 0.0
 var _ui: Control
@@ -122,13 +132,15 @@ func _ready() -> void:
 	_lifts()
 	body = SkierBody.new()
 	body.name = "Skier"
+	body.size = SKIER_SIZE
 	add_child(body)
 	cam = Camera3D.new()
 	cam.keep_aspect = Camera3D.KEEP_WIDTH
-	cam.fov = 70.0
+	cam.fov = FOV_SLOW
 	cam.near = 0.5
 	cam.far = 9000.0
 	add_child(cam)
+	_streaks()
 	cam.make_current()
 	_hud()
 	arrive(spawn_lift())
@@ -372,6 +384,35 @@ func _inside_other(pk: int, e: Vector2) -> bool:
 	return false
 
 
+## Thin white streaks rushing past the camera when fast (they sell the speed).
+func _streaks() -> void:
+	_wind = CPUParticles3D.new()
+	_wind.name = "Wind"
+	_wind.amount = 40
+	_wind.lifetime = 0.35
+	_wind.emitting = false
+	_wind.local_coords = true
+	_wind.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	_wind.emission_box_extents = Vector3(7.0, 5.0, 2.0)
+	_wind.position = Vector3(0, 0, -14.0)
+	_wind.direction = Vector3(0, 0, 1)
+	_wind.spread = 2.0
+	_wind.gravity = Vector3.ZERO
+	_wind.initial_velocity_min = 38.0
+	_wind.initial_velocity_max = 50.0
+	_wind.particle_flag_align_y = true
+	var q := QuadMesh.new()
+	q.size = Vector2(0.025, 1.6)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = Color(1, 1, 1, 0.55)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	q.material = m
+	_wind.mesh = q
+	cam.add_child(_wind)
+
+
 ## The map's mountain beyond the detailed disc: its grid and firs, sunk under the disc.
 func _far() -> void:
 	var src: MeshInstance3D = view._terrain_mi
@@ -525,8 +566,8 @@ func _physics_process(dt: float) -> void:
 	if skier == null:
 		return
 	var before := skier.pos
-	skate(skier, station, dt)
-	skier.step(dt, steer_input())
+	skate(skier, station, dt * PACE)
+	skier.step(dt * PACE, steer_input())
 	for ev in skier.events:
 		if ev[0] == "crash":
 			say("Ouch!", 1.0)
@@ -664,6 +705,10 @@ func _process(dt: float) -> void:
 	_far_follow()
 	body.pose(skier, dt)
 	_place_camera(dt)
+	var f := smoothstep(4.0, FAST, skier.speed)
+	cam.fov = lerpf(cam.fov, lerpf(FOV_SLOW, FOV_FAST, f), 1.0 - exp(-3.0 * dt))
+	_wind.emitting = skier.speed > STREAKS_FROM and not skier.crashed()
+	_wind.speed_scale = clampf(skier.speed / FAST, 0.5, 1.6)
 	_clock.text = _time_text(time)
 	_speed.text = "%d km/h" % int(skier.speed * 3.6)
 	if _callout_t > 0.0:
