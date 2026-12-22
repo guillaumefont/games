@@ -1,18 +1,18 @@
 class_name View3D
 extends Node3D
 ## The race in 3D (Guillaume, 2026-12-16: "Go full 3d", after the tilted camera showed how flat
-## everything was). Settings > Camera > 3D. The camera is the tilted camera's: World.update_camera
+## everything was). The only race view (2026-12-21). The camera is the tilted camera's: World.update_camera
 ## still frames the flat map as before (the same view he liked), and this camera is the
 ## perspective camera that sees exactly that patch of ground from above and behind the car
 ## (see _place_camera). The road surface, kerbs, lines, skid marks, dirt and dust stay the flat
 ## pictures they always were: World's ground is drawn into a texture (ground_vp, sharing the
 ## game's 2D world) laid on the 3D ground. Everything that stands up is built in 3D here: the
-## cars (from their designs: tools/cars/shapes3d.py -> CarShapes), tyre walls, bridges, trees,
+## cars (cars/models/*.glb), tyre walls, bridges, trees,
 ## rocks, the grandstand and its crowd, the people at the corners, corner boards, clipping
 ## posts, lamp posts. Real shadows from one sun, where the 2D shadows always fell.
 ##
 ## World's 2D nodes that this replaces are on the FLAT_ONLY visibility layer: the ground texture
-## leaves them out. With any other camera this node is hidden and costs nothing.
+## leaves them out. Behind the menus this node is hidden and costs nothing.
 
 const FLAT_ONLY := 4  # visibility layer bit of the 2D nodes that are 3D here
 const WORLD_LAYER := 2  # World's own visibility layer: off the screen while 3D shows
@@ -41,9 +41,8 @@ var _crowd_mat: ShaderMaterial
 var _guide_layer: Node
 var _ground_sheet: MeshInstance3D
 var _car_race: Sim.Race  # the race the 3D cars were built for
-static var _car_meshes := {}  # model id -> [body ArrayMesh, wheel spots]
-static var _wheel_mesh: ArrayMesh
-static var _car_shader: Shader
+const CAR_SHADER := preload("res://shaders/car_body.gdshader")
+const NUMBER_TEX := preload("res://cars/numbers.png")
 
 
 func _ready() -> void:
@@ -107,8 +106,9 @@ func set_race(r: Sim.Race) -> void:
 	for c: Sim.Car in r.cars:
 		var node := make_car(c.model, c.color)
 		if world.night:
-			_car_mat(node).set_shader_parameter("night_tex", world.night.light_map())
-			_car_mat(node).set_shader_parameter("night_on", 1.0)
+			for m: ShaderMaterial in node.get_meta("mats"):
+				m.set_shader_parameter("night_tex", world.night.light_map())
+				m.set_shader_parameter("night_on", 1.0)
 		add_child(node)
 		_cars.append([c, node, node.get_meta("front")])
 	# no real headlight at night: every car's beams are painted in the night's light map, which lights
@@ -144,7 +144,7 @@ func _process(_dt: float) -> void:
 
 
 ## The perspective camera that sees the flat picture (the 2D camera's view of the map) exactly as
-## the tilted camera warped it (tilt.gdshader): depth over the bottom row's is r = World.TILT_R at
+## the tilted camera warps it: depth over the bottom row's is r = World.TILT_R at
 ## the top. Solving the pinhole camera for that gives a pitch of acos((1 + r) / 2) from straight
 ## down, a vertical field of view of 2 atan(1/3) (r = 0.6), the nadir (0.5 + r/2) screen heights
 ## below the middle of the picture and a height of r sin(pitch) / (1 - r) screen heights.
@@ -185,9 +185,9 @@ func _sync_cars(ct: Transform2D, view: Vector2) -> void:
 		node.position = Vector3(c.x, y, c.y)
 		node.rotation = Vector3(0.0, -c.h, 0.0)
 		if world.night:
-			var m := _car_mat(node)
-			m.set_shader_parameter("night_u", nu)
-			m.set_shader_parameter("night_v", nv)
+			for m: ShaderMaterial in node.get_meta("mats"):
+				m.set_shader_parameter("night_u", nu)
+				m.set_shader_parameter("night_v", nv)
 		for wn: Node3D in e[2]:
 			wn.rotation.y = -c.steer * 0.45
 
@@ -651,505 +651,79 @@ func _build_lamps() -> void:
 
 
 # ---------------------------------------------------------------------------------------
-# Cars: each built from its design (CarShapes), its picture laid over the top
+# Cars: their 3D models, in your paint
 
-## Body proportions by class: [sill, waist, roof, nose drop, wheel radius] (metres).
-const CLASS_3D := {
-	"street": [0.2, 0.78, 1.32, 0.16, 0.32],
-	"muscle": [0.22, 0.82, 1.3, 0.1, 0.34],
-	"rally": [0.26, 0.86, 1.42, 0.14, 0.33],
-	"buggy": [0.32, 0.72, 1.05, 0.1, 0.34],
-	"ice": [0.26, 0.86, 1.42, 0.14, 0.33],
-	"pickup": [0.38, 1.02, 1.82, 0.12, 0.4],
+## Every car's livery, painted by the car shader: `stripes` [the inner and outer edge of a pair of
+## stripes either side of the middle] (metres; [0, x] = one broad stripe), and a race number in a
+## white roundel [number, x, radius] seen from above. Guillaume, 2026-12-21: "bold racing stripes and
+## number roundels". The numbers come from cars/numbers.png (tools/cars/race_numbers.py: the cell order
+## is NUMBERS).
+const LIVERY := {
+	"notch": {"stripes": [0.0, 0.0], "number": [27, -0.32, 0.26]},
+	"box": {"stripes": [0.0, 0.2], "number": [30, 1.2, 0.3]},
+	"slide": {"stripes": [0.07, 0.24], "number": [90, -0.2, 0.33]},
+	"rotor": {"stripes": [0.0, 0.0], "number": [13, -0.2, 0.33]},
+	"kaiju": {"stripes": [0.07, 0.24], "number": [88, 1.72, 0.25]},
+	"bubble": {"stripes": [0.07, 0.22], "number": [8, -1.35, 0.3]},
+	"muscle": {"stripes": [0.08, 0.26], "number": [0, 0.0, 0.0]},
+	"fastback": {"stripes": [0.07, 0.3], "number": [65, -0.35, 0.33]},
+	"brute": {"stripes": [0.0, 0.3], "number": [0, 0.0, 0.0]},
+	"outlaw": {"stripes": [0.1, 0.2], "number": [71, -0.52, 0.27]},
+	"pocket": {"stripes": [0.0, 0.0], "number": [22, -0.5, 0.32]},
+	"r10": {"stripes": [0.07, 0.2], "number": [12, -0.35, 0.32]},
+	"ridge": {"stripes": [0.0, 0.0], "number": [31, -0.5, 0.33]},
+	"storm": {"stripes": [0.0, 0.2], "number": [4, -0.85, 0.3]},
+	"r20": {"stripes": [0.07, 0.24], "number": [7, 1.3, 0.3]},
+	"dune": {"stripes": [0.0, 0.0], "number": [10, -1.2, 0.24]},
+	"scamp": {"stripes": [0.0, 0.0], "number": [5, 0.72, 0.2]},
+	"rail": {"stripes": [0.0, 0.0], "number": [9, 0.62, 0.17]},
+	"stinger": {"stripes": [0.0, 0.0], "number": [14, -0.35, 0.22]},
+	"talon": {"stripes": [0.0, 0.0], "number": [1, 0.95, 0.17]},
+	"frost": {"stripes": [0.0, 0.0], "number": [3, -0.6, 0.32]},
+	"sleet": {"stripes": [0.07, 0.2], "number": [6, -0.35, 0.3]},
+	"fjord": {"stripes": [0.0, 0.0], "number": [21, -0.25, 0.33]},
+	"taiga": {"stripes": [0.0, 0.0], "number": [17, 1.45, 0.3]},
+	"aurora": {"stripes": [0.07, 0.24], "number": [11, 1.4, 0.3]},
+	"mule": {"stripes": [0.0, 0.0], "number": [2, 0.1, 0.3]},
+	"ranch": {"stripes": [0.1, 0.24], "number": [42, 0.1, 0.33]},
+	"hauler": {"stripes": [0.0, 0.0], "number": [18, 0.0, 0.36]},
+	"yeti": {"stripes": [0.0, 0.0], "number": [77, -0.12, 0.3]},
+	"mammoth": {"stripes": [0.08, 0.28], "number": [99, 1.55, 0.32]},
 }
+const NUMBERS := [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 17, 18, 21, 22, 27, 30, 31, 42, 65, 71, 77, 88, 90, 99]
+const NUMBER_GRID := Vector2(6, 5)
 
 
+## A car of the garage in a paint: its model (cars/models/<id>.glb, made by
+## tools/cars/prepare_models.py). Its paint, stripes and number are the shader's. Meta: `front`, the
+## two steered wheels; `mats`, every material (the night's light map goes to each).
 static func make_car(model: int, col: Color) -> Node3D:
-	var m: Dictionary = Garage.MODELS[clampi(model, 0, Garage.MODELS.size() - 1)]
-	var id: String = m.id
-	if not _car_meshes.has(id):
-		_car_meshes[id] = build_car_mesh(id, Sim.class_of(model))
-	var built: Array = _car_meshes[id]
-	var root := Node3D.new()
-	var body := MeshInstance3D.new()
-	body.mesh = built[0]
-	var mat := ShaderMaterial.new()
-	mat.shader = car_shader()
-	mat.set_shader_parameter("tex", Garage.texture(model, false))
-	mat.set_shader_parameter("mask", Garage.texture(model, true))
-	mat.set_shader_parameter("ao_tex", Garage.ao(model))
-	mat.set_shader_parameter("paint", Color(col, 1.0))
-	body.set_surface_override_material(0, mat)
-	var glass := StandardMaterial3D.new()
-	glass.albedo_color = Color("#1c2530")
-	glass.roughness = 0.15
-	glass.metallic_specular = 0.9
-	glass.cull_mode = BaseMaterial3D.CULL_DISABLED
-	if built[0].get_surface_count() > 1:
-		body.set_surface_override_material(1, glass)
-	root.add_child(body)
-	var front: Array[Node3D] = []
-	if _wheel_mesh == null:
-		_wheel_mesh = _build_wheel()
-	var tyre_mat := StandardMaterial3D.new()
-	tyre_mat.vertex_color_use_as_albedo = true
-	tyre_mat.roughness = 0.9
-	for w in built[1]:
-		var wn := MeshInstance3D.new()
-		wn.mesh = _wheel_mesh
-		wn.material_override = tyre_mat
-		wn.scale = Vector3(w[2], w[2], w[3])  # radius, radius, width
-		var pivot := Node3D.new()
-		pivot.position = Vector3(w[0], w[2], w[1])
-		pivot.add_child(wn)
-		if w[1] < 0.0:
-			wn.rotation.y = PI  # hub caps outward
-		root.add_child(pivot)
-		if w[0] > 0.0:
-			front.append(pivot)
+	var id: String = Garage.MODELS[clampi(model, 0, Garage.MODELS.size() - 1)].id
+	if not LIVERY.has(id):  # a retired car: no model, never raced
+		id = Garage.MODELS[Garage.STARTER].id
+	var root: Node3D = (load("res://cars/models/%s.glb" % id) as PackedScene).instantiate()
+	var paint := ShaderMaterial.new()
+	paint.shader = CAR_SHADER
+	paint.set_shader_parameter("paint", Color(col, 1.0))
+	paint.set_shader_parameter("painted", 1.0)
+	paint.set_shader_parameter("stripe_col", stripe_for(col))
+	var lv: Dictionary = LIVERY[id]
+	paint.set_shader_parameter("stripes", Vector2(lv.stripes[0], lv.stripes[1]))
+	var cell := NUMBERS.find(lv.number[0])
+	paint.set_shader_parameter("number_at", Vector2(lv.number[1], lv.number[2]))
+	paint.set_shader_parameter("number_cell", Vector2(cell % int(NUMBER_GRID.x), cell / int(NUMBER_GRID.x)))
+	paint.set_shader_parameter("numbers", NUMBER_TEX)
+	var details := ShaderMaterial.new()
+	details.shader = CAR_SHADER
+	for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		for k in mi.mesh.get_surface_count():
+			mi.set_surface_override_material(k, paint if mi.mesh.surface_get_material(k).resource_name == "Paint" else details)
+	var front: Array[Node3D] = [root.find_child("Wheel_FL", true, false), root.find_child("Wheel_FR", true, false)]
 	root.set_meta("front", front)
+	root.set_meta("mats", [paint, details])
 	return root
 
 
-## A car's body material (the car shader).
-static func _car_mat(car: Node3D) -> ShaderMaterial:
-	for n in car.get_children():
-		if n is MeshInstance3D:
-			return (n as MeshInstance3D).get_surface_override_material(0) as ShaderMaterial
-	return null
-
-
-static func car_shader() -> Shader:
-	if _car_shader:
-		return _car_shader
-	_car_shader = Shader.new()
-	_car_shader.code = """
-shader_type spatial;
-render_mode diffuse_lambert, cull_disabled;
-// A car's 3D body wearing its own picture (shaders/car_paint.gdshader's tint): seen from above,
-// the drawing is mapped straight down onto it; the sides take the colour just inside the edge, so
-// lamps and paint run down them.
-uniform sampler2D tex : filter_linear_mipmap;
-uniform sampler2D mask : filter_linear_mipmap;
-uniform vec4 paint : source_color = vec4(1.0, 0.48, 0.1, 1.0);
-uniform float ref = 0.70;
-uniform float depth = 0.6;
-// at night a car catches the light of the night's light map (lamps, every car's headlights and
-// its own glow; Night), as the ground does, read at the car's place on the map: the cars are lit
-// by the circuit's lamps and each other's beams for the price of one texture lookup (Guillaume,
-// 2026-12-16: "Cars too dark at night", and he expected the lamps and headlights to light them)
-uniform sampler2D night_tex : filter_linear;
-uniform float night_on = 0.0;
-uniform vec3 night_u;  // map point (x, y, 1) -> the light map's u, v
-uniform vec3 night_v;
-// by day the sun and the white ambient leave the paint at about 80% of its picked colour, duller
-// than the flat view and than the same car at night (Guillaume, 2026-12-17: "in daylight the car
-// colours are quite dull while racing"): a share of the body's own colour shines, most where the
-// sun hits it. A flat lift made the paint look "a bit flat" (2026-12-18); a clear-coat shine
-// "looks fake", he asked for ambient occlusion and "no shininess": by day the body darkens softly
-// where it meets its own edges and the cabin, and lower down the sides.
-uniform float day_lift = 0.8;
-uniform sampler2D ao_tex : filter_linear, hint_default_white;
-uniform vec3 sun_dir = vec3(-0.36, 0.8, -0.48);  // toward the sun (View3D.SUN)
-varying vec3 v_wn;
-varying vec2 puv;
-varying vec2 luv;
-varying float v_side;
-varying float v_h;
-void vertex() {
-	vec2 p = VERTEX.xz;
-	float s = clamp(1.0 - abs(NORMAL.y), 0.0, 1.0);
-	p -= normalize(NORMAL.xz + vec2(1e-5)) * 0.16 * s;
-	puv = vec2(p.x / 5.0 + 0.5, p.y / 2.5 + 0.5);
-	v_side = s;
-	v_h = VERTEX.y;
-	v_wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
-	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	luv = vec2(dot(vec3(wp.xz, 1.0), night_u), dot(vec3(wp.xz, 1.0), night_v));
-}
-vec3 to_linear(vec3 c) { return pow(c, vec3(2.2)); }
-void fragment() {
-	vec4 c = texture(tex, puv);
-	float m = texture(mask, puv).r;
-	vec3 pc = pow(paint.rgb, vec3(1.0 / 2.2));  // the paint uniform arrives linear
-	float lum = dot(c.rgb, vec3(0.299, 0.587, 0.114));
-	float s = mix(1.0, lum / ref, depth);
-	vec3 base = pc * clamp(s, 0.0, 1.0);
-	base = mix(base, vec3(1.0), clamp((s - 1.0) * 0.8, 0.0, 0.35));
-	float hl = clamp((lum - 0.85) / 0.15, 0.0, 1.0);
-	vec3 painted = mix(base, vec3(1.0), hl);
-	vec3 col = mix(c.rgb, painted, m);
-	if (c.a < 0.3) { col = mix(pc, vec3(0.1), 0.3); }
-	// the sides: a dark trim strip in the picture would make a black wall of a bumper; keep it
-	// mostly paint, lamps and light trim still show
-	float lumc = dot(col, vec3(0.299, 0.587, 0.114));
-	col = mix(col, pc * 0.75, v_side * (1.0 - m) * smoothstep(0.3, 0.08, lumc) * 0.75);
-	// the sills are darker
-	col *= mix(1.0, 0.55, v_side * (1.0 - smoothstep(0.15, 0.45, v_h)));
-	vec3 n = normalize(v_wn);
-	float sunk = clamp(dot(n, normalize(sun_dir)), 0.0, 1.0);
-	if (night_on <= 0.0) {
-		// baked ambient occlusion (Garage.ao): the body's edges and the paint round the glass
-		float ao = mix(0.6, 1.0, smoothstep(0.3, 0.9, texture(ao_tex, puv).r));
-		// the sides see less sky the lower they go
-		ao *= mix(1.0, mix(0.7, 1.0, smoothstep(0.1, 0.6, v_h)), v_side);
-		// toward a deeper, richer paint rather than grey (Guillaume, 2026-12-18: "un tout petit
-		// peu grisâtre")
-		float occ = (1.0 - ao) / 0.4;
-		vec3 rich = col * col / max(max(col.r, max(col.g, col.b)), 0.01);
-		col = mix(col, rich, clamp(occ * m * 0.65, 0.0, 1.0)) * mix(1.0, ao, 0.85);
-	}
-	ALBEDO = to_linear(col);
-	if (night_on > 0.0) {
-		EMISSION = ALBEDO * texture(night_tex, clamp(luv, vec2(0.0), vec2(1.0))).rgb * night_on;
-	} else {
-		// the lift follows the sun, so the shaded flanks stay darker than the lit top
-		EMISSION = ALBEDO * day_lift * mix(0.3, 1.0, sunk);
-	}
-	ROUGHNESS = 0.85;  // matt paint, no shine (Guillaume, 2026-12-18)
-	SPECULAR = 0.2;
-}
-"""
-	return _car_shader
-
-
-static func _pts(flat: Array) -> PackedVector2Array:
-	var out := PackedVector2Array()
-	for k in range(0, flat.size(), 2):
-		out.append(Vector2(flat[k], flat[k + 1]))
-	return out
-
-
-## Every k-th point of a dense outline (the designs' curves have hundreds).
-static func _thin(p: PackedVector2Array, keep: int) -> PackedVector2Array:
-	if p.size() <= keep:
-		return p
-	var out := PackedVector2Array()
-	var step := float(p.size()) / keep
-	for k in keep:
-		out.append(p[int(k * step)])
-	return out
-
-
-## Resampled to n points evenly along its length, starting from its frontmost point.
-static func _resample(p: PackedVector2Array, n: int) -> PackedVector2Array:
-	var start := 0
-	for k in p.size():
-		if p[k].x > p[start].x + 1e-4 or (absf(p[k].x - p[start].x) < 1e-4 and absf(p[k].y) < absf(p[start].y)):
-			start = k
-	var q := PackedVector2Array()
-	for k in p.size():
-		q.append(p[(start + k) % p.size()])
-	q.append(q[0])
-	var total := 0.0
-	for k in q.size() - 1:
-		total += q[k].distance_to(q[k + 1])
-	var out := PackedVector2Array()
-	var seg := 0
-	var acc := 0.0
-	for k in n:
-		var want := total * k / n
-		while seg < q.size() - 2 and acc + q[seg].distance_to(q[seg + 1]) < want:
-			acc += q[seg].distance_to(q[seg + 1])
-			seg += 1
-		var l := q[seg].distance_to(q[seg + 1])
-		out.append(q[seg].lerp(q[seg + 1], 0.0 if l < 1e-6 else (want - acc) / l))
-	return out
-
-
-static func _ccw(p: PackedVector2Array) -> PackedVector2Array:
-	var a := 0.0
-	for k in p.size():
-		var q := p[(k + 1) % p.size()]
-		a += p[k].x * q.y - q.x * p[k].y
-	if a < 0.0:
-		p.reverse()
-	return p
-
-
-## Outward normals of a polygon's corners (counter-clockwise in x, y).
-static func _normals(p: PackedVector2Array) -> PackedVector2Array:
-	var out := PackedVector2Array()
-	for k in p.size():
-		var a := p[(k - 1 + p.size()) % p.size()]
-		var b := p[(k + 1) % p.size()]
-		var t := (b - a).normalized()
-		out.append(Vector2(t.y, -t.x))
-	return out
-
-
-static func build_car_mesh(id: String, cls: String) -> Array:
-	var sp: Dictionary = CarShapes.SHAPES.get(id, {})
-	var dims: Array = CLASS_3D.get(cls, CLASS_3D.street)
-	var sill: float = dims[0]
-	var waist: float = dims[1]
-	var roof_h: float = dims[2]
-	var drop: float = dims[3]
-	var wr: float = dims[4]
-	var outline: PackedVector2Array
-	if sp.has("outline"):
-		outline = _ccw(_thin(_pts(sp.outline), 72))
-	else:  # a retired car drawn before the designs: a rounded box
-		outline = _ccw(PackedVector2Array(World.round_rect_points(Rect2(-2.2, -0.9, 4.4, 1.8), 0.4)))
-	var xf := -INF
-	var xr := INF
-	var hw := 0.0
-	for p in outline:
-		xf = maxf(xf, p.x)
-		xr = minf(xr, p.x)
-		hw = maxf(hw, absf(p.y))
-	var L := xf - xr
-	var top_h := func(x: float) -> float:
-		return waist - drop * smoothstep(xf - 0.32 * L, xf, x) - drop * 0.4 * smoothstep(xr + 0.12 * L, xr, x)
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var nrm := _normals(outline)
-	var n := outline.size()
-	# rings round the body: tucked under at the sill, full width, a rounded shoulder, inset at the top
-	var rings := []  # [points, heights (per point), normal tilt]
-	var r_sill := PackedVector2Array()
-	var r_low := PackedVector2Array()
-	var r_sh := PackedVector2Array()
-	var r_top := PackedVector2Array()
-	for k in n:
-		r_sill.append(outline[k] - nrm[k] * 0.06)
-		r_low.append(outline[k])
-		r_sh.append(outline[k] - nrm[k] * 0.02)
-		r_top.append(outline[k] - nrm[k] * 0.1)
-	var hs := func(_p: Vector2) -> float: return sill
-	var hl := func(_p: Vector2) -> float: return sill + 0.1
-	var hsh := func(p: Vector2) -> float: return top_h.call(p.x) - 0.1
-	var ht := func(p: Vector2) -> float: return top_h.call(p.x)
-	rings = [[r_sill, hs, -0.6], [r_low, hl, 0.0], [r_sh, hsh, 0.25], [r_top, ht, 1.1]]
-	for ri in rings.size() - 1:
-		var A: PackedVector2Array = rings[ri][0]
-		var B: PackedVector2Array = rings[ri + 1][0]
-		var ha: Callable = rings[ri][1]
-		var hb: Callable = rings[ri + 1][1]
-		var ta: float = rings[ri][2]
-		var tb: float = rings[ri + 1][2]
-		for k in n:
-			var k2 := (k + 1) % n
-			var na := Vector3(nrm[k].x * cos(ta), sin(ta), nrm[k].y * cos(ta)).normalized()
-			var na2 := Vector3(nrm[k2].x * cos(ta), sin(ta), nrm[k2].y * cos(ta)).normalized()
-			var nb := Vector3(nrm[k].x * cos(tb), sin(tb), nrm[k].y * cos(tb)).normalized()
-			var nb2 := Vector3(nrm[k2].x * cos(tb), sin(tb), nrm[k2].y * cos(tb)).normalized()
-			var a0 := v3(A[k], ha.call(A[k]))
-			var a1 := v3(A[k2], ha.call(A[k2]))
-			var b0 := v3(B[k], hb.call(B[k]))
-			var b1 := v3(B[k2], hb.call(B[k2]))
-			# counter-clockwise outline in x, z seen from above (y up) -> this order faces out
-			for vn in [[a0, na], [b1, nb2], [a1, na2], [a0, na], [b0, nb], [b1, nb2]]:
-				st.set_normal(vn[1])
-				st.add_vertex(vn[0])
-	# the top: the inset outline, triangulated, at the waist (lower toward the nose)
-	var tri := _fan(r_top)
-	var topc := _with_centre(r_top)
-	var sillc := _with_centre(r_sill)
-	for k in range(0, tri.size(), 3):
-		for v in [tri[k], tri[k + 2], tri[k + 1]]:
-			st.set_normal(Vector3.UP)
-			st.add_vertex(v3(topc[v], ht.call(topc[v])))
-	# the underside, so nothing shows through from a low angle
-	for k in range(0, tri.size(), 3):
-		for v in [tri[k], tri[k + 1], tri[k + 2]]:
-			st.set_normal(Vector3.DOWN)
-			st.add_vertex(v3(sillc[v], sill))
-	# a wing on two posts
-	if sp.has("wing"):
-		var w: Array = sp.wing
-		var x0: float = w[1]
-		var x1: float = w[0]
-		var whw: float = w[2]
-		var wh: float = top_h.call(x0) + 0.32
-		var wb := PackedVector2Array([Vector2(x0, -whw), Vector2(x1, -whw), Vector2(x1, whw), Vector2(x0, whw)])
-		_box_mesh(st, wb, wh - 0.05, wh)
-		for sg in [-0.55, 0.55]:
-			var c := Vector2((x0 + x1) * 0.5, sg * whw)
-			_box_mesh(st, PackedVector2Array([c + Vector2(-0.06, -0.03), c + Vector2(0.06, -0.03), c + Vector2(0.06, 0.03), c + Vector2(-0.06, 0.03)]), top_h.call(c.x) - 0.05, wh - 0.05)
-	st.index()
-	var mesh := st.commit()
-	# the glasshouse: from the glass outline at the waist up to the roof (surface 1: glass), and
-	# the roof itself in the body's material (its picture shows the roof)
-	if sp.has("glass") and not sp.has("cockpit"):
-		var g := _resample(_ccw(_pts(sp.glass)), 32)
-		var rf: PackedVector2Array
-		if sp.has("roof"):
-			rf = _resample(_ccw(_pts(sp.roof)), 32)
-		else:
-			var cen := Vector2.ZERO
-			for p in g:
-				cen += p
-			cen /= g.size()
-			rf = PackedVector2Array()
-			for p in g:
-				rf.append(cen + (p - cen) * Vector2(0.55, 0.85))
-		var gst := SurfaceTool.new()
-		gst.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var base: float = waist - 0.03
-		for k in g.size():
-			var k2 := (k + 1) % g.size()
-			var a0 := v3(g[k], base)
-			var a1 := v3(g[k2], base)
-			var b0 := v3(rf[k], roof_h)
-			var b1 := v3(rf[k2], roof_h)
-			var nn := (b1 - a0).cross(a1 - a0).normalized()
-			if nn.y < 0.0:
-				nn = -nn
-			for v in [a0, b1, a1, a0, b0, b1]:
-				gst.set_normal(nn)
-				gst.add_vertex(v)
-		gst.commit(mesh)
-		var rst := SurfaceTool.new()
-		rst.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var rt := _fan(rf)
-		var rfc := _with_centre(rf)
-		for k in range(0, rt.size(), 3):
-			for v in [rt[k], rt[k + 2], rt[k + 1]]:
-				rst.set_normal(Vector3.UP)
-				rst.add_vertex(v3(rfc[v], roof_h))
-		# merge the roof into the body surface (same material): rebuild surface 0 with it
-		var body_arr := mesh.surface_get_arrays(0)
-		var roof_arr := rst.commit_to_arrays()
-		var glass_arr := mesh.surface_get_arrays(1)
-		mesh = ArrayMesh.new()
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _join(body_arr, roof_arr))
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, glass_arr)
-	elif sp.has("glass"):
-		# an open car: just the windscreen, leaning back
-		var g2 := _ccw(_pts(sp.glass))
-		var gst2 := SurfaceTool.new()
-		gst2.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var fx := -INF
-		for p in g2:
-			fx = maxf(fx, p.x)
-		var hy := 0.0
-		for p in g2:
-			hy = maxf(hy, absf(p.y))
-		var a0 := Vector3(fx, waist, -hy)
-		var a1 := Vector3(fx, waist, hy)
-		var b0 := Vector3(fx - 0.22, waist + 0.3, -hy * 0.92)
-		var b1 := Vector3(fx - 0.22, waist + 0.3, hy * 0.92)
-		var nn2 := (a1 - a0).cross(b0 - a0).normalized()
-		for v in [a0, b0, a1, a1, b0, b1]:
-			gst2.set_normal(nn2 if nn2.x > 0.0 else -nn2)
-			gst2.add_vertex(v)
-		gst2.commit(mesh)
-	# wheels: the design's own (buggies, pickups) or under the arches
-	var wheels := []
-	if sp.has("wheels"):
-		for w in sp.wheels:
-			var rad: float = w[2] * 0.5
-			var wid: float = w[3]
-			for sg in [-1.0, 1.0]:
-				wheels.append([w[0], sg * w[1], rad, wid])
-	else:
-		var wid2 := 0.26
-		for x in [xf - 0.21 * L, xr + 0.2 * L]:
-			var half_at := 0.0
-			for p in outline:
-				if absf(p.x - x) < 0.25:
-					half_at = maxf(half_at, absf(p.y))
-			if half_at <= 0.0:
-				half_at = hw
-			for sg in [-1.0, 1.0]:
-				wheels.append([x, sg * (half_at - wid2 * 0.5 - 0.03), wr, wid2])
-	return [mesh, wheels]
-
-
-## Triangles fanned from the polygon's centre (index p.size(): the caller appends the centre). The
-## outlines are star-shaped round their middle, and this never fails on a pinched nose the way
-## Geometry2D.triangulate_polygon can.
-static func _fan(p: PackedVector2Array) -> PackedInt32Array:
-	var out := PackedInt32Array()
-	for k in p.size():
-		out.append_array([p.size(), k, (k + 1) % p.size()])
-	return out
-
-
-static func _with_centre(p: PackedVector2Array) -> PackedVector2Array:
-	var c := Vector2.ZERO
-	for q in p:
-		c += q
-	var out := p.duplicate()
-	out.append(c / maxf(1.0, p.size()))
-	return out
-
-
-static func _join(a: Array, b: Array) -> Array:
-	var out := []
-	out.resize(Mesh.ARRAY_MAX)
-	var va: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
-	var na: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
-	var ia: PackedInt32Array = a[Mesh.ARRAY_INDEX] if a[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
-	var vb: PackedVector3Array = b[Mesh.ARRAY_VERTEX]
-	var nb: PackedVector3Array = b[Mesh.ARRAY_NORMAL]
-	if ia.is_empty():
-		for k in va.size():
-			ia.append(k)
-	var base := va.size()
-	var v := va.duplicate()
-	v.append_array(vb)
-	var nn := na.duplicate()
-	nn.append_array(nb)
-	var idx := ia.duplicate()
-	for k in vb.size():
-		idx.append(base + k)
-	out[Mesh.ARRAY_VERTEX] = v
-	out[Mesh.ARRAY_NORMAL] = nn
-	out[Mesh.ARRAY_INDEX] = idx
-	return out
-
-
-## A thin flat box over a footprint (a wing, a post), flat-shaded, in the body's material.
-static func _box_mesh(st: SurfaceTool, fp: PackedVector2Array, h0: float, h1: float) -> void:
-	fp = _ccw(fp)
-	var tri := _fan(fp)
-	var fpc := _with_centre(fp)
-	for k in range(0, tri.size(), 3):
-		for v in [tri[k], tri[k + 2], tri[k + 1]]:
-			st.set_normal(Vector3.UP)
-			st.add_vertex(v3(fpc[v], h1))
-	for k in fp.size():
-		var a := fp[k]
-		var b := fp[(k + 1) % fp.size()]
-		var e := (b - a).normalized()
-		var nn := Vector3(e.y, 0.0, -e.x)
-		for v in [v3(a, h0), v3(b, h1), v3(b, h0), v3(a, h0), v3(a, h1), v3(b, h1)]:
-			st.set_normal(nn)
-			st.add_vertex(v)
-
-
-## A wheel of radius 1 and width 1 (scaled per car), axle along z: a dark tyre, a grey hub.
-static func _build_wheel() -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var segs := 14
-	var tyre := Color("#1d1f22")
-	var hub := Color("#8a9099")
-	for s in segs:
-		var a0 := TAU * s / segs
-		var a1 := TAU * (s + 1) / segs
-		var p0 := Vector2(cos(a0), sin(a0))
-		var p1 := Vector2(cos(a1), sin(a1))
-		var n := Vector3((p0.x + p1.x) * 0.5, (p0.y + p1.y) * 0.5, 0.0).normalized()
-		st.set_color(tyre)
-		st.set_normal(n)
-		for v in [Vector3(p0.x, p0.y, -0.5), Vector3(p1.x, p1.y, 0.5), Vector3(p1.x, p1.y, -0.5), Vector3(p0.x, p0.y, -0.5), Vector3(p0.x, p0.y, 0.5), Vector3(p1.x, p1.y, 0.5)]:
-			st.add_vertex(v)
-		for side in [-1.0, 1.0]:
-			st.set_normal(Vector3(0, 0, side))
-			var c := hub if side > 0.0 else tyre
-			st.set_color(tyre)
-			var tri := [Vector3(0, 0, side * 0.5), Vector3(p0.x, p0.y, side * 0.5), Vector3(p1.x, p1.y, side * 0.5)]
-			if side < 0.0:
-				tri = [tri[0], tri[2], tri[1]]
-			for v in tri:
-				st.add_vertex(v)
-			st.set_color(c)
-			var hubt := [Vector3(0, 0, side * 0.51), Vector3(p0.x * 0.6, p0.y * 0.6, side * 0.51), Vector3(p1.x * 0.6, p1.y * 0.6, side * 0.51)]
-			if side < 0.0:
-				hubt = [hubt[0], hubt[2], hubt[1]]
-			for v in hubt:
-				st.add_vertex(v)
-	return st.commit()
+## White stripes, dark ones on the light paints.
+static func stripe_for(col: Color) -> Color:
+	return Color("#23262d") if col.get_luminance() > 0.6 else Color("#f6f4ec")

@@ -9,7 +9,7 @@ extends RefCounted
 ## 2026-12-12: "Remove" the races, cups and time trial; git history keeps the racing presets
 ## Easy / Medium / Hard). The car always accelerates by itself; a tap turns gently, holding turns
 ## harder and the tail steps out. Past the slide point the wheel asks for a slide angle and the nose
-## settles on it (`hold_*`). No boost after a drift (Guillaume removed it, 2026-12-06). Walls never
+## settles on it (`hold_*`). The model under these numbers is Skidit clean (`CLEAN`, `clean_rates`). No boost after a drift (Guillaume removed it, 2026-12-06). Walls never
 ## stop you: they turn you along the road.
 const TUNING := {
 	"top": 37.0,         # top speed on the road (m/s)
@@ -19,47 +19,24 @@ const TUNING := {
 	"drift": 2.35,       # turn rate while drifting (rad/s)
 	"drift_delay": 0.5,  # seconds of holding a turn to reach the tightest, sliding turn
 	"slide": 2.6,        # how fast the direction of travel follows the nose in a drift
-	"assist": 0.75,      # eases the nose along the road when you don't steer (0 = off)
 	"grip_g": 1.35,      # tyre grip on clean rubbered road, in g: caps how fast the car can change direction
 	# (1.5 until 2026-12-16, Guillaume: "I want more drift": less grip, so the car slides wider and more)
-	"slide_drag": 0.7,   # how much a sideways slide scrubs speed (fraction of grip)
 	"draft": 0.09,       # top speed gained right behind another car
 	"dirt": 0.18,        # grip lost on fully dirty road
 	"rubber": 0.07,      # grip lost on road black with skid marks (slightly; dirt is worse)
 	"offline": 0.05,     # grip lost off the rubbered racing line (dust)
-	"bite": 2.0,         # turning harder than the tyres hold: they scrub this much speed (m/s per second), so the car tightens its line instead of running wide
 	"loose": 0.7,        # grip on a gravel road, as a share of tarmac; rally cars keep more
 	"loose_k": 0.85,     # and a little less again: dirt is "more progressive because you have less grip"
 	"catch": 4.0,        # with no input, how fast the car straightens its own slide
-	"catch_mul": 0.65,   # x every class's catch: a slide lingers after you ease off ("I want more drift")
 	"grass_mu": 0.55,    # grip on the grass
 	"grass_top": 17.0,   # top speed on the grass (m/s)
 	"top_k": 1.0,        # the car class's share of the top speed
 	"spin": 0.8,         # rad of slide where the nose stops swinging further (the Angle rating widens it)
-	"lift": 0.5,         # a held hard turn keeps the throttle half on, so a slide is driven, not bogged
-	# a powered drift (Guillaume, 2026-12-16: "I'm not having as much fun as I hoped going around the
-	# corners"). A thumb in a bend sat at 11-13 m/s for 5-8 s: the slide scrubbed ~7 m/s every second
-	# and the throttle lifted. Now, once the car is properly sideways, the throttle stays on and the
-	# rear wheels push the nose's way, so part of the drive bends the path into the bend: more angle
-	# turns the car tighter instead of only slowing it. The drift carries speed and the angle is a tool.
-	# power_slide = share of the slide scrub left while sideways (1 = the old scrub); power_turn = m/s^2
-	# of drive turned into cornering at 45 degrees of slide (x the ground's grip)
-	"power_brake": 0.2,  # rad under full lock (the spin guard) where the speed keeping starts to fade
-	# full lock is the hairpin brake (Guillaume, 2026-12-18: "I want tighter bends and hairpins"): a
-	# drift keeps its speed, so a car arriving at a hairpin had no way to slow for it and ran wide.
-	# Wheel at full lock and the slide within lock_from (rad) of the spin guard: m/s^2 more scrub.
-	"lock_brake": 10.0, "lock_from": 0.12,
-	"power_slide_tarmac": 0.7, "power_gas_tarmac": 1.0, "power_turn_tarmac": 10.0,
-	# dirt and ice keep more of their scrub and lift (the scrub is how you slow on loose ground: with
-	# the tarmac numbers a clumsy test thumb went off half as often again on dirt and twice on ice)
-	"power_slide_gravel": 0.85, "power_gas_gravel": 0.3, "power_turn_gravel": 10.0,
-	"power_slide_ice": 1.0, "power_gas_ice": 0.0, "power_turn_ice": 10.0,
 	# how the tail lets go, per surface (Guillaume, 2026-12-12: "asphalt should stick, and when you
 	# go into drift, should be quite sudden"; dirt "more progressive because you have less grip"):
-	# onset = the curve of the hold-to-slide ramp, slide_from = where on it the slide starts,
-	# kick = turn rate once it lets go
-	"onset_tarmac": 3.2, "slide_from_tarmac": 0.62, "kick_tarmac": 1.35,
-	"onset_gravel": 0.7, "slide_from_gravel": 0.3, "kick_gravel": 0.8,
+	# onset = the curve of the key's hold-to-slide ramp
+	"onset_tarmac": 3.2,
+	"onset_gravel": 0.7,
 	# dirt runs at this share of the top speed (Guillaume, 2026-12-13: "It's too hard to stay on track
 	# on dirt"). Same grip and slide, so it stays loose and progressive, but the car reaches each bend
 	# slower: a late, wobbly test thumb went off 17 times in two laps at full speed, 7 here (tarmac: 8.5).
@@ -69,14 +46,14 @@ const TUNING := {
 	"wheel_from_tarmac": 0.34, "angle_from_tarmac": 0.3, "hold_tarmac": 6.0,
 	# one curve (2026-12-20): the share of `wheel_from` where the tail starts to step out, the same
 	# wheel going in and coming out (tarmac late and quick, loose ground early and gradual)
-	"slide_lo_tarmac": 0.5, "slide_lo": 0.4, "one_curve": 1.0,
+	"slide_lo_tarmac": 0.5, "slide_lo": 0.4,
 	"wheel_from_gravel": 0.15, "angle_from_gravel": 0.1, "hold_gravel": 3.5,
 	# ice (Guillaume, 2026-12-15: dedicated ice tracks and ice cars). Little grip, so the tail lets go
 	# early and gently, the slide swings in slowly and floats long, and it scrubs little speed: you
 	# set the car up early and carry the slide. Slower everywhere, so a thumb can place it.
 	"ice": 0.42,         # grip on ice, as a share of tarmac; ice cars on studded tyres keep more
 	"top_ice": 0.77,
-	"onset_ice": 0.55, "slide_from_ice": 0.22, "kick_ice": 0.72,
+	"onset_ice": 0.55,
 	"wheel_from_ice": 0.14, "angle_from_ice": 0.14, "hold_ice": 2.6,
 }
 
@@ -407,15 +384,6 @@ class Car:
 	var throttle := 1.0
 	var was_off := false
 	var level := 0  # 1 on a bridge
-	# realistic physics only (Sim._step_real)
-	var delta := 0.0  # front wheel angle (rad, + = right)
-	var ax := 0.0     # longitudinal acceleration felt by the body (weight transfer)
-	var stuck_t := 0.0
-	var help_i := 0.0  # countersteer help's integral (Sim._step_real)
-	var slide_dir := 0  # the drift it is in (+1 nose right of travel, 0 none), latched
-	var want_f := 0.0  # the slide angle asked for, smoothed
-	var slip_last := 0.0  # the slide angle a step ago
-	var slip_rate := 0.0  # how fast it moves (rad/s, smoothed)
 
 
 class Race:
@@ -883,259 +851,15 @@ static func locate(t: Track, px: float, py: float, hint := -1, window := 40) -> 
 # ---------------------------------------------------------------------------------------
 # Car handling
 
-## Traction: the most the car's speed can grow per second (Skidit model).
-static func launch_cap(tun: Dictionary, s: float) -> float:
-	return (tun.get("launch", 99.0) + tun.get("launch_s", 0.0) * s) * tun.accel / 0.42
-
-
 static func step_car(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
-	if tun.get("physics", "") == "real":
-		_step_real(c, dt, tun, t)
-		return
-	if tun.get("physics", "") == "clean":
-		_step_clean(c, dt, tun, t)
-		return
-	# collisions may have changed the velocity: read it back
-	c.s = sqrt(c.vx * c.vx + c.vy * c.vy)
-	if c.s > 0.05:
-		c.va = atan2(c.vy, c.vx)
-
-	var loc := locate(t, c.x, c.y, c.idx, 20)
-	c.idx = loc[0]
-	c.off = loc[1]
-	c.level = t.over[c.idx] if t.over.size() > c.idx else 0
-	var ao := absf(c.off)
-	c.surface = "road" if ao <= t.half else ("kerb" if ao <= t.half + 1.4 and t.kerb_side[c.idx] == int(signf(c.off)) else ("apron" if ao <= t.half + t.apron else "grass"))
-	var tangent := t.heading(c.idx)
-
-	var steer := clampf(c.in_steer, -1.0, 1.0)
-	var dir := 0 if absf(steer) < 0.06 else int(signf(steer))
-
-	# how long the turn has been held: a tap turns gently, holding turns harder and harder,
-	# and past a point the tail steps out (the slide is a result of holding, not a mode)
-	if dir != 0 and dir == c.hold_dir:
-		c.hold_t += dt
-	else:
-		c.hold_t = dt if dir != 0 else 0.0
-		c.hold_dir = dir
-	# how the tail lets go, per surface: a high "onset" holds grip and then lets go at once
-	# (tarmac), a low one slides early and builds (dirt)
-	var ground := ground_of(t.def)
-	var gravel := ground == "gravel"
-	var onset: float = gk(tun, "onset", ground)
-	var ramp := 0.0 if dir == 0 else minf(1.0, 0.3 + 0.7 * pow(minf(1.0, c.hold_t / tun.drift_delay), onset))
-	# analog input (the touch slide): how far you slide is how hard you turn; a deep slide drifts
-	if c.in_analog:
-		ramp = 0.0 if absf(steer) < 0.06 else minf(1.0, 0.3 + 0.7 * pow((absf(steer) - 0.06) / 0.94, 1.3))
-
-	var mu := _ground_mu(c, dt, tun, t, ground)
-
-	# speed: always accelerating toward a top speed; holding a hard turn lifts off the throttle
-	c.throttle = 1.0 - tun.lift * maxf(0.0, (ramp - 0.55) / 0.45)
-	# sideways in the turn's direction: a driven drift, throttle back on
-	var bs0 := wrap_angle(c.h - c.va)
-	var sideways := clampf((absf(bs0) - 0.15) / 0.25, 0.0, 1.0) if dir == int(signf(bs0)) and c.s > 9.0 and c.surface != "grass" else 0.0
-	sideways *= tun.get("power", 1.0)  # 0 = the old unpowered drift (tools/probe/power_drift.gd)
-	# ...but the last of the angle, up to full lock, is the brake: the slide scrubs and the throttle
-	# lifts as before, so a hairpin is still made by throwing the car fully sideways
-	var keep := sideways * clampf((tun.spin - absf(bs0)) / tun.get("power_brake", 0.2), 0.0, 1.0)
-	c.throttle = lerpf(c.throttle, 1.0, keep * gk(tun, "power_gas", ground))
-	var top: float = tun.top * tun.top_k * c.skill * (1.0 + tun.draft * c.draft)
-	top *= tun.get("top_" + ground, 1.0)  # loose ground (dirt, ice): the car runs slower into the bends
-	if c.surface == "grass":
-		top = tun.grass_top
-	var rate: float
-	var s_was := c.s
-	if c.s < top:
-		rate = tun.accel * (1.0 + c.draft) * c.throttle
-	else:
-		rate = 2.2 if c.surface == "grass" else 1.8  # back down to top speed (off a slipstream, onto grass)
-	c.s += (top - c.s) * minf(1.0, rate * dt)
-	if c.s < top and c.throttle > 0.5:
-		c.s = minf(top, c.s + 2.5 * dt)  # a firm push off the line
-	# the tyres can only push so hard (Guillaume, 2026-12-20, liked the realistic model's slower
-	# pull: 0-100 km/h took 2.5 s here, 4.9 s there). The pull above toward top speed is strongest
-	# from low speed (1.6 g off the line); traction caps it at `launch` m/s^2 (x the class's accel),
-	# so the start and the exit of a slow hairpin build up, while at drift pace (over ~70 km/h) the
-	# pull is as before and a slide still carries its speed.
-	c.s = minf(c.s, s_was + launch_cap(tun, s_was) * dt) if c.s > s_was else c.s
-
-	# turning: from a gentle grip turn (tap) up to a tight sliding turn (held)
-	var speed_k := minf(1.0, c.s / 9.0)
-	var w_grip: float = tun.grip * 1.6 / (1.0 + c.s / 28.0)
-	# a gentle turn stays within what the tyres can hold here (fast and planted when gripping)
-	w_grip = minf(w_grip, tun.grip_g * G * mu / maxf(c.s, 4.0) * 0.95)
-	var w_max: float = maxf(w_grip, tun.drift * gk(tun, "kick", ground))
-	var w := dir * speed_k * (w_grip + (w_max - w_grip) * maxf(0.0, (ramp - 0.3) / 0.7)) * ramp
-	var w_cmd := w  # the grip turn the wheel asks for (the one-curve wheel below starts from it)
-	# assist: not steering, nose near the road's direction: ease it along the road
-	if dir == 0 and tun.assist > 0.0 and c.surface != "grass":
-		var e0 := wrap_angle(tangent - c.h)
-		if absf(e0) < 0.5:
-			w += clampf(e0 * 3.0, -0.8, 0.8) * tun.assist
-	# hard turns scrub speed: tight corners slow you down by themselves
-	c.s *= 1.0 - maxf(0.0, ramp - 0.4) * 0.22 * dt * minf(1.0, c.s / 25.0) * (1.0 - keep)
-	# spin guard: past ~45 degrees of slide the nose stops swinging further; and with no
-	# input the car catches its own slide (the nose swings back to where it is going)
-	var bs := wrap_angle(c.h - c.va)
-	if dir == 0 and absf(bs) > 0.05:
-		w -= clampf(bs * tun.catch * tun.get("catch_mul", 1.0), -2.5, 2.5)
-	var guard: float = tun.spin  # the car's Angle rating widens it
-	if signf(w) == signf(bs) and absf(bs) > guard:
-		w *= maxf(0.0, 1.0 - (absf(bs) - guard) / 0.4)
-	var from: float = gk(tun, "slide_from", ground)
-	# how far the tyres can bend the path this frame: lateral acceleration <= grip
-	var max_dva: float = tun.grip_g * G * mu / maxf(c.s, 4.0) * dt
-	# the drive pushes the nose's way: in a slide part of it bends the path into the bend
-	var pw: float = gk(tun, "power_turn", ground) * sideways * minf(1.0, absf(sin(bs)) / 0.707) * mu
-	max_dva += pw / maxf(c.s, 4.0) * dt
-	# The wheel holds the slide angle (Guillaume, 2026-12-12: "I was imagining bliss
-	# while chasing the right angle ... I'm struggling"). Without this the wheel sets how fast the
-	# nose swings, while the tyres cap how fast the path can follow: any wheel past the grip limit
-	# makes the angle grow until the spin guard (a 9 degree finger move went from 8 to 47 degrees of
-	# slide), so no thumb position held an angle in between. Here, below the slide point the car
-	# turns on its tyres and never turns its nose faster than the path; past it, the wheel asks for
-	# an angle (more wheel, more angle and a tighter line) and the nose settles on it.
-	var depth := 0.0
-	var sustain := false
-	# Countersteer catches the slide (Guillaume, 2026-12-15: "when I overshoot the drift, it's over
-	# ... when I overshoot, I want to overcorrect"). Before this, a wheel turned against a slide
-	# either killed it (the car gripped and turned out of the bend) or, past the slide point, flung
-	# it the other way. Now, in a real slide, turning against it eases the angle back and the path
-	# keeps bending round the bend: a little countersteer trims the angle, more straightens it, and
-	# held on, once the tail is back in line, the car swings into a slide the other way (a link).
-	var share := -1.0  # the one-curve wheel's share of a slide (-1: the older stateful model)
-	var s0c: float = gk(tun, "wheel_from", ground) if c.in_analog else from
-	var a := absf(steer) if c.in_analog else ramp
-	if c.in_analog and tun.get("one_curve", 1.0) > 0.0:
-		# One curve, both ways (Guillaume, 2026-12-20: "You're in drift mode, it's hard to get out
-		# of it, and when you're in not drift mode, it's hard to get into it"). The touch wheel used
-		# to work like a switch with memory: under the slide point (0.34 on tarmac) the car could not
-		# slide at all, past it the tail went straight to 17 degrees, and once sliding a wheel down to
-		# 0.15 (or a little countersteer) still held a slide for seconds. The same wheel gave a grip
-		# turn or a drift depending on what the car was doing before. Now every wheel position asks
-		# for one slide angle, the same going in and coming out: nothing up to `slide_lo` of the
-		# slide point, then the tail steps out smoothly (quicker on tarmac) up to `angle_from` at the
-		# slide point, and on to the spin guard at full lock as before. Ease the wheel off and the
-		# angle comes off with it; go under `slide_lo` and the car grips again.
-		var lo: float = s0c * gk(tun, "slide_lo", ground)
-		var want_u := 0.0
-		var b0u: float = gk(tun, "angle_from", ground)
-		if c.s > 9.0 and a > lo:
-			if a < s0c:
-				var f := (a - lo) / (s0c - lo)
-				want_u = b0u * f * f * (3.0 - 2.0 * f)
-			else:
-				depth = (a - s0c) / (1.0 - s0c)
-				want_u = b0u + (guard - b0u) * depth
-			want_u *= signf(steer) * clampf((c.s - 9.0) / 3.0, 0.0, 1.0)
-		share = clampf(absf(want_u) / b0u, 0.0, 1.0)
-		var pr_u: float = max_dva / dt  # the path bends as hard as the tyres allow
-		var k_u: float = lerpf(tun.catch * tun.get("catch_mul", 1.0), gk(tun, "hold", ground), share)
-		w = lerpf(clampf(w_cmd, -pr_u, pr_u), signf(want_u) * pr_u, share) + k_u * wrap_angle(want_u - bs)
-		if dir != 0 and c.s > 9.0 and absf(bs) > tun.get("catch_from", 0.2) and dir != int(signf(bs)) and a < s0c:
-			# a little countersteer in a slide trims it (Guillaume, 2026-12-15: "when I overshoot, I
-			# want to overcorrect"): the path keeps bending round the bend while the angle comes off,
-			# quicker the more you countersteer. It no longer holds a slide there: that kept the car
-			# sideways for seconds after he asked it to straighten.
-			w = signf(bs) * pr_u - tun.get("trim_k", 2.0) * (0.5 + a / s0c) * bs
-		if dir == 0 and tun.assist > 0.0 and c.surface != "grass":
-			var e1 := wrap_angle(tangent - c.h)
-			if absf(e1) < 0.5:
-				w += clampf(e1 * 3.0, -0.8, 0.8) * tun.assist
-		w = clampf(w, -tun.drift * 1.4, tun.drift * 1.4)
-		max_dva *= lerpf(1.0, 0.85 + 0.15 * depth, share)
-	elif dir != 0 and c.s > 9.0 and absf(bs) > tun.get("catch_from", 0.2) and dir != int(signf(bs)) and a < s0c:
-		var sd := signf(bs)
-		var b0c: float = gk(tun, "angle_from", ground)
-		var want_c: float = sd * (b0c + (guard - b0c) * tun.get("catch_keep", 0.4)) * (1.0 - clampf(a / s0c, 0.0, 1.0)) * (1.0 if c.in_analog else 0.5)
-		var pr_c: float = max_dva / dt
-		w = clampf(sd * pr_c + tun.get("catch_k", 5.0) * wrap_angle(want_c - bs), -tun.drift * 1.4, tun.drift * 1.4)
-		depth = 0.5
-	elif dir != 0 and c.s > 9.0:
-		if c.in_analog:
-			var s0: float = gk(tun, "wheel_from", ground)
-			depth = clampf((absf(steer) - s0) / (1.0 - s0), 0.0, 1.0)
-		else:
-			depth = clampf((ramp - from) / (1.0 - from), 0.0, 1.0)
-		var b0: float = gk(tun, "angle_from", ground)
-		var pr: float = max_dva / dt  # the path bends as hard as the tyres allow
-		if depth <= 0.0 and c.in_analog and dir * bs > tun.get("sustain_from", 0.12) and a >= s0c * tun.get("sustain_band", 0.45):
-			# Under the slide point while already sliding this way (Guillaume, 2026-12-16: "the
-			# angle is not big enough, so you end up ending your drift too soon ... you just get on
-			# grip and it stops your drift"): the slide carries on at a shallower angle, less wheel
-			# less angle. Below that band (a gentle steer to follow the road out of the bend), the
-			# car grips as before. Before, the car gripped at once and the
-			# catch straightened it in a fraction of a second, so a thumb dipping a little under
-			# the slide point ended the drift.
-			sustain = true
-			var want_s: float = dir * b0 * clampf(a / s0c, 0.0, 1.0)
-			w = clampf(dir * pr + gk(tun, "hold", ground) * tun.get("sustain_k", 0.6) * wrap_angle(want_s - bs), -tun.drift * 1.4, tun.drift * 1.4)
-			max_dva *= 0.85
-		elif depth <= 0.0:
-			# gripping: the nose turns no faster than the path can follow (no creeping slide)
-			w = clampf(w, -pr, pr) - clampf(bs * tun.catch * tun.get("catch_mul", 1.0), -2.5, 2.5)
-		else:
-			var want: float = dir * (b0 + (guard - b0) * depth)
-			var k_hold: float = gk(tun, "hold", ground)
-			w = clampf(dir * pr + k_hold * wrap_angle(want - bs), -tun.drift * 1.4, tun.drift * 1.4)
-			# a shallow slide carries the car wider than a deep one
-			max_dva *= 0.85 + 0.15 * depth
-	c.r = w
-	c.h = wrap_angle(c.h + w * dt)
-
-	# direction of travel follows the nose: snappy in a gentle turn, lagging in a hard one
-	var follow: float = 12.0 - (12.0 - tun.slide) * clampf((ramp - from) / (1.0 - from), 0.0, 1.0) * minf(1.0, c.s / 20.0)
-	if share >= 0.0:
-		follow = lerpf(follow, tun.slide, share)
-	elif depth > 0.0 or sustain:
-		follow = tun.slide
-	var e := wrap_angle(c.h - c.va)
-	var dva := e * minf(1.0, follow * dt)
-	c.understeer = 0.0
-	if absf(dva) > max_dva:
-		c.understeer = clampf((absf(dva) - max_dva) / max_dva, 0.0, 1.0)
-		dva = signf(dva) * max_dva
-	c.va = wrap_angle(c.va + dva)
-	# forgiving handling: turning harder than the tyres hold sheds speed (Guillaume, 2026-12-05:
-	# "cornering is hard"). The edge pull-back that kept the car on the road was removed at his
-	# request ("completely remove the drive assist that prevents me from going off track").
-	if tun.bite > 0.0 and c.understeer > 0.0:
-		c.s = maxf(12.0, c.s - tun.bite * minf(1.0, c.understeer * 3.0) * dt)
-	c.body_slip = wrap_angle(c.h - c.va)
-	# a sideways slide scrubs speed: tyres dragged across the road
-	c.s = maxf(0.0, c.s - tun.slide_drag * lerpf(1.0, gk(tun, "power_slide", ground), keep) * tun.grip_g * G * mu * absf(sin(c.body_slip)) * dt)
-	# full lock is the hairpin brake: thrown fully sideways the turn's way, the car sheds speed hard
-	var lock := clampf((absf(c.body_slip) - (tun.spin - tun.get("lock_from", 0.12))) / tun.get("lock_from", 0.12), 0.0, 1.0)
-	if lock > 0.0 and ramp > 0.95 and dir == int(signf(c.body_slip)) and c.s > 14.0:
-		c.s = maxf(14.0, c.s - tun.get("lock_brake", 0.0) * lock * mu * dt)
-	var slide := absf(c.body_slip)
-	if slide > 0.2 and c.s > 12.0:
-		c.drifting = int(signf(-c.body_slip)) if c.body_slip != 0.0 else 1
-	else:
-		c.drifting = 0
-	var want_steer := c.body_slip * 0.8 if c.drifting != 0 else steer * 0.45 * ramp
-	c.steer += (want_steer - c.steer) * minf(1.0, dt * 14.0)
-
-	# how long the car has been sliding (the HUD's drift meter); no boost when it straightens
-	if c.drifting != 0 and c.surface != "grass":
-		c.drift_time += dt
-		c.drift = minf(1.2, c.drift + dt * 0.8)
-	elif slide < 0.1 or c.surface == "grass":
-		c.drift = 0.0
-		c.drift_time = 0.0
-
-	c.vx = cos(c.va) * c.s
-	c.vy = sin(c.va) * c.s
-	c.x += c.vx * dt
-	c.y += c.vy * dt
-
-	_after_move(c, dt, tun, t, ao, tangent, slide)
+	_step_clean(c, dt, tun, t)
 
 
 ## Skidit, rebuilt clean (Guillaume, 2026-12-20, after a critique of the Skidit model as a pile of
-## patches: "go for rebuild"). Settings > Physics "Skidit clean". The same idea as Skidit (the wheel
-## asks for a slide angle) with one small model under it and no special cases:
+## patches: "go for rebuild"; 2026-12-21, after playing it: "quality is good. So make it the default
+## behavior, remove the old ones": the only model now, the old Skidit model and the realistic ones are
+## in git history before PR "Skidit clean is the only physics"). The same idea as Skidit (the wheel asks
+## for a slide angle) with one small model under it and no special cases:
 ##  - The wheel asks for a slide angle (`clean_want`: one curve, the same going in and coming out)
 ##    plus the little slip a grip turn needs. Nothing knows where the road goes.
 ##  - The nose turns toward that angle through one layer of turning momentum: the yaw rate eases to
@@ -1162,7 +886,9 @@ const CLEAN := {
 	"slow_from": 10.0, "slow_to": 16.0,  # m/s: under slow_to the slide asked for fades out, gone at slow_from
 	"scrub": 1.6,       # side force dragging along the path, x its share (1 = a flat tyre; more: the body's scrub too)
 	"lift": 0.2,        # how much the automatic foot lifts at full lock
-	"yaw_tarmac": 14.0, "yaw_gravel": 8.0, "yaw_ice": 8.0,  # 1/s: how quickly the turning settles
+	"yaw_tarmac": 14.0, "yaw_gravel": 8.0, "yaw_ice": 10.0,  # 1/s: how quickly the turning settles
+	# (ice 8 until it became the only model, 2026-12-21: a clumsy test thumb left the ice road
+	# ~9.7 times a run vs ~7.8 on tarmac; at 10, 8.0)
 	"spin_k": 1.4,      # the nose's turn rate never past tun.drift x this
 }
 
@@ -1468,427 +1194,6 @@ static func _ground_mu(c: Car, dt: float, tun: Dictionary, t: Track, ground: Str
 	return mu
 
 
-## Realistic physics (Guillaume, 2026-12-19: "I want to try having a realistic physics engine"),
-## a Settings choice next to the Skidit handling. A rear-drive car as a single-track (bicycle)
-## model: mass, yaw inertia, the load moving front to back as it speeds up and slows, and a
-## Pacejka "magic formula" tyre on each axle. Nothing is scripted: a slide happens when the rear
-## tyres run out of grip (turning hard, power, the load coming off them), the drive spinning the rear
-## wheels eats the grip they have for cornering, and the angle is held by countersteering.
-## The controls stay the same, so a driver's foot is automatic (REAL.foot_*): it holds the rear
-## tyres under wheelspin on grip, floors it when you turn past the kick point or the car is
-## sideways (the power-over that starts and feeds a drift), and lifts when the car goes too far
-## round, as a drifter would. Body axes: u forward, v to the right, r turning right.
-const REAL := {
-	"mass": 1250.0,      # kg
-	"inertia": 2100.0,   # kg m^2 about the vertical axis
-	"cg_front": 1.2,     # m, centre of gravity to the front axle
-	"cg_rear": 1.35,     # m, to the rear axle
-	"cg_h": 0.48,        # m, height of the centre of gravity (weight transfer)
-	"mu": 0.85,          # x Sim grip_g (1.35 on tarmac -> 1.15: a sticky road tyre)
-	"mu_rear": 1.0,      # x the rear tyres' grip (a drift car runs harder rear tyres)
-	"lock": 0.6,         # rad of front wheel at full wheel (34 degrees, a drift car's lock)
-	"curve": 1.5,        # wheel -> front wheels: x^curve
-	"lock_speed": 20.0,  # m/s over 8 that halve the lock
-	"angle_kit": 1.0,    # rad: the most the front wheels turn (drift cars fit angle kits); the help can use it all
-	"steer_rate": 4.0,   # rad/s the front wheels can turn (a quick rack and a quick hand)
-	"power": 190000.0,   # W at the rear wheels; x the class's accel against the reference 0.42
-	"push": 0.7,         # most drive force in the low gears, in g
-	"drag": 0.45,        # N per (m/s)^2
-	"roll": 0.015,       # rolling resistance, share of the weight
-	"grass_drag": 0.35,  # extra rolling resistance on the grass, share of the weight
-	# tyres: F = D sin(C atan(B a - E (B a - atan(B a)))), D = mu x load. B sets how quickly the grip
-	# builds with slip angle (peak near 2.1/B rad), C how much is left once the tyre slides
-	"B_tarmac": 12.0, "C_tarmac": 1.35, "E_tarmac": -0.3,
-	"B_gravel": 7.0, "C_gravel": 1.3, "E_gravel": 0.0,
-	"B_ice": 6.0, "C_ice": 1.25, "E_ice": 0.0,
-	"spin_grip": 0.9,    # a spinning tyre still pushes with this share of its grip
-	# the automatic foot
-	"foot_grip": 0.95,   # on grip: the share of the rear tyres' grip it lets the drive and cornering use
-	"foot_kick": 0.55,   # wheel past this, not yet sliding: a clutch kick breaks the rear loose
-	"kick_grip": 1.3,    # drive of the kick, x the rear grip
-	"kick_top": 30.0,    # m/s where it fades out (fast, lift-off and trail braking turn the car in)
-	# Guillaume, 2026-12-20: "when I start to exit the drift and I want to re enter it, it doesn't work"
-	# (easing out then back in took 1-1.6 s to swing the tail out again): a kick is also a handbrake
-	# pull, the rear loses side grip (x kick_side) and scrubs (kick_drag x its grip), and in a drift
-	# the angle falling rekick_gap rad short of the one asked for (not already swinging back out
-	# faster than rekick_rate rad/s) kicks again
-	"kick_side": 0.4, "kick_drag": 0.15, "rekick_gap": 0.15, "rekick_rate": 0.6,
-	"flick_angle": 0.3,  # rad: a slide under this, wheel thrown past foot_kick the other way = a new drift that way
-	# swing: with the wheel past swing_from the slide's way, the car is helped to rotate toward the
-	# angle it asks for, up to swing_rate rad/s (less within swing_soft rad of it), at swing_k per s,
-	# at most swing_max rad/s^2
-	"swing_from": 0.35, "swing_rate": 2.0, "swing_soft": 0.3, "swing_k": 10.0, "swing_max": 12.0,
-	# hairpins: past hairpin_from of the wheel the tyres get up to hairpin_grip more grip, and the
-	# slide asks for up to hairpin_angle (fading out below hairpin_slow + hairpin_fade m/s)
-	"hairpin_from": 0.8, "hairpin_grip": 1.0, "hairpin_grip_r": 0.5, "hairpin_angle": 1.1, "hairpin_slow": 8.0, "hairpin_fade": 8.0,
-	"foot_slide": 0.12,  # rad of slide from which it is a drift (the foot and the help hold it)
-	"foot_slide_off": 0.08, # and under which it is over
-	"want_follow": 10.0, # how quickly the angle asked for follows the thumb (1/s)
-	# the wheel draws the curve (Settings > Physics "realistic, wheel draws the curve": tun.real_draw):
-	# full wheel asks for a draw_r m radius (x wheel^draw_curve as curvature); on grip the front wheels
-	# are steered for it (+ draw_kp per rad/s short); asked for over draw_kick x draw_grip of the tyres'
-	# grip, the rear is kicked loose
-	"draw_r": 12.0, "draw_curve": 1.5, "draw_grip": 0.9, "draw_kick": 1.1, "draw_kp": 0.15,
-	# in a slide the wheel asks for an angle: foot_angle_from at foot_wheel_from, up to foot_angle_full
-	"foot_wheel_from": 0.2, "foot_angle_from": 0.3, "foot_angle_full": 0.85,
-	"foot_exit": 0.2,    # wheel against the slide past this: no angle wanted, the foot comes off
-	# in a slide the foot asks for a share of the rear grip (over 1: the wheels spin, the rear stays
-	# loose): foot_drift at the angle asked for, + foot_angle_k per rad short of it, - foot_rate_k per
-	# rad/s of the angle growing (so it eases off before the tail swings past), within foot_min..foot_max
-	"foot_drift": 1.12, "foot_angle_k": 3.0, "foot_rate_k": 2.0, "foot_min": 0.95, "foot_max": 1.8,
-	"help_from": 0.04, "help_ramp": 0.14,  # the help comes in from this slide angle (rad), fully over this
-	# in a slide the wheel says the angle (foot_* above); the help's hands hold it and the foot feeds it
-	"help_kp": 0.5,      # help: front wheel per rad of angle off the one asked for
-	"help_ki": 0.5,      # help: and per rad of angle short, per second
-	"help_damp": 0.1,    # help: countersteer per rad/s of the angle swinging
-	"foot_hot_slide": 1.0,  # sliding, it only brakes for a bend when this much faster still
-	"foot_brake": 0.85,  # wheel past this at speed: it brakes (full at full lock)
-	"brake_g": 0.9,      # braking force at full lock, in g
-	"brake_front": 0.65, # share of the braking on the front wheels (full lock: trail braking)
-	"foot_plan_g": 0.6,  # how hard it brakes for the bend ahead, in g (rivals only)
-	"plan_player": 0.0,  # 1: your car brakes for the bend ahead too (Guillaume, 2026-12-20: "I feel like the
-	                     # auto pilot is doing the most. The car brakes itself": it doesn't; you brake by
-	                     # turning the wheel to full lock, or by throwing the car sideways)
-	"brake_front_plan": 0.8, # and how much of that on the front: the car stays straight
-	"foot_hot": 0.8,     # x the grip speed of the bend ahead it brakes down to
-	"foot_lift": 0.9,    # rad of slide where it starts lifting (gone too far round)
-	"foot_off": 1.3,     # fully off here
-}
-
-
-static func _step_real(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
-	var R: Dictionary = REAL
-	if tun.has("real"):  # tools: numbers to try over REAL
-		if not tun.has("_real"):
-			tun["_real"] = REAL.merged(tun.real, true)
-		R = tun["_real"]
-	var loc := locate(t, c.x, c.y, c.idx, 20)
-	c.idx = loc[0]
-	c.off = loc[1]
-	c.level = t.over[c.idx] if t.over.size() > c.idx else 0
-	var ao := absf(c.off)
-	c.surface = "road" if ao <= t.half else ("kerb" if ao <= t.half + 1.4 and t.kerb_side[c.idx] == int(signf(c.off)) else ("apron" if ao <= t.half + t.apron else "grass"))
-	var tangent := t.heading(c.idx)
-	var ground := ground_of(t.def)
-	var mu: float = _ground_mu(c, dt, tun, t, ground) * tun.grip_g * float(R.mu)
-
-	# the wheel: the touch wheel is the front wheel angle; keys turn it in over a fraction of a second
-	var steer := clampf(c.in_steer, -1.0, 1.0)
-	var dir := 0 if absf(steer) < 0.06 else int(signf(steer))
-	if dir != 0 and dir == c.hold_dir:
-		c.hold_t += dt
-	else:
-		c.hold_t = dt if dir != 0 else 0.0
-		c.hold_dir = dir
-	# keys: a tap turns a little, holding winds on to three quarters, a long hold goes to full lock
-	var want_d: float = steer if c.in_analog else dir * (minf(0.75, 0.25 + c.hold_t / 0.5) if c.hold_t < 1.0 else 1.0)
-	var wheel: float = want_d
-	# Hairpins (Guillaume, 2026-12-20: "even when I try to turn the steering wheel all the way, it
-	# doesn't turn as sharply as it should for the hairpins"). Borrowed from arcade racers (Kenney's
-	# Starter Kit Racing turns the car at the rate the stick asks, whatever the tyres): the last of the
-	# wheel, past hairpin_from, lends the tyres up to hairpin_grip more grip, so full wheel always bends
-	# the path hard. It knows nothing of the track: only how far the thumb is out.
-	var hp: float = clampf((absf(wheel) - float(R.hairpin_from)) / (1.0 - float(R.hairpin_from)), 0.0, 1.0)
-	var mu_r: float = mu * (1.0 + float(R.hairpin_grip_r) * hp)
-	mu *= 1.0 + float(R.hairpin_grip) * hp
-	# like a game pad's steering curve: the middle of the wheel is finer, and at speed the same
-	# thumb turns the front wheels less (a real car's few degrees at 120 km/h are a hair on a phone)
-	# In a slide the whole lock comes back, so you can always countersteer.
-	var slow_k: float = 1.0 / (1.0 + maxf(0.0, absf(c.s) - 8.0) / float(R.lock_speed))
-	var bs0: float = absf(wrap_angle(c.h - c.va)) if c.s > 2.0 else 0.0
-	slow_k = lerpf(slow_k, 1.0, clampf((bs0 - 0.05) / 0.25, 0.0, 1.0))
-	want_d = signf(want_d) * pow(absf(want_d), float(R.curve)) * float(R.lock) * slow_k
-	c.delta = move_toward(c.delta, want_d, float(R.steer_rate) * dt)
-	var d: float = c.delta
-
-	# body velocities
-	var ch: float = cos(c.h)
-	var sh: float = sin(c.h)
-	var u: float = c.vx * ch + c.vy * sh
-	var v: float = -c.vx * sh + c.vy * ch
-	var r: float = c.r
-	var m: float = R.mass
-	var a: float = R.cg_front
-	var b: float = R.cg_rear
-	var L: float = a + b
-	# load on each axle, moving back as the car speeds up and forward as it slows
-	var shift: float = m * c.ax * float(R.cg_h) / L
-	var fz_f: float = maxf(0.0, m * G * b / L - shift)
-	var fz_r: float = maxf(0.0, m * G * a / L + shift)
-	# slip angles: how far each axle's travel is from where its wheels point
-	var ux: float = maxf(absf(u), 4.0)
-	# Countersteer help (on unless the race says `real_assist` 0), like the counter-steering
-	# assistance of racing sims on a game pad: in a slide the front wheels line up with the way
-	# they are travelling by themselves, as a real car's caster pulls them when the driver lets the
-	# wheel slip through their hands, and the thumb steers from there (more into the bend = more
-	# angle, the other way = straighten up). On grip it does nothing.
-	var bs: float = wrap_angle(c.h - c.va) if c.s > 2.0 else 0.0
-	# The drift is latched (Guillaume, 2026-12-20: "Difficult to sustain a drift, it wobbles"): once
-	# the tail is out it counts as a drift, the way it went, until the angle has really gone
-	# (foot_slide_off) or the tail swings out past foot_slide the other way (a link). Before, each
-	# swing of the angle through the slide point dropped the foot and the help and kicked again.
-	# A small slide and the wheel thrown hard the other way is a new drift that way, not a catch
-	# (Guillaume, 2026-12-20: "if I haven't gone out of it completely, just started to... I cannot go
-	# back until I actually am completely out of it": coming out, the tail swung a little past
-	# straight, that latched a slide the other way, and the wheel thrown back in only straightened
-	# it). Under flick_angle with the wheel hard against it, the slide isn't latched (or is let go):
-	# the car kicks the wheel's way as from grip.
-	var flick: bool = absf(steer) > float(R.foot_kick) and signf(steer) != signf(bs) and absf(bs) < float(R.flick_angle)
-	if c.s < 6.0 or flick:
-		c.slide_dir = 0
-	elif absf(bs) > float(R.foot_slide) and signf(bs) != c.slide_dir:
-		c.slide_dir = int(signf(bs))
-	elif c.slide_dir != 0 and bs * c.slide_dir < float(R.foot_slide_off):
-		c.slide_dir = 0
-	# how fast the slide angle is moving, for the damping of the help and the foot. (It was read as
-	# bs - c.body_slip, but body_slip is this same angle saved at the end of the last step, so the
-	# damping always saw 0 and nothing stopped the tail swinging through the angle and back.)
-	c.slip_rate += ((wrap_angle(bs - c.slip_last) / dt if c.s > 3.0 else 0.0) - c.slip_rate) * minf(1.0, 40.0 * dt)
-	c.slip_last = bs
-	var sliding: bool = c.slide_dir != 0
-	var sd: float = c.slide_dir
-	var kicking: bool = absf(steer) > float(R.foot_kick) and not sliding
-	var want_a := 0.0
-	# The wheel draws the curve (`draw`, Guillaume 2026-12-20: "Keep the realistic. But bring up the
-	# assistance. So it's usable", and he wants "ease of use and freedom to draw a curve"). The wheel
-	# says how tight a bend you want (full wheel: a draw_r m radius, finer in the middle), and q is how
-	# much that asks of the tyres at this speed (1: all their grip). On grip the assists steer the front
-	# wheels for that curve; asked for more than draw_kick of the grip, the rear is kicked loose, and in
-	# the drift the wheel sets the slide angle as before (foot_* below). No brake: the slide is the brake.
-	var draw: bool = float(tun.get("real_draw", 0.0)) > 0.0
-	var psi_now: float = r - c.slip_rate  # how fast the path turns (rad/s, + = right)
-	var psi_want := 0.0
-	var lim: float = mu * G * float(R.draw_grip) / maxf(absf(u), 4.0)
-	if draw:
-		var kappa: float = pow(absf(wheel), float(R.draw_curve)) / float(R.draw_r)  # 1/m asked for
-		psi_want = signf(wheel) * minf(kappa * absf(u), absf(u) * tan(float(R.lock)) / L)
-		var q: float = absf(psi_want) / lim
-		kicking = q > float(R.draw_kick) and not sliding and c.s > 8.0
-		if not sliding:
-			c.want_f = absf(bs)
-			# on grip the front wheels are steered for the curve: the geometry of it, plus a nudge for
-			# whatever the tyres' slip leaves short
-			var dg: float = atan(L * psi_want / ux) + float(R.draw_kp) * (psi_want - psi_now)
-			c.delta = move_toward(c.delta, clampf(dg, -float(R.lock), float(R.lock)), float(R.steer_rate) * 2.0 * dt)
-			d = c.delta
-	if sliding:
-		var into: float = steer * sd  # + = the wheel held the slide's way
-		var a0: float = R.foot_angle_from
-		var w0: float = R.foot_wheel_from
-		if into >= w0:
-			want_a = a0 + (float(R.foot_angle_full) - a0) * clampf((into - w0) / (1.0 - w0), 0.0, 1.0)
-			# hairpins: the last of the wheel asks for a lot more angle, and the extra sideways scrubs speed
-			var hp_in: float = clampf((into - float(R.hairpin_from)) / (1.0 - float(R.hairpin_from)), 0.0, 1.0)
-			hp_in *= clampf((c.s - float(R.hairpin_slow)) / float(R.hairpin_fade), 0.0, 1.0)
-			want_a += (float(R.hairpin_angle) - float(R.foot_angle_full)) * hp_in
-		elif into > -float(R.foot_exit):
-			want_a = a0 * clampf((into + float(R.foot_exit)) / (w0 + float(R.foot_exit)), 0.0, 1.0)
-		# the angle asked for follows the thumb smoothly: a shaky thumb doesn't shake the car
-		c.want_f += (want_a - c.want_f) * minf(1.0, float(R.want_follow) * dt)
-		want_a = c.want_f
-	else:
-		c.want_f = absf(bs)
-	var bs_now: float = absf(bs) if c.s > 3.0 else 0.0
-	var help: float = float(tun.get("real_assist", 1.0)) * clampf((bs_now - float(R.help_from)) / float(R.help_ramp), 0.0, 1.0)
-	if help > 0.0:
-		# In a slide the help drives the front wheels like a drifter's hands: lined up with their
-		# travel (caster), then steered to hold the angle the thumb asks for (want_a, below the
-		# foot) and to damp the swing, so the car neither spins nor snaps back. Your thumb sets the
-		# angle; turned against the slide it asks for none and the help straightens the car.
-		var bs_rate: float = c.slip_rate
-		# (with a slow integral: a steady drift needs the front pushing the nose in against the rear)
-		c.help_i = clampf(c.help_i + (want_a - bs * sd) * float(R.help_ki) * dt, -0.3, 0.5) if sliding else 0.0
-		var hold: float = sd * (float(R.help_kp) * (want_a - bs * sd) + c.help_i) - float(R.help_damp) * bs_rate if sliding else 0.0
-		d = d * (1.0 - help) + help * (atan2(v + a * r, ux) + hold)
-		d = clampf(d, -float(R.angle_kit), float(R.angle_kit))
-	var slip_f: float = atan2(v + a * r, ux) - d * signf(u if absf(u) > 0.5 else 1.0)
-	var slip_r: float = atan2(v - b * r, ux)
-	var B: float = R["B_" + ground]
-	var C: float = R["C_" + ground]
-	var E: float = R["E_" + ground]
-	var fy_f: float = -_pacejka(slip_f, B, C, E) * mu * fz_f
-	var fy_r: float = -_pacejka(slip_r, B, C, E) * mu_r * float(R.mu_rear) * fz_r
-
-	# the automatic foot
-	var thr := 1.0
-	var grip_r: float = mu_r * float(R.mu_rear) * fz_r
-	var top: float = tun.top * tun.top_k * c.skill * (1.0 + tun.draft * c.draft) * tun.get("top_" + ground, 1.0)
-	var power: float = R.power * tun.accel / 0.42
-	var f_eng: float = minf(float(R.push) * m * G, power / maxf(u, 1.0))
-	f_eng *= clampf((top - u) / 2.0, 0.0, 1.0)  # the top gear runs out
-	# the foot works in the rear tyres' friction circle: what cornering asks of them comes first, the
-	# drive gets what is left (x foot_grip). Kicking or sliding, it asks for a little more than there
-	# is (foot_drift): the rear wheels spin up, lose some side grip and the slide is fed
-	# The foot holds the drift (Guillaume, 2026-12-19: "It's so hard to sustain a drift now", and
-	# "check the mechanics of Absolute Drift": there the throttle held through the bend keeps the
-	# rear loose and sets the angle; countersteer stops a spin). Here the wheel says the angle and
-	# the foot works the rear wheelspin to hold it: in a slide, the wheel held the slide's way asks
-	# for foot_angle_from at foot_wheel_from up to foot_angle_full at full lock, centred it keeps a
-	# shallow slide, and turned against the slide (past foot_exit) it asks for none: the foot comes
-	# off, the rear grips and the car straightens.
-	var use: float = R.foot_grip
-	if sliding:
-		use = clampf(float(R.foot_drift) + float(R.foot_angle_k) * (want_a - bs * sd) - float(R.foot_rate_k) * sd * c.slip_rate, float(R.foot_min), float(R.foot_max))
-	var fy_need: float = minf(absf(fy_r), grip_r)
-	var fx_ok: float = sqrt(maxf(0.0, use * use * grip_r * grip_r - fy_need * fy_need))
-	if use > 1.0:
-		fx_ok = maxf(fx_ok, (use - 1.0) * grip_r * 3.0)
-	if f_eng > 0.0:
-		thr = minf(1.0, fx_ok / f_eng)
-	# gone too far round: lift
-	thr *= 1.0 - clampf((absf(bs) - float(R.foot_lift)) / (float(R.foot_off) - float(R.foot_lift)), 0.0, 1.0)
-	if c.surface == "grass":
-		thr = minf(thr, 0.6)
-	# too fast for the bend: the front tyres are past their grip and the wheel is near full lock.
-	# It brakes, as hard as the wheel is past foot_brake: the car slows, the load comes onto the
-	# nose and off the tail, so the front bites and the rear lets go (trail braking into a slide)
-	var brake: float = clampf((absf(steer) - float(R.foot_brake)) / (1.0 - float(R.foot_brake)), 0.0, 1.0) if u > 12.0 and not sliding and not draw else 0.0
-	# the driver's foot also knows the road: it brakes for the bend ahead, down to a little over the
-	# speed the tyres could carry round it (foot_hot), so the car arrives hot enough to be thrown
-	# into a slide but not so fast that nothing can save it. In a drift the slide is the brake:
-	# it only steps in when far too fast
-	var v_ok: float = _real_speed_ahead(t, c.idx, u, mu, float(R.foot_plan_g) * 0.7) * float(R.foot_hot) * (float(R.foot_hot_slide) if sliding else 1.0)
-	var bias: float = R.brake_front
-	if u > v_ok and brake <= 0.0 and (not c.is_player or float(R.plan_player) > 0.0):
-		# braking for the bend: steady, mostly on the front wheels, the car stays straight
-		brake = clampf((u - v_ok) / 3.0, 0.0, 1.0) * float(R.foot_plan_g) / float(R.brake_g)
-		bias = R.brake_front_plan
-	if brake > 0.0:
-		thr = 0.0
-	elif c.understeer > 0.3 and not sliding and not kicking:
-		thr *= 0.3  # the nose is washing wide: lift
-	c.throttle = thr
-	var fx_dem: float = f_eng * thr
-	# well short of the angle asked for in a drift: kick the clutch again (the engine alone can't spin
-	# the rear up fast enough at speed, so coming back into a drift took a second or more)
-	var rekick: bool = sliding and float(R.rekick_gap) > 0.0 and want_a - bs * sd > float(R.rekick_gap) and c.slip_rate * sd < float(R.rekick_rate)
-	if (kicking or rekick) and brake <= 0.0 and u > 8.0:
-		# the clutch kick: revs dumped into the rear wheels break them loose at any speed
-		fx_dem = maxf(fx_dem, float(R.kick_grip) * grip_r * clampf((float(R.kick_top) - u) / 8.0, 0.0, 1.0))
-	var f_brk: float = brake * float(R.brake_g) * m * G
-	# combined slip at the rear: asked for more than the tyre has, it spins and keeps spin_grip of it,
-	# shared between drive and cornering in the ratio asked for
-	var fx_r: float = fx_dem - f_brk * (1.0 - bias)
-	var ask: float = sqrt(fx_dem * fx_dem + fy_r * fy_r)
-	var spin: float = clampf((ask - grip_r) / maxf(1.0, grip_r) * 3.0, 0.0, 1.0) if fx_r > 0.0 else 0.0
-	if ask > grip_r:
-		var keep: float = grip_r * lerpf(1.0, float(R.spin_grip), spin) / ask
-		fx_r *= keep
-		fy_r *= keep
-	# braking on the front tyres takes from their cornering the same way
-	var fx_f: float = -f_brk * bias
-	var grip_f: float = mu * fz_f
-	var ask_f: float = sqrt(fx_f * fx_f + fy_f * fy_f)
-	if ask_f > grip_f:
-		fx_f *= grip_f / ask_f
-		fy_f *= grip_f / ask_f
-	if (kicking or rekick) and float(R.kick_side) < 1.0 and u > 8.0:
-		# the handbrake: a pull locks the rear wheels and their side grip goes, so the tail swings
-		# out at once (and the locked wheels scrub a little speed)
-		fy_r *= float(R.kick_side)
-		fx_r = minf(fx_r, -float(R.kick_drag) * grip_r)
-		spin = 1.0
-	c.wheelspin = spin
-	# resistance: air, rolling, the grass
-	var res: float = float(R.drag) * u * absf(u) + (float(R.roll) + (float(R.grass_drag) if c.surface == "grass" else 0.0)) * m * G * signf(u)
-	if c.surface == "grass":
-		res += float(R.drag) * 2.0 * u * absf(u) * maxf(0.0, (absf(u) - tun.grass_top) / 5.0)
-
-	# Newton, in the body's axes
-	var fx: float = fx_r + fx_f * cos(d) - fy_f * sin(d) - res
-	var fy: float = fy_r + fy_f * cos(d) + fx_f * sin(d)
-	var du: float = fx / m + v * r
-	var dv: float = fy / m - u * r
-	var dr: float = (a * (fy_f * cos(d) + fx_f * sin(d)) - b * fy_r) / float(R.inertia)
-	# Swing (Guillaume, 2026-12-20: "if I haven't gone out of it completely, just started to... I
-	# cannot go back until I actually am completely out of it"): the tail swung back out at the pace the
-	# tyres allowed, near a second from straight to 25 degrees, where the arcade handling takes a fifth
-	# of one. Borrowed from arcade racers (Kenney's Starter Kit Racing turns the car at the rate the
-	# stick asks): when the wheel asks for more angle than the car has (a drift being re-entered, or a
-	# kick from grip), the car is helped to rotate toward it at up to swing_rate rad/s, by at most
-	# swing_max rad/s^2. It only ever adds angle toward what the wheel asks; it never holds or catches.
-	# (The player's car only: the rivals plan their drifts on the car turning at the tyres' own pace,
-	# and with the swing they overshot and went off three times as often.)
-	if float(R.swing_max) > 0.0 and u > 8.0 and c.is_player:
-		var s_dir := 0.0
-		var s_gap := 0.0
-		if sliding:
-			s_dir = sd
-			s_gap = want_a - bs * sd
-		elif kicking:
-			s_dir = signf(steer)
-			var a0k: float = R.foot_angle_from
-			s_gap = a0k + (float(R.foot_angle_full) - a0k) * clampf((absf(steer) - float(R.foot_wheel_from)) / (1.0 - float(R.foot_wheel_from)), 0.0, 1.0) - bs * s_dir
-		if s_dir != 0.0 and s_gap > 0.0 and steer * s_dir > float(R.swing_from):
-			var rate_t: float = float(R.swing_rate) * clampf(s_gap / float(R.swing_soft), 0.0, 1.0)
-			var short: float = rate_t - c.slip_rate * s_dir
-			if short > 0.0:
-				dr += s_dir * minf(float(R.swing_k) * short, float(R.swing_max))
-	c.ax += (fx / m - c.ax) * minf(1.0, dt * 8.0)  # the body settles on its springs
-	u += du * dt
-	v += dv * dt
-	r += dr * dt
-	r -= r * clampf((5.0 - absf(u)) / 5.0, 0.0, 1.0) * 2.0 * dt  # scrub of the tyres at a crawl
-	# stopped: no creeping backwards on the grid
-	if absf(u) < 0.3 and fx_dem <= 0.0:
-		u = 0.0
-	c.r = r
-	c.h = wrap_angle(c.h + r * dt)
-	ch = cos(c.h)
-	sh = sin(c.h)
-	c.vx = u * ch - v * sh
-	c.vy = u * sh + v * ch
-	c.s = sqrt(c.vx * c.vx + c.vy * c.vy)
-	if c.s > 0.05:
-		c.va = atan2(c.vy, c.vx)
-	c.x += c.vx * dt
-	c.y += c.vy * dt
-
-	# what the game reads: the slide, the drift meter, the wheels drawn
-	c.body_slip = wrap_angle(c.h - c.va) if c.s > 1.0 else 0.0
-	var slide: float = absf(c.body_slip)
-	c.understeer = clampf((absf(slip_f) - 2.1 / B) / 0.2, 0.0, 1.0)
-	c.drifting = (int(signf(-c.body_slip)) if c.body_slip != 0.0 else 1) if slide > 0.2 and c.s > 12.0 else 0
-	c.steer = d
-	if c.drifting != 0 and c.surface != "grass":
-		c.drift_time += dt
-		c.drift = minf(1.2, c.drift + dt * 0.8)
-	elif slide < 0.1 or c.surface == "grass":
-		c.drift = 0.0
-		c.drift_time = 0.0
-	_after_move(c, dt, tun, t, ao, tangent, slide)
-	# stuck nose first in a wall or spun to a stop on the grass: put back on the road like a car
-	# facing the wrong way (Sim.step_race)
-	# (or turning circles at a crawl, spun round: at walking pace the tyre model can't settle a spin)
-	c.stuck_t = c.stuck_t + dt if c.s < 1.5 or (c.s < 6.0 and absf(c.body_slip) > 1.0) else 0.0
-	if c.stuck_t > 1.2:
-		c.wrong_t = 2.0
-		c.stuck_t = 0.0
-	c.wheelspin = maxf(c.wheelspin, spin)
-	if c.surface != "grass":
-		c.skid = maxf(c.skid, spin * minf(1.0, c.s / 6.0))  # spinning rear tyres smoke too
-
-
-## The fastest the car can go here and still slow, braking at decel_g, to the grip speed of every
-## bend within its braking distance.
-static func _real_speed_ahead(t: Track, idx: int, u: float, mu: float, decel_g: float) -> float:
-	var dec := decel_g * G
-	var reach := 15.0 + u * u / (2.0 * dec)
-	var best := INF
-	var steps := roundi(reach / t.ds)
-	for j in range(1, steps, 2):
-		var k: float = absf(t.line_curv[(idx + j) % t.n])
-		if k < 0.004:
-			continue
-		var vk := sqrt(mu * G / k)
-		best = minf(best, sqrt(vk * vk + 2.0 * dec * j * t.ds))
-	return best
-
-
-static func _pacejka(alpha: float, B: float, C: float, E: float) -> float:
-	var x := B * alpha
-	return sin(C * atan(x - E * (x - atan(x))))
-
 static func forward_speed(c: Car) -> float:
 	return c.vx * cos(c.h) + c.vy * sin(c.h)
 
@@ -2053,13 +1358,10 @@ static func make_race(t: Track, opts := {}) -> Race:
 				car.tun = race.tun.duplicate()
 			rating_tuning(car.tun, opts.player_rating, class_of(car.model))
 		var pt: Dictionary = opts.get("player_tuning", {})
-		if not pt.is_empty():
-			# the handling model picked in Settings > Physics: everyone drives it (Guillaume,
-			# 2026-12-19, asked whether the rivals should too: "Yes"). The countersteer help
-			# setting is yours: rivals always countersteer (Drift.real_wheel)
+		if car.is_player and not pt.is_empty():
 			if car.tun.is_empty():
 				car.tun = race.tun.duplicate()
-			car.tun.merge(pt if car.is_player else {"physics": pt.get("physics", "")}, true)
+			car.tun.merge(pt, true)
 		if car.is_player and opts.has("player_secret"):
 			# a hidden strength no rating shows (Guillaume, 2026-12-07: "There should be some Easter eggs")
 			if car.tun.is_empty():
@@ -2101,8 +1403,6 @@ static func reset_car(t: Track, car: Car) -> void:
 	car.h = t.heading(i)
 	car.vx = 0.0; car.vy = 0.0; car.r = 0.0
 	car.steer = 0.0
-	car.delta = 0.0
-	car.ax = 0.0
 	car.va = car.h
 	car.s = 0.0
 	car.drifting = 0

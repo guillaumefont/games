@@ -386,7 +386,9 @@ physics, drafting, road dirt".
   "almost worse": `refine_body` / `refine_glass` stay in `tools/cars/design.py` but only run for `panel_lines=True`,
   which no car has. Don't refine cars by drawing lines on the paint.
 - **Full 3D under the tilted camera** (Guillaume, 2026-12-16: "Go full 3d", after the flat tilted view looked
-  off). Settings > Camera "3D" switches `View3D` (`scripts/view3d.gd`) on: a Camera3D placed to see the exact
+  off). **The only race view** since 2026-12-21 ("make 3d the only model"): the flat cameras (classic,
+  look-ahead, north up), the Settings > Camera row and the C key were removed (git history keeps them), like
+  the physics models in PR 596. `World.update_camera` turns `View3D` (`scripts/view3d.gd`) on for every race: a Camera3D placed to see the exact
   picture of the 2D Camera2D, tipped by `TILT_R`. The ground is a quad over that picture's footprint textured
   by `ground_vp`, a SubViewport sharing the main 2D world (track, kerbs, marks, smoke). Everything drawn in 3D
   instead (cars, walls, bridges, stand + crowd, trees/rocks, corner boards, clip posts, night lamps) is
@@ -395,7 +397,7 @@ physics, drafting, road dirt".
   writes `scripts/car_shapes.gd`; rerun it after changing `tools/cars/design.py`. `tools/probe/cars3d.gd`
   renders every car in 3D. Sun energy is calibrated so the ground matches the 2D colours on both renderers
   (`SUN_COMPAT` for gl_compatibility); no custom `light()` in the ground shader (it crashed Vulkan on
-  lavapipe). Other cameras never build or run any of it. New scenery needs a 3D version in `View3D._build`.
+  lavapipe). The menus' attract flyover stays flat (3D off). New scenery needs a 3D version in `View3D._build`.
 - **Shallow drifts carry on** (Guillaume, 2026-12-16: "the angle is not big enough, so you end up ending your
   drift too soon ... you just get on grip and it stops your drift"). On the touch wheel, a thumb that dips under
   the slide point while sliding that way no longer snaps the car back to grip: down to `sustain_band` (0.6) of
@@ -409,104 +411,26 @@ physics, drafting, road dirt".
   (`tools/probe/arc.gd`). Note: the thumb bot's habits are tuned to one grip level, so it goes off more in the
   grippier fast cars; it does not tell what a person feels. Score Attack's `--autoplay` drives like a rival
   (`Drift.drive`), not `Drift.bot_key`, which barely stayed on the road once the cars drifted more.
-- **Realistic physics, a Settings choice** (Guillaume, 2026-12-19: "I want to try having a realistic physics
-  engine"; the 2026-12-05 "realistic physics" was a grip limit on the arcade model and he found it
-  "uncontrollable"). Settings > Physics: Skidit (default) / realistic / realistic, no countersteer help
-  (setting `physics`, `--physics=` for runs; `Game.physics_tuning` -> `player_tuning` -> your car's `tun`).
-  Everyone drives it (Guillaume, 2026-12-19, asked whether rivals should: "Yes"): rivals on realistic
-  physics use `Drift.real_wheel` (the planner models Skidit's handling): pure pursuit of the middle of
-  the road on grip, a kick before each judged bend, then a held wheel; countersteer help is always on
-  for them. `tools/probe/rivals.gd -- real` (`rj=` / `rv=` JSON to try numbers): ~3.5 trips off a race on
-  tarmac, ~0.6 on dirt, no spins (Skidit's planner: ~1-2).
-  `Sim._step_real` (numbers in `Sim.REAL`) is a single-track rear-drive car: mass, yaw inertia, load moving
-  front/back with acceleration, a Pacejka tyre per axle (softer, more progressive B/C on gravel and ice),
-  the friction circle at the rear (drive eats cornering grip, wheelspin over it), drag and rolling
-  resistance. No scripted turn rates or speed keeping. Controls are unchanged, so the foot is automatic:
-  it keeps the rear under wheelspin on grip, asks for more than the rear has when you turn past
-  `foot_kick` or the car is sideways (power-over feeds the drift), lifts past `foot_lift`, and brakes
-  for the bend ahead down to `foot_hot` x its grip speed (`_real_speed_ahead`): without that the car
-  reached every bend at top speed and could only plough off. Wheel past `foot_brake` = trail braking.
-  Lock shrinks with speed on grip (game-pad style) but comes back fully in a slide. Countersteer help
-  (`real_assist`) lines the front wheels up with their travel in a slide, like caster; without it the
-  test thumb spun into nearly every bend. A car stopped for 1.2 s is put back on the road (stuck in a
-  wall). Measured with the thumb driver (`tools/probe/real_thumb.gd [-- dirt|ice]`): about as many trips
-  off as Skidit's handling, but laps ~20% slower, slides ~12% of the time instead of ~80%, so drift
-  scores are far lower. `tools/probe/real_basics.gd` (acceleration, held-wheel slide angles),
-  `tools/probe/real_drifter.gd` (a countersteering drifter). `tests/sim_test.gd` (`real_physics`) checks it.
-- **One wheel coordinates the drift on realistic physics** (Guillaume, 2026-12-19: "It's so hard to sustain a
-  drift now", asked to check Absolute Drift's mechanics, then "as we have a single input you will need to
-  manage the coordination"). Absolute Drift: rear slip bigger than the front's, enter with handbrake or
-  lift-off, throttle held through the bend keeps the rear loose and sets the angle, countersteer (with a
-  default assist) stops spins. Here the wheel does all of it: not sliding, past `foot_kick` a clutch kick
-  (`kick_grip`, fading by `kick_top`) breaks the rear loose; sliding, the wheel held the slide's way asks
-  for an angle (`foot_angle_from` at `foot_wheel_from` up to `foot_angle_full`, a shallow one centred,
-  none past `foot_exit` against it); the foot keeps the rear spinning (`foot_drift`) and eases off past
-  the angle; the countersteer help is a drifter's hands on the front wheels: lined up with their travel,
-  plus PI on the angle (`help_kp`, `help_ki`) and damping of its swing (`help_damp`), up to `angle_kit`
-  of lock. In a slide the foot brakes for bends only when far too fast. Spun to a crawl the car is put
-  back on the road.
-- **Your car doesn't brake by itself** (Guillaume, 2026-12-20, realistic mode: "Now I feel like the auto pilot
-  is doing the most. The car brakes itself"). The foot's braking for the bend ahead (`foot_plan_g`,
-  `foot_hot`) is for rivals only (`plan_player` 0); the player slows with the wheel (near full lock =
-  trail braking) or by throwing the car sideways. The foot still keeps traction, kicks, feeds the drift
-  and lifts past `foot_lift`. The test thumb never brakes, so its off-road bar went from 40 to 90 s.
-- **The wheel draws the curve** (Guillaume, 2026-12-20, after "the realistic engine was an error... we aim
-  for ease of use and freedom to draw a curve": "Keep the realistic. But bring up the assistance. So it's
-  usable", and no brake assist that knows the track: "the car should not know that you're in a bend";
-  braking from going sideways is fine). Settings > Physics "realistic, wheel draws the curve"
-  (`tun.real_draw`, player only; rivals keep Drift.real_wheel): the wheel asks for a curve (full wheel =
-  `draw_r` m, curvature x wheel^`draw_curve`); on grip the front wheels are steered for it; asking more
-  than `draw_kick` of the grip kicks the rear loose, then the wheel sets the slide angle as in "realistic".
-  No wheel brake in this mode. `tools/probe/real_draw.gd` prints radius/angle/speed per held wheel.
-  He liked the realistic engine's slower acceleration (0-100 in 4.9 s vs Skidit's 2.5 s,
-  `tools/probe/accel.gd`); brought into Skidit on 2026-12-20 (see below).
-- **A held drift must not wobble** (Guillaume, 2026-12-20: "Difficult to sustain a drift, it wobbles", then
-  "Your AI cars do it too. Don't forget the SIM"). The fix lives in `Sim._step_real`, so rivals get it too.
-  Cause: the slide-angle rate was read as `bs - c.body_slip`, which is the same angle saved last step, so
-  every damping term saw 0 and the tail swung through the angle and back in a 3-4 s cycle. Now
-  `c.slip_rate` is the real (smoothed) rate. The drift is latched (`c.slide_dir`, until under
-  `foot_slide_off`) so a swing through the slide point doesn't drop the foot and kick again; the angle
-  asked for follows the thumb at `want_follow`; the foot is proportional to the angle short
-  (`foot_angle_k`) minus the angle's growth (`foot_rate_k`), kept within `foot_min`..`foot_max` so the rear
-  never fully regrips and snaps back. `tools/probe/real_wobble.gd` prints mean +- sd per held wheel
-  (steady and shaky thumb): 0.6/0.75/0.9 hold 30/35/39-40 degrees, +-0-3. Tried and dropped: a yaw-rate
-  inverse-dynamics help (steadiest, but held the angle against the thumb's line, car ran wide), steering
-  the rear force direction directly, less side grip while spinning. Tarmac rivals ~4 trips off a race.
+- **Realistic physics and the old Skidit model, retired** (2026-12-19..21). Guillaume tried a realistic engine
+  (Settings > Physics: realistic, no countersteer help, wheel draws the curve; `Sim._step_real`, a single-track
+  rear-drive car with Pacejka tyres and an automatic foot, rivals on `Drift.real_wheel`), then said "the
+  realistic engine was an error... we aim for ease of use and freedom to draw a curve" and went back to the
+  Skidit model ("much closer to what I want to achieve"). What he kept from realistic: the slower launch
+  (traction cap `launch + launch_s x speed`, 0-100 km/h ~4.7 s) and no brake that knows the track ("the car
+  should not know that you're in a bend"). The old Skidit model was then fixed (one wheel position = one slide
+  angle both ways, PR 578), critiqued as a pile of special cases, and rebuilt as Skidit clean (below). On
+  2026-12-21 he said: "Right, quality is good. So make it the default behavior, remove the old ones": Settings >
+  Physics, `--physics=`, `_step_real`, the old `step_car` body and their probes were removed. Git history before
+  PR "Skidit clean is the only physics" keeps them (and the notes on them in this file).
 
-## Realistic physics: hairpins, swing, flick (2026-12-20)
-Borrowed from arcade racers (Kenney's Starter Kit Racing sets the car's turn rate straight from the stick):
-- Hairpins (`hairpin_*`, shared with rivals): past 0.8 of the wheel the tyres get up to +100% front / +50% rear grip and
-  the slide asks for up to 63 degrees. Judge with `tools/probe/real_hairpin.gd` (time and width of a 180).
-- Swing (`swing_*`, player only): when the wheel asks for more angle than the car has, the car is helped to rotate
-  toward it. Rivals plan on the tyres' own pace and went off 3x as often with it, so it is gated on `is_player`;
-  probes that model the player set `c.is_player = true`. Judge with `tools/probe/real_reenter.gd`.
-- Flick (`flick_angle`, shared): a slide under 0.3 rad with the wheel hard the other way is let go, so it kicks the
-  wheel's way instead of being caught.
-
-## Skidit model: one curve, slower launch (2026-12-20)
-Guillaume went back to the Skidit model ("much closer to what I want to achieve"), with the complaint he had
-about the drift: "You're in drift mode, it's hard to get out of it, and when you're in not drift mode, it's hard
-to get into it", and liking the realistic model's slower pull.
-- **One curve** (`one_curve`, touch wheel only; keys keep the hold ramp): every wheel position asks for one slide
-  angle, the same going in and coming out. Before, the touch wheel was a switch with memory: under `wheel_from`
-  (0.34 on tarmac) the car could not slide at all, past it the tail jumped to 17 degrees, and once sliding the
-  shallow-drift band (down to 0.15) and a light countersteer held a slide for ~3 s. Now: no slide up to
-  `slide_lo` x `wheel_from` (0.17 tarmac, 0.06 dirt), a smooth rise to `angle_from` at `wheel_from`, then as before
-  to the spin guard. The `sustain` band and the countersteer hold are gone for the touch wheel; a light
-  countersteer still trims an overshot slide (`trim_k`) while the path keeps bending, but lets it go within ~0.7 s.
-  `tools/probe/sticky.gd` prints the angle per held wheel from straight vs from a drift, and the time into and out
-  of a slide; `tests/sim_test.gd` checks both give the same angle. Rivals drive it (bends ~67/100, fewer trips off).
-- **Slower launch** (`launch`, `launch_s`): traction caps the speed gain at `launch + launch_s x speed` m/s^2 (x the
-  class's accel / 0.42), so 0-100 km/h takes ~4.7 s (was 2.5) while the pull at drift pace is nearly unchanged. A
-  flat cap (5.5 m/s^2) trapped a car sliding at 45 degrees around 45 km/h: the scrub beat the drive, and the test
-  thumb crawled round at half pace. The rivals' planner models the cap (`Ctx.launch`).
-
-## Skidit clean: the model rebuilt (2026-12-20)
+## The car model: Skidit clean (2026-12-20, the only one since 2026-12-21)
 After a critique of the Skidit model (a pile of special cases: held angle, shallow band, countersteer catch,
-powered drift, lock brake, pace grip, a road-following assist), Guillaume: "go for rebuild". Built as Settings >
-Physics "Skidit clean" (`physics` = `clean`, `Sim._step_clean`); Skidit stays the default until he picks.
-- One function, `Sim.clean_rates`, shared by the car and the rivals' planner (`Drift._plan` runs it when
-  `Ctx.ck` is set). Numbers in `Sim.CLEAN` (`tun.clean` overrides), per car and ground in `Sim.CleanK`.
+powered drift, lock brake, pace grip, a road-following assist), Guillaume: "go for rebuild". Built as a Settings
+option first, made the only model once he had driven it ("quality is good"). `Sim.step_car` = `Sim._step_clean`.
+Many TUNING keys of the old model are still read by it (`wheel_from_*`, `angle_from_*`, `hold_*`, `spin`, `grip`,
+`drift`, `grip_g`, the grounds' grip); CLASSES and ratings still set `slide` and `catch`, which nothing reads now.
+- One function, `Sim.clean_rates`, shared by the car and the rivals' planner (`Drift._plan` runs it in three
+  substeps a plan step). Numbers in `Sim.CLEAN` (`tun.clean` overrides), per car and ground in `Sim.CleanK`.
 - The wheel asks for a slide angle (`clean_want`, the one-curve map) plus the small slip a grip turn needs.
   The nose's yaw rate eases toward "path rate + `hold` x angle short" at `yaw_<ground>` per second (the
   car's turning momentum). Tyres: side force `stiff` x speed x slip, capped by grip, across the nose; the
@@ -515,8 +439,8 @@ Physics "Skidit clean" (`physics` = `clean`, `Sim._step_clean`); Skidit stays th
   scrub = slower = a tighter arc: no lock brake, no power-turn rule. Auto throttle lifts a little at
   big angles (`lift`), from the wheel only. Under `slow_to` the slide asked for fades: sideways a slow car
   never picked up speed again (a test thumb crawled whole laps at 40 km/h). No assist knows the road.
-- Measured (`tools/probe/arc_wheel.gd` arc per wheel, `tools/probe/clean_feel.gd` thumbs, `rivals.gd --
-  tj={"physics":"clean"}`): tarmac thumb 0 trips off, bends ~66/100 (Skidit 1-3, ~58); dirt/ice clumsy
+- Measured when built (`tools/probe/arc_wheel.gd` arc per wheel, `tools/probe/clean_feel.gd` thumbs,
+  `rivals.gd [-- tj={...}]`): tarmac thumb 0 trips off, bends ~66/100 (Skidit 1-3, ~58); dirt/ice clumsy
   thumb goes off more than on Skidit; rivals ~60/100 a bend, ~3.4 trips off a race on tarmac, ~1.1 on dirt
   (Skidit ~69, ~1.4). Keys ramp up the wheel while held. `tests/sim_test.gd` (`clean_physics`) checks it.
 - Effort in, easy out (Guillaume, 2026-12-20, after trying it: "it should take a bit of effort to go into a
@@ -535,3 +459,22 @@ Physics "Skidit clean" (`physics` = `clean`, `Sim._step_clean`); Skidit stays th
   `swing` rad/s (easing off and the regrip stay quick). +20 to -20 degrees: 0.23 s -> ~0.45 s
   (`tools/probe/clean_flick.gd`). 1.4 rad/s made links impossible (`Drift.LINK_GAP` 0.6 s under 24 degrees);
   at 1.8 rivals link ~0.7 a tarmac race (was 1.4).
+- Made the only model (2026-12-21): `LINK_GAP` 0.6 -> 0.8 s, since a switch now takes ~0.5 s before the new
+  slide builds (rivals' links in `tests/drift_test.gd` 4 -> 8 in 4 races); ice `yaw_ice` 8 -> 10 (the clumsy
+  thumb left the ice road ~9.7 times a run vs ~7.8 on tarmac; now ~8). A drift keeps ~86% of its speed in
+  `sim_test` (the old model's check wanted under 85%).
+
+## The cars (2026-12-22)
+Guillaume brought 30 models he had made from scratch in another Claude conversation (no credit needed), one per
+garage car, "à challenger versus qui est en production"; they replace the bodies built from the drawings. This
+supersedes the notes above on `design.py`, `shapes3d.py`, `car_shapes.gd`, `_show.png` and `Garage.ao` (all removed).
+- `tools/cars/models/<id>.glb`: his files, untouched (not in the game: `.gdignore`). `tools/cars/prepare_models.py`
+  makes `cars/models/<id>.glb` from them: bumpers, splitters and front corner intakes in the car's paint ("no black
+  bumpers"), softer glass, and Roadster, Dune, Scamp open again, Rail as a tube frame (`OPEN`: cockpit, seats,
+  screen, hoop or cage). Change a car there, not in the output.
+- `View3D.make_car` puts `shaders/car_body.gdshader` on it: matt paint times the model's own baked shading, stripes
+  and the number roundel (`View3D.LIVERY`; the digits are `cars/numbers.png`, from `tools/cars/race_numbers.py`).
+  Stripes are white, dark on light paints (`stripe_for`).
+- The garage and menus show the same cars: `tools/cars/pictures.gd` photographs them from above into
+  `cars/<id>.png` + `_mask.png` (red = paint, green = stripes). Re-run it after changing a model or `LIVERY`.
+- About 9,000-18,000 triangles a car with its wheels (the old bodies: ~700); Godot's import adds lower levels of detail.

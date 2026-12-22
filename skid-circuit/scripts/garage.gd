@@ -32,7 +32,7 @@ const MODELS := [
 	{"id": "fjord", "name": "Fjord", "blurb": "Four-wheel-drive saloon on long studs", "rating": {"pow": 5, "ang": 6, "ctl": 6}, "price": 6000},
 	{"id": "aurora", "name": "Aurora", "blurb": "Wide ice racer, swollen arches, big wing", "rating": {"pow": 8, "ang": 8, "ctl": 7}, "price": 14000},
 	# 2026-12-16 (Guillaume, worlds: two classes a world, "more cars per class with progressive
-	# ratings, unlocked along the way" instead of upgrades). Original designs (tools/cars/design.py).
+	# ratings, unlocked along the way" instead of upgrades). Original designs.
 	# Street drift (tarmac, the serious class): front-engined rear-drive coupes and saloons.
 	{"id": "notch", "name": "Notch", "blurb": "Light 80s hatch coupe, lamp lids", "rating": {"pow": 2, "ang": 4, "ctl": 6}, "price": 0},
 	{"id": "box", "name": "Box", "blurb": "Square 80s saloon, a little boot lip", "rating": {"pow": 3, "ang": 5, "ctl": 6}, "price": 2500},
@@ -231,8 +231,9 @@ static func accent_for(c: Color) -> Color:
 # ---------------------------------------------------------------------------------------
 # Drawing (Guillaume, 2026-12-06: "Build them as very detailed 3d model, then project as a 2d
 # image"), then, after the 3D models looked too basic: "Ok draw the top down 2d version". Each model
-# is a top-down illustration (tools/cars/draw_cars.py, SVG drawn from real-car references) rendered to
-# cars/<id>.png with a paint mask cars/<id>_mask.png; the car_paint shader tints the paint.
+# was a top-down illustration. Since 2026-12-22 the pictures are taken from above of the race's own 3D
+# models (tools/cars/pictures.gd): cars/<id>.png with a mask cars/<id>_mask.png (red: paint, green:
+# stripes); the car_paint shader tints them.
 
 const SPRITE_M := Vector2(5.0, 2.5)  # metres covered by a car sprite (1200x600 px at 240 px/m)
 const SHADER := preload("res://shaders/car_paint.gdshader")
@@ -242,12 +243,11 @@ static var _base := Transform2D.IDENTITY
 static var _tex := {}
 
 
-static func texture(model: int, mask := false, show := false) -> Texture2D:
+static func texture(model: int, mask := false) -> Texture2D:
 	var id: String = MODELS[clampi(model, 0, MODELS.size() - 1)].id
-	var key := id + ("_mask" if mask else ("_show" if show else ""))
+	var key := id + ("_mask" if mask else "")
 	if not _tex.has(key):
-		var path := "res://cars/%s.png" % key
-		_tex[key] = load(path) if ResourceLoader.exists(path) else texture(model, mask)
+		_tex[key] = load("res://cars/%s.png" % key)
 	return _tex[key]
 
 
@@ -283,71 +283,6 @@ static func shadow(model: int) -> Texture2D:
 	return _tex[key]
 
 
-## Baked ambient occlusion for the 3D car (Guillaume, 2026-12-18: "bake in some ambient
-## occlusion", "no shininess"): from the car's picture, how much open, light body lies round each
-## point, blurred: low by the body's edges and round the glass and dark gaps, which stand proud of
-## or sink into the paint. White = open sky. Made once per model.
-static func ao(model: int) -> Texture2D:
-	var key := "%d_ao" % model
-	if not _tex.has(key):
-		var img := texture(model).get_image()
-		if img == null or img.is_empty():  # no renderer (headless tests)
-			_tex[key] = PlaceholderTexture2D.new()
-			return _tex[key]
-		if img.is_compressed():
-			img.decompress()
-		img.convert(Image.FORMAT_RGBA8)
-		var w := img.get_width() / 10
-		var h := img.get_height() / 10
-		img.resize(w, h, Image.INTERPOLATE_BILINEAR)
-		# what is not open body: off the car, the glass, dark gaps
-		var f := PackedFloat32Array()
-		f.resize(w * h)
-		for y in h:
-			for x in w:
-				var c := img.get_pixel(x, y)
-				var lum := c.r * 0.299 + c.g * 0.587 + c.b * 0.114
-				f[y * w + x] = 1.0 - c.a * smoothstep(0.08, 0.3, lum)
-		# thin lines and slots (vents, numbers, shut lines) don't shade: an opening (shrink the
-		# closed parts, grow them back) keeps only the broad ones
-		f = _ao_pass(f, w, h, 2, 0)
-		f = _ao_pass(f, w, h, 2, 1)
-		# then soften: what lies close shades most
-		for k in 2:
-			f = _ao_pass(f, w, h, 4, 2)
-		var out := Image.create(w, h, false, Image.FORMAT_L8)
-		for y in h:
-			for x in w:
-				var v := 1.0 - f[y * w + x]
-				out.set_pixel(x, y, Color(v, v, v))
-		_tex[key] = ImageTexture.create_from_image(out)
-	return _tex[key]
-
-
-## One pass over a w x h field, along x then y, `r` cells each way: 0 = min, 1 = max, 2 = mean.
-static func _ao_pass(f: PackedFloat32Array, w: int, h: int, r: int, op: int) -> PackedFloat32Array:
-	var g := f
-	for axis in 2:
-		var src := g
-		g = PackedFloat32Array()
-		g.resize(w * h)
-		for y in h:
-			for x in w:
-				var acc := 0.0 if op == 2 else (INF if op == 0 else -INF)
-				for d in range(-r, r + 1):
-					var xx := clampi(x + d, 0, w - 1) if axis == 0 else x
-					var yy := clampi(y + d, 0, h - 1) if axis == 1 else y
-					var v := src[yy * w + xx]
-					if op == 0:
-						acc = minf(acc, v)
-					elif op == 1:
-						acc = maxf(acc, v)
-					else:
-						acc += v
-				g[y * w + x] = acc / (2 * r + 1) if op == 2 else acc
-	return g
-
-
 ## Gives `ci` the paint shader (its own material, so every car keeps its paint).
 static func _paint(ci: CanvasItem, model: int, col: Color) -> void:
 	var m := ci.material as ShaderMaterial
@@ -358,14 +293,7 @@ static func _paint(ci: CanvasItem, model: int, col: Color) -> void:
 		ci.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	m.set_shader_parameter("mask", texture(model, true))
 	m.set_shader_parameter("paint", col)
-
-
-## Gives the car drawn on `ci` the baked ambient occlusion of the 3D race cars (`k` 0 = none).
-static func shade_ao(ci: CanvasItem, model: int, k := 1.0) -> void:
-	var m := ci.material as ShaderMaterial
-	if m:
-		m.set_shader_parameter("ao_tex", ao(model))
-		m.set_shader_parameter("ao_k", k)
+	m.set_shader_parameter("stripe_col", View3D.stripe_for(col) if View3D.LIVERY.has(MODELS[model].id) else col)
 
 
 ## Draws one car, nose along +x. `shadow_dir`: the shadow's offset in car space.
@@ -375,7 +303,7 @@ static func shade_ao(ci: CanvasItem, model: int, k := 1.0) -> void:
 ## `lean`: metres the body sits sideways of its shadow (a tall car leaning in a turn).
 static func draw_car(ci: CanvasItem, model: int, col: Color, _steer := 0.0, braking := false, shadow_dir := Vector2(0.45, 0.6), ghost := false, clean := false, lean := 0.0) -> void:
 	_paint(ci, model, Color(col, 1.0))
-	var tex := texture(model, false, clean)
+	var tex := texture(model)
 	var r := Rect2(-SPRITE_M / 2.0, SPRITE_M)
 	if ghost:
 		ci.draw_texture_rect(tex, r, false, Color(1, 1, 1, col.a))
