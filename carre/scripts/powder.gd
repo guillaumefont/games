@@ -100,7 +100,7 @@ func burst(at: Vector3, v: Vector3, n: int, spread: float, size: float, life: fl
 var _owed := 0.0
 
 
-## What the skis throw this step.
+## What the board throws this step.
 func from(r: Rider, dt: float) -> void:
 	now += dt
 	_mat.set_shader_parameter("now", now)

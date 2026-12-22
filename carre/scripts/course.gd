@@ -309,7 +309,7 @@ func height(x: float, z: float) -> float:
 	return lerpf(lerpf(heights[k], heights[k + 1], fx), lerpf(heights[k + nx], heights[k + nx + 1], fx), fz - j)
 
 
-## The snow's upward direction, read over a ski's length so small steps don't rattle.
+## The snow's upward direction, read over the board's length so small steps don't rattle.
 func normal(x: float, z: float) -> Vector3:
 	const E := 0.8
 	return Vector3(height(x - E, z) - height(x + E, z), 2.0 * E, height(x, z - E) - height(x, z + E)).normalized()

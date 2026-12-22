@@ -14,7 +14,7 @@ Monorepo for Guillaume's games. The first three games were imported from their o
 | [`skid-circuit/`](skid-circuit/) | None: started here (2026-12-04), top-down racing prototype (web only) |
 | [`quiet-hands/`](quiet-hands/) | None: started here (2026-12-05) |
 | [`zinc/`](zinc/) | None: started here (2026-12-08) |
-| [`carre/`](carre/) | None: started here (2026-12-22), one ski cross course |
+| [`carre/`](carre/) | None: started here (2026-12-22), one snowboard cross course |
 
 Use `git log -- <folder>` to see a game's history.
 
@@ -50,7 +50,7 @@ change touches that game's folder (or its workflows):
   Skid Circuit (top-down racer, 2026-12-04) is a web prototype with no build step: its build workflow only publishes `skid-circuit/web/`.
   Quiet Hands (squad stealth tactics in real time, 2026-12-05; working title) updates itself on Android too.
   Zinc (3D café pinball, portrait, 2026-12-08) updates itself on Android too.
-  Carre (ski cross, portrait, 2026-12-22; working title) updates itself on Android too.
+  Carre (snowboard cross, portrait, 2026-12-22; working title) updates itself on Android too.
 - `ci-gate.yml` (check **CI gate**) waits for the workflows a PR triggers and passes only if all of them pass.
   It is the one required check on `main`.
 - `pages.yml` deploys the whole `gh-pages` branch, plus the site's root pages from `.github/pages/`

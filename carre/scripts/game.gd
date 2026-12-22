@@ -244,7 +244,7 @@ func draw_frame(dt: float) -> void:
 	_t += dt
 	var at := _from.lerp(rider.pos, clampf(_acc / STEP, 0.0, 1.0))
 	snow.draw(at)
-	# the skis run inside the trench they press
+	# the board runs inside the line it presses
 	var sink := 0.0 if rider.air else rider.depth() * lerpf(0.25, 0.6, smoothstep(0.12, 0.4, rider.depth()))
 	body.pose(rider, at - rider.normal() * sink, 0.0)
 	_camera(at, dt)
@@ -253,7 +253,7 @@ func draw_frame(dt: float) -> void:
 
 func _camera(at: Vector3, dt: float) -> void:
 	var fast := smoothstep(6.0, 27.0, rider.speed)
-	# look down the track more than along the skis: the rider swings across the picture
+	# look down the track more than along the board: the rider swings across the picture
 	var want := lerp_angle(rider.dir, course.at(course.ch, minf(rider.s + 14.0, course.length)), 0.45)
 	if state != RUN and rider.speed < 1.0:
 		want = course.at(course.ch, rider.s)

@@ -1,22 +1,22 @@
 class_name Rider
 extends RefCounted
-## One skier in deep snow. No nodes, same inputs give the same run at 60 Hz.
+## One snowboarder. No nodes, same inputs give the same run at 60 Hz.
 ##
-## One input, `steer` (-1 left .. +1 right), sets how far the skis tip on edge. An edged ski
+## One input, `steer` (-1 left .. +1 right), sets how far the board tips on edge. An edged board
 ## draws an arc, tighter the more it is tipped. The snow only holds so much (`GRIP`, more when the
-## ground presses back in a hollow or a bank, less over a crest): ask for more and the tails slide
-## out, which costs speed. A clean arc packs snow under the skis (`charge`); rolling over to the
+## ground presses back in a hollow or a bank, less over a crest): ask for more and the tail slides
+## out, which costs speed. A clean arc packs snow under the board (`charge`); rolling over to the
 ## other edge gives it back as a push forward. So linked, clean arcs are the fast way down.
 ##
-## Lifting the thumb (`pop`) springs the skier up: a small hop on plain snow, real air off a lip.
+## Lifting the thumb (`pop`) springs the rider up: a small hop on plain snow, real air off a lip.
 ## There is no steering in the air, and no brake: carving across the hill is what slows you.
 
 const G := 9.81
-const EDGE_RATE := 11.0       # how fast the body tips over (rad/s of its spring)
+const EDGE_RATE := 8.6        # how fast the body rolls from edge to edge (rad/s of its spring)
 const EDGE_DAMP := 0.82
-const R_MIN := 11.0           # arc of a fully tipped ski (m)
+const R_MIN := 11.0           # arc of a fully tipped board (m)
 const GRIP := 14.5            # m/s2 of sideways hold at one g
-const SLIP_MAX := 0.75        # rad
+const SLIP_MAX := 1.0        # rad
 const GLIDE := 0.034          # snow friction
 const AIR := 0.0040           # air drag
 const TUCK := 0.0007          # less of it with hands off
@@ -24,7 +24,7 @@ const SLIDE := 11.0           # braking of a full slide (m/s2)
 const POWDER := 0.115         # drag off the track (1/s)
 const REBOUND := 2.8          # m/s from a fully charged arc
 const FAST := 27.0            # no push above this
-const STICK := -1.0          # g's the legs soak up before the skis leave the snow
+const STICK := -1.0          # g's the legs soak up before the board leaves the snow
 const DOWN_TIME := 1.3
 const HOP := 1.7              # m/s up from a pop on plain snow
 const LEAP := 3.3             # and at a lip
@@ -37,7 +37,7 @@ var pos := Vector3.ZERO       # on the snow's surface (or above it in the air)
 var vel := Vector3.ZERO
 var speed := 0.0
 var dir := 0.0                # where the rider goes (rad, right +)
-var slip := 0.0               # how far the skis point off it
+var slip := 0.0               # how far the board points off it
 var edge := 0.0               # -1 .. 1
 var edge_v := 0.0
 var load := 1.0               # g's under the feet
@@ -107,7 +107,7 @@ static func _along(angle: float, n: Vector3) -> Vector3:
 	return f.normalized()
 
 
-## Where the skis point.
+## Where the board points.
 func heading() -> float:
 	return dir + slip
 
@@ -246,15 +246,15 @@ func _ride(dt: float) -> void:
 	var tip := absf(edge)
 	var want := signf(edge) * tip * (0.3 + 0.7 * tip) / R_MIN * v * v
 	var gravity := pull.dot(right)
-	var ask := want - gravity * lerpf(0.4, 1.0, tip)    # flat skis drift back to the fall line
+	var ask := want - gravity * lerpf(0.4, 1.0, tip)    # a flat board drifts back to the fall line
 	var hold := GRIP * clampf(load, 0.25, 2.2)
 	side = clampf(ask, -hold, hold)
 	var over := maxf(absf(ask) - hold, 0.0) / GRIP
-	var slide := signf(ask) * minf(over * 0.55, SLIP_MAX)
+	var slide := signf(ask) * minf(over * 0.72, SLIP_MAX)
 	slip = lerpf(slip, slide, 1.0 - exp(-(7.0 if absf(slide) > absf(slip) else 4.5) * dt))
 	dir += (side + gravity) / v * dt
 
-	# along the skis
+	# along the board
 	var a := pull.dot(fwd)
 	var c := AIR - (TUCK if tip < 0.15 else 0.0)
 	a -= GLIDE * G * maxf(load, 0.0) + c * speed * speed

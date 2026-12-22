@@ -100,7 +100,7 @@ func ride(r: Rider, dt: float, on: bool) -> void:
 	var bite := clampf(absf(r.side) / Rider.GRIP, 0.0, 1.3)
 	var slide := clampf(absf(r.slip) / 0.5, 0.0, 1.0)
 	var ground := 0.0 if r.air or not on else 1.0
-	_mix("edge", ground * v * (0.05 + 0.5 * bite + 0.3 * slide), 0.8 + 0.3 * v + 0.25 * bite - 0.3 * slide, dt)
+	_mix("edge", ground * v * (0.05 + 0.5 * bite + 0.3 * slide), 0.66 + 0.26 * v + 0.2 * bite - 0.26 * slide, dt)
 	_mix("rush", ground * v * (0.35 + 0.5 * bite + 0.6 * slide), 0.7 + 0.5 * v, dt)
 	_mix("wind", v * v * (0.95 if r.air else 0.55) if on else 0.0, 0.6 + 0.7 * v, dt)
 	if on and r.netted > 1.5:

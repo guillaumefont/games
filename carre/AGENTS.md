@@ -12,10 +12,12 @@ What Guillaume asked for, mostly on a voice call:
 - On the first build (a natural run in deep snow): "a great improvement", "the jump feeling is quite good", but
   "I was thinking more of the snowboard cross track, with slanted turns, bumps, in a very organized track", and
   "keep the feeling, but on a very shallower snow thickness". So since then the track is a built, groomed lane
-  with nets and blue lines, and the snow on it a thin layer that shows each ski's line.
+  with nets and blue lines, and the snow on it a thin layer that shows the edge's line.
+- On the cross course: "that's not bad. Switch to snowboard." Regular stance (left foot in front), so a right
+  turn is toe side and a left turn heel side; one carved line; edge to edge a bit slower than skis were.
 - "Just the time for now. We'll check style later." Later too: time attack against others, as in Skidit.
 - From Poudreuse, still true: no wind streaks, no blocky specks or rectangles in the snow, a high camera,
-  a feel of slope and speed, a realistic skier with bent knees, no menu.
+  a feel of slope and speed, a realistic rider with bent knees, no menu.
 - Our pick, not Guillaume's: a fall costs speed and the run goes on.
 
 ## Code
@@ -27,7 +29,7 @@ What Guillaume asked for, mostly on a voice call:
 - `scripts/rider.gd` (`Rider`): physics at 60 Hz, no nodes, deterministic. Edge -> arc, `GRIP` x load is
   what the snow holds, more is a slide; clean arcs charge, the change of edge gives it back; `pop`/`lip`.
 - `scripts/snow.gd` (`Snow`): the terrain shader and the dent map (512 x 512 at 5 cm, wraps round the
-  rider) the skis press into; `profile` is the trace's cross-section (two lines on the lane, a trench in deep snow). Heights are read with
+  rider) the board presses into; `profile` is the trace's cross-section (one line on the lane, a trench in deep snow). Heights are read with
   texelFetch (float textures can't be filtered on many phones), dents are half floats (they can).
 - `scripts/powder.gd`: flying snow; each puff is set once and moved by its shader.
 - `scripts/rider_body.gd`, `scenery.gd` (firs, nets, flag panels, start gate, finish, sky, sun), `sfx.gd` (all sound is made from

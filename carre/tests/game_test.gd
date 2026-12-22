@@ -1,9 +1,10 @@
 extends SceneTree
-## The real scene under touches: thumb down starts, its place steers, lifting jumps, the skis dent
+## The real scene under touches: thumb down starts, its place steers, lifting jumps, the board dents
 ## the snow, the finish card, AGAIN, Back.
 
 var fails := 0
 var g: Game
+var mark := Vector2.ZERO  # the deepest point the last trace() found
 
 
 func check(cond: bool, what: String) -> void:
@@ -24,6 +25,20 @@ func drag(x: float) -> void:
 	e.index = 0
 	e.position = Vector2(x, 1300)
 	root.push_input(e, true)
+
+
+## The deepest and the highest of the snow across the way, a metre behind the rider.
+func trace() -> Vector2:
+	var way := Vector2(g.rider.vel.x, g.rider.vel.z).normalized()
+	var o := Vector2(g.rider.pos.x, g.rider.pos.z) - way
+	var out := Vector2.ZERO
+	for i in range(-40, 41):
+		var q := o + way.orthogonal() * (i * 0.025)
+		var d: float = g.snow.dent_at(q.x, q.y)
+		if d < out.x:
+			mark = q
+		out = Vector2(minf(out.x, d), maxf(out.y, d))
+	return out
 
 
 func steps(n: int) -> void:
@@ -61,14 +76,15 @@ func _initialize() -> void:
 	check(g.steer() == -1.0, "left is left")
 	drag(w * 0.5)
 	steps(150)
-	var p := g.rider.pos
-	var heap := 0.0
-	var line := 0.0
-	for i in range(-30, 31):
-		heap = maxf(heap, g.snow.dent_at(p.x + i * 0.05, p.z + 1.0))
-		line = minf(line, g.snow.dent_at(p.x + i * 0.05, p.z + 1.0))
-	check(line < -0.03 and line > -0.12, "the skis leave thin lines in a thin layer (%.3f m)" % line)
-	check(heap > 0.004, "with the snow heaped on their sides (%.3f m)" % heap)
+	var flat := trace()
+	check(flat.x < -0.005 and flat.x > -0.04, "a flat board only prints the snow (%.3f m)" % flat.x)
+	drag(w * 0.85)
+	steps(30)
+	var cut := trace()
+	check(cut.x < -0.03 and cut.x > -0.12, "on its edge it cuts a line in a thin layer (%.3f m)" % cut.x)
+	check(cut.x < flat.x * 1.5, "deeper than the flat board's print")
+	check(cut.y > 0.004, "with the snow heaped on its side (%.3f m)" % cut.y)
+	drag(w * 0.5)
 	# a second finger must not jump when it leaves
 	touch(w * 0.9, true, 1)
 	touch(w * 0.9, false, 1)
@@ -85,12 +101,17 @@ func _initialize() -> void:
 		g.rider.pos += Vector3(0, 0, -0.4)
 		g.snow.press(g.rider)
 	check(g.snow._dirty, "the snow ahead is redrawn in the air too")
+	g.body._grab = 1.0
+	g.body._crouch = 0.9
+	g.body._joints()
+	var hand: Vector3 = g.body._parts["hand_b"].position
+	check(Vector2(hand.x + RiderBody.HALF_BOARD, hand.y - 0.03).length() < 0.14, "a grab reaches the board's edge (%s)" % hand)
 	g.autoplay = Bot.new()
 	g.rider.place(g.course.finish - 60.0, 20.0)
 	steps(400)
 	check(g.state == Game.DONE and g.best > 0.0 and g.hud._end.visible, "the finish shows the time")
 	g.wait()
-	check(g.state == Game.WAIT and g.rider.s < 20.0 and g.snow.dent_at(p.x, p.z + 1.0) == 0.0, "AGAIN: back to the top, fresh snow")
+	check(g.state == Game.WAIT and g.rider.s < 20.0 and g.snow.dent_at(mark.x, mark.y) == 0.0, "AGAIN: back to the top, fresh snow")
 	g.autoplay = null
 	g.best = 0.0
 	g._load()

@@ -1,10 +1,10 @@
 class_name Snow
 extends Node3D
-## The snow: the track's grid drawn by a shader, and a "dent map" the skis press into it.
+## The snow: the track's grid drawn by a shader, and a "dent map" the board presses into it.
 ##
 ## The dent map is a square of snow (`SPAN` m at `CELL` m) that travels with the rider: heights
 ## above or below the untouched surface, wrapped round like a tile so nothing is ever copied. Each
-## step presses the skis into it and heaps the pushed snow on the sides, more to the
+## step presses the board into it and heaps the pushed snow on the sides, more to the
 ## outside of a turn. A fine mesh round the rider (`_near`) moves with the dents; the light on them
 ## comes from the map itself, so the trace stays smooth.
 
@@ -243,7 +243,7 @@ func dent_at(x: float, z: float) -> float:
 	return _dents[posmod(floori(z / CELL), N) * N + posmod(floori(x / CELL), N)]
 
 
-## One physics step: move the map with the rider and press the skis in.
+## One physics step: move the map with the rider and press the board in.
 func press(r: Rider) -> void:
 	var here := Vector2(r.pos.x, r.pos.z)
 	_follow(Vector2i(floori(here.x / CELL), floori(here.y / CELL)))
@@ -280,20 +280,22 @@ func _follow(c: Vector2i) -> void:
 			_dents[row + i] = 0.0
 
 
-## The snow's cross-section behind the skis at `o` metres outwards (the outside of the turn is +).
-## On the lane's thin layer an arc draws two clean lines, the outside one deeper, and a slide wipes
-## them into one scraped band; in deep snow (`soft` 1) it is a single trench.
-static func profile(o: float, half: float, deep: float, heap: float, soft: float, slide: float) -> float:
+## The snow's cross-section behind the board at `o` metres outwards (the outside of the turn is +).
+## On the lane's thin layer an arc draws one clean line, cut by the edge (`tip` 0 flat .. 1 on edge);
+## a flat board leaves a faint wide print and a slide scrapes a band. In deep snow (`soft` 1) it is a
+## single trench.
+static func profile(o: float, half: float, deep: float, heap: float, soft: float, slide: float, tip: float) -> float:
 	var a := absf(o)
 	if a >= half:
 		var w := 0.10 + heap * lerpf(1.6, 1.1, soft) + 0.2 * soft
 		var q := (a - half) / w
 		return heap * sin(PI * pow(q, 0.7)) * (1.0 if o > 0.0 else 0.4) if q < 1.0 else 0.0
 	var trench := -deep * smoothstep(half, half * (0.7 if o < 0.0 else 0.35), a)
-	var ski := half * 0.62
-	var line := maxf(1.0 - absf(o - ski) / 0.125, 0.75 * (1.0 - absf(o + ski) / 0.125))
-	var lines := -deep * maxf(smoothstep(0.0, 0.8, line), 0.22)
-	var band := -deep * 0.9 * smoothstep(half, half - 0.1, a)
+	# steep on the inside of the turn, where the edge stands, a ramp on the outside
+	var line := 1.0 - (-o / 0.11 if o < 0.0 else o / lerpf(0.15, 0.19, tip))
+	var print_ := smoothstep(half, half - 0.05, a) * 0.32
+	var lines := -deep * maxf(smoothstep(0.0, 0.85, line) * tip, print_ * (1.0 - 0.6 * tip))
+	var band := -deep * 0.75 * smoothstep(half, half - 0.1, a)
 	return lerpf(lerpf(lines, band, slide), trench, soft)
 
 
@@ -305,7 +307,9 @@ func _trench(a: Vector2, b: Vector2, r: Rider) -> void:
 	var depth := r.depth()
 	var soft := smoothstep(0.14, 0.4, depth)
 	var deep := depth * lerpf(0.45, 0.85, clampf(r.load * 0.5, 0.0, 1.0)) * (1.0 - 0.35 * slide * soft)
-	var half := lerpf(0.23, 0.27, soft) + 0.10 * bite * soft + 0.55 * slide
+	var tip := smoothstep(0.08, 0.4, bite)
+	deep *= lerpf(1.0 + 0.35 * tip, 1.0, soft)
+	var half := lerpf(0.19, 0.27, soft) + 0.10 * bite * soft + 0.62 * slide
 	var heap := (0.07 + 0.17 * bite + 0.12 * slide) * lerpf(0.5, 1.0, pace) * lerpf(0.26, 1.0, soft)
 	if r.down > 0.0:
 		half = 0.8
@@ -331,7 +335,7 @@ func _trench(a: Vector2, b: Vector2, r: Rider) -> void:
 			var o := (dx * right.x + dz * right.y) * out
 			if absf(o) > reach:
 				continue
-			var y := profile(o, half, deep, heap, soft, slide)
+			var y := profile(o, half, deep, heap, soft, slide, tip)
 			if y == 0.0:
 				continue
 			var k := row + posmod(i, N)
