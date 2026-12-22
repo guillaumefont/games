@@ -10,7 +10,7 @@ extends RefCounted
 ## loads at once; run it again after any change here (`tests/course_test.gd` checks it was).
 
 const FILE := "res://assets/course.bin"
-const VERSION := 3
+const VERSION := 4
 const DROP_IN := 10.0         # where the rider waits (s)
 
 ## [length m, turn deg (right +), slope deg, half width m]
@@ -158,7 +158,7 @@ func bumps(s: float, u: float) -> float:
 	if s > _field.x and s < _field.y:
 		# hollows and shoulders left and right in turn: a turn goes round each
 		var fade := smoothstep(0.0, 25.0, s - _field.x) * smoothstep(0.0, 25.0, _field.y - s)
-		y += 1.25 * fade * sin(TAU * (s - _field.x) / FIELD_WAVE) * sin(clampf(u / 11.0, -1.0, 1.0) * PI * 0.5)
+		y += 1.0 * fade * sin(TAU * (s - _field.x) / FIELD_WAVE) * sin(clampf(u / 11.0, -1.0, 1.0) * PI * 0.5)
 	return y
 
 

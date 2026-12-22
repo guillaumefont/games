@@ -77,6 +77,12 @@ func _initialize() -> void:
 	steps(1)
 	check(g.rider.air, "lifting the thumb jumps")
 	touch(w * 0.5, true)
+	for i in 60:
+		g.snow._dirty = false
+		g.rider.air = true
+		g.rider.pos += Vector3(0, 0, -0.4)
+		g.snow.press(g.rider)
+	check(g.snow._dirty, "the snow ahead is redrawn in the air too")
 	g.autoplay = Bot.new()
 	g.rider.place(g.course.finish - 60.0, 20.0)
 	steps(400)

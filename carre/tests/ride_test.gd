@@ -108,6 +108,6 @@ func _initialize() -> void:
 	none.speed = 5.0
 	while not none.finished() and none.time < 200.0:
 		none.step(DT, 0.0)
-	check(none.time > one.time * 1.3, "hands off is no way down (%.1f s)" % none.time)
+	check(none.time > one.time * 1.2, "hands off is no way down (%.1f s)" % none.time)
 	print("ride test: ", "PASS" if fails == 0 else "%d FAILED" % fails)
 	quit(1 if fails else 0)

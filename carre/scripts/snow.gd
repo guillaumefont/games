@@ -257,6 +257,8 @@ func _follow(c: Vector2i) -> void:
 		_cell = c
 		_dirty = true
 		return
+	if c != _cell:
+		_dirty = true          # also in the air, or old trenches show up ahead
 	# the cells that come in at one edge are the ones that went out at the other: fresh snow
 	var step := Vector2i(signi(c.x - _cell.x), signi(c.y - _cell.y))
 	while _cell.x != c.x:
