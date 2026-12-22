@@ -365,10 +365,17 @@ func _process(_d: float) -> bool:
 	for k in Garage.MODELS.size():
 		if Garage.MODELS[k].get("retired", false):
 			continue
-		var built: Array = View3D.build_car_mesh(Garage.MODELS[k].id, Sim.class_of(k))
-		if built[0].get_surface_count() == 0 or built[1].size() != 4:
-			bad.append(Garage.MODELS[k].id)
-	check(bad.is_empty(), "3D: every car has a body and four wheels %s" % str(bad))
+		var id: String = Garage.MODELS[k].id
+		var made := View3D.make_car(k, Color.RED)
+		var body := made.find_child("Body", true, false) as MeshInstance3D
+		var wheels := made.find_children("Spin_*", "MeshInstance3D", true, false).size()
+		var front: Array = made.get_meta("front")
+		if not View3D.LIVERY.has(id) or body == null or body.mesh.get_surface_count() != 2 or wheels != 4 or front.has(null):
+			bad.append(id)
+		elif View3D.LIVERY[id].number[1] != 0.0 and not View3D.NUMBERS.has(View3D.LIVERY[id].number[0]):
+			bad.append(id + " number")
+		made.free()
+	check(bad.is_empty(), "3D: every car has its model, four wheels, two that steer and a livery %s" % str(bad))
 	g._on_action("quit", null)
 	g._process(1.0 / 30.0)
 	check(v3.is_queued_for_deletion() and not g.world.view3d.active, "3D: off behind the menus (the race's view goes with its circuit)")

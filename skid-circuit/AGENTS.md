@@ -463,3 +463,18 @@ Many TUNING keys of the old model are still read by it (`wheel_from_*`, `angle_f
   slide builds (rivals' links in `tests/drift_test.gd` 4 -> 8 in 4 races); ice `yaw_ice` 8 -> 10 (the clumsy
   thumb left the ice road ~9.7 times a run vs ~7.8 on tarmac; now ~8). A drift keeps ~86% of its speed in
   `sim_test` (the old model's check wanted under 85%).
+
+## The cars (2026-12-22)
+Guillaume brought 30 models he had made from scratch in another Claude conversation (no credit needed), one per
+garage car, "à challenger versus qui est en production"; they replace the bodies built from the drawings. This
+supersedes the notes above on `design.py`, `shapes3d.py`, `car_shapes.gd`, `_show.png` and `Garage.ao` (all removed).
+- `tools/cars/models/<id>.glb`: his files, untouched (not in the game: `.gdignore`). `tools/cars/prepare_models.py`
+  makes `cars/models/<id>.glb` from them: bumpers, splitters and front corner intakes in the car's paint ("no black
+  bumpers"), softer glass, and Roadster, Dune, Scamp open again, Rail as a tube frame (`OPEN`: cockpit, seats,
+  screen, hoop or cage). Change a car there, not in the output.
+- `View3D.make_car` puts `shaders/car_body.gdshader` on it: matt paint times the model's own baked shading, stripes
+  and the number roundel (`View3D.LIVERY`; the digits are `cars/numbers.png`, from `tools/cars/race_numbers.py`).
+  Stripes are white, dark on light paints (`stripe_for`).
+- The garage and menus show the same cars: `tools/cars/pictures.gd` photographs them from above into
+  `cars/<id>.png` + `_mask.png` (red = paint, green = stripes). Re-run it after changing a model or `LIVERY`.
+- About 9,000-18,000 triangles a car with its wheels (the old bodies: ~700); Godot's import adds lower levels of detail.
