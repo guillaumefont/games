@@ -1,0 +1,113 @@
+extends SceneTree
+## The feel's rules: which way it steers, progressive arcs, skids that brake, linked arcs that pay,
+## jumps, falls, and a full run.
+
+const DT := 1.0 / 60.0
+
+var fails := 0
+var c: Course
+
+
+func check(cond: bool, what: String) -> void:
+	print("  ok   " if cond else "  FAIL ", what)
+	fails += 0 if cond else 1
+
+
+## Rides from s at speed v for t seconds with a fixed steer.
+func ride(s: float, v: float, t: float, steer: float) -> Rider:
+	var r := Rider.new(c)
+	r.place(s, v)
+	for i in int(t / DT):
+		r.step(DT, steer)
+	return r
+
+
+func run(link: float, jumps := false) -> Rider:
+	var r := Rider.new(c)
+	r.speed = 5.0
+	var b := Bot.new()
+	b.link = link
+	b.jumps = jumps
+	while not r.finished() and r.time < 200.0:
+		r.step(DT, b.steer(r), b.pop(r))
+	return r
+
+
+func hop(s: float, v: float) -> Rider:
+	var r := Rider.new(c)
+	r.place(s, v)
+	r.step(DT, 0.0)
+	r.step(DT, 0.0, true)
+	while r.air:
+		r.step(DT, 0.0)
+	return r
+
+
+func _initialize() -> void:
+	print("Ride test")
+	c = Course.new()
+	const FIELD := 640.0
+	var right := ride(FIELD, 16.0, 0.8, 0.6)
+	var left := ride(FIELD, 16.0, 0.8, -0.6)
+	check(right.pos.x > left.pos.x + 3.0 and right.dir > 0.1 and left.dir < -0.1, "right steers right, left steers left")
+	var turned := []
+	for k in [0.0, 0.25, 0.5, 0.75]:
+		turned.append(ride(FIELD, 14.0, 0.7, k).dir)
+	check(turned[0] < turned[1] and turned[1] < turned[2] and turned[2] < turned[3], "progressive: the further out, the tighter (%s)" % [turned])
+	check(absf(ride(20.0, 10.0, 1.5, 0.0).u) < 0.8, "the middle goes straight down")
+	var held := ride(FIELD, 22.0, 1.2, 0.45)
+	var thrown := ride(FIELD, 22.0, 1.2, 1.0)
+	check(absf(held.slip) < 0.1 and absf(thrown.slip) > 0.2, "a full turn at speed skids, a measured one holds")
+	check(thrown.speed < held.speed - 2.0, "carving hard across the hill brakes (%.0f against %.0f km/h)" % [thrown.speed * 3.6, held.speed * 3.6])
+
+	# a charged arc gives speed back at the change of edge
+	var r := Rider.new(c)
+	r.place(FIELD, 15.0)
+	for i in 50:
+		r.step(DT, 0.5)
+	var packed := r.charge
+	var before := r.speed
+	while r.released == 0.0 and r.time < 4.0:
+		r.step(DT, -0.5)
+	check(packed > 0.2 and r.speed > before + 0.3, "changing edge gives the arc's push back")
+
+	# jumps
+	var small := hop(FIELD - 20.0, 18.0)
+	var lip := c.lip_in(0.0)
+	var big := hop(lip - 1.5, 20.0)
+	check(small.air_total > 0.15 and small.air_total < 0.9, "a pop on plain snow is a small hop (%.2f s)" % small.air_total)
+	check(big.air_total > 1.4 and big.air_total > small.air_total * 2.0, "at a lip it is real air (%.2f s)" % big.air_total)
+	var a := Rider.new(c)
+	a.place(lip - 1.5, 20.0)
+	a.step(DT, 0.0)
+	a.step(DT, 0.0, true)
+	var d := a.dir
+	var peak := a.vel.y
+	for i in 20:
+		a.step(DT, 1.0, true)
+	check(a.air and absf(a.dir - d) < 0.001 and a.vel.y < peak, "no steering and no second jump in the air")
+
+	# a fall costs speed and the run goes on
+	var t: Vector4 = c.trees[c.trees.size() / 2]
+	var x := Rider.new(c)
+	x.place(c.locate(t.x, t.z, c.length * 0.5).x, 10.0)
+	x.pos = Vector3(t.x, t.y, t.z)
+	x.step(DT, 0.0)
+	check(x.down > 0.0, "a tree is a fall")
+	for i in 120:
+		x.step(DT, 0.0)
+	check(x.down <= 0.0 and x.speed > 3.0 and absf(x.u) < 4.0, "then back on the track, moving")
+
+	var one := run(0.0, true)
+	var two := run(0.0, true)
+	var links := run(3.0, true)
+	check(one.finished() and one.time < 80.0 and one.time > 45.0, "a tidy run takes %.1f s" % one.time)
+	check(one.time == two.time, "same thumb, same run")
+	check(links.finished() and links.time < one.time * 1.06, "linking arcs all the way costs next to nothing (%.1f s)" % links.time)
+	var none := Rider.new(c)
+	none.speed = 5.0
+	while not none.finished() and none.time < 200.0:
+		none.step(DT, 0.0)
+	check(none.time > one.time * 1.3, "hands off is no way down (%.1f s)" % none.time)
+	print("ride test: ", "PASS" if fails == 0 else "%d FAILED" % fails)
+	quit(1 if fails else 0)

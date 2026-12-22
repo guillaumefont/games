@@ -1,0 +1,272 @@
+class_name Rider
+extends RefCounted
+## One skier in deep snow. No nodes, same inputs give the same run at 60 Hz.
+##
+## One input, `steer` (-1 left .. +1 right), sets how far the skis tip on edge. An edged ski
+## draws an arc, tighter the more it is tipped. The snow only holds so much (`GRIP`, more when the
+## ground presses back in a hollow or a bank, less over a crest): ask for more and the tails slide
+## out, which costs speed. A clean arc packs snow under the skis (`charge`); rolling over to the
+## other edge gives it back as a push forward. So linked, clean arcs are the fast way down.
+##
+## Lifting the thumb (`pop`) springs the skier up: a small hop on plain snow, real air off a lip.
+## There is no steering in the air, and no brake: carving across the hill is what slows you.
+
+const G := 9.81
+const EDGE_RATE := 11.0       # how fast the body tips over (rad/s of its spring)
+const EDGE_DAMP := 0.82
+const R_MIN := 11.0           # arc of a fully tipped ski (m)
+const GRIP := 14.5            # m/s2 of sideways hold at one g
+const SLIP_MAX := 0.75        # rad
+const GLIDE := 0.034          # snow friction
+const AIR := 0.0040           # air drag
+const TUCK := 0.0007          # less of it with hands off
+const SLIDE := 11.0           # braking of a full slide (m/s2)
+const POWDER := 0.115         # drag off the track (1/s)
+const REBOUND := 2.8          # m/s from a fully charged arc
+const FAST := 27.0            # no push above this
+const STICK := -0.75          # g's the legs soak up before the skis leave the snow
+const DOWN_TIME := 1.3
+const HOP := 1.7              # m/s up from a pop on plain snow
+const LEAP := 5.0             # and at a lip
+const LATE := 0.14            # a pop this long after leaving a lip still counts (s)
+
+var course: Course
+var pos := Vector3.ZERO       # on the snow's surface (or above it in the air)
+var vel := Vector3.ZERO
+var speed := 0.0
+var dir := 0.0                # where the rider goes (rad, right +)
+var slip := 0.0               # how far the skis point off it
+var edge := 0.0               # -1 .. 1
+var edge_v := 0.0
+var load := 1.0               # g's under the feet
+var side := 0.0               # sideways push of the edges (m/s2, right +)
+var charge := 0.0
+var air := false
+var air_time := 0.0
+var down := 0.0               # time left on the ground after a fall
+var s := 0.0
+var u := 0.0
+var time := 0.0
+var clean_time := 0.0         # time spent in arcs that hold
+var turn_time := 0.0
+var top_speed := 0.0
+var air_total := 0.0
+
+# what happened in this step, for the body, the snow and the sounds
+var landed := 0.0             # impact m/s
+var released := 0.0           # charge given back
+var popped := 0.0             # m/s jumped up
+var _turn := 0.0              # side of the arc being charged
+var _normal := Vector3.UP
+var _stuck := 0.0
+var _can_pop := true
+
+
+func _init(c: Course) -> void:
+	course = c
+	reset()
+
+
+func reset() -> void:
+	place(Course.DROP_IN, 0.0)
+	time = 0.0
+	clean_time = 0.0
+	turn_time = 0.0
+	top_speed = 0.0
+	air_total = 0.0
+	down = 0.0
+
+
+func place(at_s: float, v: float) -> void:
+	var c := course.centre(at_s)
+	s = at_s
+	u = 0.0
+	pos = Vector3(c.x, course.height(c.x, c.z), c.z)
+	dir = course.at(course.ch, at_s)
+	_normal = course.normal(pos.x, pos.z)
+	speed = v
+	vel = _along(dir, _normal) * v
+	slip = 0.0
+	edge = 0.0
+	edge_v = 0.0
+	load = 1.0
+	side = 0.0
+	charge = 0.0
+	air = false
+	air_time = 0.0
+	_stuck = 0.0
+	_can_pop = true
+
+
+static func _along(angle: float, n: Vector3) -> Vector3:
+	var f := Vector3(sin(angle), 0.0, -cos(angle))
+	f.y = -(f.x * n.x + f.z * n.z) / n.y
+	return f.normalized()
+
+
+## Where the skis point.
+func heading() -> float:
+	return dir + slip
+
+
+func normal() -> Vector3:
+	return _normal
+
+
+## How deep the untouched snow is here: the track is softer than a piste, the sides bottomless.
+func depth() -> float:
+	return lerpf(0.3, 0.6, smoothstep(0.0, 7.0, absf(u) - course.at(course.cw, s)))
+
+
+func finished() -> bool:
+	return s >= course.finish
+
+
+## How much of a lip is just ahead: 0 on plain snow, 1 where the ground drops away.
+func lip() -> float:
+	if air:
+		return 1.0
+	var f := _along(dir, _normal)
+	var best := 0.0
+	for d: float in [3.0, 6.0, 9.0]:
+		var gap := pos.y + f.y * d - course.height(pos.x + f.x * d, pos.z + f.z * d)
+		best = maxf(best, gap / (0.5 + 0.11 * d))
+	return smoothstep(0.25, 1.0, best)
+
+
+func _pop() -> void:
+	if not _can_pop or down > 0.0 or (air and air_time > LATE):
+		return
+	popped = lerpf(HOP, LEAP, lip())
+	vel += _normal * popped
+	air = true
+	air_time = 0.0
+	load = 0.0
+	side = 0.0
+	_can_pop = false
+
+
+## `pop` is true in the step where the thumb is lifted.
+func step(dt: float, steer: float, pop := false) -> void:
+	landed = 0.0
+	released = 0.0
+	popped = 0.0
+	if pop:
+		_pop()
+	if down > 0.0:
+		down -= dt
+		speed = move_toward(speed, 0.0, 22.0 * dt)
+		vel = _along(dir, _normal) * speed
+		_go(dt)
+		time += dt
+		if down <= 0.0:
+			place(maxf(s - 6.0, 1.0), 7.0)
+		return
+	edge_v += ((steer - edge) * EDGE_RATE * EDGE_RATE - 2.0 * EDGE_DAMP * EDGE_RATE * edge_v) * dt
+	edge = clampf(edge + edge_v * dt, -1.0, 1.0)
+	if air:
+		_fly(dt)
+	else:
+		_ride(dt)
+	time += dt
+	top_speed = maxf(top_speed, speed)
+	var r := course.locate(pos.x, pos.z, s)
+	s = r.x
+	u = r.y
+	if not air and course.hits_tree(pos.x, pos.z) or absf(u) > 70.0:
+		down = DOWN_TIME
+	_stuck = _stuck + dt if speed < 1.5 and s > 20.0 else 0.0
+	if _stuck > 2.0:
+		place(s, 7.0)
+
+
+func _go(dt: float) -> void:
+	pos += vel * dt
+	pos.y = course.height(pos.x, pos.z)
+	_normal = course.normal(pos.x, pos.z)
+
+
+func _ride(dt: float) -> void:
+	var n := _normal
+	var fwd := _along(dir, n)
+	var right := fwd.cross(n)
+	var pull := Vector3(0, -G, 0)
+	pull -= n * pull.dot(n)
+	var v := maxf(speed, 3.0)
+
+	# the arc the edges ask for, and what the snow can hold of it
+	var tip := absf(edge)
+	var want := signf(edge) * tip * (0.3 + 0.7 * tip) / R_MIN * v * v
+	var gravity := pull.dot(right)
+	var ask := want - gravity * lerpf(0.4, 1.0, tip)    # flat skis drift back to the fall line
+	var hold := GRIP * clampf(load, 0.25, 2.2)
+	side = clampf(ask, -hold, hold)
+	var over := maxf(absf(ask) - hold, 0.0) / GRIP
+	var slide := signf(ask) * minf(over * 0.55, SLIP_MAX)
+	slip = lerpf(slip, slide, 1.0 - exp(-(7.0 if absf(slide) > absf(slip) else 4.5) * dt))
+	dir += (side + gravity) / v * dt
+
+	# along the skis
+	var a := pull.dot(fwd)
+	var c := AIR - (TUCK if tip < 0.15 else 0.0)
+	a -= GLIDE * G * maxf(load, 0.0) + c * speed * speed
+	a -= POWDER * speed * smoothstep(0.0, 9.0, absf(u) - course.at(course.cw, s))
+	a -= SLIDE * sin(absf(slip)) * minf(speed / 6.0, 1.0)
+	speed = maxf(speed + a * dt, 0.0)
+
+	# an arc that holds charges; changing edge gives it back
+	var clean := 1.0 - smoothstep(0.08, 0.3, absf(slip))
+	if tip > 0.22:
+		turn_time += dt
+		clean_time += clean * dt
+		if _turn != 0.0 and signf(edge) != _turn:
+			released = charge
+			speed += charge * REBOUND * (1.0 - smoothstep(FAST - 6.0, FAST, speed))
+			charge = 0.0
+		_turn = signf(edge)
+		charge = clampf(charge + (absf(side) / GRIP * 1.35 * clean - 0.9 * (1.0 - clean)) * dt, 0.0, 1.0)
+	else:
+		charge = maxf(charge - 0.8 * dt, 0.0)
+
+	# over the ground: does it press back, or fall away?
+	var before := vel
+	vel = _along(dir, n) * speed
+	var next := pos + vel * dt
+	var m := course.normal(next.x, next.z)
+	var press := (G * n.y - vel.dot(m - n) / dt) / G
+	if press < STICK and speed > 7.0:
+		air = true
+		air_time = 0.0
+		load = 0.0
+		side = 0.0
+		if before.length() > 1.0:
+			vel = before.normalized() * speed
+		pos += vel * dt
+		return
+	load = lerpf(load, clampf(press, 0.0, 3.0), 1.0 - exp(-14.0 * dt))
+	pos = next
+	pos.y = course.height(pos.x, pos.z)
+	_normal = m
+
+
+func _fly(dt: float) -> void:
+	air_time += dt
+	air_total += dt
+	slip = lerpf(slip, 0.0, 1.0 - exp(-4.0 * dt))
+	charge = maxf(charge - 0.8 * dt, 0.0)
+	vel.y -= G * dt
+	vel *= 1.0 - AIR * vel.length() * dt
+	pos += vel * dt
+	speed = vel.length()
+	dir = atan2(vel.x, -vel.z)
+	var y := course.height(pos.x, pos.z)
+	if pos.y > y:
+		return
+	air = false
+	_can_pop = true
+	_normal = course.normal(pos.x, pos.z)
+	pos.y = y
+	landed = maxf(-vel.dot(_normal), 0.1)
+	vel -= _normal * vel.dot(_normal)            # landing on the flat costs what the slope doesn't take
+	speed = vel.length()
+	load = 1.0 + landed * 0.15
