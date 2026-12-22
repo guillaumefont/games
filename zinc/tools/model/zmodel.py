@@ -1537,6 +1537,10 @@ def _track(b, name, t):
         if t.get("walls", "both") not in ("both", side):
             continue
         thin = wl[::2] + ([wl[-1]] if len(wl) % 2 == 0 else [])
+        if t.get("fine"):
+            # every point of the wall (Guillaume, 2026-12-21, CARREFOUR: "check the ride smoothness"):
+            # on a tight bend the halved wall has 2 cm facets whose corners knock the ball off line
+            thin = list(wl)
         if side in t.get("wall_end", {}):
             # the wall stops at that height (`wall_end: {right: y}`): CARREFOUR's middle lane, where
             # balls trapped beside the ramp's low climb drain back into the lane
