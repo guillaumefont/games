@@ -62,15 +62,17 @@ func _initialize() -> void:
 	drag(w * 0.5)
 	steps(150)
 	var p := g.rider.pos
-	check(g.snow.dent_at(p.x, p.z + 1.0) < -0.08, "the skis leave a trench (%.2f m)" % g.snow.dent_at(p.x, p.z + 1.0))
 	var heap := 0.0
-	for i in range(-20, 21):
-		heap = maxf(heap, g.snow.dent_at(p.x + i * 0.08, p.z + 1.0))
-	check(heap > 0.02, "with the snow heaped on its sides (%.2f m)" % heap)
+	var line := 0.0
+	for i in range(-30, 31):
+		heap = maxf(heap, g.snow.dent_at(p.x + i * 0.05, p.z + 1.0))
+		line = minf(line, g.snow.dent_at(p.x + i * 0.05, p.z + 1.0))
+	check(line < -0.03 and line > -0.12, "the skis leave thin lines in a thin layer (%.3f m)" % line)
+	check(heap > 0.004, "with the snow heaped on their sides (%.3f m)" % heap)
 	# a second finger must not jump when it leaves
 	touch(w * 0.9, true, 1)
 	touch(w * 0.9, false, 1)
-	g.rider.place(660.0, 15.0)
+	g.rider.place(1140.0, 8.0)
 	steps(3)
 	check(not g.rider.air and absf(g.steer()) < 0.01, "a second finger coming and going changes nothing")
 	touch(w * 0.5, false)

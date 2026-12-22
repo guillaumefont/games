@@ -9,6 +9,10 @@ What Guillaume asked for, mostly on a voice call:
 - Controls: thumb at the bottom of the screen, "positional, not relative", "progressive, not binary";
   middle = straight; lifting it jumps, by the terrain (hop on the flat, air at a lip); no steering in the
   air; no brake.
+- On the first build (a natural run in deep snow): "a great improvement", "the jump feeling is quite good", but
+  "I was thinking more of the snowboard cross track, with slanted turns, bumps, in a very organized track", and
+  "keep the feeling, but on a very shallower snow thickness". So since then the track is a built, groomed lane
+  with nets and blue lines, and the snow on it a thin layer that shows each ski's line.
 - "Just the time for now. We'll check style later." Later too: time attack against others, as in Skidit.
 - From Poudreuse, still true: no wind streaks, no blocky specks or rectangles in the snow, a high camera,
   a feel of slope and speed, a realistic skier with bent knees, no menu.
@@ -17,20 +21,22 @@ What Guillaume asked for, mostly on a voice call:
 ## Code
 
 - `scripts/course.gd` (`Course`): the track as pieces and features, baked into `assets/course.bin` (1 m
-  height grid, slopes, track mask, dye). **After any change there run `tools/bake.gd`**; the stamp in
+  height grid, slopes, distance past the lane's edge, dye). **After any change there run `tools/bake.gd`**; the stamp in
   the file is checked by `course_test` and also ties the saved best time to the track. Bump `VERSION` when
   the shape code changes.
 - `scripts/rider.gd` (`Rider`): physics at 60 Hz, no nodes, deterministic. Edge -> arc, `GRIP` x load is
   what the snow holds, more is a slide; clean arcs charge, the change of edge gives it back; `pop`/`lip`.
-- `scripts/snow.gd` (`Snow`): the terrain shader and the dent map (512 x 512 at 8 cm, wraps round the
-  rider) the skis press into; `profile` is the trench's cross-section. Heights are read with
+- `scripts/snow.gd` (`Snow`): the terrain shader and the dent map (512 x 512 at 5 cm, wraps round the
+  rider) the skis press into; `profile` is the trace's cross-section (two lines on the lane, a trench in deep snow). Heights are read with
   texelFetch (float textures can't be filtered on many phones), dents are half floats (they can).
 - `scripts/powder.gd`: flying snow; each puff is set once and moved by its shader.
-- `scripts/rider_body.gd`, `scenery.gd` (firs, wands, arches, sky, sun), `sfx.gd` (all sound is made from
+- `scripts/rider_body.gd`, `scenery.gd` (firs, nets, flag panels, start gate, finish, sky, sun), `sfx.gd` (all sound is made from
   noise at start), `hud.gd`, `game.gd` (thumb, states, camera), `bot.gd`.
 - Coordinates: +x right, -z down the hill; heading and turns are positive to the right.
 - `scripts/boot.gd`, `updater.gd`: self-update, same as Zinc. boot.gd must not use a game class. Edits to
   `project.godot`, `export_presets.cfg` or boot make a new shell (players must reinstall).
+
+- The nets (`Course.NET`, `Rider._nets`) keep the rider in: a glancing touch costs speed, head on is a fall.
 
 ## Tests and tools
 

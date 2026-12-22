@@ -27,7 +27,9 @@ const FAST := 27.0            # no push above this
 const STICK := -1.0          # g's the legs soak up before the skis leave the snow
 const DOWN_TIME := 1.3
 const HOP := 1.7              # m/s up from a pop on plain snow
-const LEAP := 5.0             # and at a lip
+const LEAP := 3.3             # and at a lip
+const NET_FALL := 8.0        # m/s straight into the nets that knocks the rider down
+const NET_HIGH := 2.4        # over this they are cleared
 const LATE := 0.14            # a pop this long after leaving a lip still counts (s)
 
 var course: Course
@@ -56,6 +58,7 @@ var air_total := 0.0
 var landed := 0.0             # impact m/s
 var released := 0.0           # charge given back
 var popped := 0.0             # m/s jumped up
+var netted := 0.0             # m/s into the nets
 var _turn := 0.0              # side of the arc being charged
 var _normal := Vector3.UP
 var _stuck := 0.0
@@ -113,9 +116,10 @@ func normal() -> Vector3:
 	return _normal
 
 
-## How deep the untouched snow is here: the track is softer than a piste, the sides bottomless.
+## How deep the untouched snow is here: a thin layer on the groomed lane (Guillaume:
+## "keep the feeling, but on a very shallower snow thickness"), deep on the hill around it.
 func depth() -> float:
-	return lerpf(0.3, 0.6, smoothstep(0.0, 7.0, absf(u) - course.at(course.cw, s)))
+	return lerpf(0.10, 0.55, smoothstep(2.0, 7.0, absf(u) - course.at(course.cw, s)))
 
 
 func finished() -> bool:
@@ -151,6 +155,7 @@ func step(dt: float, steer: float, pop := false) -> void:
 	landed = 0.0
 	released = 0.0
 	popped = 0.0
+	netted = 0.0
 	if pop:
 		_pop()
 	if down > 0.0:
@@ -173,15 +178,58 @@ func step(dt: float, steer: float, pop := false) -> void:
 	var r := course.locate(pos.x, pos.z, s)
 	s = r.x
 	u = r.y
-	if not air and course.hits_tree(pos.x, pos.z) or absf(u) > 70.0:
-		down = DOWN_TIME
+	_nets()
 	_stuck = _stuck + dt if speed < 1.5 and s > 20.0 else 0.0
 	if _stuck > 2.0:
 		place(s, 7.0)
 
 
+## The nets along the lane: they turn the rider back in and cost speed, or a fall if hit head on.
+func _nets() -> void:
+	var over := absf(u) - course.at(course.cw, s) - Course.NET
+	if over <= 0.0 or down > 0.0:
+		return
+	if pos.y - course.height(pos.x, pos.z) > NET_HIGH:
+		return
+	if over > 1.5:                               # came down on the wrong side
+		_fall()
+		return
+	var h := course.at(course.ch, s)
+	var out := Vector3(cos(h), 0, sin(h)) * signf(u)
+	var into := vel.dot(out)
+	pos -= out * over
+	if not air:
+		pos.y = course.height(pos.x, pos.z)
+	if into <= 0.0:
+		return
+	netted = into
+	if into > NET_FALL:
+		_fall()
+		return
+	vel -= out * into * 1.15
+	speed = maxf(vel.length() - into * 0.5, 2.0)
+	vel = vel.normalized() * speed
+	dir = atan2(vel.x, -vel.z)
+	slip *= 0.3
+	charge = 0.0
+
+
+func _fall() -> void:
+	down = DOWN_TIME
+	air = false
+	speed = minf(speed, 14.0)
+	pos.y = course.height(pos.x, pos.z)
+	_normal = course.normal(pos.x, pos.z)
+
+
 func _go(dt: float) -> void:
 	pos += vel * dt
+	var r := course.locate(pos.x, pos.z, s)
+	s = r.x
+	var over := absf(r.y) - course.at(course.cw, s) - Course.NET
+	if over > 0.0:
+		var h := course.at(course.ch, s)
+		pos -= Vector3(cos(h), 0, sin(h)) * signf(r.y) * over
 	pos.y = course.height(pos.x, pos.z)
 	_normal = course.normal(pos.x, pos.z)
 

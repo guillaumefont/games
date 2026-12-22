@@ -103,6 +103,8 @@ func ride(r: Rider, dt: float, on: bool) -> void:
 	_mix("edge", ground * v * (0.05 + 0.5 * bite + 0.3 * slide), 0.8 + 0.3 * v + 0.25 * bite - 0.3 * slide, dt)
 	_mix("rush", ground * v * (0.35 + 0.5 * bite + 0.6 * slide), 0.7 + 0.5 * v, dt)
 	_mix("wind", v * v * (0.95 if r.air else 0.55) if on else 0.0, 0.6 + 0.7 * v, dt)
+	if on and r.netted > 1.5:
+		_once(_thump, clampf(r.netted / 9.0, 0.3, 1.0), 1.5)
 	if on and r.landed > 1.2:
 		_once(_thump, clampf(r.landed / 9.0, 0.2, 1.0), randf_range(0.85, 1.05))
 	if on and (r.popped > 0.0 or r.released > 0.25):

@@ -4,11 +4,11 @@ extends Node3D
 ##
 ## The dent map is a square of snow (`SPAN` m at `CELL` m) that travels with the rider: heights
 ## above or below the untouched surface, wrapped round like a tile so nothing is ever copied. Each
-## step presses the skis' trench into it and heaps the pushed snow on its sides, more to the
+## step presses the skis into it and heaps the pushed snow on the sides, more to the
 ## outside of a turn. A fine mesh round the rider (`_near`) moves with the dents; the light on them
 ## comes from the map itself, so the trace stays smooth.
 
-const CELL := 0.08
+const CELL := 0.05
 const N := 512
 const SPAN := CELL * N
 const NEAR := Vector2(30.0, 48.0)      # the fine mesh (m), at 0.25 m
@@ -92,18 +92,24 @@ void fragment() {
 		float b = dent(at.xz + vec2(0.0, e));
 		g += vec2(r - l, b - t) / (2.0 * e) * v;
 		float mid = (l + r + t + b) * 0.25 * v;
-		cut = clamp(-mid * 3.4, 0.0, 1.0);
-		heap = clamp(mid * 4.0, 0.0, 1.0);
+		cut = clamp(-mid * mix(8.0, 3.4, clamp(-mid * 5.0, 0.0, 1.0)), 0.0, 1.0);
+		heap = clamp(mid * 7.0, 0.0, 1.0);
 	}
 	// wind ripples and soft lumps, fading with distance; rougher where the snow was thrown
+	float groomed = 1.0 - smoothstep(0.5, 4.0, s.b);
 	float near_by = 1.0 - smoothstep(12.0, 75.0, dist);
 	vec2 a1 = texture(grain, at.xz * vec2(0.055, 0.12)).rg - 0.5;
 	vec2 a2 = texture(grain, at.zx * vec2(0.31, 0.27)).rg - 0.5;
 	vec2 a3 = texture(grain, at.xz * vec2(0.017, 0.021)).rg - 0.5;
-	g += a3 * 0.26 + a1 * (0.10 + 0.20 * near_by) + a2 * (0.16 + 1.1 * heap) * near_by;
+	g += (a3 * 0.26 + a1 * (0.10 + 0.20 * near_by)) * mix(1.0, 0.22, groomed) + a2 * (0.10 + 0.9 * heap) * near_by;
 	vec3 n = normalize(vec3(-g.x, 1.0, -g.y));
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	vec3 snow = vec3(0.80, 0.835, 0.885);
+	// the groomer's fine ribs along the lane, and its blue edge lines
+	float ribs = 0.5 + 0.5 * sin(s.b * 6.2832 / 0.26);
+	snow *= 1.0 - 0.075 * ribs * groomed * (1.0 - smoothstep(8.0, 26.0, dist)) * (1.0 - max(cut, heap));
+	float edge = 1.0 - smoothstep(0.10, 0.18 + dist * 0.004, abs(s.b + 0.25));
+	snow = mix(snow, vec3(0.20, 0.42, 0.86), edge * 0.8);
 	snow = mix(snow, vec3(0.50, 0.66, 0.90), cut * 0.62);     // light goes blue inside a trench
 	snow = mix(snow, vec3(0.88, 0.90, 0.93), heap * 0.8);
 	snow = mix(snow, vec3(0.16, 0.38, 0.85), s.a * 0.75);     // blue dye on the lips
@@ -116,6 +122,7 @@ void light() {
 	// snow lets light through: the shade starts late and is blue
 	float d = dot(NORMAL, LIGHT);
 	float lit = clamp((d + 0.12) / 1.12, 0.0, 1.0);
+	lit *= 1.25 - 0.45 * lit;                 // a bank square to the sun keeps its shape
 	DIFFUSE_LIGHT += lit * ATTENUATION * LIGHT_COLOR / PI;
 }
 """
@@ -273,36 +280,42 @@ func _follow(c: Vector2i) -> void:
 			_dents[row + i] = 0.0
 
 
-## The trench's cross-section at `o` metres outwards from the skis (the outside of the turn is +).
-static func profile(o: float, half: float, deep: float, heap: float) -> float:
+## The snow's cross-section behind the skis at `o` metres outwards (the outside of the turn is +).
+## On the lane's thin layer an arc draws two clean lines, the outside one deeper, and a slide wipes
+## them into one scraped band; in deep snow (`soft` 1) it is a single trench.
+static func profile(o: float, half: float, deep: float, heap: float, soft: float, slide: float) -> float:
 	var a := absf(o)
-	if a < half:
-		# steep on the inside of the turn, where the edge cuts; a ramp on the outside
-		var wall := smoothstep(half, half * (0.7 if o < 0.0 else 0.35), a)
-		return -deep * wall
-	var w := 0.34 + heap * 0.9
-	var q := (a - half) / w
-	if q >= 1.0:
-		return 0.0
-	return heap * sin(PI * pow(q, 0.7)) * (1.0 if o > 0.0 else 0.45)
+	if a >= half:
+		var w := 0.10 + heap * lerpf(1.6, 1.1, soft) + 0.2 * soft
+		var q := (a - half) / w
+		return heap * sin(PI * pow(q, 0.7)) * (1.0 if o > 0.0 else 0.4) if q < 1.0 else 0.0
+	var trench := -deep * smoothstep(half, half * (0.7 if o < 0.0 else 0.35), a)
+	var ski := half * 0.62
+	var line := maxf(1.0 - absf(o - ski) / 0.125, 0.75 * (1.0 - absf(o + ski) / 0.125))
+	var lines := -deep * maxf(smoothstep(0.0, 0.8, line), 0.22)
+	var band := -deep * 0.9 * smoothstep(half, half - 0.1, a)
+	return lerpf(lerpf(lines, band, slide), trench, soft)
 
 
 func _trench(a: Vector2, b: Vector2, r: Rider) -> void:
 	var out := -signf(r.side) if absf(r.side) > 0.5 else 1.0      # pushed right = turning right: outside is left
 	var bite := clampf(absf(r.side) / Rider.GRIP, 0.0, 1.0)
-	var slide := clampf(absf(r.slip) / 0.6, 0.0, 1.0)
+	var slide := clampf(absf(r.slip) / 0.5, 0.0, 1.0)
 	var pace := smoothstep(2.0, 12.0, r.speed)
-	var deep := r.depth() * lerpf(0.45, 0.85, clampf(r.load * 0.5, 0.0, 1.0)) * (1.0 - 0.35 * slide)
-	var half := 0.27 + 0.12 * bite + 0.55 * slide
-	var heap := (0.07 + 0.17 * bite + 0.12 * slide) * lerpf(0.5, 1.0, pace)
+	var depth := r.depth()
+	var soft := smoothstep(0.14, 0.4, depth)
+	var deep := depth * lerpf(0.45, 0.85, clampf(r.load * 0.5, 0.0, 1.0)) * (1.0 - 0.35 * slide * soft)
+	var half := lerpf(0.23, 0.27, soft) + 0.10 * bite * soft + 0.55 * slide
+	var heap := (0.07 + 0.17 * bite + 0.12 * slide) * lerpf(0.5, 1.0, pace) * lerpf(0.26, 1.0, soft)
 	if r.down > 0.0:
-		half = 0.9
-		heap = 0.25
+		half = 0.8
+		heap = lerpf(0.06, 0.25, soft)
+		slide = 1.0
 	var t := b - a
 	var len := t.length()
 	t /= len
 	var right := Vector2(-t.y, t.x)                # x right, y = z (down the hill is -z)
-	var reach := half + 0.34 + heap * 0.9 + CELL * 2.0
+	var reach := half + 0.3 + heap * 1.6 + CELL * 2.0
 	var lo := a.min(b) - Vector2(reach, reach)
 	var hi := a.max(b) + Vector2(reach, reach)
 	for j in range(floori(lo.y / CELL), ceili(hi.y / CELL)):
@@ -318,7 +331,7 @@ func _trench(a: Vector2, b: Vector2, r: Rider) -> void:
 			var o := (dx * right.x + dz * right.y) * out
 			if absf(o) > reach:
 				continue
-			var y := profile(o, half, deep, heap)
+			var y := profile(o, half, deep, heap, soft, slide)
 			if y == 0.0:
 				continue
 			var k := row + posmod(i, N)
@@ -327,7 +340,7 @@ func _trench(a: Vector2, b: Vector2, r: Rider) -> void:
 				if y < old:
 					_dents[k] = y
 			else:
-				y *= 0.75 + 0.6 * _lumps.get_noise_2d(x, z)      # thrown snow is lumpy
+				y *= 0.75 + 0.6 * _lumps.get_noise_2d(x * 1.6, z * 1.6)      # thrown snow is lumpy
 				if old < -0.03:
 					y = old * 0.6 + y * 0.5                      # spills into an older trench
 				if y > old:

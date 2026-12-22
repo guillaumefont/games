@@ -114,6 +114,8 @@ func from(r: Rider, dt: float) -> void:
 		burst(r.pos, r.vel * 0.5 + n * 3.5 * k, int(30 * k), 2.4 * k, 0.09, 0.9, 0.0)
 	if r.popped > 0.0:
 		burst(r.pos, r.vel * 0.4 + n * 1.5, 14, 1.2, 0.35, 0.8, 0.9)
+	if r.netted > 2.0:
+		burst(r.pos, r.vel * 0.4 + n * 2.0, 24, 2.0, 0.4, 0.9, 0.8)
 	if r.released > 0.15:
 		burst(r.pos, r.vel * 0.45 + n * 2.5 * r.released, int(26 * r.released), 1.6, 0.4, 0.9, 0.85)
 	if r.air:
@@ -125,10 +127,11 @@ func from(r: Rider, dt: float) -> void:
 	var bite := clampf(absf(r.side) / Rider.GRIP, 0.0, 1.3)
 	var slide := clampf(absf(r.slip) / 0.5, 0.0, 1.0)
 	var out := -signf(r.side)
+	var thin := smoothstep(0.35, 0.12, r.depth())      # less of a cloud, more of a spray, off the groomed lane
 	_owed += (0.8 + 4.2 * bite * bite + 3.0 * slide) * pace * dt * 60.0
 	while _owed >= 1.0:
 		_owed -= 1.0
-		var hard := _rng.randf() < 0.42 * bite + 0.3 * slide
+		var hard := _rng.randf() < 0.42 * bite + 0.3 * slide + 0.25 * thin * bite
 		var push := (1.0 + 4.6 * bite + 3.0 * slide) * pace
 		var at := r.pos + right * (out * _rng.randf_range(0.1, 0.4) if bite > 0.12 else _rng.randf_range(-0.3, 0.3)) \
 			+ f * _rng.randf_range(-0.7, 0.5) - f * r.speed * dt * _rng.randf()
@@ -137,4 +140,4 @@ func from(r: Rider, dt: float) -> void:
 		if hard:
 			puff(at, v * 1.1, _rng.randf_range(0.05, 0.13), _rng.randf_range(0.5, 1.0), 0.0)
 		else:
-			puff(at, v, _rng.randf_range(0.25, 0.6) * (0.6 + 0.9 * bite), _rng.randf_range(0.6, 1.3), _rng.randf_range(0.7, 1.0))
+			puff(at, v, _rng.randf_range(0.25, 0.6) * (0.6 + 0.9 * bite) * (1.0 - 0.3 * thin), _rng.randf_range(0.6, 1.3), _rng.randf_range(0.7, 1.0))

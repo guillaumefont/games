@@ -219,6 +219,9 @@ func step() -> void:
 	if rider.landed > 2.0:
 		_shake = maxf(_shake, clampf(rider.landed / 10.0, 0.0, 1.0))
 		_vibrate(int(12 + rider.landed * 3.0))
+	if rider.netted > 1.5:
+		_shake = maxf(_shake, 0.6)
+		_vibrate(30)
 	if rider.down > Rider.DOWN_TIME - 0.001:
 		_shake = 1.0
 		_vibrate(80)
@@ -242,7 +245,7 @@ func draw_frame(dt: float) -> void:
 	var at := _from.lerp(rider.pos, clampf(_acc / STEP, 0.0, 1.0))
 	snow.draw(at)
 	# the skis run inside the trench they press
-	var sink := 0.0 if rider.air else 0.6 * rider.depth()
+	var sink := 0.0 if rider.air else rider.depth() * lerpf(0.25, 0.6, smoothstep(0.12, 0.4, rider.depth()))
 	body.pose(rider, at - rider.normal() * sink, 0.0)
 	_camera(at, dt)
 	hud.refresh(dt)

@@ -146,7 +146,7 @@ func show_state() -> void:
 	_speed.visible = s == Game.RUN
 	_again.visible = s == Game.RUN
 	_rail.visible = s != Game.DONE
-	_best.text = "Best " + clock(game.best) if game.best > 0.0 else "One track. Deep snow."
+	_best.text = "Best " + clock(game.best) if game.best > 0.0 else "One track. One thumb."
 	if s == Game.DONE:
 		_end_time.text = clock(game.result)
 		_end_note.text = "New best" if record else "Best %s  (+%.2f)" % [clock(game.best), game.result - game.best]

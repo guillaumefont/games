@@ -46,7 +46,7 @@ func hop(s: float, v: float) -> Rider:
 func _initialize() -> void:
 	print("Ride test")
 	c = Course.new()
-	const FIELD := 640.0
+	const FIELD := 1225.0         # the wide run-out: no bumps, no bends
 	var right := ride(FIELD, 16.0, 0.8, 0.6)
 	var left := ride(FIELD, 16.0, 0.8, -0.6)
 	check(right.pos.x > left.pos.x + 3.0 and right.dir > 0.1 and left.dir < -0.1, "right steers right, left steers left")
@@ -72,7 +72,7 @@ func _initialize() -> void:
 	check(packed > 0.2 and r.speed > before + 0.3, "changing edge gives the arc's push back")
 
 	# jumps
-	var small := hop(FIELD - 20.0, 18.0)
+	var small := hop(FIELD, 18.0)
 	var lip := c.lip_in(0.0)
 	var big := hop(lip - 1.5, 20.0)
 	check(small.air_total > 0.15 and small.air_total < 0.9, "a pop on plain snow is a small hop (%.2f s)" % small.air_total)
@@ -87,21 +87,26 @@ func _initialize() -> void:
 		a.step(DT, 1.0, true)
 	check(a.air and absf(a.dir - d) < 0.001 and a.vel.y < peak, "no steering and no second jump in the air")
 
-	# a fall costs speed and the run goes on
-	var t: Vector4 = c.trees[c.trees.size() / 2]
-	var x := Rider.new(c)
-	x.place(c.locate(t.x, t.z, c.length * 0.5).x, 10.0)
-	x.pos = Vector3(t.x, t.y, t.z)
-	x.step(DT, 0.0)
-	check(x.down > 0.0, "a tree is a fall")
-	for i in 120:
+	# the nets: a glancing touch turns the rider back in, head on is a fall, and the run goes on
+	var x := ride(FIELD, 14.0, 0.0, 0.0)
+	x.dir += 0.5
+	var hit := 0.0
+	for i in 260:
 		x.step(DT, 0.0)
-	check(x.down <= 0.0 and x.speed > 3.0 and absf(x.u) < 4.0, "then back on the track, moving")
+		hit = maxf(hit, x.netted)
+	check(hit > 1.0 and x.down <= 0.0 and x.u < c.at(c.cw, x.s) + Course.NET + 0.1, "the nets keep the rider in (hit at %.1f m/s)" % hit)
+	x = ride(FIELD, 16.0, 0.0, 0.0)
+	x.dir += 1.2
+	var fell := false
+	for i in 220:
+		x.step(DT, 0.0)
+		fell = fell or x.down > 0.0
+	check(fell and x.down <= 0.0 and x.speed > 3.0 and absf(x.u) < 4.0, "head on is a fall, then back on the lane, moving")
 
 	var one := run(0.0, true)
 	var two := run(0.0, true)
 	var links := run(3.0, true)
-	check(one.finished() and one.time < 80.0 and one.time > 45.0, "a tidy run takes %.1f s" % one.time)
+	check(one.finished() and one.time < 65.0 and one.time > 45.0, "a tidy run takes %.1f s" % one.time)
 	check(one.time == two.time, "same thumb, same run")
 	check(links.finished() and links.time < one.time * 1.06, "linking arcs all the way costs next to nothing (%.1f s)" % links.time)
 	var none := Rider.new(c)

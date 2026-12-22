@@ -1,6 +1,6 @@
 class_name Scenery
 extends Node3D
-## Everything that stands beside the track: snowy firs, marker wands, the start and the finish,
+## Everything that stands beside the track: snowy firs, nets, flag panels, the start and the finish,
 ## and the light.
 
 const SKY := """
@@ -46,9 +46,10 @@ func setup(c: Course) -> void:
 	course = c
 	_light()
 	_firs()
-	_wands()
-	_arch(Course.DROP_IN - 1.5, "", Color("26384f"), 4.5)
-	_arch(c.finish, "FINISH", Color("e0523a"), 11.0)
+	_nets()
+	_panels()
+	_gate()
+	_arch(c.finish, "FINISH", Color("e0523a"), 10.0)
 
 
 func _light() -> void:
@@ -174,44 +175,125 @@ func _firs() -> void:
 		add_child(mi)
 
 
-## Thin orange wands along both sides: they show where the track goes and how fast it passes.
-func _wands() -> void:
+const NET_SHADER := """
+shader_type spatial;
+render_mode cull_disabled, unshaded, shadows_disabled;
+uniform vec3 color : source_color;
+varying float dist;
+void vertex() { dist = length((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz); }
+void fragment() {
+	// a net close up, a tint further off; a solid band along its top
+	vec2 q = abs(fract(UV * vec2(5.0, 5.0)) - 0.5);
+	float mesh = smoothstep(0.38, 0.44, max(q.x, q.y));
+	float a = mix(mesh, 0.42, smoothstep(6.0, 22.0, dist)) * 0.8;
+	ALPHA = max(a, step(0.86, UV.y) * 0.95) * smoothstep(1.5, 4.0, dist);
+	ALBEDO = color;
+}
+"""
+const LEFT := Color("d8372f")
+const RIGHT := Color("2257c5")
+
+
+## Nets along both sides of the lane, red on the left and blue on the right, on short poles.
+func _nets() -> void:
+	var sh := Shader.new()
+	sh.code = NET_SHADER
+	var poles := []
+	for side: float in [-1.0, 1.0]:
+		var m := ShaderMaterial.new()
+		m.shader = sh
+		m.set_shader_parameter("color", LEFT if side < 0.0 else RIGHT)
+		var s := 4.0
+		while s < course.finish + 30.0:
+			var st := SurfaceTool.new()
+			st.begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+			for i in 31:
+				var q := s + i * 2.0
+				var p := _beside(q, side * (course.at(course.cw, q) + Course.NET))
+				st.set_uv(Vector2(q / 1.2, 0))
+				st.add_vertex(p - Vector3(0, 0.15, 0))
+				st.set_uv(Vector2(q / 1.2, 1))
+				st.add_vertex(p + Vector3(0, 1.15, 0))
+				if i % 3 == 0 and i < 30:
+					poles.append(p)
+			var mi := MeshInstance3D.new()
+			mi.mesh = st.commit()
+			mi.material_override = m
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(mi)
+			s += 60.0
 	var stick := CylinderMesh.new()
-	stick.top_radius = 0.02
-	stick.bottom_radius = 0.025
+	stick.top_radius = 0.03
+	stick.bottom_radius = 0.035
 	stick.height = 1.7
 	stick.radial_segments = 6
 	stick.rings = 1
-	var flag := BoxMesh.new()
-	flag.size = Vector3(0.34, 0.22, 0.02)
-	var at := []
-	var s := 14.0
-	while s < course.finish + 40.0:
-		var c := course.centre(s)
-		var h := course.at(course.ch, s)
-		for side: float in [-1.0, 1.0]:
-			var u: float = side * (course.at(course.cw, s) + 1.2)
-			var x := c.x + cos(h) * u
-			var z := c.z + sin(h) * u
-			at.append(Transform3D(Basis(Vector3.UP, -h), Vector3(x, course.height(x, z), z)))
-		s += 14.0
-	for part in [[stick, Color("d9782a"), 0.75], [flag, Color("ee5a24"), 1.45]]:
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = part[0]
-		mm.instance_count = at.size()
-		for i in at.size():
-			var o: Transform3D = at[i]
-			mm.set_instance_transform(i, o.translated_local(Vector3(0.17 if part[0] == flag else 0.0, part[2], 0)))
-		var m := StandardMaterial3D.new()
-		m.albedo_color = part[1]
-		m.emission_enabled = true
-		m.emission = part[1]
-		m.emission_energy_multiplier = 0.45
-		var mi := MultiMeshInstance3D.new()
-		mi.multimesh = mm
-		mi.material_override = m
-		add_child(mi)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = stick
+	mm.instance_count = poles.size()
+	for i in poles.size():
+		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, poles[i] + Vector3(0, 0.55, 0)))
+	var pm := StandardMaterial3D.new()
+	pm.albedo_color = Color("e9edf2")
+	var pi := MultiMeshInstance3D.new()
+	pi.multimesh = mm
+	pi.material_override = pm
+	add_child(pi)
+
+
+func _beside(s: float, u: float) -> Vector3:
+	var c := course.centre(s)
+	var h := course.at(course.ch, s)
+	var x := c.x + cos(h) * u
+	var z := c.z + sin(h) * u
+	return Vector3(x, course.height(x, z), z)
+
+
+## A flag panel on the inside of every bend: it shows where the next turn is. No rule attached.
+func _panels() -> void:
+	var s := 0.0
+	for piece in Course.PIECES:
+		if piece[1] != 0.0:
+			var side := signf(piece[1])
+			var mid: float = s + piece[0] * 0.5
+			var color := LEFT if side < 0.0 else RIGHT
+			for d: float in [-3.0, 0.0, 3.0]:
+				var p := _beside(mid + d, side * (course.at(course.cw, mid) + 0.9))
+				var root := Node3D.new()
+				root.position = p
+				root.rotation.y = -course.at(course.ch, mid + d)
+				add_child(root)
+				_block(root, Vector3(1.3, 0.75, 0.03), Vector3(0, 1.15, 0), color)
+				for x: float in [-0.65, 0.65]:
+					_block(root, Vector3(0.05, 1.9, 0.05), Vector3(x, 0.6, 0), Color("e9edf2"))
+		s += piece[0]
+
+
+func _block(root: Node3D, size: Vector3, at: Vector3, color: Color) -> void:
+	var b := BoxMesh.new()
+	b.size = size
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.emission_enabled = true                 # the sun is behind most of them
+	m.emission = color
+	m.emission_energy_multiplier = 0.4
+	var mi := MeshInstance3D.new()
+	mi.mesh = b
+	mi.material_override = m
+	mi.position = at
+	root.add_child(mi)
+
+
+## The start gate: four padded stalls; the rider takes the middle one.
+func _gate() -> void:
+	var s := Course.DROP_IN + 0.6
+	var root := Node3D.new()
+	root.position = _beside(s, 0.0)
+	add_child(root)
+	for u: float in [-3.9, -1.3, 1.3, 3.9]:
+		_block(root, Vector3(0.35, 1.2, 1.9), Vector3(u, 0.5, 0.2), LEFT if u < 0.0 else RIGHT)
+		_block(root, Vector3(0.39, 0.16, 1.94), Vector3(u, 1.14, 0.2), Color.WHITE)
 
 
 func _arch(s: float, text: String, color: Color, half: float) -> void:
@@ -224,21 +306,19 @@ func _arch(s: float, text: String, color: Color, half: float) -> void:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = color
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED     # the sun is behind it
-	var tall := 6.2 if text != "" else 1.2
+	var tall := 6.2
 	for side: float in [-1.0, 1.0]:
 		var x: float = side * half
 		var foot := course.height(c.x + cos(h) * x, c.z + sin(h) * x) - root.position.y
 		var post := MeshInstance3D.new()
 		var b := CylinderMesh.new()
-		b.top_radius = 0.22 if text != "" else 0.09
+		b.top_radius = 0.22
 		b.bottom_radius = b.top_radius
 		b.height = tall - foot + 1.0
 		post.mesh = b
 		post.material_override = m
 		post.position = Vector3(x, foot - 1.0 + b.height * 0.5, 0)
 		root.add_child(post)
-	if text == "":
-		return
 	var bar := MeshInstance3D.new()
 	var bm := BoxMesh.new()
 	bm.size = Vector3(half * 2.0 + 0.4, 1.7, 0.3)

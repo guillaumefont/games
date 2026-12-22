@@ -1,50 +1,64 @@
 class_name Course
 extends RefCounted
-## The one track, drawn by hand as a list of pieces (`PIECES`) with bumps set on it (`FEATURES`):
-## a gully in deep snow with banked turns, rollers, jumps and an open powder field.
+## The one track, a snowboard cross course (Guillaume, 2026-12-22: "the snowboard cross track, with
+## slanted turns, bumps, but in very organized track"): a groomed lane built on the hill, wound
+## across it in steep banked turns, with rollers, tabletops and one big jump between them.
+## Drawn by hand as a list of pieces (`PIECES`) with bumps set on it (`FEATURES`).
 ##
 ## x across (right +), y up, -z down the hill. Along the track: `s` metres from the top, `u`
-## metres to the right of the centre line.
+## metres to the right of the centre line. The track always runs down in z (heading under 60 deg).
 ##
 ## The shape is worked out by `tools/bake.gd` into `assets/course.bin` (a 1 m grid), so the game
 ## loads at once; run it again after any change here (`tests/course_test.gd` checks it was).
 
 const FILE := "res://assets/course.bin"
-const VERSION := 4
+const VERSION := 10
 const DROP_IN := 10.0         # where the rider waits (s)
+const RIM := 2.2              # the banks go on this far past the lane's edge, to a flat rim
+const NET := 3.4              # the nets stand this far past it
+const BANK := 1.0             # steepness of a full bank at its top (1 = 45 deg)
 
-## [length m, turn deg (right +), slope deg, half width m]
+## [length m, turn deg (right +), the hill's own slope there (deg), half width m]
 const PIECES := [
-	[45.0, 0.0, 21.0, 9.0],      # the drop in
-	[75.0, 0.0, 14.0, 9.0],      # three rollers
-	[80.0, 42.0, 16.0, 9.0],
-	[115.0, -88.0, 17.0, 9.0],   # first big bank
-	[115.0, 90.0, 17.0, 9.0],
-	[75.0, -44.0, 16.0, 9.0],
-	[105.0, 0.0, 18.0, 10.0],    # first jump
-	[185.0, 0.0, 20.0, 17.0],    # the powder field: waves to link turns on
-	[85.0, -46.0, 17.0, 10.0],
-	[125.0, 94.0, 18.0, 9.0],    # the big bowl
-	[80.0, -48.0, 16.0, 9.0],
-	[85.0, 0.0, 15.0, 9.0],      # rollers again
-	[70.0, 34.0, 22.0, 9.0],     # steep and tight
-	[85.0, -66.0, 20.0, 9.0],
-	[70.0, 32.0, 18.0, 9.0],
-	[120.0, 0.0, 18.0, 10.0],    # the big jump
-	[50.0, 0.0, 10.0, 12.0],     # finish
-	[110.0, 0.0, 3.0, 14.0],     # run-out
+	[42.0, 0.0, 23.0, 6.5],      # 0 the start ramp
+	[62.0, 0.0, 17.0, 6.5],      # 1 three rollers
+	[42.0, 50.0, 18.0, 6.5],     # 2 bank 1
+	[34.0, 0.0, 19.0, 6.0],      # 3 one roller
+	[62.0, -100.0, 19.0, 6.5],   # 4 bank 2
+	[46.0, 0.0, 19.0, 6.0],      # 5 a small tabletop
+	[62.0, 100.0, 19.0, 6.5],    # 6 bank 3
+	[30.0, 0.0, 19.0, 6.0],      # 7
+	[42.0, -50.0, 18.0, 6.5],    # 8 bank 4
+	[108.0, 0.0, 18.0, 7.0],     # 9 the first real jump, then two rollers
+	[40.0, -50.0, 18.0, 6.5],    # 10 bank 5
+	[42.0, 0.0, 19.0, 6.0],      # 11 two rollers
+	[58.0, 100.0, 20.0, 6.5],    # 12 bank 6
+	[46.0, 0.0, 19.0, 6.0],      # 13 a small tabletop
+	[58.0, -100.0, 20.0, 6.5],   # 14 bank 7
+	[28.0, 0.0, 19.0, 6.0],      # 15
+	[40.0, 50.0, 18.0, 6.5],     # 16 bank 8
+	[92.0, 0.0, 15.0, 6.5],      # 17 the rhythm: four rollers
+	[34.0, 38.0, 18.0, 6.0],     # 18 the esses
+	[50.0, -76.0, 18.0, 6.0],    # 19
+	[34.0, 38.0, 18.0, 6.0],     # 20
+	[118.0, 0.0, 20.0, 7.5],     # 21 the big jump
+	[45.0, 0.0, 12.0, 9.0],      # 22 finish
+	[100.0, 0.0, 4.0, 12.0],     # 23 run-out
 ]
-const FINISH_PIECE := 16      # the finish line stands at this piece's start + 25 m
+const FINISH_PIECE := 22      # the finish line stands at this piece's start + 20 m
 
-## [kind, s from the start of piece, piece, height m, length m]
+## ["roll", piece, m from its start, height, length] or
+## ["table", piece, m from its start, height, length up, along the top, down]
 const FEATURES := [
-	["roll", 12.0, 1, 0.75, 19.0], ["roll", 33.0, 1, 0.85, 19.0], ["roll", 54.0, 1, 0.9, 19.0],
-	["kick", 28.0, 6, 1.5, 17.0],
-	["roll", 8.0, 11, 0.9, 20.0], ["roll", 30.0, 11, 1.0, 20.0], ["roll", 52.0, 11, 1.0, 20.0],
-	["kick", 34.0, 15, 2.3, 20.0],
+	["roll", 1, 4.0, 0.9, 17.0], ["roll", 1, 23.0, 1.0, 17.0], ["roll", 1, 42.0, 1.0, 17.0],
+	["roll", 3, 8.0, 0.8, 18.0],
+	["table", 5, 8.0, 0.85, 9.0, 6.0, 12.0],
+	["table", 9, 12.0, 1.7, 12.0, 9.0, 15.0], ["roll", 9, 66.0, 0.9, 18.0], ["roll", 9, 86.0, 0.9, 18.0],
+	["roll", 11, 3.0, 0.8, 17.0], ["roll", 11, 21.0, 0.8, 17.0],
+	["table", 13, 8.0, 0.85, 9.0, 6.0, 12.0],
+	["roll", 17, 6.0, 0.9, 19.0], ["roll", 17, 26.0, 1.0, 19.0], ["roll", 17, 46.0, 1.0, 19.0], ["roll", 17, 66.0, 1.0, 19.0],
+	["table", 21, 22.0, 2.3, 14.0, 14.0, 20.0],
 ]
-const FIELD_PIECE := 7
-const FIELD_WAVE := 46.0      # one left + right of the field's waves (m)
 
 var finish := 0.0
 var length := 0.0
@@ -54,8 +68,7 @@ var cy := PackedFloat32Array()
 var ch := PackedFloat32Array()    # heading (rad, right +)
 var ck := PackedFloat32Array()    # curvature (rad/m)
 var cw := PackedFloat32Array()    # half width
-var _bump: Array = []             # [kind, s0, height, length]
-var _field := Vector2.ZERO        # s range of the powder field
+var _bump: Array = []             # FEATURES with [1] = metres from the top
 
 # the baked grid
 var x0 := 0
@@ -63,7 +76,7 @@ var z0 := 0                       # the grid's lowest z (the bottom of the hill)
 var nx := 0
 var nz := 0
 var heights := PackedFloat32Array()
-var shade := PackedByteArray()    # RGBA half: dh/dx, dh/dz, 1 on the track, blue dye
+var shade := PackedByteArray()    # RGBA half: dh/dx, dh/dz, metres past the lane's edge (- inside), blue dye
 
 var trees: Array[Vector4] = []    # x, y, z, height
 var _cells := {}
@@ -83,7 +96,7 @@ func _init(load_grid := true) -> void:
 
 ## Everything the grid depends on, to know when it has to be baked again.
 static func stamp() -> int:
-	return hash([VERSION, PIECES, FEATURES, FIELD_WAVE])
+	return hash([VERSION, PIECES, FEATURES, RIM, BANK])
 
 
 func _line() -> void:
@@ -96,7 +109,7 @@ func _line() -> void:
 		starts.append(float(cx.size()))
 		var n := int(piece[0])
 		for i in n:
-			var k: float = deg_to_rad(piece[1]) / n * (1.0 - cos(TAU * (i + 0.5) / n))
+			var k: float = deg_to_rad(piece[1]) / n * _arc((i + 0.5) / n)
 			cx.append(p.x)
 			cy.append(p.y)
 			cz.append(p.z)
@@ -106,12 +119,19 @@ func _line() -> void:
 			slope += (tan(deg_to_rad(piece[2])) - slope) * 0.07
 			width += (piece[3] - width) * 0.06
 			h += k
-			p += Vector3(sin(h), -slope, -cos(h))
+			p += Vector3(sin(h), -slope * cos(h), -cos(h))      # the lane lies on the hill
 	length = cx.size() - 1.0
-	finish = starts[FINISH_PIECE] + 25.0
-	_field = Vector2(starts[FIELD_PIECE], starts[FIELD_PIECE] + PIECES[FIELD_PIECE][0])
+	finish = starts[FINISH_PIECE] + 20.0
 	for f in FEATURES:
-		_bump.append([f[0], starts[f[2]] + f[1], f[3], f[4]])
+		var b: Array = f.duplicate()
+		b[1] = starts[f[1]] + f[2]
+		b.remove_at(2)
+		_bump.append(b)                  # [kind, s, height, lengths ...]
+
+
+## A bend's curvature along it, 1 on average: eased in and out, round in the middle.
+static func _arc(t: float) -> float:
+	return smoothstep(0.0, 0.32, t) * smoothstep(0.0, 0.32, 1.0 - t) / 0.68
 
 
 func at(a: PackedFloat32Array, s: float) -> float:
@@ -143,56 +163,74 @@ func locate(x: float, z: float, s: float) -> Vector2:
 	return Vector2(s, u)
 
 
-## The height the bumps add on the track's bed at s, u.
-func bumps(s: float, u: float) -> float:
+## The height the bumps add on the lane at s.
+func bumps(s: float) -> float:
 	var y := 0.0
 	for b in _bump:
-		var t: float = (s - b[1]) / b[3]
+		var d: float = s - b[1]
+		if d <= 0.0:
+			continue
 		if b[0] == "roll":
-			if t > 0.0 and t < 1.0:
-				y += b[2] * (0.5 - 0.5 * cos(TAU * t))
-		elif t > 0.0 and t <= 1.0:
-			y += b[2] * t * t                      # the kicker, steepest at its lip
-		elif t > 1.0:
-			y += b[2] * (1.0 - smoothstep(0.0, 5.0, s - b[1] - b[3]))
-	if s > _field.x and s < _field.y:
-		# hollows and shoulders left and right in turn: a turn goes round each
-		var fade := smoothstep(0.0, 25.0, s - _field.x) * smoothstep(0.0, 25.0, _field.y - s)
-		y += 1.0 * fade * sin(TAU * (s - _field.x) / FIELD_WAVE) * sin(clampf(u / 11.0, -1.0, 1.0) * PI * 0.5)
+			if d < b[3]:
+				y += b[2] * (0.5 - 0.5 * cos(TAU * d / b[3]))
+		elif d <= b[3]:
+			y += b[2] * pow(d / b[3], 1.7)                  # steepest at the lip
+		elif d <= b[3] + b[4]:
+			y += b[2] * (1.0 - 0.12 * sin(PI * (d - b[3]) / b[4]))
+		else:
+			y += b[2] * (1.0 - smoothstep(0.0, b[5], d - b[3] - b[4]))
 	return y
 
 
-## Metres to the next kicker's lip.
+## Metres to the next real jump's lip.
 func lip_in(s: float) -> float:
 	for b in _bump:
-		if b[0] == "kick" and b[1] + b[3] > s:
+		if b[0] == "table" and b[2] > 1.2 and b[1] + b[3] > s:
 			return b[1] + b[3] - s
 	return INF
 
 
-func _raw(s: float, u: float, x: float, z: float) -> float:
+## 0 .. 1: how banked the lane is at s.
+func bank(s: float) -> float:
+	return clampf(absf(at(ck, s)) * 27.0, 0.0, 1.0)
+
+
+## The built lane's surface at s, u.
+func _lane(s: float, u: float) -> float:
 	var w := at(cw, s)
 	var a := absf(u)
-	var k := at(ck, s)
-	var y := at(cy, s)
-	if s >= length:
-		var back := Vector2(x - at(cx, s), z - at(cz, s)).length()
-		y -= maxf(back - a, 0.0) * 0.03
-	# a banked turn: the snow curls up towards the outside
-	var bank := clampf(absf(k) * 34.0, 0.0, 1.0) * 0.8
-	var out := -u * signf(k)
-	var q := clampf(out + 0.45 * w, 0.0, 1.45 * w + 2.0)
-	var berm := bank * q * q / (2.9 * w)
-	if out > w + 2.0:
-		berm *= exp(-pow((out - w - 2.0) / 9.0, 2.0))
-	y += berm
-	# the gully's sides and the hill beyond
-	var off := maxf(a - w * 0.75, 0.0)
-	y += 11.0 * (1.0 - exp(-pow(off / 24.0, 2.0)))
-	var wild := smoothstep(0.0, 16.0, a - w - 1.0)
-	y += _noise.get_noise_2d(x / 38.0, z / 38.0) * 5.5 * wild
-	y += _noise.get_noise_2d(x / 9.0 + 50.0, z / 9.0) * (0.12 + 1.0 * wild)
-	return y + bumps(s, u) * (1.0 - smoothstep(w, w + 7.0, a))
+	var steep := bank(s)
+	# a slanted turn: from the lane's inner third the snow rises, ever steeper, to a flat rim
+	var full := 1.4 * w + RIM
+	var q := clampf(-u * signf(at(ck, s)) + 0.4 * w, 0.0, full)
+	var y := at(cy, s) + BANK * steep * q * q / (2.0 * full)
+	# on the straights and inside the bends, a low shoulder
+	var out := -u * signf(at(ck, s)) > 0.0
+	y += 0.9 * smoothstep(w - 0.5, w + RIM, a) * (1.0 - steep if out else 1.0)
+	return y + bumps(s) * (1.0 - smoothstep(w, w + RIM, a) * 0.6)
+
+
+func _raw(s: float, u: float, x: float, z: float, hill: float) -> float:
+	var past := absf(u) - at(cw, s)
+	var off := maxf(past - 6.0, 0.0)
+	var wild := smoothstep(4.0, 16.0, past)
+	var y := hill - 0.5 + 12.0 * (1.0 - exp(-pow(off / 34.0, 2.0)))
+	y += _noise.get_noise_2d(x / 38.0, z / 38.0) * 4.5 * wild + _noise.get_noise_2d(x / 9.0 + 50.0, z / 9.0) * wild
+	if past > 12.0:
+		return y
+	return lerpf(_lane(s, u), y, smoothstep(NET + 0.4, 11.0, past))
+
+
+## (s, u) of the nearest point of the whole track around row `guess`.
+func _nearest(x: float, z: float, guess: float) -> Vector2:
+	var best := Vector2(guess, INF)
+	for d: float in [0.0, -35.0, 35.0, -75.0, 75.0]:
+		var r := locate(x, z, clampf(guess + d, 0.0, length))
+		var c := centre(r.x)
+		var far := Vector2(x - c.x, z - c.z).length()
+		if far < absf(best.y):
+			best = Vector2(r.x, far * (1.0 if r.y >= 0.0 else -1.0))
+	return best
 
 
 ## Works the grid out (slow: only the bake tool and its test).
@@ -215,24 +253,27 @@ func bake() -> void:
 		var z := float(z0 + j)
 		while guess < length and at(cz, guess) > z:
 			guess += 1.0
+		var hill := at(cy, guess)
 		for i in nx:
 			var x := float(x0 + i)
-			var r := locate(x, z, guess)
+			var r := _nearest(x, z, guess)
 			su[j * nx + i] = r
-			heights[j * nx + i] = _raw(r.x, r.y, x, z)
+			heights[j * nx + i] = _raw(r.x, r.y, x, z, hill)
 	for j in nz:
 		for i in nx:
 			var k := j * nx + i
 			var gx := (heights[j * nx + mini(i + 1, nx - 1)] - heights[j * nx + maxi(i - 1, 0)]) * 0.5
 			var gz := (heights[mini(j + 1, nz - 1) * nx + i] - heights[maxi(j - 1, 0) * nx + i]) * 0.5
 			var r := su[k]
-			var on := 1.0 - smoothstep(-1.0, 5.0, absf(r.y) - at(cw, r.x))
+			var past := clampf(absf(r.y) - at(cw, r.x), -20.0, 40.0)
+			# blue lines across: at every lip and landing edge, and before the rollers
 			var dye := 0.0
 			for b in _bump:
-				if b[0] == "kick" and absf(r.y) < at(cw, r.x) - 1.0:
-					dye = maxf(dye, 1.0 - smoothstep(0.4, 1.3, absf(r.x - b[1] - b[3] + 1.0)))
+				if b[0] == "table" and past < 0.0:
+					dye = maxf(dye, 1.0 - smoothstep(0.3, 1.1, absf(r.x - b[1] - b[3] + 0.8)))
+					dye = maxf(dye, 0.8 - smoothstep(0.2, 0.9, absf(r.x - b[1] - b[3] - b[4])))
 			for c in 4:
-				shade.encode_half(k * 8 + c * 2, [gx, gz, on, dye][c])
+				shade.encode_half(k * 8 + c * 2, [gx, gz, past, dye][c])
 
 
 func write(path := FILE) -> void:
@@ -274,6 +315,13 @@ func normal(x: float, z: float) -> Vector3:
 	return Vector3(height(x - E, z) - height(x + E, z), 2.0 * E, height(x, z - E) - height(x, z + E)).normalized()
 
 
+## Metres past the lane's edge (- on it), from the grid.
+func past(x: float, z: float) -> float:
+	var i := clampi(roundi(x - x0), 0, nx - 1)
+	var j := clampi(roundi(z - z0), 0, nz - 1)
+	return shade.decode_half((j * nx + i) * 8 + 4)
+
+
 func _plant() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 11
@@ -283,15 +331,14 @@ func _plant() -> void:
 		for side: float in [-1.0, 1.0]:
 			var q := clampf(s, 0.0, length)
 			var far := pow(rng.randf(), 0.8)
-			var u: float = side * (at(cw, q) + 9.0 + far * 52.0)
+			var u: float = side * (at(cw, q) + 13.0 + far * 55.0)
 			if rng.randf() < 0.12 or (s > length - 60.0 and absf(u) < 40.0):
 				continue
 			var h := at(ch, q)
 			var along := s - q + rng.randf_range(-1.0, 1.0)
 			var x := at(cx, q) + cos(h) * u + sin(h) * along
 			var z := at(cz, q) + sin(h) * u - cos(h) * along
-			var r := locate(x, z, q)
-			if absf(r.y) < at(cw, r.x) + 8.0:      # the inside of a bend can land back on the track
+			if past(x, z) < 12.0:                  # the inside of a bend can land back on the track
 				continue
 			var tall := rng.randf_range(6.0, 14.0)
 			var t := Vector4(x, height(x, z), z, tall)
