@@ -3,7 +3,7 @@ extends SceneTree
 ## whatsoever"), the snow has depth, and the start shows the way.
 ##   - asking far more turn than the edges hold, fast, catches an edge (a fall);
 ##   - a firm push past the grip skids, and a skid scrubs speed (that is how to slow down);
-##   - a landing with the skis across the slope, fast, is a fall;
+##   - a hard landing is a fall, a soft one across the slope is not;
 ##   - the steep pistes roll (the reds and blacks most), the greens don't;
 ##   - the snow is soft and deep off the pistes, packed on them, and powder holds the skis back;
 ##   - at the start every piste has a signpost and chevrons on the snow.
@@ -73,16 +73,43 @@ func _initialize() -> void:
 		skidded = skidded or s.skid > 0.2
 	check(skidded and s.crashes == 0, "a firm push skids without falling")
 	check(s.speed < free.speed - 3.0, "skidding scrubs speed (%.0f vs %.0f km/h)" % [s.speed * 3.6, free.speed * 3.6])
-	# a fast landing across the slope is a fall
+	# a hard landing (falling square into the snow faster than the legs take) is a fall; a
+	# landing on a slope with the skis pointing across it, gently, is not (Guillaume on build
+	# 1017: "I keep on hitting bad landing" - the old rule judged the skis against the fall
+	# line, so riding a traverse counted as landing across)
 	s = _on_steep(st, black, 18.0)
 	s.air = true
 	s.air_t = 0.6
 	s.y = s.domain.height(s.pos.x, s.pos.y) + 0.05
-	s.vy = s._ground_vy()
-	s.heading = s.fall_line() + 1.3
+	s.vy = s._ground_vy() - 16.0
 	for i in 10:
 		s.step(dt, 0.0)
-	check(s.crashes == 1, "landing fast with the skis across the slope is a fall")
+	check(s.crashes == 1, "a hard landing is a fall")
+	s = _on_steep(st, black, 18.0)
+	s.heading = s.fall_line() + 1.3
+	s.air = true
+	s.air_t = 0.6
+	s.y = s.domain.height(s.pos.x, s.pos.y) + 0.05
+	s.vy = s._ground_vy() - 2.0
+	for i in 10:
+		s.step(dt, 0.0)
+	check(s.crashes == 0, "a soft landing across the slope is fine")
+	# riding the pistes straight at full speed, without checking it, a few hard landings at most
+	var falls := 0
+	for k in r.pistes.size():
+		if r.pistes[k].level < 2:
+			continue
+		var g := Skier.new(st, st.point(k, st.starts[k]), 8.0)
+		var d0 := st.direction(k, st.starts[k])
+		g.heading = atan2(d0.x, d0.y)
+		for i in 60 * 120:
+			var aim := st.ahead_of(k, g.pos, 10.0 + g.speed * 0.5)
+			var dd := aim - g.pos
+			g.step(dt, clampf(wrapf(g.heading - atan2(dd.x, dd.y), -PI, PI) * 2.5, -1.0, 1.0))
+			if st.finished(k, g.pos):
+				break
+		falls += g.crashes
+	check(falls <= 4, "letting it run down the reds and blacks: %d falls" % falls)
 	# rollers: the reds and blacks roll, the greens don't
 	var roll := [0.0, 0.0, 0.0, 0.0]
 	for k in r.pistes.size():

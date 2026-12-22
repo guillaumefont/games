@@ -37,8 +37,8 @@ const SKID := 0.9              # speed scrubbed per second when skidding twice p
 const CATCH := 2.3             # times the grip asked for...
 const CATCH_SPEED := 15.0      # ...above this speed (m/s, 54 km/h)...
 const CATCH_TIME := 0.3        # ...for this long (s): an edge catches
-const LAND_ACROSS := 0.85      # rad between the skis and the fall line a long landing forgives
-const LAND_HARD := 10.0        # m/s into the snow a landing absorbs
+const LAND_HARD := 12.0        # m/s into the snow a landing absorbs (a flat landing from ~7 m)
+const LAND_FLIGHT := 0.3       # s in the air before a landing can be a fall
 const POWDER_DRAG := 1.4       # per second per metre of soft snow
 const ABSORB := 1.8            # g the legs can pull the body down over a crest before it flies
 const TAKEOFF := 0.03          # m the snow must fall below the flight path in one step
@@ -51,6 +51,7 @@ var min_speed := MIN_SPEED     # the player's skier can stop (and skate off); th
 var steer := 0.0               # last input (for the body's lean)
 var crash_t := 0.0             # > 0 while tumbling
 var crashes := 0
+var last_impact := 0.0         # how hard the last landing was (m/s into the snow)
 var skid := 0.0                # > 0 while the skis skid (how far past the grip)
 var depth := 0.0               # how deep the skis are in the snow (m)
 var _over := 0.0               # how long the edges have been asked far too much
@@ -203,15 +204,15 @@ func _fly(dt: float) -> void:
 		air = false
 		y = h
 		var ground := _ground_vy()
-		var across := absf(wrapf(heading - fall_line(), -PI, PI))
 		var g: Vector2 = domain.grad(pos.x, pos.y)
-		var steep := g.length() > FLAT
-		var impact := (ground - vy) / sqrt(1.0 + g.length_squared())   # square into the snow
-		var flat_landing := impact > LAND_HARD
-		var across_landing := steep and air_t > 0.45 and across > LAND_ACROSS and speed > 11.0
-		if skill and (flat_landing or across_landing):
+		# how hard the body meets the snow, square to it; a real flight (not a hop off a kink)
+		# landing harder than the legs take is a fall (the skis always point where they go,
+		# so a landing is never "across")
+		var impact := (ground - vy) / sqrt(1.0 + g.length_squared())
+		if skill and air_t > LAND_FLIGHT and impact > LAND_HARD:
 			_fall("landing")
 			return
+		last_impact = impact
 		vy = ground
 		events.append(["land", air_t])
 

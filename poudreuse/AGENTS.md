@@ -161,13 +161,21 @@ Sixth round (2026-12-21, on build 1016):
   asking `CATCH` x the grip above 54 km/h for 0.3 s catches an edge (a fall). The steep parts of
   blue/red/black pistes have rollers (`Station.ROLLS`, never high enough to climb, only where a
   piste runs alone), the legs soak up crests to `ABSORB` g, beyond that the skier flies; landing
-  hard (`LAND_HARD`) or with the skis across the slope fast is a fall. Falls last 2.2 s and stop
+  harder than `LAND_HARD` after more than `LAND_FLIGHT` s in the air is a fall. (Build 1017 also
+  failed a landing with the skis across the fall line: wrong, the skis always point where the
+  skier goes, so a traverse counted as a bad landing; Guillaume: "I keep on hitting bad
+  landing". Removed.) Falls last 2.2 s and stop
   the skier. Soft snow off the pistes (`Station.depth`, 0.32 m powder vs 0.05 m packed) holds the
   skis back. The bot checks its speed before rollers by skidding (`BOT_ROLLERS`).
-- "I want to feel the thickness of the snow, and I want the skis to push it on the side": tracks
-  are a trench (`_groove_mesh`: two ski lines in a floor, walls, a berm each side), wider and
-  deeper in powder, shifted and widened to the outside in a turn, laid on the drawn mesh
-  (`mesh_height`); the skier sinks into powder; a powder plume at speed off-piste.
+- "I want to feel the thickness of the snow, and I want the skis to push it on the side": the
+  trace is a trench (`GROOVE` cross-section: two ski lines in a floor, walls, a berm each side),
+  wider and deeper in powder, shifted and widened to the outside in a turn, laid on the drawn
+  mesh (`mesh_height`); the skier sinks into powder; a powder plume at speed off-piste. On 1017
+  ("I see big rectangles when I should see a nice trace") the separate pieces became one
+  continuous ribbon: a cross-section every 0.7 m, joined in blocks of 96 (`_lay_tracks`,
+  `_build_track_block`, a ring of 48 blocks). Grain and glint specks in the snow shader removed
+  (they read as rectangles). The skier keeps an athletic stance (knees bent even when slow),
+  tucks in the air and sinks on a landing ("my skier is straight up").
 - "the impression of speed is low. and remove the wind traces it seems fake": wind streaks gone.
   The snow shader (`SNOW_SHADER`) adds grain, glints and the groomer's corduroy along each piste
   (chunk UV = piste direction) so the snow rushes under the skis; the camera drops from 11 m

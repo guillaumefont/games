@@ -34,6 +34,8 @@ var _rig: Node3D              # everything; rolls into the turn
 var _parts := {}              # name -> MeshInstance3D
 var _skis: Array[Node3D] = []
 var _spray: CPUParticles3D
+var _was_air := false
+var _squash := 0.0            # a landing's sink, fading
 var _lean := 0.0
 var _crouch := 0.0
 var _tumble := 0.0
@@ -205,7 +207,19 @@ func pose(s: Skier, dt: float) -> void:
 	var carve := clampf(s.speed / 14.0, 0.15, 1.0)
 	var want := s.steer * 0.5 * carve
 	_lean = lerpf(_lean, want, 1.0 - exp(-7.0 * dt))
-	_crouch = lerpf(_crouch, clampf(s.speed / 26.0, 0.0, 1.0) * 0.7 + absf(_lean) * 0.5, 1.0 - exp(-4.0 * dt))
+	# an athletic stance even when slow (knees and ankles bent, Guillaume on build 1017: "my
+	# skier is straight up"), lower with speed, tucked in the air, sinking on a landing
+	if s.air:
+		_was_air = true
+	elif _was_air:
+		_was_air = false
+		_squash = clampf(s.last_impact / 8.0, 0.3, 1.0)
+	_squash = maxf(_squash - dt * 2.5, 0.0)
+	var want_c := 0.3 + clampf(s.speed / 26.0, 0.0, 1.0) * 0.3 + absf(_lean) * 0.35
+	if s.air:
+		want_c = 0.75
+	want_c = clampf(want_c + _squash * 0.5, 0.0, 1.1)
+	_crouch = lerpf(_crouch, want_c, 1.0 - exp(-(12.0 if _squash > 0.0 else 5.0) * dt))
 	# a new turn: plant the inside pole
 	if signf(s.steer) != signf(_last_steer) and absf(s.steer) > 0.3:
 		_plant[0 if s.steer < 0.0 else 1] = 1.0

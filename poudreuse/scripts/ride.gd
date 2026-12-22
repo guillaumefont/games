@@ -123,9 +123,12 @@ var _far_fir_mat: ShaderMaterial
 var _finish: Node3D
 var _cam_f := 0.0
 var _shake_t := 0.0
-var _tracks: MultiMesh           # ski tracks left in the snow (a ring of short marks)
-var _track_next := 0
-var _track_from := Vector2.INF   # world (x, z) where the last mark ended
+var _track_root: Node3D          # the ski trace left in the snow: a ring of ribbon blocks
+var _track_mat: StandardMaterial3D
+var _track_mis: Array = []       # MeshInstance3D per block
+var _track_block := 0            # the block growing now
+var _track_pts: Array = []       # its cross-sections: [centre, across, up, starts afresh]
+var _track_from := Vector2.INF   # world (x, z) of the last cross-section
 var _off_t := 0.0
 var _lift_cool := 0.0
 var _last_side := 0.0            # the side last held (skating: left and right in turn)
@@ -234,16 +237,11 @@ shader_type spatial;
 render_mode specular_disabled;
 uniform sampler2D blotches : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 varying vec3 wpos;
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
 	vec2 xz = wpos.xz;
 	vec3 col = COLOR.rgb * texture(blotches, xz / 8.0).rgb;
 	float dist = length(wpos - CAMERA_POSITION_WORLD);
-	float near = 1.0 - smoothstep(25.0, 90.0, dist);
-	// grain: 6 cm specks, faint
-	float g = hash(floor(xz / 0.06));
-	col *= 1.0 - 0.035 * g * near;
 	// corduroy on the pistes
 	vec2 d = UV;
 	if (dot(d, d) > 0.01) {
@@ -253,11 +251,7 @@ void fragment() {
 		float fade = 1.0 - smoothstep(30.0, 140.0, dist);
 		col *= 1.0 - 0.06 * smoothstep(0.6, 1.0, rib) * COLOR.a * fade;
 	}
-	// glints: a few specks flash white
-	float s = hash(floor(xz / 0.05) + 17.0);
-	float glint = step(0.996, s) * (1.0 - smoothstep(6.0, 30.0, dist));
-	ALBEDO = mix(col, vec3(1.0), glint * 0.7);
-	EMISSION = vec3(glint * 0.25);
+	ALBEDO = col;
 	ROUGHNESS = 0.95;
 }
 """
@@ -488,58 +482,29 @@ func _inside_other(pk: int, e: Vector2) -> bool:
 	return false
 
 
-const TRACKS := 3000             # trench stretches kept
-const TRACK_STEP := 1.6          # world metres per mark
+const TRACK_STEP := 0.7          # world metres between the trace's cross-sections
+const TRACK_BLOCK := 96           # cross-sections per mesh block (the last one is rebuilt as it grows)
+const TRACK_BLOCKS := 48          # blocks kept (the oldest is reused): ~3 km of trace
+# The trace's cross-section (Guillaume on build 1016: "I want to feel the thickness of the snow,
+# and I want the skis to push it on the side"; on 1017: "I see big rectangles when I should see a
+# nice trace"): two pressed ski lines in a floor, soft walls, a rounded berm of pushed snow each
+# side. Across -1..1 (times the half width), up 0..1 (times the berm).
+const GROOVE := [[-1.15, 0.0], [-0.98, 0.3], [-0.84, 0.62], [-0.72, 0.5], [-0.6, 0.18], [-0.5, 0.02],
+	[-0.32, -0.04], [-0.14, 0.02], [0.14, 0.02], [0.32, -0.04], [0.5, 0.02], [0.6, 0.18],
+	[0.72, 0.5], [0.84, 0.62], [0.98, 0.3], [1.15, 0.0]]
+const GROOVE_FLOOR := Color(0.8, 0.85, 0.96)
+const GROOVE_LINE := Color(0.72, 0.79, 0.93)
+const GROOVE_CREST := Color(0.95, 0.97, 1.0)
 
 
-## Ski tracks: two thin bluish grooves behind the skis, left in the snow (the oldest go first).
 func _track_layer() -> void:
-	_tracks = MultiMesh.new()
-	_tracks.transform_format = MultiMesh.TRANSFORM_3D
-	_tracks.mesh = _groove_mesh()
-	_tracks.instance_count = TRACKS
-	_tracks.visible_instance_count = 0
-	var mi := MultiMeshInstance3D.new()
-	mi.name = "Tracks"
-	mi.multimesh = _tracks
-	var m := StandardMaterial3D.new()
-	m.vertex_color_use_as_albedo = true
-	m.roughness = 1.0
-	m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mi.material_override = m
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON    # the berms' little shadows
-	add_child(mi)
-
-
-## One stretch of the trench the skis cut (Guillaume on build 1016: "not only do I want the
-## skis to make a trail, I want to feel the thickness of the snow, and I want the skis to push
-## it on the side"): two pressed ski lines in a flattened floor, walls, and the snow pushed up
-## in a berm on each side (a turn shifts it, and widens it, to the outside). Across -1..1,
-## height 0..1 (the berm), along -0.5..0.5; each mark scales it to the snow's depth.
-static func _groove_mesh() -> ArrayMesh:
-	var prof := [[-1.0, 0.0], [-0.82, 0.75], [-0.62, 0.35], [-0.5, 0.03], [-0.3, 0.0], [-0.12, 0.03],
-		[0.12, 0.03], [0.3, 0.0], [0.5, 0.03], [0.62, 0.35], [0.82, 0.75], [1.0, 0.0]]
-	# the snow's own colours (GROOMED at the rims), a little darker in the floor
-	var rim_c := GROOMED
-	var floor_c := Color(0.78, 0.83, 0.95)
-	var line_c := Color(0.7, 0.77, 0.92)
-	var wall_c := Color(0.85, 0.88, 0.97)
-	var crest_c := Color(0.93, 0.95, 1.0)
-	var cols := [rim_c, crest_c, wall_c, floor_c, line_c, floor_c, floor_c, line_c,
-		floor_c, wall_c, crest_c, rim_c]
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in prof.size() - 1:
-		var a: Array = prof[i]
-		var b: Array = prof[i + 1]
-		var q := [Vector3(a[0], a[1], -0.5), Vector3(b[0], b[1], -0.5), Vector3(b[0], b[1], 0.5), Vector3(a[0], a[1], 0.5)]
-		var c := [cols[i], cols[i + 1], cols[i + 1], cols[i]]
-		for t in [0, 2, 1, 0, 3, 2]:
-			st.set_color(c[t])
-			st.add_vertex(q[t])
-	st.generate_normals()
-	return st.commit()
+	_track_mat = StandardMaterial3D.new()
+	_track_mat.vertex_color_use_as_albedo = true
+	_track_mat.roughness = 1.0
+	_track_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	_track_root = Node3D.new()
+	_track_root.name = "Tracks"
+	add_child(_track_root)
 
 
 ## The snow's height as drawn (the terrain mesh, CELL m triangles), not the exact surface the
@@ -563,42 +528,99 @@ func _drawn(x: float, z: float) -> float:
 	return g.y if g.x >= 1.0 else lerpf(station.snow(x, z), g.y, g.x)
 
 
+## One cross-section of the trace each TRACK_STEP m, joined to the last into one smooth ribbon.
 func _lay_tracks() -> void:
 	var here := world_pos()
 	if skier.air or skier.crashed():
 		_track_from = Vector2.INF
 		return
-	if _track_from == Vector2.INF:
-		_track_from = here
-		return
-	var step := here - _track_from
-	if step.length() < TRACK_STEP:
-		return
-	if step.length() > TRACK_STEP * 6.0:          # a lift, a teleport: start afresh
-		_track_from = here
-		return
-	var mid := (here + _track_from) * 0.5
-	var fwd := Vector3(step.x, 0, step.y).normalized()
-	var n := station.normal(mid.x, mid.y)
+	if _track_from != Vector2.INF:
+		var step := here - _track_from
+		if step.length() < TRACK_STEP:
+			return
+		if step.length() > TRACK_STEP * 12.0:      # a lift, a teleport: start afresh
+			_track_from = Vector2.INF
+	var fresh := _track_from == Vector2.INF
+	var d := skier.dir() if fresh else (here - _track_from).normalized()
+	var n := station.normal(here.x, here.y)
+	var fwd := Vector3(d.x, 0, d.y)
 	fwd = (fwd - n * fwd.dot(n)).normalized()
 	var side := n.cross(fwd).normalized()          # the skier's left
-	# deeper snow, a wider trench and higher berms; a hard turn at speed (or a skid) throws
-	# more snow to the outside
-	var deep := skier.depth
+	# deeper snow, a wider trench and higher berms; a hard turn at speed (or a skid) shifts and
+	# widens it to the outside, where the snow is thrown
+	var soft := smoothstep(Station.PACKED, Station.POWDER, skier.depth)
 	var dig := absf(skier.steer) * smoothstep(6.0, 20.0, skier.speed) + minf(skier.skid, 1.0) * 0.6
-	var soft := smoothstep(Station.PACKED, Station.POWDER, deep)
-	var half := 0.24 + soft * 0.24 + dig * 0.1
-	var berm := 0.012 + soft * 0.16 + dig * 0.02
+	var half := 0.22 + soft * 0.24 + dig * 0.08
+	var berm := 0.012 + soft * 0.15 + dig * 0.02
 	var out := -1.0 if skier.steer > 0.0 else 1.0  # +steer turns right: the outside is the left
-	var at := mid + Vector2(side.x, side.z) * out * dig * 0.12
-	var y := mesh_height(at.x, at.y) + 0.03
-	var b := Basis(side * half, n * berm, fwd * (step.length() + 0.5))
-	_tracks.set_instance_transform(_track_next, Transform3D(b, Vector3(at.x, y, at.y)))
-	_track_next = (_track_next + 1) % TRACKS
-	_tracks.visible_instance_count = maxi(_tracks.visible_instance_count, mini(_track_next, TRACKS))
-	if _track_next == 0:
-		_tracks.visible_instance_count = TRACKS
+	var at := here + Vector2(side.x, side.z) * out * dig * 0.08
+	var c := Vector3(at.x, mesh_height(at.x, at.y) + 0.02, at.y)
+	_track_pts.append([c, side * half, n * berm, fresh])
 	_track_from = here
+	_build_track_block()
+	if _track_pts.size() >= TRACK_BLOCK:
+		# the block is full: it stays as built; the next one starts from its last cross-section
+		_track_pts = [_track_pts[_track_pts.size() - 1]]
+		_track_block = (_track_block + 1) % TRACK_BLOCKS
+		return
+
+
+func _build_track_block() -> void:
+	while _track_mis.size() <= _track_block:
+		var mi := MeshInstance3D.new()
+		mi.material_override = _track_mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_track_root.add_child(mi)
+		_track_mis.append(mi)
+	var mi: MeshInstance3D = _track_mis[_track_block]
+	if _track_pts.size() < 2:
+		mi.mesh = null
+		return
+	var m := GROOVE.size()
+	# the cross-section's normals, in (across, up) units
+	var pn := []
+	for i in m:
+		var a: Array = GROOVE[maxi(i - 1, 0)]
+		var b: Array = GROOVE[mini(i + 1, m - 1)]
+		pn.append(Vector2(-(b[1] - a[1]), b[0] - a[0]))
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var cols := PackedColorArray()
+	var idx := PackedInt32Array()
+	for r in _track_pts.size():
+		var t: Array = _track_pts[r]
+		var c: Vector3 = t[0]
+		var sv: Vector3 = t[1]
+		var uv: Vector3 = t[2]
+		for i in m:
+			var g: Array = GROOVE[i]
+			verts.append(c + sv * g[0] + uv * g[1])
+			var q: Vector2 = pn[i]
+			norms.append((sv.normalized() * q.x * uv.length() + uv.normalized() * q.y * sv.length()).normalized())
+			var h: float = g[1]
+			var col := GROOVE_LINE.lerp(GROOVE_FLOOR, clampf((h + 0.04) / 0.06, 0.0, 1.0))
+			if h > 0.05:
+				col = GROOVE_FLOOR.lerp(GROOVE_CREST, clampf(h / 0.6, 0.0, 1.0))
+			if absf(g[0]) > 1.1:
+				col = GROOMED
+			cols.append(col)
+		if r > 0 and not t[3]:
+			var a0 := (r - 1) * m
+			var b0 := r * m
+			for i in m - 1:
+				idx.append_array([a0 + i, a0 + i + 1, b0 + i, a0 + i + 1, b0 + i + 1, b0 + i])   # clockwise from above
+	if idx.is_empty():
+		mi.mesh = null
+		return
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_NORMAL] = norms
+	arr[Mesh.ARRAY_COLOR] = cols
+	arr[Mesh.ARRAY_INDEX] = idx
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	mi.mesh = mesh
 
 
 ## The map's mountain beyond the detailed disc: its grid and firs, sunk under the disc.
