@@ -661,17 +661,18 @@ static func _plan(c: Ctx, p: Sim.Car, r: Rival, z: int, a: float, release := INF
 				else:
 					dir = 0.0
 					end_i = -1
-		var depth := 0.0 if dir == 0.0 else clampf((ang - c.b0) / (c.guard - c.b0), 0.0, 1.0)
-		var wheel := c.s0 * 0.5 if dir == 0.0 else c.s0 + (1.0 - c.s0) * depth
 		var turn := 0.0
 		# the car's own equations (Sim.clean_rates)
-		var wh := dir * wheel
-		if dir == 0.0:
+		var wh := 0.0
+		if dir != 0.0:
+			wh = _drift_wheel(c.ck, dir, ang, bs)
+		else:
 			var gm := c.grip_max(s)
 			wh = _grip_wheel_at(c.turns, s, clampf(_pursue(t, line, r.lane, i, x, y, va, s), -gm, gm))
+			wh = _straighten(wh, bs)
 		if fly > 0.0:
 			fly -= dt
-			bs = move_toward(bs, Sim.clean_want(c.ck, wh), Sim.AIR_TURN * dt)
+			bs = move_toward(bs, Sim.clean_want(c.ck, wh, bs), Sim.AIR_TURN * dt)
 			yr = 0.0
 		else:
 			for q in 3:  # in steps a third of the plan's, as the turning momentum settles fast
@@ -740,7 +741,6 @@ class Ctx:
 	var clipx := PackedFloat64Array()
 	var clipy := PackedFloat64Array()
 	var ground := "tarmac"
-	var s0 := 0.0
 	var b0 := 0.0
 	var guard := 0.0
 	var like := 0.0
@@ -768,7 +768,6 @@ static func _ctx(t: Sim.Track, p: Sim.Car, r: Rival) -> Ctx:
 		c.clipy.append(zd.clip.y)
 	c.ground = Sim.ground_of(t.def)
 	var tun: Dictionary = Sim.TUNING if p.tun.is_empty() else p.tun
-	c.s0 = Sim.gk(tun, "wheel_from", c.ground)
 	c.b0 = Sim.gk(tun, "angle_from", c.ground)
 	c.guard = tun.spin
 	c.like = clampf(deg_to_rad(r.angle), c.b0 + 0.05, c.guard - 0.04)
@@ -789,7 +788,7 @@ static func rival_wheel(t: Sim.Track, p: Sim.Car, r: Rival) -> float:
 	var line := drift_line(t)
 	var ground := Sim.ground_of(t.def)
 	var tun: Dictionary = Sim.TUNING if p.tun.is_empty() else p.tun
-	var s0: float = Sim.gk(tun, "wheel_from", ground)
+	var ck := Sim.clean_k(tun, ground)
 	var b0: float = Sim.gk(tun, "angle_from", ground)
 	var guard: float = tun.spin
 	var like := clampf(deg_to_rad(r.angle), b0 + 0.05, guard - 0.04)
@@ -877,12 +876,24 @@ static func rival_wheel(t: Sim.Track, p: Sim.Car, r: Rival) -> float:
 			r.miss = r.rng.randfn(0.0, r.slip) * 0.1
 		r.dir = pdir
 		r.hold = pick
-		var depth := (pick - b0) / (guard - b0)
-		return clampf(r.dir * (s0 + (1.0 - s0) * depth) + r.rng.randfn(0.0, r.shake), -1.0, 1.0)
+		return clampf(_drift_wheel(ck, r.dir, pick, p.body_slip) + r.rng.randfn(0.0, r.shake), -1.0, 1.0)
 	r.dir = 0.0
 	r.hold = -1.0
 	# gripping: turn for the line as the plans assume, through the wheel that gives that turn
-	return clampf(_grip_wheel(p, tun, ground, _pursue(t, line, r.lane, p.idx, p.x, p.y, p.va, p.s)) + r.rng.randfn(0.0, r.shake), -s0 * 0.97, s0 * 0.97)
+	var grip := _grip_wheel(p, tun, ground, _pursue(t, line, r.lane, p.idx, p.x, p.y, p.va, p.s))
+	return clampf(_straighten(grip, p.body_slip) + r.rng.randfn(0.0, r.shake), -ck.lo * 0.97, ck.lo * 0.97)
+
+
+## The wheel that drifts the way of `dir` at angle `ang`: thrown hard until the tail is out, then
+## eased to the wheel that holds the angle.
+static func _drift_wheel(k: Sim.CleanK, dir: float, ang: float, bs: float) -> float:
+	var w := Sim.held_wheel(k, ang)
+	return dir * (w if bs * dir > k.held else maxf(w, minf(1.0, k.s0 + 0.05)))
+
+
+## Ending a drift: a wheel its way would hold it, so countersteer a little until the car is straight.
+static func _straighten(wheel: float, bs: float) -> float:
+	return -signf(bs) * 0.2 if absf(bs) > 0.1 and wheel * bs > -0.2 * absf(bs) else wheel
 
 
 ## A hairpin ahead (Guillaume, 2026-12-18: "I want tighter bends and hairpins"): a drift keeps
@@ -950,7 +961,7 @@ static func _turn_table(tun: Dictionary, ground: String) -> Array:
 		_scratch = Sim.build_track({"id": "_scratch", "points": pts, "width": 40.0, "runoff": 5.0}, 12.0)
 	var t := _scratch
 	t.def["surface"] = ground
-	var s0: float = Sim.gk(tun, "wheel_from", ground)
+	var s0 := Sim.clean_k(tun, ground).lo  # on grip up to where the tail starts to go
 	var table := []
 	for sp in TURN_SPEEDS:
 		var row := []
