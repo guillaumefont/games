@@ -110,6 +110,7 @@ func build(w: World) -> void:
 	pools.lamps = lamps
 	pools.tex = tex
 	pools.material = add
+	pools.track = w.track
 	_view.add_child(pools)
 	_cars = CarLights.new()
 	_cars.tex = tex
@@ -271,6 +272,7 @@ class Ambient:
 class LampPools:
 	extends Node2D
 	var lamps: Array
+	var track: Sim.Track
 	var tex: Texture2D
 
 	## Soft, no hard edge (Guillaume, 2026-12-08: "The cone is too defined make it softer"): the
@@ -279,6 +281,14 @@ class LampPools:
 	func _draw() -> void:
 		const RINGS := [0.0, 0.25, 0.5, 0.75, 1.0]
 		const RING_GAIN := [0.85, 1.0, 0.7, 0.3, 0.0]
+		if track and track.dips and not track.crossings.is_empty():
+			# an ice tunnel glows blue from inside, up through the clear ice
+			var x: Array = track.crossings[0]
+			var reach := Sim.tunnel_half(track, x[0], x[1])
+			var r := track.half * 1.7
+			for k in 5:
+				var p := track.pos((int(x[0]) + roundi((k - 2) * reach * 0.45 / track.ds) + track.n) % track.n)
+				draw_texture_rect(tex, Rect2(p - Vector2(r, r), Vector2(r, r) * 2.0), false, Color(0.1, 0.42, 0.62, 0.6))
 		for l in lamps:
 			var head: Vector2 = l[1]
 			var cone: PackedVector2Array = l[2]

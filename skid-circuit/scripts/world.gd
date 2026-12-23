@@ -296,6 +296,9 @@ static func _on_layer(n: CanvasItem, layer: int) -> void:
 
 func _build_bridges() -> void:
 	var t := track
+	if t.dips:
+		_build_ice_roof()
+		return
 	_bridge_shadow = Node2D.new()
 	_bridge_shadow.z_index = 1
 	var top := 0.0
@@ -327,6 +330,62 @@ func _build_bridges() -> void:
 	if t.jumps:
 		_jump_deck()
 	add_child(_deck)
+
+
+## Ice: the road above runs level across the tunnel's roof (Sim._dip_road). Here the clear ice of the
+## roof is painted for View3D to lay over the tunnel see-through, and flat, behind the menus, the
+## tunnel is a blue shade over the road that dips.
+func _build_ice_roof() -> void:
+	var t := track
+	var x: Array = t.crossings[0]
+	var w := t.half + Sim.UNDER_WALL + 1.5
+	var reach := roundi(Sim.tunnel_half(t, x[0], x[1]) / t.ds)
+	var verts := PackedVector2Array()
+	for m in range(-reach, reach):
+		var i: int = (x[0] + m + t.n) % t.n
+		var j := (i + 1) % t.n
+		verts.append_array([t.pos(i, -w), t.pos(i, w), t.pos(j, w), t.pos(i, -w), t.pos(j, w), t.pos(j, -w)])
+	_bridge_shadow = Node2D.new()
+	_bridge_shadow.z_index = 1
+	_bridge_shadow.add_child(_tri_mesh(verts, Color("#2b86b8", 0.45)))
+	_on_layer(_bridge_shadow, View3D.FLAT_ONLY)
+	add_child(_bridge_shadow)
+	_deck = Node2D.new()
+	_deck.z_index = 2
+	var o := t.half + Sim.OVER_WALL + OVER_EDGE
+	_deck.add_child(_band_mesh(-o, o, func(_i): return GLASS_ICE))
+	# long white cracks and polished streaks: the whiter, the less see-through (View3D)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(t.def.id.trim_suffix("-r")) + 7
+	var cracks := PackedVector2Array()
+	var streaks := PackedVector2Array()
+	var over := []
+	for i in t.n:
+		if t.glass[i] == 1:
+			over.append(i)
+	var line := func(to: PackedVector2Array, a: Vector2, b: Vector2, half: float) -> void:
+		var n := (b - a).orthogonal().normalized() * half
+		to.append_array([a - n, a + n, b + n, a - n, b + n, b - n])
+	for q in 11:
+		var p := t.pos(over[rng.randi() % over.size()], rng.randf_range(-t.half, t.half))
+		var a := rng.randf() * TAU
+		for k in 5:
+			a += rng.randf_range(-0.7, 0.7)
+			var e := p + Vector2(cos(a), sin(a)) * rng.randf_range(1.2, 3.2)
+			if Sim.locate(t, e.x, e.y, x[1], 40)[2] > t.half + 1.5 or t.glass[Sim.locate(t, e.x, e.y, x[1], 40)[0]] == 0:
+				break
+			line.call(cracks, p, e, lerpf(0.13, 0.04, k / 4.0))
+			p = e
+	for q in 16:
+		var i: int = over[2 + rng.randi() % maxi(1, over.size() - 5)]
+		var off := rng.randf_range(-t.half, t.half) * 0.9
+		line.call(streaks, t.pos(i, off), t.pos((i + 1) % t.n, off + 0.4), rng.randf_range(0.1, 0.35))
+	_deck.add_child(_tri_mesh(streaks, Color("#c4ecf8")))
+	_deck.add_child(_tri_mesh(cracks, Color.WHITE))
+	add_child(_deck)
+
+
+const GLASS_ICE := Color("#8fd8f0")  # the clear ice of a tunnel's roof
 
 
 ## A dirt jump's own marks: a timber deck over the road below and a painted board across each lip,

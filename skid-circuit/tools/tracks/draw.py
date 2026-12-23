@@ -128,6 +128,13 @@ T("quarrysweep",                                           # dirt only
   S(170, True), A(56, -123), A(67, 56), A(61, -155),       # the jump, then sweepers
   S(42), A(85, -52))
 
+T("glacier",                                               # ice only: the tunnel, then a slalom
+  S(238.01, True), A(74, 63), A(62, 135), A(62, 58),       # one long left, back over the tunnel's roof
+  S(300.21, True), A(54, -133), S(29.67), A(63, 68), S(15.42), A(53, -97), S(24.28), A(60, 51),
+  S(18.71), A(54, -140), S(51.54), A(26, -42.9), S(60.29), A(65, 37.9))
+T("polarring",                                             # ice only
+  S(299.77, True), A(78, 114), A(52, 68), A(59, 68),       # the ring, over the tunnel's roof
+  S(159.5, True), A(58, -95), S(27.13), A(61, 80), S(29.61), A(56, -182), S(23.35), A(74, -53))
 
 # --- report / apply -------------------------------------------------------------------------------
 if __name__ == "__main__":

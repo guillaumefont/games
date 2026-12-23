@@ -189,7 +189,7 @@ func _sync_cars(ct: Transform2D, view: Vector2) -> void:
 		var node: Node3D = e[1]
 		node.position = Vector3(c.x, c.z, c.y)
 		# nose up a ramp, down the other side, and following its arc over a jump
-		var pitch := atan2(c.vz, maxf(c.s, 8.0)) * cos(c.h - c.va) if c.z > 0.0 else 0.0
+		var pitch := atan2(c.vz, maxf(c.s, 8.0)) * cos(c.h - c.va) if c.z != 0.0 else 0.0
 		node.rotation = Vector3(0.0, -c.h, lerp_angle(node.rotation.z, pitch, 1.0 - exp(-get_process_delta_time() * 14.0)))
 		# in the air it looms a little toward the camera, so a jump reads from above
 		var lift := c.z - _race.track.height(c.idx, c.x, c.y) if c.air and _race else 0.0
@@ -233,7 +233,9 @@ func _build() -> void:
 	add_child(sun)
 	_build_ground()
 	_build_walls()
-	if t.over.count(1) > 0:
+	if t.dips and not t.crossings.is_empty():
+		_build_tunnel()
+	elif t.over.count(1) > 0:
 		_build_bridges()
 	_build_scenery()
 	_build_stand_and_crowd()
@@ -245,15 +247,31 @@ func _build() -> void:
 func _build_ground() -> void:
 	ground_vp.world_2d = get_viewport().world_2d
 	var sh := Shader.new()
-	sh.code = """
+	var pit := world.track.dips and not world.track.crossings.is_empty()
+	sh.code = ("#define PIT\n" if pit else "") + """
 shader_type spatial;
 render_mode diffuse_lambert, specular_disabled;
+#ifdef PIT
+// the ground is open where the road dips into an ice tunnel (its floor is laid by _build_tunnel)
+uniform vec2 pit_at;
+uniform vec2 pit_along;
+uniform vec2 pit_half;  // along, across
+varying vec2 at;
+void vertex() {
+	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz - pit_at;
+}
+#endif
 // The flat world (World drawn into ground_vp) laid on the ground: one sheet exactly under the
 // 2D camera's picture of the map, its corners the picture's corners.
 uniform sampler2D ground_tex : source_color, filter_linear;
 uniform sampler2D night_tex : filter_linear;
 uniform float night_on = 0.0;
 void fragment() {
+#ifdef PIT
+	if (abs(dot(at, pit_along)) < pit_half.x && abs(dot(at, vec2(-pit_along.y, pit_along.x))) < pit_half.y) {
+		discard;
+	}
+#endif
 	vec3 c = texture(ground_tex, UV).rgb;
 	// at night the 2D night's light map (the same view of the map) has lit it already
 	c *= mix(vec3(1.0), texture(night_tex, UV).rgb, night_on);
@@ -268,6 +286,13 @@ void fragment() {
 	if world.night:
 		ground_mat.set_shader_parameter("night_tex", world.night.light_map())
 		ground_mat.set_shader_parameter("night_on", 1.0)
+	if pit:
+		var t := world.track
+		var lo: int = t.crossings[0][0]
+		var ends := _dip_ends(t)
+		ground_mat.set_shader_parameter("pit_at", (t.pos(ends.x) + t.pos(ends.y)) * 0.5)
+		ground_mat.set_shader_parameter("pit_along", Vector2(t.tx[lo], t.ty[lo]))
+		ground_mat.set_shader_parameter("pit_half", Vector2(t.pos(ends.x).distance_to(t.pos(ends.y)) * 0.5, t.half + Sim.UNDER_WALL + PIT_EDGE))
 	# one sheet under the picture, moved and sized to it every frame (_place_camera)
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(1.0, 1.0)
@@ -384,6 +409,9 @@ func _build_walls() -> void:
 			var b0 := t.pos(j, sg * wj)
 			var a1 := t.pos(i, sg * (wi + 1.5))
 			var b1 := t.pos(j, sg * (wj + 1.5))
+			if t.hgt[i] != 0.0 or t.hgt[j] != 0.0:
+				_sloped_wall(st, i, j, sg, tyre, stripe)  # down into an ice tunnel
+				continue
 			# keep the strip's winding the same on both sides
 			if sg < 0.0:
 				slab(st, b0, a0, b1, a1, 0.0, WALL_H, tyre, tyre)
@@ -406,11 +434,210 @@ func _build_walls() -> void:
 	_mesh_node(st, m)
 
 
-## The raised road where the circuit crosses itself: its surface (deck_vp's picture of it, so tyre
-## marks, ruts and dust are on it as on the ground) laid at the road's height, on a concrete bridge
-## or a dirt jump's banks and timber. The deck turns see-through while you are under it (_sync_deck).
-func _build_bridges() -> void:
+## The tyre wall between samples i and j where the road is not level.
+func _sloped_wall(st: SurfaceTool, i: int, j: int, sg: float, tyre: Color, stripe: Color) -> void:
 	var t := world.track
+	var at := func(k: int, o: float, h: float) -> Vector3: return v3(t.pos(k, sg * (t.wall_at[k] + o)), t.hgt[k] + h)
+	quad(st, at.call(i, 0.0, 0.0), at.call(j, 0.0, 0.0), at.call(j, 0.0, WALL_H), at.call(i, 0.0, WALL_H), tyre)
+	quad(st, at.call(i, 0.0, WALL_H), at.call(j, 0.0, WALL_H), at.call(j, 1.5, WALL_H), at.call(i, 1.5, WALL_H), tyre)
+	quad(st, at.call(i, 0.55, WALL_H + 0.01), at.call(j, 0.55, WALL_H + 0.01), at.call(j, 0.9, WALL_H + 0.01), at.call(i, 0.9, WALL_H + 0.01), stripe)
+	quad(st, at.call(i, -0.01, WALL_H * 0.4), at.call(j, -0.01, WALL_H * 0.4), at.call(j, -0.01, WALL_H * 0.7), at.call(i, -0.01, WALL_H * 0.7), stripe)
+
+
+const PIT_EDGE := 1.6  # m from the tyre wall's face to the ice walls of the cutting
+
+
+## The samples where the road starts to dip and is level again.
+static func _dip_ends(t: Sim.Track) -> Vector2i:
+	var a: int = t.crossings[0][0]
+	var b := a
+	while t.hgt[a] < -0.02:
+		a = (a - 1 + t.n) % t.n
+	while t.hgt[b] < -0.02:
+		b = (b + 1) % t.n
+	return Vector2i(a, b)
+
+
+## The frozen tunnel (Guillaume, 2026-12-23: "it dips below", with see-through ice): the road below in
+## a cutting with walls of blue ice, under a vault of clear ice that the road above runs across. The
+## ice is always see-through, more so while the car you follow is under it, so the road is never lost.
+func _build_tunnel() -> void:
+	var t := world.track
+	_new_deck_vp()
+	var lo: int = t.crossings[0][0]
+	var up: int = t.crossings[0][1]
+	var w := t.half + Sim.UNDER_WALL + PIT_EDGE
+	var ends := _dip_ends(t)
+	var floor_st := SurfaceTool.new()
+	floor_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var ice := SurfaceTool.new()
+	ice.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var clear := SurfaceTool.new()
+	clear.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var deep := Color("#2f7fae")
+	var pale := Color("#bfe6f3")
+	var snow := Color("#f6fbfe")
+	var i := ends.x
+	while i != ends.y:
+		var j := (i + 1) % t.n
+		var hi := minf(t.hgt[i], 0.0)
+		var hj := minf(t.hgt[j], 0.0)
+		quad(floor_st, v3(t.pos(i, -w), hi), v3(t.pos(j, -w), hj), v3(t.pos(j, w), hj), v3(t.pos(i, w), hi), Color.WHITE)
+		for sg in [-1.0, 1.0]:
+			var a := t.pos(i, sg * w)
+			var b := t.pos(j, sg * w)
+			# layers of ice, deep blue at the floor, with a bank of snow along the top
+			for k in 4:
+				var f0 := 1.0 - k / 4.0
+				var f1 := 1.0 - (k + 1) / 4.0
+				var col := deep.lerp(pale, clampf(1.0 + (hi * (f0 + f1) * 0.5) / Sim.DIP_H, 0.0, 1.0))
+				if (i / 2) % 2 == 0:
+					col = col.lightened(0.07)
+				quad(ice, v3(a, hi * f0), v3(b, hj * f0), v3(b, hj * f1), v3(a, hi * f1), col)
+			var bank := 0.55 * smoothstep(0.0, 1.5, -hi)
+			var bank_j := 0.55 * smoothstep(0.0, 1.5, -hj)
+			var a1 := t.pos(i, sg * (w + 1.4))
+			var b1 := t.pos(j, sg * (w + 1.4))
+			if t.over[Sim.locate(t, a.x, a.y, up, 60)[0]] == 1 and absf(Sim.locate(t, a.x, a.y, up, 60)[1]) < t.half + Sim.OVER_WALL + World.OVER_EDGE + 1.0:
+				continue  # the road above crosses here
+			quad(clear, v3(a, 0.0), v3(b, 0.0), v3(b, bank_j), v3(a, bank), Color(snow.darkened(0.12), 0.98))
+			quad(clear, v3(a, bank), v3(b, bank_j), v3(b1, 0.0), v3(a1, 0.0), Color(snow.darkened(0.03), 0.98))
+		i = j
+	# the vault: clear ice either side of the road above, from its railing out to the tunnel's mouth
+	var at := t.pos(lo).lerp(t.pos(up), 0.5)
+	var along := Vector2(t.tx[lo], t.ty[lo])
+	var across := Vector2(t.nx[lo], t.ny[lo])
+	var over_d := Vector2(t.tx[up], t.ty[up])
+	var o := t.half + Sim.OVER_WALL + World.OVER_EDGE
+	var mouth := Sim.tunnel_half(t, lo, up)
+	var vault := func(v: float) -> float: return 1.5 * (1.0 - v * v / (w * w))
+	const STRIPS := 10
+	for side in [-1.0, 1.0]:
+		# where a line along the tunnel, v across it, leaves the road above
+		var from := func(v: float) -> float:
+			return (side * o * signf(along.cross(over_d)) - v * across.cross(over_d)) / along.cross(over_d)
+		for q in STRIPS:
+			var v0 := lerpf(-w, w, float(q) / STRIPS)
+			var v1 := lerpf(-w, w, (q + 1.0) / STRIPS)
+			var g := func(u: float, v: float, lift: float) -> Vector3: return v3(at + along * u + across * v, vault.call(v) + lift)
+			var c0: float = from.call(v0)
+			var c1: float = from.call(v1)
+			var tint := Color("#8fd8f0") if q % 2 == 0 else Color("#a6e2f5")
+			quad(clear, g.call(c0, v0, 0.0), g.call(side * mouth, v0, 0.0), g.call(side * mouth, v1, 0.0), g.call(c1, v1, 0.0), tint)
+			# ribs of white ice, and a thick snowy one at the mouth
+			for rib in [[mouth - 1.3, mouth + 0.1, 0.35, 0.95], [mouth - 5.2, mouth - 4.8, 0.05, 0.6]]:
+				var u0: float = side * rib[0]
+				var u1: float = side * rib[1]
+				if u0 * side < maxf(c0 * side, c1 * side) + 0.5:
+					continue
+				var rc := Color(snow, rib[3])
+				var h: float = rib[2]
+				quad(clear, g.call(u0, v0, h), g.call(u1, v0, h), g.call(u1, v1, h), g.call(u0, v1, h), rc)
+				if rib[2] > 0.2:
+					# the mouth's face, hanging down in icicles
+					var tip := -1.1 if q % 2 == 0 else -0.5
+					quad(clear, g.call(u1, v0, h), g.call(u1, v1, h), g.call(u1, lerpf(v0, v1, 0.6), tip), g.call(u1, lerpf(v0, v1, 0.4), tip), Color(pale, 0.9))
+	# the road above: its clear ice (the picture World paints on DECK_LAYER) between two ice kerbs
+	var road := SurfaceTool.new()
+	road.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in t.n:
+		if t.glass[k] != 1:
+			continue
+		var j := (k + 1) % t.n
+		quad(road, v3(t.pos(k, -o), 0.04), v3(t.pos(k, o), 0.04), v3(t.pos(j, o), 0.04), v3(t.pos(j, -o), 0.04), Color(1, 1, 1, 0.0))
+		for sg in [-1.0, 1.0]:
+			var block := Color(snow if (k / 2) % 2 == 0 else Color("#7cc9e6"), 0.98)
+			var in0 := t.pos(k, sg * (o - 0.9))
+			var in1 := t.pos(j, sg * (o - 0.9))
+			var out0 := t.pos(k, sg * o)
+			var out1 := t.pos(j, sg * o)
+			quad(clear, v3(out0, -0.5), v3(out1, -0.5), v3(out1, 0.8), v3(out0, 0.8), Color(block.darkened(0.25), 0.98))
+			quad(clear, v3(in0, 0.0), v3(in1, 0.0), v3(in1, 0.8), v3(in0, 0.8), Color(block.darkened(0.15), 0.98))
+			quad(clear, v3(in0, 0.8), v3(in1, 0.8), v3(out1, 0.8), v3(out0, 0.8), block)
+	var im := vcol_mat()
+	im.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_mesh_node(ice, im)
+	_deck_mats.clear()
+	_floor_mat = _ice_mat(floor_st, "FLOOR", -2)
+	_floor_mat.set_shader_parameter("pic", ground_vp.get_texture())
+	_deck_mats.append(_ice_mat(clear, "VAULT", 1))
+	_deck_mats.append(_ice_mat(road, "ROAD", 0))
+	_deck_mats[1].set_shader_parameter("pic", deck_vp.get_texture())
+
+
+var _floor_mat: ShaderMaterial  # an ice tunnel's floor
+
+
+func _ice_mat(st: SurfaceTool, kind: String, order: int) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = _ice_shader(kind)
+	m.render_priority = order
+	if world.night:
+		m.set_shader_parameter("night_tex", world.night.light_map())
+		m.set_shader_parameter("night_on", 1.0)
+	_mesh_node(st, m, false)
+	return m
+
+
+## An ice tunnel's shaders: FLOOR the road that dips (the ground's own picture, bluer the deeper),
+## ROAD the clear ice the road above crosses (its cracks and scratches whiter and less see-through),
+## VAULT the rest of the roof (vertex colours; alpha under 1 = that solid, 1 = clear ice).
+static func _ice_shader(kind: String) -> Shader:
+	if _deck_shaders.has(kind):
+		return _deck_shaders[kind]
+	var sh := Shader.new()
+	_deck_shaders[kind] = sh
+	sh.code = "#define %s\n" % kind + """
+shader_type spatial;
+#ifdef FLOOR
+render_mode diffuse_lambert, specular_disabled, cull_disabled;
+#else
+render_mode unshaded, cull_disabled, depth_draw_never;
+#endif
+uniform sampler2D pic : source_color, filter_linear;
+uniform sampler2D night_tex : filter_linear;
+uniform float night_on = 0.0;
+uniform float seen = 1.0;
+uniform vec3 deck_u;  // map point (x, y, 1) -> the picture's u, v
+uniform vec3 deck_v;
+uniform vec3 night_u;
+uniform vec3 night_v;
+varying vec3 at;
+varying float deep;
+void vertex() {
+	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	at = vec3(w.xz, 1.0);
+	deep = clamp(-w.y / 4.6, 0.0, 1.0);
+}
+void fragment() {
+	vec2 nuv = clamp(vec2(dot(at, night_u), dot(at, night_v)), vec2(0.0), vec2(1.0));
+	vec3 l = mix(vec3(1.0), texture(night_tex, nuv).rgb, night_on);
+	vec3 c = pow(COLOR.rgb, vec3(2.2));
+#ifndef VAULT
+	vec3 p = texture(pic, clamp(vec2(dot(at, deck_u), dot(at, deck_v)), vec2(0.0), vec2(1.0))).rgb;
+#endif
+#ifdef FLOOR
+	c = p * mix(vec3(1.0), vec3(0.62, 0.86, 1.0), deep);
+	ROUGHNESS = 1.0;
+	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);  // lit as the ground is
+	ALBEDO = c * (1.0 - night_on);
+	EMISSION = c * l * night_on;
+#endif
+#ifdef ROAD
+	float white = smoothstep(0.45, 0.95, min(p.r, min(p.g, p.b)));
+	ALBEDO = p * l;
+	ALPHA = mix(0.42 * seen, 0.95, white);
+#endif
+#ifdef VAULT
+	ALBEDO = c * l;
+	ALPHA = COLOR.a < 0.99 ? COLOR.a * mix(0.6, 1.0, seen) : 0.4 * seen;
+#endif
+}
+"""
+	return sh
+
+
+func _new_deck_vp() -> void:
 	deck_vp = SubViewport.new()
 	deck_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	deck_vp.canvas_cull_mask = 1 | WORLD_LAYER | DECK_LAYER
@@ -420,6 +647,14 @@ func _build_bridges() -> void:
 	deck_vp.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_LINEAR
 	deck_vp.world_2d = get_viewport().world_2d
 	add_child(deck_vp)
+
+
+## The raised road where the circuit crosses itself: its surface (deck_vp's picture of it, so tyre
+## marks, ruts and dust are on it as on the ground) laid at the road's height, on a concrete bridge
+## or a dirt jump's banks and timber. The deck turns see-through while you are under it (_sync_deck).
+func _build_bridges() -> void:
+	var t := world.track
+	_new_deck_vp()
 	var top := 0.0
 	for v in t.hgt:
 		top = maxf(top, v)
@@ -581,19 +816,26 @@ func _sync_deck(ct: Transform2D, view: Vector2) -> void:
 	deck_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if near else SubViewport.UPDATE_DISABLED
 	if deck_vp.size != Vector2i(view):
 		deck_vp.size = Vector2i(view)
-	_deck_seen = move_toward(_deck_seen, 0.22 if under else 1.0, get_process_delta_time() * 4.0)
+	_deck_seen = move_toward(_deck_seen, (0.6 if t.dips else 0.22) if under else 1.0, get_process_delta_time() * 4.0)
 	# a raised point can sit just outside the ground's picture (low on the screen): a little wider
 	var dt := Transform2D(0.0, Vector2.ONE * DECK_ROOM, 0.0, view * 0.5 * (1.0 - DECK_ROOM)) * ct
 	deck_vp.canvas_transform = dt
-	var sh := _deck_shader(_deck_seen < 1.0)
+	var nu := Vector3(ct.x.x, ct.y.x, ct.origin.x) / view.x
+	var nv := Vector3(ct.x.y, ct.y.y, ct.origin.y) / view.y
+	if _floor_mat:
+		for k in ["deck_u", "night_u"]:
+			_floor_mat.set_shader_parameter(k, nu)
+		for k in ["deck_v", "night_v"]:
+			_floor_mat.set_shader_parameter(k, nv)
+	var sh := _deck_shader(_deck_seen < 1.0) if not t.dips else null
 	for m in _deck_mats:
-		if m.shader != sh:
+		if sh and m.shader != sh:
 			m.shader = sh
 		m.set_shader_parameter("seen", _deck_seen)
 		m.set_shader_parameter("deck_u", Vector3(dt.x.x, dt.y.x, dt.origin.x) / view.x)
 		m.set_shader_parameter("deck_v", Vector3(dt.x.y, dt.y.y, dt.origin.y) / view.y)
-		m.set_shader_parameter("night_u", Vector3(ct.x.x, ct.y.x, ct.origin.x) / view.x)
-		m.set_shader_parameter("night_v", Vector3(ct.x.y, ct.y.y, ct.origin.y) / view.y)
+		m.set_shader_parameter("night_u", nu)
+		m.set_shader_parameter("night_v", nv)
 
 
 ## Trees, pines, rocks and heather where World.Props put them.

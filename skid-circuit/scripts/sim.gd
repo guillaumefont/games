@@ -298,6 +298,8 @@ class Track:
 	var lanes := 0
 	## 1 where the road is on a bridge, over another stretch of itself (found where it crosses).
 	var over := PackedByteArray()
+	## 1 where the road above crosses an ice tunnel's clear roof (GLASS), per sample.
+	var glass := PackedByteArray()
 	## Kerbs only on the inside of bends (Guillaume, 2026-12-06): per sample, the side of the road
 	## that has a kerb, +1 (offset > 0) or -1, or 0 on the straights. Elsewhere past the edge is grass.
 	var kerb_side := PackedInt32Array()
@@ -308,6 +310,8 @@ class Track:
 	var hgt := PackedFloat32Array()
 	## Dirt crosses itself by a jump: cars leave the lip of the ramp and fly (see _fly).
 	var jumps := false
+	## Ice crosses itself by a tunnel: the road below dips under a roof of clear ice.
+	var dips := false
 	## 1 at the lip a car going round the lap takes off from, per sample (the rivals plan with it).
 	var lip := PackedByteArray()
 	## The tyre wall's distance per sample: `wall`, closer in on a bridge and under one.
@@ -733,7 +737,7 @@ static func _racing_line(t: Track) -> void:
 ## Where the road crosses itself, one pass goes over the other (Guillaume, 2026-12-23: "I would like
 ## the tracks to come over one another, for the tracks, it's going to be a bridge. For the dirt, it's
 ## going to be a jump"): the pass further round the lap from the start line, whichever way the
-## circuit is driven, so the start straight runs under it. Tarmac (and ice, should it ever cross):
+## circuit is driven, so the start straight runs under it. Tarmac:
 ## a bridge with long easy ramps, the cars stay on it. Dirt: a take-off ramp that steepens to a lip
 ## (JUMP_SLOPE), a deck over the road below, and a landing ramp, the same both ways round. The deck is
 ## there so a slow car just drives over: nobody can fall short.
@@ -747,6 +751,15 @@ const UNDER_WALL := 3.0   # ...and to the wall where a road passes under one
 const WALL_TAPER := 24.0  # m over which the tyre walls close in
 
 
+## Ice (Guillaume, 2026-12-23: a frozen tunnel, "it dips below", and the see-through ice "very
+## slippery. Just for the section that is transparent"): the road above stays level and the road
+## below dips under it. The tunnel's roof is clear ice, and the road above runs across it (GLASS).
+const DIP_H := 4.6        # m the road below goes down
+const DIP_RAMP := 38.0    # m from the ground to the tunnel's floor
+const DIP_ROOF := 8.0     # m of roof past the road above, either side
+const GLASS := 0.4        # the grip the clear ice leaves, of what the ice around it gives
+
+
 static func _find_bridges(t: Track) -> void:
 	var N := t.n
 	t.over.resize(N)
@@ -758,7 +771,10 @@ static func _find_bridges(t: Track) -> void:
 	t.lip.fill(0)
 	t.wall_at.resize(N)
 	t.wall_at.fill(t.wall)
+	t.glass.resize(N)
+	t.glass.fill(0)
 	t.jumps = ground_of(t.def) == "gravel"
+	t.dips = ground_of(t.def) == "ice"
 	var sep := roundi(t.width * 4.0 / t.ds)
 	var hit := PackedByteArray()
 	hit.resize(N)
@@ -790,7 +806,10 @@ static func _find_bridges(t: Track) -> void:
 				bi = bj
 				bj = swap
 			t.crossings.append([bi, bj])
-			_raise_road(t, bi, bj)
+			if t.dips:
+				_dip_road(t, bi, bj)
+			else:
+				_raise_road(t, bi, bj)
 
 
 ## Lifts the road at sample `up` over the road at sample `lo`: heights, walls, lips.
@@ -822,6 +841,37 @@ static func _raise_road(t: Track, lo: int, up: int) -> void:
 		var i := (lo + m + N) % N
 		var c := smoothstep(0.0, 1.0, 1.0 - clampf((absf(m * t.ds) - under) / WALL_TAPER, 0.0, 1.0))
 		t.wall_at[i] = minf(t.wall_at[i], lerpf(t.wall, t.half + UNDER_WALL, c))
+
+
+## Sinks the road at sample `lo` under the road at sample `up`, which crosses its roof of clear ice.
+static func _dip_road(t: Track, lo: int, up: int) -> void:
+	var N := t.n
+	var turn := t.heading(lo) - t.heading(up)
+	var sine := maxf(absf(sin(turn)), 0.35)
+	var deck := ceili(deck_half(t, sine, absf(cos(turn))) / t.ds)
+	var reach := deck + ceili(WALL_TAPER / t.ds)
+	for m in range(-reach, reach + 1):
+		var i := (up + m + N) % N
+		if absi(m) <= deck:
+			t.over[i] = 1
+			t.glass[i] = 1
+		var c := smoothstep(0.0, 1.0, 1.0 - clampf((absi(m) - deck) * t.ds / WALL_TAPER, 0.0, 1.0))
+		t.wall_at[i] = minf(t.wall_at[i], lerpf(t.wall, t.half + OVER_WALL, c))
+	var flat := tunnel_half(t, lo, up) - 4.0  # it starts to climb just before it comes out
+	var reach2 := ceili((flat + DIP_RAMP + WALL_TAPER) / t.ds)
+	for m in range(-reach2, reach2 + 1):
+		var i := (lo + m + N) % N
+		var d := absf(m * t.ds) - flat
+		var f := clampf(1.0 - d / DIP_RAMP, 0.0, 1.0)
+		t.hgt[i] = minf(t.hgt[i], -DIP_H * f * f * (3.0 - 2.0 * f))
+		var c := smoothstep(0.0, 1.0, 1.0 - clampf((d - DIP_RAMP) / WALL_TAPER, 0.0, 1.0))
+		t.wall_at[i] = minf(t.wall_at[i], lerpf(t.wall, t.half + UNDER_WALL, c))
+
+
+## Half the length of an ice tunnel, along the road below.
+static func tunnel_half(t: Track, lo: int, up: int) -> float:
+	var turn := t.heading(lo) - t.heading(up)
+	return (t.half + OVER_WALL + (t.half + UNDER_WALL) * absf(cos(turn))) / maxf(absf(sin(turn)), 0.35) + DIP_ROOF
 
 
 ## Half the length of a deck over a road crossed at an angle (its sine and cosine).
@@ -1320,6 +1370,8 @@ static func _ground_mu(c: Car, dt: float, tun: Dictionary, t: Track, ground: Str
 		# tyres clean the road a little as they pass (and pick some up)
 		if dd > 0.0:
 			t.dirt[c.idx * t.lanes + t.lane_of(c.off)] = maxf(0.0, dd - dt * 0.04 * minf(1.0, c.s / 20.0))
+	if t.glass.size() > c.idx and t.glass[c.idx] == 1:
+		mu = minf(mu, tun.ice) * GLASS
 	c.grip = mu
 	return mu
 
