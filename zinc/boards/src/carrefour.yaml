@@ -203,6 +203,19 @@ blocks:
     - [16.8, 83.75]
     - [17.75, 84.7]
     style: glass
+  lock shelf:
+    # Guillaume, 2026-12-23: "some place to store multi balls right below the spinning thingy":
+    # the shelf under the wheel tower that holds the lock's glass tube
+    h: 2.6
+    pts:
+    - [11.6, 81.0]
+    - [17.8, 81.0]
+    - [18.3, 81.5]
+    - [18.3, 83.4]
+    - [17.2, 84.2]
+    - [13.6, 84.2]
+    - [11.1, 83.4]
+    - [11.1, 81.5]
   left block:
     pts:
     - [6.8, 58.86]
@@ -841,3 +854,12 @@ sensors:
 # the skill shot (Guillaume, 2026-12-23: "maybe add a skill shot behind the upper flipper"): a
 # rollover across the upper flipper's outlane, which a launch of 0.7-1.0 rides through
 - {a: [0.5, 54.0], b: [5.4, 54.0], kind: skillshot, id: 0}
+scoop:
+  at: [15.5, 78.3]
+  kick_to: L
+lock:
+  slots:
+  - [12.4, 82.4]
+  - [15.1, 82.4]
+  - [17.8, 82.4]
+  z: 2.6
