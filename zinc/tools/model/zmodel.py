@@ -461,9 +461,15 @@ def compile_board(desc, lenient=False):
         part("scoop", _scoop, desc["scoop"])
     if "lock" in desc:
         part("lock", _lock, desc["lock"])
-    for k in ("arrows", "paint", "sensors"):
+    for k in ("arrows", "paint"):
         if k in desc:
             b.spec[k] = list(desc[k])
+    # described sensors join the ones the parts made (a track's lane switch), e.g. a skill shot
+    b.spec.setdefault("sensors", []).extend(desc.get("sensors", []))
+    if not b.spec["sensors"]:
+        del b.spec["sensors"]
+    if "disc" in desc:
+        part("disc", _disc, desc["disc"])
     for i, sp in enumerate(desc.get("spinners", [])):
         part(f"spinners.{i}", _spinner, sp)
     for dg in desc.get("digital", []):
@@ -1261,6 +1267,17 @@ def _scoop(b, s):
     b.spec["scoop"] = {"p": list(p), "kick": [round(v[0], 1), round(v[1], 1)], "fixed": True}
     if "light" in s:         # where its insert goes when the spot in front of it is covered
         b.spec["scoop"]["light"] = list(cell(s["light"]))
+
+
+def _disc(b, d):
+    """The record player (2026-12-23): a record turning flush in the floor, `at`, `r` cm, `spin` rad/s
+    (positive anticlockwise). It turns the path of a ball rolling over it and never blocks it, so it
+    needs no clearance; every standup hit reverses it. Take it out of the description to remove it."""
+    c = cell(d["at"])
+    r = float(d.get("r", 4.0))
+    b.must(r >= 2.5, "Record", f"{r:.1f} cm radius: a ball needs 2.5 or more to feel it")
+    b.spec["disc"] = {"c": [round(c[0], 2), round(c[1], 2)], "r": r, "spin": float(d.get("spin", -9.0))}
+    b.ok(True, "Record", f"at {fmt(c)}, {r:.1f} cm radius")
 
 
 def _lock(b, lk):

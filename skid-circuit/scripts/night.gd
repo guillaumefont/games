@@ -110,6 +110,7 @@ func build(w: World) -> void:
 	pools.lamps = lamps
 	pools.tex = tex
 	pools.material = add
+	pools.track = w.track
 	_view.add_child(pools)
 	_cars = CarLights.new()
 	_cars.tex = tex
@@ -191,7 +192,9 @@ func _place_lamps() -> void:
 			var s := side if t.kerb_side[i] == 0 else -float(t.kerb_side[i])
 			var post := t.pos(i, s * (t.wall + 2.6))
 			var head := t.pos(i, s * (t.wall - 0.4))
-			if not crowd.any(func(z): return post.distance_to(z[0]) < z[1] * 0.6):
+			# (beside a crossing the post could land on the other road)
+			var clear: bool = t.crossings.is_empty() or Sim.locate(t, post.x, post.y)[2] > t.wall
+			if clear and not crowd.any(func(z): return post.distance_to(z[0]) < z[1] * 0.6):
 				var cone := _fit_cone(head, (t.pos(i) - head).normalized(), t)
 				if cone.size() > 0:
 					lamps.append([post, head, cone])
@@ -269,6 +272,7 @@ class Ambient:
 class LampPools:
 	extends Node2D
 	var lamps: Array
+	var track: Sim.Track
 	var tex: Texture2D
 
 	## Soft, no hard edge (Guillaume, 2026-12-08: "The cone is too defined make it softer"): the
@@ -277,6 +281,14 @@ class LampPools:
 	func _draw() -> void:
 		const RINGS := [0.0, 0.25, 0.5, 0.75, 1.0]
 		const RING_GAIN := [0.85, 1.0, 0.7, 0.3, 0.0]
+		if track and track.dips and not track.crossings.is_empty():
+			# an ice tunnel glows blue from inside, up through the clear ice
+			var x: Array = track.crossings[0]
+			var reach := Sim.tunnel_half(track, x[0], x[1])
+			var r := track.half * 1.7
+			for k in 5:
+				var p := track.pos((int(x[0]) + roundi((k - 2) * reach * 0.45 / track.ds) + track.n) % track.n)
+				draw_texture_rect(tex, Rect2(p - Vector2(r, r), Vector2(r, r) * 2.0), false, Color(0.1, 0.42, 0.62, 0.6))
 		for l in lamps:
 			var head: Vector2 = l[1]
 			var cone: PackedVector2Array = l[2]

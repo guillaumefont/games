@@ -31,6 +31,7 @@ var standup_nodes: Array[Node3D] = []
 var bottle_nodes: Array[Node3D] = []
 var spinner: Node3D
 var spinner_angle := 0.0
+var record: Node3D             # a record turning in the floor (spec.disc)
 var wheel: Node3D              # board 3's switch wheel on top of the lift tower
 var plunger: Node3D
 var inserts := {}                # name -> [StandardMaterial3D, Color]
@@ -340,7 +341,7 @@ func moving_parts() -> Array:
 	out.append_array(bottle_nodes)
 	for k in kick_flaps:
 		out.append(k[0])
-	for n in [spinner, plunger, kicker, kicker_r, espresso, door_hole]:
+	for n in [record, spinner, plunger, kicker, kicker_r, espresso, door_hole]:
 		if n != null:
 			out.append(n)
 	return out
@@ -800,6 +801,7 @@ func _blocks() -> void:
 			continue
 		prism(soft(poly, 0.4), 0.0, hgt, mat(col, 0.8))
 	_switch_wheel()
+	_record()
 
 
 ## Board 3's switch: a three-arm zinc wheel turning on top of the lift tower; where its arms are
@@ -825,6 +827,37 @@ func _switch_wheel() -> void:
 			n.rotation.y = k * TAU / 3.0
 			n.position = Vector3(cos(k * TAU / 3.0) * 1.8, 0.7, -sin(k * TAU / 3.0) * 1.8)
 		return
+
+
+## The record player (spec.disc): a vinyl record turning flush in the floor. A hair above the
+## playfield so it draws over it; the ball rolls on it as on the wood.
+func _record() -> void:
+	if not sim.table.has_disc:
+		return
+	var r := sim.table.disc_r
+	cyl(r + 0.35, r + 0.35, 0.04, v3(sim.table.disc, 0.02), mat(ZINC, 0.3, 0.7), 64)
+	record = Node3D.new()
+	add_child(record)
+	record.position = v3(sim.table.disc, 0.05)
+	cyl(r, r, 0.03, Vector3.ZERO, mat(Color("26221f"), 0.35), 64, record)
+	var groove := mat(Color("4a433d"), 0.4)
+	for k in 5:
+		var ring := TorusMesh.new()
+		ring.outer_radius = r * (0.9 - 0.11 * k)
+		ring.inner_radius = ring.outer_radius - 0.07
+		ring.rings = 64
+		ring.ring_segments = 4
+		add_mesh(ring, groove, Vector3(0, 0.025, 0), record).scale.y = 0.3
+	cyl(r * 0.36, r * 0.36, 0.03, Vector3(0, 0.02, 0), mat(RED, 0.8), 40, record)
+	# two cream marks on the label, or a round label would not show that it turns
+	for k in 2:
+		box(Vector3(r * 0.2, 0.02, r * 0.09), Vector3(r * (0.22 if k == 0 else -0.22), 0.045, 0), mat(CREAM, 0.8), 0.0, record)
+	# and a shine that turns with it
+	for k in 2:
+		var sh := box(Vector3(r * 0.5, 0.02, 0.1), Vector3.ZERO, groove, 0.0, record)
+		sh.rotation.y = PI * k + 0.8
+		sh.position = Vector3(cos(PI * k + 0.8), 0, -sin(PI * k + 0.8)) * r * 0.66 + Vector3(0, 0.025, 0)
+	cyl(0.18, 0.18, 0.04, Vector3(0, 0.05, 0), mat(ZINC, 0.3, 0.7), 16, record)
 
 
 ## Playfield plastics (spec.covers, tools/model/covers.py): smoked panels on posts over every
@@ -1902,6 +1935,12 @@ func _gen_inserts() -> void:
 	insert("again", circle_poly(Vector2(24.0, 9.6), 1.6, 24), RED)
 	label("SHOOT\nAGAIN", Vector2(24.0, 9.6), 0.6, WHITE, 0.0, 0.08, 800)
 	insert("kickback", arrow(Vector2(2.2, _kick_y() + 1.0), 0.0, 1.4), AMBER)
+	# a skill shot rollover (CARREFOUR: in the upper flipper's outlane): a star lit until the
+	# ball's first hit
+	for sd in spec.get("sensors", []):
+		if sd.kind == "skillshot":
+			var c := (Board.v2(sd.a) + Board.v2(sd.b)) * 0.5
+			insert("skill", circle_poly(c + Vector2(0, -1.8), 1.0, 16), RED)
 
 
 func lamp(name: String, on: bool, blink: bool = false) -> void:
@@ -1990,6 +2029,8 @@ func _process(delta: float) -> void:
 	spinner_angle += sim.spinner_spin * Sim.SPEED * delta
 	if spinner != null:
 		spinner.rotation.x = spinner_angle
+	if record != null:
+		record.rotation.y = sim.disc_a
 	if wheel != null:
 		wheel.rotation.y = sim.wheel_a
 	plunger.position.z = -Table.PLUNGER_Y + 4.5 * _pull_shown
@@ -2047,6 +2088,7 @@ func _lamps() -> void:
 		lamp("order%d" % i, sim.orders_done[i] or sim.order == i or (play and sim.order < 0 and sim.order_next == i), sim.order == i or (sim.order < 0 and not sim.orders_done[i]))
 	lamp("again", sim.extra_balls > 0 or sim.ball_save > 0.0 and play, sim.ball_save > 0.0 and sim.ball_save < 3.0)
 	lamp("kickback", sim.kickback and play)
+	lamp("skill", sim.skill_sensor and sim.skill_lane >= 0, true)
 	lamp("ramp", play and (sim.multiball or sim.order == 2 or sim.combo > 0), true)
 	lamp("wire", play and (sim.multiball or sim.order == 2 or sim.combo > 0), true)
 	lamp("jackpot", sim.multiball, true)

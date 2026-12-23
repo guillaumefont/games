@@ -14,6 +14,9 @@ physics, drafting, road dirt".
 - Track rules (checked): tightest radius over 9 m, separate stretches further apart than the walls need.
 - **Smooth bends** (Guillaume, 2026-12-18: "no break in the smoothness of the curves ... the curve can tighten or loosen, but not break"): control points go through a periodic cubic spline, then `Sim._smooth_bends` blurs the curvature (`SMOOTH_BENDS` m) and rebuilds the road, so every bend winds in and out. Draw tracks with points as before; the road moves up to ~3 m from them.
 - **Hairpins, long linked bends** (Guillaume, 2026-12-18: "I want tighter bends and hairpins"; 2026-12-19 after playing PR 558's version: "too many small curves, that you can't really drift around ... long curves, hairpins, continuous curves, not small sections"): the five shared drift tracks are a walk of straights and arcs in `tools/tracks/draw.py` (`--apply` writes the points into `tracks.gd`): a few long arcs (R40-80) linked straight into each other and one or two 18 m hairpins (~14-17 m after the blur), no short kinks or pockets. A drift keeps its speed, so a hairpin at the end of a plain straight can't be made by anyone: each hairpin is fed by a long bend winding tighter into it, and full lock is a real brake (`lock_brake`, `lock_from` in `Sim.TUNING`, also in the rivals' plan model). Rivals brake at full lock when too fast for a hairpin (`Drift.hairpin_ahead`). `tools/probe/track_feel.gd` prints thumb / clumsy thumb / rival results per circuit to compare layouts. Dirt-only and ice tracks are unchanged.
+- **Circuits that cross over themselves** (Guillaume, 2026-12-23: "I would like ... the tracks to come over one another, for the tracks, it's going to be a bridge. For the dirt, it's going to be a jump. For the ice, don't know yet"): Harbour Hook, Pine Ring, Mesa Bends and the dirt-only Quarry Sweep are figures of eight in `draw.py`. `Sim.build_track` finds each crossing itself (`_find_bridges`): the pass further round the lap goes over (the same one in reverse), the walls close in there, and the road rises (`Track.hgt`, `BRIDGE_*`): a rounded bridge on tarmac, a kicker, tabletop and landing on dirt (`JUMP_*`), with a deck across so a slow car can't fall short. Where the climb stops faster than gravity the car flies (`Car.air`, `z`, `vz`): the path is straight, the wheel only turns the nose. Rivals plan for that (`Drift._plan`). To draw one: a straight of 130 m or more over a straight, both marked `True`, 100 m or more from the line. **Keep back-to-back opposite bends (R50-60, 15-28 m apart) in the second loop**: the crossing straights use up the lap and a first draft lost most of the rivals' linked drifts.
+  `View3D` lays a second picture of the road (`DECK_LAYER`) on the raised part and makes the deck see-through while your car is under it. `tools/probe/crossing.gd` takes pictures, `tools/probe/jumps.gd` measures flights.
+- **Ice tunnels** (Guillaume, 2026-12-23: "no crossroad", the road "dips below", see-through ice, "Make it very slippery. Just for the section that is transparent, translucent"): Glacier Run and Polar Ring cross themselves by a tunnel (`Sim._dip_road`, `Track.dips`). The road above stays level; the one below (the start straight's side) dips `DIP_H` m (`Track.hgt` < 0) under a roof of clear ice. The road above runs across that roof: `Track.glass`, where grip is `GLASS` (0.4) of the ice around it. The tunnel's own floor has normal ice grip. The rivals plan with it (`Drift._plan`). To draw one, the road below needs 65 m of dead straight either side of the crossing. `View3D._build_tunnel` cuts the ground sheet open along that straight, lays the floor with the ground's own picture, and draws the roof always see-through, more so while you are under it; at night `LampPools` lights it blue from inside. On ice, bends over ~R80 score badly: the rivals can't hold a slide round them. Frozen Lake is unchanged.
 - Saves in `user://save.cfg` (`scripts/save.gd`).
 - `scripts/boot.gd` is the shared self-update (settings section `[skid_circuit]`, stamped by CI). Packs cannot change the launcher icon: the icons are part of the CI "shell" hash, so an icon change makes installed apps offer the new APK. `Game.check_update` (falls back to main, like boot, once a PR preview is gone)
   looks again from the menu, whose version line offers "Update to build N" (as in the other games).
@@ -253,14 +256,14 @@ physics, drafting, road dirt".
   Cup only Mesa Bends and Harbour Hook both ways (the keyboard driver hit the walls too often in a muscle car
   elsewhere). Every circuit is open from the start; cups still open in order. Old save keys on removed ids
   are simply ignored (`Tracks.by_id` falls back to `ALL[0]`). `tests/sim_test.gd` keeps the Figure Eight
-  inline to test bridges (no drift track crosses itself; the bridge code stays).
+  inline to test bridges (and checks the real crossings in `crossings()`).
 - **The car picks the ground** (Guillaume, 2026-12-12: the road/dirt choice "is now implied by the car
   choice"): no surface grouping in the menus (`Ui.SurfaceTag` removed); `Game.cars_for` offers every class on
   a listed circuit, and the "car" action turns the id into `Tracks.on_ground(id, class)`: rally cars drive
   `<id>-dirt`, the rest tarmac. Records/medals stay per variant; the picker shows those of your current car's ground.
 - **Dirt-only tracks** (Guillaume, 2026-12-15: "Did you create dedicated circuits for dirt?" ... "Yes, do
   it"): Timber Flick (forest: a pendulum of alternating flicks, a fold into the infield, a long carousel),
-  Quarry Sweep (quarry: big open sweepers, an S on the far side), Moor Snake (new `heath` theme:
+  Quarry Sweep (quarry: big open sweepers and, since 2026-12-23, a jump over its own start straight), Moor Snake (new `heath` theme:
   switchbacks). Entries in `Tracks.ALL` that set their own `"surface": "gravel", "class": "rally"`
   (`Tracks.dedicated`, the convention shared with ice tracks): no tarmac or `-dirt` version,
   `on_ground`/`menu_id` leave them alone, `Game.cars_for` offers rally cars only, listed after the five
@@ -472,9 +475,17 @@ supersedes the notes above on `design.py`, `shapes3d.py`, `car_shapes.gd`, `_sho
   makes `cars/models/<id>.glb` from them: bumpers, splitters and front corner intakes in the car's paint ("no black
   bumpers"), softer glass, and Roadster, Dune, Scamp open again, Rail as a tube frame (`OPEN`: cockpit, seats,
   screen, hoop or cage). Change a car there, not in the output.
-- `View3D.make_car` puts `shaders/car_body.gdshader` on it: matt paint times the model's own baked shading, stripes
+- `View3D.make_car` puts `shaders/car_body.gdshader` on it: matt paint times its baked shading, stripes
   and the number roundel (`View3D.LIVERY`; the digits are `cars/numbers.png`, from `tools/cars/race_numbers.py`).
   Stripes are white, dark on light paints (`stripe_for`).
 - The garage and menus show the same cars: `tools/cars/pictures.gd` photographs them from above into
   `cars/<id>.png` + `_mask.png` (red = paint, green = stripes). Re-run it after changing a model or `LIVERY`.
-- About 9,000-18,000 triangles a car with its wheels (the old bodies: ~700); Godot's import adds lower levels of detail.
+- **Nothing small standing proud** (Guillaume, 2026-12-23: "lower the car geometry complexity, at least in game...
+  Not everything but for example notch's popping headlights"): a metre is ~35 phone pixels in a race. `tidy` in
+  `prepare_models.py` takes off mirrors and diffuser fins and shuts the Notch's lamps; hoops and cages are thicker.
+  Low pieces stay (handles, vents, slats, pins, exhausts, wheel nuts): the first pass dropped them too and he said
+  "Keep the low elements, the pb is the ao and it does not affect the flat". 3D edges are smoothed (`msaa_3d`, 2x).
+- **Baked shading**: `bake` in `prepare_models.py` replaces the models' own. Shading lives at the corners, up to
+  30 cm apart, so a small contact shadow smears into a blotch: only big shapes cast it (body, roof, arches, wheels,
+  ground), corners hidden inside another piece are left out, and a piece on a panel takes the panel's tone.
+- About 8,000-16,500 triangles a car with its wheels; Godot's import adds lower levels of detail.

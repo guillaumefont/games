@@ -298,12 +298,24 @@ class Track:
 	var lanes := 0
 	## 1 where the road is on a bridge, over another stretch of itself (found where it crosses).
 	var over := PackedByteArray()
+	## 1 where the road above crosses an ice tunnel's clear roof (GLASS), per sample.
+	var glass := PackedByteArray()
 	## Kerbs only on the inside of bends (Guillaume, 2026-12-06): per sample, the side of the road
 	## that has a kerb, +1 (offset > 0) or -1, or 0 on the straights. Elsewhere past the edge is grass.
 	var kerb_side := PackedInt32Array()
 	## Rubber laid down by sliding tyres, per lane and sample like the dirt: slightly slippery.
 	var rubber := PackedFloat32Array()
 	var crossings: Array = []  # [lower index, upper index] where the road crosses itself
+	## The road's height (m, 0 = the ground) per sample: up the ramps and over each crossing.
+	var hgt := PackedFloat32Array()
+	## Dirt crosses itself by a jump: cars leave the lip of the ramp and fly (see _fly).
+	var jumps := false
+	## Ice crosses itself by a tunnel: the road below dips under a roof of clear ice.
+	var dips := false
+	## 1 at the lip a car going round the lap takes off from, per sample (the rivals plan with it).
+	var lip := PackedByteArray()
+	## The tyre wall's distance per sample: `wall`, closer in on a bridge and under one.
+	var wall_at := PackedFloat64Array()
 	var dirt_version := 0  # bumps when dirt changes a lot, for the renderer
 	## The corners worth warning about: [entry index, apex index, direction (+1 right),
 	## speed it can be taken at (m/s), grade 1 fast .. 3 hairpin]
@@ -321,6 +333,16 @@ class Track:
 
 	func pos(i: int, off := 0.0) -> Vector2:
 		return Vector2(x[i] + nx[i] * off, y[i] + ny[i] * off)
+
+	## The road's height under a point near sample i.
+	func height(i: int, px: float, py: float) -> float:
+		if hgt.is_empty():
+			return 0.0
+		var a := ((px - x[i]) * tx[i] + (py - y[i]) * ty[i]) / ds
+		var j := (i + (1 if a > 0.0 else -1) + n) % n
+		if hgt[i] == 0.0 and hgt[j] == 0.0:
+			return 0.0
+		return lerpf(hgt[i], hgt[j], clampf(absf(a), 0.0, 1.0))
 
 	func heading(i: int) -> float:
 		return atan2(ty[i], tx[i])
@@ -383,7 +405,12 @@ class Car:
 	var understeer := 0.0  # 0..1, how much the tyres are past their limit
 	var throttle := 1.0
 	var was_off := false
-	var level := 0  # 1 on a bridge
+	var level := 0  # 1 on a bridge or a jump's ramps
+	var z := 0.0       # height of the wheels (m, 0 = the ground)
+	var vz := 0.0      # how fast it climbs (m/s)
+	var air := false   # off the ground, over a jump
+	var air_t := 0.0   # how long this flight has lasted (s)
+	var land := 0.0    # how hard it just landed (m/s), read and cleared by the renderer
 
 
 class Race:
@@ -707,13 +734,47 @@ static func _racing_line(t: Track) -> void:
 	t.line_curv = _curvature(t.lx, t.ly, N, t.ds, 5)
 
 
-## Where the road crosses itself, the second pass goes over on a bridge long enough to clear the
-## road below, walls and all (Guillaume, 2026-12-06: "hairpins, loops, bridges").
+## Where the road crosses itself, one pass goes over the other (Guillaume, 2026-12-23: "I would like
+## the tracks to come over one another, for the tracks, it's going to be a bridge. For the dirt, it's
+## going to be a jump"): the pass further round the lap from the start line, whichever way the
+## circuit is driven, so the start straight runs under it. Tarmac:
+## a bridge with long easy ramps, the cars stay on it. Dirt: a take-off ramp that steepens to a lip
+## (JUMP_SLOPE), a deck over the road below, and a landing ramp, the same both ways round. The deck is
+## there so a slow car just drives over: nobody can fall short.
+const BRIDGE_H := 4.6     # m, a bridge's deck over the road below
+const BRIDGE_RAMP := 44.0 # m from the ground to the deck
+const JUMP_H := 3.4       # m, a jump's lip and deck
+const JUMP_SLOPE := 0.26  # climb at the lip: at 26 m/s a car leaves it at 6.8 m/s upward and clears the deck
+const JUMP_G := 13.0      # m/s^2: flights a little snappier than real ones (9.8 floats)
+const OVER_WALL := 2.5    # m from the road's edge to the railing on a bridge or jump
+const UNDER_WALL := 3.0   # ...and to the wall where a road passes under one
+const WALL_TAPER := 24.0  # m over which the tyre walls close in
+
+
+## Ice (Guillaume, 2026-12-23: a frozen tunnel, "it dips below", and the see-through ice "very
+## slippery. Just for the section that is transparent"): the road above stays level and the road
+## below dips under it. The tunnel's roof is clear ice, and the road above runs across it (GLASS).
+const DIP_H := 4.6        # m the road below goes down
+const DIP_RAMP := 38.0    # m from the ground to the tunnel's floor
+const DIP_ROOF := 8.0     # m of roof past the road above, either side
+const GLASS := 0.4        # the grip the clear ice leaves, of what the ice around it gives
+
+
 static func _find_bridges(t: Track) -> void:
 	var N := t.n
 	t.over.resize(N)
 	t.over.fill(0)
 	t.crossings = []
+	t.hgt.resize(N)
+	t.hgt.fill(0.0)
+	t.lip.resize(N)
+	t.lip.fill(0)
+	t.wall_at.resize(N)
+	t.wall_at.fill(t.wall)
+	t.glass.resize(N)
+	t.glass.fill(0)
+	t.jumps = ground_of(t.def) == "gravel"
+	t.dips = ground_of(t.def) == "ice"
 	var sep := roundi(t.width * 4.0 / t.ds)
 	var hit := PackedByteArray()
 	hit.resize(N)
@@ -738,25 +799,84 @@ static func _find_bridges(t: Track) -> void:
 						bd = d2
 						bi = ia
 						bj = jb
-			var cross := absf(sin(t.heading(bi) - t.heading(bj)))
-			var half := (t.wall + 3.0) / maxf(cross, 0.35) + 6.0
-			var k := roundi(half / t.ds)
-			for m in range(-k, k + 1):
-				t.over[(bj + m + N) % N] = 1
-			for m in range(-k - 4, k + 5):
+			for m in range(-20, 21):
 				hit[(bj + m + N) % N] = 1
+			if mini(bi, N - bi) > mini(bj, N - bj):
+				var swap := bi
+				bi = bj
+				bj = swap
 			t.crossings.append([bi, bj])
-	# one long viaduct rather than bridges that dip to the ground between close crossings
-	var gap := roundi(40.0 / t.ds)
-	var i := 0
-	while i < N:
-		if t.over[i] == 1 and t.over[(i + 1) % N] == 0:
-			for g in range(2, gap):
-				if t.over[(i + g) % N] == 1:
-					for f in range(1, g):
-						t.over[(i + f) % N] = 1
-					break
-		i += 1
+			if t.dips:
+				_dip_road(t, bi, bj)
+			else:
+				_raise_road(t, bi, bj)
+
+
+## Lifts the road at sample `up` over the road at sample `lo`: heights, walls, lips.
+static func _raise_road(t: Track, lo: int, up: int) -> void:
+	var N := t.n
+	var turn := t.heading(lo) - t.heading(up)
+	var cross := maxf(absf(sin(turn)), 0.35)
+	var top := JUMP_H if t.jumps else BRIDGE_H
+	var ramp := 2.0 * JUMP_H / JUMP_SLOPE if t.jumps else BRIDGE_RAMP
+	# the deck: across the road below, wall to wall, at the angle they meet
+	var deck := deck_half(t, cross, absf(cos(turn)))
+	var last_flat := floori(deck / t.ds)
+	var reach := ceili((deck + ramp + WALL_TAPER) / t.ds)
+	for m in range(-reach, reach + 1):
+		var i := (up + m + N) % N
+		var d := absf(m * t.ds) - last_flat * t.ds  # m past the end of the deck
+		var f := clampf(1.0 - d / ramp, 0.0, 1.0)
+		if f > 0.0:
+			t.over[i] = 1
+			t.hgt[i] = maxf(t.hgt[i], top * (f * f if t.jumps else f * f * (3.0 - 2.0 * f)))
+		var c := smoothstep(0.0, 1.0, 1.0 - clampf((d - ramp) / WALL_TAPER, 0.0, 1.0))
+		t.wall_at[i] = minf(t.wall_at[i], lerpf(t.wall, t.half + OVER_WALL, c))
+	if t.jumps:
+		t.lip[(up - last_flat + N) % N] = 1
+	# the road below: its walls close in to pass under the deck
+	var under := (t.half + OVER_WALL + 2.0) / cross + 4.0
+	var reach2 := ceili((under + WALL_TAPER) / t.ds)
+	for m in range(-reach2, reach2 + 1):
+		var i := (lo + m + N) % N
+		var c := smoothstep(0.0, 1.0, 1.0 - clampf((absf(m * t.ds) - under) / WALL_TAPER, 0.0, 1.0))
+		t.wall_at[i] = minf(t.wall_at[i], lerpf(t.wall, t.half + UNDER_WALL, c))
+
+
+## Sinks the road at sample `lo` under the road at sample `up`, which crosses its roof of clear ice.
+static func _dip_road(t: Track, lo: int, up: int) -> void:
+	var N := t.n
+	var turn := t.heading(lo) - t.heading(up)
+	var sine := maxf(absf(sin(turn)), 0.35)
+	var deck := ceili(deck_half(t, sine, absf(cos(turn))) / t.ds)
+	var reach := deck + ceili(WALL_TAPER / t.ds)
+	for m in range(-reach, reach + 1):
+		var i := (up + m + N) % N
+		if absi(m) <= deck:
+			t.over[i] = 1
+			t.glass[i] = 1
+		var c := smoothstep(0.0, 1.0, 1.0 - clampf((absi(m) - deck) * t.ds / WALL_TAPER, 0.0, 1.0))
+		t.wall_at[i] = minf(t.wall_at[i], lerpf(t.wall, t.half + OVER_WALL, c))
+	var flat := tunnel_half(t, lo, up) - 4.0  # it starts to climb just before it comes out
+	var reach2 := ceili((flat + DIP_RAMP + WALL_TAPER) / t.ds)
+	for m in range(-reach2, reach2 + 1):
+		var i := (lo + m + N) % N
+		var d := absf(m * t.ds) - flat
+		var f := clampf(1.0 - d / DIP_RAMP, 0.0, 1.0)
+		t.hgt[i] = minf(t.hgt[i], -DIP_H * f * f * (3.0 - 2.0 * f))
+		var c := smoothstep(0.0, 1.0, 1.0 - clampf((d - DIP_RAMP) / WALL_TAPER, 0.0, 1.0))
+		t.wall_at[i] = minf(t.wall_at[i], lerpf(t.wall, t.half + UNDER_WALL, c))
+
+
+## Half the length of an ice tunnel, along the road below.
+static func tunnel_half(t: Track, lo: int, up: int) -> float:
+	var turn := t.heading(lo) - t.heading(up)
+	return (t.half + OVER_WALL + (t.half + UNDER_WALL) * absf(cos(turn))) / maxf(absf(sin(turn)), 0.35) + DIP_ROOF
+
+
+## Half the length of a deck over a road crossed at an angle (its sine and cosine).
+static func deck_half(t: Track, sine: float, cosine: float) -> float:
+	return (t.half + UNDER_WALL + 1.8 + (t.half + OVER_WALL) * cosine) / sine
 
 
 ## Speed a bend of curvature k can be taken at, on the limit of grip.
@@ -1055,7 +1175,12 @@ static func _step_clean(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 	c.off = loc[1]
 	c.level = t.over[c.idx] if t.over.size() > c.idx else 0
 	var ao := absf(c.off)
+	if c.air:
+		_step_air(c, dt, tun, t, ao)
+		return
 	c.surface = "road" if ao <= t.half else ("kerb" if ao <= t.half + 1.4 and t.kerb_side[c.idx] == int(signf(c.off)) else ("apron" if ao <= t.half + t.apron else "grass"))
+	if c.level == 1 and ao > t.half:
+		c.surface = "kerb"  # a bridge's paved edge, up to its railing: no grass, and no trip off the track
 	var tangent := t.heading(c.idx)
 	var ground := ground_of(t.def)
 	var mu := _ground_mu(c, dt, tun, t, ground)
@@ -1115,17 +1240,71 @@ static func _step_clean(c: Car, dt: float, tun: Dictionary, t: Track) -> void:
 	_after_move(c, dt, tun, t, ao, tangent, slide)
 
 
+## Over a jump: no tyres on the ground, so the path carries straight on and nothing slows the car.
+## The wheel still swings the nose toward the slide it asks for (straight with the wheel let go), so
+## a drift can be set up in the air and is on as soon as the car lands.
+const AIR_TURN := 1.5  # rad/s, the fastest the nose swings in the air
+
+
+static func _step_air(c: Car, dt: float, tun: Dictionary, t: Track, ao: float) -> void:
+	c.surface = "road"
+	c.understeer = 0.0
+	c.throttle = 1.0
+	var steer := clampf(c.in_steer, -1.0, 1.0)
+	var want := clean_want(clean_k(tun, ground_of(t.def)), steer if absf(steer) >= 0.04 else 0.0)
+	var r := clampf(wrap_angle(want - (c.h - c.va)) * 4.0, -AIR_TURN, AIR_TURN)
+	c.r += (r - c.r) * minf(1.0, 10.0 * dt)
+	c.h = wrap_angle(c.h + c.r * dt)
+	c.body_slip = wrap_angle(c.h - c.va)
+	c.steer += (steer * 0.45 - c.steer) * minf(1.0, dt * 14.0)
+	c.x += c.vx * dt
+	c.y += c.vy * dt
+	_after_move(c, dt, tun, t, ao, t.heading(c.idx), absf(c.body_slip))
+
+
+## The car's height: on the road's, except off a jump's lip (or its far edge), where the ground
+## drops away faster than the car falls and it flies until it meets the ground again.
+static func _fly(c: Car, dt: float, t: Track) -> void:
+	var g := t.height(c.idx, c.x, c.y)
+	if not t.jumps:
+		c.vz = (g - c.z) / dt
+		c.z = g
+		return
+	if c.air:
+		c.vz -= JUMP_G * dt
+		c.z += c.vz * dt
+		c.air_t += dt
+		if c.z <= g:
+			var climb := (g - t.height(c.idx, c.x - c.vx * dt, c.y - c.vy * dt)) / dt
+			c.land = maxf(c.land, climb - c.vz)
+			c.vz = climb
+			c.z = g
+			c.air = false
+		return
+	var climb := (g - c.z) / dt
+	if c.vz - climb > 2.0:  # (less is the ramp's own bumps between samples)
+		c.air = true
+		c.air_t = 0.0
+		c.z += c.vz * dt
+	else:
+		c.vz = climb
+		c.z = g
+
+
 ## What every handling model shares once the car has moved: the tyre walls, dirt dragged off the
 ## grass, the wrong-way check, skid effects.
 static func _after_move(c: Car, dt: float, tun: Dictionary, t: Track, ao: float, tangent: float, slide: float) -> void:
 	# tyre walls: slide along them
-	if ao > t.wall:
+	var wall := minf(t.wall, t.wall_at[c.idx]) if t.wall_at.size() > c.idx else t.wall
+	if t.wall > 1e6:
+		wall = t.wall  # (tests: open ground)
+	if ao > wall:
 		var i := c.idx
 		var sg := signf(c.off)
 		var wnx := t.nx[i] * sg
 		var wny := t.ny[i] * sg
-		c.x -= wnx * (ao - t.wall)
-		c.y -= wny * (ao - t.wall)
+		c.x -= wnx * (ao - wall)
+		c.y -= wny * (ao - wall)
 		var vn := c.vx * wnx + c.vy * wny
 		if vn > 0.0:
 			var fwd := cos(c.va - tangent) >= 0.0
@@ -1141,6 +1320,7 @@ static func _after_move(c: Car, dt: float, tun: Dictionary, t: Track, ao: float,
 			if vn > 2.5:
 				c.knocks += 1
 			c.drift = 0.0
+	_fly(c, dt, t)
 
 	# coming back from the grass drags dirt onto the road (where the wheels rejoin)
 	var off_now := c.surface == "grass"
@@ -1160,7 +1340,7 @@ static func _after_move(c: Car, dt: float, tun: Dictionary, t: Track, ao: float,
 		c.wrong_t = 0.0
 
 	# effects
-	c.skid = 0.0 if c.surface == "grass" else minf(1.0, maxf(0.0, (slide - 0.12) * 3.0) * minf(1.0, c.s / 10.0))
+	c.skid = 0.0 if c.surface == "grass" or c.air else minf(1.0, maxf(0.0, (slide - 0.12) * 3.0) * minf(1.0, c.s / 10.0))
 	# lay rubber where the tyres slide (the skid marks drawn by the world, as the sim sees them)
 	if c.skid > 0.12 and c.surface != "grass":
 		var rk := c.idx * t.lanes + t.lane_of(c.off)
@@ -1190,6 +1370,8 @@ static func _ground_mu(c: Car, dt: float, tun: Dictionary, t: Track, ground: Str
 		# tyres clean the road a little as they pass (and pick some up)
 		if dd > 0.0:
 			t.dirt[c.idx * t.lanes + t.lane_of(c.off)] = maxf(0.0, dd - dt * 0.04 * minf(1.0, c.s / 20.0))
+	if t.glass.size() > c.idx and t.glass[c.idx] == 1:
+		mu = minf(mu, tun.ice) * GLASS
 	c.grip = mu
 	return mu
 
@@ -1274,7 +1456,7 @@ static func collide_cars(cars: Array[Car]) -> void:
 		for j in range(i + 1, cars.size()):
 			var A := cars[i]
 			var B := cars[j]
-			if absf(A.x - B.x) > 6.0 or absf(A.y - B.y) > 6.0 or A.level != B.level:
+			if absf(A.x - B.x) > 6.0 or absf(A.y - B.y) > 6.0 or absf(A.z - B.z) > 1.8:
 				continue
 			for sa in [-1.0, 1.0]:
 				for sb in [-1.0, 1.0]:
@@ -1390,6 +1572,7 @@ static func place_on_grid(t: Track, car: Car, slot: int) -> void:
 	car.vx = 0.0; car.vy = 0.0; car.r = 0.0
 	car.va = car.h
 	car.s = 0.0
+	car.z = t.height(i, car.x, car.y)
 	car.idx = i
 	car.lap = 0
 	car.halfway = false
@@ -1403,6 +1586,9 @@ static func reset_car(t: Track, car: Car) -> void:
 	car.h = t.heading(i)
 	car.vx = 0.0; car.vy = 0.0; car.r = 0.0
 	car.steer = 0.0
+	car.z = t.height(i, car.x, car.y)
+	car.vz = 0.0
+	car.air = false
 	car.va = car.h
 	car.s = 0.0
 	car.drifting = 0
@@ -1448,7 +1634,7 @@ static func _drafts(race: Race) -> void:
 		if c.s > 15.0:
 			var dir := Vector2(cos(c.va), sin(c.va))
 			for o in race.cars:
-				if o == c or o.level != c.level:
+				if o == c or absf(o.z - c.z) > 1.8:
 					continue
 				var rel := Vector2(o.x - c.x, o.y - c.y)
 				var ahead := rel.dot(dir)

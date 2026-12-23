@@ -20,6 +20,8 @@ const THEMES := {
 	"snow": {"grass": Color("#eef2f5"), "grass2": Color("#e3e9ee"), "road": Color("#565c66"), "props": [Color("#2c5a45"), Color("#356b52"), Color("#264d3c")], "wall": Color("#c0392b"), "sand": Color("#d5dde4"), "kind": "pine"},
 }
 
+signal landed(hardness: float)  # the followed car came down from a jump (0..1)
+
 const SKID_CHUNK := 400
 const SKID_CHUNKS := 18
 
@@ -36,7 +38,6 @@ var cam: Camera2D
 const TILT_R := 0.6  # depth of the screen's bottom row over its top row (see View3D._place_camera)
 const TILT_CAR_Y := 0.68  # where the car sits down the tilted screen (0 top, 1 bottom)
 var view3d: View3D
-var bridge_hgt := PackedFloat32Array()  # 0..1 up each bridge (0 on the ground), per sample
 var zoom_mul := 1.0
 var shake := 0.0
 var kick := 0.0
@@ -46,6 +47,9 @@ var _ground: Node2D
 var _props: Props
 var _skid_nodes: Array[SkidChunk] = []
 var _skid_cur := 0
+var _skid_over: Array[SkidChunk] = []  # marks laid on bridges and jumps (drawn on the raised road)
+var _skid_over_cur := 0
+var _fx_over: Effects  # smoke and dust up there
 var _dirt_node: DirtLayer
 var _car_nodes: Array[CarSprite] = []
 var _fx: Effects
@@ -62,9 +66,10 @@ func setup(t: Sim.Track) -> void:
 			c.queue_free()
 	_car_nodes.clear()
 	_skid_nodes.clear()
+	_skid_over.clear()
+	_fx_over = null
 	_deck = null
 	_bridge_shadow = null
-	_under = PackedByteArray()
 	_prev_wheels.clear()
 	track = t
 	theme = THEMES.get(t.def.get("theme", "pines"), THEMES.pines)
@@ -104,6 +109,18 @@ func setup(t: Sim.Track) -> void:
 	_fx = Effects.new()
 	_fx.dust_col = theme.get("dust", _fx.dust_col)
 	add_child(_fx)
+	if _deck:
+		# what cars leave on a bridge or a jump lies on the raised road, not on the ground below
+		for k in SKID_CHUNKS / 3:
+			var so := SkidChunk.new()
+			so.col = theme.get("skid", so.col)
+			_deck.add_child(so)
+			_skid_over.append(so)
+		_skid_over_cur = 0
+		_fx_over = Effects.new()
+		_fx_over.dust_col = theme.get("dust", _fx.dust_col)
+		_deck.add_child(_fx_over)
+		_on_layer(_deck, View3D.DECK_LAYER)
 	move_child(props, -1)  # canopies over everything on the ground
 	night = null
 	if Night.wanted():
@@ -139,7 +156,11 @@ func set_race(r: Sim.Race) -> void:
 	_car_nodes.clear()
 	for k in SKID_CHUNKS:
 		_skid_nodes[k].clear()
+	for so in _skid_over:
+		so.clear()
 	_fx.parts.clear()
+	if _fx_over:
+		_fx_over.parts.clear()
 	_prev_wheels.clear()
 	for c in r.cars:
 		var s := CarSprite.new()
@@ -192,6 +213,36 @@ func _band_mesh(o1: float, o2: float, color_at: Callable, step := 1) -> MeshInst
 	return mi
 
 
+## A strip along the tyre walls, from o1 to o2 metres outside them (they close in at a crossing).
+func _wall_band(sg: float, o1: float, o2: float, col: Color) -> MeshInstance2D:
+	var t := track
+	var verts := PackedVector2Array()
+	for i in t.n:
+		if _layer >= 0 and t.over[i] != _layer:
+			continue
+		var j := (i + 1) % t.n
+		var a1 := t.pos(i, sg * (t.wall_at[i] + o1))
+		var a2 := t.pos(i, sg * (t.wall_at[i] + o2))
+		var b1 := t.pos(j, sg * (t.wall_at[j] + o1))
+		var b2 := t.pos(j, sg * (t.wall_at[j] + o2))
+		verts.append_array([a1, a2, b2, a1, b2, b1])
+	return _tri_mesh(verts, col)
+
+
+func _tri_mesh(verts: PackedVector2Array, col: Color) -> MeshInstance2D:
+	var mi := MeshInstance2D.new()
+	if verts.is_empty():
+		return mi
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	mi.mesh = m
+	mi.modulate = col
+	return mi
+
+
 func _build_ground() -> void:
 	var t := track
 	var th := theme
@@ -202,14 +253,13 @@ func _build_ground() -> void:
 	grass.polygon = PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)])
 	grass.color = theme.grass
 	_ground.add_child(grass)
-	var always := func(c: Color) -> Callable: return func(_i): return c
 	# the ground level; the bridges are built after, over it
 	_layer = 0
 	# sand run-off just inside the walls, the tyre walls, the road, kerbs on the bends, edge lines
 	for sg in [-1.0, 1.0]:
-		_ground.add_child(_band_mesh(sg * (t.wall - 1.6), sg * t.wall, always.call(th.sand)))
-		_ground.add_child(_band_mesh(sg * t.wall, sg * (t.wall + 1.5), always.call(Color("#2b2e33"))))
-		_ground.add_child(_band_mesh(sg * (t.wall + 0.55), sg * (t.wall + 0.9), always.call(th.wall)))
+		_ground.add_child(_wall_band(sg, -1.6, 0.0, th.sand))
+		_ground.add_child(_wall_band(sg, 0.0, 1.5, Color("#2b2e33")))
+		_ground.add_child(_wall_band(sg, 0.55, 0.9, th.wall))
 	_road_surface(_ground)
 	_layer = 1
 	if t.over.count(1) > 0:
@@ -227,98 +277,155 @@ func _build_ground() -> void:
 	_ground.add_child(_stand)
 
 
-## Bridges: a shadow on whatever is below, a concrete deck with railings where the tyre walls
-## would be, and the road on top. Cars on a bridge are drawn above it.
-## The shadow follows the bridge's height: none where the ramps meet the ground, longest at the
-## top (Guillaume found the old constant band "weird", 2026-12-06). The deck turns see-through
-## while you drive under it.
+## The raised road (Guillaume, 2026-12-23: the road crosses itself, a bridge on tarmac, a jump on
+## dirt; Sim._find_bridges): its surface drawn flat from above, like the ground, on its own
+## visibility layer. View3D lays that picture on the deck and builds everything that stands up. Behind
+## the menus, seen flat, it is simply drawn over the road below, with a shadow as long as it is high.
 var _stand: Stand
 var _deck: Node2D
 var _bridge_shadow: Node2D
-var _under := PackedByteArray()  # samples of the ground road that pass under a bridge
-const BRIDGE_RAMP := 18.0  # metres from the ground to full height
+const OVER_EDGE := 1.0  # m past the railing: the deck's edge
+
+
+static func _on_layer(n: CanvasItem, layer: int) -> void:
+	n.visibility_layer = layer
+	for c in n.get_children():
+		if c is CanvasItem:
+			_on_layer(c, layer)
 
 
 func _build_bridges() -> void:
 	var t := track
-	var always := func(c: Color) -> Callable: return func(_i): return c
-	# height along each run of bridge: 0 at the ends, 1 after BRIDGE_RAMP metres
-	var hgt := PackedFloat32Array()
-	hgt.resize(t.n)
-	var ramp_n := maxi(1, roundi(BRIDGE_RAMP / t.ds))
-	for i in t.n:
-		if t.over[i] != 1:
-			continue
-		var d := ramp_n
-		for k in range(1, ramp_n + 1):
-			if t.over[(i + k) % t.n] != 1 or t.over[(i - k + t.n) % t.n] != 1:
-				d = k - 1
-				break
-		hgt[i] = smoothstep(0.0, 1.0, float(d) / ramp_n)
-	bridge_hgt = hgt
+	if t.dips:
+		_build_ice_roof()
+		return
 	_bridge_shadow = Node2D.new()
 	_bridge_shadow.z_index = 1
-	_bridge_shadow.visibility_layer = View3D.FLAT_ONLY
+	var top := 0.0
+	for v in t.hgt:
+		top = maxf(top, v)
 	var verts := PackedVector2Array()
-	var cols := PackedColorArray()
-	var o := t.wall + 1.0
 	for i in t.n:
 		var j := (i + 1) % t.n
 		if t.over[i] != 1 or t.over[j] != 1:
 			continue
-		# two layers: a soft wide one and the core, offset down-right with the height
-		for layer in [[1.0, 0.12], [0.0, 0.2]]:
-			var grow: float = layer[0]
-			var oi := Vector2(1.8, 2.6) * hgt[i]
-			var oj := Vector2(1.8, 2.6) * hgt[j]
-			var a1 := t.pos(i, -o - grow) + oi
-			var a2 := t.pos(i, o + grow) + oi
-			var b1 := t.pos(j, -o - grow) + oj
-			var b2 := t.pos(j, o + grow) + oj
-			verts.append_array([a1, a2, b2, a1, b2, b1])
-			var ca := Color(0, 0, 0, layer[1] * hgt[i])
-			var cb := Color(0, 0, 0, layer[1] * hgt[j])
-			cols.append_array([ca, ca, cb, ca, cb, cb])
-	if not verts.is_empty():
-		var arr := []
-		arr.resize(Mesh.ARRAY_MAX)
-		arr[Mesh.ARRAY_VERTEX] = verts
-		arr[Mesh.ARRAY_COLOR] = cols
-		var m := ArrayMesh.new()
-		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-		var mi := MeshInstance2D.new()
-		mi.mesh = m
-		_bridge_shadow.add_child(mi)
+		var oi := Vector2(1.8, 2.6) * t.hgt[i] / top
+		var oj := Vector2(1.8, 2.6) * t.hgt[j] / top
+		var wi := t.wall_at[i] + OVER_EDGE
+		var wj := t.wall_at[j] + OVER_EDGE
+		var a1 := t.pos(i, -wi) + oi
+		var a2 := t.pos(i, wi) + oi
+		var b1 := t.pos(j, -wj) + oj
+		var b2 := t.pos(j, wj) + oj
+		verts.append_array([a1, a2, b2, a1, b2, b1])
+	_bridge_shadow.add_child(_tri_mesh(verts, Color(0, 0, 0, 0.22)))
+	_on_layer(_bridge_shadow, View3D.FLAT_ONLY)
 	add_child(_bridge_shadow)
-	_deck = CanvasGroup.new()  # faded as one picture, not layer by layer
+	_deck = Node2D.new()
 	_deck.z_index = 2
-	_deck.visibility_layer = View3D.FLAT_ONLY
-	_deck.add_child(_band_mesh(-t.wall - 1.0, t.wall + 1.0, always.call(Color("#8d939b"))))
 	for sg in [-1.0, 1.0]:
-		_deck.add_child(_band_mesh(sg * t.wall, sg * (t.wall + 1.0), func(i): return Color("#c9ced4") if (i / 2) % 2 == 0 else Color("#b3b9c1")))
-		_deck.add_child(_band_mesh(sg * (t.wall + 0.7), sg * (t.wall + 1.0), always.call(Color("#5d636b"))))
+		var side: Color = theme.road.darkened(0.12) if t.jumps else Color("#8d939b")
+		_deck.add_child(_wall_band(sg, t.half - t.wall_at[t.crossings[0][1]] - 0.1, OVER_EDGE, side))
 	_road_surface(_deck)
+	if t.jumps:
+		_jump_deck()
 	add_child(_deck)
-	# where the ground road runs under a deck: around each crossing, as wide as the deck
-	_under.resize(t.n)
-	_under.fill(0)
-	for c in t.crossings:
-		var lo: int = c[0]
-		var hi: int = c[1]
-		var cross := absf(sin(t.heading(lo) - t.heading(hi)))
-		var k := roundi((t.wall + 3.0) / maxf(cross, 0.35) / t.ds) + 2
-		for m in range(-k, k + 1):
-			_under[(lo + m + t.n) % t.n] = 1
 
 
-## See-through bridges: fade the deck (and its shadow) while the followed car is under one.
-func _fade_bridges(dt: float) -> void:
-	if _deck == null or not is_instance_valid(_deck):
-		return
-	var below := focus != null and focus.level == 0 and _under.size() > focus.idx and _under[focus.idx] == 1
-	var a := move_toward(_deck.modulate.a, 0.3 if below else 1.0, dt * 4.0)
-	_deck.modulate.a = a
-	_bridge_shadow.modulate.a = a
+## Ice: the road above runs level across the tunnel's roof (Sim._dip_road). Here the clear ice of the
+## roof is painted for View3D to lay over the tunnel see-through, and flat, behind the menus, the
+## tunnel is a blue shade over the road that dips.
+func _build_ice_roof() -> void:
+	var t := track
+	var x: Array = t.crossings[0]
+	var w := t.half + Sim.UNDER_WALL + 1.5
+	var reach := roundi(Sim.tunnel_half(t, x[0], x[1]) / t.ds)
+	var verts := PackedVector2Array()
+	for m in range(-reach, reach):
+		var i: int = (x[0] + m + t.n) % t.n
+		var j := (i + 1) % t.n
+		verts.append_array([t.pos(i, -w), t.pos(i, w), t.pos(j, w), t.pos(i, -w), t.pos(j, w), t.pos(j, -w)])
+	_bridge_shadow = Node2D.new()
+	_bridge_shadow.z_index = 1
+	_bridge_shadow.add_child(_tri_mesh(verts, Color("#2b86b8", 0.45)))
+	_on_layer(_bridge_shadow, View3D.FLAT_ONLY)
+	add_child(_bridge_shadow)
+	_deck = Node2D.new()
+	_deck.z_index = 2
+	var o := t.half + Sim.OVER_WALL + OVER_EDGE
+	_deck.add_child(_band_mesh(-o, o, func(_i): return GLASS_ICE))
+	# long white cracks and polished streaks: the whiter, the less see-through (View3D)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(t.def.id.trim_suffix("-r")) + 7
+	var cracks := PackedVector2Array()
+	var streaks := PackedVector2Array()
+	var over := []
+	for i in t.n:
+		if t.glass[i] == 1:
+			over.append(i)
+	var line := func(to: PackedVector2Array, a: Vector2, b: Vector2, half: float) -> void:
+		var n := (b - a).orthogonal().normalized() * half
+		to.append_array([a - n, a + n, b + n, a - n, b + n, b - n])
+	for q in 11:
+		var p := t.pos(over[rng.randi() % over.size()], rng.randf_range(-t.half, t.half))
+		var a := rng.randf() * TAU
+		for k in 5:
+			a += rng.randf_range(-0.7, 0.7)
+			var e := p + Vector2(cos(a), sin(a)) * rng.randf_range(1.2, 3.2)
+			if Sim.locate(t, e.x, e.y, x[1], 40)[2] > t.half + 1.5 or t.glass[Sim.locate(t, e.x, e.y, x[1], 40)[0]] == 0:
+				break
+			line.call(cracks, p, e, lerpf(0.13, 0.04, k / 4.0))
+			p = e
+	for q in 16:
+		var i: int = over[2 + rng.randi() % maxi(1, over.size() - 5)]
+		var off := rng.randf_range(-t.half, t.half) * 0.9
+		line.call(streaks, t.pos(i, off), t.pos((i + 1) % t.n, off + 0.4), rng.randf_range(0.1, 0.35))
+	_deck.add_child(_tri_mesh(streaks, Color("#c4ecf8")))
+	_deck.add_child(_tri_mesh(cracks, Color.WHITE))
+	add_child(_deck)
+
+
+const GLASS_ICE := Color("#8fd8f0")  # the clear ice of a tunnel's roof
+
+
+## A dirt jump's own marks: a timber deck over the road below and a painted board across each lip,
+## so the take-off reads from far away.
+func _jump_deck() -> void:
+	var t := track
+	var planks := PackedVector2Array()
+	var gaps := PackedVector2Array()
+	var boards := PackedVector2Array()
+	var stripes := PackedVector2Array()
+	var top := 0.0
+	for v in t.hgt:
+		top = maxf(top, v)
+	var up := func(i: int) -> bool: return t.hgt[(i + t.n) % t.n] >= top - 0.001
+	# a patch of the deck between samples i and i + 1 (f0..f1 of the way), from o0 to o1 across
+	var across := func(i: int, f0: float, f1: float, o0: float, o1: float) -> PackedVector2Array:
+		var j := (i + 1) % t.n
+		var a0 := t.pos(i, o0).lerp(t.pos(j, o0), f0)
+		var a1 := t.pos(i, o1).lerp(t.pos(j, o1), f0)
+		var b0 := t.pos(i, o0).lerp(t.pos(j, o0), f1)
+		var b1 := t.pos(i, o1).lerp(t.pos(j, o1), f1)
+		return PackedVector2Array([a0, a1, b1, a0, b1, b0])
+	for i in t.n:
+		if not up.call(i) or not up.call(i + 1):
+			continue
+		var o: float = t.wall_at[i] + OVER_EDGE
+		planks.append_array(across.call(i, 0.0, 1.0, -o, o))
+		for k in 3:
+			gaps.append_array(across.call(i, k / 3.0, k / 3.0 + 0.07, -o, o))
+		# the lips: the first and last metre of the deck
+		for lip in [[not up.call(i - 1), 0.0, 0.5], [not up.call(i + 2), 0.5, 1.0]]:
+			if lip[0]:
+				boards.append_array(across.call(i, lip[1], lip[2], -t.half, t.half))
+				var w := t.width / 10.0
+				for q in 5:
+					stripes.append_array(across.call(i, lip[1], lip[2], -t.half + q * 2.0 * w, -t.half + (q * 2.0 + 1.0) * w))
+	_deck.add_child(_tri_mesh(planks, Color("#a47c4f")))
+	_deck.add_child(_tri_mesh(gaps, Color("#7a5936")))
+	_deck.add_child(_tri_mesh(boards, Color("#f4f4f0")))
+	_deck.add_child(_tri_mesh(stripes, Color("#ff6a13")))
 
 
 ## The road itself, for the level being built: tarmac, kerbs on the bends, edge lines. No racing
@@ -701,42 +808,49 @@ func tick_effects(dt: float) -> void:
 		var wl := rear - side
 		var wr := rear + side
 		var prev: PackedVector2Array = _prev_wheels.get(c, PackedVector2Array())
-		if prev.size() == 2 and c.skid > 0.12 and c.surface != "grass" and c.level == 0:
-			_add_skid(prev[0], wl, c.skid)
-			_add_skid(prev[1], wr, c.skid)
+		if prev.size() == 2 and c.skid > 0.12 and c.surface != "grass":
+			_add_skid(prev[0], wl, c.skid, c.level == 1)
+			_add_skid(prev[1], wr, c.skid, c.level == 1)
 		_prev_wheels[c] = PackedVector2Array([wl, wr])
+		var fx: Effects = _fx_over if c.level == 1 and _fx_over else _fx
+		if c.land > 0.0:
+			_landing(c, fx)
+		if c.air:
+			c.hit = 0.0
+			continue  # nothing touches the ground
 		var spd := Vector2(c.vx, c.vy)
-		if gravel and c.level == 0:
+		if gravel:
 			# gravel: every car trails dust, a slide throws up a cloud
 			var sl := spd.length()
 			if sl > 8.0 and _rng.randf() < 0.2 + c.skid * 0.45:
 				var w := wl if _rng.randf() < 0.5 else wr
-				_fx.puff(w, -spd * 0.08 + Vector2(_rng.randf() - 0.5, _rng.randf() - 0.5) * 2.0, "dust", 0.55 + c.skid * 0.8 + sl / 80.0)
-		elif ice and c.level == 0:
+				fx.puff(w, -spd * 0.08 + Vector2(_rng.randf() - 0.5, _rng.randf() - 0.5) * 2.0, "dust", 0.55 + c.skid * 0.8 + sl / 80.0)
+		elif ice:
 			# ice: a slide throws a fine spray of snow and ice off the studs
 			if c.skid > 0.25 and _rng.randf() < c.skid * 0.3:
 				var w := wl if _rng.randf() < 0.5 else wr
-				_fx.puff(w, -spd * 0.05 + Vector2(_rng.randf() - 0.5, _rng.randf() - 0.5) * 3.0, "dust", 0.3 + c.skid * 0.45)
+				fx.puff(w, -spd * 0.05 + Vector2(_rng.randf() - 0.5, _rng.randf() - 0.5) * 3.0, "dust", 0.3 + c.skid * 0.45)
 		elif c.skid > 0.35 and _rng.randf() < c.skid * 0.3:
-			_fx.puff(wl if _rng.randf() < 0.5 else wr, spd * 0.2, "smoke", 0.8 + c.skid)
+			fx.puff(wl if _rng.randf() < 0.5 else wr, spd * 0.2, "smoke", 0.8 + c.skid)
 		if gravel or ice:
 			pass  # its dust is above
 		elif c.surface == "grass" and spd.length() > 6.0 and _rng.randf() < 0.5:
-			_fx.puff(rear, -spd * 0.1 + Vector2(_rng.randf() - 0.5, _rng.randf() - 0.5) * 3.0, "dust", 1.0)
+			fx.puff(rear, -spd * 0.1 + Vector2(_rng.randf() - 0.5, _rng.randf() - 0.5) * 3.0, "dust", 1.0)
 		elif c.grip < 0.8 and spd.length() > 10.0 and _rng.randf() < 0.25:
-			_fx.puff(rear, -spd * 0.05, "dust", 0.6)  # dirt kicked up off the road
+			fx.puff(rear, -spd * 0.05, "dust", 0.6)  # dirt kicked up off the road
 		if c.draft > 0.3 and c.is_player and _rng.randf() < c.draft * 0.6:
 			var p := Vector2(c.x, c.y) + Vector2(ch, sh) * _rng.randf_range(2.0, 10.0) + Vector2(-sh, ch) * _rng.randf_range(-2.5, 2.5)
-			_fx.puff(p, -spd * 0.6, "streak", 1.0)
+			fx.puff(p, -spd * 0.6, "streak", 1.0)
 		if c.hit > 0.15:
 			for k in int(6 * c.hit):
-				_fx.puff(Vector2(c.x, c.y) + Vector2(_rng.randf() - 0.5, _rng.randf() - 0.5) * 3.0, Vector2(_rng.randf() - 0.5, _rng.randf() - 0.5) * 14.0, "spark", 1.0)
+				fx.puff(Vector2(c.x, c.y) + Vector2(_rng.randf() - 0.5, _rng.randf() - 0.5) * 3.0, Vector2(_rng.randf() - 0.5, _rng.randf() - 0.5) * 14.0, "spark", 1.0)
 			if c == focus and c.hit > 0.3:
 				shake = maxf(shake, (c.hit - 0.3) * 0.5)  # a short, small bump on a real knock
 		c.hit = 0.0  # consumed: one burst per knock (it was never cleared, so the shake never stopped)
 	_fx.step(dt)
+	if _fx_over:
+		_fx_over.step(dt)
 	_crowd.watch(race.cars)
-	_fade_bridges(dt)
 	if track.dirt_version != _dirt_node.version:
 		_dirt_node.version = track.dirt_version
 		_dirt_node.queue_redraw()
@@ -749,7 +863,32 @@ func tick_effects(dt: float) -> void:
 		n.z_index = 3 if n.car.level == 1 else 0
 
 
-func _add_skid(a: Vector2, b: Vector2, alpha: float) -> void:
+## Down from a jump: a burst of dust from the wheels, bigger the harder it lands, and a small bump
+## of the camera for your own car.
+func _landing(c: Sim.Car, fx: Effects) -> void:
+	var k := clampf(c.land / 9.0, 0.0, 1.0)
+	c.land = 0.0
+	if k < 0.2:
+		return
+	var fwd := Vector2(c.vx, c.vy)
+	for q in int(26 * k):
+		var a := _rng.randf() * TAU
+		var d := Vector2(cos(a), sin(a))
+		fx.puff(Vector2(c.x, c.y) + d * 1.4, d * _rng.randf_range(2.0, 7.0) + fwd * 0.25, "dust", 0.6 + k * 0.9)
+	if c == focus:
+		shake = maxf(shake, k * 0.22)
+		landed.emit(k)
+
+
+func _add_skid(a: Vector2, b: Vector2, alpha: float, over := false) -> void:
+	if over and not _skid_over.is_empty():
+		var so := _skid_over[_skid_over_cur]
+		if so.count() >= SKID_CHUNK:
+			_skid_over_cur = (_skid_over_cur + 1) % _skid_over.size()
+			so = _skid_over[_skid_over_cur]
+			so.clear()
+		so.add(a, b, alpha)
+		return
 	var sk := _skid_nodes[_skid_cur]
 	if sk.count() >= SKID_CHUNK:
 		_skid_cur = (_skid_cur + 1) % SKID_CHUNKS
@@ -1057,6 +1196,8 @@ class CornerSigns:
 			if grade >= 2:
 				for b in 3:
 					var i := (entry - roundi((30.0 + 30.0 * b) / tr.ds) + tr.n) % tr.n
+					if tr.over[i] == 1:
+						continue  # no boards on a bridge
 					if Sim.locate(tr, tr.pos(i, side).x, tr.pos(i, side).y)[2] > tr.wall + 1.5:  # not on another stretch
 						out.append([i, tr.pos(i, side), b])
 		return out

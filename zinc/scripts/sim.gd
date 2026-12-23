@@ -32,6 +32,7 @@ const BRANCH_V := 90.0         # the push a block's switch gives a ball onto its
 # board 3's switch (Guillaume, 2026-12-20: "an explicit way of showing how the ball chooses"): the
 # ball rolls into the tower, the lift raises it to the rails' height, and the wheel turning on top
 # sends it left or right depending on where its arms are when the ball arrives
+const DISC_TURN := 0.35        # s for the record to stop and get going the other way
 const WHEEL_W := 2.6           # the wheel's turn, rad/s
 const LIFT_ROLL := 0.3         # s from the ramp's end into the tower
 const LIFT_RISE := 0.7         # s up the lift
@@ -61,7 +62,7 @@ const ORDERS := [
 const SCORES := {
 	"bumper": 1000, "sling": 110, "lane": 500, "lane_lit": 5000, "spin": 100, "standup": 1500,
 	"drop": 2500, "bank": 25000, "ramp": 10000, "orbit": 5000, "inlane": 500, "outlane": 5000,
-	"scoop": 5000, "skill": 50000, "jackpot": 100000, "burst": 100000, "blast": 50000, "cellar": 150000, "stage": 75000, "loop": 15000, "cuplane": 5000, "tournee": 500000,
+	"scoop": 5000, "skill": 50000, "jackpot": 100000, "burst": 100000, "blast": 50000, "cellar": 150000, "stage": 75000, "loop": 15000, "disc": 1000, "cuplane": 5000, "tournee": 500000,
 	"deck": 20000, "bottle": 3000, "champagne": 50000, "deckloop": 25000, "door": 250000,
 }
 ## La caisse bursts every few visits in a ball and opens the secret door for a while.
@@ -144,6 +145,7 @@ var bottles := []              # the mezzanine's bottles hit this round
 var kickback := true
 var kickback_r := false       # a second kickback in the right outlane (Board spec "kickbacks": 2)
 var has_kick_r := false
+var skill_sensor := false            # the board's skill shot is a rollover switch (kind "skillshot"), not a top lane
 var kick_v := Table.KICKBACK_V
 var lock_lit := false
 var locks := 0
@@ -182,6 +184,9 @@ var matched := false
 var stats := {}                # per-ball counts for the bonus, and whole-game counts for tests
 var game_stats := {}
 var spinner_spin := 0.0        # spinner angular speed, for drawing
+var disc_a := 0.0              # the record's angle and speed (rad/s; it eases to disc_to)
+var disc_w := 0.0
+var disc_to := 0.0
 var wheel_a := 0.0             # board 3's switch wheel, its angle (it never stops)
 var bumper_flash := [0.0, 0.0, 0.0]
 var sling_flash := [0.0, 0.0]
@@ -199,6 +204,8 @@ func _init(seed_value: int = 1, board: Dictionary = {}) -> void:
 	wheel_a = rng.randf() * TAU    # the switch wheel is already turning, somewhere, when the game starts
 	if not board.is_empty():
 		table = Table.new(board)
+	disc_to = table.disc_spin
+	disc_w = disc_to
 	has_kick_r = int(table.spec.get("kickbacks", 1)) >= 2
 	var top := 0
 	for sn in table.sensors:
@@ -206,6 +213,9 @@ func _init(seed_value: int = 1, board: Dictionary = {}) -> void:
 			top = maxi(top, sn.id + 1)
 	if top > 0:
 		lane_n = mini(top, 4)
+	for sn in table.sensors:
+		if sn.kind == "skillshot":
+			skill_sensor = true
 	# one flash per pop (a board may have more than Le Zinc's three)
 	var pops := 0
 	for c in table.circles:
@@ -365,7 +375,7 @@ func _new_ball(next: bool) -> void:
 	skill_lane = (ball_no * 3 + orders_total) % lane_n
 	_add_ball_in_lane(0.0)
 	_restock_lock()
-	say("BALL %d" % ball_no, "SHOOT FOR THE LIT LANE" if skill_lane >= 0 else "", 2.0)
+	say("BALL %d" % ball_no, ("SHOOT FOR THE SKILL SHOT" if skill_sensor else "SHOOT FOR THE LIT LANE") if skill_lane >= 0 else "", 2.0)
 
 
 func _add_ball_in_lane(auto_delay: float) -> Ball:
@@ -472,6 +482,9 @@ func step(input: Dictionary = {}) -> void:
 	for k in _cool.keys():
 		_cool[k] -= dt
 	spinner_spin *= exp(-2.2 * dt)
+	if table.has_disc:
+		disc_w = move_toward(disc_w, disc_to, 2.0 * absf(table.disc_spin) / DISC_TURN * dt)
+		disc_a = fposmod(disc_a + disc_w * SPEED * dt, TAU)
 	wheel_a = fposmod(wheel_a + WHEEL_W * dt, TAU)
 	for i in bumper_flash.size():
 		bumper_flash[i] = maxf(0.0, bumper_flash[i] - dt)
@@ -513,6 +526,12 @@ func _move_ball(b: Ball, h: float) -> void:
 		b.v -= b.v / sp * minf(sp, ROLL * h)
 		if sp > MAX_SPEED:
 			b.v *= MAX_SPEED / sp
+	if table.has_disc and b.layer == 0 and b.p.distance_squared_to(table.disc) < table.disc_r * table.disc_r:
+		# on the record: it carries the ball's path round with it, a slow ball more than a fast one,
+		# and never changes its speed (so it can neither hold a ball nor fling it)
+		b.v = b.v.rotated(disc_w * h)
+		if prev.distance_squared_to(table.disc) < table.disc_r * table.disc_r and _ready("disc%d" % b.id, 0.6):
+			_event("disc", b.id)
 	b.p += b.v * h
 	var cell: Array = grid.get(Vector2i(floori(b.p.x / CELL), floori(b.p.y / CELL)), [])
 	if not cell.is_empty():
@@ -842,6 +861,8 @@ func _cross(b: Ball, from: Vector2, s: Table.Sensor) -> void:
 				_event("lane", s.id)
 		"loop":
 			_event("loop", s.id)
+		"skillshot":
+			_event("skillshot", s.id)
 		"cuplane":
 			if up:
 				_event("cuplane", s.id)
@@ -1172,6 +1193,8 @@ func _nudge(dir: Vector2) -> void:
 
 
 func _lane_change(dir: int) -> void:
+	if skill_lane >= 0 and skill_sensor:
+		return
 	if skill_lane >= 0:
 		skill_lane = posmod(skill_lane + dir, lane_n)
 		return
@@ -1234,7 +1257,7 @@ func _rules(dt: float) -> void:
 func _skill_check(kind: String, id: int) -> void:
 	if skill_lane < 0:
 		return
-	if kind == "lane" and id == skill_lane:
+	if (kind == "lane" and id == skill_lane and not skill_sensor) or kind == "skillshot":
 		add_score(SCORES.skill)
 		say("SKILL SHOT", _fmt(SCORES.skill), 2.0)
 		_event("skill", 0)
@@ -1246,7 +1269,7 @@ func _on(kind: String, id: int, value: float) -> void:
 		if kind == "drain":
 			_drain(id)
 		return
-	if kind in ["bumper", "sling", "lane", "spinner", "standup", "drop", "ramp_enter", "scoop", "orbit", "inlane", "outlane"]:
+	if kind in ["bumper", "sling", "lane", "spinner", "standup", "drop", "ramp_enter", "scoop", "orbit", "inlane", "outlane", "skillshot"]:
 		_skill_check(kind, id)
 	_board_hooks(kind, id)
 	match kind:
@@ -1329,10 +1352,16 @@ func _on(kind: String, id: int, value: float) -> void:
 			_order_progress("orbit", 1)
 			_flow_lock()
 			_combo()
+		"disc":
+			add_score(SCORES.disc)
+			_count("disc")
 		"standup":
 			add_score(SCORES.standup)
 			_count("standup")
 			_order_progress("standup", 1)
+			if table.has_disc:
+				disc_to = -disc_to
+				_event("disc_flip", 0)
 			_crate_progress("standup")
 			standups[id] = true
 			if standups.all(func(x): return x):
@@ -1356,7 +1385,7 @@ func _on(kind: String, id: int, value: float) -> void:
 				_count("bank")
 				drops = _blank("drop")
 				_raise_drops()
-				if not multiball and not lock_lit and table.lock_slots.is_empty():
+				if not multiball and not lock_lit and table.has_scoop and table.lock_slots.is_empty():
 					lock_lit = true
 					say("CROISSANTS", "LOCK IS LIT", 2.0)
 				else:
@@ -1423,9 +1452,10 @@ func _on(kind: String, id: int, value: float) -> void:
 			_drain(id)
 
 
-## A generated board with no drop targets lights the lock after three ramps or orbits.
+## A generated board with no drop targets lights the lock after three ramps or orbits (never on a
+## board without a saucer: nothing there could lock a ball).
 func _flow_lock() -> void:
-	if table.spec.is_empty() or not table.spec.get("banks", []).is_empty() or multiball or lock_lit:
+	if not table.has_scoop or table.spec.is_empty() or not table.spec.get("banks", []).is_empty() or multiball or lock_lit:
 		return
 	flow_shots += 1
 	if flow_shots >= 3:

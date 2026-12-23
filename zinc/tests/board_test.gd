@@ -92,6 +92,9 @@ func _init() -> void:
 			check(events.get("stage", 0) > 0, "the board moves on a stage (%d)" % events.get("stage", 0))
 			if spec.has("toggles"):
 				check(events.get("toggle", 0) > 0, "flaps swing (%d)" % events.get("toggle", 0))
+		_target_rules(spec)
+		if spec.has("disc"):
+			_disc_rules(spec)
 		for ri in spec.ramps.size():
 			if spec.ramps[ri].has("branch"):
 				_branch_rules(spec, ri)
@@ -161,6 +164,53 @@ func _lock_rules(spec: Dictionary) -> void:
 	for i in int(8.0 * Sim.HZ):
 		sim2.step()
 	check(sim2.ball_no == 2 and _stored(sim2) == 1, "after a drain the stored ball is still there (ball %d, %d stored)" % [sim2.ball_no, _stored(sim2)])
+
+
+## Every standup counts a square hit on its face (a bank's own body once stood in front of its
+## targets, so a ball bounced off and nothing scored).
+func _target_rules(spec: Dictionary) -> void:
+	var dead := []
+	for i in spec.get("standups", []).size():
+		var su: Dictionary = spec.standups[i]
+		var n := Board.v2(su.n).normalized()
+		if n.y >= 0.0:
+			continue    # facing up the board: the rules don't count those
+		var sim := Sim.new(1, spec)
+		sim.start_game()
+		var b: Sim.Ball = sim.balls[0]
+		b.p = Board.v2(su.c) + n * 2.6
+		b.v = -n * 200.0
+		var hit := false
+		for k in 6:
+			sim.step({})
+			for e in sim.events:
+				hit = hit or (e[0] == "standup" and e[1] == i)
+		if not hit:
+			dead.append(i)
+	check(dead.is_empty(), "every target counts a square hit %s" % [dead])
+
+
+## The record player: it turns a ball's path its own way without changing its speed much, and a
+## target hit reverses it.
+func _disc_rules(spec: Dictionary) -> void:
+	var bend := []
+	for flip in [false, true]:
+		var sim := Sim.new(1, spec)
+		sim.start_game()
+		if flip:
+			sim._on("standup", 0, 0.0)
+			for k in 30:
+				sim.step({})
+		var b: Sim.Ball = sim.balls[0]
+		b.p = sim.table.disc - Vector2(0, sim.table.disc_r + 0.5)
+		b.v = Vector2(0, 300.0)
+		for k in 8:
+			sim.step({})
+			if b.p.distance_to(sim.table.disc) > sim.table.disc_r + 0.6:
+				break
+		bend.append(rad_to_deg(Vector2.UP.angle_to(Vector2(b.v.x, -b.v.y))))
+	check(absf(bend[0]) > 8.0 and absf(bend[1]) > 8.0 and bend[0] * bend[1] < 0.0,
+		"the record bends a shot, the other way after a target hit (%.0f, %.0f deg)" % bend)
 
 
 ## Board 3's block (Guillaume, 2026-12-16): a ball off the ramp's end goes out on one of its rails,
