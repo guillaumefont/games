@@ -144,6 +144,7 @@ var bottles := []              # the mezzanine's bottles hit this round
 var kickback := true
 var kickback_r := false       # a second kickback in the right outlane (Board spec "kickbacks": 2)
 var has_kick_r := false
+var skill_sensor := false            # the board's skill shot is a rollover switch (kind "skillshot"), not a top lane
 var kick_v := Table.KICKBACK_V
 var lock_lit := false
 var locks := 0
@@ -206,6 +207,9 @@ func _init(seed_value: int = 1, board: Dictionary = {}) -> void:
 			top = maxi(top, sn.id + 1)
 	if top > 0:
 		lane_n = mini(top, 4)
+	for sn in table.sensors:
+		if sn.kind == "skillshot":
+			skill_sensor = true
 	# one flash per pop (a board may have more than Le Zinc's three)
 	var pops := 0
 	for c in table.circles:
@@ -365,7 +369,7 @@ func _new_ball(next: bool) -> void:
 	skill_lane = (ball_no * 3 + orders_total) % lane_n
 	_add_ball_in_lane(0.0)
 	_restock_lock()
-	say("BALL %d" % ball_no, "SHOOT FOR THE LIT LANE" if skill_lane >= 0 else "", 2.0)
+	say("BALL %d" % ball_no, ("SHOOT FOR THE SKILL SHOT" if skill_sensor else "SHOOT FOR THE LIT LANE") if skill_lane >= 0 else "", 2.0)
 
 
 func _add_ball_in_lane(auto_delay: float) -> Ball:
@@ -842,6 +846,8 @@ func _cross(b: Ball, from: Vector2, s: Table.Sensor) -> void:
 				_event("lane", s.id)
 		"loop":
 			_event("loop", s.id)
+		"skillshot":
+			_event("skillshot", s.id)
 		"cuplane":
 			if up:
 				_event("cuplane", s.id)
@@ -1172,6 +1178,8 @@ func _nudge(dir: Vector2) -> void:
 
 
 func _lane_change(dir: int) -> void:
+	if skill_lane >= 0 and skill_sensor:
+		return
 	if skill_lane >= 0:
 		skill_lane = posmod(skill_lane + dir, lane_n)
 		return
@@ -1234,7 +1242,7 @@ func _rules(dt: float) -> void:
 func _skill_check(kind: String, id: int) -> void:
 	if skill_lane < 0:
 		return
-	if kind == "lane" and id == skill_lane:
+	if (kind == "lane" and id == skill_lane and not skill_sensor) or kind == "skillshot":
 		add_score(SCORES.skill)
 		say("SKILL SHOT", _fmt(SCORES.skill), 2.0)
 		_event("skill", 0)
@@ -1246,7 +1254,7 @@ func _on(kind: String, id: int, value: float) -> void:
 		if kind == "drain":
 			_drain(id)
 		return
-	if kind in ["bumper", "sling", "lane", "spinner", "standup", "drop", "ramp_enter", "scoop", "orbit", "inlane", "outlane"]:
+	if kind in ["bumper", "sling", "lane", "spinner", "standup", "drop", "ramp_enter", "scoop", "orbit", "inlane", "outlane", "skillshot"]:
 		_skill_check(kind, id)
 	_board_hooks(kind, id)
 	match kind:

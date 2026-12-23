@@ -461,9 +461,13 @@ def compile_board(desc, lenient=False):
         part("scoop", _scoop, desc["scoop"])
     if "lock" in desc:
         part("lock", _lock, desc["lock"])
-    for k in ("arrows", "paint", "sensors"):
+    for k in ("arrows", "paint"):
         if k in desc:
             b.spec[k] = list(desc[k])
+    # described sensors join the ones the parts made (a track's lane switch), e.g. a skill shot
+    b.spec.setdefault("sensors", []).extend(desc.get("sensors", []))
+    if not b.spec["sensors"]:
+        del b.spec["sensors"]
     for i, sp in enumerate(desc.get("spinners", [])):
         part(f"spinners.{i}", _spinner, sp)
     for dg in desc.get("digital", []):

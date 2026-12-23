@@ -526,7 +526,7 @@ func _status_line() -> String:
 	if sim.multiball:
 		return "HAPPY HOUR  JACKPOT " + Sim._fmt(sim.jackpot)
 	if sim.ball_on_plunger() != null and sim.skill_lane >= 0:
-		return "SKILL SHOT: LANE " + Table.LANE_NAMES[sim.skill_lane]
+		return "SKILL SHOT IS LIT" if sim.skill_sensor else "SKILL SHOT: LANE " + Table.LANE_NAMES[sim.skill_lane]
 	if sim.lock_lit:
 		return "LOCK IS LIT AT THE TILL"
 	if sim.extra_ball_lit:
