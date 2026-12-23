@@ -33,6 +33,8 @@ Skidit is a drift game only (Guillaume, 2026-12-12; the races, cups and time tri
 Five drift tracks, each both ways round and on tarmac or dirt. **Tutorial:** offered on first launch and on
 the menu: steer, slide, link two slides, finish the lap.
 
+Some circuits cross over themselves: a bridge on tarmac, a jump on dirt.
+
 ## Code (Godot 4.7, GDScript)
 
 | File | What it does |

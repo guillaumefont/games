@@ -52,6 +52,7 @@ var _shot_timer := 0.0
 func _ready() -> void:
 	world = World.new()
 	add_child(world)
+	world.landed.connect(func(k: float): sfx.shot("thump", 0.4 + 0.6 * k))
 	hud = Hud.new()
 	add_child(hud)
 	hud.action.connect(_on_action)
@@ -67,7 +68,7 @@ func _ready() -> void:
 	touch_seen = args.has("touch")
 	_shot = args.get("shot", "")
 	_shot_at = float(args.get("shot-at", "6"))
-	_shot_when = args.get("shot-when", "")  # "under": as soon as the followed car is under a faded bridge
+	_shot_when = args.get("shot-when", "")  # "under": as soon as the followed car is under a see-through bridge; "air": in mid jump
 	if args.has("theme"):  # screenshots: --theme=light|dark|auto (saved, like the Settings row)
 		Save.set_setting("theme", args.theme)
 	if args.has("car"):
@@ -218,7 +219,9 @@ func _process(dt: float) -> void:
 		_shot_timer += dt
 		var ready := _shot_timer >= _shot_at
 		if _shot_when == "under":
-			ready = world._deck != null and is_instance_valid(world._deck) and world._deck.modulate.a <= 0.31
+			ready = world.view3d != null and world.view3d._deck_seen <= 0.25
+		elif _shot_when == "air":  # the player's car well into a jump
+			ready = player != null and player.air and player.air_t > 0.45
 		if ready:
 			var img := get_viewport().get_texture().get_image()
 			img.save_png(_shot)

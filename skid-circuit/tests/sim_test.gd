@@ -27,6 +27,7 @@ func _init() -> void:
 	clean_physics()
 	draft_and_dirt()
 	bridges()
+	crossings()
 	print("\n%s" % ("all checks passed" if fails == 0 else "%d check(s) failed" % fails))
 	quit(1 if fails > 0 else 0)
 
@@ -60,8 +61,7 @@ func geometry(def: Dictionary) -> void:
 
 ## Where the road crosses itself, a car on the bridge and one passing under don't touch.
 func bridges() -> void:
-	# the old Figure Eight (removed from the game with the other racing circuits on 2026-12-12): the
-	# drift tracks don't cross themselves, but the bridge code stays
+	# the old Figure Eight (removed from the game with the other racing circuits on 2026-12-12)
 	var t := Sim.build_track(FIGURE_EIGHT)
 	var race := Sim.make_race(t, {"rivals": 1})
 	var a := race.cars[0]
@@ -78,6 +78,61 @@ func bridges() -> void:
 	Sim.step_race(race, 1.0 / 60.0)
 	check(a.level == 0 and b.level == 1, "figure eight: one car under the bridge, one on it (levels %d, %d)" % [a.level, b.level])
 	check(absf(a.x - ax) < 0.5, "the cars at the crossing pass through each other's level (moved %.2f m)" % absf(a.x - ax))
+
+
+## The circuits that cross themselves (Guillaume, 2026-12-23): a bridge on tarmac, a jump on dirt.
+## A car at pace flies over the lower road and lands past it, a slow one drives over the deck, nobody
+## leaves the ground on a bridge, and in the air the wheel turns the nose but not the path.
+func crossings() -> void:
+	for id: String in ["harbourhook", "pinering", "mesa", "harbourhook-dirt", "pinering-dirt", "mesa-dirt", "quarrysweep"]:
+		for way: String in ["", "-r"]:
+			var t := Sim.build_track(Tracks.by_id(id + way))
+			var dirt := Sim.ground_of(t.def) == "gravel"
+			check(t.crossings.size() == 1 and t.jumps == dirt, "%s crosses itself once, by a %s" % [id + way, "jump" if t.jumps else "bridge"])
+			var lo: int = t.crossings[0][0]
+			var up: int = t.crossings[0][1]
+			check(t.hgt[lo] == 0.0 and t.hgt[up] >= 3.4 and t.over[0] == 0 and mini(lo, t.n - lo) < mini(up, t.n - up),
+				"%s: the start straight's side passes under, %.1f m below" % [id + way, t.hgt[up]])
+			# no judged bend's post on the raised road
+			check(Drift.zones(t).all(func(z): return t.over[z.apex] == 0), "%s: no clipping post on the raised road" % (id + way))
+			for v: float in [12.0, 30.0]:
+				var c := Sim.Car.new()
+				c.idx = (up - roundi(70.0 / t.ds) + t.n) % t.n
+				c.x = t.x[c.idx]; c.y = t.y[c.idx]; c.h = t.heading(c.idx); c.va = c.h
+				var flight := 0.0
+				var landed := -INF
+				var dist := -70.0
+				var over_clear := INF  # its height right over the road below
+				while dist < 70.0:
+					c.s = v
+					c.vx = cos(c.va) * v; c.vy = sin(c.va) * v
+					Sim.step_car(c, Sim.PHYS_DT, Sim.TUNING, t)
+					dist += v * Sim.PHYS_DT
+					if c.air:
+						flight = maxf(flight, c.air_t)
+						landed = dist
+					if absf(dist) < 1.0:
+						over_clear = minf(over_clear, c.z)
+				check(over_clear >= t.hgt[up] - 0.05 and c.z < 0.01 and not c.air, "%s at %.0f m/s: over the crossing at %.1f m and back down" % [id + way, v, over_clear])
+				if not dirt:
+					check(flight == 0.0, "%s at %.0f m/s: stays on the bridge" % [id + way, v])
+				elif v > 20.0:
+					check(flight > 0.9 and landed > Sim.deck_half(t, 1.0, 0.0) and landed < 50.0, "%s at %.0f m/s: flies %.1f s, down %.0f m past the crossing" % [id + way, v, flight, landed])
+	# in the air: the nose follows the wheel, the path does not
+	var t := Sim.build_track(Tracks.by_id("mesa-dirt"))
+	var c := Sim.Car.new()
+	c.idx = t.crossings[0][1]
+	c.x = t.x[c.idx]; c.y = t.y[c.idx]; c.h = t.heading(c.idx); c.va = c.h
+	c.s = 28.0
+	c.vx = cos(c.va) * 28.0; c.vy = sin(c.va) * 28.0
+	c.z = t.hgt[c.idx] + 2.0
+	c.air = true
+	c.in_analog = true
+	c.in_steer = 0.8
+	var va := c.va
+	for k in 36:
+		Sim.step_car(c, Sim.PHYS_DT, Sim.TUNING, t)
+	check(c.air and absf(Sim.wrap_angle(c.va - va)) < 1e-6 and c.body_slip > 0.15 and absf(c.s - 28.0) < 1e-3, "in the air the wheel sets the angle (%.0f deg in 0.3 s), not the path" % rad_to_deg(c.body_slip))
 
 
 func open_ground() -> Sim.Track:

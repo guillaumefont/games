@@ -63,7 +63,7 @@ static func drive(def: Dictionary, tuning: Dictionary, p: Dictionary, seed := 1,
 		for e in d.step(c, dt):
 			if e.type == "lost":
 				res["lost_" + e.why] = res.get("lost_" + e.why, 0) + 1
-				pass
+				res.where = res.get("where", []) + [roundi(c.idx * t.ds)]  # m round the lap, for tools
 			if e.type == "judge":
 				res.banks += 1
 				res.sheet.append("%d%s" % [e.score, "L" if e.linked else ""])

@@ -8,7 +8,7 @@ and two hairpins, each fed by a long bend winding tighter into it (that is where
 speed for it: full lock brakes, Sim TUNING lock_brake). No short kinks.
 
 S(length[, fit]) = straight (m); A(radius, degrees) = arc, + turns left on screen (toward -y).
-The last arc's angle is set so the loop turns once; two straights (the two marked fit=True, or
+The last arc's angle is set so the loop turns once (or not at all: a figure of eight); two straights (the two marked fit=True, or
 else the pair that changes least) are lengthened to close it. The game runs the points through its
 spline and curvature blur (Sim._smooth_bends): an 18 m hairpin comes out ~16 m.
 
@@ -48,7 +48,7 @@ def close(segs):
     lengths change least (none shorter than 10 m) close the loop."""
     segs = list(segs)
     turn = sum(s[2] for s in segs if s[0] == "A")
-    goal = 360.0 if turn > 0 else -360.0
+    goal = 360.0 * round(turn / 360.0)  # 0 for a figure of eight: the road crosses itself
     last = max(i for i, s in enumerate(segs) if s[0] == "A")
     segs[last] = ("A", segs[last][1], segs[last][2] + goal - turn)
     e0 = walk(segs, {})[1]
@@ -99,13 +99,14 @@ T("driftpark",
   A(38, -150),                                             # ...into a long right
   S(50), A(55, 40), A(16, 130),                            # winding into the second hairpin
   S(80), A(70, 70))                                  # a sweeper home
+# Figures of eight (Guillaume, 2026-12-23: "I would like circuits ... to come over one another"): the
+# far straight goes over the start straight, on a bridge on tarmac and by a jump on dirt
+# (Sim._find_bridges). It needs ~70 m of straight either side of the crossing for the ramps, and the
+# crossing past the grandstand (100 m from the start line).
 T("harbourhook",
-  S(170), A(65, 95), A(50, 85),                            # the carousel: one long left, tightening -> 180
-  S(20), A(55, -110),                                      # a long right -> 70
-  S(50), A(60, 30), A(16, 140),                            # winding into the hairpin hook -> 240
-  S(30), A(55, -80),                                       # a long right... -> 160
-  A(60, 110),                                              # ...into a long left -> 270
-  S(60), A(70, 90))
+  S(247.21, True), A(74, 71), A(75, 68), A(44, 81), A(56, 42),  # the carousel: one long left
+  S(205.91, True), A(42, -108), S(27.5), A(48, 72), S(18.91), A(60, -123),  # over the start straight, linked bends
+  S(69.1), A(58, -35), A(19, -59.35), S(54.64), A(59, -8.65))  # winding into the hook, and home
 T("snowsnake",
   S(150, True), A(50, 90),
   S(125), A(40, 30), A(18, 140),                      # first hairpin -> 260
@@ -115,17 +116,17 @@ T("snowsnake",
   S(50), A(45, 30), A(18, 140),                            # second hairpin -> 260
   S(60, True), A(60, 100))
 T("pinering",
-  S(200, True), A(80, 90),                                 # a fast sweeper -> 90
-  S(60, True), A(70, 90),                                  # another -> 180
-  S(80), A(50, 40), A(18, 140),                            # winding into a hairpin -> 360
-  S(70), A(42, -180),                                      # the keyhole: one long right -> 180
-  S(60), A(90, -35), A(90, 35), S(20), A(75, 180))                                       # a long left home
+  S(250, True), A(75, -278), S(191, True),                 # the keyhole: one long right, then over
+  A(71, 137), S(87), A(68, -50), A(56, 71), A(38, 90),     # fast sweepers and a tight left home
+  S(52), A(85, 30))
 T("mesa",
-  S(170), A(60, 80), A(45, 50),                      # a long left winding... -> 130
-  S(80), A(18, 130),                                        # ...into a hairpin -> 260
-  A(45, -150), A(45, 140), A(40, -120),                     # long linked bends through the middle -> 130
-  S(40), A(50, 40), A(18, 130),                       # winding into a hairpin -> 300
-  S(60), A(60, 60))
+  S(223.9, True), A(59, 104), A(46, 17), A(19, 75.8), A(60, 64),  # long left into a hairpin
+  S(200.81, True), A(53, -161), S(17.48), A(56, 104), S(17.57), A(51, -111), A(45, -105),  # over, then linked bends
+  S(24.15), A(83, 12.2))
+T("quarrysweep",                                           # dirt only
+  S(170, True), A(85, 171), S(12), A(85, 103),             # one huge left round the pit
+  S(170, True), A(56, -123), A(67, 56), A(61, -155),       # the jump, then sweepers
+  S(42), A(85, -52))
 
 
 # --- report / apply -------------------------------------------------------------------------------
@@ -160,7 +161,9 @@ if __name__ == "__main__":
         dr.text((5, 5), name, fill="white")
         ims.append(im)
         if apply:
-            txt = '"points": [%s],' % ", ".join("[%d, %d]" % (round(p[0]), round(p[1])) for p in pts)
+            # to a tenth of a metre (the older two stay as they were drawn, to the metre)
+            nd = 0 if name in ("driftpark", "snowsnake") else 1
+            txt = '"points": [%s],' % ", ".join("[%g, %g]" % (round(p[0], nd) + 0.0, round(p[1], nd) + 0.0) for p in pts)
             src, k = re.subn(r'("id": "%s".*?\n\t\t)"points": \[\[.*?\]\],' % name,
                              lambda m: m.group(1) + txt, src, count=1, flags=re.S)
             assert k == 1, name
