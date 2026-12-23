@@ -505,11 +505,13 @@ supersedes the notes above on `design.py`, `shapes3d.py`, `car_shapes.gd`, `_sho
   30 cm apart, so a small contact shadow smears into a blotch: only big shapes cast it (body, roof, arches, wheels,
   ground), corners hidden inside another piece are left out, and a piece on a panel takes the panel's tone.
 - About 8,000-16,500 triangles a car with its wheels; Godot's import adds lower levels of detail.
-- **Harbour Hook's look, a trial** (2026-12-23: Guillaume pointed to Circuit Superstars for its "mechanics and
-  esthetics"; this is the coordinator's go, he has not judged it yet). By day only, on this one circuit, from keys
-  of its theme in `World.THEMES`: `shade` (the colour share the shade keeps, blue-violet; `View3D._tint_shade`
-  gives the sun only what is missing, so sunlit ground keeps its 2D colour, in both renderers), `sun` (a lower
-  sun), `tall_trees` (`View3D._build_tall_trees`: groves behind the walls on the sun's side whose leaf-cluster
-  shadows cross the road; `_hides_road` drops any tree whose crown would cover road in the race camera), plus
-  calmer ground colours. If he likes it, give the other themes those keys; if not, restore the old palette and
-  drop the keys. Art stays original: that game is a style reference only.
+- **The rich look, on Harbour Hook** (2026-12-23: Guillaume pointed to Circuit Superstars for its "mechanics and
+  esthetics"; after a first pass with only coloured shade and tree shadows (PR 616): "We are still very far from the
+  style of the other game, please keep iterating"). `"rich": true` in the circuit's theme (`World.THEMES`) turns on:
+  `Scenery` (steel barriers on timber posts instead of tyre walls, tyre stacks at the slow corners, woods of shaggy
+  trees and conifers, rocks, bales, dry grass, flowers; nothing planted where it would hide road from the race
+  camera, `_hides_road`), earth verges and red or green kerbs (`World`), patchy grass and flecked tarmac
+  (`View3D.RICH_GROUND`), soft smoke, and warm light shafts with darker corners over the picture (`_build_air`).
+  `shade` is the colour share the shade keeps (`_tint_shade`: sunlit ground keeps its 2D colour in both renderers),
+  `sun` a lower sun. Looks only: walls, grip and track limits are where they were. The other circuits keep the flat
+  look until he says so. Shapes are original: that game is a style reference only.

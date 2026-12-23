@@ -5,12 +5,11 @@ extends Node2D
 ## once as meshes; the skid marks are kept in chunks so only the newest one is redrawn.
 
 const THEMES := {
-	# a trial of a warmer, moodier look (2026-12-23, after Guillaume pointed to Circuit Superstars): calmer
-	# ground so the cars stand out, and by day a low sun with blue-violet shade and tall trees that throw
-	# leafy shadows over the road. "sun": metres of shadow per metre of height (View3D.SUN), "shade": the
-	# share of each colour the shade keeps (linear), "tall_trees": View3D._build_tall_trees
-	"harbour": {"grass": Color("#7f9c66"), "grass2": Color("#75925d"), "road": Color("#565666"), "props": [Color("#2f6650"), Color("#3b7657"), Color("#4d8558")], "wall": Color("#ee5c48"), "sand": Color("#c9a680"), "kind": "tree",
-		"sun": Vector2(0.9, 1.2), "shade": Color(0.28, 0.3, 0.5), "tall_trees": true},
+	# the rich look, on this one circuit so far (Guillaume pointed to Circuit Superstars, 2026-12-23): "rich"
+	# builds Scenery's barriers and woods, earth verges and textured ground; "sun": metres of shadow per
+	# metre of height (View3D.SUN); "shade": the share of each colour the shade keeps (linear)
+	"harbour": {"grass": Color("#5d955c"), "grass2": Color("#528649"), "road": Color("#756680"), "props": [Color("#2f6b52"), Color("#458658"), Color("#6a9f58")], "wall": Color("#ee5c48"), "sand": Color("#935645"), "kind": "tree",
+		"rich": true, "sun": Vector2(0.9, 1.2), "shade": Color(0.27, 0.25, 0.5)},
 	"pines": {"grass": Color("#73a052"), "grass2": Color("#689649"), "road": Color("#474b52"), "props": [Color("#2f6a3c"), Color("#3a7a45"), Color("#24583a")], "wall": Color("#2e86de"), "sand": Color("#cdbb8f"), "kind": "pine"},
 	"desert": {"grass": Color("#dcc38c"), "grass2": Color("#d2b87f"), "road": Color("#5a5652"), "props": [Color("#a7794e"), Color("#8f6a46"), Color("#b88a5a")], "wall": Color("#f39c12"), "sand": Color("#e6d3a3"), "kind": "rock"},
 	# rally stages (gravel): "dust" colours the clouds the cars throw up, "skid" the grooves they cut
@@ -113,6 +112,16 @@ func setup(t: Sim.Track) -> void:
 	_props = props
 	_fx = Effects.new()
 	_fx.dust_col = theme.get("dust", _fx.dust_col)
+	if theme.get("rich", false):
+		var fade := Gradient.new()
+		fade.colors = PackedColorArray([Color(1, 1, 1, 0.8), Color(1, 1, 1, 0.45), Color(1, 1, 1, 0)])
+		fade.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
+		var puff := GradientTexture2D.new()
+		puff.gradient = fade
+		puff.fill = GradientTexture2D.FILL_RADIAL
+		puff.fill_from = Vector2(0.5, 0.5)
+		puff.fill_to = Vector2(1.0, 0.5)
+		_fx.soft = puff
 	add_child(_fx)
 	if _deck:
 		# what cars leave on a bridge or a jump lies on the raised road, not on the ground below
@@ -124,6 +133,7 @@ func setup(t: Sim.Track) -> void:
 		_skid_over_cur = 0
 		_fx_over = Effects.new()
 		_fx_over.dust_col = theme.get("dust", _fx.dust_col)
+		_fx_over.soft = _fx.soft
 		_deck.add_child(_fx_over)
 		_on_layer(_deck, View3D.DECK_LAYER)
 	move_child(props, -1)  # canopies over everything on the ground
@@ -262,6 +272,11 @@ func _build_ground() -> void:
 	_layer = 0
 	# sand run-off just inside the walls, the tyre walls, the road, kerbs on the bends, edge lines
 	for sg in [-1.0, 1.0]:
+		if th.get("rich", false):
+			# an earth verge along the road's edge, grass from there to the barrier (Scenery)
+			_ground.add_child(_band_mesh(sg * t.half, sg * (t.half + VERGE), func(_i): return th.sand))
+			_ground.add_child(_wall_band(sg, 0.05, 0.75, th.grass.darkened(0.35)))
+			continue
 		_ground.add_child(_wall_band(sg, -1.6, 0.0, th.sand))
 		_ground.add_child(_wall_band(sg, 0.0, 1.5, Color("#2b2e33")))
 		_ground.add_child(_wall_band(sg, 0.55, 0.9, th.wall))
@@ -755,15 +770,20 @@ func _worn_marks(parent: Node2D) -> void:
 ## Kerbs: red and white stripes all the same length, measured along the kerb itself (so they
 ## don't stretch on the outside of a bend and squash on the inside; Guillaume, 2026-12-06).
 const KERB_STRIPE := 2.2
+const KERB_GREEN := Color("#2f8a5b")
+const VERGE := 2.7  # metres of bare earth beside the road (rich look)
 func _kerb_mesh(o1: float, o2: float, kerb_on: PackedByteArray) -> MeshInstance2D:
 	var t := track
 	var verts := PackedVector2Array()
 	var cols := PackedColorArray()
 	var om := (o1 + o2) / 2.0
 	var run := 0.0  # metres along this run of kerb
+	var green := false  # the rich look paints every other bend's kerb green
 	for i in t.n:
 		var j := (i + 1) % t.n
 		if kerb_on[i] == 0 or (_layer >= 0 and t.over[i] != _layer):
+			if run > 0.0 and theme.get("rich", false):
+				green = not green
 			run = 0.0
 			continue
 		var seg := t.pos(i, om).distance_to(t.pos(j, om))
@@ -779,7 +799,7 @@ func _kerb_mesh(o1: float, o2: float, kerb_on: PackedByteArray) -> MeshInstance2
 			var b1 := t.pos(i, o1).lerp(t.pos(j, o1), f1)
 			var b2 := t.pos(i, o2).lerp(t.pos(j, o2), f1)
 			verts.append_array([a1, a2, b2, a1, b2, b1])
-			var col := Color("#f2f0ea") if stripe % 2 == 0 else Color("#d63a2f")
+			var col := Color("#f2f0ea") if stripe % 2 == 0 else (KERB_GREEN if green else Color("#d63a2f"))
 			for k in 6:
 				cols.append(col)
 			run += (f1 - f0) * seg
@@ -1080,6 +1100,7 @@ class CarSprite:
 class Effects:
 	extends Node2D
 	var dust_col := Color(0.59, 0.47, 0.27)
+	var soft: Texture2D  # the rich look: smoke and dust as soft puffs, not discs
 	var parts: Array = []  # [pos, vel, kind, t, life, size]
 
 	func puff(p: Vector2, v: Vector2, kind: String, size: float) -> void:
@@ -1103,6 +1124,12 @@ class Effects:
 			var f: float = q[3] / q[4]
 			var p: Vector2 = q[0]
 			match q[2]:
+				"smoke" when soft:
+					var r: float = (1.0 + f * 3.4) * q[5]
+					draw_texture_rect(soft, Rect2(p - Vector2(r, r), Vector2(r, r) * 2.0), false, Color(0.98, 0.93, 0.95, 0.75 * (1.0 - f) * (1.0 - f)))
+				"dust" when soft:
+					var r: float = (0.9 + f * 3.0) * q[5]
+					draw_texture_rect(soft, Rect2(p - Vector2(r, r), Vector2(r, r) * 2.0), false, Color(dust_col, 0.8 * (1.0 - f)))
 				"smoke":
 					draw_circle(p, (0.6 + f * 2.2) * q[5], Color(0.92, 0.92, 0.92, 0.16 * (1.0 - f) * (1.0 - f)))
 				"dust":
