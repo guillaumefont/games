@@ -3,7 +3,7 @@ extends MultiMeshInstance3D
 ## Flying snow. Each puff is given its start, speed and birth once; the shader does the rest
 ## (drag, fall, growing, fading), so hundreds cost next to nothing.
 
-const COUNT := 1200
+const COUNT := 1600
 const SHADER := """
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
@@ -97,13 +97,16 @@ func burst(at: Vector3, v: Vector3, n: int, spread: float, size: float, life: fl
 		puff(at + d * 0.06, v + d, size * _rng.randf_range(0.6, 1.4), life * _rng.randf_range(0.6, 1.2), soft)
 
 
-var _owed := 0.0
+var _owed := {}               # rider -> puffs still to throw
 
 
-## What the board throws this step.
-func from(r: Rider, dt: float) -> void:
+func tick(dt: float) -> void:
 	now += dt
 	_mat.set_shader_parameter("now", now)
+
+
+## What the board throws this step (`much` 0 .. 1 of it).
+func from(r: Rider, dt: float, much := 1.0) -> void:
 	var n := r.normal()
 	var f := Vector3(sin(r.dir), 0, -cos(r.dir))
 	f = (f - n * f.dot(n)).normalized()
@@ -128,9 +131,9 @@ func from(r: Rider, dt: float) -> void:
 	var slide := clampf(absf(r.slip) / 0.5, 0.0, 1.0)
 	var out := -signf(r.side)
 	var thin := smoothstep(0.35, 0.12, r.depth())      # less of a cloud, more of a spray, off the groomed lane
-	_owed += (0.8 + 4.2 * bite * bite + 3.0 * slide) * pace * dt * 60.0
-	while _owed >= 1.0:
-		_owed -= 1.0
+	var owed: float = _owed.get(r, 0.0) + (0.8 + 4.2 * bite * bite + 3.0 * slide) * pace * dt * 60.0 * much
+	_owed[r] = fmod(owed, 1.0)
+	for i in int(owed):
 		var hard := _rng.randf() < 0.42 * bite + 0.3 * slide + 0.25 * thin * bite
 		var push := (1.0 + 4.6 * bite + 3.0 * slide) * pace
 		var at := r.pos + right * (out * _rng.randf_range(0.1, 0.4) if bite > 0.12 else _rng.randf_range(-0.3, 0.3)) \

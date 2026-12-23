@@ -12,10 +12,11 @@ extends RefCounted
 ## loads at once; run it again after any change here (`tests/course_test.gd` checks it was).
 
 const FILE := "res://assets/course.bin"
-const VERSION := 10
+const VERSION := 11
 const DROP_IN := 10.0         # where the rider waits (s)
 const RIM := 2.2              # the banks go on this far past the lane's edge, to a flat rim
 const NET := 3.4              # the nets stand this far past it
+const DECK := 3.0             # and this much further behind a bank's ledge, to leave room to jump out over it
 const BANK := 1.0             # steepness of a full bank at its top (1 = 45 deg)
 
 ## [length m, turn deg (right +), the hill's own slope there (deg), half width m]
@@ -76,7 +77,7 @@ var z0 := 0                       # the grid's lowest z (the bottom of the hill)
 var nx := 0
 var nz := 0
 var heights := PackedFloat32Array()
-var shade := PackedByteArray()    # RGBA half: dh/dx, dh/dz, metres past the lane's edge (- inside), blue dye
+var shade := PackedByteArray()    # RGBA half: dh/dx, dh/dz, metres past the lane's edge (- inside), blue dye (- by a ledge)
 
 var trees: Array[Vector4] = []    # x, y, z, height
 var _cells := {}
@@ -96,7 +97,7 @@ func _init(load_grid := true) -> void:
 
 ## Everything the grid depends on, to know when it has to be baked again.
 static func stamp() -> int:
-	return hash([VERSION, PIECES, FEATURES, RIM, BANK])
+	return hash([VERSION, PIECES, FEATURES, RIM, BANK, NET, DECK])
 
 
 func _line() -> void:
@@ -195,6 +196,16 @@ func bank(s: float) -> float:
 	return clampf(absf(at(ck, s)) * 27.0, 0.0, 1.0)
 
 
+## The side a bank rises on at s: -1 left, +1 right.
+func outside(s: float) -> float:
+	return -signf(at(ck, s))
+
+
+## How far from the centre line the net stands on this side (-1, +1).
+func net(s: float, side: float) -> float:
+	return at(cw, s) + NET + (DECK * bank(s) if side == outside(s) else 0.0)
+
+
 ## The built lane's surface at s, u.
 func _lane(s: float, u: float) -> float:
 	var w := at(cw, s)
@@ -218,7 +229,7 @@ func _raw(s: float, u: float, x: float, z: float, hill: float) -> float:
 	y += _noise.get_noise_2d(x / 38.0, z / 38.0) * 4.5 * wild + _noise.get_noise_2d(x / 9.0 + 50.0, z / 9.0) * wild
 	if past > 12.0:
 		return y
-	return lerpf(_lane(s, u), y, smoothstep(NET + 0.4, 11.0, past))
+	return lerpf(_lane(s, u), y, smoothstep(net(s, signf(u)) - at(cw, s) + 0.4, 11.5, past))
 
 
 ## (s, u) of the nearest point of the whole track around row `guess`.
@@ -272,6 +283,9 @@ func bake() -> void:
 				if b[0] == "table" and past < 0.0:
 					dye = maxf(dye, 1.0 - smoothstep(0.3, 1.1, absf(r.x - b[1] - b[3] + 0.8)))
 					dye = maxf(dye, 0.8 - smoothstep(0.2, 0.9, absf(r.x - b[1] - b[3] - b[4])))
+			# and, as a negative dye, the ledge of the banks
+			if signf(r.y) == outside(r.x):
+				dye -= smoothstep(0.35, 0.6, bank(r.x)) * (1.0 - smoothstep(2.0, 5.0, absf(past - RIM)))
 			for c in 4:
 				shade.encode_half(k * 8 + c * 2, [gx, gz, past, dye][c])
 

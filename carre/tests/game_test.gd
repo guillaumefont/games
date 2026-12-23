@@ -67,7 +67,10 @@ func _initialize() -> void:
 	check(g.state == Game.WAIT, "a tap on CHECK FOR UPDATES doesn't start the run")
 	touch(w * 0.5, true)
 	g._process(0.0)
-	check(g.state == Game.RUN and g.steer() == 0.0, "thumb down drops in; the middle is straight")
+	check(g.state == Game.COUNT and g.rider.speed == 0.0, "thumb down calls the race: a countdown")
+	for i in 30:
+		g._process(0.1)
+	check(g.state == Game.RUN and g.steer() == 0.0 and g.race.riders.all(func(r: Rider) -> bool: return r.speed > 4.0), "then all four drop in; the middle is straight")
 	drag(w * 0.7)
 	var some := g.steer()
 	drag(w * 0.95)
@@ -113,6 +116,16 @@ func _initialize() -> void:
 	g.wait()
 	check(g.state == Game.WAIT and g.rider.s < 20.0 and g.snow.dent_at(mark.x, mark.y) == 0.0, "AGAIN: back to the top, fresh snow")
 	g.autoplay = null
+	g._on_room(2, [true, false, true, false], 0)
+	g.draw_frame(0.0)
+	check(g.race.me == 2 and g.people() == 2 and not g.race.hosting and "2 riders" in g.hud._gate.text, "online: someone else at the gate, and we sit where the server says")
+	g._on_go()
+	check(g.state == Game.COUNT, "the server starts the race")
+	g.drop_in()
+	steps(5)
+	g._on_lost()
+	check(g.people() == 1 and g.race.hosting, "the line drops: bots ride on in their place")
+	g.wait()
 	g.best = 0.0
 	g._load()
 	check(g.best > 0.0, "the best time is saved")

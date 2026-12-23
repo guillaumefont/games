@@ -112,7 +112,9 @@ void fragment() {
 	snow = mix(snow, vec3(0.20, 0.42, 0.86), edge * 0.8);
 	snow = mix(snow, vec3(0.50, 0.66, 0.90), cut * 0.62);     // light goes blue inside a trench
 	snow = mix(snow, vec3(0.88, 0.90, 0.93), heap * 0.8);
-	snow = mix(snow, vec3(0.16, 0.38, 0.85), s.a * 0.75);     // blue dye on the lips
+	snow = mix(snow, vec3(0.16, 0.38, 0.85), max(s.a, 0.0) * 0.75);     // blue dye on the lips
+	float ledge = (1.0 - smoothstep(0.12, 0.22 + dist * 0.004, abs(s.b - LEDGE))) * clamp(-s.a * 1.5, 0.0, 1.0);
+	snow = mix(snow, vec3(0.90, 0.30, 0.16), ledge * 0.85);   // red along the ledges you can jump over
 	ALBEDO = snow;
 	ROUGHNESS = 0.9;
 	SPECULAR = 0.25;
@@ -135,7 +137,7 @@ var _dents := PackedFloat32Array()
 var _bytes: Image
 var _tex: ImageTexture
 var _cell := Vector2i(1 << 30, 0)      # the map's middle, in cells
-var _last := Vector2.INF               # where the trench ended
+var _last := {}                        # rider -> where their trench ended
 var _dirty := true
 var _lumps := FastNoiseLite.new()
 
@@ -151,7 +153,7 @@ func setup(c: Course) -> void:
 	_bytes.convert(Image.FORMAT_RH)
 	_tex = ImageTexture.create_from_image(_bytes)
 	var sh := Shader.new()
-	sh.code = SHADER
+	sh.code = SHADER.replace("LEDGE", "%.2f" % (Course.RIM - 0.2))
 	_far_mat = _material(sh, ht, st, false)
 	_near_mat = _material(sh, ht, st, true)
 	var tile := PlaneMesh.new()
@@ -234,7 +236,7 @@ static func _grain() -> ImageTexture:
 func reset() -> void:
 	_dents.fill(0.0)
 	_cell = Vector2i(1 << 30, 0)
-	_last = Vector2.INF
+	_last.clear()
 	_dirty = true
 
 
@@ -243,19 +245,28 @@ func dent_at(x: float, z: float) -> float:
 	return _dents[posmod(floori(z / CELL), N) * N + posmod(floori(x / CELL), N)]
 
 
-## One physics step: move the map with the rider and press the board in.
-func press(r: Rider) -> void:
+## One physics step: move the map with the rider and press the board in. The map stays round `eye`
+## (the player); others only leave their mark while they are on it.
+func press(r: Rider, eye: Rider = null) -> void:
 	var here := Vector2(r.pos.x, r.pos.z)
-	_follow(Vector2i(floori(here.x / CELL), floori(here.y / CELL)))
+	if eye == null:
+		_follow(Vector2i(floori(here.x / CELL), floori(here.y / CELL)))
+	else:
+		var far := maxf(absf(r.pos.x - eye.pos.x), absf(r.pos.z - eye.pos.z))
+		if far > SPAN * 0.5 - 2.0:
+			_last.erase(r)
+			return
 	if r.air:
-		_last = Vector2.INF
+		_last.erase(r)
 		return
-	if _last == Vector2.INF or _last.distance_to(here) > 3.0:
-		_last = here
-	if _last.distance_to(here) < CELL * 0.5:
+	var last: Vector2 = _last.get(r, here)
+	if last.distance_to(here) > 3.0:
+		last = here
+	if last.distance_to(here) < CELL * 0.5:
+		_last[r] = last
 		return
-	_trench(_last, here, r)
-	_last = here
+	_trench(last, here, r)
+	_last[r] = here
 
 
 func _follow(c: Vector2i) -> void:

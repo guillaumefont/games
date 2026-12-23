@@ -15,6 +15,9 @@ What Guillaume asked for, mostly on a voice call:
   with nets and blue lines, and the snow on it a thin layer that shows the edge's line.
 - On the cross course: "that's not bad. Switch to snowboard." Regular stance (left foot in front), so a right
   turn is toe side and a left turn heel side; one carved line; edge to edge a bit slower than skis were.
+- On the snowboard build: "on the big curves, jump out of the ledge and go back on it", and "add multiplayer: four
+  people riding, everybody wants to be in first place". So banks have a red ledge to jump over (`Rider._ledge`)
+  and every run is a race of four; seats without a person are bots.
 - "Just the time for now. We'll check style later." Later too: time attack against others, as in Skidit.
 - From Poudreuse, still true: no wind streaks, no blocky specks or rectangles in the snow, a high camera,
   a feel of slope and speed, a realistic rider with bent knees, no menu.
@@ -28,6 +31,12 @@ What Guillaume asked for, mostly on a voice call:
   the shape code changes.
 - `scripts/rider.gd` (`Rider`): physics at 60 Hz, no nodes, deterministic. Edge -> arc, `GRIP` x load is
   what the snow holds, more is a slide; clean arcs charge, the change of edge gives it back; `pop`/`lip`.
+- `scripts/race.gd` (`Race`): the four seats (me, bot, someone far), contacts, slipstream, places, and what is
+  told to other phones (`pack`, `unpack`). Each phone rides its own rider; the room's host rides the bots.
+  Bots are held near the people (`SKILL`, `HANG`): run `tools/race.gd` after changing them.
+- `scripts/net.gd` (`Net`): the WebSocket to `server/` (rooms on a Cloudflare Worker, see its README). `Net.URL` is empty
+  until it is deployed: then everything is offline, against bots. Try it locally with `npx wrangler dev` in `server/`
+  and `CARRE_SERVER=ws://localhost:8787`.
 - `scripts/snow.gd` (`Snow`): the terrain shader and the dent map (512 x 512 at 5 cm, wraps round the
   rider) the board presses into; `profile` is the trace's cross-section (one line on the lane, a trench in deep snow). Heights are read with
   texelFetch (float textures can't be filtered on many phones), dents are half floats (they can).
@@ -43,5 +52,6 @@ What Guillaume asked for, mostly on a voice call:
 ## Tests and tools
 
 `tests/course_test.gd`, `ride_test.gd` (feel rules, full runs), `game_test.gd` (the scene under touches),
-`update_test.gd`. `tools/balance.gd` prints run times for several styles; run it after any physics change.
+`race_test.gd` (ledge jumps, contacts, whole races, two phones in one race), `update_test.gd`, and
+`node server/test.mjs` (the rooms). `tools/balance.gd` prints run times for several styles; run it after any physics change.
 `tools/shots.gd` takes screenshots along a run (see its header). `CARRE_AUTOPLAY=1` lets the bot ski.

@@ -4,6 +4,9 @@ extends RefCounted
 
 var link := 0.0
 var jumps := false
+var others: Array[Rider] = []     # a race: go round these
+var line := 0.0                   # metres off the usual line, on the way to `keep`
+var keep := 0.0
 var _side := 1.0
 
 
@@ -14,6 +17,7 @@ func steer(r: Rider) -> float:
 	var h := r.course.at(r.course.ch, s)
 	var k := r.course.at(r.course.ck, s)
 	var u := -clampf(k * 60.0, -1.0, 1.0) * 1.5
+	u += _room(r)
 	if link > 0.0:
 		if r.u * _side > link * 0.45:
 			_side = -_side
@@ -29,3 +33,18 @@ func steer(r: Rider) -> float:
 ## Lift the thumb now? Just before a kicker's lip.
 func pop(r: Rider) -> bool:
 	return jumps and not r.air and r.speed > 12.0 and r.course.lip_in(r.s) < r.speed * 0.08
+
+
+## Moves the line over to pass whoever is just ahead, on the side with more room.
+func _room(r: Rider) -> float:
+	var want := keep
+	for o in others:
+		var gap := o.s - r.s
+		if o == r or gap < -1.0 or gap > 11.0 or absf(o.u - r.u) > 1.9 or o.down > 0.0:
+			continue
+		var side := signf(r.u - o.u) if absf(r.u - o.u) > 0.3 else -signf(o.u + 0.01)
+		want = o.u + side * 2.2
+		break
+	var most := r.course.at(r.course.cw, r.s) - 2.5
+	line = move_toward(line, clampf(want, -most, most), 0.05)
+	return line

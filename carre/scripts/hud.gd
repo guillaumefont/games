@@ -1,11 +1,14 @@
 class_name Hud
 extends CanvasLayer
-## The clock, the speed, the thumb's rail, and the start and finish screens.
+## The place, the clock, the speed, the thumb's rail, and the start and finish screens.
 
 var game: Game
 var record := false
 var updater: Updater
 
+var _place: Label
+var _count: Label
+var _gate: Label
 var _clock: Label
 var _speed: Label
 var _rail: Control
@@ -17,6 +20,7 @@ var _note: Label
 var _end: Control
 var _end_time: Label
 var _end_note: Label
+var _table: VBoxContainer
 var _map: Control
 
 
@@ -28,11 +32,14 @@ func setup(g: Game) -> void:
 	add_child(root)
 	var top := _notch() + 28.0
 
-	_clock = _on_snow(UI.label("0:00.0", 76, 800, Color.WHITE))
-	_clock.position = Vector2(32, top)
+	_place = _on_snow(UI.label("1st", 112, 900, Color.WHITE))
+	_place.position = Vector2(32, top - 18)
+	root.add_child(_place)
+	_clock = _on_snow(UI.label("0:00.0", 48, 800, Color.WHITE))
+	_clock.position = Vector2(36, top + 116)
 	root.add_child(_clock)
 	_speed = _on_snow(UI.label("0 km/h", 34, 700, Color.WHITE))
-	_speed.position = Vector2(36, top + 92)
+	_speed.position = Vector2(36, top + 176)
 	root.add_child(_speed)
 
 	_again = UI.button("RESTART", false)
@@ -51,6 +58,11 @@ func setup(g: Game) -> void:
 	_rail.draw.connect(_draw_rail)
 	root.add_child(_rail)
 
+	_count = _on_snow(UI.label("", 260, 900, Color.WHITE))
+	_count.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	_count.offset_top = 300
+	root.add_child(_count)
+
 	_start = _column(root, Control.PRESET_TOP_WIDE)
 	_start.offset_top = top + 60
 	_start.add_child(_on_snow(UI.label("CARRE", 128, 900, Color.WHITE)))
@@ -58,9 +70,11 @@ func setup(g: Game) -> void:
 	_start.add_child(_best)
 	var how := _column(root, Control.PRESET_BOTTOM_WIDE)
 	how.name = "How"
-	how.offset_top = -470
+	how.offset_top = -520
 	how.offset_bottom = -200
-	for t in ["Thumb down to drop in", "Slide left or right to carve", "Lift to jump, best off a lip"]:
+	_gate = _on_snow(UI.label("", 36, 800, Color("ffe27a")))
+	how.add_child(_gate)
+	for t in ["Thumb down to drop in", "Slide left or right to carve", "Lift to jump, best off a lip or a red ledge"]:
 		how.add_child(_on_snow(UI.label(t, 36, 700, Color.WHITE)))
 	how.visibility_changed.connect(func(): pass)
 	_start.set_meta("how", how)
@@ -97,6 +111,24 @@ func setup(g: Game) -> void:
 	_end_note = UI.label("", 32, 600, UI.SOFT)
 	_end_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(_end_note)
+	_table = VBoxContainer.new()
+	_table.add_theme_constant_override("separation", 6)
+	col.add_child(_table)
+	for i in Race.SEATS:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 18)
+		_table.add_child(row)
+		var spot := UI.label("%d" % (i + 1), 34, 800)
+		spot.custom_minimum_size.x = 34
+		row.add_child(spot)
+		var chip := ColorRect.new()
+		chip.custom_minimum_size = Vector2(34, 34)
+		chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(chip)
+		var who := UI.label("", 34, 700)
+		who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(who)
+		row.add_child(UI.label("", 34, 600, UI.SOFT))
 	_map = Control.new()
 	_map.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_map.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -142,19 +174,62 @@ func show_state() -> void:
 	_start.visible = s == Game.WAIT
 	_start.get_meta("how").visible = s == Game.WAIT
 	_end.visible = s == Game.DONE
+	_place.visible = s == Game.RUN
+	_count.visible = s == Game.COUNT or s == Game.RUN
 	_clock.visible = s == Game.RUN
 	_speed.visible = s == Game.RUN
 	_again.visible = s == Game.RUN
 	_rail.visible = s != Game.DONE
-	_best.text = "Best " + clock(game.best) if game.best > 0.0 else "One track. One thumb."
+	_best.text = "Best " + clock(game.best) if game.best > 0.0 else "Four riders. One thumb."
 	if s == Game.DONE:
-		_end_time.text = clock(game.result)
-		_end_note.text = "New best" if record else "Best %s  (+%.2f)" % [clock(game.best), game.result - game.best]
+		_end_time.text = nth(game.race.place_of(game.race.me))
+		_end_note.text = clock(game.result) + "   New best" if record else clock(game.result) + "   Best %s  (+%.2f)" % [clock(game.best), game.result - game.best]
 		_map.queue_redraw()
 
 
+static func nth(place: int) -> String:
+	return ["1st", "2nd", "3rd", "4th"][place - 1]
+
+
+## Who is who in the race: "You", a colour for someone else, a colour and "bot".
+func _who(i: int) -> String:
+	if i == game.race.me:
+		return "You"
+	return Race.NAMES[i] + (" (bot)" if game.race.kind[i] == Race.BOT else "")
+
+
+func _standings() -> void:
+	var o := game.race.order()
+	_end_time.text = nth(o.find(game.race.me) + 1)
+	for k in Race.SEATS:
+		var row := _table.get_child(k)
+		var t: float = game.race.times[o[k]]
+		row.get_child(1).color = Race.COLORS[o[k]]
+		row.get_child(2).text = _who(o[k])
+		row.get_child(3).text = clock(t) if t > 0.0 else "riding"
+
+
+func _at_the_gate() -> String:
+	var n := game.people()
+	if game.called:
+		return "Waiting for the others"
+	if n > 1 and game.hurry > 0.0:
+		return "Race starts in %d" % ceili(game.hurry)
+	if n > 1:
+		return "%d riders at the gate" % n
+	return ""
+
+
 func refresh(_dt: float) -> void:
+	if game.state == Game.WAIT:
+		_gate.text = _at_the_gate()
+	elif game.state == Game.COUNT:
+		_count.text = str(ceili(game.count / Game.BEAT))
+	elif game.state == Game.DONE:
+		_standings()
 	if game.state == Game.RUN:
+		_count.text = "GO" if game.race.clock < 0.8 else ""
+		_place.text = nth(game.race.place_of(game.race.me))
 		_clock.text = clock(game.rider.time).left(-1)
 		_speed.text = "%d km/h" % roundi(game.rider.speed * 3.6)
 	_rail.queue_redraw()

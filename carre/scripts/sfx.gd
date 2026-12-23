@@ -8,6 +8,7 @@ const RATE := 22050
 var _loops := {}
 var _thump: AudioStreamPlayer
 var _hop: AudioStreamPlayer
+var _beep: AudioStreamPlayer
 var _vol := {}
 
 
@@ -19,6 +20,7 @@ func _ready() -> void:
 		_vol[k] = 0.0
 	_thump = _player(_hit(0.45, 170.0, 9.0))
 	_hop = _player(_hit(0.22, 1500.0, 18.0))
+	_beep = _player(_tone(0.35, 660.0))
 
 
 func _player(s: AudioStreamWAV) -> AudioStreamPlayer:
@@ -89,6 +91,21 @@ static func _wav(v: PackedFloat32Array, n: int, gain: float, loop: bool) -> Audi
 	return w
 
 
+static func _tone(seconds: float, pitch: float) -> AudioStreamWAV:
+	var n := int(seconds * RATE)
+	var v := PackedFloat32Array()
+	v.resize(n)
+	for i in n:
+		var t := float(i) / RATE
+		v[i] = (sin(TAU * pitch * t) + 0.25 * sin(TAU * pitch * 2.0 * t)) * minf(t * 200.0, 1.0) * exp(-9.0 * t) * 0.6
+	return _wav(v, n, 1.0, false)
+
+
+## The start's countdown; the last one is higher.
+func beep(last: bool) -> void:
+	_once(_beep, 0.35, 1.5 if last else 1.0)
+
+
 func start() -> void:
 	for k in _loops:
 		if not _loops[k].playing:
@@ -105,6 +122,8 @@ func ride(r: Rider, dt: float, on: bool) -> void:
 	_mix("wind", v * v * (0.95 if r.air else 0.55) if on else 0.0, 0.6 + 0.7 * v, dt)
 	if on and r.netted > 1.5:
 		_once(_thump, clampf(r.netted / 9.0, 0.3, 1.0), 1.5)
+	if on and r.bumped > 0.8:
+		_once(_thump, clampf(r.bumped / 7.0, 0.3, 1.0), 1.9)
 	if on and r.landed > 1.2:
 		_once(_thump, clampf(r.landed / 9.0, 0.2, 1.0), randf_range(0.85, 1.05))
 	if on and (r.popped > 0.0 or r.released > 0.25):

@@ -30,6 +30,10 @@ const HOP := 1.7              # m/s up from a pop on plain snow
 const LEAP := 3.3             # and at a lip
 const NET_FALL := 8.0        # m/s straight into the nets that knocks the rider down
 const NET_HIGH := 2.4        # over this they are cleared
+const LEDGE_FALL := 1.6       # how far below a bank's ledge a jump over it aims to land (m)
+const LEDGE_OUT := 2.6        # and how far out past it the rider goes at most
+const BUMP_FALL := 7.5        # m/s between two riders that knocks the hit one down
+const BODY := 0.5             # a rider's half width when they touch (m)
 const LATE := 0.14            # a pop this long after leaving a lip still counts (s)
 
 var course: Course
@@ -45,6 +49,7 @@ var side := 0.0               # sideways push of the edges (m/s2, right +)
 var charge := 0.0
 var air := false
 var air_time := 0.0
+var ledge := 0.0              # -1, +1: flying out over the ledge of a bank on that side, and back
 var down := 0.0               # time left on the ground after a fall
 var s := 0.0
 var u := 0.0
@@ -52,6 +57,8 @@ var time := 0.0
 var clean_time := 0.0         # time spent in arcs that hold
 var turn_time := 0.0
 var top_speed := 0.0
+var pace := 1.0               # air drag against a fair run's: how the race holds a bot back
+var draft := 0.0              # 0 .. 1: sheltered behind another rider
 var air_total := 0.0
 
 # what happened in this step, for the body, the snow and the sounds
@@ -59,11 +66,16 @@ var landed := 0.0             # impact m/s
 var released := 0.0           # charge given back
 var popped := 0.0             # m/s jumped up
 var netted := 0.0             # m/s into the nets
+var bumped := 0.0             # m/s into another rider
 var _turn := 0.0              # side of the arc being charged
 var _normal := Vector3.UP
 var _stuck := 0.0
 var _can_pop := true
-
+var _sprung := 0.0            # m/s of the jump that left the snow, if it was one
+var _out := 0.0               # m/s away from the track's centre during a ledge jump
+var _on := 0.0                # and along the track
+var _fallen := 0.0            # how fast the ground falls away under it
+var _back := 0.0              # m/s2 that brings it back
 
 func _init(c: Course) -> void:
 	course = c
@@ -80,10 +92,12 @@ func reset() -> void:
 	down = 0.0
 
 
-func place(at_s: float, v: float) -> void:
+func place(at_s: float, v: float, at_u := 0.0) -> void:
 	var c := course.centre(at_s)
+	var across := course.at(course.ch, at_s)
+	c += Vector3(cos(across), 0, sin(across)) * at_u
 	s = at_s
-	u = 0.0
+	u = at_u
 	pos = Vector3(c.x, course.height(c.x, c.z), c.z)
 	dir = course.at(course.ch, at_s)
 	_normal = course.normal(pos.x, pos.z)
@@ -97,6 +111,8 @@ func place(at_s: float, v: float) -> void:
 	charge = 0.0
 	air = false
 	air_time = 0.0
+	ledge = 0.0
+	_sprung = 0.0
 	_stuck = 0.0
 	_can_pop = true
 
@@ -141,8 +157,16 @@ func lip() -> float:
 func _pop() -> void:
 	if not _can_pop or down > 0.0 or (air and air_time > LATE):
 		return
+	if ledge != 0.0:                             # just over a ledge: the same flight, higher
+		if _sprung == 0.0:
+			popped = LEAP
+			_sprung = LEAP
+			vel.y += LEAP
+			_aim()
+		return
 	popped = lerpf(HOP, LEAP, lip())
 	vel += _normal * popped
+	_sprung = popped
 	air = true
 	air_time = 0.0
 	load = 0.0
@@ -156,6 +180,7 @@ func step(dt: float, steer: float, pop := false) -> void:
 	released = 0.0
 	popped = 0.0
 	netted = 0.0
+	bumped = 0.0
 	if pop:
 		_pop()
 	if down > 0.0:
@@ -178,15 +203,57 @@ func step(dt: float, steer: float, pop := false) -> void:
 	var r := course.locate(pos.x, pos.z, s)
 	s = r.x
 	u = r.y
+	_ledge()
 	_nets()
 	_stuck = _stuck + dt if speed < 1.5 and s > 20.0 else 0.0
 	if _stuck > 2.0:
 		place(s, 7.0)
 
 
+## Riding up a bank and over its ledge: out above the deck, then back onto the slope further down
+## (Guillaume: "jump out of the ledge and go back on it"). The faster the climb, the higher; lifting
+## the thumb at the ledge adds the spring of a lip. The way there and back is worked out here, along
+## the bend, so it always comes down on the slope and never on the deck.
+func _ledge() -> void:
+	if ledge != 0.0 or down > 0.0 or course.bank(s) < 0.35:
+		return
+	var side_ := course.outside(s)
+	var top := course.at(course.cw, s) + Course.RIM
+	var far := u * side_
+	if far < top - 0.7 or far > top + 0.8 or (air and air_time > (0.4 if _sprung > 0.0 else LATE)):
+		return
+	var h := course.at(course.ch, s)
+	var way := Vector3(sin(h), 0, -cos(h))
+	var out := Vector3(cos(h), 0, sin(h)) * side_
+	var climb := vel.dot(out)
+	if climb < 0.8:
+		return
+	_on = maxf(vel.dot(way), vel.length() * 0.85)      # most of the climb comes back as speed down the bend
+	ledge = side_
+	air = true
+	air_time = 0.0
+	load = 0.0
+	side = 0.0
+	# the ground runs away downhill under the flight: count heights from there
+	_fallen = (course.at(course.cy, s + 4.0) - course.at(course.cy, s)) / 4.0 * _on / (1.0 - u * course.at(course.ck, s))
+	vel.y = _fallen + minf(climb * 0.8, 6.0) + _sprung + 1.0
+	_out = 0.6 + climb * 0.8
+	_aim()
+
+
+## Sets the pull that brings a ledge jump back onto the slope by the time it comes down: at most
+## LEDGE_OUT past the ledge, landing LEDGE_FALL below it.
+func _aim() -> void:
+	var up := vel.y - _fallen
+	var t := (up + sqrt(maxf(up * up + 2.0 * G * LEDGE_FALL, 0.0))) / G * 0.86    # sooner, to be over the slope well before
+	var to := course.at(course.cw, s) + Course.RIM - LEDGE_FALL * 1.25 - u * ledge
+	_out = minf(_out, 4.0 * LEDGE_OUT / t)
+	_back = 2.0 * (_out * t - to) / (t * t)
+
+
 ## The nets along the lane: they turn the rider back in and cost speed, or a fall if hit head on.
 func _nets() -> void:
-	var over := absf(u) - course.at(course.cw, s) - Course.NET
+	var over := absf(u) - course.net(s, signf(u))
 	if over <= 0.0 or down > 0.0:
 		return
 	if pos.y - course.height(pos.x, pos.z) > NET_HIGH:
@@ -214,9 +281,44 @@ func _nets() -> void:
 	charge = 0.0
 
 
+## Shoulder to shoulder: two riders are pushed apart and trade part of the speed between them.
+## `share_a` and `share_b` are how much of it each takes (0 for one who is ridden on another phone).
+static func meet(a: Rider, b: Rider, share_a := 0.5, share_b := 0.5) -> void:
+	if a.down > 0.0 or b.down > 0.0 or absf(a.pos.y - b.pos.y) > 1.3:
+		return
+	var d := a.pos - b.pos
+	d.y = 0.0
+	var gap := d.length()
+	if gap >= BODY * 2.0:
+		return
+	var n := d / gap if gap > 0.01 else Vector3(cos(a.dir), 0, sin(a.dir))
+	var into := maxf((b.vel - a.vel).dot(n), 0.0)
+	var a_hit := a.speed < b.speed           # the one run into, not the one running
+	a._pushed(n, BODY * 2.0 - gap, into, share_a, a_hit)
+	b._pushed(-n, BODY * 2.0 - gap, into, share_b, not a_hit)
+
+
+func _pushed(n: Vector3, gap: float, into: float, share: float, hit: bool) -> void:
+	if share == 0.0:
+		return
+	pos += n * gap * share
+	if not air:
+		pos.y = course.height(pos.x, pos.z)
+	if into <= 0.0:
+		return
+	bumped = into
+	if into > BUMP_FALL and hit:
+		_fall()
+		return
+	vel += n * into * 1.2 * share
+	speed = maxf(vel.length(), 2.0)
+	dir = atan2(vel.x, -vel.z)
+
+
 func _fall() -> void:
 	down = DOWN_TIME
 	air = false
+	ledge = 0.0
 	speed = minf(speed, 14.0)
 	pos.y = course.height(pos.x, pos.z)
 	_normal = course.normal(pos.x, pos.z)
@@ -226,7 +328,7 @@ func _go(dt: float) -> void:
 	pos += vel * dt
 	var r := course.locate(pos.x, pos.z, s)
 	s = r.x
-	var over := absf(r.y) - course.at(course.cw, s) - Course.NET
+	var over := absf(r.y) - course.net(s, signf(r.y))
 	if over > 0.0:
 		var h := course.at(course.ch, s)
 		pos -= Vector3(cos(h), 0, sin(h)) * signf(r.y) * over
@@ -257,7 +359,7 @@ func _ride(dt: float) -> void:
 	# along the board
 	var a := pull.dot(fwd)
 	var c := AIR - (TUCK if tip < 0.15 else 0.0)
-	a -= GLIDE * G * maxf(load, 0.0) + c * speed * speed
+	a -= GLIDE * G * maxf(load, 0.0) + c * speed * speed * pace * (1.0 - 0.4 * draft)
 	a -= POWDER * speed * smoothstep(0.0, 9.0, absf(u) - course.at(course.cw, s))
 	a -= SLIDE * sin(absf(slip)) * minf(speed / 6.0, 1.0)
 	speed = maxf(speed + a * dt, 0.0)
@@ -304,6 +406,12 @@ func _fly(dt: float) -> void:
 	charge = maxf(charge - 0.8 * dt, 0.0)
 	vel.y -= G * dt
 	vel *= 1.0 - AIR * vel.length() * dt
+	if ledge != 0.0:
+		_out = maxf(_out - _back * dt, -5.0)
+		var h := course.at(course.ch, s)
+		var out := Vector3(cos(h), 0, sin(h)) * ledge
+		_on *= 1.0 - AIR * _on * dt
+		vel = Vector3(sin(h), 0, -cos(h)) * _on + out * _out + Vector3(0, vel.y, 0)
 	pos += vel * dt
 	speed = vel.length()
 	dir = atan2(vel.x, -vel.z)
@@ -311,6 +419,8 @@ func _fly(dt: float) -> void:
 	if pos.y > y:
 		return
 	air = false
+	ledge = 0.0
+	_sprung = 0.0
 	_can_pop = true
 	_normal = course.normal(pos.x, pos.z)
 	pos.y = y

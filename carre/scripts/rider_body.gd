@@ -8,7 +8,6 @@ extends Node3D
 ##
 ## The rig's axes: x to the rider's left hand side of the track, y up, z along the board.
 
-const JACKET := Color("f2992b")
 const JACKET_TRIM := Color("fbe7c4")
 const PANTS := Color("26384f")
 const HELMET := Color("f5f6f8")
@@ -16,7 +15,6 @@ const GOGGLES := Color("e0523a")
 const SKIN := Color("e7b48f")
 const GLOVES := Color("1b1d22")
 const BOOTS := Color("3a4250")
-const BOARD := Color("1fa7a0")
 const BOARD_TIP := Color("f7e04b")
 const PACK := Color("24566b")
 
@@ -29,6 +27,9 @@ const STANCE := 0.27          # half the distance between the feet (m)
 const ANKLE_Y := 0.17
 const HALF_BOARD := 0.14      # half its width
 const OPEN := 0.60            # how far the chest turns from sideways towards the nose (rad)
+
+var jacket_color := Color("f2992b")      # set before it enters the tree
+var board_color := Color("1fa7a0")
 
 var _rig: Node3D              # everything; rolls into the turn
 var _parts := {}              # name -> MeshInstance3D
@@ -44,10 +45,10 @@ var _tumble := 0.0
 func _ready() -> void:
 	_rig = Node3D.new()
 	add_child(_rig)
-	var jacket := _mat(JACKET, 0.75)
+	var jacket := _mat(jacket_color, 0.75)
 	var pants := _mat(PANTS, 0.85)
 	var top := MeshInstance3D.new()
-	top.mesh = _board()
+	top.mesh = _board(board_color)
 	var bm := _mat(Color.WHITE, 0.35)
 	bm.vertex_color_use_as_albedo = true
 	bm.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -81,7 +82,7 @@ func _ready() -> void:
 
 
 ## The board: 1.58 m, waisted, round nose and tail turned up, a bright stripe at each end.
-static func _board() -> ArrayMesh:
+static func _board(color: Color) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	const N := 32
@@ -91,7 +92,7 @@ static func _board() -> ArrayMesh:
 		var t := 2.0 * i / N - 1.0
 		var end := smoothstep(0.72, 1.0, absf(t))
 		var w := (HALF_BOARD - 0.02 * (1.0 - t * t)) * sqrt(maxf(1.0 - end * end, 0.0))
-		rows.append([t * HALF, maxf(w, 0.004), 0.17 * end * end, BOARD_TIP if absf(t) > 0.7 and absf(t) < 0.92 else BOARD])
+		rows.append([t * HALF, maxf(w, 0.004), 0.17 * end * end, BOARD_TIP if absf(t) > 0.7 and absf(t) < 0.92 else color])
 	for i in N:
 		var a: Array = rows[i]
 		var b: Array = rows[i + 1]

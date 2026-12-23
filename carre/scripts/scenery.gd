@@ -209,7 +209,7 @@ func _nets() -> void:
 			st.begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
 			for i in 31:
 				var q := s + i * 2.0
-				var p := _beside(q, side * (course.at(course.cw, q) + Course.NET))
+				var p := _beside(q, side * course.net(q, side))
 				st.set_uv(Vector2(q / 1.2, 0))
 				st.add_vertex(p - Vector3(0, 0.15, 0))
 				st.set_uv(Vector2(q / 1.2, 1))
@@ -285,13 +285,13 @@ func _block(root: Node3D, size: Vector3, at: Vector3, color: Color) -> void:
 	root.add_child(mi)
 
 
-## The start gate: four padded stalls; the rider takes the middle one.
+## The start gate: four padded stalls, one per rider (`Race.STALLS`).
 func _gate() -> void:
 	var s := Course.DROP_IN + 0.6
 	var root := Node3D.new()
 	root.position = _beside(s, 0.0)
 	add_child(root)
-	for u: float in [-3.9, -1.3, 1.3, 3.9]:
+	for u: float in [-4.4, -2.2, 0.0, 2.2, 4.4]:
 		_block(root, Vector3(0.35, 1.2, 1.9), Vector3(u, 0.5, 0.2), LEFT if u < 0.0 else RIGHT)
 		_block(root, Vector3(0.39, 0.16, 1.94), Vector3(u, 1.14, 0.2), Color.WHITE)
 

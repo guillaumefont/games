@@ -14,7 +14,7 @@ Monorepo for Guillaume's games. The first three games were imported from their o
 | [`skid-circuit/`](skid-circuit/) | None: started here (2026-12-04), top-down racing prototype (web only) |
 | [`quiet-hands/`](quiet-hands/) | None: started here (2026-12-05) |
 | [`zinc/`](zinc/) | None: started here (2026-12-08) |
-| [`carre/`](carre/) | None: started here (2026-12-22), one snowboard cross course |
+| [`carre/`](carre/) | None: started here (2026-12-22), one snowboard cross course, four riders |
 
 Use `git log -- <folder>` to see a game's history.
 

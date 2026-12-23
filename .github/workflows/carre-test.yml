@@ -33,5 +33,7 @@ jobs:
         run: ./godot --headless --path . --script tests/ride_test.gd
       - name: Game (touches on the real scene, the snow's trench, finish, best time)
         run: ./godot --headless --path . --script tests/game_test.gd
+      - name: Race (ledge jumps, contacts, four riders, two phones in one race)
+        run: ./godot --headless --path . --script tests/race_test.gd
       - name: Self-update (pack download, checks, APK offer)
         run: ./godot --headless --path . --script tests/update_test.gd

@@ -1,10 +1,12 @@
 class_name Game
 extends Node3D
-## One track, one rider, one thumb. Put the thumb down to drop in; its place across the screen
-## steers (middle: straight down, further out: a harder carve); lift it to jump. Only the time
-## counts. A fall costs speed, not the run.
+## One track, four riders, one thumb. Put the thumb down to call the race; its place across the
+## screen steers (middle: straight down, further out: a harder carve); lift it to jump. First home
+## wins. A fall costs speed, not the run.
 
-enum { WAIT, RUN, DONE }
+enum { WAIT, COUNT, RUN, DONE }
+
+const BEAT := 0.7             # the start's countdown, three of these (s)
 
 const DEAD := 0.07            # half width of the middle that goes straight (of half a screen)
 const FULL := 0.80            # a full carve from here out
@@ -12,7 +14,9 @@ const STEP := 1.0 / 60.0
 const SAVE := "user://carre.json"
 
 var course: Course
-var rider: Rider
+var race: Race
+var rider: Rider:             # the player's
+	get: return race.mine()
 var state := WAIT
 var best := 0.0
 var result := 0.0
@@ -20,7 +24,13 @@ var autoplay: Bot             # tests, tools and CARRE_AUTOPLAY=1
 var line := PackedVector3Array()    # the way down so far: s, u, how clean
 
 var snow: Snow
-var body: RiderBody
+var bodies: Array[RiderBody] = []
+var body: RiderBody:
+	get: return bodies[race.me]
+var net: Net
+var called := false           # thumb down online, waiting for the others
+var hurry := 0.0              # someone else is ready: seconds left to put the thumb down
+var count := 0.0              # to the start
 var powder: Powder
 var sfx: Sfx
 var hud: Hud
@@ -32,7 +42,10 @@ var _lifted := false          # a thumb came up since the last step
 var _dropped := false         # one went down
 var _hop_key := false
 var _acc := 0.0
-var _from := Vector3.ZERO     # the rider's place one step back, to draw between steps
+var _from: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]    # the riders one step back, to draw between steps
+var _aside := 0.0             # at the gate the camera looks at all four, not just the player
+var _wide := 1.0              # and from further back
+var _odd := false
 var _look := 0.0
 var _roll := 0.0
 var _cam_at := Vector3.ZERO
@@ -44,15 +57,19 @@ var _buzz := 0.0
 func _ready() -> void:
 	get_tree().set_quit_on_go_back(false)
 	course = Course.new()
-	rider = Rider.new(course)
+	race = Race.new(course)
 	snow = Snow.new()
 	add_child(snow)
 	snow.setup(course)
 	var scenery := Scenery.new()
 	add_child(scenery)
 	scenery.setup(course)
-	body = RiderBody.new()
-	add_child(body)
+	for i in Race.SEATS:
+		var b := RiderBody.new()
+		b.jacket_color = Race.COLORS[i]
+		b.board_color = Race.BOARDS[i]
+		add_child(b)
+		bodies.append(b)
 	powder = Powder.new()
 	add_child(powder)
 	sfx = Sfx.new()
@@ -62,6 +79,13 @@ func _ready() -> void:
 	cam.far = 900.0
 	add_child(cam)
 	cam.make_current()
+	net = Net.new()
+	add_child(net)
+	net.room.connect(_on_room)
+	net.soon.connect(func(s: float) -> void: hurry = s)
+	net.go.connect(_on_go)
+	net.word.connect(func(a: Array) -> void: race.unpack(a))
+	net.lost.connect(_on_lost)
 	hud = Hud.new()
 	add_child(hud)
 	hud.setup(self)
@@ -71,18 +95,29 @@ func _ready() -> void:
 		autoplay.link = 3.0
 		autoplay.jumps = true
 	wait()
+	net.start(Course.stamp())
 
 
 ## Back to the top, standing at the start.
 func wait() -> void:
 	state = WAIT
-	rider.reset()
-	_from = rider.pos
+	called = false
+	hurry = 0.0
+	race.line_up()
+	net.join()                    # the server answers with a room, if there is one
+	_set_up()
+
+
+func _set_up() -> void:
 	line.clear()
 	snow.reset()
-	body.reset()
+	for i in Race.SEATS:
+		_from[i] = race.riders[i].pos
+		bodies[i].reset()
 	powder.clear()
 	_look = rider.dir
+	_aside = -rider.u
+	_wide = 1.0
 	_roll = 0.0
 	_cam_at = Vector3.ZERO
 	_lifted = false
@@ -90,9 +125,60 @@ func wait() -> void:
 	hud.show_state()
 
 
+## Thumb down at the gate: the countdown, or word to the others that we are ready.
+func call_race() -> void:
+	if state != WAIT or called:
+		return
+	if net.open():
+		called = true
+		net.call_ready()
+		hud.show_state()
+	else:
+		_count_down()
+
+
+func _count_down() -> void:
+	state = COUNT
+	count = BEAT * 3.0
+	hud.show_state()
+
+
+## Who sits where: at the gate a new line-up, in a race someone has left.
+func _on_room(you: int, seats: Array, host: int) -> void:
+	if state == WAIT:
+		race.line_up(you, seats, host == you)
+		_set_up()
+	elif you == race.me:
+		race.hosting = host == you
+		for i in Race.SEATS:
+			if not seats[i]:
+				race.give_to_bot(i)
+
+
+func _on_go() -> void:
+	if state == WAIT:
+		_count_down()
+
+
+## The line dropped: the race goes on, with bots in the others' places.
+func _on_lost() -> void:
+	race.hosting = true
+	for i in Race.SEATS:
+		race.give_to_bot(i)
+	hurry = 0.0
+	if called and state == WAIT:
+		_count_down()
+	hud.show_state()
+
+
+## The people in the race, the player included.
+func people() -> int:
+	return race.kind.count(Race.FAR) + 1
+
+
 func drop_in() -> void:
 	state = RUN
-	rider.speed = 5.0
+	race.go()
 	_lifted = false
 	sfx.start()
 	hud.show_state()
@@ -100,7 +186,7 @@ func drop_in() -> void:
 
 func _finish() -> void:
 	state = DONE
-	result = rider.time
+	result = race.times[race.me]
 	hud.record = best == 0.0 or result < best
 	if hud.record:
 		best = result
@@ -138,7 +224,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			KEY_SPACE, KEY_UP, KEY_W:
 				if state == RUN:
 					_hop_key = true
-				else:
+				elif state == WAIT:
 					_dropped = true
 			KEY_R:
 				wait()
@@ -186,8 +272,16 @@ func steer() -> float:
 # --- each frame
 
 func _process(dt: float) -> void:
+	hurry = maxf(hurry - dt, 0.0)
 	if state == WAIT and (_dropped or autoplay):
-		drop_in()
+		call_race()
+	elif state == COUNT:
+		var beat := ceili(count / BEAT)
+		count -= dt
+		if ceili(count / BEAT) != beat:
+			sfx.beep(count <= 0.0)
+		if count <= 0.0:
+			drop_in()
 	_dropped = false
 	_acc = minf(_acc + dt, 0.1)
 	while _acc >= STEP:
@@ -197,31 +291,41 @@ func _process(dt: float) -> void:
 
 
 func step() -> void:
-	if state == WAIT:
+	if state == WAIT or state == COUNT:
 		return
-	_from = rider.pos
+	for i in Race.SEATS:
+		_from[i] = race.riders[i].pos
 	var pop := _lifted or _hop_key or (autoplay != null and autoplay.pop(rider))
 	_lifted = false
 	_hop_key = false
-	if state == DONE:
-		# coast to a stop across the run-out
-		rider.step(STEP, 0.75 if rider.speed > 3.0 else 0.0)
-		rider.speed = move_toward(rider.speed, 0.0, 5.0 * STEP)
-	else:
-		rider.step(STEP, steer(), pop)
-	if rider.pos.distance_to(_from) > 3.0:
-		_from = rider.pos
+	race.step(STEP, steer(), pop)
+	net.tell(race, STEP)
+	powder.tick(STEP)
+	_odd = not _odd
+	for i in Race.SEATS:
+		var r := race.riders[i]
+		var me := i == race.me
+		if r.pos.distance_to(_from[i]) > 3.0:
+			_from[i] = r.pos
+		if me or absf(r.s - rider.s) < 90.0:
+			powder.from(r, STEP, 1.0 if me else 0.4)
+		bodies[i].pose(r, r.pos, STEP)
 	if rider.speed > 0.3 or rider.air:
 		snow.press(rider)
-	powder.from(rider, STEP)
+	# the others' lines, two riders a step to keep it light
+	for i in Race.SEATS:
+		if i != race.me and (i % 2 == 0) == _odd:
+			snow.press(race.riders[i], rider)
 	sfx.ride(rider, STEP, true)
-	body.pose(rider, rider.pos, STEP)
 	if rider.landed > 2.0:
 		_shake = maxf(_shake, clampf(rider.landed / 10.0, 0.0, 1.0))
 		_vibrate(int(12 + rider.landed * 3.0))
 	if rider.netted > 1.5:
 		_shake = maxf(_shake, 0.6)
 		_vibrate(30)
+	if rider.bumped > 0.8:
+		_shake = maxf(_shake, clampf(rider.bumped / 8.0, 0.2, 0.8))
+		_vibrate(25)
 	if rider.down > Rider.DOWN_TIME - 0.001:
 		_shake = 1.0
 		_vibrate(80)
@@ -233,6 +337,7 @@ func step() -> void:
 		line.append(Vector3(rider.s, rider.u, 1.0 if rider.air else 0.0))
 		if rider.finished():
 			_finish()
+	race.settle()
 
 
 func _vibrate(ms: int) -> void:
@@ -242,12 +347,17 @@ func _vibrate(ms: int) -> void:
 
 func draw_frame(dt: float) -> void:
 	_t += dt
-	var at := _from.lerp(rider.pos, clampf(_acc / STEP, 0.0, 1.0))
+	var k := clampf(_acc / STEP, 0.0, 1.0)
+	var at := _from[race.me].lerp(rider.pos, k)
 	snow.draw(at)
-	# the board runs inside the line it presses
-	var sink := 0.0 if rider.air else rider.depth() * lerpf(0.25, 0.6, smoothstep(0.12, 0.4, rider.depth()))
-	body.pose(rider, at - rider.normal() * sink, 0.0)
+	for i in Race.SEATS:
+		# the board runs inside the line it presses
+		var r := race.riders[i]
+		var sink := 0.0 if r.air else r.depth() * lerpf(0.25, 0.6, smoothstep(0.12, 0.4, r.depth()))
+		bodies[i].pose(r, _from[i].lerp(r.pos, k) - r.normal() * sink, 0.0)
 	_camera(at, dt)
+	for i in Race.SEATS:              # nobody's back fills the picture
+		bodies[i].visible = i == race.me or bodies[i].position.distance_to(cam.position) > 4.0
 	hud.refresh(dt)
 
 
@@ -259,8 +369,12 @@ func _camera(at: Vector3, dt: float) -> void:
 		want = course.at(course.ch, rider.s)
 	_look = lerp_angle(_look, want, 1.0 - exp(-4.2 * dt))
 	var f := Vector3(sin(_look), 0, -cos(_look))
-	var back := lerpf(8.0, 7.4, fast)
-	var up := lerpf(6.4, 5.4, fast)
+	var back := lerpf(8.0, 7.4, fast) + 3.8 * _wide
+	var up := lerpf(6.4, 5.4, fast) + 1.2 * _wide
+	if state == RUN:
+		_aside *= exp(-2.5 * dt)
+		_wide *= exp(-2.0 * dt)
+	at += Vector3(-f.z, 0, f.x) * _aside
 	var spot := at - f * back
 	# above the rider, and above the snow behind them
 	spot.y = maxf(at.y + up, course.height(spot.x, spot.z) + lerpf(3.4, 3.0, fast))
@@ -268,7 +382,7 @@ func _camera(at: Vector3, dt: float) -> void:
 		_cam_at = spot
 	_cam_at.x = spot.x
 	_cam_at.z = spot.z
-	_cam_at.y = lerpf(_cam_at.y + rider.vel.y * dt * (1.0 if state != WAIT else 0.0), spot.y, 1.0 - exp(-7.0 * dt))
+	_cam_at.y = lerpf(_cam_at.y + rider.vel.y * dt * (1.0 if state >= RUN else 0.0), spot.y, 1.0 - exp(-7.0 * dt))
 	_shake = maxf(_shake - dt * 2.6, 0.0)
 	var j := 0.012 * fast * (0.0 if rider.air else 1.0) + 0.16 * _shake * _shake
 	cam.position = _cam_at + Vector3(sin(_t * 47.0), sin(_t * 61.0 + 1.0), 0) * j
@@ -277,4 +391,4 @@ func _camera(at: Vector3, dt: float) -> void:
 	_roll = lerpf(_roll, -rider.side / Rider.GRIP * 0.09, 1.0 - exp(-4.0 * dt))
 	cam.look_at(ahead)
 	cam.rotate_object_local(Vector3.BACK, _roll)
-	cam.fov = lerpf(cam.fov, lerpf(66.0, 86.0, fast), 1.0 - exp(-3.0 * dt)) if state != WAIT else 66.0
+	cam.fov = lerpf(cam.fov, lerpf(66.0, 86.0, fast), 1.0 - exp(-3.0 * dt)) if state >= RUN else 66.0
