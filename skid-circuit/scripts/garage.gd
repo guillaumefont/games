@@ -34,7 +34,7 @@ const MODELS := [
 	# 2026-12-16 (Guillaume, worlds: two classes a world, "more cars per class with progressive
 	# ratings, unlocked along the way" instead of upgrades). Original designs.
 	# Street drift (tarmac, the serious class): front-engined rear-drive coupes and saloons.
-	{"id": "notch", "name": "Notch", "blurb": "Light 80s hatch coupe, lamp lids", "rating": {"pow": 2, "ang": 4, "ctl": 6}, "price": 0},
+	{"id": "notch", "name": "Notch", "blurb": "Light 80s hatch coupe, clean nose", "rating": {"pow": 2, "ang": 4, "ctl": 6}, "price": 0},
 	{"id": "box", "name": "Box", "blurb": "Square 80s saloon, a little boot lip", "rating": {"pow": 3, "ang": 5, "ctl": 6}, "price": 2500},
 	{"id": "slide", "name": "Slide", "blurb": "Smooth 90s coupe, duck-tail wing", "rating": {"pow": 5, "ang": 6, "ctl": 6}, "price": 5500},
 	{"id": "rotor", "name": "Rotor", "blurb": "Curvy rotary coupe, light and eager", "rating": {"pow": 6, "ang": 7, "ctl": 6}, "price": 9000},
