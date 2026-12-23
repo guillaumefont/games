@@ -601,7 +601,9 @@ static func _plan(c: Ctx, p: Sim.Car, r: Rival, z: int, a: float, release := INF
 	var bs := p.body_slip
 	var yr := p.r
 	var i := p.idx
-	var mu := maxf(0.5, p.grip)
+	# (the clear ice over a tunnel is far slipperier than the rest of the lap: planned sample by sample)
+	var glassy := t.crossings.size() > 0 and t.dips
+	var mu := maxf(0.5, p.grip / (Sim.GLASS if glassy and t.glass[p.idx] == 1 else 1.0))
 	var dt := PLAN_DT
 	var dir := 0.0 if a < 0.0 else (side if z < 0 else c.zdir[z])
 	var ang := a
@@ -673,7 +675,7 @@ static func _plan(c: Ctx, p: Sim.Car, r: Rival, z: int, a: float, release := INF
 			yr = 0.0
 		else:
 			for q in 3:  # in steps a third of the plan's, as the turning momentum settles fast
-				var o: Array = Sim.clean_rates(c.ck, wh, s, bs, yr, mu, c.top, 0.0, false, dt / 3.0)
+				var o: Array = Sim.clean_rates(c.ck, wh, s, bs, yr, mu * Sim.GLASS if glassy and t.glass[i] == 1 else mu, c.top, 0.0, false, dt / 3.0)
 				turn += o[0] / 3.0
 				yr = o[1]
 				bs = Sim.wrap_angle(bs + (yr - o[0]) * dt / 3.0)

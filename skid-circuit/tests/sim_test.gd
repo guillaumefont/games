@@ -118,6 +118,32 @@ func crossings() -> void:
 					check(flight == 0.0, "%s at %.0f m/s: stays on the bridge" % [id + way, v])
 				elif v > 20.0:
 					check(flight > 0.9 and landed > Sim.deck_half(t, 1.0, 0.0) and landed < 50.0, "%s at %.0f m/s: flies %.1f s, down %.0f m past the crossing" % [id + way, v, flight, landed])
+	# ice: the start straight's side dips into a tunnel, the other road runs level over its clear
+	# roof, where there is far less grip; and only there
+	for id: String in ["glacier", "polarring"]:
+		for way: String in ["", "-r"]:
+			var ti := Sim.build_track(Tracks.by_id(id + way))
+			check(ti.crossings.size() == 1 and ti.dips and not ti.jumps, "%s crosses itself once, by a tunnel" % (id + way))
+			var lo: int = ti.crossings[0][0]
+			var up: int = ti.crossings[0][1]
+			check(ti.hgt[lo] < -4.0 and ti.hgt[up] == 0.0 and ti.hgt[0] == 0.0 and mini(lo, ti.n - lo) < mini(up, ti.n - up),
+				"%s: the start straight's side dips %.1f m under" % [id + way, -ti.hgt[lo]])
+			check(Drift.zones(ti).all(func(z): return ti.glass[z.apex] == 0 and ti.hgt[z.apex] == 0.0), "%s: no clipping post on the clear ice or in the dip" % (id + way))
+			# full wheel for half a second, on the clear ice and on the ice before it
+			var turned := []
+			for from: float in [0.0, 60.0]:
+				var ci := Sim.Car.new()
+				ci.idx = (up - roundi((from + 8.0) / ti.ds) + ti.n) % ti.n
+				ci.x = ti.x[ci.idx]; ci.y = ti.y[ci.idx]; ci.h = ti.heading(ci.idx); ci.va = ci.h
+				ci.s = 26.0
+				ci.vx = cos(ci.va) * 26.0; ci.vy = sin(ci.va) * 26.0
+				ci.in_analog = true
+				ci.in_steer = 0.8
+				var h0 := ci.va
+				for k in 60:
+					Sim.step_car(ci, Sim.PHYS_DT, Sim.TUNING, ti)
+				turned.append(absf(Sim.wrap_angle(ci.va - h0)))
+			check(turned[0] < turned[1] * 0.6, "%s: the clear ice turns the car %.1f deg where the ice before it turns it %.1f" % [id + way, rad_to_deg(turned[0]), rad_to_deg(turned[1])])
 	# in the air: the nose follows the wheel, the path does not
 	var t := Sim.build_track(Tracks.by_id("mesa-dirt"))
 	var c := Sim.Car.new()
