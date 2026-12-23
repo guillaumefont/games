@@ -4,8 +4,8 @@ Vantage is an original low poly 3D vertical (portrait) shoot 'em up in Godot 4.7
 classic genre with third-person chase episodes. Guillaume asked for something "akin to Sky
 Force" (2026-11-23): take only the feel (tilted top-down camera, polished arcade action, permanent
 upgrades bought with collected currency). Never use Sky Force's name, art, enemies, levels or look,
-and no recreation of any existing game. Star Breaker (`../star-breaker`) is a separate shmup; don't
-merge the two.
+and no recreation of any existing game. Star Breaker was a separate shmup (removed from the repo
+2026-12-23); don't bring it back into Vantage.
 
 Design so far (prototype, 2026-11-23; Guillaume's calls in the PR #122 thread):
 - The original sector, now level 1-3 (see Campaign below): vertical waves, the **mid-boss** (top-down), more waves, then the **final boss**

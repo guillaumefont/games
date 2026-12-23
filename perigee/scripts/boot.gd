@@ -1,6 +1,7 @@
 extends Control
 ## Self-update, run before anything else on Android (the project's main scene). The same
-## updater as Star Breaker's (star-breaker/scripts/boot.gd), with Perigee's names and colours.
+## updater as Star Breaker's (removed 2026-12-23; star-breaker/scripts/boot.gd in git history),
+## with Perigee's names and colours.
 ##
 ## The APK is a shell: engine, manifest and project settings. Everything else (scripts,
 ## scenes, sounds) is a game pack that CI also publishes next to the APK, with update.json:

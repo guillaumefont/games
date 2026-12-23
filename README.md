@@ -5,7 +5,6 @@ Monorepo for Guillaume's games. The first three games were imported from their o
 | Folder | Original repository |
 | --- | --- |
 | [`tether-rally/`](tether-rally/) | [guillaumefont/tether-rally](https://github.com/guillaumefont/tether-rally) |
-| [`star-breaker/`](star-breaker/) | [guillaumefont/star-breaker](https://github.com/guillaumefont/star-breaker) |
 | [`aurite-front/`](aurite-front/) | [guillaumefont/aurite-front](https://github.com/guillaumefont/aurite-front) |
 | [`perigee/`](perigee/) | None: started here (2026-11-16) |
 | [`mer-des-brumes/`](mer-des-brumes/) | None: started here (2026-11-18) |
@@ -17,6 +16,8 @@ Monorepo for Guillaume's games. The first three games were imported from their o
 
 Use `git log -- <folder>` to see a game's history.
 
+Star Breaker (`star-breaker/`, imported from guillaumefont/star-breaker) was removed on 2026-12-23 when its development stopped; its code stays in the git history.
+
 ## Play
 
 All the games are published on one GitHub Pages site: https://guillaumefont.github.io/games/
@@ -24,7 +25,6 @@ All the games are published on one GitHub Pages site: https://guillaumefont.gith
 | Game | Main build | Pull request N |
 | --- | --- | --- |
 | Tether Rally | [`/games/tether-rally/`](https://guillaumefont.github.io/games/tether-rally/) | `/games/tether-rally/pr/N/` |
-| Star Breaker | [`/games/star-breaker/`](https://guillaumefont.github.io/games/star-breaker/) | `/games/star-breaker/pr/N/` |
 | Aurite Front | [`/games/aurite-front/`](https://guillaumefont.github.io/games/aurite-front/) | `/games/aurite-front/pr/N/` |
 | Perigee | [`/games/perigee/`](https://guillaumefont.github.io/games/perigee/) | `/games/perigee/pr/N/` |
 | Mer des Brumes | [`/games/mer-des-brumes/`](https://guillaumefont.github.io/games/mer-des-brumes/) | `/games/mer-des-brumes/pr/N/` |
@@ -41,7 +41,7 @@ change touches that game's folder (or its workflows):
 
 - `<game>-build.yml` exports Web and/or Android, publishes the build to its folder on the `gh-pages` branch,
   and comments a preview link on pull requests (removed when the PR closes).
-- `tether-rally-sim.yml`, `star-breaker-test.yml`, `aurite-front-sim.yml`, `perigee-test.yml`, `mer-des-brumes-test.yml`, `vantage-test.yml`, `grand-prix-de-gym-test.yml`, `skid-circuit-test.yml`, `quiet-hands-test.yml`, `zinc-test.yml` run the headless tests.
+- `tether-rally-sim.yml`, `aurite-front-sim.yml`, `perigee-test.yml`, `mer-des-brumes-test.yml`, `vantage-test.yml`, `grand-prix-de-gym-test.yml`, `skid-circuit-test.yml`, `quiet-hands-test.yml`, `zinc-test.yml` run the headless tests.
   Perigee is a Godot game too since 2026-11-16; its builds also publish the original web prototype under `prototype/`.
   Mer des Brumes (pirate naval battles, 2026-11-18) does the same with its web prototype.
   Vantage (vertical shmup with third-person chase episodes, 2026-11-23) and Grand Prix de Gym update themselves on Android like the others.
