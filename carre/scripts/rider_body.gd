@@ -214,6 +214,7 @@ func pose(r: Rider, at: Vector3, dt: float) -> void:
 	_spring = maxf(_spring - dt * 3.2, 0.0)
 	_grab = move_toward(_grab, 1.0 if r.air and r.air_time > 0.45 and r.vel.y > -7.0 else 0.0, dt * 4.0)
 	var want_c := 0.45 + clampf(r.speed / 28.0, 0.0, 1.0) * 0.2 + clampf(r.load - 1.0, -0.6, 1.0) * 0.22 - r.released * 0.4
+	want_c += r.press * 0.4
 	if r.air:
 		want_c = 0.85 if _spring < 0.45 else 0.0
 	want_c = clampf(want_c + _squash * 0.6, 0.0, 1.1)

@@ -27,6 +27,13 @@ func drag(x: float) -> void:
 	root.push_input(e, true)
 
 
+func pull(x: float, down: float) -> void:
+	var e := InputEventScreenDrag.new()
+	e.index = 0
+	e.position = Vector2(x, 1300.0 + down)
+	root.push_input(e, true)
+
+
 ## The deepest and the highest of the snow across the way, a metre behind the rider.
 func trace() -> Vector2:
 	var way := Vector2(g.rider.vel.x, g.rider.vel.z).normalized()
@@ -145,6 +152,28 @@ func _initialize() -> void:
 	check(g.state == Game.DONE and g.race.out[g.race.me] and g.hud._end_time.text == "DNF" and g.race.place_of(g.race.me) == 4, "into the net: a crash, DNF, last (state %d, %s)" % [g.state, g.hud._end_time.text])
 	g.wait()
 	check(not g.race.out[g.race.me] and g.state == Game.WAIT, "AGAIN starts afresh")
+	# the push at the gate: pulled down while it counts, let go early, on time or late
+	var speeds := {}
+	for t: float in [-0.5, -0.05, 0.05, 0.35]:
+		g.wait()
+		touch(w * 0.5, true)
+		g._process(0.0)
+		pull(w * 0.5, 80.0)
+		check(g.press() == 1.0 or t != 0.05, "pulling the thumb down presses")
+		var n := 0
+		var up := false
+		while n < 400 and (g.state == Game.COUNT or g.race.clock < 0.7):
+			n += 1
+			if not up and (g.count <= -t if g.state == Game.COUNT else g.race.clock >= t):
+				up = true
+				pull(w * 0.5, 0.0)
+			g._process(Game.STEP)
+			if g.state == Game.RUN and not speeds.has(t) and up and g.race.clock > maxf(t, 0.0) + 0.02:
+				speeds[t] = g.rider.speed
+		touch(w * 0.5, false)
+	check(speeds[-0.05] > 7.5 and speeds[0.05] > 7.5, "let go as the gate drops: a perfect push (%s)" % [speeds])
+	check(speeds[-0.5] < 4.5 and speeds[0.35] < speeds[0.05] and speeds[0.35] > 5.0, "too early hits the gate, late gives less")
+	g.wait()
 	g._on_room(2, [true, false, true, false], 0)
 	g.draw_frame(0.0)
 	check(g.race.me == 2 and g.people() == 2 and not g.race.hosting and "2 riders" in g.hud._gate.text, "online: someone else at the gate, and we sit where the server says")

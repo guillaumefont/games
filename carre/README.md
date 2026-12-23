@@ -7,6 +7,9 @@ Working title ("prendre de la carre": to get on edge).
 - Put your thumb down to start the race. Places nobody took are ridden by bots. Its place across the screen steers: the middle goes straight down, further out
   carves harder.
 - Lift it to jump: a small hop on plain snow, real air off a lip (blue lines). No steering in the air.
+- Pull your thumb down while the gate counts, and let it up as the gate drops: a timed push gets you out first.
+- Pump the rollers: pull down over the top and down the back of each one, let up before the next one rises. In
+  rhythm it gives speed; holding it down costs speed.
 - Banked turns are won up on the wall: ride high, then drop down off it for speed. The inside is shorter but
   scraped, and slows you.
 - On the big curves, ride up over the red ledge: you fly out behind it and come back down on the bank. Lift your
@@ -15,6 +18,6 @@ Working title ("prendre de la carre": to get on edge).
 - There is no brake: carve across the hill. Turn too hard and the board slides, which costs speed too.
 - Brushing a net costs speed. Run into one and you are tangled in it: a crash and a DNF. Other falls cost speed, not the run.
 
-Keyboard: arrows (or A/D) steer, Space jumps, R restarts.
+Keyboard: arrows (or A/D) steer, Down (or S) presses, Space jumps, R restarts.
 
 Racing other people needs the race server: see [`server/`](server/README.md).

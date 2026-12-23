@@ -22,6 +22,9 @@ What Guillaume asked for, mostly on a voice call:
 - "The best line is to start outside, come inside like a car track apex, it doesn't feel realistic": so riding high
   and dropping out wins (`Rider._bank`: `held`, `SCRAPED`, `SCRUB`). `tools/lines.gd` times each line; run it after
   any physics change, the 4.5 m line must stay the fastest or close to it.
+- Picked from a list we offered (2026-12-23): pumping the rollers, a timed gate start, a stronger sense of speed. The
+  press is the thumb pulled down from where it rests (`Game.press`), because lifting is the jump. `Rider._pump`,
+  `Game._gate_push`; `tools/pump.gd` times pumping early, late and never. Not picked: a ghost, online now.
 - "Just the time for now. We'll check style later." Later too: time attack against others, as in Skidit.
 - From Poudreuse, still true: no wind streaks, no blocky specks or rectangles in the snow, a high camera,
   a feel of slope and speed, a realistic rider with bent knees, no menu.

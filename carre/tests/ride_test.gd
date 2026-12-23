@@ -120,6 +120,17 @@ func _initialize() -> void:
 			check(gained > 1.5, "dropping off the wall gives speed (+%.0f km/h)" % (gained * 3.6))
 	check(lines[2] < lines[0] - 0.3 and lines[2] < lines[1] - 0.2, "the high line wins a banked turn (inside, middle, wall: %s)" % [lines])
 
+	# pumping the rollers: in rhythm it pays, held down it costs, never is in between
+	var over := []
+	for how: float in [1.0, 0.0, -1.0]:
+		var b := Bot.new()
+		var w := Rider.new(c)
+		w.speed = 5.0
+		while w.s < 110.0 and w.time < 20.0:
+			w.step(DT, b.steer(w), false, 1.0 if how < 0.0 else b.press(w) * how)
+		over.append(w.time)
+	check(over[0] < over[1] - 0.2 and over[1] < over[2] - 0.2, "pumping three rollers in rhythm, not at all, held down: %s s" % [over])
+
 	var one := run(0.0, true)
 	var two := run(0.0, true)
 	var links := run(3.0, true)

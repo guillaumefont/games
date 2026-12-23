@@ -12,7 +12,7 @@ extends RefCounted
 ## loads at once; run it again after any change here (`tests/course_test.gd` checks it was).
 
 const FILE := "res://assets/course.bin"
-const VERSION := 11
+const VERSION := 12
 const DROP_IN := 10.0         # where the rider waits (s)
 const RIM := 2.2              # the banks go on this far past the lane's edge, to a flat rim
 const NET := 3.4              # the nets stand this far past it
@@ -183,6 +183,11 @@ func bumps(s: float) -> float:
 	return y
 
 
+## How steeply the bumps rise (+) or fall (-) along the lane at s.
+func bump_slope(s: float) -> float:
+	return bumps(s + 0.5) - bumps(s - 0.5)
+
+
 ## Metres to the next real jump's lip.
 func lip_in(s: float) -> float:
 	for b in _bump:
@@ -283,6 +288,9 @@ func bake() -> void:
 				if b[0] == "table" and past < 0.0:
 					dye = maxf(dye, 1.0 - smoothstep(0.3, 1.1, absf(r.x - b[1] - b[3] + 0.8)))
 					dye = maxf(dye, 0.8 - smoothstep(0.2, 0.9, absf(r.x - b[1] - b[3] - b[4])))
+			# a line on top of every roller: from here, press
+				if b[0] == "roll" and past < 0.0:
+					dye = maxf(dye, 0.75 * (1.0 - smoothstep(0.2, 0.9, absf(r.x - b[1] - b[3] * 0.5))))
 			# and, as a negative dye, the ledge of the banks
 			if signf(r.y) == outside(r.x):
 				dye -= smoothstep(0.35, 0.6, bank(r.x)) * (1.0 - smoothstep(2.0, 5.0, absf(past - RIM)))

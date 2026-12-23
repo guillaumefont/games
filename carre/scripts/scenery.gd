@@ -40,6 +40,8 @@ const SUN := Vector3(-0.72, 0.42, -0.30)      # towards the sun: low, ahead on t
 const BLOCK := 90.0
 
 var course: Course
+var _bar: Node3D              # the start gate's flap
+var _drop: Tween
 
 
 func setup(c: Course) -> void:
@@ -49,6 +51,7 @@ func setup(c: Course) -> void:
 	_nets()
 	_panels()
 	_gate()
+	_markers()
 	_arch(c.finish, "FINISH", Color("e0523a"), 10.0)
 
 
@@ -285,6 +288,36 @@ func _block(root: Node3D, size: Vector3, at: Vector3, color: Color) -> void:
 	root.add_child(mi)
 
 
+## Thin flexible poles along the lane's edges, on the straights and inside the bends: what is close
+## and still is what shows how fast you go.
+func _markers() -> void:
+	for side: float in [-1.0, 1.0]:
+		var at := []
+		var s := 22.0
+		while s < course.finish:
+			if course.bank(s) < 0.15 or side != course.outside(s):
+				at.append(_beside(s, side * (course.at(course.cw, s) + 0.35)))
+			s += 7.0
+		var stick := CylinderMesh.new()
+		stick.top_radius = 0.035
+		stick.bottom_radius = 0.035
+		stick.height = 1.1
+		stick.radial_segments = 6
+		stick.rings = 1
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = stick
+		mm.instance_count = at.size()
+		for i in at.size():
+			mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, at[i] + Vector3(0, 0.45, 0)))
+		var m := StandardMaterial3D.new()
+		m.albedo_color = LEFT if side < 0.0 else RIGHT
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		mi.material_override = m
+		add_child(mi)
+
+
 ## The start gate: four padded stalls, one per rider (`Race.STALLS`).
 func _gate() -> void:
 	var s := Course.DROP_IN + 0.6
@@ -294,6 +327,25 @@ func _gate() -> void:
 	for u: float in [-4.4, -2.2, 0.0, 2.2, 4.4]:
 		_block(root, Vector3(0.35, 1.2, 1.9), Vector3(u, 0.5, 0.2), LEFT if u < 0.0 else RIGHT)
 		_block(root, Vector3(0.39, 0.16, 1.94), Vector3(u, 1.14, 0.2), Color.WHITE)
+
+
+	_bar = Node3D.new()
+	_bar.position = Vector3(0, -0.46, -1.15)       # on the ramp's snow, lower than the stalls
+	root.add_child(_bar)
+	for u: float in [-3.3, -1.1, 1.1, 3.3]:
+		_block(_bar, Vector3(1.8, 0.62, 0.07), Vector3(u, 0.36, 0), Color("f7d23e"))
+
+
+## The flap falls forward, and the race is on.
+func drop_gate() -> void:
+	_drop = create_tween()
+	_drop.tween_property(_bar, "rotation:x", -PI * 0.5 - 0.40, 0.12).set_ease(Tween.EASE_IN)
+
+
+func shut_gate() -> void:
+	if _drop:
+		_drop.kill()
+	_bar.rotation.x = 0.0
 
 
 func _arch(s: float, text: String, color: Color, half: float) -> void:

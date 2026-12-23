@@ -17,6 +17,10 @@ const BOARDS := [Color("f7f2e4"), Color("1fa7a0"), Color("e0523a"), Color("3a4db
 const NAMES := ["Blue", "Orange", "Green", "Pink"]
 const SKILL := [1.0, 1.25, 1.6]    # the bots' air drag, best first
 const WALLS := [4.6, 3.6, 2.4]     # how high they take the banks
+const PUMPS := [0.9, 0.6, 0.3]     # how hard they pump the rollers
+const PUSHES := [0.95, 0.65, 0.35] # and push off at the gate, give or take
+const GATE := 5.0                  # m/s out of the gate
+const PUSH := 3.4                  # and more with a perfect push
 const HANG := [-6.0, 2.0, 13.0]    # where each settles against the people (m behind)
 const STALE := 0.5                 # no word for longer than this: stop guessing ahead (s)
 
@@ -70,11 +74,19 @@ func line_up(my_seat := 1, seats := [], host := true) -> void:
 		if i != me:
 			_level[i] = order.pop_back()
 			b.wall = WALLS[_level[i]]
+			b.pump = PUMPS[_level[i]]
 
 
 func go() -> void:
-	for r in riders:
-		r.speed = 5.0
+	for i in SEATS:
+		riders[i].speed = GATE
+		if kind[i] == BOT:
+			push(i, clampf(PUSHES[_level[i]] + randf_range(-0.25, 0.1), 0.0, 1.0))
+
+
+## Off the gate: 0 no push, 1 a perfect one, below 0 too early and into the gate.
+func push(i: int, how: float) -> void:
+	riders[i].speed += PUSH * how
 
 
 func mine() -> Rider:
@@ -102,7 +114,7 @@ func all_over() -> bool:
 	return range(SEATS).all(over)
 
 
-func step(dt: float, steer: float, pop: bool) -> void:
+func step(dt: float, steer: float, pop: bool, press := 0.0) -> void:
 	clock += dt
 	var lead := -1.0               # how far the best of the people still in it is
 	for i in SEATS:
@@ -121,9 +133,9 @@ func step(dt: float, steer: float, pop: bool) -> void:
 		if kind[i] == BOT:
 			# good riders, held near the people so there is always someone to race
 			r.pace = SKILL[_level[i]] * (clampf(1.0 + (r.s - lead + HANG[_level[i]]) / 28.0, 0.75, 4.0) if lead >= 0.0 else 1.0)
-			r.step(dt, bots[i].steer(r), bots[i].pop(r))
+			r.step(dt, bots[i].steer(r), bots[i].pop(r), bots[i].press(r))
 		else:
-			r.step(dt, steer, pop)
+			r.step(dt, steer, pop, press)
 		if r.tangled:
 			out[i] = true
 		elif r.finished():

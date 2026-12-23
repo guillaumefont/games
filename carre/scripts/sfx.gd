@@ -107,6 +107,12 @@ func beep(last: bool) -> void:
 	_once(_beep, 0.35, 1.5 if last else 1.0)
 
 
+## A shove off the snow: the gate, a good pump.
+func push(how: float) -> void:
+	_dive = minf(_dive + 0.8 * how, 1.0)
+	_once(_hop, 0.25 + 0.35 * how, 0.75)
+
+
 func start() -> void:
 	for k in _loops:
 		if not _loops[k].playing:
@@ -118,10 +124,11 @@ func ride(r: Rider, dt: float, on: bool) -> void:
 	var bite := clampf(absf(r.side) / Rider.GRIP, 0.0, 1.3)
 	var slide := clampf(absf(r.slip) / 0.5, 0.0, 1.0)
 	var ground := 0.0 if r.air or not on else 1.0
-	_mix("edge", ground * v * (0.05 + 0.5 * bite + 0.3 * slide), 0.66 + 0.26 * v + 0.2 * bite - 0.26 * slide, dt)
+	# the edge sings higher the faster it cuts, and growls when it slides
+	_mix("edge", ground * v * (0.07 + 0.75 * bite + 0.4 * slide), 0.55 + 0.45 * v + 0.28 * bite - 0.35 * slide, dt)
 	_dive = maxf(minf(_dive + r.dropped * 0.5, 1.0) - dt * 1.4, 0.0)
 	_mix("rush", ground * v * (0.35 + 0.7 * _dive + 0.5 * bite + 0.6 * slide), 0.7 + 0.5 * v + 0.5 * _dive, dt)
-	_mix("wind", v * v * (0.95 if r.air else 0.55) if on else 0.0, 0.6 + 0.7 * v, dt)
+	_mix("wind", v * v * (1.1 if r.air else 0.65) if on else 0.0, 0.5 + 0.95 * v, dt)
 	if on and r.netted > 1.5:
 		_once(_thump, clampf(r.netted / 9.0, 0.3, 1.0), 1.5)
 	if on and r.bumped > 0.8:

@@ -1,7 +1,8 @@
 class_name Game
 extends Node3D
 ## One track, four riders, one thumb. Put the thumb down to call the race; its place across the
-## screen steers (middle: straight down, further out: a harder carve); lift it to jump. First home
+## screen steers (middle: straight down, further out: a harder carve); pull it down to press the legs
+## (pump a roller's back, or load for the push at the gate); lift it to jump. First home
 ## wins. A fall costs speed; a crash into a net is the end of the run (DNF).
 
 enum { WAIT, COUNT, RUN, DONE }
@@ -11,6 +12,10 @@ const BEAT := 0.7             # the start's countdown, three of these (s)
 const DEAD := 0.07            # half width of the middle that goes straight (of half a screen)
 const FULL := 0.80            # a full carve from here out
 const STEP := 1.0 / 60.0
+const PULL := 58.0            # how far down the thumb goes for a full press (of the 1440 screen)
+const PULL_DEAD := 14.0
+const PERFECT := 0.10         # s round the gate's drop for a perfect push
+const PUSH_LATE := 0.6        # after this there is nothing left to push for
 const SAVE := "user://carre.json"
 
 var course: Course
@@ -25,6 +30,7 @@ var autoplay: Bot             # tests, tools and CARRE_AUTOPLAY=1
 var line := PackedVector3Array()    # the way down so far: s, u, how clean
 
 var snow: Snow
+var scenery: Scenery
 var bodies: Array[RiderBody] = []
 var body: RiderBody:
 	get: return bodies[race.me]
@@ -37,7 +43,18 @@ var sfx: Sfx
 var hud: Hud
 var cam: Camera3D
 
-var _touches := {}            # finger -> x
+var said := ""                # a word on the last push or pump, for the HUD
+var said_at := -10.0
+var good_pumps := 0           # so far, ever: the hint goes away once it is learnt
+
+var _touches := {}            # finger -> place
+var _rest := 0.0              # the height the thumb rests at: pulling down is measured from here
+var _loaded := false          # pulled down before the gate dropped
+var _early := false
+var _pushed := false
+var _pump := 0.0              # m/s from the press under way
+var _kick := 0.0              # a burst of speed, opening the picture up
+var _rumble := 0.0
 var _order: Array[int] = []
 var _lifted := false          # a thumb came up since the last step
 var _dropped := false         # one went down
@@ -53,7 +70,6 @@ var _roll := 0.0
 var _cam_at := Vector3.ZERO
 var _shake := 0.0
 var _t := 0.0
-var _buzz := 0.0
 
 
 func _ready() -> void:
@@ -63,7 +79,7 @@ func _ready() -> void:
 	snow = Snow.new()
 	add_child(snow)
 	snow.setup(course)
-	var scenery := Scenery.new()
+	scenery = Scenery.new()
 	add_child(scenery)
 	scenery.setup(course)
 	for i in Race.SEATS:
@@ -107,6 +123,13 @@ func wait() -> void:
 	state = WAIT
 	called = false
 	hurry = 0.0
+	_loaded = false
+	_early = false
+	_pushed = false
+	_pump = 0.0
+	_kick = 0.0
+	said_at = -10.0
+	scenery.shut_gate()
 	_caught = 0.0
 	race.line_up()
 	net.join()                    # the server answers with a room, if there is one
@@ -185,6 +208,11 @@ func people() -> int:
 func drop_in() -> void:
 	state = RUN
 	race.go()
+	scenery.drop_gate()
+	if _early:
+		race.push(race.me, -0.45)       # bounced off the gate
+	elif _pushed:
+		_give_push(1.0)                 # let go a hair before it dropped
 	_lifted = false
 	sfx.start()
 	hud.show_state()
@@ -192,6 +220,7 @@ func drop_in() -> void:
 
 func _finish() -> void:
 	state = DONE
+	_save()
 	hud.record = false
 	if race.out[race.me]:
 		result = 0.0
@@ -208,7 +237,7 @@ func _finish() -> void:
 func _save() -> void:
 	var f := FileAccess.open(SAVE, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"best": best, "track": Course.stamp(), "goofy": goofy}))
+		f.store_string(JSON.stringify({"best": best, "track": Course.stamp(), "goofy": goofy, "pumps": good_pumps}))
 
 
 ## Regular (left foot in front) or goofy (right foot).
@@ -228,6 +257,7 @@ func _load() -> void:
 		var d = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
 		if d is Dictionary:
 			goofy = bool(d.get("goofy", false))
+			good_pumps = int(d.get("pumps", 0))
 			if int(d.get("track", 0)) == Course.stamp():
 				best = float(d.get("best", 0.0))
 
@@ -237,7 +267,8 @@ func _load() -> void:
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
 		if e.pressed:
-			_touches[e.index] = e.position.x
+			_touches[e.index] = e.position
+			_rest = e.position.y
 			_order.erase(e.index)
 			_order.append(e.index)
 			_dropped = true
@@ -247,7 +278,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			if _order.is_empty() and state == RUN:
 				_lifted = true
 	elif e is InputEventScreenDrag and _touches.has(e.index):
-		_touches[e.index] = e.position.x
+		_touches[e.index] = e.position
 	elif e is InputEventKey and e.pressed and not e.echo:
 		match e.physical_keycode:
 			KEY_SPACE, KEY_UP, KEY_W:
@@ -282,7 +313,57 @@ func thumb() -> float:
 	if _order.is_empty():
 		return 0.0
 	var w := get_viewport().get_visible_rect().size.x
-	return clampf((_touches[_order[-1]] - w * 0.5) / (w * 0.5), -1.0, 1.0)
+	return clampf((_touches[_order[-1]].x - w * 0.5) / (w * 0.5), -1.0, 1.0)
+
+
+## How far the thumb is pulled down from where it rests, 0 .. 1.
+func press() -> float:
+	if autoplay:
+		return autoplay.press(rider) if state >= RUN else 0.0
+	if thumb_down():
+		return clampf((_touches[_order[-1]].y - _rest - PULL_DEAD) / (PULL - PULL_DEAD), 0.0, 1.0)
+	return 1.0 if Input.is_physical_key_pressed(KEY_DOWN) or Input.is_physical_key_pressed(KEY_S) else 0.0
+
+
+## The resting height follows the thumb: at once upwards, slowly downwards (a tired thumb slides).
+func _settle_thumb(dt: float) -> void:
+	if thumb_down():
+		var y: float = _touches[_order[-1]].y
+		_rest = minf(_rest, y) if state == COUNT else minf(lerpf(_rest, y, 1.0 - exp(-0.35 * dt)), y)
+
+
+## The push at the gate: pull down while it counts, let go (up) as the gate drops.
+func _gate_push() -> void:
+	if _pushed:
+		return
+	var p := press()
+	if p > 0.6 and (state == COUNT or race.clock < 0.05):
+		_loaded = true
+	elif _loaded and p < 0.35:
+		_pushed = true
+		if state == COUNT and count > PERFECT:
+			_early = true
+			say("TOO EARLY")
+			_vibrate(40)
+		elif state == RUN:
+			_give_push(1.0 - clampf((race.clock - PERFECT) / (PUSH_LATE - PERFECT), 0.0, 1.0))
+	elif state == RUN and race.clock > PUSH_LATE:
+		_pushed = true
+		if _loaded:
+			say("TOO LATE")
+
+
+func _give_push(how: float) -> void:
+	race.push(race.me, how)
+	_kick = maxf(_kick, how)
+	say("PERFECT START" if how > 0.99 else ("GOOD START" if how > 0.5 else "LATE START"))
+	sfx.push(how)
+	_vibrate(int(20 + 40 * how))
+
+
+func say(what: String) -> void:
+	said = what
+	said_at = _t
 
 
 static func steer_at(o: float) -> float:
@@ -305,6 +386,8 @@ func _process(dt: float) -> void:
 	if state == WAIT and (_dropped or autoplay):
 		call_race()
 	elif state == COUNT:
+		_settle_thumb(dt)
+		_gate_push()
 		var beat := ceili(count / BEAT)
 		count -= dt
 		if ceili(count / BEAT) != beat:
@@ -327,7 +410,11 @@ func step() -> void:
 	var pop := _lifted or _hop_key or (autoplay != null and autoplay.pop(rider))
 	_lifted = false
 	_hop_key = false
-	race.step(STEP, steer(), pop)
+	_settle_thumb(STEP)
+	_gate_push()
+	# until the push is over the pulled thumb belongs to the gate
+	race.step(STEP, steer(), pop, press() if race.clock > PUSH_LATE else 0.0)
+	_count_pump()
 	net.tell(race, STEP)
 	powder.tick(STEP)
 	_odd = not _odd
@@ -358,10 +445,7 @@ func step() -> void:
 	if rider.down > Rider.DOWN_TIME - 0.001 and _caught <= STEP:
 		_shake = 1.0
 		_vibrate(80)
-	_buzz -= STEP
-	if absf(rider.side) > Rider.GRIP * 0.6 and _buzz <= 0.0:
-		_buzz = 0.11
-		_vibrate(8)
+	_feel(STEP)
 	if state == RUN:
 		line.append(Vector3(rider.s, rider.u, 1.0 if rider.air else 0.0))
 		if race.out[race.me]:
@@ -373,9 +457,34 @@ func step() -> void:
 	race.settle()
 
 
-func _vibrate(ms: int) -> void:
+## A press that is over: did it pay?
+func _count_pump() -> void:
+	_pump += rider.pumped
+	_kick = minf(_kick + maxf(rider.pumped, 0.0) * 0.35 + rider.dropped * 0.2, 1.0)
+	if rider.pumped == 0.0 and rider.press < 0.3:
+		if _pump > 0.45:
+			good_pumps += 1
+			sfx.push(0.5)
+			_vibrate(18)
+		_pump = 0.0
+
+
+func _vibrate(ms: int, hard := 0.5) -> void:
 	if OS.has_feature("mobile"):
-		Input.vibrate_handheld(ms, 0.5)
+		Input.vibrate_handheld(ms, clampf(hard, 0.05, 1.0))
+
+
+## The snow under the board, felt: a fine buzz that quickens with speed and hardens with the edge.
+func _feel(dt: float) -> void:
+	if rider.air or rider.down > 0.0 or rider.speed < 6.0:
+		return
+	_rumble -= dt * lerpf(4.0, 11.0, clampf(rider.speed / 26.0, 0.0, 1.0))
+	if _rumble <= 0.0:
+		_rumble = 1.0
+		var bite := clampf(absf(rider.side) / Rider.GRIP + absf(rider.slip), 0.0, 1.0)
+		var hard := 0.05 + 0.4 * bite + 0.25 * absf(rider.pumped) / STEP / 8.0
+		if hard > 0.12:
+			_vibrate(12, hard)
 
 
 func draw_frame(dt: float) -> void:
@@ -403,26 +512,29 @@ func _camera(at: Vector3, dt: float) -> void:
 		want = course.at(course.ch, rider.s)
 	_look = lerp_angle(_look, want, 1.0 - exp(-4.2 * dt))
 	var f := Vector3(sin(_look), 0, -cos(_look))
-	var back := lerpf(8.0, 7.4, fast) + 3.8 * _wide
-	var up := lerpf(6.4, 5.4, fast) + 1.2 * _wide
+	_kick = maxf(_kick - dt * 1.5, 0.0)
+	var burst := smoothstep(0.0, 1.0, _kick)
+	# faster: closer to the snow and wider open; a burst of speed leaves the camera behind for a moment
+	var back := lerpf(8.0, 6.7, fast) + 3.8 * _wide + 0.9 * burst
+	var up := lerpf(6.4, 4.7, fast) + 1.2 * _wide
 	if state == RUN:
 		_aside *= exp(-2.5 * dt)
 		_wide *= exp(-2.0 * dt)
 	at += Vector3(-f.z, 0, f.x) * _aside
 	var spot := at - f * back
 	# above the rider, and above the snow behind them
-	spot.y = maxf(at.y + up, course.height(spot.x, spot.z) + lerpf(3.4, 3.0, fast))
+	spot.y = maxf(at.y + up, course.height(spot.x, spot.z) + lerpf(3.4, 2.7, fast))
 	if _cam_at == Vector3.ZERO:
 		_cam_at = spot
 	_cam_at.x = spot.x
 	_cam_at.z = spot.z
 	_cam_at.y = lerpf(_cam_at.y + rider.vel.y * dt * (1.0 if state >= RUN else 0.0), spot.y, 1.0 - exp(-7.0 * dt))
 	_shake = maxf(_shake - dt * 2.6, 0.0)
-	var j := 0.012 * fast * (0.0 if rider.air else 1.0) + 0.16 * _shake * _shake
+	var j := (0.022 * fast * fast + 0.02 * absf(rider.slip)) * (0.0 if rider.air or state != RUN else 1.0) + 0.16 * _shake * _shake
 	cam.position = _cam_at + Vector3(sin(_t * 47.0), sin(_t * 61.0 + 1.0), 0) * j
 	var ahead := at + f * lerpf(6.0, 10.0, fast)
 	ahead.y = lerpf(at.y, course.height(ahead.x, ahead.z), 0.75) + 0.4
-	_roll = lerpf(_roll, -rider.side / Rider.GRIP * 0.09, 1.0 - exp(-4.0 * dt))
+	_roll = lerpf(_roll, -rider.side / Rider.GRIP * 0.14, 1.0 - exp(-4.5 * dt))
 	cam.look_at(ahead)
 	cam.rotate_object_local(Vector3.BACK, _roll)
-	cam.fov = lerpf(cam.fov, lerpf(66.0, 86.0, fast), 1.0 - exp(-3.0 * dt)) if state >= RUN else 66.0
+	cam.fov = lerpf(cam.fov, lerpf(66.0, 91.0, fast) + 7.0 * burst, 1.0 - exp(-5.0 * dt)) if state >= RUN else 66.0

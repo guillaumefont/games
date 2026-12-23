@@ -3,7 +3,7 @@ extends MultiMeshInstance3D
 ## Flying snow. Each puff is given its start, speed and birth once; the shader does the rest
 ## (drag, fall, growing, fading), so hundreds cost next to nothing.
 
-const COUNT := 1600
+const COUNT := 2200
 const SHADER := """
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
@@ -121,6 +121,8 @@ func from(r: Rider, dt: float, much := 1.0) -> void:
 		burst(r.pos, r.vel * 0.4 + n * 2.0, 24, 2.0, 0.4, 0.9, 0.8)
 	if r.dropped > 0.03:             # diving off the wall
 		burst(r.pos, r.vel * 0.6 + n * 1.6, 1 + int(r.dropped * 12.0), 1.3, 0.35, 0.8, 0.8)
+	if r.pumped > 0.02:
+		burst(r.pos, r.vel * 0.5 + n * 1.2, 1, 1.2, 0.3, 0.7, 0.8)
 	if r.released > 0.15:
 		burst(r.pos, r.vel * 0.45 + n * 2.5 * r.released, int(26 * r.released), 1.6, 0.4, 0.9, 0.85)
 	if r.air:
@@ -135,11 +137,11 @@ func from(r: Rider, dt: float, much := 1.0) -> void:
 	var slide := clampf(absf(r.slip) / 0.5, 0.0, 1.0)
 	var out := -signf(r.side)
 	var thin := smoothstep(0.35, 0.12, r.depth())      # less of a cloud, more of a spray, off the groomed lane
-	var owed: float = _owed.get(r, 0.0) + (0.8 + 4.2 * bite * bite + 3.0 * slide) * pace * dt * 60.0 * much
+	var owed: float = _owed.get(r, 0.0) + (1.1 + 5.0 * bite * bite + 3.4 * slide) * pace * dt * 60.0 * much
 	_owed[r] = fmod(owed, 1.0)
 	for i in int(owed):
-		var hard := _rng.randf() < 0.42 * bite + 0.3 * slide + 0.25 * thin * bite
-		var push := (1.0 + 4.6 * bite + 3.0 * slide) * pace
+		var hard := _rng.randf() < 0.55 * bite + 0.35 * slide + 0.25 * thin * bite
+		var push := (1.0 + 5.8 * bite + 3.6 * slide) * pace
 		var at := r.pos + right * (out * _rng.randf_range(0.1, 0.4) if bite > 0.12 else _rng.randf_range(-0.3, 0.3)) \
 			+ f * _rng.randf_range(-0.7, 0.5) - f * r.speed * dt * _rng.randf()
 		var v := f * r.speed * _rng.randf_range(0.35, 0.75) + right * out * push * _rng.randf_range(0.4, 1.0) * smoothstep(0.05, 0.3, bite) \
@@ -147,4 +149,4 @@ func from(r: Rider, dt: float, much := 1.0) -> void:
 		if hard:
 			puff(at, v * 1.1, _rng.randf_range(0.05, 0.13), _rng.randf_range(0.5, 1.0), 0.0)
 		else:
-			puff(at, v, _rng.randf_range(0.25, 0.6) * (0.6 + 0.9 * bite) * (1.0 - 0.3 * thin), _rng.randf_range(0.6, 1.3), _rng.randf_range(0.7, 1.0))
+			puff(at, v, _rng.randf_range(0.25, 0.6) * (0.6 + 0.8 * bite) * (1.0 - 0.4 * thin), _rng.randf_range(0.6, 1.3), _rng.randf_range(0.7, 1.0))

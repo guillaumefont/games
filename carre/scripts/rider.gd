@@ -37,6 +37,10 @@ const BODY := 0.5             # a rider's half width when they touch (m)
 const SCRAPED := 0.30         # grip lost on the inside of a banked turn, where everyone has scraped the snow off
 const SCRUB := 3.0            # and what a full arc there costs (m/s2)
 const WALL := 5.0             # m/s from dropping off the top of a bank to its foot
+const PUMP := 7.5             # m/s2 from pressing down the back of a bump, and nearly lost pressing up its front
+const PUMP_TIME := 0.5        # how long one press pushes (s)
+const REACH := 14.0           # m/s2 down, pressing just after a roller threw the board off
+const ABSORB := -3.6          # STICK with the legs pressing: the board stays down over a roller
 const LATE := 0.14            # a pop this long after leaving a lip still counts (s)
 
 var course: Course
@@ -52,6 +56,8 @@ var side := 0.0               # sideways push of the edges (m/s2, right +)
 var charge := 0.0
 var wall := 0.0               # height of the bank under the board, 0 at its foot .. 1 near the ledge
 var held := 0.0               # 0 .. 1: how much of it is stored, to come back as speed on the way down
+var press := 0.0              # 0 .. 1: the thumb pulled down, legs pressing the board into the snow
+var spring := 1.0             # what the legs have left to push with; comes back when they are released
 var air := false
 var air_time := 0.0
 var tangled := false          # crashed in a net: this run is over
@@ -70,6 +76,7 @@ var air_total := 0.0
 # what happened in this step, for the body, the snow and the sounds
 var landed := 0.0             # impact m/s
 var released := 0.0           # charge given back
+var pumped := 0.0             # m/s gained (or lost, -) on a bump
 var dropped := 0.0            # m/s gained coming down off a bank
 var popped := 0.0             # m/s jumped up
 var netted := 0.0             # m/s into the nets
@@ -118,6 +125,8 @@ func place(at_s: float, v: float, at_u := 0.0) -> void:
 	charge = 0.0
 	wall = 0.0
 	held = 0.0
+	press = 0.0
+	spring = 1.0
 	air = false
 	air_time = 0.0
 	ledge = 0.0
@@ -184,11 +193,13 @@ func _pop() -> void:
 	_can_pop = false
 
 
-## `pop` is true in the step where the thumb is lifted.
-func step(dt: float, steer: float, pop := false) -> void:
+## `pop` is true in the step where the thumb is lifted, `down_` is how far it is pulled down.
+func step(dt: float, steer: float, pop := false, down_ := 0.0) -> void:
+	press = down_
 	landed = 0.0
 	released = 0.0
 	dropped = 0.0
+	pumped = 0.0
 	popped = 0.0
 	netted = 0.0
 	bumped = 0.0
@@ -389,6 +400,7 @@ func _ride(dt: float) -> void:
 	a -= SCRUB * inside * (side / GRIP) * (side / GRIP)
 	a -= SLIDE * sin(absf(slip)) * minf(speed / 6.0, 1.0)
 	speed = maxf(speed + a * dt, 0.0)
+	_pump(dt)
 
 	# an arc that holds charges; changing edge gives it back
 	var clean := 1.0 - smoothstep(0.08, 0.3, absf(slip))
@@ -409,8 +421,8 @@ func _ride(dt: float) -> void:
 	vel = _along(dir, n) * speed
 	var next := pos + vel * dt
 	var m := course.normal(next.x, next.z)
-	var press := (G * n.y - vel.dot(m - n) / dt) / G
-	if press < STICK and speed > 7.0:
+	var push := (G * n.y - vel.dot(m - n) / dt) / G
+	if push < lerpf(STICK, ABSORB, press) and speed > 7.0:
 		air = true
 		air_time = 0.0
 		load = 0.0
@@ -419,10 +431,26 @@ func _ride(dt: float) -> void:
 			vel = before.normalized() * speed
 		pos += vel * dt
 		return
-	load = lerpf(load, clampf(press, 0.0, 3.0), 1.0 - exp(-14.0 * dt))
+	load = lerpf(load, clampf(push, 0.0, 3.0), 1.0 - exp(-14.0 * dt))
 	pos = next
 	pos.y = course.height(pos.x, pos.z)
 	_normal = m
+
+
+## Pumping: press as the board goes over the top of a bump and down its back, let go before the next
+## one rises. A press only pushes for as long as the legs last, so it is the rhythm that pays:
+## holding it down costs as much on the way up as it gives.
+func _pump(dt: float) -> void:
+	if press < 0.3:
+		spring = minf(spring + dt / 0.3, 1.0)
+		return
+	var slope := course.bump_slope(s) * (1.0 - smoothstep(0.0, Course.RIM, absf(u) - course.at(course.cw, s)))
+	if slope < -0.015 and spring > 0.0:
+		pumped = PUMP * press * minf(-slope / 0.16, 1.2) * dt * (1.0 - smoothstep(FAST - 3.0, FAST + 3.0, speed))
+	elif slope > 0.0:
+		pumped = -PUMP * 0.7 * press * minf(slope / 0.16, 1.2) * smoothstep(0.06, 0.13, slope) * dt
+	speed = maxf(speed + pumped, 2.0)
+	spring = maxf(spring - press * dt / PUMP_TIME, 0.0)
 
 
 ## Banked turns are ridden up on the wall, not cut like a car's apex (Guillaume, 2026-12-23): the wall
@@ -454,6 +482,8 @@ func _fly(dt: float) -> void:
 	slip = lerpf(slip, 0.0, 1.0 - exp(-4.0 * dt))
 	charge = maxf(charge - 0.8 * dt, 0.0)
 	vel.y -= G * dt
+	if press > 0.0 and _sprung == 0.0 and ledge == 0.0 and pos.y - course.height(pos.x, pos.z) < 0.9:
+		vel.y -= REACH * press * dt        # thrown off a roller: the legs reach for its back
 	vel *= 1.0 - AIR * vel.length() * dt
 	if ledge != 0.0:
 		_out = maxf(_out - _back * dt, -5.0)

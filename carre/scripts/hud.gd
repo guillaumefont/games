@@ -11,6 +11,7 @@ var updater: Updater
 
 var _place: Label
 var _count: Label
+var _say: Label
 var _gate: Label
 var _clock: Label
 var _speed: Label
@@ -57,7 +58,8 @@ func setup(g: Game) -> void:
 
 	_rail = Control.new()
 	_rail.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	_rail.offset_top = -190
+	_rail.offset_top = -330        # room under the thumb to pull it down
+	_rail.offset_bottom = -110
 	_rail.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_rail.draw.connect(_draw_rail)
 	root.add_child(_rail)
@@ -67,6 +69,11 @@ func setup(g: Game) -> void:
 	_count.offset_top = 300
 	root.add_child(_count)
 
+	_say = _on_snow(UI.label("", 52, 900, Color.WHITE))
+	_say.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	_say.offset_top = 610
+	root.add_child(_say)
+
 	_start = _column(root, Control.PRESET_TOP_WIDE)
 	_start.offset_top = top + 60
 	_start.add_child(_on_snow(UI.label("CARRE", 128, 900, Color.WHITE)))
@@ -74,8 +81,8 @@ func setup(g: Game) -> void:
 	_start.add_child(_best)
 	var how := _column(root, Control.PRESET_BOTTOM_WIDE)
 	how.name = "How"
-	how.offset_top = -575
-	how.offset_bottom = -200
+	how.offset_top = -612
+	how.offset_bottom = -290
 	_gate = _on_snow(UI.label("", 36, 800, Color("ffe27a")))
 	how.add_child(_gate)
 	for t in ["Thumb down to drop in", "Slide left or right to carve", "Ride high on the banks, then dive", "Lift to jump, best off a lip or a red ledge"]:
@@ -208,6 +215,7 @@ func show_state() -> void:
 	_start.get_meta("how").visible = s == Game.WAIT
 	_end.visible = s == Game.DONE
 	_stance.text = "GOOFY: right foot first" if game.goofy else "REGULAR: left foot first"
+	_say.visible = s == Game.COUNT or s == Game.RUN
 	_place.visible = s == Game.RUN
 	_count.visible = s == Game.COUNT or s == Game.RUN
 	_clock.visible = s == Game.RUN
@@ -254,6 +262,17 @@ func _at_the_gate() -> String:
 	return ""
 
 
+## What to do now, until it is learnt, or how the last push went.
+func _word() -> String:
+	if game._t - game.said_at < 1.1:
+		return game.said
+	if game.state == Game.COUNT and not game._pushed:
+		return "Hold..." if game._loaded else "Pull your thumb down"
+	if game.state == Game.RUN and game.good_pumps < 4 and game.race.clock > 2.0 and game.rider.s < 105.0:
+		return "Pull down over each roller\nLet up before the next"
+	return ""
+
+
 func refresh(_dt: float) -> void:
 	if game.state == Game.WAIT:
 		_gate.text = _at_the_gate()
@@ -261,6 +280,7 @@ func refresh(_dt: float) -> void:
 		_count.text = str(ceili(game.count / Game.BEAT))
 	elif game.state == Game.DONE:
 		_standings()
+	_say.text = _word()
 	if game.state == Game.RUN:
 		_count.text = "GO" if game.race.clock < 0.8 else ""
 		_place.text = "DNF" if game.race.out[game.race.me] else nth(game.race.place_of(game.race.me))
@@ -284,8 +304,10 @@ func _draw_rail() -> void:
 	_rail.draw_line(Vector2(w * 0.5 - half, y), Vector2(w * 0.5 + half, y), ink, 6.0, true)
 	_rail.draw_line(Vector2(w * 0.5, y - 18), Vector2(w * 0.5, y + 18), ink, 6.0, true)
 	var x := w * 0.5 + game.thumb() * w * 0.5
+	var down := game.press()
+	y += down * Game.PULL
 	if game.thumb_down():
-		_rail.draw_circle(Vector2(x, y), 46.0, Color(1, 1, 1, 0.55), true, -1.0, true)
+		_rail.draw_circle(Vector2(x, y), 46.0, Color(1, 1, 1, 0.55).lerp(Color("ffd54a"), down), true, -1.0, true)
 		_rail.draw_circle(Vector2(x, y), 46.0, Color(UI.INK, 0.5), false, 4.0, true)
 	else:
 		_rail.draw_circle(Vector2(w * 0.5, y), 46.0, Color(UI.INK, 0.35), false, 5.0, true)

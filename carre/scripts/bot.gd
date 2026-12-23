@@ -10,6 +10,8 @@ var jumps := false
 var others: Array[Rider] = []     # a race: go round these
 var line := 0.0                   # metres off the usual line, on the way to `keep`
 var keep := 0.0
+var pump := 1.0                   # how well it pumps the rollers: 0 not at all, 1 on every one
+var late := 0.0                   # and how late (s)
 var _side := 1.0
 
 
@@ -39,6 +41,13 @@ func steer(r: Rider) -> float:
 ## Lift the thumb now? Just before a kicker's lip.
 func pop(r: Rider) -> bool:
 	return jumps and not r.air and r.speed > 12.0 and r.course.lip_in(r.s) < r.speed * 0.08
+
+
+## The thumb pulled down: over the top of a roller and down its back.
+func press(r: Rider) -> float:
+	var c := r.course
+	var s := r.s + (0.04 - late) * r.speed
+	return pump if c.bumps(s) > 0.08 and c.bump_slope(s) < 0.05 and c.lip_in(r.s) > 40.0 else 0.0
 
 
 ## Moves the line over to pass whoever is just ahead, on the side with more room.
