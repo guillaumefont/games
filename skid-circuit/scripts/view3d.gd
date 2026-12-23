@@ -214,6 +214,7 @@ func _build() -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	var night := world.night != null
+	var throw: Vector2 = SUN if night else world.theme.get("sun", SUN)
 	env.ambient_light_color = Night.AMBIENT if night else Color.WHITE
 	env.ambient_light_energy = 1.0 if night else AMBIENT
 	var we := WorldEnvironment.new()
@@ -221,14 +222,19 @@ func _build() -> void:
 	add_child(we)
 	cam.environment = env
 	sun = DirectionalLight3D.new()
-	sun.light_energy = 0.0 if night else SUN_ENERGY * (SUN_COMPAT if RenderingServer.get_current_rendering_method() == "gl_compatibility" else 1.0)
+	var compat := RenderingServer.get_current_rendering_method() == "gl_compatibility"
+	sun.directional_shadow_max_distance = 220.0
+	sun.light_energy = 0.0 if night else SUN_ENERGY * (SUN_COMPAT if compat else 1.0)
+	if world.theme.has("shade") and not night:
+		_tint_shade(world.theme.shade, throw, compat)
+		sun.directional_shadow_max_distance = 160.0  # just past the picture's far edge: finer shadow edges
+		sun.directional_shadow_fade_start = 0.95
 	sun.shadow_enabled = not night
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = 220.0
 	sun.shadow_blur = 1.5
 	sun.visible = not night
 	# light travelling down and toward +x, +y on the map: a metre of height throws SUN of shadow
-	var d := Vector3(SUN.x, -1.0, SUN.y).normalized()
+	var d := Vector3(throw.x, -1.0, throw.y).normalized()
 	sun.look_at_from_position(Vector3.ZERO, d, Vector3.UP if absf(d.y) < 0.99 else Vector3.FORWARD)
 	add_child(sun)
 	_build_ground()
@@ -238,10 +244,27 @@ func _build() -> void:
 	elif t.over.count(1) > 0:
 		_build_bridges()
 	_build_scenery()
+	if world.theme.get("tall_trees", false) and not night:
+		_build_tall_trees(throw)
 	_build_stand_and_crowd()
 	_build_track_furniture()
 	if night:
 		_build_lamps()
+
+
+## Coloured shade: each colour keeps its share of `shade` (linear) out of the sun, and the sun brings only
+## what the shade lacks, so sunlit ground still comes back at its 2D colour.
+func _tint_shade(shade: Color, throw: Vector2, compat: bool) -> void:
+	env.ambient_light_color = shade.linear_to_srgb()
+	env.ambient_light_energy = 1.0
+	var lit := Color(1.0 - shade.r, 1.0 - shade.g, 1.0 - shade.b)
+	if compat:
+		# the phones' and the web's renderer adds the sun to the picture after gamma, not before
+		for k in 3:
+			lit[k] = pow(1.0 - pow(shade[k], 1.0 / 2.2), 2.2) * 1.2
+	var most := maxf(lit.r, maxf(lit.g, lit.b))
+	sun.light_color = Color(lit.r / most, lit.g / most, lit.b / most).linear_to_srgb()
+	sun.light_energy = most * sqrt(1.0 + throw.length_squared())  # a low sun spreads over more ground
 
 
 func _build_ground() -> void:
@@ -877,6 +900,101 @@ func _build_scenery() -> void:
 				lathe(st, p, [[0.32, 0.0], [0.28, hb + 0.4]], trunk_col, 5, turn)
 			lathe(st, p, rings, col, 11, turn)
 	_mesh_node(st, vcol_mat())
+
+
+## Tall trees behind the tyre walls on the sun's side, so their shadows fall across the road (by day,
+## themes with "tall_trees"). Each crown is a few round clumps; its shadow is thrown by a scatter of leaf
+## clusters instead, so it has a broken edge and flecks of sun in it. None where a crown would hide the
+## road from the race camera.
+func _build_tall_trees(throw: Vector2) -> void:
+	var t := world.track
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(t.def.id) + 29
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var leaves := SurfaceTool.new()
+	leaves.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var cols: Array = world.theme.props
+	var stand: Node2D = world.stand_node()
+	var zones: Array = world.props_node().avoid
+	var boards := World.CornerSigns.spots(t)
+	var placed: Array[Vector2] = []
+	var to_sun := -throw.normalized()
+	var step := maxi(1, roundi(4.0 / t.ds))
+	for i in range(0, t.n, step):
+		for sg in [-1.0, 1.0]:
+			var out := (t.pos(i, sg) - t.pos(i, 0.0)).normalized()
+			if out.dot(to_sun) < 0.35 or sin(i * t.ds / 17.0 + sg) < -0.6:
+				continue  # the shadow would miss the road; or a gap between two groves
+			var r := rng.randf_range(3.2, 5.0)
+			var h := rng.randf_range(8.0, 10.5)  # the crown's middle
+			var p := t.pos(i, sg * (t.wall_at[i] + 1.5 + r * 0.6 + rng.randf_range(0.5, 4.5)))
+			if Sim.locate(t, p.x, p.y)[2] < t.wall + 2.0 + r * 0.5:
+				continue
+			if placed.any(func(q: Vector2) -> bool: return q.distance_to(p) < 5.5):
+				continue
+			if zones.any(func(z: Array) -> bool: return p.distance_to(z[0]) < z[1] + r + 3.0):
+				continue
+			if boards.any(func(q: Vector2) -> bool: return q.distance_to(p) < r + 3.0):
+				continue
+			if stand and p.distance_to(stand.position) < 42.0:
+				continue
+			if _hides_road(p, h + r * 0.5, r):
+				continue
+			placed.append(p)
+			var col: Color = cols[rng.randi() % cols.size()]
+			lathe(st, p, [[0.42, 0.0], [0.3, h]], Color("#5b4532"), 6)
+			for k in 5:
+				var a := TAU * k / 4.0 + rng.randf()
+				var off := Vector2(cos(a), sin(a)) * r * (0.0 if k == 4 else 0.52)
+				var cr := r * (0.72 if k == 4 else rng.randf_range(0.5, 0.64))
+				var rings := []
+				for e in [-1.3, -0.7, 0.0, 0.5, 0.95, 1.3, PI / 2.0]:
+					rings.append([cr * cos(e), cr * 0.85 * sin(e)])
+				lathe(st, p + off, rings, col.lightened(0.08 if k == 4 else rng.randf() * 0.05), 10, a, h + (r * 0.35 if k == 4 else rng.randf_range(-0.6, 0.4)))
+			for k in 56:
+				var a := rng.randf() * TAU
+				var off := Vector2(cos(a), sin(a)) * r * 1.15 * pow(rng.randf(), 0.6)
+				var c := v3(p + off, h + rng.randf_range(-1.2, 1.2))
+				var lr := rng.randf_range(0.45, 1.15)
+				var turn := rng.randf() * TAU
+				for q in 5:
+					var a0 := turn + TAU * q / 5.0
+					var a1 := turn + TAU * (q + 1) / 5.0
+					leaves.set_normal(Vector3.UP)
+					for v in [c, c + Vector3(cos(a0), 0.0, sin(a0)) * lr, c + Vector3(cos(a1), 0.0, sin(a1)) * lr]:
+						leaves.add_vertex(v)
+	if placed.is_empty():
+		return
+	var crown := vcol_mat()
+	crown.cull_mode = BaseMaterial3D.CULL_FRONT  # lathe winds its facets inward: this shows their outsides
+	_mesh_node(st, crown, false)
+	var m := StandardMaterial3D.new()
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_mesh_node(leaves, m).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+
+
+## Whether something r metres round and h up at p covers any road in the race camera's picture, from
+## anywhere on the 100 m before it. The camera at racing speed (see _place_camera and
+## World.update_camera): about EYE_BACK metres behind the car and EYE_H up.
+const EYE_BACK := 36.0
+const EYE_H := 62.0
+
+
+func _hides_road(p: Vector2, h: float, r: float) -> bool:
+	var t := world.track
+	var step := maxi(1, roundi(16.0 / t.ds))
+	for i in range(0, t.n, step):
+		var car := t.pos(i, 0.0)
+		var fwd := Vector2(t.tx[i], t.ty[i])
+		var ahead := (p - car).dot(fwd)
+		if ahead < -25.0 or ahead > 75.0 or absf((p - car).cross(fwd)) > 45.0:
+			continue
+		var eye := car - fwd * EYE_BACK
+		var seen := eye + (p - eye) * EYE_H / (EYE_H - h)
+		if Sim.locate(t, seen.x, seen.y)[2] < t.half + r:
+			return true
+	return false
 
 
 func _build_stand_and_crowd() -> void:
