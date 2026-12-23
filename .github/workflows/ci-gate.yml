@@ -43,7 +43,6 @@ jobs:
             fi
           }
           add_game tether-rally "Tether Rally builds" "Tether Rally headless sim"
-          add_game star-breaker "Star Breaker builds" "Star Breaker headless test"
           add_game aurite-front "Aurite Front builds" "Aurite Front headless sim"
           add_game perigee "Perigee builds" "Perigee headless test"
           add_game mer-des-brumes "Mer des Brumes builds" "Mer des Brumes headless test"
