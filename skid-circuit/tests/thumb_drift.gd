@@ -9,6 +9,9 @@ extends RefCounted
 ## model gets the habits that suit it best: a player learns the car.
 
 ## model: a garage car to drive (its class and ratings), else the track's main class as tuned.
+static var trace: Variant = null  # tools: an Array to get [track sample, slide, wheel, speed] each frame
+
+
 static func drive(def: Dictionary, tuning: Dictionary, p: Dictionary, seed := 1, laps := 2, model := -1) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
@@ -56,6 +59,12 @@ static func drive(def: Dictionary, tuning: Dictionary, p: Dictionary, seed := 1,
 				# (2026-12-23: a drift is thrown, then it holds) not sideways yet: a hard swing in
 				if c.body_slip * dir < 0.2 and err * dir > 0.0:
 					aim = dir * p.get("throw", 0.75)
+				# a hairpin coming up too fast: full lock, the brake, as the rivals do (Drift.hairpin_ahead)
+				for j in range(0, roundi(c.s * p.get("hairpin_s", 1.0) / t.ds), 3):
+					var tight: float = t.curv[(c.idx + j) % t.n]
+					if absf(tight) > 1.0 / 24.0 and signf(tight) == dir and c.s > sqrt(Drift.HAIRPIN_G / absf(tight)) + 1.0:
+						aim = dir
+						break
 			elif absf(c.body_slip) > 0.17:
 				# out of the bend and still sideways: let go, with a touch of countersteer (a hard one
 				# throws it into the walls), and the slide runs out
@@ -67,6 +76,8 @@ static func drive(def: Dictionary, tuning: Dictionary, p: Dictionary, seed := 1,
 		c.in_steer = wheel
 		c.in_analog = true
 		var ev := Sim.step_race(race, dt)
+		if trace != null:
+			trace.append([c.idx, c.body_slip, wheel, c.s])
 		for e in d.step(c, dt):
 			if e.type == "lost":
 				res["lost_" + e.why] = res.get("lost_" + e.why, 0) + 1

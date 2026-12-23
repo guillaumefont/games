@@ -478,6 +478,19 @@ Many TUNING keys of the old model are still read by it (`wheel_from_*`, `angle_f
   `clean_want` reads the slide angle itself, so the rivals' planner gets it for free (`Drift._drift_wheel` throws
   then eases, `Drift._straighten` countersteers out). The orange marks on the touch wheel sit at the car's own
   `wheel_from`. The test thumb (`tests/thumb_drift.gd`) throws too, and does best when it mostly lets go at the exit.
+- **The wheel draws the arc** (Guillaume, 2026-12-23, after playing the above: "Drift is not yet ok", "either I don't
+  drift and I cannot turn around corners, or I drift and turn too much, right inside the curve"). Tracing the test
+  thumb bend by bend (`tools/probe/drift_trace.gd`) showed it: sideways tyres always pulled as hard as they could, so
+  every drift cut inside and was let go and thrown again, 4-7 slides a long bend, sideways half of it, at ~48 km/h.
+  - Drifting: the side force follows the wheel, `arc_lo` with a light one to all of it at full lock. Thrown to ~38
+    degrees then eased, the angle comes down at `ease` while the arc opens at once.
+  - Pace: the scrub fades with speed squared under `scrub_full`, so a drift settles at a pace instead of stalling, and
+    the asked angle only fades under `slow_to` (10 m/s, was 16). Full lock lifts the throttle (`lift` 0.7, as the 4th
+    power of the depth): the brake for a hairpin.
+  - Gripping: rolling tyres hold `grip_peak` x what sliding ones do, linear in the wheel (`grip_curve` 1), and leaning
+    on them costs speed (`grip_drag`), so a hard grip turn slows into its arc. All from the wheel, never the track.
+  - `tests/drift_test.gd` holds it to this: at most 2.5 slides a bend and sideways 65% of it on long bends. **Check a
+    handling change with the trace, not only trips off and scores: those were fine while the drift was broken.**
 - **Pickups and buggies slide more** (same day: "Pickups don't slide enough on the ice", "Same for dirt"): `slide`,
   `catch` and `drift_delay`, which made them loose, are not read by this model on the touch wheel, so they drove
   like the ice and rally cars. They now set `wheel_from`, `let_go`, `hold` and `spin`: thrown with less wheel,

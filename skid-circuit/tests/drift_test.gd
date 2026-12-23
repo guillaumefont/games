@@ -413,6 +413,39 @@ func thumb() -> void:
 	check(avg > 40.0 and avg < 80.0, "the judges give the thumb's bends %.0f / 100 on average" % avg)
 	var tg := Drift.MEDAL_SHARE
 	check(share > tg[0] * 0.8 and share < tg[2], "the thumb scores %.2f of par: around bronze (%.2f), under gold (%.2f)" % [share, tg[0], tg[2]])
+	# one throw carries a bend (Guillaume, 2026-12-23: "Drift is not yet ok. Did you simulate
+	# racing?"): on the long bends of Mesa the same thumb used to throw the car four to seven times a
+	# bend, sideways half of it, down to 48 km/h
+	for id in ["mesa", "mesa-dirt", "frozenlake"]:
+		var log := []
+		ThumbDrift.trace = log
+		ThumbDrift.drive(Tracks.by_id(id), tuning, {"line": 3.0, "mid": 1.0, "look_s": 0.9}, 1)
+		ThumbDrift.trace = null
+		var t := Sim.build_track(Tracks.by_id(id))
+		var zl := Drift.zones(t)
+		var zm := Drift.zone_map(t)
+		var bends := 0; var slides := 0; var inside := 0; var sideways := 0
+		var cur := -1
+		var on := false
+		for e: Array in log:
+			var z := zm[e[0]]
+			if z != cur:
+				cur = z
+				on = false
+				if z >= 0:
+					bends += 1
+			if z < 0:
+				continue
+			var ang: float = rad_to_deg(e[1] * zl[z].dir)
+			inside += 1
+			if ang > 15.0:
+				sideways += 1
+				if not on:
+					slides += 1
+				on = true
+			elif ang < 8.0:
+				on = false
+		check(slides <= bends * 2.5 and sideways > inside * 0.65, "%s: a thrown drift carries the bend (%.1f slides a bend, sideways %d%% of it)" % [id, slides / float(bends), 100 * sideways / inside])
 	# dirt (Guillaume, 2026-12-13: "It's too hard to stay on track on dirt"): a clumsy thumb leaves
 	# the dirt road no more often than the tarmac one. Since 2026-12-20 (one-curve wheel, slower
 	# launch) the tarmac got easier for this thumb (7.5 -> ~4.9 trips) while dirt stayed where it was
