@@ -19,6 +19,16 @@ Rule from Guillaume, 2026-11-15. It replaces the older per-game merge rules.
 - This allows merging your own PRs only. A PR that Guillaume said to hold, or someone else's PR, still waits
   for Guillaume's go-ahead.
 
+## Build and ship by default
+
+Rule from Guillaume, 2026-12-23, for every game: "unless specified otherwise, just build and push to production.
+If instructed differently, of course, act accordingly."
+
+- Once a plan or change is ready, build it, open the PR and merge it to `main` under the merge rules above (all
+  checks green) without asking "shall I build it?" first. Report what changed with its preview; if he doesn't
+  like it, roll it back.
+- When he says to wait, show a plan first, or hold a PR, do that instead.
+
 ## Resolving merge conflicts
 
 Rule from Guillaume, 2026-11-17.
