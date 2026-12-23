@@ -78,7 +78,7 @@ func setup(g: Game) -> void:
 	how.offset_bottom = -200
 	_gate = _on_snow(UI.label("", 36, 800, Color("ffe27a")))
 	how.add_child(_gate)
-	for t in ["Thumb down to drop in", "Slide left or right to carve", "Ride high on the banks, then drop out fast", "Lift to jump, best off a lip or a red ledge"]:
+	for t in ["Thumb down to drop in", "Slide left or right to carve", "Ride high on the banks, then dive", "Lift to jump, best off a lip or a red ledge"]:
 		how.add_child(_on_snow(UI.label(t, 36, 700, Color.WHITE)))
 	how.visibility_changed.connect(func(): pass)
 	_start.set_meta("how", how)
