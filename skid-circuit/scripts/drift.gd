@@ -622,6 +622,10 @@ static func _plan(c: Ctx, p: Sim.Car, r: Rival, z: int, a: float, release := INF
 	var link_look := roundi(45.0 / t.ds)
 	if probing:
 		probe.clear()
+	# seconds of flight left over a jump: no steering, the path carries straight on
+	var fly := 0.0
+	if p.air:
+		fly = (p.vz + sqrt(maxf(0.0, p.vz * p.vz + 2.0 * Sim.JUMP_G * (p.z - t.hgt[p.idx])))) / Sim.JUMP_G
 	for n in roundi(PLAN_T / dt):
 		if lag >= 0.0 and n * dt >= lag:
 			lag = -1.0
@@ -663,12 +667,17 @@ static func _plan(c: Ctx, p: Sim.Car, r: Rival, z: int, a: float, release := INF
 		if dir == 0.0:
 			var gm := c.grip_max(s)
 			wh = _grip_wheel_at(c.turns, s, clampf(_pursue(t, line, r.lane, i, x, y, va, s), -gm, gm))
-		for q in 3:  # in steps a third of the plan's, as the turning momentum settles fast
-			var o: Array = Sim.clean_rates(c.ck, wh, s, bs, yr, mu, c.top, 0.0, false, dt / 3.0)
-			turn += o[0] / 3.0
-			yr = o[1]
-			bs = Sim.wrap_angle(bs + (yr - o[0]) * dt / 3.0)
-			s = maxf(4.0, s + o[2] * dt / 3.0)
+		if fly > 0.0:
+			fly -= dt
+			bs = move_toward(bs, Sim.clean_want(c.ck, wh), Sim.AIR_TURN * dt)
+			yr = 0.0
+		else:
+			for q in 3:  # in steps a third of the plan's, as the turning momentum settles fast
+				var o: Array = Sim.clean_rates(c.ck, wh, s, bs, yr, mu, c.top, 0.0, false, dt / 3.0)
+				turn += o[0] / 3.0
+				yr = o[1]
+				bs = Sim.wrap_angle(bs + (yr - o[0]) * dt / 3.0)
+				s = maxf(4.0, s + o[2] * dt / 3.0)
 		va += turn * dt
 		x += cos(va) * s * dt
 		y += sin(va) * s * dt
@@ -680,6 +689,8 @@ static func _plan(c: Ctx, p: Sim.Car, r: Rival, z: int, a: float, release := INF
 			var by := y - t.y[j]
 			if bx * bx + by * by < ax * ax + ay * ay:
 				i = j
+				if t.lip[i] == 1 and t.jumps:  # up, and down again on the landing ramp
+					fly = 2.6 * Sim.JUMP_SLOPE * s / Sim.JUMP_G
 			else:
 				break
 		var off := (x - t.x[i]) * t.nx[i] + (y - t.y[i]) * t.ny[i]

@@ -191,7 +191,9 @@ func _place_lamps() -> void:
 			var s := side if t.kerb_side[i] == 0 else -float(t.kerb_side[i])
 			var post := t.pos(i, s * (t.wall + 2.6))
 			var head := t.pos(i, s * (t.wall - 0.4))
-			if not crowd.any(func(z): return post.distance_to(z[0]) < z[1] * 0.6):
+			# (beside a crossing the post could land on the other road)
+			var clear: bool = t.crossings.is_empty() or Sim.locate(t, post.x, post.y)[2] > t.wall
+			if clear and not crowd.any(func(z): return post.distance_to(z[0]) < z[1] * 0.6):
 				var cone := _fit_cone(head, (t.pos(i) - head).normalized(), t)
 				if cone.size() > 0:
 					lamps.append([post, head, cone])

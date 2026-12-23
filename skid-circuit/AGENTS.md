@@ -14,6 +14,8 @@ physics, drafting, road dirt".
 - Track rules (checked): tightest radius over 9 m, separate stretches further apart than the walls need.
 - **Smooth bends** (Guillaume, 2026-12-18: "no break in the smoothness of the curves ... the curve can tighten or loosen, but not break"): control points go through a periodic cubic spline, then `Sim._smooth_bends` blurs the curvature (`SMOOTH_BENDS` m) and rebuilds the road, so every bend winds in and out. Draw tracks with points as before; the road moves up to ~3 m from them.
 - **Hairpins, long linked bends** (Guillaume, 2026-12-18: "I want tighter bends and hairpins"; 2026-12-19 after playing PR 558's version: "too many small curves, that you can't really drift around ... long curves, hairpins, continuous curves, not small sections"): the five shared drift tracks are a walk of straights and arcs in `tools/tracks/draw.py` (`--apply` writes the points into `tracks.gd`): a few long arcs (R40-80) linked straight into each other and one or two 18 m hairpins (~14-17 m after the blur), no short kinks or pockets. A drift keeps its speed, so a hairpin at the end of a plain straight can't be made by anyone: each hairpin is fed by a long bend winding tighter into it, and full lock is a real brake (`lock_brake`, `lock_from` in `Sim.TUNING`, also in the rivals' plan model). Rivals brake at full lock when too fast for a hairpin (`Drift.hairpin_ahead`). `tools/probe/track_feel.gd` prints thumb / clumsy thumb / rival results per circuit to compare layouts. Dirt-only and ice tracks are unchanged.
+- **Circuits that cross over themselves** (Guillaume, 2026-12-23: "I would like ... the tracks to come over one another, for the tracks, it's going to be a bridge. For the dirt, it's going to be a jump. For the ice, don't know yet"): Harbour Hook, Pine Ring, Mesa Bends and the dirt-only Quarry Sweep are figures of eight in `draw.py`. `Sim.build_track` finds each crossing itself (`_find_bridges`): the pass further round the lap goes over (the same one in reverse), the walls close in there, and the road rises (`Track.hgt`, `BRIDGE_*`): a rounded bridge on tarmac and ice, a kicker, tabletop and landing on dirt (`JUMP_*`), with a deck across so a slow car can't fall short. Where the climb stops faster than gravity the car flies (`Car.air`, `z`, `vz`): the path is straight, the wheel only turns the nose. Rivals plan for that (`Drift._plan`). To draw one: a straight of 130 m or more over a straight, both marked `True`, 100 m or more from the line. **Keep back-to-back opposite bends (R50-60, 15-28 m apart) in the second loop**: the crossing straights use up the lap and a first draft lost most of the rivals' linked drifts. Ice is undecided: don't add a crossing there before he picks.
+  `View3D` lays a second picture of the road (`DECK_LAYER`) on the raised part and makes the deck see-through while your car is under it. `tools/probe/crossing.gd` takes pictures, `tools/probe/jumps.gd` measures flights.
 - Saves in `user://save.cfg` (`scripts/save.gd`).
 - `scripts/boot.gd` is the shared self-update (settings section `[skid_circuit]`, stamped by CI). Packs cannot change the launcher icon: the icons are part of the CI "shell" hash, so an icon change makes installed apps offer the new APK. `Game.check_update` (falls back to main, like boot, once a PR preview is gone)
   looks again from the menu, whose version line offers "Update to build N" (as in the other games).
@@ -253,14 +255,14 @@ physics, drafting, road dirt".
   Cup only Mesa Bends and Harbour Hook both ways (the keyboard driver hit the walls too often in a muscle car
   elsewhere). Every circuit is open from the start; cups still open in order. Old save keys on removed ids
   are simply ignored (`Tracks.by_id` falls back to `ALL[0]`). `tests/sim_test.gd` keeps the Figure Eight
-  inline to test bridges (no drift track crosses itself; the bridge code stays).
+  inline to test bridges (and checks the real crossings in `crossings()`).
 - **The car picks the ground** (Guillaume, 2026-12-12: the road/dirt choice "is now implied by the car
   choice"): no surface grouping in the menus (`Ui.SurfaceTag` removed); `Game.cars_for` offers every class on
   a listed circuit, and the "car" action turns the id into `Tracks.on_ground(id, class)`: rally cars drive
   `<id>-dirt`, the rest tarmac. Records/medals stay per variant; the picker shows those of your current car's ground.
 - **Dirt-only tracks** (Guillaume, 2026-12-15: "Did you create dedicated circuits for dirt?" ... "Yes, do
   it"): Timber Flick (forest: a pendulum of alternating flicks, a fold into the infield, a long carousel),
-  Quarry Sweep (quarry: big open sweepers, an S on the far side), Moor Snake (new `heath` theme:
+  Quarry Sweep (quarry: big open sweepers and, since 2026-12-23, a jump over its own start straight), Moor Snake (new `heath` theme:
   switchbacks). Entries in `Tracks.ALL` that set their own `"surface": "gravel", "class": "rally"`
   (`Tracks.dedicated`, the convention shared with ice tracks): no tarmac or `-dirt` version,
   `on_ground`/`menu_id` leave them alone, `Game.cars_for` offers rally cars only, listed after the five
