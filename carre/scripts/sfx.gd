@@ -9,6 +9,7 @@ var _loops := {}
 var _thump: AudioStreamPlayer
 var _hop: AudioStreamPlayer
 var _beep: AudioStreamPlayer
+var _dive := 0.0
 var _vol := {}
 
 
@@ -118,7 +119,8 @@ func ride(r: Rider, dt: float, on: bool) -> void:
 	var slide := clampf(absf(r.slip) / 0.5, 0.0, 1.0)
 	var ground := 0.0 if r.air or not on else 1.0
 	_mix("edge", ground * v * (0.05 + 0.5 * bite + 0.3 * slide), 0.66 + 0.26 * v + 0.2 * bite - 0.26 * slide, dt)
-	_mix("rush", ground * v * (0.35 + 0.5 * bite + 0.6 * slide), 0.7 + 0.5 * v, dt)
+	_dive = maxf(minf(_dive + r.dropped * 0.5, 1.0) - dt * 1.4, 0.0)
+	_mix("rush", ground * v * (0.35 + 0.7 * _dive + 0.5 * bite + 0.6 * slide), 0.7 + 0.5 * v + 0.5 * _dive, dt)
 	_mix("wind", v * v * (0.95 if r.air else 0.55) if on else 0.0, 0.6 + 0.7 * v, dt)
 	if on and r.netted > 1.5:
 		_once(_thump, clampf(r.netted / 9.0, 0.3, 1.0), 1.5)

@@ -7,6 +7,8 @@ Working title ("prendre de la carre": to get on edge).
 - Put your thumb down to start the race. Places nobody took are ridden by bots. Its place across the screen steers: the middle goes straight down, further out
   carves harder.
 - Lift it to jump: a small hop on plain snow, real air off a lip (blue lines). No steering in the air.
+- Banked turns are won up on the wall: ride high, then drop down off it for speed. The inside is shorter but
+  scraped, and slows you.
 - On the big curves, ride up over the red ledge: you fly out behind it and come back down on the bank. Lift your
   thumb there to go higher.
 - Riders can lean on each other, and there is less wind right behind someone.

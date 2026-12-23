@@ -2,7 +2,10 @@ class_name Bot
 extends RefCounted
 ## Steers a Rider like a finger would. `link` > 0 makes it link turns across the track.
 
+const DROP_EARLY := 8.0           # m before the turn eases off
+
 var link := 0.0
+var wall := 4.5                   # how high it takes the banks (m from the middle of the lane)
 var jumps := false
 var others: Array[Rider] = []     # a race: go round these
 var line := 0.0                   # metres off the usual line, on the way to `keep`
@@ -15,9 +18,12 @@ func steer(r: Rider) -> float:
 	var s := minf(r.s + ahead, r.course.length)
 	var c := r.course.centre(s)
 	var h := r.course.at(r.course.ch, s)
-	var k := r.course.at(r.course.ck, s)
-	var u := -clampf(k * 60.0, -1.0, 1.0) * 1.5
+	# in a banked turn: `wall` metres up the bank (- on the inside), and off it before the turn ends
+	var k2 := r.course.at(r.course.ck, minf(s + DROP_EARLY, r.course.length))
+	var u := -clampf(k2 * 45.0, -1.0, 1.0) * wall
 	u += _room(r)
+	var most := r.course.at(r.course.cw, s) - 0.9      # not over the ledge by mistake
+	u = clampf(u, -most, most)
 	if link > 0.0:
 		if r.u * _side > link * 0.45:
 			_side = -_side

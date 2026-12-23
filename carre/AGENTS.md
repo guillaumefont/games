@@ -19,6 +19,9 @@ What Guillaume asked for, mostly on a voice call:
   people riding, everybody wants to be in first place". So banks have a red ledge to jump over (`Rider._ledge`)
   and every run is a race of four; seats without a person are bots.
 - "An option for goofy versus regular": a button on the start screen, saved; a goofy body is the regular one mirrored.
+- "The best line is to start outside, come inside like a car track apex, it doesn't feel realistic": so riding high
+  and dropping out wins (`Rider._bank`: `held`, `SCRAPED`, `SCRUB`). `tools/lines.gd` times each line; run it after
+  any physics change, the 4.5 m line must stay the fastest or close to it.
 - "Just the time for now. We'll check style later." Later too: time attack against others, as in Skidit.
 - From Poudreuse, still true: no wind streaks, no blocky specks or rectangles in the snow, a high camera,
   a feel of slope and speed, a realistic rider with bent knees, no menu.

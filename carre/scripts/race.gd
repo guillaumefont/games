@@ -16,6 +16,7 @@ const COLORS := [Color("2f6fe0"), Color("f2992b"), Color("2f9e57"), Color("d8459
 const BOARDS := [Color("f7f2e4"), Color("1fa7a0"), Color("e0523a"), Color("3a4dbb")]
 const NAMES := ["Blue", "Orange", "Green", "Pink"]
 const SKILL := [1.0, 1.25, 1.6]    # the bots' air drag, best first
+const WALLS := [4.6, 3.6, 2.4]     # how high they take the banks
 const HANG := [-6.0, 2.0, 13.0]    # where each settles against the people (m behind)
 const STALE := 0.5                 # no word for longer than this: stop guessing ahead (s)
 
@@ -68,6 +69,7 @@ func line_up(my_seat := 1, seats := [], host := true) -> void:
 		bots[i] = b
 		if i != me:
 			_level[i] = order.pop_back()
+			b.wall = WALLS[_level[i]]
 
 
 func go() -> void:

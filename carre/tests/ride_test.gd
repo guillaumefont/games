@@ -104,6 +104,22 @@ func _initialize() -> void:
 	x.step(DT, 1.0, true)
 	check(x.tangled and x.speed == 0.0 and x.pos.distance_to(at) < 0.01 and absf(x.u) > c.at(c.cw, x.s) + 2.0, "run into a net and you are tangled in it, for good")
 
+	# banked turns: up on the wall and down off it beats cutting the inside
+	var lines := []
+	for wall: float in [-4.5, 0.0, 4.5]:
+		var b := Bot.new()
+		b.wall = wall
+		var w := Rider.new(c)
+		w.place(170.0, 20.0)
+		var gained := 0.0
+		while w.s < 270.0 and w.time < 20.0:
+			w.step(DT, b.steer(w))
+			gained += w.dropped
+		lines.append(w.time)
+		if wall > 0.0:
+			check(gained > 1.5, "dropping off the wall gives speed (+%.0f km/h)" % (gained * 3.6))
+	check(lines[2] < lines[0] - 0.3 and lines[2] < lines[1] - 0.2, "the high line wins a banked turn (inside, middle, wall: %s)" % [lines])
+
 	var one := run(0.0, true)
 	var two := run(0.0, true)
 	var links := run(3.0, true)

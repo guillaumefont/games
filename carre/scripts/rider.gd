@@ -34,6 +34,9 @@ const LEDGE_FALL := 1.6       # how far below a bank's ledge a jump over it aims
 const LEDGE_OUT := 2.6        # and how far out past it the rider goes at most
 const BUMP_FALL := 7.5        # m/s between two riders that knocks the hit one down
 const BODY := 0.5             # a rider's half width when they touch (m)
+const SCRAPED := 0.30         # grip lost on the inside of a banked turn, where everyone has scraped the snow off
+const SCRUB := 3.0            # and what a full arc there costs (m/s2)
+const WALL := 5.0             # m/s from dropping off the top of a bank to its foot
 const LATE := 0.14            # a pop this long after leaving a lip still counts (s)
 
 var course: Course
@@ -47,6 +50,8 @@ var edge_v := 0.0
 var load := 1.0               # g's under the feet
 var side := 0.0               # sideways push of the edges (m/s2, right +)
 var charge := 0.0
+var wall := 0.0               # height of the bank under the board, 0 at its foot .. 1 near the ledge
+var held := 0.0               # 0 .. 1: how much of it is stored, to come back as speed on the way down
 var air := false
 var air_time := 0.0
 var tangled := false          # crashed in a net: this run is over
@@ -65,6 +70,7 @@ var air_total := 0.0
 # what happened in this step, for the body, the snow and the sounds
 var landed := 0.0             # impact m/s
 var released := 0.0           # charge given back
+var dropped := 0.0            # m/s gained coming down off a bank
 var popped := 0.0             # m/s jumped up
 var netted := 0.0             # m/s into the nets
 var bumped := 0.0             # m/s into another rider
@@ -110,6 +116,8 @@ func place(at_s: float, v: float, at_u := 0.0) -> void:
 	load = 1.0
 	side = 0.0
 	charge = 0.0
+	wall = 0.0
+	held = 0.0
 	air = false
 	air_time = 0.0
 	ledge = 0.0
@@ -180,6 +188,7 @@ func _pop() -> void:
 func step(dt: float, steer: float, pop := false) -> void:
 	landed = 0.0
 	released = 0.0
+	dropped = 0.0
 	popped = 0.0
 	netted = 0.0
 	bumped = 0.0
@@ -364,7 +373,8 @@ func _ride(dt: float) -> void:
 	var want := signf(edge) * tip * (0.3 + 0.7 * tip) / R_MIN * v * v
 	var gravity := pull.dot(right)
 	var ask := want - gravity * lerpf(0.4, 1.0, tip)    # a flat board drifts back to the fall line
-	var hold := GRIP * clampf(load, 0.25, 2.2)
+	var inside := _bank(dt)
+	var hold := GRIP * clampf(load, 0.25, 2.2) * (1.0 - SCRAPED * inside)
 	side = clampf(ask, -hold, hold)
 	var over := maxf(absf(ask) - hold, 0.0) / GRIP
 	var slide := signf(ask) * minf(over * 0.72, SLIP_MAX)
@@ -376,6 +386,7 @@ func _ride(dt: float) -> void:
 	var c := AIR - (TUCK if tip < 0.15 else 0.0)
 	a -= GLIDE * G * maxf(load, 0.0) + c * speed * speed * pace * (1.0 - 0.4 * draft)
 	a -= POWDER * speed * smoothstep(0.0, 9.0, absf(u) - course.at(course.cw, s))
+	a -= SCRUB * inside * (side / GRIP) * (side / GRIP)
 	a -= SLIDE * sin(absf(slip)) * minf(speed / 6.0, 1.0)
 	speed = maxf(speed + a * dt, 0.0)
 
@@ -412,6 +423,29 @@ func _ride(dt: float) -> void:
 	pos = next
 	pos.y = course.height(pos.x, pos.z)
 	_normal = m
+
+
+## Banked turns are ridden up on the wall, not cut like a car's apex (Guillaume, 2026-12-23): the wall
+## carries the turn, so little is lost up there, and height held in a clean arc comes back as speed
+## when the rider drops down it. The flat inside is shorter but scraped: less grip, and arcs that drag.
+## Gives how far onto that inside the board is, 0 .. 1.
+func _bank(dt: float) -> float:
+	var steep := course.bank(s)
+	var far := u * course.outside(s)
+	var w := course.at(course.cw, s)
+	var was := wall
+	# past the turn there is no bank left to come down from
+	wall = smoothstep(0.0, w - 1.0, far) if steep > 0.12 else maxf(wall - dt, 0.0)
+	if steep > 0.3 and wall > held:
+		held = minf(held + 1.6 * dt * (1.0 - smoothstep(0.1, 0.35, absf(slip))), wall)
+	elif steep <= 0.12:
+		held = maxf(held - 0.6 * dt, 0.0)
+	if wall < was and held > 0.0 and steep > 0.12:
+		var part := minf(was - wall, held)
+		held -= part
+		dropped = part * WALL * (1.0 - smoothstep(FAST - 4.0, FAST + 2.0, speed))
+		speed += dropped
+	return steep * (1.0 - smoothstep(-0.5, w * 0.5, far))
 
 
 func _fly(dt: float) -> void:
