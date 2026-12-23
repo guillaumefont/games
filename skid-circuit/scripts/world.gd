@@ -5,7 +5,12 @@ extends Node2D
 ## once as meshes; the skid marks are kept in chunks so only the newest one is redrawn.
 
 const THEMES := {
-	"harbour": {"grass": Color("#86b35f"), "grass2": Color("#7aa755"), "road": Color("#4b5058"), "props": [Color("#3f7d3a"), Color("#4f8f45"), Color("#5d9b4c")], "wall": Color("#d8473a"), "sand": Color("#d9c9a0"), "kind": "tree"},
+	# a trial of a warmer, moodier look (2026-12-23, after Guillaume pointed to Circuit Superstars): calmer
+	# ground so the cars stand out, and by day a low sun with blue-violet shade and tall trees that throw
+	# leafy shadows over the road. "sun": metres of shadow per metre of height (View3D.SUN), "shade": the
+	# share of each colour the shade keeps (linear), "tall_trees": View3D._build_tall_trees
+	"harbour": {"grass": Color("#7f9c66"), "grass2": Color("#75925d"), "road": Color("#565666"), "props": [Color("#2f6650"), Color("#3b7657"), Color("#4d8558")], "wall": Color("#ee5c48"), "sand": Color("#c9a680"), "kind": "tree",
+		"sun": Vector2(0.9, 1.2), "shade": Color(0.28, 0.3, 0.5), "tall_trees": true},
 	"pines": {"grass": Color("#73a052"), "grass2": Color("#689649"), "road": Color("#474b52"), "props": [Color("#2f6a3c"), Color("#3a7a45"), Color("#24583a")], "wall": Color("#2e86de"), "sand": Color("#cdbb8f"), "kind": "pine"},
 	"desert": {"grass": Color("#dcc38c"), "grass2": Color("#d2b87f"), "road": Color("#5a5652"), "props": [Color("#a7794e"), Color("#8f6a46"), Color("#b88a5a")], "wall": Color("#f39c12"), "sand": Color("#e6d3a3"), "kind": "rock"},
 	# rally stages (gravel): "dust" colours the clouds the cars throw up, "skid" the grooves they cut
