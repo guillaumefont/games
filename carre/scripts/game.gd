@@ -2,7 +2,7 @@ class_name Game
 extends Node3D
 ## One track, four riders, one thumb. Put the thumb down to call the race; its place across the
 ## screen steers (middle: straight down, further out: a harder carve); lift it to jump. First home
-## wins. A fall costs speed, not the run.
+## wins. A fall costs speed; a crash into a net is the end of the run (DNF).
 
 enum { WAIT, COUNT, RUN, DONE }
 
@@ -19,6 +19,7 @@ var rider: Rider:             # the player's
 	get: return race.mine()
 var state := WAIT
 var best := 0.0
+var goofy := false            # the player's stance
 var result := 0.0
 var autoplay: Bot             # tests, tools and CARRE_AUTOPLAY=1
 var line := PackedVector3Array()    # the way down so far: s, u, how clean
@@ -45,6 +46,7 @@ var _acc := 0.0
 var _from: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]    # the riders one step back, to draw between steps
 var _aside := 0.0             # at the gate the camera looks at all four, not just the player
 var _wide := 1.0              # and from further back
+var _caught := 0.0            # since the crash into a net (s)
 var _odd := false
 var _look := 0.0
 var _roll := 0.0
@@ -96,6 +98,8 @@ func _ready() -> void:
 		autoplay.jumps = true
 	wait()
 	net.start(Course.stamp())
+	draw_frame(0.0)               # the camera is in place before the first picture
+	hud.unveil()
 
 
 ## Back to the top, standing at the start.
@@ -103,12 +107,14 @@ func wait() -> void:
 	state = WAIT
 	called = false
 	hurry = 0.0
+	_caught = 0.0
 	race.line_up()
 	net.join()                    # the server answers with a room, if there is one
 	_set_up()
 
 
 func _set_up() -> void:
+	_stances()
 	line.clear()
 	snow.reset()
 	for i in Race.SEATS:
@@ -186,21 +192,44 @@ func drop_in() -> void:
 
 func _finish() -> void:
 	state = DONE
+	hud.record = false
+	if race.out[race.me]:
+		result = 0.0
+		hud.show_state()
+		return
 	result = race.times[race.me]
 	hud.record = best == 0.0 or result < best
 	if hud.record:
 		best = result
-		var f := FileAccess.open(SAVE, FileAccess.WRITE)
-		if f:
-			f.store_string(JSON.stringify({"best": best, "track": Course.stamp()}))
+		_save()
 	hud.show_state()
+
+
+func _save() -> void:
+	var f := FileAccess.open(SAVE, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify({"best": best, "track": Course.stamp(), "goofy": goofy}))
+
+
+## Regular (left foot in front) or goofy (right foot).
+func switch_stance() -> void:
+	goofy = not goofy
+	_save()
+	_stances()
+	hud.show_state()
+
+
+func _stances() -> void:
+	race.goofy[race.me] = goofy
 
 
 func _load() -> void:
 	if FileAccess.file_exists(SAVE):
 		var d = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
-		if d is Dictionary and int(d.get("track", 0)) == Course.stamp():
-			best = float(d.get("best", 0.0))
+		if d is Dictionary:
+			goofy = bool(d.get("goofy", false))
+			if int(d.get("track", 0)) == Course.stamp():
+				best = float(d.get("best", 0.0))
 
 
 # --- the thumb
@@ -326,7 +355,7 @@ func step() -> void:
 	if rider.bumped > 0.8:
 		_shake = maxf(_shake, clampf(rider.bumped / 8.0, 0.2, 0.8))
 		_vibrate(25)
-	if rider.down > Rider.DOWN_TIME - 0.001:
+	if rider.down > Rider.DOWN_TIME - 0.001 and _caught <= STEP:
 		_shake = 1.0
 		_vibrate(80)
 	_buzz -= STEP
@@ -335,7 +364,11 @@ func step() -> void:
 		_vibrate(8)
 	if state == RUN:
 		line.append(Vector3(rider.s, rider.u, 1.0 if rider.air else 0.0))
-		if rider.finished():
+		if race.out[race.me]:
+			_caught += STEP
+			if _caught > 1.5:
+				_finish()
+		elif rider.finished():
 			_finish()
 	race.settle()
 
@@ -354,10 +387,11 @@ func draw_frame(dt: float) -> void:
 		# the board runs inside the line it presses
 		var r := race.riders[i]
 		var sink := 0.0 if r.air else r.depth() * lerpf(0.25, 0.6, smoothstep(0.12, 0.4, r.depth()))
+		bodies[i].goofy = race.goofy[i]
 		bodies[i].pose(r, _from[i].lerp(r.pos, k) - r.normal() * sink, 0.0)
 	_camera(at, dt)
 	for i in Race.SEATS:              # nobody's back fills the picture
-		bodies[i].visible = i == race.me or bodies[i].position.distance_to(cam.position) > 4.0
+		bodies[i].visible = i == race.me or bodies[i].position.distance_to(cam.position) > 5.2
 	hud.refresh(dt)
 
 

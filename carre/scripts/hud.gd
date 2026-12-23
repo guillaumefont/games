@@ -2,6 +2,9 @@ class_name Hud
 extends CanvasLayer
 ## The place, the clock, the speed, the thumb's rail, and the start and finish screens.
 
+const ON_SNOW := Color("2f7fd0")     # your line on the finish card's map
+const IN_AIR := Color("e58a1a")
+
 var game: Game
 var record := false
 var updater: Updater
@@ -16,6 +19,7 @@ var _again: Button
 var _start: Control
 var _best: Label
 var _update: Button
+var _stance: Button
 var _note: Label
 var _end: Control
 var _end_time: Label
@@ -89,6 +93,13 @@ func setup(g: Game) -> void:
 	_update.pressed.connect(updater.tap)
 	_note = _on_snow(UI.label("", 24, 600, Color.WHITE))
 	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_stance = UI.button("", false)
+	_stance.custom_minimum_size = Vector2(420, 72)
+	_stance.add_theme_font_size_override("font_size", 24)
+	_stance.focus_mode = Control.FOCUS_NONE
+	_stance.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_stance.pressed.connect(game.switch_stance)
+	_start.add_child(_stance)
 	_start.add_child(_update)
 	_start.add_child(_note)
 	updater.changed.connect(_refresh_update)
@@ -134,10 +145,32 @@ func setup(g: Game) -> void:
 	_map.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_map.draw.connect(_draw_map)
 	col.add_child(_map)
+	var key := HBoxContainer.new()
+	key.alignment = BoxContainer.ALIGNMENT_CENTER
+	key.add_theme_constant_override("separation", 10)
+	key.add_child(UI.label("Your line:", 26, 600, UI.SOFT))
+	key.add_child(UI.label("on the snow", 26, 800, ON_SNOW))
+	key.add_child(UI.label("in the air", 26, 800, IN_AIR))
+	col.add_child(key)
 	var b := UI.button("AGAIN")
 	b.focus_mode = Control.FOCUS_NONE
 	b.pressed.connect(game.wait)
 	col.add_child(b)
+
+
+## The first pictures are where a phone gets its shaders ready: they stay under the loading screen's
+## colour, which then fades, so the game doesn't flash up.
+func unveil() -> void:
+	var veil := ColorRect.new()
+	veil.color = ProjectSettings.get_setting("rendering/environment/defaults/default_clear_color")
+	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(veil)
+	for i in 4:
+		await get_tree().process_frame
+	var t := create_tween()
+	t.tween_property(veil, "color:a", 0.0, 0.45)
+	t.tween_callback(veil.queue_free)
 
 
 static func _column(root: Control, preset: int) -> VBoxContainer:
@@ -174,6 +207,7 @@ func show_state() -> void:
 	_start.visible = s == Game.WAIT
 	_start.get_meta("how").visible = s == Game.WAIT
 	_end.visible = s == Game.DONE
+	_stance.text = "GOOFY: right foot first" if game.goofy else "REGULAR: left foot first"
 	_place.visible = s == Game.RUN
 	_count.visible = s == Game.COUNT or s == Game.RUN
 	_clock.visible = s == Game.RUN
@@ -183,7 +217,7 @@ func show_state() -> void:
 	_best.text = "Best " + clock(game.best) if game.best > 0.0 else "Four riders. One thumb."
 	if s == Game.DONE:
 		_end_time.text = nth(game.race.place_of(game.race.me))
-		_end_note.text = clock(game.result) + "   New best" if record else clock(game.result) + "   Best %s  (+%.2f)" % [clock(game.best), game.result - game.best]
+		_end_note.text = "Tangled in the net" if game.race.out[game.race.me] else clock(game.result) + "   New best" if record else clock(game.result) + "   Best %s  (+%.2f)" % [clock(game.best), game.result - game.best]
 		_map.queue_redraw()
 
 
@@ -200,13 +234,13 @@ func _who(i: int) -> String:
 
 func _standings() -> void:
 	var o := game.race.order()
-	_end_time.text = nth(o.find(game.race.me) + 1)
+	_end_time.text = "DNF" if game.race.out[game.race.me] else nth(o.find(game.race.me) + 1)
 	for k in Race.SEATS:
 		var row := _table.get_child(k)
 		var t: float = game.race.times[o[k]]
 		row.get_child(1).color = Race.COLORS[o[k]]
 		row.get_child(2).text = _who(o[k])
-		row.get_child(3).text = clock(t) if t > 0.0 else "riding"
+		row.get_child(3).text = clock(t) if t > 0.0 else ("DNF" if game.race.out[o[k]] else "riding")
 
 
 func _at_the_gate() -> String:
@@ -229,7 +263,7 @@ func refresh(_dt: float) -> void:
 		_standings()
 	if game.state == Game.RUN:
 		_count.text = "GO" if game.race.clock < 0.8 else ""
-		_place.text = nth(game.race.place_of(game.race.me))
+		_place.text = "DNF" if game.race.out[game.race.me] else nth(game.race.place_of(game.race.me))
 		_clock.text = clock(game.rider.time).left(-1)
 		_speed.text = "%d km/h" % roundi(game.rider.speed * 3.6)
 	_rail.queue_redraw()
@@ -295,4 +329,4 @@ func _draw_map() -> void:
 
 func _stroke(pts: PackedVector2Array, flying: bool) -> void:
 	if pts.size() > 1:
-		_map.draw_polyline(pts, Color("f2992b") if flying else Color("2f7fd0"), 5.0, true)
+		_map.draw_polyline(pts, IN_AIR if flying else ON_SNOW, 5.0, true)

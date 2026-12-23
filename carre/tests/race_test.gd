@@ -93,6 +93,7 @@ func _initialize() -> void:
 	var pa := Bot.new()
 	var pb := Bot.new()
 	pb.link = 2.0
+	B.goofy[1] = true
 	var post := []                 # [due, race, word]
 	var worst := 0.0
 	var n := 0
@@ -116,9 +117,16 @@ func _initialize() -> void:
 				worst = maxf(worst, Vector2(A.riders[i].pos.x - B.riders[i].pos.x, A.riders[i].pos.z - B.riders[i].pos.z).length())
 	check(worst < 2.5, "with words 0.1 s late both phones see everyone within %.1f m" % worst)
 	check(A.order() == B.order() and not A.times.has(0.0), "and agree on who won (%s, %s)" % [A.order(), B.order()])
+	check(A.goofy[1] and not A.goofy[0], "and see each other's stance")
 	var was := B.riders[2].pos
 	B.unpack([1.0, 9999.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
 	B.unpack([2.0, "x"])
 	check(B.riders[2].pos == was and B.riders[1].pos != Vector3.ZERO, "nobody else can move your rider")
+	A.line_up(0, [true, true, false, false], true)
+	A.riders[2].tangled = true
+	A.step(DT, 0.0, false)
+	B.line_up(1, [true, true, false, false], false)
+	B.unpack(A.pack(2))
+	check(A.out[2] and B.out[2] and B.place_of(2) == 4, "a crash into a net is seen on the other phone, and ranks last")
 	print("race test: ", "PASS" if fails == 0 else "%d FAILED" % fails)
 	quit(1 if fails else 0)

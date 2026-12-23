@@ -1,7 +1,7 @@
 class_name RiderBody
 extends Node3D
 ## The rider, life size, on a snowboard (Guillaume, 2026-12-22: "Switch to snowboard"): a jointed
-## person standing sideways, left foot in front, so they face the right of the track. `pose` reads
+## person standing sideways, left foot in front, so they face the right of the track (`goofy`: the other way round). `pose` reads
 ## the Rider each frame: a right turn is on the toes (hips and chest over the snow, a hand near it),
 ## a left turn is on the heels (sitting back over the edge), the head always looks down the course.
 ## They spring up on a jump, tuck and grab the board in a long one, and sink on a landing.
@@ -31,7 +31,10 @@ const OPEN := 0.60            # how far the chest turns from sideways towards th
 var jacket_color := Color("f2992b")      # set before it enters the tree
 var board_color := Color("1fa7a0")
 
+var goofy := false                        # right foot in front: the same rider, mirrored
+
 var _rig: Node3D              # everything; rolls into the turn
+var _sides: Node3D            # in it, turned round for a goofy rider
 var _parts := {}              # name -> MeshInstance3D
 var _squash := 0.0            # a landing's sink, fading
 var _spring := 0.0            # a jump's stretch, fading
@@ -45,6 +48,8 @@ var _tumble := 0.0
 func _ready() -> void:
 	_rig = Node3D.new()
 	add_child(_rig)
+	_sides = Node3D.new()
+	_rig.add_child(_sides)
 	var jacket := _mat(jacket_color, 0.75)
 	var pants := _mat(PANTS, 0.85)
 	var top := MeshInstance3D.new()
@@ -53,13 +58,13 @@ func _ready() -> void:
 	bm.vertex_color_use_as_albedo = true
 	bm.cull_mode = BaseMaterial3D.CULL_DISABLED
 	top.material_override = bm
-	_rig.add_child(top)
+	_sides.add_child(top)
 	for i in 2:
 		var o := 1.0 if i == 0 else -1.0
 		var foot := Node3D.new()
 		foot.position = Vector3(0, 0.03, o * STANCE)
 		foot.rotation.y = -PI * 0.5 + (0.30 if i == 0 else -0.10)     # duck stance, toes to the right
-		_rig.add_child(foot)
+		_sides.add_child(foot)
 		_box(foot, Vector3(0.12, 0.2, 0.29), Vector3(0, 0.12, 0.0), _mat(BOOTS, 0.5))
 		_box(foot, Vector3(0.16, 0.04, 0.24), Vector3(0, 0.02, 0.0), _mat(Color("2b2b2b"), 0.4))
 		_box(foot, Vector3(0.14, 0.24, 0.03), Vector3(0, 0.17, -0.16), _mat(Color("2b2b2b"), 0.4))
@@ -154,7 +159,7 @@ func _inst(mesh: Mesh, m: Material, parent: Node3D = null) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	mi.material_override = m
-	(parent if parent else _rig).add_child(mi)
+	(parent if parent else _sides).add_child(mi)
 	return mi
 
 
@@ -214,7 +219,7 @@ func pose(r: Rider, at: Vector3, dt: float) -> void:
 	want_c = clampf(want_c + _squash * 0.6, 0.0, 1.1)
 	_crouch = lerpf(_crouch, want_c, 1.0 - exp(-(16.0 if _squash > 0.0 or _spring > 0.0 else 7.0) * dt))
 	if r.down > 0.0:
-		_tumble += dt * 9.0
+		_tumble += dt * 9.0 * clampf(r.speed * 0.4, 0.0, 1.0)      # lies still once stopped
 		_rig.rotation = Vector3(sin(_tumble) * 0.6, _tumble * 0.7, 1.2)
 		_rig.position.y = 0.35
 	else:
@@ -225,9 +230,11 @@ func pose(r: Rider, at: Vector3, dt: float) -> void:
 
 
 func _joints() -> void:
+	_sides.scale.x = -1.0 if goofy else 1.0
+	var lean := -_lean if goofy else _lean
 	var c := maxf(_crouch, _grab * 1.05)
-	var toes := clampf(_lean, 0.0, 1.0)          # right turn
-	var heels := clampf(-_lean, 0.0, 1.0)        # left turn
+	var toes := clampf(lean, 0.0, 1.0)          # right turn
+	var heels := clampf(-lean, 0.0, 1.0)        # left turn
 	# hips low; over the toes in a right turn, sat back over the heels in a left one
 	var pelvis := Vector3(0.05 - 0.10 * toes + 0.20 * heels + 0.05 * _grab, 0.95 - 0.36 * c - 0.10 * heels - 0.10 * _grab, -0.03 - 0.04 * c)
 	var turned := Basis(Vector3.UP, -PI * 0.5 + OPEN * 0.5)
@@ -251,7 +258,7 @@ func _joints() -> void:
 	var neck := chest + tb * Vector3(0, 0.12, 0.02)
 	_parts["collar"].transform = Transform3D(tb, neck)
 	# eyes down the course, into the turn, level against the lean
-	var hb := Basis.from_euler(Vector3(0.12, -0.25 - 0.35 * _lean, -0.35 * _lean))
+	var hb := Basis.from_euler(Vector3(0.12, -0.25 - 0.35 * lean, -0.35 * lean))
 	var head := neck + hb * Vector3(0, 0.15, 0.02)
 	_parts["face"].transform = Transform3D(hb, head)
 	_parts["helmet"].transform = Transform3D(hb, head + hb * Vector3(0, 0.035, -0.015))

@@ -28,7 +28,7 @@ const STICK := -1.0          # g's the legs soak up before the board leaves the 
 const DOWN_TIME := 1.3
 const HOP := 1.7              # m/s up from a pop on plain snow
 const LEAP := 3.3             # and at a lip
-const NET_FALL := 8.0        # m/s straight into the nets that knocks the rider down
+const NET_FALL := 4.0        # m/s straight into the nets that tangles the rider up: out of the race
 const NET_HIGH := 2.4        # over this they are cleared
 const LEDGE_FALL := 1.6       # how far below a bank's ledge a jump over it aims to land (m)
 const LEDGE_OUT := 2.6        # and how far out past it the rider goes at most
@@ -49,6 +49,7 @@ var side := 0.0               # sideways push of the edges (m/s2, right +)
 var charge := 0.0
 var air := false
 var air_time := 0.0
+var tangled := false          # crashed in a net: this run is over
 var ledge := 0.0              # -1, +1: flying out over the ledge of a bank on that side, and back
 var down := 0.0               # time left on the ground after a fall
 var s := 0.0
@@ -112,6 +113,7 @@ func place(at_s: float, v: float, at_u := 0.0) -> void:
 	air = false
 	air_time = 0.0
 	ledge = 0.0
+	tangled = false
 	_sprung = 0.0
 	_stuck = 0.0
 	_can_pop = true
@@ -183,6 +185,12 @@ func step(dt: float, steer: float, pop := false) -> void:
 	bumped = 0.0
 	if pop:
 		_pop()
+	if tangled:
+		speed = move_toward(speed, 0.0, 30.0 * dt)
+		vel = _along(dir, _normal) * speed
+		_go(dt)
+		time += dt
+		return
 	if down > 0.0:
 		down -= dt
 		speed = move_toward(speed, 0.0, 22.0 * dt)
@@ -251,7 +259,8 @@ func _aim() -> void:
 	_back = 2.0 * (_out * t - to) / (t * t)
 
 
-## The nets along the lane: they turn the rider back in and cost speed, or a fall if hit head on.
+## The nets along the lane. A brush turns the rider back in and costs speed; run into one and they
+## are tangled in it, out of the race (Guillaume: "a crash and a DNF").
 func _nets() -> void:
 	var over := absf(u) - course.net(s, signf(u))
 	if over <= 0.0 or down > 0.0:
@@ -259,7 +268,7 @@ func _nets() -> void:
 	if pos.y - course.height(pos.x, pos.z) > NET_HIGH:
 		return
 	if over > 1.5:                               # came down on the wrong side
-		_fall()
+		_tangle()
 		return
 	var h := course.at(course.ch, s)
 	var out := Vector3(cos(h), 0, sin(h)) * signf(u)
@@ -271,7 +280,7 @@ func _nets() -> void:
 		return
 	netted = into
 	if into > NET_FALL:
-		_fall()
+		_tangle()
 		return
 	vel -= out * into * 1.15
 	speed = maxf(vel.length() - into * 0.5, 2.0)
@@ -313,6 +322,12 @@ func _pushed(n: Vector3, gap: float, into: float, share: float, hit: bool) -> vo
 	vel += n * into * 1.2 * share
 	speed = maxf(vel.length(), 2.0)
 	dir = atan2(vel.x, -vel.z)
+
+
+func _tangle() -> void:
+	_fall()
+	tangled = true
+	speed = minf(speed, 5.0)
 
 
 func _fall() -> void:

@@ -23,6 +23,8 @@ var course: Course
 var riders: Array[Rider] = []
 var kind := [BOT, ME, BOT, BOT]
 var times := [0.0, 0.0, 0.0, 0.0]  # at the finish, 0 while riding
+var goofy := [false, false, true, false]    # who rides right foot first; the player's comes from the menu
+var out := [false, false, false, false]     # did not finish: tangled in a net
 var me := 1
 var hosting := true
 var clock := 0.0
@@ -50,6 +52,7 @@ func line_up(my_seat := 1, seats := [], host := true) -> void:
 	for i in SEATS:
 		kind[i] = ME if i == me else (FAR if i < seats.size() and seats[i] else BOT)
 		times[i] = 0.0
+		out[i] = false
 		_told[i] = 0.0
 		var r := riders[i]
 		r.reset()
@@ -85,13 +88,23 @@ func here(i: int) -> bool:
 func give_to_bot(i: int) -> void:
 	if kind[i] == FAR:
 		kind[i] = BOT
+		riders[i].tangled = out[i]
+
+
+## Home, or out of it.
+func over(i: int) -> bool:
+	return times[i] > 0.0 or out[i]
+
+
+func all_over() -> bool:
+	return range(SEATS).all(over)
 
 
 func step(dt: float, steer: float, pop: bool) -> void:
 	clock += dt
-	var lead := 0.0
+	var lead := -1.0               # how far the best of the people still in it is
 	for i in SEATS:
-		if kind[i] != BOT:
+		if kind[i] != BOT and not out[i]:
 			lead = maxf(lead, riders[i].s)
 	for i in SEATS:
 		var r := riders[i]
@@ -105,11 +118,13 @@ func step(dt: float, steer: float, pop: bool) -> void:
 			continue
 		if kind[i] == BOT:
 			# good riders, held near the people so there is always someone to race
-			r.pace = SKILL[_level[i]] * clampf(1.0 + (r.s - lead + HANG[_level[i]]) / 28.0, 0.75, 4.0)
+			r.pace = SKILL[_level[i]] * (clampf(1.0 + (r.s - lead + HANG[_level[i]]) / 28.0, 0.75, 4.0) if lead >= 0.0 else 1.0)
 			r.step(dt, bots[i].steer(r), bots[i].pop(r))
 		else:
 			r.step(dt, steer, pop)
-		if r.finished():
+		if r.tangled:
+			out[i] = true
+		elif r.finished():
 			times[i] = clock           # not the rider's own: a bot may have taken over on the way
 	_contacts()
 	_drafts()
@@ -133,7 +148,8 @@ func _drafts() -> void:
 		riders[i].draft = lerpf(riders[i].draft, best, 0.05)
 
 
-## Seats from first to last: the finished by their time, then the rest by how far they are.
+## Seats from first to last: the finished by their time, then those
+## still riding by how far they are, then those who are out.
 func order() -> Array:
 	var o := range(SEATS)
 	o.sort_custom(func(a: int, b: int) -> bool:
@@ -141,6 +157,8 @@ func order() -> Array:
 			return times[a] < times[b] if times[a] != times[b] else a < b
 		if times[a] > 0.0 or times[b] > 0.0:
 			return times[a] > 0.0
+		if out[a] != out[b]:
+			return out[b]
 		return riders[a].s > riders[b].s if riders[a].s != riders[b].s else a < b)
 	return o
 
@@ -154,7 +172,7 @@ func place_of(i: int) -> int:
 func pack(i: int) -> Array:
 	var r := riders[i]
 	var out := [i, clock, r.pos.x, r.pos.y, r.pos.z, r.vel.x, r.vel.y, r.vel.z, r.dir, r.slip, r.edge, r.side, r.load,
-		(1 if r.air else 0) + (2 if r.down > 0.0 else 0), times[i]]
+		(1 if r.air else 0) + (2 if r.down > 0.0 else 0) + (4 if goofy[i] else 0) + (8 if out[i] else 0), times[i]]
 	for k in range(1, out.size()):
 		out[k] = snappedf(out[k], 0.001)
 	return out
@@ -181,6 +199,8 @@ func unpack(a: Array) -> void:
 	r.side = a[11]
 	r.load = a[12]
 	r.air = int(a[13]) & 1
+	goofy[i] = int(a[13]) & 4 != 0
+	out[i] = int(a[13]) & 8 != 0
 	r.down = 0.5 if int(a[13]) & 2 else 0.0
 	if was and not r.air:
 		r.landed = 3.0

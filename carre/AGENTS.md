@@ -18,10 +18,12 @@ What Guillaume asked for, mostly on a voice call:
 - On the snowboard build: "on the big curves, jump out of the ledge and go back on it", and "add multiplayer: four
   people riding, everybody wants to be in first place". So banks have a red ledge to jump over (`Rider._ledge`)
   and every run is a race of four; seats without a person are bots.
+- "An option for goofy versus regular": a button on the start screen, saved; a goofy body is the regular one mirrored.
 - "Just the time for now. We'll check style later." Later too: time attack against others, as in Skidit.
 - From Poudreuse, still true: no wind streaks, no blocky specks or rectangles in the snow, a high camera,
   a feel of slope and speed, a realistic rider with bent knees, no menu.
-- Our pick, not Guillaume's: a fall costs speed and the run goes on.
+- "Getting tangled in the side net should result in a crash and a DNF." Our picks: a light brush (under
+  `Rider.NET_FALL`) only slows, and any other fall costs speed while the run goes on.
 
 ## Code
 
@@ -47,7 +49,7 @@ What Guillaume asked for, mostly on a voice call:
 - `scripts/boot.gd`, `updater.gd`: self-update, same as Zinc. boot.gd must not use a game class. Edits to
   `project.godot`, `export_presets.cfg` or boot make a new shell (players must reinstall).
 
-- The nets (`Course.NET`, `Rider._nets`) keep the rider in: a glancing touch costs speed, head on is a fall.
+- The nets (`Course.NET`, `Rider._nets`) keep the rider in: a brush costs speed, running into one is a DNF (`tangled`, `Race.out`).
 
 ## Tests and tools
 

@@ -89,19 +89,20 @@ func _initialize() -> void:
 
 	# the nets: a glancing touch turns the rider back in, head on is a fall, and the run goes on
 	var x := ride(FIELD, 14.0, 0.0, 0.0)
-	x.dir += 0.5
+	x.place(FIELD, 14.0, c.at(c.cw, FIELD) + 1.5)
+	x.dir += 0.3
 	var hit := 0.0
 	for i in 260:
 		x.step(DT, 0.0)
 		hit = maxf(hit, x.netted)
-	check(hit > 1.0 and x.down <= 0.0 and x.u < c.at(c.cw, x.s) + Course.NET + 0.1, "the nets keep the rider in (hit at %.1f m/s)" % hit)
+	check(hit > 1.0 and x.down <= 0.0 and x.u < c.at(c.cw, x.s) + Course.NET + 0.1, "a brush against a net turns the rider back in (hit at %.1f m/s)" % hit)
 	x = ride(FIELD, 16.0, 0.0, 0.0)
 	x.dir += 1.2
-	var fell := false
 	for i in 220:
 		x.step(DT, 0.0)
-		fell = fell or x.down > 0.0
-	check(fell and x.down <= 0.0 and x.speed > 3.0 and absf(x.u) < 4.0, "head on is a fall, then back on the lane, moving")
+	var at := x.pos
+	x.step(DT, 1.0, true)
+	check(x.tangled and x.speed == 0.0 and x.pos.distance_to(at) < 0.01 and absf(x.u) > c.at(c.cw, x.s) + 2.0, "run into a net and you are tangled in it, for good")
 
 	var one := run(0.0, true)
 	var two := run(0.0, true)
@@ -111,8 +112,8 @@ func _initialize() -> void:
 	check(links.finished() and links.time < one.time * 1.06, "linking arcs all the way costs next to nothing (%.1f s)" % links.time)
 	var none := Rider.new(c)
 	none.speed = 5.0
-	while not none.finished() and none.time < 200.0:
+	while not none.finished() and not none.tangled and none.time < 200.0:
 		none.step(DT, 0.0)
-	check(none.time > one.time * 1.2, "hands off is no way down (%.1f s)" % none.time)
+	check(none.tangled or none.time > one.time * 1.2, "hands off is no way down (%s after %.1f s)" % ["in the net" if none.tangled else "home", none.time])
 	print("ride test: ", "PASS" if fails == 0 else "%d FAILED" % fails)
 	quit(1 if fails else 0)

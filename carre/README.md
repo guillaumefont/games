@@ -3,6 +3,7 @@
 One snowboard cross course, four snowboarders, one thumb: first home wins. Portrait, Godot 4.7, Android and web.
 Working title ("prendre de la carre": to get on edge).
 
+- The button at the top picks your stance: regular (left foot first) or goofy (right foot first).
 - Put your thumb down to start the race. Places nobody took are ridden by bots. Its place across the screen steers: the middle goes straight down, further out
   carves harder.
 - Lift it to jump: a small hop on plain snow, real air off a lip (blue lines). No steering in the air.
@@ -10,7 +11,7 @@ Working title ("prendre de la carre": to get on edge).
   thumb there to go higher.
 - Riders can lean on each other, and there is less wind right behind someone.
 - There is no brake: carve across the hill. Turn too hard and the board slides, which costs speed too.
-- The nets keep you in: brushing them costs speed, hitting them head on is a fall. A fall costs speed, not the run.
+- Brushing a net costs speed. Run into one and you are tangled in it: a crash and a DNF. Other falls cost speed, not the run.
 
 Keyboard: arrows (or A/D) steer, Space jumps, R restarts.
 

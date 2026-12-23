@@ -123,6 +123,8 @@ func from(r: Rider, dt: float, much := 1.0) -> void:
 		burst(r.pos, r.vel * 0.45 + n * 2.5 * r.released, int(26 * r.released), 1.6, 0.4, 0.9, 0.85)
 	if r.air:
 		return
+	if r.down > 0.0 and r.speed < 1.0:
+		return
 	if r.down > 0.0:
 		burst(r.pos + n * 0.4, r.vel * 0.6 + n * 1.5, 2, 1.8, 0.6, 1.2, 0.9)
 		return

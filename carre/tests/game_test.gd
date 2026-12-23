@@ -65,6 +65,27 @@ func _initialize() -> void:
 		root.push_input(e, true)
 		g._process(0.0)
 	check(g.state == Game.WAIT, "a tap on CHECK FOR UPDATES doesn't start the run")
+	check(g.cam.position.distance_to(g.rider.pos) < 20.0 and g.cam.position.distance_to(g.rider.pos) > 4.0, "the camera is behind the riders from the first picture")
+	var before := g.goofy
+	var front: Vector3 = g.body._parts["hand_f"].global_position
+	b = g.hud._stance.get_global_rect().get_center()
+	for down in [true, false]:
+		var e := InputEventScreenTouch.new()
+		e.pressed = down
+		e.position = b
+		root.push_input(e, true)
+		var m := InputEventMouseButton.new()
+		m.button_index = MOUSE_BUTTON_LEFT
+		m.pressed = down
+		m.position = b
+		root.push_input(m, true)
+	g._process(0.0)
+	var flipped: Vector3 = g.body._parts["hand_f"].global_position
+	check(g.goofy != before and g.state == Game.WAIT and flipped.distance_to(front) > 0.1, "the stance button turns the rider round, and doesn't start the race")
+	g._load()
+	check(g.goofy != before, "and the stance is saved")
+	g.goofy = false
+	g._stances()
 	touch(w * 0.5, true)
 	g._process(0.0)
 	check(g.state == Game.COUNT and g.rider.speed == 0.0, "thumb down calls the race: a countdown")
@@ -116,6 +137,14 @@ func _initialize() -> void:
 	g.wait()
 	check(g.state == Game.WAIT and g.rider.s < 20.0 and g.snow.dent_at(mark.x, mark.y) == 0.0, "AGAIN: back to the top, fresh snow")
 	g.autoplay = null
+	g.drop_in()
+	g.rider.place(150.0, 16.0, g.course.at(g.course.cw, 150.0) - 1.0)
+	g.rider.dir += 1.2
+	steps(200)
+	g.draw_frame(0.0)
+	check(g.state == Game.DONE and g.race.out[g.race.me] and g.hud._end_time.text == "DNF" and g.race.place_of(g.race.me) == 4, "into the net: a crash, DNF, last (state %d, %s)" % [g.state, g.hud._end_time.text])
+	g.wait()
+	check(not g.race.out[g.race.me] and g.state == Game.WAIT, "AGAIN starts afresh")
 	g._on_room(2, [true, false, true, false], 0)
 	g.draw_frame(0.0)
 	check(g.race.me == 2 and g.people() == 2 and not g.race.hosting and "2 riders" in g.hud._gate.text, "online: someone else at the gate, and we sit where the server says")
