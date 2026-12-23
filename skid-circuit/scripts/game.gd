@@ -450,6 +450,7 @@ func _back() -> void:
 			_on_action("results_next", null)
 		"menu":
 			if hud.screen and hud.screen.has_meta("sub"):
+				hud.going_back = true
 				show_menu()
 
 
@@ -458,6 +459,7 @@ func _back() -> void:
 
 func _on_action(act: String, arg: Variant) -> void:
 	sfx.shot("beep", 0.3)
+	hud.going_back = act in ["menu", "quit", "tracks", "results_next"]
 	match act:
 		"pause":
 			_pause()
@@ -511,6 +513,7 @@ func _on_action(act: String, arg: Variant) -> void:
 			# (2026-12-16: "when you choose a car, you can buy them as well")
 			car_pick = {"kind": arg[0], "id": arg[1]}
 			var cars := cars_for(Tracks.by_id(arg[1]))
+			Turntable.angle = Turntable.START
 			garage_view = Garage.model_index() if cars.has(Garage.model_index()) else cars[0]
 			show_garage()
 			sfx.rev(garage_view)
@@ -533,6 +536,7 @@ func _on_action(act: String, arg: Variant) -> void:
 			show_settings()
 		"garage":
 			car_pick = {}
+			Turntable.angle = Turntable.START
 			garage_view = Garage.model_index()
 			show_garage()
 			sfx.rev(garage_view)
@@ -638,7 +642,7 @@ func _pause() -> void:
 func _resume() -> void:
 	if state != "pause":
 		return
-	hud.clear_screen()
+	hud.clear_screen(false)  # driving again at once: no stripes over the road
 	state = "race"
 
 
@@ -659,7 +663,6 @@ func show_menu() -> void:
 		hud.focus_first()
 		return
 	# the full-screen menu (Guillaume, 2026-12-08): "Livery" in light mode, "Carbon livery" in dark mode
-	hud.clear_screen()
 	var h := Home.new()
 	h.dark = Home.is_dark()
 	h.carbon = Home.is_carbon()
@@ -682,8 +685,7 @@ func show_menu() -> void:
 		var shown := RegEx.create_from_string(" [0-9a-f]{7}$").sub(build, "")
 		h.build_text = "build %s%s" % [shown if shown != "" else "dev", (" · " + note) if note != "" else ""]
 	h.picked.connect(func(act, arg): hud.action.emit(act, arg))
-	hud.screen = h
-	hud.root.add_child(h)
+	hud.show_screen(h, "home")
 	hud.focus_first()
 
 
@@ -786,7 +788,7 @@ func show_tracks(kind: String) -> void:
 		mr.add_child(Medals.drift(d, 30.0))
 	v.add_child(mr)
 	v.add_child(_spacer())
-	hud.back_button("Back", "pick", kind)
+	hud.back_button("Back", "menu")
 	hud.go_button(hud.actions(), {"drift": "Drift", "drift_race": "Race"}[kind], "choose", [kind, menu])
 	hud.focus_first()
 
@@ -1191,7 +1193,6 @@ class Carousel:
 	const STEP_GAP_MS := 420  # one flip at a time: no new step until the last has landed
 	static var _last_step_ms := -100000
 	var _top: Control
-	var px := 40.0  # the car's pixels per metre
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_STOP
@@ -1200,7 +1201,7 @@ class Carousel:
 		clip_contents = true
 		# each car its own node: the paint shader is per canvas item
 		for mi in models:
-			var c := CarSlot.new()
+			var c := Turntable.new()
 			c.model = mi
 			c.paint = paint
 			add_child(c)
@@ -1236,19 +1237,17 @@ class Carousel:
 		_glide_t = 0.0
 
 	func _place() -> void:
-		# side on, leaving room for the arrows at the sides
-		var big := minf((size.x - 170.0) / Sim.CAR_LENGTH, size.y * 0.62 / Sim.CAR_WIDTH)
-		px = big
 		for i in _cars.size():
 			var c: Control = _cars[i]
 			var d := float(i - 2) + off
-			if c is CarSlot:
-				c.px = big
 			c.size = size
 			c.position = Vector2(d * slot(), 0.0)
 			c.modulate.a = 1.0 - smoothstep(0.35, 0.95, absf(d))
-			c.visible = absf(d) < 0.95
-			c.queue_redraw()
+			if c is Turntable:
+				c.show_car(absf(d) < 0.95)
+			else:
+				c.visible = absf(d) < 0.95
+				c.queue_redraw()
 		queue_redraw()
 		if _top:
 			_top.queue_redraw()
@@ -1333,8 +1332,7 @@ class Carousel:
 				var gap := 18.0
 				var x0 := size.x * 0.5 - gap * (p.dots - 1) * 0.5
 				for i in p.dots:
-					# just under the car (the row can be much taller than the car)
-					var c := Vector2(x0 + gap * i, size.y - 9.0 if not p.maps.is_empty() else minf(size.y - 9.0, size.y * 0.5 + p.px * Sim.CAR_WIDTH * 0.5 + 34.0))
+					var c := Vector2(x0 + gap * i, size.y - 9.0)
 					draw_circle(c + Vector2(1, 2), 5.0, Color(0, 0, 0, 0.35))
 					draw_circle(c, 5.0 if i == p.dot_i else 4.0, p.dot_col if i == p.dot_i else Ui.ink(0.85))
 
@@ -1375,20 +1373,6 @@ class MapSlot:
 		var tip := line[0] + dir * 30.0
 		var side := Vector2(-dir.y, dir.x)
 		draw_colored_polygon(PackedVector2Array([tip + dir * 12.0, tip + side * 10.0, tip - side * 10.0]), Ui.accent_mark())
-
-
-## One car in the showroom, side on, nose right.
-class CarSlot:
-	extends Control
-	var model := 0
-	var paint := Color.WHITE
-	var px := 40.0
-
-	func _ready() -> void:
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-	func _draw() -> void:
-		Garage.draw_preview(self, size / 2.0, px, model, paint, 0.0, 0.0)
 
 
 ## A paint swatch: a slanted chip of the colour, ringed when chosen.
