@@ -1902,6 +1902,12 @@ func _gen_inserts() -> void:
 	insert("again", circle_poly(Vector2(24.0, 9.6), 1.6, 24), RED)
 	label("SHOOT\nAGAIN", Vector2(24.0, 9.6), 0.6, WHITE, 0.0, 0.08, 800)
 	insert("kickback", arrow(Vector2(2.2, _kick_y() + 1.0), 0.0, 1.4), AMBER)
+	# a skill shot rollover (CARREFOUR: in the upper flipper's outlane): a star lit until the
+	# ball's first hit
+	for sd in spec.get("sensors", []):
+		if sd.kind == "skillshot":
+			var c := (Board.v2(sd.a) + Board.v2(sd.b)) * 0.5
+			insert("skill", circle_poly(c + Vector2(0, -1.8), 1.0, 16), RED)
 
 
 func lamp(name: String, on: bool, blink: bool = false) -> void:
@@ -2047,6 +2053,7 @@ func _lamps() -> void:
 		lamp("order%d" % i, sim.orders_done[i] or sim.order == i or (play and sim.order < 0 and sim.order_next == i), sim.order == i or (sim.order < 0 and not sim.orders_done[i]))
 	lamp("again", sim.extra_balls > 0 or sim.ball_save > 0.0 and play, sim.ball_save > 0.0 and sim.ball_save < 3.0)
 	lamp("kickback", sim.kickback and play)
+	lamp("skill", sim.skill_sensor and sim.skill_lane >= 0, true)
 	lamp("ramp", play and (sim.multiball or sim.order == 2 or sim.combo > 0), true)
 	lamp("wire", play and (sim.multiball or sim.order == 2 or sim.combo > 0), true)
 	lamp("jackpot", sim.multiball, true)

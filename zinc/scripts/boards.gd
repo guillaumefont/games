@@ -263,6 +263,12 @@ const GENERATED := [
 				"kind": "orbit",
 				"id": 2,
 			},
+			{
+				"a": [0.5, 54.0],
+				"b": [5.4, 54.0],
+				"kind": "skillshot",
+				"id": 0,
+			},
 		],
 		"ramps": [
 			{
