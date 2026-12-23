@@ -25,8 +25,8 @@ func steps(touch: bool) -> Array:
 	return [
 		["The car does the gas. You only steer.",
 			"Turn the wheel at the bottom with your thumb. Let go and it springs back." if touch else "Steer with the arrows (or A / D). Try both ways."],
-		["Hold a turn to slide",
-			("Turn the wheel further, past the orange marks: the tail steps out. More wheel, more angle." if touch else "Keep the key down: the tail steps out.") + " Sliding is what scores."],
+		["Swing hard to drift",
+			("Throw the wheel past the orange marks: the tail breaks loose. Then ease off: the drift holds. Let go to straighten." if touch else "Keep the key down: the tail breaks loose. Let go to straighten.") + " Sliding is what scores."],
 		["Every bend is judged",
 			"Out of 100: a big steady angle, sideways all the way round, and close to the striped post on the inside. Swing straight from one slide into the next bend to LINK it: +50%."],
 		["Now finish the lap",

@@ -467,6 +467,22 @@ Many TUNING keys of the old model are still read by it (`wheel_from_*`, `angle_f
   thumb left the ice road ~9.7 times a run vs ~7.8 on tarmac; now ~8). A drift keeps ~86% of its speed in
   `sim_test` (the old model's check wanted under 85%).
 
+- **Thrown in, then it holds** (Guillaume, 2026-12-23: "All sliding is off actually", "What I want : to initiate
+  the drift you need to swing the car hard. Then it holds the drift until the car straightens out"). Supersedes
+  "one wheel = one angle both ways" and "effort in, easy out" above, and every "slides from less wheel" note.
+  Before, a drift began at a third of the wheel (a seventh on dirt and ice) and was gone 0.3 s after easing off.
+  Now the tail breaks loose only past `wheel_from_<ground>` (0.6 tarmac, 0.5 dirt, 0.45 ice); under it the wheel
+  is a grip turn. Sideways (`held` rad), any wheel the drift's way holds it: `angle_from` (~16-18 degrees) with a
+  light one, up to the spin guard at full lock (`held_angle`). Let go, the slide runs out at `let_go_<ground>`;
+  countersteer ends it quicker; past `wheel_from` the other way flicks it over. There is no drift flag:
+  `clean_want` reads the slide angle itself, so the rivals' planner gets it for free (`Drift._drift_wheel` throws
+  then eases, `Drift._straighten` countersteers out). The orange marks on the touch wheel sit at the car's own
+  `wheel_from`. The test thumb (`tests/thumb_drift.gd`) throws too, and does best when it mostly lets go at the exit.
+- **Pickups and buggies slide more** (same day: "Pickups don't slide enough on the ice", "Same for dirt"): `slide`,
+  `catch` and `drift_delay`, which made them loose, are not read by this model on the touch wheel, so they drove
+  like the ice and rally cars. They now set `wheel_from`, `let_go`, `hold` and `spin`: thrown with less wheel,
+  further out, and sliding on about twice as long. `tools/probe/slides.gd` compares every class. Numbers are my picks.
+
 ## The cars (2026-12-22)
 Guillaume brought 30 models he had made from scratch in another Claude conversation (no credit needed), one per
 garage car, "à challenger versus qui est en production"; they replace the bodies built from the drawings. This

@@ -52,7 +52,14 @@ static func drive(def: Dictionary, tuning: Dictionary, p: Dictionary, seed := 1,
 				# a long open sweeper gets a gentler kick than a pocket: a person throws the tail out
 				# as hard as the bend needs (full kick from a 40 m radius, half on a 80 m sweeper or wider)
 				var kick: float = p.get("base", 0.5) * clampf(absf(bend) * 40.0, 0.5, 1.0)
-				aim = dir * kick + err * p.get("line", 2.0) - dir * over * p.get("angle_k", 1.0)
+				aim = dir * kick + err * p.get("line", 2.0) - dir * over * p.get("angle_k", 0.6)
+				# (2026-12-23: a drift is thrown, then it holds) not sideways yet: a hard swing in
+				if c.body_slip * dir < 0.2 and err * dir > 0.0:
+					aim = dir * p.get("throw", 0.75)
+			elif absf(c.body_slip) > 0.17:
+				# out of the bend and still sideways: let go, with a touch of countersteer (a hard one
+				# throws it into the walls), and the slide runs out
+				aim = err * p.get("line", 2.0) - c.body_slip * p.get("catch", 0.3)
 			queue.append([race.time + react, clampf(aim + rng.randfn(0.0, wob * 0.5), -1.0, 1.0)])
 		while not queue.is_empty() and queue[0][0] <= race.time:
 			want = queue.pop_front()[1]

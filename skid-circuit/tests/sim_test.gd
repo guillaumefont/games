@@ -210,20 +210,48 @@ func handling() -> void:
 		d.in_steer = -1.0
 		deep[0] = maxf(deep[0], absf(d.body_slip)))
 	check(small[0] < 0.12 and deep[0] > 0.35, "slide: small %.1f deg, deep %.0f deg" % [rad_to_deg(small[0]), rad_to_deg(deep[0])])
-	# one curve both ways (Guillaume, 2026-12-20: "You're in drift mode, it's hard to get out of it,
-	# and when you're in not drift mode, it's hard to get into it"): a wheel held still gives the
-	# same slide whether the car was driving straight or drifting hard just before
-	for w in [0.15, 0.25, 0.3, 0.5]:
+	# thrown in, then it holds (Guillaume, 2026-12-23: "to initiate the drift you need to swing the
+	# car hard. Then it holds the drift until the car straightens out"; before, one wheel gave one
+	# angle both ways): the same light wheel grips from straight, and keeps a thrown drift going
+	for w in [0.2, 0.3, 0.45]:
 		var got := []
-		for from_drift in [false, true]:
+		for thrown in [false, true]:
 			var e := Sim.Car.new()
 			run(e, t, 6.0)
 			e.in_analog = true
-			run(e, t, 2.5, func(tt):
-				e.in_steer = 0.85 if from_drift and tt < 1.0 else w
+			run(e, t, 4.0, func(tt):
+				e.in_steer = 0.85 if thrown and tt < 0.8 else w
 				e.s = maxf(e.s, 24.0))
 			got.append(rad_to_deg(absf(e.body_slip)))
-		check(absf(got[0] - got[1]) < 3.0, "wheel %.2f held: %.0f deg from straight, %.0f deg after a drift" % [w, got[0], got[1]])
+		check(got[0] < 4.0 and got[1] > 17.0, "wheel %.2f held: grips from straight (%.0f deg), holds a thrown drift (%.0f deg)" % [w, got[0], got[1]])
+	# straight again, it stays straight: the same light wheel is a grip turn, no slide comes back
+	var f := Sim.Car.new()
+	run(f, t, 6.0)
+	f.in_analog = true
+	run(f, t, 4.0, func(tt): f.in_steer = 0.85 if tt < 0.8 else (0.0 if tt < 2.3 else 0.3))
+	check(absf(f.body_slip) < deg_to_rad(4.0), "a drift let go is over: a light wheel then grips (%.0f deg)" % rad_to_deg(absf(f.body_slip)))
+	# each class on its own ground: pickups and buggies slide on longer than the ice and rally cars
+	# ("Pickups don't slide enough on the ice", "Same for dirt")
+	var out := {}
+	var def0: Dictionary = t.def
+	t.def = def0.duplicate()
+	for cls: String in ["ice", "pickup", "rally", "buggy"]:
+		var ground := Sim.world_of(cls)
+		t.def["surface"] = ground
+		var tun: Dictionary = Sim.TUNING.duplicate()
+		tun.merge(Sim.CLASSES[cls], true)
+		var e := Sim.Car.new()
+		e.in_analog = true
+		var secs := 0.0
+		for k in int(12.0 / Sim.PHYS_DT):
+			var tt := k * Sim.PHYS_DT
+			e.in_steer = 0.8 if tt > 6.0 and tt < 7.2 else 0.0
+			Sim.step_car(e, Sim.PHYS_DT, tun, t)
+			if tt >= 7.2 and absf(e.body_slip) > deg_to_rad(6.0):
+				secs += Sim.PHYS_DT
+		out[cls] = secs
+	t.def = def0
+	check(out.pickup > out.ice * 1.4 and out.buggy > out.rally * 1.4, "let go, a pickup slides on %.1f s (ice car %.1f), a buggy %.1f s (rally car %.1f)" % [out.pickup, out.ice, out.buggy, out.rally])
 
 	# holding drifts
 	c = Sim.Car.new()
@@ -303,13 +331,13 @@ func draft_and_dirt() -> void:
 	check(d1 > d0 + 1.0, "rejoining from the grass drags dirt onto the road (%.1f -> %.1f)" % [d0, d1])
 
 
-## The model (Sim.clean_rates): stays finite, a held wheel gives one slide angle whatever came
+## The model (Sim.clean_rates): stays finite, a wheel past the slide point gives one slide angle whatever came
 ## before, more wheel draws a tighter arc, and full lock never bogs the car down.
 func clean_physics() -> void:
 	var t := open_ground()
 	var tun: Dictionary = Sim.TUNING.duplicate()
 	var radii := []
-	for w in [0.3, 0.5, 0.7, 0.9]:
+	for w in [0.65, 0.75, 0.85, 1.0]:
 		var got := []
 		for from_drift in [false, true]:
 			var c := Sim.Car.new()

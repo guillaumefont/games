@@ -901,8 +901,9 @@ class Minimap:
 class TouchWheel:
 	extends Control
 	## The steering wheel on touch: it points where the finger is round its centre (straight
-	## up = straight ahead); let go and it springs back. Past the orange marks the car drifts.
+	## up = straight ahead); let go and it springs back. Thrown past the orange marks the car drifts.
 	const LOCK := deg_to_rad(90.0)  # full lock: the finger level with the hub, left or right
+	var slide_from := 0.6  # share of the lock where the tail breaks loose (the car's, on its ground)
 	var angle := 0.0
 	var active := false
 
@@ -919,7 +920,7 @@ class TouchWheel:
 		# drift zones on a fixed outer ring: where the top marker drifts the car
 		var ring := r + 4.0
 		for sgn: float in [-1.0, 1.0]:
-			var from := -PI / 2.0 + sgn * LOCK * 0.6
+			var from := -PI / 2.0 + sgn * LOCK * slide_from
 			var to := -PI / 2.0 + sgn * LOCK
 			draw_arc(c, ring, minf(from, to), maxf(from, to), 24, Color(Ui.accent, 0.75 * a), 4.0, true)
 		var rot := Transform2D(angle, c)
@@ -939,7 +940,7 @@ class TouchWheel:
 			var d := Vector2(cos(sa), sin(sa))
 			draw_line(rot * (d * hub), rot * (d * rr), Color(1, 1, 1, 0.95 * a), lw * 0.8, true)
 		draw_arc(c, hub, 0, TAU, 48, Color(1, 1, 1, 0.95 * a), lw * 0.8, true)
-		var hot := absf(angle) > LOCK * 0.6
+		var hot := absf(angle) > LOCK * slide_from
 		if hot:
 			draw_circle(c, hub * 0.4, Color(Ui.accent, a))
 		# the top marker: a orange band on the rim
