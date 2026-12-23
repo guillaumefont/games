@@ -61,6 +61,8 @@ extends RefCounted
 ##             side lane
 ##   paint:    [{pts, w, color}]  painted bands on the playfield (floor lanes), drawing only
 ##   shooter_top: y where the shooter lane's separator stops (a launch ramp takes the ball up; no lane gate)
+##   disc:     {c: [x, y], r, spin}  a record turning flush in the floor: it turns the path of a ball rolling
+##             over it (spin: rad/s, positive anticlockwise); every standup hit reverses it
 ##   blocks:   [{name, pts: [[x, y]...], style}]  solid islands filling dead space (a closed outline;
 ##             style "bank": the body of a standup bank, "fill": a small filler drawn like the walls; low: 1 cm tall wood beside the side wall,
 ##             under a ramp leaving the board)
@@ -106,6 +108,11 @@ static func build(t: Table, spec: Dictionary) -> void:
 	t.lock_tilt = float(spec.get("lock", {}).get("tilt", 0.0))
 	t.lock_lean = v2(spec.get("lock", {}).get("lean", [-1.0, 0.0])).normalized()
 	t.lock_feed = int(spec.get("lock", {}).get("feed", -1))
+	t.has_disc = spec.has("disc")
+	if t.has_disc:
+		t.disc = v2(spec.disc.c)
+		t.disc_r = float(spec.disc.r)
+		t.disc_spin = float(spec.disc.spin)
 	t.square_corner = spec.get("corner", "") == "square"
 	t.corner_r = float(spec.get("corner_r", 5.0))
 	_cabinet(t, spec)
@@ -117,6 +124,8 @@ static func build(t: Table, spec: Dictionary) -> void:
 	for bl in spec.get("blocks", []):
 		var pts: Array = bl.pts
 		for i in pts.size():
+			if bl.get("style", "") == "bank" and _is_target_face(spec, v2(pts[i]), v2(pts[(i + 1) % pts.size()])):
+				continue   # the standup is the face there: a wall over it would take the hit and nothing would count
 			var bs := Table.Seg.new(v2(pts[i]), v2(pts[(i + 1) % pts.size()]), 0.3, 0.4, "wall")
 			bs.hidden = bl.get("style", "") == "hidden"   # a sealed pocket: its outline isn't drawn either
 			t.segs.append(bs)
@@ -585,6 +594,14 @@ static func kiosk(c: Vector2, r: float) -> PackedVector2Array:
 		var a := PI / 2.0 + k * TAU / 6.0
 		pts.append(c + Vector2(cos(a), sin(a)) * r)
 	return pts
+
+
+## A block edge that lies on a standup's face.
+static func _is_target_face(spec: Dictionary, a: Vector2, b: Vector2) -> bool:
+	for su in spec.get("standups", []):
+		if v2(su.c).distance_to((a + b) * 0.5) < 0.05:
+			return true
+	return false
 
 
 ## Behind a target face: a pointed back, so no ball rests on top of it.

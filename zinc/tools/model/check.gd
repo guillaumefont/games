@@ -65,7 +65,7 @@ func _init() -> void:
 		for i in int(20.0 * 60.0 * Sim.HZ):
 			sim.step(bot.input(sim))
 			for e in sim.events:
-				if e[0] in ["ramp", "orbit", "scoop", "drop", "spinner", "lane", "bumper", "ramp_fail", "flip_hit"]:
+				if e[0] in ["ramp", "orbit", "scoop", "drop", "standup", "disc", "spinner", "lane", "bumper", "ramp_fail", "flip_hit"]:
 					var k: String = e[0] + (str(e[1]) if e[0] in ["ramp", "ramp_fail"] else "")
 					made[k] = made.get(k, 0) + 1
 			if sim.state == "over":

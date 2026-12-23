@@ -32,6 +32,7 @@ const BRANCH_V := 90.0         # the push a block's switch gives a ball onto its
 # board 3's switch (Guillaume, 2026-12-20: "an explicit way of showing how the ball chooses"): the
 # ball rolls into the tower, the lift raises it to the rails' height, and the wheel turning on top
 # sends it left or right depending on where its arms are when the ball arrives
+const DISC_TURN := 0.35        # s for the record to stop and get going the other way
 const WHEEL_W := 2.6           # the wheel's turn, rad/s
 const LIFT_ROLL := 0.3         # s from the ramp's end into the tower
 const LIFT_RISE := 0.7         # s up the lift
@@ -61,7 +62,7 @@ const ORDERS := [
 const SCORES := {
 	"bumper": 1000, "sling": 110, "lane": 500, "lane_lit": 5000, "spin": 100, "standup": 1500,
 	"drop": 2500, "bank": 25000, "ramp": 10000, "orbit": 5000, "inlane": 500, "outlane": 5000,
-	"scoop": 5000, "skill": 50000, "jackpot": 100000, "burst": 100000, "blast": 50000, "cellar": 150000, "stage": 75000, "loop": 15000, "cuplane": 5000, "tournee": 500000,
+	"scoop": 5000, "skill": 50000, "jackpot": 100000, "burst": 100000, "blast": 50000, "cellar": 150000, "stage": 75000, "loop": 15000, "disc": 1000, "cuplane": 5000, "tournee": 500000,
 	"deck": 20000, "bottle": 3000, "champagne": 50000, "deckloop": 25000, "door": 250000,
 }
 ## La caisse bursts every few visits in a ball and opens the secret door for a while.
@@ -183,6 +184,9 @@ var matched := false
 var stats := {}                # per-ball counts for the bonus, and whole-game counts for tests
 var game_stats := {}
 var spinner_spin := 0.0        # spinner angular speed, for drawing
+var disc_a := 0.0              # the record's angle and speed (rad/s; it eases to disc_to)
+var disc_w := 0.0
+var disc_to := 0.0
 var wheel_a := 0.0             # board 3's switch wheel, its angle (it never stops)
 var bumper_flash := [0.0, 0.0, 0.0]
 var sling_flash := [0.0, 0.0]
@@ -200,6 +204,8 @@ func _init(seed_value: int = 1, board: Dictionary = {}) -> void:
 	wheel_a = rng.randf() * TAU    # the switch wheel is already turning, somewhere, when the game starts
 	if not board.is_empty():
 		table = Table.new(board)
+	disc_to = table.disc_spin
+	disc_w = disc_to
 	has_kick_r = int(table.spec.get("kickbacks", 1)) >= 2
 	var top := 0
 	for sn in table.sensors:
@@ -476,6 +482,9 @@ func step(input: Dictionary = {}) -> void:
 	for k in _cool.keys():
 		_cool[k] -= dt
 	spinner_spin *= exp(-2.2 * dt)
+	if table.has_disc:
+		disc_w = move_toward(disc_w, disc_to, 2.0 * absf(table.disc_spin) / DISC_TURN * dt)
+		disc_a = fposmod(disc_a + disc_w * SPEED * dt, TAU)
 	wheel_a = fposmod(wheel_a + WHEEL_W * dt, TAU)
 	for i in bumper_flash.size():
 		bumper_flash[i] = maxf(0.0, bumper_flash[i] - dt)
@@ -517,6 +526,12 @@ func _move_ball(b: Ball, h: float) -> void:
 		b.v -= b.v / sp * minf(sp, ROLL * h)
 		if sp > MAX_SPEED:
 			b.v *= MAX_SPEED / sp
+	if table.has_disc and b.layer == 0 and b.p.distance_squared_to(table.disc) < table.disc_r * table.disc_r:
+		# on the record: it carries the ball's path round with it, a slow ball more than a fast one,
+		# and never changes its speed (so it can neither hold a ball nor fling it)
+		b.v = b.v.rotated(disc_w * h)
+		if prev.distance_squared_to(table.disc) < table.disc_r * table.disc_r and _ready("disc%d" % b.id, 0.6):
+			_event("disc", b.id)
 	b.p += b.v * h
 	var cell: Array = grid.get(Vector2i(floori(b.p.x / CELL), floori(b.p.y / CELL)), [])
 	if not cell.is_empty():
@@ -1337,10 +1352,16 @@ func _on(kind: String, id: int, value: float) -> void:
 			_order_progress("orbit", 1)
 			_flow_lock()
 			_combo()
+		"disc":
+			add_score(SCORES.disc)
+			_count("disc")
 		"standup":
 			add_score(SCORES.standup)
 			_count("standup")
 			_order_progress("standup", 1)
+			if table.has_disc:
+				disc_to = -disc_to
+				_event("disc_flip", 0)
 			_crate_progress("standup")
 			standups[id] = true
 			if standups.all(func(x): return x):
