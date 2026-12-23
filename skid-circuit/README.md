@@ -44,6 +44,7 @@ tunnel on ice whose clear roof is very slippery to drive across.
 | `scripts/drift.gd` | Drift scoring, medal targets, the drifting rivals and the drift race. |
 | `scripts/tracks.gd` | Track control points and themes. |
 | `scripts/world.gd` | Drawing: ground meshes, kerbs, dirt, skid marks, cars, particles, the camera. |
+| `scripts/scenery.gd` | The rich look's barriers, woods and trackside things (Harbour Hook). |
 | `scripts/hud.gd`, `scripts/game.gd`, `scripts/home.gd` | HUD and screens; the main menu, runs, input. |
 | `scripts/tutorial.gd` | The first-run tutorial's steps and their checks. |
 | `scripts/sfx.gd`, `scripts/save.gd` | Synthesised engine / tyre sound; saves (settings, garage, drift bests and wins). |
