@@ -224,6 +224,23 @@ func handling() -> void:
 				e.s = maxf(e.s, 24.0))
 			got.append(rad_to_deg(absf(e.body_slip)))
 		check(got[0] < 4.0 and got[1] > 17.0, "wheel %.2f held: grips from straight (%.0f deg), holds a thrown drift (%.0f deg)" % [w, got[0], got[1]])
+	# and in the drift the wheel draws the arc: light = wide, more = tighter, at the same pace
+	var arcs := []
+	for w in [0.2, 0.4, 0.6]:
+		var e := Sim.Car.new()
+		run(e, t, 6.0)
+		e.in_analog = true
+		var turned := [0.0, 0.0]
+		run(e, t, 3.0, func(tt):
+			e.in_steer = 0.85 if tt < 0.8 else w
+			e.s = 24.0
+			e.vx = cos(e.va) * e.s
+			e.vy = sin(e.va) * e.s
+			if tt > 2.5:
+				turned[0] += absf(Sim.wrap_angle(e.va - turned[1]))
+			turned[1] = e.va)
+		arcs.append(24.0 * 0.5 / maxf(1e-3, turned[0]))
+	check(arcs[0] > arcs[1] * 1.3 and arcs[1] > arcs[2] * 1.2, "in a drift the wheel draws the arc: %.0f / %.0f / %.0f m at wheel 0.2 / 0.4 / 0.6" % arcs)
 	# straight again, it stays straight: the same light wheel is a grip turn, no slide comes back
 	var f := Sim.Car.new()
 	run(f, t, 6.0)
