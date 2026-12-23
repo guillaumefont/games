@@ -8,6 +8,7 @@ var fails := 0
 var g: Game
 var f := 0
 var got := []
+var left: Control
 var step := 0
 var screens := [
 	["Garage", "garage", null],
@@ -52,6 +53,8 @@ func press(p: Vector2, down: bool) -> void:
 
 func _process(_d: float) -> bool:
 	f += 1
+	if f == 1:
+		g.hud.animate_screens = false  # taps right after a screen opens; the stripes get their own check below
 	if f < 3:
 		return false
 	if step < screens.size():
@@ -126,6 +129,37 @@ func _process(_d: float) -> bool:
 			press(rows[0].get_global_rect().get_center(), true)
 			press(rows[0].get_global_rect().get_center(), false)
 			check(g.hud.screen != before, "a tap on Race opens its track picker")
+		# the stripes between screens (Wipe): the next screen is current at once, taps wait until the
+		# stripes have met, the left screen is gone once they have
+		g.hud.animate_screens = true
+		left = g.hud.screen
+		g._on_action("settings", null)
+		check(g.hud.screen != left and is_instance_valid(left) and g.hud._wipe != null and g.hud._wipe.covering(), "leaving a screen starts the stripes over it")
+		step += 1
+		f = 100
+		return false
+	if step == screens.size() + 4:
+		var now := g.hud.screen
+		if f == 102:  # laid out, the stripes still closing
+			var b: Button = find(now, func(n): return n is Button)[0]
+			press(b.get_global_rect().get_center(), true)
+			press(b.get_global_rect().get_center(), false)
+			check(g.hud._wipe.covering() and g.hud.screen == now, "a tap before the stripes meet presses nothing unseen")
+		if f < 1000 and is_instance_valid(g.hud._wipe):
+			return false
+		check(not is_instance_valid(left) and not is_instance_valid(g.hud._wipe), "the stripes part and the old screen is gone")
+		g._on_action("garage", null)
+		var w0 := g.hud._wipe
+		g._on_action("menu", null)
+		check(g.hud._wipe == w0 and w0.next == g.hud.screen, "changing again mid-move opens on the newest screen")
+		g._on_action("garage", null)
+		g.hud._end_wipe()
+		g._on_action("garage_model", 1)
+		check(not is_instance_valid(g.hud._wipe) or g.hud._wipe.is_queued_for_deletion(), "flipping cars runs no stripes")
+		g.start_race(Tracks.ALL[0], {"mode": "drift"})
+		g._pause()
+		g._resume()
+		check(g.hud._wipe == null and g.hud.screen == null, "resume clears the road at once")
 		print("FAILED: %d" % fails if fails else "ALL PASSED")
 		quit(1 if fails else 0)
 		step += 1

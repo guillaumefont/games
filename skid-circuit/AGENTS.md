@@ -528,3 +528,13 @@ supersedes the notes above on `design.py`, `shapes3d.py`, `car_shapes.gd`, `_sho
   `shade` is the colour share the shade keeps (`_tint_shade`: sunlit ground keeps its 2D colour in both renderers),
   `sun` a lower sun. Looks only: walls, grip and track limits are where they were. The other circuits keep the flat
   look until he says so. Shapes are original: that game is a style reference only.
+- **Screens move, the garage car turns** (Guillaume, 2026-12-23: "a nice touch to have transitions in the menus: car
+  rotating for the garage", and screens that slide apart, my reading of a garbled dictation). `Hud._swap` is the one
+  place screens change: another screen (its title, or the key given to `show_screen`) comes in behind `Wipe`
+  (`scripts/wipe.gd`): slanted stripes slide in from both sides in 0.17 s, then apart in 0.3 s, the other way round
+  when going back (`going_back`). `hud.screen` is the new screen at once; taps wait until the stripes meet. A
+  screen rebuilt under the same title (next car, paint, a setting) does not move, nor does resume.
+  `Turntable` (`scripts/turntable.gd`) shows the race's 3D model turning in the garage and car pick, in its own
+  small viewport, built only while seen; it replaces the flat side-on picture there ("I would like the selected car
+  to be horizontal", 2026-12-08: it still opens side on, nose right). The main menu keeps the flat picture. Tests
+  that tap right after a screen opens set `hud.animate_screens = false`.
