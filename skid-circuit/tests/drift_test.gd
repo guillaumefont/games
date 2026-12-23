@@ -349,8 +349,8 @@ func wheel_holds_angle() -> void:
 
 ## Overshoot, then correct (Guillaume, 2026-12-15: "when I overshoot the drift, it's over ...
 ## I want to overcorrect"): a slide pushed to full lock, then the wheel eased back toward the middle,
-## settles on a smaller angle and keeps sliding round the bend (one wheel position = one angle,
-## 2026-12-20); letting go straightens it; full countersteer swings the tail over into a slide the
+## settles on a smaller angle and keeps sliding round the bend; letting go, the slide runs out and
+## the car straightens within a second (2026-12-23: a drift holds "until the car straightens out"); full countersteer swings the tail over into a slide the
 ## other way, at a pace a thumb can follow (2026-12-21, on the Kaiju: "the car goes too fast from one
 ## drift to the other"), so within a second rather than half of one.
 func countersteer_catches() -> void:
@@ -381,7 +381,7 @@ func countersteer_catches() -> void:
 			at.append(last)
 		got[cs] = at
 	print("     full lock then let go / ease to 0.6 / full countersteer: %s degrees before, 0.5 s and 1 s after" % " / ".join(got.values().map(func(a): return "%.0f>%.0f>%.0f" % a)))
-	check(got[0.0][1] < 10.0, "letting go of an overshot slide straightens the car")
+	check(got[0.0][1] < 20.0 and got[0.0][2] < 4.0, "letting go of an overshot slide straightens the car, not at a snap")
 	check(got[0.6][2] > 20.0 and got[0.6][2] < got[0.6][0] - 8.0, "easing the wheel catches an overshot slide: smaller angle, still sliding")
 	check(got[-1.0][2] < -12.0, "full countersteer swings it over into a slide the other way")
 

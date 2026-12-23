@@ -275,6 +275,7 @@ func _process(dt: float) -> void:
 					_wheel = 0.0
 			hud.wheel.angle = _wheel if _touch_id >= 0 or _wheel != 0.0 else player.in_steer * Hud.TouchWheel.LOCK * 0.5
 			hud.wheel.active = _touch_id >= 0
+			hud.wheel.slide_from = Sim.gk(race.tun if player.tun.is_empty() else player.tun, "wheel_from", Sim.ground_of(race.track.def))
 			hud.wheel.queue_redraw()
 			var others := race.cars.filter(func(c): return c != player)
 			sfx.update(player, others, state == "race")
