@@ -479,4 +479,9 @@ supersedes the notes above on `design.py`, `shapes3d.py`, `car_shapes.gd`, `_sho
   Stripes are white, dark on light paints (`stripe_for`).
 - The garage and menus show the same cars: `tools/cars/pictures.gd` photographs them from above into
   `cars/<id>.png` + `_mask.png` (red = paint, green = stripes). Re-run it after changing a model or `LIVERY`.
-- About 9,000-18,000 triangles a car with its wheels (the old bodies: ~700); Godot's import adds lower levels of detail.
+- **Nothing too small to read in a race** (Guillaume, 2026-12-23: "lower the car geometry complexity, at least in
+  game it does not bode well. Not everything but for example notch's popping headlights"): a metre is ~35 phone
+  pixels there. `tidy` in `prepare_models.py` drops mirrors, door handles, exhaust tips, little bonnet vents,
+  window slats, diffuser fins and wheel nuts; the Notch's lamps are shut; hoops and cages are thicker. Arches,
+  wings, scoops, lamps and light pods stay. 3D edges are smoothed (`msaa_3d`, 2x).
+- About 7,600-12,500 triangles a car with its wheels; Godot's import adds lower levels of detail.

@@ -9,6 +9,7 @@ Kept as delivered; every change is made here, so it can be redone or tuned:
 
 - no black bumpers (Guillaume, 2026-12-21): bumper bars, splitters and front corner intakes move
   from Details to Paint; the middle grille, lamps and rear diffuser stay dark;
+- no piece too small to read in a race (Guillaume, 2026-12-23), see `tidy`; the Notch's lamps are shut;
 - the glass is a dark blue-grey rather than pure black;
 - Roadster, Dune and Scamp are open cars again, Rail a tube frame: the roof and its glass come off,
   the hole it leaves becomes a cockpit, with seats, a wheel and a roll hoop (or cage).
@@ -157,6 +158,82 @@ def colour_bumpers(paint, det):
     m = det.faces(sel)
     m.c = np.repeat((0.30 + 0.35 * np.clip(m.n[:, 1:2], 0, 1)) * np.ones((len(m.p), 1)), 3, 1)
     return Part.join([paint, m]), det.faces(~sel)
+
+
+SPECK = 0.22  # m: about 8 pixels of a phone's screen in a race
+
+
+def tidy(car, paint, det):
+    """Drops what is too small to read in a race, where a metre is about 35 pixels (Guillaume,
+    2026-12-23: "lower the car geometry complexity, at least in game... not everything, but for
+    example Notch's popping headlights"): mirrors, door handles, exhaust tips, little vents, bolts,
+    window slats, diffuser fins. The shapes that make each car (arches, wings, scoops, lamps, light
+    pods, bull bars) stay. A piece that covers a hole in the body is painted over instead."""
+    parts = {"paint": (paint, *pieces(paint)), "det": (det, *pieces(det))}
+    lamps = [(lo - 0.03, hi + 0.03) for _, lo, hi, c in parts["det"][2] if c[:, 0].max() > 0.8 and c[:, 0].mean() > 0.6]
+    tail = paint.p[:, 0].min()
+    drop = {"paint": [], "det": []}
+    for name, (_, _, ps) in parts.items():
+        for k, lo, hi, c in ps:
+            size = np.sort(hi - lo)
+            speck = size[2] < SPECK or (size[1] < 0.08 and size[2] < 0.35)
+            fin = name == "det" and hi[2] - lo[2] < 0.05 and hi[0] < tail + 0.4 and hi[1] < 0.5
+            slat = name == "det" and car in SLATS and hi[1] - lo[1] < 0.03 and lo[1] > 0.9 and size[1] < 0.2
+            if (speck or fin or slat) and not any((lo < b).all() and (hi > a).all() for a, b in lamps):
+                drop[name].append((k, lo, hi))
+    left = {n: parts[n][0].faces(~np.isin(parts[n][1], [d[0] for d in drop[n]])) for n in parts}
+    body = Part.join([left["paint"], left["det"]])
+    patch, spots = [], []
+    for name, gone in drop.items():
+        for k, lo, hi in gone:
+            x, z = (lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2
+            dx, dz = (hi[0] - lo[0]) / 2 + 0.03, (hi[2] - lo[2]) / 2 + 0.03
+            round_it = [deck_height(body, x + a * dx, z + b * dz) for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1))]
+            under = deck_height(body, x, z)
+            if min(round_it) > lo[1] - 0.12 and not under > lo[1] - 0.12:
+                q = parts[name][0].faces(parts[name][1] == k)
+                q.n[:] = [0, 1, 0]
+                patch.append(q)
+                spots.append((lo, hi))
+    paint, det = Part.join([left["paint"], *patch]), left["det"]
+    for lo, hi in spots:
+        clear_shade(paint, lo, hi)
+    if car == "notch":
+        paint, det = flush_lamps(paint, det)
+    print(car, "dropped", sum(map(len, drop.values())), "small pieces, painted over", len(patch))
+    return paint, det
+
+
+SLATS = ("notch", "fastback")
+
+
+def flush_lamps(paint, det):
+    """The Notch's pop-up headlights, shut: their pods sink into the bonnet, the lamps go."""
+    tri, ps = pieces(det)
+    lids = [k for k, lo, hi, _ in ps if lo[0] > 1.55 and hi[0] < 1.7 and lo[1] > 0.68]
+    det = det.faces(~np.isin(tri, lids))
+    tri, ps = pieces(paint)
+    pods = [k for k, lo, hi, _ in ps if lo[0] > 1.3 and hi[0] < 1.7 and lo[1] > 0.62 and hi[1] < 0.85]
+    assert len(lids) == 4 and len(pods) == 2, "notch: pop-up lamps not found"
+    rest = paint.faces(~np.isin(tri, pods))
+    for k in pods:
+        pod = paint.faces(tri == k)
+        lo, hi = pod.p.min(0), pod.p.max(0)
+        x, z = (lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2
+        if not deck_height(rest, x, z) > lo[1] - 0.12:  # the bonnet is open under it
+            raise SystemExit("notch: the bonnet is open under a lamp pod")
+        clear_shade(rest, lo, hi)
+    return rest, det
+
+
+def clear_shade(paint, lo, hi, reach=0.16):
+    """Wipes the shading baked round a piece that is gone: the paint there takes the bonnet's tone."""
+    p = paint.p
+    out = np.maximum(np.maximum(lo - p, p - hi)[:, [0, 2]].max(1), 0)
+    top = (paint.n[:, 1] > 0.5) & (np.abs(p[:, 1] - hi[1]) < 0.3)
+    tone = np.percentile(paint.c[top & (out < 0.6)], 80)
+    k = np.clip((reach + 0.1 - out) / 0.1, 0, 1)[:, None] * top[:, None]
+    paint.c[:] = np.maximum(paint.c, paint.c + (tone - paint.c) * k)
 
 
 def cabin(paint):
@@ -365,33 +442,32 @@ def open_up(car, paint, det):
         side = np.array([q for k, q in enumerate(side) if k == 0 or np.linalg.norm(q - side[k - 1]) > 0.02])
         side[0, 1] -= 0.05
         frame = np.r_[side, (side * [1, 1, -1])[::-1]]
-        new.append(tube(bend(frame), 0.022, mcol if metal != "paint" else TRIM, segs=6))
+        new.append(tube(bend(frame), 0.03, mcol if metal != "paint" else TRIM, segs=6))
     back = o["x"][0] + 0.02
     foot = top - 0.06
     if o["hoop"] == "twin":  # a small hoop behind each head
         for _, z, _ in o["seats"]:
-            new.append(tube(bend([[back, foot, z - 0.15], [back, top + 0.40, z - 0.13], [back, top + 0.40, z + 0.13], [back, foot, z + 0.15]]), 0.022, mcol))
+            new.append(tube(bend([[back, foot, z - 0.15], [back, top + 0.40, z - 0.13], [back, top + 0.40, z + 0.13], [back, foot, z + 0.15]]), 0.035, mcol))
     elif o["hoop"] == "hoop":
         h, w = hi[1] - 0.02, o["half"] - 0.02
-        new.append(tube(bend([[back, foot, -w], [back + 0.03, h, -w * 0.85], [back + 0.03, h, w * 0.85], [back, foot, w]]), 0.03, mcol))
+        new.append(tube(bend([[back, foot, -w], [back + 0.03, h, -w * 0.85], [back + 0.03, h, w * 0.85], [back, foot, w]]), 0.042, mcol))
         for z in (-1, 1):
-            new.append(tube([[back + 0.02, h - 0.10, z * w * 0.86], [back - 0.42, deck_height(paint, back - 0.42, z * w * 0.7), z * w * 0.7]], 0.022, mcol))
-    else:  # a cage: two hoops, roof rails, stays to the nose and the tail, a cross in the roof
+            new.append(tube([[back + 0.02, h - 0.10, z * w * 0.86], [back - 0.42, deck_height(paint, back - 0.42, z * w * 0.7), z * w * 0.7]], 0.034, mcol))
+    else:  # a cage: two hoops, roof rails, stays to the tail
         h, w = hi[1] - 0.02, o["half"] + 0.03
-        r, fx = 0.036, -0.08
+        r, fx = 0.045, -0.08
         A = lambda x, y, z: [x, y, z]
         dest.append(tube(bend([A(back, foot, -w), A(back + 0.04, h, -w * 0.9), A(back + 0.04, h, w * 0.9), A(back, foot, w)]), r, mcol))
         dest.append(tube(bend([A(0.36, foot - 0.03, -w * 0.9), A(fx, h, -w * 0.85), A(fx, h, w * 0.85), A(0.36, foot - 0.03, w * 0.9)]), r, mcol))
         for z in (-1, 1):
             dest.append(tube([A(back + 0.04, h, z * w * 0.84), A(fx, h, z * w * 0.8)], r, mcol))
             dest.append(tube([A(back + 0.04, h - 0.05, z * w * 0.88), A(-1.25, 0.70, z * 0.20)], r, mcol))
-            dest.append(tube([A(back + 0.04, h, z * w * 0.8), A(fx, h, -z * w * 0.8)], r * 0.7, mcol))
     return Part.join(paint_new), Part.join(new)
 
 
 def prepare(car):
     doc, meshes = read(SRC / f"{car}.glb")
-    paint, det = meshes[0]["Paint"], meshes[0]["Details"]
+    paint, det = tidy(car, meshes[0]["Paint"], meshes[0]["Details"])
     if car in OPEN:
         paint, det = open_up(car, paint, det)
     else:
@@ -403,8 +479,13 @@ def prepare(car):
         det.c[np.unique(det.i[np.isin(tri, [k for k, _ in glass])])] = GLASS
     paint, det = colour_bumpers(paint, det)
     meshes[0] = {"Paint": paint, "Details": det}
+    for m in meshes[1:]:  # the wheels: no nuts or valves
+        for name, q in m.items():
+            tri, ps = pieces(q)
+            m[name] = q.faces(~np.isin(tri, [k for k, lo, hi, _ in ps if (hi - lo).max() < 0.1]))
     write(OUT / f"{car}.glb", doc, meshes)
-    print(car, len(paint.i) + len(det.i), "body triangles")
+    wheels = sum(len(q.i) for n in doc["nodes"] if n.get("mesh", 0) for q in meshes[n["mesh"]].values())
+    print(car, len(paint.i) + len(det.i) + wheels, "triangles with its wheels")
 
 
 if __name__ == "__main__":
