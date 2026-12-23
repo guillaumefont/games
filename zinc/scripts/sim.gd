@@ -1364,7 +1364,7 @@ func _on(kind: String, id: int, value: float) -> void:
 				_count("bank")
 				drops = _blank("drop")
 				_raise_drops()
-				if not multiball and not lock_lit and table.lock_slots.is_empty():
+				if not multiball and not lock_lit and table.has_scoop and table.lock_slots.is_empty():
 					lock_lit = true
 					say("CROISSANTS", "LOCK IS LIT", 2.0)
 				else:
@@ -1431,9 +1431,10 @@ func _on(kind: String, id: int, value: float) -> void:
 			_drain(id)
 
 
-## A generated board with no drop targets lights the lock after three ramps or orbits.
+## A generated board with no drop targets lights the lock after three ramps or orbits (never on a
+## board without a saucer: nothing there could lock a ball).
 func _flow_lock() -> void:
-	if table.spec.is_empty() or not table.spec.get("banks", []).is_empty() or multiball or lock_lit:
+	if not table.has_scoop or table.spec.is_empty() or not table.spec.get("banks", []).is_empty() or multiball or lock_lit:
 		return
 	flow_shots += 1
 	if flow_shots >= 3:

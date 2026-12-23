@@ -297,6 +297,19 @@ func test_caisse_and_door() -> void:
 	check(s.door_t <= 0.0, "the door closes by itself")
 
 
+## A board without a saucer can't lock a ball, so it must never say its lock is lit.
+func test_no_lock_without_saucer() -> void:
+	for spec in Boards.GENERATED:
+		if spec.has("lock"):
+			continue
+		var s := Sim.new(3, spec)
+		s.step({"start": true})
+		for i in 3:
+			s._flow_lock()
+		var lights: bool = spec.has("scoop") and spec.get("banks", []).is_empty()
+		check(s.lock_lit == lights, "%s: the lock %s" % [spec.name, "lights" if lights else "never lights"])
+
+
 func _init() -> void:
 	test_no_resting_place()
 	test_plunger()
@@ -305,5 +318,6 @@ func _init() -> void:
 	test_kickback_and_save()
 	test_caisse_and_door()
 	test_game_end()
+	test_no_lock_without_saucer()
 	print("FAILED %d" % fails if fails else "ALL PASSED")
 	quit(1 if fails else 0)

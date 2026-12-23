@@ -21,6 +21,7 @@ const BIG_NEWS := ["JACKPOT", "EXTRA BALL", "HAPPY HOUR", "SERVICE COMPRIS", "SK
 const ALERTS := ["TILT", "DANGER"]
 const MARQUEE := "SERVE THE ORDERS  ·  LOCK THE CROISSANTS  ·  HAPPY HOUR ON THE RAMPS"
 const MARQUEE_GEN := "SERVE THE ORDERS  ·  LOCK AT THE TILL  ·  HAPPY HOUR ON THE RAMPS"
+const MARQUEE_OPEN := "SHOOT THE RAMPS  ·  RIDE THE LOOPS  ·  HIT THE BUMPERS"   # no saucer: no orders, no lock
 const MARQUEE_SPEED := 200.0
 
 const ENTER := 0.24           # a callout's way in
@@ -537,4 +538,6 @@ func _status_line() -> String:
 
 
 func _marquee() -> String:
-	return MARQUEE if sim == null or sim.table.spec.is_empty() else MARQUEE_GEN
+	if sim == null or sim.table.spec.is_empty():
+		return MARQUEE
+	return MARQUEE_GEN if sim.table.has_scoop else MARQUEE_OPEN
