@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Turns the source car models (tools/cars/models/<id>.glb) into the game's (cars/models/<id>.glb):
 
-    python3 tools/cars/prepare_models.py [id ...]      (needs numpy, scipy)
+    python3 tools/cars/prepare_models.py [id ...]      (needs numpy, scipy, trimesh, embreex)
 
 The sources are Guillaume's own models (made from scratch with Claude, 2026-12-22), one per garage
 car: a body in two materials (Paint, tinted in the game; Details, its own colours) and four wheels.
@@ -9,7 +9,8 @@ Kept as delivered; every change is made here, so it can be redone or tuned:
 
 - no black bumpers (Guillaume, 2026-12-21): bumper bars, splitters and front corner intakes move
   from Details to Paint; the middle grille, lamps and rear diffuser stay dark;
-- no piece too small to read in a race (Guillaume, 2026-12-23), see `tidy`; the Notch's lamps are shut;
+- no mirrors, and the Notch's lamps are shut, see `tidy`;
+- the paint's soft shading is baked again, see `bake`;
 - the glass is a dark blue-grey rather than pure black;
 - Roadster, Dune and Scamp are open cars again, Rail a tube frame: the roof and its glass come off,
   the hole it leaves becomes a cockpit, with seats, a wheel and a roll hoop (or cage).
@@ -22,8 +23,10 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import trimesh
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
+from scipy.spatial import cKDTree
 
 HERE = Path(__file__).resolve().parent
 SRC = HERE / "models"
@@ -160,80 +163,103 @@ def colour_bumpers(paint, det):
     return Part.join([paint, m]), det.faces(~sel)
 
 
-SPECK = 0.22  # m: about 8 pixels of a phone's screen in a race
-
-
 def tidy(car, paint, det):
-    """Drops what is too small to read in a race, where a metre is about 35 pixels (Guillaume,
-    2026-12-23: "lower the car geometry complexity, at least in game... not everything, but for
-    example Notch's popping headlights"): mirrors, door handles, exhaust tips, little vents, bolts,
-    window slats, diffuser fins. The shapes that make each car (arches, wings, scoops, lamps, light
-    pods, bull bars) stay. A piece that covers a hole in the body is painted over instead."""
-    parts = {"paint": (paint, *pieces(paint)), "det": (det, *pieces(det))}
-    lamps = [(lo - 0.03, hi + 0.03) for _, lo, hi, c in parts["det"][2] if c[:, 0].max() > 0.8 and c[:, 0].mean() > 0.6]
+    """Takes off what stands proud of the body and is too small to read in a race, where a metre is
+    about 35 pixels: the mirrors, the diffuser's fins (a comb behind the bumper), and the Notch's pop-up lamps, shut (Guillaume, 2026-12-23: "lower
+    the car geometry complexity, at least in game... not everything, but for example Notch's popping
+    headlights"). Low pieces stay: handles, vents, slats, pins (same day: "Keep the low elements")."""
+    main = [q.faces(tri == k) for q, (tri, ps) in ((paint, pieces(paint)), (det, pieces(det)))
+            for k, lo, hi, _ in ps if (hi - lo).max() > 0.5]
+    near = cKDTree(np.concatenate([m.p[m.i].mean(1) for m in main] + [m.p for m in main]))
     tail = paint.p[:, 0].min()
-    drop = {"paint": [], "det": []}
-    for name, (_, _, ps) in parts.items():
-        for k, lo, hi, c in ps:
-            size = np.sort(hi - lo)
-            speck = size[2] < SPECK or (size[1] < 0.08 and size[2] < 0.35)
-            fin = name == "det" and hi[2] - lo[2] < 0.05 and hi[0] < tail + 0.4 and hi[1] < 0.5
-            slat = name == "det" and car in SLATS and hi[1] - lo[1] < 0.03 and lo[1] > 0.9 and size[1] < 0.2
-            if (speck or fin or slat) and not any((lo < b).all() and (hi > a).all() for a, b in lamps):
-                drop[name].append((k, lo, hi))
-    left = {n: parts[n][0].faces(~np.isin(parts[n][1], [d[0] for d in drop[n]])) for n in parts}
-    body = Part.join([left["paint"], left["det"]])
-    patch, spots = [], []
-    for name, gone in drop.items():
-        for k, lo, hi in gone:
-            x, z = (lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2
-            dx, dz = (hi[0] - lo[0]) / 2 + 0.03, (hi[2] - lo[2]) / 2 + 0.03
-            round_it = [deck_height(body, x + a * dx, z + b * dz) for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1))]
-            under = deck_height(body, x, z)
-            if min(round_it) > lo[1] - 0.12 and not under > lo[1] - 0.12:
-                q = parts[name][0].faces(parts[name][1] == k)
-                q.n[:] = [0, 1, 0]
-                patch.append(q)
-                spots.append((lo, hi))
-    paint, det = Part.join([left["paint"], *patch]), left["det"]
-    for lo, hi in spots:
-        clear_shade(paint, lo, hi)
-    if car == "notch":
-        paint, det = flush_lamps(paint, det)
-    print(car, "dropped", sum(map(len, drop.values())), "small pieces, painted over", len(patch))
-    return paint, det
-
-
-SLATS = ("notch", "fastback")
+    out, off = [], 0
+    for q in (paint, det):
+        tri, ps = pieces(q)
+        gone = []
+        for k, lo, hi, _ in ps:
+            mirror = (hi - lo).max() < 0.22 and lo[1] > 0.75 and abs(lo[2] + hi[2]) / 2 > 0.6
+            fin = hi[2] - lo[2] < 0.03 and hi[0] - lo[0] > 0.2 and hi[1] - lo[1] > 0.15 and hi[0] < tail + 0.4 and hi[1] < 0.5
+            if (mirror or fin) and near.query(q.p[np.unique(q.i[tri == k])])[0].max() > 0.1:
+                gone.append(k)
+        out.append(q.faces(~np.isin(tri, gone)))
+        off += len(gone)
+    print(car, "mirror and fin pieces off:", off)
+    paint, det = out
+    return flush_lamps(paint, det) if car == "notch" else (paint, det)
 
 
 def flush_lamps(paint, det):
-    """The Notch's pop-up headlights, shut: their pods sink into the bonnet, the lamps go."""
+    """The Notch's pop-up headlights, shut: the bonnet runs on under their pods, so both go."""
     tri, ps = pieces(det)
     lids = [k for k, lo, hi, _ in ps if lo[0] > 1.55 and hi[0] < 1.7 and lo[1] > 0.68]
     det = det.faces(~np.isin(tri, lids))
     tri, ps = pieces(paint)
-    pods = [k for k, lo, hi, _ in ps if lo[0] > 1.3 and hi[0] < 1.7 and lo[1] > 0.62 and hi[1] < 0.85]
+    pods = [(k, lo, hi) for k, lo, hi, _ in ps if lo[0] > 1.3 and hi[0] < 1.7 and lo[1] > 0.62 and hi[1] < 0.85]
     assert len(lids) == 4 and len(pods) == 2, "notch: pop-up lamps not found"
-    rest = paint.faces(~np.isin(tri, pods))
-    for k in pods:
-        pod = paint.faces(tri == k)
-        lo, hi = pod.p.min(0), pod.p.max(0)
-        x, z = (lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2
-        if not deck_height(rest, x, z) > lo[1] - 0.12:  # the bonnet is open under it
-            raise SystemExit("notch: the bonnet is open under a lamp pod")
-        clear_shade(rest, lo, hi)
-    return rest, det
+    paint = paint.faces(~np.isin(tri, [k for k, _, _ in pods]))
+    for _, lo, hi in pods:
+        x, _, z = (lo + hi) / 2
+        assert deck_height(paint, x, z) > lo[1] - 0.12, "notch: the bonnet is open under a lamp pod"
+    return paint, det
 
 
-def clear_shade(paint, lo, hi, reach=0.16):
-    """Wipes the shading baked round a piece that is gone: the paint there takes the bonnet's tone."""
-    p = paint.p
-    out = np.maximum(np.maximum(lo - p, p - hi)[:, [0, 2]].max(1), 0)
-    top = (paint.n[:, 1] > 0.5) & (np.abs(p[:, 1] - hi[1]) < 0.3)
-    tone = np.percentile(paint.c[top & (out < 0.6)], 80)
-    k = np.clip((reach + 0.1 - out) / 0.1, 0, 1)[:, None] * top[:, None]
-    paint.c[:] = np.maximum(paint.c, paint.c + (tone - paint.c) * k)
+def bake(paint, wheels):
+    """The paint's soft shading (ambient occlusion), baked again. The sources' is kept at the paint's
+    corners, up to 30 cm apart: round whatever stands proud (lamp pods, scoops, light bars, arches) the
+    dark of a close contact, or of a corner hidden inside the piece, smeared across the panel in
+    blotches (Guillaume, 2026-12-23: "the pb is the ao and it does not affect the flat"). So only the
+    big shapes cast shade here (body, roof, arches, wheels, ground), and a hidden corner takes the
+    tone of the ones that show."""
+    tri, ps = pieces(paint)
+    big = np.isin(tri, [k for k, lo, hi, _ in ps if np.sort(hi - lo)[1] > 0.45 and (hi - lo).max() > 0.7])
+    solids = [(paint.p, paint.i[big])] + wheels
+    base = np.cumsum([0] + [len(p) for p, _ in solids[:-1]])
+    mesh = trimesh.Trimesh(np.concatenate([p for p, _ in solids]), np.concatenate([i + b for (_, i), b in zip(solids, base)]), process=False)
+    # the same directions for every corner, spread evenly over the ball: no speckle
+    m = 1024
+    k = np.arange(m) + 0.5
+    y, turn = 1 - 2 * k / m, np.pi * (1 + 5 ** 0.5) * k
+    ball = np.c_[np.cos(turn) * np.sqrt(1 - y * y), y, np.sin(turn) * np.sqrt(1 - y * y)]
+    cos = paint.n @ ball.T
+    v, d = np.nonzero(cos > 0.02)
+    start = paint.p[v] + paint.n[v] * 0.012 + ball[d] * 0.004
+    hit = mesh.ray.intersects_any(start, ball[d])
+    # a ray to the ground brings back a little light, as the race's white ambient does
+    light = np.where(hit, 0.0, np.where(ball[d, 1] < 0, 0.25, 1.0))
+    w = cos[v, d]
+    ao = np.bincount(v, light * w, len(paint.p)) / np.bincount(v, w, len(paint.p))
+    open_ = np.bincount(v, ~hit * w, len(paint.p)) / np.bincount(v, w, len(paint.p))
+    # each corner takes the mean tone of the paint about it that faces the same way, by area (corners
+    # crowd round every edge and opening) and leaving out what is hidden inside another piece
+    a, b, c = (paint.p[paint.i[:, k]] for k in range(3))
+    area = np.linalg.norm(np.cross(b - a, c - a), axis=1) / 6
+    share = np.bincount(paint.i.ravel(), np.repeat(area, 3), len(paint.p)) * (open_ > HIDDEN)
+    tree = cKDTree(paint.p)
+    tone = ao.copy()
+    for reach in (BLUR, 2 * BLUR, 4 * BLUR):  # wider only where nothing near shows
+        pairs = tree.sparse_distance_matrix(tree, 2.5 * reach, output_type="coo_matrix")
+        r, k = pairs.row, pairs.col
+        alike = np.clip((paint.n[r] * paint.n[k]).sum(1), 0, 1) ** 6
+        w = np.exp(-0.5 * (pairs.data / reach) ** 2) * alike * share[k]
+        total = np.bincount(r, w, len(tone))
+        todo = total > 1e-5 if reach == BLUR else (total > 1e-5) & ~done
+        tone[todo] = (np.bincount(r, w * ao[k], len(tone))[todo] / total[todo])
+        done = todo if reach == BLUR else done | todo
+    # what sits on a panel (scoops, handles) takes the panel's tone: its thin sides would draw a dark
+    # line round it
+    guard = lambda lo, hi: (hi - lo).max() > 0.4 and abs(lo[2] + hi[2]) / 2 > 0.45  # a buggy's mudguards
+    on = np.zeros(len(tone), bool)
+    on[np.unique(paint.i[np.isin(tri, [k for k, lo, hi, _ in ps if (hi - lo).max() < 0.9 and not guard(lo, hi)])])] = True
+    panel = np.flatnonzero(~on & (open_ > HIDDEN))
+    far, k = cKDTree(paint.p[panel]).query(paint.p[on], 12)
+    w = 1 / (far + 0.02) ** 2 * share[panel][k] + 1e-12
+    tone[on] = (tone[panel][k] * w).sum(1) / w.sum(1)
+    paint.c = np.repeat(np.clip(DARK + (1 - DARK) * tone ** CURVE, 0, 1)[:, None], 3, 1)
+
+
+BLUR = 0.09  # m
+HIDDEN = 0.12  # a corner that sees less than this share of its half of the world is inside something
+DARK, CURVE = 0.14, 2.0
 
 
 def cabin(paint):
@@ -478,11 +504,17 @@ def prepare(car):
         det.c = det.c.copy()
         det.c[np.unique(det.i[np.isin(tri, [k for k, _ in glass])])] = GLASS
     paint, det = colour_bumpers(paint, det)
+    # the wheels where they stand (Wheel_* holds the place, its child the mesh)
+    wheels = []
+    for n in doc["nodes"]:
+        for kid in (doc["nodes"][c] for c in n.get("children", []) if n["name"].startswith("Wheel_")):
+            if "mesh" in kid:
+                wheels += [(q.p + n.get("translation", [0, 0, 0]), q.i) for q in meshes[kid["mesh"]].values()]
+    assert len(wheels) >= 4, f"{car}: wheels not found"
+    old = paint.c[:, 0].copy()
+    bake(paint, wheels)
+    print(car, "shading", np.percentile(old, [10, 50, 90]).round(2), "->", np.percentile(paint.c[:, 0], [10, 50, 90]).round(2))
     meshes[0] = {"Paint": paint, "Details": det}
-    for m in meshes[1:]:  # the wheels: no nuts or valves
-        for name, q in m.items():
-            tri, ps = pieces(q)
-            m[name] = q.faces(~np.isin(tri, [k for k, lo, hi, _ in ps if (hi - lo).max() < 0.1]))
     write(OUT / f"{car}.glb", doc, meshes)
     wheels = sum(len(q.i) for n in doc["nodes"] if n.get("mesh", 0) for q in meshes[n["mesh"]].values())
     print(car, len(paint.i) + len(det.i) + wheels, "triangles with its wheels")

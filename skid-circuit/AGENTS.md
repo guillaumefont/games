@@ -474,14 +474,17 @@ supersedes the notes above on `design.py`, `shapes3d.py`, `car_shapes.gd`, `_sho
   makes `cars/models/<id>.glb` from them: bumpers, splitters and front corner intakes in the car's paint ("no black
   bumpers"), softer glass, and Roadster, Dune, Scamp open again, Rail as a tube frame (`OPEN`: cockpit, seats,
   screen, hoop or cage). Change a car there, not in the output.
-- `View3D.make_car` puts `shaders/car_body.gdshader` on it: matt paint times the model's own baked shading, stripes
+- `View3D.make_car` puts `shaders/car_body.gdshader` on it: matt paint times its baked shading, stripes
   and the number roundel (`View3D.LIVERY`; the digits are `cars/numbers.png`, from `tools/cars/race_numbers.py`).
   Stripes are white, dark on light paints (`stripe_for`).
 - The garage and menus show the same cars: `tools/cars/pictures.gd` photographs them from above into
   `cars/<id>.png` + `_mask.png` (red = paint, green = stripes). Re-run it after changing a model or `LIVERY`.
-- **Nothing too small to read in a race** (Guillaume, 2026-12-23: "lower the car geometry complexity, at least in
-  game it does not bode well. Not everything but for example notch's popping headlights"): a metre is ~35 phone
-  pixels there. `tidy` in `prepare_models.py` drops mirrors, door handles, exhaust tips, little bonnet vents,
-  window slats, diffuser fins and wheel nuts; the Notch's lamps are shut; hoops and cages are thicker. Arches,
-  wings, scoops, lamps and light pods stay. 3D edges are smoothed (`msaa_3d`, 2x).
-- About 7,600-12,500 triangles a car with its wheels; Godot's import adds lower levels of detail.
+- **Nothing small standing proud** (Guillaume, 2026-12-23: "lower the car geometry complexity, at least in game...
+  Not everything but for example notch's popping headlights"): a metre is ~35 phone pixels in a race. `tidy` in
+  `prepare_models.py` takes off mirrors and diffuser fins and shuts the Notch's lamps; hoops and cages are thicker.
+  Low pieces stay (handles, vents, slats, pins, exhausts, wheel nuts): the first pass dropped them too and he said
+  "Keep the low elements, the pb is the ao and it does not affect the flat". 3D edges are smoothed (`msaa_3d`, 2x).
+- **Baked shading**: `bake` in `prepare_models.py` replaces the models' own. Shading lives at the corners, up to
+  30 cm apart, so a small contact shadow smears into a blotch: only big shapes cast it (body, roof, arches, wheels,
+  ground), corners hidden inside another piece are left out, and a piece on a panel takes the panel's tone.
+- About 8,000-16,500 triangles a car with its wheels; Godot's import adds lower levels of detail.
