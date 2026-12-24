@@ -355,7 +355,7 @@ uniform vec3 ao_col : source_color;
 uniform float fancy = 0.0;   // premium look: sun glints in the snow (no per-pixel noise: phones)
 uniform float glints = 0.0;
 uniform float clean = 0.0;
-uniform float mown = 0.0;   // Circuit Superstars preview: mown stripes in the grass
+uniform float mown = 0.0;   // circuit look: mown stripes in the grass
 varying vec3 wp;
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -925,7 +925,7 @@ func _build_road() -> void:
 			var vcol: Color = th["verge"]
 			var okerb := o1
 			var kerb_y := 0.6
-			if proto_cc and (OS.get_environment("PROTO_KERBS") != "" or proto_cs) and absf(bend[k]) > 0.38:
+			if proto_cc and OS.get_environment("PROTO_KERBS") != "" and absf(bend[k]) > 0.38:
 				# a bend: bold red and white kerb blocks, wider than the verge
 				vcol = Color("#dd4a3d") if int(floor(smid / 60.0)) % 2 == 0 else Color("#f6f3ec")
 				okerb = (HW + 30.0) * side
@@ -1025,8 +1025,6 @@ func _build_road() -> void:
 			wm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF   # clear ice: no shadow
 		static_root.add_child(wm)
 	var mi := MeshInstance3D.new()
-	if proto_cs:
-		_cs_tyre_walls(smp, bend, sand_edge)
 	mi.mesh = road.st.commit()
 	mi.material_override = _road_mat()
 	# the banks are low and soft: their own shadow only drew a dark, striped band
@@ -1362,50 +1360,7 @@ func _road_mat() -> ShaderMaterial:
 	_road_m.set_shader_parameter("runoff_col", th.get("runoff", Color.BLACK))
 	return _road_m
 
-# Circuit Superstars preview: stacked tyre walls behind the gravel on the outside of each bend
-static func _cs_tyre_mesh(belt: Color) -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var dark := Color("#34363b")
-	var y := 0.0
-	for i in 3:
-		var c := belt if i == 2 else dark
-		_band(st, y, y + 1.4, 9.5, 11.0, 12, c.darkened(0.1))
-		_band(st, y + 1.4, y + 4.6, 11.0, 11.0, 12, c)
-		_band(st, y + 4.6, y + 6.0, 11.0, 9.5, 12, c.darkened(0.1))
-		y += 6.0
-	_band(st, y, y + 0.6, 9.5, 0.0, 12, Color("#26282c"))
-	return st.commit()
-
-func _cs_tyre_walls(smp: Array, bend: Array, sand_edge: Dictionary) -> void:
-	var cnt := smp.size()
-	var xf_a: Array = []
-	var xf_b: Array = []
-	for side: float in [1.0, -1.0]:
-		var E: Array = sand_edge[side]
-		var acc := 0.0
-		var run := 0
-		for k in cnt:
-			var outer := clampf(bend[k] * side * 1.6, -0.35, 1.0)
-			var high: bool = smp[k]["h"] > 2.0
-			var a: Vector2 = E[k]
-			var b: Vector2 = E[(k + 1) % cnt]
-			var seg := a.distance_to(b)
-			if outer > -0.2 or high or seg < 0.001:
-				acc = 0.0
-				continue
-			var n: Vector2 = smp[k]["n"] * side
-			while acc < seg:
-				var p := a.lerp(b, acc / seg) + n * 16.0
-				var xf := Transform3D(Basis(Vector3.UP, float(run) * 0.7), w3(p, 1.0))
-				(xf_b if (run / 3) % 2 == 1 else xf_a).append(xf)
-				run += 1
-				acc += 21.0
-			acc -= seg
-	_multi(_cs_tyre_mesh(Color("#34363b")), xf_a)
-	_multi(_cs_tyre_mesh(Color("#e8e4da")), xf_b)
-
-# how strongly the grass shows mown stripes (Circuit Superstars preview), per world
+# how strongly the grass shows mown stripes (circuit look), per world
 func cs_mown() -> float:
 	if not proto_cs:
 		return 0.0
@@ -1430,7 +1385,7 @@ uniform float fancy = 0.0;   // premium look: the lane is lit by the sun, with p
 uniform float gamma = 2.2;
 uniform float clean = 0.0;   // clean look: a plain lane with a crisp painted edge line
 uniform vec3 line_col : source_color = vec3(0.95, 0.94, 0.9);
-uniform float cs = 0.0;     // Circuit Superstars preview: speckled asphalt and gravel
+uniform float cs = 0.0;     // circuit look: speckled asphalt and gravel
 uniform float mown = 0.0;
 uniform vec3 runoff_col : source_color;
 varying vec3 wp;
@@ -1788,7 +1743,7 @@ func _build_scenery() -> void:
 	for a in track.anchors:
 		mark.call(a.pos, TrackData.TURN_R + TrackData.WIDEN + 10.0, 1)   # keep the infield under the tethers clear
 	var q0 := track.point_at(track.start_s)
-	mark.call(q0["pos"], 680.0 if proto_cs else 320.0, 1)   # (Circuit Superstars preview: room for the grandstand)
+	mark.call(q0["pos"], 680.0 if proto_cs else 320.0, 1)   # (circuit look: room for the grandstand)
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(String(track.def.get("name", "")))
@@ -2764,7 +2719,7 @@ func _build_start() -> void:
 	if proto_cs:
 		_cs_grandstand(span)
 
-# Circuit Superstars preview: a grandstand full of fans beside the start line
+# circuit look: a grandstand full of fans beside the start line
 static func _cs_box(st: SurfaceTool, c: Vector3, sz: Vector3, col: Color) -> void:
 	var h := sz * 0.5
 	var faces := [[Vector3.UP, Vector3(1, 0, 0), Vector3(0, 0, 1)], [Vector3.DOWN, Vector3(0, 0, 1), Vector3(1, 0, 0)],
@@ -2834,6 +2789,7 @@ func _cs_grandstand(span: float) -> void:
 			if ok:
 				var away: Vector2 = nrm * side   # the stand's local +z runs away from the road
 				mi.transform = Transform3D(Basis(Vector3(d.x, 0, d.y), Vector3.UP, Vector3(away.x, 0, away.y)), w3(base, 0.0))
+				mi.set_meta("grandstand", true)
 				static_root.add_child(mi)
 				return
 
@@ -3047,9 +3003,10 @@ static var proto_shape := OS.get_environment("PROTO_SHAPE") != ""
 # The clean look (flat colour, crisp lines, smooth car bodies) is the game's look. CLASSIC_LOOK=1 in the
 # environment brings the previous one back for comparison shots.
 static var proto_cc := OS.get_environment("CLASSIC_LOOK") == ""
-# Preview only (PROTO_CS=1): a look inspired by Circuit Superstars on top of the clean look: richer
-# colours, mown grass, speckled asphalt and gravel, kerbs and tyre walls in the bends, glossy paint.
-static var proto_cs := OS.get_environment("PROTO_CS") != ""
+# The circuit look (Guillaume, 2026-12-24, inspired by Circuit Superstars) on top of the clean look:
+# richer colours, mown grass, grey asphalt with grit, gravel run-off, a grandstand by the start, glossy
+# paint. He left the kerb stripes and tyre walls out. NO_CIRCUIT_LOOK=1 turns it off for comparison shots.
+static var proto_cs := proto_cc and OS.get_environment("NO_CIRCUIT_LOOK") == ""
 
 static func pbox(size: Vector3, m: Material, pos: Vector3) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
@@ -5540,7 +5497,7 @@ uniform float u = 0.01;
 uniform float sill = -10.0;
 uniform float toon = 0.0;   // toon variant: one hard step between the sunlit and the shaded side
 uniform float gain = 1.0;
-uniform float gloss = 0.0;   // Circuit Superstars preview: glossy paint with a sun highlight
+uniform float gloss = 0.0;   // circuit look: glossy paint with a sun highlight
 varying vec3 lp;
 void vertex() { lp = VERTEX; }
 void fragment() {

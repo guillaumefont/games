@@ -132,7 +132,7 @@ godot --headless --path . --script tests/pieces_test.gd    # boost strips, the l
 godot --headless --path . --script tests/release_grade_test.gd # release grade follows the fastest line, wind/widening, word over the car
 godot --headless --path . --script tests/rope_test.gd          # rope length counts in the release grade
 godot --headless --path . --script tests/no_boost_test.gd      # no speed for timing: no swing boost, no release kick, a taut snap costs speed
-godot --headless --path . --script tests/clean_look_test.gd # clean look: flat light, smooth road, flat-paned vehicles in budget
+godot --headless --path . --script tests/clean_look_test.gd # clean + circuit look: light, smooth road, mown grass, grandstand, vehicles in budget
 godot --headless --path . --script tests/car_side_test.gd  # garage side views are projected from the vehicle models
 ```
 
@@ -161,7 +161,10 @@ look, install lavapipe (`apt-get install mesa-vulkan-drivers`) and use `--render
 Clean look (Guillaume, 2026-12-03): the game's look is flat colour, crisp lines and smooth vehicles
 (`WorldView.proto_cc`, on by default; `CLASSIC_LOOK=1` in the environment brings the previous look back
 for comparison shots). Rules he set: soft colours, flat shading, nothing that darkens the scene, no red and
-white kerbs, lines must be smooth curves. Vehicles: choose what is round and what is flat; glass is always
+white kerbs, lines must be smooth curves. Circuit look on top (Guillaume, 2026-12-24, inspired by Circuit
+Superstars; `WorldView.proto_cs`, `NO_CIRCUIT_LOOK=1` turns it off): mown grass stripes (`cs_mown()` per world),
+grey asphalt with grit, gravel speckle in the run-off, a grandstand of fans beside the start, glossy car paint
+(`cc_paint` `gloss`), a lower near-white sun with softer shadows. He left kerb stripes and tyre walls out. Vehicles: choose what is round and what is flat; glass is always
 flat panes, the cabin is one painted piece (`_cc_cabin`: pillars run into the roof, no overhang, feet sunk
 into the body), roofs are flat. The browser's Compatibility renderer shows the same lights about 2.3x
 brighter than Mobile under this look (`cc_gain`, `cc_glow`): check both renderers after touching the light.
