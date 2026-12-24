@@ -30,6 +30,8 @@ const SUN_COMPAT := 0.14
 
 var world: World
 var active := false
+var intro: Intro  # the way into a race: it moves the camera until the race's own view takes over
+var _sky: Sky  # behind the intro's low camera; the race's never sees the horizon
 var cam: Camera3D
 var sun: DirectionalLight3D
 var env: Environment
@@ -132,15 +134,21 @@ func _process(_dt: float) -> void:
 		return
 	var vp := get_viewport()
 	var view := vp.get_visible_rect().size
-	if ground_vp.size != Vector2i(view):
-		ground_vp.size = Vector2i(view)
 	# the 2D camera's view of the map (what Camera2D will set this frame): a screen point s is the
 	# map point centre + rotation * (s - middle) / zoom
 	var c2 := world.cam
 	var centre := c2.position + c2.offset.rotated(c2.rotation)
 	var ct := (Transform2D(c2.rotation, Vector2.ONE / c2.zoom, 0.0, centre) * Transform2D(0.0, -view * 0.5)).affine_inverse()
-	ground_vp.canvas_transform = ct
 	_place_camera(ct, view)
+	if intro:
+		ct = _place_intro(view)
+	elif near_vp:
+		_end_intro()
+	if world.night:
+		world.night.picture = [ct, view] if intro else []
+	if ground_vp.size != Vector2i(view):
+		ground_vp.size = Vector2i(view)
+	ground_vp.canvas_transform = ct
 	_sync_cars(ct, view)
 	if deck_vp:
 		_sync_deck(ct, view)
@@ -178,10 +186,189 @@ func _place_camera(ct: Transform2D, view: Vector2) -> void:
 	var a_bot := (Vector3(bot.x, 0.0, bot.y) - eye).normalized()
 	cam.fov = rad_to_deg(a_top.angle_to(a_bot))
 	cam.look_at_from_position(eye, eye + (a_top + a_bot).normalized(), Vector3.UP)
+	_lay_ground(inv, view)
+
+
+## The ground's sheet under a picture of the map (`inv`: from the picture to the map).
+func _lay_ground(inv: Transform2D, view: Vector2) -> void:
+	var mid := inv * (view * 0.5)
 	if _ground_sheet:
 		var ax := inv.basis_xform(Vector2(view.x, 0.0))
 		var ay := inv.basis_xform(Vector2(0.0, view.y))
 		_ground_sheet.transform = Transform3D(Basis(Vector3(ax.x, 0.0, ax.y), Vector3.UP, Vector3(ay.x, 0.0, ay.y)), Vector3(mid.x, 0.0, mid.y))
+
+
+const NEAR_PX := 1440  # the fine picture round the car in the intro
+const NEAR_M := 20.0  # and how much ground it takes in (m)
+const INTRO_FAR := 90.0  # m: how far the ground's picture reaches there
+
+
+## The intro's camera, and the picture of the map it needs: from low down the camera sees a long wedge of the
+## ground, so the picture is the box round that wedge, square to the camera. Returns the map to that picture.
+func _place_intro(pic: Vector2) -> Transform2D:
+	var view := get_viewport().get_visible_rect().size
+	var p := intro.pose(cam.transform, deg_to_rad(cam.fov), view)
+	cam.transform = p[0]
+	cam.fov = rad_to_deg(p[1])
+	if near_vp == null:
+		_begin_intro()
+	_smoke_car()
+	var eye := cam.position
+	var tall := tan(p[1] * 0.5)
+	var up := Vector2(cam.basis.y.x - cam.basis.z.x, cam.basis.y.z - cam.basis.z.z).normalized()  # up the screen, on the map
+	var side := up.orthogonal()
+	var lo := Vector2(INF, INF)
+	var hi := -lo
+	for c: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		var ray := cam.basis * Vector3(c.x * tall * view.x / view.y, c.y * tall, -1.0)
+		var flat := Vector2(ray.x, ray.z)
+		var far := INTRO_FAR / maxf(flat.length(), 0.001)
+		if ray.y < 0.0:
+			far = minf(far, eye.y / -ray.y)
+		var g := flat * far
+		var q := Vector2(g.dot(side), g.dot(up))
+		lo = lo.min(q)
+		hi = hi.max(q)
+	lo -= Vector2.ONE * 2.0
+	hi += Vector2.ONE * 2.0
+	# round the car and on toward the camera, the same again but finer
+	var c := Vector2(intro.car.x, intro.car.y)
+	var to_eye := Vector2(eye.x, eye.z) - c
+	var m := c + to_eye.limit_length(NEAR_M * 0.2) - Vector2(eye.x, eye.z)
+	m = Vector2(m.dot(side), m.dot(up))
+	var nlo := lo.max(m - Vector2.ONE * NEAR_M * 0.5)
+	var nhi := hi.min(m + Vector2.ONE * NEAR_M * 0.5)
+	var box := func(a: Vector2, b: Vector2, size: Vector2) -> Transform2D:
+		return Transform2D(-side * (b.x - a.x) / size.x, -up * (b.y - a.y) / size.y, Vector2(eye.x, eye.z) + side * b.x + up * b.y)
+	var fine := Vector2.ONE * NEAR_PX
+	var nt: Transform2D = (box.call(nlo, nhi, fine) as Transform2D).affine_inverse()
+	near_vp.canvas_transform = nt
+	ground_mat.set_shader_parameter("near_u", Vector3(nt.x.x, nt.y.x, nt.origin.x) / NEAR_PX)
+	ground_mat.set_shader_parameter("near_v", Vector3(nt.x.y, nt.y.y, nt.origin.y) / NEAR_PX)
+	var inv: Transform2D = box.call(lo, hi, pic)
+	_lay_ground(inv, pic)
+	return inv.affine_inverse()
+
+
+var near_vp: SubViewport  # the fine picture of the ground round the car, only while the intro runs
+var _smoke: Array[CPUParticles3D] = []
+var _shadow_far := 0.0
+
+
+func _begin_intro() -> void:
+	near_vp = ground_vp.duplicate() as SubViewport
+	near_vp.size = Vector2i(NEAR_PX, NEAR_PX)
+	near_vp.world_2d = ground_vp.world_2d
+	near_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(near_vp)
+	ground_mat.set_shader_parameter("near_tex", near_vp.get_texture())
+	ground_mat.set_shader_parameter("near_on", 1.0)
+	_shadow_far = sun.directional_shadow_max_distance
+	_show_sky()
+	for k in 2:
+		_smoke.append(_new_smoke())
+
+
+func _end_intro() -> void:
+	near_vp.queue_free()
+	near_vp = null
+	ground_mat.set_shader_parameter("near_on", 0.0)
+	ground_mat.set_shader_parameter("near_tex", null)
+	env.background_mode = Environment.BG_COLOR
+	sun.directional_shadow_max_distance = _shadow_far
+	for p in _smoke:
+		p.queue_free()
+	_smoke.clear()
+	for e in _cars:
+		for w: Node3D in e[1].find_children("Wheel_*", "", true, false):
+			w.rotation = Vector3.ZERO
+
+
+## Seen from beside it the car's smoke or dust has to stand up (the race's is flat on the ground, for a camera
+## above): soft puffs off the rear tyres. And its wheels turn.
+func _smoke_car() -> void:
+	var c := intro.car
+	sun.directional_shadow_max_distance = lerpf(minf(70.0, _shadow_far), _shadow_far, smoothstep(Intro.CLIMB_AT, Intro.DONE_AT, intro.t))
+	var loose := world.gravel or world.ice
+	for k in 2:
+		var at := Vector2(c.x, c.y) + Vector2(-1.3, 0.75 if k else -0.75).rotated(c.h)
+		_smoke[k].position = Vector3(at.x, c.z + 0.25, at.y)
+		_smoke[k].emitting = c.skid > 0.3 or (loose and c.s > 6.0)
+	for e in _cars:
+		if e[0] == c:
+			for w: Node3D in e[1].find_children("Wheel_*", "", true, false):
+				w.rotation = Vector3(0.0, -c.steer * 0.45 if w in e[2] else 0.0, -fmod(intro.rolled() / 0.33, TAU))
+
+
+func _new_smoke() -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	var col := Color(world.theme.get("dust", Color("#d8c9a8"))) if world.gravel or world.ice else Color("#e9e9ec")
+	if world.night:
+		col = Color(col.r * 0.3, col.g * 0.33, col.b * 0.45)
+	var fade := Gradient.new()
+	fade.colors = PackedColorArray([Color(col, 0.0), Color(col, 0.34), Color(col, 0.0)])
+	fade.offsets = PackedFloat32Array([0.0, 0.15, 1.0])
+	p.color_ramp = fade
+	var soft := GradientTexture2D.new()
+	soft.gradient = Gradient.new()
+	soft.gradient.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0.55), Color(1, 1, 1, 0)])
+	soft.gradient.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
+	soft.fill = GradientTexture2D.FILL_RADIAL
+	soft.fill_from = Vector2(0.5, 0.5)
+	soft.fill_to = Vector2(1.0, 0.5)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.vertex_color_use_as_albedo = true
+	m.albedo_texture = soft
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.billboard_keep_scale = true
+	var q := QuadMesh.new()
+	q.size = Vector2.ONE
+	q.material = m
+	p.mesh = q
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.amount = 40
+	p.lifetime = 1.0
+	p.local_coords = false
+	p.emitting = false
+	p.direction = Vector3.UP
+	p.spread = 60.0
+	p.initial_velocity_min = 0.4
+	p.initial_velocity_max = 1.3
+	p.gravity = Vector3(0.0, 0.5, 0.0)
+	p.scale_amount_min = 1.0
+	p.scale_amount_max = 1.7
+	var grow := Curve.new()
+	grow.max_value = 2.0
+	grow.add_point(Vector2(0.0, 0.35))
+	grow.add_point(Vector2(1.0, 1.7))
+	p.scale_amount_curve = grow
+	add_child(p)
+	return p
+
+
+## A plain sky for the low camera: hazy at the horizon, the ground's colour under it.
+func _show_sky() -> void:
+	if _sky == null:
+		var dark := world.night != null
+		var grass := Color(world.theme.grass)
+		if dark:
+			grass = grass * Night.AMBIENT
+		var m := ProceduralSkyMaterial.new()
+		m.sky_top_color = Color("#0b1026") if dark else Color("#6fa9d8")
+		m.sky_horizon_color = Color("#232c4c") if dark else Color("#dbe8ee")
+		m.ground_bottom_color = Color(grass, 1.0)
+		m.ground_horizon_color = Color(grass, 1.0)
+		m.ground_curve = 0.02
+		m.sky_curve = 0.12
+		m.sun_angle_max = 0.0
+		m.use_debanding = false
+		_sky = Sky.new()
+		_sky.sky_material = m
+		_sky.radiance_size = Sky.RADIANCE_SIZE_32
+		env.sky = _sky
+	env.background_mode = Environment.BG_SKY
 
 
 func _sync_cars(ct: Transform2D, view: Vector2) -> void:
@@ -311,32 +498,39 @@ render_mode diffuse_lambert, specular_disabled;
 uniform vec2 pit_at;
 uniform vec2 pit_along;
 uniform vec2 pit_half;  // along, across
-varying vec2 at;
-void vertex() {
-	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz - pit_at;
-}
 #endif
 #ifdef RICH
 // the rich look (Scenery): the ground is not one flat colour. Broad soft patches everywhere, a fleck
 // of bright stones in the tarmac, a fine grain on the rest
 """ + RICH_GROUND + """
+#endif
 varying vec2 map;
 void vertex() {
 	map = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
 }
-#endif
 // The flat world (World drawn into ground_vp) laid on the ground: one sheet exactly under the
 // 2D camera's picture of the map, its corners the picture's corners.
 uniform sampler2D ground_tex : source_color, filter_linear;
 uniform sampler2D night_tex : filter_linear;
 uniform float night_on = 0.0;
+// the intro looks from close by: a second, finer picture of the ground round the car (_place_intro)
+uniform sampler2D near_tex : source_color, filter_linear;
+uniform vec3 near_u;
+uniform vec3 near_v;
+uniform float near_on = 0.0;
 void fragment() {
 #ifdef PIT
+	vec2 at = map - pit_at;
 	if (abs(dot(at, pit_along)) < pit_half.x && abs(dot(at, vec2(-pit_along.y, pit_along.x))) < pit_half.y) {
 		discard;
 	}
 #endif
 	vec3 c = texture(ground_tex, UV).rgb;
+	if (near_on > 0.5) {
+		vec2 n = vec2(dot(near_u, vec3(map, 1.0)), dot(near_v, vec3(map, 1.0)));
+		vec2 rim = smoothstep(vec2(0.0), vec2(0.06), n) * smoothstep(vec2(0.0), vec2(0.06), 1.0 - n);
+		c = mix(c, texture(near_tex, clamp(n, 0.0, 1.0)).rgb, rim.x * rim.y);
+	}
 #ifdef RICH
 	c = rich_ground(c, map);
 #endif

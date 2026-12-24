@@ -540,4 +540,13 @@ supersedes the notes above on `design.py`, `shapes3d.py`, `car_shapes.gd`, `_sho
   never cuts ("keep the stripes animated as well, but continuous from one screen to the other"): `Stripe`
   (`scripts/stripe.gd`, replaces `HeroBand` and Home's own band) keeps one shared state, so each screen's stripe
   starts where the last one was and eases to its place, its wind streaks blowing on; on a screen with no car or
-  circuit it thins away. Text and buttons change at once. Tests that tap those buttons set `drive_off = false` or wait.
+  circuit it thins away (into a race the car no longer drives off: the intro below). Text and buttons change at once. Tests that tap those buttons set `drive_off = false` or wait.
+- **The way into a race** (Guillaume, 2026-12-24: "transition into a pre race animation instead of just starting the
+  car ... a 3d transition into a driving car in the selected circuit"). `Intro` (`scripts/intro.gd`), one shot with no
+  cut, 3.6 s to the countdown: the car pick's text goes, its car stays exactly where it is, the page fades to the
+  circuit rushing by under the same car in 3D; the camera swoops beside it (`Intro.PATH`), sweeps behind as it slides
+  to its grid place, and climbs to the race's view during the "3". Any tap or key skips it. Only from the car pick
+  (`Game._into_the_race`): Restart, Race again and the tutorial start at once. While it runs `Game.state` is "intro" and
+  `View3D.intro` moves the camera: the ground picture then covers the wedge the low camera sees, with a finer second
+  one round the car (`_place_intro`, `near_vp`), and a sky, standing smoke and turning wheels exist only there.
+  `tools/probe/intro.gd` takes its pictures.

@@ -12,7 +12,9 @@ var world: World
 var hud: Hud
 var sfx: Sfx
 
-var state := "menu"  # menu, race, pause, results
+var state := "menu"  # menu, intro, race, pause, results
+var intro: Intro = null  # the way into a race, until the race's own camera has taken over
+var _intro_from := {}  # the car pick's car on the screen: the next start_race opens with the intro
 var race: Sim.Race
 var player: Sim.Car
 var track_def: Dictionary
@@ -151,6 +153,7 @@ func built(def: Dictionary) -> Sim.Track:
 
 ## opts: mode ("drift": Score Attack, alone; "drift_race": against drifting rivals), car_class.
 func start_race(def: Dictionary, opts := {}) -> void:
+	_drop_intro()
 	_auto_rival = null  # a fresh autopilot each run (it keeps its own clock and plan)
 	track_def = def
 	sfx.gravel = def.get("surface", "tarmac") == "gravel"
@@ -197,8 +200,10 @@ func start_race(def: Dictionary, opts := {}) -> void:
 	world.snap_camera()
 	_after_finish = -1.0
 	_beeps = 0
-	Stripe.forget()
-	hud.clear_screen()
+	var curtain := hud.screen
+	if _intro_from.is_empty():
+		Stripe.forget()
+		hud.clear_screen()
 	hud.coach("", "", 0, 0)
 	hud.race_ui.visible = true
 	hud.set_touch(touch_seen)
@@ -209,8 +214,59 @@ func start_race(def: Dictionary, opts := {}) -> void:
 	var sub := "Slide to score · link slides · keep off walls and grass"
 	if battle:
 		sub = "Most points wins · once someone finishes, the rest lose points"
-	hud.flash(def.name, sub, 2.4, true)
+	if _intro_from.is_empty():
+		hud.flash(def.name, sub, 2.4, true)
+		state = "race"
+		return
+	# the intro: the race waits, its HUD hidden, until the car is in its place (_run_intro)
+	world.settle_camera(get_viewport().get_visible_rect().size)
+	intro = Intro.new(race, player, _intro_from)
+	_intro_from = {}
+	hud.flash("", "", 0.0)
+	hud.race_ui.visible = false
+	hud.screen = null  # the menu is the intro's now: it fades over the circuit
+	intro.curtain = curtain
+	intro.stage = curtain.find_child("Stage", true, false)
+	intro.title = hud.intro_title(def.name, sub)
+	world.view3d.intro = intro
+	state = "intro"
+
+
+## The intro's turn each frame: the car's way to the grid, then only the camera's to the race's view.
+func _run_intro(dt: float) -> void:
+	if intro == null:
+		return
+	intro.update(dt)
+	if state == "intro" and intro.stopped():
+		_to_the_grid()
+	if intro.done():
+		_drop_intro()
+
+
+## The car is in its place: the countdown.
+func _to_the_grid() -> void:
 	state = "race"
+	race.time = -3.05
+	hud.race_ui.visible = true
+	hud.race_ui.modulate.a = 0.0
+	create_tween().tween_property(hud.race_ui, "modulate:a", 1.0, 0.35)
+
+
+## A tap or a key: straight to the countdown.
+func _skip_intro() -> void:
+	if intro == null or intro.t < 0.3:
+		return  # still the tap that started it
+	_drop_intro()
+	_to_the_grid()
+
+
+func _drop_intro() -> void:
+	if intro == null:
+		return
+	intro.finish()
+	intro = null
+	if world.view3d:
+		world.view3d.intro = null
 
 
 func _process(dt: float) -> void:
@@ -237,7 +293,12 @@ func _process(dt: float) -> void:
 			if world.track:
 				world.fly(_menu_t, dt, view)
 			sfx.update(null, [], false)
+		"intro":
+			_run_intro(dt)
+			world.tick_effects(dt)
+			sfx.update(player, race.cars.filter(func(c): return c != player), true)
 		"race", "results":
+			_run_intro(dt)
 			_read_input()
 			if battle:
 				Drift.drive_rivals(battle, race)
@@ -406,6 +467,13 @@ func _wheel_to(pos: Vector2) -> void:
 
 
 func _input(e: InputEvent) -> void:
+	if state == "intro" and ((e is InputEventScreenTouch or e is InputEventMouseButton or e is InputEventKey or e is InputEventJoypadButton) and e.is_pressed()):
+		if e is InputEventScreenTouch and not touch_seen:
+			touch_seen = true
+			hud.set_touch(true)
+		_skip_intro()
+		get_viewport().set_input_as_handled()
+		return
 	if e is InputEventScreenTouch:
 		if not touch_seen:
 			touch_seen = true
@@ -433,7 +501,10 @@ func _input(e: InputEvent) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		_back()
-	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT and state == "race":
+	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT and state in ["intro", "race"]:
+		if state == "intro":
+			_drop_intro()
+			_to_the_grid()
 		_pause()
 	elif what == NOTIFICATION_APPLICATION_RESUMED and state == "menu":
 		check_update()  # the app may have sat in the background while a new build came out
@@ -443,6 +514,8 @@ func _notification(what: int) -> void:
 
 func _back() -> void:
 	match state:
+		"intro":
+			_skip_intro()
 		"race":
 			_pause()
 		"pause":
@@ -457,13 +530,16 @@ func _back() -> void:
 # ---------------------------------------------------------------------------------------
 # Screens
 
-## A button press. On the way to a circuit or a race the car on the screen drives off first (DriveOff); the
-## next screen, or the race with its slow loading, comes once it is gone.
+## A button press. On the way to a circuit the car on the screen drives off first (DriveOff), and the next
+## screen comes once it is gone; on the way to a race it stays, and the circuit comes to it (Intro).
 var drive_off := true
 
 
 func _press(act: String, arg: Variant) -> void:
-	var leaves := act in ["garage_race", "car"] or (act == "pick" and hud.screen is Home)
+	if act == "car" and drive_off:
+		_into_the_race(act, arg)
+		return
+	var leaves := act == "garage_race" or (act == "pick" and hud.screen is Home)
 	var d: DriveOff = _car_leaving() if leaves and drive_off else null
 	if d == null:
 		_on_action(act, arg)
@@ -477,6 +553,31 @@ func _press(act: String, arg: Variant) -> void:
 			_on_action(act, arg))
 	from.add_child(d)
 	sfx.shot("whoosh", 0.9)
+
+
+## From the car pick into the race: everything but the car goes, then the circuit appears around it (Intro).
+func _into_the_race(act: String, arg: Variant) -> void:
+	var from := hud.screen
+	var pose := _car_pose()
+	if from == null or pose.is_empty():
+		_on_action(act, arg)
+		return
+	from.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
+	from.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
+	for c in from.find_children("*", "Control", true, false):
+		if c is Carousel:
+			c.release()
+	hud.stripe.gust()
+	sfx.shot("whoosh", 0.9)
+	var tw := from.create_tween().set_parallel()
+	for c in from.get_children():
+		if c is Control and not (c is Home.Backdrop or c is Stripe or c.name == "Stage"):
+			tw.tween_property(c, "modulate:a", 0.0, 0.2)
+	tw.chain().tween_callback(func():
+		if hud.screen == from:  # not left meanwhile (the phone's back button)
+			_intro_from = pose
+			_on_action(act, arg)
+			_intro_from = {})
 
 
 ## The current screen's car as it is drawn right now (Carousel.pose); empty if it shows none.
@@ -700,6 +801,7 @@ func _resume() -> void:
 
 
 func show_menu() -> void:
+	_drop_intro()
 	state = "menu"
 	sfx.music("menu")
 	hud.race_ui.visible = false
@@ -908,6 +1010,7 @@ func show_garage(focus := -1) -> void:
 		car.models.append(order[posmod(at + d, order.size())])
 	car.paint = Garage.paint()
 	car.stage = Control.new()
+	car.stage.name = "Stage"
 	car.stage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	car.stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.screen.add_child(car.stage)

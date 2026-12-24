@@ -283,6 +283,30 @@ func _process(_d: float) -> bool:
 	g.autoplay = true
 	g._on_action("quit", null)
 
+	# into a race from the car pick: the intro drives the car to its place, then the countdown
+	for skipped in [false, true]:
+		g._on_action("choose", ["drift_race", "harbourhook"])
+		g._intro_from = {"at": Vector2(360, 440), "px": 90.0}
+		g._on_action("car", ["drift_race", "harbourhook", Garage.model_index()])
+		g._intro_from = {}
+		var place := Sim.Car.new()
+		Sim.place_on_grid(g.race.track, place, g.race.cars.find(g.player))
+		var menu: Control = g.intro.curtain
+		run_until(g, func(): return g.intro.t > 1.0, 3.0)
+		var away := Vector2(g.player.x - place.x, g.player.y - place.y).length()
+		check(g.state == "intro" and g.player.s > 10.0 and away > 20.0 and not g.hud.race_ui.visible, "intro: the car drives up to the grid (%.0f m to go)" % away)
+		if skipped:
+			var tap := InputEventScreenTouch.new()
+			tap.pressed = true
+			g._input(tap)
+		else:
+			run_until(g, func(): return g.state != "intro", 6.0)
+		check(g.state == "race" and g.race.time < -2.9 and g.hud.race_ui.visible and Vector2(g.player.x - place.x, g.player.y - place.y).length() < 0.01 and g.player.s == 0.0,
+			"intro %s: in its place for the countdown" % ("skipped by a tap" if skipped else "over"))
+		run_until(g, func(): return g.race.time > 0.0, 6.0)
+		check(g.intro == null and g.world.view3d.intro == null and (not is_instance_valid(menu) or menu.is_queued_for_deletion()), "intro: nothing of it is left at the start")
+		g._on_action("quit", null)
+
 	# the garage: models and paints; the paint goes on the car and colours the HUD
 	Save.set_v("garage", "owned", ["kaiju", "box"])
 	Garage.choose(Garage.STARTER)
