@@ -388,6 +388,42 @@ func flash(text: String, sub := "", dur := 1.2, small := false) -> void:
 	banner_t = dur
 
 
+## The circuit's name over the intro, set like the menus' titles; the intro slides it in and frees it.
+func intro_title(text: String, sub: String) -> Control:
+	var view := get_viewport().get_visible_rect().size
+	var width := minf(view.x - 72.0, 640.0)
+	var v := VBoxContainer.new()
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_theme_constant_override("separation", 10)
+	v.custom_minimum_size.x = width
+	var sp := Home._spaced(font_bold, 6.0)
+	var fs := 84
+	while fs > 36 and sp.get_string_size(text.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > width:
+		fs -= 4
+	var name_l := label(text.to_upper(), fs, true)
+	name_l.add_theme_font_override("font", sp)
+	var rule := ColorRect.new()
+	rule.color = Ui.accent
+	rule.custom_minimum_size = Vector2(160, 4)
+	rule.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sub_label := label(sub, 20, false)
+	sub_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sub_label.custom_minimum_size.x = width
+	for l: Label in [name_l, sub_label]:
+		l.add_theme_color_override("font_shadow_color", SHADE)
+		l.add_theme_constant_override("shadow_offset_y", 2)
+		l.add_theme_constant_override("outline_size", 10 if l == name_l else 6)
+		l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.35))  # it has to read on ice too
+	for c: Control in [name_l, rule, sub_label]:
+		v.add_child(c)
+	root.add_child(v)
+	v.position = Vector2(36.0, view.y * 0.72)
+	v.set_meta("x", v.position.x)
+	v.modulate.a = 0.0
+	return v
+
+
 static func fmt(t: float) -> String:
 	if t <= 0.0:
 		return "-"

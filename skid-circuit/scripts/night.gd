@@ -153,16 +153,19 @@ func set_cars(cars: Array) -> void:
 	_cars.cars = cars
 
 
+var picture := []  # [map to picture, its size] when the 3D view's ground is not the game camera's view (its intro)
+
+
 ## Right before the frame is drawn: the light map takes the game camera's view, at its own size.
 func _follow() -> void:
 	var vp := get_viewport()
 	if vp == null or _view == null:
 		return
-	var size := vp.get_visible_rect().size
+	var size: Vector2 = vp.get_visible_rect().size if picture.is_empty() else picture[1]
 	var want := Vector2i(maxi(16, int(size.x * MAP_SCALE)), maxi(16, int(size.y * MAP_SCALE)))
 	if _view.size != want:
 		_view.size = want
-	_view.canvas_transform = Transform2D(0.0, Vector2.ONE * MAP_SCALE, 0.0, Vector2.ZERO) * vp.canvas_transform
+	_view.canvas_transform = Transform2D(0.0, Vector2.ONE * MAP_SCALE, 0.0, Vector2.ZERO) * (vp.canvas_transform if picture.is_empty() else picture[0])
 	_rect.position = Vector2.ZERO
 	_rect.size = size
 	_cars.queue_redraw()
