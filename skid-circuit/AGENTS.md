@@ -530,8 +530,11 @@ supersedes the notes above on `design.py`, `shapes3d.py`, `car_shapes.gd`, `_sho
   look until he says so. Shapes are original: that game is a style reference only.
 - **Menu motion is the car's** (Guillaume, 2026-12-24: "Don't keep the sliding stripes. Only the car rotating, then
   the car leaving the screen in a whoosh to choose the circuit"; the stripes between screens and a turning 3D car
-  in the garage, PR 619, lasted a day: "Keep the cars from the top in the garage and selection"). A car comes in
-  turned (`Carousel.SWING` on a flip, `OPEN`, the main menu's tilt, as the screen opens) and straightens as it lands.
+  in the garage, PR 619, lasted a day: "Keep the cars from the top in the garage and selection"). At rest a car
+  is flat from above, nose right. The turn is only the main menu's car carrying over ("Transition should be a very
+  slight turn from the home menu"): it moves from its pose there to its place in the garage, 16 degrees, in step
+  with the stripe, and back again (`Carousel.from`, `Home.from`). Flips only slide, no turning. In the car pick the
+  car drives in from the left. The cars sit on `Carousel.stage`, under the text and over the stripe, never clipped.
   Race / Score Attack on the main menu, and the main button in the garage and car pick, send the car off the
   screen first (`Game._press`, `DriveOff`, 0.42 s, the wind gusts); `_on_action` then runs. The accent stripe behind it all
   never cuts ("keep the stripes animated as well, but continuous from one screen to the other"): `Stripe`

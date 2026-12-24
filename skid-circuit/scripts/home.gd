@@ -39,6 +39,7 @@ var wide := false
 var _clip := Rect2()  # solid stripes stay inside this (never behind the list)
 var _stripe: Stripe
 var art: CarArt  # draws the car
+var from := {}  # the garage's car as this menu opens: it carries on from there (Carousel.pose)
 var _car_at := []  # where _draw_hero put the car: [centre, angle, width]
 
 
@@ -297,6 +298,11 @@ func _place_car() -> void:
 		_car_at = [hc + Vector2(15.0 * s, -30.0 * s), deg_to_rad(-14.0), 118.0 * s]
 
 
+## The car as it is drawn right now, for the garage's to carry on from.
+func pose() -> Dictionary:
+	return art.now() if art and not _car_at.is_empty() else {}
+
+
 func car_angle() -> float:
 	return _car_at[1] if not _car_at.is_empty() else 0.0
 
@@ -350,18 +356,27 @@ class Backdrop:
 class CarArt:
 	extends Control
 	var home: Home
+	const DROP := Vector2(-0.315, 0.495)  # the shadow on the stripe, metres
+	var _t := 0.0  # the way here from the garage, in step with the Stripe
+
+	func _process(dt: float) -> void:
+		if _t < 1.0:
+			_t = minf(1.0, _t + minf(dt, 1.0 / 30.0) / Stripe.MOVE_S)
+			queue_redraw()
+
+	func now() -> Dictionary:
+		var p := {"model": home.model, "at": home._car_at[0], "rot": home._car_at[1], "px": home._car_at[2] / Garage.SPRITE_M.y, "drop": DROP}
+		if not home.from.is_empty():
+			var u := pow(1.0 - _t, 3.0)
+			for k in ["at", "rot", "px", "drop"]:
+				p[k] = lerp(p[k], home.from[k], u)
+		return p
 
 	func _draw() -> void:
 		if home._car_at.is_empty():
 			return
-		var at: Vector2 = home._car_at[0]
-		var ang: float = home._car_at[1]
-		var px: float = home._car_at[2] / Garage.SPRITE_M.y
-		Garage._base = Transform2D(ang, Vector2.ONE * px, 0.0, at)
-		draw_set_transform_matrix(Garage._base)
-		Garage.draw_car(self, home.model, home.paint, 0.0, false, Vector2(-0.35, 0.55).rotated(-ang) * 0.9)
-		Garage._base = Transform2D.IDENTITY
-		draw_set_transform_matrix(Garage._base)
+		var p := now()
+		Garage.draw_preview(self, p.at, p.px, home.model, home.paint, 0.0, p.rot, p.drop)
 
 
 ## One mode: a full-width row. Dark: a thin rule, a big outlined number, the title (accent when it is

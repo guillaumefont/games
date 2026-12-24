@@ -479,6 +479,17 @@ func _press(act: String, arg: Variant) -> void:
 	sfx.shot("whoosh", 0.9)
 
 
+## The current screen's car as it is drawn right now (Carousel.pose); empty if it shows none.
+func _car_pose() -> Dictionary:
+	if hud.screen is Home:
+		return (hud.screen as Home).pose()
+	if hud.screen:
+		for c in hud.screen.find_children("*", "Control", true, false):
+			if c is Carousel and not c.models.is_empty():
+				return c.pose()
+	return {}
+
+
 ## The current screen's car, ready to drive off; null if it shows none.
 func _car_leaving() -> DriveOff:
 	var d := DriveOff.new()
@@ -491,7 +502,7 @@ func _car_leaving() -> DriveOff:
 	else:
 		for c in hud.screen.find_children("*", "Control", true, false):
 			if c is Carousel and not c.models.is_empty():
-				d.car = c.release(hud.screen)
+				d.car = c.release()
 		hud.stripe.gust()
 	if d.car == null:
 		d.free()
@@ -554,7 +565,7 @@ func _on_action(act: String, arg: Variant) -> void:
 			# (2026-12-16: "when you choose a car, you can buy them as well")
 			car_pick = {"kind": arg[0], "id": arg[1]}
 			var cars := cars_for(Tracks.by_id(arg[1]))
-			garage_turn = true
+			garage_drive_in = true
 			garage_view = Garage.model_index() if cars.has(Garage.model_index()) else cars[0]
 			show_garage()
 			sfx.rev(garage_view)
@@ -577,7 +588,7 @@ func _on_action(act: String, arg: Variant) -> void:
 			show_settings()
 		"garage":
 			car_pick = {}
-			garage_turn = true
+			garage_from = _car_pose()
 			garage_view = Garage.model_index()
 			show_garage()
 			sfx.rev(garage_view)
@@ -704,6 +715,7 @@ func show_menu() -> void:
 		hud.focus_first()
 		return
 	# the full-screen menu (Guillaume, 2026-12-08): "Livery" in light mode, "Carbon livery" in dark mode
+	var shown := _car_pose()
 	hud.clear_screen()
 	var h := Home.new()
 	h.dark = Home.is_dark()
@@ -711,6 +723,8 @@ func show_menu() -> void:
 	h.credits = Garage.credits()
 	h.model = Garage.model_index()
 	h.paint = Garage.paint()
+	if shown.get("model", -1) == h.model:
+		h.from = shown  # the garage's car goes back to its place
 	h.rows = _home_rows()
 	var build: String = ProjectSettings.get_setting("application/config/version", "")
 	if new_build > 0:
@@ -724,8 +738,8 @@ func show_menu() -> void:
 		if note == "" and (st.begins_with("pack download failed") or st.begins_with("offline")):
 			note = "update failed · retry"
 		# the commit is left off: the line sits beside SETTINGS and must stay short
-		var shown := RegEx.create_from_string(" [0-9a-f]{7}$").sub(build, "")
-		h.build_text = "build %s%s" % [shown if shown != "" else "dev", (" · " + note) if note != "" else ""]
+		var short := RegEx.create_from_string(" [0-9a-f]{7}$").sub(build, "")
+		h.build_text = "build %s%s" % [short if short != "" else "dev", (" · " + note) if note != "" else ""]
 	h.picked.connect(func(act, arg): hud.action.emit(act, arg))
 	hud.screen = h
 	hud.root.add_child(h)
@@ -854,7 +868,8 @@ static func cars_for(d: Dictionary) -> Array:
 var track_view := 0  # the circuit shown in the track picker (index in Tracks.in_world())
 var track_slide := 0.0  # where it slides in from, as garage_slide
 var garage_slide := 0.0  # where the shown car slides in from, in car slots (+1 = from the right)
-var garage_turn := false  # the garage has just opened: the car swings into place
+var garage_from := {}  # the main menu's car as the garage opens: it carries over (Carousel.from)
+var garage_drive_in := false  # the car pick opens: the car drives in
 var garage_rush := false  # the wind behind the car gusts as a new one comes in
 var track_rush := false  # and behind the circuit
 var garage_msg := ""  # a one-line answer under the ratings (e.g. "1 000 more credits")
@@ -891,10 +906,17 @@ func show_garage(focus := -1) -> void:
 	for d in range(-2, 3):
 		car.models.append(order[posmod(at + d, order.size())])
 	car.paint = Garage.paint()
+	car.stage = Control.new()
+	car.stage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	car.stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.screen.add_child(car.stage)
+	hud.screen.move_child(car.stage, hud.stripe.get_index() + 1)  # over the stripe, under the text
 	car.off = garage_slide
 	garage_slide = 0.0
-	car.turn = 1.0 if garage_turn else 0.0
-	garage_turn = false
+	car.from = garage_from
+	car.drive_in = garage_drive_in
+	garage_from = {}
+	garage_drive_in = false
 	var in_cls: Array = order.filter(func(x): return Sim.class_of(x) == cls)
 	car.dots = in_cls.size()
 	car.dot_i = in_cls.find(mi)
@@ -1178,12 +1200,13 @@ class Carousel:
 	static var _last_step_ms := -100000
 	var _top: Control
 	var px := 40.0  # the car's pixels per metre
-	# a car turns slightly as it comes in, straight once in place (Guillaume, 2026-12-24)
-	const SWING := 0.42  # radians, a whole slot away
-	const OPEN := deg_to_rad(-16.0)  # as the screen opens: the tilt it has on the main menu
-	const TURN_S := 0.7
-	var turn := 0.0  # 1: it still has the opening's turn to make, 0: made
-	var _turn_t := 0.0
+	var stage: Control  # the cars' own layer under the screen's text, so a moving car is never cut off
+	# As the screen opens (Guillaume, 2026-12-24: "a very slight turn from the home menu"): the main menu's
+	# car carries on from its pose there (`from`), or, in the car pick, the car that left for the circuit
+	# drives in (`drive_in`). In step with the Stripe under it. Flips only slide: a car at rest points right.
+	var from := {}
+	var drive_in := false
+	var _enter_t := 0.0
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_STOP
@@ -1195,8 +1218,10 @@ class Carousel:
 			var c := CarSlot.new()
 			c.model = mi
 			c.paint = paint
-			add_child(c)
+			stage.add_child(c)
 			_cars.append(c)
+		if stage:
+			stage.draw.connect(func(): _pool(stage, get_global_rect().get_center() - stage.global_position))
 		for pts in maps:
 			var m := MapSlot.new()
 			m.pts = pts
@@ -1221,28 +1246,24 @@ class Carousel:
 			off = _glide_from * u * u  # ease out: a smooth start, a long soft landing
 			if _glide_t >= 1.0:
 				off = 0.0
-		if turn > 0.0:
-			_turn_t += minf(dt, 1.0 / 30.0)
-			turn = pow(1.0 - clampf(_turn_t / TURN_S, 0.0, 1.0), 3.0)
+		if size.x > 0.0:
+			_enter_t = minf(1.0, _enter_t + minf(dt, 1.0 / 30.0) / Stripe.MOVE_S)
 		_place()
 
-	## The shown car, lifted out of the carousel onto the screen `to`, so nothing clips it as it leaves.
-	func release(to: Control) -> Control:
-		var c := CarSlot.new()
-		var mine: CarSlot = _cars[2]
-		c.model = mine.model
-		c.paint = mine.paint
-		c.px = mine.px
-		c.rot = mine.rot
-		c.size = mine.size
-		to.add_child(c)
-		c.global_position = mine.global_position
-		mine.hide()
+	## The shown car, left where it is for DriveOff to move.
+	func release() -> Control:
 		set_process(false)
-		return c
+		return _cars[2]
 
-	func _glide(from: float) -> void:
-		_glide_from = from
+	## Where the shown car is and how it is drawn, for the main menu's car to carry on from.
+	func pose() -> Dictionary:
+		if size.x <= 0.0:
+			return {}  # not laid out yet
+		var c: CarSlot = _cars[2]
+		return {"model": c.model, "at": c.global_position + c.size / 2.0, "rot": c.rot, "px": c.px, "drop": c.drop}
+
+	func _glide(start: float) -> void:
+		_glide_from = start
 		_glide_t = 0.0
 
 	func _place() -> void:
@@ -1257,22 +1278,40 @@ class Carousel:
 			c.modulate.a = 1.0 - smoothstep(0.35, 0.95, absf(d))
 			if c is CarSlot:
 				c.px = big
-				c.rot = d * SWING + turn * OPEN
-			c.visible = absf(d) < 0.95
+				var at := get_global_rect().get_center() + Vector2(d * slot(), 0.0)
+				var u := pow(1.0 - _enter_t, 3.0)  # what is left of the way in
+				c.rot = 0.0
+				c.drop = Garage.DROP
+				if i == 2 and drive_in:
+					at.x -= u * get_viewport_rect().size.x
+				elif i == 2 and not from.is_empty():
+					at = at.lerp(from.at, u)
+					c.rot = from.rot * u
+					c.px = lerpf(big, from.px, u)
+					c.drop = Garage.DROP.lerp(from.drop, u)
+				c.global_position = at - size / 2.0
+				c.modulate.a = 1.0 - smoothstep(0.75, 1.0, absf(d))  # off a phone's screen by then; on a wide one it fades
+			c.visible = absf(d) < 1.0
 			c.queue_redraw()
 		queue_redraw()
+		if stage:
+			stage.queue_redraw()
 		if _top:
 			_top.queue_redraw()
 
 	func _draw() -> void:
-		# a soft pool of light under the car, no drawn rim (Guillaume, 2026-12-08: lines around the
-		# car clash with the clean page); it fades out smoothly and sets the car off in both palettes
-		var c := size / 2.0 + Vector2(0, 6)
+		if stage == null:
+			_pool(self, size / 2.0)
+
+	## A soft pool of light under the car, no drawn rim (Guillaume, 2026-12-08: lines around the
+	## car clash with the clean page); it fades out smoothly and sets the car off in both palettes.
+	func _pool(on: Control, at: Vector2) -> void:
+		var c := at + Vector2(0, 6)
 		var rx := minf(size.x * 0.5 - 40.0, size.y * 1.6)
 		var ry := minf(size.y * 0.34, rx * 0.3)
 		for k in 14:
 			var f := 1.0 - k * 0.06
-			draw_colored_polygon(_ellipse(c, rx * f, ry * f), Ui.ink(0.012 if Home.is_dark() else 0.008))
+			on.draw_colored_polygon(_ellipse(c, rx * f, ry * f), Ui.ink(0.012 if Home.is_dark() else 0.008))
 
 	static func _ellipse(c: Vector2, rx: float, ry: float) -> PackedVector2Array:
 		var p := PackedVector2Array()
@@ -1388,19 +1427,20 @@ class MapSlot:
 		draw_colored_polygon(PackedVector2Array([tip + dir * 12.0, tip + side * 10.0, tip - side * 10.0]), Ui.accent_mark())
 
 
-## One car in the showroom, from above, side on, nose right (turned by `rot` on its way in).
+## One car in the showroom, from above, side on, nose right (turned by `rot` on its way from the main menu).
 class CarSlot:
 	extends Control
 	var model := 0
 	var paint := Color.WHITE
 	var px := 40.0
 	var rot := 0.0
+	var drop := Garage.DROP
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	func _draw() -> void:
-		Garage.draw_preview(self, size / 2.0, px, model, paint, 0.0, rot)
+		Garage.draw_preview(self, size / 2.0, px, model, paint, 0.0, rot, drop)
 
 
 ## A paint swatch: a slanted chip of the colour, ringed when chosen.
