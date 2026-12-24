@@ -4,24 +4,33 @@ extends Node2D
 ## camera. Units are metres (the camera's zoom makes them pixels). The static track is built
 ## once as meshes; the skid marks are kept in chunks so only the newest one is redrawn.
 
+## Each circuit's colours. "sand" is the bare strip beside the road, "wall" the menus' and bridges' accent,
+## "kerb2" every other bend's kerb. "stone": rocks, dark and light. "sun": metres of shadow per metre of height,
+## "shade": the share of each colour the shade keeps (linear; View3D._tint_shade), "glow": the sun's colour at
+## the picture's edge. What stands round the road is in Scenery.LANDS.
 const THEMES := {
-	# the rich look, on this one circuit so far (Guillaume pointed to Circuit Superstars, 2026-12-23): "rich"
-	# builds Scenery's barriers and woods, earth verges and textured ground; "sun": metres of shadow per
-	# metre of height (View3D.SUN); "shade": the share of each colour the shade keeps (linear)
 	"harbour": {"grass": Color("#5d955c"), "grass2": Color("#528649"), "road": Color("#756680"), "props": [Color("#2f6b52"), Color("#458658"), Color("#6a9f58")], "wall": Color("#ee5c48"), "sand": Color("#935645"), "kind": "tree",
-		"rich": true, "sun": Vector2(0.9, 1.2), "shade": Color(0.27, 0.25, 0.5)},
-	"pines": {"grass": Color("#73a052"), "grass2": Color("#689649"), "road": Color("#474b52"), "props": [Color("#2f6a3c"), Color("#3a7a45"), Color("#24583a")], "wall": Color("#2e86de"), "sand": Color("#cdbb8f"), "kind": "pine"},
-	"desert": {"grass": Color("#dcc38c"), "grass2": Color("#d2b87f"), "road": Color("#5a5652"), "props": [Color("#a7794e"), Color("#8f6a46"), Color("#b88a5a")], "wall": Color("#f39c12"), "sand": Color("#e6d3a3"), "kind": "rock"},
+		"stone": [Color("#5d5a6c"), Color("#a39aa0")], "kerb2": Color("#2f8a5b"), "sun": Vector2(0.9, 1.2), "shade": Color(0.27, 0.25, 0.5)},
+	"pines": {"grass": Color("#6f9a4c"), "grass2": Color("#648d43"), "road": Color("#626a80"), "props": [Color("#2f6a3c"), Color("#3a7a45"), Color("#7fa04c")], "wall": Color("#2e86de"), "sand": Color("#7d5b43"), "kind": "pine",
+		"stone": [Color("#565f70"), Color("#9fa6ac")], "kerb2": Color("#2f6fb5"), "sun": Vector2(0.95, 1.15), "shade": Color(0.24, 0.27, 0.5)},
+	"desert": {"grass": Color("#dfb87c"), "grass2": Color("#d2a96c"), "road": Color("#79656f"), "props": [Color("#a2583c"), Color("#bf7547"), Color("#d99c64")], "wall": Color("#f39c12"), "sand": Color("#b9774c"), "kind": "rock",
+		"stone": [Color("#8c4d3a"), Color("#d99a6a")], "kerb2": Color("#1f8f93"), "sun": Vector2(0.95, 1.2), "shade": Color(0.36, 0.25, 0.42)},
 	# rally stages (gravel): "dust" colours the clouds the cars throw up, "skid" the grooves they cut
-	"forest": {"grass": Color("#557f3e"), "grass2": Color("#4d7638"), "road": Color("#a68559"), "props": [Color("#24533a"), Color("#2c6142"), Color("#1d4730")], "wall": Color("#e0b85c"), "sand": Color("#8d6c47"), "kind": "pine", "dust": Color(0.72, 0.6, 0.42), "skid": Color(0.42, 0.31, 0.19)},
-	"quarry": {"grass": Color("#e2b07c"), "grass2": Color("#d9a571"), "road": Color("#b0603c"), "props": [Color("#8c4a32"), Color("#9e5a3c"), Color("#7a3f2b")], "wall": Color("#f2f0ea"), "sand": Color("#c98a5a"), "kind": "rock", "dust": Color(0.8, 0.5, 0.33), "skid": Color(0.45, 0.2, 0.12)},
+	"forest": {"grass": Color("#557f3e"), "grass2": Color("#4d7638"), "road": Color("#a68559"), "props": [Color("#24533a"), Color("#3a7145"), Color("#6f9447")], "wall": Color("#e0b85c"), "sand": Color("#76543a"), "kind": "pine", "dust": Color(0.72, 0.6, 0.42), "skid": Color(0.42, 0.31, 0.19),
+		"stone": [Color("#54565c"), Color("#9b9890")], "kerb2": Color("#d99a2b"), "sun": Vector2(0.9, 1.2), "shade": Color(0.26, 0.26, 0.45)},
+	"quarry": {"grass": Color("#e0a974"), "grass2": Color("#d29a66"), "road": Color("#b0603c"), "props": [Color("#8c4432"), Color("#a9583c"), Color("#cf8254")], "wall": Color("#f2f0ea"), "sand": Color("#94492f"), "kind": "rock", "dust": Color(0.8, 0.5, 0.33), "skid": Color(0.45, 0.2, 0.12),
+		"stone": [Color("#7a3f33"), Color("#cc835c")], "kerb2": Color("#2f7f92"), "sun": Vector2(0.95, 1.2), "shade": Color(0.36, 0.24, 0.4)},
 	# frozen lakes (ice tracks): snow beside a pale blue sheet of ice; the studs cut white scratches and
 	# a slide throws up a fine spray of snow and ice
-	"lake": {"grass": Color("#eef3f7"), "grass2": Color("#e4ecf2"), "road": Color("#9fc7db"), "props": [Color("#2c5a45"), Color("#356b52"), Color("#264d3c")], "wall": Color("#1f6fb2"), "sand": Color("#dbe6ee"), "kind": "pine", "dust": Color(0.94, 0.97, 1.0), "skid": Color(0.96, 0.99, 1.0, 0.7)},
-	"glacier": {"grass": Color("#e9f0f5"), "grass2": Color("#dde7ee"), "road": Color("#8fbfd6"), "props": [Color("#7d8a96"), Color("#6c7884"), Color("#8e9aa5")], "wall": Color("#e2402f"), "sand": Color("#d3e0ea"), "kind": "rock", "dust": Color(0.94, 0.97, 1.0), "skid": Color(0.96, 0.99, 1.0, 0.7)},
+	"lake": {"grass": Color("#dbe5ee"), "grass2": Color("#e4ecf2"), "road": Color("#94bfd6"), "props": [Color("#2c5a45"), Color("#356b52"), Color("#264d3c")], "wall": Color("#1f6fb2"), "sand": Color("#bdd0e0"), "kind": "pine", "dust": Color(0.94, 0.97, 1.0), "skid": Color(0.96, 0.99, 1.0, 0.7),
+		"stone": [Color("#5a6274"), Color("#98a1ae")], "kerb2": Color("#2f6fae"), "sun": Vector2(0.95, 1.25), "shade": Color(0.36, 0.46, 0.72), "glow": Color(1.0, 0.8, 0.6)},
+	"glacier": {"grass": Color("#d6e2ec"), "grass2": Color("#dde7ee"), "road": Color("#84b5d0"), "props": [Color("#7d8a96"), Color("#6c7884"), Color("#8e9aa5")], "wall": Color("#e2402f"), "sand": Color("#b4cbdc"), "kind": "rock", "dust": Color(0.94, 0.97, 1.0), "skid": Color(0.96, 0.99, 1.0, 0.7),
+		"stone": [Color("#4f586b"), Color("#8b95a5")], "kerb2": Color("#2b87b8"), "sun": Vector2(0.95, 1.25), "shade": Color(0.33, 0.45, 0.74), "glow": Color(1.0, 0.8, 0.6)},
 	# moorland for the dirt-only Moor Snake: olive heath, peaty track, heather clumps and grey stones
-	"heath": {"grass": Color("#8c8a58"), "grass2": Color("#827f50"), "road": Color("#7a5d43"), "props": [Color("#7d4f7a"), Color("#8e5b88"), Color("#6c6a64")], "wall": Color("#e8e2d0"), "sand": Color("#6b5a44"), "kind": "tree", "dust": Color(0.62, 0.52, 0.4), "skid": Color(0.33, 0.24, 0.17)},
-	"snow": {"grass": Color("#eef2f5"), "grass2": Color("#e3e9ee"), "road": Color("#565c66"), "props": [Color("#2c5a45"), Color("#356b52"), Color("#264d3c")], "wall": Color("#c0392b"), "sand": Color("#d5dde4"), "kind": "pine"},
+	"heath": {"grass": Color("#8c8a55"), "grass2": Color("#827f50"), "road": Color("#7f6048"), "props": [Color("#4c5a34"), Color("#687040"), Color("#98964f")], "wall": Color("#e8e2d0"), "sand": Color("#5a4636"), "kind": "tree", "dust": Color(0.62, 0.52, 0.4), "skid": Color(0.33, 0.24, 0.17),
+		"stone": [Color("#5e5c68"), Color("#a8a3a4")], "kerb2": Color("#80488a"), "sun": Vector2(0.95, 1.2), "shade": Color(0.3, 0.27, 0.48)},
+	"snow": {"grass": Color("#dce4ec"), "grass2": Color("#e3e9ee"), "road": Color("#686e85"), "props": [Color("#2c5a45"), Color("#356b52"), Color("#264d3c")], "wall": Color("#c0392b"), "sand": Color("#a9b5c6"), "kind": "pine", "snowy": true,
+		"stone": [Color("#565d70"), Color("#979fae")], "kerb2": Color("#2f6fb5"), "sun": Vector2(0.95, 1.25), "shade": Color(0.36, 0.44, 0.7), "glow": Color(1.0, 0.8, 0.6)},
 }
 
 signal landed(hardness: float)  # the followed car came down from a jump (0..1)
@@ -112,16 +121,15 @@ func setup(t: Sim.Track) -> void:
 	_props = props
 	_fx = Effects.new()
 	_fx.dust_col = theme.get("dust", _fx.dust_col)
-	if theme.get("rich", false):
-		var fade := Gradient.new()
-		fade.colors = PackedColorArray([Color(1, 1, 1, 0.8), Color(1, 1, 1, 0.45), Color(1, 1, 1, 0)])
-		fade.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
-		var puff := GradientTexture2D.new()
-		puff.gradient = fade
-		puff.fill = GradientTexture2D.FILL_RADIAL
-		puff.fill_from = Vector2(0.5, 0.5)
-		puff.fill_to = Vector2(1.0, 0.5)
-		_fx.soft = puff
+	var fade := Gradient.new()
+	fade.colors = PackedColorArray([Color(1, 1, 1, 0.8), Color(1, 1, 1, 0.45), Color(1, 1, 1, 0)])
+	fade.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
+	var puff := GradientTexture2D.new()
+	puff.gradient = fade
+	puff.fill = GradientTexture2D.FILL_RADIAL
+	puff.fill_from = Vector2(0.5, 0.5)
+	puff.fill_to = Vector2(1.0, 0.5)
+	_fx.soft = puff
 	add_child(_fx)
 	if _deck:
 		# what cars leave on a bridge or a jump lies on the raised road, not on the ground below
@@ -270,16 +278,11 @@ func _build_ground() -> void:
 	_ground.add_child(grass)
 	# the ground level; the bridges are built after, over it
 	_layer = 0
-	# sand run-off just inside the walls, the tyre walls, the road, kerbs on the bends, edge lines
+	# an earth verge along the road's edge, grass from there to the barrier (Scenery) and a dark line under
+	# it, the road, kerbs on the bends, edge lines
 	for sg in [-1.0, 1.0]:
-		if th.get("rich", false):
-			# an earth verge along the road's edge, grass from there to the barrier (Scenery)
-			_ground.add_child(_band_mesh(sg * t.half, sg * (t.half + VERGE), func(_i): return th.sand))
-			_ground.add_child(_wall_band(sg, 0.05, 0.75, th.grass.darkened(0.35)))
-			continue
-		_ground.add_child(_wall_band(sg, -1.6, 0.0, th.sand))
-		_ground.add_child(_wall_band(sg, 0.0, 1.5, Color("#2b2e33")))
-		_ground.add_child(_wall_band(sg, 0.55, 0.9, th.wall))
+		_ground.add_child(_band_mesh(sg * t.half, sg * (t.half + VERGE), func(_i): return th.sand))
+		_ground.add_child(_wall_band(sg, 0.05, 0.75, th.grass.darkened(0.35)))
 	_road_surface(_ground)
 	_layer = 1
 	if t.over.count(1) > 0:
@@ -770,20 +773,19 @@ func _worn_marks(parent: Node2D) -> void:
 ## Kerbs: red and white stripes all the same length, measured along the kerb itself (so they
 ## don't stretch on the outside of a bend and squash on the inside; Guillaume, 2026-12-06).
 const KERB_STRIPE := 2.2
-const KERB_GREEN := Color("#2f8a5b")
-const VERGE := 2.7  # metres of bare earth beside the road (rich look)
+const VERGE := 2.7  # metres of bare earth beside the road
 func _kerb_mesh(o1: float, o2: float, kerb_on: PackedByteArray) -> MeshInstance2D:
 	var t := track
 	var verts := PackedVector2Array()
 	var cols := PackedColorArray()
 	var om := (o1 + o2) / 2.0
 	var run := 0.0  # metres along this run of kerb
-	var green := false  # the rich look paints every other bend's kerb green
+	var own := false  # every other bend's kerb is red, the rest the theme's own colour
 	for i in t.n:
 		var j := (i + 1) % t.n
 		if kerb_on[i] == 0 or (_layer >= 0 and t.over[i] != _layer):
-			if run > 0.0 and theme.get("rich", false):
-				green = not green
+			if run > 0.0:
+				own = not own
 			run = 0.0
 			continue
 		var seg := t.pos(i, om).distance_to(t.pos(j, om))
@@ -799,7 +801,7 @@ func _kerb_mesh(o1: float, o2: float, kerb_on: PackedByteArray) -> MeshInstance2
 			var b1 := t.pos(i, o1).lerp(t.pos(j, o1), f1)
 			var b2 := t.pos(i, o2).lerp(t.pos(j, o2), f1)
 			verts.append_array([a1, a2, b2, a1, b2, b1])
-			var col := Color("#f2f0ea") if stripe % 2 == 0 else (KERB_GREEN if green else Color("#d63a2f"))
+			var col: Color = Color("#f2f0ea") if stripe % 2 == 0 else (theme.kerb2 if own else Color("#d63a2f"))
 			for k in 6:
 				cols.append(col)
 			run += (f1 - f0) * seg
@@ -1109,7 +1111,7 @@ class CarSprite:
 class Effects:
 	extends Node2D
 	var dust_col := Color(0.59, 0.47, 0.27)
-	var soft: Texture2D  # the rich look: smoke and dust as soft puffs, not discs
+	var soft: Texture2D  # smoke and dust are soft puffs
 	var parts: Array = []  # [pos, vel, kind, t, life, size]
 
 	func puff(p: Vector2, v: Vector2, kind: String, size: float) -> void:
@@ -1133,16 +1135,12 @@ class Effects:
 			var f: float = q[3] / q[4]
 			var p: Vector2 = q[0]
 			match q[2]:
-				"smoke" when soft:
+				"smoke":  # thin and a little grey: thick white puffs made the road under them look wet
 					var r: float = (1.0 + f * 3.4) * q[5]
-					draw_texture_rect(soft, Rect2(p - Vector2(r, r), Vector2(r, r) * 2.0), false, Color(0.98, 0.93, 0.95, 0.75 * (1.0 - f) * (1.0 - f)))
-				"dust" when soft:
+					draw_texture_rect(soft, Rect2(p - Vector2(r, r), Vector2(r, r) * 2.0), false, Color(0.86, 0.83, 0.87, 0.4 * (1.0 - f) * (1.0 - f)))
+				"dust":
 					var r: float = (0.9 + f * 3.0) * q[5]
 					draw_texture_rect(soft, Rect2(p - Vector2(r, r), Vector2(r, r) * 2.0), false, Color(dust_col, 0.8 * (1.0 - f)))
-				"smoke":
-					draw_circle(p, (0.6 + f * 2.2) * q[5], Color(0.92, 0.92, 0.92, 0.16 * (1.0 - f) * (1.0 - f)))
-				"dust":
-					draw_circle(p, (0.6 + f * 2.2) * q[5], Color(dust_col, 0.4 * (1.0 - f)))
 				"flame":
 					draw_circle(p, 0.5 + f * 0.8, Color(1.0, (180.0 - f * 120.0) / 255.0, 0.24, 0.8 * (1.0 - f)))
 				"streak":
