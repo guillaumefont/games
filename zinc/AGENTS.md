@@ -84,6 +84,12 @@ copy a table's toys, modes or look.
   `TextServerManager.get_primary_interface().name_to_tag("wght")` as the key: a plain `"wght"`
   string key is silently ignored by Godot 4.7.
 
+## Draw calls (Guillaume, 2026-12-24: "the game is laggy")
+- Building a board makes thousands of small MeshInstance3D (every wall piece, post, tube). Drawn one by one that was 2,100 to 10,400 draw calls a frame, too many for a phone. `Stage._merge_fixed`, last in `setup`, turns the opaque parts into one mesh per material (about 90 meshes a board, 130 to 155 draw calls).
+- Anything that moves, hides or is freed on its own must be under a node listed in `Stage.moving_parts` (or `_moving_roots`), or it is frozen into the merged mesh (and a variable pointing at it dangles). Clear parts and squashed parts (non-uniform scale) are never merged.
+- Build meshes by hand with `_built(st)`, not `st.commit()`: a mesh without its saved arrays can't be merged. `controls_test.gd` fails if a board goes over 200 meshes.
+- `ZINC_NO_MERGE=1` keeps the parts apart (the light bake needs it).
+
 ## Baked light (Guillaume, 2026-12-19: "try baked lighting on the board", ENSEMBLE first)
 - `tools/bake_light.gd` renders the playfield's soft sun shadows and ambient occlusion from every fixed part (walls, blocks, ramps, rails, posts, bumpers) once, into `boards/light/<id>_<hash>.png` (8 px/cm, ~3 min under xvfb). It is a shadow-map bake: an orthographic camera looks straight down at a white playfield while the fixed parts cast shadows without being drawn, for 16 directions in a 3 deg disc round the sun and 96 over the sky, each divided by the same render with nothing on the board; clear plastic passes 55% of the light. Look (Guillaume, 2026-12-19): the first bake (5 deg sun, blurred, full sky occlusion) was "too diffused", he asked for "more defined shadows" and "much more ambient lighting" and picked, of three options, a 3 deg sun with only 35% of the sky occlusion (`SUN_SPREAD`, `AO_STRENGTH`). Previews in project files zinc/baked-light/. Usage in its header.
 - `Stage._baked_light` multiplies the playfield art by the map (detail texture, MUL) and switches off the live shadows of the fixed parts (`Stage.fixed_casters`), so the sun's live shadow map holds only what moves (`Stage.moving_parts`: balls, flippers, targets, kickbacks). Still no glow or light effects.
