@@ -576,3 +576,8 @@ supersedes the notes above on `design.py`, `shapes3d.py`, `car_shapes.gd`, `_sho
     theme's `shade`; `DEEPER`, `BOUNCE` and `relief` in bake.py only need `--compose`.
   - Night must not change where things stand (a lamp takes a tree's place, the other trees stay): one bake, both.
   - The phones' renderer does its sums on screen (sRGB) colours: go through `share()` in the shaders.
+- **Denser vegetation** (Guillaume, 2026-12-24: "How about denser vegetation"). Trees stand 5 m apart (was 6.2) in
+  bigger woods, and an undergrowth (`LANDS` `under`, `green`, `bare`: bushes, ferns, tall grass, agaves, heather, small
+  snowy firs) fills the ground between them up to the barrier. Thousands of plants a circuit, so keep each kind under
+  ~110 triangles. What pays for it: nothing in `Scenery.LOW` casts a live shadow (the ground's is baked), and a broad
+  crown's live shadow is one plain ball. `tools/probe/light.gd` prints draw calls and triangles: stay near 400k.
