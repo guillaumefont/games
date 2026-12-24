@@ -513,7 +513,7 @@ func _on_action(act: String, arg: Variant) -> void:
 			# (2026-12-16: "when you choose a car, you can buy them as well")
 			car_pick = {"kind": arg[0], "id": arg[1]}
 			var cars := cars_for(Tracks.by_id(arg[1]))
-			Turntable.angle = Turntable.START
+			garage_turn = true
 			garage_view = Garage.model_index() if cars.has(Garage.model_index()) else cars[0]
 			show_garage()
 			sfx.rev(garage_view)
@@ -536,7 +536,7 @@ func _on_action(act: String, arg: Variant) -> void:
 			show_settings()
 		"garage":
 			car_pick = {}
-			Turntable.angle = Turntable.START
+			garage_turn = true
 			garage_view = Garage.model_index()
 			show_garage()
 			sfx.rev(garage_view)
@@ -811,6 +811,7 @@ static func cars_for(d: Dictionary) -> Array:
 var track_view := 0  # the circuit shown in the track picker (index in Tracks.in_world())
 var track_slide := 0.0  # where it slides in from, as garage_slide
 var garage_slide := 0.0  # where the shown car slides in from, in car slots (+1 = from the right)
+var garage_turn := false  # the garage has just opened: the car swings into place once the stripes part
 var garage_rush := false  # the wind behind the car gusts as a new one comes in
 var track_rush := false  # and behind the circuit
 var garage_msg := ""  # a one-line answer under the ratings (e.g. "1 000 more credits")
@@ -849,6 +850,8 @@ func show_garage(focus := -1) -> void:
 	car.paint = Garage.paint()
 	car.off = garage_slide
 	garage_slide = 0.0
+	car.turn = 1.0 if garage_turn else 0.0
+	garage_turn = false
 	var in_cls: Array = order.filter(func(x): return Sim.class_of(x) == cls)
 	car.dots = in_cls.size()
 	car.dot_i = in_cls.find(mi)
@@ -1193,6 +1196,13 @@ class Carousel:
 	const STEP_GAP_MS := 420  # one flip at a time: no new step until the last has landed
 	static var _last_step_ms := -100000
 	var _top: Control
+	var px := 40.0  # the car's pixels per metre
+	# a car turns slightly as it comes in, straight once in place (Guillaume, 2026-12-24)
+	const SWING := 0.42  # radians, a whole slot away
+	const TURN_S := 0.7
+	const TURN_WAIT := 0.28  # the stripes are still in the way
+	var turn := 0.0  # 1: it still has the opening's turn to make, 0: made
+	var _turn_t := 0.0
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_STOP
@@ -1201,7 +1211,7 @@ class Carousel:
 		clip_contents = true
 		# each car its own node: the paint shader is per canvas item
 		for mi in models:
-			var c := Turntable.new()
+			var c := CarSlot.new()
 			c.model = mi
 			c.paint = paint
 			add_child(c)
@@ -1230,6 +1240,9 @@ class Carousel:
 			off = _glide_from * u * u  # ease out: a smooth start, a long soft landing
 			if _glide_t >= 1.0:
 				off = 0.0
+		if turn > 0.0:
+			_turn_t += minf(dt, 1.0 / 30.0)
+			turn = pow(1.0 - clampf((_turn_t - TURN_WAIT) / TURN_S, 0.0, 1.0), 3.0)
 		_place()
 
 	func _glide(from: float) -> void:
@@ -1237,17 +1250,20 @@ class Carousel:
 		_glide_t = 0.0
 
 	func _place() -> void:
+		# side on, leaving room for the arrows at the sides
+		var big := minf((size.x - 170.0) / Sim.CAR_LENGTH, size.y * 0.62 / Sim.CAR_WIDTH)
+		px = big
 		for i in _cars.size():
 			var c: Control = _cars[i]
 			var d := float(i - 2) + off
 			c.size = size
 			c.position = Vector2(d * slot(), 0.0)
 			c.modulate.a = 1.0 - smoothstep(0.35, 0.95, absf(d))
-			if c is Turntable:
-				c.show_car(absf(d) < 0.95)
-			else:
-				c.visible = absf(d) < 0.95
-				c.queue_redraw()
+			if c is CarSlot:
+				c.px = big
+				c.rot = (d + turn) * SWING
+			c.visible = absf(d) < 0.95
+			c.queue_redraw()
 		queue_redraw()
 		if _top:
 			_top.queue_redraw()
@@ -1332,7 +1348,8 @@ class Carousel:
 				var gap := 18.0
 				var x0 := size.x * 0.5 - gap * (p.dots - 1) * 0.5
 				for i in p.dots:
-					var c := Vector2(x0 + gap * i, size.y - 9.0)
+					# just under the car (the row can be much taller than the car)
+					var c := Vector2(x0 + gap * i, size.y - 9.0 if not p.maps.is_empty() else minf(size.y - 9.0, size.y * 0.5 + p.px * Sim.CAR_WIDTH * 0.5 + 34.0))
 					draw_circle(c + Vector2(1, 2), 5.0, Color(0, 0, 0, 0.35))
 					draw_circle(c, 5.0 if i == p.dot_i else 4.0, p.dot_col if i == p.dot_i else Ui.ink(0.85))
 
@@ -1373,6 +1390,21 @@ class MapSlot:
 		var tip := line[0] + dir * 30.0
 		var side := Vector2(-dir.y, dir.x)
 		draw_colored_polygon(PackedVector2Array([tip + dir * 12.0, tip + side * 10.0, tip - side * 10.0]), Ui.accent_mark())
+
+
+## One car in the showroom, from above, side on, nose right (turned by `rot` on its way in).
+class CarSlot:
+	extends Control
+	var model := 0
+	var paint := Color.WHITE
+	var px := 40.0
+	var rot := 0.0
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		Garage.draw_preview(self, size / 2.0, px, model, paint, 0.0, rot)
 
 
 ## A paint swatch: a slanted chip of the colour, ringed when chosen.
