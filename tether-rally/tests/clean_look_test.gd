@@ -40,10 +40,32 @@ func _initialize() -> void:
 		var env: Environment = view.env
 		if env.tonemap_mode != Environment.TONE_MAPPER_LINEAR or env.glow_enabled:
 			fail("%s: the clean look wants a plain tone curve and no bloom" % theme)
-		if env.ambient_light_color != Color(1, 1, 1) or view.light.light_color != Color(1, 1, 1):
+		if not WorldView.proto_cs and (env.ambient_light_color != Color(1, 1, 1) or view.light.light_color != Color(1, 1, 1)):
 			fail("%s: the light should be neutral white" % theme)
-		if view.light.shadow_blur > 0.0:
+		if not WorldView.proto_cs and view.light.shadow_blur > 0.0:
 			fail("%s: shadows should have a crisp edge" % theme)
+		# the circuit look (Guillaume, 2026-12-24): near-white light (nothing darker), mown grass,
+		# grit on the lane, a grandstand by the start, and no kerb stripes or tyre walls ("Leave the
+		# tire piles and the kerb stripes out")
+		if WorldView.proto_cs:
+			for c: Color in [env.ambient_light_color, view.light.light_color]:
+				if minf(c.r, minf(c.g, c.b)) < 0.9:
+					fail("%s: circuit look: the light is tinted too far from white (%s)" % [theme, c.to_html(false)])
+			if view.cs_mown() <= 0.0:
+				fail("%s: circuit look: no mown stripes in the grass" % theme)
+			if float(view._road_mat().get_shader_parameter("cs")) != 1.0:
+				fail("%s: circuit look: the lane has no grit" % theme)
+			if view.has_method("_cs_tyre_walls"):
+				fail("tyre walls are back")
+			var stands := 0
+			for n in view.static_root.find_children("*", "MeshInstance3D", true, false):
+				if n.has_meta("grandstand") and not n.is_queued_for_deletion():
+					stands += 1
+					var gp := Vector2(n.global_position.x, n.global_position.z) / WorldView.U
+					if float(tr.nearest_raw(gp)["d"]) < WorldView.HW + WorldView.KERB_W:
+						fail("%s: circuit look: the grandstand stands on the road" % theme)
+			if stands != 1:
+				fail("%s: circuit look: %d grandstands by the start (want 1)" % [theme, stands])
 		# soft palette: a run-off colour for the band beside the lane, a road darker than the land
 		if not view.th.has("runoff"):
 			fail("%s: no run-off colour" % theme)

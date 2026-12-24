@@ -269,12 +269,17 @@ static func cc_soften(t: Dictionary) -> Dictionary:
 	var road: Color = t["road"]
 	var ground: Color = soft.call(t["ground"], 0.85, 0.12)
 	o["road"] = Color.from_hsv(road.h, minf(road.s, 0.5) * 0.45, 0.36)
+	if proto_cs:
+		ground = Color.from_hsv(t["ground"].h, minf(1.0, t["ground"].s * 1.12), 0.06 + t["ground"].v * 0.98)
+		o["road"] = Color.from_hsv(0.6, 0.06, 0.42)
 	o["ground"] = ground
 	o["ground_dots"] = ground
 	o["verge"] = Color.from_hsv(ground.h, ground.s * 0.5, minf(1.0, ground.v * 1.12 + 0.08))
 	o["bank_face"] = o["verge"]
 	o["edge"] = o["verge"]
 	o["runoff"] = { "snow": Color("#c3d3e2"), "forest": Color("#dcc79a"), "sand": Color("#cfa06c"), "rock": Color("#d6c49c") }.get(String(t.get("kit", "")), Color("#dcc79a"))
+	if proto_cs:   # gravel traps: a warmer, slightly deeper gravel beige
+		o["runoff"] = { "snow": Color("#d2dde8"), "forest": Color("#e2cc98"), "sand": Color("#e6c38c"), "rock": Color("#d9c59a") }.get(String(t.get("kit", "")), Color("#e2cc98"))
 	o["verge"] = o["runoff"]
 	o["bank_face"] = o["runoff"]
 	o["bank_h"] = float(t["bank_h"]) * 0.15
@@ -301,6 +306,16 @@ func _apply_light() -> void:
 		g.offsets = PackedFloat32Array([0.0, 1.0])
 		g.colors = PackedColorArray([Color(0, 0, 0), Color(1, 1, 1)])
 		grade_tex.gradient = g
+		if proto_cs:
+			# a sunny afternoon: a lower, slightly warm sun for longer soft shadows, a cool sky fill,
+			# a touch more colour. Same overall brightness (nothing gets darker).
+			light.rotation = Vector3(deg_to_rad(-48.0), deg_to_rad(SUN_YAW), 0)
+			light.light_color = Color("#fff6e8")
+			light.light_energy = 0.6 * cc_gain()
+			light.shadow_opacity = 0.42
+			light.shadow_blur = 0.8
+			env.ambient_light_color = Color("#f2f6ff")
+			env.adjustment_saturation = 1.12
 		return
 	var amb: Color = th["ambient"]
 	var sky: Color = th.get("sky", Color("#7fa6d6"))
@@ -340,12 +355,19 @@ uniform vec3 ao_col : source_color;
 uniform float fancy = 0.0;   // premium look: sun glints in the snow (no per-pixel noise: phones)
 uniform float glints = 0.0;
 uniform float clean = 0.0;
+uniform float mown = 0.0;   // circuit look: mown stripes in the grass
 varying vec3 wp;
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vnoise(vec2 p) {
 	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float stripes(vec2 p) {
+	float e = dot(p, vec2(0.7071, 0.7071)) / 2.2;
+	float fw = fwidth(e);
+	float f = fract(e);
+	return smoothstep(0.5 - fw, 0.5 + fw, f) * (1.0 - smoothstep(1.0 - fw, 1.0, f));
 }
 void fragment() {
 	// soft wind-blown drifts plus a faint sparkle
@@ -364,6 +386,7 @@ void fragment() {
 	if (clean > 0.0) {   // clean look: one flat colour, lit as level ground whatever its slope
 		c = base_col;
 		NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+		c *= 1.0 + mown * (stripes(wp.xz) * 0.16 - 0.07);
 	}
 	// baked ambient occlusion: the floor of hollows (vertex colour) and the ground right
 	// under trees, rocks, huts and towers (ao_tex), darkened towards the world's shade
@@ -391,6 +414,7 @@ void fragment() {
 	sm.set_shader_parameter("near_col", gc.lightened(0.12))
 	sm.set_shader_parameter("fancy", 1.0 if premium and th.has("rim") else 0.0)
 	sm.set_shader_parameter("clean", 1.0 if proto_cc else 0.0)
+	sm.set_shader_parameter("mown", cs_mown())
 	sm.set_shader_parameter("glints", 1.0 if th["weather"] == "snow" and quality >= 2 else 0.0)
 	_ao_begin(sm)
 	var mi := MeshInstance3D.new()
@@ -1332,7 +1356,15 @@ func _road_mat() -> ShaderMaterial:
 	_road_m.set_shader_parameter("fancy", 1.0 if premium and th.has("rim") else 0.0)
 	_road_m.set_shader_parameter("gamma", Premium.gamma())
 	_road_m.set_shader_parameter("clean", 1.0 if proto_cc else 0.0)
+	_road_m.set_shader_parameter("cs", 1.0 if proto_cs else 0.0)
+	_road_m.set_shader_parameter("runoff_col", th.get("runoff", Color.BLACK))
 	return _road_m
+
+# how strongly the grass shows mown stripes (circuit look), per world
+func cs_mown() -> float:
+	if not proto_cs:
+		return 0.0
+	return { "forest": 1.0, "snow": 0.45, "sand": 0.3, "rock": 0.6 }.get(String(th.get("kit", "")), 0.6)
 
 func _make_road_mat() -> void:
 	var sh := Shader.new()
@@ -1353,6 +1385,9 @@ uniform float fancy = 0.0;   // premium look: the lane is lit by the sun, with p
 uniform float gamma = 2.2;
 uniform float clean = 0.0;   // clean look: a plain lane with a crisp painted edge line
 uniform vec3 line_col : source_color = vec3(0.95, 0.94, 0.9);
+uniform float cs = 0.0;     // circuit look: speckled asphalt and gravel
+uniform float mown = 0.0;
+uniform vec3 runoff_col : source_color;
 varying vec3 wp;
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -1367,12 +1402,23 @@ void fragment() {
 		NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 		c = pow(c, vec3(gamma));
 	}
+	if (cs > 0.0) {
+		// fine grit: asphalt aggregate on the lane, loose stones in the gravel traps
+		float h = hash(floor(wp.xz * 28.0));
+		float h2 = hash(floor(wp.xz * 9.0) + 17.0);
+		if (UV.x > 0.5) {
+			c *= 0.95 + 0.07 * h + 0.03 * h2;
+			rough = 0.55;
+		} else if (distance(c, pow(runoff_col, vec3(gamma))) < 0.06) {
+			c *= 0.9 + 0.14 * h + 0.06 * h2;
+		}
+	}
 	if (UV.x > 0.5 && clean > 0.0) {
 		float e = abs(UV.y);
 		float fw = fwidth(e) * 0.75;
 		float ln = smoothstep(0.84 - fw, 0.84 + fw, e) * 1.0;
 		c = mix(c, line_col, ln);
-		rough = 1.0;
+		rough = cs > 0.0 ? mix(0.55, 1.0, ln) : 1.0;
 	} else if (UV.x > 0.5 && fancy > 0.0) {
 		NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 		c = pow(c, vec3(gamma));   // vertex colours are sRGB; the lit lane needs them linear
@@ -1426,7 +1472,7 @@ void fragment() {
 	}
 	ALBEDO = c;
 	ROUGHNESS = rough;
-	SPECULAR = 0.5 - 0.25 * fancy;
+	SPECULAR = (0.5 - 0.25 * fancy) * (cs > 0.0 && UV.x > 0.5 ? 0.6 : 1.0);
 }
 """
 	_road_m = ShaderMaterial.new()
@@ -1697,7 +1743,7 @@ func _build_scenery() -> void:
 	for a in track.anchors:
 		mark.call(a.pos, TrackData.TURN_R + TrackData.WIDEN + 10.0, 1)   # keep the infield under the tethers clear
 	var q0 := track.point_at(track.start_s)
-	mark.call(q0["pos"], 320.0, 1)
+	mark.call(q0["pos"], 680.0 if proto_cs else 320.0, 1)   # (circuit look: room for the grandstand)
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(String(track.def.get("name", "")))
@@ -2670,6 +2716,82 @@ func _build_start() -> void:
 		bqi.rotation.y = PI / 2 * face
 		g.add_child(bqi)
 	static_root.add_child(g)
+	if proto_cs:
+		_cs_grandstand(span)
+
+# circuit look: a grandstand full of fans beside the start line
+static func _cs_box(st: SurfaceTool, c: Vector3, sz: Vector3, col: Color) -> void:
+	var h := sz * 0.5
+	var faces := [[Vector3.UP, Vector3(1, 0, 0), Vector3(0, 0, 1)], [Vector3.DOWN, Vector3(0, 0, 1), Vector3(1, 0, 0)],
+		[Vector3.RIGHT, Vector3(0, 0, 1), Vector3(0, 1, 0)], [Vector3.LEFT, Vector3(0, 1, 0), Vector3(0, 0, 1)],
+		[Vector3.BACK, Vector3(0, 1, 0), Vector3(1, 0, 0)], [Vector3.FORWARD, Vector3(1, 0, 0), Vector3(0, 1, 0)]]
+	for f in faces:
+		var n: Vector3 = f[0]
+		var a: Vector3 = f[1]
+		var b: Vector3 = f[2]
+		var o := c + n * h
+		var ea := a * h
+		var eb := b * h
+		var q := [o - ea - eb, o + ea - eb, o + ea + eb, o - ea + eb]
+		var tone := col if n.y > 0.5 else col.darkened(0.12)
+		for k in [0, 2, 1, 0, 3, 2]:
+			st.set_color(tone)
+			st.set_normal(n)
+			st.add_vertex((q[k] as Vector3) * U)
+
+func _cs_grandstand(span: float) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var shirts := [Color("#e8483f"), Color("#f2c84a"), Color("#3f8fd8"), Color("#f6f3ec"), Color("#4fb06a"), Color("#f08a3c"), Color("#c45ab0"), Color("#2e4a7a")]
+	var z0 := 0.0
+	var L := 460.0
+	var concrete := Color("#d9d6cf")
+	# front wall with a sponsor band, then five stepped tiers of seats
+	_cs_box(st, Vector3(0, 9, z0), Vector3(L, 18, 6), Color("#f6f3ec"))
+	_cs_box(st, Vector3(0, 12, z0 - 3.5), Vector3(L, 7, 1), Color("#2e4a7a"))
+	for t in 5:
+		var zt := z0 + 6.0 + t * 22.0
+		var yt := 14.0 + t * 14.0
+		_cs_box(st, Vector3(0, yt * 0.5, zt + 11.0), Vector3(L, yt, 22), concrete.darkened(0.04 * (t % 2)))
+		var x := -L * 0.5 + 6.0
+		while x < L * 0.5 - 6.0:
+			if rng.randf() < 0.86:
+				var col: Color = shirts[rng.randi() % shirts.size()]
+				_cs_box(st, Vector3(x + rng.randf_range(-1.0, 1.0), yt + 5.0, zt + 9.0), Vector3(6, 10, 6), col)
+				_cs_box(st, Vector3(x, yt + 11.5, zt + 9.0), Vector3(4, 3, 4), Color("#e9c29c") if rng.randf() < 0.7 else Color("#8a5a3c"))
+			x += 9.0
+	# back wall
+	var zb := z0 + 6.0 + 5 * 22.0
+	_cs_box(st, Vector3(0, 46, zb + 3.0), Vector3(L + 8, 92, 6), Color("#2e4a7a"))
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = _vert_mat
+	# find a spot near the start, facing the road, whose whole footprint stays clear of the road
+	# and the towers
+	var q := track.point_at(track.start_s)
+	var d: Vector2 = q["dir"]
+	var nrm := TrackData.perp(d)
+	var clear := HW + KERB_W + RAIL_W + 90.0
+	for shift: float in [0.0, -250.0, 250.0, -500.0, 500.0, -800.0, 800.0]:
+		for side: float in [1.0, -1.0]:
+			var base: Vector2 = q["pos"] + d * shift + nrm * side * (span + 120.0)
+			var ok := true
+			for zz: float in [0.0, 60.0, 120.0]:
+				for xx: float in [-L * 0.5, -L * 0.25, 0.0, L * 0.25, L * 0.5]:
+					var p: Vector2 = base + d * xx + nrm * side * zz
+					if float(track.nearest_raw(p)["d"]) < clear:
+						ok = false
+					for a in track.anchors:
+						if a.pos.distance_to(p) < TrackData.TURN_R:
+							ok = false
+			if ok:
+				var away: Vector2 = nrm * side   # the stand's local +z runs away from the road
+				mi.transform = Transform3D(Basis(Vector3(d.x, 0, d.y), Vector3.UP, Vector3(away.x, 0, away.y)), w3(base, 0.0))
+				mi.set_meta("grandstand", true)
+				static_root.add_child(mi)
+				return
 
 # One rotor per curve, at the height of its (flat) bend. A tower that carries two curves
 # shows both rotors stacked: the lower one wide, the upper one narrower, each turning
@@ -2881,6 +3003,10 @@ static var proto_shape := OS.get_environment("PROTO_SHAPE") != ""
 # The clean look (flat colour, crisp lines, smooth car bodies) is the game's look. CLASSIC_LOOK=1 in the
 # environment brings the previous one back for comparison shots.
 static var proto_cc := OS.get_environment("CLASSIC_LOOK") == ""
+# The circuit look (Guillaume, 2026-12-24, inspired by Circuit Superstars) on top of the clean look:
+# richer colours, mown grass, grey asphalt with grit, gravel run-off, a grandstand by the start, glossy
+# paint. He left the kerb stripes and tyre walls out. NO_CIRCUIT_LOOK=1 turns it off for comparison shots.
+static var proto_cs := proto_cc and OS.get_environment("NO_CIRCUIT_LOOK") == ""
 
 static func pbox(size: Vector3, m: Material, pos: Vector3) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
@@ -5371,6 +5497,7 @@ uniform float u = 0.01;
 uniform float sill = -10.0;
 uniform float toon = 0.0;   // toon variant: one hard step between the sunlit and the shaded side
 uniform float gain = 1.0;
+uniform float gloss = 0.0;   // circuit look: glossy paint with a sun highlight
 varying vec3 lp;
 void vertex() { lp = VERTEX; }
 void fragment() {
@@ -5385,6 +5512,10 @@ void fragment() {
 	}
 	ALBEDO = c * tone * (toon > 0.0 ? 0.9 : 0.5);
 	EMISSION = c * tone * (toon > 0.0 ? 0.2 : 0.46) * gain;
+	if (gloss > 0.0) {   // a sky sheen round the body's edges
+		float fr = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+		EMISSION += vec3(0.85, 0.92, 1.0) * fr * 0.22 * gloss * gain;
+	}
 	ROUGHNESS = 1.0;
 	METALLIC = 0.0;
 	SPECULAR = 0.0;
@@ -5394,6 +5525,10 @@ void light() {
 	float band = toon > 0.0 ? smoothstep(0.02, 0.06, nl) * step(0.5, ATTENUATION) : clamp(nl, 0.0, 1.0) * ATTENUATION;
 	float k = toon > 0.0 ? 0.58 : 1.0;
 	DIFFUSE_LIGHT += LIGHT_COLOR * band * k / PI;
+	if (gloss > 0.0) {
+		float sp = pow(max(dot(NORMAL, normalize(LIGHT + VIEW)), 0.0), 36.0);
+		SPECULAR_LIGHT += LIGHT_COLOR * sp * gloss * 0.9 * ATTENUATION;
+	}
 }
 """
 	var m := ShaderMaterial.new()
@@ -5404,6 +5539,7 @@ void light() {
 	m.set_shader_parameter("u", U)
 	m.set_shader_parameter("sill", sill * U)
 	m.set_shader_parameter("gain", cc_glow(0))
+	m.set_shader_parameter("gloss", 1.0 if proto_cs else 0.0)
 	if OS.get_environment("PROTO_TOON") != "":
 		m.set_shader_parameter("toon", 1.0)
 		if on or sill > -999.0:   # car paint: a thin outline in a deeper shade of the body
