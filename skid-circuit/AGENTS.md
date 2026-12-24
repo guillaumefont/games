@@ -491,6 +491,12 @@ Many TUNING keys of the old model are still read by it (`wheel_from_*`, `angle_f
     on them costs speed (`grip_drag`), so a hard grip turn slows into its arc. All from the wheel, never the track.
   - `tests/drift_test.gd` holds it to this: at most 2.5 slides a bend and sideways 65% of it on long bends. **Check a
     handling change with the trace, not only trips off and scores: those were fine while the drift was broken.**
+- **It pulls harder the more it straightens** (Guillaume, 2026-12-24: "the car does not accelerate back until
+  perfectly straight, which is not realistic. The car should accelerate more the more it straightens"). Two causes:
+  with the wheel let go the spinning wheels' push was dropped but the scrub stayed (-5 m/s2 at 34 degrees), and
+  `grip_drag` charged for the slip left over in the last degrees. Now speed in a slide depends on the angle alone:
+  the wheels' push less the scrub, never more than the engine, which loses up to `spin_loss` to wheelspin; and
+  `grip_drag` only counts the turn the wheel asks for. `tools/probe/drift_exit.gd` prints angle : acceleration.
 - **Pickups and buggies slide more** (same day: "Pickups don't slide enough on the ice", "Same for dirt"): `slide`,
   `catch` and `drift_delay`, which made them loose, are not read by this model on the touch wheel, so they drove
   like the ice and rally cars. They now set `wheel_from`, `let_go`, `hold` and `spin`: thrown with less wheel,

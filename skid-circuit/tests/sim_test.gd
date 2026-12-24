@@ -267,6 +267,27 @@ func handling() -> void:
 			if tt >= 7.2 and absf(e.body_slip) > deg_to_rad(6.0):
 				secs += Sim.PHYS_DT
 		out[cls] = secs
+	# out of a drift, the car pulls harder the more it straightens (Guillaume, 2026-12-24: "the car does
+	# not accelerate back until perfectly straight ... not realistic"), on every ground
+	for cls: String in ["street", "rally", "pickup"]:
+		t.def["surface"] = Sim.world_of(cls)
+		var tun: Dictionary = Sim.TUNING.duplicate()
+		tun.merge(Sim.CLASSES[cls], true)
+		var e := Sim.Car.new()
+		e.in_analog = true
+		var pull := {}  # degrees of slide -> m/s^2, first time through while the wheel is let go
+		for k in int(10.0 / Sim.PHYS_DT):
+			var tt := k * Sim.PHYS_DT
+			e.in_steer = 0.8 if tt > 5.0 and tt < 6.0 else 0.0
+			var v0 := e.s
+			Sim.step_car(e, Sim.PHYS_DT, tun, t)
+			var deg := rad_to_deg(absf(e.body_slip))
+			if tt > 6.05:
+				for at: int in [30, 20, 10, 3]:
+					if deg <= at and not pull.has(at):
+						pull[at] = (e.s - v0) / Sim.PHYS_DT
+		check(pull.size() == 4 and pull[30] < pull[20] and pull[20] < pull[10] and pull[20] > 0.5 and pull[3] > pull[10] * 0.8,
+			"%s: straightening, the pull comes back: %.1f / %.1f / %.1f / %.1f m/s2 at 30 / 20 / 10 / 3 degrees" % [cls, pull.get(30, 0.0), pull.get(20, 0.0), pull.get(10, 0.0), pull.get(3, 0.0)])
 	t.def = def0
 	check(out.pickup > out.ice * 1.4 and out.buggy > out.rally * 1.4, "let go, a pickup slides on %.1f s (ice car %.1f), a buggy %.1f s (rally car %.1f)" % [out.pickup, out.ice, out.buggy, out.rally])
 
