@@ -163,8 +163,9 @@ Clean look (Guillaume, 2026-12-03): the game's look is flat colour, crisp lines 
 for comparison shots). Rules he set: soft colours, flat shading, nothing that darkens the scene, no red and
 white kerbs, lines must be smooth curves. Circuit look on top (Guillaume, 2026-12-24, inspired by Circuit
 Superstars; `WorldView.proto_cs`, `NO_CIRCUIT_LOOK=1` turns it off): mown grass stripes (`cs_mown()` per world),
-grey asphalt with grit, gravel speckle in the run-off, a grandstand of fans beside the start, glossy car paint
-(`cc_paint` `gloss`), a lower near-white sun with softer shadows. He left kerb stripes and tyre walls out. Vehicles: choose what is round and what is flat; glass is always
+grey asphalt with grit, gravel speckle in the run-off, a grandstand of fans beside the start,
+a lower near-white sun with softer shadows. He left kerb stripes and tyre walls out, and kept car paint matte
+("I prefer matte", after glossy paint shipped in PR 627). Vehicles: choose what is round and what is flat; glass is always
 flat panes, the cabin is one painted piece (`_cc_cabin`: pillars run into the roof, no overhang, feet sunk
 into the body), roofs are flat. The browser's Compatibility renderer shows the same lights about 2.3x
 brighter than Mobile under this look (`cc_gain`, `cc_glow`): check both renderers after touching the light.

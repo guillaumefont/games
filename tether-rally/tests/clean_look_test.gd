@@ -57,6 +57,11 @@ func _initialize() -> void:
 				fail("%s: circuit look: the lane has no grit" % theme)
 			if view.has_method("_cs_tyre_walls"):
 				fail("tyre walls are back")
+			# matte paint (Guillaume, 2026-12-24, after glossy paint shipped: "I prefer matte"): no sun
+			# highlight or sheen on the cars
+			var pc := WorldView.cc_paint(Color.RED, Color.WHITE).shader.code
+			if "SPECULAR_LIGHT" in pc or "gloss" in pc:
+				fail("car paint is glossy again (wanted matte)")
 			var stands := 0
 			for n in view.static_root.find_children("*", "MeshInstance3D", true, false):
 				if n.has_meta("grandstand") and not n.is_queued_for_deletion():
