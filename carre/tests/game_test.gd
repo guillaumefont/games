@@ -53,6 +53,67 @@ func steps(n: int) -> void:
 		g.step()
 
 
+## Through the whole lesson with a thumb that follows its hints, then one that does it all wrong.
+func lesson(w: float) -> void:
+	g.wait()
+	g.taught = false
+	touch(w * 0.5, true)
+	g._process(0.0)
+	check(g.lesson != null and g.state == Game.RUN and g.hud._card.visible, "the first thumb down is the lesson, not a race")
+	touch(w * 0.5, false)
+	g._process(0.1)
+	var s0 := g.rider.s
+	for i in 20:
+		g._process(0.05)
+	check(g.rider.s == s0 and g.lesson.waiting, "it waits while the thumb is up")
+	var seen := []
+	var held := false
+	var t := 0.0
+	while g.lesson and t < 150.0:
+		var l := g.lesson
+		var x := 0.0
+		var y := 0.0
+		var off := false
+		match l.at:
+			Lesson.STEER:
+				x = [0.5, -0.5, 0.0][l.phase]
+			Lesson.START:
+				y = 1.0 if g.state == Game.COUNT and g.count > 0.03 else 0.0
+			_:
+				var k := l.hint.steer(g.rider)
+				x = signf(k) * lerpf(Game.DEAD, Game.FULL, absf(k))
+				y = l.hint.press(g.rider) if l.at == Lesson.ROLLERS else 0.0
+				off = l.at == Lesson.JUMP and (l.wants_lift() or l._off > 0.0)
+		if off != not held:
+			held = not off
+			touch(w * 0.5, held)
+		if held:
+			pull(w * (0.5 + x * 0.5), y * 80.0)
+		if seen.is_empty() or seen[-1] != [l.at, l.phase]:
+			seen.append([l.at, l.phase])
+		g._process(Game.STEP)
+		t += Game.STEP
+	touch(w * 0.5, false)
+	check(g.lesson == null and g.state == Game.WAIT and g.taught and not g.race.solo, "following the hints gets through it in %.0f s (%s)" % [t, seen])
+	check(seen.size() == 3 + 3 + 2 + 1 + 1, "each part once")
+	g.learn()
+	g.lesson.begin(Lesson.ROLLERS, 1)
+	touch(w * 0.5, true)
+	g._process(0.0)
+	pull(w * 0.5, 80.0)
+	var words := {}
+	for i in 1500:
+		g._process(Game.STEP)
+		pull(w * 0.5, 80.0 + i * 0.5)
+		words[g.said] = true
+	check(g.lesson.at == Lesson.ROLLERS and words.has("LET UP ON THE WHITE"), "held down over the rollers: it says so, and goes over it again (%s)" % [words.keys()])
+	touch(w * 0.5, false)
+	for i in 4:
+		g.lesson.skip()
+	check(g.lesson == null and g.state == Game.WAIT, "SKIP goes on, and out at the end")
+	g.wait()
+
+
 func _initialize() -> void:
 	print("Game test")
 	if FileAccess.file_exists(Game.SAVE):
@@ -62,6 +123,7 @@ func _initialize() -> void:
 	root.add_child(g)
 	await process_frame
 	g.set_process(false)
+	g.taught = true
 	var w := g.get_viewport().get_visible_rect().size.x
 	check(g.state == Game.WAIT, "waits at the top")
 	var b := g.hud._update.get_global_rect().get_center()
@@ -74,7 +136,7 @@ func _initialize() -> void:
 	check(g.state == Game.WAIT, "a tap on CHECK FOR UPDATES doesn't start the run")
 	check(g.cam.position.distance_to(g.rider.pos) < 20.0 and g.cam.position.distance_to(g.rider.pos) > 4.0, "the camera is behind the riders from the first picture")
 	var before := g.goofy
-	var front: Vector3 = g.body._parts["hand_f"].global_position
+	var front: Vector3 = g.body.joint("hand_f")
 	b = g.hud._stance.get_global_rect().get_center()
 	for down in [true, false]:
 		var e := InputEventScreenTouch.new()
@@ -87,7 +149,7 @@ func _initialize() -> void:
 		m.position = b
 		root.push_input(m, true)
 	g._process(0.0)
-	var flipped: Vector3 = g.body._parts["hand_f"].global_position
+	var flipped: Vector3 = g.body.joint("hand_f")
 	check(g.goofy != before and g.state == Game.WAIT and flipped.distance_to(front) > 0.1, "the stance button turns the rider round, and doesn't start the race")
 	g._load()
 	check(g.goofy != before, "and the stance is saved")
@@ -132,11 +194,16 @@ func _initialize() -> void:
 		g.rider.pos += Vector3(0, 0, -0.4)
 		g.snow.press(g.rider)
 	check(g.snow._dirty, "the snow ahead is redrawn in the air too")
-	g.body._grab = 1.0
-	g.body._crouch = 0.9
-	g.body._joints()
-	var hand: Vector3 = g.body._parts["hand_b"].position
-	check(Vector2(hand.x + RiderBody.HALF_BOARD, hand.y - 0.03).length() < 0.14, "a grab reaches the board's edge (%s)" % hand)
+	var tucked := RiderBody.joints(0.92, 0.0, 1.0)
+	var stood := RiderBody.joints(0.15, 0.0, 0.0)
+	check(stood.pelvis.origin.y - tucked.pelvis.origin.y > 0.2, "in the air the legs fold and the board comes up (%.2f m)" % (stood.pelvis.origin.y - tucked.pelvis.origin.y))
+	for how: Array in [[0.0, 0.0, 0.0], [1.1, 1.0, 0.0], [1.1, -1.0, 0.0], [0.9, 0.0, 1.0]]:
+		var j := RiderBody.joints(how[0], how[1], how[2])
+		for s in ["f", "b"]:
+			var thigh: float = j["thigh_" + s].origin.distance_to(j["shin_" + s].origin)
+			var shin: float = j["shin_" + s].origin.distance_to(j["foot_" + s].origin)
+			if absf(thigh - RiderBody.THIGH) > 0.02 or absf(shin - RiderBody.SHIN) > 0.02:
+				check(false, "the legs keep their length at %s (%.2f, %.2f)" % [how, thigh, shin])
 	g.autoplay = Bot.new()
 	g.rider.place(g.course.finish - 60.0, 20.0)
 	steps(400)
@@ -173,6 +240,7 @@ func _initialize() -> void:
 		touch(w * 0.5, false)
 	check(speeds[-0.05] > 7.5 and speeds[0.05] > 7.5, "let go as the gate drops: a perfect push (%s)" % [speeds])
 	check(speeds[-0.5] < 4.5 and speeds[0.35] < speeds[0.05] and speeds[0.35] > 5.0, "too early hits the gate, late gives less")
+	await lesson(w)
 	g.wait()
 	g._on_room(2, [true, false, true, false], 0)
 	g.draw_frame(0.0)

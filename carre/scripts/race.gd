@@ -16,7 +16,7 @@ const COLORS := [Color("2f6fe0"), Color("f2992b"), Color("2f9e57"), Color("d8459
 const BOARDS := [Color("f7f2e4"), Color("1fa7a0"), Color("e0523a"), Color("3a4dbb")]
 const NAMES := ["Blue", "Orange", "Green", "Pink"]
 const SKILL := [1.0, 1.25, 1.6]    # the bots' air drag, best first
-const WALLS := [4.6, 3.6, 2.4]     # how high they take the banks
+const WALLS := [3.4, 2.7, 1.8]     # how high they take the banks
 const PUMPS := [0.9, 0.6, 0.3]     # how hard they pump the rollers
 const PUSHES := [0.95, 0.65, 0.35] # and push off at the gate, give or take
 const GATE := 5.0                  # m/s out of the gate
@@ -32,6 +32,7 @@ var goofy := [false, false, true, false]    # who rides right foot first; the pl
 var out := [false, false, false, false]     # did not finish: tangled in a net
 var me := 1
 var hosting := true
+var solo := false                  # a lesson: only the player rides
 var clock := 0.0
 var bots: Array[Bot] = []
 var _level := [0, 0, 0, 0]         # which SKILL and HANG each bot has
@@ -116,6 +117,9 @@ func all_over() -> bool:
 
 func step(dt: float, steer: float, pop: bool, press := 0.0) -> void:
 	clock += dt
+	if solo:
+		mine().step(dt, steer, pop, press)
+		return
 	var lead := -1.0               # how far the best of the people still in it is
 	for i in SEATS:
 		if kind[i] != BOT and not out[i]:

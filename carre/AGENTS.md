@@ -21,10 +21,14 @@ What Guillaume asked for, mostly on a voice call:
 - "An option for goofy versus regular": a button on the start screen, saved; a goofy body is the regular one mirrored.
 - "The best line is to start outside, come inside like a car track apex, it doesn't feel realistic": so riding high
   and dropping out wins (`Rider._bank`: `held`, `SCRAPED`, `SCRUB`). `tools/lines.gd` times each line; run it after
-  any physics change, the 4.5 m line must stay the fastest or close to it.
+  any physics change, the 3.4 m line must stay the fastest or close to it.
 - Picked from a list we offered (2026-12-23): pumping the rollers, a timed gate start, a stronger sense of speed. The
   press is the thumb pulled down from where it rests (`Game.press`), because lifting is the jump. `Rider._pump`,
   `Game._gate_push`; `tools/pump.gd` times pumping early, late and never. Not picked: a ghost, online now.
+- "The game needs a tutorial, I don't understand how the rollers work" (2026-12-24): `scripts/lesson.gd`, shown on the first
+  thumb down and behind HOW TO RIDE. The rollers' backs are dyed blue: press on the blue, let up on the white.
+- Same message: "more realistic players, real track width, believable jumps". The lane is 8 to 9 m (was 13), flights are
+  short and come down on the landing slope, nobody grabs the board, and the riders are a modelled body in race kit.
 - "Just the time for now. We'll check style later." Later too: time attack against others, as in Skidit.
 - From Poudreuse, still true: no wind streaks, no blocky specks or rectangles in the snow, a high camera,
   a feel of slope and speed, a realistic rider with bent knees, no menu.
@@ -49,7 +53,11 @@ What Guillaume asked for, mostly on a voice call:
   rider) the board presses into; `profile` is the trace's cross-section (one line on the lane, a trench in deep snow). Heights are read with
   texelFetch (float textures can't be filtered on many phones), dents are half floats (they can).
 - `scripts/powder.gd`: flying snow; each puff is set once and moved by its shader.
-- `scripts/rider_body.gd`, `scenery.gd` (firs, nets, flag panels, start gate, finish, sky, sun), `sfx.gd` (all sound is made from
+- `scripts/rider_body.gd` (`RiderBody`): the stance is worked out in `joints` (pure, 15 bones), the skinned body comes from
+  `assets/rider.bin`. After a change to bone lengths or the stance's proportions, make it again: `tools/rest_pose.gd`, then
+  `tools/rider_mesh.py` (its header has the commands).
+- `scripts/lesson.gd` (`Lesson`): the tutorial, on the real track with `Race.solo`; `game_test` rides through it by its own hints.
+- `scenery.gd` (firs, nets, flag panels, start gate, finish, sky, sun), `sfx.gd` (all sound is made from
   noise at start), `hud.gd`, `game.gd` (thumb, states, camera), `bot.gd`.
 - Coordinates: +x right, -z down the hill; heading and turns are positive to the right.
 - `scripts/boot.gd`, `updater.gd`: self-update, same as Zinc. boot.gd must not use a game class. Edits to

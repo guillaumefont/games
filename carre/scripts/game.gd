@@ -41,6 +41,9 @@ var count := 0.0              # to the start
 var powder: Powder
 var sfx: Sfx
 var hud: Hud
+var lesson: Lesson            # learning to ride, else null
+var taught := false           # been through it, or left it
+var push := 0.0               # how good the last push at the gate was, 0 .. 1
 var cam: Camera3D
 
 var said := ""                # a word on the last push or pump, for the HUD
@@ -84,6 +87,7 @@ func _ready() -> void:
 	scenery.setup(course)
 	for i in Race.SEATS:
 		var b := RiderBody.new()
+		b.seat = i
 		b.jacket_color = Race.COLORS[i]
 		b.board_color = Race.BOARDS[i]
 		add_child(b)
@@ -120,20 +124,88 @@ func _ready() -> void:
 
 ## Back to the top, standing at the start.
 func wait() -> void:
+	if lesson:
+		lesson = null
+		taught = true
+		_save()
+	race.solo = false
 	state = WAIT
 	called = false
 	hurry = 0.0
-	_loaded = false
-	_early = false
-	_pushed = false
-	_pump = 0.0
-	_kick = 0.0
 	said_at = -10.0
-	scenery.shut_gate()
+	_ready_to_push()
 	_caught = 0.0
 	race.line_up()
 	net.join()                    # the server answers with a room, if there is one
 	_set_up()
+
+
+func _ready_to_push() -> void:
+	_loaded = false
+	_early = false
+	_pushed = false
+	push = 0.0
+	_pump = 0.0
+	_kick = 0.0
+	scenery.shut_gate()
+
+
+# --- the lesson
+
+func learn() -> void:
+	if state != WAIT or called:
+		return
+	lesson = Lesson.new(self)
+	race.solo = true
+	lesson.begin(Lesson.STEER)
+
+
+## The player alone at `s`, riding at `v`.
+func put(s: float, v: float) -> void:
+	state = RUN
+	race.clock = 10.0
+	_pushed = true
+	rider.reset()
+	rider.place(s, v)
+	_alone()
+
+
+func put_at_gate() -> void:
+	race.line_up(race.me)
+	race.clock = 0.0
+	_ready_to_push()
+	_alone()
+	_aside = -rider.u
+	_wide = 1.0
+	_count_down()
+
+
+func _alone() -> void:
+	race.out[race.me] = false
+	snow.reset()
+	powder.clear()
+	_from[race.me] = rider.pos
+	body.reset()
+	_look = rider.dir
+	_aside = 0.0
+	_wide = 0.0
+	_roll = 0.0
+	_cam_at = Vector3.ZERO
+	_lifted = false
+	_hop_key = false
+	_acc = 0.0
+	hud.show_state()
+
+
+## The end of it: up to the gate, for a race.
+func learnt() -> void:
+	wait()
+	say("YOU'RE READY")
+
+
+## Is the player's hand on the game?
+func hand() -> bool:
+	return thumb_down() or autoplay != null or [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN, KEY_A, KEY_D, KEY_W, KEY_S, KEY_SPACE].any(Input.is_physical_key_pressed)
 
 
 func _set_up() -> void:
@@ -237,7 +309,7 @@ func _finish() -> void:
 func _save() -> void:
 	var f := FileAccess.open(SAVE, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"best": best, "track": Course.stamp(), "goofy": goofy, "pumps": good_pumps}))
+		f.store_string(JSON.stringify({"best": best, "track": Course.stamp(), "goofy": goofy, "pumps": good_pumps, "taught": taught}))
 
 
 ## Regular (left foot in front) or goofy (right foot).
@@ -257,6 +329,7 @@ func _load() -> void:
 		var d = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
 		if d is Dictionary:
 			goofy = bool(d.get("goofy", false))
+			taught = bool(d.get("taught", false))
 			good_pumps = int(d.get("pumps", 0))
 			if int(d.get("track", 0)) == Course.stamp():
 				best = float(d.get("best", 0.0))
@@ -318,6 +391,8 @@ func thumb() -> float:
 
 ## How far the thumb is pulled down from where it rests, 0 .. 1.
 func press() -> float:
+	if lesson and lesson.demo:
+		return lesson.hint.press(rider)
 	if autoplay:
 		return autoplay.press(rider) if state >= RUN else 0.0
 	if thumb_down():
@@ -354,6 +429,7 @@ func _gate_push() -> void:
 
 
 func _give_push(how: float) -> void:
+	push = how
 	race.push(race.me, how)
 	_kick = maxf(_kick, how)
 	say("PERFECT START" if how > 0.99 else ("GOOD START" if how > 0.5 else "LATE START"))
@@ -371,6 +447,8 @@ static func steer_at(o: float) -> float:
 
 
 func steer() -> float:
+	if lesson and lesson.demo:
+		return lesson.hint.steer(rider)
 	if autoplay:
 		return autoplay.steer(rider)
 	if thumb_down():
@@ -383,9 +461,14 @@ func steer() -> float:
 
 func _process(dt: float) -> void:
 	hurry = maxf(hurry - dt, 0.0)
+	if lesson:
+		lesson.frame(dt)
 	if state == WAIT and (_dropped or autoplay):
-		call_race()
-	elif state == COUNT:
+		if taught or autoplay:
+			call_race()
+		else:
+			learn()
+	elif state == COUNT and not (lesson and lesson.waiting):
 		_settle_thumb(dt)
 		_gate_push()
 		var beat := ceili(count / BEAT)
@@ -395,7 +478,7 @@ func _process(dt: float) -> void:
 		if count <= 0.0:
 			drop_in()
 	_dropped = false
-	_acc = minf(_acc + dt, 0.1)
+	_acc = minf(_acc + dt * (lesson.pace() if lesson else 1.0), 0.1)
 	while _acc >= STEP:
 		_acc -= STEP
 		step()
@@ -408,6 +491,8 @@ func step() -> void:
 	for i in Race.SEATS:
 		_from[i] = race.riders[i].pos
 	var pop := _lifted or _hop_key or (autoplay != null and autoplay.pop(rider))
+	if lesson and lesson.at != Lesson.JUMP:
+		pop = false
 	_lifted = false
 	_hop_key = false
 	_settle_thumb(STEP)
@@ -415,12 +500,16 @@ func step() -> void:
 	# until the push is over the pulled thumb belongs to the gate
 	race.step(STEP, steer(), pop, press() if race.clock > PUSH_LATE else 0.0)
 	_count_pump()
+	if lesson:
+		lesson.tick(STEP)
 	net.tell(race, STEP)
 	powder.tick(STEP)
 	_odd = not _odd
 	for i in Race.SEATS:
 		var r := race.riders[i]
 		var me := i == race.me
+		if race.solo and not me:
+			continue
 		if r.pos.distance_to(_from[i]) > 3.0:
 			_from[i] = r.pos
 		if me or absf(r.s - rider.s) < 90.0:
@@ -430,7 +519,7 @@ func step() -> void:
 		snow.press(rider)
 	# the others' lines, two riders a step to keep it light
 	for i in Race.SEATS:
-		if i != race.me and (i % 2 == 0) == _odd:
+		if not race.solo and i != race.me and (i % 2 == 0) == _odd:
 			snow.press(race.riders[i], rider)
 	sfx.ride(rider, STEP, true)
 	if rider.landed > 2.0:
@@ -446,7 +535,7 @@ func step() -> void:
 		_shake = 1.0
 		_vibrate(80)
 	_feel(STEP)
-	if state == RUN:
+	if state == RUN and not lesson:
 		line.append(Vector3(rider.s, rider.u, 1.0 if rider.air else 0.0))
 		if race.out[race.me]:
 			_caught += STEP
@@ -500,7 +589,7 @@ func draw_frame(dt: float) -> void:
 		bodies[i].pose(r, _from[i].lerp(r.pos, k) - r.normal() * sink, 0.0)
 	_camera(at, dt)
 	for i in Race.SEATS:              # nobody's back fills the picture
-		bodies[i].visible = i == race.me or bodies[i].position.distance_to(cam.position) > 5.2
+		bodies[i].visible = i == race.me or not race.solo and bodies[i].position.distance_to(cam.position) > 5.2
 	hud.refresh(dt)
 
 

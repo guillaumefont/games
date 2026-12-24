@@ -1,48 +1,147 @@
 class_name RiderBody
 extends Node3D
-## The rider, life size, on a snowboard (Guillaume, 2026-12-22: "Switch to snowboard"): a jointed
-## person standing sideways, left foot in front, so they face the right of the track (`goofy`: the other way round). `pose` reads
-## the Rider each frame: a right turn is on the toes (hips and chest over the snow, a hand near it),
-## a left turn is on the heels (sitting back over the edge), the head always looks down the course.
-## They spring up on a jump, tuck and grab the board in a long one, and sink on a landing.
+## The rider, life size, on a snowboard: one skinned mesh of a person in race kit (padded trousers,
+## jacket, a bib with their number, helmet and goggles) standing sideways on the board, left foot in
+## front (`goofy`: the right). The mesh is made by `tools/rider_mesh.py` in the stance that `joints`
+## gives at REST, into `assets/rider.bin`.
+##
+## `pose` reads the Rider each frame: a right turn is on the toes (hips and chest over the snow, a hand
+## near it), a left turn on the heels (sitting back over the edge), the head always looks down the
+## course. Racers don't do tricks: in the air they pull the board up under them, keep it along their
+## path, and reach with the legs for the landing.
 ##
 ## The rig's axes: x to the rider's left hand side of the track, y up, z along the board.
 
-const JACKET_TRIM := Color("fbe7c4")
-const PANTS := Color("26384f")
-const HELMET := Color("f5f6f8")
-const GOGGLES := Color("e0523a")
-const SKIN := Color("e7b48f")
-const GLOVES := Color("1b1d22")
-const BOOTS := Color("3a4250")
+const FILE := "res://assets/rider.bin"
+const BONES := ["pelvis", "torso", "head", "thigh_f", "thigh_b", "shin_f", "shin_b", "foot_f", "foot_b",
+	"upper_f", "upper_b", "fore_f", "fore_b", "hand_f", "hand_b"]
+
 const BOARD_TIP := Color("f7e04b")
-const PACK := Color("24566b")
+const HELMETS := [Color("f4f5f7"), Color("23272e"), Color("f4f5f7"), Color("23272e")]
+const JACKETS := [Color("2c3445"), Color("cfd4da"), Color("414b56"), Color("dad6cd")]
+const PANTS := [Color("343b46"), Color("3a3f45"), Color("2f3a4a"), Color("474239")]
 
 const THIGH := 0.44
 const SHIN := 0.45
 const SPINE := 0.5
 const UPPER_ARM := 0.29
-const FOREARM := 0.28
+const FOREARM := 0.27
 const STANCE := 0.27          # half the distance between the feet (m)
 const ANKLE_Y := 0.17
-const HALF_BOARD := 0.14      # half its width
-const OPEN := 0.60            # how far the chest turns from sideways towards the nose (rad)
+const HALF_BOARD := 0.13      # half its width
+const OPEN := 0.75            # how far the chest turns from sideways towards the nose (rad)
+const FEET := [0.42, 0.10]    # and the feet: racers point both a little forward
 
-var jacket_color := Color("f2992b")      # set before it enters the tree
+const SHADER := """
+shader_type spatial;
+render_mode cull_back;
+uniform vec3 bib : source_color;
+uniform vec3 jacket : source_color;
+uniform vec3 pants : source_color;
+uniform vec3 helmet : source_color;
+uniform sampler2D digits : filter_linear, repeat_disable;
+uniform float number;
+uniform float flip = 1.0;                 // -1 on a goofy rider, whose body is mirrored: the number is not
+uniform float flutter;              // how hard the wind pulls at the cloth
+varying vec3 at;                    // the place on the body part, as it was made
+varying float part;                 // what it belongs to
+varying float shade;
+
+void vertex() {
+	at = vec3(UV, UV2.x);
+	part = floor(COLOR.r * 15.0 + 0.5);
+	shade = COLOR.g;
+	if (part < 1.5) {
+		VERTEX += NORMAL * sin(at.y * 23.0 + at.x * 17.0 + TIME * 31.0) * 0.005 * flutter;
+	}
+}
+
+float line(float d, float w) { float e = fwidth(d) + 0.0005; return 1.0 - smoothstep(w - e, w + e, abs(d)); }
+float below(float d) { float e = fwidth(d) + 0.0005; return 1.0 - smoothstep(-e, e, d); }
+
+void fragment() {
+	vec3 c = vec3(0.5);
+	float rough = 0.85;
+	float metal = 0.0;
+	float p = floor(part + 0.5);
+	if (p < 0.5) {                  // jacket, and the bib over it: at is in the chest's frame
+		c = jacket;
+		float body = UV2.y;           // 1 on the trunk, 0 on the sleeves
+		float open = max(abs(at.x) - 0.168 + 0.05 * smoothstep(0.30, 0.46, at.y), at.y - 0.525);
+		float vest = below(max(open, 0.03 - at.y)) * smoothstep(0.55, 0.65, body);
+		vec3 b = bib;
+		// the number, front and back
+		float side = at.z > 0.0 ? 1.0 : -1.0;
+		vec2 q = vec2(at.x * side * flip / 0.20 + 0.5, (0.44 - at.y) / 0.29);
+		if (q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < 1.0) {
+			float ink = textureLod(digits, vec2((number + q.x) / 4.0, q.y), 0.0).r;
+			b = mix(b, vec3(0.97), smoothstep(0.42, 0.58, ink));
+		}
+		b = mix(b, vec3(0.97), line(at.y - 0.055, 0.010));
+		c = mix(c, b, vest);
+		c = mix(c, c * 0.45, line(at.x, 0.005) * (1.0 - vest) * step(0.0, at.z) * step(0.5, body));
+		c = mix(c, bib, line(at.y + 0.16, 0.016) * (1.0 - step(0.5, body)));      // a band round each sleeve
+	} else if (p < 1.5) {           // trousers, in the frame of thigh or shin
+		c = pants;
+		c = mix(c, bib, line(at.z, 0.012) * step(0.0, at.x * UV2.y) * 0.9);
+	} else if (p < 2.5) {           // boots
+		c = mix(vec3(0.075, 0.08, 0.09), vec3(0.50, 0.52, 0.55), below(at.y + 0.075));
+		c = mix(c, vec3(0.62), line(fract(at.y * 22.0) - 0.5, 0.12) * step(0.03, at.z) * step(-0.05, at.y));
+		rough = 0.6;
+	} else if (p < 3.5) {           // gloves
+		c = mix(vec3(0.05, 0.055, 0.065), bib, below(at.y + 0.005) * 0.8);
+	} else if (p < 4.5) {           // helmet, in the head's frame
+		c = helmet;
+		c = mix(c, bib, below(abs(at.x) - 0.022) * step(0.02, at.y));
+		c *= 1.0 - 0.75 * below(abs(abs(at.x) - 0.055) - 0.009) * step(0.075, at.y) * below(abs(at.z + 0.01) - 0.055);     // vents
+		c = mix(c, vec3(0.05), line(at.y - 0.005 + 0.10 * at.z, 0.017) * step(at.z, 0.07));     // the goggles' strap
+		rough = 0.28;
+	} else if (p < 5.5) {           // goggles: frame and lens
+		float lens = below(length(vec2(at.x / 0.086, (at.y - 0.008) / 0.040)) - 1.0);
+		c = mix(vec3(0.06), mix(vec3(0.95, 0.36, 0.10), vec3(0.35, 0.12, 0.42), smoothstep(-0.03, 0.045, at.y)), lens);
+		rough = mix(0.6, 0.08, lens);
+		metal = 0.35 * lens;
+	} else if (p < 6.5) {           // face, with a neck warmer up to the mouth
+		c = mix(vec3(0.80, 0.56, 0.44), vec3(0.07, 0.08, 0.10), below(at.y + 0.082));
+		c = mix(c, vec3(0.60, 0.33, 0.29), line(at.y + 0.073, 0.004) * step(abs(at.x), 0.022) * step(0.06, at.z));
+	} else {                        // bindings
+		c = vec3(0.055, 0.06, 0.07);
+		rough = 0.45;
+	}
+	c *= mix(0.42, 1.0, shade);
+	ALBEDO = c;
+	ROUGHNESS = rough;
+	METALLIC = metal;
+	SPECULAR = 0.35;
+	// light thrown back up by the snow
+	vec3 up = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
+	EMISSION = c * vec3(0.62, 0.74, 0.95) * (0.10 + 0.20 * clamp(-up.y * 0.7 + 0.3, 0.0, 1.0)) * shade;
+}
+"""
+
+var seat := 0                             # which number and colours; set before it enters the tree
+var jacket_color := Color("f2992b")       # the bib's
 var board_color := Color("1fa7a0")
 
 var goofy := false                        # right foot in front: the same rider, mirrored
 
+static var _mesh: ArrayMesh
+static var _skin: Skin
+static var _digits: ImageTexture
+static var _shader: Shader
+
 var _rig: Node3D              # everything; rolls into the turn
 var _sides: Node3D            # in it, turned round for a goofy rider
-var _parts := {}              # name -> MeshInstance3D
+var _bones: Skeleton3D
+var _mat: ShaderMaterial
 var _squash := 0.0            # a landing's sink, fading
 var _spring := 0.0            # a jump's stretch, fading
-var _grab := 0.0
+var _tuck := 0.0              # the board pulled up in the air
 var _up := Vector3.UP
 var _lean := 0.0
 var _crouch := 0.0
 var _tumble := 0.0
+var _t := 0.0
 
 
 func _ready() -> void:
@@ -50,127 +149,130 @@ func _ready() -> void:
 	add_child(_rig)
 	_sides = Node3D.new()
 	_rig.add_child(_sides)
-	var jacket := _mat(jacket_color, 0.75)
-	var pants := _mat(PANTS, 0.85)
 	var top := MeshInstance3D.new()
 	top.mesh = _board(board_color)
-	var bm := _mat(Color.WHITE, 0.35)
+	var bm := StandardMaterial3D.new()
+	bm.roughness = 0.3
 	bm.vertex_color_use_as_albedo = true
 	bm.cull_mode = BaseMaterial3D.CULL_DISABLED
 	top.material_override = bm
 	_sides.add_child(top)
-	for i in 2:
-		var o := 1.0 if i == 0 else -1.0
-		var foot := Node3D.new()
-		foot.position = Vector3(0, 0.03, o * STANCE)
-		foot.rotation.y = -PI * 0.5 + (0.30 if i == 0 else -0.10)     # duck stance, toes to the right
-		_sides.add_child(foot)
-		_box(foot, Vector3(0.12, 0.2, 0.29), Vector3(0, 0.12, 0.0), _mat(BOOTS, 0.5))
-		_box(foot, Vector3(0.16, 0.04, 0.24), Vector3(0, 0.02, 0.0), _mat(Color("2b2b2b"), 0.4))
-		_box(foot, Vector3(0.14, 0.24, 0.03), Vector3(0, 0.17, -0.16), _mat(Color("2b2b2b"), 0.4))
-	for side in ["f", "b"]:       # front, back
-		_parts["thigh_" + side] = _capsule(0.1, THIGH, pants)
-		_parts["shin_" + side] = _capsule(0.088, SHIN, pants)
-		_parts["upper_" + side] = _capsule(0.072, UPPER_ARM, jacket)
-		_parts["fore_" + side] = _capsule(0.062, FOREARM, jacket)
-		_parts["hand_" + side] = _sphere(0.06, _mat(GLOVES, 0.6))
-	_parts["pelvis"] = _capsule(0.15, 0.36, pants)
-	_parts["torso"] = _capsule(0.19, SPINE + 0.08, jacket)
-	_parts["trim"] = _capsule(0.194, 0.05, _mat(JACKET_TRIM, 0.7))
-	_parts["pack"] = _boxmesh(Vector3(0.26, 0.4, 0.15), _mat(PACK, 0.8))
-	_parts["flap"] = _boxmesh(Vector3(0.27, 0.1, 0.17), _mat(JACKET_TRIM, 0.8))
-	_parts["collar"] = _capsule(0.09, 0.14, _mat(Color("1f2329"), 0.8))
-	_parts["face"] = _sphere(0.1, _mat(SKIN, 0.8))
-	_parts["helmet"] = _sphere(0.128, _mat(HELMET, 0.25))
-	_parts["goggles"] = _boxmesh(Vector3(0.2, 0.075, 0.06), _mat(GOGGLES, 0.1, 0.7))
-	_parts["strap"] = _boxmesh(Vector3(0.255, 0.035, 0.2), _mat(Color("202020"), 0.8))
+	_read()
+	_bones = Skeleton3D.new()
+	for b in BONES:
+		_bones.add_bone(b)
+	_sides.add_child(_bones)
+	var mi := MeshInstance3D.new()
+	mi.mesh = _mesh
+	mi.skin = _skin
+	mi.custom_aabb = AABB(Vector3(-1.2, -0.6, -1.2), Vector3(2.4, 2.8, 2.4))
+	_mat = ShaderMaterial.new()
+	_mat.shader = _shader
+	_mat.set_shader_parameter("bib", jacket_color)
+	_mat.set_shader_parameter("jacket", JACKETS[seat])
+	_mat.set_shader_parameter("pants", PANTS[seat])
+	_mat.set_shader_parameter("helmet", HELMETS[seat])
+	_mat.set_shader_parameter("digits", _digits)
+	_mat.set_shader_parameter("number", float(seat))
+	mi.material_override = _mat
+	_bones.add_child(mi)
+	mi.skeleton = NodePath("..")
+	_joints()
 
 
-## The board: 1.58 m, waisted, round nose and tail turned up, a bright stripe at each end.
+## The mesh as `tools/rider_mesh.py` wrote it: counts, the bones' rest places, then each array.
+static func _read() -> void:
+	if _mesh:
+		return
+	var d := FileAccess.get_file_as_bytes(FILE).decompress_dynamic(-1, FileAccess.COMPRESSION_GZIP)
+	var n := d.decode_u32(0)
+	var tris := d.decode_u32(4)
+	var o := 8
+	_skin = Skin.new()
+	for b in BONES.size():
+		var r: PackedFloat32Array = d.slice(o, o + 48).to_float32_array()
+		o += 48
+		_skin.add_bind(b, Transform3D(Vector3(r[0], r[1], r[2]), Vector3(r[3], r[4], r[5]), Vector3(r[6], r[7], r[8]), Vector3(r[9], r[10], r[11])).affine_inverse())
+	var place := PackedVector3Array()
+	var normal := PackedVector3Array()
+	var color := PackedColorArray()
+	var uv := PackedVector2Array()
+	var uv2 := PackedVector2Array()
+	place.resize(n)
+	normal.resize(n)
+	color.resize(n)
+	uv.resize(n)
+	uv2.resize(n)
+	var f := d.slice(o, o + n * 48).to_float32_array()
+	o += n * 48
+	for i in n:                    # place, normal, part, shade, where on the part
+		var k := i * 12
+		place[i] = Vector3(f[k], f[k + 1], f[k + 2])
+		normal[i] = Vector3(f[k + 3], f[k + 4], f[k + 5])
+		color[i] = Color(f[k + 6] / 15.0, f[k + 7], 0.0)
+		uv[i] = Vector2(f[k + 8], f[k + 9])
+		uv2[i] = Vector2(f[k + 10], f[k + 11])
+	var bones := d.slice(o, o + n * 16).to_int32_array()
+	o += n * 16
+	var weights := d.slice(o, o + n * 16).to_float32_array()
+	o += n * 16
+	var index := d.slice(o, o + tris * 12).to_int32_array()
+	o += tris * 12
+	var a := []
+	a.resize(Mesh.ARRAY_MAX)
+	a[Mesh.ARRAY_VERTEX] = place
+	a[Mesh.ARRAY_NORMAL] = normal
+	a[Mesh.ARRAY_COLOR] = color
+	a[Mesh.ARRAY_TEX_UV] = uv
+	a[Mesh.ARRAY_TEX_UV2] = uv2
+	a[Mesh.ARRAY_BONES] = bones
+	a[Mesh.ARRAY_WEIGHTS] = weights
+	a[Mesh.ARRAY_INDEX] = index
+	_mesh = ArrayMesh.new()
+	_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	var pic := Image.create_from_data(256, 96, false, Image.FORMAT_R8, d.slice(o, o + 256 * 96))
+	_digits = ImageTexture.create_from_image(pic)
+	_shader = Shader.new()
+	_shader.code = SHADER
+
+
+## The board: a stiff race board, 1.60 m, waisted, its nose turned up more than its tail.
 static func _board(color: Color) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	const N := 32
-	const HALF := 0.79
+	const N := 48
+	const HALF := 0.80
+	const EDGE := Color("22303c")
 	var rows := []
 	for i in N + 1:
 		var t := 2.0 * i / N - 1.0
-		var end := smoothstep(0.72, 1.0, absf(t))
-		var w := (HALF_BOARD - 0.02 * (1.0 - t * t)) * sqrt(maxf(1.0 - end * end, 0.0))
-		rows.append([t * HALF, maxf(w, 0.004), 0.17 * end * end, BOARD_TIP if absf(t) > 0.7 and absf(t) < 0.92 else color])
+		var end := smoothstep(0.74, 1.0, absf(t))
+		var w := (HALF_BOARD + 0.012 - 0.022 * (1.0 - t * t)) * sqrt(maxf(1.0 - end * end, 0.0))
+		var band := BOARD_TIP if absf(t) > 0.70 and absf(t) < 0.76 else (color.darkened(0.45) if absf(t) >= 0.76 else color)
+		rows.append([t * HALF, maxf(w, 0.004), (0.13 if t > 0.0 else 0.08) * end * end, band])
 	for i in N:
 		var a: Array = rows[i]
 		var b: Array = rows[i + 1]
-		for y: float in [0.0, 0.028]:
+		for y: float in [0.0, 0.014]:
 			var p := [Vector3(-a[1], a[2] + y, a[0]), Vector3(a[1], a[2] + y, a[0]), Vector3(b[1], b[2] + y, b[0]), Vector3(-b[1], b[2] + y, b[0])]
 			for k in [0, 1, 2, 0, 2, 3]:
-				st.set_color(a[3] if y > 0.0 else Color("22303c"))
+				st.set_color(a[3] if y > 0.0 else EDGE)
 				st.set_normal(Vector3.UP if y > 0.0 else Vector3.DOWN)
 				st.add_vertex(p[k])
 		for x: float in [-1.0, 1.0]:
-			var p := [Vector3(x * a[1], a[2], a[0]), Vector3(x * a[1], a[2] + 0.028, a[0]), Vector3(x * b[1], b[2] + 0.028, b[0]), Vector3(x * b[1], b[2], b[0])]
+			var p := [Vector3(x * a[1], a[2], a[0]), Vector3(x * a[1], a[2] + 0.014, a[0]), Vector3(x * b[1], b[2] + 0.014, b[0]), Vector3(x * b[1], b[2], b[0])]
 			for k in [0, 1, 2, 0, 2, 3]:
-				st.set_color(Color("22303c"))
+				st.set_color(EDGE)
 				st.set_normal(Vector3(x, 0, 0))
 				st.add_vertex(p[k])
 	return st.commit()
 
 
-static func _mat(c: Color, rough: float, metal := 0.0) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = c
-	m.roughness = rough
-	m.metallic = metal
-	return m
-
-
-func _box(parent: Node3D, size: Vector3, at: Vector3, m: Material, rot := Vector3.ZERO) -> MeshInstance3D:
-	var mi := _boxmesh(size, m, parent)
-	mi.position = at
-	mi.rotation = rot
-	return mi
-
-
-func _boxmesh(size: Vector3, m: Material, parent: Node3D = null) -> MeshInstance3D:
-	var b := BoxMesh.new()
-	b.size = size
-	return _inst(b, m, parent)
-
-
-func _capsule(r: float, length: float, m: Material) -> MeshInstance3D:
-	var c := CapsuleMesh.new()
-	c.radius = r
-	c.height = length + 2.0 * r
-	c.radial_segments = 16
-	c.rings = 6
-	return _inst(c, m)
-
-
-func _sphere(r: float, m: Material) -> MeshInstance3D:
-	var s := SphereMesh.new()
-	s.radius = r
-	s.height = 2.0 * r
-	s.radial_segments = 16
-	s.rings = 8
-	return _inst(s, m)
-
-
-func _inst(mesh: Mesh, m: Material, parent: Node3D = null) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
-	mi.material_override = m
-	(parent if parent else _sides).add_child(mi)
-	return mi
-
-
-## A limb between two joints (its mesh's y axis along a -> b).
-static func _span(mi: MeshInstance3D, a: Vector3, b: Vector3) -> void:
+## A limb's frame: from its joint `a`, y towards `b`, z towards the side it bends to.
+static func _limb(a: Vector3, b: Vector3, bend: Vector3) -> Transform3D:
 	var y := (b - a).normalized()
-	var x := y.cross(Vector3.FORWARD)
-	if x.length() < 0.01:
-		x = Vector3.RIGHT
-	x = x.normalized()
-	mi.transform = Transform3D(Basis(x, y, x.cross(y) * -1.0), (a + b) * 0.5)
+	var z := (bend - y * bend.dot(y)).normalized()
+	return Transform3D(Basis(y.cross(z), y, z), a)
 
 
 ## Two-bone reach: the middle joint between `root` and `tip`, bending towards `bend`.
@@ -187,19 +289,25 @@ func reset() -> void:
 	_lean = 0.0
 	_squash = 0.0
 	_spring = 0.0
-	_grab = 0.0
+	_tuck = 0.0
 	_tumble = 0.0
 
 
 func pose(r: Rider, at: Vector3, dt: float) -> void:
+	_t += dt
 	var n := r.normal()
-	_up = _up.lerp(Vector3.UP.lerp(n, 0.5).normalized() if r.air else n, 1.0 - exp(-(3.0 if r.air else 16.0) * dt)).normalized()
+	var over := r.pos.y - r.course.height(r.pos.x, r.pos.z)
+	if r.air:
+		# the board along the flight, and along the snow by the time it is near it
+		var on := r.pos + r.vel * 0.25
+		var way := r.vel.normalized()
+		var flat := way.cross(Vector3.UP).normalized()
+		n = flat.cross(way).normalized().lerp(r.course.normal(on.x, on.z), 1.0 - 0.6 * smoothstep(0.3, 1.6, over)).normalized()
+	_up = _up.lerp(n, 1.0 - exp(-(5.0 if r.air else 16.0) * dt)).normalized()
 	var h := r.heading()
 	var fwd := Vector3(sin(h), 0, -cos(h))
 	fwd = (fwd - _up * fwd.dot(_up)).normalized()
 	var right := fwd.cross(_up).normalized()     # x = -right, so +z looks along the board
-	if r.air:
-		fwd = fwd.rotated(right, clampf(r.vel.y * 0.012, -0.22, 0.1))
 	global_transform = Transform3D(Basis(-right, right.cross(fwd), fwd), at)
 	# tipped until the push of the snow holds the body up
 	var want := atan2(r.side, Rider.G * maxf(r.load, 0.9)) * 0.92 + r.edge * 0.16
@@ -212,11 +320,14 @@ func pose(r: Rider, at: Vector3, dt: float) -> void:
 		_spring = 1.0
 	_squash = maxf(_squash - dt * 2.2, 0.0)
 	_spring = maxf(_spring - dt * 3.2, 0.0)
-	_grab = move_toward(_grab, 1.0 if r.air and r.air_time > 0.45 and r.vel.y > -7.0 else 0.0, dt * 4.0)
-	var want_c := 0.45 + clampf(r.speed / 28.0, 0.0, 1.0) * 0.2 + clampf(r.load - 1.0, -0.6, 1.0) * 0.22 - r.released * 0.4
-	want_c += r.press * 0.4
+	var falling := r.air and r.vel.y < 0.0 and over < 1.1 and r.air_time > 0.3
+	_tuck = move_toward(_tuck, 1.0 if r.air and r.air_time > 0.12 and not falling else 0.0, dt * (3.0 if r.air else 6.0))
+	var want_c := 0.52 + clampf(r.speed / 28.0, 0.0, 1.0) * 0.2 + clampf(r.load - 1.0, -0.6, 1.0) * 0.22 - r.released * 0.4
+	want_c += r.press * 0.35
 	if r.air:
-		want_c = 0.85 if _spring < 0.45 else 0.0
+		want_c = 0.92 if _spring < 0.6 else 0.15
+		if falling:
+			want_c = 0.38
 	want_c = clampf(want_c + _squash * 0.6, 0.0, 1.1)
 	_crouch = lerpf(_crouch, want_c, 1.0 - exp(-(16.0 if _squash > 0.0 or _spring > 0.0 else 7.0) * dt))
 	if r.down > 0.0:
@@ -227,55 +338,66 @@ func pose(r: Rider, at: Vector3, dt: float) -> void:
 		_tumble = 0.0
 		_rig.rotation = Vector3(0, 0, _lean)
 		_rig.position.y = HALF_BOARD * absf(sin(_lean))     # it stands on its edge
-	_joints()
+	_mat.set_shader_parameter("flutter", clampf(r.speed / 25.0, 0.0, 1.2))
+	_mat.set_shader_parameter("flip", -1.0 if goofy else 1.0)
+	_joints(clampf(r.speed / 20.0, 0.0, 1.0) if not r.air else 0.4)
 
 
-func _joints() -> void:
+func _joints(busy := 0.0) -> void:
 	_sides.scale.x = -1.0 if goofy else 1.0
-	var lean := -_lean if goofy else _lean
-	var c := maxf(_crouch, _grab * 1.05)
+	var j := joints(_crouch, -_lean if goofy else _lean, _tuck, _t, busy)
+	for i in BONES.size():
+		_bones.set_bone_pose(i, j[BONES[i]])
+
+
+## Where a joint is, in the world.
+func joint(bone: String) -> Vector3:
+	return _bones.to_global(_bones.get_bone_pose(BONES.find(bone)).origin)
+
+
+## The whole body from a few numbers: how deep it crouches, its lean (+ over the toes), how far the
+## board is pulled up in the air, and the small unrest of someone balancing at speed (`busy`).
+static func joints(crouch: float, lean: float, tuck: float, t := 0.0, busy := 0.0) -> Dictionary:
+	var j := {}
+	var c := crouch
 	var toes := clampf(lean, 0.0, 1.0)          # right turn
 	var heels := clampf(-lean, 0.0, 1.0)        # left turn
+	var sway := (sin(t * 5.3) + 0.6 * sin(t * 8.9 + 1.0)) * busy
 	# hips low; over the toes in a right turn, sat back over the heels in a left one
-	var pelvis := Vector3(0.05 - 0.10 * toes + 0.20 * heels + 0.05 * _grab, 0.95 - 0.36 * c - 0.10 * heels - 0.10 * _grab, -0.03 - 0.04 * c)
-	var turned := Basis(Vector3.UP, -PI * 0.5 + OPEN * 0.5)
+	var pelvis := Vector3(0.07 - 0.11 * toes + 0.20 * heels, 0.97 - 0.38 * c - 0.08 * heels, 0.03 - 0.05 * c)
+	var turned := Basis(Vector3.UP, -PI * 0.5 + OPEN * 0.55) * Basis.from_euler(Vector3(0.12 + 0.22 * c, 0, 0))
+	j.pelvis = Transform3D(turned, pelvis)
 	var names := ["f", "b"]
 	for i in 2:
 		var o := 1.0 if i == 0 else -1.0
-		var foot := Vector3(0.01, ANKLE_Y, o * STANCE)
-		var hip := pelvis + turned * Vector3(o * 0.11, -0.04, 0)
-		var knee := _ik(hip, foot, THIGH, SHIN, Vector3(-1.0, 0.0, o * 0.45))
-		_span(_parts["thigh_" + names[i]], hip, knee)
-		_span(_parts["shin_" + names[i]], knee, foot + Vector3(0, 0.04, 0))
-	_parts["pelvis"].transform = Transform3D(turned * Basis(Vector3(0, 0, 1), PI * 0.5), pelvis)
-	# the chest bends forward, more when sitting back or grabbing, and opens towards the nose
-	var bend := 0.22 + 0.42 * c + 0.45 * heels - 0.10 * toes + 0.55 * _grab
-	var tb := Basis(Vector3.UP, -PI * 0.5 + OPEN + 0.25 * heels - 0.15 * toes) * Basis.from_euler(Vector3(bend, 0, 0))
+		var toe := Basis(Vector3.UP, -PI * 0.5 + FEET[i])
+		var foot := Vector3(0.02, ANKLE_Y, o * STANCE)
+		var hip := pelvis + turned * Vector3(o * 0.10, -0.05, 0)
+		var out := Vector3(-1.0, 0.0, o * 0.32 + (0.22 if i == 0 else 0.10))
+		var knee := _ik(hip, foot, THIGH, SHIN, out)
+		j["thigh_" + names[i]] = _limb(hip, knee, out)
+		j["shin_" + names[i]] = _limb(knee, foot, out)
+		j["foot_" + names[i]] = Transform3D(toe, foot)
+	# the chest bends forward, more when sitting back, and opens towards the nose
+	var bend := 0.20 + 0.52 * c + 0.38 * heels - 0.12 * toes + 0.10 * tuck + 0.015 * sway
+	var tb := Basis(Vector3.UP, -PI * 0.5 + OPEN + 0.22 * heels - 0.15 * toes + 0.02 * sway) * Basis.from_euler(Vector3(bend, 0, 0.02 * sway))
 	var chest := pelvis + tb * Vector3(0, SPINE, 0)
-	_parts["torso"].transform = Transform3D(tb, (pelvis + chest) * 0.5 + tb * Vector3(0, 0.03, 0))
-	_parts["trim"].transform = Transform3D(tb, pelvis + tb * Vector3(0, SPINE * 0.62, 0))
-	_parts["pack"].transform = Transform3D(tb, (pelvis + chest) * 0.5 + tb * Vector3(0, 0.12, -0.24))
-	_parts["flap"].transform = Transform3D(tb, (pelvis + chest) * 0.5 + tb * Vector3(0, 0.29, -0.23))
-	var neck := chest + tb * Vector3(0, 0.12, 0.02)
-	_parts["collar"].transform = Transform3D(tb, neck)
+	j.torso = Transform3D(tb, pelvis)
+	var neck := chest + tb * Vector3(0, 0.07, 0.015)
 	# eyes down the course, into the turn, level against the lean
-	var hb := Basis.from_euler(Vector3(0.12, -0.25 - 0.35 * lean, -0.35 * lean))
-	var head := neck + hb * Vector3(0, 0.15, 0.02)
-	_parts["face"].transform = Transform3D(hb, head)
-	_parts["helmet"].transform = Transform3D(hb, head + hb * Vector3(0, 0.035, -0.015))
-	_parts["goggles"].transform = Transform3D(hb, head + hb * Vector3(0, 0.02, 0.1))
-	_parts["strap"].transform = Transform3D(hb, head + hb * Vector3(0, 0.02, -0.005))
+	var hb := Basis.from_euler(Vector3(0.10, -0.22 - 0.35 * lean, -0.35 * lean))
+	j.head = Transform3D(hb, neck + Vector3(0, 0.075, 0) + hb * Vector3(0, 0.085, 0.03))
 	for i in 2:
 		var o := 1.0 if i == 0 else -1.0
-		var shoulder := chest + tb * Vector3(o * 0.2, -0.02, 0)
-		# arms out for balance, the front one leading; low over the snow on the toes
-		var hand := shoulder + tb * (Vector3(0.34, -0.22, 0.26) if i == 0 else Vector3(-0.34, -0.26, 0.12))
-		hand += Vector3(-0.06, -0.16, 0) * toes + Vector3(-0.12, 0.10, 0) * heels
-		if i == 1:
-			hand = hand.lerp(Vector3(-HALF_BOARD - 0.02, 0.08, -0.02), _grab)
-		var reach := hand - shoulder
-		hand = shoulder + reach.limit_length(UPPER_ARM + FOREARM - 0.01)
-		var elbow := _ik(shoulder, hand, UPPER_ARM, FOREARM, tb * Vector3(o * 0.5, -0.4, -0.8))
-		_span(_parts["upper_" + names[i]], shoulder, elbow)
-		_span(_parts["fore_" + names[i]], elbow, hand)
-		_parts["hand_" + names[i]].position = hand
+		var shoulder := chest + tb * Vector3(o * 0.185, -0.035, 0)
+		# hands low and in front, the front one leading; out in the air for balance; near the snow on the toes
+		var hand := shoulder + tb * (Vector3(0.20, -0.36, 0.27) if i == 0 else Vector3(-0.25, -0.35, 0.18))
+		hand += tb * Vector3(o * 0.10, 0.12, -0.04) * tuck
+		hand += Vector3(-0.05, -0.14, 0) * toes + Vector3(-0.12, 0.08, 0) * heels + Vector3(0, 0.02 * sway * o, 0)
+		hand = shoulder + (hand - shoulder).limit_length(UPPER_ARM + FOREARM - 0.01)
+		var back := tb * Vector3(o * 0.6, -0.25, -0.8)
+		var elbow := _ik(shoulder, hand, UPPER_ARM, FOREARM, back)
+		j["upper_" + names[i]] = _limb(shoulder, elbow, -back)
+		j["fore_" + names[i]] = _limb(elbow, hand, -back)
+		j["hand_" + names[i]] = Transform3D(j["fore_" + names[i]].basis, hand)
+	return j

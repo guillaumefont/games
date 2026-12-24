@@ -76,7 +76,7 @@ func _initialize() -> void:
 	var lip := c.lip_in(0.0)
 	var big := hop(lip - 1.5, 20.0)
 	check(small.air_total > 0.15 and small.air_total < 0.9, "a pop on plain snow is a small hop (%.2f s)" % small.air_total)
-	check(big.air_total > 1.4 and big.air_total > small.air_total * 2.0, "at a lip it is real air (%.2f s)" % big.air_total)
+	check(big.air_total > 1.0 and big.air_total < 1.7 and big.landed < 6.5 and big.air_total > small.air_total * 2.0, "at a lip it is real air, and a landing on the slope (%.2f s, %.1f m/s)" % [big.air_total, big.landed])
 	var a := Rider.new(c)
 	a.place(lip - 1.5, 20.0)
 	a.step(DT, 0.0)
@@ -106,7 +106,7 @@ func _initialize() -> void:
 
 	# banked turns: up on the wall and down off it beats cutting the inside
 	var lines := []
-	for wall: float in [-4.5, 0.0, 4.5]:
+	for wall: float in [-3.4, 0.0, 3.4]:
 		var b := Bot.new()
 		b.wall = wall
 		var w := Rider.new(c)
@@ -133,10 +133,10 @@ func _initialize() -> void:
 
 	var one := run(0.0, true)
 	var two := run(0.0, true)
-	var links := run(3.0, true)
+	var links := run(2.0, true)
 	check(one.finished() and one.time < 65.0 and one.time > 45.0, "a tidy run takes %.1f s" % one.time)
 	check(one.time == two.time, "same thumb, same run")
-	check(links.finished() and links.time < one.time * 1.06, "linking arcs all the way costs next to nothing (%.1f s)" % links.time)
+	check(links.finished() and links.time < one.time * 1.06, "linking arcs down the straights costs next to nothing (%.1f s)" % links.time)
 	var none := Rider.new(c)
 	none.speed = 5.0
 	while not none.finished() and not none.tangled and none.time < 200.0:

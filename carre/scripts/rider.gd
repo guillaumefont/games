@@ -24,14 +24,14 @@ const SLIDE := 11.0           # braking of a full slide (m/s2)
 const POWDER := 0.115         # drag off the track (1/s)
 const REBOUND := 2.8          # m/s from a fully charged arc
 const FAST := 27.0            # no push above this
-const STICK := -1.0          # g's the legs soak up before the board leaves the snow
+const STICK := -1.8          # g's the legs soak up before the board leaves the snow
 const DOWN_TIME := 1.3
-const HOP := 1.7              # m/s up from a pop on plain snow
-const LEAP := 3.3             # and at a lip
+const HOP := 1.5              # m/s up from a pop on plain snow
+const LEAP := 1.7             # and at a lip
 const NET_FALL := 4.0        # m/s straight into the nets that tangles the rider up: out of the race
 const NET_HIGH := 2.4        # over this they are cleared
 const LEDGE_FALL := 1.6       # how far below a bank's ledge a jump over it aims to land (m)
-const LEDGE_OUT := 2.6        # and how far out past it the rider goes at most
+const LEDGE_OUT := 1.6        # and how far out past it the rider goes at most
 const BUMP_FALL := 7.5        # m/s between two riders that knocks the hit one down
 const BODY := 0.5             # a rider's half width when they touch (m)
 const SCRAPED := 0.30         # grip lost on the inside of a banked turn, where everyone has scraped the snow off
@@ -264,7 +264,7 @@ func _ledge() -> void:
 	side = 0.0
 	# the ground runs away downhill under the flight: count heights from there
 	_fallen = (course.at(course.cy, s + 4.0) - course.at(course.cy, s)) / 4.0 * _on / (1.0 - u * course.at(course.ck, s))
-	vel.y = _fallen + minf(climb * 0.8, 6.0) + _sprung + 1.0
+	vel.y = _fallen + minf(climb * 0.6, 3.6) + _sprung + 1.0
 	_out = 0.6 + climb * 0.8
 	_aim()
 

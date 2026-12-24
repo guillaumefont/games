@@ -12,39 +12,41 @@ extends RefCounted
 ## loads at once; run it again after any change here (`tests/course_test.gd` checks it was).
 
 const FILE := "res://assets/course.bin"
-const VERSION := 12
+const VERSION := 13
 const DROP_IN := 10.0         # where the rider waits (s)
 const RIM := 2.2              # the banks go on this far past the lane's edge, to a flat rim
 const NET := 3.4              # the nets stand this far past it
 const DECK := 3.0             # and this much further behind a bank's ledge, to leave room to jump out over it
 const BANK := 1.0             # steepness of a full bank at its top (1 = 45 deg)
 
+## Widths are those of a real cross track: four riders abreast, 8 to 9 m, wider only at the gate and the
+## finish (FIS course guidelines: about 8 m on the jumps; Guillaume, 2026-12-24: "real track width").
 ## [length m, turn deg (right +), the hill's own slope there (deg), half width m]
 const PIECES := [
-	[42.0, 0.0, 23.0, 6.5],      # 0 the start ramp
-	[62.0, 0.0, 17.0, 6.5],      # 1 three rollers
-	[42.0, 50.0, 18.0, 6.5],     # 2 bank 1
-	[34.0, 0.0, 19.0, 6.0],      # 3 one roller
-	[62.0, -100.0, 19.0, 6.5],   # 4 bank 2
-	[46.0, 0.0, 19.0, 6.0],      # 5 a small tabletop
-	[62.0, 100.0, 19.0, 6.5],    # 6 bank 3
-	[30.0, 0.0, 19.0, 6.0],      # 7
-	[42.0, -50.0, 18.0, 6.5],    # 8 bank 4
-	[108.0, 0.0, 18.0, 7.0],     # 9 the first real jump, then two rollers
-	[40.0, -50.0, 18.0, 6.5],    # 10 bank 5
-	[42.0, 0.0, 19.0, 6.0],      # 11 two rollers
-	[58.0, 100.0, 20.0, 6.5],    # 12 bank 6
-	[46.0, 0.0, 19.0, 6.0],      # 13 a small tabletop
-	[58.0, -100.0, 20.0, 6.5],   # 14 bank 7
-	[28.0, 0.0, 19.0, 6.0],      # 15
-	[40.0, 50.0, 18.0, 6.5],     # 16 bank 8
-	[92.0, 0.0, 15.0, 6.5],      # 17 the rhythm: four rollers
-	[34.0, 38.0, 18.0, 6.0],     # 18 the esses
-	[50.0, -76.0, 18.0, 6.0],    # 19
-	[34.0, 38.0, 18.0, 6.0],     # 20
-	[118.0, 0.0, 20.0, 7.5],     # 21 the big jump
-	[45.0, 0.0, 12.0, 9.0],      # 22 finish
-	[100.0, 0.0, 4.0, 12.0],     # 23 run-out
+	[42.0, 0.0, 23.0, 5.0],      # 0 the start ramp
+	[62.0, 0.0, 17.0, 4.4],      # 1 three rollers
+	[42.0, 50.0, 18.0, 4.6],     # 2 bank 1
+	[34.0, 0.0, 19.0, 4.0],      # 3 one roller
+	[62.0, -100.0, 19.0, 4.6],   # 4 bank 2
+	[46.0, 0.0, 19.0, 4.0],      # 5 a small tabletop
+	[62.0, 100.0, 19.0, 4.6],    # 6 bank 3
+	[30.0, 0.0, 19.0, 4.0],      # 7
+	[42.0, -50.0, 18.0, 4.6],    # 8 bank 4
+	[108.0, 0.0, 18.0, 4.2],     # 9 the first real jump, then two rollers
+	[40.0, -50.0, 18.0, 4.6],    # 10 bank 5
+	[42.0, 0.0, 19.0, 4.0],      # 11 two rollers
+	[58.0, 100.0, 20.0, 4.6],    # 12 bank 6
+	[46.0, 0.0, 19.0, 4.0],      # 13 a small tabletop
+	[58.0, -100.0, 20.0, 4.6],   # 14 bank 7
+	[28.0, 0.0, 19.0, 4.0],      # 15
+	[40.0, 50.0, 18.0, 4.6],     # 16 bank 8
+	[92.0, 0.0, 15.0, 4.2],      # 17 the rhythm: four rollers
+	[34.0, 38.0, 18.0, 4.2],     # 18 the esses
+	[50.0, -76.0, 18.0, 4.4],    # 19
+	[34.0, 38.0, 18.0, 4.2],     # 20
+	[118.0, 0.0, 20.0, 4.5],     # 21 the big jump
+	[45.0, 0.0, 12.0, 6.0],      # 22 finish
+	[100.0, 0.0, 4.0, 10.0],     # 23 run-out
 ]
 const FINISH_PIECE := 22      # the finish line stands at this piece's start + 20 m
 
@@ -53,12 +55,12 @@ const FINISH_PIECE := 22      # the finish line stands at this piece's start + 2
 const FEATURES := [
 	["roll", 1, 4.0, 0.9, 17.0], ["roll", 1, 23.0, 1.0, 17.0], ["roll", 1, 42.0, 1.0, 17.0],
 	["roll", 3, 8.0, 0.8, 18.0],
-	["table", 5, 8.0, 0.85, 9.0, 6.0, 12.0],
-	["table", 9, 12.0, 1.7, 12.0, 9.0, 15.0], ["roll", 9, 66.0, 0.9, 18.0], ["roll", 9, 86.0, 0.9, 18.0],
+	["table", 5, 7.0, 0.85, 9.0, 6.0, 17.0],
+	["table", 9, 12.0, 1.35, 10.0, 10.0, 26.0], ["roll", 9, 66.0, 0.9, 18.0], ["roll", 9, 86.0, 0.9, 18.0],
 	["roll", 11, 3.0, 0.8, 17.0], ["roll", 11, 21.0, 0.8, 17.0],
-	["table", 13, 8.0, 0.85, 9.0, 6.0, 12.0],
+	["table", 13, 7.0, 0.85, 9.0, 6.0, 17.0],
 	["roll", 17, 6.0, 0.9, 19.0], ["roll", 17, 26.0, 1.0, 19.0], ["roll", 17, 46.0, 1.0, 19.0], ["roll", 17, 66.0, 1.0, 19.0],
-	["table", 21, 22.0, 2.3, 14.0, 14.0, 20.0],
+	["table", 21, 22.0, 2.1, 14.0, 16.0, 30.0],
 ]
 
 var finish := 0.0
@@ -175,17 +177,46 @@ func bumps(s: float) -> float:
 			if d < b[3]:
 				y += b[2] * (0.5 - 0.5 * cos(TAU * d / b[3]))
 		elif d <= b[3]:
-			y += b[2] * pow(d / b[3], 1.7)                  # steepest at the lip
+			y += b[2] * _kick(d / b[3])
 		elif d <= b[3] + b[4]:
 			y += b[2] * (1.0 - 0.12 * sin(PI * (d - b[3]) / b[4]))
 		else:
-			y += b[2] * (1.0 - smoothstep(0.0, b[5], d - b[3] - b[4]))
+			y += b[2] * (1.0 - _slope((d - b[3] - b[4]) / b[5]))
 	return y
+
+
+## A kicker's side view, 0 .. 1: a hollow that turns the board up, then a straight ramp to the lip,
+## so the flight is the way the snow points and nothing else.
+static func _kick(t: float) -> float:
+	const HOLLOW := 0.7
+	return (t * t if t < HOLLOW else HOLLOW * (2.0 * t - HOLLOW)) / (HOLLOW * (2.0 - HOLLOW))
+
+
+## A landing's, 0 .. 1: a round knuckle, one straight slope to come down on, and eased out at its foot.
+static func _slope(t: float) -> float:
+	const KNUCKLE := 0.15
+	const FOOT := 0.35
+	const TOP := 1.0 - KNUCKLE * 0.5 - FOOT * 0.5
+	if t >= 1.0:
+		return 1.0
+	if t < KNUCKLE:
+		return t * t / (2.0 * KNUCKLE) / TOP
+	if t > 1.0 - FOOT:
+		return 1.0 - (1.0 - t) * (1.0 - t) / (2.0 * FOOT) / TOP
+	return (t - KNUCKLE * 0.5) / TOP
 
 
 ## How steeply the bumps rise (+) or fall (-) along the lane at s.
 func bump_slope(s: float) -> float:
 	return bumps(s + 0.5) - bumps(s - 0.5)
+
+
+## Is this the back of a roller, where pressing pays?
+func presses(s: float) -> bool:
+	for b in _bump:
+		if b[0] == "roll" and s >= b[1] + b[3] * 0.5 and s <= b[1] + b[3] * 0.95:
+			return true
+	return false
 
 
 ## Metres to the next real jump's lip.
@@ -223,7 +254,7 @@ func _lane(s: float, u: float) -> float:
 	# on the straights and inside the bends, a low shoulder
 	var out := -u * signf(at(ck, s)) > 0.0
 	y += 0.9 * smoothstep(w - 0.5, w + RIM, a) * (1.0 - steep if out else 1.0)
-	return y + bumps(s) * (1.0 - smoothstep(w, w + RIM, a) * 0.6)
+	return y + bumps(s) * (1.0 - smoothstep(w + 0.3, w + 2.0, a))      # built on the lane: they end with it
 
 
 func _raw(s: float, u: float, x: float, z: float, hill: float) -> float:
@@ -282,15 +313,20 @@ func bake() -> void:
 			var gz := (heights[mini(j + 1, nz - 1) * nx + i] - heights[maxi(j - 1, 0) * nx + i]) * 0.5
 			var r := su[k]
 			var past := clampf(absf(r.y) - at(cw, r.x), -20.0, 40.0)
-			# blue lines across: at every lip and landing edge, and before the rollers
+			# blue lines across: at every lip and landing edge
 			var dye := 0.0
 			for b in _bump:
 				if b[0] == "table" and past < 0.0:
 					dye = maxf(dye, 1.0 - smoothstep(0.3, 1.1, absf(r.x - b[1] - b[3] + 0.8)))
 					dye = maxf(dye, 0.8 - smoothstep(0.2, 0.9, absf(r.x - b[1] - b[3] - b[4])))
-			# a line on top of every roller: from here, press
+				if b[0] == "table" and past < 0.0:            # and two up the ramp, to judge it by
+					for d: float in [3.0, 5.0]:
+						dye = maxf(dye, 0.5 * (1.0 - smoothstep(0.1, 0.7, absf(r.x - b[1] - b[3] + d))))
+				# the back of every roller is blue, from its top to its foot: press there
 				if b[0] == "roll" and past < 0.0:
-					dye = maxf(dye, 0.75 * (1.0 - smoothstep(0.2, 0.9, absf(r.x - b[1] - b[3] * 0.5))))
+					var q: float = r.x - b[1] - b[3] * 0.5
+					dye = maxf(dye, 0.8 * (1.0 - smoothstep(0.2, 0.9, absf(q))))
+					dye = maxf(dye, 0.42 * smoothstep(-0.5, 0.3, q) * (1.0 - smoothstep(b[3] * 0.40, b[3] * 0.48, q)))
 			# and, as a negative dye, the ledge of the banks
 			if signf(r.y) == outside(r.x):
 				dye -= smoothstep(0.35, 0.6, bank(r.x)) * (1.0 - smoothstep(2.0, 5.0, absf(past - RIM)))

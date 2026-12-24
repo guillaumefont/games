@@ -5,7 +5,7 @@ extends RefCounted
 const DROP_EARLY := 8.0           # m before the turn eases off
 
 var link := 0.0
-var wall := 4.5                   # how high it takes the banks (m from the middle of the lane)
+var wall := 3.4                   # how high it takes the banks (m from the middle of the lane)
 var jumps := false
 var others: Array[Rider] = []     # a race: go round these
 var line := 0.0                   # metres off the usual line, on the way to `keep`
@@ -29,7 +29,7 @@ func steer(r: Rider) -> float:
 	if link > 0.0:
 		if r.u * _side > link * 0.45:
 			_side = -_side
-		u += _side * link
+		u += _side * link * (1.0 - r.course.bank(s))      # in a bank the wall is the line
 	var to := Vector2(c.x + cos(h) * u - r.pos.x, c.z + sin(h) * u - r.pos.z)
 	var off := wrapf(atan2(to.x, -to.y) - r.dir, -PI, PI)
 	var bend := 2.0 * sin(off) / maxf(to.length(), 1.0) * Rider.R_MIN
@@ -58,8 +58,8 @@ func _room(r: Rider) -> float:
 		if o == r or gap < -1.0 or gap > 11.0 or absf(o.u - r.u) > 1.9 or o.down > 0.0:
 			continue
 		var side := signf(r.u - o.u) if absf(r.u - o.u) > 0.3 else -signf(o.u + 0.01)
-		want = o.u + side * 2.2
+		want = o.u + side * 1.7
 		break
-	var most := r.course.at(r.course.cw, r.s) - 2.5
+	var most := r.course.at(r.course.cw, r.s) - 1.1
 	line = move_toward(line, clampf(want, -most, most), 0.05)
 	return line

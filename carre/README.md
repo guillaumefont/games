@@ -4,11 +4,13 @@ One snowboard cross course, four snowboarders, one thumb: first home wins. Portr
 Working title ("prendre de la carre": to get on edge).
 
 - The button at the top picks your stance: regular (left foot first) or goofy (right foot first).
+- The first time, putting your thumb down starts a short lesson on the track: steering, the rollers, a banked turn, a jump, the
+  start. HOW TO RIDE brings it back, SKIP moves on.
 - Put your thumb down to start the race. Places nobody took are ridden by bots. Its place across the screen steers: the middle goes straight down, further out
   carves harder.
 - Lift it to jump: a small hop on plain snow, real air off a lip (blue lines). No steering in the air.
 - Pull your thumb down while the gate counts, and let it up as the gate drops: a timed push gets you out first.
-- Pump the rollers: pull down over the top and down the back of each one, let up before the next one rises. In
+- Pump the rollers: pull down on the blue (the back of each one), let up on the white, where the next one rises. In
   rhythm it gives speed; holding it down costs speed.
 - Banked turns are won up on the wall: ride high, then drop down off it for speed. The inside is shorter but
   scraped, and slows you.

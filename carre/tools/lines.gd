@@ -11,7 +11,7 @@ func _initialize() -> void:
 		if absf(p[1]) >= 50.0:
 			banks.append([s - 5.0, s + p[0] + 25.0])
 		s += p[0]
-	for wall: float in [-4.5, -3.0, -1.5, 0.0, 1.5, 3.0, 4.5, 5.5]:
+	for wall: float in [-3.4, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0, 3.4, 3.7]:
 		var r := Rider.new(c)
 		r.speed = 5.0
 		var b := Bot.new()
