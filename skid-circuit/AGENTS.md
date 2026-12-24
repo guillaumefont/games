@@ -560,3 +560,19 @@ supersedes the notes above on `design.py`, `shapes3d.py`, `car_shapes.gd`, `_sho
   `View3D.intro` moves the camera: the ground picture then covers the wedge the low camera sees, with a finer second
   one round the car (`_place_intro`, `near_vp`), and a sky, standing smoke and turning wheels exist only there.
   `tools/probe/intro.gd` takes its pictures.
+- **Baked light** (Guillaume, 2026-12-24: "I want you to bake landscape lighting to make it beautiful"). The light on
+  the ground is path traced offline, per circuit and way round, from the scenery the game really builds, and the game
+  reads it from `light/` (`scripts/bake.gd`): `<id>_sun.webp` (soft sun shadows, plus the lie of the land beside the
+  road: a shallow ditch, a bank up to the barrier, swells in the grass, all light only, nothing moves), `<id>_sky.webp`
+  (the shade: darker in the woods and at the foot of things, coloured by what is near) and `<theme>_kinds.png` (how open
+  each corner of a tree or rock is, in the vertices' alpha). The sun is lower than before (`World.THEMES` `sun`) and
+  warm (`Bake.SUNLIGHT`); at night the same shadows are the moon's, faint.
+  - Only cars and people still cast live shadows on the ground: it has a sun of its own (`View3D.ground_sun`), the
+    scenery keeps the first one. Bridges, jumps and tunnels' floors are lit live, tinted to match (`Bake.sun_tint`).
+  - **Changed a circuit, `Scenery`, a theme's colours or its sun? Bake again** (tools/light/bake.py's first lines say
+    how: export, bake, `import_settings.py`, `--import`; ~30 s a circuit on four cores). `tests/light_test.gd` fails
+    until you do (it compares `Scenery._fingerprint` with `tools/light/scenes.json`). `--unbaked` shows a circuit
+    without its bake; `tools/probe/light.gd` takes pictures. Look knobs that need no new bake: `Bake.SUNLIGHT`, the
+    theme's `shade`; `DEEPER`, `BOUNCE` and `relief` in bake.py only need `--compose`.
+  - Night must not change where things stand (a lamp takes a tree's place, the other trees stay): one bake, both.
+  - The phones' renderer does its sums on screen (sRGB) colours: go through `share()` in the shaders.
