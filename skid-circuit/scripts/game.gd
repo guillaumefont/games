@@ -495,9 +495,10 @@ func _car_leaving() -> DriveOff:
 	var d := DriveOff.new()
 	var view := get_viewport().get_visible_rect().size
 	d.reach = view.x * 1.3
+	d.dir = Vector2.RIGHT.rotated(_car_pose().get("rot", 0.0))
 	if hud.screen is Home:
 		d.car = (hud.screen as Home).art
-		d.dir = Vector2.RIGHT.rotated((hud.screen as Home).car_angle())
+		d.car.set_process(false)  # it keeps the angle it has
 		(hud.screen as Home).gust()
 	else:
 		for c in hud.screen.find_children("*", "Control", true, false):
