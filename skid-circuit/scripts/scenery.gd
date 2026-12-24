@@ -223,7 +223,7 @@ func _barriers() -> void:
 				run = 0.0
 				var al := View3D.v3((b - a).normalized() * 0.24, 0.0)
 				box(st, View3D.v3(b + ob * 0.66, hb + RAIL_H * 0.5), al, View3D.v3(ob * 0.24, 0.0), Vector3(0, RAIL_H * 0.5, 0), wood, wood.lightened(0.16))
-	view._mesh_node(st, View3D.vcol_mat())
+	view._mesh_node(st, view.land_mat())
 
 
 ## One stretch of dry stone wall: a course of uneven blocks and a row of capstones.
@@ -262,7 +262,7 @@ func _tyre_stacks() -> void:
 			var col: Color = land.stacks[(n / 2) % 2]
 			for q in 2:
 				box(st, View3D.v3(p + out * 0.0, 0.32 + q * 0.62), View3D.v3(al * 0.95, 0.0), View3D.v3(out * (0.62 - q * 0.06), 0.0), Vector3(0, 0.28, 0), col.darkened(0.12), col)
-	view._mesh_node(st, View3D.vcol_mat())
+	view._mesh_node(st, view.land_mat())
 
 
 # ---------------------------------------------------------------------------------------
@@ -558,6 +558,23 @@ const TALL := {"tree": 7.0, "red": 7.0, "gold": 7.0, "pine": 7.0, "acacia": 6.0,
 const WIDE := {"scrub": 1.6, "heather": 1.6, "cactus": 1.8, "mesa": 4.4, "ice": 2.8, "crag": 3.6}  # m round, at scale 1; 3.6 for the rest
 
 
+## The meshes of one kind, each vertex's alpha its baked share of open air (Bake.shade_kind). Their shapes come
+## from the theme and the kind alone, so one bake serves every circuit of the theme.
+func _shapes(kind: String) -> Array:
+	var spots_rng := rng
+	rng = RandomNumberGenerator.new()
+	rng.seed = hash("%s %s" % [_theme_id(), kind])
+	var out := _kinds(kind)
+	rng = spots_rng
+	if kind != "leaves":
+		out = Bake.shade_kind(_theme_id(), kind, out)
+	return out
+
+
+func _theme_id() -> String:
+	return world.track.def.get("theme", "pines")
+
+
 ## The meshes of one kind, in this theme's colours.
 func _kinds(kind: String) -> Array:
 	var cols: Array = world.theme.props
@@ -616,13 +633,16 @@ func _plant() -> void:
 	var t := world.track
 	var kinds := {}
 	var spots := {}  # [kind, variant, cell] -> transforms
-	var put := func(kind: String, p: Vector2, s: float) -> void:
+	var put := func(kind: String, p: Vector2, s: float, there := true) -> void:
 		if not kinds.has(kind):
-			kinds[kind] = _kinds(kind)
+			kinds[kind] = _shapes(kind)
 		var key := [kind, rng.randi() % kinds[kind].size(), Vector2i((p / CELL).floor())]
+		var xf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.92, 1.12), s)), View3D.v3(p, 0.0))
+		if not there:
+			return
 		if not spots.has(key):
 			spots[key] = []
-		spots[key].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.92, 1.12), s)), View3D.v3(p, 0.0)))
+		spots[key].append(xf)
 	var avoid: Array = world.props_node().avoid
 	var boards := World.CornerSigns.spots(t)
 	var stand: Node2D = world.stand_node()
@@ -653,13 +673,14 @@ func _plant() -> void:
 			var r: float = WIDE.get(kind, 3.6) * s
 			if _off_road(p) < t.wall + 1.2 + r * 0.75 or not free.call(p, r):
 				continue
-			if lamps.any(func(l: Array) -> bool: return p.distance_to(l[0]) < r + 1.5):
-				continue
 			if _far(p) or _hides_road(p, TALL.get(kind, 1.3) * s, r):
 				continue
-			put.call(kind, p, s)
+			# a lamp takes a tree's place at night, and the rest of the woods stay where the day has them
+			# (their light is baked: Bake)
+			var there := not lamps.any(func(l: Array) -> bool: return p.distance_to(l[0]) < r + 1.5)
+			put.call(kind, p, s, there)
 			if kind in SHADY:
-				put.call("leaves", p, s)
+				put.call("leaves", p, s, there)
 	# rocks with something growing round them, a pile by the barrier now and then, small things between
 	for k in 420:
 		var i := rng.randi() % t.n
@@ -699,10 +720,13 @@ func _plant() -> void:
 		var i := rng.randi() % t.n
 		if t.over[i] == 0 and t.hgt[i] == 0.0 and t.wall_at[i] > t.half + 4.5:
 			put.call(land.inside, t.pos(i, (1.0 if k % 2 else -1.0) * rng.randf_range(t.half + 3.0, t.wall_at[i] - 0.8)), rng.randf_range(0.6, 0.9))
-	var mat := View3D.vcol_mat()
+	view.planted = _fingerprint(spots)
+	var mat := view.land_mat()
 	var both := StandardMaterial3D.new()
 	both.cull_mode = BaseMaterial3D.CULL_DISABLED
 	for key in spots:
+		if view.bake and key[0] == "leaves":
+			continue  # only there for their shadow
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.mesh = kinds[key[0]][key[1]]
@@ -716,12 +740,29 @@ func _plant() -> void:
 		mi.multimesh = mm
 		mi.material_override = mat
 		mi.position = mid
-		if key[0] == "flower" or key[0] in SHADY:
+		mi.set_meta("kind", key[0])
+		if view.bake and key[0] in SHADY:
+			pass  # its broken shadow on the ground is baked; live, the crown shades itself, the cars and the barrier
+		elif key[0] == "flower" or key[0] in SHADY:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		elif key[0] == "leaves":
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 			mi.material_override = both
 		view.add_child(mi)
+
+
+## A number for what the baked light depends on: the road, the sun, and what stands where by day. Each bake
+## notes it (tools/light/scenes.json), and tests/light_test.gd says when a circuit has moved on from its bake.
+func _fingerprint(spots: Dictionary) -> int:
+	var t := world.track
+	var parts := PackedStringArray([str(world.theme.get("sun")), str(land.rail)])
+	for i in range(0, t.n, 8):
+		parts.append("%.0f %.0f %.1f %d" % [t.x[i], t.y[i], t.wall_at[i], t.over[i]])
+	for key in spots:
+		parts.append("%s %d %d" % [key[0], key[1], spots[key].size()])
+		for xf: Transform3D in spots[key]:
+			parts.append("%.0f %.0f %.1f" % [xf.origin.x, xf.origin.z, xf.basis.y.y])
+	return hash("\n".join(parts))
 
 
 ## Too far from the road to be seen.

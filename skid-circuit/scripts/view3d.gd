@@ -17,6 +17,8 @@ extends Node3D
 const FLAT_ONLY := 4  # visibility layer bit of the 2D nodes that are 3D here
 const WORLD_LAYER := 2  # World's own visibility layer: off the screen while 3D shows
 const DECK_LAYER := 8  # the raised road's surface: drawn into deck_vp, not on the ground
+const GROUND_3D := 2  # the 3D layer of the ground sheet: it has a sun of its own (_build_ground_sun)
+const CARS_3D := 4  # and of the cars, the only things whose shadow on the ground isn't baked
 const DECK_ROOM := 0.9  # the raised road's picture is drawn at this scale, to take in a little more than the screen
 const POST_H := 2.4
 # the sun: where shadows fall on the map per metre of height (World's 2D shadows), and the 3D light
@@ -39,6 +41,10 @@ var ground_mat: ShaderMaterial
 var deck_vp: SubViewport  # the raised road's surface from above (circuits that cross themselves)
 var _deck_mats: Array[ShaderMaterial] = []
 var _deck_seen := 1.0  # the deck's opacity: see-through while the followed car is under it
+var bake: Bake  # the circuit's baked light (null: none made for it, the sun does it all)
+var ground_sun: DirectionalLight3D
+var planted := 0  # Scenery._fingerprint of what stands here
+var _land_mat: Material
 var _built := false
 var _cars: Array = []  # [Sim.Car, Node3D, front wheels: Array[Node3D]]
 var _race: Sim.Race
@@ -118,6 +124,8 @@ func set_race(r: Sim.Race) -> void:
 			for m: ShaderMaterial in node.get_meta("mats"):
 				m.set_shader_parameter("night_tex", world.night.light_map())
 				m.set_shader_parameter("night_on", 1.0)
+		for mi: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
+			mi.layers |= CARS_3D
 		add_child(node)
 		_cars.append([c, node, node.get_meta("front")])
 	# no real headlight at night: every car's beams are painted in the night's light map, which lights
@@ -427,7 +435,10 @@ func _build() -> void:
 	var d := Vector3(throw.x, -1.0, throw.y).normalized()
 	sun.look_at_from_position(Vector3.ZERO, d, Vector3.UP if absf(d.y) < 0.99 else Vector3.FORWARD)
 	add_child(sun)
+	bake = Bake.of(t.def)
 	_build_ground()
+	if bake and not night:
+		_build_ground_sun(d)
 	Scenery.build(self)
 	_build_air()
 	if t.dips and not t.crossings.is_empty():
@@ -453,6 +464,30 @@ func _tint_shade(shade: Color, throw: Vector2, compat: bool) -> void:
 	var most := maxf(lit.r, maxf(lit.g, lit.b))
 	sun.light_color = Color(lit.r / most, lit.g / most, lit.b / most).linear_to_srgb()
 	sun.light_energy = most * sqrt(1.0 + throw.length_squared())  # a low sun spreads over more ground
+
+
+## The ground's own sun. Its shade is baked (Bake), so all this light is asked for is the cars' shadows.
+func _build_ground_sun(d: Vector3) -> void:
+	sun.light_cull_mask = 0xFFFFFFFF & ~GROUND_3D
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL  # no more shadow passes in all than one sun took
+	ground_sun = DirectionalLight3D.new()
+	ground_sun.light_cull_mask = GROUND_3D
+	ground_sun.shadow_caster_mask = CARS_3D
+	ground_sun.light_energy = 1.0 / absf(d.y)  # sunlit ground takes ALBEDO as it is
+	ground_sun.shadow_enabled = true
+	ground_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	ground_sun.directional_shadow_max_distance = sun.directional_shadow_max_distance
+	ground_sun.directional_shadow_fade_start = 0.95
+	ground_sun.shadow_blur = 1.5
+	add_child(ground_sun)
+	ground_sun.look_at_from_position(Vector3.ZERO, d, Vector3.UP)
+
+
+## What the scenery is painted with: its own colours in the circuit's baked light, or plain without one.
+func land_mat() -> Material:
+	if _land_mat == null:
+		_land_mat = vcol_mat() if bake == null else bake.land_material(world)
+	return _land_mat
 
 
 ## The ground's texture, shared by the ground, the raised road and an ice tunnel's floor. The ground is not one
@@ -495,7 +530,7 @@ func _build_ground() -> void:
 	ground_vp.world_2d = get_viewport().world_2d
 	var sh := Shader.new()
 	var pit := world.track.dips and not world.track.crossings.is_empty()
-	sh.code = ("#define PIT\n" if pit else "") + """
+	sh.code = ("#define PIT\n" if pit else "") + ("#define BAKED\n" if bake else "") + """
 shader_type spatial;
 render_mode diffuse_lambert, specular_disabled;
 #ifdef PIT
@@ -506,6 +541,9 @@ uniform vec2 pit_half;  // along, across
 #endif
 """ + RICH_GROUND + """
 varying vec2 map;
+#ifdef BAKED
+""" + Bake.LIGHT + """
+#endif
 void vertex() {
 	map = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
 }
@@ -533,10 +571,24 @@ void fragment() {
 		c = mix(c, texture(near_tex, clamp(n, 0.0, 1.0)).rgb, rim.x * rim.y);
 	}
 	c = rich_ground(c, map);
-	// at night the 2D night's light map (the same view of the map) has lit it already
-	c *= mix(vec3(1.0), texture(night_tex, UV).rgb, night_on);
+	// at night the 2D night's light map (the same view of the map) lights it
+#ifdef BAKED
+	vec3 sky = baked_sky(map, 0.0);
+	AO = 0.0;  // the scene's own ambient light: the baked light stands in for it
+	if (night_on > 0.5) {
+		ALBEDO = vec3(0.0);
+		// the moon stands where the sun does by day: the same shadows, faint, under the lamps and headlights
+		vec3 lamps = texture(night_tex, UV).rgb * share(vec3(mix(1.0, min(dot(sky, vec3(0.3, 0.5, 0.2)), 1.1), 0.75)));
+		EMISSION = c * max(lamps + night_light * (0.55 * baked_sun(map) - 0.3), vec3(0.0));
+	} else {
+		vec3 dim = share(shade * sky);
+		EMISSION = c * dim;
+		ALBEDO = c * (share(day_light(sky, baked_sun(map))) - dim);  // what the sun has to bring
+	}
+#else
 	ALBEDO = c * (1.0 - night_on);
-	EMISSION = c * night_on;
+	EMISSION = c * texture(night_tex, UV).rgb * night_on;
+#endif
 	ROUGHNESS = 1.0;
 }
 """
@@ -544,6 +596,8 @@ void fragment() {
 	ground_mat.shader = sh
 	ground_mat.set_shader_parameter("ground_tex", ground_vp.get_texture())
 	_rich_params(ground_mat)
+	if bake:
+		bake.set_params(ground_mat, world)
 	if world.night:
 		ground_mat.set_shader_parameter("night_tex", world.night.light_map())
 		ground_mat.set_shader_parameter("night_on", 1.0)
@@ -559,6 +613,7 @@ void fragment() {
 	pm.size = Vector2(1.0, 1.0)
 	var gi := MeshInstance3D.new()
 	gi.mesh = pm
+	gi.layers = GROUND_3D if bake else 1
 	_ground_sheet = gi
 	gi.material_override = ground_mat
 	gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -836,6 +891,8 @@ func _build_tunnel() -> void:
 	_floor_mat = _ice_mat(floor_st, "FLOOR", -2)
 	_floor_mat.set_shader_parameter("pic", ground_vp.get_texture())
 	_rich_params(_floor_mat)
+	if bake and not world.night:
+		_floor_mat.set_shader_parameter("sun_tint", bake.sun_tint(world))
 	_deck_mats.append(_ice_mat(clear, "VAULT", 1))
 	_deck_mats.append(_ice_mat(road, "ROAD", 0))
 	_deck_mats[1].set_shader_parameter("pic", deck_vp.get_texture())
@@ -877,6 +934,7 @@ uniform sampler2D pic : source_color, filter_linear;
 uniform sampler2D night_tex : filter_linear;
 uniform float night_on = 0.0;
 uniform float seen = 1.0;
+uniform vec3 sun_tint = vec3(1.0);
 uniform vec3 deck_u;  // map point (x, y, 1) -> the picture's u, v
 uniform vec3 deck_v;
 uniform vec3 night_u;
@@ -896,7 +954,7 @@ void fragment() {
 	vec3 p = texture(pic, clamp(vec2(dot(at, deck_u), dot(at, deck_v)), vec2(0.0), vec2(1.0))).rgb;
 #endif
 #ifdef FLOOR
-	c = rich_ground(p, at.xy) * mix(vec3(1.0), vec3(0.62, 0.86, 1.0), deep);
+	c = rich_ground(p, at.xy) * sun_tint * mix(vec3(1.0), vec3(0.62, 0.86, 1.0), deep);
 	ROUGHNESS = 1.0;
 	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);  // lit as the ground is
 	ALBEDO = c * (1.0 - night_on);
@@ -1008,6 +1066,8 @@ func _build_bridges() -> void:
 		var mat := ShaderMaterial.new()
 		mat.shader = _deck_shader(false)
 		_rich_params(mat)
+		if bake and not world.night:
+			mat.set_shader_parameter("sun_tint", bake.sun_tint(world))
 		mat.set_shader_parameter("pictured", 1.0 if m[1] else 0.0)
 		if m[1]:
 			mat.set_shader_parameter("deck_tex", deck_vp.get_texture())
@@ -1049,6 +1109,7 @@ render_mode diffuse_lambert, specular_disabled, cull_disabled, depth_draw_always
 uniform sampler2D deck_tex : source_color, filter_linear;
 uniform sampler2D night_tex : filter_linear;
 uniform float pictured = 0.0;
+uniform vec3 sun_tint = vec3(1.0);  // the baked ground's warm sunlight, so the road up here matches
 uniform float night_on = 0.0;
 uniform float seen = 1.0;
 uniform vec3 deck_u;  // map point (x, y, 1) -> the picture's u, v
@@ -1068,6 +1129,7 @@ void fragment() {
 	}
 	vec2 nuv = clamp(vec2(dot(at, night_u), dot(at, night_v)), vec2(0.0), vec2(1.0));
 	vec3 l = mix(vec3(1.0), texture(night_tex, nuv).rgb, night_on);
+	c *= sun_tint;
 	ROUGHNESS = 1.0;
 	NORMAL *= dot(NORMAL, VIEW) < 0.0 ? -1.0 : 1.0;  // lit on the side you see, however its corners run
 #ifdef CLEAR
@@ -1213,6 +1275,7 @@ void fragment() {
 		var mi := MultiMeshInstance3D.new()
 		mi.multimesh = mm
 		mi.material_override = _crowd_mat
+		mi.layers |= CARS_3D  # they move: their shadows aren't baked either
 		add_child(mi)
 
 
