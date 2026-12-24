@@ -152,8 +152,13 @@ func _process(_d: float) -> bool:
 		check(g.hud.screen == left and find(left, func(n): return n is DriveOff).size() == 1, "Race in the garage sends its car off")
 		g._back()
 		check(g.hud.screen is Home, "back while it leaves goes back")
+		(g.hud.screen as Home)._build()  # laid out at the end of the frame otherwise
 		g._press("garage", null)
 		check(not g.hud.screen is Home, "the garage opens at once")
+		var slots: Game.Carousel = find(g.hud.screen, func(n): return n is Game.Carousel)[0]
+		slots._enter_t = 1.0
+		slots._process(1.0 / 60.0)
+		check(slots.from.get("model", -1) == g.garage_view and absf(slots.from.rot + deg_to_rad(16.0)) < 0.01 and slots._cars[2].rot == 0.0, "the main menu's car carries over, turning until it points right")
 		print("FAILED: %d" % fails if fails else "ALL PASSED")
 		quit(1 if fails else 0)
 		step += 1
