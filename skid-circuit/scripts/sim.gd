@@ -1022,6 +1022,7 @@ const CLEAN := {
 	"slow_from": 6.0, "slow_to": 10.0,  # m/s: under slow_to the slide asked for fades out, gone at slow_from
 	"scrub": 1.6,       # side force dragging along the path, x its share (1 = a flat tyre; more: the body's scrub too)
 	"scrub_full": 20.0, # m/s: under this the scrub fades (as the speed squared), so a drift settles at a pace instead of bogging down
+	"spin_loss": 0.45,  # share of the engine lost to wheelspin at 26 degrees of slide and over, none when straight
 	"lift": 0.7,        # how much the automatic foot lifts at full lock (hardly any before 0.8 of the wheel)
 	"yaw_tarmac": 14.0, "yaw_gravel": 8.0, "yaw_ice": 10.0,  # 1/s: how quickly the turning settles
 	# (ice 8 until it became the only model, 2026-12-21: a clumsy test thumb left the ice road
@@ -1078,6 +1079,7 @@ class CleanK:
 	var arc_to := 0.7
 	var ease_k := 3.0
 	var scrub_full := 20.0
+	var spin_loss := 0.45
 
 
 static var _clean_ks := {}
@@ -1109,6 +1111,7 @@ static func clean_k(tun: Dictionary, ground: String) -> CleanK:
 	k.arc_to = _ck(tun, "arc_to")
 	k.ease_k = _ck(tun, "ease", ground)
 	k.scrub_full = _ck(tun, "scrub_full")
+	k.spin_loss = _ck(tun, "spin_loss")
 	k.spin = tun.spin
 	k.grip_turn = tun.grip
 	k.slow_from = _ck(tun, "slow_from")
@@ -1196,18 +1199,30 @@ static func clean_rates(k: CleanK, wheel: float, s: float, bs: float, r: float, 
 	# grip allows (`push` x the grip), not just as hard as the engine pulls. Along a nose that points
 	# into the bend, that push bends the path (the powered drift) and holds the speed against the
 	# scrub; the further sideways, the more of it bends and the less of it drives
-	var thrust := drive
 	var turning := drive  # (lifting slows the car, it doesn't open the arc: full lock stays the tightest)
 	if drive > 0.0 and want != 0.0 and signf(bs) == signf(want):
 		var slid := clampf((absf(bs) - 0.12) / 0.25, 0.0, 1.0)
-		thrust = maxf(drive, k.push * A * slid * thr)
 		turning = maxf(drive, k.push * A * slid)
 	# in a drift the wheel draws the arc as well as the angle (Guillaume, 2026-12-23: "Drift is not yet
 	# ok"): sideways tyres used to pull as hard as they could whatever the wheel did, so every drift cut
 	# to the inside of its bend and had to be let go and thrown again, five to seven times a long bend
 	var arc := lerpf(1.0, lerpf(k.arc_lo, 1.0, clampf((into - k.arc_from) / (k.arc_to - k.arc_from), 0.0, 1.0)), sideways)
 	var lat := (side * cos(bs) + turning * sin(bs)) * arc
-	var lon := thrust * cos(bs) - k.scrub * minf(1.0, pow(s / k.scrub_full, 2.0)) * absf(side * sin(bs)) - k.grip_drag * absf(side) * (1.0 - sideways)
+	# speed: sideways, what is left of the spinning wheels' push once the slide's scrub is paid, and never
+	# more than the engine gives. It only depends on the angle, so the car pulls harder the more it
+	# straightens, whether the wheel holds the drift, lets go or countersteers (Guillaume, 2026-12-24:
+	# "the car does not accelerate back until perfectly straight ... The car should accelerate more the
+	# more it straightens")
+	var scrub := k.scrub * minf(1.0, pow(s / k.scrub_full, 2.0)) * absf(side * sin(bs))
+	var lon := drive * cos(bs)
+	if drive > 0.0:
+		# (some of the engine goes into spinning the wheels, less and less as they line up)
+		lon *= 1.0 - k.spin_loss * minf(1.0, absf(bs) / 0.45)
+		lon = minf(lon, k.push * A * thr * cos(bs) - scrub)
+	else:
+		lon -= scrub
+	# a grip turn costs speed for the turn the wheel asks for, not for what is left of a slide
+	lon -= k.grip_drag * minf(absf(side), absf(w_cmd) * sp) * (1.0 - sideways)
 	var path_rate := lat / sp
 	# the nose: toward the angle asked for, through its turning momentum
 	# into a slide at in_k of the hold rate. Out of it: the wheel let go, the slide runs out at `let_go`;
