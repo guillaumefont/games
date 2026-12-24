@@ -34,11 +34,12 @@ var spinner_angle := 0.0
 var record: Node3D             # a record turning in the floor (spec.disc)
 var wheel: Node3D              # board 3's switch wheel on top of the lift tower
 var plunger: Node3D
-var inserts := {}                # name -> [StandardMaterial3D, Color]
+var inserts := {}                # name -> [material, colour, glow material, centre, face node, glow node]
 var _ball_mesh: SphereMesh
 var _ball_mat: StandardMaterial3D
 var _time := 0.0
 var _mats := {}
+var _wall_ends := {}             # wall ends already drawn (wall())
 var _shadows := {}              # ball id -> MeshInstance3D: a soft dark spot where the ball sits
 var _shadow_mesh: QuadMesh
 var _shadow_mat: StandardMaterial3D
@@ -104,6 +105,7 @@ func setup(s: Sim) -> void:
 	_shadow_mat.albedo_texture = radial(Color(0.12, 0.09, 0.06, 0.55), Color(0.12, 0.09, 0.06, 0.0))
 	_shadow_mat.render_priority = -1
 	_baked_light()
+	_merge_fixed()
 
 
 # ---------------------------------------------------------------- building helpers
@@ -194,12 +196,20 @@ func wall(a: Vector2, b: Vector2, thick: float, h: float, m: Material, base: flo
 	bi.rotation = Vector3(0, atan2(d.y, d.x), PI / 2)
 	if caps:
 		for p in [a, b]:
-			cyl(r, r, body, v3(p, base), m, 12)
+			# walls in a row share their joints: one round end there is enough
+			var key := [p.snapped(Vector2(0.001, 0.001)), r, base, body, m]
+			if _wall_ends.has(key):
+				continue
+			_wall_ends[key] = true
+			var post := cyl(r, r, body, v3(p, base), m, 12).mesh as CylinderMesh
+			post.cap_top = false       # under the dome
+			post.cap_bottom = false    # on the floor
 			var sp := SphereMesh.new()
 			sp.radius = r
-			sp.height = r * 2.0
+			sp.height = r
+			sp.is_hemisphere = true
 			sp.radial_segments = 12
-			sp.rings = 6
+			sp.rings = 3
 			add_mesh(sp, m, v3(p, base + body))
 
 
@@ -241,11 +251,17 @@ func prism(poly: PackedVector2Array, y0: float, y1: float, m: Material, parent: 
 		var B1 := Vector3(b.x, y1, -b.y)
 		for v in [A0, A1, B1, A0, B1, B0]:
 			st.add_vertex(v)
-	var mi := MeshInstance3D.new()
-	mi.mesh = st.commit()
-	mi.material_override = m
-	parent.add_child(mi)
-	return mi
+	return add_mesh(_built(st), m, Vector3.ZERO, parent)
+
+
+## The mesh of a SurfaceTool, keeping its arrays at hand for _merge_fixed: reading them back
+## from the GPU is slow on phones.
+func _built(st: SurfaceTool) -> ArrayMesh:
+	var arrays := st.commit_to_arrays()
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.set_meta("arrays", arrays)
+	return mesh
 
 
 func label(text: String, p: Vector2, size: float, c: Color, rot: float = 0.0, h: float = 0.06, weight: int = 700) -> Label3D:
@@ -391,6 +407,95 @@ func _baked_light() -> void:
 	for c in fixed_casters():
 		(c[0] as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	baked = true
+
+
+# ---------------------------------------------------------------- fewer draw calls
+# Guillaume, 2026-12-24: "the game is laggy". Each wall piece, post and tube was drawn on its own:
+# 2,000 to 10,000 draw calls a frame, where a phone copes with a few hundred. Once the board is
+# built, the opaque parts that never move against each other become one mesh per material.
+
+## Every node that moves, hides or is swapped on its own: its parts merge only with each other.
+func _moving_roots() -> Array:
+	var out := moving_parts()
+	for e in stage_parts:
+		out.append(e[0])
+	out.append_array(toggle_nodes)
+	for n in [wheel, crate_stack]:
+		if n != null:
+			out.append(n)
+	return out
+
+
+func _merge_fixed() -> void:
+	if OS.get_environment("ZINC_NO_MERGE") != "":
+		return    # tools/bake_light.gd needs the parts one by one
+	var roots := _moving_roots()
+	var stop := {}
+	for n in roots:
+		stop[n] = true
+	for root: Node3D in [self] + roots:
+		var groups := {}
+		var todo: Array = [[root, Transform3D.IDENTITY]]
+		while not todo.is_empty():
+			var at: Array = todo.pop_back()
+			for c in at[0].get_children():
+				var n := c as Node3D
+				if n == null or stop.has(n):
+					continue
+				var t: Transform3D = at[1] * n.transform
+				todo.append([n, t])
+				if _mergeable(n, t):
+					var mi := n as MeshInstance3D
+					var key := [mi.material_override, mi.cast_shadow]
+					if not groups.has(key):
+						groups[key] = []
+					groups[key].append([mi, t])
+		for key in groups:
+			if groups[key].size() > 1:
+				_merge(groups[key], key[0], key[1], root)
+
+
+func _mergeable(n: Node3D, t: Transform3D) -> bool:
+	var mi := n as MeshInstance3D
+	if mi == null or mi.mesh == null or not mi.visible or mi.get_child_count() > 0 or mi.has_meta("crate"):
+		return false
+	if not (mi.mesh is PrimitiveMesh or mi.mesh.has_meta("arrays")):
+		return false
+	var m := mi.material_override as BaseMaterial3D
+	# clear parts stay apart: they are sorted back to front
+	if m == null or m.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+		return false
+	# a squashed part's normals would need their own transform: there are only a few, leave them
+	var s := t.basis.get_scale()
+	return is_equal_approx(s.x, s.y) and is_equal_approx(s.y, s.z)
+
+
+func _merge(parts: Array, m: Material, shadow: int, root: Node3D) -> void:
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var index := PackedInt32Array()
+	for p in parts:
+		var mi: MeshInstance3D = p[0]
+		var t: Transform3D = p[1]
+		var a: Array = mi.mesh.get_meta("arrays") if mi.mesh.has_meta("arrays") else (mi.mesh as PrimitiveMesh).get_mesh_arrays()
+		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var first := verts.size()
+		verts.append_array(t * v)
+		normals.append_array(Transform3D(t.basis.orthonormalized(), Vector3.ZERO) * (a[Mesh.ARRAY_NORMAL] as PackedVector3Array))
+		if a[Mesh.ARRAY_INDEX] == null:
+			index.append_array(PackedInt32Array(range(first, first + v.size())))
+		else:
+			for i: int in a[Mesh.ARRAY_INDEX]:
+				index.append(first + i)
+		mi.free()
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_INDEX] = index
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	add_mesh(mesh, m, Vector3.ZERO, root).cast_shadow = shadow as GeometryInstance3D.ShadowCastingSetting
 
 
 func _cabinet() -> void:
@@ -1203,10 +1308,7 @@ func tube(line: Array, radius: float, m: Material, sides: int = 8) -> void:
 			for v in quad:
 				st.set_normal(v[1])
 				st.add_vertex(v[0])
-	var mi := MeshInstance3D.new()
-	mi.mesh = st.commit()
-	mi.material_override = m
-	add_child(mi)
+	add_mesh(_built(st), m, Vector3.ZERO)
 
 
 func _plastic_ramp(r: Table.Ramp, i0: int, i1: int) -> void:
@@ -1829,7 +1931,7 @@ func insert(name: String, poly: PackedVector2Array, c: Color) -> void:
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.albedo_color = Color(c, 0.0)
-	prism(poly, 0.0, 0.05, m)
+	var face := prism(poly, 0.0, 0.05, m)
 	# the bulb's glow spilling round the insert when lit
 	var lo := poly[0]
 	var hi := poly[0]
@@ -1850,7 +1952,9 @@ func insert(name: String, poly: PackedVector2Array, c: Color) -> void:
 	gm.albedo_color = Color(c, 0.0)
 	var gi := add_mesh(q, gm, v3((lo + hi) * 0.5, 0.08))
 	gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	inserts[name] = [m, c, gm, (lo + hi) * 0.5]
+	face.visible = false
+	gi.visible = false
+	inserts[name] = [m, c, gm, (lo + hi) * 0.5, face, gi]
 
 
 func arrow(c: Vector2, dir: float, size: float) -> PackedVector2Array:
@@ -1953,9 +2057,13 @@ func lamp(name: String, on: bool, blink: bool = false) -> void:
 	# an unlit insert isn't there at all: lights show only when they're needed (Guillaume,
 	# 2026-12-15: "unlike a real pinball, I don't want the light indication to show before they
 	# are actually needed")
-	m.albedo_color = c.lightened(0.18) if lit else Color(c, 0.0)
-	var gm: StandardMaterial3D = e[2]
-	gm.albedo_color = Color(c.lightened(0.3), 0.4 if lit else 0.0)
+	if e[4].visible == lit:
+		return
+	e[4].visible = lit
+	e[5].visible = lit
+	if lit:
+		m.albedo_color = c.lightened(0.18)
+		(e[2] as StandardMaterial3D).albedo_color = Color(c.lightened(0.3), 0.4)
 
 
 # ---------------------------------------------------------------- per frame
