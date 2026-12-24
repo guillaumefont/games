@@ -10,27 +10,27 @@ extends Node2D
 ## the picture's edge. What stands round the road is in Scenery.LANDS.
 const THEMES := {
 	"harbour": {"grass": Color("#5d955c"), "grass2": Color("#528649"), "road": Color("#756680"), "props": [Color("#2f6b52"), Color("#458658"), Color("#6a9f58")], "wall": Color("#ee5c48"), "sand": Color("#935645"), "kind": "tree",
-		"stone": [Color("#5d5a6c"), Color("#a39aa0")], "kerb2": Color("#2f8a5b"), "sun": Vector2(0.9, 1.2), "shade": Color(0.27, 0.25, 0.5)},
+		"stone": [Color("#5d5a6c"), Color("#a39aa0")], "kerb2": Color("#2f8a5b"), "sun": Vector2(1.26, 1.68), "shade": Color(0.27, 0.25, 0.5)},
 	"pines": {"grass": Color("#6f9a4c"), "grass2": Color("#648d43"), "road": Color("#626a80"), "props": [Color("#2f6a3c"), Color("#3a7a45"), Color("#7fa04c")], "wall": Color("#2e86de"), "sand": Color("#7d5b43"), "kind": "pine",
-		"stone": [Color("#565f70"), Color("#9fa6ac")], "kerb2": Color("#2f6fb5"), "sun": Vector2(0.95, 1.15), "shade": Color(0.24, 0.27, 0.5)},
+		"stone": [Color("#565f70"), Color("#9fa6ac")], "kerb2": Color("#2f6fb5"), "sun": Vector2(1.33, 1.61), "shade": Color(0.24, 0.27, 0.5)},
 	"desert": {"grass": Color("#dfb87c"), "grass2": Color("#d2a96c"), "road": Color("#79656f"), "props": [Color("#a2583c"), Color("#bf7547"), Color("#d99c64")], "wall": Color("#f39c12"), "sand": Color("#b9774c"), "kind": "rock",
-		"stone": [Color("#8c4d3a"), Color("#d99a6a")], "kerb2": Color("#1f8f93"), "sun": Vector2(0.95, 1.2), "shade": Color(0.36, 0.25, 0.42)},
+		"stone": [Color("#8c4d3a"), Color("#d99a6a")], "kerb2": Color("#1f8f93"), "sun": Vector2(1.33, 1.68), "shade": Color(0.36, 0.25, 0.42)},
 	# rally stages (gravel): "dust" colours the clouds the cars throw up, "skid" the grooves they cut
 	"forest": {"grass": Color("#557f3e"), "grass2": Color("#4d7638"), "road": Color("#a68559"), "props": [Color("#24533a"), Color("#3a7145"), Color("#6f9447")], "wall": Color("#e0b85c"), "sand": Color("#76543a"), "kind": "pine", "dust": Color(0.72, 0.6, 0.42), "skid": Color(0.42, 0.31, 0.19),
-		"stone": [Color("#54565c"), Color("#9b9890")], "kerb2": Color("#d99a2b"), "sun": Vector2(0.9, 1.2), "shade": Color(0.26, 0.26, 0.45)},
+		"stone": [Color("#54565c"), Color("#9b9890")], "kerb2": Color("#d99a2b"), "sun": Vector2(1.26, 1.68), "shade": Color(0.26, 0.26, 0.45)},
 	"quarry": {"grass": Color("#e0a974"), "grass2": Color("#d29a66"), "road": Color("#b0603c"), "props": [Color("#8c4432"), Color("#a9583c"), Color("#cf8254")], "wall": Color("#f2f0ea"), "sand": Color("#94492f"), "kind": "rock", "dust": Color(0.8, 0.5, 0.33), "skid": Color(0.45, 0.2, 0.12),
-		"stone": [Color("#7a3f33"), Color("#cc835c")], "kerb2": Color("#2f7f92"), "sun": Vector2(0.95, 1.2), "shade": Color(0.36, 0.24, 0.4)},
+		"stone": [Color("#7a3f33"), Color("#cc835c")], "kerb2": Color("#2f7f92"), "sun": Vector2(1.33, 1.68), "shade": Color(0.36, 0.24, 0.4)},
 	# frozen lakes (ice tracks): snow beside a pale blue sheet of ice; the studs cut white scratches and
 	# a slide throws up a fine spray of snow and ice
 	"lake": {"grass": Color("#dbe5ee"), "grass2": Color("#e4ecf2"), "road": Color("#94bfd6"), "props": [Color("#2c5a45"), Color("#356b52"), Color("#264d3c")], "wall": Color("#1f6fb2"), "sand": Color("#bdd0e0"), "kind": "pine", "dust": Color(0.94, 0.97, 1.0), "skid": Color(0.96, 0.99, 1.0, 0.7),
-		"stone": [Color("#5a6274"), Color("#98a1ae")], "kerb2": Color("#2f6fae"), "sun": Vector2(0.95, 1.25), "shade": Color(0.36, 0.46, 0.72), "glow": Color(1.0, 0.8, 0.6)},
+		"stone": [Color("#5a6274"), Color("#98a1ae")], "kerb2": Color("#2f6fae"), "sun": Vector2(1.33, 1.75), "shade": Color(0.36, 0.46, 0.72), "glow": Color(1.0, 0.8, 0.6)},
 	"glacier": {"grass": Color("#d6e2ec"), "grass2": Color("#dde7ee"), "road": Color("#84b5d0"), "props": [Color("#7d8a96"), Color("#6c7884"), Color("#8e9aa5")], "wall": Color("#e2402f"), "sand": Color("#b4cbdc"), "kind": "rock", "dust": Color(0.94, 0.97, 1.0), "skid": Color(0.96, 0.99, 1.0, 0.7),
-		"stone": [Color("#4f586b"), Color("#8b95a5")], "kerb2": Color("#2b87b8"), "sun": Vector2(0.95, 1.25), "shade": Color(0.33, 0.45, 0.74), "glow": Color(1.0, 0.8, 0.6)},
+		"stone": [Color("#4f586b"), Color("#8b95a5")], "kerb2": Color("#2b87b8"), "sun": Vector2(1.33, 1.75), "shade": Color(0.33, 0.45, 0.74), "glow": Color(1.0, 0.8, 0.6)},
 	# moorland for the dirt-only Moor Snake: olive heath, peaty track, heather clumps and grey stones
 	"heath": {"grass": Color("#8c8a55"), "grass2": Color("#827f50"), "road": Color("#7f6048"), "props": [Color("#4c5a34"), Color("#687040"), Color("#98964f")], "wall": Color("#e8e2d0"), "sand": Color("#5a4636"), "kind": "tree", "dust": Color(0.62, 0.52, 0.4), "skid": Color(0.33, 0.24, 0.17),
-		"stone": [Color("#5e5c68"), Color("#a8a3a4")], "kerb2": Color("#80488a"), "sun": Vector2(0.95, 1.2), "shade": Color(0.3, 0.27, 0.48)},
+		"stone": [Color("#5e5c68"), Color("#a8a3a4")], "kerb2": Color("#80488a"), "sun": Vector2(1.33, 1.68), "shade": Color(0.3, 0.27, 0.48)},
 	"snow": {"grass": Color("#dce4ec"), "grass2": Color("#e3e9ee"), "road": Color("#686e85"), "props": [Color("#2c5a45"), Color("#356b52"), Color("#264d3c")], "wall": Color("#c0392b"), "sand": Color("#a9b5c6"), "kind": "pine", "snowy": true,
-		"stone": [Color("#565d70"), Color("#979fae")], "kerb2": Color("#2f6fb5"), "sun": Vector2(0.95, 1.25), "shade": Color(0.36, 0.44, 0.7), "glow": Color(1.0, 0.8, 0.6)},
+		"stone": [Color("#565d70"), Color("#979fae")], "kerb2": Color("#2f6fb5"), "sun": Vector2(1.33, 1.75), "shade": Color(0.36, 0.44, 0.7), "glow": Color(1.0, 0.8, 0.6)},
 }
 
 signal landed(hardness: float)  # the followed car came down from a jump (0..1)

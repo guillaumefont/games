@@ -491,6 +491,12 @@ Many TUNING keys of the old model are still read by it (`wheel_from_*`, `angle_f
     on them costs speed (`grip_drag`), so a hard grip turn slows into its arc. All from the wheel, never the track.
   - `tests/drift_test.gd` holds it to this: at most 2.5 slides a bend and sideways 65% of it on long bends. **Check a
     handling change with the trace, not only trips off and scores: those were fine while the drift was broken.**
+- **It pulls harder the more it straightens** (Guillaume, 2026-12-24: "the car does not accelerate back until
+  perfectly straight, which is not realistic. The car should accelerate more the more it straightens"). Two causes:
+  with the wheel let go the spinning wheels' push was dropped but the scrub stayed (-5 m/s2 at 34 degrees), and
+  `grip_drag` charged for the slip left over in the last degrees. Now speed in a slide depends on the angle alone:
+  the wheels' push less the scrub, never more than the engine, which loses up to `spin_loss` to wheelspin; and
+  `grip_drag` only counts the turn the wheel asks for. `tools/probe/drift_exit.gd` prints angle : acceleration.
 - **Pickups and buggies slide more** (same day: "Pickups don't slide enough on the ice", "Same for dirt"): `slide`,
   `catch` and `drift_delay`, which made them loose, are not read by this model on the touch wheel, so they drove
   like the ice and rally cars. They now set `wheel_from`, `let_go`, `hold` and `spin`: thrown with less wheel,
@@ -554,3 +560,19 @@ supersedes the notes above on `design.py`, `shapes3d.py`, `car_shapes.gd`, `_sho
   `View3D.intro` moves the camera: the ground picture then covers the wedge the low camera sees, with a finer second
   one round the car (`_place_intro`, `near_vp`), and a sky, standing smoke and turning wheels exist only there.
   `tools/probe/intro.gd` takes its pictures.
+- **Baked light** (Guillaume, 2026-12-24: "I want you to bake landscape lighting to make it beautiful"). The light on
+  the ground is path traced offline, per circuit and way round, from the scenery the game really builds, and the game
+  reads it from `light/` (`scripts/bake.gd`): `<id>_sun.webp` (soft sun shadows, plus the lie of the land beside the
+  road: a shallow ditch, a bank up to the barrier, swells in the grass, all light only, nothing moves), `<id>_sky.webp`
+  (the shade: darker in the woods and at the foot of things, coloured by what is near) and `<theme>_kinds.png` (how open
+  each corner of a tree or rock is, in the vertices' alpha). The sun is lower than before (`World.THEMES` `sun`) and
+  warm (`Bake.SUNLIGHT`); at night the same shadows are the moon's, faint.
+  - Only cars and people still cast live shadows on the ground: it has a sun of its own (`View3D.ground_sun`), the
+    scenery keeps the first one. Bridges, jumps and tunnels' floors are lit live, tinted to match (`Bake.sun_tint`).
+  - **Changed a circuit, `Scenery`, a theme's colours or its sun? Bake again** (tools/light/bake.py's first lines say
+    how: export, bake, `import_settings.py`, `--import`; ~30 s a circuit on four cores). `tests/light_test.gd` fails
+    until you do (it compares `Scenery._fingerprint` with `tools/light/scenes.json`). `--unbaked` shows a circuit
+    without its bake; `tools/probe/light.gd` takes pictures. Look knobs that need no new bake: `Bake.SUNLIGHT`, the
+    theme's `shade`; `DEEPER`, `BOUNCE` and `relief` in bake.py only need `--compose`.
+  - Night must not change where things stand (a lamp takes a tree's place, the other trees stay): one bake, both.
+  - The phones' renderer does its sums on screen (sRGB) colours: go through `share()` in the shaders.

@@ -48,3 +48,5 @@ jobs:
         run: ./godot --headless --path . --script tests/audio_test.gd
       - name: Night circuits (Settings choice, lamps light every circuit, races run at night)
         run: ./godot --headless --path . --script tests/night_test.gd
+      - name: Baked light (every circuit has it, made from the scenery that stands there)
+        run: ./godot --headless --path . --script tests/light_test.gd
