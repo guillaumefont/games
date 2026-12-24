@@ -528,13 +528,13 @@ supersedes the notes above on `design.py`, `shapes3d.py`, `car_shapes.gd`, `_sho
   `shade` is the colour share the shade keeps (`_tint_shade`: sunlit ground keeps its 2D colour in both renderers),
   `sun` a lower sun. Looks only: walls, grip and track limits are where they were. The other circuits keep the flat
   look until he says so. Shapes are original: that game is a style reference only.
-- **Screens move, garage cars swing in** (Guillaume, 2026-12-23: "a nice touch to have transitions in the menus: car
-  rotating for the garage", and screens that slide apart, my reading of a garbled dictation). `Hud._swap` is the one
-  place screens change: another screen (its title, or the key given to `show_screen`) comes in behind `Wipe`
-  (`scripts/wipe.gd`): slanted stripes slide in from both sides in 0.17 s, then apart in 0.3 s, the other way round
-  when going back (`going_back`). `hud.screen` is the new screen at once; taps wait until the stripes meet. A
-  screen rebuilt under the same title (next car, paint, a setting) does not move, nor does resume.
-  The garage and car pick show the cars from above: a turning 3D model there (PR 619) lasted a day ("Keep the cars
-  from the top in the garage and selection. The transition should be the car rotating slightly", 2026-12-24). A
-  car comes in turned by up to `Carousel.SWING` and straightens as it lands, on a flip and when the screen opens. Tests
-  that tap right after a screen opens set `hud.animate_screens = false`.
+- **Menu motion is the car's** (Guillaume, 2026-12-24: "Don't keep the sliding stripes. Only the car rotating, then
+  the car leaving the screen in a whoosh to choose the circuit"; the stripes between screens and a turning 3D car
+  in the garage, PR 619, lasted a day: "Keep the cars from the top in the garage and selection"). A car comes in
+  turned (`Carousel.SWING` on a flip, `OPEN`, the main menu's tilt, as the screen opens) and straightens as it lands.
+  Race / Score Attack on the main menu, and the main button in the garage and car pick, send the car off the
+  screen first (`Game._press`, `DriveOff`, 0.42 s, the wind gusts); `_on_action` then runs. The accent stripe behind it all
+  never cuts ("keep the stripes animated as well, but continuous from one screen to the other"): `Stripe`
+  (`scripts/stripe.gd`, replaces `HeroBand` and Home's own band) keeps one shared state, so each screen's stripe
+  starts where the last one was and eases to its place, its wind streaks blowing on; on a screen with no car or
+  circuit it thins away. Text and buttons change at once. Tests that tap those buttons set `drive_off = false` or wait.

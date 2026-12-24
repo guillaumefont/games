@@ -531,75 +531,10 @@ func refresh_accent() -> void:
 		draft_l.add_theme_color_override("font_color", Ui.accent)
 
 
-## No screen: the race. animate = false: at once, when the player is already driving (resume).
-func clear_screen(animate := true) -> void:
-	_swap(null, "", animate)
-
-
-## The one place screens change: `next` (or the race) takes over from the current screen. A different
-## screen (`key`) comes in behind sliding stripes (`Wipe`); the same one rebuilt (a flip to the next car,
-## a setting) just replaces itself. `screen` is the new one at once; the old one only stays on top as a
-## picture, out of reach, until the stripes meet.
-var animate_screens := true
-var going_back := false  # the next move runs backwards (Game._on_action)
-var _key := ""
-var _wipe: Wipe
-
-
-func _swap(next: Control, key: String, animate := true) -> void:
-	var old := screen
-	var from_race := old == null and race_ui.visible
-	animate = animate and animate_screens and key != _key and (old != null or from_race)
-	screen = next
-	_key = key
-	if next:
-		root.add_child(next)
-	if is_instance_valid(_wipe) and _wipe.covering():
-		# changed again before the stripes met: they open on the newest screen
-		if old:
-			old.queue_free()
-		_wipe.next = next
-		if next and _wipe.old == null:
-			next.modulate.a = 0.0
-		if _wipe.old:
-			root.move_child(_wipe.old, -1)
-		root.move_child(_wipe, -1)
-		if next == null and not animate:
-			_end_wipe()
-		return
-	if not animate:
-		if old:
-			old.queue_free()
-		if is_instance_valid(_wipe):
-			if next == null:
-				_end_wipe()
-			else:
-				root.move_child(_wipe, -1)
-		return
-	_end_wipe()
-	if old:
-		old.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
-		old.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
-		root.move_child(old, -1)
-	elif next:
-		next.modulate.a = 0.0  # over the race: nothing until the stripes meet
-	_wipe = Wipe.new()
-	_wipe.old = old
-	_wipe.next = next
-	_wipe.back = going_back
-	root.add_child(_wipe)
-
-
-func _end_wipe() -> void:
-	if is_instance_valid(_wipe):
-		_wipe.reveal()
-		_wipe.queue_free()
-	_wipe = null
-
-
-## Shows a screen that draws itself whole (the main menu).
-func show_screen(next: Control, key: String) -> void:
-	_swap(next, key)
+func clear_screen() -> void:
+	if screen:
+		screen.queue_free()
+	screen = null
 
 
 ## A menu screen on the main menu's page: the title (upright, spaced, a thin accent rule) and the
@@ -611,12 +546,14 @@ func show_screen(next: Control, key: String) -> void:
 ## big: the main menu's big type for the title (Guillaume, 2026-12-16: the screens after Race were
 ## "very bland compared to the homepage"), shrunk to one line.
 func open_screen(title: String, subtitle := "", width := 640.0, big := false) -> VBoxContainer:
-	var next := Control.new()
-	_swap(next, title)
+	clear_screen()
+	screen = Control.new()
 	screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	# the main menu's page and palette behind every screen ("Make them coherent", 2026-12-08)
 	var page := Home.Backdrop.new()
 	screen.add_child(page)
+	stripe = Stripe.new()
+	screen.add_child(stripe)
 	# the menu column stays out of the notch / cutout and the system bars, and clear of rounded corners
 	var safe := Ui.safe_insets(get_viewport())
 	var cc := HBoxContainer.new()
@@ -691,6 +628,7 @@ func open_screen(title: String, subtitle := "", width := 640.0, big := false) ->
 		v.add_child(st)
 	if title != "" or subtitle != "":
 		gap(v, 10)
+	root.add_child(screen)
 	# once the caller has filled the column, let finger drags reach the scroll, and dress it
 	_let_drags_through.call_deferred(sc)
 	_restyle.call_deferred(screen)
@@ -698,6 +636,7 @@ func open_screen(title: String, subtitle := "", width := 640.0, big := false) ->
 
 
 var _bar: HBoxContainer
+var stripe: Stripe  # the open screen's; Game._hero_band puts it behind the circuit or car
 
 
 ## The open screen's action bar, pinned at the bottom under the thumb: add Back / Menu first (left),
