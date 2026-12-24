@@ -18,7 +18,6 @@ const FLAT_ONLY := 4  # visibility layer bit of the 2D nodes that are 3D here
 const WORLD_LAYER := 2  # World's own visibility layer: off the screen while 3D shows
 const DECK_LAYER := 8  # the raised road's surface: drawn into deck_vp, not on the ground
 const DECK_ROOM := 0.9  # the raised road's picture is drawn at this scale, to take in a little more than the screen
-const WALL_H := 1.0
 const POST_H := 2.4
 # the sun: where shadows fall on the map per metre of height (World's 2D shadows), and the 3D light
 const SUN := Vector2(0.45, 0.6)
@@ -429,18 +428,12 @@ func _build() -> void:
 	sun.look_at_from_position(Vector3.ZERO, d, Vector3.UP if absf(d.y) < 0.99 else Vector3.FORWARD)
 	add_child(sun)
 	_build_ground()
-	var rich: bool = world.theme.get("rich", false)
-	if rich:
-		Scenery.build(self)
-		_build_air()
-	else:
-		_build_walls()
+	Scenery.build(self)
+	_build_air()
 	if t.dips and not t.crossings.is_empty():
 		_build_tunnel()
 	elif t.over.count(1) > 0:
 		_build_bridges()
-	if not rich:
-		_build_scenery()
 	_build_stand_and_crowd()
 	_build_track_furniture()
 	if night:
@@ -462,18 +455,22 @@ func _tint_shade(shade: Color, throw: Vector2, compat: bool) -> void:
 	sun.light_energy = most * sqrt(1.0 + throw.length_squared())  # a low sun spreads over more ground
 
 
-## The rich look's ground, shared by the ground and the raised road.
+## The ground's texture, shared by the ground, the raised road and an ice tunnel's floor. The ground is not one
+## flat colour: broad soft patches and a fine grain, strong on the grass, faint on the road. No bright stones
+## in the tarmac: they twinkled as you drove and read as shine (Guillaume, 2026-12-24: "I think that the tarmac
+## is too shiny").
 const RICH_GROUND := """
 uniform sampler2D patches : repeat_enable, filter_linear_mipmap;
 uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
 uniform vec3 road_col : source_color;
+uniform vec2 broad_amp = vec2(0.26, 0.07);  // how much lighter and darker: beside the road, on it
+uniform vec2 fine_amp = vec2(0.1, 0.05);
 vec3 rich_ground(vec3 c, vec2 map) {
 	float road = 1.0 - smoothstep(0.03, 0.12, distance(c, road_col));
 	float broad = texture(patches, map / 70.0).r * 0.6 + texture(patches, map / 19.0).r * 0.4;
 	float fine = texture(grain, map / 26.0).r;
-	c *= mix(mix(0.74, 1.26, broad), mix(0.9, 1.1, broad), road);
-	c *= mix(mix(0.9, 1.1, fine), mix(0.94, 1.06, fine), road);
-	c += road * vec3(0.22, 0.18, 0.2) * smoothstep(0.8, 0.95, fine);
+	c *= 1.0 + (broad * 2.0 - 1.0) * mix(broad_amp.x, broad_amp.y, road);
+	c *= 1.0 + (fine * 2.0 - 1.0) * mix(fine_amp.x, fine_amp.y, road);
 	return c;
 }
 """
@@ -483,14 +480,22 @@ func _rich_params(m: ShaderMaterial) -> void:
 	m.set_shader_parameter("road_col", world.theme.road)
 	m.set_shader_parameter("patches", _noise_tex(256, 0.018))
 	m.set_shader_parameter("grain", _noise_tex(256, 0.0))
+	if world.ice:
+		m.set_shader_parameter("broad_amp", Vector2(0.07, 0.05))  # snow and ice: clean
+		m.set_shader_parameter("fine_amp", Vector2(0.02, 0.02))
+	elif world.gravel:
+		m.set_shader_parameter("broad_amp", Vector2(0.24, 0.2))
+		m.set_shader_parameter("fine_amp", Vector2(0.1, 0.12))
+	elif world.theme.has("snowy"):
+		m.set_shader_parameter("broad_amp", Vector2(0.07, 0.07))
+		m.set_shader_parameter("fine_amp", Vector2(0.02, 0.05))
 
 
 func _build_ground() -> void:
 	ground_vp.world_2d = get_viewport().world_2d
 	var sh := Shader.new()
 	var pit := world.track.dips and not world.track.crossings.is_empty()
-	var rich: bool = world.theme.get("rich", false)
-	sh.code = ("#define PIT\n" if pit else "") + ("#define RICH\n" if rich else "") + """
+	sh.code = ("#define PIT\n" if pit else "") + """
 shader_type spatial;
 render_mode diffuse_lambert, specular_disabled;
 #ifdef PIT
@@ -499,11 +504,7 @@ uniform vec2 pit_at;
 uniform vec2 pit_along;
 uniform vec2 pit_half;  // along, across
 #endif
-#ifdef RICH
-// the rich look (Scenery): the ground is not one flat colour. Broad soft patches everywhere, a fleck
-// of bright stones in the tarmac, a fine grain on the rest
 """ + RICH_GROUND + """
-#endif
 varying vec2 map;
 void vertex() {
 	map = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
@@ -531,9 +532,7 @@ void fragment() {
 		vec2 rim = smoothstep(vec2(0.0), vec2(0.06), n) * smoothstep(vec2(0.0), vec2(0.06), 1.0 - n);
 		c = mix(c, texture(near_tex, clamp(n, 0.0, 1.0)).rgb, rim.x * rim.y);
 	}
-#ifdef RICH
 	c = rich_ground(c, map);
-#endif
 	// at night the 2D night's light map (the same view of the map) has lit it already
 	c *= mix(vec3(1.0), texture(night_tex, UV).rgb, night_on);
 	ALBEDO = c * (1.0 - night_on);
@@ -544,8 +543,7 @@ void fragment() {
 	ground_mat = ShaderMaterial.new()
 	ground_mat.shader = sh
 	ground_mat.set_shader_parameter("ground_tex", ground_vp.get_texture())
-	if rich:
-		_rich_params(ground_mat)
+	_rich_params(ground_mat)
 	if world.night:
 		ground_mat.set_shader_parameter("night_tex", world.night.light_map())
 		ground_mat.set_shader_parameter("night_on", 1.0)
@@ -588,8 +586,9 @@ static func _noise_tex(size: int, freq: float) -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 
-## The air of the rich look, over the whole picture and under the HUD: the corners sink into the shade's
-## indigo, and by day warm light comes in from the sun's side in broad soft shafts that stay put on the map.
+## The air over the whole picture, under the HUD: the corners sink into the shade's indigo, and by day a little
+## of the sun's colour (theme "glow") comes in at the edge on its side. No shafts across the road: they slid
+## over it as you turned, and read as shine.
 var _air: ShaderMaterial
 var _air_layer: CanvasLayer
 
@@ -608,21 +607,19 @@ func _build_air() -> void:
 shader_type canvas_item;
 render_mode blend_premul_alpha, unshaded;
 uniform vec2 sunward = vec2(0.0, -1.0);  // on the screen, toward the sun
-uniform float shift = 0.0;  // the shafts' place across it
 uniform float day = 1.0;
+uniform vec3 glow : source_color = vec3(1.0, 0.66, 0.36);
 void fragment() {
 	vec2 p = UV * 2.0 - 1.0;
 	float edge = smoothstep(0.75, 1.75, length(p * vec2(0.85, 1.0)));
 	vec3 dark = vec3(0.09, 0.06, 0.2);
 	float a = edge * 0.5;
-	float near = smoothstep(-0.5, 1.3, dot(p, sunward));
-	float x = dot(p, vec2(-sunward.y, sunward.x)) + shift;
-	float beams = 0.5 + 0.28 * sin(x * 5.0) + 0.22 * sin(x * 11.7 + 1.3);
-	vec3 warm = vec3(1.0, 0.66, 0.36) * near * (0.07 + 0.13 * beams) * day;
+	vec3 warm = glow * smoothstep(0.55, 1.5, dot(p, sunward)) * 0.14 * day;
 	COLOR = vec4(dark * a + warm, a);
 }
 """
 	_air.shader = sh
+	_air.set_shader_parameter("glow", world.theme.get("glow", Color(1.0, 0.66, 0.36)))
 	_air.set_shader_parameter("day", 0.0 if world.night else 1.0)
 	rect.material = _air
 	_air_layer.add_child(rect)
@@ -632,7 +629,6 @@ func _sync_air(ct: Transform2D, view: Vector2) -> void:
 	var throw: Vector2 = world.theme.get("sun", SUN)
 	var s := ct.basis_xform(-throw).normalized()
 	_air.set_shader_parameter("sunward", s)
-	_air.set_shader_parameter("shift", (ct.origin - view * 0.5).dot(s.orthogonal()) / view.y * -2.0)
 
 
 ## A material that takes its colour from the vertices: the low-poly scenery.
@@ -721,58 +717,6 @@ static func lathe(st: SurfaceTool, p: Vector2, rings: Array, col: Color, segs: i
 			st.set_normal(Vector3.UP)
 			for v in [v3(p, hc), v3(p + Vector2(cos(a1), sin(a1)) * last[0], hc), v3(p + Vector2(cos(a0), sin(a0)) * last[0], hc)]:
 				st.add_vertex(v)
-
-
-func _build_walls() -> void:
-	var t := world.track
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var tyre := Color("#2b2e33")
-	var stripe: Color = world.theme.wall
-	for sg in [-1.0, 1.0]:
-		for i in t.n:
-			var j := (i + 1) % t.n
-			if t.over[i] != 0:
-				continue
-			var wi := t.wall_at[i]
-			var wj := t.wall_at[j]
-			var a0 := t.pos(i, sg * wi)
-			var b0 := t.pos(j, sg * wj)
-			var a1 := t.pos(i, sg * (wi + 1.5))
-			var b1 := t.pos(j, sg * (wj + 1.5))
-			if t.hgt[i] != 0.0 or t.hgt[j] != 0.0:
-				_sloped_wall(st, i, j, sg, tyre, stripe)  # down into an ice tunnel
-				continue
-			# keep the strip's winding the same on both sides
-			if sg < 0.0:
-				slab(st, b0, a0, b1, a1, 0.0, WALL_H, tyre, tyre)
-			else:
-				slab(st, a0, b0, a1, b1, 0.0, WALL_H, tyre, tyre)
-			# the stripe: along the top and round the road-side face
-			var s0 := t.pos(i, sg * (wi + 0.55))
-			var s1 := t.pos(j, sg * (wj + 0.55))
-			var u0 := t.pos(i, sg * (wi + 0.9))
-			var u1 := t.pos(j, sg * (wj + 0.9))
-			var hs := WALL_H + 0.01
-			if sg < 0.0:
-				quad(st, v3(s1, hs), v3(s0, hs), v3(u0, hs), v3(u1, hs), stripe)
-				quad(st, v3(b0 + (b0 - b1) * 0.0, WALL_H * 0.4), v3(a0, WALL_H * 0.4), v3(a0, WALL_H * 0.7), v3(b0, WALL_H * 0.7), stripe)
-			else:
-				quad(st, v3(s0, hs), v3(s1, hs), v3(u1, hs), v3(u0, hs), stripe)
-				quad(st, v3(a0, WALL_H * 0.4), v3(b0, WALL_H * 0.4), v3(b0, WALL_H * 0.7), v3(a0, WALL_H * 0.7), stripe)
-	var m := vcol_mat()
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_mesh_node(st, m)
-
-
-## The tyre wall between samples i and j where the road is not level.
-func _sloped_wall(st: SurfaceTool, i: int, j: int, sg: float, tyre: Color, stripe: Color) -> void:
-	var t := world.track
-	var at := func(k: int, o: float, h: float) -> Vector3: return v3(t.pos(k, sg * (t.wall_at[k] + o)), t.hgt[k] + h)
-	quad(st, at.call(i, 0.0, 0.0), at.call(j, 0.0, 0.0), at.call(j, 0.0, WALL_H), at.call(i, 0.0, WALL_H), tyre)
-	quad(st, at.call(i, 0.0, WALL_H), at.call(j, 0.0, WALL_H), at.call(j, 1.5, WALL_H), at.call(i, 1.5, WALL_H), tyre)
-	quad(st, at.call(i, 0.55, WALL_H + 0.01), at.call(j, 0.55, WALL_H + 0.01), at.call(j, 0.9, WALL_H + 0.01), at.call(i, 0.9, WALL_H + 0.01), stripe)
-	quad(st, at.call(i, -0.01, WALL_H * 0.4), at.call(j, -0.01, WALL_H * 0.4), at.call(j, -0.01, WALL_H * 0.7), at.call(i, -0.01, WALL_H * 0.7), stripe)
 
 
 const PIT_EDGE := 1.6  # m from the tyre wall's face to the ice walls of the cutting
@@ -891,6 +835,7 @@ func _build_tunnel() -> void:
 	_deck_mats.clear()
 	_floor_mat = _ice_mat(floor_st, "FLOOR", -2)
 	_floor_mat.set_shader_parameter("pic", ground_vp.get_texture())
+	_rich_params(_floor_mat)
 	_deck_mats.append(_ice_mat(clear, "VAULT", 1))
 	_deck_mats.append(_ice_mat(road, "ROAD", 0))
 	_deck_mats[1].set_shader_parameter("pic", deck_vp.get_texture())
@@ -925,6 +870,9 @@ render_mode diffuse_lambert, specular_disabled, cull_disabled;
 #else
 render_mode unshaded, cull_disabled, depth_draw_never;
 #endif
+#ifdef FLOOR
+""" + RICH_GROUND + """
+#endif
 uniform sampler2D pic : source_color, filter_linear;
 uniform sampler2D night_tex : filter_linear;
 uniform float night_on = 0.0;
@@ -948,7 +896,7 @@ void fragment() {
 	vec3 p = texture(pic, clamp(vec2(dot(at, deck_u), dot(at, deck_v)), vec2(0.0), vec2(1.0))).rgb;
 #endif
 #ifdef FLOOR
-	c = p * mix(vec3(1.0), vec3(0.62, 0.86, 1.0), deep);
+	c = rich_ground(p, at.xy) * mix(vec3(1.0), vec3(0.62, 0.86, 1.0), deep);
 	ROUGHNESS = 1.0;
 	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);  // lit as the ground is
 	ALBEDO = c * (1.0 - night_on);
@@ -1058,9 +1006,8 @@ func _build_bridges() -> void:
 	_deck_mats.clear()
 	for m in [[road, true], [st, false]]:
 		var mat := ShaderMaterial.new()
-		mat.shader = _deck_shader(false, world.theme.get("rich", false))
-		if world.theme.get("rich", false):
-			_rich_params(mat)
+		mat.shader = _deck_shader(false)
+		_rich_params(mat)
 		mat.set_shader_parameter("pictured", 1.0 if m[1] else 0.0)
 		if m[1]:
 			mat.set_shader_parameter("deck_tex", deck_vp.get_texture())
@@ -1088,20 +1035,17 @@ static var _deck_shaders := {}
 ## The raised road's shader: solid, taking the sun and the cars' shadows as the ground does, or
 ## see-through (the phones' renderer gives a see-through surface no sunlight: it shows its plain
 ## colours, which is what sunlit ground comes back as).
-static func _deck_shader(clear: bool, rich := false) -> Shader:
-	var key := [clear, rich]
-	if _deck_shaders.has(key):
-		return _deck_shaders[key]
+static func _deck_shader(clear: bool) -> Shader:
+	if _deck_shaders.has(clear):
+		return _deck_shaders[clear]
 	var sh := Shader.new()
-	_deck_shaders[key] = sh
-	sh.code = ("#define CLEAR\n" if clear else "") + ("#define RICH\n" if rich else "") + """
+	_deck_shaders[clear] = sh
+	sh.code = ("#define CLEAR\n" if clear else "") + """
 shader_type spatial;
 render_mode diffuse_lambert, specular_disabled, cull_disabled, depth_draw_always;
 // The raised road: its surface is deck_vp's picture of it from above, the rest is vertex colours.
 // Vertex alpha says how much of it turns see-through while you drive under it.
-#ifdef RICH
 """ + RICH_GROUND + """
-#endif
 uniform sampler2D deck_tex : source_color, filter_linear;
 uniform sampler2D night_tex : filter_linear;
 uniform float pictured = 0.0;
@@ -1120,9 +1064,7 @@ void fragment() {
 	vec3 c = pow(COLOR.rgb, vec3(2.2));
 	if (pictured > 0.5) {
 		c = texture(deck_tex, vec2(dot(at, deck_u), dot(at, deck_v))).rgb;
-#ifdef RICH
 		c = rich_ground(c, at.xy);
-#endif
 	}
 	vec2 nuv = clamp(vec2(dot(at, night_u), dot(at, night_v)), vec2(0.0), vec2(1.0));
 	vec3 l = mix(vec3(1.0), texture(night_tex, nuv).rgb, night_on);
@@ -1167,7 +1109,7 @@ func _sync_deck(ct: Transform2D, view: Vector2) -> void:
 			_floor_mat.set_shader_parameter(k, nu)
 		for k in ["deck_v", "night_v"]:
 			_floor_mat.set_shader_parameter(k, nv)
-	var sh := _deck_shader(_deck_seen < 1.0, world.theme.get("rich", false)) if not t.dips else null
+	var sh := _deck_shader(_deck_seen < 1.0) if not t.dips else null
 	for m in _deck_mats:
 		if sh and m.shader != sh:
 			m.shader = sh
@@ -1176,47 +1118,6 @@ func _sync_deck(ct: Transform2D, view: Vector2) -> void:
 		m.set_shader_parameter("deck_v", Vector3(dt.x.y, dt.y.y, dt.origin.y) / view.y)
 		m.set_shader_parameter("night_u", nu)
 		m.set_shader_parameter("night_v", nv)
-
-
-## Trees, pines, rocks and heather where World.Props put them.
-func _build_scenery() -> void:
-	var props: Node = world.props_node()
-	if props == null:
-		return
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var kind: String = world.theme.kind
-	var low: float = world.theme.get("prop_h", 1.0)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash(world.track.def.id) + 13
-	var trunk_col := Color("#5b4532")
-	for it in props.items:
-		var p: Vector2 = it[0]
-		var r: float = it[1]
-		var col: Color = it[2]
-		var turn := rng.randf() * TAU
-		if kind == "rock" or (low < 0.5 and col.s < 0.15):
-			var vr := r * rng.randf_range(0.55, 0.8)
-			lathe(st, p, [[r, -0.2], [r * 0.86, vr * 0.5], [r * 0.5, vr * 0.92], [0.0, vr]], col, 7, turn)
-		elif kind == "pine" and low >= 0.5:
-			var base := 0.9
-			var ht := r * rng.randf_range(2.4, 3.0)
-			var tier := (ht - base) / 2.2
-			lathe(st, p, [[0.28, 0.0], [0.24, base + 0.4]], trunk_col, 5, turn)
-			for k in 3:
-				var b := base + k * tier * 0.6
-				lathe(st, p, [[r * (1.0 - 0.24 * k), b], [r * (0.42 - 0.1 * k), b + tier * 0.75], [0.0, b + tier]], col.lightened(0.05 * k), 9, turn + k)
-		else:
-			var hb := (1.6 + r * 0.35) * low
-			var vr2 := r * 0.95 * (low if low < 0.5 else 1.0)
-			var hc := hb + vr2 * 0.5
-			var rings := []
-			for a in [-0.55, 0.0, 0.5, 0.95, 1.3, PI / 2.0]:
-				rings.append([r * cos(a), hc + vr2 * sin(a)])
-			if low >= 0.5:
-				lathe(st, p, [[0.32, 0.0], [0.28, hb + 0.4]], trunk_col, 5, turn)
-			lathe(st, p, rings, col, 11, turn)
-	_mesh_node(st, vcol_mat())
 
 
 func _build_stand_and_crowd() -> void:

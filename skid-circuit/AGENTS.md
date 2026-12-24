@@ -518,16 +518,20 @@ supersedes the notes above on `design.py`, `shapes3d.py`, `car_shapes.gd`, `_sho
   30 cm apart, so a small contact shadow smears into a blotch: only big shapes cast it (body, roof, arches, wheels,
   ground), corners hidden inside another piece are left out, and a piece on a panel takes the panel's tone.
 - About 8,000-16,500 triangles a car with its wheels; Godot's import adds lower levels of detail.
-- **The rich look, on Harbour Hook** (2026-12-23: Guillaume pointed to Circuit Superstars for its "mechanics and
+- **The look of the circuits** (2026-12-23: Guillaume pointed to Circuit Superstars for its "mechanics and
   esthetics"; after a first pass with only coloured shade and tree shadows (PR 616): "We are still very far from the
-  style of the other game, please keep iterating"). `"rich": true` in the circuit's theme (`World.THEMES`) turns on:
-  `Scenery` (steel barriers on timber posts instead of tyre walls, tyre stacks at the slow corners, woods of shaggy
-  trees and conifers, rocks, bales, dry grass, flowers; nothing planted where it would hide road from the race
-  camera, `_hides_road`), earth verges and red or green kerbs (`World`), patchy grass and flecked tarmac
-  (`View3D.RICH_GROUND`), soft smoke, and warm light shafts with darker corners over the picture (`_build_air`).
-  `shade` is the colour share the shade keeps (`_tint_shade`: sunlit ground keeps its 2D colour in both renderers),
-  `sun` a lower sun. Looks only: walls, grip and track limits are where they were. The other circuits keep the flat
-  look until he says so. Shapes are original: that game is a style reference only.
+  style of the other game, please keep iterating"; after PR 617 on one circuit: "I like the harbor hook. Design.
+  Please generalize it to all the circuits"). `Scenery.LANDS` says per theme what stands round the road: the barrier
+  (beams on posts, snow-capped or not, or a dry stone wall), tyre stacks at the slow corners, what grows (woods,
+  cacti and sandstone, heather, snowy conifers, blue ice and crags) and snow banks; nothing is planted where it would
+  hide road from the race camera (`_hides_road`). `World.THEMES` has the colours: earth verges, kerbs red or `kerb2`,
+  `sun` (a low sun), `shade` (the colour share the shade keeps, `View3D._tint_shade`: sunlit ground keeps its 2D
+  colour in both renderers). `View3D.RICH_GROUND` gives the ground patches and grain, `_build_air` darker corners.
+  A new theme needs an entry in both tables. Looks only: walls, grip and track limits are where they were. Shapes are
+  original: that game is a style reference only.
+- **The road is matt** (Guillaume, 2026-12-24: "the tarmac is too shiny. Was it an illusion with the car smoke, or is
+  it shiny?"). Nothing on it reflects light; bright flecks in the tarmac, warm light shafts sliding over it and thick
+  white smoke made it look so. All three are gone or thinned: don't bring them back.
 - **Menu motion is the car's** (Guillaume, 2026-12-24: "Don't keep the sliding stripes. Only the car rotating, then
   the car leaving the screen in a whoosh to choose the circuit"; the stripes between screens and a turning 3D car
   in the garage, PR 619, lasted a day: "Keep the cars from the top in the garage and selection"). At rest a car
