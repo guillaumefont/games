@@ -303,10 +303,6 @@ func pose() -> Dictionary:
 	return art.now() if art and not _car_at.is_empty() else {}
 
 
-func car_angle() -> float:
-	return _car_at[1] if not _car_at.is_empty() else 0.0
-
-
 ## The wind gusts, as the car drives off.
 func gust() -> void:
 	if _stripe:

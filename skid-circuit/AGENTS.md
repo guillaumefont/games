@@ -536,7 +536,7 @@ supersedes the notes above on `design.py`, `shapes3d.py`, `car_shapes.gd`, `_sho
   with the stripe, and back again (`Carousel.from`, `Home.from`). Flips only slide, no turning. In the car pick the
   car drives in from the left. The cars sit on `Carousel.stage`, under the text and over the stripe, never clipped.
   Race / Score Attack on the main menu, and the main button in the garage and car pick, send the car off the
-  screen first (`Game._press`, `DriveOff`, 0.42 s, the wind gusts); `_on_action` then runs. The accent stripe behind it all
+  screen first (`Game._press`, `DriveOff`, 0.36 s, straight along its nose with no roll back, the wind gusts); `_on_action` then runs. The accent stripe behind it all
   never cuts ("keep the stripes animated as well, but continuous from one screen to the other"): `Stripe`
   (`scripts/stripe.gd`, replaces `HeroBand` and Home's own band) keeps one shared state, so each screen's stripe
   starts where the last one was and eases to its place, its wind streaks blowing on; on a screen with no car or
