@@ -513,8 +513,8 @@ vec3 rich_ground(vec3 c, vec2 map) {
 
 func _rich_params(m: ShaderMaterial) -> void:
 	m.set_shader_parameter("road_col", world.theme.road)
-	m.set_shader_parameter("patches", _noise_tex(256, 0.018))
-	m.set_shader_parameter("grain", _noise_tex(256, 0.0))
+	m.set_shader_parameter("patches", noise_tex(256, 0.018))
+	m.set_shader_parameter("grain", noise_tex(256, 0.0))
 	if world.ice:
 		m.set_shader_parameter("broad_amp", Vector2(0.07, 0.05))  # snow and ice: clean
 		m.set_shader_parameter("fine_amp", Vector2(0.02, 0.02))
@@ -621,7 +621,7 @@ void fragment() {
 
 
 ## A tiling grey picture: soft clouds at `freq`, or every pixel its own grey (0).
-static func _noise_tex(size: int, freq: float) -> ImageTexture:
+static func noise_tex(size: int, freq: float) -> ImageTexture:
 	var img: Image
 	if freq > 0.0:
 		var n := FastNoiseLite.new()
