@@ -205,8 +205,10 @@ func _initialize() -> void:
 		var car: Node3D = view._make_car(lk["color"], false, lk)
 		var st := { "tris": 0, "draws": 0, "glass": 0 }
 		_walk(car, st)
-		if st["tris"] > 6500 or st["draws"] > 40:
-			fail("vehicle %s: %d triangles in %d draws (budget 6500 / 40)" % [it["id"], st["tris"], st["draws"]])
+		# the vehicles modelled from a brief (art/cars) get more triangles but far fewer draws
+		var budget := 9000 if it["id"] in WorldView.MODELLED else 6500
+		if st["tris"] > budget or st["draws"] > 40:
+			fail("vehicle %s: %d triangles in %d draws (budget %d / 40)" % [it["id"], st["tris"], st["draws"], budget])
 		if st["glass"] == 0 and not (it["id"] in ["buggy", "crawler"]):   # those two are open, with no screen
 			fail("vehicle %s: no glass" % it["id"])
 		# defined vehicles: the trucks' bodies are cut round their wheels (arches), and the pickup has a bed

@@ -3793,6 +3793,8 @@ static func body_id(look: Dictionary, kit: String) -> String:
 	return b if b in BODIES else String(BODY_DEFAULT.get(kit, "sled"))
 
 func _vehicle(id: String, ch: Node3D, P: Array, k: Dictionary) -> Dictionary:
+	if proto_cc and id in MODELLED and OS.get_environment("OLD_CARS") == "" and ResourceLoader.exists("res://art/cars/%s.glb" % id):
+		return _modelled(id, ch, P, k)
 	match id:
 		"snowcat": return _v3_snowcat(ch, P, k) if proto_cc else _v_snowcat(ch, P, k)
 		"van": return _v3_van(ch, P, k) if proto_cc else _v_van(ch, P, k)
@@ -6066,6 +6068,58 @@ func _def_truck(ch: Node3D, P: Array, k: Dictionary, monster: bool) -> Dictionar
 	P.append(_loft([[-72.0, 28.0, y + 12.0, y + 17.0, 3.0], [-67.0, 32.0, y + 12.0, y + 17.0, 3.0]], lip, 16, 1))
 	return { "side": [-58, 64, y + 16, y + 33, 37.2], "tops": [[36, 62, y + 36.4, y + 34.6, 40], [-12, 13, y + 57.6, y + 57.6, 36]],
 		"main": 0, "front": 0 }
+
+# ---- modelled vehicles: built in Blender from a written brief (tools/cars/*.py, docs/car-briefs.md)
+# and exported as art/cars/<id>.glb: one "body" mesh (sprung) and one "wheels" mesh (on the
+# chassis), each with a surface per material. The surfaces are named for what they are and
+# take the clean look's flat colours here; "paint" is the player's colour.
+const MODELLED := ["pickup"]
+const MODEL_LAYOUT := {
+	"pickup": { "side": [-60, 64, 16, 34, 35.2], "tops": [[30, 64, 39.3, 37.6, 40], [-17, 8, 61.0, 61.0, 38]], "main": 0, "front": 0, "sill": 15.0 },
+}
+const MODEL_COLS := { "trim": Color("#4a5362"), "glass": Color("#46546e"), "lamp": Color("#fff6d8"),
+	"tail": Color("#f0624f"), "tyre": Color("#33363b"), "rim": Color("#dfe2e6"), "wood": Color("#9a6f4a"),
+	"woodend": Color("#e0bd85"), "seat": Color("#3d4450"), "metal": Color("#b9c0c8") }
+static var _model_scenes := {}
+
+func _modelled(id: String, ch: Node3D, P: Array, k: Dictionary) -> Dictionary:
+	var lay: Dictionary = MODEL_LAYOUT.get(id, {}).duplicate()
+	var col := _cc_col(k)
+	if not _model_scenes.has(id):
+		# [mesh, material name, on the chassis?]; the meshes are shared by every car
+		var got: Array = []
+		var root: Node = (load("res://art/cars/%s.glb" % id) as PackedScene).instantiate()
+		for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+			# one mesh per surface (the same draws as one mesh with many surfaces), so each
+			# part wears its colour as a plain material override
+			var src := mi.mesh as ArrayMesh
+			for si in src.get_surface_count():
+				var sm := src.surface_get_material(si)
+				var one := ArrayMesh.new()
+				one.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, src.surface_get_arrays(si))
+				got.append([one, String(sm.resource_name) if sm else "paint", String(mi.name).begins_with("wheels")])
+		root.free()
+		_model_scenes[id] = got
+	var mats := {}
+	for part: Array in _model_scenes[id]:
+		var nm := String(part[1])
+		if not mats.has(nm):
+			if nm == "paint":
+				mats[nm] = cc_paint(col, _cc_accent, _cc_stripes, float(lay.get("sill", -1000.0)))
+			elif nm == "paint_dark":
+				mats[nm] = flat_mat(col.darkened(0.25))
+			else:
+				mats[nm] = flat_mat(MODEL_COLS.get(nm, CC_DARK))
+		var node := MeshInstance3D.new()
+		node.mesh = part[0]
+		node.scale = Vector3.ONE * U
+		node.material_override = mats[nm]
+		if part[2]:
+			ch.add_child(node)
+		else:
+			P.append(node)
+	lay.erase("sill")
+	return lay
 
 # A car's cabin built the way cars are: flat panes of glass between four painted pillars, under a
 # flat roof panel whose edge alone is eased. `base` and `top` are the x extents at the waist and roof.
