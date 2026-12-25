@@ -3,7 +3,7 @@ import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kit import *
 from kit import _obj, _apply
 reset()
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../art/cars/sled.glb")
+OUT = os.environ.get("SLED_OUT") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../art/cars/sled.glb")
 
 def sec(x, z0, z1, w, zs, wt, keel=0.55):
     # bottom centre, bottom edge, the side's crease (shoulder), the top's edge, top centre
@@ -11,12 +11,16 @@ def sec(x, z0, z1, w, zs, wt, keel=0.55):
 
 # ---- the hood: a flat, wide nose like a duck's beak, swelling into a high cowl, the flanks pinched to a crisp
 # shoulder line that runs back to the footwells
-hood = loft("hood", [
-    sec(68, 19.0, 21.0, 12, 20.0, 10, 0.8),
-    sec(64.5, 18.0, 22.5, 16, 20.5, 13.5, 0.8),
-    sec(58, 16.5, 25.5, 19, 22.0, 15),
-    sec(50, 15.0, 31, 21, 25.5, 15.5),
-    sec(44, 14.5, 39, 22, 30, 16),
+NOSE = os.environ.get("SLED_NOSE", "blunt")
+if NOSE == "blunt":
+    # short and blunt: the hood stays high and ends in a wide, rounded, nearly upright front
+    front = [sec(67.5, 19.0, 25.5, 14, 22.0, 11, 0.8), sec(65, 17.0, 28.5, 18.5, 23.5, 14.5),
+             sec(58, 15.5, 32.5, 21, 26.5, 15.5), sec(48, 15.0, 36.5, 22.5, 29.0, 16)]
+else:
+    # one smooth slope from the cowl down to a low, wide, rounded front, no dip
+    front = [sec(71, 18.5, 21.5, 13, 20.0, 10.5, 0.8), sec(66, 17.0, 25.0, 18, 22.0, 14),
+             sec(56, 15.5, 30.5, 21, 25.5, 15.5), sec(45, 14.8, 36.0, 22.5, 29.0, 16)]
+hood = loft("hood", front + [
     sec(30, 14, 43, 24, 32, 17),
     sec(18, 14, 44, 24.5, 32, 17),
     sec(8, 14, 41, 24, 31, 16),
@@ -85,7 +89,7 @@ def skin(src, cutter, lift, name):
     bm.to_mesh(p.data); bm.free()
     return p
 for s_ in (1, -1):
-    lp = skin(hood, three_view("lc", [(51.5, 23.0), (56.5, 21.5), (56.5, 32.0), (51.5, 34.0)], None, None), 0.0, "lamp")
+    lp = skin(hood, three_view("lc", [(58.5, 20.0), (63.5, 19.0), (63.5, 40.0), (58.5, 40.0)], None, None), 0.0, "lamp")
     boolean(lp, box("ls", -100, 100, 5.5 * s_ if s_ > 0 else -14.5, 14.5 if s_ > 0 else -5.5, 0, 100), "INTERSECT")
     bm = bmesh.new(); bm.from_mesh(lp.data); bm.normal_update()
     for v in bm.verts: v.co += v.normal * 0.35
