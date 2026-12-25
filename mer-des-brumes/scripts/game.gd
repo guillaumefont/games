@@ -110,6 +110,9 @@ var hooks := []
 var hook_cd := 0.0
 var _rope: MeshInstance3D
 var _clash_t := 0.0
+var _burst_t := -1.0
+## Trails and bursts further than this from you are skipped (lost in the fog).
+const FX_FAR := 100.0
 var _aim_line: MeshInstance3D
 const AIM_RED := Color8(0xe2, 0x3b, 0x2e)
 ## How far the red line reaches when nothing is in the way (lost in the fog: "infinite").
@@ -366,7 +369,8 @@ func spawn_enemy(far: bool, kind := "") -> Boat:
 			colors = {"hull": Color8(0x4f, 0x3a, 0x2c), "band": Color8(0x2a, 0x26, 0x22),
 				"sail": Color8(0x9b, 0x9a, 0x92) if e.offline else Color8(0x3c, 0x42, 0x46), "sail2": Color8(0x8e, 0x8d, 0x86) if e.offline else Color8(0x34, 0x3a, 0x3e), "trim": dark, "flag": dark}
 			if e.lvl >= 2 and rng.randf() < 0.4:
-				e.skin = Rules.SKINS[rng.randi_range(1, Rules.SKINS.size() - 1)].k
+				# (gold and emerald stay rare: you only see them on your own ship)
+				e.skin = Rules.SKINS[rng.randi_range(1, Rules.SKINS.size() - 3)].k
 				colors = {}
 	var cfg := Models.ship_cfg(e.hk, bd.up, Models.crew_kinds(bd.crew), colors, e.skin, bool(e.st.hook))
 	cfg.cargo = kind == "marchand"
@@ -514,11 +518,12 @@ func fire(from: Vector3, target: Boat, n: int, dmg: float, by_player: bool, ang 
 		var start: Vector3 = Vector3(sx, 1.4, sz) if mouths.is_empty() else mouths[i % mouths.size()]
 		var dur := Vector2(tp.x - start.x, tp.z - start.z).length() * BALL_SPM + BALL_T0
 		var to := Vector3(tp.x + tv.x * dur * 0.85 + rng.randf_range(-spread, spread), 0, tp.z + tv.z * dur * 0.85 + rng.randf_range(-spread, spread))
-		var mi := _ball_node(by_player)
+		var skin := skin_of(src, by_player)
+		var mi := _ball_node(skin)
 		mi.visible = false
 		add_child(mi)
-		balls.append({"n": mi, "from": start, "to": to, "t": -i * 0.05, "dur": dur, "dmg": dmg, "target": target, "by_player": by_player, "home": home, "src": src})
-		puff(start, Color8(0xd8, 0xdc, 0xd9), 2, 0.45, 1.0, 1.2, 0.9)
+		balls.append({"n": mi, "from": start, "to": to, "t": -i * 0.05, "dur": dur, "dmg": dmg, "target": target, "by_player": by_player, "home": home, "src": src, "skin": skin})
+		puff(start, Looks.of(skin).trail, 2, 0.45, 1.0, 1.2, 0.9)
 
 
 ## Where the guns of a battery are in the world, a little out from the hull (their muzzles).
@@ -534,13 +539,52 @@ func gun_mouths(me: Boat, k: String) -> Array:
 	return out
 
 
-## A cannonball in the player's style: snowballs, fireballs, giant acorns, magic orbs...
-func _ball_node(by_player: bool) -> MeshInstance3D:
-	var L := Looks.of(str(s.get("skin", "classique")) if by_player else "classique")
-	var m: Material = Models.flat_mat(L.ball) if L.ball_glow else _lit_mat(L.ball)
-	var mi := Models.instance(_ball_mesh, m)
-	mi.scale = Vector3.ONE * float(L.ball_size)
-	return mi
+## The style a ship fires in: the player's own, or the foe's.
+func skin_of(b: Boat, by_player := false) -> String:
+	if by_player or (b and b.is_player):
+		return str(s.get("skin", "classique"))
+	return b.skin if b else "classique"
+
+
+## A cannonball in a ship's style: watermelons, planets, emeralds... (scripts/attacks.gd)
+func _ball_node(skin: String) -> MeshInstance3D:
+	return Attacks.projectile(skin, "ball")
+
+
+## One flying bit of a style (a leaf, a star, a coin...).
+func _bit(shape: String, skin: String, p: Vector3, size: float, vel: Vector3, life: float, grow := 0.0, grav := 0.0, spin := 0.0) -> void:
+	var mi := Attacks.node(shape, skin, size)
+	mi.position = p
+	mi.rotation.y = rng.randf() * TAU if spin or shape in ["ghost", "fish"] else 0.0
+	add_child(mi)
+	parts.append({"n": mi, "vel": vel, "life": life, "max": life, "grow": grow, "grav": grav, "spin": spin, "sc": mi.scale})
+
+
+## The style's burst at p: `spec` is one of Attacks.BURSTS, `k` its size.
+func burst(spec: Array, skin: String, p: Vector3, k := 1.0) -> void:
+	if p.distance_to(P.pos()) > FX_FAR:
+		return
+	for e in spec:
+		for i in int(e[1]):
+			var sp: float = e[3]
+			var up: float = e[4]
+			var vel := Vector3(rng.randf_range(-sp, sp), rng.randf_range(up * 0.5, up), rng.randf_range(-sp, sp))
+			_bit(e[0], skin, p, float(e[2]) * k * (rng.randf_range(0.75, 1.2) if int(e[1]) > 1 else 1.0), vel, e[5], e[6], e[7], e[8])
+
+
+## Turns a projectile along its way and leaves its trail behind it.
+func _fly(n: Node3D, skin: String, before: Vector3, p: Vector3, t: float, dt: float) -> void:
+	var dir := p - before
+	if dir.length_squared() > 1e-6:
+		Attacks.turn(n, dir, t)
+	var tr: String = n.get_meta("trail", "")
+	if tr == "" or p.distance_to(P.pos()) > FX_FAR:
+		return
+	var wait: float = n.get_meta("tr", 0.0) - dt
+	if wait <= 0:
+		wait = 0.045
+		_bit(tr, skin, p, n.scale.x * 0.42, Vector3(rng.randf_range(-0.4, 0.4), 0.3, rng.randf_range(-0.4, 0.4)), 0.4, 0, 0, 4.0)
+	n.set_meta("tr", wait)
 
 
 ## Fires every loaded battery that has the foe in its arc. `ammo` (player only) pays a ball
@@ -960,7 +1004,7 @@ func _update_boarders(dt: float) -> void:
 			if sw > 0.92 and bd.spark <= 0:
 				bd.spark = 0.4
 				var tip := n.position + lunge * 0.55 + Vector3(0, 0.9, 0)
-				_part(_puff_mesh, Color8(0xff, 0xe8, 0xa0), tip, Vector3.ONE * 0.12, Vector3(rng.randf_range(-1, 1), 1.5, rng.randf_range(-1, 1)), 0.25, 0.5, 4)
+				burst(Attacks.hit_of(skin_of(A)), skin_of(A), tip, 0.8)
 			bd.spark -= dt
 
 
@@ -977,6 +1021,7 @@ var shot_count := {"balle": 0, "grenade": 0}
 ## stays in the guns and the melee.
 func _crew_fire(b: Boat, men: Array, foe: Boat, t: float, mode: String) -> void:
 	var fierce := 1.0 if mode == "fight" else 1.8
+	var skin := skin_of(b)
 	var d := b.xz().distance_to(foe.xz())
 	for n: Node3D in men:
 		if not n.visible:
@@ -1006,23 +1051,21 @@ func _crew_fire(b: Boat, men: Array, foe: Boat, t: float, mode: String) -> void:
 			if d > BOMB_RANGE or combat.has("board"):
 				continue
 			var from := n.global_transform * Vector3(0.2, 1.2, 0.2)
-			var mi := Models.instance(_ball_mesh, _lit_mat(Color8(0x1e, 0x20, 0x22)), false)
-			mi.scale = Vector3.ONE * 0.8
+			var mi := Attacks.projectile(skin, "grenade")
 			add_child(mi)
-			shots.append({"n": mi, "from": from, "to": to, "t": 0.0, "dur": 0.55 + d * 0.025, "arc": 1.5 + d * 0.12, "k": "grenade"})
+			shots.append({"n": mi, "from": from, "to": to, "t": 0.0, "dur": 0.55 + d * 0.025, "arc": 1.5 + d * 0.12, "k": "grenade", "skin": skin})
 			shot_count.grenade += 1
 		else:
 			if d > SHOT_RANGE:
 				continue
 			var from := n.global_transform * Vector3(0.2, 0.75, 0.75 if k == "fusil" else 0.45)
-			# a streak of light (a musket ball seen in flight)
-			var mi := Models.instance(_ball_mesh, Models.flat_mat(Color8(0xff, 0xe6, 0x9a)), false)
-			mi.scale = Vector3(0.5, 0.5, 2.4)
+			# slower than a real ball, so that what flies can be seen
+			var mi := Attacks.projectile(skin, k)
+			mi.position = from
 			add_child(mi)
-			mi.look_at_from_position(from, to, Vector3.UP)
-			shots.append({"n": mi, "from": from, "to": to, "t": 0.0, "dur": 0.08 + d / 70.0, "arc": 0.15, "k": "balle"})
+			shots.append({"n": mi, "from": from, "to": to, "t": 0.0, "dur": 0.12 + d / 32.0, "arc": 0.3, "k": "balle", "skin": skin})
 			shot_count.balle += 1
-			puff(from, Color8(0xee, 0xee, 0xe8), 2, 0.22, 0.4, 0.8, 0.6)
+			puff(from, Looks.of(skin).trail, 2, 0.2, 0.4, 0.8, 0.5)
 
 
 func _update_shots(dt: float) -> void:
@@ -1032,22 +1075,16 @@ func _update_shots(dt: float) -> void:
 		var k := minf(1.0, sh.t / sh.dur)
 		var p: Vector3 = sh.from.lerp(sh.to, k)
 		p.y += sin(PI * k) * sh.arc
+		_fly(sh.n, sh.skin, sh.n.position if sh.t > dt else sh.from, p, sh.t, dt)
 		sh.n.position = p
-		if sh.k == "grenade":
-			sh.n.rotation.x += dt * 9.0
-			if rng.randf() < 0.5:
-				_part(_puff_mesh, Color8(0xff, 0xa8, 0x3a), p + Vector3(0, 0.15, 0), Vector3.ONE * 0.08, Vector3.ZERO, 0.2, 0, 0)
 		if k >= 1:
 			sh.n.queue_free()
 			shots.remove_at(i)
 			if sh.k == "grenade":
-				# the burst: a flash of fire, then smoke and splinters
-				_part(_puff_mesh, Color8(0xff, 0xc0, 0x50), sh.to, Vector3.ONE * 0.4, Vector3(0, 1, 0), 0.25, 2.0, 0)
-				puff(sh.to, Color8(0xff, 0x8a, 0x3a), 4, 0.4, 2.0, 2.0, 0.5)
-				puff(sh.to, Color8(0x5c, 0x5f, 0x5d), 4, 0.5, 1.2, 1.6, 1.1)
-				debris(sh.to, 3)
+				burst(Attacks.BURSTS[Attacks.of(sh.skin).burst], sh.skin, sh.to, 0.8)
+				debris(sh.to, 2)
 			else:
-				_part(_puff_mesh, Color8(0xd8, 0xc8, 0xa8), sh.to, Vector3.ONE * 0.12, Vector3(0, 1.2, 0), 0.35, 0.8, 0)
+				burst(Attacks.hit_of(sh.skin), sh.skin, sh.to, 0.9)
 
 
 func _update_boarding(e: Boat, dt: float) -> void:
@@ -1071,8 +1108,8 @@ func _update_boarding(e: Boat, dt: float) -> void:
 		# over the deck where the swords cross (the rope stays clear to be seen)
 		var mid := e.pos() if bd.by else P.pos()
 		# our side's blows in our style's colours (powder snow, embers, leaves, sparks...)
-		var col: Color = Looks.of(str(s.skin)).trail if rng.randf() < 0.6 else Color8(0xe8, 0xe2, 0xd0)
-		puff(Vector3(mid.x + rng.randf_range(-1.2, 1.2), 2.0, mid.z + rng.randf_range(-1.2, 1.2)), col, 2, 0.22, 0.6, 1.0, 0.5)
+		var sk := skin_of(P) if rng.randf() < 0.6 else e.skin
+		burst(Attacks.hit_of(sk), sk, Vector3(mid.x + rng.randf_range(-1.2, 1.2), 2.0, mid.z + rng.randf_range(-1.2, 1.2)))
 	if Rules.alive_count(bd.theirs) == 0:
 		boarding_won(e)
 	elif Rules.alive_count(bd.mine) == 0:
@@ -1204,6 +1241,7 @@ func _update_balls(dt: float) -> void:
 		var k := minf(1.0, b.t / b.dur)
 		var p: Vector3 = b.from.lerp(b.to, k)
 		p.y = lerpf(b.from.y, 1.2, k) + sin(PI * k) * BALL_ARC
+		_fly(b.n, b.skin, b.n.position if b.t > dt else b.from, p, b.t, dt)
 		b.n.position = p
 		if k >= 1:
 			b.n.queue_free()
@@ -1213,13 +1251,18 @@ func _update_balls(dt: float) -> void:
 			var up := alive if t.is_player else (t.state != "sink" and enemies.has(t))
 			if up and Vector2(tp.x - b.to.x, tp.z - b.to.z).length() < 3.4:
 				hurt(t, b.dmg, b.by_player, b.get("src"))
-				debris(Vector3(tp.x, 1.2, tp.z), 5)
-				puff(Vector3(tp.x, 1.5, tp.z), Color8(0x5c, 0x5f, 0x5d), 3, 0.5, 1, 1.5, 1)
+				debris(Vector3(tp.x, 1.2, tp.z), 3)
+				# a volley's balls land together: the first bursts in full, the others small
+				var full := time - _burst_t > 0.12
+				_burst_t = time if full else _burst_t
+				burst(Attacks.BURSTS[Attacks.of(b.skin).burst] if full else Attacks.hit_of(b.skin), b.skin,
+					Vector3(tp.x, 1.6, tp.z) + Vector3(rng.randf_range(-0.8, 0.8), 0, rng.randf_range(-0.8, 0.8)))
 			else:
 				if on_island(b.to):
 					puff(Vector3(b.to.x, 1.2, b.to.z), Color8(0xc9, 0xbf, 0xa4), 4, 0.6, 1.2, 1.4, 1.0)
 				else:
 					splash(b.to)
+				burst(Attacks.hit_of(b.skin), b.skin, Vector3(b.to.x, 0.9, b.to.z))
 
 
 # ---------------------------------------------------------------- combat
@@ -1401,7 +1444,7 @@ func open_port() -> void:
 		var names := []
 		for sk in fresh:
 			names.append(sk.name)
-		hud.toast("Nouveau style débloqué : %s ! Voyez le Chantier." % ", ".join(names), "gold")
+		hud.toast("Nouveau skin débloqué : %s ! Voyez l'onglet Skins." % ", ".join(names), "gold")
 
 
 ## After buying something at the port: rebuild what shows it, and save.

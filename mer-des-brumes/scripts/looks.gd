@@ -1,164 +1,97 @@
 class_name Looks
 extends RefCounted
-## The colours and shapes of each ship style (Rules.SKINS): the hull, the sails, the crew's
-## clothes and hats, their weapons and the balls the guns fire. Models and Crew read them here.
+## The colours of each ship style (Rules.SKINS): the hull, the sails, the crew's clothes and hats,
+## the metal of their weapons. Written short (hex, in KEYS order) and spread into full looks by
+## `of`. What each style fires, throws and swings is in Attacks; its deck ornaments in Skins.
+## Bright, two or three frank colours a style, never pure black (2026-12-25).
 
-const C := {
-	"classique": {
-		"hull": Color8(0x7a, 0x52, 0x34), "band": Color8(0xc9, 0x9a, 0x3e), "wale": Color8(0x3a, 0x2a, 0x20),
-		"bottom": Color8(0x4a, 0x2e, 0x22), "deck": Color8(0xa8, 0x80, 0x56), "wood": Color8(0x5e, 0x45, 0x32),
-		"sail": Color8(0xe9, 0xe4, 0xd8), "sail2": Color8(0xdc, 0xd5, 0xc4), "trim": Color8(0xb4, 0x53, 0x2f),
-		"flag": Color8(0x22, 0x22, 0x24), "emblem": Color8(0xf0, 0xec, 0xe2), "iron": Color8(0x2d, 0x31, 0x34),
-		"glow": Color8(0xff, 0xd2, 0x7a), "rope": Color8(0x4a, 0x3c, 0x2e),
-		"ball": Color8(0x24, 0x28, 0x2a), "ball_glow": false, "ball_size": 1.0, "trail": Color8(0xd8, 0xdc, 0xd9),
-		"blade": Color8(0xd5, 0xdb, 0xde), "blade_shape": "steel", "pistol": Color8(0x3a, 0x34, 0x30),
-		"musket": Color8(0x6b, 0x4a, 0x30), "bomb": Color8(0x1e, 0x20, 0x22), "spark": Color8(0xff, 0xa8, 0x3a),
-		"skin": Color8(0xd9, 0xb0, 0x8c), "pants": Color8(0x4a, 0x3f, 0x36), "boots": Color8(0x2a, 0x22, 0x1c),
-		"hat": "",
-		"crew": {
-			"sabre": [Color8(0xee, 0xe6, 0xd2), Color8(0xb8, 0x3a, 0x2e)],      # shirt, bandana/sash
-			"pistolet": [Color8(0x8a, 0x5a, 0x3a), Color8(0x2e, 0x2a, 0x28)],   # vest, hat
-			"fusil": [Color8(0x3e, 0x55, 0x6e), Color8(0x24, 0x24, 0x26)],      # coat, hat
-			"grenade": [Color8(0x8a, 0x2e, 0x2a), Color8(0x2a, 0x2c, 0x34)],    # coat, mitre
-			"capitaine": [Color8(0x6e, 0x1e, 0x24), Color8(0x1c, 0x1c, 0x1e)],  # coat, tricorn
-		},
-	},
-	"glace": {
-		"hull": Color8(0xb9, 0xd4, 0xe0), "band": Color8(0x7f, 0xb6, 0xd6), "wale": Color8(0x6b, 0x8f, 0xa8),
-		"bottom": Color8(0x5e, 0x7d, 0x92), "deck": Color8(0xe6, 0xf0, 0xf4), "wood": Color8(0x8d, 0xa7, 0xb8),
-		"sail": Color8(0xf4, 0xf9, 0xfc), "sail2": Color8(0xd6, 0xe8, 0xf2), "trim": Color8(0x6f, 0xa8, 0xd4),
-		"flag": Color8(0x4f, 0x86, 0xb4), "emblem": Color8(0xff, 0xff, 0xff), "iron": Color8(0x9c, 0xc4, 0xde),
-		"glow": Color8(0xbf, 0xf2, 0xff), "rope": Color8(0xa8, 0xc0, 0xcc),
-		"ball": Color8(0xf6, 0xfa, 0xfc), "ball_glow": false, "ball_size": 1.7, "trail": Color8(0xf4, 0xf8, 0xfa),
-		"blade": Color8(0xa8, 0xe4, 0xf8), "blade_shape": "shard", "pistol": Color8(0xd8, 0xee, 0xf8),
-		"musket": Color8(0x9c, 0xc4, 0xde), "bomb": Color8(0xfa, 0xfc, 0xff), "spark": Color8(0xc8, 0xf0, 0xff),
-		"skin": Color8(0xe8, 0xc4, 0xa8), "pants": Color8(0x50, 0x66, 0x7a), "boots": Color8(0xe8, 0xee, 0xf0),
-		"hat": "fur",
-		"crew": {
-			"sabre": [Color8(0xe6, 0xee, 0xf2), Color8(0x6f, 0xa8, 0xd4)],
-			"pistolet": [Color8(0x8f, 0xb8, 0xd2), Color8(0xf4, 0xf8, 0xfa)],
-			"fusil": [Color8(0x5a, 0x80, 0xa0), Color8(0xf4, 0xf8, 0xfa)],
-			"grenade": [Color8(0x3f, 0x62, 0x86), Color8(0xf4, 0xf8, 0xfa)],
-			"capitaine": [Color8(0x2c, 0x4c, 0x72), Color8(0xf4, 0xf8, 0xfa)],
-		},
-	},
-	"volcan": {
-		"hull": Color8(0x2e, 0x2a, 0x2a), "band": Color8(0xff, 0x6a, 0x1a), "wale": Color8(0x1a, 0x18, 0x18),
-		"bottom": Color8(0x20, 0x1c, 0x1c), "deck": Color8(0x4a, 0x40, 0x3c), "wood": Color8(0x26, 0x22, 0x22),
-		"sail": Color8(0x8e, 0x2a, 0x1c), "sail2": Color8(0x6e, 0x22, 0x18), "trim": Color8(0xff, 0x8a, 0x2a),
-		"flag": Color8(0x1a, 0x16, 0x16), "emblem": Color8(0xff, 0x7a, 0x22), "iron": Color8(0x18, 0x16, 0x16),
-		"glow": Color8(0xff, 0x7a, 0x1e), "rope": Color8(0x30, 0x28, 0x26),
-		"ball": Color8(0xff, 0x7a, 0x1e), "ball_glow": true, "ball_size": 1.4, "trail": Color8(0x4a, 0x40, 0x3e),
-		"blade": Color8(0xff, 0x6a, 0x1a), "blade_shape": "steel", "pistol": Color8(0x26, 0x22, 0x22),
-		"musket": Color8(0x2e, 0x2a, 0x2a), "bomb": Color8(0xff, 0x5a, 0x14), "spark": Color8(0xff, 0xe0, 0x6a),
-		"skin": Color8(0xc4, 0x8c, 0x6a), "pants": Color8(0x26, 0x22, 0x22), "boots": Color8(0x14, 0x12, 0x12),
-		"hat": "",
-		"crew": {
-			"sabre": [Color8(0x3a, 0x30, 0x2e), Color8(0xff, 0x6a, 0x1a)],
-			"pistolet": [Color8(0x6e, 0x22, 0x18), Color8(0x1a, 0x16, 0x16)],
-			"fusil": [Color8(0x4a, 0x2a, 0x22), Color8(0x1a, 0x16, 0x16)],
-			"grenade": [Color8(0xb0, 0x3a, 0x1a), Color8(0x1a, 0x16, 0x16)],
-			"capitaine": [Color8(0x1e, 0x1a, 0x1a), Color8(0xb0, 0x2a, 0x14)],
-		},
-	},
-	"foret": {
-		"hull": Color8(0x5e, 0x5a, 0x34), "band": Color8(0x6f, 0x9a, 0x44), "wale": Color8(0x3e, 0x3a, 0x22),
-		"bottom": Color8(0x3a, 0x34, 0x22), "deck": Color8(0x8e, 0x7a, 0x4c), "wood": Color8(0x5a, 0x44, 0x2c),
-		"sail": Color8(0x9c, 0xc0, 0x6a), "sail2": Color8(0x86, 0xac, 0x58), "trim": Color8(0x4e, 0x7a, 0x34),
-		"flag": Color8(0x3e, 0x62, 0x2c), "emblem": Color8(0xd8, 0xe8, 0x9a), "iron": Color8(0x4a, 0x3a, 0x26),
-		"glow": Color8(0xe8, 0xf0, 0x8a), "rope": Color8(0x5c, 0x6e, 0x32),
-		"ball": Color8(0x7a, 0x52, 0x2a), "ball_glow": false, "ball_size": 1.4, "trail": Color8(0x9a, 0xb4, 0x6a),
-		"blade": Color8(0x8a, 0x64, 0x3a), "blade_shape": "thorn", "pistol": Color8(0x5a, 0x44, 0x2c),
-		"musket": Color8(0x6a, 0x50, 0x30), "bomb": Color8(0x7a, 0x52, 0x2a), "spark": Color8(0x8c, 0xc8, 0x4a),
-		"skin": Color8(0xd2, 0xa6, 0x80), "pants": Color8(0x4a, 0x3c, 0x26), "boots": Color8(0x3a, 0x2a, 0x1a),
-		"hat": "hood",
-		"crew": {
-			"sabre": [Color8(0x6a, 0x8a, 0x3c), Color8(0x4a, 0x6a, 0x2a)],
-			"pistolet": [Color8(0x7a, 0x5e, 0x36), Color8(0x4e, 0x7a, 0x34)],
-			"fusil": [Color8(0x4e, 0x6a, 0x34), Color8(0x3a, 0x52, 0x26)],
-			"grenade": [Color8(0x5a, 0x48, 0x2a), Color8(0x6f, 0x9a, 0x44)],
-			"capitaine": [Color8(0x3a, 0x5a, 0x2a), Color8(0x5a, 0x44, 0x2c)],
-		},
-	},
-	"magie": {
-		"hull": Color8(0x4e, 0x36, 0x7a), "band": Color8(0xe0, 0xa8, 0xff), "wale": Color8(0x2e, 0x20, 0x4a),
-		"bottom": Color8(0x26, 0x1c, 0x3a), "deck": Color8(0x7a, 0x62, 0x9a), "wood": Color8(0x3a, 0x2a, 0x56),
-		"sail": Color8(0xd8, 0xc8, 0xf4), "sail2": Color8(0xc0, 0xa8, 0xea), "trim": Color8(0x8a, 0x4a, 0xd8),
-		"flag": Color8(0x2a, 0x1e, 0x4a), "emblem": Color8(0xff, 0xe0, 0x7a), "iron": Color8(0x2e, 0x24, 0x44),
-		"glow": Color8(0xd0, 0x8a, 0xff), "rope": Color8(0xb4, 0x9a, 0xd8),
-		"ball": Color8(0xe0, 0x6a, 0xff), "ball_glow": true, "ball_size": 1.3, "trail": Color8(0xe8, 0xc8, 0xff),
-		"blade": Color8(0xd8, 0xa0, 0xff), "blade_shape": "wand", "pistol": Color8(0x6a, 0x3a, 0xa8),
-		"musket": Color8(0x5a, 0x3a, 0x8a), "bomb": Color8(0xb0, 0x4a, 0xff), "spark": Color8(0xff, 0xe0, 0x7a),
-		"skin": Color8(0xe0, 0xbc, 0x9c), "pants": Color8(0x2e, 0x24, 0x44), "boots": Color8(0x1e, 0x18, 0x2c),
-		"hat": "wizard",
-		"crew": {
-			"sabre": [Color8(0x7a, 0x4a, 0xb8), Color8(0x5a, 0x34, 0x8e)],
-			"pistolet": [Color8(0x4a, 0x5a, 0xb0), Color8(0x34, 0x3e, 0x86)],
-			"fusil": [Color8(0x3a, 0x7a, 0x9a), Color8(0x26, 0x56, 0x6e)],
-			"grenade": [Color8(0xa0, 0x3a, 0x8a), Color8(0x72, 0x26, 0x62)],
-			"capitaine": [Color8(0x2a, 0x1e, 0x4a), Color8(0x1c, 0x14, 0x34)],
-		},
-	},
-	"abysses": {
-		"hull": Color8(0x2e, 0x56, 0x5a), "band": Color8(0xe8, 0x7a, 0x6a), "wale": Color8(0x1e, 0x3a, 0x3e),
-		"bottom": Color8(0x1a, 0x2e, 0x30), "deck": Color8(0x5a, 0x7a, 0x72), "wood": Color8(0x2a, 0x40, 0x40),
-		"sail": Color8(0x6a, 0x9a, 0x84), "sail2": Color8(0x56, 0x84, 0x70), "trim": Color8(0xe8, 0x7a, 0x6a),
-		"flag": Color8(0x14, 0x2a, 0x2c), "emblem": Color8(0x9a, 0xf0, 0xd8), "iron": Color8(0x1e, 0x2e, 0x30),
-		"glow": Color8(0x7a, 0xff, 0xd2), "rope": Color8(0x3e, 0x5e, 0x4e),
-		"ball": Color8(0x1a, 0x24, 0x2a), "ball_glow": false, "ball_size": 1.2, "trail": Color8(0x9a, 0xd8, 0xc8),
-		"blade": Color8(0xf0, 0x8a, 0x78), "blade_shape": "coral", "pistol": Color8(0x2a, 0x40, 0x40),
-		"musket": Color8(0x2e, 0x56, 0x5a), "bomb": Color8(0x14, 0x18, 0x1e), "spark": Color8(0x7a, 0xff, 0xd2),
-		"skin": Color8(0xa8, 0xc4, 0xb4), "pants": Color8(0x1e, 0x3a, 0x3e), "boots": Color8(0x14, 0x24, 0x26),
-		"hat": "",
-		"crew": {
-			"sabre": [Color8(0x5a, 0x8a, 0x84), Color8(0xe8, 0x7a, 0x6a)],
-			"pistolet": [Color8(0x3e, 0x6a, 0x6e), Color8(0x14, 0x2a, 0x2c)],
-			"fusil": [Color8(0x2e, 0x56, 0x5a), Color8(0x14, 0x2a, 0x2c)],
-			"grenade": [Color8(0x6a, 0x4a, 0x6a), Color8(0x14, 0x2a, 0x2c)],
-			"capitaine": [Color8(0x14, 0x2a, 0x2c), Color8(0xe8, 0x7a, 0x6a)],
-		},
-	},
+const KEYS := ["hull", "band", "sail", "sail2", "trim", "deck", "wood", "iron", "glow", "flag", "emblem", "trail", "blade"]
+const CREW_KINDS := ["sabre", "pistolet", "fusil", "grenade", "capitaine"]
+
+## c: colours in KEYS order. crew: a shirt/coat and a hat/sash for each of CREW_KINDS.
+## men: skin, trousers, boots. hat: "" gives each kind its own; else one of Crew's or Attacks'.
+const T := {
+	"classique": {"c": "9a5f34 e8b03e f6efdf eadfc6 d8552f c8955c 6e4a30 3c4452 ffd66e 2c3350 fff6e6 e6eaea dfe8ee",
+		"men": "e8b48a 5a4a3e 3a2a22", "hat": "", "crew": "fff0d8 e0402e b06a3a 3a3038 4272a8 2e3450 b83a30 343c58 9a2430 2a2c44"},
+	"foret": {"c": "7a7434 8ccf46 a8d85e 8cc248 5a9a34 b08e50 6e4e2c 5a4428 f4f884 4a8a30 f0f8a0 a4d060 a8743a",
+		"men": "e0b088 5e4a2c 46321e", "hat": "hood", "crew": "86b43c 5a8a2a 96703a 5a9a34 5a8a38 42682a 6e562e 86c048 40762e 6e4e2c"},
+	"glace": {"c": "a8daf2 5ab4f0 ffffff d2effc 58a8ec e8f6fc 88b4d2 8ccaf0 c4f8ff 4a96dc ffffff ffffff 9ce8ff",
+		"men": "f0c8a8 5478a0 eef6fa", "hat": "fur", "crew": "ecf6fc 58a8ec 90ccf0 ffffff 4e90cc ffffff 3a6cb0 ffffff 2a54a0 ffffff"},
+	"magie": {"c": "7040c0 f0b0ff e4d0ff c8a4fa 9c4af0 9c7ccc 5434a0 4a3890 dc8cff 3c2490 ffe46a f0c4ff dca0ff",
+		"men": "ecc09c 3c2c74 2c2050", "hat": "wizard", "crew": "9450e0 6a38b4 5068dc 3a48ac 3a9cc8 266c94 d044ac 942c7c 3a2488 28185c"},
+	"abysses": {"c": "1f8088 ff7c68 5cc8a8 44ac90 ff7c68 6aa89c 28605e 245058 7affd8 14505c a0ffe4 9cecdc ff8c78",
+		"men": "a4d8c4 1c545c 163c44", "hat": "", "crew": "5cb4ac ff7c68 3e8c94 164a54 28747c 164a54 9458a0 164a54 14505c ff7c68"},
+	"volcan": {"c": "4a3438 ff6a1a d83820 b02a1c ffa02c 6c5048 3c2a30 34282e ff8a1e 3a2028 ffa030 6a5450 ff7a1a",
+		"men": "d89468 3c2c30 281e24", "hat": "", "crew": "5a3e3c ff6a1a a83020 34242a 743a2c 34242a e04a1c 34242a 3a262c d83018"},
+	"festin": {"c": "e8b05a e84032 fff4dc ffd9a0 e84032 f4d08c c07a38 b8c4cc ffe27a e84032 fff4dc ffe8b8 e8a850",
+		"men": "f0b890 f6f2ea 6a4030", "hat": "chef", "crew": "ffffff e84032 6cc04a ffffff ff9c34 ffffff e84032 ffffff ffffff ffd24a"},
+	"cirque": {"c": "e8343c ffd23c fff6e4 e8343c 2f8ce8 f6d8a0 3a70d0 4a5ab0 fff08a 2f8ce8 ffd23c ffe48a ffd23c",
+		"men": "ffdcc0 3a70d0 e8343c", "hat": "clown", "crew": "ffd23c e8343c 2f8ce8 ffd23c 44c46a e8343c ff7ab8 2f8ce8 e8343c ffd23c"},
+	"viking": {"c": "a8622e 3f7fc0 f8eedc d03a34 e8b040 c89458 74482a 8494a4 ffd06a d03a34 f8eedc e8e4dc cdd9e2",
+		"men": "f2c09a 6a5240 4c3626", "hat": "horns", "crew": "3f7fc0 98a6b4 a86a3a 98a6b4 5a8c50 98a6b4 d03a34 98a6b4 8a3a30 e8b040"},
+	"bonbon": {"c": "ff8cc4 ffffff ffe0f0 ffb0d8 5cd8e0 ffe6b8 e85aa0 b06ae0 fff2a0 5cd8e0 ffffff ffd0e8 ff5a8c",
+		"men": "ffd4b8 b06ae0 7a3a9c", "hat": "candy", "crew": "ffffff ff5a8c 8ce8d0 ff8cc4 c090f8 fff08a ffb84a 5cd8e0 ff5a9c ffffff"},
+	"pharaon": {"c": "f0c868 2c6cd0 fff2cc f8d880 1ea0a0 f8e0a4 c08a3c d49c30 fff08c 2c6cd0 ffd84a f4dca0 ffcc3c",
+		"men": "b87a4c fff4e0 c08a3c", "hat": "nemes", "crew": "fff4e0 2c6cd0 1ea0a0 ffcc3c 2c6cd0 ffcc3c e06a34 fff4e0 ffcc3c 2c6cd0"},
+	"samourai": {"c": "c42c34 34305c fff0ee ffc4d0 f0b840 e0a870 34305c 4a4a74 ffc05a c42c34 ffffff ffc4d8 e4eef6",
+		"men": "f4c8a0 34305c 28244a", "hat": "kasa", "crew": "34305c e8c480 fff0ee e8c480 c42c34 e8c480 5c4a9c e8c480 c42c34 f0b840"},
+	"vapeur": {"c": "b8643a f0b84a e8d8b8 d8bc8c 3a8c84 a87c50 7c4a30 d08c44 8cfff0 5a3c34 f0b84a e8e4dc f0b84a",
+		"men": "ecb890 5a4438 3c2a24", "hat": "goggles", "crew": "e8d8b8 b8643a 7a5038 5a3c34 3a8c84 5a3c34 a84a34 5a3c34 5a3c34 b8643a"},
+	"squelette": {"c": "5c5070 fbf2dc 8c7ca8 7a6a98 fbf2dc 8a7c9c fbf2dc e8dcc0 a4ff6a 3c3454 fbf2dc e8e0d0 fbf2dc",
+		"men": "fbf2dc fbf2dc e8dcc0", "hat": "skull", "crew": "5c5070 a43c5c 7a6a98 3c3454 4c6c8c 3c3454 8c4a7c 3c3454 3c3454 a4ff6a"},
+	"fantome": {"c": "7ccfc4 e4fff8 dcfff6 b0f0e4 3cb8a8 a8e4da 5cA89c 4c8c88 9cfff0 3cb8a8 f4fffc c4fff2 b4fff0",
+		"men": "d4fff4 8cdcd0 6cc0b4", "hat": "sheet", "crew": "c0f8ec 9cecdc a8e8f8 88d0e8 c4d8ff a0b8f0 d8c8ff b4a0f0 eafffa 3cb8a8"},
+	"orage": {"c": "3c5cb0 ffe03c 8ca4e8 6c84d4 ffe03c 6c88c8 34488c 5468b4 fff48a 2c3c84 ffe03c d0dcff fff04a",
+		"men": "f0c4a0 2c3c84 28346c", "hat": "storm", "crew": "5c84e0 ffe03c 4a68c0 c4d0f0 7c5cd0 c4d0f0 3cA0e0 c4d0f0 2c3c84 ffe03c"},
+	"cosmos": {"c": "38308c 4ce4f4 5c4cc4 4a3cac ff62c4 6c64b8 2c2870 8c94d8 7cf0ff 28206c ffe66a b48cff 5cf4ff",
+		"men": "a8f0a0 e8ecff ff62c4", "hat": "bubble", "crew": "e8ecff ff62c4 e8ecff 4ce4f4 c8ccff ffb03c c8ccff b48cff ffffff ffe66a"},
+	"or": {"c": "ffd64a fff4b4 fff2c0 ffe07c e02c50 ffe69a f4bc3c ffcc48 fff6b0 e02c50 ffe46a fff0a0 ffd84a", "finish": "metal",
+		"men": "f0c090 fff6e0 e8a020", "hat": "crown", "crew": "fff6e0 ffc22e e02c50 ffc22e 7c3cc0 ffc22e 2c6cd0 ffc22e e02c50 ffd84a"},
+	"emeraude": {"c": "1cd07c b0ffd0 58e0a4 2cbc80 e8fff2 3ce08c 08a058 10b468 b4ffd8 08985a f0fff6 90ffc4 58ffac", "finish": "gem",
+		"men": "a0f8c8 0c9c58 088048", "hat": "gem", "crew": "e8fff2 12c46c 48e898 0c9c58 1cc47c 0c9c58 0c9c68 7cffc0 08804c b0ffd0"},
 	# not styles the player unlocks: the looks of the king's corsairs and of the merchants
-	"royal": {
-		"hull": Color8(0x2c, 0x3d, 0x5a), "band": Color8(0xd2, 0xa8, 0x48), "wale": Color8(0x1c, 0x26, 0x38),
-		"bottom": Color8(0x22, 0x2a, 0x34), "deck": Color8(0xb0, 0x8e, 0x62), "wood": Color8(0x4a, 0x3a, 0x2e),
-		"sail": Color8(0xf6, 0xf3, 0xea), "sail2": Color8(0xe8, 0xe4, 0xd8), "trim": Color8(0x34, 0x5a, 0x9a),
-		"flag": Color8(0xf6, 0xf3, 0xea), "emblem": Color8(0xd2, 0xa8, 0x48), "iron": Color8(0x2d, 0x31, 0x34),
-		"glow": Color8(0xff, 0xd2, 0x7a), "rope": Color8(0x4a, 0x3c, 0x2e),
-		"ball": Color8(0x24, 0x28, 0x2a), "ball_glow": false, "ball_size": 1.0, "trail": Color8(0xd8, 0xdc, 0xd9),
-		"blade": Color8(0xe4, 0xe8, 0xea), "blade_shape": "steel", "pistol": Color8(0x3a, 0x34, 0x30),
-		"musket": Color8(0x6b, 0x4a, 0x30), "bomb": Color8(0x1e, 0x20, 0x22), "spark": Color8(0xff, 0xa8, 0x3a),
-		"skin": Color8(0xd9, 0xb0, 0x8c), "pants": Color8(0xee, 0xea, 0xde), "boots": Color8(0x1c, 0x1c, 0x1e),
-		"hat": "tricorn",
-		"crew": {
-			"sabre": [Color8(0x2e, 0x4e, 0x8c), Color8(0x1c, 0x1c, 0x22)],
-			"pistolet": [Color8(0x2e, 0x4e, 0x8c), Color8(0x1c, 0x1c, 0x22)],
-			"fusil": [Color8(0x2e, 0x4e, 0x8c), Color8(0x1c, 0x1c, 0x22)],
-			"grenade": [Color8(0x2e, 0x4e, 0x8c), Color8(0x1c, 0x1c, 0x22)],
-			"capitaine": [Color8(0x1e, 0x30, 0x5c), Color8(0x1c, 0x1c, 0x22)],
-		},
-	},
-	"negoce": {
-		"hull": Color8(0x9a, 0x6e, 0x40), "band": Color8(0x3f, 0x74, 0x5c), "wale": Color8(0x4a, 0x34, 0x22),
-		"bottom": Color8(0x4a, 0x36, 0x26), "deck": Color8(0xc0, 0x98, 0x66), "wood": Color8(0x6a, 0x4e, 0x36),
-		"sail": Color8(0xee, 0xde, 0xb4), "sail2": Color8(0xd6, 0x9a, 0x56), "trim": Color8(0x3f, 0x74, 0x5c),
-		"flag": Color8(0x3f, 0x74, 0x5c), "emblem": Color8(0xe0, 0xb4, 0x5a), "iron": Color8(0x2d, 0x31, 0x34),
-		"glow": Color8(0xff, 0xd2, 0x7a), "rope": Color8(0x5a, 0x48, 0x34),
-		"ball": Color8(0x24, 0x28, 0x2a), "ball_glow": false, "ball_size": 1.0, "trail": Color8(0xd8, 0xdc, 0xd9),
-		"blade": Color8(0xd5, 0xdb, 0xde), "blade_shape": "steel", "pistol": Color8(0x3a, 0x34, 0x30),
-		"musket": Color8(0x6b, 0x4a, 0x30), "bomb": Color8(0x1e, 0x20, 0x22), "spark": Color8(0xff, 0xa8, 0x3a),
-		"skin": Color8(0xd9, 0xb0, 0x8c), "pants": Color8(0x6a, 0x5a, 0x48), "boots": Color8(0x3a, 0x2c, 0x22),
-		"hat": "brim",
-		"crew": {
-			"sabre": [Color8(0xe8, 0xdc, 0xbc), Color8(0x3f, 0x74, 0x5c)],
-			"pistolet": [Color8(0xc8, 0xa0, 0x6a), Color8(0x3f, 0x74, 0x5c)],
-			"fusil": [Color8(0xc8, 0xa0, 0x6a), Color8(0x3f, 0x74, 0x5c)],
-			"grenade": [Color8(0xc8, 0xa0, 0x6a), Color8(0x3f, 0x74, 0x5c)],
-			"capitaine": [Color8(0x3f, 0x5c, 0x4c), Color8(0x2a, 0x24, 0x1e)],
-		},
-	},
+	"royal": {"c": "2f5cb8 f4c040 ffffff eaf0f8 3a7ae0 d8a468 5c4636 3c4452 ffd66e ffffff f4c040 e6eaea eaf0f4",
+		"men": "e8b48a fbf6ea 2c3048", "hat": "tricorn", "crew": "3a6cd0 2a2c44 3a6cd0 2a2c44 3a6cd0 2a2c44 3a6cd0 2a2c44 24449c 2a2c44"},
+	"negoce": {"c": "c88444 3aa078 fff0c4 f0b058 3aa078 e8b470 805634 3c4452 ffd66e 3aa078 f8cc5c e6eaea dfe8ee",
+		"men": "e8b48a 80684e 4c3628", "hat": "brim", "crew": "fff0d0 3aa078 e0b470 3aa078 e0b470 3aa078 e0b470 3aa078 3a7c60 3a3028"},
 }
 
+static var _full := {}
 
+
+static func has(k: String) -> bool:
+	return T.has(k)
+
+
+## The full look of a style: every key Models and Crew read.
 static func of(k: String) -> Dictionary:
-	return C.get(k, C.classique)
+	if not T.has(k):
+		k = "classique"
+	if _full.has(k):
+		return _full[k]
+	var t: Dictionary = T[k]
+	var L := {"k": k, "hat": t.hat, "finish": t.get("finish", "")}
+	var c: PackedStringArray = t.c.split(" ")
+	for i in KEYS.size():
+		L[KEYS[i]] = Color.html(c[i])
+	L.wale = L.hull.darkened(0.38)
+	if L.finish != "":
+		L.wale = L.hull.darkened(0.16)
+	L.bottom = L.hull.darkened(0.5).lerp(Color.html("30405c"), 0.25)
+	L.rope = L.wood.lightened(0.12)
+	L.pistol = L.iron
+	L.musket = L.wood
+	L.bomb = L.trim
+	L.spark = L.glow
+	# styles whose yards carry lights
+	L.ball_glow = k in ["magie", "volcan", "abysses", "fantome", "orage", "cosmos", "or", "emeraude"]
+	var men: PackedStringArray = t.men.split(" ")
+	L.skin = Color.html(men[0])
+	L.pants = Color.html(men[1])
+	L.boots = Color.html(men[2])
+	var cr: PackedStringArray = t.crew.split(" ")
+	L.crew = {}
+	for i in CREW_KINDS.size():
+		L.crew[CREW_KINDS[i]] = [Color.html(cr[i * 2]), Color.html(cr[i * 2 + 1])]
+	_full[k] = L
+	return L

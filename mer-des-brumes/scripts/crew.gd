@@ -9,6 +9,8 @@ const KINDS := ["sabre", "pistolet", "fusil", "grenade", "capitaine"]
 const SIZE := 1.15
 const SHOULDER := Vector3(0.2, 0.7, 0)
 const FAR := 120.0
+## Styles whose captain wears the style's own hat, bigger, instead of the great tricorn.
+const NEW_HATS := ["festin", "cirque", "viking", "bonbon", "pharaon", "samourai", "vapeur", "squelette", "fantome", "orage", "cosmos", "or", "emeraude"]
 
 static var _meshes := {}
 
@@ -37,7 +39,7 @@ static func _body(kind: String, L: Dictionary) -> ArrayMesh:
 	b.prim(Models.box(0.025, 0.025, 0.025), Models.at(-0.045, 0.94, 0.11), Color8(0x1a, 0x18, 0x18))
 	b.prim(Models.box(0.025, 0.025, 0.025), Models.at(0.045, 0.94, 0.11), Color8(0x1a, 0x18, 0x18))
 	var hat: String = L.hat
-	if capt:
+	if capt and not L.k in NEW_HATS:
 		hat = "tricorn_big"
 	elif hat == "":
 		hat = {"sabre": "bandana", "pistolet": "tricorn", "fusil": "brim", "grenade": "mitre"}[kind]
@@ -67,6 +69,8 @@ static func _body(kind: String, L: Dictionary) -> ArrayMesh:
 		"wizard":
 			b.prim(Models.cyl(0.2, 0.2, 0.03, 8), Models.at(0, 1.0, 0), acc)
 			b.prim(Models.cyl(0.0, 0.12, 0.42, 6), Models.at(0, 1.2, -0.03, Vector3(-0.2, 0, 0)), acc)
+		_:
+			Attacks.hat(b, hat, main, acc, L, capt)
 	# kind details
 	match kind:
 		"sabre":
@@ -93,38 +97,9 @@ static func _arm(kind: String, L: Dictionary) -> ArrayMesh:
 	var cl: Array = L.crew[kind]
 	b.prim(Models.box(0.09, 0.32, 0.1), Models.at(0, -0.15, 0), cl[0])
 	b.prim(Models.box(0.08, 0.08, 0.08), Models.at(0, -0.33, 0), L.skin)
-	match kind:
-		"sabre", "capitaine":
-			var bc: Color = L.blade
-			match L.blade_shape if kind == "sabre" else "steel":
-				"shard":
-					b.prim(Models.cyl(0.0, 0.07, 0.6, 4), Models.at(0, -0.68, 0, Vector3(PI, 0, 0)), bc)
-					b.prim(Models.cyl(0.0, 0.04, 0.3, 4), Models.at(0.05, -0.55, 0.03, Vector3(PI + 0.4, 0, 0.3)), bc.lightened(0.3))
-				"thorn":
-					b.prim(Models.cyl(0.0, 0.06, 0.55, 5), Models.at(0, -0.65, 0, Vector3(PI, 0, 0)), bc)
-					b.prim(Models.ball(0.06, 5, 3), Models.at(0, -0.4, 0.04), Color8(0x6f, 0x9a, 0x44))
-				"wand":
-					b.prim(Models.cyl(0.015, 0.025, 0.45, 5), Models.at(0, -0.58, 0), L.wood if L.has("wood") else bc)
-					b.prim(Models.ball(0.07, 6, 3), Models.at(0, -0.82, 0), bc)
-				"coral":
-					b.prim(Models.cyl(0.02, 0.04, 0.55, 5), Models.at(0, -0.63, 0), bc)
-					b.prim(Models.cyl(0.0, 0.03, 0.22, 4), Models.at(0.06, -0.7, 0, Vector3(0, 0, 0.6)), bc)
-					b.prim(Models.cyl(0.0, 0.03, 0.22, 4), Models.at(-0.06, -0.78, 0, Vector3(0, 0, -0.6)), bc)
-				_:
-					b.prim(Models.box(0.025, 0.55, 0.07), Models.at(0, -0.66, 0.02, Vector3(0.12, 0, 0)), bc)
-					b.prim(Models.box(0.14, 0.03, 0.06), Models.at(0, -0.38, 0), Color8(0xd8, 0xb0, 0x4a))
-		"pistolet":
-			b.prim(Models.box(0.05, 0.24, 0.05), Models.at(0, -0.47, 0.02), L.pistol)
-			b.prim(Models.box(0.05, 0.08, 0.1), Models.at(0, -0.36, -0.03), L.musket)
-		"fusil":
-			b.prim(Models.box(0.05, 0.85, 0.05), Models.at(0, -0.6, 0.03), L.musket)
-			b.prim(Models.box(0.035, 0.5, 0.035), Models.at(0, -0.95, 0.03), L.pistol)
-			b.prim(Models.box(0.07, 0.2, 0.08), Models.at(0, -0.15, 0.04), L.musket)
-		"grenade":
-			b.prim(Models.ball(0.1, 6, 4), Models.at(0, -0.42, 0.02), L.bomb)
-			b.prim(Models.box(0.02, 0.08, 0.02), Models.at(0, -0.53, 0.02), Color8(0x6a, 0x52, 0x38))
-			b.prim(Models.box(0.05, 0.05, 0.05), Models.at(0, -0.58, 0.02), L.spark)
-	return b.commit()
+	var gl := Models.Builder.new()
+	Attacks.weapon(Attacks.Pen.new(b, gl), kind, L)
+	return Attacks.fuse(b, gl, Skins.shiny(L))
 
 
 static func meshes(kind: String, skin: String) -> Array:
@@ -145,7 +120,10 @@ static func sailor(kind: String, skin: String, fi: int, ph: float) -> Node3D:
 	var piv := Node3D.new()
 	piv.name = "Arm"
 	piv.position = SHOULDER
-	var arm := Models.instance(m[1], null, false)
+	# the arm's mesh brings its own materials (some weapons glow)
+	var arm := MeshInstance3D.new()
+	arm.mesh = m[1]
+	arm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	arm.visibility_range_end = FAR
 	piv.add_child(arm)
 	n.add_child(piv)

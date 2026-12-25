@@ -874,7 +874,7 @@ static func ship(c: Dictionary) -> Node3D:
 			for sx in [-0.45, 0.45]:
 				var col: Color = [Color8(0x9a, 0x74, 0x48), Color8(0xc8, 0xb0, 0x80), Color8(0x8a, 0x5e, 0x36)][(k + int(sx > 0)) % 3]
 				b.prim(box(0.4, 0.34, 0.4), at(sx * minf(1.0, _half_w(cz) / 1.1), deck_y(cz) + 0.17, cz, Vector3(0, k * 0.4, 0)), col)
-		_style_extras(b, gl, c.skin, L, zs, qd)
+	_style_extras(b, gl, c.skin, L, zs, qd)
 	var hull := instance(b.commit(), mat(true))
 	hull.name = "Hull"
 	body.add_child(hull)
@@ -887,6 +887,7 @@ static func ship(c: Dictionary) -> Node3D:
 	g.set_meta("flags", flags)
 	g.set_meta("men", men)
 	g.set_meta("skin", c.skin)
+	Skins.finish(hull, sails, L)
 	return g
 
 
@@ -907,71 +908,9 @@ static func _jib(body: Node3D, A: Vector3, B: Vector3, C: Vector3, L: Dictionary
 	return sm
 
 
-## What makes each style more than a paint job.
+## What makes each style more than a paint job: its ornaments (scripts/skins.gd).
 static func _style_extras(b: Builder, gl: Builder, skin: String, L: Dictionary, zs: Array, qd: bool) -> void:
-	match skin:
-		"glace":
-			# icicles under the rails, snow on the yards, ice spikes at the bow
-			for side in [-1, 1]:
-				var z := -2.6
-				var k := 0
-				while z < 2.9:
-					var hgt := 0.12 + Models.hash3(z, side, 1.0) * 0.2
-					b.prim(cyl(0.035, 0.0, hgt, 4), at(side * _half_w(z) * 1.0, _top(z) - 0.05 - hgt / 2, z), L.blade)
-					z += 0.38
-					k += 1
-			for z in zs:
-				b.prim(ball(0.2, 6, 3), at(0, 4.0, z + 0.14, Vector3.ZERO, Vector3(5.5, 0.5, 1.2)), Color8(0xfa, 0xfc, 0xff))
-			for i in 3:
-				gl.prim(cyl(0.0, 0.09, 0.5, 4), at((i - 1) * 0.18, 1.55 + i % 2 * 0.1, 3.4, Vector3(0.5, 0, (i - 1) * 0.4)), L.glow)
-		"volcan":
-			# glowing cracks in the black hull, braziers
-			for side in [-1, 1]:
-				for i in 7:
-					var z := -2.4 + i * 0.78 + Models.hash3(i, side, 2.0) * 0.3
-					var y := 0.2 + Models.hash3(z, i, 5.0) * 0.4
-					gl.prim(box(0.03, 0.05, 0.42), at(side * (_half_w(z) * 1.01 + 0.01), y, z, Vector3(0.6 * (Models.hash3(i, z, 1.0) - 0.5), 0, 0)), L.glow)
-			for z in [2.2, -1.1]:
-				b.prim(cyl(0.18, 0.1, 0.18, 6), at(0.7 * signf(z), deck_y(z) + 0.09, z), L.iron)
-				gl.prim(cyl(0.0, 0.14, 0.26, 5), at(0.7 * signf(z), deck_y(z) + 0.3, z), L.glow)
-		"foret":
-			# leaves on the yards and rails, vines up the masts
-			var greens := [Color8(0x5a, 0x8a, 0x3c), Color8(0x6f, 0x9a, 0x44), Color8(0x4a, 0x7a, 0x34)]
-			for z in zs:
-				for side in [-1, 1]:
-					b.prim(ball(0.28, 6, 3), at(side * 1.25, 3.85, z + 0.14), greens[(side + 1) / 2])
-				for k in 6:
-					b.prim(box(0.08, 0.3, 0.08), at(sin(k * 1.4) * 0.12, 1.4 + k * 0.45, z + cos(k * 1.4) * 0.12, Vector3(0, k * 1.4, 0.3)), greens[k % 3])
-			for side in [-1, 1]:
-				for i in 6:
-					var z := -2.2 + i * 0.95
-					b.prim(ball(0.17, 5, 3), at(side * _half_w(z) * 0.95, _top(z) + 0.28, z), greens[i % 3])
-			for i in 4:
-				b.prim(ball(0.08, 5, 3), at(-0.4 + i * 0.27, deck_y(2.5) + 0.32, 2.5), Color8(0xe8, 0x6a, 0x8a) if i % 2 else Color8(0xf0, 0xd8, 0x5a))
-		"magie":
-			# a floating crystal over the mainmast, runes along the band
-			var mz: float = zs[0 if zs.size() < 3 else 1]
-			gl.prim(ball(0.3, 4, 2), at(0, 6.9, mz, Vector3.ZERO, Vector3(1, 1.8, 1)), L.glow)
-			for side in [-1, 1]:
-				for i in 9:
-					var z := -2.4 + i * 0.62
-					gl.prim(box(0.03, 0.08, 0.08), at(side * (_half_w(z) * 1.0 + 0.01), _top(z) - 0.26, z, Vector3(PI / 4, 0, 0)), L.emblem if i % 2 else L.glow)
-			for i in 5:
-				var a := i * TAU / 5
-				gl.prim(box(0.06, 0.06, 0.06), at(cos(a) * 0.5, 6.4 + sin(a * 2) * 0.1, mz + sin(a) * 0.5, Vector3(0.5, a, 0.5)), L.emblem)
-		"abysses":
-			# coral and barnacles on the hull, weed hanging from the yards
-			var corals := [Color8(0xe8, 0x7a, 0x6a), Color8(0xf0, 0xa0, 0x5a), Color8(0xd0, 0x5a, 0x8a)]
-			for side in [-1, 1]:
-				for i in 8:
-					var z := -2.5 + i * 0.75 + Models.hash3(i, side, 7.0) * 0.3
-					var y := 0.15 + Models.hash3(z, i, 9.0) * 0.5
-					b.prim(cyl(0.0, 0.07, 0.24, 4), at(side * (_half_w(z) + 0.04), y, z, Vector3(0, 0, side * 1.2)), corals[i % 3])
-					b.prim(ball(0.05, 4, 2), at(side * (_half_w(z) + 0.01), y + 0.2, z + 0.15), Color8(0xd8, 0xd4, 0xc4))
-			for z in zs:
-				for k in 4:
-					var x := -1.0 + k * 0.66
-					b.prim(box(0.06, 0.55 + Models.hash3(x, z, 3.0) * 0.4, 0.03), at(x, 3.5, z + 0.18), Color8(0x3e, 0x6e, 0x4a))
+	Skins.extras(b, gl, skin, L, zs, qd)
 
 
 static func billow(g: Node3D, depth: float, t: float) -> void:

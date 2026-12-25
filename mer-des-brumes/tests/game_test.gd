@@ -109,7 +109,52 @@ func rules() -> void:
 	s.ship = "fregate"
 	check(Rules.unlock_skins(s).size() == 1 and s.skins.has("abysses"), "sailing a frégate: the abysses")
 	for sk in Rules.SKINS:
-		check(Looks.C.has(sk.k), "the %s style has its look" % sk.k)
+		check(Looks.has(sk.k) and Attacks.K.has(sk.k), "the %s style has its look and its attacks" % sk.k)
+	# the bought ones, up to the emerald
+	check(Rules.SKINS.size() >= 15 and Rules.SKINS.size() <= 20, "15 to 20 styles")
+	var top: Dictionary = Rules.SKINS[-1]
+	check(top.k == "emeraude" and Rules.SKINS.all(func(sk): return int(sk.get("price", 0)) <= int(top.price))
+		and Rules.HULLS.values().all(func(h): return int(h.price) < int(top.price)), "the emerald is the dearest thing in the game")
+	s = Rules.fresh()
+	s.stats = {"sunk": 99, "boarded": 99, "treasures": 99}
+	Rules.unlock_skins(s)
+	check(not s.skins.has("emeraude") and not Rules.buy_skin(s, "emeraude") and not Rules.buy_skin(s, "volcan"), "no emerald without the coins; a feat's style isn't for sale")
+	s.coins = 50000
+	s.vault = 10500
+	check(Rules.buy_skin(s, "emeraude") and s.skin == "emeraude" and s.coins + s.vault == 500 and not Rules.buy_skin(s, "emeraude"), "bought once, put on")
+	s.coins = 20000
+	Rules.buy_hull(s, "sloop")
+	check(s.skin == "emeraude" and Rules.migrate(JSON.parse_string(JSON.stringify(s))).skin == "emeraude", "it stays on the next ship and in the save")
+	# every attack of every style is its own: nothing shared with the classic one
+	var classic: Dictionary = Attacks.K.classique
+	for sk in Rules.SKINS:
+		var A: Dictionary = Attacks.K[sk.k]
+		check(Attacks.BURSTS.has(A.burst) and not Attacks.hit_of(sk.k).is_empty(), "%s bursts" % sk.k)
+		if sk.k != "classique":
+			check(["ball", "pistolet", "fusil", "grenade"].all(func(w): return A[w][0] != classic[w][0]) and A.blade != classic.blade
+				and A.burst != classic.burst and A.arms != classic.arms, "%s has its own balls, shots, grenades, blades and bursts" % sk.k)
+	for what in ["ball", "grenade", "burst", "blade"]:
+		var seen := {}
+		for sk in Rules.SKINS:
+			var v = Attacks.K[sk.k][what]
+			seen[v[0] if v is Array else v] = true
+		check(seen.size() == Rules.SKINS.size(), "no two styles share a %s" % what)
+	for hk in Rules.HULLS:
+		var plain: int = hull_tris(hk, "classique")
+		for sk in Rules.SKINS.slice(1):
+			check(hull_tris(hk, sk.k) > plain + 100, "%s dresses the %s" % [sk.k, hk])
+
+
+## How many triangles a ship's own meshes hold (its ornaments add some).
+func hull_tris(hk: String, skin: String) -> int:
+	var n := Models.ship(Models.ship_cfg(hk, {}, [], {}, skin))
+	var t := 0
+	for c in n.get_meta("body").get_children():
+		if c is MeshInstance3D:
+			for i in c.mesh.get_surface_count():
+				t += c.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX].size() / 3
+	n.free()
+	return t
 
 
 func make_game() -> Game:
@@ -452,8 +497,20 @@ func game() -> void:
 	g.hud.refresh_port()
 	await process_frame
 	check(g.hud.preview_hull() == "chaloupe", "the shipyard shows your ship")
+	g.hud._tab = "skins"
+	g.hud.refresh_port()
+	await process_frame
+	var tap := func(k: String): (g.hud._body.find_child("Skin_" + k, true, false) as Button).pressed.emit()
+	tap.call("volcan")
+	await process_frame
+	check(find_button(g.hud._body, "Verrouillé") != null and g.s.skin == "classique", "a locked style can be looked at, not worn")
+	tap.call("emeraude")
+	await process_frame
+	check(find_button(g.hud._body, Rules.fmt(60000)).disabled and g.hud._pv_ship.get_meta("skin") == "emeraude", "the emerald shows on your ship, too dear for now")
+	tap.call("glace")
+	await process_frame
 	var pick := find_button(g.hud._body, "Choisir")
-	check(pick != null and find_button(g.hud._body, "Verrouillé") != null, "styles: the unlocked one can be chosen, the others say how to get them")
+	check(pick != null, "the unlocked one can be chosen")
 	pick.pressed.emit()
 	await process_frame
 	check(g.s.skin != "classique" and g.s.skins.has(g.s.skin) and g.s.coins == 20000 and g.P.node.get_meta("skin") == g.s.skin, "the chosen style is on, for free")

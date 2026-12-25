@@ -39,10 +39,14 @@ Guillaume's decisions so far (keep them unless he changes his mind):
 - The crew is seen and moves on deck (2026-11-27, `scripts/crew.gd`): each kind has its own figure and moves
   (sabres brandish and slash, pistols and muskets aim with recoil, grenadiers toss and throw, the captain
   holds the wheel); they face the foe in a fight and the fallen lie on deck during a boarding.
-- Ship styles (2026-11-27, `Rules.SKINS`, colours in `scripts/looks.gd`): Classique, Forêt, Glace, Magie,
-  Abysses, Volcan. They change the hull, sails, crew clothes and weapons, the balls (snowballs, fireballs...)
-  and the boarding puffs. Never bought: each unlocks by a feat (`need`, counted in `s.stats`) when you next
-  enter the port, then is chosen for free in the Chantier. Some enemies (level 2+) show styles too.
+- Skins (2026-12-25, "15-20 skins par bateau", `Rules.SKINS`): 19 styles, any of them on any hull, kept from
+  ship to ship. Guillaume wants every attack of a skin to be its own ("pas que le bateau et voilà"): each has its
+  own cannonballs, pistol and musket shots, grenades, blades, weapons in hand and bursts (`Attacks.K`,
+  `Attacks.BURSTS`), hats, and ornaments on the ship (`Skins.extras`). A new skin needs all of them (the tests
+  check it). Looks only: no effect on damage, range or speed. The first six unlock by a feat (`need`) at the port;
+  the others cost coins (`price`), up to the emerald, the dearest thing in the game (the whole ship in emerald).
+  Coins only, never real money, unless Guillaume decides otherwise. They're picked in the port's Skins tab.
+  Some enemies (level 2+) show skins and their attacks too, never gold or emerald.
 - Islands (2026-12-12): bigger (`Rules.ISLE_R`), wooded, with animals (goats, crabs, turtles, parrots) and
   landmarks (`scripts/isles.gd`). The biggest hold a port of one kind (`Rules.PORTS`): pirate den, royal
   fort, trading post; others a watchtower, windmill, old fort or lighthouse. All decoration for now:
@@ -98,7 +102,8 @@ godot --headless --path . --script tests/icon_test.gd    # project icon and Andr
 
 Screenshots (needs a display):
 `xvfb-run -a godot --path . --rendering-method gl_compatibility --resolution 540x1170 --script tools/shots.gd -- /tmp/shots`
-Close-ups of every style and of a boarding: same command with `tools/style_shots.gd`. The islands' ports,
+Close-ups of every style and of a boarding: same command with `tools/style_shots.gd`. Each skin's ship, crew
+and projectiles, fast (`-- <dir> [hull] [skin,skin]`): `tools/skin_shots.gd`. The islands' ports,
 landmarks and animals and the three kinds of ships: `tools/isle_shots.gd`. Tools must `await` a
 frame after `root.add_child(game)` before touching `game.s` (`_ready` hasn't run yet; an error there hangs
 the tool silently).
@@ -112,8 +117,10 @@ the tool silently).
   take flat normals from screen derivatives. Heading h faces (sin h, cos h); `rotation.y = h`.
 - `scripts/game.gd` (`Game`): world, player, enemies (`Game.Boat`), combat, balls, effects, treasure, camera.
 - `scripts/crew.gd` (`Crew`): the men on deck (figures per kind and style, places, animation, the port lineup).
-- `scripts/looks.gd` (`Looks`): the colours and weapon shapes of each ship style (plus `royal` and
+- `scripts/looks.gd` (`Looks`): the colours of each skin, one short line each (plus `royal` and
   `negoce`, the corsairs' and merchants' looks, never unlocked by the player).
+- `scripts/attacks.gd` (`Attacks`): what each skin fires, throws and swings (shapes, motions, trails, bursts,
+  blades, hats). `scripts/skins.gd` (`Skins`): its ornaments on the ship, the gold and emerald materials.
 - `scripts/isles.gd` (`Isles`): what stands and lives on the islands (ports, landmarks, animals).
 - `scripts/hud.gd` (`Hud`): glass HUD, gauge, joystick, edge arrows, labels, toasts, prompt, the port.
 
