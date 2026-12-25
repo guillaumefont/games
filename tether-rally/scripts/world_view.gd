@@ -5898,18 +5898,40 @@ static func _def_loft(stations: Array, m: Material, dx := 3.0, mod := Callable()
 			var c: Vector3 = r1[(j + 1) % n]; var d: Vector3 = r1[j]
 			for v: Vector3 in ([a, c, b, a, d, c] if flip else [a, b, c, a, c, d]):
 				st.add_vertex(v * U)
+	st.index()
+	st.generate_normals()
+	# the end caps flat, with their own normals (sharing the sides' would shade them in streaks)
+	var arr := st.commit_to_arrays()
+	var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var ns: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+	var ix: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
 	for e in [0, rings.size() - 1]:
 		var ring: Array = rings[e]
 		var ctr := Vector3()
 		for v: Vector3 in ring:
 			ctr += v / n
 		var dirx := -1.0 if e == 0 else 1.0
-		for j in n:
-			add.call(ctr, ring[j], ring[(j + 1) % n], Vector3(dirx, 0, 0))
-	st.index()
-	st.generate_normals()
+		var base := vs.size()
+		vs.append(ctr * U)
+		ns.append(Vector3(dirx, 0, 0))
+		for v: Vector3 in ring:
+			vs.append(v * U)
+			ns.append(Vector3(dirx, 0, 0))
+		for j2 in n:
+			var b := base + 1 + j2
+			var c := base + 1 + (j2 + 1) % n
+			var cr := ((ring[j2] as Vector3) - ctr).cross((ring[(j2 + 1) % n] as Vector3) - ctr)
+			if cr.x * dirx > 0.0:
+				ix.append_array([base, c, b])
+			else:
+				ix.append_array([base, b, c])
+	arr[Mesh.ARRAY_VERTEX] = vs
+	arr[Mesh.ARRAY_NORMAL] = ns
+	arr[Mesh.ARRAY_INDEX] = ix
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	var mi := MeshInstance3D.new()
-	mi.mesh = st.commit()
+	mi.mesh = am
 	mi.material_override = m
 	return mi
 
@@ -5942,15 +5964,15 @@ func _def_wheels(ch: Node3D, xs: Array, z: float, r: float, w: float) -> void:
 	var tm := SurfaceTool.new()
 	tm.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var sh := minf(r * 0.16, hw * 0.45)
-	_lathe(tm, [Vector2(rr, -hw + 0.6), Vector2(r - sh, -hw), Vector2(r - sh * 0.3, -hw + sh * 0.6), Vector2(r, -hw + sh * 1.4),
-		Vector2(r, hw - sh * 1.4), Vector2(r - sh * 0.3, hw - sh * 0.6), Vector2(r - sh, hw), Vector2(rr, hw - 0.6)],
-		[Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE], Vector3.ZERO, 18)
+	_lathe(tm, [Vector2(rr, -hw + 0.6), Vector2(r - sh, -hw), Vector2(r, -hw + sh * 1.2),
+		Vector2(r, hw - sh * 1.2), Vector2(r - sh, hw), Vector2(rr, hw - 0.6)],
+		[Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE], Vector3.ZERO, 16)
 	var tmesh := tm.commit()
 	var rmm := SurfaceTool.new()
 	rmm.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_lathe(rmm, [Vector2(rr + 0.4, hw - 0.9), Vector2(rr - 0.6, hw - 0.2), Vector2(rr - 1.6, hw - 0.4), Vector2(rr - 2.8, hw - 1.8),
-		Vector2(rr * 0.42, hw - 2.2), Vector2(rr * 0.36, hw - 1.0), Vector2(0.0, hw - 0.6)],
-		[Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE], Vector3.ZERO, 18)
+	_lathe(rmm, [Vector2(rr + 0.4, hw - 0.9), Vector2(rr - 1.0, hw - 0.3), Vector2(rr - 2.8, hw - 1.8),
+		Vector2(rr * 0.4, hw - 2.2), Vector2(0.0, hw - 0.7)],
+		[Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE], Vector3.ZERO, 14)
 	var rmesh := rmm.commit()
 	for x: float in xs:
 		for sd: float in [-1.0, 1.0]:
@@ -5961,6 +5983,35 @@ func _def_wheels(ch: Node3D, xs: Array, z: float, r: float, w: float) -> void:
 				mi.position = Vector3(x, r, z * sd) * U
 				mi.rotation.x = PI / 2 * sd
 				ch.add_child(mi)
+
+# A body shell from the clean look's loft stations ([x, half width, bottom, top, roundness]), rebuilt
+# as defined sections: same proportions, with a crisp shoulder, a tucked sill and, over the wheels
+# the builder last placed, arches cut round the tyres.
+var _def_last_wheels: Array = []
+func _body_loft(stations: Array, m: Material, n := 28, wheels := true) -> MeshInstance3D:
+	if not proto_def:
+		return _loft(stations, m, n)
+	var S: Array = []
+	for st: Array in stations:
+		var w: float = st[1]; var yb: float = st[2]; var yt: float = st[3]; var e: float = st[4]
+		var soft := clampf((8.0 - e) / 4.5, 0.0, 1.0)   # the clean look's rounder end stations stay rounder
+		var h := yt - yb
+		S.append([st[0], yb + h * 0.05, yt - minf(h * lerpf(0.38, 0.5, soft), 9.0 + 4.0 * soft), yt, yt + 0.4 * (1.0 - soft),
+			w - 3.0 - 3.0 * soft, w, w - 2.5 - 2.5 * soft, 3.0, w - 3.0 - 3.0 * soft, -1000.0])
+	var mod := Callable()
+	if wheels and not _def_last_wheels.is_empty():
+		var wx: Array = _def_last_wheels[0]
+		var wz: float = _def_last_wheels[1]
+		var wr: float = _def_last_wheels[2]
+		var ww: float = _def_last_wheels[3]
+		var x0: float = stations[0][0]
+		var x1: float = stations[stations.size() - 1][0]
+		var inside: Array = []
+		for x: float in wx:
+			if x > x0 - wr and x < x1 + wr:
+				inside.append(x)
+		mod = func(s: Array) -> Array: return _def_arches(s, inside, wr, wr, wr + 2.0, 1.2, wz - ww * 0.5 - 1.5)
+	return _def_loft(S, m, 3.5, mod)
 
 func _def_truck(ch: Node3D, P: Array, k: Dictionary, monster: bool) -> Dictionary:
 	var stripes := _cc_stripes
@@ -6126,6 +6177,7 @@ func _v3_buggy(ch: Node3D, P: Array, k: Dictionary) -> Dictionary:
 
 # plain wheels: a dark grey tyre and a pale hub, matte
 func _cc_wheels(ch: Node3D, xs: Array, z: float, r: float, w: float) -> void:
+	_def_last_wheels = [xs, z, r, w]
 	if proto_def:
 		_def_wheels(ch, xs, z, r, w)
 		return
@@ -6161,8 +6213,8 @@ func _cc_pods(ch: Node3D) -> void:
 func _v3_snowcat(ch: Node3D, P: Array, k: Dictionary) -> Dictionary:
 	var col := _cc_col(k)
 	_cc_pods(ch)
-	P.append(_loft([[-63.0, 26.0, 18.0, 31.0, 3.6], [-59.0, 30.5, 15.0, 34.0, 6.0], [-48.0, 31.0, 14.0, 35.0, 8.0], [0.0, 31.0, 14.0, 35.0, 8.0],
-		[52.0, 31.0, 14.0, 35.0, 8.0], [66.0, 29.0, 15.0, 32.0, 6.0], [72.0, 23.0, 18.0, 28.0, 3.6]], cc_paint(col, _cc_accent, _cc_stripes, 19.0), 28))
+	P.append(_body_loft([[-63.0, 26.0, 18.0, 31.0, 3.6], [-59.0, 30.5, 15.0, 34.0, 6.0], [-48.0, 31.0, 14.0, 35.0, 8.0], [0.0, 31.0, 14.0, 35.0, 8.0],
+		[52.0, 31.0, 14.0, 35.0, 8.0], [66.0, 29.0, 15.0, 32.0, 6.0], [72.0, 23.0, 18.0, 28.0, 3.6]], cc_paint(col, _cc_accent, _cc_stripes, 19.0), 28, false))
 	_cc_cabin(P, Vector2(-30.0, 46.0), Vector2(-27.0, 34.0), 34.5, 63.0, 27.0, 24.0, col, _cc_stripes)
 	P.append(pbox(Vector3(7, 5, 7), flat_mat(Color("#ffa94a")), Vector3(-18.0, 68.0, 0)))   # beacon
 	P.append(_slab(_rrect(-58, -34, 24, 3), 34.6, 1.0, 0.3, flat_mat(col.darkened(0.22))))   # rear deck
@@ -6176,8 +6228,8 @@ func _v3_snowcat(ch: Node3D, P: Array, k: Dictionary) -> Dictionary:
 func _v3_van(ch: Node3D, P: Array, k: Dictionary) -> Dictionary:
 	var col := _cc_col(k)
 	_cc_pods(ch)
-	P.append(_loft([[-65.0, 26.0, 19.0, 38.0, 3.6], [-61.0, 30.5, 15.0, 42.0, 6.0], [-50.0, 31.0, 14.0, 43.0, 8.0], [0.0, 31.0, 14.0, 43.0, 8.0],
-		[50.0, 31.0, 14.0, 43.0, 8.0], [64.0, 29.5, 15.0, 40.0, 6.0], [71.0, 24.0, 18.0, 34.0, 3.6]], cc_paint(col, _cc_accent, false, 22.0), 28))
+	P.append(_body_loft([[-65.0, 26.0, 19.0, 38.0, 3.6], [-61.0, 30.5, 15.0, 42.0, 6.0], [-50.0, 31.0, 14.0, 43.0, 8.0], [0.0, 31.0, 14.0, 43.0, 8.0],
+		[50.0, 31.0, 14.0, 43.0, 8.0], [64.0, 29.5, 15.0, 40.0, 6.0], [71.0, 24.0, 18.0, 34.0, 3.6]], cc_paint(col, _cc_accent, false, 22.0), 28, false))
 	_cc_cabin(P, Vector2(-58.0, 60.0), Vector2(-55.0, 44.0), 42.5, 62.0, 28.5, 26.0, col, _cc_stripes)
 	for cz: float in [-28.0, 28.0]:   # door pillars
 		for dx: float in [-18.0, 20.0]:   # flat strips lying on the glass, their ends inside the body and the roof
@@ -6203,7 +6255,7 @@ func _v3_jeep(ch: Node3D, P: Array, k: Dictionary) -> Dictionary:
 	var dark := flat_mat(CC_DARK)
 	var pm := flat_mat(col)
 	_cc_wheels(ch, [-38.0, 40.0], 36.0, 18.0, 16.0)
-	P.append(_loft([[-63.0, 24.0, 19.0, 36.0, 3.6], [-60.0, 28.0, 15.0, 39.0, 6.0], [-50.0, 29.0, 14.0, 40.0, 8.0], [0.0, 29.0, 14.0, 40.0, 8.0],
+	P.append(_body_loft([[-63.0, 24.0, 19.0, 36.0, 3.6], [-60.0, 28.0, 15.0, 39.0, 6.0], [-50.0, 29.0, 14.0, 40.0, 8.0], [0.0, 29.0, 14.0, 40.0, 8.0],
 		[50.0, 29.0, 14.0, 40.0, 8.0], [64.0, 27.5, 15.0, 38.0, 6.0], [70.0, 23.0, 18.0, 33.0, 3.6]], cc_paint(col, _cc_accent, _cc_stripes, 20.0), 28))
 	P.append(_slab(_rrect(-36, 14, 22, 4), 39.4, 1.0, 0.3, dark))   # cockpit well
 	for sz: float in [-11.0, 11.0]:
@@ -6234,7 +6286,7 @@ func _v3_hauler(ch: Node3D, P: Array, k: Dictionary) -> Dictionary:
 	var dark := flat_mat(CC_DARK)
 	_cc_wheels(ch, [-44.0, -22.0, 46.0], 34.0, 15.0, 14.0)
 	P.append(pbox(Vector3(96, 9, 58), dark, Vector3(-20, 22, 0)))   # bed
-	P.append(_loft([[27.0, 26.0, 20.0, 40.0, 4.0], [30.0, 30.5, 17.0, 43.0, 7.0], [40.0, 31.0, 16.0, 44.0, 8.0], [60.0, 31.0, 16.0, 44.0, 8.0],
+	P.append(_body_loft([[27.0, 26.0, 20.0, 40.0, 4.0], [30.0, 30.5, 17.0, 43.0, 7.0], [40.0, 31.0, 16.0, 44.0, 8.0], [60.0, 31.0, 16.0, 44.0, 8.0],
 		[68.0, 30.0, 17.0, 42.0, 6.0], [72.0, 26.0, 20.0, 38.0, 4.0]], cc_paint(col, _cc_accent, _cc_stripes, 24.0), 28))
 	_cc_cabin(P, Vector2(31.0, 66.0), Vector2(33.0, 59.0), 43.5, 63.0, 28.0, 25.5, col, _cc_stripes)
 	for lz: float in [-18.0, 0.0, 18.0]:
@@ -6251,9 +6303,9 @@ func _v3_hauler(ch: Node3D, P: Array, k: Dictionary) -> Dictionary:
 func _v3_rally(ch: Node3D, P: Array, k: Dictionary) -> Dictionary:
 	var col := _cc_col(k)
 	_cc_wheels(ch, [-40.0, 42.0], 36.0, 20.0, 18.0)
-	P.append(_loft([[-66.0, 26.0, 30.0, 60.0, 4.0], [-63.0, 30.0, 27.0, 63.0, 7.0], [-54.0, 30.5, 26.0, 64.0, 8.0], [0.0, 30.5, 26.0, 64.0, 8.0],
+	P.append(_body_loft([[-66.0, 26.0, 30.0, 60.0, 4.0], [-63.0, 30.0, 27.0, 63.0, 7.0], [-54.0, 30.5, 26.0, 64.0, 8.0], [0.0, 30.5, 26.0, 64.0, 8.0],
 		[8.0, 30.0, 27.0, 63.0, 7.0], [11.0, 26.0, 30.0, 60.0, 4.0]], cc_paint(col, _cc_accent, false, 32.0), 28))
-	P.append(_loft([[9.0, 26.0, 28.0, 46.0, 4.0], [12.0, 30.5, 25.0, 49.0, 7.0], [24.0, 31.0, 24.0, 50.0, 8.0], [56.0, 31.0, 24.0, 50.0, 8.0],
+	P.append(_body_loft([[9.0, 26.0, 28.0, 46.0, 4.0], [12.0, 30.5, 25.0, 49.0, 7.0], [24.0, 31.0, 24.0, 50.0, 8.0], [56.0, 31.0, 24.0, 50.0, 8.0],
 		[67.0, 30.0, 25.0, 47.0, 6.0], [72.0, 25.0, 28.0, 42.0, 4.0]], cc_paint(col, _cc_accent, _cc_stripes, 32.0), 28))
 	_cc_cabin(P, Vector2(14.0, 64.0), Vector2(16.0, 54.0), 49.5, 70.0, 28.0, 25.5, col, _cc_stripes)
 	P.append(pbox(Vector3(16, 6, 24), flat_mat(CC_DARK), Vector3(30, 75, 0)))   # roof scoop
@@ -6301,14 +6353,14 @@ func _v3_crawler(ch: Node3D, P: Array, k: Dictionary) -> Dictionary:
 func _v3_expedition(ch: Node3D, P: Array, k: Dictionary) -> Dictionary:
 	var col := _cc_col(k)
 	_cc_wheels(ch, [-46.0, -20.0, 46.0], 36.0, 18.0, 16.0)
-	P.append(_loft([[-68.0, 26.0, 28.0, 66.0, 4.0], [-65.0, 30.5, 25.0, 69.0, 7.0], [-56.0, 31.0, 24.0, 70.0, 8.0], [8.0, 31.0, 24.0, 70.0, 8.0],
+	P.append(_body_loft([[-68.0, 26.0, 28.0, 66.0, 4.0], [-65.0, 30.5, 25.0, 69.0, 7.0], [-56.0, 31.0, 24.0, 70.0, 8.0], [8.0, 31.0, 24.0, 70.0, 8.0],
 		[16.0, 30.5, 25.0, 69.0, 7.0], [19.0, 26.0, 28.0, 66.0, 4.0]], cc_paint(col, _cc_accent, false, 31.0), 28))
-	P.append(_loft([[17.0, 26.0, 26.0, 40.0, 4.0], [20.0, 30.0, 23.0, 43.0, 7.0], [30.0, 30.5, 22.0, 44.0, 8.0], [56.0, 30.5, 22.0, 44.0, 8.0],
+	P.append(_body_loft([[17.0, 26.0, 26.0, 40.0, 4.0], [20.0, 30.0, 23.0, 43.0, 7.0], [30.0, 30.5, 22.0, 44.0, 8.0], [56.0, 30.5, 22.0, 44.0, 8.0],
 		[67.0, 29.5, 23.0, 42.0, 6.0], [72.0, 25.0, 26.0, 37.0, 4.0]], cc_paint(col, _cc_accent, _cc_stripes, 31.0), 28))
 	_cc_cabin(P, Vector2(21.0, 64.0), Vector2(22.0, 55.0), 43.5, 59.0, 27.5, 25.5, col, _cc_stripes)
 	for wx: float in [-44.0, -8.0]:
 		for wz: float in [-31.2, 31.2]:
-			P.append(pbox(Vector3(18, 11, 0.8), flat_mat(CC_GLASS), Vector3(wx, 54, wz)))
+			P.append(pbox(Vector3(18, 11, 0.8), flat_mat(CC_GLASS), Vector3(wx, 54, wz * (1.04 if proto_def else 1.0))))
 	P.append(_slab(_rrect(-50.0, -2.0, 23.0, 4.0), 70.0, 7.0, 1.6, flat_mat(Color("#7fa878"))))   # roof tent
 	_cc_lenses(P, 71.2, 33.0, 20.0, -68.2, 36.0, 22.0)
 	return { "side": [-58, 12, 32, 50, 31.3], "tops": [[28, 56, 61.4, 61.4, 40], [-62, -52, 70.2, 70.2, 44], [2, 14, 70.2, 70.2, 44]],
