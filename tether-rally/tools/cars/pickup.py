@@ -8,11 +8,12 @@ side = [(-71, Y0), (69, Y0), (73.5, 14), (74.5, 28), (73, 33.5), (66, 37.5), (26
 plan = rrect(-72, 75, -35, 35, (11, 11, 4, 4), 6)
 front = [(-34.5, Y0), (34.5, Y0), (35, 26), (33.5, HOOD + 2), (-33.5, HOOD + 2), (-35, 26)]
 body = three_view("body", side, plan, front)
-# boxy flares over each wheel, standing proud of the flank
+# boxy flares over each wheel, standing proud of the flank, hugging the tyre's squared-off opening
+OPEN_W, OPEN_TOP, OPEN_R = WR + 1.6, 2 * WR + 1.4, 9.0
 for wx in WX:
-    fl = rrect(wx - 23, wx + 23, Y0 + 2, 33.5, (5, 7, 7, 5), 3)
+    fl = rrect(wx - OPEN_W - 5.5, wx + OPEN_W + 5.5, Y0 + 2, OPEN_TOP + 5.0, (5, 9, 9, 5), 3)
     f = prism("flare", fl, "xz", -37.5, 37.5)
-    fc = three_view("fc", None, rrect(-72, 75, -37.5, 37.5, (10, 10, 4, 4), 4), [(-37.5, Y0), (37.5, Y0), (37.5, 30), (35, 34), (-35, 34), (-37.5, 30)])
+    fc = three_view("fc", None, rrect(-72, 75, -37.5, 37.5, (10, 10, 4, 4), 4), [(-37.5, Y0), (37.5, Y0), (37.5, 30), (35, BELT - 0.4), (-35, BELT - 0.4), (-37.5, 30)])
     boolean(f, fc, "INTERSECT")
     union(body, f)
 # the bed
@@ -22,7 +23,7 @@ boolean(body, three_view("tg", None, None, rrect(-25, 25, 17, 33, 2.5, 2)) if Fa
 # arches
 for wx in WX:
     for s in (1, -1):
-        c = cyl("arch", wx, WR, WR + 2.6, 22 * s, 45 * s, 40)
+        c = prism("arch", rrect(wx - OPEN_W, wx + OPEN_W, -5, OPEN_TOP, (0, OPEN_R, OPEN_R, 0), 4), "xz", 22 * s, 45 * s)
         boolean(body, c)
 bevel(body, 1.4, 2, 30)
 set_mat(body, "paint")
