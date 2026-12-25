@@ -972,8 +972,6 @@ func tick_effects(dt: float) -> void:
 			_add_skid(prev[0], wl, c.skid, c.level == 1)
 			_add_skid(prev[1], wr, c.skid, c.level == 1)
 		_prev_wheels[c] = PackedVector2Array([wl, wr])
-		if view3d and view3d.intro:
-			continue  # its low camera needs smoke that stands up (View3D._smoke_car)
 		var fx: Effects = _fx_over if c.level == 1 and _fx_over else _fx
 		if c.land > 0.0:
 			_landing(c, fx)
