@@ -6073,13 +6073,16 @@ func _def_truck(ch: Node3D, P: Array, k: Dictionary, monster: bool) -> Dictionar
 # and exported as art/cars/<id>.glb: one "body" mesh (sprung) and one "wheels" mesh (on the
 # chassis), each with a surface per material. The surfaces are named for what they are and
 # take the clean look's flat colours here; "paint" is the player's colour.
-const MODELLED := ["pickup"]
+const MODELLED_DONE := ["pickup"]
+# vehicles still in review join through PREVIEW_CARS=sled,... (previews only, never the game's default)
+static var MODELLED: Array = MODELLED_DONE + Array(OS.get_environment("PREVIEW_CARS").split(",", false))
 const MODEL_LAYOUT := {
 	"pickup": { "side": [-60, 64, 16, 34, 35.2], "tops": [[30, 64, 39.3, 37.6, 40], [-17, 8, 61.0, 61.0, 38]], "main": 0, "front": 0, "sill": 15.0 },
+	"sled": { "side": [-56, 2, 17, 26, 18.6], "tops": [[26, 56, 42.0, 34.5, 26]], "main": 0, "front": 0 },
 }
 const MODEL_COLS := { "trim": Color("#4a5362"), "glass": Color("#46546e"), "lamp": Color("#fff6d8"),
 	"tail": Color("#f0624f"), "tyre": Color("#33363b"), "rim": Color("#dfe2e6"), "wood": Color("#9a6f4a"),
-	"woodend": Color("#e0bd85"), "seat": Color("#3d4450"), "metal": Color("#b9c0c8") }
+	"woodend": Color("#e0bd85"), "seat": Color("#3d4450"), "ski": Color("#e9eef2"), "metal": Color("#b9c0c8") }
 static var _model_scenes := {}
 
 func _modelled(id: String, ch: Node3D, P: Array, k: Dictionary) -> Dictionary:

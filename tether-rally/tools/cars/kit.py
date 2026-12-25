@@ -2,7 +2,7 @@
 # Units are the game's car units (a car is ~145 long). Blender axes: x = forward (nose +x),
 # y = across (left +y), z = up. glTF export turns z-up into Godot's y-up.
 import bpy, bmesh, math
-from mathutils import Vector
+from mathutils import Vector, Matrix
 
 def reset():
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -263,3 +263,39 @@ def export(path, obs):
 
 def tris(ob):
     return sum(len(p.vertices) - 2 for p in ob.data.polygons)
+
+# a smooth shell lofted through cross sections, then subdivided. Each section is
+# (x, [(y, z), ...]) for the left half (y >= 0) from the bottom centre round to the top centre;
+# every section has the same number of points. The right half is mirrored. crease(i) gives a
+# crease (0..1) for the lengthwise edge through profile point i (a crisp character line).
+def loft(name, sections, levels=2, crease=None, cap=True):
+    bm = bmesh.new()
+    rings = []
+    for x, half in sections:
+        full = list(half) + [(-y, z) for (y, z) in reversed(half[1:-1])]
+        rings.append([bm.verts.new(Vector((x, y, z))) for (y, z) in full])
+    n = len(rings[0])
+    for a, b in zip(rings, rings[1:]):
+        for k in range(n):
+            j = (k + 1) % n
+            bm.faces.new([a[k], a[j], b[j], b[k]])
+    if cap:
+        bm.faces.new(list(reversed(rings[0])))
+        bm.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    ob = _obj(name, bm)
+    if crease:
+        m = len(sections[0][1])
+        me = ob.data
+        attr = me.attributes.get("crease_edge") or me.attributes.new("crease_edge", "FLOAT", "EDGE")
+        for e in me.edges:   # vertices were made ring by ring, n per ring
+            ka, kb = e.vertices[0] % n, e.vertices[1] % n
+            if ka == kb:
+                k = ka if ka < m else n - ka   # mirrored point back to its half index
+                attr.data[e.index].value = crease(k)
+    if levels:
+        md = ob.modifiers.new("ss", "SUBSURF")
+        md.levels = levels
+        md.render_levels = levels
+        _apply(ob)
+    return ob

@@ -32,3 +32,23 @@ the vehicle, flat glass set into the body (never puffy), pillars flowing into th
   small dark mirrors; dark caps on the bed rails; a tailgate with a handle; wheel tubs inside the bed.
 - **Load:** five logs stacked in the bed.
 - **Wheels:** chunky tyres with rounded shoulders and a dished light rim.
+
+Pickup arch rules (Guillaume's review, 2026-12-25), for every vehicle with flares: squared-off
+openings hugging the tyre, straight sides ending square at the sill, the flare's top rolling up into
+the bonnet edge in a convex shoulder, and a small groove where each flare ends (front matches rear).
+
+## Snowmobile (Snow, default)
+
+- **What it is:** a sporty modern trail sled, the snow world's light and quick one. Its rounded,
+  sculpted body is the benchmark the other vehicles are measured against.
+- **Proportions:** about 140 long and 70 wide over the skis; a long pointed hood that swells into a
+  high cowl at the front third, a narrow square-shouldered tunnel behind it, carrying a long saddle.
+- **Silhouette:** a low pointed nose rising in one smooth curve to the cowl, a small raked
+  windscreen on top, then a drop to the flat seat line, ending in a short tail.
+- **Crisp vs rounded:** the hood is fully rounded and smooth, with one crisp shoulder line along each
+  flank running back to the footwells; the tunnel stays square-shouldered; the seat is firm, with
+  crisp edges.
+- **Character:** slim lamps set flush into the nose, a flat tinted windscreen (never bulging), a
+  handlebar with hand guards just behind it, dark running boards either side of the tunnel, a dark
+  track with grey bogie wheels showing on its flank, light skis with upturned tips on dark spindles
+  and arms, and tail lamps at the back of the tunnel.
