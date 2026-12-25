@@ -519,14 +519,14 @@ static func _bulwark(b: Builder, L: Dictionary, qd: bool) -> void:
 			b.tri(a0, a1, c1, L.wale)
 			b.tri(a0, c1, c0, L.wale)
 			# the capping rail
-			beam(b, c0 + Vector3(0, 0.02, 0), c1 + Vector3(0, 0.02, 0), 0.07, L.wood.lightened(0.15))
+			beam(b, c0 + Vector3(0, 0.02, 0), c1 + Vector3(0, 0.02, 0), 0.13, L.wood.lightened(0.15))
 	# the transom's upper part
 	var t0 := _top(-2.9) - 0.02
 	var hw := _half_w(-2.9) * 0.97
 	var th := 0.26 + (QD_H if qd else 0.0)
 	b.tri(Vector3(-hw, t0, -2.9), Vector3(-hw + 0.04, t0 + th, -2.9), Vector3(hw - 0.04, t0 + th, -2.9), L.wale)
 	b.tri(Vector3(-hw, t0, -2.9), Vector3(hw - 0.04, t0 + th, -2.9), Vector3(hw, t0, -2.9), L.wale)
-	beam(b, Vector3(-hw, t0 + th + 0.02, -2.9), Vector3(hw, t0 + th + 0.02, -2.9), 0.07, L.wood.lightened(0.15))
+	beam(b, Vector3(-hw, t0 + th + 0.02, -2.9), Vector3(hw, t0 + th + 0.02, -2.9), 0.13, L.wood.lightened(0.15))
 
 
 ## The deck's height at z (where the men stand), on the main deck.
@@ -713,12 +713,21 @@ static func extra_sails(n: int, lv: int) -> Array:
 	return order.slice(0, mini(lv, order.size()))
 
 
+## Where the bombarde's two mortars stand (the mast is aft of them).
+const MORTARS := [Vector3(0, 0.83, 1.95), Vector3(0, 0.83, 0.7)]
+
 ## Where each gun of a battery sits on the hull (before the hull's scale), so balls can leave
 ## from the guns themselves. bab = +x (port, bearing +PI/2), tri = -x, av = bow (+z), ar = stern.
 static func gun_spots(c: Dictionary, k: String) -> Array:
 	var out := []
 	var hk: String = str(c.get("hull_k", c.get("hull", "chaloupe")))
 	var qd: bool = hk != "chaloupe"
+	if hk == "bombarde":
+		# both sides fire the same mortars, one behind the other on the deck
+		if k == "bab" or k == "tri":
+			for i in int(c.side):
+				out.append(MORTARS[i % MORTARS.size()] + Vector3(0, 1.1, 0.45))
+		return out
 	match k:
 		"bab", "tri":
 			var ng: int = clampi(int(c.side), 1, 8)
@@ -728,7 +737,7 @@ static func gun_spots(c: Dictionary, k: String) -> Array:
 				out.append(Vector3(side * (_half_w(gz) + 0.05), _top(gz) + 0.1, gz))
 		"av":
 			for i in int(c.bow):
-				out.append(Vector3((i - (c.bow - 1) / 2.0) * 0.4, 1.45, 2.85))
+				out.append(Vector3((i - (c.bow - 1) / 2.0) * 0.5, 1.45, 2.85))
 		"ar":
 			for i in int(c.stern):
 				out.append(Vector3((i - (c.stern - 1) / 2.0) * 0.4, 1.3 + (QD_H if qd else 0.0), -2.95))
@@ -746,7 +755,7 @@ static func ship(c: Dictionary) -> Node3D:
 	var b := Builder.new()
 	var gl := Builder.new()
 	var n: int = clampi(c.masts, 1, 3)
-	var qd: bool = n >= 2 or c.hull_k == "sloop"
+	var qd: bool = n >= 2 or c.hull_k != "chaloupe"
 	hull_into(b, L)
 	_bulwark(b, L, qd)
 	var iron: Color = L.iron
@@ -754,10 +763,10 @@ static func ship(c: Dictionary) -> Node3D:
 	var rope: Color = L.rope
 	# bowsprit and figurehead
 	var tip := Vector3(0, 1.93, 4.8)
-	b.prim(cyl(0.05, 0.09, 2.2, 6), at(0, 1.6, 3.75, Vector3(PI / 2 - 0.3, 0, 0)), wood)
-	b.prim(ball(0.13, 6, 3), at(0, 1.22, 3.48), L.trim)
+	b.prim(cyl(0.09, 0.16, 2.2, 8), at(0, 1.6, 3.75, Vector3(PI / 2 - 0.3, 0, 0)), wood)
+	b.prim(ball(0.2, 6, 3), at(0, 1.22, 3.5), L.trim)
 	b.prim(box(0.1, 0.22, 0.18), at(0, 1.05, 3.42, Vector3(0.4, 0, 0)), L.trim.darkened(0.2))
-	var zs: Array = [0.2] if n == 1 else ([1.0, -0.9] if n == 2 else [1.5, 0.0, -1.5])
+	var zs: Array = [-0.7] if c.hull_k == "bombarde" else [0.2] if n == 1 else ([1.0, -0.9] if n == 2 else [1.5, 0.0, -1.5])
 	var main_i := 0 if n < 3 else 1
 	var extras := extra_sails(n, int(c.sail_lv))
 	var sails := []
@@ -766,17 +775,17 @@ static func ship(c: Dictionary) -> Node3D:
 	for i in zs.size():
 		var z: float = zs[i]
 		var tall := i == main_i
-		var top_y := 6.0 if tall else 5.4
+		var top_y := 5.6 if tall else 5.0
 		var base_y := deck_y(z)
-		b.prim(cyl(0.07, 0.13, top_y - base_y, 6), at(0, (top_y + base_y) / 2, z), wood)
-		b.prim(cyl(0.16, 0.16, 0.12, 8), at(0, base_y + 0.06, z), rope)
+		b.prim(cyl(0.13, 0.22, top_y - base_y, 8), at(0, (top_y + base_y) / 2, z), wood)
+		b.prim(cyl(0.27, 0.27, 0.16, 8), at(0, base_y + 0.08, z), rope)
 		mast_tops.append(Vector3(0, top_y, z))
 		var w := (2.5 if n < 3 else 2.2) * (0.86 if n == 3 and i == 2 else 1.0)
 		var sh := 1.75
 		var cy := 2.05 + sh / 2
 		sails.append(_sail(body, w, sh, Vector3(0, cy, z + 0.14), L, true))
-		beam(b, Vector3(-w / 2 - 0.2, cy + sh / 2 + 0.02, z + 0.14), Vector3(w / 2 + 0.2, cy + sh / 2 + 0.02, z + 0.14), 0.09, wood)
-		beam(b, Vector3(-w / 2 - 0.15, cy - sh / 2 - 0.02, z + 0.14), Vector3(w / 2 + 0.15, cy - sh / 2 - 0.02, z + 0.14), 0.07, wood)
+		beam(b, Vector3(-w / 2 - 0.2, cy + sh / 2 + 0.02, z + 0.14), Vector3(w / 2 + 0.2, cy + sh / 2 + 0.02, z + 0.14), 0.16, wood)
+		beam(b, Vector3(-w / 2 - 0.15, cy - sh / 2 - 0.02, z + 0.14), Vector3(w / 2 + 0.15, cy - sh / 2 - 0.02, z + 0.14), 0.12, wood)
 		var nest_y := cy + sh / 2 + 0.12
 		if tall:
 			b.prim(cyl(0.34, 0.24, 0.16, 8), at(0, nest_y, z), wood.lightened(0.1))
@@ -785,22 +794,22 @@ static func ship(c: Dictionary) -> Node3D:
 			var th := 1.25
 			var ty := cy + sh / 2 + 0.25 + th / 2
 			sails.append(_sail(body, tw, th, Vector3(0, ty, z + 0.12), L, false))
-			beam(b, Vector3(-tw / 2 - 0.15, ty + th / 2 + 0.02, z + 0.12), Vector3(tw / 2 + 0.15, ty + th / 2 + 0.02, z + 0.12), 0.07, wood)
+			beam(b, Vector3(-tw / 2 - 0.15, ty + th / 2 + 0.02, z + 0.12), Vector3(tw / 2 + 0.15, ty + th / 2 + 0.02, z + 0.12), 0.12, wood)
 		# shrouds down to the rails
 		for side in [-1, 1]:
-			for k in 3:
-				var zk: float = z - 0.15 - k * 0.28
-				beam(b, Vector3(side * _half_w(zk) * 0.97, _top(zk) + 0.26, zk), Vector3(side * 0.1, nest_y, z), 0.028, rope)
+			for k in 2:
+				var zk: float = z - 0.15 - k * 0.5
+				beam(b, Vector3(side * _half_w(zk) * 0.97, _top(zk) + 0.26, zk), Vector3(side * 0.1, nest_y, z), 0.045, rope)
 		# lanterns of light on the yard ends for glowing styles
 		if L.get("ball_glow", false):
 			for side in [-1, 1]:
 				gl.prim(ball(0.08, 5, 3), at(side * (w / 2 + 0.2), cy + sh / 2 + 0.02, z + 0.14), L.glow)
 	# stays: fore to the bowsprit, main to the stern
-	beam(b, mast_tops[0] + Vector3(0, -0.3, 0), tip, 0.03, rope)
-	beam(b, mast_tops[main_i] + Vector3(0, -0.2, 0), Vector3(0, _top(-2.9) + 0.3 + (QD_H if qd else 0.0), -2.85), 0.03, rope)
+	beam(b, mast_tops[0] + Vector3(0, -0.3, 0), tip, 0.045, rope)
+	beam(b, mast_tops[main_i] + Vector3(0, -0.2, 0), Vector3(0, _top(-2.9) + 0.3 + (QD_H if qd else 0.0), -2.85), 0.045, rope)
 	if n > 1:
 		for i in n - 1:
-			beam(b, mast_tops[i + 1] + Vector3(0, -0.4, 0), Vector3(0, 4.0, zs[i]), 0.025, rope)
+			beam(b, mast_tops[i + 1] + Vector3(0, -0.4, 0), Vector3(0, 4.0, zs[i]), 0.045, rope)
 	var z0: float = zs[0]
 	if extras.has("jib"):
 		sails.append(_jib(body, Vector3(0, 1.86, 4.55), Vector3(0, 4.7, z0 + 0.3), Vector3(0, 2.0, z0 + 0.75), L))
@@ -815,16 +824,19 @@ static func ship(c: Dictionary) -> Node3D:
 	flags.append(fm)
 	b.prim(cyl(0.02, 0.02, 0.6, 4), at(0, mast_tops[main_i].y + 0.2, mast_tops[main_i].z), wood)
 	# guns in their ports
-	for bk in ["bab", "tri"]:
+	for bk in ([] if c.hull_k == "bombarde" else ["bab", "tri"]):
 		for gs: Vector3 in gun_spots(c, bk):
 			var sd := signf(gs.x)
 			var hw := _half_w(gs.z)
 			b.prim(box(0.06, 0.24, 0.32), at(sd * (hw * 0.97 + 0.01), gs.y + 0.01, gs.z), Color8(0x14, 0x12, 0x10))
-			b.prim(cyl(0.11, 0.14, 0.75, 6), at(gs.x, gs.y, gs.z, Vector3(0, 0, PI / 2)), iron)
+			var gr := minf(1.0, 3.4 / float(c.side))   # many guns: slimmer, so they don't touch
+			b.prim(cyl(0.17 * gr, 0.2 * gr, 0.7, 8), at(gs.x, gs.y, gs.z, Vector3(0, 0, PI / 2)), iron)
+			b.prim(cyl(0.23 * gr, 0.23 * gr, 0.14, 8), at(gs.x + sd * 0.33, gs.y, gs.z, Vector3(0, 0, PI / 2)), iron.lightened(0.1))
 			b.prim(box(0.3, 0.12, 0.36), at(sd * (hw - 0.3), deck_y(gs.z) + 0.06, gs.z), wood)
 	for bk in ["av", "ar"]:
 		for gs: Vector3 in gun_spots(c, bk):
-			b.prim(cyl(0.11, 0.14, 0.8, 6), at(gs.x, gs.y, gs.z, Vector3(PI / 2, 0, 0)), iron)
+			b.prim(cyl(0.16, 0.19, 0.75, 8), at(gs.x, gs.y, gs.z, Vector3(PI / 2, 0, 0)), iron)
+			b.prim(cyl(0.22, 0.22, 0.14, 8), at(gs.x, gs.y, gs.z + signf(gs.z) * 0.35, Vector3(PI / 2, 0, 0)), iron.lightened(0.1))
 	# the stern: quarterdeck, cabin, lit windows, lantern; the wheel
 	var dq := deck_y(-2.2)
 	if qd:
@@ -874,14 +886,15 @@ static func ship(c: Dictionary) -> Node3D:
 			for sx in [-0.45, 0.45]:
 				var col: Color = [Color8(0x9a, 0x74, 0x48), Color8(0xc8, 0xb0, 0x80), Color8(0x8a, 0x5e, 0x36)][(k + int(sx > 0)) % 3]
 				b.prim(box(0.4, 0.34, 0.4), at(sx * minf(1.0, _half_w(cz) / 1.1), deck_y(cz) + 0.17, cz, Vector3(0, k * 0.4, 0)), col)
-		_style_extras(b, gl, c.skin, L, zs, qd)
+	_style_extras(b, gl, c.skin, L, zs, qd)
+	_hull_extras(b, c, L)
 	var hull := instance(b.commit(), mat(true))
 	hull.name = "Hull"
 	body.add_child(hull)
 	if gl.n > 0:
 		body.add_child(instance(gl.commit(), glow_mat(), false))
 	body.scale = c.scale
-	var men := Crew.man_ship(body, c.crew, c.skin, zs, qd, c.scale)
+	var men := Crew.man_ship(body, c.crew, c.skin, zs, qd, c.scale, {"bombarde": 0.3, "tortue": 1.2}.get(c.hull_k, 9.0))
 	g.set_meta("body", body)
 	g.set_meta("sails", sails)
 	g.set_meta("flags", flags)
@@ -905,6 +918,40 @@ static func _jib(body: Node3D, A: Vector3, B: Vector3, C: Vector3, L: Dictionary
 	sm.set_shader_parameter("bdir", Vector3(0.7, 0, 0))
 	body.add_child(instance(jib_mesh(A, B, C, L.sail, L.sail2), sm))
 	return sm
+
+
+## What tells a hull apart at a glance: the brick's ram, the tortue's iron shell, the
+## bombarde's mortars.
+static func _hull_extras(b: Builder, c: Dictionary, L: Dictionary) -> void:
+	var iron: Color = L.iron.lightened(0.18)
+	match c.hull_k:
+		"brick":
+			b.prim(cyl(0.06, 0.46, 1.9, 8), at(0, 0.5, 4.0, Vector3(PI / 2, 0, 0)), iron)
+			b.prim(cyl(0.56, 0.56, 0.24, 8), at(0, 0.5, 3.1, Vector3(PI / 2, 0, 0)), RUST)
+			for side in [-1, 1]:
+				beam(b, Vector3(0, 0.45, 3.9), Vector3(side * _half_w(2.0), 0.75, 2.0), 0.2, iron)
+		"tortue":
+			for side in [-1, 1]:
+				for i in 7:
+					var z := -2.5 + i * 0.75
+					var w := _half_w(z)
+					var yaw: float = side * atan2(_half_w(z + 0.3) - _half_w(z - 0.3), 0.6)
+					# plates down the hull and tall shields along the rail
+					b.prim(box(0.1, 0.5, 0.7), at(side * (w + 0.03), _top(z) - 0.42, z, Vector3(0, yaw, 0)), iron if i % 2 else iron.darkened(0.15))
+					b.prim(box(0.09, 0.62, 0.66), at(side * (w * 0.97), _top(z) + 0.52, z, Vector3(0, yaw, side * 0.35)), iron.darkened(0.08) if i % 2 else iron.lightened(0.06))
+					b.prim(cyl(0.0, 0.07, 0.26, 4), at(side * (w * 0.97 + 0.12), _top(z) + 0.62, z, Vector3(0, 0, -side * 1.2)), RUST)
+			# the shell over the foredeck
+			b.prim(ball(1.0, 10, 6), at(0, deck_y(2.1), 2.1, Vector3.ZERO, Vector3(0.8, 0.85, 1.0)), iron.darkened(0.1))
+			for k in 3:
+				b.prim(cyl(0.0, 0.12, 0.32, 5), at(0, deck_y(2.1) + 0.9 - absf(k - 1) * 0.18, 2.1 + (k - 1) * 0.5, Vector3((k - 1) * 0.6, 0, 0)), RUST)
+		"bombarde":
+			for m: Vector3 in MORTARS:
+				b.prim(cyl(0.6, 0.66, 0.18, 10), at(0, m.y + 0.09, m.z), L.wood)
+				b.prim(cyl(0.46, 0.5, 1.0, 10), at(0, m.y + 0.6, m.z + 0.1, Vector3(0.45, 0, 0)), iron)
+				b.prim(cyl(0.56, 0.56, 0.2, 10), at(0, m.y + 1.02, m.z + 0.3, Vector3(0.45, 0, 0)), RUST)
+				b.prim(cyl(0.38, 0.38, 0.04, 10), at(0, m.y + 1.115, m.z + 0.345, Vector3(0.45, 0, 0)), Color8(0x14, 0x12, 0x10))
+			for i in 4:
+				b.prim(ball(0.15, 6, 3), at(0.8 * (1 if i % 2 else -1), deck_y(1.3) + 0.14, 1.15 + (i / 2) * 0.35), iron.darkened(0.3))
 
 
 ## What makes each style more than a paint job.

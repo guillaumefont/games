@@ -35,6 +35,7 @@ class Boat:
 	var up := {}
 	var fighters := []     # its crew and captain, for a boarding
 	var kind := "pirate"   # pirate, corsaire (the king's) or marchand (Rules.FLEET)
+	var ram_ready := true  # its ram strikes again only once it has drawn off
 	var foe: Boat = null   # another ship it fights (corsairs hunt pirates; pirates fight back)
 
 	func pos() -> Vector3:
@@ -44,7 +45,7 @@ class Boat:
 		return Vector2(node.position.x, node.position.z)
 
 	func view() -> Dictionary:
-		return {"x": node.position.x, "z": node.position.z, "h": h, "v": v}
+		return {"x": node.position.x, "z": node.position.z, "h": h, "v": v, "ram_ready": ram_ready}
 
 
 var s: Dictionary
@@ -510,14 +511,19 @@ func fire(from: Vector3, target: Boat, n: int, dmg: float, by_player: bool, ang 
 	var tp := at if aimed else target.pos()
 	var tv := Vector3.ZERO if aimed else Vector3(sin(target.h), 0, cos(target.h)) * target.v
 	var spread := 0.0 if aimed else 1.8
+	# a mortar's bombs are big and fly high
+	var mortar: bool = src != null and src.st.min_range > 0
 	for i in n:
 		var start: Vector3 = Vector3(sx, 1.4, sz) if mouths.is_empty() else mouths[i % mouths.size()]
 		var dur := Vector2(tp.x - start.x, tp.z - start.z).length() * BALL_SPM + BALL_T0
 		var to := Vector3(tp.x + tv.x * dur * 0.85 + rng.randf_range(-spread, spread), 0, tp.z + tv.z * dur * 0.85 + rng.randf_range(-spread, spread))
 		var mi := _ball_node(by_player)
 		mi.visible = false
+		if mortar:
+			mi.scale *= 1.7
+			dur *= 2.2
 		add_child(mi)
-		balls.append({"n": mi, "from": start, "to": to, "t": -i * 0.05, "dur": dur, "dmg": dmg, "target": target, "by_player": by_player, "home": home, "src": src})
+		balls.append({"n": mi, "from": start, "to": to, "t": -i * 0.05, "dur": dur, "dmg": dmg, "target": target, "by_player": by_player, "home": home, "src": src, "arc": 9.0 if mortar else BALL_ARC})
 		puff(start, Color8(0xd8, 0xdc, 0xd9), 2, 0.45, 1.0, 1.2, 0.9)
 
 
@@ -551,7 +557,8 @@ func shoot_batteries(me: Boat, foe: Boat, dt: float, ammo := Callable()) -> Arra
 	var mp := me.pos()
 	var fp := foe.pos()
 	var bearing := []
-	if Vector2(fp.x - mp.x, fp.z - mp.z).length() > me.st.range:
+	var gap := Vector2(fp.x - mp.x, fp.z - mp.z).length()
+	if gap > me.st.range or gap < me.st.min_range:
 		return bearing
 	var rel := Rules.rel_bearing(mp.x, mp.z, me.h, fp.x, fp.z)
 	for b in Rules.in_arcs(Rules.batteries(me.st), rel):
@@ -661,6 +668,9 @@ func fire_aimed() -> int:
 	if (ray.boat or ray.isle) and float(ray.dist) > float(P.st.range):
 		hud.toast("Trop loin pour les canons (%d m) : approchez-vous." % int(P.st.range))
 		return 0
+	if ray.boat and too_close(ray.boat):
+		hud.toast("Trop près pour les mortiers (%d m au moins) : éloignez-vous." % int(P.st.min_range))
+		return 0
 	# any bearing: the loaded battery facing closest to the aim fires
 	var pp := P.pos()
 	var rel := Rules.rel_bearing(pp.x, pp.z, P.h, at.x, at.z)
@@ -675,13 +685,43 @@ func fire_aimed() -> int:
 		return 0
 	if not _pay_ball():
 		return 0
-	fire(pp, foe, best.n, P.st.dmg, true, P.h + best.c, at, gun_mouths(P, best.k), ray.boat != null)
+	fire(pp, foe, best.n, P.st.dmg, true, P.h + best.c, at, gun_mouths(P, best.k), ray.boat != null, P)
 	P.rl[best.k] = P.st.reload
 	var n := 1
 	if n > 0 and combat.mode == "pending":
 		combat.mode = "fight"
 		hud.hide_prompt()
 	return n
+
+
+## Mortars can't fire at a ship this near (Rules.HULLS "min_range").
+func too_close(b: Boat) -> bool:
+	return b.xz().distance_to(P.xz()) < float(P.st.min_range)
+
+
+## `a` runs into `b`: with a ram on its bow and enough way on, it staves its hull in and stops dead.
+const RAM_MIN_V := 4.0
+const RAM_CLEAR := 5.0    # how far it must draw off before it can strike again
+
+func try_ram(a: Boat, b: Boat) -> bool:
+	if a.st.ram <= 0 or not a.ram_ready or a.v < RAM_MIN_V:
+		return false
+	var ap := a.pos()
+	var bp := b.pos()
+	if absf(Rules.rel_bearing(ap.x, ap.z, a.h, bp.x, bp.z)) > 0.7:
+		return false
+	var dmg: float = a.st.ram * a.v
+	a.ram_ready = false
+	a.v *= 0.1
+	var at := (ap + bp) / 2
+	debris(Vector3(at.x, 1.2, at.z), 16)
+	splash(at)
+	if a.is_player:
+		hud.toast("Éperonné ! −%d. Reculez pour reprendre de l'élan." % roundi(dmg * b.st.armor), "gold")
+	else:
+		hud.toast("%s vous éperonne !" % a.name, "bad")
+	hurt(b, dmg, a.is_player, a)
+	return true
 
 
 func _update_aim_mark() -> void:
@@ -698,7 +738,7 @@ func _update_aim_mark() -> void:
 	_aim_line.scale = Vector3(1, 1, len)
 	# no ring on the target (Guillaume, 2026-11-27): the line fades when it can't fire there
 	var hit: bool = ray.boat != null or ray.isle
-	var ready: bool = s.balls > 0 and (not hit or float(ray.dist) <= float(P.st.range))
+	var ready: bool = s.balls > 0 and (not hit or float(ray.dist) <= float(P.st.range)) and not (ray.boat and too_close(ray.boat))
 	_aim_line.material_override = Models.flat_mat(AIM_RED, 0.9 if ready else 0.35)
 
 
@@ -1203,7 +1243,7 @@ func _update_balls(dt: float) -> void:
 				b.to = Vector3(ht.pos().x, 0, ht.pos().z)
 		var k := minf(1.0, b.t / b.dur)
 		var p: Vector3 = b.from.lerp(b.to, k)
-		p.y = lerpf(b.from.y, 1.2, k) + sin(PI * k) * BALL_ARC
+		p.y = lerpf(b.from.y, 1.2, k) + sin(PI * k) * float(b.arc)
 		b.n.position = p
 		if k >= 1:
 			b.n.queue_free()
@@ -1225,6 +1265,7 @@ func _update_balls(dt: float) -> void:
 # ---------------------------------------------------------------- combat
 
 func hurt(t: Boat, d: float, by_player: bool, src: Boat = null) -> void:
+	d *= float(t.st.get("armor", 1.0))   # iron plates
 	if t.is_player:
 		if not alive:
 			return
@@ -1246,6 +1287,8 @@ func hurt(t: Boat, d: float, by_player: bool, src: Boat = null) -> void:
 
 
 func start_combat(e: Boat, mode: String) -> void:
+	P.ram_ready = true
+	e.ram_ready = true
 	combat = {"e": e, "mode": mode, "t": 6.0, "no_ammo": false}
 	if e.arcs == null:
 		e.arcs = Models.arcs(e.st)
@@ -1261,8 +1304,8 @@ func start_combat(e: Boat, mode: String) -> void:
 		var title := "%s vous attaque !" % e.name
 		if e.kind == "corsaire":
 			title = "%s, corsaire du roi, vous prend en chasse !" % e.name
-		hud.show_prompt(title, "%s, %d canon%s par côté. Visez avec le joystick vert pour tirer." % [
-			Rules.HULLS[e.hk].name, n, "s" if n > 1 else ""])
+		hud.show_prompt(title, "%s, %d canon%s par côté. %s" % [
+			Rules.HULLS[e.hk].name, n, "s" if n > 1 else "", Rules.HULLS[e.hk].tip])
 	else:
 		hud.hide_prompt()
 	if mode == "fight":
@@ -1719,6 +1762,12 @@ func step(dt: float) -> void:
 			dx = (dx if dx.length() > 0.001 else Vector2(1, 0)).normalized() * mind
 			e.node.position.x = pp.x + dx.x
 			e.node.position.z = pp.z + dx.y
+			if fighting and combat.mode != "pending" and not combat.has("board"):
+				if not try_ram(P, e):
+					try_ram(e, P)
+		elif dx.length() > mind + RAM_CLEAR:
+			P.ram_ready = P.ram_ready or fighting
+			e.ram_ready = true
 		anim_boat(e, time, dt)
 
 	for i in range(spawn_timers.size() - 1, -1, -1):

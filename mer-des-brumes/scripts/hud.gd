@@ -1287,6 +1287,10 @@ func _yard(total: int) -> void:
 	var fl := _label(X.desc, 20, f_italic, Color(INK, 0.8))
 	fl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_body.add_child(fl)
+	for pc in [["+", X.pro, Color8(0x3f, 0x6b, 0x3a)], ["−", X.con, WAX]]:
+		var pl := _label("%s  %s" % [pc[0], pc[1]], 20, f_bold, pc[2])
+		pl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_body.add_child(pl)
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 16)
@@ -1295,7 +1299,9 @@ func _yard(total: int) -> void:
 	var rg := func(a, b, f): return f.call(a) if a == b else "%s → %s" % [f.call(a), f.call(b)]
 	var ident := func(x): return str(x)
 	for row in [["Vitesse", rg.call(lo.speed, mx.speed, n1) + " nœuds"], ["Coque", rg.call(lo.max_hp, mx.max_hp, ident)],
-			["Canons par flanc", rg.call(lo.side, mx.side, ident)], ["Avant / arrière", "%d / %d" % [X.bow, X.stern]]]:
+			["Canons par flanc", rg.call(lo.side, mx.side, ident)], ["Avant / arrière", "%d / %d" % [X.bow, X.stern]],
+			["Portée", ("%d à %d m" % [X.min_range, X.range]) if X.has("min_range") else "%d m" % X.get("range", Rules.PLAYER_RANGE)],
+			["Dégâts par boulet", ident.call(roundi(lo.dmg)) + (" · éperon" if X.has("ram") else "")]]:
 		var cell := VBoxContainer.new()
 		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cell.add_theme_constant_override("separation", 0)
