@@ -147,24 +147,25 @@ func _build_world() -> void:
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Models.FOG
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color8(0xb8, 0xc8, 0xc6)
-	env.ambient_light_energy = 0.7
+	env.ambient_light_color = Color8(0xa8, 0xb8, 0xe8)
+	env.ambient_light_energy = 0.85
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
 	env.fog_light_color = Models.FOG
 	env.fog_density = 1.0
-	env.fog_depth_begin = 75.0
-	env.fog_depth_end = 185.0
+	env.fog_depth_begin = 95.0
+	env.fog_depth_end = 210.0
 	env.fog_depth_curve = 1.0
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 	sun = DirectionalLight3D.new()
-	sun.light_color = Color8(0xff, 0xf0, 0xda)
-	sun.light_energy = 0.95
+	sun.light_color = Color8(0xff, 0xf2, 0xd8)
+	sun.light_energy = 0.85
 	sun.shadow_enabled = true
-	sun.shadow_bias = 0.05
+	sun.shadow_bias = 0.1
+	sun.shadow_normal_bias = 2.5
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 140.0
 	add_child(sun)
@@ -429,7 +430,9 @@ func _lit_mat(c: Color) -> StandardMaterial3D:
 	if not _lit.has(k):
 		var m := StandardMaterial3D.new()
 		m.albedo_color = c
-		m.roughness = 1.0
+		m.roughness = 0.6
+		m.rim_enabled = true
+		m.rim = 0.35
 		_lit[k] = m
 	return _lit[k]
 

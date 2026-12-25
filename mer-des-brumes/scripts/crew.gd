@@ -5,8 +5,10 @@ extends RefCounted
 ## shoulder pivot; the arm carries the weapon, so raising it aims, brandishes or throws.
 
 const KINDS := ["sabre", "pistolet", "fusil", "grenade", "capitaine"]
+## How much bigger than life the heads are.
+const HEAD := 1.65
 ## Seen from far away the men would vanish: they are a little bigger than life.
-const SIZE := 1.15
+const SIZE := 1.3
 const SHOULDER := Vector3(0.2, 0.7, 0)
 const FAR := 120.0
 
@@ -22,20 +24,22 @@ static func _body(kind: String, L: Dictionary) -> ArrayMesh:
 	var capt := kind == "capitaine"
 	# legs and boots
 	for sx in [-1, 1]:
-		b.prim(Models.box(0.12, 0.34, 0.13), Models.at(sx * 0.075, 0.25, 0), L.pants)
-		b.prim(Models.box(0.13, 0.1, 0.17), Models.at(sx * 0.075, 0.05, 0.02), L.boots)
+		b.prim(Models.box(0.15, 0.32, 0.16), Models.at(sx * 0.085, 0.25, 0), L.pants)
+		b.prim(Models.box(0.17, 0.13, 0.24), Models.at(sx * 0.09, 0.065, 0.03), L.boots)
 	# the torso (a long coat for the captain, the riflemen and the grenadiers)
-	b.prim(Models.cyl(0.15, 0.13, 0.4, 6), Models.at(0, 0.6, 0, Vector3(0, PI / 6, 0)), main)
+	b.prim(Models.cyl(0.17, 0.19, 0.44, 6), Models.at(0, 0.6, 0, Vector3(0, PI / 6, 0)), main)
 	if capt or kind == "fusil" or kind == "grenade":
-		b.prim(Models.cyl(0.14, 0.19, 0.3, 6), Models.at(0, 0.32, -0.01, Vector3(0, PI / 6, 0)), main)
-	b.prim(Models.box(0.3, 0.05, 0.24), Models.at(0, 0.43, 0), acc if kind == "sabre" else L.boots)
+		b.prim(Models.cyl(0.18, 0.24, 0.3, 6), Models.at(0, 0.32, -0.01, Vector3(0, PI / 6, 0)), main)
+	b.prim(Models.cyl(0.2, 0.2, 0.08, 8), Models.at(0, 0.43, 0), acc if kind == "sabre" else L.boots)
 	# left arm, hanging, and its hand
-	b.prim(Models.box(0.09, 0.32, 0.1), Models.at(-0.2, 0.55, 0, Vector3(0, 0, -0.12)), main)
-	b.prim(Models.box(0.08, 0.08, 0.08), Models.at(-0.23, 0.37, 0), skin)
-	# head
+	b.prim(Models.box(0.13, 0.32, 0.14), Models.at(-0.22, 0.56, 0, Vector3(0, 0, -0.12)), main)
+	b.prim(Models.ball(0.085), Models.at(-0.25, 0.37, 0), skin)
+	# a big round head, its hat with it, scaled about the neck
+	b.frame = Transform3D(Basis.from_scale(Vector3.ONE * HEAD), Vector3(0, 0.8 * (1.0 - HEAD), 0))
 	b.prim(Models.ball(0.12, 6, 4), Models.at(0, 0.92, 0), skin)
-	b.prim(Models.box(0.025, 0.025, 0.025), Models.at(-0.045, 0.94, 0.11), Color8(0x1a, 0x18, 0x18))
-	b.prim(Models.box(0.025, 0.025, 0.025), Models.at(0.045, 0.94, 0.11), Color8(0x1a, 0x18, 0x18))
+	b.prim(Models.ball(0.02), Models.at(-0.045, 0.93, 0.108, Vector3.ZERO, Vector3(1, 1.6, 0.8)), Color8(0x2a, 0x1c, 0x24))
+	b.prim(Models.ball(0.02), Models.at(0.045, 0.93, 0.108, Vector3.ZERO, Vector3(1, 1.6, 0.8)), Color8(0x2a, 0x1c, 0x24))
+	b.prim(Models.ball(0.022), Models.at(0, 0.895, 0.122), skin.darkened(0.12))
 	var hat: String = L.hat
 	if capt:
 		hat = "tricorn_big"
@@ -46,16 +50,16 @@ static func _body(kind: String, L: Dictionary) -> ArrayMesh:
 			b.prim(Models.ball(0.13, 6, 3), Models.at(0, 0.97, -0.01, Vector3.ZERO, Vector3(1, 0.6, 1)), acc)
 			b.prim(Models.box(0.04, 0.12, 0.04), Models.at(0.03, 0.9, -0.13, Vector3(0.5, 0, 0)), acc)
 		"tricorn":
-			b.prim(Models.cyl(0.21, 0.21, 0.05, 3), Models.at(0, 1.02, 0, Vector3(0, PI, 0)), acc)
+			b.prim(Models.cyl(0.19, 0.19, 0.06, 3), Models.at(0, 1.02, 0, Vector3(0, PI, 0)), acc)
 			b.prim(Models.cyl(0.09, 0.11, 0.1, 6), Models.at(0, 1.07, 0), acc)
 		"brim":
-			b.prim(Models.cyl(0.21, 0.21, 0.03, 8), Models.at(0, 1.01, 0), acc)
+			b.prim(Models.cyl(0.18, 0.18, 0.04, 8), Models.at(0, 1.01, 0), acc)
 			b.prim(Models.cyl(0.1, 0.11, 0.14, 8), Models.at(0, 1.09, 0), acc)
 		"mitre":
 			b.prim(Models.cyl(0.05, 0.12, 0.32, 4), Models.at(0, 1.13, 0, Vector3(0, PI / 4, 0)), acc)
 			b.prim(Models.box(0.12, 0.2, 0.02), Models.at(0, 1.1, 0.07), Color8(0xd8, 0xb0, 0x4a))
 		"tricorn_big":
-			b.prim(Models.cyl(0.3, 0.3, 0.06, 3), Models.at(0, 1.03, 0, Vector3(0, PI, 0)), acc)
+			b.prim(Models.cyl(0.23, 0.23, 0.07, 3), Models.at(0, 1.03, 0, Vector3(0, PI, 0)), acc)
 			b.prim(Models.cyl(0.11, 0.13, 0.13, 6), Models.at(0, 1.1, 0), acc)
 			b.prim(Models.box(0.04, 0.26, 0.03), Models.at(-0.12, 1.2, -0.03, Vector3(0, 0, 0.5)), Color8(0xf4, 0xf0, 0xe6))
 			b.prim(Models.box(0.32, 0.025, 0.025), Models.at(0, 1.06, 0.13), Color8(0xd8, 0xb0, 0x4a))
@@ -67,22 +71,23 @@ static func _body(kind: String, L: Dictionary) -> ArrayMesh:
 		"wizard":
 			b.prim(Models.cyl(0.2, 0.2, 0.03, 8), Models.at(0, 1.0, 0), acc)
 			b.prim(Models.cyl(0.0, 0.12, 0.42, 6), Models.at(0, 1.2, -0.03, Vector3(-0.2, 0, 0)), acc)
+	b.frame = Transform3D.IDENTITY
 	# kind details
 	match kind:
 		"sabre":
-			b.prim(Models.box(0.31, 0.06, 0.25), Models.at(0, 0.5, 0, Vector3(0, 0, 0.2)), acc)
+			b.prim(Models.cyl(0.2, 0.2, 0.07, 8), Models.at(0, 0.52, 0, Vector3(0, 0, 0.2)), acc)
 		"pistolet":
 			b.prim(Models.box(0.04, 0.16, 0.06), Models.at(-0.12, 0.4, 0.13, Vector3(0, 0, 0.4)), L.pistol)
 		"fusil":
 			b.prim(Models.cyl(0.03, 0.06, 0.16, 5), Models.at(0.1, 0.5, -0.14, Vector3(0, 0, 1.0)), Color8(0xd8, 0xc8, 0xa0))
 		"grenade":
 			# a bandolier and a bag of bombs
-			b.prim(Models.box(0.05, 0.46, 0.25), Models.at(0, 0.62, 0, Vector3(0, 0, 0.7)), Color8(0xe8, 0xdc, 0xc0))
+			b.prim(Models.box(0.07, 0.46, 0.4), Models.at(0, 0.6, 0, Vector3(0, 0, 0.7)), Color8(0xe8, 0xdc, 0xc0))
 			b.prim(Models.box(0.14, 0.14, 0.1), Models.at(-0.16, 0.42, -0.08), Color8(0x6a, 0x52, 0x38))
 			b.prim(Models.ball(0.06, 5, 3), Models.at(-0.16, 0.5, -0.08), L.bomb)
 		"capitaine":
 			for i in 3:
-				b.prim(Models.box(0.03, 0.03, 0.03), Models.at(0, 0.7 - i * 0.12, 0.15), Color8(0xd8, 0xb0, 0x4a))
+				b.prim(Models.box(0.03, 0.03, 0.03), Models.at(0, 0.7 - i * 0.12, 0.185), Color8(0xd8, 0xb0, 0x4a))
 			b.prim(Models.box(0.36, 0.06, 0.2), Models.at(0, 0.82, 0), Color8(0xd8, 0xb0, 0x4a))
 	return b.commit()
 
@@ -91,8 +96,10 @@ static func _body(kind: String, L: Dictionary) -> ArrayMesh:
 static func _arm(kind: String, L: Dictionary) -> ArrayMesh:
 	var b := Models.Builder.new()
 	var cl: Array = L.crew[kind]
-	b.prim(Models.box(0.09, 0.32, 0.1), Models.at(0, -0.15, 0), cl[0])
-	b.prim(Models.box(0.08, 0.08, 0.08), Models.at(0, -0.33, 0), L.skin)
+	b.prim(Models.box(0.13, 0.32, 0.14), Models.at(0, -0.15, 0), cl[0])
+	b.prim(Models.ball(0.085), Models.at(0, -0.33, 0), L.skin)
+	# thick, toy-like weapons
+	b.frame = Transform3D(Basis.from_scale(Vector3(1.6, 1.12, 1.6)), Vector3.ZERO)
 	match kind:
 		"sabre", "capitaine":
 			var bc: Color = L.blade

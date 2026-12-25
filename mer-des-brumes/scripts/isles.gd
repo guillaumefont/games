@@ -8,8 +8,8 @@ extends RefCounted
 
 const GRASS_Y := 2.62
 const BEACH_Y := 1.45
-const STONE := Color8(0xb4, 0xb0, 0xa2)
-const STONE_D := Color8(0x8e, 0x8b, 0x80)
+const STONE := Color8(0xc4, 0xc8, 0xd4)
+const STONE_D := Color8(0x94, 0x9a, 0xb0)
 const WOOD := Color8(0x6b, 0x50, 0x38)
 const PLANK := Color8(0x8c, 0x6a, 0x48)
 const FLAGS := {
@@ -67,8 +67,8 @@ static func dress(isl: Dictionary, home := false) -> Node3D:
 		var d := r * rng.randf_range(0.1, 0.58)
 		if kind != "" and absf(wrapf(a - pa, -PI, PI)) < 0.9:
 			continue
-		var p := _pt(a, d, GRASS_Y + 0.05)
-		b.prim(Models.ball(0.14, 5, 2), Models.at(p.x, p.y, p.z), flower[i % flower.size()])
+		var p := _pt(a, d, Models.ground_y(d, r, home) + 0.08)
+		b.prim(Models.ball(0.2, 5, 3), Models.at(p.x, p.y, p.z), flower[i % flower.size()])
 	if b.n > 0:
 		g.add_child(Models.instance(b.commit()))
 	if gl.n > 0:
@@ -80,7 +80,7 @@ static func dress(isl: Dictionary, home := false) -> Node3D:
 			var a := rng.randf() * TAU
 			if kind != "" and absf(wrapf(a - pa, -PI, PI)) < 1.0:
 				a += PI
-			animals.append(_add_animal(g, goat(), _pt(a, r * rng.randf_range(0.2, 0.5), GRASS_Y), "goat", rng))
+			animals.append(_add_animal(g, goat(), _pt(a, r * rng.randf_range(0.48, 0.56), GRASS_Y), "goat", rng))
 		for i in 2 + rng.randi() % 3:
 			animals.append(_add_animal(g, crab(), _pt(rng.randf() * TAU, r * 0.86, BEACH_Y - 0.05), "crab", rng))
 		if rng.randf() < 0.7:

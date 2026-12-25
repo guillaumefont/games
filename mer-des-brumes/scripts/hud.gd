@@ -5,19 +5,22 @@ extends CanvasLayer
 ## the boarding melee, edge arrows, enemy labels, toasts, the attack prompt and the
 ## parchment port with its 3D shipyard preview. Built in code.
 
-const INK := Color8(0x2e, 0x1f, 0x15)
-const PARCH := Color8(0xf1, 0xe6, 0xcd)
-const WOOD := Color8(0x4b, 0x33, 0x22)
-const WAX := Color8(0x9b, 0x3a, 0x22)
-const RUST := Color8(0xb4, 0x53, 0x2f)
-const GOLD := Color8(0xe0, 0xb4, 0x5a)
-const FOAM := Color8(0xf3, 0xf6, 0xf3)
-const GLASS := Color(22 / 255.0, 34 / 255.0, 38 / 255.0, 0.42)
+const INK := Color8(0x3a, 0x26, 0x33)
+const PARCH := Color8(0xff, 0xef, 0xcf)
+const WOOD := Color8(0x8a, 0x52, 0x2c)
+const WAX := Color8(0xd8, 0x46, 0x2e)
+const RUST := Color8(0xf0, 0x7a, 0x22)
+const GOLD := Color8(0xff, 0xc8, 0x32)
+const FOAM := Color8(0xff, 0xff, 0xff)
+const GLASS := Color(0.09, 0.19, 0.38, 0.72)
+const BLUE := Color8(0x2f, 0x8f, 0xe8)
+const GREEN := Color8(0x5c, 0xc2, 0x3a)
+const NAVY := Color8(0x14, 0x24, 0x4a)
 const JOY_R := 90.0
 const AIM_R := 80.0
 ## Below this reach the green stick does nothing (let go there to cancel a shot).
 const AIM_DEAD := 0.2
-const AIM_GREEN := Color8(0x5f, 0xd0, 0x6a)
+const AIM_GREEN := Color8(0x58, 0xd0, 0x4a)
 const HOOK_PURPLE := Color8(0xa0, 0x5c, 0xe0)
 const NO_ID := -99
 const MOUSE_ID := -10
@@ -104,8 +107,10 @@ class Icon:
 		draw_set_transform(Vector2.ZERO, 0, Vector2(k, k))
 		match kind:
 			"coin":
-				draw_circle(Vector2(8, 8), 7, Color8(0xd8, 0xb2, 0x5a))
-				draw_arc(Vector2(8, 8), 4.3, 0, TAU, 20, Color8(0xa7, 0x80, 0x2f), 1.3, true)
+				draw_circle(Vector2(8, 8.6), 7.2, Color8(0xc8, 0x78, 0x12), true, -1, true)
+				draw_circle(Vector2(8, 7.6), 7.0, Color8(0xff, 0xcc, 0x33), true, -1, true)
+				draw_circle(Vector2(8, 7.6), 4.6, Color8(0xf2, 0xa4, 0x1c), true, -1, true)
+				draw_arc(Vector2(8, 7.6), 5.8, PI * 1.05, PI * 1.5, 10, Color8(0xff, 0xf4, 0xb8), 1.4, true)
 			"chest":
 				draw_rect(Rect2(1.5, 6.5, 13, 8), Color8(0x9a, 0x6a, 0x3a))
 				draw_colored_polygon(PackedVector2Array([Vector2(1.5, 6.5), Vector2(4, 3.6), Vector2(8, 2.6), Vector2(12, 3.6), Vector2(14.5, 6.5)]), Color8(0xb7, 0x83, 0x4a))
@@ -115,14 +120,14 @@ class Icon:
 				draw_line(Vector2(8.5, 6), Vector2(11.5, 9), RUST, 1.4)
 				draw_line(Vector2(11.5, 6), Vector2(8.5, 9), RUST, 1.4)
 			"ball":
-				draw_circle(Vector2(8, 8.5), 6, Color8(0x2b, 0x31, 0x34))
-				draw_circle(Vector2(6, 6.5), 1.6, Color8(0x6d, 0x77, 0x7b))
+				draw_circle(Vector2(8, 8.5), 6, Color8(0x2b, 0x31, 0x34), true, -1, true)
+				draw_circle(Vector2(6, 6.5), 1.6, Color8(0x6d, 0x77, 0x7b), true, -1, true)
 
 
 class Bar:
 	extends Control
 	var ratio := 1.0
-	var bg := Color(1, 1, 1, 0.18)
+	var bg := Color(0.05, 0.10, 0.22, 0.85)
 
 	func _init(h := 8.0) -> void:
 		custom_minimum_size = Vector2(0, h)
@@ -132,8 +137,12 @@ class Bar:
 		var r := size.y / 2
 		_round(Rect2(Vector2.ZERO, size), bg, r)
 		if ratio > 0:
-			var low := ratio < 0.35
-			_round(Rect2(0, 0, maxf(size.y, size.x * ratio), size.y), Color8(0xe5, 0x8a, 0x6a) if low else Color8(0xee, 0xf3, 0xee), r)
+			var c := Color8(0xff, 0x5a, 0x48) if ratio < 0.35 else Color8(0x6c, 0xdc, 0x3c)
+			var m := 3.0 if size.y > 12 else 1.0
+			var rc := Rect2(m, m, maxf(size.y, size.x * ratio) - m * 2, size.y - m * 2)
+			_round(rc, c, r)
+			if size.y > 12:
+				_round(Rect2(rc.position + Vector2(4, 2), Vector2(maxf(0, rc.size.x - 8), rc.size.y * 0.32)), Color(1, 1, 1, 0.4), 3)
 
 	func _round(rc: Rect2, c: Color, r: float) -> void:
 		var sb := StyleBoxFlat.new()
@@ -157,11 +166,10 @@ class Pips:
 	func _draw() -> void:
 		for i in cap:
 			var c := Vector2(11 + i * 22, 11)
-			var pts := PackedVector2Array([c + Vector2(0, -7), c + Vector2(7, 0), c + Vector2(0, 7), c + Vector2(-7, 0)])
+			draw_circle(c, 9, Color(0.23, 0.15, 0.2, 0.85) if i < lvl else Color(0.23, 0.15, 0.2, 0.25), true, -1, true)
+			draw_circle(c, 6.5, Hud.GOLD if i < lvl else Color8(0xf0, 0xe2, 0xc8), true, -1, true)
 			if i < lvl:
-				draw_colored_polygon(pts, Color8(0xb4, 0x53, 0x2f))
-			pts.append(pts[0])
-			draw_polyline(pts, Color(0.18, 0.12, 0.08, 0.7), 1.6, true)
+				draw_circle(c + Vector2(-2, -2.4), 1.9, Color(1, 1, 1, 0.75), true, -1, true)
 
 
 ## The round speed gauge: the arc is the speed, the gold dot the sail (throttle).
@@ -175,14 +183,15 @@ class Gauge:
 	func _draw() -> void:
 		var c := size / 2
 		var r := size.x * 0.36
-		draw_circle(c, size.x * 0.41, Color(22 / 255.0, 34 / 255.0, 38 / 255.0, 0.42))
+		draw_circle(c, size.x * 0.41, Color(0.09, 0.19, 0.38, 0.42), true, -1, true)
 		var a0 := deg_to_rad(135)
-		draw_arc(c, r, a0, a0 + deg_to_rad(270), 40, Color(1, 1, 1, 0.22), 7, true)
+		draw_arc(c, r, a0, a0 + deg_to_rad(270), 40, Color(0.05, 0.10, 0.22, 0.8), 13, true)
 		var k := clampf(speed / max_speed, 0, 1)
 		if k > 0.01:
-			draw_arc(c, r, a0, a0 + deg_to_rad(270) * k, 40, Color8(0xee, 0xf3, 0xee), 7, true)
+			draw_arc(c, r, a0, a0 + deg_to_rad(270) * k, 40, Color8(0x4c, 0xd2, 0xff), 9, true)
 		var at := a0 + deg_to_rad(270) * throttle
-		draw_circle(c + Vector2(cos(at), sin(at)) * r, 6, Color8(0xe0, 0xb4, 0x5a))
+		draw_circle(c + Vector2(cos(at), sin(at)) * r, 9, Color(0.05, 0.10, 0.22, 0.9), true, -1, true)
+		draw_circle(c + Vector2(cos(at), sin(at)) * r, 7, Hud.GOLD, true, -1, true)
 		var txt := ("%.1f" % speed).replace(".", ",")
 		draw_string(font, Vector2(0, c.y + 8), txt, HORIZONTAL_ALIGNMENT_CENTER, size.x, 34, Color8(0xf3, 0xf6, 0xf3))
 		draw_string(font, Vector2(0, c.y + 34), "nœuds", HORIZONTAL_ALIGNMENT_CENTER, size.x, 17, Color(0.93, 0.95, 0.94, 0.75))
@@ -211,7 +220,7 @@ class Edge:
 		add_child(label)
 
 	func _draw() -> void:
-		draw_circle(Vector2.ZERO, 25, Color(22 / 255.0, 34 / 255.0, 38 / 255.0, 0.5))
+		draw_circle(Vector2.ZERO, 25, Color(0.09, 0.19, 0.38, 0.5), true, -1, true)
 		draw_arc(Vector2.ZERO, 25, 0, TAU, 32, Color(color, 0.8), 2, true)
 		var pts := PackedVector2Array([Vector2(0, -12), Vector2(10, 11), Vector2(0, 5), Vector2(-10, 11)])
 		var rot := Transform2D(angle, Vector2.ZERO)
@@ -225,9 +234,11 @@ class Joy:
 	var knob := Vector2.ZERO
 
 	func _draw() -> void:
-		draw_circle(Vector2.ZERO, 90, Color(22 / 255.0, 34 / 255.0, 38 / 255.0, 0.22))
+		draw_circle(Vector2.ZERO, 90, Color(0.09, 0.19, 0.38, 0.22), true, -1, true)
 		draw_arc(Vector2.ZERO, 90, 0, TAU, 48, Color(0.95, 0.97, 0.95, 0.45), 3, true)
-		draw_circle(knob, 36, Color(0.95, 0.97, 0.95, 0.75))
+		draw_circle(knob + Vector2(0, 5), 39, Color(0.09, 0.19, 0.38, 0.55), true, -1, true)
+		draw_circle(knob, 38, Color(1, 1, 1, 0.92), true, -1, true)
+		draw_circle(knob, 28, Color8(0x6c, 0xc4, 0xff, 0xb0), true, -1, true)
 
 
 ## The green aim stick, bottom right while fighting: drag toward where the guns should point.
@@ -240,12 +251,14 @@ class Aim:
 
 	func _draw() -> void:
 		var g := color
-		draw_circle(Vector2.ZERO, Hud.AIM_R, Color(g.darkened(0.55), 0.38))
-		draw_arc(Vector2.ZERO, Hud.AIM_R, 0, TAU, 48, Color(g, 0.9), 4, true)
+		draw_circle(Vector2.ZERO, Hud.AIM_R, Color(g.darkened(0.55), 0.38), true, -1, true)
+		draw_arc(Vector2.ZERO, Hud.AIM_R, 0, TAU, 48, Color(g, 0.95), 6, true)
 		draw_arc(Vector2.ZERO, Hud.AIM_R * Hud.AIM_DEAD, 0, TAU, 24, Color(g, 0.45), 2, true)
 		var kc := knob
-		draw_circle(kc, 34, Color(g, 0.95 if held else 0.8))
-		var w := Color(0.08, 0.06, 0.12, 0.85)
+		draw_circle(kc + Vector2(0, 5), 37, Color(g.darkened(0.45), 0.95), true, -1, true)
+		draw_circle(kc, 36, Color(g, 1.0 if held else 0.95), true, -1, true)
+		draw_circle(kc + Vector2(0, -13), 17, Color(1, 1, 1, 0.18), true, -1, true)
+		var w := Color.WHITE
 		if hook:
 			# a little grapple: shank, ring and two flukes
 			draw_line(kc + Vector2(0, -18), kc + Vector2(0, 12), w, 4, true)
@@ -279,28 +292,31 @@ class BoardView:
 			var k: float = clampf(m.hp / m.max, 0, 1)
 			var c: Color = Hud.GOLD if capt else col
 			if m.hp <= 0:
-				draw_circle(Vector2(x, y), r, Color(0.2, 0.2, 0.22, 0.6))
+				draw_circle(Vector2(x, y), r, Color(0.2, 0.2, 0.22, 0.6), true, -1, true)
 				draw_line(Vector2(x - r, y - r), Vector2(x + r, y + r), Color(0.9, 0.3, 0.25, 0.9), 2.5, true)
 			else:
-				draw_circle(Vector2(x, y), r, Color(c, 0.35))
-				draw_circle(Vector2(x, y), r * (0.45 + 0.55 * k), c)
+				draw_circle(Vector2(x, y), r, Color(c, 0.35), true, -1, true)
+				draw_circle(Vector2(x, y), r * (0.45 + 0.55 * k), c, true, -1, true)
 			x += step + (8 if capt else 0)
 
 	func _draw() -> void:
-		draw_rect(Rect2(Vector2.ZERO, size), Color(22 / 255.0, 34 / 255.0, 38 / 255.0, 0.55))
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Hud.GLASS
+		sb.set_corner_radius_all(26)
+		draw_style_box(sb, Rect2(Vector2.ZERO, size))
 		_row(mine, 30, "Vous", Color8(0xd9, 0xe8, 0xdc))
-		_row(theirs, 72, "Eux", Color8(0xe5, 0x8a, 0x6a))
+		_row(theirs, 72, "Eux", Color8(0xff, 0x6a, 0x55))
 
 
 # ---------------------------------------------------------------- set-up
 
 func _ready() -> void:
 	layer = 1
-	f_body = _font("Inter-Variable.ttf", 450)
-	f_bold = _font("Inter-Variable.ttf", 650)
-	f_title = load("res://fonts/IMFellEnglish-Regular.ttf")
-	f_italic = load("res://fonts/IMFellEnglish-Italic.ttf")
-	f_caps = load("res://fonts/IMFellEnglishSC-Regular.ttf")
+	f_body = _font("Fredoka-Variable.ttf", 500)
+	f_bold = _font("Fredoka-Variable.ttf", 650)
+	f_title = _font("Fredoka-Variable.ttf", 700)
+	f_italic = _font("Fredoka-Variable.ttf", 450)
+	f_caps = _font("Fredoka-Variable.ttf", 600)
 	root = Control.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -333,30 +349,43 @@ func _sb(bg: Color, radius: int, border := Color(0, 0, 0, 0), bw := 0, pad := Ve
 	return sb
 
 
+## A chunky button face: a thick darker lip under it; pressed, the face sinks onto the lip.
+func _chunky(c: Color, radius: int, pad: Vector4, down := false) -> StyleBoxFlat:
+	var sb := _sb(c, radius, c.darkened(0.32), 0, pad)
+	sb.border_blend = false
+	sb.border_width_bottom = 2 if down else 7
+	sb.content_margin_top = pad.y + (4 if down else 0)
+	sb.content_margin_bottom = pad.w + (2 if down else 6)
+	sb.shadow_color = Color(NAVY, 0.28)
+	sb.shadow_size = 3
+	sb.shadow_offset = Vector2(0, 3)
+	return sb
+
+
+## The four faces of a button type in a colour.
+func _button_faces(t: Theme, type: String, c: Color, radius: int, pad: Vector4) -> void:
+	t.set_stylebox("normal", type, _chunky(c, radius, pad))
+	t.set_stylebox("hover", type, _chunky(c, radius, pad))
+	t.set_stylebox("pressed", type, _chunky(c.darkened(0.08), radius, pad, true))
+	t.set_stylebox("disabled", type, _chunky(Color8(0xb4, 0xb8, 0xc4), radius, pad))
+	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		t.set_color(k, type, FOAM)
+	t.set_color("font_disabled_color", type, Color(FOAM, 0.85))
+
+
 func _glass_theme() -> Theme:
 	var t := Theme.new()
 	t.default_font = f_body
 	t.default_font_size = 24
 	t.set_color("font_color", "Label", FOAM)
-	var normal := _sb(GLASS, 30, Color(0.95, 0.97, 0.95, 0.25), 1, Vector4(26, 14, 26, 14))
-	t.set_stylebox("normal", "Button", normal)
-	t.set_stylebox("hover", "Button", normal)
+	_button_faces(t, "Button", BLUE, 26, Vector4(28, 12, 28, 12))
 	t.set_stylebox("focus", "Button", StyleBoxEmpty.new())
-	t.set_stylebox("pressed", "Button", _sb(Color(GLASS, 0.6), 30, Color(0.95, 0.97, 0.95, 0.4), 1, Vector4(26, 14, 26, 14)))
-	t.set_stylebox("disabled", "Button", _sb(Color(GLASS, 0.25), 30, Color(0.95, 0.97, 0.95, 0.12), 1, Vector4(26, 14, 26, 14)))
 	t.set_font("font", "Button", f_bold)
 	t.set_font_size("font_size", "Button", 24)
-	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-		t.set_color(k, "Button", FOAM)
-	t.set_color("font_disabled_color", "Button", Color(FOAM, 0.45))
-	# the primary (rust) button
+	# the primary (orange) button
 	t.set_type_variation("Primary", "Button")
-	var p := _sb(RUST, 30, Color(1, 1, 1, 0.2), 1, Vector4(26, 14, 26, 14))
-	t.set_stylebox("normal", "Primary", p)
-	t.set_stylebox("hover", "Primary", p)
-	t.set_stylebox("pressed", "Primary", _sb(RUST.darkened(0.2), 30, Color(1, 1, 1, 0.2), 1, Vector4(26, 14, 26, 14)))
-	t.set_stylebox("disabled", "Primary", _sb(Color(RUST, 0.35), 30, Color(1, 1, 1, 0.1), 1, Vector4(26, 14, 26, 14)))
-	t.set_stylebox("panel", "PanelContainer", _sb(GLASS, 26, Color(0.95, 0.97, 0.95, 0.16), 1, Vector4(20, 16, 20, 16)))
+	_button_faces(t, "Primary", RUST, 26, Vector4(28, 12, 28, 12))
+	t.set_stylebox("panel", "PanelContainer", _sb(GLASS, 28, Color(NAVY, 0.55), 3, Vector4(22, 14, 22, 16)))
 	return t
 
 
@@ -547,7 +576,7 @@ func _build_hud() -> void:
 	_hp_num = _label("100 / 100", 20, f_bold, Color(FOAM, 0.85))
 	_hp_num.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(_hp_num)
-	_hull_bar = Bar.new(9)
+	_hull_bar = Bar.new(20)
 	_hull_bar.custom_minimum_size.x = 330
 	v.add_child(_hull_bar)
 	var res := HBoxContainer.new()
@@ -571,7 +600,7 @@ func _build_hud() -> void:
 	_gauge.offset_top = 14
 	_gauge.offset_bottom = 170
 	root.add_child(_gauge)
-	for k in [["base", FOAM, "Port"], ["tre", GOLD, "Trésor"], ["foe", Color8(0xe5, 0x8a, 0x6a), "Ennemi"]]:
+	for k in [["base", FOAM, "Port"], ["tre", GOLD, "Trésor"], ["foe", Color8(0xff, 0x6a, 0x55), "Ennemi"]]:
 		var e := Edge.new(k[1], f_bold)
 		e.visible = false
 		root.add_child(e)
@@ -620,7 +649,7 @@ func _build_prompt() -> void:
 	_prompt.offset_right = 300
 	_prompt.offset_top = -40
 	_prompt.offset_bottom = 200
-	_prompt.add_theme_stylebox_override("panel", _sb(Color(GLASS, 0.72), 28, Color8(0xe5, 0x8a, 0x6a, 0xb0), 2, Vector4(30, 24, 30, 24)))
+	_prompt.add_theme_stylebox_override("panel", _sb(Color(GLASS, 0.72), 28, Color8(0xff, 0x6a, 0x55, 0xb0), 2, Vector4(30, 24, 30, 24)))
 	_prompt.visible = false
 	root.add_child(_prompt)
 	var v := VBoxContainer.new()
@@ -663,7 +692,7 @@ func toast(msg: String, kind := "") -> void:
 	if kind == "gold":
 		border = Color(GOLD, 0.8)
 	elif kind == "bad":
-		border = Color8(0xe5, 0x8a, 0x6a, 0xcc)
+		border = Color8(0xff, 0x6a, 0x55, 0xcc)
 		bg = Color(0.25, 0.12, 0.09, 0.62)
 	p.add_theme_stylebox_override("panel", _sb(bg, 22, border, 2 if kind else 1, Vector4(22, 12, 22, 12)))
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -911,46 +940,36 @@ func _parch_theme() -> Theme:
 	t.default_font = f_body
 	t.default_font_size = 21
 	t.set_color("font_color", "Label", INK)
-	var btn := _sb(Color(1, 0.98, 0.93, 0.55), 12, Color(INK, 0.55), 2, Vector4(18, 9, 18, 9))
-	t.set_stylebox("normal", "Button", btn)
-	t.set_stylebox("hover", "Button", btn)
+	_button_faces(t, "Button", BLUE, 18, Vector4(20, 8, 20, 8))
 	t.set_stylebox("focus", "Button", StyleBoxEmpty.new())
-	t.set_stylebox("pressed", "Button", _sb(Color(INK, 0.15), 12, Color(INK, 0.6), 2, Vector4(18, 9, 18, 9)))
-	t.set_stylebox("disabled", "Button", _sb(Color(1, 0.98, 0.93, 0.25), 12, Color(INK, 0.22), 2, Vector4(18, 9, 18, 9)))
 	t.set_font("font", "Button", f_bold)
 	t.set_font_size("font_size", "Button", 21)
-	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-		t.set_color(k, "Button", INK)
-	t.set_color("font_disabled_color", "Button", Color(INK, 0.4))
 	t.set_type_variation("Primary", "Button")
-	var p := _sb(WAX, 12, Color(0.2, 0.06, 0.03, 0.6), 2, Vector4(18, 9, 18, 9))
-	t.set_stylebox("normal", "Primary", p)
-	t.set_stylebox("hover", "Primary", p)
-	t.set_stylebox("pressed", "Primary", _sb(WAX.darkened(0.25), 12, Color(0.2, 0.06, 0.03, 0.6), 2, Vector4(18, 9, 18, 9)))
-	t.set_stylebox("disabled", "Primary", _sb(Color(WAX, 0.35), 12, Color(0.2, 0.06, 0.03, 0.25), 2, Vector4(18, 9, 18, 9)))
-	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-		t.set_color(k, "Primary", Color8(0xfd, 0xf6, 0xf2))
-	t.set_color("font_disabled_color", "Primary", Color(1, 0.95, 0.92, 0.6))
+	_button_faces(t, "Primary", GREEN, 18, Vector4(20, 8, 20, 8))
 	t.set_type_variation("Tab", "Button")
-	t.set_stylebox("normal", "Tab", _sb(Color(0, 0, 0, 0), 0, Color(INK, 0.2), 0, Vector4(4, 10, 4, 12)))
-	t.set_stylebox("hover", "Tab", _sb(Color(0, 0, 0, 0), 0, Color(INK, 0.2), 0, Vector4(4, 10, 4, 12)))
-	t.set_stylebox("pressed", "Tab", _sb(Color(INK, 0.08), 0, Color(INK, 0.2), 0, Vector4(4, 10, 4, 12)))
+	for k in ["normal", "hover", "pressed"]:
+		t.set_stylebox(k, "Tab", _sb(Color(WOOD, 0.16 if k != "pressed" else 0.28), 18, Color(0, 0, 0, 0), 0, Vector4(4, 9, 4, 9)))
 	t.set_font("font", "Tab", f_caps)
 	t.set_font_size("font_size", "Tab", 24)
-	t.set_color("font_color", "Tab", Color(INK, 0.6))
+	t.set_color("font_color", "Tab", Color(INK, 0.75))
 	t.set_color("font_hover_color", "Tab", INK)
 	t.set_color("font_pressed_color", "Tab", INK)
 	t.set_type_variation("TabOn", "Button")
-	var on := _sb(Color(0, 0, 0, 0), 0, WAX, 0, Vector4(4, 10, 4, 9))
-	on.border_width_bottom = 3
 	for k in ["normal", "hover", "pressed"]:
-		t.set_stylebox(k, "TabOn", on)
+		t.set_stylebox(k, "TabOn", _chunky(RUST, 18, Vector4(4, 6, 4, 5)))
 	t.set_font("font", "TabOn", f_caps)
 	t.set_font_size("font_size", "TabOn", 24)
 	for k in ["font_color", "font_hover_color", "font_pressed_color"]:
-		t.set_color(k, "TabOn", WAX)
-	t.set_stylebox("panel", "PanelContainer", _sb(Color(1, 0.98, 0.93, 0.4), 12, Color(INK, 0.18), 1, Vector4(18, 14, 18, 14)))
+		t.set_color(k, "TabOn", FOAM)
+	t.set_stylebox("panel", "PanelContainer", _card())
 	return t
+
+
+## A white rounded card with a soft lip.
+func _card() -> StyleBoxFlat:
+	var sb := _sb(Color8(0xff, 0xfb, 0xf2), 20, Color8(0xe6, 0xc8, 0x98), 2, Vector4(18, 12, 18, 14))
+	sb.border_width_bottom = 6
+	return sb
 
 
 ## The port: a parchment sheet of constant size over the dimmed sea.
@@ -961,12 +980,12 @@ func _build_port() -> void:
 	_port.theme = _parch_theme()
 	root.add_child(_port)
 	var dim := ColorRect.new()
-	dim.color = Color(0.08, 0.06, 0.04, 0.5)
+	dim.color = Color(NAVY, 0.6)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_port.add_child(dim)
 	var sheet := PanelContainer.new()
 	sheet.name = "Sheet"
-	var psb := _sb(PARCH, 18, WOOD, 3, Vector4(28, 24, 28, 22))
+	var psb := _sb(PARCH, 38, WOOD, 7, Vector4(26, 22, 26, 22))
 	psb.shadow_color = Color(0, 0, 0, 0.45)
 	psb.shadow_size = 24
 	sheet.add_theme_stylebox_override("panel", psb)
@@ -989,13 +1008,14 @@ func _build_port() -> void:
 	tv.add_child(_label("Comptoir de la Mer des Brumes", 22, f_italic, Color(INK, 0.7)))
 	var close := Button.new()
 	close.name = "Close"
+	close.add_theme_font_size_override("font_size", 20)
 	close.text = "Larguer les amarres"
 	close.theme_type_variation = "Primary"
 	close.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	close.pressed.connect(close_port)
 	head.add_child(close)
 	var tabs := HBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 0)
+	tabs.add_theme_constant_override("separation", 8)
 	v.add_child(tabs)
 	for k in [["coffre", "Coffre"], ["bateau", "Chantier"], ["equipage", "Équipage"], ["base", "Fort"]]:
 		var b := Button.new()
@@ -1052,7 +1072,7 @@ func _build_port() -> void:
 	_pv_vp.add_child(dl)
 	dl.look_at_from_position(Vector3(6, 10, 5), Vector3.ZERO, Vector3.UP)
 	var wb := Models.Builder.new()
-	wb.prim(Models.cyl(6.2, 6.7, 0.8, 10), Transform3D.IDENTITY, Color8(0x5b, 0x7f, 0x88), 0.5, 3, 3)
+	wb.prim(Models.cyl(6.2, 6.7, 0.8, 10), Transform3D.IDENTITY, Color8(0x5c, 0xcc, 0xe8), 0.5, 3, 3)
 	var water := Models.instance(wb.commit(), null, false)
 	water.position.y = -0.45
 	_pv_vp.add_child(water)
@@ -1132,9 +1152,11 @@ func _coin_tex() -> ImageTexture:
 				var d := Vector2(x + 0.5 - 12, y + 0.5 - 12).length()
 				var c := Color(0, 0, 0, 0)
 				if d < 10.5:
-					c = Color8(0xd8, 0xb2, 0x5a)
-					if absf(d - 6.4) < 1.0:
-						c = Color8(0xa7, 0x80, 0x2f)
+					c = Color8(0xff, 0xcc, 0x33)
+					if d < 6.8:
+						c = Color8(0xf2, 0xa4, 0x1c)
+					elif y > 16:
+						c = Color8(0xdc, 0x90, 0x18)
 					c.a = clampf(10.5 - d, 0, 1)
 				img.set_pixel(x, y, c)
 		_coin = ImageTexture.create_from_image(img)
@@ -1344,7 +1366,7 @@ func _preview_slot(sz: Vector2) -> Control:
 	slot.custom_minimum_size = sz
 	slot.clip_contents = true
 	var bg := Panel.new()
-	var bsb := _sb(Color8(0xa9, 0xbd, 0xbd), 14, Color(INK, 0.35), 2)
+	var bsb := _sb(Color8(0x8f, 0xdc, 0xf2), 24, Color8(0x4a, 0xb0, 0xd8), 4)
 	bg.add_theme_stylebox_override("panel", bsb)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	slot.add_child(bg)
