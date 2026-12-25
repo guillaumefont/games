@@ -55,8 +55,13 @@ Guillaume's decisions so far (keep them unless he changes his mind):
 - Fight camera (2026-12-12): in a fight the camera comes in on both ships (`Game.fit_zoom`, `cam_zoom`),
   closest at a boarding, so the crews' musket balls and grenades (`Game.shots`, show only: no damage)
   and the sword strokes can be seen.
-- Upgrades are capped per hull; past the caps you buy a new hull (Sloop: fast; Frégate: better armed, bow
-  and stern guns; Galion). A new hull starts without upgrades.
+- Eight hulls that each fight differently (2026-12-25; Guillaume first asked for 15-20, then agreed to 8,
+  more later if they are fun): chaloupe, sloop (agile), brick (ram, `Game.try_ram`, short guns), frégate
+  (guns all round), bombarde (mortars: 70 m, none under `min_range`, slow), corvette (big broadside, thin
+  hull), tortue (`armor`, few guns), galion. Everything is in `Rules.HULLS`; the shipyard shows `pro` and
+  `con`, an attacker's prompt its `tip`. Enemies draw their hull from `PIRATE_HULLS` / `CORSAIR_HULLS`.
+  The long range must not win too often: after any change of numbers run `tools/duels.gd` (win tables).
+- Upgrades are capped per hull; past the caps you buy a new hull. A new hull starts without upgrades.
 - Coins only: the diamond currency was dropped ("stupide"); never reintroduce a premium storage currency.
   Old saves pay diamonds back as 100 coins each.
 - Treasure maps come only from sunk ships (no buying). Being sunk costs half the coins on board; the port's
@@ -91,7 +96,7 @@ under an `## AGENTS.md` heading in the PR body.
 
 ```
 godot --headless --path . --import
-godot --headless --path . --script tests/game_test.gd    # rules, joystick, aim and grapple sticks, boarding, crew, styles, broadsides, AI, sinking, treasure, port, islands, fleet, fight camera
+godot --headless --path . --script tests/game_test.gd    # rules, joystick, aim and grapple sticks, boarding, crew, styles, broadsides, AI, sinking, treasure, port, islands, fleet, fight camera, the eight hulls
 godot --headless --path . --script tests/update_test.gd  # self-update: pack download, checks, APK offer
 godot --headless --path . --script tests/icon_test.gd    # project icon and Android launcher layers
 ```
@@ -99,7 +104,7 @@ godot --headless --path . --script tests/icon_test.gd    # project icon and Andr
 Screenshots (needs a display):
 `xvfb-run -a godot --path . --rendering-method gl_compatibility --resolution 540x1170 --script tools/shots.gd -- /tmp/shots`
 Close-ups of every style and of a boarding: same command with `tools/style_shots.gd`. The islands' ports,
-landmarks and animals and the three kinds of ships: `tools/isle_shots.gd`. Tools must `await` a
+landmarks and animals and the three kinds of ships: `tools/isle_shots.gd`. The eight hulls: `tools/hull_shots.gd`. Tools must `await` a
 frame after `root.add_child(game)` before touching `game.s` (`_ready` hasn't run yet; an error there hangs
 the tool silently).
 

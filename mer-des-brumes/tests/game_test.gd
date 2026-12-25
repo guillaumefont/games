@@ -65,7 +65,7 @@ func rules() -> void:
 	check(Rules.crew_count(s) == 7 and s.coins == 5500, "the sloop keeps its crew (8 places) and costs 3 500")
 	s.crew.sabre = 8
 	check(Rules.buy_hull(s, "fregate") and Rules.crew_count(s) == 8, "a bigger hull keeps everyone")
-	check(Rules.yard_list(s) == ["sloop", "fregate", "galion"], "the starting boat leaves the shipyard once sold")
+	check(Rules.yard_list(s) == Rules.HULL_ORDER.slice(1), "the starting boat leaves the shipyard once sold")
 	s.coins = 1001
 	check(Rules.defeat_loss(s) == 500 and s.coins == 501, "being sunk costs half the coins on board")
 	s = Rules.fresh()
@@ -469,7 +469,7 @@ func game() -> void:
 	g.hud._tab = "bateau"
 	g.hud.refresh_port()
 	await process_frame
-	g.hud._pv_idx = 3
+	g.hud._pv_idx = Rules.yard_list(g.s).find("galion")
 	g.hud.refresh_port()
 	await process_frame
 	check(g.hud.preview_hull() == "galion", "and the hulls for sale")
@@ -811,6 +811,122 @@ func find_button(n: Node, prefix: String) -> Button:
 	return null
 
 
+## The eight hulls each fight in their own way (2026-12-25).
+func hulls() -> void:
+	print("eight hulls")
+	check(Rules.HULL_ORDER.size() == 8 and Rules.HULLS.size() == 8, "eight hulls")
+	var last := -1
+	for hk: String in Rules.HULL_ORDER:
+		var H: Dictionary = Rules.HULLS[hk]
+		check(H.price > last and H.pro != "" and H.con != "" and H.tip != "", "%s: dearer than the one before, with an advantage, a drawback and a tip" % hk)
+		last = H.price
+		var up := {}
+		for k in H.caps:
+			up[k] = H.caps[k]
+		var st := Rules.ship_stats(hk, up, 0)
+		for bt in Rules.batteries(st):
+			check(Models.gun_spots(st, bt.k).size() == int(bt.n), "%s: every gun of %s has its place" % [hk, bt.k])
+	var s := Rules.fresh()
+	s.ship = "bombarde"
+	check(Rules.player_stats(s).range == 70.0, "the bombarde outranges the others")
+	check(Rules.migrate(s).ship == "bombarde", "and is kept in the save")
+	check(Rules.unlock_skins(s).is_empty(), "the abysses still want a frégate or a galion")
+	s.ship = "brick"
+	check(Rules.player_stats(s).range == 26.0 and Rules.player_stats(s).speed > Rules.ship_stats("sloop", {}, 0).speed, "the brick is the fastest, with a short reach")
+	s.ship = "sloop"
+	check(Rules.player_stats(s).range == Rules.PLAYER_RANGE, "the usual reach is 50 m")
+	var r := RandomNumberGenerator.new()
+	r.seed = 1
+	var seen := {}
+	for i in 200:
+		for kind in ["pirate", "corsaire"]:
+			seen[Rules.npc_build(kind, 1 + i % 5, r).hull] = true
+	check(seen.size() == 8, "the eight hulls are met at sea")
+
+	var g := make_game()
+	for e in g.enemies:
+		e.node.position = Vector3(400, 0, 400)
+	g.isles.clear()
+	g.s.crew = {"sabre": 0, "pistolet": 0, "fusil": 0, "grenade": 0}
+	var e: Game.Boat = g.enemies[0]
+	e.kind = "pirate"
+	e.offline = false
+	e.hk = "galion"
+	e.st = Rules.ship_stats("galion", {}, 0, false)
+	e.st.speed = 0.0
+	e.st.turn = 0.0
+	e.max_hp = 380.0
+	e.hp = 380.0
+	e.h = 0.0
+	# the ram
+	g.s.ship = "brick"
+	g.rebuild_player()
+	g.P.node.position = Vector3(-140, 0, 120)
+	g.P.h = 0.0
+	e.node.position = Vector3(-140, 0, 140)
+	g.start_combat(e, "fight")
+	g.P.hp = 9999
+	var hit := 0
+	var hp := e.hp
+	g.kb.f = true
+	for i in 60 * 10:
+		g.step(1.0 / 60)
+		if e.hp < hp:
+			hit += 1
+			hp = e.hp
+	check(hit == 1 and 380 - e.hp > 25, "the brick rams once (%d), then must draw off" % (380 - e.hp))
+	e.node.position = Vector3(-140, 0, 140)
+	g.P.node.position = Vector3(-140, 0, 115)
+	g.P.hp = 9999
+	for i in 60 * 6:
+		g.step(1.0 / 60)
+		if e.hp < hp:
+			hit += 1
+			hp = e.hp
+	check(hit == 2, "with room to run it rams again")
+	g.s.ship = "sloop"
+	g.rebuild_player()
+	e.node.position = Vector3(-140, 0, 140)
+	g.P.node.position = Vector3(-140, 0, 115)
+	g.P.hp = 9999
+	for i in 60 * 6:
+		g.step(1.0 / 60)
+	check(e.hp == hp, "a sloop has no ram")
+	g.kb.f = false
+	g.throttle = 0
+	# the armour
+	e.st.armor = Rules.ship_stats("tortue", {}, 0).armor
+	g.hurt(e, 20, true)
+	check(is_equal_approx(hp - e.hp, 13.0), "iron plates stop a third of each blow")
+	# the mortars
+	g.s.ship = "bombarde"
+	g.s.balls = 40
+	g.rebuild_player()
+	g.P.v = 0.0
+	g.P.rl = {}
+	e.node.position = Vector3(-140, 0, 140)
+	g.P.node.position = Vector3(-140, 0, 130)
+	g.hud.aim_vec = Vector2(0, 1)
+	check(g.fire_aimed() == 0 and g.s.balls == 40, "a foe too near: the mortars can't fire, no ball lost")
+	g.P.node.position = Vector3(-140, 0, 78)
+	var before := g.balls.size()   # other ships may be firing too
+	check(g.fire_aimed() == 1 and g.balls.size() == before + 2, "at 62 m they do")
+	check(g.balls[-1].arc > Game.BALL_ARC, "their bombs fly high")
+	var gone := false
+	for bt in g.shoot_batteries(e, g.P, 9.0):
+		gone = true
+	check(not gone, "and the galion can't answer from there")
+	# a style dresses every ship, not only the merchants' (its extras had been lost)
+	var plain := Models.ship(Models.ship_cfg("sloop", {}, [], {}, "classique"))
+	var ice := Models.ship(Models.ship_cfg("sloop", {}, [], {}, "glace"))
+	var size := func(n: Node3D): return (n.get_meta("body").get_node("Hull") as MeshInstance3D).mesh.get_faces().size()
+	check(size.call(ice) > size.call(plain), "the ice style hangs its icicles on a player's ship")
+	plain.free()
+	ice.free()
+	g.queue_free()
+	await process_frame
+
+
 func _initialize() -> void:
 	print("Mer des Brumes game test")
 	rules()
@@ -818,6 +934,7 @@ func _initialize() -> void:
 	await boarding()
 	await fleet()
 	await fight_view()
+	await hulls()
 	if FileAccess.file_exists(SAVE):
 		DirAccess.remove_absolute(SAVE)
 	print("game test: ", "PASS" if fails == 0 else "%d FAILED" % fails)

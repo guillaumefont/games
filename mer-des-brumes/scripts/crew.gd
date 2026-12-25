@@ -157,7 +157,8 @@ static func sailor(kind: String, skin: String, fi: int, ph: float) -> Node3D:
 
 
 ## Places on deck (in the hull's frame), front to back, clear of the masts.
-static func slots(masts: Array, qd: bool) -> Array:
+## Nobody stands further forward than `front` (a mortar or an iron shell is there).
+static func slots(masts: Array, qd: bool, front := 9.0) -> Array:
 	var out := []
 	for z in [2.05, 1.45, 0.85, 0.25, -0.35, -0.95, -1.5]:
 		for x in [-0.55, 0.55, 0.0]:
@@ -166,6 +167,8 @@ static func slots(masts: Array, qd: bool) -> Array:
 				if absf(z - mz) < 0.4 and absf(x) < 0.3:
 					clear = false
 			if x == 0.0 and absf(z) > 1.6:
+				clear = false
+			if z > front:
 				clear = false
 			if qd and z < -1.45:
 				clear = false
@@ -177,8 +180,8 @@ static func slots(masts: Array, qd: bool) -> Array:
 ## The crew on a ship body: every kind gets a place before a second man of a kind does, so
 ## each kind is seen. `crew` lists kinds in Rules.CREW order (their index is their fighter
 ## index); the captain stands at the wheel.
-static func man_ship(body: Node3D, crew: Array, skin: String, masts: Array, qd: bool, sc: Vector3) -> Array:
-	var places := slots(masts, qd)
+static func man_ship(body: Node3D, crew: Array, skin: String, masts: Array, qd: bool, sc: Vector3, front := 9.0) -> Array:
+	var places := slots(masts, qd, front)
 	var by_kind := {}
 	for i in crew.size():
 		if not by_kind.has(crew[i]):

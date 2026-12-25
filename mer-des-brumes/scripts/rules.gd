@@ -21,16 +21,40 @@ const CREW := [
 ]
 
 ## Each hull has its own upgrade limits (caps): past them you buy a new hull.
-const HULL_ORDER := ["chaloupe", "sloop", "fregate", "galion"]
+## Eight ships that each fight in their own way (2026-12-25), cheapest first. `pro` / `con` are
+## shown at the shipyard, `tip` when one attacks you. Optional fields (defaults in ship_stats):
+## range (the player's; the AI's guns reach AI_RANGE_K of it), min_range (no shot closer),
+## dmg and reload (times the usual ones), armor (share of each blow that gets through),
+## ram (damage per knot when its bow strikes), ideal (the distance its AI likes to fight at).
+const HULL_ORDER := ["chaloupe", "sloop", "brick", "fregate", "bombarde", "corvette", "tortue", "galion"]
 ## Every hull sails from the start; "voiles" adds sails (a jib, then topsails), drawn on the ship.
 const HULLS := {
 	"chaloupe": {"name": "Chaloupe", "desc": "Le bateau de départ : petit, une seule voile, un canon de chaque côté.", "price": 0, "hp": 100, "speed": 7.0, "turn": 1.9, "side": 1, "bow": 0, "stern": 0, "crew": 6, "scale": Vector3(1, 1, 1), "masts": 1,
+		"pro": "ne coûte rien, tourne bien", "con": "peu de coque, peu de canons", "tip": "Petit et peu armé.",
 		"caps": {"voiles": 2, "canons": 1, "coque": 2, "capitaine": 1, "grappin": 1}},
 	"sloop": {"name": "Sloop", "desc": "Fin et rapide, il tourne vite. Peu de canons sur les côtés, mais un canon à l'avant.", "price": 3500, "hp": 150, "speed": 10.0, "turn": 2.4, "side": 2, "bow": 1, "stern": 0, "crew": 8, "scale": Vector3(0.82, 1, 1.25), "masts": 1,
+		"pro": "le plus agile, tourne sur place", "con": "coque fine", "tip": "Rapide mais fragile : tirez dès qu'il approche.",
 		"caps": {"voiles": 3, "canons": 1, "coque": 2, "capitaine": 2, "grappin": 1}},
 	"fregate": {"name": "Frégate", "desc": "Plus lente et lourde à tourner, mais bien armée, avec un canon avant et un canon arrière.", "price": 5000, "hp": 240, "speed": 7.5, "turn": 1.3, "side": 3, "bow": 1, "stern": 1, "crew": 12, "scale": Vector3(1.25, 1.15, 1.35), "masts": 2,
+		"pro": "des canons de tous les côtés", "con": "ne brille nulle part, tourne mal", "tip": "Armée partout : ne restez pas sur son flanc.",
 		"caps": {"voiles": 3, "canons": 3, "coque": 4, "capitaine": 3, "grappin": 2}},
+	"brick": {"name": "Brick à éperon", "desc": "Foncez dedans ! Son éperon de fer défonce les coques, mais ses canons ne portent pas loin.", "price": 4500, "hp": 190, "speed": 10.5, "turn": 1.6, "side": 2, "bow": 0, "stern": 0, "crew": 10, "scale": Vector3(1.1, 1.05, 1.3), "masts": 2,
+		"range": 26.0, "ram": 4.5, "ideal": 2.0,
+		"pro": "le plus rapide, éventre à l'éperon", "con": "ses canons portent deux fois moins loin", "tip": "Il fonce pour vous éperonner : évitez sa proue !",
+		"caps": {"voiles": 3, "canons": 1, "coque": 3, "capitaine": 2, "grappin": 2}},
+	"bombarde": {"name": "Bombarde", "desc": "Deux gros mortiers qui tirent de très loin. De trop près, ils ne peuvent plus tirer du tout.", "price": 5500, "hp": 200, "speed": 6.0, "turn": 1.2, "side": 2, "bow": 0, "stern": 0, "crew": 9, "scale": Vector3(1.45, 1.1, 1.15), "masts": 1,
+		"range": 70.0, "min_range": 12.0, "dmg": 3.0, "reload": 1.4, "ideal": 24.0,
+		"pro": "porte plus loin que tous les autres", "con": "très lente, sans défense à moins de 12 m", "tip": "Elle tire de loin : collez-la, elle ne pourra plus tirer !",
+		"caps": {"voiles": 2, "canons": 2, "coque": 2, "capitaine": 2, "grappin": 2}},
+	"corvette": {"name": "Corvette", "desc": "Des canons partout sur une coque en papier : elle frappe fort, mais ne tient pas longtemps.", "price": 6000, "hp": 130, "speed": 8.5, "turn": 1.7, "side": 5, "bow": 0, "stern": 0, "crew": 9, "scale": Vector3(1.0, 1.0, 1.4), "masts": 3,
+		"pro": "la bordée d'un galion, bien plus vite", "con": "coule en quelques coups, rien devant ni derrière", "tip": "Grosse bordée, coque en papier : frappez le premier.",
+		"caps": {"voiles": 3, "canons": 2, "coque": 1, "capitaine": 3, "grappin": 2}},
+	"tortue": {"name": "Tortue", "desc": "Une carapace de fer : chaque boulet lui fait un tiers de dégâts en moins. Très peu de canons.", "price": 7500, "hp": 270, "speed": 6.0, "turn": 1.2, "side": 2, "bow": 0, "stern": 0, "crew": 16, "scale": Vector3(1.65, 1.15, 1.2), "masts": 1,
+		"armor": 0.65,
+		"pro": "blindée, gros équipage pour l'abordage", "con": "lente et très peu armée", "tip": "Blindée mais peu armée : restez loin de son grappin.",
+		"caps": {"voiles": 3, "canons": 1, "coque": 4, "capitaine": 3, "grappin": 3}},
 	"galion": {"name": "Galion", "desc": "Une forteresse flottante : très lent, très armé, canons avant et arrière.", "price": 14000, "hp": 380, "speed": 6.5, "turn": 0.95, "side": 5, "bow": 2, "stern": 2, "crew": 18, "scale": Vector3(1.5, 1.3, 1.6), "masts": 3,
+		"pro": "la plus grosse bordée du jeu", "con": "très lent, tourne très mal, très cher", "tip": "Énorme bordée, mais il tourne mal : passez derrière lui.",
 		"caps": {"voiles": 4, "canons": 3, "coque": 5, "capitaine": 4, "grappin": 3}},
 }
 
@@ -63,7 +87,7 @@ const SKINS := [
 	{"k": "foret", "name": "Forêt", "desc": "Coque moussue, voiles de feuilles, glands géants et épines.", "hint": "Déterrez un trésor", "need": {"treasures": 1}},
 	{"k": "glace", "name": "Glace", "desc": "Coque gelée, boulets de neige, éclats de glace, grêle et poudreuse.", "hint": "Coulez 3 navires", "need": {"sunk": 3}},
 	{"k": "magie", "name": "Magie", "desc": "Bois d'améthyste, orbes magiques, baguettes et sortilèges.", "hint": "Gagnez 2 abordages", "need": {"boarded": 2}},
-	{"k": "abysses", "name": "Abysses", "desc": "Bateau englouti, voiles d'algues, corail et perles noires.", "hint": "Naviguez sur une frégate ou un galion", "need": {"rank": 2}},
+	{"k": "abysses", "name": "Abysses", "desc": "Bateau englouti, voiles d'algues, corail et perles noires.", "hint": "Naviguez sur une frégate ou un galion", "need": {"hulls": ["fregate", "galion"]}},
 	{"k": "volcan", "name": "Volcan", "desc": "Coque de basalte, voiles de braise, boules de feu et lames de lave.", "hint": "Coulez 10 navires", "need": {"sunk": 10}},
 ]
 
@@ -169,7 +193,10 @@ static func ship_stats(hk: String, up: Dictionary, crew_pow: float, hook := true
 		"turn": float(H.turn) * (1.0 + 0.06 * int(up.get("capitaine", 0))),
 		"max_hp": int(H.hp) + int(up.get("coque", 0)) * 40,
 		"side": int(H.side) + int(up.get("canons", 0)), "bow": int(H.bow), "stern": int(H.stern),
-		"dmg": 7.0 * capt, "range": 24.0, "reload": 3.0,
+		"dmg": 7.0 * capt * float(H.get("dmg", 1.0)), "reload": 3.0 * float(H.get("reload", 1.0)),
+		"range": float(H.get("range", PLAYER_RANGE)) * AI_RANGE_K,
+		"min_range": float(H.get("min_range", 0.0)), "armor": float(H.get("armor", 1.0)),
+		"ram": float(H.get("ram", 0.0)), "ideal": float(H.get("ideal", 13.0)),
 		"crew_cap": int(H.crew) + int(up.get("capitaine", 0)) * 3,
 		"board": 6.0 + int(up.get("grappin", 0)) * 3.0,
 		"hook": hook,
@@ -179,18 +206,22 @@ static func ship_stats(hk: String, up: Dictionary, crew_pow: float, hook := true
 
 
 ## The player's guns reach further than the AI's (aimed shots, any bearing).
+## This is the usual reach; a hull may have its own ("range").
 const PLAYER_RANGE := 50.0
+const AI_RANGE_K := 24.0 / PLAYER_RANGE
 
 static func player_stats(s: Dictionary) -> Dictionary:
 	var st := ship_stats(s.ship, s.up, crew_power(s), bool(s.hook))
-	st.range = PLAYER_RANGE
+	st.range = float(HULLS[s.ship].get("range", PLAYER_RANGE))
 	return st
 
 
 ## Broadsides to port (bab) and starboard (tri), plus bow (av) and stern (ar) chasers.
 ## c is the battery's bearing from the bow, half its half-angle.
 static func batteries(st: Dictionary) -> Array:
-	var b := [{"k": "bab", "c": PI / 2, "half": 0.75, "n": st.side}, {"k": "tri", "c": -PI / 2, "half": 0.75, "n": st.side}]
+	# mortars turn: between them the two sides cover every bearing
+	var half := PI / 2 if st.get("min_range", 0.0) > 0 else 0.75
+	var b := [{"k": "bab", "c": PI / 2, "half": half, "n": st.side}, {"k": "tri", "c": -PI / 2, "half": half, "n": st.side}]
 	if st.bow > 0:
 		b.append({"k": "av", "c": 0.0, "half": 0.35, "n": st.bow})
 	if st.stern > 0:
@@ -283,8 +314,8 @@ static func skin(k: String) -> Dictionary:
 static func skin_ready(s: Dictionary, sk: Dictionary) -> bool:
 	var need: Dictionary = sk.get("need", {})
 	for k in need:
-		if k == "rank":
-			if HULL_ORDER.find(s.ship) < int(need.rank):
+		if k == "hulls":
+			if not need.hulls.has(s.ship):
 				return false
 		elif int(s.stats.get(k, 0)) < int(need[k]):
 			return false
@@ -355,9 +386,18 @@ static func defeat_loss(s: Dictionary) -> int:
 	return lost
 
 
-## An enemy of level 1..5: its hull and how far it is upgraded.
-static func enemy_build(lvl: int) -> Dictionary:
-	var hk: String = ["chaloupe", "chaloupe", "sloop", "fregate", "galion"][lvl - 1]
+## The hulls the pirates and the corsairs sail at each level 1..5 (several, so that two foes
+## of the same strength don't fight alike).
+const PIRATE_HULLS := [["chaloupe"], ["chaloupe", "sloop"], ["sloop", "brick", "corvette"], ["fregate", "tortue", "bombarde"], ["galion", "tortue", "corvette"]]
+const CORSAIR_HULLS := [["sloop"], ["sloop", "brick"], ["fregate", "corvette"], ["fregate", "tortue", "bombarde"], ["galion", "brick"]]
+
+static func pick_hull(pool: Array, rng: RandomNumberGenerator) -> String:
+	return pool[rng.randi() % pool.size()] if rng else pool[0]
+
+
+## An enemy of level 1..5: its hull (drawn with `rng`, else the first) and how far it is upgraded.
+static func enemy_build(lvl: int, rng: RandomNumberGenerator = null) -> Dictionary:
+	var hk := pick_hull(PIRATE_HULLS[lvl - 1], rng)
 	var f: float = [0.0, 0.7, 0.4, 0.5, 0.3][lvl - 1]
 	var up := {}
 	var caps: Dictionary = HULLS[hk].caps
@@ -534,7 +574,7 @@ static func npc_build(kind: String, lvl: int, rng: RandomNumberGenerator) -> Dic
 	var coins := 0
 	match kind:
 		"corsaire":
-			var hk: String = ["sloop", "sloop", "fregate", "fregate", "galion"][lvl - 1]
+			var hk := pick_hull(CORSAIR_HULLS[lvl - 1], rng)
 			var f: float = [0.5, 0.8, 0.5, 0.8, 0.5][lvl - 1]
 			var up := {}
 			for k in HULLS[hk].caps:
@@ -559,7 +599,7 @@ static func npc_build(kind: String, lvl: int, rng: RandomNumberGenerator) -> Dic
 			bd = {"hull": hk, "up": {}, "st": st}
 			coins = 900 + 450 * lvl + rng.randi_range(0, 600)
 		_:
-			bd = enemy_build(lvl)
+			bd = enemy_build(lvl, rng)
 			for i in 2 + lvl * 2:
 				var c: Dictionary = CREW[mini(3, int(rng.randf() * lvl))]
 				crew[c.k] = int(crew.get(c.k, 0)) + 1
@@ -590,6 +630,9 @@ static func wave(x: float, z: float, t: float) -> float:
 ## Returns [heading, speed].
 static func ai_choose(me: Dictionary, st: Dictionary, foe: Dictionary, fst: Dictionary, agg: float, isles: Array) -> Array:
 	var T := 1.6
+	# a ram goes in bow first, then draws off to strike again
+	var ram: bool = st.ram > 0 and me.get("ram_ready", true)
+	var ideal: float = 18.0 if st.ram > 0 and not ram else st.ideal
 	var fx: float = foe.x + sin(foe.h) * foe.v * T
 	var fz: float = foe.z + cos(foe.h) * foe.v * T
 	var my_b := batteries(st)
@@ -603,12 +646,14 @@ static func ai_choose(me: Dictionary, st: Dictionary, foe: Dictionary, fst: Dict
 			var nx: float = me.x + sin(h) * sp * T
 			var nz: float = me.z + cos(h) * sp * T
 			var d := Vector2(fx - nx, fz - nz).length()
-			var s := -absf(d - 13.0) * 0.25 - absi(i) * 0.05
-			if d < st.range:
+			var s := -absf(d - ideal) * (0.8 if st.min_range > 0 else 0.25) - absi(i) * 0.05
+			if ram:
+				s += 5.0 * cos(rel_bearing(nx, nz, h, fx, fz)) + sp * 0.3
+			if d < st.range and d >= st.min_range:
 				s += guns_in_arcs(my_b, rel_bearing(nx, nz, h, fx, fz)) * 2.0
-			if d < fst.range:
+			if d < fst.range and d >= fst.min_range:
 				s -= guns_in_arcs(foe_b, rel_bearing(fx, fz, foe.h, nx, nz)) * 2.2
-			if d < 5.0:
+			if d < 5.0 and not ram:
 				s -= 6.0
 			for isl in isles:
 				if Vector2(isl.x - nx, isl.z - nz).length() < isl.r + 4.0:

@@ -156,7 +156,7 @@ func _initialize() -> void:
 	g.hud.refresh_port()
 	await frames(30)
 	await shot("5-port-chantier")
-	g.hud._pv_idx = 2
+	g.hud._pv_idx = Rules.yard_list(g.s).find("fregate")
 	g.hud.refresh_port()
 	await frames(30)
 	await shot("6-port-fregate")
