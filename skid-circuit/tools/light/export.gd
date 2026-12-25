@@ -82,7 +82,7 @@ func _write(id: String, w: World) -> void:
 	s.world = w
 	s.land = Scenery.LANDS[theme]
 	var kinds := {}
-	for k in s.land.woods:
+	for k in s.land.woods + [s.land.under]:
 		kinds.merge(k)
 	for k in [s.land.rocks, s.land.ring] + s.land.strew + [s.land.get("prop", ""), s.land.get("inside", ""), "bank" if s.land.has("bank") else ""]:
 		if k != "":
