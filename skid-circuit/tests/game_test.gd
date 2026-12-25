@@ -296,8 +296,9 @@ func _process(_d: float) -> bool:
 		var away := Vector2(g.player.x - place.x, g.player.y - place.y).length()
 		check(g.state == "intro" and g.player.s > 10.0 and away > 20.0 and not g.hud.race_ui.visible, "intro: the car drives up to the grid (%.0f m to go)" % away)
 		g.world.view3d._process(1.0 / 30.0)
-		var env: Environment = g.world.view3d.env
-		check(env.background_mode == Environment.BG_COLOR and env.sky == null and g.world.view3d._sky.visible, "intro: its sky is a plain mesh (the engine's came out green on a phone)")
+		var odd := g.world.view3d.find_children("*", "CPUParticles3D", true, false) + g.world.view3d.find_children("*", "GPUParticles3D", true, false)
+		check(g.world.view3d.env.sky == null and odd.is_empty(), "intro: no engine sky or 3D particles (green on a phone)")
+		var intro := g.intro
 		if skipped:
 			var tap := InputEventScreenTouch.new()
 			tap.pressed = true
@@ -308,6 +309,20 @@ func _process(_d: float) -> bool:
 			"intro %s: in its place for the countdown" % ("skipped by a tap" if skipped else "over"))
 		run_until(g, func(): return g.race.time > 0.0, 6.0)
 		check(g.intro == null and g.world.view3d.intro == null and (not is_instance_valid(menu) or menu.is_queued_for_deletion()), "intro: nothing of it is left at the start")
+		# never nearer than the race's camera, never up to the horizon, once the 3D car shows
+		g.world.view3d._process(1.0 / 30.0)
+		var own := g.world.view3d.cam
+		var car_at := Vector3(g.player.x, g.player.z + 0.6, g.player.y)
+		var view := g.get_viewport().get_visible_rect().size
+		var nearest := INF
+		var highest := -INF
+		for k in 38:
+			intro.t = Intro.LEAVE_AT + 0.1 * k
+			var p := intro.pose(own.transform, deg_to_rad(own.fov), view)
+			var xf: Transform3D = p[0]
+			nearest = minf(nearest, xf.origin.distance_to(car_at) / own.position.distance_to(car_at))
+			highest = maxf(highest, rad_to_deg(asin((xf.basis * Vector3(0.0, tan(p[1] * 0.5), -1.0)).normalized().y)))
+		check(nearest > 0.97 and highest < -8.0, "intro: the camera keeps its distance (%.2f of the race's) and looks down (%.0f deg at the top)" % [nearest, highest])
 		g._on_action("quit", null)
 
 	# the garage: models and paints; the paint goes on the car and colours the HUD
