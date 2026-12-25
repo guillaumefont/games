@@ -1,0 +1,39 @@
+name: Carre headless test
+
+on:
+  pull_request:
+    paths:
+      - "carre/**"
+      - ".github/workflows/carre-*.yml"
+  push:
+    branches: [main]
+    paths:
+      - "carre/**"
+      - ".github/workflows/carre-*.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: carre
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download Godot
+        run: |
+          curl -sSL -o godot.zip https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip
+          unzip -q godot.zip
+          mv Godot_v4.7.2-stable_linux.x86_64 godot
+      - name: Import project
+        run: ./godot --headless --path . --import
+      - name: Track (baked, downhill, banked, no tree on it)
+        run: ./godot --headless --path . --script tests/course_test.gd
+      - name: Ride (steering, arcs, skids, jumps, falls, full runs)
+        run: ./godot --headless --path . --script tests/ride_test.gd
+      - name: Game (touches on the real scene, the snow's trench, finish, best time)
+        run: ./godot --headless --path . --script tests/game_test.gd
+      - name: Race (ledge jumps, contacts, four riders, two phones in one race)
+        run: ./godot --headless --path . --script tests/race_test.gd
+      - name: Self-update (pack download, checks, APK offer)
+        run: ./godot --headless --path . --script tests/update_test.gd

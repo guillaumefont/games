@@ -1,0 +1,40 @@
+name: Carre race server
+
+# Tests the race rooms, and deploys them to Cloudflare once the two secrets exist (carre/server/README.md).
+on:
+  push:
+    branches: [main]
+    paths: ["carre/server/**", ".github/workflows/carre-server.yml"]
+  pull_request:
+    paths: ["carre/server/**", ".github/workflows/carre-server.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: carre-server
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: carre/server
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Rooms
+        run: node test.mjs
+      - name: Deploy
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::notice::No Cloudflare secrets yet, not deployed"; exit 0
+          fi
+          npx --yes wrangler@4 deploy
