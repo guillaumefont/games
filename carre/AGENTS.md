@@ -27,7 +27,11 @@ What Guillaume asked for, mostly on a voice call:
   `Game._gate_push`; `tools/pump.gd` times pumping early, late and never. Not picked: a ghost, online now.
 - "The game needs a tutorial, I don't understand how the rollers work" (2026-12-24): `scripts/lesson.gd`, shown on the first
   thumb down and behind HOW TO RIDE. The rollers' backs are dyed blue: press on the blue, let up on the white.
-- Same message: "more realistic players, real track width, believable jumps". The lane is 8 to 9 m (was 13), flights are
+- Then (2026-12-25): "tell the player what to do as they do it. Not tell them upfront and then wait for them to do it." So the
+  lesson is one run down the real track: words and a ring for the thumb at the moment to act, time slows until it does
+  (less each time), no cards, no demonstration. The words are about the thumb and must agree with where the ring is.
+- Riders stay on the snow over the rollers (`Rider.SOAK`): when they flew off, a pull on the blue paid nothing.
+- With the tutorial ask: "more realistic players, real track width, believable jumps". The lane is 8 to 9 m (was 13), flights are
   short and come down on the landing slope, nobody grabs the board, and the riders are a modelled body in race kit.
 - "Just the time for now. We'll check style later." Later too: time attack against others, as in Skidit.
 - From Poudreuse, still true: no wind streaks, no blocky specks or rectangles in the snow, a high camera,

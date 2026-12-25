@@ -1,233 +1,293 @@
 class_name Lesson
 extends RefCounted
-## Learning to ride, on the real track with nobody else on it (Guillaume, 2026-12-24: "the game needs a
-## tutorial. I don't understand how the rollers work"). One thing at a time, in slow motion, and each is
-## repeated until it is done once: steering, the rollers (shown first, then yours), a banked turn, a
-## jump, the push at the gate. Time stands still while the thumb is off the screen.
+## Learning to ride by riding: one run from the gate down the first half of the real track, alone, with
+## a few words at the very moment to do something (Guillaume, 2026-12-25: "tell the player what to do as
+## they do it, not tell them upfront and then wait for them to do it").
+##
+## Nothing is explained ahead. When it is time to act the words come up, a ring shows where the thumb
+## goes, and time slows down until the thumb does it; each time a move comes back it slows less, until
+## it doesn't at all. A move that was missed is shown again at the next place for it.
 
-enum { STEER, ROLLERS, BANK, JUMP, START, STEPS }
-
-const TITLES := ["STEER", "ROLLERS", "BANKED TURNS", "JUMPS", "THE START"]
-const FIELD := 1203.0          # the wide run-out below the finish
-const ROLLS := 36.0            # just above the first three rollers
-const TURN := 173.0            # above the second bank
-const LIP := 400.0             # above the first real jump
-const PAID := 0.4              # m/s from one roller that counts as done
-const REST := 1.5              # s to read how it went
+const PAID := 0.4              # m/s from one roller that counts as pumped
+const SLOW := [0.18, 0.30, 0.50]      # time at a cue not yet followed: the 1st, 2nd, 3rd time
+const ROLLS := 34.0            # just above the first three rollers
+const JUMP := 419.0            # and above the first real jump
+const DONE := 527.0            # past everything there is to learn
+const EARLY := 5.0             # how far before a lip the words come (m)
+const TRIES := 2               # times a place is ridden again
 
 var game: Game
-var at := STEER
-var phase := 0
-var text := ""
-var demo := false              # the game is showing how: hands off
-var waiting := true            # for the thumb
-var hint := Bot.new()          # what a good thumb would do now
-var good := 0                  # rollers done in this pass
+var cue := ""                  # what to do now
+var why := ""                  # and what for, the first time
+var met := false               # the thumb is doing it
+var aim := Vector2.ZERO        # where the thumb goes: steering -1 .. 1, pull 0 .. 1
+var lift := false              # now off the screen
+var help := 0.0                # how much of the steering is done for the player
+var hint := Bot.new()          # what a good thumb would steer
+var pumped := 0                # rollers that paid
+var jumped := 0
 
-var _misses := 0               # passes over the rollers that went wrong
-var _pause := 0.0              # before going on to `_next`
-var _next := Callable()
-var _roll := 0                 # which roller is under the board
+var _pace := 1.0
+var _slow := 1.0
+var _ramp := 0                 # right, left, middle
 var _won := 0.0
-var _up := 0.0                 # s pressed on the way up it
-var _dropped := 0.0
-var _high := 0.0
-var _still := 0.0
+var _pulled := false           # at all, on this one
+var _up := 0.0                 # s pressed on the way up a roller
+var _in := -1                  # the roller, bank or kicker under the board (in Course._bump, or 100 + piece)
+var _rolls := 0                # how many of each there have been
+var _banks := 0
+var _lips := 0
 var _off := 0.0                # where a jump left the snow
+var _dropped := 0.0
+var _again := 0
+var _end := 0.0
+var _turns := []               # [start, end, piece] of the banked turns
 
 
 func _init(g: Game) -> void:
 	game = g
-	hint.wall = 3.6
+	hint.wall = 3.4
+	var s := 0.0
+	for i in Course.PIECES.size():
+		var p: Array = Course.PIECES[i]
+		if absf(p[1]) >= 50.0:
+			_turns.append([s, s + p[0], i])
+		s += p[0]
 
 
-## How fast time runs.
+## How fast time runs, eased so it never jerks.
 func pace() -> float:
-	if waiting:
-		return 0.0
-	match at:
-		ROLLERS: return 1.0 if phase == 2 else 0.5
-		BANK: return 0.75
-		JUMP: return 1.0 if game.rider.air or _off > 0.0 else 0.6
-	return 1.0
+	return _pace
 
 
-func begin(step: int, from := 0) -> void:
-	at = step
-	phase = from
-	demo = false
-	game.said_at = -10.0
-	_pause = 0.0
-	waiting = true
-	good = 0
-	_roll = 0
-	_fresh()
-	_dropped = 0.0
-	_high = 0.0
-	_still = 0.0
-	_off = 0.0
-	match at:
-		STEER:
-			game.put(FIELD, 10.0)
-			_steer_text()
-		ROLLERS:
-			game.put(ROLLS, 11.0)
-			demo = phase == 0
-			waiting = not demo
-			text = ["Watch the thumb. On the blue you go down: pressing pushes you on. On the white you go up: pressing slows you.",
-				"Your turn, slowly. Pull your thumb down on the blue, let it back up on the white.",
-				"Now at full speed. Down on the blue, up on the white."][phase]
-		BANK:
-			game.put(TURN, 17.0)
-			text = "Go up the outside wall, close to the red line. The wall holds you, so you keep your speed."
-		JUMP:
-			game.put(LIP, 17.0)
-			text = "Keep your thumb down until the blue line at the end of the ramp, then lift it."
-		START:
-			game.put_at_gate()
-			text = "Pull your thumb down while it counts and hold it. Let it back up as the gate drops."
+## May a lifted thumb jump here? Elsewhere it is only a thumb that slipped.
+func may_jump() -> bool:
+	return lift
 
 
-func _steer_text() -> void:
-	text = ["Slide your thumb to the right. The further out, the tighter the turn.", "Now slide it to the left.", "Back to the middle to go straight."][phase]
-
-
-## On to the next one, or out to the gate.
-func skip() -> void:
-	if at + 1 < STEPS:
-		begin(at + 1)
-	else:
-		game.learnt()
-
-
-func _then(what: Callable, word := "", wait := REST) -> void:
-	if word != "":
-		game.say(word)
-	_pause = wait
-	_next = what
+## Is it a moment where the thumb may be off the screen?
+func _free() -> bool:
+	return lift or _off > 0.0 or game.rider.air
 
 
 ## Each drawn frame, in real time.
 func frame(dt: float) -> void:
-	if waiting and game.hand():
-		waiting = false
-	elif not waiting and not demo and not game.hand() and at != JUMP and at != START and _pause <= 0.0:
-		waiting = true
-	if _pause > 0.0:
-		_pause -= dt
-		if _pause <= 0.0:
-			_next.call()
+	if game.state == Game.COUNT:
+		_gate()
+	elif not game.hand() and not _free() and _end == 0.0:
+		_say("THUMB ON THE SCREEN", "", 0.0)
+		aim = Vector2.ZERO
+	_pace = lerpf(_pace, _slow, 1.0 - exp(-14.0 * dt))
+	if _slow == 0.0 and _pace < 0.02:
+		_pace = 0.0
+	if _end > 0.0:
+		_end -= dt
+		if _end <= 0.0:
+			game.learnt()
+
+
+func _say(what: String, reason := "", time := 1.0, done := false) -> void:
+	cue = what
+	why = reason
+	met = done
+	_slow = time
+
+
+## While it counts: pull, hold, and let go as the gate drops.
+func _gate() -> void:
+	help = 1.0
+	lift = false
+	if not game.hand():
+		_say("THUMB ON THE SCREEN", "", 0.0)
+	elif not game._loaded:
+		aim = Vector2(0, 1)
+		_say("PULL DOWN", "to push off the gate", 1.0 if game.count > 0.6 else 0.3)
+	elif game._pushed:
+		aim = Vector2.ZERO
+		_say("", "", 1.0)
+	elif game.count > Game.PERFECT:
+		aim = Vector2(0, 1)
+		_say("HOLD", "", 1.0 if game.count > 0.3 else 0.5, true)
+	else:
+		aim = Vector2.ZERO
+		_say("LET UP!", "", 0.2)
 
 
 ## Each step of the ride.
 func tick(dt: float) -> void:
 	var r := game.rider
-	if r.tangled and _pause <= 0.0:
-		_then(begin.bind(at, phase), "INTO THE NET")
-	if _pause > 0.0 and at != ROLLERS:
+	if _end > 0.0:
 		return
-	match at:
-		STEER: _steer(r, dt)
-		ROLLERS: _rollers(r, dt)
-		BANK: _bank(r)
-		JUMP: _jump(r)
-		START: _start(r)
+	if r.tangled:
+		_back(maxf(r.s - 30.0, ROLLS), "ONCE MORE")
+		return
+	lift = false
+	aim = Vector2.ZERO
+	help = 0.6
+	if game.race.clock < Game.PUSH_LATE and not game._pushed and game._loaded:
+		_say("LET UP!", "", 0.3)
+		return
+	if r.s >= DONE:
+		help = 1.0
+		_say("YOU'VE GOT IT", "Now race", 1.0, true)
+		_end = 1.8
+		return
+	if _flight(r):
+		return
+	if not (_roller(r, dt) or _kicker(r) or _bank(r)):
+		_leave()
+		if r.s < ROLLS:
+			_steering(r)
+		else:
+			_say("")
 
 
-func _steer(r: Rider, dt: float) -> void:
-	_still = _still + dt if absf(r.edge) < 0.12 else 0.0
-	if [r.u > 2.0 and r.dir > 0.1, r.u < 0.5 and r.dir < -0.1, _still > 0.8][phase]:
-		if phase == 2:
-			_then(skip, "GOOD")
-			return
-		phase += 1
-		_still = 0.0
-		_steer_text()
-		game.say("GOOD")
-	elif r.s > game.course.length - 22.0:
-		begin(STEER, phase)
-
-
-func _fresh() -> void:
+func _back(s: float, word: String) -> void:
+	_again += 1
+	game.put(s, 12.0 if s < 100.0 else 17.0)
+	_in = -1
+	_off = 0.0
 	_won = 0.0
 	_up = 0.0
+	_dropped = 0.0
+	game.say(word)
 
 
-## The three rollers after the start: [s, end] of the one numbered i.
-func roller(i: int) -> Vector2:
-	var b: Array = game.course._bump[i]
-	return Vector2(b[1], b[1] + b[3])
+## On the ramp: right, left, middle.
+func _steering(r: Rider) -> void:
+	help = 0.0
+	if _ramp == 0 and (r.dir > 0.07 or r.s > 22.0):
+		_ramp = 1
+	elif _ramp == 1 and (r.dir < -0.05 or r.s > 29.0):
+		_ramp = 2
+	var x: float = [0.45, -0.45, 0.0][_ramp]
+	aim.x = x
+	var t := game.thumb()
+	var on := signf(t) == signf(x) and absf(t) > 0.2 if _ramp < 2 else absf(t) < 0.15
+	_say(["SLIDE RIGHT", "SLIDE LEFT", "TO THE MIDDLE"][_ramp], "", 0.6 if on else 0.3, on)
+	if _ramp == 2:
+		help = 0.6
 
 
-func _rollers(r: Rider, dt: float) -> void:
-	if _roll > 2:
-		return
-	var b := roller(_roll)
-	var top := (b.x + b.y) * 0.5
-	if r.s < b.x:
-		return
+## The rollers: down the back pull, up the front let go.
+func _roller(r: Rider, dt: float) -> bool:
+	var n := game.course.roller_at(r.s)
+	if n < 0:
+		return false
+	if n != _in:
+		_leave()
+		_in = n
+		_won = 0.0
+		_up = 0.0
+		_pulled = false
+	var pull := game.course.presses(r.s + 0.8)
+	var time: float = SLOW[_rolls] if _rolls < SLOW.size() else 1.0
 	_won += r.pumped
-	if r.press > 0.3 and r.s < top - 1.5:
-		_up += dt
-	if r.s < b.y + 0.5:
-		return
-	if demo:
-		pass
-	elif _won > PAID:
-		good += 1
-		game.say("GOOD  +%d km/h" % maxi(roundi(_won * 3.6), 1))
-	elif _up > 0.12:
-		game.say("LET UP ON THE WHITE")
+	var down := r.press > 0.5
+	aim.y = 1.0 if pull else 0.0
+	if pull:
+		_pulled = _pulled or down
+		_say("PULL DOWN", "downhill: it pushes you on" if _rolls < 2 else "", 0.8 if down and _rolls < 3 else (1.0 if down else time), down)
 	else:
-		game.say("PRESS ON THE BLUE")
-	_fresh()
-	_roll += 1
-	if _roll == 3:
-		if demo:
-			_then(begin.bind(ROLLERS, 1), "", 0.6)
-		elif good < 2:
-			_misses += 1             # after two, it is shown again
-			_then(begin.bind(ROLLERS, phase if _misses % 2 else 0))
-		elif phase == 1:
-			_then(begin.bind(ROLLERS, 2))
+		if r.press > 0.3:
+			_up += dt
+		_say("LET UP", "uphill: pulling slows you" if _rolls < 2 else "", time if r.press > 0.3 else (0.8 if _rolls < 3 else 1.0), r.press <= 0.3)
+	return true
+
+
+## The banked turns, in the thumb's words: into the turn, hold it while the wall carries the board, ease back
+## to drop off the wall.
+func _bank(r: Rider) -> bool:
+	for t: Array in _turns:
+		if r.s < t[0] - 6.0 or r.s > t[1] - 4.0:
+			continue
+		if _in != 100 + t[2]:
+			_leave()
+			_in = 100 + t[2]
+			_dropped = 0.0
+		_dropped += r.dropped
+		help = 0.5 if _banks < 2 else 0.35
+		var turn: float = signf(Course.PIECES[t[2]][1])
+		var part: float = (r.s - t[0]) / (t[1] - t[0])
+		var k := hint.steer(r)
+		aim.x = k
+		var mine := game.steer_thumb()
+		var on := absf(mine - k) < 0.35
+		var time := 0.6 if _banks == 0 else (0.75 if _banks == 1 else 1.0)
+		var first := _banks < 2
+		if part > 0.52:
+			_say("EASE BACK", "and drop off the wall: speed" if first else "", time, on)
+		elif not on and mine * turn > k * turn:
+			_say("EASE OFF", "let it run up the wall" if first else "", time, false)
+		elif part > 0.14 and on:
+			_say("HOLD IT", "the wall carries you" if first else "", time, true)
 		else:
-			_then(skip)
+			_say("SLIDE RIGHT" if turn > 0.0 else "SLIDE LEFT", "into the turn" if first else "", time, on)
+		return true
+	return false
 
 
-func _bank(r: Rider) -> void:
-	_high = maxf(_high, r.held)
-	_dropped += r.dropped
-	if phase == 0 and _high > 0.55:
-		phase = 1
-		text = "Now steer down off the wall before the turn ends. The height turns into speed."
-		game.say("HIGH ENOUGH")
-	if _dropped > 1.0:
-		_then(skip, "GOOD  +%d km/h" % roundi(_dropped * 3.6))
-	elif r.s > 262.0:
-		_then(begin.bind(BANK), "HIGHER ON THE WALL" if phase == 0 else "COME DOWN SOONER")
+## A jump: hold on, then lift at the lip.
+func _kicker(r: Rider) -> bool:
+	for i in game.course._bump.size():
+		var b: Array = game.course._bump[i]
+		if b[0] != "table":
+			continue
+		var gap: float = b[1] + b[3] - r.s
+		if gap > 14.0 or gap < -8.0:
+			continue
+		if _in != i:
+			_leave()
+			_in = i
+		if gap < -1.0:                       # rode over it
+			_say("")
+			return true
+		if gap > EARLY:
+			_say("WAIT FOR THE LINE", "", 0.8 if _lips < 2 else 1.0, true)
+		else:
+			lift = true
+			_say("LIFT!", "", [0.12, 0.25][_lips] if _lips < 2 else 0.6)
+		return true
+	return false
 
 
-func _jump(r: Rider) -> void:
-	var lip := LIP + game.course.lip_in(LIP)
-	if r.popped > 0.0 and _off == 0.0:
+func _flight(r: Rider) -> bool:
+	if r.popped > 0.0:
 		_off = r.s
+	if _off == 0.0:
+		return false
 	if r.air:
+		_say("" if game.hand() else "THUMB BACK DOWN", "", 0.75, game.hand())
+		return true
+	jumped += 1
+	game.say("%d METRES" % roundi(r.s - _off))
+	_off = 0.0
+	return false
+
+
+## The place just ridden is behind: how did it go?
+func _leave() -> void:
+	if _in < 0:
 		return
-	if _off > 0.0 and r.landed > 0.0:
-		if _off < lip - 5.0:
-			_then(begin.bind(JUMP), "TOO EARLY")
+	var was := _in
+	_in = -1
+	if was >= 100:
+		_banks += 1
+		if _dropped > 1.0:
+			game.say("+%d km/h" % roundi(_dropped * 3.6))
+	elif game.course._bump[was][0] == "roll":
+		_rolls += 1
+		if _won > PAID:
+			pumped += 1
+			game.say("+%d km/h" % maxi(roundi(_won * 3.6), 1))
+		elif _up > 0.12:
+			game.say("LET UP SOONER")
 		else:
-			_then(skip, "%d METRES" % roundi(r.s - _off))
-	elif _off == 0.0 and r.s > lip + 12.0:
-		_then(begin.bind(JUMP), "LIFT AT THE BLUE LINE")
-
-
-## The moment to lift the thumb for the jump.
-func wants_lift() -> bool:
-	return _off == 0.0 and not waiting and game.course.lip_in(game.rider.s) < 4.0
-
-
-func _start(_r: Rider) -> void:
-	if game.race.clock < 1.6:
-		return
-	_then(skip if game.push >= 0.5 else begin.bind(START), "", 0.1)
+			game.say("PULL SOONER" if _pulled else "PULL ON THE BLUE")
+		if was == 2 and pumped == 0 and _again < TRIES:       # not one of three: over them again
+			_rolls = 0
+			_back(ROLLS, "ONCE MORE")
+	else:
+		_lips += 1
+		if jumped == 0 and _lips >= 2 and _again < TRIES * 2:
+			_back(JUMP, "ONCE MORE")

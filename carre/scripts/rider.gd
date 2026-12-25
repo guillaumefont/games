@@ -41,6 +41,7 @@ const PUMP := 7.5             # m/s2 from pressing down the back of a bump, and 
 const PUMP_TIME := 0.5        # how long one press pushes (s)
 const REACH := 14.0           # m/s2 down, pressing just after a roller threw the board off
 const ABSORB := -3.6          # STICK with the legs pressing: the board stays down over a roller
+const SOAK := -6.0            # and over a roller, pressing or not: riders bend their knees over it instead of flying off
 const LATE := 0.14            # a pop this long after leaving a lip still counts (s)
 
 var course: Course
@@ -422,7 +423,7 @@ func _ride(dt: float) -> void:
 	var next := pos + vel * dt
 	var m := course.normal(next.x, next.z)
 	var push := (G * n.y - vel.dot(m - n) / dt) / G
-	if push < lerpf(STICK, ABSORB, press) and speed > 7.0:
+	if push < (SOAK if course.roller_at(s) >= 0 else lerpf(STICK, ABSORB, press)) and speed > 7.0:
 		air = true
 		air_time = 0.0
 		load = 0.0

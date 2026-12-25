@@ -323,7 +323,11 @@ func pose(r: Rider, at: Vector3, dt: float) -> void:
 	var falling := r.air and r.vel.y < 0.0 and over < 1.1 and r.air_time > 0.3
 	_tuck = move_toward(_tuck, 1.0 if r.air and r.air_time > 0.12 and not falling else 0.0, dt * (3.0 if r.air else 6.0))
 	var want_c := 0.52 + clampf(r.speed / 28.0, 0.0, 1.0) * 0.2 + clampf(r.load - 1.0, -0.6, 1.0) * 0.22 - r.released * 0.4
-	want_c += r.press * 0.35
+	if r.course.roller_at(r.s) >= 0 and not r.air:
+		# the knees fold over the top of a roller, and push the board down its back
+		want_c = 0.45 + 0.5 * clampf(r.course.bumps(r.s), 0.0, 1.0) - r.press * 0.4
+	else:
+		want_c += r.press * 0.35
 	if r.air:
 		want_c = 0.92 if _spring < 0.6 else 0.15
 		if falling:

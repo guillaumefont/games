@@ -157,7 +157,7 @@ func learn() -> void:
 		return
 	lesson = Lesson.new(self)
 	race.solo = true
-	lesson.begin(Lesson.STEER)
+	put_at_gate()
 
 
 ## The player alone at `s`, riding at `v`.
@@ -165,6 +165,7 @@ func put(s: float, v: float) -> void:
 	state = RUN
 	race.clock = 10.0
 	_pushed = true
+	_pump = 0.0
 	rider.reset()
 	rider.place(s, v)
 	_alone()
@@ -200,7 +201,6 @@ func _alone() -> void:
 ## The end of it: up to the gate, for a race.
 func learnt() -> void:
 	wait()
-	say("YOU'RE READY")
 
 
 ## Is the player's hand on the game?
@@ -309,7 +309,7 @@ func _finish() -> void:
 func _save() -> void:
 	var f := FileAccess.open(SAVE, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"best": best, "track": Course.stamp(), "goofy": goofy, "pumps": good_pumps, "taught": taught}))
+		f.store_string(JSON.stringify({"best": best, "track": Course.stamp(), "goofy": goofy, "pumps": good_pumps, "coached": taught}))
 
 
 ## Regular (left foot in front) or goofy (right foot).
@@ -329,7 +329,7 @@ func _load() -> void:
 		var d = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
 		if d is Dictionary:
 			goofy = bool(d.get("goofy", false))
-			taught = bool(d.get("taught", false))
+			taught = bool(d.get("coached", false))
 			good_pumps = int(d.get("pumps", 0))
 			if int(d.get("track", 0)) == Course.stamp():
 				best = float(d.get("best", 0.0))
@@ -391,8 +391,6 @@ func thumb() -> float:
 
 ## How far the thumb is pulled down from where it rests, 0 .. 1.
 func press() -> float:
-	if lesson and lesson.demo:
-		return lesson.hint.press(rider)
 	if autoplay:
 		return autoplay.press(rider) if state >= RUN else 0.0
 	if thumb_down():
@@ -447,8 +445,13 @@ static func steer_at(o: float) -> float:
 
 
 func steer() -> float:
-	if lesson and lesson.demo:
-		return lesson.hint.steer(rider)
+	if lesson:                    # a helping hand keeps a beginner on the track
+		return lerpf(steer_thumb(), lesson.hint.steer(rider), lesson.help)
+	return steer_thumb()
+
+
+## What the player steers.
+func steer_thumb() -> float:
 	if autoplay:
 		return autoplay.steer(rider)
 	if thumb_down():
@@ -468,11 +471,11 @@ func _process(dt: float) -> void:
 			call_race()
 		else:
 			learn()
-	elif state == COUNT and not (lesson and lesson.waiting):
+	elif state == COUNT:
 		_settle_thumb(dt)
 		_gate_push()
 		var beat := ceili(count / BEAT)
-		count -= dt
+		count -= dt * (lesson.pace() if lesson else 1.0)
 		if ceili(count / BEAT) != beat:
 			sfx.beep(count <= 0.0)
 		if count <= 0.0:
@@ -491,7 +494,7 @@ func step() -> void:
 	for i in Race.SEATS:
 		_from[i] = race.riders[i].pos
 	var pop := _lifted or _hop_key or (autoplay != null and autoplay.pop(rider))
-	if lesson and lesson.at != Lesson.JUMP:
+	if lesson and not lesson.may_jump():
 		pop = false
 	_lifted = false
 	_hop_key = false

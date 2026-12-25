@@ -211,6 +211,15 @@ func bump_slope(s: float) -> float:
 	return bumps(s + 0.5) - bumps(s - 0.5)
 
 
+## Which bump of `_bump` is a roller under s, or -1. The dip before the next one belongs to it.
+func roller_at(s: float) -> int:
+	for i in _bump.size():
+		var b: Array = _bump[i]
+		if b[0] == "roll" and s >= b[1] - 1.0 and s < b[1] + b[3] + 1.0:
+			return i
+	return -1
+
+
 ## Is this the back of a roller, where pressing pays?
 func presses(s: float) -> bool:
 	for b in _bump:

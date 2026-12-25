@@ -4,8 +4,8 @@ One snowboard cross course, four snowboarders, one thumb: first home wins. Portr
 Working title ("prendre de la carre": to get on edge).
 
 - The button at the top picks your stance: regular (left foot first) or goofy (right foot first).
-- The first time, putting your thumb down starts a short lesson on the track: steering, the rollers, a banked turn, a jump, the
-  start. HOW TO RIDE brings it back, SKIP moves on.
+- The first time, putting your thumb down starts a coached run: what to do comes up as you ride, and time slows until
+  your thumb does it. HOW TO RIDE brings it back, SKIP goes straight to the race.
 - Put your thumb down to start the race. Places nobody took are ridden by bots. Its place across the screen steers: the middle goes straight down, further out
   carves harder.
 - Lift it to jump: a small hop on plain snow, real air off a lip (blue lines). No steering in the air.

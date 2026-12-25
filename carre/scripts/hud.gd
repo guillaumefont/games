@@ -10,11 +10,8 @@ var record := false
 var updater: Updater
 
 var _place: Label
-var _card: PanelContainer     # the lesson: what to do now
-var _title: Label
-var _task: Label
-var _steps: Control
-var _strip: Control           # the rollers ahead, seen from the side
+var _cue: Label                # the lesson: what to do now
+var _why: Label
 var _learn: Button
 var _count: Label
 var _say: Label
@@ -44,35 +41,6 @@ func setup(g: Game) -> void:
 	add_child(root)
 	var top := _notch() + 28.0
 
-	_card = PanelContainer.new()
-	var paper := UI.box(Color(UI.PAPER, 0.92), 32)
-	paper.content_margin_top = 18
-	paper.content_margin_bottom = 22
-	_card.add_theme_stylebox_override("panel", paper)
-	_card.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	_card.offset_left = 22
-	_card.offset_right = -22
-	_card.offset_top = top - 12
-	_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(_card)
-	var said := VBoxContainer.new()
-	said.add_theme_constant_override("separation", 8)
-	said.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_card.add_child(said)
-	_title = UI.label("", 50, 900)
-	_title.custom_minimum_size.y = 76
-	_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	said.add_child(_title)
-	_task = UI.label("", 35, 600)
-	_task.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_task.custom_minimum_size.y = 134
-	said.add_child(_task)
-	_steps = Control.new()
-	_steps.custom_minimum_size.y = 14
-	_steps.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_steps.draw.connect(_draw_steps)
-	said.add_child(_steps)
-
 	_place = _on_snow(UI.label("1st", 112, 900, Color.WHITE))
 	_place.position = Vector2(32, top - 18)
 	root.add_child(_place)
@@ -91,7 +59,7 @@ func setup(g: Game) -> void:
 	_again.focus_mode = Control.FOCUS_NONE
 	_again.pressed.connect(func() -> void:
 		if game.lesson:
-			game.lesson.skip()
+			game.learnt()
 		else:
 			game.wait())
 	root.add_child(_again)
@@ -104,15 +72,15 @@ func setup(g: Game) -> void:
 	_rail.draw.connect(_draw_rail)
 	root.add_child(_rail)
 
-	_strip = Control.new()
-	_strip.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	_strip.offset_left = 60
-	_strip.offset_right = -60
-	_strip.offset_top = -478
-	_strip.offset_bottom = -318
-	_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_strip.draw.connect(_draw_strip)
-	root.add_child(_strip)
+	_cue = _on_snow(UI.label("", 78, 900, Color.WHITE))
+	_cue.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	_cue.offset_top = 330
+	_cue.add_theme_constant_override("outline_size", 18)
+	root.add_child(_cue)
+	_why = _on_snow(UI.label("", 40, 800, Color.WHITE))
+	_why.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	_why.offset_top = 432
+	root.add_child(_why)
 
 	_count = _on_snow(UI.label("", 260, 900, Color.WHITE))
 	_count.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
@@ -275,11 +243,12 @@ func show_state() -> void:
 	_stance.text = "GOOFY: right foot first" if game.goofy else "REGULAR: left foot first"
 	var lesson := game.lesson != null
 	_drop.text = "Thumb down to drop in" if game.taught else "Thumb down to learn to ride"
-	_card.visible = lesson
+	_cue.visible = lesson or s == Game.RUN
+	_why.visible = lesson
 	_again.text = "SKIP" if lesson else "RESTART"
 	_say.visible = s == Game.COUNT or s == Game.RUN
-	_say.offset_top = 372 if lesson else 610
-	_count.offset_top = 440 if lesson else 300
+	_say.offset_top = 505 if lesson else 610
+	_count.offset_top = 90 if lesson else 300
 	_place.visible = s == Game.RUN and not lesson
 	_count.visible = s == Game.COUNT or s == Game.RUN
 	_clock.visible = s == Game.RUN and not lesson
@@ -331,21 +300,19 @@ func _word() -> String:
 	if game._t - game.said_at < 1.1:
 		return game.said
 	if game.lesson:
-		if game.lesson.demo:
-			return "WATCH"
-		return "Thumb on the screen" if game.lesson.waiting else ""
+		return ""
 	if game.state == Game.COUNT and not game._pushed:
 		return "Hold..." if game._loaded else "Pull your thumb down"
-	if game.state == Game.RUN and _rolling() and game.race.clock > 2.0:
-		return "Thumb down on the blue\nup on the white"
 	return ""
 
 
-## Is it time to show the rollers from the side: in their lesson, and in races until they are learnt?
-func _rolling() -> bool:
-	if game.lesson:
-		return game.lesson.at == Lesson.ROLLERS
-	return game.state == Game.RUN and game.good_pumps < 6 and game.rider.s < 100.0
+## In a race, until the rollers are learnt: the same words as in the lesson, at the same moments.
+func _live() -> String:
+	if game.state != Game.RUN or game.good_pumps >= 6 or game.race.clock < 1.2:
+		return ""
+	if game.course.presses(game.rider.s + 0.8):
+		return "PULL DOWN"
+	return "LET UP" if game.course.roller_at(game.rider.s) >= 0 and game.rider.press > 0.3 else ""
 
 
 func refresh(_dt: float) -> void:
@@ -356,14 +323,11 @@ func refresh(_dt: float) -> void:
 	elif game.state == Game.DONE:
 		_standings()
 	_say.text = _word()
-	_strip.visible = _rolling()
-	if _strip.visible:
-		_strip.queue_redraw()
-	if game.lesson:
-		if _task.text != game.lesson.text:
-			_title.text = Lesson.TITLES[game.lesson.at]
-			_task.text = game.lesson.text
-			_steps.queue_redraw()
+	var l := game.lesson
+	_cue.text = l.cue if l else _live()
+	_why.text = l.why if l else ""
+	_cue.add_theme_font_size_override("font_size", 78 if _cue.text.length() < 15 else 56)
+	_cue.add_theme_color_override("font_color", Color("b9f27c") if l and l.met else Color.WHITE)
 	if game.state == Game.RUN:
 		_count.text = "GO" if game.race.clock < 0.8 else ""
 		_place.text = "DNF" if game.race.out[game.race.me] else nth(game.race.place_of(game.race.me))
@@ -376,45 +340,6 @@ func _refresh_update() -> void:
 	_update.text = updater.label()
 	_update.visible = Updater.available()
 	_note.text = updater.note if updater.note != "" else UI.build_name(str(ProjectSettings.get_setting("application/config/version", "")))
-
-
-## Which part of the lesson this is.
-func _draw_steps() -> void:
-	var n: int = Lesson.STEPS
-	var w := (_steps.size.x - 12.0 * (n - 1)) / n
-	for i in n:
-		_steps.draw_rect(Rect2(i * (w + 12.0), 2, w, 10), ON_SNOW if game.lesson and i <= game.lesson.at else Color(UI.INK, 0.15))
-
-
-## The rollers under and ahead of the board: blue where the thumb goes down, grey where it comes up.
-func _draw_strip() -> void:
-	var c := game.course
-	var r := game.rider
-	var w := _strip.size.x
-	var h := _strip.size.y
-	_strip.draw_style_box(UI.box(Color(UI.PAPER, 0.9), 26), Rect2(0, 0, w, h))
-	const BACK := 9.0
-	const SPAN := 42.0
-	const TALL := 62.0
-	var base := h - 52.0
-	var pts := PackedVector2Array()
-	var blue := false
-	for i in 85:
-		var s := r.s - BACK + SPAN * i / 84.0
-		var p := Vector2(20.0 + (w - 40.0) * i / 84.0, base - c.bumps(s) * TALL)
-		var now := c.presses(s)
-		pts.append(p)
-		if now != blue or i == 84:
-			if pts.size() > 1:
-				_strip.draw_polyline(pts, ON_SNOW if blue else Color(UI.INK, 0.35), 14.0 if blue else 8.0, true)
-			if blue and pts.size() > 8:
-				var mid := (pts[0].x + pts[-1].x) * 0.5
-				_strip.draw_string(UI.font(800), Vector2(mid - 60.0, h - 14.0), "DOWN", HORIZONTAL_ALIGNMENT_CENTER, 120.0, 28, ON_SNOW)
-			pts = PackedVector2Array([p])
-			blue = now
-	var here := Vector2(20.0 + (w - 40.0) * BACK / SPAN, base - c.bumps(r.s) * TALL - 24.0 + 6.0 * game.press())
-	_strip.draw_circle(here, 19.0, Color("ffd54a") if game.press() > 0.3 else Color.WHITE, true, -1.0, true)
-	_strip.draw_circle(here, 19.0, UI.INK, false, 5.0, true)
 
 
 ## The thumb's rail: a tick for the middle, the thumb where it is.
@@ -437,28 +362,31 @@ func _draw_rail() -> void:
 		_draw_hint(w, _rail.size.y * 0.5)
 
 
-## Where the thumb should be now, as a ring to follow; in a demonstration, the thumb itself.
+## Where the thumb goes now: a ring, with arrows running to it from where the thumb is.
 func _draw_hint(w: float, y: float) -> void:
 	var l := game.lesson
-	var o := Vector2.ZERO
-	if l.at == Lesson.JUMP and game.rider.air:
+	var at := Vector2(w * 0.5 + game.thumb() * w * 0.5, y + game.press() * Game.PULL)
+	if l.lift:
+		_arrows(at + Vector2(0, -60), at + Vector2(0, -150))
 		return
-	match l.at:
-		Lesson.STEER:
-			o.x = [0.55, -0.55, 0.0][l.phase]
-		Lesson.START:
-			o.y = 1.0 if game.state == Game.COUNT else 0.0
-		_:
-			var t := l.hint.steer(game.rider)
-			o.x = signf(t) * lerpf(Game.DEAD, Game.FULL, absf(t)) if absf(t) > 0.08 and l.at != Lesson.ROLLERS else 0.0
-			o.y = l.hint.press(game.rider) if l.at == Lesson.ROLLERS else 0.0
-	var p := Vector2(w * 0.5 + o.x * w * 0.5, y + o.y * Game.PULL)
-	if l.demo:
-		_rail.draw_circle(p, 46.0, Color("ffd54a") if o.y > 0.3 else Color(1, 1, 1, 0.9), true, -1.0, true)
-	if l.at == Lesson.JUMP and l.wants_lift():
-		_rail.draw_string(UI.font(900), Vector2(0, y - 74.0), "LIFT", HORIZONTAL_ALIGNMENT_CENTER, w, 60, UI.ACCENT)
+	if l.cue == "" or not game.thumb_down() and game.rider.air:
 		return
-	_rail.draw_circle(p, 60.0, UI.ACCENT, false, 9.0, true)
+	var x := signf(l.aim.x) * lerpf(Game.DEAD, Game.FULL, absf(l.aim.x)) if absf(l.aim.x) > 0.08 else 0.0
+	var to := Vector2(w * 0.5 + x * w * 0.5, y + l.aim.y * Game.PULL)
+	_rail.draw_circle(to, 60.0, Color("6fbf3a") if l.met else UI.ACCENT, false, 9.0, true)
+	if at.distance_to(to) > 45.0:
+		_arrows(at, to)
+
+
+func _arrows(from: Vector2, to: Vector2) -> void:
+	var way := (to - from).normalized()
+	var side := way.orthogonal() * 24.0
+	var far := from.distance_to(to)
+	for i in 3:
+		var k := fposmod(i / 3.0 + game._t * 1.6, 1.0)
+		var tip := from + way * (far * k + 14.0)
+		var ink := Color(UI.ACCENT, sin(PI * k))
+		_rail.draw_polyline([tip - way * 24.0 + side, tip, tip - way * 24.0 - side], ink, 11.0, true)
 
 
 ## The way you took, seen from above (stretched across so it can be read).
