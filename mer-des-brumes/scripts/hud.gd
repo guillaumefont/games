@@ -84,6 +84,9 @@ var _pv_ship: Node3D
 var _pv_key := ""
 var _pv_hull := ""
 var _pv_ang := 0.6
+## The skins tab: the style shown (not yet worn), and whether its crew is shown.
+var _skin_pick := ""
+var _skin_crew := false
 var _confirm_reset := false
 
 
@@ -798,7 +801,7 @@ func update(dt: float) -> void:
 	if aim_shown and _hint:
 		_hint.visible = false
 	_aim.position = aim_center()
-	if open and _tab == "bateau":
+	if open and _tab in ["bateau", "skins"]:
 		_spin_preview(dt)
 
 
@@ -997,7 +1000,7 @@ func _build_port() -> void:
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 0)
 	v.add_child(tabs)
-	for k in [["coffre", "Coffre"], ["bateau", "Chantier"], ["equipage", "Équipage"], ["base", "Fort"]]:
+	for k in [["coffre", "Coffre"], ["bateau", "Chantier"], ["skins", "Skins"], ["equipage", "Équipage"], ["base", "Fort"]]:
 		var b := Button.new()
 		b.text = k[1]
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1069,6 +1072,7 @@ func _exit_tree() -> void:
 func open_port() -> void:
 	_pv_idx = maxi(0, Rules.yard_list(game.s).find(game.s.ship))
 	_confirm_reset = false
+	_skin_pick = str(game.s.skin)
 	cancel_sticks()
 	_port.visible = true
 	_actions.visible = false
@@ -1183,6 +1187,8 @@ func refresh_port() -> void:
 			_body.add_child(_note("Les pièces à bord sont en jeu : si votre bateau coule, vous en perdez la moitié. Le coffre reste au port."))
 		"bateau":
 			_yard(total)
+		"skins":
+			_skins(total)
 		"equipage":
 			var st := game.pstats()
 			_body.add_child(_preview_slot(Vector2(0, 260)))
@@ -1326,7 +1332,6 @@ func _yard(total: int) -> void:
 				_done(""), true)]))
 		_body.add_child(_note("Ce navire est au maximum. Passez au suivant avec les flèches pour en changer." if capped else
 			"Chaque navire a ses limites. Une fois au maximum, il faudra en changer : parcourez le chantier avec les flèches."))
-		_styles()
 	else:
 		var buy := _btn("Acheter pour %s pièces" % Rules.fmt(X.price), true, total >= X.price, func():
 			if Rules.buy_hull(game.s, k):
@@ -1357,30 +1362,102 @@ func _preview_slot(sz: Vector2) -> Control:
 	return slot
 
 
-## Ship styles: unlocked ones can be chosen for free; locked ones say what unlocks them.
-func _styles() -> void:
+## The skins tab: your ship (or its crew) turning in the style picked below, its price or feat,
+## and a tile for every style. Picking a tile only shows it; the button buys or puts it on.
+func _skins(total: int) -> void:
 	var s := game.s
-	_body.add_child(_cap("Styles du navire"))
-	for sk in Rules.SKINS:
-		var have: bool = s.skins.has(sk.k)
-		var on: bool = s.skin == sk.k
-		var b: Button
-		if on:
-			b = _btn("Choisi", false, false, func(): pass)
-		elif have:
-			b = _btn("Choisir", true, true, func():
-				Rules.set_skin(game.s, sk.k)
-				toast("Style %s" % sk.name, "gold")
-				_done("ship"))
-		else:
-			b = _btn("Verrouillé", false, false, func(): pass)
-		var desc: String = sk.desc if have else "%s · Pour le débloquer : %s, puis rentrez au port." % [sk.desc, sk.hint.to_lower()]
-		_body.add_child(_item(sk.name, _label("✓" if on else "", 22, f_bold, Color(INK, 0.7)), desc, [b]))
+	if not Looks.has(_skin_pick):
+		_skin_pick = str(s.skin)
+	var sk := Rules.skin(_skin_pick)
+	var slot := _preview_slot(Vector2(0, 340))
+	if _skin_crew:
+		_set_lineup(_skin_pick)
+	else:
+		_set_preview(s.ship, true, _skin_pick)
+	var sw := _btn("Voir le navire" if _skin_crew else "Voir l'équipage", false, true, func(): _skin_crew = not _skin_crew; refresh_port())
+	sw.position = Vector2(12, 12)
+	slot.add_child(sw)
+	_body.add_child(slot)
+	var have: bool = s.skins.has(sk.k)
+	var b: Button
+	if s.skin == sk.k:
+		b = _btn("Choisi", false, false, func(): pass)
+	elif have:
+		b = _btn("Choisir", true, true, func():
+			Rules.set_skin(game.s, sk.k)
+			toast("Skin %s" % sk.name, "gold")
+			_done("ship"))
+	elif sk.has("price"):
+		b = _btn(Rules.fmt(sk.price), true, total >= int(sk.price), func():
+			if Rules.buy_skin(game.s, sk.k):
+				toast("Nouveau skin : %s !" % sk.name, "gold")
+			_done("ship"), true)
+	else:
+		b = _btn("Verrouillé", false, false, func(): pass)
+	var desc: String = sk.desc
+	if not have and sk.has("need"):
+		desc += " Pour le débloquer : %s, puis rentrez au port." % sk.hint.to_lower()
+	_body.add_child(_item(sk.name, null, desc, [b]))
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	for k in Rules.SKINS:
+		var tile := SkinTile.new(k, s.skins.has(k.k), s.skin == k.k, _skin_pick == k.k, f_bold)
+		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tile.pressed.connect(func(): _skin_pick = k.k; refresh_port(); _scroll.scroll_vertical = 0)
+		grid.add_child(tile)
+	_body.add_child(grid)
+	_body.add_child(_note("Un skin acheté reste à vous et va sur tous vos navires. Il change le bateau, l'équipage et toutes les attaques, mais pas leur force."))
 
 
-func _set_preview(hk: String, own: bool) -> void:
+## A style's tile: a little ship in its colours, its name, and its price or state.
+class SkinTile extends Button:
+	var sk: Dictionary
+	var have: bool
+	var on: bool
+	var picked: bool
+	var f: Font
+
+	func _init(sk_: Dictionary, have_: bool, on_: bool, picked_: bool, f_: Font) -> void:
+		sk = sk_
+		have = have_
+		on = on_
+		picked = picked_
+		f = f_
+		name = "Skin_" + str(sk.k)
+		custom_minimum_size = Vector2(0, 150)
+		mouse_filter = Control.MOUSE_FILTER_PASS   # the list still scrolls under the finger
+		for st in ["normal", "hover", "pressed", "focus", "disabled"]:
+			add_theme_stylebox_override(st, StyleBoxEmpty.new())
+
+	func _draw() -> void:
+		var L := Looks.of(sk.k)
+		var box := StyleBoxFlat.new()
+		box.bg_color = L.sail2.lerp(Color.WHITE, 0.45)
+		box.set_corner_radius_all(18)
+		box.set_border_width_all(5 if picked else 2)
+		box.border_color = WAX if picked else Color(INK, 0.3)
+		draw_style_box(box, Rect2(Vector2.ZERO, size))
+		var c := Vector2(size.x / 2, 74)
+		draw_line(c + Vector2(0, 0), c + Vector2(0, -58), L.wood, 5)
+		draw_colored_polygon(PackedVector2Array([c + Vector2(5, -54), c + Vector2(34, -30), c + Vector2(36, -8), c + Vector2(5, -8)]), L.sail)
+		draw_colored_polygon(PackedVector2Array([c + Vector2(-5, -46), c + Vector2(-5, -8), c + Vector2(-32, -8)]), L.trim)
+		draw_colored_polygon(PackedVector2Array([c + Vector2(-44, -2), c + Vector2(46, -2), c + Vector2(30, 22), c + Vector2(-30, 22)]), L.hull)
+		draw_line(c + Vector2(-43, 3), c + Vector2(43, 3), L.band, 6)
+		_text(sk.name, 118, 19, INK)
+		var sub := "✓ Choisi" if on else ("À vous" if have else (Rules.fmt(sk.price) + " p." if sk.has("price") else "Exploit"))
+		_text(sub, 140, 17, WAX if on else Color(INK, 0.7))
+
+	func _text(t: String, y: float, sz: int, col: Color) -> void:
+		draw_string(f, Vector2(4, y), t, HORIZONTAL_ALIGNMENT_CENTER, size.x - 8, sz, col)
+
+
+func _set_preview(hk: String, own: bool, skin := "") -> void:
 	var s := game.s
-	var key := hk + (JSON.stringify(s.up) + JSON.stringify(s.crew) + str(s.skin) + str(s.hook) if own else "")
+	if skin == "":
+		skin = str(s.skin)
+	var key := hk + (JSON.stringify(s.up) + JSON.stringify(s.crew) + skin + str(s.hook) if own else "")
 	_pv_hull = hk
 	if key == _pv_key and _pv_ship:
 		return
@@ -1391,22 +1468,24 @@ func _set_preview(hk: String, own: bool) -> void:
 	for u in Rules.HULLS[hk].caps:
 		zero[u] = 0
 	if own:
-		_pv_ship = Models.ship(Models.player_cfg(s))
+		_pv_ship = Models.ship(Models.ship_cfg(s.ship, s.up, Models.crew_kinds(s.crew), {}, skin, bool(s.hook)))
 	else:
-		_pv_ship = Models.ship(Models.ship_cfg(hk, zero, [], {}, str(s.skin)))
+		_pv_ship = Models.ship(Models.ship_cfg(hk, zero, [], {}, skin))
 	_pv_vp.add_child(_pv_ship)
 	_spin_preview(0)
 
 
 ## The crew tab: one man of each kind lined up on the quay, in your style.
-func _set_lineup() -> void:
-	var key := "lineup" + str(game.s.skin)
+func _set_lineup(skin := "") -> void:
+	if skin == "":
+		skin = str(game.s.skin)
+	var key := "lineup" + skin
 	if key == _pv_key and _pv_ship:
 		return
 	_pv_key = key
 	if _pv_ship:
 		_pv_ship.queue_free()
-	_pv_ship = Crew.lineup(str(game.s.skin))
+	_pv_ship = Crew.lineup(skin)
 	_pv_vp.add_child(_pv_ship)
 	_spin_preview(0)
 
@@ -1424,9 +1503,15 @@ func _spin_preview(dt: float) -> void:
 		return
 	_pv_ang += dt * 0.35
 	var list := Rules.yard_list(game.s)
-	var sc: float = Rules.HULLS[list[clampi(_pv_idx, 0, list.size() - 1)]].scale.z
+	var hk: String = game.s.ship if _tab == "skins" else list[clampi(_pv_idx, 0, list.size() - 1)]
+	var sc: float = Rules.HULLS[hk].scale.z
 	var r := 10.5 * sc
-	_pv_cam.look_at_from_position(Vector3(sin(_pv_ang) * r, 4.4 * sc, cos(_pv_ang) * r), Vector3(0, 2 * sc, 0), Vector3.UP)
+	var aim := 2.0
+	if _tab == "skins":
+		# further back: the ornaments stand over the mastheads
+		r = 14.5 * sc
+		aim = 3.1
+	_pv_cam.look_at_from_position(Vector3(sin(_pv_ang) * r, (aim + 2.4) * sc, cos(_pv_ang) * r), Vector3(0, aim * sc, 0), Vector3.UP)
 	var t := game.time
 	_pv_ship.position.y = sin(t * 1.2) * 0.08
 	_pv_ship.get_meta("body").rotation.z = sin(t * 1.1) * 0.04

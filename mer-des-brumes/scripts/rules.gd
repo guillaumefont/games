@@ -56,15 +56,30 @@ const NAMES := ["La Mouette Noire", "Le Requin Gris", "La Veuve Salée", "Le Cor
 	"Le Vieux Loup", "La Dent de Fer", "Le Goéland", "La Sirène Grise"]
 
 
-## Ship styles: the look of the hull, the sails, the crew, their weapons and the balls. They are
-## never bought: each one unlocks by itself at the port once its feat is done (Rules.unlock_skins).
+## Ship styles ("skins"): the look of the hull, the sails, the crew, their weapons and all they
+## fire (Looks, Attacks, Skins). Any style fits any hull and stays yours when you change ship.
+## The first six unlock by a feat (`need`, Rules.unlock_skins); the others (2026-12-25) are bought
+## with coins (`price`), up to the emerald, the dearest thing in the game. No effect on a fight.
 const SKINS := [
 	{"k": "classique", "name": "Classique", "desc": "Le bois, la toile et la poudre noire.", "hint": ""},
-	{"k": "foret", "name": "Forêt", "desc": "Coque moussue, voiles de feuilles, glands géants et épines.", "hint": "Déterrez un trésor", "need": {"treasures": 1}},
-	{"k": "glace", "name": "Glace", "desc": "Coque gelée, boulets de neige, éclats de glace, grêle et poudreuse.", "hint": "Coulez 3 navires", "need": {"sunk": 3}},
-	{"k": "magie", "name": "Magie", "desc": "Bois d'améthyste, orbes magiques, baguettes et sortilèges.", "hint": "Gagnez 2 abordages", "need": {"boarded": 2}},
-	{"k": "abysses", "name": "Abysses", "desc": "Bateau englouti, voiles d'algues, corail et perles noires.", "hint": "Naviguez sur une frégate ou un galion", "need": {"rank": 2}},
-	{"k": "volcan", "name": "Volcan", "desc": "Coque de basalte, voiles de braise, boules de feu et lames de lave.", "hint": "Coulez 10 navires", "need": {"sunk": 10}},
+	{"k": "foret", "name": "Forêt", "desc": "Boulets glands, frondes à baies, arcs et ruches pleines d'abeilles.", "hint": "Déterrez un trésor", "need": {"treasures": 1}},
+	{"k": "glace", "name": "Glace", "desc": "Boules de neige, éclats de glace, flocons et bonshommes de neige explosifs.", "hint": "Coulez 3 navires", "need": {"sunk": 3}},
+	{"k": "magie", "name": "Magie", "desc": "Orbes, étoiles, lunes et potions qui éclatent en sortilèges.", "hint": "Gagnez 2 abordages", "need": {"boarded": 2}},
+	{"k": "abysses", "name": "Abysses", "desc": "Perles géantes, bulles, poissons volants et bombes pieuvres.", "hint": "Naviguez sur une frégate ou un galion", "need": {"rank": 2}},
+	{"k": "volcan", "name": "Volcan", "desc": "Météores, braises, lances de feu et petits volcans à lancer.", "hint": "Coulez 10 navires", "need": {"sunk": 10}},
+	{"k": "festin", "name": "Festin", "desc": "Boulets pastèques, tomates, saucisses et gâteaux piégés. Sabre baguette.", "price": 1500},
+	{"k": "cirque", "name": "Cirque", "desc": "Ballons rayés, balles de jongleur, cerceaux de feu et tartes à la crème.", "price": 2000},
+	{"k": "viking", "name": "Viking", "desc": "Rochers runiques, haches et lances jetées, tonneaux d'hydromel.", "price": 2500},
+	{"k": "bonbon", "name": "Bonbon", "desc": "Bonbons géants, dragées, beignets et cupcakes explosifs. Sabre sucre d'orge.", "price": 3000},
+	{"k": "pharaon", "name": "Pharaon", "desc": "Disques solaires, scarabées, rayons de soleil et urnes de sable.", "price": 4000},
+	{"k": "samourai", "name": "Samouraï", "desc": "Lanternes, shurikens, longs arcs et fusées de feu d'artifice.", "price": 5000},
+	{"k": "vapeur", "name": "Vapeur", "desc": "Engrenages, rivets, arcs électriques et réveils piégés. Sabre foreuse.", "price": 6000},
+	{"k": "squelette", "name": "Squelette", "desc": "Crânes, dents, os lancés et crânes à mèche verte.", "price": 7000},
+	{"k": "fantome", "name": "Fantôme", "desc": "Fantômes hurlants, feux follets et citrouilles hantées. Sabre faux.", "price": 8500},
+	{"k": "orage", "name": "Orage", "desc": "Nuages noirs, éclairs et foudre en bocal qui tombe du ciel.", "price": 10000},
+	{"k": "cosmos", "name": "Cosmos", "desc": "Planètes, lasers, comètes et trous noirs. Sabre laser.", "price": 13000},
+	{"k": "or", "name": "Or massif", "desc": "Pépites, pièces, lingots et coffres qui explosent en trésor.", "price": 25000},
+	{"k": "emeraude", "name": "Émeraude", "desc": "Le skin suprême : tout le navire est taillé dans l'émeraude, et ses tirs aussi.", "price": 60000},
 ]
 
 
@@ -295,10 +310,20 @@ static func skin_ready(s: Dictionary, sk: Dictionary) -> bool:
 static func unlock_skins(s: Dictionary) -> Array:
 	var out := []
 	for sk in SKINS:
-		if not s.skins.has(sk.k) and skin_ready(s, sk):
+		if not s.skins.has(sk.k) and not sk.has("price") and skin_ready(s, sk):
 			s.skins.append(sk.k)
 			out.append(sk)
 	return out
+
+
+## Buys a style with coins, once, and puts it on.
+static func buy_skin(s: Dictionary, k: String) -> bool:
+	var sk := skin(k)
+	if sk.k != k or s.skins.has(k) or not sk.has("price") or not spend(s, sk.price):
+		return false
+	s.skins.append(k)
+	s.skin = k
+	return true
 
 
 static func set_skin(s: Dictionary, k: String) -> bool:
