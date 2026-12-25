@@ -32,7 +32,6 @@ const SUN_COMPAT := 0.14
 var world: World
 var active := false
 var intro: Intro  # the way into a race: it moves the camera until the race's own view takes over
-var _sky: MeshInstance3D  # behind the intro's low camera; the race's never sees the horizon
 var cam: Camera3D
 var sun: DirectionalLight3D
 var env: Environment
@@ -209,12 +208,12 @@ func _lay_ground(inv: Transform2D, view: Vector2) -> void:
 
 
 const NEAR_PX := 1440  # the fine picture round the car in the intro
-const NEAR_M := 20.0  # and how much ground it takes in (m)
+const NEAR_M := 30.0  # and how much ground it takes in (m)
 const INTRO_FINE := 1.5  # the whole picture is this much finer than a race's: it reaches much further
 const INTRO_FAR := 160.0  # m: how far the ground's picture reaches there
 
 
-## The intro's camera, and the picture of the map it needs: from low down the camera sees a long wedge of the
+## The intro's camera, and the picture of the map it needs: from the side the camera sees a long wedge of the
 ## ground, so the picture is the box round that wedge, square to the camera. Returns the map to that picture.
 func _place_intro(pic: Vector2) -> Transform2D:
 	var view := get_viewport().get_visible_rect().size
@@ -263,7 +262,6 @@ func _place_intro(pic: Vector2) -> Transform2D:
 
 var near_vp: SubViewport  # the fine picture of the ground round the car, only while the intro runs
 var _smoke: Array[CPUParticles3D] = []
-var _shadow_far := 0.0
 
 
 func _begin_intro() -> void:
@@ -274,8 +272,6 @@ func _begin_intro() -> void:
 	add_child(near_vp)
 	ground_mat.set_shader_parameter("near_tex", near_vp.get_texture())
 	ground_mat.set_shader_parameter("near_on", 1.0)
-	_shadow_far = sun.directional_shadow_max_distance
-	_show_sky()
 	for k in 2:
 		_smoke.append(_new_smoke())
 
@@ -285,8 +281,6 @@ func _end_intro() -> void:
 	near_vp = null
 	ground_mat.set_shader_parameter("near_on", 0.0)
 	ground_mat.set_shader_parameter("near_tex", null)
-	_sky.visible = false
-	sun.directional_shadow_max_distance = _shadow_far
 	for p in _smoke:
 		p.queue_free()
 	_smoke.clear()
@@ -295,11 +289,10 @@ func _end_intro() -> void:
 			w.rotation = Vector3.ZERO
 
 
-## Seen from beside it the car's smoke or dust has to stand up (the race's is flat on the ground, for a camera
+## Seen from the side the car's smoke or dust has to stand up (the race's is flat on the ground, for a camera
 ## above): soft puffs off the rear tyres. And its wheels turn.
 func _smoke_car() -> void:
 	var c := intro.car
-	sun.directional_shadow_max_distance = lerpf(minf(70.0, _shadow_far), _shadow_far, smoothstep(Intro.CLIMB_AT, Intro.DONE_AT, intro.t))
 	var loose := world.gravel or world.ice
 	for k in 2:
 		var at := Vector2(c.x, c.y) + Vector2(-1.3, 0.75 if k else -0.75).rotated(c.h)
@@ -339,7 +332,7 @@ func _new_smoke() -> CPUParticles3D:
 	q.material = m
 	p.mesh = q
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	p.amount = 40
+	p.amount = 100
 	p.lifetime = 1.0
 	p.local_coords = false
 	p.emitting = false
@@ -352,58 +345,11 @@ func _new_smoke() -> CPUParticles3D:
 	p.scale_amount_max = 1.7
 	var grow := Curve.new()
 	grow.max_value = 2.0
-	grow.add_point(Vector2(0.0, 0.35))
+	grow.add_point(Vector2(0.0, 0.7))
 	grow.add_point(Vector2(1.0, 1.7))
 	p.scale_amount_curve = grow
 	add_child(p)
 	return p
-
-
-## A plain sky for the low camera: hazy at the horizon, the ground's colour under it. A painted ball round the
-## camera, not the engine's Sky: on Guillaume's phone that came out solid green, over everything more than ~9 m
-## away (2026-12-25). A ball is drawn like any other thing in the scene.
-func _show_sky() -> void:
-	if _sky == null:
-		var dark := world.night != null
-		var grass := Color(world.theme.grass)
-		if dark:
-			grass = grass * Night.AMBIENT
-		var sh := Shader.new()
-		sh.code = """
-shader_type spatial;
-render_mode unshaded, cull_disabled, shadows_disabled, fog_disabled;
-uniform vec3 top : source_color;
-uniform vec3 haze : source_color;
-uniform vec3 ground : source_color;
-varying vec3 dir;
-void vertex() {
-	dir = VERTEX;
-}
-void fragment() {
-	float up = normalize(dir).y;
-	ALBEDO = up < 0.0 ? ground : mix(haze, top, 1.0 - pow(1.0 - min(up, 1.0), 5.0));
-}
-"""
-		var m := ShaderMaterial.new()
-		m.shader = sh
-		m.set_shader_parameter("top", Color("#0b1026") if dark else Color("#6fa9d8"))
-		m.set_shader_parameter("haze", Color("#232c4c") if dark else Color("#dbe8ee"))
-		m.set_shader_parameter("ground", Color(grass, 1.0))
-		var ball := SphereMesh.new()
-		ball.radius = SKY_M
-		ball.height = SKY_M * 2.0
-		ball.radial_segments = 24
-		ball.rings = 12
-		_sky = MeshInstance3D.new()
-		_sky.mesh = ball
-		_sky.material_override = m
-		_sky.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(_sky)
-	_sky.visible = true
-	_sky.position = cam.position
-
-
-const SKY_M := 1000.0  # past everything on the map, inside the camera's far plane
 
 
 func _sync_cars(ct: Transform2D, view: Vector2) -> void:

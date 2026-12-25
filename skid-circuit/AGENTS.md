@@ -560,14 +560,16 @@ supersedes the notes above on `design.py`, `shapes3d.py`, `car_shapes.gd`, `_sho
   circuit it thins away (into a race the car no longer drives off: the intro below). Text and buttons change at once. Tests that tap those buttons set `drive_off = false` or wait.
 - **The way into a race** (Guillaume, 2026-12-24: "transition into a pre race animation instead of just starting the
   car ... a 3d transition into a driving car in the selected circuit"). `Intro` (`scripts/intro.gd`), one shot with no
-  cut, 3.6 s to the countdown: the car pick's text goes, its car stays exactly where it is, the page fades to the
-  circuit rushing by under the same car in 3D; the camera swoops beside it (`Intro.PATH`), sweeps behind as it slides
-  to its grid place, and climbs to the race's view during the "3". Any tap or key skips it. Only from the car pick
+  cut, 3.6 s to the countdown: the car pick's text goes, its flat car shrinks as the camera pulls up from it, the page
+  fades to the circuit rushing by, the 3D car takes over once it is as small as in a race, and the camera sweeps wide
+  round it (`Intro.PATH`) as it slides to its grid place, into the race's view during the "3". **The camera never goes
+  nearer than the race's, nor low** ("the camera does not get too close to the car or the road itself", 2026-12-25: the
+  models and the ground are made for that distance; `game_test` checks it). Any tap or key skips it. Only from the car pick
   (`Game._into_the_race`): Restart, Race again and the tutorial start at once. While it runs `Game.state` is "intro" and
-  `View3D.intro` moves the camera: the ground picture then covers the wedge the low camera sees, with a finer second
-  one round the car (`_place_intro`, `near_vp`), and a sky, standing smoke and turning wheels exist only there.
+  `View3D.intro` moves the camera: the ground picture then covers the wedge the camera sees, with a finer second
+  one round the car (`_place_intro`, `near_vp`), and standing smoke and turning wheels exist only there.
   **Never use Godot's `Sky` / `BG_SKY`**: on Guillaume's phone it drew solid green over everything past ~9 m
-  (2026-12-25), and it can't be seen here (desktop is fine); `_show_sky` is a painted ball instead.
+  (2026-12-25), and it can't be seen here (desktop is fine). No camera sees the horizon now, so there is no sky.
   `tools/probe/intro.gd` takes its pictures.
 - **Baked light** (Guillaume, 2026-12-24: "I want you to bake landscape lighting to make it beautiful"). The light on
   the ground is path traced offline, per circuit and way round, from the scenery the game really builds, and the game
