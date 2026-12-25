@@ -13,7 +13,9 @@ body = three_view("body", side, plan, front)
 OPEN_W, OPEN_TOP, OPEN_R = WR + 1.2, 2 * WR + 1.2, 9.0
 SHOULDER = [(33.0 + 4.5 * math.cos(math.radians(a)), 25.0 + (HOOD + 1 - 25.0) * math.sin(math.radians(a))) for a in range(0, 91, 10)]
 for wx in WX:
-    fl = rrect(wx - OPEN_W - 5.5, wx + OPEN_W + 5.5, Y0, OPEN_TOP + 5.0, (0, 9, 9, 0), 3)
+    # the front flare runs on to the nose, so flare, corner and bonnet edge are one surface
+    x1 = 80.0 if wx > 0 else wx + OPEN_W + 5.5
+    fl = rrect(wx - OPEN_W - 5.5, x1, Y0, OPEN_TOP + 5.0, (0, 9 if wx < 0 else 0, 9, 0), 3)
     f = prism("flare", fl, "xz", -37.5, 37.5)
     # the flare's top is a convex shoulder (a quarter ellipse) rolling up into the flank, meeting it right under the bonnet's
     # edge, and it never rises above the body's own profile
