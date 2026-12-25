@@ -1092,26 +1092,15 @@ class DirtLayer:
 class CarSprite:
 	extends Node2D
 	var car: Sim.Car
-	var _va := INF
-	var lean := 0.0  # metres the body sways sideways over its shadow (tall cars: Sim.CLASSES roll)
 
 	func sync() -> void:
 		position = Vector2(car.x, car.y)
 		rotation = car.h
-		# body lean (Guillaume, 2026-12-16: the ice pickups are tall and wallowy, they lean): the
-		# body swings to the outside of the turn, by the cornering force, and settles slowly
-		var roll: float = car.tun.get("roll", 0.0) if not car.tun.is_empty() else 0.0
-		if roll > 0.0:
-			var dt := get_process_delta_time()
-			if _va != INF and dt > 0.0:
-				var lat := car.s * Sim.wrap_angle(car.va - _va) / dt / Sim.G  # in g, + = turning right
-				lean = lerpf(lean, -clampf(lat, -1.2, 1.2) * 0.2 * roll, clampf(dt * 4.0, 0.0, 1.0))
-			_va = car.va
 		queue_redraw()
 
 	func _draw() -> void:
 		var braking := car.drifting != 0 or car.throttle < 0.5
-		Garage.draw_car(self, car.model, car.color, car.steer, braking, Vector2(0.45, 0.6).rotated(-rotation), false, false, lean)
+		Garage.draw_car(self, car.model, car.color, car.steer, braking, Vector2(0.45, 0.6).rotated(-rotation), false, false)
 		if car.is_player:
 			draw_colored_polygon(PackedVector2Array([Vector2(-0.7, -0.38), Vector2(-1.1, 0), Vector2(-0.7, 0.38), Vector2(-0.88, 0)]), Color.WHITE)
 

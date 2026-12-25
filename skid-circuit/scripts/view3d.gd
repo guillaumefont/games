@@ -46,8 +46,9 @@ var ground_sun: DirectionalLight3D
 var planted := 0  # Scenery._fingerprint of what stands here
 var _land_mat: Material
 var _built := false
-var _cars: Array = []  # [Sim.Car, Node3D, front wheels: Array[Node3D]]
+var _cars: Array = []  # [Sim.Car, Node3D, front wheels: Array[Node3D], Lean]
 var _race: Sim.Race
+var _clock := Vector2.ZERO  # the race's and the intro's time at the last frame
 var _crowd_mat: ShaderMaterial
 var _guide_layer: Node
 var _ground_sheet: MeshInstance3D
@@ -127,7 +128,8 @@ func set_race(r: Sim.Race) -> void:
 		for mi: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
 			mi.layers |= CARS_3D
 		add_child(node)
-		_cars.append([c, node, node.get_meta("front")])
+		_cars.append([c, node, node.get_meta("front"), Lean.new(c, node.find_child("Body", true, false))])
+	_clock = Vector2(r.time, 0.0)
 	# no real headlight at night: every car's beams are painted in the night's light map, which lights
 	# the ground and the cars it reaches (Guillaume, 2026-12-16: "The lighting from my headlights can
 	# be faked as well")
@@ -408,9 +410,14 @@ func _sync_cars(ct: Transform2D, view: Vector2) -> void:
 	# a map point's place in the night's light map: the 2D camera's view of it, over the screen size
 	var nu := Vector3(ct.x.x, ct.y.x, ct.origin.x) / view.x
 	var nv := Vector3(ct.x.y, ct.y.y, ct.origin.y) / view.y
+	# the race's own time (the intro's before it), so the bodies hold still while the game is paused
+	var clock := Vector2(_race.time if _race else 0.0, intro.t if intro else 0.0)
+	var dt := clampf(maxf(clock.x - _clock.x, clock.y - _clock.y), 0.0, 0.1)
+	_clock = clock
 	for e in _cars:
 		var c: Sim.Car = e[0]
 		var node: Node3D = e[1]
+		(e[3] as Lean).step(dt)
 		node.position = Vector3(c.x, c.z, c.y)
 		# nose up a ramp, down the other side, and following its arc over a jump
 		var pitch := atan2(c.vz, maxf(c.s, 8.0)) * cos(c.h - c.va) if c.z != 0.0 else 0.0
@@ -424,6 +431,62 @@ func _sync_cars(ct: Transform2D, view: Vector2) -> void:
 				m.set_shader_parameter("night_v", nv)
 		for wn: Node3D in e[2]:
 			wn.rotation.y = -c.steer * 0.45
+
+
+## A car's body on its springs (Guillaume, 2026-12-25: "now that we are full 3d the car could have some
+## visible rolling"). Looks only: it reads how the car's speed and path change and leans the body to the
+## outside of the bend, tail down as it pulls, nose down as it slows. The wheels stay flat on the road.
+## More than a real car's lean, or nobody would see it from the race's camera.
+class Lean:
+	# per class: degrees of roll for 1 g sideways, the springs' speed (rad/s; slower wallows more), and
+	# how far the body lifts as it rolls (m from the middle): its low side sinks by less than the high
+	# side rises, so the tyres don't come through it (a buggy's mudguards and a pickup's bed sit right on them)
+	const CLASSES := {
+		"street": [10.0, 12.0, 0.7], "muscle": [12.0, 10.0, 0.7], "rally": [13.0, 11.0, 0.7],
+		"buggy": [15.0, 10.0, 0.9], "ice": [13.0, 11.0, 0.7], "pickup": [17.0, 7.5, 0.8],
+	}
+	const MOST := 1.2  # g: no harder than this counts (a knock on a wall is far more)
+	const SETTLE := 0.45  # under 1: it swings a little past its angle, then comes to rest
+	const PITCH := 0.3  # nose up and down, as a share of the roll
+	const AXIS := 0.3  # m: the height it rolls about
+
+	var car: Sim.Car
+	var body: Node3D
+	var roll := 0.0  # rad, + = down on its right
+	var pitch := 0.0  # rad, + = nose up
+	var _roll_v := 0.0
+	var _pitch_v := 0.0
+	var _vel := Vector2.ZERO
+	var _per_g: float
+	var _speed: float
+	var _lift: float
+
+	func _init(c: Sim.Car, b: Node3D) -> void:
+		car = c
+		body = b
+		_vel = Vector2(c.vx, c.vy)
+		var k: Array = CLASSES.get(Sim.class_of(c.model), CLASSES.street)
+		_per_g = deg_to_rad(k[0])
+		_speed = k[1]
+		_lift = k[2]
+
+	func step(dt: float) -> void:
+		if dt <= 0.0:
+			return
+		var vel := Vector2(car.vx, car.vy)
+		# what pushes the car, in g: x forward, y to its right
+		var push := ((vel - _vel) / (dt * Sim.G)).rotated(-car.h).limit_length(MOST)
+		_vel = vel
+		var n := ceili(dt * 120.0)
+		var h := dt / n
+		for k in n:
+			_roll_v += ((-push.y * _per_g - roll) * _speed - 2.0 * SETTLE * _roll_v) * _speed * h
+			roll += _roll_v * h
+			_pitch_v += ((push.x * _per_g * PITCH - pitch) * _speed - 2.0 * SETTLE * _pitch_v) * _speed * h
+			pitch += _pitch_v * h
+		var b := Basis(Vector3.BACK, pitch) * Basis(Vector3.RIGHT, roll)
+		var axis := Vector3(0.0, AXIS, 0.0)
+		body.transform = Transform3D(b, axis - b * axis + Vector3(0.0, absf(sin(roll)) * _lift, 0.0))
 
 
 # ---------------------------------------------------------------------------------------

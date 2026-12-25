@@ -587,3 +587,9 @@ supersedes the notes above on `design.py`, `shapes3d.py`, `car_shapes.gd`, `_sho
   snowy firs) fills the ground between them up to the barrier. Thousands of plants a circuit, so keep each kind under
   ~110 triangles. What pays for it: nothing in `Scenery.LOW` casts a live shadow (the ground's is baked), and a broad
   crown's live shadow is one plain ball. `tools/probe/light.gd` prints draw calls and triangles: stay near 400k.
+- **The cars roll** (Guillaume, 2026-12-25: "now that we are full 3d the car could have some visible rolling").
+  `View3D.Lean` puts each car's `Body` on springs: it leans to the outside of the bend, tail down as it pulls, nose
+  down as it slows, and swings a little past before it settles; the wheels stay flat on the road. Looks only, read
+  from the car's change of speed; the handling knows nothing of it. `Lean.CLASSES` has each class's roll per g, spring
+  speed and lift (buggies and pickups roll most, tarmac cars least), more than real so it shows from the race's
+  camera. It runs on the race's clock, so a pause holds it. `tools/probe/roll.gd` films it.

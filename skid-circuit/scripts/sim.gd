@@ -114,7 +114,7 @@ const CLASSES := {
 	},
 	# "pickup" (Guillaume, 2026-12-16: the ice's playful class, ice-racing pickups: "tall, heavy,
 	# slow, wallowy", they lean and slide a lot). Studs, but heavy: less grip than the ice cars,
-	# slow to pull and to turn in, long lazy slides; the body leans in the world (World draws it).
+	# slow to pull and to turn in, long lazy slides; the body leans the most (View3D.Lean).
 	"pickup": {
 		"ice": 0.52,         # studded, but heavy (ice cars keep 0.62)
 		"top_k": 0.9,
@@ -125,7 +125,6 @@ const CLASSES := {
 		"catch": 2.6,        # and the body comes back slowly
 		"grass_mu": 0.6,
 		"grass_top": 16.0,
-		"roll": 1.0,         # body lean, drawn
 		# "Pickups don't slide enough on the ice" (Guillaume, 2026-12-23: they drove just like the ice
 		# cars, the numbers above that made them slide were not read by the current model): the tail
 		# goes from less of a swing, further out, and takes twice as long to come back

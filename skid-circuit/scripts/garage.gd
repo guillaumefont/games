@@ -300,8 +300,7 @@ static func _paint(ci: CanvasItem, model: int, col: Color) -> void:
 ## `steer` is kept for callers; the rendered wheels point straight.
 ## `clean`: the menu showroom's version (Guillaume, 2026-12-08: the car's "fine dark line" contour
 ## did not match the clean page): the sprite without hairline edges, over one soft blurred shadow.
-## `lean`: metres the body sits sideways of its shadow (a tall car leaning in a turn).
-static func draw_car(ci: CanvasItem, model: int, col: Color, _steer := 0.0, braking := false, shadow_dir := Vector2(0.45, 0.6), ghost := false, clean := false, lean := 0.0) -> void:
+static func draw_car(ci: CanvasItem, model: int, col: Color, _steer := 0.0, braking := false, shadow_dir := Vector2(0.45, 0.6), ghost := false, clean := false) -> void:
 	_paint(ci, model, Color(col, 1.0))
 	var tex := texture(model)
 	var r := Rect2(-SPRITE_M / 2.0, SPRITE_M)
@@ -318,7 +317,7 @@ static func draw_car(ci: CanvasItem, model: int, col: Color, _steer := 0.0, brak
 	for k in 3:
 		ci.draw_set_transform_matrix(_base * Transform2D(0.0, Vector2.ONE * (1.0 + k * 0.035), 0.0, shadow_dir))
 		ci.draw_texture_rect(tex, r, false, Color(0, 0, 0, 0.16))
-	ci.draw_set_transform_matrix(_base * Transform2D(0.0, Vector2(0.0, lean)))
+	ci.draw_set_transform_matrix(_base)
 	ci.draw_texture_rect(tex, r, false)
 	if braking:
 		for side in [-1.0, 1.0]:
