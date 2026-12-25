@@ -23,8 +23,8 @@ tub = loft("tub", [
 ], 2, lambda k: 0.5 if k == 3 else 0.0)
 
 # ---- fenders swelling out of the body over every wheel, rounded, following the tyre
-def fender(wx, r, wy, ww, lip=5.5, thick=5.0):
-    reach = r + lip + 4.0
+def fender(wx, r, wy, ww, lip=2.6, thick=4.0):
+    reach = r + lip + 1.5
     secs = []
     for i in range(9):
         t = -1.0 + 2.0 * i / 8
@@ -32,7 +32,7 @@ def fender(wx, r, wy, ww, lip=5.5, thick=5.0):
         top = r + (r + lip) * math.sqrt(max(0.0, 1.0 - t * t)) * 0.92 + 3.0
         top = max(top, 14.0)
         bot = max(top - thick - 3.0 * (1 - abs(t)), 11.0)
-        out = wy + ww / 2 + 2.0 - 3.5 * t * t
+        out = wy + ww / 2 + 0.6 - 2.5 * t * t
         secs.append((x, [(14.0, bot), (out - 2.5, bot), (out, bot + 1.5), (out, top - 2.5), (out - 3.0, top), (14.0, top)]))
     # a closed lofted band from the body out over the wheel (y from 14 to the outer edge)
     bm = bmesh.new()
