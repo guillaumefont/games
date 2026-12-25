@@ -561,12 +561,13 @@ func _dirt_road(parent: Node2D) -> void:
 
 ## The tracks past cars left on a dirt road (Guillaume, 2026-12-25, about two ruts that ran all round the lap:
 ## "awkward. They should be scattered around the apex" as on tarmac, "more pronounced", and seen between the bends
-## too). Every past car has its own way round the whole lap: its own turn-in, distance from each clipping post and
-## exit, so the tracks fan out and cross in the bends, and its own wandering line on the straights. Sliding, all
-## four wheels cut a track of their own; straight on, the front ones run in the rear ones'. Each is a groove: a
+## too; then "they should focus on apex but scatter in between"). Every past car has its own way round the whole
+## lap: all of them close to each clipping post, and anywhere across the road between, so the tracks draw together
+## at each apex and fan out and cross after it. Sliding, all four wheels cut a track of their own; straight on, the
+## front ones run in the rear ones'. Each is a groove: a
 ## dark bed, and the wall that faces the sun lit. Seeded by the track id. Looks only.
 const DIRT_PASSES := 7  # cars whose tracks run the whole lap
-const DIRT_SLIDES := 7  # and more that only show for a stretch of each bend, round its clipping post
+const DIRT_SLIDES := 5  # and more that only show for a stretch of each bend, round its clipping post
 const TRACK_STEP := 2  # samples per piece of track
 
 
@@ -598,15 +599,15 @@ func _dirt_tracks(parent: Node2D) -> void:
 			var out: int = (z.end - z.apex + n) % n
 			var early := roundi(rng.randf_range(6.0, 26.0) / t.ds)
 			var late := roundi(rng.randf_range(6.0, 26.0) / t.ds)
-			var miss := pow(rng.randf(), 0.8) * minf(8.0, t.half * 0.95)
-			knots.append([z.apex - into - early, -dir * (t.half - rng.randf_range(1.5, 7.0))])
+			var miss := pow(rng.randf(), 1.5) * 2.6
+			knots.append([z.apex - into - early, rng.randf_range(-0.85, 0.6) * dir * t.half])
 			knots.append([z.apex + roundi(rng.randf_range(-7.0, 7.0) / t.ds), dir * (t.half - 1.3 - miss)])
-			knots.append([z.apex + out + late, -dir * (t.half - rng.randf_range(1.2, 7.0))])
+			knots.append([z.apex + out + late, rng.randf_range(-0.85, 0.6) * dir * t.half])
 			# a long bend is not one arc: the car drifts in and out along it
 			for side in [-1, 1]:
 				var q := roundi(rng.randf_range(22.0, 36.0) / t.ds)
 				while q < (into if side < 0 else out):
-					knots.append([z.apex + side * q, dir * (t.half * 0.35 + rng.randf_range(-0.75, 0.45) * t.half)])
+					knots.append([z.apex + side * q, dir * rng.randf_range(-0.75, 0.75) * t.half])
 					q += roundi(rng.randf_range(20.0, 36.0) / t.ds)
 			if short:
 				var mid: int = z.apex + roundi(rng.randf_range(-22.0, 18.0) / t.ds)
@@ -619,7 +620,7 @@ func _dirt_tracks(parent: Node2D) -> void:
 				var u := float(q + into + early) / (into + early + out + late)
 				slide[k] = angle * minf(1.0, sin(u * PI) * 1.6)
 		for k in 6:  # and somewhere on the straights
-			knots.append([rng.randi() % n, rng.randf_range(-0.6, 0.6) * t.half])
+			knots.append([rng.randi() % n, rng.randf_range(-0.8, 0.8) * t.half])
 		for k in knots:
 			k[0] = posmod(k[0], n)
 		var fixed := knots.slice(0, -6)

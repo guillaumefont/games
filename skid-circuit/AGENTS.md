@@ -104,8 +104,9 @@ physics, drafting, road dirt".
   to grass, drawn by `shaders/dirt_road.gdshader`: packed dusty ground where cars drive,
   stones and clods where nobody does, tufts of grass at the sides (theme `green`, none in the quarry), a ragged bank
   of earth for an edge. The tracks on it are `World._dirt_tracks`: two ruts all round the lap were "awkward. They should
-  be scattered around the apex" as on tarmac, "more pronounced", and seen between bends too (Guillaume, 2026-12-25), so
-  each past car has its own way round the lap, plus extra slides round each clipping post, every track a lit groove. `tools/ground/dirt.py` makes the tiling close-up
+  be scattered around the apex" as on tarmac, "more pronounced", and seen between bends too (Guillaume, 2026-12-25), then "focus on
+  apex but scatter in between": each past car has its own way round the lap, close to every clipping post and anywhere
+  between them, plus extra slides round each clipping post, every track a lit groove. `tools/ground/dirt.py` makes the tiling close-up
   (`ground/dirt.webp`: slopes and stones), lit from the theme's `sun`: shades of its own colour only, the road stays
   matt. Tyre marks on dirt are grooves with a lit lip (`SkidChunk.lip`). Looks only: grip and the baked light are
   unchanged.
