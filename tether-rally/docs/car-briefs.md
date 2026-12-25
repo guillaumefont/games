@@ -52,3 +52,21 @@ the bonnet edge in a convex shoulder, and a small groove where each flare ends (
   handlebar with hand guards just behind it, dark running boards either side of the tunnel, a dark
   track with grey bogie wheels showing on its flank, light skis with upturned tips on dark spindles
   and arms, and tail lamps at the back of the tunnel.
+
+Snowmobile nose (Guillaume's review): short, blunt and wide, the hood staying high to a rounded,
+nearly upright front. No long sloping "TGV" nose, no pointed beak.
+
+## Buggy (Sand, default)
+
+- **What it is:** a light, open dune buggy, the sand world's starter: a slim tub on big rear tyres
+  and small front ones, built to skim over dunes.
+- **Proportions:** about 140 long; a long narrow nose tapering from the cockpit to a small rounded
+  point; the widest part at the back, over big wide rear wheels; small narrow front wheels set well
+  out on dark arms, so the stance rakes forward.
+- **Silhouette:** low and flat; an open cockpit, one roll hoop behind the seats, the engine
+  showing at the back.
+- **Crisp vs rounded:** the tub is smooth with one crisp chine down each side; the rear mudguards
+  follow the arch rules (squared, hugging the tyre, ending square at the axle).
+- **Character:** two dark bucket seats and a small steering wheel; a single dark roll hoop, no cage
+  and no roof; a dark engine block with a round metal air filter and twin exhaust stubs; two small
+  round lamps on the nose; tail lamps on the back panel.
