@@ -32,7 +32,7 @@ const SUN_COMPAT := 0.14
 var world: World
 var active := false
 var intro: Intro  # the way into a race: it moves the camera until the race's own view takes over
-var _sky: Sky  # behind the intro's low camera; the race's never sees the horizon
+var _sky: MeshInstance3D  # behind the intro's low camera; the race's never sees the horizon
 var cam: Camera3D
 var sun: DirectionalLight3D
 var env: Environment
@@ -46,8 +46,9 @@ var ground_sun: DirectionalLight3D
 var planted := 0  # Scenery._fingerprint of what stands here
 var _land_mat: Material
 var _built := false
-var _cars: Array = []  # [Sim.Car, Node3D, front wheels: Array[Node3D]]
+var _cars: Array = []  # [Sim.Car, Node3D, front wheels: Array[Node3D], Lean]
 var _race: Sim.Race
+var _clock := Vector2.ZERO  # the race's and the intro's time at the last frame
 var _crowd_mat: ShaderMaterial
 var _guide_layer: Node
 var _ground_sheet: MeshInstance3D
@@ -127,7 +128,8 @@ func set_race(r: Sim.Race) -> void:
 		for mi: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
 			mi.layers |= CARS_3D
 		add_child(node)
-		_cars.append([c, node, node.get_meta("front")])
+		_cars.append([c, node, node.get_meta("front"), Lean.new(c, node.find_child("Body", true, false))])
+	_clock = Vector2(r.time, 0.0)
 	# no real headlight at night: every car's beams are painted in the night's light map, which lights
 	# the ground and the cars it reaches (Guillaume, 2026-12-16: "The lighting from my headlights can
 	# be faked as well")
@@ -148,6 +150,7 @@ func _process(_dt: float) -> void:
 	var ct := (Transform2D(c2.rotation, Vector2.ONE / c2.zoom, 0.0, centre) * Transform2D(0.0, -view * 0.5)).affine_inverse()
 	_place_camera(ct, view)
 	if intro:
+		view *= INTRO_FINE
 		ct = _place_intro(view)
 	elif near_vp:
 		_end_intro()
@@ -207,7 +210,8 @@ func _lay_ground(inv: Transform2D, view: Vector2) -> void:
 
 const NEAR_PX := 1440  # the fine picture round the car in the intro
 const NEAR_M := 20.0  # and how much ground it takes in (m)
-const INTRO_FAR := 90.0  # m: how far the ground's picture reaches there
+const INTRO_FINE := 1.5  # the whole picture is this much finer than a race's: it reaches much further
+const INTRO_FAR := 160.0  # m: how far the ground's picture reaches there
 
 
 ## The intro's camera, and the picture of the map it needs: from low down the camera sees a long wedge of the
@@ -281,7 +285,7 @@ func _end_intro() -> void:
 	near_vp = null
 	ground_mat.set_shader_parameter("near_on", 0.0)
 	ground_mat.set_shader_parameter("near_tex", null)
-	env.background_mode = Environment.BG_COLOR
+	_sky.visible = false
 	sun.directional_shadow_max_distance = _shadow_far
 	for p in _smoke:
 		p.queue_free()
@@ -355,36 +359,65 @@ func _new_smoke() -> CPUParticles3D:
 	return p
 
 
-## A plain sky for the low camera: hazy at the horizon, the ground's colour under it.
+## A plain sky for the low camera: hazy at the horizon, the ground's colour under it. A painted ball round the
+## camera, not the engine's Sky: on Guillaume's phone that came out solid green, over everything more than ~9 m
+## away (2026-12-25). A ball is drawn like any other thing in the scene.
 func _show_sky() -> void:
 	if _sky == null:
 		var dark := world.night != null
 		var grass := Color(world.theme.grass)
 		if dark:
 			grass = grass * Night.AMBIENT
-		var m := ProceduralSkyMaterial.new()
-		m.sky_top_color = Color("#0b1026") if dark else Color("#6fa9d8")
-		m.sky_horizon_color = Color("#232c4c") if dark else Color("#dbe8ee")
-		m.ground_bottom_color = Color(grass, 1.0)
-		m.ground_horizon_color = Color(grass, 1.0)
-		m.ground_curve = 0.02
-		m.sky_curve = 0.12
-		m.sun_angle_max = 0.0
-		m.use_debanding = false
-		_sky = Sky.new()
-		_sky.sky_material = m
-		_sky.radiance_size = Sky.RADIANCE_SIZE_32
-		env.sky = _sky
-	env.background_mode = Environment.BG_SKY
+		var sh := Shader.new()
+		sh.code = """
+shader_type spatial;
+render_mode unshaded, cull_disabled, shadows_disabled, fog_disabled;
+uniform vec3 top : source_color;
+uniform vec3 haze : source_color;
+uniform vec3 ground : source_color;
+varying vec3 dir;
+void vertex() {
+	dir = VERTEX;
+}
+void fragment() {
+	float up = normalize(dir).y;
+	ALBEDO = up < 0.0 ? ground : mix(haze, top, 1.0 - pow(1.0 - min(up, 1.0), 5.0));
+}
+"""
+		var m := ShaderMaterial.new()
+		m.shader = sh
+		m.set_shader_parameter("top", Color("#0b1026") if dark else Color("#6fa9d8"))
+		m.set_shader_parameter("haze", Color("#232c4c") if dark else Color("#dbe8ee"))
+		m.set_shader_parameter("ground", Color(grass, 1.0))
+		var ball := SphereMesh.new()
+		ball.radius = SKY_M
+		ball.height = SKY_M * 2.0
+		ball.radial_segments = 24
+		ball.rings = 12
+		_sky = MeshInstance3D.new()
+		_sky.mesh = ball
+		_sky.material_override = m
+		_sky.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_sky)
+	_sky.visible = true
+	_sky.position = cam.position
+
+
+const SKY_M := 1000.0  # past everything on the map, inside the camera's far plane
 
 
 func _sync_cars(ct: Transform2D, view: Vector2) -> void:
 	# a map point's place in the night's light map: the 2D camera's view of it, over the screen size
 	var nu := Vector3(ct.x.x, ct.y.x, ct.origin.x) / view.x
 	var nv := Vector3(ct.x.y, ct.y.y, ct.origin.y) / view.y
+	# the race's own time (the intro's before it), so the bodies hold still while the game is paused
+	var clock := Vector2(_race.time if _race else 0.0, intro.t if intro else 0.0)
+	var dt := clampf(maxf(clock.x - _clock.x, clock.y - _clock.y), 0.0, 0.1)
+	_clock = clock
 	for e in _cars:
 		var c: Sim.Car = e[0]
 		var node: Node3D = e[1]
+		(e[3] as Lean).step(dt)
 		node.position = Vector3(c.x, c.z, c.y)
 		# nose up a ramp, down the other side, and following its arc over a jump
 		var pitch := atan2(c.vz, maxf(c.s, 8.0)) * cos(c.h - c.va) if c.z != 0.0 else 0.0
@@ -398,6 +431,62 @@ func _sync_cars(ct: Transform2D, view: Vector2) -> void:
 				m.set_shader_parameter("night_v", nv)
 		for wn: Node3D in e[2]:
 			wn.rotation.y = -c.steer * 0.45
+
+
+## A car's body on its springs (Guillaume, 2026-12-25: "now that we are full 3d the car could have some
+## visible rolling"). Looks only: it reads how the car's speed and path change and leans the body to the
+## outside of the bend, tail down as it pulls, nose down as it slows. The wheels stay flat on the road.
+## More than a real car's lean, or nobody would see it from the race's camera.
+class Lean:
+	# per class: degrees of roll for 1 g sideways, the springs' speed (rad/s; slower wallows more), and
+	# how far the body lifts as it rolls (m from the middle): its low side sinks by less than the high
+	# side rises, so the tyres don't come through it (a buggy's mudguards and a pickup's bed sit right on them)
+	const CLASSES := {
+		"street": [10.0, 12.0, 0.7], "muscle": [12.0, 10.0, 0.7], "rally": [13.0, 11.0, 0.7],
+		"buggy": [15.0, 10.0, 0.9], "ice": [13.0, 11.0, 0.7], "pickup": [17.0, 7.5, 0.8],
+	}
+	const MOST := 1.2  # g: no harder than this counts (a knock on a wall is far more)
+	const SETTLE := 0.45  # under 1: it swings a little past its angle, then comes to rest
+	const PITCH := 0.3  # nose up and down, as a share of the roll
+	const AXIS := 0.3  # m: the height it rolls about
+
+	var car: Sim.Car
+	var body: Node3D
+	var roll := 0.0  # rad, + = down on its right
+	var pitch := 0.0  # rad, + = nose up
+	var _roll_v := 0.0
+	var _pitch_v := 0.0
+	var _vel := Vector2.ZERO
+	var _per_g: float
+	var _speed: float
+	var _lift: float
+
+	func _init(c: Sim.Car, b: Node3D) -> void:
+		car = c
+		body = b
+		_vel = Vector2(c.vx, c.vy)
+		var k: Array = CLASSES.get(Sim.class_of(c.model), CLASSES.street)
+		_per_g = deg_to_rad(k[0])
+		_speed = k[1]
+		_lift = k[2]
+
+	func step(dt: float) -> void:
+		if dt <= 0.0:
+			return
+		var vel := Vector2(car.vx, car.vy)
+		# what pushes the car, in g: x forward, y to its right
+		var push := ((vel - _vel) / (dt * Sim.G)).rotated(-car.h).limit_length(MOST)
+		_vel = vel
+		var n := ceili(dt * 120.0)
+		var h := dt / n
+		for k in n:
+			_roll_v += ((-push.y * _per_g - roll) * _speed - 2.0 * SETTLE * _roll_v) * _speed * h
+			roll += _roll_v * h
+			_pitch_v += ((push.x * _per_g * PITCH - pitch) * _speed - 2.0 * SETTLE * _pitch_v) * _speed * h
+			pitch += _pitch_v * h
+		var b := Basis(Vector3.BACK, pitch) * Basis(Vector3.RIGHT, roll)
+		var axis := Vector3(0.0, AXIS, 0.0)
+		body.transform = Transform3D(b, axis - b * axis + Vector3(0.0, absf(sin(roll)) * _lift, 0.0))
 
 
 # ---------------------------------------------------------------------------------------
@@ -513,8 +602,8 @@ vec3 rich_ground(vec3 c, vec2 map) {
 
 func _rich_params(m: ShaderMaterial) -> void:
 	m.set_shader_parameter("road_col", world.theme.road)
-	m.set_shader_parameter("patches", _noise_tex(256, 0.018))
-	m.set_shader_parameter("grain", _noise_tex(256, 0.0))
+	m.set_shader_parameter("patches", noise_tex(256, 0.018))
+	m.set_shader_parameter("grain", noise_tex(256, 0.0))
 	if world.ice:
 		m.set_shader_parameter("broad_amp", Vector2(0.07, 0.05))  # snow and ice: clean
 		m.set_shader_parameter("fine_amp", Vector2(0.02, 0.02))
@@ -621,7 +710,7 @@ void fragment() {
 
 
 ## A tiling grey picture: soft clouds at `freq`, or every pixel its own grey (0).
-static func _noise_tex(size: int, freq: float) -> ImageTexture:
+static func noise_tex(size: int, freq: float) -> ImageTexture:
 	var img: Image
 	if freq > 0.0:
 		var n := FastNoiseLite.new()

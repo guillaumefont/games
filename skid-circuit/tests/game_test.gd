@@ -145,7 +145,7 @@ func _process(_d: float) -> bool:
 	for c in g.race.cars:
 		models[Sim.class_of(c.model)] = true
 	check(g.state == "race" and g.track_def.id == "glacier-r" and models.keys() == ["pickup"], "a drift race in a pickup is all pickups (%s on %s)" % [str(models.keys()), g.track_def.id])
-	check(g.player.tun.get("ice", 0.0) > Sim.TUNING.ice and g.player.tun.ice < Sim.CLASSES.ice.ice and g.player.tun.get("roll", 0.0) > 0.0, "pickups: studded, but heavier than the ice cars, and they lean")
+	check(g.player.tun.get("ice", 0.0) > Sim.TUNING.ice and g.player.tun.ice < Sim.CLASSES.ice.ice, "pickups: studded, but heavier than the ice cars")
 	g._on_action("quit", null)
 	Save.set_setting("car_model", saved_model)
 	# retired cars (the Formula, the old Rally) are never shown, and a save that had one picked gets a car of today
@@ -295,6 +295,9 @@ func _process(_d: float) -> bool:
 		run_until(g, func(): return g.intro.t > 1.0, 3.0)
 		var away := Vector2(g.player.x - place.x, g.player.y - place.y).length()
 		check(g.state == "intro" and g.player.s > 10.0 and away > 20.0 and not g.hud.race_ui.visible, "intro: the car drives up to the grid (%.0f m to go)" % away)
+		g.world.view3d._process(1.0 / 30.0)
+		var env: Environment = g.world.view3d.env
+		check(env.background_mode == Environment.BG_COLOR and env.sky == null and g.world.view3d._sky.visible, "intro: its sky is a plain mesh (the engine's came out green on a phone)")
 		if skipped:
 			var tap := InputEventScreenTouch.new()
 			tap.pressed = true
@@ -385,6 +388,24 @@ func _process(_d: float) -> bool:
 	var car_node: Node3D = v3._cars[0][1]
 	var pc: Sim.Car = v3._cars[0][0]
 	check(Vector2(car_node.position.x, car_node.position.z).distance_to(Vector2(pc.x, pc.y)) < 0.01, "3D: the cars follow the race")
+	# the body leans to the outside of a bend, on wheels that stay flat, and settles upright after it
+	for cls: String in Sim.CLASS_MODELS:
+		var lc := Sim.Car.new()
+		lc.model = Sim.CLASS_MODELS[cls][0]
+		lc.vx = 25.0
+		var ln := Node3D.new()
+		var lean := View3D.Lean.new(lc, ln)
+		for k in 60:  # turning right at 1 g
+			lc.vy += Sim.G / 60.0
+			lean.step(1.0 / 60.0)
+		var in_bend := ln.transform.basis.y.z  # its roof, toward its right
+		var held := lean.roll
+		lean.step(0.0)  # the game paused
+		var still := lean.roll == held
+		for k in 180:
+			lean.step(1.0 / 60.0)
+		check(in_bend < -0.1 and still and absf(lean.roll) < 0.005, "3D: %s: the body leans out of the bend (%.0f deg) and comes back upright" % [cls, rad_to_deg(asin(-in_bend))])
+		ln.free()
 	var bad := []
 	for k in Garage.MODELS.size():
 		if Garage.MODELS[k].get("retired", false):

@@ -99,10 +99,14 @@ physics, drafting, road dirt".
   another stretch of road; trees keep clear of them (`Props.avoid`). Drawn as one MultiMesh with
   `shaders/spectator.gdshader`: they bob and look around, and turn, jump and wave when a car comes near
   (`Crowd.watch` hands the shader the cars' positions each frame). About 350 people a track, built in ~10 ms.
-- **Dirt stages show two tyre ruts** (Guillaume, 2026-12-07: "change the dirt layout to have two tire tracks"):
-  `World._dirt_ruts` lays one soft-edged strip over gravel roads (`RUT_PROFILE`, offsets as fractions of the
-  half width, so it follows bends and any road width): darker packed ruts, a grassy crown between, grassy
-  verges. Looks only, grip unchanged.
+- **Dirt roads** (Guillaume, 2026-12-07: "change the dirt layout to have two tire tracks"; 2026-12-25: "The dirt
+  road could still be improved": it was flat stripes with ruled edges). `World._dirt_road` lays one strip from grass
+  to grass, drawn by `shaders/dirt_road.gdshader`: two ruts a car apart that wander (with fainter pairs either side),
+  packed dusty ground round them, stones and clods where nobody drives, broken strips of grass (theme `green`, none
+  in the quarry), a ragged bank of earth for an edge. `tools/ground/dirt.py` makes the tiling close-up
+  (`ground/dirt.webp`: slopes and stones), lit from the theme's `sun`: shades of its own colour only, the road stays
+  matt. Tyre marks on dirt are grooves with a lit lip (`SkidChunk.lip`). Looks only: grip and the baked light are
+  unchanged.
 - **Menus scroll by finger** (Guillaume, 2026-12-07: "I cannot scroll the track selection"). Godot's
   ScrollContainer only starts a touch drag from a press its children pass up, and a Button (or a bare
   `Control` spacer) stops it by default. `Hud.open_screen` sets everything inside the scroll to
@@ -559,6 +563,8 @@ supersedes the notes above on `design.py`, `shapes3d.py`, `car_shapes.gd`, `_sho
   (`Game._into_the_race`): Restart, Race again and the tutorial start at once. While it runs `Game.state` is "intro" and
   `View3D.intro` moves the camera: the ground picture then covers the wedge the low camera sees, with a finer second
   one round the car (`_place_intro`, `near_vp`), and a sky, standing smoke and turning wheels exist only there.
+  **Never use Godot's `Sky` / `BG_SKY`**: on Guillaume's phone it drew solid green over everything past ~9 m
+  (2026-12-25), and it can't be seen here (desktop is fine); `_show_sky` is a painted ball instead.
   `tools/probe/intro.gd` takes its pictures.
 - **Baked light** (Guillaume, 2026-12-24: "I want you to bake landscape lighting to make it beautiful"). The light on
   the ground is path traced offline, per circuit and way round, from the scenery the game really builds, and the game
@@ -581,3 +587,9 @@ supersedes the notes above on `design.py`, `shapes3d.py`, `car_shapes.gd`, `_sho
   snowy firs) fills the ground between them up to the barrier. Thousands of plants a circuit, so keep each kind under
   ~110 triangles. What pays for it: nothing in `Scenery.LOW` casts a live shadow (the ground's is baked), and a broad
   crown's live shadow is one plain ball. `tools/probe/light.gd` prints draw calls and triangles: stay near 400k.
+- **The cars roll** (Guillaume, 2026-12-25: "now that we are full 3d the car could have some visible rolling").
+  `View3D.Lean` puts each car's `Body` on springs: it leans to the outside of the bend, tail down as it pulls, nose
+  down as it slows, and swings a little past before it settles; the wheels stay flat on the road. Looks only, read
+  from the car's change of speed; the handling knows nothing of it. `Lean.CLASSES` has each class's roll per g, spring
+  speed and lift (buggies and pickups roll most, tarmac cars least), more than real so it shows from the race's
+  camera. It runs on the race's clock, so a pause holds it. `tools/probe/roll.gd` films it.

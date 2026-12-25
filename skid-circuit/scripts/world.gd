@@ -15,10 +15,11 @@ const THEMES := {
 		"stone": [Color("#565f70"), Color("#9fa6ac")], "kerb2": Color("#2f6fb5"), "sun": Vector2(1.33, 1.61), "shade": Color(0.24, 0.27, 0.5)},
 	"desert": {"grass": Color("#dfb87c"), "grass2": Color("#d2a96c"), "road": Color("#79656f"), "props": [Color("#a2583c"), Color("#bf7547"), Color("#d99c64")], "wall": Color("#f39c12"), "sand": Color("#b9774c"), "kind": "rock",
 		"stone": [Color("#8c4d3a"), Color("#d99a6a")], "kerb2": Color("#1f8f93"), "sun": Vector2(1.33, 1.68), "shade": Color(0.36, 0.25, 0.42)},
-	# rally stages (gravel): "dust" colours the clouds the cars throw up, "skid" the grooves they cut
-	"forest": {"grass": Color("#557f3e"), "grass2": Color("#4d7638"), "road": Color("#a68559"), "props": [Color("#24533a"), Color("#3a7145"), Color("#6f9447")], "wall": Color("#e0b85c"), "sand": Color("#76543a"), "kind": "pine", "dust": Color(0.72, 0.6, 0.42), "skid": Color(0.42, 0.31, 0.19),
+	# rally stages (gravel): "dust" colours the clouds the cars throw up, "skid" the grooves they cut,
+	# "green" how much grass grows on the road
+	"forest": {"grass": Color("#557f3e"), "grass2": Color("#4d7638"), "road": Color("#a68559"), "props": [Color("#24533a"), Color("#3a7145"), Color("#6f9447")], "wall": Color("#e0b85c"), "sand": Color("#76543a"), "kind": "pine", "dust": Color(0.72, 0.6, 0.42), "skid": Color(0.42, 0.31, 0.19), "green": 1.0,
 		"stone": [Color("#54565c"), Color("#9b9890")], "kerb2": Color("#d99a2b"), "sun": Vector2(1.26, 1.68), "shade": Color(0.26, 0.26, 0.45)},
-	"quarry": {"grass": Color("#e0a974"), "grass2": Color("#d29a66"), "road": Color("#b0603c"), "props": [Color("#8c4432"), Color("#a9583c"), Color("#cf8254")], "wall": Color("#f2f0ea"), "sand": Color("#94492f"), "kind": "rock", "dust": Color(0.8, 0.5, 0.33), "skid": Color(0.45, 0.2, 0.12),
+	"quarry": {"grass": Color("#e0a974"), "grass2": Color("#d29a66"), "road": Color("#b0603c"), "props": [Color("#8c4432"), Color("#a9583c"), Color("#cf8254")], "wall": Color("#f2f0ea"), "sand": Color("#94492f"), "kind": "rock", "dust": Color(0.8, 0.5, 0.33), "skid": Color(0.45, 0.2, 0.12), "green": 0.0,
 		"stone": [Color("#7a3f33"), Color("#cc835c")], "kerb2": Color("#2f7f92"), "sun": Vector2(1.33, 1.68), "shade": Color(0.36, 0.24, 0.4)},
 	# frozen lakes (ice tracks): snow beside a pale blue sheet of ice; the studs cut white scratches and
 	# a slide throws up a fine spray of snow and ice
@@ -27,7 +28,7 @@ const THEMES := {
 	"glacier": {"grass": Color("#d6e2ec"), "grass2": Color("#dde7ee"), "road": Color("#84b5d0"), "props": [Color("#7d8a96"), Color("#6c7884"), Color("#8e9aa5")], "wall": Color("#e2402f"), "sand": Color("#b4cbdc"), "kind": "rock", "dust": Color(0.94, 0.97, 1.0), "skid": Color(0.96, 0.99, 1.0, 0.7),
 		"stone": [Color("#4f586b"), Color("#8b95a5")], "kerb2": Color("#2b87b8"), "sun": Vector2(1.33, 1.75), "shade": Color(0.33, 0.45, 0.74), "glow": Color(1.0, 0.8, 0.6)},
 	# moorland for the dirt-only Moor Snake: olive heath, peaty track, heather clumps and grey stones
-	"heath": {"grass": Color("#8c8a55"), "grass2": Color("#827f50"), "road": Color("#7f6048"), "props": [Color("#4c5a34"), Color("#687040"), Color("#98964f")], "wall": Color("#e8e2d0"), "sand": Color("#5a4636"), "kind": "tree", "dust": Color(0.62, 0.52, 0.4), "skid": Color(0.33, 0.24, 0.17),
+	"heath": {"grass": Color("#8c8a55"), "grass2": Color("#827f50"), "road": Color("#7f6048"), "props": [Color("#4c5a34"), Color("#687040"), Color("#98964f")], "wall": Color("#e8e2d0"), "sand": Color("#5a4636"), "kind": "tree", "dust": Color(0.62, 0.52, 0.4), "skid": Color(0.33, 0.24, 0.17), "green": 0.8,
 		"stone": [Color("#5e5c68"), Color("#a8a3a4")], "kerb2": Color("#80488a"), "sun": Vector2(1.33, 1.68), "shade": Color(0.3, 0.27, 0.48)},
 	"snow": {"grass": Color("#dce4ec"), "grass2": Color("#e3e9ee"), "road": Color("#686e85"), "props": [Color("#2c5a45"), Color("#356b52"), Color("#264d3c")], "wall": Color("#c0392b"), "sand": Color("#a9b5c6"), "kind": "pine", "snowy": true,
 		"stone": [Color("#565d70"), Color("#979fae")], "kerb2": Color("#2f6fb5"), "sun": Vector2(1.33, 1.75), "shade": Color(0.36, 0.44, 0.7), "glow": Color(1.0, 0.8, 0.6)},
@@ -100,7 +101,7 @@ func setup(t: Sim.Track) -> void:
 	_build_ground()
 	for k in SKID_CHUNKS:
 		var sk := SkidChunk.new()
-		sk.col = theme.get("skid", sk.col)
+		_mark_colours(sk)
 		add_child(sk)
 		_skid_nodes.append(sk)
 	_skid_cur = 0
@@ -135,7 +136,7 @@ func setup(t: Sim.Track) -> void:
 		# what cars leave on a bridge or a jump lies on the raised road, not on the ground below
 		for k in SKID_CHUNKS / 3:
 			var so := SkidChunk.new()
-			so.col = theme.get("skid", so.col)
+			_mark_colours(so)
 			_deck.add_child(so)
 			_skid_over.append(so)
 		_skid_over_cur = 0
@@ -203,6 +204,13 @@ func set_race(r: Sim.Race) -> void:
 
 ## Which level the road meshes being built are for: 0 the ground, 1 the bridges (-1 all).
 var _layer := -1
+
+
+func _mark_colours(c: SkidChunk) -> void:
+	c.col = theme.get("skid", c.col)
+	if gravel:
+		c.lip = (theme.sun as Vector2).normalized() * 0.2
+		c.lip_col = Color((theme.road as Color).lightened(0.3), 0.4)
 
 
 func _band_mesh(o1: float, o2: float, color_at: Callable, step := 1) -> MeshInstance2D:
@@ -281,7 +289,8 @@ func _build_ground() -> void:
 	# an earth verge along the road's edge, grass from there to the barrier (Scenery) and a dark line under
 	# it, the road, kerbs on the bends, edge lines
 	for sg in [-1.0, 1.0]:
-		_ground.add_child(_band_mesh(sg * t.half, sg * (t.half + VERGE), func(_i): return th.sand))
+		if not gravel:  # a dirt road frays into the grass by itself
+			_ground.add_child(_band_mesh(sg * t.half, sg * (t.half + VERGE), func(_i): return th.sand))
 		_ground.add_child(_wall_band(sg, 0.05, 0.75, th.grass.darkened(0.35)))
 	_road_surface(_ground)
 	_layer = 1
@@ -463,10 +472,11 @@ func _road_surface(parent: Node2D) -> void:
 		parent.add_child(_band_mesh(-(t.half + t.apron), t.half + t.apron, always.call(ap)))
 		for sg in [-1.0, 1.0]:
 			parent.add_child(_band_mesh(sg * (t.half + t.apron - 0.5), sg * (t.half + t.apron - 0.2), always.call(Color(1, 0.82, 0.2, 0.8))))
-	parent.add_child(_band_mesh(-t.half, t.half, always.call(th.road)))
 	if gravel:
-		_dirt_ruts(parent)
-	elif ice:
+		_dirt_road(parent)
+	else:
+		parent.add_child(_band_mesh(-t.half, t.half, always.call(th.road)))
+	if ice:
 		_ice_glaze(parent)
 	if _layer == 0:
 		_worn_marks(parent)
@@ -482,81 +492,75 @@ func _road_surface(parent: Node2D) -> void:
 		parent.add_child(_band_mesh(sg * (t.half - 0.6), sg * (t.half - 0.3), always.call(Color(1, 1, 1, 0.75))))
 
 
-## Dirt stages: two worn wheel ruts along the road (Guillaume, 2026-12-07: "change the dirt
-## layout to have two tire tracks"). Packed darker ruts, a grassy crown between them and loose,
-## grassier verges, drawn as one soft-edged strip over the gravel. Everything is a fraction of
-## the road's half width, so it follows the road through bends and scales with its width. The
-## ruts weave a little and fade in and out along the stage so they read as worn, not painted.
-## Looks only: grip is unchanged.
-const RUT_PROFILE := [
-	# [offset / half width, kind, strength]: kind 0 = verge/crown tint, 1 = rut
-	[-1.0, 0, 0.8], [-0.88, 0, 0.45], [-0.7, 0, 0.0], [-0.5, 1, 0.0], [-0.44, 1, 1.0],
-	[-0.22, 1, 1.0], [-0.16, 1, 0.0], [-0.16, 0, 0.0], [-0.07, 0, 0.8], [0.07, 0, 0.8],
-	[0.16, 0, 0.0], [0.16, 1, 0.0], [0.22, 1, 1.0], [0.44, 1, 1.0], [0.5, 1, 0.0],
-	[0.7, 0, 0.0], [0.88, 0, 0.45], [1.0, 0, 0.8],
-]
+## Dirt stages: the whole road, from the grass on one side to the grass on the other, is one strip drawn by
+## shaders/dirt_road.gdshader (Guillaume, 2026-12-25: "The dirt road could still be improved"; it was flat
+## stripes with ruled edges, like a carpet). Two wheel ruts a car apart (2026-12-07: "change the dirt layout to
+## have two tire tracks") that wander along the stage, fainter ones either side, loose stones and earth where
+## nobody drives, tufts of grass, and a ragged edge. It is lit in relief from the circuit's own sun, by shade of
+## colour alone: the road stays matt. Looks only: grip is unchanged.
+const DIRT_SHADER := preload("res://shaders/dirt_road.gdshader")
+const DIRT_TEX := preload("res://ground/dirt.webp")
+const DIRT_OUT := 4.5  # metres past the road's edge that the strip reaches: all grass by then
+const DIRT_LOOP := 64.0  # the shader's patterns along the road repeat every so many metres
+const DIRT_COLS := 6
 
 
-func _dirt_ruts(parent: Node2D) -> void:
+func _dirt_road(parent: Node2D) -> void:
 	var t := track
-	var road: Color = theme.road
-	var rut := road.darkened(0.32)
-	var tint := road.lerp(theme.grass, 0.7)
 	var verts := PackedVector2Array()
+	var uvs := PackedVector2Array()
 	var cols := PackedColorArray()
-	var ph := float(hash(t.def.id) % 1000)
-	# per sample: sideways weave (metres) and how worn the ruts are (0.55..1)
-	var weave := PackedFloat32Array()
-	var wear := PackedFloat32Array()
-	weave.resize(t.n)
-	wear.resize(t.n)
+	var ph := float(hash(t.def.id.trim_suffix("-r")) % 1000)
+	# whole loops round the lap, so nothing breaks at the start line
+	var stretch := roundf(t.n * t.ds / DIRT_LOOP) * DIRT_LOOP / t.n
+	# the ruts' middle leans to where cars drive, and wanders
+	var ruts := PackedFloat32Array()
 	for i in t.n:
-		var s := i * t.ds
-		weave[i] = sin(s / 23.0 + ph) * 0.25 + sin(s / 9.0 + ph * 2.0) * 0.1
-		wear[i] = 0.78 + sin(s / 31.0 + ph * 3.0) * 0.14 + sin(s / 7.0 + ph) * 0.08
+		var a := TAU * i / t.n
+		ruts.append(clampf(t.line_d[i] * 0.45 + sin(a * 9.0 + ph) * 0.7 + sin(a * 23.0 + ph * 2.0) * 0.35, -t.half * 0.6, t.half * 0.6))
+	var wide := t.half + DIRT_OUT
+	var corner := func(i: int, k: int, along: float) -> void:
+		var o := lerpf(-wide, wide, float(k) / DIRT_COLS)
+		verts.append(t.pos(i, o))
+		uvs.append(Vector2(o, along * stretch))
+		cols.append(Color(ruts[i] / t.half * 0.5 + 0.5, t.nx[i] * 0.5 + 0.5, t.ny[i] * 0.5 + 0.5))
 	for i in t.n:
 		if _layer >= 0 and t.over[i] != _layer:
-			continue
+			if _layer == 1 or (t.over[(i + 1) % t.n] != 0 and t.over[(i - 1 + t.n) % t.n] != 0):
+				continue  # the ground's road runs on a step under a jump's foot, so no gap shows
 		var j := (i + 1) % t.n
-		for k in RUT_PROFILE.size() - 1:
-			var p0: Array = RUT_PROFILE[k]
-			var p1: Array = RUT_PROFILE[k + 1]
-			if p0[1] != p1[1] or (p0[2] == 0.0 and p1[2] == 0.0):
-				continue
-			var ruts: bool = p0[1] == 1
-			var base: Color = rut if ruts else tint
-			var amax := 0.9 if ruts else 0.7
-			# the ruts weave, the edges stay on the road edge
-			var w0: float = weave[i] if ruts or absf(p0[0]) < 0.5 else 0.0
-			var w1: float = weave[j] if ruts or absf(p0[0]) < 0.5 else 0.0
-			var a0 := t.pos(i, p0[0] * t.half + w0)
-			var a1 := t.pos(i, p1[0] * t.half + w0)
-			var b0 := t.pos(j, p0[0] * t.half + w1)
-			var b1 := t.pos(j, p1[0] * t.half + w1)
-			var fi := wear[i] if ruts else 1.0
-			var fj := wear[j] if ruts else 1.0
-			var ca0 := Color(base, amax * p0[2] * fi)
-			var ca1 := Color(base, amax * p1[2] * fi)
-			var cb0 := Color(base, amax * p0[2] * fj)
-			var cb1 := Color(base, amax * p1[2] * fj)
-			verts.append_array([a0, a1, b1, a0, b1, b0])
-			cols.append_array([ca0, ca1, cb1, ca0, cb1, cb0])
+		for k in DIRT_COLS:
+			for c in [[i, k, i], [i, k + 1, i], [j, k + 1, i + 1], [i, k, i], [j, k + 1, i + 1], [j, k, i + 1]]:
+				corner.call(c[0], c[1], c[2])
 	if verts.is_empty():
 		return
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_TEX_UV] = uvs
 	arr[Mesh.ARRAY_COLOR] = cols
 	var m := ArrayMesh.new()
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	var mi := MeshInstance2D.new()
 	mi.mesh = m
+	var mat := ShaderMaterial.new()
+	mat.shader = DIRT_SHADER
+	mat.set_shader_parameter("dirt_tex", DIRT_TEX)
+	mat.set_shader_parameter("clouds", View3D.noise_tex(256, 0.018))
+	mat.set_shader_parameter("half_w", t.half)
+	mat.set_shader_parameter("road", theme.road)
+	mat.set_shader_parameter("earth", theme.sand)
+	mat.set_shader_parameter("grass", theme.grass)
+	mat.set_shader_parameter("stone", theme.stone[1])
+	mat.set_shader_parameter("green", theme.get("green", 0.0))
+	mat.set_shader_parameter("throw", (theme.sun as Vector2).normalized())
+	mi.material = mat
 	parent.add_child(mi)
 
 
 ## Ice tracks: a ploughed sheet of ice. Snow dusts its edges (whiter, fading into the banks), the
 ## middle is polished glassy and paler where the cars run, and a few long darker streaks of clear ice
-## run along it. Soft-edged, one strip like the dirt ruts. Looks only: grip is the same everywhere.
+## run along it. Soft-edged, one strip a few quads wide. Looks only: grip is the same everywhere.
 const ICE_PROFILE := [
 	# [offset / half width, colour (0 snow, 1 polish, 2 clear ice), strength]
 	[-1.0, 0, 0.85], [-0.86, 0, 0.35], [-0.7, 0, 0.0],
@@ -1034,6 +1038,8 @@ static func round_rect_points(r: Rect2, rad: float) -> PackedVector2Array:
 class SkidChunk:
 	extends Node2D
 	var col := Color(0.11, 0.11, 0.12)
+	var lip := Vector2.ZERO  # on dirt the tyres cut a groove: its far wall, this way (the way shadows fall), catches the sun
+	var lip_col := Color.WHITE
 	var pts := PackedVector2Array()
 	var cols := PackedColorArray()
 
@@ -1048,12 +1054,17 @@ class SkidChunk:
 	func add(a: Vector2, b: Vector2, alpha: float) -> void:
 		pts.append(a)
 		pts.append(b)
-		cols.append(Color(col, 0.12 + alpha * 0.3))
+		cols.append(Color(col, 0.12 + alpha * 0.3 if lip == Vector2.ZERO else 0.45 + alpha * 0.45))
 		queue_redraw()
 
 	func _draw() -> void:
-		if pts.size() >= 2:
-			draw_multiline_colors(pts, cols, 0.42)
+		if pts.size() < 2:
+			return
+		if lip != Vector2.ZERO:
+			draw_set_transform(lip)
+			draw_multiline(pts, lip_col, 0.42)
+			draw_set_transform(Vector2.ZERO)
+		draw_multiline_colors(pts, cols, 0.42)
 
 
 class DirtLayer:
@@ -1081,26 +1092,15 @@ class DirtLayer:
 class CarSprite:
 	extends Node2D
 	var car: Sim.Car
-	var _va := INF
-	var lean := 0.0  # metres the body sways sideways over its shadow (tall cars: Sim.CLASSES roll)
 
 	func sync() -> void:
 		position = Vector2(car.x, car.y)
 		rotation = car.h
-		# body lean (Guillaume, 2026-12-16: the ice pickups are tall and wallowy, they lean): the
-		# body swings to the outside of the turn, by the cornering force, and settles slowly
-		var roll: float = car.tun.get("roll", 0.0) if not car.tun.is_empty() else 0.0
-		if roll > 0.0:
-			var dt := get_process_delta_time()
-			if _va != INF and dt > 0.0:
-				var lat := car.s * Sim.wrap_angle(car.va - _va) / dt / Sim.G  # in g, + = turning right
-				lean = lerpf(lean, -clampf(lat, -1.2, 1.2) * 0.2 * roll, clampf(dt * 4.0, 0.0, 1.0))
-			_va = car.va
 		queue_redraw()
 
 	func _draw() -> void:
 		var braking := car.drifting != 0 or car.throttle < 0.5
-		Garage.draw_car(self, car.model, car.color, car.steer, braking, Vector2(0.45, 0.6).rotated(-rotation), false, false, lean)
+		Garage.draw_car(self, car.model, car.color, car.steer, braking, Vector2(0.45, 0.6).rotated(-rotation), false, false)
 		if car.is_player:
 			draw_colored_polygon(PackedVector2Array([Vector2(-0.7, -0.38), Vector2(-1.1, 0), Vector2(-0.7, 0.38), Vector2(-0.88, 0)]), Color.WHITE)
 
