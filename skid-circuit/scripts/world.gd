@@ -956,7 +956,7 @@ func _kerb_mesh(o1: float, o2: float, kerb_on: PackedByteArray) -> MeshInstance2
 # Per frame: effects from the simulation, then the camera
 
 func tick_effects(dt: float) -> void:
-	if clip_guide:
+	if clip_guide and not (view3d and view3d.intro):  # no burst for the drive up to the grid
 		clip_guide.tick(dt)
 	if race == null:
 		return
