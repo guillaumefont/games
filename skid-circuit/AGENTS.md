@@ -592,11 +592,11 @@ supersedes the notes above on `design.py`, `shapes3d.py`, `car_shapes.gd`, `_sho
   snowy firs) fills the ground between them up to the barrier. Thousands of plants a circuit, so keep each kind under
   ~110 triangles. What pays for it: nothing in `Scenery.LOW` casts a live shadow (the ground's is baked), and a broad
   crown's live shadow is one plain ball. `tools/probe/light.gd` prints draw calls and triangles: stay near 400k.
-- **Round, simple plants** (Guillaume, 2026-12-25: "a little bit of simplified geometry ... I really liked the trees with
-  that kind of cauliflower look", keeping "the current lighting and the vegetation density"). Broad trees, acacias,
-  scrub and heather are clean round lumps pressed together (`Scenery._florets` on a `_dome`, faces inside another lump
-  left out), undergrowth bushes four small ones, conifers four plain skirts. No leaf sprays: they made the crowns
-  scruffy. Sizes and places are as before, so the ground's bake stands; a changed shape needs only `--kinds` again.
+- **Plants shaped like Tether Rally's** (Guillaume, 2026-12-25: "a little bit of simplified geometry", keeping "the
+  current lighting and the vegetation density"; he passed on round cauliflower lumps: "take inspiration from tether trees
+  shape"). Broad trees, acacias, scrub, heather and bushes are gem-cut (`Scenery._gem`: big flat faces, one tone each),
+  conifers folded paper skirts with a wavy hem (`_conifer`); both follow `tether-rally/scripts/world_view.gd`. No leaf
+  sprays. Places are as before and sizes nearly so, so the ground's bake stands; a changed shape needs only `--kinds`.
 - **The cars roll** (Guillaume, 2026-12-25: "now that we are full 3d the car could have some visible rolling").
   `View3D.Lean` puts each car's `Body` on springs: it leans to the outside of the bend, tail down as it pulls, nose
   down as it slows, and swings a little past before it settles; the wheels stay flat on the road. Looks only, read
