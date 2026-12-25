@@ -169,6 +169,16 @@ a lower near-white sun with softer shadows. He left kerb stripes and tyre walls 
 flat panes, the cabin is one painted piece (`_cc_cabin`: pillars run into the roof, no overhang, feet sunk
 into the body), roofs are flat. The browser's Compatibility renderer shows the same lights about 2.3x
 brighter than Mobile under this look (`cc_gain`, `cc_glow`): check both renderers after touching the light.
+Depth pass on top (Guillaume, 2026-12-25: "Keep the esthetics but bring in the complexity: more defined car models,
+richer environment, baked gi"): baked GI (`proto_gi`, `NO_GI=1` off) stamps each prop's sky occlusion and colour
+bounce into a light map (`_gi_commit`, Image.blend_rect stamps, so it costs little at load) read by the ground and
+road shaders, lights the land's relief, and shows the cars' baked AO in their paint. It must never darken the scene
+overall (he rejected everything that did). Defined vehicles (`proto_def`, `NO_DEF=1`): `_def_loft` builds bodies
+from sections (shoulder crease, tucked sill, fenders, arches cut round the tyres): the pickup and monster directly,
+the other boxy bodies through `_body_loft`, which converts their clean-look loft stations; the sled, beach bug,
+buggy and crawler keep their round or open forms (he called the sled the benchmark). All wheels are `_def_wheels`. Godot's front faces wind clockwise. After reshaping a vehicle, rerun
+`tools/bake_car_ao.gd` and keep it inside the triangle budget in `tests/clean_look_test.gd`. Richer environment
+(`proto_env`, `NO_ENV=1`): small groups (a tree, bushes or stones) in the open land beside the road.
 The garage's vehicle tiles are side views projected from the 3D models at run time (`scripts/car_side.gd`), so a
 reshaped vehicle needs no icon work. Loading art and world cards under the clean look are rendered in the game's own
 daylight under a pale sky (`tools/gen_loading_art.gd`, which no longer bakes shade into them): no dusk, nothing darker

@@ -241,6 +241,16 @@ func _clear(tr: TrackData) -> void:
 	for ch in dyn_root.get_children():
 		ch.queue_free()
 	tower_nodes.clear()
+	if proto_gi:
+		var gcol: Color = th["ground"]
+		var m := maxf(gcol.r, maxf(gcol.g, gcol.b))
+		var hue := Color(gcol.r / m, gcol.g / m, gcol.b / m)
+		gi_bounce = Color(0.8, 0.8, 0.82).lerp(Color(hue.r, hue.g, hue.b) * 0.92, 0.45)
+		Premium.gi_bounce = gi_bounce
+		gi_road = Color(0.78, 0.77, 0.76)
+		Premium.gi_on = 1.0
+	_gi_occ.clear()
+	_gi_rec = false
 	boost_mat = null
 	car_nodes.clear()
 	post_nodes.clear()
@@ -356,6 +366,11 @@ uniform float fancy = 0.0;   // premium look: sun glints in the snow (no per-pix
 uniform float glints = 0.0;
 uniform float clean = 0.0;
 uniform float mown = 0.0;   // circuit look: mown stripes in the grass
+uniform sampler2D gi_tex : source_color, filter_linear, repeat_disable;
+uniform vec4 gi_rect;
+uniform float gi_on = 0.0;
+uniform vec3 sun_dir = vec3(0.0, 1.0, 0.0);
+uniform float relief = 0.0;   // baked GI: the land's rolls lit by the sun and the sky, hollows a touch shaded
 varying vec3 wp;
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -383,8 +398,14 @@ void fragment() {
 	// stays exactly as the road shader's bank slope draws it)
 	c *= 1.0 + clamp(wp.y * 0.12, -0.26, 0.08);
 	c = mix(c, c + (dot_col - base_col), d);
+	vec3 gnw = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	if (clean > 0.0) {   // clean look: one flat colour, lit as level ground whatever its slope
 		c = base_col;
+		if (relief > 0.0) {
+			float lit = clamp(dot(gnw, sun_dir), 0.0, 1.0) / max(sun_dir.y, 0.05);
+			float sky = 0.5 + 0.5 * gnw.y;
+			c *= mix(1.0, clamp(lit * 0.7 + sky * 0.3 + 0.04, 0.8, 1.22), relief) * mix(1.0, COLOR.r, relief * 0.35);
+		}
 		NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 		c *= 1.0 + mown * (stripes(wp.xz) * 0.16 - 0.07);
 	}
@@ -392,6 +413,9 @@ void fragment() {
 	// under trees, rocks, huts and towers (ao_tex), darkened towards the world's shade
 	float ao = COLOR.r * texture(ao_tex, (wp.xz - ao_rect.xy) / ao_rect.zw).r;
 	ALBEDO = c * mix(ao_col, vec3(1.0), clean > 0.0 ? 1.0 : ao);
+	if (gi_on > 0.0) {
+		ALBEDO *= texture(gi_tex, (wp.xz - gi_rect.xy) / gi_rect.zw).rgb;
+	}
 	ROUGHNESS = 1.0;
 	if (clean > 0.0) { SPECULAR = 0.0; }
 	if (fancy > 0.0) {
@@ -415,6 +439,9 @@ void fragment() {
 	sm.set_shader_parameter("fancy", 1.0 if premium and th.has("rim") else 0.0)
 	sm.set_shader_parameter("clean", 1.0 if proto_cc else 0.0)
 	sm.set_shader_parameter("mown", cs_mown())
+	if proto_gi:
+		sm.set_shader_parameter("relief", 0.65)
+		sm.set_shader_parameter("sun_dir", light.transform.basis.z.normalized())
 	sm.set_shader_parameter("glints", 1.0 if th["weather"] == "snow" and quality >= 2 else 0.0)
 	_ao_begin(sm)
 	var mi := MeshInstance3D.new()
@@ -676,7 +703,107 @@ func ao_stamp(p: Vector2, r: float, k: float) -> void:
 				var f := (1.0 - t) * (1.0 - t)
 				_ao_vals[row + gx] *= 1.0 - k * f
 
+# ---------------------------------------------------------------- baked GI
+# Every prop is an occluder: a ball the size of its bounds, coloured with its average colour. Each one
+# is stamped into the light map round its foot as the light it takes from the sky (a sphere's analytic
+# occlusion of the ground, r^2 h / (d^2 + h^2)^1.5) and gives back as bounce (its own colour), so the
+# ground under a tree turns a soft cool green and beside a red hut a little warm. The map multiplies the
+# ground, the sand and the lane. Stamps are images blended natively (fast enough while loading).
+const GI_CELL := 16.0
+const GI_K := 1.3          # occlusion strength
+const GI_MAX := 0.7       # darkest a stamp gets at its centre (alpha)
+const GI_SKY := Color(0.66, 0.72, 0.84)   # light left under full occlusion: the cool sky fill
+const GI_BLEED := 0.32     # how much of the occluder's own colour the shade takes
+var _gi_rec := false
+static var gi_bounce := Color(1, 1, 1)   # the ground's hue as it lights the lower faces (1 = none)
+static var gi_road := Color(1, 1, 1)     # the same off the lane, for the cars
+var _gi_occ: Array = []    # [Vector3 centre (prototype units), radius, Color]
+var _gi_cols := {}         # mesh -> average colour
+var _gi_stamps := {}
+var _gi_tex: ImageTexture
+var _gi_rect := Vector4.ZERO
+
+func _gi_add_mesh(mesh: Mesh, xforms: Array) -> void:
+	var ab := mesh.get_aabb()
+	if not _gi_cols.has(mesh):
+		var col := Color(0.5, 0.5, 0.5)
+		if mesh is ArrayMesh and mesh.get_surface_count() > 0:
+			var cs = (mesh as ArrayMesh).surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+			if cs is PackedColorArray and cs.size() > 0:
+				var sum := Vector3.ZERO
+				var step_ := maxi(1, cs.size() / 64)
+				var n := 0
+				for i in range(0, cs.size(), step_):
+					sum += Vector3(cs[i].r, cs[i].g, cs[i].b)
+					n += 1
+				sum /= n
+				col = Color(sum.x, sum.y, sum.z)
+		_gi_cols[mesh] = col
+	for xf: Transform3D in xforms:
+		var c := xf * ab.get_center()
+		var sz := xf.basis.get_scale() * ab.size
+		var r := (sz.x + sz.z) * 0.25
+		_gi_occ.append([c / U, maxf(r, sz.y * 0.3) / U, _gi_cols[mesh]])
+
+func gi_occlude(p: Vector2, y: float, r: float, col: Color) -> void:
+	if proto_gi:
+		_gi_occ.append([Vector3(p.x, y, p.y), r, col])
+
+func _gi_stamp(r: float, h: float, col: Color) -> Image:
+	var rb := snappedf(r, 8.0)
+	var hb := snappedf(h, 8.0)
+	col = Color(snappedf(col.r, 0.125), snappedf(col.g, 0.125), snappedf(col.b, 0.125))   # fewer stamps to draw
+	var key := "%d/%d/%s" % [rb, hb, col.to_html(false)]
+	if _gi_stamps.has(key):
+		return _gi_stamps[key]
+	var hh := maxf(hb, rb * 0.6)
+	# reach: where the occlusion falls to 1.5 %
+	var reach := sqrt(pow(GI_K * rb * rb * hh / 0.015, 2.0 / 3.0) - hh * hh) if GI_K * rb * rb / (hh * hh) > 0.015 else rb
+	var n := clampi(ceili(minf(reach, rb * 3.2 + hh) / GI_CELL), 1, 40)
+	var sz := n * 2 + 1
+	var img := Image.create(sz, sz, false, Image.FORMAT_RGBA8)
+	var m := maxf(col.r, maxf(col.g, col.b))
+	var hue := Color(col.r / m, col.g / m, col.b / m) if m > 0.01 else Color.WHITE
+	var tint := GI_SKY.lerp(Color(GI_SKY.r * hue.r, GI_SKY.g * hue.g, GI_SKY.b * hue.b).lightened(0.12), GI_BLEED)
+	for y in sz:
+		for x in sz:
+			var d2 := (pow(x - n, 2.0) + pow(y - n, 2.0)) * GI_CELL * GI_CELL
+			var occ := GI_K * rb * rb * hh / pow(d2 + hh * hh, 1.5)
+			img.set_pixel(x, y, Color(tint, clampf(occ, 0.0, GI_MAX) * smoothstep(float(n), float(n) - 1.5, sqrt(d2) / GI_CELL)))
+	_gi_stamps[key] = img
+	return img
+
+func _gi_commit() -> void:
+	var R := track.bounds.grow(TER_MARGIN)
+	var w := ceili(R.size.x / GI_CELL) + 1
+	var h := ceili(R.size.y / GI_CELL) + 1
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	img.fill(Color.WHITE)
+	# the towers, the grandstand and the gantry posts are occluders too
+	var seen := {}
+	for a in track.anchors:
+		if not seen.has(a.home):
+			seen[a.home] = true
+			_gi_occ.append([Vector3(a.pos.x, 45.0, a.pos.y), 38.0, th.get("tower", Color("#8a8f96"))])
+	for o in _gi_occ:
+		var c: Vector3 = o[0]
+		var y := c.y - ground_h(Vector2(c.x, c.z))
+		var st := _gi_stamp(float(o[1]), y, o[2])
+		var n := (st.get_width() - 1) / 2
+		var px := roundi((c.x - R.position.x) / GI_CELL) - n
+		var py := roundi((c.z - R.position.y) / GI_CELL) - n
+		img.blend_rect(st, Rect2i(0, 0, st.get_width(), st.get_height()), Vector2i(px, py))
+	_gi_tex = ImageTexture.create_from_image(img)
+	_gi_rect = Vector4(R.position.x * U, R.position.y * U, w * GI_CELL * U, h * GI_CELL * U)
+	for m: ShaderMaterial in [_ao_mat, _road_m]:
+		if m != null:
+			m.set_shader_parameter("gi_tex", _gi_tex)
+			m.set_shader_parameter("gi_rect", _gi_rect)
+			m.set_shader_parameter("gi_on", 1.0)
+
 func _ao_commit() -> void:
+	if proto_gi:
+		_gi_commit()
 	if _ao_mat == null or _ao_w == 0:
 		return
 	var bytes := PackedByteArray()
@@ -1388,6 +1515,9 @@ uniform vec3 line_col : source_color = vec3(0.95, 0.94, 0.9);
 uniform float cs = 0.0;     // circuit look: speckled asphalt and gravel
 uniform float mown = 0.0;
 uniform vec3 runoff_col : source_color;
+uniform sampler2D gi_tex : source_color, filter_linear, repeat_disable;
+uniform vec4 gi_rect;
+uniform float gi_on = 0.0;
 varying vec3 wp;
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -1469,6 +1599,9 @@ void fragment() {
 		}
 		c = mix(c, gc, g);
 		rough = mix(rough, 1.0, g);
+	}
+	if (gi_on > 0.0) {
+		c *= texture(gi_tex, (wp.xz - gi_rect.xy) / gi_rect.zw).rgb;
 	}
 	ALBEDO = c;
 	ROUGHNESS = rough;
@@ -1688,6 +1821,8 @@ static func _hut_mesh(wall: Color, roof: Color) -> ArrayMesh:
 
 # instances go into ~16 m tiles so the camera only draws (and shadows) the nearby ones
 func _multi(mesh: Mesh, xforms: Array, m: Material = null) -> void:
+	if _gi_rec:
+		_gi_add_mesh(mesh, xforms)
 	var tiles := {}
 	for xf: Transform3D in xforms:
 		var key := Vector2i(floori(xf.origin.x / 16.0), floori(xf.origin.z / 16.0))
@@ -1759,6 +1894,7 @@ func _build_scenery() -> void:
 	var basis_for := func(yaw: float, sc: float) -> Basis:
 		return Basis(Vector3.UP, yaw).scaled(Vector3.ONE * sc)
 
+	_gi_rec = proto_gi
 	var kit := _prop_kit()
 	for k in ["a", "b", "hut", "rock"]:
 		kit[k] = base_ao(kit[k], 45.0)
@@ -1834,6 +1970,49 @@ func _build_scenery() -> void:
 				bushes.append(Transform3D(Basis(Vector3.UP, float(hs) * 0.61).scaled(Vector3.ONE * bs), w3(p, ground_h(p) - 3.0)))
 				ao_stamp(p, 45.0 * bs, 0.45)
 		y += step
+	if proto_env:
+		# groups in the open land beside the road: one tree, a few bushes (or stones) round it
+		var vr := RandomNumberGenerator.new()
+		vr.seed = rng.seed + 77
+		var tb := track.bounds.grow(500.0)
+		var gstep := 240.0
+		var gy2 := tb.position.y
+		while gy2 < tb.end.y:
+			var gx2 := tb.position.x
+			while gx2 < tb.end.x:
+				var c := Vector2(gx2 + vr.randf() * gstep, gy2 + vr.randf() * gstep)
+				gx2 += gstep
+				var roll := vr.randf()
+				var dr := float(track.nearest_raw(c)["d"])
+				# worlds without bushes (stones only) get fewer groups, so the land doesn't turn busy
+				if roll > (0.7 if kit.has("bush") else 0.3) or dr < clear_r + 40.0 or dr > clear_r + 560.0:
+					continue
+				var bits: Array = [[c, "tree", (0.55 + vr.randf() * 0.3) * big]]
+				var nb := 2 + vr.randi() % 3
+				for i in nb:
+					var a := vr.randf() * TAU
+					var off := (55.0 + vr.randf() * 45.0) * big
+					bits.append([c + Vector2(cos(a), sin(a)) * off, "bush" if kit.has("bush") and vr.randf() < 0.7 else "rock", (0.45 + vr.randf() * 0.35) * big])
+				var ok := true
+				for bt in bits:
+					if not free.call(bt[0]):
+						ok = false
+				if not ok:
+					continue
+				for bt in bits:
+					var bp: Vector2 = bt[0]
+					var sc: float = bt[2]
+					match bt[1]:
+						"tree":
+							(pines_a if vr.randf() < 0.5 else pines_b).append(Transform3D(basis_for.call(vr.randf() * TAU, sc), w3(bp, ground_h(bp) - 3.0)))
+							mark.call(bp, 40.0 * sc, 2)
+						"bush":
+							bushes.append(Transform3D(Basis(Vector3.UP, vr.randf() * TAU).scaled(Vector3.ONE * sc), w3(bp, ground_h(bp) - 3.0)))
+							mark.call(bp, 30.0 * sc, 2)
+						"rock":
+							rocks.append(Transform3D(Basis(Vector3.UP, vr.randf() * TAU).scaled(Vector3(sc * 1.3, sc * 0.8, sc)), w3(bp, ground_h(bp) - 4.0)))
+							mark.call(bp, 30.0 * sc, 2)
+			gy2 += gstep
 	for key in ["a", "b"]:
 		var list: Array = pines_a if key == "a" else pines_b
 		var vars: Array = kit.get(key + "_var", [])
@@ -2790,6 +2969,11 @@ func _cs_grandstand(span: float) -> void:
 				var away: Vector2 = nrm * side   # the stand's local +z runs away from the road
 				mi.transform = Transform3D(Basis(Vector3(d.x, 0, d.y), Vector3.UP, Vector3(away.x, 0, away.y)), w3(base, 0.0))
 				mi.set_meta("grandstand", true)
+				var xx := -L * 0.5 + 40.0
+				while xx < L * 0.5:
+					var gp: Vector2 = base + d * xx + away * 60.0
+					gi_occlude(gp, 50.0, 62.0, concrete)
+					xx += 70.0
 				static_root.add_child(mi)
 				return
 
@@ -3007,6 +3191,19 @@ static var proto_cc := OS.get_environment("CLASSIC_LOOK") == ""
 # richer colours, mown grass, grey asphalt with grit, gravel run-off, a grandstand by the start. He left
 # the kerb stripes and tyre walls out, and kept the car paint matte ("I prefer matte"). NO_CIRCUIT_LOOK=1 turns it off for comparison shots.
 static var proto_cs := proto_cc and OS.get_environment("NO_CIRCUIT_LOOK") == ""
+# Depth pass (Guillaume, 2026-12-25: "Keep the esthetics but bring in the complexity: more defined car
+# models, richer environment, baked gi"; on the previews: "Ok go for it").
+# Baked GI: when a track loads, every prop's sky occlusion and colour bounce is stamped into a light map
+# under it (ground, sand and lane), the land's relief is lit by sun and sky, the cars' baked AO shows in
+# their paint and the props' lower faces catch the ground's colour. NO_GI=1 turns it off for comparisons.
+static var proto_gi := proto_cc and OS.get_environment("NO_GI") == ""
+# Defined vehicles: bodies built from sections with a crisp shoulder crease, a tucked sill, fenders that
+# stand above the bonnet, wheel arches cut round the tyres, a real pickup bed, and wheels with a rounded
+# tyre, a rim lip, a dished face and a hub. NO_DEF=1 turns it off.
+static var proto_def := proto_cc and OS.get_environment("NO_DEF") == ""
+# Richer environment: small composed groups (a tree, bushes, a stone) in the open land the race camera
+# sees between the bends. NO_ENV=1 turns it off.
+static var proto_env := proto_cc and OS.get_environment("NO_ENV") == ""
 
 static func pbox(size: Vector3, m: Material, pos: Vector3) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
@@ -5497,6 +5694,8 @@ uniform float u = 0.01;
 uniform float sill = -10.0;
 uniform float toon = 0.0;   // toon variant: one hard step between the sunlit and the shaded side
 uniform float gain = 1.0;
+uniform float ao = 0.0;   // baked GI: the car's baked occlusion (vertex colour) shows in the paint
+uniform vec3 bounce : source_color = vec3(1.0);   // baked GI: the ground's colour bounced onto lower faces
 varying vec3 lp;
 void vertex() { lp = VERTEX; }
 void fragment() {
@@ -5506,6 +5705,8 @@ void fragment() {
 	vec3 nw = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	float tone = mix(0.86, 1.0, smoothstep(0.38, 0.5, nw.y));   // two flat tones: tops and sides
 	tone *= mix(0.8, 1.0, smoothstep(sill - 0.004, sill + 0.004, lp.y));   // a darker sill band
+	tone *= mix(1.0, mix(0.55, 1.0, COLOR.r), ao);
+	c *= mix(vec3(1.0), bounce, (1.0 - smoothstep(-0.3, 0.75, nw.y)) * ao);
 	if (toon > 0.0) {
 		tone = mix(0.8, 1.0, smoothstep(sill - 0.004, sill + 0.004, lp.y));
 	}
@@ -5530,6 +5731,9 @@ void light() {
 	m.set_shader_parameter("u", U)
 	m.set_shader_parameter("sill", sill * U)
 	m.set_shader_parameter("gain", cc_glow(0))
+	if proto_gi:
+		m.set_shader_parameter("ao", 1.0)
+		m.set_shader_parameter("bounce", gi_road)
 	if OS.get_environment("PROTO_TOON") != "":
 		m.set_shader_parameter("toon", 1.0)
 		if on or sill > -999.0:   # car paint: a thin outline in a deeper shade of the body
@@ -5583,6 +5787,8 @@ func _cc_col(k: Dictionary) -> Color:
 # pickup, and lifted on big tyres the monster truck: one smooth shell, widest over the wheels
 # and pinched at the waist, a dark glasshouse with the painted roof set into it
 func _v3_truck(ch: Node3D, P: Array, k: Dictionary, monster: bool) -> Dictionary:
+	if proto_def:
+		return _def_truck(ch, P, k, monster)
 	var stripes := _cc_stripes
 	var y := 30.0 if monster else 0.0
 	var col := _cc_col(k)
@@ -5606,6 +5812,258 @@ func _v3_truck(ch: Node3D, P: Array, k: Dictionary, monster: bool) -> Dictionary
 		P.append(pbox(Vector3(2.0, 5.0, 11.0), flat_mat(Color("#fff6d8")), Vector3(70.6, y + 27.0, 22.0 * s)))
 		P.append(pbox(Vector3(2.0, 6.0, 8.0), flat_mat(Color("#f0624f")), Vector3(-68.6, y + 27.0, 24.0 * s)))
 	P.append(pbox(Vector3(2.0, 5.0, 26.0), flat_mat(CC_DARK), Vector3(71.4, y + 20.0, 0)))
+	return { "side": [-58, 64, y + 16, y + 33, 37.2], "tops": [[36, 62, y + 36.4, y + 34.6, 40], [-12, 13, y + 57.6, y + 57.6, 36]],
+		"main": 0, "front": 0 }
+
+# ---- defined vehicles (proto_def)
+# A body section, right half from the bottom centre to the top centre, as (z, y): a flat floor, a
+# tucked-under sill, a crisp shoulder crease, a fender top, then the bonnet (or a bed floor) inside it.
+# st: [x, y0 floor, ys shoulder, y1 centre top, yf fender top, wb floor half width, ws shoulder, wt fender, fw fender width]
+static func _def_half(st: Array) -> Array:
+	var y0: float = st[1]; var ys: float = st[2]; var y1: float = st[3]; var yf: float = st[4]
+	var wb: float = st[5]; var ws: float = st[6]; var wt: float = st[7]; var fw: float = st[8]
+	var wi: float = st[9] if st.size() > 9 else wb   # a wheel well: the floor stops at wi and the side
+	var ya: float = maxf(st[10], y0) if st.size() > 10 else y0 # is cut up to ya (the arch)
+	var pts := [Vector2(0, y0), Vector2(wi, y0), Vector2(wi, ya), Vector2(wb, ya), Vector2(ws, ys), Vector2(wt, yf), Vector2(maxf(wt - fw, 0.5), y1), Vector2(0, y1)]
+	var round_ := [0.0, 0.0, 0.0, 0.45, 0.14, 0.4, 0.35, 0.0]
+	var segs := [0, 1, 1, 3, 1, 3, 2, 0]
+	var out: Array = [pts[0]]
+	for i in range(1, pts.size() - 1):
+		var a: Vector2 = pts[i - 1]; var b: Vector2 = pts[i]; var c: Vector2 = pts[i + 1]
+		var t: float = round_[i]
+		var p0 := b + (a - b) * t
+		var p1 := b + (c - b) * t
+		for k in segs[i] + 1:
+			var u: float = float(k) / float(segs[i])
+			out.append(p0.lerp(b, u).lerp(b.lerp(p1, u), u))
+	out.append(pts[pts.size() - 1])
+	return out
+
+# a body lofted through sections; stations are Catmull-Rom'd every `dx`, `mod` may reshape each
+# sampled station (arches, flares)
+static func _def_loft(stations: Array, m: Material, dx := 3.0, mod := Callable()) -> MeshInstance3D:
+	var cnt := stations.size()
+	var xs0: float = stations[0][0]
+	var xs1: float = stations[cnt - 1][0]
+	var sts: Array = []
+	var x := xs0
+	while true:
+		var i := 0
+		while i < cnt - 2 and float(stations[i + 1][0]) < x:
+			i += 1
+		var a0: float = stations[i][0]
+		var a1: float = stations[i + 1][0]
+		var t := clampf((x - a0) / maxf(a1 - a0, 0.001), 0.0, 1.0)
+		var s: Array = [x]
+		for c in range(1, 11):
+			var p0: float = stations[maxi(i - 1, 0)][c]
+			var p1: float = stations[i][c]
+			var p2: float = stations[i + 1][c]
+			var p3: float = stations[mini(i + 2, cnt - 1)][c]
+			var v := 0.5 * ((2.0 * p1) + (-p0 + p2) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t * t + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t * t * t)
+			s.append(clampf(v, minf(p1, p2) - absf(p2 - p1) * 0.15, maxf(p1, p2) + absf(p2 - p1) * 0.15))
+		if mod.is_valid():
+			s = mod.call(s)
+		s[3] = minf(s[3], s[4])
+		sts.append(s)
+		if x >= xs1:
+			break
+		x = minf(x + dx, xs1)
+	var rings: Array = []
+	for s: Array in sts:
+		var h := _def_half(s)
+		var ring: Array = []
+		for q: Vector2 in h:
+			ring.append(Vector3(s[0], q.y, q.x))
+		for k in range(h.size() - 2, 0, -1):
+			var q: Vector2 = h[k]
+			ring.append(Vector3(s[0], q.y, -q.x))
+		rings.append(ring)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n: int = rings[0].size()
+	var add := func(a: Vector3, b: Vector3, c: Vector3, out: Vector3) -> void:
+		if (b - a).cross(c - a).dot(out) > 0.0:   # Godot's front faces wind clockwise
+			var tt := b; b = c; c = tt
+		for v: Vector3 in [a, b, c]:
+			st.add_vertex(v * U)
+	# every ring runs the same way round, so one winding fits all: the floor's first span faces down
+	var w0: Vector3 = rings[0][0]; var w1: Vector3 = rings[0][1]; var w2: Vector3 = rings[1][1]
+	var flip: bool = (w1 - w0).cross(w2 - w0).y < 0.0
+	for i in rings.size() - 1:
+		var r0: Array = rings[i]
+		var r1: Array = rings[i + 1]
+		for j in n:
+			var a: Vector3 = r0[j]; var b: Vector3 = r0[(j + 1) % n]
+			var c: Vector3 = r1[(j + 1) % n]; var d: Vector3 = r1[j]
+			for v: Vector3 in ([a, c, b, a, d, c] if flip else [a, b, c, a, c, d]):
+				st.add_vertex(v * U)
+	st.index()
+	st.generate_normals()
+	# the end caps flat, with their own normals (sharing the sides' would shade them in streaks)
+	var arr := st.commit_to_arrays()
+	var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var ns: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+	var ix: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+	for e in [0, rings.size() - 1]:
+		var ring: Array = rings[e]
+		var ctr := Vector3()
+		for v: Vector3 in ring:
+			ctr += v / n
+		var dirx := -1.0 if e == 0 else 1.0
+		var base := vs.size()
+		vs.append(ctr * U)
+		ns.append(Vector3(dirx, 0, 0))
+		for v: Vector3 in ring:
+			vs.append(v * U)
+			ns.append(Vector3(dirx, 0, 0))
+		for j2 in n:
+			var b := base + 1 + j2
+			var c := base + 1 + (j2 + 1) % n
+			var cr := ((ring[j2] as Vector3) - ctr).cross((ring[(j2 + 1) % n] as Vector3) - ctr)
+			if cr.x * dirx > 0.0:
+				ix.append_array([base, c, b])
+			else:
+				ix.append_array([base, b, c])
+	arr[Mesh.ARRAY_VERTEX] = vs
+	arr[Mesh.ARRAY_NORMAL] = ns
+	arr[Mesh.ARRAY_INDEX] = ix
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var mi := MeshInstance3D.new()
+	mi.mesh = am
+	mi.material_override = m
+	return mi
+
+# wheel arches: the floor line lifts in an arch round each wheel and the flanks flare out over it
+static func _def_arches(s: Array, wx: Array, wr: float, wy: float, rise: float, flare: float, wi := 26.0) -> Array:
+	var o := s.duplicate()
+	for x0: float in wx:
+		var d := absf(float(s[0]) - x0)
+		var ra := wr + 3.0
+		if d < ra:
+			# the arch: the side cut up round the tyre, the floor inside it stays where it is
+			var ya := wy + rise * sqrt(1.0 - (d / ra) * (d / ra))
+			if ya > float(o[1]):
+				o[9] = minf(wi, float(o[5]))
+				o[10] = minf(ya, float(o[2]) - 0.6)
+		var f := clampf(1.0 - d / (ra + 10.0), 0.0, 1.0)
+		f = f * f * (3.0 - 2.0 * f)
+		o[5] = float(o[5]) + flare * f
+		o[6] = float(o[6]) + flare * f
+		o[7] = float(o[7]) + flare * 0.8 * f
+		o[4] = float(o[4]) + 1.2 * f
+	return o
+
+# a wheel: a tyre with rounded shoulders and a rim (lip, dished face, hub) set into its outer face
+func _def_wheels(ch: Node3D, xs: Array, z: float, r: float, w: float) -> void:
+	var tyre := flat_mat(Color("#33363b"))
+	var rim := flat_mat(Color("#dfe2e6"))
+	var hw := w * 0.5
+	var rr := r * 0.62
+	var tm := SurfaceTool.new()
+	tm.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var sh := minf(r * 0.16, hw * 0.45)
+	_lathe(tm, [Vector2(rr, -hw + 0.6), Vector2(r - sh, -hw), Vector2(r, -hw + sh * 1.2),
+		Vector2(r, hw - sh * 1.2), Vector2(r - sh, hw), Vector2(rr, hw - 0.6)],
+		[Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE], Vector3.ZERO, 16)
+	var tmesh := tm.commit()
+	var rmm := SurfaceTool.new()
+	rmm.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_lathe(rmm, [Vector2(rr + 0.4, hw - 0.9), Vector2(rr - 1.0, hw - 0.3), Vector2(rr - 2.8, hw - 1.8),
+		Vector2(rr * 0.4, hw - 2.2), Vector2(0.0, hw - 0.7)],
+		[Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE], Vector3.ZERO, 14)
+	var rmesh := rmm.commit()
+	for x: float in xs:
+		for sd: float in [-1.0, 1.0]:
+			for pm in [[tmesh, tyre], [rmesh, rim]]:
+				var mi := MeshInstance3D.new()
+				mi.mesh = pm[0]
+				mi.material_override = pm[1]
+				mi.position = Vector3(x, r, z * sd) * U
+				mi.rotation.x = PI / 2 * sd
+				ch.add_child(mi)
+
+# A body shell from the clean look's loft stations ([x, half width, bottom, top, roundness]), rebuilt
+# as defined sections: same proportions, with a crisp shoulder, a tucked sill and, over the wheels
+# the builder last placed, arches cut round the tyres.
+var _def_last_wheels: Array = []
+func _body_loft(stations: Array, m: Material, n := 28, wheels := true) -> MeshInstance3D:
+	if not proto_def:
+		return _loft(stations, m, n)
+	var S: Array = []
+	for st: Array in stations:
+		var w: float = st[1]; var yb: float = st[2]; var yt: float = st[3]; var e: float = st[4]
+		var soft := clampf((8.0 - e) / 4.5, 0.0, 1.0)   # the clean look's rounder end stations stay rounder
+		var h := yt - yb
+		S.append([st[0], yb + h * 0.05, yt - minf(h * lerpf(0.38, 0.5, soft), 9.0 + 4.0 * soft), yt, yt + 0.4 * (1.0 - soft),
+			w - 3.0 - 3.0 * soft, w, w - 2.5 - 2.5 * soft, 3.0, w - 3.0 - 3.0 * soft, -1000.0])
+	var mod := Callable()
+	if wheels and not _def_last_wheels.is_empty():
+		var wx: Array = _def_last_wheels[0]
+		var wz: float = _def_last_wheels[1]
+		var wr: float = _def_last_wheels[2]
+		var ww: float = _def_last_wheels[3]
+		var x0: float = stations[0][0]
+		var x1: float = stations[stations.size() - 1][0]
+		var inside: Array = []
+		for x: float in wx:
+			if x > x0 - wr and x < x1 + wr:
+				inside.append(x)
+		mod = func(s: Array) -> Array: return _def_arches(s, inside, wr, wr, wr + 2.0, 1.2, wz - ww * 0.5 - 1.5)
+	return _def_loft(S, m, 3.5, mod)
+
+func _def_truck(ch: Node3D, P: Array, k: Dictionary, monster: bool) -> Dictionary:
+	var stripes := _cc_stripes
+	var y := 30.0 if monster else 0.0
+	var col := _cc_col(k)
+	var body_m := cc_paint(col, _cc_accent, stripes, y + 15.0)
+	var wx := [-42.0, 46.0] if monster else [-38.0, 40.0]
+	var wr := 26.0 if monster else 16.0
+	if monster:
+		_cc_wheels(ch, wx, 40.0, wr, 22.0)
+		P.append(_loft([[-50.0, 14.0, 24.0, 40.0, 4.0], [0.0, 16.0, 22.0, 42.0, 4.0], [54.0, 14.0, 24.0, 40.0, 4.0]], flat_mat(CC_DARK), 12, 2))
+	else:
+		_cc_wheels(ch, wx, 34.0, wr, 13.0)
+	var bed := not monster
+	var fl := 28.0 if bed else 37.0   # the bed floor (the monster keeps a closed deck)
+	# [x, floor, shoulder, centre top, fender top, floor w, shoulder w, fender w, fender band]
+	var S := [
+		[-70.0, y + 15.0, y + 29.5, y + 32.0, y + 32.0, 29.0, 32.0, 29.0, 3.0, 29.0, y + -1000.0],
+		[-68.0, y + 11.0, y + 30.5, y + 36.0, y + 36.5, 32.0, 35.5, 33.0, 3.0, 32.0, y + -1000.0],
+		[-65.0, y + 9.5, y + 31.0, y + 37.0, y + 37.5, 33.5, 37.0, 34.5, 3.0, 33.5, y + -1000.0],
+		[-62.0, y + 9.0, y + 31.0, y + fl, y + 37.5, 33.5, 37.0, 34.5, 3.0, 33.5, y + -1000.0],
+		[-26.0, y + 9.0, y + 31.0, y + fl, y + 37.5, 33.5, 37.0, 34.5, 3.0, 33.5, y + -1000.0],
+		[-22.0, y + 9.0, y + 31.0, y + 37.0, y + 37.5, 33.5, 37.0, 34.5, 3.0, 33.5, y + -1000.0],
+		[30.0, y + 9.0, y + 31.0, y + 36.5, y + 37.5, 33.5, 37.0, 34.5, 8.0, 33.5, y + -1000.0],
+		[50.0, y + 9.0, y + 30.5, y + 35.5, y + 37.0, 33.5, 37.0, 34.5, 9.0, 33.5, y + -1000.0],
+		[64.0, y + 10.5, y + 29.5, y + 33.5, y + 35.0, 32.5, 36.0, 33.0, 8.0, 32.5, y + -1000.0],
+		[70.0, y + 13.0, y + 28.0, y + 30.0, y + 31.0, 29.5, 33.0, 29.5, 6.0, 29.5, y + -1000.0],
+		[73.0, y + 16.0, y + 26.5, y + 27.0, y + 27.0, 25.0, 28.0, 24.0, 4.0, 25.0, y + -1000.0]]
+	var rise := (wr + 2.0) if not monster else 6.0
+	var wy := wr if not monster else y + 9.0
+	var flare := 1.5 if not monster else 1.0
+	P.append(_def_loft(S, body_m, 3.5, func(s: Array) -> Array: return _def_arches(s, wx, wr, wy, rise, flare)))
+	_cc_cabin(P, Vector2(-18.0, 30.0), Vector2(-14.0, 14.0), y + 36.5, y + 55.0, 30.0, 25.5, col, stripes)
+	if monster:
+		P.append(_slab(_rrect(-62, -24, 28, 4), y + 37.1, 1.0, 0.3, flat_mat(col.darkened(0.25))))
+	else:
+		for lz: float in [-15.0, 0.0, 15.0]:
+			_cc_log(P, -58.0, -28.0, y + fl + 8.2, lz, Color("#9a6f4a"))
+		# the rear wheels' tubs rise inside the bed
+		for sd: float in [-1.0, 1.0]:
+			P.append(_loft([[-56.0, 3.2, y + fl - 2.0, y + 35.0, 3.0], [-50.0, 3.6, y + fl - 2.0, y + 35.5, 3.0], [-26.0, 3.6, y + fl - 2.0, y + 35.5, 3.0],
+				[-20.0, 3.2, y + fl - 2.0, y + 35.0, 3.0]], body_m, 12, 2))
+			(P[-1] as MeshInstance3D).position.z = 29.0 * sd * U
+	# front: a dark grille set between the lamps, lamps in the corners; rear: tail lamps in the corners
+	for sd: float in [-1.0, 1.0]:
+		P.append(pbox(Vector3(2.0, 6.5, 10.0), flat_mat(Color("#fff6d8")), Vector3(71.2, y + 27.0, 19.0 * sd)))
+		P.append(pbox(Vector3(2.0, 7.0, 6.0), flat_mat(Color("#f0624f")), Vector3(-69.6, y + 28.0, 26.0 * sd)))
+	P.append(pbox(Vector3(2.0, 7.0, 26.0), flat_mat(CC_DARK), Vector3(71.8, y + 26.5, 0)))
+	# a lower lip front and rear, a shade darker than the body
+	var lip := flat_mat(col.darkened(0.22))
+	P.append(_loft([[69.0, 30.0, y + 12.0, y + 17.0, 3.0], [74.5, 25.0, y + 13.0, y + 17.0, 3.0]], lip, 16, 1))
+	P.append(_loft([[-72.0, 28.0, y + 12.0, y + 17.0, 3.0], [-67.0, 32.0, y + 12.0, y + 17.0, 3.0]], lip, 16, 1))
 	return { "side": [-58, 64, y + 16, y + 33, 37.2], "tops": [[36, 62, y + 36.4, y + 34.6, 40], [-12, 13, y + 57.6, y + 57.6, 36]],
 		"main": 0, "front": 0 }
 
@@ -5719,6 +6177,10 @@ func _v3_buggy(ch: Node3D, P: Array, k: Dictionary) -> Dictionary:
 
 # plain wheels: a dark grey tyre and a pale hub, matte
 func _cc_wheels(ch: Node3D, xs: Array, z: float, r: float, w: float) -> void:
+	_def_last_wheels = [xs, z, r, w]
+	if proto_def:
+		_def_wheels(ch, xs, z, r, w)
+		return
 	var tyre := flat_mat(Color("#33363b"))
 	var hub := flat_mat(Color("#e4e7ea"))
 	for x: float in xs:
@@ -5751,8 +6213,8 @@ func _cc_pods(ch: Node3D) -> void:
 func _v3_snowcat(ch: Node3D, P: Array, k: Dictionary) -> Dictionary:
 	var col := _cc_col(k)
 	_cc_pods(ch)
-	P.append(_loft([[-63.0, 26.0, 18.0, 31.0, 3.6], [-59.0, 30.5, 15.0, 34.0, 6.0], [-48.0, 31.0, 14.0, 35.0, 8.0], [0.0, 31.0, 14.0, 35.0, 8.0],
-		[52.0, 31.0, 14.0, 35.0, 8.0], [66.0, 29.0, 15.0, 32.0, 6.0], [72.0, 23.0, 18.0, 28.0, 3.6]], cc_paint(col, _cc_accent, _cc_stripes, 19.0), 28))
+	P.append(_body_loft([[-63.0, 26.0, 18.0, 31.0, 3.6], [-59.0, 30.5, 15.0, 34.0, 6.0], [-48.0, 31.0, 14.0, 35.0, 8.0], [0.0, 31.0, 14.0, 35.0, 8.0],
+		[52.0, 31.0, 14.0, 35.0, 8.0], [66.0, 29.0, 15.0, 32.0, 6.0], [72.0, 23.0, 18.0, 28.0, 3.6]], cc_paint(col, _cc_accent, _cc_stripes, 19.0), 28, false))
 	_cc_cabin(P, Vector2(-30.0, 46.0), Vector2(-27.0, 34.0), 34.5, 63.0, 27.0, 24.0, col, _cc_stripes)
 	P.append(pbox(Vector3(7, 5, 7), flat_mat(Color("#ffa94a")), Vector3(-18.0, 68.0, 0)))   # beacon
 	P.append(_slab(_rrect(-58, -34, 24, 3), 34.6, 1.0, 0.3, flat_mat(col.darkened(0.22))))   # rear deck
@@ -5766,8 +6228,8 @@ func _v3_snowcat(ch: Node3D, P: Array, k: Dictionary) -> Dictionary:
 func _v3_van(ch: Node3D, P: Array, k: Dictionary) -> Dictionary:
 	var col := _cc_col(k)
 	_cc_pods(ch)
-	P.append(_loft([[-65.0, 26.0, 19.0, 38.0, 3.6], [-61.0, 30.5, 15.0, 42.0, 6.0], [-50.0, 31.0, 14.0, 43.0, 8.0], [0.0, 31.0, 14.0, 43.0, 8.0],
-		[50.0, 31.0, 14.0, 43.0, 8.0], [64.0, 29.5, 15.0, 40.0, 6.0], [71.0, 24.0, 18.0, 34.0, 3.6]], cc_paint(col, _cc_accent, false, 22.0), 28))
+	P.append(_body_loft([[-65.0, 26.0, 19.0, 38.0, 3.6], [-61.0, 30.5, 15.0, 42.0, 6.0], [-50.0, 31.0, 14.0, 43.0, 8.0], [0.0, 31.0, 14.0, 43.0, 8.0],
+		[50.0, 31.0, 14.0, 43.0, 8.0], [64.0, 29.5, 15.0, 40.0, 6.0], [71.0, 24.0, 18.0, 34.0, 3.6]], cc_paint(col, _cc_accent, false, 22.0), 28, false))
 	_cc_cabin(P, Vector2(-58.0, 60.0), Vector2(-55.0, 44.0), 42.5, 62.0, 28.5, 26.0, col, _cc_stripes)
 	for cz: float in [-28.0, 28.0]:   # door pillars
 		for dx: float in [-18.0, 20.0]:   # flat strips lying on the glass, their ends inside the body and the roof
@@ -5793,7 +6255,7 @@ func _v3_jeep(ch: Node3D, P: Array, k: Dictionary) -> Dictionary:
 	var dark := flat_mat(CC_DARK)
 	var pm := flat_mat(col)
 	_cc_wheels(ch, [-38.0, 40.0], 36.0, 18.0, 16.0)
-	P.append(_loft([[-63.0, 24.0, 19.0, 36.0, 3.6], [-60.0, 28.0, 15.0, 39.0, 6.0], [-50.0, 29.0, 14.0, 40.0, 8.0], [0.0, 29.0, 14.0, 40.0, 8.0],
+	P.append(_body_loft([[-63.0, 24.0, 19.0, 36.0, 3.6], [-60.0, 28.0, 15.0, 39.0, 6.0], [-50.0, 29.0, 14.0, 40.0, 8.0], [0.0, 29.0, 14.0, 40.0, 8.0],
 		[50.0, 29.0, 14.0, 40.0, 8.0], [64.0, 27.5, 15.0, 38.0, 6.0], [70.0, 23.0, 18.0, 33.0, 3.6]], cc_paint(col, _cc_accent, _cc_stripes, 20.0), 28))
 	P.append(_slab(_rrect(-36, 14, 22, 4), 39.4, 1.0, 0.3, dark))   # cockpit well
 	for sz: float in [-11.0, 11.0]:
@@ -5824,7 +6286,7 @@ func _v3_hauler(ch: Node3D, P: Array, k: Dictionary) -> Dictionary:
 	var dark := flat_mat(CC_DARK)
 	_cc_wheels(ch, [-44.0, -22.0, 46.0], 34.0, 15.0, 14.0)
 	P.append(pbox(Vector3(96, 9, 58), dark, Vector3(-20, 22, 0)))   # bed
-	P.append(_loft([[27.0, 26.0, 20.0, 40.0, 4.0], [30.0, 30.5, 17.0, 43.0, 7.0], [40.0, 31.0, 16.0, 44.0, 8.0], [60.0, 31.0, 16.0, 44.0, 8.0],
+	P.append(_body_loft([[27.0, 26.0, 20.0, 40.0, 4.0], [30.0, 30.5, 17.0, 43.0, 7.0], [40.0, 31.0, 16.0, 44.0, 8.0], [60.0, 31.0, 16.0, 44.0, 8.0],
 		[68.0, 30.0, 17.0, 42.0, 6.0], [72.0, 26.0, 20.0, 38.0, 4.0]], cc_paint(col, _cc_accent, _cc_stripes, 24.0), 28))
 	_cc_cabin(P, Vector2(31.0, 66.0), Vector2(33.0, 59.0), 43.5, 63.0, 28.0, 25.5, col, _cc_stripes)
 	for lz: float in [-18.0, 0.0, 18.0]:
@@ -5841,9 +6303,9 @@ func _v3_hauler(ch: Node3D, P: Array, k: Dictionary) -> Dictionary:
 func _v3_rally(ch: Node3D, P: Array, k: Dictionary) -> Dictionary:
 	var col := _cc_col(k)
 	_cc_wheels(ch, [-40.0, 42.0], 36.0, 20.0, 18.0)
-	P.append(_loft([[-66.0, 26.0, 30.0, 60.0, 4.0], [-63.0, 30.0, 27.0, 63.0, 7.0], [-54.0, 30.5, 26.0, 64.0, 8.0], [0.0, 30.5, 26.0, 64.0, 8.0],
+	P.append(_body_loft([[-66.0, 26.0, 30.0, 60.0, 4.0], [-63.0, 30.0, 27.0, 63.0, 7.0], [-54.0, 30.5, 26.0, 64.0, 8.0], [0.0, 30.5, 26.0, 64.0, 8.0],
 		[8.0, 30.0, 27.0, 63.0, 7.0], [11.0, 26.0, 30.0, 60.0, 4.0]], cc_paint(col, _cc_accent, false, 32.0), 28))
-	P.append(_loft([[9.0, 26.0, 28.0, 46.0, 4.0], [12.0, 30.5, 25.0, 49.0, 7.0], [24.0, 31.0, 24.0, 50.0, 8.0], [56.0, 31.0, 24.0, 50.0, 8.0],
+	P.append(_body_loft([[9.0, 26.0, 28.0, 46.0, 4.0], [12.0, 30.5, 25.0, 49.0, 7.0], [24.0, 31.0, 24.0, 50.0, 8.0], [56.0, 31.0, 24.0, 50.0, 8.0],
 		[67.0, 30.0, 25.0, 47.0, 6.0], [72.0, 25.0, 28.0, 42.0, 4.0]], cc_paint(col, _cc_accent, _cc_stripes, 32.0), 28))
 	_cc_cabin(P, Vector2(14.0, 64.0), Vector2(16.0, 54.0), 49.5, 70.0, 28.0, 25.5, col, _cc_stripes)
 	P.append(pbox(Vector3(16, 6, 24), flat_mat(CC_DARK), Vector3(30, 75, 0)))   # roof scoop
@@ -5891,14 +6353,14 @@ func _v3_crawler(ch: Node3D, P: Array, k: Dictionary) -> Dictionary:
 func _v3_expedition(ch: Node3D, P: Array, k: Dictionary) -> Dictionary:
 	var col := _cc_col(k)
 	_cc_wheels(ch, [-46.0, -20.0, 46.0], 36.0, 18.0, 16.0)
-	P.append(_loft([[-68.0, 26.0, 28.0, 66.0, 4.0], [-65.0, 30.5, 25.0, 69.0, 7.0], [-56.0, 31.0, 24.0, 70.0, 8.0], [8.0, 31.0, 24.0, 70.0, 8.0],
+	P.append(_body_loft([[-68.0, 26.0, 28.0, 66.0, 4.0], [-65.0, 30.5, 25.0, 69.0, 7.0], [-56.0, 31.0, 24.0, 70.0, 8.0], [8.0, 31.0, 24.0, 70.0, 8.0],
 		[16.0, 30.5, 25.0, 69.0, 7.0], [19.0, 26.0, 28.0, 66.0, 4.0]], cc_paint(col, _cc_accent, false, 31.0), 28))
-	P.append(_loft([[17.0, 26.0, 26.0, 40.0, 4.0], [20.0, 30.0, 23.0, 43.0, 7.0], [30.0, 30.5, 22.0, 44.0, 8.0], [56.0, 30.5, 22.0, 44.0, 8.0],
+	P.append(_body_loft([[17.0, 26.0, 26.0, 40.0, 4.0], [20.0, 30.0, 23.0, 43.0, 7.0], [30.0, 30.5, 22.0, 44.0, 8.0], [56.0, 30.5, 22.0, 44.0, 8.0],
 		[67.0, 29.5, 23.0, 42.0, 6.0], [72.0, 25.0, 26.0, 37.0, 4.0]], cc_paint(col, _cc_accent, _cc_stripes, 31.0), 28))
 	_cc_cabin(P, Vector2(21.0, 64.0), Vector2(22.0, 55.0), 43.5, 59.0, 27.5, 25.5, col, _cc_stripes)
 	for wx: float in [-44.0, -8.0]:
 		for wz: float in [-31.2, 31.2]:
-			P.append(pbox(Vector3(18, 11, 0.8), flat_mat(CC_GLASS), Vector3(wx, 54, wz)))
+			P.append(pbox(Vector3(18, 11, 0.8), flat_mat(CC_GLASS), Vector3(wx, 54, wz * (1.04 if proto_def else 1.0))))
 	P.append(_slab(_rrect(-50.0, -2.0, 23.0, 4.0), 70.0, 7.0, 1.6, flat_mat(Color("#7fa878"))))   # roof tent
 	_cc_lenses(P, 71.2, 33.0, 20.0, -68.2, 36.0, 22.0)
 	return { "side": [-58, 12, 32, 50, 31.3], "tops": [[28, 56, 61.4, 61.4, 40], [-62, -52, 70.2, 70.2, 44], [2, 14, 70.2, 70.2, 44]],

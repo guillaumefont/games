@@ -383,6 +383,8 @@ static func fallen_log(pal: Dictionary, seed_: int) -> ArrayMesh:
 
 # ---------------------------------------------------------------- materials
 static var _shader: Shader
+static var gi_bounce := Color(1, 1, 1)   # baked GI (WorldView.proto_gi): the ground's colour on the props' lower faces
+static var gi_on := 0.0
 
 # Vertex-coloured props: a cool sky rim on the silhouettes (soft fresnel, so the facets
 # read as rounded and lit from all round), windows glow (vertex alpha < 1 = lit glass),
@@ -402,6 +404,8 @@ uniform float gamma = 2.2;   // 1.0 on the browser's Compatibility renderer, whi
 uniform float clean = 0.0;   // clean look: flat two-tone colour, no rim, softer palette
 uniform float toon = 0.0;
 uniform float gain = 1.0;
+uniform vec3 gi_bounce : source_color = vec3(1.0);
+uniform float gi = 0.0;
 void vertex() {
 	vec3 o = MODEL_MATRIX[3].xyz;
 	float k = clamp(VERTEX.y / sway_h, 0.0, 1.0);
@@ -423,6 +427,7 @@ void fragment() {
 		vec3 s = mix(vec3(l), c, 1.05) * 1.25 + 0.025;
 		vec3 nw = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 		float tone = toon > 0.0 ? 1.0 : mix(0.84, 1.0, smoothstep(0.3, 0.42, abs(nw.y)));
+		s *= mix(vec3(1.0), gi_bounce, (1.0 - smoothstep(-0.3, 0.75, nw.y)) * gi);
 		ALBEDO = s * tone * (toon > 0.0 ? 0.85 : mix(0.45, 0.7, shade));
 		EMISSION = (s * tone * (toon > 0.0 ? 0.22 : mix(0.5, 0.25, shade)) + c * glow * 1.5) * gain;
 		ROUGHNESS = 1.0;
@@ -446,6 +451,8 @@ void light() {
 	m.set_shader_parameter("gain", 1.0 if RenderingServer.get_current_rendering_method() != "gl_compatibility" else (float(eg.split(",")[1]) if eg != "" else 1.45))
 	m.set_shader_parameter("shade", float(OS.get_environment("ART_SHADE")) if OS.get_environment("ART_SHADE") != "" else 0.0)
 	m.set_shader_parameter("toon", 1.0 if OS.get_environment("PROTO_TOON") != "" else 0.0)
+	m.set_shader_parameter("gi", gi_on)
+	m.set_shader_parameter("gi_bounce", gi_bounce)
 	return m
 
 # how vertex colours are linearised: Mobile (phones) works in linear light; the browser's
