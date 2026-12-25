@@ -99,10 +99,14 @@ physics, drafting, road dirt".
   another stretch of road; trees keep clear of them (`Props.avoid`). Drawn as one MultiMesh with
   `shaders/spectator.gdshader`: they bob and look around, and turn, jump and wave when a car comes near
   (`Crowd.watch` hands the shader the cars' positions each frame). About 350 people a track, built in ~10 ms.
-- **Dirt stages show two tyre ruts** (Guillaume, 2026-12-07: "change the dirt layout to have two tire tracks"):
-  `World._dirt_ruts` lays one soft-edged strip over gravel roads (`RUT_PROFILE`, offsets as fractions of the
-  half width, so it follows bends and any road width): darker packed ruts, a grassy crown between, grassy
-  verges. Looks only, grip unchanged.
+- **Dirt roads** (Guillaume, 2026-12-07: "change the dirt layout to have two tire tracks"; 2026-12-25: "The dirt
+  road could still be improved": it was flat stripes with ruled edges). `World._dirt_road` lays one strip from grass
+  to grass, drawn by `shaders/dirt_road.gdshader`: two ruts a car apart that wander (with fainter pairs either side),
+  packed dusty ground round them, stones and clods where nobody drives, broken strips of grass (theme `green`, none
+  in the quarry), a ragged bank of earth for an edge. `tools/ground/dirt.py` makes the tiling close-up
+  (`ground/dirt.webp`: slopes and stones), lit from the theme's `sun`: shades of its own colour only, the road stays
+  matt. Tyre marks on dirt are grooves with a lit lip (`SkidChunk.lip`). Looks only: grip and the baked light are
+  unchanged.
 - **Menus scroll by finger** (Guillaume, 2026-12-07: "I cannot scroll the track selection"). Godot's
   ScrollContainer only starts a touch drag from a press its children pass up, and a Button (or a bare
   `Control` spacer) stops it by default. `Hud.open_screen` sets everything inside the scroll to
