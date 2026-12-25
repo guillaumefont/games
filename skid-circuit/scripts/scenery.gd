@@ -22,27 +22,38 @@ const EYE_H := 62.0
 ## woods: what grows in the grove patches and what grows in the others, kind -> share. thin: 0 = dense woods,
 ##   up = fewer. Kinds are built in _kinds().
 ## rocks: what stands in the open with a ring of `ring` round it. strew: small things between them.
+## under: the undergrowth, kind -> share: it fills the ground the trees leave, right up to the barrier
+##   (Guillaume, 2026-12-24: "How about denser vegetation"). green: its colours. bare: up = more open ground.
 ## prop: beside the barrier now and then. inside: flat things on the grass inside the barriers.
 ## bank: a ridge of snow behind the barrier.
 const LANDS := {
 	"harbour": {"rail": "beams", "beam": [Color("#a9a6bd"), Color("#d5d0dc")], "post": Color("#7c3f36"), "stacks": [Color("#ece6df"), Color("#2f7d58")],
-		"woods": [{"tree": 0.9, "red": 0.1}, {"pine": 1.0}], "rocks": "rock", "ring": "tuft", "strew": ["flower", "tuft"], "prop": "bale", "inside": "flower"},
+		"woods": [{"tree": 0.9, "red": 0.1}, {"pine": 1.0}], "rocks": "rock", "ring": "tuft", "strew": ["flower", "tuft"], "prop": "bale", "inside": "flower",
+		"under": {"shrub": 0.42, "blades": 0.4, "fern": 0.18}, "green": [Color("#28603f"), Color("#79ad55")], "bare": 0.0},
 	"pines": {"rail": "beams", "beam": [Color("#a7b0c0"), Color("#d6dbe4")], "post": Color("#5c4438"), "stacks": [Color("#ece6df"), Color("#3069a8")],
-		"woods": [{"pine": 0.94, "gold": 0.06}, {"pine": 0.62, "gold": 0.38}], "rocks": "rock", "ring": "fern", "strew": ["fern", "flower"], "prop": "logs", "inside": "flower"},
+		"woods": [{"pine": 0.94, "gold": 0.06}, {"pine": 0.62, "gold": 0.38}], "rocks": "rock", "ring": "fern", "strew": ["fern", "flower"], "prop": "logs", "inside": "flower",
+		"under": {"fern": 0.42, "shrub": 0.3, "blades": 0.2, "pine": 0.08}, "green": [Color("#30623a"), Color("#8aa850")], "bare": 0.0},
 	"desert": {"rail": "beams", "beam": [Color("#c9b7ac"), Color("#efe0d0")], "post": Color("#8a4a34"), "stacks": [Color("#f3e8d8"), Color("#d9772b")],
-		"woods": [{"acacia": 0.45, "cactus": 0.35, "scrub": 0.2}, {"mesa": 0.3, "cactus": 0.35, "scrub": 0.35}], "thin": 0.1, "rocks": "rock", "ring": "tuft", "strew": ["scrub", "tuft"], "prop": "bale", "inside": "tuft"},
+		"woods": [{"acacia": 0.45, "cactus": 0.35, "scrub": 0.2}, {"mesa": 0.3, "cactus": 0.35, "scrub": 0.35}], "thin": 0.1, "rocks": "rock", "ring": "tuft", "strew": ["scrub", "tuft"], "prop": "bale", "inside": "tuft",
+		"under": {"shrub": 0.4, "blades": 0.38, "agave": 0.22}, "green": [Color("#66703f"), Color("#b3b069")], "bare": 0.12},
 	"forest": {"rail": "beams", "beam": [Color("#8a5a3c"), Color("#b98558")], "post": Color("#5a3a2c"), "stacks": [Color("#ece6df"), Color("#c8892f")],
-		"woods": [{"pine": 0.8, "tree": 0.2}, {"tree": 0.5, "red": 0.3, "gold": 0.2}], "rocks": "rock", "ring": "fern", "strew": ["fern", "tuft"], "prop": "logs", "inside": "fern"},
+		"woods": [{"pine": 0.8, "tree": 0.2}, {"tree": 0.5, "red": 0.3, "gold": 0.2}], "rocks": "rock", "ring": "fern", "strew": ["fern", "tuft"], "prop": "logs", "inside": "fern",
+		"under": {"fern": 0.46, "shrub": 0.34, "blades": 0.12, "pine": 0.08}, "green": [Color("#24512f"), Color("#6c9a45")], "bare": -0.05},
 	"quarry": {"rail": "beams", "beam": [Color("#9a6242"), Color("#cd9362")], "post": Color("#5f3528"), "stacks": [Color("#f3e8d8"), Color("#3c6f86")],
-		"woods": [{"mesa": 0.55, "scrub": 0.3, "acacia": 0.15}, {"acacia": 0.35, "scrub": 0.4, "mesa": 0.25}], "thin": 0.16, "rocks": "rock", "ring": "scrub", "strew": ["scrub", "tuft"], "prop": "logs", "inside": "tuft"},
+		"woods": [{"mesa": 0.55, "scrub": 0.3, "acacia": 0.15}, {"acacia": 0.35, "scrub": 0.4, "mesa": 0.25}], "thin": 0.16, "rocks": "rock", "ring": "scrub", "strew": ["scrub", "tuft"], "prop": "logs", "inside": "tuft",
+		"under": {"shrub": 0.42, "blades": 0.4, "agave": 0.18}, "green": [Color("#6b6538"), Color("#b9a355")], "bare": 0.12},
 	"heath": {"rail": "stones", "beam": [Color("#837d86"), Color("#aaa2a4")], "post": Color("#5c5a62"), "stacks": [Color("#ece6df"), Color("#8a4c8c")],
-		"woods": [{"heather": 0.86, "tree": 0.14}, {"heather": 0.5, "tree": 0.25, "gold": 0.25}], "thin": 0.04, "rocks": "rock", "ring": "heather", "strew": ["heather", "tuft"], "prop": "bale", "inside": "tuft"},
+		"woods": [{"heather": 0.86, "tree": 0.14}, {"heather": 0.5, "tree": 0.25, "gold": 0.25}], "thin": 0.04, "rocks": "rock", "ring": "heather", "strew": ["heather", "tuft"], "prop": "bale", "inside": "tuft",
+		"under": {"heath": 0.55, "blades": 0.3, "shrub": 0.15}, "green": [Color("#525a30"), Color("#98984f")], "bare": -0.05},
 	"snow": {"rail": "beams", "beam": [Color("#c8453c"), Color("#e2685a")], "post": Color("#5c4a4a"), "capped": true, "stacks": [Color("#f2efec"), Color("#c0392b")], "bank": true,
-		"woods": [{"pine": 1.0}, {"pine": 0.7, "bare": 0.3}], "rocks": "rock", "ring": "tuft", "strew": ["mound", "tuft"], "prop": "logs"},
+		"woods": [{"pine": 1.0}, {"pine": 0.7, "bare": 0.3}], "rocks": "rock", "ring": "tuft", "strew": ["mound", "tuft"], "prop": "logs",
+		"under": {"blades": 0.4, "shrub": 0.36, "pine": 0.24}, "green": [Color("#3b5f50"), Color("#e6eef5")], "bare": 0.14},
 	"lake": {"rail": "beams", "beam": [Color("#2f6fae"), Color("#5a9ad2")], "post": Color("#54474e"), "capped": true, "stacks": [Color("#f2efec"), Color("#2f6fae")], "bank": true,
-		"woods": [{"pine": 0.85, "bare": 0.15}, {"bare": 0.45, "pine": 0.55}], "thin": 0.08, "rocks": "rock", "ring": "tuft", "strew": ["mound", "tuft"], "prop": "logs"},
+		"woods": [{"pine": 0.85, "bare": 0.15}, {"bare": 0.45, "pine": 0.55}], "thin": 0.08, "rocks": "rock", "ring": "tuft", "strew": ["mound", "tuft"], "prop": "logs",
+		"under": {"blades": 0.45, "shrub": 0.33, "pine": 0.22}, "green": [Color("#3b5f50"), Color("#e6eef5")], "bare": 0.16},
 	"glacier": {"rail": "beams", "beam": [Color("#d8493a"), Color("#ee7560")], "post": Color("#4d5566"), "capped": true, "stacks": [Color("#f2efec"), Color("#e2682f")], "bank": true,
-		"woods": [{"ice": 0.75, "crag": 0.25}, {"crag": 0.6, "ice": 0.4}], "thin": 0.1, "rocks": "crag", "ring": "mound", "strew": ["mound", "ice_bit"]},
+		"woods": [{"ice": 0.75, "crag": 0.25}, {"crag": 0.6, "ice": 0.4}], "thin": 0.1, "rocks": "crag", "ring": "mound", "strew": ["mound", "ice_bit"],
+		"under": {"blades": 0.6, "shrub": 0.25, "pine": 0.15}, "green": [Color("#466a66"), Color("#e6eef5")], "bare": 0.34},
 }
 
 var world: World
@@ -53,6 +64,8 @@ var _road: PackedVector2Array = []  # the centreline every few metres
 var _dir: PackedVector2Array = []
 var _near := {}  # cells of NEAR metres -> distance to the centreline, close to the road only
 const NEAR := 3.0
+var _wide := {}  # the same out to REACH, in cells of WIDE_CELL metres
+const WIDE_CELL := 6.0
 
 
 static func build(v: View3D) -> void:
@@ -72,6 +85,7 @@ func _map_road() -> void:
 	var t := world.track
 	var step := maxi(1, roundi(6.0 / t.ds))
 	var r := ceili((t.wall + 9.0) / NEAR)
+	var r2 := ceili(REACH / WIDE_CELL)
 	for i in range(0, t.n, step):
 		var p := t.pos(i, 0.0)
 		_road.append(p)
@@ -83,6 +97,13 @@ func _map_road() -> void:
 				var d := p.distance_to((Vector2(k) + Vector2(0.5, 0.5)) * NEAR)
 				if d < _near.get(k, FAR):
 					_near[k] = d
+		c = Vector2i((p / WIDE_CELL).floor())
+		for y in range(c.y - r2, c.y + r2 + 1):
+			for x in range(c.x - r2, c.x + r2 + 1):
+				var k := Vector2i(x, y)
+				var d := p.distance_to((Vector2(k) + Vector2(0.5, 0.5)) * WIDE_CELL)
+				if d < _wide.get(k, FAR):
+					_wide[k] = d
 
 
 func _off_road(p: Vector2) -> float:
@@ -92,6 +113,9 @@ func _off_road(p: Vector2) -> float:
 ## Whether something r metres round and h up at p would cover road in the race camera's picture.
 func _hides_road(p: Vector2, h: float, r: float) -> bool:
 	var t := world.track
+	# it leans out over the ground by h / (EYE_H - h) of its distance from the eye, under 125 m: far back it can't
+	if _wide.get(Vector2i((p / WIDE_CELL).floor()), FAR) > t.half + r + 125.0 * h / (EYE_H - h) + WIDE_CELL:
+		return false
 	for k in range(0, _road.size(), 2):
 		var to := p - _road[k]
 		if absf(to.x) > 80.0 or absf(to.y) > 80.0:
@@ -495,6 +519,45 @@ func _bush(low: Color, high: Color) -> Mesh:
 	return st.commit()
 
 
+## The undergrowth's bush: two shaggy balls, a fifth of a scrub bush's corners, for there are thousands.
+func _shrub(low: Color, high: Color) -> Mesh:
+	var st := _new_st()
+	for c: Array in [[Vector3(0, 0.45, 0), 0.95], [Vector3(0.85, 0.3, 0.35), 0.65]]:
+		var r: float = c[1]
+		var tint := func(y: float) -> Color: return low.lerp(high, clampf(y, 0.0, 1.0))
+		for k in 7:
+			var a0 := TAU * k / 7.0
+			var a1 := TAU * (k + 1) / 7.0
+			var d0 := Vector3(cos(a0), 0, sin(a0))
+			var d1 := Vector3(cos(a1), 0, sin(a1))
+			var top: Vector3 = c[0] + Vector3(0, r * 0.75, 0)
+			var w := [c[0] + d0 * r - Vector3(0, r * 0.3, 0), c[0] + d1 * r - Vector3(0, r * 0.3, 0), c[0] + d1 * r * 0.75 + Vector3(0, r * 0.45, 0), c[0] + d0 * r * 0.75 + Vector3(0, r * 0.45, 0)]
+			tri(st, w[0], w[1], w[2], c[0], low, low, tint.call(0.6))
+			tri(st, w[0], w[2], w[3], c[0], low, tint.call(0.6), tint.call(0.6))
+			tri(st, w[3], w[2], top, c[0], tint.call(0.6), tint.call(0.6), high)
+		for k in 11:
+			var d := Vector3(rng.randfn(), rng.randf_range(0.1, 1.3), rng.randfn()).normalized()
+			_spray(st, c[0] + d * r * Vector3(0.95, 0.7, 0.95), d, rng.randf_range(0.3, 0.5), tint.call(0.3 + d.y * 0.7))
+	return st.commit()
+
+
+## A rosette of broad pointed leaves.
+func _agave() -> Mesh:
+	var st := _new_st()
+	var low := Color("#4d7360")
+	var high := Color("#a3c49a")
+	for ring: Vector3 in [Vector3(1.0, 0.35, 8), Vector3(0.6, 0.85, 6)]:  # reach, height, leaves
+		for k in int(ring.z):
+			var a := TAU * (k + ring.x) / ring.z + rng.randf_range(-0.15, 0.15)
+			var d := Vector3(cos(a), 0, sin(a))
+			var w := d.cross(Vector3.UP) * 0.17
+			var mid := d * ring.x * 0.5 + Vector3(0, ring.y * 0.7, 0)
+			var tip := d * ring.x * rng.randf_range(0.9, 1.15) + Vector3(0, ring.y, 0)
+			tri(st, Vector3(0, 0.05, 0), mid - w, mid + w, Vector3(0, -2, 0), low, high, high.darkened(0.1))
+			tri(st, mid - w, tip, mid + w, Vector3(0, -2, 0), high, high.lightened(0.15), high.darkened(0.1))
+	return st.commit()
+
+
 ## Cut trunks piled by the road.
 func _logs(snowy: bool) -> Mesh:
 	var st := _new_st()
@@ -554,6 +617,8 @@ func _bales() -> Mesh:
 
 
 const SHADY := ["tree", "red", "gold"]  # kinds whose shadow is `leaves`, not their own solid crown
+# too low to shade anything but the ground, and that is baked
+const LOW := ["shrub", "heath", "blades", "agave", "fern", "tuft", "scrub", "heather", "mound", "bank", "ice_bit"]
 const TALL := {"tree": 7.0, "red": 7.0, "gold": 7.0, "pine": 7.0, "acacia": 6.0, "cactus": 5.6, "mesa": 4.5, "bare": 7.0, "ice": 5.0, "crag": 4.0}  # m, at scale 1
 const WIDE := {"scrub": 1.6, "heather": 1.6, "cactus": 1.8, "mesa": 4.4, "ice": 2.8, "crag": 3.6}  # m round, at scale 1; 3.6 for the rest
 
@@ -598,6 +663,10 @@ func _kinds(kind: String) -> Array:
 		"scrub": return [_bush(Color("#6a6034"), Color("#b3a557")), _bush(Color("#6c5530"), Color("#c09a4c"))]
 		"heather": return [_bush(Color("#5b3a63"), Color("#b472b0")), _bush(Color("#63405f"), Color("#c98bb8")), _bush(Color("#4d5434"), Color("#8f9551"))]
 		"fern": return [_tuft(Color("#2f6a3c"), Color("#7fb657"), 14, 0.16), _tuft(Color("#356b38"), Color("#9abf5c"), 14, 0.16)]
+		"shrub": return [_shrub(land.green[0], land.green[1])]
+		"heath": return [_shrub(Color("#5b3a63"), Color("#bd7ab6"))]
+		"blades": return [_tuft((land.green[0] as Color).lerp(land.green[1], 0.25), (land.green[1] as Color).lightened(0.1), 11, 0.09)]
+		"agave": return [_agave()]
 		"tuft": return [_tuft(Color("#b08a3e"), Color("#f2cf6a")), _tuft(Color("#b08a3e"), Color("#f2cf6a"))]
 		"flower": return [_flower(Color("#f6efe6")), _flower(Color("#eec3c9"))]
 		"bale": return [_bales()]
@@ -625,6 +694,16 @@ func _pick(shares: Dictionary) -> String:
 	for k in shares:
 		r -= shares[k]
 		if r < 0.0:
+			return k
+	return shares.keys()[0]
+
+
+## The kind whose patch this is: noise n shared out as `shares` says.
+func _patch(shares: Dictionary, n: float) -> String:
+	var u := clampf(n * 1.1 + 0.5, 0.0, 0.999)
+	for k in shares:
+		u -= shares[k]
+		if u < 0.0:
 			return k
 	return shares.keys()[0]
 
@@ -658,7 +737,7 @@ func _plant() -> void:
 	woods.frequency = 0.017
 	# woods: a loose grid, thick in some places and open in others
 	var b := world.bounds.grow(REACH)
-	var gap := 6.2
+	var gap := 5.0
 	var thin: float = land.get("thin", 0.0)
 	var to_sun := -(world.theme.get("sun", View3D.SUN) as Vector2).normalized()
 	for y in range(floori(b.position.y / gap), ceili(b.end.y / gap)):
@@ -666,7 +745,7 @@ func _plant() -> void:
 			var p := (Vector2(x, y) + Vector2(rng.randf_range(0.1, 0.9), rng.randf_range(0.1, 0.9))) * gap
 			# thicker just behind the barrier on the sun's side: those trees shade the road
 			var shades := _off_road(p) < t.wall + 9.0 and _off_road(p + to_sun * 6.0) > _off_road(p) + 2.5
-			if woods.get_noise_2dv(p) < (-0.5 if shades else -0.22) + thin * (1.0 if shades else 2.0) + rng.randf() * 0.2:
+			if woods.get_noise_2dv(p) < (-0.7 if shades else -0.42) + thin * (1.0 if shades else 2.0) + rng.randf() * 0.2:
 				continue
 			var kind := _pick(land.woods[1 if woods.get_noise_2dv(p + Vector2(900, 0)) > 0.12 else 0])
 			var s := rng.randf_range(0.75, 1.2)
@@ -681,6 +760,26 @@ func _plant() -> void:
 			put.call(kind, p, s, there)
 			if kind in SHADY:
 				put.call("leaves", p, s, there)
+	# the undergrowth: patches of it wherever there is no road, no crowd and no board
+	var patches := FastNoiseLite.new()
+	patches.seed = 19
+	patches.frequency = 0.045
+	var fine := 2.5
+	for y in range(floori(b.position.y / fine), ceili(b.end.y / fine)):
+		for x in range(floori(b.position.x / fine), ceili(b.end.x / fine)):
+			var cell := (Vector2(x, y) + Vector2(0.5, 0.5)) * fine
+			var off := _wide.get(Vector2i((cell / WIDE_CELL).floor()), FAR) as float
+			if off > REACH - 10.0 or off < t.wall - 5.0:
+				continue
+			var p := cell + Vector2(rng.randf_range(-0.5, 0.5), rng.randf_range(-0.5, 0.5)) * fine
+			if _off_road(p) < t.wall + 1.9 or patches.get_noise_2dv(p) < -0.24 + float(land.bare) + rng.randf() * 0.3:
+				continue
+			# one kind mostly keeps to its own patch
+			var kind := _pick(land.under) if rng.randf() < 0.45 else _patch(land.under, patches.get_noise_2dv(p * 0.6 + Vector2(500, 0)))
+			if kind == "pine" and _off_road(p) < t.wall + 3.5:
+				kind = "blades"
+			if free.call(p, 1.0):
+				put.call(kind, p, rng.randf_range(0.18, 0.34) if kind == "pine" else rng.randf_range(0.75, 1.35))
 	# rocks with something growing round them, a pile by the barrier now and then, small things between
 	for k in 420:
 		var i := rng.randi() % t.n
@@ -716,20 +815,23 @@ func _plant() -> void:
 				if _off_road(p) > t.wall + 0.3 and free.call(p, 0.3):
 					put.call("bank", p, rng.randf_range(0.75, 1.15))
 	# a few flowers or blades on the grass inside the barriers: low, nothing to hit
-	for k in (130 if land.has("inside") else 0):
+	for k in (380 if land.has("inside") else 0):
 		var i := rng.randi() % t.n
 		if t.over[i] == 0 and t.hgt[i] == 0.0 and t.wall_at[i] > t.half + 4.5:
-			put.call(land.inside, t.pos(i, (1.0 if k % 2 else -1.0) * rng.randf_range(t.half + 3.0, t.wall_at[i] - 0.8)), rng.randf_range(0.6, 0.9))
+			var low := k % 3 != 0  # two of three: short grass
+			put.call("blades" if low else land.inside, t.pos(i, (1.0 if k % 2 else -1.0) * rng.randf_range(t.half + 3.0, t.wall_at[i] - 0.8)), rng.randf_range(0.35, 0.6) if low else rng.randf_range(0.6, 0.9))
 	view.planted = _fingerprint(spots)
 	var mat := view.land_mat()
 	var both := StandardMaterial3D.new()
 	both.cull_mode = BaseMaterial3D.CULL_DISABLED
+	# with the ground's shade baked, a crown's live shadow (on its neighbours, the barrier, the cars) is one plain ball
+	var ball_st := _new_st()
+	_blob(ball_st, Vector3(0, 6.1, 0), Vector3(3.1, 2.3, 3.1), 0.05, Color.WHITE, Color.WHITE)
+	var ball := ball_st.commit()
 	for key in spots:
-		if view.bake and key[0] == "leaves":
-			continue  # only there for their shadow
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = kinds[key[0]][key[1]]
+		mm.mesh = kinds[key[0]][key[1]] if not (view.bake and key[0] == "leaves") else ball
 		var xfs: Array = spots[key]
 		# placed round the square's middle, so the renderer can tell when it is out of view
 		var mid := View3D.v3((Vector2(key[2]) + Vector2(0.5, 0.5)) * CELL, 0.0)
@@ -741,9 +843,7 @@ func _plant() -> void:
 		mi.material_override = mat
 		mi.position = mid
 		mi.set_meta("kind", key[0])
-		if view.bake and key[0] in SHADY:
-			pass  # its broken shadow on the ground is baked; live, the crown shades itself, the cars and the barrier
-		elif key[0] == "flower" or key[0] in SHADY:
+		if key[0] == "flower" or key[0] in SHADY or (view.bake and key[0] in LOW):
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		elif key[0] == "leaves":
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
@@ -767,7 +867,4 @@ func _fingerprint(spots: Dictionary) -> int:
 
 ## Too far from the road to be seen.
 func _far(p: Vector2) -> bool:
-	for q in _road:
-		if absf(p.x - q.x) < REACH and absf(p.y - q.y) < REACH and p.distance_squared_to(q) < REACH * REACH:
-			return false
-	return true
+	return _wide.get(Vector2i((p / WIDE_CELL).floor()), FAR) > REACH
