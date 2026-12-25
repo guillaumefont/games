@@ -295,6 +295,9 @@ func _process(_d: float) -> bool:
 		run_until(g, func(): return g.intro.t > 1.0, 3.0)
 		var away := Vector2(g.player.x - place.x, g.player.y - place.y).length()
 		check(g.state == "intro" and g.player.s > 10.0 and away > 20.0 and not g.hud.race_ui.visible, "intro: the car drives up to the grid (%.0f m to go)" % away)
+		g.world.view3d._process(1.0 / 30.0)
+		var env: Environment = g.world.view3d.env
+		check(env.background_mode == Environment.BG_COLOR and env.sky == null and g.world.view3d._sky.visible, "intro: its sky is a plain mesh (the engine's came out green on a phone)")
 		if skipped:
 			var tap := InputEventScreenTouch.new()
 			tap.pressed = true

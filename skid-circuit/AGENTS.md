@@ -563,6 +563,8 @@ supersedes the notes above on `design.py`, `shapes3d.py`, `car_shapes.gd`, `_sho
   (`Game._into_the_race`): Restart, Race again and the tutorial start at once. While it runs `Game.state` is "intro" and
   `View3D.intro` moves the camera: the ground picture then covers the wedge the low camera sees, with a finer second
   one round the car (`_place_intro`, `near_vp`), and a sky, standing smoke and turning wheels exist only there.
+  **Never use Godot's `Sky` / `BG_SKY`**: on Guillaume's phone it drew solid green over everything past ~9 m
+  (2026-12-25), and it can't be seen here (desktop is fine); `_show_sky` is a painted ball instead.
   `tools/probe/intro.gd` takes its pictures.
 - **Baked light** (Guillaume, 2026-12-24: "I want you to bake landscape lighting to make it beautiful"). The light on
   the ground is path traced offline, per circuit and way round, from the scenery the game really builds, and the game
