@@ -9,12 +9,13 @@ def sec(x, z0, z1, w, zs, wt, keel=0.55):
     # bottom centre, bottom edge, the side's crease (shoulder), the top's edge, top centre
     return (x, [(0, z0), (w * keel, z0), (w, z0 + 3), (w, zs), (wt, z1 - 1.5), (wt * 0.45, z1), (0, z1)])
 
-# ---- the hood: a low pointed nose swelling into a high cowl, the flanks pinched to a crisp
+# ---- the hood: a flat, wide nose like a duck's beak, swelling into a high cowl, the flanks pinched to a crisp
 # shoulder line that runs back to the footwells
 hood = loft("hood", [
-    sec(73, 21, 24.5, 2.5, 22.5, 2.0),
-    sec(68, 18, 29, 9, 24, 7),
-    sec(58, 15.5, 34, 17, 27, 13),
+    sec(75, 19.5, 22.5, 11, 21, 9, 0.8),
+    sec(71, 18.5, 24.5, 15, 21.5, 12.5, 0.8),
+    sec(64, 17, 28, 18, 23.5, 14.5),
+    sec(56, 15.5, 32, 20, 26, 15),
     sec(44, 14.5, 39, 22, 30, 16),
     sec(30, 14, 43, 24, 32, 17),
     sec(18, 14, 44, 24.5, 32, 17),
@@ -84,7 +85,7 @@ def skin(src, cutter, lift, name):
     bm.to_mesh(p.data); bm.free()
     return p
 for s_ in (1, -1):
-    lp = skin(hood, three_view("lc", [(57, 23.0), (66.5, 22.0), (66.5, 25.6), (57, 28.5)], None, None), 0.0, "lamp")
+    lp = skin(hood, three_view("lc", [(58, 22.5), (69, 21.2), (69, 24.4), (58, 27.0)], None, None), 0.0, "lamp")
     boolean(lp, box("ls", -100, 100, 3.5 * s_ if s_ > 0 else -40, 40 if s_ > 0 else -3.5, 0, 100), "INTERSECT")
     bm = bmesh.new(); bm.from_mesh(lp.data); bm.normal_update()
     for v in bm.verts: v.co += v.normal * 0.35
