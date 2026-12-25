@@ -289,10 +289,44 @@ func _tyre_stacks() -> void:
 	view._mesh_node(st, view.land_mat())
 
 
-# ---------------------------------------------------------------------------------------
-# The woods and everything on the grass
+## A crown like a cauliflower: clean round lumps pressed together, the parts inside one another left out. `lumps`
+## are [middle, radius (Vector3)]; colours climb from `low` at the crown's foot to `high` on top of its top lumps.
+func _florets(st: SurfaceTool, lumps: Array, low: Color, high: Color) -> void:
+	var foot := INF
+	var head := -INF
+	for l in lumps:
+		foot = minf(foot, l[0].y - l[1].y)
+		head = maxf(head, l[0].y + l[1].y)
+	for l in lumps:
+		var others := lumps.filter(func(o: Array) -> bool: return o != l)
+		var lift := inverse_lerp(foot, head, l[0].y)
+		var one := _new_st()
+		_blob(one, l[0], l[1], 0.045, low.lerp(high, lift * 0.4), low.lerp(high, 0.5 + lift * 0.5))
+		var a := one.commit().surface_get_arrays(0)
+		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		for k in range(0, v.size(), 3):
+			if others.any(func(o: Array) -> bool: return range(3).all(func(q: int) -> bool: return ((v[k + q] - o[0]) / o[1]).length() < 0.95)):
+				continue
+			for q in 3:
+				st.set_normal(a[Mesh.ARRAY_NORMAL][k + q])
+				st.set_color(a[Mesh.ARRAY_COLOR][k + q])
+				st.add_vertex(v[k + q])
 
-## A broad tree: a crown of lumpy balls with leaf sprays standing out all over it. About 1 m = 1 m, 9 m tall.
+
+## `n` lumps of radius `r` (give or take) spread evenly over a dome `size` metres round and high, one on its top.
+func _dome(mid: Vector3, size: Vector3, n: int, r: float, flat := 0.88) -> Array:
+	var out := []
+	var turn := rng.randf() * TAU
+	for k in n:
+		var y := 1.0 - 1.3 * k / (n - 1.0)
+		var a := turn + k * 2.39996
+		var d := Vector3(cos(a) * sqrt(1.0 - y * y), y, sin(a) * sqrt(1.0 - y * y))
+		var s := r * rng.randf_range(0.86, 1.14)
+		out.append([mid + d * size, Vector3(s, s * flat, s)])
+	return out
+
+
+## A broad tree: a trunk under a cauliflower crown (Guillaume, 2026-12-25). About 1 m = 1 m, 9 m tall.
 func _tree(low: Color, high: Color) -> Mesh:
 	var st := _new_st()
 	var bark := Color("#6a4038")
@@ -303,64 +337,38 @@ func _tree(low: Color, high: Color) -> Mesh:
 		var d1 := Vector3(cos(a1), 0, sin(a1))
 		for q in [[d0 * 0.55, d1 * 0.55, d1 * 0.3 + Vector3.UP * 6.0], [d0 * 0.55, d1 * 0.3 + Vector3.UP * 6.0, d0 * 0.3 + Vector3.UP * 6.0]]:
 			tri(st, q[0], q[1], q[2], Vector3(0, 3, 0), bark, bark, bark)
-	var balls := [[Vector3(0, 7.6, 0), 2.5]]
-	for k in 6:
-		var a := TAU * k / 6.0 + rng.randf_range(-0.3, 0.3)
-		balls.append([Vector3(cos(a) * 2.3, rng.randf_range(5.2, 6.6), sin(a) * 2.3), rng.randf_range(1.5, 2.1)])
-	for b in balls:
-		var r: float = b[1]
-		var lift: float = (b[0].y - 5.0) / 3.5
-		var lo := low.lerp(high, lift * 0.35)
-		var hi := low.lerp(high, 0.55 + lift * 0.45)
-		_blob(st, b[0], Vector3(r, r * 0.85, r), 0.13, lo, hi)
-		for k in 26:
-			var d := Vector3(rng.randfn(), rng.randf_range(-0.5, 1.4), rng.randfn()).normalized()
-			_spray(st, b[0] + d * r * Vector3(1, 0.85, 1) * 0.93, d, rng.randf_range(0.45, 0.85), lo.lerp(hi, clampf(d.y * 0.6 + 0.55, 0.0, 1.0)))
+	_florets(st, _dome(Vector3(0, 6.1, 0), Vector3(2.75, 2.5, 2.75), 13, 1.55), low, high)
 	return st.commit()
 
 
-## One spray of leaves: a small three-pointed fan standing out from the crown.
-func _spray(st: SurfaceTool, p: Vector3, d: Vector3, s: float, col: Color) -> void:
-	var a := d.cross(Vector3(rng.randfn(), rng.randfn(), rng.randfn())).normalized()
-	var b := d.cross(a)
-	var c := col.lightened(rng.randf_range(0.0, 0.1))
-	for k in 3:
-		var w := TAU * k / 3.0
-		var o := a * cos(w) + b * sin(w)
-		var tip := p + (o * 0.95 + d * 0.45) * s
-		var wide := d.cross(o) * s * 0.42
-		tri(st, p + wide, p - wide, tip, p - d * s * 2.0, col, col, c)
-
-
-## A shaggy conifer: skirts of drooping points, wide at the bottom, snow lying on them if `snowy`. 10 m tall.
+## A conifer: plain skirts, each a ring of broad drooping points, snow lying on them if `snowy`. 10 m tall.
 func _conifer(low: Color, high: Color, snowy := false) -> Mesh:
 	var st := _new_st()
 	var bark := Color("#6a4038")
 	box(st, Vector3(0, 0.9, 0), Vector3(0.3, 0, 0), Vector3(0, 0, 0.3), Vector3(0, 0.9, 0), bark, bark)
-	for k in 6:
-		var y := 1.3 + k * 1.42
-		var r := 3.0 * (1.0 - k / 6.6)
-		var top := Vector3(0, y + 2.1, 0)
-		var c0 := low.lerp(high, k / 8.0)
-		var c1 := low.lerp(high, 0.35 + k / 9.0)
-		var n := 9
+	var n := 7
+	for k in 4:
+		var y := 1.5 + k * 1.95
+		var r := 3.0 * (1.0 - k / 4.9)
+		var top := Vector3(0, y + 2.9 - k * 0.12, 0)
+		var c0 := low.lerp(high, k / 5.0)
+		var c1 := low.lerp(high, 0.35 + k / 5.5)
 		var turn := rng.randf() * TAU
+		var core := Vector3(0, y - 1.0, 0)
 		for q in n:
 			var a := turn + TAU * q / n
 			var half := PI / n
-			var tip := Vector3(cos(a), 0, sin(a)) * r * rng.randf_range(0.88, 1.12) + Vector3(0, y - 0.35, 0)
-			var l := Vector3(cos(a - half), 0, sin(a - half)) * r * 0.62 + Vector3(0, y + 0.35, 0)
-			var rr := Vector3(cos(a + half), 0, sin(a + half)) * r * 0.62 + Vector3(0, y + 0.35, 0)
-			var core := Vector3(0, y - 1.0, 0)
+			var tip := Vector3(cos(a), 0, sin(a)) * r * rng.randf_range(0.95, 1.06) + Vector3(0, y - 0.35, 0)
+			var l := Vector3(cos(a - half), 0, sin(a - half)) * r * 0.76 + Vector3(0, y + 0.15, 0)
+			var rr := Vector3(cos(a + half), 0, sin(a + half)) * r * 0.76 + Vector3(0, y + 0.15, 0)
 			tri(st, top, l, tip, core, c0, c0, c1)
 			tri(st, top, tip, rr, core, c0, c1, c0)
-			if snowy and rng.randf() < 0.86:
-				# a patch of snow on the bough, its lower edge short of the bough's tip
+			if snowy:
+				# snow over the top of each skirt, its lower edge short of the points
 				var up := Vector3(0, 0.07, 0)
-				var s0 := top.lerp((l + rr) * 0.5, 0.12) + up
-				var s1 := top.lerp(tip, rng.randf_range(0.66, 0.84)) + up
-				tri(st, s0, top.lerp(l, 0.72) + up, s1, core, Color("#ffffff"), Color("#dfeaf6"), Color("#eef4fa"))
-				tri(st, s0, s1, top.lerp(rr, 0.72) + up, core, Color("#ffffff"), Color("#eef4fa"), Color("#dfeaf6"))
+				var s1 := top.lerp(tip, rng.randf_range(0.6, 0.78)) + up
+				tri(st, top + up, top.lerp(l, 0.62) + up, s1, core, Color("#ffffff"), Color("#dfeaf6"), Color("#eef4fa"))
+				tri(st, top + up, s1, top.lerp(rr, 0.62) + up, core, Color("#ffffff"), Color("#eef4fa"), Color("#dfeaf6"))
 	return st.commit()
 
 
@@ -441,9 +449,10 @@ func _cactus(low: Color, high: Color) -> Mesh:
 	return st.commit()
 
 
-## A flat-topped thorn tree: broad thin pads of leaves on a forked trunk.
+## A flat-topped thorn tree: broad thin pads of round lumps on a forked trunk.
 func _acacia(low: Color, high: Color) -> Mesh:
 	var st := _new_st()
+	var lumps := []
 	var bark := Color("#6a4038")
 	for k in 4:
 		var a := TAU * k / 4.0 + rng.randf_range(-0.4, 0.4)
@@ -452,10 +461,10 @@ func _acacia(low: Color, high: Color) -> Mesh:
 		tri(st, -w, w, head, Vector3(0, 9, 0), bark, bark, bark)
 		tri(st, -w, w, head, Vector3(0, -9, 0), bark, bark, bark)
 		var r := rng.randf_range(1.9, 2.6)
-		_blob(st, head, Vector3(r, 0.7, r), 0.16, low, high)
-		for q in 22:
-			var d := Vector3(rng.randfn(), rng.randf_range(0.0, 0.9), rng.randfn()).normalized()
-			_spray(st, head + d * Vector3(r, 0.7, r) * 0.95, d, rng.randf_range(0.4, 0.75), low.lerp(high, clampf(d.y * 0.7 + 0.4, 0.0, 1.0)))
+		for q in 4:
+			var b := a + TAU * q / 4.0
+			lumps.append([head + Vector3(cos(b), 0, sin(b)) * r * 0.55 + Vector3(0, rng.randf_range(-0.1, 0.2), 0), Vector3(1.0, 0.58, 1.0) * r * 0.56])
+	_florets(st, lumps, low, high)
 	return st.commit()
 
 
@@ -505,39 +514,33 @@ func _mound(r: Vector3) -> Mesh:
 	return st.commit()
 
 
-## A low bush: a few shaggy balls close to the ground (scrub, heather).
+## A low bush: a small cauliflower close to the ground (scrub, heather).
 func _bush(low: Color, high: Color) -> Mesh:
 	var st := _new_st()
-	for k in 3:
-		var a := TAU * k / 3.0 + rng.randf_range(-0.4, 0.4)
-		var c := Vector3(cos(a) * 0.65, 0.35, sin(a) * 0.65)
-		var r := rng.randf_range(0.65, 0.95)
-		_blob(st, c, Vector3(r, r * 0.75, r), 0.14, low, high)
-		for q in 9:
-			var d := Vector3(rng.randfn(), rng.randf_range(0.0, 1.4), rng.randfn()).normalized()
-			_spray(st, c + d * r * Vector3(1, 0.75, 1) * 0.95, d, rng.randf_range(0.2, 0.34), low.lerp(high, 0.4 + d.y * 0.6))
+	_florets(st, _dome(Vector3(0, 0.3, 0), Vector3(0.8, 0.55, 0.8), 5, 0.68), low, high)
 	return st.commit()
 
 
-## The undergrowth's bush: two shaggy balls, a fifth of a scrub bush's corners, for there are thousands.
+## The undergrowth's bush: four plain lumps, a quarter of a scrub bush's corners, for there are thousands.
 func _shrub(low: Color, high: Color) -> Mesh:
 	var st := _new_st()
-	for c: Array in [[Vector3(0, 0.45, 0), 0.95], [Vector3(0.85, 0.3, 0.35), 0.65]]:
-		var r: float = c[1]
-		var tint := func(y: float) -> Color: return low.lerp(high, clampf(y, 0.0, 1.0))
-		for k in 7:
-			var a0 := TAU * k / 7.0
-			var a1 := TAU * (k + 1) / 7.0
-			var d0 := Vector3(cos(a0), 0, sin(a0))
-			var d1 := Vector3(cos(a1), 0, sin(a1))
-			var top: Vector3 = c[0] + Vector3(0, r * 0.75, 0)
-			var w := [c[0] + d0 * r - Vector3(0, r * 0.3, 0), c[0] + d1 * r - Vector3(0, r * 0.3, 0), c[0] + d1 * r * 0.75 + Vector3(0, r * 0.45, 0), c[0] + d0 * r * 0.75 + Vector3(0, r * 0.45, 0)]
-			tri(st, w[0], w[1], w[2], c[0], low, low, tint.call(0.6))
-			tri(st, w[0], w[2], w[3], c[0], low, tint.call(0.6), tint.call(0.6))
-			tri(st, w[3], w[2], top, c[0], tint.call(0.6), tint.call(0.6), high)
-		for k in 11:
-			var d := Vector3(rng.randfn(), rng.randf_range(0.1, 1.3), rng.randfn()).normalized()
-			_spray(st, c[0] + d * r * Vector3(0.95, 0.7, 0.95), d, rng.randf_range(0.3, 0.5), tint.call(0.3 + d.y * 0.7))
+	var turn := rng.randf() * TAU
+	for k in 4:
+		var a := turn + TAU * k / 3.0
+		var r := 0.72 if k == 3 else rng.randf_range(0.52, 0.64)
+		var mid := Vector3(0, 0.62, 0) if k == 3 else Vector3(cos(a) * 0.66, 0.3, sin(a) * 0.66)
+		var top := mid + Vector3(0, r * 0.85, 0)
+		var warm := low.lerp(high, 0.62 if k == 3 else 0.42)
+		var tip := low.lerp(high, 1.0 if k == 3 else 0.8)
+		for q in 6:
+			var ds := []
+			for w in 2:
+				var b := a + TAU * (q + w) / 6.0
+				ds.append(Vector3(cos(b), 0, sin(b)) * r)
+			var v := [mid + ds[0] - Vector3(0, r * 0.25, 0), mid + ds[1] - Vector3(0, r * 0.25, 0), mid + ds[1] * 0.74 + Vector3(0, r * 0.5, 0), mid + ds[0] * 0.74 + Vector3(0, r * 0.5, 0)]
+			tri(st, v[0], v[1], v[2], mid, low, low, warm)
+			tri(st, v[0], v[2], v[3], mid, low, warm, warm)
+			tri(st, v[3], v[2], top, mid, warm, warm, tip)
 	return st.commit()
 
 
