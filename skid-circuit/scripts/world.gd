@@ -478,7 +478,9 @@ func _road_surface(parent: Node2D) -> void:
 		parent.add_child(_band_mesh(-t.half, t.half, always.call(th.road)))
 	if ice:
 		_ice_glaze(parent)
-	if _layer == 0:
+	if gravel:
+		_dirt_tracks(parent)
+	elif _layer == 0:
 		_worn_marks(parent)
 	for sg in [-1, 1]:
 		# kerbs only on the inside of the bends (Guillaume, 2026-12-06)
@@ -494,10 +496,9 @@ func _road_surface(parent: Node2D) -> void:
 
 ## Dirt stages: the whole road, from the grass on one side to the grass on the other, is one strip drawn by
 ## shaders/dirt_road.gdshader (Guillaume, 2026-12-25: "The dirt road could still be improved"; it was flat
-## stripes with ruled edges, like a carpet). Two wheel ruts a car apart (2026-12-07: "change the dirt layout to
-## have two tire tracks") that wander along the stage, fainter ones either side, loose stones and earth where
-## nobody drives, tufts of grass, and a ragged edge. It is lit in relief from the circuit's own sun, by shade of
-## colour alone: the road stays matt. Looks only: grip is unchanged.
+## stripes with ruled edges, like a carpet): packed ground where cars drive, loose stones and earth where nobody
+## does, and a ragged edge; the tracks on it are _dirt_tracks. It is lit in relief from the circuit's own sun, by
+## shade of colour alone: the road stays matt. Looks only: grip is unchanged.
 const DIRT_SHADER := preload("res://shaders/dirt_road.gdshader")
 const DIRT_TEX := preload("res://ground/dirt.webp")
 const DIRT_OUT := 4.5  # metres past the road's edge that the strip reaches: all grass by then
@@ -513,17 +514,17 @@ func _dirt_road(parent: Node2D) -> void:
 	var ph := float(hash(t.def.id.trim_suffix("-r")) % 1000)
 	# whole loops round the lap, so nothing breaks at the start line
 	var stretch := roundf(t.n * t.ds / DIRT_LOOP) * DIRT_LOOP / t.n
-	# the ruts' middle leans to where cars drive, and wanders
-	var ruts := PackedFloat32Array()
+	# the packed ground leans to where cars drive, and wanders
+	var mids := PackedFloat32Array()
 	for i in t.n:
 		var a := TAU * i / t.n
-		ruts.append(clampf(t.line_d[i] * 0.45 + sin(a * 9.0 + ph) * 0.7 + sin(a * 23.0 + ph * 2.0) * 0.35, -t.half * 0.6, t.half * 0.6))
+		mids.append(clampf(t.line_d[i] * 0.45 + sin(a * 9.0 + ph) * 0.7 + sin(a * 23.0 + ph * 2.0) * 0.35, -t.half * 0.6, t.half * 0.6))
 	var wide := t.half + DIRT_OUT
 	var corner := func(i: int, k: int, along: float) -> void:
 		var o := lerpf(-wide, wide, float(k) / DIRT_COLS)
 		verts.append(t.pos(i, o))
 		uvs.append(Vector2(o, along * stretch))
-		cols.append(Color(ruts[i] / t.half * 0.5 + 0.5, t.nx[i] * 0.5 + 0.5, t.ny[i] * 0.5 + 0.5))
+		cols.append(Color(mids[i] / t.half * 0.5 + 0.5, 0.0, 0.0))
 	for i in t.n:
 		if _layer >= 0 and t.over[i] != _layer:
 			if _layer == 1 or (t.over[(i + 1) % t.n] != 0 and t.over[(i - 1 + t.n) % t.n] != 0):
@@ -555,6 +556,136 @@ func _dirt_road(parent: Node2D) -> void:
 	mat.set_shader_parameter("green", theme.get("green", 0.0))
 	mat.set_shader_parameter("throw", (theme.sun as Vector2).normalized())
 	mi.material = mat
+	parent.add_child(mi)
+
+
+## The tracks past cars left on a dirt road (Guillaume, 2026-12-25, about two ruts that ran all round the lap:
+## "awkward. They should be scattered around the apex" as on tarmac, "more pronounced", and seen between the bends
+## too; then "they should focus on apex but scatter in between"). Every past car has its own way round the whole
+## lap: all of them close to each clipping post, and anywhere across the road between, so the tracks draw together
+## at each apex and fan out and cross after it. Sliding, all four wheels cut a track of their own; straight on, the
+## front ones run in the rear ones'. Each is a groove: a
+## dark bed, and the wall that faces the sun lit. Seeded by the track id. Looks only.
+const DIRT_PASSES := 7  # cars whose tracks run the whole lap
+const DIRT_SLIDES := 5  # and more that only show for a stretch of each bend, round its clipping post
+const TRACK_STEP := 2  # samples per piece of track
+
+
+func _dirt_tracks(parent: Node2D) -> void:
+	var t := track
+	var n := t.n
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(str(t.def.id) + ":tracks")
+	var dark := (theme.road as Color).lerp(theme.sand, 0.6).darkened(0.4)
+	var pale := (theme.road as Color).lightened(0.3)
+	var throw := (theme.sun as Vector2).normalized()
+	var lim := t.half - 0.5
+	var steps := n / TRACK_STEP
+	var verts := PackedVector2Array()
+	var cols := PackedColorArray()
+	var idx := PackedInt32Array()
+	for p in DIRT_PASSES + DIRT_SLIDES:
+		var short := p >= DIRT_PASSES
+		var shown := PackedFloat32Array()
+		shown.resize(steps)
+		shown.fill(0.0 if short else 1.0)
+		# where this car was across the road at a few places round the lap: [sample, metres across]
+		var knots := []
+		var slide := PackedFloat32Array()  # how sideways it was, + to the right
+		slide.resize(steps + 1)
+		for z: Dictionary in Drift.zones(t):
+			var dir: float = z.dir
+			var into: int = (z.apex - z.start + n) % n
+			var out: int = (z.end - z.apex + n) % n
+			var early := roundi(rng.randf_range(6.0, 26.0) / t.ds)
+			var late := roundi(rng.randf_range(6.0, 26.0) / t.ds)
+			var miss := pow(rng.randf(), 1.5) * 2.6
+			knots.append([z.apex - into - early, rng.randf_range(-0.85, 0.6) * dir * t.half])
+			knots.append([z.apex + roundi(rng.randf_range(-7.0, 7.0) / t.ds), dir * (t.half - 1.3 - miss)])
+			knots.append([z.apex + out + late, rng.randf_range(-0.85, 0.6) * dir * t.half])
+			# a long bend is not one arc: the car drifts in and out along it
+			for side in [-1, 1]:
+				var q := roundi(rng.randf_range(22.0, 36.0) / t.ds)
+				while q < (into if side < 0 else out):
+					knots.append([z.apex + side * q, dir * rng.randf_range(-0.75, 0.75) * t.half])
+					q += roundi(rng.randf_range(20.0, 36.0) / t.ds)
+			if short:
+				var mid: int = z.apex + roundi(rng.randf_range(-22.0, 18.0) / t.ds)
+				var reach := roundi(rng.randf_range(11.0, 26.0) / t.ds)
+				for q in range(-reach, reach + 1):
+					shown[posmod(mid + q, n) / TRACK_STEP % steps] = minf(1.0, 2.0 * (1.0 - absf(q) / reach))
+			var angle := rng.randf_range(0.6, 1.2) * dir
+			for q in range(-into - early, out + late + 1):
+				var k := posmod(z.apex + q, n) / TRACK_STEP
+				var u := float(q + into + early) / (into + early + out + late)
+				slide[k] = angle * minf(1.0, sin(u * PI) * 1.6)
+		for k in 6:  # and somewhere on the straights
+			knots.append([rng.randi() % n, rng.randf_range(-0.8, 0.8) * t.half])
+		for k in knots:
+			k[0] = posmod(k[0], n)
+		var fixed := knots.slice(0, -6)
+		var room := roundi(30.0 / t.ds)
+		knots = fixed + knots.slice(-6).filter(func(k: Array) -> bool:
+			return fixed.all(func(f: Array) -> bool: return absi(posmod(k[0] - f[0] + n / 2, n) - n / 2) > room))
+		knots.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+		var line := PackedFloat32Array()
+		line.resize(steps + 1)
+		for k in knots.size():
+			var a: Array = knots[k]
+			var b: Array = knots[(k + 1) % knots.size()]
+			var gap := posmod(b[0] - a[0], n)
+			for q in gap:
+				if (a[0] + q) % n % TRACK_STEP == 0:
+					line[(a[0] + q) % n / TRACK_STEP] = lerpf(a[1], b[1], smoothstep(0.0, 1.0, float(q) / gap))
+		# no kinks where two knots fell close together
+		for again in 3:
+			var sharp := line.duplicate()
+			var r := roundi(4.0 / t.ds / TRACK_STEP)
+			for k in steps:
+				var sum := 0.0
+				for q in range(-r, r + 1):
+					sum += sharp[posmod(k + q, steps)]
+				line[k] = sum / (2 * r + 1)
+		var depth := rng.randf_range(0.5, 1.0)
+		var ph := rng.randf() * 100.0
+		for wheel in 4:
+			var front := wheel >= 2
+			var side := -0.8 if wheel % 2 == 0 else 0.8
+			var w := rng.randf_range(0.17, 0.25)
+			var before := -1
+			for k in steps + 1:
+				var i := (k % steps) * TRACK_STEP
+				var s := slide[k % steps]
+				var sideways := minf(absf(s), 1.0)
+				# worn away in places, deepest where it slid
+				var a := shown[k % steps] * depth * (0.55 + 0.45 * sideways) * clampf(0.7 + 0.4 * sin(k * 0.13 + ph + wheel) + 0.3 * sin(k * 0.043 + ph * 1.7), 0.0, 1.0)
+				if front:
+					a *= smoothstep(0.25, 0.7, sideways) * 0.8
+				if a < 0.02 or (_layer >= 0 and t.over[i] != _layer):
+					before = -1
+					continue
+				var o := clampf(line[k % steps] + side + (s * 1.3 if front else 0.0), -lim, lim)
+				# across the groove: its bed, and either side the wall, pale if it faces the sun
+				var sun := t.nx[i] * throw.x + t.ny[i] * throw.y
+				var at := verts.size()
+				for e in [[-2.6, pale, 0.0], [-1.5, pale, 0.75 * maxf(0.0, -sun)], [-0.8, dark, 0.85], [0.8, dark, 0.85], [1.5, pale, 0.75 * maxf(0.0, sun)], [2.6, pale, 0.0]]:
+					verts.append(t.pos(i, o + e[0] * w))
+					cols.append(Color(e[1], e[2] * a))
+				if before >= 0:
+					for c in 5:
+						idx.append_array([before + c, before + c + 1, at + c + 1, before + c, at + c + 1, at + c])
+				before = at
+	if idx.is_empty():
+		return
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_COLOR] = cols
+	arr[Mesh.ARRAY_INDEX] = idx
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var mi := MeshInstance2D.new()
+	mi.mesh = m
 	parent.add_child(mi)
 
 
@@ -638,8 +769,8 @@ func _ice_glaze(parent: Node2D) -> void:
 ## years"). Through every judged bend (Drift.zones, so they meet its clipping post) ten past
 ## slides, each with its own turn-in, apex distance from the post (a few clipped it, most did not),
 ## exit and angle, so they fan out and cross instead of drawing one line. Every mark is a soft strip,
-## faint, broken up along its length; a wide rubbered haze sits under them. Rubber on tarmac, grooves
-## on dirt, scratches on ice. Seeded by the track id: a track always wears the same marks.
+## faint, broken up along its length; a wide rubbered haze sits under them. Rubber on tarmac,
+## scratches on ice; dirt has its own (_dirt_tracks). Seeded by the track id: a track always wears the same marks.
 ## Looks only: the sim's grip ignores them.
 const WORN_PASSES := 10
 const WORN_STEP := 2  # samples per strip segment
@@ -655,9 +786,7 @@ func _worn_marks(parent: Node2D) -> void:
 	rng.seed = hash(str(t.def.get("id", "")) + ":worn")
 	var col: Color = theme.get("skid", Color(0.09, 0.09, 0.1))
 	var strength := 1.5
-	if gravel:
-		strength = 2.3  # grooves read paler on dirt, among its ruts
-	elif ice:
+	if ice:
 		strength = 1.7
 	var verts := PackedVector2Array()
 	var cols := PackedColorArray()

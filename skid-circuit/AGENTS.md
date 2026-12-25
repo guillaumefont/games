@@ -101,9 +101,12 @@ physics, drafting, road dirt".
   (`Crowd.watch` hands the shader the cars' positions each frame). About 350 people a track, built in ~10 ms.
 - **Dirt roads** (Guillaume, 2026-12-07: "change the dirt layout to have two tire tracks"; 2026-12-25: "The dirt
   road could still be improved": it was flat stripes with ruled edges). `World._dirt_road` lays one strip from grass
-  to grass, drawn by `shaders/dirt_road.gdshader`: two ruts a car apart that wander (with fainter pairs either side),
-  packed dusty ground round them, stones and clods where nobody drives, broken strips of grass (theme `green`, none
-  in the quarry), a ragged bank of earth for an edge. `tools/ground/dirt.py` makes the tiling close-up
+  to grass, drawn by `shaders/dirt_road.gdshader`: packed dusty ground where cars drive,
+  stones and clods where nobody does, tufts of grass at the sides (theme `green`, none in the quarry), a ragged bank
+  of earth for an edge. The tracks on it are `World._dirt_tracks`: two ruts all round the lap were "awkward. They should
+  be scattered around the apex" as on tarmac, "more pronounced", and seen between bends too (Guillaume, 2026-12-25), then "focus on
+  apex but scatter in between": each past car has its own way round the lap, close to every clipping post and anywhere
+  between them, plus extra slides round each clipping post, every track a lit groove. `tools/ground/dirt.py` makes the tiling close-up
   (`ground/dirt.webp`: slopes and stones), lit from the theme's `sun`: shades of its own colour only, the road stays
   matt. Tyre marks on dirt are grooves with a lit lip (`SkidChunk.lip`). Looks only: grip and the baked light are
   unchanged.
