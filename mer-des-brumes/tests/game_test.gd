@@ -189,7 +189,7 @@ func game() -> void:
 	check(g.hud.action_labels().has("Entrer au port"), "the port can be entered from the jetty")
 
 	# the joystick: appears under the thumb, its direction is the heading and its reach the speed
-	var c := Vector2(360, 900)
+	var c := Vector2(360, 500)
 	touch(c, true)
 	await process_frame
 	check(g.hud.joy_active, "a thumb on the sea shows the joystick")
@@ -247,7 +247,7 @@ func game() -> void:
 		e.v = 0
 		g.step(1.0 / 60)
 	check(g.s.balls == balls and g.balls.is_empty(), "connected: the ship never fires by itself")
-	check(g.hud._aim.visible and g.can_aim(), "the green aim stick shows in a fight")
+	check(g.hud._aim.visible and not g.hud._aim.off and g.can_aim(), "the green aim stick is ready in a fight")
 	# aim at the enemy (12 m to +x = right on screen) and let go
 	var ac := g.hud.aim_center()
 	touch(ac, true)
@@ -344,9 +344,9 @@ func game() -> void:
 	await process_frame
 	check(g.s.balls == balls, "letting go in the middle cancels the shot")
 	# two thumbs: one steers while the other aims
-	finger(0, Vector2(200, 700), true)
+	finger(0, Vector2(200, 500), true)
 	finger(1, ac, true)
-	finger(0, Vector2(290, 700), false, true)
+	finger(0, Vector2(290, 500), false, true)
 	finger(1, ac + Vector2(Hud.AIM_R, 0), false, true)
 	await process_frame
 	check(g.hud.joy_active and g.hud.aim_active, "two fingers: steering and aiming together")
@@ -354,7 +354,7 @@ func game() -> void:
 	finger(1, ac + Vector2(Hud.AIM_R, 0), false)
 	await process_frame
 	check(g.hud.joy_active and not g.hud.aim_active and g.s.balls == balls - 1, "lifting the aiming finger fires, the other still steers")
-	finger(0, Vector2(290, 700), false)
+	finger(0, Vector2(290, 500), false)
 	await process_frame
 	check(not g.hud.joy_active, "and the steering finger lifts")
 	g.isles = isles_saved
@@ -370,10 +370,10 @@ func game() -> void:
 		g.step(1.0 / 60)
 	check(g.s.balls < balls, "disconnected: the ship fires on its own")
 	check(absf(g.P.v) > 0.5, "and manoeuvres on its own")
-	check(not g.hud._aim.visible, "no green stick while away")
+	check(g.hud._aim.off, "the green stick is off while away")
 	g._notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
 	g.step(1.0 / 60)
-	check(g.connected and g.hud._aim.visible, "back in the game: the guns are yours again")
+	check(g.connected and not g.hud._aim.off, "back in the game: the guns are yours again")
 	g.P.rl = {}
 	balls = g.s.balls
 	for i in 120:
@@ -493,6 +493,131 @@ func game() -> void:
 	await process_frame
 
 
+## Both sticks are on screen and usable at any time at sea, outside a fight too (2026-12-25).
+func always_ready() -> void:
+	print("sticks always ready")
+	var g := make_game()
+	await process_frame
+	clear_sea(g)
+	g.isles = []
+	g.P.node.position = Vector3(100, 0, -120)
+	g.P.h = 0
+	g.throttle = 0
+	g.step(1.0 / 60)
+	check(g.combat.is_empty() and g.hud._aim.visible and g.hud._hook.visible, "both sticks show while sailing, no enemy around")
+	check(not g.hud._aim.off and g.hud._hook.off, "the guns are ready; the grapple isn't bought: faded")
+	# the faded purple stick says where to get the grapple, and doesn't steer
+	var hc := g.hud.hook_center()
+	var said := g.hud._toasts.get_child_count()
+	touch(hc, true)
+	await process_frame
+	check(not g.hud.hook_active and not g.hud.joy_active and g.hud._toasts.get_child_count() > said, "touching it tells where to buy one")
+	touch(hc, false)
+	# a shot at the empty sea
+	var ac := g.hud.aim_center()
+	var balls: int = g.s.balls
+	await flick(ac, Vector2(-Hud.AIM_R, 0))
+	check(g.s.balls == balls - 1 and not g.balls.is_empty() and g.combat.is_empty(), "the guns fire at the empty sea, no fight starts")
+	run(g, 1)
+	check(g.balls.is_empty(), "and the balls fall in the water")
+	run(g, float(g.P.st.reload) + 0.5)
+	await flick(ac, Vector2(0, -Hud.AIM_R))
+	await flick(ac, Vector2(0, -Hud.AIM_R))
+	check(g.s.balls <= balls - 2, "the guns reload outside a fight")
+	g.s.balls = 0
+	g.P.rl = {}
+	var flying := g.balls.size()
+	await flick(ac, Vector2(-Hud.AIM_R, 0))
+	check(g.balls.size() == flying and g.s.balls == 0, "no ball left: no shot, and no crash")
+	g.s.balls = 20
+	run(g, 1)
+	# a shot at a ship starts the fight
+	var e: Game.Boat = g.enemies[0]
+	e.offline = true
+	e.node.position = g.P.pos() + Vector3(14, 0, 0)
+	g.P.rl = {}
+	g.step(1.0 / 60)
+	await flick(ac, Vector2(Hud.AIM_R, 0))
+	check(g.combat and g.combat.e == e and g.combat.mode == "fight", "shooting at a ship starts the fight")
+	g.end_combat()
+	# and so does the grapple
+	g.s.hook = true
+	g.s.crew = {"sabre": 2, "pistolet": 0, "fusil": 0, "grenade": 0}
+	e.node.position = g.P.pos() + Vector3(8, 0, 0)
+	g.step(1.0 / 60)
+	check(not g.hud._hook.off, "bought: the purple stick is ready while sailing")
+	await flick(hc, Vector2(reach(g, e.xz().distance_to(g.P.xz())), 0))
+	run(g, 0.6)
+	check(g.combat.has("board") and g.combat.e == e, "the grapple catches a ship outside a fight")
+	g.queue_free()
+	await process_frame
+
+
+## Pushes a stick and lets go.
+func flick(c: Vector2, d: Vector2) -> void:
+	touch(c, true)
+	touch(c + d, true, true)
+	await process_frame
+	touch(c + d, false)
+	await process_frame
+
+
+## The game is laid out for a phone held sideways, and nothing covers the sticks.
+func landscape() -> void:
+	print("landscape")
+	check(ProjectSettings.get_setting("display/window/handheld/orientation") == DisplayServer.SCREEN_SENSOR_LANDSCAPE, "the phone app is in landscape")
+	var before := root.size
+	var g := make_game()
+	g.s.maps = 3
+	for sz in [Vector2i(1280, 720), Vector2i(2340, 1080), Vector2i(1024, 768), Vector2i(540, 1170)]:
+		root.size = sz
+		await process_frame
+		await process_frame
+		clear_sea(g)
+		g.enemies[0].node.position = g.P.pos() + Vector3(15, 0, 0)
+		g.enemies[0].name = "Barbe-Rousse le Terrible"
+		g.step(1.0 / 60)
+		await process_frame
+		await process_frame
+		var h := g.hud
+		var view := Rect2(Vector2.ZERO, h.root.size)
+		var a := stick_box(h.aim_center())
+		var k := stick_box(h.hook_center())
+		check(view.encloses(a) and view.encloses(k) and not a.intersects(k), "%s: both sticks whole on screen, apart" % sz)
+		check(h._aim.position == h.aim_center() and h._hook.position == h.hook_center(), "%s: drawn where they are touched" % sz)
+		var clear := true
+		for c: Control in h._actions.get_children() + [h._hud_panel, h._gauge, h._board, h._prompt]:
+			var rc := c.get_global_rect()
+			if rc.intersects(a) or rc.intersects(k) or not view.encloses(rc):
+				clear = false
+				print("    in the way: ", c, " ", rc)
+		check(h._actions.get_child_count() == 3 and clear, "%s: no panel or button over them" % sz)
+		h.open_port()
+		await process_frame
+		await process_frame
+		for t in ["coffre", "bateau", "equipage", "base"]:
+			h._tab = t
+			h.refresh_port()
+			await process_frame
+			await process_frame
+			var sheet: Control = h._port.get_node("Sheet")
+			check(view.encloses(sheet.get_global_rect()) and h._scroll.size.y > 300, "%s: the port fits, tab %s" % [sz, t])
+		check(h._port_wide == (sz.x > sz.y), "%s: the port follows the screen's shape" % sz)
+		h.close_port()
+	root.size = before
+	await process_frame
+	await process_frame
+	# a camera notch on the left, a gesture bar at the bottom
+	var ins := Hud.insets(Rect2(100, 0, 2240, 1040), Vector2(2340, 1080), Vector2(1560, 720))
+	check(ins.is_equal_approx(Vector4(100 / 1.5, 0, 0, 40 / 1.5)), "the phone's notch is kept clear")
+	g.queue_free()
+	await process_frame
+
+
+func stick_box(c: Vector2) -> Rect2:
+	return Rect2(c - Vector2.ONE * Hud.AIM_R, Vector2.ONE * Hud.AIM_R * 2)
+
+
 ## The purple grapple stick and the boarding.
 func boarding() -> void:
 	print("boarding")
@@ -510,10 +635,10 @@ func boarding() -> void:
 	e.v = 0
 	g.start_combat(e, "fight")
 	g.step(1.0 / 60)
-	check(g.hud._aim.visible and not g.hud._hook.visible, "no grapple bought: no purple stick")
+	check(not g.hud._aim.off and g.hud._hook.visible and g.hud._hook.off, "no grapple bought: the purple stick shows, faded")
 	g.s.hook = true
 	g.step(1.0 / 60)
-	check(g.hud._hook.visible and g.hud._aim.visible, "in a fight: the purple grapple stick shows with the green one")
+	check(not g.hud._hook.off and not g.hud._aim.off, "grapple bought: both sticks are ready")
 	var men: Array = g.P.node.get_meta("men")
 	check(men.size() == Rules.crew_count(g.s) + 1, "the whole crew and the captain stand on deck")
 	var hc := g.hud.hook_center()
@@ -545,7 +670,7 @@ func boarding() -> void:
 	check(g.hooks.size() == 1, "letting go throws the grapple")
 	run(g, 0.5)
 	check(g.combat.has("board"), "the grapple catches: boarding")
-	check(not g.hud._aim.visible and not g.hud._hook.visible and g.hud._board.visible, "no sticks at a boarding, the melee shows")
+	check(g.hud._aim.visible and g.hud._hook.visible and g.hud._aim.off and g.hud._hook.off and g.hud._board.visible, "at a boarding the sticks stay on screen, faded, and the melee shows")
 	check(g.boarders.size() > 0 and g.boarders_across() == 0, "our men line up to cross the rope")
 	check(g.cam_zoom < 0.9, "the camera comes in on the boarding")
 	run(g, 0.9)
@@ -815,6 +940,8 @@ func _initialize() -> void:
 	print("Mer des Brumes game test")
 	rules()
 	await game()
+	await always_ready()
+	await landscape()
 	await boarding()
 	await fleet()
 	await fight_view()

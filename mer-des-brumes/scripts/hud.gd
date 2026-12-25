@@ -1,7 +1,8 @@
 class_name Hud
 extends CanvasLayer
 ## The interface: glass HUD (hull, coins, coffre, maps, balls), speed gauge, the joystick
-## that appears under the thumb, the green aim stick and the purple grapple stick in a fight,
+## that appears under the thumb, the green aim stick and the purple grapple stick (always on
+## screen, one above the other under the right thumb),
 ## the boarding melee, edge arrows, enemy labels, toasts, the attack prompt and the
 ## parchment port with its 3D shipyard preview. Built in code.
 
@@ -20,6 +21,8 @@ const AIM_DEAD := 0.2
 const AIM_GREEN := Color8(0x5f, 0xd0, 0x6a)
 const HOOK_PURPLE := Color8(0xa0, 0x5c, 0xe0)
 const NO_ID := -99
+## Room kept at the sides of the screen's bottom for the sticks (landscape).
+const SIDE := 250.0
 const MOUSE_ID := -10
 
 var game: Game
@@ -33,19 +36,20 @@ var joy_mag := 0.0
 var aim_active := false
 var aim_vec := Vector2.ZERO
 var aim_mag := 0.0
-var aim_shown := false
+var aim_on := false   # usable now (always shown; faded when it isn't)
 var _joy_id := NO_ID
 var _aim_id := NO_ID
 var _aim: Aim
-## The purple grapple stick (bottom left): same handling, releasing throws the grapple.
+## The purple grapple stick (above the green one): same handling, releasing throws the grapple.
 var hook_active := false
 var hook_vec := Vector2.ZERO
 var hook_mag := 0.0
-var hook_shown := false
+var hook_on := false
 var _hook_id := NO_ID
 var _hook: Aim
 var _board: BoardView
 var _prompt_buttons: HBoxContainer
+var _in := Vector4.ZERO   # the notch and corners (see insets)
 
 var f_body: Font
 var f_bold: Font
@@ -77,6 +81,11 @@ var _tabs := {}
 var _money := {}
 var _body: VBoxContainer
 var _scroll: ScrollContainer
+var _side: PanelContainer
+var _port_wide := false
+var _port_money: HBoxContainer
+var _port_head: HBoxContainer
+var _port_column: VBoxContainer
 var _pv_idx := 0
 var _pv_vp: SubViewport
 var _pv_cam: Camera3D
@@ -230,13 +239,19 @@ class Joy:
 		draw_circle(knob, 36, Color(0.95, 0.97, 0.95, 0.75))
 
 
-## The green aim stick, bottom right while fighting: drag toward where the guns should point.
+## The green aim stick, bottom right: drag toward where the guns should point.
 class Aim:
 	extends Control
 	var knob := Vector2.ZERO
 	var held := false
 	var color := Hud.AIM_GREEN
 	var hook := false
+	## Can't be used right now (boarding, sunk) or not bought yet: faded.
+	var off := false:
+		set(v):
+			if v != off:
+				off = v
+				modulate.a = 0.4 if v else 1.0
 
 	func _draw() -> void:
 		var g := color
@@ -310,6 +325,8 @@ func _ready() -> void:
 	_build_hud()
 	_build_prompt()
 	_build_port()
+	_layout()
+	root.resized.connect(_layout)
 
 
 func _font(file: String, weight: int) -> Font:
@@ -373,13 +390,13 @@ func _build_touch() -> void:
 	root.add_child(_joy)
 	_aim = Aim.new()
 	_aim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_aim.visible = false
+	_aim.name = "AimStick"
 	root.add_child(_aim)
 	_hook = Aim.new()
 	_hook.color = HOOK_PURPLE
 	_hook.hook = true
 	_hook.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hook.visible = false
+	_hook.name = "HookStick"
 	root.add_child(_hook)
 
 
@@ -398,18 +415,66 @@ func _on_touch(ev: InputEvent) -> void:
 		_drag(MOUSE_ID, ev.position)
 
 
+## The game is played in landscape; a window taller than wide (a browser on an upright phone)
+## still works, with the bottom buttons under the sticks.
+func wide() -> bool:
+	return root.size.x >= root.size.y
+
+
+## What a phone's camera notch and rounded corners take from each side of the screen, in the
+## interface's units: (left, top, right, bottom).
+static func insets(safe: Rect2, window: Vector2, view: Vector2) -> Vector4:
+	if window.x <= 0 or window.y <= 0 or not safe.has_area():
+		return Vector4.ZERO
+	var k := view / window
+	return Vector4(maxf(0, safe.position.x) * k.x, maxf(0, safe.position.y) * k.y,
+		maxf(0, window.x - safe.end.x) * k.x, maxf(0, window.y - safe.end.y) * k.y)
+
+
+## Both sticks sit under the right thumb, the left one steers: the green one in the corner,
+## the purple one above it.
 func aim_center() -> Vector2:
-	var sz := root.size
-	return Vector2(sz.x - 130, sz.y - 250)
+	return Vector2(root.size.x - _in.z - 140, root.size.y - _in.w - (140 if wide() else 280))
 
 
 func hook_center() -> Vector2:
-	return Vector2(130, root.size.y - 250)
+	return aim_center() - Vector2(0, 220)
+
+
+## Places everything for the screen's size and shape.
+func _layout() -> void:
+	_in = insets(Rect2(DisplayServer.get_display_safe_area()), Vector2(DisplayServer.window_get_size()), root.size) if OS.has_feature("mobile") else Vector4.ZERO
+	var w := wide()
+	_hud_panel.position = Vector2(20 + _in.x, 20 + _in.y)
+	_gauge.offset_left = -170 - _in.z
+	_gauge.offset_right = -14 - _in.z
+	_gauge.offset_top = 14 + _in.y
+	_gauge.offset_bottom = 170 + _in.y
+	# the messages: between the ship's panel and the gauge, or under them
+	_toasts.offset_left = (410 if w else 20) + _in.x
+	_toasts.offset_right = -(180 if w else 20) - _in.z
+	_toasts.offset_top = (20 if w else 210) + _in.y
+	# the bottom of the screen: its middle in landscape, clear of the sticks
+	var l := (SIDE if w else 20.0) + _in.x
+	var r := (SIDE if w else 20.0) + _in.z
+	for k in [[_actions, 100, 30], [_board, 260 if w else 290, 160 if w else 190], [_hint, 210, 120]]:
+		var c: Control = k[0]
+		c.offset_left = l
+		c.offset_right = -r
+		c.offset_top = -float(k[1]) - _in.w
+		c.offset_bottom = -float(k[2]) - _in.w
+	if not w:
+		_hint.offset_right = -SIDE - _in.z   # upright, the sticks stand beside the hint
+	_aim.position = aim_center()
+	_hook.position = hook_center()
+	_layout_port()
 
 
 func _press(id: int, pos: Vector2, pressed: bool) -> void:
 	if pressed:
-		if aim_shown and _aim_id == NO_ID and pos.distance_to(aim_center()) < AIM_R * 1.3:
+		if _aim_id == NO_ID and pos.distance_to(aim_center()) < AIM_R * 1.3:
+			if not aim_on:
+				return
 			_aim_id = id
 			aim_active = true
 			aim_vec = Vector2.ZERO
@@ -418,7 +483,11 @@ func _press(id: int, pos: Vector2, pressed: bool) -> void:
 			_aim.knob = Vector2.ZERO
 			_aim.queue_redraw()
 			_drag(id, pos)
-		elif hook_shown and _hook_id == NO_ID and pos.distance_to(hook_center()) < AIM_R * 1.3:
+		elif _hook_id == NO_ID and pos.distance_to(hook_center()) < AIM_R * 1.3:
+			if not hook_on:
+				if aim_on and not game.s.hook:
+					toast("Pas encore de grappin : achetez-le au port, onglet Équipage (%s pièces)." % Rules.fmt(Rules.HOOK_COST))
+				return
 			_hook_id = id
 			hook_active = true
 			hook_vec = Vector2.ZERO
@@ -578,10 +647,7 @@ func _build_hud() -> void:
 		_edges[k[0]] = e
 	# toasts, under the HUD
 	_toasts = VBoxContainer.new()
-	_toasts.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_toasts.offset_top = 210
-	_toasts.offset_left = -310
-	_toasts.offset_right = 310
+	_toasts.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	_toasts.alignment = BoxContainer.ALIGNMENT_BEGIN
 	_toasts.add_theme_constant_override("separation", 10)
 	_toasts.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -589,24 +655,17 @@ func _build_hud() -> void:
 	# context buttons at the bottom
 	_actions = HFlowContainer.new()
 	_actions.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	_actions.offset_left = 20
-	_actions.offset_right = -20
-	_actions.offset_top = -170
-	_actions.offset_bottom = -40
+	_actions.grow_vertical = Control.GROW_DIRECTION_BEGIN   # a second row goes above the first
 	_actions.alignment = FlowContainer.ALIGNMENT_CENTER
 	_actions.last_wrap_alignment = FlowContainer.LAST_WRAP_ALIGNMENT_CENTER
 	_actions.add_theme_constant_override("h_separation", 12)
 	_actions.add_theme_constant_override("v_separation", 12)
 	_actions.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_actions)
-	_hint = _label("Posez le pouce et glissez : la direction donne le cap, la distance donne la vitesse. En combat, visez avec le joystick vert et lâchez pour tirer.", 21, f_body, Color(FOAM, 0.92))
+	_hint = _label("Posez le pouce et glissez : la direction donne le cap, la distance donne la vitesse. Visez avec le joystick vert et lâchez pour tirer.", 21, f_body, Color(FOAM, 0.92))
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	_hint.offset_left = 60
-	_hint.offset_right = -60
-	_hint.offset_top = -300
-	_hint.offset_bottom = -190
 	_hint.add_theme_color_override("font_shadow_color", Color(0.08, 0.13, 0.15, 0.55))
 	_hint.add_theme_constant_override("shadow_offset_y", 2)
 	root.add_child(_hint)
@@ -642,10 +701,6 @@ func _build_prompt() -> void:
 	_board.font = f_bold
 	_board.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_board.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	_board.offset_left = 20
-	_board.offset_right = -20
-	_board.offset_top = -290
-	_board.offset_bottom = -190
 	_board.visible = false
 	root.add_child(_board)
 
@@ -780,25 +835,24 @@ func update(dt: float) -> void:
 	var foe: Game.Boat = game.combat.e if game.combat and game.combat.e.state != "sink" else null
 	_edge("foe", foe.pos() if foe else Vector3.ZERO, foe.name if foe else "", open)
 	_update_labels(open)
-	aim_shown = game.can_aim()
-	if not aim_shown and aim_active:
+	# the sticks never leave the screen (2026-12-25); they fade when they can't act
+	aim_on = game.can_aim()
+	if not aim_on and aim_active:
 		_aim_end(false)
-	_aim.visible = aim_shown
-	hook_shown = game.can_grapple()
-	if not hook_shown and hook_active:
+	_aim.off = not aim_on
+	hook_on = game.can_grapple()
+	if not hook_on and hook_active:
 		_hook_end(false)
-	_hook.visible = hook_shown
-	_hook.position = hook_center()
+	_hook.off = not hook_on
 	var board: bool = game.combat.has("board")
 	_board.visible = board and not open
 	if board:
 		_board.mine = game.combat.board.mine
 		_board.theirs = game.combat.board.theirs
 		_board.queue_redraw()
-	if aim_shown and _hint:
+	if game.combat and _hint:
 		_hint.visible = false
-	_aim.position = aim_center()
-	if open and _tab == "bateau":
+	if open and _tab in ["bateau", "equipage"]:
 		_spin_preview(dt)
 
 
@@ -810,22 +864,24 @@ func _edge(k: String, target: Vector3, text: String, hide: bool) -> void:
 		return
 	var W := root.size.x
 	var H := root.size.y
-	var pad := 64.0
-	var top := 230.0
-	var bot := 210.0
+	# clear of the panel, the gauge, the sticks and the buttons
+	var pad := 64.0 + _in.x
+	var right := (SIDE if wide() else 64.0) + _in.z
+	var top := (190.0 if wide() else 230.0) + _in.y
+	var bot := (170.0 if wide() else 210.0) + _in.w
 	var cam := game.camera
 	var sp := cam.unproject_position(target)
-	if not cam.is_position_behind(target) and sp.x > pad and sp.x < W - pad and sp.y > top and sp.y < H - bot:
+	if not cam.is_position_behind(target) and sp.x > pad and sp.x < W - right and sp.y > top and sp.y < H - bot:
 		el.visible = false
 		return
 	var pp := game.P.pos()
 	var a := atan2(target.x - pp.x, -(target.z - pp.z))
 	var u := Vector2(sin(a), -cos(a))
-	var c := Vector2(W / 2, H / 2)
+	var c := Vector2((pad + W - right) / 2, (top + H - bot) / 2)
 	var kx := INF
 	var ky := INF
 	if u.x > 1e-4:
-		kx = (W - pad - c.x) / u.x
+		kx = (W - right - c.x) / u.x
 	elif u.x < -1e-4:
 		kx = (pad - c.x) / u.x
 	if u.y > 1e-4:
@@ -971,15 +1027,12 @@ func _build_port() -> void:
 	psb.shadow_size = 24
 	sheet.add_theme_stylebox_override("panel", psb)
 	sheet.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	sheet.offset_left = 18
-	sheet.offset_right = -18
-	sheet.offset_top = 40
-	sheet.offset_bottom = -40
 	_port.add_child(sheet)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
 	sheet.add_child(v)
 	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 30)
 	v.add_child(head)
 	var tv := VBoxContainer.new()
 	tv.add_theme_constant_override("separation", -6)
@@ -1012,6 +1065,9 @@ func _build_port() -> void:
 	var money := HBoxContainer.new()
 	money.add_theme_constant_override("separation", 30)
 	v.add_child(money)
+	_port_money = money
+	_port_head = head
+	_port_column = v
 	for k in [["coin", "à bord"], ["chest", "au coffre"]]:
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 8)
@@ -1023,10 +1079,22 @@ func _build_port() -> void:
 		h.add_child(sub)
 		money.add_child(h)
 		_money[k[0]] = n
+	# in landscape the 3D view stands on the left, the list scrolls beside it
+	var cols := HBoxContainer.new()
+	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	cols.add_theme_constant_override("separation", 20)
+	v.add_child(cols)
+	_side = PanelContainer.new()
+	_side.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	_side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_side.size_flags_stretch_ratio = 0.75
+	_side.visible = false
+	cols.add_child(_side)
 	_scroll = ScrollContainer.new()
+	_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	v.add_child(_scroll)
+	cols.add_child(_scroll)
 	_body = VBoxContainer.new()
 	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_body.add_theme_constant_override("separation", 12)
@@ -1059,6 +1127,35 @@ func _build_port() -> void:
 	_pv_cam = Camera3D.new()
 	_pv_cam.fov = 30
 	_pv_vp.add_child(_pv_cam)
+
+
+## The port's sheet for the screen's shape: in landscape the purse moves up beside the title.
+func _layout_port() -> void:
+	var w := wide()
+	var sheet: Control = _port.get_node("Sheet")
+	sheet.offset_left = 18 + _in.x
+	sheet.offset_right = -18 - _in.z
+	sheet.offset_top = (16 if w else 40) + _in.y
+	sheet.offset_bottom = -(16 if w else 40) - _in.w
+	if w == _port_wide:
+		return
+	_port_wide = w
+	_port_money.reparent(_port_head if w else _port_column, false)
+	if w:
+		_port_head.move_child(_port_money, 1)
+		_port_money.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	else:
+		_port_column.move_child(_port_money, 3)
+	refresh_port()
+
+
+## Puts a tab's 3D view in its place: beside the list in landscape, at its top upright.
+func _show_view(slot: Control) -> void:
+	if wide():
+		_side.add_child(slot)
+		_side.visible = true
+	else:
+		_body.add_child(slot)
 
 
 func _exit_tree() -> void:
@@ -1167,6 +1264,10 @@ func refresh_port() -> void:
 	for c in _body.get_children():
 		_body.remove_child(c)
 		c.queue_free()
+	for c in _side.get_children():
+		_side.remove_child(c)
+		c.queue_free()
+	_side.visible = false
 	var total: int = s.coins + s.vault
 	match _tab:
 		"coffre":
@@ -1185,7 +1286,7 @@ func refresh_port() -> void:
 			_yard(total)
 		"equipage":
 			var st := game.pstats()
-			_body.add_child(_preview_slot(Vector2(0, 260)))
+			_show_view(_preview_slot(Vector2(0, 260)))
 			_set_lineup()
 			_body.add_child(_cap("Équipage : %d / %d places · force à l'abordage %s par seconde" % [Rules.crew_count(s), st.crew_cap, ("%.1f" % st.crew_dps).replace(".", ",")]))
 			for c in Rules.CREW:
@@ -1196,10 +1297,10 @@ func refresh_port() -> void:
 				_body.add_child(_item(c.name, lv, "%s · %s pièces" % [c.desc, Rules.fmt(c.cost)], [fire, hire]))
 			var hk := _btn("Acheté", false, false, func(): pass) if s.hook else _btn(Rules.fmt(Rules.HOOK_COST), true, total >= Rules.HOOK_COST, func():
 				if Rules.buy_hook(game.s):
-					toast("Grappin acheté : le joystick violet apparaîtra en combat.", "gold")
+					toast("Grappin acheté : visez avec le joystick violet.", "gold")
 				_done("ship"), true)
 			_body.add_child(_item("Grappin d'abordage", _label("✓" if s.hook else "", 22, f_bold, Color(INK, 0.7)),
-				"Lancez-le en combat avec le joystick violet (portée %d m) pour aborder : votre équipage et votre capitaine se battent contre ceux d'en face." % int(st.grapple) if s.hook else
+				"Lancez-le avec le joystick violet (portée %d m) pour aborder : votre équipage et votre capitaine se battent contre ceux d'en face." % int(st.grapple) if s.hook else
 				"Sans grappin, pas d'abordage. Acheté une fois, il vous suit d'un navire à l'autre.", [hk]))
 			_body.add_child(_note("Un meilleur capitaine donne plus de places et se bat mieux. Le Chantier allonge la portée du grappin."))
 		"base":
@@ -1275,9 +1376,11 @@ func _yard(total: int) -> void:
 	tag.add_theme_font_size_override("font_size", 20)
 	tag.add_theme_color_override("font_color", Color8(0xfd, 0xf6, 0xf2))
 	tag.add_theme_stylebox_override("normal", _sb(WAX if own else Color(INK, 0.8), 10, Color(0, 0, 0, 0), 0, Vector4(14, 6, 14, 6)))
-	tag.position = Vector2(14, 246)
+	tag.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	tag.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	tag.position += Vector2(14, -14)
 	slot.add_child(tag)
-	_body.add_child(slot)
+	_show_view(slot)
 	var head := HBoxContainer.new()
 	var title := _label(X.name, 40, f_title, INK)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1418,15 +1521,17 @@ func preview_hull() -> String:
 func _spin_preview(dt: float) -> void:
 	if _pv_ship == null:
 		return
+	# a view taller than it is wide steps back, so nothing is cut off at the sides
+	var back := maxf(1.0, 1.75 / (float(_pv_vp.size.x) / maxf(1.0, _pv_vp.size.y)))
 	if _pv_ship.has_meta("men") and not _pv_ship.has_meta("body"):
-		_pv_cam.look_at_from_position(Vector3(0, 1.8, 8.4), Vector3(0, 1.05, 0), Vector3.UP)
+		_pv_cam.look_at_from_position(Vector3(0, 1.05 + 0.75 * back, 8.4 * back), Vector3(0, 1.05, 0), Vector3.UP)
 		Crew.animate(_pv_ship.get_meta("men"), game.time, "sail", 0.0)
 		return
 	_pv_ang += dt * 0.35
 	var list := Rules.yard_list(game.s)
 	var sc: float = Rules.HULLS[list[clampi(_pv_idx, 0, list.size() - 1)]].scale.z
-	var r := 10.5 * sc
-	_pv_cam.look_at_from_position(Vector3(sin(_pv_ang) * r, 4.4 * sc, cos(_pv_ang) * r), Vector3(0, 2 * sc, 0), Vector3.UP)
+	var r := 10.5 * sc * back
+	_pv_cam.look_at_from_position(Vector3(sin(_pv_ang) * r, 2 * sc + 2.4 * sc * back, cos(_pv_ang) * r), Vector3(0, 2 * sc, 0), Vector3.UP)
 	var t := game.time
 	_pv_ship.position.y = sin(t * 1.2) * 0.08
 	_pv_ship.get_meta("body").rotation.z = sin(t * 1.1) * 0.04

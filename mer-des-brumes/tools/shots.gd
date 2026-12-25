@@ -1,6 +1,6 @@
 extends SceneTree
 ## Screenshots of the real game for PRs (needs a display):
-##   xvfb-run -a godot --path . --rendering-method gl_compatibility --resolution 540x1170 --script tools/shots.gd -- /tmp/shots
+##   xvfb-run -a godot --path . --rendering-method gl_compatibility --resolution 1170x540 --script tools/shots.gd -- /tmp/shots
 
 var out := "/tmp/shots"
 var g: Game
@@ -61,6 +61,13 @@ func _initialize() -> void:
 	g.throttle = 0.8
 	await frames(90)
 	await shot("1-sea")
+	# the sticks work outside a fight too
+	_mouse(g.hud.aim_center(), true)
+	_mouse(g.hud.aim_center() + Vector2(-60, -50), true, true)
+	await frames(3)
+	await shot("1-sea-aim")
+	g.hud.cancel_sticks()
+	_mouse(g.hud.aim_center(), false)
 	# a fight: an enemy off our quarter
 	var e: Game.Boat = g.enemies[0]
 	var pp := g.P.pos()

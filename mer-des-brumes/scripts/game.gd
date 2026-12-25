@@ -259,7 +259,12 @@ func _build_aim_mark() -> void:
 	add_child(_rope)
 
 
+## The interface is drawn for 1280 x 720 (landscape); a window taller than wide gets 720 x 1280.
 func _on_resize() -> void:
+	var win := get_window()
+	var base := Vector2i(1280, 720) if win.size.x >= win.size.y else Vector2i(720, 1280)
+	if win.content_scale_size != base:
+		win.content_scale_size = base
 	var sz := get_viewport().get_visible_rect().size
 	cam_off = Vector3(0, 62, 50) if sz.x < sz.y else Vector3(0, 46, 38)
 
@@ -565,13 +570,18 @@ func shoot_batteries(me: Boat, foe: Boat, dt: float, ammo := Callable()) -> Arra
 	return bearing
 
 
-## The player can aim while connected, alive, at sea and fighting.
+## The player can aim at any time at sea, in a fight or not (2026-12-25): not while the crews
+## fight at a boarding, nor while a prize waits for a choice.
 func can_aim() -> bool:
-	return connected and alive and not hud.port_open() and combat and combat.e.state != "sink" and not combat.has("board")
+	if not connected or not alive or hud.port_open() or combat.has("board"):
+		return false
+	for e in enemies:
+		if e.state == "taken":
+			return false
+	return true
 
 
-## The purple grapple stick shows with the green one.
-## Only once the grapple is bought (Rules.buy_hook).
+## The grapple can be thrown whenever the guns can be aimed, but only once the grapple is bought (Rules.buy_hook).
 func can_grapple() -> bool:
 	return can_aim() and bool(P.st.get("hook", false))
 
@@ -651,12 +661,12 @@ func aim_batteries() -> Array:
 
 
 ## The green stick was released: every loaded battery that bears on the aimed point fires
-## there. Returns how many volleys left.
+## there. Hitting out at a ship outside a fight starts the fight. Returns how many volleys left.
 func fire_aimed() -> int:
 	if not can_aim():
 		return 0
 	var ray := aim_ray()
-	var foe: Boat = ray.boat if ray.boat else combat.e
+	var foe: Boat = ray.boat if ray.boat else combat.get("e")   # (null: a shot at nobody)
 	var at := aim_point()
 	if (ray.boat or ray.isle) and float(ray.dist) > float(P.st.range):
 		hud.toast("Trop loin pour les canons (%d m) : approchez-vous." % int(P.st.range))
@@ -677,11 +687,13 @@ func fire_aimed() -> int:
 		return 0
 	fire(pp, foe, best.n, P.st.dmg, true, P.h + best.c, at, gun_mouths(P, best.k), ray.boat != null)
 	P.rl[best.k] = P.st.reload
-	var n := 1
-	if n > 0 and combat.mode == "pending":
+	if combat.is_empty():
+		if ray.boat:
+			start_combat(ray.boat, "fight")
+	elif combat.mode == "pending":
 		combat.mode = "fight"
 		hud.hide_prompt()
-	return n
+	return 1
 
 
 func _update_aim_mark() -> void:
@@ -1208,9 +1220,9 @@ func _update_balls(dt: float) -> void:
 		if k >= 1:
 			b.n.queue_free()
 			balls.remove_at(i)
-			var t: Boat = b.target
-			var tp := t.pos()
-			var up := alive if t.is_player else (t.state != "sink" and enemies.has(t))
+			var t: Boat = b.target   # null: fired at nobody, outside a fight
+			var tp := t.pos() if t else Vector3.ZERO
+			var up := false if t == null else (alive if t.is_player else (t.state != "sink" and enemies.has(t)))
 			if up and Vector2(tp.x - b.to.x, tp.z - b.to.z).length() < 3.4:
 				hurt(t, b.dmg, b.by_player, b.get("src"))
 				debris(Vector3(tp.x, 1.2, tp.z), 5)
@@ -1650,6 +1662,10 @@ func step(dt: float) -> void:
 			end_combat("%s renonce : vos tours le tiennent à distance." % e.name)
 		elif combat and (e.offline or e.kind == "marchand") and d > 60:
 			end_combat("%s est loin, le combat s'arrête." % e.name)
+	elif alive:
+		# no fight: the guns still reload after a shot
+		for k in P.rl:
+			P.rl[k] -= dt
 
 	# enemies
 	for i in range(enemies.size() - 1, -1, -1):
@@ -1804,8 +1820,9 @@ func _pay_ball() -> bool:
 	if s.balls > 0:
 		s.balls -= 1
 		return true
-	if not combat.no_ammo:
-		combat.no_ammo = true
+	if combat.is_empty() or not combat.no_ammo:
+		if combat:
+			combat.no_ammo = true
 		hud.toast("Plus de boulets ! Achetez-en au port.", "bad")
 	return false
 
