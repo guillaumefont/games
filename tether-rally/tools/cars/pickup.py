@@ -9,12 +9,15 @@ plan = rrect(-72, 75, -35, 35, (11, 11, 4, 4), 6)
 front = [(-34.5, Y0), (34.5, Y0), (35, 26), (33.5, HOOD + 2), (-33.5, HOOD + 2), (-35, 26)]
 body = three_view("body", side, plan, front)
 # boxy flares over each wheel, standing proud of the flank; the squared-off opening hugs the tyre
-# and its lips curl in below the axle, closing the arch round the wheel
-OPEN_W, OPEN_TOP, OPEN_R, OPEN_LOW = WR + 1.2, 2 * WR + 1.2, 9.0, 14.0
+# and its sides run straight down, low beside the wheel
+OPEN_W, OPEN_TOP, OPEN_R = WR + 1.0, 2 * WR + 1.2, 9.0
 for wx in WX:
-    fl = rrect(wx - OPEN_W - 5.5, wx + OPEN_W + 5.5, 4.0, OPEN_TOP + 5.0, (4, 9, 9, 4), 3)
+    fl = rrect(wx - OPEN_W - 5.5, wx + OPEN_W + 5.5, Y0 - 2.0, OPEN_TOP + 5.0, (3, 9, 9, 3), 3)
     f = prism("flare", fl, "xz", -37.5, 37.5)
-    fc = three_view("fc", None, rrect(-72, 75, -37.5, 37.5, (10, 10, 4, 4), 4), [(-37.5, Y0), (37.5, Y0), (37.5, 30), (35, BELT - 0.4), (-35, BELT - 0.4), (-37.5, 30)])
+    # the flare's top is a shoulder sloping up into the flank, meeting it right under the bonnet's
+    # edge, and it never rises above the body's own profile
+    fc = three_view("fc", [(-71, 0), (69, 0)] + side[2:], rrect(-72, 75, -37.5, 37.5, (10, 10, 4, 4), 4),
+                    [(-37.5, 0), (37.5, 0), (37.5, 25), (33.0, HOOD + 1), (-33.0, HOOD + 1), (-37.5, 25)])
     boolean(f, fc, "INTERSECT")
     union(body, f)
 # the bed
@@ -24,7 +27,7 @@ boolean(body, three_view("tg", None, None, rrect(-25, 25, 17, 33, 2.5, 2)) if Fa
 # arches
 for wx in WX:
     for s in (1, -1):
-        c = prism("arch", rrect(wx - OPEN_W, wx + OPEN_W, WR - OPEN_W, OPEN_TOP, (OPEN_LOW, OPEN_R, OPEN_R, OPEN_LOW), 5), "xz", 22 * s, 45 * s)
+        c = prism("arch", rrect(wx - OPEN_W, wx + OPEN_W, -5, OPEN_TOP, (0, OPEN_R, OPEN_R, 0), 4), "xz", 22 * s, 45 * s)
         boolean(body, c)
 bevel(body, 1.4, 2, 30)
 set_mat(body, "paint")
