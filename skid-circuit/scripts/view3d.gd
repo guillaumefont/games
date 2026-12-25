@@ -32,7 +32,7 @@ const SUN_COMPAT := 0.14
 var world: World
 var active := false
 var intro: Intro  # the way into a race: it moves the camera until the race's own view takes over
-var _sky: Sky  # behind the intro's low camera; the race's never sees the horizon
+var _sky: MeshInstance3D  # behind the intro's low camera; the race's never sees the horizon
 var cam: Camera3D
 var sun: DirectionalLight3D
 var env: Environment
@@ -281,7 +281,7 @@ func _end_intro() -> void:
 	near_vp = null
 	ground_mat.set_shader_parameter("near_on", 0.0)
 	ground_mat.set_shader_parameter("near_tex", null)
-	env.background_mode = Environment.BG_COLOR
+	_sky.visible = false
 	sun.directional_shadow_max_distance = _shadow_far
 	for p in _smoke:
 		p.queue_free()
@@ -355,27 +355,51 @@ func _new_smoke() -> CPUParticles3D:
 	return p
 
 
-## A plain sky for the low camera: hazy at the horizon, the ground's colour under it.
+## A plain sky for the low camera: hazy at the horizon, the ground's colour under it. A painted ball round the
+## camera, not the engine's Sky: on Guillaume's phone that came out solid green, over everything more than ~9 m
+## away (2026-12-25). A ball is drawn like any other thing in the scene.
 func _show_sky() -> void:
 	if _sky == null:
 		var dark := world.night != null
 		var grass := Color(world.theme.grass)
 		if dark:
 			grass = grass * Night.AMBIENT
-		var m := ProceduralSkyMaterial.new()
-		m.sky_top_color = Color("#0b1026") if dark else Color("#6fa9d8")
-		m.sky_horizon_color = Color("#232c4c") if dark else Color("#dbe8ee")
-		m.ground_bottom_color = Color(grass, 1.0)
-		m.ground_horizon_color = Color(grass, 1.0)
-		m.ground_curve = 0.02
-		m.sky_curve = 0.12
-		m.sun_angle_max = 0.0
-		m.use_debanding = false
-		_sky = Sky.new()
-		_sky.sky_material = m
-		_sky.radiance_size = Sky.RADIANCE_SIZE_32
-		env.sky = _sky
-	env.background_mode = Environment.BG_SKY
+		var sh := Shader.new()
+		sh.code = """
+shader_type spatial;
+render_mode unshaded, cull_disabled, shadows_disabled, fog_disabled;
+uniform vec3 top : source_color;
+uniform vec3 haze : source_color;
+uniform vec3 ground : source_color;
+varying vec3 dir;
+void vertex() {
+	dir = VERTEX;
+}
+void fragment() {
+	float up = normalize(dir).y;
+	ALBEDO = up < 0.0 ? ground : mix(haze, top, 1.0 - pow(1.0 - min(up, 1.0), 5.0));
+}
+"""
+		var m := ShaderMaterial.new()
+		m.shader = sh
+		m.set_shader_parameter("top", Color("#0b1026") if dark else Color("#6fa9d8"))
+		m.set_shader_parameter("haze", Color("#232c4c") if dark else Color("#dbe8ee"))
+		m.set_shader_parameter("ground", Color(grass, 1.0))
+		var ball := SphereMesh.new()
+		ball.radius = SKY_M
+		ball.height = SKY_M * 2.0
+		ball.radial_segments = 24
+		ball.rings = 12
+		_sky = MeshInstance3D.new()
+		_sky.mesh = ball
+		_sky.material_override = m
+		_sky.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_sky)
+	_sky.visible = true
+	_sky.position = cam.position
+
+
+const SKY_M := 1000.0  # past everything on the map, inside the camera's far plane
 
 
 func _sync_cars(ct: Transform2D, view: Vector2) -> void:
