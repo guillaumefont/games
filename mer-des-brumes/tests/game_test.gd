@@ -909,8 +909,9 @@ func hulls() -> void:
 	g.hud.aim_vec = Vector2(0, 1)
 	check(g.fire_aimed() == 0 and g.s.balls == 40, "a foe too near: the mortars can't fire, no ball lost")
 	g.P.node.position = Vector3(-140, 0, 78)
-	check(g.fire_aimed() == 1 and g.balls.size() == 2, "at 62 m they do")
-	check(g.balls[0].arc > Game.BALL_ARC, "their bombs fly high")
+	var before := g.balls.size()   # other ships may be firing too
+	check(g.fire_aimed() == 1 and g.balls.size() == before + 2, "at 62 m they do")
+	check(g.balls[-1].arc > Game.BALL_ARC, "their bombs fly high")
 	var gone := false
 	for bt in g.shoot_batteries(e, g.P, 9.0):
 		gone = true
