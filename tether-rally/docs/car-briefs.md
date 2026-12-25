@@ -58,15 +58,17 @@ nearly upright front. No long sloping "TGV" nose, no pointed beak.
 
 ## Buggy (Sand, default)
 
-- **What it is:** a light, open dune buggy, the sand world's starter: a slim tub on big rear tyres
-  and small front ones, built to skim over dunes.
-- **Proportions:** about 140 long; a long narrow nose tapering from the cockpit to a small rounded
-  point; the widest part at the back, over big wide rear wheels; small narrow front wheels set well
-  out on dark arms, so the stance rakes forward.
-- **Silhouette:** low and flat; an open cockpit, one roll hoop behind the seats, the engine
-  showing at the back.
-- **Crisp vs rounded:** the tub is smooth with one crisp chine down each side; the rear mudguards
-  follow the arch rules (squared, hugging the tyre, ending square at the axle).
-- **Character:** two dark bucket seats and a small steering wheel; a single dark roll hoop, no cage
-  and no roof; a dark engine block with a round metal air filter and twin exhaust stubs; two small
-  round lamps on the nose; tail lamps on the back panel.
+First version rejected ("looks like a tractor": thin nose, boxy rear guards, big rear / small front
+wheels, upright engine). Rewritten:
+
+- **What it is:** a classic beach dune buggy: one flowing body, low and wide, fun rather than
+  mechanical.
+- **Proportions:** about 135 long; short wheelbase; wheels close in size (the rear a little
+  bigger); a short snub nose, a low open tub, a short rounded tail.
+- **Silhouette:** low and wide; fenders swell out of the body over all four wheels, high over each
+  tyre and dipping between them, so the side view is a gentle wave.
+- **Crisp vs rounded:** everything rounded and smooth here; round wheel openings close round the
+  tyres; no boxes stuck on.
+- **Character:** two dark bucket seats, a small steering wheel, one roll hoop behind the seats (no
+  cage, no roof); the engine hidden under a small dark rear deck, only a round air filter peeking
+  up; twin exhaust stubs under the tail; two small round lamps low in the nose.
