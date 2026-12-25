@@ -148,6 +148,7 @@ func _process(_dt: float) -> void:
 	var ct := (Transform2D(c2.rotation, Vector2.ONE / c2.zoom, 0.0, centre) * Transform2D(0.0, -view * 0.5)).affine_inverse()
 	_place_camera(ct, view)
 	if intro:
+		view *= INTRO_FINE
 		ct = _place_intro(view)
 	elif near_vp:
 		_end_intro()
@@ -207,7 +208,8 @@ func _lay_ground(inv: Transform2D, view: Vector2) -> void:
 
 const NEAR_PX := 1440  # the fine picture round the car in the intro
 const NEAR_M := 20.0  # and how much ground it takes in (m)
-const INTRO_FAR := 90.0  # m: how far the ground's picture reaches there
+const INTRO_FINE := 1.5  # the whole picture is this much finer than a race's: it reaches much further
+const INTRO_FAR := 160.0  # m: how far the ground's picture reaches there
 
 
 ## The intro's camera, and the picture of the map it needs: from low down the camera sees a long wedge of the
