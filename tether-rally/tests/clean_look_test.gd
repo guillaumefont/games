@@ -71,6 +71,26 @@ func _initialize() -> void:
 						fail("%s: circuit look: the grandstand stands on the road" % theme)
 			if stands != 1:
 				fail("%s: circuit look: %d grandstands by the start (want 1)" % [theme, stands])
+		# the depth pass (Guillaume, 2026-12-25: "Keep the esthetics but bring in the complexity: more
+		# defined car models, richer environment, baked gi"): a baked light map under the props shades the
+		# ground and the lane, the relief is lit, and the open land has props in it
+		if WorldView.proto_gi:
+			if view._gi_occ.size() < 50:
+				fail("%s: baked GI: only %d occluders" % [theme, view._gi_occ.size()])
+			for m: ShaderMaterial in [view._ao_mat, view._road_mat()]:
+				if m.get_shader_parameter("gi_tex") == null or float(m.get_shader_parameter("gi_on")) != 1.0:
+					fail("%s: baked GI: a surface doesn't read the light map" % theme)
+			var gimg: Image = view._gi_tex.get_image()
+			var lo := 1.0
+			for py in range(0, gimg.get_height(), 7):
+				for px in range(0, gimg.get_width(), 7):
+					lo = minf(lo, gimg.get_pixel(px, py).get_luminance())
+			if lo > 0.97:
+				fail("%s: baked GI: the light map shades nothing" % theme)
+			if lo < 0.3:
+				fail("%s: baked GI: the light map gets too dark (%.2f): nothing should darken the scene" % [theme, lo])
+			if float(view._ao_mat.get_shader_parameter("relief")) <= 0.0:
+				fail("%s: baked GI: the relief is not lit" % theme)
 		# soft palette: a run-off colour for the band beside the lane, a road darker than the land
 		if not view.th.has("runoff"):
 			fail("%s: no run-off colour" % theme)
@@ -189,6 +209,12 @@ func _initialize() -> void:
 			fail("vehicle %s: %d triangles in %d draws (budget 6500 / 40)" % [it["id"], st["tris"], st["draws"]])
 		if st["glass"] == 0 and not (it["id"] in ["buggy", "crawler"]):   # those two are open, with no screen
 			fail("vehicle %s: no glass" % it["id"])
+		# defined vehicles: the trucks' bodies are cut round their wheels (arches), and the pickup has a bed
+		if WorldView.proto_def and it["id"] in ["pickup", "monster"]:
+			var s: Array = [0.0, 9.0, 31.0, 37.0, 37.5, 33.5, 37.0, 34.5, 3.0, 33.5, 9.0]
+			var ar: Array = WorldView._def_arches(s.duplicate(), [0.0], 16.0, 16.0, 18.0, 1.5)
+			if float(ar[10]) <= float(s[1]) or float(ar[9]) >= float(s[5]):
+				fail("defined vehicles: no wheel arch over a wheel")
 		car.free()
 	print("clean_look_test: ok" if bad == 0 else "clean_look_test: %d failure(s)" % bad)
 	# "paper pine" (Guillaume, 2026-12-04, of a paper-craft tree: "I like this shape for the pine

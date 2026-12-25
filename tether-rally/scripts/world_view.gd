@@ -752,6 +752,7 @@ func gi_occlude(p: Vector2, y: float, r: float, col: Color) -> void:
 func _gi_stamp(r: float, h: float, col: Color) -> Image:
 	var rb := snappedf(r, 8.0)
 	var hb := snappedf(h, 8.0)
+	col = Color(snappedf(col.r, 0.125), snappedf(col.g, 0.125), snappedf(col.b, 0.125))   # fewer stamps to draw
 	var key := "%d/%d/%s" % [rb, hb, col.to_html(false)]
 	if _gi_stamps.has(key):
 		return _gi_stamps[key]
@@ -1983,7 +1984,8 @@ func _build_scenery() -> void:
 				gx2 += gstep
 				var roll := vr.randf()
 				var dr := float(track.nearest_raw(c)["d"])
-				if roll > 0.7 or dr < clear_r + 40.0 or dr > clear_r + 560.0:
+				# worlds without bushes (stones only) get fewer groups, so the land doesn't turn busy
+				if roll > (0.7 if kit.has("bush") else 0.3) or dr < clear_r + 40.0 or dr > clear_r + 560.0:
 					continue
 				var bits: Array = [[c, "tree", (0.55 + vr.randf() * 0.3) * big]]
 				var nb := 2 + vr.randi() % 3
@@ -3189,18 +3191,19 @@ static var proto_cc := OS.get_environment("CLASSIC_LOOK") == ""
 # richer colours, mown grass, grey asphalt with grit, gravel run-off, a grandstand by the start. He left
 # the kerb stripes and tyre walls out, and kept the car paint matte ("I prefer matte"). NO_CIRCUIT_LOOK=1 turns it off for comparison shots.
 static var proto_cs := proto_cc and OS.get_environment("NO_CIRCUIT_LOOK") == ""
-# Baked GI (preview, Guillaume 2026-12-25: "bring in the complexity: more defined car models, richer
-# environment, baked gi"): when a track loads, every prop's sky occlusion and colour bounce is stamped
-# into a light map under it (ground, sand and lane), the cars' baked AO shows in their paint and the
-# props' sides catch the ground's colour. PROTO_GI=1 turns it on.
-static var proto_gi := proto_cc and OS.get_environment("PROTO_GI") != ""
-# Defined vehicles (preview, same ask): bodies built from sections with a crisp shoulder crease, a tucked
-# sill, fenders that stand above the bonnet, flared wheel arches cut round the tyres, a real pickup bed,
-# and wheels with a rounded tyre, a rim lip, a dished face and a hub. PROTO_DEF=1 turns it on.
-static var proto_def := proto_cc and OS.get_environment("PROTO_DEF") != ""
-# Richer environment (preview, same ask): small composed groups (a tree, bushes, a stone) in the open
-# land the race camera sees between the bends. PROTO_ENV=1 turns it on.
-static var proto_env := proto_cc and OS.get_environment("PROTO_ENV") != ""
+# Depth pass (Guillaume, 2026-12-25: "Keep the esthetics but bring in the complexity: more defined car
+# models, richer environment, baked gi"; on the previews: "Ok go for it").
+# Baked GI: when a track loads, every prop's sky occlusion and colour bounce is stamped into a light map
+# under it (ground, sand and lane), the land's relief is lit by sun and sky, the cars' baked AO shows in
+# their paint and the props' lower faces catch the ground's colour. NO_GI=1 turns it off for comparisons.
+static var proto_gi := proto_cc and OS.get_environment("NO_GI") == ""
+# Defined vehicles: bodies built from sections with a crisp shoulder crease, a tucked sill, fenders that
+# stand above the bonnet, wheel arches cut round the tyres, a real pickup bed, and wheels with a rounded
+# tyre, a rim lip, a dished face and a hub. NO_DEF=1 turns it off.
+static var proto_def := proto_cc and OS.get_environment("NO_DEF") == ""
+# Richer environment: small composed groups (a tree, bushes, a stone) in the open land the race camera
+# sees between the bends. NO_ENV=1 turns it off.
+static var proto_env := proto_cc and OS.get_environment("NO_ENV") == ""
 
 static func pbox(size: Vector3, m: Material, pos: Vector3) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
@@ -5823,7 +5826,7 @@ static func _def_half(st: Array) -> Array:
 	var ya: float = maxf(st[10], y0) if st.size() > 10 else y0 # is cut up to ya (the arch)
 	var pts := [Vector2(0, y0), Vector2(wi, y0), Vector2(wi, ya), Vector2(wb, ya), Vector2(ws, ys), Vector2(wt, yf), Vector2(maxf(wt - fw, 0.5), y1), Vector2(0, y1)]
 	var round_ := [0.0, 0.0, 0.0, 0.45, 0.14, 0.4, 0.35, 0.0]
-	var segs := [0, 1, 1, 4, 2, 4, 3, 0]
+	var segs := [0, 1, 1, 3, 1, 3, 2, 0]
 	var out: Array = [pts[0]]
 	for i in range(1, pts.size() - 1):
 		var a: Vector2 = pts[i - 1]; var b: Vector2 = pts[i]; var c: Vector2 = pts[i + 1]
@@ -5908,12 +5911,6 @@ static func _def_loft(stations: Array, m: Material, dx := 3.0, mod := Callable()
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
 	mi.material_override = m
-	if OS.get_environment("DBG_FACE") != "":
-		var dm := StandardMaterial3D.new()
-		dm.cull_mode = BaseMaterial3D.CULL_FRONT
-		dm.albedo_color = Color(0, 1, 0)
-		dm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		(m as ShaderMaterial).next_pass = dm
 	return mi
 
 # wheel arches: the floor line lifts in an arch round each wheel and the flanks flare out over it
@@ -5947,7 +5944,7 @@ func _def_wheels(ch: Node3D, xs: Array, z: float, r: float, w: float) -> void:
 	var sh := minf(r * 0.16, hw * 0.45)
 	_lathe(tm, [Vector2(rr, -hw + 0.6), Vector2(r - sh, -hw), Vector2(r - sh * 0.3, -hw + sh * 0.6), Vector2(r, -hw + sh * 1.4),
 		Vector2(r, hw - sh * 1.4), Vector2(r - sh * 0.3, hw - sh * 0.6), Vector2(r - sh, hw), Vector2(rr, hw - 0.6)],
-		[Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE], Vector3.ZERO, 22)
+		[Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE], Vector3.ZERO, 18)
 	var tmesh := tm.commit()
 	var rmm := SurfaceTool.new()
 	rmm.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -5975,7 +5972,7 @@ func _def_truck(ch: Node3D, P: Array, k: Dictionary, monster: bool) -> Dictionar
 	if monster:
 		_cc_wheels(ch, wx, 40.0, wr, 22.0)
 		P.append(_loft([[-50.0, 14.0, 24.0, 40.0, 4.0], [0.0, 16.0, 22.0, 42.0, 4.0], [54.0, 14.0, 24.0, 40.0, 4.0]], flat_mat(CC_DARK), 12, 2))
-	elif OS.get_environment("NOWHEEL") == "":
+	else:
 		_cc_wheels(ch, wx, 34.0, wr, 13.0)
 	var bed := not monster
 	var fl := 28.0 if bed else 37.0   # the bed floor (the monster keeps a closed deck)
@@ -5995,7 +5992,7 @@ func _def_truck(ch: Node3D, P: Array, k: Dictionary, monster: bool) -> Dictionar
 	var rise := (wr + 2.0) if not monster else 6.0
 	var wy := wr if not monster else y + 9.0
 	var flare := 1.5 if not monster else 1.0
-	P.append(_def_loft(S, body_m, 2.5, func(s: Array) -> Array: return _def_arches(s, wx, wr, wy, rise, flare)))
+	P.append(_def_loft(S, body_m, 3.5, func(s: Array) -> Array: return _def_arches(s, wx, wr, wy, rise, flare)))
 	_cc_cabin(P, Vector2(-18.0, 30.0), Vector2(-14.0, 14.0), y + 36.5, y + 55.0, 30.0, 25.5, col, stripes)
 	if monster:
 		P.append(_slab(_rrect(-62, -24, 28, 4), y + 37.1, 1.0, 0.3, flat_mat(col.darkened(0.25))))
