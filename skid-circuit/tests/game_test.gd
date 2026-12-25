@@ -296,7 +296,8 @@ func _process(_d: float) -> bool:
 		var away := Vector2(g.player.x - place.x, g.player.y - place.y).length()
 		check(g.state == "intro" and g.player.s > 10.0 and away > 20.0 and not g.hud.race_ui.visible, "intro: the car drives up to the grid (%.0f m to go)" % away)
 		g.world.view3d._process(1.0 / 30.0)
-		check(g.world.view3d.env.sky == null, "intro: no engine sky (it came out green on a phone)")
+		var odd := g.world.view3d.find_children("*", "CPUParticles3D", true, false) + g.world.view3d.find_children("*", "GPUParticles3D", true, false)
+		check(g.world.view3d.env.sky == null and odd.is_empty(), "intro: no engine sky or 3D particles (green on a phone)")
 		var intro := g.intro
 		if skipped:
 			var tap := InputEventScreenTouch.new()
