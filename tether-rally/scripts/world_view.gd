@@ -3004,8 +3004,8 @@ static var proto_shape := OS.get_environment("PROTO_SHAPE") != ""
 # environment brings the previous one back for comparison shots.
 static var proto_cc := OS.get_environment("CLASSIC_LOOK") == ""
 # The circuit look (Guillaume, 2026-12-24, inspired by Circuit Superstars) on top of the clean look:
-# richer colours, mown grass, grey asphalt with grit, gravel run-off, a grandstand by the start, glossy
-# paint. He left the kerb stripes and tyre walls out. NO_CIRCUIT_LOOK=1 turns it off for comparison shots.
+# richer colours, mown grass, grey asphalt with grit, gravel run-off, a grandstand by the start. He left
+# the kerb stripes and tyre walls out, and kept the car paint matte ("I prefer matte"). NO_CIRCUIT_LOOK=1 turns it off for comparison shots.
 static var proto_cs := proto_cc and OS.get_environment("NO_CIRCUIT_LOOK") == ""
 
 static func pbox(size: Vector3, m: Material, pos: Vector3) -> MeshInstance3D:
@@ -5497,7 +5497,6 @@ uniform float u = 0.01;
 uniform float sill = -10.0;
 uniform float toon = 0.0;   // toon variant: one hard step between the sunlit and the shaded side
 uniform float gain = 1.0;
-uniform float gloss = 0.0;   // circuit look: glossy paint with a sun highlight
 varying vec3 lp;
 void vertex() { lp = VERTEX; }
 void fragment() {
@@ -5512,10 +5511,6 @@ void fragment() {
 	}
 	ALBEDO = c * tone * (toon > 0.0 ? 0.9 : 0.5);
 	EMISSION = c * tone * (toon > 0.0 ? 0.2 : 0.46) * gain;
-	if (gloss > 0.0) {   // a sky sheen round the body's edges
-		float fr = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
-		EMISSION += vec3(0.85, 0.92, 1.0) * fr * 0.22 * gloss * gain;
-	}
 	ROUGHNESS = 1.0;
 	METALLIC = 0.0;
 	SPECULAR = 0.0;
@@ -5525,10 +5520,6 @@ void light() {
 	float band = toon > 0.0 ? smoothstep(0.02, 0.06, nl) * step(0.5, ATTENUATION) : clamp(nl, 0.0, 1.0) * ATTENUATION;
 	float k = toon > 0.0 ? 0.58 : 1.0;
 	DIFFUSE_LIGHT += LIGHT_COLOR * band * k / PI;
-	if (gloss > 0.0) {
-		float sp = pow(max(dot(NORMAL, normalize(LIGHT + VIEW)), 0.0), 36.0);
-		SPECULAR_LIGHT += LIGHT_COLOR * sp * gloss * 0.9 * ATTENUATION;
-	}
 }
 """
 	var m := ShaderMaterial.new()
@@ -5539,7 +5530,6 @@ void light() {
 	m.set_shader_parameter("u", U)
 	m.set_shader_parameter("sill", sill * U)
 	m.set_shader_parameter("gain", cc_glow(0))
-	m.set_shader_parameter("gloss", 1.0 if proto_cs else 0.0)
 	if OS.get_environment("PROTO_TOON") != "":
 		m.set_shader_parameter("toon", 1.0)
 		if on or sill > -999.0:   # car paint: a thin outline in a deeper shade of the body
