@@ -67,6 +67,7 @@ var enemies: Array[Boat] = []
 var spawn_timers: Array[float] = []
 var combat := {}          # {e: Boat, mode: pending|fight|flee, t, no_ammo}
 var treasure := {}        # {pos: Vector3, node, gold}
+var hunt: Hunt = null     # the hidden island and its boss, while a big map is followed
 var balls := []
 var parts := []
 var isles: Array = []
@@ -116,6 +117,13 @@ const AIM_RED := Color8(0xe2, 0x3b, 0x2e)
 const LINE_LEN := 220.0
 ## A ship's size for the red line and for balls landing on it.
 const HIT_R := 3.0
+
+
+## The boss is bigger than a ship.
+static func hit_r(e: Boat) -> float:
+	return 4.6 if e.kind == "boss" else HIT_R
+
+
 ## Ball flight: seconds per metre and a fixed part (faster balls, flatter arc).
 const BALL_SPM := 1.0 / 120.0
 const BALL_T0 := 0.06
@@ -139,6 +147,8 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_on_resize)
 	camera.position = Rules.DOCK + cam_off
 	_aim_camera()
+	if s.hunt:
+		_start_hunt()
 	hud.toast("Vous partez avec %s pièces et %d cartes au trésor." % [Rules.fmt(s.coins), s.maps])
 
 
@@ -573,7 +583,7 @@ func can_aim() -> bool:
 ## The purple grapple stick shows with the green one.
 ## Only once the grapple is bought (Rules.buy_hook).
 func can_grapple() -> bool:
-	return can_aim() and bool(P.st.get("hook", false))
+	return can_aim() and combat.e.kind != "boss" and bool(P.st.get("hook", false))
 
 
 func hooking() -> bool:
@@ -593,6 +603,11 @@ static func _ray_circle(o: Vector2, d: Vector2, c: Vector2, r: float) -> float:
 	return -b - sqrt(disc)
 
 
+## The boss while it swims under the water: neither the red line nor the balls find it.
+func _under(e: Boat) -> bool:
+	return e.kind == "boss" and hunt != null and hunt.hidden()
+
+
 ## The red line: from the ship in the green stick's direction until the first ship or island.
 ## {dist, point, boat (or null), isle (bool)}; nothing in the way: dist = LINE_LEN.
 func aim_ray(dir := Vector2.INF) -> Dictionary:
@@ -602,9 +617,9 @@ func aim_ray(dir := Vector2.INF) -> Dictionary:
 	if d == Vector2.ZERO:
 		d = Vector2(sin(P.h), cos(P.h))
 	for e in enemies:
-		if e.state == "sink" or e.state == "taken":
+		if e.state == "sink" or e.state == "taken" or _under(e):
 			continue
-		var t := _ray_circle(o, d, e.xz(), HIT_R)
+		var t := _ray_circle(o, d, e.xz(), hit_r(e))
 		if t < best.dist:
 			best = {"dist": t, "boat": e, "isle": false}
 	for isl in isles:
@@ -717,7 +732,7 @@ func hook_target() -> Dictionary:
 	var best: Boat = null
 	var bd := HOOK_CATCH
 	for e in enemies:
-		if not afloat(e):
+		if not afloat(e) or e.kind == "boss":
 			continue
 		var dd := e.xz().distance_to(Vector2(at.x, at.z))
 		if dd < bd:
@@ -1211,7 +1226,7 @@ func _update_balls(dt: float) -> void:
 			var t: Boat = b.target
 			var tp := t.pos()
 			var up := alive if t.is_player else (t.state != "sink" and enemies.has(t))
-			if up and Vector2(tp.x - b.to.x, tp.z - b.to.z).length() < 3.4:
+			if up and not _under(t) and Vector2(tp.x - b.to.x, tp.z - b.to.z).length() < hit_r(t) + 0.4:
 				hurt(t, b.dmg, b.by_player, b.get("src"))
 				debris(Vector3(tp.x, 1.2, tp.z), 5)
 				puff(Vector3(tp.x, 1.5, tp.z), Color8(0x5c, 0x5f, 0x5d), 3, 0.5, 1, 1.5, 1)
@@ -1265,7 +1280,9 @@ func start_combat(e: Boat, mode: String) -> void:
 			Rules.HULLS[e.hk].name, n, "s" if n > 1 else ""])
 	else:
 		hud.hide_prompt()
-	if mode == "fight":
+	if e.kind == "boss":
+		hud.toast("%s garde le trésor ! Bougez et sortez des cercles rouges." % e.name, "bad")
+	elif mode == "fight":
 		hud.toast("À l'attaque de %s ! Le marchand fuit avec sa cargaison." % e.name if e.kind == "marchand" else "À l'attaque de %s !" % e.name)
 
 
@@ -1281,7 +1298,7 @@ func end_combat(msg := "", kind := "") -> void:
 		var e: Boat = combat.e
 		if e.state != "sink":
 			e.state = "wander"
-			e.aggro_cd = 35
+			e.aggro_cd = 5.0 if e.kind == "boss" else 35.0
 			e.tgt = Vector2.INF
 	combat = {}
 	hud.hide_prompt()
@@ -1313,6 +1330,9 @@ func enemy_defeated(e: Boat, by_player := true) -> void:
 		_hide_arcs()
 		combat = {}
 		hud.hide_prompt()
+	if e.kind == "boss":
+		hunt.beaten()
+		return
 	spawn_timers.append(15.0)
 	debris(Vector3(e.pos().x, 1, e.pos().z), 14)
 	if not by_player:
@@ -1363,7 +1383,9 @@ func use_map() -> void:
 		return
 	s.maps -= 1
 	save()
-	var isl: Dictionary = isles[rng.randi_range(1, isles.size() - 1)]
+	# never on the hidden island: it goes back to the mist
+	var where := isles.slice(1).filter(func(i): return not i.has("hunt"))
+	var isl: Dictionary = where[rng.randi() % where.size()]
 	var a := rng.randf() * TAU
 	var p := Vector3(isl.x + cos(a) * (isl.r + 3.5), 0, isl.z + sin(a) * (isl.r + 3.5))
 	var g := Models.treasure()
@@ -1376,11 +1398,37 @@ func use_map() -> void:
 func _collect_treasure() -> void:
 	s.coins += treasure.gold
 	s.stats.treasures += 1
+	var big := Rules.finds_big_map(s)
+	if big:
+		s.bigmaps += 1
 	save()
-	hud.toast("Trésor trouvé ! +%s pièces" % Rules.fmt(treasure.gold), "gold")
+	hud.toast("Trésor trouvé ! +%s pièces%s" % [Rules.fmt(treasure.gold), " et une grande carte !" if big else ""], "gold")
 	puff(treasure.pos + Vector3(0, 1, 0), Color8(0xe0, 0xb4, 0x5a), 10, 0.4, 2.5, 4, 1.4)
 	treasure.node.queue_free()
 	treasure = {}
+
+
+## A big map: a hidden island, its boss, its big treasure (hunt.gd).
+func use_big_map() -> void:
+	if s.hunt:
+		hud.toast("Une grande carte est déjà en cours : suivez la flèche violette.")
+		return
+	if s.bigmaps <= 0:
+		return
+	if hunt:
+		hunt.remove()   # the last island, not yet gone
+	s.bigmaps -= 1
+	var p := Rules.hunt_spot(isles, P.xz(), rng)
+	s.hunt = {"x": p.x, "z": p.y, "won": false}
+	save()
+	_start_hunt()
+	hud.toast("La grande carte montre une île cachée. Suivez la flèche violette, canons prêts !")
+
+
+func _start_hunt() -> void:
+	hunt = Hunt.new()
+	hunt.setup(self)
+	add_child(hunt)
 
 
 # ---------------------------------------------------------------- port
@@ -1422,6 +1470,8 @@ func after_purchase(what: String) -> void:
 
 
 func reset_game() -> void:
+	if hunt:
+		hunt.remove()
 	s = Rules.fresh()
 	P.hp = pstats().max_hp
 	rebuild_player()
@@ -1648,8 +1698,11 @@ func step(dt: float) -> void:
 			end_combat("Vous avez semé %s." % e.name)
 		elif combat and not e.offline and near_base and s.base.defense > 0:
 			end_combat("%s renonce : vos tours le tiennent à distance." % e.name)
-		elif combat and (e.offline or e.kind == "marchand") and d > 60:
+		elif combat and (e.offline or e.kind == "marchand" or e.kind == "boss") and d > 60:
 			end_combat("%s est loin, le combat s'arrête." % e.name)
+
+	if hunt:
+		hunt.update(dt)
 
 	# enemies
 	for i in range(enemies.size() - 1, -1, -1):
@@ -1662,12 +1715,14 @@ func step(dt: float) -> void:
 			continue
 		if e.state == "sink":
 			e.sink_t += dt
-			e.node.position.y -= dt * 1.1
+			e.node.position.y -= dt * (3.6 if e.kind == "boss" else 1.1)
 			e.node.get_meta("body").rotation.z += dt * 0.35
 			if e.sink_t > 3.2:
 				e.node.queue_free()
 				enemies.remove_at(i)
 			continue
+		if e.kind == "boss":
+			continue   # hunt.gd moves it
 		var d := Vector2(ep.x - pp.x, ep.z - pp.z).length()
 		var target := 0.0
 		e.aggro_cd -= dt
@@ -1819,7 +1874,7 @@ func _actions(paused: bool, near_base: bool) -> Array:
 		var best: Boat = null
 		var bd := 28.0
 		for e in enemies:
-			if e.state == "sink" or e.state == "taken":
+			if e.state == "sink" or e.state == "taken" or e.kind == "boss":
 				continue
 			var dd := e.xz().distance_to(P.xz())
 			if dd < bd:
@@ -1830,6 +1885,8 @@ func _actions(paused: bool, near_base: bool) -> Array:
 		if near_base:
 			acts.append({"label": "Entrer au port", "primary": best == null, "fn": open_port})
 		acts.append({"label": "Carte au trésor (%d)" % s.maps, "disabled": s.maps <= 0 or not treasure.is_empty(), "fn": use_map})
+		if s.bigmaps > 0 and not s.hunt:
+			acts.append({"label": "Grande carte (%d)" % s.bigmaps, "fn": use_big_map})
 	elif combat.has("board"):
 		acts.append({"label": "Couper les cordes", "fn": cut_ropes})
 	elif combat.mode == "fight":

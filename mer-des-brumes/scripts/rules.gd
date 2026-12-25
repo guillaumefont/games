@@ -70,11 +70,11 @@ const SKINS := [
 
 static func fresh() -> Dictionary:
 	return {
-		"coins": 2000, "vault": 0, "maps": 10, "balls": 40, "ship": "chaloupe", "hook": false,
+		"coins": 2000, "vault": 0, "maps": 10, "bigmaps": 1, "hunt": {}, "balls": 40, "ship": "chaloupe", "hook": false,
 		"up": {"voiles": 0, "canons": 0, "coque": 0, "capitaine": 0, "grappin": 0},
 		"crew": {"sabre": 4, "pistolet": 0, "fusil": 0, "grenade": 0},
 		"base": {"defense": 0, "coffre": 1},
-		"stats": {"sunk": 0, "boarded": 0, "treasures": 0},
+		"stats": {"sunk": 0, "boarded": 0, "treasures": 0, "boss": 0},
 		"skin": "classique", "skins": ["classique"],
 	}
 
@@ -85,7 +85,7 @@ static func migrate(raw) -> Dictionary:
 	var s := fresh()
 	if not (raw is Dictionary):
 		return s
-	for k in ["coins", "vault", "maps", "balls"]:
+	for k in ["coins", "vault", "maps", "bigmaps", "balls"]:
 		if raw.has(k):
 			s[k] = maxi(0, int(raw[k]))
 	if raw.has("ship") and HULLS.has(str(raw.ship)):
@@ -95,6 +95,8 @@ static func migrate(raw) -> Dictionary:
 			for k in s[group]:
 				if raw[group].has(k):
 					s[group][k] = maxi(0, int(raw[group][k]))
+	if raw.get("hunt") is Dictionary and raw.hunt.has("x") and raw.hunt.has("z"):
+		s.hunt = {"x": float(raw.hunt.x), "z": float(raw.hunt.z), "won": bool(raw.hunt.get("won", false))}
 	var caps: Dictionary = HULLS[s.ship].caps
 	for k in s.up:
 		s.up[k] = mini(s.up[k], caps.get(k, 0))
@@ -448,6 +450,53 @@ static func take_hull(s: Dictionary, hk: String, up: Dictionary) -> void:
 ## A sunk ship sometimes carries a treasure map, more often a big one.
 static func map_chance(lvl: int) -> float:
 	return 0.2 + 0.1 * lvl
+
+
+# ---------------------------------------------------------------- the big map: hidden island, boss
+
+## A big map (2026-12-25) leads to a hidden island guarded by a sea boss (hunt.gd). You start with
+## one; after that, one treasure in BIG_MAP_EVERY dug up with ordinary maps holds another.
+const BIG_MAP_EVERY := 3
+const HUNT_R := 11.0
+
+
+static func finds_big_map(s: Dictionary) -> bool:
+	return int(s.stats.treasures) > 0 and int(s.stats.treasures) % BIG_MAP_EVERY == 0
+
+
+## The boss is sized by the bare hull you sail (its guns and its hull points), so upgrades make it
+## easier; each one already beaten makes the next 15 % tougher, up to 75 %.
+static func boss_build(hk: String, beaten: int) -> Dictionary:
+	var H: Dictionary = HULLS[hk]
+	var guns := int(H.side) * 2 + int(H.bow) + int(H.stern)
+	return {
+		"hp": roundi(85.0 * guns * (1.0 + 0.15 * mini(beaten, 5))),
+		"slam": H.hp * 0.14, "ink": H.hp * 0.07, "dive": H.hp * 0.18,
+	}
+
+
+## The big treasure: worth many ordinary ones (300 to 800), more on a bigger ship.
+static func hunt_gold(hk: String) -> int:
+	return 2500 + int(HULLS[hk].price) / 4
+
+
+## Open water for the hidden island: far from the port and from the player, with room to fight.
+static func hunt_spot(isles: Array, from: Vector2, rng: RandomNumberGenerator) -> Vector2:
+	var best := Vector2(0, WORLD_R - 45.0)
+	var room := -INF
+	for i in 400:
+		var p := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(90.0, WORLD_R - 45.0)
+		if p.distance_to(from) < 95.0:
+			continue
+		var d := INF
+		for isl in isles:
+			d = minf(d, p.distance_to(Vector2(isl.x, isl.z)) - float(isl.r) - HUNT_R)
+		if d > room:
+			room = d
+			best = p
+		if d > 30.0:
+			break
+	return best
 
 
 ## The archipelago, always the same: the port island at the centre and 18 more, big ones

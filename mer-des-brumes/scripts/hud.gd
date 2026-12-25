@@ -571,7 +571,7 @@ func _build_hud() -> void:
 	_gauge.offset_top = 14
 	_gauge.offset_bottom = 170
 	root.add_child(_gauge)
-	for k in [["base", FOAM, "Port"], ["tre", GOLD, "Trésor"], ["foe", Color8(0xe5, 0x8a, 0x6a), "Ennemi"]]:
+	for k in [["base", FOAM, "Port"], ["tre", GOLD, "Trésor"], ["hunt", Color8(0xc9, 0x8a, 0xf0), "Île cachée"], ["foe", Color8(0xe5, 0x8a, 0x6a), "Ennemi"]]:
 		var e := Edge.new(k[1], f_bold)
 		e.visible = false
 		root.add_child(e)
@@ -777,6 +777,9 @@ func update(dt: float) -> void:
 	_edge("base", Vector3.ZERO, "Port · %s m" % Rules.fmt(Vector2(pp.x, pp.z).length() * 10), open)
 	var t := game.treasure
 	_edge("tre", t.pos if t else Vector3.ZERO, ("Trésor · %s m" % Rules.fmt(Vector2(t.pos.x - pp.x, t.pos.z - pp.z).length() * 10)) if t else "", open)
+	var hunt := game.hunt if game.hunt and not game.hunt.done else null
+	var goal := hunt.goal() if hunt else Vector3.ZERO
+	_edge("hunt", goal, "%s · %s m" % [hunt.goal_name(), Rules.fmt(Vector2(goal.x - pp.x, goal.z - pp.z).length() * 10)] if hunt else "", open or not game.combat.is_empty())
 	var foe: Game.Boat = game.combat.e if game.combat and game.combat.e.state != "sink" else null
 	_edge("foe", foe.pos() if foe else Vector3.ZERO, foe.name if foe else "", open)
 	_update_labels(open)
@@ -844,12 +847,13 @@ func _update_labels(hide: bool) -> void:
 	var pp := game.P.pos()
 	var cam := game.camera
 	for e in game.enemies:
-		if hide or e.state == "sink":
+		var boss: bool = e.kind == "boss"
+		if hide or e.state == "sink" or (boss and game.hunt.hidden()):
 			continue
 		var ep := e.pos()
 		if Vector2(ep.x - pp.x, ep.z - pp.z).length() > 85:
 			continue
-		var p3 := ep + Vector3(0, 7, 0)
+		var p3 := ep + Vector3(0, 9.5 if boss else 7.0, 0)
 		if cam.is_position_behind(p3):
 			continue
 		var sp := cam.unproject_position(p3)
@@ -863,7 +867,7 @@ func _update_labels(hide: bool) -> void:
 		l.position = sp - Vector2(130, 74)
 		var foe: bool = game.combat and game.combat.e == e
 		var name_l: Label = l.get_child(0)
-		name_l.text = "%s · %s" % [e.name, Rules.HULLS[e.hk].name]
+		name_l.text = e.name if boss else "%s · %s" % [e.name, Rules.HULLS[e.hk].name]
 		name_l.add_theme_color_override("font_color", Color8(0xff, 0xc4, 0xae) if foe else FOAM)
 		var sub := "hors ligne · défense auto" if e.offline else "en ligne"
 		match e.kind:
@@ -871,8 +875,11 @@ func _update_labels(hide: bool) -> void:
 				sub = "corsaire du roi · chasse les pirates"
 			"marchand":
 				sub = "marchand · riche cargaison"
+			"boss":
+				sub = "boss des mers"
 		(l.get_child(1) as Label).text = sub
 		var bar: Bar = l.get_child(2)
+		bar.custom_minimum_size.x = 230 if boss else 120
 		bar.ratio = maxf(0, e.hp / e.max_hp)
 		bar.queue_redraw()
 	for i in range(li, _labels.size()):
