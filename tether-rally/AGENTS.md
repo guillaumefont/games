@@ -181,10 +181,9 @@ buggy and crawler keep their round or open forms (he called the sled the benchma
 `tools/bake_car_ao.gd` and keep it inside the triangle budget in `tests/clean_look_test.gd`. Richer environment
 (`proto_env`, `NO_ENV=1`): small groups (a tree, bushes or stones) in the open land beside the road.
 Landscape detail (`proto_land`, `NO_LAND=1`; Guillaume, 2026-12-26, on the baked GI: "I want more landscape detail
-to really feel it"): knolls and dips that rise soon past the bank (`_land_knolls`, `KNOLL_RAMP`), crisp lighter
-patches in the land (`LAND_GLSL`, shared by the ground and the road's bank slope so they cross the seam; colours in
-`land_patch_col`, never darker than the ground), and small things in the bends near the road (bushes, stone
-clusters, young trees, heather). Low items may sit in a tower's infield, trees may not; stone-only worlds get fewer.
+to really feel it"): knolls and dips that rise soon past the bank (`_land_knolls`, `KNOLL_RAMP`) and small things in
+the bends near the road (bushes, stone clusters, young trees, heather). The soil stays one even colour per world:
+lighter patches were tried and rejected ("Soil color change is weird"). Low items may sit in a tower's infield, trees may not; stone-only worlds get fewer.
 Vehicles modelled from briefs (Guillaume, 2026-12-25/26: "start building 3D models from scratch with a brief of what each car looks like"): all twelve are Blender models, one script per vehicle in `tools/cars/` (shared helpers `kit.py`, snow track pods `pods.py`; run with a venv that has pip `bpy`), written to `art/cars/<id>.glb` and loaded by `WorldView._modelled` for the ids in `MODELLED_DONE` (`PREVIEW_CARS=id,...` shows a model still in review, `OLD_CARS=1` the previous build). Briefs in `docs/car-briefs.md`; review each vehicle with him one at a time. `tests/car_side_test.gd` needs a fifth of a model's triangles painted and no paint in front of the near side window: keep wheels lean and cut side windows as explicit panes.
 The garage's vehicle tiles are side views projected from the 3D models at run time (`scripts/car_side.gd`), so a
 reshaped vehicle needs no icon work. Loading art and world cards under the clean look are rendered in the game's own

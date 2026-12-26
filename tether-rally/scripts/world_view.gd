@@ -371,8 +371,6 @@ uniform vec4 gi_rect;
 uniform float gi_on = 0.0;
 uniform vec3 sun_dir = vec3(0.0, 1.0, 0.0);
 uniform float relief = 0.0;   // baked GI: the land's rolls lit by the sun and the sky, hollows a touch shaded
-uniform float land_on = 0.0;  // landscape detail: lighter patches of land (meadow, fresh snow, pale sand, dry grass)
-uniform vec3 land_col : source_color;
 varying vec3 wp;
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -386,7 +384,6 @@ float stripes(vec2 p) {
 	float f = fract(e);
 	return smoothstep(0.5 - fw, 0.5 + fw, f) * (1.0 - smoothstep(1.0 - fw, 1.0, f));
 }
-""" + LAND_GLSL + """
 void fragment() {
 	// soft wind-blown drifts plus a faint sparkle
 	float n = vnoise(wp.xz * 0.35) * 0.65 + vnoise(wp.xz * 1.3) * 0.35;
@@ -404,9 +401,6 @@ void fragment() {
 	vec3 gnw = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	if (clean > 0.0) {   // clean look: one flat colour, lit as level ground whatever its slope
 		c = base_col;
-		if (land_on > 0.0) {
-			c = mix(c, land_col, land_patch(wp.xz));   // the road shader draws the same patches on the bank's slope
-		}
 		if (relief > 0.0) {
 			float lit = clamp(dot(gnw, sun_dir), 0.0, 1.0) / max(sun_dir.y, 0.05);
 			float sky = 0.5 + 0.5 * gnw.y;
@@ -445,9 +439,6 @@ void fragment() {
 	sm.set_shader_parameter("fancy", 1.0 if premium and th.has("rim") else 0.0)
 	sm.set_shader_parameter("clean", 1.0 if proto_cc else 0.0)
 	sm.set_shader_parameter("mown", cs_mown())
-	if proto_land:
-		sm.set_shader_parameter("land_on", 1.0)
-		sm.set_shader_parameter("land_col", land_patch_col(gc))
 	if proto_gi:
 		sm.set_shader_parameter("relief", 0.65)
 		sm.set_shader_parameter("sun_dir", light.transform.basis.z.normalized())
@@ -458,17 +449,6 @@ void fragment() {
 	mi.material_override = sm
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	static_root.add_child(mi)
-
-# Landscape detail: crisp-edged lighter patches in the land (the ground and the bank's outer slope
-# share them, so they run across the seam). 1 inside a patch, 0 outside, one pixel of smoothing.
-const LAND_GLSL := """
-float land_patch(vec2 q) {
-	float pn = vnoise(q * 0.3) * 0.62 + vnoise(q * 0.85 + 17.0) * 0.38;
-	float e = pn - 0.55;
-	float w = max(fwidth(e), 0.0001);
-	return smoothstep(-w, w, e) * land_on;
-}
-"""
 
 # ---------------------------------------------------------------- landscape relief
 # The land around the track is not flat: gentle rolls everywhere, plus scattered
@@ -1540,18 +1520,7 @@ func _road_mat() -> ShaderMaterial:
 	_road_m.set_shader_parameter("clean", 1.0 if proto_cc else 0.0)
 	_road_m.set_shader_parameter("cs", 1.0 if proto_cs else 0.0)
 	_road_m.set_shader_parameter("runoff_col", th.get("runoff", Color.BLACK))
-	_road_m.set_shader_parameter("land_on", 1.0 if proto_land else 0.0)
-	_road_m.set_shader_parameter("land_col", land_patch_col(gc))
 	return _road_m
-
-# the lighter tone of the land's patches, per world: never darker than the ground
-func land_patch_col(gc: Color) -> Color:
-	match String(th.get("kit", "")):
-		"forest": return Color.from_hsv(gc.h - 0.035, gc.s * 0.92, minf(1.0, gc.v * 1.2))
-		"snow": return Color.from_hsv(gc.h, gc.s * 0.2, minf(1.0, gc.v * 1.08))
-		"sand": return Color.from_hsv(gc.h + 0.01, gc.s * 0.82, minf(1.0, gc.v * 1.09))
-		"rock": return Color.from_hsv(0.2, minf(1.0, gc.s + 0.14), minf(1.0, gc.v * 1.14))
-	return gc.lightened(0.08)
 
 # how strongly the grass shows mown stripes (circuit look), per world
 func cs_mown() -> float:
@@ -1584,8 +1553,6 @@ uniform vec3 runoff_col : source_color;
 uniform sampler2D gi_tex : source_color, filter_linear, repeat_disable;
 uniform vec4 gi_rect;
 uniform float gi_on = 0.0;
-uniform float land_on = 0.0;
-uniform vec3 land_col : source_color;
 varying vec3 wp;
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -1593,7 +1560,6 @@ float vnoise(vec2 p) {
 	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
-""" + LAND_GLSL + """
 void fragment() {
 	vec3 c = COLOR.rgb;
 	float rough = 0.9;
@@ -1665,9 +1631,6 @@ void fragment() {
 		gc = mix(gc, gc + (dot_col - base_col), dd);
 		if (clean > 0.0) {
 			gc = base_col;
-			if (land_on > 0.0) {
-				gc = mix(gc, land_col, land_patch(wp.xz));
-			}
 		}
 		c = mix(c, gc, g);
 		rough = mix(rough, 1.0, g);
@@ -3340,9 +3303,10 @@ static var proto_def := proto_cc and OS.get_environment("NO_DEF") == ""
 # sees between the bends. NO_ENV=1 turns it off.
 static var proto_env := proto_cc and OS.get_environment("NO_ENV") == ""
 # Landscape detail (Guillaume, 2026-12-26, on the baked GI: "I see it but I want more landscape detail to
-# really feel it"): knolls and dips right beside the road, lighter patches in the land, and small things
+# really feel it"): knolls and dips right beside the road and small things
 # (bushes, stone clusters, young trees) scattered in the bends, so the light has something to fall on.
-# NO_LAND=1 turns it off.
+# The land keeps one even colour: lighter patches were tried and he found them weird ("Soil color change
+# is weird"). NO_LAND=1 turns it off.
 static var proto_land := proto_env and OS.get_environment("NO_LAND") == ""
 
 static func pbox(size: Vector3, m: Material, pos: Vector3) -> MeshInstance3D:

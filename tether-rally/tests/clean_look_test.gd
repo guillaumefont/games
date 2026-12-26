@@ -92,15 +92,12 @@ func _initialize() -> void:
 			if float(view._ao_mat.get_shader_parameter("relief")) <= 0.0:
 				fail("%s: baked GI: the relief is not lit" % theme)
 		# landscape detail (Guillaume, 2026-12-26, on the baked GI: "I want more landscape detail to
-		# really feel it"): lighter patches in the land on both sides of the bank's edge, never darker
-		# than the ground; knolls rising soon past the bank; small things in the bends near the road
+		# really feel it"): knolls rising soon past the bank and small things in the bends near the road,
+		# on land of one even colour (lighter patches were tried: "Soil color change is weird")
 		if WorldView.proto_land:
 			for m: ShaderMaterial in [view._ao_mat, view._road_mat()]:
-				if float(m.get_shader_parameter("land_on")) != 1.0:
-					fail("%s: landscape: a ground surface has no land patches" % theme)
-			var pcol: Color = view.land_patch_col(view.th["ground"])
-			if pcol.get_luminance() < (view.th["ground"] as Color).get_luminance():
-				fail("%s: landscape: the land patches are darker than the ground" % theme)
+				if "land_patch" in m.shader.code:
+					fail("%s: landscape: the soil has colour patches again" % theme)
 			var knolls := 0
 			for k in view._ter.size():
 				var dd: float = view._ter_d[k]
