@@ -141,3 +141,12 @@ wheels, upright engine). Rewritten:
 - **Character:** a dark light pod with four round lamps across the bonnet's nose, a dark skid plate; two
   spare wheels lying in a well in the rear deck under straps; mud flaps behind the rear wheels; plain
   steel rims.
+
+## Beach bug (Sand)
+
+- **What it is:** a small, cheerful beach car lifted on chunky tyres, a surfboard on the roof.
+- **Proportions:** about 130 long; short and tall-shouldered, the wheels pushed out to the corners.
+- **Silhouette:** one rounded pebble of a lower body with round wheel openings; a small painted cabin on
+  top with flat panes, leaning pillars and a flat roof (round body, crisp cabin; no bubbly glass).
+- **Character:** a roof rack with a teal surfboard; two small round lamps in the nose; a dark bash bar;
+  a louvred engine lid and round tail lamps at the back; dished rims.
