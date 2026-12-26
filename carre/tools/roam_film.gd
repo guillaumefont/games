@@ -54,6 +54,7 @@ func _initialize() -> void:
 	if ro.state == Roam.RIDE and ro.active and args.size() > 2:
 		for i in int(float(args[2]) * 60.0):      # ride a while before the film starts
 			_step(Game.STEP)
+		g.snow.trail.wipe()                       # none of it was drawn
 
 
 func _task(name_: String) -> Challenges.One:

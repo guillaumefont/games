@@ -60,7 +60,7 @@ func line(r: Rider, here: Vector2) -> void:
 		return
 	if far > 4.0:
 		return                    # they were in the air
-	var a := (last - (here - last) * 0.15) * PX
+	var a := last * PX
 	var b := here * PX
 	var slide := clampf(absf(r.slip) / 0.5, 0.0, 1.0)
 	var deep := smoothstep(0.10, 0.5, r.depth())
@@ -71,7 +71,8 @@ func line(r: Rider, here: Vector2) -> void:
 	var wide := lerpf(0.28, 0.45, deep) + slide * 0.9
 	if deep > 0.1 or slide > 0.2:
 		_new.append([a - out * wide * 0.5, b - out * wide * 0.5, (wide + 0.35) * PX, ZERO + 0.10 + 0.14 * deep])
-	_new.append([a, b, wide * PX, ZERO - 0.10 - 0.24 * deep])
+	# reaching back over the last piece, whose end this one's heap has just covered
+	_new.append([a - (b - a) * 0.6, b, wide * PX, ZERO - 0.10 - 0.24 * deep])
 
 
 ## Something heavy has slid from `a` to `b` (world x, z): wide and rough.

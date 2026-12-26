@@ -61,6 +61,7 @@ func setup(m: Mountain, t: Trail = null) -> void:
 	mat.emission = Color(0.16, 0.19, 0.24)
 	mat.roughness = 1.0
 	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF      # it all happens inside a cloud
 	mi.custom_aabb = AABB(Vector3(-5000, -5000, -5000), Vector3(10000, 10000, 10000))
 	add_child(mi)
 
@@ -193,11 +194,11 @@ func step(dt: float) -> void:
 			_wait[i] = -2.0
 			_v[i] = Vector3.ZERO
 			_at[i].y = g + here.x * 0.05
-		elif _rng.randf() < clampf(l / 20.0, 0.0, 1.0) * 0.03:
+		elif _rng.randf() < clampf(l / 20.0, 0.0, 1.0) * (0.16 if p.y < front.y + 14.0 else 0.025):       # most of it rolls up at the front
 			_puff(i, clampf(l / 22.0, 0.3, 1.0))
 		elif trail and l > 3.0 and _rng.randf() < 0.12:
 			var to := Vector2(p.x, p.z)
-			trail.scrape(to - Vector2(v.x, v.z).limit_length(20.0) * 0.18, to, _rng.randf_range(0.6, 1.7), _rng.randf_range(-0.14, 0.07))
+			trail.scrape(to - Vector2(v.x, v.z).limit_length(24.0) * 0.4, to, _rng.randf_range(0.25, 0.7), _rng.randf_range(-0.10, 0.06))
 	_place(_odd, 2)
 
 
