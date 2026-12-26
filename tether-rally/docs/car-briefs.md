@@ -96,3 +96,13 @@ wheels, upright engine). Rewritten:
 - **Character:** each pod is a lugged rubber band round a sprocket on top and idlers below, open on the
   outside so the pale wheels show; dark arms carry the body; a roof rack with a light bar and an amber
   beacon; a dark push bar, square lamps, mirrors.
+
+## Arctic van (Snow)
+
+- **What it is:** an expedition van on tracks: one tall box that carries a team and their skis.
+- **Proportions:** about 140 long, the longest roofline of the snow vehicles; a short blunt nose, a
+  steep raked screen, flat sides, a flat roof, a square tail.
+- **Silhouette:** one crisp box with generous rounded corners in plan; the same four triangular track
+  pods as the Snowcat.
+- **Character:** a row of flat side windows with body-colour pillars, a rear window; a roof rack with
+  two pairs of pale skis; a ladder up the tail; dark bumpers, square lamps, mirrors.
