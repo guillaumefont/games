@@ -292,31 +292,46 @@ class LampPools:
 			for k in 5:
 				var p := track.pos((int(x[0]) + roundi((k - 2) * reach * 0.45 / track.ds) + track.n) % track.n)
 				draw_texture_rect(tex, Rect2(p - Vector2(r, r), Vector2(r, r) * 2.0), false, Color(0.1, 0.42, 0.62, 0.6))
+		if _cones == null:
+			_cones = _cone_mesh(RINGS, RING_GAIN)
+		if _cones.get_surface_count() > 0:
+			draw_mesh(_cones, null)
+		for l in lamps:
+			draw_texture_rect(tex, Rect2(l[1] - Vector2(2.2, 2.2), Vector2(4.4, 4.4)), false, Color(1, 1, 1, 1))
+
+	var _cones: ArrayMesh
+
+	## Every cone in one mesh, so all the lamps are one draw call: as polygons each was 65 of them, 3,000 a frame.
+	func _cone_mesh(rings: Array, ring_gain: Array) -> ArrayMesh:
+		var verts := PackedVector2Array()
+		var cols := PackedColorArray()
+		var idx := PackedInt32Array()
 		for l in lamps:
 			var head: Vector2 = l[1]
 			var cone: PackedVector2Array = l[2]
 			var rays := cone.size() - 1
-			var pts: Array[PackedVector2Array] = []
-			var cols: Array[PackedColorArray] = []
-			for ri in RINGS.size():
-				var p := PackedVector2Array()
-				var c := PackedColorArray()
+			var first := verts.size()
+			for ri in rings.size():
 				for k in rays:
 					var side := absf(float(k) / (rays - 1) * 2.0 - 1.0)  # 0 on the axis, 1 at the edge
-					var soft := 1.0 - smoothstep(0.15, 1.0, side)
-					p.append(head.lerp(cone[k + 1], RINGS[ri]))
-					c.append(Color(LAMP, LAMP_GAIN * RING_GAIN[ri] * soft))
-				pts.append(p)
-				cols.append(c)
-			for ri in RINGS.size() - 1:
+					verts.append(head.lerp(cone[k + 1], rings[ri]))
+					cols.append(Color(LAMP, LAMP_GAIN * ring_gain[ri] * (1.0 - smoothstep(0.15, 1.0, side))))
+			for ri in rings.size() - 1:
 				for k in rays - 1:
-					if ri == 0:
-						draw_polygon(PackedVector2Array([head, pts[1][k], pts[1][k + 1]]),
-							PackedColorArray([cols[0][k], cols[1][k], cols[1][k + 1]]))
-						continue
-					draw_polygon(PackedVector2Array([pts[ri][k], pts[ri][k + 1], pts[ri + 1][k + 1], pts[ri + 1][k]]),
-						PackedColorArray([cols[ri][k], cols[ri][k + 1], cols[ri + 1][k + 1], cols[ri + 1][k]]))
-			draw_texture_rect(tex, Rect2(head - Vector2(2.2, 2.2), Vector2(4.4, 4.4)), false, Color(1, 1, 1, 1))
+					var a := first + ri * rays + k
+					var b := a + rays
+					idx.append_array([a, b, b + 1])
+					if ri > 0:  # the first ring is a point
+						idx.append_array([a, b + 1, a + 1])
+		var mesh := ArrayMesh.new()
+		if not verts.is_empty():
+			var arr := []
+			arr.resize(Mesh.ARRAY_MAX)
+			arr[Mesh.ARRAY_VERTEX] = verts
+			arr[Mesh.ARRAY_COLOR] = cols
+			arr[Mesh.ARRAY_INDEX] = idx
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		return mesh
 
 
 ## Headlight beams, tail lights and a small glow round every car (redrawn every frame).

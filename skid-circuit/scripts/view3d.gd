@@ -17,8 +17,7 @@ extends Node3D
 const FLAT_ONLY := 4  # visibility layer bit of the 2D nodes that are 3D here
 const WORLD_LAYER := 2  # World's own visibility layer: off the screen while 3D shows
 const DECK_LAYER := 8  # the raised road's surface: drawn into deck_vp, not on the ground
-const GROUND_3D := 2  # the 3D layer of the ground sheet: it has a sun of its own (_build_ground_sun)
-const CARS_3D := 4  # and of the cars, the only things whose shadow on the ground isn't baked
+const CARS_3D := 4  # the 3D layer of the cars and people, the only things that cast a live shadow where the light is baked
 const DECK_ROOM := 0.9  # the raised road's picture is drawn at this scale, to take in a little more than the screen
 const POST_H := 2.4
 # the sun: where shadows fall on the map per metre of height (World's 2D shadows), and the 3D light
@@ -28,6 +27,8 @@ const AMBIENT := 0.6  # the share of the ground's colour that the shade keeps
 # phones' and the web's renderer (gl_compatibility) lights about pi times brighter: measured.
 const SUN_ENERGY := 0.55
 const SUN_COMPAT := 0.14
+
+const MOST_ACROSS := 1080.0  # px
 
 var world: World
 var active := false
@@ -42,7 +43,6 @@ var deck_vp: SubViewport  # the raised road's surface from above (circuits that 
 var _deck_mats: Array[ShaderMaterial] = []
 var _deck_seen := 1.0  # the deck's opacity: see-through while the followed car is under it
 var bake: Bake  # the circuit's baked light (null: none made for it, the sun does it all)
-var ground_sun: DirectionalLight3D
 var planted := 0  # Scenery._fingerprint of what stands here
 var _land_mat: Material
 var _built := false
@@ -90,6 +90,9 @@ func set_active(on: bool) -> void:
 	if _air_layer:
 		_air_layer.visible = on
 	cam.current = on
+	# on a sharper screen than this the 3D is drawn at 1080 across and enlarged (the HUD stays sharp)
+	var across := mini(get_window().size.x, get_window().size.y)
+	get_viewport().scaling_3d_scale = minf(1.0, MOST_ACROSS / maxf(across, 1.0))
 	ground_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
 	if deck_vp and not on:
 		deck_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
@@ -375,7 +378,7 @@ func _build() -> void:
 	bake = Bake.of(t.def)
 	_build_ground()
 	if bake and not night:
-		_build_ground_sun(d)
+		_share_sun(d)
 	Scenery.build(self)
 	_build_air()
 	if t.dips and not t.crossings.is_empty():
@@ -403,21 +406,18 @@ func _tint_shade(shade: Color, throw: Vector2, compat: bool) -> void:
 	sun.light_energy = most * sqrt(1.0 + throw.length_squared())  # a low sun spreads over more ground
 
 
-## The ground's own sun. Its shade is baked (Bake), so all this light is asked for is the cars' shadows.
-func _build_ground_sun(d: Vector3) -> void:
-	sun.light_cull_mask = 0xFFFFFFFF & ~GROUND_3D
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL  # no more shadow passes in all than one sun took
-	ground_sun = DirectionalLight3D.new()
-	ground_sun.light_cull_mask = GROUND_3D
-	ground_sun.shadow_caster_mask = CARS_3D
-	ground_sun.light_energy = 1.0 / absf(d.y)  # sunlit ground takes ALBEDO as it is
-	ground_sun.shadow_enabled = true
-	ground_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	ground_sun.directional_shadow_max_distance = sun.directional_shadow_max_distance
-	ground_sun.directional_shadow_fade_start = 0.95
-	ground_sun.shadow_blur = 1.5
-	add_child(ground_sun)
-	ground_sun.look_at_from_position(Vector3.ZERO, d, Vector3.UP)
+## One sun for the ground and what stands on it: every sun with shadows has the phones' renderer draw the whole
+## scene once more, even what that sun doesn't light. The shade is baked (Bake), so only cars and people cast.
+func _share_sun(d: Vector3) -> void:
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.shadow_caster_mask = CARS_3D
+	# the ground takes its colours as they are: undo this sun's own colour, strength and slant there
+	var c := sun.light_color.srgb_to_linear() * sun.light_energy * absf(d.y)
+	var undo := Vector3(1.0 / c.r, 1.0 / c.g, 1.0 / c.b)
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		for k in 3:
+			undo[k] = pow(undo[k], 1.0 / 2.2)  # there the shader's colours are as they are on the screen
+	ground_mat.set_shader_parameter("sun_undo", undo)
 
 
 ## What the scenery is painted with: its own colours in the circuit's baked light, or plain without one.
@@ -489,6 +489,7 @@ void vertex() {
 uniform sampler2D ground_tex : source_color, filter_linear;
 uniform sampler2D night_tex : filter_linear;
 uniform float night_on = 0.0;
+uniform vec3 sun_undo = vec3(1.0);  // makes the sun's light white and of strength 1 (_share_sun)
 void fragment() {
 #ifdef PIT
 	vec2 at = map - pit_at;
@@ -510,7 +511,7 @@ void fragment() {
 	} else {
 		vec3 dim = share(shade * sky);
 		EMISSION = c * dim;
-		ALBEDO = c * (share(day_light(sky, baked_sun(map) * cloud_sun(map))) - dim);  // what the sun has to bring
+		ALBEDO = c * (share(day_light(sky, baked_sun(map) * cloud_sun(map))) - dim) * sun_undo;  // what the sun has to bring
 	}
 #else
 	ALBEDO = c * (1.0 - night_on);
@@ -540,7 +541,6 @@ void fragment() {
 	pm.size = Vector2(1.0, 1.0)
 	var gi := MeshInstance3D.new()
 	gi.mesh = pm
-	gi.layers = GROUND_3D if bake else 1
 	_ground_sheet = gi
 	gi.material_override = ground_mat
 	gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

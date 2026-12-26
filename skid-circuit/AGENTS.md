@@ -227,7 +227,7 @@ physics, drafting, road dirt".
   trips off the road, so weaker rivals are tidy but less ambitious. `tests/drift_test.gd` (`rivals`)
   checks bends >= 55/100, <= 3 trips off a race, links, ace > club. Probes: `tools/probe/rivals.gd`
   (every circuit, totals per skill), `tools/probe/rival_trace.gd` (one rival, traced; `vals` prints
-  each plan's worth). Cost: ~0.5 ms a frame for three rivals on a desktop CPU, each on its own frame. Tuned so the winner scores about bronze to
+  each plan's worth). It thinks off the main thread (see "Smooth on a phone"). Tuned so the winner scores about bronze to
   silver of Score Attack's targets, and the first home doesn't always win. HUD: place and gap by points,
   "-100 a second" while bleeding. Wins per circuit in save section `drift_wins`. Screens:
   `--screen=drift_modes|drift_race|drift_race_results`; `--track=<id> --mode=drift_race --autoplay`.
@@ -580,8 +580,9 @@ supersedes the notes above on `design.py`, `shapes3d.py`, `car_shapes.gd`, `_sho
   (the shade: darker in the woods and at the foot of things, coloured by what is near) and `<theme>_kinds.png` (how open
   each corner of a tree or rock is, in the vertices' alpha). The sun is lower than before (`World.THEMES` `sun`) and
   warm (`Bake.SUNLIGHT`); at night the same shadows are the moon's, faint.
-  - Only cars and people still cast live shadows on the ground: it has a sun of its own (`View3D.ground_sun`), the
-    scenery keeps the first one. Bridges, jumps and tunnels' floors are lit live, tinted to match (`Bake.sun_tint`).
+  - Only cars and people cast live shadows, from the one sun (`View3D._share_sun`); what stands low takes the trees'
+    shade from the ground's bake (`lit` in `Bake.LAND`). **Never a second light with shadows**: the phones' renderer
+    draws the whole scene once more for each, even what it doesn't light. Bridges, jumps and tunnels' floors are lit live, tinted to match (`Bake.sun_tint`).
   - **Changed a circuit, `Scenery`, a theme's colours or its sun? Bake again** (tools/light/bake.py's first lines say
     how: export, bake, `import_settings.py`, `--import`; ~30 s a circuit on four cores). `tests/light_test.gd` fails
     until you do (it compares `Scenery._fingerprint` with `tools/light/scenes.json`). `--unbaked` shows a circuit
@@ -600,8 +601,13 @@ supersedes the notes above on `design.py`, `shapes3d.py`, `car_shapes.gd`, `_sho
 - **Denser vegetation** (Guillaume, 2026-12-24: "How about denser vegetation"). Trees stand 5 m apart (was 6.2) in
   bigger woods, and an undergrowth (`LANDS` `under`, `green`, `bare`: bushes, ferns, tall grass, agaves, heather, small
   snowy firs) fills the ground between them up to the barrier. Thousands of plants a circuit, so keep each kind under
-  ~110 triangles. What pays for it: nothing in `Scenery.LOW` casts a live shadow (the ground's is baked), and a broad
-  crown's live shadow is one plain ball. `tools/probe/light.gd` prints draw calls and triangles: stay near 400k.
+  ~110 triangles. What pays for it: scenery casts no live shadow (it is baked).
+  `tools/probe/light.gd` prints draw calls and triangles: stay near 250k and 200 calls, day and night.
+- **Smooth on a phone** (Guillaume, 2026-12-26: "It's a bit laggy"). The rivals' planner took 4-10 ms of a desktop
+  frame, every other frame: it now thinks on another core (`Drift.aside`, on in the game where there are threads, so not
+  in the browser; tests keep it off, so races repeat). `Drift._choose` may only read what doesn't change meanwhile
+  (`_still` copies the car). Anything drawn many times over goes in one mesh: each `draw_polygon` is a draw call (the
+  night's lamps were 3,000 of them). The 3D is drawn at most `View3D.MOST_ACROSS` px across.
 - **Plants shaped like Tether Rally's** (Guillaume, 2026-12-25: "a little bit of simplified geometry", keeping "the
   current lighting and the vegetation density"; he passed on round cauliflower lumps: "take inspiration from tether trees
   shape"). Broad trees, acacias, scrub, heather and bushes are gem-cut (`Scenery._gem`: big flat faces, one tone each),

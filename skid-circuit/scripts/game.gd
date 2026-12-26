@@ -51,7 +51,12 @@ var _shot_when := ""
 var _shot_timer := 0.0
 
 
+func _exit_tree() -> void:
+	Drift.settle()
+
+
 func _ready() -> void:
+	Drift.aside = OS.has_feature("threads")
 	world = World.new()
 	add_child(world)
 	world.landed.connect(func(k: float): sfx.shot("thump", 0.4 + 0.6 * k))
