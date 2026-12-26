@@ -469,6 +469,7 @@ var _ter_cell := 50.0
 var _ter_w := 0              # vertices per row
 var _ter_h := 0              # rows
 var _ter := PackedFloat32Array()   # height (world units) per grid vertex
+var _ter_d := PackedFloat32Array() # how far each grid vertex is past the level zone (road, towers)
 
 # Ground height at a prototype-space point (0 off the relief grid).
 func ground_h(p: Vector2) -> float:
@@ -539,6 +540,8 @@ func _build_relief() -> void:
 	var relief: float = th.get("relief", 1.0)
 	_ter = PackedFloat32Array()
 	_ter.resize(_ter_w * _ter_h)
+	_ter_d = PackedFloat32Array()
+	_ter_d.resize(_ter_w * _ter_h)
 	for gy in _ter_h:
 		for gx in _ter_w:
 			var x := R.position.x + gx * _ter_cell
@@ -595,6 +598,38 @@ func _build_relief() -> void:
 			var edge := minf(minf(x, R.size.x - x), minf(y, R.size.y - y))
 			m *= smoothstep(0.0, TER_EDGE, edge)
 			_ter[gy * _ter_w + gx] *= m * relief
+			_ter_d[gy * _ter_w + gx] = d
+	if proto_land:
+		_land_knolls(R, rng, road_r, relief)
+
+# Landscape detail (Guillaume, 2026-12-26, on the baked GI: "I want more landscape detail to really
+# feel it"): low knolls and dips right beside the road, inside the bends and between the hairpins,
+# where the race camera looks. The main relief only grows in TER_RAMP past the bank, so that land
+# was flat; these rise much sooner (KNOLL_RAMP) and are small enough to stay out of the way.
+const KNOLL_RAMP := 45.0
+func _land_knolls(R: Rect2, rng: RandomNumberGenerator, road_r: float, relief: float) -> void:
+	var kr := RandomNumberGenerator.new()
+	kr.seed = rng.seed + 5
+	var n := int(track.L / 150.0)
+	for k in n:
+		var q := track.point_at(kr.randf() * track.L)
+		var side := 1.0 if kr.randf() < 0.5 else -1.0
+		var r := kr.randf_range(80.0, 190.0)
+		var c: Vector2 = q["pos"] + TrackData.perp(q["dir"]) * side * (road_r + 20.0 + kr.randf_range(0.5, 1.1) * r)
+		var h := kr.randf_range(24.0, 60.0) * (r / 140.0)
+		if kr.randf() < 0.25:
+			h = -h * 0.6   # a few shallow dips among the knolls
+		var x0 := maxi(0, floori((c.x - r - R.position.x) / _ter_cell))
+		var x1 := mini(_ter_w - 1, ceili((c.x + r - R.position.x) / _ter_cell))
+		var y0 := maxi(0, floori((c.y - r - R.position.y) / _ter_cell))
+		var y1 := mini(_ter_h - 1, ceili((c.y + r - R.position.y) / _ter_cell))
+		for gy in range(y0, y1 + 1):
+			for gx in range(x0, x1 + 1):
+				var i := gy * _ter_w + gx
+				var t := Vector2(R.position.x + gx * _ter_cell, R.position.y + gy * _ter_cell).distance_to(c) / r
+				if t < 1.0:
+					var f := (1.0 - t * t) * (1.0 - t * t)
+					_ter[i] += h * f * relief * smoothstep(TER_FLAT, TER_FLAT + KNOLL_RAMP, _ter_d[i])
 
 # The relief grid plus a level apron reaching far past it on every side.
 func _relief_mesh() -> ArrayMesh:
@@ -2013,6 +2048,69 @@ func _build_scenery() -> void:
 							rocks.append(Transform3D(Basis(Vector3.UP, vr.randf() * TAU).scaled(Vector3(sc * 1.3, sc * 0.8, sc)), w3(bp, ground_h(bp) - 4.0)))
 							mark.call(bp, 30.0 * sc, 2)
 			gy2 += gstep
+	if proto_land and quality > 0:
+		# small things close to the road, inside the bends: what the race camera sees most
+		var sr := RandomNumberGenerator.new()
+		sr.seed = rng.seed + 131
+		var picks: Array = { "forest": ["bush", "bush", "stones", "young"], "snow": ["young", "stones", "stones"],
+			"sand": ["young", "stones"], "rock": ["heather", "stones", "stones"] }.get(String(th.get("kit", "")), ["stones"])
+		# these are low, so unlike trees they may sit in a tower's infield (under the tethers),
+		# just not right by its foot, by the start, or on another prop
+		var start_r := 680.0 if proto_cs else 320.0
+		var low_ok := func(p: Vector2) -> bool:
+			var gx := floori((p.x - b.position.x) / SCN_CELL)
+			var gy := floori((p.y - b.position.y) / SCN_CELL)
+			if gx < 0 or gy < 0 or gx >= gw or gy >= gh or occ[gy * gw + gx] == 2 or p.distance_to(q0["pos"]) < start_r:
+				return false
+			for a in track.anchors:
+				if p.distance_to(a.pos) < 130.0:
+					return false
+			return true
+		var tb2 := track.bounds.grow(400.0)
+		var st2 := 115.0
+		var yy := tb2.position.y
+		while yy < tb2.end.y:
+			var xx := tb2.position.x
+			while xx < tb2.end.x:
+				var c := Vector2(xx + sr.randf() * st2, yy + sr.randf() * st2)
+				xx += st2
+				var what: String = picks[sr.randi() % picks.size()]
+				var roll := sr.randf()
+				# worlds without bushes (stones and cacti) get fewer, as with the groups, so the sand doesn't turn busy
+				if roll > (0.65 if kit.has("bush") else 0.4) or not low_ok.call(c):
+					continue
+				var dr := float(track.nearest_raw(c)["d"])
+				if dr < clear_r + 12.0 or dr > clear_r + 380.0:
+					continue
+				match what:
+					"bush":
+						if not kit.has("bush"):
+							continue
+						var bs := (0.5 + sr.randf() * 0.35) * big
+						bushes.append(Transform3D(Basis(Vector3.UP, sr.randf() * TAU).scaled(Vector3.ONE * bs), w3(c, ground_h(c) - 3.0)))
+						mark.call(c, 30.0 * bs, 2)
+					"heather":
+						var hs2 := (0.7 + sr.randf() * 0.4) * big
+						pines_b.append(Transform3D(basis_for.call(sr.randf() * TAU, hs2), w3(c, ground_h(c) - 3.0)))
+						mark.call(c, 30.0 * hs2, 2)
+					"young":
+						if not free.call(c):   # a young tree is too tall for a tower's infield
+							continue
+						var ys := (0.38 + sr.randf() * 0.17) * big
+						(pines_a if sr.randf() < 0.5 or String(th.get("kit", "")) == "sand" else pines_b).append(Transform3D(basis_for.call(sr.randf() * TAU, ys), w3(c, ground_h(c) - 3.0)))
+						mark.call(c, 40.0 * ys, 2)
+					"stones":
+						if dr < clear_r + 45.0:   # room for the outer stones too
+							continue
+						# two or three stones lying together, the biggest in the middle
+						var n3 := 2 + sr.randi() % 2
+						for i in n3:
+							var a := sr.randf() * TAU
+							var sp: Vector2 = c + (Vector2(cos(a), sin(a)) * (14.0 + sr.randf() * 16.0) * big if i > 0 else Vector2.ZERO)
+							var ss := (0.42 - 0.1 * i + sr.randf() * 0.1) * big
+							rocks.append(Transform3D(Basis(Vector3.UP, sr.randf() * TAU).scaled(Vector3(ss * 1.3, ss * 0.75, ss)), w3(sp, ground_h(sp) - 3.0)))
+						mark.call(c, 40.0 * big, 2)
+			yy += st2
 	for key in ["a", "b"]:
 		var list: Array = pines_a if key == "a" else pines_b
 		var vars: Array = kit.get(key + "_var", [])
@@ -3204,6 +3302,12 @@ static var proto_def := proto_cc and OS.get_environment("NO_DEF") == ""
 # Richer environment: small composed groups (a tree, bushes, a stone) in the open land the race camera
 # sees between the bends. NO_ENV=1 turns it off.
 static var proto_env := proto_cc and OS.get_environment("NO_ENV") == ""
+# Landscape detail (Guillaume, 2026-12-26, on the baked GI: "I see it but I want more landscape detail to
+# really feel it"): knolls and dips right beside the road and small things
+# (bushes, stone clusters, young trees) scattered in the bends, so the light has something to fall on.
+# The land keeps one even colour: lighter patches were tried and he found them weird ("Soil color change
+# is weird"). NO_LAND=1 turns it off.
+static var proto_land := proto_env and OS.get_environment("NO_LAND") == ""
 
 static func pbox(size: Vector3, m: Material, pos: Vector3) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
