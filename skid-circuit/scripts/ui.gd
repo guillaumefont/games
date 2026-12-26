@@ -407,36 +407,39 @@ class CarIcon:
 ## A light wind past the menus' cars (Guillaume, 2026-12-12: "You can do a light wind effect (incl
 ## main menu)"): thin streaks drifting back along the stripe, against the way the cars face, fading in
 ## and out. White on the stripe, the page's ink faintly beside it. Clipped to its own rect; give it
-## the stripe's centre, angle and thickness in its own coordinates (`fit`).
+## the stripe's centre, angle and thickness, in its parent's coordinates (`fit`). The streaks are shared, so
+## they blow on from one screen to the next (Stripe).
 class Wind:
 	extends Control
 	var angle := deg_to_rad(-16.0)
 	var centre := Vector2.ZERO
 	var band := 100.0
-	var rush := 0.0  # a burst of speed (a menu flip): extra speed that dies away in about a second
-	var _streaks: Array = []
-	var _rng := RandomNumberGenerator.new()
+	var run := 100.0  # how far a streak blows, each side of the centre
+	static var rush := 0.0  # a burst of speed (a menu flip): extra speed that dies away in about a second
+	static var _streaks: Array = []
+	static var _rng := RandomNumberGenerator.new()
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		clip_contents = true
-		_rng.seed = 7
+		if _streaks.is_empty():
+			_rng.seed = 7
+			for i in 16:
+				_streaks.append(_spawn(_rng.randf()))
 
-	func fit(at: Rect2, c: Vector2, h: float, ang: float) -> void:
+	func fit(at: Rect2, c: Vector2, h: float, ang: float, reach: float) -> void:
 		position = at.position
 		size = at.size
-		centre = c
+		centre = c - at.position
+		run = reach
 		band = h
 		angle = ang
-		_streaks.clear()
-		for i in 16:
-			_streaks.append(_spawn(_rng.randf()))
 
-	## One streak: where across the stripe, how long, how fast, and its phase along its run.
+	## One streak: where across the stripe, how long (in stripe thicknesses), how fast, and its phase along its run.
 	func _spawn(phase: float) -> Dictionary:
 		var inside := _rng.randf() < 0.75
 		var lane := _rng.randf_range(-0.45, 0.45) if inside else _rng.randf_range(0.6, 1.2) * (1.0 if _rng.randf() < 0.5 else -1.0)
-		return {"lane": lane, "len": _rng.randf_range(0.6, 1.4) * band, "speed": _rng.randf_range(0.5, 0.85),
+		return {"lane": lane, "len": _rng.randf_range(0.6, 1.4), "speed": _rng.randf_range(0.5, 0.85),
 			"t": phase, "w": _rng.randf_range(1.4, 2.8), "inside": inside}
 
 	func _process(dt: float) -> void:
@@ -454,12 +457,11 @@ class Wind:
 	func _draw() -> void:
 		var dir := Vector2.RIGHT.rotated(angle)
 		var nrm := Vector2(-dir.y, dir.x)
-		var run := size.length() * 0.6
 		var ink := Ui.ink()
 		for s in _streaks:
 			# drifts from ahead of the cars to behind them; fades in and out over its run
 			var head: Vector2 = centre + nrm * band * float(s.lane) + dir * lerpf(run, -run, float(s.t))
-			var tail: Vector2 = head + dir * float(s.len)
+			var tail: Vector2 = head + dir * float(s.len) * band
 			var fade := sin(PI * float(s.t))
 			var col := Color(1, 1, 1, 0.34 * fade) if s.inside else Color(ink, 0.12 * fade)
 			var w: float = s.w * maxf(1.0, band / 120.0)

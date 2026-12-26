@@ -145,7 +145,7 @@ func _process(_d: float) -> bool:
 	for c in g.race.cars:
 		models[Sim.class_of(c.model)] = true
 	check(g.state == "race" and g.track_def.id == "glacier-r" and models.keys() == ["pickup"], "a drift race in a pickup is all pickups (%s on %s)" % [str(models.keys()), g.track_def.id])
-	check(g.player.tun.get("ice", 0.0) > Sim.TUNING.ice and g.player.tun.ice < Sim.CLASSES.ice.ice and g.player.tun.get("roll", 0.0) > 0.0, "pickups: studded, but heavier than the ice cars, and they lean")
+	check(g.player.tun.get("ice", 0.0) > Sim.TUNING.ice and g.player.tun.ice < Sim.CLASSES.ice.ice, "pickups: studded, but heavier than the ice cars")
 	g._on_action("quit", null)
 	Save.set_setting("car_model", saved_model)
 	# retired cars (the Formula, the old Rally) are never shown, and a save that had one picked gets a car of today
@@ -283,6 +283,57 @@ func _process(_d: float) -> bool:
 	g.autoplay = true
 	g._on_action("quit", null)
 
+	# into a race from the car pick: the intro drives the car to its place, then the countdown
+	for skipped in [false, true]:
+		g._on_action("choose", ["drift_race", "harbourhook"])
+		g._intro_from = {"at": Vector2(360, 440), "px": 90.0}
+		g._on_action("car", ["drift_race", "harbourhook", Garage.model_index()])
+		g._intro_from = {}
+		var place := Sim.Car.new()
+		Sim.place_on_grid(g.race.track, place, g.race.cars.find(g.player))
+		var menu: Control = g.intro.curtain
+		var mine: Array = g.world.view3d._cars.filter(func(e): return e[0] == g.player)[0]
+		var most_roll := 0.0
+		while g.intro.t < Intro.LEAVE_AT - 0.1:
+			var till := g.intro.t + 0.1
+			run_until(g, func(): return g.intro.t > till, 1.0)
+			g.world.view3d._process(1.0 / 30.0)
+			most_roll = maxf(most_roll, absf(mine[3].roll) + absf(mine[3].pitch))
+		check(most_roll == 0.0 and mine[1].get_meta("menu", 0.0) == 1.0,
+			"intro: the 3D car is level and in the flat car's colours while that fades over it")
+		run_until(g, func(): return g.intro.t > 1.0, 3.0)
+		var away := Vector2(g.player.x - place.x, g.player.y - place.y).length()
+		check(g.state == "intro" and g.player.s > 10.0 and away > 20.0 and not g.hud.race_ui.visible, "intro: the car drives up to the grid (%.0f m to go)" % away)
+		g.world.view3d._process(1.0 / 30.0)
+		var odd := g.world.view3d.find_children("*", "CPUParticles3D", true, false) + g.world.view3d.find_children("*", "GPUParticles3D", true, false)
+		check(g.world.view3d.env.sky == null and odd.is_empty(), "intro: no engine sky or 3D particles (green on a phone)")
+		var intro := g.intro
+		if skipped:
+			var tap := InputEventScreenTouch.new()
+			tap.pressed = true
+			g._input(tap)
+		else:
+			run_until(g, func(): return g.state != "intro", 6.0)
+		check(g.state == "race" and g.race.time < -2.9 and g.hud.race_ui.visible and Vector2(g.player.x - place.x, g.player.y - place.y).length() < 0.01 and g.player.s == 0.0,
+			"intro %s: in its place for the countdown" % ("skipped by a tap" if skipped else "over"))
+		run_until(g, func(): return g.race.time > 0.0, 6.0)
+		check(g.intro == null and g.world.view3d.intro == null and (not is_instance_valid(menu) or menu.is_queued_for_deletion()), "intro: nothing of it is left at the start")
+		# never nearer than the race's camera, never up to the horizon, once the 3D car shows
+		g.world.view3d._process(1.0 / 30.0)
+		var own := g.world.view3d.cam
+		var car_at := Vector3(g.player.x, g.player.z + 0.6, g.player.y)
+		var view := g.get_viewport().get_visible_rect().size
+		var nearest := INF
+		var highest := -INF
+		for k in 38:
+			intro.t = Intro.LEAVE_AT + 0.1 * k
+			var p := intro.pose(own.transform, deg_to_rad(own.fov), view)
+			var xf: Transform3D = p[0]
+			nearest = minf(nearest, xf.origin.distance_to(car_at) / own.position.distance_to(car_at))
+			highest = maxf(highest, rad_to_deg(asin((xf.basis * Vector3(0.0, tan(p[1] * 0.5), -1.0)).normalized().y)))
+		check(nearest > 0.97 and highest < -8.0, "intro: the camera keeps its distance (%.2f of the race's) and looks down (%.0f deg at the top)" % [nearest, highest])
+		g._on_action("quit", null)
+
 	# the garage: models and paints; the paint goes on the car and colours the HUD
 	Save.set_v("garage", "owned", ["kaiju", "box"])
 	Garage.choose(Garage.STARTER)
@@ -361,6 +412,24 @@ func _process(_d: float) -> bool:
 	var car_node: Node3D = v3._cars[0][1]
 	var pc: Sim.Car = v3._cars[0][0]
 	check(Vector2(car_node.position.x, car_node.position.z).distance_to(Vector2(pc.x, pc.y)) < 0.01, "3D: the cars follow the race")
+	# the body leans to the outside of a bend, on wheels that stay flat, and settles upright after it
+	for cls: String in Sim.CLASS_MODELS:
+		var lc := Sim.Car.new()
+		lc.model = Sim.CLASS_MODELS[cls][0]
+		lc.vx = 25.0
+		var ln := Node3D.new()
+		var lean := View3D.Lean.new(lc, ln)
+		for k in 60:  # turning right at 1 g
+			lc.vy += Sim.G / 60.0
+			lean.step(1.0 / 60.0)
+		var in_bend := ln.transform.basis.y.z  # its roof, toward its right
+		var held := lean.roll
+		lean.step(0.0)  # the game paused
+		var still := lean.roll == held
+		for k in 180:
+			lean.step(1.0 / 60.0)
+		check(in_bend < -0.1 and still and absf(lean.roll) < 0.005, "3D: %s: the body leans out of the bend (%.0f deg) and comes back upright" % [cls, rad_to_deg(asin(-in_bend))])
+		ln.free()
 	var bad := []
 	for k in Garage.MODELS.size():
 		if Garage.MODELS[k].get("retired", false):

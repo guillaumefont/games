@@ -388,6 +388,42 @@ func flash(text: String, sub := "", dur := 1.2, small := false) -> void:
 	banner_t = dur
 
 
+## The circuit's name over the intro, set like the menus' titles; the intro slides it in and frees it.
+func intro_title(text: String, sub: String) -> Control:
+	var view := get_viewport().get_visible_rect().size
+	var width := minf(view.x - 72.0, 640.0)
+	var v := VBoxContainer.new()
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_theme_constant_override("separation", 10)
+	v.custom_minimum_size.x = width
+	var sp := Home._spaced(font_bold, 6.0)
+	var fs := 84
+	while fs > 36 and sp.get_string_size(text.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > width:
+		fs -= 4
+	var name_l := label(text.to_upper(), fs, true)
+	name_l.add_theme_font_override("font", sp)
+	var rule := ColorRect.new()
+	rule.color = Ui.accent
+	rule.custom_minimum_size = Vector2(160, 4)
+	rule.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sub_label := label(sub, 20, false)
+	sub_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sub_label.custom_minimum_size.x = width
+	for l: Label in [name_l, sub_label]:
+		l.add_theme_color_override("font_shadow_color", SHADE)
+		l.add_theme_constant_override("shadow_offset_y", 2)
+		l.add_theme_constant_override("outline_size", 10 if l == name_l else 6)
+		l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.35))  # it has to read on ice too
+	for c: Control in [name_l, rule, sub_label]:
+		v.add_child(c)
+	root.add_child(v)
+	v.position = Vector2(36.0, view.y * 0.72)
+	v.set_meta("x", v.position.x)
+	v.modulate.a = 0.0
+	return v
+
+
 static func fmt(t: float) -> String:
 	if t <= 0.0:
 		return "-"
@@ -492,7 +528,7 @@ func update_race(race: Sim.Race, p: Sim.Car, order: Array, dt: float) -> void:
 	speed_ring.queue_redraw()
 	draft_l.modulate.a = lerpf(draft_l.modulate.a, 1.0 if p.draft > 0.3 else 0.0, minf(1.0, dt * 6.0))
 	_board_t -= dt
-	if not trial and _board_t <= 0.0:
+	if not trial and not touch_mode and _board_t <= 0.0:
 		_board_t = 0.25
 		for c in board.get_children():
 			c.queue_free()
@@ -552,6 +588,8 @@ func open_screen(title: String, subtitle := "", width := 640.0, big := false) ->
 	# the main menu's page and palette behind every screen ("Make them coherent", 2026-12-08)
 	var page := Home.Backdrop.new()
 	screen.add_child(page)
+	stripe = Stripe.new()
+	screen.add_child(stripe)
 	# the menu column stays out of the notch / cutout and the system bars, and clear of rounded corners
 	var safe := Ui.safe_insets(get_viewport())
 	var cc := HBoxContainer.new()
@@ -634,6 +672,7 @@ func open_screen(title: String, subtitle := "", width := 640.0, big := false) ->
 
 
 var _bar: HBoxContainer
+var stripe: Stripe  # the open screen's; Game._hero_band puts it behind the circuit or car
 
 
 ## The open screen's action bar, pinned at the bottom under the thumb: add Back / Menu first (left),
@@ -901,8 +940,9 @@ class Minimap:
 class TouchWheel:
 	extends Control
 	## The steering wheel on touch: it points where the finger is round its centre (straight
-	## up = straight ahead); let go and it springs back. Past the orange marks the car drifts.
+	## up = straight ahead); let go and it springs back. Thrown past the orange marks the car drifts.
 	const LOCK := deg_to_rad(90.0)  # full lock: the finger level with the hub, left or right
+	var slide_from := 0.6  # share of the lock where the tail breaks loose (the car's, on its ground)
 	var angle := 0.0
 	var active := false
 
@@ -919,7 +959,7 @@ class TouchWheel:
 		# drift zones on a fixed outer ring: where the top marker drifts the car
 		var ring := r + 4.0
 		for sgn: float in [-1.0, 1.0]:
-			var from := -PI / 2.0 + sgn * LOCK * 0.6
+			var from := -PI / 2.0 + sgn * LOCK * slide_from
 			var to := -PI / 2.0 + sgn * LOCK
 			draw_arc(c, ring, minf(from, to), maxf(from, to), 24, Color(Ui.accent, 0.75 * a), 4.0, true)
 		var rot := Transform2D(angle, c)
@@ -939,7 +979,7 @@ class TouchWheel:
 			var d := Vector2(cos(sa), sin(sa))
 			draw_line(rot * (d * hub), rot * (d * rr), Color(1, 1, 1, 0.95 * a), lw * 0.8, true)
 		draw_arc(c, hub, 0, TAU, 48, Color(1, 1, 1, 0.95 * a), lw * 0.8, true)
-		var hot := absf(angle) > LOCK * 0.6
+		var hot := absf(angle) > LOCK * slide_from
 		if hot:
 			draw_circle(c, hub * 0.4, Color(Ui.accent, a))
 		# the top marker: a orange band on the rim

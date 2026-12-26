@@ -57,6 +57,14 @@ func _initialize() -> void:
 
 func run() -> void:
 	await frames(5)
+	# every board stays cheap to draw on a phone (Stage._merge_fixed)
+	for b in Boards.menu():
+		game._load_board(b.id)
+		var n: int = game.stage.find_children("*", "MeshInstance3D", true, false).size()
+		check(n < 200, "%s is drawn in few pieces (%d, was 1,400 to 3,500)" % [b.name, n])
+		await frames(1)
+	game._load_board(str(game.save.board))
+	await frames(1)
 	var size := root.get_visible_rect().size
 	check(game.hud.card_kind == "title", "the title card shows first")
 	check(game.demo and game.sim.state == "play", "the table plays itself behind the title")

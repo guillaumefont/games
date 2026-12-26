@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://bcp7ff5ob4ify"
+path="res://.godot/imported/quarry_kinds.png-c5c811d7281da8ec84304c236bc2cba2.image"
+
+[deps]
+
+source_file="res://light/quarry_kinds.png"
+dest_files=["res://.godot/imported/quarry_kinds.png-c5c811d7281da8ec84304c236bc2cba2.image"]
+
+[params]
+

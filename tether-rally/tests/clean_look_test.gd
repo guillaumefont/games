@@ -40,10 +40,87 @@ func _initialize() -> void:
 		var env: Environment = view.env
 		if env.tonemap_mode != Environment.TONE_MAPPER_LINEAR or env.glow_enabled:
 			fail("%s: the clean look wants a plain tone curve and no bloom" % theme)
-		if env.ambient_light_color != Color(1, 1, 1) or view.light.light_color != Color(1, 1, 1):
+		if not WorldView.proto_cs and (env.ambient_light_color != Color(1, 1, 1) or view.light.light_color != Color(1, 1, 1)):
 			fail("%s: the light should be neutral white" % theme)
-		if view.light.shadow_blur > 0.0:
+		if not WorldView.proto_cs and view.light.shadow_blur > 0.0:
 			fail("%s: shadows should have a crisp edge" % theme)
+		# the circuit look (Guillaume, 2026-12-24): near-white light (nothing darker), mown grass,
+		# grit on the lane, a grandstand by the start, and no kerb stripes or tyre walls ("Leave the
+		# tire piles and the kerb stripes out")
+		if WorldView.proto_cs:
+			for c: Color in [env.ambient_light_color, view.light.light_color]:
+				if minf(c.r, minf(c.g, c.b)) < 0.9:
+					fail("%s: circuit look: the light is tinted too far from white (%s)" % [theme, c.to_html(false)])
+			if view.cs_mown() <= 0.0:
+				fail("%s: circuit look: no mown stripes in the grass" % theme)
+			if float(view._road_mat().get_shader_parameter("cs")) != 1.0:
+				fail("%s: circuit look: the lane has no grit" % theme)
+			if view.has_method("_cs_tyre_walls"):
+				fail("tyre walls are back")
+			# matte paint (Guillaume, 2026-12-24, after glossy paint shipped: "I prefer matte"): no sun
+			# highlight or sheen on the cars
+			var pc := WorldView.cc_paint(Color.RED, Color.WHITE).shader.code
+			if "SPECULAR_LIGHT" in pc or "gloss" in pc:
+				fail("car paint is glossy again (wanted matte)")
+			var stands := 0
+			for n in view.static_root.find_children("*", "MeshInstance3D", true, false):
+				if n.has_meta("grandstand") and not n.is_queued_for_deletion():
+					stands += 1
+					var gp := Vector2(n.global_position.x, n.global_position.z) / WorldView.U
+					if float(tr.nearest_raw(gp)["d"]) < WorldView.HW + WorldView.KERB_W:
+						fail("%s: circuit look: the grandstand stands on the road" % theme)
+			if stands != 1:
+				fail("%s: circuit look: %d grandstands by the start (want 1)" % [theme, stands])
+		# the depth pass (Guillaume, 2026-12-25: "Keep the esthetics but bring in the complexity: more
+		# defined car models, richer environment, baked gi"): a baked light map under the props shades the
+		# ground and the lane, the relief is lit, and the open land has props in it
+		if WorldView.proto_gi:
+			if view._gi_occ.size() < 50:
+				fail("%s: baked GI: only %d occluders" % [theme, view._gi_occ.size()])
+			for m: ShaderMaterial in [view._ao_mat, view._road_mat()]:
+				if m.get_shader_parameter("gi_tex") == null or float(m.get_shader_parameter("gi_on")) != 1.0:
+					fail("%s: baked GI: a surface doesn't read the light map" % theme)
+			var gimg: Image = view._gi_tex.get_image()
+			var lo := 1.0
+			for py in range(0, gimg.get_height(), 7):
+				for px in range(0, gimg.get_width(), 7):
+					lo = minf(lo, gimg.get_pixel(px, py).get_luminance())
+			if lo > 0.97:
+				fail("%s: baked GI: the light map shades nothing" % theme)
+			if lo < 0.3:
+				fail("%s: baked GI: the light map gets too dark (%.2f): nothing should darken the scene" % [theme, lo])
+			if float(view._ao_mat.get_shader_parameter("relief")) <= 0.0:
+				fail("%s: baked GI: the relief is not lit" % theme)
+		# landscape detail (Guillaume, 2026-12-26, on the baked GI: "I want more landscape detail to
+		# really feel it"): knolls rising soon past the bank and small things in the bends near the road,
+		# on land of one even colour (lighter patches were tried: "Soil color change is weird")
+		if WorldView.proto_land:
+			for m: ShaderMaterial in [view._ao_mat, view._road_mat()]:
+				if "land_patch" in m.shader.code:
+					fail("%s: landscape: the soil has colour patches again" % theme)
+			var knolls := 0
+			for k in view._ter.size():
+				var dd: float = view._ter_d[k]
+				if dd > WorldView.TER_FLAT + WorldView.KNOLL_RAMP and dd < WorldView.TER_FLAT + 60.0 + WorldView.KNOLL_RAMP and absf(view._ter[k]) > 6.0:
+					knolls += 1
+			if knolls < 10:
+				fail("%s: landscape: the land right past the bank is flat (%d raised spots)" % [theme, knolls])
+			if WorldView.proto_gi:
+				var near := 0
+				var clear := WorldView.HW + WorldView.KERB_W + WorldView.RAIL_W + WorldView.BANK_OUT
+				for o in view._gi_occ:
+					var op := Vector2((o[0] as Vector3).x, (o[0] as Vector3).z)
+					var od := float(tr.nearest_raw(op)["d"])
+					var by_tower := false   # the towers themselves stand by the road
+					for a in tr.anchors:
+						by_tower = by_tower or op.distance_to(a.pos) < 60.0
+					if od < clear and float(o[1]) < 60.0 and not by_tower:
+						fail("%s: landscape: a small prop sits on the road's verge (%.0f from the centre line)" % [theme, od])
+						break
+					if od < clear + 400.0:
+						near += 1
+				if near < 60:
+					fail("%s: landscape: only %d props near the road" % [theme, near])
 		# soft palette: a run-off colour for the band beside the lane, a road darker than the land
 		if not view.th.has("runoff"):
 			fail("%s: no run-off colour" % theme)
@@ -158,10 +235,18 @@ func _initialize() -> void:
 		var car: Node3D = view._make_car(lk["color"], false, lk)
 		var st := { "tris": 0, "draws": 0, "glass": 0 }
 		_walk(car, st)
-		if st["tris"] > 6500 or st["draws"] > 40:
-			fail("vehicle %s: %d triangles in %d draws (budget 6500 / 40)" % [it["id"], st["tris"], st["draws"]])
+		# the vehicles modelled from a brief (art/cars) get more triangles but far fewer draws
+		var budget := 9000 if it["id"] in WorldView.MODELLED else 6500
+		if st["tris"] > budget or st["draws"] > 40:
+			fail("vehicle %s: %d triangles in %d draws (budget %d / 40)" % [it["id"], st["tris"], st["draws"], budget])
 		if st["glass"] == 0 and not (it["id"] in ["buggy", "crawler"]):   # those two are open, with no screen
 			fail("vehicle %s: no glass" % it["id"])
+		# defined vehicles: the trucks' bodies are cut round their wheels (arches), and the pickup has a bed
+		if WorldView.proto_def and it["id"] in ["pickup", "monster"]:
+			var s: Array = [0.0, 9.0, 31.0, 37.0, 37.5, 33.5, 37.0, 34.5, 3.0, 33.5, 9.0]
+			var ar: Array = WorldView._def_arches(s.duplicate(), [0.0], 16.0, 16.0, 18.0, 1.5)
+			if float(ar[10]) <= float(s[1]) or float(ar[9]) >= float(s[5]):
+				fail("defined vehicles: no wheel arch over a wheel")
 		car.free()
 	print("clean_look_test: ok" if bad == 0 else "clean_look_test: %d failure(s)" % bad)
 	# "paper pine" (Guillaume, 2026-12-04, of a paper-craft tree: "I like this shape for the pine

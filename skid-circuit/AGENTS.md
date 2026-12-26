@@ -99,10 +99,17 @@ physics, drafting, road dirt".
   another stretch of road; trees keep clear of them (`Props.avoid`). Drawn as one MultiMesh with
   `shaders/spectator.gdshader`: they bob and look around, and turn, jump and wave when a car comes near
   (`Crowd.watch` hands the shader the cars' positions each frame). About 350 people a track, built in ~10 ms.
-- **Dirt stages show two tyre ruts** (Guillaume, 2026-12-07: "change the dirt layout to have two tire tracks"):
-  `World._dirt_ruts` lays one soft-edged strip over gravel roads (`RUT_PROFILE`, offsets as fractions of the
-  half width, so it follows bends and any road width): darker packed ruts, a grassy crown between, grassy
-  verges. Looks only, grip unchanged.
+- **Dirt roads** (Guillaume, 2026-12-07: "change the dirt layout to have two tire tracks"; 2026-12-25: "The dirt
+  road could still be improved": it was flat stripes with ruled edges). `World._dirt_road` lays one strip from grass
+  to grass, drawn by `shaders/dirt_road.gdshader`: packed dusty ground where cars drive,
+  stones and clods where nobody does, tufts of grass at the sides (theme `green`, none in the quarry), a ragged bank
+  of earth for an edge. The tracks on it are `World._dirt_tracks`: two ruts all round the lap were "awkward. They should
+  be scattered around the apex" as on tarmac, "more pronounced", and seen between bends too (Guillaume, 2026-12-25), then "focus on
+  apex but scatter in between": each past car has its own way round the lap, close to every clipping post and anywhere
+  between them, plus extra slides round each clipping post, every track a lit groove. `tools/ground/dirt.py` makes the tiling close-up
+  (`ground/dirt.webp`: slopes and stones), lit from the theme's `sun`: shades of its own colour only, the road stays
+  matt. Tyre marks on dirt are grooves with a lit lip (`SkidChunk.lip`). Looks only: grip and the baked light are
+  unchanged.
 - **Menus scroll by finger** (Guillaume, 2026-12-07: "I cannot scroll the track selection"). Godot's
   ScrollContainer only starts a touch drag from a press its children pass up, and a Button (or a bare
   `Control` spacer) stops it by default. `Hud.open_screen` sets everything inside the scroll to
@@ -220,7 +227,7 @@ physics, drafting, road dirt".
   trips off the road, so weaker rivals are tidy but less ambitious. `tests/drift_test.gd` (`rivals`)
   checks bends >= 55/100, <= 3 trips off a race, links, ace > club. Probes: `tools/probe/rivals.gd`
   (every circuit, totals per skill), `tools/probe/rival_trace.gd` (one rival, traced; `vals` prints
-  each plan's worth). Cost: ~0.5 ms a frame for three rivals on a desktop CPU, each on its own frame. Tuned so the winner scores about bronze to
+  each plan's worth). It thinks off the main thread (see "Smooth on a phone"). Tuned so the winner scores about bronze to
   silver of Score Attack's targets, and the first home doesn't always win. HUD: place and gap by points,
   "-100 a second" while bleeding. Wins per circuit in save section `drift_wins`. Screens:
   `--screen=drift_modes|drift_race|drift_race_results`; `--track=<id> --mode=drift_race --autoplay`.
@@ -467,6 +474,41 @@ Many TUNING keys of the old model are still read by it (`wheel_from_*`, `angle_f
   thumb left the ice road ~9.7 times a run vs ~7.8 on tarmac; now ~8). A drift keeps ~86% of its speed in
   `sim_test` (the old model's check wanted under 85%).
 
+- **Thrown in, then it holds** (Guillaume, 2026-12-23: "All sliding is off actually", "What I want : to initiate
+  the drift you need to swing the car hard. Then it holds the drift until the car straightens out"). Supersedes
+  "one wheel = one angle both ways" and "effort in, easy out" above, and every "slides from less wheel" note.
+  Before, a drift began at a third of the wheel (a seventh on dirt and ice) and was gone 0.3 s after easing off.
+  Now the tail breaks loose only past `wheel_from_<ground>` (0.6 tarmac, 0.5 dirt, 0.45 ice); under it the wheel
+  is a grip turn. Sideways (`held` rad), any wheel the drift's way holds it: `angle_from` (~16-18 degrees) with a
+  light one, up to the spin guard at full lock (`held_angle`). Let go, the slide runs out at `let_go_<ground>`;
+  countersteer ends it quicker; past `wheel_from` the other way flicks it over. There is no drift flag:
+  `clean_want` reads the slide angle itself, so the rivals' planner gets it for free (`Drift._drift_wheel` throws
+  then eases, `Drift._straighten` countersteers out). The orange marks on the touch wheel sit at the car's own
+  `wheel_from`. The test thumb (`tests/thumb_drift.gd`) throws too, and does best when it mostly lets go at the exit.
+- **The wheel draws the arc** (Guillaume, 2026-12-23, after playing the above: "Drift is not yet ok", "either I don't
+  drift and I cannot turn around corners, or I drift and turn too much, right inside the curve"). Tracing the test
+  thumb bend by bend (`tools/probe/drift_trace.gd`) showed it: sideways tyres always pulled as hard as they could, so
+  every drift cut inside and was let go and thrown again, 4-7 slides a long bend, sideways half of it, at ~48 km/h.
+  - Drifting: the side force follows the wheel, `arc_lo` with a light one to all of it at full lock. Thrown to ~38
+    degrees then eased, the angle comes down at `ease` while the arc opens at once.
+  - Pace: the scrub fades with speed squared under `scrub_full`, so a drift settles at a pace instead of stalling, and
+    the asked angle only fades under `slow_to` (10 m/s, was 16). Full lock lifts the throttle (`lift` 0.7, as the 4th
+    power of the depth): the brake for a hairpin.
+  - Gripping: rolling tyres hold `grip_peak` x what sliding ones do, linear in the wheel (`grip_curve` 1), and leaning
+    on them costs speed (`grip_drag`), so a hard grip turn slows into its arc. All from the wheel, never the track.
+  - `tests/drift_test.gd` holds it to this: at most 2.5 slides a bend and sideways 65% of it on long bends. **Check a
+    handling change with the trace, not only trips off and scores: those were fine while the drift was broken.**
+- **It pulls harder the more it straightens** (Guillaume, 2026-12-24: "the car does not accelerate back until
+  perfectly straight, which is not realistic. The car should accelerate more the more it straightens"). Two causes:
+  with the wheel let go the spinning wheels' push was dropped but the scrub stayed (-5 m/s2 at 34 degrees), and
+  `grip_drag` charged for the slip left over in the last degrees. Now speed in a slide depends on the angle alone:
+  the wheels' push less the scrub, never more than the engine, which loses up to `spin_loss` to wheelspin; and
+  `grip_drag` only counts the turn the wheel asks for. `tools/probe/drift_exit.gd` prints angle : acceleration.
+- **Pickups and buggies slide more** (same day: "Pickups don't slide enough on the ice", "Same for dirt"): `slide`,
+  `catch` and `drift_delay`, which made them loose, are not read by this model on the touch wheel, so they drove
+  like the ice and rally cars. They now set `wheel_from`, `let_go`, `hold` and `spin`: thrown with less wheel,
+  further out, and sliding on about twice as long. `tools/probe/slides.gd` compares every class. Numbers are my picks.
+
 ## The cars (2026-12-22)
 Guillaume brought 30 models he had made from scratch in another Claude conversation (no credit needed), one per
 garage car, "à challenger versus qui est en production"; they replace the bodies built from the drawings. This
@@ -489,3 +531,102 @@ supersedes the notes above on `design.py`, `shapes3d.py`, `car_shapes.gd`, `_sho
   30 cm apart, so a small contact shadow smears into a blotch: only big shapes cast it (body, roof, arches, wheels,
   ground), corners hidden inside another piece are left out, and a piece on a panel takes the panel's tone.
 - About 8,000-16,500 triangles a car with its wheels; Godot's import adds lower levels of detail.
+- **The look of the circuits** (2026-12-23: Guillaume pointed to Circuit Superstars for its "mechanics and
+  esthetics"; after a first pass with only coloured shade and tree shadows (PR 616): "We are still very far from the
+  style of the other game, please keep iterating"; after PR 617 on one circuit: "I like the harbor hook. Design.
+  Please generalize it to all the circuits"). `Scenery.LANDS` says per theme what stands round the road: the barrier
+  (beams on posts, snow-capped or not, or a dry stone wall), tyre stacks at the slow corners, what grows (woods,
+  cacti and sandstone, heather, snowy conifers, blue ice and crags) and snow banks; nothing is planted where it would
+  hide road from the race camera (`_hides_road`). `World.THEMES` has the colours: earth verges, kerbs red or `kerb2`,
+  `sun` (a low sun), `shade` (the colour share the shade keeps, `View3D._tint_shade`: sunlit ground keeps its 2D
+  colour in both renderers). `View3D.RICH_GROUND` gives the ground patches and grain, `_build_air` darker corners.
+  A new theme needs an entry in both tables. Looks only: walls, grip and track limits are where they were. Shapes are
+  original: that game is a style reference only.
+- **The road is matt** (Guillaume, 2026-12-24: "the tarmac is too shiny. Was it an illusion with the car smoke, or is
+  it shiny?"). Nothing on it reflects light; bright flecks in the tarmac, warm light shafts sliding over it and thick
+  white smoke made it look so. All three are gone or thinned: don't bring them back.
+- **Menu motion is the car's** (Guillaume, 2026-12-24: "Don't keep the sliding stripes. Only the car rotating, then
+  the car leaving the screen in a whoosh to choose the circuit"; the stripes between screens and a turning 3D car
+  in the garage, PR 619, lasted a day: "Keep the cars from the top in the garage and selection"). At rest a car
+  is flat from above, nose right. The turn is only the main menu's car carrying over ("Transition should be a very
+  slight turn from the home menu"): it moves from its pose there to its place in the garage, 16 degrees, in step
+  with the stripe, and back again (`Carousel.from`, `Home.from`). Flips only slide, no turning. In the car pick the
+  car drives in from the left. The cars sit on `Carousel.stage`, under the text and over the stripe, never clipped.
+  Race / Score Attack on the main menu, and the main button in the garage and car pick, send the car off the
+  screen first (`Game._press`, `DriveOff`, 0.36 s, straight along its nose with no roll back, the wind gusts); `_on_action` then runs. The accent stripe behind it all
+  never cuts ("keep the stripes animated as well, but continuous from one screen to the other"): `Stripe`
+  (`scripts/stripe.gd`, replaces `HeroBand` and Home's own band) keeps one shared state, so each screen's stripe
+  starts where the last one was and eases to its place, its wind streaks blowing on; on a screen with no car or
+  circuit it thins away (into a race the car no longer drives off: the intro below). Text and buttons change at once. Tests that tap those buttons set `drive_off = false` or wait.
+- **The way into a race** (Guillaume, 2026-12-24: "transition into a pre race animation instead of just starting the
+  car ... a 3d transition into a driving car in the selected circuit"). `Intro` (`scripts/intro.gd`), one shot with no
+  cut, 3.6 s to the countdown: the car pick's text goes, its flat car shrinks as the camera pulls up from it, the page
+  fades to the circuit rushing by, the 3D car takes over once it is as small as in a race, and the camera sweeps wide
+  round it (`Intro.PATH`) as it slides to its grid place, into the race's view during the "3". **The camera never goes
+  nearer than the race's, nor low** ("the camera does not get too close to the car or the road itself", 2026-12-25: the
+  models and the ground are made for that distance; `game_test` checks it). Any tap or key skips it. Only from the car pick
+  (`Game._into_the_race`): Restart, Race again and the tutorial start at once. While it runs `Game.state` is "intro" and
+  `View3D.intro` moves the camera: the ground picture then covers the wedge the camera sees
+  (`_place_intro`), at the race's own size, so no texture is made or resized as the race takes over.
+  **Never use Godot's 3D particles** (`CPUParticles3D`, `GPUParticles3D`): the intro's tyre smoke once was some, and on
+  Guillaume's phone a puff could fill the screen with solid green (0, 255, 0), standing at the rear tyres' depth: the
+  ground cut off in a straight line, the car's nose gone (2026-12-25). It can't be seen here (desktop is fine). The
+  intro's smoke is the race's own (`Effects`, flat on the ground). `Sky` / `BG_SKY`, blamed first, stays out too.
+  `tools/probe/intro.gd` takes its pictures.
+- **Baked light** (Guillaume, 2026-12-24: "I want you to bake landscape lighting to make it beautiful"). The light on
+  the ground is path traced offline, per circuit and way round, from the scenery the game really builds, and the game
+  reads it from `light/` (`scripts/bake.gd`): `<id>_sun.webp` (soft sun shadows, plus the lie of the land beside the
+  road: a shallow ditch, a bank up to the barrier, swells in the grass, all light only, nothing moves), `<id>_sky.webp`
+  (the shade: darker in the woods and at the foot of things, coloured by what is near) and `<theme>_kinds.png` (how open
+  each corner of a tree or rock is, in the vertices' alpha). The sun is lower than before (`World.THEMES` `sun`) and
+  warm (`Bake.SUNLIGHT`); at night the same shadows are the moon's, faint.
+  - Only cars and people cast live shadows, from the one sun (`View3D._share_sun`); what stands low takes the trees'
+    shade from the ground's bake (`lit` in `Bake.LAND`). **Never a second light with shadows**: the phones' renderer
+    draws the whole scene once more for each, even what it doesn't light. Bridges, jumps and tunnels' floors are lit live, tinted to match (`Bake.sun_tint`).
+  - **Changed a circuit, `Scenery`, a theme's colours or its sun? Bake again** (tools/light/bake.py's first lines say
+    how: export, bake, `import_settings.py`, `--import`; ~30 s a circuit on four cores). `tests/light_test.gd` fails
+    until you do (it compares `Scenery._fingerprint` with `tools/light/scenes.json`). `--unbaked` shows a circuit
+    without its bake; `tools/probe/light.gd` takes pictures. Look knobs that need no new bake: `Bake.SUNLIGHT`, the
+    theme's `shade`; `DEEPER`, `BOUNCE` and `relief` in bake.py only need `--compose`.
+  - Night must not change where things stand (a lamp takes a tree's place, the other trees stay): one bake, both.
+  - The phones' renderer does its sums on screen (sRGB) colours: go through `share()` in the shaders.
+- **A light of its own for every circuit** (Guillaume, 2026-12-26, on Circuit Superstars' "atmospheric lighting": "What
+  can we do in that regard that is cheap at runtime"; Harbour Hook first, then "Yes, and every circuit").
+  `World.MOODS`, by circuit (its dirt version has one too), goes over the theme. `canopy`: the share of the lap in the
+  shade of tall trees that only the bake sees (`canopy()` in bake.py), so more shade costs nothing in the game; leaf
+  crowns hang over the road, other kinds (`casts`: pines on snow, acacias in the desert) stand beside it, and none falls
+  near a bridge, which is lit live. `sunlight`, `shade`, `glow`: its light's colours. `clouds`: soft shadows sliding
+  over the map (`Bake.CLOUD`, one texture read; by day only). A new circuit needs its own entry.
+- **Denser vegetation** (Guillaume, 2026-12-24: "How about denser vegetation"). Trees stand 5 m apart (was 6.2) in
+  bigger woods, and an undergrowth (`LANDS` `under`, `green`, `bare`: bushes, ferns, tall grass, agaves, heather, small
+  snowy firs) fills the ground between them up to the barrier. Thousands of plants a circuit, so keep each kind under
+  ~110 triangles. What pays for it: scenery casts no live shadow (it is baked).
+  `tools/probe/light.gd` prints draw calls and triangles: stay near 250k and 200 calls, day and night.
+- **Smooth on a phone** (Guillaume, 2026-12-26: "It's a bit laggy"). The rivals' planner took 4-10 ms of a desktop
+  frame, every other frame: it now thinks on another core (`Drift.aside`, on in the game where there are threads, so not
+  in the browser; tests keep it off, so races repeat). `Drift._choose` may only read what doesn't change meanwhile
+  (`_still` copies the car). Anything drawn many times over goes in one mesh: each `draw_polygon` is a draw call (the
+  night's lamps were 3,000 of them). The 3D is drawn at most `View3D.MOST_ACROSS` px across.
+- **Plants shaped like Tether Rally's** (Guillaume, 2026-12-25: "a little bit of simplified geometry", keeping "the
+  current lighting and the vegetation density"; he passed on round cauliflower lumps: "take inspiration from tether trees
+  shape"). Broad trees, acacias, scrub, heather and bushes are gem-cut (`Scenery._gem`: big flat faces, one tone each),
+  conifers folded paper skirts with a wavy hem (`_conifer`); both follow `tether-rally/scripts/world_view.gd`. No leaf
+  sprays. Places are as before and sizes nearly so, so the ground's bake stands; a changed shape needs only `--kinds`.
+- **The cars roll** (Guillaume, 2026-12-25: "now that we are full 3d the car could have some visible rolling").
+  `View3D.Lean` puts each car's `Body` on springs: it leans to the outside of the bend, tail down as it pulls, nose
+  down as it slows, and swings a little past before it settles; the wheels stay flat on the road. Looks only, read
+  from the car's change of speed; the handling knows nothing of it. `Lean.CLASSES` has each class's roll per g, spring
+  speed and lift (buggies and pickups roll most, tarmac cars least), more than real so it shows from the race's
+  camera. It runs on the race's clock, so a pause holds it. `tools/probe/roll.gd` films it.
+- **The cars stand in the scenery's light** (Guillaume, 2026-12-26: "the cars seem fake: color too flat and to vibrant,
+  no shadow cast on them ... keeping low runtime cost"). By day `car_body.gdshader` works out a car's light as the ground
+  does (`Bake.set_car`: the circuit's `shade`, `sunlight`, baked sun and sky, clouds), at each point where the sun's ray
+  through it meets the ground, so tree shadows drape over the bodywork. Bright colours ease off instead of clipping to
+  one flat tone; `VIVID` and `BRIGHT` calm the paint (night too); the shade is 15% lighter than the road's so a car
+  stands out. `View3D._contact_shadow` is the soft dark under a car, which floated in the trees' shade without it: one
+  quad a car. No extra light or shadow pass. Still matt. `tools/probe/car_light.gd` takes pictures.
+- **The menu's flat car becomes the 3D one without a seam** (Guillaume, same day: "be careful to keep the menu game
+  transition seamless. With the car no[w] rocking there can be some jitter"; the 3D body leaned up to 14 degrees under
+  the fading flat car). Until `Intro.LEAVE_AT` the 3D car stands level (`Lean.rest`) and wears the flat picture's own
+  colours (`menu_look`), and the flat car's shadow goes before the car does (`drop` in `car_paint.gdshader`); by
+  `Intro.LIT_AT` the circuit's light has come over it. Changed the menu's car shader or pictures? Match `flat_col`.

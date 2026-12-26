@@ -9,6 +9,9 @@ extends RefCounted
 ## model gets the habits that suit it best: a player learns the car.
 
 ## model: a garage car to drive (its class and ratings), else the track's main class as tuned.
+static var trace: Variant = null  # tools: an Array to get [track sample, slide, wheel, speed] each frame
+
+
 static func drive(def: Dictionary, tuning: Dictionary, p: Dictionary, seed := 1, laps := 2, model := -1) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
@@ -52,7 +55,20 @@ static func drive(def: Dictionary, tuning: Dictionary, p: Dictionary, seed := 1,
 				# a long open sweeper gets a gentler kick than a pocket: a person throws the tail out
 				# as hard as the bend needs (full kick from a 40 m radius, half on a 80 m sweeper or wider)
 				var kick: float = p.get("base", 0.5) * clampf(absf(bend) * 40.0, 0.5, 1.0)
-				aim = dir * kick + err * p.get("line", 2.0) - dir * over * p.get("angle_k", 1.0)
+				aim = dir * kick + err * p.get("line", 2.0) - dir * over * p.get("angle_k", 0.6)
+				# (2026-12-23: a drift is thrown, then it holds) not sideways yet: a hard swing in
+				if c.body_slip * dir < 0.2 and err * dir > 0.0:
+					aim = dir * p.get("throw", 0.75)
+				# a hairpin coming up too fast: full lock, the brake, as the rivals do (Drift.hairpin_ahead)
+				for j in range(0, roundi(c.s * p.get("hairpin_s", 1.0) / t.ds), 3):
+					var tight: float = t.curv[(c.idx + j) % t.n]
+					if absf(tight) > 1.0 / 24.0 and signf(tight) == dir and c.s > sqrt(Drift.HAIRPIN_G / absf(tight)) + 1.0:
+						aim = dir
+						break
+			elif absf(c.body_slip) > 0.17:
+				# out of the bend and still sideways: let go, with a touch of countersteer (a hard one
+				# throws it into the walls), and the slide runs out
+				aim = err * p.get("line", 2.0) - c.body_slip * p.get("catch", 0.3)
 			queue.append([race.time + react, clampf(aim + rng.randfn(0.0, wob * 0.5), -1.0, 1.0)])
 		while not queue.is_empty() and queue[0][0] <= race.time:
 			want = queue.pop_front()[1]
@@ -60,6 +76,8 @@ static func drive(def: Dictionary, tuning: Dictionary, p: Dictionary, seed := 1,
 		c.in_steer = wheel
 		c.in_analog = true
 		var ev := Sim.step_race(race, dt)
+		if trace != null:
+			trace.append([c.idx, c.body_slip, wheel, c.s])
 		for e in d.step(c, dt):
 			if e.type == "lost":
 				res["lost_" + e.why] = res.get("lost_" + e.why, 0) + 1

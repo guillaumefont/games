@@ -8,6 +8,7 @@ var fails := 0
 var g: Game
 var f := 0
 var got := []
+var left: Control
 var step := 0
 var screens := [
 	["Garage", "garage", null],
@@ -52,6 +53,8 @@ func press(p: Vector2, down: bool) -> void:
 
 func _process(_d: float) -> bool:
 	f += 1
+	if f == 1:
+		g.drive_off = false  # taps act at once; the car driving off gets its own check below
 	if f < 3:
 		return false
 	if step < screens.size():
@@ -126,6 +129,36 @@ func _process(_d: float) -> bool:
 			press(rows[0].get_global_rect().get_center(), true)
 			press(rows[0].get_global_rect().get_center(), false)
 			check(g.hud.screen != before, "a tap on Race opens its track picker")
+		# on the way to a circuit the car leaves first (DriveOff), and one press is enough
+		g.drive_off = true
+		g._on_action("menu", null)
+		left = g.hud.screen
+		step += 1
+		f = 100
+		return false
+	if step == screens.size() + 4:
+		if f == 102:
+			var row: Control = find(left, func(n): return n is Home.Row)[0]
+			for k in 2:
+				press(row.get_global_rect().get_center(), true)
+				press(row.get_global_rect().get_center(), false)
+			check(g.hud.screen == left and find(left, func(n): return n is DriveOff).size() == 1, "a tap on Race sends the menu's car off, once")
+		if f < 1000 and g.hud.screen == left:
+			return false
+		check(g.hud.screen != left and find(g.hud.screen, func(n): return n is Game.Carousel).size() == 1, "then its track picker opens")
+		g._on_action("garage", null)
+		left = g.hud.screen
+		g._press("garage_race", null)
+		check(g.hud.screen == left and find(left, func(n): return n is DriveOff).size() == 1, "Race in the garage sends its car off")
+		g._back()
+		check(g.hud.screen is Home, "back while it leaves goes back")
+		(g.hud.screen as Home)._build()  # laid out at the end of the frame otherwise
+		g._press("garage", null)
+		check(not g.hud.screen is Home, "the garage opens at once")
+		var slots: Game.Carousel = find(g.hud.screen, func(n): return n is Game.Carousel)[0]
+		slots._enter_t = 1.0
+		slots._process(1.0 / 60.0)
+		check(slots.from.get("model", -1) == g.garage_view and absf(slots.from.rot + deg_to_rad(16.0)) < 0.01 and slots._cars[2].rot == 0.0, "the main menu's car carries over, turning until it points right")
 		print("FAILED: %d" % fails if fails else "ALL PASSED")
 		quit(1 if fails else 0)
 		step += 1

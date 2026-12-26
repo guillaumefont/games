@@ -12,7 +12,9 @@ var world: World
 var hud: Hud
 var sfx: Sfx
 
-var state := "menu"  # menu, race, pause, results
+var state := "menu"  # menu, intro, race, pause, results
+var intro: Intro = null  # the way into a race, until the race's own camera has taken over
+var _intro_from := {}  # the car pick's car on the screen: the next start_race opens with the intro
 var race: Sim.Race
 var player: Sim.Car
 var track_def: Dictionary
@@ -49,13 +51,18 @@ var _shot_when := ""
 var _shot_timer := 0.0
 
 
+func _exit_tree() -> void:
+	Drift.settle()
+
+
 func _ready() -> void:
+	Drift.aside = OS.has_feature("threads")
 	world = World.new()
 	add_child(world)
 	world.landed.connect(func(k: float): sfx.shot("thump", 0.4 + 0.6 * k))
 	hud = Hud.new()
 	add_child(hud)
-	hud.action.connect(_on_action)
+	hud.action.connect(_press)
 	sfx = Sfx.new()
 	add_child(sfx)
 	invert = Save.setting("invert", false)
@@ -151,6 +158,7 @@ func built(def: Dictionary) -> Sim.Track:
 
 ## opts: mode ("drift": Score Attack, alone; "drift_race": against drifting rivals), car_class.
 func start_race(def: Dictionary, opts := {}) -> void:
+	_drop_intro()
 	_auto_rival = null  # a fresh autopilot each run (it keeps its own clock and plan)
 	track_def = def
 	sfx.gravel = def.get("surface", "tarmac") == "gravel"
@@ -197,7 +205,10 @@ func start_race(def: Dictionary, opts := {}) -> void:
 	world.snap_camera()
 	_after_finish = -1.0
 	_beeps = 0
-	hud.clear_screen()
+	var curtain := hud.screen
+	if _intro_from.is_empty():
+		Stripe.forget()
+		hud.clear_screen()
 	hud.coach("", "", 0, 0)
 	hud.race_ui.visible = true
 	hud.set_touch(touch_seen)
@@ -208,8 +219,59 @@ func start_race(def: Dictionary, opts := {}) -> void:
 	var sub := "Slide to score · link slides · keep off walls and grass"
 	if battle:
 		sub = "Most points wins · once someone finishes, the rest lose points"
-	hud.flash(def.name, sub, 2.4, true)
+	if _intro_from.is_empty():
+		hud.flash(def.name, sub, 2.4, true)
+		state = "race"
+		return
+	# the intro: the race waits, its HUD hidden, until the car is in its place (_run_intro)
+	world.settle_camera(get_viewport().get_visible_rect().size)
+	intro = Intro.new(race, player, _intro_from)
+	_intro_from = {}
+	hud.flash("", "", 0.0)
+	hud.race_ui.visible = false
+	hud.screen = null  # the menu is the intro's now: it fades over the circuit
+	intro.curtain = curtain
+	intro.stage = curtain.find_child("Stage", true, false)
+	intro.title = hud.intro_title(def.name, sub)
+	world.view3d.intro = intro
+	state = "intro"
+
+
+## The intro's turn each frame: the car's way to the grid, then only the camera's to the race's view.
+func _run_intro(dt: float) -> void:
+	if intro == null:
+		return
+	intro.update(dt)
+	if state == "intro" and intro.stopped():
+		_to_the_grid()
+	if intro.done():
+		_drop_intro()
+
+
+## The car is in its place: the countdown.
+func _to_the_grid() -> void:
 	state = "race"
+	race.time = -3.05
+	hud.race_ui.visible = true
+	hud.race_ui.modulate.a = 0.0
+	create_tween().tween_property(hud.race_ui, "modulate:a", 1.0, 0.35)
+
+
+## A tap or a key: straight to the countdown.
+func _skip_intro() -> void:
+	if intro == null or intro.t < 0.3:
+		return  # still the tap that started it
+	_drop_intro()
+	_to_the_grid()
+
+
+func _drop_intro() -> void:
+	if intro == null:
+		return
+	intro.finish()
+	intro = null
+	if world.view3d:
+		world.view3d.intro = null
 
 
 func _process(dt: float) -> void:
@@ -236,7 +298,12 @@ func _process(dt: float) -> void:
 			if world.track:
 				world.fly(_menu_t, dt, view)
 			sfx.update(null, [], false)
+		"intro":
+			_run_intro(dt)
+			world.tick_effects(dt)
+			sfx.update(player, race.cars.filter(func(c): return c != player), true)
 		"race", "results":
+			_run_intro(dt)
 			_read_input()
 			if battle:
 				Drift.drive_rivals(battle, race)
@@ -275,6 +342,7 @@ func _process(dt: float) -> void:
 					_wheel = 0.0
 			hud.wheel.angle = _wheel if _touch_id >= 0 or _wheel != 0.0 else player.in_steer * Hud.TouchWheel.LOCK * 0.5
 			hud.wheel.active = _touch_id >= 0
+			hud.wheel.slide_from = Sim.gk(race.tun if player.tun.is_empty() else player.tun, "wheel_from", Sim.ground_of(race.track.def))
 			hud.wheel.queue_redraw()
 			var others := race.cars.filter(func(c): return c != player)
 			sfx.update(player, others, state == "race")
@@ -404,6 +472,13 @@ func _wheel_to(pos: Vector2) -> void:
 
 
 func _input(e: InputEvent) -> void:
+	if state == "intro" and ((e is InputEventScreenTouch or e is InputEventMouseButton or e is InputEventKey or e is InputEventJoypadButton) and e.is_pressed()):
+		if e is InputEventScreenTouch and not touch_seen:
+			touch_seen = true
+			hud.set_touch(true)
+		_skip_intro()
+		get_viewport().set_input_as_handled()
+		return
 	if e is InputEventScreenTouch:
 		if not touch_seen:
 			touch_seen = true
@@ -431,7 +506,10 @@ func _input(e: InputEvent) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		_back()
-	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT and state == "race":
+	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT and state in ["intro", "race"]:
+		if state == "intro":
+			_drop_intro()
+			_to_the_grid()
 		_pause()
 	elif what == NOTIFICATION_APPLICATION_RESUMED and state == "menu":
 		check_update()  # the app may have sat in the background while a new build came out
@@ -441,6 +519,8 @@ func _notification(what: int) -> void:
 
 func _back() -> void:
 	match state:
+		"intro":
+			_skip_intro()
 		"race":
 			_pause()
 		"pause":
@@ -454,6 +534,88 @@ func _back() -> void:
 
 # ---------------------------------------------------------------------------------------
 # Screens
+
+## A button press. On the way to a circuit the car on the screen drives off first (DriveOff), and the next
+## screen comes once it is gone; on the way to a race it stays, and the circuit comes to it (Intro).
+var drive_off := true
+
+
+func _press(act: String, arg: Variant) -> void:
+	if act == "car" and drive_off:
+		_into_the_race(act, arg)
+		return
+	var leaves := act == "garage_race" or (act == "pick" and hud.screen is Home)
+	var d: DriveOff = _car_leaving() if leaves and drive_off else null
+	if d == null:
+		_on_action(act, arg)
+		return
+	var from := hud.screen
+	# one press is enough: the screen takes no more
+	from.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
+	from.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
+	d.done.connect(func():
+		if hud.screen == from:  # not left meanwhile (the phone's back button)
+			_on_action(act, arg))
+	from.add_child(d)
+	sfx.shot("whoosh", 0.9)
+
+
+## From the car pick into the race: everything but the car goes, then the circuit appears around it (Intro).
+func _into_the_race(act: String, arg: Variant) -> void:
+	var from := hud.screen
+	var pose := _car_pose()
+	if from == null or pose.is_empty():
+		_on_action(act, arg)
+		return
+	from.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
+	from.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
+	for c in from.find_children("*", "Control", true, false):
+		if c is Carousel:
+			c.release()
+	hud.stripe.gust()
+	sfx.shot("whoosh", 0.9)
+	var tw := from.create_tween().set_parallel()
+	for c in from.get_children():
+		if c is Control and not (c is Home.Backdrop or c is Stripe or c.name == "Stage"):
+			tw.tween_property(c, "modulate:a", 0.0, 0.2)
+	tw.chain().tween_callback(func():
+		if hud.screen == from:  # not left meanwhile (the phone's back button)
+			_intro_from = pose
+			_on_action(act, arg)
+			_intro_from = {})
+
+
+## The current screen's car as it is drawn right now (Carousel.pose); empty if it shows none.
+func _car_pose() -> Dictionary:
+	if hud.screen is Home:
+		return (hud.screen as Home).pose()
+	if hud.screen:
+		for c in hud.screen.find_children("*", "Control", true, false):
+			if c is Carousel and not c.models.is_empty():
+				return c.pose()
+	return {}
+
+
+## The current screen's car, ready to drive off; null if it shows none.
+func _car_leaving() -> DriveOff:
+	var d := DriveOff.new()
+	var view := get_viewport().get_visible_rect().size
+	d.reach = view.x * 1.3
+	d.dir = Vector2.RIGHT.rotated(_car_pose().get("rot", 0.0))
+	if hud.screen is Home:
+		d.car = (hud.screen as Home).art
+		d.car.set_process(false)  # it keeps the angle it has
+		(hud.screen as Home).gust()
+	else:
+		for c in hud.screen.find_children("*", "Control", true, false):
+			if c is Carousel and not c.models.is_empty():
+				d.car = c.release()
+		hud.stripe.gust()
+	if d.car == null:
+		d.free()
+		return null
+	return d
+
 
 func _on_action(act: String, arg: Variant) -> void:
 	sfx.shot("beep", 0.3)
@@ -510,6 +672,7 @@ func _on_action(act: String, arg: Variant) -> void:
 			# (2026-12-16: "when you choose a car, you can buy them as well")
 			car_pick = {"kind": arg[0], "id": arg[1]}
 			var cars := cars_for(Tracks.by_id(arg[1]))
+			garage_drive_in = true
 			garage_view = Garage.model_index() if cars.has(Garage.model_index()) else cars[0]
 			show_garage()
 			sfx.rev(garage_view)
@@ -532,6 +695,7 @@ func _on_action(act: String, arg: Variant) -> void:
 			show_settings()
 		"garage":
 			car_pick = {}
+			garage_from = _car_pose()
 			garage_view = Garage.model_index()
 			show_garage()
 			sfx.rev(garage_view)
@@ -642,6 +806,7 @@ func _resume() -> void:
 
 
 func show_menu() -> void:
+	_drop_intro()
 	state = "menu"
 	sfx.music("menu")
 	hud.race_ui.visible = false
@@ -658,6 +823,7 @@ func show_menu() -> void:
 		hud.focus_first()
 		return
 	# the full-screen menu (Guillaume, 2026-12-08): "Livery" in light mode, "Carbon livery" in dark mode
+	var shown := _car_pose()
 	hud.clear_screen()
 	var h := Home.new()
 	h.dark = Home.is_dark()
@@ -665,6 +831,8 @@ func show_menu() -> void:
 	h.credits = Garage.credits()
 	h.model = Garage.model_index()
 	h.paint = Garage.paint()
+	if shown.get("model", -1) == h.model:
+		h.from = shown  # the garage's car goes back to its place
 	h.rows = _home_rows()
 	var build: String = ProjectSettings.get_setting("application/config/version", "")
 	if new_build > 0:
@@ -678,8 +846,8 @@ func show_menu() -> void:
 		if note == "" and (st.begins_with("pack download failed") or st.begins_with("offline")):
 			note = "update failed · retry"
 		# the commit is left off: the line sits beside SETTINGS and must stay short
-		var shown := RegEx.create_from_string(" [0-9a-f]{7}$").sub(build, "")
-		h.build_text = "build %s%s" % [shown if shown != "" else "dev", (" · " + note) if note != "" else ""]
+		var short := RegEx.create_from_string(" [0-9a-f]{7}$").sub(build, "")
+		h.build_text = "build %s%s" % [short if short != "" else "dev", (" · " + note) if note != "" else ""]
 	h.picked.connect(func(act, arg): hud.action.emit(act, arg))
 	hud.screen = h
 	hud.root.add_child(h)
@@ -785,7 +953,7 @@ func show_tracks(kind: String) -> void:
 		mr.add_child(Medals.drift(d, 30.0))
 	v.add_child(mr)
 	v.add_child(_spacer())
-	hud.back_button("Back", "pick", kind)
+	hud.back_button("Back", "menu")
 	hud.go_button(hud.actions(), {"drift": "Drift", "drift_race": "Race"}[kind], "choose", [kind, menu])
 	hud.focus_first()
 
@@ -808,6 +976,8 @@ static func cars_for(d: Dictionary) -> Array:
 var track_view := 0  # the circuit shown in the track picker (index in Tracks.in_world())
 var track_slide := 0.0  # where it slides in from, as garage_slide
 var garage_slide := 0.0  # where the shown car slides in from, in car slots (+1 = from the right)
+var garage_from := {}  # the main menu's car as the garage opens: it carries over (Carousel.from)
+var garage_drive_in := false  # the car pick opens: the car drives in
 var garage_rush := false  # the wind behind the car gusts as a new one comes in
 var track_rush := false  # and behind the circuit
 var garage_msg := ""  # a one-line answer under the ratings (e.g. "1 000 more credits")
@@ -844,8 +1014,18 @@ func show_garage(focus := -1) -> void:
 	for d in range(-2, 3):
 		car.models.append(order[posmod(at + d, order.size())])
 	car.paint = Garage.paint()
+	car.stage = Control.new()
+	car.stage.name = "Stage"
+	car.stage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	car.stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.screen.add_child(car.stage)
+	hud.screen.move_child(car.stage, hud.stripe.get_index() + 1)  # over the stripe, under the text
 	car.off = garage_slide
 	garage_slide = 0.0
+	car.from = garage_from
+	car.drive_in = garage_drive_in
+	garage_from = {}
+	garage_drive_in = false
 	var in_cls: Array = order.filter(func(x): return Sim.class_of(x) == cls)
 	car.dots = in_cls.size()
 	car.dot_i = in_cls.find(mi)
@@ -982,14 +1162,12 @@ func _tabs(keys: Array, on: String, on_pick: Callable, fs: int) -> HBoxContainer
 	return row
 
 
-## The main menu's slanted band and wind behind a screen's hero (the circuit or the car), across the
-## whole screen. rush: the wind gusts, as when a new circuit or car flips in.
+## The main menu's stripe and wind behind a screen's hero (the circuit or the car), across the whole
+## screen. rush: the wind gusts, as when a new circuit or car flips in.
 func _hero_band(anchor: Control, rush := false) -> void:
-	var b := HeroBand.new()
-	b.anchor = anchor
-	b.rush = rush
-	hud.screen.add_child(b)
-	hud.screen.move_child(b, 1)  # just above the page, under the column
+	hud.stripe.anchor = anchor
+	if rush:
+		hud.stripe.gust()
 
 
 ## Empty room that takes a share of a column's spare height.
@@ -1100,66 +1278,6 @@ class BigTab:
 			draw_rect(Rect2(x, y + fs * 0.22, w, 2.0), Color(ink, 0.5))
 
 
-## The main menu's accent band (Home's carbon look) behind a menu screen's hero, tilted and fading
-## out at both ends, with its wind streaks; it follows the hero as the column lays out or scrolls.
-class HeroBand:
-	extends Control
-	var anchor: Control
-	var rush := false
-	const TILT := -12.0
-	var _wind: Ui.Wind
-	var _at := Rect2()
-
-	func _ready() -> void:
-		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_wind = Ui.Wind.new()
-		add_child(_wind)
-
-	func _process(_dt: float) -> void:
-		if not is_instance_valid(anchor):
-			return
-		var r := anchor.get_global_rect()
-		r.position -= get_global_rect().position
-		if r.size.y <= 0.0 or r.is_equal_approx(_at):
-			return
-		var first := _at.size.y <= 0.0
-		_at = r
-		_wind.fit(Rect2(Vector2.ZERO, size), _centre(), _thick(), deg_to_rad(TILT))
-		if first and rush:
-			_wind.rush = 1.0
-		queue_redraw()
-
-	func _thick() -> float:
-		return clampf(_at.size.y * 0.62, 90.0, 300.0)
-
-	func _centre() -> Vector2:
-		return _at.get_center() + Vector2(0, _at.size.y * 0.04)
-
-	func _draw() -> void:
-		if _at.size.y <= 0.0:
-			return
-		var a := Ui.accent
-		var dir := Vector2.RIGHT.rotated(deg_to_rad(TILT))
-		var nrm := Vector2(-dir.y, dir.x)
-		var half := size.length()
-		var f := minf(size.x * 1.4, 1100.0) / (half * 2.0)
-		var t0 := Color(a, 0.0)
-		var stops := [[0.0, t0], [0.5 - f * 0.5, t0], [0.5 - f * 0.1, Color(a, 0.9)], [0.5 + f * 0.1, a], [0.5 + f * 0.5, t0], [1.0, t0]]
-		_band(dir, nrm, half, _centre(), _thick(), stops)
-		var lc := Ui.ink()
-		var w0 := Color(lc, 0.0)
-		_band(dir, nrm, half, _centre() + nrm * (_thick() * 0.58), maxf(3.0, _thick() * 0.027), [[0.0, w0], [0.5 - f * 0.5, w0], [0.5, Color(lc, 0.7)], [0.5 + f * 0.5, w0], [1.0, w0]])
-
-	func _band(dir: Vector2, nrm: Vector2, half: float, c: Vector2, h: float, stops: Array) -> void:
-		var n := stops.size()
-		for i in n - 1:
-			var p0: Vector2 = c + dir * lerpf(-half, half, stops[i][0])
-			var p1: Vector2 = c + dir * lerpf(-half, half, stops[i + 1][0])
-			draw_polygon(PackedVector2Array([p0 - nrm * h / 2.0, p1 - nrm * h / 2.0, p1 + nrm * h / 2.0, p0 + nrm * h / 2.0]),
-				PackedColorArray([stops[i][1], stops[i + 1][1], stops[i + 1][1], stops[i][1]]))
-
-
 ## The garage's showroom: the car big in the middle, side on (nose right). Guillaume, 2026-12-08:
 ## "I would like the selected car to be horizontal. Hide the other two": the cars before and after it
 ## are off screen and only slide in while you swipe. Drag it sideways (or flick, tap a side, press
@@ -1191,6 +1309,13 @@ class Carousel:
 	static var _last_step_ms := -100000
 	var _top: Control
 	var px := 40.0  # the car's pixels per metre
+	var stage: Control  # the cars' own layer under the screen's text, so a moving car is never cut off
+	# As the screen opens (Guillaume, 2026-12-24: "a very slight turn from the home menu"): the main menu's
+	# car carries on from its pose there (`from`), or, in the car pick, the car that left for the circuit
+	# drives in (`drive_in`). In step with the Stripe under it. Flips only slide: a car at rest points right.
+	var from := {}
+	var drive_in := false
+	var _enter_t := 0.0
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_STOP
@@ -1202,8 +1327,10 @@ class Carousel:
 			var c := CarSlot.new()
 			c.model = mi
 			c.paint = paint
-			add_child(c)
+			stage.add_child(c)
 			_cars.append(c)
+		if stage:
+			stage.draw.connect(func(): _pool(stage, get_global_rect().get_center() - stage.global_position))
 		for pts in maps:
 			var m := MapSlot.new()
 			m.pts = pts
@@ -1228,10 +1355,24 @@ class Carousel:
 			off = _glide_from * u * u  # ease out: a smooth start, a long soft landing
 			if _glide_t >= 1.0:
 				off = 0.0
+		if size.x > 0.0:
+			_enter_t = minf(1.0, _enter_t + minf(dt, 1.0 / 30.0) / Stripe.MOVE_S)
 		_place()
 
-	func _glide(from: float) -> void:
-		_glide_from = from
+	## The shown car, left where it is for DriveOff to move.
+	func release() -> Control:
+		set_process(false)
+		return _cars[2]
+
+	## Where the shown car is and how it is drawn, for the main menu's car to carry on from.
+	func pose() -> Dictionary:
+		if size.x <= 0.0:
+			return {}  # not laid out yet
+		var c: CarSlot = _cars[2]
+		return {"model": c.model, "at": c.global_position + c.size / 2.0, "rot": c.rot, "px": c.px, "drop": c.drop}
+
+	func _glide(start: float) -> void:
+		_glide_from = start
 		_glide_t = 0.0
 
 	func _place() -> void:
@@ -1241,26 +1382,45 @@ class Carousel:
 		for i in _cars.size():
 			var c: Control = _cars[i]
 			var d := float(i - 2) + off
-			if c is CarSlot:
-				c.px = big
 			c.size = size
 			c.position = Vector2(d * slot(), 0.0)
 			c.modulate.a = 1.0 - smoothstep(0.35, 0.95, absf(d))
-			c.visible = absf(d) < 0.95
+			if c is CarSlot:
+				c.px = big
+				var at := get_global_rect().get_center() + Vector2(d * slot(), 0.0)
+				var u := pow(1.0 - _enter_t, 3.0)  # what is left of the way in
+				c.rot = 0.0
+				c.drop = Garage.DROP
+				if i == 2 and drive_in:
+					at.x -= u * get_viewport_rect().size.x
+				elif i == 2 and not from.is_empty():
+					at = at.lerp(from.at, u)
+					c.rot = from.rot * u
+					c.px = lerpf(big, from.px, u)
+					c.drop = Garage.DROP.lerp(from.drop, u)
+				c.global_position = at - size / 2.0
+				c.modulate.a = 1.0 - smoothstep(0.75, 1.0, absf(d))  # off a phone's screen by then; on a wide one it fades
+			c.visible = absf(d) < 1.0
 			c.queue_redraw()
 		queue_redraw()
+		if stage:
+			stage.queue_redraw()
 		if _top:
 			_top.queue_redraw()
 
 	func _draw() -> void:
-		# a soft pool of light under the car, no drawn rim (Guillaume, 2026-12-08: lines around the
-		# car clash with the clean page); it fades out smoothly and sets the car off in both palettes
-		var c := size / 2.0 + Vector2(0, 6)
+		if stage == null:
+			_pool(self, size / 2.0)
+
+	## A soft pool of light under the car, no drawn rim (Guillaume, 2026-12-08: lines around the
+	## car clash with the clean page); it fades out smoothly and sets the car off in both palettes.
+	func _pool(on: Control, at: Vector2) -> void:
+		var c := at + Vector2(0, 6)
 		var rx := minf(size.x * 0.5 - 40.0, size.y * 1.6)
 		var ry := minf(size.y * 0.34, rx * 0.3)
 		for k in 14:
 			var f := 1.0 - k * 0.06
-			draw_colored_polygon(_ellipse(c, rx * f, ry * f), Ui.ink(0.012 if Home.is_dark() else 0.008))
+			on.draw_colored_polygon(_ellipse(c, rx * f, ry * f), Ui.ink(0.012 if Home.is_dark() else 0.008))
 
 	static func _ellipse(c: Vector2, rx: float, ry: float) -> PackedVector2Array:
 		var p := PackedVector2Array()
@@ -1376,18 +1536,20 @@ class MapSlot:
 		draw_colored_polygon(PackedVector2Array([tip + dir * 12.0, tip + side * 10.0, tip - side * 10.0]), Ui.accent_mark())
 
 
-## One car in the showroom, side on, nose right.
+## One car in the showroom, from above, side on, nose right (turned by `rot` on its way from the main menu).
 class CarSlot:
 	extends Control
 	var model := 0
 	var paint := Color.WHITE
 	var px := 40.0
+	var rot := 0.0
+	var drop := Garage.DROP
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	func _draw() -> void:
-		Garage.draw_preview(self, size / 2.0, px, model, paint, 0.0, 0.0)
+		Garage.draw_preview(self, size / 2.0, px, model, paint, 0.0, rot, drop)
 
 
 ## A paint swatch: a slanted chip of the colour, ringed when chosen.

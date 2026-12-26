@@ -11,6 +11,7 @@ uniform vec4 paint : source_color = vec4(1.0, 0.48, 0.1, 1.0);
 uniform vec4 stripe_col : source_color = vec4(1.0);
 uniform float ref = 0.70; // the grey paint's usual brightness in the drawing
 uniform float depth = 0.6; // how much of the drawing's shading is kept (1 = all of it)
+uniform float drop = 1.0; // how much of its shadow is left (the race's intro takes it away before the car: Intro.update)
 
 // The vertex colour alone: in fragment(), COLOR already holds texture x vertex colour, and using it
 // as the modulate multiplied the car by its own grey a second time (the dark cars of 2026-12-07).
@@ -34,4 +35,5 @@ void fragment() {
 	vec3 painted = mix(base, vec3(1.0), hl);
 	vec3 col = mix(c.rgb, painted, m);
 	COLOR = vec4(col, c.a) * vc;
+	COLOR.a *= vc.r + vc.g + vc.b > 0.0 ? 1.0 : drop;
 }

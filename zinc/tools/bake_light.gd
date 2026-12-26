@@ -43,6 +43,7 @@ var h := 0
 
 func _initialize() -> void:
 	OS.set_environment("ZINC_NO_BAKE", "1")    # build the board without its old map
+	OS.set_environment("ZINC_NO_MERGE", "1")   # and its parts one by one
 
 
 func _build() -> void:

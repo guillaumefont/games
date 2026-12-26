@@ -7,6 +7,7 @@ extends SceneTree
 #   ART_FOG=0.0012 ART_THEME=snow ART_YAW=290 ART_OUT=res://art/loading_snow_land.jpg ART_SIZE=2560x1440 xvfb-run -s "-screen 0 5120x2880x24" godot --path . --rendering-driver vulkan --rendering-method mobile --resolution 5120x2880 --script tools/gen_loading_art.gd
 #   ART_FOG=0.0012 ART_THEME=snow ART_OUT=res://art/loading_snow_port.jpg ART_SIZE=1440x2560 ART_YAW=270 ART_DIST=1500 ART_AIM_UP=30 xvfb-run -s "-screen 0 2880x5120x24" godot --path . --rendering-driver vulkan --rendering-method mobile --resolution 2880x5120 --script tools/gen_loading_art.gd
 # Landscape ART_YAW: snow and forest 290, sand and rock 265 (scenery sits in front elsewhere).
+# Portrait ART_YAW: snow and sand 270, forest and rock 285 (a tree / rock pillar hides the cars at 270).
 # World cards (art/world_<theme>.jpg, 960x540): ART_SCENERY=1, ART_EYE=300 ART_YAW=250 (snow), ART_EYE=300 ART_YAW=290 (forest),
 # ART_EYE=420 ART_YAW=20 (sand, rock); ART_SCENERY renders the land beside the track, looking away
 # from it. The cards show only land, so they take a bit more shading than the game (Guillaume,
@@ -46,7 +47,7 @@ func _initialize() -> void:
 	var race := Race.new(tr, "race", 0)
 	view.setup_cars(race, false)
 	var dt := 1.0 / 60.0
-	var secs := _env("ART_SECS", 8.0)
+	var secs := _env("ART_SECS", 9.0)   # 9 s: all three cars on the same tower (2026-12-26 race)
 	var hooked_t := 0.0
 	while race.clock < secs or hooked_t < 0.35:
 		race.update(dt)

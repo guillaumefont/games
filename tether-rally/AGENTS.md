@@ -120,6 +120,7 @@ godot --headless --path . --script tests/obstacles_test.gd # the AI's line never
 godot --headless --path . --script tests/camera_test.gd    # low camera shots: off while racing, never inside the land, never too close
 godot --headless --path . --script tests/shadow_test.gd    # sun shadows: soft edges, range holds still, covers the screen
 godot --headless --path . --script tests/quality_switch_test.gd # first switch to Low compiles shaders behind the loading screen
+godot --headless --path . --script tests/finish_stutter_test.gd # ghost, rope, sparks, wind drawn once behind the loading screen
 godot --headless --path . --script tests/light_test.gd       # sky-tinted light, colour grade, baked ground/prop occlusion
 godot --headless --path . --script tests/engine_test.gd    # every vehicle has an engine sound that loops cleanly
 godot --headless --path . --script tests/underpass_test.gd # all deck over a lower lane is a see-through window
@@ -132,7 +133,7 @@ godot --headless --path . --script tests/pieces_test.gd    # boost strips, the l
 godot --headless --path . --script tests/release_grade_test.gd # release grade follows the fastest line, wind/widening, word over the car
 godot --headless --path . --script tests/rope_test.gd          # rope length counts in the release grade
 godot --headless --path . --script tests/no_boost_test.gd      # no speed for timing: no swing boost, no release kick, a taut snap costs speed
-godot --headless --path . --script tests/clean_look_test.gd # clean look: flat light, smooth road, flat-paned vehicles in budget
+godot --headless --path . --script tests/clean_look_test.gd # clean + circuit look: light, smooth road, mown grass, grandstand, vehicles in budget
 godot --headless --path . --script tests/car_side_test.gd  # garage side views are projected from the vehicle models
 ```
 
@@ -161,10 +162,29 @@ look, install lavapipe (`apt-get install mesa-vulkan-drivers`) and use `--render
 Clean look (Guillaume, 2026-12-03): the game's look is flat colour, crisp lines and smooth vehicles
 (`WorldView.proto_cc`, on by default; `CLASSIC_LOOK=1` in the environment brings the previous look back
 for comparison shots). Rules he set: soft colours, flat shading, nothing that darkens the scene, no red and
-white kerbs, lines must be smooth curves. Vehicles: choose what is round and what is flat; glass is always
+white kerbs, lines must be smooth curves. Circuit look on top (Guillaume, 2026-12-24, inspired by Circuit
+Superstars; `WorldView.proto_cs`, `NO_CIRCUIT_LOOK=1` turns it off): mown grass stripes (`cs_mown()` per world),
+grey asphalt with grit, gravel speckle in the run-off, a grandstand of fans beside the start,
+a lower near-white sun with softer shadows. He left kerb stripes and tyre walls out, and kept car paint matte
+("I prefer matte", after glossy paint shipped in PR 627). Vehicles: choose what is round and what is flat; glass is always
 flat panes, the cabin is one painted piece (`_cc_cabin`: pillars run into the roof, no overhang, feet sunk
 into the body), roofs are flat. The browser's Compatibility renderer shows the same lights about 2.3x
 brighter than Mobile under this look (`cc_gain`, `cc_glow`): check both renderers after touching the light.
+Depth pass on top (Guillaume, 2026-12-25: "Keep the esthetics but bring in the complexity: more defined car models,
+richer environment, baked gi"): baked GI (`proto_gi`, `NO_GI=1` off) stamps each prop's sky occlusion and colour
+bounce into a light map (`_gi_commit`, Image.blend_rect stamps, so it costs little at load) read by the ground and
+road shaders, lights the land's relief, and shows the cars' baked AO in their paint. It must never darken the scene
+overall (he rejected everything that did). Defined vehicles (`proto_def`, `NO_DEF=1`): `_def_loft` builds bodies
+from sections (shoulder crease, tucked sill, fenders, arches cut round the tyres): the pickup and monster directly,
+the other boxy bodies through `_body_loft`, which converts their clean-look loft stations; the sled, beach bug,
+buggy and crawler keep their round or open forms (he called the sled the benchmark). All wheels are `_def_wheels`. Godot's front faces wind clockwise. After reshaping a vehicle, rerun
+`tools/bake_car_ao.gd` and keep it inside the triangle budget in `tests/clean_look_test.gd`. Richer environment
+(`proto_env`, `NO_ENV=1`): small groups (a tree, bushes or stones) in the open land beside the road.
+Landscape detail (`proto_land`, `NO_LAND=1`; Guillaume, 2026-12-26, on the baked GI: "I want more landscape detail
+to really feel it"): knolls and dips that rise soon past the bank (`_land_knolls`, `KNOLL_RAMP`) and small things in
+the bends near the road (bushes, stone clusters, young trees, heather). The soil stays one even colour per world:
+lighter patches were tried and rejected ("Soil color change is weird"). Low items may sit in a tower's infield, trees may not; stone-only worlds get fewer.
+Vehicles modelled from briefs (Guillaume, 2026-12-25/26: "start building 3D models from scratch with a brief of what each car looks like"): all twelve are Blender models, one script per vehicle in `tools/cars/` (shared helpers `kit.py`, snow track pods `pods.py`; run with a venv that has pip `bpy`), written to `art/cars/<id>.glb` and loaded by `WorldView._modelled` for the ids in `MODELLED_DONE` (`PREVIEW_CARS=id,...` shows a model still in review, `OLD_CARS=1` the previous build). Briefs in `docs/car-briefs.md`; review each vehicle with him one at a time. `tests/car_side_test.gd` needs a fifth of a model's triangles painted and no paint in front of the near side window: keep wheels lean and cut side windows as explicit panes.
 The garage's vehicle tiles are side views projected from the 3D models at run time (`scripts/car_side.gd`), so a
 reshaped vehicle needs no icon work. Loading art and world cards under the clean look are rendered in the game's own
 daylight under a pale sky (`tools/gen_loading_art.gd`, which no longer bakes shade into them): no dusk, nothing darker
@@ -212,8 +232,12 @@ drawn with it: `main._apply_quality` covers that first switch with the loading s
 Mid-race hitches are usually first-time shader compiles: any `Environment` switch (`fog_enabled`, glow, SSAO...)
 or a material flag picks other shader versions for everything drawn. Don't toggle such switches during a
 race: keep them set and vary an amount instead (fog stays on at density 0, `_cine_fog`; the
-"finish line stutter" case in `tests/camera_test.gd`). To find one, log frame times from `main._process`
-in a `--promo=` run under xvfb/opengl3, and delete the caches first (`~/.local/share/godot/app_userdata/Tether Rally/shader_cache`
+"finish line stutter" case in `tests/camera_test.gd`). A material that is first drawn mid-race stalls the
+same way (the Time Trial ghost showed first on the line after lap 1: a frozen frame, Guillaume 2026-12-26): anything
+new that only appears during a race must be added to `WorldView.prewarm`, which the loading screen draws once
+(`tests/finish_stutter_test.gd`). To find one, log frame times from `main._process`
+in a `--promo=` run under xvfb (Mobile renderer on lavapipe shows the phones' stalls; also log
+`RenderingServer.get_rendering_info(RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW)`, which goes up on each one), and delete the caches first (`~/.local/share/godot/app_userdata/Tether Rally/shader_cache`
 and `~/.cache/mesa_shader_cache*`), or the hitch only shows on the very first run.
 
 Car ambient occlusion is baked, not rendered (the Mobile renderer has no SSAO): `tools/bake_car_ao.gd`

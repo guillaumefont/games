@@ -37,7 +37,9 @@ var _list_top := 0.0
 var _hero := Rect2()
 var wide := false
 var _clip := Rect2()  # solid stripes stay inside this (never behind the list)
-var _wind: Ui.Wind
+var _stripe: Stripe
+var art: CarArt  # draws the car
+var from := {}  # the garage's car as this menu opens: it carries on from there (Carousel.pose)
 var _car_at := []  # where _draw_hero put the car: [centre, angle, width]
 
 
@@ -124,9 +126,10 @@ func _build() -> void:
 	if wide:
 		_col = Rect2((vp.x - w) / 2.0, top, w, vp.y - top - bottom)
 	# a light wind past the car, behind it (Guillaume, 2026-12-12)
-	_wind = Ui.Wind.new()
-	add_child(_wind)
-	var art := CarArt.new()
+	if carbon:
+		_stripe = Stripe.new()
+		add_child(_stripe)
+	art = CarArt.new()
 	art.home = self
 	art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -166,9 +169,8 @@ func _build() -> void:
 	_place_car()
 	if carbon:
 		var hs := _hero_scale()
-		_wind.fit(_clip, _hero.get_center() + Vector2(0, 30.0 * hs), 150.0 * hs, deg_to_rad(-16.0))
-	else:
-		_wind.visible = false
+		# in the mock-up the stripe spans 572 px of a 412 screen
+		_stripe.aim(_hero.get_center() + Vector2(0, 30.0 * hs), 150.0 * hs, deg_to_rad(-16.0), 572.0 * k if not wide else _hero.size.x * 1.2, _clip)
 	for i in rows.size():
 		var r := Row.new()
 		r.home = self
@@ -296,21 +298,23 @@ func _place_car() -> void:
 		_car_at = [hc + Vector2(15.0 * s, -30.0 * s), deg_to_rad(-14.0), 118.0 * s]
 
 
+## The car as it is drawn right now, for the garage's to carry on from.
+func pose() -> Dictionary:
+	return art.now() if art and not _car_at.is_empty() else {}
+
+
+## The wind gusts, as the car drives off.
+func gust() -> void:
+	if _stripe:
+		_stripe.gust()
+
+
 func _draw_hero() -> void:
 	var a := Ui.accent
 	# the stripes follow the hero box; the car sits on the main one
 	var hc := _hero.get_center()
 	var s := _hero_scale()
-	if carbon:
-		var t0 := Color(a, 0.0)
-		# in the mock-up the stripe spans 572 px of a 412 screen; scale the fade to the screen
-		var span := size.length() * 2.0
-		var f := (572.0 * k if not wide else _hero.size.x * 1.2) / span
-		_band(hc + Vector2(0, 30.0 * s), 150.0 * s, -16.0, [[0.0, t0], [0.5 - f * 0.5, t0], [0.5 - f * 0.1, Color(a, 0.9)], [0.5 + f * 0.1, a], [0.5 + f * 0.5, t0], [1.0, t0]])
-		var lc := Color.WHITE if dark else INK
-		var w0 := Color(lc, 0.0)
-		_band(hc + Vector2(-0.0, 30.0 * s + 87.0 * s), 4.0 * s, -16.0, [[0.0, w0], [0.5 - f * 0.5, w0], [0.5, Color(lc, 0.7)], [0.5 + f * 0.5, w0], [1.0, w0]])
-	else:
+	if not carbon:  # Carbon's stripe is the Stripe the other screens share
 		var bc := INK if not dark else CREAM
 		_band(hc + Vector2(0, -30.0 * s), 130.0 * s, -14.0, [[0.0, bc], [1.0, bc]])
 		_band(hc + Vector2(0, 56.0 * s), 26.0 * s, -14.0, [[0.0, a], [1.0, a]])
@@ -348,18 +352,27 @@ class Backdrop:
 class CarArt:
 	extends Control
 	var home: Home
+	const DROP := Vector2(-0.315, 0.495)  # the shadow on the stripe, metres
+	var _t := 0.0  # the way here from the garage, in step with the Stripe
+
+	func _process(dt: float) -> void:
+		if _t < 1.0:
+			_t = minf(1.0, _t + minf(dt, 1.0 / 30.0) / Stripe.MOVE_S)
+			queue_redraw()
+
+	func now() -> Dictionary:
+		var p := {"model": home.model, "at": home._car_at[0], "rot": home._car_at[1], "px": home._car_at[2] / Garage.SPRITE_M.y, "drop": DROP}
+		if not home.from.is_empty():
+			var u := pow(1.0 - _t, 3.0)
+			for k in ["at", "rot", "px", "drop"]:
+				p[k] = lerp(p[k], home.from[k], u)
+		return p
 
 	func _draw() -> void:
 		if home._car_at.is_empty():
 			return
-		var at: Vector2 = home._car_at[0]
-		var ang: float = home._car_at[1]
-		var px: float = home._car_at[2] / Garage.SPRITE_M.y
-		Garage._base = Transform2D(ang, Vector2.ONE * px, 0.0, at)
-		draw_set_transform_matrix(Garage._base)
-		Garage.draw_car(self, home.model, home.paint, 0.0, false, Vector2(-0.35, 0.55).rotated(-ang) * 0.9)
-		Garage._base = Transform2D.IDENTITY
-		draw_set_transform_matrix(Garage._base)
+		var p := now()
+		Garage.draw_preview(self, p.at, p.px, home.model, home.paint, 0.0, p.rot, p.drop)
 
 
 ## One mode: a full-width row. Dark: a thin rule, a big outlined number, the title (accent when it is

@@ -253,8 +253,14 @@ func _load_race() -> void:
 		steps[i].call()
 		ui.set_loading_progress(0.15 + 0.8 * (i + 1) / steps.size())
 		await get_tree().process_frame
-	building = false
 	new_race(tr)
+	# draw the ghosts, rope, sparks and wind once behind the loading art, so their shaders
+	# are compiled now and not on the finish line (view.prewarm)
+	view.prewarm()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	view.prewarm_end()
+	building = false
 	ui.hide_loading()
 
 # the trophy on the results screen: back to the menu, straight onto the Awards screen

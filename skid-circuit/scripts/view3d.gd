@@ -17,8 +17,8 @@ extends Node3D
 const FLAT_ONLY := 4  # visibility layer bit of the 2D nodes that are 3D here
 const WORLD_LAYER := 2  # World's own visibility layer: off the screen while 3D shows
 const DECK_LAYER := 8  # the raised road's surface: drawn into deck_vp, not on the ground
+const CARS_3D := 4  # the 3D layer of the cars and people, the only things that cast a live shadow where the light is baked
 const DECK_ROOM := 0.9  # the raised road's picture is drawn at this scale, to take in a little more than the screen
-const WALL_H := 1.0
 const POST_H := 2.4
 # the sun: where shadows fall on the map per metre of height (World's 2D shadows), and the 3D light
 const SUN := Vector2(0.45, 0.6)
@@ -28,8 +28,12 @@ const AMBIENT := 0.6  # the share of the ground's colour that the shade keeps
 const SUN_ENERGY := 0.55
 const SUN_COMPAT := 0.14
 
+const MOST_ACROSS := 1080.0  # px
+
 var world: World
 var active := false
+var _intro_car: Sim.Car  # its car, until its wheels are straight again
+var intro: Intro  # the way into a race: it moves the camera until the race's own view takes over
 var cam: Camera3D
 var sun: DirectionalLight3D
 var env: Environment
@@ -38,9 +42,13 @@ var ground_mat: ShaderMaterial
 var deck_vp: SubViewport  # the raised road's surface from above (circuits that cross themselves)
 var _deck_mats: Array[ShaderMaterial] = []
 var _deck_seen := 1.0  # the deck's opacity: see-through while the followed car is under it
+var bake: Bake  # the circuit's baked light (null: none made for it, the sun does it all)
+var planted := 0  # Scenery._fingerprint of what stands here
+var _land_mat: Material
 var _built := false
-var _cars: Array = []  # [Sim.Car, Node3D, front wheels: Array[Node3D]]
+var _cars: Array = []  # [Sim.Car, Node3D, front wheels: Array[Node3D], Lean]
 var _race: Sim.Race
+var _clock := Vector2.ZERO  # the race's and the intro's time at the last frame
 var _crowd_mat: ShaderMaterial
 var _guide_layer: Node
 var _ground_sheet: MeshInstance3D
@@ -79,7 +87,12 @@ func set_active(on: bool) -> void:
 	if on and not _built:
 		_build()
 	visible = on
+	if _air_layer:
+		_air_layer.visible = on
 	cam.current = on
+	# on a sharper screen than this the 3D is drawn at 1080 across and enlarged (the HUD stays sharp)
+	var across := mini(get_window().size.x, get_window().size.y)
+	get_viewport().scaling_3d_scale = minf(1.0, MOST_ACROSS / maxf(across, 1.0))
 	ground_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
 	if deck_vp and not on:
 		deck_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
@@ -115,8 +128,15 @@ func set_race(r: Sim.Race) -> void:
 			for m: ShaderMaterial in node.get_meta("mats"):
 				m.set_shader_parameter("night_tex", world.night.light_map())
 				m.set_shader_parameter("night_on", 1.0)
+		else:
+			for m: ShaderMaterial in node.get_meta("mats"):
+				Bake.set_car(m, world, bake)
+		for mi: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
+			mi.layers |= CARS_3D
+		node.add_child(_contact_shadow(node))
 		add_child(node)
-		_cars.append([c, node, node.get_meta("front")])
+		_cars.append([c, node, node.get_meta("front"), Lean.new(c, node.find_child("Body", true, false))])
+	_clock = Vector2(r.time, 0.0)
 	# no real headlight at night: every car's beams are painted in the night's light map, which lights
 	# the ground and the cars it reaches (Guillaume, 2026-12-16: "The lighting from my headlights can
 	# be faked as well")
@@ -130,18 +150,28 @@ func _process(_dt: float) -> void:
 		return
 	var vp := get_viewport()
 	var view := vp.get_visible_rect().size
-	if ground_vp.size != Vector2i(view):
-		ground_vp.size = Vector2i(view)
 	# the 2D camera's view of the map (what Camera2D will set this frame): a screen point s is the
 	# map point centre + rotation * (s - middle) / zoom
 	var c2 := world.cam
 	var centre := c2.position + c2.offset.rotated(c2.rotation)
 	var ct := (Transform2D(c2.rotation, Vector2.ONE / c2.zoom, 0.0, centre) * Transform2D(0.0, -view * 0.5)).affine_inverse()
-	ground_vp.canvas_transform = ct
 	_place_camera(ct, view)
+	if intro:
+		_intro_car = intro.car
+		ct = _place_intro(view)
+	elif _intro_car:
+		_turn_wheels()
+		_intro_car = null
+	if world.night:
+		world.night.picture = [ct, view] if intro else []
+	if ground_vp.size != Vector2i(view):
+		ground_vp.size = Vector2i(view)
+	ground_vp.canvas_transform = ct
 	_sync_cars(ct, view)
 	if deck_vp:
 		_sync_deck(ct, view)
+	if _air:
+		_sync_air(ct, view)
 	if _crowd_mat and _race:
 		var pts := PackedVector3Array()
 		for k in mini(_race.cars.size(), 8):
@@ -174,19 +204,82 @@ func _place_camera(ct: Transform2D, view: Vector2) -> void:
 	var a_bot := (Vector3(bot.x, 0.0, bot.y) - eye).normalized()
 	cam.fov = rad_to_deg(a_top.angle_to(a_bot))
 	cam.look_at_from_position(eye, eye + (a_top + a_bot).normalized(), Vector3.UP)
+	_lay_ground(inv, view)
+
+
+## The ground's sheet under a picture of the map (`inv`: from the picture to the map).
+func _lay_ground(inv: Transform2D, view: Vector2) -> void:
+	var mid := inv * (view * 0.5)
 	if _ground_sheet:
 		var ax := inv.basis_xform(Vector2(view.x, 0.0))
 		var ay := inv.basis_xform(Vector2(0.0, view.y))
 		_ground_sheet.transform = Transform3D(Basis(Vector3(ax.x, 0.0, ax.y), Vector3.UP, Vector3(ay.x, 0.0, ay.y)), Vector3(mid.x, 0.0, mid.y))
 
 
+const INTRO_FAR := 160.0  # m: how far the ground's picture reaches there
+
+
+## The intro's camera, and the picture of the map it needs: from the side the camera sees a long wedge of the
+## ground, so the picture is the box round that wedge, square to the camera. Returns the map to that picture.
+func _place_intro(pic: Vector2) -> Transform2D:
+	var view := get_viewport().get_visible_rect().size
+	var p := intro.pose(cam.transform, deg_to_rad(cam.fov), view)
+	cam.transform = p[0]
+	cam.fov = rad_to_deg(p[1])
+	_turn_wheels()
+	var eye := cam.position
+	var tall := tan(p[1] * 0.5)
+	var up := Vector2(cam.basis.y.x - cam.basis.z.x, cam.basis.y.z - cam.basis.z.z).normalized()  # up the screen, on the map
+	var side := up.orthogonal()
+	var lo := Vector2(INF, INF)
+	var hi := -lo
+	for c: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		var ray := cam.basis * Vector3(c.x * tall * view.x / view.y, c.y * tall, -1.0)
+		var flat := Vector2(ray.x, ray.z)
+		var far := INTRO_FAR / maxf(flat.length(), 0.001)
+		if ray.y < 0.0:
+			far = minf(far, eye.y / -ray.y)
+		var g := flat * far
+		var q := Vector2(g.dot(side), g.dot(up))
+		lo = lo.min(q)
+		hi = hi.max(q)
+	lo -= Vector2.ONE * 2.0
+	hi += Vector2.ONE * 2.0
+	var inv := Transform2D(-side * (hi.x - lo.x) / pic.x, -up * (hi.y - lo.y) / pic.y, Vector2(eye.x, eye.z) + side * hi.x + up * hi.y)
+	_lay_ground(inv, pic)
+	return inv.affine_inverse()
+
+
+## Its wheels turn as it drives up, and stand straight once it is over.
+func _turn_wheels() -> void:
+	for e in _cars:
+		if e[0] == _intro_car:
+			for w: Node3D in e[1].find_children("Wheel_*", "", true, false):
+				w.rotation = Vector3(0.0, -e[0].steer * 0.45 if w in e[2] else 0.0, -fmod(intro.rolled() / 0.33, TAU)) if intro else Vector3.ZERO
+
+
 func _sync_cars(ct: Transform2D, view: Vector2) -> void:
 	# a map point's place in the night's light map: the 2D camera's view of it, over the screen size
 	var nu := Vector3(ct.x.x, ct.y.x, ct.origin.x) / view.x
 	var nv := Vector3(ct.x.y, ct.y.y, ct.origin.y) / view.y
+	# the race's own time (the intro's before it), so the bodies hold still while the game is paused
+	var clock := Vector2(_race.time if _race else 0.0, intro.t if intro else 0.0)
+	var dt := clampf(maxf(clock.x - _clock.x, clock.y - _clock.y), 0.0, 0.1)
+	_clock = clock
 	for e in _cars:
 		var c: Sim.Car = e[0]
 		var node: Node3D = e[1]
+		# the intro's handover from the menu's flat car: level on its springs and in the flat car's own colours until
+		# that is gone, then it starts to move and the circuit's light comes over it
+		var menu := 1.0 - smoothstep(Intro.LEAVE_AT, Intro.LIT_AT, intro.t) if intro and c == intro.car else 0.0
+		if menu < 1.0:
+			(e[3] as Lean).step(dt)
+		else:
+			(e[3] as Lean).rest()
+		if menu != node.get_meta("menu", 0.0):
+			node.set_meta("menu", menu)
+			for m: ShaderMaterial in node.get_meta("mats"):
+				m.set_shader_parameter("menu_look", menu)
 		node.position = Vector3(c.x, c.z, c.y)
 		# nose up a ramp, down the other side, and following its arc over a jump
 		var pitch := atan2(c.vz, maxf(c.s, 8.0)) * cos(c.h - c.va) if c.z != 0.0 else 0.0
@@ -194,12 +287,111 @@ func _sync_cars(ct: Transform2D, view: Vector2) -> void:
 		# in the air it looms a little toward the camera, so a jump reads from above
 		var lift := c.z - _race.track.height(c.idx, c.x, c.y) if c.air and _race else 0.0
 		node.scale = Vector3.ONE * (1.0 + 0.07 * clampf(lift, 0.0, 4.0))
+		(node.get_node("Contact") as Node3D).visible = lift < 0.15
 		if world.night:
 			for m: ShaderMaterial in node.get_meta("mats"):
 				m.set_shader_parameter("night_u", nu)
 				m.set_shader_parameter("night_v", nv)
 		for wn: Node3D in e[2]:
 			wn.rotation.y = -c.steer * 0.45
+
+
+## The soft dark under a car, where the sky's light can't get in: in the trees' shade there is no sun to cast its
+## shadow, and without this it floats. One small quad a car, sized to its wheels.
+var _contact_mat: ShaderMaterial
+
+
+func _contact_shadow(car: Node3D) -> MeshInstance3D:
+	if _contact_mat == null:
+		_contact_mat = ShaderMaterial.new()
+		_contact_mat.shader = Shader.new()
+		_contact_mat.shader.code = """
+shader_type spatial;
+render_mode unshaded, depth_draw_never, shadows_disabled;
+void fragment() {
+	vec2 q = max(abs(UV * 2.0 - 1.0) - vec2(0.62, 0.36), vec2(0.0)) / vec2(0.38, 0.64);
+	float a = 1.0 - smoothstep(0.0, 1.0, length(q));
+	ALBEDO = vec3(0.03, 0.02, 0.06);
+	ALPHA = a * 0.6;
+}
+"""
+	var reach := Vector2.ZERO
+	for w: Node3D in car.find_children("Wheel_*", "", true, false):
+		reach = reach.max(Vector2(absf(w.position.x), absf(w.position.z)))
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(reach.x * 2.0 + 2.2, reach.y * 2.0 + 1.5)
+	var mi := MeshInstance3D.new()
+	mi.name = "Contact"
+	mi.mesh = pm
+	mi.material_override = _contact_mat
+	mi.position.y = 0.04
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
+
+
+## A car's body on its springs (Guillaume, 2026-12-25: "now that we are full 3d the car could have some
+## visible rolling"). Looks only: it reads how the car's speed and path change and leans the body to the
+## outside of the bend, tail down as it pulls, nose down as it slows. The wheels stay flat on the road.
+## More than a real car's lean, or nobody would see it from the race's camera.
+class Lean:
+	# per class: degrees of roll for 1 g sideways, the springs' speed (rad/s; slower wallows more), and
+	# how far the body lifts as it rolls (m from the middle): its low side sinks by less than the high
+	# side rises, so the tyres don't come through it (a buggy's mudguards and a pickup's bed sit right on them)
+	const CLASSES := {
+		"street": [10.0, 12.0, 0.7], "muscle": [12.0, 10.0, 0.7], "rally": [13.0, 11.0, 0.7],
+		"buggy": [15.0, 10.0, 0.9], "ice": [13.0, 11.0, 0.7], "pickup": [17.0, 7.5, 0.8],
+	}
+	const MOST := 1.2  # g: no harder than this counts (a knock on a wall is far more)
+	const SETTLE := 0.45  # under 1: it swings a little past its angle, then comes to rest
+	const PITCH := 0.3  # nose up and down, as a share of the roll
+	const AXIS := 0.3  # m: the height it rolls about
+
+	var car: Sim.Car
+	var body: Node3D
+	var roll := 0.0  # rad, + = down on its right
+	var pitch := 0.0  # rad, + = nose up
+	var _roll_v := 0.0
+	var _pitch_v := 0.0
+	var _vel := Vector2.ZERO
+	var _per_g: float
+	var _speed: float
+	var _lift: float
+
+	func _init(c: Sim.Car, b: Node3D) -> void:
+		car = c
+		body = b
+		_vel = Vector2(c.vx, c.vy)
+		var k: Array = CLASSES.get(Sim.class_of(c.model), CLASSES.street)
+		_per_g = deg_to_rad(k[0])
+		_speed = k[1]
+		_lift = k[2]
+
+	## Level and still, at the car's present speed: nothing to swing back from when it is let go.
+	func rest() -> void:
+		_vel = Vector2(car.vx, car.vy)
+		roll = 0.0
+		pitch = 0.0
+		_roll_v = 0.0
+		_pitch_v = 0.0
+		body.transform = Transform3D.IDENTITY
+
+	func step(dt: float) -> void:
+		if dt <= 0.0:
+			return
+		var vel := Vector2(car.vx, car.vy)
+		# what pushes the car, in g: x forward, y to its right
+		var push := ((vel - _vel) / (dt * Sim.G)).rotated(-car.h).limit_length(MOST)
+		_vel = vel
+		var n := ceili(dt * 120.0)
+		var h := dt / n
+		for k in n:
+			_roll_v += ((-push.y * _per_g - roll) * _speed - 2.0 * SETTLE * _roll_v) * _speed * h
+			roll += _roll_v * h
+			_pitch_v += ((push.x * _per_g * PITCH - pitch) * _speed - 2.0 * SETTLE * _pitch_v) * _speed * h
+			pitch += _pitch_v * h
+		var b := Basis(Vector3.BACK, pitch) * Basis(Vector3.RIGHT, roll)
+		var axis := Vector3(0.0, AXIS, 0.0)
+		body.transform = Transform3D(b, axis - b * axis + Vector3(0.0, absf(sin(roll)) * _lift, 0.0))
 
 
 # ---------------------------------------------------------------------------------------
@@ -214,6 +406,7 @@ func _build() -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	var night := world.night != null
+	var throw: Vector2 = SUN if night else world.theme.get("sun", SUN)
 	env.ambient_light_color = Night.AMBIENT if night else Color.WHITE
 	env.ambient_light_energy = 1.0 if night else AMBIENT
 	var we := WorldEnvironment.new()
@@ -221,34 +414,114 @@ func _build() -> void:
 	add_child(we)
 	cam.environment = env
 	sun = DirectionalLight3D.new()
-	sun.light_energy = 0.0 if night else SUN_ENERGY * (SUN_COMPAT if RenderingServer.get_current_rendering_method() == "gl_compatibility" else 1.0)
+	var compat := RenderingServer.get_current_rendering_method() == "gl_compatibility"
+	sun.directional_shadow_max_distance = 220.0
+	sun.light_energy = 0.0 if night else SUN_ENERGY * (SUN_COMPAT if compat else 1.0)
+	if world.theme.has("shade") and not night:
+		_tint_shade(world.theme.shade, throw, compat)
+		sun.directional_shadow_max_distance = 160.0  # just past the picture's far edge: finer shadow edges
+		sun.directional_shadow_fade_start = 0.95
 	sun.shadow_enabled = not night
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = 220.0
 	sun.shadow_blur = 1.5
 	sun.visible = not night
 	# light travelling down and toward +x, +y on the map: a metre of height throws SUN of shadow
-	var d := Vector3(SUN.x, -1.0, SUN.y).normalized()
+	var d := Vector3(throw.x, -1.0, throw.y).normalized()
 	sun.look_at_from_position(Vector3.ZERO, d, Vector3.UP if absf(d.y) < 0.99 else Vector3.FORWARD)
 	add_child(sun)
+	bake = Bake.of(t.def)
 	_build_ground()
-	_build_walls()
+	if bake and not night:
+		_share_sun(d)
+	Scenery.build(self)
+	_build_air()
 	if t.dips and not t.crossings.is_empty():
 		_build_tunnel()
 	elif t.over.count(1) > 0:
 		_build_bridges()
-	_build_scenery()
 	_build_stand_and_crowd()
 	_build_track_furniture()
 	if night:
 		_build_lamps()
 
 
+## Coloured shade: each colour keeps its share of `shade` (linear) out of the sun, and the sun brings only
+## what the shade lacks, so sunlit ground still comes back at its 2D colour.
+func _tint_shade(shade: Color, throw: Vector2, compat: bool) -> void:
+	env.ambient_light_color = shade.linear_to_srgb()
+	env.ambient_light_energy = 1.0
+	var lit := Color(1.0 - shade.r, 1.0 - shade.g, 1.0 - shade.b)
+	if compat:
+		# the phones' and the web's renderer adds the sun to the picture after gamma, not before
+		for k in 3:
+			lit[k] = pow(1.0 - pow(shade[k], 1.0 / 2.2), 2.2) * 1.2
+	var most := maxf(lit.r, maxf(lit.g, lit.b))
+	sun.light_color = Color(lit.r / most, lit.g / most, lit.b / most).linear_to_srgb()
+	sun.light_energy = most * sqrt(1.0 + throw.length_squared())  # a low sun spreads over more ground
+
+
+## One sun for the ground and what stands on it: every sun with shadows has the phones' renderer draw the whole
+## scene once more, even what that sun doesn't light. The shade is baked (Bake), so only cars and people cast.
+func _share_sun(d: Vector3) -> void:
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.shadow_caster_mask = CARS_3D
+	# the ground takes its colours as they are: undo this sun's own colour, strength and slant there
+	var c := sun.light_color.srgb_to_linear() * sun.light_energy * absf(d.y)
+	var undo := Vector3(1.0 / c.r, 1.0 / c.g, 1.0 / c.b)
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		for k in 3:
+			undo[k] = pow(undo[k], 1.0 / 2.2)  # there the shader's colours are as they are on the screen
+	ground_mat.set_shader_parameter("sun_undo", undo)
+
+
+## What the scenery is painted with: its own colours in the circuit's baked light, or plain without one.
+func land_mat() -> Material:
+	if _land_mat == null:
+		_land_mat = vcol_mat() if bake == null else bake.land_material(world)
+	return _land_mat
+
+
+## The ground's texture, shared by the ground, the raised road and an ice tunnel's floor. The ground is not one
+## flat colour: broad soft patches and a fine grain, strong on the grass, faint on the road. No bright stones
+## in the tarmac: they twinkled as you drove and read as shine (Guillaume, 2026-12-24: "I think that the tarmac
+## is too shiny").
+const RICH_GROUND := """
+uniform sampler2D patches : repeat_enable, filter_linear_mipmap;
+uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
+uniform vec3 road_col : source_color;
+uniform vec2 broad_amp = vec2(0.26, 0.07);  // how much lighter and darker: beside the road, on it
+uniform vec2 fine_amp = vec2(0.1, 0.05);
+vec3 rich_ground(vec3 c, vec2 map) {
+	float road = 1.0 - smoothstep(0.03, 0.12, distance(c, road_col));
+	float broad = texture(patches, map / 70.0).r * 0.6 + texture(patches, map / 19.0).r * 0.4;
+	float fine = texture(grain, map / 26.0).r;
+	c *= 1.0 + (broad * 2.0 - 1.0) * mix(broad_amp.x, broad_amp.y, road);
+	c *= 1.0 + (fine * 2.0 - 1.0) * mix(fine_amp.x, fine_amp.y, road);
+	return c;
+}
+"""
+
+
+func _rich_params(m: ShaderMaterial) -> void:
+	m.set_shader_parameter("road_col", world.theme.road)
+	m.set_shader_parameter("patches", noise_tex(256, 0.018))
+	m.set_shader_parameter("grain", noise_tex(256, 0.0))
+	if world.ice:
+		m.set_shader_parameter("broad_amp", Vector2(0.07, 0.05))  # snow and ice: clean
+		m.set_shader_parameter("fine_amp", Vector2(0.02, 0.02))
+	elif world.gravel:
+		m.set_shader_parameter("broad_amp", Vector2(0.24, 0.2))
+		m.set_shader_parameter("fine_amp", Vector2(0.1, 0.12))
+	elif world.theme.has("snowy"):
+		m.set_shader_parameter("broad_amp", Vector2(0.07, 0.07))
+		m.set_shader_parameter("fine_amp", Vector2(0.02, 0.05))
+
+
 func _build_ground() -> void:
 	ground_vp.world_2d = get_viewport().world_2d
 	var sh := Shader.new()
 	var pit := world.track.dips and not world.track.crossings.is_empty()
-	sh.code = ("#define PIT\n" if pit else "") + """
+	sh.code = ("#define PIT\n" if pit else "") + ("#define BAKED\n" if bake else "") + """
 shader_type spatial;
 render_mode diffuse_lambert, specular_disabled;
 #ifdef PIT
@@ -256,33 +529,57 @@ render_mode diffuse_lambert, specular_disabled;
 uniform vec2 pit_at;
 uniform vec2 pit_along;
 uniform vec2 pit_half;  // along, across
-varying vec2 at;
-void vertex() {
-	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz - pit_at;
-}
 #endif
+""" + RICH_GROUND + """
+varying vec2 map;
+#ifdef BAKED
+""" + Bake.LIGHT + Bake.CLOUD + """
+#endif
+void vertex() {
+	map = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
+}
 // The flat world (World drawn into ground_vp) laid on the ground: one sheet exactly under the
 // 2D camera's picture of the map, its corners the picture's corners.
 uniform sampler2D ground_tex : source_color, filter_linear;
 uniform sampler2D night_tex : filter_linear;
 uniform float night_on = 0.0;
+uniform vec3 sun_undo = vec3(1.0);  // makes the sun's light white and of strength 1 (_share_sun)
 void fragment() {
 #ifdef PIT
+	vec2 at = map - pit_at;
 	if (abs(dot(at, pit_along)) < pit_half.x && abs(dot(at, vec2(-pit_along.y, pit_along.x))) < pit_half.y) {
 		discard;
 	}
 #endif
 	vec3 c = texture(ground_tex, UV).rgb;
-	// at night the 2D night's light map (the same view of the map) has lit it already
-	c *= mix(vec3(1.0), texture(night_tex, UV).rgb, night_on);
+	c = rich_ground(c, map);
+	// at night the 2D night's light map (the same view of the map) lights it
+#ifdef BAKED
+	vec3 sky = baked_sky(map, 0.0);
+	AO = 0.0;  // the scene's own ambient light: the baked light stands in for it
+	if (night_on > 0.5) {
+		ALBEDO = vec3(0.0);
+		// the moon stands where the sun does by day: the same shadows, faint, under the lamps and headlights
+		vec3 lamps = texture(night_tex, UV).rgb * share(vec3(mix(1.0, min(dot(sky, vec3(0.3, 0.5, 0.2)), 1.1), 0.75)));
+		EMISSION = c * max(lamps + night_light * (0.55 * baked_sun(map) - 0.3), vec3(0.0));
+	} else {
+		vec3 dim = share(shade * sky);
+		EMISSION = c * dim;
+		ALBEDO = c * (share(day_light(sky, baked_sun(map) * cloud_sun(map))) - dim) * sun_undo;  // what the sun has to bring
+	}
+#else
 	ALBEDO = c * (1.0 - night_on);
-	EMISSION = c * night_on;
+	EMISSION = c * texture(night_tex, UV).rgb * night_on;
+#endif
 	ROUGHNESS = 1.0;
 }
 """
 	ground_mat = ShaderMaterial.new()
 	ground_mat.shader = sh
 	ground_mat.set_shader_parameter("ground_tex", ground_vp.get_texture())
+	_rich_params(ground_mat)
+	if bake:
+		bake.set_params(ground_mat, world)
 	if world.night:
 		ground_mat.set_shader_parameter("night_tex", world.night.light_map())
 		ground_mat.set_shader_parameter("night_on", 1.0)
@@ -302,6 +599,72 @@ void fragment() {
 	gi.material_override = ground_mat
 	gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(gi)
+
+
+## A tiling grey picture: soft clouds at `freq`, or every pixel its own grey (0).
+static func noise_tex(size: int, freq: float) -> ImageTexture:
+	var img: Image
+	if freq > 0.0:
+		var n := FastNoiseLite.new()
+		n.seed = 11
+		n.frequency = freq
+		n.fractal_octaves = 3
+		img = n.get_seamless_image(size, size)
+	else:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 5
+		var px := PackedByteArray()
+		px.resize(size * size)
+		for k in px.size():
+			px[k] = rng.randi() & 255
+		img = Image.create_from_data(size, size, false, Image.FORMAT_L8, px)
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+
+## The air over the whole picture, under the HUD: the corners sink into the shade's indigo, and by day a little
+## of the sun's colour (theme "glow") comes in at the edge on its side. No shafts across the road: they slid
+## over it as you turned, and read as shine.
+var _air: ShaderMaterial
+var _air_layer: CanvasLayer
+
+
+func _build_air() -> void:
+	_air_layer = CanvasLayer.new()
+	_air_layer.layer = 2
+	_air_layer.visible = active
+	add_child(_air_layer)
+	var rect := ColorRect.new()
+	rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_air = ShaderMaterial.new()
+	var sh := Shader.new()
+	sh.code = """
+shader_type canvas_item;
+render_mode blend_premul_alpha, unshaded;
+uniform vec2 sunward = vec2(0.0, -1.0);  // on the screen, toward the sun
+uniform float day = 1.0;
+uniform vec3 glow : source_color = vec3(1.0, 0.66, 0.36);
+void fragment() {
+	vec2 p = UV * 2.0 - 1.0;
+	float edge = smoothstep(0.75, 1.75, length(p * vec2(0.85, 1.0)));
+	vec3 dark = vec3(0.09, 0.06, 0.2);
+	float a = edge * 0.5;
+	vec3 warm = glow * smoothstep(0.55, 1.5, dot(p, sunward)) * 0.14 * day;
+	COLOR = vec4(dark * a + warm, a);
+}
+"""
+	_air.shader = sh
+	_air.set_shader_parameter("glow", world.theme.get("glow", Color(1.0, 0.66, 0.36)))
+	_air.set_shader_parameter("day", 0.0 if world.night else 1.0)
+	rect.material = _air
+	_air_layer.add_child(rect)
+
+
+func _sync_air(ct: Transform2D, view: Vector2) -> void:
+	var throw: Vector2 = world.theme.get("sun", SUN)
+	var s := ct.basis_xform(-throw).normalized()
+	_air.set_shader_parameter("sunward", s)
 
 
 ## A material that takes its colour from the vertices: the low-poly scenery.
@@ -390,58 +753,6 @@ static func lathe(st: SurfaceTool, p: Vector2, rings: Array, col: Color, segs: i
 			st.set_normal(Vector3.UP)
 			for v in [v3(p, hc), v3(p + Vector2(cos(a1), sin(a1)) * last[0], hc), v3(p + Vector2(cos(a0), sin(a0)) * last[0], hc)]:
 				st.add_vertex(v)
-
-
-func _build_walls() -> void:
-	var t := world.track
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var tyre := Color("#2b2e33")
-	var stripe: Color = world.theme.wall
-	for sg in [-1.0, 1.0]:
-		for i in t.n:
-			var j := (i + 1) % t.n
-			if t.over[i] != 0:
-				continue
-			var wi := t.wall_at[i]
-			var wj := t.wall_at[j]
-			var a0 := t.pos(i, sg * wi)
-			var b0 := t.pos(j, sg * wj)
-			var a1 := t.pos(i, sg * (wi + 1.5))
-			var b1 := t.pos(j, sg * (wj + 1.5))
-			if t.hgt[i] != 0.0 or t.hgt[j] != 0.0:
-				_sloped_wall(st, i, j, sg, tyre, stripe)  # down into an ice tunnel
-				continue
-			# keep the strip's winding the same on both sides
-			if sg < 0.0:
-				slab(st, b0, a0, b1, a1, 0.0, WALL_H, tyre, tyre)
-			else:
-				slab(st, a0, b0, a1, b1, 0.0, WALL_H, tyre, tyre)
-			# the stripe: along the top and round the road-side face
-			var s0 := t.pos(i, sg * (wi + 0.55))
-			var s1 := t.pos(j, sg * (wj + 0.55))
-			var u0 := t.pos(i, sg * (wi + 0.9))
-			var u1 := t.pos(j, sg * (wj + 0.9))
-			var hs := WALL_H + 0.01
-			if sg < 0.0:
-				quad(st, v3(s1, hs), v3(s0, hs), v3(u0, hs), v3(u1, hs), stripe)
-				quad(st, v3(b0 + (b0 - b1) * 0.0, WALL_H * 0.4), v3(a0, WALL_H * 0.4), v3(a0, WALL_H * 0.7), v3(b0, WALL_H * 0.7), stripe)
-			else:
-				quad(st, v3(s0, hs), v3(s1, hs), v3(u1, hs), v3(u0, hs), stripe)
-				quad(st, v3(a0, WALL_H * 0.4), v3(b0, WALL_H * 0.4), v3(b0, WALL_H * 0.7), v3(a0, WALL_H * 0.7), stripe)
-	var m := vcol_mat()
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_mesh_node(st, m)
-
-
-## The tyre wall between samples i and j where the road is not level.
-func _sloped_wall(st: SurfaceTool, i: int, j: int, sg: float, tyre: Color, stripe: Color) -> void:
-	var t := world.track
-	var at := func(k: int, o: float, h: float) -> Vector3: return v3(t.pos(k, sg * (t.wall_at[k] + o)), t.hgt[k] + h)
-	quad(st, at.call(i, 0.0, 0.0), at.call(j, 0.0, 0.0), at.call(j, 0.0, WALL_H), at.call(i, 0.0, WALL_H), tyre)
-	quad(st, at.call(i, 0.0, WALL_H), at.call(j, 0.0, WALL_H), at.call(j, 1.5, WALL_H), at.call(i, 1.5, WALL_H), tyre)
-	quad(st, at.call(i, 0.55, WALL_H + 0.01), at.call(j, 0.55, WALL_H + 0.01), at.call(j, 0.9, WALL_H + 0.01), at.call(i, 0.9, WALL_H + 0.01), stripe)
-	quad(st, at.call(i, -0.01, WALL_H * 0.4), at.call(j, -0.01, WALL_H * 0.4), at.call(j, -0.01, WALL_H * 0.7), at.call(i, -0.01, WALL_H * 0.7), stripe)
 
 
 const PIT_EDGE := 1.6  # m from the tyre wall's face to the ice walls of the cutting
@@ -560,6 +871,9 @@ func _build_tunnel() -> void:
 	_deck_mats.clear()
 	_floor_mat = _ice_mat(floor_st, "FLOOR", -2)
 	_floor_mat.set_shader_parameter("pic", ground_vp.get_texture())
+	_rich_params(_floor_mat)
+	if bake and not world.night:
+		_floor_mat.set_shader_parameter("sun_tint", bake.sun_tint(world))
 	_deck_mats.append(_ice_mat(clear, "VAULT", 1))
 	_deck_mats.append(_ice_mat(road, "ROAD", 0))
 	_deck_mats[1].set_shader_parameter("pic", deck_vp.get_texture())
@@ -575,6 +889,8 @@ func _ice_mat(st: SurfaceTool, kind: String, order: int) -> ShaderMaterial:
 	if world.night:
 		m.set_shader_parameter("night_tex", world.night.light_map())
 		m.set_shader_parameter("night_on", 1.0)
+	elif bake:
+		bake.set_clouds(m, world)
 	_mesh_node(st, m, false)
 	return m
 
@@ -594,10 +910,15 @@ render_mode diffuse_lambert, specular_disabled, cull_disabled;
 #else
 render_mode unshaded, cull_disabled, depth_draw_never;
 #endif
+#ifdef FLOOR
+""" + RICH_GROUND + """
+#endif
+""" + Bake.CLOUD + """
 uniform sampler2D pic : source_color, filter_linear;
 uniform sampler2D night_tex : filter_linear;
 uniform float night_on = 0.0;
 uniform float seen = 1.0;
+uniform vec3 sun_tint = vec3(1.0);
 uniform vec3 deck_u;  // map point (x, y, 1) -> the picture's u, v
 uniform vec3 deck_v;
 uniform vec3 night_u;
@@ -612,15 +933,16 @@ void vertex() {
 void fragment() {
 	vec2 nuv = clamp(vec2(dot(at, night_u), dot(at, night_v)), vec2(0.0), vec2(1.0));
 	vec3 l = mix(vec3(1.0), texture(night_tex, nuv).rgb, night_on);
+	l *= dimmed(cloud_sun(at.xy));
 	vec3 c = pow(COLOR.rgb, vec3(2.2));
 #ifndef VAULT
 	vec3 p = texture(pic, clamp(vec2(dot(at, deck_u), dot(at, deck_v)), vec2(0.0), vec2(1.0))).rgb;
 #endif
 #ifdef FLOOR
-	c = p * mix(vec3(1.0), vec3(0.62, 0.86, 1.0), deep);
+	c = rich_ground(p, at.xy) * sun_tint * mix(vec3(1.0), vec3(0.62, 0.86, 1.0), deep);
 	ROUGHNESS = 1.0;
 	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);  // lit as the ground is
-	ALBEDO = c * (1.0 - night_on);
+	ALBEDO = c * (1.0 - night_on) * dimmed(cloud_sun(at.xy));
 	EMISSION = c * l * night_on;
 #endif
 #ifdef ROAD
@@ -728,6 +1050,10 @@ func _build_bridges() -> void:
 	for m in [[road, true], [st, false]]:
 		var mat := ShaderMaterial.new()
 		mat.shader = _deck_shader(false)
+		_rich_params(mat)
+		if bake and not world.night:
+			mat.set_shader_parameter("sun_tint", bake.sun_tint(world))
+			bake.set_clouds(mat, world)
 		mat.set_shader_parameter("pictured", 1.0 if m[1] else 0.0)
 		if m[1]:
 			mat.set_shader_parameter("deck_tex", deck_vp.get_texture())
@@ -765,9 +1091,11 @@ shader_type spatial;
 render_mode diffuse_lambert, specular_disabled, cull_disabled, depth_draw_always;
 // The raised road: its surface is deck_vp's picture of it from above, the rest is vertex colours.
 // Vertex alpha says how much of it turns see-through while you drive under it.
+""" + RICH_GROUND + Bake.CLOUD + """
 uniform sampler2D deck_tex : source_color, filter_linear;
 uniform sampler2D night_tex : filter_linear;
 uniform float pictured = 0.0;
+uniform vec3 sun_tint = vec3(1.0);  // the baked ground's warm sunlight, so the road up here matches
 uniform float night_on = 0.0;
 uniform float seen = 1.0;
 uniform vec3 deck_u;  // map point (x, y, 1) -> the picture's u, v
@@ -783,9 +1111,11 @@ void fragment() {
 	vec3 c = pow(COLOR.rgb, vec3(2.2));
 	if (pictured > 0.5) {
 		c = texture(deck_tex, vec2(dot(at, deck_u), dot(at, deck_v))).rgb;
+		c = rich_ground(c, at.xy);
 	}
 	vec2 nuv = clamp(vec2(dot(at, night_u), dot(at, night_v)), vec2(0.0), vec2(1.0));
 	vec3 l = mix(vec3(1.0), texture(night_tex, nuv).rgb, night_on);
+	c *= sun_tint * dimmed(cloud_sun(at.xy));
 	ROUGHNESS = 1.0;
 	NORMAL *= dot(NORMAL, VIEW) < 0.0 ? -1.0 : 1.0;  // lit on the side you see, however its corners run
 #ifdef CLEAR
@@ -836,47 +1166,6 @@ func _sync_deck(ct: Transform2D, view: Vector2) -> void:
 		m.set_shader_parameter("deck_v", Vector3(dt.x.y, dt.y.y, dt.origin.y) / view.y)
 		m.set_shader_parameter("night_u", nu)
 		m.set_shader_parameter("night_v", nv)
-
-
-## Trees, pines, rocks and heather where World.Props put them.
-func _build_scenery() -> void:
-	var props: Node = world.props_node()
-	if props == null:
-		return
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var kind: String = world.theme.kind
-	var low: float = world.theme.get("prop_h", 1.0)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash(world.track.def.id) + 13
-	var trunk_col := Color("#5b4532")
-	for it in props.items:
-		var p: Vector2 = it[0]
-		var r: float = it[1]
-		var col: Color = it[2]
-		var turn := rng.randf() * TAU
-		if kind == "rock" or (low < 0.5 and col.s < 0.15):
-			var vr := r * rng.randf_range(0.55, 0.8)
-			lathe(st, p, [[r, -0.2], [r * 0.86, vr * 0.5], [r * 0.5, vr * 0.92], [0.0, vr]], col, 7, turn)
-		elif kind == "pine" and low >= 0.5:
-			var base := 0.9
-			var ht := r * rng.randf_range(2.4, 3.0)
-			var tier := (ht - base) / 2.2
-			lathe(st, p, [[0.28, 0.0], [0.24, base + 0.4]], trunk_col, 5, turn)
-			for k in 3:
-				var b := base + k * tier * 0.6
-				lathe(st, p, [[r * (1.0 - 0.24 * k), b], [r * (0.42 - 0.1 * k), b + tier * 0.75], [0.0, b + tier]], col.lightened(0.05 * k), 9, turn + k)
-		else:
-			var hb := (1.6 + r * 0.35) * low
-			var vr2 := r * 0.95 * (low if low < 0.5 else 1.0)
-			var hc := hb + vr2 * 0.5
-			var rings := []
-			for a in [-0.55, 0.0, 0.5, 0.95, 1.3, PI / 2.0]:
-				rings.append([r * cos(a), hc + vr2 * sin(a)])
-			if low >= 0.5:
-				lathe(st, p, [[0.32, 0.0], [0.28, hb + 0.4]], trunk_col, 5, turn)
-			lathe(st, p, rings, col, 11, turn)
-	_mesh_node(st, vcol_mat())
 
 
 func _build_stand_and_crowd() -> void:
@@ -972,6 +1261,7 @@ void fragment() {
 		var mi := MultiMeshInstance3D.new()
 		mi.multimesh = mm
 		mi.material_override = _crowd_mat
+		mi.layers |= CARS_3D  # they move: their shadows aren't baked either
 		add_child(mi)
 
 
