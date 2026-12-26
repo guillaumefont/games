@@ -117,3 +117,36 @@ wheels, upright engine). Rewritten:
 - **Character:** a flat windscreen frame with one pane, leaning back a little, two front seats and a rear bench, a steering
   wheel, one roll bar; a dark grille panel with three body-colour bars, round lamps on the wing noses;
   plain steel rims; a spare wheel on the tail; dark bumpers.
+
+## Log hauler (Forest)
+
+- **What it is:** a working log truck: a squared cab-over cab and a bare frame carrying a load of logs.
+- **Proportions:** about 140 long; a short cab at the front over the front wheels, a long bed behind,
+  a tandem of wheels at the back.
+- **Silhouette:** a tall flat-faced box up front, then a low dark chassis with upright stakes and the
+  round log ends showing at the back.
+- **Crisp vs rounded:** the cab is crisp with small bevels; only logs, tanks and wheels are round.
+- **Character:** flat glass, a dark grille band with body-colour bars and square lamps, mirrors on arms,
+  a low roof deflector; a vertical exhaust stack and round fuel tanks behind the cab; a headboard rack,
+  four bunks with dark stakes and five logs; dark flat fenders over the tandem, mud flaps, plain steel rims.
+
+## Rally raid (Sand)
+
+- **What it is:** a desert rally-raid car: low, wide and tough, built to cross dunes for days.
+- **Proportions:** about 140 long; big wheels at the corners, a short bonnet, a compact cab in the middle,
+  a long flat rear deck.
+- **Silhouette:** squared and wide; proud squared flares over all four wheels (the Pickup's arch rules),
+  a hard-raked screen, a low flat roof with a scoop.
+- **Crisp vs rounded:** crisp panels with small bevels; lamps, spares and wheels round.
+- **Character:** a dark light pod with four round lamps across the bonnet's nose, a dark skid plate; two
+  spare wheels lying in a well in the rear deck under straps; mud flaps behind the rear wheels; plain
+  steel rims.
+
+## Beach bug (Sand)
+
+- **What it is:** a small, cheerful beach car lifted on chunky tyres, a surfboard on the roof.
+- **Proportions:** about 130 long; short and tall-shouldered, the wheels pushed out to the corners.
+- **Silhouette:** one rounded pebble of a lower body with round wheel openings; a small painted cabin on
+  top with flat panes, leaning pillars and a flat roof (round body, crisp cabin; no bubbly glass).
+- **Character:** a roof rack with a teal surfboard; two small round lamps in the nose; a dark bash bar;
+  a louvred engine lid and round tail lamps at the back; dished rims.

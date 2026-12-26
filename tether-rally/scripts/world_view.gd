@@ -6073,7 +6073,7 @@ func _def_truck(ch: Node3D, P: Array, k: Dictionary, monster: bool) -> Dictionar
 # and exported as art/cars/<id>.glb: one "body" mesh (sprung) and one "wheels" mesh (on the
 # chassis), each with a surface per material. The surfaces are named for what they are and
 # take the clean look's flat colours here; "paint" is the player's colour.
-const MODELLED_DONE := ["pickup", "sled", "buggy", "monster", "snowcat", "van", "jeep"]
+const MODELLED_DONE := ["pickup", "sled", "buggy", "monster", "snowcat", "van", "jeep", "hauler", "rally", "bug"]
 # vehicles still in review join through PREVIEW_CARS=sled,... (previews only, never the game's default)
 static var MODELLED: Array = MODELLED_DONE + Array(OS.get_environment("PREVIEW_CARS").split(",", false))
 const MODEL_LAYOUT := {
@@ -6083,11 +6083,14 @@ const MODEL_LAYOUT := {
 	"snowcat": { "side": [-56, 64, 29, 41, 27.2], "tops": [[34, 66, 44.8, 42.0, 44], [-26, 22, 70.2, 70.2, 34]], "main": 0, "front": 0, "sill": 31.0 },
 	"van": { "side": [-56, 60, 29, 43, 27.7], "tops": [[-60, 30, 66.2, 66.2, 20]], "main": 0, "front": 0, "sill": 31.0 },
 	"jeep": { "side": [-56, 26, 20, 34, 24.2], "tops": [[30, 66, 41.2, 41.2, 36]], "main": 0, "front": 0, "sill": 20.0 },
+	"hauler": { "side": [32, 66, 16, 34, 26.2], "tops": [[34, 64, 60.2, 60.2, 44]], "main": 0, "front": 0, "sill": 16.0 },
+	"rally": { "side": [-60, 62, 19, 38, 31.2], "tops": [[30, 58, 47.3, 47.1, 40], [-16, 6, 67.2, 67.2, 36]], "main": 0, "front": 0, "sill": 18.0 },
+	"bug": { "side": [-56, 56, 18, 30, 30.2], "tops": [[30, 60, 36.0, 32.0, 36], [-24, 6, 57.2, 57.2, 30]], "main": 0, "front": 0, "sill": 18.0 },
 	"monster": { "side": [-56, 62, 44, 58, 31.2], "tops": [[30, 64, 63.6, 62.6, 36], [-12, 9, 82.0, 82.0, 34]], "main": 0, "front": 0, "sill": 45.0 },
 }
 const MODEL_COLS := { "trim": Color("#4a5362"), "glass": Color("#46546e"), "lamp": Color("#fff6d8"),
 	"tail": Color("#f0624f"), "tyre": Color("#33363b"), "rim": Color("#dfe2e6"), "wood": Color("#9a6f4a"),
-	"woodend": Color("#e0bd85"), "seat": Color("#3d4450"), "ski": Color("#e9eef2"), "metal": Color("#b9c0c8"), "beacon": Color("#ffa94a") }
+	"woodend": Color("#e0bd85"), "seat": Color("#3d4450"), "ski": Color("#e9eef2"), "metal": Color("#b9c0c8"), "beacon": Color("#ffa94a"), "board": Color("#4cc0cc") }
 static var _model_scenes := {}
 
 func _modelled(id: String, ch: Node3D, P: Array, k: Dictionary) -> Dictionary:
