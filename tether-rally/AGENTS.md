@@ -179,6 +179,7 @@ the other boxy bodies through `_body_loft`, which converts their clean-look loft
 buggy and crawler keep their round or open forms (he called the sled the benchmark). All wheels are `_def_wheels`. Godot's front faces wind clockwise. After reshaping a vehicle, rerun
 `tools/bake_car_ao.gd` and keep it inside the triangle budget in `tests/clean_look_test.gd`. Richer environment
 (`proto_env`, `NO_ENV=1`): small groups (a tree, bushes or stones) in the open land beside the road.
+Vehicles modelled from briefs (Guillaume, 2026-12-25/26: "start building 3D models from scratch with a brief of what each car looks like"): all twelve are Blender models, one script per vehicle in `tools/cars/` (shared helpers `kit.py`, snow track pods `pods.py`; run with a venv that has pip `bpy`), written to `art/cars/<id>.glb` and loaded by `WorldView._modelled` for the ids in `MODELLED_DONE` (`PREVIEW_CARS=id,...` shows a model still in review, `OLD_CARS=1` the previous build). Briefs in `docs/car-briefs.md`; review each vehicle with him one at a time. `tests/car_side_test.gd` needs a fifth of a model's triangles painted and no paint in front of the near side window: keep wheels lean and cut side windows as explicit panes.
 The garage's vehicle tiles are side views projected from the 3D models at run time (`scripts/car_side.gd`), so a
 reshaped vehicle needs no icon work. Loading art and world cards under the clean look are rendered in the game's own
 daylight under a pale sky (`tools/gen_loading_art.gd`, which no longer bakes shade into them): no dusk, nothing darker
