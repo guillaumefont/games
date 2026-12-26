@@ -627,8 +627,6 @@ func _bales() -> Mesh:
 
 
 const SHADY := ["tree", "red", "gold"]  # kinds whose shadow is `leaves`, not their own solid crown
-# too low to shade anything but the ground, and that is baked
-const LOW := ["shrub", "heath", "blades", "agave", "fern", "tuft", "scrub", "heather", "mound", "bank", "ice_bit"]
 const TALL := {"tree": 7.0, "red": 7.0, "gold": 7.0, "pine": 7.0, "acacia": 6.0, "cactus": 5.6, "mesa": 4.5, "bare": 7.0, "ice": 5.0, "crag": 4.0}  # m, at scale 1
 const WIDE := {"scrub": 1.6, "heather": 1.6, "cactus": 1.8, "mesa": 4.4, "ice": 2.8, "crag": 3.6}  # m round, at scale 1; 3.6 for the rest
 
@@ -834,15 +832,12 @@ func _plant() -> void:
 	var mat := view.land_mat()
 	var both := StandardMaterial3D.new()
 	both.cull_mode = BaseMaterial3D.CULL_DISABLED
-	# with the ground's shade baked, a crown's live shadow (on its neighbours, the barrier, the cars) is one plain ball,
-	# small enough to stay inside the crown (poking out, it shades the crown itself)
-	var ball_st := _new_st()
-	_blob(ball_st, Vector3(0, 6.0, 0), Vector3(2.5, 2.0, 2.5), 0.05, Color.WHITE, Color.WHITE)
-	var ball := ball_st.commit()
 	for key in spots:
+		if view.bake and key[0] == "leaves":
+			continue  # only there for a live shadow, and the shade is baked
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = kinds[key[0]][key[1]] if not (view.bake and key[0] == "leaves") else ball
+		mm.mesh = kinds[key[0]][key[1]]
 		var xfs: Array = spots[key]
 		# placed round the square's middle, so the renderer can tell when it is out of view
 		var mid := View3D.v3((Vector2(key[2]) + Vector2(0.5, 0.5)) * CELL, 0.0)
@@ -854,7 +849,7 @@ func _plant() -> void:
 		mi.material_override = mat
 		mi.position = mid
 		mi.set_meta("kind", key[0])
-		if key[0] == "flower" or key[0] in SHADY or (view.bake and key[0] in LOW):
+		if key[0] == "flower" or key[0] in SHADY:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		elif key[0] == "leaves":
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
