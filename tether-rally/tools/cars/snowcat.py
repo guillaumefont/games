@@ -86,7 +86,6 @@ def band(px, s):
     hy = sorted(((PY - PW / 2 + 1.5) * s, (PY + PW / 2 + 6) * s))
     hole = prism("hole", inner_pts, "xz", hy[0], hy[1])
     boolean(outer, hole)
-    bevel(outer, 0.8, 1, 30)
     set_mat(outer, "tyre")
     out = [outer]
     # rubber lugs across the band's outer face
@@ -105,9 +104,8 @@ def band(px, s):
         out.append(set_mat(lug, "tyre"))
     # wheels inside: a sprocket at the top, two idlers at the bottom corners (pale metal with dark hubs)
     for (cx, cz, r) in ((px, top - r_top, r_top - 0.8), (px + half - r_low, r_low, r_low - 0.8), (px - half + r_low, r_low, r_low - 0.8), (px, r_low - 0.5, 4.2)):
-        w_ = cyl("idler", cx, cz, r, yin - 0.2 * s, yout + 0.2 * s, 16) if False else cyl("idler", cx, cz, r, min(yin, yout) + 0.5, max(yin, yout) - 0.5, 16)
-        bevel(w_, 0.5, 1, 30); out.append(set_mat(w_, "rim"))
-        hb = cyl("hub", cx, cz, r * 0.4, min(yin, yout) - 0.2, max(yin, yout) + 0.2, 10); out.append(set_mat(hb, "trim"))
+        w_ = cyl("idler", cx, cz, r, min(yin, yout) + 0.5, max(yin, yout) - 0.5, 12); out.append(set_mat(w_, "rim"))
+        hb = cyl("hub", cx, cz, r * 0.4, min(yin, yout) - 0.2, max(yin, yout) + 0.2, 8); out.append(set_mat(hb, "trim"))
     return out
 for px in PX:
     for s in (1, -1):
