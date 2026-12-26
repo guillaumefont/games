@@ -106,3 +106,14 @@ wheels, upright engine). Rewritten:
   pods as the Snowcat.
 - **Character:** a row of flat side windows with body-colour pillars, a rear window; a roof rack with
   two pairs of pale skis; a ladder up the tail; dark bumpers, square lamps, mirrors.
+
+## Jeep (Forest)
+
+- **What it is:** a classic open four-by-four: flat panels, no roof, built to be hosed down.
+- **Proportions:** about 135 long; a long flat bonnet, a short open tub, wheels at the corners.
+- **Silhouette:** flat-sided and squared; flat wings stand out over the front wheels and drop steeply
+  at the nose; flat shelves over the rear wheels; square-cut wheel openings.
+- **Crisp vs rounded:** all crisp, small bevels; only the lamps and wheels are round.
+- **Character:** a flat windscreen frame with one pane, leaning back a little, two front seats and a rear bench, a steering
+  wheel, one roll bar; a dark grille panel with three body-colour bars, round lamps on the wing noses;
+  plain steel rims; a spare wheel on the tail; dark bumpers.

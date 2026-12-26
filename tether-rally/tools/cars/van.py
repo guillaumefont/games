@@ -13,7 +13,7 @@ side = [(-66, Y0), (66, Y0), (70.5, 31), (71, 41), (67.5, BELT + 0.5), (50, BELT
 plan = rrect(-67, 71.5, -27.5, 27.5, (9, 9, 5, 5), 5)
 front = [(-27.5, Y0), (27.5, Y0), (28, BELT), (26.5, ROOF), (-26.5, ROOF), (-28, BELT)]
 body = three_view("body", side, plan, front)
-bevel(body, 1.8, 2, 28); set_mat(body, "paint")
+bevel(body, 1.8, 4, 28); set_mat(body, "paint")
 # glass all round: a long band of flat panes, the pillars left in body colour
 def pane_cut(x0, x1, z0, z1):
     return box("pc", x0, x1, -40, 40, z0, z1)
