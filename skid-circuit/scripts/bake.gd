@@ -14,6 +14,8 @@ const EDGE := 50.0  # m round the centreline's bounds that the pictures cover
 const SKY_TOP := 1.6
 const SUNLIGHT := Vector3(1.16, 1.02, 0.8)  # the sun's colour: warm, against the shade's cool one
 
+const CAR_SHADE := 0.7  # how much of the shade a car takes: less than the road, so it stands out
+
 var id := ""
 var rect := Rect2()
 var sun_tex: Texture2D
@@ -52,18 +54,37 @@ vec3 share(vec3 light) {
 }
 """
 
+## Clouds passing over: one soft noise picture sliding across the map (World.theme "clouds": how much sun they take).
+const CLOUD := """
+uniform sampler2D cloud_tex : repeat_enable, filter_linear_mipmap;
+uniform float clouds = 0.0;
+uniform vec3 shade_tint = vec3(1.0);  // full shade against full sun (linear), for what has no baked light of its own
+vec3 dimmed(float sun) {
+	vec3 left = mix(shade_tint, vec3(1.0), sun);
+	return OUTPUT_IS_SRGB ? pow(left, vec3(1.0 / 2.2)) : left;
+}
+float cloud_sun(vec2 at) {
+	if (clouds <= 0.0) {
+		return 1.0;
+	}
+	return 1.0 - clouds * smoothstep(0.5, 0.68, textureLod(cloud_tex, at / 260.0 - TIME * vec2(0.017, 0.011), 0.0).r);
+}
+"""
+
 const LAND := """
 shader_type spatial;
 render_mode diffuse_lambert, specular_disabled;
 // What stands round the road: its own colours, lit by the sun as before and by the baked light round it.
-""" + LIGHT + """
+""" + LIGHT + CLOUD + """
 uniform vec3 ground_col : source_color;  // what the light coming up from below has touched
 uniform float night_on = 0.0;
 varying vec3 at;
 varying float up;
+varying float cloud;
 void vertex() {
 	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	up = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz).y;
+	cloud = cloud_sun(at.xz);  // clouds are so broad that the corners are enough
 }
 void fragment() {
 	vec3 c = OUTPUT_IS_SRGB ? COLOR.rgb : pow(COLOR.rgb, vec3(2.2));
@@ -76,7 +97,7 @@ void fragment() {
 	vec3 deep = mix(c * c / max(dot(c, vec3(0.33)), 0.02), c, 0.55 + 0.45 * open);
 	c = mix(deep, c, open);
 	amb *= open;
-	ALBEDO = night_on > 0.5 ? vec3(0.0) : c * sunlight * mix(0.7, mix(1.35, 0.95, max(c.r, max(c.g, c.b))), open);  // snow would burn out
+	ALBEDO = night_on > 0.5 ? vec3(0.0) : c * sunlight * cloud * mix(0.7, mix(1.35, 0.95, max(c.r, max(c.g, c.b))), open);  // snow would burn out
 	EMISSION = c * (night_on > 0.5 ? night_light * share(amb) : share(amb * shade));
 	AO = 0.0;  // the scene's own ambient light: the baked light stands in for it
 	ROUGHNESS = 1.0;
@@ -113,18 +134,48 @@ func set_params(m: ShaderMaterial, w: World) -> void:
 	if RenderingServer.get_current_rendering_method() != "gl_compatibility":
 		a = a.srgb_to_linear()
 	m.set_shader_parameter("night_light", Vector3(a.r, a.g, a.b))
-	m.set_shader_parameter("sunlight", SUNLIGHT)
+	m.set_shader_parameter("sunlight", w.theme.get("sunlight", SUNLIGHT))
+	set_clouds(m, w)
 	m.set_shader_parameter("shade", Vector3(s.r, s.g, s.b))
 
 
 ## What the warm sun makes of a colour on open flat ground, for the roads the bake doesn't cover (a bridge's).
 func sun_tint(w: World) -> Vector3:
 	var s: Color = w.theme.shade
-	var out := Vector3(s.r, s.g, s.b) + (Vector3.ONE - Vector3(s.r, s.g, s.b)) * SUNLIGHT
+	var sunny: Vector3 = w.theme.get("sunlight", SUNLIGHT)
+	var out := Vector3(s.r, s.g, s.b) + (Vector3.ONE - Vector3(s.r, s.g, s.b)) * sunny
 	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
 		for k in 3:
 			out[k] = pow(out[k], 1.0 / 2.2)
 	return out
+
+
+## CLOUD's side of it; by night there are none.
+func set_clouds(m: ShaderMaterial, w: World) -> void:
+	if w.night or not w.theme.has("clouds"):
+		return
+	m.set_shader_parameter("clouds", w.theme.clouds)
+	m.set_shader_parameter("cloud_tex", View3D.noise_tex(256, 0.018))
+	m.set_shader_parameter("shade_tint", shade_tint(w))
+
+
+## What is left of a sunlit colour in full shade (linear).
+func shade_tint(w: World) -> Vector3:
+	var s: Color = w.theme.shade
+	var dim := Vector3(s.r, s.g, s.b)
+	var sunny: Vector3 = w.theme.get("sunlight", SUNLIGHT)
+	return dim / (dim + (Vector3.ONE - dim) * sunny)
+
+
+## A car takes the shade it drives through, where the circuit has a mood of its own.
+func set_car(m: ShaderMaterial, w: World) -> void:
+	if w.night or not w.theme.has("clouds"):
+		return
+	set_clouds(m, w)
+	var r := area(w.bounds)
+	m.set_shader_parameter("sun_tex", sun_tex)
+	m.set_shader_parameter("bake_rect", Vector4(r.position.x, r.position.y, r.size.x, r.size.y))
+	m.set_shader_parameter("shaded", CAR_SHADE)
 
 
 func land_material(w: World) -> ShaderMaterial:
