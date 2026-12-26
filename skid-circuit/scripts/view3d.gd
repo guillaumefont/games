@@ -128,11 +128,12 @@ func set_race(r: Sim.Race) -> void:
 			for m: ShaderMaterial in node.get_meta("mats"):
 				m.set_shader_parameter("night_tex", world.night.light_map())
 				m.set_shader_parameter("night_on", 1.0)
-		elif bake:
+		else:
 			for m: ShaderMaterial in node.get_meta("mats"):
-				bake.set_car(m, world)
+				Bake.set_car(m, world, bake)
 		for mi: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
 			mi.layers |= CARS_3D
+		node.add_child(_contact_shadow(node))
 		add_child(node)
 		_cars.append([c, node, node.get_meta("front"), Lean.new(c, node.find_child("Body", true, false))])
 	_clock = Vector2(r.time, 0.0)
@@ -268,7 +269,17 @@ func _sync_cars(ct: Transform2D, view: Vector2) -> void:
 	for e in _cars:
 		var c: Sim.Car = e[0]
 		var node: Node3D = e[1]
-		(e[3] as Lean).step(dt)
+		# the intro's handover from the menu's flat car: level on its springs and in the flat car's own colours until
+		# that is gone, then it starts to move and the circuit's light comes over it
+		var menu := 1.0 - smoothstep(Intro.LEAVE_AT, Intro.LIT_AT, intro.t) if intro and c == intro.car else 0.0
+		if menu < 1.0:
+			(e[3] as Lean).step(dt)
+		else:
+			(e[3] as Lean).rest()
+		if menu != node.get_meta("menu", 0.0):
+			node.set_meta("menu", menu)
+			for m: ShaderMaterial in node.get_meta("mats"):
+				m.set_shader_parameter("menu_look", menu)
 		node.position = Vector3(c.x, c.z, c.y)
 		# nose up a ramp, down the other side, and following its arc over a jump
 		var pitch := atan2(c.vz, maxf(c.s, 8.0)) * cos(c.h - c.va) if c.z != 0.0 else 0.0
@@ -276,12 +287,46 @@ func _sync_cars(ct: Transform2D, view: Vector2) -> void:
 		# in the air it looms a little toward the camera, so a jump reads from above
 		var lift := c.z - _race.track.height(c.idx, c.x, c.y) if c.air and _race else 0.0
 		node.scale = Vector3.ONE * (1.0 + 0.07 * clampf(lift, 0.0, 4.0))
+		(node.get_node("Contact") as Node3D).visible = lift < 0.15
 		if world.night:
 			for m: ShaderMaterial in node.get_meta("mats"):
 				m.set_shader_parameter("night_u", nu)
 				m.set_shader_parameter("night_v", nv)
 		for wn: Node3D in e[2]:
 			wn.rotation.y = -c.steer * 0.45
+
+
+## The soft dark under a car, where the sky's light can't get in: in the trees' shade there is no sun to cast its
+## shadow, and without this it floats. One small quad a car, sized to its wheels.
+var _contact_mat: ShaderMaterial
+
+
+func _contact_shadow(car: Node3D) -> MeshInstance3D:
+	if _contact_mat == null:
+		_contact_mat = ShaderMaterial.new()
+		_contact_mat.shader = Shader.new()
+		_contact_mat.shader.code = """
+shader_type spatial;
+render_mode unshaded, depth_draw_never, shadows_disabled;
+void fragment() {
+	vec2 q = max(abs(UV * 2.0 - 1.0) - vec2(0.62, 0.36), vec2(0.0)) / vec2(0.38, 0.64);
+	float a = 1.0 - smoothstep(0.0, 1.0, length(q));
+	ALBEDO = vec3(0.03, 0.02, 0.06);
+	ALPHA = a * 0.6;
+}
+"""
+	var reach := Vector2.ZERO
+	for w: Node3D in car.find_children("Wheel_*", "", true, false):
+		reach = reach.max(Vector2(absf(w.position.x), absf(w.position.z)))
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(reach.x * 2.0 + 2.2, reach.y * 2.0 + 1.5)
+	var mi := MeshInstance3D.new()
+	mi.name = "Contact"
+	mi.mesh = pm
+	mi.material_override = _contact_mat
+	mi.position.y = 0.04
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
 
 
 ## A car's body on its springs (Guillaume, 2026-12-25: "now that we are full 3d the car could have some
@@ -320,6 +365,15 @@ class Lean:
 		_per_g = deg_to_rad(k[0])
 		_speed = k[1]
 		_lift = k[2]
+
+	## Level and still, at the car's present speed: nothing to swing back from when it is let go.
+	func rest() -> void:
+		_vel = Vector2(car.vx, car.vy)
+		roll = 0.0
+		pitch = 0.0
+		_roll_v = 0.0
+		_pitch_v = 0.0
+		body.transform = Transform3D.IDENTITY
 
 	func step(dt: float) -> void:
 		if dt <= 0.0:

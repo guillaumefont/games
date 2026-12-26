@@ -14,8 +14,6 @@ const EDGE := 50.0  # m round the centreline's bounds that the pictures cover
 const SKY_TOP := 1.6
 const SUNLIGHT := Vector3(1.16, 1.02, 0.8)  # the sun's colour: warm, against the shade's cool one
 
-const CAR_SHADE := 0.7  # how much of the shade a car takes: less than the road, so it stands out
-
 var id := ""
 var rect := Rect2()
 var sun_tex: Texture2D
@@ -170,15 +168,24 @@ func shade_tint(w: World) -> Vector3:
 	return dim / (dim + (Vector3.ONE - dim) * sunny)
 
 
-## A car takes the shade it drives through, where the circuit has a mood of its own.
-func set_car(m: ShaderMaterial, w: World) -> void:
-	if w.night or not w.theme.has("clouds"):
+## A car stands in the light of the road under it, shade, clouds and all (shaders/car_body.gdshader). `b` is null
+## on a circuit with no bake: plain sun and shade there.
+static func set_car(m: ShaderMaterial, w: World, b: Bake) -> void:
+	var s: Color = w.theme.get("shade", Color(0.5, 0.5, 0.5))
+	m.set_shader_parameter("shade", Vector3(s.r, s.g, s.b))
+	m.set_shader_parameter("sun_throw", w.theme.get("sun", View3D.SUN))
+	var road := Color(w.theme.road).srgb_to_linear()
+	var back := Vector3(road.r, road.g, road.b) * 1.5 + Vector3.ONE * 0.1
+	m.set_shader_parameter("bounce", back)
+	if b == null:
 		return
-	set_clouds(m, w)
+	m.set_shader_parameter("sunlight", w.theme.get("sunlight", SUNLIGHT))
+	b.set_clouds(m, w)
 	var r := area(w.bounds)
-	m.set_shader_parameter("sun_tex", sun_tex)
+	m.set_shader_parameter("sun_tex", b.sun_tex)
+	m.set_shader_parameter("sky_tex", b.sky_tex)
 	m.set_shader_parameter("bake_rect", Vector4(r.position.x, r.position.y, r.size.x, r.size.y))
-	m.set_shader_parameter("shaded", CAR_SHADE)
+	m.set_shader_parameter("baked", 1.0)
 
 
 func land_material(w: World) -> ShaderMaterial:

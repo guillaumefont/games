@@ -18,6 +18,7 @@ const CLIMB_AT := 2.9  # s: the camera starts up to the race's view
 const PULL_S := 0.75  # the camera's way up from the menu's car to the race's distance
 const PAGE_FROM := 0.35  # s: the menu's page starts to go: the road under it is far enough away by then
 const LEAVE_AT := 0.85  # s: the menu and its flat car are gone, the 3D car is in its place
+const LIT_AT := 1.6  # s: the 3D car has gone from the menu car's colours to the circuit's light (View3D._sync_cars)
 const SLIDE := 0.42  # rad: how far out the tail swings as it brakes
 const FLAT := deg_to_rad(16.0)  # the camera's view up the screen as it leaves the menu: nearly the flat picture there
 const DOWN_AT := 1.7  # s: and by here it is the race's
@@ -77,6 +78,10 @@ func update(dt: float) -> void:
 				(c as CanvasItem).modulate.a = minf((c as CanvasItem).modulate.a, page)
 		if is_instance_valid(stage):
 			stage.self_modulate.a = 1.0 - smoothstep(0.0, 0.15, t)  # the pool of light under the car on the page
+			# its shadow goes first: seen through the fading flat car, it would darken the 3D one under it for a moment
+			for c: CanvasItem in stage.find_children("*", "CanvasItem", true, false):
+				if c.material is ShaderMaterial:
+					(c.material as ShaderMaterial).set_shader_parameter("drop", 1.0 - smoothstep(PAGE_FROM, LEAVE_AT - 0.2, t))
 			stage.modulate.a = 1.0 - smoothstep(LEAVE_AT - 0.2, LEAVE_AT, t)
 		if t > LEAVE_AT:
 			curtain.queue_free()

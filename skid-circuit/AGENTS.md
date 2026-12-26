@@ -596,8 +596,7 @@ supersedes the notes above on `design.py`, `shapes3d.py`, `car_shapes.gd`, `_sho
   shade of tall trees that only the bake sees (`canopy()` in bake.py), so more shade costs nothing in the game; leaf
   crowns hang over the road, other kinds (`casts`: pines on snow, acacias in the desert) stand beside it, and none falls
   near a bridge, which is lit live. `sunlight`, `shade`, `glow`: its light's colours. `clouds`: soft shadows sliding
-  over the map (`Bake.CLOUD`, one texture read; by day only). Cars darken in the shade too (`Bake.set_car`), less than
-  the road so they stand out. A new circuit needs its own entry; one with no `clouds` keeps its cars at full light.
+  over the map (`Bake.CLOUD`, one texture read; by day only). A new circuit needs its own entry.
 - **Denser vegetation** (Guillaume, 2026-12-24: "How about denser vegetation"). Trees stand 5 m apart (was 6.2) in
   bigger woods, and an undergrowth (`LANDS` `under`, `green`, `bare`: bushes, ferns, tall grass, agaves, heather, small
   snowy firs) fills the ground between them up to the barrier. Thousands of plants a circuit, so keep each kind under
@@ -619,3 +618,15 @@ supersedes the notes above on `design.py`, `shapes3d.py`, `car_shapes.gd`, `_sho
   from the car's change of speed; the handling knows nothing of it. `Lean.CLASSES` has each class's roll per g, spring
   speed and lift (buggies and pickups roll most, tarmac cars least), more than real so it shows from the race's
   camera. It runs on the race's clock, so a pause holds it. `tools/probe/roll.gd` films it.
+- **The cars stand in the scenery's light** (Guillaume, 2026-12-26: "the cars seem fake: color too flat and to vibrant,
+  no shadow cast on them ... keeping low runtime cost"). By day `car_body.gdshader` works out a car's light as the ground
+  does (`Bake.set_car`: the circuit's `shade`, `sunlight`, baked sun and sky, clouds), at each point where the sun's ray
+  through it meets the ground, so tree shadows drape over the bodywork. Bright colours ease off instead of clipping to
+  one flat tone; `VIVID` and `BRIGHT` calm the paint (night too); the shade is 15% lighter than the road's so a car
+  stands out. `View3D._contact_shadow` is the soft dark under a car, which floated in the trees' shade without it: one
+  quad a car. No extra light or shadow pass. Still matt. `tools/probe/car_light.gd` takes pictures.
+- **The menu's flat car becomes the 3D one without a seam** (Guillaume, same day: "be careful to keep the menu game
+  transition seamless. With the car no[w] rocking there can be some jitter"; the 3D body leaned up to 14 degrees under
+  the fading flat car). Until `Intro.LEAVE_AT` the 3D car stands level (`Lean.rest`) and wears the flat picture's own
+  colours (`menu_look`), and the flat car's shadow goes before the car does (`drop` in `car_paint.gdshader`); by
+  `Intro.LIT_AT` the circuit's light has come over it. Changed the menu's car shader or pictures? Match `flat_col`.

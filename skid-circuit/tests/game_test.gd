@@ -292,6 +292,15 @@ func _process(_d: float) -> bool:
 		var place := Sim.Car.new()
 		Sim.place_on_grid(g.race.track, place, g.race.cars.find(g.player))
 		var menu: Control = g.intro.curtain
+		var mine: Array = g.world.view3d._cars.filter(func(e): return e[0] == g.player)[0]
+		var most_roll := 0.0
+		while g.intro.t < Intro.LEAVE_AT - 0.1:
+			var till := g.intro.t + 0.1
+			run_until(g, func(): return g.intro.t > till, 1.0)
+			g.world.view3d._process(1.0 / 30.0)
+			most_roll = maxf(most_roll, absf(mine[3].roll) + absf(mine[3].pitch))
+		check(most_roll == 0.0 and mine[1].get_meta("menu", 0.0) == 1.0,
+			"intro: the 3D car is level and in the flat car's colours while that fades over it")
 		run_until(g, func(): return g.intro.t > 1.0, 3.0)
 		var away := Vector2(g.player.x - place.x, g.player.y - place.y).length()
 		check(g.state == "intro" and g.player.s > 10.0 and away > 20.0 and not g.hud.race_ui.visible, "intro: the car drives up to the grid (%.0f m to go)" % away)
