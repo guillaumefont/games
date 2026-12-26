@@ -26,10 +26,10 @@ for s in (1, -1):
     bevel(rw, 0.6, 2, 30); parts.append(set_mat(rw, "paint"))
 # ---- a flat windscreen frame leaning back slightly, the pane set inside it
 import math as _m
-fr = prism("frame", [(25.5, BELT), (28.0, BELT), (25.5, BELT + 19), (23.0, BELT + 19)], "xz", -22.5, 22.5)
-boolean(fr, prism("fh", [(20, BELT + 2.5), (32, BELT + 2.5), (30, BELT + 16.5), (18, BELT + 16.5)], "xz", -20, 20))
+fr = prism("frame", [(25.5, BELT), (28.0, BELT), (19.5, BELT + 18), (17.0, BELT + 18)], "xz", -22.5, 22.5)
+boolean(fr, prism("fh", [(18, BELT + 2.5), (32, BELT + 2.5), (25, BELT + 15.5), (12, BELT + 15.5)], "xz", -20, 20))
 bevel(fr, 0.6, 2, 30); parts.append(set_mat(fr, "paint"))
-pane = prism("pane", [(26.4, BELT + 2.5), (27.0, BELT + 2.5), (24.7, BELT + 16.5), (24.1, BELT + 16.5)], "xz", -20, 20)
+pane = prism("pane", [(25.9, BELT + 2.5), (26.6, BELT + 2.5), (21.2, BELT + 15.5), (20.5, BELT + 15.5)], "xz", -20, 20)
 parts.append(set_mat(pane, "glass"))
 # ---- inside: two front seats, a rear bench, a steering wheel, a roll bar
 parts.append(set_mat(box("floor", -56, 24, -21, 21, Y0 + 5, Y0 + 6.2), "trim"))

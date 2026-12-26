@@ -114,6 +114,6 @@ wheels, upright engine). Rewritten:
 - **Silhouette:** flat-sided and squared; flat wings stand out over the front wheels and drop steeply
   at the nose; flat shelves over the rear wheels; square-cut wheel openings.
 - **Crisp vs rounded:** all crisp, small bevels; only the lamps and wheels are round.
-- **Character:** a flat windscreen frame with one pane, two front seats and a rear bench, a steering
+- **Character:** a flat windscreen frame with one pane, leaning back a little, two front seats and a rear bench, a steering
   wheel, one roll bar; a dark grille panel with three body-colour bars, round lamps on the wing noses;
   plain steel rims; a spare wheel on the tail; dark bumpers.
