@@ -6073,7 +6073,7 @@ func _def_truck(ch: Node3D, P: Array, k: Dictionary, monster: bool) -> Dictionar
 # and exported as art/cars/<id>.glb: one "body" mesh (sprung) and one "wheels" mesh (on the
 # chassis), each with a surface per material. The surfaces are named for what they are and
 # take the clean look's flat colours here; "paint" is the player's colour.
-const MODELLED_DONE := ["pickup", "sled", "buggy", "monster", "snowcat", "van", "jeep", "hauler", "rally"]
+const MODELLED_DONE := ["pickup", "sled", "buggy", "monster", "snowcat", "van", "jeep", "hauler", "rally", "bug"]
 # vehicles still in review join through PREVIEW_CARS=sled,... (previews only, never the game's default)
 static var MODELLED: Array = MODELLED_DONE + Array(OS.get_environment("PREVIEW_CARS").split(",", false))
 const MODEL_LAYOUT := {
