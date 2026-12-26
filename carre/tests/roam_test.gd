@@ -195,6 +195,10 @@ func _game() -> void:
 	check(ro.active and ro.state == Roam.RIDE, "opens on the mountain, no menu")
 	check(ro.rider.pos.y > 700.0, "at the top")
 	check(ro.hud._say() != "", "and says what to do first: " + ro.hud._say())
+	var at := ro.rider.pos
+	for i in 180:
+		ro.frame(DT)
+	check(ro.rider.pos == at, "standing still until there is a thumb")
 	var w := root.get_visible_rect().size.x
 	touch(w * 0.5, true)
 	for i in 240:

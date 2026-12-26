@@ -154,8 +154,8 @@ void fragment() {
 	vec2 wall = vec2(at.x * 0.8 + at.z * 0.6, at.y);
 	vec2 r1 = texture(grain, wall * vec2(0.021, 0.047)).rg - 0.5;
 	vec2 r2 = texture(grain, wall.yx * vec2(0.17, 0.09)).rg - 0.5;
-	float layer = texture(grain, vec2(at.y * 0.031 + r1.x * 0.25, wall.x * 0.0021)).g - 0.5;
-	float rock = smoothstep(0.42, 0.56, gm.r + ((a3.x + r1.x) * 0.5 + a1.y * 0.35 + layer * 0.55) * mix(1.0, 0.45, smoothstep(500.0, 2200.0, dist))) * step(0.03, gm.r);
+	float layer = texture(grain, vec2(at.y * 0.031 + r1.x * 0.05, wall.x * 0.0021)).g - 0.5;
+	float rock = smoothstep(0.40, mix(0.66, 0.56, smoothstep(8.0, 60.0, dist)), gm.r + ((a3.x + r1.x) * 0.5 + a1.y * 0.35 + layer * 0.55) * mix(1.0, 0.45, smoothstep(500.0, 2200.0, dist))) * step(0.03, gm.r);
 
 	float cut = 0.0;
 	float heap = 0.0;
@@ -191,7 +191,7 @@ void fragment() {
 	float ice = gm.a * (1.0 - lake);
 	// wind ripples and soft lumps, fading with distance; rougher where the snow was thrown
 	g += ((a4 * 0.15 + a3 * 0.13) + a1 * (0.02 + 0.06 * near_by)) * mix(1.0, 0.18, max(groomed, lake)) + a2 * (0.10 + 0.9 * heap) * near_by;
-	g += (r1 * 1.5 + r2 * 1.3 * (1.0 - smoothstep(40.0, 260.0, dist))) * rock;
+	g += (r1 * 1.1 + r2 * (1.0 - smoothstep(40.0, 260.0, dist))) * rock * mix(0.45, 1.0, smoothstep(8.0, 45.0, dist));
 	vec3 n = normalize(vec3(-g.x, 1.0, -g.y));
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 

@@ -20,6 +20,7 @@ var slide: Avalanche
 var tasks: Challenges
 var hud: RoamHud
 var active := false
+var resting := false                  # standing at the start until the first thumb
 var state := RIDE
 var friends: Array[RoamRider] = []
 var guides: Array[Guide] = []
@@ -94,6 +95,7 @@ func open(at := Vector2.INF, way := 0.0, v := 0.0) -> void:
 	for b in game.bodies:
 		b.visible = false
 	drop(at, way, v)
+	resting = v == 0.0
 	for i in FRIENDS:
 		_send(i, true)
 
@@ -109,6 +111,7 @@ func close() -> void:
 
 ## Puts the rider somewhere, ready to go.
 func drop(at: Vector2, way: float, v := 0.0) -> void:
+	resting = false
 	rider.put(Vector3(at.x, 0, at.y), way, v)
 	_from = rider.pos
 	_yaw = way
@@ -158,6 +161,12 @@ func cut(what: Callable) -> void:
 
 func step() -> void:
 	const DT := Game.STEP
+	if resting:
+		resting = not (game.thumb_down() or game.keyed() or autoplay)
+		game.take_lift()
+		_friends(DT)
+		game.powder.tick(DT)
+		return
 	_from = rider.pos
 	var held := game.thumb_down() or autoplay != null
 	var pop := game.take_lift() or auto_pop

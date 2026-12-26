@@ -272,7 +272,7 @@ func refresh(dt: float) -> void:
 	_shout.modulate.a = smoothstep(0.0, 0.5, _shout_t)
 	_under.modulate.a = _shout.modulate.a
 	_place.modulate.a = smoothstep(0.0, 0.6, _place_t) * (0.0 if _shout_t > 0.0 or _card.visible else 1.0)
-	_trick.modulate.a = smoothstep(0.0, 0.4, _trick_t)
+	_trick.modulate.a = smoothstep(0.0, 0.4, _trick_t) * (0.0 if _card.visible else 1.0)
 	_trick.pivot_offset = _trick.size * 0.5
 	_trick.scale = Vector2.ONE * (1.0 + 0.5 * smoothstep(1.5, 1.7, _trick_t))
 	_dark.color.a = roam._fade
