@@ -110,6 +110,8 @@ jobs:
         run: ./godot --headless --path . --script tests/car_side_test.gd
       - name: First switch to Low runs behind the loading screen
         run: ./godot --headless --path . --script tests/quality_switch_test.gd
+      - name: No shader compile on the finish line (ghost, rope, sparks, wind drawn while loading)
+        run: ./godot --headless --path . --script tests/finish_stutter_test.gd
       - name: Engine sounds test
         run: ./godot --headless --path . --script tests/engine_test.gd
       - name: Under a bridge the car stays in sight

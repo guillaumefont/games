@@ -4791,6 +4791,51 @@ func sync(race: Race, phase: String, ghost_sample, aims: Dictionary, dt: float, 
 	_update_fx(dt)
 	_update_wind(dt)
 
+# Things that first appear mid-race (the ghosts at the end of the first Time Trial lap, the
+# rope on the first hook, sparks, the release wind) each need shader pipelines that no frame
+# before has drawn. Drawing them for the first time compiled those pipelines on the spot: a
+# frame frozen for a moment as the car crossed the finish line (Guillaume, 2026-12-26). So the
+# loading screen draws one of each beside the player's car (prewarm), hidden behind the
+# loading art, then puts them away again (prewarm_end) before the countdown shows the track.
+var _warm_nodes: Array = []
+func prewarm() -> void:
+	prewarm_end()
+	if car_nodes.is_empty() or not is_instance_valid(camera):
+		return
+	# a few metres in front of the lens (the cars only take their places on the first sync)
+	var at: Vector3 = camera.global_position - camera.global_basis.z * 8.0
+	var nodes: Array = []
+	for gn in [ghost_node, gold_node]:
+		if gn:
+			gn.position = at
+			nodes.append(gn)
+	for cn in car_nodes:
+		var t: MeshInstance3D = cn["tether"]
+		t.transform = Transform3D(Basis.IDENTITY, at)
+		nodes.append(t)
+	if not spark_pool.is_empty():
+		var sp: MeshInstance3D = spark_pool[0]
+		if not spark_mats.has(COL_CHALK):
+			spark_mats[COL_CHALK] = mat(COL_CHALK, true)
+		sp.material_override = spark_mats[COL_CHALK]
+		sp.position = at
+		sp.scale = Vector3.ONE
+		nodes.append(sp)
+	if not _wind_pool.is_empty() and not _wind_mats.is_empty():
+		var wm: MeshInstance3D = _wind_pool[0]
+		wm.material_override = _wind_mats[2]
+		wm.transform = Transform3D(Basis.from_scale(Vector3.ONE * 0.3), at)
+		nodes.append(wm)
+	for n in nodes:
+		n.visible = true
+	_warm_nodes = nodes
+
+func prewarm_end() -> void:
+	for n in _warm_nodes:
+		if is_instance_valid(n):
+			n.visible = false
+	_warm_nodes = []
+
 # Visual suspension (gameplay physics untouched). The chassis follows the road slope;
 # the body sits on springs: it rolls out of the swing and the drift, squats when
 # accelerating, dives when slowed, and bounces on landings and wall hits.

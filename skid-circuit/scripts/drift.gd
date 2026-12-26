@@ -440,6 +440,9 @@ class Rival:
 	var pred := []         # tools (Drift.probing): the plan it took, as Drift.probe
 	var vals := []         # tools (Drift.probing): what each plan was worth
 	var ctx: Ctx = null    # the planner's view of the track and car (Drift._ctx)
+	var task := -1         # its thinking on another core (Drift.aside), -1: none
+	var asked := 0.0       # when it started to think
+	var answer := []       # what it chose (_choose)
 
 
 ## Rival skills, from the best down. Picked per car in order (a drift race has three): the angle
@@ -484,10 +487,29 @@ static func make_rival(i: int, seed_v := 0) -> Rival:
 	return r
 
 
+## Rivals think on another core: a decision weighs a dozen plans, which held up every other frame on a phone (a
+## third of a frame even on a desktop). The answer comes a frame or two later. Game turns it on where there are
+## threads (not in the browser); tests and tools leave it off, so their races repeat exactly.
+static var aside := false
+static var _thinking := {}  # tasks not yet collected
+
+
+## Waits for whatever rivals still think about (a race left halfway): a task must be collected.
+static func settle() -> void:
+	for id: int in _thinking:
+		WorkerThreadPool.wait_for_task_completion(id)
+	_thinking.clear()
+
+
 ## Drives a rival for this frame (called before Sim.step_race): decides 10 times a second, acts
 ## after its reaction time, and its thumb moves the wheel no faster than a person's.
 static func drive(c: Sim.Car, r: Rival, t: Sim.Track, cars: Array, time: float) -> void:
-	if time >= r.decide:
+	if r.task >= 0 and WorkerThreadPool.is_task_completed(r.task):
+		WorkerThreadPool.wait_for_task_completion(r.task)
+		_thinking.erase(r.task)
+		r.task = -1
+		r.queue.append([r.asked + r.react, _act(t, c, r, r.answer)])
+	if time >= r.decide and r.task < 0:
 		r.decide = time + 1.0 / 10.0
 		# keep a little room from the car just ahead on the same line
 		var dodge := 0.0
@@ -499,7 +521,15 @@ static func drive(c: Sim.Car, r: Rival, t: Sim.Track, cars: Array, time: float) 
 			if di > 0 and di * t.ds < 16.0 and absf(o.off - c.off) < 2.6:
 				dodge += -2.0 if o.off > c.off else 2.0
 		r.lane += (dodge - r.lane) * 0.2
-		r.queue.append([time + r.react, rival_wheel(t, c, r)])
+		if aside:
+			# nothing it reads changes meanwhile: the car is a copy, and the rival's own plans only change in _act
+			r.asked = time
+			_ready_ctx(t, c, r)
+			var still := _still(c)
+			r.task = WorkerThreadPool.add_task(func() -> void: r.answer = _choose(t, still, r), true)
+			_thinking[r.task] = true
+		else:
+			r.queue.append([time + r.react, rival_wheel(t, c, r)])
 	while not r.queue.is_empty() and r.queue[0][0] <= time:
 		r.want = r.queue.pop_front()[1]
 	r.key = move_toward(r.key, r.want, 10.0 * clampf(time - r.last, 0.0, 0.1))  # a quick thumb
@@ -777,24 +807,47 @@ static func _ctx(t: Sim.Track, p: Sim.Car, r: Rival) -> Ctx:
 	return c
 
 
-## The wheel a rival wants now: -1..1 (the touch wheel, analog). It weighs a few plans (grip, or
-## slide into the bend at a few angles around the one it likes) and takes the best.
-static func rival_wheel(t: Sim.Track, p: Sim.Car, r: Rival) -> float:
-	var N := t.n
-	var zl := zones(t)
-	if zl.is_empty():
-		return 0.0
-	var zm := zone_map(t)
-	var line := drift_line(t)
-	var ground := Sim.ground_of(t.def)
-	var tun: Dictionary = Sim.TUNING if p.tun.is_empty() else p.tun
-	var ck := Sim.clean_k(tun, ground)
-	var b0: float = Sim.gk(tun, "angle_from", ground)
-	var guard: float = tun.spin
-	var like := clampf(deg_to_rad(r.angle), b0 + 0.05, guard - 0.04)
+static func _ready_ctx(t: Sim.Track, p: Sim.Car, r: Rival) -> void:
 	if r.ctx == null or r.ctx.t != t:
 		r.ctx = _ctx(t, p, r)
+
+
+## A copy of what the planner reads of a car.
+static func _still(p: Sim.Car) -> Sim.Car:
+	var c := Sim.Car.new()
+	c.x = p.x
+	c.y = p.y
+	c.z = p.z
+	c.vz = p.vz
+	c.va = p.va
+	c.s = p.s
+	c.r = p.r
+	c.body_slip = p.body_slip
+	c.idx = p.idx
+	c.grip = p.grip
+	c.air = p.air
+	return c
+
+
+## The wheel a rival wants now: -1..1 (the touch wheel, analog).
+static func rival_wheel(t: Sim.Track, p: Sim.Car, r: Rival) -> float:
+	_ready_ctx(t, p, r)
+	return _act(t, p, r, _choose(t, p, r))
+
+
+## It weighs a few plans (grip, or slide into the bend at a few angles around the one it likes) and takes the
+## best: [slide angle (< 0: grip), which way]. May run on another core: it only reads.
+static func _choose(t: Sim.Track, p: Sim.Car, r: Rival) -> Array:
+	var N := t.n
 	var cx: Ctx = r.ctx
+	var zl := cx.zl
+	var zm := cx.zm
+	var line := cx.line
+	var b0 := cx.b0
+	var guard := cx.guard
+	var like := cx.like
+	if zl.is_empty():
+		return [-1.0, 0.0]
 	# the bends worth a plan: the one it is in, and the next one within reach
 	var cands := []
 	var here := zm[p.idx]
@@ -871,6 +924,18 @@ static func rival_wheel(t: Sim.Track, p: Sim.Car, r: Rival) -> float:
 		else:
 			_plan(cx, p, r, cands[0] if not cands.is_empty() else -1, -1.0)
 		r.pred = probe.duplicate()
+	return [pick, pdir]
+
+
+## The wheel for what it chose, from where the car is now.
+static func _act(t: Sim.Track, p: Sim.Car, r: Rival, choice: Array) -> float:
+	var cx: Ctx = r.ctx
+	if cx.zl.is_empty():
+		return 0.0
+	var pick: float = choice[0]
+	var pdir: float = choice[1]
+	var ck := cx.ck
+	var line := cx.line
 	if pick >= 0.0:
 		if r.dir != pdir:
 			r.miss = r.rng.randfn(0.0, r.slip) * 0.1
@@ -880,7 +945,7 @@ static func rival_wheel(t: Sim.Track, p: Sim.Car, r: Rival) -> float:
 	r.dir = 0.0
 	r.hold = -1.0
 	# gripping: turn for the line as the plans assume, through the wheel that gives that turn
-	var grip := _grip_wheel(p, tun, ground, _pursue(t, line, r.lane, p.idx, p.x, p.y, p.va, p.s))
+	var grip := _grip_wheel_at(cx.turns, p.s, _pursue(t, line, r.lane, p.idx, p.x, p.y, p.va, p.s))
 	return clampf(_straighten(grip, p.body_slip) + r.rng.randfn(0.0, r.shake), -ck.lo * 0.97, ck.lo * 0.97)
 
 
@@ -986,10 +1051,6 @@ static func _turn_table(tun: Dictionary, ground: String) -> Array:
 	return table
 
 
-static func _grip_wheel(p: Sim.Car, tun: Dictionary, ground: String, w: float) -> float:
-	return _grip_wheel_at(_turn_table(tun, ground), p.s, w)
-
-
 static func _grip_wheel_at(table: Array, sp: float, w: float) -> float:
 	var fi := clampf((sp - TURN_SPEEDS[0]) / (TURN_SPEEDS[1] - TURN_SPEEDS[0]), 0.0, TURN_SPEEDS.size() - 1.001)
 	var r0: Array = table[int(fi)]
@@ -1074,6 +1135,7 @@ class Battle:
 ## Sets up a drift race's scoring on a race made by Sim.make_race (rivals get their drivers here:
 ## their Sim AI is taken off so they drift instead of racing the line).
 static func battle(race: Sim.Race, seed_v := 0) -> Battle:
+	settle()
 	var b := Battle.new()
 	var i := 0
 	for c in race.cars:
