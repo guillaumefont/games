@@ -371,6 +371,8 @@ uniform vec4 gi_rect;
 uniform float gi_on = 0.0;
 uniform vec3 sun_dir = vec3(0.0, 1.0, 0.0);
 uniform float relief = 0.0;   // baked GI: the land's rolls lit by the sun and the sky, hollows a touch shaded
+uniform float land_on = 0.0;  // landscape detail: lighter patches of land (meadow, fresh snow, pale sand, dry grass)
+uniform vec3 land_col : source_color;
 varying vec3 wp;
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -384,6 +386,7 @@ float stripes(vec2 p) {
 	float f = fract(e);
 	return smoothstep(0.5 - fw, 0.5 + fw, f) * (1.0 - smoothstep(1.0 - fw, 1.0, f));
 }
+""" + LAND_GLSL + """
 void fragment() {
 	// soft wind-blown drifts plus a faint sparkle
 	float n = vnoise(wp.xz * 0.35) * 0.65 + vnoise(wp.xz * 1.3) * 0.35;
@@ -401,6 +404,9 @@ void fragment() {
 	vec3 gnw = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	if (clean > 0.0) {   // clean look: one flat colour, lit as level ground whatever its slope
 		c = base_col;
+		if (land_on > 0.0) {
+			c = mix(c, land_col, land_patch(wp.xz));   // the road shader draws the same patches on the bank's slope
+		}
 		if (relief > 0.0) {
 			float lit = clamp(dot(gnw, sun_dir), 0.0, 1.0) / max(sun_dir.y, 0.05);
 			float sky = 0.5 + 0.5 * gnw.y;
@@ -439,6 +445,9 @@ void fragment() {
 	sm.set_shader_parameter("fancy", 1.0 if premium and th.has("rim") else 0.0)
 	sm.set_shader_parameter("clean", 1.0 if proto_cc else 0.0)
 	sm.set_shader_parameter("mown", cs_mown())
+	if proto_land:
+		sm.set_shader_parameter("land_on", 1.0)
+		sm.set_shader_parameter("land_col", land_patch_col(gc))
 	if proto_gi:
 		sm.set_shader_parameter("relief", 0.65)
 		sm.set_shader_parameter("sun_dir", light.transform.basis.z.normalized())
@@ -449,6 +458,17 @@ void fragment() {
 	mi.material_override = sm
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	static_root.add_child(mi)
+
+# Landscape detail: crisp-edged lighter patches in the land (the ground and the bank's outer slope
+# share them, so they run across the seam). 1 inside a patch, 0 outside, one pixel of smoothing.
+const LAND_GLSL := """
+float land_patch(vec2 q) {
+	float pn = vnoise(q * 0.3) * 0.62 + vnoise(q * 0.85 + 17.0) * 0.38;
+	float e = pn - 0.55;
+	float w = max(fwidth(e), 0.0001);
+	return smoothstep(-w, w, e) * land_on;
+}
+"""
 
 # ---------------------------------------------------------------- landscape relief
 # The land around the track is not flat: gentle rolls everywhere, plus scattered
@@ -469,6 +489,7 @@ var _ter_cell := 50.0
 var _ter_w := 0              # vertices per row
 var _ter_h := 0              # rows
 var _ter := PackedFloat32Array()   # height (world units) per grid vertex
+var _ter_d := PackedFloat32Array() # how far each grid vertex is past the level zone (road, towers)
 
 # Ground height at a prototype-space point (0 off the relief grid).
 func ground_h(p: Vector2) -> float:
@@ -539,6 +560,8 @@ func _build_relief() -> void:
 	var relief: float = th.get("relief", 1.0)
 	_ter = PackedFloat32Array()
 	_ter.resize(_ter_w * _ter_h)
+	_ter_d = PackedFloat32Array()
+	_ter_d.resize(_ter_w * _ter_h)
 	for gy in _ter_h:
 		for gx in _ter_w:
 			var x := R.position.x + gx * _ter_cell
@@ -595,6 +618,38 @@ func _build_relief() -> void:
 			var edge := minf(minf(x, R.size.x - x), minf(y, R.size.y - y))
 			m *= smoothstep(0.0, TER_EDGE, edge)
 			_ter[gy * _ter_w + gx] *= m * relief
+			_ter_d[gy * _ter_w + gx] = d
+	if proto_land:
+		_land_knolls(R, rng, road_r, relief)
+
+# Landscape detail (Guillaume, 2026-12-26, on the baked GI: "I want more landscape detail to really
+# feel it"): low knolls and dips right beside the road, inside the bends and between the hairpins,
+# where the race camera looks. The main relief only grows in TER_RAMP past the bank, so that land
+# was flat; these rise much sooner (KNOLL_RAMP) and are small enough to stay out of the way.
+const KNOLL_RAMP := 45.0
+func _land_knolls(R: Rect2, rng: RandomNumberGenerator, road_r: float, relief: float) -> void:
+	var kr := RandomNumberGenerator.new()
+	kr.seed = rng.seed + 5
+	var n := int(track.L / 150.0)
+	for k in n:
+		var q := track.point_at(kr.randf() * track.L)
+		var side := 1.0 if kr.randf() < 0.5 else -1.0
+		var r := kr.randf_range(80.0, 190.0)
+		var c: Vector2 = q["pos"] + TrackData.perp(q["dir"]) * side * (road_r + 20.0 + kr.randf_range(0.5, 1.1) * r)
+		var h := kr.randf_range(24.0, 60.0) * (r / 140.0)
+		if kr.randf() < 0.25:
+			h = -h * 0.6   # a few shallow dips among the knolls
+		var x0 := maxi(0, floori((c.x - r - R.position.x) / _ter_cell))
+		var x1 := mini(_ter_w - 1, ceili((c.x + r - R.position.x) / _ter_cell))
+		var y0 := maxi(0, floori((c.y - r - R.position.y) / _ter_cell))
+		var y1 := mini(_ter_h - 1, ceili((c.y + r - R.position.y) / _ter_cell))
+		for gy in range(y0, y1 + 1):
+			for gx in range(x0, x1 + 1):
+				var i := gy * _ter_w + gx
+				var t := Vector2(R.position.x + gx * _ter_cell, R.position.y + gy * _ter_cell).distance_to(c) / r
+				if t < 1.0:
+					var f := (1.0 - t * t) * (1.0 - t * t)
+					_ter[i] += h * f * relief * smoothstep(TER_FLAT, TER_FLAT + KNOLL_RAMP, _ter_d[i])
 
 # The relief grid plus a level apron reaching far past it on every side.
 func _relief_mesh() -> ArrayMesh:
@@ -1485,7 +1540,18 @@ func _road_mat() -> ShaderMaterial:
 	_road_m.set_shader_parameter("clean", 1.0 if proto_cc else 0.0)
 	_road_m.set_shader_parameter("cs", 1.0 if proto_cs else 0.0)
 	_road_m.set_shader_parameter("runoff_col", th.get("runoff", Color.BLACK))
+	_road_m.set_shader_parameter("land_on", 1.0 if proto_land else 0.0)
+	_road_m.set_shader_parameter("land_col", land_patch_col(gc))
 	return _road_m
+
+# the lighter tone of the land's patches, per world: never darker than the ground
+func land_patch_col(gc: Color) -> Color:
+	match String(th.get("kit", "")):
+		"forest": return Color.from_hsv(gc.h - 0.035, gc.s * 0.92, minf(1.0, gc.v * 1.2))
+		"snow": return Color.from_hsv(gc.h, gc.s * 0.2, minf(1.0, gc.v * 1.08))
+		"sand": return Color.from_hsv(gc.h + 0.01, gc.s * 0.82, minf(1.0, gc.v * 1.09))
+		"rock": return Color.from_hsv(0.2, minf(1.0, gc.s + 0.14), minf(1.0, gc.v * 1.14))
+	return gc.lightened(0.08)
 
 # how strongly the grass shows mown stripes (circuit look), per world
 func cs_mown() -> float:
@@ -1518,6 +1584,8 @@ uniform vec3 runoff_col : source_color;
 uniform sampler2D gi_tex : source_color, filter_linear, repeat_disable;
 uniform vec4 gi_rect;
 uniform float gi_on = 0.0;
+uniform float land_on = 0.0;
+uniform vec3 land_col : source_color;
 varying vec3 wp;
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -1525,6 +1593,7 @@ float vnoise(vec2 p) {
 	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
+""" + LAND_GLSL + """
 void fragment() {
 	vec3 c = COLOR.rgb;
 	float rough = 0.9;
@@ -1596,6 +1665,9 @@ void fragment() {
 		gc = mix(gc, gc + (dot_col - base_col), dd);
 		if (clean > 0.0) {
 			gc = base_col;
+			if (land_on > 0.0) {
+				gc = mix(gc, land_col, land_patch(wp.xz));
+			}
 		}
 		c = mix(c, gc, g);
 		rough = mix(rough, 1.0, g);
@@ -2013,6 +2085,69 @@ func _build_scenery() -> void:
 							rocks.append(Transform3D(Basis(Vector3.UP, vr.randf() * TAU).scaled(Vector3(sc * 1.3, sc * 0.8, sc)), w3(bp, ground_h(bp) - 4.0)))
 							mark.call(bp, 30.0 * sc, 2)
 			gy2 += gstep
+	if proto_land and quality > 0:
+		# small things close to the road, inside the bends: what the race camera sees most
+		var sr := RandomNumberGenerator.new()
+		sr.seed = rng.seed + 131
+		var picks: Array = { "forest": ["bush", "bush", "stones", "young"], "snow": ["young", "stones", "stones"],
+			"sand": ["young", "stones"], "rock": ["heather", "stones", "stones"] }.get(String(th.get("kit", "")), ["stones"])
+		# these are low, so unlike trees they may sit in a tower's infield (under the tethers),
+		# just not right by its foot, by the start, or on another prop
+		var start_r := 680.0 if proto_cs else 320.0
+		var low_ok := func(p: Vector2) -> bool:
+			var gx := floori((p.x - b.position.x) / SCN_CELL)
+			var gy := floori((p.y - b.position.y) / SCN_CELL)
+			if gx < 0 or gy < 0 or gx >= gw or gy >= gh or occ[gy * gw + gx] == 2 or p.distance_to(q0["pos"]) < start_r:
+				return false
+			for a in track.anchors:
+				if p.distance_to(a.pos) < 130.0:
+					return false
+			return true
+		var tb2 := track.bounds.grow(400.0)
+		var st2 := 115.0
+		var yy := tb2.position.y
+		while yy < tb2.end.y:
+			var xx := tb2.position.x
+			while xx < tb2.end.x:
+				var c := Vector2(xx + sr.randf() * st2, yy + sr.randf() * st2)
+				xx += st2
+				var what: String = picks[sr.randi() % picks.size()]
+				var roll := sr.randf()
+				# worlds without bushes (stones and cacti) get fewer, as with the groups, so the sand doesn't turn busy
+				if roll > (0.65 if kit.has("bush") else 0.4) or not low_ok.call(c):
+					continue
+				var dr := float(track.nearest_raw(c)["d"])
+				if dr < clear_r + 12.0 or dr > clear_r + 380.0:
+					continue
+				match what:
+					"bush":
+						if not kit.has("bush"):
+							continue
+						var bs := (0.5 + sr.randf() * 0.35) * big
+						bushes.append(Transform3D(Basis(Vector3.UP, sr.randf() * TAU).scaled(Vector3.ONE * bs), w3(c, ground_h(c) - 3.0)))
+						mark.call(c, 30.0 * bs, 2)
+					"heather":
+						var hs2 := (0.7 + sr.randf() * 0.4) * big
+						pines_b.append(Transform3D(basis_for.call(sr.randf() * TAU, hs2), w3(c, ground_h(c) - 3.0)))
+						mark.call(c, 30.0 * hs2, 2)
+					"young":
+						if not free.call(c):   # a young tree is too tall for a tower's infield
+							continue
+						var ys := (0.38 + sr.randf() * 0.17) * big
+						(pines_a if sr.randf() < 0.5 or String(th.get("kit", "")) == "sand" else pines_b).append(Transform3D(basis_for.call(sr.randf() * TAU, ys), w3(c, ground_h(c) - 3.0)))
+						mark.call(c, 40.0 * ys, 2)
+					"stones":
+						if dr < clear_r + 45.0:   # room for the outer stones too
+							continue
+						# two or three stones lying together, the biggest in the middle
+						var n3 := 2 + sr.randi() % 2
+						for i in n3:
+							var a := sr.randf() * TAU
+							var sp: Vector2 = c + (Vector2(cos(a), sin(a)) * (14.0 + sr.randf() * 16.0) * big if i > 0 else Vector2.ZERO)
+							var ss := (0.42 - 0.1 * i + sr.randf() * 0.1) * big
+							rocks.append(Transform3D(Basis(Vector3.UP, sr.randf() * TAU).scaled(Vector3(ss * 1.3, ss * 0.75, ss)), w3(sp, ground_h(sp) - 3.0)))
+						mark.call(c, 40.0 * big, 2)
+			yy += st2
 	for key in ["a", "b"]:
 		var list: Array = pines_a if key == "a" else pines_b
 		var vars: Array = kit.get(key + "_var", [])
@@ -3204,6 +3339,11 @@ static var proto_def := proto_cc and OS.get_environment("NO_DEF") == ""
 # Richer environment: small composed groups (a tree, bushes, a stone) in the open land the race camera
 # sees between the bends. NO_ENV=1 turns it off.
 static var proto_env := proto_cc and OS.get_environment("NO_ENV") == ""
+# Landscape detail (Guillaume, 2026-12-26, on the baked GI: "I see it but I want more landscape detail to
+# really feel it"): knolls and dips right beside the road, lighter patches in the land, and small things
+# (bushes, stone clusters, young trees) scattered in the bends, so the light has something to fall on.
+# NO_LAND=1 turns it off.
+static var proto_land := proto_env and OS.get_environment("NO_LAND") == ""
 
 static func pbox(size: Vector3, m: Material, pos: Vector3) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()

@@ -91,6 +91,39 @@ func _initialize() -> void:
 				fail("%s: baked GI: the light map gets too dark (%.2f): nothing should darken the scene" % [theme, lo])
 			if float(view._ao_mat.get_shader_parameter("relief")) <= 0.0:
 				fail("%s: baked GI: the relief is not lit" % theme)
+		# landscape detail (Guillaume, 2026-12-26, on the baked GI: "I want more landscape detail to
+		# really feel it"): lighter patches in the land on both sides of the bank's edge, never darker
+		# than the ground; knolls rising soon past the bank; small things in the bends near the road
+		if WorldView.proto_land:
+			for m: ShaderMaterial in [view._ao_mat, view._road_mat()]:
+				if float(m.get_shader_parameter("land_on")) != 1.0:
+					fail("%s: landscape: a ground surface has no land patches" % theme)
+			var pcol: Color = view.land_patch_col(view.th["ground"])
+			if pcol.get_luminance() < (view.th["ground"] as Color).get_luminance():
+				fail("%s: landscape: the land patches are darker than the ground" % theme)
+			var knolls := 0
+			for k in view._ter.size():
+				var dd: float = view._ter_d[k]
+				if dd > WorldView.TER_FLAT + WorldView.KNOLL_RAMP and dd < WorldView.TER_FLAT + 60.0 + WorldView.KNOLL_RAMP and absf(view._ter[k]) > 6.0:
+					knolls += 1
+			if knolls < 10:
+				fail("%s: landscape: the land right past the bank is flat (%d raised spots)" % [theme, knolls])
+			if WorldView.proto_gi:
+				var near := 0
+				var clear := WorldView.HW + WorldView.KERB_W + WorldView.RAIL_W + WorldView.BANK_OUT
+				for o in view._gi_occ:
+					var op := Vector2((o[0] as Vector3).x, (o[0] as Vector3).z)
+					var od := float(tr.nearest_raw(op)["d"])
+					var by_tower := false   # the towers themselves stand by the road
+					for a in tr.anchors:
+						by_tower = by_tower or op.distance_to(a.pos) < 60.0
+					if od < clear and float(o[1]) < 60.0 and not by_tower:
+						fail("%s: landscape: a small prop sits on the road's verge (%.0f from the centre line)" % [theme, od])
+						break
+					if od < clear + 400.0:
+						near += 1
+				if near < 60:
+					fail("%s: landscape: only %d props near the road" % [theme, near])
 		# soft palette: a run-off colour for the band beside the lane, a road darker than the land
 		if not view.th.has("runoff"):
 			fail("%s: no run-off colour" % theme)
