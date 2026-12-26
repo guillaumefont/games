@@ -22,18 +22,27 @@ uniform vec3 night_v;
 // of its own colour shines, most where the sun hits it (Guillaume, 2026-12-17: "quite dull")
 uniform float day_lift = 0.8;
 uniform vec3 sun_dir = vec3(-0.36, 0.8, -0.48);  // toward the sun (View3D.SUN)
+// where the circuit has a mood of its own (Bake.set_car) a car darkens in the ground's baked shade and
+// under the clouds, as they do (Bake.CLOUD); up on a bridge only the clouds reach it
+uniform sampler2D sun_tex : filter_linear, repeat_disable;
+uniform vec4 bake_rect = vec4(0.0, 0.0, 1.0, 1.0);
+uniform sampler2D cloud_tex : repeat_enable, filter_linear_mipmap;
+uniform float clouds = 0.0;
+uniform vec3 shade_tint = vec3(1.0);  // linear
+uniform float shaded = 0.0;
 // the garage's pictures (tools/cars/pictures.gd): 1 = the shading in grey, 2 = the masks
 uniform int picture = 0;
 varying vec3 at;
 varying float up;
 varying vec3 world_n;
 varying vec2 luv;
+varying vec3 wp;
 
 void vertex() {
 	at = VERTEX;
 	up = NORMAL.y;
 	world_n = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
-	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	luv = vec2(dot(vec3(wp.xz, 1.0), night_u), dot(vec3(wp.xz, 1.0), night_v));
 }
 
@@ -68,6 +77,12 @@ void fragment() {
 		ALBEDO = vec3(0.0);
 		EMISSION = vec3(painted * (1.0 - num.a), stripe * painted * (1.0 - num.a), 0.0);
 	} else {
+		if (shaded > 0.0) {
+			float sun = mix(clamp(texture(sun_tex, (wp.xz - bake_rect.xy) / bake_rect.zw).r * 1.25, 0.0, 1.0), 1.0, smoothstep(1.6, 3.0, wp.y));
+			sun *= 1.0 - clouds * smoothstep(0.5, 0.68, textureLod(cloud_tex, wp.xz / 260.0 - TIME * vec2(0.017, 0.011), 0.0).r);
+			vec3 left = mix(vec3(1.0), shade_tint, (1.0 - sun) * shaded);
+			col *= OUTPUT_IS_SRGB ? pow(left, vec3(1.0 / 2.2)) : left;
+		}
 		ALBEDO = col;
 		EMISSION = night_on > 0.0
 			? col * texture(night_tex, clamp(luv, vec2(0.0), vec2(1.0))).rgb * night_on

@@ -69,7 +69,7 @@ func _write(id: String, w: World) -> void:
 		var l := c.srgb_to_linear()
 		return [l.r, l.g, l.b]
 	var f := FileAccess.open("%s/%s.json" % [out, id], FileAccess.WRITE)
-	f.store_string(JSON.stringify({"id": id, "print": w.view3d.planted, "rect": [r.position.x, r.position.y, r.size.x, r.size.y], "sun": [th.sun.x, th.sun.y],
+	f.store_string(JSON.stringify({"id": id, "print": w.view3d.planted, "rect": [r.position.x, r.position.y, r.size.x, r.size.y], "sun": [th.sun.x, th.sun.y], "canopy": th.get("canopy", 0.0),
 		"shade": [th.shade.r, th.shade.g, th.shade.b], "grass": lin.call(th.grass), "road": lin.call(th.road), "sand": lin.call(th.sand),
 		"half": t.half, "wall": t.wall, "snowy": w.ice or th.has("snowy"), "line": line, "meshes": meshes, "things": things}))
 	print(id, ": ", things.size(), " things, ", meshes.size(), " meshes")

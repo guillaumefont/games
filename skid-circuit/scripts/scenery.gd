@@ -867,6 +867,8 @@ func _plant() -> void:
 func _fingerprint(spots: Dictionary) -> int:
 	var t := world.track
 	var parts := PackedStringArray([str(world.theme.get("sun")), str(land.rail)])
+	if world.theme.has("canopy"):
+		parts.append(str(world.theme.canopy))
 	for i in range(0, t.n, 8):
 		parts.append("%.0f %.0f %.1f %d" % [t.x[i], t.y[i], t.wall_at[i], t.over[i]])
 	for key in spots:

@@ -125,6 +125,9 @@ func set_race(r: Sim.Race) -> void:
 			for m: ShaderMaterial in node.get_meta("mats"):
 				m.set_shader_parameter("night_tex", world.night.light_map())
 				m.set_shader_parameter("night_on", 1.0)
+		elif bake:
+			for m: ShaderMaterial in node.get_meta("mats"):
+				bake.set_car(m, world)
 		for mi: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
 			mi.layers |= CARS_3D
 		add_child(node)
@@ -476,7 +479,7 @@ uniform vec2 pit_half;  // along, across
 """ + RICH_GROUND + """
 varying vec2 map;
 #ifdef BAKED
-""" + Bake.LIGHT + """
+""" + Bake.LIGHT + Bake.CLOUD + """
 #endif
 void vertex() {
 	map = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
@@ -507,7 +510,7 @@ void fragment() {
 	} else {
 		vec3 dim = share(shade * sky);
 		EMISSION = c * dim;
-		ALBEDO = c * (share(day_light(sky, baked_sun(map))) - dim);  // what the sun has to bring
+		ALBEDO = c * (share(day_light(sky, baked_sun(map) * cloud_sun(map))) - dim);  // what the sun has to bring
 	}
 #else
 	ALBEDO = c * (1.0 - night_on);
@@ -992,6 +995,7 @@ func _build_bridges() -> void:
 		_rich_params(mat)
 		if bake and not world.night:
 			mat.set_shader_parameter("sun_tint", bake.sun_tint(world))
+			bake.set_clouds(mat, world)
 		mat.set_shader_parameter("pictured", 1.0 if m[1] else 0.0)
 		if m[1]:
 			mat.set_shader_parameter("deck_tex", deck_vp.get_texture())
@@ -1029,7 +1033,7 @@ shader_type spatial;
 render_mode diffuse_lambert, specular_disabled, cull_disabled, depth_draw_always;
 // The raised road: its surface is deck_vp's picture of it from above, the rest is vertex colours.
 // Vertex alpha says how much of it turns see-through while you drive under it.
-""" + RICH_GROUND + """
+""" + RICH_GROUND + Bake.CLOUD + """
 uniform sampler2D deck_tex : source_color, filter_linear;
 uniform sampler2D night_tex : filter_linear;
 uniform float pictured = 0.0;
@@ -1053,7 +1057,7 @@ void fragment() {
 	}
 	vec2 nuv = clamp(vec2(dot(at, night_u), dot(at, night_v)), vec2(0.0), vec2(1.0));
 	vec3 l = mix(vec3(1.0), texture(night_tex, nuv).rgb, night_on);
-	c *= sun_tint;
+	c *= sun_tint * dimmed(cloud_sun(at.xy));
 	ROUGHNESS = 1.0;
 	NORMAL *= dot(NORMAL, VIEW) < 0.0 ? -1.0 : 1.0;  // lit on the side you see, however its corners run
 #ifdef CLEAR

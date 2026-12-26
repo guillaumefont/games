@@ -121,6 +121,13 @@ def bake(folder, name):
             sc.collection.objects.link(ob)
             ob.matrix_world = Matrix((flip @ np.array(x + [0, 0, 0, 1.0]).reshape(4, 4) @ back).tolist())
 
+    tall = []
+    for mesh, at, size, turn in canopy(d, sorted({t["mesh"] for t in d["things"] if t["kind"] == "leaves"})):
+        ob = bpy.data.objects.new("o", built[mesh])
+        sc.collection.objects.link(ob)
+        ob.matrix_world = Matrix.Translation((at[0], -at[1], 0)) @ Matrix.Rotation(turn, 4, "Z") @ Matrix.Scale(size, 4)
+        tall.append(ob)
+
     # the ground: one sheet, its colours for the light it throws back
     x, y, w, h = d["rect"]
     far = dist_to_road(d, 1.0)
@@ -175,11 +182,47 @@ def bake(folder, name):
     raw = {}
     raw["sun"] = shoot(SUN_PX, 24, True, False, {"DIRECT"}, 0)[..., 0]
     t1 = time.time()
+    for ob in tall:
+        ob.hide_render = True  # they take the sun, not the sky: their shade stays open and easy to read
     raw["sky"] = shoot(SKY_PX, 160, False, True, {"DIRECT", "INDIRECT"}, 3)
     t2 = time.time()
+    for ob in tall:
+        ob.hide_render = False
     raw["bounce"] = shoot(SKY_PX, 160, True, False, {"INDIRECT"}, 3)
     np.savez(f"{folder}/{name}.npz", **{k: v.astype(np.float16) for k, v in raw.items()})
     print(f"{name}: sun {t1 - t0:.0f} s, sky {t2 - t1:.0f} s, bounce {time.time() - t2:.0f} s, sun mean {raw['sun'].mean():.2f}, sky {raw['sky'].mean((0, 1))}, bounce {raw['bounce'].mean((0, 1))}", flush=True)
+
+
+def canopy(d, crowns):
+    """Tall trees nobody sees, just out of the picture: where their leaves' shadows lie on the road, in groves a
+    few dozen metres long with open sun between them. d["canopy"]: the share of the lap in their shade. Gives
+    (mesh, where it stands, its scale, its turn)."""
+    share = d.get("canopy", 0.0)
+    if not share or not crowns:
+        return []
+    rng = np.random.default_rng(sum(map(ord, d["id"])))
+    line = np.array(d["line"])
+    sun = np.array(d["sun"])
+    step = np.linalg.norm(np.roll(line[:, :2], -1, 0) - line[:, :2], axis=1)
+    out = []
+    i, left, shady = 0, 18.0, False
+    while i < len(line):
+        left -= step[i]
+        if left < 0:
+            shady = not shady
+            left = rng.uniform(26, 48) * (1.0 if shady else (1 - share) / share)
+        # a bridge is lit live, so nothing may fall on it or start at its foot
+        near = line[np.arange(i - 4, i + 5) % len(line), 3]
+        if shady and not near.any():
+            along = np.roll(line[:, :2], -1, 0)[i] - line[i, :2]
+            along /= max(np.linalg.norm(along), 1e-6)
+            for k in range(rng.poisson(step[i] / 4.0)):
+                off = rng.uniform(-1, 1) * (d["half"] + 5.0)
+                size = rng.uniform(1.0, 1.7)
+                at = line[i, :2] + along * rng.uniform(0, step[i]) + np.array([-along[1], along[0]]) * off
+                out.append((crowns[rng.integers(len(crowns))], at - sun * 6.9 * size, size, rng.uniform(0, 2 * np.pi)))
+        i += 1
+    return out
 
 
 def relief(d, px):

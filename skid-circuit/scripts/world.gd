@@ -86,7 +86,7 @@ func setup(t: Sim.Track) -> void:
 	_bridge_shadow = null
 	_prev_wheels.clear()
 	track = t
-	theme = THEMES.get(t.def.get("theme", "pines"), THEMES.pines)
+	theme = THEMES.get(t.def.get("theme", "pines"), THEMES.pines).merged(t.def.get("mood", {}), true)
 	gravel = t.def.get("surface", "tarmac") == "gravel"
 	ice = t.def.get("surface", "tarmac") == "ice"
 	_rng.seed = hash(t.def.id)
