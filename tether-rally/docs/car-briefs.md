@@ -150,3 +150,15 @@ wheels, upright engine). Rewritten:
   top with flat panes, leaning pillars and a flat roof (round body, crisp cabin; no bubbly glass).
 - **Character:** a roof rack with a teal surfboard; two small round lamps in the nose; a dark bash bar;
   a louvred engine lid and round tail lamps at the back; dished rims.
+
+## Rock crawler (Rock)
+
+- **What it is:** a rock crawler: a narrow body pod in an open tube cage, slung high between giant tyres.
+- **Proportions:** about 135 long; the wheels stand fully outside a body less than half the track wide;
+  steep cut-off nose and tail for climbing, a high belly.
+- **Silhouette:** a low painted pod with an exo cage over it: a main hoop, roof rails, A pillars running
+  down to the nose, rear stays.
+- **Crisp vs rounded:** a crisp pod with small bevels; thin dark tubes; round tyres.
+- **Character:** two seats and a wheel in the open cockpit, a slatted engine cover; two round lamps on
+  the cage's front bar; a dark bumper with a winch; long links and a shock at each corner, axle tubes
+  with diffs; plain steel rims.
