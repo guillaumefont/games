@@ -34,6 +34,34 @@ const THEMES := {
 		"stone": [Color("#565d70"), Color("#979fae")], "kerb2": Color("#2f6fb5"), "sun": Vector2(1.33, 1.75), "shade": Color(0.36, 0.44, 0.7), "glow": Color(1.0, 0.8, 0.6)},
 }
 
+## Each circuit's own light, over its theme's (Guillaume, 2026-12-26, on Circuit Superstars' "athmespheric lighting":
+## "What can we do in that regard that is cheap at runtime"; after Harbour Hook: "Yes, and every circuit").
+## "sunlight": the sun's colour (Bake.SUNLIGHT), "shade" and "glow" as in THEMES, "clouds": how much sun a passing cloud
+## takes; "canopy": the share of the lap in the shade of tall trees that only the bake sees, "casts": which kind
+## (broad crowns over the road if not said; others stand beside it). Changed canopy, casts, shade or sun? Bake again.
+const MOODS := {
+	# desert sunset, gold morning; their dirt: hot dust, red dusk
+	"driftpark": {"canopy": 0.45, "casts": "acacia", "clouds": 0.45, "sunlight": Vector3(1.42, 0.94, 0.62), "shade": Color(0.34, 0.2, 0.46), "glow": Color(1.0, 0.45, 0.28)},
+	"mesa": {"canopy": 0.4, "casts": "acacia", "clouds": 0.5, "sunlight": Vector3(1.42, 1.08, 0.62), "shade": Color(0.32, 0.26, 0.48), "glow": Color(1.0, 0.7, 0.32)},
+	"driftpark-dirt": {"canopy": 0.35, "casts": "acacia", "clouds": 0.4, "sunlight": Vector3(1.3, 1.1, 0.78), "shade": Color(0.38, 0.26, 0.38), "glow": Color(1.0, 0.74, 0.4)},
+	"mesa-dirt": {"canopy": 0.4, "casts": "acacia", "clouds": 0.5, "sunlight": Vector3(1.36, 0.95, 0.72), "shade": Color(0.34, 0.2, 0.45), "glow": Color(1.0, 0.42, 0.28)},
+	# storm clouds breaking up over the quarry, a windy sky over the moor
+	"quarrysweep": {"canopy": 0.3, "casts": "acacia", "clouds": 0.75, "sunlight": Vector3(1.34, 1.12, 0.84), "shade": Color(0.3, 0.25, 0.44), "glow": Color(1.0, 0.72, 0.42)},
+	"moorsnake": {"clouds": 0.8, "sunlight": Vector3(1.5, 1.16, 0.78), "shade": Color(0.27, 0.27, 0.52), "glow": Color(1.0, 0.76, 0.5)},
+	# late afternoon at the harbour, fresh morning in the pines, low sun through the forests
+	"harbourhook": {"canopy": 0.72, "clouds": 0.55, "sunlight": Vector3(1.62, 1.12, 0.74), "shade": Color(0.27, 0.225, 0.5), "glow": Color(1.0, 0.56, 0.3)},
+	"pinering": {"canopy": 0.7, "casts": "pine", "clouds": 0.55, "sunlight": Vector3(1.48, 1.24, 0.86), "shade": Color(0.2, 0.28, 0.53), "glow": Color(1.0, 0.82, 0.54)},
+	"harbourhook-dirt": {"canopy": 0.7, "clouds": 0.45, "sunlight": Vector3(1.6, 1.12, 0.66), "shade": Color(0.27, 0.24, 0.45), "glow": Color(1.0, 0.56, 0.3)},
+	"pinering-dirt": {"canopy": 0.7, "casts": "pine", "clouds": 0.5, "sunlight": Vector3(1.55, 1.2, 0.66), "shade": Color(0.22, 0.27, 0.46), "glow": Color(1.0, 0.72, 0.36)},
+	"snowsnake-dirt": {"canopy": 0.6, "clouds": 0.55, "sunlight": Vector3(1.42, 1.18, 0.82), "shade": Color(0.22, 0.28, 0.5), "glow": Color(1.0, 0.82, 0.56)},
+	"timberflick": {"canopy": 0.8, "clouds": 0.35, "sunlight": Vector3(1.72, 1.26, 0.68), "shade": Color(0.21, 0.25, 0.43), "glow": Color(1.0, 0.72, 0.36)},
+	# snow and ice: pink dawn, clear cold morning, broken cloud, polar sunset
+	"snowsnake": {"canopy": 0.55, "casts": "pine", "clouds": 0.45, "sunlight": Vector3(1.27, 0.97, 0.88), "shade": Color(0.35, 0.38, 0.74), "glow": Color(1.0, 0.62, 0.58)},
+	"frozenlake": {"canopy": 0.5, "casts": "pine", "clouds": 0.4, "sunlight": Vector3(1.2, 1.06, 0.86), "shade": Color(0.29, 0.42, 0.74), "glow": Color(1.0, 0.84, 0.6)},
+	"glacier": {"clouds": 0.7, "sunlight": Vector3(1.18, 1.08, 0.96), "shade": Color(0.29, 0.44, 0.75), "glow": Color(0.95, 0.9, 0.8)},
+	"polarring": {"canopy": 0.4, "casts": "pine", "clouds": 0.5, "sunlight": Vector3(1.32, 0.9, 0.78), "shade": Color(0.34, 0.35, 0.74), "glow": Color(1.0, 0.52, 0.45)},
+}
+
 signal landed(hardness: float)  # the followed car came down from a jump (0..1)
 
 const SKID_CHUNK := 400
@@ -86,7 +114,7 @@ func setup(t: Sim.Track) -> void:
 	_bridge_shadow = null
 	_prev_wheels.clear()
 	track = t
-	theme = THEMES.get(t.def.get("theme", "pines"), THEMES.pines).merged(t.def.get("mood", {}), true)
+	theme = THEMES.get(t.def.get("theme", "pines"), THEMES.pines).merged(MOODS.get(t.def.id.trim_suffix("-r"), {}), true)
 	gravel = t.def.get("surface", "tarmac") == "gravel"
 	ice = t.def.get("surface", "tarmac") == "ice"
 	_rng.seed = hash(t.def.id)

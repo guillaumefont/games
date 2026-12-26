@@ -6,8 +6,6 @@ extends RefCounted
 ## (Guillaume: the road/dirt choice "is now implied by the car choice"): rally cars drive the dirt
 ## version, every other car the tarmac one.
 ## width: road width (widened ~25% on 2026-12-07, Guillaume: "Make the road larger"). runoff: grass between the kerb and the tyre wall. theme: the look.
-## mood: the circuit's own light, over its theme's: "shade" and "glow" (World.THEMES), "sunlight" (Bake.SUNLIGHT),
-## "clouds" (how much sun a passing cloud takes), "canopy" (share of the lap under tall trees' shade; needs a bake).
 ## surface: "tarmac" (default), "gravel" (dirt: looser, no kerbs) or "ice" (frozen lakes). The
 ## ground decides who races there: its world's two classes (Sim.WORLDS).
 ## A track that sets its own surface is dedicated to it (Tracks.dedicated): raced only by its class,
@@ -41,8 +39,6 @@ const ALL := [
 	{
 		"id": "harbourhook", "name": "Harbour Hook", "blurb": "A carousel, over the start straight, a hook home", "laps": 2,
 		"width": 16.0, "runoff": 5.0, "theme": "harbour",
-		# late afternoon (Guillaume, 2026-12-26: the "atmospheric lighting" of Circuit Superstars, "cheap at runtime")
-		"mood": {"canopy": 0.72, "clouds": 0.55, "sunlight": Vector3(1.62, 1.12, 0.74), "shade": Color(0.27, 0.225, 0.5), "glow": Color(1.0, 0.56, 0.3)},
 		"points": [[0, 0], [12, 0], [24, 0], [36, 0], [48, 0], [60.1, 0], [72.1, 0], [84.1, 0], [96.1, 0], [108.1, 0], [120.1, 0], [132.1, 0], [144.1, 0], [156.1, 0], [168.1, 0], [180.2, 0], [192.2, 0], [204.2, 0], [216.2, 0], [228.2, 0], [240.2, 0], [252.2, -0.2], [264.2, -2], [275.7, -5.7], [286.4, -11.2], [296.1, -18.5], [304.5, -27.1], [311.3, -37.1], [316.5, -48], [319.8, -59.6], [321.2, -71.5], [320.7, -83.4], [318.3, -95.2], [314.1, -106.4], [308.1, -116.8], [300.5, -126.1], [291.5, -134], [280.8, -139.4], [269, -141.7], [257, -140.7], [245.8, -136.5], [236.1, -129.4], [228.2, -120.4], [222.5, -109.8], [219.2, -98.3], [217.5, -86.4], [215.8, -74.4], [214.1, -62.5], [212.4, -50.6], [210.8, -38.6], [209.1, -26.7], [207.4, -14.8], [205.7, -2.8], [204, 9.1], [202.4, 21.1], [200.7, 33], [199, 44.9], [197.3, 56.9], [195.7, 68.8], [194, 80.7], [192.3, 92.7], [190.6, 104.6], [188, 116.3], [182.3, 126.9], [173.8, 135.3], [163.3, 141.1], [151.6, 143.6], [139.6, 142.8], [128.4, 138.6], [118.3, 133.7], [107.3, 128.3], [96.1, 124], [84.1, 122.6], [72.2, 124.2], [61, 128.7], [51.3, 135.8], [42.6, 144.8], [34.6, 153], [25, 160.3], [14.2, 165.5], [2.5, 168.5], [-9.5, 169.1], [-21.4, 167.2], [-32.7, 163.1], [-43, 156.7], [-51.8, 148.4], [-58.7, 138.6], [-63.5, 127.5], [-66.4, 115.8], [-69.1, 104.1], [-71.8, 92.4], [-74.5, 80.7], [-77.2, 69], [-79.9, 57.3], [-81.8, 45.3], [-81.2, 33.2], [-78.4, 22.4], [-71.4, 12.5], [-59.9, 8.4], [-47.9, 6.6], [-35.9, 4.8], [-23.9, 3], [-12.9, 1.3]],
 	},
 	{
@@ -135,7 +131,6 @@ static func dirt(def: Dictionary) -> Dictionary:
 	d.name = def.name + " Dirt"
 	d.surface = "gravel"
 	d.theme = DIRT_THEMES.get(def.theme, "forest")
-	d.erase("mood")  # another place, another light
 	return d
 
 

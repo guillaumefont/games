@@ -122,7 +122,7 @@ def bake(folder, name):
             ob.matrix_world = Matrix((flip @ np.array(x + [0, 0, 0, 1.0]).reshape(4, 4) @ back).tolist())
 
     tall = []
-    for mesh, at, size, turn in canopy(d, sorted({t["mesh"] for t in d["things"] if t["kind"] == "leaves"})):
+    for mesh, at, size, turn in canopy(d, sorted({t["mesh"] for t in d["things"] if t["kind"] == d["casts"]})):
         ob = bpy.data.objects.new("o", built[mesh])
         sc.collection.objects.link(ob)
         ob.matrix_world = Matrix.Translation((at[0], -at[1], 0)) @ Matrix.Rotation(turn, 4, "Z") @ Matrix.Scale(size, 4)
@@ -194,9 +194,10 @@ def bake(folder, name):
 
 
 def canopy(d, crowns):
-    """Tall trees nobody sees, just out of the picture: where their leaves' shadows lie on the road, in groves a
-    few dozen metres long with open sun between them. d["canopy"]: the share of the lap in their shade. Gives
-    (mesh, where it stands, its scale, its turn)."""
+    """Tall trees nobody sees, whose shadows lie on the road, in groves a few dozen metres long with open sun between
+    them. d["canopy"]: the share of the lap they line. Crowns of leaves ("leaves") hang so that their shadow falls on
+    the road; anything with a foot (d["casts"]) stands beside it, on the sun's side, or its shadow would start at
+    nothing in mid road. Gives (mesh, where it stands, its scale, its turn)."""
     share = d.get("canopy", 0.0)
     if not share or not crowns:
         return []
@@ -216,10 +217,20 @@ def canopy(d, crowns):
         if shady and not near.any():
             along = np.roll(line[:, :2], -1, 0)[i] - line[i, :2]
             along /= max(np.linalg.norm(along), 1e-6)
+            side = np.array([-along[1], along[0]])
+            if d["casts"] != "leaves":
+                if side @ sun > 0:
+                    side = -side
+                for k in range(rng.poisson(step[i] / 5.0)):
+                    at = line[i, :2] + along * rng.uniform(0, step[i]) + side * (d["wall"] + rng.uniform(5, 17))
+                    if np.linalg.norm(line[:, :2] - at, axis=1).min() > d["wall"] + 3:
+                        out.append((crowns[rng.integers(len(crowns))], at, rng.uniform(1.4, 2.1), rng.uniform(0, 2 * np.pi)))
+                i += 1
+                continue
             for k in range(rng.poisson(step[i] / 4.0)):
                 off = rng.uniform(-1, 1) * (d["half"] + 5.0)
                 size = rng.uniform(1.0, 1.7)
-                at = line[i, :2] + along * rng.uniform(0, step[i]) + np.array([-along[1], along[0]]) * off
+                at = line[i, :2] + along * rng.uniform(0, step[i]) + side * off
                 out.append((crowns[rng.integers(len(crowns))], at - sun * 6.9 * size, size, rng.uniform(0, 2 * np.pi)))
         i += 1
     return out
