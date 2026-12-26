@@ -128,9 +128,8 @@ func set_race(r: Sim.Race) -> void:
 			for m: ShaderMaterial in node.get_meta("mats"):
 				m.set_shader_parameter("night_tex", world.night.light_map())
 				m.set_shader_parameter("night_on", 1.0)
-		else:
-			for m: ShaderMaterial in node.get_meta("mats"):
-				Bake.set_car(m, world, bake)
+		for m: ShaderMaterial in node.get_meta("mats"):
+			Bake.set_car(m, world, bake)
 		for mi: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
 			mi.layers |= CARS_3D
 		node.add_child(_contact_shadow(node))
