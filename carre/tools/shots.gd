@@ -7,6 +7,7 @@ extends SceneTree
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	var out := args[0]
+	Game.autostart = false
 	var g: Game = load("res://scenes/main.tscn").instantiate()
 	root.add_child(g)
 	await process_frame

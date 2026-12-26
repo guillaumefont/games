@@ -38,6 +38,15 @@ func _dial() -> void:
 		_ws = null
 
 
+## Out of the waiting room: off riding somewhere else.
+func leave() -> void:
+	if _ws:
+		_ws.close()
+		_ws = null
+	on = false
+	set_process(false)
+
+
 func open() -> bool:
 	return _ws != null and _ws.get_ready_state() == WebSocketPeer.STATE_OPEN
 

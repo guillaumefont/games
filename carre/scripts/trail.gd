@@ -1,0 +1,123 @@
+class_name Trail
+extends SubViewport
+## The lines riders have left over the last couple of hundred metres, for looking back up at: a square of
+## snow drawn by the graphics card and wrapped round like the dent map, which only knows the last few metres.
+## Grey is untouched snow, darker is pressed in, lighter is thrown up.
+
+const N := 1024
+const SPAN := 204.8
+const PX := N / SPAN
+const ZERO := 0.5
+
+class Pen extends Node2D:
+	var strokes := []             # [from, to, width, tone]
+	var wipes: Array[Rect2] = []
+	func _draw() -> void:
+		for w in wipes:
+			draw_rect(w, Color(ZERO, ZERO, ZERO))
+		for s in strokes:
+			# drawn again on the other side where it runs over the edge
+			for ox: float in _over(s[0].x, s[1].x):
+				for oy: float in _over(s[0].y, s[1].y):
+					var o := Vector2(ox, oy)
+					draw_line(s[0] + o, s[1] + o, Color(s[3], s[3], s[3]), s[2], true)
+	func _over(a: float, b: float) -> Array:
+		if minf(a, b) < 4.0:
+			return [0.0, float(N)]
+		return [0.0, -float(N)] if maxf(a, b) > N - 4.0 else [0.0]
+
+var _pen := Pen.new()
+var _last := {}                   # rider -> where their line has got to
+var _mid := Vector2i(1 << 30, 0)
+var _new := []
+var _sent := false                # the pen holds something not yet on the picture
+
+
+func _ready() -> void:
+	size = Vector2i(N, N)
+	disable_3d = true
+	transparent_bg = false
+	render_target_clear_mode = SubViewport.CLEAR_MODE_NEVER
+	render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(_pen)
+	RenderingServer.frame_post_draw.connect(_drawn)
+	wipe()
+
+
+func wipe() -> void:
+	_last.clear()
+	_new.clear()
+	_mid = Vector2i(1 << 30, 0)
+
+
+## A rider's board has come to `here`.
+func line(r: Rider, here: Vector2) -> void:
+	var last: Vector2 = _last.get(r, here)
+	var far := last.distance_to(here)
+	if far > 0.7 or not _last.has(r):
+		_last[r] = here
+	if far <= 0.7:
+		return
+	if far > 4.0:
+		return                    # they were in the air
+	var a := (last - (here - last) * 0.15) * PX
+	var b := here * PX
+	var slide := clampf(absf(r.slip) / 0.5, 0.0, 1.0)
+	var deep := smoothstep(0.10, 0.5, r.depth())
+	var wrap_ := Vector2(floorf(b.x / N), floorf(b.y / N)) * N
+	a -= wrap_
+	b -= wrap_
+	var out := (b - a).orthogonal().normalized() * -signf(r.side) * PX
+	var wide := lerpf(0.28, 0.45, deep) + slide * 0.9
+	if deep > 0.1 or slide > 0.2:
+		_new.append([a - out * wide * 0.5, b - out * wide * 0.5, (wide + 0.35) * PX, ZERO + 0.10 + 0.14 * deep])
+	_new.append([a, b, wide * PX, ZERO - 0.10 - 0.24 * deep])
+
+
+## Something heavy has slid from `a` to `b` (world x, z): wide and rough.
+func scrape(a: Vector2, b: Vector2, wide: float, tone: float) -> void:
+	if _new.size() > 400 or absf(b.x * PX - _mid.x) > N * 0.46 or absf(b.y * PX - _mid.y) > N * 0.46:
+		return
+	var wrap_ := (b * PX / N).floor() * N
+	_new.append([a * PX - wrap_, b * PX - wrap_, wide * PX, ZERO + tone])
+
+
+func draw_new(at: Vector2) -> void:
+	var c := Vector2i(floori(at.x * PX), floori(at.y * PX))
+	if absi(c.x - _mid.x) > N / 2 or absi(c.y - _mid.y) > N / 2:
+		_pen.wipes = [Rect2(0, 0, N, N)]
+		_pen.strokes.clear()
+		_mid = c
+	else:
+		# what comes in at one side is where the other side went out
+		if absi(c.x - _mid.x) >= 8:
+			_strip(true, _mid.x, c.x)
+			_mid.x = c.x
+		if absi(c.y - _mid.y) >= 8:
+			_strip(false, _mid.y, c.y)
+			_mid.y = c.y
+	if _new.is_empty() and _pen.wipes.is_empty():
+		return
+	_pen.strokes.append_array(_new)
+	_new.clear()
+	_sent = true
+	_pen.queue_redraw()
+	render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
+func _drawn() -> void:
+	if _sent:
+		_sent = false
+		_pen.wipes.clear()
+		_pen.strokes.clear()
+		_pen.queue_redraw()
+		render_target_update_mode = SubViewport.UPDATE_DISABLED
+
+
+func _strip(across: bool, was: int, now: int) -> void:
+	var a := mini(was, now) + (N / 2 if now > was else -N / 2)
+	var n := absi(now - was)
+	var p := posmod(a, N)
+	for r in [[p, mini(n, N - p)], [0, n - (N - p)]]:
+		if r[1] > 0:
+			_pen.wipes.append(Rect2(r[0], 0, r[1], N) if across else Rect2(0, r[0], N, r[1]))

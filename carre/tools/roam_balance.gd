@@ -1,0 +1,75 @@
+extends SceneTree
+## Rides every run of the mountain with a Guide and prints times, falls and the steepest and fastest of it:
+##   godot --headless --path . --script tools/roam_balance.gd
+
+
+func _initialize() -> void:
+	var m := Mountain.new(Course.new())
+	for p: Dictionary in m.info.pistes:
+		for swing: float in [2.0, 7.0]:
+			var g := Guide.new(p.line)
+			g.swing = swing
+			var r := RoamRider.new(m)
+			var a := g.line[0]
+			var way := g.line[1] - a
+			r.put(Vector3(a.x, 0, a.y), atan2(way.x, -way.y), 5.0)
+			var falls := []
+			var airs := 0
+			var off := 0.0
+			var t := Time.get_ticks_usec()
+			while not g.done() and r.time < 400.0:
+				r.step(1.0 / 60.0, g.steer(r))
+				if r.hit != "":
+					falls.append("%s@%d" % [r.hit, g.at])
+				if r.landed_air > 0.4:
+					airs += 1
+				off = maxf(off, g.off(r.pos))
+			var us := (Time.get_ticks_usec() - t) / (r.time * 60.0)
+			print("%-14s swing %.0f  %6.1f s  %4d m down  top %3.0f km/h  mean %3.0f  airs %d  off %.0f  falls %s  %.0f us/step" % [p.name, swing, r.time,
+				m.height(a.x, a.y) - r.pos.y, r.top_speed * 3.6, p.line.size() * 12.0 / r.time * 3.6, airs, off, falls, us])
+	_challenges()
+
+
+## Between their own flags, as `Challenges.MARKS` counts: straight down, linked turns, and wide ones.
+func _challenges() -> void:
+	Game.autostart = true
+	var g: Game = load("res://scenes/main.tscn").instantiate()
+	root.add_child(g)
+	await process_frame
+	g.set_process(false)
+	var ro := g.roam
+	for c in ro.tasks.all:
+		if c.kind == Challenges.CROSS:
+			continue
+		var out := []
+		for swing: float in [1.0, 5.0, 10.0]:
+			for hop in ([false, true] if c.more() else [false]):
+				var back := Vector2(c.start.x, c.start.z) - c.way * 14.0
+				ro.drop(back, atan2(c.way.x, -c.way.y), 3.0)
+				var way := [[back.x, back.y]]
+				for q in c.line:
+					way.append([q.x, q.y])
+				var from := c.line[-1] if c.line.size() > 0 else Vector2(c.start.x, c.start.z)
+				var on := c.out if c.out != Vector2.ZERO else c.way
+				for k in range(1, 40):
+					way.append([from.x + on.x * k * 12.0, from.y + on.y * k * 12.0])
+				ro.autoplay = Guide.new(way)
+				ro.autoplay.swing = swing
+				c.best = 0.0
+				c.medal = -1
+				var began := false
+				var t := 0.0
+				var on_lip := false
+				while t < 260.0 and not (began and ro.tasks.on == null):
+					var near := false
+					for l: Array in g.mountain.info.lips:
+						var d := Vector2(ro.rider.pos.x - l[0], ro.rider.pos.z - l[1]).dot(Vector2(l[2], l[3]))
+						near = near or absf(d) < 0.5 and Vector2(ro.rider.pos.x - l[0], ro.rider.pos.z - l[1]).length() < 14.0
+					ro.auto_pop = hop and near and not on_lip
+					on_lip = near
+					ro.step()
+					t += Game.STEP
+					began = began or ro.tasks.on == c
+				out.append("%s%.0f: %s" % ["popped " if hop else "", swing, RoamHud.worth(c, c.best) if c.best > 0.0 else "failed"])
+		print("%-14s %s" % [c.name, "   ".join(out)])
+	quit()

@@ -36,8 +36,36 @@ What Guillaume asked for, mostly on a voice call:
 - "Just the time for now. We'll check style later." Later too: time attack against others, as in Skidit.
 - From Poudreuse, still true: no wind streaks, no blocky specks or rectangles in the snow, a high camera,
   a feel of slope and speed, a realistic rider with bent knees, no menu.
+- 2026-12-26: "I want something that looks like grand mountain thingy (Grand Mountain Adventure). The cross will be one of the
+  challenge modes but I want to be able to roam the mountain", and "be ambitious in the mountain detail, the physics simulation,
+  everything". It is a mood reference: nothing of it is copied. So the app opens on the mountain, and the cross sits in it.
+  From the earlier resort game, still true: one static mountain drawn by hand, no slalom gates, challenges start by riding through
+  flags, start on a flat patch at the top, see where to go, lifts as a quick ride, left/right to skate on the flat.
+- Our picks, not confirmed: all lifts open from the start, medals, spins with the thumb, three other riders about, the avalanche.
 - "Getting tangled in the side net should result in a crash and a DNF." Our picks: a light brush (under
   `Rider.NET_FALL`) only slows, and any other fall costs speed while the run goes on.
+
+## The mountain
+
+- **Coordinates are the cross course's own** (its start is 0, 0, 0; down is -z), so `Course` and the race work unchanged inside it.
+- `tools/mountain/plan.py` is the drawing: ridges, valleys, runs, lifts, jumps, in metres. `tools/mountain/bake.py` (needs numpy, scipy,
+  numba, pillow) stretches a surface over it, erodes it, lays cliffs, lets snow fall, blow and slide, grooms the runs, stamps the cross
+  in, plants the trees and works out sun and sky. `python3 tools/mountain/bake.py --fast` takes 90 s for a look, `--keep` reuses the
+  last erosion, no flags (3 min) is what gets committed: `assets/mountain/*.bin` (lossless WebP and raw) and `mountain.json`.
+  **Bake again after any change to `Course`**: `roam_test` checks that they fit. Then run `tools/roam_balance.gd` and set
+  `Challenges.MARKS` from it.
+- `scripts/mountain.gd` (`Mountain extends Course`): height, normal, ground (rock, powder, groomed, ice), what stands where. Physics and
+  shader read the same quadratic spline; keep `Mountain._wide` and `wide()` in `snow.gd` the same.
+- `scripts/roam_rider.gd` (`RoamRider extends Rider`): the arcs are Rider's; snow types, leaving the ground, spins, falls, trees, skating and
+  being swept away are added. `LEAVE` and `_worth` decide what is an air.
+- `scripts/roam.gd` (`Roam`): riding, lifts, map, camera, the others. `Game` hands over to it and takes back for the cross
+  (`enter_mountain`, `enter_cross`, `leave_cross`). `Game.autostart = false` opens at the cross's gate, for its own tests.
+- `scripts/avalanche.gd`: 380 lumps with friction, drag and crowding, each drawn three times, and its own cloud. `loaded` says where it
+  can start.
+- `scripts/snow.gd` draws the mountain: blocks chosen by distance (`look`), a fine mesh with the dents round the rider, `Trail` for older
+  lines. `woods.gd`: trees three times over, their shadows from the simpler ones (full trees in the shadow pass doubled the frame).
+- `scripts/challenges.gd`, `resort.gd` (lifts, poles, village), `roam_hud.gd`, `guide.gd` (rides a line: others, tests, films).
+- To look at it: `tools/roam_shots.gd` (stills), `tools/roam_film.gd` (film).
 
 ## Code
 
@@ -72,6 +100,6 @@ What Guillaume asked for, mostly on a voice call:
 ## Tests and tools
 
 `tests/course_test.gd`, `ride_test.gd` (feel rules, full runs), `game_test.gd` (the scene under touches),
-`race_test.gd` (ledge jumps, contacts, whole races, two phones in one race), `update_test.gd`, and
+`roam_test.gd` (the mountain), `race_test.gd` (ledge jumps, contacts, whole races, two phones in one race), `update_test.gd`, and
 `node server/test.mjs` (the rooms). `tools/balance.gd` prints run times for several styles; run it after any physics change.
 `tools/shots.gd` takes screenshots along a run (see its header). `CARRE_AUTOPLAY=1` lets the bot ski.

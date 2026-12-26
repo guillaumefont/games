@@ -126,6 +126,7 @@ func _initialize() -> void:
 	if FileAccess.file_exists(Game.SAVE):
 		DirAccess.remove_absolute(Game.SAVE)
 	root.size = Vector2i(720, 1440)
+	Game.autostart = false
 	g = load("res://scenes/main.tscn").instantiate()
 	root.add_child(g)
 	await process_frame

@@ -9,6 +9,7 @@ var game: Game
 var record := false
 var updater: Updater
 
+var root: Control
 var _place: Label
 var _cue: Label                # the lesson: what to do now
 var _why: Label
@@ -35,7 +36,7 @@ var _map: Control
 
 func setup(g: Game) -> void:
 	game = g
-	var root := Control.new()
+	root = Control.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
@@ -94,7 +95,7 @@ func setup(g: Game) -> void:
 
 	_start = _column(root, Control.PRESET_TOP_WIDE)
 	_start.offset_top = top + 60
-	_start.add_child(_on_snow(UI.label("CARRE", 128, 900, Color.WHITE)))
+	_start.add_child(_on_snow(UI.label("CROSS", 128, 900, Color.WHITE)))
 	_best = _on_snow(UI.label("", 36, 700, Color.WHITE))
 	_start.add_child(_best)
 	var how := _column(root, Control.PRESET_BOTTOM_WIDE)
@@ -133,6 +134,13 @@ func setup(g: Game) -> void:
 	_learn.pressed.connect(game.learn)
 	_start.add_child(_learn)
 	_start.add_child(_stance)
+	var leave := UI.button("BACK TO THE MOUNTAIN", false)
+	leave.custom_minimum_size = Vector2(420, 72)
+	leave.add_theme_font_size_override("font_size", 24)
+	leave.focus_mode = Control.FOCUS_NONE
+	leave.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	leave.pressed.connect(game.leave_cross)
+	_start.add_child(leave)
 	_start.add_child(_update)
 	_start.add_child(_note)
 	updater.changed.connect(_refresh_update)
@@ -189,12 +197,17 @@ func setup(g: Game) -> void:
 	b.focus_mode = Control.FOCUS_NONE
 	b.pressed.connect(game.wait)
 	col.add_child(b)
+	var on := UI.button("RIDE ON", false)
+	on.focus_mode = Control.FOCUS_NONE
+	on.pressed.connect(game.leave_cross)
+	col.add_child(on)
 
 
 ## The first pictures are where a phone gets its shaders ready: they stay under the loading screen's
 ## colour, which then fades, so the game doesn't flash up.
 func unveil() -> void:
 	var veil := ColorRect.new()
+	veil.name = "Veil"
 	veil.color = ProjectSettings.get_setting("rendering/environment/defaults/default_clear_color")
 	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE

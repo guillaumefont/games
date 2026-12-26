@@ -1,0 +1,290 @@
+extends SceneTree
+## The mountain: that the bake fits the cross and the runs, the ride on each kind of snow, spins, trees, avalanches,
+## lifts, challenges and the way into the cross and out again. Assumes nothing of the pictures.
+
+const DT := 1.0 / 60.0
+var fails := 0
+var g: Game
+var m: Mountain
+
+
+func check(cond: bool, what: String) -> void:
+	print("  ok   " if cond else "  FAIL ", what)
+	fails += 0 if cond else 1
+
+
+func touch(x: float, down: bool) -> void:
+	var e := InputEventScreenTouch.new()
+	e.pressed = down
+	e.position = Vector2(x, 1300)
+	root.push_input(e, true)
+
+
+func _initialize() -> void:
+	_bake()
+	_snow()
+	_air()
+	_things()
+	await _slides()
+	await _game()
+	print("roam_test: ", "PASS" if fails == 0 else "%d FAILED" % fails)
+	quit(fails)
+
+
+func _bake() -> void:
+	print("the bake")
+	var c := Course.new()
+	m = Mountain.new(c)
+	var worst := 0.0
+	for i in range(0, int(c.finish), 7):
+		var p := c.centre(i)
+		worst = maxf(worst, absf(m._wide(p.x, p.z) - c.height(p.x, p.z)))
+	check(worst < 0.7, "the mountain is baked round this very course (%.2f m apart at most); if not, run tools/mountain/bake.py" % worst)
+	worst = 0.0
+	for i in range(0, int(c.finish), 5):
+		var p := c.centre(i)
+		worst = maxf(worst, absf(m.height(p.x, p.z) - c.height(p.x, p.z)))
+	check(worst < 0.001, "on the lane the course's own grid rules")
+	check(m.info.pistes.size() == 6 and m.info.lifts.size() == 5, "six runs, five lifts")
+	for p: Dictionary in m.info.pistes:
+		var up := 0.0
+		var blocked := 0
+		var bare := 0
+		for i in range(1, p.line.size()):
+			var a: Array = p.line[i - 1]
+			var b: Array = p.line[i]
+			up = maxf(up, m.height(b[0], b[1]) - m.height(a[0], a[1]))
+			blocked += 1 if m.stands(b[0], b[1], 4.0) != Vector3.INF else 0
+			bare += 1 if m.ground(b[0], b[1]).r > 0.4 else 0
+		check(up < 2.0 and blocked == 0 and bare == 0, "%s goes down, with nothing standing on it (%.1f m up at most, %d trees, %d rocks)" % [p.name, up, blocked, bare])
+	for l: Dictionary in m.info.lifts:
+		check(m.height(l.top[0], l.top[1]) - m.height(l.bottom[0], l.bottom[1]) > 80.0, "%s goes up" % l.name)
+
+
+func ride(at: Vector2, way: Vector2, v: float, secs: float, steer := 0.0) -> RoamRider:
+	var r := RoamRider.new(m)
+	r.put(Vector3(at.x, 0, at.y), atan2(way.x, -way.y), v)
+	while r.time < secs:
+		r.step(DT, steer)
+	return r
+
+
+func _snow() -> void:
+	print("the snow")
+	for p: Dictionary in m.info.pistes:
+		for swing: float in [2.0, 7.0]:
+			var b := Guide.new(p.line)
+			b.swing = swing
+			var r := RoamRider.new(m)
+			var way := b.line[1] - b.line[0]
+			r.put(Vector3(b.line[0].x, 0, b.line[0].y), atan2(way.x, -way.y), 5.0)
+			var falls := 0
+			while not b.done() and r.time < 300.0:
+				r.step(DT, b.steer(r))
+				falls += 1 if r.hit != "" else 0
+			check(b.done() and falls == 0, "%s, %.0f m wide turns: down in %.0f s, on its feet" % [p.name, swing, r.time])
+	# the same slope, the same speed: what the snow itself takes away
+	var loss := {}
+	for kind in ["piste", "deep", "ice", "rock"]:
+		var r := RoamRider.new(m)
+		r.put(Vector3(-400, 0, 700), 0.0, 9.0)
+		r.speed = 9.0
+		r.snow = {"piste": Color(0, 0, 1, 0), "deep": Color(0, 1, 0, 0), "ice": Color(0, 0, 0, 0.8), "rock": Color(1, 0, 0, 0)}[kind]
+		r._ride(DT)
+		loss[kind] = r.speed
+	check(loss.deep < loss.piste and loss.rock < loss.deep and loss.ice >= loss.piste, "deep snow is slower than a run, rock slower still, ice is not")
+	var a := RoamRider.new(m)
+	a.put(Vector3(0, 0, 60), 0.0, 0.0)
+	check(a.depth() >= 0.09 and a.depth() <= RoamRider.DEEP, "the board sinks %.2f m by the cross's gate" % a.depth())
+
+
+func _air() -> void:
+	print("in the air")
+	var park: Array = m.info.park.line
+	var ends := []
+	for twist: float in [0.0, 0.0, 1.0]:
+		var r := RoamRider.new(m)
+		r.put(Vector3(park[0][0], 0, park[0][1]), 0.0, 14.0)
+		var flown := Vector3.ZERO
+		var steer := 0.9 if ends.size() == 1 else 0.0
+		while r.time < 8.0:
+			r.twist = twist if r.air and r.air_time < 0.42 else 0.0
+			r.step(DT, steer if r.air else 0.0)
+			if r.landed_air > 0.5:
+				flown = r.pos
+				ends.append([flown, r.landed_spin, r.switched, r.down, r.landed_air])
+				break
+	check(ends.size() == 3, "the park's first jump throws the rider (%s)" % ", ".join(ends.map(func(e: Array) -> String: return "%.1f s" % e[4])))
+	if ends.size() == 3:
+		check(ends[0][0].distance_to(ends[1][0]) < 0.01, "a thumb to the side in the air does not bend the flight")
+		check(ends[0][1] == 0.0 and not ends[0][2], "hands off, no spin")
+		check(absf(ends[2][1]) == 1.0 and ends[2][2] and ends[2][3] == 0.0, "a thumb put down to the side: half a turn, landed switch")
+
+
+func _things() -> void:
+	print("trees and flat ground")
+	var hit := false
+	for i in range(0, m.firs.size(), 3 * 211):
+		var t := Vector2(m.firs[i], m.firs[i + 1])
+		var n := m.normal(t.x, t.y)
+		var fall := Vector2(n.x, n.z).normalized()
+		var from := t - fall * 5.0
+		if m.stands(from.x, from.y, 3.0) != Vector3.INF:
+			continue
+		var r := RoamRider.new(m)
+		r.put(Vector3(from.x, 0, from.y), atan2(fall.x, -fall.y), 12.0)
+		while r.time < 1.5 and r.hit == "":
+			r.step(DT, 0.0)
+		hit = r.hit == "tree"
+		check(hit and r.speed < 9.0, "a trunk stops the rider")
+		while r.time < 12.0 and r.down > 0.0:
+			r.step(DT, 0.0)
+		check(r.down <= 0.0, "who gets up again %.1f s on" % r.time)
+		break
+	check(hit, "found a tree to ride into")
+	var s := ride(Vector2(m.info.lake[0], m.info.lake[1]), Vector2(0, -1), 0.0, 1.0)
+	check(s.speed < 0.1, "the frozen lake is flat")
+	while s.time < 7.0:
+		s.step(DT, 0.8 if fmod(s.time, 1.0) < 0.5 else -0.8)
+	check(s.speed > 2.0, "left, right, left gets going on the flat (%.1f m/s)" % s.speed)
+
+
+func _slides() -> void:
+	print("avalanche")
+	var a := Avalanche.new()
+	root.add_child(a)
+	await process_frame
+	a.setup(m)
+	var line: Array = m.info.slide.line
+	var top := m.on(line[0][0], line[0][1])
+	a.release(top, 30.0)
+	var fastest := 0.0
+	var caught := 0.0
+	var low := INF
+	var t := 0.0
+	var stand := m.on(line[2][0], line[2][1])
+	while a.active and t < 90.0:
+		a.step(DT)
+		t += DT
+		caught = maxf(caught, a.at(stand)[0])
+		low = minf(low, a.front.y)
+		for i in range(0, a.N, 37):
+			fastest = maxf(fastest, a._v[i].length())
+	check(not a.active, "comes to rest (%.0f s)" % t)
+	check(fastest > 20.0 and fastest < 60.0, "as fast as a real one: %.0f m/s" % fastest)
+	check(top.y - low > 150.0, "and runs %.0f m down" % (top.y - low))
+	check(caught > 0.4, "over whoever stands in the couloir")
+	var off := 0.0
+	for p in a._at:
+		off = maxf(off, absf(p.y - m.height(p.x, p.z)))
+	check(off < 3.0, "its lumps lie on the ground (%.1f m off at most)" % off)
+	a.free()
+
+
+func _game() -> void:
+	print("the day out")
+	var save := "user://roam_test_was.json"
+	if FileAccess.file_exists(Game.SAVE):
+		DirAccess.copy_absolute(Game.SAVE, save)
+		DirAccess.remove_absolute(Game.SAVE)
+	g = load("res://scenes/main.tscn").instantiate()
+	root.add_child(g)
+	await process_frame
+	g.set_process(false)
+	var ro := g.roam
+	check(ro.active and ro.state == Roam.RIDE, "opens on the mountain, no menu")
+	check(ro.rider.pos.y > 700.0, "at the top")
+	check(ro.hud._say() != "", "and says what to do first: " + ro.hud._say())
+	var w := root.get_visible_rect().size.x
+	touch(w * 0.5, true)
+	for i in 240:
+		ro.frame(DT)
+	check(ro.rider.speed > 3.0, "thumb down: off it goes (%.0f km/h)" % (ro.rider.speed * 3.6))
+	touch(w * 0.5, false)
+	ro.frame(DT)
+	check(ro.rider.air, "thumb up: a jump")
+
+	# a run, from its flags to its finish, for a medal that is kept
+	var c: Challenges.One
+	for one in ro.tasks.all:
+		if one.name == "Le Bol":
+			c = one
+	var line := []
+	for p: Dictionary in m.info.pistes:
+		if p.name == "Le Bol":
+			line = p.line
+	ro.drop(Vector2(c.start.x, c.start.z) - c.way * 14.0, atan2(c.way.x, -c.way.y), 4.0)
+	ro.autoplay = Guide.new(line)
+	ro.autoplay.swing = 3.0
+	ro.autoplay.find(ro.rider.pos)
+	var began := false
+	var t := 0.0
+	while t < 150.0 and not (began and ro.tasks.on == null):
+		ro.step()
+		t += DT
+		began = began or ro.tasks.on == c
+	check(began, "riding through the flags starts the clock")
+	check(c.best > 30.0 and c.medal >= 0, "home in %s: %s" % [Hud.clock(c.best), Challenges.NAMES[c.medal]])
+	g._save()
+	var best := c.best
+	c.best = 0.0
+	c.medal = -1
+	g._load()
+	check(absf(c.best - best) < 0.01 and c.medal >= 0, "and still there the next day")
+
+	# wandering off gives it up
+	ro.again(c)
+	for i in 60:
+		ro.frame(DT)
+	ro.tasks.begin(c)
+	ro.drop(Vector2(c.start.x + 200.0, c.start.z), 0.0)
+	ro.autoplay = null
+	for i in 260:
+		ro.step()
+	check(ro.tasks.on == null, "far from the run for a while: given up")
+
+	# a lift
+	var l := ro.resort.lifts[1]
+	ro.drop(Vector2(l.bottom.x, l.bottom.z + 30.0), 0.0, 6.0)
+	ro.autoplay = Guide.new([[l.bottom.x, l.bottom.z + 40.0], [l.bottom.x, l.bottom.z], [l.bottom.x, l.bottom.z - 40.0]])
+	t = 0.0
+	while t < 20.0 and ro.state == Roam.RIDE:
+		ro.frame(DT)
+		t += DT
+	check(ro.state == Roam.LIFT, "into the queue: on the chair")
+	while t < 60.0 and ro.state == Roam.LIFT:
+		ro.frame(DT)
+		t += DT
+	check(ro.state == Roam.RIDE and Vector2(ro.rider.pos.x - l.top.x, ro.rider.pos.z - l.top.z).length() < 40.0, "and off at the top")
+
+	# the map
+	ro.open_map()
+	check(ro.state == Roam.MAP, "MAP")
+	ro.go_to(c, null)
+	for i in 90:
+		ro.frame(DT)
+	check(ro.state == Roam.RIDE and ro.rider.pos.distance_to(c.start) < 60.0, "and from there to a challenge's flags")
+
+	# the cross and back
+	ro.drop(Vector2(0, 30), 0.0, 6.0)
+	ro.autoplay = Guide.new([[0, 40], [0, 20], [0, 0], [0, -30]])
+	t = 0.0
+	while t < 20.0 and ro.active:
+		g._process(DT)
+		t += DT
+	check(not ro.active and g.state == Game.WAIT and g.hud.root.visible, "through the cross's flags: at its gate")
+	g.leave_cross()
+	check(ro.active and not g.hud.root.visible and m.on(ro.rider.pos.x, ro.rider.pos.z).distance_to(ro.rider.pos) < 0.5, "BACK TO THE MOUNTAIN")
+	ro.autoplay = null
+	for i in 120:
+		g._process(DT)
+	check(ro.active, "and not straight back in")
+
+	# the edge
+	ro.drop(Vector2(m.origin.x + 40.0, 0), -PI * 0.5, 10.0)
+	for i in 60:
+		ro.frame(DT)
+	check(m.inside(ro.rider.pos.x, ro.rider.pos.z, Roam.SAFE), "the edge of the map brings you back to a lift")
+	if FileAccess.file_exists(save):
+		DirAccess.copy_absolute(save, Game.SAVE)
+		DirAccess.remove_absolute(save)

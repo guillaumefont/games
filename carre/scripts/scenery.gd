@@ -8,46 +8,34 @@ shader_type sky;
 uniform vec3 sun_dir = vec3(0.0, 1.0, 0.0);
 float hash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
 float wave(float x) { float i = floor(x); float f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(hash(i), hash(i + 1.0), f); }
-float ridge(float a, float seed, float jag) {
-	float x = a * 7.0 + seed;
-	return wave(x) * 0.55 + wave(x * 2.3) * 0.27 + wave(x * 6.1) * 0.12 * jag + wave(x * 15.0) * 0.05 * jag;
-}
 void sky() {
 	vec3 d = EYEDIR;
 	float up = d.y;
-	vec3 c = mix(vec3(0.80, 0.89, 0.97), vec3(0.22, 0.48, 0.83), pow(clamp(up * 1.5, 0.0, 1.0), 0.6));
+	vec3 c = mix(vec3(0.80, 0.87, 0.95), vec3(0.16, 0.38, 0.72), pow(clamp(up * 1.5, 0.0, 1.0), 0.6));
 	float s = max(dot(d, sun_dir), 0.0);
 	c += vec3(1.0, 0.86, 0.62) * (pow(s, 9.0) * 0.22 + pow(s, 900.0) * 3.0);
-	float a = atan(d.x, -d.z);
-	// two far ranges, pale with distance
-	float r2 = ridge(a, 40.0, 1.0) * 0.30 - 0.03;
-	if (up < r2) {
-		float k = clamp((r2 - up) * 6.0, 0.0, 1.0);
-		vec3 snow = mix(vec3(0.93, 0.95, 0.99), vec3(0.60, 0.74, 0.92), step(0.5, wave(a * 60.0 + up * 45.0)) * 0.55);
-		c = mix(snow, vec3(0.80, 0.89, 0.97), 0.35 + 0.65 * k);
-	}
-	float r1 = ridge(a, 11.0, 0.7) * 0.18 - 0.05;
-	if (up < r1) {
-		float k = clamp((r1 - up) * 8.0, 0.0, 1.0);
-		vec3 wood = mix(vec3(0.56, 0.70, 0.84), vec3(0.72, 0.83, 0.94), step(0.55, wave(a * 90.0 - up * 70.0)));
-		c = mix(wood, vec3(0.80, 0.89, 0.97), 0.25 + 0.75 * k);
-	}
+	// thin high cloud, and haze low down where the far country ends
+	vec2 p = d.xz / max(up + 0.12, 0.05);
+	float cl = wave(p.x * 0.9 + 3.0 + wave(p.y * 1.7) * 1.6) * 0.6 + wave(p.y * 2.6 - p.x * 1.1) * 0.4;
+	c = mix(c, vec3(0.95, 0.96, 0.98), smoothstep(0.52, 0.95, cl) * 0.38 * smoothstep(0.02, 0.3, up));
+	c = mix(vec3(0.76, 0.85, 0.95), c, smoothstep(-0.02, 0.12, up));
 	COLOR = c;
 }
 """
-const HAZE := Color(0.80, 0.89, 0.97)
-const SUN := Vector3(-0.72, 0.42, -0.30)      # towards the sun: low, ahead on the left
-const BLOCK := 90.0
+const HAZE := Color(0.70, 0.80, 0.92)
+const FOG := 0.00027
+const SUN := Vector3(-0.84, 0.47, -0.27)      # towards the sun: low, ahead on the left; bake.py has the same
 
 var course: Course
+var air: Environment
 var _bar: Node3D              # the start gate's flap
 var _drop: Tween
 
 
-func setup(c: Course) -> void:
+func setup(c: Course, m: Mountain) -> void:
 	course = c
 	_light()
-	_firs()
+	_far_country(m)
 	_nets()
 	_panels()
 	_gate()
@@ -59,8 +47,8 @@ func _light() -> void:
 	var sun := DirectionalLight3D.new()
 	add_child(sun)
 	sun.look_at_from_position(SUN, Vector3.ZERO)
-	sun.light_color = Color(1.0, 0.93, 0.80)
-	sun.light_energy = 0.77
+	sun.light_color = Color(1.0, 0.85, 0.63)
+	sun.light_energy = 1.02
 	sun.shadow_enabled = true
 	sun.shadow_blur = 1.4
 	sun.shadow_bias = 0.12
@@ -81,101 +69,99 @@ func _light() -> void:
 	e.sky = sky
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color(0.50, 0.68, 1.0)
-	e.ambient_light_energy = 0.4
+	e.ambient_light_energy = 0.50
 	e.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	e.fog_enabled = true
 	e.fog_light_color = HAZE
-	e.fog_density = 0.0034
+	e.fog_density = FOG
 	e.fog_sky_affect = 0.0
 	e.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	var we := WorldEnvironment.new()
 	we.environment = e
+	air = e
 	add_child(we)
 
 
-## A fir about 1 m tall (scaled per tree): ragged skirts of branches, snow lying on them.
-static func _fir() -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var green := Color("1f4a45")
-	var dark := Color("14332f")
-	var snow := Color(0.90, 0.94, 1.0)
-	var bark := Color("4a382e")
-	for i in 5:
-		var a := TAU * i / 5.0
-		var b := TAU * (i + 1) / 5.0
-		var p := [Vector3(cos(a) * 0.022, -0.05, sin(a) * 0.022), Vector3(cos(b) * 0.022, -0.05, sin(b) * 0.022)]
-		for v: Vector3 in [p[0], Vector3(p[0].x, 0.25, p[0].z), p[1], p[1], Vector3(p[0].x, 0.25, p[0].z), Vector3(p[1].x, 0.25, p[1].z)]:
-			st.set_color(bark)
-			st.set_normal(Vector3(v.x, 0, v.z).normalized())
-			st.add_vertex(v)
-	const TIERS := 6
-	const TIPS := 9
-	for t in TIERS:
-		var f := float(t) / TIERS
-		var y0 := 0.10 + 0.74 * f
-		var r := 0.21 * pow(1.0 - f, 0.8) + 0.02
-		var top := y0 + 0.27 - 0.08 * f
-		for i in TIPS:
-			var off := t * 0.9
-			var a := TAU * i / TIPS + off
-			var mid := a + TAU * 0.5 / TIPS
-			var b := a + TAU / TIPS
-			var droop := 0.03 * (1.0 - f) + 0.008 * sin(i * 5.1 + t)
-			var va := Vector3(cos(a) * r * 0.62, y0 + 0.035, sin(a) * r * 0.62)
-			var vb := Vector3(cos(b) * r * 0.62, y0 + 0.035, sin(b) * r * 0.62)
-			var tip := Vector3(cos(mid) * r, y0 - droop, sin(mid) * r)
-			var peak := Vector3(0, top, 0)
-			var half_a := peak.lerp(va, 0.62)
-			var half_b := peak.lerp(vb, 0.62)
-			var out := Vector3(cos(mid), 0.75, sin(mid)).normalized()
-			for tri in [[peak, half_a, half_b, green, green], [half_a, va, tip, green, snow], [half_a, tip, half_b, green, snow], [half_b, tip, vb, green, snow]]:
-				for k in 3:
-					var v: Vector3 = tri[k]
-					var tipness := smoothstep(0.35, 1.0, Vector2(v.x, v.z).length() / r)
-					st.set_color((tri[3] as Color).lerp(tri[4], tipness * 0.95))
-					st.set_normal((out + Vector3(v.x, 0, v.z).normalized() * 0.5).normalized())
-					st.add_vertex(v)
-			for v: Vector3 in [va, Vector3(0, y0 + 0.05, 0), tip, tip, Vector3(0, y0 + 0.05, 0), vb]:
-				st.set_color(dark)
-				st.set_normal(Vector3.DOWN)
-				st.add_vertex(v)
-	return st.commit()
+const FAR_SHADER := """
+shader_type spatial;
+render_mode cull_back;
+uniform sampler2D map : filter_nearest, repeat_disable;
+uniform float x0;
+uniform float cell;
+uniform float n;
+varying highp vec3 at;
+varying float sunny;
+varying float woody;
+varying vec3 up;
+highp float h(ivec2 i) {
+	vec4 b = floor(texelFetch(map, clamp(i, ivec2(0), ivec2(int(n) - 1)), 0) * 255.0 + 0.5);
+	return (b.r + b.g * 256.0) / 16.0 - 1000.0;
+}
+void vertex() {
+	highp vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	ivec2 i = ivec2((w.xz - x0) / cell + 0.5);
+	float y = h(i);
+	// under the mountain itself it stays out of sight
+	vec2 in_ = vec2(min(w.x - INNER_X0, INNER_X1 - w.x), min(w.z - INNER_Z0, INNER_Z1 - w.z));
+	y -= 90.0 * smoothstep(0.0, 64.0, min(in_.x, in_.y)) + 3.0 * step(-40.0, min(in_.x, in_.y));
+	up = normalize(vec3(h(i - ivec2(1, 0)) - h(i + ivec2(1, 0)), 2.0 * cell, h(i - ivec2(0, 1)) - h(i + ivec2(0, 1))));
+	at = vec3(w.x, y, w.z);
+	vec2 sw = texelFetch(map, clamp(i, ivec2(0), ivec2(int(n) - 1)), 0).ab;
+	sunny = sw.x;
+	woody = sw.y;
+	VERTEX = (inverse(MODEL_MATRIX) * vec4(at, 1.0)).xyz;
+	NORMAL = up;
+}
+uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
+void fragment() {
+	vec2 a = texture(grain, at.xz * 0.0021).rg - 0.5;
+	vec2 b = texture(grain, at.zx * 0.0009).rg - 0.5;
+	vec3 m = normalize(up + vec3(a.x, 0.0, a.y) * 0.40);
+	NORMAL = normalize((VIEW_MATRIX * vec4(m, 0.0)).xyz);
+	float rock = smoothstep(0.80, 0.68, up.y + (a.x + b.y) * 0.2);
+	float wood = smoothstep(0.3, 0.6, woody + a.x * 0.5);
+	vec3 c = mix(vec3(0.72, 0.75, 0.80), vec3(0.29, 0.27, 0.28), rock);
+	ALBEDO = mix(c, vec3(0.14, 0.24, 0.24), wood * 0.85);
+	ROUGHNESS = 1.0;
+	SPECULAR = 0.0;
+}
+void light() {
+	float d = clamp((dot(NORMAL, LIGHT) + 0.12) / 1.12, 0.0, 1.0);
+	DIFFUSE_LIGHT += d * (1.25 - 0.45 * d) * sunny * LIGHT_COLOR / PI;
+}
+"""
 
 
-func _firs() -> void:
-	var mesh := _fir()
-	var m := StandardMaterial3D.new()
-	m.vertex_color_use_as_albedo = true
-	m.roughness = 1.0
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var blocks := {}
-	for t in course.trees:
-		var k := floori(t.z / BLOCK)
-		if not blocks.has(k):
-			blocks[k] = []
-		blocks[k].append(t)
-	for k in blocks:
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_colors = true
-		mm.mesh = mesh
-		mm.instance_count = blocks[k].size()
-		var at := Vector3(0, 0, 0)
-		for t: Vector4 in blocks[k]:
-			at += Vector3(t.x, t.y, t.z) / blocks[k].size()
-		for i in blocks[k].size():
-			var t: Vector4 = blocks[k][i]
-			var wide := t.w * (1.0 + 0.25 * sin(t.x * 3.1))
-			var b := Basis(Vector3.UP, t.x * 7.0).scaled(Vector3(wide, t.w, wide))
-			mm.set_instance_transform(i, Transform3D(b, Vector3(t.x, t.y, t.z) - at))
-			mm.set_instance_color(i, Color.WHITE.darkened(0.12 + 0.12 * sin(t.z * 1.7)))
-		var mi := MultiMeshInstance3D.new()
-		mi.multimesh = mm
-		mi.material_override = m
-		mi.position = at
-		mi.visibility_range_end = 520.0
-		add_child(mi)
+## The mountains all round, 12 km of them in 32 m steps: only to look at.
+func _far_country(m: Mountain) -> void:
+	var f: Dictionary = m.info.far
+	var n := int(f.n)
+	var sh := Shader.new()
+	sh.code = FAR_SHADER.replace("INNER_X0", "%.1f" % m.origin.x).replace("INNER_Z0", "%.1f" % m.origin.y) \
+		.replace("INNER_X1", "%.1f" % (m.origin.x + m.size.x * m.cell)).replace("INNER_Z1", "%.1f" % (m.origin.y + m.size.y * m.cell))
+	var mat := ShaderMaterial.new()
+	mat.shader = sh
+	mat.set_shader_parameter("map", ImageTexture.create_from_image(Image.create_from_data(n, n, false, Image.FORMAT_RGBA8, FileAccess.get_file_as_bytes(Mountain.DIR + "far.bin"))))
+	mat.set_shader_parameter("grain", Snow._grain())
+	mat.set_shader_parameter("x0", float(f.x0))
+	mat.set_shader_parameter("cell", float(f.cell))
+	mat.set_shader_parameter("n", float(n))
+	const PARTS := 8
+	var side: float = (n - 1) * f.cell / PARTS
+	var tile := PlaneMesh.new()
+	tile.size = Vector2(n / PARTS, n / PARTS) * f.cell
+	tile.subdivide_width = n / PARTS - 1
+	tile.subdivide_depth = n / PARTS - 1
+	side = tile.size.x
+	for i in PARTS:
+		for j in PARTS:
+			var mi := MeshInstance3D.new()
+			mi.mesh = tile
+			mi.material_override = mat
+			mi.position = Vector3(f.x0 + (i + 0.5) * side, 0, f.z0 + (j + 0.5) * side)
+			mi.custom_aabb = AABB(Vector3(-side * 0.5, -1100, -side * 0.5), Vector3(side, 3000, side))
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(mi)
 
 
 const NET_SHADER := """

@@ -1,0 +1,263 @@
+class_name Challenges
+extends Node3D
+## What there is to do on the mountain. Each one is a pair of flags to ride through; the cross is the one
+## with a start gate and three others in it.
+
+enum { CROSS, RUN, AIR, SLIDE, PARK }
+
+const GATE := 5.5                     # half the space between the flags
+const LOST := 75.0                    # this far off the run for `LOST_FOR` seconds and it is over
+const LOST_FOR := 3.0
+const GOLD := Color("f3bf3a")
+const MEDALS := [Color("f3bf3a"), Color("c7d0d8"), Color("c98a55")]
+const NAMES := ["Gold", "Silver", "Bronze"]
+const COLORS := {"blue": Color("2f6fe0"), "red": Color("e0453a"), "black": Color("1d2026"), "gold": Color("e58a1a"), "white": Color("7b4fd0")}
+## Gold, silver and bronze: seconds for a run, metres or points for the others. From `tools/roam_balance.gd`.
+const MARKS := {
+	"Grande Arête": [59.0, 66.0, 85.0],
+	"Le Bol": [52.0, 59.0, 75.0],
+	"Les Mélèzes": [71.0, 79.0, 100.0],
+	"Lac Blanc": [147.0, 163.0, 200.0],
+	"Combe Noire": [124.0, 139.0, 175.0],
+	"Big Air": [31.0, 26.0, 20.0],
+	"Snowpark": [1900.0, 1300.0, 800.0],
+	"Avalanche": [31.5, 34.0, 60.0],
+}
+
+class One:
+	var name := ""
+	var kind := RUN
+	var color := "blue"
+	var start := Vector3.ZERO
+	var way := Vector2.ZERO           # through the flags
+	var line := PackedVector2Array()  # the way down, for RUN and SLIDE
+	var finish := Vector3.ZERO
+	var out := Vector2.ZERO
+	var best := 0.0
+	var medal := -1                   # 0 gold .. 2 bronze
+	var what := ""                    # in a few words
+
+	func more() -> bool:              # is more better?
+		return kind == AIR or kind == PARK
+
+var mountain: Mountain
+var all: Array[One] = []
+var on: One                           # the one under way
+var clock := 0.0
+var score := 0.0
+var away := 0.0                       # s spent off the run
+var _guide: Guide
+var _arch: Node3D
+var _last := Vector3.ZERO
+
+
+func setup(m: Mountain) -> void:
+	mountain = m
+	_add("Snowboard Cross", CROSS, "red", Vector2(0, 14), Vector2(0, -1), "Race three others")
+	for p: Dictionary in m.info.pistes:
+		if not MARKS.has(p.name):
+			continue
+		var c := _add(p.name, RUN, p.color, _along(p.line, 70.0), Vector2.ZERO, "Fastest way down")
+		var i := 0
+		for q in p.line:
+			c.line.append(Vector2(q[0], q[1]))
+		while c.line[i].distance_to(Vector2(c.start.x, c.start.z)) > 8.0:
+			i += 1
+		c.line = c.line.slice(i, -6)
+		_ends(c)
+	var air: Dictionary = m.info.big_air
+	var a := Vector2(air.line[0][0], air.line[0][1])
+	_add("Big Air", AIR, "gold", a + Vector2(0, 8), Vector2(0, -1), "One jump, for distance")
+	var park: Dictionary = m.info.park
+	a = Vector2(park.line[0][0], park.line[0][1])
+	var c := _add("Snowpark", PARK, "gold", a + Vector2(0, 4), Vector2(0, -1), "Air and spins count")
+	c.line = PackedVector2Array([a, Vector2(park.line[1][0], park.line[1][1])])
+	_ends(c)
+	var s: Dictionary = m.info.slide
+	c = _add("Avalanche", SLIDE, "white", Vector2(s.line[0][0], s.line[0][1]), Vector2.ZERO, "Stay ahead of it")
+	for q in s.line:
+		c.line.append(Vector2(q[0], q[1]))
+	_ends(c)
+	for one in all:
+		if one.kind != CROSS:
+			_flags(one)
+	_arch = _finish_arch()
+	_arch.visible = false
+
+
+func _add(name_: String, kind: int, color: String, at: Vector2, way: Vector2, what: String) -> One:
+	var c := One.new()
+	c.name = name_
+	c.kind = kind
+	c.color = color
+	c.start = mountain.on(at.x, at.y)
+	c.way = way
+	c.what = what
+	all.append(c)
+	return c
+
+
+func _along(line: Array, far: float) -> Vector2:
+	var left := far
+	for i in line.size() - 1:
+		var a := Vector2(line[i][0], line[i][1])
+		var b := Vector2(line[i + 1][0], line[i + 1][1])
+		if left < a.distance_to(b):
+			return a.move_toward(b, left)
+		left -= a.distance_to(b)
+	return Vector2(line[-1][0], line[-1][1])
+
+
+func _ends(c: One) -> void:
+	if c.way == Vector2.ZERO:
+		c.way = (c.line[1] - c.line[0]).normalized()
+	var n := c.line.size()
+	c.finish = mountain.on(c.line[n - 1].x, c.line[n - 1].y)
+	c.out = (c.line[n - 1] - c.line[n - 2]).normalized()
+
+
+## Has the rider just gone through a pair of flags?
+func crossed(p: Vector3) -> One:
+	var was := _last
+	_last = p
+	if p.distance_to(was) > 4.0:
+		return null
+	for c in all:
+		var d := Vector2(p.x - c.start.x, p.z - c.start.z)
+		if absf(d.x) > 12.0 or absf(d.y) > 12.0:
+			continue
+		var e := Vector2(was.x - c.start.x, was.z - c.start.z)
+		if e.dot(c.way) < 0.0 and d.dot(c.way) >= 0.0 and absf(d.dot(c.way.orthogonal())) < GATE:
+			return c
+	return null
+
+
+func begin(c: One) -> void:
+	on = c
+	clock = 0.0
+	score = 0.0
+	away = 0.0
+	_guide = null
+	if c.line.size() > 1:
+		_guide = Guide.new()
+		_guide.line = c.line
+		_arch.position = c.finish
+		_arch.rotation.y = atan2(-c.out.x, -c.out.y)
+		_arch.visible = true
+
+
+func stop() -> void:
+	on = null
+	_arch.visible = false
+
+
+## Home?
+func step(p: Vector3, dt: float) -> bool:
+	clock += dt
+	if _guide:
+		_guide.follow(p)
+		away = away + dt if _guide.off(p) > LOST else 0.0
+		var d := Vector2(p.x - on.finish.x, p.z - on.finish.z)
+		return d.dot(on.out) > 0.0 and d.length() < 45.0
+	return false
+
+
+func lost() -> bool:
+	return away > LOST_FOR
+
+
+## 0 .. 1 of the way down.
+func progress() -> float:
+	return float(_guide.at) / _guide.line.size() if _guide else 0.0
+
+
+## The metal for a result, -1 for none, and whether it is a new best. Keeps both.
+func settle(c: One, result: float) -> Array:
+	var marks: Array = MARKS[c.name]
+	var medal := -1
+	for i in 3:
+		if result >= marks[i] if c.more() else result <= marks[i]:
+			medal = i
+			break
+	var better := c.best == 0.0 or (result > c.best if c.more() else result < c.best)
+	if better:
+		c.best = result
+	if medal >= 0 and (c.medal < 0 or medal < c.medal):
+		c.medal = medal
+	return [medal, better]
+
+
+func medals() -> int:
+	return all.filter(func(c: One) -> bool: return c.medal >= 0).size()
+
+
+func pack() -> Dictionary:
+	var d := {}
+	for c in all:
+		if c.best > 0.0:
+			d[c.name] = [c.best, c.medal]
+	return d
+
+
+func unpack(d: Dictionary) -> void:
+	for c in all:
+		if d.has(c.name) and d[c.name] is Array and d[c.name].size() == 2:
+			c.best = float(d[c.name][0])
+			c.medal = clampi(int(d[c.name][1]), -1, 2)
+
+
+# --- to look at
+
+func _flags(c: One) -> void:
+	var root := Node3D.new()
+	root.position = c.start
+	root.rotation.y = atan2(-c.way.x, -c.way.y)
+	add_child(root)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var color: Color = COLORS[c.color]
+	for x: float in [-GATE, GATE]:
+		var y := mountain.height(c.start.x - c.way.y * x, c.start.z + c.way.x * x) - c.start.y
+		Resort.box(st, Vector3(x, y + 2.1, 0), Vector3(0.10, 5.2, 0.10), Color("e9edf2"))
+		# a tall feather flag, bent by the wind
+		for k in 6:
+			var a := k / 6.0
+			var b := (k + 1) / 6.0
+			var w := func(t: float) -> float: return 0.95 * sqrt(sin(PI * clampf(t * 0.86 + 0.14, 0.0, 1.0)))
+			var p := [Vector3(x, y + 1.0 + a * 3.7, 0), Vector3(x, y + 1.0 + b * 3.7, 0), Vector3(x + w.call(b), y + 1.0 + b * 3.7, 0.12 * b), Vector3(x + w.call(a), y + 1.0 + a * 3.7, 0.12 * a)]
+			var tone := color if k != 2 else Color.WHITE
+			Resort.quad(st, p[0], p[1], p[2], p[3], tone)
+			Resort.quad(st, p[3], p[2], p[1], p[0], tone)
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	var m := Resort._painted()
+	m.emission_enabled = true
+	m.emission = color
+	m.emission_energy_multiplier = 0.18
+	mi.material_override = m
+	root.add_child(mi)
+
+
+func _finish_arch() -> Node3D:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for x: float in [-9.0, 9.0]:
+		Resort.box(st, Vector3(x, 2.0, 0), Vector3(0.5, 9.0, 0.5), Color("e0523a"))
+	Resort.box(st, Vector3(0, 6.6, 0), Vector3(18.6, 1.7, 0.4), Color("e0523a"))
+	var root := MeshInstance3D.new()
+	root.mesh = st.commit()
+	var m := Resort._painted()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	root.material_override = m
+	add_child(root)
+	for z: float in [-1.0, 1.0]:
+		var l := Label3D.new()
+		l.text = "FINISH"
+		l.font = UI.font(800)
+		l.font_size = 200
+		l.pixel_size = 0.0068
+		l.outline_size = 0
+		l.position = Vector3(0, 6.6, 0.22 * z)
+		l.rotation.y = 0.0 if z > 0.0 else PI
+		root.add_child(l)
+	return root

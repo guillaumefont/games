@@ -3,11 +3,13 @@ extends MultiMeshInstance3D
 ## Flying snow. Each puff is given its start, speed and birth once; the shader does the rest
 ## (drag, fall, growing, fading), so hundreds cost next to nothing.
 
-const COUNT := 2200
+var count := 2200
+var thick := 0.5                      # how much a soft cloud hides
 const SHADER := """
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
 uniform float now;
+uniform float thick;
 uniform sampler2D puff : filter_linear_mipmap, repeat_disable;
 varying float fade;
 varying vec2 up;
@@ -22,13 +24,15 @@ void vertex() {
 	p.y -= mix(4.9, 0.7, COLOR.b) * t * t;
 	float size = COLOR.r * 2.0 * mix(1.0, 1.0 + 2.2 * sqrt(max(k, 0.0)), COLOR.b);
 	if (k < 0.0 || k >= 1.0) { size = 0.0; }
-	fade = (1.0 - k) * smoothstep(0.0, 0.06, k) * mix(0.95, 0.5, COLOR.b);
+	fade = (1.0 - k) * smoothstep(0.0, 0.06, k) * mix(0.95, thick, COLOR.b);
 	float a = COLOR.a * 6.28 + t * (COLOR.a - 0.5) * 2.0;
 	vec2 c = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a))) * VERTEX.xy * size;
 	up = c / max(size, 0.001);
 	vec4 v = VIEW_MATRIX * vec4(p, 1.0);
 	v.xy += c;
-	fade *= smoothstep(0.6, 2.5, -v.z);          // never a white screen
+	v.xyz *= 1.0 - clamp(size * 0.9 / max(-v.z, 1.0), 0.0, 0.5);     // drawn a little nearer, so the snow doesn't cut them
+	// (scaled, so they keep their size on the picture)
+	fade *= smoothstep(0.6, 2.5 + size, -v.z);          // never a white screen
 	POSITION = PROJECTION_MATRIX * v;
 }
 void fragment() {
@@ -57,7 +61,8 @@ func _ready() -> void:
 	multimesh.use_colors = true
 	multimesh.use_custom_data = true
 	multimesh.mesh = q
-	multimesh.instance_count = COUNT
+	multimesh.instance_count = count
+	_mat.set_shader_parameter("thick", thick)
 	material_override = _mat
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	custom_aabb = AABB(Vector3(-5000, -5000, -5000), Vector3(10000, 10000, 10000))
@@ -78,7 +83,7 @@ static func _puff() -> ImageTexture:
 
 
 func clear() -> void:
-	for i in COUNT:
+	for i in count:
 		multimesh.set_instance_custom_data(i, Color(0, 0, 0, -100))
 		multimesh.set_instance_color(i, Color(0, 0.1, 0, 0))
 
@@ -88,7 +93,7 @@ func puff(at: Vector3, v: Vector3, size: float, life: float, soft: float) -> voi
 	multimesh.set_instance_transform(_next, Transform3D(Basis.IDENTITY, at))
 	multimesh.set_instance_custom_data(_next, Color(v.x, v.y, v.z, now))
 	multimesh.set_instance_color(_next, Color(size * 0.5, life / 3.0, soft, _rng.randf()))
-	_next = (_next + 1) % COUNT
+	_next = (_next + 1) % count
 
 
 func burst(at: Vector3, v: Vector3, n: int, spread: float, size: float, life: float, soft: float) -> void:

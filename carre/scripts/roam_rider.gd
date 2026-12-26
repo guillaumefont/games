@@ -1,0 +1,373 @@
+class_name RoamRider
+extends Rider
+## The rider loose on the mountain. The arcs are Rider's own; what is added is the mountain: snow that is
+## groomed, deep, scoured to ice or gone to rock, drops, trees, tumbling down a slope, spins, skating on
+## the flat, and moving snow that takes the board away.
+
+const DEEP := 0.55                    # m of soft snow where it is deepest
+const FLOAT := 13.0                   # m/s at which the board planes on top of it
+const TRUNK := 0.28                   # half a rider, squeezing past a trunk (m)
+const HARD := 8.2                     # m/s square into packed snow that knees can take
+const SOFT := 5.5                     # and more into deep snow
+const TWIST := 7.2                    # rad/s of a full spin
+const OFF := 1.0                      # rad out of line a landing forgives
+const LEAVE := -0.12                  # g's under which the board leaves the snow: a rider out here lets it fly
+const SEEN := 0.10                    # m of air it has to be worth, a quarter of a second on
+const SKATE := 1.7                    # m/s from one push on the flat
+const SKATE_MAX := 7.0
+
+var mountain: Mountain
+var snow := Color(0, 0, 1, 0)         # rock, powder, groomed, ice underfoot
+var spin := 0.0                       # turned in the air (rad, right +)
+var spin_v := 0.0
+var twist := 0.0                      # what the thumb asks of it, set before each step
+var switched := false                 # riding the other foot first, after half a turn
+var takeoff := Vector3.ZERO
+var hit := ""                         # what the last fall was: "tree", "rock", "landing", "snow"
+var brushed := 0.0                    # went through a tree's branches
+var landed_spin := 0.0                # half turns of a landing held, for this step
+var landed_air := 0.0                 # seconds and metres of it
+var landed_far := 0.0
+var landed_drop := 0.0
+var scraped := 0.0                    # over bare rock, 0 .. 1
+var sunk := 0.0                       # how deep the board rides under the surface (m)
+var flood := Vector3.ZERO             # an avalanche's speed here
+var flooded := 0.0                    # and how much of it is round the rider, 0 .. 1
+var strain := 0.0                     # what this step does to a loaded slope
+var _skated := 0.0                    # the side of the last push
+var _skate_at := -9.0
+var _was := Vector3.ZERO
+
+
+func _init(m: Mountain) -> void:
+	mountain = m
+	super(m)
+	pace = 1.35                       # out in the wind, not in a race suit
+
+
+func reset() -> void:
+	put(Vector3(0, 0, 60), 0.0, 0.0)
+
+
+## Stands the rider on the snow, looking along `way`.
+func put(at: Vector3, way: float, v: float) -> void:
+	pos = mountain.on(at.x, at.z)
+	dir = way
+	_normal = course.normal(pos.x, pos.z)
+	speed = v
+	vel = _along(dir, _normal) * v
+	slip = 0.0
+	edge = 0.0
+	edge_v = 0.0
+	load = 1.0
+	side = 0.0
+	charge = 0.0
+	press = 0.0
+	air = false
+	air_time = 0.0
+	down = 0.0
+	spin = 0.0
+	spin_v = 0.0
+	flooded = 0.0
+	tangled = false
+	_sprung = 0.0
+	_can_pop = true
+
+
+func heading() -> float:
+	return dir + slip + spin
+
+
+func depth() -> float:
+	return lerpf(0.09, DEEP, snow.g) * (1.0 - 0.9 * maxf(snow.r, snow.a))
+
+
+func finished() -> bool:
+	return false
+
+
+func step(dt: float, steer: float, pop := false, down_ := 0.0) -> void:
+	press = down_
+	landed = 0.0
+	released = 0.0
+	dropped = 0.0
+	pumped = 0.0
+	popped = 0.0
+	netted = 0.0
+	bumped = 0.0
+	brushed = 0.0
+	landed_spin = 0.0
+	landed_air = 0.0
+	strain = 0.0
+	hit = ""
+	time += dt
+	snow = mountain.ground(pos.x, pos.z)
+	if pop:
+		_pop()
+	if down > 0.0:
+		_tumble(dt)
+		return
+	edge_v += ((steer - edge) * EDGE_RATE * EDGE_RATE - 2.0 * EDGE_DAMP * EDGE_RATE * edge_v) * dt
+	edge = clampf(edge + edge_v * dt, -1.0, 1.0)
+	_was = pos
+	if air:
+		_fly(dt)
+	else:
+		_skate(steer, dt)
+		_ride(dt)
+	if flooded > 0.0:
+		_swept(dt)
+	_meet_things()
+	top_speed = maxf(top_speed, speed)
+
+
+## The board on the snow: Rider's edges, on whatever snow this is.
+func _ride(dt: float) -> void:
+	var n := _normal
+	var fwd := _along(dir, n)
+	var right := fwd.cross(n)
+	var pull := Vector3(0, -G, 0)
+	pull -= n * pull.dot(n)
+	var v := maxf(speed, 3.0)
+	var soft := snow.g
+	var planing := smoothstep(2.0, FLOAT, speed)
+	sunk = depth() * lerpf(0.7, 0.30, planing)
+
+	var tip := absf(edge)
+	# deep snow turns the board on its whole base: rounder, slower arcs that never quite let go
+	var want := signf(edge) * tip * (0.3 + 0.7 * tip) / lerpf(R_MIN, 12.5, soft) * v * v
+	var gravity := pull.dot(right)
+	var ask := want - gravity * lerpf(0.4, 1.0, tip)
+	var hold := GRIP * clampf(load, 0.25, 2.2) * (1.0 - 0.18 * soft) * (1.0 - 0.52 * snow.a) * (1.0 - 0.5 * snow.r)
+	hold *= 1.0 - 0.7 * flooded
+	side = clampf(ask, -hold, hold)
+	var over := maxf(absf(ask) - hold, 0.0) / GRIP
+	var slide := signf(ask) * minf(over * lerpf(0.72, 0.42, soft), SLIP_MAX)
+	slip = lerpf(slip, slide, 1.0 - exp(-(7.0 if absf(slide) > absf(slip) else 4.5) * dt))
+	dir = wrapf(dir + (side + gravity) / v * dt, -PI, PI)
+
+	var a := pull.dot(fwd)
+	var c := AIR - (TUCK if tip < 0.15 else 0.0)
+	a -= (GLIDE * lerpf(1.0, 0.7, snow.a)) * G * maxf(load, 0.0) * (1.0 if speed > 0.05 else 0.0) + c * speed * speed * pace
+	# pushing snow aside: much of it until the board planes, and again when it is laid into a turn
+	a -= soft * speed * (0.050 + 0.15 * (1.0 - planing) + 0.050 * (side / GRIP) * (side / GRIP))
+	a -= SLIDE * lerpf(1.0, 1.25, soft) * (1.0 - 0.45 * snow.a) * sin(absf(slip)) * minf(speed / 6.0, 1.0)
+	scraped = smoothstep(0.45, 0.8, snow.r) * minf(speed / 6.0, 1.0)
+	a -= 5.5 * scraped
+	speed = maxf(speed + a * dt, 0.0)
+
+	var clean := 1.0 - smoothstep(0.08, 0.3, absf(slip))
+	if tip > 0.22:
+		if _turn != 0.0 and signf(edge) != _turn:
+			released = charge
+			speed += charge * REBOUND * (1.0 - smoothstep(FAST - 6.0, FAST, speed)) * (1.0 - 0.4 * soft)
+			charge = 0.0
+		_turn = signf(edge)
+		charge = clampf(charge + (absf(side) / GRIP * 1.35 * clean - 0.9 * (1.0 - clean)) * dt, 0.0, 1.0)
+	else:
+		charge = maxf(charge - 0.8 * dt, 0.0)
+	# a hard turn on a steep loaded slope works at the layer underneath
+	strain = maxf(load - 0.8, 0.0) * (0.3 + absf(side) / GRIP) * dt
+
+	var before := vel
+	vel = _along(dir, n) * speed
+	var next := pos + vel * dt
+	var m := course.normal(next.x, next.z)
+	var push := (G * n.y - vel.dot(m - n) / dt) / G
+	if push < lerpf(LEAVE, ABSORB, press) and speed > 5.0 and _worth(next) or n.y < 0.42 and speed > 3.0:
+		air = true
+		air_time = 0.0
+		takeoff = pos
+		spin = 0.0
+		spin_v = 0.0
+		load = 0.0
+		side = 0.0
+		if before.length() > 1.0:
+			vel = before.normalized() * speed
+		pos += vel * dt
+		return
+	load = lerpf(load, clampf(push, 0.0, 3.0), 1.0 - exp(-14.0 * dt))
+	pos = next
+	pos.y = course.height(pos.x, pos.z)
+	_normal = m
+
+
+## Is there air under the way it is going? Small ripples are for the knees.
+func _worth(p: Vector3) -> bool:
+	const T := 0.25
+	var q := p + vel * T - Vector3(0, 0.5 * G * T * T, 0)
+	return q.y - course.height(q.x, q.z) > lerpf(SEEN, 0.5, press)
+
+
+func _pop() -> void:
+	var was := air
+	super()
+	if popped > 0.0:
+		if snow.g > 0.3 and not was:
+			vel -= _normal * popped * 0.25 * snow.g       # deep snow gives way under the push
+		if not was:
+			takeoff = pos
+			spin = 0.0
+			spin_v = 0.0
+
+
+## In the air the thumb no longer steers where the rider goes, but put down to one side it turns them round.
+func _fly(dt: float) -> void:
+	air_time += dt
+	air_total += dt
+	slip = lerpf(slip, 0.0, 1.0 - exp(-4.0 * dt))
+	charge = maxf(charge - 0.8 * dt, 0.0)
+	spin_v = lerpf(spin_v, twist * TWIST, 1.0 - exp(-5.5 * dt))
+	if twist == 0.0:                         # let go: coast round to the nearest half turn
+		var near := roundf(spin / PI) * PI
+		spin_v = lerpf(spin_v, clampf((near - spin) * 7.0, -TWIST, TWIST), 1.0 - exp(-7.0 * dt))
+	spin += spin_v * dt
+	vel.y -= G * dt
+	vel *= 1.0 - AIR * vel.length() * dt
+	pos += vel * dt
+	speed = vel.length()
+	if Vector2(vel.x, vel.z).length() > 0.5:
+		dir = atan2(vel.x, -vel.z)
+	var y := course.height(pos.x, pos.z)
+	if pos.y > y:
+		return
+	air = false
+	_sprung = 0.0
+	_can_pop = true
+	_normal = course.normal(pos.x, pos.z)
+	pos.y = y
+	snow = mountain.ground(pos.x, pos.z)
+	landed = maxf(-vel.dot(_normal), 0.1)
+	var halves := roundi(spin / PI)
+	var off := absf(spin - halves * PI)
+	landed_air = air_time
+	landed_spin = halves
+	landed_far = Vector2(pos.x - takeoff.x, pos.z - takeoff.z).length()
+	landed_drop = takeoff.y - pos.y
+	strain = landed * 0.16
+	vel -= _normal * vel.dot(_normal)
+	speed = vel.length()
+	load = 1.0 + landed * 0.15
+	spin = 0.0
+	spin_v = 0.0
+	if halves % 2 != 0:
+		switched = not switched
+	if landed > HARD + SOFT * snow.g + 1.5 * press or off > OFF and speed > 4.0 or snow.r > 0.7 and landed > 5.0:
+		_crash("landing")
+		return
+	if off > 0.45:
+		speed *= 0.8
+		vel *= 0.8
+
+
+## On the flat: left, right, left is a push each time; a thumb held in the middle shuffles along.
+func _skate(steer: float, _dt: float) -> void:
+	var flat := smoothstep(0.985, 0.996, _normal.y)
+	if flat <= 0.0 or speed > SKATE_MAX:
+		return
+	if absf(steer) > 0.35 and signf(steer) != _skated:
+		if time - _skate_at < 1.1 and _skated != 0.0:
+			speed += SKATE * flat
+			popped = 0.01
+		_skated = signf(steer)
+		_skate_at = time
+	if scoot and speed < 4.0:
+		speed += 3.4 * flat * _dt
+
+
+var scoot := false                    # a thumb is down: the rider wants to get going
+
+
+# --- what goes wrong
+
+func _crash(what: String) -> void:
+	hit = what
+	down = 1.5
+	air = false
+	pos.y = course.height(pos.x, pos.z)
+	_normal = course.normal(pos.x, pos.z)
+	spin = 0.0
+	spin_v = 0.0
+	slip = 0.0
+	charge = 0.0
+
+
+func _fall() -> void:
+	_crash("rider")
+
+
+## Down: the body slides and rolls on by itself, further where it is steep, and gets up when it has slowed.
+func _tumble(dt: float) -> void:
+	var n := _normal
+	var pull := Vector3(0, -G, 0)
+	pull -= n * pull.dot(n)
+	vel -= n * vel.dot(n)
+	vel += pull * dt
+	var v := vel.length()
+	if v > 0.01:
+		vel *= maxf(v - (0.62 + 0.25 * snow.g) * G * n.y * dt, 0.0) / v
+	if flooded > 0.0:
+		vel = vel.lerp(flood, 1.0 - exp(-4.0 * flooded * dt))
+	vel = vel.limit_length(24.0)
+	speed = vel.length()
+	pos += vel * dt
+	pos.y = course.height(pos.x, pos.z)
+	_normal = course.normal(pos.x, pos.z)
+	if speed > 0.5:
+		dir = atan2(vel.x, -vel.z)
+	if speed < 4.0 and flooded < 0.2:
+		down -= dt
+	else:
+		down = maxf(down - dt * 0.4, 0.5)
+	if down <= 0.0:
+		var fall := Vector2(_normal.x, _normal.z)
+		if fall.length() > 0.05:
+			dir = atan2(fall.x, -fall.y) + (0.9 if wrapf(dir - atan2(fall.x, -fall.y), -PI, PI) > 0.0 else -0.9)
+		speed = maxf(speed, 1.0)
+		vel = _along(dir, _normal) * speed
+		edge = 0.0
+		edge_v = 0.0
+		load = 1.0
+
+
+func _swept(dt: float) -> void:
+	vel = vel.lerp(flood, 1.0 - exp(-2.2 * flooded * dt))
+	if not air:
+		speed = vel.length()
+		if speed > 1.0:
+			dir = lerp_angle(dir, atan2(vel.x, -vel.z), 1.0 - exp(-1.5 * flooded * dt))
+
+
+func _meet_things() -> void:
+	var t := mountain.stands(pos.x, pos.z, 1.15)
+	if t == Vector3.INF or down > 0.0:
+		return
+	var rock := t.z >= 1000.0
+	var r := fmod(t.z, 1000.0)
+	var over := pos.y - course.height(t.x, t.y)
+	if over > (r * 0.9 if rock else 9.0):
+		return
+	var away := Vector2(pos.x - t.x, pos.z - t.y)
+	var far := away.length()
+	if not rock:
+		brushed = smoothstep(1.4, 0.4, far) * minf(speed / 8.0, 1.0)
+		speed *= 1.0 - 0.012 * brushed
+	if far > r + TRUNK:
+		return
+	away = away / far if far > 0.01 else Vector2(1, 0)
+	var into := -(vel.x * away.x + vel.z * away.y)
+	pos.x = t.x + away.x * (r + TRUNK + 0.02)
+	pos.z = t.y + away.y * (r + TRUNK + 0.02)
+	if not air:
+		pos.y = course.height(pos.x, pos.z)
+	if into <= 0.0:
+		return
+	vel.x += away.x * into * 1.35
+	vel.z += away.y * into * 1.35
+	speed = vel.length()
+	if into > 4.5:
+		vel *= 0.35
+		speed *= 0.35
+		_crash("rock" if rock else "tree")
+	elif speed > 0.3:
+		dir = atan2(vel.x, -vel.z)

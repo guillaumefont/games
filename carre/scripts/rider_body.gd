@@ -347,6 +347,18 @@ func pose(r: Rider, at: Vector3, dt: float) -> void:
 	_joints(clampf(r.speed / 20.0, 0.0, 1.0) if not r.air else 0.4)
 
 
+## Sitting on a chairlift, the board hanging: `way` is where the chair looks (rad).
+func sit(at: Vector3, across: float, dt: float) -> void:
+	_t += dt
+	global_transform = Transform3D(Basis(Vector3.UP, -across + (PI if goofy else 0.0)), at)
+	_rig.rotation = Vector3(0, 0, sin(_t * 1.3) * 0.03)
+	_rig.position.y = 0.0
+	_crouch = 0.95
+	_lean = -0.25
+	_mat.set_shader_parameter("flutter", 0.2)
+	_joints(0.1)
+
+
 func _joints(busy := 0.0) -> void:
 	_sides.scale.x = -1.0 if goofy else 1.0
 	var j := joints(_crouch, -_lean if goofy else _lean, _tuck, _t, busy)

@@ -1,0 +1,726 @@
+"""Makes the mountain: python3 tools/mountain/bake.py (needs numpy, scipy, numba, pillow; a few minutes).
+
+Reads plan.py and assets/course.bin (through `godot --script tools/course_dump.gd`, done for you), writes
+assets/mountain/*. Steps: stretch a surface over the hand-drawn lines, roughen it, let water cut it, break
+cliffs out of it; let snow fall, blow and slide; groom the runs and build the jumps; plant trees and rocks;
+and work out the sun's shadows and the light of the sky.
+"""
+import json, os, subprocess, sys
+import numpy as np
+from numba import njit, prange
+from scipy import ndimage as nd
+from PIL import Image
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import plan as P
+
+ROOT = os.path.join(HERE, "..", "..")
+OUT = os.path.join(ROOT, "assets", "mountain")
+TMP = os.environ.get("BAKE_TMP", "/tmp/mountain")
+os.makedirs(OUT, exist_ok=True)
+os.makedirs(TMP, exist_ok=True)
+SUN = np.array([-0.84, 0.47, -0.27])          # towards the sun, as Scenery.SUN: low, ahead on the left going down
+SUN /= np.linalg.norm(SUN)
+rng = np.random.default_rng(4)
+
+
+def smooth(a, b, x):
+	t = np.clip((x - a) / (b - a), 0, 1)
+	return t * t * (3 - 2 * t)
+
+
+# --- noise: tiling-free value/gradient noise on any grid
+
+def _hash(ix, iy, seed):
+	h = (ix.astype(np.int64) * 374761393 + iy.astype(np.int64) * 668265263 + seed * 1274126177) & 0xFFFFFFFF
+	h = ((h ^ (h >> 13)) * 1274126177) & 0xFFFFFFFF
+	return h ^ (h >> 16)
+
+
+def noise(x, z, scale, seed):
+	"""Gradient noise, about -1 .. 1."""
+	u, v = x / scale, z / scale
+	i, j = np.floor(u), np.floor(v)
+	fu, fv = u - i, v - j
+	su = fu * fu * fu * (fu * (fu * 6 - 15) + 10)
+	sv = fv * fv * fv * (fv * (fv * 6 - 15) + 10)
+	def g(a, b):
+		ang = _hash(i + a, j + b, seed) * (2 * np.pi / 4294967296.0)
+		return np.cos(ang) * (fu - a) + np.sin(ang) * (fv - b)
+	return 1.5 * ((g(0, 0) * (1 - su) + g(1, 0) * su) * (1 - sv) + (g(0, 1) * (1 - su) + g(1, 1) * su) * sv)
+
+
+def fbm(x, z, scale, seed, octaves=4, gain=0.5):
+	y, a, t = 0.0, 1.0, 0.0
+	for o in range(octaves):
+		y = y + a * noise(x, z, scale / 2 ** o, seed + o * 17)
+		t += a
+		a *= gain
+	return y / t
+
+
+def ridged(x, z, scale, seed, octaves=5):
+	y, a, w, t = 0.0, 1.0, 1.0, 0.0
+	for o in range(octaves):
+		n = (1 - np.abs(noise(x, z, scale / 2.03 ** o, seed + o * 31))) ** 2
+		y = y + a * n * w
+		w = np.clip(n * 1.6, 0, 1)
+		t += a
+		a *= 0.5
+	return y / t
+
+
+def grid(x0, z0, cell, nx, nz):
+	return np.meshgrid(x0 + np.arange(nx) * cell, z0 + np.arange(nz) * cell)
+
+
+# --- 1. the surface stretched over the lines
+
+@njit(parallel=True, cache=True)
+def relax(h, fixed, n, stiff):
+	nz, nx = h.shape
+	for it in range(n):
+		for c in range(2):
+			for j in prange(1, nz - 1):
+				for i in range(1 + (j + c) % 2, nx - 1, 2):
+					if not fixed[j, i]:
+						m = 0.25 * (h[j, i - 1] + h[j, i + 1] + h[j - 1, i] + h[j + 1, i])
+						h[j, i] += 1.5 * (m - h[j, i]) if stiff == 0 else (m - h[j, i])
+		h[0, :] = h[1, :]; h[-1, :] = h[-2, :]; h[:, 0] = h[:, 1]; h[:, -1] = h[:, -2]
+
+
+def draw(h, fixed, line, x0, z0, cell):
+	for a, b in zip(line, line[1:]):
+		n = int(max(abs(b[0] - a[0]), abs(b[1] - a[1])) / cell * 2) + 1
+		for t in np.linspace(0, 1, n + 1):
+			i = int(round((a[0] + (b[0] - a[0]) * t - x0) / cell))
+			j = int(round((a[1] + (b[1] - a[1]) * t - z0) / cell))
+			if 0 <= i < h.shape[1] and 0 <= j < h.shape[0]:
+				h[j, i] = a[2] + (b[2] - a[2]) * t
+				fixed[j, i] = True
+
+
+def round_line(line, steps=8):
+	"""Catmull-Rom through the points."""
+	p = np.array(line, float)
+	q = np.vstack([2 * p[0] - p[1], p, 2 * p[-1] - p[-2]])
+	out = []
+	for k in range(1, len(q) - 2):
+		for t in np.arange(steps) / steps:
+			out.append(0.5 * (2 * q[k] + (q[k + 1] - q[k - 1]) * t + (2 * q[k - 1] - 5 * q[k] + 4 * q[k + 1] - q[k + 2]) * t ** 2
+				+ (3 * q[k] - q[k - 1] - 3 * q[k + 1] + q[k + 2]) * t ** 3))
+	out.append(p[-1])
+	return np.array(out)
+
+
+FAR0, FARN, FARC = (-6144, -6144), 384, 32.0
+
+
+def course_line():
+	d = np.load(TMP + "/course.npz")
+	return d
+
+
+def stretch():
+	lines = [round_line(l) for l in P.RIDGES + P.VALLEYS]
+	c = course_line()
+	cl = np.stack([c["cx"], -(-c["cz"]), c["cy"]], 1)       # godot's z is ours here: down is -z
+	lines.append(cl[::8])
+	h = None
+	for cell in (128.0, 64.0, 32.0):
+		n = int(FARN * FARC / cell)
+		f = np.zeros((n, n), bool)
+		h = np.zeros((n, n)) if h is None else nd.zoom(h, 2, order=1)
+		if cell == 128.0:
+			h[:] = -200
+		for l in lines:
+			draw(h, f, l, *FAR0, cell)
+		relax(h, f, 1500, 0)
+	# straight Laplace is all tents: round the ridges a little and hollow the valleys
+	return h, lines
+
+
+# --- 2. water
+
+@njit(cache=True)
+def erode(h, n, seed, radius, strength, keep):
+	"""Droplets running down and carrying ground with them."""
+	np.random.seed(seed)
+	nz, nx = h.shape
+	for d in range(n):
+		x = np.random.random() * (nx - 3) + 1
+		z = np.random.random() * (nz - 3) + 1
+		dx = dz = 0.0
+		speed, water, load = 1.0, 1.0, 0.0
+		for life in range(90):
+			i, j = int(x), int(z)
+			u, v = x - i, z - j
+			a, b, c, e = h[j, i], h[j, i + 1], h[j + 1, i], h[j + 1, i + 1]
+			gx = (b - a) * (1 - v) + (e - c) * v
+			gz = (c - a) * (1 - u) + (e - b) * u
+			y = a * (1 - u) * (1 - v) + b * u * (1 - v) + c * (1 - u) * v + e * u * v
+			dx = dx * 0.25 - gx * 0.75
+			dz = dz * 0.25 - gz * 0.75
+			l = np.sqrt(dx * dx + dz * dz)
+			if l < 1e-7:
+				break
+			dx /= l; dz /= l
+			nx_, nz_ = x + dx, z + dz
+			if nx_ < 1 or nz_ < 1 or nx_ >= nx - 2 or nz_ >= nz - 2:
+				break
+			i2, j2 = int(nx_), int(nz_)
+			u2, v2 = nx_ - i2, nz_ - j2
+			y2 = h[j2, i2] * (1 - u2) * (1 - v2) + h[j2, i2 + 1] * u2 * (1 - v2) + h[j2 + 1, i2] * (1 - u2) * v2 + h[j2 + 1, i2 + 1] * u2 * v2
+			dy = y2 - y
+			cap = min(max(-dy, 0.01) * speed * water * 1.2, 5.0)
+			if load > cap or dy > 0:
+				drop = min(dy, load) if dy > 0 else (load - cap) * 0.3
+				load -= drop
+				h[j, i] += drop * (1 - u) * (1 - v); h[j, i + 1] += drop * u * (1 - v)
+				h[j + 1, i] += drop * (1 - u) * v; h[j + 1, i + 1] += drop * u * v
+			else:
+				take = min((cap - load) * strength, -dy * 0.35, 0.6) * keep[j, i]
+				t = 0.0
+				for q in range(-radius, radius + 1):
+					for p in range(-radius, radius + 1):
+						t += max(0.0, radius + 0.5 - np.sqrt(p * p + q * q))
+				for q in range(-radius, radius + 1):
+					for p in range(-radius, radius + 1):
+						w = max(0.0, radius + 0.5 - np.sqrt(p * p + q * q)) / t
+						jj, ii = j + q, i + p
+						if w > 0 and 0 <= ii < nx and 0 <= jj < nz:
+							h[jj, ii] -= take * w
+				load += take
+			speed = min(np.sqrt(max(speed * speed - dy * 0.3, 0.0)), 4.0)
+			water *= 0.985
+			x, z = nx_, nz_
+
+
+@njit(parallel=True, cache=True)
+def slide(h, move, cell, tan_max, n, rate):
+	"""Loose material (`move` of it on top) slides where the surface is steeper than it can stand."""
+	nz, nx = h.shape
+	for it in range(n):
+		flow = np.zeros_like(h)
+		for j in prange(1, nz - 1):
+			for i in range(1, nx - 1):
+				if move[j, i] <= 0:
+					continue
+				best = 0.0
+				tot = 0.0
+				for q in range(-1, 2):
+					for p in range(-1, 2):
+						if p or q:
+							s = (h[j, i] - h[j + q, i + p]) / (cell * np.sqrt(p * p + q * q)) - tan_max
+							if s > 0:
+								tot += s
+								best = max(best, s)
+				flow[j, i] = min(best * cell * rate, move[j, i]) if tot > 0 else 0.0
+		add = np.zeros_like(h)
+		for j in prange(1, nz - 1):
+			for i in range(1, nx - 1):
+				g = -flow[j, i]
+				for q in range(-1, 2):
+					for p in range(-1, 2):
+						jj, ii = j + q, i + p
+						if (p or q) and 0 < jj < nz - 1 and 0 < ii < nx - 1 and flow[jj, ii] > 0:
+							# the share of the neighbour's slide that comes here
+							tot = 0.0
+							mine = 0.0
+							for b in range(-1, 2):
+								for a in range(-1, 2):
+									if a or b:
+										s = (h[jj, ii] - h[jj + b, ii + a]) / (cell * np.sqrt(a * a + b * b)) - tan_max
+										if s > 0:
+											tot += s
+											if a == -p and b == -q:
+												mine = s
+							if tot > 0:
+								g += flow[jj, ii] * mine / tot
+				add[j, i] = g
+		h += add
+		move += add
+
+
+# --- the light
+
+@njit(parallel=True, cache=True)
+def sun_seen(h, cell, dx, dz, up, soft):
+	"""0 .. 1: how much of the sun each point sees (soft edges)."""
+	nz, nx = h.shape
+	out = np.ones((nz, nx), np.float32)
+	top = h.max()
+	for j in prange(nz):
+		for i in range(nx):
+			y0 = h[j, i] + 0.35
+			best = 1.0
+			d = 1.5
+			while True:
+				x, z = i + dx * d, j + dz * d
+				y = y0 + up * d * cell
+				if x < 0 or z < 0 or x >= nx - 1 or z >= nz - 1 or y > top:
+					break
+				a, b = int(x), int(z)
+				u, v = x - a, z - b
+				g = (h[b, a] * (1 - u) + h[b, a + 1] * u) * (1 - v) + (h[b + 1, a] * (1 - u) + h[b + 1, a + 1] * u) * v
+				best = min(best, 0.5 + (y - g) / (soft * (d * cell + 4.0)))
+				if best <= 0:
+					best = 0.0
+					break
+				d += max(1.0, d * 0.012)
+			out[j, i] = min(best, 1.0)
+	return out
+
+
+@njit(parallel=True, cache=True)
+def sky_seen(h, cell):
+	"""0 .. 1: how open the sky is over each point, from the horizon in 12 directions."""
+	nz, nx = h.shape
+	out = np.ones((nz, nx), np.float32)
+	for j in prange(nz):
+		for i in range(nx):
+			s = 0.0
+			for k in range(12):
+				a = k * np.pi / 6 + 0.2
+				dx, dz = np.cos(a), np.sin(a)
+				t = 0.0
+				d = 1.5
+				while d < 60:
+					x, z = int(i + dx * d + 0.5), int(j + dz * d + 0.5)
+					if x < 0 or z < 0 or x >= nx or z >= nz:
+						break
+					t = max(t, (h[z, x] - h[j, i]) / (d * cell))
+					d *= 1.35
+				s += 1 - t / np.sqrt(1 + t * t)
+			out[j, i] = s / 12
+	return out
+
+
+def sample(h, x, z, x0, z0, cell, order=1):
+	return nd.map_coordinates(h, [(np.asarray(z) - z0) / cell, (np.asarray(x) - x0) / cell], order=order, mode="nearest")
+
+
+# --- jumps, as in course.gd
+
+def kick(t):
+	H = 0.7
+	return np.where(t < H, t * t, H * (2 * t - H)) / (H * (2 - H))
+
+
+def landing(t):
+	K, F = 0.15, 0.35
+	TOP = 1 - K / 2 - F / 2
+	r = np.where(t < K, t * t / (2 * K) / TOP, np.where(t > 1 - F, 1 - (1 - t) ** 2 / (2 * F) / TOP, (t - K / 2) / TOP))
+	return np.where(t >= 1, 1.0, r)
+
+
+def table(d, j):
+	at, high, up, flat, down = j
+	d = d - at
+	y = np.where(d <= 0, 0.0, np.where(d <= up, kick(np.clip(d / up, 0, 1)), np.where(d <= up + flat, 1 - 0.12 * np.sin(np.pi * (d - up) / flat),
+		1 - landing(np.clip((d - up - flat) / down, 0, 1)))))
+	return y * high
+
+
+def along(line, X, Z, reach):
+	"""Distance along and across (right +) a polyline, for the cells within reach."""
+	p = np.array(line, float)
+	seg = np.hypot(*np.diff(p[:, :2], axis=0).T)
+	start = np.concatenate([[0], np.cumsum(seg)])
+	best = np.full(X.shape, np.inf)
+	s = np.zeros(X.shape)
+	side = np.zeros(X.shape)
+	for k in range(len(seg)):
+		a, b = p[k, :2], p[k + 1, :2]
+		lo, hi = np.minimum(a, b) - reach, np.maximum(a, b) + reach
+		i0, i1 = [int(np.clip((v - P.X0) / P.CELL, 0, P.NX)) for v in (lo[0], hi[0] + P.CELL)]
+		j0, j1 = [int(np.clip((v - P.Z0) / P.CELL, 0, P.NZ)) for v in (lo[1], hi[1] + P.CELL)]
+		if i0 >= i1 or j0 >= j1:
+			continue
+		w = np.s_[j0:j1, i0:i1]
+		d = (b - a) / seg[k]
+		px, pz = X[w] - a[0], Z[w] - a[1]
+		t = np.clip(px * d[0] + pz * d[1], 0, seg[k])
+		dx, dz = px - t * d[0], pz - t * d[1]
+		r = np.hypot(dx, dz)
+		near = r < best[w]
+		best[w] = np.where(near, r, best[w])
+		s[w] = np.where(near, start[k] + t, s[w])
+		side[w] = np.where(near, np.sign(-(px * d[1] - pz * d[0])), side[w])
+	return best, s, start[-1], side
+
+
+def route(top, l, half):
+	"""The hand-drawn line, moved over the snow to where a groomer would really go: down a steady grade,
+	not across a side slope, never far from the line."""
+	from scipy.sparse import csr_matrix
+	from scipy.sparse.csgraph import dijkstra
+	C = 8.0
+	nx, nz = int(P.NX * P.CELL / C), int(P.NZ * P.CELL / C)
+	gx, gz = grid(P.X0, P.Z0, C, nx, nz)
+	y = sample(nd.gaussian_filter(top, 5), gx, gz, P.X0, P.Z0, P.CELL)
+	sz, sx = np.gradient(y, C)
+	on = np.zeros(y.shape, bool)
+	draw(np.zeros(y.shape), on, [(a, b, 0) for a, b in l], P.X0, P.Z0, C)
+	away = nd.distance_transform_edt(~on) * C
+	inside = away < 110
+	total = np.hypot(*np.diff(l, axis=0).T).sum()
+	idx = np.arange(nx * nz).reshape(nz, nx)
+	i = lambda p: idx[int(round((p[1] - P.Z0) / C)), int(round((p[0] - P.X0) / C))]
+	want = np.clip((y.flat[i(l[0])] - y.flat[i(l[-1])]) / total, 0.08, 0.6)
+	rows, cols, w = [], [], []
+	for a, b in [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1), (2, 1), (2, -1), (-2, 1), (-2, -1), (1, 2), (1, -2), (-1, 2), (-1, -2)]:
+		j0, j1, i0, i1 = max(0, -b), nz - max(0, b), max(0, -a), nx - max(0, a)
+		f, t = np.s_[j0:j1, i0:i1], np.s_[j0 + b:j1 + b, i0 + a:i1 + a]
+		ok = inside[f] & inside[t]
+		d = C * np.hypot(a, b)
+		grade = (y[f] - y[t])[ok] / d
+		cross = np.abs((sx[f] * b - sz[f] * a)[ok] * C / d)
+		cost = d * (1 + 14 * np.clip(0.03 - grade, 0, 1) * 6 + 5 * np.clip(grade - want - 0.12, 0, 9) ** 1.0 * 3 + 3.5 * cross ** 2 * 4 + (away[f][ok] / 70) ** 2)
+		rows.append(idx[f][ok]); cols.append(idx[t][ok]); w.append(cost)
+	g = csr_matrix((np.concatenate(w), (np.concatenate(rows), np.concatenate(cols))), shape=(nx * nz, nx * nz))
+	_, pre = dijkstra(g, indices=i(l[0]), return_predecessors=True)
+	path = [i(l[-1])]
+	while path[-1] != i(l[0]):
+		path.append(pre[path[-1]])
+	path = np.array(path[::-1])
+	q = np.stack([P.X0 + (path % nx) * C, P.Z0 + (path // nx) * C], 1).astype(float)
+	q[0], q[-1] = l[0], l[-1]
+	d = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(q, axis=0).T))])
+	s = np.arange(0, d[-1], 4.0)
+	q = np.stack([np.interp(s, d, q[:, 0]), np.interp(s, d, q[:, 1])], 1)
+	m = nd.gaussian_filter1d(q, 7, axis=0, mode="nearest")
+	return m
+
+
+def dump_course():
+	subprocess.run(["godot", "--headless", "--path", ROOT, "--script", "tools/course_dump.gd", "--", TMP], check=True, capture_output=True)
+	meta = json.load(open(TMP + "/course.json"))
+	nx, nz = meta["nx"], meta["nz"]
+	h = np.fromfile(TMP + "/course.f32", "<f4").reshape(nz, nx)
+	shade = np.fromfile(TMP + "/course.f16", "<f2").reshape(nz, nx, 4).astype(np.float32)
+	np.savez(TMP + "/course.npz", h=h, past=shade[:, :, 2], x0=meta["x0"], z0=meta["z0"], cx=meta["cx"], cy=meta["cy"], cz=meta["cz"])
+
+
+def main():
+	fast = "--fast" in sys.argv
+	dump_course()
+	c = course_line()
+	big, lines = stretch()
+	bx, bz = grid(*FAR0, FARC, FARN, FARN)
+	print("stretched")
+
+	# --- roughen and carve at 4 m
+	n4x, n4z = P.NX // 2 + 64, P.NZ // 2 + 64           # with a margin, so the edges behave
+	x4, z4 = P.X0 - 128, P.Z0 - 128
+	X, Z = grid(x4, z4, 4.0, n4x, n4z)
+	h = sample(big, X, Z, *FAR0, FARC, 3)
+	f = np.zeros(h.shape, bool)
+	h = nd.gaussian_filter(h, 7)
+	line = np.zeros(h.shape)
+	for l in lines[:len(P.RIDGES)]:
+		g = np.zeros(h.shape); draw(g, f, l, x4, z4, 4.0)
+	near_ridge = np.exp(-(nd.distance_transform_edt(~f) * 4.0 / 120.0) ** 2)
+	course_past = np.full(h.shape, 1000.0)
+	inside = (X > c["x0"]) & (X < c["x0"] + c["h"].shape[1] - 1) & (Z > c["z0"]) & (Z < c["z0"] + c["h"].shape[0] - 1)
+	course_past[inside] = sample(c["past"], X[inside], Z[inside], float(c["x0"]), float(c["z0"]), 1.0)
+	d_course = nd.distance_transform_edt(course_past > 15) * 4.0
+	calm = smooth(20, 160, d_course)
+	built = np.ones(h.shape)
+	def flat_at(x, z, r0, r1):
+		return smooth(r0, r1, np.hypot(X - x, Z - z))
+	for _, a, b in P.LIFTS:
+		built *= flat_at(*a, 25, 90) * flat_at(*b, 25, 80)
+	built *= flat_at(P.VILLAGE[0], P.VILLAGE[1], P.VILLAGE[2], P.VILLAGE[2] + 160)
+	calm *= built
+	alt = smooth(-250, 420, h)
+	wx = X + 60 * fbm(X, Z, 420, 3)
+	wz = Z + 60 * fbm(X, Z, 420, 9)
+	rough = (ridged(wx, wz, 520, 21) - 0.45) * (16 + 100 * alt) + fbm(wx, wz, 260, 5) * (6 + 12 * alt)
+	rough += near_ridge * alt * (ridged(wx, wz, 190, 77, 4) - 0.4) * 62
+	h = h + rough * (0.10 + 0.90 * calm)
+	h0 = h.copy()
+	kept = TMP + "/carved.npy"                   # --keep: the last carving again, when only later steps changed
+	if "--keep" in sys.argv and os.path.exists(kept):
+		h = np.load(kept)
+	else:
+		erode(h, 40000 if fast else 700000, 3, 3, 0.34, np.clip(calm + 0.1, 0, 1))
+		slide(h, np.full(h.shape, 30.0) * calm, 4.0, 1.15, 40, 0.25)
+		h = h0 + np.clip(h - h0, -28, 14)
+		np.save(kept, h)
+	print("carved", (h - h0).min(), (h - h0).max())
+
+	# --- 2 m: cliffs, small rock
+	X, Z = grid(P.X0, P.Z0, P.CELL, P.NX, P.NZ)
+	up = lambda a, o=1: sample(a, X, Z, x4, z4, 4.0, o)
+	calm, alt, d_course, near_ridge = up(calm), up(alt), up(d_course), up(near_ridge)
+	h = up(h, 3)
+	gz, gx = np.gradient(nd.gaussian_filter(h, 6), P.CELL)
+	steep = np.hypot(gx, gz)
+	# bands of harder rock, tilted a little, that stand out as walls with ledges between
+	bed = h + 0.10 * X - 0.05 * Z + 14 * fbm(X, Z, 300, 41, 3)
+	where = smooth(0.40, 0.72, steep + 0.22 * fbm(X, Z, 170, 43, 3)) * smooth(-0.25, 0.10, fbm(X, Z, 420, 45, 3) + 0.35 * near_ridge) * calm
+	for period, sharp, seed in ((46.0, 0.80, 0), (17.0, 0.55, 7)):
+		t = (bed + seed) / period
+		k = t - np.floor(t)
+		riser = np.where(k < 0.68, k * 0.42 / 0.68, 0.42 + (k - 0.68) * 0.58 / 0.32)
+		h += (riser - k) * period * sharp * where
+	rock_noise = (ridged(X, Z, 46, 51, 4) - 0.4) * 5.5 + fbm(X, Z, 11, 53, 2) * 0.8
+	h += rock_noise * smooth(0.55, 0.95, steep) * calm
+	h += fbm(X, Z, 80, 57, 2) * 2.6 * calm
+	print("cliffs")
+
+	# --- snow: it falls, blows over the crests from the west and slides off what is too steep
+	gz, gx = np.gradient(h, P.CELL)
+	wind = np.array([0.92, -0.38])                       # the way it blows
+	upwind = nd.shift(nd.gaussian_filter(h, 4), (wind[1] * 16, wind[0] * 16), order=1, mode="nearest")
+	lee = np.clip((upwind - h) / 32 + 0.45, -0.6, 1.0)
+	curve = nd.gaussian_filter(h, 7) - h                 # hollows fill, noses are bare
+	depth = 1.5 + 1.1 * alt + np.clip(curve, -2.0, 4.0) * 0.55 + lee * 1.5 * (0.4 + alt)
+	depth *= 1 - 0.85 * near_ridge * alt * smooth(0.1, -0.3, lee)
+	depth = np.clip(depth, 0.05, 8.0)
+	top = h + depth
+	slide(top, depth, P.CELL, 0.92, 60 if fast else 260, 0.22)
+	depth = np.maximum(depth, 0.0)
+	top = h + depth
+	# the wind's hand: drifts smoothed, then long low waves across it, higher in the lee
+	soft = nd.gaussian_filter(top, 1.6)
+	deep = smooth(0.35, 1.4, depth)
+	top = top * (1 - deep) + soft * deep
+	drift = noise(X * wind[0] + Z * wind[1] + 9 * noise(X, Z, 40, 61), (Z * wind[0] - X * wind[1]) / 3.2, 15, 63)
+	top += deep * calm * (0.50 * drift * (0.3 + 0.7 * alt) + 0.7 * noise(X, Z, 27, 67))
+	# knolls: round backs with a steeper side down the hill, the size you ride over or off
+	knoll = smooth(0.12, 0.75, noise(X + 8 * noise(X, Z, 30, 73), Z, 46, 69)) * smooth(-0.1, 0.3, fbm(X, Z, 330, 75, 2))
+	top += 3.4 * knoll * deep * calm * smooth(0.95, 0.6, steep)
+	# mounds: boulders and bushes under the snow
+	mound = np.zeros(h.shape)
+	pillow = smooth(0.10, 0.34, fbm(X, Z, 260, 71, 2)) * smooth(0.62, 0.42, steep) * calm
+	n = 9000
+	mx = rng.uniform(P.X0, -P.X0, n); mz = rng.uniform(P.Z0, P.Z0 + P.NZ * P.CELL, n)
+	r_ = rng.uniform(3.0, 10.0, n); hi = r_ * rng.uniform(0.16, 0.42, n)
+	ok = rng.random(n) < sample(pillow, mx, mz, P.X0, P.Z0, P.CELL)
+	for x, z, r, a in zip(mx[ok], mz[ok], r_[ok], hi[ok]):
+		i, j, q = int((x - P.X0) / P.CELL), int((z - P.Z0) / P.CELL), int(r * 1.8 / P.CELL) + 2
+		w = np.s_[max(j - q, 0):j + q + 1, max(i - q, 0):i + q + 1]
+		d = np.hypot(X[w] - x, Z[w] - z) / r
+		mound[w] = np.maximum(mound[w], a * np.where(d < 1.6, (1 - smooth(0.25, 1.6, d)), 0))
+	top += mound
+	print("snow")
+
+	# --- the lake
+	lx, lz, ra, rb, level = P.LAKE
+	d = np.hypot((X - lx) / ra, (Z - lz) / rb) + 0.10 * fbm(X, Z, 60, 81, 2)
+	k = smooth(1.45, 0.95, d)
+	top = top * (1 - k) + (level + np.maximum(d - 1.0, 0) * 9) * k
+	lake = smooth(1.02, 0.96, d)
+
+	# --- what people built
+	groomed = np.zeros(h.shape)
+	info = {"pistes": [], "lifts": [], "stations": [], "lips": []}
+	def ground(x, z):
+		return float(sample(top, [x], [z], P.X0, P.Z0, P.CELL)[0])
+	pads = []
+	for name, a, b in P.LIFTS:
+		pads += [a, b]
+	# pads first: the runs start and end on them
+	def pad(top, x, z, r):
+		d = np.hypot(X - x, Z - z)
+		y = float(np.mean(top[d < r]))
+		k = smooth(r * 3.2, r, d)
+		return top * (1 - k) + (y + (Z - z) * 0.03) * k
+	done = []
+	for x, z in pads:
+		if all(np.hypot(x - a, z - b) > 45 for a, b in done):
+			top = pad(top, x, z, 22)
+			done.append((x, z))
+	vx, vz, vr = P.VILLAGE
+	d = np.hypot((X - vx) / 1.7, Z - vz)
+	k = smooth(vr * 1.9, vr * 0.8, d)
+	base = np.median(top[d < vr])
+	top = top * (1 - k) + (base + (Z - vz) * 0.045 + 0.5 * fbm(X, Z, 90, 91, 2)) * k
+	for name, color, half, pts in P.PISTES:
+		l = round_line(pts, 24)
+		l = route(top, l, half)
+		s = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(l, axis=0).T))])
+		wide = nd.gaussian_filter(top, 5)
+		y = sample(wide, l[:, 0], l[:, 1], P.X0, P.Z0, P.CELL)
+		# never uphill, cutting as much as it fills, and no sudden walls
+		y = 0.5 * (np.minimum.accumulate(y) + np.maximum.accumulate(y[::-1])[::-1])
+		y = nd.gaussian_filter1d(y, 3.2, mode="nearest") - np.arange(len(y)) * 0.004
+		# rolls and drops on the way, more of them the harder the run
+		roll = {"blue": 0.55, "red": 1.0, "black": 1.35}[color]
+		y += roll * (0.9 * noise(s, s * 0 + half, 44, 131) + 0.5 * noise(s, s * 0 + half, 19, 133)) * smooth(0, 60, s) * smooth(s[-1], s[-1] - 80, s)
+		# and built rollers where it runs straight: ride over them, or off them
+		way = np.unwrap(np.arctan2(np.gradient(l[:, 0]), -np.gradient(l[:, 1])))
+		bend = nd.maximum_filter1d(np.abs(np.gradient(way, s)), 9)
+		high = {"blue": 0.75, "red": 1.15, "black": 1.5}[color]
+		mark = 95.0
+		while mark < s[-1] - 110:
+			near = np.abs(s - mark) < 34
+			t = s[near][np.argmin(bend[near])]
+			y += table(s, [t - 13, high * (0.8 + 0.4 * rng.random()), 13, 3, 27])
+			i = int(np.searchsorted(s, t))
+			info["lips"].append([round(float(v), 2) for v in (l[i, 0], l[i, 1], np.sin(way[i]), -np.cos(way[i]), half * 0.8)])
+			mark = t + {"blue": 150, "red": 118, "black": 100}[color]
+		dist, at, total, side = along(l, X, Z, 60)
+		prof = np.interp(at, s, y)
+		w = half * (1 + 0.18 * noise(at, at * 0, 70, 101))
+		k = smooth(w + 22, w - 1, dist) * smooth(15, 34, d_course)
+		tilt = np.clip(wide - prof, -9, 9) * (0.25 + 0.6 * smooth(0, w * 1.2, dist))
+		top = top * (1 - k) + (prof + tilt) * k
+		groomed = np.maximum(groomed, smooth(w + 1.5, w - 1.0, dist) * (d_course > 18))
+		info["pistes"].append({"name": name, "color": color, "half": half, "line": [[round(float(a), 1), round(float(b), 1)] for a, b in l[::3]]})
+	# jumps: each on its own straight, groomed ramp
+	for line_, js, half in ((P.PARK, P.JUMPS, 9.0), (P.BIG_AIR, [P.BIG_JUMP], 10.0)):
+		s = np.arange(0, np.hypot(line_[1][0] - line_[0][0], line_[1][1] - line_[0][1]) + 60, 4.0)
+		way = np.array(line_[1], float) - line_[0]
+		way /= np.hypot(*way)
+		l = np.array(line_[0]) + s[:, None] * way
+		y = sample(nd.gaussian_filter(top, 8), l[:, 0], l[:, 1], P.X0, P.Z0, P.CELL)
+		y = nd.gaussian_filter1d(y, 9, mode="nearest")
+		fit = np.polyfit(s, y, 2)
+		y = 0.35 * y + 0.65 * np.polyval(fit, s)
+		dist, at, total, side = along(l, X, Z, 50)
+		k = smooth(half + 24, half + 1, dist)
+		prof = np.interp(at, s, y)
+		k *= smooth(0, 12, at) * smooth(total, total - 24, at)
+		top = top * (1 - k) + prof * k
+		groomed = np.maximum(groomed, smooth(half + 1.5, half - 1.0, dist) * (k > 0.9))
+		shape = sum(table(at, j) for j in js)
+		for j in js:
+			q = np.array(line_[0]) + (j[0] + j[2]) * way
+			info["lips"].append([round(float(v), 2) for v in (q[0], q[1], way[0], way[1], half * 0.62)])
+		top += shape * smooth(half * 0.62 + 2.6, half * 0.62, dist) * k
+	# the cross, exactly, then the hill eased into it
+	cx0, cz0 = float(c["x0"]), float(c["z0"])
+	ch, cp = c["h"], c["past"]
+	inside = (X > cx0 + 1) & (X < cx0 + ch.shape[1] - 2) & (Z > cz0 + 1) & (Z < cz0 + ch.shape[0] - 2)
+	hc = np.zeros(h.shape); pc = np.full(h.shape, 40.0)
+	hc[inside] = sample(ch, X[inside], Z[inside], cx0, cz0, 1.0)
+	pc[inside] = sample(cp, X[inside], Z[inside], cx0, cz0, 1.0)
+	on = pc <= 13.9
+	out_d = nd.distance_transform_edt(~on) * P.CELL
+	# past the built corridor carry its height on along the hill's own slope, fading into the mountain
+	rest = np.where(on, hc - Z * 0.31, 0.0)
+	carry = np.zeros(h.shape); got = np.zeros(h.shape)
+	for sig in (3, 8, 20, 45):
+		m = nd.gaussian_filter(on.astype(float), sig)
+		v = nd.gaussian_filter(rest, sig) / np.maximum(m, 1e-9)
+		t = np.clip(m / 0.02, 0, 1) * (1 - got)
+		carry += v * t; got += t
+	carry = nd.gaussian_filter(carry + (1 - got) * v, 2) + Z * 0.31
+	k = smooth(105, 4, out_d)
+	top = top * (1 - k) + carry * k
+	m = smooth(13.9, 10.0, pc)
+	top = top * (1 - m) + hc * m
+	groomed = np.where(pc < 1.0, 1.0, groomed * smooth(4, 20, out_d + pc))
+	print("built")
+	built = np.maximum(groomed, k)
+
+	# --- what the ground is
+	gz, gx = np.gradient(top, P.CELL)
+	steep = np.hypot(gx, gz)
+	bare = np.clip(smooth(0.55, 0.12, depth), 0, 1) * smooth(0.55, 0.85, steep)
+	bare = np.maximum(bare, smooth(1.15, 1.5, steep + 0.18 * noise(X, Z, 6, 111)))
+	bare *= smooth(0.5, 0.0, built) * (1 - lake)
+	powder = smooth(0.2, 1.6, depth) * smooth(0.95, 0.6, steep) * (0.55 + 0.45 * smooth(-0.1, 0.5, lee))
+	icy = near_ridge * alt * smooth(0.15, -0.25, lee)
+	powder = np.clip(powder * (1 - 0.8 * icy), 0, 1) * (1 - groomed) * (1 - lake)
+
+	# --- trees: larch and spruce in woods, thinner with height, none where people or avalanches pass
+	line_ = 150 + 55 * fbm(X, Z, 420, 121, 2)              # the tree line
+	wood = smooth(line_, line_ - 230, top)
+	patch = fbm(X, Z, 170, 123, 3)
+	wood = np.clip(wood * smooth(-0.10, 0.12, patch), 0, 1)
+	wood *= smooth(0.92, 0.62, steep) * smooth(3, 9, out_d)
+	clear = nd.distance_transform_edt(groomed < 0.3) * P.CELL
+	wood *= smooth(5, 14, clear)
+	for name, a, b in P.LIFTS:
+		dist, at, total, side = along([a, b], X, Z, 30)
+		wood *= smooth(8, 14, dist)
+	for x, z in pads:
+		wood *= smooth(34, 60, np.hypot(X - x, Z - z))
+	wood *= smooth(1.0, 1.5, np.hypot((X - vx) / 1.7, Z - vz) / vr)
+	gully = smooth(1.0, -1.5, nd.gaussian_filter(top, 14) - nd.gaussian_filter(top, 3))   # creeks stay open
+	wood *= 0.25 + 0.75 * gully
+	trees = []
+	cell = 5.2
+	gxs, gzs = np.meshgrid(np.arange(P.X0 + 8, -P.X0 - 8, cell), np.arange(P.Z0 + 8, P.Z0 + P.NZ * P.CELL - 8, cell))
+	tx = gxs.ravel() + rng.uniform(-2.2, 2.2, gxs.size)
+	tz = gzs.ravel() + rng.uniform(-2.2, 2.2, gxs.size)
+	keep = rng.random(tx.size) < sample(wood, tx, tz, P.X0, P.Z0, P.CELL) ** 1.3 * 0.72
+	tx, tz = tx[keep], tz[keep]
+	ty = sample(top, tx, tz, P.X0, P.Z0, P.CELL)
+	high = smooth(-500, 170, ty)
+	tall = (13.5 - 7.0 * high) * rng.uniform(0.62, 1.25, tx.size)
+	print("trees", tx.size)
+	# --- loose rocks, under walls and on the noses
+	rocky = smooth(0.02, 0.25, nd.gaussian_filter(bare, 7)) * (1 - bare) * smooth(1.1, 0.8, steep) * smooth(0.3, 0.0, built)
+	rx = rng.uniform(P.X0 + 8, -P.X0 - 8, 60000); rz = rng.uniform(P.Z0 + 8, P.Z0 + P.NZ * P.CELL - 8, 60000)
+	keep = rng.random(rx.size) < sample(rocky, rx, rz, P.X0, P.Z0, P.CELL) * 0.55 + 0.004 * (sample(powder, rx, rz, P.X0, P.Z0, P.CELL) > 0.5)
+	rx, rz = rx[keep], rz[keep]
+	rs = 0.7 + 2.6 * rng.random(rx.size) ** 3
+	print("rocks", rx.size)
+
+	# --- light
+	sun = sun_seen(top.astype(np.float64), P.CELL, SUN[0] / np.hypot(SUN[0], SUN[2]), SUN[2] / np.hypot(SUN[0], SUN[2]), SUN[1] / np.hypot(SUN[0], SUN[2]), 0.05)
+	sky = sky_seen(top.astype(np.float64), P.CELL)
+	i, j = np.round((tx - P.X0) / P.CELL).astype(int), np.round((tz - P.Z0) / P.CELL).astype(int)
+	under = np.zeros(h.shape); np.add.at(under, (j, i), 1.0)
+	sky *= 1 - 0.45 * np.clip(nd.gaussian_filter(under, 1.6) * 9, 0, 1)          # the woods are dark at their feet
+	print("light")
+
+	# --- the far country: 32 m, with this mountain's real shape inside
+	rough = (ridged(bx + 200 * fbm(bx, bz, 1500, 3), bz, 1700, 21) - 0.45) * 330 + (ridged(bx, bz, 520, 23, 3) - 0.45) * 60
+	d_in = np.maximum(np.abs(bx) - 1536, np.maximum(P.Z0 - bz, bz - (P.Z0 + P.NZ * P.CELL)))
+	away = smooth(40, 900, d_in)
+	valley = smooth(-560, -300, big)
+	mine = sample(nd.gaussian_filter(top, 5), bx, bz, P.X0, P.Z0, P.CELL)
+	far = nd.gaussian_filter(big, 0.8) + rough * away * (0.08 + 0.92 * valley)
+	edge = smooth(320, 0, np.maximum(d_in, 0))
+	far = far * (1 - edge) + (mine + (far - far)) * edge
+	fy = far.astype(np.float64).copy()
+	erode(fy, 60000, 5, 2, 0.3, away)
+	fsun = sun_seen(fy, FARC, SUN[0] / np.hypot(SUN[0], SUN[2]), SUN[2] / np.hypot(SUN[0], SUN[2]), SUN[1] / np.hypot(SUN[0], SUN[2]), 0.08)
+
+	save(top, gx, gz, sun, sky, bare, powder, groomed, icy, lake, wood, tx, tz, tall, rx, rz, rs, fy, fsun, info, ground)
+
+
+def webp(name, a):
+	Image.fromarray(a).save(os.path.join(OUT, name), "WEBP", lossless=True, quality=100, method=1 if "--fast" in sys.argv else 6, exact=True)
+
+
+def save(top, gx, gz, sun, sky, bare, powder, groomed, icy, lake, wood, tx, tz, tall, rx, rz, rs, fy, fsun, info, ground):
+	low = float(np.floor(top.min())) - 2
+	q = np.round((top - low) * 256).astype(np.uint32)      # 4 mm steps in 24 bits
+	webp("height.bin", np.stack([q & 255, (q >> 8) & 255, q >> 16], 2).astype(np.uint8))
+	b = lambda a: np.clip(np.round(a * 255), 0, 255).astype(np.uint8)
+	enc = lambda g: b(g / (1 + np.abs(g)) * 0.5 + 0.5)
+	webp("light.bin", np.stack([enc(gx), enc(gz), b(sun), b(sky)], 2))
+	webp("ground.bin", np.stack([b(bare), b(powder), b(groomed), b(np.maximum(icy * 0.8, lake))], 2))
+	# lowest and highest of every 32 m block, to know what the camera can see
+	n = int(32 / P.CELL)
+	pad = np.pad(top, ((0, 1), (0, 1)), mode="edge")
+	lo = np.stack([np.stack([[f(pad[j:j + n + 1, i:i + n + 1]) for f in (np.min, np.max)] for i in range(0, P.NX, n)]) for j in range(0, P.NZ, n)])
+	lo.astype("<f4").tofile(os.path.join(OUT, "bounds.bin"))
+	things = np.concatenate([
+		np.stack([tx, tz, tall], 1), np.stack([rx, rz, rs], 1)]).astype("<f4")
+	things.tofile(os.path.join(OUT, "things.bin"))
+	gz, gx = np.gradient(fy, FARC)
+	x, z = grid(*FAR0, FARC, FARN, FARN)
+	fwood = smooth(230, -40, fy + 120 * fbm(x, z, 900, 151, 3)) * smooth(-0.25, 0.2, fbm(x, z, 520, 153, 4)) * smooth(0.85, 0.6, np.hypot(gx, gz)) * smooth(0.10, 0.2, np.hypot(gx, gz))
+	q = np.round((fy + 1000) * 16).astype(int)
+	np.stack([q & 255, q >> 8, b(fwood), b(fsun)], 2).astype(np.uint8).tofile(os.path.join(OUT, "far.bin"))
+	info.update({"x0": P.X0, "z0": P.Z0, "cell": P.CELL, "nx": P.NX, "nz": P.NZ, "low": low, "trees": int(tx.size), "rocks": int(rx.size),
+		"far": {"x0": FAR0[0], "z0": FAR0[1], "n": FARN, "cell": FARC},
+		"lifts": [{"name": n, "bottom": [a[0], a[1]], "top": [b_[0], b_[1]]} for n, a, b_ in P.LIFTS],
+		"village": list(P.VILLAGE), "park": {"line": P.PARK, "jumps": P.JUMPS}, "big_air": {"line": P.BIG_AIR, "jump": P.BIG_JUMP},
+		"slide": {"line": P.SLIDE}, "lake": list(P.LAKE), "summit": list(P.SUMMIT), "sun": [float(v) for v in SUN]})
+	json.dump(info, open(os.path.join(OUT, "mountain.json"), "w"), ensure_ascii=False, separators=(",", ":"))
+	np.savez(TMP + "/out.npz", top=top, sun=sun, sky=sky, bare=bare, powder=powder, groomed=groomed, wood=wood, tx=tx, tz=tz)
+	for f in sorted(os.listdir(OUT)):
+		print(f, os.path.getsize(os.path.join(OUT, f)))
+
+
+main()

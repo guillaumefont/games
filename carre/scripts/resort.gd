@@ -1,0 +1,382 @@
+class_name Resort
+extends Node3D
+## What people built on the mountain: the lifts, the village, and the poles along the runs.
+
+const PACE := 5.0                     # the cable (m/s)
+const GAP := 26.0                     # between two chairs
+const BOARD := 13.0                   # ride this close to a bottom station to get on
+const COLORS := {"blue": Color("2f6fe0"), "red": Color("e0453a"), "black": Color("1d2026")}
+
+class Lift:
+	var name := ""
+	var bottom := Vector3.ZERO
+	var top := Vector3.ZERO
+	var line := PackedVector3Array()  # the cable's middle, bottom to top
+	var far := PackedFloat32Array()   # metres along it at each point
+	var length := 0.0
+	var across := Vector3.RIGHT
+	var chairs: MultiMesh
+	var ridden := -1.0                # how far up the rider's own chair is, when there is one
+	var node: MultiMeshInstance3D
+
+	func at(d: float) -> Vector3:
+		var i := clampi(far.bsearch(d) - 1, 0, line.size() - 2)
+		return line[i].lerp(line[i + 1], clampf((d - far[i]) / (far[i + 1] - far[i]), 0.0, 1.0))
+
+var mountain: Mountain
+var lifts: Array[Lift] = []
+var _steel := _plain(Color("5b6672"), 0.5)
+var _t := 0.0
+
+
+static func _plain(c: Color, rough := 0.85) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.roughness = rough
+	return m
+
+
+func setup(m: Mountain) -> void:
+	mountain = m
+	var chair := _chair()
+	for l in m.info.lifts:
+		_lift(l, chair)
+	_poles()
+	_lips()
+	_village()
+
+
+# --- lifts
+
+func _lift(d: Dictionary, chair: Mesh) -> void:
+	var l := Lift.new()
+	l.name = d.name
+	l.bottom = mountain.on(d.bottom[0], d.bottom[1])
+	l.top = mountain.on(d.top[0], d.top[1])
+	var flat := Vector3(l.top.x - l.bottom.x, 0, l.top.z - l.bottom.z)
+	l.across = flat.normalized().cross(Vector3.UP)
+	# towers where the cable would touch the snow, and at least every 130 m
+	var n := int(flat.length() / 10.0)
+	var heads := [l.bottom + Vector3(0, 5.2, 0)]
+	var last := 0
+	for i in range(1, n + 1):
+		var must := i == n
+		if not must:
+			var a: Vector3 = heads[-1]
+			var p := l.bottom + flat * (i + 1.0) / n
+			var b := mountain.on(p.x, p.z) + Vector3(0, 10.5, 0)
+			for k in range(last + 1, i + 1):
+				var q := l.bottom + flat * float(k) / n
+				if a.lerp(b, float(k - last) / (i + 1 - last)).y - mountain.height(q.x, q.z) < 7.0:
+					must = true
+					break
+			must = (must and i - last >= 4) or i - last >= 13
+		if must:
+			var p := l.bottom + flat * float(i) / n
+			heads.append(mountain.on(p.x, p.z) + Vector3(0, 5.2 if i == n else 10.5, 0))
+			last = i
+	var towers := heads.slice(1, -1)
+	_towers(towers, l.across)
+	for i in heads.size() - 1:
+		var a: Vector3 = heads[i]
+		var b: Vector3 = heads[i + 1]
+		var sag := a.distance_to(b) * 0.018
+		for k in 8:
+			var t := k / 8.0
+			l.line.append(a.lerp(b, t) - Vector3(0, 4.0 * sag * t * (1.0 - t), 0))
+	l.line.append(heads[-1])
+	l.far.append(0.0)
+	for i in range(1, l.line.size()):
+		l.far.append(l.far[-1] + l.line[i].distance_to(l.line[i - 1]))
+	l.length = l.far[-1]
+	_cable(l)
+	_station(l.bottom, l.across, true)
+	_station(l.top, l.across, false)
+	l.chairs = MultiMesh.new()
+	l.chairs.transform_format = MultiMesh.TRANSFORM_3D
+	l.chairs.mesh = chair
+	l.chairs.instance_count = int(l.length / GAP) * 2
+	l.node = MultiMeshInstance3D.new()
+	l.node.multimesh = l.chairs
+	l.node.material_override = _painted()
+	l.node.custom_aabb = AABB(l.bottom, Vector3.ZERO).expand(l.top).grow(60.0)
+	add_child(l.node)
+	lifts.append(l)
+	_run(l)
+
+
+static func _painted() -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.roughness = 0.7
+	return m
+
+
+func _towers(at: Array, across: Vector3) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	box(st, Vector3(0, -6.5, 0), Vector3(0.55, 13.0, 0.55), Color("6b7681"))
+	box(st, Vector3(0, 0.15, 0), Vector3(6.2, 0.35, 0.5), Color("59636e"))
+	for x: float in [-2.6, 2.6]:
+		box(st, Vector3(x, -0.1, 0), Vector3(0.25, 0.35, 2.6), Color("2f363d"))
+	box(st, Vector3(0, 0.42, 0), Vector3(5.6, 0.16, 0.6), Color(0.92, 0.95, 1.0))      # snow on the arm
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = st.commit()
+	mm.instance_count = at.size()
+	for i in at.size():
+		mm.set_instance_transform(i, Transform3D(Basis(across, Vector3.UP, across.cross(Vector3.UP)), at[i]))
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.material_override = _painted()
+	add_child(mi)
+
+
+func _cable(l: Lift) -> void:
+	for side: float in [-2.6, 2.6]:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+		for p in l.line:
+			st.set_normal(Vector3.UP)
+			st.add_vertex(p + l.across * side + Vector3(0, 0.05, 0))
+			st.set_normal(Vector3.UP)
+			st.add_vertex(p + l.across * side - Vector3(0, 0.05, 0))
+		var mi := MeshInstance3D.new()
+		mi.mesh = st.commit()
+		var m := _plain(Color("1c2127"))
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+
+
+## A four-seat chair hanging from (0, 0, 0), looking along +z.
+static func _chair() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var steel := Color("4a545f")
+	box(st, Vector3(0, -1.35, 0.0), Vector3(0.09, 2.7, 0.09), steel)
+	box(st, Vector3(0, -1.55, -0.15), Vector3(2.1, 0.08, 0.08), steel)
+	for x: float in [-1.05, 1.05]:
+		box(st, Vector3(x, -2.15, -0.12), Vector3(0.07, 1.2, 0.07), steel)
+	box(st, Vector3(0, -2.72, 0.12), Vector3(2.1, 0.12, 0.55), Color("c8402f"))
+	box(st, Vector3(0, -2.35, -0.18), Vector3(2.1, 0.62, 0.10), Color("c8402f"))
+	return st.commit()
+
+
+func _station(p: Vector3, across: Vector3, low: bool) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var back := -1.0 if low else 1.0           # the house stands behind the wheel, away from the line
+	for x: float in [-2.2, 2.2]:
+		box(st, Vector3(x * 0.4, 2.2, back * 2.0), Vector3(0.6, 6.0, 0.6), Color("5a646f"))
+	box(st, Vector3(0, 5.9, back * 0.8), Vector3(4.0, 1.5, 6.4), Color("e8ecef"))
+	box(st, Vector3(0, 5.5, back * 0.8), Vector3(4.1, 0.35, 6.5), Color("d63c36"))
+	box(st, Vector3(0, 6.8, back * 0.8), Vector3(4.2, 0.35, 6.6), Color(0.93, 0.96, 1.0))
+	house(st, Transform3D(Basis.IDENTITY, Vector3(9.5, -0.6, back * 2.0)), Vector3(5.0, 3.2, 6.0), Color("7a4d30"), Color("d9d2c6"))
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = _painted()
+	mi.transform = Transform3D(Basis(across, Vector3.UP, across.cross(Vector3.UP)), p)
+	add_child(mi)
+
+
+## The chairs go round: up on the right, down on the left.
+func _run(l: Lift) -> void:
+	var n := l.chairs.instance_count / 2
+	var way := l.across.cross(Vector3.UP) * -1.0
+	var off := fposmod(_t * PACE if l.ridden < 0.0 else l.ridden, GAP)
+	for i in n:
+		var d := i * GAP + off
+		l.chairs.set_instance_transform(i, Transform3D(Basis(-l.across, Vector3.UP, way), l.at(d) + l.across * 2.6))
+		l.chairs.set_instance_transform(n + i, Transform3D(Basis(l.across, Vector3.UP, -way), l.at(l.length - d) - l.across * 2.6))
+
+
+func tick(dt: float, eye: Vector3) -> void:
+	_t += dt
+	for l in lifts:
+		var ab := l.top - l.bottom
+		var k := clampf((eye - l.bottom).dot(ab) / ab.length_squared(), 0.0, 1.0)
+		if eye.distance_to(l.bottom + ab * k) < 420.0:
+			_run(l)
+
+
+## The lift whose queue the rider has come to.
+func at_foot(p: Vector3) -> Lift:
+	for l in lifts:
+		if Vector2(p.x - l.bottom.x, p.z - l.bottom.z).length() < BOARD:
+			return l
+	return null
+
+
+# --- the runs' poles, in their colour
+
+func _poles() -> void:
+	var stick := CylinderMesh.new()
+	stick.top_radius = 0.045
+	stick.bottom_radius = 0.045
+	stick.height = 2.1
+	stick.radial_segments = 6
+	stick.rings = 1
+	for p: Dictionary in mountain.info.pistes:
+		var at := []
+		var line: Array = p.line
+		var walked := 0.0
+		for i in range(1, line.size() - 1):
+			var a := Vector2(line[i - 1][0], line[i - 1][1])
+			var b := Vector2(line[i][0], line[i][1])
+			walked += a.distance_to(b)
+			if walked < 26.0:
+				continue
+			walked = 0.0
+			var side: Vector2 = (b - a).normalized().orthogonal()
+			for s: float in [-1.0, 1.0]:
+				var q: Vector2 = b + side * s * (p.half + 1.5)
+				if mountain.ground(q.x, q.y).b < 0.75:             # not across another run
+					at.append(mountain.on(q.x, q.y) + Vector3(0, 0.8, 0))
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = stick
+		mm.instance_count = at.size()
+		for i in at.size():
+			mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, at[i]))
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		var m := _plain(COLORS[p.color])
+		m.emission_enabled = true
+		m.emission = COLORS[p.color]
+		m.emission_energy_multiplier = 0.35
+		mi.material_override = m
+		add_child(mi)
+
+
+## A blue line across every roller and jump, where the snow falls away: seen in time to lift the thumb.
+func _lips() -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for l: Array in mountain.info.lips:
+		var mid := Vector2(l[0], l[1])
+		var on := Vector2(l[2], l[3])
+		var side := on.orthogonal()
+		for k in 12:
+			var p: Array[Vector3] = []
+			for c: Vector2 in [Vector2(k, -1), Vector2(k + 1, -1), Vector2(k + 1, 1), Vector2(k, 1)]:
+				var q: Vector2 = mid + side * (c.x / 6.0 - 1.0) * l[4] + on * c.y * 0.22
+				p.append(mountain.on(q.x, q.y) + Vector3(0, 0.05, 0))
+			quad(st, p[0], p[1], p[2], p[3], Color("2f6fe0"))
+			quad(st, p[3], p[2], p[1], p[0], Color("2f6fe0"))
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = _painted()
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+
+
+# --- the village
+
+func _village() -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var v: Array = mountain.info.village
+	var mid := Vector2(v[0], v[1])
+	var taken: Array[Vector2] = []
+	var woods := [Color("7a4a2b"), Color("8d5a35"), Color("5f3b26"), Color("9a6a42")]
+	for i in 900:
+		var a := rng.randf_range(0.0, TAU)
+		var p: Vector2 = mid + Vector2(cos(a) * 1.75, sin(a)) * v[2] * sqrt(rng.randf()) + Vector2(0, -25)
+		var clear := absf(p.x - mid.x) > 26.0                       # the street up to the lifts
+		clear = clear and p.y < -1722.0 and mountain.ground(p.x, p.y).b < 0.1
+		for l in lifts:
+			clear = clear and Vector2(l.bottom.x, l.bottom.z).distance_to(p) > 34.0
+		for q in taken:
+			clear = clear and q.distance_to(p) > 21.0
+		if not clear or taken.size() >= 44:
+			continue
+		taken.append(p)
+		var big := rng.randf_range(0.85, 1.35)
+		var turn := snappedf(rng.randf_range(-0.6, 0.6), 0.15) + (PI if rng.randf() < 0.5 else 0.0)
+		var at := mountain.on(p.x, p.y) - Vector3(0, 1.2, 0)
+		house(st, Transform3D(Basis(Vector3.UP, turn), at), Vector3(8.5, 5.6, 10.0) * big, woods[i % 4], Color("e9e2d4"))
+	# the church at the end of the street
+	var c := mountain.on(mid.x + 4.0, mid.y - 95.0) - Vector3(0, 1.0, 0)
+	house(st, Transform3D(Basis.IDENTITY, c), Vector3(9, 7, 17), Color("ddd5c6"), Color("ddd5c6"))
+	var b := Transform3D(Basis.IDENTITY, c + Vector3(0, 0, 10.5))
+	box(st, b * Vector3(0, 8.0, 0), Vector3(4.6, 18.0, 4.6), Color("ddd5c6"))
+	for k in 4:
+		var q := [Vector3(-2.9, 17, -2.9), Vector3(2.9, 17, -2.9), Vector3(2.9, 17, 2.9), Vector3(-2.9, 17, 2.9)]
+		_tri(st, b * q[k], b * Vector3(0, 30, 0), b * q[(k + 1) % 4], Color("4a5a66"))
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = _painted()
+	add_child(mi)
+
+
+static func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, color: Color) -> void:
+	st.set_color(color)
+	st.set_normal((c - a).cross(b - a).normalized())
+	for v in [a, b, c]:
+		st.add_vertex(v)
+
+
+static func quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color) -> void:
+	_tri(st, a, b, c, color)
+	_tri(st, a, c, d, color)
+
+
+static func box(st: SurfaceTool, at: Vector3, size: Vector3, color: Color, t := Transform3D.IDENTITY) -> void:
+	var h := size * 0.5
+	var p := []
+	for i in 8:
+		p.append(t * (at + Vector3(h.x if i & 1 else -h.x, h.y if i & 2 else -h.y, h.z if i & 4 else -h.z)))
+	for f in [[0, 2, 3, 1], [5, 7, 6, 4], [4, 6, 2, 0], [1, 3, 7, 5], [2, 6, 7, 3], [4, 0, 1, 5]]:
+		quad(st, p[f[0]], p[f[1]], p[f[2]], p[f[3]], color)
+
+
+## A chalet: stone below, wood above, a wide roof under thick snow, a balcony and lit windows.
+static func house(st: SurfaceTool, t: Transform3D, s: Vector3, wood: Color, stone: Color) -> void:
+	var w := s.x * 0.5
+	var d := s.z * 0.5
+	var base := s.y * 0.42
+	box(st, Vector3(0, base * 0.5, 0), Vector3(s.x, base, s.z), stone, t)
+	box(st, Vector3(0, (base + s.y) * 0.5, 0), Vector3(s.x + 0.3, s.y - base, s.z + 0.3), wood, t)
+	var ridge := s.y + s.x * 0.30
+	for z: float in [-1.0, 1.0]:                                # gables
+		var a := t * Vector3(-w - 0.15, s.y, z * (d + 0.15))
+		var b := t * Vector3(0, ridge, z * (d + 0.15))
+		var c := t * Vector3(w + 0.15, s.y, z * (d + 0.15))
+		if z > 0.0:
+			_tri(st, a, b, c, wood.darkened(0.1))
+		else:
+			_tri(st, c, b, a, wood.darkened(0.1))
+	for x: float in [-1.0, 1.0]:                                # roof: dark boards, half a metre of snow
+		var slope := (ridge - s.y) / (w + 0.15)
+		var eave := Vector3(x * (w + 1.3), s.y - 1.15 * slope, 0)
+		for k in 2:
+			var up := Vector3(0, 0.12 + 0.55 * k, 0)
+			var z := d + 1.3 - 0.15 * k
+			var e := eave * Vector3(1.0 - 0.02 * k, 1, 1) + up
+			var r := Vector3(0, ridge, 0) + up
+			var color := Color("3d2c22") if k == 0 else Color(0.94, 0.96, 1.0)
+			var q := [Vector3(e.x, e.y, -z), Vector3(r.x, r.y, -z), Vector3(r.x, r.y, z), Vector3(e.x, e.y, z)]
+			var under := Vector3(0, -0.5 if k == 1 else -0.2, 0)
+			if x > 0.0:
+				q.reverse()
+			quad(st, t * q[0], t * q[1], t * q[2], t * q[3], color)
+			quad(st, t * (q[3] + under), t * (q[2] + under), t * (q[1] + under), t * (q[0] + under), color.darkened(0.3))
+			var out: Array = [q[0], q[3]] if x < 0.0 else [q[3], q[0]]
+			for edge in [[Vector3(e.x, e.y, -z), Vector3(e.x, e.y, z)], [Vector3(e.x, e.y, z), Vector3(r.x, r.y, z)], [Vector3(r.x, r.y, -z), Vector3(e.x, e.y, -z)]]:
+				var a: Vector3 = edge[0]
+				var b: Vector3 = edge[1]
+				if x < 0.0:
+					quad(st, t * a, t * b, t * (b + under), t * (a + under), color.darkened(0.12))
+				else:
+					quad(st, t * b, t * a, t * (a + under), t * (b + under), color.darkened(0.12))
+			out.clear()
+	for z: float in [-1.0, 1.0]:
+		box(st, Vector3(0, base + 0.1, z * (d + 0.7)), Vector3(s.x * 0.9, 0.14, 1.1), wood.darkened(0.25), t)
+		box(st, Vector3(0, base + 1.0, z * (d + 1.2)), Vector3(s.x * 0.9, 0.12, 0.08), wood.darkened(0.25), t)
+		for x: float in [-0.28, 0.0, 0.28]:
+			box(st, Vector3(x * s.x, base + (s.y - base) * 0.55, z * (d + 0.17)), Vector3(1.1, 1.3, 0.08), Color(1.0, 0.80, 0.48), t)

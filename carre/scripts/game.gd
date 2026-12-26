@@ -19,6 +19,9 @@ const PUSH_LATE := 0.6        # after this there is nothing left to push for
 const SAVE := "user://carre.json"
 
 var course: Course
+var mountain: Mountain
+var resort: Resort
+var roam: Roam                 # out on the mountain; the rest of this class is the cross
 var race: Race
 var rider: Rider:             # the player's
 	get: return race.mine()
@@ -78,13 +81,20 @@ var _t := 0.0
 func _ready() -> void:
 	get_tree().set_quit_on_go_back(false)
 	course = Course.new()
+	mountain = Mountain.new(course)
 	race = Race.new(course)
 	snow = Snow.new()
 	add_child(snow)
-	snow.setup(course)
+	snow.setup(course, mountain)
 	scenery = Scenery.new()
 	add_child(scenery)
-	scenery.setup(course)
+	scenery.setup(course, mountain)
+	var woods := Woods.new()
+	add_child(woods)
+	woods.setup(mountain)
+	resort = Resort.new()
+	add_child(resort)
+	resort.setup(mountain)
 	for i in Race.SEATS:
 		var b := RiderBody.new()
 		b.seat = i
@@ -97,8 +107,8 @@ func _ready() -> void:
 	sfx = Sfx.new()
 	add_child(sfx)
 	cam = Camera3D.new()
-	cam.near = 0.2
-	cam.far = 900.0
+	cam.near = 0.3
+	cam.far = 9000.0
 	add_child(cam)
 	cam.make_current()
 	net = Net.new()
@@ -111,15 +121,55 @@ func _ready() -> void:
 	hud = Hud.new()
 	add_child(hud)
 	hud.setup(self)
+	roam = Roam.new()
+	add_child(roam)
+	roam.setup(self)
 	_load()
 	if OS.get_environment("CARRE_AUTOPLAY") == "1":
 		autoplay = Bot.new()
 		autoplay.link = 3.0
 		autoplay.jumps = true
 	wait()
-	net.start(Course.stamp())
-	draw_frame(0.0)               # the camera is in place before the first picture
+	if autostart:
+		enter_mountain()
+		roam.draw_frame(0.0)      # the camera is in place before the first picture
+	else:
+		net.start(Course.stamp())
+		draw_frame(0.0)
 	hud.unveil()
+
+
+## The day starts on the summit, nothing in the way (tests and tools of the cross set `autostart` false).
+static var autostart := true
+
+
+func enter_mountain(at := Vector2.INF, way := 0.0, v := 0.0) -> void:
+	state = WAIT
+	hud.root.visible = false
+	net.leave()
+	roam.open(at, way, v)
+
+
+## Through the cross's start flags: its gate, countdown and race.
+func enter_cross() -> void:
+	hud.root.visible = true
+	for b in bodies:
+		b.visible = true
+	net.start(Course.stamp())
+	wait()
+
+
+## Out of the race, onto the mountain from where it left the rider.
+func leave_cross() -> void:
+	if lesson:
+		lesson = null
+		taught = true
+	var at := rider.pos
+	var way := rider.dir
+	if state == WAIT or rider.s < 20.0:
+		enter_mountain(Vector2(-36, 4), 0.0, 3.0)       # beside the gate, not back through it
+	else:
+		enter_mountain(Vector2(at.x, at.z), way, minf(rider.speed, 8.0))
 
 
 ## Back to the top, standing at the start.
@@ -309,7 +359,7 @@ func _finish() -> void:
 func _save() -> void:
 	var f := FileAccess.open(SAVE, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"best": best, "track": Course.stamp(), "goofy": goofy, "pumps": good_pumps, "coached": taught}))
+		f.store_string(JSON.stringify({"best": best, "track": Course.stamp(), "goofy": goofy, "pumps": good_pumps, "coached": taught, "ridden": roam.learnt, "medals": roam.tasks.pack()}))
 
 
 ## Regular (left foot in front) or goofy (right foot).
@@ -331,6 +381,9 @@ func _load() -> void:
 			goofy = bool(d.get("goofy", false))
 			taught = bool(d.get("coached", false))
 			good_pumps = int(d.get("pumps", 0))
+			roam.learnt = int(d.get("ridden", 0))
+			if d.get("medals") is Dictionary:
+				roam.tasks.unpack(d.medals)
 			if int(d.get("track", 0)) == Course.stamp():
 				best = float(d.get("best", 0.0))
 
@@ -348,19 +401,23 @@ func _unhandled_input(e: InputEvent) -> void:
 		else:
 			_touches.erase(e.index)
 			_order.erase(e.index)
-			if _order.is_empty() and state == RUN:
+			if _order.is_empty() and (state == RUN or roam.active):
 				_lifted = true
 	elif e is InputEventScreenDrag and _touches.has(e.index):
 		_touches[e.index] = e.position
 	elif e is InputEventKey and e.pressed and not e.echo:
 		match e.physical_keycode:
 			KEY_SPACE, KEY_UP, KEY_W:
-				if state == RUN:
+				if state == RUN or roam.active:
 					_hop_key = true
 				elif state == WAIT:
 					_dropped = true
 			KEY_R:
-				wait()
+				if not roam.active:
+					wait()
+			KEY_M:
+				if roam.active:
+					roam.hud._map_button.pressed.emit()
 			KEY_LEFT, KEY_RIGHT, KEY_A, KEY_D:
 				if state == WAIT:
 					_dropped = true
@@ -368,13 +425,36 @@ func _unhandled_input(e: InputEvent) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		if state == WAIT:
+		if roam.active and roam.state == Roam.MAP:
+			roam.close_map()
+		elif roam.active:
 			get_tree().quit()
+		elif state == WAIT:
+			leave_cross()
 		else:
 			wait()
 	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		_touches.clear()
 		_order.clear()
+
+
+## The thumb came up (or the jump key went down) since this was last asked.
+func take_lift() -> bool:
+	var was := _lifted or _hop_key
+	_lifted = false
+	_hop_key = false
+	return was
+
+
+## And: it came down.
+func take_drop() -> bool:
+	var was := _dropped
+	_dropped = false
+	return was
+
+
+func keyed() -> bool:
+	return [KEY_LEFT, KEY_RIGHT, KEY_A, KEY_D].any(Input.is_physical_key_pressed)
 
 
 func thumb_down() -> bool:
@@ -463,6 +543,9 @@ func steer_thumb() -> float:
 # --- each frame
 
 func _process(dt: float) -> void:
+	if roam.active:
+		roam.frame(dt)
+		return
 	hurry = maxf(hurry - dt, 0.0)
 	if lesson:
 		lesson.frame(dt)
@@ -489,7 +572,7 @@ func _process(dt: float) -> void:
 
 
 func step() -> void:
-	if state == WAIT or state == COUNT:
+	if roam.active or state == WAIT or state == COUNT:
 		return
 	for i in Race.SEATS:
 		_from[i] = race.riders[i].pos
@@ -537,7 +620,7 @@ func step() -> void:
 	if rider.down > Rider.DOWN_TIME - 0.001 and _caught <= STEP:
 		_shake = 1.0
 		_vibrate(80)
-	_feel(STEP)
+	_rumble_step(rider, STEP)
 	if state == RUN and not lesson:
 		line.append(Vector3(rider.s, rider.u, 1.0 if rider.air else 0.0))
 		if race.out[race.me]:
@@ -567,7 +650,7 @@ func _vibrate(ms: int, hard := 0.5) -> void:
 
 
 ## The snow under the board, felt: a fine buzz that quickens with speed and hardens with the edge.
-func _feel(dt: float) -> void:
+func _rumble_step(rider: Rider, dt: float) -> void:
 	if rider.air or rider.down > 0.0 or rider.speed < 6.0:
 		return
 	_rumble -= dt * lerpf(4.0, 11.0, clampf(rider.speed / 26.0, 0.0, 1.0))
@@ -584,6 +667,7 @@ func draw_frame(dt: float) -> void:
 	var k := clampf(_acc / STEP, 0.0, 1.0)
 	var at := _from[race.me].lerp(rider.pos, k)
 	snow.draw(at)
+	resort.tick(dt, cam.position)
 	for i in Race.SEATS:
 		# the board runs inside the line it presses
 		var r := race.riders[i]
@@ -591,6 +675,8 @@ func draw_frame(dt: float) -> void:
 		bodies[i].goofy = race.goofy[i]
 		bodies[i].pose(r, _from[i].lerp(r.pos, k) - r.normal() * sink, 0.0)
 	_camera(at, dt)
+	snow.ahead = Vector2(sin(_look), -cos(_look))
+	snow.look(cam)
 	for i in Race.SEATS:              # nobody's back fills the picture
 		bodies[i].visible = i == race.me or not race.solo and bodies[i].position.distance_to(cam.position) > 5.2
 	hud.refresh(dt)
