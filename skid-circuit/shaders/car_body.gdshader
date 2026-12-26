@@ -31,6 +31,8 @@ uniform vec4 bake_rect = vec4(0.0, 0.0, 1.0, 1.0);
 uniform float baked = 0.0;
 uniform sampler2D cloud_tex : repeat_enable, filter_linear_mipmap;
 uniform float clouds = 0.0;
+const vec3 MOON = vec3(0.15, 0.22, 0.42);  // how much of its colour the moon shows, on the screen's scale
+const float NIGHT_LAMPS = 0.9;
 // 1: exactly the menus' flat picture of the car (pictures.gd through car_paint.gdshader), in no light at all: the race's
 // intro puts the 3D car in the flat one's place, then eases it into the circuit's light (View3D._sync_cars)
 uniform float menu_look = 0.0;
@@ -99,29 +101,35 @@ void fragment() {
 		vec3 c = OUTPUT_IS_SRGB && painted > 0.5 ? col * col : col;
 		c = mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, VIVID) * BRIGHT + 0.012;  // nothing outdoors is pure black
 		float low_down = mix(0.55, 1.0, smoothstep(0.15, 0.95, at.y));  // less sky reaches the sills than the roof
-		if (night_on > 0.0) {
-			col = screen(c * low_down);
-			ALBEDO = col;
-			EMISSION = col * texture(night_tex, clamp(luv, vec2(0.0), vec2(1.0))).rgb * night_on;
-		} else {
-			vec3 n = normalize(world_n);
-			float sun = 1.0;
-			vec3 sky = vec3(1.0);
-			if (baked > 0.5) {
-				vec2 uv = (wp.xz + sun_throw * wp.y - bake_rect.xy) / bake_rect.zw;
-				float low = 1.0 - smoothstep(1.8, 3.0, wp.y);  // up on a bridge only the clouds reach it
-				sun = mix(1.0, min(texture(sun_tex, uv).r * 1.25, 1.0), low);
+		vec3 n = normalize(world_n);
+		float sun = 1.0;  // the moon's by night: it stands where the sun does by day
+		vec3 sky = vec3(1.0);
+		if (baked > 0.5) {
+			vec2 uv = (wp.xz + sun_throw * wp.y - bake_rect.xy) / bake_rect.zw;
+			float low = 1.0 - smoothstep(1.8, 3.0, wp.y);  // up on a bridge only the clouds reach it
+			sun = mix(1.0, min(texture(sun_tex, uv).r * 1.25, 1.0), low);
+			if (night_on <= 0.0) {
 				vec3 s = textureLod(sky_tex, uv, 2.0).rgb;
 				sky = mix(vec3(1.0), s * s * SKY_TOP, low);
 			}
+		}
+		// as strong on a flat roof as on the road, more on what faces the sun, none on what turns away
+		float facing = clamp(dot(n, vec3(-sun_throw.x, 1.0, -sun_throw.y) * 1.3) - 0.3, 0.0, 1.4);
+		if (night_on > 0.0) {
+			// lamps, headlights and the car's own glow from above, least on its sides, and a blue moon with the
+			// trees' shadows in it (Guillaume, 2026-12-26, at night: "Don't see the car color change")
+			vec3 lamps = texture(night_tex, clamp(luv, vec2(0.0), vec2(1.0))).rgb;
+			lamps *= mix(0.45, 1.0, clamp(n.y, 0.0, 1.0)) * NIGHT_LAMPS;
+			ALBEDO = vec3(0.0);
+			EMISSION = screen(c * low_down) * (lamps + MOON * facing * sun);
+			AO = 0.0;
+		} else {
 			if (clouds > 0.0) {
 				sun *= 1.0 - clouds * smoothstep(0.5, 0.68, textureLod(cloud_tex, wp.xz / 260.0 - TIME * vec2(0.017, 0.011), 0.0).r);
 			}
 			vec3 amb = shade * sky * mix(bounce, vec3(1.35), 0.5 + 0.5 * n.y);
 			amb *= low_down;
 			sun = 0.15 + 0.85 * sun;  // a little less shade than the road takes, so the car stands out
-			// as strong on a flat roof as on the road, more on what faces the sun, none on what turns away
-			float facing = clamp(dot(n, vec3(-sun_throw.x, 1.0, -sun_throw.y) * 1.3) - 0.3, 0.0, 1.4);
 			vec3 dim = screen(c * amb);
 			EMISSION = dim;
 			ALBEDO = screen(c * (amb + (1.0 - shade) * sunlight * facing * sun)) - dim;  // what the sun brings (light())
