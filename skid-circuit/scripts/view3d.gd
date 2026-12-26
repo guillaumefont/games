@@ -835,6 +835,8 @@ func _ice_mat(st: SurfaceTool, kind: String, order: int) -> ShaderMaterial:
 	if world.night:
 		m.set_shader_parameter("night_tex", world.night.light_map())
 		m.set_shader_parameter("night_on", 1.0)
+	elif bake:
+		bake.set_clouds(m, world)
 	_mesh_node(st, m, false)
 	return m
 
@@ -857,6 +859,7 @@ render_mode unshaded, cull_disabled, depth_draw_never;
 #ifdef FLOOR
 """ + RICH_GROUND + """
 #endif
+""" + Bake.CLOUD + """
 uniform sampler2D pic : source_color, filter_linear;
 uniform sampler2D night_tex : filter_linear;
 uniform float night_on = 0.0;
@@ -876,6 +879,7 @@ void vertex() {
 void fragment() {
 	vec2 nuv = clamp(vec2(dot(at, night_u), dot(at, night_v)), vec2(0.0), vec2(1.0));
 	vec3 l = mix(vec3(1.0), texture(night_tex, nuv).rgb, night_on);
+	l *= dimmed(cloud_sun(at.xy));
 	vec3 c = pow(COLOR.rgb, vec3(2.2));
 #ifndef VAULT
 	vec3 p = texture(pic, clamp(vec2(dot(at, deck_u), dot(at, deck_v)), vec2(0.0), vec2(1.0))).rgb;
@@ -884,7 +888,7 @@ void fragment() {
 	c = rich_ground(p, at.xy) * sun_tint * mix(vec3(1.0), vec3(0.62, 0.86, 1.0), deep);
 	ROUGHNESS = 1.0;
 	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);  // lit as the ground is
-	ALBEDO = c * (1.0 - night_on);
+	ALBEDO = c * (1.0 - night_on) * dimmed(cloud_sun(at.xy));
 	EMISSION = c * l * night_on;
 #endif
 #ifdef ROAD

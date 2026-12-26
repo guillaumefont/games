@@ -589,12 +589,14 @@ supersedes the notes above on `design.py`, `shapes3d.py`, `car_shapes.gd`, `_sho
     theme's `shade`; `DEEPER`, `BOUNCE` and `relief` in bake.py only need `--compose`.
   - Night must not change where things stand (a lamp takes a tree's place, the other trees stay): one bake, both.
   - The phones' renderer does its sums on screen (sRGB) colours: go through `share()` in the shaders.
-- **A circuit's own mood** (Guillaume, 2026-12-26, on Circuit Superstars' "atmospheric lighting": "What can we do in
-  that regard that is cheap at runtime"). Harbour Hook only so far: `mood` in its `tracks.gd` entry goes over its theme
-  (the dirt version drops it). `canopy`: the share of the lap under tall trees that only the bake sees (`canopy()` in
-  bake.py), so more shade costs nothing in the game; it never falls near a bridge, which is lit live. `sunlight`,
-  `shade`, `glow`: its light's colours. `clouds`: soft shadows sliding over the map (`Bake.CLOUD`, one texture read;
-  by day only). There cars darken in the shade too (`Bake.set_car`), less than the road so they stand out.
+- **A light of its own for every circuit** (Guillaume, 2026-12-26, on Circuit Superstars' "atmospheric lighting": "What
+  can we do in that regard that is cheap at runtime"; Harbour Hook first, then "Yes, and every circuit").
+  `World.MOODS`, by circuit (its dirt version has one too), goes over the theme. `canopy`: the share of the lap in the
+  shade of tall trees that only the bake sees (`canopy()` in bake.py), so more shade costs nothing in the game; leaf
+  crowns hang over the road, other kinds (`casts`: pines on snow, acacias in the desert) stand beside it, and none falls
+  near a bridge, which is lit live. `sunlight`, `shade`, `glow`: its light's colours. `clouds`: soft shadows sliding
+  over the map (`Bake.CLOUD`, one texture read; by day only). Cars darken in the shade too (`Bake.set_car`), less than
+  the road so they stand out. A new circuit needs its own entry; one with no `clouds` keeps its cars at full light.
 - **Denser vegetation** (Guillaume, 2026-12-24: "How about denser vegetation"). Trees stand 5 m apart (was 6.2) in
   bigger woods, and an undergrowth (`LANDS` `under`, `green`, `bare`: bushes, ferns, tall grass, agaves, heather, small
   snowy firs) fills the ground between them up to the barrier. Thousands of plants a circuit, so keep each kind under
