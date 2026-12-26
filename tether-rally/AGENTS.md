@@ -120,6 +120,7 @@ godot --headless --path . --script tests/obstacles_test.gd # the AI's line never
 godot --headless --path . --script tests/camera_test.gd    # low camera shots: off while racing, never inside the land, never too close
 godot --headless --path . --script tests/shadow_test.gd    # sun shadows: soft edges, range holds still, covers the screen
 godot --headless --path . --script tests/quality_switch_test.gd # first switch to Low compiles shaders behind the loading screen
+godot --headless --path . --script tests/finish_stutter_test.gd # ghost, rope, sparks, wind drawn once behind the loading screen
 godot --headless --path . --script tests/light_test.gd       # sky-tinted light, colour grade, baked ground/prop occlusion
 godot --headless --path . --script tests/engine_test.gd    # every vehicle has an engine sound that loops cleanly
 godot --headless --path . --script tests/underpass_test.gd # all deck over a lower lane is a see-through window
@@ -227,8 +228,12 @@ drawn with it: `main._apply_quality` covers that first switch with the loading s
 Mid-race hitches are usually first-time shader compiles: any `Environment` switch (`fog_enabled`, glow, SSAO...)
 or a material flag picks other shader versions for everything drawn. Don't toggle such switches during a
 race: keep them set and vary an amount instead (fog stays on at density 0, `_cine_fog`; the
-"finish line stutter" case in `tests/camera_test.gd`). To find one, log frame times from `main._process`
-in a `--promo=` run under xvfb/opengl3, and delete the caches first (`~/.local/share/godot/app_userdata/Tether Rally/shader_cache`
+"finish line stutter" case in `tests/camera_test.gd`). A material that is first drawn mid-race stalls the
+same way (the Time Trial ghost showed first on the line after lap 1: a frozen frame, Guillaume 2026-12-26): anything
+new that only appears during a race must be added to `WorldView.prewarm`, which the loading screen draws once
+(`tests/finish_stutter_test.gd`). To find one, log frame times from `main._process`
+in a `--promo=` run under xvfb (Mobile renderer on lavapipe shows the phones' stalls; also log
+`RenderingServer.get_rendering_info(RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW)`, which goes up on each one), and delete the caches first (`~/.local/share/godot/app_userdata/Tether Rally/shader_cache`
 and `~/.cache/mesa_shader_cache*`), or the hitch only shows on the very first run.
 
 Car ambient occlusion is baked, not rendered (the Mobile renderer has no SSAO): `tools/bake_car_ao.gd`
