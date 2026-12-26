@@ -6087,11 +6087,12 @@ const MODEL_LAYOUT := {
 	"rally": { "side": [-60, 62, 19, 38, 31.2], "tops": [[30, 58, 47.3, 47.1, 40], [-16, 6, 67.2, 67.2, 36]], "main": 0, "front": 0, "sill": 18.0 },
 	"bug": { "side": [-56, 56, 18, 30, 30.2], "tops": [[30, 60, 36.0, 32.0, 36], [-24, 6, 57.2, 57.2, 30]], "main": 0, "front": 0, "sill": 18.0 },
 	"crawler": { "side": [-44, 50, 28, 40, 21.2], "tops": [[20, 50, 44.2, 41.0, 30]], "main": 0, "front": 0, "sill": 28.0 },
+	"expedition": { "side": [-62, 4, 40, 62, 29.2], "tops": [[38, 66, 45.2, 44.6, 40]], "main": 0, "front": 0, "sill": 30.0 },
 	"monster": { "side": [-56, 62, 44, 58, 31.2], "tops": [[30, 64, 63.6, 62.6, 36], [-12, 9, 82.0, 82.0, 34]], "main": 0, "front": 0, "sill": 45.0 },
 }
 const MODEL_COLS := { "trim": Color("#4a5362"), "glass": Color("#46546e"), "lamp": Color("#fff6d8"),
 	"tail": Color("#f0624f"), "tyre": Color("#33363b"), "rim": Color("#dfe2e6"), "wood": Color("#9a6f4a"),
-	"woodend": Color("#e0bd85"), "seat": Color("#3d4450"), "ski": Color("#e9eef2"), "metal": Color("#b9c0c8"), "beacon": Color("#ffa94a"), "board": Color("#4cc0cc") }
+	"woodend": Color("#e0bd85"), "seat": Color("#3d4450"), "ski": Color("#e9eef2"), "metal": Color("#b9c0c8"), "beacon": Color("#ffa94a"), "board": Color("#4cc0cc"), "canvas": Color("#6f9a63") }
 static var _model_scenes := {}
 
 func _modelled(id: String, ch: Node3D, P: Array, k: Dictionary) -> Dictionary:

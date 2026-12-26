@@ -162,3 +162,14 @@ wheels, upright engine). Rewritten:
 - **Character:** two seats and a wheel in the open cockpit, a slatted engine cover; two round lamps on
   the cage's front bar; a dark bumper with a winch; long links and a shock at each corner, axle tubes
   with diffs; plain steel rims.
+
+## Expedition truck (Rock)
+
+- **What it is:** an overland camper truck: a short bonneted cab pulling a home on six wheels.
+- **Proportions:** about 150 long, the biggest vehicle; a short bonnet and cab up front, a tall camper box
+  over the rear tandem.
+- **Silhouette:** two crisp boxes: the cab and bonnet, then the taller camper box with generous rounded
+  edges; one squared opening over the tandem.
+- **Character:** flat glass, small flat windows and a darker door in the box; a roof rack with a folded
+  green tent and three jerry cans; a ladder and a spare wheel on the back; a dark grille with round lamps,
+  a crisp bull bar, mud flaps; plain steel rims.
