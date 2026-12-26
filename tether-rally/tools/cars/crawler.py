@@ -21,7 +21,7 @@ def tube(p0, p1, w=1.5, n=6):
 side = [(-50, ZB + 8), (-40, ZB), (38, ZB), (54, ZB + 9), (52, ZT - 3), (20, ZT), (-44, ZT), (-50, ZT - 4)]
 body = three_view("pod", side, rrect(-51, 55, -21, 21, (6, 6, 5, 5), 4), [(-21, ZB), (21, ZB), (21, ZT - 2), (19, ZT), (-19, ZT), (-21, ZT - 2)])
 boolean(body, three_view("cockpit", None, rrect(-30, 18, -17.5, 17.5, 4, 3), [(-17.5, ZB + 6), (17.5, ZB + 6), (17.5, 90), (-17.5, 90)]))
-bevel(body, 1.6, 3, 30); set_mat(body, "paint")
+bevel(body, 1.6, 5, 30); set_mat(body, "paint")
 parts = []
 # a slatted engine cover behind the seats
 for k in range(4):
