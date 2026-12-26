@@ -85,3 +85,24 @@ wheels, upright engine). Rewritten:
 - **Character:** giant tyres with chunky staggered tread blocks and deep plain steel rims; what lifts it
   shows underneath: a dark ladder frame, axle tubes with round diffs and two long shocks at every wheel
   (dark body, bare metal rod); a roll bar in the bed with two square lamp pods; chunky dark bumpers.
+
+## Snowcat (Snow)
+
+- **What it is:** a small mountain work machine: a squared body and a tall glass cab riding on four
+  triangular track pods.
+- **Proportions:** about 140 long; body low on the pods, the cab tall and upright in the middle, a short
+  bonnet ahead, a short open load box behind with a tool chest.
+- **Silhouette:** crisp boxes with small bevels; the pods are rounded triangles, flat on the ground.
+- **Character:** each pod is a lugged rubber band round a sprocket on top and idlers below, open on the
+  outside so the pale wheels show; dark arms carry the body; a roof rack with a light bar and an amber
+  beacon; a dark push bar, square lamps, mirrors.
+
+## Arctic van (Snow)
+
+- **What it is:** an expedition van on tracks: one tall box that carries a team and their skis.
+- **Proportions:** about 140 long, the longest roofline of the snow vehicles; a short blunt nose, a
+  steep raked screen, flat sides, a flat roof, a square tail.
+- **Silhouette:** one crisp box with generous rounded corners in plan; the same four triangular track
+  pods as the Snowcat.
+- **Character:** a row of flat side windows with body-colour pillars, a rear window; a roof rack with
+  two pairs of pale skis; a ladder up the tail; dark bumpers, square lamps, mirrors.
