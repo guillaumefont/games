@@ -72,3 +72,16 @@ wheels, upright engine). Rewritten:
 - **Character:** two dark bucket seats, a small steering wheel, one roll hoop behind the seats (no
   cage, no roof); the engine hidden under a small dark rear deck, only a round air filter peeking
   up; twin exhaust stubs under the tail; two small round lamps low in the nose.
+
+## Monster truck (Rock, default)
+
+- **What it is:** a short, chunky pickup body perched high on four giant tyres; the fun is in how much
+  air sits under it.
+- **Proportions:** about 145 long; the tyres reach above the body's sill, so the body is mostly above
+  them, narrower than the track so the tyres stand out on both sides.
+- **Silhouette:** boxy and squared: flat bonnet, upright cab with flat glass, short open bed; small
+  squared flares over the wheels (the Pickup's arch rules), not full guards.
+- **Crisp vs rounded:** crisp, squared panels with small bevels; only the tyres are round.
+- **Character:** giant tyres with chunky staggered tread blocks and deep plain steel rims; what lifts it
+  shows underneath: a dark ladder frame, axle tubes with round diffs and two long shocks at every wheel
+  (dark body, bare metal rod); a roll bar in the bed with two square lamp pods; chunky dark bumpers.

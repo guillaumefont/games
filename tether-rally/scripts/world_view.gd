@@ -6080,6 +6080,7 @@ const MODEL_LAYOUT := {
 	"pickup": { "side": [-60, 64, 16, 34, 35.2], "tops": [[30, 64, 39.3, 37.6, 40], [-17, 8, 61.0, 61.0, 38]], "main": 0, "front": 0, "sill": 15.0 },
 	"sled": { "side": [-56, 2, 17, 26, 18.6], "tops": [[26, 56, 42.0, 34.5, 26]], "main": 0, "front": 0 },
 	"buggy": { "side": [-12, 30, 14, 24, 22.6], "tops": [[20, 60, 29.5, 24.0, 22]], "main": 0, "front": 0 },
+	"monster": { "side": [-56, 62, 44, 58, 31.2], "tops": [[30, 64, 63.6, 62.6, 36], [-12, 9, 82.0, 82.0, 34]], "main": 0, "front": 0, "sill": 45.0 },
 }
 const MODEL_COLS := { "trim": Color("#4a5362"), "glass": Color("#46546e"), "lamp": Color("#fff6d8"),
 	"tail": Color("#f0624f"), "tyre": Color("#33363b"), "rim": Color("#dfe2e6"), "wood": Color("#9a6f4a"),
