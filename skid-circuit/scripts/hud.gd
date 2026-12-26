@@ -528,7 +528,7 @@ func update_race(race: Sim.Race, p: Sim.Car, order: Array, dt: float) -> void:
 	speed_ring.queue_redraw()
 	draft_l.modulate.a = lerpf(draft_l.modulate.a, 1.0 if p.draft > 0.3 else 0.0, minf(1.0, dt * 6.0))
 	_board_t -= dt
-	if not trial and _board_t <= 0.0:
+	if not trial and not touch_mode and _board_t <= 0.0:
 		_board_t = 0.25
 		for c in board.get_children():
 			c.queue_free()

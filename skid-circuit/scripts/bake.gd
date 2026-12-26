@@ -80,11 +80,14 @@ uniform vec3 ground_col : source_color;  // what the light coming up from below 
 uniform float night_on = 0.0;
 varying vec3 at;
 varying float up;
-varying float cloud;
+varying float lit;
+uniform vec2 sunward = vec2(0.0);  // on the map, toward the sun
 void vertex() {
 	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	up = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz).y;
-	cloud = cloud_sun(at.xz);  // clouds are so broad that the corners are enough
+	// Clouds, and the trees' shade on what is low: the ground's, read a step toward the sun, clear of the thing's own
+	// shadow. Only cars and people cast live shadows (View3D._share_sun). The corners are enough for both.
+	lit = cloud_sun(at.xz) * mix(min(baked_sun(at.xz + sunward * 1.2), 1.0), 1.0, smoothstep(2.0, 4.5, at.y));
 }
 void fragment() {
 	vec3 c = OUTPUT_IS_SRGB ? COLOR.rgb : pow(COLOR.rgb, vec3(2.2));
@@ -97,7 +100,7 @@ void fragment() {
 	vec3 deep = mix(c * c / max(dot(c, vec3(0.33)), 0.02), c, 0.55 + 0.45 * open);
 	c = mix(deep, c, open);
 	amb *= open;
-	ALBEDO = night_on > 0.5 ? vec3(0.0) : c * sunlight * cloud * mix(0.7, mix(1.35, 0.95, max(c.r, max(c.g, c.b))), open);  // snow would burn out
+	ALBEDO = night_on > 0.5 ? vec3(0.0) : c * sunlight * lit * mix(0.7, mix(1.35, 0.95, max(c.r, max(c.g, c.b))), open);  // snow would burn out
 	EMISSION = c * (night_on > 0.5 ? night_light * share(amb) : share(amb * shade));
 	AO = 0.0;  // the scene's own ambient light: the baked light stands in for it
 	ROUGHNESS = 1.0;
@@ -186,6 +189,7 @@ func land_material(w: World) -> ShaderMaterial:
 	m.shader = _land_shader
 	set_params(m, w)
 	m.set_shader_parameter("ground_col", w.theme.grass)
+	m.set_shader_parameter("sunward", -(w.theme.get("sun", View3D.SUN) as Vector2).normalized())
 	if w.night:
 		m.set_shader_parameter("night_on", 1.0)
 	return m
