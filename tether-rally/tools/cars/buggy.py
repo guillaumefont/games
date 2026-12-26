@@ -23,17 +23,20 @@ tub = loft("tub", [
 ], 2, lambda k: 0.5 if k == 3 else 0.0)
 
 # ---- fenders swelling out of the body over every wheel, rounded, following the tyre
-def fender(wx, r, wy, ww, lip=2.6, thick=4.0):
-    reach = r + lip + 1.5
+def fender(wx, r, wy, ww, lip=1.6, thick=2.4):
+    # a slim band that hugs the tyre just outside the round opening
+    R = r + 1.6 + 0.5
+    reach = R + thick * 0.6
     secs = []
     for i in range(9):
-        t = -1.0 + 2.0 * i / 8
-        x = wx + t * reach
-        top = r + (r + lip) * math.sqrt(max(0.0, 1.0 - t * t)) * 0.92 + 3.0
-        top = max(top, 14.0)
-        bot = max(top - thick - 3.0 * (1 - abs(t)), 11.0)
-        out = wy + ww / 2 + 0.6 - 2.5 * t * t
-        secs.append((x, [(14.0, bot), (out - 2.5, bot), (out, bot + 1.5), (out, top - 2.5), (out - 3.0, top), (14.0, top)]))
+        th = math.radians(-62 + 124 * i / 8)
+        t = th / math.radians(62)
+        x = wx + R * math.sin(th)
+        bot = r + R * math.cos(th)
+        top = bot + thick
+        out = wy + ww / 2 - 5.5 - 1.5 * t * t
+        inn = wy - ww / 2 - 0.5
+        secs.append((x, [(inn, bot), (out - 2.0, bot), (out, bot + 0.8), (out, top - 0.8), (out - 2.0, top), (inn + 1.0, top), (inn, top - 0.8)]))
     # a closed lofted band from the body out over the wheel (y from 14 to the outer edge)
     bm = bmesh.new()
     rings = [[bm.verts.new(Vector((x, y, z))) for (y, z) in pts] for (x, pts) in secs]
@@ -47,12 +50,13 @@ def fender(wx, r, wy, ww, lip=2.6, thick=4.0):
     f = _obj("fender", bm)
     md = f.modifiers.new("ss", "SUBSURF"); md.levels = 1; _apply(f)
     return f
+fenders = []
 for (wx, r, wy, ww) in ((RX, RR, RY, RW), (FX, FR, FY, FW)):
     for s_ in (1, -1):
         f = fender(wx, r, wy, ww)
         if s_ < 0:
             f2 = dup(f, flip_y=True); bpy.data.objects.remove(f); f = f2
-        union(tub, f)
+        fenders.append(f)
 # wheel openings, round, close round each tyre
 for (wx, r, wy, ww) in ((RX, RR, RY, RW), (FX, FR, FY, FW)):
     for s_ in (1, -1):
@@ -61,6 +65,24 @@ for (wx, r, wy, ww) in ((RX, RR, RY, RW), (FX, FR, FY, FW)):
 boolean(tub, three_view("cockpit", None, rrect(-24, 16, -16.5, 16.5, (8, 8, 6, 6), 4), [(-16.5, 18.5), (16.5, 18.5), (16.5, 60), (-16.5, 60)]))
 set_mat(tub, "paint")
 parts = [tub]
+# fenders are separate pieces, clear of the body, each held by two slim dark stays
+def stay(p0, p1, w=0.9):
+    bm = bmesh.new()
+    d = (Vector(p1) - Vector(p0)).normalized()
+    u = d.cross(Vector((1, 0, 0))).normalized() * w; v = d.cross(u).normalized() * w
+    vs = [bm.verts.new(Vector(p) + a * u + b * v) for p in (p0, p1) for (a, b) in ((1, 1), (-1, 1), (-1, -1), (1, -1))]
+    bmesh.ops.convex_hull(bm, input=vs)
+    return _obj("stay", bm)
+for f in fenders:
+    parts.append(set_mat(f, "paint"))
+for (wx, r, wy, ww) in ((RX, RR, RY, RW), (FX, FR, FY, FW)):
+    R = r + 2.1
+    for s_ in (1, -1):
+        for th in (-35, 35):
+            a = math.radians(th)
+            x = wx + R * math.sin(a); z = r + R * math.cos(a)
+            st = stay((x, 17.0 * s_, 27.0), (x, (wy - ww / 2 + 1.0) * s_, z + 0.6))
+            parts.append(set_mat(st, "trim"))
 fl = box("floor", -24, 16, -16.5, 16.5, 17.5, 18.7); parts.append(set_mat(fl, "trim"))
 # a small rear deck grille over the engine, and one round air filter peeking up
 gr = three_view("deck", None, rrect(-58, -34, -12, 12, 3, 2), None)
@@ -91,7 +113,7 @@ for p in parts[-3:]:
 # ---- lamps on the nose, tail lamps on the back panel
 for s_ in (1, -1):
     lp = three_view("lamp", None, None, [(9 * s_ + 2.6 * math.cos(2 * math.pi * k / 12), 19.0 + 2.6 * math.sin(2 * math.pi * k / 12)) for k in range(12)])
-    boolean(lp, box("lc", 60, 66.8, -40, 40, 0, 100), "INTERSECT")
+    boolean(lp, box("lc", 58, 66.6, -40, 40, 0, 100), "INTERSECT")
     bevel(lp, 0.6, 1, 30); parts.append(set_mat(lp, "lamp"))
     tl = box("tail", -65.2, -63.0, 11 * s_ - 3, 11 * s_ + 3, 21, 25); bevel(tl, 0.4, 1, 30); parts.append(set_mat(tl, "tail"))
 car = finish(join("body", parts), 30)
