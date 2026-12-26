@@ -23,17 +23,19 @@ tub = loft("tub", [
 ], 2, lambda k: 0.5 if k == 3 else 0.0)
 
 # ---- fenders swelling out of the body over every wheel, rounded, following the tyre
-def fender(wx, r, wy, ww, lip=2.6, thick=4.0):
-    reach = r + lip + 1.5
+def fender(wx, r, wy, ww, lip=1.6, thick=2.4):
+    # a slim band that hugs the tyre just outside the round opening
+    R = r + 1.6 + 0.5
+    reach = R + thick * 0.6
     secs = []
     for i in range(9):
-        t = -1.0 + 2.0 * i / 8
-        x = wx + t * reach
-        top = r + (r + lip) * math.sqrt(max(0.0, 1.0 - t * t)) * 0.92 + 3.0
-        top = max(top, 14.0)
-        bot = max(top - thick - 3.0 * (1 - abs(t)), 11.0)
-        out = wy + ww / 2 + 0.6 - 2.5 * t * t
-        secs.append((x, [(14.0, bot), (out - 2.5, bot), (out, bot + 1.5), (out, top - 2.5), (out - 3.0, top), (14.0, top)]))
+        th = math.radians(-62 + 124 * i / 8)
+        t = th / math.radians(62)
+        x = wx + R * math.sin(th)
+        bot = r + R * math.cos(th)
+        top = bot + thick
+        out = wy + ww / 2 - 5.5 - 1.5 * t * t
+        secs.append((x, [(14.0, bot), (out - 2.0, bot), (out, bot + 0.8), (out, top - 0.8), (out - 2.0, top), (14.0, top)]))
     # a closed lofted band from the body out over the wheel (y from 14 to the outer edge)
     bm = bmesh.new()
     rings = [[bm.verts.new(Vector((x, y, z))) for (y, z) in pts] for (x, pts) in secs]
@@ -91,7 +93,7 @@ for p in parts[-3:]:
 # ---- lamps on the nose, tail lamps on the back panel
 for s_ in (1, -1):
     lp = three_view("lamp", None, None, [(9 * s_ + 2.6 * math.cos(2 * math.pi * k / 12), 19.0 + 2.6 * math.sin(2 * math.pi * k / 12)) for k in range(12)])
-    boolean(lp, box("lc", 60, 66.8, -40, 40, 0, 100), "INTERSECT")
+    boolean(lp, box("lc", 58, 66.6, -40, 40, 0, 100), "INTERSECT")
     bevel(lp, 0.6, 1, 30); parts.append(set_mat(lp, "lamp"))
     tl = box("tail", -65.2, -63.0, 11 * s_ - 3, 11 * s_ + 3, 21, 25); bevel(tl, 0.4, 1, 30); parts.append(set_mat(tl, "tail"))
 car = finish(join("body", parts), 30)

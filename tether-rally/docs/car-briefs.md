@@ -65,7 +65,7 @@ wheels, upright engine). Rewritten:
   mechanical.
 - **Proportions:** about 135 long; short wheelbase; wheels close in size (the rear a little
   bigger); a short snub nose, a low open tub, a short rounded tail.
-- **Silhouette:** low and wide; fenders swell out of the body over all four wheels, high over each
+- **Silhouette:** low and wide; slim fenders arc over the top of each tyre only (not full guards), high over each
   tyre and dipping between them, so the side view is a gentle wave.
 - **Crisp vs rounded:** everything rounded and smooth here; round wheel openings close round the
   tyres; no boxes stuck on.
