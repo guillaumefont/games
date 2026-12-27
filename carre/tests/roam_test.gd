@@ -262,6 +262,16 @@ func _game() -> void:
 						bare += 0 if g.snow.covers(x, z) else 1
 	check(seen > 1000 and bare == 0, "no hole in the mountain (%d of %d places bare)" % [bare, seen])
 
+	# a fall
+	ro.drop(Vector2(-30, 880), 0.6, 10.0)
+	ro.autoplay = null
+	ro.step()
+	ro.rider._crash("landing")
+	ro._knocks()
+	check(ro.hud._card.visible and ro.hud._ways[0].text.begins_with("Get up"), "a fall says what can be done")
+	ro.hud._ways[0].pressed.emit()
+	check(ro.rider.down == 0.0 and not ro.hud._card.visible, "up at once")
+
 	# a lift
 	var l := ro.resort.lifts[1]
 	ro.drop(Vector2(l.bottom.x, l.bottom.z + 30.0), 0.0, 6.0)
@@ -271,6 +281,15 @@ func _game() -> void:
 		ro.frame(DT)
 		t += DT
 	check(ro.state == Roam.LIFT, "into the queue: on the chair")
+	ro.state = Roam.RIDE
+	ro.drop(Vector2(l.bottom.x + 9.0, l.bottom.z + 70.0), 0.0, 27.0)
+	ro.autoplay = Guide.new([[l.bottom.x + 9.0, l.bottom.z + 80.0], [l.bottom.x + 9.0, l.bottom.z - 80.0], [l.bottom.x + 9.0, l.bottom.z - 90.0]])
+	ro.frame(DT)
+	check(ro.lift_near() == l, "offered from 70 m off")
+	for i in 240:
+		if ro.state == Roam.RIDE:
+			ro.frame(DT)
+	check(ro.state == Roam.LIFT, "and on it at 97 km/h, passing 9 m beside it")
 	while t < 60.0 and ro.state == Roam.LIFT:
 		ro.frame(DT)
 		t += DT

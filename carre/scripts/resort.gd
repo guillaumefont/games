@@ -4,7 +4,7 @@ extends Node3D
 
 const PACE := 5.0                     # the cable (m/s)
 const GAP := 26.0                     # between two chairs
-const BOARD := 13.0                   # ride this close to a bottom station to get on
+const BOARD := 20.0                   # ride this close to a bottom station to get on
 const COLORS := {"blue": Color("2f6fe0"), "red": Color("e0453a"), "black": Color("1d2026")}
 
 class Lift:
@@ -16,6 +16,7 @@ class Lift:
 	var length := 0.0
 	var across := Vector3.RIGHT
 	var chairs: MultiMesh
+	var wait := 0                     # frames until its chairs move again
 	var ridden := -1.0                # how far up the rider's own chair is, when there is one
 	var node: MultiMeshInstance3D
 
@@ -41,7 +42,6 @@ func setup(m: Mountain) -> void:
 	var chair := _chair()
 	for l in m.info.lifts:
 		_lift(l, chair)
-	_poles()
 	_lips()
 	_village()
 
@@ -198,11 +198,23 @@ func tick(dt: float, eye: Vector3) -> void:
 	for l in lifts:
 		var ab := l.top - l.bottom
 		var k := clampf((eye - l.bottom).dot(ab) / ab.length_squared(), 0.0, 1.0)
-		if eye.distance_to(l.bottom + ab * k) < 420.0:
+		var far := eye.distance_to(l.bottom + ab * k)
+		l.wait -= 1
+		if far < 420.0 and (l.wait <= 0 or l.ridden >= 0.0):
+			l.wait = 1 if far < 60.0 else (2 if far < 160.0 else 4)     # further off nobody sees them step
 			_run(l)
 
 
-## The lift whose queue the rider has come to.
+## The bottom station nearest to a place.
+func near(p: Vector3) -> Lift:
+	var best: Lift
+	for l in lifts:
+		if best == null or l.bottom.distance_squared_to(p) < best.bottom.distance_squared_to(p):
+			best = l
+	return best
+
+
+## The lift whose queue the rider has come to. At any speed: there is no brake, so there is no riding in too fast.
 func at_foot(p: Vector3) -> Lift:
 	for l in lifts:
 		if Vector2(p.x - l.bottom.x, p.z - l.bottom.z).length() < BOARD:
@@ -210,46 +222,7 @@ func at_foot(p: Vector3) -> Lift:
 	return null
 
 
-# --- the runs' poles, in their colour
-
-func _poles() -> void:
-	var stick := CylinderMesh.new()
-	stick.top_radius = 0.045
-	stick.bottom_radius = 0.045
-	stick.height = 2.1
-	stick.radial_segments = 6
-	stick.rings = 1
-	for p: Dictionary in mountain.info.pistes:
-		var at := []
-		var line: Array = p.line
-		var walked := 0.0
-		for i in range(1, line.size() - 1):
-			var a := Vector2(line[i - 1][0], line[i - 1][1])
-			var b := Vector2(line[i][0], line[i][1])
-			walked += a.distance_to(b)
-			if walked < 26.0:
-				continue
-			walked = 0.0
-			var side: Vector2 = (b - a).normalized().orthogonal()
-			for s: float in [-1.0, 1.0]:
-				var q: Vector2 = b + side * s * (p.half + 1.5)
-				if mountain.ground(q.x, q.y).b < 0.75:             # not across another run
-					at.append(mountain.on(q.x, q.y) + Vector3(0, 0.8, 0))
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = stick
-		mm.instance_count = at.size()
-		for i in at.size():
-			mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, at[i]))
-		var mi := MultiMeshInstance3D.new()
-		mi.multimesh = mm
-		var m := _plain(COLORS[p.color])
-		m.emission_enabled = true
-		m.emission = COLORS[p.color]
-		m.emission_energy_multiplier = 0.35
-		mi.material_override = m
-		add_child(mi)
-
+# --- on the runs
 
 ## A blue line across every roller and jump, where the snow falls away: seen in time to lift the thumb.
 func _lips() -> void:

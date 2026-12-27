@@ -21,6 +21,7 @@ const SAVE := "user://carre.json"
 var course: Course
 var mountain: Mountain
 var resort: Resort
+var keen := Keen.new()                # how finely the picture is drawn
 var roam: Roam                 # out on the mountain; the rest of this class is the cross
 var race: Race
 var rider: Rider:             # the player's
@@ -118,6 +119,7 @@ func _ready() -> void:
 	net.go.connect(_on_go)
 	net.word.connect(func(a: Array) -> void: race.unpack(a))
 	net.lost.connect(_on_lost)
+	keen.setup(get_viewport())
 	hud = Hud.new()
 	add_child(hud)
 	hud.setup(self)
@@ -359,7 +361,7 @@ func _finish() -> void:
 func _save() -> void:
 	var f := FileAccess.open(SAVE, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"best": best, "track": Course.stamp(), "goofy": goofy, "pumps": good_pumps, "coached": taught, "ridden": roam.learnt, "medals": roam.tasks.pack()}))
+		f.store_string(JSON.stringify({"best": best, "track": Course.stamp(), "goofy": goofy, "pumps": good_pumps, "coached": taught, "ridden": roam.learnt, "medals": roam.tasks.pack(), "fine": keen.scale}))
 
 
 ## Regular (left foot in front) or goofy (right foot).
@@ -382,6 +384,7 @@ func _load() -> void:
 			taught = bool(d.get("coached", false))
 			good_pumps = int(d.get("pumps", 0))
 			roam.learnt = int(d.get("ridden", 0))
+			keen.take(float(d.get("fine", 0.0)))
 			if d.get("medals") is Dictionary:
 				roam.tasks.unpack(d.medals)
 			if int(d.get("track", 0)) == Course.stamp():
@@ -543,6 +546,7 @@ func steer_thumb() -> float:
 # --- each frame
 
 func _process(dt: float) -> void:
+	keen.frame(dt)
 	if roam.active:
 		roam.frame(dt)
 		return

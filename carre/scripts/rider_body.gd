@@ -293,6 +293,9 @@ func reset() -> void:
 	_tumble = 0.0
 
 
+var _posed = null            # the stance it was last drawn in
+
+
 func pose(r: Rider, at: Vector3, dt: float) -> void:
 	_t += dt
 	var n := r.normal()
@@ -342,6 +345,9 @@ func pose(r: Rider, at: Vector3, dt: float) -> void:
 		_tumble = 0.0
 		_rig.rotation = Vector3(0, 0, _lean)
 		_rig.position.y = HALF_BOARD * absf(sin(_lean))     # it stands on its edge
+	if dt <= 0.0 and _posed == goofy:                # only moved on between two steps: the same pose
+		return
+	_posed = goofy
 	_mat.set_shader_parameter("flutter", clampf(r.speed / 25.0, 0.0, 1.2))
 	_mat.set_shader_parameter("flip", -1.0 if goofy else 1.0)
 	_joints(clampf(r.speed / 20.0, 0.0, 1.0) if not r.air else 0.4)

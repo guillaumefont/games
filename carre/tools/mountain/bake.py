@@ -724,3 +724,5 @@ def save(top, gx, gz, sun, sky, bare, powder, groomed, icy, lake, wood, tx, tz, 
 
 
 main()
+import paint
+paint.paint()

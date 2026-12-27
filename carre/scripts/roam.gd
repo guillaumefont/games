@@ -49,6 +49,9 @@ var _fade := 0.0
 var _after := Callable()
 var _odd := false
 var _down_for := 0.0
+var _look_round := 0
+var last_run := ""                      # the run ridden last
+var sluff := Sluff.new()
 var _swept := false
 var _here := ""                       # the place last named
 var _net_side := 0.0
@@ -122,6 +125,8 @@ func drop(at: Vector2, way: float, v := 0.0) -> void:
 	game.snow.reset()
 	game.powder.clear()
 	slide.clear()
+	sluff.clear()
+	hud.no_card()
 	_down_for = 0.0
 	tasks._last = rider.pos
 
@@ -184,6 +189,7 @@ func step() -> void:
 	var f := slide.at(rider.pos)
 	rider.flooded = f[0]
 	rider.flood = f[1]
+	rider.trod = 0.0 if rider.air else clampf(-game.snow.dent_at(rider.pos.x + sin(rider.dir) * 0.8, rider.pos.z - cos(rider.dir) * 0.8) / maxf(rider.depth() * 0.5, 0.03), 0.0, 1.0)
 	rider.step(DT, steer if not rider.air else 0.0, pop, game.press())
 	_nets()
 	if slide.feel(rider, DT):
@@ -195,6 +201,7 @@ func step() -> void:
 	slide.step(DT)
 	game.powder.from(rider, DT)
 	_throw()
+	sluff.step(DT, mountain, game.snow.trail, game.powder)
 	game.powder.tick(DT)
 	body.pose(rider, rider.pos, DT)
 	if rider.speed > 0.3 or rider.air:
@@ -207,7 +214,7 @@ func step() -> void:
 	_where()
 	_learn(steer)
 	var l := resort.at_foot(rider.pos)
-	if l and tasks.on == null and rider.down <= 0.0 and rider.speed < 16.0:
+	if l and tasks.on == null and rider.down <= 0.0 and _fade == 0.0:
 		board(l)
 	elif not mountain.inside(rider.pos.x, rider.pos.z, SAFE):
 		hud.shout("END OF THE MAP", "Back to the lift")
@@ -225,16 +232,19 @@ func _knocks() -> void:
 		game.sfx.thump(1.0, 0.8 if rider.hit == "tree" else 1.1)
 		if tasks.on and tasks.on.kind == Challenges.PARK:
 			tasks.score = maxf(tasks.score - 200.0, 0.0)
+		hud.fallen()
 	if rider.landed_air > 0.55 and rider.down <= 0.0:
 		_landing()
 	if rider.down > 0.0 and rider.flooded > 0.3 and not _swept:
 		_swept = true
 		hud.shout("SWEPT AWAY", "")
+		hud.fallen()
 	if rider.flooded > 0.5 and rider.down <= 0.0 and rider.speed > 4.0:
 		_down_for += Game.STEP
 		if _down_for > 0.6:
 			rider._crash("snow")
 			_down_for = 0.0
+			hud.fallen()
 	else:
 		_down_for = 0.0
 
@@ -268,6 +278,13 @@ func _throw() -> void:
 		p.burst(rider.pos + Vector3(0, 3.0, 0), Vector3(0, -1.0, 0), 70, 1.6, 0.6, 1.8, 0.85)
 	elif rider.hit != "":
 		p.burst(rider.pos + Vector3(0, 0.4, 0), rider.vel * 0.5 + Vector3(0, 2.0, 0), 50, 2.4, 0.6, 1.4, 0.85)
+	# a hard turn on a steep face sends the loose snow running
+	var steep := 1.0 - rider.normal().y
+	if not rider.air and rider.down <= 0.0 and rider.snow.g > 0.35 and steep > 0.10 and rider.speed > 6.0:
+		var bite := clampf(absf(rider.side) / RoamRider.HOLD, 0.0, 1.0) + rider.landed * 0.4
+		if randf() < 0.30 * bite * rider.snow.g:
+			var away := Vector2(cos(rider.dir), sin(rider.dir)) * -signf(rider.side)
+			sluff.start(rider.pos + Vector3(away.x, 0, away.y) * randf_range(0.4, 1.0), Vector2(rider.vel.x, rider.vel.z) * 0.35 + away * randf_range(1.0, 3.5))
 	if not rider.air and rider.down <= 0.0 and rider.snow.g > 0.25 and rider.speed > 5.0:
 		var k := rider.snow.g * smoothstep(5.0, 16.0, rider.speed)
 		var f := Vector3(sin(rider.dir), 0, -cos(rider.dir))
@@ -357,6 +374,33 @@ func _failed(why: String) -> void:
 	var c := tasks.on
 	tasks.stop()
 	hud.result(c, -1.0, -1, false, why)
+
+
+## Up from a fall without waiting.
+func get_up() -> void:
+	if rider.down > 0.0:
+		rider.speed = minf(rider.speed, 4.0)
+		rider.rise()
+
+
+## Back to the top of the run last ridden.
+func to_the_top(run: String) -> void:
+	for p: Dictionary in mountain.info.pistes:
+		if p.name == run:
+			cut(func() -> void:
+				var a := Vector2(p.line[1][0], p.line[1][1])
+				var b := Vector2(p.line[5][0], p.line[5][1])
+				tasks.stop()
+				drop(a, atan2(b.x - a.x, a.y - b.y), 1.0))
+
+
+## The lift near enough to be offered: close by, or a way off once the rider has slowed down.
+func lift_near() -> Resort.Lift:
+	if state != RIDE or tasks.on or rider.down > 0.0 or resting:
+		return null
+	var l := resort.near(rider.pos)
+	var far := Vector2(l.bottom.x - rider.pos.x, l.bottom.z - rider.pos.z).length()
+	return l if far < lerpf(320.0, 150.0, smoothstep(4.0, 9.0, rider.speed)) else null
 
 
 ## Back up at a challenge's flags.
@@ -477,7 +521,8 @@ static func _seat_of(i: int) -> int:
 # --- names of places, and the first minutes
 
 func _where() -> void:
-	if tasks.on or rider.speed < 3.0:
+	_look_round = (_look_round + 1) % 20
+	if _look_round != 0 or tasks.on or rider.speed < 3.0:
 		return
 	var g := rider.snow
 	var name_ := ""
@@ -487,6 +532,8 @@ func _where() -> void:
 			for q in run.line:
 				if absf(q[0] - p.x) < 14.0 and absf(q[1] - p.y) < 14.0:
 					name_ = run.name
+	if name_ != "":
+		last_run = name_
 	if name_ != "" and name_ != _here:
 		_here = name_
 		hud.place(name_)

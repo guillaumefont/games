@@ -196,12 +196,14 @@ func _initialize() -> void:
 	steps(1)
 	check(g.rider.air, "lifting the thumb jumps")
 	touch(w * 0.5, true)
+	var redrawn := false
 	for i in 60:
 		g.snow._dirty = false
 		g.rider.air = true
 		g.rider.pos += Vector3(0, 0, -0.4)
 		g.snow.press(g.rider)
-	check(g.snow._dirty, "the snow ahead is redrawn in the air too")
+		redrawn = redrawn or g.snow._dirty
+	check(redrawn, "the snow ahead is redrawn in the air too")
 	var tucked := RiderBody.joints(0.92, 0.0, 1.0)
 	var stood := RiderBody.joints(0.15, 0.0, 0.0)
 	check(stood.pelvis.origin.y - tucked.pelvis.origin.y > 0.2, "in the air the legs fold and the board comes up (%.2f m)" % (stood.pelvis.origin.y - tucked.pelvis.origin.y))

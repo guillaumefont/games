@@ -62,6 +62,10 @@ What Guillaume asked for, mostly on a voice call:
   (`enter_mountain`, `enter_cross`, `leave_cross`). `Game.autostart = false` opens at the cross's gate, for its own tests.
 - `scripts/avalanche.gd`: 380 lumps with friction, drag and crowding, each drawn three times, and its own cloud. `loaded` says where it
   can start.
+- A frame has to be cheap in GDScript: a phone takes about five times as long as a desktop. The dent map goes to the graphics card in
+  32-cell tiles, only those that changed; `look` chooses blocks again only after the camera has moved; `keen.gd` draws with fewer dots
+  when frames come late (its fps shows on the map).
+- The runs' edges are dotted lines painted by the snow shader from `paint.bin` (`tools/mountain/paint.py`, run by bake.py).
 - Never fill a MultiMesh anew every frame for something that must be seen: on Guillaume's Android phone it kept showing its
   first contents (build 1013, ground missing). `snow.gd` moves a pool of instances instead.
 - `scripts/snow.gd` draws the mountain: blocks chosen by distance (`look`), a fine mesh with the dents round the rider, `Trail` for older

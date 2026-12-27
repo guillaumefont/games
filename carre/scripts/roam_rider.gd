@@ -13,6 +13,10 @@ const TWIST := 7.2                    # rad/s of a full spin
 const OFF := 1.0                      # rad out of line a landing forgives
 const LEAVE := -0.12                  # g's under which the board leaves the snow: a rider out here lets it fly
 const SEEN := 0.10                    # m of air it has to be worth, a quarter of a second on
+const TIGHT := 8.0                    # arc of a fully tipped board out here (m): tighter than on the cross
+const HOLD := 17.5                    # and what the snow holds of it (m/s2)
+const QUICK := 10.0                   # and how fast it rolls over
+const SKID := 0.62                    # rad a board drifts at most: a full thumb still carves
 const SKATE := 1.7                    # m/s from one push on the flat
 const SKATE_MAX := 7.0
 
@@ -31,6 +35,8 @@ var landed_far := 0.0
 var landed_drop := 0.0
 var scraped := 0.0                    # over bare rock, 0 .. 1
 var sunk := 0.0                       # how deep the board rides under the surface (m)
+var trod := 0.0                       # 0 .. 1: how far the snow here has been ridden down already, set before each step
+var _sink_v := 0.0
 var flood := Vector3.ZERO             # an avalanche's speed here
 var flooded := 0.0                    # and how much of it is round the rider, 0 .. 1
 var strain := 0.0                     # what this step does to a loaded slope
@@ -107,7 +113,7 @@ func step(dt: float, steer: float, pop := false, down_ := 0.0) -> void:
 	if down > 0.0:
 		_tumble(dt)
 		return
-	edge_v += ((steer - edge) * EDGE_RATE * EDGE_RATE - 2.0 * EDGE_DAMP * EDGE_RATE * edge_v) * dt
+	edge_v += ((steer - edge) * QUICK * QUICK - 2.0 * EDGE_DAMP * QUICK * edge_v) * dt
 	edge = clampf(edge + edge_v * dt, -1.0, 1.0)
 	_was = pos
 	if air:
@@ -129,20 +135,23 @@ func _ride(dt: float) -> void:
 	var pull := Vector3(0, -G, 0)
 	pull -= n * pull.dot(n)
 	var v := maxf(speed, 3.0)
-	var soft := snow.g
+	var soft := snow.g * (1.0 - 0.7 * trod)              # an old line is packed: quicker, and it holds
 	var planing := smoothstep(2.0, FLOAT, speed)
-	sunk = depth() * lerpf(0.7, 0.30, planing)
+	# the board rides on a spring of snow: pressed in by a turn or a landing, it comes back up
+	var rest := depth() * lerpf(0.7, 0.30, planing) * clampf(0.35 + 0.65 * load, 0.4, 1.7) * (1.0 - 0.6 * trod)
+	_sink_v += ((rest - sunk) * 90.0 - _sink_v * 9.0) * dt
+	sunk = clampf(sunk + _sink_v * dt, 0.0, depth())
 
 	var tip := absf(edge)
 	# deep snow turns the board on its whole base: rounder, slower arcs that never quite let go
-	var want := signf(edge) * tip * (0.3 + 0.7 * tip) / lerpf(R_MIN, 12.5, soft) * v * v
+	var want := signf(edge) * tip * (0.3 + 0.7 * tip) / lerpf(TIGHT, 9.5, soft) * v * v
 	var gravity := pull.dot(right)
 	var ask := want - gravity * lerpf(0.4, 1.0, tip)
-	var hold := GRIP * clampf(load, 0.25, 2.2) * (1.0 - 0.18 * soft) * (1.0 - 0.52 * snow.a) * (1.0 - 0.5 * snow.r)
+	var hold := HOLD * clampf(load, 0.25, 2.2) * (1.0 - 0.18 * soft) * (1.0 - 0.52 * snow.a) * (1.0 - 0.5 * snow.r)
 	hold *= 1.0 - 0.7 * flooded
 	side = clampf(ask, -hold, hold)
 	var over := maxf(absf(ask) - hold, 0.0) / GRIP
-	var slide := signf(ask) * minf(over * lerpf(0.72, 0.42, soft), SLIP_MAX)
+	var slide := signf(ask) * SKID * (1.0 - exp(-over * lerpf(0.8, 0.45, soft)))
 	slip = lerpf(slip, slide, 1.0 - exp(-(7.0 if absf(slide) > absf(slip) else 4.5) * dt))
 	dir = wrapf(dir + (side + gravity) / v * dt, -PI, PI)
 
@@ -238,6 +247,7 @@ func _fly(dt: float) -> void:
 	pos.y = y
 	snow = mountain.ground(pos.x, pos.z)
 	landed = maxf(-vel.dot(_normal), 0.1)
+	_sink_v = minf(landed * 0.8, 5.0)                    # it goes in deep, and floats up again
 	var halves := roundi(spin / PI)
 	var off := absf(spin - halves * PI)
 	landed_air = air_time
@@ -320,14 +330,20 @@ func _tumble(dt: float) -> void:
 	else:
 		down = maxf(down - dt * 0.4, 0.5)
 	if down <= 0.0:
-		var fall := Vector2(_normal.x, _normal.z)
-		if fall.length() > 0.05:
-			dir = atan2(fall.x, -fall.y) + (0.9 if wrapf(dir - atan2(fall.x, -fall.y), -PI, PI) > 0.0 else -0.9)
-		speed = maxf(speed, 1.0)
-		vel = _along(dir, _normal) * speed
-		edge = 0.0
-		edge_v = 0.0
-		load = 1.0
+		rise()
+
+
+## Up again, looking down the slope.
+func rise() -> void:
+	down = 0.0
+	var fall := Vector2(_normal.x, _normal.z)
+	if fall.length() > 0.05:
+		dir = atan2(fall.x, -fall.y) + (0.9 if wrapf(dir - atan2(fall.x, -fall.y), -PI, PI) > 0.0 else -0.9)
+	speed = maxf(speed, 1.0)
+	vel = _along(dir, _normal) * speed
+	edge = 0.0
+	edge_v = 0.0
+	load = 1.0
 
 
 func _swept(dt: float) -> void:

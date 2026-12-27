@@ -68,7 +68,7 @@ func line(r: Rider, here: Vector2) -> void:
 	a -= wrap_
 	b -= wrap_
 	var out := (b - a).orthogonal().normalized() * -signf(r.side) * PX
-	var wide := lerpf(0.28, 0.45, deep) + slide * 0.9
+	var wide := lerpf(0.28, 0.45, deep) + sin(minf(absf(r.slip), PI * 0.5)) * 0.8
 	if deep > 0.1 or slide > 0.2:
 		_new.append([a - out * wide * 0.5, b - out * wide * 0.5, (wide + 0.35) * PX, ZERO + 0.10 + 0.14 * deep])
 	# reaching back over the last piece, whose end this one's heap has just covered

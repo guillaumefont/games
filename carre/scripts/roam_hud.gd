@@ -20,7 +20,10 @@ var _card: PanelContainer
 var _card_name: Label
 var _card_result: Label
 var _card_note: Label
-var _again: Button
+var _ways: Array[Button] = []         # the card's two buttons
+var _does := [Callable(), Callable()]  # and what they do
+var _pace: Label                      # frames a second and how finely drawn, for a word about a slow phone
+var _ride_up: Button                  # offered near a lift
 var _map: Control
 var _pick: PanelContainer
 var _pick_name: Label
@@ -93,18 +96,38 @@ func setup(r: Roam) -> void:
 	_card_name = _mid(col, 30, 700, UI.SOFT)
 	_card_result = _mid(col, 80, 900, UI.INK)
 	_card_note = _mid(col, 28, 700, UI.SOFT)
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 14)
-	col.add_child(row)
-	_again = _small("AGAIN", true)
-	_again.pressed.connect(func() -> void:
-		_card.visible = false
-		roam.again(_task))
-	row.add_child(_again)
-	var on := _small("RIDE ON", false)
-	on.pressed.connect(func() -> void: _card.visible = false)
-	row.add_child(on)
+	# what can be done now, said in full, one under the other
+	var gap := Control.new()
+	gap.custom_minimum_size.y = 8
+	col.add_child(gap)
+	for i in 2:
+		var b := UI.button("", i == 0)
+		b.custom_minimum_size = Vector2(0, 88)
+		b.add_theme_font_size_override("font_size", 30)
+		b.focus_mode = Control.FOCUS_NONE
+		b.pressed.connect(func() -> void:
+			_card.visible = false
+			(_does[i] as Callable).call())
+		col.add_child(b)
+		_ways.append(b)
+
+	_ride_up = UI.button("", true)
+	_ride_up.add_theme_font_size_override("font_size", 30)
+	_ride_up.custom_minimum_size = Vector2(0, 88)
+	_ride_up.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_ride_up.anchor_left = 0.18
+	_ride_up.anchor_right = 0.82
+	_ride_up.offset_left = 0
+	_ride_up.offset_right = 0
+	_ride_up.offset_top = -520
+	_ride_up.offset_bottom = -432
+	_ride_up.focus_mode = Control.FOCUS_NONE
+	_ride_up.visible = false
+	_ride_up.pressed.connect(func() -> void:
+		var l := roam.lift_near()
+		if l:
+			roam.cut(func() -> void: roam.board(l)))
+	_root.add_child(_ride_up)
 
 	_map = Control.new()
 	_map.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -122,7 +145,7 @@ func setup(r: Roam) -> void:
 	_pick.add_child(pc)
 	_pick_name = _mid(pc, 40, 800, UI.INK)
 	_pick_note = _mid(pc, 26, 600, UI.SOFT)
-	var go := _small("RIDE FROM HERE", true)
+	var go := _small("Ride from here", true)
 	go.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	go.pressed.connect(func() -> void: roam.go_to(_chosen as Challenges.One, _chosen as Resort.Lift))
 	pc.add_child(go)
@@ -143,6 +166,11 @@ func setup(r: Roam) -> void:
 	_update.pressed.connect(func() -> void: roam.game.hud.updater.tap())
 	roam.game.hud.updater.changed.connect(_buttons)
 	foot.add_child(_update)
+	_pace = UI.label("", 22, 600, UI.SOFT)
+	_pace.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	_pace.offset_left = 36
+	_pace.offset_top = -136
+	_map.add_child(_pace)
 	_dark = ColorRect.new()
 	_dark.color = Color(UI.INK, 0.0)
 	_dark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -225,9 +253,46 @@ static func worth(c: Challenges.One, v: float) -> String:
 	return Hud.clock(v)
 
 
+## The two things to choose from on the card.
+func _choose(first: String, does: Callable, second: String, other: Callable) -> void:
+	_ways[0].text = first
+	_ways[1].text = second
+	_does = [does, other]
+
+
+func no_card() -> void:
+	if _card:
+		_card.visible = false
+
+
+## After a fall: get up, or go back to the start.
+func fallen() -> void:
+	var on := roam.tasks.on
+	_task = on
+	_card_name.text = on.name if on else ""
+	_card_name.visible = on != null
+	_card_result.text = "You fell"
+	_card_result.add_theme_font_size_override("font_size", 52)
+	_card_note.text = "The clock is still running" if on else "You will be up again in a moment"
+	_card_note.add_theme_color_override("font_color", UI.SOFT)
+	var up := func() -> void: roam.get_up()
+	if on:
+		_choose("Get up and keep going", up, "Start again from the flags", func() -> void: roam.again(on))
+	elif roam.last_run != "":
+		var run := roam.last_run
+		_choose("Get up and keep riding", up, "Back to the top of " + run, func() -> void: roam.to_the_top(run))
+	else:
+		_choose("Get up and keep riding", up, "Open the map", func() -> void: roam.open_map())
+	_card_t = 5.0
+	_shout_t = 0.0
+	_card.visible = true
+
+
 func result(c: Challenges.One, v: float, medal: int, better: bool, why := "") -> void:
 	_task = c
 	_card_name.text = c.name
+	_card_name.visible = true
+	_choose("Try again from the flags", func() -> void: roam.again(c), "Keep riding from here", func() -> void: roam.get_up())
 	_card_t = 9.0
 	_shout_t = 0.0
 	_card.visible = true
@@ -249,6 +314,8 @@ func _buttons() -> void:
 	_stance.text = "GOOFY" if roam.game.goofy else "REGULAR"
 	_update.text = roam.game.hud.updater.label()
 	_update.visible = Updater.available()
+	var k := roam.game.keen
+	_pace.text = "%d fps, picture %d%%" % [roundi(k.fps), roundi(k.scale * 100.0)] if k.fps > 0.0 else ""
 
 
 func show_map(on: bool) -> void:
@@ -282,6 +349,10 @@ func refresh(dt: float) -> void:
 	var on := roam.tasks.on
 	_clock.visible = riding and on != null
 	_map_button.visible = roam.state != Roam.LIFT
+	var lift := roam.lift_near() if not _card.visible else null
+	_ride_up.visible = lift != null
+	if lift:
+		_ride_up.text = "Take the lift: " + lift.name
 	var chase := roam.slide.active and riding
 	var gap := roam.slide.front.distance_to(roam.rider.pos) if chase else 999.0
 	_chase.visible = chase and gap < 160.0
