@@ -40,6 +40,13 @@ var _sink_v := 0.0
 var flood := Vector3.ZERO             # an avalanche's speed here
 var flooded := 0.0                    # and how much of it is round the rider, 0 .. 1
 var strain := 0.0                     # what this step does to a loaded slope
+var rails: Rails                      # what there is to slide on
+var rail: Rails.One                   # and the one underfoot
+var slid := 0.0                       # m of a slide that ended in this step
+var slid_on := ""
+var slid_turn := 0.0                  # and how far across the board stood (rad)
+var _rail_at := 0.0
+var _rail_from := 0.0
 var _skated := 0.0                    # the side of the last push
 var _skate_at := -9.0
 var _was := Vector3.ZERO
@@ -75,6 +82,7 @@ func put(at: Vector3, way: float, v: float) -> void:
 	spin = 0.0
 	spin_v = 0.0
 	flooded = 0.0
+	rail = null
 	tangled = false
 	_sprung = 0.0
 	_can_pop = true
@@ -105,9 +113,13 @@ func step(dt: float, steer: float, pop := false, down_ := 0.0) -> void:
 	landed_spin = 0.0
 	landed_air = 0.0
 	strain = 0.0
+	slid = 0.0
 	hit = ""
 	time += dt
 	snow = mountain.ground(pos.x, pos.z)
+	if rail:
+		_grind(dt, steer, pop)
+		return
 	if pop:
 		_pop()
 	if down > 0.0:
@@ -121,6 +133,11 @@ func step(dt: float, steer: float, pop := false, down_ := 0.0) -> void:
 	else:
 		_skate(steer, dt)
 		_ride(dt)
+	if rails and down <= 0.0:
+		var r := rails.catch(pos, vel, air)
+		if r:
+			_mount(r)
+			return
 	if flooded > 0.0:
 		_swept(dt)
 	_meet_things()
@@ -203,6 +220,60 @@ func _ride(dt: float) -> void:
 	pos = next
 	pos.y = course.height(pos.x, pos.z)
 	_normal = m
+
+
+## Up on a box or a rail.
+func _mount(r: Rails.One) -> void:
+	if air:                                  # what was turned on the way there counts as landed
+		landed_spin = roundi(spin / PI)
+		landed_air = air_time
+		landed_far = Vector2(pos.x - takeoff.x, pos.z - takeoff.z).length()
+		landed_drop = maxf(takeoff.y - pos.y, 0.0)
+		if int(landed_spin) % 2 != 0:
+			switched = not switched
+		landed = 2.0
+	else:
+		popped = 0.6
+	rail = r
+	_rail_at = maxf(Vector2(pos.x - r.a.x, pos.z - r.a.z).dot(r.flat), 0.0)
+	_rail_from = _rail_at
+	slid_turn = 0.0
+	air = false
+	spin = 0.0
+	spin_v = 0.0
+	side = 0.0
+	edge = 0.0
+	edge_v = 0.0
+	load = 1.0
+	charge = 0.0
+	speed = maxf(vel.dot(r.way), 3.0)
+
+
+## Sliding along it. The thumb to one side turns the board across; lifting it jumps off.
+func _grind(dt: float, steer: float, pop: bool) -> void:
+	var r := rail
+	speed = maxf(speed + (-G * r.way.y - 0.05 * G) * dt, 2.5)
+	_rail_at += speed * dt
+	pos = r.a + r.way * _rail_at + (pos - r.a - r.way * _rail_at).slide(r.way) * exp(-14.0 * dt)
+	vel = r.way * speed
+	dir = atan2(r.way.x, -r.way.z)
+	slip = lerpf(slip, clampf(steer * 1.8, -1.5, 1.5), 1.0 - exp(-9.0 * dt))
+	slid_turn = maxf(slid_turn, absf(slip))
+	_normal = r.way.cross(Vector3.UP).cross(r.way).normalized()
+	if _rail_at < r.length and not pop:
+		return
+	slid = _rail_at - _rail_from
+	slid_on = r.name
+	rail = null
+	air = true
+	air_time = 0.0
+	takeoff = pos
+	load = 0.0
+	_can_pop = false
+	if pop:
+		vel.y += 3.4
+		popped = 1.0
+		_sprung = 1.0
 
 
 ## Is there air under the way it is going? Small ripples are for the knees.

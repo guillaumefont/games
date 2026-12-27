@@ -99,6 +99,13 @@ func _build(h: Hut, m: Mountain, turn: float) -> void:
 	mi.transform = Transform3D(Basis(Vector3.UP, -turn), h.at)
 	mi.visibility_range_end = 1400.0
 	add_child(mi)
+	var people := []                                             # round the tables and in the snow in front
+	for i in 14:
+		var q := h.at + mi.basis * Vector3(-7.0 + 1.1 * i, 0.0, -14.2 - 2.4 * absf(sin(i * 1.9)))
+		people.append([m.on(q.x, q.z), mi.basis * Vector3(sin(i * 4.0), 0, -0.4 + cos(i * 2.3)), i * 5 + i / 3])
+	for i in 7:
+		people.append([h.at + mi.basis * Vector3(-6.6 + 2.2 * i, 0.45, -11.4 + 4.2 * (i % 2)), mi.basis * Vector3(sin(i * 2.0), 0, cos(i * 3.0)), i * 3 + 1])
+	add_child(Crowd.standing(people))
 	var sign_ := Label3D.new()
 	sign_.text = h.name.to_upper()
 	sign_.font = UI.font(800)

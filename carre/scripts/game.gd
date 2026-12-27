@@ -35,6 +35,7 @@ var line := PackedVector3Array()    # the way down so far: s, u, how clean
 
 var snow: Snow
 var scenery: Scenery
+var woods: Woods
 var bodies: Array[RiderBody] = []
 var body: RiderBody:
 	get: return bodies[race.me]
@@ -90,7 +91,7 @@ func _ready() -> void:
 	scenery = Scenery.new()
 	add_child(scenery)
 	scenery.setup(course, mountain)
-	var woods := Woods.new()
+	woods = Woods.new()
 	add_child(woods)
 	woods.setup(mountain)
 	resort = Resort.new()

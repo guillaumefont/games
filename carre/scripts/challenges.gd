@@ -39,6 +39,7 @@ class One:
 	var finish := Vector3.ZERO
 	var out := Vector2.ZERO
 	var best := 0.0
+	var splits := []                  # of the best: seconds at each gate
 	var medal := -1                   # 0 gold .. 2 bronze
 	var what := ""                    # in a few words
 	var gates := []                   # [x, z, way x, way z] of each, down the hill
@@ -56,6 +57,9 @@ var away := 0.0                       # s spent off the run
 var gate := 0                         # the next one
 var missed := 0
 var passed := 0                       # +1 or -1 in the step a gate was made or missed
+var gaps: Array[float] = []           # against the best, at each gate so far: minus is ahead
+var _splits := []
+var _next: Node3D                     # white streamers on the gate that comes next
 var _guide: Guide
 var _arch: Node3D
 var _last := Vector3.ZERO
@@ -97,6 +101,19 @@ func setup(m: Mountain) -> void:
 	for one in all:
 		if one.kind != CROSS:
 			_flags(one)
+	for one in all:
+		if one.kind == GATES:
+			_watchers(one)
+	_lip_flags()
+	_next = Node3D.new()
+	for lean: float in [-1.0, 1.0]:
+		var mi := MeshInstance3D.new()
+		mi.mesh = _streamer(Color.WHITE, 0.95, 0.42)
+		mi.material_override = _light()
+		mi.scale.x = lean
+		_next.add_child(mi)
+	_next.visible = false
+	add_child(_next)
 	_arch = _finish_arch()
 	_arch.visible = false
 
@@ -155,7 +172,10 @@ func begin(c: One) -> void:
 	away = 0.0
 	gate = 0
 	missed = 0
+	gaps.clear()
+	_splits.clear()
 	_guide = null
+	_point()
 	if c.line.size() > 1:
 		_guide = Guide.new()
 		_guide.line = c.line
@@ -167,6 +187,7 @@ func begin(c: One) -> void:
 func stop() -> void:
 	on = null
 	_arch.visible = false
+	_next.visible = false
 
 
 ## Home?
@@ -183,6 +204,10 @@ func step(p: Vector3, dt: float) -> bool:
 				missed += 1
 				clock += MISS
 			gate += 1
+			_splits.append(snappedf(clock, 0.01))
+			if on.splits.size() == on.gates.size():
+				gaps.append(clock - on.splits[gate - 1])
+			_point()
 	if _guide:
 		_guide.follow(p)
 		away = away + dt if _guide.off(p) > LOST else 0.0
@@ -193,6 +218,16 @@ func step(p: Vector3, dt: float) -> bool:
 
 func lost() -> bool:
 	return away > LOST_FOR
+
+
+## Marks the gate that comes next.
+func _point() -> void:
+	_next.visible = gate < on.gates.size()
+	if _next.visible:
+		var g: Array = on.gates[gate]
+		_next.transform = Transform3D(Basis(Vector3.UP, atan2(-g[2], -g[3])), mountain.on(g[0], g[1]))
+		for mi in _next.get_children():
+			mi.position.x = on.half * mi.scale.x
 
 
 ## 0 .. 1 of the way down.
@@ -211,6 +246,7 @@ func settle(c: One, result: float) -> Array:
 	var better := c.best == 0.0 or (result > c.best if c.more() else result < c.best)
 	if better:
 		c.best = result
+		c.splits = _splits.duplicate()
 	if medal >= 0 and (c.medal < 0 or medal < c.medal):
 		c.medal = medal
 	return [medal, better]
@@ -224,15 +260,17 @@ func pack() -> Dictionary:
 	var d := {}
 	for c in all:
 		if c.best > 0.0:
-			d[c.name] = [c.best, c.medal]
+			d[c.name] = [c.best, c.medal, c.splits]
 	return d
 
 
 func unpack(d: Dictionary) -> void:
 	for c in all:
-		if d.has(c.name) and d[c.name] is Array and d[c.name].size() == 2:
+		if d.has(c.name) and d[c.name] is Array and d[c.name].size() >= 2:
 			c.best = float(d[c.name][0])
 			c.medal = clampi(int(d[c.name][1]), -1, 2)
+			if d[c.name].size() > 2 and d[c.name][2] is Array:
+				c.splits = d[c.name][2]
 
 
 # --- to look at
@@ -262,9 +300,110 @@ func _poles(c: One) -> void:
 		var m := Resort._painted()
 		m.emission_enabled = true
 		m.emission = color
-		m.emission_energy_multiplier = 0.25
+		m.emission_energy_multiplier = 0.55
 		mi.material_override = m
 		add_child(mi)
+		# a tall streamer on each outer pole, to be seen from the gate before
+		var tails := MultiMesh.new()
+		tails.transform_format = MultiMesh.TRANSFORM_3D
+		tails.mesh = _streamer(color, 0.55, 0.30)
+		tails.instance_count = mm.instance_count * 2
+		for i in mm.instance_count:
+			var g: Array = c.gates[i * 2 + k]
+			var way := Basis(Vector3.UP, atan2(-g[2], -g[3]))
+			for s in 2:
+				var side := s * 2.0 - 1.0
+				tails.set_instance_transform(i * 2 + s, Transform3D(way.scaled_local(Vector3(side, 1, 1)), mountain.on(g[0], g[1]) + way * Vector3(side * c.half, 0, 0)))
+		var ti := MultiMeshInstance3D.new()
+		ti.multimesh = tails
+		ti.material_override = _light()
+		ti.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(ti)
+
+
+## People along the outside of a slalom, thicker towards the finish, and round the finish itself.
+func _watchers(c: One) -> void:
+	var at := []
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4
+	var n := c.line.size()
+	var run: Dictionary = mountain.info.pistes.filter(func(p: Dictionary) -> bool: return p.name == c.name)[0]
+	for i in range(8, n - 1):
+		var much := lerpf(0.10, 0.75, smoothstep(0.55, 1.0, float(i) / n))
+		for s: float in [-1.0, 1.0]:
+			for k in 2:
+				if rng.randf() > much * (0.4 + 0.6 * smoothstep(-0.2, 0.6, sin(i * 0.21 + s))):
+					continue
+				var way := (c.line[i + 1] - c.line[i]).normalized()
+				var out := way.orthogonal() * s
+				var p: Vector2 = c.line[i] + way * rng.randf_range(0, 5) + out * (run.half + rng.randf_range(1.6, 4.5))
+				if mountain.stands(p.x, p.y, 0.6) == Vector3.INF and mountain.ground(p.x, p.y).b < 0.6:
+					at.append([mountain.on(p.x, p.y), Vector3(-out.x, 0, -out.y) - Vector3(way.x, 0, way.y) * 0.6, rng.randi() % 6])
+	add_child(Crowd.standing(at, 1.0))
+
+
+## A ribbon standing on the wind, thinning out to nothing 9 m up; it leans out, to +x.
+static func _streamer(color: Color, thick: float, wide: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	const N := 14
+	var at := func(t: float, s: float) -> Vector3: return Vector3(3.4 * t * t + s * wide * 0.5, 1.9 + 7.4 * sin(t * 1.35), 1.6 * t * t)
+	for i in N:
+		var a := float(i) / N
+		var b := (i + 1.0) / N
+		for v: Array in [[a, -1.0], [b, -1.0], [b, 1.0], [a, -1.0], [b, 1.0], [a, 1.0]]:
+			st.set_color(Color(color, thick * (1.0 - v[0]) * (1.0 - v[0] * 0.4)))
+			st.add_vertex(at.call(v[0], v[1]))
+	return st.commit()
+
+
+static func _light() -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.vertex_color_use_as_albedo = true
+	m.vertex_color_is_srgb = true
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA      # never across the camera
+	m.distance_fade_min_distance = 11.0
+	m.distance_fade_max_distance = 24.0
+	return m
+
+
+## A tall feather flag, bent by the wind.
+static func _feather(st: SurfaceTool, t: Transform3D, color: Color) -> void:
+	for k in 6:
+		var a := k / 6.0
+		var b := (k + 1) / 6.0
+		var w := func(q: float) -> float: return 0.95 * sqrt(sin(PI * clampf(q * 0.86 + 0.14, 0.0, 1.0)))
+		var p := [t * Vector3(0, a * 3.7, 0), t * Vector3(0, b * 3.7, 0), t * Vector3(w.call(b), b * 3.7, 0.12 * b), t * Vector3(w.call(a), a * 3.7, 0.12 * a)]
+		var tone := color if k != 2 else Color.WHITE
+		Resort.quad(st, p[0], p[1], p[2], p[3], tone)
+		Resort.quad(st, p[3], p[2], p[1], p[0], tone)
+
+
+## Blue flags on both sides of every take-off in the park and at the big jump.
+func _lip_flags() -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var i: Dictionary = mountain.info
+	for l: Array in [[i.park.line, i.park.jumps, 8.0], [i.big_air.line, [i.big_air.jump], 9.0]]:
+		var a := Vector2(l[0][0][0], l[0][0][1])
+		var way := (Vector2(l[0][1][0], l[0][1][1]) - a).normalized()
+		for j: Array in l[1]:
+			for s: float in [-1.0, 1.0]:
+				var q: Vector2 = a + way * j[0] + way.orthogonal() * s * l[2]
+				var p := mountain.on(q.x, q.y)
+				Resort.box(st, p + Vector3(0, 2.0, 0), Vector3(0.10, 5.2, 0.10), Color("e9edf2"))
+				_feather(st, Transform3D(Basis.IDENTITY, p + Vector3(0, 0.9, 0)), Color("2a56c8"))
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	var m := Resort._painted()
+	m.emission_enabled = true
+	m.emission = Color("2a56c8")
+	m.emission_energy_multiplier = 0.3
+	mi.material_override = m
+	add_child(mi)
 
 
 func _flags(c: One) -> void:
@@ -278,15 +417,7 @@ func _flags(c: One) -> void:
 	for x: float in [-GATE, GATE]:
 		var y := mountain.height(c.start.x - c.way.y * x, c.start.z + c.way.x * x) - c.start.y
 		Resort.box(st, Vector3(x, y + 2.1, 0), Vector3(0.10, 5.2, 0.10), Color("e9edf2"))
-		# a tall feather flag, bent by the wind
-		for k in 6:
-			var a := k / 6.0
-			var b := (k + 1) / 6.0
-			var w := func(t: float) -> float: return 0.95 * sqrt(sin(PI * clampf(t * 0.86 + 0.14, 0.0, 1.0)))
-			var p := [Vector3(x, y + 1.0 + a * 3.7, 0), Vector3(x, y + 1.0 + b * 3.7, 0), Vector3(x + w.call(b), y + 1.0 + b * 3.7, 0.12 * b), Vector3(x + w.call(a), y + 1.0 + a * 3.7, 0.12 * a)]
-			var tone := color if k != 2 else Color.WHITE
-			Resort.quad(st, p[0], p[1], p[2], p[3], tone)
-			Resort.quad(st, p[3], p[2], p[1], p[0], tone)
+		_feather(st, Transform3D(Basis.IDENTITY, Vector3(x, y + 1.0, 0)), color)
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
 	var m := Resort._painted()

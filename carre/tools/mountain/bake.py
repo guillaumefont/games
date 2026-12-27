@@ -534,6 +534,9 @@ def main():
 		if all(np.hypot(x - a, z - b) > 45 for a, b in done):
 			top = pad(top, x, z, 22)
 			done.append((x, z))
+	for name, a, b in P.DRAGS:
+		for x, z in (a, b):
+			top = pad(top, x, z, 10)
 	vx, vz, vr = P.VILLAGE
 	d = np.hypot((X - vx) / 1.7, Z - vz)
 	k = smooth(vr * 1.9, vr * 0.8, d)
@@ -650,6 +653,12 @@ def main():
 	m = smooth(13.9, 10.0, pc)
 	top = top * (1 - m) + hc * m
 	groomed = np.where(pc < 1.0, 1.0, groomed * smooth(4, 20, out_d + pc))
+	# a drag lift's track: smooth, and a little sunk by all who have been up it
+	for name, a, b in P.DRAGS:
+		dist, at, total, side = along([a, b], X, Z, 30)
+		k = smooth(6.0, 2.5, dist)
+		top = top * (1 - k) + (nd.gaussian_filter(top, 5) - 0.12) * k
+		groomed = np.maximum(groomed, smooth(3.6, 2.2, dist))
 	print("built")
 	built = np.maximum(groomed, k)
 
@@ -671,7 +680,7 @@ def main():
 	wood *= smooth(0.92, 0.62, steep) * smooth(3, 9, out_d)
 	clear = nd.distance_transform_edt(groomed < 0.3) * P.CELL
 	wood *= smooth(5, 14, clear)
-	for name, a, b in P.LIFTS:
+	for name, a, b in P.LIFTS + P.DRAGS:
 		dist, at, total, side = along([a, b], X, Z, 30)
 		wood *= smooth(8, 14, dist)
 	for x, z in pads:
@@ -753,7 +762,8 @@ def save(top, gx, gz, sun, sky, bare, powder, groomed, icy, lake, wood, tx, tz, 
 	np.stack([q & 255, q >> 8, b(fwood), b(fsun)], 2).astype(np.uint8).tofile(os.path.join(OUT, "far.bin"))
 	info.update({"x0": P.X0, "z0": P.Z0, "cell": P.CELL, "nx": P.NX, "nz": P.NZ, "low": low, "trees": int(tx.size), "rocks": int(rx.size),
 		"far": {"x0": FAR0[0], "z0": FAR0[1], "n": FARN, "cell": FARC},
-		"lifts": [{"name": n, "bottom": [a[0], a[1]], "top": [b_[0], b_[1]]} for n, a, b_ in P.LIFTS],
+		"lifts": [{"name": n, "bottom": [a[0], a[1]], "top": [b_[0], b_[1]]} for n, a, b_ in P.LIFTS]
+			+ [{"name": n, "bottom": list(a), "top": list(b_), "drag": True} for n, a, b_ in P.DRAGS],
 		"village": list(P.VILLAGE), "park": {"line": P.PARK, "jumps": P.JUMPS}, "big_air": {"line": P.BIG_AIR, "jump": P.BIG_JUMP},
 		"slide": {"line": P.SLIDE}, "lake": list(P.LAKE), "summit": list(P.SUMMIT), "sun": [float(v) for v in SUN]})
 	json.dump(info, open(os.path.join(OUT, "mountain.json"), "w"), ensure_ascii=False, separators=(",", ":"))

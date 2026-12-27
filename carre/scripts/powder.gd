@@ -38,7 +38,7 @@ void vertex() {
 void fragment() {
 	// lit from the upper left like everything else, blue underneath
 	float lit = clamp(0.62 + dot(up, vec2(-0.75, 0.75)), 0.0, 1.0);
-	ALBEDO = mix(vec3(0.50, 0.66, 0.90), vec3(0.97, 0.98, 1.0), lit);
+	ALBEDO = mix(vec3(0.70, 0.77, 0.90), vec3(1.0, 0.985, 0.96), lit);
 	ALPHA = texture(puff, UV).r * fade;
 }
 """
@@ -145,13 +145,13 @@ func from(r: Rider, dt: float, much := 1.0) -> void:
 	var owed: float = _owed.get(r, 0.0) + (1.1 + 5.0 * bite * bite + 3.4 * slide) * pace * dt * 60.0 * much
 	_owed[r] = fmod(owed, 1.0)
 	for i in int(owed):
-		var hard := _rng.randf() < 0.55 * bite + 0.35 * slide + 0.25 * thin * bite
+		var hard := _rng.randf() < 0.62 + 0.30 * bite + 0.2 * slide
 		var push := (1.0 + 5.8 * bite + 3.6 * slide) * pace
 		var at := r.pos + right * (out * _rng.randf_range(0.1, 0.4) if bite > 0.12 else _rng.randf_range(-0.3, 0.3)) \
 			+ f * _rng.randf_range(-0.7, 0.5) - f * r.speed * dt * _rng.randf()
 		var v := f * r.speed * _rng.randf_range(0.35, 0.75) + right * out * push * _rng.randf_range(0.4, 1.0) * smoothstep(0.05, 0.3, bite) \
 			+ n * (0.8 + push * _rng.randf_range(0.3, 0.95))
 		if hard:
-			puff(at, v * 1.1, _rng.randf_range(0.05, 0.13), _rng.randf_range(0.5, 1.0), 0.0)
+			puff(at, v * 1.1, _rng.randf_range(0.05, 0.16), _rng.randf_range(0.5, 1.0), 0.0)
 		else:
-			puff(at, v, _rng.randf_range(0.25, 0.6) * (0.6 + 0.8 * bite) * (1.0 - 0.4 * thin), _rng.randf_range(0.6, 1.3), _rng.randf_range(0.7, 1.0))
+			puff(at, v, _rng.randf_range(0.18, 0.42) * (0.6 + 0.8 * bite) * (1.0 - 0.4 * thin), _rng.randf_range(0.6, 1.3), _rng.randf_range(0.7, 1.0))

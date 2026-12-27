@@ -6,28 +6,34 @@ extends Node3D
 const SKY := """
 shader_type sky;
 uniform vec3 sun_dir = vec3(0.0, 1.0, 0.0);
+uniform bool table = false;
 float hash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
 float wave(float x) { float i = floor(x); float f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(hash(i), hash(i + 1.0), f); }
 void sky() {
 	vec3 d = EYEDIR;
 	float up = d.y;
-	vec3 c = mix(vec3(0.80, 0.87, 0.95), vec3(0.16, 0.38, 0.72), pow(clamp(up * 1.5, 0.0, 1.0), 0.6));
+	vec3 c = mix(vec3(0.84, 0.87, 0.92), vec3(0.24, 0.42, 0.70), pow(clamp(up * 1.5, 0.0, 1.0), 0.6));
 	float s = max(dot(d, sun_dir), 0.0);
 	c += vec3(1.0, 0.86, 0.62) * (pow(s, 9.0) * 0.22 + pow(s, 900.0) * 3.0);
 	// thin high cloud, and haze low down where the far country ends
 	vec2 p = d.xz / max(up + 0.12, 0.05);
 	float cl = wave(p.x * 0.9 + 3.0 + wave(p.y * 1.7) * 1.6) * 0.6 + wave(p.y * 2.6 - p.x * 1.1) * 0.4;
 	c = mix(c, vec3(0.95, 0.96, 0.98), smoothstep(0.52, 0.95, cl) * 0.38 * smoothstep(0.02, 0.3, up));
-	c = mix(vec3(0.76, 0.85, 0.95), c, smoothstep(-0.02, 0.12, up));
+	c = mix(vec3(0.80, 0.85, 0.92), c, smoothstep(-0.02, 0.12, up));
+	if (table) {          // behind the map's model: plain paper, lighter where the light falls
+		c = mix(vec3(0.70, 0.78, 0.88), vec3(0.87, 0.91, 0.96), smoothstep(0.0, 1.0, SCREEN_UV.y));
+	}
 	COLOR = c;
 }
 """
-const HAZE := Color(0.70, 0.80, 0.92)
-const FOG := 0.00027
+const HAZE := Color(0.77, 0.82, 0.90)
+const FOG := 0.00040
 const SUN := Vector3(-0.84, 0.47, -0.27)      # towards the sun: low, ahead on the left; bake.py has the same
 
 var course: Course
 var air: Environment
+var _sky: ShaderMaterial
+var _far := Node3D.new()
 var _bar: Node3D              # the start gate's flap
 var _drop: Tween
 
@@ -47,8 +53,8 @@ func _light() -> void:
 	var sun := DirectionalLight3D.new()
 	add_child(sun)
 	sun.look_at_from_position(SUN, Vector3.ZERO)
-	sun.light_color = Color(1.0, 0.85, 0.63)
-	sun.light_energy = 1.02
+	sun.light_color = Color(1.0, 0.84, 0.62)
+	sun.light_energy = 1.14
 	sun.shadow_enabled = true
 	sun.shadow_blur = 1.4
 	sun.shadow_bias = 0.12
@@ -63,12 +69,13 @@ func _light() -> void:
 	m.shader = sh
 	m.set_shader_parameter("sun_dir", SUN.normalized())
 	sky.sky_material = m
+	_sky = m
 	sky.radiance_size = Sky.RADIANCE_SIZE_64
 	var e := Environment.new()
 	e.background_mode = Environment.BG_SKY
 	e.sky = sky
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color(0.50, 0.68, 1.0)
+	e.ambient_light_color = Color(0.47, 0.65, 1.0)
 	e.ambient_light_energy = 0.50
 	e.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	e.fog_enabled = true
@@ -122,6 +129,9 @@ void fragment() {
 	float wood = smoothstep(0.3, 0.6, woody + a.x * 0.5);
 	vec3 c = mix(vec3(0.72, 0.75, 0.80), vec3(0.29, 0.27, 0.28), rock);
 	ALBEDO = mix(c, vec3(0.14, 0.24, 0.24), wood * 0.85);
+	// they are only the backdrop: paler than the mountain underfoot
+	ALBEDO *= 0.62;
+	EMISSION = vec3(0.77, 0.82, 0.90) * 0.33;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 }
@@ -161,7 +171,15 @@ func _far_country(m: Mountain) -> void:
 			mi.position = Vector3(f.x0 + (i + 0.5) * side, 0, f.z0 + (j + 0.5) * side)
 			mi.custom_aabb = AABB(Vector3(-side * 0.5, -1100, -side * 0.5), Vector3(side, 3000, side))
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			add_child(mi)
+			_far.add_child(mi)
+	add_child(_far)
+
+
+## For the map: the mountain alone, in clear air, or back among the others.
+func model(on: bool) -> void:
+	_far.visible = not on
+	_sky.set_shader_parameter("table", on)
+	air.fog_density = 0.0 if on else FOG
 
 
 const NET_SHADER := """

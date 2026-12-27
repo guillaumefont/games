@@ -1,0 +1,101 @@
+class_name OldLines
+extends RefCounted
+## The lines other people and animals have left on the mountain before today's ride. Nothing is stored
+## but where they go: `reveal` draws the pieces that lie in a strip of the trail's picture as it comes in.
+
+const ACROSS := 9                      # lines side by side on a run
+const CELL := 32.0
+const STEP := 2.0
+
+var _runs := {}                        # cell -> [[place, way across, m from the top, half the run, seed], ..]
+var _loose := {}                       # cell -> [[from, to, kind], ..]: off the runs, 0 a board, 1 paws
+
+
+func setup(m: Mountain) -> void:
+	for p: Dictionary in m.info.pistes:
+		var s := 0.0
+		for i in p.line.size() - 1:
+			var a := Vector2(p.line[i][0], p.line[i][1])
+			var b := Vector2(p.line[i + 1][0], p.line[i + 1][1])
+			var n := maxi(roundi(a.distance_to(b) / STEP), 1)
+			var way := (b - a).normalized().orthogonal()
+			for k in n:
+				_put(_runs, a.lerp(b, float(k) / n), [a.lerp(b, float(k) / n), way, s + k * STEP, p.half - 1.5, hash(p.name) % 97])
+			s += n * STEP
+	# down the open faces, each its own way
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	for i in 260:
+		var at := Vector2(rng.randf_range(-1150, 800), rng.randf_range(-600, 1420))
+		_wander(m, at, rng.randf_range(0, TAU), rng.randf_range(16, 34), rng.randf_range(0.35, 0.8), 0 if i % 3 else 1, rng)
+
+
+## Follows the slope from `at`, swinging from side to side; a fox goes across it instead.
+func _wander(m: Mountain, at: Vector2, phase: float, long: float, much: float, kind: int, rng: RandomNumberGenerator) -> void:
+	var step := STEP if kind == 0 else 0.9
+	var heading := rng.randf_range(0, TAU)
+	var s := 0.0
+	for i in rng.randi_range(90, 260):
+		var g := m.ground(at.x, at.y)
+		if g.r > 0.35 or g.b > 0.5 or m.stands(at.x, at.y, 1.0) != Vector3.INF or not m.inside(at.x, at.y, 60.0):
+			return
+		var q := m.quick(at.x, at.y)
+		var fall := -Vector2(q.x, q.z)
+		if kind == 0:
+			if fall.length() < 0.08:
+				return
+			heading = fall.angle() + much * sin(s * TAU / long + phase)
+		else:
+			heading += rng.randf_range(-0.12, 0.12)
+		var to := at + Vector2.from_angle(heading) * step
+		_put(_loose, at, [at, to, kind, i])
+		at = to
+		s += step
+
+
+func _put(where: Dictionary, at: Vector2, what: Array) -> void:
+	var c := Vector2i((at / CELL).floor())
+	if not where.has(c):
+		where[c] = []
+	where[c].append(what)
+
+
+## Side of the line `k` on a run, `s` m from its top.
+static func _aside(k: int, s: float, half: float, seed_: int) -> float:
+	var a := k * 2.4 + seed_
+	var swing := sin(s * TAU / (38.0 + 9.0 * sin(a)) + a * 3.0) * (0.10 + 0.22 * absf(sin(a * 1.7)))
+	return clampf((float(k) + 0.5) / ACROSS * 1.7 - 0.85 + swing + 0.18 * sin(s * 0.013 + a), -0.97, 0.97) * half
+
+
+## Every piece that starts in `box` (m): `draw` takes from, to, width (m), tone.
+func reveal(box: Rect2, draw: Callable) -> void:
+	var lo := Vector2i((box.position / CELL).floor())
+	var hi := Vector2i((box.end / CELL).floor())
+	# a line starts up to a run's half width from the middle of the run, where it is filed
+	for x in range(lo.x - 1, hi.x + 2):
+		for y in range(lo.y - 1, hi.y + 2):
+			var c := Vector2i(x, y)
+			for r: Array in _runs.get(c, []):
+				var p: Vector2 = r[0]
+				if not box.grow(r[3] + 2.0).has_point(p):
+					continue
+				var way: Vector2 = r[1]
+				var on := way.orthogonal() * -STEP
+				for k in ACROSS:
+					# each comes and goes
+					if sin(r[2] * 0.011 + k * 1.9 + r[4]) < -0.35:
+						continue
+					var a := p + way * _aside(k, r[2], r[3], r[4])
+					if box.has_point(a):
+						var b := p + on + way * _aside(k, r[2] + STEP, r[3], r[4])
+						draw.call(a, b, 0.62, 0.035)
+						draw.call(a, b, 0.24, -0.075)
+			for l: Array in _loose.get(c, []):
+				if box.has_point(l[0]):
+					if l[2] == 0:
+						draw.call(l[0], l[1], 0.95, 0.07)
+						draw.call(l[0], l[1], 0.40, -0.16)
+					elif l[3] % 9 != 8:
+						var at: Vector2 = l[0]
+						var off: Vector2 = (l[1] - at).orthogonal() * (0.16 if l[3] % 2 else -0.16)
+						draw.call(at + off, at + off + (l[1] - at) * 0.28, 0.24, -0.14)

@@ -7,12 +7,17 @@ enum { RIDE, LIFT, MAP }
 
 const HOME := Vector2(-168, 1450)     # where a day starts: by the top of the summit lift
 const HOME_WAY := 1.0                 # looking down the ridge, at the first flags
-const MAP_VIEW := 0.6494               # tan of half the map's field of view, all of it in sight
+const MAP_AT := Vector3(-215, -260, -190)
+const MAP_FROM := MAP_AT + Vector3(-820, 3900, -4300)
+const MAP_VIEW := 0.455               # tan of half the map's field of view, all of it in sight
 const MAP_ZOOM := 4.0
 const SAFE := 60.0                    # the edge of the world is this far from the edge of the map
 const FRIENDS := 3
 const SLOW_LIFT := 7.0                # s on the chair
 
+var cutout := Cutout.new()
+var traffic := Traffic.new()
+var rails := Rails.new()
 var map_zoom := 1.0
 var map_off := Vector2.ZERO           # where the map is dragged to, as a tangent off its middle
 var _zoom_now := 1.0
@@ -88,6 +93,13 @@ func setup(g: Game) -> void:
 	tasks.setup(mountain)
 	add_child(huts)
 	huts.setup(mountain)
+	add_child(rails)
+	rails.setup(mountain)
+	rider.rails = rails
+	add_child(traffic)
+	traffic.setup(mountain)
+	add_child(cutout)
+	cutout.setup(mountain)
 	hud = RoamHud.new()
 	add_child(hud)
 	hud.setup(self)
@@ -208,12 +220,13 @@ func step() -> void:
 		game._vibrate(300, 0.9)
 		_shake = 1.0
 	slide.step(DT)
-	game.powder.from(rider, DT)
+	if rider.rail == null:
+		game.powder.from(rider, DT)
 	_throw()
 	sluff.step(DT, mountain, game.snow.trail, game.powder)
 	game.powder.tick(DT)
 	body.pose(rider, rider.pos, DT)
-	if rider.speed > 0.3 or rider.air:
+	if (rider.speed > 0.3 or rider.air) and rider.rail == null:
 		game.snow.press(rider)
 	_friends(DT)
 	game.sfx.ride(rider, DT, true)
@@ -249,6 +262,8 @@ func _knocks() -> void:
 		hud.fallen()
 	if rider.landed_air > 0.55 and rider.down <= 0.0:
 		_landing()
+	if rider.slid > 1.0:
+		_slid()
 	if rider.down > 0.0 and rider.flooded > 0.3 and not _swept:
 		_swept = true
 		hud.shout("SWEPT AWAY", "")
@@ -276,11 +291,21 @@ func _landing() -> void:
 	elif rider.landed_far > 12.0:
 		words.append("%d m" % roundi(rider.landed_far))
 	if words.size() > 0:
-		hud.trick("  ".join(words))
+		hud.trick("  ".join(words), roundi(_trick))
 	if tasks.on and tasks.on.kind == Challenges.PARK:
 		tasks.score += _trick
 	if tasks.on and tasks.on.kind == Challenges.AIR and rider.landed_far > 15.0:
 		_finished(rider.landed_far)
+
+
+## The end of a slide on a box or a rail.
+func _slid() -> void:
+	game.sfx.thump(0.4, 2.4)
+	var across := rider.slid_turn > 1.0
+	var worth := rider.slid * (14.0 if across else 9.0) * (1.4 if rider.slid_on == "Rail" else 1.0)
+	hud.trick("%d m %s%s" % [roundi(rider.slid), rider.slid_on.to_lower(), " across" if across else ""], roundi(worth))
+	if tasks.on and tasks.on.kind == Challenges.PARK:
+		tasks.score += worth
 
 
 ## Snow knocked out of branches, chips of rock, and the bow wave of deep snow.
@@ -306,7 +331,7 @@ func _throw() -> void:
 			if randf() < 0.65 * k:
 				var out := f.cross(Vector3.UP) * s
 				p.puff(rider.pos + f * 0.6 + out * 0.25, rider.vel * 0.72 + out * randf_range(0.8, 2.2) + Vector3(0, randf_range(0.8, 2.6) * k, 0),
-					randf_range(0.3, 0.75), randf_range(0.7, 1.5), 0.95)
+					randf_range(0.10, 0.34), randf_range(0.5, 1.0), randf_range(0.0, 0.9))
 
 
 # --- the cross's nets, from outside
@@ -367,6 +392,8 @@ func _tasks(dt: float) -> void:
 	var home := tasks.step(rider.pos, dt)
 	if tasks.passed > 0:
 		game.sfx.beep(false)
+		if not tasks.gaps.is_empty():
+			hud.gap(tasks.gaps[-1])
 	elif tasks.passed < 0:
 		hud.trick("Missed: +%d s" % roundi(Challenges.MISS))
 		game._vibrate(60)
@@ -470,7 +497,8 @@ func _step_off(l: Resort.Lift) -> void:
 
 ## Where the rider sits on the chair now.
 func _seat() -> Vector3:
-	return _lift.at(_along_lift()) + _lift.across * 2.6
+	var p := _lift.at(_along_lift() - (Resort.TOW if _lift.drag else 0.0)) + _lift.across * _lift.wide()
+	return mountain.on(p.x, p.z) if _lift.drag else p
 
 
 func _along_lift() -> float:
@@ -591,7 +619,12 @@ func draw_frame(dt: float) -> void:
 		body.pose(rider, at - rider.normal() * sink, 0.0)
 	else:
 		at = _seat()
-		body.sit(at - Vector3(0, 3.12, 0), atan2(_lift.across.z, _lift.across.x), dt)
+		if _lift.drag:                           # pulled along on the board
+			var way := _lift.top - _lift.bottom
+			rider.put(at, atan2(way.x, -way.z), 4.0)
+			body.pose(rider, rider.pos, dt)
+		else:
+			body.sit(at - Vector3(0, 3.12, 0), atan2(_lift.across.z, _lift.across.x), dt)
 	for i in FRIENDS:
 		var b := game.bodies[_seat_of(i)]
 		var f := friends[i]
@@ -607,6 +640,8 @@ func draw_frame(dt: float) -> void:
 	game.snow.draw(at if state != LIFT else _lift.bottom)
 	game.snow.look(game.cam)
 	resort.tick(dt, game.cam.position)
+	if state != MAP:
+		traffic.tick(dt, at)
 	hud.refresh(dt)
 
 
@@ -672,7 +707,7 @@ func _lift_camera(at: Vector3, dt: float) -> void:
 func open_map() -> void:
 	if state == RIDE and tasks.on == null:
 		state = MAP
-		game.scenery.air.fog_density = Scenery.FOG * 0.35         # a clear day, to read it by
+		cutout.cut(game, true)
 		game._touches.clear()
 		game._order.clear()
 		map_zoom = 1.0
@@ -685,7 +720,7 @@ func open_map() -> void:
 
 func close_map() -> void:
 	state = RIDE
-	game.scenery.air.fog_density = Scenery.FOG
+	cutout.cut(game, false)
 	_cam_at = Vector3.ZERO
 	hud.show_map(false)
 
@@ -694,8 +729,8 @@ func _over_the_map(dt: float) -> void:
 	game.take_drop()
 	game.take_lift()
 	var cam := game.cam
-	cam.position = cam.position.lerp(Vector3(-60, 1500, -3500), 1.0 - exp(-6.0 * dt))
-	cam.look_at(Vector3(-60, -30, -150))
+	cam.position = MAP_FROM
+	cam.look_at(MAP_AT)
 	var ease_ := 1.0 - exp(-16.0 * dt)
 	_zoom_now = lerpf(_zoom_now, map_zoom, ease_)
 	_off_now = _off_now.lerp(map_off, ease_)

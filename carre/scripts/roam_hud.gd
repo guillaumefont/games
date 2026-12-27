@@ -9,9 +9,13 @@ var _count: Label
 var _shout: Label
 var _under: Label
 var _trick: Label
+var _trick_what: Label
 var _place: Label
 var _hint: Label
 var _clock: Label
+var _record: Label                   # the best, under the clock
+var _gap: Label                      # ahead or behind it at the last gate
+var _gap_t := 0.0
 var _chase: Label                     # how far behind the avalanche is
 var _map_button: Button
 var _signs: Control
@@ -67,6 +71,11 @@ func setup(r: Roam) -> void:
 	_clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_clock.position = Vector2(34, top + 48)
 
+	_record = _line(28, 700)
+	_record.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_record.position = Vector2(36, top + 126)
+	_gap = _wide(72, 900, top + 420)
+
 	_map_button = UI.button("MAP", false)
 	_map_button.custom_minimum_size = Vector2(130, 72)
 	_map_button.add_theme_font_size_override("font_size", 26)
@@ -85,7 +94,9 @@ func setup(r: Roam) -> void:
 	_shout = _wide(76, 900, top + 190)
 	_under = _wide(34, 700, top + 284)
 	_place = _wide(44, 800, top + 100)
-	_trick = _wide(68, 900, top + 370)
+	_trick = _line(62, 900)
+	_trick.add_theme_color_override("font_color", Color("ffe07a"))
+	_trick_what = _line(30, 800)
 	_hint = _wide(38, 800, 0.0)
 	_hint.anchor_top = 1.0
 	_hint.anchor_bottom = 1.0
@@ -261,9 +272,18 @@ func shout(what: String, under: String) -> void:
 	_card.visible = false
 
 
-func trick(what: String) -> void:
-	_trick.text = what
+## What the rider has just done, beside them, and what it was worth.
+func trick(what: String, points := 0) -> void:
+	_trick.text = "%d" % points if points > 0 else what
+	_trick_what.text = what if points > 0 else ""
 	_trick_t = 1.7
+
+
+## Seconds against the best at a gate.
+func gap(s: float) -> void:
+	_gap.text = "%+.2f" % s
+	_gap.add_theme_color_override("font_color", Color("5fe08a") if s <= 0.0 else Color("ff7a66"))
+	_gap_t = 1.3
 
 
 func place(what: String) -> void:
@@ -369,14 +389,25 @@ func refresh(dt: float) -> void:
 	_under.modulate.a = _shout.modulate.a
 	_place.modulate.a = smoothstep(0.0, 0.6, _place_t) * (0.0 if _shout_t > 0.0 or _card.visible else 1.0)
 	_trick.modulate.a = smoothstep(0.0, 0.4, _trick_t) * (0.0 if _card.visible else 1.0)
+	_trick_what.modulate.a = _trick.modulate.a
+	if _trick.modulate.a > 0.0 and not roam.game.cam.is_position_behind(roam.rider.pos):
+		var by := roam.game.cam.unproject_position(roam.rider.pos + Vector3(0, 1.4, 0))
+		var room := _root.size.x - 24.0 - maxf(_trick.size.x, _trick_what.size.x)
+		_trick.position = Vector2(minf(by.x + 70.0, room), by.y - 110.0 - 26.0 * (1.7 - _trick_t))
+		_trick_what.position = _trick.position + Vector2(2, 66)
 	_trick.pivot_offset = _trick.size * 0.5
 	_trick.scale = Vector2.ONE * (1.0 + 0.5 * smoothstep(1.5, 1.7, _trick_t))
+	_gap_t = maxf(_gap_t - dt, 0.0)
+	_gap.modulate.a = smoothstep(0.0, 0.35, _gap_t) * (0.0 if _card.visible else 1.0)
 	_dark.color.a = roam._fade
 	var riding := roam.state == Roam.RIDE
 	_speed.visible = riding
 	_speed.text = "%d km/h" % roundi(roam.rider.speed * 3.6)
 	var on := roam.tasks.on
 	_clock.visible = riding and on != null
+	_record.visible = _clock.visible and on.best > 0.0
+	if _record.visible:
+		_record.text = "Best  " + worth(on, on.best)
 	_map_button.visible = roam.state != Roam.LIFT
 	var lift := roam.lift_near() if not _card.visible else null
 	_ride_up.visible = lift != null
@@ -484,7 +515,7 @@ func _spots() -> Array:
 	for c in roam.tasks.all:
 		out.append([c, c.start, c.name, Challenges.COLORS[c.color]])
 	for l in roam.resort.lifts:
-		out.append([l, l.top, l.name, Color("f4f7fa")])
+		out.append([l, l.bottom.lerp(l.top, 0.62), l.name, UI.INK])
 	for h in roam.huts.all:
 		out.append([h, h.at, h.name, HUT])
 	return out
@@ -501,8 +532,6 @@ func _on_map(line: Array, step: int) -> PackedVector2Array:
 func _draw_map() -> void:
 	var cam := roam.game.cam
 	var fat := lerpf(1.0, 1.5, inverse_lerp(1.0, Roam.MAP_ZOOM, roam._zoom_now))
-	# the mountain steps back, as printed on paper
-	_map.draw_rect(Rect2(Vector2.ZERO, _map.size), Color(0.96, 0.98, 1.0, 0.26))
 	for l in roam.resort.lifts:
 		_lift(cam.unproject_position(l.bottom), cam.unproject_position(l.top), is_same(l, _chosen), fat)
 	var lane := PackedVector2Array()
@@ -543,16 +572,12 @@ func _draw_map() -> void:
 	_map.draw_string(font, Vector2(36, top + 36), n, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color.WHITE)
 
 
-## A lift: its cable, with a chair every so often.
+## A lift: its cable from foot to top. The badge in the middle is one of the `_spots`.
 func _lift(a: Vector2, b: Vector2, chosen: bool, fat: float) -> void:
 	_map.draw_line(a, b, Challenges.GOLD if chosen else Color(1, 1, 1, 0.85), (12.0 if chosen else 6.0) * fat, true)
 	_map.draw_line(a, b, UI.INK, 2.5 * fat, true)
-	var n := maxi(int(a.distance_to(b) / 44.0), 2)
-	var over := (b - a).normalized().orthogonal() * 5.0 * fat
-	for i in range(1, n):
-		var p := a.lerp(b, float(i) / n)
-		_map.draw_line(p - over, p + over, UI.INK, 3.0 * fat, true)
-	_map.draw_circle(a, 6.0 * fat, UI.INK, true, -1.0, true)
+	for p: Vector2 in [a, b]:
+		_map.draw_circle(p, 6.0 * fat, UI.INK, true, -1.0, true)
 
 
 func _icon(s: Array, p: Vector2) -> void:
@@ -562,16 +587,21 @@ func _icon(s: Array, p: Vector2) -> void:
 		return
 	var white := Color.WHITE
 	if s[0] is Resort.Lift:
-		_map.draw_circle(p, 20.0, UI.ACCENT if chosen else white, true, -1.0, true)
-		_map.draw_circle(p, 16.5, UI.INK, true, -1.0, true)
-		_map.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -9), p + Vector2(9, 6), p + Vector2(-9, 6)]), white)
+		var tile := Rect2(p - Vector2(17, 17), Vector2(34, 34))      # a chair on its cable
+		_map.draw_style_box(UI.box(Challenges.GOLD if chosen else UI.INK, 9), tile.grow(2.5))
+		_map.draw_style_box(UI.box(white, 7), tile)
+		_map.draw_line(p + Vector2(-12, -8), p + Vector2(12, -13), UI.INK, 2.5, true)
+		_map.draw_polyline(PackedVector2Array([p + Vector2(0, -10), p + Vector2(0, -3), p + Vector2(-8, -3), p + Vector2(-8, 6), p + Vector2(8, 6)]), UI.INK, 2.5, true)
+		_map.draw_line(p + Vector2(8, 6), p + Vector2(8, 11), UI.INK, 2.5, true)
+		_map.draw_line(p + Vector2(-8, 0), p + Vector2(8, 0), UI.INK, 2.5, true)
 		return
-	# a medal won is the ring round it
 	var c: Challenges.One = s[0]
 	_map.draw_circle(p, 25.0, UI.ACCENT if chosen else white, true, -1.0, true)
-	if c.medal >= 0:
-		_map.draw_circle(p, 23.0, Challenges.MEDALS[c.medal], true, -1.0, true)
-	_map.draw_circle(p, 18.0 if c.medal >= 0 else 21.0, s[3], true, -1.0, true)
+	_map.draw_circle(p, 21.0, s[3], true, -1.0, true)
+	if c.medal >= 0:                                         # the medal won hangs over it
+		_map.draw_circle(p + Vector2(0, -27), 11.0, white, true, -1.0, true)
+		_map.draw_circle(p + Vector2(0, -27), 8.5, Challenges.MEDALS[c.medal], true, -1.0, true)
+		_map.draw_arc(p + Vector2(0, -27), 5.5, 0.0, TAU, 16, Color(1, 1, 1, 0.6), 1.5, true)
 	match c.kind:
 		Challenges.RUN:                                      # a flag
 			_map.draw_line(p + Vector2(-5, 11), p + Vector2(-5, -11), white, 3.0, true)
@@ -792,7 +822,7 @@ func _tap_map(at: Vector2) -> void:
 		elif got[0] is Huts.Hut:
 			_pick_note.text = "Mountain restaurant" + (".  You have been here" if got[0].been else "")
 		elif got[0] is Resort.Lift:
-			_pick_note.text = "Top of the lift, %d m up" % roundi(got[0].top.y - got[0].bottom.y)
+			_pick_note.text = "Lift, %d m up.  From here: its top" % roundi(got[0].top.y - got[0].bottom.y)
 		else:
 			_pick_note.text = got[0].what + (".  Best " + worth(got[0], got[0].best) if got[0].best > 0.0 else "")
 

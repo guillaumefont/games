@@ -2,7 +2,8 @@ class_name Trail
 extends SubViewport
 ## The lines riders have left over the last couple of hundred metres, for looking back up at: a square of
 ## snow drawn by the graphics card and wrapped round like the dent map, which only knows the last few metres.
-## Grey is untouched snow, darker is pressed in, lighter is thrown up.
+## Grey is untouched snow, darker is pressed in, lighter is thrown up. Red holds every line; green only the old
+## ones, which stay to be seen close by, where the dent map has today's.
 
 const N := 1024
 const SPAN := 204.8
@@ -10,22 +11,29 @@ const PX := N / SPAN
 const ZERO := 0.5
 
 class Pen extends Node2D:
-	var strokes := []             # [from, to, width, tone]
+	var before := []              # [from, to, width, tone], the old lines
+	var strokes := []             # and today's
 	var wipes: Array[Rect2] = []
 	func _draw() -> void:
 		for w in wipes:
 			draw_rect(w, Color(ZERO, ZERO, ZERO))
+		for s in before:
+			for ox: float in _over(s[0].x, s[1].x):
+				for oy: float in _over(s[0].y, s[1].y):
+					var o := Vector2(ox, oy)
+					draw_line(s[0] + o, s[1] + o, Color(s[3], s[3], ZERO), s[2], true)
 		for s in strokes:
 			# drawn again on the other side where it runs over the edge
 			for ox: float in _over(s[0].x, s[1].x):
 				for oy: float in _over(s[0].y, s[1].y):
 					var o := Vector2(ox, oy)
-					draw_line(s[0] + o, s[1] + o, Color(s[3], s[3], s[3]), s[2], true)
+					draw_line(s[0] + o, s[1] + o, Color(s[3], ZERO, ZERO), s[2], true)
 	func _over(a: float, b: float) -> Array:
 		if minf(a, b) < 4.0:
 			return [0.0, float(N)]
 		return [0.0, -float(N)] if maxf(a, b) > N - 4.0 else [0.0]
 
+var old: OldLines
 var _pen := Pen.new()
 var _last := {}                   # rider -> where their line has got to
 var _mid := Vector2i(1 << 30, 0)
@@ -88,7 +96,9 @@ func draw_new(at: Vector2) -> void:
 	if absi(c.x - _mid.x) > N / 2 or absi(c.y - _mid.y) > N / 2:
 		_pen.wipes = [Rect2(0, 0, N, N)]
 		_pen.strokes.clear()
+		_pen.before.clear()
 		_mid = c
+		_before(Rect2(Vector2(c) / PX - Vector2.ONE * SPAN * 0.5, Vector2.ONE * SPAN))
 	else:
 		# what comes in at one side is where the other side went out
 		if absi(c.x - _mid.x) >= 8:
@@ -111,6 +121,7 @@ func _drawn() -> void:
 		_sent = false
 		_pen.wipes.clear()
 		_pen.strokes.clear()
+		_pen.before.clear()
 		_pen.queue_redraw()
 		render_target_update_mode = SubViewport.UPDATE_DISABLED
 
@@ -119,6 +130,17 @@ func _strip(across: bool, was: int, now: int) -> void:
 	var a := mini(was, now) + (N / 2 if now > was else -N / 2)
 	var n := absi(now - was)
 	var p := posmod(a, N)
+	var lo := Vector2(_mid) / PX - Vector2.ONE * SPAN * 0.5
+	_before(Rect2(a / PX, lo.y, n / PX, SPAN) if across else Rect2(lo.x, a / PX, SPAN, n / PX))
 	for r in [[p, mini(n, N - p)], [0, n - (N - p)]]:
 		if r[1] > 0:
 			_pen.wipes.append(Rect2(r[0], 0, r[1], N) if across else Rect2(0, r[0], N, r[1]))
+
+
+## The old lines in a piece of the mountain that has just come into the picture.
+func _before(box: Rect2) -> void:
+	if old == null:
+		return
+	old.reveal(box, func(a: Vector2, b: Vector2, wide: float, tone: float) -> void:
+		var wrap_ := (b * PX / N).floor() * N
+		_pen.before.append([a * PX - wrap_, b * PX - wrap_, wide * PX, ZERO + tone]))

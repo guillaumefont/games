@@ -12,6 +12,7 @@ const END := 6500.0
 const Cast := {OFF = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, ONLY = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY}
 
 var _wood := StandardMaterial3D.new()
+var _hidden: Array[Node3D] = []
 
 
 func setup(m: Mountain) -> void:
@@ -47,6 +48,17 @@ func setup(m: Mountain) -> void:
 			tints[i] *= Color(1.7, 0.95, 0.75)
 		_stand(m, both, tints, mid, spruce[2], MID, END, Cast.OFF)
 	_rocks(m)
+
+
+## Shows only what stands in `box`.
+func only(box: Rect2) -> void:
+	for n in _hidden:
+		n.visible = true
+	_hidden.clear()
+	for n: Node3D in get_children():
+		if not box.has_point(Vector2(n.position.x, n.position.z)):
+			n.visible = false
+			_hidden.append(n)
 
 
 ## Darker in the mountain's shade, and no two alike.

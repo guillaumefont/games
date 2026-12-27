@@ -88,6 +88,11 @@ LIFTS = [
 	("Les Lames", (735, 190), (715, 1185)),
 ]
 
+# drag lifts: the same, but the riders stay on the snow, on a groomed track of their own
+DRAGS = [
+	("Téléski du Parc", (346, -590), (346, -22)),
+]
+
 # mountain restaurants: name, place, which way the terrace looks (rad, 0 towards -z, right +)
 HUTS = [
 	("Refuge de l'Arête", (-300, 1395), 0.4),

@@ -70,6 +70,12 @@ What Guillaume asked for, mostly on a voice call:
   After a bake: `tests/roam_test.gd` rides every run, `tools/roam_balance.gd -- "Name"` times it for `Challenges.MARKS`.
 - The map is the mountain itself with lines drawn over it: `Roam.zoom_map/slide_map` turn and narrow the camera, `RoamHud._place_names`
   finds each name a clear place beside its line whenever the map stops moving.
+- 2026-12-27: Guillaume sent eleven stills of Grand Mountain Adventure (map as a cut-out block, slalom, snowpark, powder, drag lift):
+  the mood to aim for, not to copy. From them: `cutout.gd` (the map's block), `old_lines.gd` (tracks of others, drawn into `Trail`'s green
+  channel as the ground comes into its picture), streamers, lanes and gate gaps (`Challenges`), `crowd.gd` (people as MultiMeshes),
+  `traffic.gd` (others going down), `rails.gd` with `RoamRider._grind`, the drag lift (`plan.py` DRAGS).
+- Chairs, bars and people on lifts are placed once; `Resort.GOING` moves them in the shader. A MultiMesh with custom data needs
+  `use_colors` too, or its vertex colours come out black in the compatibility renderer.
 - The runs' edges are dotted lines painted by the snow shader from `paint.bin` (`tools/mountain/paint.py`, run by bake.py).
 - Never fill a MultiMesh anew every frame for something that must be seen: on Guillaume's Android phone it kept showing its
   first contents (build 1013, ground missing). `snow.gd` moves a pool of instances instead.

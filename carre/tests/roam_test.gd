@@ -45,7 +45,7 @@ func _bake() -> void:
 		var p := c.centre(i)
 		worst = maxf(worst, absf(m.height(p.x, p.z) - c.height(p.x, p.z)))
 	check(worst < 0.001, "on the lane the course's own grid rules")
-	check(m.info.pistes.size() == 11 and m.info.lifts.size() == 5, "eleven runs, five lifts")
+	check(m.info.pistes.size() == 11 and m.info.lifts.size() == 6, "eleven runs, six lifts")
 	for p: Dictionary in m.info.pistes:
 		var up := 0.0
 		var blocked := 0
@@ -71,6 +71,21 @@ func ride(at: Vector2, way: Vector2, v: float, secs: float, steer := 0.0) -> Roa
 
 func _snow() -> void:
 	print("the snow")
+	var park := Rails.new()
+	park.setup(m)
+	for o in park.all:
+		var j := RoamRider.new(m)
+		j.rails = park
+		var at := o.a - Vector3(o.flat.x, 0, o.flat.y) * 5.0
+		j.put(at, atan2(o.flat.x, -o.flat.y), 9.0)
+		var far := 0.0
+		var fell := false
+		for i in 300:
+			j.step(DT, 0.0)
+			far = maxf(far, j.slid)
+			fell = fell or j.down > 0.0
+		check(far > o.length * 0.85 and not fell, "%s, %d m: slid to its end and landed (%.1f m)" % [o.name, roundi(o.length), far])
+	park.free()
 	var stuck := RoamRider.new(m)
 	stuck.put(Vector3(-746, 0, 1298), 2.4, 0.3)
 	for i in 480:

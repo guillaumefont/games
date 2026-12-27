@@ -42,6 +42,7 @@ uniform float span;
 uniform float cell;
 uniform float track_span;
 uniform bool fine;
+uniform highp vec4 box = vec4(-1e6, -1e6, 1e6, 1e6);     // the map cuts the mountain off here
 varying highp vec3 at;
 varying float dist;
 varying float sunny;
@@ -103,6 +104,7 @@ void vertex() {
 	highp vec3 w;
 	if (fine) {
 		w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+		w.xz = clamp(w.xz, box.xy, box.zw);
 		highp float h = ground(w.xz);
 		// the rim meets the 2 m tiles
 		vec2 q = (w.xz - near.xy) / near.zw;
@@ -124,6 +126,7 @@ void vertex() {
 		highp vec2 p = MODEL_MATRIX[3].xz + VERTEX.xz * c;
 		float k = clamp((distance(p, eye) / (REACH * c * 0.5) - 0.72) / 0.24, 0.0, 1.0);
 		p -= fract(VERTEX.xz * 0.5) * 2.0 * c * k;
+		p = clamp(p, box.xy, box.zw);
 		w = vec3(p.x, ground(p), p.y);
 	}
 	at = w;
@@ -178,23 +181,25 @@ void fragment() {
 		float r = dent(at.xz + vec2(e, 0.0));
 		float t = dent(at.xz - vec2(0.0, e));
 		float b = dent(at.xz + vec2(0.0, e));
-		g += vec2(r - l, b - t) / (2.0 * e) * v;
+		vec2 wall = vec2(r - l, b - t) / (2.0 * e) * v;
+		g += wall / (1.0 + 0.55 * length(wall));      // the sides of a trench are lit by its other side
 		float mid = (l + r + t + b) * 0.25 * v;
 		cut = clamp(-mid * mix(8.0, 3.4, clamp(-mid * 5.0, 0.0, 1.0)), 0.0, 1.0);
 		heap = clamp(mid * 7.0, 0.0, 1.0);
 	}
 	vec2 rd = abs(at.xz - rider);
-	float old = (1.0 - v) * (1.0 - smoothstep(track_span * 0.38, track_span * 0.47, max(rd.x, rd.y)));
+	float old = 1.0 - smoothstep(track_span * 0.38, track_span * 0.47, max(rd.x, rd.y));
 	if (old > 0.0) {
 		vec2 tuv = at.xz / track_span;
 		float e = 0.7 / 1024.0;
-		float l = texture(tracks, tuv - vec2(e, 0.0)).r;
-		float r = texture(tracks, tuv + vec2(e, 0.0)).r;
-		float t = texture(tracks, tuv - vec2(0.0, e)).r;
-		float b = texture(tracks, tuv + vec2(0.0, e)).r;
-		g += vec2(r - l, b - t) * 2.6 * old;
+		vec2 which = vec2(1.0 - v, v);        // close by, today's lines are in the dents
+		float l = dot(texture(tracks, tuv - vec2(e, 0.0)).rg, which);
+		float r = dot(texture(tracks, tuv + vec2(e, 0.0)).rg, which);
+		float t = dot(texture(tracks, tuv - vec2(0.0, e)).rg, which);
+		float b = dot(texture(tracks, tuv + vec2(0.0, e)).rg, which);
+		g += vec2(r - l, b - t) * 3.4 * old;
 		float mid = (l + r + t + b) * 0.25 - TRACK_ZERO;
-		cut = max(cut, clamp(-mid * 3.2, 0.0, 1.0) * old);
+		cut = max(cut, clamp(-mid * 2.6, 0.0, 1.0) * old);
 	}
 
 	float lane = 1.0 - smoothstep(0.5, 4.0, s.b);
@@ -218,8 +223,8 @@ void fragment() {
 	snow *= 1.0 - 0.01 * groomed;
 	float edge = 1.0 - smoothstep(0.10, 0.18 + dist * 0.004, abs(s.b + 0.25));
 	snow = mix(snow, vec3(0.20, 0.42, 0.86), edge * 0.8);
-	snow = mix(snow, vec3(0.56, 0.69, 0.90), cut * mix(0.62, 0.42, gm.g));     // light goes blue inside a trench
-	snow = mix(snow, vec3(0.88, 0.90, 0.93), heap * 0.8);
+	snow = mix(snow, vec3(0.63, 0.73, 0.91), cut * mix(0.42, 0.34, gm.g));     // light goes blue inside a trench
+	snow = mix(snow, vec3(0.93, 0.93, 0.93), heap * 0.8);
 	snow = mix(snow, vec3(0.16, 0.38, 0.85), max(s.a, 0.0) * 0.75);     // blue dye on the lips
 	float ledge = (1.0 - smoothstep(0.12, 0.22 + dist * 0.004, abs(s.b - LEDGE))) * clamp(-s.a * 1.5, 0.0, 1.0);
 	snow = mix(snow, vec3(0.90, 0.30, 0.16), ledge * 0.85);   // red along the ledges you can jump over
@@ -229,8 +234,13 @@ void fragment() {
 		float off = (line.r - 0.5) * 8.0;
 		float half_w = 0.13 + dist * 0.0024;
 		float soft_w = 0.10 + dist * 0.0016;
-		float dots = smoothstep(-0.12, 0.12, line.g - 0.45) * (1.0 - smoothstep(half_w, half_w + soft_w, abs(off)));
-		vec3 ink = line.a < 0.35 ? vec3(0.10, 0.34, 0.86) : (line.a < 0.65 ? vec3(0.88, 0.16, 0.13) : vec3(0.07, 0.08, 0.11));
+		// the row of dots closes up towards the eye: each time twice as many
+		vec2 w1 = normalize(line.gb - 0.5 + 1e-5);
+		float w2 = 2.0 * w1.x * w1.x - 1.0;
+		float w4 = 2.0 * w2 * w2 - 1.0;
+		float row = mix(mix(w4, w2, smoothstep(70.0, 90.0, dist)), w1.x, smoothstep(260.0, 320.0, dist));
+		float dots = smoothstep(-0.12, 0.12, row + 0.1) * (1.0 - smoothstep(half_w, half_w + soft_w, abs(off)));
+		vec3 ink = line.a < 0.12 ? vec3(0.46, 0.55, 0.72) : (line.a < 0.35 ? vec3(0.18, 0.38, 0.80) : (line.a < 0.65 ? vec3(0.82, 0.22, 0.19) : vec3(0.10, 0.11, 0.15)));
 		snow = mix(snow, ink, dots * (1.0 - cut) * (1.0 - heap) * 0.88);
 	}
 	snow = mix(snow, vec3(0.70, 0.79, 0.90), ice * 0.55);     // wind-scoured, hard and blue
@@ -307,6 +317,8 @@ func setup(c: Course, m: Mountain) -> void:
 	_lumps.frequency = 0.9
 	trail = Trail.new()
 	add_child(trail)
+	trail.old = OldLines.new()
+	trail.old.setup(m)
 	var ht := ImageTexture.create_from_image(Image.create_from_data(c.nx, c.nz, false, Image.FORMAT_RF, c.heights.to_byte_array()))
 	var st := ImageTexture.create_from_image(Image.create_from_data(c.nx, c.nz, false, Image.FORMAT_RGBAH, c.shade))
 	_dents = Image.create_empty(N + 2, N + 2, false, Image.FORMAT_RH)
@@ -456,6 +468,12 @@ func _choose(level: int, i: int, j: int) -> void:
 		_holds[_shown] = here
 		RenderingServer.instance_set_transform(_pool[_shown], Transform3D(Basis.from_scale(Vector3(c, 1.0, c)), Vector3(x, 0, z)))
 	_shown += 1
+
+
+## Draws only the ground in `box`.
+func only(box: Rect2) -> void:
+	for m in [_near_mat, _far_mat]:
+		m.set_shader_parameter("box", Vector4(box.position.x, box.position.y, box.end.x, box.end.y))
 
 
 ## Is this place on the mountain in one of the blocks being drawn?

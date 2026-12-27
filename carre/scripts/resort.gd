@@ -1,9 +1,10 @@
 class_name Resort
 extends Node3D
-## What people built on the mountain: the lifts, the village, and the poles along the runs.
+## What people built on the mountain: the lifts, the village, and the lips of the jumps.
 
 const PACE := 5.0                     # the cable (m/s)
 const GAP := 26.0                     # between two chairs
+const TOW := 2.2                       # a drag lift's rider trails this far behind their bar
 const BOARD := 20.0                   # ride this close to a bottom station to get on
 const COLORS := {"blue": Color("2f6fe0"), "red": Color("e0453a"), "black": Color("1d2026")}
 
@@ -15,10 +16,15 @@ class Lift:
 	var far := PackedFloat32Array()   # metres along it at each point
 	var length := 0.0
 	var across := Vector3.RIGHT
-	var chairs: MultiMesh
-	var wait := 0                     # frames until its chairs move again
+	var drag := false                 # towed over the snow, not carried
 	var ridden := -1.0                # how far up the rider's own chair is, when there is one
-	var node: MultiMeshInstance3D
+	var moving: Array[ShaderMaterial] = []      # its chairs and people: the shader takes them along
+
+	func wide() -> float:             # half the way between the two cables
+		return 1.7 if drag else 2.6
+
+	func gap() -> float:
+		return 15.0 if drag else GAP
 
 	func at(d: float) -> Vector3:
 		var i := clampi(far.bsearch(d) - 1, 0, line.size() - 2)
@@ -44,6 +50,7 @@ func setup(m: Mountain) -> void:
 		_lift(l, chair)
 	_lips()
 	_village()
+	_queues()
 
 
 # --- lifts
@@ -51,32 +58,36 @@ func setup(m: Mountain) -> void:
 func _lift(d: Dictionary, chair: Mesh) -> void:
 	var l := Lift.new()
 	l.name = d.name
+	l.drag = d.has("drag")
+	var high := 10.5 if not l.drag else 6.2
+	var head := 5.2 if not l.drag else 4.6
+	var most := 13 if not l.drag else 6
 	l.bottom = mountain.on(d.bottom[0], d.bottom[1])
 	l.top = mountain.on(d.top[0], d.top[1])
 	var flat := Vector3(l.top.x - l.bottom.x, 0, l.top.z - l.bottom.z)
 	l.across = flat.normalized().cross(Vector3.UP)
 	# towers where the cable would touch the snow, and at least every 130 m
 	var n := int(flat.length() / 10.0)
-	var heads := [l.bottom + Vector3(0, 5.2, 0)]
+	var heads := [l.bottom + Vector3(0, head, 0)]
 	var last := 0
 	for i in range(1, n + 1):
 		var must := i == n
 		if not must:
 			var a: Vector3 = heads[-1]
 			var p := l.bottom + flat * (i + 1.0) / n
-			var b := mountain.on(p.x, p.z) + Vector3(0, 10.5, 0)
+			var b := mountain.on(p.x, p.z) + Vector3(0, high, 0)
 			for k in range(last + 1, i + 1):
 				var q := l.bottom + flat * float(k) / n
-				if a.lerp(b, float(k - last) / (i + 1 - last)).y - mountain.height(q.x, q.z) < 7.0:
+				if a.lerp(b, float(k - last) / (i + 1 - last)).y - mountain.height(q.x, q.z) < high - 3.5 + (1.0 if l.drag else 0.0):
 					must = true
 					break
-			must = (must and i - last >= 4) or i - last >= 13
+			must = (must and i - last >= (4 if not l.drag else 2)) or i - last >= most
 		if must:
 			var p := l.bottom + flat * float(i) / n
-			heads.append(mountain.on(p.x, p.z) + Vector3(0, 5.2 if i == n else 10.5, 0))
+			heads.append(mountain.on(p.x, p.z) + Vector3(0, head if i == n else high, 0))
 			last = i
 	var towers := heads.slice(1, -1)
-	_towers(towers, l.across)
+	_towers(towers, l.across, 0.62 if l.drag else 1.0)
 	for i in heads.size() - 1:
 		var a: Vector3 = heads[i]
 		var b: Vector3 = heads[i + 1]
@@ -90,19 +101,27 @@ func _lift(d: Dictionary, chair: Mesh) -> void:
 		l.far.append(l.far[-1] + l.line[i].distance_to(l.line[i - 1]))
 	l.length = l.far[-1]
 	_cable(l)
-	_station(l.bottom, l.across, true)
-	_station(l.top, l.across, false)
-	l.chairs = MultiMesh.new()
-	l.chairs.transform_format = MultiMesh.TRANSFORM_3D
-	l.chairs.mesh = chair
-	l.chairs.instance_count = int(l.length / GAP) * 2
-	l.node = MultiMeshInstance3D.new()
-	l.node.multimesh = l.chairs
-	l.node.material_override = _painted()
-	l.node.custom_aabb = AABB(l.bottom, Vector3.ZERO).expand(l.top).grow(60.0)
-	add_child(l.node)
+	_station(l.bottom, l.across, true, l.drag)
+	_station(l.top, l.across, false, l.drag)
+	var up := func(d: float) -> Vector3: return l.at(d) + l.across * l.wide()
+	var back := func(d: float) -> Vector3: return l.at(l.length - d) - l.across * l.wide()
+	var gap := l.gap()
+	if l.drag:
+		var snow := func(d: float) -> Vector3:
+			var p: Vector3 = up.call(maxf(d - TOW, 0.0))
+			return mountain.on(p.x, p.z)
+		_going(l, _bar(false), back, 0.0, gap, 1)
+		for k in 3:                                  # one in six goes up empty
+			_going(l, _bar(true), up, k * 2.0 * gap, gap, 6)
+			_going(l, _bar(true), up, (k * 2.0 + 1.0) * gap, gap, 6)
+		for k in 5:
+			_going(l, Crowd.person(k, true), snow, (k + 1.0) * gap, gap, 6)
+	else:
+		_going(l, chair, up, 0.0, gap, 1)
+		_going(l, chair, back, 0.0, gap, 1)
+		for k in 4:                                  # and people on some of the chairs
+			_going(l, Crowd.seated(k), up, (k * 2.0 + 1.0) * gap, gap, 9)
 	lifts.append(l)
-	_run(l)
 
 
 static func _painted() -> StandardMaterial3D:
@@ -112,7 +131,7 @@ static func _painted() -> StandardMaterial3D:
 	return m
 
 
-func _towers(at: Array, across: Vector3) -> void:
+func _towers(at: Array, across: Vector3, size := 1.0) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	box(st, Vector3(0, -6.5, 0), Vector3(0.55, 13.0, 0.55), Color("6b7681"))
@@ -125,7 +144,7 @@ func _towers(at: Array, across: Vector3) -> void:
 	mm.mesh = st.commit()
 	mm.instance_count = at.size()
 	for i in at.size():
-		mm.set_instance_transform(i, Transform3D(Basis(across, Vector3.UP, across.cross(Vector3.UP)), at[i]))
+		mm.set_instance_transform(i, Transform3D(Basis(across * size, Vector3.UP, across.cross(Vector3.UP) * size), at[i]))
 	var mi := MultiMeshInstance3D.new()
 	mi.multimesh = mm
 	mi.material_override = _painted()
@@ -133,7 +152,7 @@ func _towers(at: Array, across: Vector3) -> void:
 
 
 func _cable(l: Lift) -> void:
-	for side: float in [-2.6, 2.6]:
+	for side: float in [-l.wide(), l.wide()]:
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
 		for p in l.line:
@@ -165,16 +184,22 @@ static func _chair() -> ArrayMesh:
 	return st.commit()
 
 
-func _station(p: Vector3, across: Vector3, low: bool) -> void:
+func _station(p: Vector3, across: Vector3, low: bool, small := false) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var back := -1.0 if low else 1.0           # the house stands behind the wheel, away from the line
-	for x: float in [-2.2, 2.2]:
+	if small:                                  # a wheel on a post, and a hut for whoever watches it
+		box(st, Vector3(0, 2.0, back * 1.6), Vector3(0.7, 6.0, 0.7), Color("5a646f"))
+		box(st, Vector3(0, 4.7, back * 0.4), Vector3(3.0, 0.4, 3.4), Color("d63c36"))
+		box(st, Vector3(0, 5.0, back * 0.4), Vector3(3.1, 0.25, 3.5), Color(0.93, 0.96, 1.0))
+		house(st, Transform3D(Basis.IDENTITY, Vector3(6.5, -0.5, back * 2.0)), Vector3(2.8, 2.6, 3.2), Color("7a4d30"), Color("d9d2c6"))
+	for x: float in ([-2.2, 2.2] if not small else []):
 		box(st, Vector3(x * 0.4, 2.2, back * 2.0), Vector3(0.6, 6.0, 0.6), Color("5a646f"))
-	box(st, Vector3(0, 5.9, back * 0.8), Vector3(4.0, 1.5, 6.4), Color("e8ecef"))
-	box(st, Vector3(0, 5.5, back * 0.8), Vector3(4.1, 0.35, 6.5), Color("d63c36"))
-	box(st, Vector3(0, 6.8, back * 0.8), Vector3(4.2, 0.35, 6.6), Color(0.93, 0.96, 1.0))
-	house(st, Transform3D(Basis.IDENTITY, Vector3(9.5, -0.6, back * 2.0)), Vector3(5.0, 3.2, 6.0), Color("7a4d30"), Color("d9d2c6"))
+	if not small:
+		box(st, Vector3(0, 5.9, back * 0.8), Vector3(4.0, 1.5, 6.4), Color("e8ecef"))
+		box(st, Vector3(0, 5.5, back * 0.8), Vector3(4.1, 0.35, 6.5), Color("d63c36"))
+		box(st, Vector3(0, 6.8, back * 0.8), Vector3(4.2, 0.35, 6.6), Color(0.93, 0.96, 1.0))
+		house(st, Transform3D(Basis.IDENTITY, Vector3(9.5, -0.6, back * 2.0)), Vector3(5.0, 3.2, 6.0), Color("7a4d30"), Color("d9d2c6"))
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
 	mi.material_override = _painted()
@@ -182,27 +207,98 @@ func _station(p: Vector3, across: Vector3, low: bool) -> void:
 	add_child(mi)
 
 
-## The chairs go round: up on the right, down on the left.
-func _run(l: Lift) -> void:
-	var n := l.chairs.instance_count / 2
-	var way := l.across.cross(Vector3.UP) * -1.0
-	var off := fposmod(_t * PACE if l.ridden < 0.0 else l.ridden, GAP)
-	for i in n:
-		var d := i * GAP + off
-		l.chairs.set_instance_transform(i, Transform3D(Basis(-l.across, Vector3.UP, way), l.at(d) + l.across * 2.6))
-		l.chairs.set_instance_transform(n + i, Transform3D(Basis(l.across, Vector3.UP, -way), l.at(l.length - d) - l.across * 2.6))
+const GOING := """
+shader_type spatial;
+render_mode cull_disabled;
+uniform float along;           // m gone since the last gap
+uniform float gap;
+void vertex() {
+	// custom: how far to the place one gap on, and how much the way there bends up at its middle
+	float k = along / gap;
+	vec3 go = INSTANCE_CUSTOM.xyz * k + vec3(0.0, INSTANCE_CUSTOM.w * (1.0 - abs(2.0 * k - 1.0)), 0.0);
+	VERTEX += transpose(mat3(MODEL_MATRIX)) * go;
+}
+void fragment() {
+	ALBEDO = COLOR.rgb;
+	ROUGHNESS = 0.8;
+	SPECULAR = 0.2;
+	EMISSION = COLOR.rgb * vec3(0.05, 0.055, 0.07);
+}
+"""
+static var _going_shader: Shader
+
+
+## Things that go along `path` (m -> place) for ever, `step` gaps apart. Their places are given once, for `step`
+## times as many as are seen, and the shader moves each on to the next: nothing is sent to the graphics card but the time.
+func _going(l: Lift, mesh: Mesh, path: Callable, from: float, gap: float, step: int) -> void:
+	if _going_shader == null:
+		_going_shader = Shader.new()
+		_going_shader.code = GOING
+	for part in step:                    # one gap further each time a gap has gone by
+		var places := []
+		var d := fposmod(from + part * gap, step * gap)
+		while d + gap < l.length:
+			places.append(d)
+			d += step * gap
+		if places.is_empty():
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true                 # without it the meshes' own colours come out black
+		mm.use_custom_data = true
+		mm.mesh = mesh
+		mm.instance_count = places.size()
+		for i in places.size():
+			var a: Vector3 = path.call(places[i])
+			var b: Vector3 = path.call(places[i] + gap)
+			var m: Vector3 = path.call(places[i] + gap * 0.5)
+			var way := Vector3(b.x - a.x, 0, b.z - a.z).normalized()
+			mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP.cross(way), Vector3.UP, way), a))
+			mm.set_instance_color(i, Color.WHITE)
+			mm.set_instance_custom_data(i, Color(b.x - a.x, b.y - a.y, b.z - a.z, m.y - (a.y + b.y) * 0.5))
+		var mat := ShaderMaterial.new()
+		mat.shader = _going_shader
+		mat.set_shader_parameter("gap", gap)
+		mat.set_meta("part", part)
+		mat.set_meta("parts", step)
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		mi.material_override = mat
+		mi.custom_aabb = AABB(l.bottom, Vector3.ZERO).expand(l.top).grow(60.0)
+		mi.visible = part == 0
+		add_child(mi)
+		mat.set_meta("node", mi)
+		l.moving.append(mat)
 
 
 func tick(dt: float, eye: Vector3) -> void:
 	_t += dt
 	for l in lifts:
 		var ab := l.top - l.bottom
-		var k := clampf((eye - l.bottom).dot(ab) / ab.length_squared(), 0.0, 1.0)
-		var far := eye.distance_to(l.bottom + ab * k)
-		l.wait -= 1
-		if far < 420.0 and (l.wait <= 0 or l.ridden >= 0.0):
-			l.wait = 1 if far < 60.0 else (2 if far < 160.0 else 4)     # further off nobody sees them step
-			_run(l)
+		if eye.distance_to(l.bottom + ab * clampf((eye - l.bottom).dot(ab) / ab.length_squared(), 0.0, 1.0)) > 700.0:
+			continue                         # nobody sees those step
+		var gone := _t * PACE if l.ridden < 0.0 else l.ridden
+		var gap := l.gap()
+		for mat in l.moving:
+			var now: bool = posmod(int(gone / gap), mat.get_meta("parts")) == mat.get_meta("part")
+			var node: Node3D = mat.get_meta("node")
+			if node.visible != now:
+				node.visible = now
+			if now:
+				mat.set_shader_parameter("along", fposmod(gone, gap))
+
+
+## A drag lift's bar on its spring, hanging from (0, 0, 0); `pulled` it reaches down and back to somebody.
+static func _bar(pulled: bool) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	box(st, Vector3(0, -0.25, 0), Vector3(0.16, 0.5, 0.16), Color("2f363d"))
+	var foot := Vector3(0, -4.6, -2.3) if pulled else Vector3(0, -2.2, -0.2)
+	var rope := foot - Vector3(0, -0.4, 0)
+	var t := Transform3D(Basis(Quaternion(Vector3.DOWN, rope.normalized())), rope * 0.5 + Vector3(0, -0.4, 0))
+	box(st, Vector3.ZERO, Vector3(0.05, rope.length(), 0.05), Color("20262c"), t)
+	box(st, foot, Vector3(0.9, 0.09, 0.09), Color("c8402f"))
+	return st.commit()
 
 
 ## The bottom station nearest to a place.
@@ -222,6 +318,21 @@ func at_foot(p: Vector3) -> Lift:
 	return null
 
 
+## People waiting at the bottom of every lift, and a few at the top getting ready.
+func _queues() -> void:
+	var at := []
+	for l in lifts:
+		var way := (l.top - l.bottom) * Vector3(1, 0, 1)
+		way = way.normalized()
+		for i in 9:
+			var p := l.bottom - way * (6.0 + 1.5 * i) + l.across * (l.wide() + 0.9 * sin(i * 2.4))
+			at.append([mountain.on(p.x, p.z), way, i + 3])
+		for i in 3:
+			var p := l.top + l.across * (7.0 + 2.2 * i) - way * (3.0 + 1.4 * sin(i * 5.0))
+			at.append([mountain.on(p.x, p.z), l.across.rotated(Vector3.UP, i * 2.0), i])
+	add_child(Crowd.standing(at))
+
+
 # --- on the runs
 
 ## A blue line across every roller and jump, where the snow falls away: seen in time to lift the thumb.
@@ -235,10 +346,10 @@ func _lips() -> void:
 		for k in 12:
 			var p: Array[Vector3] = []
 			for c: Vector2 in [Vector2(k, -1), Vector2(k + 1, -1), Vector2(k + 1, 1), Vector2(k, 1)]:
-				var q: Vector2 = mid + side * (c.x / 6.0 - 1.0) * l[4] + on * c.y * 0.22
+				var q: Vector2 = mid + side * (c.x / 6.0 - 1.0) * l[4] + on * c.y * 0.13
 				p.append(mountain.on(q.x, q.y) + Vector3(0, 0.05, 0))
-			quad(st, p[0], p[1], p[2], p[3], Color("2f6fe0"))
-			quad(st, p[3], p[2], p[1], p[0], Color("2f6fe0"))
+			quad(st, p[0], p[1], p[2], p[3], Color("7d9fd8"))
+			quad(st, p[3], p[2], p[1], p[0], Color("7d9fd8"))
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
 	mi.material_override = _painted()
