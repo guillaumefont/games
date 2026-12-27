@@ -142,7 +142,8 @@ var _heel := false            # which
 var _up := Vector3.UP
 var _lean := 0.0
 var _crouch := 0.0
-var _tumble := 0.0
+var _fell := 0.0             # s since a fall
+var _over := 0.0             # and how far over they were (rad)
 var _seated := 0.0            # on a chair, 0 .. 1
 var _t := 0.0
 
@@ -294,7 +295,8 @@ func reset() -> void:
 	_spring = 0.0
 	_tuck = 0.0
 	_grab = 0.0
-	_tumble = 0.0
+	_fell = 0.0
+	_over = 0.0
 
 
 var _posed = null            # the stance it was last drawn in
@@ -317,11 +319,18 @@ func pose(r: Rider, at: Vector3, dt: float) -> void:
 	fwd = (fwd - _up * fwd.dot(_up)).normalized()
 	var right := fwd.cross(_up).normalized()     # x = -right, so +z looks along the board
 	global_transform = Transform3D(Basis(-right, right.cross(fwd), fwd), at)
-	if r.air and r.flip != 0.0:
+	if r.air:
+		_over = wrapf(r.flip, -PI, PI)
+	var turned := _over
+	if not r.air:
+		turned *= 1.0 - smoothstep(0.0, 0.25, _fell) if r.down > 0.0 else exp(-14.0 * dt)      # the rest of the way, flat on the snow
+		if r.down <= 0.0:
+			_over = turned
+	if absf(turned) > 0.001:
 		# head over heels about the middle of the body, across the way they fly
 		var over_ := Vector3(cos(r.dir), 0, sin(r.dir))
 		var mid := at + _up * 0.85
-		global_transform = Transform3D(Basis(over_, -r.flip), Vector3.ZERO) * global_transform.translated(-mid)
+		global_transform = Transform3D(Basis(over_, -turned), Vector3.ZERO) * global_transform.translated(-mid)
 		global_position += mid
 	# tipped until the push of the snow holds the body up
 	var want := atan2(r.side, Rider.G * maxf(r.load, 0.9)) * 0.92 + r.edge * 0.16
@@ -351,11 +360,12 @@ func pose(r: Rider, at: Vector3, dt: float) -> void:
 	want_c = clampf(want_c + _squash * 0.6, 0.0, 1.1)
 	_crouch = lerpf(_crouch, want_c, 1.0 - exp(-(16.0 if _squash > 0.0 or _spring > 0.0 else 7.0) * dt))
 	if r.down > 0.0:
-		_tumble += dt * 9.0 * clampf(r.speed * 0.4, 0.0, 1.0)      # lies still once stopped
-		_rig.rotation = Vector3(sin(_tumble) * 0.6, _tumble * 0.7, 1.2)
-		_rig.position.y = 0.35
+		_fell += dt * (1.0 + 0.5 * r.speed * r.flooded)             # over in a moment, then still; an avalanche rolls them
+		var k := smoothstep(0.0, 0.28, _fell)
+		_rig.rotation = Vector3(0.25 + sin(maxf(_fell - 0.28, 0.0) * 3.0) * 0.6 * r.flooded, 0.5, 1.3) * k
+		_rig.position.y = 0.3 * k
 	else:
-		_tumble = 0.0
+		_fell = 0.0
 		_rig.rotation = Vector3(0, 0, _lean)
 		_rig.position.y = HALF_BOARD * absf(sin(_lean))     # it stands on its edge
 	if dt <= 0.0 and _posed == goofy:                # only moved on between two steps: the same pose

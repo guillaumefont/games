@@ -7,9 +7,9 @@ extends RefCounted
 ## a crest): ask for more and the tail slides out, which costs speed. A clean arc packs snow under the board (`charge`);
 ## rolling over to the other edge gives it back as a push forward. So linked, clean arcs are the fast way down.
 ##
-## Lifting the thumb (`pop`) springs the rider up: about a metre on plain snow, far more off a lip. Nothing bends the
+## Lifting the thumb (`pop`) springs the rider up: half a metre on plain snow, more off a lip. Nothing bends the
 ## flight, only turns the rider over and round. There is no brake: carving across the hill is what slows you.
-## Snow is groomed, deep, scoured to ice or gone to rock; there are drops, trees, tumbling down a slope, skating
+## Snow is groomed, deep, scoured to ice or gone to rock; there are drops, trees, falls, skating
 ## on the flat, and moving snow that takes the board away.
 
 const G := 9.81
@@ -29,14 +29,26 @@ const BODY := 0.5                     # a rider's half width when they touch (m)
 const DEEP := 0.55                    # m of soft snow where it is deepest
 const FLOAT := 13.0                   # m/s at which the board planes on top of it
 const TRUNK := 0.28                   # half a rider, squeezing past a trunk (m)
-const JUMP := 4.3                     # m/s up from a lifted thumb, about a metre of air (Guillaume: "je veux que mon ski saute")
-const BIG := 6.2                      # and at a lip, on top of what the lip gives
-const HARD := 13.5                    # m/s square into packed snow that knees can take
-const SOFT := 3.5                     # and more into deep snow
-const TWIST := 7.2                    # rad/s of a full spin
-const FLIP := 8.2                     # and of a somersault
-const HURRY := 12.0                   # and the most, tucked up to get round in time
-const OFF := 1.0                      # rad out of line a landing forgives
+const JUMP := 3.1                     # m/s up from a lifted thumb, half a metre of air: a strong rider's ollie
+const BIG := 3.7                      # and at a lip, on top of what the lip gives
+const KNEES := 0.42                   # s of air a kicker or a ledge of a run gives when only ridden over, the legs swallowing the rest
+const KNEES_FAST := 0.012             # and more of it for each m/s
+const REACH := 0.35                   # s past the lip that legs still reach the snow for
+const PULL := 24.0                    # and how hard they bring the board back down to it (m/s2)
+const CLEAR := 0.45                   # m they leave under it, so the board does fly
+const SPRUNG := 1.25                  # s of air, for a jump off one, past which legs and air take their share too
+const SPRUNG_GIVE := 0.42             # all but this part
+const HARD := 9.4                     # m/s square into packed snow that knees can take: a fall of 4.5 m
+const SOFT := 4.0                     # and more into deep snow
+const READY := 4.0                     # and more yet off one only ridden over: that never throws anyone down
+const TWIST := 6.6                    # rad/s of a full spin, about one turn a second
+const FLIP := 6.0                     # and of a somersault
+const WIND_UP := 5.0                  # how fast a turn gets going under the thumb (1/s)
+const OPEN_UP := 4.5                  # and dies away once let go, arms and legs out. Nothing brings it round for them
+const OFF := 0.85                     # rad out of line across the snow a landing forgives: about 50 degrees
+const OVER := 0.60                    # and head over heels, about 35
+const STILL := 0.05                   # each rad/s left of a turn at touchdown counts as this many rad more
+const STOP := 25.0                    # m/s2 that a body lying in the snow stops at
 const LEAVE := -0.12                  # g's under which the board leaves the snow: a rider out here lets it fly
 const SEEN := 0.18                    # m of air it has to be worth, a quarter of a second on
 const TIGHT := 8.0                    # arc of a fully tipped board out here (m)
@@ -93,6 +105,8 @@ var trod := 0.0                       # 0 .. 1: how far the snow here has been r
 var _turn := 0.0                      # side of the arc being charged
 var _normal := Vector3.UP
 var _can_pop := true
+var _reach := 0.0                     # how long after a lip only ridden over the legs still work
+var _long := 0.0                      # and the time in the air they make of it
 var _sprung := 0.0                    # m/s of the jump that left the snow, if it was one
 var _sink_v := 0.0
 var flood := Vector3.ZERO             # an avalanche's speed here
@@ -141,6 +155,7 @@ func put(at: Vector3, way: float, v: float) -> void:
 	_level()
 	flooded = 0.0
 	rail = null
+	_reach = 0.0
 	_sprung = 0.0
 	_can_pop = true
 
@@ -283,6 +298,8 @@ func _ride(dt: float) -> void:
 		side = 0.0
 		if before.length() > 1.0:
 			vel = before.normalized() * speed
+		_reach = REACH if snow.b > 0.6 else 0.0          # on a run; a drop off it is a drop
+		_long = (KNEES + KNEES_FAST * speed) * (1.0 - 0.6 * press)
 		pos += vel * dt
 		return
 	load = lerpf(load, clampf(push, 0.0, 3.0), 1.0 - exp(-14.0 * dt))
@@ -294,6 +311,9 @@ func _ride(dt: float) -> void:
 ## Up on a box or a rail.
 func _mount(r: Rails.One) -> void:
 	if air:                                  # what was turned on the way there counts as landed
+		if absf(flip - roundf(flip / TAU) * TAU) > OVER:
+			_crash("landing")
+			return
 		landed_spin = roundi(spin / PI)
 		landed_flip = roundi(flip / TAU)
 		landed_air = air_time
@@ -334,6 +354,7 @@ func _grind(dt: float, steer: float, pop: bool) -> void:
 	slid = _rail_at - _rail_from
 	slid_on = r.name
 	rail = null
+	_reach = 0.0
 	air = true
 	air_time = 0.0
 	takeoff = pos
@@ -346,11 +367,45 @@ func _grind(dt: float, steer: float, pop: bool) -> void:
 		_sprung = 1.0
 
 
+## A jump far longer than anyone would hold is cut down: takes away as much of the way up as makes it that much shorter.
+func _swallow(most: float, give: float) -> void:
+	var whole := _flight(vel)
+	if whole <= most:
+		return
+	var want := most + (whole - most) * give
+	var little := 0.0
+	var much := 8.0
+	for i in 7:
+		var half := (little + much) * 0.5
+		if _flight(vel - Vector3(0, half, 0)) > want:
+			little = half
+		else:
+			much = half
+	vel.y -= little
+
+
+## Seconds in the air, leaving here at `v`.
+func _flight(v: Vector3) -> float:
+	var t := 0.0
+	while t < 4.0:
+		t += 0.07
+		var q := pos + v * t - Vector3(0, 0.5 * G * t * t, 0)
+		if q.y < mountain.height(q.x, q.z):
+			break
+	return t
+
+
 ## Is there air under the way it is going? Small ripples are for the knees.
 func _worth(p: Vector3) -> bool:
 	const T := 0.25
 	var q := p + vel * T - Vector3(0, 0.5 * G * T * T, 0)
 	return q.y - mountain.height(q.x, q.z) > lerpf(SEEN, 0.5, press)
+
+
+## How far over the snow it will be in a moment.
+func _over_in(t: float) -> float:
+	var q := pos + vel * t - Vector3(0, 0.5 * G * t * t, 0)
+	return q.y - mountain.height(q.x, q.z)
 
 
 func _level() -> void:
@@ -372,7 +427,9 @@ func _pop() -> void:
 		thrown = edge_ > 0.35
 		_level()
 	vel += _normal * popped
+	_swallow(SPRUNG, SPRUNG_GIVE)
 	_sprung = popped
+	_reach = 0.0
 	air = true
 	air_time = 0.0
 	load = 0.0
@@ -380,33 +437,12 @@ func _pop() -> void:
 	_can_pop = false
 
 
-## Seconds to the snow, the way it is flying.
-func _left() -> float:
-	var t := 0.0
-	for i in 14:
-		var on := t + 0.06 + 0.02 * i
-		var q := pos + vel * on - Vector3(0, 0.5 * G * on * on, 0)
-		if q.y < mountain.height(q.x, q.z):
-			return (t + on) * 0.5
-		t = on
-	return t
-
-
-## One way of turning in the air. A thumb held over keeps it going; let go, and it comes round to the next `whole`
-## turn. What there is no time left for is not begun, so a small hop never throws anyone on their back.
-## Gives the new speed.
-static func _round(angle: float, v: float, ask: float, whole: float, fast: float, left: float, dt: float) -> float:
-	var s := signf(ask) if ask != 0.0 else signf(v)
-	var time_ := maxf(left - 0.07, 0.05)
-	var next := (floorf(angle * s / whole + 0.02) + 1.0) * whole * s
-	var need := absf(next - angle) / time_
-	var want := 0.0
-	if s != 0.0 and need < HURRY and (ask != 0.0 or absf(v) > 2.2):
-		want = s * clampf(need, fast * maxf(absf(ask), 0.6) if ask != 0.0 else minf(absf(next - angle) * 7.0, fast), HURRY)
-	else:
-		var near := roundf(angle / whole) * whole
-		want = clampf((near - angle) / minf(time_, 0.16), -HURRY, HURRY)
-	return lerpf(v, want, 1.0 - exp(-(13.0 if ask != 0.0 else 24.0) * dt))
+## One way of turning in the air. A thumb held over keeps it going; let go, and it dies away wherever it has got to.
+## Whether that is on the board or on the head is for the rider to judge. Gives the new speed.
+static func _whirl(v: float, ask: float, fast: float, dt: float) -> float:
+	if ask == 0.0:
+		return v * exp(-OPEN_UP * dt)
+	return lerpf(v, ask * fast, 1.0 - exp(-WIND_UP * dt))
 
 
 ## In the air the thumb no longer steers where the rider goes: it turns them round, and over.
@@ -414,12 +450,12 @@ func _fly(dt: float) -> void:
 	air_time += dt
 	slip = lerpf(slip, 0.0, 1.0 - exp(-4.0 * dt))
 	charge = maxf(charge - 0.8 * dt, 0.0)
-	if twist != 0.0 or tumble != 0.0 or spin != 0.0 or flip != 0.0:
-		var left := _left()
-		spin_v = _round(spin, spin_v, twist, PI, TWIST, left, dt)
-		flip_v = _round(flip, flip_v, tumble, TAU, FLIP, left, dt)
-		spin += spin_v * dt
-		flip += flip_v * dt
+	spin_v = _whirl(spin_v, twist, TWIST, dt)
+	flip_v = _whirl(flip_v, tumble, FLIP, dt)
+	spin += spin_v * dt
+	flip += flip_v * dt
+	if air_time < _reach and _over_in(0.25) > CLEAR and air_time + _flight(vel) > _long:
+		vel.y -= PULL * dt
 	vel.y -= G * dt
 	vel *= 1.0 - AIR * vel.length() * dt
 	pos += vel * dt
@@ -438,7 +474,8 @@ func _fly(dt: float) -> void:
 	landed = maxf(-vel.dot(_normal), 0.1)
 	_sink_v = minf(landed * 0.8, 5.0)                    # it goes in deep, and floats up again
 	var halves := roundi(spin / PI)
-	var off := maxf(absf(spin - halves * PI), absf(flip - roundf(flip / TAU) * TAU))
+	var askew := spin - halves * PI
+	var off := maxf((absf(askew) + STILL * absf(spin_v)) / OFF, (absf(flip - roundf(flip / TAU) * TAU) + STILL * absf(flip_v)) / OVER)
 	landed_air = air_time
 	landed_spin = halves
 	landed_flip = roundi(flip / TAU)
@@ -451,12 +488,14 @@ func _fly(dt: float) -> void:
 	_level()
 	if halves % 2 != 0:
 		switched = not switched
-	if landed > HARD + SOFT * snow.g + 1.5 * press or off > OFF and speed > 4.0 or snow.r > 0.7 and landed > 5.0:
+	if landed > HARD + SOFT * snow.g + 1.5 * press + (READY if _reach > 0.0 else 0.0) or off > 1.0 or snow.r > 0.7 and landed > 5.0:
 		_crash("landing")
+		slip = askew
 		return
-	if off > 0.45:
-		speed *= 0.8
-		vel *= 0.8
+	slip = askew                                         # what is missing of the turn is skidded out, and costs speed
+	if off > 0.5:
+		speed *= 0.85
+		vel *= 0.85
 
 
 ## On the flat: left, right, left is a push each time; a thumb held in the middle shuffles along.
@@ -481,9 +520,14 @@ var scoot := false                    # a thumb is down: the rider wants to get 
 
 # --- what goes wrong
 
+## Down where they fell (Guillaume, 2026-12-27: "the surfer should stop in place"). Only an avalanche carries them on.
 func _crash(what: String) -> void:
 	hit = what
 	down = 1.5
+	if flooded < 0.3:
+		vel *= 0.2
+		vel = vel.limit_length(4.0)
+		speed = vel.length()
 	air = false
 	pos.y = mountain.height(pos.x, pos.z)
 	_normal = mountain.normal(pos.x, pos.z)
@@ -523,26 +567,19 @@ func _pushed(n: Vector3, gap: float, into: float, fall: bool) -> void:
 	dir = atan2(vel.x, -vel.z)
 
 
-## Down: the body slides and rolls on by itself, further where it is steep, and gets up when it has slowed.
+## Down: the body digs in and lies still, on any slope, unless moving snow has hold of it.
 func _tumble(dt: float) -> void:
-	var n := _normal
-	var pull := Vector3(0, -G, 0)
-	pull -= n * pull.dot(n)
-	vel -= n * vel.dot(n)
-	vel += pull * dt
-	var v := vel.length()
-	if v > 0.01:
-		vel *= maxf(v - (0.62 + 0.25 * snow.g) * G * n.y * dt, 0.0) / v
+	vel -= _normal * vel.dot(_normal)
+	vel = vel.move_toward(Vector3.ZERO, STOP * (1.0 - flooded) * dt)
 	if flooded > 0.0:
-		vel = vel.lerp(flood, 1.0 - exp(-4.0 * flooded * dt))
-	vel = vel.limit_length(24.0)
+		vel = vel.lerp(flood, 1.0 - exp(-4.0 * flooded * dt)).limit_length(24.0)
 	speed = vel.length()
 	pos += vel * dt
 	pos.y = mountain.height(pos.x, pos.z)
 	_normal = mountain.normal(pos.x, pos.z)
 	if speed > 0.5:
 		dir = atan2(vel.x, -vel.z)
-	if speed < 4.0 and flooded < 0.2:
+	if flooded < 0.2:
 		down -= dt
 	else:
 		down = maxf(down - dt * 0.4, 0.5)
@@ -553,6 +590,7 @@ func _tumble(dt: float) -> void:
 ## Up again, looking down the slope.
 func rise() -> void:
 	down = 0.0
+	slip = 0.0
 	var fall := Vector2(_normal.x, _normal.z)
 	if fall.length() > 0.05:
 		dir = atan2(fall.x, -fall.y) + (0.9 if wrapf(dir - atan2(fall.x, -fall.y), -PI, PI) > 0.0 else -0.9)

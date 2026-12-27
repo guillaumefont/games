@@ -15,18 +15,18 @@ const GATES_ := [Color("f2a81d"), Color("149c8f")]      # a slalom's pennants, i
 const COLORS := {"blue": Color("2f6fe0"), "red": Color("e0453a"), "black": Color("1d2026"), "gold": Color("e58a1a"), "white": Color("7b4fd0")}
 ## Gold, silver and bronze: seconds for a run, metres or points for the others. From `tools/roam_balance.gd`.
 const MARKS := {
-	"Grande Arête": [60.5, 66.0, 85.0],
-	"Le Bol": [51.5, 57.0, 74.0],
-	"Les Mélèzes": [74.5, 81.0, 104.0],
+	"Grande Arête": [59.0, 65.5, 85.0],
+	"Le Bol": [50.5, 56.0, 74.0],
+	"Les Mélèzes": [73.0, 80.5, 104.0],
 	"Lac Blanc": [140.0, 156.0, 195.0],
 	"Le Mur": [26.0, 30.0, 42.0],
 	"Combe Noire": [129.0, 144.0, 180.0],
-	"Le Petit Bois": [64.0, 73.0, 92.0],
+	"Le Petit Bois": [63.0, 72.0, 92.0],
 	"Les Tables": [60.0, 67.0, 86.0],
 	"Le Stade": [36.5, 41.0, 56.0],
 	"La Diagonale": [48.5, 54.0, 68.0],
-	"Big Air": [42.0, 34.0, 22.0],
-	"Snowpark": [2400.0, 1600.0, 900.0],
+	"Big Air": [28.0, 24.0, 17.0],
+	"Snowpark": [2100.0, 1400.0, 800.0],
 	"Avalanche": [31.5, 34.0, 60.0],
 }
 

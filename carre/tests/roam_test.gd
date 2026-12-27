@@ -149,8 +149,8 @@ func _air() -> void:
 		var flown := Vector3.ZERO
 		var steer := 0.9 if ends.size() == 1 else 0.0
 		while r.time < 8.0:
-			r.twist = twist if r.air and r.air_time < 0.42 else 0.0
-			r.step(DT, steer if r.air else 0.0)
+			r.twist = twist if r.air and not _far_enough(r.spin, r.spin_v, PI) else 0.0
+			r.step(DT, steer if r.air else 0.0, _at_lip(r, m.info.park.jumps[0], park))
 			if r.landed_air > 0.5:
 				flown = r.pos
 				ends.append([flown, r.landed_spin, r.switched, r.down, r.landed_air])
@@ -171,7 +171,7 @@ func _air() -> void:
 	while flat.air:
 		flat.step(DT, 0.0)
 		high = maxf(high, flat.pos.y - m.height(flat.pos.x, flat.pos.z))
-	check(high > 0.7 and high < 2.5 and flat.down == 0.0, "a lifted thumb jumps %.1f m off plain snow" % high)
+	check(high > 0.4 and high < 1.3 and flat.down == 0.0, "a lifted thumb jumps %.1f m off plain snow" % high)
 	var bol: Dictionary = m.info.pistes[1]
 	var lips: Array = m.info.lips.filter(func(l: Array) -> bool: return bol.line.any(func(q: Array) -> bool: return Vector2(q[0], q[1]).distance_to(Vector2(l[0], l[1])) < 8.0))
 	var over := [0.0, 0.0]
@@ -188,27 +188,45 @@ func _air() -> void:
 				r.step(DT, 0.0, pop)
 			over[k] += r.landed_air / lips.size()
 			check(r.down == 0.0, "off a kicker of Le Bol and landed (%.1f s)" % r.landed_air)
-	check(over[0] > 0.3 and over[1] > over[0] * 1.5, "riding over them flies %.1f s, with the thumb lifted %.1f s" % over)
-	# round every way, and back on their feet
-	for ask: Vector2 in [Vector2(0, 1), Vector2(0, -1), Vector2(1, 0), Vector2(-1, -1)]:
-		var r := Rider.new(m)
-		var way := m.info.big_air.line as Array
-		r.put(Vector3(way[0][0], 0, way[0][1] - 20.0), 0.0, 22.0)
-		var done := []
-		while r.time < 14.0 and done.is_empty():
-			r.twist = ask.x if r.thrown else 0.0
-			r.tumble = ask.y if r.thrown else 0.0
-			r.step(DT, 0.0)
-			if r.landed_air > 0.8:
-				done = [r.landed_flip, r.landed_spin, r.down]
-		check(done.size() == 3 and done[2] == 0.0 and signf(done[0]) == ask.y and signf(done[1]) == ask.x, "thumb held over in the air %s: %s" % [ask, done])
-	var small := Rider.new(m)
-	small.put(Vector3(m.info.pistes[2].line[60][0], 0, m.info.pistes[2].line[60][1]), 0.0, 8.0)
-	small.step(DT, 0.0, true)
-	while small.air:
-		small.tumble = 1.0 if small.air_time > 0.5 else 0.0
-		small.step(DT, 0.0)
-	check(small.down == 0.0 and small.landed_flip == 0.0, "too late in a hop for a flip: none is begun")
+	check(over[0] > 0.3 and over[1] > over[0] * 1.3 and over[1] < 2.0, "riding over them flies %.1f s, with the thumb lifted %.1f s" % over)
+	# round every way: on the feet if they judge it, and a fall if they don't. Nothing helps them round
+	var big: Dictionary = m.info.big_air
+	for ask: Vector2 in [Vector2(0, 1), Vector2(0, -1), Vector2(1, 0), Vector2(-1, 0)]:
+		for judged in [true, false]:
+			var whole := TAU * (1.0 if judged else 0.5) if ask.y != 0.0 else PI * (2.0 if judged else 1.5)
+			var r := Rider.new(m)
+			r.put(Vector3(big.line[0][0], 0, big.line[0][1] - 20.0), 0.0, 22.0)
+			var done := []
+			while r.time < 14.0 and done.is_empty():
+				r.twist = ask.x if r.air and not _far_enough(r.spin, r.spin_v, whole) else 0.0
+				r.tumble = ask.y if r.air and not _far_enough(r.flip, r.flip_v, whole) else 0.0
+				r.step(DT, 0.0, _at_lip(r, big.jump, big.line))
+				if r.landed_air > 0.8:
+					done = [r.landed_flip, r.landed_spin, r.hit]
+			var way := "%s, %d degrees: %s" % [ask, roundi(rad_to_deg(whole)), done]
+			if judged:
+				check(done.size() == 3 and done[2] == "" and signf(done[0]) == ask.y and signf(done[1]) == ask.x, "let go in time, landed " + way)
+			else:
+				check(done.size() == 3 and done[2] == "landing", "let go half way, a fall " + way)
+	# falling fast on a steep run: they stay where they fell
+	var bump := ride(Vector2(m.info.pistes[1].line[70][0], m.info.pistes[1].line[70][1]), Vector2(0, -1), 20.0, 0.1)
+	bump._crash("landing")
+	var at := bump.pos
+	while bump.down > 0.0:
+		bump.step(DT, 0.0)
+	check(bump.pos.distance_to(at) < 1.0, "a fall stops them in place (%.1f m)" % bump.pos.distance_to(at))
+
+
+## Time to let go of a turn, for it to die away at `whole`.
+func _far_enough(turned: float, v: float, whole: float) -> bool:
+	return absf(turned) + absf(v) / Rider.OPEN_UP >= whole
+
+
+## The step to lift the thumb in, at the lip of a jump in the park.
+func _at_lip(r: Rider, jump: Array, line: Array) -> bool:
+	var way := Vector2(line[1][0] - line[0][0], line[1][1] - line[0][1]).normalized()
+	var on: float = Vector2(r.pos.x - line[0][0], r.pos.z - line[0][1]).dot(way) - jump[0] - jump[2]
+	return on > -2.0 and on < 3.0
 
 
 func _things() -> void:

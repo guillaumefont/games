@@ -426,7 +426,7 @@ func _say() -> String:
 		2:
 			return "Lift your thumb to jump" if r.speed > 7.0 else ""
 		3:
-			return "In the air, swipe: sideways spins, up or down flips" if r.air and r.air_time > 0.1 else ""
+			return "In the air, swipe and hold: sideways spins, up or down flips. Let go to stop turning" if r.air and r.air_time > 0.1 else ""
 	if r.speed < 1.0 and r.down <= 0.0 and r.time > 5.0 and mountain_flat():
 		return "Left, right, left to push along"
 	return ""
