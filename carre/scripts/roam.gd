@@ -93,6 +93,9 @@ var _here := ""                       # the place last named
 var _net_from := Vector2.INF
 var _t := 0.0
 var _sunny := 1.0
+var _area := ""                       # the part of the mountain they are in
+var _mist_to := 0.0
+var _mist := 0.0
 var day_at := 0.1                     # days gone by
 
 
@@ -738,7 +741,16 @@ func _friends(dt: float) -> void:
 
 func _where() -> void:
 	_look_round = (_look_round + 1) % 20
-	if _look_round != 0 or tasks.on or rider.speed < 3.0:
+	if _look_round != 0 or rider.speed < 3.0:
+		return
+	var area = mountain.area(rider.pos.x, rider.pos.z)
+	if (area.name if area else "") != _area:
+		_area = area.name if area else ""
+		_mist_to = {"frost": 1.0, "gorge": 0.22}.get(area.kind, 0.0) if area else 0.0
+		if area and not tasks.on:
+			hud.place(_area)
+			return
+	if tasks.on:
 		return
 	var g := rider.snow
 	var name_ := ""
@@ -847,6 +859,8 @@ func _pass_time(dt: float) -> void:
 	h = h if h < 1.0 else 1.0 - (h - 1.0) / 0.12               # the night is short: back to the dawn
 	game.scenery.day(0.42 if state == MAP else h)              # the map is always seen in plain daylight
 	var lit := mountain.light_map.get_pixelv(Vector2i(((Vector2(rider.pos.x, rider.pos.z) - mountain.origin) / mountain.cell).clamp(Vector2.ZERO, Vector2(mountain.size) - Vector2.ONE))).b
+	_mist = lerpf(_mist, _mist_to, 1.0 - exp(-0.5 * dt))
+	game.scenery.mist(_mist)
 	_sunny = lerpf(_sunny, lit, 1.0 - exp(-6.0 * dt))
 	game.powder.colour(game.scenery.tint(_sunny))
 	flakes.visible = state != MAP

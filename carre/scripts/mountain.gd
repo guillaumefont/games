@@ -14,6 +14,7 @@ var low := 0.0
 var origin := Vector2.ZERO           # world place of the first cell
 var height_map: Image                # 24 bits of height, 4 mm a step
 var light_map: Image                 # slope x, slope z, sun, open sky
+var _areas := {}
 var ground_map: Image                # bare rock, powder, groomed, ice (over 0.9: the lake)
 var firs := PackedFloat32Array()     # x, z, height
 var rocks := PackedFloat32Array()    # x, z, size
@@ -109,6 +110,23 @@ func stands(x: float, z: float, r: float) -> Vector3:
 					if (t.x - x) * (t.x - x) + (t.y - z) * (t.y - z) < far * far:
 						return t
 	return Vector3.INF
+
+
+## The part of the mountain with a character of its own that a point lies in, null for none (`AREAS` in plan.py).
+func area(x: float, z: float) -> Variant:
+	var cell_ := Vector2i(floori(x / 16.0), floori(z / 16.0))      # to the nearest 16 m: a wood asks for every tree
+	if not _areas.has(cell_):
+		_areas[cell_] = _area_at(Vector2(cell_) * 16.0 + Vector2(8, 8))
+	return _areas[cell_]
+
+
+func _area_at(p: Vector2) -> Variant:
+	for a: Dictionary in info.areas:
+		for i in range(1, a.line.size()):
+			var q := Geometry2D.get_closest_point_to_segment(p, Vector2(a.line[i - 1][0], a.line[i - 1][1]), Vector2(a.line[i][0], a.line[i][1]))
+			if q.distance_squared_to(p) < a.reach * a.reach:
+				return a
+	return null
 
 
 func inside(x: float, z: float, edge := 40.0) -> bool:

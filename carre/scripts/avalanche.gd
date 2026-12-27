@@ -67,7 +67,7 @@ func setup(m: Mountain, t: Trail = null) -> void:
 
 
 static func _lump() -> ArrayMesh:
-	var a := Woods._boulder(1)
+	var a := Woods._boulder(1, 20, 11)
 	var d := a.surface_get_arrays(0)
 	d[Mesh.ARRAY_COLOR] = null
 	var out := ArrayMesh.new()

@@ -41,6 +41,8 @@ const DAY := [
 const SUN := Vector3(-0.84, 0.47, -0.27)      # towards the sun: low, ahead on the left; bake.py has the same
 
 var air: Environment
+var _mist := 0.0
+var _plain := false                           # the map: no air at all
 var hour := -1.0                              # 0 first light .. 1 dusk
 var _sun: DirectionalLight3D
 var _sky: ShaderMaterial
@@ -110,6 +112,12 @@ func day(h: float) -> void:
 	_sky.set_shader_parameter("high", Vector3(high.r, high.g, high.b))
 	_sky.set_shader_parameter("glow", Vector3(_sun.light_color.r, _sun.light_color.g, _sun.light_color.b))
 	_hills.set_shader_parameter("haze", Vector3(haze.r, haze.g, haze.b))
+
+
+## How thick the air is here: 0 clear, 1 a wood full of mist.
+func mist(k: float) -> void:
+	_mist = k
+	air.fog_density = 0.0 if _plain else FOG * (1.0 + 6.5 * k)
 
 
 ## What thrown snow and other things that make their own light are tinted with, so they belong to the hour.
@@ -216,6 +224,7 @@ func _far_country(m: Mountain) -> void:
 
 ## For the map: the mountain alone, in clear air, or back among the others.
 func model(on: bool) -> void:
+	_plain = on
 	_far.visible = not on
 	_sky.set_shader_parameter("table", on)
-	air.fog_density = 0.0 if on else FOG
+	mist(_mist)

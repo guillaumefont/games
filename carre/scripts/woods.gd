@@ -30,11 +30,12 @@ void fragment() {
 const STONE := """
 shader_type spatial;
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
+uniform float ice = 0.0;            // 1: a tower of the glacier
 varying highp vec3 at;
 varying vec3 up;
 void vertex() {
 	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	up = normalize(mat3(MODEL_MATRIX) * NORMAL);
+	up = normalize(mat3(transpose(inverse(MODEL_MATRIX))) * NORMAL);
 }
 void fragment() {
 	// broken stone has flat faces, the snow on it has none
@@ -47,15 +48,18 @@ void fragment() {
 	float snow = smoothstep(0.34, 0.46, up.y + a.x * 0.35 + b.y * 0.18);
 	snow = max(snow, smoothstep(0.16, 0.26, bed + b.x * 0.2) * smoothstep(0.05, 0.4, up.y) * 0.8);       // and on its ledges
 	vec3 stone = mix(vec3(0.215, 0.195, 0.19), vec3(0.45, 0.385, 0.33), clamp(0.5 + bed * 1.5 + b.x * 0.9, 0.0, 1.0));
+	stone = mix(stone, mix(vec3(0.24, 0.47, 0.62), vec3(0.52, 0.73, 0.83), clamp(0.5 + bed * 1.1 + b.x * 0.18, 0.0, 1.0)), ice);
 	vec3 n = normalize(mix(normalize(flat_ + vec3(a.x, bed * 0.8, b.x) * 0.7), up + vec3(a.x, 0.0, a.y) * 0.2, snow));
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	ALBEDO = mix(stone, vec3(0.83, 0.835, 0.85), snow);
 	AO = clamp(0.36 + 0.74 * dot(n, vec3(0.45, 0.80, 0.40)), 0.40, 1.12);
 	AO_LIGHT_AFFECT = 0.0;
+	EMISSION = vec3(0.05, 0.17, 0.24) * ice * (1.0 - snow);          // light gets through it
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 }
 void light() {
+	SPECULAR_LIGHT += ice * pow(max(dot(NORMAL, normalize(VIEW + LIGHT)), 0.0), 60.0) * 0.6 * ATTENUATION * LIGHT_COLOR;
 	float l = clamp((dot(NORMAL, LIGHT) + 0.12) / 1.12, 0.0, 1.0);
 	DIFFUSE_LIGHT += 0.84 * (1.0 - exp(-2.0 * l)) * ATTENUATION * LIGHT_COLOR * 0.84 / PI;
 }
@@ -77,9 +81,11 @@ func setup(m: Mountain) -> void:
 		var k := Vector2i(floori(f[i] / BLOCK), floori(f[i + 1] / BLOCK))
 		if not blocks.has(k):
 			blocks[k] = [PackedInt32Array(), PackedInt32Array(), PackedInt32Array()]
-		var rusty := fposmod(sin(f[i] * 12.99 + f[i + 1] * 78.2) * 437.5, 1.0) < 0.10 + 0.30 * smoothstep(-0.2, 0.5, sin(f[i] * 0.011) * cos(f[i + 1] * 0.013))
+		var here = m.area(f[i], f[i + 1])
+		var kind_: String = here.kind if here else ""
+		var rusty := fposmod(sin(f[i] * 12.99 + f[i + 1] * 78.2) * 437.5, 1.0) < (0.72 if kind_ == "larch" else 0.10) + 0.30 * smoothstep(-0.2, 0.5, sin(f[i] * 0.011) * cos(f[i + 1] * 0.013))
 		# higher up, snow has frozen onto the branches
-		var white := fposmod(sin(f[i] * 4.7 + f[i + 1] * 31.9) * 91.7, 1.0) < smoothstep(-330.0, -90.0, m.height(f[i], f[i + 1]) + 60.0 * sin(f[i] * 0.013) * sin(f[i + 1] * 0.017))
+		var white := fposmod(sin(f[i] * 4.7 + f[i + 1] * 31.9) * 91.7, 1.0) < smoothstep(-330.0, -90.0, (400.0 if kind_ == "frost" else (-600.0 if kind_ == "larch" else m.height(f[i], f[i + 1]))) + 60.0 * sin(f[i] * 0.013) * sin(f[i + 1] * 0.017))
 		blocks[k][2 if white else (1 if rusty else 0)].append(i)
 	for k: Vector2i in blocks:
 		var mid := m.on((k.x + 0.5) * BLOCK, (k.y + 0.5) * BLOCK)
@@ -241,22 +247,31 @@ func _rocks(m: Mountain) -> void:
 	mat.shader = Shader.new()
 	mat.shader.code = STONE
 	mat.set_shader_parameter("grain", Snow._grain())
+	var ice := mat.duplicate() as ShaderMaterial
+	ice.set_shader_parameter("ice", 1.0)
 	const KINDS := 4
 	const PATCH := 192.0
-	var kinds := range(KINDS).map(func(k: int) -> ArrayMesh: return _boulder(k))
+	var kinds := range(KINDS).map(func(k: int) -> ArrayMesh: return _boulder(k, 20, 11))
+	var rough := range(KINDS).map(func(k: int) -> ArrayMesh: return _boulder(k, 9, 5))
 	var patches := {}
 	for i in range(0, m.rocks.size(), 3):
-		var at := Vector3i(floori(m.rocks[i] / PATCH), floori(m.rocks[i + 1] / PATCH), i / 3 % KINDS)
+		var here = m.area(m.rocks[i], m.rocks[i + 1])
+		var style: int = {"ice": 1, "needles": 2}.get(here.kind, 0) if here else 0
+		var at := Vector4i(floori(m.rocks[i] / PATCH), floori(m.rocks[i + 1] / PATCH), i / 3 % KINDS, style)
 		if not patches.has(at):
 			patches[at] = []
 		patches[at].append(i)
-	for at: Vector3i in patches:
+	for at: Vector4i in patches:
 		var list: Array = patches[at]
 		var mid := m.on((at.x + 0.5) * PATCH, (at.y + 0.5) * PATCH)
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.mesh = kinds[at.z]
 		mm.instance_count = list.size()
+		var plain := MultiMesh.new()
+		plain.transform_format = MultiMesh.TRANSFORM_3D
+		plain.mesh = rough[at.z]
+		plain.instance_count = list.size()
 		for k in list.size():
 			var i: int = list[k]
 			var x := m.rocks[i]
@@ -264,18 +279,24 @@ func _rocks(m: Mountain) -> void:
 			var r := m.rocks[i + 2]
 			var n := m.normal(x, z).lerp(Vector3.UP, 0.5).normalized()
 			var b := Basis(Quaternion(Vector3.UP, n)) * Basis(Vector3.UP, x * 3.0)
-			mm.set_instance_transform(k, Transform3D(b.scaled(Vector3.ONE * r), Vector3(x, m.height(x, z) - r * 0.24, z) - mid))
-		var mi := MultiMeshInstance3D.new()
-		mi.multimesh = mm
-		mi.material_override = mat
-		mi.position = mid
-		mi.visibility_range_end = 1100.0
-		add_child(mi)
+			var where := Transform3D(b * Basis.from_scale([Vector3.ONE, Vector3(0.9, 1.5, 0.9), Vector3(0.72, 2.7, 0.72)][at.w] * r), Vector3(x, m.height(x, z) - r * [0.24, 0.3, 0.5][at.w], z) - mid)
+			mm.set_instance_transform(k, where)
+			plain.set_instance_transform(k, where)
+		for far_: bool in [false, true]:
+			var mi := MultiMeshInstance3D.new()
+			mi.multimesh = plain if far_ else mm
+			mi.material_override = ice if at.w == 1 else mat
+			mi.position = mid
+			mi.visibility_range_begin = 170.0 if far_ else 0.0
+			mi.visibility_range_end = 1100.0 if far_ else 170.0
+			if far_:
+				mi.cast_shadow = Cast.OFF                 # further than shadows are drawn
+			add_child(mi)
 
 
 ## A block split off a cliff: broken faces between worn edges, its beds showing, and the snow lying thick on its
 ## back. One closed skin, each point as far out as the nearest of the planes that cut it.
-static func _boulder(kind: int) -> ArrayMesh:
+static func _boulder(kind: int, ROUND: int, HIGH: int) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 11 + kind
 	var planes: Array[Plane] = [Plane(Vector3(0.22 * sin(kind * 2.0), 1, 0.2 * cos(kind * 3.0)).normalized(), rng.randf_range(0.44, 0.72)), Plane(Vector3.DOWN, 0.6)]
@@ -288,8 +309,6 @@ static func _boulder(kind: int) -> ArrayMesh:
 	var lumps := FastNoiseLite.new()
 	lumps.seed = kind
 	lumps.frequency = 1.1
-	const ROUND := 20
-	const HIGH := 11
 	var at := PackedVector3Array()
 	for j in HIGH + 1:
 		for i in ROUND:

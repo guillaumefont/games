@@ -65,6 +65,9 @@ What Guillaume asked for, mostly on a voice call:
 - The hour: `Roam.day_at` runs from dawn to dusk in about 18 minutes of riding (`Scenery.DAY` holds the colours). Sun, shade, haze and sky all
   come from there, so nothing else may have a daylight colour of its own: things that are `unshaded` take `Scenery.tint()`. The sun never
   moves, because the long shadows are baked. The map is always in plain daylight.
+- Five areas have a character of their own (`AREAS` in `plan.py`: a line, a reach and a kind). The bake shapes the ground and plants for them,
+  `woods.gd` dresses trees and rocks by `Mountain.area()`, and `Roam._where` names an area on entering and sets its mist, on a timed run too
+  (without the name). Rocks further than 170 m use a rougher mesh: keep it, they cost a quarter of the picture otherwise.
 - Beside the runs `bake.py` lays drifts and boulders (`stones`), clear of lifts, flats and huts. `Flakes` and `Birds` are placed once and
   moved by their shaders.
 - Snow has to read near white in the sun with blue shade (`light()` in `snow.gd`, sun and ambient in `scenery.gd`): change one and look at

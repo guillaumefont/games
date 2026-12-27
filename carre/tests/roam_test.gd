@@ -21,6 +21,16 @@ func touch(x: float, down: bool) -> void:
 
 
 func _initialize() -> void:
+	# a script that doesn't compile stops a test half way, without failing it
+	for f in DirAccess.get_files_at("res://scripts"):
+		if f.ends_with(".gd"):
+			var made := load("res://scripts/" + f) as GDScript
+			if not made or not made.can_instantiate():
+				check(false, f + " compiles")
+	if fails:
+		print("roam_test: the game does not compile")
+		quit(1)
+		return
 	_bake()
 	_snow()
 	_air()
@@ -288,6 +298,20 @@ func _game() -> void:
 	touch(w * 0.5, false)
 	ro.frame(DT)
 	check(ro.rider.air, "thumb up: a jump")
+
+	# each area says its name as they come into it, and the frozen wood is full of mist
+	var said := []
+	for a: Dictionary in m.info.areas:
+		ro.drop(Vector2(a.line[1][0], a.line[1][1]), 0.0, 12.0)
+		for i in 20:
+			ro.frame(DT)
+		said.append(ro._area)
+		if a.kind == "frost":
+			var clear := g.scenery.air.fog_density
+			for i in 120:
+				ro.frame(DT)
+			check(g.scenery.air.fog_density > clear * 1.5, "mist in " + a.name)
+	check(said == m.info.areas.map(func(a: Dictionary) -> String: return a.name), "five areas, each named: %s" % [said])
 
 	# a run, from its flags to its finish, for a medal that is kept
 	var c: Challenges.One

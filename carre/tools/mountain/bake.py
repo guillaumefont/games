@@ -727,6 +727,33 @@ def main():
 					if float(sample(room, [at[0]], [at[1]], P.X0, P.Z0, P.CELL)[0]) > 4.0:
 						stones.append((at[0], at[1], rng.uniform(1.8, 5.2) if k else rng.uniform(3.2, 6.2)))
 	top += drifts * smooth(1.5, 6.0, room)
+	info["areas"], crack, area = [], np.zeros(h.shape), {}
+	for name, kind, l, reach in P.AREAS:
+		info["areas"].append({"name": name, "kind": kind, "line": l, "reach": reach})
+		far_ = along(l, X, Z, reach + 60)[0]
+		area[kind] = smooth(reach + 20, reach - 40, far_)
+	# the glacier: crevasses across the slope, open here and closed there, and towers of ice
+	u = (X * 0.35 - Z * 0.94) + 26 * noise(X, Z, 90, 141)
+	open_ = smooth(0.05, 0.4, noise(X, Z, 60, 143)) * area["ice"] * smooth(5, 12, room)
+	crack = smooth(0.80, 0.97, np.cos(u * 2 * np.pi / 31.0)) * open_
+	top -= 4.2 * crack
+	# the couloir: a rib of rock on either side of the run, broken by gaps
+	for p in info["pistes"]:
+		if p["name"] == "Combe Noire":
+			dist, at, total, side = along(np.array(p["line"]), X, Z, 90)
+			for sd in (-1, 1):
+				high = 8 + 13 * smooth(-0.35, 0.35, noise(at, at * 0 + sd * 50, 70, 151)) + 3.0 * noise(X, Z, 13, 153)
+				high *= smooth(-0.62, -0.38, noise(at, at * 0 + sd * 90, 95, 155)) * area["gorge"]
+				edge_ = p["half"] + 7 + 5 * noise(at, at * 0 + sd * 20, 40, 157)
+				top += high * smooth(edge_, edge_ + 9, dist) * smooth(edge_ + 62, edge_ + 14, dist) * (side == sd) * smooth(4, 10, room)
+	for kind, n, least, most_ in (("ice", 1500, 2.6, 7.0), ("needles", 1100, 2.4, 5.5)):
+		ax, az = rng.uniform(P.X0, -P.X0, 40000), rng.uniform(P.Z0, P.Z0 + P.NZ * P.CELL, 40000)
+		ok = (sample(area[kind], ax, az, P.X0, P.Z0, P.CELL) > 0.6) & (sample(room, ax, az, P.X0, P.Z0, P.CELL) > 7)
+		for x, z in list(zip(ax[ok], az[ok]))[:n // 14]:
+			for k in range(rng.integers(1, 4)):       # in twos and threes
+				x_, z_ = x + rng.uniform(-6, 6), z + rng.uniform(-6, 6)
+				if float(sample(room, [x_], [z_], P.X0, P.Z0, P.CELL)[0]) > 5:
+					stones.append((x_, z_, rng.uniform(least, most_)))
 	stones = np.array(stones)
 
 	# --- what the ground is
@@ -735,10 +762,12 @@ def main():
 	bare = np.clip(smooth(0.55, 0.12, depth), 0, 1) * smooth(0.55, 0.85, steep)
 	bare = np.maximum(bare, smooth(1.15, 1.5, steep + 0.18 * noise(X, Z, 6, 111)))
 	bare *= smooth(0.5, 0.0, built) * (1 - lake)
+	bare *= 1 - smooth(0.0, 0.15, nd.gaussian_filter(crack, 2.5))        # a crevasse is ice, not rock
 	# the day's first metres, from the top of the summit lift to the first run, are on snow
 	bare *= smooth(34, 58, np.hypot(X + 150, Z - 1432)) * smooth(2, 16, flat)
 	powder = smooth(0.2, 1.6, depth) * smooth(0.95, 0.6, steep) * (0.55 + 0.45 * smooth(-0.1, 0.5, lee))
 	icy = near_ridge * alt * smooth(0.15, -0.25, lee)
+	icy = np.maximum(icy, np.maximum(area["ice"] * 0.55 * smooth(3, 14, room), crack) * smooth(-0.35, 0.2, noise(X, Z, 34, 145) + crack))
 	powder = np.clip(powder * (1 - 0.8 * icy), 0, 1) * (1 - groomed) * (1 - lake)
 
 	# --- trees: larch and spruce in woods, thinner with height, none where people or avalanches pass
@@ -746,6 +775,8 @@ def main():
 	wood = smooth(line_, line_ - 230, top)
 	patch = fbm(X, Z, 170, 123, 3)
 	wood = np.clip(wood * smooth(-0.10, 0.12, patch), 0, 1)
+	stand = smooth(-0.15, 0.2, noise(X, Z, 75, 147))          # the two woods with a character stand closer to the runs
+	wood = np.maximum(wood, np.maximum(area["frost"] * 0.72, area["larch"] * 0.55) * stand)
 	wood *= smooth(0.92, 0.62, steep)
 	clear = nd.distance_transform_edt(groomed < 0.3) * P.CELL
 	wood *= smooth(5, 14, clear)

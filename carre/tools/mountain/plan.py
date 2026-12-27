@@ -102,6 +102,18 @@ PISTES = [
 	("Le Retour", "blue", 9, [(318, -594), (350, -690), (430, -800), (500, -890), (550, -970), (574, -1030)], "kickers"),
 ]
 
+# parts of the mountain with a character of their own: name, kind, middle line, how far it reaches (m).
+#   ice: blue towers and crevasses beside the runs      gorge: walls of rock on both sides of the run in it
+#   larch: rust-coloured trees                          frost: every tree white, mist between them
+#   needles: tall splinters of rock
+AREAS = [
+	("Le Glacier", "ice", [(-690, 1190), (-610, 1060), (-590, 900), (-500, 760)], 150),
+	("Le Couloir", "gorge", [(-1125, 760), (-1080, 460), (-1070, 280), (-1040, 100), (-1030, -100), (-1000, -300)], 90),
+	("Le Bois Roux", "larch", [(-230, -90), (-250, -330), (-260, -600)], 240),
+	("La Forêt Blanche", "frost", [(-320, -860), (-240, -1100), (-140, -1330), (-140, -1480)], 230),
+	("Les Aiguilles", "needles", [(610, 1040), (540, 860), (720, 800), (735, 600)], 140),
+]
+
 # lifts: name, bottom, top
 LIFTS = [
 	("Télésiège du Village", (-150, -1690), (-180, 50)),
