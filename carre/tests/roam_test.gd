@@ -331,6 +331,28 @@ func _game() -> void:
 	# the map
 	ro.open_map()
 	check(ro.state == Roam.MAP, "MAP")
+	var hud := ro.hud
+	var size: Vector2 = hud._map.size
+	ro.frame(DT)
+	hud._place_names(m.info.pistes.map(func(p: Dictionary) -> PackedVector2Array: return hud._on_map(p.line, 3)))
+	check(hud._names.size() >= m.info.pistes.size() - 1, "the runs named on it, one at most left for closer up (%d)" % hud._names.size())
+	var spot := g.cam.unproject_position(ro.resort.lifts[0].top)
+	ro.zoom_map(2.0, spot, size)
+	for i in 60:
+		ro.frame(DT)
+	var there := g.cam.unproject_position(ro.resort.lifts[0].top)
+	check(ro.map_zoom == 2.0 and there.distance_to(spot) < 40.0, "closer, round the fingers (%.0f px off)" % there.distance_to(spot))
+	ro.slide_map(Vector2(9000, 0), size)
+	ro.zoom_map(0.1, size * 0.5, size)
+	check(ro.map_zoom == 1.0 and ro.map_off.length() < 0.001, "and never off the paper")
+	for i in 60:
+		ro.frame(DT)
+	for down: bool in [true, false]:
+		var e := InputEventScreenTouch.new()
+		e.pressed = down
+		e.position = g.cam.unproject_position(m.on(-1040, -320))
+		hud._touch_map(e)
+	check(hud._chosen is Dictionary and hud._chosen.name == "Combe Noire" and hud._pick.visible, "a tap on a line: that run")
 	ro.go_to(c)
 	for i in 90:
 		ro.frame(DT)

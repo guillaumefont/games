@@ -7,10 +7,16 @@ enum { RIDE, LIFT, MAP }
 
 const HOME := Vector2(-168, 1450)     # where a day starts: by the top of the summit lift
 const HOME_WAY := 1.0                 # looking down the ridge, at the first flags
+const MAP_VIEW := 0.6494               # tan of half the map's field of view, all of it in sight
+const MAP_ZOOM := 4.0
 const SAFE := 60.0                    # the edge of the world is this far from the edge of the map
 const FRIENDS := 3
 const SLOW_LIFT := 7.0                # s on the chair
 
+var map_zoom := 1.0
+var map_off := Vector2.ZERO           # where the map is dragged to, as a tangent off its middle
+var _zoom_now := 1.0
+var _off_now := Vector2.ZERO
 var game: Game
 var mountain: Mountain
 var resort: Resort
@@ -669,6 +675,10 @@ func open_map() -> void:
 		game.scenery.air.fog_density = Scenery.FOG * 0.35         # a clear day, to read it by
 		game._touches.clear()
 		game._order.clear()
+		map_zoom = 1.0
+		map_off = Vector2.ZERO
+		_zoom_now = 1.0
+		_off_now = Vector2.ZERO
 		hud.show_map(true)
 		_over_the_map(100.0)
 
@@ -686,7 +696,33 @@ func _over_the_map(dt: float) -> void:
 	var cam := game.cam
 	cam.position = cam.position.lerp(Vector3(-60, 1500, -3500), 1.0 - exp(-6.0 * dt))
 	cam.look_at(Vector3(-60, -30, -150))
-	cam.fov = 66.0
+	var ease_ := 1.0 - exp(-16.0 * dt)
+	_zoom_now = lerpf(_zoom_now, map_zoom, ease_)
+	_off_now = _off_now.lerp(map_off, ease_)
+	cam.rotation.y -= atan(_off_now.x)
+	cam.rotation.x += atan(_off_now.y)
+	cam.fov = rad_to_deg(2.0 * atan(MAP_VIEW / _zoom_now))
+
+
+## Drags the map by `by` pixels on a screen `size` big.
+func slide_map(by: Vector2, size: Vector2) -> void:
+	var k := 2.0 * MAP_VIEW / size.y / map_zoom
+	map_off += Vector2(-by.x, by.y) * k
+	_keep_map(size)
+
+
+## Zooms the map by `times`, and what is under `at` stays there.
+func zoom_map(times: float, at: Vector2, size: Vector2) -> void:
+	var before := map_zoom
+	map_zoom = clampf(map_zoom * times, 1.0, MAP_ZOOM)
+	var from := at - size * 0.5
+	map_off += Vector2(from.x, -from.y) * 2.0 * MAP_VIEW / size.y * (1.0 / before - 1.0 / map_zoom)
+	_keep_map(size)
+
+
+func _keep_map(size: Vector2) -> void:
+	var most := Vector2(size.x / size.y, 1.0) * MAP_VIEW * (1.0 - 1.0 / map_zoom)
+	map_off = map_off.clamp(-most, most)
 
 
 ## From the map: to the flags of a challenge, or a lift.

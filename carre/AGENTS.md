@@ -68,6 +68,8 @@ What Guillaume asked for, mostly on a voice call:
 - Each run in `plan.py` says what is built on it: rollers, jumps, bumps, slalom, giant, path or plain. Later runs fit themselves to
   earlier ones where they cross. Slalom gates are in `mountain.json` (`Challenges._poles`, a missed one costs 2 s); restaurants in `huts.gd`.
   After a bake: `tests/roam_test.gd` rides every run, `tools/roam_balance.gd -- "Name"` times it for `Challenges.MARKS`.
+- The map is the mountain itself with lines drawn over it: `Roam.zoom_map/slide_map` turn and narrow the camera, `RoamHud._place_names`
+  finds each name a clear place beside its line whenever the map stops moving.
 - The runs' edges are dotted lines painted by the snow shader from `paint.bin` (`tools/mountain/paint.py`, run by bake.py).
 - Never fill a MultiMesh anew every frame for something that must be seen: on Guillaume's Android phone it kept showing its
   first contents (build 1013, ground missing). `snow.gd` moves a pool of instances instead.

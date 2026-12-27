@@ -26,7 +26,12 @@ var _card_result: Label
 var _card_note: Label
 var _ways: Array[Button] = []         # the card's two buttons
 var _does := [Callable(), Callable()]  # and what they do
-var _plates := []                     # the runs' names on the map: [run, where]
+var _names := []                      # on the map: [text, colour, size, from (world), to (world) or null, side]
+var _named := 0.0                     # the zoom they were placed for
+var _named_at := Vector2.INF
+var _fingers := {}                    # on the map: index -> where
+var _tap := Vector2.INF               # a finger that has not moved yet
+var _tapped := -1000                  # ms, the last tap on nothing
 var _pace: Label                      # frames a second and how finely drawn, for a word about a slow phone
 var _ride_up: Button                  # offered near a lift
 var _map: Control
@@ -144,7 +149,8 @@ func setup(r: Roam) -> void:
 	_pick.anchor_top = 1.0
 	_pick.anchor_bottom = 1.0
 	_pick.offset_top = -330
-	_pick.offset_bottom = -120
+	_pick.offset_bottom = -128
+	_pick.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	var pc := VBoxContainer.new()
 	pc.add_theme_constant_override("separation", 6)
 	_pick.add_child(pc)
@@ -176,6 +182,22 @@ func setup(r: Roam) -> void:
 	_pace.offset_left = 36
 	_pace.offset_top = -136
 	_map.add_child(_pace)
+	for i in 2:
+		var z := UI.button(["+", "–"][i], false)
+		z.add_theme_font_size_override("font_size", 40)
+		z.custom_minimum_size = Vector2(76, 76)
+		for look: String in ["normal", "hover", "pressed"]:
+			var round_ := UI.box(Color(UI.PAPER, 0.92 if look != "pressed" else 0.7), 38)
+			round_.set_content_margin_all(0)
+			z.add_theme_stylebox_override(look, round_)
+		z.focus_mode = Control.FOCUS_NONE
+		z.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+		z.offset_left = -104
+		z.offset_right = -28
+		z.offset_top = -520 + i * 88
+		z.offset_bottom = z.offset_top + 76
+		z.pressed.connect(func() -> void: roam.zoom_map([1.7, 1.0 / 1.7][i], _map.size * 0.5, _map.size))
+		_map.add_child(z)
 	_dark = ColorRect.new()
 	_dark.color = Color(UI.INK, 0.0)
 	_dark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -327,6 +349,8 @@ func show_map(on: bool) -> void:
 	_map.visible = on
 	_pick.visible = false
 	_chosen = null
+	_fingers.clear()
+	_named = 0.0
 	_signs.visible = not on
 	_rail.visible = not on
 	_map_button.text = "RIDE" if on else "MAP"
@@ -466,79 +490,230 @@ func _spots() -> Array:
 	return out
 
 
+func _on_map(line: Array, step: int) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for i in range(0, line.size() + step - 1, step):
+		var q: Array = line[mini(i, line.size() - 1)]
+		pts.append(roam.game.cam.unproject_position(roam.mountain.on(q[0], q[1])))
+	return pts
+
+
 func _draw_map() -> void:
 	var cam := roam.game.cam
-	for p: Dictionary in roam.mountain.info.pistes:
-		var pts := PackedVector2Array()
-		for i in range(0, p.line.size(), 3):
-			pts.append(cam.unproject_position(roam.mountain.on(p.line[i][0], p.line[i][1])))
-		_map.draw_polyline(pts, Color(1, 1, 1, 0.8), 8.0, true)
-		_map.draw_polyline(pts, Resort.COLORS[p.color], 4.5, true)
+	var fat := lerpf(1.0, 1.5, inverse_lerp(1.0, Roam.MAP_ZOOM, roam._zoom_now))
+	# the mountain steps back, as printed on paper
+	_map.draw_rect(Rect2(Vector2.ZERO, _map.size), Color(0.96, 0.98, 1.0, 0.26))
+	for l in roam.resort.lifts:
+		_lift(cam.unproject_position(l.bottom), cam.unproject_position(l.top), is_same(l, _chosen), fat)
 	var lane := PackedVector2Array()
 	for s in range(0, int(roam.game.course.finish), 12):
 		lane.append(cam.unproject_position(roam.game.course.centre(s)))
-	_map.draw_polyline(lane, Color("e58a1a"), 5.0, true)
-	for l in roam.resort.lifts:
-		_map.draw_line(cam.unproject_position(l.bottom), cam.unproject_position(l.top), Color(UI.INK, 0.75), 3.0, true)
-	_names()
-	for s in _spots():
-		var p := cam.unproject_position(s[1])
-		if s[0] is Huts.Hut:
-			_cup(p, s[0] == _chosen, s[0].been)
-			continue
-		var big := 17.0 if s[0] is Resort.Lift else 21.0
-		_map.draw_circle(p, big + 4.0, Color.WHITE if _chosen != s[0] else UI.ACCENT, true, -1.0, true)
-		_map.draw_circle(p, big, s[3] if not s[0] is Resort.Lift else UI.INK, true, -1.0, true)
-		if s[0] is Resort.Lift:
-			_map.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -9), p + Vector2(9, 6), p + Vector2(-9, 6)]), Color.WHITE)
-		elif s[0].medal >= 0:
-			_map.draw_circle(p, 11.0, Challenges.MEDALS[s[0].medal], true, -1.0, true)
-	var me := cam.unproject_position(roam.rider.pos)
-	_map.draw_circle(me, 13.0 + 5.0 * sin(roam._t * 5.0), Color(UI.ACCENT, 0.35), true, -1.0, true)
-	_map.draw_circle(me, 8.0, UI.ACCENT, true, -1.0, true)
-	var font := UI.font(800)
-	var n := "%d of %d medals" % [roam.tasks.medals(), roam.tasks.all.size() - 1]
-	_map.draw_string_outline(font, Vector2(36, 90), n, HORIZONTAL_ALIGNMENT_LEFT, -1, 40, 10, Color(UI.INK, 0.8))
-	_map.draw_string(font, Vector2(36, 90), n, HORIZONTAL_ALIGNMENT_LEFT, -1, 40, Color.WHITE)
-	n = "%d of %d restaurants" % [roam.huts.seen(), roam.huts.all.size()]
-	_map.draw_string_outline(font, Vector2(36, 126), n, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, 8, Color(UI.INK, 0.8))
-	_map.draw_string(font, Vector2(36, 126), n, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color.WHITE)
-
-
-## Every run's name on its line, where there is room for it.
-func _names() -> void:
-	var cam := roam.game.cam
-	var font := UI.font(700)
-	_plates.clear()
-	var taken: Array[Rect2] = []
-	for s in _spots():
-		taken.append(Rect2(cam.unproject_position(s[1]) - Vector2(24, 24), Vector2(48, 48)))
-	var size := 19
+	_map.draw_polyline(lane, Color.WHITE, 9.0 * fat, true)
+	_map.draw_polyline(lane, Color("e58a1a"), 5.0 * fat, true)
+	var runs := []
 	for p: Dictionary in roam.mountain.info.pistes:
-		var w := font.get_string_size(p.name, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x + 18.0
-		var box := Rect2()
-		var least := INF
-		for t: float in [0.5, 0.42, 0.6, 0.34, 0.68, 0.26, 0.76, 0.18, 0.84]:
-			var q: Array = p.line[int(t * (p.line.size() - 1))]
-			var at := cam.unproject_position(roam.mountain.on(q[0], q[1]))
-			for off: Vector2 in [Vector2.ZERO, Vector2(w * 0.5 + 6.0, 0), Vector2(-w * 0.5 - 6.0, 0)]:
-				var b := Rect2(at + off - Vector2(w * 0.5, 15), Vector2(w, 30))
-				b.position.x = clampf(b.position.x, 6.0, _map.size.x - w - 6.0)
-				var over := 0.0
-				for r in taken:
-					over += b.intersection(r).get_area()
-				if over < least:
-					least = over
-					box = b
-			if least == 0.0:
-				break
-		taken.append(box)
-		_plates.append([p, box])
-		var color: Color = Resort.COLORS[p.color]
+		var pts := _on_map(p.line, 3)
+		runs.append(pts)
 		var chosen: bool = _chosen is Dictionary and _chosen.name == p.name
-		_map.draw_style_box(UI.box(Color.WHITE if not chosen else UI.ACCENT, 15), box.grow(2.0))
-		_map.draw_style_box(UI.box(color, 13), box)
-		_map.draw_string(font, box.position + Vector2(9, 21.5), p.name, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color.WHITE)
+		_map.draw_polyline(pts, Challenges.GOLD if chosen else Color.WHITE, (17.0 if chosen else 10.0) * fat, true)
+	for i in runs.size():
+		_map.draw_polyline(runs[i], Resort.COLORS[roam.mountain.info.pistes[i].color], 6.0 * fat, true)
+	# the names find new places once the map has stopped moving
+	if absf(roam._zoom_now / roam.map_zoom - 1.0) < 0.01 and (_named != roam.map_zoom or _fingers.is_empty() and _named_at != roam.map_off):
+		_named = roam.map_zoom
+		_named_at = roam.map_off
+		_place_names(runs)
+	for n: Array in _names:
+		_name(n)
+	for s in _spots():
+		_icon(s, cam.unproject_position(s[1]))
+	var me := cam.unproject_position(roam.rider.pos)
+	_map.draw_circle(me, 17.0 + 7.0 * sin(roam._t * 5.0), Color(UI.ACCENT, 0.4), true, -1.0, true)
+	_map.draw_circle(me, 11.0, Color.WHITE, true, -1.0, true)
+	_map.draw_circle(me, 8.0, UI.ACCENT, true, -1.0, true)
+	_map.draw_rect(Rect2(0, _map.size.y - 116.0, _map.size.x, 116.0), Color(UI.PAPER, 0.9))
+	_map.draw_style_box(UI.box(Color(UI.PAPER, 0.9), 36), Rect2(_map_button.position, _map_button.size))
+	var font := UI.font(800)
+	var top := roam.game.hud._notch() + 62.0
+	var n := "%d of %d medals" % [roam.tasks.medals(), roam.tasks.all.size() - 1]
+	_map.draw_string_outline(font, Vector2(36, top), n, HORIZONTAL_ALIGNMENT_LEFT, -1, 40, 10, Color(UI.INK, 0.8))
+	_map.draw_string(font, Vector2(36, top), n, HORIZONTAL_ALIGNMENT_LEFT, -1, 40, Color.WHITE)
+	n = "%d of %d restaurants" % [roam.huts.seen(), roam.huts.all.size()]
+	_map.draw_string_outline(font, Vector2(36, top + 36), n, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, 8, Color(UI.INK, 0.8))
+	_map.draw_string(font, Vector2(36, top + 36), n, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color.WHITE)
+
+
+## A lift: its cable, with a chair every so often.
+func _lift(a: Vector2, b: Vector2, chosen: bool, fat: float) -> void:
+	_map.draw_line(a, b, Challenges.GOLD if chosen else Color(1, 1, 1, 0.85), (12.0 if chosen else 6.0) * fat, true)
+	_map.draw_line(a, b, UI.INK, 2.5 * fat, true)
+	var n := maxi(int(a.distance_to(b) / 44.0), 2)
+	var over := (b - a).normalized().orthogonal() * 5.0 * fat
+	for i in range(1, n):
+		var p := a.lerp(b, float(i) / n)
+		_map.draw_line(p - over, p + over, UI.INK, 3.0 * fat, true)
+	_map.draw_circle(a, 6.0 * fat, UI.INK, true, -1.0, true)
+
+
+func _icon(s: Array, p: Vector2) -> void:
+	var chosen: bool = is_same(s[0], _chosen)
+	if s[0] is Huts.Hut:
+		_cup(p, chosen, s[0].been)
+		return
+	var white := Color.WHITE
+	if s[0] is Resort.Lift:
+		_map.draw_circle(p, 20.0, UI.ACCENT if chosen else white, true, -1.0, true)
+		_map.draw_circle(p, 16.5, UI.INK, true, -1.0, true)
+		_map.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -9), p + Vector2(9, 6), p + Vector2(-9, 6)]), white)
+		return
+	# a medal won is the ring round it
+	var c: Challenges.One = s[0]
+	_map.draw_circle(p, 25.0, UI.ACCENT if chosen else white, true, -1.0, true)
+	if c.medal >= 0:
+		_map.draw_circle(p, 23.0, Challenges.MEDALS[c.medal], true, -1.0, true)
+	_map.draw_circle(p, 18.0 if c.medal >= 0 else 21.0, s[3], true, -1.0, true)
+	match c.kind:
+		Challenges.RUN:                                      # a flag
+			_map.draw_line(p + Vector2(-5, 11), p + Vector2(-5, -11), white, 3.0, true)
+			_map.draw_colored_polygon(PackedVector2Array([p + Vector2(-4, -11), p + Vector2(10, -6), p + Vector2(-4, 0)]), white)
+		Challenges.GATES:                                    # poles, and the way between them
+			_map.draw_polyline(PackedVector2Array([p + Vector2(1, -12), p + Vector2(7, -6), p + Vector2(-6, 2), p + Vector2(1, 11)]), white, 3.0, true)
+			_map.draw_circle(p + Vector2(-3, -6), 3.0, white, true, -1.0, true)
+			_map.draw_circle(p + Vector2(4, 3), 3.0, white, true, -1.0, true)
+		Challenges.AIR:                                      # off a kicker
+			_map.draw_colored_polygon(PackedVector2Array([p + Vector2(-12, 9), p + Vector2(0, 9), p + Vector2(0, 1)]), white)
+			_map.draw_arc(p + Vector2(4, 4), 11.0, -PI * 0.72, -PI * 0.05, 12, white, 3.0, true)
+		Challenges.PARK:                                     # a star
+			var star := PackedVector2Array()
+			for i in 10:
+				star.append(p + Vector2.UP.rotated(i * PI / 5.0) * (13.0 if i % 2 == 0 else 5.5))
+			_map.draw_colored_polygon(star, white)
+		Challenges.SLIDE:                                    # snow coming down
+			for q: Vector3 in [Vector3(-7, -6, 3), Vector3(-1, -1, 4.5), Vector3(6, 6, 6), Vector3(-4, 7, 3)]:
+				_map.draw_circle(p + Vector2(q.x, q.y), q.z, white, true, -1.0, true)
+		Challenges.CROSS:                                    # a chequered flag
+			for i in 9:
+				if i % 2 == 0:
+					_map.draw_rect(Rect2(p + Vector2(i % 3 - 1.5, floorf(i / 3.0) - 1.5) * 7.0, Vector2(7, 7)), white)
+
+
+## Finds each name a place beside its line, clear of the lines, the icons and the other names.
+func _place_names(runs: Array) -> void:
+	const CELL := 14.0
+	var cam := roam.game.cam
+	var font := UI.font(800)
+	var taken := {}
+	_names.clear()
+	for pts: PackedVector2Array in runs:
+		for i in pts.size() - 1:
+			var far := maxi(int(pts[i].distance_to(pts[i + 1]) / 10.0), 1)
+			for k in far:
+				taken[Vector2i(pts[i].lerp(pts[i + 1], float(k) / far) / CELL)] = 1.0
+	for s in _spots():
+		var at := Vector2i(cam.unproject_position(s[1]) / CELL)
+		for x in range(-2, 3):
+			for y in range(-2, 3):
+				taken[at + Vector2i(x, y)] = 3.0
+	var close := roam.map_zoom > 1.6
+	var size := 22 if not close else 28
+	var todo := []
+	# what has no line is named level, beside its icon, where there is room
+	if close:
+		for s in _spots():
+			if s[0] is Resort.Lift or s[0] is Challenges.One and s[0].kind in [Challenges.RUN, Challenges.GATES] \
+					or s[0] is Huts.Hut and roam.map_zoom < 2.4:
+				continue
+			var small := size - 4
+			var w := font.get_string_size(s[2], HORIZONTAL_ALIGNMENT_LEFT, -1, small).x
+			var p := cam.unproject_position(s[1])
+			var least := 7.0
+			var off := Vector2.INF
+			for o: Vector2 in [Vector2(0, 40), Vector2(w * 0.5 + 32.0, 0), Vector2(-w * 0.5 - 32.0, 0), Vector2(0, -40)]:
+				var bad := 0.0
+				for i in 9:
+					for h: float in [-0.35, 0.35]:
+						bad += taken.get(Vector2i((p + o + Vector2(w * (i / 8.0 - 0.5), h * small)) / CELL), 0.0)
+				if absf(p.x + o.x - _map.size.x * 0.5) > (_map.size.x - w) * 0.5 - 8.0:
+					bad += 6.0
+				if bad < least:
+					least = bad
+					off = o
+			if off == Vector2.INF:
+				continue
+			for i in 13:
+				for h: float in [-0.5, 0.0, 0.5]:
+					taken[Vector2i((p + off + Vector2(w * (i / 12.0 - 0.5), h * small)) / CELL)] = 3.0
+			_names.append([s[2], s[3].darkened(0.25), small, s[1], null, off])
+	for p: Dictionary in roam.mountain.info.pistes:
+		todo.append([p.name, Resort.COLORS[p.color], size, p.line])
+	if close:
+		for l in roam.resort.lifts:
+			var line := []
+			for i in 41:
+				var q: Vector3 = l.bottom.lerp(l.top, i / 40.0)
+				line.append([q.x, q.z])
+			todo.append([l.name, UI.INK, size - 4, line])
+	for job: Array in todo:
+		var w := font.get_string_size(job[0], HORIZONTAL_ALIGNMENT_LEFT, -1, job[2]).x
+		var pts := _on_map(job[3], 1)
+		var best := INF
+		var pick := []
+		for t in range(1, 20):
+			var mid := int(t / 20.0 * (pts.size() - 1))
+			# the stretch of line as long as the name
+			var a := mid
+			var b := mid
+			while pts[a].distance_to(pts[b]) < w and (a > 0 or b < pts.size() - 1):
+				a = maxi(a - 1, 0)
+				b = mini(b + 1, pts.size() - 1)
+			if a == b:
+				continue
+			for side: float in [-1.0, 1.0, -1.7, 1.7]:
+				var way := _upright(pts[b] - pts[a])
+				var at: Vector2 = (pts[a] + pts[b]) * 0.5 + way.orthogonal() * side * (job[2] * 0.5 + 9.0)
+				var bad := absf(side) + absf(t - 10) * 0.03 + absf(way.y) * 0.6
+				for i in 9:
+					for h: float in [-0.35, 0.35]:
+						var q: Vector2 = at + way * w * (i / 8.0 - 0.5) + way.orthogonal() * h * job[2]
+						bad += taken.get(Vector2i(q / CELL), 0.0)
+						if q.x < 12.0 or q.x > _map.size.x - 12.0 or q.y < 190.0 or q.y > _map.size.y - 130.0:
+							bad += 2.0
+				if bad < best:
+					best = bad
+					pick = [a, b, side, at, way]
+		if pick.is_empty() or best > (20.0 if not close else 9.0):
+			continue
+		for i in 13:
+			for h: float in [-0.5, 0.0, 0.5]:
+				taken[Vector2i((pick[3] + pick[4] * w * (i / 12.0 - 0.5) + pick[4].orthogonal() * h * job[2]) / CELL)] = 3.0
+		var from: Array = job[3][pick[0]]
+		var to: Array = job[3][pick[1]]
+		_names.append([job[0], job[1], job[2], roam.mountain.on(from[0], from[1]), roam.mountain.on(to[0], to[1]), pick[2]])
+
+
+static func _upright(way: Vector2) -> Vector2:
+	way = way.normalized()
+	return -way if way.x < 0.0 else way
+
+
+func _name(n: Array) -> void:
+	var cam := roam.game.cam
+	var font := UI.font(800)
+	var size: int = n[2]
+	var w := font.get_string_size(n[0], HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	var at := cam.unproject_position(n[3])
+	var way := Vector2.RIGHT
+	if n[4] == null:
+		at += n[5]
+	else:
+		var b := cam.unproject_position(n[4])
+		way = _upright(b - at)
+		at = (at + b) * 0.5 + way.orthogonal() * n[5] * (size * 0.5 + 9.0)
+	_map.draw_set_transform(at, way.angle())
+	var from := Vector2(-w * 0.5, size * 0.36)
+	_map.draw_string_outline(font, from, n[0], HORIZONTAL_ALIGNMENT_LEFT, -1, size, 9, Color.WHITE)
+	_map.draw_string(font, from, n[0], HORIZONTAL_ALIGNMENT_LEFT, -1, size, n[1])
+	_map.draw_set_transform(Vector2.ZERO)
 
 
 ## A restaurant: a steaming cup.
@@ -551,29 +726,81 @@ func _cup(p: Vector2, chosen: bool, been: bool) -> void:
 		_map.draw_line(p + Vector2(x, -10), p + Vector2(x + 1.5, -5), Color.WHITE, 2.0, true)
 
 
+## One finger drags the map, two zoom it, a tap picks what is there, and two taps on nothing come closer.
 func _touch_map(e: InputEvent) -> void:
-	if not (e is InputEventMouseButton and e.pressed or e is InputEventScreenTouch and e.pressed):
-		return
-	var best := 34.0
+	if e is InputEventMouseButton and e.pressed:
+		if e.button_index == MOUSE_BUTTON_WHEEL_UP:
+			roam.zoom_map(1.15, e.position, _map.size)
+		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			roam.zoom_map(1.0 / 1.15, e.position, _map.size)
+	elif e is InputEventScreenTouch:
+		if e.pressed:
+			_fingers[e.index] = e.position
+			_tap = e.position if _fingers.size() == 1 else Vector2.INF
+		else:
+			_fingers.erase(e.index)
+			if _tap != Vector2.INF:
+				_tap_map(_tap)
+			_tap = Vector2.INF
+	elif e is InputEventScreenDrag and _fingers.has(e.index):
+		if _tap != Vector2.INF:
+			if e.position.distance_to(_tap) < 14.0:
+				return
+			_tap = Vector2.INF
+		var was: Vector2 = _fingers[e.index]
+		_fingers[e.index] = e.position
+		if _fingers.size() == 1:
+			roam.slide_map(e.position - was, _map.size)
+		elif _fingers.size() == 2:
+			var other: Vector2
+			for i: int in _fingers:
+				if i != e.index:
+					other = _fingers[i]
+			roam.slide_map((e.position - was) * 0.5, _map.size)
+			roam.zoom_map(maxf(e.position.distance_to(other), 20.0) / maxf(was.distance_to(other), 20.0), (e.position + other) * 0.5, _map.size)
+
+
+func _tap_map(at: Vector2) -> void:
+	var best := 36.0
 	var got = null
 	for s in _spots():
-		var d: float = roam.game.cam.unproject_position(s[1]).distance_to(e.position)
+		var d: float = roam.game.cam.unproject_position(s[1]).distance_to(at)
 		if d < best:
 			best = d
 			got = s
 	if got == null:
-		for r in _plates:
-			if r[1].grow(8.0).has_point(e.position):
-				got = [r[0], null, r[0].name]
+		best = 30.0
+		for p: Dictionary in roam.mountain.info.pistes:
+			var pts := _on_map(p.line, 3)
+			for i in pts.size() - 1:
+				var d := Geometry2D.get_closest_point_to_segment(at, pts[i], pts[i + 1]).distance_to(at)
+				if d < best:
+					best = d
+					got = [p, null, p.name]
+	if got == null:
+		if Time.get_ticks_msec() - _tapped < 350:
+			roam.zoom_map(1.9, at, _map.size)
+			_tapped = -1000
+		else:
+			_tapped = Time.get_ticks_msec()
 	_chosen = got[0] if got else null
 	_pick.visible = got != null
 	if got:
 		_pick_name.text = got[2]
 		if got[0] is Dictionary:
-			_pick_note.text = "%s run.  %s" % [str(got[0].color).capitalize(), ABOUT[got[0].kind]]
+			_pick_note.text = "%s run, %s\n%s" % [str(got[0].color).capitalize(), _long(got[0].line), ABOUT[got[0].kind]]
 		elif got[0] is Huts.Hut:
 			_pick_note.text = "Mountain restaurant" + (".  You have been here" if got[0].been else "")
 		elif got[0] is Resort.Lift:
 			_pick_note.text = "Top of the lift, %d m up" % roundi(got[0].top.y - got[0].bottom.y)
 		else:
 			_pick_note.text = got[0].what + (".  Best " + worth(got[0], got[0].best) if got[0].best > 0.0 else "")
+
+
+## "1.4 km, 510 m down"
+func _long(line: Array) -> String:
+	var far := 0.0
+	for i in line.size() - 1:
+		far += Vector2(line[i][0], line[i][1]).distance_to(Vector2(line[i + 1][0], line[i + 1][1]))
+	var drop := roam.mountain.on(line[0][0], line[0][1]).y - roam.mountain.on(line[-1][0], line[-1][1]).y
+	return "%.1f km, %d m down" % [far / 1000.0, roundi(drop / 10.0) * 10]
