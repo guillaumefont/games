@@ -22,7 +22,7 @@ var _signs: Control
 var _rail: Control
 const HUT := Color("c9772b")
 const ABOUT := {"kickers": "Kickers to fly off", "jumps": "Tabletops, one after another", "walls": "As steep as it gets",
-	"slalom": "Tight slalom gates", "giant": "Giant slalom gates", "plain": "Easy riding", "path": "Along the crest"}
+	"slalom": "Tight slalom gates", "giant": "Giant slalom gates", "pitches": "Steep pitches, a jump into each", "path": "Along the crest"}
 
 var _card: PanelContainer
 var _card_name: Label

@@ -15,6 +15,7 @@ class Lift:
 	var bottom := Vector3.ZERO
 	var top := Vector3.ZERO
 	var line := PackedVector3Array()  # the cable's middle, bottom to top
+	var towers := []                 # their heads
 	var far := PackedFloat32Array()   # metres along it at each point
 	var length := 0.0
 	var across := Vector3.RIGHT
@@ -95,7 +96,7 @@ func _lift(d: Dictionary, chair: Mesh) -> void:
 	l.top = mountain.on(d.top[0], d.top[1])
 	var flat := Vector3(l.top.x - l.bottom.x, 0, l.top.z - l.bottom.z)
 	l.across = flat.normalized().cross(Vector3.UP)
-	# each tower as far on as the chairs still pass well over the snow, 130 m at most
+	# each tower as far on as the chairs still pass well over the snow, 130 m at most, and beside the runs, not on them
 	var n := int(flat.length() / 10.0)
 	var heads := [l.bottom + Vector3(0, head, 0)]
 	var last := 0
@@ -103,20 +104,25 @@ func _lift(d: Dictionary, chair: Mesh) -> void:
 		var next := n
 		var best := -INF
 		var there := Vector3.ZERO
-		for i in range(mini(last + most, n), last, -1):
-			var p := l.bottom + flat * float(i) / n
-			var b := mountain.on(p.x, p.z) + Vector3(0, head if i == n else high, 0)
-			var over := _over(heads[-1], b, l, 3.4 if l.drag else 5.5)
-			if over > best:
-				best = over
-				next = i
-				there = b
-			if over >= 0.0:
+		for more: float in [0.0, 4.0, 8.0]:            # taller and further before one that stands in the way
+			for i in range(mini(last + most + int(more), n), last, -1):
+				var p := l.bottom + flat * float(i) / n
+				var b := mountain.on(p.x, p.z) + Vector3(0, head if i == n else high + more, 0)
+				var over := minf(_over(heads[-1], b, l, 3.4 if l.drag else 5.5), 0.0)
+				if i < n and not l.drag and mountain.ground(p.x, p.z).b > 0.2:
+					over -= 3.5
+				if over > best:
+					best = over
+					next = i
+					there = b
+				if over >= 0.0:
+					break
+			if best >= 0.0:
 				break
 		heads.append(there)
 		last = next
-	var towers := heads.slice(1, -1)
-	_towers(towers, l.across, 0.62 if l.drag else 1.0)
+	l.towers = heads.slice(1, -1)
+	_towers(l.towers, l.across, 0.62 if l.drag else 1.0)
 	for i in heads.size() - 1:
 		var a: Vector3 = heads[i]
 		var b: Vector3 = heads[i + 1]
@@ -161,7 +167,7 @@ static func _painted() -> StandardMaterial3D:
 func _towers(at: Array, across: Vector3, size := 1.0) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	box(st, Vector3(0, -6.5, 0), Vector3(0.55, 13.0, 0.55), Color("6b7681"))
+	box(st, Vector3(0, -10.5, 0), Vector3(0.55, 21.0, 0.55), Color("6b7681"))
 	box(st, Vector3(0, 0.15, 0), Vector3(6.2, 0.35, 0.5), Color("59636e"))
 	for x: float in [-2.6, 2.6]:
 		box(st, Vector3(x, -0.1, 0), Vector3(0.25, 0.35, 2.6), Color("2f363d"))

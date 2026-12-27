@@ -55,16 +55,17 @@ func _bake() -> void:
 				continue
 			rough += 1 if absf(m.height(q.x + w.x * 3.0, q.y + w.y * 3.0) + m.height(q.x - w.x * 3.0, q.y - w.y * 3.0) - 2.0 * m.height(q.x, q.y)) > 0.55 else 0
 		check(rough <= 2, "and is smooth but for its kickers (%d rough places)" % rough)
-	# a black run is steep
+	# a black run is steep, a red one has pitches, and no blue is only a road down
 	for p: Dictionary in m.info.pistes:
-		if p.color != "black":
+		if p.color == "blue":
+			check(p.kind in ["kickers", "jumps", "slalom", "giant", "path"], "%s has something to ride (%s)" % [p.name, p.kind])
 			continue
 		var most := 0.0
 		for i in range(0, p.line.size() - 6):
 			var a: Array = p.line[i]
 			var b: Array = p.line[i + 6]
 			most = maxf(most, (m.height(a[0], a[1]) - m.height(b[0], b[1])) / Vector2(a[0], a[1]).distance_to(Vector2(b[0], b[1])))
-		check(most > 0.7, "%s: %d%% over 70 m" % [p.name, roundi(most * 100.0)])
+		check(most > (0.7 if p.color == "black" else 0.45), "%s: %d%% over 70 m" % [p.name, roundi(most * 100.0)])
 	for l: Dictionary in m.info.lifts:
 		check(m.height(l.top[0], l.top[1]) - m.height(l.bottom[0], l.bottom[1]) > 80.0, "%s goes up" % l.name)
 
@@ -386,6 +387,8 @@ func _game() -> void:
 			var q := l.at(d)
 			low = minf(low, q.y - ro.mountain.height(q.x, q.z))
 		check(low > 2.8, "%s hangs clear of the snow all the way (%.1f m)" % [l.name, low])
+		var amid: Array = l.towers.filter(func(q: Vector3) -> bool: return not l.drag and ro.mountain.ground(q.x, q.z).b > 0.5)
+		check(amid.size() <= 4, "and its towers stand beside the runs, but for %d of %d where one follows it" % [amid.size(), l.towers.size()])
 	for l in ro.resort.lifts:
 		var f := ro.resort.foot(l)
 		var up := Vector2(l.way().x, l.way().z)

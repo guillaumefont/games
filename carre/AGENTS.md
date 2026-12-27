@@ -41,7 +41,9 @@ What Guillaume asked for, mostly on a voice call:
 - A frame has to be cheap in GDScript: a phone takes about five times as long as a desktop. The dent map goes to the graphics card in
   32-cell tiles, only those that changed; `look` chooses blocks again only after the camera has moved; `keen.gd` draws with fewer dots
   when frames come late (its fps shows on the map).
-- Each run in `plan.py` says what is built on it: kickers, jumps, slalom, giant, walls, path or plain. **No moguls, rollers or small bumps on
+- Each run in `plan.py` says what is built on it: kickers, jumps, slalom, giant, pitches, walls or path. Colours: "the current red slopes should be
+  blue, because current blue is so boring" (2026-12-27): a blue has kickers, tables or gates, a red (`pitches`) drops off ledges at 45 to
+  80 %, a black (`walls`) at 70 to 95 %. No easier runs than that, but for the two links. **No moguls, rollers or small bumps on
   any run** (Guillaume, 2026-12-27: "j'en veux pas"): what is built is a kicker, a small air when ridden over, a big one when the thumb lifts
   on it (`JUMP`, `BIG` in `rider.gd`). Black means very steep: `roam_test` holds them over 70 %. Later runs fit themselves to
   earlier ones where they cross. Slalom gates are in `mountain.json` (`Challenges._poles`, a missed one costs 2 s); restaurants in `huts.gd`.

@@ -342,6 +342,9 @@ def along(line, X, Z, reach):
 	return best, s, start[-1], side
 
 
+PITCH = {"Le Bol": 230.0, "Les Mélèzes": 205.0, "Le Petit Bois": 185.0}     # m from one pitch to the next
+
+
 def route(top, l, half):
 	"""The hand-drawn line, moved over the snow to where a groomer would really go: down a steady grade,
 	not across a side slope, never far from the line."""
@@ -552,7 +555,7 @@ def main():
 		if kind == "path":                           # dug out along the crest, down all the way
 			y = 0.15 * y + 0.85 * np.interp(s, [0, s[-1]], [y[0], y[-1]])
 		# long, soft waves, nothing a board would rattle over
-		roll = {"blue": 0.5, "red": 0.9, "black": 0.6}[color] * {"slalom": 0.3, "giant": 0.5, "path": 0.2}.get(kind, 1.0)
+		roll = {"blue": 0.9, "red": 0.6, "black": 0.6}[color] * {"slalom": 0.3, "giant": 0.5, "path": 0.2}.get(kind, 1.0)
 		y += roll * noise(s, s * 0 + half, 72, 131) * smooth(0, 60, s) * smooth(s[-1], s[-1] - 80, s)
 		edges = []                                   # where a wall drops away
 		if kind == "walls":
@@ -566,11 +569,20 @@ def main():
 			mine = -np.cumsum(nd.gaussian_filter1d(grade, 2.6, mode="nearest") * np.gradient(s))
 			y = mine + nd.gaussian_filter1d(y - mine, 40, mode="nearest")      # as high as the hill on the whole
 			edges = np.arange(step - 20.0, s[-1] - (150 if short else 430), step)
+		if kind == "pitches":                        # a red: ledge, pitch, ledge, each with its own rhythm
+			step, ledge = PITCH[name], 0.10
+			share = np.clip(((y[0] - y[-1]) / s[-1] - ledge) / (0.72 - ledge), 0.34, 0.7)
+			mean = -np.gradient(nd.gaussian_filter1d(y, 30, mode="nearest"), s)
+			on_pitch = np.mod(s - 70.0, step) / step < share
+			grade = np.where(on_pitch, np.clip((mean - (1 - share) * ledge) / share, 0.35, 0.8), ledge)
+			mine = -np.cumsum(nd.gaussian_filter1d(grade, 2.6, mode="nearest") * np.gradient(s))
+			y = mine + nd.gaussian_filter1d(y - mine, 40, mode="nearest")
+			edges = np.arange(70.0 + step, s[-1] - 130, step)     # no jump at the first: the flags stand there
 		way = np.unwrap(np.arctan2(np.gradient(l[:, 0]), -np.gradient(l[:, 1])))
 		bend = nd.maximum_filter1d(np.abs(np.gradient(way, s)), 9)
 		# out of the flat it starts on, not steeper than its colour for the first of it and never up; and down onto
 		# the one it ends on
-		most = {"blue": 0.42, "red": 0.54, "black": 0.86}[color] + 0.5 * smooth(90, 200, np.minimum(s, s[-1] - s))
+		most = {"blue": 0.54, "red": 0.7, "black": 0.86}[color] + 0.5 * smooth(90, 200, np.minimum(s, s[-1] - s))
 		n = len(y)
 		on_flat = sample(np.where(np.isfinite(flat), flat, 999.0), l[:, 0], l[:, 1], P.X0, P.Z0, P.CELL) < 0
 		off = np.flatnonzero(~on_flat)
@@ -603,11 +615,11 @@ def main():
 			if kind == "jumps":                       # to clear, or to roll over
 				kicks.append([t, 0.0, 1.5 + 0.7 * rng.random(), 13, 6 + 3 * rng.random(), 42, half * 0.72])
 			else:
-				kicks.append([t, 3.0 * (-1) ** len(kicks), {"blue": 1.1, "red": 1.35}[color] * (0.95 + 0.2 * rng.random()), 9, 2.5, 32, 4.4])
-			mark = t + {"blue": 165, "red": 140}[color]
+				kicks.append([t, 3.0 * (-1) ** len(kicks), 1.35 * (0.95 + 0.2 * rng.random()), 9, 2.5, 32, 4.4])
+			mark = t + 140
 		for t in edges:                              # off the ledge and out over the wall
 			if not busy[min(int(np.searchsorted(s, t)), n - 1)]:
-				kicks.append([t - 10, 0.0, 0.6, 10, 3, 34, half * 0.55])
+				kicks.append([t - 10, 0.0, 1.1 if kind == "pitches" else 0.6, 10, 3, 34, half * 0.55])
 		for t, aside, *_, wide_ in kicks:
 			i = int(np.searchsorted(s, t))
 			q = l[i] + np.array([np.cos(way[i]), np.sin(way[i])]) * aside
@@ -615,7 +627,7 @@ def main():
 		dist, at, total, side = along(l, X, Z, 72)
 		prof = np.interp(at, s, y)
 		w = half * (1 + 0.18 * noise(at, at * 0, 70, 101))
-		k = smooth(w + (22 if kind != "walls" else 54), w - 1, dist)
+		k = smooth(w + {"walls": 54, "pitches": 34}.get(kind, 22), w - 1, dist)
 		k *= smooth(0.75, 0.05, nd.gaussian_filter(groomed, 2.5))     # not into the other run
 		tilt = np.clip(wide - prof, -9, 9) * (0.25 + 0.6 * smooth(0, w * 1.2, dist)) * (kind != "walls")
 		top = top * (1 - k) + (prof + tilt) * k
