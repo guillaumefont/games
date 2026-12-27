@@ -72,6 +72,9 @@ What Guillaume asked for, mostly on a voice call:
   (without the name). Rocks further than 170 m use a rougher mesh: keep it, they cost a quarter of the picture otherwise.
 - Beside the runs `bake.py` lays drifts and boulders (`stones`), clear of lifts, flats and huts. `Flakes` and `Birds` are placed once and
   moved by their shaders.
+- Snow must never burn out: in Grand Mountain Adventure's stills nothing is over 245 and sunlit snow is about 215, so a flat stays a step
+  darker than a bank facing the sun and every roll has a violet side. Off the runs the shader draws what the wind carved; it is light
+  only, never bumps to ride. Trees are a trunk and separate folded branches (`Woods._tree`), plain skirts only from 150 m.
 - Snow has to read near white in the sun with blue shade (`light()` in `snow.gd`, sun and ambient in `scenery.gd`): change one and look at
   a run, powder, a tree's shaded side and the far valley together. Trees above about -200 m carry snow (`woods.gd`). Slalom nets stop the
   rider (`Challenges.nets`, `Roam._side_nets`). A built line (`PARK`, `BIG_AIR`) must meet the hill at its own height at both ends.

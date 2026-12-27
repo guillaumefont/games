@@ -8,8 +8,7 @@ const NEAR := 150.0
 const MID := 620.0
 const END := 6500.0
 
-## The full trees' shadows are drawn from the simpler ones.
-const Cast := {OFF = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, ONLY = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY}
+const Cast := {ON = GeometryInstance3D.SHADOW_CASTING_SETTING_ON, OFF = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF}
 
 const WOOD := """
 shader_type spatial;
@@ -20,10 +19,12 @@ void fragment() {
 	// seen through when they come between the camera and the rider
 	float seen = smoothstep(9.0, 16.0, length(VERTEX));
 	if (seen < 0.999 && fract(52.98 * fract(dot(floor(FRAGCOORD.xy), vec2(0.0671, 0.00584)))) >= seen) { discard; }
-	ALBEDO = COLOR.rgb;
+	// snow lies on top of a branch; from below it is dark needles
+	vec3 c = FRONT_FACING ? COLOR.rgb : COLOR.rgb * vec3(0.30, 0.36, 0.42);
+	ALBEDO = c;
 	ROUGHNESS = 1.0;
-	BACKLIGHT = vec3(0.35);
-	EMISSION = COLOR.rgb * BOUNCE;
+	BACKLIGHT = vec3(0.25);
+	EMISSION = c * BOUNCE;
 }
 """
 
@@ -61,7 +62,7 @@ void fragment() {
 void light() {
 	SPECULAR_LIGHT += ice * pow(max(dot(NORMAL, normalize(VIEW + LIGHT)), 0.0), 60.0) * 0.6 * ATTENUATION * LIGHT_COLOR;
 	float l = clamp((dot(NORMAL, LIGHT) + 0.12) / 1.12, 0.0, 1.0);
-	DIFFUSE_LIGHT += 0.84 * (1.0 - exp(-2.0 * l)) * ATTENUATION * LIGHT_COLOR * 0.84 / PI;
+	DIFFUSE_LIGHT += l * (1.12 - 0.22 * l) * ATTENUATION * LIGHT_COLOR * 0.84 / PI;
 }
 """
 
@@ -72,9 +73,9 @@ var _hidden: Array[Node3D] = []
 func setup(m: Mountain) -> void:
 	_wood.shader = Shader.new()
 	_wood.shader.code = WOOD
-	var spruce := [_tree(6, 9, false), _cone(4, 6, false), _cone(2, 3, false)]
-	var laden := [_tree(6, 9, false, 1.0), _cone(4, 6, false, 1.0)]
-	var larch := [_tree(7, 7, true), _cone(4, 5, true)]
+	var spruce := [_tree(9, 7, false), _cone(4, 6, false), _cone(2, 3, false)]
+	var laden := [_tree(9, 7, false, 1.0), _cone(4, 6, false, 1.0)]
+	var larch := [_tree(9, 6, true), _cone(4, 5, true)]
 	var blocks := {}
 	var f := m.firs
 	for i in range(0, f.size(), 3):
@@ -95,8 +96,7 @@ func setup(m: Mountain) -> void:
 			var list: PackedInt32Array = blocks[k][kind]
 			var own := _tints(m, list)
 			var full: Array = [spruce, larch, laden][kind]
-			_stand(m, list, own, mid, full[0], 0.0, NEAR, Cast.OFF)
-			_stand(m, list, own, mid, full[1], 0.0, NEAR, Cast.ONLY)
+			_stand(m, list, own, mid, full[0], 0.0, NEAR, Cast.ON)
 			_stand(m, list, own, mid, full[1], NEAR, MID, Cast.OFF)
 			for i in own.size():
 				own[i] *= [Color.WHITE, Color(1.7, 0.95, 0.75), Color(6.0, 3.6, 4.0)][kind]
@@ -158,56 +158,46 @@ func _stand(m: Mountain, list: PackedInt32Array, tints: PackedColorArray, mid: V
 	add_child(mi)
 
 
-## A conifer 1 m tall: skirts of branches with snow lying on them; a larch is thin, open and brown.
-static func _tree(tiers: int, tips: int, larch: bool, frost := 0.0) -> ArrayMesh:
+## A conifer 1 m tall: a trunk and rings of drooping branches, each a blade folded along its middle with snow lying
+## on it, and air between them. A larch is thin, open and brown.
+static func _tree(rings: int, round_: int, larch: bool, frost := 0.0) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var leaf := Color("6e4526") if larch else Color("27493a")
-	var dark := Color("40291b") if larch else Color("183226")
-	var snow := Color(0.72, 0.62, 0.56) if larch else Color(0.90, 0.94, 1.0)
+	var leaf := Color("6e4526") if larch else Color("22503c")
+	var snow := Color(0.74, 0.60, 0.50) if larch else Color(0.90, 0.94, 1.0)
 	var bark := Color("4a382e")
-	leaf = leaf.lerp(Color(0.66, 0.73, 0.82), frost * 0.75)
-	dark = dark.lerp(Color(0.30, 0.38, 0.48), frost * 0.6)
-	for i in 5:
-		var a := TAU * i / 5.0
-		var b := TAU * (i + 1) / 5.0
-		var top := 0.95 if larch else 0.25
-		var p := [Vector3(cos(a) * 0.020, -0.05, sin(a) * 0.020), Vector3(cos(b) * 0.020, -0.05, sin(b) * 0.020)]
-		var q := [Vector3(p[0].x * 0.3, top, p[0].z * 0.3), Vector3(p[1].x * 0.3, top, p[1].z * 0.3)]
-		for v: Vector3 in [p[0], q[0], p[1], p[1], q[0], q[1]]:
+	leaf = leaf.lerp(Color(0.42, 0.55, 0.68), frost * 0.7)
+	for i in 4:
+		var p := Vector3(cos(TAU * i / 4.0), 0, sin(TAU * i / 4.0))
+		var q := Vector3(cos(TAU * (i + 1) / 4.0), 0, sin(TAU * (i + 1) / 4.0))
+		for v: Vector3 in [p * 0.017 + Vector3(0, -0.05, 0), Vector3(0, 0.97, 0), q * 0.017 + Vector3(0, -0.05, 0)]:
 			st.set_color(bark)
-			st.set_normal(Vector3(v.x, 0, v.z).normalized())
+			st.set_normal((p + q).normalized())
 			st.add_vertex(v)
-	for t in tiers:
-		var f := float(t) / tiers
-		var y0 := (0.22 + 0.66 * f) if larch else (0.10 + 0.74 * f)
-		var r := (0.17 if larch else 0.21) * pow(1.0 - f, 0.8) + 0.02
-		var top := y0 + (0.10 if larch else 0.27 - 0.08 * f)
-		for i in tips:
-			var off := t * 0.9
-			var a := TAU * i / tips + off
-			var mid := a + TAU * 0.5 / tips
-			var b := a + TAU / tips
-			var droop := 0.03 * (1.0 - f) + 0.008 * sin(i * 5.1 + t)
-			var in_ := 0.30 if larch else 0.62
-			var va := Vector3(cos(a) * r * in_, y0 + 0.035, sin(a) * r * in_)
-			var vb := Vector3(cos(b) * r * in_, y0 + 0.035, sin(b) * r * in_)
-			var tip := Vector3(cos(mid) * r, y0 - droop, sin(mid) * r)
-			var peak := Vector3(0, top, 0)
-			var half_a := peak.lerp(va, 0.62)
-			var half_b := peak.lerp(vb, 0.62)
-			var out := Vector3(cos(mid), 0.75, sin(mid)).normalized()
-			for tri in [[peak, half_a, half_b, leaf, leaf], [half_a, va, tip, leaf, snow], [half_a, tip, half_b, leaf, snow], [half_b, tip, vb, leaf, snow]]:
+	for t in rings:
+		var f := float(t) / (rings - 1)
+		var y := (0.24 + 0.68 * f) if larch else (0.17 + 0.77 * pow(f, 0.92))
+		var long := (0.15 if larch else 0.20) * pow(1.0 - f, 0.75) + 0.028
+		var many := maxi(round_ - int(f * 2.5), 4)
+		for i in many:
+			var a := TAU * (i + 0.5 * (t % 2)) / many + 0.35 * sin(t * 4.1 + i * 2.7)
+			var r := long * (1.0 + 0.16 * sin(i * 5.3 + t * 3.7))
+			var out := Vector3(cos(a), 0, sin(a))
+			var wide := Vector3(-out.z, 0, out.x) * (r * (0.17 if larch else 0.31) + 0.003)
+			var fall := r * ((0.10 if larch else 0.42) + 0.10 * sin(i * 3.1 + t)) * (1.0 - 0.5 * f)
+			var root := Vector3(0, y + 0.030 + 0.02 * (1.0 - f), 0)
+			var mid := out * r * 0.56 + Vector3(0, y + 0.012 - fall * 0.30, 0)
+			var tip := out * r + Vector3(0, y - fall, 0)
+			var left := out * r * 0.62 - wide + Vector3(0, y - 0.014 - fall * 0.62, 0)
+			var right := out * r * 0.62 + wide + Vector3(0, y - 0.014 - fall * 0.62, 0)
+			var edge := leaf.lerp(snow, 0.10 + 0.45 * frost)
+			for tri in [[root, left, mid, leaf, edge, snow], [root, mid, right, leaf, snow, edge], [left, tip, mid, edge, snow, snow], [mid, tip, right, snow, snow, edge]]:
+				var n: Vector3 = ((tri[2] as Vector3) - tri[0]).cross((tri[1] as Vector3) - tri[0]).normalized()
+				n = (n * signf(n.y) + out * 0.35 + Vector3(0, 0.35, 0)).normalized()
 				for k in 3:
-					var v: Vector3 = tri[k]
-					var tipness := smoothstep(0.35, 1.0, Vector2(v.x, v.z).length() / r)
-					st.set_color((tri[3] as Color).lerp(tri[4], tipness * 0.95))
-					st.set_normal((out + Vector3(v.x, 0, v.z).normalized() * 0.5).normalized())
-					st.add_vertex(v)
-			for v: Vector3 in [va, Vector3(0, y0 + 0.05, 0), tip, tip, Vector3(0, y0 + 0.05, 0), vb]:
-				st.set_color(dark)
-				st.set_normal(Vector3.DOWN)
-				st.add_vertex(v)
+					st.set_color(tri[3 + k])
+					st.set_normal(n)
+					st.add_vertex(tri[k])
 	return st.commit()
 
 

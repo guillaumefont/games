@@ -182,6 +182,13 @@ void fragment() {
 	float ice = gm.a * (1.0 - lake);
 	// wind ripples and soft lumps, fading with distance; rougher where the snow was thrown
 	g += ((a4 * 0.12 + a3 * 0.08) + a1 * (0.02 + 0.04 * near_by)) * mix(1.0, 0.18, max(groomed, lake)) + a2 * (0.10 + 0.9 * heap) * near_by;
+	// what the wind carved where no groomer goes: long low ridges across it, some places more than others
+	float wild = (1.0 - max(groomed, lake)) * (1.0 - smoothstep(90.0, 420.0, dist));
+	if (wild > 0.0) {
+		vec2 along_ = vec2(at.x * 0.85 + at.z * 0.53, at.z * 0.85 - at.x * 0.53);
+		vec2 carved = texture(grain, along_ * vec2(0.083, 0.019)).rg - 0.5;
+		g += vec2(0.85, 0.53) * carved.x * 0.34 * wild * smoothstep(-0.12, 0.22, a4.y + 0.06);
+	}
 	g += (r1 * 1.1 + r2 * (1.0 - smoothstep(40.0, 260.0, dist))) * rock * mix(0.45, 1.0, smoothstep(8.0, 45.0, dist));
 	vec3 n = normalize(vec3(-g.x, 1.0, -g.y));
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
@@ -192,7 +199,7 @@ void fragment() {
 	float comb = 0.5 + 0.5 * sin(comb_at * 6.2832);
 	snow *= 1.0 - 0.055 * comb * groomed * (1.0 - smoothstep(0.08, 0.30, fwidth(comb_at))) * (1.0 - max(cut, heap));
 	snow *= 1.0 - 0.01 * groomed;
-	snow = mix(snow, vec3(0.63, 0.73, 0.91), cut * mix(0.42, 0.34, gm.g));     // light goes blue inside a trench
+	snow = mix(snow, vec3(0.60, 0.65, 0.92), cut * mix(0.50, 0.44, gm.g));     // light goes blue inside a trench
 	snow = mix(snow, vec3(0.93, 0.93, 0.93), heap * 0.8);
 	// the dotted lines along the runs, wider far off so they are still seen
 	vec4 line = texture(paint, muv);
@@ -234,15 +241,15 @@ void fragment() {
 	float cloud = texture(grain, (at.xz + clouds) * 0.00052).r + 0.5 * texture(grain, (at.zx - clouds * 0.6) * 0.0013).g;
 	sunny *= 1.0 - cloudy * smoothstep(0.80, 1.02, cloud);
 	// the sky lights what leans back to it more than what faces the slope opposite
-	AO = mix(lm.a, 1.0, 0.12) * clamp(0.36 + 0.74 * dot(n, vec3(0.45, 0.80, 0.40)), 0.40, 1.12);
+	AO = 0.95 * mix(lm.a, 1.0, 0.12) * clamp(0.36 + 0.74 * dot(n, vec3(0.45, 0.80, 0.40)), 0.40, 1.12);
 	AO_LIGHT_AFFECT = 0.0;
 }
 
 void light() {
 	// snow lets light through: the shade starts late and is blue
 	float d = dot(NORMAL, LIGHT);
-	float l = clamp((d + 0.12) / 1.12, 0.0, 1.0);
-	l = 0.84 * (1.0 - exp(-2.0 * l));     // white in full light, and a bank square to the sun keeps its shape
+	float l = clamp((d + 0.03) * 1.12, 0.0, 1.0);
+	l *= 1.12 - 0.22 * l;                 // never burnt out: flat snow stays a step under a bank square to the sun, so slopes have shape
 	DIFFUSE_LIGHT += l * ATTENUATION * sunny * LIGHT_COLOR * 0.84 / PI;
 	vec3 h = normalize(VIEW + LIGHT);
 	SPECULAR_LIGHT += pow(max(dot(NORMAL, h), 0.0), 120.0) * smoothstep(0.8, 0.3, ROUGHNESS) * 0.7 * ATTENUATION * sunny * LIGHT_COLOR;

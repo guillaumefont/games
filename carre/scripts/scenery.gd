@@ -32,11 +32,11 @@ const FOG := 0.00066
 ## The day, from first light to dusk: the sun's colour and strength, the shade's, the haze the valley sinks into
 ## and the top of the sky. Where the sun stands never changes (the long shadows are baked), only what it is like.
 const DAY := [
-	{"sun": Color(1.0, 0.76, 0.58), "power": 0.78, "shade": Color(0.64, 0.73, 1.0), "fill": 0.77, "haze": Color(0.90, 0.82, 0.83), "high": Color(0.46, 0.55, 0.78)},
-	{"sun": Color(1.0, 0.88, 0.68), "power": 0.76, "shade": Color(0.66, 0.77, 1.0), "fill": 0.77, "haze": Color(0.86, 0.87, 0.91), "high": Color(0.30, 0.49, 0.77)},
-	{"sun": Color(1.0, 0.92, 0.78), "power": 0.76, "shade": Color(0.68, 0.79, 1.0), "fill": 0.77, "haze": Color(0.81, 0.88, 0.95), "high": Color(0.24, 0.46, 0.77)},
-	{"sun": Color(1.0, 0.80, 0.52), "power": 0.81, "shade": Color(0.66, 0.76, 1.0), "fill": 0.73, "haze": Color(0.94, 0.88, 0.80), "high": Color(0.42, 0.54, 0.74)},
-	{"sun": Color(1.0, 0.72, 0.52), "power": 0.73, "shade": Color(0.62, 0.71, 1.0), "fill": 0.72, "haze": Color(0.86, 0.76, 0.81), "high": Color(0.36, 0.42, 0.68)},
+	{"sun": Color(1.0, 0.85, 0.60), "power": 0.74, "shade": Color(0.60, 0.71, 1.0), "fill": 0.77, "haze": Color(0.90, 0.82, 0.83), "high": Color(0.46, 0.55, 0.78)},
+	{"sun": Color(1.0, 0.88, 0.64), "power": 0.70, "shade": Color(0.65, 0.73, 1.0), "fill": 0.77, "haze": Color(0.86, 0.87, 0.91), "high": Color(0.30, 0.49, 0.77)},
+	{"sun": Color(1.0, 0.92, 0.72), "power": 0.70, "shade": Color(0.67, 0.75, 1.0), "fill": 0.77, "haze": Color(0.81, 0.88, 0.95), "high": Color(0.24, 0.46, 0.77)},
+	{"sun": Color(1.0, 0.80, 0.52), "power": 0.75, "shade": Color(0.65, 0.72, 1.0), "fill": 0.73, "haze": Color(0.94, 0.88, 0.80), "high": Color(0.42, 0.54, 0.74)},
+	{"sun": Color(1.0, 0.82, 0.58), "power": 0.73, "shade": Color(0.57, 0.68, 1.0), "fill": 0.72, "haze": Color(0.86, 0.76, 0.81), "high": Color(0.36, 0.42, 0.68)},
 ]
 const SUN := Vector3(-0.84, 0.47, -0.27)      # towards the sun: low, ahead on the left; bake.py has the same
 
@@ -167,7 +167,7 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(m, 0.0)).xyz);
 	float rock = smoothstep(0.74, 0.62, m.y + c1.y * 0.12);
 	float wood = smoothstep(0.35, 0.55, woody + a.x * 0.5 + c1.x * 0.25);
-	vec3 c = mix(vec3(0.80, 0.82, 0.86), vec3(0.27, 0.245, 0.25), rock);
+	vec3 c = mix(vec3(0.72, 0.745, 0.80), vec3(0.27, 0.245, 0.25), rock);
 	ALBEDO = mix(c, vec3(0.13, 0.22, 0.23), wood * 0.85);
 	// they are only the backdrop: paler than the mountain underfoot
 	float far = length(at - CAMERA_POSITION_WORLD);
