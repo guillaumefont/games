@@ -57,9 +57,9 @@ var _back := 15.0
 var _shake := 0.0
 var _roll := 0.0
 var _chased := 0.0                    # an avalanche is close behind, 0 .. 1
-var _swipe := Vector2.INF             # where the thumb was as the air began, or came down since: it turns the rider
-var _swipe_dead := 0.0
-var _flew := false
+var _swipe := Vector2.ZERO            # where the thumb came down in this air
+var _swipe_t := INF                   # and how long ago (s): a swipe is one quick stroke, or none
+var _ask := Vector2.ZERO              # the turn it asked for, until it is lifted
 var _was_up := true
 var _trick := 0.0                     # points of the last landing
 var _lift: Resort.Lift
@@ -159,7 +159,8 @@ func drop(at: Vector2, way: float, v := 0.0) -> void:
 	_yaw = way
 	_cam_at = Vector3.ZERO
 	_acc = 0.0
-	_flew = false
+	_swipe_t = INF
+	_ask = Vector2.ZERO
 	body.reset()
 	game.snow.reset()
 	game.powder.clear()
@@ -263,35 +264,40 @@ func step() -> void:
 	game._rumble_step(rider, DT)
 
 
-## What the thumb asks for in the air, measured from where it was as the air began or where it was put down since:
-## x right is a spin that way, y up is a front flip, down a back flip. A thumb that only stays does nothing.
+## What the thumb asks for in the air: x right is a spin that way, y up is a front flip, down a back flip. Only a swipe
+## does it: put down in the air and drawn across at once, in one stroke. It lasts until the thumb is lifted. A thumb
+## that comes down and stays, to be ready for the landing, or slides over to steer, asks for nothing, and neither does
+## one that never left the glass (Guillaume, 2026-12-27: it got in the way of plain jumps in a race).
 func _gesture() -> Vector2:
+	const QUICK := 0.18
+	const ACROSS := 150.0                 # 15 mm on a phone
+	const ALONG := 110.0
 	var fell := game.take_drop()
 	if not rider.air:
-		_flew = false
+		_swipe_t = INF
+		_ask = Vector2.ZERO
 		return Vector2.ZERO
 	if game.keyed_air() != Vector2.ZERO:
 		return game.keyed_air() if rider.air_time > 0.1 else Vector2.ZERO
 	if not game.thumb_down():
-		_flew = true
-		_swipe = Vector2.INF
+		_swipe_t = INF
+		_ask = Vector2.ZERO
 		return Vector2.ZERO
-	if fell or not _flew or _swipe == Vector2.INF:
-		_swipe = game.thumb_at()
-		_swipe_dead = 30.0 if fell else 64.0          # the thumb still down from the turn before has to mean it
-	_flew = true
+	if fell:
+		_swipe = game.touched
+		_swipe_t = 0.0
+		_ask = Vector2.ZERO
+	if _ask != Vector2.ZERO or _swipe_t > QUICK:
+		return _ask
+	_swipe_t += Game.STEP
 	var by := game.thumb_at() - _swipe
-	var far := by.length()
-	if far < _swipe_dead:
+	if absf(by.x) < ACROSS and absf(by.y) < ALONG:
 		return Vector2.ZERO
-	var way := by / far
 	# mostly along one line is that line, in between is both at once
-	if absf(way.x) < 0.38:
-		way.x = 0.0
-	if absf(way.y) < 0.38:
-		way.y = 0.0
-	var much := clampf(far / 120.0, 0.6, 1.0)
-	return Vector2(signf(way.x), -signf(way.y)) * much
+	var way := by.normalized()
+	_ask = Vector2(signf(way.x) if absf(way.x) > 0.38 else 0.0, -signf(way.y) if absf(way.y) > 0.38 else 0.0)
+	game._vibrate(18, 0.5)                # felt: it has begun
+	return _ask
 
 
 func _knocks() -> void:

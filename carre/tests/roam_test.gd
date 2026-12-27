@@ -230,7 +230,25 @@ func _at_lip(r: Rider, jump: Array, line: Array) -> bool:
 
 
 func _things() -> void:
-	print("trees and flat ground")
+	print("rocks, old tracks, trees and flat ground")
+	for kind in 4:                       # the side drawn is the one whose points go round clockwise
+		var a := Woods._boulder(kind, 20, 11).surface_get_arrays(0)
+		var at: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+		var inside := 0
+		for i in range(0, ix.size(), 3):
+			var n := (at[ix[i + 2]] - at[ix[i]]).cross(at[ix[i + 1]] - at[ix[i]])
+			inside += 1 if n.length() > 1e-5 and n.dot(at[ix[i]] + at[ix[i + 1]] + at[ix[i + 2]]) < 0.0 else 0
+		check(inside == 0, "a rock shows its outside (%d faces turned in)" % inside)
+	# the picture of old tracks grows in strips narrower than a piece of track: each must bring the ends that reach into it
+	var old := OldLines.new()
+	old.setup(m)
+	var strip := Rect2(m.info.pistes[0].line[40][0] - 30.0, m.info.pistes[0].line[40][1], 60.0, 0.8)
+	var reach := [0]
+	old.reveal(strip, func(a: Vector2, b: Vector2, _w: float, _t: float) -> void:
+		if not strip.has_point(a) and strip.has_point(b):
+			reach[0] += 1)
+	check(reach[0] > 0, "a strip of old tracks holds the pieces that end in it (%d)" % reach[0])
 	var hit := false
 	for i in range(0, m.firs.size(), 3 * 211):
 		var t := Vector2(m.firs[i], m.firs[i + 1])

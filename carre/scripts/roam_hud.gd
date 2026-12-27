@@ -47,6 +47,7 @@ var _dark: ColorRect
 var _shout_t := 0.0
 var _trick_t := 0.0
 var _place_t := 0.0
+var _fell := false                    # the card is about a fall they are still down from
 var _card_t := 0.0
 var _task: Challenges.One
 var _chosen = null
@@ -319,6 +320,7 @@ func fallen() -> void:
 	else:
 		_choose("Get up and keep riding", up, "Open the map", func() -> void: roam.open_map())
 	_card_t = 5.0
+	_fell = true
 	_shout_t = 0.0
 	_card.visible = true
 
@@ -329,6 +331,7 @@ func result(c: Challenges.One, v: float, medal: int, better: bool, why := "") ->
 	_card_name.visible = true
 	_choose("Try again from the flags", func() -> void: roam.again(c), "Keep riding from here", func() -> void: roam.get_up())
 	_card_t = 9.0
+	_fell = false
 	_shout_t = 0.0
 	_card.visible = true
 	if v < 0.0:
@@ -371,6 +374,10 @@ func refresh(dt: float) -> void:
 	_trick_t = maxf(_trick_t - dt, 0.0)
 	_place_t = maxf(_place_t - dt, 0.0)
 	_card_t = maxf(_card_t - dt, 0.0)
+	if _fell and roam.rider.down <= 0.0:          # up again: nothing left to say but the way back, for a moment
+		_fell = false
+		_card_note.text = ""
+		_card_t = minf(_card_t, 1.2)
 	if _card_t == 0.0:
 		_card.visible = false
 	_shout.modulate.a = smoothstep(0.0, 0.5, _shout_t)
@@ -426,7 +433,7 @@ func _say() -> String:
 		2:
 			return "Lift your thumb to jump" if r.speed > 7.0 else ""
 		3:
-			return "In the air, swipe and hold: sideways spins, up or down flips. Let go to stop turning" if r.air and r.air_time > 0.1 else ""
+			return "In the air, one quick swipe: sideways spins, up or down flips. Lift your thumb to stop" if r.air and r.air_time > 0.1 else ""
 	if r.speed < 1.0 and r.down <= 0.0 and r.time > 5.0 and mountain_flat():
 		return "Left, right, left to push along"
 	return ""

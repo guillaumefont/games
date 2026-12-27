@@ -9,7 +9,7 @@ to get on edge).
 - You start at the top. Put your thumb down to go; where it is across the screen steers, the middle goes straight. Lift it to jump.
 - Five places look like nowhere else: a glacier with towers of ice, a couloir between rock walls, rust-coloured larches, a frozen forest in the mist, and stone needles.
 - The day goes by as you ride: pink first light, bright noon, gold, dusk, with cloud shadows, showers of snow and choughs overhead.
-- In the air, swipe and hold: sideways spins, up or down flips; let go to stop turning. Land it straight or fall. It never bends the flight. Half a turn lands you switch.
+- In the air, one quick swipe starts a trick: sideways spins, up or down flips; lift the thumb to stop turning. A thumb that just comes back down does nothing. Land it straight or fall. It never bends the flight. Half a turn lands you switch.
 - Ride anywhere. Groomed runs are fast and hold an edge, deep snow floats you once you have speed, wind-scoured ridges are ice,
   rock stops you, and so do trees.
 - Orange pennants mark kickers: ride over for a small air, lift your thumb on the lip for a big one.

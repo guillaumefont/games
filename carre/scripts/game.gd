@@ -129,6 +129,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			_order.erase(e.index)
 			_order.append(e.index)
 			_dropped = true
+			touched = e.position
 		else:
 			_touches.erase(e.index)
 			_order.erase(e.index)
@@ -180,6 +181,9 @@ func keyed() -> bool:
 func keyed_air() -> Vector2:
 	return Vector2(float(Input.is_physical_key_pressed(KEY_RIGHT) or Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_LEFT) or Input.is_physical_key_pressed(KEY_A)),
 		float(Input.is_physical_key_pressed(KEY_UP) or Input.is_physical_key_pressed(KEY_W)) - float(Input.is_physical_key_pressed(KEY_DOWN) or Input.is_physical_key_pressed(KEY_S)))
+
+
+var touched := Vector2.ZERO           # where the thumb last came down
 
 
 func thumb_at() -> Vector2:

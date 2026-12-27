@@ -52,7 +52,7 @@ What Guillaume asked for, mostly on a voice call:
   into it (no button) through GLIDE, SIT, UP, RISE, OFF. Every lift ends on a flat (`FLATS`, `LINKS` in `plan.py`) from which runs leave;
   `tops.gd` puts up their posts and, at some of them only, a bar or a picnic. `roam_test` rides all of it.
 - Touching the map puts a marker, never the rider: they find their own way to it, run by run and lift by lift.
-- In the air the thumb's swipes turn the rider: sideways spins, up and down flips (`Roam._gesture`, `Rider._whirl`). They
+- In the air one quick swipe turns the rider: sideways spins, up and down flips. A thumb put back to land must never start one (`Roam._gesture`, `Rider._whirl`). They
   never bend the flight, and **nothing helps the landing** (Guillaume): no snapping to a whole turn; one not finished is a fall.
 - Jumps are of real size: a kicker ridden over is about half a second (`Rider.KNEES`), with the thumb lifted 1.2 to 1.6 s and 20 to 35 m
   (`_swallow`). A fall stops the rider where they fell; only an avalanche carries them.

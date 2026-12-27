@@ -46,16 +46,16 @@ void fragment() {
 	vec2 a = texture(grain, wall * vec2(0.09, 0.21)).rg - 0.5;
 	vec2 b = texture(grain, wall.yx * vec2(0.53, 0.37)).rg - 0.5;
 	float bed = texture(grain, vec2(at.y * 0.16 + a.x * 0.09, wall.x * 0.004)).g - 0.5;
-	float snow = smoothstep(0.34, 0.46, up.y + a.x * 0.35 + b.y * 0.18);
-	snow = max(snow, smoothstep(0.16, 0.26, bed + b.x * 0.2) * smoothstep(0.05, 0.4, up.y) * 0.8);       // and on its ledges
-	vec3 stone = mix(vec3(0.215, 0.195, 0.19), vec3(0.45, 0.385, 0.33), clamp(0.5 + bed * 1.5 + b.x * 0.9, 0.0, 1.0));
+	float snow = smoothstep(0.60, 0.70, up.y + a.x * 0.30 + b.y * 0.16);
+	snow = max(snow, smoothstep(0.17, 0.24, bed + b.x * 0.08) * smoothstep(0.34, 0.50, up.y) * 0.85);     // and on its ledges
+	vec3 stone = mix(vec3(0.215, 0.195, 0.19), vec3(0.45, 0.385, 0.33), clamp(0.5 + bed * 1.3 + b.x * 0.45, 0.0, 1.0));
 	stone = mix(stone, mix(vec3(0.24, 0.47, 0.62), vec3(0.52, 0.73, 0.83), clamp(0.5 + bed * 1.1 + b.x * 0.18, 0.0, 1.0)), ice);
 	vec3 n = normalize(mix(normalize(flat_ + vec3(a.x, bed * 0.8, b.x) * 0.7), up + vec3(a.x, 0.0, a.y) * 0.2, snow));
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	ALBEDO = mix(stone, vec3(0.83, 0.835, 0.85), snow);
-	AO = clamp(0.36 + 0.74 * dot(n, vec3(0.45, 0.80, 0.40)), 0.40, 1.12);
+	AO = mix(1.35, 1.0, snow) * clamp(0.36 + 0.74 * dot(n, vec3(0.45, 0.80, 0.40)), 0.40, 1.12);
 	AO_LIGHT_AFFECT = 0.0;
-	EMISSION = vec3(0.05, 0.17, 0.24) * ice * (1.0 - snow);          // light gets through it
+	EMISSION = (vec3(0.05, 0.17, 0.24) * ice + stone * vec3(0.16, 0.11, 0.06)) * (1.0 - snow);      // light gets through ice, and stone never goes blue
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 }
@@ -318,11 +318,11 @@ static func _boulder(kind: int, ROUND: int, HIGH: int) -> ArrayMesh:
 		for i in ROUND:
 			var a := j * ROUND + i
 			var b := j * ROUND + (i + 1) % ROUND
-			index.append_array([a, b, a + ROUND, b, b + ROUND, a + ROUND])
+			index.append_array([a, a + ROUND, b, b, a + ROUND, b + ROUND])     # clockwise from outside: that is the side drawn
 	var normals := PackedVector3Array()
 	normals.resize(at.size())
 	for i in range(0, index.size(), 3):
-		var n := (at[index[i + 1]] - at[index[i]]).cross(at[index[i + 2]] - at[index[i]])
+		var n := (at[index[i + 2]] - at[index[i]]).cross(at[index[i + 1]] - at[index[i]])
 		for k in 3:
 			normals[index[i + k]] += n
 	for i in ROUND:                              # the two ends are one point each

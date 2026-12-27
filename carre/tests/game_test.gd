@@ -119,6 +119,43 @@ func _initialize() -> void:
 	touch(w * 0.5, false)
 	steps(1)
 	check(ro.rider.air, "lifting the thumb jumps")
+	# in the air: only a swipe is a trick. [what, from, to, seconds it takes, seconds before it moves, spin, flip]
+	var mid := Vector2(w * 0.5, 1300.0)
+	for how: Array in [
+			["a thumb back down and resting", mid, mid, 0.0, 0.0, 0.0, 0.0],
+			["one put down far to the side, to steer", Vector2(w * 0.85, 1300), Vector2(w * 0.85, 1300), 0.0, 0.0, 0.0, 0.0],
+			["one that comes down and settles a little", mid, mid + Vector2(70, 40), 0.1, 0.0, 0.0, 0.0],
+			["one that slides over to steer", mid, mid + Vector2(230, 0), 0.4, 0.0, 0.0, 0.0],
+			["one that rests, then moves fast", mid, mid + Vector2(230, 0), 0.08, 0.3, 0.0, 0.0],
+			["a swipe right", mid, mid + Vector2(230, 10), 0.12, 0.0, 1.0, 0.0],
+			["a swipe left", mid, mid + Vector2(-230, 10), 0.12, 0.0, -1.0, 0.0],
+			["a swipe up", mid, mid + Vector2(15, -200), 0.12, 0.0, 0.0, 1.0],
+			["a swipe down", mid, mid + Vector2(15, 150), 0.12, 0.0, 0.0, -1.0]]:
+		_hang()
+		touch(how[1].x, false)
+		steps(6)
+		_finger(how[1], true)
+		for i in 30:
+			var t: float = i * Game.STEP
+			_finger((how[1] as Vector2).lerp(how[2], clampf((t - how[4]) / maxf(how[3], 0.001), 0.0, 1.0)))
+			steps(1)
+		var r := ro.rider
+		check(r.air and signf(snappedf(r.spin, 0.01)) == how[5] and signf(snappedf(r.flip, 0.01)) == how[6], "%s: %s" % [how[0], "a trick" if how[5] != 0.0 or how[6] != 0.0 else "nothing"])
+		touch(how[2].x, false)
+		steps(1)
+		check(r.twist == 0.0 and r.tumble == 0.0, "and lifted, it asks for no more")
+	# over a kicker with the thumb never off the glass, steering hard
+	_hang()
+	_finger(mid, true)
+	ro.game.take_drop()
+	for i in 20:
+		_finger(mid + Vector2(230 if i > 6 else 0, 0))
+		steps(1)
+	check(ro.rider.spin == 0.0, "a thumb that never left the glass: nothing")
+	touch(w * 0.5, false)
+	run_down(8.0)
+	steps(1)
+	touch(w * 0.5, true)
 	touch(w * 0.5, true)
 	var redrawn := false
 	for i in 60:
@@ -162,3 +199,21 @@ func _initialize() -> void:
 	g.queue_free()
 	await process_frame
 	quit(1 if fails else 0)
+
+
+## High over the mountain, with two seconds to fall.
+func _hang() -> void:
+	run_down(12.0)
+	var r := g.roam.rider
+	r.pos.y += 25.0
+	r.air = true
+	r.air_time = 0.2
+	r._can_pop = false
+
+
+func _finger(at: Vector2, press := false) -> void:
+	var e: InputEvent = InputEventScreenTouch.new() if press else InputEventScreenDrag.new()
+	if press:
+		e.pressed = true
+	e.position = at
+	root.push_input(e, true)

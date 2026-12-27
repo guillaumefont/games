@@ -79,6 +79,8 @@ static func _aside(k: int, s: float, half: float, seed_: int) -> float:
 
 ## Every piece that starts in `box` (m): `draw` takes from, to, width (m), tone.
 func reveal(box: Rect2, draw: Callable) -> void:
+	# and those that start just outside and reach in: the strip was wiped, their ends with it
+	box = box.grow(STEP * 1.5 + 0.5)
 	var lo := Vector2i((box.position / CELL).floor())
 	var hi := Vector2i((box.end / CELL).floor())
 	# a line starts up to a run's half width from the middle of the run, where it is filed
@@ -99,12 +101,12 @@ func reveal(box: Rect2, draw: Callable) -> void:
 					if box.has_point(a):
 						var b := p + on + way * _aside(k, r[2] + STEP, r[3], r[4])
 						draw.call(a, b, 0.62, 0.035)
-						draw.call(a, b, 0.24, -0.075)
+						draw.call(a - (b - a) * 0.4, b, 0.24, -0.075)      # over the seam with the last piece
 			for l: Array in _loose.get(c, []):
 				if box.has_point(l[0]):
 					if l[2] == 0:
 						draw.call(l[0], l[1], 0.95, 0.07)
-						draw.call(l[0], l[1], 0.40, -0.13)
+						draw.call(l[0] - (l[1] - l[0]) * 0.4, l[1], 0.40, -0.13)
 					elif l[3] % 9 != 8:
 						var at: Vector2 = l[0]
 						var off: Vector2 = (l[1] - at).orthogonal() * (0.16 if l[3] % 2 else -0.16)
