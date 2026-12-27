@@ -45,18 +45,22 @@ const OBS_PEN := 1.0        # seconds per post hit (Obstacles), Time trial only
 const TOKEN_PEN := 0.25     # seconds per gem missed over the whole run (Collect), Time trial only
 # In a Race the first car over the line wins: a post costs speed on the road, never seconds
 # added after the line (that once showed a win as "4th place", the Twin Bend case).
-# Touching the road edge is punished: a hit keeps WALL_KEEP of the speed (scaled down
-# further for head-on hits) and every moment spent rubbing along the rail bleeds speed:
-# the throttle cuts out and the car drags. Since the swing boost went (2026-12-04) the engine
-# wins lost speed back in a fraction of a second, so the old 0.82 / 0.9 / 0.8 cost a touch a
-# third of what it did; these put it back where it was (Guillaume, 2026-12-14: walls are one
-# of the best incentives for a good line). `tools/wall_cost.gd` measures it: about 0.1 s for
-# a light touch, 0.2 s for a 12 degree hit, 0.4 s for a hard one.
-# The four numbers depend on the difficulty (Difficulty.LEVELS); these are Hard's, the default
+# Touching the road edge is punished. A real hit nearly stops the car (Guillaume, 2026-12-27:
+# "Hitting the wall should almost put the car to a stop"): from WALL_HIT_FULL degrees on it
+# keeps only WALL_KEEP of its speed. Shallower hits blend from WALL_GRAZE (what a light first
+# touch keeps) to WALL_KEEP with the angle, so brushing the rail stays a scrape, not a crash.
+# Every moment spent rubbing along the rail also bleeds speed: the throttle cuts out and the
+# car drags. Walls are one of the best incentives for a good line (Guillaume, 2026-12-14).
+# `tools/wall_cost.gd` measures the time a touch costs: on Hard about 0.4 / 0.5 / 0.8 s for
+# ANG 6 / 12 / 25 (0.1 / 0.2 / 0.4 s before 2026-12-27).
+# The three numbers depend on the difficulty (Difficulty.LEVELS); these are Hard's, the default
 # of a Race built without set_difficulty (tests and tools).
-const WALL_KEEP := 0.68
-const WALL_HEADON := 0.2    # extra loss for a square hit (vn ~ speed)
+const WALL_KEEP := 0.1      # speed kept on a real hit: almost a stop
 const WALL_GRAZE := 0.7     # a light first touch keeps this much
+const WALL_HIT_MIN := 2.5   # degrees: below this a touch is a graze
+const WALL_HIT_FULL := 12.0 # degrees: from here on a hit keeps only WALL_KEEP
+const SCRAPE_CRAWL := 120.0 # below this speed the engine drives again against the rail, so a car
+                            # stopped by a hit pulls away instead of sitting pinned there
 const SCRAPE_DRAG := 3.0    # 1/s speed decay while rubbing the edge (no throttle then)
 const PEEL := 0.12          # rad: after a wall contact the car points this far back into the road
 const GAP := TrackData.GAP
@@ -146,7 +150,6 @@ var events: Array = []
 var catchup := false  # campaign races: rivals ease off ahead of the player, push behind
 var difficulty: int = Difficulty.HARD
 var wall_keep := WALL_KEEP
-var wall_headon := WALL_HEADON
 var wall_graze := WALL_GRAZE
 var scrape_drag := SCRAPE_DRAG
 var _tier := 0
@@ -206,8 +209,12 @@ func set_rivals(tier: int, catch_up: bool = false) -> void:
 func set_difficulty(d: int) -> void:
 	difficulty = clampi(d, 0, Difficulty.LEVELS.size() - 1)
 	var lv := Difficulty.level(difficulty)
-	wall_keep = lv["keep"]; wall_headon = lv["headon"]; wall_graze = lv["graze"]; scrape_drag = lv["scrape"]
+	wall_keep = lv["keep"]; wall_graze = lv["graze"]; scrape_drag = lv["scrape"]
 	set_rivals(_tier, catchup)
+
+# How much of a full hit a wall contact is, 0 (a graze) to 1, from the sine of its angle
+static func wall_hit_amount(sin_angle: float) -> float:
+	return smoothstep(sin(deg_to_rad(WALL_HIT_MIN)), sin(deg_to_rad(WALL_HIT_FULL)), sin_angle)
 
 func progress_of(sv: float) -> float:
 	return fposmod(sv - track.start_s, track.L)
@@ -398,7 +405,7 @@ func step_car(c: Car, dt: float) -> void:
 		var l := -c.vel.x * hd.y + c.vel.y * hd.x
 		var grip := 6.0 if c.wall_t > 0.0 else GRIP * ((0.2 + 0.8 * (1.0 - c.ice / ICE_TIME)) if c.ice > 0.0 else 1.0)
 		l *= exp(-grip * dt)
-		if c.scrape > 0.0:
+		if c.scrape > 0.0 and f > SCRAPE_CRAWL:
 			pass  # rubbing the rail: no drive
 		elif f < cap:
 			f = minf(cap, f + ACC * dt)
@@ -437,11 +444,12 @@ func step_car(c: Car, dt: float) -> void:
 			events.append({ "t": "wall", "pos": c.pos + nv * CR, "n": nv, "count": 1, "s": c.s })
 		if vn > 0.0:
 			c.vel -= 1.35 * vn * nv
-			# a real knock costs more the squarer it is; a graze costs WALL_GRAZE
-			if vn > 40.0:
-				c.vel *= wall_keep - wall_headon * clampf(vn / maxf(1.0, spd), 0.0, 1.0)
-			elif fresh:
-				c.vel *= wall_graze
+			# a real hit nearly stops the car; between a graze and a full hit the loss
+			# grows with the angle (vn / spd is the sine of the angle into the rail)
+			# Only the first contact counts: a car still against the rail is rubbing (the
+			# drag above), or a nose left pointing at the rail would be stopped again every substep
+			if fresh:
+				c.vel *= lerpf(wall_graze, wall_keep, wall_hit_amount(vn / maxf(1.0, spd)))
 			# (sliding on along a curved rail touches it again every substep: that is the
 			# rub above, not a new graze, or the graze loss would grind the car to a crawl)
 			c.wall_t = 0.3

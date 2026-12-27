@@ -13,8 +13,9 @@ const TrackData = preload("res://scripts/track.gd")
 const Race = preload("res://scripts/race.gd")
 
 # AI reference lap on Defs.TUTORIAL (tests/tutorial_test.gd prints it and fails if this is 5%
-# off it: 10.0 until the swing boost went, 2026-12-04); the target is generous
-const REF_LAP := 10.7
+# off it: 10.0 until the swing boost went, 2026-12-04; 10.7 until a wall hit almost stopped
+# the car, 2026-12-27, as the AI brushes a wall on most laps there); the target is generous
+const REF_LAP := 11.2
 const TARGET_K := 1.3
 const TRIES := 2
 
