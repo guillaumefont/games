@@ -1,9 +1,8 @@
 class_name Challenges
 extends Node3D
-## What there is to do on the mountain. Each one is a pair of flags to ride through; the cross is the one
-## with a start gate and three others in it.
+## What there is to do on the mountain. Each one is a pair of flags to ride through.
 
-enum { CROSS, RUN, AIR, SLIDE, PARK, GATES }
+enum { RUN, AIR, SLIDE, PARK, GATES }
 
 const GATE := 5.5                     # half the space between the flags
 const LOST := 75.0                    # this far off the run for `LOST_FOR` seconds and it is over
@@ -20,16 +19,32 @@ const MARKS := {
 	"Le Bol": [50.0, 56.0, 73.0],
 	"Les Mélèzes": [70.0, 78.0, 100.0],
 	"Lac Blanc": [140.0, 156.0, 195.0],
-	"Le Mur": [27.5, 31.0, 42.0],
+	"Le Mur": [26.0, 30.0, 42.0],
 	"Combe Noire": [129.0, 144.0, 180.0],
 	"Le Petit Bois": [62.5, 70.0, 88.0],
 	"Les Tables": [60.0, 67.0, 86.0],
 	"Le Stade": [36.5, 41.0, 56.0],
 	"La Diagonale": [48.5, 54.0, 68.0],
-	"Big Air": [42.0, 34.0, 26.0],
+	"Big Air": [42.0, 34.0, 22.0],
 	"Snowpark": [2400.0, 1600.0, 900.0],
 	"Avalanche": [31.5, 34.0, 60.0],
 }
+
+const NET_SHADER := """
+shader_type spatial;
+render_mode cull_disabled, unshaded, shadows_disabled;
+uniform vec3 color : source_color;
+varying float dist;
+void vertex() { dist = length((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz); }
+void fragment() {
+	// a net close up, a tint further off; a solid band along its top
+	vec2 q = abs(fract(UV * vec2(5.0, 5.0)) - 0.5);
+	float mesh = smoothstep(0.38, 0.44, max(q.x, q.y));
+	float a = mix(mesh, 0.42, smoothstep(6.0, 22.0, dist)) * 0.8;
+	ALPHA = max(a, step(0.86, UV.y) * 0.95) * smoothstep(1.5, 4.0, dist);
+	ALBEDO = color;
+}
+"""
 
 class One:
 	var name := ""
@@ -70,7 +85,6 @@ var _last := Vector3.ZERO
 
 func setup(m: Mountain) -> void:
 	mountain = m
-	_add("Snowboard Cross", CROSS, "red", Vector2(0, 14), Vector2(0, -1), "Race three others")
 	for p: Dictionary in m.info.pistes:
 		if not MARKS.has(p.name):
 			continue
@@ -102,8 +116,7 @@ func setup(m: Mountain) -> void:
 		c.line.append(Vector2(q[0], q[1]))
 	_ends(c)
 	for one in all:
-		if one.kind != CROSS:
-			_flags(one)
+		_flags(one)
 	for one in all:
 		if one.kind == GATES:
 			_side_nets(one)
@@ -392,7 +405,7 @@ func _side_nets(c: One) -> void:
 	mi.mesh = st.commit()
 	var m := ShaderMaterial.new()
 	m.shader = Shader.new()
-	m.shader.code = Scenery.NET_SHADER
+	m.shader.code = NET_SHADER
 	m.set_shader_parameter("color", Color("2f55c8"))
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

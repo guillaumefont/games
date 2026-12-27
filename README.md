@@ -45,7 +45,7 @@ change touches that game's folder (or its workflows):
   Grand Prix de Gym updates itself on Android like the others.
   Skid Circuit (top-down racer, 2026-12-04) is a web prototype with no build step: its build workflow only publishes `skid-circuit/web/`.
   Zinc (3D café pinball, portrait, 2026-12-08) updates itself on Android too.
-  Carre (snowboard, a mountain and a cross course, portrait, 2026-12-22; working title) updates itself on Android too.
+  Carre (snowboard, a whole mountain to roam, portrait, 2026-12-22; working title) updates itself on Android too.
 - `ci-gate.yml` (check **CI gate**) waits for the workflows a PR triggers and passes only if all of them pass.
   It is the one required check on `main`.
 - `pages.yml` deploys the whole `gh-pages` branch, plus the site's root pages from `.github/pages/`

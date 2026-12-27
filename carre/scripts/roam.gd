@@ -1,7 +1,7 @@
 class_name Roam
 extends Node3D
 ## Loose on the mountain: the rider, the camera high behind them, lifts, challenges, avalanches and the
-## few other people out today. `Game` hands over to this and takes back for a cross race.
+## few other people out today.
 
 enum { RIDE, LIFT, MAP }
 enum { GLIDE, SIT, UP, RISE, OFF }     # on a lift: in to the mat, down on the seat, up, on their feet, out to the view
@@ -14,6 +14,8 @@ const MAP_VIEW := 0.455               # tan of half the map's field of view, all
 const MAP_ZOOM := 4.0
 const SAFE := 60.0                    # the edge of the world is this far from the edge of the map
 const FRIENDS := 3
+const JACKETS := [Color("2f6fe0"), Color("2f9e57"), Color("d8459b")]
+const BOARDS := [Color("f7f2e4"), Color("e0523a"), Color("3a4dbb")]
 const THERE := 16.0                   # m from the marker that is there
 const SIT_PACE := 1.6
 const UP_FOR := 5.5                   # s going up before the way is cut short, to the last few metres
@@ -28,17 +30,17 @@ var _off_now := Vector2.ZERO
 var game: Game
 var mountain: Mountain
 var resort: Resort
-var rider: RoamRider
+var rider: Rider
 var body: RiderBody
 var slide: Avalanche
 var tasks: Challenges
 var hud: RoamHud
-var active := false
 var resting := false                  # standing at the start until the first thumb
 var state := RIDE
-var friends: Array[RoamRider] = []
+var friends: Array[Rider] = []
+var friend_bodies: Array[RiderBody] = []
 var guides: Array[Guide] = []
-var autoplay: Guide                   # tests, tools and CARRE_AUTOPLAY=1
+var autoplay: Guide                   # tests and tools
 var auto_pop := false                 # and its jumps
 
 # what the day has brought, for the HUD
@@ -86,8 +88,6 @@ var tops := Tops.new()
 var _swept := false
 var _here := ""                       # the place last named
 var _net_from := Vector2.INF
-var _net_side := 0.0
-var _net_s := 0.0
 var _t := 0.0
 
 
@@ -95,14 +95,18 @@ func setup(g: Game) -> void:
 	game = g
 	mountain = g.mountain
 	resort = g.resort
-	rider = RoamRider.new(mountain)
+	rider = Rider.new(mountain)
 	body = RiderBody.new()
 	body.seat = 1
-	body.jacket_color = Race.COLORS[1]
-	body.board_color = Race.BOARDS[1]
 	add_child(body)
 	for i in FRIENDS:
-		friends.append(RoamRider.new(mountain))
+		var b := RiderBody.new()
+		b.seat = [0, 2, 3][i]
+		b.jacket_color = JACKETS[i]
+		b.board_color = BOARDS[i]
+		add_child(b)
+		friend_bodies.append(b)
+		friends.append(Rider.new(mountain))
 		guides.append(Guide.new())
 		_friend_from.append(Vector3.ZERO)
 	slide = Avalanche.new()
@@ -127,34 +131,14 @@ func setup(g: Game) -> void:
 	hud = RoamHud.new()
 	add_child(hud)
 	hud.setup(self)
-	visible = false
-	hud.visible = false
 
 
-func open(at := Vector2.INF, way := 0.0, v := 0.0) -> void:
-	active = true
-	visible = true
-	hud.visible = true
-	state = RIDE
-	game.sfx.start()
-	if at == Vector2.INF:
-		at = HOME
-		way = HOME_WAY
-	for b in game.bodies:
-		b.visible = false
-	drop(at, way, v)
-	resting = v == 0.0
+## The day starts on the summit, nothing in the way.
+func start() -> void:
+	drop(HOME, HOME_WAY)
+	resting = true
 	for i in FRIENDS:
 		_send(i, true)
-
-
-## Off to the cross: the course has its own rules, camera and screens.
-func close() -> void:
-	active = false
-	visible = false
-	hud.visible = false
-	slide.clear()
-	tasks.stop()
 
 
 ## Puts the rider somewhere, ready to go.
@@ -194,11 +178,10 @@ func frame(dt: float) -> void:
 			_ride_lift(dt)
 		RIDE:
 			_acc = minf(_acc + dt, 0.1)
-			while _acc >= Game.STEP and state == RIDE and active:
+			while _acc >= Game.STEP and state == RIDE:
 				_acc -= Game.STEP
 				step()
-	if active:
-		draw_frame(dt)
+	draw_frame(dt)
 
 
 ## Goes dark, does it, and comes back.
@@ -232,7 +215,7 @@ func step() -> void:
 	rider.flood = f[1]
 	rider.trod = 0.0 if rider.air else clampf(-game.snow.dent_at(rider.pos.x + sin(rider.dir) * 0.8, rider.pos.z - cos(rider.dir) * 0.8) / maxf(rider.depth() * 0.5, 0.03), 0.0, 1.0)
 	rider.step(DT, steer if not rider.air else 0.0, pop, game.press() if not rider.air else 0.0)
-	_nets()
+	_side_nets()
 	if slide.feel(rider, DT):
 		_swept = false
 		hud.shout("AVALANCHE!", "Get out of its way")
@@ -378,7 +361,7 @@ func _throw() -> void:
 	# a hard turn on a steep face sends the loose snow running
 	var steep := 1.0 - rider.normal().y
 	if not rider.air and rider.down <= 0.0 and rider.snow.g > 0.35 and steep > 0.10 and rider.speed > 6.0:
-		var bite := clampf(absf(rider.side) / RoamRider.HOLD, 0.0, 1.0) + rider.landed * 0.4
+		var bite := clampf(absf(rider.side) / Rider.HOLD, 0.0, 1.0) + rider.landed * 0.4
 		if randf() < 0.30 * bite * rider.snow.g:
 			var away := Vector2(cos(rider.dir), sin(rider.dir)) * -signf(rider.side)
 			sluff.start(rider.pos + Vector3(away.x, 0, away.y) * randf_range(0.4, 1.0), Vector2(rider.vel.x, rider.vel.z) * 0.35 + away * randf_range(1.0, 3.5))
@@ -392,9 +375,9 @@ func _throw() -> void:
 					randf_range(0.10, 0.34), randf_range(0.5, 1.0), randf_range(0.0, 0.9))
 
 
-# --- the cross's nets, from outside
+# --- nets
 
-## The nets on the outside of slalom turns hold a rider as the cross's do.
+## The nets on the outside of slalom turns hold a rider.
 func _side_nets() -> void:
 	var now := Vector2(rider.pos.x, rider.pos.z)
 	var was := _net_from
@@ -428,42 +411,11 @@ func _caught(out: Vector3) -> void:
 		rider._crash("net")
 
 
-func _nets() -> void:
-	_side_nets()
-	var c := game.course
-	var p := rider.pos
-	if p.x < c.x0 + 4 or p.x > c.x0 + c.nx - 5 or p.z > 6.0 or p.z < c.at(c.cz, c.finish + 30.0) or c.past(p.x, p.z) > 9.0:
-		_net_side = 0.0
-		return
-	if _net_side == 0.0:
-		_net_s = 0.0
-		while _net_s < c.length and c.at(c.cz, _net_s) > p.z:
-			_net_s += 4.0
-	var q := c.locate(p.x, p.z, _net_s)
-	_net_s = q.x
-	var over := absf(q.y) - c.net(q.x, signf(q.y))
-	var now := signf(over)
-	if _net_side != 0.0 and now != _net_side and rider.pos.y - mountain.height(p.x, p.z) < Rider.NET_HIGH and rider.down <= 0.0:
-		var h := c.at(c.ch, q.x)
-		var out := Vector3(cos(h), 0, sin(h)) * signf(q.y) * now
-		rider.pos -= out * (absf(over) + 0.05)
-		if not rider.air:
-			rider.pos.y = mountain.height(rider.pos.x, rider.pos.z)
-		_caught(out)
-		return
-	_net_side = now
-
-
 # --- challenges
 
 func _tasks(dt: float) -> void:
 	var c := tasks.crossed(rider.pos)
 	if c and rider.down <= 0.0:
-		if c.kind == Challenges.CROSS:
-			cut(func() -> void:
-				close()
-				game.enter_cross())
-			return
 		tasks.begin(c)
 		hud.shout(c.name.to_upper(), c.what)
 		game.sfx.beep(true)
@@ -767,16 +719,12 @@ func _friends(dt: float) -> void:
 				f.speed = move_toward(f.speed, 0.0, 6.0 * dt)
 			continue
 		f.step(dt, guides[i].steer(f))
-		Rider.meet(rider, f, 0.5, 0.5)
+		Rider.meet(rider, f)
 		if far < 120.0:
 			game.powder.from(f, dt, 0.35)
-			game.bodies[_seat_of(i)].pose(f, f.pos, dt)
+			friend_bodies[i].pose(f, f.pos, dt)
 			if (i % 2 == 0) == _odd:
 				game.snow.press(f, rider)
-
-
-static func _seat_of(i: int) -> int:
-	return [0, 2, 3][i]
 
 
 # --- names of places, and the first minutes
@@ -851,9 +799,9 @@ func draw_frame(dt: float) -> void:
 			body.sit(at - Vector3(0, 3.14, 0) + _lift.way() * 0.58, atan2(_lift.across.z, _lift.across.x), dt, _sat, stood)
 			rider.pos = Vector3(at.x, at.y - 3.12, at.z)
 	for i in FRIENDS:
-		var b := game.bodies[_seat_of(i)]
+		var b := friend_bodies[i]
 		var f := friends[i]
-		b.visible = active and state == RIDE and f.pos.distance_to(rider.pos) < 260.0
+		b.visible = state == RIDE and f.pos.distance_to(rider.pos) < 260.0
 		if b.visible:
 			b.pose(f, _friend_from[i].lerp(f.pos, k) - f.normal() * (0.0 if f.air else f.sunk), 0.0)
 	match state:

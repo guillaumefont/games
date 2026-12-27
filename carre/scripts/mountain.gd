@@ -1,17 +1,12 @@
 class_name Mountain
-extends Course
+extends RefCounted
 ## The whole mountain: a 3 x 4 km tile you can ride anywhere, 1400 m from the summit to the village,
-## with the cross course built into it. Drawn by hand in `tools/mountain/plan.py` and worked on by water, wind
+## drawn by hand in `tools/mountain/plan.py` and worked on by water, wind
 ## and snow in `tools/mountain/bake.py`; this class reads what came out (`assets/mountain/`).
-##
-## It answers the same questions as a Course (height, normal), so a Rider, the snow and the body work on
-## it unchanged. Within the cross's nets the course's own 1 m grid is the truth, blended in over a few metres.
 
 const DIR := "res://assets/mountain/"
-const JOIN := Vector2(9.0, 13.0)     # metres past the lane: the course's grid gives way to the mountain's
 const TREE_CELL := 8.0
 
-var cross: Course
 var info := {}
 var size := Vector2i.ZERO            # cells
 var cell := 2.0
@@ -27,9 +22,7 @@ var _g := PackedByteArray()
 var _stand := {}                     # cell -> what stands there: Vector3(x, z, radius), + 1000 on the radius for a rock
 
 
-func _init(c: Course) -> void:
-	super(false)
-	cross = c
+func _init() -> void:
 	info = JSON.parse_string(FileAccess.get_file_as_string(DIR + "mountain.json"))
 	size = Vector2i(int(info.nx), int(info.nz))
 	cell = info.cell
@@ -88,12 +81,6 @@ func _wide(x: float, z: float) -> float:
 
 
 func height(x: float, z: float) -> float:
-	if x > cross.x0 + 2 and z > cross.z0 + 2 and x < cross.x0 + cross.nx - 3 and z < cross.z0 + cross.nz - 3:
-		var p := cross.past(x, z)
-		if p < JOIN.x:
-			return cross.height(x, z)
-		if p < JOIN.y:
-			return lerpf(cross.height(x, z), _wide(x, z), smoothstep(JOIN.x, JOIN.y, p))
 	return _wide(x, z)
 
 
@@ -131,24 +118,6 @@ func inside(x: float, z: float, edge := 40.0) -> bool:
 ## On the snow at a point.
 func on(x: float, z: float) -> Vector3:
 	return Vector3(x, height(x, z), z)
-
-
-# A Course's questions that only make sense on the built lane.
-
-func roller_at(_s: float) -> int:
-	return -1
-
-
-func bumps(_s: float) -> float:
-	return 0.0
-
-
-func bank(_s: float) -> float:
-	return 0.0
-
-
-func locate(_x: float, _z: float, s: float) -> Vector2:
-	return Vector2(s, 0.0)
 
 
 ## The slope (x, z) and the height (y) at the nearest cell, carried on to the point: rough but cheap, for snow

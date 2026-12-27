@@ -1,6 +1,6 @@
 class_name Snow
 extends Node3D
-## The snow: the track's grid drawn by a shader, and a "dent map" the board presses into it.
+## The snow: the mountain's grid drawn by a shader, and a "dent map" the board presses into it.
 ##
 ## The dent map is a square of snow (`SPAN` m at `CELL` m) that travels with the rider: heights
 ## above or below the untouched surface, wrapped round like a tile so nothing is ever copied. Each
@@ -25,16 +25,12 @@ uniform sampler2D ground_map : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform highp vec2 m_origin;
 uniform vec2 m_size;
 uniform float m_low;
-uniform highp sampler2D heights : filter_nearest, repeat_disable;     // the cross's own finer grid
-uniform sampler2D shade : filter_linear, repeat_disable;
 uniform sampler2D paint : filter_linear, repeat_disable;
 uniform sampler2DArray dents : filter_linear, repeat_disable;
 uniform sampler2D tracks : filter_linear, repeat_enable;              // older lines, coarser and wider
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
 uniform sampler2D woods : filter_linear, repeat_disable;     // where forest stands, 32 m
 uniform vec3 woods_at;
-uniform highp vec2 origin;
-uniform vec2 size;
 uniform highp vec2 rider;
 uniform highp vec2 eye;
 uniform highp vec4 near;            // the fine mesh's corner and size
@@ -66,26 +62,8 @@ highp float wide(highp vec2 p) {
 	return m_low + y0 * a.y + y1 * b.y + y2 * c.y;
 }
 
-bool on_cross(highp vec2 p) {
-	highp vec2 q = p - origin;
-	return q.x > 2.0 && q.y > 2.0 && q.x < size.x - 3.0 && q.y < size.y - 3.0;
-}
-
 highp float ground(highp vec2 p) {
-	if (!on_cross(p)) {
-		return wide(p);
-	}
-	float past = texelFetch(shade, ivec2(p - origin + 0.5), 0).b;
-	if (past > JOIN_B) {
-		return wide(p);
-	}
-	highp vec2 f = p - origin;
-	ivec2 i = ivec2(f);
-	f -= vec2(i);
-	highp float a = mix(texelFetch(heights, i, 0).r, texelFetch(heights, i + ivec2(1, 0), 0).r, f.x);
-	highp float b = mix(texelFetch(heights, i + ivec2(0, 1), 0).r, texelFetch(heights, i + ivec2(1, 1), 0).r, f.x);
-	highp float y = mix(a, b, f.y);
-	return past < JOIN_A ? y : mix(y, wide(p), smoothstep(JOIN_A, JOIN_B, past));
+	return wide(p);
 }
 
 float seen(highp vec2 p) {
@@ -147,11 +125,6 @@ void fragment() {
 	vec4 gm = texture(ground_map, muv);
 	vec2 e2 = lm.rg * 2.0 - 1.0;
 	vec2 g = e2 / max(1.0 - abs(e2), 0.08);
-	vec4 s = vec4(0.0, 0.0, 40.0, 0.0);
-	if (on_cross(at.xz)) {
-		s = texture(shade, (at.xz - origin + 0.5) / size);
-		g = mix(s.rg, g, smoothstep(JOIN_A, JOIN_B, s.b));
-	}
 	float steep = length(g);
 	float near_by = 1.0 - smoothstep(12.0, 75.0, dist);
 	vec2 a1 = texture(grain, at.xz * vec2(0.075, 0.10)).rg - 0.5;
@@ -202,8 +175,7 @@ void fragment() {
 		cut = max(cut, clamp(-mid * 2.6, 0.0, 1.0) * old);
 	}
 
-	float lane = 1.0 - smoothstep(0.5, 4.0, s.b);
-	float groomed = max(lane, gm.b);
+	float groomed = gm.b;
 	float lake = smoothstep(0.84, 0.95, gm.a);
 	float ice = gm.a * (1.0 - lake);
 	// wind ripples and soft lumps, fading with distance; rougher where the snow was thrown
@@ -213,21 +185,13 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 
 	vec3 snow = vec3(0.83, 0.835, 0.85);
-	// the groomer's fine ribs: along the cross's lane, and down the slope on the runs
-	float ribs = 0.5 + 0.5 * sin(s.b * 6.2832 / 0.26);
-	snow *= 1.0 - 0.075 * ribs * lane * (1.0 - smoothstep(8.0, 26.0, dist)) * (1.0 - max(cut, heap));
-	vec2 fall = steep > 0.02 ? normalize(e2 + 1e-5) : vec2(0.0, 1.0);
+	// the groomer's fine ribs on the runs
 	float comb_at = dot(at.xz, vec2(0.966, 0.259)) / 0.13;
 	float comb = 0.5 + 0.5 * sin(comb_at * 6.2832);
-	snow *= 1.0 - 0.055 * comb * gm.b * (1.0 - lane) * (1.0 - smoothstep(0.08, 0.30, fwidth(comb_at))) * (1.0 - max(cut, heap));
+	snow *= 1.0 - 0.055 * comb * groomed * (1.0 - smoothstep(0.08, 0.30, fwidth(comb_at))) * (1.0 - max(cut, heap));
 	snow *= 1.0 - 0.01 * groomed;
-	float edge = 1.0 - smoothstep(0.10, 0.18 + dist * 0.004, abs(s.b + 0.25));
-	snow = mix(snow, vec3(0.20, 0.42, 0.86), edge * 0.8);
 	snow = mix(snow, vec3(0.63, 0.73, 0.91), cut * mix(0.42, 0.34, gm.g));     // light goes blue inside a trench
 	snow = mix(snow, vec3(0.93, 0.93, 0.93), heap * 0.8);
-	snow = mix(snow, vec3(0.16, 0.38, 0.85), max(s.a, 0.0) * 0.75);     // blue dye on the lips
-	float ledge = (1.0 - smoothstep(0.12, 0.22 + dist * 0.004, abs(s.b - LEDGE))) * clamp(-s.a * 1.5, 0.0, 1.0);
-	snow = mix(snow, vec3(0.90, 0.30, 0.16), ledge * 0.85);   // red along the ledges you can jump over
 	// the dotted lines along the runs, wider far off so they are still seen
 	vec4 line = texture(paint, muv);
 	if (line.r > 0.01 && dist < 1600.0) {
@@ -300,7 +264,6 @@ var _face := Vector3.ZERO
 var _side := Vector3.ZERO
 var _fov := 0.0
 var ahead := Vector2(0, -1)            # the way the camera looks: the fine mesh lies mostly there
-var course: Course
 var _far_mat: ShaderMaterial
 var _near_mat: ShaderMaterial
 var _near: MeshInstance3D
@@ -315,8 +278,7 @@ var _dirty := true
 var _lumps := FastNoiseLite.new()
 
 
-func setup(c: Course, m: Mountain) -> void:
-	course = c
+func setup(m: Mountain) -> void:
 	mountain = m
 	_lumps.seed = 3
 	_lumps.frequency = 0.9
@@ -324,8 +286,6 @@ func setup(c: Course, m: Mountain) -> void:
 	add_child(trail)
 	trail.old = OldLines.new()
 	trail.old.setup(m)
-	var ht := ImageTexture.create_from_image(Image.create_from_data(c.nx, c.nz, false, Image.FORMAT_RF, c.heights.to_byte_array()))
-	var st := ImageTexture.create_from_image(Image.create_from_data(c.nx, c.nz, false, Image.FORMAT_RGBAH, c.shade))
 	_dents = Image.create_empty(N + 2, N + 2, false, Image.FORMAT_RH)
 	var blank: Array[Image] = []
 	for i in TILES * TILES:
@@ -334,13 +294,12 @@ func setup(c: Course, m: Mountain) -> void:
 	_tex.create_from_images(blank)
 	_stale.resize(TILES * TILES)
 	var sh := Shader.new()
-	sh.code = SHADER.replace("LEDGE", "%.2f" % (Course.RIM - 0.2)).replace("JOIN_A", "%.1f" % Mountain.JOIN.x).replace("JOIN_B", "%.1f" % Mountain.JOIN.y) \
-		.replace("REACH", "%.1f" % REACH).replace("TILE_DOTS", "%.1f" % TILE).replace("TILES", "%.1f" % TILES).replace("TRACK_ZERO", "%.3f" % Trail.ZERO)
+	sh.code = SHADER.replace("REACH", "%.1f" % REACH).replace("TILE_DOTS", "%.1f" % TILE).replace("TILES", "%.1f" % TILES).replace("TRACK_ZERO", "%.3f" % Trail.ZERO)
 	var lit := m.light_map
 	lit.generate_mipmaps()
 	var gr := m.ground_map
 	gr.generate_mipmaps()
-	var maps := {"heights": ht, "shade": st, "hmap": ImageTexture.create_from_image(m.height_map),
+	var maps := {"hmap": ImageTexture.create_from_image(m.height_map),
 		"lit_map": ImageTexture.create_from_image(lit), "ground_map": ImageTexture.create_from_image(gr),
 		"paint": ImageTexture.create_from_image(Mountain._picture("paint", Image.FORMAT_RGBA8))}
 	_far_mat = _material(sh, maps, false)
@@ -505,8 +464,6 @@ func _material(sh: Shader, maps: Dictionary, fine: bool) -> ShaderMaterial:
 	m.set_shader_parameter("track_span", Trail.SPAN)
 	m.set_shader_parameter("dents", _tex)
 	m.set_shader_parameter("grain", _grain())
-	m.set_shader_parameter("origin", Vector2(course.x0, course.z0))
-	m.set_shader_parameter("size", Vector2(course.nx, course.nz))
 	m.set_shader_parameter("span", SPAN)
 	m.set_shader_parameter("cell", CELL)
 	m.set_shader_parameter("fine", fine)
@@ -656,7 +613,7 @@ func _fresh(column: bool, k: int) -> void:
 
 
 ## The snow's cross-section behind the board at `o` metres outwards (the outside of the turn is +).
-## On the lane's thin layer an arc draws one clean line, cut by the edge (`tip` 0 flat .. 1 on edge);
+## On a run's thin layer an arc draws one clean line, cut by the edge (`tip` 0 flat .. 1 on edge);
 ## a flat board leaves a faint wide print. A slide planes a band as wide as the board stands across its way,
 ## deepest where the edge works and rising to the snow it pushes out. In deep snow (`soft` 1) it is a
 ## single trench with round shoulders.

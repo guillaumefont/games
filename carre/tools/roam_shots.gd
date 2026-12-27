@@ -12,7 +12,7 @@ func _initialize() -> void:
 	root.add_child(g)
 	await process_frame
 	g.set_process(false)
-	g.hud.get_node("Veil").visible = false
+	g.get_node("Veil").visible = false
 	var ro := g.roam
 	ro.learnt = 9
 	var tag := args[1].replace(",", "_").replace(" ", "_")

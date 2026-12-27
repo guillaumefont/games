@@ -7,12 +7,12 @@ func _initialize() -> void:
 	if OS.get_cmdline_user_args().size() > 0:
 		_challenges()
 		return
-	var m := Mountain.new(Course.new())
+	var m := Mountain.new()
 	for p: Dictionary in m.info.pistes:
 		for swing: float in [2.0, 7.0]:
 			var g := Guide.new(p.line)
 			g.swing = swing
-			var r := RoamRider.new(m)
+			var r := Rider.new(m)
 			var a := g.line[0]
 			var way := g.line[1] - a
 			r.put(Vector3(a.x, 0, a.y), atan2(way.x, -way.y), 5.0)
@@ -35,7 +35,6 @@ func _initialize() -> void:
 
 ## Between their own flags, as `Challenges.MARKS` counts: straight down, linked turns, and wide ones.
 func _challenges() -> void:
-	Game.autostart = true
 	var g: Game = load("res://scenes/main.tscn").instantiate()
 	root.add_child(g)
 	await process_frame
@@ -43,7 +42,7 @@ func _challenges() -> void:
 	var ro := g.roam
 	var only := OS.get_cmdline_user_args()          # names, to do just those: -- "Le Stade"
 	for c in ro.tasks.all:
-		if c.kind == Challenges.CROSS or only.size() > 0 and not c.name in only:
+		if only.size() > 0 and not c.name in only:
 			continue
 		var out := []
 		for swing: float in [1.0, 5.0, 10.0]:

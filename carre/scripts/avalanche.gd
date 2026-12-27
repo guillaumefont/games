@@ -88,7 +88,7 @@ func loaded(p: Vector3) -> bool:
 
 
 ## The rider's step on the slope; true when it has just let go.
-func feel(r: RoamRider, dt: float) -> bool:
+func feel(r: Rider, dt: float) -> bool:
 	now += dt
 	strain = maxf(strain - 0.05 * dt, 0.0)
 	if active or r.strain <= 0.0:

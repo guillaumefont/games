@@ -2,7 +2,7 @@ extends SceneTree
 ## One scene of a film of the mountain, a guide at the controls. Each is recorded on its own:
 ##   xvfb-run -a -s "-screen 0 480x960x24" godot --rendering-driver opengl3 --resolution 480x960 --path . \
 ##     --write-movie /tmp/arete.avi --fixed-fps 30 --script tools/roam_film.gd -- arete 12
-## and joined with ffmpeg. Scenes: arete, powder, air, slide, lift, cross, map.
+## and joined with ffmpeg. Scenes: arete, powder, air, slide, lift, map.
 
 var g: Game
 var scene := ""
@@ -19,7 +19,7 @@ func _initialize() -> void:
 	root.add_child(g)
 	await process_frame
 	g.set_process(false)
-	g.hud.get_node("Veil").visible = false
+	g.get_node("Veil").visible = false
 	var ro := g.roam
 	ro.learnt = 9
 	match scene:
@@ -42,16 +42,9 @@ func _initialize() -> void:
 			_way(line, 2.0)
 		"lift":
 			ro.board(ro.resort.lifts[1])
-		"cross":
-			ro.close()
-			g.enter_cross()
-			g.taught = true
-			g.autoplay = Bot.new()
-			g.autoplay.link = 3.0
-			g.autoplay.jumps = true
 		"map":
 			ro.open_map()
-	if ro.state == Roam.RIDE and ro.active and args.size() > 2:
+	if ro.state == Roam.RIDE and args.size() > 2:
 		for i in int(float(args[2]) * 60.0):      # ride a while before the film starts
 			_step(Game.STEP)
 		g.snow.trail.wipe()                       # none of it was drawn
@@ -87,8 +80,5 @@ func _process(dt: float) -> bool:
 	if left <= 0.0 or g == null or not g.is_inside_tree() or g.is_processing():
 		return false
 	t += dt
-	if scene == "cross":
-		g._process(dt)
-	else:
-		_step(dt)
+	_step(dt)
 	return t >= left

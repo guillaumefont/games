@@ -59,7 +59,7 @@ func setup(r: Roam) -> void:
 	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root)
-	var top := roam.game.hud._notch() + 28.0
+	var top := _notch() + 28.0
 
 	_signs = _layer(_draw_signs)
 	_rail = _layer(_draw_rail)
@@ -173,8 +173,8 @@ func setup(r: Roam) -> void:
 		_buttons())
 	foot.add_child(_stance)
 	_update = _small("", false)
-	_update.pressed.connect(func() -> void: roam.game.hud.updater.tap())
-	roam.game.hud.updater.changed.connect(_buttons)
+	_update.pressed.connect(func() -> void: roam.game.updater.tap())
+	roam.game.updater.changed.connect(_buttons)
 	foot.add_child(_update)
 	_pace = UI.label("", 22, 600, UI.SOFT)
 	_pace.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
@@ -216,7 +216,7 @@ func _layer(draw_: Callable) -> Control:
 
 
 func _line(size: int, weight: int) -> Label:
-	var l := Hud._on_snow(UI.label("", size, weight, Color.WHITE))
+	var l := _on_snow(UI.label("", size, weight, Color.WHITE))
 	_root.add_child(l)
 	return l
 
@@ -285,7 +285,7 @@ static func worth(c: Challenges.One, v: float) -> String:
 			return "%.1f m" % v
 		Challenges.PARK:
 			return "%d" % roundi(v)
-	return Hud.clock(v)
+	return clock(v)
 
 
 ## The two things to choose from on the card.
@@ -347,7 +347,7 @@ func result(c: Challenges.One, v: float, medal: int, better: bool, why := "") ->
 
 func _buttons() -> void:
 	_stance.text = "GOOFY" if roam.game.goofy else "REGULAR"
-	_update.text = roam.game.hud.updater.label()
+	_update.text = roam.game.updater.label()
 	_update.visible = Updater.available()
 	var k := roam.game.keen
 	_pace.text = "%d fps, picture %d%%" % [roundi(k.fps), roundi(k.scale * 100.0)] if k.fps > 0.0 else ""
@@ -362,7 +362,7 @@ func show_map(on: bool) -> void:
 	_signs.visible = not on
 	_rail.visible = not on
 	_map_button.text = "RIDE" if on else "MAP"
-	if roam.game.hud and roam.game.hud.updater:
+	if roam.game.updater:
 		_buttons()
 
 
@@ -404,7 +404,7 @@ func refresh(dt: float) -> void:
 	_chase.add_theme_color_override("font_color", Color.WHITE.lerp(Color("ff5b45"), smoothstep(70.0, 15.0, gap)))
 	if on:
 		_map_button.text = "STOP"
-		_clock.text = "%d" % roundi(roam.tasks.score) if on.kind == Challenges.PARK else Hud.clock(roam.tasks.clock).left(-1)
+		_clock.text = "%d" % roundi(roam.tasks.score) if on.kind == Challenges.PARK else clock(roam.tasks.clock).left(-1)
 		if on.kind == Challenges.AIR:
 			_clock.text = "%d m" % roundi(Vector2(roam.rider.pos.x - roam.rider.takeoff.x, roam.rider.pos.z - roam.rider.takeoff.z).length()) if roam.rider.air else "Jump!"
 	elif riding:
@@ -583,11 +583,6 @@ func _draw_map() -> void:
 	var fat := lerpf(1.0, 1.5, inverse_lerp(1.0, Roam.MAP_ZOOM, roam._zoom_now))
 	for l in roam.resort.lifts:
 		_lift(cam.unproject_position(l.bottom), cam.unproject_position(l.top), is_same(l, _chosen), fat)
-	var lane := PackedVector2Array()
-	for s in range(0, int(roam.game.course.finish), 12):
-		lane.append(cam.unproject_position(roam.game.course.centre(s)))
-	_map.draw_polyline(lane, Color.WHITE, 9.0 * fat, true)
-	_map.draw_polyline(lane, Color("e58a1a"), 5.0 * fat, true)
 	var runs := []
 	for p: Dictionary in roam.mountain.info.pistes:
 		var pts := _on_map(p.line, 3)
@@ -619,7 +614,7 @@ func _draw_map() -> void:
 		_map.draw_string(UI.font(800), from, say, HORIZONTAL_ALIGNMENT_CENTER, _map.size.x, 28, UI.INK)
 	_map.draw_style_box(UI.box(Color(UI.PAPER, 0.9), 36), Rect2(_map_button.position, _map_button.size))
 	var font := UI.font(800)
-	var top := roam.game.hud._notch() + 62.0
+	var top := _notch() + 62.0
 	var n := "%d of %d medals" % [roam.tasks.medals(), roam.tasks.all.size() - 1]
 	_map.draw_string_outline(font, Vector2(36, top), n, HORIZONTAL_ALIGNMENT_LEFT, -1, 40, 10, Color(UI.INK, 0.8))
 	_map.draw_string(font, Vector2(36, top), n, HORIZONTAL_ALIGNMENT_LEFT, -1, 40, Color.WHITE)
@@ -677,10 +672,6 @@ func _icon(s: Array, p: Vector2) -> void:
 		Challenges.SLIDE:                                    # snow coming down
 			for q: Vector3 in [Vector3(-7, -6, 3), Vector3(-1, -1, 4.5), Vector3(6, 6, 6), Vector3(-4, 7, 3)]:
 				_map.draw_circle(p + Vector2(q.x, q.y), q.z, white, true, -1.0, true)
-		Challenges.CROSS:                                    # a chequered flag
-			for i in 9:
-				if i % 2 == 0:
-					_map.draw_rect(Rect2(p + Vector2(i % 3 - 1.5, floorf(i / 3.0) - 1.5) * 7.0, Vector2(7, 7)), white)
 
 
 ## Finds each name a place beside its line, clear of the lines, the icons and the other names.
@@ -925,3 +916,23 @@ func _long(line: Array) -> String:
 		far += Vector2(line[i][0], line[i][1]).distance_to(Vector2(line[i + 1][0], line[i + 1][1]))
 	var drop := roam.mountain.on(line[0][0], line[0][1]).y - roam.mountain.on(line[-1][0], line[-1][1]).y
 	return "%.1f km, %d m down" % [far / 1000.0, roundi(drop / 10.0) * 10]
+
+
+static func _on_snow(l: Label) -> Label:
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_color_override("font_outline_color", Color(UI.INK, 0.8))
+	l.add_theme_constant_override("outline_size", 10)
+	return l
+
+
+func _notch() -> float:
+	var safe := DisplayServer.get_display_safe_area()
+	var win := DisplayServer.window_get_size()
+	if not OS.has_feature("mobile") or win.y <= 0:
+		return 0.0
+	return maxf(safe.position.y, 0) * get_viewport().get_visible_rect().size.y / win.y
+
+
+static func clock(t: float) -> String:
+	var c := int(round(t * 100.0))
+	return "%d:%02d.%02d" % [c / 6000, c / 100 % 60, c % 100]

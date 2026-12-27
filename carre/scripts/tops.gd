@@ -8,7 +8,7 @@ const THERE := {"Télésiège du Village": "bar", "Le Sommet": "picnic", "L'Aigu
 const PLACES := {"Télésiège du Village": "L'Épaule", "Téléski du Parc": "Snowpark"}
 const WOOD := Color("8a5733")
 const PLANK := Color("b98a5c")
-const LINKS := [["Les Lames", 676, 182, 652, 164, "lift"], ["Snowboard Cross", -112, 50, -62, 36, "gold"], ["Snowpark", 307, -44, 300, -62, "gold"]]
+const LINKS := [["Les Lames", 676, 182, 652, 164, "lift"], ["Snowpark", 307, -44, 300, -62, "gold"]]
 
 var mountain: Mountain
 var posts := []                       # [name, colour, place]: what leaves from where

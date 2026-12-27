@@ -124,10 +124,6 @@ func from(r: Rider, dt: float, much := 1.0) -> void:
 		burst(r.pos, r.vel * 0.4 + n * 1.5, 14, 1.2, 0.35, 0.8, 0.9)
 	if r.netted > 2.0:
 		burst(r.pos, r.vel * 0.4 + n * 2.0, 24, 2.0, 0.4, 0.9, 0.8)
-	if r.dropped > 0.03:             # diving off the wall
-		burst(r.pos, r.vel * 0.6 + n * 1.6, 1 + int(r.dropped * 12.0), 1.3, 0.35, 0.8, 0.8)
-	if r.pumped > 0.02:
-		burst(r.pos, r.vel * 0.5 + n * 1.2, 1, 1.2, 0.3, 0.7, 0.8)
 	if r.released > 0.15:
 		burst(r.pos, r.vel * 0.45 + n * 2.5 * r.released, int(26 * r.released), 1.6, 0.4, 0.9, 0.85)
 	if r.air:
@@ -141,7 +137,7 @@ func from(r: Rider, dt: float, much := 1.0) -> void:
 	var bite := clampf(absf(r.side) / Rider.GRIP, 0.0, 1.3)
 	var slide := clampf(absf(r.slip) / 0.5, 0.0, 1.0)
 	var out := -signf(r.side)
-	var thin := smoothstep(0.35, 0.12, r.depth())      # less of a cloud, more of a spray, off the groomed lane
+	var thin := smoothstep(0.35, 0.12, r.depth())      # less of a cloud, more of a spray, off the runs
 	var owed: float = _owed.get(r, 0.0) + (1.1 + 5.0 * bite * bite + 3.4 * slide) * pace * dt * 60.0 * much
 	_owed[r] = fmod(owed, 1.0)
 	for i in int(owed):

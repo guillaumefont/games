@@ -1,7 +1,7 @@
 class_name Rails
 extends Node3D
 ## Boxes and rails to slide in the snowpark. A board that comes to the near end more or less in line hops up
-## by itself; so does one that lands on top. `RoamRider._grind` does the sliding.
+## by itself; so does one that lands on top. `Rider._grind` does the sliding.
 
 ## m down the park, m aside (right +), length, height, half the width, kind
 const PLAN := [[104, -4.6, 13, 0.45, 0.34, "Box"], [106, 4.6, 14, 0.55, 0.10, "Rail"], [212, 4.6, 18, 0.45, 0.34, "Box"],

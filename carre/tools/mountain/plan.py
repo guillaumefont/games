@@ -1,5 +1,4 @@
-"""The mountain as drawn by hand. Metres; x right, y up, z towards the top (the cross course runs down
-from (0, 0, 0) to about (0, -360, -1154), and everything else is laid out round it).
+"""The mountain as drawn by hand. Metres; x right, y up, z towards the top; (0, 0, 0) is just under the shoulder.
 
 Lines are lists of (x, z, y). `bake.py` stretches a surface over them, lets water, avalanches and wind work
 on it, then lays the snow and what people built.
@@ -16,7 +15,7 @@ RIDGES = [
 	# the crest: west shoulder, summit, saddle, the needle, east arm
 	[(-2300, -900, 250), (-1900, -100, 330), (-1500, 420, 430), (-1290, 850, 520), (-960, 1190, 570), (-600, 1370, 640), (-180, 1480, 760),
 		(180, 1400, 640), (430, 1290, 590), (720, 1230, 690), (1000, 1010, 560), (1250, 640, 430), (1430, 160, 330), (1650, -500, 220), (1900, -1300, 60)],
-	# the central spur, from the summit down to the shoulder above the cross
+	# the central spur, from the summit down to the shoulder
 	[(-180, 1480, 760), (-120, 1220, 575), (-60, 940, 415), (40, 660, 280), (60, 420, 180), (30, 220, 95)],
 	# a rock rib splitting the west bowl
 	[(-960, 1190, 570), (-880, 900, 400), (-790, 640, 262), (-740, 420, 170)],
@@ -44,6 +43,8 @@ RIDGES = [
 VALLEYS = [
 	# the great bowl under the west crest, its gully, and down through the woods to the village
 	[(-480, 1130, 432), (-440, 860, 285), (-390, 600, 178), (-360, 360, 88), (-370, 100, -8), (-390, -200, -122), (-370, -600, -262), (-330, -1000, -402), (-280, -1350, -500), (-240, -1640, -588)],
+	# the open slope under the shoulder, between the two woods: no run on it, only snow
+	[(0, 0, 0), (0, -90, -34), (43, -162, -57), (21, -230, -81), (16, -299, -104), (48, -376, -130), (47, -466, -159), (-13, -530, -181), (38, -596, -204), (7, -664, -228), (-3, -752, -254), (18, -836, -279), (-3, -920, -307), (-3, -1010, -340), (-3, -1100, -357), (-3, -1154, -360)],
 	# the far west combe
 	[(-1130, 640, 325), (-1080, 300, 178), (-1040, -100, 10), (-1010, -550, -170), (-930, -1050, -380), (-780, -1500, -520), (-560, -1800, -600)],
 	# the couloir side: under the saddle to the frozen lake, then the east valley
@@ -76,7 +77,6 @@ FLATS = [
 # groomed ways between two places, no run of their own: line (x, z, y; None: as the hill), half width
 LINKS = [
 	([(676, 182, 98.4), (652, 164, 88.0), (630, 146, None)], 9),             # from L'Aiguille down to Les Lames
-	([(-112, 50, 1.2), (-62, 36, 0.9), (-14, 14, None)], 7),                 # from the shoulder to the cross's gate
 ]
 
 # groomed runs: name, colour, half width, centre line (heights come from the snow itself, smoothed), what is

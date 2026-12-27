@@ -1,11 +1,10 @@
 """Makes the mountain: python3 tools/mountain/bake.py (needs numpy, scipy, numba, pillow; a few minutes).
 
-Reads plan.py and assets/course.bin (through `godot --script tools/course_dump.gd`, done for you), writes
-assets/mountain/*. Steps: stretch a surface over the hand-drawn lines, roughen it, let water cut it, break
+Reads plan.py, writes assets/mountain/*. Steps: stretch a surface over the hand-drawn lines, roughen it, let water cut it, break
 cliffs out of it; let snow fall, blow and slide; groom the runs and build the jumps; plant trees and rocks;
 and work out the sun's shadows and the light of the sky.
 """
-import json, os, subprocess, sys
+import json, os, sys
 import numpy as np
 from numba import njit, prange
 from scipy import ndimage as nd
@@ -117,16 +116,8 @@ def round_line(line, steps=8):
 FAR0, FARN, FARC = (-6144, -6144), 384, 32.0
 
 
-def course_line():
-	d = np.load(TMP + "/course.npz")
-	return d
-
-
 def stretch():
 	lines = [round_line(l) for l in P.RIDGES + P.VALLEYS]
-	c = course_line()
-	cl = np.stack([c["cx"], -(-c["cz"]), c["cy"]], 1)       # godot's z is ours here: down is -z
-	lines.append(cl[::8])
 	h = None
 	for cell in (128.0, 64.0, 32.0):
 		n = int(FARN * FARC / cell)
@@ -301,7 +292,7 @@ def sample(h, x, z, x0, z0, cell, order=1):
 	return nd.map_coordinates(h, [(np.asarray(z) - z0) / cell, (np.asarray(x) - x0) / cell], order=order, mode="nearest")
 
 
-# --- jumps, as in course.gd
+# --- jumps
 
 def kick(t):
 	H = 0.7
@@ -394,19 +385,8 @@ def route(top, l, half):
 	return m
 
 
-def dump_course():
-	subprocess.run(["godot", "--headless", "--path", ROOT, "--script", "tools/course_dump.gd", "--", TMP], check=True, capture_output=True)
-	meta = json.load(open(TMP + "/course.json"))
-	nx, nz = meta["nx"], meta["nz"]
-	h = np.fromfile(TMP + "/course.f32", "<f4").reshape(nz, nx)
-	shade = np.fromfile(TMP + "/course.f16", "<f2").reshape(nz, nx, 4).astype(np.float32)
-	np.savez(TMP + "/course.npz", h=h, past=shade[:, :, 2], x0=meta["x0"], z0=meta["z0"], cx=meta["cx"], cy=meta["cy"], cz=meta["cz"])
-
-
 def main():
 	fast = "--fast" in sys.argv
-	dump_course()
-	c = course_line()
 	big, lines = stretch()
 	bx, bz = grid(*FAR0, FARC, FARN, FARN)
 	print("stretched")
@@ -422,11 +402,7 @@ def main():
 	for l in lines[:len(P.RIDGES)]:
 		g = np.zeros(h.shape); draw(g, f, l, x4, z4, 4.0)
 	near_ridge = np.exp(-(nd.distance_transform_edt(~f) * 4.0 / 120.0) ** 2)
-	course_past = np.full(h.shape, 1000.0)
-	inside = (X > c["x0"]) & (X < c["x0"] + c["h"].shape[1] - 1) & (Z > c["z0"]) & (Z < c["z0"] + c["h"].shape[0] - 1)
-	course_past[inside] = sample(c["past"], X[inside], Z[inside], float(c["x0"]), float(c["z0"]), 1.0)
-	d_course = nd.distance_transform_edt(course_past > 15) * 4.0
-	calm = smooth(20, 160, d_course)
+	calm = np.ones(h.shape)                      # 0 where the hill is to stay as smooth as it was drawn
 	built = np.ones(h.shape)
 	def flat_at(x, z, r0, r1):
 		return smooth(r0, r1, np.hypot(X - x, Z - z))
@@ -454,7 +430,7 @@ def main():
 	# --- 2 m: cliffs, small rock
 	X, Z = grid(P.X0, P.Z0, P.CELL, P.NX, P.NZ)
 	up = lambda a, o=1: sample(a, X, Z, x4, z4, 4.0, o)
-	calm, alt, d_course, near_ridge = up(calm), up(alt), up(d_course), up(near_ridge)
+	calm, alt, near_ridge = up(calm), up(alt), up(near_ridge)
 	h = up(h, 3)
 	gz, gx = np.gradient(nd.gaussian_filter(h, 6), P.CELL)
 	steep = np.hypot(gx, gz)
@@ -639,14 +615,14 @@ def main():
 		dist, at, total, side = along(l, X, Z, 72)
 		prof = np.interp(at, s, y)
 		w = half * (1 + 0.18 * noise(at, at * 0, 70, 101))
-		k = smooth(w + (22 if kind != "walls" else 54), w - 1, dist) * smooth(15, 34, d_course)
+		k = smooth(w + (22 if kind != "walls" else 54), w - 1, dist)
 		k *= smooth(0.75, 0.05, nd.gaussian_filter(groomed, 2.5))     # not into the other run
 		tilt = np.clip(wide - prof, -9, 9) * (0.25 + 0.6 * smooth(0, w * 1.2, dist)) * (kind != "walls")
 		top = top * (1 - k) + (prof + tilt) * k
 		lane = np.minimum(dist, 99.0) * side
 		for t, aside, high, up_, table_, down_, wide_ in kicks:
 			top += table(at, [t - up_, high, up_, table_, down_]) * smooth(wide_ + 2.4, wide_, np.abs(lane - aside)) * k
-		groomed = np.maximum(groomed, smooth(w + 1.5, w - 1.0, dist) * (d_course > 18))
+		groomed = np.maximum(groomed, smooth(w + 1.5, w - 1.0, dist))
 		info["pistes"].append({"name": name, "color": color, "half": half, "kind": kind, "line": [[round(float(a), 1), round(float(b), 1)] for a, b in l[::3]]})
 		if kind in ("slalom", "giant"):              # gates from side to side of the way straight down
 			step, wide_ = (27.0, 3.2) if kind == "slalom" else (46.0, 5.5)
@@ -695,29 +671,6 @@ def main():
 		info["flats"].append({"line": q.tolist(), "half": half})
 	k = smooth(3.0, -4.0, flat)
 	top = top * (1 - k) + flat_y * k
-	# the cross, exactly, then the hill eased into it
-	cx0, cz0 = float(c["x0"]), float(c["z0"])
-	ch, cp = c["h"], c["past"]
-	inside = (X > cx0 + 1) & (X < cx0 + ch.shape[1] - 2) & (Z > cz0 + 1) & (Z < cz0 + ch.shape[0] - 2)
-	hc = np.zeros(h.shape); pc = np.full(h.shape, 40.0)
-	hc[inside] = sample(ch, X[inside], Z[inside], cx0, cz0, 1.0)
-	pc[inside] = sample(cp, X[inside], Z[inside], cx0, cz0, 1.0)
-	on = pc <= 13.9
-	out_d = nd.distance_transform_edt(~on) * P.CELL
-	# past the built corridor carry its height on along the hill's own slope, fading into the mountain
-	rest = np.where(on, hc - Z * 0.31, 0.0)
-	carry = np.zeros(h.shape); got = np.zeros(h.shape)
-	for sig in (3, 8, 20, 45):
-		m = nd.gaussian_filter(on.astype(float), sig)
-		v = nd.gaussian_filter(rest, sig) / np.maximum(m, 1e-9)
-		t = np.clip(m / 0.02, 0, 1) * (1 - got)
-		carry += v * t; got += t
-	carry = nd.gaussian_filter(carry + (1 - got) * v, 2) + Z * 0.31
-	k = smooth(105, 4, out_d)
-	top = top * (1 - k) + carry * k
-	m = smooth(13.9, 10.0, pc)
-	top = top * (1 - m) + hc * m
-	groomed = np.where(pc < 1.0, 1.0, groomed * smooth(4, 20, out_d + pc))
 	# a drag lift's track: smooth, and a little sunk by all who have been up it
 	for name, a, b in P.DRAGS:
 		dist, at, total, side = along([a, b], X, Z, 30)
@@ -725,7 +678,7 @@ def main():
 		top = top * (1 - k) + (nd.gaussian_filter(top, 5) - 0.12) * k
 		groomed = np.maximum(groomed, smooth(3.6, 2.2, dist))
 	print("built")
-	built = np.maximum(groomed, k)
+	built = groomed
 
 	# --- what the ground is
 	gz, gx = np.gradient(top, P.CELL)
@@ -744,7 +697,7 @@ def main():
 	wood = smooth(line_, line_ - 230, top)
 	patch = fbm(X, Z, 170, 123, 3)
 	wood = np.clip(wood * smooth(-0.10, 0.12, patch), 0, 1)
-	wood *= smooth(0.92, 0.62, steep) * smooth(3, 9, out_d)
+	wood *= smooth(0.92, 0.62, steep)
 	clear = nd.distance_transform_edt(groomed < 0.3) * P.CELL
 	wood *= smooth(5, 14, clear)
 	for name, a, b in P.LIFTS + P.DRAGS:

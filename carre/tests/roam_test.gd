@@ -1,6 +1,6 @@
 extends SceneTree
-## The mountain: that the bake fits the cross and the runs, the ride on each kind of snow, spins, trees, avalanches,
-## lifts, challenges and the way into the cross and out again. Assumes nothing of the pictures.
+## The mountain: that the bake fits the runs, the ride on each kind of snow, spins, trees, avalanches, lifts and
+## challenges. Assumes nothing of the pictures.
 
 const DT := 1.0 / 60.0
 var fails := 0
@@ -33,18 +33,7 @@ func _initialize() -> void:
 
 func _bake() -> void:
 	print("the bake")
-	var c := Course.new()
-	m = Mountain.new(c)
-	var worst := 0.0
-	for i in range(0, int(c.finish), 7):
-		var p := c.centre(i)
-		worst = maxf(worst, absf(m._wide(p.x, p.z) - c.height(p.x, p.z)))
-	check(worst < 0.7, "the mountain is baked round this very course (%.2f m apart at most); if not, run tools/mountain/bake.py" % worst)
-	worst = 0.0
-	for i in range(0, int(c.finish), 5):
-		var p := c.centre(i)
-		worst = maxf(worst, absf(m.height(p.x, p.z) - c.height(p.x, p.z)))
-	check(worst < 0.001, "on the lane the course's own grid rules")
+	m = Mountain.new()
 	check(m.info.pistes.size() == 14 and m.info.lifts.size() == 6, "fourteen runs, six lifts")
 	for p: Dictionary in m.info.pistes:
 		var up := 0.0
@@ -80,8 +69,8 @@ func _bake() -> void:
 		check(m.height(l.top[0], l.top[1]) - m.height(l.bottom[0], l.bottom[1]) > 80.0, "%s goes up" % l.name)
 
 
-func ride(at: Vector2, way: Vector2, v: float, secs: float, steer := 0.0) -> RoamRider:
-	var r := RoamRider.new(m)
+func ride(at: Vector2, way: Vector2, v: float, secs: float, steer := 0.0) -> Rider:
+	var r := Rider.new(m)
 	r.put(Vector3(at.x, 0, at.y), atan2(way.x, -way.y), v)
 	while r.time < secs:
 		r.step(DT, steer)
@@ -93,7 +82,7 @@ func _snow() -> void:
 	var park := Rails.new()
 	park.setup(m)
 	for o in park.all:
-		var j := RoamRider.new(m)
+		var j := Rider.new(m)
 		j.rails = park
 		var at := o.a - Vector3(o.flat.x, 0, o.flat.y) * 5.0
 		j.put(at, atan2(o.flat.x, -o.flat.y), 9.0)
@@ -105,8 +94,9 @@ func _snow() -> void:
 			fell = fell or j.down > 0.0
 		check(far > o.length * 0.85 and not fell, "%s, %d m: slid to its end and landed (%.1f m)" % [o.name, roundi(o.length), far])
 	park.free()
-	var stuck := RoamRider.new(m)
+	var stuck := Rider.new(m)
 	stuck.put(Vector3(-746, 0, 1298), 2.4, 0.3)
+	stuck.scoot = true                    # as with a thumb down
 	for i in 480:
 		stuck.step(DT, 1.0)
 	check(stuck.speed > 2.0, "stopped looking up the hill, thumb held over: off again (%.1f m/s)" % stuck.speed)
@@ -114,7 +104,7 @@ func _snow() -> void:
 		for swing: float in [2.0, 7.0]:
 			var b := Guide.new(p.line)
 			b.swing = swing
-			var r := RoamRider.new(m)
+			var r := Rider.new(m)
 			var way := b.line[1] - b.line[0]
 			r.put(Vector3(b.line[0].x, 0, b.line[0].y), atan2(way.x, -way.y), 5.0)
 			r.scoot = true                    # as with a thumb down: they shuffle along where it is flat
@@ -126,16 +116,16 @@ func _snow() -> void:
 	# the same slope, the same speed: what the snow itself takes away
 	var loss := {}
 	for kind in ["piste", "deep", "ice", "rock"]:
-		var r := RoamRider.new(m)
+		var r := Rider.new(m)
 		r.put(Vector3(-400, 0, 700), 0.0, 9.0)
 		r.speed = 9.0
 		r.snow = {"piste": Color(0, 0, 1, 0), "deep": Color(0, 1, 0, 0), "ice": Color(0, 0, 0, 0.8), "rock": Color(1, 0, 0, 0)}[kind]
 		r._ride(DT)
 		loss[kind] = r.speed
 	check(loss.deep < loss.piste and loss.rock < loss.deep and loss.ice >= loss.piste, "deep snow is slower than a run, rock slower still, ice is not")
-	var a := RoamRider.new(m)
+	var a := Rider.new(m)
 	a.put(Vector3(0, 0, 60), 0.0, 0.0)
-	check(a.depth() >= 0.09 and a.depth() <= RoamRider.DEEP, "the board sinks %.2f m by the cross's gate" % a.depth())
+	check(a.depth() >= 0.09 and a.depth() <= Rider.DEEP, "the board sinks %.2f m under the shoulder" % a.depth())
 
 
 func _air() -> void:
@@ -143,7 +133,7 @@ func _air() -> void:
 	var park: Array = m.info.park.line
 	var ends := []
 	for twist: float in [0.0, 0.0, 1.0]:
-		var r := RoamRider.new(m)
+		var r := Rider.new(m)
 		r.put(Vector3(park[0][0], 0, park[0][1]), 0.0, 14.0)
 		var flown := Vector3.ZERO
 		var steer := 0.9 if ends.size() == 1 else 0.0
@@ -162,7 +152,7 @@ func _air() -> void:
 
 
 	# a lifted thumb on plain snow, and at a kicker
-	var flat := RoamRider.new(m)
+	var flat := Rider.new(m)
 	flat.put(Vector3(-190, 0, -290), PI, 0.0)
 	var high := 0.0
 	flat.put(Vector3(m.info.pistes[2].line[60][0], 0, m.info.pistes[2].line[60][1]), 0.0, 12.0)
@@ -176,7 +166,7 @@ func _air() -> void:
 	var over := [0.0, 0.0]
 	for k in 2:
 		for l: Array in lips:
-			var r := RoamRider.new(m)
+			var r := Rider.new(m)
 			var from := Vector2(l[0], l[1]) - Vector2(l[2], l[3]) * 25.0
 			r.put(Vector3(from.x, 0, from.y), atan2(l[2], -l[3]), 18.0)
 			var popped := false
@@ -190,7 +180,7 @@ func _air() -> void:
 	check(over[0] > 0.3 and over[1] > over[0] * 1.5, "riding over them flies %.1f s, with the thumb lifted %.1f s" % over)
 	# round every way, and back on their feet
 	for ask: Vector2 in [Vector2(0, 1), Vector2(0, -1), Vector2(1, 0), Vector2(-1, -1)]:
-		var r := RoamRider.new(m)
+		var r := Rider.new(m)
 		var way := m.info.big_air.line as Array
 		r.put(Vector3(way[0][0], 0, way[0][1] - 20.0), 0.0, 22.0)
 		var done := []
@@ -201,7 +191,7 @@ func _air() -> void:
 			if r.landed_air > 0.8:
 				done = [r.landed_flip, r.landed_spin, r.down]
 		check(done.size() == 3 and done[2] == 0.0 and signf(done[0]) == ask.y and signf(done[1]) == ask.x, "thumb held over in the air %s: %s" % [ask, done])
-	var small := RoamRider.new(m)
+	var small := Rider.new(m)
 	small.put(Vector3(m.info.pistes[2].line[60][0], 0, m.info.pistes[2].line[60][1]), 0.0, 8.0)
 	small.step(DT, 0.0, true)
 	while small.air:
@@ -220,7 +210,7 @@ func _things() -> void:
 		var from := t - fall * 5.0
 		if m.stands(from.x, from.y, 3.0) != Vector3.INF:
 			continue
-		var r := RoamRider.new(m)
+		var r := Rider.new(m)
 		r.put(Vector3(from.x, 0, from.y), atan2(fall.x, -fall.y), 12.0)
 		while r.time < 1.5 and r.hit == "":
 			r.step(DT, 0.0)
@@ -281,8 +271,9 @@ func _game() -> void:
 	await process_frame
 	g.set_process(false)
 	var ro := g.roam
-	check(ro.active and ro.state == Roam.RIDE, "opens on the mountain, no menu")
+	check(ro.state == Roam.RIDE, "opens on the mountain, no menu")
 	check(ro.rider.pos.y > 700.0, "at the top")
+	check(not ro.tasks.all.any(func(c: Challenges.One) -> bool: return "Cross" in c.name), "no cross on it")
 	check(ro.hud._say() != "", "and says what to do first: " + ro.hud._say())
 	var at := ro.rider.pos
 	for i in 180:
@@ -317,7 +308,7 @@ func _game() -> void:
 		t += DT
 		began = began or ro.tasks.on == c
 	check(began, "riding through the flags starts the clock")
-	check(c.best > 30.0 and c.medal >= 0, "home in %s: %s" % [Hud.clock(c.best), Challenges.NAMES[c.medal]])
+	check(c.best > 30.0 and c.medal >= 0, "home in %s: %s" % [RoamHud.clock(c.best), Challenges.NAMES[c.medal]])
 	g._save()
 	var best := c.best
 	c.best = 0.0
@@ -500,21 +491,6 @@ func _game() -> void:
 	ro.drop(Vector2(kept.x + 10.0, kept.z), 0.0, 3.0)
 	ro.step()
 	check(ro.marker == Vector3.INF, "come to it: it is gone")
-
-	# the cross and back
-	ro.drop(Vector2(0, 30), 0.0, 6.0)
-	ro.autoplay = Guide.new([[0, 40], [0, 20], [0, 0], [0, -30]])
-	t = 0.0
-	while t < 20.0 and ro.active:
-		g._process(DT)
-		t += DT
-	check(not ro.active and g.state == Game.WAIT and g.hud.root.visible, "through the cross's flags: at its gate")
-	g.leave_cross()
-	check(ro.active and not g.hud.root.visible and m.on(ro.rider.pos.x, ro.rider.pos.z).distance_to(ro.rider.pos) < 0.5, "BACK TO THE MOUNTAIN")
-	ro.autoplay = null
-	for i in 120:
-		g._process(DT)
-	check(ro.active, "and not straight back in")
 
 	# the edge
 	ro.drop(Vector2(m.origin.x + 40.0, 0), -PI * 0.5, 10.0)

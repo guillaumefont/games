@@ -301,20 +301,20 @@ func pose(r: Rider, at: Vector3, dt: float) -> void:
 	_t += dt
 	_seated = 0.0
 	var n := r.normal()
-	var over := r.pos.y - r.course.height(r.pos.x, r.pos.z)
+	var over := r.pos.y - r.mountain.height(r.pos.x, r.pos.z)
 	if r.air:
 		# the board along the flight, and along the snow by the time it is near it
 		var on := r.pos + r.vel * 0.25
 		var way := r.vel.normalized()
 		var flat := way.cross(Vector3.UP).normalized()
-		n = flat.cross(way).normalized().lerp(r.course.normal(on.x, on.z), 1.0 - 0.6 * smoothstep(0.3, 1.6, over)).normalized()
+		n = flat.cross(way).normalized().lerp(r.mountain.normal(on.x, on.z), 1.0 - 0.6 * smoothstep(0.3, 1.6, over)).normalized()
 	_up = _up.lerp(n, 1.0 - exp(-(5.0 if r.air else 16.0) * dt)).normalized()
 	var h := r.heading()
 	var fwd := Vector3(sin(h), 0, -cos(h))
 	fwd = (fwd - _up * fwd.dot(_up)).normalized()
 	var right := fwd.cross(_up).normalized()     # x = -right, so +z looks along the board
 	global_transform = Transform3D(Basis(-right, right.cross(fwd), fwd), at)
-	if r is RoamRider and r.air and r.flip != 0.0:
+	if r.air and r.flip != 0.0:
 		# head over heels about the middle of the body, across the way they fly
 		var over_ := Vector3(cos(r.dir), 0, sin(r.dir))
 		var mid := at + _up * 0.85
@@ -334,16 +334,12 @@ func pose(r: Rider, at: Vector3, dt: float) -> void:
 	var falling := r.air and r.vel.y < 0.0 and over < 1.1 and r.air_time > 0.3
 	_tuck = move_toward(_tuck, 1.0 if r.air and r.air_time > 0.12 and not falling else 0.0, dt * (3.0 if r.air else 6.0))
 	var want_c := 0.52 + clampf(r.speed / 28.0, 0.0, 1.0) * 0.2 + clampf(r.load - 1.0, -0.6, 1.0) * 0.22 - r.released * 0.4
-	if r.course.roller_at(r.s) >= 0 and not r.air:
-		# the knees fold over the top of a roller, and push the board down its back
-		want_c = 0.45 + 0.5 * clampf(r.course.bumps(r.s), 0.0, 1.0) - r.press * 0.4
-	else:
-		want_c += r.press * 0.35
+	want_c += r.press * 0.35
 	if r.air:
 		want_c = 0.92 if _spring < 0.6 else 0.15
 		if falling:
 			want_c = 0.38
-		if r is RoamRider and absf(r.flip_v) > 3.0:
+		if absf(r.flip_v) > 3.0:
 			want_c = 1.0                                    # tucked up small to come round
 	want_c = clampf(want_c + _squash * 0.6, 0.0, 1.1)
 	_crouch = lerpf(_crouch, want_c, 1.0 - exp(-(16.0 if _squash > 0.0 or _spring > 0.0 else 7.0) * dt))
