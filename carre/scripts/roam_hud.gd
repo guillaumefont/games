@@ -615,7 +615,7 @@ func _draw_map() -> void:
 	_map.draw_style_box(UI.box(Color(UI.PAPER, 0.9), 36), Rect2(_map_button.position, _map_button.size))
 	var font := UI.font(800)
 	var top := _notch() + 62.0
-	var n := "%d of %d medals" % [roam.tasks.medals(), roam.tasks.all.size() - 1]
+	var n := "%d of %d medals" % [roam.tasks.medals(), roam.tasks.all.size()]
 	_map.draw_string_outline(font, Vector2(36, top), n, HORIZONTAL_ALIGNMENT_LEFT, -1, 40, 10, Color(UI.INK, 0.8))
 	_map.draw_string(font, Vector2(36, top), n, HORIZONTAL_ALIGNMENT_LEFT, -1, 40, Color.WHITE)
 	n = "%d of %d restaurants" % [roam.huts.seen(), roam.huts.all.size()]
