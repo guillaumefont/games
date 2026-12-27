@@ -671,6 +671,8 @@ def main():
 	bare = np.clip(smooth(0.55, 0.12, depth), 0, 1) * smooth(0.55, 0.85, steep)
 	bare = np.maximum(bare, smooth(1.15, 1.5, steep + 0.18 * noise(X, Z, 6, 111)))
 	bare *= smooth(0.5, 0.0, built) * (1 - lake)
+	# the day's first metres, from the top of the summit lift to the first run, are on snow
+	bare *= smooth(34, 58, np.hypot(X + 150, Z - 1432))
 	powder = smooth(0.2, 1.6, depth) * smooth(0.95, 0.6, steep) * (0.55 + 0.45 * smooth(-0.1, 0.5, lee))
 	icy = near_ridge * alt * smooth(0.15, -0.25, lee)
 	powder = np.clip(powder * (1 - 0.8 * icy), 0, 1) * (1 - groomed) * (1 - lake)

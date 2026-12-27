@@ -250,6 +250,11 @@ void fragment() {
 	snow = mix(snow, pond, lake * smoothstep(-0.16, 0.10, a3.y + a4.x * 1.4) * (1.0 - heap));
 	vec3 stone = mix(vec3(0.235, 0.215, 0.215), vec3(0.42, 0.375, 0.34), clamp(0.5 + layer * 1.6 + r2.x * 0.8, 0.0, 1.0));
 	stone = mix(stone, vec3(0.50, 0.42, 0.33), smoothstep(0.05, 0.3, r1.y) * 0.35);
+	if (rock > 0.0 && dist < 70.0) {       // close by, cracks and grit
+		vec2 r3 = texture(grain, at.xz * vec2(0.83, 0.61) + r1).rg - 0.5;
+		float crackle = smoothstep(0.10, 0.0, abs(r2.y + r3.x * 0.35));
+		stone *= 1.0 + (r3.y * 1.5 - crackle * 0.45) * (1.0 - smoothstep(25.0, 70.0, dist));
+	}
 	// across the valley a wood is dark ground between the trees
 	if (dist > 500.0) {
 		float forest = smoothstep(0.25, 0.75, texture(woods, (at.xz - woods_at.xy) / woods_at.z).r + a3.x * 0.5);

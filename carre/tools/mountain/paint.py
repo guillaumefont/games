@@ -9,6 +9,7 @@ from PIL import Image
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "assets", "mountain")
 DOTS = 12.0            # m from one to the next
+GAP = 2 * np.pi / 3     # between two dots, also when the snow shader doubles them close by
 INK = {"blue": 0.2, "red": 0.5, "black": 0.8}
 
 
@@ -42,7 +43,7 @@ def paint():
 			w = np.s_[j0:j1, i0:i1]
 			near = r < best[w]
 			best[w] = np.where(near, r, best[w])
-			s[w] = np.where(near, np.where(past, np.pi / k, d0 + t), s[w])
+			s[w] = np.where(near, np.where(past, GAP / k, d0 + t), s[w])
 		mine = np.clip(half - best, -4, 4)
 		over = mine > inside
 		inside[over] = mine[over]
@@ -89,7 +90,7 @@ def lane(p, m, inside, turn, ink):
 		r = np.hypot(dx - t * u[0], dz - t * u[1])
 		near = r < best
 		best = np.where(near, r, best)
-		s = np.where(near, np.where(past, np.pi / k, d0 + t), s)
+		s = np.where(near, np.where(past, GAP / k, d0 + t), s)
 	w = np.s_[j0:j1, i0:i1]
 	mine = np.clip(best - half, -4, 4)            # counted the other way, so that the sum of both never jumps over 0
 	over = mine < inside[w]
