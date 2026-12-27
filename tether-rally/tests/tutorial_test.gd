@@ -8,6 +8,24 @@ const Defs = preload("res://scripts/track_defs.gd")
 const Tutorial = preload("res://scripts/tutorial.gd")
 const UI = preload("res://scripts/ui.gd")
 
+# the AI's best flying lap on the plain tutorial track, over a few seeds
+func _best_lap() -> float:
+	var best := -1.0
+	for sd in [1, 2, 3, 4, 5, 6]:
+		seed(sd)
+		var race := Race.new(TrackData.new(Defs.TUTORIAL, "standard"), "trial", 1)
+		race.laps_total = 4
+		var c = race.cars[0]
+		while race.clock < 120.0 and not c.finished:
+			race.ai_think(c)
+			race.inputs[0]["held"] = c.hook >= 0
+			race.update(1.0 / 60.0)
+			for e in race.events:
+				if e["t"] == "lap" and c.lap > 2 and (best < 0.0 or e["lt"] < best):
+					best = e["lt"]
+			race.events.clear()
+	return best
+
 func _init() -> void:
 	var bad := 0
 	var tr := TrackData.new(Defs.TUTORIAL, "standard")
@@ -52,14 +70,14 @@ func _init() -> void:
 		bad += 1
 		printerr("AI needed %d tries at the target" % tut.tries)
 	# the target is REF_LAP x TARGET_K: REF_LAP must still be what the AI laps (it stayed at the
-	# old 10.0 after the swing boost went, making the target tighter than meant)
-	# (its best flying lap: a lap with a wall touch costs a few tenths since walls hurt again,
-	# 2026-12-14, and which lap the AI brushes a wall on differs between machines)
-	if laps.size() >= 2:
-		var best: float = laps.slice(1).min()
-		if absf(best - tut.REF_LAP) > tut.REF_LAP * 0.05:
-			bad += 1
-			printerr("REF_LAP %.2f is off the AI's best lap %.2f" % [tut.REF_LAP, best])
+	# old 10.0 after the swing boost went, making the target tighter than meant). Its best
+	# flying lap on the plain tutorial track over a few seeds: the AI brushes a wall on almost
+	# every lap there, and since a wall hit almost stops the car (2026-12-27) one lap of the
+	# tutorial run alone swings by a second or more
+	var best := _best_lap()
+	if best < 0.0 or absf(best - tut.REF_LAP) > tut.REF_LAP * 0.05:
+		bad += 1
+		printerr("REF_LAP %.2f is off the AI's best lap %.2f" % [tut.REF_LAP, best])
 	# loading tips show in every world: no "ice" outside the snow (the slide after letting go
 	# was "on the ice" in the dunes too)
 	for tip: String in UI.TIPS:

@@ -64,8 +64,8 @@ func _init() -> void:
 	check(lv.size() == 3 and Difficulty.NAMES == ["EASY", "NORMAL", "HARD"], "three levels: Easy, Normal, Hard")
 	check(Settings.DEFAULTS["difficulty"] == Difficulty.NORMAL, "Normal by default")
 	var h: Dictionary = lv[Difficulty.HARD]
-	check(h["keep"] == Race.WALL_KEEP and h["headon"] == Race.WALL_HEADON and h["graze"] == Race.WALL_GRAZE and h["scrape"] == Race.SCRAPE_DRAG,
-		"Hard walls are the 2026-12-14 tuning")
+	check(h["keep"] == Race.WALL_KEEP and h["graze"] == Race.WALL_GRAZE and h["scrape"] == Race.SCRAPE_DRAG,
+		"Hard walls are race.gd's defaults")
 	check(h["pace"] == 0.0 and h["aim"] == 1.0 and h["blunder"] == 1.0 and h["block"] == 1.0, "Hard rivals are Rivals.TIERS as they are")
 	var r0 := Race.new(TrackData.new(Defs.TRACKS[0], "standard"), "race", 1)
 	check(r0.difficulty == Difficulty.HARD and r0.wall_keep == Race.WALL_KEEP, "a race built without a level is Hard (tests, tools)")

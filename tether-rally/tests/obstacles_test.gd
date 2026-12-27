@@ -4,12 +4,16 @@ extends SceneTree
 # touches a post on a lap where it has not bumped a wall yet (a clean line never meets a
 # post; a lap already gone wide may), and every track has posts. Seeds 1000-1002 are the
 # medal runs. The AI bumps walls a lot on some tracks (Arch) and its line is chaotic, so
-# runs drift apart between machines after a bump: only pre-bump hits are counted.
+# runs drift apart between machines after a bump: only pre-bump hits are counted. Since a
+# wall hit almost stops the car (2026-12-27), a bump just before the line also leaves the
+# next lap starting slow and off its line, so a lap begun within BUMP_CARRY s of a bump
+# counts as bumped too.
 # Rerun tools/gen_obstacles.gd if this fails after a layout change. RUNS=<n> drives more
 # runs per track.
 const TrackData = preload("res://scripts/track.gd")
 const Race = preload("res://scripts/race.gd")
 const Defs = preload("res://scripts/track_defs.gd")
+const BUMP_CARRY := 3.0
 
 func _init() -> void:
 	var bad := 0
@@ -31,6 +35,7 @@ func _init() -> void:
 			var c = race.cars[0]
 			var dt := 1.0 / 60.0
 			var lap_clean := true
+			var last_bump := -100.0
 			while race.clock < 400.0 and not c.finished:
 				race.ai_think(c)
 				race.inputs[0]["held"] = c.hook >= 0
@@ -39,6 +44,7 @@ func _init() -> void:
 				for e in race.events:
 					if e["t"] == "wall":
 						lap_clean = false
+						last_bump = race.clock
 					elif e["t"] == "post":
 						if lap_clean:
 							clean_hits += 1
@@ -47,7 +53,7 @@ func _init() -> void:
 							dirty_hits += 1
 				race.events.clear()
 				if c.lap != lap0:
-					lap_clean = true
+					lap_clean = race.clock - last_bump > BUMP_CARRY
 			if not c.finished:
 				bad += 1
 		bad += clean_hits
