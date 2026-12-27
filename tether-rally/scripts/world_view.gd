@@ -3759,6 +3759,7 @@ func _make_car(col: Color, ghost := false, look := {}, ghost_col := COL_CHALK) -
 		var k := { "top": top, "low": low, "glass": glass, "dark": paint(Color("#1d2229"), 0.6),
 			"steel": steel, "lamp": mat(Color("#fff4c8"), true), "tail": mat(Color("#ff4a3a"), false, 1.2) }
 		var vid := body_id(look, String(th["kit"]))
+		root.set_meta("vid", vid)
 		_wheels_seen.clear()
 		_cc_stripes = String(look.get("livery", "none")) == "stripes" or OS.get_environment("PROTO_STRIPES") != ""
 		_cc_accent = soft_col(look.get("accent", Color("#f6f3ec"))) if look.has("accent") else Color("#f6f3ec")
@@ -4711,7 +4712,8 @@ func setup_cars(race: Race, has_ghost: bool, looks := {}, has_gold := false) -> 
 			root.add_child(marker)
 		car_nodes.append({ "root": root, "body": root.get_meta("body"), "chassis": root.get_meta("chassis"), "tether": tether, "marker": marker,
 			"roll": 0.0, "roll_v": 0.0, "pitch": 0.0, "pitch_v": 0.0, "heave": 0.0, "heave_v": 0.0,
-			"slope": 0.0, "was_air": false, "prev_vel": c.vel })
+			"slope": 0.0, "was_air": false, "prev_vel": c.vel, "acc": Vector2.ZERO,
+			"heft": heft(String(root.get_meta("vid", ""))) })
 	if has_ghost:
 		ghost_node = _make_car(COL_CHALK, true)
 		ghost_node.visible = false
@@ -4940,33 +4942,71 @@ func prewarm_end() -> void:
 			n.visible = false
 	_warm_nodes = []
 
-# Visual suspension (gameplay physics untouched). The chassis follows the road slope;
-# the body sits on springs: it rolls out of the swing and the drift, squats when
-# accelerating, dives when slowed, and bounces on landings and wall hits.
-const SUSP_K := 140.0      # spring stiffness (1/s^2)
-const SUSP_C := 13.0       # damping (1/s): a little under critical, so it settles with one wobble
-const ROLL_PER_ACC := 6.5e-5
-const PITCH_PER_ACC := 5.0e-5
+# Visual suspension (gameplay physics untouched). The chassis (wheels) follows the road
+# slope; the body sits on springs above it: it rolls out of the swing and the drift, squats
+# when accelerating, dives when slowed, and bounces on landings. Weight (Guillaume,
+# 2026-12-27: "Give me weight to the cars") comes from each vehicle's own heft: a heavy
+# one is sprung softer and slower, so its body takes a moment to lean into a bend, leans
+# further, swings back past level when the rope lets go and settles over a couple of
+# wobbles; a light one answers quickly and settles at once. Knocks (a wall, a post, the rope
+# snapping taut) kick the body as a blow rather than a lean: the heavier the car, the
+# smaller the kick but the longer it rings. The camera never follows any of this.
+const SUSP_W := 8.6          # body natural frequency (rad/s) of a heft 1 vehicle
+const SUSP_ZETA := 0.42      # damping ratio of a heft 1 vehicle: settles after one visible swing back
+const ROLL_PER_ACC := 6.5e-5 # body roll (rad) per unit of side acceleration, before saturation
+const PITCH_PER_ACC := 6.0e-5
+const ROLL_MAX := 0.15       # the roll saturates smoothly towards this (no flat clamp)
+const PITCH_MAX := 0.1
+const ACC_SMOOTH := 0.05     # s: the body feels the forces through tyres and springs
+const KICK_ACC := 4500.0     # frame accelerations beyond this are knocks, not leans
+const KICK_ROLL := 0.0016    # roll rate (rad/s) per unit of knock speed change
+const KICK_PITCH := 0.0012
+const KICK_HEAVE := 0.18
+# heft by vehicle: 1 is the pickup. Sets the spring (frequency ~ 1/sqrt(heft)), the
+# damping (heavier floats a little more), how far it leans and how hard knocks kick it.
+const HEFT := { "sled": 0.6, "buggy": 0.6, "bug": 0.7, "rally": 0.8, "jeep": 0.9, "pickup": 1.0,
+	"van": 1.2, "crawler": 1.2, "monster": 1.3, "snowcat": 1.5, "hauler": 1.5, "expedition": 1.5 }
+
+static func heft(vid: String) -> float:
+	return float(HEFT.get(vid, 1.0))
 
 func _spring(cn: Dictionary, key: String, target: float, dt: float) -> float:
+	var m: float = cn.get("heft", 1.0)
+	var w := SUSP_W / sqrt(m)
+	var z := SUSP_ZETA * (1.15 - 0.15 * m)
 	var x: float = cn[key]
 	var v: float = cn[key + "_v"]
-	v += (SUSP_K * (target - x) - SUSP_C * v) * dt
-	x += v * dt
+	# two half steps keep a stiff light car stable on a slow frame
+	for i in 2:
+		v += (w * w * (target - x) - 2.0 * z * w * v) * dt * 0.5
+		x += v * dt * 0.5
 	cn[key] = x
 	cn[key + "_v"] = v
 	return x
+
+# a lean that grows with the force and eases into its limit
+static func _soft(x: float, lim: float) -> float:
+	return lim * tanh(x / lim)
 
 func _suspension(c, cn: Dictionary, dt: float) -> void:
 	if dt <= 0.0:
 		return
 	var body: Node3D = cn["body"]
 	var chassis: Node3D = cn["chassis"]
+	var m: float = cn.get("heft", 1.0)
 	var hd := Vector2.from_angle(c.h)
-	var acc: Vector2 = (c.vel - cn["prev_vel"]) / dt
+	var side := TrackData.perp(hd)
+	var dv: Vector2 = c.vel - cn["prev_vel"]
 	cn["prev_vel"] = c.vel
-	var a_fwd := acc.dot(hd)
-	var a_side := acc.dot(TrackData.perp(hd))
+	# split the frame's speed change into a steady force (the lean) and a knock (the kick)
+	var acc := dv / dt
+	var kick := Vector2.ZERO
+	if acc.length() > KICK_ACC and c.fall <= 0.0:
+		kick = dv - acc.limit_length(KICK_ACC) * dt
+		acc = acc.limit_length(KICK_ACC)
+	cn["acc"] = (cn["acc"] as Vector2).lerp(acc, 1.0 - exp(-dt / ACC_SMOOTH))
+	var a_fwd: float = cn["acc"].dot(hd)
+	var a_side: float = cn["acc"].dot(side)
 	# road slope under the car, signed along the car's heading
 	var dir_sign := 1.0
 	var td: Vector2 = track.seg_dir[c.seg]
@@ -4978,20 +5018,28 @@ func _suspension(c, cn: Dictionary, dt: float) -> void:
 		slope = lerpf(0.2, -0.16, 1.0 - c.air / c.air_max)  # nose up off the ramp, down for the landing
 	cn["slope"] = lerpf(cn["slope"], slope, minf(1.0, dt * 12.0))
 	chassis.rotation = Vector3(0, 0, cn["slope"])
-	# landing and wall knocks
+	# landings: the body drops onto its springs, deeper and longer the heavier it is
 	var airborne: bool = c.air > 0.0
 	if cn["was_air"] and not airborne:
-		cn["heave_v"] -= 260.0
-		cn["pitch_v"] -= 1.6
+		cn["heave_v"] -= 230.0 * sqrt(m)
+		cn["pitch_v"] -= 1.4 * sqrt(m)
 	cn["was_air"] = airborne
-	var roll_t := clampf(-a_side * ROLL_PER_ACC, -0.16, 0.16)
-	var pitch_t := clampf(a_fwd * PITCH_PER_ACC, -0.12, 0.12)
+	if kick != Vector2.ZERO and not airborne:
+		var ks := clampf(kick.length(), 0.0, 600.0) / kick.length() / sqrt(m)
+		cn["roll_v"] -= kick.dot(side) * ks * KICK_ROLL
+		cn["pitch_v"] += kick.dot(hd) * ks * KICK_PITCH
+		cn["heave_v"] -= kick.length() * ks * KICK_HEAVE
+	var lean := 0.75 + 0.25 * m
+	var roll_t := _soft(-a_side * ROLL_PER_ACC * lean, ROLL_MAX * lean)
+	var pitch_t := _soft(a_fwd * PITCH_PER_ACC * lean, PITCH_MAX * lean)
 	if airborne:
 		roll_t = 0.0
 		pitch_t = 0.0
-	var roll := _spring(cn, "roll", roll_t, dt)
-	var pitch := _spring(cn, "pitch", pitch_t, dt)
+	var roll := clampf(_spring(cn, "roll", roll_t, dt), -0.3, 0.3)
+	var pitch := clampf(_spring(cn, "pitch", pitch_t, dt), -0.2, 0.2)
 	var heave := _spring(cn, "heave", 0.0, dt)
+	cn["roll"] = roll
+	cn["pitch"] = pitch
 	body.rotation = Vector3(roll, 0, pitch)
 	body.position = Vector3(0, clampf(heave, -10.0, 10.0) * U, 0)
 
