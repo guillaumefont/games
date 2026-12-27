@@ -62,6 +62,8 @@ What Guillaume asked for, mostly on a voice call:
   (`enter_mountain`, `enter_cross`, `leave_cross`). `Game.autostart = false` opens at the cross's gate, for its own tests.
 - `scripts/avalanche.gd`: 380 lumps with friction, drag and crowding, each drawn three times, and its own cloud. `loaded` says where it
   can start.
+- Never fill a MultiMesh anew every frame for something that must be seen: on Guillaume's Android phone it kept showing its
+  first contents (build 1013, ground missing). `snow.gd` moves a pool of instances instead.
 - `scripts/snow.gd` draws the mountain: blocks chosen by distance (`look`), a fine mesh with the dents round the rider, `Trail` for older
   lines. `woods.gd`: trees three times over, their shadows from the simpler ones (full trees in the shadow pass doubled the frame).
 - `scripts/challenges.gd`, `resort.gd` (lifts, poles, village), `roam_hud.gd`, `guide.gd` (rides a line: others, tests, films).

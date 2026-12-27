@@ -247,6 +247,21 @@ func _game() -> void:
 		ro.step()
 	check(ro.tasks.on == null, "far from the run for a while: given up")
 
+	# all the ground in view is drawn, whichever way the camera turned since the start
+	ro.drop(Roam.HOME, 0.6)
+	ro.autoplay = Guide.new([[-150, 1440], [-130, 1424], [-85, 1385], [-60, 1300], [-60, 1180]])
+	var bare := 0
+	var seen := 0
+	for i in 900:
+		ro.frame(DT)
+		if i % 60 == 0:
+			for z in range(int(m.origin.y) + 20, int(m.origin.y) + m.size.y * 2, 48):
+				for x in range(int(m.origin.x) + 20, int(m.origin.x) + m.size.x * 2, 48):
+					if g.cam.is_position_in_frustum(m.on(x, z)):
+						seen += 1
+						bare += 0 if g.snow.covers(x, z) else 1
+	check(seen > 1000 and bare == 0, "no hole in the mountain (%d of %d places bare)" % [bare, seen])
+
 	# a lift
 	var l := ro.resort.lifts[1]
 	ro.drop(Vector2(l.bottom.x, l.bottom.z + 30.0), 0.0, 6.0)

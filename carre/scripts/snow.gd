@@ -244,12 +244,13 @@ void light() {
 const REACH := 230.0                   # the finest blocks (2 m cells) go this far, each coarser size twice as far
 const BLOCK := 32.0
 const LEVELS := 5
-const MOST := 700                      # blocks drawn at once
+const TIP := 0.8                       # a line in the snow starts and ends in a point this long
 
 var mountain: Mountain
 var trail: Trail
-var _blocks: MultiMesh
-var _buffer := PackedFloat32Array()
+var _mesh: ArrayMesh
+var _pool: Array[RID] = []             # one instance per block on screen, reused from frame to frame
+var _holds: Array[Vector3] = []        # where each of them stands: x, size of a cell, z
 var _shown := 0
 var _bounds: Array[PackedVector2Array] = []      # lowest and highest of every block, per level
 var _planes: Array[Plane] = []
@@ -264,6 +265,7 @@ var _bytes: Image
 var _tex: ImageTexture
 var _cell := Vector2i(1 << 30, 0)      # the map's middle, in cells
 var _last := {}                        # rider -> where their trench ended
+var _way := {}                         # rider -> which way it was going, none before its first piece
 var _dirty := true
 var _lumps := FastNoiseLite.new()
 
@@ -306,7 +308,9 @@ func setup(c: Course, m: Mountain) -> void:
 
 
 ## The mountain is drawn in blocks of 16 x 16 cells, from 2 m cells near the camera to 32 m ones far off:
-## one mesh, one draw call, the shader lifts it to the ground.
+## one mesh, moved about, the shader lifts it to the ground. Each block is an instance of its own and not
+## an entry in a MultiMesh: on Guillaume's phone a MultiMesh filled anew every frame kept showing its first
+## contents, so the ground was missing wherever the first view had not looked.
 func _make_blocks() -> void:
 	var place := PackedVector3Array()
 	var index := PackedInt32Array()
@@ -321,19 +325,9 @@ func _make_blocks() -> void:
 	a.resize(Mesh.ARRAY_MAX)
 	a[Mesh.ARRAY_VERTEX] = place
 	a[Mesh.ARRAY_INDEX] = index
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
-	_blocks = MultiMesh.new()
-	_blocks.transform_format = MultiMesh.TRANSFORM_3D
-	_blocks.mesh = mesh
-	_blocks.instance_count = MOST
-	_buffer.resize(MOST * 12)
-	var mi := MultiMeshInstance3D.new()
-	mi.multimesh = _blocks
-	mi.material_override = _far_mat
-	mi.custom_aabb = AABB(Vector3(-9000, -3000, -9000), Vector3(18000, 6000, 18000))
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mi)
+	_mesh = ArrayMesh.new()
+	_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	_mesh.surface_set_material(0, _far_mat)
 	var f := FileAccess.get_file_as_bytes(Mountain.DIR + "bounds.bin").to_float32_array()
 	var w := mountain.size.x / 16
 	var d := mountain.size.y / 16
@@ -355,18 +349,29 @@ func _make_blocks() -> void:
 		here = up
 
 
+func _exit_tree() -> void:
+	for r in _pool:
+		RenderingServer.free_rid(r)
+	_pool.clear()
+	_holds.clear()
+	_shown = 0
+
+
 ## Chooses the blocks for this camera.
 func look(cam: Camera3D) -> void:
 	_from = Vector2(cam.global_position.x, cam.global_position.z)
 	_planes = cam.get_frustum()
+	var before := _shown
 	_shown = 0
 	var w := mountain.size.x / 16 >> (LEVELS - 1)
 	var d := mountain.size.y / 16 >> (LEVELS - 1)
 	for j in d:
 		for i in w:
 			_choose(LEVELS - 1, i, j)
-	_blocks.visible_instance_count = _shown
-	_blocks.buffer = _buffer
+	for i in range(_shown, before):
+		RenderingServer.instance_set_visible(_pool[i], false)
+	for i in range(before, _shown):
+		RenderingServer.instance_set_visible(_pool[i], true)
 	for m in [_near_mat, _far_mat]:
 		m.set_shader_parameter("eye", _from)
 
@@ -388,16 +393,28 @@ func _choose(level: int, i: int, j: int) -> void:
 			for k in 4:
 				_choose(level - 1, i * 2 + (k & 1), j * 2 + (k >> 1))
 			return
-	if _shown >= MOST:
-		return
-	var o := _shown * 12
 	var c := s / 16.0
-	_buffer[o] = c
-	_buffer[o + 3] = x
-	_buffer[o + 5] = 1.0
-	_buffer[o + 10] = c
-	_buffer[o + 11] = z
+	if _shown == _pool.size():
+		var r := RenderingServer.instance_create2(_mesh.get_rid(), get_world_3d().scenario)
+		RenderingServer.instance_set_custom_aabb(r, AABB(Vector3(0, -3000, 0), Vector3(16, 6000, 16)))
+		RenderingServer.instance_geometry_set_cast_shadows_setting(r, RenderingServer.SHADOW_CASTING_SETTING_OFF)
+		RenderingServer.instance_set_visible(r, false)
+		_pool.append(r)
+		_holds.append(Vector3.INF)
+	var here := Vector3(x, c, z)
+	if _holds[_shown] != here:
+		_holds[_shown] = here
+		RenderingServer.instance_set_transform(_pool[_shown], Transform3D(Basis.from_scale(Vector3(c, 1.0, c)), Vector3(x, 0, z)))
 	_shown += 1
+
+
+## Is this place on the mountain in one of the blocks being drawn?
+func covers(x: float, z: float) -> bool:
+	for i in _shown:
+		var b := _holds[i]
+		if x >= b.x and z >= b.z and x <= b.x + 16.0 * b.y and z <= b.z + 16.0 * b.y:
+			return true
+	return false
 
 
 func _material(sh: Shader, maps: Dictionary, fine: bool) -> ShaderMaterial:
@@ -484,6 +501,7 @@ func reset() -> void:
 	_dents.fill(0.0)
 	_cell = Vector2i(1 << 30, 0)
 	_last.clear()
+	_way.clear()
 	_dirty = true
 	if trail:
 		trail.wipe()
@@ -504,9 +522,13 @@ func press(r: Rider, eye: Rider = null) -> void:
 		var far := maxf(absf(r.pos.x - eye.pos.x), absf(r.pos.z - eye.pos.z))
 		if far > SPAN * 0.5 - 2.0:
 			_last.erase(r)
+			_way.erase(r)
 			return
 	if r.air:
+		if _last.has(r) and _way.has(r):
+			_trench(_last[r], _last[r] + _way[r] * TIP, r, true)
 		_last.erase(r)
+		_way.erase(r)
 		return
 	var last: Vector2 = _last.get(r, here)
 	if last.distance_to(here) > 3.0:
@@ -514,6 +536,10 @@ func press(r: Rider, eye: Rider = null) -> void:
 	if last.distance_to(here) < CELL * 0.5:
 		_last[r] = last
 		return
+	var way := (here - last).normalized()
+	if not _way.has(r):
+		_trench(last, last - way * TIP, r, true)
+	_way[r] = way
 	_trench(last, here, r)
 	trail.line(r, here)
 	_last[r] = here
@@ -560,7 +586,8 @@ static func profile(o: float, half: float, deep: float, heap: float, soft: float
 	return lerpf(lerpf(lines, band, slide), trench, soft)
 
 
-func _trench(a: Vector2, b: Vector2, r: Rider) -> void:
+## Presses the board in from `a` to `b`; the piece that `ends` a line narrows to nothing at `b`.
+func _trench(a: Vector2, b: Vector2, r: Rider, ends := false) -> void:
 	var out := -signf(r.side) if absf(r.side) > 0.5 else 1.0      # pushed right = turning right: outside is left
 	var bite := clampf(absf(r.side) / Rider.GRIP, 0.0, 1.0)
 	var slide := clampf(absf(r.slip) / 0.5, 0.0, 1.0)
@@ -596,7 +623,12 @@ func _trench(a: Vector2, b: Vector2, r: Rider) -> void:
 			var o := (dx * right.x + dz * right.y) * out
 			if absf(o) > reach:
 				continue
-			var y := profile(o, half, deep, heap, soft, slide, tip)
+			var k_end := 1.0
+			if ends:
+				k_end = sqrt(maxf(1.0 - pow(maxf(along, 0.0) / len, 2.0), 0.0))
+				if k_end < 0.05:
+					continue
+			var y := profile(o / k_end, half, deep, heap, soft, slide, tip) * k_end
 			if y == 0.0:
 				continue
 			var k := row + posmod(i, N)
