@@ -6,6 +6,7 @@ extends Node3D
 enum { RIDE, LIFT, MAP }
 enum { GLIDE, SIT, UP, RISE, OFF }     # on a lift: in to the mat, down on the seat, up, on their feet, out to the view
 
+const DAY_LASTS := 1100.0              # s of riding from dawn to dusk
 const HOME := Vector2(-180, 1447)     # where a day starts: by the top of the summit lift
 const HOME_WAY := 1.2                 # looking down the ridge, at the first flags
 const MAP_AT := Vector3(-215, -260, -190)
@@ -85,10 +86,14 @@ var last_run := ""                      # the run ridden last
 var sluff := Sluff.new()
 var huts := Huts.new()
 var tops := Tops.new()
+var flakes := Flakes.new()
+var birds := Birds.new()
 var _swept := false
 var _here := ""                       # the place last named
 var _net_from := Vector2.INF
 var _t := 0.0
+var _sunny := 1.0
+var day_at := 0.1                     # days gone by
 
 
 func setup(g: Game) -> void:
@@ -121,6 +126,8 @@ func setup(g: Game) -> void:
 	tops.setup(mountain, resort)
 	_beam = _light_beam()
 	add_child(_beam)
+	add_child(flakes)
+	add_child(birds)
 	add_child(rails)
 	rails.setup(mountain)
 	rider.rails = rails
@@ -828,7 +835,25 @@ func draw_frame(dt: float) -> void:
 	resort.tick(dt, game.cam.position)
 	if state != MAP:
 		traffic.tick(dt, at)
+	_pass_time(dt)
 	hud.refresh(dt)
+
+
+## The day goes by as they ride, faster on a lift: from first light to dusk, and round to a new morning.
+func _pass_time(dt: float) -> void:
+	if not resting and state != MAP:
+		day_at += dt / DAY_LASTS * (3.0 if state == LIFT else 1.0)
+	var h := fposmod(day_at, 1.12)
+	h = h if h < 1.0 else 1.0 - (h - 1.0) / 0.12               # the night is short: back to the dawn
+	game.scenery.day(0.42 if state == MAP else h)              # the map is always seen in plain daylight
+	var lit := mountain.light_map.get_pixelv(Vector2i(((Vector2(rider.pos.x, rider.pos.z) - mountain.origin) / mountain.cell).clamp(Vector2.ZERO, Vector2(mountain.size) - Vector2.ONE))).b
+	_sunny = lerpf(_sunny, lit, 1.0 - exp(-6.0 * dt))
+	game.powder.colour(game.scenery.tint(_sunny))
+	flakes.visible = state != MAP
+	birds.visible = state != MAP
+	birds.tick(_t, mountain, rider.pos, game.snow.ahead)
+	flakes.tick(dt, game.cam.position, _t, Color.WHITE.lerp(game.scenery.tint(1.0), 0.5))
+	game.snow.drift(Vector2(_t * 7.0, _t * 3.0), 0.0 if state == MAP else 0.42)
 
 
 ## High behind the rider and looking down past them, swung a little towards where they go but mostly down
@@ -843,8 +868,8 @@ func _camera(at: Vector3, dt: float, turn := true) -> void:
 		_yaw = lerp_angle(_yaw, want, 1.0 - exp(-(1.6 + 1.2 * fast) * dt)) if _cam_at != Vector3.ZERO else want
 	var f := Vector3(sin(_yaw), 0, -cos(_yaw))
 	var high := clampf(rider.pos.y - mountain.height(rider.pos.x, rider.pos.z), 0.0, 14.0)
-	_back = lerpf(_back, lerpf(13.0, 11.5, fast) + high * 0.5, 1.0 - exp(-2.5 * dt))
-	var up := lerpf(12.0, 9.8, fast) + high * 0.35
+	_back = lerpf(_back, lerpf(13.5, 13.0, fast) + high * 0.5, 1.0 - exp(-2.5 * dt))
+	var up := lerpf(14.0, 13.6, fast) + high * 0.35
 	# with an avalanche behind, high enough and far enough back to see it come
 	var chased := 0.0
 	if slide.active:
@@ -873,7 +898,7 @@ func _camera(at: Vector3, dt: float, turn := true) -> void:
 	_roll = lerpf(_roll, -rider.side / Rider.GRIP * 0.07, 1.0 - exp(-4.0 * dt))
 	cam.look_at(ahead)
 	cam.rotate_object_local(Vector3.BACK, _roll)
-	cam.fov = lerpf(cam.fov, lerpf(64.0, 82.0, fast), 1.0 - exp(-4.0 * dt))
+	cam.fov = lerpf(cam.fov, lerpf(62.0, 77.0, fast), 1.0 - exp(-4.0 * dt))
 
 
 ## Beside them as they sit down, then drifting round in front of the chair to look back over the valley, and at the

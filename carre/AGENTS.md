@@ -62,6 +62,11 @@ What Guillaume asked for, mostly on a voice call:
   the mood to aim for, not to copy. From them: `cutout.gd` (the map's block), `old_lines.gd` (tracks of others, drawn into `Trail`'s green
   channel as the ground comes into its picture), gate gaps (`Challenges`), `crowd.gd` (people as MultiMeshes),
   `traffic.gd` (others going down), `rails.gd` with `Rider._grind`, the drag lift (`plan.py` DRAGS).
+- The hour: `Roam.day_at` runs from dawn to dusk in about 18 minutes of riding (`Scenery.DAY` holds the colours). Sun, shade, haze and sky all
+  come from there, so nothing else may have a daylight colour of its own: things that are `unshaded` take `Scenery.tint()`. The sun never
+  moves, because the long shadows are baked. The map is always in plain daylight.
+- Beside the runs `bake.py` lays drifts and boulders (`stones`), clear of lifts, flats and huts. `Flakes` and `Birds` are placed once and
+  moved by their shaders.
 - Snow has to read near white in the sun with blue shade (`light()` in `snow.gd`, sun and ambient in `scenery.gd`): change one and look at
   a run, powder, a tree's shaded side and the far valley together. Trees above about -200 m carry snow (`woods.gd`). Slalom nets stop the
   rider (`Challenges.nets`, `Roam._side_nets`). A built line (`PARK`, `BIG_AIR`) must meet the hill at its own height at both ends.

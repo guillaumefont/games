@@ -5,7 +5,7 @@ extends SubViewport
 ## Grey is untouched snow, darker is pressed in, lighter is thrown up. Red holds every line; green only the old
 ## ones, which stay to be seen close by, where the dent map has today's.
 
-const N := 1024
+const N := 2048
 const SPAN := 204.8
 const PX := N / SPAN
 const ZERO := 0.5

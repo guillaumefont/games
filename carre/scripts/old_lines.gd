@@ -5,7 +5,7 @@ extends RefCounted
 
 const ACROSS := 9                      # lines side by side on a run
 const CELL := 32.0
-const STEP := 2.0
+const STEP := 1.4
 
 var _runs := {}                        # cell -> [[place, way across, m from the top, half the run, seed], ..]
 var _loose := {}                       # cell -> [[from, to, kind], ..]: off the runs, 0 a board, 1 paws
@@ -43,7 +43,7 @@ func _wander(m: Mountain, at: Vector2, phase: float, long: float, much: float, k
 	var step := STEP if kind == 0 else 0.9
 	var heading := rng.randf_range(0, TAU)
 	var s := 0.0
-	for i in rng.randi_range(90, 260):
+	for i in rng.randi_range(120, 360):
 		var g := m.ground(at.x, at.y)
 		if g.r > 0.35 or g.b > 0.5 or m.stands(at.x, at.y, 1.0) != Vector3.INF or not m.inside(at.x, at.y, 60.0):
 			return
@@ -54,7 +54,7 @@ func _wander(m: Mountain, at: Vector2, phase: float, long: float, much: float, k
 				return
 			# a board comes round, it doesn't turn on the spot
 			var want := fall.angle() + much * sin(s * TAU / long + phase)
-			heading = want if i == 0 else lerp_angle(heading, want, 0.3)
+			heading = want if i == 0 else lerp_angle(heading, want, 0.22)
 		else:
 			heading += rng.randf_range(-0.12, 0.12)
 		var to := at + Vector2.from_angle(heading) * step
@@ -93,7 +93,7 @@ func reveal(box: Rect2, draw: Callable) -> void:
 				var on := way.orthogonal() * -STEP
 				for k in ACROSS:
 					# each comes and goes
-					if sin(r[2] * 0.011 + k * 1.9 + r[4]) < -0.35:
+					if r[2] < fposmod(k * 7.3 + r[4], 23.0) or sin(r[2] * 0.011 + k * 1.9 + r[4]) < -0.35:
 						continue
 					var a := p + way * _aside(k, r[2], r[3], r[4])
 					if box.has_point(a):

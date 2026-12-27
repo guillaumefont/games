@@ -5,46 +5,60 @@ extends Node3D
 const SKY := """
 shader_type sky;
 uniform vec3 sun_dir = vec3(0.0, 1.0, 0.0);
+uniform vec3 low = vec3(0.80, 0.85, 0.92);
+uniform vec3 high = vec3(0.24, 0.42, 0.70);
+uniform vec3 glow = vec3(1.0, 0.86, 0.62);
 uniform bool table = false;
 float hash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
 float wave(float x) { float i = floor(x); float f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(hash(i), hash(i + 1.0), f); }
 void sky() {
 	vec3 d = EYEDIR;
 	float up = d.y;
-	vec3 c = mix(vec3(0.84, 0.87, 0.92), vec3(0.24, 0.42, 0.70), pow(clamp(up * 1.5, 0.0, 1.0), 0.6));
+	vec3 c = mix(low * 1.04, high, pow(clamp(up * 1.5, 0.0, 1.0), 0.6));
 	float s = max(dot(d, sun_dir), 0.0);
-	c += vec3(1.0, 0.86, 0.62) * (pow(s, 9.0) * 0.22 + pow(s, 900.0) * 3.0);
+	c += glow * (pow(s, 9.0) * 0.26 + pow(s, 900.0) * 3.0);
 	// thin high cloud, and haze low down where the far country ends
 	vec2 p = d.xz / max(up + 0.12, 0.05);
 	float cl = wave(p.x * 0.9 + 3.0 + wave(p.y * 1.7) * 1.6) * 0.6 + wave(p.y * 2.6 - p.x * 1.1) * 0.4;
-	c = mix(c, vec3(0.95, 0.96, 0.98), smoothstep(0.52, 0.95, cl) * 0.38 * smoothstep(0.02, 0.3, up));
-	c = mix(vec3(0.80, 0.85, 0.92), c, smoothstep(-0.02, 0.12, up));
+	c = mix(c, mix(low, vec3(1.0), 0.6), smoothstep(0.52, 0.95, cl) * 0.38 * smoothstep(0.02, 0.3, up));
+	c = mix(low, c, smoothstep(-0.02, 0.16, up));
 	if (table) {          // behind the map's model: plain paper, lighter where the light falls
 		c = mix(vec3(0.70, 0.78, 0.88), vec3(0.87, 0.91, 0.96), smoothstep(0.0, 1.0, SCREEN_UV.y));
 	}
 	COLOR = c;
 }
 """
-const HAZE := Color(0.77, 0.82, 0.90)
-const FOG := 0.00030
+const FOG := 0.00066
+## The day, from first light to dusk: the sun's colour and strength, the shade's, the haze the valley sinks into
+## and the top of the sky. Where the sun stands never changes (the long shadows are baked), only what it is like.
+const DAY := [
+	{"sun": Color(1.0, 0.76, 0.58), "power": 0.78, "shade": Color(0.64, 0.73, 1.0), "fill": 0.77, "haze": Color(0.90, 0.82, 0.83), "high": Color(0.46, 0.55, 0.78)},
+	{"sun": Color(1.0, 0.88, 0.68), "power": 0.76, "shade": Color(0.66, 0.77, 1.0), "fill": 0.77, "haze": Color(0.86, 0.87, 0.91), "high": Color(0.30, 0.49, 0.77)},
+	{"sun": Color(1.0, 0.92, 0.78), "power": 0.76, "shade": Color(0.68, 0.79, 1.0), "fill": 0.77, "haze": Color(0.81, 0.88, 0.95), "high": Color(0.24, 0.46, 0.77)},
+	{"sun": Color(1.0, 0.80, 0.52), "power": 0.81, "shade": Color(0.66, 0.76, 1.0), "fill": 0.73, "haze": Color(0.94, 0.88, 0.80), "high": Color(0.42, 0.54, 0.74)},
+	{"sun": Color(1.0, 0.72, 0.52), "power": 0.73, "shade": Color(0.62, 0.71, 1.0), "fill": 0.72, "haze": Color(0.86, 0.76, 0.81), "high": Color(0.36, 0.42, 0.68)},
+]
 const SUN := Vector3(-0.84, 0.47, -0.27)      # towards the sun: low, ahead on the left; bake.py has the same
 
 var air: Environment
+var hour := -1.0                              # 0 first light .. 1 dusk
+var _sun: DirectionalLight3D
 var _sky: ShaderMaterial
+var _hills: ShaderMaterial
 var _far := Node3D.new()
 
 
 func setup(m: Mountain) -> void:
 	_light()
 	_far_country(m)
+	day(0.2)
 
 
 func _light() -> void:
 	var sun := DirectionalLight3D.new()
 	add_child(sun)
+	_sun = sun
 	sun.look_at_from_position(SUN, Vector3.ZERO)
-	sun.light_color = Color(1.0, 0.88, 0.67)
-	sun.light_energy = 1.14
 	sun.shadow_enabled = true
 	sun.shadow_blur = 1.4
 	sun.shadow_bias = 0.12
@@ -65,11 +79,8 @@ func _light() -> void:
 	e.background_mode = Environment.BG_SKY
 	e.sky = sky
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color(0.47, 0.65, 1.0)
-	e.ambient_light_energy = 0.60
 	e.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	e.fog_enabled = true
-	e.fog_light_color = HAZE
 	e.fog_density = FOG
 	e.fog_sky_affect = 0.0
 	e.tonemap_mode = Environment.TONE_MAPPER_LINEAR
@@ -79,6 +90,33 @@ func _light() -> void:
 	add_child(we)
 
 
+## What the light is like at `h`: 0 first light, a half midday, 1 dusk.
+func day(h: float) -> void:
+	if absf(h - hour) < 0.0004:
+		return
+	hour = h
+	var k := clampf(h, 0.0, 1.0) * (DAY.size() - 1)
+	var a: Dictionary = DAY[mini(int(k), DAY.size() - 2)]
+	var b: Dictionary = DAY[mini(int(k), DAY.size() - 2) + 1]
+	var t := smoothstep(0.0, 1.0, k - mini(int(k), DAY.size() - 2))
+	var haze: Color = a.haze.lerp(b.haze, t)
+	_sun.light_color = a.sun.lerp(b.sun, t)
+	_sun.light_energy = lerpf(a.power, b.power, t)
+	air.ambient_light_color = a.shade.lerp(b.shade, t)
+	air.ambient_light_energy = lerpf(a.fill, b.fill, t)
+	air.fog_light_color = haze
+	_sky.set_shader_parameter("low", Vector3(haze.r, haze.g, haze.b))
+	var high: Color = a.high.lerp(b.high, t)
+	_sky.set_shader_parameter("high", Vector3(high.r, high.g, high.b))
+	_sky.set_shader_parameter("glow", Vector3(_sun.light_color.r, _sun.light_color.g, _sun.light_color.b))
+	_hills.set_shader_parameter("haze", Vector3(haze.r, haze.g, haze.b))
+
+
+## What thrown snow and other things that make their own light are tinted with, so they belong to the hour.
+func tint(sunny: float) -> Color:
+	return (air.ambient_light_color * 0.94).lerp(Color(1.08, 1.08, 1.08).lerp(_sun.light_color, 0.16), sunny)
+
+
 const FAR_SHADER := """
 shader_type spatial;
 render_mode cull_back;
@@ -86,6 +124,7 @@ uniform sampler2D map : filter_nearest, repeat_disable;
 uniform float x0;
 uniform float cell;
 uniform float n;
+uniform vec3 haze;
 varying highp vec3 at;
 varying float sunny;
 varying float woody;
@@ -116,15 +155,18 @@ void fragment() {
 	vec2 c1 = texture(grain, at.xz * 0.0071 + b * 0.2).rg - 0.5;
 	// ribs and gullies between the points of the coarse grid, on the steep faces above all
 	float steep = smoothstep(0.96, 0.75, up.y);
-	vec3 m = normalize(up + vec3(b.x * 1.5 + a.x * 0.8 + c1.x * 0.28, 0.0, b.y * 1.5 + a.y * 0.8 + c1.y * 0.28) * mix(0.35, 0.95, steep));
+	vec3 m = normalize(up + vec3(b.x * 1.5 + a.x * 0.8 + c1.x * 0.28, 0.0, b.y * 1.5 + a.y * 0.8 + c1.y * 0.28) * mix(0.22, 0.62, steep));
 	NORMAL = normalize((VIEW_MATRIX * vec4(m, 0.0)).xyz);
 	float rock = smoothstep(0.74, 0.62, m.y + c1.y * 0.12);
 	float wood = smoothstep(0.35, 0.55, woody + a.x * 0.5 + c1.x * 0.25);
 	vec3 c = mix(vec3(0.80, 0.82, 0.86), vec3(0.27, 0.245, 0.25), rock);
 	ALBEDO = mix(c, vec3(0.13, 0.22, 0.23), wood * 0.85);
 	// they are only the backdrop: paler than the mountain underfoot
-	ALBEDO *= 0.80;
-	EMISSION = vec3(0.66, 0.76, 0.92) * 0.14;
+	float far = length(at - CAMERA_POSITION_WORLD);
+	float lost = mix(0.34, 0.74, smoothstep(1200.0, 7000.0, far));
+	lost = mix(lost, 0.92, smoothstep(150.0, -500.0, at.y) * 0.6);      // thickest down in the valley
+	ALBEDO *= 0.80 * (1.0 - lost);
+	EMISSION = haze * vec3(0.93, 0.95, 0.98) * lost;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 }
@@ -144,6 +186,7 @@ func _far_country(m: Mountain) -> void:
 		.replace("INNER_X1", "%.1f" % (m.origin.x + m.size.x * m.cell)).replace("INNER_Z1", "%.1f" % (m.origin.y + m.size.y * m.cell))
 	var mat := ShaderMaterial.new()
 	mat.shader = sh
+	_hills = mat
 	mat.set_shader_parameter("map", ImageTexture.create_from_image(Image.create_from_data(n, n, false, Image.FORMAT_RGBA8, FileAccess.get_file_as_bytes(Mountain.DIR + "far.bin"))))
 	mat.set_shader_parameter("grain", Snow._grain())
 	mat.set_shader_parameter("x0", float(f.x0))

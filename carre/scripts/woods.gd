@@ -27,6 +27,40 @@ void fragment() {
 }
 """
 
+const STONE := """
+shader_type spatial;
+uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
+varying highp vec3 at;
+varying vec3 up;
+void vertex() {
+	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	up = normalize(mat3(MODEL_MATRIX) * NORMAL);
+}
+void fragment() {
+	// broken stone has flat faces, the snow on it has none
+	vec3 flat_ = normalize((INV_VIEW_MATRIX * vec4(normalize(cross(dFdy(VERTEX), dFdx(VERTEX))), 0.0)).xyz);
+	flat_ *= sign(dot(flat_, up) + 1e-4);
+	vec2 wall = vec2(at.x * 0.8 + at.z * 0.6, at.y);
+	vec2 a = texture(grain, wall * vec2(0.09, 0.21)).rg - 0.5;
+	vec2 b = texture(grain, wall.yx * vec2(0.53, 0.37)).rg - 0.5;
+	float bed = texture(grain, vec2(at.y * 0.16 + a.x * 0.09, wall.x * 0.004)).g - 0.5;
+	float snow = smoothstep(0.34, 0.46, up.y + a.x * 0.35 + b.y * 0.18);
+	snow = max(snow, smoothstep(0.16, 0.26, bed + b.x * 0.2) * smoothstep(0.05, 0.4, up.y) * 0.8);       // and on its ledges
+	vec3 stone = mix(vec3(0.215, 0.195, 0.19), vec3(0.45, 0.385, 0.33), clamp(0.5 + bed * 1.5 + b.x * 0.9, 0.0, 1.0));
+	vec3 n = normalize(mix(normalize(flat_ + vec3(a.x, bed * 0.8, b.x) * 0.7), up + vec3(a.x, 0.0, a.y) * 0.2, snow));
+	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
+	ALBEDO = mix(stone, vec3(0.83, 0.835, 0.85), snow);
+	AO = clamp(0.36 + 0.74 * dot(n, vec3(0.45, 0.80, 0.40)), 0.40, 1.12);
+	AO_LIGHT_AFFECT = 0.0;
+	ROUGHNESS = 1.0;
+	SPECULAR = 0.0;
+}
+void light() {
+	float l = clamp((dot(NORMAL, LIGHT) + 0.12) / 1.12, 0.0, 1.0);
+	DIFFUSE_LIGHT += 0.84 * (1.0 - exp(-2.0 * l)) * ATTENUATION * LIGHT_COLOR * 0.84 / PI;
+}
+"""
+
 var _wood := ShaderMaterial.new()
 var _hidden: Array[Node3D] = []
 
@@ -203,9 +237,10 @@ static func _cone(tiers: int, sides: int, larch: bool, frost := 0.0) -> ArrayMes
 
 ## Boulders, with the snow still on their backs.
 func _rocks(m: Mountain) -> void:
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.roughness = 0.95
+	var mat := ShaderMaterial.new()
+	mat.shader = Shader.new()
+	mat.shader.code = STONE
+	mat.set_shader_parameter("grain", Snow._grain())
 	const KINDS := 4
 	const PATCH := 192.0
 	var kinds := range(KINDS).map(func(k: int) -> ArrayMesh: return _boulder(k))
@@ -229,7 +264,7 @@ func _rocks(m: Mountain) -> void:
 			var r := m.rocks[i + 2]
 			var n := m.normal(x, z).lerp(Vector3.UP, 0.5).normalized()
 			var b := Basis(Quaternion(Vector3.UP, n)) * Basis(Vector3.UP, x * 3.0)
-			mm.set_instance_transform(k, Transform3D(b.scaled(Vector3.ONE * r), Vector3(x, m.height(x, z) - r * 0.18, z) - mid))
+			mm.set_instance_transform(k, Transform3D(b.scaled(Vector3.ONE * r), Vector3(x, m.height(x, z) - r * 0.24, z) - mid))
 		var mi := MultiMeshInstance3D.new()
 		mi.multimesh = mm
 		mi.material_override = mat
@@ -238,63 +273,60 @@ func _rocks(m: Mountain) -> void:
 		add_child(mi)
 
 
-## A block split off a cliff: flat faces, layered stone, and a thick cushion of snow on whatever looks up.
+## A block split off a cliff: broken faces between worn edges, its beds showing, and the snow lying thick on its
+## back. One closed skin, each point as far out as the nearest of the planes that cut it.
 static func _boulder(kind: int) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 11 + kind
-	var planes: Array[Plane] = [Plane(Vector3(0.12, 1, 0.1).normalized(), rng.randf_range(0.42, 0.62)), Plane(Vector3.DOWN, 0.6)]
+	var planes: Array[Plane] = [Plane(Vector3(0.22 * sin(kind * 2.0), 1, 0.2 * cos(kind * 3.0)).normalized(), rng.randf_range(0.44, 0.72)), Plane(Vector3.DOWN, 0.6)]
 	for i in 6:
-		var a := TAU * (i + rng.randf_range(-0.28, 0.28)) / 6.0
-		planes.append(Plane(Vector3(cos(a), rng.randf_range(-0.25, 0.35), sin(a)).normalized(), rng.randf_range(0.62, 1.0)))
-	for i in 3:
+		var a := TAU * (i + rng.randf_range(-0.3, 0.3)) / 6.0
+		planes.append(Plane(Vector3(cos(a), rng.randf_range(-0.25, 0.45), sin(a)).normalized(), rng.randf_range(0.55, 1.0)))
+	for i in 4:
 		var a := TAU * rng.randf()
-		planes.append(Plane(Vector3(cos(a), rng.randf_range(0.7, 1.2), sin(a)).normalized(), rng.randf_range(0.66, 0.85)))
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var tri := func(p: Vector3, q: Vector3, r: Vector3, c: Color) -> void:
-		var n := (r - p).cross(q - p)
-		if n.length() < 1e-6:
-			return
-		for v: Vector3 in [p, q, r]:
-			st.set_color(c)
-			st.set_normal(n.normalized())
-			st.add_vertex(v)
-	var white := Color(0.93, 0.95, 0.99)
-	for at in planes.size():
-		var pl := planes[at]
-		var side := pl.normal.cross(Vector3.RIGHT if absf(pl.normal.x) < 0.8 else Vector3.UP).normalized()
-		var up := side.cross(pl.normal)
-		var mid := pl.normal * pl.d
-		var face := PackedVector3Array([mid + side * 4 + up * 4, mid - side * 4 + up * 4, mid - side * 4 - up * 4, mid + side * 4 - up * 4])
-		for other in planes.size():
-			if other != at and face.size() > 2:
-				face = Geometry3D.clip_polygon(face, planes[other])
-		if face.size() < 3:
-			continue
-		mid = Vector3.ZERO
-		for v in face:
-			mid += v / face.size()
-		if (face[2] - face[0]).cross(face[1] - face[0]).dot(pl.normal) < 0.0:
-			face.reverse()
-		var c := Color(0.31, 0.27, 0.25).lerp(Color(0.47, 0.40, 0.34), rng.randf())
-		for i in face.size():
-			var p := face[i]
-			var q := face[(i + 1) % face.size()]
-			if pl.normal.y < 0.55:
-				# two beds of stone, the lower one a little darker
-				var p2 := p.lerp(mid, 0.45)
-				var q2 := q.lerp(mid, 0.45)
-				var k := c.darkened(0.12 * float(i % 3))
-				tri.call(p, q, q2, k)
-				tri.call(p, q2, p2, k)
-				tri.call(p2, q2, mid, c.lightened(0.05))
-				continue
-			var lift := Vector3.UP * (0.10 + 0.05 * pl.normal.y)
-			var p1 := mid + (p - mid) * 1.04
-			var q1 := mid + (q - mid) * 1.04
-			var p2 := mid + (p - mid) * 0.90 + lift
-			var q2 := mid + (q - mid) * 0.90 + lift
-			tri.call(p1, q1, q2, white.darkened(0.04))
-			tri.call(p1, q2, p2, white.darkened(0.04))
-			tri.call(p2, q2, mid + lift * 1.5, white)
-	return st.commit()
+		planes.append(Plane(Vector3(cos(a), rng.randf_range(0.5, 1.3), sin(a)).normalized(), rng.randf_range(0.6, 0.82)))
+	var lumps := FastNoiseLite.new()
+	lumps.seed = kind
+	lumps.frequency = 1.1
+	const ROUND := 20
+	const HIGH := 11
+	var at := PackedVector3Array()
+	for j in HIGH + 1:
+		for i in ROUND:
+			var b := PI * j / HIGH
+			var d := Vector3(sin(b) * cos(TAU * i / ROUND), cos(b), sin(b) * sin(TAU * i / ROUND))
+			var out := 2.0
+			for pl in planes:
+				var c := pl.normal.dot(d)
+				if c > 0.05:
+					# the nearest plane, worn a little where two meet
+					var q := pl.d / c
+					var k := clampf(0.5 + 0.5 * (out - q) / 0.10, 0.0, 1.0)
+					out = lerpf(out, q, k) - 0.10 * k * (1.0 - k)
+			at.append(d * out * (1.0 + 0.09 * lumps.get_noise_3dv(d * 2.0)))
+	var index := PackedInt32Array()
+	for j in HIGH:
+		for i in ROUND:
+			var a := j * ROUND + i
+			var b := j * ROUND + (i + 1) % ROUND
+			index.append_array([a, b, a + ROUND, b, b + ROUND, a + ROUND])
+	var normals := PackedVector3Array()
+	normals.resize(at.size())
+	for i in range(0, index.size(), 3):
+		var n := (at[index[i + 1]] - at[index[i]]).cross(at[index[i + 2]] - at[index[i]])
+		for k in 3:
+			normals[index[i + k]] += n
+	for i in ROUND:                              # the two ends are one point each
+		normals[i] = Vector3.UP
+		normals[HIGH * ROUND + i] = Vector3.DOWN
+	for i in at.size():
+		normals[i] = normals[i].normalized()
+		at[i] += Vector3.UP * 0.16 * smoothstep(0.50, 0.85, normals[i].y)
+	var a := []
+	a.resize(Mesh.ARRAY_MAX)
+	a[Mesh.ARRAY_VERTEX] = at
+	a[Mesh.ARRAY_NORMAL] = normals
+	a[Mesh.ARRAY_INDEX] = index
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	return mesh

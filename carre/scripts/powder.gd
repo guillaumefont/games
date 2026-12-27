@@ -10,6 +10,7 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
 uniform float now;
 uniform float thick;
+uniform vec3 tint = vec3(1.0);
 uniform sampler2D puff : filter_linear_mipmap, repeat_disable;
 varying float fade;
 varying vec2 up;
@@ -38,7 +39,7 @@ void vertex() {
 void fragment() {
 	// lit from the upper left like everything else, blue underneath
 	float lit = clamp(0.62 + dot(up, vec2(-0.75, 0.75)), 0.0, 1.0);
-	ALBEDO = mix(vec3(0.83, 0.88, 0.97), vec3(1.0, 0.985, 0.96), lit);
+	ALBEDO = mix(vec3(0.83, 0.88, 0.97), vec3(1.0, 0.985, 0.96), lit) * mix(vec3(1.0), tint, 0.35 + 0.65 * lit);
 	ALPHA = texture(puff, UV).r * fade;
 }
 """
@@ -76,7 +77,7 @@ static func _puff() -> ImageTexture:
 	for y in 64:
 		for x in 64:
 			var d := Vector2(x - 31.5, y - 31.5).length() / 32.0
-			var a := smoothstep(1.0, 0.15, d + n.get_noise_2d(x, y) * 0.35)
+			var a := smoothstep(1.0, 0.0, d + n.get_noise_2d(x, y) * 0.10)
 			im.set_pixel(x, y, Color(a, a, a))
 	im.generate_mipmaps()
 	return ImageTexture.create_from_image(im)
@@ -100,6 +101,10 @@ func burst(at: Vector3, v: Vector3, n: int, spread: float, size: float, life: fl
 	for i in n:
 		var d := Vector3(_rng.randfn(), absf(_rng.randfn()) * 0.8, _rng.randfn()) * spread
 		puff(at + d * 0.06, v + d, size * _rng.randf_range(0.6, 1.4), life * _rng.randf_range(0.6, 1.2), soft)
+
+
+func colour(c: Color) -> void:
+	_mat.set_shader_parameter("tint", Vector3(c.r, c.g, c.b))
 
 
 var _owed := {}               # rider -> puffs still to throw
@@ -138,10 +143,10 @@ func from(r: Rider, dt: float, much := 1.0) -> void:
 	var slide := clampf(absf(r.slip) / 0.5, 0.0, 1.0)
 	var out := -signf(r.side)
 	var thin := smoothstep(0.35, 0.12, r.depth())      # less of a cloud, more of a spray, off the runs
-	var owed: float = _owed.get(r, 0.0) + (1.1 + 5.0 * bite * bite + 3.4 * slide) * pace * dt * 60.0 * much
+	var owed: float = _owed.get(r, 0.0) + (1.6 + 13.0 * bite * bite + 9.0 * slide) * pace * dt * 60.0 * much
 	_owed[r] = fmod(owed, 1.0)
 	for i in int(owed):
-		var hard := _rng.randf() < 0.62 + 0.30 * bite + 0.2 * slide
+		var hard := _rng.randf() < 0.30
 		var push := (1.0 + 5.8 * bite + 3.6 * slide) * pace
 		var at := r.pos + right * (out * _rng.randf_range(0.1, 0.4) if bite > 0.12 else _rng.randf_range(-0.3, 0.3)) \
 			+ f * _rng.randf_range(-0.7, 0.5) - f * r.speed * dt * _rng.randf()
@@ -150,4 +155,5 @@ func from(r: Rider, dt: float, much := 1.0) -> void:
 		if hard:
 			puff(at, v * 1.1, _rng.randf_range(0.05, 0.16), _rng.randf_range(0.5, 1.0), 0.0)
 		else:
-			puff(at, v, _rng.randf_range(0.18, 0.42) * (0.6 + 0.8 * bite) * (1.0 - 0.4 * thin), _rng.randf_range(0.6, 1.3), _rng.randf_range(0.7, 1.0))
+			# a curtain: many small soft ones thrown the same way off the edge, opening as they rise
+			puff(at, v * 1.25, _rng.randf_range(0.10, 0.26) * (0.7 + 0.7 * bite) * (1.0 - 0.3 * thin), _rng.randf_range(0.35, 0.95), _rng.randf_range(0.6, 0.95))

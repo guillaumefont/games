@@ -93,7 +93,7 @@ func _unveil() -> void:
 func _save() -> void:
 	var f := FileAccess.open(SAVE, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"goofy": goofy, "ridden": roam.learnt, "medals": roam.tasks.pack(), "fine": keen.scale, "huts": roam.huts.pack(),
+		f.store_string(JSON.stringify({"goofy": goofy, "ridden": roam.learnt, "medals": roam.tasks.pack(), "fine": keen.scale, "huts": roam.huts.pack(), "day": roam.day_at,
 			"marker": [roam.marker.x, roam.marker.z, roam.marker_name] if roam.marker != Vector3.INF else []}))
 
 
@@ -104,6 +104,7 @@ func _load() -> void:
 			goofy = bool(d.get("goofy", false))
 			roam.learnt = int(d.get("ridden", 0))
 			keen.take(float(d.get("fine", 0.0)))
+			roam.day_at = fposmod(float(d.get("day", roam.day_at)), 1.12)
 			if d.get("medals") is Dictionary:
 				roam.tasks.unpack(d.medals)
 			if d.get("huts") is Array:
@@ -150,6 +151,8 @@ func _notification(what: int) -> void:
 		else:
 			get_tree().quit()
 	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		if roam:
+			_save()
 		_touches.clear()
 		_order.clear()
 

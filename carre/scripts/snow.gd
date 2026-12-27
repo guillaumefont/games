@@ -38,6 +38,8 @@ uniform float span;
 uniform float cell;
 uniform float track_span;
 uniform bool fine;
+uniform highp vec2 clouds;           // how far the clouds have drifted (m)
+uniform float cloudy = 0.42;
 uniform highp vec4 box = vec4(-1e6, -1e6, 1e6, 1e6);     // the map cuts the mountain off here
 varying highp vec3 at;
 varying float dist;
@@ -164,13 +166,13 @@ void fragment() {
 	float old = 1.0 - smoothstep(track_span * 0.38, track_span * 0.47, max(rd.x, rd.y));
 	if (old > 0.0) {
 		vec2 tuv = at.xz / track_span;
-		float e = 0.7 / 1024.0;
+		float e = 0.8 / 2048.0;
 		vec2 which = vec2(1.0 - v, v);        // close by, today's lines are in the dents
 		float l = dot(texture(tracks, tuv - vec2(e, 0.0)).rg, which);
 		float r = dot(texture(tracks, tuv + vec2(e, 0.0)).rg, which);
 		float t = dot(texture(tracks, tuv - vec2(0.0, e)).rg, which);
 		float b = dot(texture(tracks, tuv + vec2(0.0, e)).rg, which);
-		g += vec2(r - l, b - t) * 3.4 * old;
+		g += vec2(r - l, b - t) * 4.2 * old;
 		float mid = (l + r + t + b) * 0.25 - TRACK_ZERO;
 		cut = max(cut, clamp(-mid * 2.6, 0.0, 1.0) * old);
 	}
@@ -228,8 +230,11 @@ void fragment() {
 	SPECULAR = mix(0.25, 0.5, lake);
 	// the far shadows and the open sky were worked out beforehand
 	sunny = lm.b * (1.0 - 0.45 * rock * smoothstep(0.1, -0.25, r2.y + r1.y));
+	// thin clouds go by: broad soft shadows wandering over the slopes
+	float cloud = texture(grain, (at.xz + clouds) * 0.00052).r + 0.5 * texture(grain, (at.zx - clouds * 0.6) * 0.0013).g;
+	sunny *= 1.0 - cloudy * smoothstep(0.80, 1.02, cloud);
 	// the sky lights what leans back to it more than what faces the slope opposite
-	AO = mix(lm.a, 1.0, 0.12) * clamp(0.62 + 0.42 * dot(n, vec3(0.45, 0.80, 0.40)), 0.45, 1.1);
+	AO = mix(lm.a, 1.0, 0.12) * clamp(0.36 + 0.74 * dot(n, vec3(0.45, 0.80, 0.40)), 0.40, 1.12);
 	AO_LIGHT_AFFECT = 0.0;
 }
 
@@ -400,6 +405,13 @@ func look(cam: Camera3D) -> void:
 		RenderingServer.instance_set_visible(_pool[i], true)
 	for m in [_near_mat, _far_mat]:
 		m.set_shader_parameter("eye", _from)
+
+
+## The clouds' shadows: how far they have gone, and how dark they are.
+func drift(by: Vector2, much: float) -> void:
+	for m in [_near_mat, _far_mat]:
+		m.set_shader_parameter("clouds", by)
+		m.set_shader_parameter("cloudy", much)
 
 
 func _choose(level: int, i: int, j: int) -> void:

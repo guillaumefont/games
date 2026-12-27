@@ -7,6 +7,7 @@ to get on edge).
 ## The mountain
 
 - You start at the top. Put your thumb down to go; where it is across the screen steers, the middle goes straight. Lift it to jump.
+- The day goes by as you ride: pink first light, bright noon, gold, dusk, with cloud shadows, showers of snow and choughs overhead.
 - In the air, swipe: sideways spins, up or down flips. It never bends the flight. Half a turn lands you switch.
 - Ride anywhere. Groomed runs are fast and hold an edge, deep snow floats you once you have speed, wind-scoured ridges are ice,
   rock stops you, and so do trees.

@@ -689,8 +689,45 @@ def main():
 		k = smooth(6.0, 2.5, dist)
 		top = top * (1 - k) + (nd.gaussian_filter(top, 5) - 0.12) * k
 		groomed = np.maximum(groomed, smooth(3.6, 2.2, dist))
+	# beside the runs: drifts with boulders breaking out of them, now on one side and now on the other
 	print("built")
 	built = groomed
+	room = nd.distance_transform_edt(groomed < 0.2) * P.CELL
+	room = np.minimum(room, np.minimum(flat, 99) * 0.6)
+	for x, z in pads:
+		room = np.minimum(room, np.maximum(np.hypot(X - x, Z - z) - 46, 0))
+	for name, (x, z), turn in P.HUTS:
+		room = np.minimum(room, np.maximum(np.hypot(X - x, Z - z) - 26, 0))
+	for name, a, b in P.LIFTS + P.DRAGS:
+		room = np.minimum(room, np.maximum(along([a, b], X, Z, 30)[0] - 5, 0))
+	room = np.minimum(room, np.maximum((np.hypot((X - vx) / 1.7, Z - vz) - vr) * 0.5, 0))
+	room = np.where(lake > 0, 0, room)
+	drifts, stones = np.zeros(h.shape), []
+	for p in info["pistes"]:
+		l = np.array(p["line"])
+		s = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(l, axis=0).T))])
+		for side_ in (-1, 1):
+			t = rng.uniform(60, 110)
+			while t < s[-1] - 60:
+				i = min(int(np.searchsorted(s, t)), len(l) - 2)
+				a = l[i + 1] - l[i]
+				a /= np.hypot(*a)
+				q = l[i] + np.array([-a[1], a[0]]) * side_ * (p["half"] + rng.uniform(9, 17))
+				free = float(sample(room, [q[0]], [q[1]], P.X0, P.Z0, P.CELL)[0])
+				t += rng.uniform(34, 95)
+				if free < 5.0:
+					continue
+				wide_, high_ = min(rng.uniform(6, 13), free * 1.4), rng.uniform(1.0, 2.6)
+				u = (X - q[0]) * a[0] + (Z - q[1]) * a[1]          # long down the hill, its steep side below
+				v = (X - q[0]) * a[1] - (Z - q[1]) * a[0]
+				d = np.hypot(np.where(u > 0, u / 0.75, u / 1.7), v) / wide_
+				drifts = np.maximum(drifts, high_ * smooth(1.0, 0.1, d))
+				for k in range(rng.integers(0, 4)):
+					at = q + a * rng.uniform(-1, 5) + np.array([-a[1], a[0]]) * rng.uniform(-3.5, 3.5)
+					if float(sample(room, [at[0]], [at[1]], P.X0, P.Z0, P.CELL)[0]) > 4.0:
+						stones.append((at[0], at[1], rng.uniform(1.8, 5.2) if k else rng.uniform(3.2, 6.2)))
+	top += drifts * smooth(1.5, 6.0, room)
+	stones = np.array(stones)
 
 	# --- what the ground is
 	gz, gx = np.gradient(top, P.CELL)
@@ -742,7 +779,10 @@ def main():
 	keep = rng.random(rx.size) < sample(rocky, rx, rz, P.X0, P.Z0, P.CELL) * 0.36 + 0.004 * (sample(powder * smooth(6, 24, flat), rx, rz, P.X0, P.Z0, P.CELL) > 0.5)
 	rx, rz = rx[keep], rz[keep]
 	rs = 0.8 + 4.4 * rng.random(rx.size) ** 2.4
-	print("rocks", rx.size)
+	rx, rz, rs = np.concatenate([rx, stones[:, 0]]), np.concatenate([rz, stones[:, 1]]), np.concatenate([rs, stones[:, 2]])
+	apart = np.hypot(tx[:, None] - stones[None, :, 0], tz[:, None] - stones[None, :, 1]).min(1) > 5.0     # no tree through a rock
+	tx, tz, tall = tx[apart], tz[apart], tall[apart]
+	print("rocks", rx.size, "of them beside the runs", len(stones))
 
 	# --- light
 	sun = sun_seen(top.astype(np.float64), P.CELL, SUN[0] / np.hypot(SUN[0], SUN[2]), SUN[2] / np.hypot(SUN[0], SUN[2]), SUN[1] / np.hypot(SUN[0], SUN[2]), 0.05)

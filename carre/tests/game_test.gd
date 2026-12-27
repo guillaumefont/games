@@ -78,6 +78,15 @@ func _initialize() -> void:
 	check(g.goofy, "and is saved")
 	g.switch_stance()
 
+	var early: Color = g.scenery.air.fog_light_color
+	ro.day_at = 0.75
+	steps(1)
+	check(absf(g.scenery.hour - 0.75) < 0.01 and g.scenery.air.fog_light_color != early, "the day goes by, and the light with it")
+	g._save()
+	ro.day_at = 0.0
+	g._load()
+	check(absf(ro.day_at - 0.75) < 0.01, "and it goes on where it was the next time")
+
 	touch(w * 0.5, true)
 	steps(60)
 	check(not ro.resting and g.steer_thumb() == 0.0 and ro.rider.speed > 0.5, "a thumb down sets off; the middle is straight")
