@@ -15,7 +15,7 @@ const WOOD := """
 shader_type spatial;
 render_mode cull_disabled, specular_disabled;
 // what a branch in the shade gets from the snow all round it
-const vec3 BOUNCE = vec3(0.09, 0.12, 0.17);
+const vec3 BOUNCE = vec3(0.10, 0.12, 0.15);
 void fragment() {
 	// seen through when they come between the camera and the rider
 	float seen = smoothstep(9.0, 16.0, length(VERTEX));
@@ -34,9 +34,9 @@ var _hidden: Array[Node3D] = []
 func setup(m: Mountain) -> void:
 	_wood.shader = Shader.new()
 	_wood.shader.code = WOOD
-	var spruce := [_tree(6, 9, false), _cone(3, 5, false), _cone(1, 4, false)]
-	var laden := [_tree(6, 9, false, 1.0), _cone(3, 5, false, 1.0)]
-	var larch := [_tree(7, 7, true), _cone(3, 5, true)]
+	var spruce := [_tree(6, 9, false), _cone(4, 6, false), _cone(2, 3, false)]
+	var laden := [_tree(6, 9, false, 1.0), _cone(4, 6, false, 1.0)]
+	var larch := [_tree(7, 7, true), _cone(4, 5, true)]
 	var blocks := {}
 	var f := m.firs
 	for i in range(0, f.size(), 3):
@@ -122,8 +122,8 @@ func _stand(m: Mountain, list: PackedInt32Array, tints: PackedColorArray, mid: V
 static func _tree(tiers: int, tips: int, larch: bool, frost := 0.0) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var leaf := Color("6e4526") if larch else Color("1f4a45")
-	var dark := Color("40291b") if larch else Color("14332f")
+	var leaf := Color("6e4526") if larch else Color("27493a")
+	var dark := Color("40291b") if larch else Color("183226")
 	var snow := Color(0.72, 0.62, 0.56) if larch else Color(0.90, 0.94, 1.0)
 	var bark := Color("4a382e")
 	leaf = leaf.lerp(Color(0.66, 0.73, 0.82), frost * 0.75)
@@ -175,25 +175,27 @@ static func _tree(tiers: int, tips: int, larch: bool, frost := 0.0) -> ArrayMesh
 static func _cone(tiers: int, sides: int, larch: bool, frost := 0.0) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var leaf := Color("5e3d27") if larch else Color("1b3f3b")
-	var rim := Color(0.44, 0.32, 0.25) if larch else Color(0.36, 0.48, 0.50)
-	if tiers == 1:
-		leaf = Color("1f4643")
-		rim = Color(0.21, 0.33, 0.35)
+	var leaf := Color("5e3d27") if larch else Color("213f33")
+	var rim := Color(0.44, 0.32, 0.25) if larch else Color(0.52, 0.62, 0.66)
+	if tiers == 2:
+		leaf = Color("26463a")
+		rim = Color(0.25, 0.37, 0.39)
 	leaf = leaf.lerp(Color(0.62, 0.69, 0.78), frost * 0.7)
 	rim = rim.lerp(Color(0.90, 0.93, 0.98), frost * 0.9)
 	for t in tiers:
 		var f := float(t) / tiers
-		var y0 := 0.08 + 0.74 * f
-		var r := (0.13 if larch else 0.18) * pow(1.0 - f, 0.8) + 0.02
-		var top := 1.0 if t == tiers - 1 else y0 + 0.42
+		var y0 := 0.08 + 0.76 * f
+		var r := (0.14 if larch else 0.20) * pow(1.0 - f, 0.85) + 0.015
+		var top := 1.0 if t == tiers - 1 else y0 + 1.25 / tiers * (1.0 - 0.25 * f) + 0.06
 		for i in sides:
-			var a := TAU * i / sides + t
-			var b := TAU * (i + 1) / sides + t
+			var a := TAU * i / sides + t * 0.8
+			var b := TAU * (i + 1) / sides + t * 0.8
 			var out := Vector3(cos((a + b) * 0.5), 0.7, sin((a + b) * 0.5)).normalized()
-			var p := [Vector3(0, top, 0), Vector3(cos(a) * r, y0, sin(a) * r), Vector3(cos(b) * r, y0, sin(b) * r)]
+			# branches reach out and hang on one side of each face, and are shorter on the other: a ragged skirt
+			var low := r * (0.16 if tiers > 2 else 0.0)
+			var p := [Vector3(0, top, 0), Vector3(cos(a) * r * 0.80, y0 + low, sin(a) * r * 0.80), Vector3(cos(b + 0.12) * r * 1.16, y0 - low, sin(b + 0.12) * r * 1.16)]
 			for k in 3:
-				st.set_color(leaf if k == 0 else rim)
+				st.set_color(leaf if k == 0 else (rim if k == 2 else leaf.lerp(rim, 0.45)))
 				st.set_normal(out)
 				st.add_vertex(p[k])
 	return st.commit()

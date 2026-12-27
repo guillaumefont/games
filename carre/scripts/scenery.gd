@@ -27,7 +27,7 @@ void sky() {
 }
 """
 const HAZE := Color(0.77, 0.82, 0.90)
-const FOG := 0.00040
+const FOG := 0.00030
 const SUN := Vector3(-0.84, 0.47, -0.27)      # towards the sun: low, ahead on the left; bake.py has the same
 
 var course: Course
@@ -47,6 +47,17 @@ func setup(c: Course, m: Mountain) -> void:
 	_gate()
 	_markers()
 	_arch(c.finish, "FINISH", Color("e0523a"), 10.0)
+	_only_near(self)
+
+
+## The course's small things are not drawn from across the mountain.
+func _only_near(n: Node) -> void:
+	for k in n.get_children():
+		if k == _far:
+			continue
+		if k is GeometryInstance3D and k.visibility_range_end == 0.0:
+			k.visibility_range_end = 700.0
+		_only_near(k)
 
 
 func _light() -> void:
@@ -123,15 +134,18 @@ uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
 void fragment() {
 	vec2 a = texture(grain, at.xz * 0.0021).rg - 0.5;
 	vec2 b = texture(grain, at.zx * 0.0009).rg - 0.5;
-	vec3 m = normalize(up + vec3(a.x, 0.0, a.y) * 0.40);
+	vec2 c1 = texture(grain, at.xz * 0.0071 + b * 0.2).rg - 0.5;
+	// ribs and gullies between the points of the coarse grid, on the steep faces above all
+	float steep = smoothstep(0.96, 0.75, up.y);
+	vec3 m = normalize(up + vec3(b.x * 1.5 + a.x * 0.8 + c1.x * 0.28, 0.0, b.y * 1.5 + a.y * 0.8 + c1.y * 0.28) * mix(0.35, 0.95, steep));
 	NORMAL = normalize((VIEW_MATRIX * vec4(m, 0.0)).xyz);
-	float rock = smoothstep(0.80, 0.68, up.y + (a.x + b.y) * 0.2);
-	float wood = smoothstep(0.3, 0.6, woody + a.x * 0.5);
-	vec3 c = mix(vec3(0.72, 0.75, 0.80), vec3(0.29, 0.27, 0.28), rock);
-	ALBEDO = mix(c, vec3(0.14, 0.24, 0.24), wood * 0.85);
+	float rock = smoothstep(0.74, 0.62, m.y + c1.y * 0.12);
+	float wood = smoothstep(0.35, 0.55, woody + a.x * 0.5 + c1.x * 0.25);
+	vec3 c = mix(vec3(0.80, 0.82, 0.86), vec3(0.27, 0.245, 0.25), rock);
+	ALBEDO = mix(c, vec3(0.13, 0.22, 0.23), wood * 0.85);
 	// they are only the backdrop: paler than the mountain underfoot
-	ALBEDO *= 0.62;
-	EMISSION = vec3(0.77, 0.82, 0.90) * 0.33;
+	ALBEDO *= 0.80;
+	EMISSION = vec3(0.66, 0.76, 0.92) * 0.14;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 }
@@ -163,8 +177,11 @@ func _far_country(m: Mountain) -> void:
 	tile.subdivide_width = n / PARTS - 1
 	tile.subdivide_depth = n / PARTS - 1
 	side = tile.size.x
+	var inner := Rect2(m.origin, m.size * m.cell).grow(-64.0)
 	for i in PARTS:
 		for j in PARTS:
+			if inner.encloses(Rect2(f.x0 + i * side, f.z0 + j * side, side, side)):
+				continue                     # under the mountain itself
 			var mi := MeshInstance3D.new()
 			mi.mesh = tile
 			mi.material_override = mat

@@ -50,9 +50,11 @@ func _wander(m: Mountain, at: Vector2, phase: float, long: float, much: float, k
 		var q := m.quick(at.x, at.y)
 		var fall := -Vector2(q.x, q.z)
 		if kind == 0:
-			if fall.length() < 0.08:
+			if fall.length() < 0.12:
 				return
-			heading = fall.angle() + much * sin(s * TAU / long + phase)
+			# a board comes round, it doesn't turn on the spot
+			var want := fall.angle() + much * sin(s * TAU / long + phase)
+			heading = want if i == 0 else lerp_angle(heading, want, 0.3)
 		else:
 			heading += rng.randf_range(-0.12, 0.12)
 		var to := at + Vector2.from_angle(heading) * step
@@ -102,7 +104,7 @@ func reveal(box: Rect2, draw: Callable) -> void:
 				if box.has_point(l[0]):
 					if l[2] == 0:
 						draw.call(l[0], l[1], 0.95, 0.07)
-						draw.call(l[0], l[1], 0.40, -0.16)
+						draw.call(l[0], l[1], 0.40, -0.13)
 					elif l[3] % 9 != 8:
 						var at: Vector2 = l[0]
 						var off: Vector2 = (l[1] - at).orthogonal() * (0.16 if l[3] % 2 else -0.16)

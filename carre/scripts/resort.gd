@@ -18,6 +18,8 @@ class Lift:
 	var across := Vector3.RIGHT
 	var drag := false                 # towed over the snow, not carried
 	var ridden := -1.0                # how far up the rider's own chair is, when there is one
+	var shaded := true
+	var peopled := true
 	var moving: Array[ShaderMaterial] = []      # its chairs and people: the shader takes them along
 
 	func wide() -> float:             # half the way between the two cables
@@ -275,12 +277,22 @@ func tick(dt: float, eye: Vector3) -> void:
 	_t += dt
 	for l in lifts:
 		var ab := l.top - l.bottom
-		if eye.distance_to(l.bottom + ab * clampf((eye - l.bottom).dot(ab) / ab.length_squared(), 0.0, 1.0)) > 700.0:
+		var off := eye.distance_to(l.bottom + ab * clampf((eye - l.bottom).dot(ab) / ab.length_squared(), 0.0, 1.0))
+		# from far off nobody makes out the people on it, and the sun's shadows only reach 110 m
+		var peopled := off < 420.0
+		var shaded := off < 130.0             # (somebody on a chair has the chair's shadow)
+		if shaded != l.shaded:
+			l.shaded = shaded
+			for mat in l.moving:
+				(mat.get_meta("node") as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shaded and (l.drag or mat.get_meta("parts") == 1) else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if off > 700.0 and not l.peopled:
 			continue                         # nobody sees those step
+		l.peopled = peopled
 		var gone := _t * PACE if l.ridden < 0.0 else l.ridden
 		var gap := l.gap()
 		for mat in l.moving:
-			var now: bool = posmod(int(gone / gap), mat.get_meta("parts")) == mat.get_meta("part")
+			var parts: int = mat.get_meta("parts")
+			var now: bool = posmod(int(gone / gap), parts) == mat.get_meta("part") and (peopled or parts == 1)
 			var node: Node3D = mat.get_meta("node")
 			if node.visible != now:
 				node.visible = now
