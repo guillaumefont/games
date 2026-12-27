@@ -207,7 +207,7 @@ void fragment() {
 	float lake = smoothstep(0.84, 0.95, gm.a);
 	float ice = gm.a * (1.0 - lake);
 	// wind ripples and soft lumps, fading with distance; rougher where the snow was thrown
-	g += ((a4 * 0.15 + a3 * 0.13) + a1 * (0.02 + 0.06 * near_by)) * mix(1.0, 0.18, max(groomed, lake)) + a2 * (0.10 + 0.9 * heap) * near_by;
+	g += ((a4 * 0.12 + a3 * 0.08) + a1 * (0.02 + 0.04 * near_by)) * mix(1.0, 0.18, max(groomed, lake)) + a2 * (0.10 + 0.9 * heap) * near_by;
 	g += (r1 * 1.1 + r2 * (1.0 - smoothstep(40.0, 260.0, dist))) * rock * mix(0.45, 1.0, smoothstep(8.0, 45.0, dist));
 	vec3 n = normalize(vec3(-g.x, 1.0, -g.y));
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
@@ -232,16 +232,17 @@ void fragment() {
 	vec4 line = texture(paint, muv);
 	if (line.r > 0.01 && dist < 1600.0) {
 		float off = (line.r - 0.5) * 8.0;
-		float half_w = 0.13 + dist * 0.0024;
-		float soft_w = 0.10 + dist * 0.0016;
+		bool faint = line.a < 0.12;             // a slalom's lane is a hint, not a wall
+		float half_w = (faint ? 0.05 : 0.10) + dist * 0.0024;
+		float soft_w = 0.16 + dist * 0.0016;
 		// the row of dots closes up towards the eye: each time twice as many
 		vec2 w1 = normalize(line.gb - 0.5 + 1e-5);
 		float w2 = 2.0 * w1.x * w1.x - 1.0;
 		float w4 = 2.0 * w2 * w2 - 1.0;
 		float row = mix(mix(w4, w2, smoothstep(70.0, 90.0, dist)), w1.x, smoothstep(260.0, 320.0, dist));
 		float dots = smoothstep(-0.12, 0.12, row + 0.1) * (1.0 - smoothstep(half_w, half_w + soft_w, abs(off)));
-		vec3 ink = line.a < 0.12 ? vec3(0.46, 0.55, 0.72) : (line.a < 0.35 ? vec3(0.18, 0.38, 0.80) : (line.a < 0.65 ? vec3(0.82, 0.22, 0.19) : vec3(0.10, 0.11, 0.15)));
-		snow = mix(snow, ink, dots * (1.0 - cut) * (1.0 - heap) * 0.88);
+		vec3 ink = faint ? vec3(0.46, 0.55, 0.72) : (line.a < 0.35 ? vec3(0.18, 0.38, 0.80) : (line.a < 0.65 ? vec3(0.82, 0.22, 0.19) : vec3(0.10, 0.11, 0.15)));
+		snow = mix(snow, ink, dots * (1.0 - cut) * (1.0 - heap) * (faint ? 0.6 : 0.88));
 	}
 	snow = mix(snow, vec3(0.70, 0.79, 0.90), ice * 0.55);     // wind-scoured, hard and blue
 	float crack = smoothstep(0.20, 0.0, abs(a3.x * 1.0 + a1.y * 0.12)) * 0.5;
@@ -268,7 +269,7 @@ void light() {
 	// snow lets light through: the shade starts late and is blue
 	float d = dot(NORMAL, LIGHT);
 	float l = clamp((d + 0.12) / 1.12, 0.0, 1.0);
-	l *= 1.25 - 0.45 * l;                 // a bank square to the sun keeps its shape
+	l = 0.84 * (1.0 - exp(-2.0 * l));     // white in full light, and a bank square to the sun keeps its shape
 	DIFFUSE_LIGHT += l * ATTENUATION * sunny * LIGHT_COLOR * 0.84 / PI;
 	vec3 h = normalize(VIEW + LIGHT);
 	SPECULAR_LIGHT += pow(max(dot(NORMAL, h), 0.0), 120.0) * smoothstep(0.8, 0.3, ROUGHNESS) * 0.7 * ATTENUATION * sunny * LIGHT_COLOR;

@@ -619,6 +619,9 @@ def main():
 		y = nd.gaussian_filter1d(y, 9, mode="nearest")
 		fit = np.polyfit(s, y, 2)
 		y = 0.35 * y + 0.65 * np.polyval(fit, s)
+		# it leaves the hill and comes back to it at the hill's own height, or there is a drop to fall down
+		hill = sample(nd.gaussian_filter(top, 2), l[:, 0], l[:, 1], P.X0, P.Z0, P.CELL)
+		y += (hill[1] - y[1]) * smooth(110, 0, s) + (hill[-4] - y[-4]) * smooth(s[-1] - 90, s[-1] - 10, s)
 		dist, at, total, side = along(l, X, Z, 50)
 		k = smooth(half + 24, half + 1, dist)
 		prof = np.interp(at, s, y)
@@ -706,9 +709,9 @@ def main():
 	# --- loose rocks, under walls and on the noses
 	rocky = smooth(0.02, 0.25, nd.gaussian_filter(bare, 7)) * huts_clear * (1 - bare) * smooth(1.1, 0.8, steep) * smooth(0.3, 0.0, built)
 	rx = rng.uniform(P.X0 + 8, -P.X0 - 8, 60000); rz = rng.uniform(P.Z0 + 8, P.Z0 + P.NZ * P.CELL - 8, 60000)
-	keep = rng.random(rx.size) < sample(rocky, rx, rz, P.X0, P.Z0, P.CELL) * 0.55 + 0.004 * (sample(powder, rx, rz, P.X0, P.Z0, P.CELL) > 0.5)
+	keep = rng.random(rx.size) < sample(rocky, rx, rz, P.X0, P.Z0, P.CELL) * 0.36 + 0.004 * (sample(powder, rx, rz, P.X0, P.Z0, P.CELL) > 0.5)
 	rx, rz = rx[keep], rz[keep]
-	rs = 0.7 + 2.6 * rng.random(rx.size) ** 3
+	rs = 0.8 + 4.4 * rng.random(rx.size) ** 2.4
 	print("rocks", rx.size)
 
 	# --- light

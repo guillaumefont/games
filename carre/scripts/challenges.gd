@@ -58,6 +58,7 @@ var gate := 0                         # the next one
 var missed := 0
 var passed := 0                       # +1 or -1 in the step a gate was made or missed
 var gaps: Array[float] = []           # against the best, at each gate so far: minus is ahead
+var nets: Array[PackedVector2Array] = []      # along the outside of slalom turns
 var _splits := []
 var _next: Node3D                     # white streamers on the gate that comes next
 var _guide: Guide
@@ -103,6 +104,7 @@ func setup(m: Mountain) -> void:
 			_flags(one)
 	for one in all:
 		if one.kind == GATES:
+			_side_nets(one)
 			_watchers(one)
 	_lip_flags()
 	_next = Node3D.new()
@@ -322,6 +324,46 @@ func _poles(c: One) -> void:
 
 
 ## People along the outside of a slalom, thicker towards the finish, and round the finish itself.
+func _side_nets(c: One) -> void:
+	var run: Dictionary = mountain.info.pistes.filter(func(p: Dictionary) -> bool: return p.name == c.name)[0]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for g in range(3, c.gates.size() - 1, 3):
+		var q := Vector2(c.gates[g][0], c.gates[g][1])
+		var i := 1
+		for k in range(1, c.line.size() - 1):
+			if c.line[k].distance_to(q) < c.line[i].distance_to(q):
+				i = k
+		var s := signf((c.line[i + 1] - c.line[i]).orthogonal().dot(q - c.line[i]))
+		var net := PackedVector2Array()
+		for k in range(maxi(i - 2, 1), mini(i + 4, c.line.size() - 1)):
+			var p: Vector2 = c.line[k] + (c.line[k + 1] - c.line[k - 1]).normalized().orthogonal() * s * (run.half + 0.7)
+			if mountain.ground(p.x, p.y).r < 0.3 and (net.is_empty() or net[-1].distance_to(p) > 1.5):
+				net.append(p)
+		if net.size() < 3:
+			continue
+		nets.append(net)
+		var far := 0.0
+		for k in net.size() - 1:
+			var a := mountain.on(net[k].x, net[k].y) - Vector3(0, 0.15, 0)
+			var b := mountain.on(net[k + 1].x, net[k + 1].y) - Vector3(0, 0.15, 0)
+			var on := far + a.distance_to(b)
+			for v: Array in [[a, far, 0], [b, on, 0], [b, on, 1], [a, far, 0], [b, on, 1], [a, far, 1]]:
+				st.set_uv(Vector2(v[1] / 1.2, v[2]))
+				st.add_vertex(v[0] + Vector3(0, 1.5 * v[2], 0))
+			far = on
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	var m := ShaderMaterial.new()
+	m.shader = Shader.new()
+	m.shader.code = Scenery.NET_SHADER
+	m.set_shader_parameter("color", Color("2f55c8"))
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visibility_range_end = 900.0
+	add_child(mi)
+
+
 func _watchers(c: One) -> void:
 	var at := []
 	var rng := RandomNumberGenerator.new()

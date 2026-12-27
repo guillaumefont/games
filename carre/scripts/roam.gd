@@ -66,6 +66,7 @@ var sluff := Sluff.new()
 var huts := Huts.new()
 var _swept := false
 var _here := ""                       # the place last named
+var _net_from := Vector2.INF
 var _net_side := 0.0
 var _net_s := 0.0
 var _t := 0.0
@@ -336,7 +337,42 @@ func _throw() -> void:
 
 # --- the cross's nets, from outside
 
+## The nets on the outside of slalom turns hold a rider as the cross's do.
+func _side_nets() -> void:
+	var now := Vector2(rider.pos.x, rider.pos.z)
+	var was := _net_from
+	_net_from = now
+	if now.distance_to(was) > 5.0 or rider.down > 0.0 or rider.pos.y - mountain.height(now.x, now.y) > Rider.NET_HIGH:
+		return
+	for net in tasks.nets:
+		if net[0].distance_squared_to(now) > 3600.0:
+			continue
+		for i in net.size() - 1:
+			if Geometry2D.segment_intersects_segment(was, now, net[i], net[i + 1]) == null:
+				continue
+			var o := (net[i + 1] - net[i]).normalized().orthogonal()
+			if o.dot(now - was) < 0.0:
+				o = -o
+			_net_from = was - o * 0.1
+			rider.pos = mountain.on(_net_from.x, _net_from.y)
+			_caught(Vector3(o.x, 0, o.y))
+			return
+
+
+func _caught(out: Vector3) -> void:
+	var into := rider.vel.dot(out)
+	if into <= 0.0:
+		return
+	rider.netted = into
+	rider.vel -= out * into * 1.2
+	rider.speed = rider.vel.length()
+	rider.dir = atan2(rider.vel.x, -rider.vel.z)
+	if into > 6.0:
+		rider._crash("net")
+
+
 func _nets() -> void:
+	_side_nets()
 	var c := game.course
 	var p := rider.pos
 	if p.x < c.x0 + 4 or p.x > c.x0 + c.nx - 5 or p.z > 6.0 or p.z < c.at(c.cz, c.finish + 30.0) or c.past(p.x, p.z) > 9.0:
@@ -353,17 +389,10 @@ func _nets() -> void:
 	if _net_side != 0.0 and now != _net_side and rider.pos.y - mountain.height(p.x, p.z) < Rider.NET_HIGH and rider.down <= 0.0:
 		var h := c.at(c.ch, q.x)
 		var out := Vector3(cos(h), 0, sin(h)) * signf(q.y) * now
-		var into := rider.vel.dot(out)
 		rider.pos -= out * (absf(over) + 0.05)
 		if not rider.air:
 			rider.pos.y = mountain.height(rider.pos.x, rider.pos.z)
-		if into > 0.0:
-			rider.netted = into
-			rider.vel -= out * into * 1.2
-			rider.speed = rider.vel.length()
-			rider.dir = atan2(rider.vel.x, -rider.vel.z)
-			if into > 6.0:
-				rider._crash("net")
+		_caught(out)
 		return
 	_net_side = now
 

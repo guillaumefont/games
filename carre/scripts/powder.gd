@@ -38,7 +38,7 @@ void vertex() {
 void fragment() {
 	// lit from the upper left like everything else, blue underneath
 	float lit = clamp(0.62 + dot(up, vec2(-0.75, 0.75)), 0.0, 1.0);
-	ALBEDO = mix(vec3(0.70, 0.77, 0.90), vec3(1.0, 0.985, 0.96), lit);
+	ALBEDO = mix(vec3(0.83, 0.88, 0.97), vec3(1.0, 0.985, 0.96), lit);
 	ALPHA = texture(puff, UV).r * fade;
 }
 """

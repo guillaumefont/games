@@ -25,9 +25,17 @@ func setup(m: Mountain) -> void:
 	# down the open faces, each its own way
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 11
-	for i in 260:
+	for i in 300:
 		var at := Vector2(rng.randf_range(-1150, 800), rng.randf_range(-600, 1420))
-		_wander(m, at, rng.randf_range(0, TAU), rng.randf_range(16, 34), rng.randf_range(0.35, 0.8), 0 if i % 3 else 1, rng)
+		if i % 3 == 0:
+			_wander(m, at, 0.0, 1.0, 0.0, 1, rng)
+			continue
+		# friends go down together, one beside the other
+		var phase := rng.randf_range(0, TAU)
+		var long := rng.randf_range(16, 34)
+		var much := rng.randf_range(0.35, 0.8)
+		for k in rng.randi_range(1, 4):
+			_wander(m, at + Vector2(k * 3.2, rng.randf_range(-6, 6)), phase + k * 0.3, long, much, 0, rng)
 
 
 ## Follows the slope from `at`, swinging from side to side; a fox goes across it instead.

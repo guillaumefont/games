@@ -11,41 +11,57 @@ const END := 6500.0
 ## The full trees' shadows are drawn from the simpler ones.
 const Cast := {OFF = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, ONLY = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY}
 
-var _wood := StandardMaterial3D.new()
+const WOOD := """
+shader_type spatial;
+render_mode cull_disabled, specular_disabled;
+// what a branch in the shade gets from the snow all round it
+const vec3 BOUNCE = vec3(0.09, 0.12, 0.17);
+void fragment() {
+	// seen through when they come between the camera and the rider
+	float seen = smoothstep(9.0, 16.0, length(VERTEX));
+	if (seen < 0.999 && fract(52.98 * fract(dot(floor(FRAGCOORD.xy), vec2(0.0671, 0.00584)))) >= seen) { discard; }
+	ALBEDO = COLOR.rgb;
+	ROUGHNESS = 1.0;
+	BACKLIGHT = vec3(0.35);
+	EMISSION = COLOR.rgb * BOUNCE;
+}
+"""
+
+var _wood := ShaderMaterial.new()
 var _hidden: Array[Node3D] = []
 
 
 func setup(m: Mountain) -> void:
-	_wood.vertex_color_use_as_albedo = true
-	_wood.roughness = 1.0
-	_wood.cull_mode = BaseMaterial3D.CULL_DISABLED
-	# seen through when they come between the camera and the rider
-	_wood.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER
-	_wood.distance_fade_min_distance = 9.0
-	_wood.distance_fade_max_distance = 16.0
+	_wood.shader = Shader.new()
+	_wood.shader.code = WOOD
 	var spruce := [_tree(6, 9, false), _cone(3, 5, false), _cone(1, 4, false)]
+	var laden := [_tree(6, 9, false, 1.0), _cone(3, 5, false, 1.0)]
 	var larch := [_tree(7, 7, true), _cone(3, 5, true)]
 	var blocks := {}
 	var f := m.firs
 	for i in range(0, f.size(), 3):
 		var k := Vector2i(floori(f[i] / BLOCK), floori(f[i + 1] / BLOCK))
 		if not blocks.has(k):
-			blocks[k] = [PackedInt32Array(), PackedInt32Array()]
+			blocks[k] = [PackedInt32Array(), PackedInt32Array(), PackedInt32Array()]
 		var rusty := fposmod(sin(f[i] * 12.99 + f[i + 1] * 78.2) * 437.5, 1.0) < 0.10 + 0.30 * smoothstep(-0.2, 0.5, sin(f[i] * 0.011) * cos(f[i + 1] * 0.013))
-		blocks[k][1 if rusty else 0].append(i)
+		# higher up, snow has frozen onto the branches
+		var white := fposmod(sin(f[i] * 4.7 + f[i + 1] * 31.9) * 91.7, 1.0) < smoothstep(-330.0, -90.0, m.height(f[i], f[i + 1]) + 60.0 * sin(f[i] * 0.013) * sin(f[i + 1] * 0.017))
+		blocks[k][2 if white else (1 if rusty else 0)].append(i)
 	for k: Vector2i in blocks:
 		var mid := m.on((k.x + 0.5) * BLOCK, (k.y + 0.5) * BLOCK)
-		var both: PackedInt32Array = blocks[k][0] + blocks[k][1]
-		var tints := _tints(m, both, blocks[k][0].size())
-		var n0: int = blocks[k][0].size()
-		_stand(m, blocks[k][0], tints.slice(0, n0), mid, spruce[0], 0.0, NEAR, Cast.OFF)
-		_stand(m, blocks[k][0], tints.slice(0, n0), mid, spruce[1], 0.0, NEAR, Cast.ONLY)
-		_stand(m, blocks[k][0], tints.slice(0, n0), mid, spruce[1], NEAR, MID, Cast.OFF)
-		_stand(m, blocks[k][1], tints.slice(n0), mid, larch[0], 0.0, NEAR, Cast.OFF)
-		_stand(m, blocks[k][1], tints.slice(n0), mid, larch[1], 0.0, NEAR, Cast.ONLY)
-		_stand(m, blocks[k][1], tints.slice(n0), mid, larch[1], NEAR, MID, Cast.OFF)
-		for i in range(n0, both.size()):
-			tints[i] *= Color(1.7, 0.95, 0.75)
+		var both := PackedInt32Array()
+		var tints := PackedColorArray()
+		for kind in 3:
+			var list: PackedInt32Array = blocks[k][kind]
+			var own := _tints(m, list)
+			var full: Array = [spruce, larch, laden][kind]
+			_stand(m, list, own, mid, full[0], 0.0, NEAR, Cast.OFF)
+			_stand(m, list, own, mid, full[1], 0.0, NEAR, Cast.ONLY)
+			_stand(m, list, own, mid, full[1], NEAR, MID, Cast.OFF)
+			for i in own.size():
+				own[i] *= [Color.WHITE, Color(1.7, 0.95, 0.75), Color(6.0, 3.6, 4.0)][kind]
+			both.append_array(list)
+			tints.append_array(own)
 		_stand(m, both, tints, mid, spruce[2], MID, END, Cast.OFF)
 	_rocks(m)
 
@@ -62,14 +78,14 @@ func only(box: Rect2) -> void:
 
 
 ## Darker in the mountain's shade, and no two alike.
-func _tints(m: Mountain, list: PackedInt32Array, _n: int) -> PackedColorArray:
+func _tints(m: Mountain, list: PackedInt32Array) -> PackedColorArray:
 	var out := PackedColorArray()
 	for i in list:
 		var x := m.firs[i]
 		var z := m.firs[i + 1]
 		var p := Vector2i(((Vector2(x, z) - m.origin) / m.cell).round()).clamp(Vector2i.ZERO, m.size - Vector2i.ONE)
 		var sun := m.light_map.get_pixelv(p).b
-		var c := Color(0.50, 0.60, 0.80).lerp(Color.WHITE, sun)
+		var c := Color(0.56, 0.65, 0.84).lerp(Color.WHITE, sun)
 		out.append(c * (0.86 + 0.14 * sin(z * 1.7)))
 	return out
 
@@ -103,13 +119,15 @@ func _stand(m: Mountain, list: PackedInt32Array, tints: PackedColorArray, mid: V
 
 
 ## A conifer 1 m tall: skirts of branches with snow lying on them; a larch is thin, open and brown.
-static func _tree(tiers: int, tips: int, larch: bool) -> ArrayMesh:
+static func _tree(tiers: int, tips: int, larch: bool, frost := 0.0) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var leaf := Color("6e4526") if larch else Color("1f4a45")
 	var dark := Color("40291b") if larch else Color("14332f")
 	var snow := Color(0.72, 0.62, 0.56) if larch else Color(0.90, 0.94, 1.0)
 	var bark := Color("4a382e")
+	leaf = leaf.lerp(Color(0.66, 0.73, 0.82), frost * 0.75)
+	dark = dark.lerp(Color(0.30, 0.38, 0.48), frost * 0.6)
 	for i in 5:
 		var a := TAU * i / 5.0
 		var b := TAU * (i + 1) / 5.0
@@ -154,14 +172,16 @@ static func _tree(tiers: int, tips: int, larch: bool) -> ArrayMesh:
 
 
 ## The same tree from further off: a few skirts, or one.
-static func _cone(tiers: int, sides: int, larch: bool) -> ArrayMesh:
+static func _cone(tiers: int, sides: int, larch: bool, frost := 0.0) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var leaf := Color("5e3d27") if larch else Color("1b3f3b")
-	var rim := Color(0.44, 0.32, 0.25) if larch else Color(0.27, 0.39, 0.41)
+	var rim := Color(0.44, 0.32, 0.25) if larch else Color(0.36, 0.48, 0.50)
 	if tiers == 1:
 		leaf = Color("1f4643")
 		rim = Color(0.21, 0.33, 0.35)
+	leaf = leaf.lerp(Color(0.62, 0.69, 0.78), frost * 0.7)
+	rim = rim.lerp(Color(0.90, 0.93, 0.98), frost * 0.9)
 	for t in tiers:
 		var f := float(t) / tiers
 		var y0 := 0.08 + 0.74 * f
@@ -216,34 +236,63 @@ func _rocks(m: Mountain) -> void:
 		add_child(mi)
 
 
+## A block split off a cliff: flat faces, layered stone, and a thick cushion of snow on whatever looks up.
 static func _boulder(kind: int) -> ArrayMesh:
-	var s := SphereMesh.new()
-	s.radius = 1.0
-	s.height = 2.0
-	s.radial_segments = 12
-	s.rings = 7
-	var a := s.get_mesh_arrays()
-	var n := FastNoiseLite.new()
-	n.seed = kind
-	n.frequency = 0.55
-	n.noise_type = FastNoiseLite.TYPE_CELLULAR
-	var place: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
-	var index: PackedInt32Array = a[Mesh.ARRAY_INDEX]
-	for i in place.size():
-		var v := place[i]
-		place[i] = v * (0.95 + 0.55 * n.get_noise_3dv(v * 1.4)) * Vector3(1.0, 0.72, 0.85 + 0.1 * kind)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11 + kind
+	var planes: Array[Plane] = [Plane(Vector3(0.12, 1, 0.1).normalized(), rng.randf_range(0.42, 0.62)), Plane(Vector3.DOWN, 0.6)]
+	for i in 6:
+		var a := TAU * (i + rng.randf_range(-0.28, 0.28)) / 6.0
+		planes.append(Plane(Vector3(cos(a), rng.randf_range(-0.25, 0.35), sin(a)).normalized(), rng.randf_range(0.62, 1.0)))
+	for i in 3:
+		var a := TAU * rng.randf()
+		planes.append(Plane(Vector3(cos(a), rng.randf_range(0.7, 1.2), sin(a)).normalized(), rng.randf_range(0.66, 0.85)))
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for t in range(0, index.size(), 3):
-		var p := [place[index[t]], place[index[t + 1]], place[index[t + 2]]]
-		var f: Vector3 = (p[2] - p[0]).cross(p[1] - p[0])
-		if f.length() < 1e-5:
-			continue
-		f = f.normalized()
-		var snowy := smoothstep(0.45, 0.75, f.y)
-		var c := Color(0.33, 0.30, 0.29).lerp(Color(0.45, 0.40, 0.36), fposmod(t * 0.37, 1.0)).lerp(Color(0.88, 0.91, 0.96), snowy)
-		for v: Vector3 in p:
+	var tri := func(p: Vector3, q: Vector3, r: Vector3, c: Color) -> void:
+		var n := (r - p).cross(q - p)
+		if n.length() < 1e-6:
+			return
+		for v: Vector3 in [p, q, r]:
 			st.set_color(c)
-			st.set_normal(f)
-			st.add_vertex(v * (1.0 + 0.06 * snowy))
+			st.set_normal(n.normalized())
+			st.add_vertex(v)
+	var white := Color(0.93, 0.95, 0.99)
+	for at in planes.size():
+		var pl := planes[at]
+		var side := pl.normal.cross(Vector3.RIGHT if absf(pl.normal.x) < 0.8 else Vector3.UP).normalized()
+		var up := side.cross(pl.normal)
+		var mid := pl.normal * pl.d
+		var face := PackedVector3Array([mid + side * 4 + up * 4, mid - side * 4 + up * 4, mid - side * 4 - up * 4, mid + side * 4 - up * 4])
+		for other in planes.size():
+			if other != at and face.size() > 2:
+				face = Geometry3D.clip_polygon(face, planes[other])
+		if face.size() < 3:
+			continue
+		mid = Vector3.ZERO
+		for v in face:
+			mid += v / face.size()
+		if (face[2] - face[0]).cross(face[1] - face[0]).dot(pl.normal) < 0.0:
+			face.reverse()
+		var c := Color(0.31, 0.27, 0.25).lerp(Color(0.47, 0.40, 0.34), rng.randf())
+		for i in face.size():
+			var p := face[i]
+			var q := face[(i + 1) % face.size()]
+			if pl.normal.y < 0.55:
+				# two beds of stone, the lower one a little darker
+				var p2 := p.lerp(mid, 0.45)
+				var q2 := q.lerp(mid, 0.45)
+				var k := c.darkened(0.12 * float(i % 3))
+				tri.call(p, q, q2, k)
+				tri.call(p, q2, p2, k)
+				tri.call(p2, q2, mid, c.lightened(0.05))
+				continue
+			var lift := Vector3.UP * (0.10 + 0.05 * pl.normal.y)
+			var p1 := mid + (p - mid) * 1.04
+			var q1 := mid + (q - mid) * 1.04
+			var p2 := mid + (p - mid) * 0.90 + lift
+			var q2 := mid + (q - mid) * 0.90 + lift
+			tri.call(p1, q1, q2, white.darkened(0.04))
+			tri.call(p1, q2, p2, white.darkened(0.04))
+			tri.call(p2, q2, mid + lift * 1.5, white)
 	return st.commit()

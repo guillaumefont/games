@@ -53,7 +53,7 @@ func _light() -> void:
 	var sun := DirectionalLight3D.new()
 	add_child(sun)
 	sun.look_at_from_position(SUN, Vector3.ZERO)
-	sun.light_color = Color(1.0, 0.84, 0.62)
+	sun.light_color = Color(1.0, 0.88, 0.67)
 	sun.light_energy = 1.14
 	sun.shadow_enabled = true
 	sun.shadow_blur = 1.4
@@ -76,7 +76,7 @@ func _light() -> void:
 	e.sky = sky
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color(0.47, 0.65, 1.0)
-	e.ambient_light_energy = 0.50
+	e.ambient_light_energy = 0.60
 	e.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	e.fog_enabled = true
 	e.fog_light_color = HAZE
