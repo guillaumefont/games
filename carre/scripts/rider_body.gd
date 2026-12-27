@@ -7,8 +7,8 @@ extends Node3D
 ##
 ## `pose` reads the Rider each frame: a right turn is on the toes (hips and chest over the snow, a hand
 ## near it), a left turn on the heels (sitting back over the edge), the head always looks down the
-## course. Racers don't do tricks: in the air they pull the board up under them, keep it along their
-## path, and reach with the legs for the landing.
+## course. In the air they pull the board up under them; on a big one a hand goes down and holds it (the back
+## hand on the toes' edge, or the front hand behind the heels), until the legs reach for the landing.
 ##
 ## The rig's axes: x to the rider's left hand side of the track, y up, z along the board.
 
@@ -137,6 +137,8 @@ var _mat: ShaderMaterial
 var _squash := 0.0            # a landing's sink, fading
 var _spring := 0.0            # a jump's stretch, fading
 var _tuck := 0.0              # the board pulled up in the air
+var _grab := 0.0              # a hand on the board
+var _heel := false            # which
 var _up := Vector3.UP
 var _lean := 0.0
 var _crouch := 0.0
@@ -291,6 +293,7 @@ func reset() -> void:
 	_squash = 0.0
 	_spring = 0.0
 	_tuck = 0.0
+	_grab = 0.0
 	_tumble = 0.0
 
 
@@ -333,6 +336,10 @@ func pose(r: Rider, at: Vector3, dt: float) -> void:
 	_spring = maxf(_spring - dt * 3.2, 0.0)
 	var falling := r.air and r.vel.y < 0.0 and over < 1.1 and r.air_time > 0.3
 	_tuck = move_toward(_tuck, 1.0 if r.air and r.air_time > 0.12 and not falling else 0.0, dt * (3.0 if r.air else 6.0))
+	var hold := r.air and r.thrown and r.air_time > 0.22 and not falling and over > 0.7 and _spring < 0.4
+	if hold and _grab == 0.0:
+		_heel = not _heel
+	_grab = move_toward(_grab, 1.0 if hold else 0.0, dt * (3.6 if hold else 5.0))
 	var want_c := 0.52 + clampf(r.speed / 28.0, 0.0, 1.0) * 0.2 + clampf(r.load - 1.0, -0.6, 1.0) * 0.22 - r.released * 0.4
 	want_c += r.press * 0.35
 	if r.air:
@@ -371,6 +378,7 @@ func sit(at: Vector3, across: float, dt: float, k := 1.0, stood := Transform3D.I
 	_crouch = lerpf(0.45, 0.95, smoothstep(0.0, 0.8, k)) + 0.12 * sin(PI * clampf(k, 0.0, 1.0))      # a little deeper as it takes the weight
 	_lean = -0.25 * k
 	_tuck = 0.0
+	_grab = 0.0
 	_seated = smoothstep(0.0, 1.0, k)
 	_mat.set_shader_parameter("flutter", 0.2)
 	_joints(0.1)
@@ -378,7 +386,7 @@ func sit(at: Vector3, across: float, dt: float, k := 1.0, stood := Transform3D.I
 
 func _joints(busy := 0.0) -> void:
 	_sides.scale.x = -1.0 if goofy else 1.0
-	var j := joints(_crouch, -_lean if goofy else _lean, _tuck, _t, busy, _seated)
+	var j := joints(_crouch, -_lean if goofy else _lean, _tuck, _t, busy, _seated, smoothstep(0.0, 1.0, _grab) * (-1.0 if _heel else 1.0))
 	for i in BONES.size():
 		_bones.set_bone_pose(i, j[BONES[i]])
 
@@ -389,8 +397,8 @@ func joint(bone: String) -> Vector3:
 
 
 ## The whole body from a few numbers: how deep it crouches, its lean (+ over the toes), how far the
-## board is pulled up in the air, and the small unrest of someone balancing at speed (`busy`).
-static func joints(crouch: float, lean: float, tuck: float, t := 0.0, busy := 0.0, seated := 0.0) -> Dictionary:
+## board is pulled up in the air, how far a hand has gone to it (`grab`, + the back one, - the front one), and the small unrest of someone balancing at speed (`busy`).
+static func joints(crouch: float, lean: float, tuck: float, t := 0.0, busy := 0.0, seated := 0.0, grab := 0.0) -> Dictionary:
 	var j := {}
 	var c := crouch
 	var toes := clampf(lean, 0.0, 1.0)          # right turn
@@ -399,6 +407,8 @@ static func joints(crouch: float, lean: float, tuck: float, t := 0.0, busy := 0.
 	# hips low; over the toes in a right turn, sat back over the heels in a left one
 	var pelvis := Vector3(0.07 - 0.11 * toes + 0.20 * heels, 0.97 - 0.38 * c - 0.08 * heels, 0.03 - 0.05 * c)
 	pelvis = pelvis.lerp(Vector3(0.44, 0.62, 0.0), seated)      # on the seat, the feet hanging out in front
+	var held := absf(grab)
+	pelvis = pelvis.lerp(Vector3(0.16, 0.50, -0.06 * signf(grab)), held)
 	var turned := Basis(Vector3.UP, -PI * 0.5 + OPEN * 0.55 * (1.0 - seated)) * Basis.from_euler(Vector3(0.12 + 0.22 * c, 0, 0))
 	j.pelvis = Transform3D(turned, pelvis)
 	var names := ["f", "b"]
@@ -415,7 +425,8 @@ static func joints(crouch: float, lean: float, tuck: float, t := 0.0, busy := 0.
 	# the chest bends forward, more when sitting back, and opens towards the nose
 	var bend := 0.20 + 0.52 * c + 0.38 * heels - 0.12 * toes + 0.10 * tuck + 0.015 * sway
 	bend = lerpf(bend, 0.10, seated)
-	var tb := Basis(Vector3.UP, -PI * 0.5 + OPEN * (1.0 - 0.8 * seated) + 0.22 * heels - 0.15 * toes + 0.02 * sway) * Basis.from_euler(Vector3(bend, 0, 0.02 * sway))
+	bend = lerpf(bend, 1.12 if grab > 0.0 else 0.72, held)
+	var tb := Basis(Vector3.UP, -PI * 0.5 + OPEN * (1.0 - 0.8 * seated) + 0.22 * heels - 0.15 * toes + 0.02 * sway) * Basis.from_euler(Vector3(bend, 0, 0.02 * sway + 0.38 * grab))
 	var chest := pelvis + tb * Vector3(0, SPINE, 0)
 	j.torso = Transform3D(tb, pelvis)
 	var neck := chest + tb * Vector3(0, 0.07, 0.015)
@@ -429,6 +440,12 @@ static func joints(crouch: float, lean: float, tuck: float, t := 0.0, busy := 0.
 		var hand := shoulder + tb * (Vector3(0.20, -0.36, 0.27) if i == 0 else Vector3(-0.25, -0.35, 0.18))
 		hand += tb * Vector3(o * 0.10, 0.12, -0.04) * tuck
 		hand += Vector3(-0.05, -0.14, 0) * toes + Vector3(-0.12, 0.08, 0) * heels + Vector3(0, 0.02 * sway * o, 0)
+		if i == 1 and grab > 0.0:
+			hand = hand.lerp(Vector3(-0.15, 0.06, -0.05), held)
+		elif i == 0 and grab < 0.0:
+			hand = hand.lerp(Vector3(0.17, 0.06, 0.05), held)
+		elif held > 0.0:                         # the other one thrown up and out
+			hand += Vector3(0.05, 0.42, o * 0.12) * held
 		hand = shoulder + (hand - shoulder).limit_length(UPPER_ARM + FOREARM - 0.01)
 		var back := tb * Vector3(o * 0.6, -0.25, -0.8)
 		var elbow := _ik(shoulder, hand, UPPER_ARM, FOREARM, back)

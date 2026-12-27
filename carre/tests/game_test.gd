@@ -134,6 +134,10 @@ func _initialize() -> void:
 
 	var tucked := RiderBody.joints(0.92, 0.0, 1.0)
 	var stood := RiderBody.joints(0.15, 0.0, 0.0)
+	for grab: float in [1.0, -1.0]:
+		var j := RiderBody.joints(0.92, 0.0, 1.0, 0.0, 0.0, 0.0, grab)
+		var hand: Vector3 = j["hand_b" if grab > 0.0 else "hand_f"].origin
+		check(hand.y < 0.35 and absf(hand.x) < 0.45, "and a hand goes down to the board (%.2f m over it)" % hand.y)
 	check(stood.pelvis.origin.y - tucked.pelvis.origin.y > 0.2, "in the air the legs fold and the board comes up (%.2f m)" % (stood.pelvis.origin.y - tucked.pelvis.origin.y))
 	for how: Array in [[0.0, 0.0, 0.0], [1.1, 1.0, 0.0], [1.1, -1.0, 0.0], [0.9, 0.0, 1.0]]:
 		var j := RiderBody.joints(how[0], how[1], how[2])
