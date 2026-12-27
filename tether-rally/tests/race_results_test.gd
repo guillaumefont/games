@@ -72,7 +72,7 @@ func _init() -> void:
 
 	# --- the Twin Bend case: first over the line with posts hit on the way
 	var wins_with_hits := 0
-	for r in 12:
+	for r in 36:  # 12 seeds won too rarely once a wall hit almost stopped the car (2026-12-27)
 		seed(700 + r)
 		var run := _run(d, "obstacles", "race", tier, 3)
 		var race = run["race"]
@@ -101,6 +101,7 @@ func _init() -> void:
 				expect(Campaign.unlocked(ev + 1), true, "seed %d: the win opens the next event" % r)
 		else:
 			expect(res["title"], "%s place" % Race.ordinal(seen), "seed %d: the results title gives the place" % r)
+	printerr("stand-in player wins: %d of 36" % wins_with_hits)
 	if wins_with_hits == 0:
 		fail("the stand-in player never crossed first: the case was not checked (pick other seeds)")
 
