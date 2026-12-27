@@ -141,6 +141,7 @@ var _up := Vector3.UP
 var _lean := 0.0
 var _crouch := 0.0
 var _tumble := 0.0
+var _seated := 0.0            # on a chair, 0 .. 1
 var _t := 0.0
 
 
@@ -298,6 +299,7 @@ var _posed = null            # the stance it was last drawn in
 
 func pose(r: Rider, at: Vector3, dt: float) -> void:
 	_t += dt
+	_seated = 0.0
 	var n := r.normal()
 	var over := r.pos.y - r.course.height(r.pos.x, r.pos.z)
 	if r.air:
@@ -312,6 +314,12 @@ func pose(r: Rider, at: Vector3, dt: float) -> void:
 	fwd = (fwd - _up * fwd.dot(_up)).normalized()
 	var right := fwd.cross(_up).normalized()     # x = -right, so +z looks along the board
 	global_transform = Transform3D(Basis(-right, right.cross(fwd), fwd), at)
+	if r is RoamRider and r.air and r.flip != 0.0:
+		# head over heels about the middle of the body, across the way they fly
+		var over_ := Vector3(cos(r.dir), 0, sin(r.dir))
+		var mid := at + _up * 0.85
+		global_transform = Transform3D(Basis(over_, -r.flip), Vector3.ZERO) * global_transform.translated(-mid)
+		global_position += mid
 	# tipped until the push of the snow holds the body up
 	var want := atan2(r.side, Rider.G * maxf(r.load, 0.9)) * 0.92 + r.edge * 0.16
 	if r.air:
@@ -320,7 +328,7 @@ func pose(r: Rider, at: Vector3, dt: float) -> void:
 	if r.landed > 0.0 and r.air_time > 0.2:
 		_squash = clampf(r.landed / 9.0, 0.25, 1.0)
 	if r.popped > 0.0:
-		_spring = 1.0
+		_spring = 1.0 if r.popped > 1.0 else 0.6
 	_squash = maxf(_squash - dt * 2.2, 0.0)
 	_spring = maxf(_spring - dt * 3.2, 0.0)
 	var falling := r.air and r.vel.y < 0.0 and over < 1.1 and r.air_time > 0.3
@@ -335,6 +343,8 @@ func pose(r: Rider, at: Vector3, dt: float) -> void:
 		want_c = 0.92 if _spring < 0.6 else 0.15
 		if falling:
 			want_c = 0.38
+		if r is RoamRider and absf(r.flip_v) > 3.0:
+			want_c = 1.0                                    # tucked up small to come round
 	want_c = clampf(want_c + _squash * 0.6, 0.0, 1.1)
 	_crouch = lerpf(_crouch, want_c, 1.0 - exp(-(16.0 if _squash > 0.0 or _spring > 0.0 else 7.0) * dt))
 	if r.down > 0.0:
@@ -353,21 +363,26 @@ func pose(r: Rider, at: Vector3, dt: float) -> void:
 	_joints(clampf(r.speed / 20.0, 0.0, 1.0) if not r.air else 0.4)
 
 
-## Sitting on a chairlift, the board hanging: `way` is where the chair looks (rad).
-func sit(at: Vector3, across: float, dt: float) -> void:
+## Sitting on a chairlift, the board hanging: `across` is the way the seat runs (rad). `k` 0 .. 1 is how far they have
+## sat down, from standing as `stood`.
+func sit(at: Vector3, across: float, dt: float, k := 1.0, stood := Transform3D.IDENTITY) -> void:
 	_t += dt
-	global_transform = Transform3D(Basis(Vector3.UP, -across + (PI if goofy else 0.0)), at)
-	_rig.rotation = Vector3(0, 0, sin(_t * 1.3) * 0.03)
+	var there := Transform3D(Basis(Vector3.UP, -across + (PI if goofy else 0.0)), at)
+	global_transform = there if k >= 1.0 else stood.interpolate_with(there, smoothstep(0.0, 1.0, k))
+	_up = Vector3.UP
+	_rig.rotation = Vector3(0, 0, sin(_t * 1.3) * 0.03 * k)
 	_rig.position.y = 0.0
-	_crouch = 0.95
-	_lean = -0.25
+	_crouch = lerpf(0.45, 0.95, smoothstep(0.0, 0.8, k)) + 0.12 * sin(PI * clampf(k, 0.0, 1.0))      # a little deeper as it takes the weight
+	_lean = -0.25 * k
+	_tuck = 0.0
+	_seated = smoothstep(0.0, 1.0, k)
 	_mat.set_shader_parameter("flutter", 0.2)
 	_joints(0.1)
 
 
 func _joints(busy := 0.0) -> void:
 	_sides.scale.x = -1.0 if goofy else 1.0
-	var j := joints(_crouch, -_lean if goofy else _lean, _tuck, _t, busy)
+	var j := joints(_crouch, -_lean if goofy else _lean, _tuck, _t, busy, _seated)
 	for i in BONES.size():
 		_bones.set_bone_pose(i, j[BONES[i]])
 
@@ -379,7 +394,7 @@ func joint(bone: String) -> Vector3:
 
 ## The whole body from a few numbers: how deep it crouches, its lean (+ over the toes), how far the
 ## board is pulled up in the air, and the small unrest of someone balancing at speed (`busy`).
-static func joints(crouch: float, lean: float, tuck: float, t := 0.0, busy := 0.0) -> Dictionary:
+static func joints(crouch: float, lean: float, tuck: float, t := 0.0, busy := 0.0, seated := 0.0) -> Dictionary:
 	var j := {}
 	var c := crouch
 	var toes := clampf(lean, 0.0, 1.0)          # right turn
@@ -387,7 +402,8 @@ static func joints(crouch: float, lean: float, tuck: float, t := 0.0, busy := 0.
 	var sway := (sin(t * 5.3) + 0.6 * sin(t * 8.9 + 1.0)) * busy
 	# hips low; over the toes in a right turn, sat back over the heels in a left one
 	var pelvis := Vector3(0.07 - 0.11 * toes + 0.20 * heels, 0.97 - 0.38 * c - 0.08 * heels, 0.03 - 0.05 * c)
-	var turned := Basis(Vector3.UP, -PI * 0.5 + OPEN * 0.55) * Basis.from_euler(Vector3(0.12 + 0.22 * c, 0, 0))
+	pelvis = pelvis.lerp(Vector3(0.44, 0.62, 0.0), seated)      # on the seat, the feet hanging out in front
+	var turned := Basis(Vector3.UP, -PI * 0.5 + OPEN * 0.55 * (1.0 - seated)) * Basis.from_euler(Vector3(0.12 + 0.22 * c, 0, 0))
 	j.pelvis = Transform3D(turned, pelvis)
 	var names := ["f", "b"]
 	for i in 2:
@@ -402,12 +418,13 @@ static func joints(crouch: float, lean: float, tuck: float, t := 0.0, busy := 0.
 		j["foot_" + names[i]] = Transform3D(toe, foot)
 	# the chest bends forward, more when sitting back, and opens towards the nose
 	var bend := 0.20 + 0.52 * c + 0.38 * heels - 0.12 * toes + 0.10 * tuck + 0.015 * sway
-	var tb := Basis(Vector3.UP, -PI * 0.5 + OPEN + 0.22 * heels - 0.15 * toes + 0.02 * sway) * Basis.from_euler(Vector3(bend, 0, 0.02 * sway))
+	bend = lerpf(bend, 0.10, seated)
+	var tb := Basis(Vector3.UP, -PI * 0.5 + OPEN * (1.0 - 0.8 * seated) + 0.22 * heels - 0.15 * toes + 0.02 * sway) * Basis.from_euler(Vector3(bend, 0, 0.02 * sway))
 	var chest := pelvis + tb * Vector3(0, SPINE, 0)
 	j.torso = Transform3D(tb, pelvis)
 	var neck := chest + tb * Vector3(0, 0.07, 0.015)
 	# eyes down the course, into the turn, level against the lean
-	var hb := Basis.from_euler(Vector3(0.10, -0.22 - 0.35 * lean, -0.35 * lean))
+	var hb := Basis.from_euler(Vector3(0.10, -0.22 - 0.35 * lean - 1.2 * seated, -0.35 * lean * (1.0 - seated)))
 	j.head = Transform3D(hb, neck + Vector3(0, 0.075, 0) + hb * Vector3(0, 0.085, 0.03))
 	for i in 2:
 		var o := 1.0 if i == 0 else -1.0

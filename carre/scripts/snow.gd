@@ -232,17 +232,16 @@ void fragment() {
 	vec4 line = texture(paint, muv);
 	if (line.r > 0.01 && dist < 1600.0) {
 		float off = (line.r - 0.5) * 8.0;
-		bool faint = line.a < 0.12;             // a slalom's lane is a hint, not a wall
-		float half_w = (faint ? 0.05 : 0.10) + dist * 0.0024;
-		float soft_w = 0.16 + dist * 0.0016;
+		float half_w = 0.035 + dist * 0.0008;
+		float soft_w = 0.07 + dist * 0.0010;
 		// the row of dots closes up towards the eye: each time twice as many
 		vec2 w1 = normalize(line.gb - 0.5 + 1e-5);
 		float w2 = 2.0 * w1.x * w1.x - 1.0;
 		float w4 = 2.0 * w2 * w2 - 1.0;
 		float row = mix(mix(w4, w2, smoothstep(70.0, 90.0, dist)), w1.x, smoothstep(260.0, 320.0, dist));
 		float dots = smoothstep(-0.12, 0.12, row + 0.1) * (1.0 - smoothstep(half_w, half_w + soft_w, abs(off)));
-		vec3 ink = faint ? vec3(0.46, 0.55, 0.72) : (line.a < 0.35 ? vec3(0.18, 0.38, 0.80) : (line.a < 0.65 ? vec3(0.82, 0.22, 0.19) : vec3(0.10, 0.11, 0.15)));
-		snow = mix(snow, ink, dots * (1.0 - cut) * (1.0 - heap) * (faint ? 0.6 : 0.88));
+		vec3 ink = line.a < 0.35 ? vec3(0.18, 0.38, 0.80) : (line.a < 0.65 ? vec3(0.82, 0.22, 0.19) : vec3(0.10, 0.11, 0.15));
+		snow = mix(snow, ink, dots * (1.0 - cut) * (1.0 - heap) * 0.88);
 	}
 	snow = mix(snow, vec3(0.70, 0.79, 0.90), ice * 0.55);     // wind-scoured, hard and blue
 	float crack = smoothstep(0.20, 0.0, abs(a3.x * 1.0 + a1.y * 0.12)) * 0.5;

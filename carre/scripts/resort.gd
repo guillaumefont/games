@@ -5,7 +5,9 @@ extends Node3D
 const PACE := 5.0                     # the cable (m/s)
 const GAP := 26.0                     # between two chairs
 const TOW := 2.2                       # a drag lift's rider trails this far behind their bar
-const BOARD := 20.0                   # ride this close to a bottom station to get on
+const BOARD := 13.0                   # ride this close to where the chairs pick people up to get on
+const LOAD := 5.0                     # m up the cable to that place
+const LEAVE := 7.0                    # and before its end where they stand up
 const COLORS := {"blue": Color("2f6fe0"), "red": Color("e0453a"), "black": Color("1d2026")}
 
 class Lift:
@@ -17,7 +19,8 @@ class Lift:
 	var length := 0.0
 	var across := Vector3.RIGHT
 	var drag := false                 # towed over the snow, not carried
-	var ridden := -1.0                # how far up the rider's own chair is, when there is one
+	var gone := 0.0                   # m the cable has run
+	var pace := PACE                  # and how fast it goes: `Roam` slows it to get on and off
 	var shaded := true
 	var peopled := true
 	var moving: Array[ShaderMaterial] = []      # its chairs and people: the shader takes them along
@@ -28,6 +31,14 @@ class Lift:
 	func gap() -> float:
 		return 15.0 if drag else GAP
 
+	func way() -> Vector3:
+		return Vector3(top.x - bottom.x, 0, top.z - bottom.z).normalized()
+
+	## Who sits on the chair (or holds the bar) that is `n` gaps ahead of the cable's mark: which of Crowd's, or -1.
+	func taken(n: int) -> int:
+		var k := posmod(n, 6 if drag else 9)
+		return (k - 1) / 2 if k % 2 == 1 and k < 8 else -1
+
 	func at(d: float) -> Vector3:
 		var i := clampi(far.bsearch(d) - 1, 0, line.size() - 2)
 		return line[i].lerp(line[i + 1], clampf((d - far[i]) / (far[i + 1] - far[i]), 0.0, 1.0))
@@ -35,7 +46,6 @@ class Lift:
 var mountain: Mountain
 var lifts: Array[Lift] = []
 var _steel := _plain(Color("5b6672"), 0.5)
-var _t := 0.0
 
 
 static func _plain(c: Color, rough := 0.85) -> StandardMaterial3D:
@@ -57,46 +67,61 @@ func setup(m: Mountain) -> void:
 
 # --- lifts
 
+static func _hang(a: Vector3, b: Vector3, t: float) -> Vector3:
+	return a.lerp(b, t) - Vector3(0, a.distance_to(b) * 0.072 * t * (1.0 - t), 0)
+
+
+## How much higher than it must be a cable from a to b passes over the snow, at its lowest. Near the ends it comes down.
+func _over(a: Vector3, b: Vector3, l: Lift, want: float) -> float:
+	var least := INF
+	var steps := int(a.distance_to(b) / 3.0)
+	for k in range(1, steps):
+		var c := _hang(a, b, float(k) / steps)
+		var to_end := minf(Vector2(c.x - l.bottom.x, c.z - l.bottom.z).length(), Vector2(c.x - l.top.x, c.z - l.top.z).length())
+		for s: float in [-1.0, 1.0]:
+			var q := c + l.across * l.wide() * s
+			least = minf(least, c.y - mountain.height(q.x, q.z) - minf(want, 2.9 + to_end * 0.08))
+	return least
+
+
 func _lift(d: Dictionary, chair: Mesh) -> void:
 	var l := Lift.new()
 	l.name = d.name
 	l.drag = d.has("drag")
 	var high := 10.5 if not l.drag else 6.2
-	var head := 5.2 if not l.drag else 4.6
+	var head := 3.3 if not l.drag else 4.6             # low enough at both ends to sit down on
 	var most := 13 if not l.drag else 6
 	l.bottom = mountain.on(d.bottom[0], d.bottom[1])
 	l.top = mountain.on(d.top[0], d.top[1])
 	var flat := Vector3(l.top.x - l.bottom.x, 0, l.top.z - l.bottom.z)
 	l.across = flat.normalized().cross(Vector3.UP)
-	# towers where the cable would touch the snow, and at least every 130 m
+	# each tower as far on as the chairs still pass well over the snow, 130 m at most
 	var n := int(flat.length() / 10.0)
 	var heads := [l.bottom + Vector3(0, head, 0)]
 	var last := 0
-	for i in range(1, n + 1):
-		var must := i == n
-		if not must:
-			var a: Vector3 = heads[-1]
-			var p := l.bottom + flat * (i + 1.0) / n
-			var b := mountain.on(p.x, p.z) + Vector3(0, high, 0)
-			for k in range(last + 1, i + 1):
-				var q := l.bottom + flat * float(k) / n
-				if a.lerp(b, float(k - last) / (i + 1 - last)).y - mountain.height(q.x, q.z) < high - 3.5 + (1.0 if l.drag else 0.0):
-					must = true
-					break
-			must = (must and i - last >= (4 if not l.drag else 2)) or i - last >= most
-		if must:
+	while last < n:
+		var next := n
+		var best := -INF
+		var there := Vector3.ZERO
+		for i in range(mini(last + most, n), last, -1):
 			var p := l.bottom + flat * float(i) / n
-			heads.append(mountain.on(p.x, p.z) + Vector3(0, head if i == n else high, 0))
-			last = i
+			var b := mountain.on(p.x, p.z) + Vector3(0, head if i == n else high, 0)
+			var over := _over(heads[-1], b, l, 3.4 if l.drag else 5.5)
+			if over > best:
+				best = over
+				next = i
+				there = b
+			if over >= 0.0:
+				break
+		heads.append(there)
+		last = next
 	var towers := heads.slice(1, -1)
 	_towers(towers, l.across, 0.62 if l.drag else 1.0)
 	for i in heads.size() - 1:
 		var a: Vector3 = heads[i]
 		var b: Vector3 = heads[i + 1]
-		var sag := a.distance_to(b) * 0.018
 		for k in 8:
-			var t := k / 8.0
-			l.line.append(a.lerp(b, t) - Vector3(0, 4.0 * sag * t * (1.0 - t), 0))
+			l.line.append(_hang(a, b, k / 8.0))
 	l.line.append(heads[-1])
 	l.far.append(0.0)
 	for i in range(1, l.line.size()):
@@ -116,8 +141,8 @@ func _lift(d: Dictionary, chair: Mesh) -> void:
 		for k in 3:                                  # one in six goes up empty
 			_going(l, _bar(true), up, k * 2.0 * gap, gap, 6)
 			_going(l, _bar(true), up, (k * 2.0 + 1.0) * gap, gap, 6)
-		for k in 5:
-			_going(l, Crowd.person(k, true), snow, (k + 1.0) * gap, gap, 6)
+		for k in 3:
+			_going(l, Crowd.person(k, true), snow, (k * 2.0 + 1.0) * gap, gap, 6)
 	else:
 		_going(l, chair, up, 0.0, gap, 1)
 		_going(l, chair, back, 0.0, gap, 1)
@@ -194,14 +219,16 @@ func _station(p: Vector3, across: Vector3, low: bool, small := false) -> void:
 		box(st, Vector3(0, 2.0, back * 1.6), Vector3(0.7, 6.0, 0.7), Color("5a646f"))
 		box(st, Vector3(0, 4.7, back * 0.4), Vector3(3.0, 0.4, 3.4), Color("d63c36"))
 		box(st, Vector3(0, 5.0, back * 0.4), Vector3(3.1, 0.25, 3.5), Color(0.93, 0.96, 1.0))
-		house(st, Transform3D(Basis.IDENTITY, Vector3(6.5, -0.5, back * 2.0)), Vector3(2.8, 2.6, 3.2), Color("7a4d30"), Color("d9d2c6"))
+		house(st, Transform3D(Basis.IDENTITY, Vector3(-6.5, -0.5, back * 2.0)), Vector3(2.8, 2.6, 3.2), Color("7a4d30"), Color("d9d2c6"))
 	for x: float in ([-2.2, 2.2] if not small else []):
 		box(st, Vector3(x * 0.4, 2.2, back * 2.0), Vector3(0.6, 6.0, 0.6), Color("5a646f"))
 	if not small:
 		box(st, Vector3(0, 5.9, back * 0.8), Vector3(4.0, 1.5, 6.4), Color("e8ecef"))
 		box(st, Vector3(0, 5.5, back * 0.8), Vector3(4.1, 0.35, 6.5), Color("d63c36"))
 		box(st, Vector3(0, 6.8, back * 0.8), Vector3(4.2, 0.35, 6.6), Color(0.93, 0.96, 1.0))
-		house(st, Transform3D(Basis.IDENTITY, Vector3(9.5, -0.6, back * 2.0)), Vector3(5.0, 3.2, 6.0), Color("7a4d30"), Color("d9d2c6"))
+		house(st, Transform3D(Basis.IDENTITY, Vector3(-9.5, -0.6, back * 2.0)), Vector3(5.0, 3.2, 6.0), Color("7a4d30"), Color("d9d2c6"))
+		for k in 4:                               # the big wheel the cable turns round
+			box(st, Vector3(0, 3.45, 0), Vector3(5.0, 0.12, 0.35), Color("3a434d"), Transform3D(Basis(Vector3.UP, k * PI / 4.0), Vector3.ZERO))
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
 	mi.material_override = _painted()
@@ -274,8 +301,8 @@ func _going(l: Lift, mesh: Mesh, path: Callable, from: float, gap: float, step: 
 
 
 func tick(dt: float, eye: Vector3) -> void:
-	_t += dt
 	for l in lifts:
+		l.gone += l.pace * dt
 		var ab := l.top - l.bottom
 		var off := eye.distance_to(l.bottom + ab * clampf((eye - l.bottom).dot(ab) / ab.length_squared(), 0.0, 1.0))
 		# from far off nobody makes out the people on it, and the sun's shadows only reach 110 m
@@ -288,7 +315,7 @@ func tick(dt: float, eye: Vector3) -> void:
 		if off > 700.0 and not l.peopled:
 			continue                         # nobody sees those step
 		l.peopled = peopled
-		var gone := _t * PACE if l.ridden < 0.0 else l.ridden
+		var gone := l.gone
 		var gap := l.gap()
 		for mat in l.moving:
 			var parts: int = mat.get_meta("parts")
@@ -313,19 +340,17 @@ static func _bar(pulled: bool) -> ArrayMesh:
 	return st.commit()
 
 
-## The bottom station nearest to a place.
-func near(p: Vector3) -> Lift:
-	var best: Lift
-	for l in lifts:
-		if best == null or l.bottom.distance_squared_to(p) < best.bottom.distance_squared_to(p):
-			best = l
-	return best
+## Where the chairs pick people up.
+func foot(l: Lift) -> Vector3:
+	var p := l.at(LOAD - (TOW if l.drag else 0.0)) + l.across * l.wide()
+	return mountain.on(p.x, p.z)
 
 
-## The lift whose queue the rider has come to. At any speed: there is no brake, so there is no riding in too fast.
+## The lift the rider has come to. At any speed: there is no brake, so there is no riding in too fast.
 func at_foot(p: Vector3) -> Lift:
 	for l in lifts:
-		if Vector2(p.x - l.bottom.x, p.z - l.bottom.z).length() < BOARD:
+		var f := foot(l)
+		if Vector2(p.x - f.x, p.z - f.z).length() < BOARD:
 			return l
 	return null
 
@@ -337,10 +362,10 @@ func _queues() -> void:
 		var way := (l.top - l.bottom) * Vector3(1, 0, 1)
 		way = way.normalized()
 		for i in 9:
-			var p := l.bottom - way * (6.0 + 1.5 * i) + l.across * (l.wide() + 0.9 * sin(i * 2.4))
+			var p := l.bottom - way * (7.0 + 1.5 * i) + l.across * (l.wide() + 2.6 + 0.8 * sin(i * 2.4))
 			at.append([mountain.on(p.x, p.z), way, i + 3])
 		for i in 3:
-			var p := l.top + l.across * (7.0 + 2.2 * i) - way * (3.0 + 1.4 * sin(i * 5.0))
+			var p := l.top - l.across * (5.0 + 1.6 * i) + way * (6.0 + 1.4 * sin(i * 5.0))
 			at.append([mountain.on(p.x, p.z), l.across.rotated(Vector3.UP, i * 2.0), i])
 	add_child(Crowd.standing(at))
 
@@ -367,6 +392,29 @@ func _lips() -> void:
 	mi.material_override = _painted()
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
+	# and a pennant on each side, to see from far up the run where there is something to fly off
+	st = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	Crowd._bone(st, Vector3(0, -0.3, 0), Vector3(0, 2.1, 0), 0.05, 0.035, Color("f1efe8"))
+	_tri(st, Vector3(0, 2.1, 0), Vector3(0.95, 1.72, 0.1), Vector3(0, 1.3, 0), Color("f07a1f"))
+	_tri(st, Vector3(0, 2.1, 0), Vector3(0, 1.3, 0), Vector3(0.95, 1.72, 0.1), Color("f07a1f"))
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = st.commit()
+	mm.instance_count = mountain.info.lips.size() * 2
+	for i in mm.instance_count:
+		var l: Array = mountain.info.lips[i / 2]
+		var way := Vector2(l[2], l[3])
+		var p: Vector2 = Vector2(l[0], l[1]) + way.orthogonal() * (l[4] + 0.6) * (1.0 if i % 2 == 0 else -1.0)
+		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, atan2(-way.x, -way.y) + (0.0 if i % 2 == 0 else PI)), mountain.on(p.x, p.y)))
+	var fi := MultiMeshInstance3D.new()
+	fi.multimesh = mm
+	var m := _painted()
+	m.emission_enabled = true
+	m.emission = Color("f07a1f")
+	m.emission_energy_multiplier = 0.25
+	fi.material_override = m
+	add_child(fi)
 
 
 # --- the village

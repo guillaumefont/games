@@ -4,16 +4,18 @@ extends Node3D
 ## few other people out today. `Game` hands over to this and takes back for a cross race.
 
 enum { RIDE, LIFT, MAP }
+enum { GLIDE, SIT, UP, RISE, OFF }     # on a lift: in to the mat, down on the seat, up, on their feet, out to the view
 
-const HOME := Vector2(-168, 1450)     # where a day starts: by the top of the summit lift
-const HOME_WAY := 1.0                 # looking down the ridge, at the first flags
+const HOME := Vector2(-180, 1447)     # where a day starts: by the top of the summit lift
+const HOME_WAY := 1.2                 # looking down the ridge, at the first flags
 const MAP_AT := Vector3(-215, -260, -190)
 const MAP_FROM := MAP_AT + Vector3(-820, 3900, -4300)
 const MAP_VIEW := 0.455               # tan of half the map's field of view, all of it in sight
 const MAP_ZOOM := 4.0
 const SAFE := 60.0                    # the edge of the world is this far from the edge of the map
 const FRIENDS := 3
-const SLOW_LIFT := 7.0                # s on the chair
+const THERE := 16.0                   # m from the marker that is there
+const UP_FOR := 5.5                   # s going up before the way is cut short, to the last few metres
 
 var cutout := Cutout.new()
 var traffic := Traffic.new()
@@ -51,12 +53,25 @@ var _back := 15.0
 var _shake := 0.0
 var _roll := 0.0
 var _chased := 0.0                    # an avalanche is close behind, 0 .. 1
-var _spinning := false                # the thumb came down in the air: it turns the rider
+var _swipe := Vector2.INF             # where the thumb was as the air began, or came down since: it turns the rider
+var _swipe_dead := 0.0
+var _flew := false
 var _was_up := true
 var _trick := 0.0                     # points of the last landing
 var _lift: Resort.Lift
-var _lift_t := 0.0
+var _lift_t := 0.0                    # since the step of the ride under way began
+var _boarding := GLIDE
+var _chair := 0                       # which one it is: gaps ahead of the cable's mark
+var _path := []                       # gliding in and out: [from, to, tangent, tangent], in x and z
+var _path_s := 0.0                    # s it takes
+var _sat := 0.0                       # 0 standing .. 1 on the seat
+var _stood := Transform3D.IDENTITY    # the body as it was before it sat down or got up
+var _cam_from := Transform3D.IDENTITY # where the camera comes from, while it changes from one way of looking to another
+var _cam_mix := 0.0
 var _fade := 0.0
+var marker := Vector3.INF             # the place picked on the map, INF for none
+var marker_name := ""
+var _beam: MeshInstance3D
 var _after := Callable()
 var _odd := false
 var _down_for := 0.0
@@ -64,6 +79,7 @@ var _look_round := 0
 var last_run := ""                      # the run ridden last
 var sluff := Sluff.new()
 var huts := Huts.new()
+var tops := Tops.new()
 var _swept := false
 var _here := ""                       # the place last named
 var _net_from := Vector2.INF
@@ -94,6 +110,10 @@ func setup(g: Game) -> void:
 	tasks.setup(mountain)
 	add_child(huts)
 	huts.setup(mountain)
+	add_child(tops)
+	tops.setup(mountain, resort)
+	_beam = _light_beam()
+	add_child(_beam)
 	add_child(rails)
 	rails.setup(mountain)
 	rider.rails = rails
@@ -142,7 +162,7 @@ func drop(at: Vector2, way: float, v := 0.0) -> void:
 	_yaw = way
 	_cam_at = Vector3.ZERO
 	_acc = 0.0
-	_spinning = false
+	_flew = false
 	body.reset()
 	game.snow.reset()
 	game.powder.clear()
@@ -198,21 +218,17 @@ func step() -> void:
 	var held := game.thumb_down() or autoplay != null
 	var pop := game.take_lift() or auto_pop
 	auto_pop = false
-	if game.take_drop() and rider.air:
-		_spinning = true
-	if not rider.air or not game.thumb_down() and not game.keyed():
-		_spinning = false
-	if game.keyed() and rider.air and rider.air_time > 0.1:
-		_spinning = true
 	var steer := autoplay.steer(rider) if autoplay else game.steer_thumb()
-	rider.twist = steer if _spinning else 0.0
+	var turn := _gesture()
+	rider.twist = turn.x
+	rider.tumble = turn.y
 	rider.scoot = held or game.keyed()
 	game._settle_thumb(DT)
 	var f := slide.at(rider.pos)
 	rider.flooded = f[0]
 	rider.flood = f[1]
 	rider.trod = 0.0 if rider.air else clampf(-game.snow.dent_at(rider.pos.x + sin(rider.dir) * 0.8, rider.pos.z - cos(rider.dir) * 0.8) / maxf(rider.depth() * 0.5, 0.03), 0.0, 1.0)
-	rider.step(DT, steer if not rider.air else 0.0, pop, game.press())
+	rider.step(DT, steer if not rider.air else 0.0, pop, game.press() if not rider.air else 0.0)
 	_nets()
 	if slide.feel(rider, DT):
 		_swept = false
@@ -235,6 +251,7 @@ func step() -> void:
 	_knocks()
 	_tasks(DT)
 	_where()
+	_marked()
 	_learn(steer)
 	var hut := huts.visit(rider.pos) if tasks.on == null and rider.down <= 0.0 else null
 	if hut:
@@ -242,12 +259,43 @@ func step() -> void:
 		hud.shout(hut.name, "%s on the terrace.  %d of %d places visited" % [hut.warm, huts.seen(), huts.all.size()])
 		game._save()
 	var l := resort.at_foot(rider.pos)
-	if l and tasks.on == null and rider.down <= 0.0 and _fade == 0.0:
+	if l and tasks.on == null and rider.down <= 0.0 and not rider.air and _fade == 0.0:
 		board(l)
 	elif not mountain.inside(rider.pos.x, rider.pos.z, SAFE):
 		hud.shout("END OF THE MAP", "Back to the lift")
 		cut(func() -> void: _to_lift())
 	game._rumble_step(rider, DT)
+
+
+## What the thumb asks for in the air, measured from where it was as the air began or where it was put down since:
+## x right is a spin that way, y up is a front flip, down a back flip. A thumb that only stays does nothing.
+func _gesture() -> Vector2:
+	var fell := game.take_drop()
+	if not rider.air:
+		_flew = false
+		return Vector2.ZERO
+	if game.keyed_air() != Vector2.ZERO:
+		return game.keyed_air() if rider.air_time > 0.1 else Vector2.ZERO
+	if not game.thumb_down():
+		_flew = true
+		_swipe = Vector2.INF
+		return Vector2.ZERO
+	if fell or not _flew or _swipe == Vector2.INF:
+		_swipe = game.thumb_at()
+		_swipe_dead = 30.0 if fell else 64.0          # the thumb still down from the turn before has to mean it
+	_flew = true
+	var by := game.thumb_at() - _swipe
+	var far := by.length()
+	if far < _swipe_dead:
+		return Vector2.ZERO
+	var way := by / far
+	# mostly along one line is that line, in between is both at once
+	if absf(way.x) < 0.38:
+		way.x = 0.0
+	if absf(way.y) < 0.38:
+		way.y = 0.0
+	var much := clampf(far / 120.0, 0.6, 1.0)
+	return Vector2(signf(way.x), -signf(way.y)) * much
 
 
 func _knocks() -> void:
@@ -283,8 +331,14 @@ func _knocks() -> void:
 func _landing() -> void:
 	airs += 1
 	var turns := absi(int(rider.landed_spin))
-	_trick = rider.landed_far * 6.0 + turns * 180.0 + turns * maxi(turns - 1, 0) * 60.0 + rider.landed_air * 60.0
+	var over := absi(int(rider.landed_flip))
+	if turns == 0 and over == 0 and not rider.thrown:
+		return                                       # just a hop
+	_trick = rider.landed_far * 6.0 + turns * 180.0 + turns * maxi(turns - 1, 0) * 60.0 + over * 420.0 + over * maxi(over - 1, 0) * 200.0 + rider.landed_air * 60.0
 	var words := []
+	if over > 0:
+		words.append(["", "", "double ", "triple "][mini(over, 3)] + ("front flip" if rider.landed_flip > 0.0 else "back flip"))
+		words[0] = (words[0] as String).capitalize()
 	if turns > 0:
 		words.append("%d" % (turns * 180))
 	if rider.landed_drop > 7.0 and rider.landed_far < rider.landed_drop * 3.0:
@@ -295,7 +349,7 @@ func _landing() -> void:
 		hud.trick("  ".join(words), roundi(_trick))
 	if tasks.on and tasks.on.kind == Challenges.PARK:
 		tasks.score += _trick
-	if tasks.on and tasks.on.kind == Challenges.AIR and rider.landed_far > 15.0:
+	if tasks.on and tasks.on.kind == Challenges.AIR and rider.thrown and rider.landed_far > 15.0:
 		_finished(rider.landed_far)
 
 
@@ -471,15 +525,6 @@ func to_the_top(run: String) -> void:
 				drop(a, atan2(b.x - a.x, a.y - b.y), 1.0))
 
 
-## The lift near enough to be offered: close by, or a way off once the rider has slowed down.
-func lift_near() -> Resort.Lift:
-	if state != RIDE or tasks.on or rider.down > 0.0 or resting:
-		return null
-	var l := resort.near(rider.pos)
-	var far := Vector2(l.bottom.x - rider.pos.x, l.bottom.z - rider.pos.z).length()
-	return l if far < lerpf(320.0, 150.0, smoothstep(4.0, 9.0, rider.speed)) else null
-
-
 ## Back up at a challenge's flags.
 func again(c: Challenges.One) -> void:
 	cut(func() -> void:
@@ -489,49 +534,179 @@ func again(c: Challenges.One) -> void:
 
 # --- lifts
 
+## Glides in to the mat, and the next chair with a free seat comes along just as they get there.
 func board(l: Resort.Lift) -> void:
 	state = LIFT
 	_lift = l
+	_boarding = GLIDE
 	_lift_t = 0.0
-	hud.shout(l.name, "Tap to skip the ride" if tasks.medals() < 3 else "")
+	_sat = 0.0
+	if rider.air:
+		rider.air = false
+		rider._level()
+	var to := resort.foot(l)
+	var at := Vector2(rider.pos.x, rider.pos.z)
+	_glide(at, Vector2(sin(rider.dir), -cos(rider.dir)), Vector2(to.x, to.z), Vector2(l.way().x, l.way().z), rider.speed, 0.9)
+	var soon := _path_s + 0.5
+	_chair = ceili((Resort.LOAD - soon * 2.5 - l.gone) / l.gap())
+	while l.taken(_chair) not in [-1, 1] or l.drag and l.taken(_chair) >= 0 or Resort.LOAD - l.gone - _chair * l.gap() < soon * 2.5:
+		_chair -= 1
+	l.pace = (Resort.LOAD - l.gone - _chair * l.gap()) / soon
+	_change_view()
+
+
+## Sets out a curve from a to b, leaving and arriving along `out` and `in_`.
+func _glide(a: Vector2, out: Vector2, b: Vector2, in_: Vector2, v0: float, v1: float) -> void:
+	var far := maxf(a.distance_to(b), 5.0) * (1.0 + 0.5 * absf(out.angle_to(in_)) / PI)
+	_path = [a, b, out * far, in_ * far]
+	var long := 0.0
+	for i in 20:
+		long += _curve(i / 20.0).distance_to(_curve((i + 1) / 20.0))
+	_path_s = clampf(long / lerpf(v0, v1, 0.55), 1.3, 4.5)
+
+
+func _curve(t: float) -> Vector2:
+	var u := 1.0 - t
+	return _path[0] * (u * u * (1.0 + 2.0 * t)) + _path[2] * (t * u * u) + _path[1] * (t * t * (3.0 - 2.0 * t)) - _path[3] * (t * t * u)
+
+
+## One moment further along the curve, quick at first and slow at the end; the body leans as in any turn.
+func _along_curve(dt: float) -> void:
+	var ease_ := func(q: float) -> float: return 1.0 - pow(1.0 - clampf(q, 0.0, 1.0), 1.6)
+	var p := _curve(ease_.call(_lift_t / _path_s))
+	var q := _curve(ease_.call((_lift_t + 0.05) / _path_s))
+	var way := q - p
+	var was := rider.dir
+	rider.pos = mountain.on(p.x, p.y)
+	rider._normal = mountain.normal(p.x, p.y)
+	rider.speed = way.length() / 0.05
+	if way.length() > 0.005:
+		rider.dir = atan2(way.x, -way.y)
+	rider.slip = 0.0
+	rider.edge = 0.0
+	rider.sunk = 0.03
+	rider.load = 1.0
+	rider.side = clampf(wrapf(rider.dir - was, -PI, PI) / maxf(dt, 0.001) * rider.speed, -9.0, 9.0)
+	rider.vel = Rider._along(rider.dir, rider._normal) * rider.speed
+	if rider.speed > 0.4:
+		game.snow.press(rider)
 
 
 func _ride_lift(dt: float) -> void:
 	_lift_t += dt
-	if game.take_drop() and _lift_t > 0.8 or _lift_t > SLOW_LIFT:
-		var l := _lift
-		cut(func() -> void: _step_off(l))
+	var l := _lift
+	var tapped := game.take_drop()
 	game.take_lift()
-	_lift.ridden = _along_lift()
 	game.sfx.hush(dt)
+	game.powder.tick(dt)
+	var d := _chair_at()
+	match _boarding:
+		GLIDE:
+			_along_curve(dt)
+			if d >= Resort.LOAD - 0.35:
+				_go_on(SIT)
+				_stood = body.global_transform
+				game.sfx.thump(0.35, 1.8)
+				game._vibrate(20)
+		SIT:
+			l.pace = move_toward(l.pace, 1.6, dt * 14.0)
+			_sat = minf(_lift_t / 0.7, 1.0)
+			if _sat >= 1.0:
+				_go_on(UP)
+				hud.shout(l.name, "")
+		UP:
+			l.pace = move_toward(l.pace, 14.0, dt * 3.2)
+			var end := l.length - Resort.LEAVE - 20.0
+			if d < end and (_lift_t > UP_FOR or tapped and _lift_t > 0.8):
+				cut(func() -> void:
+					if state == LIFT and _boarding == UP:
+						l.gone += maxf(end - _chair_at(), 0.0)
+						l.pace = 7.5
+						_go_on(RISE)
+						_cam_mix = 0.0)
+			elif d >= end:
+				_go_on(RISE)
+		RISE:
+			var left := l.length - Resort.LEAVE - d
+			l.pace = clampf(1.8 + left * 0.30, 1.8, l.pace)
+			if left < 1.6:
+				_sat = maxf(_sat - dt / 0.6, 0.0)
+			if _sat == 0.0:
+				_step_off()
+		OFF:
+			l.pace = move_toward(l.pace, Resort.PACE, dt * 2.0)
+			_along_curve(dt)
+			if game.thumb_down() and (tapped or _lift_t > 1.2) or _lift_t >= _path_s:
+				_off()
 
 
-func _step_off(l: Resort.Lift) -> void:
-	var at := Vector2(l.top.x, l.top.z)
-	# down the nearest run from here
-	var way := atan2(l.bottom.x - l.top.x, -(l.bottom.z - l.top.z))
-	var best := 70.0
-	for p: Dictionary in mountain.info.pistes:
-		var d := Vector2(p.line[0][0], p.line[0][1]).distance_to(at)
-		if d < best:
-			best = d
-			var on := Vector2(p.line[4][0], p.line[4][1]) - at
-			way = atan2(on.x, -on.y)
+func _go_on(step_: int) -> void:
+	_boarding = step_
+	_lift_t = 0.0
+
+
+## How far up the cable the rider's chair is.
+func _chair_at() -> float:
+	return _lift.gone + _chair * _lift.gap()
+
+
+## On their feet on the flat: they glide round to where the whole valley can be seen, and stop there.
+func _step_off() -> void:
+	var l := _lift
+	var at := _seat()
+	var way := Vector2(l.way().x, l.way().z)
+	var side := Vector2(l.across.x, l.across.z)
+	_glide(Vector2(at.x, at.z), way, Vector2(l.top.x, l.top.z) + side * 14.0 - way * 2.0, -way, 4.5, 0.8)
+	_go_on(OFF)
+	rider.put(at, atan2(way.x, -way.y), 3.0)
+	body.reset()
+	_from = rider.pos
+	_yaw = lerp_angle(rider.dir, rider.dir + PI, 0.12)
+	_cam_at = Vector3.ZERO
+	_change_view()
+	var from := []
+	for p: Array in tops.posts:
+		if p[2].distance_to(l.top) < 95.0:
+			from.append(p[0])
+	hud.shout(Tops.PLACES.get(l.name, l.name).to_upper(), "  ·  ".join(from))
+
+
+func _off() -> void:
 	state = RIDE
-	l.ridden = -1.0
-	drop(at + Vector2(sin(way), -cos(way)) * 9.0, way, 2.5)
+	_acc = 0.0
+	_from = rider.pos
+	rider.speed = maxf(rider.speed, 0.6)
+	rider.vel = Rider._along(rider.dir, rider._normal) * rider.speed
+	_lift.pace = Resort.PACE
+	tasks._last = rider.pos
 	for i in FRIENDS:
 		_send(i, true)
 
 
-## Where the rider sits on the chair now.
+## Straight to the top of a lift and out onto the flat: tests, tools.
+func arrive(l: Resort.Lift) -> void:
+	state = LIFT
+	_lift = l
+	_chair = 0
+	l.gone = l.length - Resort.LEAVE
+	_sat = 0.0
+	_step_off()
+
+
+## Where the seat hangs now: the rider's place on it, up at the cable; for a drag lift, on the snow behind the bar.
 func _seat() -> Vector3:
-	var p := _lift.at(_along_lift() - (Resort.TOW if _lift.drag else 0.0)) + _lift.across * _lift.wide()
-	return mountain.on(p.x, p.z) if _lift.drag else p
+	var p := _lift.at(clampf(_chair_at() - (Resort.TOW if _lift.drag else 0.0), 0.0, _lift.length)) + _lift.across * _lift.wide()
+	if _lift.drag:
+		return mountain.on(p.x, p.z)
+	var with := _lift.taken(_chair)
+	var place := posmod(1 - with, 4) if with >= 0 else 0      # the side the camera is on, where it can be
+	return p - _lift.across * (-0.78 + 0.52 * place)
 
 
-func _along_lift() -> float:
-	return minf(10.0 + _lift_t * 11.0 + maxf(_lift_t - 1.5, 0.0) * 14.0, _lift.length - 6.0)
+## The camera goes over from how it looks now to how it is about to.
+func _change_view() -> void:
+	_cam_from = game.cam.global_transform
+	_cam_mix = 1.0
 
 
 func _to_lift() -> void:
@@ -544,7 +719,8 @@ func _to_lift() -> void:
 			at = l
 	tasks.stop()
 	state = RIDE
-	drop(Vector2(at.bottom.x, at.bottom.z) + Vector2(0, 40), 0.0, 1.0)
+	var foot := resort.foot(at) + at.way() * 28.0 + at.across * 6.0
+	drop(Vector2(foot.x, foot.z), 0.0, 1.0)
 
 
 # --- the others
@@ -631,7 +807,7 @@ func _learn(steer: float) -> void:
 				learnt = 3
 				game._save()
 		3:
-			if rider.landed_spin != 0.0 or airs > 6:
+			if rider.landed_spin != 0.0 or rider.landed_flip != 0.0 or airs > 12:
 				learnt = 4
 				game._save()
 
@@ -647,13 +823,26 @@ func draw_frame(dt: float) -> void:
 		body.visible = true
 		body.pose(rider, at - rider.normal() * sink, 0.0)
 	else:
-		at = _seat()
-		if _lift.drag:                           # pulled along on the board
-			var way := _lift.top - _lift.bottom
-			rider.put(at, atan2(way.x, -way.z), 4.0)
+		body.goofy = game.goofy != rider.switched
+		body.visible = true
+		if _boarding == GLIDE or _boarding == OFF:
+			at = rider.pos
+			body.pose(rider, at - rider.normal() * 0.03, dt)
+		elif _lift.drag:                         # pulled along on the board
+			at = _seat()
+			var way := _lift.way()
+			rider.put(at, atan2(way.x, -way.z), _lift.pace)
 			body.pose(rider, rider.pos, dt)
+			game.snow.press(rider)
 		else:
-			body.sit(at - Vector3(0, 3.12, 0), atan2(_lift.across.z, _lift.across.x), dt)
+			at = _seat()
+			var stood := _stood
+			if _boarding == RISE:                # up again: straight over the mat, the board turned the way they go
+				var way := _lift.way()
+				var on := mountain.on(at.x, at.z)
+				stood = Transform3D(Basis(way.cross(Vector3.DOWN), Vector3.UP, way), on)
+			body.sit(at - Vector3(0, 3.14, 0) + _lift.way() * 0.58, atan2(_lift.across.z, _lift.across.x), dt, _sat, stood)
+			rider.pos = Vector3(at.x, at.y - 3.12, at.z)
 	for i in FRIENDS:
 		var b := game.bodies[_seat_of(i)]
 		var f := friends[i]
@@ -664,9 +853,16 @@ func draw_frame(dt: float) -> void:
 		RIDE:
 			_camera(at, dt)
 		LIFT:
-			_lift_camera(at, dt)
+			if _boarding == OFF:
+				_yaw = lerp_angle(_yaw, atan2(-_lift.way().x, _lift.way().z), 1.0 - exp(-1.5 * dt))
+				_camera(at, dt, false)
+			else:
+				_lift_camera(at, dt)
+	if _cam_mix > 0.0:
+		_cam_mix = maxf(_cam_mix - dt / 1.6, 0.0)
+		game.cam.global_transform = game.cam.global_transform.interpolate_with(_cam_from, smoothstep(0.0, 1.0, _cam_mix))
 	game.snow.ahead = Vector2(sin(_yaw), -cos(_yaw))
-	game.snow.draw(at if state != LIFT else _lift.bottom)
+	game.snow.draw(at)
 	game.snow.look(game.cam)
 	resort.tick(dt, game.cam.position)
 	if state != MAP:
@@ -676,13 +872,13 @@ func draw_frame(dt: float) -> void:
 
 ## High behind the rider and looking down past them, swung a little towards where they go but mostly down
 ## the mountain: the slope ahead is what you play with.
-func _camera(at: Vector3, dt: float) -> void:
+func _camera(at: Vector3, dt: float, turn := true) -> void:
 	var fast := smoothstep(5.0, 25.0, rider.speed)
 	var n := mountain.normal(rider.pos.x + sin(rider.dir) * 8.0, rider.pos.z - cos(rider.dir) * 8.0)
 	var steep := Vector2(n.x, n.z).length()
 	var fall := atan2(n.x, -n.z)
 	var want := lerp_angle(rider.dir, fall, 0.45 * smoothstep(0.08, 0.35, steep) * smoothstep(PI, PI * 0.5, absf(wrapf(fall - rider.dir, -PI, PI))))
-	if rider.down <= 0.0 and (rider.speed > 1.0 or _cam_at == Vector3.ZERO):
+	if turn and rider.down <= 0.0 and (rider.speed > 1.0 or _cam_at == Vector3.ZERO):
 		_yaw = lerp_angle(_yaw, want, 1.0 - exp(-(1.6 + 1.2 * fast) * dt)) if _cam_at != Vector3.ZERO else want
 	var f := Vector3(sin(_yaw), 0, -cos(_yaw))
 	var high := clampf(rider.pos.y - mountain.height(rider.pos.x, rider.pos.z), 0.0, 14.0)
@@ -719,15 +915,31 @@ func _camera(at: Vector3, dt: float) -> void:
 	cam.fov = lerpf(cam.fov, lerpf(64.0, 82.0, fast), 1.0 - exp(-4.0 * dt))
 
 
+## Beside them as they sit down, then drifting round in front of the chair to look back over the valley, and at the
+## top from behind again: the flat they are coming to.
 func _lift_camera(at: Vector3, dt: float) -> void:
-	var way := (_lift.top - _lift.bottom).normalized()
-	var a := 0.42 + _lift_t * 0.10
-	var off := (-way * cos(a) + _lift.across * sin(a)) * lerpf(7.0, 12.0, smoothstep(0.0, 6.0, _lift_t))
-	var spot := at + off + Vector3(0, 1.5 + _lift_t * 0.5, 0)
-	spot.y = maxf(spot.y, mountain.height(spot.x, spot.z) + 2.0)
+	var way := _lift.way()
+	var spot := at
+	var look := at
+	match _boarding:
+		GLIDE, SIT:
+			var foot := resort.foot(_lift)
+			spot = foot + way * 5.5 + _lift.across * 5.0 + Vector3(0, 2.6, 0)
+			look = (rider.pos if _boarding == GLIDE else foot).lerp(foot, 0.5) + Vector3(0, 1.0, 0)
+		UP:
+			var up := (_lift.top - _lift.bottom).normalized()
+			var a := lerpf(0.75, 2.5, smoothstep(0.0, UP_FOR, _lift_t))
+			spot = at + (up * cos(a) + _lift.across * sin(a)) * lerpf(7.0, 9.5, smoothstep(0.0, 4.0, _lift_t)) + Vector3(0, lerpf(-0.6, 2.4, smoothstep(0.0, 5.0, _lift_t)), 0)
+			look = at - Vector3(0, 2.3, 0)
+		RISE:
+			spot = at - way * 8.5 + _lift.across * 2.5 + Vector3(0, 1.6, 0)
+			look = at + way * 5.0 - Vector3(0, 2.6, 0)
+	spot.y = maxf(spot.y, mountain.height(spot.x, spot.z) + 1.6)
+	if _boarding == UP and _lift_t <= dt:
+		_change_view()
 	game.cam.position = spot
-	game.cam.look_at(at + way * (1.5 + _lift_t * 0.4) - Vector3(0, 1.6, 0))
-	game.cam.fov = lerpf(game.cam.fov, 66.0, 1.0 - exp(-4.0 * dt))
+	game.cam.look_at(look)
+	game.cam.fov = lerpf(game.cam.fov, 62.0, 1.0 - exp(-4.0 * dt))
 	_yaw = atan2(way.x, -way.z)
 
 
@@ -789,19 +1001,66 @@ func _keep_map(size: Vector2) -> void:
 	map_off = map_off.clamp(-most, most)
 
 
-## From the map: to the flags of a challenge, or a lift.
-func go_to(where) -> void:
-	var c := where as Challenges.One
-	var l := where as Resort.Lift
-	if where is Dictionary:
-		to_the_top(where.name)
+# --- the marker: a place picked on the map, to be found by run and lift (Guillaume, 2026-12-27: "je dois me
+# débrouiller de piste en piste, de remontée en remontée pour arriver à ce marqueur")
+
+func mark(at: Vector3, name_: String) -> void:
+	marker = mountain.on(at.x, at.z)
+	marker_name = name_
+	_beam.visible = true
+	_beam.position = marker
+	game._save()
+
+
+func unmark() -> void:
+	marker = Vector3.INF
+	marker_name = ""
+	_beam.visible = false
+	game._save()
+
+
+func _marked() -> void:
+	if marker == Vector3.INF or rider.down > 0.0:
 		return
-	cut(func() -> void:
-		close_map()
-		if where is Huts.Hut:
-			var h: Huts.Hut = where
-			drop(Vector2(h.terrace.x, h.terrace.z) + h.way * 9.0, atan2(h.way.x, -h.way.y), 1.5)
-		elif c:
-			drop(Vector2(c.start.x, c.start.z) - c.way * 16.0, atan2(c.way.x, -c.way.y), 1.5)
-		else:
-			_step_off(l))
+	if Vector2(rider.pos.x - marker.x, rider.pos.z - marker.z).length() < THERE:
+		hud.shout("YOU MADE IT", marker_name)
+		game.sfx.beep(true)
+		game._vibrate(40)
+		unmark()
+
+
+## A tall soft light over it, seen from a long way off.
+static func _light_beam() -> MeshInstance3D:
+	var c := CylinderMesh.new()
+	c.top_radius = 1.1
+	c.bottom_radius = 1.1
+	c.height = 90.0
+	c.radial_segments = 12
+	c.rings = 1
+	c.cap_top = false
+	c.cap_bottom = false
+	var mi := MeshInstance3D.new()
+	mi.mesh = c
+	var m := ShaderMaterial.new()
+	m.shader = Shader.new()
+	m.shader.code = """
+shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
+varying float up;
+void vertex() {
+	up = VERTEX.y / 90.0 + 0.5;
+	float far = length((MODELVIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz);
+	VERTEX.xz *= max(1.0, far / 160.0);      // as wide on the screen from across the valley
+	VERTEX.y += 45.0;
+}
+void fragment() {
+	ALBEDO = vec3(1.0, 0.45, 0.10);
+	ALPHA = 0.55 * pow(1.0 - up, 1.5) * (0.35 + 0.65 * abs(NORMAL.z));
+	FOG = vec4(0.0);
+}
+"""
+	mi.material_override = m
+	mi.extra_cull_margin = 200.0
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visible = false
+	return mi

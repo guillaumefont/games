@@ -21,7 +21,7 @@ var _map_button: Button
 var _signs: Control
 var _rail: Control
 const HUT := Color("c9772b")
-const ABOUT := {"rollers": "Rollers to pump or fly off", "jumps": "Tabletops, one after another", "bumps": "Fields of moguls",
+const ABOUT := {"kickers": "Kickers to fly off", "jumps": "Tabletops, one after another", "walls": "As steep as it gets",
 	"slalom": "Tight slalom gates", "giant": "Giant slalom gates", "plain": "Easy riding", "path": "Along the crest"}
 
 var _card: PanelContainer
@@ -37,7 +37,6 @@ var _fingers := {}                    # on the map: index -> where
 var _tap := Vector2.INF               # a finger that has not moved yet
 var _tapped := -1000                  # ms, the last tap on nothing
 var _pace: Label                      # frames a second and how finely drawn, for a word about a slow phone
-var _ride_up: Button                  # offered near a lift
 var _map: Control
 var _pick: PanelContainer
 var _pick_name: Label
@@ -51,6 +50,7 @@ var _place_t := 0.0
 var _card_t := 0.0
 var _task: Challenges.One
 var _chosen = null
+var _from_here := []                  # the posts of the flat the rider stands on
 
 
 func setup(r: Roam) -> void:
@@ -93,6 +93,9 @@ func setup(r: Roam) -> void:
 
 	_shout = _wide(76, 900, top + 190)
 	_under = _wide(34, 700, top + 284)
+	_under.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_under.offset_left = 40
+	_under.offset_right = -40
 	_place = _wide(44, 800, top + 100)
 	_trick = _line(62, 900)
 	_trick.add_theme_color_override("font_color", Color("ffe07a"))
@@ -132,24 +135,6 @@ func setup(r: Roam) -> void:
 		col.add_child(b)
 		_ways.append(b)
 
-	_ride_up = UI.button("", true)
-	_ride_up.add_theme_font_size_override("font_size", 30)
-	_ride_up.custom_minimum_size = Vector2(0, 88)
-	_ride_up.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_ride_up.anchor_left = 0.18
-	_ride_up.anchor_right = 0.82
-	_ride_up.offset_left = 0
-	_ride_up.offset_right = 0
-	_ride_up.offset_top = -520
-	_ride_up.offset_bottom = -432
-	_ride_up.focus_mode = Control.FOCUS_NONE
-	_ride_up.visible = false
-	_ride_up.pressed.connect(func() -> void:
-		var l := roam.lift_near()
-		if l:
-			roam.cut(func() -> void: roam.board(l)))
-	_root.add_child(_ride_up)
-
 	_map = Control.new()
 	_map.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_map.gui_input.connect(_touch_map)
@@ -167,9 +152,12 @@ func setup(r: Roam) -> void:
 	_pick.add_child(pc)
 	_pick_name = _mid(pc, 40, 800, UI.INK)
 	_pick_note = _mid(pc, 26, 600, UI.SOFT)
-	var go := _small("Ride from here", true)
+	var go := _small("Remove the marker", false)
 	go.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	go.pressed.connect(func() -> void: roam.go_to(_chosen))
+	go.pressed.connect(func() -> void:
+		roam.unmark()
+		_pick.visible = false
+		_chosen = null)
 	pc.add_child(go)
 	var foot := HBoxContainer.new()
 	foot.name = "Foot"
@@ -409,10 +397,6 @@ func refresh(dt: float) -> void:
 	if _record.visible:
 		_record.text = "Best  " + worth(on, on.best)
 	_map_button.visible = roam.state != Roam.LIFT
-	var lift := roam.lift_near() if not _card.visible else null
-	_ride_up.visible = lift != null
-	if lift:
-		_ride_up.text = "Take the lift: " + lift.name
 	var chase := roam.slide.active and riding
 	var gap := roam.slide.front.distance_to(roam.rider.pos) if chase else 999.0
 	_chase.visible = chase and gap < 160.0
@@ -442,7 +426,7 @@ func _say() -> String:
 		2:
 			return "Lift your thumb to jump" if r.speed > 7.0 else ""
 		3:
-			return "In the air, thumb to one side to spin" if r.air and r.air_time > 0.15 else ""
+			return "In the air, swipe: sideways spins, up or down flips" if r.air and r.air_time > 0.1 else ""
 	if r.speed < 1.0 and r.down <= 0.0 and r.time > 5.0 and mountain_flat():
 		return "Left, right, left to push along"
 	return ""
@@ -458,16 +442,81 @@ func _draw_signs() -> void:
 		var t := roam.tasks
 		if t.on and t.gate < t.on.gates.size() and roam.state == Roam.RIDE:       # the next gate
 			var g: Array = t.on.gates[t.gate]
-			_sign(roam.mountain.on(g[0], g[1]) + Vector3(0, 2.6, 0), "%d" % (t.on.gates.size() - t.gate), Color("e0352b") if t.gate % 2 == 0 else Color("1f5fe0"), 260.0)
+			_sign(roam.mountain.on(g[0], g[1]) + Vector3(0, 4.9, 0), "%d" % (t.on.gates.size() - t.gate), Challenges.GATES_[t.gate % 2], 260.0)
 		if roam.tasks.on and roam.tasks._arch.visible:
 			_sign(roam.tasks.on.finish + Vector3(0, 10, 0), "FINISH", Color("e0523a"), 900.0)
 		return
+	_leaving()
 	for c in roam.tasks.all:
+		if _from_here.any(func(p: Array) -> bool: return p[0] == c.name):
+			continue
 		_sign(c.start + Vector3(0, 7.5, 0), c.name, Challenges.COLORS[c.color], 420.0, c.medal)
 	for l in roam.resort.lifts:
 		_sign(l.bottom + Vector3(0, 10, 0), l.name + "  ▲", Color("f4f7fa"), 420.0)
 	for h in roam.huts.all:
 		_sign(h.at + Vector3(0, 11, 0), h.name, HUT, 260.0)
+	if roam.marker != Vector3.INF:
+		var far := roam.rider.pos.distance_to(roam.marker)
+		_toward(roam.marker + Vector3(0, 6, 0), "%s  %s" % [roam.marker_name, "%.1f km" % (far / 1000.0) if far > 950.0 else "%d m" % (roundi(far / 10.0) * 10)],
+			UI.ACCENT, true)
+
+
+## On the flat at the top of a lift: which runs leave from here, over their posts or in an arrow towards them.
+func _leaving() -> void:
+	_from_here.clear()
+	var r := roam.rider
+	if r.speed > 9.0 or roam.tops.flat_at(Vector2(r.pos.x, r.pos.z)).is_empty():
+		return
+	for p: Array in roam.tops.posts:
+		if r.pos.distance_to(p[2]) < 75.0:
+			_from_here.append(p)
+			_toward(p[2] + Vector3(0, 3.6, 0), p[0], p[1], false)
+
+
+## Shows where a place is: over it when it is in the picture, an arrow at the edge towards it when it isn't.
+func _toward(at: Vector3, text: String, color: Color, pin: bool) -> void:
+	var cam := roam.game.cam
+	var size := _signs.size
+	var room := Rect2(60, 330, size.x - 120, size.y - 330 - 560)
+	var there := cam.global_transform.affine_inverse() * at
+	var p := cam.unproject_position(at) if there.z < -1.0 else Vector2.INF
+	var font := UI.font(800)
+	var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x
+	if p != Vector2.INF and room.grow_individual(-w * 0.5 if not pin else 0.0, 0, -w * 0.5 if not pin else 0.0, 0).has_point(p):
+		if not pin:
+			_sign(at, text, color, 300.0)
+			return
+		_pin(_signs, p, 1.0)
+		p.y -= 62.0
+	else:
+		var way := Vector2(there.x, -there.y)
+		if there.z > -1.0:                       # behind: down and round to that side
+			way = Vector2(there.x, maxf(absf(there.x) * 0.4, 60.0))
+		way = way.normalized()
+		var mid := room.get_center()
+		var k := minf(room.size.x * 0.5 / maxf(absf(way.x), 0.001), room.size.y * 0.5 / maxf(absf(way.y), 0.001))
+		p = mid + way * k
+		var o := way.orthogonal()
+		_signs.draw_colored_polygon(PackedVector2Array([p + way * 34.0, p + o * 20.0 - way * 4.0, p - o * 20.0 - way * 4.0]), color)
+		p -= way * 30.0
+		p.x -= signf(way.x) * 8.0
+	p.x = clampf(p.x, w * 0.5 + 86.0, size.x - w * 0.5 - 86.0)
+	if not pin:
+		_signs.draw_style_box(UI.box(Color(color, 0.92), 20), Rect2(p.x - w * 0.5 - 14.0, p.y - 22.0, w + 28.0, 44.0))
+		_signs.draw_string(font, p + Vector2(-w * 0.5, 9), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color.WHITE)
+		return
+	_signs.draw_string_outline(font, p + Vector2(-w * 0.5, 9), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, 10, Color(UI.INK, 0.75))
+	_signs.draw_string(font, p + Vector2(-w * 0.5, 9), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color.WHITE)
+
+
+## A map pin with its point at `p`.
+static func _pin(on: Control, p: Vector2, big: float) -> void:
+	var c := p + Vector2(0, -30.0) * big
+	for l: Array in [[17.0, Color.WHITE], [13.5, UI.ACCENT]]:
+		var r: float = l[0] * big
+		on.draw_circle(c, r, l[1], true, -1.0, true)
+		on.draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 0.92, r * 0.4), c + Vector2(r * 0.92, r * 0.4), p + Vector2(0, 2.0 if l[0] > 15.0 else -4.0) * big]), l[1])
+	on.draw_circle(c, 5.5 * big, Color.WHITE, true, -1.0, true)
 
 
 func _sign(at: Vector3, text: String, color: Color, reach: float, medal := -1) -> void:
@@ -556,11 +605,18 @@ func _draw_map() -> void:
 		_name(n)
 	for s in _spots():
 		_icon(s, cam.unproject_position(s[1]))
+	if roam.marker != Vector3.INF:
+		_pin(_map, cam.unproject_position(roam.marker), 1.35)
 	var me := cam.unproject_position(roam.rider.pos)
 	_map.draw_circle(me, 17.0 + 7.0 * sin(roam._t * 5.0), Color(UI.ACCENT, 0.4), true, -1.0, true)
 	_map.draw_circle(me, 11.0, Color.WHITE, true, -1.0, true)
 	_map.draw_circle(me, 8.0, UI.ACCENT, true, -1.0, true)
 	_map.draw_rect(Rect2(0, _map.size.y - 116.0, _map.size.x, 116.0), Color(UI.PAPER, 0.9))
+	if roam.marker == Vector3.INF:
+		var say := "Touch a place to put a marker there"
+		var from := Vector2(0, _map.size.y - 150.0)
+		_map.draw_string_outline(UI.font(800), from, say, HORIZONTAL_ALIGNMENT_CENTER, _map.size.x, 28, 10, Color.WHITE)
+		_map.draw_string(UI.font(800), from, say, HORIZONTAL_ALIGNMENT_CENTER, _map.size.x, 28, UI.INK)
 	_map.draw_style_box(UI.box(Color(UI.PAPER, 0.9), 36), Rect2(_map_button.position, _map_button.size))
 	var font := UI.font(800)
 	var top := roam.game.hud._notch() + 62.0
@@ -790,41 +846,76 @@ func _touch_map(e: InputEvent) -> void:
 			roam.zoom_map(maxf(e.position.distance_to(other), 20.0) / maxf(was.distance_to(other), 20.0), (e.position + other) * 0.5, _map.size)
 
 
+## A tap puts the marker there: on what is under the finger, or on the bare mountain. Nobody is carried to it: it is
+## for the player to find the way, run by run and lift by lift.
 func _tap_map(at: Vector2) -> void:
+	var cam := roam.game.cam
 	var best := 36.0
 	var got = null
+	var there := Vector3.INF
 	for s in _spots():
-		var d: float = roam.game.cam.unproject_position(s[1]).distance_to(at)
+		var d: float = cam.unproject_position(s[1]).distance_to(at)
 		if d < best:
 			best = d
 			got = s
+			there = roam.resort.foot(s[0]) if s[0] is Resort.Lift else (s[0].terrace if s[0] is Huts.Hut else s[1])
 	if got == null:
 		best = 30.0
 		for p: Dictionary in roam.mountain.info.pistes:
-			var pts := _on_map(p.line, 3)
+			var pts := _on_map(p.line, 1)
 			for i in pts.size() - 1:
-				var d := Geometry2D.get_closest_point_to_segment(at, pts[i], pts[i + 1]).distance_to(at)
-				if d < best:
-					best = d
+				var q := Geometry2D.get_closest_point_to_segment(at, pts[i], pts[i + 1])
+				if q.distance_to(at) < best:
+					best = q.distance_to(at)
 					got = [p, null, p.name]
+					there = roam.mountain.on(p.line[i][0], p.line[i][1])
 	if got == null:
 		if Time.get_ticks_msec() - _tapped < 350:
 			roam.zoom_map(1.9, at, _map.size)
 			_tapped = -1000
-		else:
-			_tapped = Time.get_ticks_msec()
+			return
+		_tapped = Time.get_ticks_msec()
+		there = _under_finger(at)
 	_chosen = got[0] if got else null
-	_pick.visible = got != null
-	if got:
-		_pick_name.text = got[2]
-		if got[0] is Dictionary:
-			_pick_note.text = "%s run, %s\n%s" % [str(got[0].color).capitalize(), _long(got[0].line), ABOUT[got[0].kind]]
-		elif got[0] is Huts.Hut:
-			_pick_note.text = "Mountain restaurant" + (".  You have been here" if got[0].been else "")
-		elif got[0] is Resort.Lift:
-			_pick_note.text = "Lift, %d m up.  From here: its top" % roundi(got[0].top.y - got[0].bottom.y)
-		else:
-			_pick_note.text = got[0].what + (".  Best " + worth(got[0], got[0].best) if got[0].best > 0.0 else "")
+	_pick.visible = there != Vector3.INF
+	if there == Vector3.INF:
+		return
+	roam.mark(there, got[2] if got else "Marker")
+	_pick_name.text = roam.marker_name if got else "Off the runs"
+	if got == null:
+		_pick_note.text = "%d m up" % roundi(there.y - roam.mountain.on(-60, -1760).y)
+	elif got[0] is Dictionary:
+		_pick_note.text = "%s run, %s\n%s" % [str(got[0].color).capitalize(), _long(got[0].line), ABOUT[got[0].kind]]
+	elif got[0] is Huts.Hut:
+		_pick_note.text = "Mountain restaurant" + (".  You have been here" if got[0].been else "")
+	elif got[0] is Resort.Lift:
+		_pick_note.text = "Lift, %d m up" % roundi(got[0].top.y - got[0].bottom.y)
+	else:
+		_pick_note.text = got[0].what + (".  Best " + worth(got[0], got[0].best) if got[0].best > 0.0 else "")
+
+
+## The place on the mountain under a point of the map, INF for none.
+func _under_finger(at: Vector2) -> Vector3:
+	var cam := roam.game.cam
+	var from := cam.project_ray_origin(at)
+	var way := cam.project_ray_normal(at)
+	var t := 2500.0
+	while t < 9000.0:
+		var p := from + way * t
+		if roam.mountain.inside(p.x, p.z, Roam.SAFE + 20.0) and p.y < roam.mountain.height(p.x, p.z):
+			var a := t - 12.0
+			var b := t
+			for i in 6:
+				var m := (a + b) * 0.5
+				var q := from + way * m
+				if q.y < roam.mountain.height(q.x, q.z):
+					b = m
+				else:
+					a = m
+			p = from + way * b
+			return roam.mountain.on(p.x, p.z)
+		t += 12.0
+	return Vector3.INF
 
 
 ## "1.4 km, 510 m down"

@@ -12,20 +12,22 @@ const MISS := 2.0                     # s added for a gate missed
 const GOLD := Color("f3bf3a")
 const MEDALS := [Color("f3bf3a"), Color("c7d0d8"), Color("c98a55")]
 const NAMES := ["Gold", "Silver", "Bronze"]
+const GATES_ := [Color("f2a81d"), Color("149c8f")]      # a slalom's pennants, in turn
 const COLORS := {"blue": Color("2f6fe0"), "red": Color("e0453a"), "black": Color("1d2026"), "gold": Color("e58a1a"), "white": Color("7b4fd0")}
 ## Gold, silver and bronze: seconds for a run, metres or points for the others. From `tools/roam_balance.gd`.
 const MARKS := {
-	"Grande Arête": [58.0, 65.0, 84.0],
-	"Le Bol": [51.0, 58.0, 75.0],
+	"Grande Arête": [59.0, 66.0, 85.0],
+	"Le Bol": [50.0, 56.0, 73.0],
 	"Les Mélèzes": [70.0, 78.0, 100.0],
-	"Lac Blanc": [145.0, 161.0, 200.0],
-	"Combe Noire": [127.0, 142.0, 178.0],
-	"Le Petit Bois": [63.0, 70.0, 88.0],
+	"Lac Blanc": [140.0, 156.0, 195.0],
+	"Le Mur": [27.5, 31.0, 42.0],
+	"Combe Noire": [129.0, 144.0, 180.0],
+	"Le Petit Bois": [62.5, 70.0, 88.0],
 	"Les Tables": [60.0, 67.0, 86.0],
-	"Le Stade": [36.0, 41.0, 56.0],
+	"Le Stade": [36.5, 41.0, 56.0],
 	"La Diagonale": [48.5, 54.0, 68.0],
-	"Big Air": [31.0, 26.0, 20.0],
-	"Snowpark": [1900.0, 1300.0, 800.0],
+	"Big Air": [42.0, 34.0, 26.0],
+	"Snowpark": [2400.0, 1600.0, 900.0],
 	"Avalanche": [31.5, 34.0, 60.0],
 }
 
@@ -60,7 +62,7 @@ var passed := 0                       # +1 or -1 in the step a gate was made or 
 var gaps: Array[float] = []           # against the best, at each gate so far: minus is ahead
 var nets: Array[PackedVector2Array] = []      # along the outside of slalom turns
 var _splits := []
-var _next: Node3D                     # white streamers on the gate that comes next
+var _next: Node3D                     # arrows on the snow through the gate that comes next
 var _guide: Guide
 var _arch: Node3D
 var _last := Vector3.ZERO
@@ -74,7 +76,7 @@ func setup(m: Mountain) -> void:
 			continue
 		var gated: bool = p.has("gates")
 		var c := _add(p.name, GATES if gated else RUN, p.color, _along(p.line, 70.0), Vector2.ZERO,
-			"Through every gate" if gated else ("Fly the tables, fast" if p.kind == "jumps" else "Fastest way down"))
+			"Through every gate" if gated else ({"jumps": "Fly the tables, fast", "walls": "Straight down the steep"}.get(p.kind, "Fastest way down")))
 		if gated:
 			c.gates = p.gates
 			c.half = 3.4 if p.kind == "slalom" else 4.6
@@ -108,11 +110,11 @@ func setup(m: Mountain) -> void:
 			_watchers(one)
 	_lip_flags()
 	_next = Node3D.new()
-	for lean: float in [-1.0, 1.0]:
+	for i in 3:
 		var mi := MeshInstance3D.new()
-		mi.mesh = _streamer(Color.WHITE, 0.95, 0.42)
-		mi.material_override = _light()
-		mi.scale.x = lean
+		mi.mesh = _arrow()
+		mi.material_override = _light(i)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_next.add_child(mi)
 	_next.visible = false
 	add_child(_next)
@@ -228,8 +230,13 @@ func _point() -> void:
 	if _next.visible:
 		var g: Array = on.gates[gate]
 		_next.transform = Transform3D(Basis(Vector3.UP, atan2(-g[2], -g[3])), mountain.on(g[0], g[1]))
-		for mi in _next.get_children():
-			mi.position.x = on.half * mi.scale.x
+		# they lie on the snow, one after the other through the gate
+		var way := Vector3(g[2], 0, g[3])
+		for i in 3:
+			var at := mountain.on(g[0], g[1]) + way * (i * 2.1 - 2.6)
+			var n := mountain.normal(at.x, at.z)
+			var fwd := (way - n * way.dot(n)).normalized()
+			_next.get_child(i).global_transform = Transform3D(Basis(fwd.cross(n), n, -fwd), mountain.on(at.x, at.z) + n * 0.10)
 
 
 ## 0 .. 1 of the way down.
@@ -277,50 +284,79 @@ func unpack(d: Dictionary) -> void:
 
 # --- to look at
 
-## A slalom's gates: a short and a tall pole with a banner between, red and blue in turn.
+## A slalom's gates: two bent larch poles with a string of pennants between them, over the rider's head. Amber and
+## teal in turn. (Guillaume, 2026-12-27: keep the principle, but gates of our own.)
 func _poles(c: One) -> void:
+	var tall := 4.3
+	var sag := 0.75
+	var wood := Color("9c6b3f")
 	for k in 2:
-		var color := Color("e0352b") if k == 0 else Color("1f5fe0")
+		var color: Color = GATES_[k]
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var flags := SurfaceTool.new()
+		flags.begin(Mesh.PRIMITIVE_TRIANGLES)
 		for s: float in [-1.0, 1.0]:
-			var x := s * c.half
-			Resort.box(st, Vector3(x, 0.8, 0), Vector3(0.07, 2.4, 0.07), color)
-			Resort.box(st, Vector3(x + s * 0.95, 0.2, 0), Vector3(0.07, 1.4, 0.07), color)
-			var p := [Vector3(x, 1.95, 0), Vector3(x, 0.45, 0), Vector3(x + s * 0.95, 0.45, 0), Vector3(x + s * 0.95, 0.85, 0)]
-			Resort.quad(st, p[0], p[1], p[2], p[3], color)
-			Resort.quad(st, p[3], p[2], p[1], p[0], color)
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = st.commit()
-		mm.instance_count = (c.gates.size() + 1 - k) / 2
-		for i in mm.instance_count:
-			var g: Array = c.gates[i * 2 + k]
-			mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, atan2(-g[2], -g[3])), mountain.on(g[0], g[1])))
-		var mi := MultiMeshInstance3D.new()
-		mi.multimesh = mm
-		var m := Resort._painted()
-		m.emission_enabled = true
-		m.emission = color
-		m.emission_energy_multiplier = 0.55
-		mi.material_override = m
-		add_child(mi)
-		# a tall streamer on each outer pole, to be seen from the gate before
-		var tails := MultiMesh.new()
-		tails.transform_format = MultiMesh.TRANSFORM_3D
-		tails.mesh = _streamer(color, 0.55, 0.30)
-		tails.instance_count = mm.instance_count * 2
-		for i in mm.instance_count:
-			var g: Array = c.gates[i * 2 + k]
-			var way := Basis(Vector3.UP, atan2(-g[2], -g[3]))
-			for s in 2:
-				var side := s * 2.0 - 1.0
-				tails.set_instance_transform(i * 2 + s, Transform3D(way.scaled_local(Vector3(side, 1, 1)), mountain.on(g[0], g[1]) + way * Vector3(side * c.half, 0, 0)))
-		var ti := MultiMeshInstance3D.new()
-		ti.multimesh = tails
-		ti.material_override = _light()
-		ti.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(ti)
+			var last := Vector3(s * c.half, -0.4, 0)
+			for i in 5:                            # leaning out a little, drawn in at the top by the string
+				var t := (i + 1) / 5.0
+				var p := Vector3(s * (c.half + 0.42 * sin(t * PI * 0.8)), lerpf(-0.4, tall, t), 0)
+				Crowd._bone(st, last, p, 0.075 - 0.007 * i, 0.068 - 0.007 * i, color if i in [1, 2] else wood)
+				last = p
+			Crowd._bone(st, last, last + Vector3(0, 0.22, 0), 0.13, 0.10, color)
+		var top := c.half + 0.42 * sin(PI * 0.8)
+		var line := func(x: float) -> Vector3: return Vector3(x, tall - 0.1 - sag * (1.0 - (x / top) * (x / top)), 0)
+		var n := int(top * 2.0 / 0.62)
+		for i in n:
+			var a: Vector3 = line.call(lerpf(-top, top, float(i) / n))
+			var b: Vector3 = line.call(lerpf(-top, top, (i + 1.0) / n))
+			Crowd._bone(st, a, b, 0.018, 0.018, Color("f4efe2"))
+			var mid := (a + b) * 0.5
+			for v: Array in [[a.lerp(b, 0.08), 0.0], [a.lerp(b, 0.92), 0.0], [mid - Vector3(0, 0.78, 0), 1.0]]:
+				flags.set_color(color if i % 2 == 0 else Color("fff6df"))
+				flags.set_uv(Vector2(i * 0.7, v[1]))
+				flags.set_normal(Vector3.BACK)
+				flags.add_vertex(v[0])
+		for part: Array in [[st, null], [flags, _flutter()]]:
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.mesh = part[0].commit()
+			mm.instance_count = (c.gates.size() + 1 - k) / 2
+			for i in mm.instance_count:
+				var g: Array = c.gates[i * 2 + k]
+				mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, atan2(-g[2], -g[3])), mountain.on(g[0], g[1])))
+			var mi := MultiMeshInstance3D.new()
+			mi.multimesh = mm
+			mi.material_override = part[1]
+			if part[1] == null:
+				var m := Resort._painted()
+				m.emission_enabled = true
+				m.emission = color
+				m.emission_energy_multiplier = 0.12
+				mi.material_override = m
+			add_child(mi)
+
+
+## Cloth in the wind: the free corner of each pennant swings.
+static func _flutter() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = Shader.new()
+	m.shader.code = """
+shader_type spatial;
+render_mode cull_disabled;
+void vertex() {
+	float t = TIME * 5.0 + UV.x * 2.3 + MODEL_MATRIX[3].x;
+	VERTEX.z += UV.y * (0.22 + 0.20 * sin(t) + 0.08 * sin(t * 2.7));
+	VERTEX.y += UV.y * 0.05 * sin(t * 1.7);
+}
+void fragment() {
+	ALBEDO = COLOR.rgb;
+	ROUGHNESS = 0.9;
+	SPECULAR = 0.1;
+	EMISSION = COLOR.rgb * 0.55;           // the sun comes through it
+}
+"""
+	return m
 
 
 ## People along the outside of a slalom, thicker towards the finish, and round the finish itself.
@@ -384,31 +420,32 @@ func _watchers(c: One) -> void:
 	add_child(Crowd.standing(at, 1.0))
 
 
-## A ribbon standing on the wind, thinning out to nothing 9 m up; it leans out, to +x.
-static func _streamer(color: Color, thick: float, wide: float) -> ArrayMesh:
+## A chevron to lie on the snow, pointing to -z.
+static func _arrow() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	const N := 14
-	var at := func(t: float, s: float) -> Vector3: return Vector3(3.4 * t * t + s * wide * 0.5, 1.9 + 7.4 * sin(t * 1.35), 1.6 * t * t)
-	for i in N:
-		var a := float(i) / N
-		var b := (i + 1.0) / N
-		for v: Array in [[a, -1.0], [b, -1.0], [b, 1.0], [a, -1.0], [b, 1.0], [a, 1.0]]:
-			st.set_color(Color(color, thick * (1.0 - v[0]) * (1.0 - v[0] * 0.4)))
-			st.add_vertex(at.call(v[0], v[1]))
+	for s: float in [-1.0, 1.0]:
+		var p := [Vector3(0, 0, -0.75), Vector3(s * 1.5, 0, 0.35), Vector3(s * 1.5, 0, 0.85), Vector3(0, 0, -0.25)]
+		for i: int in [0, 1, 2, 0, 2, 3]:
+			st.set_normal(Vector3.UP)
+			st.add_vertex(p[i])
 	return st.commit()
 
 
-static func _light() -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.vertex_color_use_as_albedo = true
-	m.vertex_color_is_srgb = true
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA      # never across the camera
-	m.distance_fade_min_distance = 11.0
-	m.distance_fade_max_distance = 24.0
+## The light they are drawn in, running through the gate from the first to the third.
+static func _light(i: int) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = Shader.new()
+	m.shader.code = """
+shader_type spatial;
+render_mode unshaded, cull_disabled, shadows_disabled;
+uniform float turn;
+void fragment() {
+	ALBEDO = vec3(1.0, 0.40, 0.07);
+	ALPHA = 0.30 + 0.55 * pow(0.5 + 0.5 * cos(TIME * 6.0 - turn * 1.3), 2.0);
+}
+"""
+	m.set_shader_parameter("turn", float(i))
 	return m
 
 

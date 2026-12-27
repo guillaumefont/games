@@ -65,14 +65,24 @@ What Guillaume asked for, mostly on a voice call:
 - A frame has to be cheap in GDScript: a phone takes about five times as long as a desktop. The dent map goes to the graphics card in
   32-cell tiles, only those that changed; `look` chooses blocks again only after the camera has moved; `keen.gd` draws with fewer dots
   when frames come late (its fps shows on the map).
-- Each run in `plan.py` says what is built on it: rollers, jumps, bumps, slalom, giant, path or plain. Later runs fit themselves to
+- Each run in `plan.py` says what is built on it: kickers, jumps, slalom, giant, walls, path or plain. **No moguls, rollers or small bumps on
+  any run** (Guillaume, 2026-12-27: "j'en veux pas"): what is built is a kicker, a small air when ridden over, a big one when the thumb lifts
+  on it (`JUMP`, `BIG` in `roam_rider.gd`). Black means very steep: `roam_test` holds them over 70 %. Later runs fit themselves to
   earlier ones where they cross. Slalom gates are in `mountain.json` (`Challenges._poles`, a missed one costs 2 s); restaurants in `huts.gd`.
   After a bake: `tests/roam_test.gd` rides every run, `tools/roam_balance.gd -- "Name"` times it for `Challenges.MARKS`.
+- **Runs lead into lifts, lifts lead onto flats.** A run ends at a lift's foot or on another run; `Roam.board` takes the rider when they ski
+  into it (no button) through GLIDE, SIT, UP, RISE, OFF. Every lift ends on a flat (`FLATS`, `LINKS` in `plan.py`) from which runs leave;
+  `tops.gd` puts up their posts and, at some of them only, a bar or a picnic. `roam_test` rides all of it.
+- Touching the map puts a marker, never the rider: they find their own way to it, run by run and lift by lift.
+- In the air the thumb's swipes turn the rider: sideways spins, up and down flips (`Roam._gesture`, `RoamRider._round`, which never begins
+  a flip there is no time to finish). They never bend the flight.
+- Slalom gates are ours: two bent larch poles and a string of pennants, chevrons on the snow for the next one. Keep them far from
+  Grand Mountain Adventure's.
 - The map is the mountain itself with lines drawn over it: `Roam.zoom_map/slide_map` turn and narrow the camera, `RoamHud._place_names`
   finds each name a clear place beside its line whenever the map stops moving.
 - 2026-12-27: Guillaume sent eleven stills of Grand Mountain Adventure (map as a cut-out block, slalom, snowpark, powder, drag lift):
   the mood to aim for, not to copy. From them: `cutout.gd` (the map's block), `old_lines.gd` (tracks of others, drawn into `Trail`'s green
-  channel as the ground comes into its picture), streamers, lanes and gate gaps (`Challenges`), `crowd.gd` (people as MultiMeshes),
+  channel as the ground comes into its picture), gate gaps (`Challenges`), `crowd.gd` (people as MultiMeshes),
   `traffic.gd` (others going down), `rails.gd` with `RoamRider._grind`, the drag lift (`plan.py` DRAGS).
 - Snow has to read near white in the sun with blue shade (`light()` in `snow.gd`, sun and ambient in `scenery.gd`): change one and look at
   a run, powder, a tree's shaded side and the far valley together. Trees above about -200 m carry snow (`woods.gd`). Slalom nets stop the

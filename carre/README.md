@@ -1,20 +1,21 @@
 # Carre
 
-A whole mountain to roam on a snowboard, with one thumb: 1,400 m from the summit to the village, 3 by 4 km, eleven runs,
-five lifts, five restaurants, and everything between them. Portrait, Godot 4.7, Android and web. Working title ("prendre de la carre":
+A whole mountain to roam on a snowboard, with one thumb: 1,400 m from the summit to the village, 3 by 4 km, fourteen runs,
+six lifts, five restaurants, and everything between them. Portrait, Godot 4.7, Android and web. Working title ("prendre de la carre":
 to get on edge).
 
 ## The mountain
 
 - You start at the top. Put your thumb down to go; where it is across the screen steers, the middle goes straight. Lift it to jump.
-- In the air, put your thumb down again to one side to spin. It never bends the flight. Half a turn lands you switch.
+- In the air, swipe: sideways spins, up or down flips. It never bends the flight. Half a turn lands you switch.
 - Ride anywhere. Groomed runs are fast and hold an edge, deep snow floats you once you have speed, wind-scoured ridges are ice,
   rock stops you, and so do trees.
-- Blue lines mark rollers and jumps. Lift your thumb there to go further.
+- Orange pennants mark kickers: ride over for a small air, lift your thumb on the lip for a big one.
 - Steep, loaded slopes can let go under hard turns and landings. Get out of the way, sideways or fast.
-- Ride into a lift's queue to take it up. Tap to skip the ride. On the flat, thumb left, right, left to push along.
-- MAP shows the mountain from across the valley: tap a flag or a lift to start there.
-- Riding between two flags starts a challenge: five timed runs, Big Air, Snowpark, Avalanche (stay ahead of it), and the
+- Runs go down to the lifts. Ride into one and it takes you up; tap to skip the ride. At the top you choose among the runs that
+  leave from there. On the flat, thumb left, right, left to push along.
+- MAP shows the mountain from across the valley: tap a place to put a marker there, then find your way to it by runs and lifts.
+- Riding between two flags starts a challenge: ten timed runs, Big Air, Snowpark, Avalanche (stay ahead of it), and the
   Snowboard Cross. All but the cross give bronze, silver and gold.
 
 ## The cross

@@ -362,7 +362,8 @@ func _finish() -> void:
 func _save() -> void:
 	var f := FileAccess.open(SAVE, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"best": best, "track": Course.stamp(), "goofy": goofy, "pumps": good_pumps, "coached": taught, "ridden": roam.learnt, "medals": roam.tasks.pack(), "fine": keen.scale, "huts": roam.huts.pack()}))
+		f.store_string(JSON.stringify({"best": best, "track": Course.stamp(), "goofy": goofy, "pumps": good_pumps, "coached": taught, "ridden": roam.learnt, "medals": roam.tasks.pack(), "fine": keen.scale, "huts": roam.huts.pack(),
+			"marker": [roam.marker.x, roam.marker.z, roam.marker_name] if roam.marker != Vector3.INF else []}))
 
 
 ## Regular (left foot in front) or goofy (right foot).
@@ -390,6 +391,8 @@ func _load() -> void:
 				roam.tasks.unpack(d.medals)
 			if d.get("huts") is Array:
 				roam.huts.unpack(d.huts)
+			if d.get("marker") is Array and d.marker.size() == 3:
+				roam.mark(Vector3(float(d.marker[0]), 0, float(d.marker[1])), str(d.marker[2]))
 			if int(d.get("track", 0)) == Course.stamp():
 				best = float(d.get("best", 0.0))
 
@@ -461,6 +464,16 @@ func take_drop() -> bool:
 
 func keyed() -> bool:
 	return [KEY_LEFT, KEY_RIGHT, KEY_A, KEY_D].any(Input.is_physical_key_pressed)
+
+
+## The arrows in the air: x a spin, y a flip forward.
+func keyed_air() -> Vector2:
+	return Vector2(float(Input.is_physical_key_pressed(KEY_RIGHT) or Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_LEFT) or Input.is_physical_key_pressed(KEY_A)),
+		float(Input.is_physical_key_pressed(KEY_UP) or Input.is_physical_key_pressed(KEY_W)) - float(Input.is_physical_key_pressed(KEY_DOWN) or Input.is_physical_key_pressed(KEY_S)))
+
+
+func thumb_at() -> Vector2:
+	return _touches[_order[-1]]
 
 
 func thumb_down() -> bool:
