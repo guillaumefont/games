@@ -34,12 +34,14 @@ def paint():
 				continue
 			z, x = np.mgrid[j0:j1, i0:i1] * c
 			x, z = x + m["x0"] - a[0], z + m["z0"] - a[1]
-			t = np.clip((x * (b - a)[0] + z * (b - a)[1]) / n, 0, n)
+			t = (x * (b - a)[0] + z * (b - a)[1]) / n
+			past = (d0 == 0) & (t < 0) | (d0 + n > start[-1] - 0.01) & (t > n)     # round the ends: no line
+			t = np.clip(t, 0, n)
 			r = np.hypot(x - t * (b - a)[0] / n, z - t * (b - a)[1] / n)
 			w = np.s_[j0:j1, i0:i1]
 			near = r < best[w]
 			best[w] = np.where(near, r, best[w])
-			s[w] = np.where(near, d0 + t, s[w])
+			s[w] = np.where(near, np.where(past, np.pi / k, d0 + t), s[w])
 		mine = np.clip(half - best, -4, 4)
 		over = mine > inside
 		inside[over] = mine[over]

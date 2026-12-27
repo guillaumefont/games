@@ -154,6 +154,10 @@ func _ride(dt: float) -> void:
 	var slide := signf(ask) * SKID * (1.0 - exp(-over * lerpf(0.8, 0.45, soft)))
 	slip = lerpf(slip, slide, 1.0 - exp(-(7.0 if absf(slide) > absf(slip) else 4.5) * dt))
 	dir = wrapf(dir + (side + gravity) / v * dt, -PI, PI)
+	# come to a stop looking up or across the hill: the nose swings down it again, whatever the thumb does
+	var hill := Vector2(n.x, n.z).length()
+	if speed < 2.5 and hill > 0.04:
+		dir = lerp_angle(dir, atan2(n.x, -n.z), minf(3.0 * smoothstep(2.5, 0.5, speed) * smoothstep(0.04, 0.15, hill) * dt, 1.0))
 
 	var a := pull.dot(fwd)
 	var c := AIR - (TUCK if tip < 0.15 else 0.0)

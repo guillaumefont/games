@@ -361,7 +361,7 @@ func _finish() -> void:
 func _save() -> void:
 	var f := FileAccess.open(SAVE, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"best": best, "track": Course.stamp(), "goofy": goofy, "pumps": good_pumps, "coached": taught, "ridden": roam.learnt, "medals": roam.tasks.pack(), "fine": keen.scale}))
+		f.store_string(JSON.stringify({"best": best, "track": Course.stamp(), "goofy": goofy, "pumps": good_pumps, "coached": taught, "ridden": roam.learnt, "medals": roam.tasks.pack(), "fine": keen.scale, "huts": roam.huts.pack()}))
 
 
 ## Regular (left foot in front) or goofy (right foot).
@@ -387,6 +387,8 @@ func _load() -> void:
 			keen.take(float(d.get("fine", 0.0)))
 			if d.get("medals") is Dictionary:
 				roam.tasks.unpack(d.medals)
+			if d.get("huts") is Array:
+				roam.huts.unpack(d.huts)
 			if int(d.get("track", 0)) == Course.stamp():
 				best = float(d.get("best", 0.0))
 

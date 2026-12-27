@@ -1,7 +1,7 @@
 # Carre
 
-A whole mountain to roam on a snowboard, with one thumb: 1,400 m from the summit to the village, 3 by 4 km, six runs,
-five lifts, and everything between them. Portrait, Godot 4.7, Android and web. Working title ("prendre de la carre":
+A whole mountain to roam on a snowboard, with one thumb: 1,400 m from the summit to the village, 3 by 4 km, eleven runs,
+five lifts, five restaurants, and everything between them. Portrait, Godot 4.7, Android and web. Working title ("prendre de la carre":
 to get on edge).
 
 ## The mountain

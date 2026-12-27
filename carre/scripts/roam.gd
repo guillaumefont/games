@@ -52,6 +52,7 @@ var _down_for := 0.0
 var _look_round := 0
 var last_run := ""                      # the run ridden last
 var sluff := Sluff.new()
+var huts := Huts.new()
 var _swept := false
 var _here := ""                       # the place last named
 var _net_side := 0.0
@@ -79,6 +80,8 @@ func setup(g: Game) -> void:
 	tasks = Challenges.new()
 	add_child(tasks)
 	tasks.setup(mountain)
+	add_child(huts)
+	huts.setup(mountain)
 	hud = RoamHud.new()
 	add_child(hud)
 	hud.setup(self)
@@ -213,6 +216,11 @@ func step() -> void:
 	_tasks(DT)
 	_where()
 	_learn(steer)
+	var hut := huts.visit(rider.pos) if tasks.on == null and rider.down <= 0.0 else null
+	if hut:
+		hut.been = true
+		hud.shout(hut.name, "%s on the terrace.  %d of %d places visited" % [hut.warm, huts.seen(), huts.all.size()])
+		game._save()
 	var l := resort.at_foot(rider.pos)
 	if l and tasks.on == null and rider.down <= 0.0 and _fade == 0.0:
 		board(l)
@@ -351,6 +359,11 @@ func _tasks(dt: float) -> void:
 		return
 	var on := tasks.on
 	var home := tasks.step(rider.pos, dt)
+	if tasks.passed > 0:
+		game.sfx.beep(false)
+	elif tasks.passed < 0:
+		hud.trick("Missed: +%d s" % roundi(Challenges.MISS))
+		game._vibrate(60)
 	if home:
 		_finished(tasks.score if on.kind == Challenges.PARK else tasks.clock)
 	elif tasks.lost():
@@ -391,6 +404,8 @@ func to_the_top(run: String) -> void:
 				var a := Vector2(p.line[1][0], p.line[1][1])
 				var b := Vector2(p.line[5][0], p.line[5][1])
 				tasks.stop()
+				if state == MAP:
+					close_map()
 				drop(a, atan2(b.x - a.x, a.y - b.y), 1.0))
 
 
@@ -675,10 +690,18 @@ func _over_the_map(dt: float) -> void:
 
 
 ## From the map: to the flags of a challenge, or a lift.
-func go_to(c: Challenges.One, l: Resort.Lift) -> void:
+func go_to(where) -> void:
+	var c := where as Challenges.One
+	var l := where as Resort.Lift
+	if where is Dictionary:
+		to_the_top(where.name)
+		return
 	cut(func() -> void:
 		close_map()
-		if c:
+		if where is Huts.Hut:
+			var h: Huts.Hut = where
+			drop(Vector2(h.terrace.x, h.terrace.z) + h.way * 9.0, atan2(h.way.x, -h.way.y), 1.5)
+		elif c:
 			drop(Vector2(c.start.x, c.start.z) - c.way * 16.0, atan2(c.way.x, -c.way.y), 1.5)
 		else:
 			_step_off(l))

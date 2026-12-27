@@ -45,7 +45,7 @@ func _bake() -> void:
 		var p := c.centre(i)
 		worst = maxf(worst, absf(m.height(p.x, p.z) - c.height(p.x, p.z)))
 	check(worst < 0.001, "on the lane the course's own grid rules")
-	check(m.info.pistes.size() == 6 and m.info.lifts.size() == 5, "six runs, five lifts")
+	check(m.info.pistes.size() == 11 and m.info.lifts.size() == 5, "eleven runs, five lifts")
 	for p: Dictionary in m.info.pistes:
 		var up := 0.0
 		var blocked := 0
@@ -71,6 +71,11 @@ func ride(at: Vector2, way: Vector2, v: float, secs: float, steer := 0.0) -> Roa
 
 func _snow() -> void:
 	print("the snow")
+	var stuck := RoamRider.new(m)
+	stuck.put(Vector3(-746, 0, 1298), 2.4, 0.3)
+	for i in 480:
+		stuck.step(DT, 1.0)
+	check(stuck.speed > 2.0, "stopped looking up the hill, thumb held over: off again (%.1f m/s)" % stuck.speed)
 	for p: Dictionary in m.info.pistes:
 		for swing: float in [2.0, 7.0]:
 			var b := Guide.new(p.line)
@@ -78,6 +83,7 @@ func _snow() -> void:
 			var r := RoamRider.new(m)
 			var way := b.line[1] - b.line[0]
 			r.put(Vector3(b.line[0].x, 0, b.line[0].y), atan2(way.x, -way.y), 5.0)
+			r.scoot = true                    # as with a thumb down: they shuffle along where it is flat
 			var falls := 0
 			while not b.done() and r.time < 300.0:
 				r.step(DT, b.steer(r))
@@ -262,6 +268,33 @@ func _game() -> void:
 						bare += 0 if g.snow.covers(x, z) else 1
 	check(seen > 1000 and bare == 0, "no hole in the mountain (%d of %d places bare)" % [bare, seen])
 
+	# a slalom, gate by gate, and one of them missed
+	c = ro.tasks.all.filter(func(o: Challenges.One) -> bool: return o.name == "Le Stade")[0]
+	check(c.kind == Challenges.GATES and c.gates.size() > 20, "Le Stade has %d gates" % c.gates.size())
+	ro.drop(Vector2(c.start.x, c.start.z) - c.way * 12.0, atan2(c.way.x, -c.way.y), 6.0)
+	var through := []
+	for q: Array in c.gates:
+		through.append([q[0], q[1]])
+	ro.autoplay = Guide.new(through)
+	ro.autoplay.swing = 0.0
+	for i in 720:
+		ro.frame(DT)
+	check(ro.tasks.on == c and ro.tasks.gate > 4 and ro.tasks.missed <= 1, "%d gates on, %d missed" % [ro.tasks.gate, ro.tasks.missed])
+	var g_: Array = c.gates[ro.tasks.gate]
+	var before := ro.tasks.clock
+	var beside := Vector2(g_[0], g_[1]) + Vector2(g_[2], g_[3]).orthogonal() * 12.0 + Vector2(g_[2], g_[3])
+	ro.tasks.step(m.on(beside.x, beside.y), 0.0)
+	check(ro.tasks.passed == -1 and absf(ro.tasks.clock - before - Challenges.MISS) < 0.01, "one passed outside costs %d s" % roundi(Challenges.MISS))
+	ro.tasks.stop()
+
+	# a restaurant
+	var h: Huts.Hut = ro.huts.all[1]
+	h.been = false
+	ro.drop(Vector2(h.terrace.x, h.terrace.z) + h.way * 5.0, 0.0, 2.0)
+	ro.autoplay = null
+	ro.step()
+	check(h.been and ro.huts.seen() >= 1, "%s: come by" % h.name)
+
 	# a fall
 	ro.drop(Vector2(-30, 880), 0.6, 10.0)
 	ro.autoplay = null
@@ -298,7 +331,7 @@ func _game() -> void:
 	# the map
 	ro.open_map()
 	check(ro.state == Roam.MAP, "MAP")
-	ro.go_to(c, null)
+	ro.go_to(c)
 	for i in 90:
 		ro.frame(DT)
 	check(ro.state == Roam.RIDE and ro.rider.pos.distance_to(c.start) < 60.0, "and from there to a challenge's flags")

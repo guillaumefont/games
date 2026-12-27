@@ -4,6 +4,9 @@ extends SceneTree
 
 
 func _initialize() -> void:
+	if OS.get_cmdline_user_args().size() > 0:
+		_challenges()
+		return
 	var m := Mountain.new(Course.new())
 	for p: Dictionary in m.info.pistes:
 		for swing: float in [2.0, 7.0]:
@@ -38,8 +41,9 @@ func _challenges() -> void:
 	await process_frame
 	g.set_process(false)
 	var ro := g.roam
+	var only := OS.get_cmdline_user_args()          # names, to do just those: -- "Le Stade"
 	for c in ro.tasks.all:
-		if c.kind == Challenges.CROSS:
+		if c.kind == Challenges.CROSS or only.size() > 0 and not c.name in only:
 			continue
 		var out := []
 		for swing: float in [1.0, 5.0, 10.0]:
@@ -47,14 +51,19 @@ func _challenges() -> void:
 				var back := Vector2(c.start.x, c.start.z) - c.way * 14.0
 				ro.drop(back, atan2(c.way.x, -c.way.y), 3.0)
 				var way := [[back.x, back.y]]
-				for q in c.line:
-					way.append([q.x, q.y])
+				if c.gates.size() > 0:           # from gate to gate; swing does nothing much here
+					for q in c.gates:
+						way.append([q[0], q[1]])
+					way.append([c.line[-1].x, c.line[-1].y])
+				else:
+					for q in c.line:
+						way.append([q.x, q.y])
 				var from := c.line[-1] if c.line.size() > 0 else Vector2(c.start.x, c.start.z)
 				var on := c.out if c.out != Vector2.ZERO else c.way
 				for k in range(1, 40):
 					way.append([from.x + on.x * k * 12.0, from.y + on.y * k * 12.0])
 				ro.autoplay = Guide.new(way)
-				ro.autoplay.swing = swing
+				ro.autoplay.swing = swing if c.gates.is_empty() else (swing - 1.0) * 0.2
 				c.best = 0.0
 				c.medal = -1
 				var began := false
@@ -70,6 +79,6 @@ func _challenges() -> void:
 					ro.step()
 					t += Game.STEP
 					began = began or ro.tasks.on == c
-				out.append("%s%.0f: %s" % ["popped " if hop else "", swing, RoamHud.worth(c, c.best) if c.best > 0.0 else "failed"])
+				out.append("%s%.0f: %s" % ["popped " if hop else "", swing, RoamHud.worth(c, c.best) + (" (%d missed)" % ro.tasks.missed if ro.tasks.missed else "") if c.best > 0.0 else "failed"])
 		print("%-14s %s" % [c.name, "   ".join(out)])
 	quit()

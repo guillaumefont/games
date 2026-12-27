@@ -517,7 +517,7 @@ def main():
 
 	# --- what people built
 	groomed = np.zeros(h.shape)
-	info = {"pistes": [], "lifts": [], "stations": [], "lips": []}
+	info = {"pistes": [], "lifts": [], "stations": [], "lips": [], "huts": []}
 	def ground(x, z):
 		return float(sample(top, [x], [z], P.X0, P.Z0, P.CELL)[0])
 	pads = []
@@ -539,7 +539,10 @@ def main():
 	k = smooth(vr * 1.9, vr * 0.8, d)
 	base = np.median(top[d < vr])
 	top = top * (1 - k) + (base + (Z - vz) * 0.045 + 0.5 * fbm(X, Z, 90, 91, 2)) * k
-	for name, color, half, pts in P.PISTES:
+	for name, (x, z), turn in P.HUTS:
+		top = pad(top, x, z, 15)
+		info["huts"].append({"name": name, "at": [x, z], "turn": turn})
+	for name, color, half, pts, kind in P.PISTES:
 		l = round_line(pts, 24)
 		l = route(top, l, half)
 		s = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(l, axis=0).T))])
@@ -548,29 +551,61 @@ def main():
 		# never uphill, cutting as much as it fills, and no sudden walls
 		y = 0.5 * (np.minimum.accumulate(y) + np.maximum.accumulate(y[::-1])[::-1])
 		y = nd.gaussian_filter1d(y, 3.2, mode="nearest") - np.arange(len(y)) * 0.004
+		if kind == "path":                           # dug out along the crest, down all the way
+			y = 0.15 * y + 0.85 * np.interp(s, [0, s[-1]], [y[0], y[-1]])
 		# rolls and drops on the way, more of them the harder the run
-		roll = {"blue": 0.55, "red": 1.0, "black": 1.35}[color]
+		roll = {"blue": 0.55, "red": 1.0, "black": 1.35}[color] * {"slalom": 0.2, "giant": 0.45, "path": 0.15, "jumps": 0.5}.get(kind, 1.0)
 		y += roll * (0.9 * noise(s, s * 0 + half, 44, 131) + 0.5 * noise(s, s * 0 + half, 19, 133)) * smooth(0, 60, s) * smooth(s[-1], s[-1] - 80, s)
 		# and built rollers where it runs straight: ride over them, or off them
 		way = np.unwrap(np.arctan2(np.gradient(l[:, 0]), -np.gradient(l[:, 1])))
 		bend = nd.maximum_filter1d(np.abs(np.gradient(way, s)), 9)
 		high = {"blue": 0.75, "red": 1.15, "black": 1.5}[color]
-		mark = 95.0
+		# where it meets a run already there it takes that one's height, and nothing is built
+		met = sample(groomed, l[:, 0], l[:, 1], P.X0, P.Z0, P.CELL) > 0.5
+		if met.any():
+			there = sample(top, l[:, 0], l[:, 1], P.X0, P.Z0, P.CELL)
+			gap = np.array([np.abs(s[met] - v).min() for v in s])
+			y += nd.gaussian_filter1d(np.interp(s, s[met], (there - y)[met]), 2) * smooth(90, 10, gap)
+		busy = nd.maximum_filter1d(met.astype(float), 25) > 0
+		mark = 95.0 if kind in ("rollers", "jumps") else 1e9
 		while mark < s[-1] - 110:
 			near = np.abs(s - mark) < 34
 			t = s[near][np.argmin(bend[near])]
-			y += table(s, [t - 13, high * (0.8 + 0.4 * rng.random()), 13, 3, 27])
 			i = int(np.searchsorted(s, t))
+			if busy[i]:
+				mark += 40
+				continue
+			if kind == "jumps":                       # to clear, or to roll over
+				y += table(s, [t - 12, 1.2 + 0.7 * rng.random(), 12, 6 + 3 * rng.random(), 40])
+			else:
+				y += table(s, [t - 13, high * (0.8 + 0.4 * rng.random()), 13, 3, 27])
 			info["lips"].append([round(float(v), 2) for v in (l[i, 0], l[i, 1], np.sin(way[i]), -np.cos(way[i]), half * 0.8)])
-			mark = t + {"blue": 150, "red": 118, "black": 100}[color]
+			mark = t + ({"blue": 150, "red": 118, "black": 100}[color] if kind == "rollers" else 105)
 		dist, at, total, side = along(l, X, Z, 60)
 		prof = np.interp(at, s, y)
 		w = half * (1 + 0.18 * noise(at, at * 0, 70, 101))
 		k = smooth(w + 22, w - 1, dist) * smooth(15, 34, d_course)
+		k *= smooth(0.75, 0.05, nd.gaussian_filter(groomed, 2.5))     # not into the other run
 		tilt = np.clip(wide - prof, -9, 9) * (0.25 + 0.6 * smooth(0, w * 1.2, dist))
 		top = top * (1 - k) + (prof + tilt) * k
+		if kind == "bumps":                          # moguls: every other stretch of the run, off its edges
+			field = smooth(0.0, 0.35, np.sin(at / total * 2 * np.pi * 4.0)) * smooth(w - 1, w - 5, dist) * smooth(30, 80, at) * smooth(total - 60, total - 120, at)
+			lane = np.minimum(dist, 99.0) * side
+			top += 0.40 * field * np.sin(at * 2 * np.pi / 10.5 + np.pi * np.floor(lane / 5.0 + 0.5)) * np.cos(np.pi * (lane / 5.0 - np.floor(lane / 5.0 + 0.5))) * k
 		groomed = np.maximum(groomed, smooth(w + 1.5, w - 1.0, dist) * (d_course > 18))
-		info["pistes"].append({"name": name, "color": color, "half": half, "line": [[round(float(a), 1), round(float(b), 1)] for a, b in l[::3]]})
+		info["pistes"].append({"name": name, "color": color, "half": half, "kind": kind, "line": [[round(float(a), 1), round(float(b), 1)] for a, b in l[::3]]})
+		if kind in ("slalom", "giant"):              # gates from side to side of the way straight down
+			step, wide_ = (27.0, 3.2) if kind == "slalom" else (46.0, 5.5)
+			gates, side_ = [], 1
+			t = 110.0
+			while t < s[-1] - 90:
+				i = int(np.searchsorted(s, t))
+				a = way[i]
+				q = l[i] + np.array([np.cos(a), np.sin(a)]) * wide_ * side_
+				gates.append([round(float(v), 2) for v in (q[0], q[1], np.sin(a), -np.cos(a))])
+				side_ = -side_
+				t += step
+			info["pistes"][-1]["gates"] = gates
 	# jumps: each on its own straight, groomed ramp
 	for line_, js, half in ((P.PARK, P.JUMPS, 9.0), (P.BIG_AIR, [P.BIG_JUMP], 10.0)):
 		s = np.arange(0, np.hypot(line_[1][0] - line_[0][0], line_[1][1] - line_[0][1]) + 60, 4.0)
@@ -641,6 +676,10 @@ def main():
 		wood *= smooth(8, 14, dist)
 	for x, z in pads:
 		wood *= smooth(34, 60, np.hypot(X - x, Z - z))
+	huts_clear = np.ones(h.shape)
+	for name, (x, z), turn in P.HUTS:
+		huts_clear *= smooth(16, 26, np.hypot(X - x, Z - z))
+		wood *= smooth(20, 34, np.hypot(X - x, Z - z))
 	wood *= smooth(1.0, 1.5, np.hypot((X - vx) / 1.7, Z - vz) / vr)
 	gully = smooth(1.0, -1.5, nd.gaussian_filter(top, 14) - nd.gaussian_filter(top, 3))   # creeks stay open
 	wood *= 0.25 + 0.75 * gully
@@ -656,7 +695,7 @@ def main():
 	tall = (13.5 - 7.0 * high) * rng.uniform(0.62, 1.25, tx.size)
 	print("trees", tx.size)
 	# --- loose rocks, under walls and on the noses
-	rocky = smooth(0.02, 0.25, nd.gaussian_filter(bare, 7)) * (1 - bare) * smooth(1.1, 0.8, steep) * smooth(0.3, 0.0, built)
+	rocky = smooth(0.02, 0.25, nd.gaussian_filter(bare, 7)) * huts_clear * (1 - bare) * smooth(1.1, 0.8, steep) * smooth(0.3, 0.0, built)
 	rx = rng.uniform(P.X0 + 8, -P.X0 - 8, 60000); rz = rng.uniform(P.Z0 + 8, P.Z0 + P.NZ * P.CELL - 8, 60000)
 	keep = rng.random(rx.size) < sample(rocky, rx, rz, P.X0, P.Z0, P.CELL) * 0.55 + 0.004 * (sample(powder, rx, rz, P.X0, P.Z0, P.CELL) > 0.5)
 	rx, rz = rx[keep], rz[keep]

@@ -3,22 +3,27 @@ extends Node3D
 ## What there is to do on the mountain. Each one is a pair of flags to ride through; the cross is the one
 ## with a start gate and three others in it.
 
-enum { CROSS, RUN, AIR, SLIDE, PARK }
+enum { CROSS, RUN, AIR, SLIDE, PARK, GATES }
 
 const GATE := 5.5                     # half the space between the flags
 const LOST := 75.0                    # this far off the run for `LOST_FOR` seconds and it is over
 const LOST_FOR := 3.0
+const MISS := 2.0                     # s added for a gate missed
 const GOLD := Color("f3bf3a")
 const MEDALS := [Color("f3bf3a"), Color("c7d0d8"), Color("c98a55")]
 const NAMES := ["Gold", "Silver", "Bronze"]
 const COLORS := {"blue": Color("2f6fe0"), "red": Color("e0453a"), "black": Color("1d2026"), "gold": Color("e58a1a"), "white": Color("7b4fd0")}
 ## Gold, silver and bronze: seconds for a run, metres or points for the others. From `tools/roam_balance.gd`.
 const MARKS := {
-	"Grande Arête": [59.0, 66.0, 85.0],
-	"Le Bol": [52.0, 59.0, 75.0],
-	"Les Mélèzes": [71.0, 79.0, 100.0],
-	"Lac Blanc": [147.0, 163.0, 200.0],
-	"Combe Noire": [124.0, 139.0, 175.0],
+	"Grande Arête": [58.0, 65.0, 84.0],
+	"Le Bol": [51.0, 58.0, 75.0],
+	"Les Mélèzes": [70.0, 78.0, 100.0],
+	"Lac Blanc": [145.0, 161.0, 200.0],
+	"Combe Noire": [127.0, 142.0, 178.0],
+	"Le Petit Bois": [63.0, 70.0, 88.0],
+	"Les Tables": [60.0, 67.0, 86.0],
+	"Le Stade": [36.0, 41.0, 56.0],
+	"La Diagonale": [48.5, 54.0, 68.0],
 	"Big Air": [31.0, 26.0, 20.0],
 	"Snowpark": [1900.0, 1300.0, 800.0],
 	"Avalanche": [31.5, 34.0, 60.0],
@@ -36,6 +41,8 @@ class One:
 	var best := 0.0
 	var medal := -1                   # 0 gold .. 2 bronze
 	var what := ""                    # in a few words
+	var gates := []                   # [x, z, way x, way z] of each, down the hill
+	var half := 0.0                   # half the space between their poles
 
 	func more() -> bool:              # is more better?
 		return kind == AIR or kind == PARK
@@ -46,6 +53,9 @@ var on: One                           # the one under way
 var clock := 0.0
 var score := 0.0
 var away := 0.0                       # s spent off the run
+var gate := 0                         # the next one
+var missed := 0
+var passed := 0                       # +1 or -1 in the step a gate was made or missed
 var _guide: Guide
 var _arch: Node3D
 var _last := Vector3.ZERO
@@ -57,7 +67,13 @@ func setup(m: Mountain) -> void:
 	for p: Dictionary in m.info.pistes:
 		if not MARKS.has(p.name):
 			continue
-		var c := _add(p.name, RUN, p.color, _along(p.line, 70.0), Vector2.ZERO, "Fastest way down")
+		var gated: bool = p.has("gates")
+		var c := _add(p.name, GATES if gated else RUN, p.color, _along(p.line, 70.0), Vector2.ZERO,
+			"Through every gate" if gated else ("Fly the tables, fast" if p.kind == "jumps" else "Fastest way down"))
+		if gated:
+			c.gates = p.gates
+			c.half = 3.4 if p.kind == "slalom" else 4.6
+			_poles(c)
 		var i := 0
 		for q in p.line:
 			c.line.append(Vector2(q[0], q[1]))
@@ -137,6 +153,8 @@ func begin(c: One) -> void:
 	clock = 0.0
 	score = 0.0
 	away = 0.0
+	gate = 0
+	missed = 0
 	_guide = null
 	if c.line.size() > 1:
 		_guide = Guide.new()
@@ -154,6 +172,17 @@ func stop() -> void:
 ## Home?
 func step(p: Vector3, dt: float) -> bool:
 	clock += dt
+	passed = 0
+	if gate < on.gates.size():
+		var g: Array = on.gates[gate]
+		var from := Vector2(p.x - g[0], p.z - g[1])
+		var w := Vector2(g[2], g[3])
+		if from.dot(w) >= 0.0:
+			passed = 1 if absf(from.dot(w.orthogonal())) < on.half + 0.4 else -1
+			if passed < 0:
+				missed += 1
+				clock += MISS
+			gate += 1
 	if _guide:
 		_guide.follow(p)
 		away = away + dt if _guide.off(p) > LOST else 0.0
@@ -207,6 +236,36 @@ func unpack(d: Dictionary) -> void:
 
 
 # --- to look at
+
+## A slalom's gates: a short and a tall pole with a banner between, red and blue in turn.
+func _poles(c: One) -> void:
+	for k in 2:
+		var color := Color("e0352b") if k == 0 else Color("1f5fe0")
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for s: float in [-1.0, 1.0]:
+			var x := s * c.half
+			Resort.box(st, Vector3(x, 0.8, 0), Vector3(0.07, 2.4, 0.07), color)
+			Resort.box(st, Vector3(x + s * 0.95, 0.2, 0), Vector3(0.07, 1.4, 0.07), color)
+			var p := [Vector3(x, 1.95, 0), Vector3(x, 0.45, 0), Vector3(x + s * 0.95, 0.45, 0), Vector3(x + s * 0.95, 0.85, 0)]
+			Resort.quad(st, p[0], p[1], p[2], p[3], color)
+			Resort.quad(st, p[3], p[2], p[1], p[0], color)
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = st.commit()
+		mm.instance_count = (c.gates.size() + 1 - k) / 2
+		for i in mm.instance_count:
+			var g: Array = c.gates[i * 2 + k]
+			mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, atan2(-g[2], -g[3])), mountain.on(g[0], g[1])))
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		var m := Resort._painted()
+		m.emission_enabled = true
+		m.emission = color
+		m.emission_energy_multiplier = 0.25
+		mi.material_override = m
+		add_child(mi)
+
 
 func _flags(c: One) -> void:
 	var root := Node3D.new()
