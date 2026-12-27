@@ -410,6 +410,8 @@ func _game() -> void:
 		ro.autoplay = null
 		var steps := []
 		var jump := 0.0
+		var unseen := 0.0
+		var where := []
 		var was := ro.body.global_position
 		t = 0.0
 		while t < 40.0 and ro.state == Roam.LIFT:
@@ -420,9 +422,16 @@ func _game() -> void:
 				steps.append(ro._boarding)
 			if not dark:
 				jump = maxf(jump, ro.body.global_position.distance_to(was))
+			var mid := ro.body.global_position + Vector3(0, 1, 0)
+			var shown := g.cam.unproject_position(mid) / g.cam.get_viewport().get_visible_rect().size
+			if ro.state == Roam.LIFT and not dark and (g.cam.is_position_behind(mid) or not Rect2(0, 0, 1, 1).has_point(shown)):
+				unseen += DT
+				if where.is_empty() or where[-1] != ro._boarding:
+					where.append(ro._boarding)
 			was = ro.body.global_position
 		check(steps == [Roam.GLIDE, Roam.SIT, Roam.UP, Roam.RISE, Roam.OFF], "%s: in at %d km/h, down on the seat, up, and off again (%.0f s)" % [l.name, roundi(fast * 3.6), t])
 		check(jump < 1.0, "without a jump on the way (%.2f m between two pictures at most)" % jump)
+		check(unseen < 0.1, "and never out of the picture (%.1f s, in %s)" % [unseen, where])
 		var r := ro.rider
 		var here := Vector2(r.pos.x, r.pos.z)
 		check(ro.state == Roam.RIDE and Vector2(here.x - l.top.x, here.y - l.top.z).length() < 30.0 and r.normal().y > 0.985 and r.down == 0.0

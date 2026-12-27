@@ -15,6 +15,7 @@ const MAP_ZOOM := 4.0
 const SAFE := 60.0                    # the edge of the world is this far from the edge of the map
 const FRIENDS := 3
 const THERE := 16.0                   # m from the marker that is there
+const SIT_PACE := 1.6
 const UP_FOR := 5.5                   # s going up before the way is cut short, to the last few metres
 
 var cutout := Cutout.new()
@@ -64,6 +65,8 @@ var _boarding := GLIDE
 var _chair := 0                       # which one it is: gaps ahead of the cable's mark
 var _path := []                       # gliding in and out: [from, to, tangent, tangent], in x and z
 var _path_s := 0.0                    # s it takes
+var _chair_far := 0.0                 # m the chair had to come when they rode in, and the seconds it takes
+var _chair_in := 1.0
 var _sat := 0.0                       # 0 standing .. 1 on the seat
 var _stood := Transform3D.IDENTITY    # the body as it was before it sat down or got up
 var _cam_from := Transform3D.IDENTITY # where the camera comes from, while it changes from one way of looking to another
@@ -551,7 +554,8 @@ func board(l: Resort.Lift) -> void:
 	_chair = ceili((Resort.LOAD - soon * 2.5 - l.gone) / l.gap())
 	while l.taken(_chair) not in [-1, 1] or l.drag and l.taken(_chair) >= 0 or Resort.LOAD - l.gone - _chair * l.gap() < soon * 2.5:
 		_chair -= 1
-	l.pace = (Resort.LOAD - l.gone - _chair * l.gap()) / soon
+	_chair_far = Resort.LOAD - _chair_at()
+	_chair_in = soon
 	_change_view()
 
 
@@ -603,13 +607,16 @@ func _ride_lift(dt: float) -> void:
 	match _boarding:
 		GLIDE:
 			_along_curve(dt)
+			# the chair comes fast at first and as slow as they can sit down on by the time it is there
+			var to_go := maxf(_chair_in - _lift_t, 0.0)
+			l.pace = SIT_PACE + 2.0 * maxf(_chair_far - SIT_PACE * _chair_in, 0.0) * to_go / (_chair_in * _chair_in)
 			if d >= Resort.LOAD - 0.35:
 				_go_on(SIT)
 				_stood = body.global_transform
 				game.sfx.thump(0.35, 1.8)
 				game._vibrate(20)
 		SIT:
-			l.pace = move_toward(l.pace, 1.6, dt * 14.0)
+			l.pace = SIT_PACE
 			_sat = minf(_lift_t / 0.7, 1.0)
 			if _sat >= 1.0:
 				_go_on(UP)
@@ -861,6 +868,12 @@ func draw_frame(dt: float) -> void:
 	if _cam_mix > 0.0:
 		_cam_mix = maxf(_cam_mix - dt / 1.6, 0.0)
 		game.cam.global_transform = game.cam.global_transform.interpolate_with(_cam_from, smoothstep(0.0, 1.0, _cam_mix))
+		# between two good views the rider can fall out of the picture: look back at them as far as it takes
+		var to := (body.global_position + Vector3.UP - game.cam.global_position).normalized()
+		var fwd := -game.cam.global_basis.z
+		var off := fwd.angle_to(to) - 0.28
+		if off > 0.0 and fwd.cross(to).length() > 0.001:
+			game.cam.global_basis = Basis(fwd.cross(to).normalized(), off) * game.cam.global_basis
 	game.snow.ahead = Vector2(sin(_yaw), -cos(_yaw))
 	game.snow.draw(at)
 	game.snow.look(game.cam)
@@ -924,7 +937,7 @@ func _lift_camera(at: Vector3, dt: float) -> void:
 	match _boarding:
 		GLIDE, SIT:
 			var foot := resort.foot(_lift)
-			spot = foot + way * 5.5 + _lift.across * 5.0 + Vector3(0, 2.6, 0)
+			spot = foot + way * 7.0 + _lift.across * 5.0 + Vector3(0, 2.6, 0)
 			look = (rider.pos if _boarding == GLIDE else foot).lerp(foot, 0.5) + Vector3(0, 1.0, 0)
 		UP:
 			var up := (_lift.top - _lift.bottom).normalized()
