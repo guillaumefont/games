@@ -8,7 +8,7 @@ extends RefCounted
 const DOTS := 1.7e6                  # a phone starts with no more than this
 const STEPS := 0.12
 const LEAST := 0.55
-const LATE := 1.0 / 53.0             # s a frame may take on average
+const LATE := 1.0 / 57.5             # s a frame may take on average: one in twenty late is seen (55 on Guillaume's phone)
 const LOOK := 1.5                    # s looked at before deciding
 
 var scale := 1.0

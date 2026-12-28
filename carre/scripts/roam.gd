@@ -63,6 +63,7 @@ var _was_up := true
 var _trick := 0.0                     # points of the last landing
 var _lift: Resort.Lift
 var _lift_t := 0.0                    # since the step of the ride under way began
+var _shone := []                        # the light the shaders have been told of
 var _boarding := GLIDE
 var _own := MeshInstance3D.new()       # the chair they sit on: the others are gone before the very end of the cable
 var _chair := 0                       # which one it is: gaps ahead of the cable's mark
@@ -829,8 +830,11 @@ func _pass_time(dt: float) -> void:
 	var lit := mountain.sunny(rider.pos.x, rider.pos.z)
 	_mist = lerpf(_mist, _mist_to, 1.0 - exp(-0.5 * dt))
 	game.scenery.mist(_mist)
-	for m: ShaderMaterial in game.snow.mats + game.woods.mats + [resort.gloss]:
-		game.scenery.shine(m)
+	var now := [game.scenery.hour, snappedf(game.scenery.air.fog_density, 0.000002)]
+	if now != _shone:                       # the hour's light changes slowly: no need to send it every frame
+		_shone = now
+		for m: ShaderMaterial in game.snow.mats + game.woods.mats + [resort.gloss]:
+			game.scenery.shine(m)
 	_sunny = lerpf(_sunny, lit, 1.0 - exp(-6.0 * dt))
 	body.shine(_sunny)
 	game.powder.colour(game.scenery.tint(_sunny))
