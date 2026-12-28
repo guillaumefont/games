@@ -48,6 +48,13 @@ What Guillaume asked for, mostly on a voice call:
   `hamlet` (chalets both sides, roofs to jump off: `Resort._hamlet`), `walls` in the gorge of rock.
 - **No loose rocks, no round heaps of snow** (Guillaume, 2026-12-28: "it's the blueish blobs that I want gone", "not realistic"). The mountain's own
   rock faces stay, and may be bolder here and there.
+- **Buildings, chairs and trees have their light baked too** (Guillaume, 2026-12-28: "ski lift gondolas should not cast shadows, but
+  buildings and other houses should", then "consider gondola shadows ... it's a bit weird without it", "new trees should be improved with
+  pre baked lighting as well"). After `bake.py`, and after moving a building or changing a tree's shape, run both:
+  `tools/buildings.gd` (writes the triangles of everything in the group `built`) then `tools/mountain/buildings.py` (adds their shadows
+  to `sun.bin`); `tools/trees.gd` then `tools/mountain/trees.py` (`tree_light.bin`: sun, sky and snow on each corner of a tree, whichever
+  way it is turned; `tree_stand.bin`: sun at the foot and the top of each tree, open sky round it). Chairs: `Resort.CAST` lays a cut-out of the
+  chair on the snow, for lifts within 150 m; no shadow pass.
 - **The light of the landscape is baked** (Guillaume, same day: "I want the landscape shadows to be baked, including gi for quality"):
   `sun.bin` (1 m) holds the shadows of hills, trees and houses, `light.bin` what slopes throw back onto each other (`all_light`, three
   bounces; times 4, `GLOW` in `snow.gd`) and the open sky. **The sun itself casts no shadow at run time** (Guillaume, 2026-12-28,
