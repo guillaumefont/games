@@ -14,6 +14,7 @@ extends RefCounted
 const KINDS := ["wave", "grain", "paste"]   # to compare: one smooth curve, tiny grains, an uneven thick paste
 const BEAT := .02              # one step of a curve, seconds
 const POINT := 4               # an envelope has a point every so many steps
+const POINTS := 15             # and no more than this: Android promises 16
 const STEP := .02              # a grain each time the dent has moved this far
 const GAP := .03               # but never closer than this, seconds
 const PIECE := 90              # a piece while the finger moves, milliseconds, renewed before it ends
@@ -23,7 +24,7 @@ const LOW_TICK := 8            # PRIMITIVE_LOW_TICK: the same, deeper
 const GAME := 19               # VibrationAttributes.USAGE_MEDIA, which games belong to
 const GAME_AUDIO := 14         # AudioAttributes.USAGE_GAME, for older phones
 var log_to = null              # tests: an Array that receives [what, milliseconds, strengths]
-var kind := "wave"
+var kind := "paste"
 var _curve := []               # what is felt of the dent if the finger stays put, a strength for each BEAT
 var _t := 0.0                  # since it began
 var _on := false               # something may still be playing for the finger
@@ -33,6 +34,8 @@ var _force := 0.0              # follows the squishy smoothly, 0 to 1
 var _rubbed := 0.0
 var _grain := 0                # the finest primitive this motor knows, or 0
 var _smooth := false           # it can play envelopes (Android 16 and a motor made for it)
+var _doses := true             # it can vibrate more or less strongly; if not, strength is made with short cuts
+var _says := ""                # its answers about strength, curves and grains: 1, 0, or ? when it gave none
 var _sdk := 0
 var _rng := RandomNumberGenerator.new()
 var _motor = null              # android.os.Vibrator
@@ -69,20 +72,35 @@ func _find_motor() -> void:
 	if _effects and _mark:
 		_motor = motor
 		_sdk = sdk
-		if sdk >= 31 and motor.callv("areAllPrimitivesSupported", [PackedInt32Array([LOW_TICK])]) == true:
-			_grain = LOW_TICK
-		elif sdk >= 30 and motor.callv("areAllPrimitivesSupported", [PackedInt32Array([TICK])]) == true:
-			_grain = TICK
-		_smooth = sdk >= 36 and motor.callv("areEnvelopeEffectsSupported", []) == true
+		_doses = _ask("hasAmplitudeControl") != false
+		_smooth = sdk >= 36 and _ask("areEnvelopeEffectsSupported") == true
+		if sdk >= 30:
+			for id in [LOW_TICK, TICK] if sdk >= 31 else [TICK]:
+				if _grain == 0 and _ask("areAllPrimitivesSupported", [PackedInt32Array([id])]) == true:
+					_grain = id
 
 
-## What this phone can do, for the comparison panel.
+## A yes or no question to the motor; null when the call itself failed.
+func _ask(what: String, with := []):
+	var answer = yes(_motor.callv(what, with))
+	_says += "?" if answer == null else "1" if answer else "0"
+	return answer
+
+
+## Godot hands a Java boolean over as the number 1 or 0, never as true or false: compared with `true` it is always
+## a no. That is why builds up to 1014 told a Pixel 11 Pro that it could play neither curves nor grains.
+static func yes(answer):
+	return null if answer == null else answer != 0 if answer is int else bool(answer)
+
+
+## For the comparison panel, in the player's words; the code at the end is for us.
 func report() -> String:
 	if not OS.has_feature("android") or OS.has_feature("web"):
 		return "À essayer sur le téléphone, dans l'application"
 	if _motor == null:
 		return "Ce téléphone ne laisse pas le jeu régler la vibration"
-	return "Android %d  ·  courbe continue : %s  ·  grains fins : %s" % [_sdk, "oui" if _smooth else "non", "oui" if _grain else "non"]
+	return "%s (code %d-%s)" % ["Ton téléphone dessine ces vibrations lui-même" if _smooth and _grain else "Le jeu dessine ces vibrations pour ton téléphone" if _doses
+		else "Ton téléphone n'a qu'une force : le jeu la dose", _sdk, _says]
 
 
 ## One knock (a pleat, a crack in the wax, a bowl that is full).
@@ -148,8 +166,10 @@ func start(soft: Soft, i: int) -> void:
 	var played := _uneven(_curve) if kind == "paste" else _curve
 	if log_to != null:
 		log_to.append(["curve", played.size() * BEAT * 1000, played])
-	if kind == "grain" and _grain:
-		_play(_grains(played))
+	if _motor == null:
+		return
+	if kind == "grain":
+		_play(_grains(played) if _grain else _pulses(played))
 	elif kind == "wave" and _smooth:
 		_play(_envelope(played))
 	else:
@@ -207,12 +227,51 @@ static func _amplitude(force: float) -> int:
 
 
 func _steps(curve: Array):
-	var times := PackedInt64Array()
-	var forces := PackedInt32Array()
+	return _waveform(curve.map(func(f): return [int(BEAT * 1000), f]))
+
+
+## Grains for a motor without any of its own: short pulses, closer together when it is felt most.
+static func pulses(curve: Array) -> Array:
+	var out := []
+	var due := 1.0
+	var rest := 0
 	for f in curve:
-		times.append(int(BEAT * 1000))
-		forces.append(_amplitude(f))
-	return _effects.callv("createWaveform", [times, forces, -1]) if _motor else null
+		due += BEAT / lerpf(.1, .04, clampf(f * 1.4, 0, 1))
+		if due >= 1:
+			due -= 1
+			if rest:
+				out.append([rest, 0.0])
+			out.append([10, maxf(.15, f)])
+			rest = int(BEAT * 1000) - 10
+		else:
+			rest += int(BEAT * 1000)
+	return out
+
+
+func _pulses(curve: Array):
+	return _waveform(pulses(curve))
+
+
+## Pieces of [milliseconds, strength] as one effect.
+func _waveform(pieces: Array):
+	var times := PackedInt64Array()
+	if _doses:
+		var forces := PackedInt32Array()
+		for x in pieces:
+			times.append(x[0])
+			forces.append(_amplitude(x[1]) if x[1] > 0 else 0)
+		return _effects.callv("createWaveform", [times, forces, -1])
+	return _effects.callv("createWaveform", [PackedInt64Array(cuts(pieces)), -1])
+
+
+## A motor with one strength only: it runs for a part of each piece. Silence, vibration, silence...
+static func cuts(pieces: Array) -> Array:
+	var out := [0]
+	for x in pieces:
+		var on := 0 if x[1] < .03 else clampi(roundi(x[0] * (.15 + .75 * x[1])), 3, x[0])
+		out.append(on)
+		out.append(x[0] - on)
+	return out
 
 
 ## Points joined by slopes; deep, a little brighter when it moves fast. It must end at 0.
@@ -221,8 +280,9 @@ func _envelope(curve: Array):
 	if b == null:
 		return _steps(curve)
 	b.callv("setInitialSharpness", [.1])
-	for k in range(POINT - 1, curve.size(), POINT):
-		b.callv("addControlPoint", [clampf(curve[k], .02, 1), .1 + .3 * curve[k], int(POINT * BEAT * 1000)])
+	var every := maxi(POINT, ceili(curve.size() / float(POINTS)))
+	for k in range(every - 1, curve.size(), every):
+		b.callv("addControlPoint", [clampf(curve[k], .02, 1), .1 + .3 * curve[k], int(every * BEAT * 1000)])
 	b.callv("addControlPoint", [0.0, .1, int(POINT * BEAT * 1000)])
 	var effect = b.callv("build", [])
 	return effect if effect else _steps(curve)
@@ -270,7 +330,7 @@ func _buzz(ms: int, force: float) -> void:
 
 func _send(ms: int, force: float) -> void:
 	if _motor:
-		var effect = _effects.callv("createOneShot", [ms, _amplitude(force)])
+		var effect = _effects.callv("createOneShot", [ms if _doses else maxi(4, int(ms * lerpf(.3, 1, force))), _amplitude(force) if _doses else -1])
 		if effect:
 			_motor.callv("vibrate", [effect, _mark])
 			return

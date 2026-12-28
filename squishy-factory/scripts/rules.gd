@@ -74,7 +74,7 @@ const PERFECT := .97
 
 
 static func new_save() -> Dictionary:
-	return {"v": 1, "rush": 0, "stars": [], "is_new": [], "shelf": [], "mute": false, "feel": "wave"}
+	return {"v": 1, "rush": 0, "stars": [], "is_new": [], "shelf": [], "mute": false, "feel": "paste"}
 
 
 static func option(id: String) -> Dictionary:
