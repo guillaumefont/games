@@ -2,6 +2,8 @@ class_name Hud
 extends CanvasLayer
 ## Every screen: home, map of the rushes, inventory, shelf, workshop panels and cards.
 
+const STICK := 46.0             # how far the joystick goes, in points
+
 var game: Game
 var _root := Control.new()
 var _base: Control              # the current screen
@@ -21,6 +23,9 @@ var _fold: Button
 var _keep: Button
 var _marks := {}                # hint name -> button
 var _pulse: Control
+var _stick := Control.new()     # the joystick; rests above the panel, jumps under the finger
+var _stick_at = null
+var _timers := Control.new()    # over the machines that work alone
 var _blink: ColorRect           # hides the change of set
 var _bubble: PanelContainer     # what a customer looks at in the catalogue
 var _bubble_pic: TextureRect
@@ -45,6 +50,13 @@ func _ready() -> void:
 	_bubble.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_bubble.visible = false
 	_root.add_child(_bubble)
+	_stick.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stick.draw.connect(_draw_stick)
+	_timers.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_timers.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_timers.draw.connect(_draw_timers)
+	_root.add_child(_timers)
+	_root.add_child(_stick)
 	_blink = ColorRect.new()
 	_blink.color = Color(Ui.PINK, 0)
 	_blink.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -154,8 +166,45 @@ func _think() -> void:
 	_bubble.position = Vector2(clampf(p.x - _bubble.size.x / 2, 6, _root.size.x - _bubble.size.x - 6), p.y - _bubble.size.y - 4)
 
 
+## The joystick goes under the finger, or back to its rest.
+func hold_stick(at = null) -> void:
+	_stick_at = at
+
+
+func _draw_timers() -> void:
+	var all := game.alone()
+	for id in all:
+		var s := Factory.shop(id)
+		var c := game.stage.spot(Vector3(s.at.x, 1.6, s.at.y), _root.size)
+		var done: bool = all[id] >= 1
+		_timers.draw_circle(c, 21 + (2 * sin(_time * 8) if done else 0.0), Color("3fc47f") if done else Color.WHITE, true, -1, true)
+		if done:
+			_timers.draw_polyline([c + Vector2(-8, 0), c + Vector2(-2, 7), c + Vector2(9, -7)], Color.WHITE, 5, true)
+		else:
+			_timers.draw_arc(c, 13, -PI / 2, -PI / 2 + TAU * maxf(.01, all[id]), 40, Color("ef4d7f"), 7, true)
+
+
+func _draw_stick() -> void:
+	var by := game.push * STICK
+	_stick.draw_circle(Vector2(0, 4), STICK + 14, Color(Ui.INK, .18), true, -1, true)
+	_stick.draw_circle(Vector2.ZERO, STICK + 14, Color(1, 1, 1, .62), true, -1, true)
+	_stick.draw_arc(Vector2.ZERO, STICK + 13, 0, TAU, 64, Color.WHITE, 4, true)
+	for i in 4:
+		var d := Vector2.from_angle(i * PI / 2)
+		var tip := d * (STICK + 4)
+		_stick.draw_colored_polygon([tip, tip - d * 8 + d.orthogonal() * 7, tip - d * 8 - d.orthogonal() * 7], Color(Ui.INK, .45))
+	_stick.draw_circle(by + Vector2(0, 3), 27, Color("a81f55"), true, -1, true)
+	_stick.draw_circle(by, 27, Color("ef4d7f"), true, -1, true)
+	_stick.draw_circle(by - Vector2(8, 9), 7, Color(1, 1, 1, .6), true, -1, true)
+
+
 func tick() -> void:
 	_think()
+	_stick.visible = game.view == "floor" and not covered() and _sheet == null
+	_stick.position = _stick_at if _stick_at != null else Vector2(_root.size.x / 2, free_bottom() - STICK - 28)
+	_stick.queue_redraw()
+	_timers.visible = _stick.visible
+	_timers.queue_redraw()
 	var dt := get_process_delta_time()
 	_time += dt
 	if _toast.visible:
@@ -250,18 +299,43 @@ func home() -> void:
 		Ui.btn("Inventaire" + (" •" if game.save.is_new else ""), "w", _tapped(inventory), 17, 60),
 		Ui.icon("off" if game.save.mute else "on", _sound, 60)])
 	var version: String = ProjectSettings.get_setting("application/config/version", "")
+	var last := Ui.hbox(8, [_version(version) if version else null, _small("Vibration", vibration, "buzz")])
+	last.alignment = BoxContainer.ALIGNMENT_CENTER
 	_dock = _padded(Ui.vbox(10, [Ui.btn("Rush %d" % mini(rush_ + 1, Rules.RUSHES.size()) if rush_ else "Commencer", "", _tapped(map), 21, 62), row,
-		_version(version) if version else null]), Vector4(20, 0, 20, 14 + safe.y))
+		last]), Vector4(20, 0, 20, 14 + safe.y))
 	_hold(_dock, true, 430)
 
 
 ## The build number: a tap looks for a newer one and installs it.
 func _version(id: String) -> Button:
-	var t := Ui.text(id + "  ·  mettre à jour", 13, Color(Ui.INK, .8))
-	var b := Ui.least(Ui.press(t, Color(1, 1, 1, .28), 14, Vector4(14, 4, 14, 4), _tapped(game.update_tap)), Vector2(0, 40))
-	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_marks["version"] = b
-	return b
+	return _small(id + "  ·  mettre à jour", game.update_tap, "version")
+
+
+func _small(t: String, do: Callable, key: String) -> Button:
+	var b := Ui.least(Ui.press(Ui.text(t, 13, Color(Ui.INK, .8)), Color(1, 1, 1, .28), 14, Vector4(12, 4, 12, 4), _tapped(do)), Vector2(0, 40))
+	return _mark(key, b)
+
+
+## Three ways of asking the phone to vibrate: phones silence some of them. The one felt is kept.
+func vibration() -> void:
+	var rows := []
+	for i in Feel.CHANNELS.size():
+		var id: String = Feel.CHANNELS[i]
+		var on: bool = game.save.buzz == id
+		rows.append(_mark("buzz_" + id, Ui.btn("Essai %d%s" % [i + 1, "  ·  gardé" if on else ""], "" if on else "s", func():
+			game.save.buzz = id
+			game.feel.channel = id
+			game.store()
+			vibration()
+			game.feel.test(), 18)))
+	var close := func():
+		_root.remove_child(_sheet)
+		_sheet.queue_free()
+		_sheet = null
+		_back = func(): get_tree().quit()
+	_card([Ui.text("Vibration", 30, Ui.INK, true),
+		Ui.text("Garde ton téléphone en main et touche chaque essai. Finis par celui que tu sens le mieux.", 16, Ui.INK, false, true)]
+		+ rows + [Ui.text(game.feel.report(), 14, Color(Ui.INK, .75), false, true), Ui.btn("Fermer", "w", _tapped(close))], Color.WHITE, close)
 
 
 func _padded(c: Control, pad: Vector4) -> MarginContainer:
@@ -615,7 +689,7 @@ func gauge() -> void:
 	var v := 0.0
 	match game.place():
 		"bowl":
-			v = game.bowl.spread if game.view == "glitter" else game.bowl.mix
+			v = game.bowl.poured if game.view in ["vats", "colors"] else game.bowl.spread if game.view == "glitter" else game.bowl.mix
 			if _keep and _keep.disabled and game.bowl.usable():
 				Ui.off(_keep, false)
 		"table":
@@ -669,27 +743,24 @@ func dock() -> void:
 	_lay_out.call_deferred()
 
 
-## The name on the button that leads to a workshop.
-func _to(id: String) -> String:
-	if id == "counter":
-		return "Servir" if game.mode == "rush" else "Terminer"
-	return "Vers " + Factory.shop(id).name
+## Whether nothing more is needed here for the order.
+func _over_here() -> bool:
+	return game.next_shop() != game.view and not game.bowl.pouring() and game._dip < 0
 
 
-## The last row of a workshop: throw away, back to the hall, or straight to the next workshop.
+## Back to the hall. Loud once the work here is finished.
+func _done_btn() -> Button:
+	return _mark("done", Ui.btn("J'ai terminé", "" if _over_here() else "s", _tapped(game.leave), 16))
+
+
+## The last row of a workshop: throw away, or finished here.
 func _ways(bin := false) -> Control:
-	var next := game.next_shop()
-	var here: bool = next == game.view or next == "" or game.bowl.pouring() or game._dip >= 0
 	var row := Ui.hbox(8)
 	if bin:
 		var b := Ui.btn("Vider" if game.piece == null and game.view not in ["dumplings", "moulds"] else "Jeter", "s", game.throw_away, 16)
-		b.size_flags_stretch_ratio = .6
+		b.size_flags_stretch_ratio = .5
 		row.add_child(b)
-	var hall := Ui.btn("L'usine", "s", _tapped(game.leave), 16)
-	hall.size_flags_stretch_ratio = .7
-	row.add_child(_mark("hall", hall))
-	var go := Ui.btn("Suite" if here else _to(next), "", game.travel.bind(next), 16)
-	row.add_child(_mark("next", Ui.off(go, here)))
+	row.add_child(_done_btn())
 	return row
 
 
@@ -701,53 +772,49 @@ func _colors(on, do: Callable, prefix: String) -> Array:
 
 func _floor_dock() -> Array:
 	var next := game.next_shop()
-	var say := ""
-	if game.going:
-		say = "En route vers : %s" % Factory.shop(game.going).name
-	elif next == "":
-		say = "Un client choisit dans le catalogue"
-	elif game.mode == "casual":
-		say = "Touche un atelier pour y aller"
-	else:
-		say = "Reviens au comptoir pour servir" if next == "counter" else "Touche l'atelier %s" % Factory.shop(next).name
-	var out := [Ui.text(say, 17)]
-	if game.mode == "casual" and game.going == "":
-		var row := Ui.hbox(8)
+	if game.mode == "casual":
+		var out := [Ui.text("Va où tu veux avec le joystick", 17)]
 		if game.piece or game.bowl.fill.base:
-			var b := Ui.btn("Vider le plateau", "s", game.throw_away, 16)
-			row.add_child(b)
-		row.add_child(_mark("next", Ui.btn(_to(next), "", game.travel.bind(next), 16)))
-		out.append(row)
-	return out
+			out.append(Ui.hbox(8, [Ui.btn("Vider le plateau", "s", game.throw_away, 16)]))
+		return out
+	return [Ui.text("Ça travaille tout seul, avance une autre commande" if next == "" and game.order() else "Un client choisit dans le catalogue" if next == "" else "Reviens au comptoir pour servir" if next == "counter" else "Va à l'atelier %s" % Factory.shop(next).name, 17)]
+
+
+## The bar while the finger pours.
+func _pour_bar(say: String) -> Control:
+	var b := _bar(say)
+	_gauge.material.set_shader_parameter("fill", Color("ff9ccb"))
+	return b
 
 
 func _vats_dock() -> Array:
-	var f := game.bowl.fill
+	var b := game.bowl
 	var choices := []
 	for k in Rules.BASES:
 		if game.has(k):
-			choices.append(_mark("base_" + k, Ui.off(Ui.opt([Ui.text(Rules.BASES[k], 16)], f.base == k, func():
-				game.bowl.pour_base(k)
-				dock()), game.bowl.pouring(), 1)))
-	return [Ui.text("Quel slime on fait couler ?" if f.base == null else "Ça coule…" if game.bowl.pouring() else "Et voilà le slime"), Ui.flow(8, choices), _ways(f.base != null)]
+			choices.append(_mark("base_" + k, Ui.opt([Ui.text(Rules.BASES[k], 16)], b.fill.base == k, func():
+				b.pour_base(k)
+				dock())))
+	return [_pour_bar("Garde le doigt sur le bol pour verser") if b.need == "base" else Ui.text("Choisis ton slime" if b.fill.base == null else "Et voilà, le bol est plein !"),
+		Ui.flow(8, choices), _ways(b.fill.base != null)]
 
 
 func _colors_dock() -> Array:
-	var f := game.bowl.fill
-	return [Ui.text("Verse une couleur" if f.color == null else "La couleur coule…" if game.bowl.pouring() else "Maintenant, il faut mélanger" if game.bowl.mix < 1 else "Belle couleur !"),
-		Ui.flow(8, _colors(f.color, func(c):
-			if not game.bowl.pouring():
-				game.bowl.pour_color(c), "color_")), _ways(true)]
+	var b := game.bowl
+	return [_pour_bar("Dessine sur le slime avec le doigt") if b.need == "color" else Ui.text("Choisis une couleur" if b.fill.color == null else "Maintenant, il faut mélanger" if b.mix < 1 else "Belle couleur !"),
+		Ui.flow(8, _colors(b.fill.color, b.pour_color, "color_")), _ways(true)]
 
 
 func _mixer_dock() -> Array:
 	var b := game.bowl
-	var out := [_bar("Étire et replie avec le doigt" if b.mix < 1 else "Bien mélangé")]
+	var out := [_bar("Bien uniforme" if b.mix >= 1 else "Un beau marbré !" if b.kept else "Marbre-le à la main, ou laisse le mixeur faire")]
 	if b.mix < 1:
 		_keep = Ui.off(Ui.btn("Garder marbré", "y", _tapped(func():
 			b.kept = true
-			dock()), 16), b.mix < .5 or b.kept)
-		out.append(Ui.hbox(8, [_keep]))
+			dock()), 16), b.mix < Bowl.MARBLED or b.kept)
+		var busy: bool = game.parked != null and game.turning < Game.TURN
+		var machine := Ui.off(Ui.btn("Le mixeur tourne" if busy else "Laisser au mixeur", "y", game.park, 16), busy or b.kept)
+		out.append(Ui.hbox(8, [_keep, _mark("park", machine)]))
 	out.append(_ways(true))
 	return out
 
@@ -808,8 +875,7 @@ func _dumpling_dock() -> Array:
 				game.pouring = false
 				game.sfx.play("tap")
 				t.start_fold(), 16), t.amount <= .25)
-			var hall := Ui.btn("L'usine", "s", _tapped(game.leave), 16)
-			hall.size_flags_stretch_ratio = .7
+			var hall := _mark("done", Ui.btn("Sortir", "s", _tapped(game.leave), 16))
 			out.append(Ui.hbox(8, [hall, pour, _mark("fold", _fold)]))
 		"fold":
 			out.append(_bar("Passe le doigt sur tous les points roses"))
@@ -836,7 +902,7 @@ func _mould_dock() -> Array:
 		return [Ui.text("Ton squishy est sur le plateau"), _ways(true)]
 	var m := game.mould
 	match m.stage:
-		"heat": return [_bar("La mousse gonfle au chaud…")]
+		"heat": return [_bar("Ça cuit tout seul, fais autre chose !"), _ways()]
 		"pull": return [_bar("Tire sur le moule pour l'enlever")]
 	var out := [Ui.text("Choisis un moule et une couleur" if m.stage == "pick" else "Verse la mousse, arrête-toi dans le jaune")]
 	if m.amount < .02:
@@ -851,8 +917,7 @@ func _mould_dock() -> Array:
 	_fold = _mark("heat", Ui.off(Ui.btn("Au four", "", _tapped(func():
 		game.pouring = false
 		m.start_heat()), 16), m.amount <= .25))
-	var hall := Ui.btn("L'usine", "s", _tapped(game.leave), 16)
-	hall.size_flags_stretch_ratio = .7
+	var hall := _mark("done", Ui.btn("Sortir", "s", _tapped(game.leave), 16))
 	return out + [Ui.hbox(8, [hall, _pour_btn("Verser", false), _fold])]
 
 
@@ -907,12 +972,14 @@ func hint_for(o: Dictionary) -> String:
 	if game.view == "floor":
 		return ""
 	if next != game.view:
-		return "next"
+		return "done"
 	var t := game.table
 	var g: Dictionary = o.fill
 	match game.view:
-		"vats": return "base_" + g.base
-		"colors": return "color_" + (g.color if g.color != null else "rose")
+		"vats": return "" if game.bowl.fill.base == g.base else "base_" + g.base
+		"colors":
+			var c: String = g.color if g.color != null else "rose"
+			return "" if game.bowl.fill.color == c else "color_" + c
 		"glitter":
 			for k in ["glitter", "beads"]:
 				if game.bowl.fill[k] != g[k]:

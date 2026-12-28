@@ -18,6 +18,12 @@ Godot comme le reste"). The Godot game is the real one; `web/` is kept as a refe
   workshops around a big hall. Slime only at first, then moulding, then charms, then
   dumplings, wax (his order). Gel and water are still to be made: `needs: null` in `Factory.SHOPS`.
 - **Mixing follows the finger**: he found the first swirl "un peu décevante". Streaks go where the finger goes.
+- **Pouring and colouring follow the finger** ("le geste pour mettre le slime dans le pot est un peu nul"): `Bowl.pour_at`.
+- **Even or marbled**: the mixer works alone and only makes an even slime; marbling is made by hand, and mixing evenly by hand
+  takes long (his decision). A place of the bowl blends only where the finger stirred it (`Marble.stir`): he disliked the
+  moment when everything changed at once.
+- **Things that take time** (mixer, oven) work while one does something else, like the oven of a pizza game.
+- **Glitter**: places are sent once to the GPU. Sent again at every move, they broke on his phone (a long yellow line).
 - **A tap on the version number updates the game** (`Game.update_tap`): same shell, restart and `boot.gd` installs the
   pack; new shell, it opens the APK; web, it reloads.
 - **The icon must be cute**: the pleated dumpling "fait un peu peur". Nothing toothy or pointed; pink on yellow stays.
@@ -35,16 +41,16 @@ Code:
 - `scripts/mould.gd` + `shaders/foam.gdshader`: the moulding bench (pour, heat, pull the mould off). Foam squishies are `Rules.FOAMS`.
 - `scripts/marble.gd` + `shaders/marble.gdshader`: the picture of the colour in the bowl, two small viewports in turn, dragged
   along the finger's strokes by a flow that keeps its volume.
-- `scripts/factory.gd`: the hall and its workshops, `SHOPS` (what opens each, where one stands), `way()` round the emblem,
+- `scripts/factory.gd`: the hall and its workshops, `SHOPS` (what opens each), `door()` the mat one enters by, big signs,
   `bake()` which melts the plain meshes together (a phone would draw hundreds of things otherwise). `walker.gd` someone who
   walks, `shop.gd` the customers. `tools/factory_shot.gd` takes its picture.
 - `scripts/stage.gd`: the camera and the two sets, the factory floor and the close view (a counter, `dress()`ed as the workshop).
-- `scripts/game.gd`: state, orders, clock, fingers. `view` is home, floor, a workshop or press; `travel()` walks, `refusal()` says
+- `scripts/game.gd`: state, orders, clock, fingers. `view` is home, floor, a workshop or press; `walk()` follows the joystick, `go_in()` enters, `refusal()` says
   why not, `next_shop()` guides. `scripts/hud.gd` + `ui.gd`: every screen; 1 point = 1/400 of a phone's width.
 - `scripts/pics.gd`: pictures of squishies for the cards, taken by off-screen cameras. `scripts/sfx.gd`: synthesised sounds.
-- `scripts/feel.gd`: the squishy felt through the motor. He felt nothing with 50 ms at a strength of 0.04 to 0.34: a beat is now
-  at least 30 ms and half strength, and rhythm tells the material. Android counts these as touch feedback, so the phone's own
-  touch vibration setting can silence them.
+- `scripts/feel.gd`: the squishy felt through the motor. He felt nothing twice with `Input.vibrate_handheld`, whose vibrations
+  are unmarked and count as touch feedback, often off. `Feel` now calls android.os.Vibrator itself, marked as a game; the
+  "Vibration" button of the home screen tries three kinds, keeps one and shows what the phone reports. Untested on a phone.
 - `scripts/boot.gd`: the shared self-update, settings `[squishy_factory]`; it must not use any game class.
 - Order times in `RUSHES` are a first guess: tune them after Guillaume has played.
 - Icons: `tools/icon_shot.gd` then `tools/icon.py`.

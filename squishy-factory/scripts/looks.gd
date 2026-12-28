@@ -4,7 +4,7 @@ extends RefCounted
 
 const RAW := {"glossy": "fdf6fb", "clear": "dff4f6", "butter": "fff2cf", "foam": "ffffff"}
 const BEADS := ["ff5d9e", "ffd84d", "57d6ff", "8f6bff", "ffffff", "5fe39a"]
-const FLAKES := ["ffe27a", "ffffff", "ffb3ec", "a9f0ff"]
+const FLAKES := ["ffd23e", "ffffff", "ff7fdc", "8ff0ff"]
 const GEMS := ["ff4f93", "ffe45c", "4ac7ff", "a274ff", "48e2a5"]
 const INK := Color("3a0f3d")
 const COUNT := {"beads": 80, "glitter": 150}
@@ -110,7 +110,7 @@ static func _flake() -> ArrayMesh:
 		var p := PackedVector3Array()
 		var n := PackedVector3Array()
 		for i in 6:
-			for v in [Vector3.ZERO, Vector3(cos(i * TAU / 6), sin(i * TAU / 6), 0) * .042, Vector3(cos((i + 1) * TAU / 6), sin((i + 1) * TAU / 6), 0) * .042]:
+			for v in [Vector3.ZERO, Vector3(cos((i + 1) * TAU / 6), sin((i + 1) * TAU / 6), 0) * .046, Vector3(cos(i * TAU / 6), sin(i * TAU / 6), 0) * .046]:
 				p.append(v)
 				n.append(Vector3.BACK)
 		_geo.flake = build(p, n)
@@ -178,7 +178,7 @@ static func place(o: MultiMeshInstance3D, i: int, p: Vector3, r := 0.0) -> void:
 static func bits(soft: Soft, kind: String) -> MultiMeshInstance3D:
 	var bead := kind == "beads"
 	var o := riders(soft, sphere(.062, 10, 7) if bead else _flake(), COUNT[kind], BEADS if bead else FLAKES,
-		{"rough": .35} if bead else {"rough": .25, "metal": .15, "glow": .25, "jitter": 1.0, "lift": .012})
+		{"rough": .35} if bead else {"rough": .2, "glow": .45, "sparkle": .8, "jitter": .5, "lift": .02})
 	var seeds := []
 	for i in COUNT[kind]:
 		seeds.append([1 - randf() * 1.7, randf() * TAU, randf(), .91 + randf() * .13])
@@ -186,15 +186,14 @@ static func bits(soft: Soft, kind: String) -> MultiMeshInstance3D:
 	return o
 
 
-## Spreads bits over a shape: t = 0 bunched on top, 1 everywhere. k: size of the shape.
-static func scatter(o: MultiMeshInstance3D, shape: String, t := 1.0, k := 1.0) -> void:
+## Spreads bits over a shape. k: size of the shape. Done once: a phone's driver lost its way when their places
+## were sent again at every move of the finger (a long yellow line across the screen, 2026-12-28).
+static func scatter(o: MultiMeshInstance3D, shape: String, k := 1.0) -> void:
 	var flat: bool = o.multimesh.mesh == _geo.get("flake")
 	var i := 0
 	for s in o.get_meta("seeds"):
-		var y: float = s[0] * t + (1 - t) * (1 - s[2] * .16)
-		var h := sqrt(maxf(0, 1 - y * y))
-		var a: float = s[1] + t * 2
-		place(o, i, Shapes.point(shape, Vector3(cos(a) * h, y, sin(a) * h)) * k * (.985 if flat else s[3]), s[2])
+		var h := sqrt(maxf(0, 1 - s[0] * s[0]))
+		place(o, i, Shapes.point(shape, Vector3(cos(s[1]) * h, s[0], sin(s[1]) * h)) * k * (.985 if flat else s[3]), s[2])
 		i += 1
 
 

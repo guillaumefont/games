@@ -73,7 +73,7 @@ const PERFECT := .97
 
 
 static func new_save() -> Dictionary:
-	return {"v": 1, "rush": 0, "stars": [], "is_new": [], "shelf": [], "mute": false}
+	return {"v": 1, "rush": 0, "stars": [], "is_new": [], "shelf": [], "mute": false, "buzz": "game"}
 
 
 static func option(id: String) -> Dictionary:
@@ -309,7 +309,7 @@ static func fill_score(x: float) -> float:
 ## Care, 0 to 1. mix: how well kneaded; fill: amount put in.
 static func care(spec: Dictionary) -> float:
 	var q: Dictionary = spec.get("q", {})
-	var mix := minf(1, q.get("mix", 1.0))
+	var mix := 1.0 if q.get("kept", false) else minf(1, q.get("mix", 1.0))   # a chosen marbling is as good as an even mix
 	if spec.type == "pot":
 		return .4 + .6 * mix
 	if spec.type in FOAMS:

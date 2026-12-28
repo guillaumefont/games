@@ -13,7 +13,7 @@ const VIEWS := {
 	"press": {"p": Vector3(0, 2.6, 6.8), "l": Vector3(0, 1.45, 0), "w": 4.0, "h": 4.1},
 	"wax": {"p": Vector3(0, 4.6, 6.6), "l": Vector3(0, 1.25, 0), "w": 4.6, "h": 4.4},
 	"mould": {"p": Vector3(0, 3.4, 6.6), "l": Vector3(0, 1.1, 0), "w": 3.8, "h": 3.6},
-	"floor": {"p": Vector3(0, 41, 33.75), "l": Vector3(0, 0, .75), "w": 15.6, "h": 18.6},
+	"floor": {"p": Vector3(0, 30, 24), "l": Vector3(0, 0, 0), "w": 10.6, "h": 9.0},
 	"home": {"p": Vector3(0, 1.9, 7), "l": Vector3(0, 1, 0), "w": 3.9, "h": 3.0},
 }
 const FOLK := [["12bdb5", "7a3b1f", "ffd9b8", "bun"], ["ffe45c", "2a1720", "c98a5e", "curls"], ["ef4d7f", "f0b040", "ffe2c8", "bob"],
@@ -32,6 +32,7 @@ var floor_set := Node3D.new()  # the factory, the character and the customers
 var factory := Factory.new()
 var on_floor := false
 var near := ""                 # floor: the workshop the camera flies to
+var follow := Vector3.ZERO     # floor: the character, whom the camera follows
 var _wall: StandardMaterial3D
 var _counter: StandardMaterial3D
 var _machine: Node3D
@@ -282,6 +283,8 @@ func animate_client(now: float, joy: float) -> void:
 func frame(view: String, screen: Vector2, top: float, bottom: float, dt: float) -> void:
 	var v: Dictionary = VIEWS[view]
 	var at := Vector3(X[view], 0, 0)
+	if view == "floor":
+		at = Vector3(clampf(follow.x, -1.55, 1.55), 0, clampf(follow.z, -2.2, 4.0))
 	if view == "floor" and near:
 		var s := Factory.shop(near)
 		at = Vector3(s.at.x, 0, s.at.y)

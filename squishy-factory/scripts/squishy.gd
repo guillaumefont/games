@@ -85,7 +85,7 @@ func _stuff(k: float) -> void:
 	for b in Looks.COUNT:
 		if spec.fill[b]:
 			var o := Looks.bits(soft, b)
-			Looks.scatter(o, kind, 1, k)
+			Looks.scatter(o, kind, k)
 			add_child(o)
 
 

@@ -35,7 +35,7 @@ void fragment() {
 		// streaks stand out a little, like folds
 		vec2 g = vec2(texture(ink, uv + vec2(0.006, 0.0)).r - k, texture(ink, uv + vec2(0.0, 0.006)).r - k);
 		NORMAL = normalize(NORMAL - (VIEW_MATRIX * vec4(g.x, 0.0, g.y, 0.0)).xyz * 0.45 * (1.0 - mixed));
-		k = mix(k, 1.0, smoothstep(0.45, 1.0, mixed));
+		k = mix(k, 1.0, max(smoothstep(0.3, 0.95, texture(ink, uv).g), mixed));
 	}
 	vec3 c = mix(color_a, color_b, k) * (1.0 - clamp(dent, 0.0, 1.0) * 0.35);
 	float rim = pow(1.0 - clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0), 2.2);

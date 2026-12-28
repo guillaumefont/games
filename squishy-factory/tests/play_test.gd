@@ -36,7 +36,7 @@ func slide(at: Vector2) -> void:
 func rub(c: Vector2, done: Callable) -> void:
 	finger(c, true)
 	for i in 400:
-		slide(c + Vector2(cos(i * .7), sin(i * .7)) * 45)
+		slide(c + Vector2(cos(i * .7), sin(i * .7) * .8) * (45 + 40 * sin(i * .11)))
 		g.tick(.03)
 		if done.call():
 			break
@@ -60,18 +60,45 @@ func until(done: Callable, most := 12.0) -> bool:
 	return done.call()
 
 
-## Touches a workshop on the factory floor and waits to be in it.
+## Drives the character with the joystick into a workshop, or to the counter.
 func walk_to(id: String) -> void:
 	if g.view != "floor":
-		await press("hall")
+		await press("done")
 		await until(func(): return g.view == "floor" and g._swap <= 0)
-	var s := Factory.shop(id)
-	finger(on_screen(Vector3(s.at.x, .7, s.at.y)), true)
+	var rest := g.hud._stick.position
+	finger(rest, true)
+	var there := func(): return g.view == ("press" if id == "counter" else id) and g._swap <= 0
+	for i in 400:
+		if g._swap > 0 or g.view != "floor":
+			break
+		var by := Factory.door(id) - g.me.position
+		var to := (by + Factory.inward(id) * .6).normalized()
+		var side := Factory.RUG - g.me.position
+		if side.length() < 1.6 and side.dot(by) > 0 and by.length() > 1.2:   # round the statue
+			to = Vector3(-side.z, 0, side.x).normalized()
+			to *= 1 if to.dot(by) > 0 else -1
+		slide(rest + Vector2(to.x, to.z) * 60)
+		g.tick(.04)
 	finger(Vector2.ZERO, false)
-	check(await until(func(): return g.view == ("press" if id == "counter" else id) and g._swap <= 0), "walks to " + id)
+	check(await until(there), "the joystick leads to " + id)
+
+
+## Holds a finger on the bowl until it is full.
+func fill_bowl() -> void:
+	var c := on_screen(g.bowl.global_position)
+	finger(c, true)
+	for i in 200:
+		slide(c + Vector2(cos(i * .2), sin(i * .2)) * 50)
+		g.tick(.04)
+		if not g.bowl.pouring():
+			break
+	finger(c, false)
+	await run(.3)
 
 
 func press(key: String) -> void:
+	if fails > 3:   # lost: the rest would only repeat it
+		quit(1)
 	var b: Button = g.hud._marks.get(key)
 	check(b != null and not b.disabled, "button " + key)
 	if b:
@@ -122,15 +149,10 @@ func _initialize() -> void:
 	check(g.hud._toast.visible, "tapping it answers")
 
 	# the hall
-	var worst := 0.0
-	for x in Factory.SHOPS + [Factory.shop("counter")]:
-		for y in Factory.SHOPS + [Factory.shop("counter")]:
-			var way := Factory.way(x.stand, y.stand)
-			for i in way.size() - 1:
-				var q := Geometry3D.get_closest_point_to_segment(Factory.RUG, way[i], way[i + 1])
-				worst = maxf(worst, 1.65 - q.distance_to(Factory.RUG))
-	check(worst <= 0, "every way goes round the emblem")
-	check(Factory.SHOPS.all(func(x): return Factory.at(Vector3(x.at.x, 0, x.at.y)) == x.id), "every workshop can be touched")
+	var ids := Factory.SHOPS.map(func(x): return x.id) + ["counter"]
+	check(ids.all(func(a): return ids.all(func(b): return a == b or Factory.door(a).distance_to(Factory.door(b)) > Factory.DOOR * 2)), "no two mats overlap")
+	check(ids.all(func(a): return Factory.inside(Factory.door(a)) == Factory.door(a) and Factory.entered(Factory.door(a), Factory.inward(a)) == a and Factory.entered(Factory.door(a), -Factory.inward(a)) == ""), "every mat is within reach, and lets one in only when heading in")
+	check(Factory.inside(Factory.RUG + Vector3(.2, 0, 0)).distance_to(Factory.RUG) >= Factory.STATUE, "nobody walks through the statue")
 
 	# a whole rush
 	g.hud.map()
@@ -148,14 +170,19 @@ func _initialize() -> void:
 			if g.view == "press":
 				break
 			if g.view == "floor":
-				await walk_to(g.next_shop())
+				if g.next_shop():
+					await walk_to(g.next_shop())
+				else:
+					await run(.5)
 				continue
 			var h := g.hud.hint_for(g.order())
-			if h == "":
+			if h == "" and g.bowl.pouring():
+				await fill_bowl()
+			elif h == "":
 				await rub(on_screen(g.bowl.global_position), func(): return g.bowl.mix >= 1)
 			else:
 				await press(h)
-				await until(func(): return g._swap <= 0 and not g.me.walking() and not g.bowl.pouring())
+				await until(func(): return g._swap <= 0)
 		check(g.view == "press", "pot %d reaches the customer" % (k + 1))
 		await run(.8)
 		await squeeze(on_screen(g.pet.global_position + Vector3(0, .1, 0)), .4)
@@ -175,13 +202,41 @@ func _initialize() -> void:
 	check(["glitter", "charms", "dumplings", "wax"].all(func(i): return g._built.has(i)), "and their workshops")
 	await walk_to("vats")
 	await press("base_clear")
-	await run(1.2)
+	await run(.5)
+	check(g.bowl.poured == 0 and g.bowl.pouring(), "nothing pours before the finger")
+	await fill_bowl()
+	check(g.bowl.poured == 1, "slime pours under the finger")
 	await walk_to("colors")
 	await press("color_orange")
-	await run(1.2)
+	await fill_bowl()
 	await walk_to("mixer")
 	await rub(on_screen(g.bowl.global_position), func(): return g.bowl.mix >= 1)
 	check(g.bowl.mix == 1, "mixed with the finger")
+
+	# the mixer works alone
+	g.throw_away()
+	await until(func(): return g.view == "floor" and g._swap <= 0)
+	for c2 in ["bleu", "orange"]:
+		await walk_to("vats")
+		await press("base_clear")
+		await fill_bowl()
+		await walk_to("colors")
+		await press("color_" + c2)
+		await fill_bowl()
+		await walk_to("mixer")
+		if c2 == "bleu":
+			await press("park")
+			await until(func(): return g.view == "floor" and g._swap <= 0)
+			check(g.bowl.fill.base == null and g.parked != null, "the bowl stays in the mixer, the tray is free")
+	check(await until(func(): return g.turning >= Game.TURN, 20), "it turns while one makes another slime")
+	check(g.parked.mix == 1 and not g.parked.kept, "and makes it even all over")
+	await press("park")
+	check(g.bowl.fill.color == "bleu" and g.parked.fill.color == "orange", "the two bowls change places")
+	await run(Game.TURN)
+	g.throw_away()
+	await until(func(): return g.view == "floor" and g._swap <= 0)
+	await walk_to("mixer")
+	check(g.bowl.fill.color == "orange" and g.parked == null, "one takes the other bowl back")
 	await walk_to("glitter")
 	await press("glitter")
 	await press("beads")
@@ -232,6 +287,7 @@ func _initialize() -> void:
 	again.free()
 
 	# a foam cat out of its mould, with a bow
+	g.hud._close_page()
 	g.leave()
 	await until(func(): return g.view == "floor" and g._swap <= 0)
 	await walk_to("moulds")
@@ -244,7 +300,11 @@ func _initialize() -> void:
 	pour.button_up.emit()
 	await process_frame
 	await press("heat")
+	await press("done")
+	await until(func(): return g.view == "floor" and g._swap <= 0)
+	check(g.alone().has("moulds"), "the oven works alone")
 	check(await until(func(): return g.mould.stage == "pull"), "the foam rises")
+	await walk_to("moulds")
 	await rub(on_screen(g.mould.global_position + Vector3(0, .7, 0)), func(): return g.piece != null)
 	check(g.piece != null and g.piece.spec.type == "cat" and Rules.care(g.piece.spec) == 1, "the cat comes out of its mould")
 	await walk_to("charms")
@@ -266,7 +326,10 @@ func _initialize() -> void:
 			if g.view == "press":
 				break
 			if g.view == "floor":
-				await walk_to(g.next_shop())
+				if g.next_shop():
+					await walk_to(g.next_shop())
+				else:
+					await run(.5)
 				continue
 			var h := g.hud.hint_for(want)
 			if h == "pour":
@@ -276,7 +339,7 @@ func _initialize() -> void:
 				await process_frame
 			elif h != "":
 				await press(h)
-				await until(func(): return g._swap <= 0 and not g.me.walking() and g._dip < 0)
+				await until(func(): return g._swap <= 0 and g._dip < 0)
 			elif g.view == "moulds":
 				if g.mould.stage == "pull":
 					await rub(on_screen(g.mould.global_position + Vector3(0, .7, 0)), func(): return g.piece != null)

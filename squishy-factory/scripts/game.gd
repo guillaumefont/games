@@ -5,6 +5,7 @@ extends Node3D
 const SAVE := "user://squishy.json"
 const SWAP := .36
 const DIP := 1.5
+const TURN := 12.0             # seconds the mixer takes (a quick hand: about 5)
 
 var save := Rules.new_save()
 var mode := "home"             # home, rush, casual
@@ -16,13 +17,15 @@ var hud: Hud
 var feel := Feel.new()
 var bowl: Bowl
 var table: Table
+var parked: Bowl               # the bowl left in the mixer
+var turning := 0.0             # and for how long it has been
 var mould: Mould
 var pet: Squishy               # the squishy on the pedestal
 var piece: Squishy             # the squishy on the tray, out of its mould or pleated shut
 var deco := "strass"          # charms: what a touch sticks, or "" to squeeze
 var me := Walker.new(Factory.ME)
 var shop := Shop.new()
-var going := ""                # floor: the workshop one walks to
+var push := Vector2.ZERO       # floor: the joystick, up to 1 long
 var stock := []                # reserve: slimes, with portions in a rush
 var pouring := false
 var paused := false
@@ -48,7 +51,7 @@ var _now := 0.0
 var _drip := 0.0
 var _swap := 0.0               # changing sets: seconds left, SWAP to 0
 var _swap_to := Callable()
-var _then := ""                # where to walk once back on the floor
+var _refused := ""             # the workshop that just said no, until one steps away
 var _dip := -1.0               # the wax: seconds since the squishy went down
 var _built = null              # which workshops the factory was drawn with
 var _fingers := {}             # touch index -> what it does
@@ -64,13 +67,14 @@ func _ready() -> void:
 	_load()
 	add_child(stage)
 	me.add_tray()
-	me.speed = 9.5
+	me.speed = 8.0
 	stage.floor_set.add_child(me)
 	stage.floor_set.add_child(shop)
 	shop.ordered.connect(_ordered)
 	shop.entered.connect(func(): sfx.play("bell"))
 	add_child(sfx)
 	sfx.muted = save.mute
+	feel.channel = save.buzz
 	add_child(pics)
 	hud = Hud.new()
 	hud.game = self
@@ -115,16 +119,17 @@ func _notification(what: int) -> void:
 # ---- going from one thing to another ----
 
 func clean() -> void:
-	for x in [bowl, table, mould, piece]:
+	for x in [bowl, parked, table, mould, piece]:
 		if x:
 			x.queue_free()
 	bowl = null
+	parked = null
 	table = null
 	mould = null
 	piece = null
-	going = ""
+	push = Vector2.ZERO
 	started = false
-	_then = ""
+	_refused = ""
 	_swap = 0
 	_swap_to = Callable()
 	_dip = -1
@@ -190,8 +195,9 @@ func _begin(m: String) -> void:
 	if _built != open:
 		_built = open
 		stage.factory.build(open, Rules.shop_labels())
-	me.position = Factory.COUNTER
+	me.position = Factory.COUNTER + Vector3(0, 0, -1.6)
 	me.go([], 0)
+	_refused = ""
 	_show_floor()
 	sfx.music(true)
 
@@ -232,6 +238,7 @@ func _ordered(o) -> void:
 
 func _show_floor() -> void:
 	view = "floor"
+	push = Vector2.ZERO
 	stage.show_floor(true)
 	_load_tray()
 
@@ -269,8 +276,12 @@ func refusal(id: String) -> String:
 		"colors", "glitter":
 			if bowl.fill.base == null:
 				return "Va d'abord chercher du slime."
+			if bowl.need == "base":
+				return "Finis d'abord de remplir le bol."
 		"mixer":
-			if not bowl.ready_to_knead():
+			if parked and bowl.fill.base == null and turning < TURN:
+				return "Le mixeur tourne encore."
+			if not bowl.ready_to_knead() and not (parked and bowl.fill.base == null):
 				return "Il faut du slime et une couleur."
 		"charms", "wax":
 			if piece == null:
@@ -283,32 +294,35 @@ func refusal(id: String) -> String:
 	return ""
 
 
-## Walks to a workshop, from the floor or from another workshop.
-func travel(id: String) -> void:
+## The joystick moves the character; heading into a workshop from its mat enters it.
+func walk(dt: float) -> void:
+	var by := push if push else Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+	if by.length() < .15 or _swap > 0:
+		return
+	var to := Vector3(by.x, 0, by.y)
+	me.drive(to, dt)
+	var id := Factory.entered(me.position, to.normalized())
+	if id != _refused:
+		_refused = ""
+	if id and _refused == "":
+		go_in(id)
+
+
+## Into a workshop from the hall, or to the counter to serve.
+func go_in(id: String) -> void:
 	var no := refusal(id)
 	if no:
+		_refused = id
 		sfx.play("no")
 		hud.toast(no)
 		return
-	if view != "floor":
-		_then = id
-		leave()
-		return
-	going = id
-	sfx.play("tap")
-	var s := Factory.shop(id)
-	var to: Vector3 = Vector3(s.at.x, 0, s.at.y) - s.stand
-	me.go(Factory.way(me.position, s.stand), atan2(to.x, to.z), _arrived)
-	hud.dock()
-
-
-func _arrived() -> void:
-	var id := going
-	going = ""
 	if id == "counter":
 		if not _serve_tray():
-			hud.dock()
+			_refused = id
 		return
+	sfx.play("tap")
+	if id == "mixer" and parked and turning >= TURN and bowl.fill.base == null:
+		unpark()
 	stage.near = id
 	_change(func():
 		stage.show_floor(false)
@@ -326,13 +340,10 @@ func enter(id: String) -> void:
 func leave() -> void:
 	pouring = false
 	_fingers = {}
+	bowl.stop_pouring()
 	_change(func():
 		_show_floor()
-		hud.dock()
-		if _then:
-			var id := _then
-			_then = ""
-			travel(id))
+		hud.dock())
 
 
 ## The place of the close view a workshop uses.
@@ -359,13 +370,15 @@ func next_shop() -> String:
 			return "charms"
 		return "wax" if o.wax and not piece.spec.wax else "counter"
 	if o and o.type in Rules.FOAMS:
-		return "moulds"
+		return "" if view == "floor" and mould.stage == "heat" and mould.type == o.type else "moulds"
 	if o and o.type != "pot" and (table.amount > .02 or table.stage == "fold" or fillings().any(func(f): return Rules.fill_fits(f, o))):
 		return "dumplings"
 	var f := bowl.fill
-	if f.base == null or (o and f.base != o.fill.base):
+	if parked and f.base == null and (o == null or (parked.fill.base == o.fill.base and parked.fill.color == o.fill.color)):
+		return "mixer" if turning >= TURN else ""
+	if f.base == null or bowl.need == "base" or (o and f.base != o.fill.base):
 		return "vats"
-	if f.color == null or (o and o.fill.color != null and f.color != o.fill.color):
+	if f.color == null or bowl.need or (o and o.fill.color != null and f.color != o.fill.color):
 		return "colors"
 	if not bowl.mixed():
 		return "mixer"
@@ -390,6 +403,48 @@ func new_bowl() -> void:
 	stage.close.add_child(bowl)
 
 
+## Leaves the bowl in the mixer, which works alone; takes the one that was done.
+func park() -> void:
+	if parked and turning < TURN:
+		return
+	var was := parked
+	parked = bowl
+	turning = 0
+	parked.visible = false
+	bowl = null
+	if was:
+		bowl = was
+		bowl.visible = true
+	else:
+		new_bowl()
+		if active.size() > 1:   # meanwhile, someone else's order
+			sel = (sel + 1) % active.size()
+			hud.orders()
+	sfx.play("pour")
+	hud.toast("Le mixeur s'en occupe !", true, 1.2)
+	if was:
+		hud.dock()
+	else:
+		leave()
+
+
+func unpark() -> void:
+	bowl.queue_free()
+	bowl = parked
+	bowl.visible = true
+	parked = null
+
+
+## What works alone now: {workshop: how far, 0 to 1}.
+func alone() -> Dictionary:
+	var d := {}
+	if parked:
+		d.mixer = minf(1, turning / TURN)
+	if mould and mould.stage in ["heat", "pull"]:
+		d.moulds = minf(1, mould.heat / Mould.HEAT)
+	return d
+
+
 func new_table() -> void:
 	if table:
 		table.queue_free()
@@ -408,7 +463,11 @@ func new_mould(type := "cat") -> void:
 		mould.queue_free()
 	mould = Mould.new(type)
 	mould.said.connect(sfx.play)
-	mould.moved_on.connect(func(): hud.dock())
+	mould.moved_on.connect(func():
+		if mould.stage == "pull" and view != "moulds":
+			sfx.play("bell")
+			hud.toast("La mousse est cuite !", true)
+		hud.dock())
 	mould.out.connect(func(spec):
 		var s := Squishy.new(spec)
 		_hold(s)
@@ -487,6 +546,7 @@ func dip() -> void:
 func _slime() -> Dictionary:
 	var f := bowl.fill.duplicate()
 	f.mix = bowl.mix
+	f.kept = bowl.kept
 	return f
 
 
@@ -518,7 +578,7 @@ func _serve_tray() -> bool:
 			return false
 		return true
 	var f := _slime()
-	var s := Squishy.new({"type": "pot", "fill": f, "q": {"mix": f.mix}})
+	var s := Squishy.new({"type": "pot", "fill": f, "q": {"mix": f.mix, "kept": f.kept}})
 	if not serve(s):
 		s.free()
 		return false
@@ -630,6 +690,11 @@ func pause(on: bool) -> void:
 		return
 	paused = on
 	pouring = false
+	push = Vector2.ZERO
+	_fingers = {}
+	if bowl:
+		bowl.stop_pouring()
+	hud.hold_stick()
 	sfx.music(not on, hot)
 	hud.pause(on)
 
@@ -660,10 +725,13 @@ func _down(index: int, at: Vector2) -> void:
 	_fingers[index] = f
 	var r := _ray(at)
 	if view == "floor":
-		_fingers.erase(index)
-		var id := Factory.at(r[0] + r[1] * ((.7 - r[0].y) / r[1].y))
-		if id:
-			travel(id)
+		f.stick = at
+		hud.hold_stick(at)
+	elif place() == "bowl" and bowl.need:
+		f.pour = true
+		_drip = 0
+		sfx.play("pour")
+		bowl.pour_at(r[0], r[1])
 	elif place() == "bowl":
 		var h := bowl.touch(r[0], r[1])
 		if h:
@@ -744,9 +812,15 @@ func _drag(f: Dictionary, at: Vector2) -> void:
 	f.at = at
 	if paused or over:
 		return
+	if f.has("stick"):
+		push = ((at - f.stick) / Hud.STICK).limit_length()
+		return
 	var r := _ray(at)
 	f.run += d
-	if f.has("wax"):
+	if f.has("pour"):
+		if bowl.need:
+			bowl.pour_at(r[0], r[1])
+	elif f.has("wax"):
 		if is_instance_valid(f.sq):
 			var h: Dictionary = f.sq.touch(r[0], r[1])
 			if h:
@@ -795,6 +869,11 @@ func _drag(f: Dictionary, at: Vector2) -> void:
 
 
 func _up(f: Dictionary) -> void:
+	if f.has("pour") and bowl:
+		bowl.stop_pouring()
+	if f.has("stick"):
+		push = Vector2.ZERO
+		hud.hold_stick()
 	if not f.has("soft") or not is_instance_valid(f.on):
 		return
 	var deep: float = f.soft.depth[f.i]
@@ -856,8 +935,23 @@ func tick(dt: float) -> void:
 			bowl.update(dt)
 			if was and not bowl.pouring():
 				hud.dock()
-			if place() == "bowl":
+				feel.tap(60, 1)
+			elif bowl.open and place() == "bowl":
+				hud.gauge()
+				feel.hum(dt)
+				_drip += dt
+				if _drip > .8:
+					_drip = 0
+					sfx.play("pour")
+			if place() == "bowl" and bowl.need == "":
 				_feel_bowl(dt)
+		if parked and turning < TURN:
+			turning += dt
+			if turning >= TURN:
+				parked.machine_mixed()
+				sfx.play("bell")
+				hud.toast("Le mixeur a fini !", true)
+				hud.dock()
 		if table:
 			table.update(dt)
 		if mould:
@@ -879,12 +973,14 @@ func tick(dt: float) -> void:
 		if mode in ["rush", "casual"]:
 			shop.update(dt)
 		if view == "floor":
-			var step := me.walking() and fmod(_now, .24) < dt
+			var was := me.position
+			walk(dt)
 			me.update(dt)
-			if step:
+			if me.position != was and fmod(_now, .24) < dt:
 				sfx.play("step", randf_range(.9, 1.15))
 	if view == "floor":
-		stage.factory.animate(dt, "" if going or mode != "rush" else next_shop(), not shop.reader().is_empty())
+		stage.follow = me.position
+		stage.factory.animate(dt, "" if mode != "rush" else next_shop(), not shop.reader().is_empty())
 		if shop.reader() and fmod(_now, .62) < dt and mode == "rush":
 			sfx.play("page")
 	if pet:

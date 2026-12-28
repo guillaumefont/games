@@ -7,7 +7,7 @@ signal said(what: String)
 signal moved_on                # to the next stage
 signal out(spec: Dictionary)   # the squishy is free
 
-const HEAT := 2.4
+const HEAT := 7.0             # seconds in the oven: time to work on something else
 const PULL := 1.5              # how far the finger pulls the mould off
 const SHELL := 1.13
 var stage := "pick"            # pick, fill, heat, pull
