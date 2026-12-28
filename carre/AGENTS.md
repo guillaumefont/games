@@ -42,11 +42,17 @@ What Guillaume asked for, mostly on a voice call:
   32-cell tiles, only those that changed; `look` chooses blocks again only after the camera has moved; `keen.gd` draws with fewer dots
   when frames come late (its fps shows on the map).
 - **It is the bends that make a run** (Guillaume, 2026-12-28: "even the black one is just steep, you just have to go straight. What makes a
-  slope interesting is the bends", crossing the flank of the hill, the trees). So every line in `PISTES` swings across the hill, leg after leg;
-  a point with a third number is a hairpin of that radius. `bake.py` keeps to the drawing (`swing`; never straighten it), leaves the run some of
-  the hill's own lean on the flank, banks the bends, widens them and narrows the legs, brings the woods up to the edge and stands trees or
-  boulders at the inside of each bend (`guards`), and spreads the drop so that it is steep down the hill and never dead flat across it
-  (`keep_going`). `roam_test` holds each run to 27 degrees of turning in 100 m, and to losing a rider whose thumb stays in the middle.
+  slope interesting is the bends", crossing the flank of the hill, the trees), and then, once they had some: "beaucoup trop facile", "tu as
+  toujours le temps de te reposer". So a run goes nearly straight down the hill, fast, in quick bends one after another. `bake.courses` makes
+  that of the lines in `PISTES`: it keeps a third of the drawn swing and adds esses (`FAST`), each round a boulder or a tree standing in the
+  run. `roam_test` holds each run to its bends and to losing a rider whose thumb stays in the middle.
+- **Miss a bend on a hard run and you are down** (Guillaume, same day: "ça doit être ça le benchmark"): rows of rocks and trees outside
+  every bend of the reds and blacks (`rows` in `bake.py`). `roam_test._bends` rides straight on at each: 85 % must end in a fall on a black,
+  70 % on a red.
+- **A run is never on a crest or a dam** ("à flanc de montagne, ou dans un creux"): `bake.py` keeps it under the middle of what lies to its
+  left and right, and where the hill drops away faster than the run may, brings the hill up to it on one side. Tested too.
+- **Every run has a race**, 30 s to a minute, with gates as wide as the run for checkpoints (`Challenges._run`); a long run has two, the
+  second named ", le bas". Only La Liaison, a link of 260 m, has none.
 - Each run in `plan.py` says what is built on it: kickers, jumps, slalom, giant, pitches, walls or path. Colours: "the current red slopes should be
   blue, because current blue is so boring" (2026-12-27): a blue has kickers, tables or gates, a red (`pitches`) drops off ledges at 45 to
   80 %, a black (`walls`) at 70 to 95 %. No easier runs than that, but for the two links. **No moguls, rollers or small bumps on

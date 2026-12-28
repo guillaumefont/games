@@ -764,7 +764,7 @@ func _place_names(runs: Array) -> void:
 				b = mini(b + 1, pts.size() - 1)
 			if a == b:
 				continue
-			for side: float in [-1.0, 1.0, -1.7, 1.7]:
+			for side: float in [-1.0, 1.0, -1.7, 1.7, -2.6, 2.6]:
 				var way := _upright(pts[b] - pts[a])
 				var at: Vector2 = (pts[a] + pts[b]) * 0.5 + way.orthogonal() * side * (job[2] * 0.5 + 9.0)
 				var bad := absf(side) + absf(t - 10) * 0.03 + absf(way.y) * 0.6
@@ -777,7 +777,7 @@ func _place_names(runs: Array) -> void:
 				if bad < best:
 					best = bad
 					pick = [a, b, side, at, way]
-		if pick.is_empty() or best > (20.0 if not close else 9.0):
+		if pick.is_empty() or best > (26.0 if not close else 9.0):
 			continue
 		for i in 13:
 			for h: float in [-0.5, 0.0, 0.5]:

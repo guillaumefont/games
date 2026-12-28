@@ -104,11 +104,60 @@ func _bake() -> void:
 			while r.time < 20.0 and r.hit == "" and not g.done() and (g.off(r.pos) if g.at > i else 0.0) < p.half * 1.3:
 				r.step(DT, 0.0)
 				g.follow(r.pos)
+				if p.has("gates") and _missed(p, r):         # wide runs, these two: it is the gates that make them
+					break
 			stays += r.time
 			tried += 1
 		check(stays / tried < 7.5, "and a thumb held in the middle is off it after %.1f s" % (stays / tried))
+	_bends()
 	for l: Dictionary in m.info.lifts:
 		check(m.height(l.top[0], l.top[1]) - m.height(l.bottom[0], l.bottom[1]) > 80.0, "%s goes up" % l.name)
+
+
+## What Guillaume asked of the runs on 2026-12-28: "si tu rates ton virage, tu te plantes" on the hard ones, and "jamais
+## sur une crête" for all.
+func _bends() -> void:
+	for p: Dictionary in m.info.pistes:
+		var g := Guide.new(p.line)
+		var bends := 0
+		var down := 0
+		var humps := 0
+		for i in range(6, g.line.size() - 8):
+			var way := (g.line[i + 1] - g.line[i - 1]).normalized()
+			var y := m.height(g.line[i].x, g.line[i].y)
+			var high := [0.0, 0.0]
+			for sd in 2:
+				for d: float in [12.0, 20.0, 30.0]:
+					var q: Vector2 = g.line[i] + way.orthogonal() * (sd * 2.0 - 1.0) * (p.half + d)
+					high[sd] += (m.height(q.x, q.y) - y) / 3.0
+			humps += 1 if high[0] < -0.5 and high[1] < -0.5 else 0
+			if p.color == "blue" or absf(_bent(g.line, i)) < maxf(0.011, maxf(absf(_bent(g.line, i - 1)), absf(_bent(g.line, i + 1)))):
+				continue
+			bends += 1
+			var a := g.line[i - 2]
+			var into := g.line[i - 1] - a
+			var r := Rider.new(m)
+			r.put(Vector3(a.x, 0, a.y), atan2(into.x, -into.y), 21.0)
+			while r.time < 4.0 and r.hit == "":
+				r.step(DT, 0.0)
+			down += 1 if r.hit != "" else 0
+		check(humps <= g.line.size() * 0.04, "%s runs along a flank or in a hollow, never on a crest (%d of %d places)" % [p.name, humps, g.line.size()])
+		if p.color != "blue":
+			check(down >= bends * (0.85 if p.color == "black" else 0.7), "%s: miss a bend and you are down, at %d of its %d" % [p.name, down, bends])
+
+
+## Is the rider passing one of a slalom's gates on the outside?
+func _missed(p: Dictionary, r: Rider) -> bool:
+	for q: Array in p.gates:
+		var from := Vector2(r.pos.x - q[0], r.pos.z - q[1])
+		if from.length() < 16.0 and absf(from.dot(Vector2(q[2], q[3]))) < 0.5:
+			return absf(from.dot(Vector2(q[2], q[3]).orthogonal())) > (3.8 if p.kind == "slalom" else 5.0)
+	return false
+
+
+## How much a line bends at one of its points (1/m, right +).
+func _bent(line: PackedVector2Array, i: int) -> float:
+	return (line[i] - line[i - 1]).angle_to(line[i + 1] - line[i]) / 12.0
 
 
 func ride(at: Vector2, way: Vector2, v: float, secs: float, steer := 0.0) -> Rider:
@@ -143,7 +192,7 @@ func _snow() -> void:
 		stuck.step(DT, 1.0)
 	check(stuck.speed > 2.0, "stopped looking up the hill, thumb held over: off again (%.1f m/s)" % stuck.speed)
 	for p: Dictionary in m.info.pistes:
-		for swing: float in [2.0, 7.0]:
+		for swing: float in [1.0, 3.5 if p.color == "blue" else 2.0]:
 			var b := Guide.new(p.line)
 			b.swing = swing
 			var r := Rider.new(m)
@@ -154,7 +203,7 @@ func _snow() -> void:
 			while not b.done() and r.time < 300.0:
 				r.step(DT, b.steer(r))
 				falls += 1 if r.hit != "" else 0
-			check(b.done() and falls == 0, "%s, %.0f m wide turns: down in %.0f s, on its feet" % [p.name, swing, r.time])
+			check(b.done() and falls == 0, "%s, %.1f m wide turns: down in %.0f s, on its feet" % [p.name, swing, r.time])
 	# the same slope, the same speed: what the snow itself takes away
 	var loss := {}
 	for kind in ["piste", "deep", "ice", "rock"]:
@@ -373,6 +422,11 @@ func _game() -> void:
 			check(g.scenery.air.fog_density > clear * 1.5, "mist in " + a.name)
 	check(said == m.info.areas.map(func(a: Dictionary) -> String: return a.name), "five areas, each named: %s" % [said])
 
+	# every run has its race, with gates all the way down it; only the little link to the park has none
+	for p: Dictionary in m.info.pistes:
+		var races := ro.tasks.all.filter(func(o: Challenges.One) -> bool: return o.name.begins_with(p.name))
+		check(p.name == "La Liaison" or races.size() > 0 and races.all(func(o: Challenges.One) -> bool: return o.gates.size() >= 3), "%s: %d races, gates %s" % [p.name, races.size(), races.map(func(o: Challenges.One) -> int: return o.gates.size())])
+
 	# a run, from its flags to its finish, for a medal that is kept
 	var c: Challenges.One
 	for one in ro.tasks.all:
@@ -384,7 +438,7 @@ func _game() -> void:
 			line = p.line
 	ro.drop(Vector2(c.start.x, c.start.z) - c.way * 14.0, atan2(c.way.x, -c.way.y), 4.0)
 	ro.autoplay = Guide.new(line)
-	ro.autoplay.swing = 3.0
+	ro.autoplay.swing = 1.0
 	ro.autoplay.find(ro.rider.pos)
 	var began := false
 	var t := 0.0

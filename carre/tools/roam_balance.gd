@@ -9,7 +9,7 @@ func _initialize() -> void:
 		return
 	var m := Mountain.new()
 	for p: Dictionary in m.info.pistes:
-		for swing: float in [2.0, 7.0]:
+		for swing: float in [1.0, 3.5]:
 			var g := Guide.new(p.line)
 			g.swing = swing
 			var r := Rider.new(m)
@@ -45,12 +45,12 @@ func _challenges() -> void:
 		if only.size() > 0 and not c.name in only:
 			continue
 		var out := []
-		for swing: float in [1.0, 5.0, 10.0]:
+		for swing: float in [0.5, 2.0, 3.5]:
 			for hop in ([false, true] if c.more() else [false]):
 				var back := Vector2(c.start.x, c.start.z) - c.way * 14.0
 				ro.drop(back, atan2(c.way.x, -c.way.y), 3.0)
 				var way := [[back.x, back.y]]
-				if c.gates.size() > 0:           # from gate to gate; swing does nothing much here
+				if c.kind == Challenges.GATES:           # from gate to gate; swing does nothing much here
 					for q in c.gates:
 						way.append([q[0], q[1]])
 					way.append([c.line[-1].x, c.line[-1].y])
@@ -62,7 +62,7 @@ func _challenges() -> void:
 				for k in range(1, 40):
 					way.append([from.x + on.x * k * 12.0, from.y + on.y * k * 12.0])
 				ro.autoplay = Guide.new(way)
-				ro.autoplay.swing = swing if c.gates.is_empty() else (swing - 1.0) * 0.2
+				ro.autoplay.swing = swing if c.kind != Challenges.GATES else (swing - 1.0) * 0.2
 				c.best = 0.0
 				c.medal = -1
 				var began := false

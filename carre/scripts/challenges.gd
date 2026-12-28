@@ -8,6 +8,8 @@ const GATE := 5.5                     # half the space between the flags
 const LOST := 75.0                    # this far off the run for `LOST_FOR` seconds and it is over
 const LOST_FOR := 3.0
 const MISS := 2.0                     # s added for a gate missed
+const EVERY := 8                      # points of a run's line (12 m each) from one gate to the next
+const LONG := {"blue": 1250.0, "red": 1200.0, "black": 1200.0}      # m of a run that one challenge takes: about a minute
 const GOLD := Color("f3bf3a")
 const MEDALS := [Color("f3bf3a"), Color("c7d0d8"), Color("c98a55")]
 const NAMES := ["Gold", "Silver", "Bronze"]
@@ -15,21 +17,27 @@ const GATES_ := [Color("f2a81d"), Color("149c8f")]      # a slalom's pennants, i
 const COLORS := {"blue": Color("2f6fe0"), "red": Color("e0453a"), "black": Color("1d2026"), "gold": Color("e58a1a"), "white": Color("7b4fd0")}
 ## Gold, silver and bronze: seconds for a run, metres or points for the others. From `tools/roam_balance.gd`.
 const MARKS := {
-	"Grande Arête": [83.5, 92.0, 116.0],
-	"Le Bol": [86.0, 94.0, 119.0],
-	"Les Mélèzes": [127.5, 138.0, 172.0],
-	"Lac Blanc": [197.0, 214.0, 264.0],
-	"Le Mur": [39.2, 44.0, 58.0],
-	"Combe Noire": [186.0, 203.0, 255.0],
-	"Le Petit Bois": [113.5, 125.0, 156.0],
-	"Les Tables": [76.2, 84.0, 106.0],
-	"Le Stade": [44.3, 49.0, 64.0],
-	"La Diagonale": [48.0, 53.5, 69.0],
+	"Grande Arête": [54.0, 59.5, 77.0],
+	"Le Bol": [54.0, 60.0, 77.0],
+	"Les Mélèzes": [58.5, 65.0, 84.0],
+	"Lac Blanc": [57.5, 63.5, 82.0],
+	"Lac Blanc, le bas": [60.5, 67.0, 87.0],
+	"La Traverse": [35.0, 39.0, 50.0],
+	"Combe Noire": [50.0, 55.5, 72.0],
+	"Combe Noire, le bas": [53.5, 59.5, 77.0],
+	"Le Mur": [28.5, 31.5, 41.0],
+	"Les Crêtes": [34.0, 37.5, 49.0],
+	"Le Petit Bois": [65.5, 72.5, 94.0],
+	"Les Tables": [57.0, 63.5, 82.0],
+	"Le Retour": [32.5, 36.0, 46.0],
+	"Le Stade": [45.5, 50.5, 65.0],
+	"La Diagonale": [58.0, 64.5, 83.0],
 	"Big Air": [28.0, 24.0, 17.0],
 	"Snowpark": [2100.0, 1400.0, 800.0],
 }
 
-const DRAWN := 2                      # goes up when the runs are drawn anew: times from the old ones mean nothing then
+const LOW := ", le bas"               # the second challenge of a long run
+const DRAWN := 3                      # goes up when the runs are drawn anew: times from the old ones mean nothing then
 
 const NET_SHADER := """
 shader_type spatial;
@@ -87,22 +95,11 @@ var _last := Vector3.ZERO
 func setup(m: Mountain) -> void:
 	mountain = m
 	for p: Dictionary in m.info.pistes:
-		if not MARKS.has(p.name):
-			continue
-		var gated: bool = p.has("gates")
-		var c := _add(p.name, GATES if gated else RUN, p.color, _along(p.line, 70.0), Vector2.ZERO,
-			"Through every gate" if gated else ({"jumps": "Fly the tables, fast", "walls": "Down the steep, bend after bend"}.get(p.kind, "Fastest way down")))
-		if gated:
-			c.gates = p.gates
-			c.half = 3.4 if p.kind == "slalom" else 4.6
-			_poles(c)
-		var i := 0
-		for q in p.line:
-			c.line.append(Vector2(q[0], q[1]))
-		while c.line[i].distance_to(Vector2(c.start.x, c.start.z)) > 8.0:
-			i += 1
-		c.line = c.line.slice(i, -6)
-		_ends(c)
+		if MARKS.has(p.name + LOW):              # a long run has two, one after the other
+			_run(p, 70.0, p.name)
+			_run(p, 70.0 + LONG[p.color] + 60.0, p.name + LOW)
+		elif MARKS.has(p.name):
+			_run(p, 70.0, p.name)
 	var air: Dictionary = m.info.big_air
 	var a := Vector2(air.line[0][0], air.line[0][1])
 	_add("Big Air", AIR, "gold", a + Vector2(0, 8), Vector2(0, -1), "One jump, for distance")
@@ -129,6 +126,33 @@ func setup(m: Mountain) -> void:
 	add_child(_next)
 	_arch = _finish_arch()
 	_arch.visible = false
+
+
+## The race down a run from `from` m on: between slalom gates where it has them, else through gates as wide as the run
+## itself, there to be passed (Guillaume, 2026-12-28: every run has a challenge, with gates, "juste pour avoir des
+## checkpoints").
+func _run(p: Dictionary, from: float, name_: String) -> void:
+	var gated: bool = p.has("gates")
+	var c := _add(name_, GATES if gated else RUN, p.color, _along(p.line, from), Vector2.ZERO,
+		"Through every gate" if gated else ({"jumps": "Fly the tables, fast", "walls": "Miss a bend and you are down", "path": "Push for all you are worth"}.get(p.kind, "Fast, bend after bend")))
+	for q in p.line:
+		c.line.append(Vector2(q[0], q[1]))
+	var i := 0
+	while c.line[i].distance_to(Vector2(c.start.x, c.start.z)) > 8.0:
+		i += 1
+	c.line = c.line.slice(i, -4 if p.kind == "path" else -6)
+	if gated:
+		c.gates = p.gates
+		c.half = 3.4 if p.kind == "slalom" else 4.6
+		_poles(c)
+	else:
+		c.line = c.line.slice(0, int(LONG[p.color] / 12.0))
+		c.half = p.half * 1.2
+		for k in range(EVERY, c.line.size() - 4, EVERY):
+			var way := (c.line[k + 1] - c.line[k - 1]).normalized()
+			c.gates.append([c.line[k].x, c.line[k].y, way.x, way.y])
+		_posts(c)
+	_ends(c)
 
 
 func _add(name_: String, kind: int, color: String, at: Vector2, way: Vector2, what: String) -> One:
@@ -346,6 +370,29 @@ func _poles(c: One) -> void:
 				m.emission_energy_multiplier = 0.12
 				mi.material_override = m
 			add_child(mi)
+
+
+## The gates of a run: a tall feather flag on either side of it, amber and teal in turn.
+func _posts(c: One) -> void:
+	for k in 2:
+		var color: Color = GATES_[k]
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for i in range(k, c.gates.size(), 2):
+			var g: Array = c.gates[i]
+			var out := Vector2(-g[3], g[2])
+			for s: float in [-1.0, 1.0]:
+				var p := mountain.on(g[0] + out.x * s * c.half, g[1] + out.y * s * c.half)
+				Resort.box(st, p + Vector3(0, 2.4, 0), Vector3(0.13, 5.8, 0.13), Color("f4efe2"))
+				_feather(st, Transform3D(Basis(Vector3.UP, atan2(-g[2], -g[3])).scaled(Vector3(1.25, 1.15, 1.25)), p + Vector3(0, 0.9, 0)), color)
+		var mi := MeshInstance3D.new()
+		mi.mesh = st.commit()
+		var m := Resort._painted()
+		m.emission_enabled = true
+		m.emission = color
+		m.emission_energy_multiplier = 0.25
+		mi.material_override = m
+		add_child(mi)
 
 
 ## Cloth in the wind: the free corner of each pennant swings.

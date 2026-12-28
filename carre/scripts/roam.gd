@@ -673,7 +673,7 @@ func _send(i: int, anywhere := false) -> void:
 	g.line = Guide.new(run.line).line
 	g.find(rider.pos)
 	g.at = clampi(g.at + (randi_range(3, 9) + 5 * i if anywhere else randi_range(-12, -6)), 1, g.line.size() - 3)
-	g.swing = 3.0 + 2.5 * i
+	g.swing = 1.0 + 0.8 * i               # things stand in the runs: no wide turns
 	var a := g.line[g.at]
 	var way := g.line[g.at + 1] - a
 	friends[i].put(Vector3(a.x + i * 2.0 - 2.0, 0, a.y), atan2(way.x, -way.y), 5.0)
