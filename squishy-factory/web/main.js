@@ -91,7 +91,7 @@ const optImg = (o, cls = '') => o.color ? `<span class="dot" style="background:$
 
 // ---- state ----
 let G = { mode: 'home', view: 'home' }, pet = null;
-const has = id => R.isOpen(save, id), cols = () => Object.keys(R.COLORS).filter(has);
+const has = id => G.mode == 'casual' || R.isOpen(save, id), cols = () => Object.keys(R.COLORS).filter(has);
 const I = { back: '<path d="M15 5l-7 7 7 7"/>', pause: '<path d="M8 5v14M16 5v14"/>', on: '<path d="M4 10v4h4l5 4V6L8 10zM17 9q2 3 0 6"/>', off: '<path d="M4 10v4h4l5 4V6L8 10zM17 9l5 6M22 9l-5 6"/>' }, ic = (n, id, label) => `<button class="ic" id="${id}" aria-label="${label}"><svg viewBox="0 0 24 24">${I[n]}</svg></button>`;
 const stars = (n, c = '') => `<span class="stars ${c}">${[1, 2, 3].map(i => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</span>`, mmss = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 let toastT; function toast(t, good, ms = 1700) { const e = $('#toast'); e.textContent = t; e.className = 'show' + (good ? ' good' : ''); clearTimeout(toastT); toastT = setTimeout(() => e.className = good ? 'good' : '', ms); }
@@ -171,7 +171,7 @@ class Table {
 }
 
 // ---- playing ----
-function begin(mode, n) { clean(); setPet(null); G = { mode, n, view: 'bowl', stock: [], bowl: new Bowl(), table: has('dum') ? new Table() : null, sel: 0, folk: Math.floor(random() * 6) }; jump = true; music(true); }
+function begin(mode, n) { clean(); setPet(null); G = { mode, n, view: 'bowl', stock: [], bowl: new Bowl(), table: mode == 'casual' || has('dum') ? new Table() : null, sel: 0, folk: Math.floor(random() * 6) }; jump = true; music(true); }
 function rush(n) {
   begin('rush', n); const all = R.makeOrders(n), r = R.RUSHES[n];
   Object.assign(G, { total: r.time, left: r.time, count: all.length, done: 0, cares: [], queue: all, active: [], paused: false }); while (G.active.length < 3 && G.queue.length) G.active.push(G.queue.shift()); draw();
