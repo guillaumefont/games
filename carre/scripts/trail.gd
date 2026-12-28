@@ -70,13 +70,13 @@ func line(r: Rider, here: Vector2) -> void:
 		return                    # they were in the air
 	var a := last * PX
 	var b := here * PX
-	var slide := clampf(absf(r.slip) / 0.5, 0.0, 1.0)
+	var slide := clampf(absf(r.askew()) / 0.5, 0.0, 1.0)
 	var deep := smoothstep(0.10, 0.5, r.depth())
 	var wrap_ := Vector2(floorf(b.x / N), floorf(b.y / N)) * N
 	a -= wrap_
 	b -= wrap_
 	var out := (b - a).orthogonal().normalized() * -signf(r.side) * PX
-	var wide := lerpf(0.28, 0.45, deep) + sin(minf(absf(r.slip), PI * 0.5)) * 0.8
+	var wide := lerpf(0.28, 0.45, deep) + sin(minf(absf(r.askew()), PI * 0.5)) * 0.8
 	if deep > 0.1 or slide > 0.2:
 		_new.append([a - out * wide * 0.5, b - out * wide * 0.5, (wide + 0.35) * PX, ZERO + 0.10 + 0.14 * deep])
 	# reaching back over the last piece, whose end this one's heap has just covered

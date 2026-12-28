@@ -64,6 +64,8 @@ What Guillaume asked for, mostly on a voice call:
   (`_swallow`). A fall stops the rider where they fell.
 - On the flat any movement of the thumb from side to side is speed at once (`Rider._push`), with the picture of a swinging thumb over the place
   where theirs is (`RoamHud._draw_push`). Two well placed swings used to be needed and the hint came too late: Guillaume never found it.
+  The movement (`Rider._swing_legs`, drawn by `RiderBody.joints`' `twist` and `work`) follows the thumb through a spring: legs swing the board, the chest
+  stays, and nothing jumps (a snap of the board under a frozen body looked "weird" to Guillaume). A resting thumb shuffles: no gliding without moving.
 - Slalom gates are ours: two bent larch poles and a string of pennants, chevrons on the snow for the next one. Keep them far from
   Grand Mountain Adventure's.
 - The map is the mountain itself with lines drawn over it: `Roam.zoom_map/slide_map` turn and narrow the camera, `RoamHud._place_names`

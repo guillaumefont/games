@@ -308,11 +308,28 @@ func _things() -> void:
 		s.put(Vector3(m.info.lake[0], 0, m.info.lake[1]), 0.0, 0.0)
 		s.time = 0.0
 		var pushes := 0
+		var jerk := 0.0
+		var swung := 0.0
 		while s.time < 3.0:
+			var was := s.heading()
 			s.step(DT, swing[1] + swing[0] * sin(TAU * swing[2] * s.time))
+			jerk = maxf(jerk, absf(wrapf(s.heading() - was, -PI, PI)))
+			swung = maxf(swung, absf(s.wag()))
 			pushes += 1 if s.skated != 0.0 else 0
+		check(jerk < 0.12 and swung > 0.1, "the legs swing the board %.2f rad and it never jumps (%.2f in a step)" % [swung, jerk])
 		check(s.speed > swing[3] and pushes >= 7 and absf(s.dir) < 0.6, "thumb swung %.1f about %.1f on the flat: %.1f m/s in 3 s, %d pushes, %.1f rad off" % [swing[0], swing[1], s.speed, pushes, s.dir])
-
+	s.put(Vector3(m.info.lake[0], 0, m.info.lake[1]), 0.0, 0.0)
+	s.time = 0.0
+	s.scoot = true
+	var least := 9.0
+	var most := -9.0
+	while s.time < 4.0:
+		s.step(DT, 0.0)
+		if s.time > 3.0:
+			least = minf(least, s.wag())
+			most = maxf(most, s.wag())
+	s.scoot = false
+	check(least < -0.1 and most > 0.1, "with a thumb that only rests they shuffle along (%.2f .. %.2f rad), never a statue that slides" % [least, most])
 
 func _game() -> void:
 	print("the day out")

@@ -125,6 +125,8 @@ func from(r: Rider, dt: float, much := 1.0) -> void:
 		var k := clampf(r.landed / 9.0, 0.2, 1.0)
 		burst(r.pos, r.vel * 0.55 + n * 2.0 * k, int(40 * k), 3.0 * k, 0.45, 0.9, 0.9)
 		burst(r.pos, r.vel * 0.5 + n * 3.5 * k, int(30 * k), 2.4 * k, 0.09, 0.9, 0.0)
+	if r.skated != 0.0:                       # brushed aside by the tail
+		burst(r.pos - f * 0.6 - right * 0.3 * r.skated, r.vel * 0.5 - right * 1.6 * r.skated + n * 0.7, 6, 0.7, 0.22, 0.6, 0.7)
 	if r.popped > 0.0:
 		burst(r.pos, r.vel * 0.4 + n * 1.5, 14, 1.2, 0.35, 0.8, 0.9)
 	if r.netted > 2.0:

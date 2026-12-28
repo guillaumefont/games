@@ -58,6 +58,7 @@ const SKID := 0.62                    # rad a board drifts at most: a full thumb
 const PUSH := 1.5                     # m/s that the thumb's way from the middle to one side gives where it is flat
 const PUSH_HARD := 9.0                # and the most of it in a second
 const PUSH_MAX := 12.0                # it gives nothing any more from here (m/s)
+const WAG := 0.42                    # how far the legs swing the board either way while pushing (rad)
 const STROKE := 0.30                  # a swing of the thumb this long, and back, is a push to see and to hear
 
 var mountain: Mountain
@@ -118,6 +119,8 @@ var slid_on := ""
 var slid_turn := 0.0                  # and how far across the board stood (rad)
 var _rail_at := 0.0
 var _rail_from := 0.0
+var sway := 0.0                       # where the legs have swung the board, -1 left .. 1 right, following the thumb
+var work := 0.0                       # and how much of that movement there is, 0 .. 1
 var pushing := 0.0                    # 1 while the thumb swings to push along, dying away after it
 var _thumb := 0.0                     # where it was a step ago, and how far down
 var _pull := 0.0
@@ -163,7 +166,17 @@ func put(at: Vector3, way: float, v: float) -> void:
 
 
 func heading() -> float:
-	return dir + slip + spin
+	return dir + slip + spin + wag()
+
+
+## The board swung off its way by the legs, to push along the flat (rad).
+func wag() -> float:
+	return sway * work * WAG
+
+
+## How far the board stands across the way it goes (rad).
+func askew() -> float:
+	return slip + wag()
 
 
 func depth() -> float:
@@ -212,6 +225,7 @@ func step(dt: float, steer: float, pop := false, down_ := 0.0) -> void:
 		return
 	if not air:
 		steer = _push(steer, dt)
+	_swing_legs(steer if air else _thumb, dt)
 	edge_v += ((steer - edge) * QUICK * QUICK - 2.0 * EDGE_DAMP * QUICK * edge_v) * dt
 	edge = clampf(edge + edge_v * dt, -1.0, 1.0)
 	_was = pos
@@ -518,13 +532,28 @@ func _push(steer: float, dt: float) -> float:
 	if was < STROKE and absf(steer - _turned) >= STROKE:
 		skated = _swing
 		pushing = minf(pushing + 0.75, 1.0)
-		popped = 0.01
-		slip = 0.5 * _swing * flat                 # the tail is kicked round
+	_shuffle = scoot and speed < 4.3 and flat > 0.5
 	if scoot and speed < 4.0:
 		speed += 3.4 * flat * dt
 	return lerpf(steer, _even * 0.6, smoothstep(0.2, 0.7, pushing) * flat)
 
 
+## The movement of a push: the legs swing the board to the side the thumb is on, smoothly, and never jump to it. With a
+## thumb that only rests they shuffle along by themselves while the board is slow.
+func _swing_legs(thumb: float, dt: float) -> void:
+	var busy := not air and rail == null
+	var strokes := busy and pushing > 0.0
+	var shuffles := busy and _shuffle and not strokes
+	work = lerpf(work, 1.0 if strokes else (0.7 if shuffles else 0.0), 1.0 - exp(-(7.0 if strokes or shuffles else 4.0) * dt))
+	_step = _step + dt * TAU * 1.25 if work > 0.02 else 0.0
+	var to := clampf((thumb - _even) * 1.8, -1.0, 1.0) if strokes else (0.8 * sin(_step) if shuffles else 0.0)
+	_sway_v += ((to - sway) * 196.0 - _sway_v * 18.0) * dt
+	sway = clampf(sway + _sway_v * dt, -1.1, 1.1)
+
+
+var _sway_v := 0.0
+var _step := 0.0                      # where in the shuffle they are (rad)
+var _shuffle := false
 var scoot := false                    # a thumb is down: the rider wants to get going
 
 
@@ -541,6 +570,7 @@ func _crash(what: String) -> void:
 	_normal = mountain.normal(pos.x, pos.z)
 	_level()
 	slip = 0.0
+	work = 0.0
 	charge = 0.0
 
 

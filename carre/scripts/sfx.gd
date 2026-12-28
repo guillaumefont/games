@@ -127,6 +127,8 @@ func ride(r: Rider, dt: float, on: bool) -> void:
 		_once(_thump, clampf(r.bumped / 7.0, 0.3, 1.0), 1.9)
 	if on and r.landed > 1.2:
 		_once(_thump, clampf(r.landed / 9.0, 0.2, 1.0), randf_range(0.85, 1.05))
+	if on and r.skated != 0.0:
+		_once(_hop, 0.2, randf_range(0.75, 0.9))
 	if on and (r.popped > 0.0 or r.released > 0.25):
 		_once(_hop, 0.25 + 0.3 * r.released, randf_range(0.9, 1.15))
 

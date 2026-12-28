@@ -656,7 +656,7 @@ static func profile(o: float, half: float, deep: float, heap: float, soft: float
 func _mark(r: Rider) -> Array:
 	var out := -signf(r.side) if absf(r.side) > 0.5 else 1.0      # pushed right = turning right: outside is left
 	var bite := clampf(absf(r.side) / Rider.GRIP, 0.0, 1.0)
-	var across := sin(minf(absf(r.slip), PI * 0.5))
+	var across := sin(minf(absf(r.askew()), PI * 0.5))
 	var slide := smoothstep(0.10, 0.55, across)
 	var pace := smoothstep(2.0, 12.0, r.speed)
 	var depth := r.depth()
@@ -671,7 +671,7 @@ func _mark(r: Rider) -> Array:
 		heap = lerpf(0.06, 0.25, soft)
 		slide = 0.7
 	# the board stands across its way: one end of it is further on
-	return [half, deep, heap, soft, slide, tip, out, 0.6 * cos(r.slip) / half * signf(r.slip) * slide]
+	return [half, deep, heap, soft, slide, tip, out, 0.6 * cos(r.askew()) / half * signf(r.askew()) * slide]
 
 
 ## Presses the board in from `a` to `b`; the piece that `ends` a line narrows to nothing at `b`.
