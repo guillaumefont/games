@@ -1,19 +1,18 @@
 class_name Table
 extends Node3D
-## The board: choose the skin, roll it, fill it, pleat it, decorate it.
+## The board: choose the skin, roll it, fill it, pleat it.
 
 signal said(what: String)
 signal pleated(i: int)
 signal moved_on                # to the next stage
 
-var stage := "skin"            # skin, roll, fill, fold, deco
+var stage := "skin"            # skin, roll, fill, fold, deco (closed: the game takes it away)
 var type := "dum"
 var skin = null
 var dough: Dough
 var fill = null                # a slime of the reserve
 var amount := 0.0
 var sq: Squishy                # once closed
-var gem_tool := false
 var done := 0                  # pleats made
 var _dots := []
 var _want := PackedFloat32Array()

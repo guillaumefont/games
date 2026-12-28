@@ -1,14 +1,18 @@
 class_name Stage
 extends Node3D
-## The workshop: one long counter with three places (bowl, board, pedestal), customers and the camera.
+## Two sets, one shown at a time, and the camera: the factory seen from above, and the close view of a
+## workshop, a long counter with a place for the bowl, the board, the squishy to decorate, the wax and the
+## customer. dress() gives the close view the colours and the machine of the workshop one is in.
 
-const X := {"bowl": 0.0, "table": 9.0, "press": 18.0, "home": 18.0}
+const X := {"bowl": 0.0, "table": 9.0, "press": 18.0, "home": 18.0, "deco": 27.0, "wax": 36.0, "floor": 0.0}
 ## p: camera, l: what it looks at, w and h: what must fit in the free part of the screen.
 const VIEWS := {
 	"bowl": {"p": Vector3(0, 5.6, 4.4), "l": Vector3(0, .45, 0), "w": 3.9, "h": 3.4},
 	"table": {"p": Vector3(0, 6.6, 3.5), "l": Vector3(0, .1, 0), "w": 4.5, "h": 4.3},
 	"deco": {"p": Vector3(0, 3, 6.2), "l": Vector3(0, .65, 0), "w": 3.5, "h": 2.9},
 	"press": {"p": Vector3(0, 2.6, 6.8), "l": Vector3(0, 1.45, 0), "w": 4.0, "h": 4.1},
+	"wax": {"p": Vector3(0, 4.6, 6.6), "l": Vector3(0, 1.25, 0), "w": 4.6, "h": 4.4},
+	"floor": {"p": Vector3(0, 41, 33.75), "l": Vector3(0, 0, .75), "w": 15.6, "h": 18.6},
 	"home": {"p": Vector3(0, 1.9, 7), "l": Vector3(0, 1, 0), "w": 3.9, "h": 3.0},
 }
 const FOLK := [["12bdb5", "7a3b1f", "ffd9b8", "bun"], ["ffe45c", "2a1720", "c98a5e", "curls"], ["ef4d7f", "f0b040", "ffe2c8", "bob"],
@@ -22,6 +26,16 @@ var px := 100.0               # screen points per unit at the place looked at
 var cy := 300.0               # screen height of that place
 var jump := true
 var client: Node3D
+var close := Node3D.new()      # the close view: whatever is worked on is added here
+var floor_set := Node3D.new()  # the factory, the character and the customers
+var factory := Factory.new()
+var on_floor := false
+var near := ""                 # floor: the workshop the camera flies to
+var _wall: StandardMaterial3D
+var _counter: StandardMaterial3D
+var _machine: Node3D
+var _dressed := "-"
+var _env: Environment
 var _eyes := []
 var _sun := DirectionalLight3D.new()
 
@@ -45,7 +59,8 @@ static func environment(ambient: float) -> Environment:
 
 func _ready() -> void:
 	var we := WorldEnvironment.new()
-	we.environment = environment(.5)
+	_env = environment(.5)
+	we.environment = _env
 	add_child(we)
 	_sun.light_color = Color("fff4e6")
 	_sun.light_energy = .5
@@ -54,20 +69,54 @@ func _ready() -> void:
 	_sun.shadow_opacity = .55
 	_sun.shadow_normal_bias = 2.0
 	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	_sun.directional_shadow_max_distance = 14
-	_sun.look_at_from_position(Vector3(-3, 7, 4), Vector3.ZERO)
 	add_child(_sun)
+	add_child(close)
+	floor_set.add_child(factory)
+	add_child(floor_set)
+	show_floor(false)
 	add_child(cam)
 	cam.projection = Camera3D.PROJECTION_FRUSTUM
 	cam.near = .5
-	cam.far = 60
+	cam.far = 120
 	_room()
+
+
+func show_floor(on: bool) -> void:
+	on_floor = on
+	close.visible = not on
+	floor_set.visible = on
+	jump = true
+	near = ""
+	_env.background_color = Color("ff8fc4") if on else Color("ff9bca")
+	_env.ambient_light_energy = .62 if on else .5
+	_sun.directional_shadow_max_distance = 90 if on else 14
+	_sun.look_at_from_position(Vector3(-5, 12, 7) if on else Vector3(-3, 7, 4), Vector3.ZERO)
+
+
+## The close view of a workshop ("" for the shop): its colours, its machine in the back.
+func dress(id: String) -> void:
+	if id == _dressed:
+		return
+	_dressed = id
+	if _machine:
+		_machine.queue_free()
+		_machine = null
+	var c := Color(Factory.shop(id).floor) if id else Color("ffa0cf")
+	_wall.albedo_color = c.lerp(Color.WHITE, .1)
+	_counter.albedo_color = Color("8f6be6") if id in ["", "vats", "mixer", "charms", "dumplings"] else Color("e0609a")
+	if id == "" or id == "wax":
+		return
+	_machine = Factory.machine(id)
+	var back: bool = id in ["glitter", "charms", "moulds"]
+	_machine.position = Vector3(X[{"dumplings": "table", "charms": "deco"}.get(id, "bowl")], 0, -3.1)
+	_machine.rotation.y = 0.0 if back else PI / 2 if id == "dumplings" else -PI / 2
+	close.add_child(_machine)
 
 
 func _box(size: Vector3, m: Material, at: Vector3) -> void:
 	var b := BoxMesh.new()
 	b.size = size
-	add_child(Looks.node(b, m, at))
+	close.add_child(Looks.node(b, m, at))
 
 
 func _tiles() -> StandardMaterial3D:
@@ -77,13 +126,13 @@ func _tiles() -> StandardMaterial3D:
 		return clampf(.5 - (Vector2(maxf(q.x, 0), maxf(q.y, 0)).length() + minf(maxf(q.x, q.y), 0) - c), 0, 1)
 	for y in 128:
 		for x in 128:
-			var c := Color("ffb0d6").lerp(Color("ff93c6"), inside.call(x, y, Rect2(4, 4, 120, 120), 14))
-			im.set_pixel(x, y, c.lerp(Color("ffa3d0"), inside.call(x, y, Rect2(10, 9, 108, 40), 12)))
+			var c := Color("ffffff").lerp(Color("eedbe6"), inside.call(x, y, Rect2(4, 4, 120, 120), 14))
+			im.set_pixel(x, y, c.lerp(Color("f8ecf2"), inside.call(x, y, Rect2(10, 9, 108, 40), 12)))
 	im.generate_mipmaps()
 	var m := Looks.plain(Color.WHITE, .5)
 	m.albedo_texture = ImageTexture.create_from_image(im)
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	m.uv1_scale = Vector3(60, 12, 1)
+	m.uv1_scale = Vector3(80, 12, 1)
 	return m
 
 
@@ -98,11 +147,13 @@ static func _cylinder(top: float, bottom: float, h: float, sides := 64) -> Cylin
 
 
 func _room() -> void:
-	_box(Vector3(60, 1, 11), Looks.plain(Color("8f6be6"), .55), Vector3(9, -.5, 1.5))
-	_box(Vector3(60, .22, .3), Looks.plain(Color("ffe45c"), .4), Vector3(9, -.1, 7.1))
+	_counter = Looks.plain(Color("8f6be6"), .55)
+	_box(Vector3(80, 1, 11), _counter, Vector3(18, -.5, 1.5))
+	_box(Vector3(80, .22, .3), Looks.plain(Color("ffe45c"), .4), Vector3(18, -.1, 7.1))
 	var wall := QuadMesh.new()
-	wall.size = Vector2(60, 12)
-	add_child(Looks.node(wall, _tiles(), Vector3(9, 4.4, -4.2)))
+	wall.size = Vector2(80, 12)
+	_wall = _tiles()
+	close.add_child(Looks.node(wall, _wall, Vector3(18, 4.4, -4.2)))
 	# shelves of slime jars
 	var hexes := Rules.COLORS.keys()
 	for part in 2:
@@ -116,14 +167,14 @@ func _room() -> void:
 		for i in 66:
 			mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(-5 + (i % 33) * .86 + (rng.randf() - .5) * .1, (2.5 if i < 33 else 4.25) + (.73 if part else .36), -3.7)))
 			var c := (Color.WHITE if i % 2 else Color("ffe45c")) if part else Rules.color(hexes[(i * 5 + (i >> 3)) % 7])
-			mm.set_instance_color(i, c.srgb_to_linear())
+			mm.set_instance_color(i, c)
 		var m := Looks.plain(Color.WHITE, .4 if part else .15)
 		m.vertex_color_use_as_albedo = true
 		var o := MultiMeshInstance3D.new()
 		o.multimesh = mm
 		o.material_override = m
 		o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(o)
+		close.add_child(o)
 	for y in [2.5, 4.25]:
 		_box(Vector3(60, .12, .9), Looks.plain(Color.WHITE, .5), Vector3(9, y, -3.75))
 	# the bowl: a profile turned round
@@ -142,13 +193,22 @@ func _room() -> void:
 			p.append(r * maxf(0, line[j].x) + Vector3(0, line[j].y, 0))
 			n.append((r * -t.y + Vector3(0, t.x, 0)).normalized())
 	var bm := Looks.plain(Color("f3e8f0"), .25)
-	add_child(Looks.node(Looks.build(p, n, Shapes.indices(64, line.size() - 1)), bm, Vector3(X.bowl, 0, 0), true))
+	close.add_child(Looks.node(Looks.build(p, n, Shapes.indices(64, line.size() - 1)), bm, Vector3(X.bowl, 0, 0), true))
 	# rolling board and pedestal
-	add_child(Looks.node(_cylinder(2.15, 2.15, .12), Looks.plain(Color("d99f5c"), .7), Vector3(X.table, .06, 0), true))
-	add_child(Looks.node(_cylinder(1.7, 1.85, .3), Looks.plain(Color("eee2ec"), .35), Vector3(X.press, .15, 0), true))
-	var ring := Looks.node(Looks.arc(1.72, .06, 0, TAU, 64), Looks.plain(Color("ffe45c"), .35), Vector3(X.press, .28, 0))
-	ring.rotation.x = PI / 2
-	add_child(ring)
+	close.add_child(Looks.node(_cylinder(2.15, 2.15, .12), Looks.plain(Color("d99f5c"), .7), Vector3(X.table, .06, 0), true))
+	for x in [X.press, X.deco]:
+		close.add_child(Looks.node(_cylinder(1.7, 1.85, .3), Looks.plain(Color("eee2ec"), .35), Vector3(x, .15, 0), true))
+		var ring := Looks.node(Looks.arc(1.72, .06, 0, TAU, 64), Looks.plain(Color("ffe45c"), .35), Vector3(x, .28, 0))
+		ring.rotation.x = PI / 2
+		close.add_child(ring)
+	# the pot of melted wax
+	var pot := _cylinder(1.95, 1.6, 1.0)
+	pot.cap_top = false
+	close.add_child(Looks.node(pot, Looks.plain(Color("8d6bf0"), .3), Vector3(X.wax, .5, 0), true))
+	close.add_child(Looks.node(_cylinder(1.86, 1.86, .06), Looks.plain(Color("f3dcae"), .08), Vector3(X.wax, .96, 0)))
+	var lip := Looks.node(Looks.arc(1.95, .11, 0, TAU, 64), Looks.plain(Color("ffe45c"), .3), Vector3(X.wax, 1.0, 0), true)
+	lip.rotation.x = PI / 2
+	close.add_child(lip)
 
 
 ## A round wooden-peg customer. i < 0: nobody.
@@ -162,7 +222,7 @@ func set_client(i: int) -> void:
 	_eyes = client.get_meta("eyes")
 	client.position = Vector3(X.press, 1.15, -2.1)
 	client.scale = Vector3.ONE * 1.15
-	add_child(client)
+	close.add_child(client)
 
 
 ## look: clothes, hair, skin, hair style.
@@ -220,7 +280,11 @@ func animate_client(now: float, joy: float) -> void:
 ## Keeps the place in the part of the screen the panels leave free (from top to bottom).
 func frame(view: String, screen: Vector2, top: float, bottom: float, dt: float) -> void:
 	var v: Dictionary = VIEWS[view]
-	var at := Vector3(X.table if view == "deco" else X[view], 0, 0)
+	var at := Vector3(X[view], 0, 0)
+	if view == "floor" and near:
+		var s := Factory.shop(near)
+		at = Vector3(s.at.x, 0, s.at.y)
+		v = {"p": Vector3(0, 13, 10.7), "l": Vector3(0, .8, 0), "w": 4.6, "h": 4.6}
 	var k := 1.0 if jump else 1 - exp(-dt * 7)
 	jump = false
 	eye = eye.lerp(at + v.p, k)
@@ -231,6 +295,13 @@ func frame(view: String, screen: Vector2, top: float, bottom: float, dt: float) 
 	# the lens is shifted rather than the camera turned, so the place stays straight
 	cam.size = cam.near * screen.y / px / eye.distance_to(look)
 	cam.frustum_offset = Vector2(0, (cy - screen.y / 2) / screen.y * cam.size)
+
+
+## Where a point of the world is on the screen.
+func spot(p: Vector3, screen: Vector2) -> Vector2:
+	var v := cam.global_transform.affine_inverse() * p
+	var k := eye.distance_to(look) / -v.z * px
+	return Vector2(screen.x / 2 + v.x * k, cy - v.y * k)
 
 
 ## The ray under a point of the screen: [from, direction].

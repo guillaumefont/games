@@ -76,6 +76,12 @@ func _make() -> void:
 		b = PackedFloat32Array()
 		for i in 4: _hiss(b, randf_range(1800, 3500), 2, .05, 1.0, randf() * .07)
 		_tone(b, 220, 120, .05, .2); _add("crack", b)
+	b = PackedFloat32Array(); _hiss(b, 380, 4, 1.1, .5, 0, 760); _tone(b, 120, 210, .9, .12); _add("pour", b)
+	for v in 3:
+		b = PackedFloat32Array(); _tone(b, 420 + v * 90, 1100 + v * 120, .06, .16); _add("bubble", b)
+	b = PackedFloat32Array(); _tone(b, 210, 150, .05, .14, true); _add("step", b)
+	b = PackedFloat32Array(); _tone(b, 1318, 1318, .5, .12); _tone(b, 1046, 1046, .7, .12, false, .16); _add("bell", b)
+	b = PackedFloat32Array(); _hiss(b, 2400, 2, .12, .3, 0, 1200); _add("page", b)
 	b = PackedFloat32Array(); _hiss(b, 800, 3, .3, .3, 0, 350); _add("unsquish", b)
 	b = PackedFloat32Array()
 	for i in 9: _tone(b, randf_range(2200, 4400), 2000, .04, .07, true, i * .03)

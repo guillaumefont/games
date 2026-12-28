@@ -7,6 +7,7 @@ var at := PackedVector4Array()
 var towards := PackedVector4Array()
 var held := [false, false, false, false]
 var depth := [0.0, 0.0, 0.0, 0.0]
+var pull := [0.0, 0.0, 0.0, 0.0]  # slime that sticks to the finger as it leaves: how high it still goes
 var goal := [0.0, 0.0, 0.0, 0.0]
 var rise := 1.1                 # how slowly it comes back
 var mats: Array[ShaderMaterial] = []
@@ -40,6 +41,7 @@ func press(p: Vector3, n: Vector3, wide := .42, deep := .55) -> int:
 	at[i] = Vector4(p.x, p.y, p.z, depth[i])
 	towards[i] = Vector4(-n.x, -n.y, -n.z, wide)
 	held[i] = true
+	pull[i] = 0.0
 	goal[i] = deep
 	_still = false
 	return i
@@ -59,6 +61,13 @@ func release(i: int) -> void:
 		_vs += .6 * depth[i]
 
 
+## The finger leaves and the slime sticks to it: a peak that falls back.
+func stretch(i: int, high: float) -> void:
+	release(i)
+	pull[i] = high
+	_still = false
+
+
 func bounce(v := 2.0) -> void:
 	_vs -= v
 	_still = false
@@ -76,10 +85,16 @@ func update(dt: float) -> void:
 	for i in 4:
 		if held[i]:
 			depth[i] += (goal[i] - depth[i]) * (1 - exp(-dt * 11))
+		elif pull[i] > 0:
+			depth[i] = move_toward(depth[i], -pull[i], dt * 4.5)
+			if depth[i] == -pull[i]:
+				pull[i] = 0.0
+		elif depth[i] < 0:
+			depth[i] = minf(0, depth[i] + dt * (.1 - depth[i] * 5))
 		else:
 			depth[i] = maxf(0, depth[i] - dt * (.12 + depth[i] * 1.6) / rise)
 		at[i].w = depth[i]
-		moving = moving or held[i] or depth[i] > 0
+		moving = moving or held[i] or depth[i] != 0
 	var n := maxi(1, ceili(dt / .012))
 	var h := dt / n
 	for k in n:

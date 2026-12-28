@@ -1,6 +1,6 @@
 extends SceneTree
-## Plays the real scene with a finger: a whole rush of slime pots, then a rich dumpling in casual mode,
-## the wax, the shelf, the clock running out, the phone's vibration.
+## Plays the real scene with a finger: a whole rush of slime pots made by walking from workshop to workshop,
+## then a rich dumpling in casual mode, the wax, the shelf, the clock running out, the phone's vibration.
 
 var fails := 0
 var g: Game
@@ -46,10 +46,29 @@ func rub(c: Vector2, done: Callable) -> void:
 
 ## Where a point of the world is on the screen.
 func on_screen(p: Vector3) -> Vector2:
-	var s := g.stage
-	var v := s.cam.global_transform.affine_inverse() * p
-	var k := s.eye.distance_to(s.look) / -v.z * s.px
-	return Vector2(root.get_visible_rect().size.x / 2 + v.x * k, s.cy - v.y * k)
+	return g.stage.spot(p, root.get_visible_rect().size)
+
+
+## Lets time go until something is true.
+func until(done: Callable, most := 12.0) -> bool:
+	for i in int(most / .04):
+		if done.call():
+			await process_frame
+			return true
+		g.tick(.04)
+	await process_frame
+	return done.call()
+
+
+## Touches a workshop on the factory floor and waits to be in it.
+func walk_to(id: String) -> void:
+	if g.view != "floor":
+		await press("hall")
+		await until(func(): return g.view == "floor" and g._swap <= 0)
+	var s := Factory.shop(id)
+	finger(on_screen(Vector3(s.at.x, .7, s.at.y)), true)
+	finger(Vector2.ZERO, false)
+	check(await until(func(): return g.view == ("press" if id == "counter" else id) and g._swap <= 0), "walks to " + id)
 
 
 func press(key: String) -> void:
@@ -102,26 +121,46 @@ func _initialize() -> void:
 	await press("version")
 	check(g.hud._toast.visible, "tapping it answers")
 
+	# the hall
+	var worst := 0.0
+	for x in Factory.SHOPS + [Factory.shop("counter")]:
+		for y in Factory.SHOPS + [Factory.shop("counter")]:
+			var way := Factory.way(x.stand, y.stand)
+			for i in way.size() - 1:
+				var q := Geometry3D.get_closest_point_to_segment(Factory.RUG, way[i], way[i + 1])
+				worst = maxf(worst, 1.65 - q.distance_to(Factory.RUG))
+	check(worst <= 0, "every way goes round the emblem")
+	check(Factory.SHOPS.all(func(x): return Factory.at(Vector3(x.at.x, 0, x.at.y)) == x.id), "every workshop can be touched")
+
 	# a whole rush
 	g.hud.map()
 	g.hud.brief(0)
 	g.rush(0)
 	await run(.5)
-	check(g.active.size() == 3 and g.table == null, "rush 1: three orders, only the bowl")
+	check(g.view == "floor" and g.active.is_empty() and g.left == g.total, "rush 1 starts on the factory floor, the clock waits")
+	check(g.refusal("dumplings") != "" and g.refusal("colors") != "", "closed workshops, and colours without slime, are refused")
+	check(await until(func(): return g.shop.reader() != {}), "a customer leafs through the catalogue")
+	check(await until(func(): return g.active.size() == 1), "then orders")
+	check(await until(func(): return g.active.size() == 3), "three customers in the shop")
 	for k in 3:
-		for step in 8:
+		await until(func(): return g.order() != null)
+		for step in 14:
+			if g.view == "press":
+				break
+			if g.view == "floor":
+				await walk_to(g.next_shop())
+				continue
 			var h := g.hud.hint_for(g.order())
 			if h == "":
 				await rub(on_screen(g.bowl.global_position), func(): return g.bowl.mix >= 1)
 			else:
 				await press(h)
-			if g.view == "press":
-				break
+				await until(func(): return g._swap <= 0 and not g.me.walking() and not g.bowl.pouring())
 		check(g.view == "press", "pot %d reaches the customer" % (k + 1))
 		await run(.8)
 		await squeeze(on_screen(g.pet.global_position + Vector3(0, .1, 0)), .4)
-		await run(1.4)
-	check(g.over and g.save.rush == 1 and int(g.save.stars[0]) == 3, "rush 1 won with 3 stars")
+		await run(2)
+	check(g.over and g.save.rush == 1 and int(g.save.stars[0]) == 3, "rush 1 won with 3 stars, %d s left of %d" % [g.left, g.total])
 	check(g.save.is_new == ["clear"], "the transparent base is won")
 	var saved = JSON.parse_string(FileAccess.get_file_as_string(path))
 	check(saved is Dictionary and int(saved.rush) == 1, "and saved")
@@ -133,17 +172,28 @@ func _initialize() -> void:
 	g.casual()
 	await run(.5)
 	check(g.colors().size() == Rules.COLORS.size() and g.has("wax") and g.table != null, "casual opens every option")
-	for b in ["base_clear", "color_orange", "glitter", "beads"]:
-		await press(b)
+	check(["glitter", "charms", "dumplings", "wax"].all(func(i): return g._built.has(i)), "and their workshops")
+	await walk_to("vats")
+	await press("base_clear")
+	await run(1.2)
+	await walk_to("colors")
+	await press("color_orange")
+	await run(1.2)
+	await walk_to("mixer")
 	await rub(on_screen(g.bowl.global_position), func(): return g.bowl.mix >= 1)
-	await press("reserve")
-	await press("tab_table")
-	await run(1)
+	check(g.bowl.mix == 1, "mixed with the finger")
+	await walk_to("glitter")
+	await press("glitter")
+	await press("beads")
+	await rub(on_screen(g.bowl.global_position), func(): return g.bowl.spread >= 1)
+	check(g.bowl.spread == 1, "the bits go in")
+	await walk_to("dumplings")
 	await press("type_mini")
 	await press("skin_clear")
 	await rub(on_screen(g.table.global_position), func(): return g.table.stage == "fill")
 	check(g.table.stage == "fill", "the dough is rolled")
 	await press("stock_0")
+	check(g.stock.size() == 1 and g.bowl.fill.base == null, "the slime of the tray becomes a filling")
 	var pour: Button = g.hud._marks.pour
 	pour.button_down.emit()
 	await run(1.65)
@@ -158,14 +208,17 @@ func _initialize() -> void:
 		slide(on_screen(d.global_position))
 	finger(Vector2.ZERO, false)
 	await run(1.5)
-	check(g.table.stage == "deco", "pleated shut")
+	check(g.piece != null and g.table.stage == "skin", "pleated shut, on the tray")
+	await walk_to("charms")
 	for i in 5:
-		var p := on_screen(g.table.sq.global_position + Vector3(-.3 + i * .15, .2, .4))
+		var p := on_screen(g.piece.global_position + Vector3(-.3 + i * .15, .2, .4))
 		await squeeze(p, .1)
-	check(g.table.sq.spec.strass.size() == 5, "five rhinestones")
+	check(g.piece.spec.strass.size() == 5, "five rhinestones")
+	await walk_to("wax")
 	await press("wax")
-	check(g.table.sq.wax_on, "waxed")
-	await press("serve")
+	await run(1.7)
+	check(g.piece.wax_on, "waxed")
+	await walk_to("counter")
 	await run(1)
 	check(g.view == "press" and g.pet.wax_on, "on the pedestal, wax whole")
 	await squeeze(on_screen(g.pet.global_position), 2.5)
@@ -181,7 +234,7 @@ func _initialize() -> void:
 	# wrong orders and time
 	g.save.rush = 9
 	g.rush(9)
-	await run(.2)
+	await until(func(): return g.active.size() == 3)
 	var wrong := Squishy.new(Game.plain({"base": "butter", "color": "rouge" if g.active[0].fill.color != "rouge" else "rose"}, "pot"))
 	if not g.active.any(func(o): return Rules.matches(wrong.spec, o)):
 		check(not g.serve(wrong), "a wrong squishy is refused")

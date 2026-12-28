@@ -84,6 +84,24 @@ static func won_by(n: int) -> Array:
 	return OPTIONS.filter(func(o): return o.rush == n) if n > 0 else []
 
 
+## The workshops open after `rush` rushes, or all of them: {id: true}.
+static func open_shops(rush: int, all := false) -> Dictionary:
+	var out := {}
+	for s in Factory.SHOPS:
+		if s.needs != null and (s.needs == "" or all or is_open(s.needs, rush)):
+			out[s.id] = true
+	return out
+
+
+## What the closed workshops say: the rush that opens them.
+static func shop_labels() -> Dictionary:
+	var out := {}
+	for s in Factory.SHOPS:
+		if s.needs:
+			out[s.id] = "Rush %d" % option(s.needs).rush
+	return out
+
+
 static func color(id: String) -> Color:
 	return Color(COLORS[id].hex)
 

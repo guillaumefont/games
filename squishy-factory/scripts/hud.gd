@@ -18,8 +18,12 @@ var _clock: ColorRect
 var _clock_text: Label
 var _count: Label
 var _fold: Button
+var _keep: Button
 var _marks := {}                # hint name -> button
 var _pulse: Control
+var _blink: ColorRect           # hides the change of set
+var _bubble: PanelContainer     # what a customer looks at in the catalogue
+var _bubble_pic: TextureRect
 var _back: Callable
 var _time := 0.0
 
@@ -36,6 +40,16 @@ func _ready() -> void:
 	_toast.visible = false
 	_toast.z_index = 5
 	_root.add_child(_toast)
+	_bubble_pic = Ui.image(null, 58)
+	_bubble = Ui.panel(Color.WHITE, 20, Vector4(5, 5, 5, 5), _bubble_pic)
+	_bubble.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bubble.visible = false
+	_root.add_child(_bubble)
+	_blink = ColorRect.new()
+	_blink.color = Color(Ui.PINK, 0)
+	_blink.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_blink.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_blink)
 	get_viewport().size_changed.connect(_lay_out)
 
 
@@ -117,7 +131,31 @@ func toast(t: String, good := false, time := 1.7) -> void:
 	_toast_t = time
 
 
+func blink(v: float) -> void:
+	_blink.color.a = clampf(v * 1.4, 0, 1)
+
+
+## Over whoever leafs through the catalogue: pictures go by, then the one they choose.
+func _think() -> void:
+	var f := game.shop.reader() if game.view == "floor" and not covered() and _sheet == null else {}
+	_bubble.visible = not f.is_empty()
+	if f.is_empty():
+		return
+	var chosen: bool = f.order != null and f.t > Shop.READ * .68
+	if chosen:
+		_bubble_pic.texture = game.pics.of(Rules.spec_of(f.order))
+	else:
+		var ids := Rules.OPTIONS.filter(func(o): return o.group != "Couleurs" and game.has(o.id))
+		_bubble_pic.texture = game.pics.of(_sample(ids[(int(f.t / .5) + f.look) % ids.size()].id))
+	var st: StyleBoxFlat = _bubble.get_theme_stylebox("panel")
+	st.bg_color = Ui.YELLOW if chosen else Color.WHITE
+	_bubble.reset_size()
+	var p := game.stage.spot(f.w.position + Vector3(0, 2.0, 0), _root.size)
+	_bubble.position = Vector2(clampf(p.x - _bubble.size.x / 2, 6, _root.size.x - _bubble.size.x - 6), p.y - _bubble.size.y - 4)
+
+
 func tick() -> void:
+	_think()
 	var dt := get_process_delta_time()
 	_time += dt
 	if _toast.visible:
@@ -432,7 +470,8 @@ func reveal(news: Array) -> void:
 	var main := news.filter(func(o): return o.group != "Couleurs")
 	var cols := news.filter(func(o): return o.group == "Couleurs")
 	game.sfx.play("reveal")
-	var items := [Ui.text("Nouvelle option" if main else "Nouvelles couleurs")]
+	var opens := Factory.SHOPS.filter(func(x): return main and x.needs == main[0].id)
+	var items := [Ui.text("L'atelier %s ouvre !" % opens[0].name if opens else "Nouvelle option" if main else "Nouvelles couleurs", 20 if opens else 16)]
 	if main:
 		items += [_picture(main[0], 190), Ui.text(main[0].name, 30, Ui.INK, true), Ui.text(main[0].tip, 16, Ui.INK, false, true)]
 	if cols:
@@ -538,6 +577,11 @@ func orders(served_ := false) -> void:
 				dock(), 3.0 if on else 0.0)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_orders.add_child(b)
+	for i in 3 - game.active.size():   # a card keeps its size while the shop fills
+		var gap := Control.new()
+		gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_orders.add_child(gap)
 	_lay_out()
 
 
@@ -562,16 +606,19 @@ func gauge() -> void:
 		return
 	var t := game.table
 	var v := 0.0
-	if game.view == "bowl":
-		v = game.bowl.mix
-	elif t.stage == "roll":
-		v = t.dough.roll
-	elif t.stage == "fill":
-		v = t.amount / 1.1
-		if _fold and _fold.disabled and t.amount > Rules.FILL - Rules.FILL_GOOD:
-			Ui.off(_fold, false)
-	elif t.stage == "fold":
-		v = float(t.done) / t.dough.n
+	match game.place():
+		"bowl":
+			v = game.bowl.spread if game.view == "glitter" else game.bowl.mix
+			if _keep and _keep.disabled and game.bowl.usable():
+				Ui.off(_keep, false)
+		"table":
+			match t.stage:
+				"roll": v = t.dough.roll
+				"fill":
+					v = t.amount / 1.1
+					if _fold and _fold.disabled and t.amount > Rules.FILL - Rules.FILL_GOOD:
+						Ui.off(_fold, false)
+				"fold": v = float(t.done) / t.dough.n
 	_gauge.material.set_shader_parameter("value", v)
 
 
@@ -583,6 +630,7 @@ func dock() -> void:
 		c.queue_free()
 	_gauge = null
 	_fold = null
+	_keep = null
 	_marks = {}
 	_pulse = null
 	var items := []
@@ -590,27 +638,46 @@ func dock() -> void:
 		var o = game.order()
 		if o:
 			items.append(Ui.flow(5, Rules.words(o).map(func(w): return Ui.tag(w))))
-		if game.table:
-			items.append(_tabs())
 	match game.view:
-		"bowl": items += _bowl_dock()
-		"table": items += _table_dock()
+		"floor": items += _floor_dock()
+		"vats": items += _vats_dock()
+		"colors": items += _colors_dock()
+		"mixer": items += _mixer_dock()
+		"glitter": items += _glitter_dock()
+		"dumplings": items += _dumpling_dock()
+		"charms": items += _charms_dock()
+		"wax": items += _wax_dock()
 		"press": items += _press_dock()
 	for i in items:
 		_dock_box.add_child(i)
 	gauge()
 	_hint()
 	_lay_out()
+	_lay_out.call_deferred()
 
 
-func _tabs() -> Control:
-	var row := Ui.hbox(6)
-	for t in [["bowl", "Slime"], ["table", "Dumpling"]]:
-		var on: bool = game.view == t[0]
-		var b := Ui.press(Ui.text(t[1], 16, Color.WHITE if on else Ui.INK), Ui.INK if on else Ui.SOFT, 14, Vector4(8, 4, 8, 4), _tapped(game.go.bind(t[0])))
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(_mark("tab_" + t[0], Ui.least(b, Vector2(0, 42))))
-	return Ui.panel(Ui.SOFT, 18, Vector4(4, 4, 4, 4), row)
+## The name on the button that leads to a workshop.
+func _to(id: String) -> String:
+	if id == "counter":
+		return "Servir" if game.mode == "rush" else "Terminer"
+	return "Vers " + Factory.shop(id).name
+
+
+## The last row of a workshop: throw away, back to the hall, or straight to the next workshop.
+func _ways(bin := false) -> Control:
+	var next := game.next_shop()
+	var here: bool = next == game.view or next == "" or game.bowl.pouring() or game._dip >= 0
+	var row := Ui.hbox(8)
+	if bin:
+		var b := Ui.btn("Vider" if game.piece == null and game.view != "dumplings" else "Jeter", "s", game.throw_away, 16)
+		b.size_flags_stretch_ratio = .6
+		row.add_child(b)
+	var hall := Ui.btn("L'usine", "s", _tapped(game.leave), 16)
+	hall.size_flags_stretch_ratio = .7
+	row.add_child(_mark("hall", hall))
+	var go := Ui.btn("Suite" if here else _to(next), "", game.travel.bind(next), 16)
+	row.add_child(_mark("next", Ui.off(go, here)))
+	return row
 
 
 func _colors(on, do: Callable, prefix: String) -> Array:
@@ -619,38 +686,74 @@ func _colors(on, do: Callable, prefix: String) -> Array:
 		dock())))
 
 
-func _bowl_dock() -> Array:
-	var b := game.bowl
-	var f := b.fill
-	var say := "Verse une base" if f.base == null else "Ajoute une couleur" if f.color == null else "Malaxe le slime avec le doigt" if b.mix < 1 else "Le slime est prêt"
+func _floor_dock() -> Array:
+	var next := game.next_shop()
+	var say := ""
+	if game.going:
+		say = "En route vers : %s" % Factory.shop(game.going).name
+	elif next == "":
+		say = "Un client choisit dans le catalogue"
+	elif game.mode == "casual":
+		say = "Touche un atelier pour y aller"
+	else:
+		say = "Reviens au comptoir pour servir" if next == "counter" else "Touche l'atelier %s" % Factory.shop(next).name
+	var out := [Ui.text(say, 17)]
+	if game.mode == "casual" and game.going == "":
+		var row := Ui.hbox(8)
+		if game.piece or game.bowl.fill.base:
+			var b := Ui.btn("Vider le plateau", "s", game.throw_away, 16)
+			row.add_child(b)
+		row.add_child(_mark("next", Ui.btn(_to(next), "", game.travel.bind(next), 16)))
+		out.append(row)
+	return out
+
+
+func _vats_dock() -> Array:
+	var f := game.bowl.fill
 	var choices := []
 	for k in Rules.BASES:
 		if game.has(k):
-			choices.append(_mark("base_" + k, Ui.opt([Ui.text(Rules.BASES[k], 15)], f.base == k, func():
-				b.pour_base(k)
-				dock())))
+			choices.append(_mark("base_" + k, Ui.off(Ui.opt([Ui.text(Rules.BASES[k], 16)], f.base == k, func():
+				game.bowl.pour_base(k)
+				dock()), game.bowl.pouring(), 1)))
+	return [Ui.text("Quel slime on fait couler ?" if f.base == null else "Ça coule…" if game.bowl.pouring() else "Et voilà le slime"), Ui.flow(8, choices), _ways(f.base != null)]
+
+
+func _colors_dock() -> Array:
+	var f := game.bowl.fill
+	return [Ui.text("Verse une couleur" if f.color == null else "La couleur coule…" if game.bowl.pouring() else "Maintenant, il faut mélanger" if game.bowl.mix < 1 else "Belle couleur !"),
+		Ui.flow(8, _colors(f.color, func(c):
+			if not game.bowl.pouring():
+				game.bowl.pour_color(c), "color_")), _ways(true)]
+
+
+func _mixer_dock() -> Array:
+	var b := game.bowl
+	var out := [_bar("Étire et replie avec le doigt" if b.mix < 1 else "Bien mélangé")]
+	if b.mix < 1:
+		_keep = Ui.off(Ui.btn("Garder marbré", "y", _tapped(func():
+			b.kept = true
+			dock()), 16), b.mix < .5 or b.kept)
+		out.append(Ui.hbox(8, [_keep]))
+	out.append(_ways(true))
+	return out
+
+
+func _glitter_dock() -> Array:
+	var b := game.bowl
+	var choices := []
 	for k in ["glitter", "beads"]:
 		if game.has(k):
-			choices.append(_mark(k, Ui.off(Ui.opt([Ui.text("Billes" if k == "beads" else "Paillettes", 15)], f[k], func():
+			choices.append(_mark(k, Ui.opt([Ui.text("Billes" if k == "beads" else "Paillettes", 16)], b.fill[k], func():
 				b.toggle_bits(k)
-				dock()), f.base == null)))
-	var colors := Ui.flow(8, _colors(f.color, func(c):
-		if f.base == null:
-			toast("D'abord une base")
-		else:
-			b.pour_color(c), "color_"))
-	colors.modulate.a = .4 if f.base == null else 1.0
-	var empty := Ui.off(Ui.btn("Vider", "s", _tapped(func():
-		game.new_bowl()
-		dock()), 16), f.base == null)
-	empty.size_flags_stretch_ratio = .7
-	var row := Ui.hbox(8, [empty, _mark("pot", Ui.off(Ui.btn("Mettre en pot", "", game.pot_it, 16), b.mix < .5))])
-	if game.table:
-		row.add_child(_mark("reserve", Ui.off(Ui.btn("Réserve", "y", game.to_stock, 16), b.mix < .5)))
-	return [_bar(say) if b.ready_to_knead() else Ui.text(say), Ui.flow(8, choices), colors, row]
+				dock())))
+	var some: bool = b.fill.glitter or b.fill.beads
+	return [_bar("Malaxe pour les faire entrer" if b.spread < 1 else "Bien réparties") if some else Ui.text("Qu'est-ce qu'on saupoudre ?"), Ui.flow(8, choices), _ways(true)]
 
 
-func _table_dock() -> Array:
+func _dumpling_dock() -> Array:
+	if game.piece:
+		return [Ui.text("Ton dumpling est sur le plateau"), _ways(true)]
 	var t := game.table
 	var out := []
 	match t.stage:
@@ -666,22 +769,23 @@ func _table_dock() -> Array:
 					t.set_skin(null, true)
 					dock())))
 			out.append(Ui.flow(8, skins))
+			out.append(_ways())
 		"fill":
-			if game.stock.is_empty():
-				return [Ui.text("La réserve est vide"), Ui.hbox(8, [Ui.btn("Fabriquer du slime", "", _tapped(game.go.bind("bowl")), 16)])]
-			out.append(Ui.text("Choisis une garniture de la réserve" if t.fill == null else "Appuie longtemps, arrête-toi dans le jaune"))
+			var all := game.fillings()
+			if all.is_empty() and t.fill == null:
+				return [Ui.text("La pâte attend sa garniture : fabrique du slime"), _ways(true)]
+			out.append(Ui.text("Choisis une garniture" if t.fill == null else "Appuie longtemps, arrête-toi dans le jaune"))
 			var list := []
-			for i in game.stock.size():
-				var f: Dictionary = game.stock[i]
+			for i in all.size():
+				var f: Dictionary = all[i]
 				var bits := [Ui.dot(Rules.color(f.color), 26), Ui.text(Rules.BASES[f.base] + (" + paillettes" if f.glitter else "") + (" + billes" if f.beads else ""), 15)]
 				if game.mode == "rush":
-					var tag := Ui.tag(str(int(f.portions)), Ui.INK, 13)
+					var tag := Ui.tag(str(int(f.get("portions", 2))), Ui.INK, 13)
 					tag.get_child(0).add_theme_color_override("font_color", Color.WHITE)
 					bits.append(tag)
 				var on: bool = is_same(t.fill, f)
 				list.append(_mark("stock_%d" % i, Ui.off(Ui.opt(bits, on, func():
-					game.sfx.play("tap")
-					t.set_fill(f)
+					game.use_filling(i)
 					dock()), t.amount > .02 and not on)))
 			out.append(Ui.flow(8, list))
 			out.append(_bar(""))
@@ -696,60 +800,50 @@ func _table_dock() -> Array:
 				game.pouring = false
 				game.sfx.play("tap")
 				t.start_fold(), 16), t.amount <= .25)
-			out.append(Ui.hbox(8, [_mark("pour", pour), _mark("fold", _fold)]))
+			var hall := Ui.btn("L'usine", "s", _tapped(game.leave), 16)
+			hall.size_flags_stretch_ratio = .7
+			out.append(Ui.hbox(8, [hall, _mark("pour", pour), _mark("fold", _fold)]))
 		"fold":
 			out.append(_bar("Passe le doigt sur tous les points roses"))
-		"deco":
-			var s := t.sq
-			out.append(Ui.text("Touche le dumpling pour coller des strass (%d)" % s.spec.strass.size() if t.gem_tool else "Et voilà !"))
-			var tools := []
-			if game.has("strass"):
-				tools.append(Ui.opt([Ui.text("Strass", 15)], t.gem_tool, _tapped(func():
-					t.gem_tool = not t.gem_tool
-					dock())))
-				if s.spec.strass:
-					tools.append(Ui.opt([Ui.text("Tout enlever", 15)], false, _tapped(func():
-						s.clear_gems()
-						dock())))
-			if game.has("wax"):
-				tools.append(_mark("wax", Ui.opt([Ui.text("Croûte de cire", 15)], s.spec.wax, _wax)))
-			if tools:
-				out.append(Ui.flow(8, tools))
-			var bin := Ui.btn("Jeter", "s", func():
-				game.sfx.play("plop")
-				game.new_table()
-				dock(), 16)
-			bin.size_flags_stretch_ratio = .6
-			out.append(Ui.hbox(8, [bin, _mark("serve", Ui.btn("Servir" if game.mode == "rush" else "Terminé", "", func(): game.serve(t.sq), 16))]))
 	return out
 
 
-func _wax() -> void:
-	var t := game.table
-	if t.sq.spec.wax:
-		t.sq.remove_wax()
-		game.sfx.play("tap")
-	else:
-		t.sq.add_wax()
-		t.sq.soft.bounce(1.5)
-		t.gem_tool = false
-		game.sfx.play("plop")
-	dock()
+func _charms_dock() -> Array:
+	var s := game.piece
+	if s.spec.wax:
+		return [Ui.text("Sous la cire, on ne colle plus rien"), _ways(true)]
+	var tools := [Ui.opt([Ui.text("Coller", 15)], game.gem_tool, _tapped(func():
+		game.gem_tool = true
+		dock())), Ui.opt([Ui.text("Presser", 15)], not game.gem_tool, _tapped(func():
+		game.gem_tool = false
+		dock()))]
+	if s.spec.strass:
+		tools.append(Ui.opt([Ui.text("Tout enlever", 15)], false, _tapped(func():
+			s.clear_gems()
+			dock())))
+	return [Ui.text("Touche le dumpling pour coller des strass (%d)" % s.spec.strass.size()), Ui.flow(8, tools), _ways()]
+
+
+func _wax_dock() -> Array:
+	var on: bool = game.piece.spec.wax
+	return [Ui.text("La croûte craquera quand on le pressera" if on else "Plonge-le dans la cire fondue"),
+		Ui.hbox(8, [_mark("wax", Ui.off(Ui.btn("Enlever la cire" if on else "Plonger", "s" if on else "y", game.dip, 16), game._dip >= 0))]), _ways()]
 
 
 func _press_dock() -> Array:
 	if game.mode == "rush":
 		return [Ui.text("Appuie fort pour craquer la cire !" if game.pet and game.pet.wax_on else "Presse-le bien pour le client !")]
-	var again := Ui.btn("En faire un autre", "s", _tapped(func():
-		game.set_pet(null)
-		game.go("bowl")), 16)
+	var again := Ui.btn("L'usine", "s", _tapped(func():
+		game.on_shelf = -1
+		game.leave()), 16)
 	var other: Button
 	if game.on_shelf >= 0:
 		other = Ui.btn("Retirer", "s", _tapped(func():
 			game.save.shelf.remove_at(game.on_shelf)
 			game.store()
+			game.on_shelf = -1
 			game.set_pet(null)
-			game.go("bowl")
+			game.leave()
 			shelf()), 16)
 	else:
 		other = Ui.btn("Garder", "", game.keep, 16)
@@ -758,40 +852,34 @@ func _press_dock() -> Array:
 
 # ---- what to touch next, for the chosen order ----
 
-func _slime_hint(o: Dictionary) -> String:
-	var b := game.bowl.fill
-	var g: Dictionary = o.fill
-	if b.base != g.base:
-		return "base_" + g.base
-	if b.color == null or (g.color != null and b.color != g.color):
-		return "color_" + (g.color if g.color != null else "rose")
-	for k in ["glitter", "beads"]:
-		if b[k] != g[k]:
-			return k
-	return "" if game.bowl.mix < 1 else "pot" if o.type == "pot" else "reserve"
-
-
 func hint_for(o: Dictionary) -> String:
+	var next := game.next_shop()
+	if game.view == "floor":
+		return ""
+	if next != game.view:
+		return "next"
 	var t := game.table
-	if o.type == "pot":
-		return _slime_hint(o) if game.view == "bowl" else "tab_bowl"
-	if t.stage == "deco":
-		if game.view != "table":
-			return "tab_table"
-		if o.wax and not t.sq.spec.wax and (not o.strass or t.sq.spec.strass.size() >= Rules.STRASS_MIN):
-			return "wax"
-		return "serve" if Rules.matches(t.sq.spec, o) else ""
-	var s := -1
-	for i in game.stock.size():
-		if s < 0 and Rules.fill_fits(game.stock[i], o):
-			s = i
-	if s < 0:
-		return _slime_hint(o) if game.view == "bowl" else "tab_bowl"
-	if game.view == "bowl":
-		return "tab_table"
-	match t.stage:
-		"skin": return "type_" + o.type if t.type != o.type else "skin_clear" if o.skin.clear else "skin_" + o.skin.color
-		"fill": return "stock_%d" % s if not is_same(t.fill, game.stock[s]) and t.amount < .02 else "fold" if t.amount > Rules.FILL - Rules.FILL_GOOD else "pour"
+	var g: Dictionary = o.fill
+	match game.view:
+		"vats": return "base_" + g.base
+		"colors": return "color_" + (g.color if g.color != null else "rose")
+		"glitter":
+			for k in ["glitter", "beads"]:
+				if game.bowl.fill[k] != g[k]:
+					return k
+		"wax": return "wax"
+		"dumplings":
+			match t.stage:
+				"skin": return "type_" + o.type if t.type != o.type else "skin_clear" if o.skin.clear else "skin_" + o.skin.color
+				"fill":
+					if t.amount > Rules.FILL - Rules.FILL_GOOD:
+						return "fold"
+					if t.fill and (t.amount > .02 or Rules.fill_fits(t.fill, o)):
+						return "pour"
+					var all := game.fillings()
+					for i in all.size():
+						if Rules.fill_fits(all[i], o):
+							return "stock_%d" % i
 	return ""
 
 

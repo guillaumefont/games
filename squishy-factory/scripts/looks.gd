@@ -101,7 +101,7 @@ static func _gem() -> ArrayMesh:
 			for v in tri:
 				p.append(v)
 				n.append(f)
-		_geo.gem = build(p, n)
+		_geo.gem = build(p, n, PackedInt32Array(range(p.size())))
 	return _geo.gem
 
 

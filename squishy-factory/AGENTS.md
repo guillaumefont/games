@@ -12,11 +12,11 @@ Godot comme le reste"). The Godot game is the real one; `web/` is kept as a refe
   what no rush gave yet ("que ma fille puisse en casual essayer plein de recettes").
 - **A mini squishy is a shape**, not something hidden inside another squishy.
 - **The wax crust** cracks the first time the squishy is squeezed.
-- **Next: a factory floor** (Guillaume, 2026-12-28). Customers come into the shop, leaf through the catalogue and order; a
-  character walks from station to station to make the squishy; stations open as the rushes go. He refused a grid of boxes
-  ("c'est pas une vraie usine, c'est un schéma"): it is **a real factory, workshops around a big hall**. `scripts/factory.gd`
-  is that place (not in the game yet; pictures: `tools/factory_shot.gd`). He asked for the plan first: wait for his go-ahead.
-  He finds the present kneading animation "un peu décevante".
+- **The factory floor** (Guillaume, 2026-12-28, plan approved the same day). Customers come into the shop, leaf through the
+  catalogue and order; the character walks from workshop to workshop to make the squishy; workshops open as the rushes go
+  ("hyper important"). A grid of boxes was refused ("c'est pas une vraie usine, c'est un schéma"): it is a real place,
+  workshops around a big hall. Moulding (foam squishies) and gel/water are still to be made: `needs: null` in `Factory.SHOPS`.
+- **Mixing follows the finger**: he found the first swirl "un peu décevante". Streaks go where the finger goes.
 - **A tap on the version number updates the game** (`Game.update_tap`): same shell, restart and `boot.gd` installs the
   pack; new shell, it opens the APK; web, it reloads.
 - **The icon must be cute**: the pleated dumpling "fait un peu peur". Nothing toothy or pointed; pink on yellow stays.
@@ -28,9 +28,17 @@ Code:
 - `scripts/soft.gd` + `shaders/soft.gdshaderinc`: up to four finger dents that rise back slowly, squash and lean. Every
   material of a squishy includes it, so all its parts move together. Bits (beads, glitter, rhinestones, face) are MultiMeshes
   whose instances only carry a place on the surface.
-- `scripts/looks.gd` materials and small parts, `squishy.gd` a finished squishy from its spec, `bowl.gd`, `table.gd`, `dough.gd`
-  (the skin: ball, flat disc and closed dumpling are vertex attributes, mixed in the shader), `stage.gd` (room, customers, camera).
-- `scripts/game.gd`: state, orders, clock, fingers. `scripts/hud.gd` + `ui.gd`: every screen; 1 point = 1/400 of a phone's width.
+- `scripts/looks.gd` materials and small parts, `squishy.gd` a finished squishy from its spec, `bowl.gd` (the bowl that goes
+  round the slime workshops), `table.gd`, `dough.gd` (the skin: ball, flat disc and closed dumpling are vertex attributes,
+  mixed in the shader).
+- `scripts/marble.gd` + `shaders/marble.gdshader`: the picture of the colour in the bowl, two small viewports in turn, dragged
+  along the finger's strokes by a flow that keeps its volume.
+- `scripts/factory.gd`: the hall and its workshops, `SHOPS` (what opens each, where one stands), `way()` round the emblem,
+  `bake()` which melts the plain meshes together (a phone would draw hundreds of things otherwise). `walker.gd` someone who
+  walks, `shop.gd` the customers. `tools/factory_shot.gd` takes its picture.
+- `scripts/stage.gd`: the camera and the two sets, the factory floor and the close view (a counter, `dress()`ed as the workshop).
+- `scripts/game.gd`: state, orders, clock, fingers. `view` is home, floor, a workshop or press; `travel()` walks, `refusal()` says
+  why not, `next_shop()` guides. `scripts/hud.gd` + `ui.gd`: every screen; 1 point = 1/400 of a phone's width.
 - `scripts/pics.gd`: pictures of squishies for the cards, taken by off-screen cameras. `scripts/sfx.gd`: synthesised sounds.
 - `scripts/feel.gd`: the squishy felt through the motor. He felt nothing with 50 ms at a strength of 0.04 to 0.34: a beat is now
   at least 30 ms and half strength, and rhythm tells the material. Android counts these as touch feedback, so the phone's own

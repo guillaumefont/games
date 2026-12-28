@@ -2,10 +2,14 @@
 
 A squishy-making game: make slime, sell it in a pot or use it to fill dumplings, and squeeze everything. French text.
 
-- **Rushs**: a number of orders to make in a given time. Finishing one unlocks an option (a texture, a shape, an
+The factory is seen from above: a hall with workshops around it (slime, colours, mixing, glitter, charms, dumplings, wax) and
+the shop in front. Customers leaf through the catalogue and order; the character walks from workshop to workshop, and the
+view closes in to pour, mix, pleat or decorate with the finger.
+
+- **Rushs**: a number of orders to make in a given time. Finishing one unlocks an option, or opens a workshop (a texture, a shape, an
   add-in, a finish), and customers then combine it with everything already unlocked: orders start very simple and
   get richer.
-- **Mode casual**: no clock, no customers, with every option open. Squishies can be kept on a shelf.
+- **Mode casual**: no clock, no orders, with every option open. Squishies can be kept on a shelf.
 - **Inventaire**: the options won so far, and silhouettes of the others.
 
 Godot 4.7, for Android and the web, with chapters 1 (slime) and 2 (dumplings): 10 rushes. In casual mode every option is
