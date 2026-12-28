@@ -83,6 +83,7 @@ func _ready() -> void:
 	shop.entered.connect(func(): sfx.play("bell"))
 	add_child(sfx)
 	sfx.muted = save.mute
+	feel.kind = save.feel
 	add_child(pics)
 	hud = Hud.new()
 	hud.game = self
@@ -850,7 +851,7 @@ func _down(index: int, at: Vector2) -> void:
 			f.on = bowl
 			f.p = h.position
 			f.i = bowl.soft.press(h.position, h.normal, .36, .26)
-			feel.start()
+			feel.start(f.soft, f.i)
 			sfx.play("knead")
 	elif place() == "mould":
 		var h := Shapes.hit(mould.type, r[0] - mould._foam.global_position, r[1])
@@ -903,7 +904,7 @@ func _grab(f: Dictionary, s: Squishy, h: Dictionary) -> void:
 	f.soft = s.soft
 	f.on = s
 	f.i = s.soft.press(h.position, h.normal, .5, .62)
-	feel.start()
+	feel.start(f.soft, f.i)
 	sfx.play("squish")
 	if s.spec.fill.beads:
 		sfx.play("crunch")
@@ -1124,6 +1125,7 @@ func _feel_touch(dt: float) -> void:
 		if f.has("soft") and is_instance_valid(f.on):
 			feel.follow(f.soft, f.i, dt)
 			return
+	feel.stop()
 
 
 # ---- the version number: a tap looks for a newer build and installs it ----

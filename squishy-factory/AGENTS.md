@@ -22,9 +22,11 @@ Godot comme le reste"). The Godot game is the real one; `web/` is kept as a refe
 - **"Butter" is only the moulded foam squishy**. The slime texture `butter` is shown as "Crémeux": with one name for both he picked
   the slime when the order wanted the mould.
 - **A green line in the yellow zone** of the filling gauge is the perfect score (`Rules.FILL_BEST`).
-- **Vibration** comes from the simulated squishy, never from how hard or how long the finger presses (he refused that): small
-  ticks that swell smoothly while it gives way, calmer as it gets compact ("plus il est compact, moins il vibre"), and nothing
-  once the finger has left ("pas quand il reprend sa forme").
+- **Vibration** comes from the simulated squishy, never from how hard or how long the finger presses (he refused that): it swells
+  while the squishy gives way, calms down as it gets compact ("plus il est compact, moins il vibre"), and stops once the finger
+  has left ("pas quand il reprend sa forme"). Small ticks sent one by one were not natural enough: `Feel.curve_of` works
+  out the whole press at once and the phone plays it without a seam. Three kinds to compare from the home screen (his OK, 19:08);
+  once he has chosen, make one feel per material: slime deep and soft, foam almost mute, beads in grains, wax a sharp crack.
 - **Mixing follows the finger**: he found the first swirl "un peu décevante". Streaks go where the finger goes.
 - **Pouring and colouring follow the finger** ("le geste pour mettre le slime dans le pot est un peu nul"): `Bowl.pour_at`.
 - **Even or marbled**: the mixer works alone and only makes an even slime; marbling is made by hand, and mixing evenly by hand
@@ -63,8 +65,9 @@ Code:
 - `scripts/paint.gd`: strokes drawn on the front of a squishy, kept in its spec, and the picture its skin shows.
 - `scripts/pics.gd`: pictures of squishies for the cards, taken by off-screen cameras. `scripts/sfx.gd`: synthesised sounds.
 - `scripts/feel.gd`: the phone's motor. `Input.vibrate_handheld` is unmarked, so it counts as touch feedback, which is off on his
-  phone: he felt nothing. `Feel` calls android.os.Vibrator itself, marked as a game, and he feels it. The ticks use
-  PRIMITIVE_TICK where the motor knows it, else short pulses; those ticks are not tried on a phone yet.
+  phone: he felt nothing. `Feel` calls android.os.Vibrator itself, marked as a game, and he feels it. A curve is an envelope
+  (Android 16, `areEnvelopeEffectsSupported`), else a waveform in 20 ms steps; grains are a composition of PRIMITIVE_LOW_TICK or
+  TICK. A new effect replaces the one that plays, from 0: that is why live pieces feel chopped. Envelopes not tried on a phone yet.
 - `scripts/boot.gd`: the shared self-update, settings `[squishy_factory]`; it must not use any game class.
 - Order times in `RUSHES` are a first guess: tune them after Guillaume has played.
 - Icons: `tools/icon_shot.gd` then `tools/icon.py`.

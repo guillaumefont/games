@@ -269,15 +269,42 @@ func home() -> void:
 		Ui.icon("off" if game.save.mute else "on", _sound, 60)])
 	var version: String = ProjectSettings.get_setting("application/config/version", "")
 	_dock = _padded(Ui.vbox(10, [Ui.btn("Rush %d" % mini(rush_ + 1, Rules.RUSHES.size()) if rush_ else "Commencer", "", _tapped(map), 21, 62), row,
-		_version(version) if version else null]), Vector4(20, 0, 20, 14 + safe.y))
+		Ui.hbox(8, [_mark("vibration", _small("Vibration", _tapped(vibration))), _version(version) if version else null])]), Vector4(20, 0, 20, 14 + safe.y))
 	_hold(_dock, true, 430)
 
 
 ## The build number: a tap looks for a newer one and installs it.
 func _version(id: String) -> Button:
-	var b := Ui.least(Ui.press(Ui.text(id + "  ·  mettre à jour", 13, Color(Ui.INK, .8)), Color(1, 1, 1, .28), 14, Vector4(14, 4, 14, 4), _tapped(game.update_tap)), Vector2(0, 40))
-	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var b := _small(id + "  ·  mettre à jour", _tapped(game.update_tap))
 	return _mark("version", b)
+
+
+func _small(t: String, do: Callable) -> Button:
+	var b := Ui.least(Ui.press(Ui.text(t, 13, Color(Ui.INK, .8)), Color(1, 1, 1, .28), 14, Vector4(12, 4, 12, 4), do), Vector2(0, 40))
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return b
+
+
+## Three vibrations to compare: one chooses, then presses the squishy that stays above.
+func vibration() -> void:
+	home()
+	_back = home
+	_base.remove_child(_dock)
+	_dock.queue_free()
+	var names := {"wave": ["Vague", "Une seule vibration qui monte et s'efface"], "grain": ["Grains", "Des petits grains très fins, serrés puis espacés"], "paste": ["Pâte", "Épaisse et irrégulière, comme du slime qui glisse"]}
+	var row := Ui.hbox(8, Feel.KINDS.map(func(k):
+		var b := _mark("feel_" + k, Ui.opt([Ui.text(names[k][0], 17)], game.feel.kind == k, _tapped(func():
+			game.save.feel = k
+			game.feel.kind = k
+			game.store()
+			vibration())))
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		return b))
+	_dock = _padded(Ui.panel(Color.WHITE, 26, Vector4(14, 14, 14, 14), Ui.vbox(10, [
+		Ui.text("Choisis, puis appuie longtemps sur le squishy", 16, Ui.INK, false, true), row,
+		Ui.text(names[game.feel.kind][1], 15, Ui.INK, false, true), Ui.text(game.feel.report(), 12, Color(Ui.INK, .7), false, true),
+		_mark("feel_ok", Ui.btn("Garder celle-ci", "", _tapped(home), 17))])), Vector4(16, 0, 16, 14 + _safe().y))
+	_hold(_dock, true, 430)
 
 
 func _padded(c: Control, pad: Vector4) -> MarginContainer:
