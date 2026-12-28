@@ -9,6 +9,8 @@ var held := [false, false, false, false]
 var depth := [0.0, 0.0, 0.0, 0.0]
 var pull := [0.0, 0.0, 0.0, 0.0]  # slime that sticks to the finger as it leaves: how high it still goes
 var goal := [0.0, 0.0, 0.0, 0.0]
+var motion := [0.0, 0.0, 0.0, 0.0]  # how far each dent went during the last update, along or across
+var sink := 11.0                # how fast it gives way under the finger
 var rise := 1.1                 # how slowly it comes back
 var mats: Array[ShaderMaterial] = []
 var _floor := 0.0
@@ -17,6 +19,7 @@ var _vs := 0.0
 var _lean := 0.0
 var _vl := 0.0
 var _still := false
+var _across := [0.0, 0.0, 0.0, 0.0]
 
 
 func _init(ground: float) -> void:
@@ -50,6 +53,7 @@ func press(p: Vector3, n: Vector3, wide := .42, deep := .55) -> int:
 func move(i: int, p: Vector3, n: Vector3) -> void:
 	var a := at[i]
 	_vl += clampf((p.x - a.x) * .8, -.2, .2)
+	_across[i] += Vector3(p.x - a.x, p.y - a.y, p.z - a.z).length() * .25
 	at[i] = a.lerp(Vector4(p.x, p.y, p.z, a.w), .5)
 	towards[i] = towards[i].lerp(Vector4(-n.x, -n.y, -n.z, towards[i].w), .3)
 	_still = false
@@ -80,11 +84,13 @@ func shake(v: float) -> void:
 
 func update(dt: float) -> void:
 	if _still:
+		motion.fill(0.0)
 		return
 	var moving := false
 	for i in 4:
+		var was: float = depth[i]
 		if held[i]:
-			depth[i] += (goal[i] - depth[i]) * (1 - exp(-dt * 11))
+			depth[i] += (goal[i] - depth[i]) * (1 - exp(-dt * sink))
 		elif pull[i] > 0:
 			depth[i] = move_toward(depth[i], -pull[i], dt * 4.5)
 			if depth[i] == -pull[i]:
@@ -94,6 +100,8 @@ func update(dt: float) -> void:
 		else:
 			depth[i] = maxf(0, depth[i] - dt * (.12 + depth[i] * 1.6) / rise)
 		at[i].w = depth[i]
+		motion[i] = depth[i] - was + _across[i]
+		_across[i] = 0.0
 		moving = moving or held[i] or depth[i] != 0
 	var n := maxi(1, ceili(dt / .012))
 	var h := dt / n

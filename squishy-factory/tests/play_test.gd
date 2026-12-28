@@ -1,6 +1,6 @@
 extends SceneTree
-## Plays the real scene with a finger: a whole rush of slime pots made by walking from workshop to workshop,
-## then a rich dumpling in casual mode, the wax, the shelf, the clock running out, the phone's vibration.
+## Plays the real scene with a finger: a whole rush of slime pots along the production line, then the machines
+## that work alone, a rich dumpling, a foam cat, the wax, the shelf, the clock running out, the vibration.
 
 var fails := 0
 var g: Game
@@ -60,27 +60,82 @@ func until(done: Callable, most := 12.0) -> bool:
 	return done.call()
 
 
-## Drives the character with the joystick into a workshop, or to the counter.
-func walk_to(id: String) -> void:
-	if g.view != "floor":
-		await press("done")
-		await until(func(): return g.view == "floor" and g._swap <= 0)
-	var rest := g.hud._stick.position
-	finger(rest, true)
-	var there := func(): return g.view == ("press" if id == "counter" else id) and g._swap <= 0
-	for i in 400:
-		if g._swap > 0 or g.view != "floor":
-			break
-		var by := Factory.door(id) - g.me.position
-		var to := (by + Factory.inward(id) * .6).normalized()
-		var side := Factory.RUG - g.me.position
-		if side.length() < 1.6 and side.dot(by) > 0 and by.length() > 1.2:   # round the statue
-			to = Vector3(-side.z, 0, side.x).normalized()
-			to *= 1 if to.dot(by) > 0 else -1
-		slide(rest + Vector2(to.x, to.z) * 60)
-		g.tick(.04)
+## Waits until the belt has stopped at a station.
+func at(id: String, what := "") -> void:
+	check(await until(func(): return g.view == id and g._ride.is_empty() and g._swap <= 0), what if what else "the belt goes on to " + id)
+
+
+## Taps a station in the little line.
+func jump(id: String) -> void:
+	await press("to_" + id)
+	await at(id, "a tap leads to " + id)
+
+
+## Makes the chosen order with the hints only, up to the customer.
+func follow(o: Dictionary, most := 60) -> void:
+	for step in most:
+		if g.view == "press" and g._ride.is_empty():
+			return
+		if g._ride or g._auto >= 0 or g._dip >= 0 or g.view in ["shop", "press"]:
+			await run(.3)
+			continue
+		var h := g.hud.hint_for(o)
+		if h == "pour":
+			await hold("pour", 1.65)
+		elif h:
+			await press(h)
+		elif g.view == "paint":
+			await draw_face()
+		elif g.piece:
+			await squeeze(on_screen(g.piece.global_position + Vector3(-.3 + .12 * (step % 6), .1, .4)), .1)
+		elif g.view == "moulds":
+			if g.mould.stage == "pull":
+				await rub(on_screen(g.mould.global_position + Vector3(0, .7, 0)), func(): return g.piece != null)
+			else:
+				await run(.5)
+		elif g.view == "dumplings":
+			if g.table.stage == "roll":
+				await rub(on_screen(g.table.global_position), func(): return g.table.stage == "fill")
+			else:
+				await pleat()
+		elif g.bowl.pouring():
+			await fill_bowl()
+		elif g.view == "mixer":
+			await rub(on_screen(g.bowl.global_position), func(): return g.bowl.mix >= 1)
+		else:
+			await rub(on_screen(g.bowl.global_position), func(): return g.bowl.spread >= 1)
+
+
+func hold(key: String, time: float) -> void:
+	var b: Button = g.hud._marks[key]
+	b.button_down.emit()
+	await run(time)
+	b.button_up.emit()
+	await process_frame
+
+
+func pleat() -> void:
+	await run(.3)
+	var dots := g.table._dots.duplicate()
+	if dots.is_empty():   # already closing
+		return
+	finger(on_screen(dots[0].global_position), true)
+	for d in dots:
+		slide(on_screen(d.global_position))
 	finger(Vector2.ZERO, false)
-	check(await until(there), "the joystick leads to " + id)
+	await run(.2)
+
+
+## Two eyes and a smile, with the finger.
+func draw_face() -> void:
+	var o := g.piece.global_position
+	for x in [-.3, .3]:
+		await squeeze(on_screen(o + Vector3(x, .2, .6)), .1)
+	finger(on_screen(o + Vector3(-.2, -.1, .6)), true)
+	for i in 9:
+		slide(on_screen(o + Vector3(-.2 + i * .05, -.1 - .1 * sin(i * PI / 8), .6)))
+	finger(Vector2.ZERO, false)
+	await run(.1)
 
 
 ## Holds a finger on the bowl until it is full.
@@ -127,14 +182,17 @@ func _initialize() -> void:
 	var buzz := []
 	g.feel.log_to = buzz
 	var c := on_screen(g.pet.global_position)
-	await squeeze(c, .5)
-	check(buzz.size() > 2, "pressing the home squishy vibrates (%d pulses)" % buzz.size())
+	finger(c, true)
+	await run(.8)
 	var sunk := buzz.size()
+	check(sunk >= 4, "pressing the home squishy ticks while it gives way (%d ticks)" % sunk)
+	check(sunk > 1 and buzz[-1][1] < buzz[0][1] * .6, "more and more softly as it gets compact")
+	await run(.8)
+	check(buzz.size() <= sunk + 1, "and calms down once it is compact, the finger still there")
+	finger(c, false)
+	sunk = buzz.size()
 	await run(1)
-	check(buzz.size() > sunk + 3, "and it vibrates while it rises back")
-	var last: float = buzz[-1][1]
-	check(last < buzz[sunk][1], "more and more softly")
-	check(buzz.all(func(b): return b[0] >= 30 and b[1] >= .5), "every beat is long and strong enough for a hand to notice")
+	check(buzz.size() > sunk + 3, "it ticks again while it rises back")
 	await run(4)
 	var quiet := buzz.size()
 	await run(1)
@@ -148,45 +206,23 @@ func _initialize() -> void:
 	await press("version")
 	check(g.hud._toast.visible, "tapping it answers")
 
-	# the hall
-	var ids := Factory.SHOPS.map(func(x): return x.id) + ["counter"]
-	check(ids.all(func(a): return ids.all(func(b): return a == b or Factory.door(a).distance_to(Factory.door(b)) > Factory.DOOR * 2)), "no two mats overlap")
-	check(ids.all(func(a): return Factory.inside(Factory.door(a)) == Factory.door(a) and Factory.entered(Factory.door(a), Factory.inward(a)) == a and Factory.entered(Factory.door(a), -Factory.inward(a)) == ""), "every mat is within reach, and lets one in only when heading in")
-	check(Factory.inside(Factory.RUG + Vector3(.2, 0, 0)).distance_to(Factory.RUG) >= Factory.STATUE, "nobody walks through the statue")
-
 	# a whole rush
 	g.hud.map()
 	g.hud.brief(0)
 	g.rush(0)
 	await run(.5)
-	check(g.view == "floor" and g.active.is_empty() and g.left == g.total, "rush 1 starts on the factory floor, the clock waits")
-	check(g.refusal("dumplings") != "" and g.refusal("colors") != "", "closed workshops, and colours without slime, are refused")
+	check(g.view == "shop" and g.active.is_empty() and g.left == g.total, "rush 1 starts in the shop, the clock waits")
+	check(g.stage.where.keys() == ["vats", "colors", "mixer", "press"], "the line is short at first")
 	check(await until(func(): return g.shop.reader() != {}), "a customer leafs through the catalogue")
 	check(await until(func(): return g.active.size() == 1), "then orders")
-	check(await until(func(): return g.active.size() == 3), "three customers in the shop")
+	await at("vats", "and the line starts")
 	for k in 3:
-		await until(func(): return g.order() != null)
-		for step in 14:
-			if g.view == "press":
-				break
-			if g.view == "floor":
-				if g.next_shop():
-					await walk_to(g.next_shop())
-				else:
-					await run(.5)
-				continue
-			var h := g.hud.hint_for(g.order())
-			if h == "" and g.bowl.pouring():
-				await fill_bowl()
-			elif h == "":
-				await rub(on_screen(g.bowl.global_position), func(): return g.bowl.mix >= 1)
-			else:
-				await press(h)
-				await until(func(): return g._swap <= 0)
+		check(await until(func(): return g.order() != null and g.view == "vats"), "order %d" % (k + 1))
+		await follow(g.order())
 		check(g.view == "press", "pot %d reaches the customer" % (k + 1))
-		await run(.8)
+		await run(.5)
 		await squeeze(on_screen(g.pet.global_position + Vector3(0, .1, 0)), .4)
-		await run(2)
+		await run(1.6)
 	check(g.over and g.save.rush == 1 and int(g.save.stars[0]) == 3, "rush 1 won with 3 stars, %d s left of %d" % [g.left, g.total])
 	check(g.save.is_new == ["clear"], "the transparent base is won")
 	var saved = JSON.parse_string(FileAccess.get_file_as_string(path))
@@ -199,155 +235,116 @@ func _initialize() -> void:
 	g.casual()
 	await run(.5)
 	check(g.colors().size() == Rules.COLORS.size() and g.has("wax") and g.table != null, "casual opens every option")
-	check(["glitter", "charms", "dumplings", "wax"].all(func(i): return g._built.has(i)), "and their workshops")
-	await walk_to("vats")
-	await press("base_clear")
-	await run(.5)
-	check(g.bowl.poured == 0 and g.bowl.pouring(), "nothing pours before the finger")
-	await fill_bowl()
-	check(g.bowl.poured == 1, "slime pours under the finger")
-	await walk_to("colors")
-	await press("color_orange")
-	await fill_bowl()
-	await walk_to("mixer")
-	await rub(on_screen(g.bowl.global_position), func(): return g.bowl.mix >= 1)
-	check(g.bowl.mix == 1, "mixed with the finger")
+	check(g.stage.where.size() == 10, "and every station made so far")
+	check(g.refusal("wax") != "" and g.refusal("mixer") != "" and g.refusal("glitter") != "", "a station with nothing to do there says why")
 
 	# the mixer works alone
-	g.throw_away()
-	await until(func(): return g.view == "floor" and g._swap <= 0)
 	for c2 in ["bleu", "orange"]:
-		await walk_to("vats")
+		await at("vats")
 		await press("base_clear")
+		await run(.5)
+		check(g.bowl.poured == 0 and g.bowl.pouring(), "nothing pours before the finger")
 		await fill_bowl()
-		await walk_to("colors")
+		check(g.bowl.poured == 1, "slime pours under the finger")
+		await at("colors")
 		await press("color_" + c2)
 		await fill_bowl()
-		await walk_to("mixer")
+		await at("mixer")
 		if c2 == "bleu":
 			await press("park")
-			await until(func(): return g.view == "floor" and g._swap <= 0)
-			check(g.bowl.fill.base == null and g.parked != null, "the bowl stays in the mixer, the tray is free")
+			check(g.bowl.fill.base == null and g.parked != null, "the bowl stays in the mixer, another one starts")
 	check(await until(func(): return g.turning >= Game.TURN, 20), "it turns while one makes another slime")
 	check(g.parked.mix == 1 and not g.parked.kept, "and makes it even all over")
 	await press("park")
 	check(g.bowl.fill.color == "bleu" and g.parked.fill.color == "orange", "the two bowls change places")
-	await run(Game.TURN)
+	await at("glitter")
 	g.throw_away()
-	await until(func(): return g.view == "floor" and g._swap <= 0)
-	await walk_to("mixer")
+	await at("vats")
+	await run(Game.TURN)
+	await jump("mixer")
 	check(g.bowl.fill.color == "orange" and g.parked == null, "one takes the other bowl back")
-	await walk_to("glitter")
+	await at("glitter")
+
+	# a rich mini dumpling
 	await press("glitter")
 	await press("beads")
+	check(not g.finished(), "the bits must go in first")
 	await rub(on_screen(g.bowl.global_position), func(): return g.bowl.spread >= 1)
-	check(g.bowl.spread == 1, "the bits go in")
-	await walk_to("dumplings")
+	await press("next")
+	await at("dumplings")
 	await press("type_mini")
 	await press("skin_clear")
 	await rub(on_screen(g.table.global_position), func(): return g.table.stage == "fill")
 	check(g.table.stage == "fill", "the dough is rolled")
 	await press("stock_0")
 	check(g.stock.size() == 1 and g.bowl.fill.base == null, "the slime of the tray becomes a filling")
-	var pour: Button = g.hud._marks.pour
-	pour.button_down.emit()
-	await run(1.65)
-	pour.button_up.emit()
-	await process_frame
+	await hold("pour", 1.65)
 	check(Rules.fill_score(g.table.amount) == 1, "filled right")
 	await press("fold")
-	await run(.3)
-	var dots := g.table._dots.duplicate()
-	finger(on_screen(dots[0].global_position), true)
-	for d in dots:
-		slide(on_screen(d.global_position))
-	finger(Vector2.ZERO, false)
-	await run(1.5)
-	check(g.piece != null and g.table.stage == "skin", "pleated shut, on the tray")
-	await walk_to("charms")
+	await pleat()
+	await at("charms")
+	check(g.piece != null and g.table.stage == "skin", "pleated shut, on its plate")
 	for i in 5:
-		var p := on_screen(g.piece.global_position + Vector3(-.3 + i * .15, .2, .4))
-		await squeeze(p, .1)
+		await squeeze(on_screen(g.piece.global_position + Vector3(-.3 + i * .15, .2, .4)), .1)
 	check(g.piece.spec.strass.size() == 5, "five rhinestones")
-	await walk_to("wax")
+	await press("next")
+	await at("wax")
 	await press("wax")
-	await run(1.7)
-	check(g.piece.wax_on, "waxed")
-	await walk_to("counter")
-	await run(1)
-	check(g.view == "press" and g.pet.wax_on, "on the pedestal, wax whole")
+	await at("press")
+	check(g.pet.wax_on, "on the pedestal, wax whole")
 	await squeeze(on_screen(g.pet.global_position), 2.5)
 	check(not g.pet.wax_on, "the wax cracks when pressed")
 	g.keep()
 	g.hud.shelf()
 	await run(.1)
 	check(g.save.shelf.size() == 1 and g.save.shelf[0].type == "mini", "kept on the shelf")
-	var again := Squishy.new(JSON.parse_string(JSON.stringify(g.save.shelf[0])))
-	check(again.wax_on and again.spec.strass.size() == 5, "a kept squishy comes back whole, wax included")
-	again.free()
+	var kept := Squishy.new(JSON.parse_string(JSON.stringify(g.save.shelf[0])))
+	check(kept.wax_on and kept.spec.strass.size() == 5, "a kept squishy comes back whole, wax included")
+	kept.free()
+	g.hud._close_page()
 
 	# a foam cat out of its mould, with a bow
-	g.hud._close_page()
-	g.leave()
-	await until(func(): return g.view == "floor" and g._swap <= 0)
-	await walk_to("moulds")
+	await press("again")
+	await at("vats")
+	await press("base_foam")
+	await at("moulds")
 	await press("mould_star")
 	await press("mould_cat")
 	await press("foam_menthe")
-	pour = g.hud._marks.pour
-	pour.button_down.emit()
-	await run(1.65)
-	pour.button_up.emit()
-	await process_frame
+	await hold("pour", 1.65)
 	await press("heat")
-	await press("done")
-	await until(func(): return g.view == "floor" and g._swap <= 0)
+	await press("meanwhile")
+	await at("vats")
 	check(g.alone().has("moulds"), "the oven works alone")
 	check(await until(func(): return g.mould.stage == "pull"), "the foam rises")
-	await walk_to("moulds")
+	await jump("moulds")
 	await rub(on_screen(g.mould.global_position + Vector3(0, .7, 0)), func(): return g.piece != null)
 	check(g.piece != null and g.piece.spec.type == "cat" and Rules.care(g.piece.spec) == 1, "the cat comes out of its mould")
-	await walk_to("charms")
+	await at("paint")
+	check(not g.finished(), "it has no face yet")
+	await press("pen_cheek")
+	await press("pen_ink")
+	await draw_face()
+	check(g.piece.spec.paint.size() == 3 and g.piece.paint._image.get_used_rect().has_area(), "a finger draws its face")
+	await press("next")
+	await at("charms")
 	await press("deco_bow")
 	await squeeze(on_screen(g.piece.global_position + Vector3(-.2, .3, .5)), .1)
 	check(g.piece.spec.charm != null and g.piece.spec.charm.kind == "bow", "with a bow")
-	var kept: Dictionary = JSON.parse_string(JSON.stringify(g.piece.spec))
-	again = Squishy.new(kept)
-	check(again._charm != null, "the bow is kept too")
-	again.free()
+	kept = Squishy.new(JSON.parse_string(JSON.stringify(g.piece.spec)))
+	check(kept._charm != null and kept.paint.strokes.size() == 3, "the bow and the face are kept too")
+	kept.free()
 
-	# every order of the last rush can be made by following the hints
+	# rich orders can be made by following the hints
 	g.save.rush = 14
-	g.rush(14)
-	for want in [{"type": "star", "fill": {"base": "foam", "color": "lilas", "glitter": false, "beads": false}, "skin": {"color": "lilas", "clear": false}, "strass": true, "charm": "crown", "wax": true}]:
+	for want in [{"type": "star", "fill": {"base": "foam", "color": "lilas", "glitter": false, "beads": false}, "skin": {"color": "lilas", "clear": false}, "strass": true, "charm": "crown", "wax": true},
+		{"type": "dum", "fill": {"base": "butter", "color": "bleu", "glitter": false, "beads": true}, "skin": {"color": "rose", "clear": false}, "strass": false, "charm": null, "wax": true}]:
+		g.rush(14)
 		g.shop.open([want], 0)
+		g.queue = []
 		await until(func(): return g.active.size() == 1)
-		for step in 40:
-			if g.view == "press":
-				break
-			if g.view == "floor":
-				if g.next_shop():
-					await walk_to(g.next_shop())
-				else:
-					await run(.5)
-				continue
-			var h := g.hud.hint_for(want)
-			if h == "pour":
-				g.hud._marks.pour.button_down.emit()
-				await run(1.65)
-				g.hud._marks.pour.button_up.emit()
-				await process_frame
-			elif h != "":
-				await press(h)
-				await until(func(): return g._swap <= 0 and g._dip < 0)
-			elif g.view == "moulds":
-				if g.mould.stage == "pull":
-					await rub(on_screen(g.mould.global_position + Vector3(0, .7, 0)), func(): return g.piece != null)
-				else:
-					await run(.5)
-			else:
-				await squeeze(on_screen(g.piece.global_position + Vector3(-.3 + .12 * (step % 6), .1, .4)), .1)
-		check(g.view == "press" and Rules.matches(g.pet.spec, want), "a waxed star with rhinestones and a crown, by the hints")
+		await follow(want)
+		check(g.view == "press" and g.pet and Rules.matches(g.pet.spec, want), "made by the hints: " + ", ".join(Rules.words(want)))
 
 	# wrong orders and time
 	g.save.rush = 14

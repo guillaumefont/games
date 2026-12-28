@@ -26,7 +26,8 @@ var _now := 0.0
 
 func _init(t := "cat") -> void:
 	type = t
-	position = Vector3(Stage.X.mould, .3, 0)
+	position = Vector3(0, .3, 0)
+	add_child(Looks.node(Stage._cylinder(1.7, 1.85, .3), Looks.plain(Color("c9b2f0"), .45), Vector3(0, -.15, 0), true))
 	_glow.light_color = Color("ff9340")
 	_glow.light_energy = 0
 	_glow.omni_range = 5
@@ -125,7 +126,7 @@ func pull(d: float) -> void:
 		_foam.visible = false
 		said.emit("pop")
 		out.emit({"type": type, "fill": {"base": "foam", "color": color, "glitter": false, "beads": false}, "skin": {"color": color, "clear": false},
-			"strass": [], "charm": null, "wax": false, "q": {"fill": amount}})
+			"strass": [], "charm": null, "wax": false, "paint": [], "q": {"fill": amount}})
 
 
 func update(dt: float, pouring: bool) -> void:

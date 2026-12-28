@@ -38,7 +38,7 @@ var _now := 0.0
 
 
 func _init() -> void:
-	position = Vector3(Stage.X.bowl, .66, 0)
+	position = Vector3(0, .66, 0)
 	soft.rise = .5
 	add_child(marble)
 	_thread = Looks.node(Stage._cylinder(1.3, .85, 1, 20), null)

@@ -2,11 +2,11 @@
 
 A squishy-making game: make slime, sell it in a pot or use it to fill dumplings, mould foam squishies, and squeeze everything. French text.
 
-The factory is seen from above: a hall with workshops around it (slime, colours, mixing, glitter, moulding, charms, dumplings, wax) and
-the shop in front. Customers leaf through the catalogue and order; the character walks from workshop to workshop, and the
-view closes in to pour, mix, pleat or decorate with the finger.
+Customers come into the shop, leaf through the catalogue and order. A production line then carries the squishy by itself from one
+station to the next (slime, colours, mixing, glitter, moulding, painting, dumplings, charms, wax), where the finger pours,
+mixes, draws, pleats or decorates. The mixer and the oven work alone while something else is made.
 
-- **Rushs**: a number of orders to make in a given time. Finishing one unlocks an option, or opens a workshop (a texture, a shape, an
+- **Rushs**: a number of orders to make in a given time. Finishing one unlocks an option, or opens a station (a texture, a shape, an
   add-in, a finish), and customers then combine it with everything already unlocked: orders start very simple and
   get richer.
 - **Mode casual**: no clock, no orders, with every option open. Squishies can be kept on a shelf.

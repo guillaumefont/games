@@ -77,6 +77,7 @@ func _make() -> void:
 		for i in 4: _hiss(b, randf_range(1800, 3500), 2, .05, 1.0, randf() * .07)
 		_tone(b, 220, 120, .05, .2); _add("crack", b)
 	b = PackedFloat32Array(); _hiss(b, 380, 4, 1.1, .5, 0, 760); _tone(b, 120, 210, .9, .12); _add("pour", b)
+	b = PackedFloat32Array(); _tone(b, 90, 150, .7, .16); _hiss(b, 240, 3, .8, .3, 0, 420); _tone(b, 640, 660, .05, .1, true, .74); _add("belt", b)
 	for v in 3:
 		b = PackedFloat32Array(); _tone(b, 420 + v * 90, 1100 + v * 120, .06, .16); _add("bubble", b)
 	b = PackedFloat32Array(); _tone(b, 210, 150, .05, .14, true); _add("step", b)

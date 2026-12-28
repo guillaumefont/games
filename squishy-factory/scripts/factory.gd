@@ -1,31 +1,26 @@
 class_name Factory
 extends Node3D
-## The factory seen from above, its front cut away: a big hall, nine workshops around it, the shop in
-## front. An order goes round clockwise: up the left side, along the back, down the right side, and
-## out at the counter. A workshop that is not won yet waits under dust sheets.
+## What the factory is built of: the stations of the production line, one after the other along x, and the
+## shop where the customers order. A station that is won joins the line, which gets longer.
 
-const LOW := 1.15              # walls between workshops
-const HIGH := 2.7              # outer walls
-## name; needs: the option that opens it ("": open from the start, null: not made yet); at: the centre of
-## its floor, and size; floor: its own colour, on its floor, its walls and its sign
+## In the order of the line. needs: the option that brings it ("": there from the start, null: not made yet);
+## floor: its own colour, on its wall, its sign and its button
 const SHOPS := [
-	{"id": "vats", "name": "Slime", "needs": "", "at": Vector2(-4.7, 5.2), "size": Vector2(3.6, 4.2), "floor": "ff6fae"},
-	{"id": "colors", "name": "Couleurs", "needs": "", "at": Vector2(-4.7, .9), "size": Vector2(3.6, 4.2), "floor": "ffd23e"},
-	{"id": "mixer", "name": "Mélange", "needs": "", "at": Vector2(-4.7, -3.4), "size": Vector2(3.6, 4.2), "floor": "35cfc6"},
-	{"id": "glitter", "name": "Paillettes", "needs": "glitter", "at": Vector2(-4.35, -7.6), "size": Vector2(4.3, 4.0), "floor": "a07cff"},
-	{"id": "moulds", "name": "Moulage", "needs": "cat", "at": Vector2(0, -7.6), "size": Vector2(4.2, 4.0), "floor": "ff9a4d"},
-	{"id": "charms", "name": "Charms", "needs": "strass", "at": Vector2(4.35, -7.6), "size": Vector2(4.3, 4.0), "floor": "f2557f"},
-	{"id": "dumplings", "name": "Dumplings", "needs": "dum", "at": Vector2(4.7, -3.4), "size": Vector2(3.6, 4.2), "floor": "e6b06c"},
-	{"id": "wax", "name": "Cire", "needs": "wax", "at": Vector2(4.7, .9), "size": Vector2(3.6, 4.2), "floor": "86d65a"},
-	{"id": "gel", "name": "Gel et eau", "needs": null, "at": Vector2(4.7, 5.2), "size": Vector2(3.6, 4.2), "floor": "55aaff"},
+	{"id": "vats", "name": "Slime", "needs": "", "floor": "ff6fae"},
+	{"id": "colors", "name": "Couleurs", "needs": "", "floor": "ffd23e"},
+	{"id": "mixer", "name": "Mélange", "needs": "", "floor": "35cfc6"},
+	{"id": "glitter", "name": "Paillettes", "needs": "glitter", "floor": "a07cff"},
+	{"id": "moulds", "name": "Moulage", "needs": "cat", "floor": "ff9a4d"},
+	{"id": "paint", "name": "Peinture", "needs": "cat", "floor": "6f9bff"},
+	{"id": "dumplings", "name": "Dumplings", "needs": "dum", "floor": "e6b06c"},
+	{"id": "charms", "name": "Charms", "needs": "strass", "floor": "f2557f"},
+	{"id": "wax", "name": "Cire", "needs": "wax", "floor": "86d65a"},
+	{"id": "gel", "name": "Gel et eau", "needs": null, "floor": "55aaff"},
 ]
+const STEP := 7.0              # from one station to the next
+const LOW := 1.15              # the low walls of the shop
 const COUNTER := Vector3(-.6, 0, 6.2)
-const HALL := Rect2(-3, -5.95, 6, 12.4)   # where the character can walk
-const DOOR := .95                         # radius of the round mat in front of a workshop
-const RUG := Vector3(0, 0, .6)
-const STATUE := 1.0
 const ME := ["ef4d7f", "d8562f", "ffd3b5", "tails"]
-const SLEEP := Color("b3a6c2")
 const INK := Color("3a0f3d")
 const CREAM := Color("fff1e2")
 static var _round := {}
@@ -129,72 +124,101 @@ static func shop(id: String) -> Dictionary:
 	for s in SHOPS:
 		if s.id == id:
 			return s
-	return {"id": id, "name": "Comptoir", "needs": "", "at": Vector2(-.6, 7.75), "size": Vector2(6.9, 1.5), "floor": "ffd34d"}
+	return {"id": id, "name": "Client", "needs": "", "floor": "ffa0cf"}
 
 
-## The middle of the round mat in front of a workshop or the counter.
-static func door(id: String) -> Vector3:
-	if id == "counter":
-		return COUNTER
-	var s := shop(id)
-	return Vector3(clampf(s.at.x, -2.75, 2.75), 0, maxf(s.at.y, -5.7))
+## The line with the stations won: their walls, machines and signs, over the belt. Returns where each one
+## is along x; "press", where the customer waits, is the last.
+func build_line(open: Dictionary) -> Dictionary:
+	_empty()
+	var where := {}
+	for s in SHOPS + [shop("press")]:
+		if s.id != "press" and not open.has(s.id):
+			continue
+		var x := where.size() * STEP
+		where[s.id] = x
+		var c := Color(s.floor)
+		var g := Node3D.new()
+		g.position.x = x
+		add_child(g)
+		_in = g
+		box(Vector3(STEP - .1, 9, .3), Vector3(0, 3.4, -4.6), c.lerp(Color.WHITE, .12), .6, .06)
+		box(Vector3(STEP - .1, .9, .4), Vector3(0, .1, -4.45), c.darkened(.15), .6, .06)
+		tube(.16, .16, 9, Vector3(-STEP / 2, 3.4, -4.3), CREAM)
+		if s.id == "press":
+			_jars()
+			continue
+		_sign(s, Vector3(0, 5.3, -4.1))
+		if s.id != "wax":
+			var m := Node3D.new()
+			m.position = Vector3(0, -.15, -3.3)
+			m.rotation.y = 0.0 if s.id in ["glitter", "charms", "moulds", "paint"] else PI / 2 if s.id == "dumplings" else -PI / 2
+			g.add_child(m)
+			_in = m
+			call("_" + s.id)
+		bake(g)
+	return where
 
 
-## Which way one goes in from there.
-static func inward(id: String) -> Vector3:
-	if id == "counter":
-		return Vector3.BACK
-	var s := shop(id)
-	return (Vector3(s.at.x, 0, s.at.y) - door(id)).normalized()
+## Shelves of finished slimes, behind the customer.
+func _jars() -> void:
+	var hexes := Rules.COLORS.keys()
+	for r in 2:
+		box(Vector3(STEP - .4, .12, .9), Vector3(0, 2.5 + r * 1.75, -4.0), Color.WHITE, .5, .04)
+		for i in 7:
+			var at := Vector3(-2.7 + i * .9, 2.87 + r * 1.75, -3.95)
+			tube(.3, .28, .62, at, Rules.color(hexes[(i * 3 + r * 2) % 7]), .15)
+			tube(.33, .33, .14, at + Vector3(0, .37, 0), Color("ffe45c") if i % 2 else Color.WHITE)
 
 
-## The workshop entered from this place when heading this way, "counter", or "".
-static func entered(p: Vector3, heading: Vector3) -> String:
-	for id in SHOPS.map(func(s): return s.id) + ["counter"]:
-		if p.distance_to(door(id)) < DOOR and heading.dot(inward(id)) > .6:
-			return id
-	return ""
-
-
-## Keeps someone in the hall, off the statue.
-static func inside(p: Vector3) -> Vector3:
-	var by := p - RUG
-	if by.length() < STATUE:
-		p = RUG + (by.normalized() if by.length() > .01 else Vector3.BACK) * STATUE
-	return Vector3(clampf(p.x, HALL.position.x, HALL.end.x), 0, clampf(p.z, HALL.position.y, HALL.end.y))
-
-
-## What the player opened: {id: true}. rush_of: what is written on the closed ones.
-func build(open: Dictionary, label := {}) -> void:
+func _empty() -> void:
 	for c in get_children():
 		remove_child(c)
 		c.queue_free()
 	_in = self
-	_shell()
-	for s in SHOPS:
-		var g := Node3D.new()
-		g.position = Vector3(s.at.x, 0, s.at.y)
-		add_child(g)
-		_in = g
-		var on: bool = open.has(s.id)
-		var c := Color(s.floor) if on else SLEEP
-		box(Vector3(s.size.x, .12, s.size.y), Vector3(0, .02, 0), c.lerp(Color.WHITE, .25), .7, .05)
-		_walls(s, c)
-		if on:
-			call("_" + s.id)
-		else:
-			_asleep(label.get(s.id, "Bientôt"))
-		_sign(s, on)
-		_in = self
-		_mat(door(s.id), c)
+
+
+## The shop alone, seen from above.
+func build_shop() -> void:
+	_empty()
+	box(Vector3(14.4, .5, 8.6), Vector3(0, -.3, 7.9), Color("7a5bd0"), .7, .2)
+	box(Vector3(13.4, .14, 3.4), Vector3(0, .02, 5.9), Color("fff6ee"), .7, .06)
+	box(Vector3(24, 9, .3), Vector3(0, 4.5, 4.1), Color("ff9ccb"))
+	for i in 12:
+		box(Vector3(.9, 9, .04), Vector3(-11 + i * 2, 4.5, 4.27), Color("ffaad4"), .7, .02)
+	var hexes := Rules.COLORS.keys()
+	for r in 2:
+		box(Vector3(9.4, .14, .8), Vector3(0, 4.3 + r * 1.9, 4.6), Color.WHITE, .5, .04)
+		for i in 9:
+			var at := Vector3(-4.0 + i, 4.74 + r * 1.9, 4.65)
+			tube(.34, .3, .72, at, Rules.color(hexes[(i * 3 + r * 2) % 7]), .15)
+			tube(.37, .37, .15, at + Vector3(0, .42, 0), Color("ffe45c") if i % 2 else Color.WHITE)
+	# the street
+	box(Vector3(24, .3, 5), Vector3(0, -.35, 14.2), Color("d9a9cc"), .8, .05)
+	for i in 9:
+		box(Vector3(.05, .02, 4.6), Vector3(-9.6 + i * 2.4, -.19, 14.2), Color("c48db8"), .8, .01)
+	box(Vector3(24, .3, .5), Vector3(0, -.3, 16.8), Color.WHITE, .7, .08)
+	box(Vector3(24, .1, 14), Vector3(0, -.5, 24), Color("8d6bf0"), .9, .04)
+	for i in 6:
+		box(Vector3(1.5, .02, .3), Vector3(-7.5 + i * 3, -.44, 20.6), Color("c9b2f0"), .8, .01)
+	for x in [-6.75, 6.75]:
+		box(Vector3(.3, 1.6, 7.4), Vector3(x, .8, 7.8), Color("ff9ccb"))
+		box(Vector3(.42, .16, 7.5), Vector3(x, 1.6, 7.8), CREAM)
+	# the end of the line comes through the wall with what is ready
+	box(Vector3(2.9, 1.9, .4), Vector3(4.4, 1.3, 4.15), Color("4b3a63"), .8, .1)
+	box(Vector3(2.4, .5, 2.2), Vector3(4.4, .5, 5.2), Color("8d6bf0"), .5, .1)
+	box(Vector3(2.0, .1, 2.2), Vector3(4.4, .78, 5.25), Color("4b3a63"), .8, .05)
+	squishy(Game.plain({"color": "menthe"}), Vector3(4.4, .85, 5.3), .5)
+	var sign_ := Node3D.new()
+	sign_.position = Vector3(-1.4, 2.5, 4.4)
+	sign_.rotation.x = -.5
+	add_child(sign_)
+	_in = sign_
+	box(Vector3(6.6, 1.2, .16), Vector3.ZERO, Color.WHITE, .5, .1)
+	words("Squishy Factory", Vector3(0, 0, .1), .72)
 	_in = self
-	_hall()
 	_boutique()
-	_mat(COUNTER, Color("ffd34d"))
 	bake(self)
-	_glow = Looks.node(Looks.arc(DOOR, .1, 0, TAU, 48), Looks.plain(Color("ffe45c"), .3), Vector3.ZERO)
-	_glow.rotation.x = PI / 2
-	add_child(_glow)
 	_page = Looks.node(round_box(Vector3(.74, .03, .92), .015), Looks.plain(Color("fffdf6"), .7), Vector3(.37, 0, 0), true)
 	_spine = Node3D.new()
 	_spine.position = Vector3(4.1, 1.13, 9.0)
@@ -203,49 +227,19 @@ func build(open: Dictionary, label := {}) -> void:
 	leaf.add_child(_page)
 	_spine.add_child(leaf)
 	add_child(_spine)
-	_arrow = Node3D.new()
-	var y := Looks.plain(Color("ffe45c"), .3)
-	y.emission_enabled = true
-	y.emission = Color("8a7420")
-	_arrow.scale = Vector3.ONE * 1.1
-	var cone := Looks.node(Stage._cylinder(.62, 0, .8, 4), y, Vector3(0, 0, 0), true)
-	_arrow.add_child(cone)
-	_arrow.add_child(Looks.node(round_box(Vector3(.4, .7, .4), .1), y, Vector3(0, .7, 0), true))
-	add_child(_arrow)
 
 
 var _page: Node3D
 var _spine: Node3D
-var _arrow: Node3D
-var _glow: MeshInstance3D       # round the mat to go to
 var _now := 0.0
 
 
-## target: the workshop to show with the arrow, or "". reading: someone turns the catalogue's pages.
-func animate(dt: float, target: String, reading: bool) -> void:
+## Someone turns the catalogue's pages.
+func animate(dt: float, reading: bool) -> void:
 	_now += dt
-	_arrow.visible = target != ""
-	_glow.visible = _arrow.visible
-	if target:
-		var d := door(target)
-		_arrow.position = d + Vector3(0, 1.7 + absf(sin(_now * 4)) * .5, 0)
-		_glow.position = d + Vector3(0, .16, 0)
-		_glow.scale = Vector3.ONE * (1 + .08 * sin(_now * 6))
-		_arrow.rotation.y = _now * 2
 	var turn := fmod(_now, .62) / .5
 	_spine.visible = reading and turn < 1
 	_spine.get_child(0).rotation.z = lerpf(.16, PI - .16, smoothstep(0.0, 1.0, minf(turn, 1)))
-
-
-## The machine of a workshop alone, to stand behind the counter in the close view.
-static func machine(id: String) -> Node3D:
-	var f := Factory.new()
-	var g := Node3D.new()
-	f._in = g
-	f.call("_" + id)
-	f.bake(g)
-	f.free()
-	return g
 
 
 ## Melts every plain mesh under a node into a few big ones, or a phone would draw hundreds of things.
@@ -286,83 +280,31 @@ func bake(root: Node3D) -> void:
 		root.add_child(o)
 
 
-func _shell() -> void:
-	# the ground, the hall's tiles, outer walls with windows
-	box(Vector3(14.4, .5, 21.8), Vector3(0, -.3, .9), Color("7a5bd0"), .7, .2)
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = round_box(Vector3(1.12, .1, 1.12), .04)
-	mm.instance_count = 5 * 12
-	for i in 60:
-		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3((i % 5 - 2) * 1.16, .02, -4.95 + (i / 5) * 1.16)))
-		mm.set_instance_color(i, Color("fffaf5" if (i % 5 + i / 5) % 2 else "f7e6ef"))
-	var m := Looks.plain(Color.WHITE, .5)
-	m.vertex_color_use_as_albedo = true
-	var tiles := MultiMeshInstance3D.new()
-	tiles.multimesh = mm
-	tiles.material_override = m
-	add_child(tiles)
-	var wall := Color("ff9ccb")
-	box(Vector3(13.6, HIGH, .3), Vector3(0, HIGH / 2, -9.8), wall)
-	for x in [-6.75, 6.75]:
-		box(Vector3(.3, HIGH, 17.4), Vector3(x, HIGH / 2, -1.2), wall)
-		box(Vector3(.42, .16, 17.6), Vector3(x, HIGH, -1.2), CREAM)
-	box(Vector3(13.8, .16, .42), Vector3(0, HIGH, -9.8), CREAM)
-	for x in [-4.35, 0, 4.35]:
-		box(Vector3(2.5, 1.0, .12), Vector3(x, 1.95, -9.62), Color("d8f4ff"), .1)
-		for k in 3:
-			box(Vector3(.08, 1.05, .16), Vector3(x + (k - 1) * .82, 1.95, -9.6), CREAM)
-	for x in [-1, 1]:
-		_low(Vector3(x * 2.15, 0, -8.1), Vector2(.22, 3.1), Color("ffd9ea"))
-
-
-## Walls in the workshop's colour: behind it, on its outer side, and in front of the first two.
-func _walls(s: Dictionary, c: Color) -> void:
-	var half: Vector2 = s.size / 2
-	if s.at.y < -7:
-		box(Vector3(s.size.x, HIGH - .1, .1), Vector3(0, HIGH / 2, -2.03), c)
-		if s.at.x:
-			box(Vector3(.1, HIGH - .1, s.size.y), Vector3(signf(s.at.x) * (half.x + .05), HIGH / 2, 0), c)
-		return
-	box(Vector3(.1, HIGH - .1, s.size.y), Vector3(signf(s.at.x) * (half.x + .08), HIGH / 2, 0), c)
-	_low(Vector3(0, 0, -2.15), Vector2(3.7, .22), c)
-	if s.at.y > 5:
-		_low(Vector3(0, 0, 2.15), Vector2(3.7, .22), c)
-
-
-## The round mat where one steps to enter.
-func _mat(at: Vector3, c: Color) -> void:
-	tube(DOOR, DOOR, .05, at + Vector3(0, .08, 0), Color.WHITE, .8)
-	tube(DOOR - .14, DOOR - .14, .05, at + Vector3(0, .095, 0), c, .8)
-
-
 func _low(at: Vector3, s: Vector2, c := Color("ffb4d8")) -> void:
 	box(Vector3(s.x, LOW, s.y), at + Vector3(0, LOW / 2, 0), c)
 	box(Vector3(s.x + .08, .12, s.y + .1), at + Vector3(0, LOW, 0), CREAM)
 
 
-## The workshop's big sign on its back wall: its emblem in a white round, then its name.
-func _sign(s: Dictionary, open: bool) -> void:
+## A station's big sign: its emblem in a white round, then its name.
+func _sign(s: Dictionary, at: Vector3) -> void:
 	var g := Node3D.new()
-	var w: float = s.size.x - .15
-	g.position = Vector3(0, 1.72, -2.1) if s.at.y > -7 else Vector3(0, 2.75, -1.85)
-	g.rotation.x = -.75
+	var w := 5.4
+	g.position = at
 	_in.add_child(g)
 	var was := _in
 	_in = g
-	var c := Color(s.floor).darkened(.12) if open else SLEEP.darkened(.25)
-	box(Vector3(w + .14, 1.14, .1), Vector3(0, 0, -.04), CREAM, .5, .05)
-	box(Vector3(w, 1.0, .14), Vector3.ZERO, c, .5, .07)
-	var x := -w / 2 + .56
-	tube(.44, .44, .08, Vector3(x, 0, .08), Color.WHITE).rotation.x = PI / 2
+	box(Vector3(w + .2, 1.6, .14), Vector3(0, 0, -.04), CREAM, .5, .07)
+	box(Vector3(w, 1.4, .2), Vector3.ZERO, Color(s.floor).darkened(.12), .5, .1)
+	var x := -w / 2 + .8
+	tube(.6, .6, .1, Vector3(x, 0, .1), Color.WHITE).rotation.x = PI / 2
 	var e := Node3D.new()
-	e.position = Vector3(x, 0, .16)
+	e.position = Vector3(x, 0, .2)
+	e.scale = Vector3.ONE * 1.35
 	g.add_child(e)
 	_in = e
-	_emblem(s.id if open else "lock")
+	_emblem(s.id)
 	_in = g
-	words(s.name, Vector3(.5, 0, .1), minf(.62, (w - 1.25) / (.53 * s.name.length())), Color.WHITE if s.id not in ["colors", "wax", "dumplings"] or not open else INK)
+	words(s.name, Vector3(.65, 0, .13), minf(.95, (w - 1.9) / (.53 * s.name.length())), INK if s.id in ["colors", "wax", "dumplings"] else Color.WHITE)
 	_in = was
 
 
@@ -390,6 +332,10 @@ func _emblem(id: String) -> void:
 			for x in [-1, 1]:
 				ball(.17, Vector3(x * .17, 0, 0), Color("f2557f"), Vector3(1, .85, .5)).rotation.z = x * .4
 			ball(.09, Vector3(0, 0, .06), Color("c2185b"))
+		"paint":
+			tube(.05, .05, .34, Vector3(.1, .1, 0), Color("c98f5a")).rotation.z = -.8
+			ball(.1, Vector3(-.1, -.08, 0), Color("ff3d5a"), Vector3(1, 1.5, 1)).rotation.z = -.8
+			ball(.07, Vector3(.16, -.17, 0), Color("ffc400"))
 		"dumplings":
 			ball(.29, Vector3(0, -.06, 0), Color("f6cf98"), Vector3(1.05, .72, .5))
 			for i in 5:
@@ -404,29 +350,9 @@ func _emblem(id: String) -> void:
 			ball(.19, Vector3(0, -.07, 0), Color("3b9bff"))
 			tube(0, .165, .28, Vector3(0, .16, 0), Color("3b9bff"))
 			ball(.05, Vector3(-.07, -.03, .18), Color.WHITE)
-		"lock":
-			box(Vector3(.38, .3, .12), Vector3(0, -.09, 0), Color("6b5a80"))
-			_in.add_child(Looks.node(Looks.arc(.12, .035, 0, PI), Looks.plain(Color("6b5a80"), .4), Vector3(0, .06, 0)))
 
 
-## Not won yet: one big machine under a dust sheet, and when it opens.
-func _asleep(when: String) -> void:
-	var sheet := Color("e6deee")
-	box(Vector3(2.2, 1.0, 1.6), Vector3(0, .5, -.7), sheet, .95, .3)
-	for k in 9:   # the hem falls in folds
-		ball(.17, Vector3((k / 8.0 - .5) * 2.2, .13, .1), sheet, Vector3(1, .9, .7), .95)
-	var g := Node3D.new()
-	g.position = Vector3(0, .62, 1.0)
-	g.rotation.x = -.75
-	_in.add_child(g)
-	var was := _in
-	_in = g
-	box(Vector3(2.1, .72, .1), Vector3.ZERO, Color.WHITE, .6, .05)
-	words(when, Vector3(0, 0, .07), .46, Color("6b5a80"))
-	_in = was
-
-
-# ---- the nine workshops ----
+# ---- the machines ----
 
 func _bench(size: Vector3, at: Vector3, top: Color, legs := CREAM) -> void:
 	box(Vector3(size.x - .12, size.y - .1, size.z - .12), at + Vector3(0, size.y / 2, 0), legs)
@@ -537,6 +463,26 @@ func _cat(at: Vector3, c: Color, k: float) -> void:
 		ball(.04 * k, at + Vector3(x * .11 * k, .3 * k, .29 * k), INK)
 
 
+## An easel with a portrait, pots of paint and brushes.
+func _paint() -> void:
+	_bench(Vector3(3.6, .7, .9), Vector3(0, .05, -.5), Color.WHITE, Color("6f9bff"))
+	for x in [-.75, .75]:
+		tube(.06, .06, 2.4, Vector3(x, 1.6, -1.05), Color("c98f5a")).rotation.x = -.12
+	box(Vector3(1.9, 1.5, .12), Vector3(0, 1.75, -.92), CREAM, .7, .05).rotation.x = -.12
+	ball(.5, Vector3(0, 1.75, -.86), Color("ff9ccb"), Vector3(1.15, .95, .12), .7)
+	for x in [-1, 1]:
+		ball(.07, Vector3(x * .2, 1.8, -.76), INK)
+		ball(.09, Vector3(x * .36, 1.64, -.77), Color("ff5f8f"), Vector3(1.2, .8, .4))
+	_in.add_child(Looks.node(Looks.arc(.1, .03, PI, TAU, 14, 8), Looks.plain(INK), Vector3(0, 1.7, -.77)))
+	for i in 5:
+		var x := -1.45 + i * .72
+		var c := Color(["ff3d5a", "ffc400", "2f8dff", "3a0f3d", "ffffff"][i])
+		tube(.24, .2, .34, Vector3(x, .95, -.35), Color.WHITE, .3)
+		tube(.2, .2, .04, Vector3(x, 1.12, -.35), c, .1)
+		var b := tube(.035, .035, .6, Vector3(x + .1, 1.35, -.38), Color("c98f5a"))
+		b.rotation.z = -.35
+
+
 ## A cabinet of little drawers, trays of gems, bows and hearts.
 func _charms() -> void:
 	box(Vector3(3.4, 1.7, .6), Vector3(0, .9, -1.35), Color.WHITE, .5, .1)
@@ -621,19 +567,7 @@ func _gel() -> void:
 		ball(.27, Vector3(-.65, 1.1, -1.2 + i * .6), Color(["57b6ff", "ff7fb6", "4fdcae"][i]), Vector3.ONE, .05)
 
 
-# ---- the hall and the shop ----
-
-func _hall() -> void:
-	# a round rug with the factory's emblem in the middle, and plants
-	tube(1.0, 1.0, .06, RUG + Vector3(0, .1, 0), Color("8d6bf0"), .8)
-	tube(.86, .86, .06, RUG + Vector3(0, .115, 0), Color("ffe45c"), .8)
-	squishy(Game.plain({}, "dum", "lilas"), RUG + Vector3(0, .15, -.1), .5)
-	for p in [Vector3(-2.6, 0, 7.0), Vector3(2.6, 0, 7.0)]:
-		tube(.28, .2, .42, p + Vector3(0, .25, 0), Color("ef4d7f"))
-		for i in 6:
-			var a := TAU * i / 6
-			ball(.24, p + Vector3(cos(a) * .2, .68 + .1 * (i % 2), sin(a) * .2), Color("3fbf7f"), Vector3(.8, 1.2, .8), .7)
-
+# ---- the shop ----
 
 func _boutique() -> void:
 	box(Vector3(13.4, .14, 3.9), Vector3(0, .02, 9.55), Color("ffd34d"), .7, .06)

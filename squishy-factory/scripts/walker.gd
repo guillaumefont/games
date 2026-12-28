@@ -11,7 +11,6 @@ var _peg: Node3D
 var _path := []
 var _then: Callable
 var _step := 0.0
-var _driven := false
 var _tray: Node3D
 var _eyes := []
 var _blink := randf() * 3
@@ -45,14 +44,6 @@ func go(path: Array, look_to: float, then := Callable()) -> void:
 	_then = then
 
 
-## Pushed by the joystick: by is the direction, as long as the push (0 to 1).
-func drive(by: Vector3, dt: float) -> void:
-	position = Factory.inside(position + by * speed * dt)
-	facing = atan2(by.x, by.z)
-	_step += dt * 13 * maxf(.5, by.length())
-	_driven = true
-
-
 func walking() -> bool:
 	return not _path.is_empty()
 
@@ -78,9 +69,8 @@ func update(dt: float) -> void:
 			var f := _then
 			_then = Callable()
 			f.call()
-	elif not _driven:
+	else:
 		_step = 0
-	_driven = false
 	rotation.y = lerp_angle(rotation.y, turn, minf(1, dt * 14))
 	var hop := absf(sin(_step)) * .16
 	if happy > 0:

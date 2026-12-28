@@ -1,10 +1,8 @@
 class_name Stage
 extends Node3D
-## Two sets, one shown at a time, and the camera: the factory seen from above, and the close view of a
-## workshop, a long counter with a place for the bowl, the board, the squishy to decorate, the wax and the
-## customer. dress() gives the close view the colours and the machine of the workshop one is in.
+## Two sets, one shown at a time, and the camera: the shop seen from above, and the production line, whose
+## stations stand side by side along x behind a belt. The camera rides along with what is being made.
 
-const X := {"bowl": 0.0, "table": 9.0, "press": 18.0, "home": 18.0, "deco": 27.0, "wax": 36.0, "mould": 45.0, "floor": 0.0}
 ## p: camera, l: what it looks at, w and h: what must fit in the free part of the screen.
 const VIEWS := {
 	"bowl": {"p": Vector3(0, 5.6, 4.4), "l": Vector3(0, .45, 0), "w": 3.9, "h": 3.4},
@@ -13,7 +11,8 @@ const VIEWS := {
 	"press": {"p": Vector3(0, 2.6, 6.8), "l": Vector3(0, 1.45, 0), "w": 4.0, "h": 4.1},
 	"wax": {"p": Vector3(0, 4.6, 6.6), "l": Vector3(0, 1.25, 0), "w": 4.6, "h": 4.4},
 	"mould": {"p": Vector3(0, 3.4, 6.6), "l": Vector3(0, 1.1, 0), "w": 3.8, "h": 3.6},
-	"floor": {"p": Vector3(0, 30, 24), "l": Vector3(0, 0, 0), "w": 10.6, "h": 9.0},
+	"shop": {"p": Vector3(0, 30, 33), "l": Vector3(0, .4, 7.9), "w": 10.4, "h": 8.0},
+	"way": {"p": Vector3(0, 4.4, 13), "l": Vector3(0, 2.0, 0), "w": 8.2, "h": 8.0},
 	"home": {"p": Vector3(0, 1.9, 7), "l": Vector3(0, 1, 0), "w": 3.9, "h": 3.0},
 }
 const FOLK := [["12bdb5", "7a3b1f", "ffd9b8", "bun"], ["ffe45c", "2a1720", "c98a5e", "curls"], ["ef4d7f", "f0b040", "ffe2c8", "bob"],
@@ -21,22 +20,27 @@ const FOLK := [["12bdb5", "7a3b1f", "ffd9b8", "bun"], ["ffe45c", "2a1720", "c98a
 static var studio: Sky
 
 var cam := Camera3D.new()
-var eye := Vector3(18, 2, 7)
-var look := Vector3(18, 1, 0)
+var eye := Vector3(0, 2, 7)
+var look := Vector3(0, 1, 0)
 var px := 100.0               # screen points per unit at the place looked at
 var cy := 300.0               # screen height of that place
 var jump := true
 var client: Node3D
 var close := Node3D.new()      # the close view: whatever is worked on is added here
-var floor_set := Node3D.new()  # the factory, the character and the customers
-var factory := Factory.new()
+var floor_set := Node3D.new()  # the shop: the character and the customers
+var factory := Factory.new()   # the shop's walls
+var line := Factory.new()      # the stations
+var where := {}                # station -> where it is along x
+var cart := 0.0                # where the thing being made is
 var on_floor := false
-var near := ""                 # floor: the workshop the camera flies to
-var follow := Vector3.ZERO     # floor: the character, whom the camera follows
-var _wall: StandardMaterial3D
-var _counter: StandardMaterial3D
-var _machine: Node3D
-var _dressed := "-"
+var _belt := ShaderMaterial.new()
+var _plate: Node3D
+var _pot: Node3D
+var _bowl: Node3D
+var _near := Vector3(0, 2, 7)
+var _aim := Vector3(0, 1, 0)
+var _wide := 4.0
+var _high := 4.0
 var _env: Environment
 var _eyes := []
 var _sun := DirectionalLight3D.new()
@@ -74,6 +78,8 @@ func _ready() -> void:
 	add_child(_sun)
 	add_child(close)
 	floor_set.add_child(factory)
+	factory.build_shop()
+	close.add_child(line)
 	add_child(floor_set)
 	show_floor(false)
 	add_child(cam)
@@ -81,6 +87,7 @@ func _ready() -> void:
 	cam.near = .5
 	cam.far = 120
 	_room()
+	lay({})
 
 
 func show_floor(on: bool) -> void:
@@ -88,31 +95,15 @@ func show_floor(on: bool) -> void:
 	close.visible = not on
 	floor_set.visible = on
 	jump = true
-	near = ""
 	_env.background_color = Color("ff8fc4") if on else Color("ff9bca")
 	_env.ambient_light_energy = .62 if on else .5
-	_sun.directional_shadow_max_distance = 90 if on else 14
+	_sun.directional_shadow_max_distance = 90 if on else 24
 	_sun.look_at_from_position(Vector3(-5, 12, 7) if on else Vector3(-3, 7, 4), Vector3.ZERO)
 
 
-## The close view of a workshop ("" for the shop): its colours, its machine in the back.
-func dress(id: String) -> void:
-	if id == _dressed:
-		return
-	_dressed = id
-	if _machine:
-		_machine.queue_free()
-		_machine = null
-	var c := Color(Factory.shop(id).floor) if id else Color("ffa0cf")
-	_wall.albedo_color = c.lerp(Color.WHITE, .1)
-	_counter.albedo_color = Color("8f6be6") if id in ["", "vats", "mixer", "charms", "dumplings"] else Color("e0609a")
-	if id == "" or id == "wax":
-		return
-	_machine = Factory.machine(id)
-	var back: bool = id in ["glitter", "charms", "moulds"]
-	_machine.position = Vector3(X[{"dumplings": "table", "charms": "deco", "moulds": "mould"}.get(id, "bowl")], 0, -3.1)
-	_machine.rotation.y = 0.0 if back else PI / 2 if id == "dumplings" else -PI / 2
-	close.add_child(_machine)
+## Builds the line with the stations won.
+func lay(open: Dictionary) -> void:
+	where = line.build_line(open)
 
 
 func _box(size: Vector3, m: Material, at: Vector3) -> void:
@@ -121,21 +112,16 @@ func _box(size: Vector3, m: Material, at: Vector3) -> void:
 	close.add_child(Looks.node(b, m, at))
 
 
-func _tiles() -> StandardMaterial3D:
-	var im := Image.create(128, 128, false, Image.FORMAT_RGB8)
-	var inside := func(x: float, y: float, r: Rect2, c: float) -> float:
-		var q := (Vector2(x + .5, y + .5) - r.get_center()).abs() - r.size / 2 + Vector2(c, c)
-		return clampf(.5 - (Vector2(maxf(q.x, 0), maxf(q.y, 0)).length() + minf(maxf(q.x, q.y), 0) - c), 0, 1)
-	for y in 128:
-		for x in 128:
-			var c := Color("ffffff").lerp(Color("eedbe6"), inside.call(x, y, Rect2(4, 4, 120, 120), 14))
-			im.set_pixel(x, y, c.lerp(Color("f8ecf2"), inside.call(x, y, Rect2(10, 9, 108, 40), 12)))
-	im.generate_mipmaps()
-	var m := Looks.plain(Color.WHITE, .5)
-	m.albedo_texture = ImageTexture.create_from_image(im)
-	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	m.uv1_scale = Vector3(100, 12, 1)
-	return m
+## What stands where: the bowl, the plate under a squishy, the pot of wax. Things pop up and shrink away.
+func set_out(bowl: bool, plate: bool, pot: bool, dt: float) -> void:
+	_belt.set_shader_parameter("run", cart)
+	for x in [[_bowl, bowl], [_plate, plate], [_pot, pot]]:
+		var k := move_toward(x[0].scale.x, 1.0 if x[1] else .001, dt * 6)
+		x[0].scale = Vector3.ONE * k
+		x[0].visible = k > .01
+	_bowl.position.x = cart
+	_plate.position.x = cart
+	_pot.position.x = where.get("wax", 0.0)
 
 
 static func _cylinder(top: float, bottom: float, h: float, sides := 64) -> CylinderMesh:
@@ -149,68 +135,48 @@ static func _cylinder(top: float, bottom: float, h: float, sides := 64) -> Cylin
 
 
 func _room() -> void:
-	_counter = Looks.plain(Color("8f6be6"), .55)
-	_box(Vector3(100, 1, 11), _counter, Vector3(24, -.5, 1.5))
-	_box(Vector3(100, .22, .3), Looks.plain(Color("ffe45c"), .4), Vector3(24, -.1, 7.1))
-	var wall := QuadMesh.new()
-	wall.size = Vector2(100, 12)
-	_wall = _tiles()
-	close.add_child(Looks.node(wall, _wall, Vector3(24, 4.4, -4.2)))
-	# shelves of slime jars
-	var hexes := Rules.COLORS.keys()
-	for part in 2:
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_colors = true
-		mm.mesh = _cylinder(.32, .32, .14, 20) if part else _cylinder(.3, .28, .62, 20)
-		mm.instance_count = 66
-		var rng := RandomNumberGenerator.new()
-		rng.seed = 3
-		for i in 66:
-			mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(-5 + (i % 33) * .86 + (rng.randf() - .5) * .1, (2.5 if i < 33 else 4.25) + (.73 if part else .36), -3.7)))
-			var c := (Color.WHITE if i % 2 else Color("ffe45c")) if part else Rules.color(hexes[(i * 5 + (i >> 3)) % 7])
-			mm.set_instance_color(i, c)
-		var m := Looks.plain(Color.WHITE, .4 if part else .15)
-		m.vertex_color_use_as_albedo = true
-		var o := MultiMeshInstance3D.new()
-		o.multimesh = mm
-		o.material_override = m
-		o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		close.add_child(o)
-	for y in [2.5, 4.25]:
-		_box(Vector3(60, .12, .9), Looks.plain(Color.WHITE, .5), Vector3(9, y, -3.75))
+	_box(Vector3(110, 1, 12), Looks.plain(Color("8f6be6"), .55), Vector3(30, -.62, 1.0))
+	var belt := BoxMesh.new()
+	belt.size = Vector3(110, .24, 4.3)
+	_belt.shader = preload("res://shaders/belt.gdshader")
+	close.add_child(Looks.node(belt, _belt, Vector3(30, -.12, .15)))
+	for z in [-2.1, 2.4]:
+		_box(Vector3(110, .26, .22), Looks.plain(Color("ffe45c"), .4), Vector3(30, -.06, z))
+	_plate = Node3D.new()
+	_pot = Node3D.new()
+	close.add_child(_plate)
+	close.add_child(_pot)
 	# the bowl: a profile turned round
 	var pts := [[0, .1], [.7, .1], [1.15, .28], [1.5, .72], [1.62, 1.12], [1.7, 1.16], [1.66, 1.04], [1.5, .55], [1.1, .12], [.75, 0], [0, 0]].map(func(p): return Vector2(p[0], p[1]))
-	var line := []
+	var outline := []
 	for i in pts.size() - 1:
 		for k in 5:
-			line.append(pts[i].cubic_interpolate(pts[i + 1], pts[maxi(0, i - 1)], pts[mini(pts.size() - 1, i + 2)], k / 5.0))
-	line.append(pts[-1])
+			outline.append(pts[i].cubic_interpolate(pts[i + 1], pts[maxi(0, i - 1)], pts[mini(pts.size() - 1, i + 2)], k / 5.0))
+	outline.append(pts[-1])
 	var p := PackedVector3Array()
 	var n := PackedVector3Array()
-	for j in line.size():
-		var t: Vector2 = line[mini(j + 1, line.size() - 1)] - line[maxi(j - 1, 0)]
+	for j in outline.size():
+		var t: Vector2 = outline[mini(j + 1, outline.size() - 1)] - outline[maxi(j - 1, 0)]
 		for i in 65:
 			var r := Vector3(-cos(TAU * i / 64), 0, sin(TAU * i / 64))
-			p.append(r * maxf(0, line[j].x) + Vector3(0, line[j].y, 0))
+			p.append(r * maxf(0, outline[j].x) + Vector3(0, outline[j].y, 0))
 			n.append((r * -t.y + Vector3(0, t.x, 0)).normalized())
 	var bm := Looks.plain(Color("f3e8f0"), .25)
-	close.add_child(Looks.node(Looks.build(p, n, Shapes.indices(64, line.size() - 1)), bm, Vector3(X.bowl, 0, 0), true))
-	# rolling board and pedestal
-	close.add_child(Looks.node(_cylinder(2.15, 2.15, .12), Looks.plain(Color("d99f5c"), .7), Vector3(X.table, .06, 0), true))
-	for x in [X.press, X.deco, X.mould]:
-		close.add_child(Looks.node(_cylinder(1.7, 1.85, .3), Looks.plain(Color("eee2ec"), .35), Vector3(x, .15, 0), true))
-		var ring := Looks.node(Looks.arc(1.72, .06, 0, TAU, 64), Looks.plain(Color("ffe45c"), .35), Vector3(x, .28, 0))
-		ring.rotation.x = PI / 2
-		close.add_child(ring)
+	_bowl = Looks.node(Looks.build(p, n, Shapes.indices(64, outline.size() - 1)), bm, Vector3.ZERO, true)
+	close.add_child(_bowl)
+	# the plate a squishy rides on
+	_plate.add_child(Looks.node(_cylinder(1.7, 1.85, .3), Looks.plain(Color("c9b2f0"), .45), Vector3(0, .15, 0), true))
+	var ring := Looks.node(Looks.arc(1.72, .06, 0, TAU, 64), Looks.plain(Color("ffe45c"), .35), Vector3(0, .28, 0))
+	ring.rotation.x = PI / 2
+	_plate.add_child(ring)
 	# the pot of melted wax
 	var pot := _cylinder(1.95, 1.6, 1.0)
 	pot.cap_top = false
-	close.add_child(Looks.node(pot, Looks.plain(Color("8d6bf0"), .3), Vector3(X.wax, .5, 0), true))
-	close.add_child(Looks.node(_cylinder(1.86, 1.86, .06), Looks.plain(Color("f3dcae"), .08), Vector3(X.wax, .96, 0)))
-	var lip := Looks.node(Looks.arc(1.95, .11, 0, TAU, 64), Looks.plain(Color("ffe45c"), .3), Vector3(X.wax, 1.0, 0), true)
+	_pot.add_child(Looks.node(pot, Looks.plain(Color("8d6bf0"), .3), Vector3(0, .5, 0), true))
+	_pot.add_child(Looks.node(_cylinder(1.86, 1.86, .06), Looks.plain(Color("f3dcae"), .08), Vector3(0, .96, 0)))
+	var lip := Looks.node(Looks.arc(1.95, .11, 0, TAU, 64), Looks.plain(Color("ffe45c"), .3), Vector3(0, 1.0, 0), true)
 	lip.rotation.x = PI / 2
-	close.add_child(lip)
+	_pot.add_child(lip)
 
 
 ## A round wooden-peg customer. i < 0: nobody.
@@ -222,7 +188,7 @@ func set_client(i: int) -> void:
 		return
 	client = peg(FOLK[i % FOLK.size()])
 	_eyes = client.get_meta("eyes")
-	client.position = Vector3(X.press, 1.15, -2.1)
+	client.position = Vector3(where.press, 1.15, -2.7)
 	client.scale = Vector3.ONE * 1.15
 	close.add_child(client)
 
@@ -280,20 +246,20 @@ func animate_client(now: float, joy: float) -> void:
 
 
 ## Keeps the place in the part of the screen the panels leave free (from top to bottom).
-func frame(view: String, screen: Vector2, top: float, bottom: float, dt: float) -> void:
+## away: 0 at a station, 1 halfway to the next, where the camera stands back.
+func frame(view: String, screen: Vector2, top: float, bottom: float, dt: float, away := 0.0) -> void:
 	var v: Dictionary = VIEWS[view]
-	var at := Vector3(X[view], 0, 0)
-	if view == "floor":
-		at = Vector3(clampf(follow.x, -1.55, 1.55), 0, clampf(follow.z, -2.2, 4.0))
-	if view == "floor" and near:
-		var s := Factory.shop(near)
-		at = Vector3(s.at.x, 0, s.at.y)
-		v = {"p": Vector3(0, 13, 10.7), "l": Vector3(0, .8, 0), "w": 4.6, "h": 4.6}
+	var at := Vector3(0.0 if view == "shop" else cart, 0, 0)
 	var k := 1.0 if jump else 1 - exp(-dt * 7)
+	var far: Dictionary = VIEWS.way
+	_near = _near.lerp(v.p, k)
+	_aim = _aim.lerp(v.l, k)
+	_wide += (v.w - _wide) * k
+	_high += (v.h - _high) * k
 	jump = false
-	eye = eye.lerp(at + v.p, k)
-	look = look.lerp(at + v.l, k)
-	px += (minf(minf(screen.x / v.w, maxf(120, bottom - top) / v.h), 230) - px) * k
+	eye = at + _near.lerp(far.p, away)
+	look = at + _aim.lerp(far.l, away)
+	px = minf(minf(screen.x / lerpf(_wide, far.w, away), maxf(120, bottom - top) / lerpf(_high, far.h, away)), 230)
 	cy += ((top + bottom) / 2 - cy) * k
 	cam.look_at_from_position(eye, look)
 	# the lens is shifted rather than the camera turned, so the place stays straight

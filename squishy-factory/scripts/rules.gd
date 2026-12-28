@@ -69,11 +69,12 @@ const LATER := ["Gel et eau", "Mochis et tabas", "Chefs-d'œuvre"]
 ## Care: the amount of filling aimed at, and how far from it is still perfect.
 const FILL := .7
 const FILL_GOOD := .09
+const FILL_BEST := .02         # the green line in the middle of the yellow: a perfect score
 const PERFECT := .97
 
 
 static func new_save() -> Dictionary:
-	return {"v": 1, "rush": 0, "stars": [], "is_new": [], "shelf": [], "mute": false, "buzz": "game"}
+	return {"v": 1, "rush": 0, "stars": [], "is_new": [], "shelf": [], "mute": false}
 
 
 static func option(id: String) -> Dictionary:
@@ -102,15 +103,6 @@ static func open_shops(rush: int, all := false) -> Dictionary:
 	for s in Factory.SHOPS:
 		if s.needs != null and (s.needs == "" or all or is_open(s.needs, rush)):
 			out[s.id] = true
-	return out
-
-
-## What the closed workshops say: the rush that opens them.
-static func shop_labels() -> Dictionary:
-	var out := {}
-	for s in Factory.SHOPS:
-		if s.needs:
-			out[s.id] = "Rush %d" % option(s.needs).rush
 	return out
 
 
@@ -303,7 +295,8 @@ static func fill_fits(f: Dictionary, order: Dictionary) -> bool:
 
 
 static func fill_score(x: float) -> float:
-	return maxf(0, 1 - maxf(0, absf(x - FILL) - FILL_GOOD) / .3)
+	var off := absf(x - FILL)
+	return 1.0 if off <= FILL_BEST else maxf(0, .9 - maxf(0, off - FILL_GOOD) / .3)
 
 
 ## Care, 0 to 1. mix: how well kneaded; fill: amount put in.

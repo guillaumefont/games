@@ -22,7 +22,8 @@ var _now := 0.0
 
 
 func _init() -> void:
-	position = Vector3(Stage.X.table, .12, 0)
+	position = Vector3(0, .12, 0)
+	add_child(Looks.node(Stage._cylinder(2.0, 2.0, .12), Looks.plain(Color("d99f5c"), .7), Vector3(0, -.06, 0), true))
 
 
 func set_skin(color, clear: bool) -> void:

@@ -8,6 +8,7 @@ uniform float rough = 0.2;
 uniform float alpha = 1.0;
 uniform sampler2D ink : repeat_disable, filter_linear;   // the bowl: where the colour is (scripts/marble.gd)
 uniform float marbled = 0.0;
+uniform sampler2D paint : hint_default_transparent, repeat_disable, filter_linear;   // drawn on its front
 varying vec3 at;
 varying float dent;
 
@@ -37,7 +38,8 @@ void fragment() {
 		NORMAL = normalize(NORMAL - (VIEW_MATRIX * vec4(g.x, 0.0, g.y, 0.0)).xyz * 0.45 * (1.0 - mixed));
 		k = mix(k, 1.0, max(smoothstep(0.3, 0.95, texture(ink, uv).g), mixed));
 	}
-	vec3 c = mix(color_a, color_b, k) * (1.0 - clamp(dent, 0.0, 1.0) * 0.35);
+	vec4 drawn = texture(paint, vec2(0.5 + at.x * 0.36, 0.5 - at.y * 0.36)) * smoothstep(0.0, 0.2, at.z);
+	vec3 c = mix(mix(color_a, color_b, k), pow(drawn.rgb / max(drawn.a, 0.001), vec3(2.2)), drawn.a) * (1.0 - clamp(dent, 0.0, 1.0) * 0.35);
 	float rim = pow(1.0 - clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0), 2.2);
 	ALBEDO = c;
 	ROUGHNESS = rough;

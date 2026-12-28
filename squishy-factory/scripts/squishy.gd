@@ -11,6 +11,7 @@ var lift := 0.0           # height of its centre when it stands on something
 var spin := 0.0
 var shards := []          # wax: [node, centre, speed or null, turn, loose]
 var wax_on := false
+var paint: Paint          # a face drawn by the player, instead of the usual one
 var _gems: MultiMeshInstance3D
 var _charm: MultiMeshInstance3D
 
@@ -19,6 +20,7 @@ func _init(s: Dictionary) -> void:
 	spec = s
 	kind = "jar" if spec.type == "pot" else spec.type
 	soft = Soft.new(Shapes.FLOOR[kind])
+	soft.sink = 5.5
 	var f: Dictionary = spec.fill
 	var raw := Color(Looks.RAW[f.base])
 	var col := Looks.mixed_color(f.base, f.color)
@@ -56,7 +58,11 @@ func _init(s: Dictionary) -> void:
 	for p in {"color_a": c, "color_b": c, "rough": .1 if see else .92 if foam else .5, "alpha": .2}:
 		skin.set_shader_parameter(p, {"color_a": c, "color_b": c, "rough": .1 if see else .92 if foam else .5, "alpha": .2}[p])
 	_body(1, soft.add(skin), true)
-	Looks.face(soft, kind, self)
+	if spec.get("paint") is Array:
+		paint = Paint.new(spec.paint)
+		skin.set_shader_parameter("paint", paint.texture)
+	else:
+		Looks.face(soft, kind, self)
 	var size := .78 if kind == "mini" else 1.0
 	scale = Vector3.ONE * size
 	lift = -Shapes.FLOOR[kind] * size

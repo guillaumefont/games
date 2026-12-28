@@ -58,6 +58,7 @@ func _initialize() -> void:
 	var pot := {"type": "pot", "fill": {"base": "glossy", "color": "rose", "glitter": false, "beads": false}}
 	check(is_equal_approx(Rules.care(pot), 1), "care of a perfect pot")
 	check(Rules.fill_score(Rules.FILL) == 1.0 and Rules.fill_score(.2) == 0.0, "filling score")
+	check(Rules.fill_score(Rules.FILL + .05) < 1.0 and Rules.fill_score(Rules.FILL + .05) > .8, "yellow is good, only green is perfect")
 	check(Rules.rush_stars([1.0, 1.0], 50, 100) == 3 and Rules.rush_stars([.5], 1, 100) == 1, "stars")
 	print("rules test: ", "PASS" if fails == 0 else "%d FAILED" % fails)
 	quit(1 if fails else 0)

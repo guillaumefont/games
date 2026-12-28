@@ -157,6 +157,54 @@ static func dot(c: Color, size: float) -> ColorRect:
 	return r
 
 
+## The little picture of a station, on its colour.
+static func emblem(id: String, size: float) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(size, size)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.draw.connect(_draw_emblem.bind(c, id, size))
+	return c
+
+
+static func _draw_emblem(c: Control, id: String, size: float) -> void:
+	c.draw_set_transform(c.size / 2, 0, Vector2.ONE * size / 32)
+	c.draw_circle(Vector2.ZERO, 16, Color(Factory.shop(id).floor), true, -1, true)
+	c.draw_circle(Vector2.ZERO, 12.5, Color.WHITE, true, -1, true)
+	var dots := func(all: Array):   # x, y, radius, colour
+		for d in all:
+			c.draw_circle(Vector2(d[0], d[1]), d[2], Color(d[3]), true, -1, true)
+	match id:
+		"vats":
+			c.draw_rect(Rect2(-5, -4, 10, 11), Color("ff4f9d"))
+			c.draw_rect(Rect2(-6.5, -7, 13, 4), Color("ffc400"))
+		"colors": dots.call([[0, -4.5, 4, "ff3d5a"], [-4.5, 3.5, 4, "2f8dff"], [4.5, 3.5, 4, "ffc400"]])
+		"mixer":
+			c.draw_arc(Vector2.ZERO, 8, 0, PI, 20, Color("ff4f9d"), 3, true)
+			c.draw_arc(Vector2(-2, 0), 6, PI, TAU, 20, Color("12bdb5"), 3, true)
+			c.draw_arc(Vector2.ZERO, 3.6, 0, PI, 16, Color("ff4f9d"), 3, true)
+		"glitter":
+			for k in [[Vector2(-2, 1), 8.0], [Vector2(5.5, -5.5), 4.0]]:
+				var star := PackedVector2Array()
+				for i in 8:
+					star.append(k[0] + Vector2.from_angle(i * PI / 4) * k[1] * (.32 if i % 2 else 1.0))
+				c.draw_colored_polygon(star, Color("ffb800"))
+		"moulds":
+			for x in [-1, 1]:
+				c.draw_colored_polygon(PackedVector2Array([Vector2(x * 8, -8), Vector2(x * 1.5, -4), Vector2(x * 7, 1)]), Color("ff9a4d"))
+			dots.call([[0, 1.5, 7.5, "ff9a4d"], [-3, 1, 1.3, "3a0f3d"], [3, 1, 1.3, "3a0f3d"]])
+		"paint":
+			c.draw_line(Vector2(8, -8), Vector2(-1, 1), Color("c98f5a"), 3.5, true)
+			dots.call([[-3, 3, 4, "ff3d5a"], [-5.5, 6, 2.2, "ff3d5a"], [5.5, 5, 2.6, "ffc400"]])
+		"dumplings": dots.call([[-5, 1, 4.5, "f0bd7c"], [5, 1, 4.5, "f0bd7c"], [0, 0, 6.5, "f0bd7c"], [-3, -5, 2, "d99548"], [0, -6, 2, "d99548"], [3, -5, 2, "d99548"], [-2.5, 1.5, 1.1, "3a0f3d"], [2.5, 1.5, 1.1, "3a0f3d"]])
+		"charms":
+			for x in [-1, 1]:
+				c.draw_colored_polygon(PackedVector2Array([Vector2.ZERO, Vector2(x * 9, -6), Vector2(x * 9, 6)]), Color("f2557f"))
+			dots.call([[0, 0, 3, "c2185b"]])
+		"wax":
+			c.draw_rect(Rect2(-4, 0, 8, 8), Color("ffd98a"))
+			dots.call([[0, -3.5, 3.2, "ff8a1f"], [0, -6, 1.8, "ff8a1f"], [0, -3, 1.4, "ffe45c"]])
+
+
 static func color_opt(c: Color, on: bool, do: Callable) -> Button:
 	var b := press(dot(c, 40), Color(1, 1, 1, 0), 26, Vector4(6, 6, 6, 6), do, 3.0 if on else 0.0)
 	return least(b, Vector2(52, 52))
