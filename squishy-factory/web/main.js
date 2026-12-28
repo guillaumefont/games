@@ -2,6 +2,7 @@ import * as T from './lib/three.module.js';
 import * as R from './rules.js';
 import { Soft, Squishy, Dough, shape, slimeMat, swirl, mixColor, rawColor, bits, scatter, clamp, smooth } from './soft.js';
 import { sfx, wake, mute, music } from './audio.js';
+import { sink, grain, rise } from './haptics.js';
 
 const $ = (s, e = document) => e.querySelector(s), ui = $('#ui'), canvas = $('#c'), KEY = 'squishy-factory';
 const { sin, cos, PI, random, max, min } = Math;
@@ -275,18 +276,18 @@ canvas.addEventListener('pointerdown', e => {
 const dirOf = (p, sq) => { const d = p.clone(), q = shape(sq.kind).attributes.position, v = new T.Vector3(); let b = 0, bd = 9; for (let i = 0; i < q.count; i++) { const x = v.fromBufferAttribute(q, i).distanceToSquared(p); if (x < bd) { bd = x; b = i; } } const w = shape(sq.kind).parameters.widthSegments + 1, a = b % w / (w - 1) * PI * 2, th = Math.floor(b / w) / shape(sq.kind).parameters.heightSegments * PI; return d.set(-cos(a) * sin(th), cos(th), sin(a) * sin(th)); };
 function foldRay(t) { if (ray.ray.intersectPlane(plane, hitV)) t.foldAt(hitV); }
 function grab(P, sq, h) {
-  P.sq = sq; if (sq.waxOn) { P.wax = h.p; P.r = .25; crackAt(P, 0); return; } P.soft = sq.soft; P.mesh = sq.skin; P.i = sq.soft.press(h.p, h.n, .5, .62); P.t = now; sfx.squish(); if (sq.spec.fill.beads) sfx.crunch(); navigator.vibrate?.(8);
+  P.sq = sq; if (sq.waxOn) { P.wax = h.p; P.r = .25; crackAt(P, 0); return; } P.soft = sq.soft; P.mesh = sq.skin; P.i = sq.soft.press(h.p, h.n, .5, .62); P.t = now; sfx.squish(); if (sq.spec.fill.beads) sfx.crunch(); if (G.view == 'home') sink(); else navigator.vibrate?.(8);
 }
 function crackAt(P, dt) { P.r += dt * 1.5; if (P.sq.crack(P.wax, P.r)) { sfx.crack(); navigator.vibrate?.(15); P.sq.soft.bounce(.5); } if (!P.sq.waxOn) { P.wax = null; if (G.view == 'press') dock(); } }
 canvas.addEventListener('pointermove', e => {
   const P = ptr.get(e.pointerId); if (!P || G.paused || G.over) return; const dx = e.clientX - P.x, dy = e.clientY - P.y, d = Math.hypot(dx, dy); P.x = e.clientX; P.y = e.clientY; aim(e);
   if (P.wax) { const h = touch(P.sq.skin); if (h) P.wax = h.p; return; }
-  if (P.soft) { const h = touch(P.mesh); if (h) P.soft.move(P.i, h.p, h.n); if (G.view == 'bowl' && P.soft == G.bowl.soft) { G.bowl.knead(d / scale / 11); P.d += d; if (P.d > 60) { P.d = 0; sfx.knead(); if (G.bowl.f.beads) sfx.crunch(); } } else if ((P.d += d) > 70) { P.d = 0; if (P.sq?.spec.fill.beads) sfx.crunch(); } }
+  if (P.soft) { const h = touch(P.mesh); if (h) P.soft.move(P.i, h.p, h.n); if (G.view == 'home' && (P.g = (P.g || 0) + d) > 16) { P.g = 0; grain(P.soft.f[P.i].depth); } if (G.view == 'bowl' && P.soft == G.bowl.soft) { G.bowl.knead(d / scale / 11); P.d += d; if (P.d > 60) { P.d = 0; sfx.knead(); if (G.bowl.f.beads) sfx.crunch(); } } else if ((P.d += d) > 70) { P.d = 0; if (P.sq?.spec.fill.beads) sfx.crunch(); } }
   else if (G.view == 'table' && G.table.stage == 'roll') { G.table.rolling(d / scale / 9); if ((P.d += d) > 70) { P.d = 0; sfx.knead(); } }
   else if (G.view == 'table' && G.table.stage == 'fold') foldRay(G.table);
   else if (P.spin?.group) P.spin.spin = (P.spin.spin || 0) + dx * .012;
 });
-const up = e => { const P = ptr.get(e.pointerId); ptr.delete(e.pointerId); if (!P?.soft) return; const dep = P.soft.f[P.i].depth; P.soft.release(P.i); if (P.sq) sfx.unsquish(); if (G.mode == 'rush' && G.view == 'press' && P.sq == pet && pet && !pet.waxOn && dep > .15) delivered(); };
+const up = e => { const P = ptr.get(e.pointerId); ptr.delete(e.pointerId); if (!P?.soft) return; const dep = P.soft.f[P.i].depth; P.soft.release(P.i); if (P.sq) sfx.unsquish(); if (G.view == 'home') rise(dep); if (G.mode == 'rush' && G.view == 'press' && P.sq == pet && pet && !pet.waxOn && dep > .15) delivered(); };
 canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up); document.addEventListener('contextmenu', e => e.preventDefault()); document.addEventListener('visibilitychange', () => { if (document.hidden && G.mode == 'rush') pause(true); });
 
 // ---- loop ----

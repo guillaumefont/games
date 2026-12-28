@@ -18,6 +18,8 @@ Code, in `web/`:
 - `soft.js`: shapes (one function per shape, a surface point for each direction), `Soft` (up to four finger dents that
   rise back slowly, done in the vertex shader), `Squishy`, `Dough` (rolled, then gathered pleat by pleat), the wax shards.
 - `main.js`: the workshop (bowl, board, pedestal), screens, fingers, loop. `audio.js`: all sounds are synthesised.
+- `haptics.js`: vibration patterns that imitate a squishy (Guillaume, 2026-12-28), on the home screen's squishy only until
+  he has felt them on his Android phone. iOS browsers cannot vibrate.
 - To try a level: `__squishy.save = { rush: 9 }` in the console. `window.__still = true` before loading stops the
   loop, and `__squishy.tick(dt)` steps it, for screenshots.
 - Order times in `RUSHES` are a first guess: tune them after Guillaume has played.
