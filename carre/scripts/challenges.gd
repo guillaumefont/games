@@ -2,7 +2,7 @@ class_name Challenges
 extends Node3D
 ## What there is to do on the mountain. Each one is a pair of flags to ride through.
 
-enum { RUN, AIR, SLIDE, PARK, GATES }
+enum { RUN, AIR, PARK, GATES }
 
 const GATE := 5.5                     # half the space between the flags
 const LOST := 75.0                    # this far off the run for `LOST_FOR` seconds and it is over
@@ -15,20 +15,21 @@ const GATES_ := [Color("f2a81d"), Color("149c8f")]      # a slalom's pennants, i
 const COLORS := {"blue": Color("2f6fe0"), "red": Color("e0453a"), "black": Color("1d2026"), "gold": Color("e58a1a"), "white": Color("7b4fd0")}
 ## Gold, silver and bronze: seconds for a run, metres or points for the others. From `tools/roam_balance.gd`.
 const MARKS := {
-	"Grande Arête": [59.0, 65.5, 85.0],
-	"Le Bol": [50.5, 56.0, 74.0],
-	"Les Mélèzes": [73.0, 80.5, 104.0],
-	"Lac Blanc": [140.0, 156.0, 195.0],
-	"Le Mur": [26.0, 30.0, 42.0],
-	"Combe Noire": [129.0, 144.0, 180.0],
-	"Le Petit Bois": [63.0, 72.0, 92.0],
-	"Les Tables": [60.0, 67.0, 86.0],
-	"Le Stade": [36.5, 41.0, 56.0],
-	"La Diagonale": [48.5, 54.0, 68.0],
+	"Grande Arête": [83.5, 92.0, 116.0],
+	"Le Bol": [86.0, 94.0, 119.0],
+	"Les Mélèzes": [127.5, 138.0, 172.0],
+	"Lac Blanc": [197.0, 214.0, 264.0],
+	"Le Mur": [39.2, 44.0, 58.0],
+	"Combe Noire": [186.0, 203.0, 255.0],
+	"Le Petit Bois": [113.5, 125.0, 156.0],
+	"Les Tables": [76.2, 84.0, 106.0],
+	"Le Stade": [44.3, 49.0, 64.0],
+	"La Diagonale": [48.0, 53.5, 69.0],
 	"Big Air": [28.0, 24.0, 17.0],
 	"Snowpark": [2100.0, 1400.0, 800.0],
-	"Avalanche": [31.5, 34.0, 60.0],
 }
+
+const DRAWN := 2                      # goes up when the runs are drawn anew: times from the old ones mean nothing then
 
 const NET_SHADER := """
 shader_type spatial;
@@ -52,7 +53,7 @@ class One:
 	var color := "blue"
 	var start := Vector3.ZERO
 	var way := Vector2.ZERO           # through the flags
-	var line := PackedVector2Array()  # the way down, for RUN and SLIDE
+	var line := PackedVector2Array()  # the way down, for RUN
 	var finish := Vector3.ZERO
 	var out := Vector2.ZERO
 	var best := 0.0
@@ -90,7 +91,7 @@ func setup(m: Mountain) -> void:
 			continue
 		var gated: bool = p.has("gates")
 		var c := _add(p.name, GATES if gated else RUN, p.color, _along(p.line, 70.0), Vector2.ZERO,
-			"Through every gate" if gated else ({"jumps": "Fly the tables, fast", "walls": "Straight down the steep"}.get(p.kind, "Fastest way down")))
+			"Through every gate" if gated else ({"jumps": "Fly the tables, fast", "walls": "Down the steep, bend after bend"}.get(p.kind, "Fastest way down")))
 		if gated:
 			c.gates = p.gates
 			c.half = 3.4 if p.kind == "slalom" else 4.6
@@ -109,11 +110,6 @@ func setup(m: Mountain) -> void:
 	a = Vector2(park.line[0][0], park.line[0][1])
 	var c := _add("Snowpark", PARK, "gold", a + Vector2(0, 4), Vector2(0, -1), "Air and spins count")
 	c.line = PackedVector2Array([a, Vector2(park.line[1][0], park.line[1][1])])
-	_ends(c)
-	var s: Dictionary = m.info.slide
-	c = _add("Avalanche", SLIDE, "white", Vector2(s.line[0][0], s.line[0][1]), Vector2.ZERO, "Stay ahead of it")
-	for q in s.line:
-		c.line.append(Vector2(q[0], q[1]))
 	_ends(c)
 	for one in all:
 		_flags(one)
@@ -279,7 +275,7 @@ func medals() -> int:
 
 
 func pack() -> Dictionary:
-	var d := {}
+	var d := {"drawn": DRAWN}
 	for c in all:
 		if c.best > 0.0:
 			d[c.name] = [c.best, c.medal, c.splits]
@@ -288,6 +284,8 @@ func pack() -> Dictionary:
 
 func unpack(d: Dictionary) -> void:
 	for c in all:
+		if int(d.get("drawn", 1)) != DRAWN and c.kind in [RUN, GATES]:
+			continue
 		if d.has(c.name) and d[c.name] is Array and d[c.name].size() >= 2:
 			c.best = float(d[c.name][0])
 			c.medal = clampi(int(d[c.name][1]), -1, 2)

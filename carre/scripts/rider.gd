@@ -10,7 +10,7 @@ extends RefCounted
 ## Lifting the thumb (`pop`) springs the rider up: half a metre on plain snow, more off a lip. Nothing bends the
 ## flight, only turns the rider over and round. There is no brake: carving across the hill is what slows you.
 ## Snow is groomed, deep, scoured to ice or gone to rock; there are drops, trees, falls, skating
-## on the flat, and moving snow that takes the board away.
+## on the flat.
 
 const G := 9.81
 const EDGE_DAMP := 0.82
@@ -55,8 +55,10 @@ const TIGHT := 8.0                    # arc of a fully tipped board out here (m)
 const HOLD := 17.5                    # and what the snow holds of it (m/s2)
 const QUICK := 10.0                   # and how fast it rolls over
 const SKID := 0.62                    # rad a board drifts at most: a full thumb still carves
-const SKATE := 2.3                    # m/s from one push on the flat
-const SKATE_MAX := 8.5
+const PUSH := 1.5                     # m/s that the thumb's way from the middle to one side gives where it is flat
+const PUSH_HARD := 9.0                # and the most of it in a second
+const PUSH_MAX := 12.0                # it gives nothing any more from here (m/s)
+const STROKE := 0.30                  # a swing of the thumb this long, and back, is a push to see and to hear
 
 var mountain: Mountain
 var pos := Vector3.ZERO               # on the snow's surface (or above it in the air)
@@ -109,9 +111,6 @@ var _reach := 0.0                     # how long after a lip only ridden over th
 var _long := 0.0                      # and the time in the air they make of it
 var _sprung := 0.0                    # m/s of the jump that left the snow, if it was one
 var _sink_v := 0.0
-var flood := Vector3.ZERO             # an avalanche's speed here
-var flooded := 0.0                    # and how much of it is round the rider, 0 .. 1
-var strain := 0.0                     # what this step does to a loaded slope
 var rails: Rails                      # what there is to slide on
 var rail: Rails.One                   # and the one underfoot
 var slid := 0.0                       # m of a slide that ended in this step
@@ -119,8 +118,12 @@ var slid_on := ""
 var slid_turn := 0.0                  # and how far across the board stood (rad)
 var _rail_at := 0.0
 var _rail_from := 0.0
-var _skated := 0.0                    # the side of the last push
-var _skate_at := -9.0
+var pushing := 0.0                    # 1 while the thumb swings to push along, dying away after it
+var _thumb := 0.0                     # where it was a step ago, and how far down
+var _pull := 0.0
+var _turned := 0.0                    # where it last turned back, and which way it goes
+var _swing := 0.0
+var _even := 0.0                      # the middle it swings about: that still steers
 var _was := Vector3.ZERO
 
 
@@ -153,7 +156,6 @@ func put(at: Vector3, way: float, v: float) -> void:
 	air_time = 0.0
 	down = 0.0
 	_level()
-	flooded = 0.0
 	rail = null
 	_reach = 0.0
 	_sprung = 0.0
@@ -196,7 +198,6 @@ func step(dt: float, steer: float, pop := false, down_ := 0.0) -> void:
 	landed_flip = 0.0
 	landed_air = 0.0
 	skated = 0.0
-	strain = 0.0
 	slid = 0.0
 	hit = ""
 	time += dt
@@ -209,21 +210,20 @@ func step(dt: float, steer: float, pop := false, down_ := 0.0) -> void:
 	if down > 0.0:
 		_tumble(dt)
 		return
+	if not air:
+		steer = _push(steer, dt)
 	edge_v += ((steer - edge) * QUICK * QUICK - 2.0 * EDGE_DAMP * QUICK * edge_v) * dt
 	edge = clampf(edge + edge_v * dt, -1.0, 1.0)
 	_was = pos
 	if air:
 		_fly(dt)
 	else:
-		_skate(steer, dt)
 		_ride(dt)
 	if rails and down <= 0.0:
 		var r := rails.catch(pos, vel, air)
 		if r:
 			_mount(r)
 			return
-	if flooded > 0.0:
-		_swept(dt)
 	_meet_things()
 	top_speed = maxf(top_speed, speed)
 
@@ -249,7 +249,6 @@ func _ride(dt: float) -> void:
 	var gravity := pull.dot(right)
 	var ask := want - gravity * lerpf(0.4, 1.0, tip)
 	var hold := HOLD * clampf(load, 0.25, 2.2) * (1.0 - 0.18 * soft) * (1.0 - 0.52 * snow.a) * (1.0 - 0.5 * snow.r)
-	hold *= 1.0 - 0.7 * flooded
 	side = clampf(ask, -hold, hold)
 	var over := maxf(absf(ask) - hold, 0.0) / GRIP
 	var slide := signf(ask) * SKID * (1.0 - exp(-over * lerpf(0.8, 0.45, soft)))
@@ -280,9 +279,6 @@ func _ride(dt: float) -> void:
 		charge = clampf(charge + (absf(side) / GRIP * 1.35 * clean - 0.9 * (1.0 - clean)) * dt, 0.0, 1.0)
 	else:
 		charge = maxf(charge - 0.8 * dt, 0.0)
-	# a hard turn on a steep loaded slope works at the layer underneath
-	strain = maxf(load - 0.8, 0.0) * (0.3 + absf(side) / GRIP) * dt
-
 	var before := vel
 	vel = _along(dir, n) * speed
 	var next := pos + vel * dt
@@ -481,7 +477,6 @@ func _fly(dt: float) -> void:
 	landed_flip = roundi(flip / TAU)
 	landed_far = Vector2(pos.x - takeoff.x, pos.z - takeoff.z).length()
 	landed_drop = takeoff.y - pos.y
-	strain = landed * 0.16
 	vel -= _normal * vel.dot(_normal)
 	speed = vel.length()
 	load = 1.0 + landed * 0.15
@@ -499,20 +494,35 @@ func _fly(dt: float) -> void:
 
 
 ## On the flat: left, right, left is a push each time; a thumb held in the middle shuffles along.
-func _skate(steer: float, _dt: float) -> void:
-	var flat := smoothstep(0.982, 0.992, _normal.y)
-	if flat <= 0.0 or speed > SKATE_MAX:
-		return
-	if absf(steer) > 0.3 and signf(steer) != _skated:
-		if time - _skate_at < 1.3 and _skated != 0.0:
-			speed += SKATE * flat * (1.0 - smoothstep(SKATE_MAX - 3.0, SKATE_MAX, speed))
-			popped = 0.01
-			skated = signf(steer)
-			slip = 0.55 * skated                   # the tail is kicked round
-		_skated = signf(steer)
-		_skate_at = time
+## Where it is flat the thumb pushes the board along: swung left and right, all the way it goes is speed, at once, with
+## nothing to time or to hit (Guillaume, 2026-12-28: they never found the push that took two well placed swings). Pulled
+## down and let up again does the same. Meanwhile the board wriggles but goes where the middle of the swing points.
+## Gives back what there is to steer with.
+func _push(steer: float, dt: float) -> float:
+	var flat := smoothstep(0.962, 0.984, _normal.y) * (1.0 - smoothstep(PUSH_MAX - 4.0, PUSH_MAX, speed))
+	var went := absf(steer - _thumb) + 0.6 * absf(press - _pull)
+	var way := signf(steer - _thumb)
+	_even = lerpf(_even, steer, 1.0 - exp(-2.0 * dt))
+	pushing = maxf(pushing - dt * 1.3, 0.0)
+	if way != 0.0 and way != _swing:
+		_swing = way
+		_turned = _thumb
+	var was := absf(_thumb - _turned)
+	_thumb = steer
+	_pull = press
+	if flat <= 0.0:
+		pushing = 0.0
+		return steer
+	if went > 0.003:
+		speed += minf(went * PUSH, PUSH_HARD * dt) * flat
+	if was < STROKE and absf(steer - _turned) >= STROKE:
+		skated = _swing
+		pushing = minf(pushing + 0.75, 1.0)
+		popped = 0.01
+		slip = 0.5 * _swing * flat                 # the tail is kicked round
 	if scoot and speed < 4.0:
-		speed += 3.4 * flat * _dt
+		speed += 3.4 * flat * dt
+	return lerpf(steer, _even * 0.6, smoothstep(0.2, 0.7, pushing) * flat)
 
 
 var scoot := false                    # a thumb is down: the rider wants to get going
@@ -520,14 +530,12 @@ var scoot := false                    # a thumb is down: the rider wants to get 
 
 # --- what goes wrong
 
-## Down where they fell (Guillaume, 2026-12-27: "the surfer should stop in place"). Only an avalanche carries them on.
+## Down where they fell (Guillaume, 2026-12-27: "the surfer should stop in place").
 func _crash(what: String) -> void:
 	hit = what
 	down = 1.5
-	if flooded < 0.3:
-		vel *= 0.2
-		vel = vel.limit_length(4.0)
-		speed = vel.length()
+	vel = (vel * 0.2).limit_length(4.0)
+	speed = vel.length()
 	air = false
 	pos.y = mountain.height(pos.x, pos.z)
 	_normal = mountain.normal(pos.x, pos.z)
@@ -567,22 +575,17 @@ func _pushed(n: Vector3, gap: float, into: float, fall: bool) -> void:
 	dir = atan2(vel.x, -vel.z)
 
 
-## Down: the body digs in and lies still, on any slope, unless moving snow has hold of it.
+## Down: the body digs in and lies still, on any slope.
 func _tumble(dt: float) -> void:
 	vel -= _normal * vel.dot(_normal)
-	vel = vel.move_toward(Vector3.ZERO, STOP * (1.0 - flooded) * dt)
-	if flooded > 0.0:
-		vel = vel.lerp(flood, 1.0 - exp(-4.0 * flooded * dt)).limit_length(24.0)
+	vel = vel.move_toward(Vector3.ZERO, STOP * dt)
 	speed = vel.length()
 	pos += vel * dt
 	pos.y = mountain.height(pos.x, pos.z)
 	_normal = mountain.normal(pos.x, pos.z)
 	if speed > 0.5:
 		dir = atan2(vel.x, -vel.z)
-	if flooded < 0.2:
-		down -= dt
-	else:
-		down = maxf(down - dt * 0.4, 0.5)
+	down -= dt
 	if down <= 0.0:
 		rise()
 
@@ -599,14 +602,6 @@ func rise() -> void:
 	edge = 0.0
 	edge_v = 0.0
 	load = 1.0
-
-
-func _swept(dt: float) -> void:
-	vel = vel.lerp(flood, 1.0 - exp(-2.2 * flooded * dt))
-	if not air:
-		speed = vel.length()
-		if speed > 1.0:
-			dir = lerp_angle(dir, atan2(vel.x, -vel.z), 1.0 - exp(-1.5 * flooded * dt))
 
 
 func _meet_things() -> void:

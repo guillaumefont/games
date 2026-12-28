@@ -16,7 +16,6 @@ func _ready() -> void:
 	_loops["edge"] = _player(_noise(1.7, 5200.0, 1500.0, 1))
 	_loops["rush"] = _player(_noise(2.3, 750.0, 90.0, 2))
 	_loops["wind"] = _player(_noise(3.1, 420.0, 60.0, 3))
-	_loops["roar"] = _player(_noise(2.9, 160.0, 28.0, 4))
 	for k in _loops:
 		_vol[k] = 0.0
 	_thump = _player(_hit(0.45, 170.0, 9.0))
@@ -130,18 +129,6 @@ func ride(r: Rider, dt: float, on: bool) -> void:
 		_once(_thump, clampf(r.landed / 9.0, 0.2, 1.0), randf_range(0.85, 1.05))
 	if on and (r.popped > 0.0 or r.released > 0.25):
 		_once(_hop, 0.25 + 0.3 * r.released, randf_range(0.9, 1.15))
-
-
-## An avalanche: how much of it moves, and how far away.
-func rumble(much: int, far: float) -> void:
-	_mix("roar", clampf(much / 160.0, 0.0, 1.4) * clampf(1.0 - far / 420.0, 0.0, 1.0) * 1.3, 0.8 + 0.3 * clampf(much / 380.0, 0.0, 1.0), 1.0 / 60.0)
-
-
-## The slab letting go: a deep crack.
-func crack() -> void:
-	start()
-	_once(_thump, 1.6, 0.45)
-	_once(_hop, 0.9, 0.35)
 
 
 func thump(level: float, pitch: float) -> void:

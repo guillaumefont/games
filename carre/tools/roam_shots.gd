@@ -52,5 +52,5 @@ func _initialize() -> void:
 		root.get_texture().get_image().save_png("%s/%s_%s.png" % [out, tag, a])
 		RenderingServer.render_loop_enabled = false
 		var r := ro.rider
-		print("%s %s: at %s %.0f km/h depth %.2f air %s down %.1f slide %d strain %.2f" % [tag, a, r.pos.round(), r.speed * 3.6, r.depth(), r.air, r.down, ro.slide.moving, ro.slide.strain])
+		print("%s %s: at %s %.0f km/h depth %.2f air %s down %.1f" % [tag, a, r.pos.round(), r.speed * 3.6, r.depth(), r.air, r.down])
 	quit()

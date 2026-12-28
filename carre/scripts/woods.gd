@@ -4,7 +4,8 @@ extends Node3D
 ## mountain holds its trees three times, from full branches close by to plain cones across the valley.
 
 const BLOCK := 128.0
-const NEAR := 150.0
+const NEAR := 85.0                    # every branch
+const PLAIN := 180.0                  # fewer and wider ones, then plain skirts
 const MID := 620.0
 const END := 6500.0
 
@@ -73,9 +74,9 @@ var _hidden: Array[Node3D] = []
 func setup(m: Mountain) -> void:
 	_wood.shader = Shader.new()
 	_wood.shader.code = WOOD
-	var spruce := [_tree(9, 7, false), _cone(4, 6, false), _cone(2, 3, false)]
-	var laden := [_tree(9, 7, false, 1.0), _cone(4, 6, false, 1.0)]
-	var larch := [_tree(9, 6, true), _cone(4, 5, true)]
+	var spruce := [_tree(9, 7, false), _tree(6, 5, false), _cone(4, 6, false), _cone(2, 3, false)]
+	var laden := [_tree(9, 7, false, 1.0), _tree(6, 5, false, 1.0), _cone(4, 6, false, 1.0)]
+	var larch := [_tree(9, 6, true), _tree(6, 5, true), _cone(4, 5, true)]
 	var blocks := {}
 	var f := m.firs
 	for i in range(0, f.size(), 3):
@@ -97,12 +98,14 @@ func setup(m: Mountain) -> void:
 			var own := _tints(m, list)
 			var full: Array = [spruce, larch, laden][kind]
 			_stand(m, list, own, mid, full[0], 0.0, NEAR, Cast.ON)
-			_stand(m, list, own, mid, full[1], NEAR, MID, Cast.OFF)
+			_stand(m, list, own, mid, full[1], NEAR, PLAIN, Cast.OFF)
+			_stand(m, list, own, mid, full[2], NEAR, PLAIN, GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY)      # its shadow is a plainer one
+			_stand(m, list, own, mid, full[2], PLAIN, MID, Cast.OFF)
 			for i in own.size():
 				own[i] *= [Color.WHITE, Color(1.7, 0.95, 0.75), Color(6.0, 3.6, 4.0)][kind]
 			both.append_array(list)
 			tints.append_array(own)
-		_stand(m, both, tints, mid, spruce[2], MID, END, Cast.OFF)
+		_stand(m, both, tints, mid, spruce[3], MID, END, Cast.OFF)
 	_rocks(m)
 
 
@@ -183,7 +186,7 @@ static func _tree(rings: int, round_: int, larch: bool, frost := 0.0) -> ArrayMe
 			var a := TAU * (i + 0.5 * (t % 2)) / many + 0.35 * sin(t * 4.1 + i * 2.7)
 			var r := long * (1.0 + 0.16 * sin(i * 5.3 + t * 3.7))
 			var out := Vector3(cos(a), 0, sin(a))
-			var wide := Vector3(-out.z, 0, out.x) * (r * (0.17 if larch else 0.31) + 0.003)
+			var wide := Vector3(-out.z, 0, out.x) * (r * (0.17 if larch else 0.31) * sqrt(54.0 / maxf(rings * round_, 1.0)) + 0.003)
 			var fall := r * ((0.10 if larch else 0.42) + 0.10 * sin(i * 3.1 + t)) * (1.0 - 0.5 * f)
 			var root := Vector3(0, y + 0.030 + 0.02 * (1.0 - f), 0)
 			var mid := out * r * 0.56 + Vector3(0, y + 0.012 - fall * 0.30, 0)

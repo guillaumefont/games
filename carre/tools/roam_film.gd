@@ -2,7 +2,7 @@ extends SceneTree
 ## One scene of a film of the mountain, a guide at the controls. Each is recorded on its own:
 ##   xvfb-run -a -s "-screen 0 480x960x24" godot --rendering-driver opengl3 --resolution 480x960 --path . \
 ##     --write-movie /tmp/arete.avi --fixed-fps 30 --script tools/roam_film.gd -- arete 12
-## and joined with ffmpeg. Scenes: arete, powder, air, slide, lift, map.
+## and joined with ffmpeg. Scenes: arete, powder, air, lift, map.
 
 var g: Game
 var scene := ""
@@ -34,12 +34,6 @@ func _initialize() -> void:
 		"air":
 			var c := _task("Big Air")
 			_way([[c.start.x, c.start.z + 14], [c.start.x, c.start.z], [c.start.x, -400]], 1.0)
-		"slide":
-			var c := _task("Avalanche")
-			var line := [[c.line[0].x, c.line[0].y + 14.0]]
-			for q in c.line:
-				line.append([q.x, q.y])
-			_way(line, 2.0)
 		"lift":
 			ro.board(ro.resort.lifts[1])
 		"map":

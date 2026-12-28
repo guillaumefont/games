@@ -68,7 +68,7 @@ func _initialize() -> void:
 	steps(30)
 	check(ro.state == Roam.RIDE and ro.resting and ro.rider.speed < 0.1, "opens on the mountain, the rider waiting for a thumb")
 	var far := g.cam.position.distance_to(ro.rider.pos)
-	check(far < 25.0 and far > 4.0, "the camera is behind the rider from the first picture")
+	check(far < 32.0 and far > 4.0, "the camera is behind the rider from the first picture")
 	var front: Vector3 = ro.body.joint("hand_f")
 	g.switch_stance()
 	steps(1)

@@ -1,5 +1,5 @@
 extends SceneTree
-## The mountain: that the bake fits the runs, the ride on each kind of snow, spins, trees, avalanches, lifts and
+## The mountain: that the bake fits the runs, the ride on each kind of snow, spins, trees, lifts and
 ## challenges. Assumes nothing of the pictures.
 
 const DT := 1.0 / 60.0
@@ -35,7 +35,6 @@ func _initialize() -> void:
 	_snow()
 	_air()
 	_things()
-	await _slides()
 	await _game()
 	print("roam_test: ", "PASS" if fails == 0 else "%d FAILED" % fails)
 	quit(fails)
@@ -75,7 +74,39 @@ func _bake() -> void:
 			var a: Array = p.line[i]
 			var b: Array = p.line[i + 6]
 			most = maxf(most, (m.height(a[0], a[1]) - m.height(b[0], b[1])) / Vector2(a[0], a[1]).distance_to(Vector2(b[0], b[1])))
-		check(most > (0.7 if p.color == "black" else 0.45), "%s: %d%% over 70 m" % [p.name, roundi(most * 100.0)])
+		check(most > (0.7 if p.color == "black" else 0.4), "%s: %d%% over 70 m" % [p.name, roundi(most * 100.0)])
+	# none of them goes straight down (Guillaume, 2026-12-28): it is the bends that make a run. A thumb left in the
+	# middle is off it again and again; and there is nowhere they come to a stop
+	for p: Dictionary in m.info.pistes:
+		if p.kind == "path":
+			continue
+		var bent := 0.0
+		var long := 0.0
+		var flat := INF
+		for i in range(1, p.line.size() - 1):
+			var a := Vector2(p.line[i - 1][0], p.line[i - 1][1])
+			var b := Vector2(p.line[i][0], p.line[i][1])
+			var c := Vector2(p.line[i + 1][0], p.line[i + 1][1])
+			bent += absf((b - a).angle_to(c - b))
+			long += a.distance_to(b)
+			if i > 5 and i < p.line.size() - 12:
+				var e := Vector2(p.line[i + 5][0], p.line[i + 5][1])
+				flat = minf(flat, (m.height(b.x, b.y) - m.height(e.x, e.y)) / b.distance_to(e))
+		check(rad_to_deg(bent) / long > 0.27 and flat > 0.03, "%s bends %d degrees in 100 m, and never lies flatter than %d%%" % [p.name, roundi(rad_to_deg(bent) / long * 100.0), roundi(flat * 100.0)])
+		var stays := 0.0
+		var tried := 0
+		for i in range(6, p.line.size() - 20, 6):
+			var g := Guide.new(p.line)
+			g.at = i
+			var way := g.line[i + 1] - g.line[i]
+			var r := Rider.new(m)
+			r.put(Vector3(g.line[i].x, 0, g.line[i].y), atan2(way.x, -way.y), 15.0)
+			while r.time < 20.0 and r.hit == "" and not g.done() and (g.off(r.pos) if g.at > i else 0.0) < p.half * 1.3:
+				r.step(DT, 0.0)
+				g.follow(r.pos)
+			stays += r.time
+			tried += 1
+		check(stays / tried < 7.5, "and a thumb held in the middle is off it after %.1f s" % (stays / tried))
 	for l: Dictionary in m.info.lifts:
 		check(m.height(l.top[0], l.top[1]) - m.height(l.bottom[0], l.bottom[1]) > 80.0, "%s goes up" % l.name)
 
@@ -186,6 +217,8 @@ func _air() -> void:
 				var pop := k == 1 and not popped and on > -0.8
 				popped = popped or pop
 				r.step(DT, 0.0, pop)
+				if on > 50.0 and not r.air:       # hardly an air at all, and the bend comes
+					break
 			over[k] += r.landed_air / lips.size()
 			check(r.down == 0.0, "off a kicker of Le Bol and landed (%.1f s)" % r.landed_air)
 	check(over[0] > 0.3 and over[1] > over[0] * 1.3 and over[1] < 2.0, "riding over them flies %.1f s, with the thumb lifted %.1f s" % over)
@@ -270,41 +303,15 @@ func _things() -> void:
 	check(hit, "found a tree to ride into")
 	var s := ride(Vector2(m.info.lake[0], m.info.lake[1]), Vector2(0, -1), 0.0, 1.0)
 	check(s.speed < 0.1, "the frozen lake is flat")
-	while s.time < 7.0:
-		s.step(DT, 0.8 if fmod(s.time, 1.0) < 0.5 else -0.8)
-	check(s.speed > 2.0, "left, right, left gets going on the flat (%.1f m/s)" % s.speed)
-
-
-func _slides() -> void:
-	print("avalanche")
-	var a := Avalanche.new()
-	root.add_child(a)
-	await process_frame
-	a.setup(m)
-	var line: Array = m.info.slide.line
-	var top := m.on(line[0][0], line[0][1])
-	a.release(top, 30.0)
-	var fastest := 0.0
-	var caught := 0.0
-	var low := INF
-	var t := 0.0
-	var stand := m.on(line[2][0], line[2][1])
-	while a.active and t < 90.0:
-		a.step(DT)
-		t += DT
-		caught = maxf(caught, a.at(stand)[0])
-		low = minf(low, a.front.y)
-		for i in range(0, a.N, 37):
-			fastest = maxf(fastest, a._v[i].length())
-	check(not a.active, "comes to rest (%.0f s)" % t)
-	check(fastest > 20.0 and fastest < 60.0, "as fast as a real one: %.0f m/s" % fastest)
-	check(top.y - low > 150.0, "and runs %.0f m down" % (top.y - low))
-	check(caught > 0.4, "over whoever stands in the couloir")
-	var off := 0.0
-	for p in a._at:
-		off = maxf(off, absf(p.y - m.height(p.x, p.z)))
-	check(off < 3.0, "its lumps lie on the ground (%.1f m off at most)" % off)
-	a.free()
+	# any swing of the thumb pushes, even a small one well off the middle, and the board still goes where it went
+	for swing: Array in [[0.8, 0.0, 1.5, 7.0], [0.3, 0.3, 2.5, 4.0]]:
+		s.put(Vector3(m.info.lake[0], 0, m.info.lake[1]), 0.0, 0.0)
+		s.time = 0.0
+		var pushes := 0
+		while s.time < 3.0:
+			s.step(DT, swing[1] + swing[0] * sin(TAU * swing[2] * s.time))
+			pushes += 1 if s.skated != 0.0 else 0
+		check(s.speed > swing[3] and pushes >= 7 and absf(s.dir) < 0.6, "thumb swung %.1f about %.1f on the flat: %.1f m/s in 3 s, %d pushes, %.1f rad off" % [swing[0], swing[1], s.speed, pushes, s.dir])
 
 
 func _game() -> void:
@@ -382,7 +389,7 @@ func _game() -> void:
 	for i in 60:
 		ro.frame(DT)
 	ro.tasks.begin(c)
-	ro.drop(Vector2(c.start.x + 200.0, c.start.z), 0.0)
+	ro.drop(Vector2(c.start.x - 200.0, c.start.z), 0.0)
 	ro.autoplay = null
 	for i in 260:
 		ro.step()
@@ -463,6 +470,7 @@ func _game() -> void:
 			t += DT
 		ro.autoplay = null
 		var steps := []
+		var on_ := Roam.GLIDE
 		var jump := 0.0
 		var unseen := 0.0
 		var where := []
@@ -474,7 +482,9 @@ func _game() -> void:
 			t += DT
 			if ro.state == Roam.LIFT and (steps.is_empty() or steps[-1] != ro._boarding):
 				steps.append(ro._boarding)
-			if not dark:
+			if steps.size() > 0 and ro.state == Roam.LIFT and ro._boarding != on_:       # on and off the seat, under the roof
+				on_ = ro._boarding
+			elif not dark:
 				jump = maxf(jump, ro.body.global_position.distance_to(was))
 			var mid := ro.body.global_position + Vector3(0, 1, 0)
 			var shown := g.cam.unproject_position(mid) / g.cam.get_viewport().get_visible_rect().size
@@ -483,7 +493,7 @@ func _game() -> void:
 				if where.is_empty() or where[-1] != ro._boarding:
 					where.append(ro._boarding)
 			was = ro.body.global_position
-		check(steps == [Roam.GLIDE, Roam.SIT, Roam.UP, Roam.RISE, Roam.OFF], "%s: in at %d km/h, down on the seat, up, and off again (%.0f s)" % [l.name, roundi(fast * 3.6), t])
+		check(steps == [Roam.GLIDE, Roam.UP, Roam.RISE, Roam.OFF], "%s: in at %d km/h, out on the chair, and off again (%.0f s)" % [l.name, roundi(fast * 3.6), t])
 		check(jump < 1.0, "without a jump on the way (%.2f m between two pictures at most)" % jump)
 		check(unseen < 0.1, "and never out of the picture (%.1f s, in %s)" % [unseen, where])
 		var r := ro.rider
@@ -527,10 +537,14 @@ func _game() -> void:
 	check(ro.map_zoom == 1.0 and ro.map_off.length() < 0.001, "and never off the paper")
 	for i in 60:
 		ro.frame(DT)
+	var amid := Vector2.ZERO
+	for p: Dictionary in m.info.pistes:
+		if p.name == "Combe Noire":
+			amid = Vector2(p.line[p.line.size() / 2][0], p.line[p.line.size() / 2][1])
 	for down: bool in [true, false]:
 		var e := InputEventScreenTouch.new()
 		e.pressed = down
-		e.position = g.cam.unproject_position(m.on(-1040, -320))
+		e.position = g.cam.unproject_position(m.on(amid.x, amid.y))
 		hud._touch_map(e)
 	check(hud._chosen is Dictionary and hud._chosen.name == "Combe Noire" and hud._pick.visible, "a tap on a line: that run")
 	var stood := ro.rider.pos
@@ -538,9 +552,9 @@ func _game() -> void:
 	for down: bool in [true, false]:
 		var e := InputEventScreenTouch.new()
 		e.pressed = down
-		e.position = g.cam.unproject_position(m.on(-820, 300))
+		e.position = g.cam.unproject_position(m.on(-700, 330))
 		hud._touch_map(e)
-	check(ro.marker.distance_to(m.on(-820, 300)) < 25.0, "a tap on the bare mountain marks that place (%.0f m off)" % ro.marker.distance_to(m.on(-820, 300)))
+	check(ro.marker.distance_to(m.on(-700, 330)) < 25.0, "a tap on the bare mountain marks that place (%.0f m off)" % ro.marker.distance_to(m.on(-700, 330)))
 	g._save()
 	var kept := ro.marker
 	ro.unmark()

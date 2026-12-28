@@ -134,7 +134,7 @@ func _lift(d: Dictionary, chair: Mesh) -> void:
 		l.far.append(l.far[-1] + l.line[i].distance_to(l.line[i - 1]))
 	l.length = l.far[-1]
 	_cable(l)
-	_station(l.bottom, l.across, true, l.drag)
+	_station(l.bottom, l.across, true, l.drag, l.at(9.0).y - l.line[0].y)
 	_station(l.top, l.across, false, l.drag)
 	var up := func(d: float) -> Vector3: return l.at(d) + l.across * l.wide()
 	var back := func(d: float) -> Vector3: return l.at(l.length - d) - l.across * l.wide()
@@ -217,24 +217,41 @@ static func _chair() -> ArrayMesh:
 	return st.commit()
 
 
-func _station(p: Vector3, across: Vector3, low: bool, small := false) -> void:
+## The wheel at either end of a lift, under a roof big enough to hide whoever gets on or off beneath it: from high
+## behind, where the camera is, nobody sees how they do it. `up` is how much higher the cable is 9 m along.
+func _station(p: Vector3, across: Vector3, low: bool, small := false, up := 0.0) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var back := -1.0 if low else 1.0           # the house stands behind the wheel, away from the line
-	if small:                                  # a wheel on a post, and a hut for whoever watches it
-		box(st, Vector3(0, 2.0, back * 1.6), Vector3(0.7, 6.0, 0.7), Color("5a646f"))
-		box(st, Vector3(0, 4.7, back * 0.4), Vector3(3.0, 0.4, 3.4), Color("d63c36"))
-		box(st, Vector3(0, 5.0, back * 0.4), Vector3(3.1, 0.25, 3.5), Color(0.93, 0.96, 1.0))
-		house(st, Transform3D(Basis.IDENTITY, Vector3(-6.5, -0.5, back * 2.0)), Vector3(2.8, 2.6, 3.2), Color("7a4d30"), Color("d9d2c6"))
-	for x: float in ([-2.2, 2.2] if not small else []):
-		box(st, Vector3(x * 0.4, 2.2, back * 2.0), Vector3(0.6, 6.0, 0.6), Color("5a646f"))
+	var on := -1.0 if low else 1.0             # along the line, away from the wheel
+	var wide := 4.6 if small else 10.4
+	var from := -5.5                           # the roof reaches from behind the wheel
+	var to := 7.0 if small else 10.0           # to where the chairs are well under way
+	var high := 5.6 if small else 5.2
+	var tip := atan2(maxf(up, 0.0) if low else 0.0, 9.0)
+	var lean := Transform3D(Basis(Vector3.RIGHT, -tip * on), Vector3(0, high, 0))
+	var mid := Vector3(0, 0, on * (from + to) * 0.5)
+	var long := (to - from) / cos(tip)
+	# two slopes of red sheet metal, the snow lying on them short of the edges
+	for x: float in [-1.0, 1.0]:
+		var half := lean * Transform3D(Basis(Vector3.BACK, -x * 0.20), Vector3(0, wide * 0.10, 0))
+		var out := Vector3(x * wide * 0.26, 0, mid.z)
+		box(st, out, Vector3(wide * 0.52, 0.22, long), Color("c93a32"), half)
+		box(st, out + Vector3(-x * 0.3, 0.22, on * 0.3), Vector3(wide * 0.52 - 1.1, 0.30, long - 1.7), Color(0.80, 0.85, 0.94), half)
+		box(st, out + Vector3(-x * 0.9, 0.42, -on * 0.4), Vector3(wide * 0.52 - 2.6, 0.24, long - 4.0), Color(0.84, 0.89, 0.97), half)
+	box(st, mid + Vector3(0, wide * 0.10 + 0.24, 0), Vector3(0.4, 0.22, long + 0.3), Color("9c2a25"), lean)
+	for x: float in [-1.0, 1.0]:
+		box(st, mid + Vector3(x * wide * 0.5, -0.25, 0), Vector3(0.18, 0.55, long), Color("e8ecef"), lean)
+		for z: float in [from + 0.8, to - 0.8]:
+			var top := high + z * tan(tip)
+			box(st, Vector3(x * (wide * 0.5 - 0.35), (top - 3.0) * 0.5, on * z), Vector3(0.34, top + 3.0, 0.34), Color("5a646f"))
 	if not small:
-		box(st, Vector3(0, 5.9, back * 0.8), Vector3(4.0, 1.5, 6.4), Color("e8ecef"))
-		box(st, Vector3(0, 5.5, back * 0.8), Vector3(4.1, 0.35, 6.5), Color("d63c36"))
-		box(st, Vector3(0, 6.8, back * 0.8), Vector3(4.2, 0.35, 6.6), Color(0.93, 0.96, 1.0))
-		house(st, Transform3D(Basis.IDENTITY, Vector3(-9.5, -0.6, back * 2.0)), Vector3(5.0, 3.2, 6.0), Color("7a4d30"), Color("d9d2c6"))
+		box(st, Vector3(0, 1.4, -on * 2.4), Vector3(0.9, 5.2, 0.9), Color("5a646f"))
+		box(st, Vector3(0, 4.1, -on * 0.9), Vector3(2.6, 0.6, 4.0), Color("e8ecef"))
+		house(st, Transform3D(Basis.IDENTITY, Vector3(-9.5, -0.6, -on * 2.0)), Vector3(5.0, 3.2, 6.0), Color("7a4d30"), Color("d9d2c6"))
 		for k in 4:                               # the big wheel the cable turns round
 			box(st, Vector3(0, 3.45, 0), Vector3(5.0, 0.12, 0.35), Color("3a434d"), Transform3D(Basis(Vector3.UP, k * PI / 4.0), Vector3.ZERO))
+	else:                                      # a hut for whoever watches it
+		house(st, Transform3D(Basis.IDENTITY, Vector3(-6.5, -0.5, -on * 2.0)), Vector3(2.8, 2.6, 3.2), Color("7a4d30"), Color("d9d2c6"))
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
 	mi.material_override = _painted()
@@ -312,7 +329,7 @@ func tick(dt: float, eye: Vector3) -> void:
 		var ab := l.top - l.bottom
 		var off := eye.distance_to(l.bottom + ab * clampf((eye - l.bottom).dot(ab) / ab.length_squared(), 0.0, 1.0))
 		# from far off nobody makes out the people on it, and the sun's shadows only reach 110 m
-		var peopled := off < 420.0
+		var peopled := off < 330.0
 		var shaded := off < 130.0             # (somebody on a chair has the chair's shadow)
 		if shaded != l.shaded:
 			l.shaded = shaded

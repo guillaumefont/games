@@ -93,7 +93,7 @@ func _unveil() -> void:
 func _save() -> void:
 	var f := FileAccess.open(SAVE, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"goofy": goofy, "ridden": roam.learnt, "medals": roam.tasks.pack(), "fine": keen.scale, "huts": roam.huts.pack(), "day": roam.day_at,
+		f.store_string(JSON.stringify({"goofy": goofy, "ridden": roam.learnt, "pushed": roam.pushed, "medals": roam.tasks.pack(), "fine": keen.scale, "huts": roam.huts.pack(), "day": roam.day_at,
 			"marker": [roam.marker.x, roam.marker.z, roam.marker_name] if roam.marker != Vector3.INF else []}))
 
 
@@ -103,6 +103,7 @@ func _load() -> void:
 		if d is Dictionary:
 			goofy = bool(d.get("goofy", false))
 			roam.learnt = int(d.get("ridden", 0))
+			roam.pushed = int(d.get("pushed", 0))
 			keen.take(float(d.get("fine", 0.0)))
 			roam.day_at = fposmod(float(d.get("day", roam.day_at)), 1.12)
 			if d.get("medals") is Dictionary:

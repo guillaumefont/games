@@ -20,7 +20,9 @@ What Guillaume asked for, mostly on a voice call:
   and "be ambitious in the mountain detail, the physics simulation, everything". It is a mood reference: nothing of it is copied.
 - 2026-12-27: "Remove the ski cross mode altogether." The game began as a cross track (races of four, a lesson, an online relay); all of it
   is gone from here. It is in the history, and in PR 601. Don't bring it back unasked.
-- Our picks, not confirmed: all lifts open from the start, medals, three other riders about, the avalanche.
+- 2026-12-28: "The concept of avalanche removed" (it is in the history; don't bring it back), "the camera should be further up", and getting on a
+  lift "should happen under the roof of the ski lift, so you don't have to do something neat": no boarding animation.
+- Our picks, not confirmed: all lifts open from the start, medals, three other riders about.
 
 ## The mountain
 
@@ -33,14 +35,18 @@ What Guillaume asked for, mostly on a voice call:
 - `scripts/mountain.gd` (`Mountain`): height, normal, ground (rock, powder, groomed, ice), what stands where. Physics and
   shader read the same quadratic spline; keep `Mountain._wide` and `wide()` in `snow.gd` the same.
 - `scripts/rider.gd` (`Rider`): physics at 60 Hz, no nodes, deterministic. Edge -> arc, `HOLD` x load is what the snow holds, more is a slide;
-  clean arcs charge, the change of edge gives it back. Snow types, leaving the ground, jumps, flips, falls, trees, skating, being swept
-  away. `LEAVE` and `_worth` decide what is an air.
+  clean arcs charge, the change of edge gives it back. Snow types, leaving the ground, jumps, flips, falls, trees, pushing along the flat.
+  `LEAVE` and `_worth` decide what is an air.
 - `scripts/roam.gd` (`Roam`): riding, lifts, map, camera, the others. `Game` makes the scene, reads the thumb and saves.
-- `scripts/avalanche.gd`: 380 lumps with friction, drag and crowding, each drawn three times, and its own cloud. `loaded` says where it
-  can start.
 - A frame has to be cheap in GDScript: a phone takes about five times as long as a desktop. The dent map goes to the graphics card in
   32-cell tiles, only those that changed; `look` chooses blocks again only after the camera has moved; `keen.gd` draws with fewer dots
   when frames come late (its fps shows on the map).
+- **It is the bends that make a run** (Guillaume, 2026-12-28: "even the black one is just steep, you just have to go straight. What makes a
+  slope interesting is the bends", crossing the flank of the hill, the trees). So every line in `PISTES` swings across the hill, leg after leg;
+  a point with a third number is a hairpin of that radius. `bake.py` keeps to the drawing (`swing`; never straighten it), leaves the run some of
+  the hill's own lean on the flank, banks the bends, widens them and narrows the legs, brings the woods up to the edge and stands trees or
+  boulders at the inside of each bend (`guards`), and spreads the drop so that it is steep down the hill and never dead flat across it
+  (`keep_going`). `roam_test` holds each run to 27 degrees of turning in 100 m, and to losing a rider whose thumb stays in the middle.
 - Each run in `plan.py` says what is built on it: kickers, jumps, slalom, giant, pitches, walls or path. Colours: "the current red slopes should be
   blue, because current blue is so boring" (2026-12-27): a blue has kickers, tables or gates, a red (`pitches`) drops off ledges at 45 to
   80 %, a black (`walls`) at 70 to 95 %. No easier runs than that, but for the two links. **No moguls, rollers or small bumps on
@@ -49,13 +55,15 @@ What Guillaume asked for, mostly on a voice call:
   earlier ones where they cross. Slalom gates are in `mountain.json` (`Challenges._poles`, a missed one costs 2 s); restaurants in `huts.gd`.
   After a bake: `tests/roam_test.gd` rides every run, `tools/roam_balance.gd -- "Name"` times it for `Challenges.MARKS`.
 - **Runs lead into lifts, lifts lead onto flats.** A run ends at a lift's foot or on another run; `Roam.board` takes the rider when they ski
-  into it (no button) through GLIDE, SIT, UP, RISE, OFF. Every lift ends on a flat (`FLATS`, `LINKS` in `plan.py`) from which runs leave;
+  into it (no button) through GLIDE, UP, RISE, OFF. The station's roof hides them getting on and off: keep it over `foot` as the camera sees it. Every lift ends on a flat (`FLATS`, `LINKS` in `plan.py`) from which runs leave;
   `tops.gd` puts up their posts and, at some of them only, a bar or a picnic. `roam_test` rides all of it.
 - Touching the map puts a marker, never the rider: they find their own way to it, run by run and lift by lift.
 - In the air one quick swipe turns the rider: sideways spins, up and down flips. A thumb put back to land must never start one (`Roam._gesture`, `Rider._whirl`). They
   never bend the flight, and **nothing helps the landing** (Guillaume): no snapping to a whole turn; one not finished is a fall.
 - Jumps are of real size: a kicker ridden over is about half a second (`Rider.KNEES`), with the thumb lifted 1.2 to 1.6 s and 20 to 35 m
-  (`_swallow`). A fall stops the rider where they fell; only an avalanche carries them.
+  (`_swallow`). A fall stops the rider where they fell.
+- On the flat any movement of the thumb from side to side is speed at once (`Rider._push`), with the picture of a swinging thumb over the place
+  where theirs is (`RoamHud._draw_push`). Two well placed swings used to be needed and the hint came too late: Guillaume never found it.
 - Slalom gates are ours: two bent larch poles and a string of pennants, chevrons on the snow for the next one. Keep them far from
   Grand Mountain Adventure's.
 - The map is the mountain itself with lines drawn over it: `Roam.zoom_map/slide_map` turn and narrow the camera, `RoamHud._place_names`

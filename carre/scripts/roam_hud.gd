@@ -16,7 +16,7 @@ var _clock: Label
 var _record: Label                   # the best, under the clock
 var _gap: Label                      # ahead or behind it at the last gate
 var _gap_t := 0.0
-var _chase: Label                     # how far behind the avalanche is
+var _slow := 0.0                      # s they have crept along the flat
 var _map_button: Button
 var _signs: Control
 var _rail: Control
@@ -107,11 +107,6 @@ func setup(r: Roam) -> void:
 	_hint.offset_top = -400
 	_hint.offset_bottom = -340
 
-	_chase = _wide(46, 900, 0.0)
-	_chase.anchor_top = 1.0
-	_chase.anchor_bottom = 1.0
-	_chase.offset_top = -120
-	_chase.offset_bottom = -60
 
 	_card = _panel()
 	_card.offset_top = top + 100
@@ -404,11 +399,6 @@ func refresh(dt: float) -> void:
 	if _record.visible:
 		_record.text = "Best  " + worth(on, on.best)
 	_map_button.visible = roam.state != Roam.LIFT
-	var chase := roam.slide.active and riding
-	var gap := roam.slide.front.distance_to(roam.rider.pos) if chase else 999.0
-	_chase.visible = chase and gap < 160.0
-	_chase.text = "AVALANCHE  %d m" % roundi(gap)
-	_chase.add_theme_color_override("font_color", Color.WHITE.lerp(Color("ff5b45"), smoothstep(70.0, 15.0, gap)))
 	if on:
 		_map_button.text = "STOP"
 		_clock.text = "%d" % roundi(roam.tasks.score) if on.kind == Challenges.PARK else clock(roam.tasks.clock).left(-1)
@@ -417,6 +407,7 @@ func refresh(dt: float) -> void:
 	elif riding:
 		_map_button.text = "MAP"
 	_hint.text = _say() if riding and not _card.visible else ""
+	_creeping(dt)
 	_signs.queue_redraw()
 	_rail.queue_redraw()
 	if roam.state == Roam.MAP:
@@ -425,6 +416,8 @@ func refresh(dt: float) -> void:
 
 func _say() -> String:
 	var r := roam.rider
+	if _slow > 0.0 and roam.learnt > 0:
+		return "Swing your thumb to push"
 	match roam.learnt:
 		0:
 			return "Put your thumb down to go"
@@ -434,17 +427,39 @@ func _say() -> String:
 			return "Lift your thumb to jump" if r.speed > 7.0 else ""
 		3:
 			return "In the air, one quick swipe: sideways spins, up or down flips. Lift your thumb to stop" if r.air and r.air_time > 0.1 else ""
-	if r.speed < 1.0 and r.down <= 0.0 and r.time > 5.0 and mountain_flat():
-		return "Left, right, left to push along"
 	return ""
 
 
-func mountain_flat() -> bool:
-	return roam.rider.normal().y > 0.99
+## Creeping along where it is flat: shown how to push, each time until they have done it often enough, later only when
+## they seem stuck.
+func _creeping(dt: float) -> void:
+	var r := roam.rider
+	var knows := roam.pushed >= 24
+	if roam.state != Roam.RIDE or r.air or r.down > 0.0 or r.rail or r.normal().y < 0.975 or r.speed > (3.0 if knows else 6.5) or r.pushing > 0.0 and knows:
+		_slow = -2.5 if knows else -0.4
+	else:
+		_slow = minf(_slow + dt, 1.0)
+
+
+## A thumb that swings from side to side, over the place where theirs is.
+func _draw_push() -> void:
+	if _slow <= 0.0 or _card.visible or roam.learnt == 0:
+		return
+	var a := smoothstep(0.0, 0.3, _slow)
+	var mid := Vector2(_signs.size.x * 0.5, _signs.size.y - 250.0)
+	var x := sin(roam._t * 7.0)
+	_signs.draw_line(mid - Vector2(150, 0), mid + Vector2(150, 0), Color(1, 1, 1, 0.35 * a), 10.0, true)
+	for s: float in [-1.0, 1.0]:
+		var tip := mid + Vector2(212 * s, 0)
+		var lit := 0.35 + 0.6 * maxf(x * s, 0.0)
+		_signs.draw_polyline(PackedVector2Array([tip + Vector2(-20 * s, -24), tip, tip + Vector2(-20 * s, 24)]), Color(1, 1, 1, lit * a), 9.0, true)
+	_signs.draw_circle(mid + Vector2(150 * x, 0), 40.0, Color(UI.ACCENT, a), true, -1.0, true)
+	_signs.draw_circle(mid + Vector2(150 * x, 0), 40.0, Color(1, 1, 1, a), false, 5.0, true)
 
 
 ## Signs over what is near: flags in the colour of the run, lifts in white. Further off they shrink to a dot.
 func _draw_signs() -> void:
+	_draw_push()
 	if roam.state != Roam.RIDE or roam.tasks.on:
 		var t := roam.tasks
 		if t.on and t.gate < t.on.gates.size() and roam.state == Roam.RIDE:       # the next gate
@@ -676,9 +691,6 @@ func _icon(s: Array, p: Vector2) -> void:
 			for i in 10:
 				star.append(p + Vector2.UP.rotated(i * PI / 5.0) * (13.0 if i % 2 == 0 else 5.5))
 			_map.draw_colored_polygon(star, white)
-		Challenges.SLIDE:                                    # snow coming down
-			for q: Vector3 in [Vector3(-7, -6, 3), Vector3(-1, -1, 4.5), Vector3(6, 6, 6), Vector3(-4, 7, 3)]:
-				_map.draw_circle(p + Vector2(q.x, q.y), q.z, white, true, -1.0, true)
 
 
 ## Finds each name a place beside its line, clear of the lines, the icons and the other names.

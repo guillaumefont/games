@@ -1,10 +1,10 @@
 class_name Roam
 extends Node3D
-## Loose on the mountain: the rider, the camera high behind them, lifts, challenges, avalanches and the
+## Loose on the mountain: the rider, the camera high behind them, lifts, challenges and the
 ## few other people out today.
 
 enum { RIDE, LIFT, MAP }
-enum { GLIDE, SIT, UP, RISE, OFF }     # on a lift: in to the mat, down on the seat, up, on their feet, out to the view
+enum { GLIDE, UP, RISE, OFF }          # on a lift: in under the roof, up on the chair, in under the roof at the top, out to the view
 
 const DAY_LASTS := 1100.0              # s of riding from dawn to dusk
 const HOME := Vector2(-180, 1447)     # where a day starts: by the top of the summit lift
@@ -18,7 +18,7 @@ const FRIENDS := 3
 const JACKETS := [Color("2f6fe0"), Color("2f9e57"), Color("d8459b")]
 const BOARDS := [Color("f7f2e4"), Color("e0523a"), Color("3a4dbb")]
 const THERE := 16.0                   # m from the marker that is there
-const SIT_PACE := 1.6
+const SIT_PACE := 2.4
 const UP_FOR := 5.5                   # s going up before the way is cut short, to the last few metres
 
 var cutout := Cutout.new()
@@ -33,7 +33,6 @@ var mountain: Mountain
 var resort: Resort
 var rider: Rider
 var body: RiderBody
-var slide: Avalanche
 var tasks: Challenges
 var hud: RoamHud
 var resting := false                  # standing at the start until the first thumb
@@ -45,6 +44,7 @@ var autoplay: Guide                   # tests and tools
 var auto_pop := false                 # and its jumps
 
 # what the day has brought, for the HUD
+var pushed := 0                       # swings of the thumb that pushed them along the flat
 var learnt := 0                       # how many of the first hints are done
 var airs := 0
 
@@ -56,7 +56,6 @@ var _cam_at := Vector3.ZERO
 var _back := 15.0
 var _shake := 0.0
 var _roll := 0.0
-var _chased := 0.0                    # an avalanche is close behind, 0 .. 1
 var _swipe := Vector2.ZERO            # where the thumb came down in this air
 var _swipe_t := INF                   # and how long ago (s): a swipe is one quick stroke, or none
 var _ask := Vector2.ZERO              # the turn it asked for, until it is lifted
@@ -65,13 +64,12 @@ var _trick := 0.0                     # points of the last landing
 var _lift: Resort.Lift
 var _lift_t := 0.0                    # since the step of the ride under way began
 var _boarding := GLIDE
+var _own := MeshInstance3D.new()       # the chair they sit on: the others are gone before the very end of the cable
 var _chair := 0                       # which one it is: gaps ahead of the cable's mark
 var _path := []                       # gliding in and out: [from, to, tangent, tangent], in x and z
 var _path_s := 0.0                    # s it takes
 var _chair_far := 0.0                 # m the chair had to come when they rode in, and the seconds it takes
 var _chair_in := 1.0
-var _sat := 0.0                       # 0 standing .. 1 on the seat
-var _stood := Transform3D.IDENTITY    # the body as it was before it sat down or got up
 var _cam_from := Transform3D.IDENTITY # where the camera comes from, while it changes from one way of looking to another
 var _cam_mix := 0.0
 var _fade := 0.0
@@ -80,7 +78,6 @@ var marker_name := ""
 var _beam: MeshInstance3D
 var _after := Callable()
 var _odd := false
-var _down_for := 0.0
 var _look_round := 0
 var last_run := ""                      # the run ridden last
 var sluff := Sluff.new()
@@ -88,7 +85,6 @@ var huts := Huts.new()
 var tops := Tops.new()
 var flakes := Flakes.new()
 var birds := Birds.new()
-var _swept := false
 var _here := ""                       # the place last named
 var _net_from := Vector2.INF
 var _t := 0.0
@@ -103,6 +99,10 @@ func setup(g: Game) -> void:
 	game = g
 	mountain = g.mountain
 	resort = g.resort
+	_own.mesh = Resort._chair()
+	_own.material_override = Resort._painted()
+	_own.visible = false
+	add_child(_own)
 	rider = Rider.new(mountain)
 	body = RiderBody.new()
 	body.seat = 1
@@ -117,9 +117,6 @@ func setup(g: Game) -> void:
 		friends.append(Rider.new(mountain))
 		guides.append(Guide.new())
 		_friend_from.append(Vector3.ZERO)
-	slide = Avalanche.new()
-	add_child(slide)
-	slide.setup(mountain, g.snow.trail)
 	tasks = Challenges.new()
 	add_child(tasks)
 	tasks.setup(mountain)
@@ -164,10 +161,8 @@ func drop(at: Vector2, way: float, v := 0.0) -> void:
 	body.reset()
 	game.snow.reset()
 	game.powder.clear()
-	slide.clear()
 	sluff.clear()
 	hud.no_card()
-	_down_for = 0.0
 	tasks._last = rider.pos
 
 
@@ -221,19 +216,9 @@ func step() -> void:
 	rider.tumble = turn.y
 	rider.scoot = held or game.keyed()
 	game._settle_thumb(DT)
-	var f := slide.at(rider.pos)
-	rider.flooded = f[0]
-	rider.flood = f[1]
 	rider.trod = 0.0 if rider.air else clampf(-game.snow.dent_at(rider.pos.x + sin(rider.dir) * 0.8, rider.pos.z - cos(rider.dir) * 0.8) / maxf(rider.depth() * 0.5, 0.03), 0.0, 1.0)
 	rider.step(DT, steer if not rider.air else 0.0, pop, game.press() if not rider.air else 0.0)
 	_side_nets()
-	if slide.feel(rider, DT):
-		_swept = false
-		hud.shout("AVALANCHE!", "Get out of its way")
-		game.sfx.crack()
-		game._vibrate(300, 0.9)
-		_shake = 1.0
-	slide.step(DT)
 	if rider.rail == null:
 		game.powder.from(rider, DT)
 	_throw()
@@ -244,7 +229,9 @@ func step() -> void:
 		game.snow.press(rider)
 	_friends(DT)
 	game.sfx.ride(rider, DT, true)
-	game.sfx.rumble(slide.moving if slide.active else 0, slide.middle.distance_to(rider.pos))
+	if rider.skated != 0.0 and autoplay == null:
+		pushed += 1
+		game._vibrate(14, 0.5)
 	_knocks()
 	_tasks(DT)
 	_where()
@@ -315,18 +302,6 @@ func _knocks() -> void:
 		_landing()
 	if rider.slid > 1.0:
 		_slid()
-	if rider.down > 0.0 and rider.flooded > 0.3 and not _swept:
-		_swept = true
-		hud.shout("SWEPT AWAY", "")
-		hud.fallen()
-	if rider.flooded > 0.5 and rider.down <= 0.0 and rider.speed > 4.0:
-		_down_for += Game.STEP
-		if _down_for > 0.6:
-			rider._crash("snow")
-			_down_for = 0.0
-			hud.fallen()
-	else:
-		_down_for = 0.0
 
 
 ## A jump that was held: what it was worth.
@@ -435,11 +410,6 @@ func _tasks(dt: float) -> void:
 		tasks.begin(c)
 		hud.shout(c.name.to_upper(), c.what)
 		game.sfx.beep(true)
-		if c.kind == Challenges.SLIDE:
-			slide.clear()
-			slide.release(rider.pos, 50.0)
-			game.sfx.crack()
-			_shake = 0.8
 	if tasks.on == null:
 		return
 	var on := tasks.on
@@ -455,8 +425,6 @@ func _tasks(dt: float) -> void:
 		_finished(tasks.score if on.kind == Challenges.PARK else tasks.clock)
 	elif tasks.lost():
 		_failed("Off the run")
-	elif on.kind == Challenges.SLIDE and rider.hit == "snow":
-		_failed("It caught you")
 	elif on.kind == Challenges.AIR and (tasks.clock > 25.0 or rider.hit != ""):
 		_failed("No jump" if rider.hit == "" else "You fell")
 
@@ -505,13 +473,13 @@ func again(c: Challenges.One) -> void:
 
 # --- lifts
 
-## Glides in to the mat, and the next chair with a free seat comes along just as they get there.
+## In under the station's roof, where the next chair with a free seat comes along just as they get there. What goes on
+## in there nobody sees: they come out on the chair (Guillaume, 2026-12-28: no neat animation of sitting down).
 func board(l: Resort.Lift) -> void:
 	state = LIFT
 	_lift = l
 	_boarding = GLIDE
 	_lift_t = 0.0
-	_sat = 0.0
 	if rider.air:
 		rider.air = false
 		rider._level()
@@ -579,16 +547,10 @@ func _ride_lift(dt: float) -> void:
 			var to_go := maxf(_chair_in - _lift_t, 0.0)
 			l.pace = SIT_PACE + 2.0 * maxf(_chair_far - SIT_PACE * _chair_in, 0.0) * to_go / (_chair_in * _chair_in)
 			if d >= Resort.LOAD - 0.35:
-				_go_on(SIT)
-				_stood = body.global_transform
-				game.sfx.thump(0.35, 1.8)
-				game._vibrate(20)
-		SIT:
-			l.pace = SIT_PACE
-			_sat = minf(_lift_t / 0.7, 1.0)
-			if _sat >= 1.0:
 				_go_on(UP)
 				hud.shout(l.name, "")
+				game.sfx.thump(0.35, 1.8)
+				game._vibrate(20)
 		UP:
 			l.pace = move_toward(l.pace, 14.0, dt * 3.2)
 			var end := l.length - Resort.LEAVE - 20.0
@@ -604,9 +566,7 @@ func _ride_lift(dt: float) -> void:
 		RISE:
 			var left := l.length - Resort.LEAVE - d
 			l.pace = clampf(1.8 + left * 0.30, 1.8, l.pace)
-			if left < 1.6:
-				_sat = maxf(_sat - dt / 0.6, 0.0)
-			if _sat == 0.0:
+			if left < 0.6:
 				_step_off()
 		OFF:
 			l.pace = move_toward(l.pace, Resort.PACE, dt * 2.0)
@@ -664,7 +624,6 @@ func arrive(l: Resort.Lift) -> void:
 	_lift = l
 	_chair = 0
 	l.gone = l.length - Resort.LEAVE
-	_sat = 0.0
 	_step_off()
 
 
@@ -816,13 +775,12 @@ func draw_frame(dt: float) -> void:
 			game.snow.press(rider)
 		else:
 			at = _seat()
-			var stood := _stood
-			if _boarding == RISE:                # up again: straight over the mat, the board turned the way they go
-				var way := _lift.way()
-				var on := mountain.on(at.x, at.z)
-				stood = Transform3D(Basis(way.cross(Vector3.DOWN), Vector3.UP, way), on)
-			body.sit(at - Vector3(0, 3.14, 0) + _lift.way() * 0.58, atan2(_lift.across.z, _lift.across.x), dt, _sat, stood)
+			body.sit(at - Vector3(0, 3.14, 0) + _lift.way() * 0.58, atan2(_lift.across.z, _lift.across.x), dt)
 			rider.pos = Vector3(at.x, at.y - 3.12, at.z)
+	_own.visible = state == LIFT and not _lift.drag and _boarding in [UP, RISE]
+	if _own.visible:
+		var way := _lift.way()
+		_own.transform = Transform3D(Basis(Vector3.UP.cross(way), Vector3.UP, way), _lift.at(_chair_at()) + _lift.across * _lift.wide())
 	for i in FRIENDS:
 		var b := friend_bodies[i]
 		var f := friends[i]
@@ -835,6 +793,9 @@ func draw_frame(dt: float) -> void:
 		LIFT:
 			if _boarding == OFF:
 				_yaw = lerp_angle(_yaw, atan2(-_lift.way().x, _lift.way().z), 1.0 - exp(-1.5 * dt))
+				_camera(at, dt, false)
+			elif _boarding == GLIDE:
+				_yaw = lerp_angle(_yaw, atan2(_lift.way().x, -_lift.way().z), 1.0 - exp(-2.0 * dt))
 				_camera(at, dt, false)
 			else:
 				_lift_camera(at, dt)
@@ -888,16 +849,9 @@ func _camera(at: Vector3, dt: float, turn := true) -> void:
 		_yaw = lerp_angle(_yaw, want, 1.0 - exp(-(1.6 + 1.2 * fast) * dt)) if _cam_at != Vector3.ZERO else want
 	var f := Vector3(sin(_yaw), 0, -cos(_yaw))
 	var high := clampf(rider.pos.y - mountain.height(rider.pos.x, rider.pos.z), 0.0, 14.0)
-	_back = lerpf(_back, lerpf(13.5, 13.0, fast) + high * 0.5, 1.0 - exp(-2.5 * dt))
-	var up := lerpf(14.0, 13.6, fast) + high * 0.35
-	# with an avalanche behind, high enough and far enough back to see it come
-	var chased := 0.0
-	if slide.active:
-		var behind := (at - slide.front).dot(f)
-		chased = smoothstep(-10.0, 5.0, behind) * smoothstep(150.0, 90.0, behind) * smoothstep(20.0, 60.0, slide.moving)
-	_chased = lerpf(_chased, chased, 1.0 - exp(-1.6 * dt))
-	up += 15.0 * _chased
-	var spot := at - f * (_back + 9.0 * _chased)
+	_back = lerpf(_back, lerpf(17.0, 16.5, fast) + high * 0.5, 1.0 - exp(-2.5 * dt))
+	var up := lerpf(21.0, 21.5, fast) + high * 0.35
+	var spot := at - f * _back
 	spot.y = maxf(at.y + up, mountain.height(spot.x, spot.z) + 4.2)
 	var mid := at.lerp(spot, 0.5)
 	spot.y = maxf(spot.y, 2.0 * (mountain.height(mid.x, mid.z) + 2.0) - at.y)      # nothing in between
@@ -907,13 +861,10 @@ func _camera(at: Vector3, dt: float, turn := true) -> void:
 	_cam_at.z = spot.z
 	_cam_at.y = lerpf(_cam_at.y + rider.vel.y * dt, spot.y, 1.0 - exp(-5.0 * dt))
 	_shake = maxf(_shake - dt * 2.2, 0.0)
-	var near_slide := 0.0
-	if slide.active:
-		near_slide = clampf(1.0 - slide.middle.distance_to(rider.pos) / 160.0, 0.0, 1.0) * clampf(slide.moving / 200.0, 0.0, 1.0)
-	var j := (0.016 * fast * fast + 0.05 * rider.scraped) * (0.0 if rider.air else 1.0) + 0.18 * _shake * _shake + 0.09 * near_slide
+	var j := (0.016 * fast * fast + 0.05 * rider.scraped) * (0.0 if rider.air else 1.0) + 0.18 * _shake * _shake
 	var cam := game.cam
 	cam.position = _cam_at + Vector3(sin(_t * 47.0), sin(_t * 61.0 + 1.0), 0) * j
-	var ahead := at + f * (lerpf(3.0, 6.0, fast) - 9.0 * _chased)
+	var ahead := at + f * lerpf(4.0, 8.0, fast)
 	ahead.y = lerpf(at.y, mountain.height(ahead.x, ahead.z), 0.7) + 0.6
 	_roll = lerpf(_roll, -rider.side / Rider.GRIP * 0.07, 1.0 - exp(-4.0 * dt))
 	cam.look_at(ahead)
@@ -921,24 +872,20 @@ func _camera(at: Vector3, dt: float, turn := true) -> void:
 	cam.fov = lerpf(cam.fov, lerpf(62.0, 77.0, fast), 1.0 - exp(-4.0 * dt))
 
 
-## Beside them as they sit down, then drifting round in front of the chair to look back over the valley, and at the
-## top from behind again: the flat they are coming to.
+## Drifting round in front of the chair to look back over the valley, and at the top from high behind: the roof they go
+## in under, and the flat they are coming to.
 func _lift_camera(at: Vector3, dt: float) -> void:
 	var way := _lift.way()
 	var spot := at
 	var look := at
 	match _boarding:
-		GLIDE, SIT:
-			var foot := resort.foot(_lift)
-			spot = foot + way * 7.0 + _lift.across * 5.0 + Vector3(0, 2.6, 0)
-			look = (rider.pos if _boarding == GLIDE else foot).lerp(foot, 0.5) + Vector3(0, 1.0, 0)
 		UP:
 			var up := (_lift.top - _lift.bottom).normalized()
 			var a := lerpf(0.75, 2.5, smoothstep(0.0, UP_FOR, _lift_t))
-			spot = at + (up * cos(a) + _lift.across * sin(a)) * lerpf(7.0, 9.5, smoothstep(0.0, 4.0, _lift_t)) + Vector3(0, lerpf(-0.6, 2.4, smoothstep(0.0, 5.0, _lift_t)), 0)
+			spot = at + (up * cos(a) + _lift.across * sin(a)) * lerpf(15.0, 9.5, smoothstep(0.0, 3.5, _lift_t)) + Vector3(0, lerpf(12.0, 2.4, smoothstep(0.5, 4.5, _lift_t)), 0)
 			look = at - Vector3(0, 2.3, 0)
 		RISE:
-			spot = at - way * 8.5 + _lift.across * 2.5 + Vector3(0, 1.6, 0)
+			spot = at - way * 14.0 + _lift.across * 2.5 + Vector3(0, 13.0, 0)
 			look = at + way * 5.0 - Vector3(0, 2.6, 0)
 	spot.y = maxf(spot.y, mountain.height(spot.x, spot.z) + 1.6)
 	if _boarding == UP and _lift_t <= dt:

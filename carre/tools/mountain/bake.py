@@ -342,50 +342,52 @@ def along(line, X, Z, reach):
 	return best, s, start[-1], side
 
 
-PITCH = {"Le Bol": 230.0, "Les Mélèzes": 205.0, "Le Petit Bois": 185.0}     # m from one pitch to the next
+def corners(pts):
+	"""Straight from corner to corner, each one (x, z, radius) cut by an arc of that radius."""
+	p = np.array([q[:2] for q in pts], float)
+	out = [p[0]]
+	for a, b, c, q in zip(p, p[1:], p[2:], pts[1:]):
+		u, v = (a - b) / np.hypot(*(a - b)), (c - b) / np.hypot(*(c - b))
+		half = np.arccos(np.clip(u @ v, -1, 1)) / 2
+		r = q[2]
+		t = min(r / np.tan(half), 0.48 * min(np.hypot(*(a - b)), np.hypot(*(c - b))))
+		r = t * np.tan(half)
+		mid = b + (u + v) / np.hypot(*(u + v)) * r / np.sin(half)
+		g, h = b + u * t - mid, b + v * t - mid
+		turn = np.arctan2(g[0] * h[1] - g[1] * h[0], g @ h)
+		for k in np.linspace(0, 1, 16) * turn:
+			out.append(mid + np.array([g[0] * np.cos(k) - g[1] * np.sin(k), g[0] * np.sin(k) + g[1] * np.cos(k)]))
+	out.append(p[-1])
+	# and no leg between two corners is quite straight either: it wanders a few metres from side to side
+	way = [out[0]]
+	for a, b in zip(out, out[1:]):
+		long = np.hypot(*(b - a))
+		if long > 60:
+			waves = max(round(long / 85), 1)
+			t = np.arange(1, 24) / 24
+			aside = 0.085 * long / waves * np.sin(np.pi * waves * t) * np.sin(np.pi * t) ** 0.5 * (-1) ** len(way)
+			way += list(a + (b - a) * t[:, None] + aside[:, None] * np.array([-(b - a)[1], (b - a)[0]]) / long)
+		way.append(b)
+	return np.array(way)
 
 
-def route(top, l, half):
-	"""The hand-drawn line, moved over the snow to where a groomer would really go: down a steady grade,
-	not across a side slope, never far from the line."""
-	from scipy.sparse import csr_matrix
-	from scipy.sparse.csgraph import dijkstra
-	C = 8.0
-	nx, nz = int(P.NX * P.CELL / C), int(P.NZ * P.CELL / C)
-	gx, gz = grid(P.X0, P.Z0, C, nx, nz)
-	y = sample(nd.gaussian_filter(top, 5), gx, gz, P.X0, P.Z0, P.CELL)
-	sz, sx = np.gradient(y, C)
-	on = np.zeros(y.shape, bool)
-	draw(np.zeros(y.shape), on, [(a, b, 0) for a, b in l], P.X0, P.Z0, C)
-	away = nd.distance_transform_edt(~on) * C
-	inside = away < 110
-	total = np.hypot(*np.diff(l, axis=0).T).sum()
-	idx = np.arange(nx * nz).reshape(nz, nx)
-	i = lambda p: idx[int(round((p[1] - P.Z0) / C)), int(round((p[0] - P.X0) / C))]
-	want = np.clip((y.flat[i(l[0])] - y.flat[i(l[-1])]) / total, 0.08, 0.6)
-	rows, cols, w = [], [], []
-	for a, b in [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1), (2, 1), (2, -1), (-2, 1), (-2, -1), (1, 2), (1, -2), (-1, 2), (-1, -2)]:
-		j0, j1, i0, i1 = max(0, -b), nz - max(0, b), max(0, -a), nx - max(0, a)
-		f, t = np.s_[j0:j1, i0:i1], np.s_[j0 + b:j1 + b, i0 + a:i1 + a]
-		ok = inside[f] & inside[t]
-		d = C * np.hypot(a, b)
-		grade = (y[f] - y[t])[ok] / d
-		cross = np.abs((sx[f] * b - sz[f] * a)[ok] * C / d)
-		cost = d * (1 + 14 * np.clip(0.03 - grade, 0, 1) * 6 + 5 * np.clip(grade - want - 0.12, 0, 9) ** 1.0 * 3 + 3.5 * cross ** 2 * 4 + (away[f][ok] / 70) ** 2)
-		rows.append(idx[f][ok]); cols.append(idx[t][ok]); w.append(cost)
-	g = csr_matrix((np.concatenate(w), (np.concatenate(rows), np.concatenate(cols))), shape=(nx * nz, nx * nz))
-	_, pre = dijkstra(g, indices=i(l[0]), return_predecessors=True)
-	path = [i(l[-1])]
-	while path[-1] != i(l[0]):
-		path.append(pre[path[-1]])
-	path = np.array(path[::-1])
-	q = np.stack([P.X0 + (path % nx) * C, P.Z0 + (path // nx) * C], 1).astype(float)
-	q[0], q[-1] = l[0], l[-1]
-	d = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(q, axis=0).T))])
-	s = np.arange(0, d[-1], 4.0)
-	q = np.stack([np.interp(s, d, q[:, 0]), np.interp(s, d, q[:, 1])], 1)
-	m = nd.gaussian_filter1d(q, 7, axis=0, mode="nearest")
-	return m
+def keep_going(y, s, shape, least, most, reach=30):
+	"""The same drop spread by `shape`: never flatter than `least`, for nobody likes to stop halfway, nor steeper than
+	`most`, and as high as before on the whole."""
+	soft = lambda a, k: nd.gaussian_filter1d(a, k, mode="nearest")
+	mean = -np.gradient(soft(y, reach), s)
+	grade = np.clip(least + np.maximum(mean - least, 0) * shape / np.maximum(soft(shape, reach), 0.02), least, most)
+	mine = -np.cumsum(soft(grade, 2) * np.gradient(s))
+	return mine + soft(y - mine, reach * 2)
+
+
+def swing(pts):
+	"""The hand-drawn line every 4 m, its corners just round enough to ride. It is the drawing that makes the run:
+	nothing here straightens it or moves it off the flank of the hill."""
+	l = corners(pts) if any(len(p) > 2 for p in pts) else round_line(pts, 24)
+	d = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(l, axis=0).T))])
+	l = np.stack([np.interp(np.arange(0, d[-1], 4.0), d, l[:, i]) for i in (0, 1)], 1)
+	return nd.gaussian_filter1d(l, 1.6, axis=0, mode="nearest")
 
 
 def main():
@@ -540,12 +542,7 @@ def main():
 		top = pad(top, x, z, 15)
 		info["huts"].append({"name": name, "at": [x, z], "turn": turn})
 	for name, color, half, pts, kind in P.PISTES:
-		l = round_line(pts, 24)
-		if kind != "walls":
-			l = route(top, l, half)
-		else:                                        # straight down
-			d = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(l, axis=0).T))])
-			l = np.stack([np.interp(np.arange(0, d[-1], 4.0), d, l[:, i]) for i in (0, 1)], 1)
+		l = swing(pts)
 		s = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(l, axis=0).T))])
 		wide = nd.gaussian_filter(top, 5)
 		y = sample(wide, l[:, 0], l[:, 1], P.X0, P.Z0, P.CELL)
@@ -553,36 +550,36 @@ def main():
 		y = 0.5 * (np.minimum.accumulate(y) + np.maximum.accumulate(y[::-1])[::-1])
 		y = nd.gaussian_filter1d(y, 3.2, mode="nearest") - np.arange(len(y)) * 0.004
 		if kind == "path":                           # dug out along the crest, down all the way
-			y = 0.15 * y + 0.85 * np.interp(s, [0, s[-1]], [y[0], y[-1]])
+			fall_ = y[0] - sample(top, l[-1:, 0], l[-1:, 1], P.X0, P.Z0, P.CELL)[0]                      # a drop to get going, then even
+			first_ = min(9.0, fall_ * 0.4)
+			y = y[0] - first_ * smooth(0, 70, s) - (fall_ - first_) * s / s[-1]
 		# long, soft waves, nothing a board would rattle over
 		roll = {"blue": 0.9, "red": 0.6, "black": 0.6}[color] * {"slalom": 0.3, "giant": 0.5, "path": 0.2}.get(kind, 1.0)
 		y += roll * noise(s, s * 0 + half, 72, 131) * smooth(0, 60, s) * smooth(s[-1], s[-1] - 80, s)
-		edges = []                                   # where a wall drops away
-		if kind == "walls":
-			short = name == "Le Mur"
-			mean = -np.gradient(nd.gaussian_filter1d(y, 30, mode="nearest"), s)
-			step, share, ledge = (230.0, 0.62, 0.16) if short else (240.0, 0.5, 0.10)
-			on_wall = np.mod(s + 20.0, step) / step < share
-			grade = np.where(on_wall, np.clip((mean - (1 - share) * ledge) / share, 0.3, 0.92), ledge)
-			if not short:                            # the run-out, over the last fields
-				grade = np.where(s > s[-1] - 420, mean, grade)
-			mine = -np.cumsum(nd.gaussian_filter1d(grade, 2.6, mode="nearest") * np.gradient(s))
-			y = mine + nd.gaussian_filter1d(y - mine, 40, mode="nearest")      # as high as the hill on the whole
-			edges = np.arange(step - 20.0, s[-1] - (150 if short else 430), step)
-		if kind == "pitches":                        # a red: ledge, pitch, ledge, each with its own rhythm
-			step, ledge = PITCH[name], 0.10
-			share = np.clip(((y[0] - y[-1]) / s[-1] - ledge) / (0.72 - ledge), 0.34, 0.7)
-			mean = -np.gradient(nd.gaussian_filter1d(y, 30, mode="nearest"), s)
-			on_pitch = np.mod(s - 70.0, step) / step < share
-			grade = np.where(on_pitch, np.clip((mean - (1 - share) * ledge) / share, 0.35, 0.8), ledge)
-			mine = -np.cumsum(nd.gaussian_filter1d(grade, 2.6, mode="nearest") * np.gradient(s))
-			y = mine + nd.gaussian_filter1d(y - mine, 40, mode="nearest")
-			edges = np.arange(70.0 + step, s[-1] - 130, step)     # no jump at the first: the flags stand there
 		way = np.unwrap(np.arctan2(np.gradient(l[:, 0]), -np.gradient(l[:, 1])))
-		bend = nd.maximum_filter1d(np.abs(np.gradient(way, s)), 9)
+		turn = nd.gaussian_filter1d(np.gradient(way, s), 2.0)          # 1/m, right +
+		bend = nd.maximum_filter1d(np.abs(turn), 9)
+		edges = []                                   # where a pitch drops away
+		if kind in ("walls", "pitches"):             # steep where it points down the hill, easy where it crosses it
+			hz, hx = np.gradient(nd.gaussian_filter(top, 20), P.CELL)
+			fz, fx = [sample(a, l[:, 0], l[:, 1], P.X0, P.Z0, P.CELL) for a in (hz, hx)]
+			down = -(fx * np.sin(way) - fz * np.cos(way)) / np.maximum(np.hypot(fx, fz), 0.05)
+			down = nd.gaussian_filter1d(np.clip(down, 0, 1), 3)
+			drops = 0.10 + 0.90 * smooth(-0.35, 0.35, np.cos(2 * np.pi * s / (118.0 if kind == "walls" else 104.0)))      # wall, ledge, wall
+			y = keep_going(y, s, 0.03 + 0.97 * smooth(0.40, 0.90, down) * drops, *((0.14, 1.02, 45) if kind == "walls" else (0.15, 0.78)))
+			steep_ = nd.gaussian_filter1d(-np.gradient(y, s), 2)
+			t = 130.0
+			while t < s[-1] - 150:                   # a jump only where the way on is straight for a while
+				i = int(np.searchsorted(s, t))
+				if steep_[i:i + 12].mean() > (0.5 if kind == "walls" else 0.20) and np.abs(turn[i - 3:i + 12]).max() < (0.012 if kind == "walls" else 0.017):
+					edges.append(t)
+					t += 190
+				t += 4
+		if color == "blue" and kind != "path":
+			y = keep_going(y, s, np.maximum(-np.gradient(y, s) - 0.12, 0.01), 0.13, 0.62)
 		# out of the flat it starts on, not steeper than its colour for the first of it and never up; and down onto
 		# the one it ends on
-		most = {"blue": 0.54, "red": 0.7, "black": 0.86}[color] + 0.5 * smooth(90, 200, np.minimum(s, s[-1] - s))
+		most = {"blue": 0.54, "red": 0.7, "black": 0.86}[color] + {"blue": 0.14, "red": 0.15, "black": 0.2}[color] * smooth(90, 200, np.minimum(s, s[-1] - s))
 		n = len(y)
 		on_flat = sample(np.where(np.isfinite(flat), flat, 999.0), l[:, 0], l[:, 1], P.X0, P.Z0, P.CELL) < 0
 		off = np.flatnonzero(~on_flat)
@@ -609,8 +606,8 @@ def main():
 			near = np.abs(s - mark) < 34
 			t = s[near][np.argmin(bend[near])]
 			i = int(np.searchsorted(s, t))
-			if busy[i]:
-				mark += 40
+			if busy[i] or np.abs(turn[i:i + (15 if kind == "jumps" else 9)]).max() > 0.016:      # not into a bend
+				mark = max(mark, t) + 24
 				continue
 			if kind == "jumps":                       # to clear, or to roll over
 				kicks.append([t, 0.0, 1.5 + 0.7 * rng.random(), 13, 6 + 3 * rng.random(), 42, half * 0.72])
@@ -619,19 +616,26 @@ def main():
 			mark = t + 140
 		for t in edges:                              # off the ledge and out over the wall
 			if not busy[min(int(np.searchsorted(s, t)), n - 1)]:
-				kicks.append([t - 10, 0.0, 1.1 if kind == "pitches" else 0.6, 10, 3, 34, half * 0.55])
+				kicks.append([t - 10, 0.0, 1.65 if kind == "pitches" else 0.6, 10, 3, 34, half * 0.55])
 		for t, aside, *_, wide_ in kicks:
 			i = int(np.searchsorted(s, t))
 			q = l[i] + np.array([np.cos(way[i]), np.sin(way[i])]) * aside
 			info["lips"].append([round(float(v), 2) for v in (q[0], q[1], np.sin(way[i]), -np.cos(way[i]), wide_)])
 		dist, at, total, side = along(l, X, Z, 72)
 		prof = np.interp(at, s, y)
-		w = half * (1 + 0.18 * noise(at, at * 0, 70, 101))
-		k = smooth(w + {"walls": 54, "pitches": 34}.get(kind, 22), w - 1, dist)
+		bow = np.interp(at, s, turn)
+		tight = smooth(0.004, 0.03, np.abs(bow))
+		# wider in the bends, and narrow now and then between them, more so on the harder ones
+		w = half * (1 + 0.28 * tight + {"blue": 0.14, "red": 0.24, "black": 0.30}[color] * (1 - tight) * noise(at, at * 0, 90, 101))
+		skirt = {"walls": 26, "pitches": 24}.get(kind, 22)
+		k = smooth(w + skirt, w + 1.5, dist)
 		k *= smooth(0.75, 0.05, nd.gaussian_filter(groomed, 2.5))     # not into the other run
-		tilt = np.clip(wide - prof, -9, 9) * (0.25 + 0.6 * smooth(0, w * 1.2, dist)) * (kind != "walls")
-		top = top * (1 - k) + (prof + tilt) * k
 		lane = np.minimum(dist, 99.0) * side
+		# across the flank it keeps some of the hill's own lean, and a bend is built up on its outside
+		tilt = np.clip(wide - prof, -9, 9) * (0.30 + 0.5 * smooth(w * 0.6, w * 1.4, dist))
+		bank = {"blue": 0.30, "red": 0.26, "black": 0.20}[color] * smooth(0, 60, at) * smooth(total, total - 60, at)
+		tilt = tilt * (1 - 0.6 * tight) - np.sign(bow) * tight * bank * np.clip(lane, -w - 5, w + 5)
+		top = top * (1 - k) + (prof + tilt) * k
 		for t, aside, high, up_, table_, down_, wide_ in kicks:
 			top += table(at, [t - up_, high, up_, table_, down_]) * smooth(wide_ + 2.4, wide_, np.abs(lane - aside)) * k
 		groomed = np.maximum(groomed, smooth(w + 1.5, w - 1.0, dist))
@@ -643,7 +647,7 @@ def main():
 			while t < s[-1] - 90:
 				i = int(np.searchsorted(s, t))
 				a = way[i]
-				q = l[i] + np.array([np.cos(a), np.sin(a)]) * wide_ * side_
+				q = l[i] + np.array([np.cos(a), np.sin(a)]) * wide_ * side_ * (1 - 0.7 * smooth(0.004, 0.018, abs(turn[i])))       # the bend is work enough
 				gates.append([round(float(v), 2) for v in (q[0], q[1], np.sin(a), -np.cos(a))])
 				side_ = -side_
 				t += step
@@ -702,7 +706,7 @@ def main():
 		room = np.minimum(room, np.maximum(along([a, b], X, Z, 30)[0] - 5, 0))
 	room = np.minimum(room, np.maximum((np.hypot((X - vx) / 1.7, Z - vz) - vr) * 0.5, 0))
 	room = np.where(lake > 0, 0, room)
-	drifts, stones = np.zeros(h.shape), []
+	drifts, stones, guards = np.zeros(h.shape), [], []
 	for p in info["pistes"]:
 		l = np.array(p["line"])
 		s = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(l, axis=0).T))])
@@ -726,6 +730,17 @@ def main():
 					at = q + a * rng.uniform(-1, 5) + np.array([-a[1], a[0]]) * rng.uniform(-3.5, 3.5)
 					if float(sample(room, [at[0]], [at[1]], P.X0, P.Z0, P.CELL)[0]) > 4.0:
 						stones.append((at[0], at[1], rng.uniform(1.8, 5.2) if k else rng.uniform(3.2, 6.2)))
+		# at the inside of every bend something stands close to the edge: trees in the woods, boulders above them. It hides
+		# what comes after, and whoever cuts the bend meets it
+		way = np.unwrap(np.arctan2(np.gradient(l[:, 0]), -np.gradient(l[:, 1])))
+		turn = np.gradient(way, s)
+		for i in np.flatnonzero((np.abs(turn) > 0.011) & (np.abs(turn) >= nd.maximum_filter1d(np.abs(turn), 7) - 1e-9)):
+			for k in range(int(rng.integers(5, 9))):
+				j = int(np.clip(i + rng.integers(-2, 3), 0, len(l) - 1))
+				in_ = np.array([np.cos(way[j]), np.sin(way[j])]) * np.sign(turn[i])
+				at = l[j] + in_ * (p["half"] * 1.3 + rng.uniform(1.0, 13.0)) + rng.uniform(-3, 3, 2)
+				if float(sample(room, [at[0]], [at[1]], P.X0, P.Z0, P.CELL)[0]) > 2.0:
+					guards.append((at[0], at[1], rng.random()))
 	top += drifts * smooth(1.5, 6.0, room)
 	info["areas"], crack, area = [], np.zeros(h.shape), {}
 	for name, kind, l, reach in P.AREAS:
@@ -770,7 +785,7 @@ def main():
 	icy = np.maximum(icy, np.maximum(area["ice"] * 0.55 * smooth(3, 14, room), crack) * smooth(-0.35, 0.2, noise(X, Z, 34, 145) + crack))
 	powder = np.clip(powder * (1 - 0.8 * icy), 0, 1) * (1 - groomed) * (1 - lake)
 
-	# --- trees: larch and spruce in woods, thinner with height, none where people or avalanches pass
+	# --- trees: larch and spruce in woods, thinner with height, none where people pass
 	line_ = 150 + 55 * fbm(X, Z, 420, 121, 2)              # the tree line
 	wood = smooth(line_, line_ - 230, top)
 	patch = fbm(X, Z, 170, 123, 3)
@@ -779,7 +794,11 @@ def main():
 	wood = np.maximum(wood, np.maximum(area["frost"] * 0.72, area["larch"] * 0.55) * stand)
 	wood *= smooth(0.92, 0.62, steep)
 	clear = nd.distance_transform_edt(groomed < 0.3) * P.CELL
-	wood *= smooth(5, 14, clear)
+	gully = smooth(1.0, -1.5, nd.gaussian_filter(top, 14) - nd.gaussian_filter(top, 3))   # creeks stay open
+	wood *= 0.25 + 0.75 * gully
+	# the woods come right up to the runs, thickest there: in the bends it is them you must not run into
+	wood = np.maximum(wood, smooth(line_ + 30, line_ - 60, top) * smooth(62, 26, clear) * smooth(0.95, 0.68, steep) * 0.92 * (0.5 + 0.5 * stand))
+	wood *= smooth(3.5, 8, clear)
 	for name, a, b in P.LIFTS + P.DRAGS:
 		dist, at, total, side = along([a, b], X, Z, 30)
 		wood *= smooth(8, 14, dist)
@@ -791,8 +810,6 @@ def main():
 		huts_clear *= smooth(16, 26, np.hypot(X - x, Z - z))
 		wood *= smooth(20, 34, np.hypot(X - x, Z - z))
 	wood *= smooth(1.0, 1.5, np.hypot((X - vx) / 1.7, Z - vz) / vr)
-	gully = smooth(1.0, -1.5, nd.gaussian_filter(top, 14) - nd.gaussian_filter(top, 3))   # creeks stay open
-	wood *= 0.25 + 0.75 * gully
 	trees = []
 	cell = 5.2
 	gxs, gzs = np.meshgrid(np.arange(P.X0 + 8, -P.X0 - 8, cell), np.arange(P.Z0 + 8, P.Z0 + P.NZ * P.CELL - 8, cell))
@@ -800,6 +817,11 @@ def main():
 	tz = gzs.ravel() + rng.uniform(-2.2, 2.2, gxs.size)
 	keep = rng.random(tx.size) < sample(wood, tx, tz, P.X0, P.Z0, P.CELL) ** 1.3 * 0.72
 	tx, tz = tx[keep], tz[keep]
+	guards = np.array(guards)
+	low_ = sample(line_ - top, guards[:, 0], guards[:, 1], P.X0, P.Z0, P.CELL) > -40
+	tx, tz = np.concatenate([tx, guards[low_, 0]]), np.concatenate([tz, guards[low_, 1]])
+	few = np.flatnonzero(~low_ & (guards[:, 2] < 0.45))
+	stones = np.concatenate([stones, np.stack([guards[few, 0], guards[few, 1], 1.6 + 7.0 * guards[few, 2]], 1)])
 	ty = sample(top, tx, tz, P.X0, P.Z0, P.CELL)
 	high = smooth(-500, 170, ty)
 	tall = (13.5 - 7.0 * high) * rng.uniform(0.62, 1.25, tx.size)
@@ -869,7 +891,7 @@ def save(top, gx, gz, sun, sky, bare, powder, groomed, icy, lake, wood, tx, tz, 
 		"lifts": [{"name": n, "bottom": [a[0], a[1]], "top": [b_[0], b_[1]]} for n, a, b_ in P.LIFTS]
 			+ [{"name": n, "bottom": list(a), "top": list(b_), "drag": True} for n, a, b_ in P.DRAGS],
 		"village": list(P.VILLAGE), "park": {"line": P.PARK, "jumps": P.JUMPS}, "big_air": {"line": P.BIG_AIR, "jump": P.BIG_JUMP},
-		"slide": {"line": P.SLIDE}, "lake": list(P.LAKE), "summit": list(P.SUMMIT), "sun": [float(v) for v in SUN]})
+		"lake": list(P.LAKE), "summit": list(P.SUMMIT), "sun": [float(v) for v in SUN]})
 	json.dump(info, open(os.path.join(OUT, "mountain.json"), "w"), ensure_ascii=False, separators=(",", ":"))
 	np.savez(TMP + "/out.npz", top=top, sun=sun, sky=sky, bare=bare, powder=powder, groomed=groomed, wood=wood, tx=tx, tz=tz)
 	for f in sorted(os.listdir(OUT)):

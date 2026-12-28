@@ -137,6 +137,7 @@ var _mat: ShaderMaterial
 var _squash := 0.0            # a landing's sink, fading
 var _spring := 0.0            # a jump's stretch, fading
 var _tuck := 0.0              # the board pulled up in the air
+var _kick := 0.0              # a push along the flat, its side
 var _grab := 0.0              # a hand on the board
 var _heel := false            # which
 var _up := Vector3.UP
@@ -295,6 +296,7 @@ func reset() -> void:
 	_spring = 0.0
 	_tuck = 0.0
 	_grab = 0.0
+	_kick = 0.0
 	_fell = 0.0
 	_over = 0.0
 
@@ -341,6 +343,10 @@ func pose(r: Rider, at: Vector3, dt: float) -> void:
 		_squash = clampf(r.landed / 9.0, 0.25, 1.0)
 	if r.popped > 0.0:
 		_spring = 1.0 if r.popped > 1.0 else 0.6
+	if r.skated != 0.0:                              # down, and long again with the push, swung round over the board
+		_kick = r.skated
+	_kick = move_toward(_kick, 0.0, dt * 3.4)
+	want += _kick * 0.30
 	_squash = maxf(_squash - dt * 2.2, 0.0)
 	_spring = maxf(_spring - dt * 3.2, 0.0)
 	var falling := r.air and r.vel.y < 0.0 and over < 1.1 and r.air_time > 0.3
@@ -350,7 +356,7 @@ func pose(r: Rider, at: Vector3, dt: float) -> void:
 		_heel = not _heel
 	_grab = move_toward(_grab, 1.0 if hold else 0.0, dt * (3.6 if hold else 5.0))
 	var want_c := 0.52 + clampf(r.speed / 28.0, 0.0, 1.0) * 0.2 + clampf(r.load - 1.0, -0.6, 1.0) * 0.22 - r.released * 0.4
-	want_c += r.press * 0.35
+	want_c += r.press * 0.35 + 0.55 * sin(PI * absf(_kick))
 	if r.air:
 		want_c = 0.92 if _spring < 0.6 else 0.15
 		if falling:
@@ -358,11 +364,11 @@ func pose(r: Rider, at: Vector3, dt: float) -> void:
 		if absf(r.flip_v) > 3.0:
 			want_c = 1.0                                    # tucked up small to come round
 	want_c = clampf(want_c + _squash * 0.6, 0.0, 1.1)
-	_crouch = lerpf(_crouch, want_c, 1.0 - exp(-(16.0 if _squash > 0.0 or _spring > 0.0 else 7.0) * dt))
+	_crouch = lerpf(_crouch, want_c, 1.0 - exp(-(16.0 if _squash > 0.0 or _spring > 0.0 or _kick != 0.0 else 7.0) * dt))
 	if r.down > 0.0:
-		_fell += dt * (1.0 + 0.5 * r.speed * r.flooded)             # over in a moment, then still; an avalanche rolls them
+		_fell += dt             # over in a moment, then still
 		var k := smoothstep(0.0, 0.28, _fell)
-		_rig.rotation = Vector3(0.25 + sin(maxf(_fell - 0.28, 0.0) * 3.0) * 0.6 * r.flooded, 0.5, 1.3) * k
+		_rig.rotation = Vector3(0.25, 0.5, 1.3) * k
 		_rig.position.y = 0.3 * k
 	else:
 		_fell = 0.0
@@ -376,20 +382,18 @@ func pose(r: Rider, at: Vector3, dt: float) -> void:
 	_joints(clampf(r.speed / 20.0, 0.0, 1.0) if not r.air else 0.4)
 
 
-## Sitting on a chairlift, the board hanging: `across` is the way the seat runs (rad). `k` 0 .. 1 is how far they have
-## sat down, from standing as `stood`.
-func sit(at: Vector3, across: float, dt: float, k := 1.0, stood := Transform3D.IDENTITY) -> void:
+## Sitting on a chairlift, the board hanging: `across` is the way the seat runs (rad).
+func sit(at: Vector3, across: float, dt: float) -> void:
 	_t += dt
-	var there := Transform3D(Basis(Vector3.UP, -across + (PI if goofy else 0.0)), at)
-	global_transform = there if k >= 1.0 else stood.interpolate_with(there, smoothstep(0.0, 1.0, k))
+	global_transform = Transform3D(Basis(Vector3.UP, -across + (PI if goofy else 0.0)), at)
 	_up = Vector3.UP
-	_rig.rotation = Vector3(0, 0, sin(_t * 1.3) * 0.03 * k)
+	_rig.rotation = Vector3(0, 0, sin(_t * 1.3) * 0.03)
 	_rig.position.y = 0.0
-	_crouch = lerpf(0.45, 0.95, smoothstep(0.0, 0.8, k)) + 0.12 * sin(PI * clampf(k, 0.0, 1.0))      # a little deeper as it takes the weight
-	_lean = -0.25 * k
+	_crouch = 0.95
+	_lean = -0.25
 	_tuck = 0.0
 	_grab = 0.0
-	_seated = smoothstep(0.0, 1.0, k)
+	_seated = 1.0
 	_mat.set_shader_parameter("flutter", 0.2)
 	_joints(0.1)
 
