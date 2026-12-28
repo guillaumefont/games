@@ -1,14 +1,15 @@
 class_name Feel
 extends RefCounted
 ## The feel of a squishy through the phone's motor. It is worked out from the simulated squishy, never from how
-## hard the finger presses the screen: small ticks while its dent moves, livelier when it moves fast, that calm
-## down as it gets compact (Guillaume, 2026-12-28: "plus il est compact, moins il vibre").
+## hard the finger presses the screen: small ticks while it gives way under the finger, that swell and fade
+## smoothly and calm down as it gets compact (Guillaume, 2026-12-28: "plus il est compact, moins il vibre").
+## Nothing once the finger has left: he does not want to feel it taking its shape again.
 ##
 ## Android decides by the kind of vibration: one that is not marked, like Input.vibrate_handheld's, counts as
 ## touch feedback, which is switched off on his phone. So the motor is reached directly and told this is a game.
 
-const STEP := .04              # a tick each time the dent has moved this far
-const GAP := .035              # but never closer than this, seconds
+const STEP := .02              # a tick each time the dent has moved this far
+const GAP := .03              # but never closer than this, seconds
 const RUB := 26.0              # and one each time a finger has rubbed this far, points
 const TICK := 7                # VibrationEffect.Composition.PRIMITIVE_TICK: finer than any plain vibration
 const GAME := 19               # VibrationAttributes.USAGE_MEDIA, which games belong to
@@ -16,6 +17,7 @@ const GAME_AUDIO := 14         # AudioAttributes.USAGE_GAME, for older phones
 var log_to = null              # tests: an Array that receives [milliseconds, strength]
 var _wait := 0.0               # until the next piece, seconds
 var _moved := 0.0
+var _force := 0.0              # follows the squishy smoothly, 0 to 1
 var _rubbed := 0.0
 var _fine := false             # this motor knows PRIMITIVE_TICK
 var _motor = null              # android.os.Vibrator
@@ -80,16 +82,23 @@ func hum() -> void:
 		_wait = .09
 
 
-## Every frame, with one dent of a squishy.
+## Every frame while a finger is on it, with the dent it makes.
 func follow(soft: Soft, i: int, dt: float) -> void:
-	var by: float = soft.motion[i]
-	_moved += absf(by)
-	if _moved < STEP or _wait > 0:
+	var by := absf(soft.motion[i])
+	var compact := clampf(absf(soft.depth[i]) / maxf(.05, soft.goal[i]), 0, 1)
+	var fast := clampf(by / maxf(dt, .001) / (soft.sink * soft.goal[i] / exp(1)), 0, 1)   # 1: the fastest it sinks
+	_force += (fast * (1 - .6 * compact) - _force) * (1 - exp(-dt * 9))
+	_moved += by
+	if _moved < STEP or _wait > 0 or _force < .03:
 		return
 	_moved = 0
-	var compact := clampf(absf(soft.depth[i]) / maxf(.05, soft.goal[i]), 0, 1)
-	var fast := clampf(absf(by) / maxf(dt, .001) / 2.5, 0, 1)
-	_tick(lerpf(.35, 1, fast) * (1 - .8 * compact) if soft.held[i] else .1 + .35 * compact)
+	_tick(_force)
+
+
+## A finger lands on it: from nothing.
+func start() -> void:
+	_force = 0
+	_moved = 0
 
 
 func _tick(force: float) -> void:

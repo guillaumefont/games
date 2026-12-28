@@ -10,7 +10,7 @@ var depth := [0.0, 0.0, 0.0, 0.0]
 var pull := [0.0, 0.0, 0.0, 0.0]  # slime that sticks to the finger as it leaves: how high it still goes
 var goal := [0.0, 0.0, 0.0, 0.0]
 var motion := [0.0, 0.0, 0.0, 0.0]  # how far each dent went during the last update, along or across
-var sink := 11.0                # how fast it gives way under the finger
+var sink := 16.0                # how fast it gives way under the finger: slowly at first, then more, then less
 var rise := 1.1                 # how slowly it comes back
 var mats: Array[ShaderMaterial] = []
 var _floor := 0.0
@@ -19,6 +19,7 @@ var _vs := 0.0
 var _lean := 0.0
 var _vl := 0.0
 var _still := false
+var _speed := [0.0, 0.0, 0.0, 0.0]
 var _across := [0.0, 0.0, 0.0, 0.0]
 
 
@@ -45,6 +46,7 @@ func press(p: Vector3, n: Vector3, wide := .42, deep := .55) -> int:
 	towards[i] = Vector4(-n.x, -n.y, -n.z, wide)
 	held[i] = true
 	pull[i] = 0.0
+	_speed[i] = 0.0
 	goal[i] = deep
 	_still = false
 	return i
@@ -90,7 +92,11 @@ func update(dt: float) -> void:
 	for i in 4:
 		var was: float = depth[i]
 		if held[i]:
-			depth[i] += (goal[i] - depth[i]) * (1 - exp(-dt * sink))
+			# a spring without any bounce
+			var gap: float = depth[i] - goal[i]
+			var k: float = (_speed[i] + sink * gap) * dt
+			_speed[i] = (_speed[i] - sink * k) * exp(-sink * dt)
+			depth[i] = goal[i] + (gap + k) * exp(-sink * dt)
 		elif pull[i] > 0:
 			depth[i] = move_toward(depth[i], -pull[i], dt * 4.5)
 			if depth[i] == -pull[i]:

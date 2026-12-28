@@ -20,7 +20,7 @@ func _init(s: Dictionary) -> void:
 	spec = s
 	kind = "jar" if spec.type == "pot" else spec.type
 	soft = Soft.new(Shapes.FLOOR[kind])
-	soft.sink = 5.5
+	soft.sink = 4.2
 	var f: Dictionary = spec.fill
 	var raw := Color(Looks.RAW[f.base])
 	var col := Looks.mixed_color(f.base, f.color)

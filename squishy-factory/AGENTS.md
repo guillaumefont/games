@@ -21,7 +21,8 @@ Godot comme le reste"). The Godot game is the real one; `web/` is kept as a refe
 - **Painting**: a foam squishy leaves the oven without a face, and the player draws it (`paint.gd`). Orders accept any drawing.
 - **A green line in the yellow zone** of the filling gauge is the perfect score (`Rules.FILL_BEST`).
 - **Vibration** comes from the simulated squishy, never from how hard or how long the finger presses (he refused that): small
-  ticks while the dent moves, calmer as it gets compact ("plus il est compact, moins il vibre").
+  ticks that swell smoothly while it gives way, calmer as it gets compact ("plus il est compact, moins il vibre"), and nothing
+  once the finger has left ("pas quand il reprend sa forme").
 - **Mixing follows the finger**: he found the first swirl "un peu décevante". Streaks go where the finger goes.
 - **Pouring and colouring follow the finger** ("le geste pour mettre le slime dans le pot est un peu nul"): `Bowl.pour_at`.
 - **Even or marbled**: the mixer works alone and only makes an even slime; marbling is made by hand, and mixing evenly by hand

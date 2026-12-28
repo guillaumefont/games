@@ -58,10 +58,6 @@ var _was_at := ""
 var _high := .3               # how high the squishy on the plate is
 var _built = null              # which stations the line was built with
 var _fingers := {}             # touch index -> what it does
-var _rising: Soft              # home: the squishy still rising back
-var _rising_i := 0
-var _felt: Soft               # the bowl: the slime falling back
-var _felt_i := 0
 var save_path := SAVE
 
 
@@ -144,7 +140,6 @@ func clean() -> void:
 	leaving = 0
 	joy = 0
 	_fingers = {}
-	_rising = null
 	stage.set_client(-1)
 	sfx.music(false)
 
@@ -153,7 +148,6 @@ func set_pet(s: Squishy) -> void:
 	if pet:
 		pet.queue_free()
 	pet = s
-	_rising = null
 	if s:
 		s.position = Vector3(stage.cart, .3 + s.lift, 0)
 		stage.close.add_child(s)
@@ -801,6 +795,7 @@ func _down(index: int, at: Vector2) -> void:
 			f.on = bowl
 			f.p = h.position
 			f.i = bowl.soft.press(h.position, h.normal, .36, .26)
+			feel.start()
 			sfx.play("knead")
 	elif place() == "mould":
 		var h := Shapes.hit(mould.type, r[0] - mould._foam.global_position, r[1])
@@ -853,10 +848,10 @@ func _grab(f: Dictionary, s: Squishy, h: Dictionary) -> void:
 	f.soft = s.soft
 	f.on = s
 	f.i = s.soft.press(h.position, h.normal, .5, .62)
+	feel.start()
 	sfx.play("squish")
 	if s.spec.fill.beads:
 		sfx.play("crunch")
-	_rising = null
 
 
 func _crack(f: Dictionary, dt: float) -> void:
@@ -945,16 +940,11 @@ func _up(f: Dictionary) -> void:
 	var deep: float = f.soft.depth[f.i]
 	if f.on == bowl and deep > .1:
 		f.soft.stretch(f.i, .3)   # it sticks to the finger
-		_felt = bowl.soft
-		_felt_i = f.i
 	else:
 		f.soft.release(f.i)
 	if f.has("sq"):
 		sfx.play("unsquish")
-	if f.has("sq"):
-		_rising = f.soft
-		_rising_i = f.i
-	if mode == "rush" and view == "press" and pet and f.on == pet and not pet.wax_on and deep > .15:
+	if mode == "rush" and view == "press" and pet and f.on == pet and not pet.wax_on and deep > .05:
 		_delivered()
 
 
@@ -1016,8 +1006,6 @@ func tick(dt: float) -> void:
 				if _drip > .8:
 					_drip = 0
 					sfx.play("pour")
-			if place() == "bowl" and bowl.need == "":
-				_feel_bowl(dt)
 		if parked and turning < TURN:
 			turning += dt
 			if turning >= TURN:
@@ -1054,12 +1042,12 @@ func tick(dt: float) -> void:
 		if reading and fmod(_now, .62) < dt and mode == "rush":
 			sfx.play("page")
 	feel.update(dt)
-	_feel_squishy(dt)
 	if pet:
 		pet.update(dt)
 		if view == "home":
 			if _fingers.is_empty() and fmod(_now, 4) < dt:
 				pet.soft.bounce(1.3)
+	_feel_touch(dt)
 	joy = maxf(0, joy - dt)
 	stage.animate_client(_now, joy)
 	hud.tick()
@@ -1070,28 +1058,12 @@ func tick(dt: float) -> void:
 		stage.frame(place(), s, hud.free_top(), hud.free_bottom(), dt, sin(PI * minf(1, _ride.t / _ride.long)) if _ride else 0.0)
 
 
-## The slime resists, then sticks to the finger that leaves.
-func _feel_bowl(dt: float) -> void:
+## The slime or the squishy under a finger is felt while it gives way, never while it takes its shape again.
+func _feel_touch(dt: float) -> void:
 	for f in _fingers.values():
-		if f.has("soft") and f.get("on") == bowl:
-			feel.follow(bowl.soft, f.i, dt)
-			return
-	if _felt == bowl.soft:
-		feel.follow(_felt, _felt_i, dt)
-		if absf(_felt.depth[_felt_i]) < .02:
-			_felt = null
-
-
-## A squishy is felt while it gives way under the finger, and until it has risen back.
-func _feel_squishy(dt: float) -> void:
-	for f in _fingers.values():
-		if f.has("soft") and f.has("sq") and is_instance_valid(f.sq):
+		if f.has("soft") and is_instance_valid(f.on):
 			feel.follow(f.soft, f.i, dt)
 			return
-	if _rising:
-		feel.follow(_rising, _rising_i, dt)
-		if _rising.depth[_rising_i] < .02:
-			_rising = null
 
 
 # ---- the version number: a tap looks for a newer build and installs it ----
