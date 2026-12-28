@@ -833,7 +833,7 @@ func _pass_time(dt: float) -> void:
 	var now := [game.scenery.hour, snappedf(game.scenery.air.fog_density, 0.000002)]
 	if now != _shone:                       # the hour's light changes slowly: no need to send it every frame
 		_shone = now
-		for m: ShaderMaterial in game.snow.mats + game.woods.mats + [resort.gloss]:
+		for m: ShaderMaterial in game.snow.mats + game.woods.mats + [resort.gloss] + resort.casts:
 			game.scenery.shine(m)
 	_sunny = lerpf(_sunny, lit, 1.0 - exp(-6.0 * dt))
 	body.shine(_sunny)

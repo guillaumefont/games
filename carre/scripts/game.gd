@@ -49,6 +49,9 @@ func _ready() -> void:
 	resort = Resort.new()
 	add_child(resort)
 	resort.setup(mountain)
+	for mat in resort.casts:                 # their shadows lie on the snow: they need its shape
+		for n in ["hmap", "sun_map", "m_origin", "m_size", "m_low"]:
+			mat.set_shader_parameter(n, snow.mats[0].get_shader_parameter(n))
 	powder = Powder.new()
 	add_child(powder)
 	sfx = Sfx.new()

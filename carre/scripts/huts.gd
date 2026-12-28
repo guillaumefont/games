@@ -98,6 +98,7 @@ func _build(h: Hut, m: Mountain, turn: float) -> void:
 	mi.material_override = paint
 	mi.transform = Transform3D(Basis(Vector3.UP, -turn), h.at)
 	mi.visibility_range_end = 1400.0
+	mi.add_to_group("built")
 	add_child(mi)
 	var people := []                                             # round the tables and in the snow in front
 	for i in 14:
