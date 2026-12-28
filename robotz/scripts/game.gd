@@ -1,0 +1,236 @@
+class_name Game
+extends Node
+## Ties everything together: workshop -> fight -> back to the workshop with the part that gave way.
+
+const SAVE := "user://robotz.json"
+
+var build := {}
+var opponent := 0
+var unlocked := 0
+var fights := 0
+var arena: Arena
+var hud: Hud
+var workshop: Workshop
+var sfx: Sfx
+var sim: Sim
+var bot: Bot
+var _acc := 0.0
+var _end := 0.0
+var _count := 0.0
+var _turn: ColorRect
+
+
+func _ready() -> void:
+	_load()
+	arena = Arena.new()
+	add_child(arena)
+	sfx = Sfx.new()
+	add_child(sfx)
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	workshop = Workshop.new()
+	workshop.version = str(ProjectSettings.get_setting("application/config/version", ""))
+	workshop.build = build
+	workshop.opponent = opponent
+	workshop.unlocked = unlocked
+	layer.add_child(workshop)
+	hud = Hud.new()
+	hud.visible = false
+	layer.add_child(hud)
+	_turn = ColorRect.new()
+	_turn.color = Ui.NAVY
+	_turn.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var l := Ui.label("Tourne ton téléphone\npour jouer", 64, Ui.WHITE, true)
+	l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_turn.add_child(l)
+	layer.add_child(_turn)
+	workshop.changed.connect(func(d): arena.show_robot(build, d); _save())
+	workshop.fight.connect(start_fight)
+	workshop.said.connect(func(s): sfx.play(s))
+	hud.said.connect(func(s): sfx.play(s))
+	hud.quit.connect(func(): to_workshop())
+	to_workshop()
+
+
+func to_workshop() -> void:
+	sim = null
+	hud.sim = null
+	hud.visible = false
+	workshop.visible = true
+	workshop.banner("", "", Ui.WHITE)
+	workshop.refresh()
+	arena.show_robot(build)
+	_quiet()
+
+
+func start_fight() -> void:
+	opponent = workshop.opponent
+	_save()
+	var foe: Dictionary = Parts.opponents()[opponent]
+	sim = Sim.new(build, foe.robot)
+	bot = Bot.new(1, foe.niveau)
+	workshop.visible = false
+	hud.visible = true
+	hud.start(sim, "Toi", foe.nom, fights == 0)
+	hud.say("Prêt ?", 0.9)
+	fights += 1
+	arena.start(sim)
+	_acc = 0.0
+	_end = 0.0
+	_count = 1.0
+	sfx.play("pose")
+
+
+func _process(dt: float) -> void:
+	# a browser cannot be forced to landscape
+	_turn.visible = hud.size.y > hud.size.x
+	if _turn.visible and sim and not hud.paused and not sim.over:
+		hud.pause(true)
+	if sim == null or hud.paused:
+		if sim:
+			_quiet()
+		return
+	if _count > 0.0:
+		_count -= dt
+		if _count <= 0.0:
+			hud.say("Combat !", 0.7)
+		return
+	if sim.over:
+		_end += dt
+		if _end > 2.2:
+			_finish()
+		return
+	_acc = minf(_acc + dt, 0.1)
+	while _acc >= Sim.DT and not sim.over:
+		_acc -= Sim.DT
+		sim.robots[0].move = hud.move
+		sim.robots[0].fire = hud.fire
+		bot.think(sim)
+		sim.step()
+	arena.play(sim.events)
+	_sounds(sim.events)
+	sim.events.clear()
+	if sim.over:
+		_quiet()
+		hud.say(["Gagné !", "Perdu", "Égalité"][sim.winner], 2.4)
+		sfx.play("explosion", 0.7, -2.0)
+		sfx.play("gagne" if sim.winner == 0 else "perdu")
+
+
+func _sounds(events: Array) -> void:
+	for e in events:
+		match e.t:
+			"tir": sfx.play(e.arme, 1.0 if e.robot == 0 else 0.88, -9.0)
+			"touche":
+				if e.par == "fusil":
+					sfx.play("touche", 1.0, -8.0)
+			"impact":
+				if e.arme == "roquettes":
+					sfx.play("explosion", 1.1, -5.0)
+			"casse": sfx.play("casse", 1.0, -3.0)
+			"chute": sfx.play("explosion", 0.8, -3.0)
+	for type in ["scie", "flammes"]:
+		var on := false
+		for r in sim.robots:
+			for w in r.weapons:
+				on = on or (w.type == type and w.firing)
+		sfx.loop(type, on)
+
+
+func _quiet() -> void:
+	sfx.loop("scie", false)
+	sfx.loop("flammes", false)
+
+
+func _finish() -> void:
+	var s := sim
+	var foes := Parts.opponents()
+	var foe: String = foes[opponent].nom
+	var piece := -1
+	var title := ""
+	var text := ""
+	var color := Ui.GREEN
+	if s.winner == 0:
+		title = "Gagné !"
+		text = "%s est battu. " % foe if s.cause == "temps" else "Tu as cassé %s de %s. " % ["la tête" if s.cause == "tete" else "le corps", foe]
+		if opponent == foes.size() - 1:
+			text += "Tu as battu tous les adversaires !"
+		elif opponent == unlocked:
+			unlocked += 1
+			text += "Nouvel adversaire : %s." % foes[unlocked].nom
+			opponent = unlocked
+	else:
+		color = Ui.ORANGE
+		title = "Perdu" if s.winner == 1 else "Égalité"
+		if s.cause == "temps":
+			text = "Temps écoulé : ton robot était plus abîmé." if s.winner == 1 else "Temps écoulé, vous êtes aussi abîmés l’un que l’autre."
+		else:
+			piece = 1 if s.cause == "tete" else 0
+			text = "%s a cassé. " % ("Ta tête" if piece == 1 else "Ton corps")
+			text += "Ne laisse pas l’adversaire passer derrière toi." if piece == 1 else "Tourne autour de l’adversaire pour l’abîmer par le côté."
+			if s.robots[0].fallen:
+				text += " Ton bas avait lâché avant."
+	workshop.opponent = opponent
+	workshop.unlocked = unlocked
+	if piece >= 0:
+		workshop.tab = 3 if piece == 1 else 0
+	to_workshop()
+	workshop.banner(title, text, color)
+	arena.views[0].blink = piece
+	_save()
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	# turning the robot round in the workshop
+	if sim == null and e is InputEventScreenDrag:
+		arena.spin += e.relative.x * 0.01
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if sim == null:
+			_save()
+			get_tree().quit()
+		elif not hud.paused:
+			hud.pause(true)
+	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
+		if sim and hud and not hud.paused and not sim.over:
+			hud.pause(true)
+
+
+func _load() -> void:
+	build = Parts.starter()
+	if not FileAccess.file_exists(SAVE):
+		return
+	var d = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
+	if not d is Dictionary:
+		return
+	unlocked = clampi(int(d.get("unlocked", 0)), 0, Parts.opponents().size() - 1)
+	opponent = clampi(int(d.get("opponent", 0)), 0, unlocked)
+	fights = int(d.get("fights", 0))
+	var b = d.get("build")
+	if b is Dictionary and _known(b):
+		build = b
+
+
+## A saved robot from an older version may name parts that no longer exist.
+static func _known(b: Dictionary) -> bool:
+	if not b.has_all(["corps", "bas", "tete", "bras", "armes"]) or not (b.armes is Dictionary) or not b.armes.has_all(["corps", "tete", "bras"]):
+		return false
+	if not (Parts.CORPS.has(b.corps) and Parts.BAS.has(b.bas) and Parts.TETES.has(b.tete)):
+		return false
+	for a in b.bras:
+		if not Parts.BRAS.has(a):
+			return false
+	for w in [b.armes.corps, b.armes.tete] + b.armes.bras:
+		if w != "" and not Parts.ARMES.has(w):
+			return false
+	return true
+
+
+func _save() -> void:
+	var f := FileAccess.open(SAVE, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify({"build": build, "opponent": opponent, "unlocked": unlocked, "fights": fights}))
