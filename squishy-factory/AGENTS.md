@@ -16,6 +16,9 @@ Godot comme le reste"). The Godot game is the real one; `web/` is kept as a refe
   dedans"). Customers come into the shop, leaf through the catalogue and order; the belt carries the squishy by itself from
   station to station. Stations open as the rushes go ("hyper important"): slime, then moulding and painting, charms, dumplings,
   wax. Gel and water are still to be made: `needs: null` in `Factory.SHOPS`.
+- **Two ways to begin** (2026-12-28 19:25: "plutôt que de devoir aller à la xème étape pour la mousse"): from the start, foam goes to
+  the left and slime to the right (`Factory.LINES`), each line showing only its own stations. Stations both lines have are
+  built twice (`foam_charms`...; ask `Stage.x_of`). Until foam is won there is no start, only the slime line.
 - **Few hints**: he found it "presque trop simple", the player must remember the order. Only the first two rushes guide.
 - **The old hall is kept in case he wants it back**: commits a2e2733 (tap to walk) and 9e5c04b (joystick).
 - **Painting**: a foam squishy leaves the oven without a face, and the player draws it (`paint.gd`). Orders accept any drawing.

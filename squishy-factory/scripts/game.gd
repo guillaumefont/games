@@ -177,7 +177,8 @@ func home() -> void:
 	mode = "home"
 	view = "home"
 	stage.show_floor(false)
-	stage.cart = stage.where.press
+	stage.foam = false
+	stage.cart = stage.x_of("press")
 	set_pet(Squishy.new(plain({}, "dum" if has("dum") else "cat" if has("cat") else "pot", "rose")))
 	hud.home()
 
@@ -253,13 +254,29 @@ func _change(f: Callable) -> void:
 func _new_job() -> void:
 	var j := Job.new()
 	j.bowl = _make_bowl()
+	j.at = first()
 	jobs.append(j)
+
+
+## Where a tray begins: the choice between slime and foam, once there is one.
+func first() -> String:
+	return "start" if stage.where.has("start") else "vats"
+
+
+## Slime or foam: each has its own line.
+func choose(foam: bool) -> void:
+	if view != "start" or _ride or _swap > 0:
+		return
+	job.foam = foam
+	sfx.play("tap")
+	ride("moulds" if foam else "vats")
 
 
 ## Puts the chosen tray on the belt, where it was left.
 func _show_job() -> void:
 	view = job.at
-	stage.cart = stage.where[view]
+	stage.foam = job.foam
+	stage.cart = stage.x_of(view)
 	stage.show_floor(false)
 	if job.ready and view == "mixer":
 		_auto = 1.0
@@ -315,11 +332,9 @@ func refusal(id: String) -> String:
 	if mould and piece == null and id != "moulds" and (mould.stage == "pull" or mould.amount > .02):
 		return "Finis d'abord ton moulage, ou jette-le."
 	match id:
-		"moulds":
-			if bowl.fill.base != null:
-				return "Ton plateau est pris par ton slime."
-			if table and table.stage != "skin":
-				return "Ton plateau est pris par ta pâte."
+		"start":
+			if not job.blank():
+				return "Jette d'abord ce que tu as commencé."
 		"colors":
 			if bowl.fill.base == null or bowl.need == "base":
 				return "Remplis d'abord le bol de slime."
@@ -363,7 +378,11 @@ func ride(id: String) -> void:
 	if bowl:
 		bowl.stop_pouring()
 	var from := stage.cart
-	var to: float = stage.where[id]
+	if job:
+		if id == "start":
+			job.foam = false
+		stage.foam = job.foam
+	var to := stage.x_of(id)
 	_ride = {"from": from, "to": to, "long": .75 + absf(to - from) / Factory.STEP * .12, "t": 0.0}
 	_was_at = view
 	view = id
@@ -426,12 +445,6 @@ func advance() -> void:
 		_serve_tray()
 	else:
 		ride(id)
-
-
-## Foam is not made in the bowl: straight to the moulds.
-func foam() -> void:
-	sfx.play("tap")
-	ride("moulds")
 
 
 ## Kind of view the camera takes.
@@ -610,10 +623,10 @@ func throw_away() -> void:
 		mould = null
 	else:
 		new_bowl()
-	if view == "vats":
+	if view == first():
 		hud.dock()
 	else:
-		ride("vats")
+		ride(first())
 
 
 ## Down into the wax and up again.
@@ -704,7 +717,7 @@ func serve(s: Squishy) -> bool:
 func _bring(s: Squishy) -> void:
 	set_pet(s)
 	on_shelf = -1
-	job.at = "vats"
+	job.at = first()
 	stage.set_client(shop.who(active[sel]).get("look", 0) if mode == "rush" else -1)
 	ride("press")
 
@@ -714,7 +727,8 @@ func take_out(s: Squishy, shelf: int) -> void:
 	_ride = {}
 	_auto = -1
 	view = "press"
-	stage.cart = stage.where.press
+	stage.foam = s.spec.type in Rules.FOAMS
+	stage.cart = stage.x_of("press")
 	stage.jump = true
 	set_pet(s)
 	on_shelf = shelf
@@ -725,8 +739,8 @@ func take_out(s: Squishy, shelf: int) -> void:
 func again() -> void:
 	set_pet(null)
 	on_shelf = -1
-	if job.at == "vats":
-		ride("vats")
+	if job.at == first():
+		ride(first())
 	else:   # one from the shelf was out: back to what was being made
 		_change(_show_job)
 
@@ -838,6 +852,9 @@ func _down(index: int, at: Vector2) -> void:
 	_fingers[index] = f
 	var r := _ray(at)
 	if view == "shop":
+		return
+	if view == "start":
+		choose(at.x < get_viewport().get_visible_rect().size.x / 2)
 		return
 	if place() == "bowl" and bowl.need:
 		f.pour = true

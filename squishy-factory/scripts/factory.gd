@@ -3,7 +3,7 @@ extends Node3D
 ## What the factory is built of: the stations of the production line, one after the other along x, and the
 ## shop where the customers order. A station that is won joins the line, which gets longer.
 
-## In the order of the line. needs: the option that brings it ("": there from the start, null: not made yet);
+## needs: the option that brings it ("": there from the start, null: not made yet);
 ## floor: its own colour, on its wall, its sign and its button
 const SHOPS := [
 	{"id": "vats", "name": "Slime", "needs": "", "floor": "ff6fae"},
@@ -17,6 +17,8 @@ const SHOPS := [
 	{"id": "wax", "name": "Cire", "needs": "wax", "floor": "86d65a"},
 	{"id": "gel", "name": "Gel et eau", "needs": null, "floor": "55aaff"},
 ]
+## Two ways to begin, on each side of the start: slime to the right, foam to the left. Both end with a customer.
+const LINES := {"slime": ["vats", "colors", "mixer", "glitter", "dumplings", "charms", "wax"], "foam": ["moulds", "paint", "charms", "wax"]}
 const STEP := 7.0              # from one station to the next
 const LOW := 1.15              # the low walls of the shop
 const COUNTER := Vector3(-.6, 0, 6.2)
@@ -124,40 +126,88 @@ static func shop(id: String) -> Dictionary:
 	for s in SHOPS:
 		if s.id == id:
 			return s
+	if id == "start":
+		return {"id": id, "name": "Départ", "needs": "cat", "floor": "8d6bf0"}
 	return {"id": id, "name": "Client", "needs": "", "floor": "ffa0cf"}
 
 
-## The line with the stations won: their walls, machines and signs, over the belt. Returns where each one
-## is along x; "press", where the customer waits, is the last.
+## The lines with the stations won: their walls, machines and signs, over the belt. Returns where each one is along x.
+## Until foam is won there is only the slime line, from 0. Then the start is at 0; what both lines have is "foam_..."
+## on the foam side. "press", where the customer waits, is the last.
 func build_line(open: Dictionary) -> Dictionary:
 	_empty()
 	var where := {}
-	for s in SHOPS + [shop("press")]:
-		if s.id != "press" and not open.has(s.id):
-			continue
-		var x := where.size() * STEP
-		where[s.id] = x
-		var c := Color(s.floor)
-		var g := Node3D.new()
-		g.position.x = x
-		add_child(g)
-		_in = g
-		box(Vector3(STEP - .1, 9, .3), Vector3(0, 3.4, -4.6), c.lerp(Color.WHITE, .12), .6, .06)
-		box(Vector3(STEP - .1, .9, .4), Vector3(0, .1, -4.45), c.darkened(.15), .6, .06)
-		tube(.16, .16, 9, Vector3(-STEP / 2, 3.4, -4.3), CREAM)
-		if s.id == "press":
-			_jars()
-			continue
-		_sign(s, Vector3(0, 5.3, -4.1))
-		if s.id != "wax":
-			var m := Node3D.new()
-			m.position = Vector3(0, -.15, -3.3)
-			m.rotation.y = 0.0 if s.id in ["glitter", "charms", "moulds", "paint"] else PI / 2 if s.id == "dumplings" else -PI / 2
-			g.add_child(m)
-			_in = m
-			call("_" + s.id)
-		bake(g)
+	var two: bool = open.has("moulds")
+	if two:
+		where.start = 0.0
+		_station(shop("start"), 0)
+	for line in LINES if two else {"slime": 0}:
+		var x := STEP * int(two)
+		for id in LINES[line] + ["press"]:
+			if id != "press" and not open.has(id):
+				continue
+			var at := x if line == "slime" else -x
+			where["foam_" + id if where.has(id) else id] = at
+			_station(shop(id), at)
+			x += STEP
 	return where
+
+
+func _station(s: Dictionary, x: float) -> void:
+	var c := Color(s.floor)
+	var g := Node3D.new()
+	g.position.x = x
+	add_child(g)
+	_in = g
+	if s.id == "start":
+		_start()
+		bake(g)
+		return
+	box(Vector3(STEP - .1, 9, .3), Vector3(0, 3.4, -4.6), c.lerp(Color.WHITE, .12), .6, .06)
+	box(Vector3(STEP - .1, .9, .4), Vector3(0, .1, -4.45), c.darkened(.15), .6, .06)
+	tube(.16, .16, 9, Vector3(-STEP / 2, 3.4, -4.3), CREAM)
+	if s.id == "press":
+		_jars()
+		return
+	_sign(s, Vector3(0, 5.3, -4.1))
+	if s.id != "wax":
+		var m := Node3D.new()
+		m.position = Vector3(0, -.15, -3.3)
+		m.rotation.y = 0.0 if s.id in ["glitter", "charms", "moulds", "paint"] else PI / 2 if s.id == "dumplings" else -PI / 2
+		g.add_child(m)
+		_in = m
+		call("_" + s.id)
+	bake(g)
+
+
+## Where the two lines begin: foam goes to the left, slime to the right.
+func _start() -> void:
+	for x in [-1, 1]:
+		var c := Color(shop("moulds" if x < 0 else "vats").floor)
+		var half := STEP / 2
+		box(Vector3(half, 9, .3), Vector3(x * half / 2, 3.4, -4.6), c.lerp(Color.WHITE, .12), .6, .06)
+		box(Vector3(half, .9, .4), Vector3(x * half / 2, .1, -4.45), c.darkened(.15), .6, .06)
+		# an arrow of lights towards the line
+		for k in 3:
+			for y in [-1, 1]:
+				var a := box(Vector3(.62, .2, .14), Vector3(x * (.95 + k * .62), 3.75 + y * .19, -4.3), Color.WHITE if k == 1 else Color("ffe45c"), .3, .06)
+				a.rotation.z = -x * y * .75
+	tube(.16, .16, 9, Vector3(0, 3.4, -4.3), CREAM)
+	# foam in its can, and what it makes
+	tube(.42, .42, 1.5, Vector3(-2.3, .9, -2.9), Color("ff9a4d"), .25)
+	tube(.43, .43, .3, Vector3(-2.3, .9, -2.9), Color.WHITE, .3)
+	tube(.16, .4, .22, Vector3(-2.3, 1.75, -2.9), Color("dfe3ee"), .2)
+	box(Vector3(.3, .3, .5), Vector3(-2.3, 1.98, -2.78), Color("12bdb5"), .3, .1)
+	for b in [[-1.55, .3, .34], [-1.15, .26, .27], [-1.4, .62, .26]]:
+		ball(b[2], Vector3(b[0], b[1], -2.7), Color("fffaf3"), Vector3(1.1, .85, 1), .8)
+	squishy(Game.plain({}, "cat", "orange"), Vector3(-1.45, 0, 0), .8, .2)
+	# slime in its tank
+	tube(.55, .6, .4, Vector3(2.2, .3, -2.9), Color("8d6bf0"))
+	tube(.5, .5, 1.1, Vector3(2.2, 1.0, -2.9), Color("ff7fb6"), .15)
+	tube(.56, .56, .14, Vector3(2.2, 1.65, -2.9), Color("ffe45c"))
+	ball(.3, Vector3(2.2, 1.7, -2.9), Color("ffe45c"), Vector3(1, .5, 1))
+	ball(.42, Vector3(1.25, .26, -2.7), Color("ff7fb6"), Vector3(1.2, .5, 1), .1)
+	squishy(Game.plain({}), Vector3(1.45, 0, 0), .8, -.2)
 
 
 ## Shelves of finished slimes, behind the customer.

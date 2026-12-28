@@ -4,6 +4,7 @@ extends RefCounted
 ## belt; the machines of the others go on out of sight, and their cards tell how far they are.
 
 var at := "vats"               # the station where it is
+var foam := false              # on the foam line
 var bowl: Bowl
 var table: Table
 var mould: Mould
@@ -23,7 +24,7 @@ func progress() -> float:
 
 ## Nothing on it yet.
 func blank() -> bool:
-	return at == "vats" and piece == null and bowl.fill.base == null and (table == null or table.stage == "skin")
+	return piece == null and bowl.fill.base == null and (table == null or table.stage == "skin") and (mould == null or mould.amount < .02)
 
 
 ## What it looks like from afar, for its card.

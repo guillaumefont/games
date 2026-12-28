@@ -12,6 +12,7 @@ const VIEWS := {
 	"wax": {"p": Vector3(0, 4.6, 6.6), "l": Vector3(0, 1.25, 0), "w": 4.6, "h": 4.4},
 	"mould": {"p": Vector3(0, 3.4, 6.6), "l": Vector3(0, 1.1, 0), "w": 3.8, "h": 3.6},
 	"shop": {"p": Vector3(0, 30, 33), "l": Vector3(0, .4, 7.9), "w": 10.4, "h": 8.0},
+	"start": {"p": Vector3(0, 3.6, 8.5), "l": Vector3(0, 1.5, -.6), "w": 5.6, "h": 4.8},
 	"way": {"p": Vector3(0, 4.4, 13), "l": Vector3(0, 2.0, 0), "w": 8.2, "h": 8.0},
 	"home": {"p": Vector3(0, 1.9, 7), "l": Vector3(0, 1, 0), "w": 3.9, "h": 3.0},
 }
@@ -31,6 +32,7 @@ var floor_set := Node3D.new()  # the shop: the character and the customers
 var factory := Factory.new()   # the shop's walls
 var line := Factory.new()      # the stations
 var where := {}                # station -> where it is along x
+var foam := false              # which line the camera is on, for the stations that both have
 var cart := 0.0                # where the thing being made is
 var on_floor := false
 var _belt := ShaderMaterial.new()
@@ -106,6 +108,10 @@ func lay(open: Dictionary) -> void:
 	where = line.build_line(open)
 
 
+func x_of(id: String) -> float:
+	return where.get("foam_" + id if foam and where.has("foam_" + id) else id, 0.0)
+
+
 func _box(size: Vector3, m: Material, at: Vector3) -> void:
 	var b := BoxMesh.new()
 	b.size = size
@@ -121,7 +127,7 @@ func set_out(bowl: bool, plate: bool, pot: bool, dt: float) -> void:
 		x[0].visible = k > .01
 	_bowl.position.x = cart
 	_plate.position.x = cart
-	_pot.position.x = where.get("wax", 0.0)
+	_pot.position.x = x_of("wax")
 
 
 static func _cylinder(top: float, bottom: float, h: float, sides := 64) -> CylinderMesh:
@@ -135,13 +141,13 @@ static func _cylinder(top: float, bottom: float, h: float, sides := 64) -> Cylin
 
 
 func _room() -> void:
-	_box(Vector3(110, 1, 12), Looks.plain(Color("8f6be6"), .55), Vector3(30, -.62, 1.0))
+	_box(Vector3(160, 1, 12), Looks.plain(Color("8f6be6"), .55), Vector3(20, -.62, 1.0))
 	var belt := BoxMesh.new()
-	belt.size = Vector3(110, .24, 4.3)
+	belt.size = Vector3(160, .24, 4.3)
 	_belt.shader = preload("res://shaders/belt.gdshader")
-	close.add_child(Looks.node(belt, _belt, Vector3(30, -.12, .15)))
+	close.add_child(Looks.node(belt, _belt, Vector3(20, -.12, .15)))
 	for z in [-2.1, 2.4]:
-		_box(Vector3(110, .26, .22), Looks.plain(Color("ffe45c"), .4), Vector3(30, -.06, z))
+		_box(Vector3(160, .26, .22), Looks.plain(Color("ffe45c"), .4), Vector3(20, -.06, z))
 	_plate = Node3D.new()
 	_pot = Node3D.new()
 	close.add_child(_plate)
@@ -188,7 +194,7 @@ func set_client(i: int) -> void:
 		return
 	client = peg(FOLK[i % FOLK.size()])
 	_eyes = client.get_meta("eyes")
-	client.position = Vector3(where.press, 1.15, -2.7)
+	client.position = Vector3(x_of("press"), 1.15, -2.7)
 	client.scale = Vector3.ONE * 1.15
 	close.add_child(client)
 

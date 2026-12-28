@@ -261,12 +261,16 @@ func _initialize() -> void:
 	g.casual()
 	await run(.5)
 	check(g.colors().size() == Rules.COLORS.size() and g.has("wax") and g.jobs.size() == 3, "casual opens every option, with three trays")
-	check(g.stage.where.size() == 10, "and every station made so far")
+	check(g.stage.where.size() == 14, "and every station made so far, on two lines")
+	await at("start")
 	check(g.refusal("wax") != "" and g.refusal("mixer") != "" and g.refusal("glitter") != "", "a station with nothing to do there says why")
 
 	# a tray each: the mixer works on one while another is on the belt
 	for c2 in ["bleu", "orange"]:
+		await at("start")
+		await press("go_slime")
 		await at("vats")
+		check(not g.hud._marks.has("to_moulds") and g.hud._marks.has("to_mixer"), "the slime line shows its own stations only")
 		await press("base_clear")
 		await run(.5)
 		check(g.bowl.poured == 0 and g.bowl.pouring(), "nothing pours before the finger")
@@ -332,9 +336,11 @@ func _initialize() -> void:
 
 	# a foam cat out of its mould, with a bow
 	await press("again")
-	await at("vats")
-	await press("base_foam")
-	await at("moulds")
+	await at("start")
+	finger(Vector2(80, 400), true)
+	finger(Vector2(80, 400), false)
+	await at("moulds", "touching the foam side leads to its moulds at once")
+	check(g.stage.cart < 0 and not g.hud._marks.has("to_vats") and g.hud._marks.has("to_paint"), "the foam line is the other way, with its own stations")
 	await press("mould_star")
 	await press("mould_cat")
 	await press("foam_menthe")

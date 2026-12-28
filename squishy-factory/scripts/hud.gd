@@ -725,6 +725,7 @@ func dock() -> void:
 	match "busy" if game.view not in ["press", "shop"] and game.job.busy() else game.view:
 		"busy": items += _busy_dock()
 		"shop": items.append(Ui.text("Un client choisit dans le catalogue", 17))
+		"start": items += _start_dock()
 		"vats": items += _vats_dock()
 		"colors": items += _colors_dock()
 		"mixer": items += _mixer_dock()
@@ -746,15 +747,15 @@ func dock() -> void:
 
 ## The line in small: where one is, and a tap goes there.
 func _line() -> Control:
-	var tight := game.stage.where.size() > 9
-	var row := Ui.hbox(1 if tight else 2)
-	for s in Factory.SHOPS:
-		if not game.stage.where.has(s.id):
+	if game.view == "start":
+		return null
+	var row := Ui.hbox(3)
+	for id in ["start"] + Factory.LINES["foam" if game.job.foam else "slime"]:
+		if not game.stage.where.has(id):
 			continue
-		var here: bool = s.id == game.view
-		var pic := Ui.emblem(s.id, 26 if tight else 28)
-		var b := Ui.press(Ui.hbox(5, [pic, Ui.text(s.name, 14 if tight else 15)]) if here else pic, Ui.SOFT if here else Color(1, 1, 1, 0), 18, Vector4(2, 5, 8 if here else 2, 5), game.send.bind(s.id))
-		row.add_child(_mark("to_" + s.id, b))
+		var here: bool = id == game.view
+		var pic := Ui.emblem(id, 30)
+		row.add_child(_mark("to_" + id, Ui.press(Ui.hbox(5, [pic, Ui.text(Factory.shop(id).name, 15)]) if here else pic, Ui.SOFT if here else Color(1, 1, 1, 0), 18, Vector4(2, 5, 8 if here else 2, 5), game.send.bind(id))))
 	return row
 
 
@@ -796,6 +797,19 @@ func _busy_dock() -> Array:
 	return out
 
 
+## The two lines, each on its side.
+func _start_dock() -> Array:
+	var slimes := ["pot", "dum"].filter(game.has).map(func(k): return "pot" if k == "pot" else "dumpling")
+	var foams := Rules.FOAMS.filter(game.has).map(func(k): return Rules.TYPES[k].to_lower())
+	var row := Ui.hbox(10)
+	for x in [["foam", "Mousse", foams, Game.plain({}, "cat", "orange")], ["slime", "Slime", slimes, Game.plain({})]]:
+		var b := _mark("go_" + x[0], Ui.press(Ui.vbox(0, [Ui.image(game.pics.of(x[3]), 76), Ui.text(x[1], 20, Ui.INK, true), Ui.text(", ".join(x[2]), 14)]),
+			Ui.SOFT, 22, Vector4(8, 8, 8, 12), game.choose.bind(x[0] == "foam")))
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(b)
+	return [Ui.text("On part sur quoi ?", 17), row]
+
+
 func _vats_dock() -> Array:
 	var b := game.bowl
 	var choices := []
@@ -804,12 +818,8 @@ func _vats_dock() -> Array:
 			choices.append(_mark("base_" + k, Ui.opt([Ui.text(Rules.BASES[k], 16)], b.fill.base == k, func():
 				b.pour_base(k)
 				dock())))
-	var foam: Control = null
-	if game.has("cat") and b.fill.base == null:   # what is moulded is named here, so nobody looks for it among the slimes
-		var names := Rules.FOAMS.filter(game.has).map(func(k): return Rules.TYPES[k].to_lower())
-		foam = _mark("base_foam", Ui.btn("Mousse à mouler : " + ", ".join(names), "y", game.foam, 15))
 	return [_pour_bar("Garde le doigt sur le bol pour verser") if b.need == "base" else Ui.text("Choisis ton slime" if b.fill.base == null else "Et voilà, le bol est plein !"),
-		Ui.flow(8, choices), foam, _ways(b.fill.base != null)]
+		Ui.flow(8, choices), _ways(b.fill.base != null)]
 
 
 func _colors_dock() -> Array:
@@ -997,9 +1007,8 @@ func hint_for(o: Dictionary) -> String:
 	var t := game.table
 	var g: Dictionary = o.fill
 	match game.view:
+		"start": return "go_foam" if o.type in Rules.FOAMS else "go_slime"
 		"vats":
-			if o.type in Rules.FOAMS:
-				return "base_foam"
 			return "base_" + g.base if game.bowl.fill.base != g.base else "" if game.bowl.need else "next"
 		"colors":
 			var c: String = g.color if g.color != null else "rose"

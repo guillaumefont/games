@@ -174,6 +174,9 @@ static func _draw_emblem(c: Control, id: String, size: float) -> void:
 		for d in all:
 			c.draw_circle(Vector2(d[0], d[1]), d[2], Color(d[3]), true, -1, true)
 	match id:
+		"start":
+			for x in [-1, 1]:
+				c.draw_colored_polygon(PackedVector2Array([Vector2(x * 10, 0), Vector2(x * 2.5, -6.5), Vector2(x * 2.5, 6.5)]), Color("ff6fae" if x > 0 else "ff9a4d"))
 		"vats":
 			c.draw_rect(Rect2(-5, -4, 10, 11), Color("ff4f9d"))
 			c.draw_rect(Rect2(-6.5, -7, 13, 4), Color("ffc400"))
