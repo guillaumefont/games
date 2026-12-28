@@ -22,9 +22,10 @@ const LAMP_GAIN := 0.55
 const HEAD := Color(1.0, 0.95, 0.82)
 const TAIL := Color(1.0, 0.12, 0.08)
 # a car's own light on its body, over its wider glow (Guillaume, 2026-12-16: "Cars too dark at
-# night"); kept low enough that lamps and headlights still visibly light a car up
-const CAR_GLOW := 0.3
-const CAR_GLOW_PLAYER := 0.4
+# night"); low enough that lamps, headlights and the moon still visibly light a car up (2026-12-26: at 0.4 the
+# map was at its brightest all over the car, which stood in the dark as if in daylight)
+const CAR_GLOW := 0.08
+const CAR_GLOW_PLAYER := 0.14
 const MAP_SCALE := 0.5  # the light map is soft, half the screen's size is plenty
 
 var world: World
@@ -348,8 +349,8 @@ class CarLights:
 			var s := Vector2(-f.y, f.x)
 			# the car itself stays readable in the dark
 			var own := 4.2 if c.is_player else 3.4
-			draw_texture_rect(tex, Rect2(p - Vector2(own, own), Vector2(own, own) * 2.0), false, Color(1, 1, 1, 0.55))
-			# and the body itself up to near daylight: a tight glow the size of the car, so the
+			draw_texture_rect(tex, Rect2(p - Vector2(own, own), Vector2(own, own) * 2.0), false, Color(1, 1, 1, 0.45))
+			# and the body itself a little more: a tight glow the size of the car, so the
 			# road round it stays dark
 			draw_set_transform(p, c.h, Vector2(1.0, 0.55))
 			draw_texture_rect(tex, Rect2(-Vector2(3.2, 3.2), Vector2(6.4, 6.4)), false, Color(1, 1, 1, CAR_GLOW_PLAYER if c.is_player else CAR_GLOW))

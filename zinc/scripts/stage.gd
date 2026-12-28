@@ -357,7 +357,10 @@ func moving_parts() -> Array:
 	out.append_array(bottle_nodes)
 	for k in kick_flaps:
 		out.append(k[0])
-	for n in [record, spinner, plunger, kicker, kicker_r, espresso, door_hole]:
+	for e in stage_parts:
+		out.append(e[0])
+	out.append_array(toggle_nodes)
+	for n in [record, spinner, plunger, kicker, kicker_r, espresso, door_hole, wheel, crate_stack]:
 		if n != null:
 			out.append(n)
 	return out
@@ -414,22 +417,11 @@ func _baked_light() -> void:
 # 2,000 to 10,000 draw calls a frame, where a phone copes with a few hundred. Once the board is
 # built, the opaque parts that never move against each other become one mesh per material.
 
-## Every node that moves, hides or is swapped on its own: its parts merge only with each other.
-func _moving_roots() -> Array:
-	var out := moving_parts()
-	for e in stage_parts:
-		out.append(e[0])
-	out.append_array(toggle_nodes)
-	for n in [wheel, crate_stack]:
-		if n != null:
-			out.append(n)
-	return out
-
-
+## Each moving part (moving_parts) is its own group: its pieces merge only with each other.
 func _merge_fixed() -> void:
 	if OS.get_environment("ZINC_NO_MERGE") != "":
 		return    # tools/bake_light.gd needs the parts one by one
-	var roots := _moving_roots()
+	var roots := moving_parts()
 	var stop := {}
 	for n in roots:
 		stop[n] = true

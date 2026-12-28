@@ -625,6 +625,10 @@ supersedes the notes above on `design.py`, `shapes3d.py`, `car_shapes.gd`, `_sho
   one flat tone; `VIVID` and `BRIGHT` calm the paint (night too); the shade is 15% lighter than the road's so a car
   stands out. `View3D._contact_shadow` is the soft dark under a car, which floated in the trees' shade without it: one
   quad a car. No extra light or shadow pass. Still matt. `tools/probe/car_light.gd` takes pictures.
+  At night (same day, after build 1585: "Don't see the car color change ... At night") a car stood lit as if by day:
+  its own glow had the light map at its brightest all over it. The glow is lower (`Night.CAR_GLOW`) and the body is lit
+  by the lamps and headlights from above (`NIGHT_LAMPS`) and by a blue moon (`MOON`) with the trees' baked shadows in it.
+  Not darker than this: "Cars too dark at night" (2026-12-16).
 - **The menu's flat car becomes the 3D one without a seam** (Guillaume, same day: "be careful to keep the menu game
   transition seamless. With the car no[w] rocking there can be some jitter"; the 3D body leaned up to 14 degrees under
   the fading flat car). Until `Intro.LEAVE_AT` the 3D car stands level (`Lean.rest`) and wears the flat picture's own

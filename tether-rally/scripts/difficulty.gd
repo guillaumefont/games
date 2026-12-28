@@ -14,17 +14,18 @@ const NAMES := ["EASY", "NORMAL", "HARD"]
 
 # rivals: pace is added to the tier's pace (speed cap), aim and blunder multiply the tier's
 # hook error and blunder chance, block multiplies how hard they cover the player's line.
-# walls (see race.gd): keep / headon / graze are the speed kept on a hit, the extra loss for a
-# square one and what a light first touch keeps; scrape is the drag (1/s) while rubbing.
-# Measured with tools/wall_cost.gd (ANG 6 / 12 / 25): Easy 0.04 / 0.09 / 0.24 s (the walls of
-# before 2026-12-14), Normal ~0.08 / 0.16 / 0.31 s, Hard 0.11 / 0.22 / 0.38 s.
+# walls (see race.gd): keep is the speed kept on a real hit (Guillaume, 2026-12-27: a wall hit
+# almost stops the car, on every level), graze what a light first touch keeps, scrape the drag
+# (1/s) while rubbing. Measured with tools/wall_cost.gd (ANG 6 / 12 / 25): Normal about
+# 0.23 / 0.39 / 0.68 s, Hard 0.40 / 0.52 / 0.82 s (Easy is close to Normal: the AI's line
+# after a hit varies more than the level changes it).
 const LEVELS := [
 	{ "pace": -0.035, "aim": 1.5, "blunder": 2.0, "block": 0.3,
-		"keep": 0.82, "headon": 0.18, "graze": 0.9, "scrape": 0.8 },
+		"keep": 0.2, "graze": 0.9, "scrape": 0.8 },
 	{ "pace": -0.025, "aim": 1.3, "blunder": 1.6, "block": 0.6,
-		"keep": 0.78, "headon": 0.19, "graze": 0.85, "scrape": 1.2 },
+		"keep": 0.15, "graze": 0.85, "scrape": 1.2 },
 	{ "pace": 0.0, "aim": 1.0, "blunder": 1.0, "block": 1.0,
-		"keep": 0.68, "headon": 0.2, "graze": 0.7, "scrape": 3.0 },
+		"keep": 0.1, "graze": 0.7, "scrape": 3.0 },
 ]
 
 static func level(d: int) -> Dictionary:
