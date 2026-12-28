@@ -58,7 +58,8 @@ What Guillaume asked for, mostly on a voice call:
   screen shows them, as the old shadow pass did, so the colours stayed. `Snow` is one shader cut four ways (`FINE, EDGE, MIDDLE, DISTANT`):
   put a new detail behind the cut that can show it. `Keen` lowers the resolution all the way before it gives up: a phone shows 60 or 30.
 - **Trees are folded paper** (Guillaume, same day: "simplify the trees ... with distant LOD"), three meshes for all kinds in `woods.gd`. **Lift
-  stations are modern ones** ("look like proper modern ones"): `Resort._station`, one round shell on two legs.
+  stations are modern ones** ("look like proper modern ones"): `Resort._station`, after pictures they sent; a smooth white shell was "inflated instead of realistic"; its glass is
+  "glossy but not transparent" (`GLOSS`: a made-up reflection, no maker's name anywhere). The cable runs level through a station.
 - **It is the bends that make a run** (Guillaume, 2026-12-28: "even the black one is just steep, you just have to go straight. What makes a
   slope interesting is the bends", crossing the flank of the hill, the trees), and then, once they had some: "beaucoup trop facile", "tu as
   toujours le temps de te reposer". So a run goes nearly straight down the hill, fast, in quick bends one after another. `bake.courses` makes

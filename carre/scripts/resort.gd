@@ -58,6 +58,8 @@ static func _plain(c: Color, rough := 0.85) -> StandardMaterial3D:
 
 func setup(m: Mountain) -> void:
 	mountain = m
+	gloss.shader = Shader.new()
+	gloss.shader.code = GLOSS
 	var chair := _chair()
 	for l in m.info.lifts:
 		_lift(l, chair)
@@ -99,16 +101,27 @@ func _lift(d: Dictionary, chair: Mesh) -> void:
 	l.across = flat.normalized().cross(Vector3.UP)
 	# each tower as far on as the chairs still pass well over the snow, 130 m at most, and beside the runs, not on them
 	var n := int(flat.length() / 10.0)
+	# through a station the cable runs level, or as the snow under it does: it sets off from its far edge
+	var out := func(from: Vector3, way: Vector3, up: float) -> Vector3:
+		var y := from.y + up
+		for k in range(1, 12):
+			for s: float in [-1.0, 0.0, 1.0]:
+				var q := from + way * k + l.across * l.wide() * s
+				y = maxf(y, mountain.height(q.x, q.z) + up - 0.35)
+		return Vector3(from.x + way.x * 11.0, y, from.z + way.z * 11.0)
 	var heads := [l.bottom + Vector3(0, head, 0)]
-	var last := 0
+	heads.append(out.call(l.bottom, flat.normalized(), head))
+	var leave: Vector3 = out.call(l.top, -flat.normalized(), head + (0.0 if l.drag else 0.2))
+	var last := 1
+	n -= 1
 	while last < n:
 		var next := n
 		var best := -INF
 		var there := Vector3.ZERO
 		for more: float in [0.0, 4.0, 8.0]:            # taller and further before one that stands in the way
 			for i in range(mini(last + most + int(more), n), last, -1):
-				var p := l.bottom + flat * float(i) / n
-				var b := mountain.on(p.x, p.z) + Vector3(0, head + (0.0 if l.drag else 0.2) if i == n else high + more, 0)
+				var p := l.bottom + flat * float(i) / (n + 1)
+				var b := leave if i == n else mountain.on(p.x, p.z) + Vector3(0, high + more, 0)
 				var over := minf(_over(heads[-1], b, l, 3.4 if l.drag else 5.5), 0.0)
 				if i < n and not l.drag and mountain.ground(p.x, p.z).b > 0.2:
 					over -= 3.5
@@ -122,7 +135,8 @@ func _lift(d: Dictionary, chair: Mesh) -> void:
 				break
 		heads.append(there)
 		last = next
-	l.towers = heads.slice(1, -1)
+	l.towers = heads.slice(2, -1)
+	heads.append(l.top + Vector3(0, head + (0.0 if l.drag else 0.2), 0))
 	_towers(l.towers, l.across, 0.62 if l.drag else 1.0)
 	for i in heads.size() - 1:
 		var a: Vector3 = heads[i]
@@ -135,8 +149,8 @@ func _lift(d: Dictionary, chair: Mesh) -> void:
 		l.far.append(l.far[-1] + l.line[i].distance_to(l.line[i - 1]))
 	l.length = l.far[-1]
 	_cable(l)
-	_station(l.bottom, l.across, true, l.drag, l.at(9.0).y - l.line[0].y, l.name)
-	_station(l.top, l.across, false, l.drag, 0.0, l.name)
+	_station(l.bottom, l.across, true, l.drag, l.name)
+	_station(l.top, l.across, false, l.drag, l.name)
 	var up := func(d: float) -> Vector3: return l.at(d) + l.across * l.wide()
 	var back := func(d: float) -> Vector3: return l.at(l.length - d) - l.across * l.wide()
 	var gap := l.gap()
@@ -204,128 +218,226 @@ func _cable(l: Lift) -> void:
 		add_child(mi)
 
 
-## A four-seat chair hanging from (0, 0, 0), looking along +z.
+## A four-seat chair hanging from (0, 0, 0), looking along +z: a curved hanger, a bent silver frame, four seats side by side.
 static func _chair() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var steel := Color("4a545f")
-	box(st, Vector3(0, -1.35, 0.0), Vector3(0.09, 2.7, 0.09), steel)
-	box(st, Vector3(0, -1.55, -0.15), Vector3(2.1, 0.08, 0.08), steel)
-	for x: float in [-1.05, 1.05]:
-		box(st, Vector3(x, -2.15, -0.12), Vector3(0.07, 1.2, 0.07), steel)
-	box(st, Vector3(0, -2.72, 0.12), Vector3(2.1, 0.12, 0.55), Color("c8402f"))
-	box(st, Vector3(0, -2.35, -0.18), Vector3(2.1, 0.62, 0.10), Color("c8402f"))
+	var steel := Color("aeb8c0")
+	var seat := Color("26405f")
+	var bar := func(a: Vector3, b: Vector3, r: float) -> void:
+		var way := b - a
+		box(st, Vector3.ZERO, Vector3(r, way.length() + r * 0.6, r), steel, Transform3D(Basis(Quaternion(Vector3.UP, way.normalized())), (a + b) * 0.5))
+	box(st, Vector3(0, -0.06, 0), Vector3(0.20, 0.26, 0.62), Color("6c7882"))      # the grip
+	var hang := [Vector3(0, -0.1, 0), Vector3(0, -0.75, -0.30), Vector3(0, -1.25, -0.30), Vector3(0, -1.55, -0.16)]
+	for i in 3:
+		bar.call(hang[i], hang[i + 1], 0.10)
+	bar.call(Vector3(-0.92, -1.55, -0.16), Vector3(0.92, -1.55, -0.16), 0.08)
+	for s: float in [-1.0, 1.0]:
+		var hoop := [Vector3(s * 0.92, -1.55, -0.16), Vector3(s * 1.07, -1.75, -0.18), Vector3(s * 1.09, -2.45, -0.24), Vector3(s * 1.06, -2.76, 0.0), Vector3(s * 1.05, -2.76, 0.42)]
+		for i in 4:
+			bar.call(hoop[i], hoop[i + 1], 0.07)
+		bar.call(Vector3(s * 1.08, -2.36, -0.22), Vector3(s * 1.08, -2.36, 0.30), 0.06)      # an arm rest
+	for i in 4:
+		var x := (i - 1.5) * 0.52
+		box(st, Vector3(x, -2.71, 0.12), Vector3(0.48, 0.11, 0.55), seat)
+		box(st, Vector3(x, -2.33, -0.18), Vector3(0.48, 0.64, 0.09), seat)
 	return st.commit()
 
 
-## The two ends of a lift, as they build them now (Guillaume, 2026-12-28: "proper modern ones"): one smooth pale shell,
-## round at both ends, with a ribbon of dark glass under it and the lift's name along the side, standing on two
-## slanted legs; beside it a glass cabin. It is big enough to hide whoever gets on or off beneath it: from high behind,
-## where the camera is, nobody sees how they do it. `up` is how much higher the cable is 9 m along.
-func _station(p: Vector3, across: Vector3, low: bool, small := false, up := 0.0, called := "") -> void:
-	const SHELL := Color("c3ccd4")
-	const GLASS := Color("22303c")
-	const DARK := Color("38424c")
-	const RED := Color("d2362c")
+## The two ends of a lift, after pictures of modern ones Guillaume sent (2026-12-28; a smooth white shell was "inflated
+## instead of realistic"): a long straight vault of dark glass over a dark skirt, a pale line where they meet, slanted
+## glass ends in a silver frame, on two square columns; beside it a small tiled house. No maker's name or mark on it.
+## It is big enough to hide whoever gets on or off beneath it: from high behind, where the camera is, nobody sees how
+## they do it. The cable runs level through it (`_lift`).
+func _station(p: Vector3, across: Vector3, low: bool, small := false, called := "") -> void:
+	const SILVER := Color("b4bdc5")
+	const GLASS := [Color(0.050, 0.075, 0.10, 0.0), Color(0.075, 0.105, 0.135, 0.0)]      # no alpha: it shines, see GLOSS
+	const SEAM := Color("5d6a75")
+	const SKIRT := Color("2a3037")
+	const STRIPE := Color("e9edf0")
+	const WOOD := Color("8a7458")
+	const TILE := Color("a9afb4")
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var on := -1.0 if low else 1.0             # along the line, away from the wheel
-	var wide := 2.5 if small else 5.3          # half of it
-	var from := -5.0 if small else -6.4        # the shell reaches from behind the wheel
-	var to := 7.4 if small else 11.0           # to where the chairs are well under way
-	var high := 5.5 if small else 4.9
-	var tall := 1.1 if small else 1.75
-	var lean := tan(atan2(maxf(up, 0.0) if low else 0.0, 9.0))
-	# across the shell, from the crown out and down: how far out, how high, what it is made of from here to the next
-	var cut := [[0.0, 1.0, SHELL], [0.34, 0.96, SHELL], [0.64, 0.80, SHELL], [0.86, 0.54, SHELL], [0.97, 0.26, GLASS],
-		[1.0, -0.12, GLASS], [0.985, -0.30, RED], [0.965, -0.42, DARK], [0.0, -0.36, DARK]]
-	var rings := []                            # one cut after another along the line
-	const SLICES := 14
-	for k in SLICES + 1:
-		var a := -cos(PI * k / SLICES)         # closer together at the ends, which are round
-		var z := lerpf(from, to, a * 0.5 + 0.5)
-		var end := pow(1.0 - pow(absf(a), 5.0), 0.42)
-		var ring := PackedVector3Array()
-		for c: Array in cut:
-			var y: float = c[1] * (lerpf(0.30, 1.0, end) if c[1] > 0.0 else 1.0)
-			ring.append(Vector3(c[0] * wide * end, high + maxf(z, -2.0) * lean + y * tall, on * z))
-		rings.append(ring)
-	for s: float in [-1.0, 1.0]:
-		var side := Vector3(s, 1, 1)
+	var k := 0.56 if small else 1.0
+	var wide := 5.1 * k                        # half of it
+	var from := -5.2 if small else -6.4        # it reaches from behind the wheel
+	var to := 7.4 if small else 10.8           # to where the chairs are well under way
+	var high := 4.2 if small else 3.05         # its underside: hangers go through it, chairs pass below
+	# the section, from the ridge out and down: how far out, how high, how far the ends are cut back there
+	var cut := [Vector3(0.0, 3.75, 1.5), Vector3(0.30, 3.66, 1.42), Vector3(0.56, 3.36, 1.2), Vector3(0.77, 2.86, 0.86), Vector3(0.91, 2.24, 0.48),
+		Vector3(1.0, 1.42, 0.0), Vector3(1.0, 1.28, 0.0), Vector3(0.90, 0.0, 0.75)]
+	var spot := func(i: int, s: float, z: float) -> Vector3:      # on the skin, no further along than the end lets it
+		var c: Vector3 = cut[i]
+		return Vector3(s * c.x * wide, high + c.y * k, on * clampf(z, from + c.z * k, to - c.z * k))
+	var normal := func(i: int, s: float) -> Vector3:
+		var a: Vector3 = cut[maxi(i - 1, 0)]
+		var b: Vector3 = cut[mini(i + 1, 5)]
+		return Vector3(s * (a.y - b.y) * k, (b.x - a.x) * wide, 0).normalized() if i > 0 else Vector3.UP
+	var skin := func(q: Array, n: Array, c: Color, turned: bool) -> void:
+		for tri: Array in [[0, 1, 2], [0, 2, 3]]:
+			for v: int in ([tri[0], tri[2], tri[1]] if not turned else tri):
+				st.set_color(c)
+				st.set_normal(n[v])
+				st.add_vertex(q[v])
+	# panes and the thin seams between them
+	var ends := [from, from + 0.34 * k]
+	var z := from + 1.75 * k
+	while z < to - 1.8 * k:
+		ends.append_array([z, z + 0.07])
+		z += 1.32 * k
+	ends.append_array([to - 0.34 * k, to])
+	for g in ends.size() - 1:
+		var seam := g % 2 == 0
+		var edge := g == 0 or g == ends.size() - 2
+		for s: float in [-1.0, 1.0]:
+			var turned := (s > 0.0) != (on > 0.0)
+			for i in cut.size() - 1:
+				var c: Color = GLASS[(g / 2) % 2] if i < 5 else SKIRT
+				if seam:
+					c = SEAM if i < 5 else SKIRT.lightened(0.10)
+				if i == 5:
+					c = STRIPE
+				if edge:
+					c = SILVER
+				var za: float = ends[g]
+				var zb: float = ends[g + 1]
+				var q := []
+				for v: Vector2i in [Vector2i(i, 0), Vector2i(i, 1), Vector2i(i + 1, 1), Vector2i(i + 1, 0)]:
+					var c_: Vector3 = cut[v.x]
+					var w := za if v.y == 0 else zb
+					if edge:                   # the frame keeps its width all round the slanted end
+						w = (from + c_.z * k + (0.0 if v.y == 0 else 0.34 * k)) if g == 0 else (to - c_.z * k - (0.0 if v.y == 1 else 0.34 * k))
+					else:
+						w = clampf(w, from + (c_.z + 0.34) * k, to - (c_.z + 0.34) * k)
+					q.append(Vector3(s * c_.x * wide, high + c_.y * k, on * w))
+				var flat: Vector3 = Vector3(s, -0.42, 0).normalized() if i == 6 else Vector3(s, 0, 0)
+				var off := Vector3(0, 0.0, 0.06 * sin(g * 2.4))      # each pane a hair out of true, as they are
+				var na: Vector3 = (normal.call(i, s) + off).normalized()
+				var nb: Vector3 = (normal.call(i + 1, s) + off).normalized()
+				skin.call(q, [na, na, nb, nb] if i < 5 else [flat, flat, flat, flat], c, turned)
+	# the slanted ends: glass set back in its frame, upright bars, a sill
+	for e: float in [-1.0, 1.0]:
+		var way := on * e
 		for i in cut.size() - 1:
-			for k in SLICES:
-				var c: Color = cut[i][2]
-				if i < 2 and k > 2 and k < SLICES - 3 and k % 2 == 1:
-					c = Color("6f8797")          # panes in the roof let daylight in
-				var q: Array[Vector3] = []
-				var ns: Array[Vector3] = []
-				for g: Vector2i in [Vector2i(k, i), Vector2i(k + 1, i), Vector2i(k + 1, i + 1), Vector2i(k, i + 1)]:
-					q.append(rings[g.x][g.y] * side)
-					var along: Vector3 = rings[mini(g.x + 1, SLICES)][g.y] - rings[maxi(g.x - 1, 0)][g.y]
-					var out: Vector3 = rings[g.x][mini(g.y + 1, 7)] - rings[g.x][maxi(g.y - 1, 0)]
-					var n := along.cross(out).normalized() * on
-					if g.y == 0:
-						n = Vector3.UP
-					if i == cut.size() - 2:
-						n = Vector3.DOWN
-					ns.append(n * side)
-				for tri: Array in [[0, 1, 2], [0, 2, 3]]:
-					var turned := (s > 0.0) == (on > 0.0)
-					for v: int in ([tri[0], tri[2], tri[1]] if turned else tri):
-						st.set_color(c)
-						st.set_normal(ns[v])
-						st.add_vertex(q[v])
-	# two legs down the middle, between the chairs that come and those that go
-	for z: float in ([-2.6, 4.8] if small else [-3.0, 7.0]):
-		var head := Vector3(0, high + maxf(z, -2.0) * lean - 0.2, on * z)
-		var foot_ := Vector3(0, -2.5, on * (z - 1.3 * signf(z)))
-		var way := head - foot_
-		var t := Transform3D(Basis(Quaternion(Vector3.UP, way.normalized())), (head + foot_) * 0.5)
-		box(st, Vector3.ZERO, Vector3(0.55, way.length(), 1.0) * (0.6 if small else 1.0), DARK, t)
-	if not small:
-		# the wheel the cable turns round, and the row of tyres that slows the chairs down
-		for k in 12:
-			var a := Vector3(cos(TAU * k / 12), 0, sin(TAU * k / 12)) * 2.55
-			var b := Vector3(cos(TAU * (k + 1) / 12), 0, sin(TAU * (k + 1) / 12)) * 2.55
-			Crowd._bone(st, a + Vector3(0, 3.4, 0), b + Vector3(0, 3.4, 0), 0.16, 0.16, Color("f0b429"))
-			if k % 3 == 0:
-				Crowd._bone(st, a + Vector3(0, 3.4, 0), Vector3(0, 3.4, 0), 0.12, 0.12, DARK)
-	# whoever watches over it sits behind glass
-	var room := Vector3(2.6, 2.5, 2.8) if small else Vector3(3.4, 2.8, 4.6)
-	var hut := Vector3(-wide - room.x * 0.5 - 1.6, 0, -on * 1.6)
-	box(st, hut + Vector3(0, -0.6, 0), Vector3(room.x, 2.4, room.z), DARK)
-	box(st, hut + Vector3(0, 0.6 + room.y * 0.5 - 0.1, 0), Vector3(room.x - 0.1, room.y - 0.9, room.z - 0.1), Color("3f5b70"))
-	for x: float in [-0.5, 0.5]:
-		for z: float in [-0.5, 0.0, 0.5]:
-			box(st, hut + Vector3(x * room.x, 0.6 + room.y * 0.5 - 0.1, z * room.z), Vector3(0.12, room.y - 0.9, 0.12), SHELL)
-	box(st, hut + Vector3(0, room.y + 0.18, on * 0.2), Vector3(room.x + 0.8, 0.30, room.z + 1.2), SHELL)
-	box(st, hut + Vector3(0, room.y + 0.02, on * 0.2), Vector3(room.x + 0.7, 0.10, room.z + 1.1), RED)
+			for s: float in [-1.0, 1.0]:
+				var ps := []
+				for v: Array in [[i, 1.0, 0.0], [i + 1, 1.0, 0.0], [i + 1, 0.93, 0.0], [i, 0.93, 0.0]]:
+					var c: Vector3 = cut[v[0]]
+					var y := lerpf(1.6, c.y, v[1])
+					ps.append(Vector3(s * c.x * v[1] * wide, high + y * k, on * ((to if e > 0.0 else from) - e * c.z * k)))
+				var out := Vector3(0, 0, way)
+				var n := [out, out, out, out]
+				var turned := (s > 0.0) != (way > 0.0)
+				skin.call(ps, n, SILVER, not turned)
+				var deep := Vector3(0, 0, -way * 0.30 * k)
+				var mid := Vector3(0, high + 1.6 * k, on * ((to if e > 0.0 else from) - e * 0.5 * k)) + deep
+				var tri := [ps[3] + deep, ps[2] + deep, mid, mid]
+				skin.call(tri, n, GLASS[0], not turned)
+				skin.call([ps[3], ps[2], ps[2] + deep, ps[3] + deep], n, SILVER.darkened(0.35), not turned)
+		var low_: Array = []                   # the glass goes down to the sill
+		for s: float in [-1.0, 1.0]:
+			low_.append(Vector3(s * 0.90 * 0.93 * wide, high + 1.6 * 0.07 * k, on * ((to if e > 0.0 else from) - e * 0.75 * k) - way * 0.30 * k))
+		var heart := Vector3(0, high + 1.6 * k, on * ((to if e > 0.0 else from) - e * 0.5 * k) - way * 0.30 * k)
+		var ahead := Vector3(0, 0, way)
+		skin.call([low_[0], low_[1], heart, heart], [ahead, ahead, ahead, ahead], GLASS[0], way < 0.0)
+		box(st, (low_[0] + low_[1]) * 0.5 + Vector3(0, -0.06, way * 0.17 * k), Vector3(wide * 1.80, 0.20 * k, 0.34 * k), SILVER)
+		for x: float in [-0.66, -0.33, 0.0, 0.33, 0.66]:
+			var top_ := lerpf(3.4, 2.75, absf(x) / 0.66)
+			var plane := func(y: float) -> float:             # how far back the glass is at this height
+				return (0.75 - 0.5 * y) if y < 1.4 else (y - 1.4) * 0.58
+			var a := Vector3(x * wide, high + 0.15 * k, on * ((to if e > 0.0 else from) - e * plane.call(0.15) * k))
+			var m := Vector3(x * wide, high + 1.45 * k, on * ((to if e > 0.0 else from) - e * plane.call(1.45) * k))
+			var b := Vector3(x * wide, high + top_ * k, on * ((to if e > 0.0 else from) - e * plane.call(top_) * k))
+			var back := Vector3(0, 0, -way * 0.22 * k)
+			Crowd._bone(st, a + back, m + back, 0.045, 0.045, SEAM)
+			Crowd._bone(st, m + back, b + back, 0.045, 0.045, SEAM)
+	# its underside: boards, and the two slots the hangers run in
+	var bed := (from + to) * 0.5 * on
+	var length := to - from - 1.7 * k
+	box(st, Vector3(0, high + 0.05, bed), Vector3(wide * 1.78, 0.12, length), WOOD)
+	for s: float in [-1.0, 1.0]:
+		box(st, Vector3(s * (1.7 if small else 2.6), high - 0.03, bed), Vector3(0.5, 0.10, length + 0.2), Color("15191d"))
+	# two square columns
+	for at: float in ([-1.8, 4.6] if small else [-2.7, 7.0]):
+		var r := 0.46 if small else 0.85
+		box(st, Vector3(0, high * 0.5 - 1.2, on * at), Vector3(r, high + 2.4, r * 1.25), SILVER)
+		box(st, Vector3(0, high - 0.16, on * at), Vector3(wide * 1.5, 0.34 * k, r * 0.8), SILVER.darkened(0.25))
+	# the small house beside it: tiles, dark windows, a door, a flat roof
+	var room := Vector3(2.6, 2.7, 3.2) if small else Vector3(3.4, 3.0, 5.2)
+	var hut := Transform3D(Basis.IDENTITY, Vector3(-wide - room.x * 0.5 - 1.3, 0, -on * 1.0))
+	box(st, Vector3(0, room.y * 0.5 - 0.9, 0), Vector3(room.x, room.y + 1.8, room.z), TILE, hut)
+	for y: float in [0.75, 1.5, 2.25]:
+		box(st, Vector3(0, y, 0), Vector3(room.x + 0.02, 0.035, room.z + 0.02), TILE.darkened(0.25), hut)
+	box(st, Vector3(0, 1.55, 0), Vector3(room.x + 0.05, 1.0, room.z * 0.62), GLASS[1], hut)
+	box(st, Vector3(-0.35, 1.55, 0), Vector3(room.x * 0.45, 1.0, room.z + 0.05), GLASS[1], hut)
+	box(st, Vector3(room.x * 0.32, 1.0, 0), Vector3(0.85, 2.1, room.z + 0.06), SKIRT, hut)
+	box(st, Vector3(0, room.y + 0.10, 0), Vector3(room.x + 0.5, 0.24, room.z + 0.5), SKIRT, hut)
+	box(st, Vector3(0, room.y + 0.32, 0), Vector3(room.x + 0.2, 0.22, room.z + 0.2), Color(0.80, 0.85, 0.94), hut)
 	if low and not small:                      # gates the queue goes through
 		for x: float in [1.3, 2.6, 3.9]:
-			box(st, Vector3(x, 0.1, on * -7.6), Vector3(0.22, 1.9, 0.5), SHELL)
-			box(st, Vector3(x, 1.08, on * -7.6), Vector3(0.24, 0.10, 0.52), RED)
+			box(st, Vector3(x, 0.1, on * -7.8), Vector3(0.20, 1.9, 0.8), SILVER)
+			box(st, Vector3(x, 1.09, on * -7.8), Vector3(0.22, 0.08, 0.82), SKIRT)
+			box(st, Vector3(x + 0.42, 0.7, on * -8.0), Vector3(0.65, 0.05, 0.05), Color("c8402f"))
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
-	var paint := _painted()
-	paint.roughness = 0.45
-	mi.material_override = paint
+	mi.material_override = gloss
 	mi.transform = Transform3D(Basis(across, Vector3.UP, across.cross(Vector3.UP)), p)
 	add_child(mi)
-	for s: float in [-1.0, 1.0]:
+	for s: float in [-1.0, 1.0]:               # its name on the skirt
 		var name_ := Label3D.new()
 		name_.text = called.to_upper()
-		name_.font = UI.font(700)
+		name_.font = UI.font(600)
 		name_.font_size = 96
-		name_.pixel_size = (0.62 if small else 0.95) / 96.0
+		name_.pixel_size = 0.82 * k / 96.0
 		name_.outline_size = 0
-		name_.modulate = Color("f4f7fa")
+		name_.modulate = Color("e9edf0")
 		name_.double_sided = false
 		name_.visibility_range_end = 160.0
-		var z := (from + to) * 0.5
-		var turn := Basis(Vector3.UP, s * PI * 0.5) * Basis(Vector3.BACK, atan(lean) * -s * on)
-		name_.transform = mi.transform * Transform3D(turn, Vector3(s * (wide + 0.05), high + z * lean + 0.08 * tall, on * z))
+		var lean := Basis(Vector3.UP, s * PI * 0.5) * Basis(Vector3.RIGHT, 0.38)
+		name_.transform = mi.transform * Transform3D(lean, Vector3(s * (wide * 0.955 + 0.04), high + 0.68 * k, on * (from + to) * 0.5))
 		add_child(name_)
 
+
+## What a station is made of. Its glass mirrors the sky, a line of peaks and the snow, and never lets anybody see in
+## (Guillaume, 2026-12-28: "glossy but not transparent"): all made up here from the way it faces, nothing is drawn twice.
+const GLOSS := """
+shader_type spatial;
+render_mode cull_back;
+uniform vec4 mist;
+uniform vec3 to_sun;
+uniform vec3 sun_thrown = vec3(1.0);
+varying vec3 out_;
+varying highp vec3 at;
+void vertex() {
+	out_ = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
+	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+void fragment() {
+	ROUGHNESS = 0.6;
+	SPECULAR = 0.3;
+	ALBEDO = COLOR.rgb;
+	if (COLOR.a < 0.5) {
+		vec3 n = normalize(out_);
+		vec3 v = normalize(CAMERA_POSITION_WORLD - at);
+		vec3 r = reflect(-v, n);
+		vec3 low = pow(max(mist.rgb, vec3(0.0)), vec3(0.4545));
+		vec3 c = mix(low, low * vec3(0.26, 0.46, 0.80), smoothstep(0.05, 0.75, r.y));
+		float way = atan(r.x, r.z);
+		float peaks = 0.10 + 0.05 * sin(way * 5.0) + 0.035 * abs(sin(way * 13.0 + 1.0)) + 0.02 * sin(way * 29.0);
+		c = mix(c, low * vec3(0.30, 0.37, 0.50), smoothstep(peaks + 0.015, peaks - 0.015, r.y));
+		c = mix(c, low * vec3(0.86, 0.91, 1.0), smoothstep(0.02, -0.12, r.y));
+		float glance = 1.0 - max(dot(n, v), 0.0);
+		float much = 0.40 + 0.58 * glance * glance;
+		float sun = max(dot(r, to_sun), 0.0);
+		EMISSION = COLOR.rgb * (1.0 - much) + c * much + sun_thrown * (pow(sun, 220.0) * 1.5 + pow(sun, 14.0) * 0.28);
+		ALBEDO = vec3(0.0);
+		SPECULAR = 0.0;
+	}
+}
+"""
+var gloss := ShaderMaterial.new()
 
 const GOING := """
 shader_type spatial;

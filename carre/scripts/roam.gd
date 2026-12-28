@@ -829,7 +829,7 @@ func _pass_time(dt: float) -> void:
 	var lit := mountain.sunny(rider.pos.x, rider.pos.z)
 	_mist = lerpf(_mist, _mist_to, 1.0 - exp(-0.5 * dt))
 	game.scenery.mist(_mist)
-	for m: ShaderMaterial in game.snow.mats + game.woods.mats:
+	for m: ShaderMaterial in game.snow.mats + game.woods.mats + [resort.gloss]:
 		game.scenery.shine(m)
 	_sunny = lerpf(_sunny, lit, 1.0 - exp(-6.0 * dt))
 	body.shine(_sunny)
