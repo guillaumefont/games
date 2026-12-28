@@ -70,6 +70,7 @@ func _initialize() -> void:
 	print("Squishy Factory play test")
 	var path := "user://play_test.json"
 	DirAccess.remove_absolute(path)
+	ProjectSettings.set_setting("application/config/version", "b1004 pr662 abc1234")
 	g = load("res://scenes/main.tscn").instantiate()
 	g.save_path = path
 	root.add_child(g)
@@ -86,11 +87,20 @@ func _initialize() -> void:
 	await run(1)
 	check(buzz.size() > sunk + 3, "and it vibrates while it rises back")
 	var last: float = buzz[-1][1]
-	check(last < .3, "more and more softly")
+	check(last < buzz[sunk][1], "more and more softly")
+	check(buzz.all(func(b): return b[0] >= 30 and b[1] >= .5), "every beat is long and strong enough for a hand to notice")
 	await run(4)
 	var quiet := buzz.size()
 	await run(1)
 	check(buzz.size() == quiet, "then the motor rests")
+
+	# the version number: a tap looks for an update
+	check(Game.running_build() == 1004, "the running build is read from the version")
+	var steps := [{}, {"build": 1004, "shell": "a"}, {"build": 1005, "shell": "a"}, {"build": 1005, "shell": "b"}].map(
+		func(r): return Game.update_step(r, 1004, "a"))
+	check(steps == ["offline", "same", "pack", "apk"], "offline, up to date, restart or new app: %s" % [steps])
+	await press("version")
+	check(g.hud._toast.visible, "tapping it answers")
 
 	# a whole rush
 	g.hud.map()

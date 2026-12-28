@@ -204,7 +204,7 @@ func new_table() -> void:
 	table.said.connect(sfx.play)
 	table.pleated.connect(func(i):
 		sfx.play("pleat", pow(1.12, i))
-		feel.tap(12)
+		feel.tap(30, .7)
 		hud.gauge())
 	table.moved_on.connect(_table_moved)
 	stage.add_child(table)
@@ -426,17 +426,16 @@ func _grab(f: Dictionary, s: Squishy, h: Dictionary) -> void:
 	sfx.play("squish")
 	if s.spec.fill.beads:
 		sfx.play("crunch")
+	feel.tap()
 	if view == "home":
 		_rising = null
-	else:
-		feel.tap(8, .4)
 
 
 func _crack(f: Dictionary, dt: float) -> void:
 	f.r += dt * 1.5
 	if f.sq.crack(f.wax, f.r) > 0:
 		sfx.play("crack")
-		feel.tap(15, .9)
+		feel.tap(40, 1)
 		f.sq.soft.bounce(.5)
 	if not f.sq.wax_on:
 		f.erase("wax")
@@ -558,3 +557,83 @@ func _feel_pet(dt: float) -> void:
 		feel.follow(_rising.depth[_rising_i], false, dt)
 		if _rising.depth[_rising_i] < .02:
 			_rising = null
+
+
+# ---- the version number: a tap looks for a newer build and installs it ----
+
+var _updating := false
+
+
+## The build running now: a downloaded game pack's, else the APK's own.
+static func running_build() -> int:
+	var id := str(ProjectSettings.get_setting("application/config/version", ""))
+	var n := id.get_slice(" ", 0).trim_prefix("b")
+	return maxi(int(ProjectSettings.get_setting("squishy_factory/build", 0)), int(n) if n.is_valid_int() else 0)
+
+
+## What a tap on the version does with the server's update.json: "offline", "same", "pack" (restart: the
+## launch check installs it) or "apk" (the app itself changed: download it).
+static func update_step(remote: Dictionary, have: int, shell: String) -> String:
+	if remote.is_empty():
+		return "offline"
+	if int(remote.get("build", 0)) <= have:
+		return "same"
+	return "pack" if shell != "" and str(remote.get("shell", "")) == shell else "apk"
+
+
+func update_tap() -> void:
+	if _updating:
+		return
+	var base := str(ProjectSettings.get_setting("squishy_factory/update_url", ""))
+	var fallback := str(ProjectSettings.get_setting("squishy_factory/update_fallback_url", ""))
+	if OS.has_feature("store") or base == "":
+		hud.toast("Pas de mise à jour pour cette version.")
+		return
+	_updating = true
+	hud.toast("Recherche de mise à jour…")
+	var remote := await _fetch_update(base)
+	if remote.is_empty() and fallback != "" and fallback != base:
+		remote = await _fetch_update(fallback)
+	var build := int(remote.get("build", 0))
+	match update_step(remote, running_build(), str(ProjectSettings.get_setting("squishy_factory/shell", ""))):
+		"offline":
+			hud.toast("Pas de connexion, réessaie plus tard.")
+		"same":
+			hud.toast("Tu as déjà la dernière version.", true)
+		"pack":
+			await _install_pack(build)
+		"apk":
+			if OS.has_feature("web"):
+				await _install_pack(build)
+			else:
+				hud.toast("Ouvre le fichier téléchargé pour installer la version %d." % build, true, 5)
+				OS.shell_open(str(remote._base) + str(remote.get("apk", "squishy-factory.apk")) + "?b=%d" % build)
+	_updating = false
+
+
+func _install_pack(build: int) -> void:
+	hud.toast("Le jeu redémarre en version %d…" % build, true, 3)
+	store()
+	await get_tree().create_timer(.8).timeout
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("location.reload()")
+	else:
+		OS.set_restart_on_exit(true)
+		get_tree().quit()
+
+
+## update.json from `base`, with `_base` added; {} on any failure. Same request as boot.gd.
+func _fetch_update(base: String) -> Dictionary:
+	var http := HTTPRequest.new()
+	http.timeout = 6
+	add_child(http)
+	var d = null
+	if http.request(base + "update.json?t=%d" % int(Time.get_unix_time_from_system())) == OK:
+		var r: Array = await http.request_completed
+		if r[0] == HTTPRequest.RESULT_SUCCESS and r[1] == 200:
+			d = JSON.parse_string(r[3].get_string_from_utf8())
+	http.queue_free()
+	if not (d is Dictionary) or not d.has("build"):
+		return {}
+	d["_base"] = base
+	return d

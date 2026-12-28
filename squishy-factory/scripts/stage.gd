@@ -87,7 +87,7 @@ func _tiles() -> StandardMaterial3D:
 	return m
 
 
-func _cylinder(top: float, bottom: float, h: float, sides := 64) -> CylinderMesh:
+static func _cylinder(top: float, bottom: float, h: float, sides := 64) -> CylinderMesh:
 	var c := CylinderMesh.new()
 	c.top_radius = top
 	c.bottom_radius = bottom
@@ -158,7 +158,15 @@ func set_client(i: int) -> void:
 		client = null
 	if i < 0:
 		return
-	var f: Array = FOLK[i % FOLK.size()]
+	client = peg(FOLK[i % FOLK.size()])
+	_eyes = client.get_meta("eyes")
+	client.position = Vector3(X.press, 1.15, -2.1)
+	client.scale = Vector3.ONE * 1.15
+	add_child(client)
+
+
+## look: clothes, hair, skin, hair style.
+static func peg(f: Array) -> Node3D:
 	var g := Node3D.new()
 	var hair := Looks.plain(Color(f[1]), .7)
 	var ball := func(r: float, m: Material, at: Vector3, s := Vector3.ONE) -> Node3D:
@@ -191,15 +199,13 @@ func set_client(i: int) -> void:
 			g.add_child(peak)
 	var ink := Looks.plain(Looks.INK, .2)
 	var cheek := Looks.plain(Color("ff7f9c"), .8, .6)
-	_eyes = []
+	var eyes := []
 	for x in [-1, 1]:
-		_eyes.append(ball.call(.075, ink, Vector3(.22 * x, 1.6, .62), Vector3(1, 1.3, .6)))
+		eyes.append(ball.call(.075, ink, Vector3(.22 * x, 1.6, .62), Vector3(1, 1.3, .6)))
 		ball.call(.1, cheek, Vector3(.36 * x, 1.44, .55), Vector3(1.2, .7, .4))
 	g.add_child(Looks.node(Looks.arc(.1, .024, PI, TAU, 16, 8), ink, Vector3(0, 1.46, .63)))
-	g.position = Vector3(X.press, 1.15, -2.1)
-	g.scale = Vector3.ONE * 1.15
-	client = g
-	add_child(g)
+	g.set_meta("eyes", eyes)
+	return g
 
 
 func animate_client(now: float, joy: float) -> void:

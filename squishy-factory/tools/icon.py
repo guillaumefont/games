@@ -1,6 +1,6 @@
-"""Makes the app icons from a picture of a dumpling taken in the game (tools/icon_shot.gd).
+"""Makes the app icons from a picture of a kitten taken in the game (tools/icon_shot.gd).
 
-    python3 tools/icon.py /tmp/dumpling.png      (from the squishy-factory folder; needs Pillow)
+    python3 tools/icon.py /tmp/kitten.png      (from the squishy-factory folder; needs Pillow)
 """
 import sys
 from PIL import Image, ImageDraw
@@ -16,7 +16,7 @@ def back(size):
 
 
 def front(size, k):
-    """The dumpling, k of the width, in the middle."""
+    """The kitten, k of the width, in the middle."""
     d = Image.open(sys.argv[1]).convert('RGBA')
     d = d.crop(d.getchannel('A').point(lambda a: 255 if a > 20 else 0).getbbox())
     w = int(size * k)
@@ -28,7 +28,7 @@ def front(size, k):
 
 def full(size):
     im = back(S)
-    im.alpha_composite(front(S, .84))
+    im.alpha_composite(front(S, .76))
     mask = Image.new('L', (S, S), 0)
     ImageDraw.Draw(mask).rounded_rectangle([0, 0, S - 1, S - 1], radius=S * .22, fill=255)
     im.putalpha(mask)
@@ -38,7 +38,7 @@ def full(size):
 full(256).save('icon.png')
 full(192).save('icons/icon-192.png')
 back(432).save('icons/adaptive-background-432.png')
-fg = front(432, .62)   # inside the circle every launcher keeps
+fg = front(432, .56)   # inside the circle every launcher keeps
 fg.save('icons/adaptive-foreground-432.png')
 mono = Image.new('RGBA', fg.size, (255, 255, 255, 0))
 mono.putalpha(fg.getchannel('A'))

@@ -206,8 +206,17 @@ func home() -> void:
 		Ui.icon("off" if game.save.mute else "on", _sound, 60)])
 	var version: String = ProjectSettings.get_setting("application/config/version", "")
 	_dock = _padded(Ui.vbox(10, [Ui.btn("Rush %d" % mini(rush_ + 1, 10) if rush_ else "Commencer", "", _tapped(map), 21, 62), row,
-		Ui.text(version, 12, Color(Ui.INK, .7)) if version else null]), Vector4(20, 0, 20, 14 + safe.y))
+		_version(version) if version else null]), Vector4(20, 0, 20, 14 + safe.y))
 	_hold(_dock, true, 430)
+
+
+## The build number: a tap looks for a newer one and installs it.
+func _version(id: String) -> Button:
+	var t := Ui.text(id + "  ·  mettre à jour", 13, Color(Ui.INK, .8))
+	var b := Ui.least(Ui.press(t, Color(1, 1, 1, .28), 14, Vector4(14, 4, 14, 4), _tapped(game.update_tap)), Vector2(0, 40))
+	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_marks["version"] = b
+	return b
 
 
 func _padded(c: Control, pad: Vector4) -> MarginContainer:

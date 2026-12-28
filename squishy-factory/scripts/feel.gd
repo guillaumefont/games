@@ -1,37 +1,24 @@
 class_name Feel
 extends RefCounted
-## The feel of a squishy through the phone's motor. While a finger works on it, the motor follows the
-## material: how fast the dent sinks, how deep it is, how much the finger slides, then a wave that fades
-## while it rises back. Many small vibrations a second, each with its own strength.
+## The feel of a squishy through the phone's motor. While a finger works on it, the motor beats: fast and
+## strong as the dent sinks or the finger slides, then slower and softer while the squishy rises back.
 ##
-## Phones whose motor has no strength setting, and browsers, get shorter or longer pulses instead.
+## A phone's motor needs some 30 ms and half its strength before a hand notices anything, and each new
+## vibration cuts the one before. So beats are never weaker than FLOOR nor closer than their own length,
+## and the material is told by their rhythm, which phones without a strength setting play as well.
 
-const STEP := .04
-var strength := 0.0          # what the motor plays now, 0 to 1 (also read by the tests)
+const FLOOR := .5
+const REST := .1             # a dent this shallow is no longer felt
 var log_to = null            # tests: an Array that receives [milliseconds, strength]
-var _t := 0.0
+var _wait := 0.0             # until the next beat, seconds
 var _was := 0.0
 var _slide := 0.0
-var _phase := 0.0
-var _fine := false
 
 
-func _init() -> void:
-	_fine = _has_strength()
-
-
-static func _has_strength() -> bool:
-	if OS.get_name() != "Android" or not Engine.has_singleton("AndroidRuntime"):
-		return false
-	var app = Engine.get_singleton("AndroidRuntime").getApplicationContext()
-	var motor = app.getSystemService("vibrator") if app else null
-	return motor != null and motor.hasAmplitudeControl()
-
-
-## One short knock (a pleat, a crack in the wax).
-func tap(ms: int, force := .6) -> void:
+## One knock (a finger lands, a pleat, a crack in the wax).
+func tap(ms := 35, force := .8) -> void:
 	_buzz(ms, force)
-	_t = ms / 1000.0
+	_wait = ms / 1000.0 + .02
 
 
 func slide(points: float) -> void:
@@ -40,28 +27,27 @@ func slide(points: float) -> void:
 
 ## Every frame, with the depth of the dent under the finger and whether it is still held.
 func follow(depth: float, held: bool, dt: float) -> void:
-	_t -= dt
-	if _t > 0:
-		return
-	var span := STEP - _t
-	_t = STEP
-	var speed := (depth - _was) / span
+	_wait -= dt
+	var speed := (depth - _was) / maxf(dt, .001)
 	_was = depth
-	var f := 0.0
+	if _wait > 0:
+		return
 	if held:
-		# sinking: resistance grows with depth; sliding: the gel drags along
-		f = clampf(speed * .16, 0, .5) * (.35 + depth) + minf(_slide / 40, 1) * (.08 + .35 * depth)
-	elif depth > .02:
-		# rising back: a slow wave that fades
-		_phase += span * TAU * 5
-		f = depth * .55 * (.55 + .45 * sin(_phase))
-	_slide = 0
-	strength = clampf(f, 0, 1)
-	if strength > .03:
-		_buzz(int(STEP * 1000) + 12 if _fine else int(5 + strength * 34), strength)
+		# sinking, or dragging the gel along; a finger that rests feels nothing
+		var f := clampf(maxf(speed * .3, _slide / 25), 0, 1)
+		_slide = 0
+		if f > .08:
+			_beat(40, f, .025)
+	elif depth > REST:
+		_beat(35, depth, lerpf(.16, .04, clampf(depth * 1.6, 0, 1)))
+
+
+func _beat(ms: int, f: float, gap: float) -> void:
+	_buzz(ms, lerpf(FLOOR, 1, f))
+	_wait = ms / 1000.0 + gap
 
 
 func _buzz(ms: int, force: float) -> void:
 	if log_to != null:
 		log_to.append([ms, force])
-	Input.vibrate_handheld(ms, clampf(force, .02, 1))
+	Input.vibrate_handheld(ms, clampf(force, FLOOR, 1))
