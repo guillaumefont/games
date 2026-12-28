@@ -38,6 +38,22 @@ const DAY := [
 	{"sun": Color(1.0, 0.80, 0.52), "power": 0.75, "shade": Color(0.65, 0.72, 1.0), "fill": 0.73, "haze": Color(0.94, 0.88, 0.80), "high": Color(0.42, 0.54, 0.74)},
 	{"sun": Color(1.0, 0.82, 0.58), "power": 0.73, "shade": Color(0.57, 0.68, 1.0), "fill": 0.72, "haze": Color(0.86, 0.76, 0.81), "high": Color(0.36, 0.42, 0.68)},
 ]
+## For the shaders of snow and trees, which work out their own light. The sky's light and the sun's are added as the screen
+## shows them, not as light: that is how the phones' renderer added the sun while it still cast shadows in a pass
+## of its own, and every colour on the mountain was chosen like that.
+const SUMS := """
+vec3 to_screen(vec3 c) {
+	return max(1.055 * pow(max(c, vec3(0.0)), vec3(0.416666667)) - 0.055, vec3(0.0));
+}
+vec3 to_light(vec3 c) {
+	return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878);
+}
+vec3 both(vec3 low, vec3 high) {
+	return min(to_screen(low) + to_screen(high), vec3(1.0));
+}
+"""
+const OTHERS := 2.6                    # the sun is this much stronger on what the engine lights itself, to match
+
 const SUN := Vector3(-0.84, 0.47, -0.27)      # towards the sun: low, ahead on the left; bake.py has the same
 
 var air: Environment
@@ -48,6 +64,7 @@ var _sun: DirectionalLight3D
 var _sky: ShaderMaterial
 var _hills: ShaderMaterial
 var _far := Node3D.new()
+var power := 1.0
 
 
 func setup(m: Mountain) -> void:
@@ -61,13 +78,7 @@ func _light() -> void:
 	add_child(sun)
 	_sun = sun
 	sun.look_at_from_position(SUN, Vector3.ZERO)
-	sun.shadow_enabled = true
-	sun.shadow_blur = 1.4
-	sun.shadow_bias = 0.12
-	sun.shadow_normal_bias = 3.0
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_split_1 = 0.2
-	sun.directional_shadow_max_distance = 110.0
+	sun.shadow_enabled = false            # or a phone draws the whole mountain once more: see figure.gd
 	var sky := Sky.new()
 	var sh := Shader.new()
 	sh.code = SKY
@@ -103,7 +114,8 @@ func day(h: float) -> void:
 	var t := smoothstep(0.0, 1.0, k - mini(int(k), DAY.size() - 2))
 	var haze: Color = a.haze.lerp(b.haze, t)
 	_sun.light_color = a.sun.lerp(b.sun, t)
-	_sun.light_energy = lerpf(a.power, b.power, t)
+	power = lerpf(a.power, b.power, t)
+	_sun.light_energy = power * OTHERS
 	air.ambient_light_color = a.shade.lerp(b.shade, t)
 	air.ambient_light_energy = lerpf(a.fill, b.fill, t)
 	air.fog_light_color = haze
@@ -120,7 +132,19 @@ func day(h: float) -> void:
 
 ## The sun's colour and strength together.
 func sunlight() -> Color:
-	return _sun.light_color * _sun.light_energy
+	return _sun.light_color * power
+
+
+## Tells a shader that works out its own light what the hour and the air are like.
+func shine(m: ShaderMaterial) -> void:
+	var put := func(k: String, c: Color, much: float) -> void:
+		m.set_shader_parameter(k, Vector3(c.r, c.g, c.b) * much)
+	put.call("sun_light", _sun.light_color.srgb_to_linear(), power)
+	put.call("shade_light", air.ambient_light_color.srgb_to_linear(), air.ambient_light_energy)
+	put.call("sun_thrown", _sun.light_color, power)
+	var c := air.fog_light_color.srgb_to_linear()
+	m.set_shader_parameter("mist", Vector4(c.r, c.g, c.b, air.fog_density))
+	m.set_shader_parameter("to_sun", SUN.normalized())
 
 
 ## How thick the air is here: 0 clear, 1 a wood full of mist.

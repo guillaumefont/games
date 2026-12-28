@@ -809,6 +809,7 @@ func draw_frame(dt: float) -> void:
 		if off > 0.0 and fwd.cross(to).length() > 0.001:
 			game.cam.global_basis = Basis(fwd.cross(to).normalized(), off) * game.cam.global_basis
 	game.snow.ahead = Vector2(sin(_yaw), -cos(_yaw))
+	game.snow.figure.on = state == RIDE or (state == LIFT and _boarding in [GLIDE, OFF])
 	game.snow.draw(at)
 	game.snow.look(game.cam)
 	resort.tick(dt, game.cam.position)
@@ -825,10 +826,11 @@ func _pass_time(dt: float) -> void:
 	var h := fposmod(day_at, 1.12)
 	h = h if h < 1.0 else 1.0 - (h - 1.0) / 0.12               # the night is short: back to the dawn
 	game.scenery.day(0.42 if state == MAP else h)              # the map is always seen in plain daylight
-	game.snow.sun(game.scenery.sunlight())
 	var lit := mountain.sunny(rider.pos.x, rider.pos.z)
 	_mist = lerpf(_mist, _mist_to, 1.0 - exp(-0.5 * dt))
 	game.scenery.mist(_mist)
+	for m: ShaderMaterial in game.snow.mats + game.woods.mats:
+		game.scenery.shine(m)
 	_sunny = lerpf(_sunny, lit, 1.0 - exp(-6.0 * dt))
 	body.shine(_sunny)
 	game.powder.colour(game.scenery.tint(_sunny))
@@ -836,7 +838,6 @@ func _pass_time(dt: float) -> void:
 	birds.visible = state != MAP
 	birds.tick(_t, mountain, rider.pos, game.snow.ahead)
 	flakes.tick(dt, game.cam.position, _t, Color.WHITE.lerp(game.scenery.tint(1.0), 0.5))
-	game.snow.drift(Vector2(_t * 7.0, _t * 3.0), 0.0 if state == MAP else 0.42)
 
 
 ## High behind the rider and looking down past them, swung a little towards where they go but mostly down

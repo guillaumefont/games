@@ -8,7 +8,7 @@ to get on edge).
 
 - You start at the top. Put your thumb down to go; where it is across the screen steers, the middle goes straight. Lift it to jump.
 - Every run is a place of its own: ledges over a precipice, a gully with walls to ride up, a corridor between rock faces, a glacier, a hamlet with roofs to jump off, a frozen stream, a white forest where the way parts, a wood of rust-coloured larches.
-- The day goes by as you ride: pink first light, bright noon, gold, dusk, with cloud shadows, showers of snow and choughs overhead.
+- The day goes by as you ride: pink first light, bright noon, gold, dusk, with showers of snow and choughs overhead.
 - In the air, one quick swipe starts a trick: sideways spins, up or down flips; lift the thumb to stop turning. A thumb that just comes back down does nothing. Land it straight or fall. It never bends the flight. Half a turn lands you switch.
 - Ride anywhere. Groomed runs are fast and hold an edge, deep snow floats you once you have speed, wind-scoured ridges are ice,
   rock stops you, and so do trees.

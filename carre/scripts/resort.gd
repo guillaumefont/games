@@ -22,7 +22,6 @@ class Lift:
 	var drag := false                 # towed over the snow, not carried
 	var gone := 0.0                   # m the cable has run
 	var pace := PACE                  # and how fast it goes: `Roam` slows it to get on and off
-	var shaded := true
 	var peopled := true
 	var moving: Array[ShaderMaterial] = []      # its chairs and people: the shader takes them along
 
@@ -136,8 +135,8 @@ func _lift(d: Dictionary, chair: Mesh) -> void:
 		l.far.append(l.far[-1] + l.line[i].distance_to(l.line[i - 1]))
 	l.length = l.far[-1]
 	_cable(l)
-	_station(l.bottom, l.across, true, l.drag, l.at(9.0).y - l.line[0].y)
-	_station(l.top, l.across, false, l.drag)
+	_station(l.bottom, l.across, true, l.drag, l.at(9.0).y - l.line[0].y, l.name)
+	_station(l.top, l.across, false, l.drag, 0.0, l.name)
 	var up := func(d: float) -> Vector3: return l.at(d) + l.across * l.wide()
 	var back := func(d: float) -> Vector3: return l.at(l.length - d) - l.across * l.wide()
 	var gap := l.gap()
@@ -219,46 +218,113 @@ static func _chair() -> ArrayMesh:
 	return st.commit()
 
 
-## The wheel at either end of a lift, under a roof big enough to hide whoever gets on or off beneath it: from high
-## behind, where the camera is, nobody sees how they do it. `up` is how much higher the cable is 9 m along.
-func _station(p: Vector3, across: Vector3, low: bool, small := false, up := 0.0) -> void:
+## The two ends of a lift, as they build them now (Guillaume, 2026-12-28: "proper modern ones"): one smooth pale shell,
+## round at both ends, with a ribbon of dark glass under it and the lift's name along the side, standing on two
+## slanted legs; beside it a glass cabin. It is big enough to hide whoever gets on or off beneath it: from high behind,
+## where the camera is, nobody sees how they do it. `up` is how much higher the cable is 9 m along.
+func _station(p: Vector3, across: Vector3, low: bool, small := false, up := 0.0, called := "") -> void:
+	const SHELL := Color("c3ccd4")
+	const GLASS := Color("22303c")
+	const DARK := Color("38424c")
+	const RED := Color("d2362c")
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var on := -1.0 if low else 1.0             # along the line, away from the wheel
-	var wide := 4.6 if small else 10.4
-	var from := -5.5                           # the roof reaches from behind the wheel
-	var to := 7.0 if small else 10.0           # to where the chairs are well under way
-	var high := 5.6 if small else 5.2
-	var tip := atan2(maxf(up, 0.0) if low else 0.0, 9.0)
-	var lean := Transform3D(Basis(Vector3.RIGHT, -tip * on), Vector3(0, high, 0))
-	var mid := Vector3(0, 0, on * (from + to) * 0.5)
-	var long := (to - from) / cos(tip)
-	# two slopes of red sheet metal, the snow lying on them short of the edges
-	for x: float in [-1.0, 1.0]:
-		var half := lean * Transform3D(Basis(Vector3.BACK, -x * 0.20), Vector3(0, wide * 0.10, 0))
-		var out := Vector3(x * wide * 0.26, 0, mid.z)
-		box(st, out, Vector3(wide * 0.52, 0.22, long), Color("c93a32"), half)
-		box(st, out + Vector3(-x * 0.3, 0.22, on * 0.3), Vector3(wide * 0.52 - 1.1, 0.30, long - 1.7), Color(0.80, 0.85, 0.94), half)
-		box(st, out + Vector3(-x * 0.9, 0.42, -on * 0.4), Vector3(wide * 0.52 - 2.6, 0.24, long - 4.0), Color(0.84, 0.89, 0.97), half)
-	box(st, mid + Vector3(0, wide * 0.10 + 0.24, 0), Vector3(0.4, 0.22, long + 0.3), Color("9c2a25"), lean)
-	for x: float in [-1.0, 1.0]:
-		box(st, mid + Vector3(x * wide * 0.5, -0.25, 0), Vector3(0.18, 0.55, long), Color("e8ecef"), lean)
-		for z: float in [from + 0.8, to - 0.8]:
-			var top := high + z * tan(tip)
-			box(st, Vector3(x * (wide * 0.5 - 0.35), (top - 3.0) * 0.5, on * z), Vector3(0.34, top + 3.0, 0.34), Color("5a646f"))
+	var wide := 2.5 if small else 5.3          # half of it
+	var from := -5.0 if small else -6.4        # the shell reaches from behind the wheel
+	var to := 7.4 if small else 11.0           # to where the chairs are well under way
+	var high := 5.5 if small else 4.9
+	var tall := 1.1 if small else 1.75
+	var lean := tan(atan2(maxf(up, 0.0) if low else 0.0, 9.0))
+	# across the shell, from the crown out and down: how far out, how high, what it is made of from here to the next
+	var cut := [[0.0, 1.0, SHELL], [0.34, 0.96, SHELL], [0.64, 0.80, SHELL], [0.86, 0.54, SHELL], [0.97, 0.26, GLASS],
+		[1.0, -0.12, GLASS], [0.985, -0.30, RED], [0.965, -0.42, DARK], [0.0, -0.36, DARK]]
+	var rings := []                            # one cut after another along the line
+	const SLICES := 14
+	for k in SLICES + 1:
+		var a := -cos(PI * k / SLICES)         # closer together at the ends, which are round
+		var z := lerpf(from, to, a * 0.5 + 0.5)
+		var end := pow(1.0 - pow(absf(a), 5.0), 0.42)
+		var ring := PackedVector3Array()
+		for c: Array in cut:
+			var y: float = c[1] * (lerpf(0.30, 1.0, end) if c[1] > 0.0 else 1.0)
+			ring.append(Vector3(c[0] * wide * end, high + maxf(z, -2.0) * lean + y * tall, on * z))
+		rings.append(ring)
+	for s: float in [-1.0, 1.0]:
+		var side := Vector3(s, 1, 1)
+		for i in cut.size() - 1:
+			for k in SLICES:
+				var c: Color = cut[i][2]
+				if i < 2 and k > 2 and k < SLICES - 3 and k % 2 == 1:
+					c = Color("6f8797")          # panes in the roof let daylight in
+				var q: Array[Vector3] = []
+				var ns: Array[Vector3] = []
+				for g: Vector2i in [Vector2i(k, i), Vector2i(k + 1, i), Vector2i(k + 1, i + 1), Vector2i(k, i + 1)]:
+					q.append(rings[g.x][g.y] * side)
+					var along: Vector3 = rings[mini(g.x + 1, SLICES)][g.y] - rings[maxi(g.x - 1, 0)][g.y]
+					var out: Vector3 = rings[g.x][mini(g.y + 1, 7)] - rings[g.x][maxi(g.y - 1, 0)]
+					var n := along.cross(out).normalized() * on
+					if g.y == 0:
+						n = Vector3.UP
+					if i == cut.size() - 2:
+						n = Vector3.DOWN
+					ns.append(n * side)
+				for tri: Array in [[0, 1, 2], [0, 2, 3]]:
+					var turned := (s > 0.0) == (on > 0.0)
+					for v: int in ([tri[0], tri[2], tri[1]] if turned else tri):
+						st.set_color(c)
+						st.set_normal(ns[v])
+						st.add_vertex(q[v])
+	# two legs down the middle, between the chairs that come and those that go
+	for z: float in ([-2.6, 4.8] if small else [-3.0, 7.0]):
+		var head := Vector3(0, high + maxf(z, -2.0) * lean - 0.2, on * z)
+		var foot_ := Vector3(0, -2.5, on * (z - 1.3 * signf(z)))
+		var way := head - foot_
+		var t := Transform3D(Basis(Quaternion(Vector3.UP, way.normalized())), (head + foot_) * 0.5)
+		box(st, Vector3.ZERO, Vector3(0.55, way.length(), 1.0) * (0.6 if small else 1.0), DARK, t)
 	if not small:
-		box(st, Vector3(0, 1.4, -on * 2.4), Vector3(0.9, 5.2, 0.9), Color("5a646f"))
-		box(st, Vector3(0, 4.1, -on * 0.9), Vector3(2.6, 0.6, 4.0), Color("e8ecef"))
-		house(st, Transform3D(Basis.IDENTITY, Vector3(-9.5, -0.6, -on * 2.0)), Vector3(5.0, 3.2, 6.0), Color("7a4d30"), Color("d9d2c6"))
-		for k in 4:                               # the big wheel the cable turns round
-			box(st, Vector3(0, 3.45, 0), Vector3(5.0, 0.12, 0.35), Color("3a434d"), Transform3D(Basis(Vector3.UP, k * PI / 4.0), Vector3.ZERO))
-	else:                                      # a hut for whoever watches it
-		house(st, Transform3D(Basis.IDENTITY, Vector3(-6.5, -0.5, -on * 2.0)), Vector3(2.8, 2.6, 3.2), Color("7a4d30"), Color("d9d2c6"))
+		# the wheel the cable turns round, and the row of tyres that slows the chairs down
+		for k in 12:
+			var a := Vector3(cos(TAU * k / 12), 0, sin(TAU * k / 12)) * 2.55
+			var b := Vector3(cos(TAU * (k + 1) / 12), 0, sin(TAU * (k + 1) / 12)) * 2.55
+			Crowd._bone(st, a + Vector3(0, 3.4, 0), b + Vector3(0, 3.4, 0), 0.16, 0.16, Color("f0b429"))
+			if k % 3 == 0:
+				Crowd._bone(st, a + Vector3(0, 3.4, 0), Vector3(0, 3.4, 0), 0.12, 0.12, DARK)
+	# whoever watches over it sits behind glass
+	var room := Vector3(2.6, 2.5, 2.8) if small else Vector3(3.4, 2.8, 4.6)
+	var hut := Vector3(-wide - room.x * 0.5 - 1.6, 0, -on * 1.6)
+	box(st, hut + Vector3(0, -0.6, 0), Vector3(room.x, 2.4, room.z), DARK)
+	box(st, hut + Vector3(0, 0.6 + room.y * 0.5 - 0.1, 0), Vector3(room.x - 0.1, room.y - 0.9, room.z - 0.1), Color("3f5b70"))
+	for x: float in [-0.5, 0.5]:
+		for z: float in [-0.5, 0.0, 0.5]:
+			box(st, hut + Vector3(x * room.x, 0.6 + room.y * 0.5 - 0.1, z * room.z), Vector3(0.12, room.y - 0.9, 0.12), SHELL)
+	box(st, hut + Vector3(0, room.y + 0.18, on * 0.2), Vector3(room.x + 0.8, 0.30, room.z + 1.2), SHELL)
+	box(st, hut + Vector3(0, room.y + 0.02, on * 0.2), Vector3(room.x + 0.7, 0.10, room.z + 1.1), RED)
+	if low and not small:                      # gates the queue goes through
+		for x: float in [1.3, 2.6, 3.9]:
+			box(st, Vector3(x, 0.1, on * -7.6), Vector3(0.22, 1.9, 0.5), SHELL)
+			box(st, Vector3(x, 1.08, on * -7.6), Vector3(0.24, 0.10, 0.52), RED)
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
-	mi.material_override = _painted()
+	var paint := _painted()
+	paint.roughness = 0.45
+	mi.material_override = paint
 	mi.transform = Transform3D(Basis(across, Vector3.UP, across.cross(Vector3.UP)), p)
 	add_child(mi)
+	for s: float in [-1.0, 1.0]:
+		var name_ := Label3D.new()
+		name_.text = called.to_upper()
+		name_.font = UI.font(700)
+		name_.font_size = 96
+		name_.pixel_size = (0.62 if small else 0.95) / 96.0
+		name_.outline_size = 0
+		name_.modulate = Color("f4f7fa")
+		name_.double_sided = false
+		name_.visibility_range_end = 160.0
+		var z := (from + to) * 0.5
+		var turn := Basis(Vector3.UP, s * PI * 0.5) * Basis(Vector3.BACK, atan(lean) * -s * on)
+		name_.transform = mi.transform * Transform3D(turn, Vector3(s * (wide + 0.05), high + z * lean + 0.08 * tall, on * z))
+		add_child(name_)
 
 
 const GOING := """
@@ -332,13 +398,8 @@ func tick(dt: float, eye: Vector3) -> void:
 		l.gone += l.pace * dt
 		var ab := l.top - l.bottom
 		var off := eye.distance_to(l.bottom + ab * clampf((eye - l.bottom).dot(ab) / ab.length_squared(), 0.0, 1.0))
-		# from far off nobody makes out the people on it, and the sun's shadows only reach 110 m
+		# from far off nobody makes out the people on it
 		var peopled := off < 330.0
-		var shaded := off < 130.0             # (somebody on a chair has the chair's shadow)
-		if shaded != l.shaded:
-			l.shaded = shaded
-			for mat in l.moving:
-				(mat.get_meta("node") as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shaded and (l.drag or mat.get_meta("parts") == 1) else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if off > 700.0 and not l.peopled:
 			continue                         # nobody sees those step
 		l.peopled = peopled
@@ -584,7 +645,7 @@ static func box(st: SurfaceTool, at: Vector3, size: Vector3, color: Color, t := 
 	for i in 8:
 		p.append(t * (at + Vector3(h.x if i & 1 else -h.x, h.y if i & 2 else -h.y, h.z if i & 4 else -h.z)))
 	for f in [[0, 2, 3, 1], [5, 7, 6, 4], [4, 6, 2, 0], [1, 3, 7, 5], [2, 6, 7, 3], [4, 0, 1, 5]]:
-		quad(st, p[f[0]], p[f[1]], p[f[2]], p[f[3]], color)
+		quad(st, p[f[3]], p[f[2]], p[f[1]], p[f[0]], color)
 
 
 ## A chalet: stone below, wood above, a wide roof under thick snow, a balcony and lit windows.

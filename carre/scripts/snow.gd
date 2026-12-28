@@ -18,11 +18,15 @@ const NEAR_AHEAD := 7.0                # how far its middle lies ahead of the ri
 
 const SHADER := """
 shader_type spatial;
-render_mode cull_back;
+render_mode cull_back, unshaded, shadows_disabled;
 uniform highp sampler2D hmap : filter_nearest, repeat_disable;        // the mountain's height, 24 bits
 uniform sampler2D lit_map : filter_linear_mipmap_anisotropic, repeat_disable;     // slopes, light off other slopes, sky
 uniform sampler2D sun_map : filter_linear_mipmap, repeat_disable;                  // the shadows of hills, trees and houses, 1 m
 uniform vec3 sun_light = vec3(0.7);
+uniform vec3 shade_light = vec3(0.4);
+uniform vec3 sun_thrown = vec3(0.7);  // what the slopes throw back of it
+uniform vec3 to_sun;
+uniform vec4 mist;                   // the air's colour, and how much of it there is per metre
 uniform sampler2D ground_map : filter_linear_mipmap_anisotropic, repeat_disable;  // rock, powder, groomed, ice
 uniform highp vec2 m_origin;
 uniform vec2 m_size;
@@ -39,14 +43,15 @@ uniform highp vec4 near;            // the fine mesh's corner and size
 uniform float span;
 uniform float cell;
 uniform float track_span;
-uniform bool fine;
-uniform highp vec2 clouds;           // how far the clouds have drifted (m)
-uniform float cloudy = 0.42;
+uniform sampler2D figure : filter_linear, repeat_disable;     // the rider as the sun sees them: their shadow
+uniform highp vec3 figure_at;
+uniform vec3 figure_x;
+uniform vec3 figure_y;
 uniform highp vec4 box = vec4(-1e6, -1e6, 1e6, 1e6);     // the map cuts the mountain off here
 varying highp vec3 at;
 varying float dist;
-varying float sunny;
 
+LIGHT_SUMS
 highp float mh(ivec2 i) {
 	vec3 b = texelFetch(hmap, i, 0).rgb * 255.0;
 	return dot(floor(b + 0.5), vec3(0.00390625, 1.0, 256.0));
@@ -84,7 +89,8 @@ float dent(highp vec2 p) {
 
 void vertex() {
 	highp vec3 w;
-	if (fine) {
+#ifdef FINE
+	{
 		w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 		w.xz = clamp(w.xz, box.xy, box.zw);
 		highp float h = ground(w.xz);
@@ -101,7 +107,9 @@ void vertex() {
 		float o = 0.09;
 		float d = (dent(w.xz + vec2(o, o)) + dent(w.xz + vec2(-o, o)) + dent(w.xz + vec2(o, -o)) + dent(w.xz + vec2(-o, -o))) * 0.25;
 		w.y = h + d * seen(w.xz) * rim;
-	} else {
+	}
+#else
+	{
 		// a block of 16 x 16 cells; towards its far edge every other line of points slides onto the next
 		// one, so it has become the coarser block it touches there
 		highp float c = MODEL_MATRIX[0].x;
@@ -111,6 +119,7 @@ void vertex() {
 		p = clamp(p, box.xy, box.zw);
 		w = vec3(p.x, ground(p), p.y);
 	}
+#endif
 	at = w;
 	VERTEX = (inverse(MODEL_MATRIX) * vec4(at, 1.0)).xyz;
 	NORMAL = vec3(0.0, 1.0, 0.0);
@@ -118,12 +127,12 @@ void vertex() {
 }
 
 void fragment() {
-	if (!fine) {
-		vec2 q = (at.xz - near.xy) / near.zw;
-		if (min(min(q.x, 1.0 - q.x), min(q.y, 1.0 - q.y)) > 0.012) {
-			discard;
-		}
+#ifdef EDGE
+	vec2 hole = (at.xz - near.xy) / near.zw;
+	if (min(min(hole.x, 1.0 - hole.x), min(hole.y, 1.0 - hole.y)) > 0.012) {
+		discard;
 	}
+#endif
 	vec2 muv = ((at.xz - m_origin) * 0.5 + 0.5) / m_size;
 	vec4 lm = texture(lit_map, muv);
 	vec4 gm = texture(ground_map, muv);
@@ -132,7 +141,11 @@ void fragment() {
 	float steep = length(g);
 	float near_by = 1.0 - smoothstep(12.0, 75.0, dist);
 	vec2 a1 = texture(grain, at.xz * vec2(0.075, 0.10)).rg - 0.5;
+#ifdef DISTANT
+	vec2 a2 = vec2(0.0);
+#else
 	vec2 a2 = texture(grain, at.zx * vec2(0.31, 0.27)).rg - 0.5;
+#endif
 	vec2 a3 = texture(grain, at.xz * vec2(0.017, 0.021)).rg - 0.5;
 	vec2 a4 = texture(grain, at.zx * vec2(0.0043, 0.0051)).rg - 0.5;
 
@@ -151,8 +164,10 @@ void fragment() {
 
 	float cut = 0.0;
 	float heap = 0.0;
+#ifndef DISTANT
 	float v = seen(at.xz);
-	if (fine && v > 0.0) {
+#ifdef FINE
+	if (v > 0.0) {
 		float e = cell;
 		float l = dent(at.xz - vec2(e, 0.0));
 		float r = dent(at.xz + vec2(e, 0.0));
@@ -164,6 +179,7 @@ void fragment() {
 		cut = clamp(-mid * mix(8.0, 3.4, clamp(-mid * 5.0, 0.0, 1.0)), 0.0, 1.0);
 		heap = clamp(mid * 7.0, 0.0, 1.0);
 	}
+#endif
 	vec2 rd = abs(at.xz - rider);
 	float old = 1.0 - smoothstep(track_span * 0.38, track_span * 0.47, max(rd.x, rd.y));
 	if (old > 0.0) {
@@ -178,6 +194,7 @@ void fragment() {
 		float mid = (l + r + t + b) * 0.25 - TRACK_ZERO;
 		cut = max(cut, clamp(-mid * 2.6, 0.0, 1.0) * old);
 	}
+#endif
 
 	float groomed = gm.b;
 	float lake = smoothstep(0.84, 0.95, gm.a);
@@ -193,13 +210,14 @@ void fragment() {
 	}
 	g += (r1 * 1.1 + r2 * (1.0 - smoothstep(40.0, 260.0, dist))) * rock * mix(0.45, 1.0, smoothstep(8.0, 45.0, dist));
 	vec3 n = normalize(vec3(-g.x, 1.0, -g.y));
-	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 
 	vec3 snow = vec3(0.83, 0.835, 0.85);
+#ifndef DISTANT
 	// the groomer's fine ribs on the runs
 	float comb_at = dot(at.xz, vec2(0.966, 0.259)) / 0.13;
 	float comb = 0.5 + 0.5 * sin(comb_at * 6.2832);
 	snow *= 1.0 - 0.055 * comb * groomed * (1.0 - smoothstep(0.08, 0.30, fwidth(comb_at))) * (1.0 - max(cut, heap));
+#endif
 	snow *= 1.0 - 0.01 * groomed;
 	snow = mix(snow, vec3(0.60, 0.65, 0.92), cut * mix(0.50, 0.44, gm.g));     // light goes blue inside a trench
 	snow = mix(snow, vec3(0.93, 0.93, 0.93), heap * 0.8);
@@ -234,29 +252,31 @@ void fragment() {
 		float forest = smoothstep(0.25, 0.75, texture(woods, (at.xz - woods_at.xy) / woods_at.z).r + a3.x * 0.5);
 		snow = mix(snow, vec3(0.20, 0.31, 0.33), forest * 0.72 * smoothstep(500.0, 1500.0, dist) * (1.0 - groomed));
 	}
-	ALBEDO = mix(snow, stone, rock);
-	ROUGHNESS = mix(0.9, 0.35, max(lake, ice * 0.6));
-	SPECULAR = mix(0.25, 0.5, lake);
+	vec3 c = mix(snow, stone, rock);
 	// the shadows, the open sky and the light one slope throws on another were worked out beforehand
-	sunny = texture(sun_map, muv).r * (1.0 - 0.45 * rock * smoothstep(0.1, -0.25, r2.y + r1.y));
-	// thin clouds go by: broad soft shadows wandering over the slopes
-	float cloud = texture(grain, (at.xz + clouds) * 0.00052).r + 0.5 * texture(grain, (at.zx - clouds * 0.6) * 0.0013).g;
-	float shaded = cloudy * smoothstep(0.80, 1.02, cloud);
-	sunny *= 1.0 - shaded;
+	float sunny = texture(sun_map, muv).r * (1.0 - 0.45 * rock * smoothstep(0.1, -0.25, r2.y + r1.y));
+#ifdef FINE
+	highp vec3 from = at - figure_at;
+	vec2 fuv = vec2(dot(from, figure_x), -dot(from, figure_y)) + 0.5;
+	if (max(abs(fuv.x - 0.5), abs(fuv.y - 0.5)) < 0.49) {
+		sunny *= 1.0 - 0.92 * texture(figure, fuv).a;
+	}
+#endif
 	// the sky lights what leans back to it more than what faces the slope opposite
-	AO = 0.98 * lm.a * 1.25 * clamp(0.36 + 0.74 * dot(n, vec3(0.45, 0.80, 0.40)), 0.40, 1.12);
-	EMISSION = ALBEDO * sun_light * lm.b * GLOW * (1.0 - 0.6 * shaded);
-	AO_LIGHT_AFFECT = 0.0;
-}
-
-void light() {
+	float open = 0.98 * lm.a * 1.25 * clamp(0.36 + 0.74 * dot(n, vec3(0.45, 0.80, 0.40)), 0.40, 1.12);
+	vec3 light_c = to_light(c);
+	vec3 low = light_c * shade_light * open + to_light(c * sun_thrown * lm.b * GLOW);
 	// snow lets light through: the shade starts late and is blue
-	float d = dot(NORMAL, LIGHT);
-	float l = clamp((d + 0.03) * 1.12, 0.0, 1.0);
+	float l = clamp((dot(n, to_sun) + 0.03) * 1.12, 0.0, 1.0);
 	l *= 1.12 - 0.22 * l;                 // never burnt out: flat snow stays a step under a bank square to the sun, so slopes have shape
-	DIFFUSE_LIGHT += l * ATTENUATION * sunny * LIGHT_COLOR * 0.84 / PI;
-	vec3 h = normalize(VIEW + LIGHT);
-	SPECULAR_LIGHT += pow(max(dot(NORMAL, h), 0.0), 120.0) * smoothstep(0.8, 0.3, ROUGHNESS) * 0.7 * ATTENUATION * sunny * LIGHT_COLOR;
+	vec3 high = light_c * sun_light * l * sunny * 0.84;
+	if (max(lake, ice) > 0.02) {          // it glints
+		vec3 h = normalize(normalize(CAMERA_POSITION_WORLD - at) + to_sun);
+		high += pow(max(dot(n, h), 0.0), 120.0) * smoothstep(0.8, 0.3, mix(0.9, 0.35, max(lake, ice * 0.6))) * 2.2 * sunny * sun_light;
+	}
+	float air = 1.0 - exp(-dist * mist.a);
+	ALBEDO = both(mix(low, mist.rgb, air), high * (1.0 - air));
+	FOG = vec4(0.0);
 }
 """
 
@@ -280,8 +300,13 @@ var _face := Vector3.ZERO
 var _side := Vector3.ZERO
 var _fov := 0.0
 var ahead := Vector2(0, -1)            # the way the camera looks: the fine mesh lies mostly there
-var _far_mat: ShaderMaterial
-var _near_mat: ShaderMaterial
+## One shader cut four ways, so no pixel pays for what it can't show: the fine mesh, the blocks it lies over (only these
+## have a hole, and a phone draws a mesh with holes slower), the rest close by, and those further than REACH.
+enum {FINE, EDGE, MIDDLE, DISTANT}
+var mats: Array[ShaderMaterial] = []
+var _worn: Array[int] = []             # which of them each block in the pool has on
+var _hole := Rect2()
+var figure: Figure                     # the rider's shadow
 var _near: MeshInstance3D
 var _dents: Image                      # the map, with a rim that repeats the other side
 var _tex: Texture2DArray
@@ -309,8 +334,7 @@ func setup(m: Mountain) -> void:
 	_tex = Texture2DArray.new()
 	_tex.create_from_images(blank)
 	_stale.resize(TILES * TILES)
-	var sh := Shader.new()
-	sh.code = SHADER.replace("GLOW", "0.8").replace("REACH", "%.1f" % REACH).replace("TILE_DOTS", "%.1f" % TILE).replace("TILES", "%.1f" % TILES).replace("TRACK_ZERO", "%.3f" % Trail.ZERO)
+	var code := SHADER.replace("LIGHT_SUMS", Scenery.SUMS).replace("GLOW", "0.8").replace("REACH", "%.1f" % REACH).replace("TILE_DOTS", "%.1f" % TILE).replace("TILES", "%.1f" % TILES).replace("TRACK_ZERO", "%.3f" % Trail.ZERO)
 	var lit := m.light_map
 	lit.generate_mipmaps()
 	var shade := m.sun_map.duplicate() as Image
@@ -320,8 +344,12 @@ func setup(m: Mountain) -> void:
 	var maps := {"hmap": ImageTexture.create_from_image(m.height_map),
 		"lit_map": ImageTexture.create_from_image(lit), "ground_map": ImageTexture.create_from_image(gr), "sun_map": ImageTexture.create_from_image(shade),
 		"paint": ImageTexture.create_from_image(Mountain._picture("paint", Image.FORMAT_RGBA8))}
-	_far_mat = _material(sh, maps, false)
-	_near_mat = _material(sh, maps, true)
+	figure = Figure.new()
+	add_child(figure)
+	for cut: String in ["FINE", "EDGE", "MIDDLE", "DISTANT"]:
+		var sh := Shader.new()
+		sh.code = "#define %s\n%s" % [cut, code]
+		mats.append(_material(sh, maps))
 	_make_blocks()
 	var fine := PlaneMesh.new()
 	fine.size = NEAR
@@ -329,7 +357,7 @@ func setup(m: Mountain) -> void:
 	fine.subdivide_depth = int(NEAR.y * 3.0) - 1
 	_near = MeshInstance3D.new()
 	_near.mesh = fine
-	_near.material_override = _near_mat
+	_near.material_override = mats[FINE]
 	_near.custom_aabb = AABB(Vector3(-NEAR.x, -2000, -NEAR.y), Vector3(NEAR.x * 2, 4000, NEAR.y * 2))
 	_near.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_near)
@@ -355,7 +383,6 @@ func _make_blocks() -> void:
 	a[Mesh.ARRAY_INDEX] = index
 	_mesh = ArrayMesh.new()
 	_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
-	_mesh.surface_set_material(0, _far_mat)
 	var f := FileAccess.get_file_as_bytes(Mountain.DIR + "bounds.bin").to_float32_array()
 	var w := mountain.size.x / 16
 	var d := mountain.size.y / 16
@@ -382,6 +409,7 @@ func _exit_tree() -> void:
 		RenderingServer.free_rid(r)
 	_pool.clear()
 	_holds.clear()
+	_worn.clear()
 	_shown = 0
 
 
@@ -416,21 +444,21 @@ func look(cam: Camera3D) -> void:
 		RenderingServer.instance_set_visible(_pool[i], false)
 	for i in range(before, _shown):
 		RenderingServer.instance_set_visible(_pool[i], true)
-	for m in [_near_mat, _far_mat]:
+	for m in mats:
 		m.set_shader_parameter("eye", _from)
+	_dress()
 
 
-## The sun's own colour, for the light that comes off the slopes it is on.
-func sun(light: Color) -> void:
-	for m in [_near_mat, _far_mat]:
-		m.set_shader_parameter("sun_light", Vector3(light.r, light.g, light.b))
-
-
-## The clouds' shadows: how far they have gone, and how dark they are.
-func drift(by: Vector2, much: float) -> void:
-	for m in [_near_mat, _far_mat]:
-		m.set_shader_parameter("clouds", by)
-		m.set_shader_parameter("cloudy", much)
+## Gives every block on screen the shader it needs.
+func _dress() -> void:
+	for i in _shown:
+		var b := _holds[i]
+		var k := MIDDLE if b.y < 2.5 else DISTANT
+		if _hole.intersects(Rect2(b.x, b.z, b.y * 16.0, b.y * 16.0)):
+			k = EDGE
+		if _worn[i] != k:
+			_worn[i] = k
+			RenderingServer.instance_geometry_set_material_override(_pool[i], mats[k].get_rid())
 
 
 func _choose(level: int, i: int, j: int) -> void:
@@ -458,6 +486,7 @@ func _choose(level: int, i: int, j: int) -> void:
 		RenderingServer.instance_set_visible(r, false)
 		_pool.append(r)
 		_holds.append(Vector3.INF)
+		_worn.append(-1)
 	var here := Vector3(x, c, z)
 	if _holds[_shown] != here:
 		_holds[_shown] = here
@@ -467,7 +496,7 @@ func _choose(level: int, i: int, j: int) -> void:
 
 ## Draws only the ground in `box`.
 func only(box: Rect2) -> void:
-	for m in [_near_mat, _far_mat]:
+	for m in mats:
 		m.set_shader_parameter("box", Vector4(box.position.x, box.position.y, box.end.x, box.end.y))
 
 
@@ -480,7 +509,7 @@ func covers(x: float, z: float) -> bool:
 	return false
 
 
-func _material(sh: Shader, maps: Dictionary, fine: bool) -> ShaderMaterial:
+func _material(sh: Shader, maps: Dictionary) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = sh
 	for k in maps:
@@ -497,7 +526,7 @@ func _material(sh: Shader, maps: Dictionary, fine: bool) -> ShaderMaterial:
 	m.set_shader_parameter("grain", _grain())
 	m.set_shader_parameter("span", SPAN)
 	m.set_shader_parameter("cell", CELL)
-	m.set_shader_parameter("fine", fine)
+	m.set_shader_parameter("figure", figure.get_texture())
 	return m
 
 
@@ -789,9 +818,14 @@ func draw(at: Vector3) -> void:
 	trail.draw_new(Vector2(at.x, at.z))
 	_near.position = Vector3(c.x, 0, c.y)
 	var rect := Vector4(c.x - NEAR.x * 0.5, c.y - NEAR.y * 0.5, NEAR.x, NEAR.y)
-	for m in [_near_mat, _far_mat]:
+	for m in mats:
 		m.set_shader_parameter("near", rect)
 		m.set_shader_parameter("rider", Vector2(at.x, at.z))
+	figure.follow(at, mats[FINE])
+	var hole := Rect2(rect.x, rect.y, rect.z, rect.w)
+	if hole != _hole:
+		_hole = hole
+		_dress()
 	if _dirty:
 		_dirty = false
 		var i := _stale.find(1)

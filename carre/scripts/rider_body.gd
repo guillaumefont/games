@@ -167,6 +167,7 @@ func _ready() -> void:
 	bm.vertex_color_use_as_albedo = true
 	bm.cull_mode = BaseMaterial3D.CULL_DISABLED
 	top.material_override = bm
+	top.layers |= Figure.LAYER
 	_sides.add_child(top)
 	_top = top
 	_read()
@@ -187,6 +188,7 @@ func _ready() -> void:
 	_mat.set_shader_parameter("digits", _digits)
 	_mat.set_shader_parameter("number", float(seat))
 	mi.material_override = _mat
+	mi.layers |= Figure.LAYER
 	_bones.add_child(mi)
 	mi.skeleton = NodePath("..")
 	_joints()

@@ -9,6 +9,7 @@ const N := 2048
 const SPAN := 204.8
 const PX := N / SPAN
 const ZERO := 0.5
+const EVERY := 8                  # frames
 
 class Pen extends Node2D:
 	var before := []              # [from, to, width, tone], the old lines
@@ -38,6 +39,7 @@ var _pen := Pen.new()
 var _last := {}                   # rider -> where their line has got to
 var _mid := Vector2i(1 << 30, 0)
 var _new := []
+var _waits := 0                   # frames since it was last drawn
 var _sent := false                # the pen holds something not yet on the picture
 
 
@@ -107,8 +109,12 @@ func draw_new(at: Vector2) -> void:
 		if absi(c.y - _mid.y) >= 8:
 			_strip(false, _mid.y, c.y)
 			_mid.y = c.y
-	if _new.is_empty() and _pen.wipes.is_empty():
+	# drawing on it costs a phone the whole square, read and written back, however short the line: so not every frame.
+	# (Close by, where it would be missed, the dent map has the line already.)
+	_waits += 1
+	if (_new.is_empty() and _pen.wipes.is_empty()) or (_waits < EVERY and _pen.wipes.size() < 2 * EVERY and _new.size() < 200):
 		return
+	_waits = 0
 	_pen.strokes.append_array(_new)
 	_new.clear()
 	_sent = true

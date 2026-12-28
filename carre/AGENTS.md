@@ -50,8 +50,15 @@ What Guillaume asked for, mostly on a voice call:
   rock faces stay, and may be bolder here and there.
 - **The light of the landscape is baked** (Guillaume, same day: "I want the landscape shadows to be baked, including gi for quality"):
   `sun.bin` (1 m) holds the shadows of hills, trees and houses, `light.bin` what slopes throw back onto each other (`all_light`, three
-  bounces; times 4, `GLOW` in `snow.gd`) and the open sky. Trees cast no shadow at run time; riders, chairs and stations do, and `RiderBody.shine`
+  bounces; times 4, `GLOW` in `snow.gd`) and the open sky. **The sun itself casts no shadow at run time** (Guillaume, 2026-12-28,
+  at 30 fps: "remove cloud shadows, bake landscape shadows", "we can do without the lift shadows as well"): with a shadow on, the phones'
+  renderer draws all the snow a second time. The rider's own is a small picture of them from the sun (`figure.gd`), and `RiderBody.shine`
   puts the rider in the shade. The sun stands still; `Scenery.day` only changes its colour, and that of the light thrown back.
+- **Snow and trees work out their own light** (`Scenery.SUMS`, `Scenery.shine`), unshaded: the sky's light and the sun's are added as the
+  screen shows them, as the old shadow pass did, so the colours stayed. `Snow` is one shader cut four ways (`FINE, EDGE, MIDDLE, DISTANT`):
+  put a new detail behind the cut that can show it. `Keen` lowers the resolution all the way before it gives up: a phone shows 60 or 30.
+- **Trees are folded paper** (Guillaume, same day: "simplify the trees ... with distant LOD"), three meshes for all kinds in `woods.gd`. **Lift
+  stations are modern ones** ("look like proper modern ones"): `Resort._station`, one round shell on two legs.
 - **It is the bends that make a run** (Guillaume, 2026-12-28: "even the black one is just steep, you just have to go straight. What makes a
   slope interesting is the bends", crossing the flank of the hill, the trees), and then, once they had some: "beaucoup trop facile", "tu as
   toujours le temps de te reposer". So a run goes nearly straight down the hill, fast, in quick bends one after another. `bake.courses` makes

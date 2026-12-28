@@ -1,8 +1,9 @@
 class_name Keen
 extends RefCounted
 ## Keeps the game smooth on a slow phone: draws the mountain with fewer dots when frames come too late.
-## The writing on top stays sharp. It only ever goes down, a step at a time, and stops where it no longer helps
-## (then it is not the drawing that is slow).
+## The writing on top stays sharp. It goes down a step at a time until frames come in time. A phone shows a frame at 60 or
+## at 30 a second and nothing in between, so a step that is not enough yet looks like one that didn't help: it goes
+## all the way down before it believes that the drawing is not what is slow, and then goes back to where it was.
 
 const DOTS := 1.7e6                  # a phone starts with no more than this
 const STEPS := 0.12
@@ -17,7 +18,8 @@ var _phone := false
 var _t := 0.0
 var _n := 0
 var _wait := 4.0                     # s: the first seconds are never smooth
-var _before := 0.0                   # the average before the last step down
+var _from := 0.0                     # how fine it was, and the average then, before it went down
+var _before := 0.0
 var _done := false
 
 
@@ -61,12 +63,16 @@ func judge(mean: float) -> void:
 	fps = 1.0 / mean
 	if not _phone or _done:
 		return
-	if _before > 0.0 and mean > _before * 0.95:
-		_done = true                 # no better for it
-		set_to(minf(scale + STEPS, 1.0))
+	if mean <= LATE:
+		_from = 0.0
 		return
-	_before = 0.0
-	if mean > LATE and scale > LEAST + 0.01:
+	if _from == 0.0:
+		_from = scale
 		_before = mean
+	if scale > LEAST + 0.01:
 		set_to(maxf(scale - STEPS, LEAST))
 		_wait = 0.5
+	else:
+		_done = true
+		if mean > _before * 0.9:     # no better for it
+			set_to(_from)
