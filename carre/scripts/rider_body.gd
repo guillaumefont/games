@@ -134,6 +134,7 @@ static var _skin: Skin
 static var _digits: ImageTexture
 static var _shader: Shader
 
+var _top: MeshInstance3D       # the board
 var _rig: Node3D              # everything; rolls into the turn
 var _sides: Node3D            # in it, turned round for a goofy rider
 var _bones: Skeleton3D
@@ -150,7 +151,7 @@ var _lean := 0.0
 var _crouch := 0.0
 var _fell := 0.0             # s since a fall
 var _over := 0.0             # and how far over they were (rad)
-var _seated := 0.0            # on a chair, 0 .. 1
+var _seated := false          # on a chair
 var _t := 0.0
 
 
@@ -167,6 +168,7 @@ func _ready() -> void:
 	bm.cull_mode = BaseMaterial3D.CULL_DISABLED
 	top.material_override = bm
 	_sides.add_child(top)
+	_top = top
 	_read()
 	_bones = Skeleton3D.new()
 	for b in BONES:
@@ -317,7 +319,9 @@ var _posed = null            # the stance it was last drawn in
 
 func pose(r: Rider, at: Vector3, dt: float) -> void:
 	_t += dt
-	_seated = 0.0
+	if _seated:
+		_seated = false
+		_top.transform = Transform3D.IDENTITY
 	var n := r.normal()
 	var over := r.pos.y - r.mountain.height(r.pos.x, r.pos.z)
 	if r.air:
@@ -393,27 +397,26 @@ func pose(r: Rider, at: Vector3, dt: float) -> void:
 	_joints(clampf(r.speed / 20.0, 0.0, 1.0) if not r.air else 0.4)
 
 
-## Sitting on a chairlift, the board hanging: `across` is the way the seat runs (rad).
-func sit(at: Vector3, across: float, dt: float) -> void:
+## Sitting on a chairlift at `seat_`, facing the `way` it goes.
+func sit(seat_: Vector3, way: Vector3, dt: float) -> void:
 	_t += dt
-	global_transform = Transform3D(Basis(Vector3.UP, -across + (PI if goofy else 0.0)), at)
+	global_transform = Transform3D(Basis(Vector3.UP.cross(way), Vector3.UP, way), seat_)
 	_up = Vector3.UP
-	_rig.rotation = Vector3(0, 0, sin(_t * 1.3) * 0.03)
+	_rig.rotation = Vector3.ZERO
 	_rig.position.y = 0.0
-	_crouch = 0.95
-	_lean = -0.25
-	_tuck = 0.0
-	_grab = 0.0
-	_seated = 1.0
-	_twist = 0.0
-	_work = 0.0
+	_seated = true
+	_posed = null
 	_mat.set_shader_parameter("flutter", 0.2)
-	_joints(0.1)
+	_sides.scale.x = -1.0 if goofy else 1.0
+	var j := sat(_t, 1 if not goofy else 0)
+	_top.transform = j.board
+	for i in BONES.size():
+		_bones.set_bone_pose(i, j[BONES[i]])
 
 
 func _joints(busy := 0.0) -> void:
 	_sides.scale.x = -1.0 if goofy else 1.0
-	var j := joints(_crouch, -_lean if goofy else _lean, _tuck, _t, busy, _seated, smoothstep(0.0, 1.0, _grab) * (-1.0 if _heel else 1.0), -_twist if goofy else _twist, _work)
+	var j := joints(_crouch, -_lean if goofy else _lean, _tuck, _t, busy, smoothstep(0.0, 1.0, _grab) * (-1.0 if _heel else 1.0), -_twist if goofy else _twist, _work)
 	for i in BONES.size():
 		_bones.set_bone_pose(i, j[BONES[i]])
 
@@ -426,7 +429,7 @@ func joint(bone: String) -> Vector3:
 ## The whole body from a few numbers: how deep it crouches, its lean (+ over the toes), how far the
 ## board is pulled up in the air, how far a hand has gone to it (`grab`, + the back one, - the front one), and the small unrest of someone balancing at speed (`busy`).
 ## Pushing along the flat (`work`) the legs swing the board to `twist` (rad, + right) and the chest stays where it was, arms out.
-static func joints(crouch: float, lean: float, tuck: float, t := 0.0, busy := 0.0, seated := 0.0, grab := 0.0, twist := 0.0, work := 0.0) -> Dictionary:
+static func joints(crouch: float, lean: float, tuck: float, t := 0.0, busy := 0.0, grab := 0.0, twist := 0.0, work := 0.0) -> Dictionary:
 	var j := {}
 	var c := crouch
 	var toes := clampf(lean, 0.0, 1.0)          # right turn
@@ -434,12 +437,11 @@ static func joints(crouch: float, lean: float, tuck: float, t := 0.0, busy := 0.
 	var sway := (sin(t * 5.3) + 0.6 * sin(t * 8.9 + 1.0)) * busy
 	# hips low; over the toes in a right turn, sat back over the heels in a left one
 	var pelvis := Vector3(0.07 - 0.11 * toes + 0.20 * heels, 0.97 - 0.38 * c - 0.08 * heels, 0.03 - 0.05 * c)
-	pelvis = pelvis.lerp(Vector3(0.44, 0.62, 0.0), seated)      # on the seat, the feet hanging out in front
 	var held := absf(grab)
 	pelvis = pelvis.lerp(Vector3(0.16, 0.50, -0.06 * signf(grab)), held)
 	var away := twist / 0.42                    # -1 .. 1
 	pelvis += Vector3(0.05 * away, 0.0, 0.05 * work - 0.09 * absf(away))
-	var turned := Basis(Vector3.UP, -PI * 0.5 + OPEN * 0.55 * (1.0 - seated) + 0.6 * twist) * Basis.from_euler(Vector3(0.12 + 0.22 * c, 0, 0))
+	var turned := Basis(Vector3.UP, -PI * 0.5 + OPEN * 0.55 + 0.6 * twist) * Basis.from_euler(Vector3(0.12 + 0.22 * c, 0, 0))
 	j.pelvis = Transform3D(turned, pelvis)
 	var names := ["f", "b"]
 	for i in 2:
@@ -454,14 +456,13 @@ static func joints(crouch: float, lean: float, tuck: float, t := 0.0, busy := 0.
 		j["foot_" + names[i]] = Transform3D(toe, foot)
 	# the chest bends forward, more when sitting back, and opens towards the nose
 	var bend := 0.20 + 0.52 * c + 0.38 * heels - 0.12 * toes + 0.10 * tuck + 0.015 * sway
-	bend = lerpf(bend, 0.10, seated)
 	bend = lerpf(bend, 1.12 if grab > 0.0 else 0.72, held)
-	var tb := Basis(Vector3.UP, -PI * 0.5 + OPEN * (1.0 - 0.8 * seated) + 0.22 * heels - 0.15 * toes + 0.02 * sway + 1.45 * twist) * Basis.from_euler(Vector3(bend, 0, 0.02 * sway + 0.38 * grab))
+	var tb := Basis(Vector3.UP, -PI * 0.5 + OPEN + 0.22 * heels - 0.15 * toes + 0.02 * sway + 1.45 * twist) * Basis.from_euler(Vector3(bend, 0, 0.02 * sway + 0.38 * grab))
 	var chest := pelvis + tb * Vector3(0, SPINE, 0)
 	j.torso = Transform3D(tb, pelvis)
 	var neck := chest + tb * Vector3(0, 0.07, 0.015)
 	# eyes down the course, into the turn, level against the lean
-	var hb := Basis.from_euler(Vector3(0.10, -0.22 - 0.35 * lean - 1.2 * seated + twist, -0.35 * lean * (1.0 - seated)))
+	var hb := Basis.from_euler(Vector3(0.10, -0.22 - 0.35 * lean + twist, -0.35 * lean))
 	j.head = Transform3D(hb, neck + Vector3(0, 0.075, 0) + hb * Vector3(0, 0.085, 0.03))
 	for i in 2:
 		var o := 1.0 if i == 0 else -1.0
@@ -480,6 +481,45 @@ static func joints(crouch: float, lean: float, tuck: float, t := 0.0, busy := 0.
 			hand += Vector3(0.05, 0.42, o * 0.12) * held
 		hand = shoulder + (hand - shoulder).limit_length(UPPER_ARM + FOREARM - 0.01)
 		var back := tb * Vector3(o * 0.6, -0.25, -0.8)
+		var elbow := _ik(shoulder, hand, UPPER_ARM, FOREARM, back)
+		j["upper_" + names[i]] = _limb(shoulder, elbow, -back)
+		j["fore_" + names[i]] = _limb(elbow, hand, -back)
+		j["hand_" + names[i]] = Transform3D(j["fore_" + names[i]].basis, hand)
+	return j
+
+
+## The same for someone on a chairlift, with (0, 0, 0) on the seat and z the way it goes: back against the rest, thighs
+## flat, the board hanging from the front foot alone with its nose a little down, the other foot loose beside it, a hand
+## on the chair's side bar (`hold`: 0 the front one, 1 the back one) and the other in the lap.
+static func sat(t: float, hold := 1) -> Dictionary:
+	var j := {}
+	var names := ["f", "b"]
+	var pelvis := Vector3(0, 0.13, 0.12)
+	j.pelvis = Transform3D(Basis.from_euler(Vector3(-0.10, 0, 0)), pelvis)
+	var tb := Basis.from_euler(Vector3(-0.06 + 0.01 * sin(t * 0.9), 0, 0.02 * sin(t * 0.7)))
+	j.torso = Transform3D(tb, pelvis)
+	var chest := pelvis + tb * Vector3(0, SPINE, 0)
+	var hb := Basis.from_euler(Vector3(0.06, 0.25 * sin(t * 0.35), 0))      # having a look round
+	j.head = Transform3D(hb, chest + tb * Vector3(0, 0.145, 0.015) + hb * Vector3(0, 0.085, 0.03))
+	var swing := 0.05 * sin(t * 1.5)
+	for i in 2:
+		var o := 1.0 if i == 0 else -1.0
+		var hip := pelvis + Vector3(o * 0.10, -0.04, 0.0)
+		var ankle := Vector3(o * 0.13, -0.31, 0.50 + swing if i == 0 else 0.42 - 0.6 * swing)
+		var out := Vector3(o * 0.05, 0.9, 1.0)
+		var knee := _ik(hip, ankle, THIGH, SHIN, out)
+		j["thigh_" + names[i]] = _limb(hip, knee, out)
+		j["shin_" + names[i]] = _limb(knee, ankle, out)
+		if i == 0:
+			var turned := Basis(Vector3.UP, 0.75 + swing) * Basis(Vector3.RIGHT, 0.20 + swing)
+			var rest := Transform3D(Basis(Vector3.UP, -PI * 0.5 + FEET[0]), Vector3(0.02, ANKLE_Y, STANCE))
+			j.board = Transform3D(turned, ankle - turned * rest.origin)
+			j.foot_f = j.board * rest
+		else:
+			j.foot_b = Transform3D(Basis(Vector3.UP, -0.15) * Basis(Vector3.RIGHT, 0.25), ankle)
+		var shoulder := chest + tb * Vector3(o * 0.185, -0.035, 0)
+		var hand := Vector3(o * 0.27, 0.42, 0.0) if i == hold else Vector3(o * 0.07, 0.24, 0.27)
+		var back := Vector3(o * 0.6, -0.5, -0.6)
 		var elbow := _ik(shoulder, hand, UPPER_ARM, FOREARM, back)
 		j["upper_" + names[i]] = _limb(shoulder, elbow, -back)
 		j["fore_" + names[i]] = _limb(elbow, hand, -back)

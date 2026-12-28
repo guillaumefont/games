@@ -8,6 +8,18 @@ var g: Game
 var m: Mountain
 
 
+
+## An even slope up towards -z.
+class Climb extends Mountain:
+	var up := 0.0
+	func height(_x: float, z: float) -> float:
+		return -z * up
+	func normal(_x: float, _z: float) -> Vector3:
+		return Vector3(0, 1, up).normalized()
+	func stands(_x: float, _z: float, _r: float) -> Vector3:
+		return Vector3.INF
+
+
 func check(cond: bool, what: String) -> void:
 	print("  ok   " if cond else "  FAIL ", what)
 	fails += 0 if cond else 1
@@ -367,6 +379,19 @@ func _things() -> void:
 			pushes += 1 if s.skated != 0.0 else 0
 		check(jerk < 0.12 and swung > 0.1, "the legs swing the board %.2f rad and it never jumps (%.2f in a step)" % [swung, jerk])
 		check(s.speed > swing[3] and pushes >= 7 and absf(s.dir) < 0.6, "thumb swung %.1f about %.1f on the flat: %.1f m/s in 3 s, %d pushes, %.1f rad off" % [swing[0], swing[1], s.speed, pushes, s.dir])
+	# and up a gentle climb, on their line; not up a real slope
+	var hill := Climb.new()
+	for deg: float in [6.0, 11.0, 17.0]:
+		hill.up = tan(deg_to_rad(deg))
+		var c_ := Rider.new(hill)
+		c_.put(Vector3.ZERO, 0.2, 1.0)
+		c_.scoot = true
+		for i in 480:
+			c_.step(DT, 0.7 * sin(TAU * 1.5 * i * DT))
+		if deg < 15.0:
+			check(c_.pos.y > 4.0 and c_.speed > 3.0 and absf(c_.dir) < 0.9, "pushing up %d degrees: %.0f m higher in 8 s, at %.1f m/s" % [roundi(deg), c_.pos.y, c_.speed])
+		else:
+			check(c_.pos.y < 1.0, "but not up %d degrees" % roundi(deg))
 	s.put(Vector3(m.info.lake[0], 0, m.info.lake[1]), 0.0, 0.0)
 	s.time = 0.0
 	s.scoot = true
@@ -573,6 +598,47 @@ func _game() -> void:
 			and m.stands(here.x, here.y, 3.0) == Vector3.INF, "standing on flat snow at its top")
 		var runs := ro.tops.posts.filter(func(p: Array) -> bool: return p[2].distance_to(r.pos) < 75.0)
 		check(runs.size() > 0 or l.drag, "with %d ways down signed" % runs.size())
+	# from where each lift lets go, and from the end of each run, to every run that leaves from the same flat: with a thumb
+	# that only steers, without being carried off by another lift on the way (Guillaume, 2026-12-28: "Can't get to la
+	# passerelle from the nearby lift")
+	for p: Dictionary in m.info.pistes:
+		var f := ro.tops.flat_at(Vector2(p.line[0][0], p.line[0][1]))
+		if f.is_empty():
+			continue
+		var from := []
+		for l in ro.resort.lifts:
+			if not l.drag and ro.tops._off(f, Vector2(l.top.x, l.top.z)) < 0.0:
+				ro.autoplay = null
+				ro.arrive(l)
+				while ro.state != Roam.RIDE:
+					ro.frame(DT)
+				from.append([l.name, Vector2(ro.rider.pos.x, ro.rider.pos.z), ro.rider.dir])
+		if from.is_empty():                          # by the foot of a lift: out of the runs that end there
+			for o: Dictionary in m.info.pistes:
+				var n: int = o.line.size()
+				if o != p and ro.tops._off(f, Vector2(o.line[-1][0], o.line[-1][1])) < 6.0:
+					from.append([o.name, Vector2(o.line[n - 4][0], o.line[n - 4][1]), atan2(o.line[n - 3][0] - o.line[n - 4][0], o.line[n - 4][1] - o.line[n - 3][1])])
+		var out := 1                                 # the first place clear of the flat
+		while ro.tops._off(f, Vector2(p.line[out][0], p.line[out][1])) < 2.0:
+			out += 1
+		for a: Array in from:
+			ro.state = Roam.RIDE
+			ro.drop(a[1], a[2], 1.0)
+			var way := [[a[1].x, a[1].y]]
+			way.append_array(p.line.slice(maxi(out - 3, 0), out + 12))
+			ro.autoplay = Guide.new(way)
+			ro.autoplay.swing = 0.0
+			t = 0.0
+			var on := false
+			while t < 40.0 and ro.state == Roam.RIDE and not on:
+				ro.step()
+				for q: Array in p.line.slice(out + 2, out + 12):
+					on = on or Vector2(ro.rider.pos.x, ro.rider.pos.z).distance_to(Vector2(q[0], q[1])) < p.half
+				t += DT
+			check(on and t < 26.0, "from %s to %s: %s" % [a[0], p.name, "%.0f s" % t if ro.state == Roam.RIDE else "taken up %s" % ro._lift.name])
+			ro.state = Roam.RIDE
+	ro.autoplay = null
+	ro._cam_mix = 0.0                                # (the camera was on its way over from the last lift)
 	# every run that ends at a lift ends on its foot
 	for p: Dictionary in m.info.pistes:
 		var q := Vector2(p.line[-1][0], p.line[-1][1])

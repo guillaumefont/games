@@ -840,8 +840,8 @@ def main():
 			"clumps": [c_ for c_ in CLUMPS if c_ < s[-1] - 150] if kind == "woods" else [], "line": [[round(float(a), 1), round(float(b), 1)] for a, b in l[::3]]})
 		if kind in ("slalom", "giant"):              # gates from side to side of the way straight down
 			step, wide_ = (27.0, 3.2) if kind == "slalom" else (46.0, 3.6)
-			gates, side_ = [], 1
-			t = 110.0
+			gates, side_ = ([], 1) if kind == "giant" else ([], -1)
+			t = 110.0 if kind == "giant" else 191.0      # the slalom begins where its slope does, after the way off the shoulder
 			while t < s[-1] - 90:
 				i = int(np.searchsorted(s, t))
 				a = way[i]
@@ -984,6 +984,22 @@ def main():
 				high *= smooth(-0.62, -0.38, noise(at, at * 0 + sd * 90, 95, 155)) * area["gorge"]
 				edge_ = p["half"] + 7 + 5 * noise(at, at * 0 + sd * 20, 40, 157)
 				top += high * smooth(edge_, edge_ + 9, dist) * smooth(edge_ + 62, edge_ + 14, dist) * (side == sd) * smooth(4, 10, room)
+
+	# a knob of rock by itself on an even slope looks like a boulder somebody left there: gone, back into the hill. Rock
+	# belongs to the mountain's own faces (Guillaume, 2026-12-28)
+	for again in range(2):
+		gz, gx = np.gradient(top, P.CELL)
+		steep = np.hypot(gx, gz)
+		rock = (np.maximum(smooth(0.55, 0.12, depth) * smooth(0.55, 0.85, steep), smooth(1.02, 1.36, steep)) > 0.35) & (built < 0.5)
+		lab, n = nd.label(nd.binary_dilation(rock, iterations=2))
+		each = np.arange(1, n + 1)
+		size = nd.sum(rock, lab, each) * P.CELL ** 2
+		hill = nd.mean(nd.gaussian_filter(steep, 10), lab, each)
+		alone = np.isin(lab, each[(size < 1100) & (hill < 0.68)])
+		k = nd.gaussian_filter(nd.binary_dilation(alone, iterations=5).astype(float), 3) * smooth(0.6, 0.0, nd.gaussian_filter(built, 2))
+		top = top * (1 - k) + nd.gaussian_filter(top, 9) * k
+		depth = np.maximum(depth, 1.2 * smooth(0.3, 0.8, k))
+		print("knobs of rock smoothed", int(((size < 1100) & (hill < 0.68)).sum()))
 
 	# --- what the ground is
 	gz, gx = np.gradient(top, P.CELL)

@@ -13,7 +13,7 @@ const LONG := {"blue": 1250.0, "red": 1200.0, "black": 1200.0}      # m of a run
 const GOLD := Color("f3bf3a")
 const MEDALS := [Color("f3bf3a"), Color("c7d0d8"), Color("c98a55")]
 const NAMES := ["Gold", "Silver", "Bronze"]
-const GATES_ := [Color("f2a81d"), Color("149c8f")]      # a slalom's pennants, in turn
+const GATES_ := [Color("d9252b"), Color("1b57c9")]      # the gates, in turn
 const COLORS := {"blue": Color("2f6fe0"), "red": Color("e0453a"), "black": Color("1d2026"), "gold": Color("e58a1a"), "white": Color("7b4fd0")}
 ## Gold, silver and bronze: seconds for a run, metres or points for the others. From `tools/roam_balance.gd`.
 const MARKS := {
@@ -29,7 +29,7 @@ const MARKS := {
 	"Le Hameau": [46.5, 51.5, 66.5],
 	"La Forêt Blanche": [55.5, 61.5, 80.0],
 	"Le Ruisseau": [56.0, 62.0, 80.5],
-	"Le Bois Roux": [52.5, 58.5, 76.0],
+	"Le Bois Roux": [52.5, 58.5, 75.5],
 	"Les Tables": [56.0, 62.0, 80.5],
 	"La Traverse": [40.0, 44.5, 58.0],
 	"La Passerelle": [17.5, 19.5, 25.5],
@@ -87,7 +87,7 @@ var passed := 0                       # +1 or -1 in the step a gate was made or 
 var gaps: Array[float] = []           # against the best, at each gate so far: minus is ahead
 var nets: Array[PackedVector2Array] = []      # along the outside of slalom turns
 var _splits := []
-var _next: Node3D                     # arrows on the snow through the gate that comes next
+var _next: MeshInstance3D             # the glow on the snow across the gate that comes next
 var _guide: Guide
 var _arch: Node3D
 var _last := Vector3.ZERO
@@ -100,7 +100,7 @@ func setup(m: Mountain) -> void:
 			_run(p, 70.0, p.name)
 			_run(p, 70.0 + LONG[p.color] + 60.0, p.name + LOW)
 		elif MARKS.has(p.name):
-			_run(p, 70.0, p.name)
+			_run(p, 158.0 if p.kind == "slalom" else 70.0, p.name)      # where the slalom's slope begins
 	var air: Dictionary = m.info.big_air
 	var a := Vector2(air.line[0][0], air.line[0][1])
 	_add("Big Air", AIR, "gold", a + Vector2(0, 8), Vector2(0, -1), "One jump, for distance")
@@ -117,13 +117,9 @@ func setup(m: Mountain) -> void:
 			_watchers(one)
 	_bend_nets()
 	_lip_flags()
-	_next = Node3D.new()
-	for i in 3:
-		var mi := MeshInstance3D.new()
-		mi.mesh = _arrow()
-		mi.material_override = _light(i)
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_next.add_child(mi)
+	_next = MeshInstance3D.new()
+	_next.material_override = _glass()
+	_next.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_next.visible = false
 	add_child(_next)
 	_arch = _finish_arch()
@@ -152,15 +148,15 @@ func _run(p: Dictionary, from: float, name_: String) -> void:
 			for j in c.line.size():
 				k = j if c.line[j].distance_to(last) < c.line[k].distance_to(last) else k
 			c.line = c.line.slice(0, k + 4)
-		c.half = 3.4 if p.kind == "slalom" else 6.0
-		_poles(c)
+		c.half = 4.2 if p.kind == "slalom" else 6.0
+		_panels(c)
 	else:
 		c.line = c.line.slice(0, int(LONG[p.color] / 12.0))
 		c.half = p.half * 1.2
 		for k in range(EVERY, c.line.size() - 4, EVERY):
 			var way := (c.line[k + 1] - c.line[k - 1]).normalized()
 			c.gates.append([c.line[k].x, c.line[k].y, way.x, way.y])
-		_posts(c)
+		_panels(c)
 	_ends(c)
 
 
@@ -266,19 +262,48 @@ func lost() -> bool:
 	return away > LOST_FOR
 
 
-## Marks the gate that comes next.
+## Marks the gate that comes next: a glow in its colour from post to post, strongest on the snow and gone by the height of
+## the posts (Guillaume, 2026-12-28: no screen, "a gradient from the floor that fades away when it goes up"). It is gone
+## when they come through it.
 func _point() -> void:
 	_next.visible = gate < on.gates.size()
-	if _next.visible:
-		var g: Array = on.gates[gate]
-		_next.transform = Transform3D(Basis(Vector3.UP, atan2(-g[2], -g[3])), mountain.on(g[0], g[1]))
-		# they lie on the snow, one after the other through the gate
-		var way := Vector3(g[2], 0, g[3])
-		for i in 3:
-			var at := mountain.on(g[0], g[1]) + way * (i * 2.1 - 2.6)
-			var n := mountain.normal(at.x, at.z)
-			var fwd := (way - n * way.dot(n)).normalized()
-			_next.get_child(i).global_transform = Transform3D(Basis(fwd.cross(n), n, -fwd), mountain.on(at.x, at.z) + n * 0.10)
+	if not _next.visible:
+		return
+	var g: Array = on.gates[gate]
+	var out := Vector2(-g[3], g[2])
+	var tall := 1.9 if on.half < 7.0 else 2.4
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	const N := 14
+	for i in N + 1:
+		var x := lerpf(-on.half, on.half, float(i) / N)
+		var p := mountain.on(g[0] + out.x * x, g[1] + out.y * x)
+		for y: float in [0.0, 1.0]:
+			st.set_uv(Vector2(float(i) / N, y))
+			st.add_vertex(p + Vector3(0, tall * y, 0))
+	for i in N:
+		for k in [0, 1, 2, 1, 3, 2]:
+			st.add_index(i * 2 + k)
+	_next.mesh = st.commit()
+	(_next.material_override as ShaderMaterial).set_shader_parameter("color", GATES_[gate % 2])
+
+
+static func _glass() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = Shader.new()
+	m.shader.code = """
+shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
+uniform vec3 color : source_color;
+varying float far;
+void vertex() { far = length((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz); }
+void fragment() {
+	float up = 1.0 - UV.y;
+	ALBEDO = color;
+	ALPHA = 0.85 * up * up * (0.92 + 0.08 * sin(TIME * 4.0)) * smoothstep(5.0, 16.0, far);
+}
+"""
+	return m
 
 
 ## 0 .. 1 of the way down.
@@ -328,102 +353,63 @@ func unpack(d: Dictionary) -> void:
 
 # --- to look at
 
-## A slalom's gates: two bent larch poles with a string of pennants between them, over the rider's head. Amber and
-## teal in turn. (Guillaume, 2026-12-27: keep the principle, but gates of our own.)
-func _poles(c: One) -> void:
-	var tall := 4.3
-	var sag := 0.75
-	var wood := Color("9c6b3f")
+## Gates as they stand on a race: at each side two poles that give way on a joint at the snow, with a cloth stretched
+## between them, red and blue in turn (Guillaume, 2026-12-28: "realistic ones"). On the slaloms the snowboarders' kind: a
+## short pole on the side of the course, a tall one outside it, the cloth a triangle that leaves room to lean over. On the
+## other runs the kind of the fast races: two tall ones and a broad banner, on either side of the run.
+func _panels(c: One) -> void:
+	var slalom := c.half < 7.0
 	for k in 2:
 		var color: Color = GATES_[k]
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var flags := SurfaceTool.new()
-		flags.begin(Mesh.PRIMITIVE_TRIANGLES)
-		for s: float in [-1.0, 1.0]:
-			var last := Vector3(s * c.half, -0.4, 0)
-			for i in 5:                            # leaning out a little, drawn in at the top by the string
-				var t := (i + 1) / 5.0
-				var p := Vector3(s * (c.half + 0.42 * sin(t * PI * 0.8)), lerpf(-0.4, tall, t), 0)
-				Crowd._bone(st, last, p, 0.075 - 0.007 * i, 0.068 - 0.007 * i, color if i in [1, 2] else wood)
-				last = p
-			Crowd._bone(st, last, last + Vector3(0, 0.22, 0), 0.13, 0.10, color)
-		var top := c.half + 0.42 * sin(PI * 0.8)
-		var line := func(x: float) -> Vector3: return Vector3(x, tall - 0.1 - sag * (1.0 - (x / top) * (x / top)), 0)
-		var n := int(top * 2.0 / 0.62)
-		for i in n:
-			var a: Vector3 = line.call(lerpf(-top, top, float(i) / n))
-			var b: Vector3 = line.call(lerpf(-top, top, (i + 1.0) / n))
-			Crowd._bone(st, a, b, 0.018, 0.018, Color("f4efe2"))
-			var mid := (a + b) * 0.5
-			for v: Array in [[a.lerp(b, 0.08), 0.0], [a.lerp(b, 0.92), 0.0], [mid - Vector3(0, 0.78, 0), 1.0]]:
-				flags.set_color(color if i % 2 == 0 else Color("fff6df"))
-				flags.set_uv(Vector2(i * 0.7, v[1]))
-				flags.set_normal(Vector3.BACK)
-				flags.add_vertex(v[0])
-		for part: Array in [[st, null], [flags, _flutter()]]:
-			var mm := MultiMesh.new()
-			mm.transform_format = MultiMesh.TRANSFORM_3D
-			mm.mesh = part[0].commit()
-			mm.instance_count = (c.gates.size() + 1 - k) / 2
-			for i in mm.instance_count:
-				var g: Array = c.gates[i * 2 + k]
-				mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, atan2(-g[2], -g[3])), mountain.on(g[0], g[1])))
-			var mi := MultiMeshInstance3D.new()
-			mi.multimesh = mm
-			mi.material_override = part[1]
-			if part[1] == null:
-				var m := Resort._painted()
-				m.emission_enabled = true
-				m.emission = color
-				m.emission_energy_multiplier = 0.12
-				mi.material_override = m
-			add_child(mi)
-
-
-## The gates of a run: a tall feather flag on either side of it, amber and teal in turn.
-func _posts(c: One) -> void:
-	for k in 2:
-		var color: Color = GATES_[k]
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var cloth := SurfaceTool.new()
+		cloth.begin(Mesh.PRIMITIVE_TRIANGLES)
 		for i in range(k, c.gates.size(), 2):
 			var g: Array = c.gates[i]
 			var out := Vector2(-g[3], g[2])
+			var turn := Basis(Vector3.UP, atan2(-g[2], -g[3]))
 			for s: float in [-1.0, 1.0]:
-				var p := mountain.on(g[0] + out.x * s * c.half, g[1] + out.y * s * c.half)
-				Resort.box(st, p + Vector3(0, 2.4, 0), Vector3(0.13, 5.8, 0.13), Color("f4efe2"))
-				_feather(st, Transform3D(Basis(Vector3.UP, atan2(-g[2], -g[3])).scaled(Vector3(1.25, 1.15, 1.25)), p + Vector3(0, 0.9, 0)), color)
-		var mi := MeshInstance3D.new()
-		mi.mesh = st.commit()
-		var m := Resort._painted()
-		m.emission_enabled = true
-		m.emission = color
-		m.emission_energy_multiplier = 0.25
-		mi.material_override = m
-		add_child(mi)
+				var wide := 1.05 if slalom else 1.9
+				var tall := 1.95 if slalom else 2.5
+				var feet := []
+				for q: float in [0.0, wide]:
+					feet.append(mountain.on(g[0] + out.x * s * (c.half + q), g[1] + out.y * s * (c.half + q)))
+				for n in 2:
+					var high := 0.62 if slalom and n == 0 else tall
+					Crowd._bone(st, feet[n] - Vector3(0, 0.3, 0), feet[n] + Vector3(0, 0.14, 0), 0.045, 0.045, Color("23272e"))
+					Crowd._bone(st, feet[n] + Vector3(0, 0.14, 0), feet[n] + Vector3(0, high, 0), 0.036, 0.032, color)
+				# the cloth's corners: by the inner pole below and above, by the outer one above and below
+				var low := 0.42 if slalom else 0.95
+				var at := [feet[0] + Vector3(0, low, 0), feet[0] + Vector3(0, 0.58 if slalom else tall - 0.12, 0),
+					feet[1] + Vector3(0, tall - 0.08 if slalom else tall - 0.12, 0), feet[1] + Vector3(0, low, 0)]
+				_cloth(cloth, at, turn * Vector3.BACK, s > 0.0, color, Color("f7f5f0"))
+		for part: Array in [[st, 0.12], [cloth, 0.30]]:
+			var mi := MeshInstance3D.new()
+			mi.mesh = part[0].commit()
+			var m := Resort._painted()
+			m.cull_mode = BaseMaterial3D.CULL_DISABLED
+			m.emission_enabled = true
+			m.emission = color
+			m.emission_energy_multiplier = part[1]        # the sun comes through it
+			mi.material_override = m
+			add_child(mi)
 
 
-## Cloth in the wind: the free corner of each pennant swings.
-static func _flutter() -> ShaderMaterial:
-	var m := ShaderMaterial.new()
-	m.shader = Shader.new()
-	m.shader.code = """
-shader_type spatial;
-render_mode cull_disabled;
-void vertex() {
-	float t = TIME * 5.0 + UV.x * 2.3 + MODEL_MATRIX[3].x;
-	VERTEX.z += UV.y * (0.22 + 0.20 * sin(t) + 0.08 * sin(t * 2.7));
-	VERTEX.y += UV.y * 0.05 * sin(t * 1.7);
-}
-void fragment() {
-	ALBEDO = COLOR.rgb;
-	ROUGHNESS = 0.9;
-	SPECULAR = 0.1;
-	EMISSION = COLOR.rgb * 0.55;           // the sun comes through it
-}
-"""
-	return m
+## A stretched cloth between four corners (inner low, inner high, outer high, outer low), a white band across it, and
+## bellied a little by the wind.
+static func _cloth(st: SurfaceTool, at: Array, back: Vector3, right: bool, color: Color, band: Color) -> void:
+	const N := 6
+	const M := 6
+	var place := func(u: float, v: float) -> Vector3:
+		return at[0].lerp(at[3], u).lerp(at[1].lerp(at[2], u), v) + back * (0.16 * sin(u * PI) * sin(v * PI))
+	for i in N:
+		for j in M:
+			st.set_color(band if j == M / 2 else color)
+			st.set_normal(back)
+			var q := [place.call(float(i) / N, float(j) / M), place.call((i + 1.0) / N, float(j) / M), place.call((i + 1.0) / N, (j + 1.0) / M), place.call(float(i) / N, (j + 1.0) / M)]
+			for n in [0, 1, 2, 0, 2, 3] if right else [0, 2, 1, 0, 3, 2]:
+				st.add_vertex(q[n])
 
 
 ## People along the outside of a slalom, thicker towards the finish, and round the finish itself.
@@ -502,35 +488,6 @@ func _watchers(c: One) -> void:
 				if mountain.stands(p.x, p.y, 0.6) == Vector3.INF and mountain.ground(p.x, p.y).b < 0.6:
 					at.append([mountain.on(p.x, p.y), Vector3(-out.x, 0, -out.y) - Vector3(way.x, 0, way.y) * 0.6, rng.randi() % 6])
 	add_child(Crowd.standing(at, 1.0))
-
-
-## A chevron to lie on the snow, pointing to -z.
-static func _arrow() -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for s: float in [-1.0, 1.0]:
-		var p := [Vector3(0, 0, -0.75), Vector3(s * 1.5, 0, 0.35), Vector3(s * 1.5, 0, 0.85), Vector3(0, 0, -0.25)]
-		for i: int in [0, 1, 2, 0, 2, 3]:
-			st.set_normal(Vector3.UP)
-			st.add_vertex(p[i])
-	return st.commit()
-
-
-## The light they are drawn in, running through the gate from the first to the third.
-static func _light(i: int) -> ShaderMaterial:
-	var m := ShaderMaterial.new()
-	m.shader = Shader.new()
-	m.shader.code = """
-shader_type spatial;
-render_mode unshaded, cull_disabled, shadows_disabled;
-uniform float turn;
-void fragment() {
-	ALBEDO = vec3(1.0, 0.40, 0.07);
-	ALPHA = 0.30 + 0.55 * pow(0.5 + 0.5 * cos(TIME * 6.0 - turn * 1.3), 2.0);
-}
-"""
-	m.set_shader_parameter("turn", float(i))
-	return m
 
 
 ## A tall feather flag, bent by the wind.

@@ -473,7 +473,7 @@ func again(c: Challenges.One) -> void:
 
 # --- lifts
 
-## In under the station's roof, where the next chair with a free seat comes along just as they get there. What goes on
+## In under the station's roof, where the next empty chair comes along just as they get there. What goes on
 ## in there nobody sees: they come out on the chair (Guillaume, 2026-12-28: no neat animation of sitting down).
 func board(l: Resort.Lift) -> void:
 	state = LIFT
@@ -488,7 +488,7 @@ func board(l: Resort.Lift) -> void:
 	_glide(at, Vector2(sin(rider.dir), -cos(rider.dir)), Vector2(to.x, to.z), Vector2(l.way().x, l.way().z), rider.speed, 0.9)
 	var soon := _path_s + 0.5
 	_chair = ceili((Resort.LOAD - soon * 2.5 - l.gone) / l.gap())
-	while l.taken(_chair) not in [-1, 1] or l.drag and l.taken(_chair) >= 0 or Resort.LOAD - l.gone - _chair * l.gap() < soon * 2.5:
+	while l.taken(_chair) >= 0 or Resort.LOAD - l.gone - _chair * l.gap() < soon * 2.5:
 		_chair -= 1
 	_chair_far = Resort.LOAD - _chair_at()
 	_chair_in = soon
@@ -632,9 +632,7 @@ func _seat() -> Vector3:
 	var p := _lift.at(clampf(_chair_at() - (Resort.TOW if _lift.drag else 0.0), 0.0, _lift.length)) + _lift.across * _lift.wide()
 	if _lift.drag:
 		return mountain.on(p.x, p.z)
-	var with := _lift.taken(_chair)
-	var place := posmod(1 - with, 4) if with >= 0 else 0      # the side the camera is on, where it can be
-	return p - _lift.across * (-0.78 + 0.52 * place)
+	return p + _lift.across * 0.76           # by the side bar, on the side the camera is on
 
 
 ## The camera goes over from how it looks now to how it is about to.
@@ -775,12 +773,14 @@ func draw_frame(dt: float) -> void:
 			game.snow.press(rider)
 		else:
 			at = _seat()
-			body.sit(at - Vector3(0, 3.14, 0) + _lift.way() * 0.58, atan2(_lift.across.z, _lift.across.x), dt)
+			body.sit(at - Vector3(0, 2.66, 0), _lift.way(), dt)
 			rider.pos = Vector3(at.x, at.y - 3.12, at.z)
 	_own.visible = state == LIFT and not _lift.drag and _boarding in [UP, RISE]
+	resort.without = Vector3(0, -9999, 0)
 	if _own.visible:
 		var way := _lift.way()
 		_own.transform = Transform3D(Basis(Vector3.UP.cross(way), Vector3.UP, way), _lift.at(_chair_at()) + _lift.across * _lift.wide())
+		resort.without = _own.position
 	for i in FRIENDS:
 		var b := friend_bodies[i]
 		var f := friends[i]

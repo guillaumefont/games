@@ -15,7 +15,7 @@ to get on edge).
 - Orange pennants mark kickers: ride over for a small air, lift your thumb on the lip for a big one.
 - The runs go fast and nearly straight down, in quick bends one after another, round trees that stand in them. On the reds and blacks, miss a bend and you are down.
 - Runs go down to the lifts. Ride into one and it takes you up; tap to skip the ride. At the top you choose among the runs that
-  leave from there. On the flat, swing your thumb from side to side to push yourself along.
+  leave from there. On the flat, swing your thumb from side to side to push yourself along, or up a gentle climb.
 - MAP shows the mountain from across the valley: tap a place to put a marker there, then find your way to it by runs and lifts.
 - Riding between two flags starts a challenge: a timed race with gates on every run, Big Air and Snowpark, for bronze, silver
   and gold.

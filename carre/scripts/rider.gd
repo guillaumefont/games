@@ -58,6 +58,7 @@ const SKID := 0.62                    # rad a board drifts at most: a full thumb
 const PUSH := 1.5                     # m/s that the thumb's way from the middle to one side gives where it is flat
 const PUSH_HARD := 9.0                # and the most of it in a second
 const PUSH_MAX := 12.0                # it gives nothing any more from here (m/s)
+const PUSH_UP := 5.5                  # up a climb of 12 degrees from here
 const WAG := 0.42                    # how far the legs swing the board either way while pushing (rad)
 const STROKE := 0.30                  # a swing of the thumb this long, and back, is a push to see and to hear
 
@@ -122,6 +123,7 @@ var _rail_from := 0.0
 var sway := 0.0                       # where the legs have swung the board, -1 left .. 1 right, following the thumb
 var work := 0.0                       # and how much of that movement there is, 0 .. 1
 var pushing := 0.0                    # 1 while the thumb swings to push along, dying away after it
+var _climbing := 0.0                  # how much the pushing legs keep the hill from turning the board, 0 .. 1
 var _thumb := 0.0                     # where it was a step ago, and how far down
 var _pull := 0.0
 var _turned := 0.0                    # where it last turned back, and which way it goes
@@ -260,7 +262,7 @@ func _ride(dt: float) -> void:
 	var tip := absf(edge)
 	# deep snow turns the board on its whole base: rounder, slower arcs that never quite let go
 	var want := signf(edge) * tip * (0.3 + 0.7 * tip) / lerpf(TIGHT, 9.5, soft) * v * v
-	var gravity := pull.dot(right)
+	var gravity := pull.dot(right) * (1.0 - _climbing)
 	var ask := want - gravity * lerpf(0.4, 1.0, tip)
 	var hold := HOLD * clampf(load, 0.25, 2.2) * (1.0 - 0.18 * soft) * (1.0 - 0.52 * snow.a) * (1.0 - 0.5 * snow.r)
 	side = clampf(ask, -hold, hold)
@@ -271,7 +273,7 @@ func _ride(dt: float) -> void:
 	# come to a stop looking up or across the hill: the nose swings down it again, whatever the thumb does
 	var hill := Vector2(n.x, n.z).length()
 	if speed < 2.5 and hill > 0.04:
-		dir = lerp_angle(dir, atan2(n.x, -n.z), minf(3.0 * smoothstep(2.5, 0.5, speed) * smoothstep(0.04, 0.15, hill) * dt, 1.0))
+		dir = lerp_angle(dir, atan2(n.x, -n.z), minf(3.0 * smoothstep(2.5, 0.5, speed) * smoothstep(0.04, 0.15, hill) * dt, 1.0) * (1.0 - _climbing))
 
 	var a := pull.dot(fwd)
 	var c := AIR - (TUCK if tip < 0.15 else 0.0)
@@ -513,7 +515,12 @@ func _fly(dt: float) -> void:
 ## down and let up again does the same. Meanwhile the board wriggles but goes where the middle of the swing points.
 ## Gives back what there is to steer with.
 func _push(steer: float, dt: float) -> float:
-	var flat := smoothstep(0.962, 0.984, _normal.y) * (1.0 - smoothstep(PUSH_MAX - 4.0, PUSH_MAX, speed))
+	# up a gentle climb as well, slower the steeper it is, and the legs that push also keep the board on its way there: the
+	# hill does not turn it round (Guillaume, 2026-12-28: it "should also allow to go slightly up")
+	var rise := _along(dir, _normal).y
+	var most := lerpf(PUSH_MAX, PUSH_UP, smoothstep(0.03, 0.20, rise))
+	var flat := smoothstep(0.962, 0.984, _normal.y) * (1.0 - smoothstep(most * 0.667, most, speed))
+	_climbing = smoothstep(0.05, 0.5, pushing) * smoothstep(0.962, 0.980, _normal.y) * smoothstep(-0.05, 0.02, rise)
 	var went := absf(steer - _thumb) + 0.6 * absf(press - _pull)
 	var way := signf(steer - _thumb)
 	_even = lerpf(_even, steer, 1.0 - exp(-2.0 * dt))

@@ -46,6 +46,7 @@ class Lift:
 
 var mountain: Mountain
 var lifts: Array[Lift] = []
+var without := Vector3(0, -9999, 0)      # where the rider's own chair is
 var _steel := _plain(Color("5b6672"), 0.5)
 
 
@@ -108,7 +109,7 @@ func _lift(d: Dictionary, chair: Mesh) -> void:
 		for more: float in [0.0, 4.0, 8.0]:            # taller and further before one that stands in the way
 			for i in range(mini(last + most + int(more), n), last, -1):
 				var p := l.bottom + flat * float(i) / n
-				var b := mountain.on(p.x, p.z) + Vector3(0, head if i == n else high + more, 0)
+				var b := mountain.on(p.x, p.z) + Vector3(0, head + (0.0 if l.drag else 0.2) if i == n else high + more, 0)
 				var over := minf(_over(heads[-1], b, l, 3.4 if l.drag else 5.5), 0.0)
 				if i < n and not l.drag and mountain.ground(p.x, p.z).b > 0.2:
 					over -= 3.5
@@ -265,11 +266,13 @@ shader_type spatial;
 render_mode cull_disabled;
 uniform float along;           // m gone since the last gap
 uniform float gap;
+uniform vec3 without;          // the chair the rider is on: `Roam` draws that one
 void vertex() {
 	// custom: how far to the place one gap on, and how much the way there bends up at its middle
 	float k = along / gap;
 	vec3 go = INSTANCE_CUSTOM.xyz * k + vec3(0.0, INSTANCE_CUSTOM.w * (1.0 - abs(2.0 * k - 1.0)), 0.0);
 	VERTEX += transpose(mat3(MODEL_MATRIX)) * go;
+	if (distance(MODEL_MATRIX[3].xyz + go, without) < 4.0) VERTEX = vec3(0.0);
 }
 void fragment() {
 	ALBEDO = COLOR.rgb;
@@ -349,6 +352,7 @@ func tick(dt: float, eye: Vector3) -> void:
 				node.visible = now
 			if now:
 				mat.set_shader_parameter("along", fposmod(gone, gap))
+				mat.set_shader_parameter("without", without)
 
 
 ## A drag lift's bar on its spring, hanging from (0, 0, 0); `pulled` it reaches down and back to somebody.
