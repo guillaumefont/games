@@ -272,20 +272,25 @@ func _point() -> void:
 		return
 	var g: Array = on.gates[gate]
 	var out := Vector2(-g[3], g[2])
-	var tall := 1.9 if on.half < 7.0 else 2.4
+	var slalom := on.half < 7.0
+	var wide: float = SIDE[0] if slalom else SIDE[1]
+	# [m aside, height]: up the outer pole, down the edge of the flag to the inner one, across, and the same again, so that
+	# nothing glows outside the gate's own outline
+	var flag := [[on.half + wide + 0.03, 1.90 if slalom else 2.42], [on.half - 0.03, 0.60 if slalom else 2.42]]
+	var mid := 1.1 if slalom else 2.42
+	const N := 14
+	var parts := [[[-flag[0][0], flag[0][1]], [-flag[1][0], flag[1][1]]], [], [flag[1], flag[0]]]
+	for i in N + 1:
+		parts[1].append([lerpf(-on.half, on.half, float(i) / N), mid])
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	const N := 18
-	var wide: float = on.half + (SIDE[0] if on.half < 7.0 else SIDE[1]) + 0.35      # posts and flags too: the whole gate lights up
-	for i in N + 1:
-		var x := lerpf(-wide, wide, float(i) / N)
-		var p := mountain.on(g[0] + out.x * x - g[2] * 0.3, g[1] + out.y * x - g[3] * 0.3)      # just before it, so that it lies over them
-		for y: float in [0.0, 1.0]:
-			st.set_uv(Vector2(float(i) / N, y))
-			st.add_vertex(p + Vector3(0, tall * y, 0))
-	for i in N:
-		for k in [0, 1, 2, 1, 3, 2]:
-			st.add_index(i * 2 + k)
+	for part: Array in parts:
+		for i in part.size() - 1:
+			for k: Array in [[i, 0.0], [i, 1.0], [i + 1, 0.0], [i, 1.0], [i + 1, 1.0], [i + 1, 0.0]]:
+				var high: float = part[k[0]][1]
+				var p := mountain.on(g[0] + out.x * part[k[0]][0], g[1] + out.y * part[k[0]][0])
+				st.set_uv(Vector2(high * k[1], high))
+				st.add_vertex(p + Vector3(0, high * k[1], 0))
 	_next.mesh = st.commit()
 	(_next.material_override as ShaderMaterial).set_shader_parameter("color", GATES_[gate % 2])
 
@@ -298,12 +303,16 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
 uniform vec3 color : source_color;
 varying float far;
-void vertex() { far = length((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz); }
+void vertex() {
+	vec3 at = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	far = length(at);
+	// in the same place of the picture but a little nearer, so that it lies over the poles and the cloth
+	POSITION = PROJECTION_MATRIX * vec4(at * (1.0 - min(0.6 / far, 0.5)), 1.0);
+}
 void fragment() {
-	float up = 1.0 - UV.y;
+	float up = clamp(1.0 - UV.x / UV.y, 0.0, 1.0);          // height over the snow, and of the glow here
 	ALBEDO = color;
-	float side = smoothstep(0.0, 0.02, UV.x) * smoothstep(1.0, 0.98, UV.x);
-	ALPHA = 0.85 * up * up * side * (0.92 + 0.08 * sin(TIME * 4.0)) * smoothstep(5.0, 16.0, far);
+	ALPHA = 0.85 * up * up * (0.92 + 0.08 * sin(TIME * 4.0)) * smoothstep(5.0, 16.0, far);
 }
 """
 	return m
@@ -387,7 +396,7 @@ func _panels(c: One) -> void:
 				var at := [feet[0] + Vector3(0, low, 0), feet[0] + Vector3(0, 0.58 if slalom else tall - 0.12, 0),
 					feet[1] + Vector3(0, tall - 0.08 if slalom else tall - 0.12, 0), feet[1] + Vector3(0, low, 0)]
 				_cloth(cloth, at, turn * Vector3.BACK, s > 0.0, color, Color("f7f5f0"))
-		for part: Array in [[st, 0.12], [cloth, 0.30]]:
+		for part: Array in [[st, 0.25], [cloth, 0.50]]:
 			var mi := MeshInstance3D.new()
 			mi.mesh = part[0].commit()
 			var m := Resort._painted()
