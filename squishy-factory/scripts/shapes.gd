@@ -2,7 +2,7 @@ class_name Shapes
 extends RefCounted
 ## The shapes: a point of the surface for each direction, and the meshes made from them.
 
-const FLOOR := {"bowl": -.44, "jar": -.72, "dum": -.46, "mini": -.5}
+const FLOOR := {"bowl": -.44, "jar": -.72, "dum": -.46, "mini": -.5, "cat": -.68, "pat": -.5, "star": -.86}
 const ROWS := 60
 static var _mesh := {}
 static var _tri := {}
@@ -32,6 +32,19 @@ static func point(kind: String, d: Vector3) -> Vector3:
 			p.y += crest * (.24 + .05 * cos(p.x * 15))
 			p.z += crest * .07 * sin(p.x * 15)
 			return Vector3(p.x, maxf(p.y, FLOOR.dum), p.z)
+		"cat":
+			var p := d * _ell(d, 1.14, .84, .92, 2.2)
+			var ear := maxf(0, Vector3(absf(d.x), d.y, d.z).dot(Vector3(.62, .78, .05).normalized()))
+			p += Vector3(signf(d.x) * .3, .95, 0) * .42 * pow(smoothstep(.88, 1.0, ear), 1.5)
+			return Vector3(p.x, maxf(p.y, FLOOR.cat), p.z)
+		"pat":
+			var p := d * _ell(d, 1.28, .62, .84, 5)
+			return Vector3(p.x, maxf(p.y, FLOOR.pat), p.z)
+		"star":
+			var a := atan2(d.y, d.x) - PI / 2
+			var r := .92 * (1 + .27 * cos(a * 5))
+			var p := d * _ell(Vector3(Vector2(d.x, d.y).length(), 0, d.z), r, 1, .56, 2.3)
+			return Vector3(p.x, maxf(p.y, FLOOR.star), p.z)
 		_:
 			var p := d * _ell(d, .98, .8, .98, 2)
 			var f := 1 + .08 * cos(atan2(p.z, p.x) * 11 + d.y * 4) * smoothstep(.05, .8, d.y)
@@ -158,7 +171,7 @@ static func wax_arrays(kind: String) -> Array:
 
 ## Cutting takes a moment: the game calls this from a worker thread at the start.
 static func warm_wax() -> void:
-	for k in ["dum", "mini"]:
+	for k in FLOOR.keys().filter(func(k): return k not in ["bowl", "jar"]):
 		var w := wax_arrays(k)
 		(func(): _keep_wax(k, w)).call_deferred()
 

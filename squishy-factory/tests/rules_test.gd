@@ -20,6 +20,8 @@ func _ids(o: Dictionary) -> Array:
 		if o.skin.clear: a.append("skinclear")
 		if o.strass: a.append("strass")
 		if o.wax: a.append("wax")
+		if o.charm: a.append(o.charm)
+	a.erase("foam")
 	return a
 
 
@@ -43,6 +45,8 @@ func _initialize() -> void:
 				var s := Rules.spec_of(o)
 				check(Rules.matches(s, o), "the picture of an order matches it")
 				check(Rules.words(o).size() > 0, "words")
+				if o.type in Rules.FOAMS:
+					check(o.fill.color == o.skin.color and not o.skin.clear and not o.fill.glitter, "foam has one colour and no bits")
 				s.fill.beads = not s.fill.beads
 				check(not Rules.matches(s, o), "beads added or left out are noticed")
 				sum += Rules.extras(o)
@@ -50,7 +54,7 @@ func _initialize() -> void:
 		means.append(sum / count)
 		check(Rules.won_by(n + 1).size() > 0, "rush %d gives something" % (n + 1))
 	print("  options per order: ", means.map(func(m): return snappedf(m, .1)))
-	check(means[0] == 0.0 and means[4] > means[1] and means[9] > means[5] and means[9] > 3.5, "orders get richer")
+	check(means[0] == 0.0 and means[4] > means[1] and means[9] > means[5] and means[14] > means[10] and means[14] > 3.5, "orders get richer")
 	var pot := {"type": "pot", "fill": {"base": "glossy", "color": "rose", "glitter": false, "beads": false}}
 	check(is_equal_approx(Rules.care(pot), 1), "care of a perfect pot")
 	check(Rules.fill_score(Rules.FILL) == 1.0 and Rules.fill_score(.2) == 0.0, "filling score")

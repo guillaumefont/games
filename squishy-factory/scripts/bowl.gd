@@ -31,7 +31,7 @@ func _init() -> void:
 	position = Vector3(Stage.X.bowl, .66, 0)
 	soft.rise = .5
 	add_child(marble)
-	_thread = Looks.node(Stage._cylinder(1, 1, 1, 16), null)
+	_thread = Looks.node(Stage._cylinder(1.3, .85, 1, 20), null)
 	_thread.visible = false
 	add_child(_thread)
 

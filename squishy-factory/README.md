@@ -1,8 +1,8 @@
 # Squishy Factory
 
-A squishy-making game: make slime, sell it in a pot or use it to fill dumplings, and squeeze everything. French text.
+A squishy-making game: make slime, sell it in a pot or use it to fill dumplings, mould foam squishies, and squeeze everything. French text.
 
-The factory is seen from above: a hall with workshops around it (slime, colours, mixing, glitter, charms, dumplings, wax) and
+The factory is seen from above: a hall with workshops around it (slime, colours, mixing, glitter, moulding, charms, dumplings, wax) and
 the shop in front. Customers leaf through the catalogue and order; the character walks from workshop to workshop, and the
 view closes in to pour, mix, pleat or decorate with the finger.
 
@@ -12,7 +12,7 @@ view closes in to pour, mix, pleat or decorate with the finger.
 - **Mode casual**: no clock, no orders, with every option open. Squishies can be kept on a shelf.
 - **Inventaire**: the options won so far, and silhouettes of the others.
 
-Godot 4.7, for Android and the web, with chapters 1 (slime) and 2 (dumplings): 10 rushes. In casual mode every option is
+Godot 4.7, for Android and the web, with chapters 1 (slime), 2 (moulding) and 3 (dumplings): 15 rushes. In casual mode every option is
 open from the start.
 
     godot --path .                                      # play

@@ -15,7 +15,8 @@ Godot comme le reste"). The Godot game is the real one; `web/` is kept as a refe
 - **The factory floor** (Guillaume, 2026-12-28, plan approved the same day). Customers come into the shop, leaf through the
   catalogue and order; the character walks from workshop to workshop to make the squishy; workshops open as the rushes go
   ("hyper important"). A grid of boxes was refused ("c'est pas une vraie usine, c'est un schéma"): it is a real place,
-  workshops around a big hall. Moulding (foam squishies) and gel/water are still to be made: `needs: null` in `Factory.SHOPS`.
+  workshops around a big hall. Slime only at first, then moulding, then charms, then
+  dumplings, wax (his order). Gel and water are still to be made: `needs: null` in `Factory.SHOPS`.
 - **Mixing follows the finger**: he found the first swirl "un peu décevante". Streaks go where the finger goes.
 - **A tap on the version number updates the game** (`Game.update_tap`): same shell, restart and `boot.gd` installs the
   pack; new shell, it opens the APK; web, it reloads.
@@ -31,6 +32,7 @@ Code:
 - `scripts/looks.gd` materials and small parts, `squishy.gd` a finished squishy from its spec, `bowl.gd` (the bowl that goes
   round the slime workshops), `table.gd`, `dough.gd` (the skin: ball, flat disc and closed dumpling are vertex attributes,
   mixed in the shader).
+- `scripts/mould.gd` + `shaders/foam.gdshader`: the moulding bench (pour, heat, pull the mould off). Foam squishies are `Rules.FOAMS`.
 - `scripts/marble.gd` + `shaders/marble.gdshader`: the picture of the colour in the bowl, two small viewports in turn, dragged
   along the finger's strokes by a flow that keeps its volume.
 - `scripts/factory.gd`: the hall and its workshops, `SHOPS` (what opens each, where one stands), `way()` round the emblem,

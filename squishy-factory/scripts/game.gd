@@ -16,9 +16,10 @@ var hud: Hud
 var feel := Feel.new()
 var bowl: Bowl
 var table: Table
+var mould: Mould
 var pet: Squishy               # the squishy on the pedestal
-var piece: Squishy             # the dumpling on the tray, once closed
-var gem_tool := true
+var piece: Squishy             # the squishy on the tray, out of its mould or pleated shut
+var deco := "strass"          # charms: what a touch sticks, or "" to squeeze
 var me := Walker.new(Factory.ME)
 var shop := Shop.new()
 var going := ""                # floor: the workshop one walks to
@@ -114,11 +115,12 @@ func _notification(what: int) -> void:
 # ---- going from one thing to another ----
 
 func clean() -> void:
-	for x in [bowl, table, piece]:
+	for x in [bowl, table, mould, piece]:
 		if x:
 			x.queue_free()
 	bowl = null
 	table = null
+	mould = null
 	piece = null
 	going = ""
 	started = false
@@ -156,7 +158,9 @@ static func plain(fill := {}, type := "pot", skin = null, clear := false) -> Dic
 	f.merge(fill, true)
 	var s := {"type": type, "fill": f}
 	if type != "pot":
-		s.merge({"skin": {"color": skin, "clear": clear}, "strass": 0, "wax": false})
+		s.merge({"skin": {"color": skin, "clear": clear}, "strass": 0, "charm": null, "wax": false})
+		if type in Rules.FOAMS:
+			f.merge({"base": "foam", "color": skin}, true)
 	return s
 
 
@@ -166,7 +170,7 @@ func home() -> void:
 	view = "home"
 	stage.dress("")
 	stage.show_floor(false)
-	set_pet(Squishy.new(plain({}, "dum", "rose") if has("dum") else plain()))
+	set_pet(Squishy.new(plain({}, "dum" if has("dum") else "cat" if has("cat") else "pot", "rose")))
 	hud.home()
 
 
@@ -176,10 +180,12 @@ func _begin(m: String) -> void:
 	mode = m
 	stock = []
 	on_shelf = -1
-	gem_tool = true
+	deco = "strass"
 	new_bowl()
 	if has("dum"):
 		new_table()
+	if has("cat"):
+		new_mould()
 	var open := Rules.open_shops(save.rush, m == "casual")
 	if _built != open:
 		_built = open
@@ -258,7 +264,7 @@ func refusal(id: String) -> String:
 		var l := Rules.shop_labels()
 		return "Cet atelier s'ouvre en finissant le %s." % l[id].to_lower() if l.has(id) else "Cet atelier ouvre bientôt."
 	if id in ["vats", "colors", "mixer", "glitter"] and piece:
-		return "Ton plateau est pris par le dumpling."
+		return "Ton plateau est pris par ton squishy."
 	match id:
 		"colors", "glitter":
 			if bowl.fill.base == null:
@@ -268,7 +274,7 @@ func refusal(id: String) -> String:
 				return "Il faut du slime et une couleur."
 		"charms", "wax":
 			if piece == null:
-				return "Fabrique d'abord un dumpling."
+				return "Il faut un squishy sur ton plateau."
 		"counter":
 			if piece == null and not bowl.usable():
 				return "Il n'y a rien à servir sur ton plateau."
@@ -311,8 +317,6 @@ func _arrived() -> void:
 
 func enter(id: String) -> void:
 	view = id
-	if id == "dumplings" and table.stage == "deco":
-		new_table()
 	stage.dress(id)
 	stage.jump = true
 	hud.dock()
@@ -336,6 +340,7 @@ func place() -> String:
 	match view:
 		"vats", "colors", "mixer", "glitter": return "bowl"
 		"dumplings": return "deco" if piece else "table"
+		"moulds": return "deco" if piece else "mould"
 		"charms": return "deco"
 	return view
 
@@ -350,7 +355,11 @@ func next_shop() -> String:
 			return "counter"
 		if o.strass and piece.spec.strass.size() < Rules.STRASS_MIN:
 			return "charms"
+		if o.charm and (piece.spec.charm == null or piece.spec.charm.kind != o.charm):
+			return "charms"
 		return "wax" if o.wax and not piece.spec.wax else "counter"
+	if o and o.type in Rules.FOAMS:
+		return "moulds"
 	if o and o.type != "pot" and (table.amount > .02 or table.stage == "fold" or fillings().any(func(f): return Rules.fill_fits(f, o))):
 		return "dumplings"
 	var f := bowl.fill
@@ -394,6 +403,23 @@ func new_table() -> void:
 	stage.close.add_child(table)
 
 
+func new_mould(type := "cat") -> void:
+	if mould:
+		mould.queue_free()
+	mould = Mould.new(type)
+	mould.said.connect(sfx.play)
+	mould.moved_on.connect(func(): hud.dock())
+	mould.out.connect(func(spec):
+		var s := Squishy.new(spec)
+		_hold(s)
+		s.soft.bounce(-3.5)
+		new_mould(spec.type)
+		feel.tap(60, 1)
+		hud.toast("Et hop, démoulé !", true, .8)
+		hud.dock())
+	stage.close.add_child(mould)
+
+
 func _table_moved() -> void:
 	if table.stage == "deco":
 		if mode == "rush":
@@ -432,6 +458,8 @@ func throw_away() -> void:
 		_hold(null)
 	elif view == "dumplings":
 		new_table()
+	elif view == "moulds":
+		new_mould(mould.type)
 	else:
 		new_bowl()
 	if view == "floor":
@@ -644,13 +672,23 @@ func _down(index: int, at: Vector2) -> void:
 			f.p = h.position
 			f.i = bowl.soft.press(h.position, h.normal, .36, .26)
 			sfx.play("knead")
+	elif place() == "mould":
+		var h := Shapes.hit(mould.type, r[0] - mould._foam.global_position, r[1])
+		if h and mould.stage == "pull":
+			f.pull = true
+			sfx.play("squish")
+			feel.tap()
 	elif place() == "table":
 		if table.stage == "fold":
 			_fold(r)
 	elif piece and view != "press":
 		var h := piece.touch(r[0], r[1])
-		if h and view == "charms" and gem_tool and piece.spec.strass.size() < 30 and not piece.wax_on:
-			piece.add_gem(Shapes.dir_of(piece.kind, h.position))
+		if h and view == "charms" and deco and piece.spec.strass.size() < 30 and not piece.wax_on:
+			var d := Shapes.dir_of(piece.kind, h.position)
+			if deco == "strass":
+				piece.add_gem(d)
+			else:
+				piece.set_charm(deco, d)
 			piece.soft.bounce(.7)
 			sfx.play("gem")
 			hud.dock()
@@ -736,6 +774,14 @@ func _drag(f: Dictionary, at: Vector2) -> void:
 				sfx.play("knead")
 			if (bowl.fill if f.on == bowl else f.sq.spec.fill).beads:
 				sfx.play("crunch")
+	elif f.has("pull"):
+		if mould and mould.stage == "pull":
+			feel.slide(d)
+			mould.pull(d / stage.px)
+			hud.gauge()
+			if f.run > 45:
+				f.run = 0
+				sfx.play("knead")
 	elif place() == "table" and table.stage == "roll":
 		table.rolling(d / stage.px / 9)
 		hud.gauge()
@@ -794,8 +840,9 @@ func tick(dt: float) -> void:
 			leaving -= dt
 			if leaving <= 0:
 				_next_customer()
-		if pouring and table and table.stage == "fill":
-			table.pour(dt)
+		var into = mould if view == "moulds" else table
+		if pouring and into and into.stage == "fill":
+			into.pour(dt)
 			hud.gauge()
 			_drip += dt
 			if _drip > .16:
@@ -813,6 +860,10 @@ func tick(dt: float) -> void:
 				_feel_bowl(dt)
 		if table:
 			table.update(dt)
+		if mould:
+			mould.update(dt, pouring and view == "moulds")
+			if view == "moulds" and mould.stage == "heat":
+				hud.gauge()
 		if piece:
 			piece.update(dt)
 			if _dip >= 0:

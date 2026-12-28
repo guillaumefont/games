@@ -200,9 +200,16 @@ func _sample(id: String) -> Dictionary:
 		"beads": return f.call({"beads": true, "color": "jaune"})
 		"dum": return f.call({}, "dum", "rose")
 		"mini": return f.call({}, "mini", "jaune")
+		"cat": return f.call({}, "cat", "orange")
+		"pat": return f.call({}, "pat", "jaune")
+		"star": return f.call({}, "star", "lilas")
 		"skinclear": return f.call({"base": "clear", "glitter": true, "color": "bleu"}, "dum", null, true)
+		"bow", "heart", "crown":
+			var s: Dictionary = f.call({}, "cat", {"bow": "menthe", "heart": "jaune", "crown": "rose"}[id])
+			s.charm = {"kind": id, "at": Rules.CHARM_AT[id]}
+			return s
 		"strass", "wax":
-			var s: Dictionary = f.call({}, "dum", "bleu" if id == "strass" else "rose")
+			var s: Dictionary = f.call({}, "cat" if id == "strass" else "dum", "bleu" if id == "strass" else "rose")
 			s.strass = 7 if id == "strass" else 0
 			s.wax = id == "wax"
 			return s
@@ -243,7 +250,7 @@ func home() -> void:
 		Ui.btn("Inventaire" + (" •" if game.save.is_new else ""), "w", _tapped(inventory), 17, 60),
 		Ui.icon("off" if game.save.mute else "on", _sound, 60)])
 	var version: String = ProjectSettings.get_setting("application/config/version", "")
-	_dock = _padded(Ui.vbox(10, [Ui.btn("Rush %d" % mini(rush_ + 1, 10) if rush_ else "Commencer", "", _tapped(map), 21, 62), row,
+	_dock = _padded(Ui.vbox(10, [Ui.btn("Rush %d" % mini(rush_ + 1, Rules.RUSHES.size()) if rush_ else "Commencer", "", _tapped(map), 21, 62), row,
 		_version(version) if version else null]), Vector4(20, 0, 20, 14 + safe.y))
 	_hold(_dock, true, 430)
 
@@ -326,11 +333,11 @@ func map() -> void:
 		var row := Ui.hbox(8)
 		for j in 5:
 			row.add_child(_node(c[1] + j, j == 4))
-		parts.append(Ui.panel(Color("3fd6cd") if k == 0 else Color("b9a4ff"), 28, Vector4(16, 14, 16, 18),
+		parts.append(Ui.panel([Color("3fd6cd"), Color("ffd34d"), Color("b9a4ff")][k], 28, Vector4(16, 14, 16, 18),
 			Ui.vbox(12, [_left(Ui.text("Chapitre %d : %s" % [k + 1, c[0]], 20, Ui.INK, true)), row])))
 	var later := Ui.vbox(4, [_left(Ui.text("À venir", 20, Ui.INK, true))])
 	for i in Rules.LATER.size():
-		later.add_child(_left(Ui.text("Chapitre %d : %s" % [i + 3, Rules.LATER[i]])))
+		later.add_child(_left(Ui.text("Chapitre %d : %s" % [Rules.CHAPTERS.size() + 1 + i, Rules.LATER[i]])))
 	parts.append(Ui.panel(Color(1, 1, 1, .4), 28, Vector4(16, 14, 16, 18), later))
 	_open("Les rushs", parts, game.home)
 
@@ -479,7 +486,7 @@ func reveal(news: Array) -> void:
 		items += [Ui.hbox(14, cols.map(func(o): return Ui.dot(Rules.color(o.id), 70 if main else 90))), Ui.text(("Et deux couleurs : " if main else "") + names)]
 	var last: bool = game.n + 1 >= Rules.RUSHES.size()
 	if last:
-		items.append(Ui.text("Bravo, tu as fini les deux premiers chapitres !", 16, Ui.INK, false, true))
+		items.append(Ui.text("Bravo, toute l'usine est à toi !", 16, Ui.INK, false, true))
 	else:
 		items.append(Ui.btn("Rush suivant", "", func():
 			var i := game.n + 1
@@ -619,6 +626,11 @@ func gauge() -> void:
 					if _fold and _fold.disabled and t.amount > Rules.FILL - Rules.FILL_GOOD:
 						Ui.off(_fold, false)
 				"fold": v = float(t.done) / t.dough.n
+		"mould":
+			var m := game.mould
+			v = m.amount / 1.1 if m.stage == "fill" else m.heat / Mould.HEAT if m.stage == "heat" else m.pulled
+			if _fold and _fold.disabled and m.amount > Rules.FILL - Rules.FILL_GOOD:
+				Ui.off(_fold, false)
 	_gauge.material.set_shader_parameter("value", v)
 
 
@@ -645,6 +657,7 @@ func dock() -> void:
 		"mixer": items += _mixer_dock()
 		"glitter": items += _glitter_dock()
 		"dumplings": items += _dumpling_dock()
+		"moulds": items += _mould_dock()
 		"charms": items += _charms_dock()
 		"wax": items += _wax_dock()
 		"press": items += _press_dock()
@@ -669,7 +682,7 @@ func _ways(bin := false) -> Control:
 	var here: bool = next == game.view or next == "" or game.bowl.pouring() or game._dip >= 0
 	var row := Ui.hbox(8)
 	if bin:
-		var b := Ui.btn("Vider" if game.piece == null and game.view != "dumplings" else "Jeter", "s", game.throw_away, 16)
+		var b := Ui.btn("Vider" if game.piece == null and game.view not in ["dumplings", "moulds"] else "Jeter", "s", game.throw_away, 16)
 		b.size_flags_stretch_ratio = .6
 		row.add_child(b)
 	var hall := Ui.btn("L'usine", "s", _tapped(game.leave), 16)
@@ -789,39 +802,76 @@ func _dumpling_dock() -> Array:
 					dock()), t.amount > .02 and not on)))
 			out.append(Ui.flow(8, list))
 			out.append(_bar(""))
-			_gauge.material.set_shader_parameter("aim", Vector2(Rules.FILL - Rules.FILL_GOOD, Rules.FILL + Rules.FILL_GOOD) / 1.1)
-			var pour := Ui.off(Ui.btn("Garnir", "y", Callable(), 16), t.fill == null)
-			pour.button_down.connect(func(): game.pouring = true)
-			pour.button_up.connect(func():
-				if game.pouring:
-					game.pouring = false
-					dock.call_deferred())
+			_aim()
+			var pour := _pour_btn("Garnir", t.fill == null)
 			_fold = Ui.off(Ui.btn("Plisser", "", func():
 				game.pouring = false
 				game.sfx.play("tap")
 				t.start_fold(), 16), t.amount <= .25)
 			var hall := Ui.btn("L'usine", "s", _tapped(game.leave), 16)
 			hall.size_flags_stretch_ratio = .7
-			out.append(Ui.hbox(8, [hall, _mark("pour", pour), _mark("fold", _fold)]))
+			out.append(Ui.hbox(8, [hall, pour, _mark("fold", _fold)]))
 		"fold":
 			out.append(_bar("Passe le doigt sur tous les points roses"))
 	return out
+
+
+func _aim() -> void:
+	_gauge.material.set_shader_parameter("aim", Vector2(Rules.FILL - Rules.FILL_GOOD, Rules.FILL + Rules.FILL_GOOD) / 1.1)
+
+
+## A button that pours as long as it is held.
+func _pour_btn(t: String, dead: bool) -> Button:
+	var pour := Ui.off(Ui.btn(t, "y", Callable(), 16), dead)
+	pour.button_down.connect(func(): game.pouring = true)
+	pour.button_up.connect(func():
+		if game.pouring:
+			game.pouring = false
+			dock.call_deferred())
+	return _mark("pour", pour)
+
+
+func _mould_dock() -> Array:
+	if game.piece:
+		return [Ui.text("Ton squishy est sur le plateau"), _ways(true)]
+	var m := game.mould
+	match m.stage:
+		"heat": return [_bar("La mousse gonfle au chaud…")]
+		"pull": return [_bar("Tire sur le moule pour l'enlever")]
+	var out := [Ui.text("Choisis un moule et une couleur" if m.stage == "pick" else "Verse la mousse, arrête-toi dans le jaune")]
+	if m.amount < .02:
+		out.append(Ui.flow(8, Rules.FOAMS.filter(game.has).map(func(k): return _mark("mould_" + k, Ui.opt([Ui.text(Rules.TYPES[k], 15)], m.type == k, func():
+			m.set_type(k)
+			dock())))))
+		out.append(Ui.flow(8, _colors(m.color, m.set_color, "foam_")))
+	if m.stage == "pick":
+		return out + [_ways()]
+	out.append(_bar(""))
+	_aim()
+	_fold = _mark("heat", Ui.off(Ui.btn("Au four", "", _tapped(func():
+		game.pouring = false
+		m.start_heat()), 16), m.amount <= .25))
+	var hall := Ui.btn("L'usine", "s", _tapped(game.leave), 16)
+	hall.size_flags_stretch_ratio = .7
+	return out + [Ui.hbox(8, [hall, _pour_btn("Verser", false), _fold])]
 
 
 func _charms_dock() -> Array:
 	var s := game.piece
 	if s.spec.wax:
 		return [Ui.text("Sous la cire, on ne colle plus rien"), _ways(true)]
-	var tools := [Ui.opt([Ui.text("Coller", 15)], game.gem_tool, _tapped(func():
-		game.gem_tool = true
-		dock())), Ui.opt([Ui.text("Presser", 15)], not game.gem_tool, _tapped(func():
-		game.gem_tool = false
-		dock()))]
-	if s.spec.strass:
+	var tools := []
+	for k in ["strass"] + Rules.CHARMS.keys() + [""]:
+		if k == "" or game.has(k):
+			tools.append(_mark("deco_" + k, Ui.opt([Ui.text(Rules.option(k).name if k else "Presser", 15)], game.deco == k, _tapped(func():
+				game.deco = k
+				dock()))))
+	if s.spec.strass or s.spec.charm:
 		tools.append(Ui.opt([Ui.text("Tout enlever", 15)], false, _tapped(func():
 			s.clear_gems()
 			dock())))
-	return [Ui.text("Touche le dumpling pour coller des strass (%d)" % s.spec.strass.size()), Ui.flow(8, tools), _ways()]
+	var say := "Presse-le pour voir" if game.deco == "" else "Touche ton squishy pour coller des strass (%d)" % s.spec.strass.size() if game.deco == "strass" else "Touche l'endroit où le poser"
+	return [Ui.text(say), Ui.flow(8, tools), _ways()]
 
 
 func _wax_dock() -> Array:
@@ -868,6 +918,19 @@ func hint_for(o: Dictionary) -> String:
 				if game.bowl.fill[k] != g[k]:
 					return k
 		"wax": return "wax"
+		"charms":
+			var want := "deco_strass" if o.strass and game.piece.spec.strass.size() < Rules.STRASS_MIN else "deco_%s" % o.charm
+			return want if want != "deco_" + game.deco else ""
+		"moulds":
+			var m := game.mould
+			match m.stage:
+				"pick": return "mould_" + o.type if m.type != o.type else "foam_" + o.skin.color
+				"fill":
+					if m.amount < .02 and m.type != o.type:
+						return "mould_" + o.type
+					if m.amount < .02 and m.color != o.skin.color:
+						return "foam_" + o.skin.color
+					return "heat" if m.amount > Rules.FILL - Rules.FILL_GOOD else "pour"
 		"dumplings":
 			match t.stage:
 				"skin": return "type_" + o.type if t.type != o.type else "skin_clear" if o.skin.clear else "skin_" + o.skin.color

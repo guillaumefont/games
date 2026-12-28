@@ -12,6 +12,7 @@ var spin := 0.0
 var shards := []          # wax: [node, centre, speed or null, turn, loose]
 var wax_on := false
 var _gems: MultiMeshInstance3D
+var _charm: MultiMeshInstance3D
 
 
 func _init(s: Dictionary) -> void:
@@ -42,6 +43,9 @@ func _init(s: Dictionary) -> void:
 		lift = .8
 		return
 	var see: bool = spec.skin.clear
+	var foam: bool = f.base == "foam"
+	if foam:
+		soft.rise = 2.4
 	if see:
 		_body(.87, Looks.slime(soft, f.base, raw, col, mixed), false)
 		_stuff(.93)
@@ -49,8 +53,8 @@ func _init(s: Dictionary) -> void:
 	var c: Color = Color.WHITE if see else Rules.color(spec.skin.color).lerp(Color.WHITE, .22)
 	skin.shader = preload("res://shaders/body_clear.gdshader") if see else preload("res://shaders/body.gdshader")
 	skin.render_priority = 2 if see else 0
-	for p in {"color_a": c, "color_b": c, "rough": .1 if see else .5, "alpha": .2}:
-		skin.set_shader_parameter(p, {"color_a": c, "color_b": c, "rough": .1 if see else .5, "alpha": .2}[p])
+	for p in {"color_a": c, "color_b": c, "rough": .1 if see else .92 if foam else .5, "alpha": .2}:
+		skin.set_shader_parameter(p, {"color_a": c, "color_b": c, "rough": .1 if see else .92 if foam else .5, "alpha": .2}[p])
 	_body(1, soft.add(skin), true)
 	Looks.face(soft, kind, self)
 	var size := .78 if kind == "mini" else 1.0
@@ -63,6 +67,9 @@ func _init(s: Dictionary) -> void:
 			var d := Vector3(PLACES[i][0], PLACES[i][1], .75).normalized()
 			spec.strass.append([d.x, d.y, d.z])
 	_show_gems()
+	if spec.get("charm"):
+		var d: Array = spec.charm.at
+		set_charm(spec.charm.kind, Vector3(d[0], d[1], d[2]))
 	if spec.wax and not spec.get("cracked", false):
 		add_wax()
 
@@ -101,7 +108,20 @@ func add_gem(d: Vector3) -> void:
 	_show_gems()
 
 
+func set_charm(k: String, d: Vector3) -> void:
+	if _charm:
+		_charm.queue_free()
+		soft.mats.erase(_charm.material_override)
+		_charm = null
+	spec.charm = {"kind": k, "at": [snappedf(d.x, .001), snappedf(d.y, .001), snappedf(d.z, .001)]} if k else null
+	if k:
+		_charm = Looks.charm(soft, k)
+		Looks.place(_charm, 0, Shapes.point(kind, d.normalized()))
+		add_child(_charm)
+
+
 func clear_gems() -> void:
+	set_charm("", Vector3.UP)
 	spec.strass = []
 	_show_gems()
 

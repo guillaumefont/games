@@ -4,7 +4,7 @@ extends Node3D
 ## workshop, a long counter with a place for the bowl, the board, the squishy to decorate, the wax and the
 ## customer. dress() gives the close view the colours and the machine of the workshop one is in.
 
-const X := {"bowl": 0.0, "table": 9.0, "press": 18.0, "home": 18.0, "deco": 27.0, "wax": 36.0, "floor": 0.0}
+const X := {"bowl": 0.0, "table": 9.0, "press": 18.0, "home": 18.0, "deco": 27.0, "wax": 36.0, "mould": 45.0, "floor": 0.0}
 ## p: camera, l: what it looks at, w and h: what must fit in the free part of the screen.
 const VIEWS := {
 	"bowl": {"p": Vector3(0, 5.6, 4.4), "l": Vector3(0, .45, 0), "w": 3.9, "h": 3.4},
@@ -12,6 +12,7 @@ const VIEWS := {
 	"deco": {"p": Vector3(0, 3, 6.2), "l": Vector3(0, .65, 0), "w": 3.5, "h": 2.9},
 	"press": {"p": Vector3(0, 2.6, 6.8), "l": Vector3(0, 1.45, 0), "w": 4.0, "h": 4.1},
 	"wax": {"p": Vector3(0, 4.6, 6.6), "l": Vector3(0, 1.25, 0), "w": 4.6, "h": 4.4},
+	"mould": {"p": Vector3(0, 3.4, 6.6), "l": Vector3(0, 1.1, 0), "w": 3.8, "h": 3.6},
 	"floor": {"p": Vector3(0, 41, 33.75), "l": Vector3(0, 0, .75), "w": 15.6, "h": 18.6},
 	"home": {"p": Vector3(0, 1.9, 7), "l": Vector3(0, 1, 0), "w": 3.9, "h": 3.0},
 }
@@ -108,7 +109,7 @@ func dress(id: String) -> void:
 		return
 	_machine = Factory.machine(id)
 	var back: bool = id in ["glitter", "charms", "moulds"]
-	_machine.position = Vector3(X[{"dumplings": "table", "charms": "deco"}.get(id, "bowl")], 0, -3.1)
+	_machine.position = Vector3(X[{"dumplings": "table", "charms": "deco", "moulds": "mould"}.get(id, "bowl")], 0, -3.1)
 	_machine.rotation.y = 0.0 if back else PI / 2 if id == "dumplings" else -PI / 2
 	close.add_child(_machine)
 
@@ -132,7 +133,7 @@ func _tiles() -> StandardMaterial3D:
 	var m := Looks.plain(Color.WHITE, .5)
 	m.albedo_texture = ImageTexture.create_from_image(im)
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	m.uv1_scale = Vector3(80, 12, 1)
+	m.uv1_scale = Vector3(100, 12, 1)
 	return m
 
 
@@ -148,12 +149,12 @@ static func _cylinder(top: float, bottom: float, h: float, sides := 64) -> Cylin
 
 func _room() -> void:
 	_counter = Looks.plain(Color("8f6be6"), .55)
-	_box(Vector3(80, 1, 11), _counter, Vector3(18, -.5, 1.5))
-	_box(Vector3(80, .22, .3), Looks.plain(Color("ffe45c"), .4), Vector3(18, -.1, 7.1))
+	_box(Vector3(100, 1, 11), _counter, Vector3(24, -.5, 1.5))
+	_box(Vector3(100, .22, .3), Looks.plain(Color("ffe45c"), .4), Vector3(24, -.1, 7.1))
 	var wall := QuadMesh.new()
-	wall.size = Vector2(80, 12)
+	wall.size = Vector2(100, 12)
 	_wall = _tiles()
-	close.add_child(Looks.node(wall, _wall, Vector3(18, 4.4, -4.2)))
+	close.add_child(Looks.node(wall, _wall, Vector3(24, 4.4, -4.2)))
 	# shelves of slime jars
 	var hexes := Rules.COLORS.keys()
 	for part in 2:
@@ -196,7 +197,7 @@ func _room() -> void:
 	close.add_child(Looks.node(Looks.build(p, n, Shapes.indices(64, line.size() - 1)), bm, Vector3(X.bowl, 0, 0), true))
 	# rolling board and pedestal
 	close.add_child(Looks.node(_cylinder(2.15, 2.15, .12), Looks.plain(Color("d99f5c"), .7), Vector3(X.table, .06, 0), true))
-	for x in [X.press, X.deco]:
+	for x in [X.press, X.deco, X.mould]:
 		close.add_child(Looks.node(_cylinder(1.7, 1.85, .3), Looks.plain(Color("eee2ec"), .35), Vector3(x, .15, 0), true))
 		var ring := Looks.node(Looks.arc(1.72, .06, 0, TAU, 64), Looks.plain(Color("ffe45c"), .35), Vector3(x, .28, 0))
 		ring.rotation.x = PI / 2

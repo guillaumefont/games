@@ -118,7 +118,7 @@ func fold_at(p: Vector3) -> void:
 func _close() -> void:
 	var f: Dictionary = fill.duplicate()
 	f.erase("portions")
-	sq = Squishy.new({"type": type, "fill": f, "skin": skin, "strass": [], "wax": false, "q": {"mix": f.mix, "fill": amount}})
+	sq = Squishy.new({"type": type, "fill": f, "skin": skin, "strass": [], "charm": null, "wax": false, "q": {"mix": f.mix, "fill": amount}})
 	sq.position.y = sq.lift
 	dough.queue_free()
 	_blob.queue_free()

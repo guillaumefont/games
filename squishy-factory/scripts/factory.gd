@@ -14,7 +14,7 @@ const SHOPS := [
 	{"id": "colors", "name": "Couleurs", "needs": "", "at": Vector2(-4.7, .9), "size": Vector2(3.6, 4.2), "floor": "ffd95a", "stand": Vector3(-2.85, 0, 1.3)},
 	{"id": "mixer", "name": "Mélange", "needs": "", "at": Vector2(-4.7, -3.4), "size": Vector2(3.6, 4.2), "floor": "7fdcd6", "stand": Vector3(-3.0, 0, -2.9)},
 	{"id": "glitter", "name": "Paillettes", "needs": "glitter", "at": Vector2(-4.35, -7.6), "size": Vector2(4.3, 4.0), "floor": "b9a4ff", "stand": Vector3(-2.75, 0, -6.0)},
-	{"id": "moulds", "name": "Moulage", "needs": null, "at": Vector2(0, -7.6), "size": Vector2(4.2, 4.0), "floor": "ffb27a", "stand": Vector3(0, 0, -6.1)},
+	{"id": "moulds", "name": "Moulage", "needs": "cat", "at": Vector2(0, -7.6), "size": Vector2(4.2, 4.0), "floor": "ffb27a", "stand": Vector3(0, 0, -6.1)},
 	{"id": "charms", "name": "Charms", "needs": "strass", "at": Vector2(4.35, -7.6), "size": Vector2(4.3, 4.0), "floor": "ff9ccb", "stand": Vector3(2.75, 0, -6.0)},
 	{"id": "dumplings", "name": "Dumplings", "needs": "dum", "at": Vector2(4.7, -3.4), "size": Vector2(3.6, 4.2), "floor": "ffd95a", "stand": Vector3(3.0, 0, -3.0)},
 	{"id": "wax", "name": "Cire", "needs": "wax", "at": Vector2(4.7, .9), "size": Vector2(3.6, 4.2), "floor": "b9a4ff", "stand": Vector3(2.95, 0, 1.5)},

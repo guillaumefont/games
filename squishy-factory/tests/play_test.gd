@@ -231,9 +231,64 @@ func _initialize() -> void:
 	check(again.wax_on and again.spec.strass.size() == 5, "a kept squishy comes back whole, wax included")
 	again.free()
 
+	# a foam cat out of its mould, with a bow
+	g.leave()
+	await until(func(): return g.view == "floor" and g._swap <= 0)
+	await walk_to("moulds")
+	await press("mould_star")
+	await press("mould_cat")
+	await press("foam_menthe")
+	pour = g.hud._marks.pour
+	pour.button_down.emit()
+	await run(1.65)
+	pour.button_up.emit()
+	await process_frame
+	await press("heat")
+	check(await until(func(): return g.mould.stage == "pull"), "the foam rises")
+	await rub(on_screen(g.mould.global_position + Vector3(0, .7, 0)), func(): return g.piece != null)
+	check(g.piece != null and g.piece.spec.type == "cat" and Rules.care(g.piece.spec) == 1, "the cat comes out of its mould")
+	await walk_to("charms")
+	await press("deco_bow")
+	await squeeze(on_screen(g.piece.global_position + Vector3(-.2, .3, .5)), .1)
+	check(g.piece.spec.charm != null and g.piece.spec.charm.kind == "bow", "with a bow")
+	var kept: Dictionary = JSON.parse_string(JSON.stringify(g.piece.spec))
+	again = Squishy.new(kept)
+	check(again._charm != null, "the bow is kept too")
+	again.free()
+
+	# every order of the last rush can be made by following the hints
+	g.save.rush = 14
+	g.rush(14)
+	for want in [{"type": "star", "fill": {"base": "foam", "color": "lilas", "glitter": false, "beads": false}, "skin": {"color": "lilas", "clear": false}, "strass": true, "charm": "crown", "wax": true}]:
+		g.shop.open([want], 0)
+		await until(func(): return g.active.size() == 1)
+		for step in 40:
+			if g.view == "press":
+				break
+			if g.view == "floor":
+				await walk_to(g.next_shop())
+				continue
+			var h := g.hud.hint_for(want)
+			if h == "pour":
+				g.hud._marks.pour.button_down.emit()
+				await run(1.65)
+				g.hud._marks.pour.button_up.emit()
+				await process_frame
+			elif h != "":
+				await press(h)
+				await until(func(): return g._swap <= 0 and not g.me.walking() and g._dip < 0)
+			elif g.view == "moulds":
+				if g.mould.stage == "pull":
+					await rub(on_screen(g.mould.global_position + Vector3(0, .7, 0)), func(): return g.piece != null)
+				else:
+					await run(.5)
+			else:
+				await squeeze(on_screen(g.piece.global_position + Vector3(-.3 + .12 * (step % 6), .1, .4)), .1)
+		check(g.view == "press" and Rules.matches(g.pet.spec, want), "a waxed star with rhinestones and a crown, by the hints")
+
 	# wrong orders and time
-	g.save.rush = 9
-	g.rush(9)
+	g.save.rush = 14
+	g.rush(14)
 	await until(func(): return g.active.size() == 3)
 	var wrong := Squishy.new(Game.plain({"base": "butter", "color": "rouge" if g.active[0].fill.color != "rouge" else "rose"}, "pot"))
 	if not g.active.any(func(o): return Rules.matches(wrong.spec, o)):
@@ -246,7 +301,7 @@ func _initialize() -> void:
 	g.pause(false)
 	g.left = .1
 	await run(.3)
-	check(g.over and g.save.rush == 9, "time runs out")
+	check(g.over and g.save.rush == 14, "time runs out")
 	g.home()
 	await run(.2)
 	DirAccess.remove_absolute(path)

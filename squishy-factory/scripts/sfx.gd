@@ -82,6 +82,7 @@ func _make() -> void:
 	b = PackedFloat32Array(); _tone(b, 210, 150, .05, .14, true); _add("step", b)
 	b = PackedFloat32Array(); _tone(b, 1318, 1318, .5, .12); _tone(b, 1046, 1046, .7, .12, false, .16); _add("bell", b)
 	b = PackedFloat32Array(); _hiss(b, 2400, 2, .12, .3, 0, 1200); _add("page", b)
+	b = PackedFloat32Array(); _tone(b, 180, 620, .13, .4); _hiss(b, 900, 2, .1, .4, .04, 2000); _add("pop", b)
 	b = PackedFloat32Array(); _hiss(b, 800, 3, .3, .3, 0, 350); _add("unsquish", b)
 	b = PackedFloat32Array()
 	for i in 9: _tone(b, randf_range(2200, 4400), 2000, .04, .07, true, i * .03)

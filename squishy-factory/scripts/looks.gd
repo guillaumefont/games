@@ -2,7 +2,7 @@ class_name Looks
 extends RefCounted
 ## Materials and small pieces shared by the bowl, the board and the finished squishies.
 
-const RAW := {"glossy": "fdf6fb", "clear": "dff4f6", "butter": "fff2cf"}
+const RAW := {"glossy": "fdf6fb", "clear": "dff4f6", "butter": "fff2cf", "foam": "ffffff"}
 const BEADS := ["ff5d9e", "ffd84d", "57d6ff", "8f6bff", "ffffff", "5fe39a"]
 const FLAKES := ["ffe27a", "ffffff", "ffb3ec", "a9f0ff"]
 const GEMS := ["ff4f93", "ffe45c", "4ac7ff", "a274ff", "48e2a5"]
@@ -115,6 +115,37 @@ static func _flake() -> ArrayMesh:
 				n.append(Vector3.BACK)
 		_geo.flake = build(p, n)
 	return _geo.flake
+
+
+## The big charms: one mesh each, z away from the squishy.
+static func _charm(kind: String) -> ArrayMesh:
+	if _geo.has(kind):
+		return _geo[kind]
+	var st := SurfaceTool.new()
+	var put := func(m: Mesh, at: Vector3, turn := Vector3.ZERO, s := Vector3.ONE):
+		st.append_from(m, 0, Transform3D(Basis.from_euler(turn) * Basis.from_scale(s), at))
+	match kind:
+		"bow":
+			for x in [-1, 1]:
+				for y in [-1, 1]:   # each loop opens like a fan
+					put.call(sphere(1, 24, 16), Vector3(x * .2, y * .07, .09), Vector3(0, 0, x * y * .42), Vector3(.2, .12, .11))
+			put.call(sphere(1, 20, 12), Vector3(0, 0, .13), Vector3.ZERO, Vector3(.085, .1, .1))
+		"heart":
+			for x in [-1, 1]:
+				put.call(sphere(1, 28, 18), Vector3(x * .085, 0, .07), Vector3(0, 0, -x * .72), Vector3(.14, .24, .11))
+		"crown":
+			put.call(arc(.26, .05), Vector3(0, 0, .04))
+			for i in 6:
+				var a := TAU * i / 6
+				var c := Vector3(cos(a), sin(a), 0) * .27
+				put.call(sphere(1, 16, 10), c + Vector3(0, 0, .15), Vector3.ZERO, Vector3(.06, .06, .16))
+				put.call(sphere(.05, 14, 10), c + Vector3(0, 0, .33))
+	_geo[kind] = st.commit()
+	return _geo[kind]
+
+
+static func charm(soft: Soft, kind: String) -> MultiMeshInstance3D:
+	return riders(soft, _charm(kind), 1, [{"bow": "ff4f93", "heart": "f2414f", "crown": "ffd23e"}[kind]], {"rough": .2, "glow": .12, "normal_mul": Vector3(.6, 1.2, 1.3), "normal_add": Vector3(0, .15, 0)})
 
 
 static func riders(soft: Soft, mesh: Mesh, count: int, palette: Array, look: Dictionary) -> MultiMeshInstance3D:
