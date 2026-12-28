@@ -1,0 +1,168 @@
+extends SceneTree
+## The real scene, driven by touches: build a robot, fight, come back to the workshop.
+
+var fails := 0
+var g: Game
+
+
+func check(ok: bool, what: String) -> void:
+	print("  ok   " if ok else "  FAIL ", what)
+	if not ok:
+		fails += 1
+
+
+func touch(at: Vector2, down: bool, index := 0) -> void:
+	var e := InputEventScreenTouch.new()
+	e.position = root.get_final_transform() * at
+	e.pressed = down
+	e.index = index
+	Input.parse_input_event(e)
+	Input.flush_buffered_events()
+
+
+func drag(at: Vector2, index := 0) -> void:
+	var e := InputEventScreenDrag.new()
+	e.position = root.get_final_transform() * at
+	e.index = index
+	Input.parse_input_event(e)
+	Input.flush_buffered_events()
+
+
+func frames(n: int) -> void:
+	for i in n:
+		await process_frame
+
+
+## Positions are in the game's own units, whatever the window size.
+## A real tap in the middle of a button, so a button hidden under something else fails.
+func tap(b: Control) -> void:
+	await frames(2)
+	var at := b.get_global_rect().get_center()
+	touch(at, true)
+	await frames(1)
+	touch(at, false)
+	await frames(2)
+
+
+func find(id: String) -> Control:
+	return g.workshop.find_child(id, true, false)
+
+
+func _initialize() -> void:
+	DirAccess.remove_absolute(Game.SAVE)
+	g = load("res://scenes/main.tscn").instantiate()
+	root.add_child(g)
+	await frames(2)
+	root.size = Vector2i(1600, 720)
+	await frames(5)
+	print("Workshop")
+	check(g.workshop.visible and Parts.error(g.build) == "", "the game opens on the workshop with a valid robot")
+	await tap(find("corps_large"))
+	check(g.build.corps == "large" and g.build.bas == "roues", "large body: the insect legs become wheels")
+	await tap(g.workshop._tabs[1])
+	await tap(find("bas_pattes"))
+	check(g.build.bas == "roues", "insect legs are refused under a large body")
+	await tap(find("bas_jambes"))
+	check(g.build.bas == "jambes", "mechanical legs are accepted")
+	await tap(g.workshop._tabs[2])
+	await tap(find("retirer_0"))
+	await tap(find("bras_grand"))
+	check(g.build.bras == ["petit", "grand"], "an arm is taken off and a big one put on")
+	await tap(find("bras_petit"))
+	check(g.build.bras.size() == 2, "no arm without free points")
+	await tap(g.workshop._tabs[3])
+	await tap(find("tete_casque"))
+	check(g.build.tete == "casque", "the head changes")
+	await tap(g.workshop._tabs[4])
+	await tap(find("place_0"))
+	await tap(find("arme_roquettes"))
+	check(g.build.armes.bras[0] == "fusil", "rockets are refused on a small arm")
+	await tap(find("place_1"))
+	await tap(find("arme_roquettes"))
+	check(g.build.armes.bras[1] == "roquettes", "rockets go on the big arm")
+	await tap(find("place_corps"))
+	await tap(find("arme_flammes"))
+	await tap(find("place_tete"))
+	await tap(find("arme_flammes"))
+	check(g.build.armes.corps == "flammes" and g.build.armes.tete == "", "flames on the body, not on the head")
+	check(Parts.error(g.build) == "", "the robot is still valid")
+	check(g.arena.views[0].parts.size() == 2 + 2 + 2 and g.arena.views[0].weapons.size() == 3, "the 3D robot has every part")
+	for w in Parts.ARMES:
+		await tap(find("place_1"))
+		await tap(find("arme_" + w))
+	await tap(find("place_1"))
+	await tap(find("sans_arme"))
+	check(g.build.armes.bras[1] == "", "a weapon can be taken off")
+	await tap(find("arme_scie"))
+
+	print("Fight")
+	await tap(g.workshop._go)
+	check(g.sim != null and g.hud.visible and not g.workshop.visible, "the button starts the fight")
+	while g._count > 0.0:
+		await process_frame
+	var size := g.hud.size
+	var start := g.sim.robots[0].pos
+	touch(Vector2(200, 500), true, 0)
+	drag(Vector2(290, 500), 0)
+	touch(Vector2(size.x - 160, size.y - 150), true, 1)
+	await frames(30)
+	check(g.hud.move.x > 0.9 and g.sim.robots[0].pos.x > start.x + 0.3, "the joystick moves the robot to the right")
+	check(g.hud.fire and g.sim.robots[0].fire, "the other thumb fires at the same time")
+	touch(Vector2(size.x - 160, size.y - 150), false, 1)
+	await frames(2)
+	check(not g.hud.fire and g.hud.move.x > 0.9, "letting go of the fire button keeps the joystick")
+	touch(Vector2(290, 500), false, 0)
+	await frames(2)
+	check(g.hud.move == Vector2.ZERO, "letting go of the joystick stops it")
+	await tap(g.hud._pause)
+	var t := g.sim.time
+	await frames(10)
+	check(g.hud.paused and g.sim.time == t, "pause stops the fight")
+	g.hud.pause(false)
+	g.sim._hurt(1, 0, 99999, "test")
+	for i in 400:
+		await process_frame
+		if g.sim == null:
+			break
+	check(g.workshop.visible and g.workshop._banner.visible and g.unlocked == 1 and g.opponent == 1, "a win unlocks the next opponent and comes back to the workshop")
+	await tap(g.workshop._go)
+	while g._count > 0.0:
+		await process_frame
+	g.sim._hurt(0, 1, 99999, "test")
+	for i in 400:
+		await process_frame
+		if g.sim == null:
+			break
+	check(g.workshop.tab == 3 and g.arena.views[0].blink == 1 and g.unlocked == 1, "a defeat points at the part that broke")
+
+	print("Saved robot")
+	var saved: Dictionary = g.build.duplicate(true)
+	g.free()
+	g = load("res://scenes/main.tscn").instantiate()
+	root.add_child(g)
+	await frames(3)
+	check(g.build == saved and g.unlocked == 1, "the robot and the opponents are kept")
+	check(not Game._known({"corps": "vieux"}), "an unknown saved robot is ignored")
+
+	print("Every opponent on screen")
+	for i in Parts.opponents().size():
+		g.workshop.opponent = i
+		g.build = Parts.opponents()[7 - i].robot
+		g.start_fight()
+		g._count = 0.0
+		var me := Bot.new(0, 1.0)
+		for n in 3000:
+			if g.sim == null or g.sim.over:
+				break
+			me.think(g.sim)
+			for k in 4:
+				g.bot.think(g.sim)
+				g.sim.step()
+			g.arena.play(g.sim.events)
+			g.sim.events.clear()
+			await process_frame
+		check(g.sim != null and g.sim.over, "%s: whole fight shown" % Parts.opponents()[i].nom)
+		g.to_workshop()
+	DirAccess.remove_absolute(Game.SAVE)
+	print("play test: ", "PASS" if fails == 0 else "%d FAILED" % fails)
+	quit(1 if fails else 0)

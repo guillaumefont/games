@@ -1,0 +1,37 @@
+# Notes for coding agents
+
+Robotz is Guillaume's robot building and fighting game, started 2026-12-28. The rules and the plan, in French, are in
+the project's recap document (validated by Guillaume on 2026-12-28):
+https://claude.ai/artifact/KXWDQ47jSsCFb6epWyxTEV. Read it before changing a rule: it separates Guillaume's own rules from
+suggestions. The look is the "Mécha blindé" style: white, dark blue and orange plates, glowing cyan attachments.
+
+## Guillaume's rules, not to be changed without asking
+
+- Compact body: 6 insect legs or 4 wheels. Large body: 4 wheels or 2 mechanical legs. No attachment points underneath.
+- Arms take 2, 3 or 4 points, fixed on top of the body around the head.
+- No weapon on the legs. A weapon can hit any height, down to the ground, wherever it is mounted.
+- The robot moves all the time with a joystick on the left; a fire button with aim assist on the right.
+- Later: parts are built from materials won in fights, never bought. Mechanical legs cost much more than the rest.
+
+## Code
+
+- `scripts/parts.gd`: every part with its numbers, the building rules, the opponents. Balance is changed here.
+- `scripts/sim.gd`: the fight, without nodes and without randomness (60 steps a second). `scripts/bot.gd` drives a robot.
+- `scripts/arena.gd` shows a `Sim` (camera, shots, debris); `scripts/robot_view.gd` assembles one robot. They never decide.
+- `scripts/workshop.gd` (building screen), `scripts/hud.gd` (joystick, button, health), `scripts/game.gd` (flow, save).
+- `scripts/boot.gd`: self-update, same as Zinc. It must not use any game class.
+- `models/parts.glb` and `scripts/part_data.gd` are written by `tools/models/export.py` (needs `pip install bpy`).
+  The drawings of all twelve weapons are in `tools/models/weapons.py`; four are exported so far.
+- `tools/thumbs.gd` then `tools/icons.py`: pictures of the parts and app icons. `tools/sounds.py`: placeholder sounds.
+- `tools/shots.gd`: screens of the real game. `tools/balance.gd`: bots fight each other and print win rates.
+
+Vertex colours are stored as sRGB, so every material that reads them needs `vertex_color_is_srgb`.
+
+## Tests
+
+```
+godot --headless --path . --import
+godot --headless --path . --script tests/sim_test.gd
+godot --headless --path . --fixed-fps 60 --script tests/play_test.gd
+godot --headless --path . --script tests/update_test.gd
+```
