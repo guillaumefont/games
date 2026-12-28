@@ -1,0 +1,24 @@
+name: Squishy Factory headless test
+
+on:
+  pull_request:
+    paths:
+      - "squishy-factory/**"
+      - ".github/workflows/squishy-factory-*.yml"
+  push:
+    branches: [main]
+    paths:
+      - "squishy-factory/**"
+      - ".github/workflows/squishy-factory-*.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Rules (options, orders of every rush, matching, scores)
+        run: node squishy-factory/tests/rules_test.mjs

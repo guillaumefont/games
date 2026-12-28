@@ -11,6 +11,7 @@ Monorepo for Guillaume's games. The first three games were imported from their o
 | [`grand-prix-de-gym/`](grand-prix-de-gym/) | None: started here (2026-11-28), from a web prototype made with Constance |
 | [`skid-circuit/`](skid-circuit/) | None: started here (2026-12-04), top-down racing prototype (web only) |
 | [`zinc/`](zinc/) | None: started here (2026-12-08) |
+| [`squishy-factory/`](squishy-factory/) | None: started here (2026-12-28), squishy-making web prototype |
 
 Use `git log -- <folder>` to see a game's history.
 
@@ -29,6 +30,7 @@ All the games are published on one GitHub Pages site: https://guillaumefont.gith
 | Grand Prix de Gym | [`/games/grand-prix-de-gym/`](https://guillaumefont.github.io/games/grand-prix-de-gym/) | `/games/grand-prix-de-gym/pr/N/` |
 | Skid Circuit | [`/games/skid-circuit/`](https://guillaumefont.github.io/games/skid-circuit/) | `/games/skid-circuit/pr/N/` |
 | Zinc | [`/games/zinc/`](https://guillaumefont.github.io/games/zinc/) | `/games/zinc/pr/N/` |
+| Squishy Factory | [`/games/squishy-factory/`](https://guillaumefont.github.io/games/squishy-factory/) | `/games/squishy-factory/pr/N/` |
 
 ## CI
 
@@ -37,7 +39,7 @@ change touches that game's folder (or its workflows):
 
 - `<game>-build.yml` exports Web and/or Android, publishes the build to its folder on the `gh-pages` branch,
   and comments a preview link on pull requests (removed when the PR closes).
-- `tether-rally-sim.yml`, `aurite-front-sim.yml`, `perigee-test.yml`, `mer-des-brumes-test.yml`, `grand-prix-de-gym-test.yml`, `skid-circuit-test.yml`, `zinc-test.yml` run the headless tests.
+- `tether-rally-sim.yml`, `aurite-front-sim.yml`, `perigee-test.yml`, `mer-des-brumes-test.yml`, `grand-prix-de-gym-test.yml`, `skid-circuit-test.yml`, `zinc-test.yml`, `squishy-factory-test.yml` run the headless tests.
   Perigee is a Godot game too since 2026-11-16; its builds also publish the original web prototype under `prototype/`.
   Mer des Brumes (pirate naval battles, 2026-11-18) does the same with its web prototype.
   Grand Prix de Gym updates itself on Android like the others.
