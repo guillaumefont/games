@@ -88,7 +88,7 @@ var passed := 0                       # +1 or -1 in the step a gate was made or 
 var gaps: Array[float] = []           # against the best, at each gate so far: minus is ahead
 var nets: Array[PackedVector2Array] = []      # along the outside of slalom turns
 var _splits := []
-var _next: MeshInstance3D             # the glow on the snow across the gate that comes next
+var _next: MeshInstance3D             # the light over the flags of the gate that comes next
 var _guide: Guide
 var _arch: Node3D
 var _last := Vector3.ZERO
@@ -263,9 +263,8 @@ func lost() -> bool:
 	return away > LOST_FOR
 
 
-## Marks the gate that comes next: a glow in its colour over the whole gate with its posts and flags, strongest on the snow
-## and gone by the height of the posts (Guillaume, 2026-12-28: no screen, "a gradient from the floor that fades away when it goes up"). It is gone
-## when they come through it.
+## Marks the gate that comes next: light in its colour rising from the flag on either side, strongest on the snow and gone
+## far above it. Nothing between the two: whatever spans the way through looks like a barrier (Guillaume, 2026-12-28).
 func _point() -> void:
 	_next.visible = gate < on.gates.size()
 	if not _next.visible:
@@ -274,23 +273,14 @@ func _point() -> void:
 	var out := Vector2(-g[3], g[2])
 	var slalom := on.half < 7.0
 	var wide: float = SIDE[0] if slalom else SIDE[1]
-	# [m aside, height]: up the outer pole, down the edge of the flag to the inner one, across, and the same again, so that
-	# nothing glows outside the gate's own outline
-	var flag := [[on.half + wide + 0.03, 1.90 if slalom else 2.42], [on.half - 0.03, 0.60 if slalom else 2.42]]
-	var mid := 1.1 if slalom else 2.42
-	const N := 14
-	var parts := [[[-flag[0][0], flag[0][1]], [-flag[1][0], flag[1][1]]], [], [flag[1], flag[0]]]
-	for i in N + 1:
-		parts[1].append([lerpf(-on.half, on.half, float(i) / N), mid])
+	var high := 7.0 if slalom else 10.0
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for part: Array in parts:
-		for i in part.size() - 1:
-			for k: Array in [[i, 0.0], [i, 1.0], [i + 1, 0.0], [i, 1.0], [i + 1, 1.0], [i + 1, 0.0]]:
-				var high: float = part[k[0]][1]
-				var p := mountain.on(g[0] + out.x * part[k[0]][0], g[1] + out.y * part[k[0]][0])
-				st.set_uv(Vector2(high * k[1], high))
-				st.add_vertex(p + Vector3(0, high * k[1], 0))
+	for s: float in [-1.0, 1.0]:
+		for k: Array in [[0.0, 0.0], [0.0, 1.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0], [1.0, 0.0]]:
+			var x: float = s * (on.half + wide * k[0])
+			st.set_uv(Vector2(k[0], k[1]))
+			st.add_vertex(mountain.on(g[0] + out.x * x, g[1] + out.y * x) + Vector3(0, high * k[1], 0))
 	_next.mesh = st.commit()
 	(_next.material_override as ShaderMaterial).set_shader_parameter("color", GATES_[gate % 2])
 
@@ -306,13 +296,13 @@ varying float far;
 void vertex() {
 	vec3 at = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	far = length(at);
-	// in the same place of the picture but a little nearer, so that it lies over the poles and the cloth
-	POSITION = PROJECTION_MATRIX * vec4(at * (1.0 - min(0.6 / far, 0.5)), 1.0);
+	// in the same place of the picture but a little further, so that the flag stays crisp before it
+	POSITION = PROJECTION_MATRIX * vec4(at * (1.0 + 0.25 / far), 1.0);
 }
 void fragment() {
-	float up = clamp(1.0 - UV.x / UV.y, 0.0, 1.0);          // height over the snow, and of the glow here
+	float up = 1.0 - UV.y;
 	ALBEDO = color;
-	ALPHA = 0.85 * up * up * (0.92 + 0.08 * sin(TIME * 4.0)) * smoothstep(5.0, 16.0, far);
+	ALPHA = 0.80 * pow(up, 1.6) * (0.92 + 0.08 * sin(TIME * 4.0)) * smoothstep(5.0, 16.0, far);
 }
 """
 	return m
