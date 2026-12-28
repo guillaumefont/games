@@ -5,12 +5,17 @@ A squishy-making game: make slime, sell it in a pot or use it to fill dumplings,
 - **Rushs**: a number of orders to make in a given time. Finishing one unlocks an option (a texture, a shape, an
   add-in, a finish), and customers then combine it with everything already unlocked: orders start very simple and
   get richer.
-- **Mode casual**: no clock, no customers, with the options won in the rushes. Squishies can be kept on a shelf.
+- **Mode casual**: no clock, no customers, with every option open. Squishies can be kept on a shelf.
 - **Inventaire**: the options won so far, and silhouettes of the others.
 
-This first version is a web prototype (`web/`, no build step) with chapters 1 (slime) and 2 (dumplings): 10 rushes.
+Godot 4.7, for Android and the web, with chapters 1 (slime) and 2 (dumplings): 10 rushes. In casual mode every option is
+open from the start.
 
-    cd squishy-factory/web && python3 -m http.server   # then open http://localhost:8000
-    node squishy-factory/tests/rules_test.mjs
+    godot --path .                                      # play
+    godot --headless --path . --import                  # once, before the tests
+    godot --headless --path . --script tests/rules_test.gd
+    godot --headless --path . --script tests/play_test.gd
+    godot --headless --path . --script tests/update_test.gd
 
-Three.js 0.188 is in `web/lib` (minified with esbuild, MIT). The Fredoka font is under the OFL.
+`web/` is the first prototype (Three.js, no build step), published under `prototype/`; `node tests/rules_test.mjs` checks
+its rules. Three.js 0.188 is in `web/lib` (MIT). The Fredoka font is under the OFL.

@@ -11,7 +11,7 @@ Monorepo for Guillaume's games. The first three games were imported from their o
 | [`grand-prix-de-gym/`](grand-prix-de-gym/) | None: started here (2026-11-28), from a web prototype made with Constance |
 | [`skid-circuit/`](skid-circuit/) | None: started here (2026-12-04), top-down racing prototype (web only) |
 | [`zinc/`](zinc/) | None: started here (2026-12-08) |
-| [`squishy-factory/`](squishy-factory/) | None: started here (2026-12-28), squishy-making web prototype |
+| [`squishy-factory/`](squishy-factory/) | None: started here (2026-12-28), squishy-making game |
 
 Use `git log -- <folder>` to see a game's history.
 
