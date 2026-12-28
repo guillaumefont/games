@@ -7,8 +7,8 @@ enum { RIDE, LIFT, MAP }
 enum { GLIDE, UP, RISE, OFF }          # on a lift: in under the roof, up on the chair, in under the roof at the top, out to the view
 
 const DAY_LASTS := 1100.0              # s of riding from dawn to dusk
-const HOME := Vector2(-168, 1435)     # where a day starts: by the top of the summit lift
-const HOME_WAY := 1.2                 # looking along the crest, at the first flags
+const HOME := Vector2(-140, 1426)     # where a day starts: on the summit, clear of the lift's roof
+const HOME_WAY := 1.35                # looking along the crest, at the first flags
 const MAP_AT := Vector3(0, -260, -190)
 const MAP_FROM := MAP_AT + Vector3(-240, 4640, -5060)
 const MAP_VIEW := 0.455               # tan of half the map's field of view, all of it in sight

@@ -32,6 +32,7 @@ var _card_result: Label
 var _card_note: Label
 var _ways: Array[Button] = []         # the card's two buttons
 var _does := [Callable(), Callable()]  # and what they do
+var _edge: Array[Rect2] = []           # the names at the picture's edge, so that none covers another
 var _names := []                      # on the map: [text, colour, size, from (world), to (world) or null, side]
 var _named := 0.0                     # the zoom they were placed for
 var _named_at := Vector2.INF
@@ -488,6 +489,7 @@ func _draw_signs() -> void:
 ## On the flat at the top of a lift: which runs leave from here, over their posts or in an arrow towards them.
 func _leaving() -> void:
 	_from_here.clear()
+	_edge.clear()
 	var r := roam.rider
 	if r.speed > 9.0 or roam.tops.flat_at(Vector2(r.pos.x, r.pos.z)).is_empty():
 		return
@@ -526,7 +528,12 @@ func _toward(at: Vector3, text: String, color: Color, pin: bool) -> void:
 		p.x -= signf(way.x) * 8.0
 	p.x = clampf(p.x, w * 0.5 + 86.0, size.x - w * 0.5 - 86.0)
 	if not pin:
-		_signs.draw_style_box(UI.box(Color(color, 0.92), 20), Rect2(p.x - w * 0.5 - 14.0, p.y - 22.0, w + 28.0, 44.0))
+		var box := Rect2(p.x - w * 0.5 - 14.0, p.y - 22.0, w + 28.0, 44.0)
+		while _edge.any(func(o: Rect2) -> bool: return o.intersects(box)):       # two runs the same way: one under the other
+			box.position.y += 50.0
+		_edge.append(box)
+		p.y = box.position.y + 22.0
+		_signs.draw_style_box(UI.box(Color(color, 0.92), 20), box)
 		_signs.draw_string(font, p + Vector2(-w * 0.5, 9), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color.WHITE)
 		return
 	_signs.draw_string_outline(font, p + Vector2(-w * 0.5, 9), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, 10, Color(UI.INK, 0.75))
