@@ -17,6 +17,8 @@ func _init() -> void:
 	check(Boards.menu().size() == Boards.GENERATED.size(), "the menu lists every board")
 	for spec in Boards.GENERATED:
 		print(spec.name)
+		# Guillaume, 2026-12-28: "Baked lighting on all boards is a must"
+		check(ResourceLoader.exists(Stage.light_path(spec)), "the light map is baked for this version of the board (tools/bake_light.gd -- %s, then --import)" % spec.id)
 		var t := Table.new(spec)
 		check(not t.has_upper, "no upper flipper")
 		check(t.ramps.size() == spec.ramps.size(), "%d ramps built" % t.ramps.size())
