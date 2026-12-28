@@ -49,6 +49,14 @@ func on_screen(p: Vector3) -> Vector2:
 	return g.stage.spot(p, root.get_visible_rect().size)
 
 
+## The things of the trays that can be seen.
+func shown() -> Array:
+	var all := []
+	for j in g.jobs:
+		all += j.things().filter(func(x): return x.visible)
+	return all
+
+
 ## Lets time go until something is true.
 func until(done: Callable, most := 12.0) -> bool:
 	for i in int(most / .04):
@@ -116,6 +124,8 @@ func hold(key: String, time: float) -> void:
 
 func pleat() -> void:
 	await run(.3)
+	if g.table == null:   # already shut
+		return
 	var dots := g.table._dots.duplicate()
 	if dots.is_empty():   # already closing
 		return
@@ -237,11 +247,11 @@ func _initialize() -> void:
 	# casual: everything is open
 	g.casual()
 	await run(.5)
-	check(g.colors().size() == Rules.COLORS.size() and g.has("wax") and g.table != null, "casual opens every option")
+	check(g.colors().size() == Rules.COLORS.size() and g.has("wax") and g.jobs.size() == 3, "casual opens every option, with three trays")
 	check(g.stage.where.size() == 10, "and every station made so far")
 	check(g.refusal("wax") != "" and g.refusal("mixer") != "" and g.refusal("glitter") != "", "a station with nothing to do there says why")
 
-	# the mixer works alone
+	# a tray each: the mixer works on one while another is on the belt
 	for c2 in ["bleu", "orange"]:
 		await at("vats")
 		await press("base_clear")
@@ -253,20 +263,21 @@ func _initialize() -> void:
 		await press("color_" + c2)
 		await fill_bowl()
 		await at("mixer")
+		await press("park")
+		check(g.job.busy() and g.refusal("glitter") != "", "the mixer works alone, its tray stays there")
 		if c2 == "bleu":
-			await press("park")
-			check(g.bowl.fill.base == null and g.parked != null, "the bowl stays in the mixer, another one starts")
-	check(await until(func(): return g.turning >= Game.TURN, 20), "it turns while one makes another slime")
-	check(g.parked.mix == 1 and not g.parked.kept, "and makes it even all over")
-	await press("park")
-	check(g.bowl.fill.color == "bleu" and g.parked.fill.color == "orange", "the two bowls change places")
+			await press("other")
+	check(g.sel == 1 and g.jobs[0].busy() and g.jobs[1].busy(), "two trays, two mixers")
+	check(shown() == [g.bowl], "only the chosen tray is on the belt")
+	check(await until(func(): return g.jobs[0].ready, 20), "a card says when its tray is ready")
+	check(g.jobs[0].bowl.mix == 1 and not g.jobs[0].bowl.kept, "mixed even all over")
+	g.pick(0)
+	await at("glitter", "a tap on the card takes it back, and the belt goes on")
+	check(g.bowl.fill.color == "bleu" and g.jobs[1].bowl.fill.color == "orange" and shown() == [g.bowl], "each tray keeps its own slime")
+	g.pick(1)
+	check(await until(func(): return g.sel == 1 and g._swap <= 0), "back to the other")
 	await at("glitter")
-	g.throw_away()
-	await at("vats")
-	await run(Game.TURN)
-	await jump("mixer")
-	check(g.bowl.fill.color == "orange" and g.parked == null, "one takes the other bowl back")
-	await at("glitter")
+	check(g.bowl.fill.color == "orange" and g.jobs[0].at == "glitter", "the first one waits where it was left")
 
 	# a rich mini dumpling
 	await press("glitter")
@@ -286,7 +297,7 @@ func _initialize() -> void:
 	await press("fold")
 	await pleat()
 	await at("charms")
-	check(g.piece != null and g.table.stage == "skin", "pleated shut, on its plate")
+	check(g.piece != null and g.table == null, "pleated shut, on its plate")
 	for i in 5:
 		await squeeze(on_screen(g.piece.global_position + Vector3(-.3 + i * .15, .2, .4)), .1)
 	check(g.piece.spec.strass.size() == 5, "five rhinestones")
@@ -316,11 +327,12 @@ func _initialize() -> void:
 	await press("foam_menthe")
 	await hold("pour", 1.65)
 	await press("heat")
-	await press("meanwhile")
-	await at("vats")
-	check(g.alone().has("moulds"), "the oven works alone")
-	check(await until(func(): return g.mould.stage == "pull"), "the foam rises")
-	await jump("moulds")
+	var baking := g.sel
+	await press("other")
+	check(await until(func(): return g.sel != baking and g._swap <= 0) and g.jobs[baking].busy(), "the oven works alone")
+	check(await until(func(): return g.jobs[baking].ready), "the foam rises")
+	g.pick(baking)
+	await at("moulds")
 	await rub(on_screen(g.mould.global_position + Vector3(0, .7, 0)), func(): return g.piece != null)
 	check(g.piece != null and g.piece.spec.type == "cat" and Rules.care(g.piece.spec) == 1, "the cat comes out of its mould")
 	await at("paint")
@@ -357,6 +369,8 @@ func _initialize() -> void:
 	if not g.active.any(func(o): return Rules.matches(wrong.spec, o)):
 		check(not g.serve(wrong), "a wrong squishy is refused")
 	wrong.free()
+	var mine := g.job
+	check(g.serve(Squishy.new(Rules.spec_of(g.active[2]))) and g.job == mine and g.sel > 0, "made for one, right for another: the trays change customers")
 	g.pause(true)
 	var t := g.left
 	await run(1)
@@ -364,7 +378,7 @@ func _initialize() -> void:
 	g.pause(false)
 	g.left = .1
 	await run(.3)
-	check(g.over and g.save.rush == 14, "time runs out")
+	check(g.over and g.save.rush == 14 and g.jobs.size() == g.active.size(), "time runs out")
 	g.home()
 	await run(.2)
 	DirAccess.remove_absolute(path)

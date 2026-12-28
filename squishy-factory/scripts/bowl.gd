@@ -35,6 +35,7 @@ var _heap := Vector2.ZERO      # where the first slime landed
 var _melt := 0.0               # the last streaks go
 var _bubbles := []             # [node, age]
 var _now := 0.0
+var _whisk: Node3D             # the mixer's, while it works
 
 
 func _init() -> void:
@@ -185,8 +186,31 @@ func knead(a: Vector3, b: Vector3) -> void:
 			kneaded.emit()
 
 
+## The whisk goes round and drags the colour along.
+func machine(dt: float) -> void:
+	if _whisk == null:
+		_whisk = Node3D.new()
+		var steel := Looks.plain(Color("dfe3ee"), .2)
+		_whisk.add_child(Looks.node(Stage._cylinder(.1, .1, 5, 16), steel, Vector3(0, 3.4, 0), true))
+		for i in 4:
+			var o := Looks.node(Looks.arc(.42, .035), steel, Vector3(0, .5, 0), true)
+			o.rotation.y = i * PI / 4
+			o.scale.y = 1.25
+			_whisk.add_child(o)
+		add_child(_whisk)
+	var was := Vector2(cos(_now * 3), sin(_now * 3)) * (.45 + .3 * sin(_now * .9))
+	var next := _now + dt
+	var to := Vector2(cos(next * 3), sin(next * 3)) * (.45 + .3 * sin(next * .9))
+	marble.stroke(was, to - was)
+	_whisk.position = Vector3(to.x * REACH, 0, to.y * REACH)
+	_whisk.rotation.y = _now * 14
+
+
 ## The mixer's work: even all over. Marbling is only made by hand (Guillaume, 2026-12-28).
 func machine_mixed() -> void:
+	if _whisk:
+		_whisk.queue_free()
+		_whisk = null
 	mix = 1
 	kept = false
 

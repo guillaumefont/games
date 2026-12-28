@@ -23,7 +23,7 @@ var _fold: Button
 var _keep: Button
 var _marks := {}                # hint name -> button
 var _pulse: Control
-var _spots := {}                # station -> its button, for the machines that work alone
+var _trays := []                # what is drawn over each order card: [job, control, emblem]
 var _blink: ColorRect           # hides the change of set
 var _bubble: PanelContainer     # what a customer looks at in the catalogue
 var _bubble_pic: TextureRect
@@ -157,25 +157,23 @@ func _think() -> void:
 	_bubble.position = Vector2(clampf(p.x - _bubble.size.x / 2, 6, _root.size.x - _bubble.size.x - 6), p.y - _bubble.size.y - 4)
 
 
-## How far a machine is that works alone, round its station's button.
-func _draw_timer(id: String, b: Control) -> void:
-	var all := game.alone()
-	if not all.has(id):
-		return
-	var c := Vector2.ONE * b.size.y / 2
-	if all[id] >= 1:
-		var at := c + Vector2(9, -11)
-		b.draw_circle(at, 8 + sin(_time * 8), Color("2fae68"), true, -1, true)
-		b.draw_polyline([at + Vector2(-4, 0), at + Vector2(-1, 3.5), at + Vector2(4.5, -3.5)], Color.WHITE, 2.5, true)
-	else:
-		b.draw_arc(c, 15.5, -PI / 2, -PI / 2 + TAU * maxf(.02, all[id]), 40, Color("ef4d7f"), 4.5, true)
+## In the corner of a card: the station where its tray waits, and how far the machine is.
+func _draw_tray(j: Job, c: Control, pic: Control) -> void:
+	var at := Vector2(c.size.x - 17, 17)
+	c.draw_circle(at, 15, Color.WHITE, true, -1, true)
+	pic.position = at - pic.size / 2
+	if j.busy():
+		c.draw_arc(at, 15, 0, TAU, 40, Ui.SOFT, 4.5, true)
+		c.draw_arc(at, 15, -PI / 2, -PI / 2 + TAU * maxf(.02, j.progress()), 40, Color("ef4d7f"), 4.5, true)
+	elif j.ready:
+		c.draw_arc(at, 15 + sin(_time * 8), 0, TAU, 40, Color("2fae68"), 4.5, true)
 
 
 func tick() -> void:
 	_think()
-	for id in _spots:
-		if is_instance_valid(_spots[id]):
-			_spots[id].queue_redraw()
+	for x in _trays:
+		if is_instance_valid(x[1]):
+			x[1].queue_redraw()
 	var dt := get_process_delta_time()
 	_time += dt
 	if _toast.visible:
@@ -568,6 +566,8 @@ func workshop() -> void:
 		Ui.over(_clock, _padded(Ui.hbox(0, [_clock_text, gap, _count]), Vector4(14, 0, 14, 0)))
 		bar = Ui.hbox(8, [Ui.icon("pause", _leave, 42), _clock])
 		_orders = Ui.hbox(7)
+	if casual:
+		_orders = Ui.hbox(7)
 	_top = _padded(Ui.vbox(8, [bar, _orders]), Vector4(10, 8 + safe.x, 10, 0))
 	_hold(_top, false, 620)
 	_dock_box = Ui.vbox(10)
@@ -587,23 +587,45 @@ func orders(served_ := false) -> void:
 	for c in _orders.get_children():
 		_orders.remove_child(c)
 		c.queue_free()
-	game.sel = clampi(game.sel, 0, maxi(0, game.active.size() - 1))
-	_count.text = "%d / %d" % [game.done, game.count]
-	for i in game.active.size():
-		var o: Dictionary = game.active[i]
+	_trays = []
+	var rush: bool = game.mode == "rush"
+	if rush:
+		_count.text = "%d / %d" % [game.done, game.count]
+	for i in game.jobs.size():
+		var j := game.jobs[i]
 		var on: bool = i == game.sel
-		var b := Ui.press(Ui.vbox(-2, [Ui.image(game.pics.of(Rules.spec_of(o)), 68), Ui.text(Rules.TYPES[o.type], 14)]),
-			Ui.YELLOW if served_ and on else Color.WHITE, 18, Vector4(6, 6, 6, 9), func():
-				if game.leaving > 0:
-					return
-				game.sel = i
+		var o: Dictionary = game.active[i] if rush else {}
+		var pic: Control
+		var under := ""
+		if rush:
+			pic = Ui.image(game.pics.of(Rules.spec_of(o)), 68)
+			under = Rules.TYPES[o.type]
+		elif j.blank():
+			pic = Ui.text("+", 30, Ui.INK, true)
+			under = "Plateau libre"
+		else:
+			pic = Ui.dot(j.color(), 42)
+			under = Factory.shop(j.at).name
+		if j.ready:
+			under = "Prêt !"
+		var b := Ui.press(Ui.vbox(-2, [pic, Ui.text(under, 14)]),
+			Ui.YELLOW if served_ and on else Color("c4f2d4") if j.ready else Color.WHITE, 18, Vector4(6, 6, 6, 9), func():
 				game.sfx.play("tap")
-				toast(", ".join(Rules.words(o)), true, 2.6)
-				orders()
-				dock(), 3.0 if on else 0.0)
+				if rush and game.leaving <= 0:
+					toast(", ".join(Rules.words(o)), true, 2.6)
+				game.pick(i), 3.0 if on else 0.0)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if not j.blank():
+			var over := Control.new()
+			over.set_anchors_preset(Control.PRESET_FULL_RECT)
+			over.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var small := Ui.emblem(j.at, 22)
+			over.add_child(small)
+			over.draw.connect(_draw_tray.bind(j, over, small))
+			b.add_child(over)
+			_trays.append([j, over])
 		_orders.add_child(b)
-	for i in 3 - game.active.size():   # a card keeps its size while the shop fills
+	for i in 3 - game.jobs.size():   # a card keeps its size while the shop fills
 		var gap := Control.new()
 		gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -632,6 +654,9 @@ func gauge() -> void:
 		return
 	var t := game.table
 	var v := 0.0
+	if game.job.busy():
+		_gauge.material.set_shader_parameter("value", game.job.progress())
+		return
 	match game.place():
 		"bowl":
 			v = game.bowl.poured if game.view in ["vats", "colors"] else game.bowl.spread if game.view == "glitter" else game.bowl.mix
@@ -663,7 +688,6 @@ func dock() -> void:
 	_fold = null
 	_keep = null
 	_marks = {}
-	_spots = {}
 	_pulse = null
 	var items := []
 	if game.view not in ["press", "shop"]:
@@ -671,7 +695,8 @@ func dock() -> void:
 		var o = game.order()
 		if o and game.n < GUIDED:
 			items.append(Ui.flow(5, Rules.words(o).map(func(w): return Ui.tag(w))))
-	match game.view:
+	match "busy" if game.view not in ["press", "shop"] and game.job.busy() else game.view:
+		"busy": items += _busy_dock()
 		"shop": items.append(Ui.text("Un client choisit dans le catalogue", 17))
 		"vats": items += _vats_dock()
 		"colors": items += _colors_dock()
@@ -692,7 +717,7 @@ func dock() -> void:
 	_lay_out.call_deferred()
 
 
-## The line in small: where one is, what works alone, and a tap goes there.
+## The line in small: where one is, and a tap goes there.
 func _line() -> Control:
 	var tight := game.stage.where.size() > 9
 	var row := Ui.hbox(1 if tight else 2)
@@ -702,12 +727,6 @@ func _line() -> Control:
 		var here: bool = s.id == game.view
 		var pic := Ui.emblem(s.id, 26 if tight else 28)
 		var b := Ui.press(Ui.hbox(5, [pic, Ui.text(s.name, 14 if tight else 15)]) if here else pic, Ui.SOFT if here else Color(1, 1, 1, 0), 18, Vector4(2, 5, 8 if here else 2, 5), game.send.bind(s.id))
-		var over := Control.new()
-		over.set_anchors_preset(Control.PRESET_FULL_RECT)
-		over.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		over.draw.connect(_draw_timer.bind(s.id, over))
-		b.add_child(over)
-		_spots[s.id] = over
 		row.add_child(_mark("to_" + s.id, b))
 	return row
 
@@ -740,6 +759,16 @@ func _pour_bar(say: String) -> Control:
 	return b
 
 
+## A machine works on this tray: another one can be taken meanwhile.
+func _busy_dock() -> Array:
+	var out := [_bar("Le mixeur tourne tout seul" if game.job.turning >= 0 else "Ça cuit tout seul")]
+	if game.free_tray() >= 0:
+		out.append(_mark("other", Ui.btn("Une autre commande en attendant" if game.mode == "rush" else "Un autre plateau en attendant", "y", game.other, 16)))
+	else:
+		out.append(Ui.text("Les autres clients n'ont pas encore choisi" if game.jobs.size() == 1 else "Toutes tes machines tournent !"))
+	return out
+
+
 func _vats_dock() -> Array:
 	var b := game.bowl
 	var choices := []
@@ -770,9 +799,7 @@ func _mixer_dock() -> Array:
 			b.kept = true
 			game._auto = .5
 			dock()), 16), b.mix < Bowl.MARBLED or b.kept)
-		var busy: bool = game.parked != null and game.turning < Game.TURN
-		var machine := Ui.off(Ui.btn("Le mixeur tourne" if busy else "Laisser au mixeur", "y", game.park, 16), busy or b.kept)
-		out.append(Ui.hbox(8, [_keep, _mark("park", machine)]))
+		out.append(Ui.hbox(8, [_keep, _mark("park", Ui.off(Ui.btn("Laisser au mixeur", "y", game.start_mixer, 16), b.kept))]))
 	out.append(_ways(true))
 	return out
 
@@ -863,7 +890,6 @@ func _mould_dock() -> Array:
 		return [Ui.text("Ton squishy est sur le plateau"), _ways(true)]
 	var m := game.mould
 	match m.stage:
-		"heat": return [_bar("Ça cuit tout seul"), Ui.hbox(8, [_mark("meanwhile", Ui.btn("Commencer autre chose", "y", game.meanwhile, 16))])]
 		"pull": return [_bar("Tire sur le moule pour l'enlever")]
 	var out := [Ui.text("Choisis un moule et une couleur" if m.stage == "pick" else "Verse la mousse, vise le vert")]
 	if m.amount < .02:
@@ -878,7 +904,7 @@ func _mould_dock() -> Array:
 	_fold = _mark("heat", Ui.off(Ui.btn("Au four", "", _tapped(func():
 		game.pouring = false
 		m.start_heat()), 16), m.amount <= .25))
-	return out + [Ui.hbox(8, [_pour_btn("Verser", false), _fold])]
+	return out + [Ui.hbox(8, [_pour_btn("Verser", false), _fold]), _ways(true) if m.amount > .02 else null]
 
 
 func _paint_dock() -> Array:
@@ -939,6 +965,8 @@ func _press_dock() -> Array:
 func hint_for(o: Dictionary) -> String:
 	if game.view in ["press", "shop", "home"] or not game._ride.is_empty():
 		return ""
+	if game.job.busy():
+		return "other" if game.free_tray() >= 0 else ""
 	var t := game.table
 	var g: Dictionary = o.fill
 	match game.view:

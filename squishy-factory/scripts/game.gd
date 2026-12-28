@@ -5,6 +5,7 @@ extends Node3D
 const SAVE := "user://squishy.json"
 const SWAP := .36
 const DIP := 1.5
+const TRAYS := 3
 const TURN := 12.0             # seconds the mixer takes (a quick hand: about 5)
 
 var save := Rules.new_save()
@@ -15,13 +16,22 @@ var sfx := Sfx.new()
 var pics := Pics.new()
 var hud: Hud
 var feel := Feel.new()
-var bowl: Bowl
-var table: Table
-var parked: Bowl               # the bowl left in the mixer
-var turning := 0.0             # and for how long it has been
-var mould: Mould
+var jobs: Array[Job] = []      # a tray for each order of `active`; in casual mode, TRAYS of them
+var job: Job:                  # the chosen one, the only one on the belt
+	get: return jobs[sel] if sel < jobs.size() else null
+var bowl: Bowl:
+	get: return job.bowl if job else null
+	set(v): job.bowl = v
+var table: Table:
+	get: return job.table if job else null
+	set(v): job.table = v
+var mould: Mould:
+	get: return job.mould if job else null
+	set(v): job.mould = v
 var pet: Squishy               # the squishy on the pedestal
-var piece: Squishy             # the squishy on the tray, out of its mould or pleated shut
+var piece: Squishy:
+	get: return job.piece if job else null
+	set(v): job.piece = v
 var deco := "strass"          # charms: what a touch sticks, or "" to squeeze
 var pen := "ink"              # painting: the pen in hand
 var me := Walker.new(Factory.ME)
@@ -117,14 +127,10 @@ func _notification(what: int) -> void:
 # ---- going from one thing to another ----
 
 func clean() -> void:
-	for x in [bowl, parked, table, mould, piece]:
-		if x:
-			x.queue_free()
-	bowl = null
-	parked = null
-	table = null
-	mould = null
-	piece = null
+	for j in jobs:
+		j.clear()
+	jobs = []
+	sel = 0
 	started = false
 	_ride = {}
 	_auto = -1
@@ -186,11 +192,6 @@ func _begin(m: String) -> void:
 	if _built != open:
 		_built = open
 		stage.lay(open)
-	new_bowl()
-	if has("dum"):
-		new_table()
-	if has("cat"):
-		new_mould()
 	me.position = Factory.COUNTER
 	me.go([], 0)
 	stage.cart = 0
@@ -216,19 +217,23 @@ func rush(number: int) -> void:
 
 func casual() -> void:
 	_begin("casual")
-	view = "vats"
-	stage.show_floor(false)
+	for i in TRAYS:
+		_new_job()
 	hud.workshop()
+	_show_job()
 
 
 ## A customer reached the counter.
 func _ordered(o) -> void:
 	active.append(o)
+	_new_job()
 	started = true
 	sfx.play("pleat")
 	hud.orders()
 	if view == "shop" and not _swap_to.is_valid():
-		_change(_start_line)
+		_change(_show_job)
+	elif job.busy():
+		hud.dock()
 
 
 # ---- the line ----
@@ -244,11 +249,50 @@ func _change(f: Callable) -> void:
 	_swap_to = f
 
 
-func _start_line() -> void:
-	view = "vats"
-	stage.cart = 0
+func _new_job() -> void:
+	var j := Job.new()
+	j.bowl = _make_bowl()
+	jobs.append(j)
+
+
+## Puts the chosen tray on the belt, where it was left.
+func _show_job() -> void:
+	view = job.at
+	stage.cart = stage.where[view]
 	stage.show_floor(false)
+	if job.ready and view == "mixer":
+		_auto = 1.0
+	job.ready = false
+	hud.orders()
 	hud.dock()
+
+
+## Takes another tray; this one stays as it is.
+func pick(i: int) -> void:
+	if _swap > 0 or _ride or leaving > 0 or _dip >= 0 or view == "shop" or i >= jobs.size() or (i == sel and view != "press"):
+		return
+	if view == "press" and mode == "rush":
+		hud.toast("Fais d'abord presser ton client !")
+		return
+	pouring = false
+	_fingers = {}
+	_auto = -1
+	bowl.stop_pouring()
+	_change(func():
+		if pet:
+			set_pet(null)
+			on_shelf = -1
+		sel = i
+		_show_job())
+
+
+## Another tray one can work on, the ones a machine has finished first; -1 if there is none.
+func free_tray() -> int:
+	var best := -1
+	for i in jobs.size():
+		if i != sel and not jobs[i].busy() and (best < 0 or (jobs[i].ready and not jobs[best].ready)):
+			best = i
+	return best
 
 
 ## The next customer, or the shop while nobody has ordered.
@@ -258,27 +302,34 @@ func _next_order() -> void:
 			_show_shop()
 			hud.dock())
 	else:
-		ride("vats")
+		_change(_show_job)
 
 
 ## Why one cannot work there now, or "".
 func refusal(id: String) -> String:
+	if job.busy():
+		return "La machine tourne encore. Prends un autre plateau !"
 	if piece and id not in ["paint", "charms", "wax"]:
 		return "Ton plateau est pris par ton squishy."
+	if mould and piece == null and id != "moulds" and (mould.stage == "pull" or mould.amount > .02):
+		return "Finis d'abord ton moulage, ou jette-le."
 	match id:
+		"moulds":
+			if bowl.fill.base != null:
+				return "Ton plateau est pris par ton slime."
+			if table and table.stage != "skin":
+				return "Ton plateau est pris par ta pâte."
 		"colors":
 			if bowl.fill.base == null or bowl.need == "base":
 				return "Remplis d'abord le bol de slime."
 		"mixer":
-			if parked and bowl.fill.base == null:
-				return "" if turning >= TURN else "Le mixeur tourne encore."
 			if not bowl.ready_to_knead():
 				return "Il faut du slime et une couleur."
 		"glitter":
 			if not bowl.usable():
 				return "Mélange d'abord ton slime."
 		"dumplings":
-			if fillings().is_empty() and table.fill == null:
+			if fillings().is_empty() and (table == null or table.fill == null):
 				return "Il faut du slime bien mélangé."
 		"charms", "wax":
 			if piece == null:
@@ -315,7 +366,14 @@ func ride(id: String) -> void:
 	_ride = {"from": from, "to": to, "long": .75 + absf(to - from) / Factory.STEP * .12, "t": 0.0}
 	_was_at = view
 	view = id
+	if id in stage.where and id != "press" and job:
+		job.at = id
+	if id == "dumplings" and table == null:
+		new_table()
+	if id == "moulds" and mould == null:
+		new_mould()
 	sfx.play("belt")
+	hud.orders()
 	hud.dock()
 
 
@@ -326,12 +384,6 @@ func _ride_on(dt: float) -> void:
 	if u < 1:
 		return
 	_ride = {}
-	if view == "mixer" and parked and turning >= TURN and bowl.fill.base == null:
-		bowl.queue_free()
-		bowl = parked
-		bowl.visible = true
-		parked = null
-		_auto = 1.0
 	hud.dock()
 
 
@@ -396,48 +448,50 @@ func order():
 
 
 func new_bowl() -> void:
-	if bowl:
-		bowl.queue_free()
-	bowl = Bowl.new()
-	bowl.said.connect(sfx.play)
-	bowl.kneaded.connect(func():
+	bowl.queue_free()
+	bowl = _make_bowl()
+
+
+func _make_bowl() -> Bowl:
+	var b := Bowl.new()
+	b.visible = false
+	b.said.connect(sfx.play)
+	b.kneaded.connect(func():
 		sfx.play("good")
 		hud.toast("Bien mélangé !", true, .8)
 		_auto = 1.1
 		hud.dock())
-	stage.close.add_child(bowl)
+	stage.close.add_child(b)
+	return b
 
 
-## Leaves the bowl in the mixer, which works alone; takes the one that was done.
-func park() -> void:
-	if parked and turning < TURN:
-		return
-	var was := parked
-	parked = bowl
-	turning = 0
-	parked.visible = false
-	parked.stop_pouring()
-	bowl = null
-	if was:
-		bowl = was
-		bowl.visible = true
-	else:
-		new_bowl()
-		_other_order()
+## The mixer works alone from now on: time for another tray.
+func start_mixer() -> void:
+	job.turning = 0
+	bowl.stop_pouring()
+	_fingers = {}
 	sfx.play("pour")
-	hud.toast("Le mixeur s'en occupe !", true, 1.2)
-	if was:
-		_auto = 1.0
-		hud.dock()
+	hud.orders()
+	hud.dock()
+
+
+func other() -> void:
+	var i := free_tray()
+	if i >= 0:
+		pick(i)
+
+
+## A machine has finished with a tray.
+func _machine_done(j: Job) -> void:
+	sfx.play("bell")
+	if j == job and view == j.at:
+		if view == "mixer":
+			_auto = 1.0
 	else:
-		ride("vats")
-
-
-## Meanwhile, someone else's order.
-func _other_order() -> void:
-	if active.size() > 1:
-		sel = (sel + 1) % active.size()
-		hud.orders()
+		j.ready = true
+		hud.toast("Un plateau est prêt !", true)
+	hud.orders()
+	hud.dock()
 
 
 ## The finger let go of the tap: right on the green line is a perfect score.
@@ -449,25 +503,7 @@ func stopped() -> void:
 		hud.toast("Score parfait !", true)
 
 
-## The foam is in the oven: something else on the line.
-func meanwhile() -> void:
-	_other_order()
-	ride("vats")
-
-
-## What works alone now: {workshop: how far, 0 to 1}.
-func alone() -> Dictionary:
-	var d := {}
-	if parked:
-		d.mixer = minf(1, turning / TURN)
-	if mould and mould.stage in ["heat", "pull"]:
-		d.moulds = minf(1, mould.heat / Mould.HEAT)
-	return d
-
-
 func new_table() -> void:
-	if table:
-		table.queue_free()
 	table = Table.new()
 	table.said.connect(sfx.play)
 	table.pleated.connect(func(i):
@@ -481,22 +517,23 @@ func new_table() -> void:
 
 
 func new_mould(type := "cat") -> void:
-	if mould:
-		mould.queue_free()
 	mould = Mould.new(type)
+	var j := job
 	mould.position.x = stage.where.get("moulds", 0)
 	mould.scale = Vector3.ONE * .001
 	mould.said.connect(sfx.play)
 	mould.moved_on.connect(func():
-		if mould.stage == "pull" and view != "moulds":
-			sfx.play("bell")
-			hud.toast("La mousse est cuite !", true)
-		hud.dock())
+		if j.mould.stage == "pull":
+			_machine_done(j)
+		else:
+			hud.orders()
+			hud.dock())
 	mould.out.connect(func(spec):
 		var s := Squishy.new(spec)
 		_hold(s)
 		s.soft.bounce(-3.5)
-		new_mould(spec.type)
+		mould.queue_free()
+		mould = null
 		feel.tap(60, 1)
 		hud.toast("Et hop, démoulé !", true, .8)
 		_auto = 1.0
@@ -511,7 +548,8 @@ func _table_moved() -> void:
 			if table.fill.portions <= 0:
 				stock.erase(table.fill)
 		_hold(table.take())
-		new_table()
+		table.queue_free()
+		table = null
 		sfx.play("good")
 		hud.toast("Joli dumpling !", true, .8)
 		_auto = 1.0
@@ -533,6 +571,10 @@ func _set_out(dt: float) -> void:
 	var moving := not _ride.is_empty()
 	var at_bowl := func(v: String): return v in ["vats", "colors", "mixer", "glitter"]
 	var show_bowl: bool = piece == null and pet == null and (at_bowl.call(view) or (moving and at_bowl.call(_was_at)))
+	for j in jobs:
+		if j != job:
+			for x in j.things():
+				x.visible = false
 	if bowl:
 		bowl.position.x = stage.cart
 		bowl.visible = show_bowl
@@ -543,6 +585,7 @@ func _set_out(dt: float) -> void:
 			x[0].scale = Vector3.ONE * k
 			x[0].visible = k > .01
 	if piece:
+		piece.visible = true
 		piece.position.x = stage.cart
 		var y := .3
 		if view == "wax":
@@ -559,9 +602,11 @@ func throw_away() -> void:
 	if piece:
 		_hold(null)
 	elif view == "dumplings":
-		new_table()
+		table.queue_free()
+		table = null
 	elif view == "moulds":
-		new_mould(mould.type)
+		mould.queue_free()
+		mould = null
 	else:
 		new_bowl()
 	if view == "vats":
@@ -640,6 +685,9 @@ func serve(s: Squishy) -> bool:
 			sfx.play("no")
 			hud.toast(Rules.faults(s.spec, active[mini(sel, active.size() - 1)])[0], false, 2.2)
 			return false
+		var mine := jobs[sel]   # it was for someone else: the two trays change customers
+		jobs[sel] = jobs[hit]
+		jobs[hit] = mine
 		sel = hit
 		hud.orders()
 	if s == piece:
@@ -655,6 +703,7 @@ func serve(s: Squishy) -> bool:
 func _bring(s: Squishy) -> void:
 	set_pet(s)
 	on_shelf = -1
+	job.at = "vats"
 	stage.set_client(shop.who(active[sel]).get("look", 0) if mode == "rush" else -1)
 	ride("press")
 
@@ -675,7 +724,10 @@ func take_out(s: Squishy, shelf: int) -> void:
 func again() -> void:
 	set_pet(null)
 	on_shelf = -1
-	ride("vats")
+	if job.at == "vats":
+		ride("vats")
+	else:   # one from the shelf was out: back to what was being made
+		_change(_show_job)
 
 
 func keep() -> void:
@@ -707,7 +759,10 @@ func _delivered() -> void:
 func _next_customer() -> void:
 	shop.served(active[sel])
 	active.remove_at(sel)
-	sel = 0
+	job.clear()
+	jobs.remove_at(sel)
+	sel = jobs.size()
+	sel = maxi(0, free_tray())
 	set_pet(null)
 	stage.set_client(-1)
 	if done >= count:
@@ -788,7 +843,7 @@ func _down(index: int, at: Vector2) -> void:
 		_drip = 0
 		sfx.play("pour")
 		bowl.pour_at(r[0], r[1])
-	elif place() == "bowl":
+	elif place() == "bowl" and job.turning < 0:
 		var h := bowl.touch(r[0], r[1])
 		if h:
 			f.soft = bowl.soft
@@ -1006,13 +1061,18 @@ func tick(dt: float) -> void:
 				if _drip > .8:
 					_drip = 0
 					sfx.play("pour")
-		if parked and turning < TURN:
-			turning += dt
-			if turning >= TURN:
-				parked.machine_mixed()
-				sfx.play("bell")
-				hud.toast("Le mixeur a fini !", true)
-				hud.dock()
+		for j in jobs:
+			if j.turning >= 0:
+				j.turning += dt
+				if j == job and view == "mixer":
+					bowl.machine(dt)
+					hud.gauge()
+				if j.turning >= TURN:
+					j.turning = -1
+					j.bowl.machine_mixed()
+					_machine_done(j)
+			if j.mould and j != job:
+				j.mould.update(dt, false)
 		if table:
 			table.update(dt)
 		if mould:

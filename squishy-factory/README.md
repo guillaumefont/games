@@ -4,7 +4,8 @@ A squishy-making game: make slime, sell it in a pot or use it to fill dumplings,
 
 Customers come into the shop, leaf through the catalogue and order. A production line then carries the squishy by itself from one
 station to the next (slime, colours, mixing, glitter, moulding, painting, dumplings, charms, wax), where the finger pours,
-mixes, draws, pleats or decorates. The mixer and the oven work alone while something else is made.
+mixes, draws, pleats or decorates. Each order has its own tray: while the mixer or the oven
+works on one, a tap on another card puts that one on the belt.
 
 - **Rushs**: a number of orders to make in a given time. Finishing one unlocks an option, or opens a station (a texture, a shape, an
   add-in, a finish), and customers then combine it with everything already unlocked: orders start very simple and

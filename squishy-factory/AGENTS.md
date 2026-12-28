@@ -30,7 +30,10 @@ Godot comme le reste"). The Godot game is the real one; `web/` is kept as a refe
 - **Even or marbled**: the mixer works alone and only makes an even slime; marbling is made by hand, and mixing evenly by hand
   takes long (his decision). A place of the bowl blends only where the finger stirred it (`Marble.stir`): he disliked the
   moment when everything changed at once.
-- **Things that take time** (mixer, oven) work while one does something else, like the oven of a pizza game.
+- **A tray for each order** (`job.gd`). Things that take time (mixer, oven) work while one does something else, like the oven of a
+  pizza game, but two squishies sharing the belt were "awkward, les deux se superposent" (2026-12-28 18:41). So every order
+  card holds its own bowl, dough, mould and squishy; only the chosen one is on the belt, a tap on a card changes trays, and
+  the cards show how far the machines are. Casual mode has three trays. Nothing may show two trays at once.
 - **Glitter**: places are sent once to the GPU. Sent again at every move, they broke on his phone (a long yellow line).
 - **A tap on the version number updates the game** (`Game.update_tap`): same shell, restart and `boot.gd` installs the
   pack; new shell, it opens the APK; web, it reloads.
@@ -56,6 +59,7 @@ Code:
 - `scripts/game.gd`: state, orders, clock, fingers. `view` is home, shop, a station or press; `ride()` moves the belt, `after()` is the
   next station, `finished()` says when it may leave, `refusal()` why a station cannot take it. `scripts/hud.gd` + `ui.gd`:
   every screen; 1 point = 1/400 of a phone's width.
+- `scripts/job.gd`: a tray. `Game.jobs` goes with `Game.active`; `game.bowl`, `table`, `mould` and `piece` are the chosen tray's (`sel`).
 - `scripts/paint.gd`: strokes drawn on the front of a squishy, kept in its spec, and the picture its skin shows.
 - `scripts/pics.gd`: pictures of squishies for the cards, taken by off-screen cameras. `scripts/sfx.gd`: synthesised sounds.
 - `scripts/feel.gd`: the phone's motor. `Input.vibrate_handheld` is unmarked, so it counts as touch feedback, which is off on his
