@@ -15,8 +15,8 @@ const COLORS := {
 	"lilas": {"name": "Lilas", "hex": "b48cff"}, "rouge": {"name": "Rouge", "hex": "f2414f"},
 	"orange": {"name": "Orange", "hex": "ff9340"},
 }
-const BASES := {"glossy": "Brillant", "clear": "Transparent", "butter": "Butter"}
-const TYPES := {"pot": "Slime en pot", "dum": "Dumpling", "mini": "Mini dumpling", "cat": "Chat", "pat": "Beurre", "star": "Étoile"}
+const BASES := {"glossy": "Brillant", "clear": "Transparent", "butter": "Crémeux"}
+const TYPES := {"pot": "Slime en pot", "dum": "Dumpling", "mini": "Mini dumpling", "cat": "Chat", "pat": "Butter", "star": "Étoile"}
 const FOAMS := ["cat", "pat", "star"]
 const CHARMS := {"bow": "nœud", "heart": "cœur", "crown": "couronne"}
 const STRASS_MIN := 5
@@ -26,13 +26,13 @@ const STRASS_MIN := 5
 const OPTIONS: Array[Dictionary] = [
 	{"id": "pot", "group": "Formes", "name": "Pot", "rush": 0},
 	{"id": "cat", "group": "Formes", "name": "Chat", "rush": 5, "tip": "Un squishy en mousse : coule, chauffe, démoule."},
-	{"id": "pat", "group": "Formes", "name": "Beurre", "rush": 6, "tip": "Un nouveau moule : la plaquette toute douce."},
+	{"id": "pat", "group": "Formes", "name": "Butter", "rush": 6, "tip": "Un nouveau moule : la plaquette toute douce."},
 	{"id": "star", "group": "Formes", "name": "Étoile", "rush": 8, "tip": "Un nouveau moule à cinq branches."},
 	{"id": "dum", "group": "Formes", "name": "Dumpling", "rush": 10, "tip": "Le slime devient une garniture : étale la peau, garnis, plisse."},
 	{"id": "mini", "group": "Formes", "name": "Mini dumpling", "rush": 11, "tip": "Un petit dumpling tout rond, avec moins de plis."},
 	{"id": "glossy", "group": "Textures", "name": "Brillant", "rush": 0},
 	{"id": "clear", "group": "Textures", "name": "Transparent", "rush": 1, "tip": "Une nouvelle cuve : on voit au travers."},
-	{"id": "butter", "group": "Textures", "name": "Butter", "rush": 4, "tip": "Une cuve de slime à l'argile souple, doux et mat."},
+	{"id": "butter", "group": "Textures", "name": "Crémeux", "rush": 4, "tip": "Une cuve de slime à l'argile souple, doux et mat."},
 	{"id": "glitter", "group": "Ajouts", "name": "Paillettes", "rush": 2, "tip": "À saupoudrer dans n'importe quel slime."},
 	{"id": "beads", "group": "Ajouts", "name": "Billes crunchy", "rush": 3, "tip": "Elles craquent sous les doigts."},
 	{"id": "strass", "group": "Peau et déco", "name": "Strass", "rush": 7, "tip": "À poser un par un, au moins cinq."},

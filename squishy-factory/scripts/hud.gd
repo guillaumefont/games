@@ -748,10 +748,12 @@ func _vats_dock() -> Array:
 			choices.append(_mark("base_" + k, Ui.opt([Ui.text(Rules.BASES[k], 16)], b.fill.base == k, func():
 				b.pour_base(k)
 				dock())))
-	if game.has("cat") and b.fill.base == null:
-		choices.append(_mark("base_foam", Ui.opt([Ui.text("Mousse", 16)], false, game.foam)))
+	var foam: Control = null
+	if game.has("cat") and b.fill.base == null:   # what is moulded is named here, so nobody looks for it among the slimes
+		var names := Rules.FOAMS.filter(game.has).map(func(k): return Rules.TYPES[k].to_lower())
+		foam = _mark("base_foam", Ui.btn("Mousse à mouler : " + ", ".join(names), "y", game.foam, 15))
 	return [_pour_bar("Garde le doigt sur le bol pour verser") if b.need == "base" else Ui.text("Choisis ton slime" if b.fill.base == null else "Et voilà, le bol est plein !"),
-		Ui.flow(8, choices), _ways(b.fill.base != null)]
+		Ui.flow(8, choices), foam, _ways(b.fill.base != null)]
 
 
 func _colors_dock() -> Array:

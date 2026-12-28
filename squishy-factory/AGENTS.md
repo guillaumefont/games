@@ -19,6 +19,8 @@ Godot comme le reste"). The Godot game is the real one; `web/` is kept as a refe
 - **Few hints**: he found it "presque trop simple", the player must remember the order. Only the first two rushes guide.
 - **The old hall is kept in case he wants it back**: commits a2e2733 (tap to walk) and 9e5c04b (joystick).
 - **Painting**: a foam squishy leaves the oven without a face, and the player draws it (`paint.gd`). Orders accept any drawing.
+- **"Butter" is only the moulded foam squishy**. The slime texture `butter` is shown as "Crémeux": with one name for both he picked
+  the slime when the order wanted the mould.
 - **A green line in the yellow zone** of the filling gauge is the perfect score (`Rules.FILL_BEST`).
 - **Vibration** comes from the simulated squishy, never from how hard or how long the finger presses (he refused that): small
   ticks that swell smoothly while it gives way, calmer as it gets compact ("plus il est compact, moins il vibre"), and nothing
