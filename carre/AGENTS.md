@@ -84,7 +84,7 @@ What Guillaume asked for, mostly on a voice call:
   The movement (`Rider._swing_legs`, drawn by `RiderBody.joints`' `twist` and `work`) follows the thumb through a spring: legs swing the board, the chest
   stays, and nothing jumps (a snap of the board under a frozen body looked "weird" to Guillaume). A resting thumb shuffles: no gliding without moving.
 - Gates are real race gates (Guillaume, 2026-12-28: "realistic ones"; `Challenges._panels`): a short and a tall pole with a triangle of cloth
-  on the slaloms, two tall ones with a banner on the other runs, red and blue in turn. The next one glows from the snow up and fades (`_point`);
+  on the slaloms, two tall ones with a banner on the other runs, red and blue in turn. The next one glows from the snow up, posts and flags included, and fades (`_point`);
   a see-through screen was refused. Not the other game's gates.
 - The map is the mountain itself with lines drawn over it: `Roam.zoom_map/slide_map` turn and narrow the camera, `RoamHud._place_names`
   finds each name a clear place beside its line whenever the map stops moving.

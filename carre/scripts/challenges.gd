@@ -13,6 +13,7 @@ const LONG := {"blue": 1250.0, "red": 1200.0, "black": 1200.0}      # m of a run
 const GOLD := Color("f3bf3a")
 const MEDALS := [Color("f3bf3a"), Color("c7d0d8"), Color("c98a55")]
 const NAMES := ["Gold", "Silver", "Bronze"]
+const SIDE := [1.05, 1.9]             # m from pole to pole at each side of a gate: on a slalom, on a run
 const GATES_ := [Color("d9252b"), Color("1b57c9")]      # the gates, in turn
 const COLORS := {"blue": Color("2f6fe0"), "red": Color("e0453a"), "black": Color("1d2026"), "gold": Color("e58a1a"), "white": Color("7b4fd0")}
 ## Gold, silver and bronze: seconds for a run, metres or points for the others. From `tools/roam_balance.gd`.
@@ -262,8 +263,8 @@ func lost() -> bool:
 	return away > LOST_FOR
 
 
-## Marks the gate that comes next: a glow in its colour from post to post, strongest on the snow and gone by the height of
-## the posts (Guillaume, 2026-12-28: no screen, "a gradient from the floor that fades away when it goes up"). It is gone
+## Marks the gate that comes next: a glow in its colour over the whole gate with its posts and flags, strongest on the snow
+## and gone by the height of the posts (Guillaume, 2026-12-28: no screen, "a gradient from the floor that fades away when it goes up"). It is gone
 ## when they come through it.
 func _point() -> void:
 	_next.visible = gate < on.gates.size()
@@ -274,10 +275,11 @@ func _point() -> void:
 	var tall := 1.9 if on.half < 7.0 else 2.4
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	const N := 14
+	const N := 18
+	var wide: float = on.half + (SIDE[0] if on.half < 7.0 else SIDE[1]) + 0.35      # posts and flags too: the whole gate lights up
 	for i in N + 1:
-		var x := lerpf(-on.half, on.half, float(i) / N)
-		var p := mountain.on(g[0] + out.x * x, g[1] + out.y * x)
+		var x := lerpf(-wide, wide, float(i) / N)
+		var p := mountain.on(g[0] + out.x * x - g[2] * 0.3, g[1] + out.y * x - g[3] * 0.3)      # just before it, so that it lies over them
 		for y: float in [0.0, 1.0]:
 			st.set_uv(Vector2(float(i) / N, y))
 			st.add_vertex(p + Vector3(0, tall * y, 0))
@@ -300,7 +302,8 @@ void vertex() { far = length((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz); }
 void fragment() {
 	float up = 1.0 - UV.y;
 	ALBEDO = color;
-	ALPHA = 0.85 * up * up * (0.92 + 0.08 * sin(TIME * 4.0)) * smoothstep(5.0, 16.0, far);
+	float side = smoothstep(0.0, 0.02, UV.x) * smoothstep(1.0, 0.98, UV.x);
+	ALPHA = 0.85 * up * up * side * (0.92 + 0.08 * sin(TIME * 4.0)) * smoothstep(5.0, 16.0, far);
 }
 """
 	return m
@@ -370,7 +373,7 @@ func _panels(c: One) -> void:
 			var out := Vector2(-g[3], g[2])
 			var turn := Basis(Vector3.UP, atan2(-g[2], -g[3]))
 			for s: float in [-1.0, 1.0]:
-				var wide := 1.05 if slalom else 1.9
+				var wide := SIDE[0] if slalom else SIDE[1]
 				var tall := 1.95 if slalom else 2.5
 				var feet := []
 				for q: float in [0.0, wide]:
