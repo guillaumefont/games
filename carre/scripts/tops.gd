@@ -4,11 +4,11 @@ extends Node3D
 ## them something to sit at; at others there is only the mountain (Guillaume, 2026-12-27: "tu peux avoir 3 personnes
 ## sur une table de pique-nique, tu peux avoir un bar, tu peux avoir rien du tout").
 
-const THERE := {"Télésiège du Village": "bar", "Le Sommet": "picnic", "L'Aiguille": "picnic"}
+const THERE := {"Télésiège du Village": "bar", "Le Sommet": "picnic", "Les Chalets": "bar", "Les Lames": "picnic"}
 const PLACES := {"Télésiège du Village": "L'Épaule", "Téléski du Parc": "Snowpark"}
 const WOOD := Color("8a5733")
 const PLANK := Color("b98a5c")
-const LINKS := [["Les Lames", 676, 182, 652, 164, "lift"], ["Snowpark", 307, -44, 300, -62, "gold"]]
+const LINKS := [["Snowpark", 72, -29, 120, -34, "gold"], ["Snowpark", 307, -66, 304, -84, "gold"]]
 
 var mountain: Mountain
 var posts := []                       # [name, colour, place]: what leaves from where

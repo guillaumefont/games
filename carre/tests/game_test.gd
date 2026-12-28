@@ -48,7 +48,7 @@ func steps(n: int) -> void:
 
 ## Onto a groomed run without kickers, going down it.
 func run_down(v: float) -> void:
-	var run: Dictionary = g.mountain.info.pistes.filter(func(p: Dictionary) -> bool: return p.name == "Les Mélèzes")[0]
+	var run: Dictionary = g.mountain.info.pistes.filter(func(p: Dictionary) -> bool: return p.name == "La Corniche")[0]
 	var a := Vector2(run.line[20][0], run.line[20][1])
 	var b := Vector2(run.line[24][0], run.line[24][1])
 	ro.drop(a, atan2(b.x - a.x, a.y - b.y), v)

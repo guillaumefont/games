@@ -7,7 +7,7 @@ const ACROSS := 9                      # lines side by side on a run
 const CELL := 32.0
 const STEP := 1.4
 
-var _runs := {}                        # cell -> [[place, way across, m from the top, half the run, seed], ..]
+var _runs := {}                        # cell -> [[place, way across, m from the top, half the run, seed, clumps], ..]
 var _loose := {}                       # cell -> [[from, to, kind], ..]: off the runs, 0 a board, 1 paws
 
 
@@ -20,7 +20,7 @@ func setup(m: Mountain) -> void:
 			var n := maxi(roundi(a.distance_to(b) / STEP), 1)
 			var way := (b - a).normalized().orthogonal()
 			for k in n:
-				_put(_runs, a.lerp(b, float(k) / n), [a.lerp(b, float(k) / n), way, s + k * STEP, p.half - 1.5, hash(p.name) % 97])
+				_put(_runs, a.lerp(b, float(k) / n), [a.lerp(b, float(k) / n), way, s + k * STEP, p.half - 1.5, hash(p.name) % 97, p.clumps])
 			s += n * STEP
 	# down the open faces, each its own way
 	var rng := RandomNumberGenerator.new()
@@ -77,6 +77,15 @@ static func _aside(k: int, s: float, half: float, seed_: int) -> float:
 	return clampf((float(k) + 0.5) / ACROSS * 1.7 - 0.85 + swing + 0.18 * sin(s * 0.013 + a), -0.97, 0.97) * half
 
 
+## Where the run parts round a clump of trees everybody goes round it, on the side they are on.
+static func round_(x: float, s: float, clumps: Array) -> float:
+	for c: float in clumps:
+		if absf(s - c) < 56.0:
+			var k := smoothstep(56.0, 24.0, absf(s - c))
+			return lerpf(x, signf(x) * (11.0 + absf(x) * 0.75), k)
+	return x
+
+
 ## Every piece that starts in `box` (m): `draw` takes from, to, width (m), tone.
 func reveal(box: Rect2, draw: Callable) -> void:
 	# and those that start just outside and reach in: the strip was wiped, their ends with it
@@ -89,7 +98,7 @@ func reveal(box: Rect2, draw: Callable) -> void:
 			var c := Vector2i(x, y)
 			for r: Array in _runs.get(c, []):
 				var p: Vector2 = r[0]
-				if not box.grow(r[3] + 2.0).has_point(p):
+				if not box.grow(r[3] + (2.0 if r[5].is_empty() else 14.0)).has_point(p):
 					continue
 				var way: Vector2 = r[1]
 				var on := way.orthogonal() * -STEP
@@ -97,9 +106,9 @@ func reveal(box: Rect2, draw: Callable) -> void:
 					# each comes and goes
 					if r[2] < fposmod(k * 7.3 + r[4], 23.0) or sin(r[2] * 0.011 + k * 1.9 + r[4]) < -0.35:
 						continue
-					var a := p + way * _aside(k, r[2], r[3], r[4])
+					var a := p + way * round_(_aside(k, r[2], r[3], r[4]), r[2], r[5])
 					if box.has_point(a):
-						var b := p + on + way * _aside(k, r[2] + STEP, r[3], r[4])
+						var b := p + on + way * round_(_aside(k, r[2] + STEP, r[3], r[4]), r[2] + STEP, r[5])
 						draw.call(a, b, 0.62, 0.035)
 						draw.call(a - (b - a) * 0.4, b, 0.24, -0.075)      # over the seam with the last piece
 			for l: Array in _loose.get(c, []):

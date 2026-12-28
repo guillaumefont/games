@@ -42,6 +42,7 @@ uniform vec3 helmet : source_color;
 uniform sampler2D digits : filter_linear, repeat_disable;
 uniform float number;
 uniform float flip = 1.0;                 // -1 on a goofy rider, whose body is mirrored: the number is not
+uniform float sunlit = 1.0;           // how much of the sun gets to them
 uniform float flutter;              // how hard the wind pulls at the cloth
 varying vec3 at;                    // the place on the body part, as it was made
 varying float part;                 // what it belongs to
@@ -117,6 +118,9 @@ void fragment() {
 	vec3 up = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
 	EMISSION = c * vec3(0.62, 0.74, 0.95) * (0.10 + 0.20 * clamp(-up.y * 0.7 + 0.3, 0.0, 1.0)) * shade;
 }
+void light() {          // in the shade of a hill or a wood the sun does not reach the rider either
+	DIFFUSE_LIGHT += clamp(dot(NORMAL, LIGHT), 0.0, 1.0) * ATTENUATION * sunlit * LIGHT_COLOR / PI;
+}
 """
 
 var seat := 0                             # which number and colours; set before it enters the tree
@@ -184,6 +188,11 @@ func _ready() -> void:
 	_bones.add_child(mi)
 	mi.skeleton = NodePath("..")
 	_joints()
+
+
+## How much of the sun gets to them, 0 .. 1.
+func shine(much: float) -> void:
+	_mat.set_shader_parameter("sunlit", much)
 
 
 ## The mesh as `tools/rider_mesh.py` wrote it: counts, the bones' rest places, then each array.

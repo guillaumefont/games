@@ -63,6 +63,7 @@ func setup(m: Mountain) -> void:
 		_lift(l, chair)
 	_lips()
 	_village()
+	_hamlet()
 	_queues()
 
 
@@ -391,6 +392,86 @@ func _queues() -> void:
 			var p := l.top - l.across * (5.0 + 1.6 * i) + way * (6.0 + 1.4 * sin(i * 5.0))
 			at.append([mountain.on(p.x, p.z), l.across.rotated(Vector3.UP, i * 2.0), i])
 	add_child(Crowd.standing(at))
+
+# --- the hamlet, and the frozen falls
+
+## Chalets on both sides of one run; and those it goes over: dug into the hill, snow from the slope onto the roof, a
+## drop at its lower edge.
+func _hamlet() -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var woods := [Color("7a4a2b"), Color("8d5a35"), Color("5f3b26"), Color("9a6a42")]
+	var i := 0
+	for c: Array in mountain.info.chalets:
+		var at := mountain.on(c[0], c[1])
+		var t := Transform3D(Basis(Vector3.UP, -c[2] + PI), at - Vector3(0, 1.4, 0))
+		house(st, t, Vector3(7.4, 5.4, 8.6) * c[3], woods[i % 4], Color("d9d2c6"))
+		mountain.block(c[0], c[1], 1000.0 + 3.6 * c[3])
+		i += 1
+	for l: Array in mountain.info.roofs:
+		var way := Vector2(l[2], l[3])
+		var lip := mountain.on(l[0], l[1])
+		var low := mountain.height(l[0] + way.x * 5.0, l[1] + way.y * 5.0)
+		var t := Transform3D(Basis(Vector3.UP, atan2(-way.x, -way.y)), lip - Vector3(0, 0.3, 0))
+		var tall := maxf(lip.y - low, 2.0) + 0.8
+		# -z is down the hill: the front wall under the edge, its beam, a door and two lit windows
+		box(st, Vector3(0, -0.4 - tall * 0.5, -0.5), Vector3(l[4] * 2.0, tall, 1.6), woods[1], t)
+		box(st, Vector3(0, -0.17, -1.0), Vector3(l[4] * 2.0 + 0.9, 0.24, 1.5), woods[2], t)
+		box(st, Vector3(0, -1.4, -1.33), Vector3(1.0, 1.9, 0.08), woods[2], t)
+		for s: float in [-1.0, 1.0]:
+			box(st, Vector3(s * l[4] * 0.55, -1.15, -1.33), Vector3(1.3, 0.95, 0.08), Color("ffd58a"), t)
+			box(st, Vector3(s * l[4] * 0.55, -1.15, -1.36), Vector3(0.08, 0.95, 0.08), woods[2], t)
+			box(st, Vector3(s * (l[4] - 0.2), -0.4 - tall * 0.5, -1.35), Vector3(0.3, tall, 0.2), woods[2], t)
+			# its side walls come out of the hill, a board along the top of each
+			var edge: Array[Vector3] = []
+			var foot_: Array[Vector3] = []
+			for k in 7:
+				var c: Vector2 = Vector2(l[0], l[1]) - way * k * 2.0
+				var in_: Vector2 = c + way.orthogonal() * s * (l[4] - 0.6)
+				var out_: Vector2 = c + way.orthogonal() * s * (l[4] + 2.8)
+				var on_: Vector2 = c + way.orthogonal() * s * (l[4] + 0.35)
+				edge.append(Vector3(on_.x, mountain.height(in_.x, in_.y) + 0.14, on_.y))
+				foot_.append(Vector3(on_.x, minf(mountain.height(out_.x, out_.y) - 0.3, edge[-1].y - 0.2), on_.y))
+			for k in 6:
+				quad(st, edge[k], edge[k + 1], foot_[k + 1], foot_[k], woods[1])
+				quad(st, foot_[k], foot_[k + 1], edge[k + 1], edge[k], woods[1])
+				Crowd._bone(st, edge[k], edge[k + 1], 0.16, 0.16, woods[2])
+		# the chimney, beside the way over the roof
+		var at := t * Vector3(l[4] + 1.0, 0, 4.0)
+		box(st, Vector3(l[4] + 1.0, 0.4, 4.0), Vector3(1.0, 4.4, 1.0), Color("b9aca0"), t)
+		box(st, Vector3(l[4] + 1.0, 2.7, 4.0), Vector3(1.3, 0.3, 1.3), Color(0.94, 0.96, 1.0), t)
+		mountain.block(at.x, at.z, 1000.6)
+	_ice(st)
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = _painted()
+	add_child(mi)
+
+
+## Icicles under the edge of every fall of the stream, longer in the middle.
+func _ice(st: SurfaceTool) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	for l: Array in mountain.info.falls:
+		var way := Vector2(l[2], l[3])
+		var side := way.orthogonal()
+		var n := int(l[4] * 2.6)
+		for k in n:
+			var x := (float(k) + rng.randf()) / n * 2.0 - 1.0
+			var p: Vector2 = Vector2(l[0], l[1]) + side * x * l[4] * 0.8 + way * rng.randf_range(1.0, 1.5)
+			var top: float = mountain.on(l[0] + side.x * x * l[4] * 0.8, l[1] + side.y * x * l[4] * 0.8).y - 0.12
+			var foot := mountain.height(p.x + way.x, p.y + way.y)
+			var long := minf(rng.randf_range(0.5, 1.0) * (1.0 - 0.5 * absf(x)) * 2.4, top - foot + 0.3)
+			if long < 0.3:
+				continue
+			var a := Vector3(p.x, top, p.y)
+			var r := rng.randf_range(0.10, 0.24)
+			var c := Color(0.62, 0.82, 0.95).lerp(Color(0.85, 0.95, 1.0), rng.randf())
+			for q in 3:
+				var u := Vector3(cos(q * 2.1), 0, sin(q * 2.1)) * r
+				var v := Vector3(cos(q * 2.1 + 2.1), 0, sin(q * 2.1 + 2.1)) * r
+				_tri(st, a + v, a + u, a - Vector3(0, long, 0), c)
+				_tri(st, a + u, a + v, a - Vector3(0, long, 0), c)
 
 
 # --- on the runs

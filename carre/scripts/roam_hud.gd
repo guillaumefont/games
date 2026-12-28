@@ -22,7 +22,9 @@ var _signs: Control
 var _rail: Control
 const HUT := Color("c9772b")
 const ABOUT := {"kickers": "Kickers to fly off", "jumps": "Tabletops, one after another", "walls": "As steep as it gets",
-	"slalom": "Tight slalom gates", "giant": "Giant slalom gates", "pitches": "Steep pitches, a jump into each", "path": "Along the crest"}
+	"slalom": "Tight slalom gates", "giant": "Giant slalom gates", "pitches": "Steep pitches, a jump into each", "path": "Across the hill",
+	"ledge": "A ledge cut into the wall, nothing beside it", "pipe": "A gully with walls to ride up", "woods": "It parts round the trees and meets again",
+	"stream": "Down a frozen stream and its falls", "hamlet": "Between the chalets, and off their roofs"}
 
 var _card: PanelContainer
 var _card_name: Label

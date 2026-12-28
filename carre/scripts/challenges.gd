@@ -17,27 +17,28 @@ const GATES_ := [Color("f2a81d"), Color("149c8f")]      # a slalom's pennants, i
 const COLORS := {"blue": Color("2f6fe0"), "red": Color("e0453a"), "black": Color("1d2026"), "gold": Color("e58a1a"), "white": Color("7b4fd0")}
 ## Gold, silver and bronze: seconds for a run, metres or points for the others. From `tools/roam_balance.gd`.
 const MARKS := {
-	"Grande Arête": [54.0, 59.5, 77.0],
-	"Le Bol": [54.0, 60.0, 77.0],
-	"Les Mélèzes": [58.5, 65.0, 84.0],
-	"Lac Blanc": [57.5, 63.5, 82.0],
-	"Lac Blanc, le bas": [60.5, 67.0, 87.0],
-	"La Traverse": [35.0, 39.0, 50.0],
-	"Combe Noire": [50.0, 55.5, 72.0],
-	"Combe Noire, le bas": [53.5, 59.5, 77.0],
-	"Le Mur": [28.5, 31.5, 41.0],
-	"Les Crêtes": [34.0, 37.5, 49.0],
-	"Le Petit Bois": [65.5, 72.5, 94.0],
-	"Les Tables": [57.0, 63.5, 82.0],
-	"Le Retour": [32.5, 36.0, 46.0],
-	"Le Stade": [45.5, 50.5, 65.0],
-	"La Diagonale": [58.0, 64.5, 83.0],
+	"L'Arête": [47.0, 52.0, 68.0],
+	"La Corniche": [52.5, 58.0, 75.5],
+	"Le Grand Bol": [50.0, 55.5, 72.0],
+	"Le Goulet": [43.0, 48.0, 62.0],
+	"Les Lacets": [57.0, 63.5, 82.5],
+	"Le Glacier": [56.5, 62.5, 81.5],
+	"Le Couloir": [47.5, 53.0, 68.5],
+	"Combe Noire": [40.5, 45.0, 58.0],
+	"Le Vallon du Lac": [52.5, 58.5, 75.5],
+	"Le Hameau": [46.5, 51.5, 66.5],
+	"La Forêt Blanche": [55.5, 61.5, 80.0],
+	"Le Ruisseau": [56.0, 62.0, 80.5],
+	"Le Bois Roux": [52.5, 58.5, 76.0],
+	"Les Tables": [56.0, 62.0, 80.5],
+	"La Traverse": [40.0, 44.5, 58.0],
+	"La Passerelle": [17.5, 19.5, 25.5],
 	"Big Air": [28.0, 24.0, 17.0],
 	"Snowpark": [2100.0, 1400.0, 800.0],
 }
 
 const LOW := ", le bas"               # the second challenge of a long run
-const DRAWN := 3                      # goes up when the runs are drawn anew: times from the old ones mean nothing then
+const DRAWN := 4                      # goes up when the runs are drawn anew: times from the old ones mean nothing then
 
 const NET_SHADER := """
 shader_type spatial;
@@ -114,6 +115,7 @@ func setup(m: Mountain) -> void:
 		if one.kind == GATES:
 			_side_nets(one)
 			_watchers(one)
+	_bend_nets()
 	_lip_flags()
 	_next = Node3D.new()
 	for i in 3:
@@ -134,7 +136,8 @@ func setup(m: Mountain) -> void:
 func _run(p: Dictionary, from: float, name_: String) -> void:
 	var gated: bool = p.has("gates")
 	var c := _add(name_, GATES if gated else RUN, p.color, _along(p.line, from), Vector2.ZERO,
-		"Through every gate" if gated else ({"jumps": "Fly the tables, fast", "walls": "Miss a bend and you are down", "path": "Push for all you are worth"}.get(p.kind, "Fast, bend after bend")))
+		"Through every gate" if gated else ({"jumps": "Fly the tables, fast", "walls": "Miss a bend and you are down", "path": "Push for all you are worth",
+			"ledge": "Fast, and nothing beside you", "pipe": "Up the walls and down again", "hamlet": "Between the chalets, over the roofs", "stream": "Over the frozen falls"}.get(p.kind, "Fast, bend after bend")))
 	for q in p.line:
 		c.line.append(Vector2(q[0], q[1]))
 	var i := 0
@@ -142,8 +145,14 @@ func _run(p: Dictionary, from: float, name_: String) -> void:
 		i += 1
 	c.line = c.line.slice(i, -4 if p.kind == "path" else -6)
 	if gated:
-		c.gates = p.gates
-		c.half = 3.4 if p.kind == "slalom" else 4.6
+		c.gates = p.gates.slice(0, int(LONG[p.color] / (27.0 if p.kind == "slalom" else 46.0)))      # they stand that far apart
+		if c.gates.size() < p.gates.size():      # home a little after the last
+			var last := Vector2(c.gates[-1][0], c.gates[-1][1])
+			var k := 0
+			for j in c.line.size():
+				k = j if c.line[j].distance_to(last) < c.line[k].distance_to(last) else k
+			c.line = c.line.slice(0, k + 4)
+		c.half = 3.4 if p.kind == "slalom" else 6.0
 		_poles(c)
 	else:
 		c.line = c.line.slice(0, int(LONG[p.color] / 12.0))
@@ -437,21 +446,38 @@ func _side_nets(c: One) -> void:
 		if net.size() < 3:
 			continue
 		nets.append(net)
-		var far := 0.0
-		for k in net.size() - 1:
-			var a := mountain.on(net[k].x, net[k].y) - Vector3(0, 0.15, 0)
-			var b := mountain.on(net[k + 1].x, net[k + 1].y) - Vector3(0, 0.15, 0)
-			var on := far + a.distance_to(b)
-			for v: Array in [[a, far, 0], [b, on, 0], [b, on, 1], [a, far, 0], [b, on, 1], [a, far, 1]]:
-				st.set_uv(Vector2(v[1] / 1.2, v[2]))
-				st.add_vertex(v[0] + Vector3(0, 1.5 * v[2], 0))
-			far = on
+		_net(st, net)
+	_hang(st, Color("2f55c8"))
+
+
+## The nets outside the bends of the hard runs, where no trees grow: red, and whoever ends in one is down.
+func _bend_nets() -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for l: Array in mountain.info.nets:
+		_net(st, PackedVector2Array(l.map(func(q: Array) -> Vector2: return Vector2(q[0], q[1]))))
+	_hang(st, Color("d8432f"))
+
+
+func _net(st: SurfaceTool, net: PackedVector2Array) -> void:
+	var far := 0.0
+	for k in net.size() - 1:
+		var a := mountain.on(net[k].x, net[k].y) - Vector3(0, 0.15, 0)
+		var b := mountain.on(net[k + 1].x, net[k + 1].y) - Vector3(0, 0.15, 0)
+		var on_ := far + a.distance_to(b)
+		for v: Array in [[a, far, 0], [b, on_, 0], [b, on_, 1], [a, far, 0], [b, on_, 1], [a, far, 1]]:
+			st.set_uv(Vector2(v[1] / 1.2, v[2]))
+			st.add_vertex(v[0] + Vector3(0, 1.5 * v[2], 0))
+		far = on_
+
+
+func _hang(st: SurfaceTool, color: Color) -> void:
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
 	var m := ShaderMaterial.new()
 	m.shader = Shader.new()
 	m.shader.code = NET_SHADER
-	m.set_shader_parameter("color", Color("2f55c8"))
+	m.set_shader_parameter("color", color)
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.visibility_range_end = 900.0

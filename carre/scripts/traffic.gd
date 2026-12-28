@@ -95,7 +95,7 @@ func tick(dt: float, me: Vector3) -> void:
 		var b := Vector2(o.run.line[o.at + 1][0], o.run.line[o.at + 1][1])
 		var on := (b - a).normalized()
 		var side := on.orthogonal()
-		var x := OldLines._aside(o.lane, o.s, o.run.half - 1.5, hash(o.run.name) % 97)
+		var x := OldLines.round_(OldLines._aside(o.lane, o.s, o.run.half - 1.5, hash(o.run.name) % 97), o.s, o.run.clumps)
 		var p := a + on * (o.s - o.ends[o.at]) + side * (x + o.away)
 		var off := Vector2(me.x, me.z) - p
 		if off.length_squared() > SEEN * SEEN:
@@ -107,7 +107,7 @@ func tick(dt: float, me: Vector3) -> void:
 			o.away -= signf(off.dot(side)) * 4.0 * dt
 		else:
 			o.away = move_toward(o.away, 0.0, dt)
-		var x2 := OldLines._aside(o.lane, o.s + 1.5, o.run.half - 1.5, hash(o.run.name) % 97)
+		var x2 := OldLines.round_(OldLines._aside(o.lane, o.s + 1.5, o.run.half - 1.5, hash(o.run.name) % 97), o.s + 1.5, o.run.clumps)
 		var way := on * 1.5 + side * (x2 - x)
 		var yaw := atan2(way.x, way.y)
 		var turn := wrapf(yaw - o.yaw, -PI, PI) / maxf(dt, 0.001)

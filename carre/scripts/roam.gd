@@ -7,10 +7,10 @@ enum { RIDE, LIFT, MAP }
 enum { GLIDE, UP, RISE, OFF }          # on a lift: in under the roof, up on the chair, in under the roof at the top, out to the view
 
 const DAY_LASTS := 1100.0              # s of riding from dawn to dusk
-const HOME := Vector2(-180, 1447)     # where a day starts: by the top of the summit lift
-const HOME_WAY := 1.2                 # looking down the ridge, at the first flags
-const MAP_AT := Vector3(-215, -260, -190)
-const MAP_FROM := MAP_AT + Vector3(-820, 3900, -4300)
+const HOME := Vector2(-168, 1435)     # where a day starts: by the top of the summit lift
+const HOME_WAY := 1.2                 # looking along the crest, at the first flags
+const MAP_AT := Vector3(0, -260, -190)
+const MAP_FROM := MAP_AT + Vector3(-240, 4640, -5060)
 const MAP_VIEW := 0.455               # tan of half the map's field of view, all of it in sight
 const MAP_ZOOM := 4.0
 const SAFE := 60.0                    # the edge of the world is this far from the edge of the map
@@ -825,10 +825,12 @@ func _pass_time(dt: float) -> void:
 	var h := fposmod(day_at, 1.12)
 	h = h if h < 1.0 else 1.0 - (h - 1.0) / 0.12               # the night is short: back to the dawn
 	game.scenery.day(0.42 if state == MAP else h)              # the map is always seen in plain daylight
-	var lit := mountain.light_map.get_pixelv(Vector2i(((Vector2(rider.pos.x, rider.pos.z) - mountain.origin) / mountain.cell).clamp(Vector2.ZERO, Vector2(mountain.size) - Vector2.ONE))).b
+	game.snow.sun(game.scenery.sunlight())
+	var lit := mountain.sunny(rider.pos.x, rider.pos.z)
 	_mist = lerpf(_mist, _mist_to, 1.0 - exp(-0.5 * dt))
 	game.scenery.mist(_mist)
 	_sunny = lerpf(_sunny, lit, 1.0 - exp(-6.0 * dt))
+	body.shine(_sunny)
 	game.powder.colour(game.scenery.tint(_sunny))
 	flakes.visible = state != MAP
 	birds.visible = state != MAP

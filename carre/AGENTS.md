@@ -26,11 +26,11 @@ What Guillaume asked for, mostly on a voice call:
 
 ## The mountain
 
-- Coordinates: +x right, down the hill is -z, y 0 just under the shoulder where three lifts meet; heading and turns are positive to the right.
+- Coordinates: +x right, down the hill is -z, y 0 just under the shoulder where the lifts from the village and to the summit meet; heading and turns are positive to the right.
 - `tools/mountain/plan.py` is the drawing: ridges, valleys, runs, lifts, jumps, in metres. `tools/mountain/bake.py` (needs numpy, scipy,
   numba, pillow) stretches a surface over it, erodes it, lays cliffs, lets snow fall, blow and slide, grooms the runs, plants
-  the trees and works out sun and sky. `python3 tools/mountain/bake.py --fast` takes 90 s for a look, `--keep` reuses the
-  last erosion, no flags (3 min) is what gets committed: `assets/mountain/*.bin` (lossless WebP and raw) and `mountain.json`.
+  the trees and works out the light. `python3 tools/mountain/bake.py --fast` is for a look, `--keep` reuses the
+  last erosion (when neither ridges, valleys nor flats of `plan.py` moved), no flags (7 min) is what gets committed: `assets/mountain/*.bin` (lossless WebP and raw) and `mountain.json`.
   After a bake run `roam_test`, then `tools/roam_balance.gd`, and set `Challenges.MARKS` from it.
 - `scripts/mountain.gd` (`Mountain`): height, normal, ground (rock, powder, groomed, ice), what stands where. Physics and
   shader read the same quadratic spline; keep `Mountain._wide` and `wide()` in `snow.gd` the same.
@@ -41,21 +41,32 @@ What Guillaume asked for, mostly on a voice call:
 - A frame has to be cheap in GDScript: a phone takes about five times as long as a desktop. The dent map goes to the graphics card in
   32-cell tiles, only those that changed; `look` chooses blocks again only after the camera has moved; `keen.gd` draws with fewer dots
   when frames come late (its fps shows on the map).
+- **The runs fan out** (Guillaume, 2026-12-28: not "everything in parallel", "fanned out like a real ski station", "more intricate"): a
+  horseshoe of crests, ribs like the sticks of a fan, a hollow between each two, all of it meeting at the village. Each run has something no
+  other has, by its kind in `PISTES`: `ledge` (cut into a wall, a precipice beside it and no net there), `pipe` (a U to ride up), `woods` (parts round
+  clumps of trees, `CLUMPS`: always between two gates; whoever rides its line must use `Guide.past`), `stream` (a frozen brook, sheer falls),
+  `hamlet` (chalets both sides, roofs to jump off: `Resort._hamlet`), `walls` in the gorge of rock.
+- **No loose rocks, no round heaps of snow** (Guillaume, 2026-12-28: "it's the blueish blobs that I want gone", "not realistic"). The mountain's own
+  rock faces stay, and may be bolder here and there.
+- **The light of the landscape is baked** (Guillaume, same day: "I want the landscape shadows to be baked, including gi for quality"):
+  `sun.bin` (1 m) holds the shadows of hills, trees and houses, `light.bin` what slopes throw back onto each other (`all_light`, three
+  bounces; times 4, `GLOW` in `snow.gd`) and the open sky. Trees cast no shadow at run time; riders, chairs and stations do, and `RiderBody.shine`
+  puts the rider in the shade. The sun stands still; `Scenery.day` only changes its colour, and that of the light thrown back.
 - **It is the bends that make a run** (Guillaume, 2026-12-28: "even the black one is just steep, you just have to go straight. What makes a
   slope interesting is the bends", crossing the flank of the hill, the trees), and then, once they had some: "beaucoup trop facile", "tu as
   toujours le temps de te reposer". So a run goes nearly straight down the hill, fast, in quick bends one after another. `bake.courses` makes
-  that of the lines in `PISTES`: it keeps a third of the drawn swing and adds esses (`FAST`), each round a boulder or a tree standing in the
+  that of the lines in `PISTES`: it keeps a third of the drawn swing and adds esses (`FAST`), each round a tree standing in the
   run. `roam_test` holds each run to its bends and to losing a rider whose thumb stays in the middle.
-- **Miss a bend on a hard run and you are down** (Guillaume, same day: "ça doit être ça le benchmark"): rows of rocks and trees outside
-  every bend of the reds and blacks (`rows` in `bake.py`). `roam_test._bends` rides straight on at each: 85 % must end in a fall on a black,
-  70 % on a red.
+- **Miss a bend on a hard run and you are down** (Guillaume, same day: "ça doit être ça le benchmark"): nets outside
+  every bend of the reds and blacks, trees behind them (`nets` and `rows` in `bake.py`; `Mountain.stands` has the nets as posts). `roam_test._bends` rides straight on at each: 85 % must end in a fall on a black,
+  70 % on a red. A bend that straight on does not leave the run does not count.
 - **A run is never on a crest or a dam** ("à flanc de montagne, ou dans un creux"): `bake.py` keeps it under the middle of what lies to its
   left and right, and where the hill drops away faster than the run may, brings the hill up to it on one side. Tested too.
-- **Every run has a race**, 30 s to a minute, with gates as wide as the run for checkpoints (`Challenges._run`); a long run has two, the
-  second named ", le bas". Only La Liaison, a link of 260 m, has none.
+- **Every run has a race**, 30 s to a minute, with gates as wide as the run for checkpoints (`Challenges._run`). A run over 2.6 km would get a
+  second one, named ", le bas" (`LOW`).
 - Each run in `plan.py` says what is built on it: kickers, jumps, slalom, giant, pitches, walls or path. Colours: "the current red slopes should be
   blue, because current blue is so boring" (2026-12-27): a blue has kickers, tables or gates, a red (`pitches`) drops off ledges at 45 to
-  80 %, a black (`walls`) at 70 to 95 %. No easier runs than that, but for the two links. **No moguls, rollers or small bumps on
+  80 %, a black (`walls`) at 70 to 95 %. No easier runs than that, but for the two links (La Traverse, La Passerelle). **No moguls, rollers or small bumps on
   any run** (Guillaume, 2026-12-27: "j'en veux pas"): what is built is a kicker, a small air when ridden over, a big one when the thumb lifts
   on it (`JUMP`, `BIG` in `rider.gd`). Black means very steep: `roam_test` holds them over 70 %. Later runs fit themselves to
   earlier ones where they cross. Slalom gates are in `mountain.json` (`Challenges._poles`, a missed one costs 2 s); restaurants in `huts.gd`.
@@ -83,10 +94,11 @@ What Guillaume asked for, mostly on a voice call:
 - The hour: `Roam.day_at` runs from dawn to dusk in about 18 minutes of riding (`Scenery.DAY` holds the colours). Sun, shade, haze and sky all
   come from there, so nothing else may have a daylight colour of its own: things that are `unshaded` take `Scenery.tint()`. The sun never
   moves, because the long shadows are baked. The map is always in plain daylight.
-- Five areas have a character of their own (`AREAS` in `plan.py`: a line, a reach and a kind). The bake shapes the ground and plants for them,
-  `woods.gd` dresses trees and rocks by `Mountain.area()`, and `Roam._where` names an area on entering and sets its mist, on a timed run too
-  (without the name). Rocks further than 170 m use a rougher mesh: keep it, they cost a quarter of the picture otherwise.
-- Beside the runs `bake.py` lays drifts and boulders (`stones`), clear of lifts, flats and huts. `Flakes` and `Birds` are placed once and
+- Four areas have a character of their own (`AREAS` in `plan.py`: a line, a reach and a kind). The bake shapes the ground and plants for them,
+  `woods.gd` dresses trees by `Mountain.area()`, and `Roam._where` names an area on entering and sets its mist, on a timed run too
+  (without the name).
+- The mountains all round are a backdrop: their light is baked into one picture (`far_light.bin`), the shader looks at it once a pixel, and
+  they are coarse but where they touch the mountain (Guillaume, 2026-12-28: "less detailed for performance"). `Flakes` and `Birds` are placed once and
   moved by their shaders.
 - Snow must never burn out: in Grand Mountain Adventure's stills nothing is over 245 and sunlit snow is about 215, so a flat stays a step
   darker than a bank facing the sun and every roll has a violet side. Off the runs the shader draws what the wind carved; it is light
@@ -102,7 +114,7 @@ What Guillaume asked for, mostly on a voice call:
 - Never fill a MultiMesh anew every frame for something that must be seen: on Guillaume's Android phone it kept showing its
   first contents (build 1013, ground missing). `snow.gd` moves a pool of instances instead.
 - `scripts/snow.gd` draws the mountain: blocks chosen by distance (`look`), a fine mesh with the dents round the rider, `Trail` for older
-  lines. `woods.gd`: trees three times over, their shadows from the simpler ones (full trees in the shadow pass doubled the frame).
+  lines. `woods.gd`: trees three times over.
 - `scripts/challenges.gd`, `resort.gd` (lifts, poles, village), `roam_hud.gd`, `guide.gd` (rides a line: others, tests, films).
 - To look at it: `tools/roam_shots.gd` (stills), `tools/roam_film.gd` (film).
 

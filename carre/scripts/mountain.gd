@@ -12,15 +12,17 @@ var size := Vector2i.ZERO            # cells
 var cell := 2.0
 var low := 0.0
 var origin := Vector2.ZERO           # world place of the first cell
+const NET := 2000.0
+
 var height_map: Image                # 24 bits of height, 4 mm a step
-var light_map: Image                 # slope x, slope z, sun, open sky
+var light_map: Image                 # slope x, slope z, light thrown back by other slopes, open sky
+var sun_map: Image                   # where the sun gets to, 1 m a dot: the shadows of hills, trees and houses
 var _areas := {}
 var ground_map: Image                # bare rock, powder, groomed, ice (over 0.9: the lake)
 var firs := PackedFloat32Array()     # x, z, height
-var rocks := PackedFloat32Array()    # x, z, size
 var _h := PackedByteArray()
 var _g := PackedByteArray()
-var _stand := {}                     # cell -> what stands there: Vector3(x, z, radius), + 1000 on the radius for a rock
+var _stand := {}                     # cell -> what stands there: Vector3(x, z, radius), + 1000 on the radius for something solid, + NET for a net
 
 
 func _init() -> void:
@@ -31,17 +33,22 @@ func _init() -> void:
 	origin = Vector2(info.x0, info.z0)
 	height_map = _picture("height", Image.FORMAT_RGB8)
 	light_map = _picture("light", Image.FORMAT_RGBA8)
+	sun_map = _picture("sun", Image.FORMAT_R8)
 	ground_map = _picture("ground", Image.FORMAT_RGBA8)
 	_h = height_map.get_data()
 	_h.append(0)                     # so the last cell can be read as 32 bits
 	_g = ground_map.get_data()
-	var f := FileAccess.get_file_as_bytes(DIR + "things.bin").to_float32_array()
-	firs = f.slice(0, int(info.trees) * 3)
-	rocks = f.slice(int(info.trees) * 3)
+	firs = FileAccess.get_file_as_bytes(DIR + "things.bin").to_float32_array()
 	for i in range(0, firs.size(), 3):
 		_put(firs[i], firs[i + 1], 0.16 + firs[i + 2] * 0.014)
-	for i in range(0, rocks.size(), 3):
-		_put(rocks[i], rocks[i + 1], 1000.0 + rocks[i + 2] * 0.62)
+	for net: Array in info.nets:         # as good as a row of soft posts
+		for i in net.size() - 1:
+			var a := Vector2(net[i][0], net[i][1])
+			var b := Vector2(net[i + 1][0], net[i + 1][1])
+			var n := maxi(ceili(a.distance_to(b)), 1)
+			for k in n:
+				var p := a.lerp(b, (k + 0.5) / n)
+				_put(p.x, p.y, NET + 0.45)
 
 
 static func _picture(name: String, format: int) -> Image:
@@ -81,6 +88,12 @@ func _wide(x: float, z: float) -> float:
 	return low + (y0 * b0 + y1 * (1.0 - b0 - b2) + y2 * b2) / 256.0
 
 
+## 0 .. 1: how much sun there is.
+func sunny(x: float, z: float) -> float:
+	var p := Vector2i((Vector2(x, z) - origin).round()).clamp(Vector2i.ZERO, size * 2 - Vector2i.ONE)
+	return sun_map.get_pixelv(p).r
+
+
 func height(x: float, z: float) -> float:
 	return _wide(x, z)
 
@@ -98,18 +111,23 @@ func ground(x: float, z: float) -> Color:
 	return Color(_g[k] / 255.0, _g[k + 1] / 255.0, _g[k + 2] / 255.0, _g[k + 3] / 255.0)
 
 
-## A tree or a rock within `r` of a point: (x, z, radius), or INF for none. A rock's radius has 1000 added.
+## A tree, a house or a net within `r` of a point: (x, z, radius), or INF for none. What is solid has 1000 added to its
+## radius, a net `NET`.
 func stands(x: float, z: float, r: float) -> Vector3:
 	var c := Vector2i(floori(x / TREE_CELL), floori(z / TREE_CELL))
+	var best := Vector3.INF
+	var least := r
 	for i in range(-1, 2):
 		for j in range(-1, 2):
 			var here = _stand.get(c + Vector2i(i, j))
 			if here:
 				for t: Vector3 in here:
 					var far := fmod(t.z, 1000.0) + r
-					if (t.x - x) * (t.x - x) + (t.y - z) * (t.y - z) < far * far:
-						return t
-	return Vector3.INF
+					var d := (t.x - x) * (t.x - x) + (t.y - z) * (t.y - z)
+					if d < far * far and sqrt(d) - far + r < least:      # the nearest: of a net's many posts, the one ridden into
+						least = sqrt(d) - far + r
+						best = t
+	return best
 
 
 ## The part of the mountain with a character of its own that a point lies in, null for none (`AREAS` in plan.py).

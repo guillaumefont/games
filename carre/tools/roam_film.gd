@@ -24,11 +24,11 @@ func _initialize() -> void:
 	ro.learnt = 9
 	match scene:
 		"arete":
-			_run("Grande Arête", 5.0, 0)
+			_run("La Corniche", 5.0, 0)
 		"piste":
 			_run("Combe Noire", 5.0, 18)
 		"trees":
-			_run("Les Mélèzes", 6.0, 6)
+			_run("Le Bois Roux", 6.0, 6)
 		"powder":
 			_way([[-640, 1190], [-600, 1050], [-590, 900], [-560, 760], [-520, 620], [-470, 480]], 7.0)
 		"air":

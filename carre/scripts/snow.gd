@@ -20,7 +20,9 @@ const SHADER := """
 shader_type spatial;
 render_mode cull_back;
 uniform highp sampler2D hmap : filter_nearest, repeat_disable;        // the mountain's height, 24 bits
-uniform sampler2D lit_map : filter_linear_mipmap_anisotropic, repeat_disable;     // slopes, sun, sky
+uniform sampler2D lit_map : filter_linear_mipmap_anisotropic, repeat_disable;     // slopes, light off other slopes, sky
+uniform sampler2D sun_map : filter_linear_mipmap, repeat_disable;                  // the shadows of hills, trees and houses, 1 m
+uniform vec3 sun_light = vec3(0.7);
 uniform sampler2D ground_map : filter_linear_mipmap_anisotropic, repeat_disable;  // rock, powder, groomed, ice
 uniform highp vec2 m_origin;
 uniform vec2 m_size;
@@ -235,13 +237,15 @@ void fragment() {
 	ALBEDO = mix(snow, stone, rock);
 	ROUGHNESS = mix(0.9, 0.35, max(lake, ice * 0.6));
 	SPECULAR = mix(0.25, 0.5, lake);
-	// the far shadows and the open sky were worked out beforehand
-	sunny = lm.b * (1.0 - 0.45 * rock * smoothstep(0.1, -0.25, r2.y + r1.y));
+	// the shadows, the open sky and the light one slope throws on another were worked out beforehand
+	sunny = texture(sun_map, muv).r * (1.0 - 0.45 * rock * smoothstep(0.1, -0.25, r2.y + r1.y));
 	// thin clouds go by: broad soft shadows wandering over the slopes
 	float cloud = texture(grain, (at.xz + clouds) * 0.00052).r + 0.5 * texture(grain, (at.zx - clouds * 0.6) * 0.0013).g;
-	sunny *= 1.0 - cloudy * smoothstep(0.80, 1.02, cloud);
+	float shaded = cloudy * smoothstep(0.80, 1.02, cloud);
+	sunny *= 1.0 - shaded;
 	// the sky lights what leans back to it more than what faces the slope opposite
-	AO = 0.95 * mix(lm.a, 1.0, 0.12) * clamp(0.36 + 0.74 * dot(n, vec3(0.45, 0.80, 0.40)), 0.40, 1.12);
+	AO = 0.98 * lm.a * 1.25 * clamp(0.36 + 0.74 * dot(n, vec3(0.45, 0.80, 0.40)), 0.40, 1.12);
+	EMISSION = ALBEDO * sun_light * lm.b * GLOW * (1.0 - 0.6 * shaded);
 	AO_LIGHT_AFFECT = 0.0;
 }
 
@@ -306,13 +310,15 @@ func setup(m: Mountain) -> void:
 	_tex.create_from_images(blank)
 	_stale.resize(TILES * TILES)
 	var sh := Shader.new()
-	sh.code = SHADER.replace("REACH", "%.1f" % REACH).replace("TILE_DOTS", "%.1f" % TILE).replace("TILES", "%.1f" % TILES).replace("TRACK_ZERO", "%.3f" % Trail.ZERO)
+	sh.code = SHADER.replace("GLOW", "0.8").replace("REACH", "%.1f" % REACH).replace("TILE_DOTS", "%.1f" % TILE).replace("TILES", "%.1f" % TILES).replace("TRACK_ZERO", "%.3f" % Trail.ZERO)
 	var lit := m.light_map
 	lit.generate_mipmaps()
+	var shade := m.sun_map.duplicate() as Image
+	shade.generate_mipmaps()
 	var gr := m.ground_map
 	gr.generate_mipmaps()
 	var maps := {"hmap": ImageTexture.create_from_image(m.height_map),
-		"lit_map": ImageTexture.create_from_image(lit), "ground_map": ImageTexture.create_from_image(gr),
+		"lit_map": ImageTexture.create_from_image(lit), "ground_map": ImageTexture.create_from_image(gr), "sun_map": ImageTexture.create_from_image(shade),
 		"paint": ImageTexture.create_from_image(Mountain._picture("paint", Image.FORMAT_RGBA8))}
 	_far_mat = _material(sh, maps, false)
 	_near_mat = _material(sh, maps, true)
@@ -414,6 +420,12 @@ func look(cam: Camera3D) -> void:
 		m.set_shader_parameter("eye", _from)
 
 
+## The sun's own colour, for the light that comes off the slopes it is on.
+func sun(light: Color) -> void:
+	for m in [_near_mat, _far_mat]:
+		m.set_shader_parameter("sun_light", Vector3(light.r, light.g, light.b))
+
+
 ## The clouds' shadows: how far they have gone, and how dark they are.
 func drift(by: Vector2, much: float) -> void:
 	for m in [_near_mat, _far_mat]:
@@ -496,12 +508,12 @@ static var _woods_tex: ImageTexture
 static func _woods(m: Mountain) -> ImageTexture:
 	if _woods_tex == null:
 		var b := FileAccess.get_file_as_bytes(Mountain.DIR + "far.bin")
-		var n := int(sqrt(b.size() / 4))
+		var n := int(sqrt(b.size() / 3))
 		var out := PackedByteArray()
 		out.resize(n * n)
 		for i in n * n:
 			var p := Vector2(m.info.far.x0 + (i % n) * 32.0, m.info.far.z0 + (i / n) * 32.0)
-			out[i] = 0 if m.inside(p.x, p.y, 0.0) else b[i * 4 + 2]
+			out[i] = 0 if m.inside(p.x, p.y, 0.0) else b[i * 3 + 2]
 		for i in range(0, m.firs.size(), 3):
 			var k := roundi((m.firs[i + 1] - m.info.far.z0) / 32.0) * n + roundi((m.firs[i] - m.info.far.x0) / 32.0)
 			out[k] = mini(out[k] + 13, 255)

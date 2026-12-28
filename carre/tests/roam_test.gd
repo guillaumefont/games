@@ -43,14 +43,15 @@ func _initialize() -> void:
 func _bake() -> void:
 	print("the bake")
 	m = Mountain.new()
-	check(m.info.pistes.size() == 14 and m.info.lifts.size() == 6, "fourteen runs, six lifts")
+	check(m.info.pistes.size() == 16 and m.info.lifts.size() == 8, "sixteen runs, eight lifts")
 	for p: Dictionary in m.info.pistes:
 		var up := 0.0
 		var blocked := 0
 		var bare := 0
+		var past := Guide.past(p)
 		for i in range(1, p.line.size()):
-			var a: Array = p.line[i - 1]
-			var b: Array = p.line[i]
+			var a: Array = past[i - 1]
+			var b: Array = past[i]
 			up = maxf(up, m.height(b[0], b[1]) - m.height(a[0], a[1]))
 			blocked += 1 if m.stands(b[0], b[1], 4.0) != Vector3.INF else 0
 			bare += 1 if m.ground(b[0], b[1]).r > 0.4 else 0
@@ -67,7 +68,7 @@ func _bake() -> void:
 	# a black run is steep, a red one has pitches, and no blue is only a road down
 	for p: Dictionary in m.info.pistes:
 		if p.color == "blue":
-			check(p.kind in ["kickers", "jumps", "slalom", "giant", "path"], "%s has something to ride (%s)" % [p.name, p.kind])
+			check(p.kind in ["kickers", "jumps", "slalom", "giant", "path", "ledge", "woods", "stream"], "%s has something to ride (%s)" % [p.name, p.kind])
 			continue
 		var most := 0.0
 		for i in range(0, p.line.size() - 6):
@@ -133,14 +134,21 @@ func _bends() -> void:
 			humps += 1 if high[0] < -0.5 and high[1] < -0.5 else 0
 			if p.color == "blue" or absf(_bent(g.line, i)) < maxf(0.011, maxf(absf(_bent(g.line, i - 1)), absf(_bent(g.line, i + 1)))):
 				continue
-			bends += 1
 			var a := g.line[i - 2]
 			var into := g.line[i - 1] - a
 			var r := Rider.new(m)
 			r.put(Vector3(a.x, 0, a.y), atan2(into.x, -into.y), 21.0)
-			while r.time < 4.0 and r.hit == "":
+			g.at = i - 2
+			var far := 0.0                       # straight on may still be on the run: that is no bend to miss
+			while r.time < 6.0 and r.hit == "":
 				r.step(DT, 0.0)
-			down += 1 if r.hit != "" else 0
+				if r.time < 2.5:
+					g.follow(r.pos)
+					far = maxf(far, g.off(r.pos))
+			g.at = 0
+			if far > p.half * 1.15 or r.hit != "":
+				bends += 1
+				down += 1 if r.hit != "" else 0
 		check(humps <= g.line.size() * 0.04, "%s runs along a flank or in a hollow, never on a crest (%d of %d places)" % [p.name, humps, g.line.size()])
 		if p.color != "blue":
 			check(down >= bends * (0.85 if p.color == "black" else 0.7), "%s: miss a bend and you are down, at %d of its %d" % [p.name, down, bends])
@@ -186,14 +194,15 @@ func _snow() -> void:
 		check(far > o.length * 0.85 and not fell, "%s, %d m: slid to its end and landed (%.1f m)" % [o.name, roundi(o.length), far])
 	park.free()
 	var stuck := Rider.new(m)
-	stuck.put(Vector3(-746, 0, 1298), 2.4, 0.3)
+	stuck.put(Vector3(-250, 0, 1417), 2.26, 0.3)
 	stuck.scoot = true                    # as with a thumb down
 	for i in 480:
 		stuck.step(DT, 1.0)
-	check(stuck.speed > 2.0, "stopped looking up the hill, thumb held over: off again (%.1f m/s)" % stuck.speed)
+	var gone := Vector2(stuck.pos.x + 250.0, stuck.pos.z - 1417.0).length()
+	check(gone > 10.0, "stopped looking up the hill, thumb held over: off again (%.0f m away)" % gone)
 	for p: Dictionary in m.info.pistes:
 		for swing: float in [1.0, 3.5 if p.color == "blue" else 2.0]:
-			var b := Guide.new(p.line)
+			var b := Guide.new(Guide.past(p))
 			b.swing = swing
 			var r := Rider.new(m)
 			var way := b.line[1] - b.line[0]
@@ -246,13 +255,13 @@ func _air() -> void:
 	var flat := Rider.new(m)
 	flat.put(Vector3(-190, 0, -290), PI, 0.0)
 	var high := 0.0
-	flat.put(Vector3(m.info.pistes[2].line[60][0], 0, m.info.pistes[2].line[60][1]), 0.0, 12.0)
+	flat.put(Vector3(m.info.pistes[11].line[60][0], 0, m.info.pistes[11].line[60][1]), 0.0, 12.0)
 	flat.step(DT, 0.0, true)
 	while flat.air:
 		flat.step(DT, 0.0)
 		high = maxf(high, flat.pos.y - m.height(flat.pos.x, flat.pos.z))
 	check(high > 0.4 and high < 1.3 and flat.down == 0.0, "a lifted thumb jumps %.1f m off plain snow" % high)
-	var bol: Dictionary = m.info.pistes[1]
+	var bol: Dictionary = m.info.pistes[2]
 	var lips: Array = m.info.lips.filter(func(l: Array) -> bool: return bol.line.any(func(q: Array) -> bool: return Vector2(q[0], q[1]).distance_to(Vector2(l[0], l[1])) < 8.0))
 	var over := [0.0, 0.0]
 	for k in 2:
@@ -269,7 +278,7 @@ func _air() -> void:
 				if on > 50.0 and not r.air:       # hardly an air at all, and the bend comes
 					break
 			over[k] += r.landed_air / lips.size()
-			check(r.down == 0.0, "off a kicker of Le Bol and landed (%.1f s)" % r.landed_air)
+			check(r.down == 0.0, "off a kicker of Le Grand Bol and landed (%.1f s)" % r.landed_air)
 	check(over[0] > 0.3 and over[1] > over[0] * 1.3 and over[1] < 2.0, "riding over them flies %.1f s, with the thumb lifted %.1f s" % over)
 	# round every way: on the feet if they judge it, and a fall if they don't. Nothing helps them round
 	var big: Dictionary = m.info.big_air
@@ -312,16 +321,7 @@ func _at_lip(r: Rider, jump: Array, line: Array) -> bool:
 
 
 func _things() -> void:
-	print("rocks, old tracks, trees and flat ground")
-	for kind in 4:                       # the side drawn is the one whose points go round clockwise
-		var a := Woods._boulder(kind, 20, 11).surface_get_arrays(0)
-		var at: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
-		var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]
-		var inside := 0
-		for i in range(0, ix.size(), 3):
-			var n := (at[ix[i + 2]] - at[ix[i]]).cross(at[ix[i + 1]] - at[ix[i]])
-			inside += 1 if n.length() > 1e-5 and n.dot(at[ix[i]] + at[ix[i + 1]] + at[ix[i + 2]]) < 0.0 else 0
-		check(inside == 0, "a rock shows its outside (%d faces turned in)" % inside)
+	print("old tracks, trees and flat ground")
 	# the picture of old tracks grows in strips narrower than a piece of track: each must bring the ends that reach into it
 	var old := OldLines.new()
 	old.setup(m)
@@ -422,19 +422,19 @@ func _game() -> void:
 			check(g.scenery.air.fog_density > clear * 1.5, "mist in " + a.name)
 	check(said == m.info.areas.map(func(a: Dictionary) -> String: return a.name), "five areas, each named: %s" % [said])
 
-	# every run has its race, with gates all the way down it; only the little link to the park has none
+	# every run has its race, with gates all the way down it
 	for p: Dictionary in m.info.pistes:
 		var races := ro.tasks.all.filter(func(o: Challenges.One) -> bool: return o.name.begins_with(p.name))
-		check(p.name == "La Liaison" or races.size() > 0 and races.all(func(o: Challenges.One) -> bool: return o.gates.size() >= 3), "%s: %d races, gates %s" % [p.name, races.size(), races.map(func(o: Challenges.One) -> int: return o.gates.size())])
+		check(races.size() > 0 and races.all(func(o: Challenges.One) -> bool: return o.gates.size() >= 3), "%s: %d races, gates %s" % [p.name, races.size(), races.map(func(o: Challenges.One) -> int: return o.gates.size())])
 
 	# a run, from its flags to its finish, for a medal that is kept
 	var c: Challenges.One
 	for one in ro.tasks.all:
-		if one.name == "Le Bol":
+		if one.name == "Le Grand Bol":
 			c = one
 	var line := []
 	for p: Dictionary in m.info.pistes:
-		if p.name == "Le Bol":
+		if p.name == "Le Grand Bol":
 			line = p.line
 	ro.drop(Vector2(c.start.x, c.start.z) - c.way * 14.0, atan2(c.way.x, -c.way.y), 4.0)
 	ro.autoplay = Guide.new(line)
@@ -468,7 +468,7 @@ func _game() -> void:
 
 	# all the ground in view is drawn, whichever way the camera turned since the start
 	ro.drop(Roam.HOME, 0.6)
-	ro.autoplay = Guide.new([[-150, 1440], [-130, 1424], [-85, 1385], [-60, 1300], [-60, 1180]])
+	ro.autoplay = Guide.new([[-140, 1430], [-120, 1424], [-60, 1390], [0, 1300], [20, 1180]])
 	var bare := 0
 	var seen := 0
 	for i in 900:
@@ -482,8 +482,8 @@ func _game() -> void:
 	check(seen > 1000 and bare == 0, "no hole in the mountain (%d of %d places bare)" % [bare, seen])
 
 	# a slalom, gate by gate, and one of them missed
-	c = ro.tasks.all.filter(func(o: Challenges.One) -> bool: return o.name == "Le Stade")[0]
-	check(c.kind == Challenges.GATES and c.gates.size() > 20, "Le Stade has %d gates" % c.gates.size())
+	c = ro.tasks.all.filter(func(o: Challenges.One) -> bool: return o.name == "La Passerelle")[0]
+	check(c.kind == Challenges.GATES and c.gates.size() > 8, "La Passerelle has %d gates" % c.gates.size())
 	ro.drop(Vector2(c.start.x, c.start.z) - c.way * 12.0, atan2(c.way.x, -c.way.y), 6.0)
 	var through := []
 	for q: Array in c.gates:
@@ -586,7 +586,7 @@ func _game() -> void:
 					near = minf(near, q.distance_to(Vector2(e[0], e[1])))
 		if ro.mountain.info.flats.any(func(f: Dictionary) -> bool: return ro.tops._off(f, q) < 12.0):           # or on a lift's flat
 			near = 0.0
-		if m.ground(q.x, q.y).a < 0.9 and not p.name == "Le Mur":
+		if m.ground(q.x, q.y).a < 0.9 and not p.name == "Le Couloir":
 			check(near < 50.0, "%s leads on to a lift or a run (%.0f m)" % [p.name, near])
 
 	# the map
@@ -623,9 +623,9 @@ func _game() -> void:
 	for down: bool in [true, false]:
 		var e := InputEventScreenTouch.new()
 		e.pressed = down
-		e.position = g.cam.unproject_position(m.on(-700, 330))
+		e.position = g.cam.unproject_position(m.on(900, -1450))
 		hud._touch_map(e)
-	check(ro.marker.distance_to(m.on(-700, 330)) < 25.0, "a tap on the bare mountain marks that place (%.0f m off)" % ro.marker.distance_to(m.on(-700, 330)))
+	check(ro.marker.distance_to(m.on(900, -1450)) < 25.0, "a tap on the bare mountain marks that place (%.0f m off)" % ro.marker.distance_to(m.on(900, -1450)))
 	g._save()
 	var kept := ro.marker
 	ro.unmark()

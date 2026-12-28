@@ -112,6 +112,15 @@ func day(h: float) -> void:
 	_sky.set_shader_parameter("high", Vector3(high.r, high.g, high.b))
 	_sky.set_shader_parameter("glow", Vector3(_sun.light_color.r, _sun.light_color.g, _sun.light_color.b))
 	_hills.set_shader_parameter("haze", Vector3(haze.r, haze.g, haze.b))
+	var c := sunlight()
+	_hills.set_shader_parameter("sun", Vector3(c.r, c.g, c.b))
+	c = air.ambient_light_color * air.ambient_light_energy
+	_hills.set_shader_parameter("sky", Vector3(c.r, c.g, c.b))
+
+
+## The sun's colour and strength together.
+func sunlight() -> Color:
+	return _sun.light_color * _sun.light_energy
 
 
 ## How thick the air is here: 0 clear, 1 a wood full of mist.
@@ -127,16 +136,18 @@ func tint(sunny: float) -> Color:
 
 const FAR_SHADER := """
 shader_type spatial;
-render_mode cull_back;
+render_mode cull_back, unshaded, shadows_disabled;
 uniform sampler2D map : filter_nearest, repeat_disable;
+uniform sampler2D light : filter_linear_mipmap, repeat_disable;      // sun, sky, rock, forest: baked, one look a pixel
 uniform float x0;
 uniform float cell;
 uniform float n;
 uniform vec3 haze;
+uniform vec3 sun;
+uniform vec3 sky;
 varying highp vec3 at;
-varying float sunny;
-varying float woody;
-varying vec3 up;
+varying vec2 uv;
+varying float lost;
 highp float h(ivec2 i) {
 	vec4 b = floor(texelFetch(map, clamp(i, ivec2(0), ivec2(int(n) - 1)), 0) * 255.0 + 0.5);
 	return (b.r + b.g * 256.0) / 16.0 - 1000.0;
@@ -144,76 +155,65 @@ highp float h(ivec2 i) {
 void vertex() {
 	highp vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	ivec2 i = ivec2((w.xz - x0) / cell + 0.5);
-	float y = h(i);
+	// along the edge of a part every other point lies on the line between its neighbours, for the part beyond it may be coarser
+	ivec2 odd = ivec2(i.x % 2, i.y % 2) * ivec2(i.y % PART == 0 ? 1 : 0, i.x % PART == 0 ? 1 : 0);
+	float y = 0.5 * (h(i - odd) + h(i + odd));
 	// under the mountain itself it stays out of sight
 	vec2 in_ = vec2(min(w.x - INNER_X0, INNER_X1 - w.x), min(w.z - INNER_Z0, INNER_Z1 - w.z));
 	y -= 90.0 * smoothstep(0.0, 64.0, min(in_.x, in_.y)) + 3.0 * step(-40.0, min(in_.x, in_.y));
-	up = normalize(vec3(h(i - ivec2(1, 0)) - h(i + ivec2(1, 0)), 2.0 * cell, h(i - ivec2(0, 1)) - h(i + ivec2(0, 1))));
 	at = vec3(w.x, y, w.z);
-	vec2 sw = texelFetch(map, clamp(i, ivec2(0), ivec2(int(n) - 1)), 0).ab;
-	sunny = sw.x;
-	woody = sw.y;
+	uv = ((w.xz - x0) / cell + 0.5) / n;
 	VERTEX = (inverse(MODEL_MATRIX) * vec4(at, 1.0)).xyz;
-	NORMAL = up;
-}
-uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
-void fragment() {
-	vec2 a = texture(grain, at.xz * 0.0021).rg - 0.5;
-	vec2 b = texture(grain, at.zx * 0.0009).rg - 0.5;
-	vec2 c1 = texture(grain, at.xz * 0.0071 + b * 0.2).rg - 0.5;
-	// ribs and gullies between the points of the coarse grid, on the steep faces above all
-	float steep = smoothstep(0.96, 0.75, up.y);
-	vec3 m = normalize(up + vec3(b.x * 1.5 + a.x * 0.8 + c1.x * 0.28, 0.0, b.y * 1.5 + a.y * 0.8 + c1.y * 0.28) * mix(0.22, 0.62, steep));
-	NORMAL = normalize((VIEW_MATRIX * vec4(m, 0.0)).xyz);
-	float rock = smoothstep(0.74, 0.62, m.y + c1.y * 0.12);
-	float wood = smoothstep(0.35, 0.55, woody + a.x * 0.5 + c1.x * 0.25);
-	vec3 c = mix(vec3(0.72, 0.745, 0.80), vec3(0.27, 0.245, 0.25), rock);
-	ALBEDO = mix(c, vec3(0.13, 0.22, 0.23), wood * 0.85);
 	// they are only the backdrop: paler than the mountain underfoot
-	float far = length(at - CAMERA_POSITION_WORLD);
-	float lost = mix(0.34, 0.74, smoothstep(1200.0, 7000.0, far));
-	lost = mix(lost, 0.92, smoothstep(150.0, -500.0, at.y) * 0.6);      // thickest down in the valley
-	ALBEDO *= 0.80 * (1.0 - lost);
-	EMISSION = haze * vec3(0.93, 0.95, 0.98) * lost;
-	ROUGHNESS = 1.0;
-	SPECULAR = 0.0;
+	lost = mix(0.34, 0.74, smoothstep(1200.0, 7000.0, length(at - CAMERA_POSITION_WORLD)));
+	lost = mix(lost, 0.92, smoothstep(150.0, -500.0, y) * 0.6);      // thickest down in the valley
 }
-void light() {
-	float d = clamp((dot(NORMAL, LIGHT) + 0.12) / 1.12, 0.0, 1.0);
-	DIFFUSE_LIGHT += d * (1.25 - 0.45 * d) * sunny * LIGHT_COLOR / PI;
+void fragment() {
+	vec4 l = texture(light, uv);
+	vec3 c = mix(vec3(0.72, 0.745, 0.80), vec3(0.27, 0.245, 0.25), smoothstep(0.3, 0.7, l.b));
+	c = mix(c, vec3(0.13, 0.22, 0.23), smoothstep(0.35, 0.55, l.a) * 0.85);
+	c *= (sun * l.r + sky * l.g) * 1.25;
+	ALBEDO = mix(c, haze * vec3(0.93, 0.95, 0.98), lost);
 }
 """
 
 
-## The mountains all round, 12 km of them in 32 m steps: only to look at.
+## The mountains all round, 12 km of them: only to look at. In 32 m steps where they meet the mountain and in 64 m
+## ones beyond, their light baked with the rest, so they cost next to nothing (Guillaume, 2026-12-28).
 func _far_country(m: Mountain) -> void:
 	var f: Dictionary = m.info.far
 	var n := int(f.n)
+	const PARTS := 8
 	var sh := Shader.new()
-	sh.code = FAR_SHADER.replace("INNER_X0", "%.1f" % m.origin.x).replace("INNER_Z0", "%.1f" % m.origin.y) \
+	sh.code = FAR_SHADER.replace("PART", str(n / PARTS)).replace("INNER_X0", "%.1f" % m.origin.x).replace("INNER_Z0", "%.1f" % m.origin.y) \
 		.replace("INNER_X1", "%.1f" % (m.origin.x + m.size.x * m.cell)).replace("INNER_Z1", "%.1f" % (m.origin.y + m.size.y * m.cell))
 	var mat := ShaderMaterial.new()
 	mat.shader = sh
 	_hills = mat
-	mat.set_shader_parameter("map", ImageTexture.create_from_image(Image.create_from_data(n, n, false, Image.FORMAT_RGBA8, FileAccess.get_file_as_bytes(Mountain.DIR + "far.bin"))))
-	mat.set_shader_parameter("grain", Snow._grain())
+	mat.set_shader_parameter("map", ImageTexture.create_from_image(Image.create_from_data(n, n, false, Image.FORMAT_RGB8, FileAccess.get_file_as_bytes(Mountain.DIR + "far.bin"))))
+	var lit := Mountain._picture("far_light", Image.FORMAT_RGBA8)
+	lit.generate_mipmaps()
+	mat.set_shader_parameter("light", ImageTexture.create_from_image(lit))
 	mat.set_shader_parameter("x0", float(f.x0))
 	mat.set_shader_parameter("cell", float(f.cell))
 	mat.set_shader_parameter("n", float(n))
-	const PARTS := 8
 	var side: float = (n - 1) * f.cell / PARTS
-	var tile := PlaneMesh.new()
-	tile.size = Vector2(n / PARTS, n / PARTS) * f.cell
-	tile.subdivide_width = n / PARTS - 1
-	tile.subdivide_depth = n / PARTS - 1
-	side = tile.size.x
+	side = n / PARTS * float(f.cell)
+	var tiles: Array[PlaneMesh] = []
+	for step in [1, 2]:
+		var tile := PlaneMesh.new()
+		tile.size = Vector2(side, side)
+		tile.subdivide_width = n / PARTS / step - 1
+		tile.subdivide_depth = n / PARTS / step - 1
+		tiles.append(tile)
 	var inner := Rect2(m.origin, m.size * m.cell).grow(-64.0)
 	for i in PARTS:
 		for j in PARTS:
 			if inner.encloses(Rect2(f.x0 + i * side, f.z0 + j * side, side, side)):
 				continue                     # under the mountain itself
+			var by := inner.grow(80.0).intersects(Rect2(f.x0 + i * side, f.z0 + j * side, side, side))
 			var mi := MeshInstance3D.new()
-			mi.mesh = tile
+			mi.mesh = tiles[0 if by else 1]
 			mi.material_override = mat
 			mi.position = Vector3(f.x0 + (i + 0.5) * side, 0, f.z0 + (j + 0.5) * side)
 			mi.custom_aabb = AABB(Vector3(-side * 0.5, -1100, -side * 0.5), Vector3(side, 3000, side))

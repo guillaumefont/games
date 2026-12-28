@@ -90,7 +90,7 @@ var thrown := false                   # this air came off a lip or a drop, not o
 var skated := 0.0                     # the side of a push along the flat, in the step it is made
 var switched := false                 # riding the other foot first, after half a turn
 var takeoff := Vector3.ZERO
-var hit := ""                         # what the last fall was: "tree", "rock", "landing", "snow"
+var hit := ""                         # what the last fall was: "tree", "net", "wall", "landing", "snow"
 var brushed := 0.0                    # went through a tree's branches
 var landed := 0.0                     # impact m/s, in the step it happens; so are the next ones
 var released := 0.0                   # charge given back
@@ -638,14 +638,15 @@ func _meet_things() -> void:
 	var t := mountain.stands(pos.x, pos.z, 1.15)
 	if t == Vector3.INF or down > 0.0:
 		return
-	var rock := t.z >= 1000.0
+	var net := t.z >= Mountain.NET
+	var solid := t.z >= 1000.0
 	var r := fmod(t.z, 1000.0)
 	var over := pos.y - mountain.height(t.x, t.y)
-	if over > (r * 0.9 if rock else 9.0):
+	if over > (1.5 if net else (r * 0.9 if solid else 9.0)):
 		return
 	var away := Vector2(pos.x - t.x, pos.z - t.y)
 	var far := away.length()
-	if not rock:
+	if not solid:
 		brushed = smoothstep(1.4, 0.4, far) * minf(speed / 8.0, 1.0)
 		speed *= 1.0 - 0.012 * brushed
 	if far > r + TRUNK:
@@ -661,9 +662,9 @@ func _meet_things() -> void:
 	vel.x += away.x * into * 1.35
 	vel.z += away.y * into * 1.35
 	speed = vel.length()
-	if into > 4.5:
+	if into > (2.2 if net else 4.5):
 		vel *= 0.35
 		speed *= 0.35
-		_crash("rock" if rock else "tree")
+		_crash("net" if net else ("wall" if solid else "tree"))
 	elif speed > 0.3:
 		dir = atan2(vel.x, -vel.z)

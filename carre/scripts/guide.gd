@@ -18,6 +18,21 @@ func _init(points: Array = []) -> void:
 		line.append(Vector2(p[0], p[1]))
 
 
+## A run's line, but round the clumps of trees that stand in the middle of some of them.
+static func past(p: Dictionary) -> Array:
+	var out := []
+	var s := 0.0
+	for i in p.line.size():
+		var a := Vector2(p.line[i][0], p.line[i][1])
+		var b := Vector2(p.line[mini(i + 1, p.line.size() - 1)][0], p.line[mini(i + 1, p.line.size() - 1)][1])
+		var aside := 0.0
+		for c: float in p.clumps:
+			aside = maxf(aside, 14.0 * smoothstep(60.0, 30.0, absf(s - c)))
+		out.append(a + (b - a).normalized().orthogonal() * aside)
+		s += a.distance_to(b)
+	return out.map(func(q: Vector2) -> Array: return [q.x, q.y])
+
+
 ## Finds its place on the line again.
 func find(p: Vector3) -> void:
 	var best := INF

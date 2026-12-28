@@ -10,7 +10,7 @@ func _initialize() -> void:
 	var m := Mountain.new()
 	for p: Dictionary in m.info.pistes:
 		for swing: float in [1.0, 3.5]:
-			var g := Guide.new(p.line)
+			var g := Guide.new(Guide.past(p))
 			g.swing = swing
 			var r := Rider.new(m)
 			var a := g.line[0]
@@ -40,7 +40,7 @@ func _challenges() -> void:
 	await process_frame
 	g.set_process(false)
 	var ro := g.roam
-	var only := OS.get_cmdline_user_args()          # names, to do just those: -- "Le Stade"
+	var only := OS.get_cmdline_user_args()          # names, to do just those: -- "Le Goulet"
 	for c in ro.tasks.all:
 		if only.size() > 0 and not c.name in only:
 			continue
@@ -55,8 +55,16 @@ func _challenges() -> void:
 						way.append([q[0], q[1]])
 					way.append([c.line[-1].x, c.line[-1].y])
 				else:
-					for q in c.line:
-						way.append([q.x, q.y])
+					var past := []                        # round the clumps in the middle of the run
+					for p: Dictionary in g.mountain.info.pistes:
+						if c.name.begins_with(p.name) and not p.clumps.is_empty():
+							past = Guide.past(p)
+							for i in p.line.size():
+								if c.line.has(Vector2(p.line[i][0], p.line[i][1])):
+									way.append(past[i])
+					if past.is_empty():
+						for q in c.line:
+							way.append([q.x, q.y])
 				var from := c.line[-1] if c.line.size() > 0 else Vector2(c.start.x, c.start.z)
 				var on := c.out if c.out != Vector2.ZERO else c.way
 				for k in range(1, 40):
