@@ -4,10 +4,18 @@ extends RefCounted
 ## never lost (Guillaume's rule). Keys are the prefix and the name: "corps_large", "bras_petit", "arme_scie"...
 
 const MATIERES := ["fer", "cuivre", "cristal"]
-## The prices of the validated plan: iron for bottoms and bodies, one copper per attachment point of an arm,
-## crystal for heads and weapons (as much as the weapon's strength).
-const FER := {"bas_pattes": 6, "bas_roues": 8, "bas_jambes": 20, "corps_compact": 4, "corps_large": 6}
+## The prices, Guillaume's order of size: iron for bottoms and bodies (mechanical legs far above the rest), copper for
+## arms, crystal for heads and weapons (as much as the weapon's strength).
+const FER := {"bas_pattes": 6, "bas_roues": 8, "bas_jambes": 20, "corps_petit": 4, "corps_moyen": 8, "corps_grand": 14}
+const CUIVRE := {"petit": 2, "moyen": 4, "grand": 7}
 const TETE := 2
+## Nothing is given: these materials are just enough for a first simple robot, on legs or on wheels
+## (validated 2026-12-29).
+const DEPART := {"fer": 12, "cuivre": 4, "cristal": 4}
+## Prices of the parts before 2026-12-29, paid back to the players who had them.
+const AVANT := {"bas_pattes": {"fer": 6}, "bas_roues": {"fer": 8}, "bas_jambes": {"fer": 20}, "corps_compact": {"fer": 4}, "corps_large": {"fer": 6},
+	"bras_petit": {"cuivre": 2}, "bras_moyen": {"cuivre": 3}, "bras_grand": {"cuivre": 4}, "tete_casque": {"cristal": 2}, "tete_antenne": {"cristal": 2},
+	"arme_boulons": {"cristal": 3}}
 
 var fer := 0
 var cuivre := 0
@@ -20,7 +28,7 @@ static func cost(key: String) -> Dictionary:
 	if FER.has(key):
 		return {"fer": FER[key]}
 	if key.begins_with("bras_"):
-		return {"cuivre": int(Parts.BRAS[name_].points)}
+		return {"cuivre": CUIVRE[name_]}
 	if key.begins_with("tete_"):
 		return {"cristal": TETE}
 	return {"cristal": int(Parts.ARMES[name_].force)}
@@ -28,9 +36,13 @@ static func cost(key: String) -> Dictionary:
 
 ## Every part of a robot, one entry each.
 static func parts_of(b: Dictionary) -> Array:
-	var out := ["corps_" + b.corps, "bas_" + b.bas, "tete_" + b.tete]
+	var out := []
+	for k in ["bas", "corps", "tete"]:
+		if b[k] != "":
+			out.append(k + "_" + b[k])
 	for a in b.bras:
-		out.append("bras_" + a)
+		if a != "":
+			out.append("bras_" + a)
 	for w in Parts.weapons_of(b):
 		out.append("arme_" + w)
 	return out
@@ -85,6 +97,38 @@ func build_part(key: String) -> bool:
 		set(m, int(get(m)) - int(c[m]))
 	pieces[key] = owned(key) + 1
 	return true
+
+
+## Turns a spare part back into all of its materials, so nobody can get stuck without a robot.
+func recycle(key: String, b: Dictionary) -> bool:
+	if free_of(key, b) <= 0:
+		return false
+	pieces[key] = owned(key) - 1
+	gain(cost(key))
+	return true
+
+
+static func start() -> Stock:
+	var s := Stock.new()
+	s.gain(DEPART)
+	return s
+
+
+## A save from before every part had to be built: all its parts become materials again.
+static func from_old(d: Dictionary) -> Stock:
+	var s := Stock.new()
+	for m in MATIERES:
+		s.set(m, maxi(0, int(d.get(m, 0))))
+	var p = d.get("pieces", {})
+	if p is Dictionary:
+		for k in p:
+			var key := str(k)
+			var c: Dictionary = AVANT.get(key, cost(key) if exists(key) else {})
+			for i in clampi(int(p[k]), 0, 99):
+				s.gain(c)
+	for m in DEPART:
+		s.set(m, maxi(int(s.get(m)), int(DEPART[m])))
+	return s
 
 
 ## Makes sure the player owns the parts of this robot.

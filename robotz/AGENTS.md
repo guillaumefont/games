@@ -7,8 +7,15 @@ suggestions. The look is the "Mécha blindé" style: white, dark blue and orange
 
 ## Guillaume's rules, not to be changed without asking
 
-- Compact body: 6 insect legs or 4 wheels. Large body: 4 wheels or 2 mechanical legs. No attachment points underneath.
-- Arms take 2, 3 or 4 points, fixed on top of the body around the head.
+- Three bodies, bare: each part is put on by the player (2026-12-29). Small: 2 small arms and 2 weapons on the torso, on 6
+  insect legs or 4 wheels. Medium: 2 medium arms and 3 weapons. Big: 2 big arms and 4 weapons, on 4 wheels or 2 mechanical
+  legs. No attachment points underneath.
+- Three arms, each with a fist it keeps: small holds no weapon, medium 1, big 2. The bigger, the harder it punches. A small
+  button with a fist punches, never by itself. A head never shoots unless a weapon is put on it (2026-12-29).
+- The workshop is a canvas on the left and the parts on the right: a part or a weapon is built, then dragged onto the robot
+  exactly where the player wants it. Never mount a weapon for him (2026-12-29).
+- Nothing is free: the first materials are just enough for a first simple robot (2026-12-29).
+- Weapons unlock little by little. The submachine gun replaced the bolt gun (2026-12-29).
 - No weapon on the legs. A weapon can hit any height, down to the ground, wherever it is mounted.
 - The robot moves all the time with a joystick on the left; a second joystick on the right aims (2026-12-29).
 - Nothing fires by itself: a "tirer" button for all the weapons, and one button for each weapon (2026-12-29).
@@ -17,15 +24,23 @@ suggestions. The look is the "Mécha blindé" style: white, dark blue and orange
 - Shots have their real colour: grey bullets, grey rockets, nothing yellow (2026-12-29).
 - Parts are built from materials won in fights (iron, copper, crystal), never bought. Mechanical legs cost much more
   than the rest. The twelve weapons of `Parts.ARMES` are his validated list.
+- Extra decoration on the robots is shown to him as images first (2026-12-29).
+
+Claude's choices, told to him, that he may change: the 2, 3 and 4 weapons are on the torso, on top of those of the arms and
+the head; TIRER does not punch; each new team beaten unlocks the weapon of its leader (`Parts.ORDRE`); the medium body takes
+any bottom; a big body also takes smaller arms; a spare part can be taken apart and gives all its materials back, so nobody
+gets stuck; the computer plays the team mates.
 
 ## Code
 
 - `scripts/parts.gd`: every part with its numbers, the building rules, the opponents. Balance is changed here.
 - `scripts/stock.gd`: what the player owns, prices, and what a win brings (half the materials of the beaten robot).
-  `Stock.from_dict` and `Game._load` keep older saves working: never break them.
+  `Stock.from_old` and `Game._load` keep older saves working (parts of before `"v": 2` become materials): never break them.
 - `scripts/sim.gd`: the fight, without nodes and without randomness (60 steps a second). `scripts/bot.gd` drives a robot.
 - `scripts/arena.gd` shows a `Sim` (camera, shots, debris); `scripts/robot_view.gd` assembles one robot. They never decide.
-- `scripts/workshop.gd` (building screen), `scripts/hud.gd` (joystick, button, health), `scripts/game.gd` (flow, save).
+- A place on the robot has a name ("bras_0", "torse_1", "main_0_1", see `Parts.at` and `Parts.put`), used by the build, the
+  view, the workshop and the tests.
+- `scripts/workshop.gd` (building screen, dragging), `scripts/hud.gd` (joystick, button, health), `scripts/game.gd` (flow, save).
 - `scripts/boot.gd`: self-update, same as Zinc. It must not use any game class.
 - `models/parts.glb` and `scripts/part_data.gd` are written by `tools/models/export.py` (needs `pip install bpy`).
   The drawings of the weapons are in `tools/models/weapons.py`.

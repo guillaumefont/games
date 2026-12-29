@@ -43,11 +43,13 @@ def minigun(s,k):
     for i in range(6): a=2*math.pi*i/6;x,z=.115*math.cos(a),.38+.115*math.sin(a);k.cyl((x,-.2,z),(x,-1.12,z),.042,M['steel'],n=12)
     for y in(-.5,-.98): k.cyl((0,y,.38),(0,y-.07,.38),.18,M['dark'],n=12)
     k.cyl((.2,.12,.34),(.46,.12,.34),.21,M['blue'],n=10);k.cyl((.45,.12,.34),(.48,.12,.34),.1,M['pin'],n=6);k.beam((0,.3,.58),(0,-.1,.62),.04,.05,M['yel'])
-def boulons(s,k):
-    M=s.M;clip(s,k,.17);k.loft((0,.4,.32),(0,-.3,.32),[(0,.13,.11),(.25,.24,.17),(1,.22,.15)],P,M['blue'])
-    for x in(-.115,.115): k.cyl((x,-.28,.32),(x,-.78,.32),.095,M['steel'],r1=.12);k.cyl((x,-.77,.32),(x,-.79,.32),.09,M['hole']);k.tor((x,-.76,.32),(0,1,0),.12,.025,M['red'])
-    k.loft((0,.02,.44),(0,.02,.76),[(0,.12,.12),(1,.25,.25)],SQ,M['main']);k.box((0,.02,.765),(.42,.42,.02),M['hole'])
-    for i,(x,y) in enumerate(((-.11,-.09),(.1,-.1),(0,.05),(-.12,.13),(.13,.12))): k.cyl((x,y,.74),(x+.02,y,.84),.065,M['yel' if i%2 else 'steel'],n=6)
+def mitraillette(s,k):
+    M=s.M;clip(s,k,.15);k.loft((0,.34,.3),(0,-.34,.3),[(0,.1,.1),(.15,.15,.15),(.85,.15,.15),(1,.11,.11)],P,M['main'])
+    k.cyl((0,-.32,.31),(0,-.78,.31),.085,M['dark'],n=8);k.cyl((0,-.76,.31),(0,-.92,.31),.05,M['steel']);k.cyl((0,-.9,.31),(0,-1.0,.31),.075,M['dark'],n=6)
+    for y in(-.42,-.54,-.66): k.cyl((0,y,.31),(0,y-.045,.31),.105,M['blue'],n=8)
+    k.beam((.0,-.02,.42),(.0,.1,.86),.055,.13,M['red'],.05,.11);k.beam((0,.115,.84),(0,.13,.9),.06,.12,M['dark'])
+    for x in(-1,1): k.beam((x*.155,.2,.32),(x*.155,-.22,.32),.018,.05,M['blue'])
+    k.beam((0,.32,.34),(0,.66,.34),.035,.035,M['steel']);k.box((0,.68,.3),(.07,.06,.24),M['dark'])
 def roquettes(s,k):
     M=s.M;clip(s,k,.2);k.loft((0,.45,.5),(0,-.45,.5),[(0,.34,.24),(.1,.42,.31),(1,.42,.31)],cham(.2),M['main'])
     for x in(-1,1): k.beam((x*.43,.25,.5),(x*.43,-.3,.5),.03,.17,M['blue'])
@@ -93,4 +95,4 @@ class W(C):
         M=s.M;k.beam((x*.7,1.0,h-.6),(x,1.05,h+.55),.13,.13,M['dark'],.11,.11);k.beam((x,1.15,h+.5),(x,.35,h+.62),.17,.08,M['blue']);s.port(k,(x,.5,h+.68));w(s,k.at((x,.5,h+.7)))
     def headmount(s,k,w,z):
         k.box((0,.05,z),(.3,.34,.1),s.M['dark'],prof=cham(.25));s.port(k,(0,.05,z+.05));w(s,k.at((0,.05,z+.07)))
-ARMES=[(fusil,'Fusil',1),(pistolet,'Pistolet laser',1),(taser,'Taser',1),(scie,'Scie circulaire',2),(pilon,'Marteau-pilon',3),(flammes,'Lance-flammes',3),(minigun,'Minigun',3),(boulons,'Fusil à boulons',3),(roquettes,'Lance-roquettes',4),(canon,'Canon',4),(rail,'Canon électrique',5),(mega,'Méga-laser',5)]
+ARMES=[(fusil,'Fusil',1),(pistolet,'Pistolet laser',1),(taser,'Taser',1),(scie,'Scie circulaire',2),(pilon,'Marteau-pilon',3),(flammes,'Lance-flammes',3),(minigun,'Minigun',3),(mitraillette,'Mitraillette',2),(roquettes,'Lance-roquettes',4),(canon,'Canon',4),(rail,'Canon électrique',5),(mega,'Méga-laser',5)]

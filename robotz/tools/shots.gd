@@ -26,27 +26,60 @@ func _initialize() -> void:
 	var g: Game = load("res://scenes/main.tscn").instantiate()
 	root.add_child(g)
 	await wait(1.5)
+	await snap("depart")
+	var w := g.workshop
+	g.stock.build_part("bas_pattes")
+	w.refresh()
+	await wait(0.7)
+	await snap("geste")
+	w.build.merge(Parts.make("petit", "pattes", ""), true)
+	g.stock.build_part("corps_petit")
+	w.first = false
+	g.stock.gain({"fer": 30, "cuivre": 9, "cristal": 14})
+	for k in ["bras_petit", "bras_petit", "tete_antenne", "arme_fusil", "arme_fusil"]:
+		g.stock.build_part(k)
 	for i in 5:
-		g.workshop.tab = i
-		g.workshop.refresh()
-		await wait(0.2)
+		w.tab = i
+		w.refresh()
+		w.changed.emit([])
+		await wait(0.5)
 		await snap("atelier%d" % i)
-	g.stock.gain({"fer": 12, "cuivre": 3, "cristal": 5})
-	g.stock.pieces["arme_scie"] = 1
-	g.workshop._seen = "roquettes"
-	g.workshop.refresh()
+	w.build.merge(Parts.starter(), true)
+	g.unlocked = 6
+	w.unlocked = 6
+	for k in ["scie", "flammes"]:
+		g.stock.build_part("arme_" + k)
+	w.refresh()
+	w.changed.emit([])
+	await wait(0.8)
+	await snap("premier")
+	w.held = "arme_scie"
+	w._ghost.texture = load("res://icons/pieces/arme_scie.png")
+	w._ghost.visible = true
+	w._at = w._spot("torse_1") + Vector2(6, 44)
 	await wait(0.2)
-	await snap("atelier_armes")
-	var big := Parts.make("large", "jambes", "casque", ["grand", "petit"], ["roquettes", "flammes"], "scie", "fusil")
-	g.stock.grant(big)
-	g.build = big
-	g.workshop.build = big
-	g.workshop.refresh()
-	g.arena.show_robot(big)
-	await wait(1.0)
-	await snap("atelier_large")
+	await snap("glisser")
+	w.held = ""
+	w._ghost.visible = false
+	var big := Parts.make("grand", "jambes", "casque", ["grand", "grand"], ["scie", "flammes", "roquettes"], [["mitraillette", "fusil"], ["pilon", ""]], "fusil")
+	var mid := Parts.make("moyen", "roues", "casque", ["moyen", "moyen"], ["mitraillette", "", "minigun"], [["scie"], ["taser"]])
+	for b in [mid, big]:
+		g.stock.grant(b)
+		w.build.merge(b, true)
+		w.refresh()
+		w.changed.emit([])
+		await wait(1.5)
+		await snap("atelier_" + b.corps)
+	w.held = "arme_canon"
+	w._ghost.texture = load("res://icons/pieces/arme_canon.png")
+	w._ghost.visible = true
+	w._at = Vector2(330, 250)
+	await wait(0.2)
+	await snap("glisser_grand")
+	w.held = ""
+	w._ghost.visible = false
 	var foes := Parts.opponents()
-	var gun := Parts.make("large", "jambes", "antenne", ["grand", "petit"], ["canon", "minigun"], "rail", "pistolet")
+	var gun := Parts.make("grand", "roues", "antenne", ["grand", "grand"], ["mitraillette", "", "canon", "rail"], [["minigun", ""], ["", "pistolet"]])
 	for j in [[big, foes.size() - 1], [gun, 8], [Parts.starter(), 1]]:
 		g.build = j[0]
 		g.workshop.build = j[0]
@@ -65,7 +98,7 @@ func _initialize() -> void:
 			g.hud._aim = 1 if r.aim != Vector2.ZERO else -1
 			g.hud._aim_home = g.hud._aim_rest()
 			g.hud._aim_knob = g.hud._aim_home + r.aim.limit_length(1.0) * Hud.STICK_R
-			g.hud._pressed = {2: {"b": -1 if n % 2 else 0, "from": Vector2.ZERO, "at": Vector2.ZERO}} if r.fire else {}
+			g.hud._pressed = {2: {"b": -1 if n % 2 else -2 if n % 4 == 0 else 0, "from": Vector2.ZERO, "at": Vector2.ZERO}} if r.fire else {}
 			var show := g.sim.events.any(func(e): return e.t in ["perce", "eclair", "frappe"])
 			if (g.sim.time > next or show and g.sim.time > next - 4.0) and n < 6:
 				next = g.sim.time + 6.0

@@ -24,12 +24,16 @@ func wanted_gap(sim: Sim) -> float:
 	var near := 0.0
 	var reach := 0.0
 	for w in sim.robots[me].weapons:
-		var s: Dictionary = Parts.ARMES[w.type]
+		if Parts.is_fist(w.type):
+			continue
+		var s: Dictionary = Parts.spec(w.type)
 		if s.genre in Parts.PRES:
 			near += s.force
 			reach = maxf(reach, s.portee) if reach == 0.0 else minf(reach, s.portee)
 		else:
 			far += s.force
+	if near == 0.0 and far == 0.0:
+		return 1.0   # only its fists
 	return reach * 0.6 if near * 1.4 >= far and near > 0.0 else 6.0
 
 

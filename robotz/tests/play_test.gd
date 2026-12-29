@@ -44,6 +44,27 @@ func tap(b: Control) -> void:
 	await frames(2)
 
 
+## Touches a place, drags to another and lets go. The part hangs a little above the finger.
+func carry(from: Variant, to: Vector2) -> void:
+	var a: Vector2 = from.get_global_rect().get_center() if from is Control else from
+	var b := to - g.workshop._hand() + g.workshop._at
+	await frames(2)
+	touch(a, true)
+	for i in 6:
+		drag(a.lerp(b, (i + 1) / 6.0))
+		await frames(1)
+	touch(b, false)
+	await frames(40)
+
+
+func card(key: String) -> Control:
+	return g.workshop._cards[key]
+
+
+func middle() -> Vector2:
+	return Vector2(330, 420)
+
+
 func find(id: String) -> Control:
 	return g.workshop.find_child(id, true, false)
 
@@ -78,61 +99,105 @@ func _initialize() -> void:
 				packed.append(id)
 	check(RobotView._meshes.size() > 20 and packed.is_empty(), "models are stored plain, see AGENTS.md %s" % [packed])
 	print("Workshop")
-	check(g.workshop.visible and Parts.error(g.build) == "", "the game opens on the workshop with a valid robot")
-	await tap(find("construire_corps_large"))
-	check(g.build.corps == "compact" and g.stock.owned("corps_large") == 0 and "6 de fer" in g.workshop._note.text, "no iron: the large body is not built, and the game says what is missing")
-	g.stock.gain({"fer": 34})
-	await tap(g.workshop._tabs[1])
-	await tap(find("construire_bas_jambes"))
-	check(g.stock.fer == 14 and g.build.bas == "pattes" and g.stock.owned("bas_jambes") == 1, "legs built for later stay in stock")
-	await tap(g.workshop._tabs[0])
-	await tap(find("construire_corps_large"))
-	check(g.build.corps == "large" and g.build.bas == "jambes" and g.stock.fer == 8, "large body: the insect legs become the legs in stock")
-	await tap(g.workshop._tabs[1])
-	await tap(find("bas_pattes"))
-	check(g.build.bas == "jambes", "insect legs are refused under a large body")
-	await tap(find("construire_bas_roues"))
-	check(g.build.bas == "roues" and g.stock.fer == 0, "wheels are built and go on at once")
-	await tap(find("bas_jambes"))
-	check(g.build.bas == "jambes", "mechanical legs go back on for free")
-	await tap(g.workshop._tabs[2])
-	await tap(find("retirer_0"))
-	g.stock.gain({"cuivre": 5, "cristal": 9})
-	await tap(find("construire_bras_grand"))
-	check(g.build.bras == ["petit", "grand"] and g.stock.cuivre == 1 and g.build.armes.bras == ["fusil", "fusil"], "an arm is taken off and a big one built")
-	await tap(find("bras_petit"))
-	check(g.build.bras.size() == 2, "no arm without free points")
-	await tap(g.workshop._tabs[3])
-	await tap(find("construire_tete_casque"))
-	check(g.build.tete == "casque" and g.stock.cristal == 7, "the head changes")
-	await tap(g.workshop._tabs[4])
-	await tap(find("place_0"))
-	await tap(find("arme_roquettes"))
-	check(g.build.armes.bras[0] == "fusil", "rockets are refused on a small arm")
-	await tap(find("place_1"))
-	await tap(find("arme_roquettes"))
-	await tap(find("construire_arme_roquettes"))
-	check(g.build.armes.bras[1] == "roquettes" and g.stock.cristal == 3, "rockets go on the big arm")
-	check(g.stock.free_of("arme_fusil", g.build) == 1, "the gun it replaces goes back to stock")
-	await tap(find("place_corps"))
-	await tap(find("arme_flammes"))
-	await tap(find("construire_arme_flammes"))
-	await tap(find("place_tete"))
-	await tap(find("arme_flammes"))
-	check(g.build.armes.corps == "flammes" and g.build.armes.tete == "" and g.stock.cristal == 0, "flames on the body, not on the head")
-	await tap(find("construire_arme_flammes"))
-	check(g.stock.owned("arme_flammes") == 1, "no crystal, no second flamethrower")
-	check(Parts.error(g.build) == "", "the robot is still valid")
-	check(g.arena.views[0].parts.size() == 2 + 2 + 2 and g.arena.views[0].weapons.size() == 3, "the 3D robot has every part")
-	for w in Parts.ARMES:
-		g.stock.pieces["arme_" + w] = 9
-	for w in Parts.ARMES:
-		await tap(find("place_1"))
-		await tap(find("arme_" + w))
-		check(g.build.armes.bras[1] == w, "%s goes on the big arm" % w)
-	await tap(find("sans_arme"))
-	check(g.build.armes.bras[1] == "", "a weapon can be taken off")
+	var w := g.workshop
+	check(w.visible and g.build == Parts.empty() and g.stock.pieces.is_empty() and w._go.disabled, "the game opens on an empty workshop: nothing is given")
+	await tap(w._go)
+	check(g.sim == null, "no fight without a robot")
+	await carry(card("bas_pattes"), middle())
+	check(g.build.bas == "" and "Fabrique" in w._note.text, "a part that is not built cannot be dragged")
+	await tap(find("construire_bas_pattes"))
+	check(g.stock.fer == 6 and g.build.bas == "", "building does not mount anything")
+	await tap(find("onglet_corps"))
+	await tap(find("construire_corps_petit"))
+	await carry(card("corps_petit"), middle())
+	check(g.build.corps == "" and "pattes" in w._note.text, "no body without a bottom")
+	await tap(find("onglet_bas"))
+	await carry(card("bas_pattes"), middle())
+	check(g.build.bas == "pattes" and Workshop.TABS[w.tab][0] == "corps", "dragged onto the canvas it goes on, and the next drawer opens")
+	await carry(card("corps_petit"), middle())
+	check(g.build.corps == "petit" and g.build.bras == ["", ""] and Workshop.TABS[w.tab][0] == "bras", "the body goes on, bare")
+	for i in 2:
+		await tap(find("construire_bras_petit"))
+	await carry(card("bras_petit"), w._spot("bras_1"))
+	check(g.build.bras == ["", "petit"], "an arm goes on the side where it is dropped")
+	await carry(card("bras_petit"), w._spot("bras_0"))
+	check(g.build.bras == ["petit", "petit"] and Workshop.TABS[w.tab][0] == "tete", "then the other one")
+	await tap(find("onglet_bras"))
+	await tap(find("construire_bras_petit"))
+	check(g.stock.owned("bras_petit") == 2 and "2 de cuivre" in w._note.text, "no copper: it says what is missing")
+	await tap(find("onglet_tete"))
+	await tap(find("construire_tete_antenne"))
+	await carry(card("tete_antenne"), middle())
+	check(g.build.tete == "antenne" and Parts.weapons_of(g.build).is_empty(), "the head comes without a weapon")
+	await tap(find("arme_fusil"))
+	for i in 2:
+		await tap(find("construire_arme_fusil"))
+	check(Parts.weapons_of(g.build).is_empty() and g.stock.free_of("arme_fusil", g.build) == 2, "no weapon is ever put on for the player")
+	await carry(card("arme_fusil"), w._spot("arme_tete"))
+	check(g.build.armes.tete == "fusil" and g.build.armes.torse == ["", ""], "a weapon goes exactly where it is dropped")
+	await carry(card("arme_fusil"), Vector2(60, 200))
+	check(g.stock.free_of("arme_fusil", g.build) == 1, "and nowhere when it is dropped beside the robot")
+	await carry(card("arme_fusil"), w._spot("torse_1"))
+	check(g.build.armes.torse == ["", "fusil"], "second one on the torso")
+	await carry(w._spot("arme_tete"), w._spot("torse_0"))
+	check(g.build.armes.tete == "" and g.build.armes.torse == ["fusil", "fusil"], "a weapon moves from one place to another")
+	await carry(w._spot("torse_0"), Vector2(60, 200))
+	check(g.build.armes.torse == ["fusil", "fusil"], "let go beside the robot, it goes back")
+	check(g.build == Parts.starter() and g.stock.fer == 2 and g.stock.cuivre == 0 and g.stock.cristal == 0, "the first materials make the first robot")
 	await tap(find("arme_scie"))
+	check(find("construire_arme_scie") == null and w._seen == "scie", "a locked weapon cannot be built")
+	await carry(w._spot("torse_0"), find("arme_canon").get_global_rect().get_center())
+	check(g.build.armes.torse == ["", "fusil"] and g.stock.free_of("arme_fusil", g.build) == 1, "dragged off the robot, a weapon goes back to stock")
+	await tap(find("arme_fusil"))
+	await tap(find("demonter_arme_fusil"))
+	check(g.stock.cristal == 1 and g.stock.owned("arme_fusil") == 1, "taken apart, it gives its crystal back")
+	g.stock.gain({"fer": 80, "cuivre": 40, "cristal": 60})
+	g.unlocked = 11
+	w.unlocked = 11
+	await tap(find("onglet_corps"))
+	await tap(find("construire_corps_grand"))
+	await carry(card("corps_grand"), middle())
+	check(g.build.corps == "petit", "a big body does not go on insect legs")
+	await tap(find("onglet_bas"))
+	await tap(find("construire_bas_roues"))
+	await carry(card("bas_roues"), middle())
+	await tap(find("onglet_corps"))
+	await carry(card("corps_grand"), middle())
+	check(g.build.corps == "grand" and g.build.bras == ["petit", "petit"] and g.build.armes.torse == ["", "fusil", "", ""], "a bigger body keeps the arms and the weapons")
+	await tap(find("onglet_bas"))
+	await tap(find("construire_bas_jambes"))
+	await carry(card("bas_jambes"), middle())
+	check(g.build.bas == "jambes" and g.stock.free_of("bas_roues", g.build) == 1, "mechanical legs take the place of the wheels")
+	await tap(find("onglet_bras"))
+	for i in 2:
+		await tap(find("construire_bras_grand"))
+		await carry(card("bras_grand"), w._spot("bras_%d" % i))
+	check(g.build.bras == ["grand", "grand"] and g.stock.free_of("bras_petit", g.build) == 2, "two big arms take the place of the small ones")
+	await tap(find("onglet_arme"))
+	var where := Parts.weapon_places(g.build)
+	check(where.size() == 4 + 1 + 2 + 2, "nine places for weapons on the biggest robot")
+	for i in where.size():
+		var type: String = Parts.ORDRE[i + 1]
+		await tap(find("arme_" + type))
+		await tap(find("construire_arme_" + type))
+		await carry(card("arme_" + type), w._spot(where[i]))
+		check(Parts.at(g.build, where[i]) == type, "%s goes on %s" % [type, where[i]])
+	check(g.arena.views[0].weapons.size() == 9 + 2, "the 3D robot has every weapon and both fists")
+	var all := Stock.parts_of(g.build)
+	await carry(w._spot("bras_0") + Vector2(0, 0), w._spot("bras_1"))
+	var now := Stock.parts_of(g.build)
+	all.sort()
+	now.sort()
+	check(all == now, "moving something loses nothing")
+	check(Parts.error(g.build) == "" and Stock.parts_of(g.build).all(func(k): return g.stock.free_of(k, g.build) >= 0), "the robot is valid and every part of it is owned")
+	var turn := g.arena.spin
+	await carry(Vector2(60, 300), Vector2(200, 300))
+	check(g.arena.spin != turn, "dragging beside the robot turns it")
+	g.unlocked = 0
+	w.unlocked = 0
+	w.build.merge(Parts.make("grand", "jambes", "casque", ["grand", "grand"], ["fusil", "scie", "fusil"], [["taser", ""], ["", ""]]), true)
+	g.stock.grant(g.build)
+	w.refresh()
 	var before := [g.stock.fer, g.stock.cuivre, g.stock.cristal]
 
 	print("Fight")
@@ -155,7 +220,7 @@ func _initialize() -> void:
 	await frames(2)
 	touch(g.hud.button_at(-1), true, 1)
 	await frames(2)
-	check(g.sim.robots[0].fire and g.sim.robots[0].chosen == -1 and g.hud.aim.x < -0.9, "TIRER fires every weapon, where the player aimed last")
+	check(g.sim.robots[0].fire and g.sim.robots[0].chosen == 15 and g.hud.aim.x < -0.9, "TIRER fires every weapon but not the fists, where the player aimed last")
 	drag(g.hud.button_at(-1) + Vector2(0, -90), 1)
 	await frames(2)
 	check(g.hud.aim.y < -0.9 and g.hud.fire, "sliding from the button aims too")
@@ -167,6 +232,11 @@ func _initialize() -> void:
 	await frames(2)
 	check(g.sim.robots[0].fire and g.sim.robots[0].chosen == 2, "the button of a weapon fires only that one")
 	touch(g.hud.button_at(1), false, 1)
+	await frames(2)
+	touch(g.hud.button_at(Hud.FIST), true, 1)
+	await frames(2)
+	check(g.sim.robots[0].fire and g.sim.robots[0].chosen == 48, "the fist button only punches")
+	touch(g.hud.button_at(Hud.FIST), false, 1)
 	await frames(2)
 	touch(Vector2(290, 500), false, 0)
 	await frames(2)
@@ -183,7 +253,8 @@ func _initialize() -> void:
 		if g.sim == null:
 			break
 	check(g.workshop.visible and g.workshop._banner.visible and g.unlocked == 1 and g.opponent == 1, "a win unlocks the next opponent and comes back to the workshop")
-	check([g.stock.fer - before[0], g.stock.cuivre - before[1], g.stock.cristal - before[2]] == [6, 1, 2] and g.workshop._banner_loot.visible, "a win brings the materials of the beaten robot")
+	check([g.stock.fer - before[0], g.stock.cuivre - before[1], g.stock.cristal - before[2]] == [6, 2, 2] and g.workshop._banner_loot.visible, "a win brings the materials of the beaten robot")
+	check(g.workshop._open("pistolet") and not g.workshop._open("scie") and g.workshop._banner_new.get_child_count() > 0, "and unlocks its weapon")
 	await tap(g.workshop._go)
 	while g._count > 0.0:
 		await process_frame
@@ -212,24 +283,31 @@ func _initialize() -> void:
 	g = load("res://scenes/main.tscn").instantiate()
 	root.add_child(g)
 	await frames(3)
-	check(g.stock.owned("bas_jambes") == 1 and g.stock.fer == 6, "parts and materials are kept")
+	check(g.stock.owned("bas_jambes") == 1 and g.stock.fer == before[0] + 6, "parts and materials are kept")
 	check(g.build == saved and g.unlocked == 1, "the robot and the opponents are kept")
-	check(not Game._known({"corps": "vieux"}), "an unknown saved robot is ignored")
-	g.free()
-	var old := Parts.make("large", "jambes", "antenne", ["petit", "petit", "petit"], ["flammes", "scie", "fusil"], "roquettes", "fusil")
-	var f := FileAccess.open(Game.SAVE, FileAccess.WRITE)
-	f.store_string(JSON.stringify({"build": old, "opponent": 3, "unlocked": 3, "fights": 9}))
-	f.close()
-	g = load("res://scenes/main.tscn").instantiate()
-	root.add_child(g)
-	await frames(3)
-	check(g.build == old and Parts.opponents()[g.unlocked].nom == "Mandibule", "a save of the first version keeps its robot and its opponent")
-	check(g.stock.owned("bas_jambes") == 1 and g.stock.owned("bas_pattes") == 1 and g.stock.fer > 15, "and gets the parts of that robot, the first ones and the materials of its wins")
+	check(not Game._known({"corps": "vieux"}) and not Game._known(Parts.make("petit", "jambes", "casque")), "an unknown saved robot is ignored")
+	for old in [
+			[{"build": {"corps": "large", "bas": "jambes", "tete": "antenne", "bras": ["petit"], "armes": {"corps": "", "tete": "", "bras": ["scie"]}}, "opponent": 3, "unlocked": 3, "fights": 9}, "Mandibule"],
+			[{"build": {"corps": "large", "bas": "jambes", "tete": "antenne", "bras": ["grand"], "armes": {"corps": "", "tete": "", "bras": ["boulons"]}}, "opponent": 2, "unlocked": 4, "fights": 9,
+				"stock": {"fer": 3, "cuivre": 1, "cristal": 1, "pieces": {"corps_compact": 1, "corps_large": 1, "bas_pattes": 1, "bas_jambes": 1, "bras_grand": 1, "bras_petit": 2, "tete_antenne": 1, "arme_boulons": 1, "arme_fusil": 2, "zzz": 4}}}, "Mandibule"]]:
+		g.free()
+		var f := FileAccess.open(Game.SAVE, FileAccess.WRITE)
+		f.store_string(JSON.stringify(old[0]))
+		f.close()
+		g = load("res://scenes/main.tscn").instantiate()
+		root.add_child(g)
+		await frames(3)
+		check(Parts.opponents()[g.unlocked].nom == old[1] and g.build == Parts.empty() and g.workshop._banner.visible, "an old save keeps its opponents")
+		if old[0].has("stock"):
+			check([g.stock.fer, g.stock.cuivre, g.stock.cristal] == [39, 9, 8] and g.stock.pieces.is_empty(), "and its parts become materials again")
+		else:
+			check(g.stock.fer > 12 and g.stock.cristal > 4, "and gets the materials of its wins")
 
 	print("Every opponent on screen")
 	for i in Parts.opponents().size():
 		g.workshop.opponent = i
 		g.build = Parts.opponents()[Parts.opponents().size() - 1 - i].robot
+		g.workshop.build = g.build
 		g.start_fight()
 		g._count = 0.0
 		var me := Bot.new(0, 1.0)

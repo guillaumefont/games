@@ -1,5 +1,5 @@
 extends SceneTree
-## Plays the whole progression with materials: godot --headless --path . --script tools/ladder.gd -- 0.6
+## Plays the whole progression with materials: godot --headless --path . --script tools/ladder.gd -- 0.6 37
 ## At each opponent, tries every robot the player could build by then, and fights the best earlier opponent
 ## again for materials when none of them wins. Shows how many robots win and how many fights it takes.
 
@@ -8,21 +8,26 @@ func builds() -> Array:
 	for c in Parts.CORPS:
 		for bas in Parts.CORPS[c].bas:
 			for t in Parts.TETES:
-				for arms in ([["petit", "petit"], ["grand"], ["moyen"]] if c == "compact" else [["moyen", "moyen"], ["grand", "petit"], ["petit", "petit", "petit"]]):
-					for w in Parts.ARMES:
-						for body in ["", w]:
-							var ws := []
-							for x in arms:
-								ws.append(w if Parts.weapon_fits(w, x) else "fusil")
-							var b := Parts.make(c, bas, t, arms, ws, body)
-							if Parts.weight(b) <= Parts.BAS[bas].charge:
-								out.append(b)
+				for arm in Parts.BRAS.keys().slice(0, int(Parts.CORPS[c].bras)):
+					for w in Parts.ORDRE:
+						for n in [1, 2, 3, 4]:
+							# n times the same weapon, and rifles in half of the robots
+							for more in ["", "fusil"]:
+								var b := Parts.make(c, bas, t, [arm, arm])
+								for p in Parts.weapon_places(b):
+									Parts.put(b, p, w if Parts.weapons_of(b).count(w) < n else more)
+								if Parts.weight(b) <= Parts.BAS[bas].charge:
+									out.append(b)
 	return out
 
 
 ## Materials left after building it, or {} when it is too dear.
 func afford(st: Stock, b: Dictionary) -> Stock:
 	var s := Stock.from_dict(st.to_dict().duplicate(true))
+	# the parts it does not use are taken apart
+	for k in s.pieces.keys():
+		while s.recycle(k, b):
+			pass
 	var need := Stock.parts_of(b)
 	for k in need:
 		while s.owned(k) < need.count(k):
@@ -34,9 +39,10 @@ func afford(st: Stock, b: Dictionary) -> Stock:
 func _initialize() -> void:
 	var a := OS.get_cmdline_user_args()
 	var level := float(a[0]) if a.size() > 0 else 0.6
+	var one := int(a[1]) if a.size() > 1 else 37
 	var all := builds()
 	var st := Stock.new()
-	st.grant(Parts.starter())
+	st.gain(Stock.DEPART)
 	var foes := Parts.opponents()
 	var total := 0
 	for i in foes.size():
@@ -47,8 +53,10 @@ func _initialize() -> void:
 			var time := 0.0
 			for n in all.size() + 1:
 				var b: Dictionary = all[n] if n < all.size() else Parts.starter()
-				if n % 30 != i % 30 and n < all.size() and i > 1:
-					continue   # one robot in six is enough
+				if (n + again * 7) % one != i % one and n < all.size():
+					continue   # one robot in 37 is enough, or the second argument
+				if Parts.weapons_of(b).any(func(w): return Parts.ORDRE.find(w) > i):
+					continue   # still locked
 				var after := afford(st, b)
 				if after == null:
 					continue
@@ -66,7 +74,7 @@ func _initialize() -> void:
 				time += s.time
 				if s.winner == 0:
 					wins.append([s.robots[0].life(), b, after])
-			if not wins.is_empty() or again > 7:
+			if not wins.is_empty() or again > 5:
 				print("%-10s %3d of %3d robots win, %d extra fights, %2.0f s on average" % [foes[i].nom, wins.size(), tried, again, time / tried])
 				total += 1 + again
 				if not wins.is_empty():

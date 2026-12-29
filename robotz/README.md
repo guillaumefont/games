@@ -1,19 +1,22 @@
 # Robotz
 
-Build a robot from the ground up (bottom, body, arms, head, weapons), then drive it in a 3D arena against the
+Build a robot from the ground up by dragging its parts into place (bottom, body, arms, head, weapons), then drive it in a 3D arena against the
 computer's robots. For phones, landscape, in Godot 4.7. The game's text is in French.
 
 Play: https://guillaumefont.github.io/games/robotz/ (Android APK: `robotz.apk` there; it updates itself).
 
-Twelve weapons and twelve opponents. A win brings half the materials of the beaten robot (iron, copper, crystal), and the
-workshop builds new parts with them. Parts are never lost.
+Twelve weapons and twelve teams. Everything is built with materials: a few to start with, then what fights bring (half the
+materials of the beaten leader). Beating a new team also unlocks its leader's weapon. Parts are never lost, and a spare one
+can be turned back into its materials.
 
 ## Controls
 
 - **Left thumb**: joystick, the robot moves all the time.
 - **Right thumb**: joystick to aim. Around it, **TIRER** fires every weapon and one button for each kind of weapon fires
   only that one. Nothing ever fires by itself. Sliding from a fire button aims too, and the last aim holds for a moment.
-- Keys: WASD / ZQSD to move, arrows to aim, Space for TIRER, 1 to 9 for each weapon.
+- The **fist** button punches, close to an opponent.
+- Workshop: build a part, then drag it onto the robot. Drag it off to put it back in stock, drag beside the robot to turn it.
+- Keys: F to punch, WASD / ZQSD to move, arrows to aim, Space for TIRER, 1 to 9 for each weapon.
 
 ## Rules
 
@@ -21,10 +24,10 @@ workshop builds new parts with them. Parts are never lost.
   destroyed. The computer plays the other nine.
 - One life for each robot, shown over it. No part breaks before the end.
 - Shots go through team mates. A light aim assist corrects a shot that is a few degrees off. No luck anywhere.
-- Compact body: 6 insect legs or 4 wheels, 4 arm points. Large body: 4 wheels or 2 mechanical legs, 6 arm points.
-- Small, medium and big arms take 2, 3 and 4 points. One weapon per arm, one on the body, one on the head, none on the legs.
-- Weapon strength 1-2 fits anywhere, 3 needs the body or an arm, 4-5 the body or a big arm. Wherever it sits, a weapon
-  reaches every height.
+- Small body: two small arms, 2 weapons on the torso; 6 insect legs or 4 wheels. Medium body: two medium arms, 3 weapons; any
+  bottom. Big body: two big arms, 4 weapons; 4 wheels or 2 mechanical legs. One more weapon goes on the head.
+- Small arms hold no weapon, medium ones 1, big ones 2. Every arm keeps its fist, and a bigger one hits harder.
+- Any weapon fits any place, and reaches every height from there. The weight is the limit: an overloaded robot is slow.
 - Weapons share the robot's power: each one beyond two slows them all down a little.
 
 See `AGENTS.md` for how the code is laid out.

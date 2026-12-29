@@ -14,8 +14,6 @@ from styles import *
 import weapons as w
 ROOT = os.path.join(HERE, '..', '..')
 HL = dict(jambes=2.1, roues=1.25, pattes=.6)
-HB = dict(compact=1.35, large=1.65)
-RT = dict(compact=.62, large=.95)
 METAL = {'dark', 'plate', 'steel'}
 GLOW = {'pin', 'eye', 'fire'}
 
@@ -78,59 +76,85 @@ part('garde_boue', lambda k: s.wheel(k, (0, 0, 0)), lambda i, _: not 3 <= i <= 9
 part('roue', lambda k: s.wheel(k, (0, 0, 0)), lambda i, _: 3 <= i <= 9)
 part('patte', lambda k: s.insect(k, -90), None, pol(RB + .08, -90, -.18))
 
-# ---- bodies and heads
-for b in HB: part('corps_' + b, lambda k: getattr(s, b)(k, HB[b]))
+# ---- bodies: a bare armoured ball. Two shoulder sockets, and 2, 3 or 4 sockets for weapons, glowing when empty
+#          half width, half depth, height, scale of the details
+BODY = dict(petit=(.86, .82, 1.22, .86), moyen=(1.04, .98, 1.45, 1.0), grand=(1.36, 1.2, 1.75, 1.25))
+
+
+def body(name, k):
+    M, (rx, ry, h, g) = s.M, BODY[name]
+    k.cyl((0, 0, 0), (0, 0, .12), RB - .12, M['dark'], n=12)
+    k.loft((0, 0, .1), (0, 0, .42 * g), [(0, .5, .44), (1, .7 * rx, .66 * ry)], cham(.3), M['dark'])
+    k.loft((0, 0, .2 * g), (0, 0, h - .02), [(0, .5 * rx, .5 * ry), (.18, .84 * rx, .84 * ry), (.45, rx, ry), (.7, .97 * rx, .96 * ry), (.88, .78 * rx, .78 * ry), (1, .5 * rx, .5 * ry)], cham(.42), M['main'])
+    k.cyl((0, 0, h - .04), (0, 0, h + .14), .3, M['dark'])
+    k.cyl((0, 0, h - .1), (0, 0, h + .04), .4 * g, M['blue'], n=8)
+    z = .56 * h
+    for x in (-1, 1):
+        # chest plates, with the lights of the style
+        k.loft((x * .4 * rx, -.8 * ry, .42 * h), (x * .5 * rx, -.8 * ry, .84 * h), [(0, .2 * g, .1), (.5, .34 * g, .24 * g), (1, .24 * g, .1)], w.P, M['blue'])
+        for i in range(2 if name == 'petit' else 3 if name == 'grand' else 2):
+            k.beam((x * .52 * rx, -.92 * ry, z + (i * .11 - .02) * g), (x * .5 * rx, -1.07 * ry - .02, z + (i * .11 - .03) * g), .17 * g, .034 * g, M['yel'], .14 * g, .02)
+        c = V((x * rx, 0, SHZ[name]))
+        k.cyl(c - V((x * .12, 0, 0)), c + V((x * .06, 0, 0)), .24 * g, M['plate'], n=6)
+        k.tor(c + V((x * .06, 0, 0)), (1, 0, 0), .15 * g, .035, M['pin'], n=6)
+        if name == 'grand': k.loft((x * .55, .95, .7), (x * .7, 1.3, 1.55), [(0, .2, .2), (.5, .26, .24), (1, .1, .1)], w.P, M['blue'])
+    k.cyl((0, -.85 * ry, z), (0, -ry - .05, z), .2 * g, M['dark'], n=6); k.cyl((0, -ry - .03, z), (0, -ry - .08, z), .14 * g, M['pin'], n=6)
+    k.beam((0, -.5 * ry, .3 * g), (0, -.78 * ry, .17 * g), .2 * g, .1 * g, M['red'], .12 * g, .06)
+    for i, (x, y, zz) in enumerate(MOUNTS[name]):
+        if i < 2:   # under the chest, one on each side
+            k.beam((x, -.45 * ry, zz - .06), (x, y - .1, zz - .04), .17, .06, M['plate'], .15, .05)
+        else:       # on a mast behind the shoulder
+            k.beam((x * .72, .62 * ry, h - .55), (x, y + .5, zz - .16), .13, .13, M['dark'], .11, .11); k.beam((x, y + .62, zz - .2), (x, y - .14, zz - .06), .17, .08, M['blue'])
+        s.port(k, (x, y, zz)); ports['torse_%s_%d' % (name, i)] = V((x, y, zz + .02))
+    ports['epaule_' + name] = V((rx + .08, 0, SHZ[name])); ports['cou_' + name] = V((0, 0, h + .03))
+
+
+SHZ = dict(petit=.76, moyen=.95, grand=1.18)
+MOUNTS = dict(petit=[(-.46, -1.12, .2), (.46, -1.12, .2)], moyen=[(-.52, -1.3, .24), (.52, -1.3, .24), (-.95, .45, 2.08)],
+              grand=[(-.64, -1.52, .3), (.64, -1.52, .3), (-1.12, .5, 2.42), (1.12, .5, 2.42)])
+for b in BODY: part('corps_' + b, lambda k: body(b, k))
 part('tete_casque', lambda k: s.helm(k))
 part('tete_antenne', lambda k: s.ant(k))
 
-# ---- arms: origin at the middle of the body's top; the weapon port is recorded for each
-def arm(name, body, size, angs, phi):
-    rt = RT[body]; got = []
-    s.port = lambda k, c: (got.append(k.o + V((c[0] * k.m, c[1], c[2]))), W_port(k, c))
-    part(name, lambda k: getattr(s, size)(k, angs, phi, rt))
-    del s.port
-    ports[name] = got[0] + V((0, 0, .02))
+# ---- arms with a fist: origin at the shoulder. The forearm is apart, it shoots forward to punch
+ARM = dict(petit=.95, moyen=1.25, grand=1.7)
 
 
-def W_port(k, c): w.W.port(s, k, c)
-
-
-def over(k):
-    """The third small arm of a large body: it reaches over the shoulder from the back."""
-    M = s.M; s.armmount(k, [60, 120], RT['large'])
-    k.beam((0, .82, .06), (.75, 1.0, .7), .14, .07, M['plate']); k.sph((.75, 1.0, .75), .18, M['dark'])
-    k.loft((.75, 1.15, .8), (.8, .15, .98), [(0, .14, .14), (.35, .22, .22), (1, .18, .17)], w.P, M['main'])
-    k.beam((.98, .85, .85), (.99, .3, .95), .025, .09, M['red'])
-    k.box((.8, .12, .98), (.34, .34, .24), M['dark'], prof=cham(.25)); s.port(k, (.8, .12, 1.1))
-
-
-w.W.over = lambda self, k, *a: over(k)
-arm('bras_compact_petit_d', 'compact', 'small', [-45, 45], 0)
-arm('bras_compact_petit_g', 'compact', 'small', [135, 225], 180)
-arm('bras_compact_moyen_g', 'compact', 'medium', [135, 225, 315], 180)
-arm('bras_compact_grand_g', 'compact', 'big', [45, 135, 225, 315], 180)
-arm('bras_large_petit_d', 'large', 'small', [-60, 0], -30)
-arm('bras_large_petit_g', 'large', 'small', [180, 240], 210)
-arm('bras_large_petit_h', 'large', 'over', None, None)
-arm('bras_large_moyen_d', 'large', 'medium', [-60, 0, 60], 0)
-arm('bras_large_moyen_g', 'large', 'medium', [120, 180, 240], 180)
-arm('bras_large_grand_g', 'large', 'big', [60, 120, 180, 240], 150)
-
-# ---- weapon mounts on the body and the head
-def chest(k, y):
-    k.beam((0, -.4, .27), (0, y - .12, .29), .2, .07, s.M['plate'], .17, .05); s.port(k, (0, y, .32))
-
-
-def pylon(k, h, x):
+def upper(k, g, name):
     M = s.M
-    k.beam((x * .7, 1.0, h - .6), (x, 1.05, h + .55), .13, .13, M['dark'], .11, .11)
-    k.beam((x, 1.15, h + .5), (x, .35, h + .62), .17, .08, M['blue']); s.port(k, (x, .5, h + .68))
+    k.cyl((-.08, 0, 0), (.14 * g, 0, 0), .15 * g, M['dark']); k.sph((.2 * g, 0, -.02), .2 * g, M['dark'])
+    k.loft((.17 * g, 0, .24 * g), (.28 * g, 0, -.34 * g), [(0, .17 * g, .22 * g), (.35, .28 * g, .33 * g), (1, .17 * g, .22 * g)], w.P, M['blue'])
+    k.cyl((.26 * g, 0, -.2 * g), (.28 * g, .1 * g, -.62 * g), .1 * g, M['dark'])
+    if name != 'petit': k.beam((.45 * g, -.12 * g, .02 * g), (.45 * g, .16 * g, .1 * g), .03, .06 * g, M['yel'], .02, .02)
+    if name == 'grand':
+        k.loft((.24 * g, .3 * g, .2 * g), (.24 * g, -.3 * g, .2 * g), [(0, .1 * g, .05), (.3, .24 * g, .09 * g), (.7, .24 * g, .09 * g), (1, .1 * g, .05)], w.P, M['red'])
+        p = (.24 * g, 0, .29 * g); s.port(k, p); PORT(k, name, 0, p)
 
 
-for b, y in (('compact', -1.2), ('large', -1.35)):
-    part('support_avant_' + b, lambda k: chest(k, y)); ports['support_avant_' + b] = V((0, y, .34))
-    x = -.55 if b == 'compact' else -.75
-    part('support_haut_' + b, lambda k: pylon(k, HB[b], x)); ports['support_haut_' + b] = V((x, .5, HB[b] + .7))
+def fore(k, g, name):
+    M = s.M; x = .28 * g; z = -.62 * g
+    k.cyl((x - .16 * g, .1 * g, z), (x + .16 * g, .1 * g, z), .14 * g, M['steel'])
+    k.loft((x, .2 * g, z), (x, -.5 * g, z + .02), [(0, .13 * g, .13 * g), (.3, .21 * g, .21 * g), (1, .2 * g, .2 * g)], w.P, M['main'])
+    k.beam((x + .2 * g, .05 * g, z), (x + .2 * g, -.42 * g, z), .025, .09 * g, M['red'])
+    k.cyl((x, -.46 * g, z), (x, -.56 * g, z), .17 * g, M['dark'], n=8)
+    # the fist: a block of armour, four knuckles and a thumb
+    k.box((x, -.72 * g, z), (.48 * g, .36 * g, .46 * g), M['blue'], prof=cham(.2))
+    for i in range(4): k.box((x - .165 * g + i * .11 * g, -.93 * g, z + .06 * g), (.095 * g, .12 * g, .26 * g), M['steel'])
+    k.box((x, -.95 * g, z - .13 * g), (.4 * g, .06 * g, .09 * g), M['dark']); k.box((x - .25 * g, -.8 * g, z + .05 * g), (.09 * g, .3 * g, .13 * g), M['steel'])
+    if name != 'petit':
+        p = (x, -.14 * g, z + .2 * g); s.port(k, p); PORT(k, name, 0 if name == 'moyen' else 1, p)
+
+
+def PORT(k, name, i, p):
+    if k.m > 0: ports['bras_%s_%d' % (name, i)] = V((p[0], p[1], p[2] + .02))
+
+
+for a, g in ARM.items():
+    for side, m in (('d', 1), ('g', -1)):
+        part('bras_%s_%s' % (a, side), lambda k: upper(k.at((0, 0, 0), m), g, a))
+        part('avant_%s_%s' % (a, side), lambda k: fore(k.at((0, 0, 0), m), g, a))
+
+# ---- weapon mount on the head
 for h, z in (('casque', 1.0), ('antenne', .64)):
     part('support_tete_' + h, lambda k: (k.box((0, .05, z), (.3, .34, .1), s.M['dark'], prof=cham(.25)), s.port(k, (0, .05, z + .05))))
     ports['support_tete_' + h] = V((0, .05, z + .07))
@@ -144,7 +168,7 @@ part('flammes', lambda k: w.flammes(s, k), lambda i, m: m != s.fire.name and m !
 part('roquettes', lambda k: w.roquettes(s, k))
 part('pistolet', lambda k: w.pistolet(s, k))
 part('taser', lambda k: w.taser(s, k))
-part('boulons', lambda k: w.boulons(s, k))
+part('mitraillette', lambda k: w.mitraillette(s, k))
 part('canon', lambda k: w.canon(s, k))
 part('rail', lambda k: w.rail(s, k))
 part('mega', lambda k: w.mega(s, k))

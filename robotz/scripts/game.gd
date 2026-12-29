@@ -1,6 +1,6 @@
 class_name Game
 extends Node
-## Ties everything together: workshop -> fight -> back to the workshop with the part that gave way.
+## Ties everything together: workshop -> fight -> back to the workshop with what it brought.
 
 const SAVE := "user://robotz.json"
 
@@ -20,6 +20,7 @@ var _end := 0.0
 var _count := 0.0
 var _stop := 0.0          # the fight holds its breath when a part breaks
 var _turn: ColorRect
+var _moved := false       # the save was from before 2026-12-29
 
 
 func _ready() -> void:
@@ -36,6 +37,8 @@ func _ready() -> void:
 	workshop.stock = stock
 	workshop.opponent = opponent
 	workshop.unlocked = unlocked
+	workshop.arena = arena
+	workshop.first = fights == 0
 	layer.add_child(workshop)
 	hud = Hud.new()
 	hud.visible = false
@@ -51,11 +54,15 @@ func _ready() -> void:
 	_turn.add_child(l)
 	layer.add_child(_turn)
 	workshop.changed.connect(func(d): arena.show_robot(build, d); _save())
+	workshop.turned.connect(func(a): arena.spin += a)
 	workshop.fight.connect(start_fight)
 	workshop.said.connect(func(s): sfx.play(s))
 	hud.said.connect(func(s): sfx.play(s))
 	hud.quit.connect(func(): to_workshop())
 	to_workshop()
+	if _moved:
+		workshop.banner("Nouvel atelier", "Tout se fabrique maintenant : tes anciennes pièces sont redevenues des matériaux. Fabrique ton robot et glisse les pièces dessus.", Ui.CYAN)
+		_moved = false
 
 
 func to_workshop() -> void:
@@ -83,6 +90,7 @@ func start_fight() -> void:
 	hud.start(sim, ["Toi"] + others.map(func(x): return x.nom), fights < 2)
 	hud.say("Prêt ?", 0.9)
 	fights += 1
+	workshop.first = false
 	arena.start(sim)
 	_acc = 0.0
 	_end = 0.0
@@ -174,13 +182,14 @@ func _sounds(events: Array) -> void:
 		match e.t:
 			"tir":
 				if e.arme != "minigun":
-					sfx.play(e.arme, 1.0 if e.robot == 0 else 0.88, (-4.0 if e.arme == "canon" else -9.0) + db)
-			"frappe": sfx.play("pilon", 1.0, -4.0 + db)
+					sfx.play(e.arme, 1.0 if e.robot == 0 else 0.88, (-4.0 if e.arme == "canon" else -13.0 if e.arme == "mitraillette" else -9.0) + db)
+			"frappe": sfx.play("poing" if Parts.is_fist(e.arme) else "pilon", {"poing_petit": 1.25, "poing_grand": 0.82}.get(e.arme, 1.0), -5.0 + db)
+			"poing": sfx.play("vent", 1.0, -12.0 + db)
 			"eclair": sfx.play("taser", 1.0, -9.0 + db)
 			"perce": sfx.play("rail", 1.0, -4.0 + db)
 			"rayon": sfx.play("rayon", 1.0, -8.0 + db)
 			"touche":
-				if e.par in ["fusil", "pistolet", "minigun", "boulons"]:
+				if e.par in ["fusil", "pistolet", "minigun", "mitraillette"]:
 					sfx.play("touche", [0.9, 1.0, 1.12][e.robot % 3], -13.0 + db)
 			"impact":
 				if e.arme in ["roquettes", "canon"]:
@@ -211,6 +220,7 @@ func _finish() -> void:
 	var text := ""
 	var color := Ui.GREEN
 	var loot := {}
+	var weapon := ""
 	if s.winner == 0:
 		title = "Gagné !"
 		loot = Stock.loot(foes[opponent].robot)
@@ -220,6 +230,8 @@ func _finish() -> void:
 			text += "Tu as battu tous les adversaires !"
 		elif opponent == unlocked:
 			unlocked += 1
+			weapon = Parts.ORDRE[unlocked]
+			workshop._seen = weapon
 			text += "Nouvel adversaire : %s." % foes[unlocked].nom
 			opponent = unlocked
 	else:
@@ -229,14 +241,8 @@ func _finish() -> void:
 	workshop.opponent = opponent
 	workshop.unlocked = unlocked
 	to_workshop()
-	workshop.banner(title, text, color, loot)
+	workshop.banner(title, text, color, loot, weapon)
 	_save()
-
-
-func _unhandled_input(e: InputEvent) -> void:
-	# turning the robot round in the workshop
-	if sim == null and e is InputEventScreenDrag:
-		arena.spin += e.relative.x * 0.01
 
 
 func _notification(what: int) -> void:
@@ -252,8 +258,8 @@ func _notification(what: int) -> void:
 
 
 func _load() -> void:
-	build = Parts.starter()
-	stock.grant(build)
+	build = Parts.empty()
+	stock = Stock.start()
 	if not FileAccess.file_exists(SAVE):
 		return
 	var d = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
@@ -261,42 +267,49 @@ func _load() -> void:
 		return
 	fights = int(d.get("fights", 0))
 	Sfx.set_mute(d.get("muet", false) == true)
-	var last := Parts.opponents().size() - 1
-	var b = d.get("build")
-	if b is Dictionary and _known(b):
-		build = b
-	if d.has("stock") and d.stock is Dictionary:
-		unlocked = clampi(int(d.get("unlocked", 0)), 0, last)
-		opponent = clampi(int(d.get("opponent", 0)), 0, unlocked)
-		stock = Stock.from_dict(d.stock)
+	unlocked = clampi(int(d.get("unlocked", 0)), 0, Parts.opponents().size() - 1)
+	var old: Dictionary = d.stock if d.get("stock") is Dictionary else {}
+	if int(d.get("v", 1)) >= 2:
+		stock = Stock.from_dict(old)
+		if d.get("build") is Dictionary and _known(d.build):
+			build = d.build
+			stock.grant(build)
 	else:
-		# first version: every part was free and there were eight opponents. The robot stays the player's,
-		# and the opponents already beaten give their materials now.
-		var n := clampi(int(d.get("unlocked", 0)), 0, Parts.ANCIENS.size() - 1)
-		unlocked = Parts.opponent_index(Parts.ANCIENS[n])
-		opponent = unlocked
-		stock.grant(Parts.starter())
-		for i in n:
-			stock.gain(Stock.loot(Parts.opponents()[Parts.opponent_index(Parts.ANCIENS[i])].robot))
-	stock.grant(build)
+		_moved = true
+		stock = Stock.from_old(old)
+		if old.is_empty():
+			# first version: parts were free and there were eight opponents. The ones beaten give their materials now.
+			var n := clampi(unlocked, 0, Parts.ANCIENS.size() - 1)
+			unlocked = Parts.opponent_index(Parts.ANCIENS[n])
+			for i in n:
+				stock.gain(Stock.loot(Parts.opponents()[Parts.opponent_index(Parts.ANCIENS[i])].robot))
+	opponent = unlocked if old.is_empty() else clampi(int(d.get("opponent", 0)), 0, unlocked)
 
 
-## A saved robot from an older version may name parts that no longer exist.
+## A saved robot from another version may name parts that no longer exist, or places it does not have.
 static func _known(b: Dictionary) -> bool:
-	if not b.has_all(["corps", "bas", "tete", "bras", "armes"]) or not (b.armes is Dictionary) or not b.armes.has_all(["corps", "tete", "bras"]):
+	if not b.has_all(["corps", "bas", "tete", "bras", "armes"]) or not (b.armes is Dictionary) or not b.armes.has_all(["torse", "tete", "bras"]):
 		return false
-	if not (Parts.CORPS.has(b.corps) and Parts.BAS.has(b.bas) and Parts.TETES.has(b.tete)):
+	if not (b.bras is Array and b.armes.torse is Array and b.armes.bras is Array and b.bras.size() == 2 and b.armes.bras.size() == 2):
 		return false
-	for a in b.bras:
-		if not Parts.BRAS.has(a):
+	for q in [[b.bas, Parts.BAS], [b.corps, Parts.CORPS], [b.tete, Parts.TETES], [b.bras[0], Parts.BRAS], [b.bras[1], Parts.BRAS]]:
+		if q[0] != "" and not q[1].has(q[0]):
 			return false
-	for w in [b.armes.corps, b.armes.tete] + b.armes.bras:
-		if w != "" and not Parts.ARMES.has(w):
+	if not (b.armes.bras[0] is Array and b.armes.bras[1] is Array):
+		return false
+	if b.bas != "" and b.corps != "" and not b.bas in Parts.CORPS[b.corps].bas:
+		return false
+	for w in b.armes.torse + b.armes.bras[0] + b.armes.bras[1] + [b.armes.tete]:
+		if not w is String or w != "" and not Parts.ARMES.has(w):
 			return false
-	return true
+	# trims what does not fit
+	var c := b.duplicate(true)
+	Parts._tidy(c)
+	return c == b
 
 
 func _save() -> void:
+	# a part in the player's hand is not lost: it is in stock either way
 	var f := FileAccess.open(SAVE, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"build": build, "opponent": opponent, "unlocked": unlocked, "fights": fights, "stock": stock.to_dict(), "muet": Sfx.muted}))
+		f.store_string(JSON.stringify({"v": 2, "build": build, "opponent": opponent, "unlocked": unlocked, "fights": fights, "stock": stock.to_dict(), "muet": Sfx.muted}))

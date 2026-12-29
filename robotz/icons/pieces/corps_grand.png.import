@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cnjvl0gtkwefw"
-path="res://.godot/imported/corps_compact.png-3a7b35360437df44c00ef34751818f6f.ctex"
+uid="uid://cnnxgsm556d7u"
+path="res://.godot/imported/corps_grand.png-2aa11adadb5e41bbb6534b847f8bf244.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://icons/pieces/corps_compact.png"
-dest_files=["res://.godot/imported/corps_compact.png-3a7b35360437df44c00ef34751818f6f.ctex"]
+source_file="res://icons/pieces/corps_grand.png"
+dest_files=["res://.godot/imported/corps_grand.png-2aa11adadb5e41bbb6534b847f8bf244.ctex"]
 
 [params]
 

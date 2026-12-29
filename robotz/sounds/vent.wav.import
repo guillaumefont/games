@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://b5j3p1gbbxjv1"
-path="res://.godot/imported/boulons.wav-44551f990dd706addba90125aeb0b1d4.sample"
+uid="uid://dl00ixr3n5jrw"
+path="res://.godot/imported/vent.wav-8884822b33430644a325c7add528467b.sample"
 
 [deps]
 
-source_file="res://sounds/boulons.wav"
-dest_files=["res://.godot/imported/boulons.wav-44551f990dd706addba90125aeb0b1d4.sample"]
+source_file="res://sounds/vent.wav"
+dest_files=["res://.godot/imported/vent.wav-8884822b33430644a325c7add528467b.sample"]
 
 [params]
 

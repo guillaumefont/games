@@ -4,7 +4,7 @@ extends Node3D
 
 const PUFFS := 72
 const STREAKS := 24
-const FLASH := {"fusil": 0.28, "pistolet": 0.22, "minigun": 0.22, "boulons": 0.6, "roquettes": 0.5, "canon": 0.8}
+const FLASH := {"fusil": 0.28, "pistolet": 0.22, "minigun": 0.22, "mitraillette": 0.24, "roquettes": 0.5, "canon": 0.8}
 const LASER := Color(0.35, 0.95, 1.0)
 const LEAD := Color(0.66, 0.65, 0.66)   # Guillaume wants shots in their real colour: grey bullets, grey rockets
 const SKY := Color("1b2745")
@@ -93,7 +93,7 @@ func _ready() -> void:
 	_rocket_paint.albedo_color = Color(0.56, 0.58, 0.61)
 	_rocket_paint.roughness = 0.5
 	_shot_meshes = {"fusil": _pill(0.09, 0.5, LEAD), "minigun": _pill(0.07, 0.42, LEAD),
-		"pistolet": _pill(0.07, 1.5, LASER), "boulons": _pill(0.1, 0.24, Color(0.92, 0.94, 1.0)), "canon": _pill(0.3, 0.6, Color(0.16, 0.18, 0.24))}
+		"pistolet": _pill(0.07, 1.5, LASER), "mitraillette": _pill(0.07, 0.36, LEAD), "canon": _pill(0.3, 0.6, Color(0.16, 0.18, 0.24))}
 
 
 static func _pill(r: float, h: float, c: Color) -> Mesh:
@@ -361,8 +361,8 @@ func show_robot(b: Dictionary, dropped := []) -> void:
 	add_child(v)
 	v.setup(b)
 	views.append(v)
-	for i in dropped.size():
-		v.drop_in(dropped[i], i * 0.12)
+	for place in dropped:
+		v.drop_in(place)
 
 
 func _clear() -> void:
@@ -426,8 +426,11 @@ func play(events: Array) -> void:
 						_puff(e.pos + e.dir * (1.0 + i * 0.4), 0.35, Color(0.85, 0.87, 0.92, 0.6), 0.5)
 			"frappe":
 				views[e.robot].kick(e.w)
-				_puff(e.pos, 0.7, Color(1, 0.95, 0.75), 0.1)
-				_quake(e.pos, 0.3)
+				var big: bool = not Parts.is_fist(e.arme)
+				_puff(e.pos, 0.7 if big else 0.45, Color(0.95, 0.95, 0.93), 0.1)
+				_quake(e.pos, 0.3 if big else 0.14)
+			"poing":
+				views[e.robot].kick(e.w)
 			"eclair":
 				views[e.robot].kick(e.w)
 				_bolt(e.pos, e.fin)
@@ -700,7 +703,7 @@ func _fight(dt: float) -> void:
 		var w := me.weapons[i]
 		if (me.fire and not me.chosen >> i & 1):
 			continue
-		reach = maxf(reach, Parts.ARMES[w.type].portee)
+		reach = maxf(reach, Parts.spec(w.type).portee)
 		if w.foe >= 0 and not _marker.visible:
 			_marker.visible = true
 			var e := sim.robots[w.foe]
@@ -779,13 +782,15 @@ func _camera(dt: float) -> void:
 			cam.position = _from
 			cam.look_at(_look)
 			return
-		look = Vector3(mid.x, 1.2, mid.y + dist * 0.02)
+		# and a little to the right: the buttons cover that side
+		look = Vector3(mid.x + 2.0, 1.2, mid.y + dist * 0.02)
 		from = look + Vector3(0, 0.8, 0.62).normalized() * dist
 	else:
 		# the robot stands in the free space left of the panel
 		var h := 2.6
 		if views.size() > 0:
-			h = (Parts.BAS[views[0].build.bas].hauteur + Parts.CORPS[views[0].build.corps].hauteur) * 0.62 + 0.5
+			var b := views[0].build
+			h = (Parts.base_height(b) + (float(Parts.CORPS[b.corps].hauteur) if b.corps != "" else 1.4)) * 0.62 + 0.3
 		var dist := 11.4
 		var half := dist * tan(deg_to_rad(cam.fov / 2)) * aspect
 		var shift := half * (580.0 / size.x)
