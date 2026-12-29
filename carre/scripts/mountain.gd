@@ -19,6 +19,7 @@ var light_map: Image                 # slope x, slope z, light thrown back by ot
 var sun_map: Image                   # where the sun gets to, 1 m a dot: the shadows of hills, trees and houses
 var _areas := {}
 var ground_map: Image                # bare rock, powder, groomed, ice (over 0.9: the lake)
+var pictures := {}
 var firs := PackedFloat32Array()     # x, z, height
 var _h := PackedByteArray()
 var _g := PackedByteArray()
@@ -31,10 +32,22 @@ func _init() -> void:
 	cell = info.cell
 	low = info.low
 	origin = Vector2(info.x0, info.z0)
-	height_map = _picture("height", Image.FORMAT_RGB8)
-	light_map = _picture("light", Image.FORMAT_RGBA8)
-	sun_map = _picture("sun", Image.FORMAT_R8)
-	ground_map = _picture("ground", Image.FORMAT_RGBA8)
+	# all unpacked at the same time, where there are threads: half of a phone's wait at the start
+	var wanted := {"height": Image.FORMAT_RGB8, "light": Image.FORMAT_RGBA8, "sun": Image.FORMAT_R8, "ground": Image.FORMAT_RGBA8,
+		"sun_fine": Image.FORMAT_R8, "paint": Image.FORMAT_RGBA8}      # (these two are the snow's)
+	var at_work := {}
+	for name: String in wanted:
+		pictures[name] = Image.new()
+		if OS.has_feature("web"):
+			_unpack(pictures[name], name, wanted[name])
+		else:
+			at_work[name] = WorkerThreadPool.add_task(_unpack.bind(pictures[name], name, wanted[name]))
+	for name: String in at_work:
+		WorkerThreadPool.wait_for_task_completion(at_work[name])
+	height_map = pictures.height
+	light_map = pictures.light
+	sun_map = pictures.sun
+	ground_map = pictures.ground
 	_h = height_map.get_data()
 	_h.append(0)                     # so the last cell can be read as 32 bits
 	_g = ground_map.get_data()
@@ -53,9 +66,13 @@ func _init() -> void:
 
 static func _picture(name: String, format: int) -> Image:
 	var im := Image.new()
+	_unpack(im, name, format)
+	return im
+
+
+static func _unpack(im: Image, name: String, format: int) -> void:
 	im.load_webp_from_buffer(FileAccess.get_file_as_bytes(DIR + name + ".bin"))
 	im.convert(format)
-	return im
 
 
 func _put(x: float, z: float, r: float) -> void:

@@ -717,11 +717,13 @@ func _lips() -> void:
 		var mid := Vector2(l[0], l[1])
 		var on := Vector2(l[2], l[3])
 		var side := on.orthogonal()
+		var row: Array[Vector3] = []
+		for k in 13:
+			for c: float in [-0.13, 0.13]:
+				var q: Vector2 = mid + side * (k / 6.0 - 1.0) * l[4] + on * c
+				row.append(mountain.on(q.x, q.y) + Vector3(0, 0.05, 0))
 		for k in 12:
-			var p: Array[Vector3] = []
-			for c: Vector2 in [Vector2(k, -1), Vector2(k + 1, -1), Vector2(k + 1, 1), Vector2(k, 1)]:
-				var q: Vector2 = mid + side * (c.x / 6.0 - 1.0) * l[4] + on * c.y * 0.13
-				p.append(mountain.on(q.x, q.y) + Vector3(0, 0.05, 0))
+			var p: Array[Vector3] = [row[k * 2], row[k * 2 + 2], row[k * 2 + 3], row[k * 2 + 1]]
 			quad(st, p[0], p[1], p[2], p[3], Color("7d9fd8"))
 			quad(st, p[3], p[2], p[1], p[0], Color("7d9fd8"))
 	var mi := MeshInstance3D.new()

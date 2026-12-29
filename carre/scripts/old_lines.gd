@@ -25,8 +25,10 @@ func setup(m: Mountain) -> void:
 	# down the open faces, each its own way
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 11
-	for i in 300:
+	for i in 420:
 		var at := Vector2(rng.randf_range(-1150, 800), rng.randf_range(-600, 1420))
+		if i >= 300:                         # and in the east valley
+			at.x = at.x * 0.45 + 1870.0
 		if i % 3 == 0:
 			_wander(m, at, 0.0, 1.0, 0.0, 1, rng)
 			continue

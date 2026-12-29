@@ -13,6 +13,7 @@ var mountain: Mountain
 var tasks: Challenges
 var tops: Tops
 var nets: Array[PackedVector2Array] = []
+var _runs := []                       # the stretches of other runs near this flat: [from, to, half]
 
 
 func _init(m: Mountain, t: Challenges, at: Tops) -> void:
@@ -41,6 +42,18 @@ func _round(f: Dictionary, gates: Array) -> void:
 		for k in n:
 			if ring.is_empty() or ring[-1].distance_to(a.lerp(b, float(k) / n)) > STEP * 0.6:
 				ring.append(a.lerp(b, float(k) / n))
+	var room := Rect2(ring[0], Vector2.ZERO)
+	for p in ring:
+		room = room.expand(p)
+	room = room.grow(40.0)
+	_runs.clear()
+	for r: Dictionary in mountain.info.pistes:
+		if gates.any(func(c: Challenges.One) -> bool: return c.name == r.name):
+			continue
+		for i in r.line.size() - 1:
+			var a := Vector2(r.line[i][0], r.line[i][1])
+			if room.has_point(a):
+				_runs.append([a, Vector2(r.line[i + 1][0], r.line[i + 1][1]), r.half])
 	# what each place on the edge is: a net (null), open (false, EASY), or the way to some flags (their challenge)
 	var is_ := []
 	for i in ring.size():
@@ -90,13 +103,9 @@ func _what(f: Dictionary, p: Vector2, out: Vector2, gates: Array) -> Variant:
 	for o: Dictionary in mountain.info.flats:
 		if o != f and tops._off(o, p) < 1.0:
 			return false
-	for r: Dictionary in mountain.info.pistes:
-		if gates.any(func(c: Challenges.One) -> bool: return c.name == r.name):
-			continue
-		for i in r.line.size() - 1:
-			var a := Vector2(r.line[i][0], r.line[i][1])
-			if a.distance_squared_to(p) < 1600.0 and Geometry2D.get_closest_point_to_segment(p, a, Vector2(r.line[i + 1][0], r.line[i + 1][1])).distance_to(p) < r.half + 1.0:
-				return false
+	for r: Array in _runs:
+		if Geometry2D.get_closest_point_to_segment(p, r[0], r[1]).distance_to(p) < r[2] + 1.0:
+			return false
 	if tasks._roofed(p, 1.0):
 		return false
 	for far: float in [8.0, 14.0, 20.0]:

@@ -61,7 +61,9 @@ What Guillaume asked for, mostly on a voice call:
   (`sun.bin` at 1 m everywhere; `sun_fine.bin` and `sun_where.bin` at 0.5 m in squares of 32 m along the runs and round the buildings,
   Guillaume, 2026-12-29: "précalculés à 50cm puis amélioration incrémentale") and `tools/mountain/trees.py` (`tree_light.bin`: sun, sky and snow on each corner of a tree, whichever
   way it is turned; `tree_stand.bin`: sun at the foot and the top of each tree, open sky round it).
-  `bash tools/mountain/light.sh` does all that. Run `tools/buildings.gd` under xvfb with
+  `bash tools/mountain/light.sh` does all that. Its last step, `tools/stands.gd`, writes how every tree stands
+  (`stood.bin`): run that alone after touching `Woods.place` or `kind`. At the start pictures are unpacked in threads; anything slow in a
+  `setup` is five times slower on a phone. Run `tools/buildings.gd` under xvfb with
   opengl3: headless, MultiMeshes (the people standing about) have no places. Whatever moves (riders,
   the others, chairs) is on `Figure.LAYER`: one picture from the sun, 80 m across, that the snow shader looks into. Cut-outs laid on
   the snow as meshes of their own never showed on Guillaume's phone (builds 1043 to 1048), though they did here.

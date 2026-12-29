@@ -12,4 +12,5 @@ xvfb-run -a godot --audio-driver Dummy --rendering-driver opengl3 --path . --scr
 godot --headless --path . --script tools/trees.gd -- $T/trees.bin $T/stands.bin
 python3 tools/mountain/shadows.py $T/built.bin $T/trees.bin $T/stands.bin
 python3 tools/mountain/trees.py $T/trees.bin
+godot --headless --path . --script tools/stands.gd
 echo ALLDONE

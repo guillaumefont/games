@@ -381,9 +381,10 @@ func setup(m: Mountain) -> void:
 	gr.generate_mipmaps()
 	var maps := {"hmap": ImageTexture.create_from_image(m.height_map),
 		"lit_map": ImageTexture.create_from_image(lit), "ground_map": ImageTexture.create_from_image(gr), "sun_map": ImageTexture.create_from_image(shade),
-		"sun_fine": ImageTexture.create_from_image(Mountain._picture("sun_fine", Image.FORMAT_R8)),
+		"sun_fine": ImageTexture.create_from_image(m.pictures.sun_fine),
 		"sun_where": ImageTexture.create_from_image(Image.create_from_data(m.size.x / 16, m.size.y / 16, false, Image.FORMAT_RG8, FileAccess.get_file_as_bytes(Mountain.DIR + "sun_where.bin"))),
-		"paint": ImageTexture.create_from_image(Mountain._picture("paint", Image.FORMAT_RGBA8))}
+		"paint": ImageTexture.create_from_image(m.pictures.paint)}
+	m.pictures.clear()
 	shades = Shades.new(m)
 	figure = Figure.new()
 	add_child(figure)
@@ -435,10 +436,12 @@ func _make_blocks() -> void:
 		var up := PackedVector2Array()
 		for j in range(0, d, 2):
 			for i in range(0, w, 2):
-				var q := Vector2(INF, -INF)
-				for k in [j * w + i, j * w + i + 1, (j + 1) * w + i, (j + 1) * w + i + 1]:
-					q = Vector2(minf(q.x, here[k].x), maxf(q.y, here[k].y))
-				up.append(q)
+				var k := j * w + i
+				var a1 := here[k]
+				var a2 := here[k + 1]
+				var a3 := here[k + w]
+				var a4 := here[k + w + 1]
+				up.append(Vector2(minf(minf(a1.x, a2.x), minf(a3.x, a4.x)), maxf(maxf(a1.y, a2.y), maxf(a3.y, a4.y))))
 		w /= 2
 		d /= 2
 		_bounds.append(up)

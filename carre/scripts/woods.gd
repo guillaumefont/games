@@ -10,6 +10,7 @@ const SPLIT := 260.0                  # m to the middle of a block: closer, its 
 const NEAR := 55.0                    # m to a quarter: snow and needles each on their own panels
 const MID := 420.0                    # plain skirts, then a single one
 const TOGETHER := 800.0               # m to the middle of four blocks: from there on they are one
+const STOOD := Mountain.DIR + "stood.bin"
 const FLOATS := 20                    # a tree in a MultiMesh
 
 const TREES := [[5, 8, true], [4, 6, false], [1, 4, false]]              # skirts, sides, snow on panels of its own
@@ -58,6 +59,8 @@ var _close := ShaderMaterial.new()
 var _wood := ShaderMaterial.new()     # the same without holes: the phone can then skip what stands behind
 var mats: Array[ShaderMaterial] = [_wood, _close]
 var _light: PackedByteArray           # of where each tree stands
+var anew := false                     # for the tool: work out how they stand, and keep it in `all_stood`
+var all_stood := PackedFloat32Array()
 var _blocks: Array[Block] = []
 enum {NONE, QUARTERS, WHOLE, FAR}
 var _eye := Vector3.INF
@@ -114,17 +117,36 @@ func setup(m: Mountain) -> void:
 		if not blocks.has(k):
 			blocks[k] = [PackedInt32Array(), PackedInt32Array(), PackedInt32Array(), PackedInt32Array()]
 		blocks[k][int(fposmod(f[i], BLOCK) >= BLOCK * 0.5) + 2 * int(fposmod(f[i + 1], BLOCK) >= BLOCK * 0.5)].append(i)
-	for k: Vector2i in blocks:
-		var b := Block.new()
-		b.mid = m.on((k.x + 0.5) * BLOCK, (k.y + 0.5) * BLOCK)
+	var keys := blocks.keys()
+	var lists: Array[PackedInt32Array] = []
+	var mids := PackedVector3Array()
+	for k: Vector2i in keys:
 		var list := PackedInt32Array()
 		for quarter: PackedInt32Array in blocks[k]:
 			list.append_array(quarter)
+		lists.append(list)
+		mids.append(m.on((k.x + 0.5) * BLOCK, (k.y + 0.5) * BLOCK))
+	# how each tree stands was worked out beforehand (tools/stands.gd): it is a phone's two seconds
+	var stood := PackedFloat32Array()
+	if FileAccess.file_exists(STOOD) and not anew:
+		var file := FileAccess.open_compressed(STOOD, FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
+		stood = file.get_buffer(file.get_length()).to_float32_array()
+	if stood.size() != f.size() / 3 * FLOATS:
+		stood.clear()
+		for i in keys.size():
+			stood.append_array(_stand(m, lists[i], mids[i]))
+	all_stood = stood if anew else PackedFloat32Array()
+	var gone := 0
+	for at in keys.size():
+		var k: Vector2i = keys[at]
+		var b := Block.new()
+		b.mid = mids[at]
+		var list := lists[at]
 		for i in list:
 			b.top = maxf(b.top, m.height(f[i], f[i + 1]) + f[i + 2])
-		var all := _stand(m, list, b.mid, shapes[1])
-		b.mid_ = _show(all, b.mid, _wood)
-		var trees := all.buffer                 # (nothing in it without a screen)
+		var trees := stood.slice(gone, gone + list.size() * FLOATS)
+		gone += trees.size()
+		b.mid_ = _show(_same(trees, shapes[1], 0, list.size()), b.mid, _wood)
 		b.far = _show(_some(trees, list.size(), shapes[2]), b.mid, _wood)
 		var from := 0
 		for q in 4:
@@ -251,25 +273,26 @@ static func _lit(tree: ArrayMesh, light: PackedByteArray) -> ArrayMesh:
 	return out
 
 
-func _stand(m: Mountain, list: PackedInt32Array, mid: Vector3, mesh: Mesh) -> MultiMesh:
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.use_custom_data = true
-	mm.mesh = mesh
-	mm.instance_count = list.size()
+func _stand(m: Mountain, list: PackedInt32Array, mid: Vector3) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(list.size() * FLOATS)
+	var n := 0
 	for k in list.size():
 		var x := m.firs[list[k]]
 		var z := m.firs[list[k] + 1]
 		var tall := m.firs[list[k] + 2]
 		var sort := kind(m, x, z)
 		var at := place(m, x, z, tall, sort)
-		mm.set_instance_transform(k, Transform3D(at.basis, at.origin - mid))
 		var i := list[k]                      # (three bytes a tree, as `firs` has three numbers)
-		mm.set_instance_color(k, Color(_light[i] / 255.0, _light[i + 1] / 255.0, _light[i + 2] / 255.0, 0.93 + 0.07 * sin(z * 1.7)))
 		var leaf: Color = LEAF[sort]
-		mm.set_instance_custom_data(k, Color(leaf.r, leaf.g, leaf.b, SNOWY[sort] + 0.12 * sin(x * 9.0)))
-	return mm
+		var b := at.basis
+		var o := at.origin - mid
+		for v: float in [b.x.x, b.y.x, b.z.x, o.x, b.x.y, b.y.y, b.z.y, o.y, b.x.z, b.y.z, b.z.z, o.z,
+				_light[i] / 255.0, _light[i + 1] / 255.0, _light[i + 2] / 255.0, 0.93 + 0.07 * sin(z * 1.7),
+				leaf.r, leaf.g, leaf.b, SNOWY[sort] + 0.12 * sin(x * 9.0)]:
+			out[n] = v
+			n += 1
+	return out
 
 
 ## `n` of the same trees, drawn with another mesh.

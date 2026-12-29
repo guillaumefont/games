@@ -48,6 +48,7 @@ func _initialize() -> void:
 	m = Mountain.new()
 	if parts.is_empty() or "bake" in parts:
 		_bake()
+		_stood()
 	if parts.is_empty() or "snow" in parts:
 		_snow()
 		_air()
@@ -134,6 +135,20 @@ func _bake() -> void:
 
 ## What Guillaume asked of the runs on 2026-12-28: "si tu rates ton virage, tu te plantes" on the hard ones, and "jamais
 ## sur une crête" for all.
+## How the trees stand was written beforehand: still as the game would work it out?
+func _stood() -> void:
+	var file := FileAccess.open_compressed(Woods.STOOD, FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
+	var was := file.get_buffer(file.get_length()).to_float32_array()
+	var w := Woods.new()
+	w.anew = true
+	w.setup(m)
+	var off := 0.0
+	for i in range(0, mini(was.size(), w.all_stood.size()), 37):
+		off = maxf(off, absf(was[i] - w.all_stood[i]))
+	check(was.size() == w.all_stood.size() and off < 0.01, "%d trees stand as they were written down, %.3f off at most (tools/stands.gd)" % [was.size() / Woods.FLOATS, off])
+	w.free()
+
+
 func _bends() -> void:
 	for p: Dictionary in m.info.pistes:
 		var g := Guide.new(p.line)
