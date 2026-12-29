@@ -271,6 +271,8 @@ func _load() -> void:
 	var old: Dictionary = d.stock if d.get("stock") is Dictionary else {}
 	if int(d.get("v", 1)) >= 2:
 		stock = Stock.from_dict(old)
+		if d.get("build") is Dictionary and not d.build.has("deco"):
+			d.build.deco = []   # before the decorations
 		if d.get("build") is Dictionary and _known(d.build):
 			build = d.build
 			stock.grant(build)
@@ -288,7 +290,7 @@ func _load() -> void:
 
 ## A saved robot from another version may name parts that no longer exist, or places it does not have.
 static func _known(b: Dictionary) -> bool:
-	if not b.has_all(["corps", "bas", "tete", "bras", "armes"]) or not (b.armes is Dictionary) or not b.armes.has_all(["torse", "tete", "bras"]):
+	if not b.has_all(["corps", "bas", "tete", "bras", "armes", "deco"]) or not (b.deco is Array) or not (b.armes is Dictionary) or not b.armes.has_all(["torse", "tete", "bras"]):
 		return false
 	if not (b.bras is Array and b.armes.torse is Array and b.armes.bras is Array and b.bras.size() == 2 and b.armes.bras.size() == 2):
 		return false
@@ -301,6 +303,9 @@ static func _known(b: Dictionary) -> bool:
 		return false
 	for w in b.armes.torse + b.armes.bras[0] + b.armes.bras[1] + [b.armes.tete]:
 		if not w is String or w != "" and not Parts.ARMES.has(w):
+			return false
+	for x in b.deco:
+		if not x is String or not Parts.DECOS.has(x) or b.deco.count(x) > 1:
 			return false
 	# trims what does not fit
 	var c := b.duplicate(true)

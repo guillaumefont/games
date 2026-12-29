@@ -70,6 +70,25 @@ func _initialize() -> void:
 		w.changed.emit([])
 		await wait(1.5)
 		await snap("atelier_" + b.corps)
+	w.tab = 5
+	for q in [["petit", "roues", "antenne", "petit"], ["moyen", "roues", "casque", "moyen"], ["grand", "jambes", "casque", "grand"]]:
+		var b := Parts.make(q[0], q[1], q[2], [q[3], q[3]], ["fusil", "fusil", "fusil", "fusil"], [["fusil", "fusil"], ["fusil", "fusil"]], "", Parts.DECOS.keys())
+		g.stock.grant(b)
+		w.build.merge(b, true)
+		for angle in [0.4, 2.6]:
+			g.arena.spin = angle
+			w.refresh()
+			w.changed.emit([])
+			await wait(1.2)
+			await snap("deco_%s_%d" % [q[0], int(angle)])
+	g.arena.spin = 0.4
+	big.deco = Parts.DECOS.keys()
+	g.stock.grant(big)
+	w.build.merge(big, true)
+	w.tab = 4
+	w.refresh()
+	w.changed.emit([])
+	await wait(1.2)
 	w.held = "arme_canon"
 	w._ghost.texture = load("res://icons/pieces/arme_canon.png")
 	w._ghost.visible = true

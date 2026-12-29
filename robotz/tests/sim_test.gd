@@ -82,6 +82,18 @@ func _initialize() -> void:
 	for i in Parts.ORDRE.size() - 1:
 		check(Parts.ORDRE[i + 1] in Parts.weapons_of(foes_()[i].robot), "%s carries the weapon it unlocks" % foes_()[i].nom)
 
+	var plain: Dictionary = foes_()[7].robot
+	var dressed := plain.duplicate(true)
+	for d in Parts.DECOS:
+		check(Parts.why_not(dressed, "deco_" + d) == "" and Parts.why_not(Parts.empty(), "deco_" + d) != "", "%s need a robot to go on" % d)
+		Parts.put(dressed, "deco_" + d, d)
+	check(dressed.deco.size() == 4 and Parts.weight(dressed) == Parts.weight(plain) and Parts.solidity(dressed) == Parts.solidity(plain) and Stock.loot(dressed) == Stock.loot(plain), "decorations weigh nothing and bring nothing")
+	var fa := fight(dressed, foes_()[6].robot)
+	var fb := fight(plain, foes_()[6].robot)
+	check(fa.time == fb.time and fa.robots[0].hp == fb.robots[0].hp, "and change nothing in a fight")
+	Parts.put(dressed, "tete", "")
+	check(not "cornes" in dressed.deco and "ailes" in dressed.deco, "horns leave with the head")
+
 	print("Materials")
 	check(Stock.cost("bas_jambes").fer == 20 and Stock.cost("bas_jambes").fer > 2 * Stock.cost("bas_roues").fer, "mechanical legs cost much more than the other bottoms")
 	for w in Parts.ARMES:

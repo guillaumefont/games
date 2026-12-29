@@ -27,6 +27,7 @@ can be turned back into its materials.
 - Small body: two small arms, 2 weapons on the torso; 6 insect legs or 4 wheels. Medium body: two medium arms, 3 weapons; any
   bottom. Big body: two big arms, 4 weapons; 4 wheels or 2 mechanical legs. One more weapon goes on the head.
 - Small arms hold no weapon, medium ones 1, big ones 2. Every arm keeps its fist, and a bigger one hits harder.
+- Decorations (shoulder plates, wings, horns, spikes) are only for looks.
 - Any weapon fits any place, and reaches every height from there. The weight is the limit: an overloaded robot is slow.
 - Weapons share the robot's power: each one beyond two slows them all down a little.
 

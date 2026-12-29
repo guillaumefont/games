@@ -24,12 +24,14 @@ suggestions. The look is the "Mécha blindé" style: white, dark blue and orange
 - Shots have their real colour: grey bullets, grey rockets, nothing yellow (2026-12-29).
 - Parts are built from materials won in fights (iron, copper, crystal), never bought. Mechanical legs cost much more
   than the rest. The twelve weapons of `Parts.ARMES` are his validated list.
-- Extra decoration on the robots is shown to him as images first (2026-12-29).
+- Extra decoration on the robots is shown to him as images first. He chose shoulder plates, wings, horns and spikes
+  (2026-12-29): `Parts.DECOS`, no effect in a fight. Add no other before he says yes to its image.
 
 Claude's choices, told to him, that he may change: the 2, 3 and 4 weapons are on the torso, on top of those of the arms and
 the head; TIRER does not punch; each new team beaten unlocks the weapon of its leader (`Parts.ORDRE`); the medium body takes
 any bottom; a big body also takes smaller arms; a spare part can be taken apart and gives all its materials back, so nobody
-gets stuck; the computer plays the team mates.
+gets stuck; the computer plays the team mates; decorations are built with a few materials (iron or copper), one of each kind, and
+four opponents wear some.
 
 ## Code
 
