@@ -79,12 +79,13 @@ static func _aside(k: int, s: float, half: float, seed_: int) -> float:
 	return clampf((float(k) + 0.5) / ACROSS * 1.7 - 0.85 + swing + 0.18 * sin(s * 0.013 + a), -0.97, 0.97) * half
 
 
-## Where the run parts round a clump of trees everybody goes round it, on the side they are on.
-static func round_(x: float, s: float, clumps: Array) -> float:
+## Side of line `k` on a run that parts round clumps of trees: everybody goes round each on the side they come to it on, and stays there.
+static func beside(k: int, s: float, half: float, seed_: int, clumps: Array) -> float:
+	var x := _aside(k, s, half, seed_)
 	for c: float in clumps:
 		if absf(s - c) < 56.0:
-			var k := smoothstep(56.0, 24.0, absf(s - c))
-			return lerpf(x, signf(x) * (11.0 + absf(x) * 0.75), k)
+			var side := -1.0 if _aside(k, c - 56.0, half, seed_) < 0.0 else 1.0
+			return lerpf(x, side * (11.0 + absf(x) * 0.75), smoothstep(56.0, 24.0, absf(s - c)))
 	return x
 
 
@@ -108,9 +109,9 @@ func reveal(box: Rect2, draw: Callable) -> void:
 					# each comes and goes
 					if r[2] < fposmod(k * 7.3 + r[4], 23.0) or sin(r[2] * 0.011 + k * 1.9 + r[4]) < -0.35:
 						continue
-					var a := p + way * round_(_aside(k, r[2], r[3], r[4]), r[2], r[5])
+					var a := p + way * beside(k, r[2], r[3], r[4], r[5])
 					if box.has_point(a):
-						var b := p + on + way * round_(_aside(k, r[2] + STEP, r[3], r[4]), r[2] + STEP, r[5])
+						var b := p + on + way * beside(k, r[2] + STEP, r[3], r[4], r[5])
 						draw.call(a, b, 0.62, 0.035)
 						draw.call(a - (b - a) * 0.4, b, 0.24, -0.075)      # over the seam with the last piece
 			for l: Array in _loose.get(c, []):

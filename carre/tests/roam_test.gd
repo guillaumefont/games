@@ -165,8 +165,9 @@ func _hill() -> void:
 		check(least > 2.0, "%s keeps %.0f m from every chalet" % [p.name, least])
 		for s: float in p.isles:
 			for q: Array in p.get("gates", []):
-				var off := Vector2(q[0] - line[int(s / 12.0)][0], q[1] - line[int(s / 12.0)][1]).length()
-				check(off > 30.0, "%s has no gate up against its rock (%.0f m)" % [p.name, off])
+				var rock := Vector2(line[int(s / 12.0)][0], line[int(s / 12.0)][1]).lerp(Vector2(line[int(s / 12.0) + 1][0], line[int(s / 12.0) + 1][1]), fposmod(s, 12.0) / 12.0)
+				var off := Vector2(q[0], q[1]).distance_to(rock)
+				check(off > 38.0, "%s has no gate up against its rock (%.0f m)" % [p.name, off])
 			var i := int(s / 12.0)
 			var a := Vector2(line[i][0], line[i][1])
 			var b := Vector2(line[i + 1][0], line[i + 1][1])
@@ -204,6 +205,31 @@ func _hill() -> void:
 			for q: Array in p.line:
 				near = minf(near, Vector2(q[0] - n[2], q[1] - n[3]).length())
 			check(near > p.half * 0.7, "the slow-down net on %s leaves the middle open (%.0f m)" % [s.run, near])
+	for c: Dictionary in all.closed:
+		for q: Array in c.rope:
+			on += 1 if m.ground(q[0], q[1]).b > 0.5 else 0
+	check(on == 0 and all.closed.size() >= 5, "%d ropes where good snow leads to a cliff, none across a run" % all.closed.size())
+	# the long ridges stand up from both sides, snow to the top, scraped hard; and no run is on one
+	for a: Dictionary in m.info.areas.filter(func(x: Dictionary) -> bool: return x.kind == "ridge"):
+		var tall := []
+		for i in a.line.size():
+			var at := Vector2(a.line[i][0], a.line[i][1])
+			var way := (Vector2(a.line[mini(i + 1, a.line.size() - 1)][0], a.line[mini(i + 1, a.line.size() - 1)][1]) - Vector2(a.line[maxi(i - 1, 0)][0], a.line[maxi(i - 1, 0)][1])).normalized()
+			var side := way.orthogonal()
+			var top := at
+			var above := -INF
+			for k in range(-16, 17):                 # over the straight way from one flank to the other
+				var q := at + side * k
+				var chord := lerpf(m.height(at.x - side.x * 45.0, at.y - side.y * 45.0), m.height(at.x + side.x * 45.0, at.y + side.y * 45.0), (k + 45.0) / 90.0)
+				if m.height(q.x, q.y) - chord > above:
+					above = m.height(q.x, q.y) - chord
+					top = q
+			var hard := 0.0
+			for k in range(-8, 9):
+				hard = maxf(hard, m.ground(top.x + side.x * k, top.y + side.y * k).a)
+			tall.append(roundf(above))
+			check(above > 1.5 and m.ground(top.x, top.y).r < 0.4 and hard > 0.4 and m.ground(top.x, top.y).b < 0.2, "%s is of snow at %s, hard on its back (%.1f)" % [a.name, at, hard])
+		check(tall.max() > 6.0, "%s stands up from its flanks (%s m above the straight way across)" % [a.name, tall])
 	var span: Array = all.bridge
 	var under := (Vector2(span[0], span[1]) + Vector2(span[2], span[3])) / 2.0
 	check(span[4] - m.height(under.x, under.y) > 8.5, "the footbridge hangs %.1f m over La Passerelle" % (span[4] - m.height(under.x, under.y)))
@@ -1175,6 +1201,37 @@ func _game() -> void:
 	for i in 60:
 		ro.frame(DT)
 	check(m.inside(ro.rider.pos.x, ro.rider.pos.z, Roam.SAFE), "the edge of the map brings you back to a lift")
+	_others(g)
 	if FileAccess.file_exists(save):
 		DirAccess.copy_absolute(save, Game.SAVE)
 		DirAccess.remove_absolute(save)
+
+
+## Nobody comes out of thin air or goes up in it (Guillaume, 2026-12-29), and nobody else is on the hard runs.
+func _others(g: Game) -> void:
+	var ro := g.roam
+	for name_: String in ["Le Hameau", "Combe Noire"]:
+		var run: Dictionary = m.info.pistes.filter(func(p: Dictionary) -> bool: return p.name == name_)[0]
+		var line := Guide.past(run)
+		var way := Vector2(line[2][0] - line[1][0], line[2][1] - line[1][1])
+		ro.drop(Vector2(line[1][0], line[1][1]), atan2(way.x, -way.y), 6.0)
+		ro.traffic.scatter(ro.rider.pos)
+		ro.autoplay = Guide.new(line)
+		var was := {}
+		var pops := 0
+		var hard := 0
+		var met := {}
+		for i in 60 * 24:
+			ro.frame(DT)
+			for k in ro.traffic._all.size() + Roam.FRIENDS:
+				var o: Traffic.One = ro.traffic._all[k] if k < ro.traffic._all.size() else null
+				var there: bool = o.node.visible if o else true
+				var at: Vector3 = o.node.position if o else ro.friends[k - ro.traffic._all.size()].pos
+				if i > 30 and (was[k][0] != there or there and was[k][1].distance_to(at) > 6.0):
+					pops += 1 if was[k][0] and ro.traffic.seen(was[k][1], g.cam) or there and ro.traffic.seen(at, g.cam) else 0
+				was[k] = [there, at]
+				hard += 1 if o and not o.run.is_empty() and Traffic.hard(o.run) else 0
+				if there and at.distance_to(ro.rider.pos) < 120.0:
+					met[k] = true
+		check(pops == 0 and hard == 0, "down %s nobody appears or vanishes in sight (%d), nor rides where it is hard; %d met" % [name_, pops, met.size()])
+	ro.autoplay = null

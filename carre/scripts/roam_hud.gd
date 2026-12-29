@@ -112,6 +112,10 @@ func setup(r: Roam) -> void:
 	_hint.anchor_bottom = 1.0
 	_hint.offset_top = -400
 	_hint.offset_bottom = -340
+	_hint.offset_left = 50
+	_hint.offset_right = -50
+	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hint.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_hop = UI.button("")
 	_hop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hop.focus_mode = Control.FOCUS_NONE

@@ -14,9 +14,9 @@ func _initialize() -> void:
 	m = Mountain.new()
 	for p: Dictionary in m.info.pistes:
 		lines.append(PackedVector2Array(p.line.map(func(q: Array) -> Vector2: return Vector2(q[0], q[1]))))
-	var out := {"poles": _poles(), "guns": _guns(), "slow": _slow(), "fences": _fences(), "bridge": _bridge()}
+	var out := {"poles": _poles(), "guns": _guns(), "slow": _slow(), "fences": _fences(), "bridge": _bridge(), "closed": _closed()}
 	FileAccess.open(Mountain.DIR + "furniture.json", FileAccess.WRITE).store_string(JSON.stringify(out, "", false))
-	print(out.poles.size(), " marker poles, ", out.guns.size(), " snow guns, ", out.slow.size(), " slow-down places, ", out.fences.size(), " rows of fences")
+	print(out.poles.size(), " marker poles, ", out.guns.size(), " snow guns, ", out.slow.size(), " slow-down places, ", out.fences.size(), " rows of fences, ", out.closed.size(), " ropes")
 	quit()
 
 
@@ -265,3 +265,38 @@ func _near(o: int, p: Vector2, by: float) -> bool:
 		if q.distance_squared_to(p) < by * by:
 			return true
 	return false
+
+
+## Where good snow beside a run leads down to a cliff further off than the nets look out for: a rope with flags on it, and a sign.
+func _closed() -> Array:
+	var may := []
+	for k in lines.size():
+		if m.info.pistes[k].kind in ["cross", "wing"]:
+			continue
+		for d in range(90, int(_long(k)) - 110, 12):
+			for s: float in [-1.0, 1.0]:
+				var rope := []
+				for i in 5:
+					var at := _at(k, d + i * 6.5)
+					var q := _edge(k, at[0], at[1].orthogonal() * s)
+					if q == Vector2.INF or m.net_across(q - at[1].orthogonal() * s * 5.0, q + at[1].orthogonal() * s * 9.0).size() > 0:
+						break
+					rope.append(q)
+				if rope.size() < 5:
+					continue
+				var mid := _at(k, d + 13.0)
+				var out: Vector2 = (mid[1].orthogonal() * s + mid[1] * 0.35).normalized()
+				var rock := 0
+				for far in range(4, 116, 4):
+					var q: Vector2 = rope[2] + out * far
+					if m.ground(q.x, q.y).r > 0.5:
+						rock += 1 if far > 26 else 99
+				var down: float = m.height(rope[2].x, rope[2].y) - m.height(rope[2].x + out.x * 70.0, rope[2].y + out.y * 70.0)
+				if rock >= 4 and rock < 90 and down > 26.0:
+					may.append([rock + down * 0.1, rope, atan2(mid[1].x, mid[1].y), s])
+	may.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	var out := []
+	for c: Array in may:
+		if out.size() < 9 and out.all(func(o: Dictionary) -> bool: return Vector2(o.rope[2][0], o.rope[2][1]).distance_to(c[1][2]) > 320.0):
+			out.append({"rope": c[1].map(func(q: Vector2) -> Array: return [_round(q.x), _round(q.y)]), "turn": _round(c[2])})
+	return out

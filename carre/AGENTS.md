@@ -166,12 +166,17 @@ What Guillaume asked for, mostly on a voice call:
   finds the place that is steep enough with nothing near; the log says where, or "no room". They shape the ground before the runs are laid, so a run cuts its own gap
   through a cornice or a band. The ground cannot overhang: `scripts/cornices.gd` hangs a roll of snow over each lip (`info.edges`), lit from the same maps as the snow.
   A rock in a run is an outcrop with firs, level with the snow above it, never a loose boulder.
+- **Long ridges** (`CRESTS` in `plan.py`, between the runs, never under one): hard wind-carved snow on their backs (`icy`, streaks in `Snow`), deep snow to the lee.
+  What is hard is only a little blue: patches of blue in the snow were refused.
 - **What people put up** (`tools/furnish.gd` finds the places, `scripts/furniture.gd` draws it): numbered marker poles, snow guns, mattresses round towers by a run,
-  fences in rows on steep slopes, short nets and a sign before a crossing, one footbridge. Run it after every bake (`light.sh` does).
+  fences in rows on steep slopes, short nets and a sign before a crossing, one footbridge, ropes with a round "closed" sign where good snow beside a run
+  ends at a cliff (nothing solid: they may go under). Run it after every bake (`light.sh` does).
 - **The far country** (`far_shape`, `far_look` in `bake.py`) is a coarse shape under a 16 m picture of ribs, rock and woods. Every run going south looks at the range over the main
   valley: look there after a bake. (A variable called `big` once overwrote its shape, and for days there was a grey wall.)
-- **Speed is felt by the camera coming down** (Guillaume, 2026-12-29: "50kph feels like 30kph, 100kph feels like 70kph"; `Roam._down`): lower, closer and
-  wider the faster they go, as it was when slow. No streaks.
+- **Others on the mountain** (`Traffic`, and the three friends in `Roam._send`) come and go only where the camera can't see it (`Traffic.seen`; Guillaume, 2026-12-29: "I don't
+  want other skiers to appear randomly on the slopes"), stop at the foot of a run, and stay off slaloms, races, blacks and the steepest reds (`Traffic.hard`).
+- **Speed is felt by the camera coming down** (Guillaume, 2026-12-29: "50kph feels like 30kph, 100kph feels like 70kph"; `Roam._down`): lower and
+  wider the faster they go, and further back (closer was "too close"), as it was when slow. No streaks.
 - On the flat any movement of the thumb from side to side is speed at once (`Rider._push`), with the picture of a swinging thumb over the place
   where theirs is (`RoamHud._draw_push`). **It climbs anything that is not rock** (Guillaume, 2026-12-29: "crawl up the mountain even
   if it's a lot of" work): `_climbing` keeps the hill from pulling or turning them, `steps` is how much they walk (skis in a V, the board crosswise), about 50 m

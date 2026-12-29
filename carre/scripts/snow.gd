@@ -212,10 +212,12 @@ void fragment() {
 	g += ((a4 * 0.12 + a3 * 0.08) + a1 * (0.02 + 0.04 * near_by)) * mix(1.0, 0.18, max(groomed, lake)) + a2 * (0.10 + 0.9 * heap) * near_by;
 	// what the wind carved where no groomer goes: long low ridges across it, some places more than others
 	float wild = (1.0 - max(groomed, lake)) * (1.0 - smoothstep(90.0, 420.0, dist));
+	float scraped = 0.0;                  // where the wind has the snow worn down to the hard old layer, in streaks
 	if (wild > 0.0) {
 		vec2 along_ = vec2(at.x * 0.85 + at.z * 0.53, at.z * 0.85 - at.x * 0.53);
 		vec2 carved = texture(grain, along_ * vec2(0.083, 0.019)).rg - 0.5;
-		g += vec2(0.85, 0.53) * carved.x * 0.34 * wild * smoothstep(-0.12, 0.22, a4.y + 0.06);
+		g += vec2(0.85, 0.53) * carved.x * wild * max(0.34 * smoothstep(-0.12, 0.22, a4.y + 0.06), 0.75 * smoothstep(0.15, 0.6, ice));
+		scraped = carved.y * wild;
 	}
 	float plain = smoothstep(450.0, 1100.0, dist);      // rock across the valley is one tone: its grain would only crawl
 	g += (r1 * 1.1 * (1.0 - 0.85 * plain) + r2 * (1.0 - smoothstep(40.0, 260.0, dist))) * rock * mix(0.45, 1.0, smoothstep(8.0, 45.0, dist));
@@ -246,7 +248,7 @@ void fragment() {
 		vec3 ink = line.a < 0.35 ? vec3(0.18, 0.38, 0.80) : (line.a < 0.65 ? vec3(0.82, 0.22, 0.19) : vec3(0.10, 0.11, 0.15));
 		snow = mix(snow, ink, dots * (1.0 - cut) * (1.0 - heap) * 0.88);
 	}
-	snow = mix(snow, vec3(0.70, 0.79, 0.90), ice * 0.55);     // wind-scoured, hard and blue
+	snow = mix(snow, vec3(0.70, 0.79, 0.90), ice * clamp(0.42 + scraped * 1.1, 0.15, 0.7));     // wind-scoured, hard and blue
 	float crack = smoothstep(0.20, 0.0, abs(a3.x * 1.0 + a1.y * 0.12)) * 0.5;
 	vec3 pond = mix(vec3(0.33, 0.50, 0.62), vec3(0.62, 0.74, 0.82), crack);
 	snow = mix(snow, pond, lake * smoothstep(-0.16, 0.10, a3.y + a4.x * 1.4) * (1.0 - heap));

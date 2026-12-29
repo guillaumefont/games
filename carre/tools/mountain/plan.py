@@ -289,6 +289,8 @@ AREAS = [
 	("Le Bois Roux", "larch", [(960, -440), (920, -680), (850, -850)], 170),
 	("Les Séracs", "ice", [(1290, 320), (1290, 480), (1390, 620), (1380, 760)], 130),
 	("La Forêt Blanche", "frost", [(-1210, -905), (-1000, -1070), (-840, -960), (-700, -1030)], 190),
+	("La Grande Crête", "ridge", [(690, 812), (627, 702), (591, 579)], 55),
+	("La Crête du Milieu", "ridge", [(176, 890), (165, 770), (95, 634)], 50),
 ]
 
 # lifts: name, bottom, top
@@ -371,6 +373,13 @@ BANDS = [
 ]
 # rock standing up in the middle of a run, level with the snow above it and a wall below: left, right, or over
 ISLES = [("Le Schuss", 790, 6.5), ("Les Séracs", 640, 6.0), ("Le Grand Blanc", 1500, 5.0), ("Les Lacets", 1300, 5.0)]      # run, wish, how high
+# long ridges between the runs, no run on them (Guillaume, 2026-12-28: a run is never on a crest): the wind has scraped their backs to hard
+# snow and left what it took on the lee side. Down along the top, and off it to either side: name, its line, how high, how far its feet reach
+CRESTS = [
+	("La Grande Crête", [(668, 880), (690, 812), (656, 758), (627, 702), (609, 640), (591, 579), (564, 521), (550, 470)], 29, 58),
+	("La Crête du Milieu", [(190, 980), (176, 934), (176, 870), (175, 806), (157, 746), (123, 692), (95, 634), (98, 571), (106, 520)], 18, 44),
+	("La Crête des Bois", [(-1205, 40), (-1199, -18), (-1187, -81), (-1158, -138), (-1125, -193), (-1090, -236)], 15, 40),
+]
 # where a run crosses a flank it leans with it: run, from, to, how much
 SIDES = [("La Balade", 90, 300, 0.24), ("Le Passage", 330, 560, 0.22), ("La Haute Route", 560, 760, 0.30), ("Le Vallon du Lac", 900, 1120, 0.22), ("Les Séracs", 860, 1040, 0.30)]
 # runs that come out of a couloir onto the cone of what fell down it

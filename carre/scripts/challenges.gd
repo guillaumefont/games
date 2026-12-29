@@ -28,7 +28,7 @@ const MARKS := {
 	"La Corniche": [66.5, 73.5, 96.5],
 	"Le Grand Bol": [42.5, 47.0, 61.5],
 	"Le Goulet": [51.0, 56.5, 74.0],
-	"Les Lacets": [58.0, 64.0, 84.0],
+	"Les Lacets": [60.0, 66.0, 87.0],
 	"Le Glacier": [50.5, 56.0, 73.0],
 	"Le Couloir": [35.0, 38.5, 51.0],
 	"Combe Noire": [49.5, 54.5, 72.0],

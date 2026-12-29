@@ -148,7 +148,7 @@ static func standing(at: Array, cheer := 0.0) -> Node3D:
 		mi.multimesh = mm
 		mi.material_override = mat
 		mi.position = mid
-		mi.visibility_range_end = 240.0
+		mi.visibility_range_end = Traffic.SEEN  # not out of thin air
 		mi.add_to_group("built")              # their shadows are baked: they stand where they stand
 		root.add_child(mi)
 	return root

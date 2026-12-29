@@ -801,6 +801,22 @@ def main():
 	for _, (x, z), _ in P.HUTS:
 		clear_ = np.minimum(clear_, np.hypot(X - x, Z - z) - 20)
 	clear_ = np.clip(np.minimum(clear_, np.minimum((np.hypot((X - P.VILLAGE[0]) / 1.3, Z - P.VILLAGE[1]) - P.VILLAGE[2] * 1.2), (np.hypot((X - P.HAMLET[0]) / 1.5, Z - P.HAMLET[1]) - P.HAMLET[2] * 1.3))), 0, 99)
+	crest_ = np.zeros(h.shape)                   # how near the back of a long ridge
+	lee_ = np.zeros(h.shape)
+	for k, (name, l_, high, foot) in enumerate(P.CRESTS):
+		l_ = swing(l_)
+		dist, at, total, side = along(l_, X, Z, 120)
+		lane = np.minimum(dist, 119) * side + 7.0 * noise(at, at * 0 + k * 19, 70, 221) + 3.0 * noise(at, at * 0 + k * 29, 24, 223)
+		tall = high * (0.78 + 0.45 * noise(at, at * 0 + k * 37, 95, 225)) * smooth(0, 70, at) * smooth(total, total - 90, at) * smooth(0, 34, clear_)
+		# a little steeper to the lee; rounded only over its last two metres
+		reach_ = np.where(lane > 0, foot * 0.8, foot * 1.1)
+		d = np.sqrt(lane ** 2 + 4.0) - 2.0
+		up_ = np.clip(1 - d / reach_, 0, 1)
+		top += tall * (0.55 * up_ + 0.45 * up_ ** 2.2)
+		on_ = np.clip(tall / 8.0, 0, 1)
+		crest_ = np.maximum(crest_, on_ * smooth(11, 3, np.abs(lane + 2.0)))
+		lee_ = np.maximum(lee_, on_ * smooth(3, 9, lane) * smooth(40, 24, lane))
+		print("ridge", name, round(total), "m, up to", round(float(tall.max()), 1), "m high")
 	top, breaks, lips = spots(top, drawn, clear_)
 	loaded_ = np.full(h.shape, 99.0)
 	edges_ = np.full(h.shape, 99.0)              # m from the edge of a cornice, of a band of rock
@@ -1177,7 +1193,7 @@ def main():
 				i = int(np.searchsorted(s, t))
 				a = way[i]
 				q = l[i] + np.array([np.cos(a), np.sin(a)]) * wide_ * side_ * (1 - 0.7 * smooth(0.004, 0.018, abs(turn[i])))       # the bend is work enough
-				if all(abs(t - c_) > 36 for c_, _ in isles):      # a rock leaves the choice of side: no gate just before or behind it
+				if all(abs(t - c_) > 46 for c_, _ in isles):      # a rock leaves the choice of side: no gate just before or behind it
 					gates.append([round(float(v), 2) for v in (q[0], q[1], np.sin(a), -np.cos(a))])
 					side_ = -side_
 				t += step
@@ -1398,7 +1414,10 @@ def main():
 	bare *= smooth(34, 58, np.hypot(X + 380, Z - 1200)) * smooth(2, 16, flat)
 	powder = smooth(0.2, 1.6, depth) * smooth(0.95, 0.6, steep) * (0.55 + 0.45 * smooth(-0.1, 0.5, lee))
 	powder = np.maximum(powder, smooth(46, 24, loaded_) * smooth(1.0, 0.7, steep))      # the wind's load below a cornice
+	powder = np.maximum(powder, lee_ * smooth(1.1, 0.8, steep))
+	bare *= 1 - 0.9 * np.maximum(crest_, lee_)   # the ridges are snow to the top
 	icy = near_ridge * alt * smooth(0.15, -0.25, lee)
+	icy = np.maximum(icy, crest_ * smooth(-0.55, -0.05, noise(X + 0.4 * Z, Z * 0.3, 9, 227)))
 	icy = np.maximum(icy, np.maximum(area["ice"] * 0.55 * smooth(3, 14, room), crack) * smooth(-0.35, 0.2, noise(X, Z, 34, 145) + crack))
 	powder = np.clip(powder * (1 - 0.8 * icy), 0, 1) * (1 - groomed) * (1 - lake)
 

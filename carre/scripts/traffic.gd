@@ -3,8 +3,10 @@ extends Node3D
 ## Others on their way down, to look at: each follows one of the old lines on a run. Near the player they are
 ## kept off their line by nobody: they weave round (`_aside`), and never knock anyone over.
 
-const MANY := 16
-const SEEN := 380.0
+const MANY := 20
+const SEEN := 620.0                   # m: from further off nobody makes them out
+const LEFT := 1250.0                  # and here they are somebody else's
+const REST := 14.0                    # m before the end of a run where they come to a stop, by the lift
 
 class One:
 	var node: MeshInstance3D
@@ -29,7 +31,7 @@ func setup(m: Mountain) -> void:
 	_mountain = m
 	_rng.seed = 21
 	for p: Dictionary in m.info.pistes:
-		if p.kind == "wing":                # its ramps are for those who have one
+		if hard(p):
 			continue
 		var far := PackedFloat32Array([0.0])
 		for i in p.line.size() - 1:
@@ -51,25 +53,82 @@ func setup(m: Mountain) -> void:
 		_all.append(o)
 
 
-## Puts one on a run near `p`, not in front of the player's nose.
-func _send(o: One, p: Vector3) -> void:
+## Nobody else rides where it is hard: slaloms, races, the wing's ramps, the blacks and the steepest reds (Guillaume,
+## 2026-12-29: "remove skiers from hardcore slalom slopes").
+static func hard(p: Dictionary) -> bool:
+	return p.kind in ["wing", "cross", "slalom", "giant", "pitches"] or p.color == "black"
+
+
+## Starts anew all round: only for when nobody is looking, before the first picture of a day.
+func scatter(p: Vector3) -> void:
+	for o in _all:
+		o.run = {}
+		o.node.visible = false
+		for k in 12:
+			if _send(o, p, null):
+				break
+
+
+## Puts one on a run near `p`, where the camera can't see it happen: people don't come out of thin air (Guillaume,
+## 2026-12-29: "I don't want other skiers to appear randomly on the slopes").
+func _send(o: One, p: Vector3, cam: Camera3D) -> bool:
 	var r: Array = _runs[_rng.randi() % _runs.size()]
 	for k in 5:
 		var q: Array = _runs[_rng.randi() % _runs.size()]
 		if _near(q, p) < _near(r, p):
 			r = q
-	o.run = r[0]
-	o.ends = r[1]
-	var i := 0
+	var line: Array = r[0].line
 	var best := INF
-	for k in range(0, o.run.line.size(), 3):
-		var d := Vector2(o.run.line[k][0] - p.x, o.run.line[k][1] - p.z).length()
+	var i := 0
+	for k in range(0, line.size(), 3):
+		var d := Vector2(line[k][0] - p.x, line[k][1] - p.z).length_squared()
 		if d < best:
 			best = d
 			i = k
-	o.s = clampf(o.ends[i] + _rng.randf_range(-130, 240), 0.0, o.ends[-1] - 20.0)
-	o.at = maxi(o.ends.bsearch(o.s) - 1, 0)
+	var s := clampf(r[1][i] + _rng.randf_range(-200.0, 900.0), 0.0, r[1][-1] - 60.0)
+	var at := maxi(r[1].bsearch(s) - 1, 0)
+	var place: Vector2 = _spot(r, at, s, o.lane)[0]
+	var off := place.distance_to(Vector2(p.x, p.z))
+	if off > LEFT - 150.0 or off < 25.0 or cam and seen(_mountain.on(place.x, place.y), cam):
+		return false
+	o.run = r[0]
+	o.ends = r[1]
+	o.s = s
+	o.at = at
 	o.away = 0.0
+	return true
+
+
+## Could anybody make out a skier who stands there? Not from very far, behind the camera or behind a hill.
+func seen(p: Vector3, cam: Camera3D) -> bool:
+	var eye := cam.global_position
+	var far := eye.distance_to(p)
+	if far > SEEN:
+		return false
+	if far < 60.0:
+		return true
+	if not cam.is_position_in_frustum(p) and not cam.is_position_in_frustum(p + (eye - p).normalized() * 12.0 + cam.global_basis.x * 8.0) \
+			and not cam.is_position_in_frustum(p - cam.global_basis.x * 8.0):
+		return false
+	var head := p + Vector3(0, 2.2, 0)
+	for k in range(1, 40):
+		var q := head.lerp(eye, k / 40.0)
+		if _mountain.quick(q.x, q.z).y > q.y + 1.0:
+			return false
+	return true
+
+
+## So many metres down a run and in a lane of it: the place, and the way of the run there, turning evenly from one point of its
+## line to the next (or whoever rides at the edge jumps sideways at every corner).
+func _spot(r: Array, at: int, s: float, lane: int) -> Array:
+	var line: Array = r[0].line
+	var pt := func(k: int) -> Vector2: return Vector2(line[clampi(k, 0, line.size() - 1)][0], line[clampi(k, 0, line.size() - 1)][1])
+	var a: Vector2 = pt.call(at)
+	var b: Vector2 = pt.call(at + 1)
+	var t: float = (s - r[1][at]) / maxf(r[1][at + 1] - r[1][at], 0.01)
+	var on: Vector2 = ((b - pt.call(at - 1)) as Vector2).normalized().lerp(((pt.call(at + 2) - a) as Vector2).normalized(), t).normalized()
+	var x: float = OldLines.beside(lane, s, r[0].half - 1.5, hash(r[0].name) % 97, r[0].clumps)
+	return [a.lerp(b, t) + on.orthogonal() * x, on]
 
 
 func _near(r: Array, p: Vector3) -> float:
@@ -79,43 +138,38 @@ func _near(r: Array, p: Vector3) -> float:
 	return best
 
 
-func tick(dt: float, me: Vector3) -> void:
+func tick(dt: float, me: Vector3, cam: Camera3D) -> void:
 	_turn = (_turn + 1) % MANY
 	for i in MANY:
 		var o := _all[i]
 		if o.run.is_empty():
 			if i == _turn:
-				_send(o, me)
+				_send(o, me, cam)
 			continue
-		o.s += o.pace * dt
+		# at the foot of the run they stand and wait, each a little further from the end, till nobody looks
+		var goal: float = o.ends[-1] - REST - (i % 5) * 2.5
+		var going := minf(o.pace, maxf((goal - o.s) * 0.45, 0.0))
+		o.s += going * dt
 		while o.at < o.ends.size() - 2 and o.ends[o.at + 1] < o.s:
 			o.at += 1
-		if o.s > o.ends[-1] - 12.0:
-			o.run = {}
-			o.node.visible = false
-			continue
-		var a := Vector2(o.run.line[o.at][0], o.run.line[o.at][1])
-		var b := Vector2(o.run.line[o.at + 1][0], o.run.line[o.at + 1][1])
-		var on := (b - a).normalized()
-		var side := on.orthogonal()
-		var x := OldLines.round_(OldLines._aside(o.lane, o.s, o.run.half - 1.5, hash(o.run.name) % 97), o.s, o.run.clumps)
-		var p := a + on * (o.s - o.ends[o.at]) + side * (x + o.away)
+		var here := _spot([o.run, o.ends], o.at, o.s, o.lane)
+		var side: Vector2 = here[1].orthogonal()
+		var p: Vector2 = here[0] + side * o.away
 		var off := Vector2(me.x, me.z) - p
-		if off.length_squared() > SEEN * SEEN:
-			if i == _turn:
-				o.run = {}
+		if i == _turn and (going < 0.3 or off.length_squared() > LEFT * LEFT) and not seen(o.node.position, cam):
+			o.run = {}
 			o.node.visible = false
 			continue
 		if off.length_squared() < 100.0:         # make room
 			o.away -= signf(off.dot(side)) * 4.0 * dt
 		else:
 			o.away = move_toward(o.away, 0.0, dt)
-		var x2 := OldLines.round_(OldLines._aside(o.lane, o.s + 1.5, o.run.half - 1.5, hash(o.run.name) % 97), o.s + 1.5, o.run.clumps)
-		var way := on * 1.5 + side * (x2 - x)
+		var next := mini(o.at + (1 if o.ends[o.at + 1] < o.s + 1.5 else 0), o.ends.size() - 2)
+		var way: Vector2 = _spot([o.run, o.ends], next, o.s + 1.5, o.lane)[0] - here[0]
 		var yaw := atan2(way.x, way.y)
 		var turn := wrapf(yaw - o.yaw, -PI, PI) / maxf(dt, 0.001)
 		o.yaw = yaw
-		o.lean = lerpf(o.lean, clampf(turn * o.pace * 0.09, -0.6, 0.6), 1.0 - exp(-6.0 * dt))
+		o.lean = lerpf(o.lean, clampf(turn * going * 0.09, -0.6, 0.6), 1.0 - exp(-6.0 * dt))
 		var q := _mountain.quick(p.x, p.y)
 		var up := Vector3(-q.x, 1.0, -q.z).normalized()
 		var f := Vector3(way.x, 0, way.y)

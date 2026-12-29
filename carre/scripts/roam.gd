@@ -56,6 +56,8 @@ var flights := 0                      # landed on their feet from
 var _acc := 0.0
 var _from := Vector3.ZERO
 var _friend_from: Array[Vector3] = []
+var _next_send := 0.0
+var _next_look := 0.0
 var _yaw := 0.0
 var _cam_at := Vector3.ZERO
 var _back := 15.0
@@ -174,6 +176,7 @@ func setup(g: Game) -> void:
 func start() -> void:
 	drop(HOME, HOME_WAY)
 	resting = true
+	traffic.scatter(rider.pos)
 	for i in FRIENDS:
 		_send(i, true)
 
@@ -703,8 +706,6 @@ func _off() -> void:
 	rider.vel = Rider._along(rider.dir, rider._normal) * rider.speed
 	_lift.pace = Resort.PACE
 	tasks._last = rider.pos
-	for i in FRIENDS:
-		_send(i, true)
 
 
 ## Straight to the top of a lift and out onto the flat: tests, tools.
@@ -765,21 +766,32 @@ func _to_lift() -> void:
 # --- the others
 
 ## Puts a friend on a run near the player, where they won't be seen appearing.
+## Onto the run the player is on, unless it is one where nobody else goes, from a place they can't see (`Traffic.seen`).
 func _send(i: int, anywhere := false) -> void:
 	var g := guides[i]
 	var best := INF
 	var run: Dictionary
 	for p: Dictionary in mountain.info.pistes:
+		if anywhere and Traffic.hard(p):
+			continue
 		for q in p.line:
 			var d := Vector2(q[0], q[1]).distance_to(Vector2(rider.pos.x, rider.pos.z)) + absf(hash([p.name, i]) % 60)
 			if d < best:
 				best = d
 				run = p
+	if Traffic.hard(run):
+		return
+	var was := g.at
+	var line := g.line
 	g.line = Guide.new(run.line).line
 	g.find(rider.pos)
 	g.at = clampi(g.at + (randi_range(3, 9) + 5 * i if anywhere else randi_range(-12, -6)), 1, g.line.size() - 3)
 	g.swing = 1.0 + 0.8 * i               # things stand in the runs: no wide turns
 	var a := g.line[g.at]
+	if not anywhere and (traffic.seen(mountain.on(a.x, a.y), game.cam) or Vector2(rider.pos.x, rider.pos.z).distance_to(a) < 45.0):
+		g.line = line
+		g.at = was
+		return
 	var way := g.line[g.at + 1] - a
 	friends[i].put(Vector3(a.x + i * 2.0 - 2.0, 0, a.y), atan2(way.x, -way.y), 5.0)
 	friends[i].pace = 2.6 + 0.9 * i
@@ -801,11 +813,14 @@ func _friends(dt: float) -> void:
 			continue
 		var far := f.pos.distance_to(rider.pos)
 		if far > 330.0 or guides[i].done():
-			if far > 90.0:
-				_send(i)
-			elif guides[i].done():
+			if guides[i].done():
 				f.speed = move_toward(f.speed, 0.0, 6.0 * dt)
-			continue
+			if far > 90.0 and _t > _next_send:       # not in sight, neither gone nor come (Guillaume, 2026-12-29)
+				_next_send = _t + 0.35
+				if not traffic.seen(f.pos, game.cam):
+					_send(i)
+			if guides[i].done():
+				continue
 		f.step(dt, guides[i].steer(f))
 		Rider.meet(rider, f)
 		if far < 120.0:
@@ -829,8 +844,12 @@ func _at_the_gate() -> void:
 		return
 	var here: Challenges.One = null
 	for c in tasks.all:
-		if c.kind == Challenges.CROSS and c.start.distance_to(rider.pos) < (80.0 if _waiting == null else 130.0):
+		if c.kind == Challenges.CROSS and c.start.distance_to(rider.pos) < (80.0 if _waiting == null else 460.0):
 			here = c
+		elif c.kind == Challenges.CROSS and _waiting == null and _t > _next_look and c.start.distance_to(rider.pos) < 420.0:
+			_next_look = _t + 0.5                    # there already when the player comes in sight of it
+			if not traffic.seen(c.start, game.cam) and not friends.any(func(f: Rider) -> bool: return traffic.seen(f.pos, game.cam)):
+				here = c
 	if here == _waiting:
 		return
 	_waiting = here
@@ -1014,7 +1033,7 @@ func draw_frame(dt: float) -> void:
 	hidden.sweep()
 	resort.tick(dt, game.cam.position)
 	if state != MAP:
-		traffic.tick(dt, at)
+		traffic.tick(dt, at, game.cam)
 	_pass_time(dt)
 	hud.refresh(dt)
 
@@ -1048,7 +1067,7 @@ func _pass_time(dt: float) -> void:
 ## the mountain: the slope ahead is what you play with.
 func _camera(at: Vector3, dt: float, turn := true) -> void:
 	var fast := smoothstep(5.0, 25.0, rider.speed)
-	# down closer to the snow with the speed, and wider: what rushes past is what speed is felt by. From where it stays at
+	# down towards the snow with the speed, and wider: what rushes past is what speed is felt by. From where it stays at
 	# rest 50 km/h looked like 30 (Guillaume, 2026-12-29: "50kph feels like 30kph, 100kph feels like 70kph")
 	_down = lerpf(_down, smoothstep(4.0, 17.0, rider.speed), 1.0 - exp(-1.2 * dt))
 	_uphill = lerpf(_uphill, rider.steps, 1.0 - exp(-1.5 * dt))          # on the way up low behind them, to see where it goes
@@ -1060,8 +1079,9 @@ func _camera(at: Vector3, dt: float, turn := true) -> void:
 		_yaw = lerp_angle(_yaw, want, 1.0 - exp(-(1.6 + 1.2 * fast) * dt)) if _cam_at != Vector3.ZERO else want
 	var f := Vector3(sin(_yaw), 0, -cos(_yaw))
 	var high := clampf(rider.pos.y - mountain.height(rider.pos.x, rider.pos.z), 0.0, 14.0)
-	_back = lerpf(_back, lerpf(17.0, 13.5, _down) + high * 0.5, 1.0 - exp(-2.5 * dt))
-	var up := lerpf(21.0, 13.0, _down) - 13.0 * _uphill + high * 0.35
+	# and it falls back behind them (Guillaume, later that day: "It feels faster yes. I'm too close though")
+	_back = lerpf(_back, lerpf(17.0, 19.5, _down) + 2.5 * fast + high * 0.5, 1.0 - exp(-1.6 * dt))
+	var up := lerpf(21.0, 14.5, _down) - 13.0 * _uphill + high * 0.35
 	var spot := at - f * _back
 	spot.y = maxf(at.y + up, mountain.height(spot.x, spot.z) + 4.2)
 	var mid := at.lerp(spot, 0.5)
