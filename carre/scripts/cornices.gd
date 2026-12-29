@@ -1,5 +1,5 @@
 class_name Cornices
-extends MeshInstance3D
+extends Node3D
 ## Snow that the wind has built out over an edge (Guillaume, 2026-12-29: "real corniches"): `bake.py` makes the step in the ground and
 ## writes down its lip (`info.edges`), and what hangs over it is this: a rounded roll of snow, thick in some places and thin in
 ## others, with its own shade under it. The ground cannot overhang. Riders go over it as if it were not there: they
@@ -54,27 +54,27 @@ var look := ShaderMaterial.new()
 func setup(m: Mountain) -> void:
 	look.shader = Shader.new()
 	look.shader.code = LOOK.replace("SUMS", Scenery.SUMS)
-	material_override = look
 	look.set_shader_parameter("m_rect", Vector4(m.origin.x - 1.0, m.origin.y - 1.0, 0.5 / m.size.x, 0.5 / m.size.y))
-	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var points := PackedVector3Array()
-	var normals := PackedVector3Array()
-	var colors := PackedColorArray()
-	var faces := PackedInt32Array()
-	for e: Dictionary in m.info.edges:
-		if e.kind == "cornice":
-			_roll(m, e.line, points, normals, colors, faces)
-	if points.is_empty():
-		return
-	var all := []
-	all.resize(Mesh.ARRAY_MAX)
-	all[Mesh.ARRAY_VERTEX] = points
-	all[Mesh.ARRAY_NORMAL] = normals
-	all[Mesh.ARRAY_COLOR] = colors
-	all[Mesh.ARRAY_INDEX] = faces
-	var made := ArrayMesh.new()
-	made.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, all)
-	mesh = made
+	for e: Dictionary in m.info.edges:           # each by itself: only those in the picture are drawn
+		if e.kind != "cornice":
+			continue
+		var all := []
+		all.resize(Mesh.ARRAY_MAX)
+		var points := PackedVector3Array()
+		var normals := PackedVector3Array()
+		var colors := PackedColorArray()
+		var faces := PackedInt32Array()
+		_roll(m, e.line, points, normals, colors, faces)
+		all[Mesh.ARRAY_VERTEX] = points
+		all[Mesh.ARRAY_NORMAL] = normals
+		all[Mesh.ARRAY_COLOR] = colors
+		all[Mesh.ARRAY_INDEX] = faces
+		var mi := MeshInstance3D.new()
+		mi.mesh = ArrayMesh.new()
+		(mi.mesh as ArrayMesh).add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, all)
+		mi.material_override = look
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
 
 
 func _roll(m: Mountain, line: Array, points: PackedVector3Array, normals: PackedVector3Array, colors: PackedColorArray, faces: PackedInt32Array) -> void:

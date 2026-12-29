@@ -544,43 +544,50 @@ func unpack(d: Dictionary) -> void:
 ## short pole on the side of the course, a tall one outside it, the cloth a triangle that leaves room to lean over. On the
 ## other runs the kind of the fast races: two tall ones and a broad banner, on either side of the run.
 func _panels(c: One) -> void:
+	for from in range(0, c.gates.size(), 6):     # by the half dozen, so that only those nearby are drawn
+		for k in 2:
+			_gates(c, k, from, mini(from + 6, c.gates.size()))
+
+
+func _gates(c: One, k: int, from: int, to: int) -> void:
 	var slalom := c.half < 7.0
-	for k in 2:
-		var color: Color = GATES_[k]
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var cloth := SurfaceTool.new()
-		cloth.begin(Mesh.PRIMITIVE_TRIANGLES)
-		for i in range(k, c.gates.size(), 2):
-			var g: Array = c.gates[i]
-			var out := Vector2(-g[3], g[2])
-			var turn := Basis(Vector3.UP, atan2(-g[2], -g[3]))
-			for s: float in [-1.0, 1.0]:
-				var wide := SIDE[0] if slalom else SIDE[1]
-				var tall := 1.95 if slalom else 2.5
-				var feet := []
-				for q: float in [0.0, wide]:
-					feet.append(mountain.on(g[0] + out.x * s * (c.half + q), g[1] + out.y * s * (c.half + q)))
-				for n in 2:
-					var high := 0.62 if slalom and n == 0 else tall
-					Crowd._bone(st, feet[n] - Vector3(0, 0.3, 0), feet[n] + Vector3(0, 0.14, 0), 0.045, 0.045, Color("23272e"))
-					Crowd._bone(st, feet[n] + Vector3(0, 0.14, 0), feet[n] + Vector3(0, high, 0), 0.036, 0.032, color)
-				# the cloth's corners: by the inner pole below and above, by the outer one above and below
-				var low := 0.42 if slalom else 0.95
-				var at := [feet[0] + Vector3(0, low, 0), feet[0] + Vector3(0, 0.58 if slalom else tall - 0.12, 0),
-					feet[1] + Vector3(0, tall - 0.08 if slalom else tall - 0.12, 0), feet[1] + Vector3(0, low, 0)]
-				_cloth(cloth, at, turn * Vector3.BACK, s > 0.0, color, Color("f7f5f0"))
-		for part: Array in [[st, 0.25], [cloth, 0.50]]:
-			var mi := MeshInstance3D.new()
-			mi.mesh = part[0].commit()
-			var m := Resort._painted()
-			m.cull_mode = BaseMaterial3D.CULL_DISABLED
-			m.emission_enabled = true
-			m.emission = color
-			m.emission_energy_multiplier = part[1]        # the sun comes through it
-			mi.material_override = m
-			mi.visibility_range_end = 1100.0        # (to the middle of the run) from further off they are dots, and there are hundreds
-			add_child(mi)
+	if from + k >= to:
+		return
+	var color: Color = GATES_[k]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var cloth := SurfaceTool.new()
+	cloth.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(from + k, to, 2):
+		var g: Array = c.gates[i]
+		var out := Vector2(-g[3], g[2])
+		var turn := Basis(Vector3.UP, atan2(-g[2], -g[3]))
+		for s: float in [-1.0, 1.0]:
+			var wide := SIDE[0] if slalom else SIDE[1]
+			var tall := 1.95 if slalom else 2.5
+			var feet := []
+			for q: float in [0.0, wide]:
+				feet.append(mountain.on(g[0] + out.x * s * (c.half + q), g[1] + out.y * s * (c.half + q)))
+			for n in 2:
+				var high := 0.62 if slalom and n == 0 else tall
+				Crowd._bone(st, feet[n] - Vector3(0, 0.3, 0), feet[n] + Vector3(0, 0.14, 0), 0.045, 0.045, Color("23272e"))
+				Crowd._bone(st, feet[n] + Vector3(0, 0.14, 0), feet[n] + Vector3(0, high, 0), 0.036, 0.032, color)
+			# the cloth's corners: by the inner pole below and above, by the outer one above and below
+			var low := 0.42 if slalom else 0.95
+			var at := [feet[0] + Vector3(0, low, 0), feet[0] + Vector3(0, 0.58 if slalom else tall - 0.12, 0),
+				feet[1] + Vector3(0, tall - 0.08 if slalom else tall - 0.12, 0), feet[1] + Vector3(0, low, 0)]
+			_cloth(cloth, at, turn * Vector3.BACK, s > 0.0, color, Color("f7f5f0"))
+	for part: Array in [[st, 0.25], [cloth, 0.50]]:
+		var mi := MeshInstance3D.new()
+		mi.mesh = part[0].commit()
+		var m := Resort._painted()
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.emission_enabled = true
+		m.emission = color
+		m.emission_energy_multiplier = part[1]        # the sun comes through it
+		mi.material_override = m
+		mi.visibility_range_end = 800.0         # from further off they are dots, and there are hundreds
+		add_child(mi)
 
 
 ## A stretched cloth between four corners (inner low, inner high, outer high, outer low), a white band across it, and
