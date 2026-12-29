@@ -23,14 +23,11 @@ var _all: Array[One] = []
 var _runs := []                           # [run, m from the top]
 var _rng := RandomNumberGenerator.new()
 var _turn := 0
-var cast := Cast.new()                    # their shadows, and after them those of the friends (`Roam`)
 
 
 func setup(m: Mountain) -> void:
 	_mountain = m
 	_rng.seed = 21
-	cast.setup(MANY + Roam.FRIENDS)
-	add_child(cast)
 	for p: Dictionary in m.info.pistes:
 		var far := PackedFloat32Array([0.0])
 		for i in p.line.size() - 1:
@@ -45,6 +42,7 @@ func setup(m: Mountain) -> void:
 		o.node.mesh = Crowd.person(i, true)
 		o.node.material_override = paint
 		o.node.visible = false
+		o.node.layers |= Figure.LAYER    # their shadow
 		add_child(o.node)
 		o.lane = i % OldLines.ACROSS
 		o.pace = _rng.randf_range(5.5, 12.0)
@@ -93,7 +91,6 @@ func tick(dt: float, me: Vector3) -> void:
 		if o.s > o.ends[-1] - 12.0:
 			o.run = {}
 			o.node.visible = false
-			cast.put(i, Vector3.ZERO, 0.0, 0.0)
 			continue
 		var a := Vector2(o.run.line[o.at][0], o.run.line[o.at][1])
 		var b := Vector2(o.run.line[o.at + 1][0], o.run.line[o.at + 1][1])
@@ -106,7 +103,6 @@ func tick(dt: float, me: Vector3) -> void:
 			if i == _turn:
 				o.run = {}
 			o.node.visible = false
-			cast.put(i, Vector3.ZERO, 0.0, 0.0)
 			continue
 		if off.length_squared() < 100.0:         # make room
 			o.away -= signf(off.dot(side)) * 4.0 * dt
@@ -125,4 +121,3 @@ func tick(dt: float, me: Vector3) -> void:
 		var t := Basis(up.cross(f), up, f) * Basis(Vector3.BACK, -o.lean)
 		o.node.transform = Transform3D(t, Vector3(p.x, _mountain.height(p.x, p.y) if off.length_squared() < 10000.0 else q.y, p.y))
 		o.node.visible = true
-		cast.put(i, o.node.position, o.yaw)

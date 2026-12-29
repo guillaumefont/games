@@ -55,8 +55,9 @@ What Guillaume asked for, mostly on a voice call:
   (`sun.bin` at 1 m everywhere; `sun_fine.bin` and `sun_where.bin` at 0.5 m in squares of 32 m along the runs and round the buildings,
   Guillaume, 2026-12-29: "précalculés à 50cm puis amélioration incrémentale") and `tools/mountain/trees.py` (`tree_light.bin`: sun, sky and snow on each corner of a tree, whichever
   way it is turned; `tree_stand.bin`: sun at the foot and the top of each tree, open sky round it). Run `tools/buildings.gd` under xvfb with
-  opengl3: headless, MultiMeshes (the people standing about) have no places. Chairs and the other riders: `Cast` lays a cut-out of the
-  chair on the snow, for lifts within 150 m; no shadow pass.
+  opengl3: headless, MultiMeshes (the people standing about) have no places. Whatever moves (riders,
+  the others, chairs) is on `Figure.LAYER`: one picture from the sun, 80 m across, that the snow shader looks into. Cut-outs laid on
+  the snow as meshes of their own never showed on Guillaume's phone (builds 1043 to 1048), though they did here.
 - **Shadows get finer as they ride** (`Shades`, same day: "sur une tâche de fond"): a thread works out squares of 16 m at 10 cm round
   the rider, from the trees' shapes, `hills.bin` and `built.bin` (both written by `shadows.py`); they fade in over the 50 cm bake. The
   main thread only hands over one finished square a frame. No threads on the web: it keeps the bake.
@@ -67,7 +68,7 @@ What Guillaume asked for, mostly on a voice call:
   `sun.bin` (1 m) holds the shadows of hills, trees and houses, `light.bin` what slopes throw back onto each other (`all_light`, three
   bounces; times 4, `GLOW` in `snow.gd`) and the open sky. **The sun itself casts no shadow at run time** (Guillaume, 2026-12-28,
   at 30 fps: "remove cloud shadows, bake landscape shadows", "we can do without the lift shadows as well"): with a shadow on, the phones'
-  renderer draws all the snow a second time. The rider's own is a small picture of them from the sun (`figure.gd`), and `RiderBody.shine`
+  renderer draws all the snow a second time. What moves is in a small picture from the sun (`figure.gd`), and `RiderBody.shine`
   puts the rider in the shade. The sun stands still; `Scenery.day` only changes its colour, and that of the light thrown back.
 - **Snow and trees work out their own light** (`Scenery.SUMS`, `Scenery.shine`), unshaded: the sky's light and the sun's are added as the
   screen shows them, as the old shadow pass did, so the colours stayed. `Snow` is one shader cut four ways (`FINE, EDGE, MIDDLE, DISTANT`):

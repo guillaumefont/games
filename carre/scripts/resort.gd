@@ -25,7 +25,7 @@ class Lift:
 	var peopled := true
 	var moving: Array[ShaderMaterial] = []      # its chairs and people: the shader takes them along
 
-	var shadows: Array[MultiMeshInstance3D] = []
+
 
 	func wide() -> float:             # half the way between the two cables
 		return 1.7 if drag else 2.6
@@ -167,9 +167,9 @@ func _lift(d: Dictionary, chair: Mesh) -> void:
 		for k in 3:
 			_going(l, Crowd.person(k, true), snow, (k * 2.0 + 1.0) * gap, gap, 6)
 	else:
-		_going(l, chair, up, 0.0, gap, 1, 160.0, 0.0, PLAIN, true)
+		_going(l, chair, up, 0.0, gap, 1, 160.0, 0.0, PLAIN)
 		_going(l, _plain_chair(), up, 0.0, gap, 1, 480.0, PLAIN, 2600.0)
-		_going(l, chair, back, 0.0, gap, 1, 160.0, 0.0, PLAIN, true)
+		_going(l, chair, back, 0.0, gap, 1, 160.0, 0.0, PLAIN)
 		_going(l, _plain_chair(), back, 0.0, gap, 1, 480.0, PLAIN, 2600.0)
 		for k in 4:                                  # and people on some of the chairs
 			_going(l, Crowd.seated(k), up, (k * 2.0 + 1.0) * gap, gap, 9)
@@ -471,7 +471,7 @@ static var _going_shader: Shader
 
 ## Things that go along `path` (m -> place) for ever, `step` gaps apart. Their places are given once, for `step`
 ## times as many as are seen, and the shader moves each on to the next: nothing is sent to the graphics card but the time.
-func _going(l: Lift, mesh: Mesh, path: Callable, from: float, gap: float, step: int, piece := 320.0, near := 0.0, far := 420.0, shadow := false) -> void:
+func _going(l: Lift, mesh: Mesh, path: Callable, from: float, gap: float, step: int, piece := 320.0, near := 0.0, far := 420.0) -> void:
 	if _going_shader == null:
 		_going_shader = Shader.new()
 		_going_shader.code = GOING
@@ -492,7 +492,6 @@ func _going(l: Lift, mesh: Mesh, path: Callable, from: float, gap: float, step: 
 		mat.set_meta("part", part)
 		mat.set_meta("parts", step)
 		var nodes := []
-		var thrown: ShaderMaterial = null
 		for k: int in pieces:
 			var places: Array = pieces[k]
 			var mm := MultiMesh.new()
@@ -518,10 +517,10 @@ func _going(l: Lift, mesh: Mesh, path: Callable, from: float, gap: float, step: 
 			mi.visibility_range_begin = near
 			mi.visibility_range_end = far
 			mi.visible = part == 0
+			if near == 0.0:
+				mi.layers |= Figure.LAYER    # its shadow (Guillaume, 2026-12-28: "it's a bit weird without it")
 			add_child(mi)
 			nodes.append(mi)
-			if shadow:
-				thrown = _shadows(l, mesh, mi, thrown)
 		mat.set_meta("nodes", nodes)
 		l.moving.append(mat)
 
@@ -536,46 +535,6 @@ static func _plain_chair() -> ArrayMesh:
 	return st.commit()
 
 
-## The chairs' shadows on the snow (Guillaume, 2026-12-28: "it's a bit weird without it"), without the sun casting any: a
-## flat cut-out of a chair as the sun sees it goes along with each one, laid on the snow where the sun's ray through the
-## chair comes down. The shader finds that place and darkens what is there. Only for lifts close by.
-var casts: Array[ShaderMaterial] = []
-
-
-const CUT := 4.8                       # m the picture of a chair is wide
-
-
-## Lays one under every chair of `l`: `from` is what draws the chairs themselves.
-func _shadows(l: Lift, chair: Mesh, from: MultiMeshInstance3D, mat: ShaderMaterial) -> ShaderMaterial:
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_custom_data = true
-	var sheet := PlaneMesh.new()             # folded a little, to follow the snow
-	sheet.size = Vector2.ONE * CUT
-	sheet.subdivide_width = 3
-	sheet.subdivide_depth = 4
-	mm.mesh = sheet
-	mm.instance_count = from.multimesh.instance_count
-	for i in mm.instance_count:
-		mm.set_instance_transform(i, from.multimesh.get_instance_transform(i))
-		mm.set_instance_custom_data(i, from.multimesh.get_instance_custom_data(i))
-	if mat == null:
-		mat = Cast.paint("CHAIR", CUT * 0.4)
-		mat.set_shader_parameter("gap", l.gap())
-		mat.set_shader_parameter("cut_out", Cast.picture([[chair, from.multimesh.get_instance_transform(0).basis.z]], CUT, 0.9))
-		casts.append(mat)
-	var mi := MultiMeshInstance3D.new()
-	mi.multimesh = mm
-	mi.material_override = mat
-	mi.custom_aabb = from.custom_aabb.grow(40.0)
-	mi.visibility_range_end = 270.0
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.visible = false
-	add_child(mi)
-	l.shadows.append(mi)
-	return mat
-
-
 func tick(dt: float, eye: Vector3) -> void:
 	for l in lifts:
 		l.gone += l.pace * dt
@@ -583,10 +542,6 @@ func tick(dt: float, eye: Vector3) -> void:
 		var off := eye.distance_to(l.bottom + ab * clampf((eye - l.bottom).dot(ab) / ab.length_squared(), 0.0, 1.0))
 		# from far off nobody makes out the people on it
 		var peopled := off < 330.0
-		for s in l.shadows:
-			s.visible = off < 150.0
-			if s.visible:
-				(s.material_override as ShaderMaterial).set_shader_parameter("along", fposmod(l.gone, l.gap()))
 		if off > 700.0 and not l.peopled:
 			continue                         # nobody sees those step
 		l.peopled = peopled

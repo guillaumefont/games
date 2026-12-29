@@ -48,7 +48,7 @@ uniform highp vec4 near;            // the fine mesh's corner and size
 uniform float span;
 uniform float cell;
 uniform float track_span;
-uniform sampler2D figure : filter_linear, repeat_disable;     // the rider as the sun sees them: their shadow
+uniform sampler2D figure : filter_linear, repeat_disable;     // whoever moves, as the sun sees them: their shadows
 uniform highp vec3 figure_at;
 uniform vec3 figure_x;
 uniform vec3 figure_y;
@@ -283,11 +283,15 @@ void fragment() {
 	}
 #endif
 	sunny *= (1.0 - 0.45 * rock * smoothstep(0.1, -0.25, r2.y + r1.y));
-#ifdef FINE
+#ifndef DISTANT
 	highp vec3 from = at - figure_at;
 	vec2 fuv = vec2(dot(from, figure_x), -dot(from, figure_y)) + 0.5;
-	if (max(abs(fuv.x - 0.5), abs(fuv.y - 0.5)) < 0.49) {
-		sunny *= 1.0 - 0.92 * texture(figure, fuv).a;
+	float rim_ = max(abs(fuv.x - 0.5), abs(fuv.y - 0.5));
+	if (rim_ < 0.495) {
+		vec2 o = vec2(0.9, 0.35) / FIGURE_DOTS;       // four dots, turned a little: no steps along its edges
+		float who = textureLod(figure, fuv + o, 0.0).a + textureLod(figure, fuv - o, 0.0).a
+				+ textureLod(figure, fuv + vec2(-o.y, o.x), 0.0).a + textureLod(figure, fuv + vec2(o.y, -o.x), 0.0).a;
+		sunny *= 1.0 - 0.23 * who * smoothstep(0.495, 0.44, rim_);
 	}
 #endif
 	// the sky lights what leans back to it more than what faces the slope opposite
@@ -335,7 +339,7 @@ var mats: Array[ShaderMaterial] = []
 var _worn: Array[int] = []             # which of them each block in the pool has on
 var _hole := Rect2()
 var shades: Shades                     # the trees' shadows, finer
-var figure: Figure                     # the rider's shadow
+var figure: Figure                     # the shadows of whoever moves
 var _near: MeshInstance3D
 var _dents: Image                      # the map, with a rim that repeats the other side
 var _tex: Texture2DArray
@@ -363,7 +367,7 @@ func setup(m: Mountain) -> void:
 	_tex = Texture2DArray.new()
 	_tex.create_from_images(blank)
 	_stale.resize(TILES * TILES)
-	var code := SHADER.replace("LIGHT_SUMS", Scenery.SUMS).replace("GLOW", "0.8").replace("REACH", "%.1f" % REACH).replace("TILE_DOTS", "%.1f" % TILE).replace("TILES", "%.1f" % TILES).replace("TRACK_ZERO", "%.3f" % Trail.ZERO)
+	var code := SHADER.replace("LIGHT_SUMS", Scenery.SUMS).replace("GLOW", "0.8").replace("REACH", "%.1f" % REACH).replace("TILE_DOTS", "%.1f" % TILE).replace("TILES", "%.1f" % TILES).replace("TRACK_ZERO", "%.3f" % Trail.ZERO).replace("FIGURE_DOTS", "%.1f" % Figure.DOTS)
 	var lit := m.light_map
 	lit.generate_mipmaps()
 	var shade := m.sun_map.duplicate() as Image
@@ -846,12 +850,6 @@ func _trench(a: Vector2, b: Vector2, r: Rider, ends := false) -> void:
 	_dirty = true
 
 
-## For what lies on the snow (`Cast`): its shape, and where it is in the shade already.
-func lend(mat: ShaderMaterial) -> void:
-	for n: String in ["hmap", "sun_map", "m_origin", "m_size", "m_low"]:
-		mat.set_shader_parameter(n, mats[0].get_shader_parameter(n))
-
-
 ## Once per drawn frame.
 func draw(at: Vector3, dt := 0.016) -> void:
 	shades.follow(Vector2(at.x, at.z), ahead, dt)
@@ -863,7 +861,9 @@ func draw(at: Vector3, dt := 0.016) -> void:
 		m.set_shader_parameter("near", rect)
 		m.set_shader_parameter("shades_at", Vector2(shades._mid))
 		m.set_shader_parameter("rider", Vector2(at.x, at.z))
-	figure.follow(at, mats[FINE])
+	var on := at + Vector3(ahead.x, 0, ahead.y) * Figure.AHEAD
+	on.y = mountain.quick(on.x, on.z).y
+	figure.follow(on, mats.slice(FINE, DISTANT))
 	var hole := Rect2(rect.x, rect.y, rect.z, rect.w)
 	if hole != _hole:
 		_hole = hole

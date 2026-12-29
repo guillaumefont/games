@@ -49,8 +49,6 @@ func _ready() -> void:
 	resort = Resort.new()
 	add_child(resort)
 	resort.setup(mountain)
-	for mat in resort.casts:
-		snow.lend(mat)
 	powder = Powder.new()
 	add_child(powder)
 	sfx = Sfx.new()

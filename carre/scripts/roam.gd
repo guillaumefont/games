@@ -106,6 +106,7 @@ func setup(g: Game) -> void:
 	_own.mesh = Resort._chair()
 	_own.material_override = Resort._painted()
 	_own.visible = false
+	_own.layers |= Figure.LAYER
 	add_child(_own)
 	rider = Rider.new(mountain)
 	body = RiderBody.new()
@@ -137,7 +138,6 @@ func setup(g: Game) -> void:
 	rider.rails = rails
 	add_child(traffic)
 	traffic.setup(mountain)
-	game.snow.lend(traffic.cast.paint_)
 	add_child(cutout)
 	cutout.setup(mountain)
 	hud = RoamHud.new()
@@ -846,8 +846,6 @@ func draw_frame(dt: float) -> void:
 		b.visible = state == RIDE and f.pos.distance_to(rider.pos) < 260.0
 		if b.visible:
 			b.pose(f, _friend_from[i].lerp(f.pos, k) - f.normal() * (0.0 if f.air else f.sunk), 0.0)
-		# close to the player the friends are in the same picture as they are (`Figure`)
-		traffic.cast.put(Traffic.MANY + i, f.pos, PI - f.dir, smoothstep(8.5, 10.0, f.pos.distance_to(rider.pos)) if b.visible else 0.0)
 	match state:
 		RIDE:
 			_camera(at, dt)
@@ -869,7 +867,7 @@ func draw_frame(dt: float) -> void:
 		if off > 0.0 and fwd.cross(to).length() > 0.001:
 			game.cam.global_basis = Basis(fwd.cross(to).normalized(), off) * game.cam.global_basis
 	game.snow.ahead = Vector2(sin(_yaw), -cos(_yaw))
-	game.snow.figure.on = state == RIDE or (state == LIFT and _boarding in [GLIDE, OFF])
+	game.snow.figure.on = state != MAP
 	game.snow.draw(at, dt)
 	game.snow.look(game.cam)
 	game.woods.look(game.cam.global_position)
@@ -893,7 +891,7 @@ func _pass_time(dt: float) -> void:
 	var now := [game.scenery.hour, snappedf(game.scenery.air.fog_density, 0.000002)]
 	if now != _shone:                       # the hour's light changes slowly: no need to send it every frame
 		_shone = now
-		for m: ShaderMaterial in game.snow.mats + game.woods.mats + [resort.gloss] + resort.casts + [traffic.cast.paint_]:
+		for m: ShaderMaterial in game.snow.mats + game.woods.mats + [resort.gloss]:
 			game.scenery.shine(m)
 	_sunny = lerpf(_sunny, lit, 1.0 - exp(-6.0 * dt))
 	body.shine(_sunny)
