@@ -71,8 +71,10 @@ var _lift_t := 0.0                    # since the step of the ride under way beg
 var _shone := []                        # the light the shaders have been told of
 var _boarding := GLIDE
 var _seats: Mesh
+var _bar: ArrayMesh
 var _cabins: Mesh
 var _waiting: Challenges.One           # the cross whose others stand at the gate, or race down it
+var _own_bar := ShaderMaterial.new()   # a drag lift's, its rope as long as it has to be
 var _own := MeshInstance3D.new()       # the chair they sit on: the others are gone before the very end of the cable
 var _chair := 0                       # which one it is: gaps ahead of the cable's mark
 var _path := []                       # gliding in and out: [from, to, tangent, tangent], in x and z
@@ -109,6 +111,9 @@ func setup(g: Game) -> void:
 	resort = g.resort
 	_seats = Resort._chair()
 	_cabins = Resort._cabin()
+	_bar = Resort.tow_bar()
+	_own_bar.shader = Resort._going_shader
+	_own_bar.set_shader_parameter("gap", 1.0)
 	_own.mesh = _seats
 	_own.material_override = Resort._painted()
 	_own.visible = false
@@ -561,14 +566,15 @@ func board(l: Resort.Lift) -> void:
 	offered = null
 	wanted = null
 	_lift = l
-	_own.mesh = _cabins if l.cabin else _seats
-	_own.material_override = resort.gloss
+	_own.mesh = _bar if l.drag else (_cabins if l.cabin else _seats)
+	_own.material_override = _own_bar if l.drag else resort.gloss
+	_own.custom_aabb = AABB(Vector3(-1, -12, -6), Vector3(2, 13, 8)) if l.drag else AABB()      # the shader draws it out
 	_boarding = GLIDE
 	_lift_t = 0.0
 	if rider.air:
 		rider.air = false
 		rider._level()
-	var to := resort.foot(l)
+	var to := resort.foot(l) if not l.drag else resort.on_tow(l, Resort.LOAD, _beside())
 	var at := Vector2(rider.pos.x, rider.pos.z)
 	_glide(at, Vector2(sin(rider.dir), -cos(rider.dir)), Vector2(to.x, to.z), Vector2(l.way().x, l.way().z), rider.speed, 0.9)
 	var soon := _path_s + 0.5
@@ -717,10 +723,28 @@ func arrive(l: Resort.Lift) -> void:
 
 ## Where the seat hangs now: the rider's place on it, up at the cable; for a drag lift, on the snow behind the bar.
 func _seat() -> Vector3:
-	var p := _lift.at(clampf(_chair_at() - (Resort.TOW if _lift.drag else 0.0), 0.0, _lift.length)) + _lift.across * _lift.wide()
 	if _lift.drag:
-		return mountain.on(p.x, p.z)
+		return resort.on_tow(_lift, _chair_at(), _beside())
+	var p := _lift.at(clampf(_chair_at(), 0.0, _lift.length)) + _lift.across * _lift.wide()
 	return p + _lift.across * (0.0 if _lift.cabin else 0.76)           # by the side bar, on the side the camera is on
+
+
+## Which side of a drag lift's pole they stand on: a snowboarder with their chest to it.
+func _beside() -> float:
+	return -Resort.ASIDE if game.kit == Rider.BOARD and game.goofy == rider.switched else Resort.ASIDE
+
+
+## The drag lift's bar behind their thighs, its pole up past them to the cable, and a hand on it.
+func _hold_bar(at: Vector3) -> void:
+	var way := _lift.way()
+	var top := _lift.at(_chair_at()) + _lift.across * _lift.wide()
+	var n := rider.normal()                              # they stand square to the snow, however steep it is
+	var on := (way - n * way.dot(n)).normalized()
+	var foot := at + n * Resort.BAR - on * (0.02 if game.kit == Rider.BOARD else 0.28) - on.cross(n) * _beside()
+	var to := foot - top
+	_own_bar.set_shader_parameter("towed", 1.0)
+	_own_bar.set_shader_parameter("own", Vector3(-to.dot(_lift.across), to.y, to.dot(way)))
+	body.grip = Geometry3D.get_closest_point_to_segment(at + n * 1.2 + on * 0.25, foot, top)      # chest high
 
 
 ## The camera goes over from how it looks now to how it is about to.
@@ -941,6 +965,7 @@ func draw_frame(dt: float) -> void:
 			at = _seat()
 			var way := _lift.way()
 			rider.put(at, atan2(way.x, -way.z), _lift.pace)
+			_hold_bar(at)
 			body.pose(rider, rider.pos, dt)
 			game.snow.press(rider)
 		else:
@@ -948,7 +973,7 @@ func draw_frame(dt: float) -> void:
 			body.visible = not _lift.cabin        # its glass lets nobody see in
 			body.sit(at - Vector3(0, 2.66, 0), _lift.way(), dt)
 			rider.pos = Vector3(at.x, at.y - 3.12, at.z)
-	_own.visible = state == LIFT and not _lift.drag and _boarding in [UP, RISE]
+	_own.visible = state == LIFT and _boarding in [UP, RISE]
 	resort.without = Vector3(0, -9999, 0)
 	if _own.visible:
 		var way := _lift.way()

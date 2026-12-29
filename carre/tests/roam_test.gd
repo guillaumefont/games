@@ -334,6 +334,26 @@ func _air() -> void:
 		check(ends[0][0].distance_to(ends[1][0]) < 0.01, "a thumb to the side in the air does not bend the flight")
 		check(ends[0][1] == 0.0 and not ends[0][2], "hands off, no spin")
 		check(absf(ends[2][1]) == 1.0 and ends[2][2] and ends[2][3] == 0.0, "a thumb put down to the side: half a turn, landed switch (%s)" % str(ends[2]))
+	# the same on skis: backwards for a moment, then round to look ahead, and never backwards after a fall
+	for falls: bool in [false, true]:
+		var r := Rider.new(m)
+		r.kit = Rider.SKIS
+		r.put(Vector3(park[0][0], 0, park[0][1]), atan2(down.x, -down.y), 14.0)
+		var back := 0.0
+		var was := -1.0
+		while r.time < 14.0 and (was < 0.0 or r.time < was + 5.0):
+			r.twist = 1.0 if r.air and was < 0.0 and not _far_enough(r.spin, r.spin_v, PI) else 0.0
+			r.step(DT, 0.0, was < 0.0 and _at_lip(r, m.info.park.jumps[0], park))
+			if r.landed_air > 0.5 and was < 0.0:
+				was = r.time
+				back = absf(angle_difference(r.heading() - r.slip, r.dir))
+				if falls:
+					r._crash("landing")
+			elif was > 0.0 and r.air:
+				break
+			if was > 0.0 and r.time > was + (4.0 if falls else 1.8):
+				break
+		check(back > 3.0 and absf(angle_difference(r.heading() - r.slip, r.dir)) < 0.2 and not r.switched, "half a turn on skis%s: backwards, and %.1f s later looking ahead again (%.2f rad off)" % [", and a fall" if falls else "", r.time - was, absf(angle_difference(r.heading() - r.slip, r.dir))])
 
 
 	# a lifted thumb on plain snow, and at a kicker
@@ -868,6 +888,7 @@ func _game() -> void:
 		var jump := 0.0
 		var unseen := 0.0
 		var where := []
+		var hand := [0.0, 0.0]                       # on a drag lift: off its pole, and the bar off their thighs
 		var was := ro.body.global_position
 		t = 0.0
 		while t < 40.0 and ro.state == Roam.LIFT:
@@ -880,6 +901,12 @@ func _game() -> void:
 				on_ = ro._boarding
 			elif not dark:
 				jump = maxf(jump, ro.body.global_position.distance_to(was))
+			if l.drag and ro.state == Roam.LIFT and ro._boarding == Roam.UP and ro._lift_t > 0.5 and not dark:
+				var to: Vector3 = ro._own_bar.get_shader_parameter("own")
+				var bar := ro._own.global_transform * to
+				var fist := ro.body.joint("hand_f")
+				hand[0] = maxf(hand[0], fist.distance_to(Geometry3D.get_closest_point_to_segment(fist, bar, ro._own.global_position)))
+				hand[1] = maxf(hand[1], bar.distance_to((ro.body.joint("thigh_f") + ro.body.joint("shin_f")) * 0.5))
 			var mid := ro.body.global_position + Vector3(0, 1, 0)
 			var shown := g.cam.unproject_position(mid) / g.cam.get_viewport().get_visible_rect().size
 			if ro.state == Roam.LIFT and not dark and (g.cam.is_position_behind(mid) or not Rect2(0, 0, 1, 1).has_point(shown)):
@@ -889,6 +916,8 @@ func _game() -> void:
 			was = ro.body.global_position
 		check(steps == [Roam.GLIDE, Roam.UP, Roam.RISE, Roam.OFF], "%s: in at %d km/h, out on the chair, and off again (%.0f s)" % [l.name, roundi(fast * 3.6), t])
 		check(jump < 1.0, "without a jump on the way (%.2f m between two pictures at most)" % jump)
+		if l.drag:
+			check(ro._own_bar.get_shader_parameter("own") != null and hand[0] < 0.2 and hand[1] < 0.75, "a hand on its pole (%.2f m off), the bar behind them (%.2f m)" % hand)
 		check(unseen < 0.1, "and never out of the picture (%.1f s, in %s)" % [unseen, where])
 		var r := ro.rider
 		var here := Vector2(r.pos.x, r.pos.z)

@@ -116,7 +116,9 @@ var flip_v := 0.0
 var tumble := 0.0                     # what the thumb asks of those
 var thrown := false                   # this air came off a lip or a drop, not off flat snow
 var skated := 0.0                     # the side of a push along the flat, in the step it is made
-var switched := false                 # riding the other foot first, after half a turn
+var switched := false                 # riding the other foot first, after half a turn; on skis backwards, for a moment
+var _round := 0.0                     # on skis: how far they are still turned round (rad), and for how long they stay so (s)
+var _backwards := 0.0
 var takeoff := Vector3.ZERO
 var hit := ""                         # what the last fall was: "tree", "net", "wall", "landing", "snow"
 var brushed := 0.0                    # went through a tree's branches
@@ -195,6 +197,9 @@ func put(at: Vector3, way: float, v: float) -> void:
 	down = 0.0
 	rolling = false
 	shed = false
+	_round = 0.0
+	if kit != BOARD:
+		switched = false
 	_level()
 	rail = null
 	net = []
@@ -206,7 +211,26 @@ func put(at: Vector3, way: float, v: float) -> void:
 
 
 func heading() -> float:
-	return dir + slip + spin + wag() + (PI if kit != BOARD and switched else 0.0)      # skis go backwards too
+	return dir + slip + spin + wag() + _round
+
+
+## Landed the other way round. On skis they ride backwards for a moment and then swing round to look ahead (Guillaume,
+## 2026-12-29, of a skier who had gone backwards ever since a half turn: "What's happening").
+func _other_way() -> void:
+	switched = not switched
+	if kit != BOARD:
+		_round = wrapf(_round + (PI - 0.001) * (-1.0 if landed_spin > 0.0 else 1.0), -PI, PI)
+		switched = absf(_round) > PI * 0.5
+		_backwards = 0.45
+
+
+func _face_ahead(dt: float) -> void:
+	if _round == 0.0 or air and _backwards > 0.0 or rail or down > 0.0:
+		return
+	_backwards -= dt
+	if _backwards <= 0.0:
+		_round = move_toward(_round, 0.0, dt * clampf(absf(_round) * 7.0, 0.6, 6.0))
+		switched = absf(_round) > PI * 0.5
 
 
 ## The board swung off its way by the legs, to push along the flat (rad).
@@ -241,6 +265,7 @@ func lip() -> float:
 
 func step(dt: float, steer: float, pop := false, down_ := 0.0) -> void:
 	press = down_
+	_face_ahead(dt)
 	landed = 0.0
 	released = 0.0
 	popped = 0.0
@@ -382,7 +407,7 @@ func _mount(r: Rails.One) -> void:
 		landed_far = Vector2(pos.x - takeoff.x, pos.z - takeoff.z).length()
 		landed_drop = maxf(takeoff.y - pos.y, 0.0)
 		if int(landed_spin) % 2 != 0:
-			switched = not switched
+			_other_way()
 		landed = 2.0
 	else:
 		popped = 0.6
@@ -591,7 +616,7 @@ func _touch() -> void:
 	load = 1.0 + landed * 0.15
 	_level()
 	if halves % 2 != 0:
-		switched = not switched
+		_other_way()
 	if landed > HARD + SOFT * snow.g + 1.5 * press + (READY if _reach > 0.0 else 0.0) or off > 1.0 or snow.r > 0.7 and landed > 5.0:
 		_crash("landing")
 		slip = askew
@@ -767,6 +792,9 @@ func rise() -> void:
 	rolling = false
 	hop = 0.0
 	slip = 0.0
+	_round = 0.0                          # on skis they never get up backwards
+	if kit != BOARD:
+		switched = false
 	var fall := Vector2(_normal.x, _normal.z)
 	if fall.length() > 0.05:
 		dir = atan2(fall.x, -fall.y) + (0.9 if wrapf(dir - atan2(fall.x, -fall.y), -PI, PI) > 0.0 else -0.9)

@@ -164,6 +164,9 @@ var _rising := 1.0            # 0 lying .. 1 on their feet again
 var _lay := Transform3D.IDENTITY      # how they lay, against the place they are at
 var _lay_bones: Array[Transform3D] = []
 var _over := 0.0             # and how far over they were (rad)
+var grip := Vector3.INF       # the drag lift's pole, where a hand holds it: for the next `pose`
+var _held := Vector3.INF      # the same, in the rig
+var _pace := 0.0              # 0 slow .. 1 fast: how wide and low they ride
 var _seated := false          # on a chair
 var _t := 0.0
 
@@ -478,7 +481,11 @@ func pose(r: Rider, at: Vector3, dt: float) -> void:
 	if hold and _grab == 0.0:
 		_heel = not _heel
 	_grab = move_toward(_grab, 1.0 if hold else 0.0, dt * (3.6 if hold else 5.0))
-	var want_c := 0.52 + clampf(r.speed / 28.0, 0.0, 1.0) * 0.2 + clampf(r.load - 1.0, -0.6, 1.0) * 0.22 - r.released * 0.4
+	# tall and easy when slow, lower and wider with the speed (Guillaume, 2026-12-29: "At low speed it's skis should be together
+	# and going apart as the speed increases. Same with the surfer position from standing up to crouching a bit")
+	var fast := smoothstep(0.90, 0.62, n.y) if grip.is_finite() else smoothstep(2.0, 17.0, r.speed)
+	_pace = lerpf(_pace, fast, 1.0 - exp(-4.0 * dt))
+	var want_c := lerpf(-0.12, 0.56, fast) + clampf((r.speed - 15.0) / 15.0, 0.0, 1.0) * 0.16 + clampf(r.load - 1.0, -0.6, 1.0) * 0.22 - r.released * 0.4
 	want_c += r.press * 0.35
 	# pushing along: low while the board comes through under them, tall at the end of each swing
 	want_c += _work * (0.62 * (1.0 - minf(r.sway * r.sway * 1.3, 1.0)) - 0.34)
@@ -490,7 +497,7 @@ func pose(r: Rider, at: Vector3, dt: float) -> void:
 			want_c = 0.2 + 0.4 * r.press
 		if absf(r.flip_v) > 3.0:
 			want_c = 1.0                                    # tucked up small to come round
-	want_c = clampf(want_c + _squash * 0.6, 0.0, 1.1)
+	want_c = clampf(want_c + _squash * 0.6, -0.12, 1.1)
 	_crouch = lerpf(_crouch, want_c, 1.0 - exp(-(16.0 if _squash > 0.0 or _spring > 0.0 or _work > 0.1 else 7.0) * dt))
 	if r.falls != _falls:
 		_falls = r.falls
@@ -524,6 +531,8 @@ func pose(r: Rider, at: Vector3, dt: float) -> void:
 		var k := smoothstep(0.0, 1.0, _rising)
 		global_transform = Transform3D(_lay.basis, at + _lay.origin).interpolate_with(global_transform * _rig.transform, k)
 		_rig.transform = Transform3D.IDENTITY
+	_held = _bones.to_local(grip) if grip.is_finite() else Vector3.INF
+	grip = Vector3.INF
 	if dt <= 0.0 and _posed == goofy:                # only moved on between two steps: the same pose
 		return
 	_posed = goofy
@@ -678,15 +687,30 @@ func sit(seat_: Vector3, way: Vector3, dt: float) -> void:
 func _joints(busy := 0.0) -> void:
 	if kit != Rider.BOARD:
 		_sides.scale.x = 1.0
-		var on := on_skis(_crouch, _lean, _tuck * (1.0 - _soar), _t, busy, _twist, _work, _soar)
+		var on := on_skis(_crouch, _lean, _tuck * (1.0 - _soar), _t, busy, _twist, _work, _soar, maxf(_pace, maxf(_tuck, _work)))
+		_on_bar(on)
 		for i in BONES.size():
 			_bones.set_bone_pose(i, on[BONES[i]])
 		_with(on)
 		return
 	_sides.scale.x = -1.0 if goofy else 1.0
 	var j := joints(_crouch, -_lean if goofy else _lean, _tuck, _t, busy, smoothstep(0.0, 1.0, _grab) * (-1.0 if _heel else 1.0), -_twist if goofy else _twist, _work)
+	_on_bar(j)
 	for i in BONES.size():
 		_bones.set_bone_pose(i, j[BONES[i]])
+
+
+## The front hand (on skis the left one) on a drag lift's pole, both ski poles in the other.
+func _on_bar(j: Dictionary) -> void:
+	if not _held.is_finite():
+		return
+	var shoulder: Vector3 = j.upper_f.origin
+	var hand := shoulder + (_held - shoulder).limit_length(UPPER_ARM + FOREARM - 0.01)
+	var back := Vector3(0.5, -0.8, -0.4)
+	var elbow := _ik(shoulder, hand, UPPER_ARM, FOREARM, back)
+	j.upper_f = _limb(shoulder, elbow, -back)
+	j.fore_f = _limb(elbow, hand, -back)
+	j.hand_f = Transform3D(j.fore_f.basis, hand)
 
 
 ## Skis under the boots, poles in the hands.
@@ -696,8 +720,8 @@ func _with(j: Dictionary) -> void:
 	for i in 2:
 		var foot: Transform3D = j[["foot_f", "foot_b"][i]]
 		_worn[i] = foot * Transform3D(Basis.IDENTITY, Vector3(0, -ANKLE_Y, 0))
-		var hand: Transform3D = j[["hand_f", "hand_b"][i]]
-		var up: Vector3 = -(j[["pole_f", "pole_b"][i]] as Vector3).normalized()
+		var hand: Transform3D = j[["hand_b" if _held.is_finite() else "hand_f", "hand_b"][i]]
+		var up: Vector3 = -(j["pole_b" if _held.is_finite() else ["pole_f", "pole_b"][i]] as Vector3).normalized()
 		var x := up.cross(Vector3.BACK).normalized()
 		_worn[i + 2] = Transform3D(Basis(x, up, x.cross(up)), hand.origin)
 		if _lost.is_empty():
@@ -776,7 +800,7 @@ static func joints(crouch: float, lean: float, tuck: float, t := 0.0, busy := 0.
 ## the inner leg bent and a little ahead, the chest more upright than the legs. On the flat (`work`) they skate: the body
 ## goes from ski to ski (`away`, -1 left .. 1 right) and the other one pushes off, turned out. Under the wing (`soar`) the
 ## legs hang and the hands are up at its lines.
-static func on_skis(crouch: float, lean: float, tuck: float, t: float, busy: float, away: float, work: float, soar: float) -> Dictionary:
+static func on_skis(crouch: float, lean: float, tuck: float, t: float, busy: float, away: float, work: float, soar: float, wide := 1.0) -> Dictionary:
 	var j := {}
 	var names := ["f", "b"]
 	var tip := clampf(lean, -1.0, 1.0)
@@ -784,12 +808,12 @@ static func on_skis(crouch: float, lean: float, tuck: float, t: float, busy: flo
 	var sway := (sin(t * 5.3) + 0.6 * sin(t * 8.9 + 1.0)) * busy
 	var pelvis := Vector3(0.05 * tip - 0.13 * away, 0.95 - 0.34 * crouch - 0.05 * far, -0.05 - 0.17 * crouch)
 	pelvis = pelvis.lerp(Vector3(0, 0.84, -0.10), soar)
-	var pb := Basis.from_euler(Vector3(0.15 + 0.25 * crouch, 0.12 * tip, 0))
+	var pb := Basis.from_euler(Vector3(lerpf(0.04, 0.15, wide) + 0.25 * crouch, 0.12 * tip, 0))
 	j.pelvis = Transform3D(pb, pelvis)
 	for i in 2:
 		var o := 1.0 if i == 0 else -1.0
 		var push := clampf(-o * away, 0.0, 1.0)
-		var x := o * (0.13 + 0.05 * far + 0.36 * push)
+		var x := o * (lerpf(0.07, 0.15, wide) + 0.05 * far + 0.36 * push)
 		var up := 0.0 if soar > 0.0 else clampf(-x * tan(tip), -0.24, 0.24)
 		var foot := Vector3(x, ANKLE_Y + up, 0.07 * tip * -o - 0.22 * push)
 		foot += Vector3(-o * 0.02, 0.16, 0.02) * tuck
@@ -801,7 +825,7 @@ static func on_skis(crouch: float, lean: float, tuck: float, t: float, busy: flo
 		j["thigh_" + names[i]] = _limb(hip, knee, out)
 		j["shin_" + names[i]] = _limb(knee, foot, out)
 		j["foot_" + names[i]] = Transform3D(turned, foot)
-	var bend := 0.30 + 0.62 * crouch + 0.012 * sway + 0.16 * work
+	var bend := lerpf(0.10, 0.30, wide) + 0.62 * crouch + 0.012 * sway + 0.16 * work
 	bend = lerpf(bend, 0.04, soar)
 	var tb := Basis.from_euler(Vector3(bend, 0.22 * tip - 0.12 * away, -0.38 * tip * (1.0 - soar) + 0.012 * sway + 0.14 * away))
 	j.torso = Transform3D(tb, pelvis)
@@ -814,7 +838,7 @@ static func on_skis(crouch: float, lean: float, tuck: float, t: float, busy: flo
 		var o := 1.0 if i == 0 else -1.0
 		var shoulder := chest + tb * Vector3(o * 0.185, -0.035, 0)
 		# hands ahead and apart; out wide in the air; both forward and then back with every skating step
-		var hand := shoulder + tb * Vector3(o * 0.17, -0.27, 0.34)
+		var hand := shoulder + tb * Vector3(o * lerpf(0.10, 0.17, wide), lerpf(-0.33, -0.27, wide), lerpf(0.27, 0.34, wide))
 		hand += tb * Vector3(o * 0.16, 0.16, -0.10) * tuck
 		hand += Vector3(0, -0.05, 0.03) * maxf(-o * tip, 0.0) + Vector3(0, 0.02 * sway * o, 0)
 		hand += Vector3(0, 0.10 - 0.12 * reach, 0.10 - 0.42 * reach) * work

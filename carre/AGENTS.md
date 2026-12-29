@@ -148,6 +148,11 @@ What Guillaume asked for, mostly on a voice call:
 - **Falls** (Guillaume, 2026-12-29: "When landing wrong I want a real animation, rolling in the snow, losing skis etc"): after a bad landing `Rider._tumble`
   rolls them on over at most 11 m (`ROLL_*`), in whole turns that end flat; `RiderBody._roll`, `_flail`, `_let_go` draw it. Skis and poles come off, a
   snowboard stays strapped on. Against a tree or a net they still stop where they are.
+- **Stance and speed** (same day: "At low speed it's skis should be together and going apart as the speed increases. Same with the surfer position from
+  standing up to crouching a bit"): `RiderBody._pace`, 0 below 7 km/h, 1 from 60. On skis a half turn lands backwards for half a second, then
+  `Rider._face_ahead` swings them round; a snowboard rides on switch.
+- **Drag lifts**: the bar is behind the thighs, its pole beside them, a hand on it (`Roam._hold_bar`, `Resort.tow_bar`; the shader draws the rope out to
+  where the snow is). A regular snowboarder stands left of the pole, chest to it; everybody else right.
 - Touching the map puts a marker, never the rider: they find their own way to it, run by run and lift by lift.
 - In the air one quick swipe turns the rider: sideways spins, up and down flips. A thumb put back to land must never start one (`Roam._gesture`, `Rider._whirl`). They
   never bend the flight, and **nothing helps the landing** (Guillaume): no snapping to a whole turn; one not finished is a fall.

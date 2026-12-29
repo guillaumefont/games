@@ -55,6 +55,9 @@ static func _stood(st: SurfaceTool, k: int, tow: bool) -> void:
 		var up := not tow and k % 3 == 1 and s > 0.0
 		var hand := Vector3(s * 0.34, 1.86, 0.10) if up else Vector3(s * 0.27, 0.92, 0.24 + lean)
 		var elbow := Vector3(s * 0.36, 1.52 if up else 1.12, 0.04 + lean)
+		if tow and s > 0.0:                          # on the pole beside them (`Resort.tow_bar`)
+			hand = Vector3(Resort.ASIDE, 1.26, 0.20)
+			elbow = Vector3(0.33, 1.08, 0.0)
 		_bone(st, Vector3(s * 0.20, 1.36, lean), elbow, 0.075, 0.065, coat)
 		_bone(st, elbow, hand, 0.065, 0.055, coat.darkened(0.12))
 	_head(st, Vector3(0, 1.60, 0.02 + lean), k)

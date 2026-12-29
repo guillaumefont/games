@@ -89,16 +89,18 @@ func flat_at(p: Vector2, by := 0.0) -> Dictionary:
 
 ## An arrow of painted wood on a post beside the way down, read from the flat.
 func _post(st: SurfaceTool, name_: String, color: Color, at: Vector2, way: Vector2, aside: float) -> void:
+	var font := UI.font(800)
+	const SIZE := 96
+	const PX := 0.0062
+	var w := font.get_string_size(name_, HORIZONTAL_ALIGNMENT_LEFT, -1, SIZE).x * PX + 0.5
 	way = way.normalized()
+	if absf(aside) > 8.0:                 # beside flags: a long name's board stays clear of the flag
+		aside = signf(aside) * maxf(absf(aside), Challenges.GATE + w * 0.5 + 3.2)
 	var p := at + way.orthogonal() * -aside
 	var foot := mountain.on(p.x, p.y)
 	var t := Transform3D(Basis(Vector3.UP, atan2(-way.x, -way.y)), foot)      # +z looks back at who comes
 	Resort.box(st, Vector3(0, 1.3, -0.08), Vector3(0.16, 3.4, 0.16), WOOD, t)
 	Resort.box(st, Vector3(0, 3.06, -0.08), Vector3(0.26, 0.14, 0.26), Color(0.94, 0.96, 1.0), t)
-	var font := UI.font(800)
-	const SIZE := 96
-	const PX := 0.0062
-	var w := font.get_string_size(name_, HORIZONTAL_ALIGNMENT_LEFT, -1, SIZE).x * PX + 0.5
 	for z: float in [0.03, 0.10]:
 		var h := 0.40 if z > 0.05 else 0.46
 		var c := color if z > 0.05 else Color(0.96, 0.97, 1.0)

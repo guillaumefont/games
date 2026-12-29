@@ -4,7 +4,9 @@ extends Node3D
 
 const PACE := 5.0                     # the cable (m/s)
 const GAP := 26.0                     # between two chairs
-const TOW := 2.2                       # a drag lift's rider trails this far behind their bar
+const TOW := 3.0                       # a drag lift's rider is pulled along this far behind where the pole meets the cable
+const ASIDE := 0.30                    # and stands this far beside the pole, one half of the bar behind their thighs
+const BAR := 0.70                      # which is this high above the snow
 const BOARD := 16.0                   # ride this close to where the chairs pick people up to get on
 const LOAD := 5.0                     # m up the cable to that place
 const LEAVE := 7.0                    # and before its end where they stand up
@@ -169,12 +171,11 @@ func _lift(d: Dictionary, chair: Mesh) -> void:
 	var gap := l.gap()
 	if l.drag:
 		var snow := func(d: float) -> Vector3:
-			var p: Vector3 = up.call(maxf(d - TOW, 0.0))
-			return mountain.on(p.x, p.z)
-		_going(l, _bar(false), back, 0.0, gap, 1)
+			return on_tow(l, d, ASIDE)
+		_going(l, _bar(), back, 0.0, gap, 1)
 		for k in 3:                                  # one in six goes up empty
-			_going(l, _bar(true), up, k * 2.0 * gap, gap, 6)
-			_going(l, _bar(true), up, (k * 2.0 + 1.0) * gap, gap, 6)
+			_going(l, _bar(), up, k * 2.0 * gap, gap, 6)
+			_going(l, tow_bar(), up, (k * 2.0 + 1.0) * gap, gap, 6, 320.0, 0.0, 420.0, snow)
 		for k in 3:
 			_going(l, Crowd.person(k, true), snow, (k * 2.0 + 1.0) * gap, gap, 6)
 	elif l.cabin:
@@ -554,7 +555,17 @@ render_mode cull_disabled;
 uniform float along;           // m gone since the last gap
 uniform float gap;
 uniform vec3 without;          // the chair the rider is on: `Roam` draws that one
+uniform float towed = 0.0;     // a drag lift's bar with somebody on it: how far behind them it is
+uniform vec3 own = vec3(0.0);  // the rider's: from the cable to the bar
 void vertex() {
+	if (towed > 0.0) {
+		// UV: how far down the pole (0 at the cable, 1 at the bar), what it is made of. The snow is nearer or further from
+		// the cable all the way up: in the instance's colour, how far down it is now, half way, and one gap on, and how far back
+		float q = 2.0 * along / gap;
+		vec2 to = vec2(COLOR.a, q < 1.0 ? mix(COLOR.r, COLOR.g, q) : mix(COLOR.g, COLOR.b, q - 1.0));
+		VERTEX += UV.x * (own.y < 0.0 ? own : vec3(0.0, to.y + 0.70, -to.x - towed));
+		COLOR = vec4(UV.y < 0.5 ? vec3(0.028, 0.037, 0.046) : UV.y < 1.5 ? vec3(0.30, 0.34, 0.38) : vec3(0.578, 0.051, 0.028), 1.0);
+	}
 	// custom: how far to the place one gap on, and how much the way there bends up at its middle
 	float k = along / gap;
 	vec3 go = INSTANCE_CUSTOM.xyz * k + vec3(0.0, INSTANCE_CUSTOM.w * (1.0 - abs(2.0 * k - 1.0)), 0.0);
@@ -581,7 +592,7 @@ static var _going_shader: Shader
 
 ## Things that go along `path` (m -> place) for ever, `step` gaps apart. Their places are given once, for `step`
 ## times as many as are seen, and the shader moves each on to the next: nothing is sent to the graphics card but the time.
-func _going(l: Lift, mesh: Mesh, path: Callable, from: float, gap: float, step: int, piece := 320.0, near := 0.0, far := 420.0) -> void:
+func _going(l: Lift, mesh: Mesh, path: Callable, from: float, gap: float, step: int, piece := 320.0, near := 0.0, far := 420.0, behind := Callable()) -> void:
 	if _going_shader == null:
 		_going_shader = Shader.new()
 		_going_shader.code = GOING
@@ -599,6 +610,8 @@ func _going(l: Lift, mesh: Mesh, path: Callable, from: float, gap: float, step: 
 		var mat := ShaderMaterial.new()
 		mat.shader = _going_shader
 		mat.set_shader_parameter("gap", gap)
+		if behind.is_valid():
+			mat.set_shader_parameter("towed", 0.2)
 		mat.set_meta("part", part)
 		mat.set_meta("parts", step)
 		var nodes := []
@@ -619,6 +632,10 @@ func _going(l: Lift, mesh: Mesh, path: Callable, from: float, gap: float, step: 
 				var way := Vector3(b.x - a.x, 0, b.z - a.z).normalized()
 				mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP.cross(way), Vector3.UP, way), a))
 				mm.set_instance_color(i, Color.WHITE)
+				if behind.is_valid():
+					var on: Array = [0.0, 0.5, 1.0].map(func(q: float) -> Vector3: return behind.call(places[i] + gap * q))
+					var mid := m - on[1] as Vector3
+					mm.set_instance_color(i, Color(on[0].y - a.y, on[1].y - m.y, on[2].y - b.y, Vector2(mid.x, mid.z).dot(Vector2(way.x, way.z))))
 				mm.set_instance_custom_data(i, Color(b.x - a.x, b.y - a.y, b.z - a.z, m.y - (a.y + b.y) * 0.5))
 			var mi := MultiMeshInstance3D.new()
 			mi.multimesh = mm
@@ -669,17 +686,42 @@ func tick(dt: float, eye: Vector3) -> void:
 				mat.set_shader_parameter("without", without)
 
 
-## A drag lift's bar on its spring, hanging from (0, 0, 0); `pulled` it reaches down and back to somebody.
-static func _bar(pulled: bool) -> ArrayMesh:
+## A drag lift's bar with nobody on it, pulled up under its reel, hanging from (0, 0, 0).
+static func _bar() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	box(st, Vector3(0, -0.25, 0), Vector3(0.16, 0.5, 0.16), Color("2f363d"))
-	var foot := Vector3(0, -4.6, -2.3) if pulled else Vector3(0, -2.2, -0.2)
-	var rope := foot - Vector3(0, -0.4, 0)
-	var t := Transform3D(Basis(Quaternion(Vector3.DOWN, rope.normalized())), rope * 0.5 + Vector3(0, -0.4, 0))
-	box(st, Vector3.ZERO, Vector3(0.05, rope.length(), 0.05), Color("20262c"), t)
-	box(st, foot, Vector3(0.9, 0.09, 0.09), Color("c8402f"))
+	box(st, Vector3(0, -0.02, 0), Vector3(0.14, 0.20, 0.34), Color("aeb8c0"))        # its grip on the cable
+	box(st, Vector3(0, -0.32, 0), Vector3(0.20, 0.44, 0.34), Color("2f363d"))
+	box(st, Vector3(0, -1.35, 0), Vector3(0.05, 1.7, 0.05), Color("949ea6"))
+	box(st, Vector3(0, -2.2, 0), Vector3(1.1, 0.08, 0.08), Color("c8402f"))
 	return st.commit()
+
+
+## One with somebody on it: the shader (GOING, `towed`) pulls its rope out down to them.
+static func tow_bar() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_uv(Vector2(0, 1))
+	box(st, Vector3(0, -0.02, 0), Vector3(0.14, 0.20, 0.34), Color.WHITE)
+	st.set_uv(Vector2(0, 0))
+	box(st, Vector3(0, -0.32, 0), Vector3(0.20, 0.44, 0.34), Color.WHITE)
+	for part: Array in [[0.05, 0.66, 0.012, 0.0], [0.64, 1.0, 0.024, 1.0]]:      # the rope, and the pole at its end
+		for i in 4:
+			var u: Vector3 = Vector3(1, 0, 0).rotated(Vector3.UP, i * PI * 0.5 + PI * 0.25) * part[2] * 1.4
+			var v: Vector3 = Vector3(1, 0, 0).rotated(Vector3.UP, i * PI * 0.5 + PI * 0.75) * part[2] * 1.4
+			st.set_normal((u + v).normalized())
+			for c: Array in [[u, 0], [v, 0], [v, 1], [u, 0], [v, 1], [u, 1]]:
+				st.set_uv(Vector2(part[c[1]], part[3]))
+				st.add_vertex(c[0])
+	st.set_uv(Vector2(1, 2))
+	box(st, Vector3.ZERO, Vector3(1.1, 0.08, 0.08), Color.WHITE)
+	return st.commit()
+
+
+## Where somebody stands who holds the bar at `d` on the cable, `side` of its pole (+ right).
+func on_tow(l: Lift, d: float, side: float) -> Vector3:
+	var p := l.at(maxf(d - TOW, 0.0)) + l.across * (l.wide() + side)
+	return mountain.on(p.x, p.z)
 
 
 ## Where the chairs pick people up.
