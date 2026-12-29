@@ -32,11 +32,11 @@ const FOG := 0.00066
 ## The day, from first light to dusk: the sun's colour and strength, the shade's, the haze the valley sinks into
 ## and the top of the sky. Where the sun stands never changes (the long shadows are baked), only what it is like.
 const DAY := [
-	{"sun": Color(1.0, 0.85, 0.60), "power": 0.74, "shade": Color(0.67, 0.77, 1.0), "fill": 0.69, "haze": Color(0.82, 0.79, 0.85), "high": Color(0.46, 0.55, 0.78)},
-	{"sun": Color(1.0, 0.88, 0.64), "power": 0.70, "shade": Color(0.72, 0.79, 1.0), "fill": 0.69, "haze": Color(0.78, 0.84, 0.93), "high": Color(0.30, 0.49, 0.77)},
-	{"sun": Color(1.0, 0.92, 0.72), "power": 0.70, "shade": Color(0.74, 0.81, 1.0), "fill": 0.69, "haze": Color(0.73, 0.85, 0.97), "high": Color(0.24, 0.46, 0.77)},
-	{"sun": Color(1.0, 0.80, 0.52), "power": 0.75, "shade": Color(0.72, 0.78, 1.0), "fill": 0.65, "haze": Color(0.86, 0.85, 0.82), "high": Color(0.42, 0.54, 0.74)},
-	{"sun": Color(1.0, 0.82, 0.58), "power": 0.73, "shade": Color(0.64, 0.74, 1.0), "fill": 0.65, "haze": Color(0.78, 0.73, 0.83), "high": Color(0.36, 0.42, 0.68)},
+	{"sun": Color(1.0, 0.85, 0.60), "power": 0.74, "shade": Color(0.62, 0.73, 1.0), "fill": 0.74, "haze": Color(0.82, 0.79, 0.85), "high": Color(0.46, 0.55, 0.78)},
+	{"sun": Color(1.0, 0.88, 0.64), "power": 0.70, "shade": Color(0.67, 0.75, 1.0), "fill": 0.74, "haze": Color(0.78, 0.84, 0.93), "high": Color(0.30, 0.49, 0.77)},
+	{"sun": Color(1.0, 0.92, 0.72), "power": 0.70, "shade": Color(0.69, 0.77, 1.0), "fill": 0.74, "haze": Color(0.73, 0.85, 0.97), "high": Color(0.24, 0.46, 0.77)},
+	{"sun": Color(1.0, 0.80, 0.52), "power": 0.75, "shade": Color(0.67, 0.74, 1.0), "fill": 0.70, "haze": Color(0.93, 0.83, 0.77), "high": Color(0.58, 0.62, 0.82)},
+	{"sun": Color(1.0, 0.82, 0.58), "power": 0.73, "shade": Color(0.59, 0.70, 1.0), "fill": 0.70, "haze": Color(0.78, 0.73, 0.83), "high": Color(0.36, 0.42, 0.68)},
 ]
 ## For the shaders of snow and trees, which work out their own light. The sky's light and the sun's are added as the screen
 ## shows them, not as light: that is how the phones' renderer added the sun while it still cast shadows in a pass
@@ -50,9 +50,9 @@ vec3 to_light(vec3 c) {
 }
 vec3 both(vec3 low, vec3 high) {
 	vec3 s = to_screen(low) + to_screen(high);
-	// like film: the brightest tones close up instead of running into plain white, and keep their colour
-	float m = max(max(s.r, s.g), max(s.b, 0.001));
-	return s * (m < 0.80 ? 1.0 : (0.80 + 0.18 * (1.0 - exp((0.80 - m) / 0.18))) / m);
+	// like film: the brightest tones close up instead of running into plain white. Each colour by itself, so that
+	// snow in full sun goes to white, not to sand
+	return min(s, 0.80 + 0.18 * (1.0 - exp(-max(s - 0.80, vec3(0.0)) / 0.18)));
 }
 """
 const OTHERS := 2.6                    # the sun is this much stronger on what the engine lights itself, to match
