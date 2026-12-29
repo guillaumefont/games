@@ -637,6 +637,42 @@ func _game() -> void:
 		check(most < (50.0 if v < 3.0 else 30.0), "brought to it gently, at most %.0f m/s2" % most)
 	check(speeds.all(func(v: float) -> bool: return absf(v - c.pace) < 0.1), "started slow or fast, through the flags at %s m/s" % [speeds])
 
+	# the wing's own challenge: nobody else starts it, and the wing starts nothing else
+	var fly: Challenges.One = ro.tasks.all.filter(func(o: Challenges.One) -> bool: return o.kind == Challenges.FLY)[0]
+	var starts := func(o: Challenges.One, kit: int) -> bool:
+		ro.tasks.stop()
+		ro.put_on(kit)
+		ro.drop(Vector2(o.start.x, o.start.z) - o.way * 3.0, atan2(o.way.x, -o.way.y), 3.0)
+		ro.autoplay = Guide.new([[o.start.x, o.start.z], [o.start.x + o.way.x * 60.0, o.start.z + o.way.y * 60.0]])
+		ro.autoplay.swing = 0.0
+		for i in 150:
+			ro.step()
+		return ro.tasks.on == o
+	check(not starts.call(fly, Rider.BOARD) and starts.call(fly, Rider.WING) and not starts.call(c, Rider.WING) and starts.call(c, Rider.BOARD),
+		"%s is for the wing, and only that" % fly.name)
+	ro.put_on(Rider.WING)
+	for how: Array in [["round", 3.0], ["valley", 20.0]]:      # along the snow, and down on the target much too fast
+		ro.tasks.stop()
+		ro.drop(Vector2(fly.start.x, fly.start.z) - fly.way * 3.0, atan2(fly.way.x, -fly.way.y), 3.0)
+		ro.autoplay = preload("res://tools/pilot.gd").new(m, fly, how[0], how[1])
+		began = false
+		t = 0.0
+		fly.best = 0.0
+		fly.medal = -1
+		var hurt := false
+		while t < 150.0 and not (began and ro.tasks.on == null):
+			ro.step()
+			t += DT
+			began = began or ro.tasks.on == fly
+			hurt = hurt or ro.rider.hit != ""
+		if how[0] == "round":
+			check(began and not hurt and ro.tasks.bonus > 0 and fly.best > 1400.0 and fly.medal >= 0, "flown low to the target: %d points, %d of them for the landing" % [roundi(fly.best), ro.tasks.bonus])
+		else:
+			check(began and hurt and fly.best == 0.0, "who comes down too hard has nothing")
+	fly.best = 0.0
+	fly.medal = -1
+	ro.put_on(Rider.BOARD)
+
 	# wandering off gives it up
 	ro.again(c)
 	for i in 60:

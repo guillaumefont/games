@@ -45,6 +45,7 @@ var autoplay: Guide                   # tests and tools
 var auto_pop := false                 # and its jumps
 
 # what the day has brought, for the HUD
+var _still := 0.0                     # s they have stood still on the way to the target
 var pushed := 0                       # swings of the thumb that pushed them along the flat
 var learnt := 0                       # how many of the first hints are done
 var airs := 0
@@ -236,6 +237,8 @@ func step() -> void:
 	var pop := game.take_lift() or auto_pop
 	auto_pop = false
 	var steer := autoplay.steer(rider) if autoplay else game.steer_thumb()
+	var press := autoplay.press if autoplay else game.press()
+	pop = pop or autoplay != null and autoplay.pop
 	var turn := _gesture()
 	rider.twist = turn.x
 	rider.tumble = turn.y
@@ -244,7 +247,7 @@ func step() -> void:
 	game._settle_thumb(DT)
 	rider.trod = 0.0 if rider.air else clampf(-game.snow.dent_at(rider.pos.x + sin(rider.dir) * 0.8, rider.pos.z - cos(rider.dir) * 0.8) / maxf(rider.depth() * 0.5, 0.03), 0.0, 1.0)
 	_to_flags(DT)
-	rider.step(DT, steer if not rider.air or rider.flying else 0.0, pop, game.press() if not rider.air or rider.flying else 0.0)
+	rider.step(DT, steer if not rider.air or rider.flying else 0.0, pop, press if not rider.air or rider.flying else 0.0)
 	if rider.rail == null:
 		game.powder.from(rider, DT)
 	_throw()
@@ -336,7 +339,8 @@ func _landing() -> void:
 	if rider.flew > 0.0:
 		if rider.flew > 2.0:
 			flights += 1
-			hud.trick("Flight  %d m" % roundi(rider.landed_far), roundi(rider.landed_far * 2.0))
+			if tasks.on == null or tasks.on.kind != Challenges.FLY:       # there it is the metres low down that count
+				hud.trick("Flight  %d m" % roundi(rider.landed_far), roundi(rider.landed_far * 2.0))
 		return
 	var turns := absi(int(rider.landed_spin))
 	var over := absi(int(rider.landed_flip))
@@ -380,6 +384,11 @@ func _throw() -> void:
 		p.burst(rider.pos + Vector3(0, 3.0, 0), Vector3(0, -1.0, 0), 70, 1.6, 0.6, 1.8, 0.85)
 	elif rider.hit != "":
 		p.burst(rider.pos + Vector3(0, 0.4, 0), rider.vel * 0.5 + Vector3(0, 2.0, 0), 50, 2.4, 0.6, 1.4, 0.85)
+	# the air under the wing lifts loose snow when they skim over it
+	if rider.flying:
+		var up := rider.pos.y - mountain.height(rider.pos.x, rider.pos.z)
+		if up < 3.0 and randf() < 0.6 * (1.0 - up / 3.0):
+			p.burst(rider.pos - Vector3(0, up - 0.2, 0) - rider.vel * 0.05, rider.vel * 0.45 + Vector3(0, 0.8, 0), 3, 1.1, 0.35, 1.1, 0.7)
 	# a hard turn on a steep face sends the loose snow running
 	var steep := 1.0 - rider.normal().y
 	if not rider.air and rider.down <= 0.0 and rider.snow.g > 0.35 and steep > 0.10 and rider.speed > 6.0:
@@ -411,10 +420,10 @@ func _pace(v: float) -> void:
 ## Everybody goes through the flags of a challenge at the same speed, so that times can be compared (Guillaume,
 ## 2026-12-29: "normalize speed when starting a challenge"). They are eased to it over the last metres.
 func _to_flags(dt: float) -> void:
-	if tasks.on or rider.kit == Rider.WING or rider.air or rider.down > 0.0 or rider.rail or rider.speed < 0.5:
+	if tasks.on or rider.air or rider.down > 0.0 or rider.rail or rider.speed < 0.5:
 		return
 	var c := tasks.coming(rider.pos, rider.dir)
-	if c and rider.speed > c.pace:            # who comes slower takes their time up to the line
+	if c and (rider.kit == Rider.WING) == (c.kind == Challenges.FLY) and rider.speed > c.pace:            # who comes slower takes their time up to the line
 		var left := Vector2(c.start.x - rider.pos.x, c.start.z - rider.pos.z).dot(c.way)
 		# as hard all the way: what it takes to be at that speed a step before the flags
 		_pace(maxf(rider.speed - (rider.speed * rider.speed - c.pace * c.pace) / (2.0 * maxf(left - 1.0, 0.1)) * dt, c.pace))
@@ -422,7 +431,9 @@ func _to_flags(dt: float) -> void:
 
 func _tasks(dt: float) -> void:
 	var c := tasks.crossed(rider.pos)
-	if rider.kit == Rider.WING:                  # who can fly over the gates doesn't race
+	if c and (rider.kit == Rider.WING) != (c.kind == Challenges.FLY):      # who can fly over the gates doesn't race
+		if c.kind == Challenges.FLY and tasks.on == null:
+			hud.shout(c.name.to_upper(), "For the wing: put it on, on the map")
 		c = null
 	if c and rider.down <= 0.0:
 		_pace(c.pace)
@@ -443,12 +454,28 @@ func _tasks(dt: float) -> void:
 	elif tasks.passed < 0:
 		hud.trick("Missed: +%d s" % roundi(Challenges.MISS))
 		game._vibrate(60)
-	if home:
+	if on.kind == Challenges.FLY:
+		_flight(on)
+	elif home:
 		_finished(tasks.score if on.kind == Challenges.PARK else tasks.clock)
 	elif tasks.lost():
 		_failed("Off the run")
 	elif on.kind == Challenges.AIR and (tasks.clock > 25.0 or rider.hit != ""):
 		_failed("No jump" if rider.hit == "" else "You fell")
+
+
+## The flight down to the target: over with a fall, with the landing on it, or when they have come to a stop somewhere else.
+func _flight(on: Challenges.One) -> void:
+	if tasks.fly(rider):
+		if tasks.bonus > 0:
+			hud.trick("On the target", tasks.bonus)
+		_finished(tasks.score)
+	elif rider.hit != "":
+		_failed("You fell")
+	else:
+		_still = _still + 1.0 / 60.0 if rider.speed < 0.5 and not rider.air and tasks.clock > 4.0 and rider.pos.distance_to(on.start) > 60.0 else 0.0
+		if _still > 2.0 or tasks.clock > 180.0:
+			_failed("Short of the target")
 
 
 func _finished(result: float) -> void:
