@@ -101,6 +101,8 @@ What Guillaume asked for, mostly on a voice call:
   `tops.gd` puts up their posts and, at some of them only, a bar or a picnic. `roam_test` rides all of it.
 - **Off a lift they go straight on** (Guillaume, 2026-12-29: "I want to go straight to be able to choose between left and right
   slopes"): out from under the roof the thumb has them, ways down to the left and right (`Roam._step_off`, `AHEAD`). Keep that way clear.
+- **Start flags stand at the edge of the flat**, where the slope begins (same day: "right at the edge of the flat"): `Challenges._brink`,
+  clear of the stations (`_room`), two runs that leave together side by side (`_beside`). Gates keep their places on the run (`FIRST`).
 - **Everybody crosses a challenge's flags at the same speed** (same day: "normalize speed when starting a challenge"): `Challenges.PACE`,
   eased in over `EASE` metres. Change it and `MARKS` must be measured again (`tools/roam_balance.gd`) and `DRAWN` go up.
 - Touching the map puts a marker, never the rider: they find their own way to it, run by run and lift by lift.

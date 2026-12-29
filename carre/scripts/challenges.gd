@@ -5,11 +5,12 @@ extends Node3D
 enum { RUN, AIR, PARK, GATES }
 
 const GATE := 5.5                     # half the space between the flags
-const PACE := {RUN: 14.0, GATES: 14.0, AIR: 10.0, PARK: 10.0}      # m/s through the flags, however fast they come (Guillaume, 2026-12-29)
+const PACE := {RUN: 7.0, GATES: 7.0, AIR: 10.0, PARK: 10.0}      # m/s through the flags, however fast they come (Guillaume, 2026-12-29)
 const EASE := 30.0                    # m before them where the rider starts to be brought to it
 const LOST := 75.0                    # this far off the run for `LOST_FOR` seconds and it is over
 const LOST_FOR := 3.0
 const MISS := 2.0                     # s added for a gate missed
+const FIRST := 6                      # the point of a run where the first may stand
 const EVERY := 8                      # points of a run's line (12 m each) from one gate to the next
 const LONG := {"blue": 1250.0, "red": 1200.0, "black": 1200.0}      # m of a run that one challenge takes: about a minute
 const GOLD := Color("f3bf3a")
@@ -20,29 +21,29 @@ const GATES_ := [Color("d9252b"), Color("1b57c9")]      # the gates, in turn
 const COLORS := {"blue": Color("2f6fe0"), "red": Color("e0453a"), "black": Color("1d2026"), "gold": Color("e58a1a"), "white": Color("7b4fd0")}
 ## Gold, silver and bronze: seconds for a run, metres or points for the others. From `tools/roam_balance.gd`.
 const MARKS := {
-	"L'Arête": [45.0, 50.0, 65.5],
-	"La Corniche": [50.0, 55.5, 72.0],
-	"Le Grand Bol": [50.0, 55.5, 72.0],
-	"Le Goulet": [43.0, 48.0, 62.0],
-	"Les Lacets": [57.0, 63.5, 82.5],
-	"Le Glacier": [56.5, 62.5, 81.5],
-	"Le Couloir": [47.5, 53.0, 68.5],
-	"Combe Noire": [40.5, 45.0, 58.0],
-	"Le Vallon du Lac": [52.5, 58.5, 75.5],
-	"Le Hameau": [46.5, 51.5, 66.5],
-	"La Forêt Blanche": [55.5, 61.5, 80.0],
-	"Le Ruisseau": [55.0, 61.0, 79.0],
-	"Le Bois Roux": [52.5, 58.5, 75.5],
-	"Les Tables": [54.5, 60.5, 78.5],
-	"La Traverse": [37.0, 41.0, 53.5],
-	"La Passerelle": [15.0, 16.5, 22.0],
+	"L'Arête": [51.5, 57.0, 74.5],
+	"La Corniche": [57.0, 63.5, 82.5],
+	"Le Grand Bol": [52.5, 58.5, 76.0],
+	"Le Goulet": [45.5, 50.5, 65.5],
+	"Les Lacets": [60.5, 67.0, 87.5],
+	"Le Glacier": [57.5, 64.0, 83.0],
+	"Le Couloir": [51.5, 57.0, 74.5],
+	"Combe Noire": [43.5, 48.5, 63.0],
+	"Le Vallon du Lac": [56.0, 62.0, 81.0],
+	"Le Hameau": [50.0, 55.5, 72.0],
+	"La Forêt Blanche": [57.0, 63.5, 82.5],
+	"Le Ruisseau": [58.0, 64.5, 84.0],
+	"Le Bois Roux": [54.0, 60.0, 78.0],
+	"Les Tables": [57.0, 63.5, 82.5],
+	"La Traverse": [45.0, 50.0, 65.0],
+	"La Passerelle": [16.5, 18.5, 24.0],
 	"Big Air": [28.0, 24.0, 17.0],
 	"Snowpark": [2100.0, 1400.0, 800.0],
 }
 
 const LOW := ", le bas"               # the second challenge of a long run
-const DRAWN := 5                      # goes up when the runs are drawn anew: times from the old ones mean nothing then
-const SAME := 4                       # from here on the runs are the same, only timed otherwise (before 5, with a running start): medals stay
+const DRAWN := 6                      # goes up when the runs are drawn anew: times from the old ones mean nothing then
+const SAME := 4                       # from here on the runs are the same, only timed otherwise (before 6, from further down): medals stay
 
 const NET_SHADER := """
 shader_type spatial;
@@ -104,7 +105,7 @@ func setup(m: Mountain) -> void:
 			_run(p, 70.0, p.name)
 			_run(p, 70.0 + LONG[p.color] + 60.0, p.name + LOW)
 		elif MARKS.has(p.name):
-			_run(p, 158.0 if p.kind == "slalom" else 70.0, p.name)      # where the slalom's slope begins
+			_run(p, 158.0 if p.kind == "slalom" else _brink(p.line), p.name)      # where the slalom's slope begins
 	var air: Dictionary = m.info.big_air
 	var a := Vector2(air.line[0][0], air.line[0][1])
 	_add("Big Air", AIR, "gold", a + Vector2(0, 8), Vector2(0, -1), "One jump, for distance")
@@ -135,13 +136,13 @@ func setup(m: Mountain) -> void:
 ## checkpoints").
 func _run(p: Dictionary, from: float, name_: String) -> void:
 	var gated: bool = p.has("gates")
-	var c := _add(name_, GATES if gated else RUN, p.color, _along(p.line, from), Vector2.ZERO,
+	var c := _add(name_, GATES if gated else RUN, p.color, _along(p.line, from) + _beside(p, from), Vector2.ZERO,
 		"Through every gate" if gated else ({"jumps": "Fly the tables, fast", "walls": "Miss a bend and you are down", "path": "Push for all you are worth",
 			"ledge": "Fast, and nothing beside you", "pipe": "Up the walls and down again", "hamlet": "Between the chalets, over the roofs", "stream": "Over the frozen falls"}.get(p.kind, "Fast, bend after bend")))
 	for q in p.line:
 		c.line.append(Vector2(q[0], q[1]))
 	var i := 0
-	while c.line[i].distance_to(Vector2(c.start.x, c.start.z)) > 8.0:
+	while c.line[i].distance_to(_along(p.line, from)) > 8.0:
 		i += 1
 	c.line = c.line.slice(i, -4 if p.kind == "path" else -6)
 	if gated:
@@ -155,9 +156,13 @@ func _run(p: Dictionary, from: float, name_: String) -> void:
 		c.half = 4.2 if p.kind == "slalom" else 6.0
 		_panels(c)
 	else:
-		c.line = c.line.slice(0, int(LONG[p.color] / 12.0))
+		c.line = c.line.slice(0, int(LONG[p.color] / 12.0) + maxi(FIRST - i, 0))
 		c.half = p.half * 1.2
-		for k in range(EVERY, c.line.size() - 4, EVERY):
+		# at the places the bake left clear between the clumps of trees, wherever the flags stand
+		var k0 := FIRST - i
+		while k0 < 3:
+			k0 += EVERY
+		for k in range(k0, c.line.size() - 4, EVERY):
 			var way := (c.line[k + 1] - c.line[k - 1]).normalized()
 			c.gates.append([c.line[k].x, c.line[k].y, way.x, way.y])
 		_panels(c)
@@ -174,6 +179,69 @@ func _add(name_: String, kind: int, color: String, at: Vector2, way: Vector2, wh
 	c.what = what
 	all.append(c)
 	return c
+
+
+## How far down a run the flat at its top ends and the slope begins: that is where its flags stand (Guillaume, 2026-12-29:
+## "right at the edge of the flat").
+func _brink(line: Array) -> float:
+	var drop := func(d: float) -> float:
+		var a := _along(line, d)
+		var b := _along(line, d + 4.0)
+		return (mountain.height(a.x, a.y) - mountain.height(b.x, b.y)) / 4.0
+	var d := 0.0
+	for k in 70:                          # beyond the last of the flat, wherever that is in the first metres
+		if drop.call(k) < 0.05:
+			d = k
+	while d < 70.0 and drop.call(d) < 0.10:
+		d += 1.0
+	d += 2.0
+	while d < 90.0 and not _room(line, d):
+		d += 1.0
+	return d
+
+
+## Is there room for a pair of flags there, clear of the lifts' stations?
+func _room(line: Array, d: float) -> bool:
+	var at := _along(line, d)
+	var side := (_along(line, d + 4.0) - at).normalized().orthogonal() * (GATE + 0.5)
+	for k in 5:
+		if _roofed(at + side * (k - 2) * 0.5, 2.5):
+			return false
+	return not _roofed(at - side.normalized().orthogonal() * -9.0, 0.5)       # nor hidden behind one as they come
+
+
+## Is this place under the station at the top of a lift, or within `by` m of it?
+func _roofed(p: Vector2, by: float) -> bool:
+	for l: Dictionary in mountain.info.lifts:
+		var top := Vector2(l.top[0], l.top[1])
+		var way := (top - Vector2(l.bottom[0], l.bottom[1])).normalized()
+		var q := p - top
+		if absf(q.dot(way.orthogonal())) < 5.1 + by and q.dot(way) < 6.4 + by and q.dot(way) > -10.8 - by:
+			return true
+	return false
+
+
+## Where to wait for another go: a few metres before the flags, in the open.
+func before(c: One) -> Vector2:
+	var far := 10.0
+	while far > 3.0 and _roofed(Vector2(c.start.x, c.start.z) - c.way * far, 1.0):
+		far -= 1.0
+	return Vector2(c.start.x, c.start.z) - c.way * far
+
+
+## Two runs that leave by the same way have their flags side by side, each on the side its run goes: how far aside.
+func _beside(p: Dictionary, from: float) -> Vector2:
+	var at := _along(p.line, from)
+	var side := (_along(p.line, from + 4.0) - at).normalized().orthogonal()
+	for o: Dictionary in mountain.info.pistes:
+		if o.name == p.name or Vector2(o.line[0][0], o.line[0][1]).distance_to(at) > 30.0:
+			continue
+		for i in 4:
+			var on := Geometry2D.get_closest_point_to_segment(at, Vector2(o.line[i][0], o.line[i][1]), Vector2(o.line[i + 1][0], o.line[i + 1][1]))
+			if on.distance_to(at) < GATE:
+				var goes := signf((_along(p.line, from + 90.0) - _along(o.line, from + 90.0)).dot(side))
+				return side * (goes * (GATE + 1.0) - (at - on).dot(side) * 0.5)
+	return Vector2.ZERO
 
 
 func _along(line: Array, far: float) -> Vector2:

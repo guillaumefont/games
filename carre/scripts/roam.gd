@@ -127,7 +127,7 @@ func setup(g: Game) -> void:
 	add_child(huts)
 	huts.setup(mountain)
 	add_child(tops)
-	tops.setup(mountain, resort)
+	tops.setup(mountain, resort, tasks.all)
 	_beam = _light_beam()
 	add_child(_beam)
 	add_child(flakes)
@@ -495,8 +495,7 @@ func to_the_top(run: String) -> void:
 ## Back up at a challenge's flags.
 func again(c: Challenges.One) -> void:
 	cut(func() -> void:
-		var back := Vector2(c.start.x, c.start.z) - c.way * 16.0
-		drop(back, atan2(c.way.x, -c.way.y), 2.0))
+		drop(tasks.before(c), atan2(c.way.x, -c.way.y), 2.0))
 
 
 # --- lifts

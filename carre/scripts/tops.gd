@@ -14,7 +14,7 @@ var mountain: Mountain
 var posts := []                       # [name, colour, place]: what leaves from where
 
 
-func setup(m: Mountain, resort: Resort) -> void:
+func setup(m: Mountain, resort: Resort, races: Array[Challenges.One]) -> void:
 	mountain = m
 	var wood := SurfaceTool.new()
 	wood.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -26,7 +26,19 @@ func setup(m: Mountain, resort: Resort) -> void:
 		var i := 1
 		while i < line.size() - 2 and _off(f, Vector2(line[i][0], line[i][1])) < -3.0:
 			i += 1
-		_post(wood, p.name, Resort.COLORS[p.color], Vector2(line[i][0], line[i][1]), Vector2(line[i + 1][0] - line[i][0], line[i + 1][1] - line[i][1]), minf(p.half * 0.62, 7.5))
+		var at := Vector2(line[i][0], line[i][1])
+		var way := Vector2(line[i + 1][0], line[i + 1][1]) - at
+		var aside := 8.5
+		for c in races:                      # beside its flags, not between those of a neighbour
+			var flags := Vector2(c.start.x, c.start.z)
+			if c.name == p.name and flags.distance_to(at) < 45.0:
+				at = flags
+				way = c.way
+				for o in races:
+					var by := Vector2(o.start.x, o.start.z) - flags
+					if o != c and by.length() < 20.0 and by.dot(way.orthogonal()) < 0.0:
+						aside = -8.5
+		_post(wood, p.name, Resort.COLORS[p.color], at, way, aside)
 	for l: Array in LINKS:
 		_post(wood, l[0], UI.INK if l[5] == "lift" else Challenges.COLORS[l[5]], Vector2(l[1], l[2]), Vector2(l[3] - l[1], l[4] - l[2]), 5.0)
 	var people := []
