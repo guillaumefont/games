@@ -1,9 +1,10 @@
 class_name Cast
-extends MultiMeshInstance3D
+extends Node3D
 ## Shadows of what moves, without the sun casting any (with its shadows on, a phone draws all the snow twice): a flat picture
 ## of the thing as the sun sees it goes along with it, laid on the snow where the sun's ray through it comes down.
 ## `Resort` has one for the chairs (Guillaume, 2026-12-28: "it's a bit weird without it"); this node is the one for the
-## other riders ("Les skiers n'ont plus d'ombre non plus", 2026-12-29), a single draw call for all of them.
+## other riders ("Les skiers n'ont plus d'ombre non plus", 2026-12-29). Each has a mesh of its own: a MultiMesh given new
+## places every frame keeps its first ones on Guillaume's phone, and theirs began with no shadow at all.
 
 const LAID := """
 shader_type spatial;
@@ -49,8 +50,9 @@ void vertex() {
 #else
 	// somebody standing or riding: which picture of them, and how dark
 	highp vec3 at = MODEL_MATRIX[3].xyz;
-	UV = (UV + vec2(mod(INSTANCE_CUSTOM.x, 4.0), floor(INSTANCE_CUSTOM.x / 4.0))) / 4.0;
-	float there = INSTANCE_CUSTOM.y;
+	float turned = floor(MODEL_MATRIX[0].x - 0.5);        // both sent as the node's size, see `put`
+	UV = (UV + vec2(mod(turned, 4.0), floor(turned / 4.0))) / 4.0;
+	float there = MODEL_MATRIX[1].y - 1.0;
 	float middle = -1.0;
 #endif
 	float off = distance(at, CAMERA_POSITION_WORLD);
@@ -139,29 +141,35 @@ static func picture(all: Array, wide: float, up: float) -> ImageTexture:
 	return ImageTexture.create_from_image(out)
 
 
+var paint_: ShaderMaterial
+var _each: Array[MeshInstance3D] = []
+
+
 func setup(many: int) -> void:
 	var sheet := PlaneMesh.new()
 	sheet.size = Vector2.ONE * WIDE
 	sheet.subdivide_width = 1
 	sheet.subdivide_depth = 2
-	multimesh = MultiMesh.new()
-	multimesh.transform_format = MultiMesh.TRANSFORM_3D
-	multimesh.use_custom_data = true
-	multimesh.mesh = sheet
-	multimesh.instance_count = many
 	var someone := Crowd.person(1, true)
 	var all := []
 	for k in WAYS:
 		all.append([someone, Vector3.BACK.rotated(Vector3.UP, TAU * k / WAYS)])
-	material_override = paint("RIDER", WIDE * (FEET - 0.5))
-	material_override.set_shader_parameter("cut_out", picture(all, WIDE, FEET))
-	custom_aabb = AABB(Vector3(-9000, -9000, -9000), Vector3(18000, 18000, 18000))
-	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	paint_ = paint("RIDER", WIDE * (FEET - 0.5))
+	paint_.set_shader_parameter("cut_out", picture(all, WIDE, FEET))
 	for i in many:
-		put(i, Vector3.ZERO, 0.0, 0.0)
+		var mi := MeshInstance3D.new()
+		mi.mesh = sheet
+		mi.material_override = paint_
+		mi.custom_aabb = AABB(Vector3(-60, -60, -60), Vector3(120, 120, 120))      # as far as a shadow falls
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visible = false
+		add_child(mi)
+		_each.append(mi)
 
 
 ## Rider `i` stands at `at`, turned by `yaw` from +z; `much` 0 for none.
 func put(i: int, at: Vector3, yaw: float, much := 1.0) -> void:
-	multimesh.set_instance_transform(i, Transform3D(Basis.IDENTITY, at))
-	multimesh.set_instance_custom_data(i, Color(posmod(roundi(yaw / TAU * WAYS), WAYS), much, 0, 0))
+	var mi := _each[i]
+	mi.visible = much > 0.0
+	if mi.visible:
+		mi.transform = Transform3D(Basis.from_scale(Vector3(1.0 + posmod(roundi(yaw / TAU * WAYS), WAYS), 1.0 + much, 1.0)), at)

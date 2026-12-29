@@ -137,7 +137,7 @@ func setup(g: Game) -> void:
 	rider.rails = rails
 	add_child(traffic)
 	traffic.setup(mountain)
-	game.snow.lend(traffic.cast.material_override)
+	game.snow.lend(traffic.cast.paint_)
 	add_child(cutout)
 	cutout.setup(mountain)
 	hud = RoamHud.new()
@@ -894,7 +894,7 @@ func _pass_time(dt: float) -> void:
 	var now := [game.scenery.hour, snappedf(game.scenery.air.fog_density, 0.000002)]
 	if now != _shone:                       # the hour's light changes slowly: no need to send it every frame
 		_shone = now
-		for m: ShaderMaterial in game.snow.mats + game.woods.mats + [resort.gloss] + resort.casts + [traffic.cast.material_override]:
+		for m: ShaderMaterial in game.snow.mats + game.woods.mats + [resort.gloss] + resort.casts + [traffic.cast.paint_]:
 			game.scenery.shine(m)
 	_sunny = lerpf(_sunny, lit, 1.0 - exp(-6.0 * dt))
 	body.shine(_sunny)
