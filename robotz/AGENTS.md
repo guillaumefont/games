@@ -10,7 +10,11 @@ suggestions. The look is the "Mécha blindé" style: white, dark blue and orange
 - Compact body: 6 insect legs or 4 wheels. Large body: 4 wheels or 2 mechanical legs. No attachment points underneath.
 - Arms take 2, 3 or 4 points, fixed on top of the body around the head.
 - No weapon on the legs. A weapon can hit any height, down to the ground, wherever it is mounted.
-- The robot moves all the time with a joystick on the left; a fire button with aim assist on the right.
+- The robot moves all the time with a joystick on the left; a second joystick on the right aims (2026-12-29).
+- Nothing fires by itself: a "tirer" button for all the weapons, and one button for each weapon (2026-12-29).
+- Five robots a team, a very large arena, no time limit (2026-12-29).
+- One life for the whole robot, in a bar over it. No part is lost during a fight (2026-12-29).
+- Shots have their real colour: grey bullets, grey rockets, nothing yellow (2026-12-29).
 - Parts are built from materials won in fights (iron, copper, crystal), never bought. Mechanical legs cost much more
   than the rest. The twelve weapons of `Parts.ARMES` are his validated list.
 
@@ -26,8 +30,8 @@ suggestions. The look is the "Mécha blindé" style: white, dark blue and orange
 - `models/parts.glb` and `scripts/part_data.gd` are written by `tools/models/export.py` (needs `pip install bpy`).
   The drawings of the weapons are in `tools/models/weapons.py`.
 - `tools/thumbs.gd` then `tools/icons.py`: pictures of the parts and app icons. `tools/sounds.py`: every sound, synthesised.
-- `tools/shots.gd`: screens of the real game. `tools/balance.gd`: bots fight each other and print win rates.
-  `tools/floor.py` draws `textures/sol.png`, one quarter of the arena floor.
+- `tools/shots.gd`: screens of the real game.
+  `tools/floor.py` draws the floor: `sol.png` (one quarter of the middle), `plaques.png` and `bande.png`.
   Stronger weapons should win more: about 70 % for forces 4 and 5, 50 % for force 3, 30 % for 1 and 2.
   `tools/balance_armes.gd` compares the weapons, `tools/ladder.gd` plays the whole progression with materials.
 
@@ -37,6 +41,9 @@ On 2026-12-29 Guillaume's phone drew one glowing surface as huge cyan bands acro
 on a computer, where every transform and index is sound, so the cause is only suspected to be the phone's graphics driver.
 As a precaution `parts.glb` is imported without mesh compression, levels of detail or shadow meshes, and the puffs of smoke
 come from a fixed pool instead of a new mesh each. Keep it so unless a phone shows it is not needed.
+The renderer also logged `Parameter "material" is null` whenever a material was freed together with the mesh that used it
+(a rocket, a weapon, an old robot). Materials are now shared or kept one turn longer (`RobotView._plain`,
+`Arena._old_paint`) and that error is gone: treat it as a bug if it comes back.
 
 ## Tests
 

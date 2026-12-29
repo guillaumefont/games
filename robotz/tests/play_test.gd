@@ -54,7 +54,7 @@ func misshapen(n: Node) -> Array:
 	if n is Node3D:
 		var t: Transform3D = n.global_transform
 		var s := t.basis.get_scale().abs()
-		if not t.is_finite() or maxf(s.x, maxf(s.y, s.z)) > 1.8 or t.origin.length() > 40.0:
+		if not t.is_finite() or maxf(s.x, maxf(s.y, s.z)) > 1.8 or t.origin.length() > 60.0:
 			out.append("%s %s" % [n.name, t])
 	for c in n.get_children():
 		out.append_array(misshapen(c))
@@ -144,13 +144,30 @@ func _initialize() -> void:
 	var start := g.sim.robots[0].pos
 	touch(Vector2(200, 500), true, 0)
 	drag(Vector2(290, 500), 0)
-	touch(Vector2(size.x - 160, size.y - 150), true, 1)
-	await frames(30)
-	check(g.hud.move.x > 0.9 and g.sim.robots[0].pos.x > start.x + 0.3, "the joystick moves the robot to the right")
-	check(g.hud.fire and g.sim.robots[0].fire, "the other thumb fires at the same time")
-	touch(Vector2(size.x - 160, size.y - 150), false, 1)
+	var c := g.hud._aim_rest()
+	touch(c, true, 1)
+	drag(c + Vector2(-90, 0), 1)
+	await frames(60)
+	check(g.hud.move.x > 0.9 and g.sim.robots[0].pos.x > start.x + 0.3, "the left joystick moves the robot to the right")
+	check(g.hud.aim.x < -0.9 and absf(angle_difference(g.sim.robots[0].torso, -PI / 2)) < 0.05, "the right one aims to the left at the same time")
+	check(not g.sim.robots[0].fire, "aiming never fires by itself")
+	touch(c + Vector2(-90, 0), false, 1)
 	await frames(2)
-	check(not g.hud.fire and g.hud.move.x > 0.9, "letting go of the fire button keeps the joystick")
+	touch(g.hud.button_at(-1), true, 1)
+	await frames(2)
+	check(g.sim.robots[0].fire and g.sim.robots[0].chosen == -1 and g.hud.aim.x < -0.9, "TIRER fires every weapon, where the player aimed last")
+	drag(g.hud.button_at(-1) + Vector2(0, -90), 1)
+	await frames(2)
+	check(g.hud.aim.y < -0.9 and g.hud.fire, "sliding from the button aims too")
+	touch(g.hud.button_at(-1), false, 1)
+	await frames(2)
+	check(not g.hud.fire and g.hud.move.x > 0.9, "letting go stops firing, not moving")
+	check(g.hud._groups.size() == 3, "one button for each kind of weapon")
+	touch(g.hud.button_at(1), true, 1)
+	await frames(2)
+	check(g.sim.robots[0].fire and g.sim.robots[0].chosen == 2, "the button of a weapon fires only that one")
+	touch(g.hud.button_at(1), false, 1)
+	await frames(2)
 	touch(Vector2(290, 500), false, 0)
 	await frames(2)
 	check(g.hud.move == Vector2.ZERO, "letting go of the joystick stops it")
@@ -159,7 +176,8 @@ func _initialize() -> void:
 	await frames(10)
 	check(g.hud.paused and g.sim.time == t, "pause stops the fight")
 	g.hud.pause(false)
-	g.sim._hurt(1, 0, 99999, "test")
+	for i in range(5, 10):
+		g.sim._hurt(i, 99999, "test")
 	for i in 400:
 		await process_frame
 		if g.sim == null:
@@ -169,7 +187,11 @@ func _initialize() -> void:
 	await tap(g.workshop._go)
 	while g._count > 0.0:
 		await process_frame
-	g.sim._hurt(0, 1, 99999, "test")
+	g.sim._hurt(0, 99999, "test")
+	await frames(20)
+	check(g.sim != null and not g.sim.over and g.arena.watched() in [1, 2, 3, 4], "without the player's robot the team goes on, and the camera follows it")
+	for i in range(1, 5):
+		g.sim._hurt(i, 99999, "test")
 	await frames(20)
 	touch(Vector2(600, 400), true)
 	touch(Vector2(600, 400), false)
@@ -177,7 +199,7 @@ func _initialize() -> void:
 		await process_frame
 		if g.sim == null:
 			break
-	check(g.workshop.tab == 3 and g.arena.views[0].blink == 1 and g.unlocked == 1, "a defeat points at the part that broke")
+	check(g.workshop._banner.visible and g.workshop._banner_title.text == "Perdu" and g.unlocked == 1, "a defeat unlocks nothing")
 
 	check(g.sim == null, "a touch skips the end of the fight")
 	await tap(g.workshop.get_node("son"))
@@ -216,8 +238,9 @@ func _initialize() -> void:
 			if g.sim == null or g.sim.over:
 				break
 			me.think(g.sim)
-			for k in 4:
-				g.bot.think(g.sim)
+			for k in 6:
+				for b in g.bots:
+					b.think(g.sim)
 				g.sim.step()
 			g.arena.play(g.sim.events)
 			g.sim.events.clear()

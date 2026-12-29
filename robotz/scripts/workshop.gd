@@ -201,7 +201,7 @@ func refresh() -> void:
 		4: _weapons()
 	var foes := Parts.opponents()
 	_foe.text = foes[opponent].nom
-	_foe_info.text = "Adversaire %d sur %d" % [opponent + 1, foes.size()]
+	_foe_info.text = "Équipe %d sur %d" % [opponent + 1, foes.size()]
 	_loot.show_amounts(Stock.loot(foes[opponent].robot))
 	for c in _foe_arms.get_children():
 		_foe_arms.remove_child(c)
@@ -223,10 +223,8 @@ func _stats() -> void:
 	var cap: float = Parts.BAS[build.bas].charge
 	_bar("Charge", w / cap, "%s / %d" % [_num(w), int(cap)], Ui.GREEN if w <= cap * 0.6 else Color("ffc23d") if w <= cap else Ui.ORANGE)
 	_bar("Vitesse", Parts.speed(build) / 7.4, _num(Parts.speed(build)), Ui.CYAN)
-	var hp: float = Parts.CORPS[build.corps].pv + Parts.TETES[build.tete].pv + Parts.BAS[build.bas].pv * Parts.BAS[build.bas].nombre
-	for a in build.bras:
-		hp += Parts.BRAS[a].pv
-	_bar("Solidité", hp / 3200.0, str(int(hp)), Ui.CYAN)
+	var hp := Parts.solidity(build)
+	_bar("Solidité", hp / 2000.0, str(int(hp)), Ui.CYAN)
 	var f := 0
 	for x in Parts.weapons_of(build):
 		f += int(Parts.ARMES[x].force)
@@ -339,7 +337,7 @@ func _choices(set_: Dictionary, prefix: String, now: String, act: Callable) -> v
 			ok = false
 			info = "Il te faut d’abord %s" % " ou ".join(Parts.CORPS[k].bas.map(func(x): return Parts.BAS[x].nom))
 		var hp: float = d.pv * d.get("nombre", 1)
-		var facts := "Solidité %d   Poids %s" % [int(hp), _num(d.poids)]
+		var facts := "Solidité %d   Poids %s" % [roundi(hp * Parts.LIFE), _num(d.poids)]
 		if d.has("charge"):
 			facts += "   Porte %d" % int(d.charge)
 		# a part built for later stays in stock, one that fits goes on at once
@@ -435,7 +433,7 @@ func _arms() -> void:
 		var info: String = d.info
 		if spare > 0:
 			info = ("%d en réserve. " % spare) + ("Touche pour le monter" if room else "Retire un bras d’abord")
-		_body.add_child(_card(key, "%s, %d attaches" % [d.nom, int(d.points)], info, "Solidité %d   Poids %s" % [int(d.pv), _num(d.poids)],
+		_body.add_child(_card(key, "%s, %d attaches" % [d.nom, int(d.points)], info, "Solidité %d   Poids %s" % [roundi(d.pv * Parts.LIFE), _num(d.poids)],
 			false, spare > 0 and room, add, Callable() if spare > 0 else add))
 
 

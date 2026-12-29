@@ -1,24 +1,37 @@
 class_name Hud
 extends Control
-## Fight screen: joystick under the left thumb, fire button under the right one, health of both robots.
+## Fight screen. Left thumb: joystick to move. Right thumb: joystick to aim, and around it the
+## buttons that fire: TIRER for every weapon, and one for each kind of weapon. Nothing ever fires by itself.
+## Sliding the thumb from a fire button aims too, and the last aim holds for a moment, so one thumb is enough.
 
 signal quit
 signal said(sound: String)
 
 const STICK_R := 92.0
-const FIRE_R := 84.0
+const ALL_R := 57.0        # the button that fires everything
+const HOLD := 2.5          # seconds the aim holds after the thumb leaves
+const BTN_R := 41.0
 
 var sim: Sim
 var move := Vector2.ZERO
+var aim := Vector2.ZERO
+var aiming := false
 var fire := false
 var help := false
-var names := ["", ""]
+var names := []
+var arena: Arena
 var paused := false
 var _stick := -1
-var _fire := -1
+var _aim := -1
 var _home := Vector2.ZERO
 var _knob := Vector2.ZERO
-var _seen := [{}, {}]            # shown health, eased towards the real one
+var _aim_home := Vector2.ZERO
+var _aim_knob := Vector2.ZERO
+var _groups := []                # one for each button: {"type", "of": indices of the robot's weapons}
+var _pressed := {}               # finger -> {"b": button, -1 for all, "from", "at"}
+var _held := 0.0
+var _icons := {}
+var _seen := {}                  # robot -> shown life, eased towards the real one
 var _pause: Button
 var _menu: Control
 var _mute: Button
@@ -61,11 +74,20 @@ func _ready() -> void:
 		v.add_child(b)
 
 
-func start(s: Sim, a: String, b: String, first: bool) -> void:
+func start(s: Sim, who: Array, first: bool) -> void:
 	sim = s
-	names = [a, b]
+	names = who
 	help = first
-	_seen = [{}, {}]
+	_seen = {}
+	_groups.clear()
+	for i in s.robots[0].weapons.size():
+		var type := s.robots[0].weapons[i].type
+		var known := _groups.filter(func(g): return g.type == type)
+		if known.is_empty():
+			_groups.append({"type": type, "of": [i]})
+			_icons[type] = load("res://icons/pieces/arme_%s.png" % type)
+		else:
+			known[0].of.append(i)
 	_news.clear()
 	hurt = 0.0
 	tapped = false
@@ -79,9 +101,13 @@ func _show_mute() -> void:
 
 func release() -> void:
 	_stick = -1
-	_fire = -1
+	_aim = -1
 	move = Vector2.ZERO
+	aim = Vector2.ZERO
 	fire = false
+	aiming = false
+	_pressed.clear()
+	_held = 0.0
 
 
 func pause(on: bool) -> void:
@@ -107,8 +133,46 @@ func _stick_rest() -> Vector2:
 	return Vector2(170, size.y - 165)
 
 
-func _fire_at() -> Vector2:
-	return Vector2(size.x - 160, size.y - 150)
+func _aim_rest() -> Vector2:
+	return Vector2(size.x - 165, size.y - 160)
+
+
+## Centre of a fire button: -1 is TIRER, then the weapons on a ring around the aim stick and on a second one.
+func button_at(i: int) -> Vector2:
+	var c := _aim_rest()
+	if i < 0:
+		return c + Vector2(-212, 62)
+	if i < 4:
+		return c + Vector2.from_angle(deg_to_rad(-(159.0 - 30.0 * i))) * 190.0
+	return c + Vector2.from_angle(deg_to_rad(-(170.0 - 18.5 * (i - 4)))) * 284.0
+
+
+func _down(i: int) -> bool:
+	return _pressed.values().any(func(q): return q.b == i) or Input.is_physical_key_pressed(KEY_SPACE if i < 0 else KEY_1 + i)
+
+
+## One bit for each weapon that fires now.
+func chosen() -> int:
+	if _down(-1):
+		return -1
+	var bits := 0
+	for i in _groups.size():
+		if _down(i):
+			for w in _groups[i].of:
+				bits |= 1 << w
+	return bits
+
+
+## A touch on the right half: a fire button, or else the aim stick.
+func _press_right(at: Vector2, index: int) -> void:
+	for i in range(-1, _groups.size()):
+		if at.distance_to(button_at(i)) < (ALL_R if i < 0 else BTN_R) + 7:
+			_pressed[index] = {"b": i, "from": at, "at": at}
+			return
+	if _aim < 0 and at.y > 200:
+		_aim = index
+		_aim_home = _aim_rest() if at.distance_to(_aim_rest()) < STICK_R * 1.4 else at
+		_aim_knob = at
 
 
 func _input(e: InputEvent) -> void:
@@ -119,21 +183,30 @@ func _input(e: InputEvent) -> void:
 			tapped = true
 			if e.position.y < 140 and absf(e.position.x - size.x / 2) < 80:
 				return
-			if e.position.x < size.x * 0.5 and _stick < 0:
+			if sim.robots[0].out:
+				arena.watch += 1
+				return
+			if e.position.x >= size.x * 0.5:
+				_press_right(e.position, e.index)
+			elif _stick < 0:
 				_stick = e.index
 				_home = Vector2(maxf(e.position.x, STICK_R), minf(e.position.y, size.y - STICK_R * 0.6))
 				_knob = e.position
 				_steer()
-			elif e.position.x >= size.x * 0.5 and _fire < 0:
-				_fire = e.index
 		elif e.index == _stick:
 			_stick = -1
 			move = Vector2.ZERO
-		elif e.index == _fire:
-			_fire = -1
+		elif e.index == _aim:
+			_aim = -1
+		else:
+			_pressed.erase(e.index)
 	elif e is InputEventScreenDrag and e.index == _stick:
 		_knob = e.position
 		_steer()
+	elif e is InputEventScreenDrag and e.index == _aim:
+		_aim_knob = e.position
+	elif e is InputEventScreenDrag and _pressed.has(e.index):
+		_pressed[e.index].at = e.position
 
 
 func _steer() -> void:
@@ -145,52 +218,51 @@ func _steer() -> void:
 	move = Vector2.ZERO if d.length() < 0.12 else d
 
 
-func _keys() -> Vector2:
-	var k := func(a: Key, b: Key) -> float: return 1.0 if Input.is_physical_key_pressed(a) or Input.is_physical_key_pressed(b) else 0.0
-	return Vector2(k.call(KEY_D, KEY_RIGHT) - k.call(KEY_A, KEY_LEFT), k.call(KEY_S, KEY_DOWN) - k.call(KEY_W, KEY_UP)).limit_length(1.0)
+static func _keys(left: Key, right: Key, up: Key, down: Key) -> Vector2:
+	var k := func(a: Key) -> float: return 1.0 if Input.is_physical_key_pressed(a) else 0.0
+	return Vector2(k.call(right) - k.call(left), k.call(down) - k.call(up)).limit_length(1.0)
 
 
 func _process(dt: float) -> void:
 	if not visible or sim == null:
 		return
-	var keys := _keys()
+	var keys := _keys(KEY_A, KEY_D, KEY_W, KEY_S)
 	if keys != Vector2.ZERO:
 		move = keys
 	elif _stick < 0:
 		move = Vector2.ZERO
-	fire = _fire >= 0 or Input.is_physical_key_pressed(KEY_SPACE)
+	var d := _keys(KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN)
+	if _aim >= 0:
+		d = ((_aim_knob - _aim_home) / STICK_R).limit_length(1.0)
+	else:
+		for q in _pressed.values():
+			var slide: Vector2 = q.at - q.from
+			if slide.length() > 26.0:
+				d = (slide / STICK_R).limit_length(1.0)
+	fire = chosen() != 0
+	aiming = d.length() > 0.15
+	if aiming:
+		aim = d
+		_held = HOLD
+	elif fire and _held > 0.0:
+		_held = HOLD
+	else:
+		_held -= dt
+		if _held <= 0.0:
+			aim = Vector2.ZERO
 	if not paused:
 		_big_t = maxf(0.0, _big_t - dt)
 		hurt = maxf(0.0, hurt - dt * 2.2)
 		for n in _news:
 			n[2] -= dt
 		_news = _news.filter(func(n): return n[2] > 0.0)
-	for i in 2:
-		for k in ["tete", "corps", "bas"]:
-			var v := _share(i, k)
-			_seen[i][k] = move_toward(_seen[i].get(k, v), v, dt * 0.7)
+	for r in sim.robots:
+		_seen[r.id] = move_toward(_seen.get(r.id, 1.0), r.life(), dt * 0.7)
 	queue_redraw()
-
-
-func _share(i: int, id: String) -> float:
-	var a := 0.0
-	var b := 0.0
-	for p in sim.robots[i].parts:
-		if p.id == id:
-			a += p.hp
-			b += p.max_hp
-	return a / b
 
 
 func _text(at: Vector2, s: String, sz: int, c: Color, align := HORIZONTAL_ALIGNMENT_LEFT, w := -1.0) -> void:
 	draw_string(Ui.bold(), at, s, align, w, sz, c)
-
-
-func _bar(r: Rect2, v: float, ghost: float, c: Color, flip: bool) -> void:
-	draw_rect(r, Color(Ui.CARD))
-	for q in [[ghost, Color.WHITE], [v, c]]:
-		var w: float = r.size.x * q[0]
-		draw_rect(Rect2(r.position + Vector2(r.size.x - w if flip else 0.0, 0), Vector2(w, r.size.y)), q[1])
 
 
 func _draw() -> void:
@@ -202,36 +274,58 @@ func _draw() -> void:
 	if sim.over and _big_t < 2.6:
 		_result()
 		return
-	for i in 2:
-		_robot(i)
+	_tags()
 	for i in _news.size():
 		var a := minf(1.0, _news[i][2] * 3.0)
 		var at := Vector2(0, 172 + i * 34)
 		draw_string_outline(Ui.bold(), at, _news[i][0], HORIZONTAL_ALIGNMENT_CENTER, size.x, 27, 10, Color(Ui.NAVY, a))
 		_text(at, _news[i][0], 27, Color(Ui.GREEN if _news[i][1] else Ui.ORANGE, a), HORIZONTAL_ALIGNMENT_CENTER, size.x)
-	var left := ceili(Sim.TIME_LIMIT - sim.time)
-	var box := StyleBoxFlat.new()
-	box.bg_color = Color(Ui.NAVY, 0.88)
-	box.set_corner_radius_all(14)
-	draw_style_box(box, Rect2(size.x / 2 - 48, 14, 96, 54))
-	_text(Vector2(size.x / 2 - 48, 53), str(left), 34, Ui.ORANGE if left <= 10 else Ui.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 96)
+	# robots still up on each side
+	draw_style_box(Ui.box(Color(Ui.NAVY, 0.88), Color.TRANSPARENT, 14), Rect2(size.x / 2 - 66, 14, 132, 54))
+	var up := [0, 0]
+	for r in sim.robots:
+		up[r.team] += 0 if r.out else 1
+	_text(Vector2(size.x / 2 - 66, 53), str(up[0]), 34, Ui.CYAN, HORIZONTAL_ALIGNMENT_CENTER, 56)
+	_text(Vector2(size.x / 2 - 20, 49), "–", 26, Ui.SOFT, HORIZONTAL_ALIGNMENT_CENTER, 40)
+	_text(Vector2(size.x / 2 + 10, 53), str(up[1]), 34, Ui.ORANGE, HORIZONTAL_ALIGNMENT_CENTER, 56)
 	if sim.over:
 		_result()
+		return
+	if sim.robots[0].out:
+		_text(Vector2(0, size.y - 70), "Ton robot est détruit, ton équipe continue", 28, Ui.WHITE, HORIZONTAL_ALIGNMENT_CENTER, size.x)
+		if up[0] > 1:
+			_text(Vector2(0, size.y - 36), "Touche pour suivre l’autre robot", 20, Ui.SOFT, HORIZONTAL_ALIGNMENT_CENTER, size.x)
 		return
 	# joystick
 	var base := _home if _stick >= 0 else _stick_rest()
 	draw_circle(base, STICK_R, Color(Ui.NAVY, 0.35), true, -1, true)
 	draw_circle(base, STICK_R, Color(Ui.WHITE, 0.7), false, 4, true)
 	draw_circle(base + move * STICK_R * 0.75, 40, Color(Ui.WHITE, 0.95), true, -1, true)
-	# fire button
-	var f := _fire_at()
-	draw_circle(f, FIRE_R * (0.92 if fire else 1.0), Color(Ui.ORANGE, 1.0 if fire else 0.9), true, -1, true)
-	draw_circle(f, FIRE_R * (0.92 if fire else 1.0), Color(1, 1, 1, 0.9), false, 4, true)
-	_text(f + Vector2(-FIRE_R, 13), "TIR", 36, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, FIRE_R * 2)
-	_loads(f)
-	if help and sim.time < 9.0:
+	# aim stick
+	var c := _aim_home if _aim >= 0 else _aim_rest()
+	draw_circle(c, STICK_R, Color(Ui.NAVY, 0.4), true, -1, true)
+	draw_circle(c, STICK_R, Color(Ui.ORANGE, 0.95), false, 4, true)
+	var k := c + (aim * STICK_R * 0.75 if aiming else Vector2.ZERO)
+	draw_circle(k, 40, Ui.WHITE, true, -1, true)
+	draw_circle(k, 14, Ui.ORANGE, false, 4, true)
+	for a in 4:
+		var q := Vector2.from_angle(a * PI / 2)
+		draw_line(k + q * 10, k + q * 23, Ui.ORANGE, 4, true)
+	var all := button_at(-1)
+	var on := _down(-1)
+	draw_circle(all, ALL_R * (0.93 if on else 1.0), Color(Ui.ORANGE, 1.0 if on else 0.9), true, -1, true)
+	draw_circle(all, ALL_R * (0.93 if on else 1.0), Color.WHITE, false, 5 if on else 3, true)
+	_text(all + Vector2(-ALL_R, 9), "TIRER", 25, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, ALL_R * 2)
+	for i in _groups.size():
+		_button(i)
+	if help and sim.time < 15.0:
 		_tip(Vector2(_stick_rest().x, size.y - 292), "Glisse pour bouger")
-		_tip(Vector2(f.x, size.y - 278), "Garde appuyé pour tirer")
+		if sim.time < 5.0:
+			_tip(c + Vector2(0, 142), "Glisse ici pour viser")
+		elif sim.time < 10.0:
+			_tip(all + Vector2(-150, -70), "Tire avec toutes tes armes")
+		else:
+			_tip(button_at(0) + Vector2(-150, -56), "Tire avec une seule arme")
 	if _big_t > 0.0:
 		var a := minf(1.0, _big_t * 3.0)
 		draw_string_outline(Ui.bold(), Vector2(0, size.y * 0.42), _big, HORIZONTAL_ALIGNMENT_CENTER, size.x, 84, 18, Color(Ui.NAVY, a))
@@ -248,26 +342,80 @@ func _edges(c: Color) -> void:
 		draw_polygon(PackedVector2Array(q), PackedColorArray([c, c, o, o]))
 
 
-## Around the fire button, one arc per weapon: it fills while the weapon reloads or spins up.
-func _loads(at: Vector2) -> void:
+## One weapon: orange while it fires, with an arc that fills while it reloads or spins up.
+func _button(i: int) -> void:
+	var g: Dictionary = _groups[i]
+	var at := button_at(i)
 	var r := sim.robots[0]
-	var n := r.weapons.size()
-	for i in n:
-		var w := r.weapons[i]
-		var spec: Dictionary = Parts.ARMES[w.type]
-		var full := 1.0
+	var spec: Dictionary = Parts.ARMES[g.type]
+	var on := _down(i) or _down(-1)
+	draw_circle(at, BTN_R, Color(Ui.NAVY, 0.6) if not on else Ui.ORANGE, true, -1, true)
+	var tex: Texture2D = _icons[g.type]
+	var sz := Vector2(tex.get_size()) * (58.0 / maxf(tex.get_width(), tex.get_height()))
+	draw_texture_rect(tex, Rect2(at - sz / 2, sz), false, Color.WHITE)
+	draw_circle(at, BTN_R, Color(Ui.SOFT, 0.35), false, 4, true)
+	var full := 0.0
+	for x in g.of:
+		var w := r.weapons[x]
+		var f := 1.0
 		if w.beam > 0.0:
-			full = w.beam / float(spec.tenue)
+			f = w.beam / float(spec.tenue)
 		elif spec.has("lancement"):
-			full = w.spin
+			f = w.spin if w.spin > 0.0 else 1.0
 		elif spec.rythme >= 0.7 or spec.genre == "rayon":
-			full = 1.0 - clampf(w.cd / float(spec.get("repos", spec.rythme)), 0.0, 1.0)
-		var span := TAU / n - (0.12 if n > 1 else 0.0)
-		var from := -PI / 2 + TAU * i / n + 0.06
-		draw_arc(at, FIRE_R + 13, from, from + span, 24, Color(Ui.NAVY, 0.6), 9, true)
-		if not r.parts[w.part].alive():
+			f = 1.0 - clampf(w.cd / float(spec.get("repos", spec.rythme)), 0.0, 1.0)
+		full = maxf(full, f)
+	draw_arc(at, BTN_R, -PI / 2, -PI / 2 + maxf(0.02, TAU * full), 40, Ui.CYAN if full >= 1.0 else Ui.WHITE, 5, true)
+	if g.of.size() > 1:
+		draw_circle(at + Vector2(28, 28), 14, Ui.NAVY, true, -1, true)
+		_text(at + Vector2(14, 34), "×%d" % g.of.size(), 16, Ui.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 28)
+
+
+static func team_color(r: Sim.Robot) -> Color:
+	return Ui.CYAN if r.id == 0 else Color("6aa8ff") if r.team == 0 else Color("ff5a3a")
+
+
+## In the arena: the life of each robot over it, and arrows on the edge towards the ones out of sight.
+func _tags() -> void:
+	if arena == null or sim.over:
+		return
+	for r in sim.robots:
+		if r.out:
 			continue
-		draw_arc(at, FIRE_R + 13, from, from + maxf(0.02, span * full), 24, Ui.CYAN if full >= 1.0 or w.beam > 0.0 else Color(Ui.WHITE, 0.8), 6, true)
+		var top := Vector3(r.pos.x, r.top + 0.9, r.pos.y)
+		var c := team_color(r)
+		var at := arena.cam.unproject_position(top)
+		var ground := arena.cam.unproject_position(Vector3(r.pos.x, 1.0, r.pos.y))
+		if not arena.cam.is_position_behind(top) and Rect2(Vector2.ZERO, size).grow(20).has_point(ground):
+			var w := 124.0 if r.id == 0 else 92.0
+			var h := 14.0 if r.id == 0 else 10.0
+			var box := Rect2(at.x - w / 2, at.y - h, w, h)
+			draw_rect(box.grow(3), Color(Ui.NAVY, 0.9))
+			draw_rect(Rect2(box.position, Vector2(w * _seen.get(r.id, 1.0), h)), Color.WHITE)
+			draw_rect(Rect2(box.position, Vector2(w * r.life(), h)), Ui.GREEN if r.id == 0 else c)
+			draw_string_outline(Ui.bold(), Vector2(at.x - 70, at.y - h - 7), names[r.id], HORIZONTAL_ALIGNMENT_CENTER, 140, 16, 6, Color(Ui.NAVY, 0.8))
+			_text(Vector2(at.x - 70, at.y - h - 7), names[r.id], 16, Ui.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 140)
+			continue
+		if r.id == arena.watched():
+			continue
+		var from := sim.robots[arena.watched()].pos
+		var way := (r.pos - from).normalized()
+		var mid := size / 2
+		var box := size / 2 - Vector2(46, 46)
+		var k := minf(box.x / maxf(absf(way.x), 0.001), box.y / maxf(absf(way.y), 0.001))
+		var p := mid + way * k
+		# not under the thumbs
+		if p.x < 300 or p.x > size.x - 480:
+			p.y = minf(p.y, size.y - (300 if p.x < 300 else 480))
+		elif absf(p.x - size.x / 2) < 120:
+			p.y = maxf(p.y, 165)
+		var side := way.orthogonal()
+		if r.team == 0:
+			draw_colored_polygon(PackedVector2Array([p + way * 15, p - way * 8 + side * 12, p - way * 8 - side * 12]), Color(c, 0.8))
+			continue
+		draw_colored_polygon(PackedVector2Array([p + way * 24, p - way * 14 + side * 19, p - way * 14 - side * 19]), c)
+		draw_string_outline(Ui.bold(), p - way * 34 + Vector2(-30, 7), "%d m" % from.distance_to(r.pos), HORIZONTAL_ALIGNMENT_CENTER, 60, 18, 6, Ui.NAVY)
+		_text(p - way * 34 + Vector2(-30, 7), "%d m" % from.distance_to(r.pos), 18, Ui.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 60)
 
 
 ## End of the fight: the controls go away and leave the winner on screen.
@@ -289,33 +437,3 @@ func _tip(c: Vector2, s: String) -> void:
 	b.set_corner_radius_all(12)
 	draw_style_box(b, Rect2(x, c.y - 28, w, 42))
 	_text(Vector2(x + 14, c.y), s, 21, Ui.WHITE)
-
-
-func _robot(i: int) -> void:
-	var flip := i == 1
-	var w := 372.0
-	var x := size.x - w - 20 if flip else 20.0
-	var b := StyleBoxFlat.new()
-	b.bg_color = Color(Ui.NAVY, 0.88)
-	b.set_corner_radius_all(16)
-	draw_style_box(b, Rect2(x, 14, w, 128))
-	var al := HORIZONTAL_ALIGNMENT_RIGHT if flip else HORIZONTAL_ALIGNMENT_LEFT
-	_text(Vector2(x + 16, 40), names[i], 22, Ui.WHITE, al, w - 32)
-	var rows := [["Tête", "tete"], ["Corps", "corps"], ["Bas", "bas"]]
-	for n in 3:
-		var y := 52.0 + n * 21
-		var v := _share(i, rows[n][1])
-		var c := Ui.GREEN if v > 0.5 else Color("ffc23d") if v > 0.25 else Ui.ORANGE
-		_text(Vector2(x + w - 74 if flip else x + 16, y + 14), rows[n][0], 17, Ui.SOFT, al, 58)
-		_bar(Rect2(x + 16 if flip else x + 80, y + 2, w - 96, 13), v, _seen[i].get(rows[n][1], v), c, flip)
-	# one small bar per arm
-	var arms := []
-	for p in sim.robots[i].parts:
-		if p.id == "bras":
-			arms.append(p.hp / p.max_hp)
-	_text(Vector2(x + w - 74 if flip else x + 16, 129), "Bras", 17, Ui.SOFT, al, 58)
-	if arms.size() > 0:
-		var aw: float = (w - 96 - 8.0 * (arms.size() - 1)) / arms.size()
-		for n in arms.size():
-			var c := Ui.GREEN if arms[n] > 0.5 else Color("ffc23d") if arms[n] > 0.25 else Ui.ORANGE
-			_bar(Rect2((x + 16 if flip else x + 80) + n * (aw + 8), 117, aw, 13), arms[n], arms[n], c, flip)

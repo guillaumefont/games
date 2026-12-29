@@ -14,7 +14,7 @@ var hud: Hud
 var workshop: Workshop
 var sfx: Sfx
 var sim: Sim
-var bot: Bot
+var bots: Array[Bot] = []
 var _acc := 0.0
 var _end := 0.0
 var _count := 0.0
@@ -39,6 +39,7 @@ func _ready() -> void:
 	layer.add_child(workshop)
 	hud = Hud.new()
 	hud.visible = false
+	hud.arena = arena
 	layer.add_child(hud)
 	_turn = ColorRect.new()
 	_turn.color = Ui.NAVY
@@ -71,12 +72,15 @@ func to_workshop() -> void:
 func start_fight() -> void:
 	opponent = workshop.opponent
 	_save()
-	var foe: Dictionary = Parts.opponents()[opponent]
-	sim = Sim.new(build, foe.robot)
-	bot = Bot.new(1, foe.niveau)
+	var teams := Parts.teams(opponent)
+	var others: Array = teams.allies + teams.foes
+	sim = Sim.new([build] + teams.allies.map(func(x): return x.robot), teams.foes.map(func(x): return x.robot))
+	bots.clear()
+	for i in others.size():
+		bots.append(Bot.new(i + 1, others[i].niveau))
 	workshop.visible = false
 	hud.visible = true
-	hud.start(sim, "Toi", foe.nom, fights == 0)
+	hud.start(sim, ["Toi"] + others.map(func(x): return x.nom), fights < 2)
 	hud.say("Prêt ?", 0.9)
 	fights += 1
 	arena.start(sim)
@@ -113,10 +117,16 @@ func _process(dt: float) -> void:
 	_acc = minf(_acc + dt, 0.1)
 	while _acc >= Sim.DT and not sim.over:
 		_acc -= Sim.DT
-		sim.robots[0].move = hud.move
-		sim.robots[0].fire = hud.fire
-		bot.think(sim)
+		var me := sim.robots[0]
+		if not me.out:
+			me.move = hud.move
+			me.aim = hud.aim
+			me.fire = hud.fire
+			me.chosen = hud.chosen()
+		for b in bots:
+			b.think(sim)
 		sim.step()
+	arena.aiming = hud.aim != Vector2.ZERO or hud.fire
 	arena.play(sim.events)
 	_sounds(sim.events)
 	_feel(sim.events)
@@ -133,7 +143,6 @@ func _process(dt: float) -> void:
 
 ## Short freeze, vibration and message when something big happens.
 func _feel(events: Array) -> void:
-	var names := {"bras": "bras", "bas": Parts.BAS[sim.robots[0].build.bas].piece}
 	for e in events:
 		match e.t:
 			"touche":
@@ -141,46 +150,51 @@ func _feel(events: Array) -> void:
 					hud.hurt = clampf(hud.hurt + e.degats / 70.0, 0.0, 1.0)
 					if e.degats >= 30.0:
 						Input.vibrate_handheld(35)
-			"casse":
-				_stop = 0.07
-				Input.vibrate_handheld(70)
-				var id: String = sim.robots[e.robot].parts[e.piece].id
-				if id == "bas":
-					names.bas = Parts.BAS[sim.robots[e.robot].build.bas].piece
-				if id in ["corps", "tete"]:
-					continue   # the fight is over, the result says it
-				var what: String = names[id]
-				hud.tell("%s %s !" % [what.capitalize(), "arrachée" if id == "bas" else "arraché"], e.robot == 1)
-			"chute":
-				_stop = 0.12
-				hud.tell("Il tombe !" if e.robot == 1 else "Ton robot tombe !", e.robot == 1)
+			"mort":
+				if e.robot == 0:
+					_stop = 0.2
+					Input.vibrate_handheld(250)
+					hud.release()
+				else:
+					hud.tell("%s est détruit !" % hud.names[e.robot], sim.robots[e.robot].team == 1)
+
+
+## Quieter with the distance from the robot the camera follows.
+func _far(at: Vector2) -> float:
+	return -clampf((at.distance_to(sim.robots[arena.watched()].pos) - 6.0) * 0.55, 0.0, 22.0)
 
 
 func _sounds(events: Array) -> void:
 	for e in events:
+		var db := 0.0
+		if e.has("robot"):
+			db = _far(sim.robots[e.robot].pos)
+		elif e.has("pos"):
+			db = _far(Vector2(e.pos.x, e.pos.z))
 		match e.t:
 			"tir":
 				if e.arme != "minigun":
-					sfx.play(e.arme, 1.0 if e.robot == 0 else 0.88, -4.0 if e.arme == "canon" else -9.0)
-			"frappe": sfx.play("pilon", 1.0, -4.0)
-			"eclair": sfx.play("taser", 1.0, -9.0)
-			"perce": sfx.play("rail", 1.0, -4.0)
-			"rayon": sfx.play("rayon", 1.0, -8.0)
+					sfx.play(e.arme, 1.0 if e.robot == 0 else 0.88, (-4.0 if e.arme == "canon" else -9.0) + db)
+			"frappe": sfx.play("pilon", 1.0, -4.0 + db)
+			"eclair": sfx.play("taser", 1.0, -9.0 + db)
+			"perce": sfx.play("rail", 1.0, -4.0 + db)
+			"rayon": sfx.play("rayon", 1.0, -8.0 + db)
 			"touche":
 				if e.par in ["fusil", "pistolet", "minigun", "boulons"]:
-					sfx.play("touche", [0.9, 1.0, 1.12][e.piece % 3], -13.0)
+					sfx.play("touche", [0.9, 1.0, 1.12][e.robot % 3], -13.0 + db)
 			"impact":
 				if e.arme in ["roquettes", "canon"]:
-					sfx.play("explosion", 1.1 if e.arme == "roquettes" else 1.4, -5.0)
-			"casse":
-				sfx.play("clameur", 1.1, -16.0)
-				sfx.play("casse", [0.92, 1.0, 1.1][e.piece % 3], -3.0)
-			"chute": sfx.play("chute", 1.0, -2.0)
+					sfx.play("explosion", 1.1 if e.arme == "roquettes" else 1.4, -5.0 + db)
+			"mort":
+				sfx.play("explosion", 0.7, -2.0 + db)
+				sfx.play("casse", 1.0, -4.0 + db)
+				sfx.play("clameur", 1.0, -10.0)
 	for type in Sfx.LOOPS:
 		var on: bool = type == "foule"
 		for r in sim.robots:
-			for w in r.weapons:
-				on = on or (w.type == type and (w.beam > 0.0 if type == "mega" else w.firing and (type != "minigun" or w.spin >= 1.0)))
+			if _far(r.pos) > -8.0:
+				for w in r.weapons:
+					on = on or (w.type == type and (w.beam > 0.0 if type == "mega" else w.firing and (type != "minigun" or w.spin >= 1.0)))
 		sfx.loop(type, on)
 
 
@@ -193,7 +207,6 @@ func _finish() -> void:
 	var s := sim
 	var foes := Parts.opponents()
 	var foe: String = foes[opponent].nom
-	var piece := -1
 	var title := ""
 	var text := ""
 	var color := Ui.GREEN
@@ -202,7 +215,7 @@ func _finish() -> void:
 		title = "Gagné !"
 		loot = Stock.loot(foes[opponent].robot)
 		stock.gain(loot)
-		text = "%s est battu. " % foe if s.cause == "temps" else "Tu as cassé %s de %s. " % ["la tête" if s.cause == "tete" else "le corps", foe]
+		text = "L’équipe de %s est battue. " % foe
 		if opponent == foes.size() - 1:
 			text += "Tu as battu tous les adversaires !"
 		elif opponent == unlocked:
@@ -212,21 +225,11 @@ func _finish() -> void:
 	else:
 		color = Ui.ORANGE
 		title = "Perdu" if s.winner == 1 else "Égalité"
-		if s.cause == "temps":
-			text = "Temps écoulé : ton robot était plus abîmé." if s.winner == 1 else "Temps écoulé, vous êtes aussi abîmés l’un que l’autre."
-		else:
-			piece = 1 if s.cause == "tete" else 0
-			text = "%s a cassé. " % ("Ta tête" if piece == 1 else "Ton corps")
-			text += "Ne laisse pas l’adversaire passer derrière toi." if piece == 1 else "Tourne autour de l’adversaire pour l’abîmer par le côté."
-			if s.robots[0].fallen:
-				text += " Ton bas avait lâché avant."
+		text = "Ton équipe est détruite. Abrite-toi derrière les piliers et reste près des autres."
 	workshop.opponent = opponent
 	workshop.unlocked = unlocked
-	if piece >= 0:
-		workshop.tab = 3 if piece == 1 else 0
 	to_workshop()
 	workshop.banner(title, text, color, loot)
-	arena.views[0].blink = piece
 	_save()
 
 

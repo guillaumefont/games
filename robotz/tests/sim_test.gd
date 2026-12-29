@@ -13,7 +13,7 @@ func check(ok: bool, what: String) -> void:
 func fight(a: Dictionary, b: Dictionary, la := 1.0, lb := 1.0) -> Sim:
 	var s := Sim.new(a, b)
 	var bots := [Bot.new(0, la), Bot.new(1, lb)]
-	while not s.over and s.time < 70.0:
+	while not s.over and s.time < 300.0:
 		for x in bots:
 			x.think(s)
 		s.step()
@@ -34,14 +34,6 @@ func run(s: Sim, seconds: float, fire := true) -> void:
 	s.robots[0].fire = fire
 	for i in int(seconds / Sim.DT):
 		s.step()
-
-
-func lost(s: Sim, id: String) -> float:
-	var n := 0.0
-	for p in s.robots[1].parts:
-		if p.id == id:
-			n += p.max_hp - p.hp
-	return n
 
 
 func foes_() -> Array:
@@ -97,15 +89,15 @@ func _initialize() -> void:
 		var near: float = Parts.ARMES[w].portee
 		var s := duel(w, minf(near, 6.0) * 0.8 + 2.95)
 		run(s, 4.0)
-		check(s.robots[1].health() < 1.0, "%s hurts at its range" % w)
+		check(s.robots[1].life() < 1.0, "%s hurts at its range" % w)
 	var s := duel("scie", 9.0)
 	run(s, 2.0)
-	check(s.robots[1].health() == 1.0, "the saw does nothing from afar")
+	check(s.robots[1].life() == 1.0, "the saw does nothing from afar")
 	s = duel("fusil", 7.0)
 	run(s, 3.0, false)
-	check(s.robots[1].health() == 1.0, "nothing fires without the button")
+	check(s.robots[1].life() == 1.0, "nothing fires without the button")
 	run(s, 3.0)
-	check(lost(s, "corps") > 0.0 and lost(s, "tete") == 0.0, "from the front, the body")
+	check(s.robots[1].life() < 1.0, "with it, it does")
 	s = duel("taser", 6.5)
 	s.robots[1].move = Vector2(1, 0)
 	run(s, 0.6)
@@ -120,13 +112,21 @@ func _initialize() -> void:
 	run(s, 0.7)
 	check(s.shots.is_empty(), "the minigun spins up first")
 	run(s, 1.0)
-	check(s.shots.size() >= 2 and lost(s, "corps") > 0.0, "then it fires in bursts")
-	s = duel("boulons", 5.5)
-	run(s, 0.8)
-	check(s.robots[1].parts.filter(func(p): return p.hp < p.max_hp).size() >= 2, "one spray of bolts hits several parts")
-	s = duel("rail", 9.0, PI / 2)
+	check(s.shots.size() >= 2 and s.robots[1].life() < 1.0, "then it fires in bursts")
+	s = Sim.new(Parts.make("compact", "pattes", "casque", ["grand"], ["rail"]), [Parts.starter(), Parts.starter()])
+	s.robots[0].pos = Vector2(0, 0)
+	s.robots[0].torso = 0.0
+	s.robots[1].pos = Vector2(0, 6)
+	s.robots[2].pos = Vector2(0, 11)
 	run(s, 0.3)
-	check(s.robots[1].parts.filter(func(p): return p.hp < p.max_hp).size() >= 2 and s.robots[0].weapons[0].cd > 3.0, "the rail gun goes through several parts, then reloads for long")
+	check(s.robots[1].life() < 1.0 and s.robots[2].life() < 1.0 and s.robots[0].weapons[0].cd > 3.0, "the rail gun goes through several robots, then reloads for long")
+	s = Sim.new(Parts.make("compact", "pattes", "casque", ["grand"], ["roquettes"]), [Parts.starter(), Parts.starter()])
+	s.robots[0].pos = Vector2(0, 0)
+	s.robots[0].torso = 0.0
+	s.robots[1].pos = Vector2(0, 8)
+	s.robots[2].pos = Vector2(2.75, 8)
+	run(s, 1.2)
+	check(s.robots[2].life() < 1.0 and s.robots[2].life() > s.robots[1].life(), "a rocket also hurts the robot beside its target")
 	s = duel("mega", 9.0)
 	s.robots[0].move = Vector2(0, -1)
 	run(s, 1.0)
@@ -136,15 +136,30 @@ func _initialize() -> void:
 	s = duel("rail", 9.0)
 	s.robots[0].pos = Sim.PILLARS[1] + Vector2(0, -2.2)
 	s.robots[1].pos = Sim.PILLARS[1] + Vector2(0, 3.0)
-	s.robots[1].fallen = true
 	run(s, 1.0)
-	check(s.robots[1].health() == 1.0, "a pillar stops the rail gun")
-	s = duel("fusil", 7.0, PI / 2)
-	run(s, 3.0)
-	check(lost(s, "bras") > 0.0 and lost(s, "corps") == 0.0, "from the side, the arm")
-	s = duel("fusil", 7.0, PI)
-	run(s, 3.0)
-	check(lost(s, "tete") > 0.0 and lost(s, "corps") == 0.0, "from behind, the head")
+	check(s.robots[1].life() == 1.0, "a pillar stops the rail gun")
+	# the player aims: the joystick turns the weapons, and only what is in front of them is hit
+	s = duel("fusil", 7.0)
+	s.robots[0].aim = Vector2(1, 0)
+	run(s, 1.0, false)
+	run(s, 2.0)
+	check(absf(s.robots[0].torso - PI / 2) < 0.01 and s.robots[1].life() == 1.0, "aiming beside the opponent misses it")
+	s.robots[0].aim = Vector2(0, 1)
+	run(s, 2.0)
+	check(s.robots[1].life() < 1.0, "aiming at it hits it")
+	s = duel("fusil", 7.0)
+	s.robots[0].move = Vector2(1, 0)
+	s.robots[0].aim = Vector2(0, 1)
+	run(s, 1.0)
+	check(absf(s.robots[0].torso) < 0.01 and s.robots[0].pos.x > 2.0, "the robot moves one way and aims another")
+	s = Sim.new(Parts.make("compact", "pattes", "casque", ["petit", "petit"], ["fusil", "pistolet"]), Parts.starter())
+	s.robots[0].aim = Vector2(0, -1)
+	s.robots[0].chosen = 2
+	run(s, 1.0)
+	check(s.events.any(func(e): return e.t == "tir") and s.events.all(func(e): return e.t != "tir" or e.arme == "pistolet"), "only the chosen weapon fires")
+	s.robots[0].chosen = -1
+	run(s, 1.0)
+	check(s.events.any(func(e): return e.t == "tir" and e.arme == "fusil"), "all of them fire together")
 	# Guillaume's rule: a weapon reaches every height, down to the ground, wherever it is mounted
 	s = Sim.new(Parts.make("large", "jambes", "casque", [], [], "", "scie"), Parts.make("compact", "pattes", "antenne", [], [], "", "fusil"))
 	s.robots[0].pos = Vector2.ZERO
@@ -152,41 +167,49 @@ func _initialize() -> void:
 	s.robots[1].pos = Vector2(0, 3.6)
 	s.robots[1].torso = PI
 	run(s, 0.5)
-	check(lost(s, "bas") > 0.0, "a saw on the head of the tallest robot cuts insect legs at ground level")
+	check(s.robots[1].life() < 1.0, "a saw on the head of the tallest robot reaches the lowest one")
 	s = duel("fusil", 9.0)
 	s.robots[0].pos = Sim.PILLARS[1] + Vector2(0, -2.2)
 	s.robots[1].pos = Sim.PILLARS[1] + Vector2(0, 3.0)
-	s.robots[1].fallen = true
 	run(s, 3.0)
-	check(s.robots[1].health() == 1.0, "a pillar stops bullets")
+	check(s.robots[1].life() == 1.0, "a pillar stops bullets")
 
-	print("Falls and endings")
-	for bas in Parts.BAS:
-		var c := "large" if bas == "jambes" else "compact"
-		s = Sim.new(Parts.starter(), Parts.make(c, bas, "casque", [], [], "fusil"))
-		var half := int(Parts.BAS[bas].nombre) / 2
-		var legs := []
-		for i in s.robots[1].parts.size():
-			if s.robots[1].parts[i].id == "bas":
-				legs.append(i)
-		for i in half:
-			check(not s.robots[1].fallen, "%s: still up with %d lost" % [bas, i])
-			s._hurt(1, legs[i], 9999, "test")
-		check(s.robots[1].fallen, "%s: falls when half is lost (%d)" % [bas, half])
-	for i in 2:
-		s = duel("fusil", 7.0)
-		s._hurt(1, i, 9999, "test")
-		s.step()
-		check(s.over and s.winner == 0, "losing the %s loses the fight" % ["body", "head"][i])
+	print("Life and endings")
+	s = duel("flammes", 5.0)
+	run(s, 0.5)
+	run(s, 0.1, false)
+	var hot := s.robots[1].hp
+	run(s, 1.0, false)
+	check(s.robots[1].hp < hot, "flames go on burning")
 	s = duel("fusil", 7.0)
-	s._hurt(1, 2, 9999, "test")
-	run(s, 0.1)
-	check(not s.over, "losing an arm does not")
+	s._hurt(1, s.robots[1].max_hp * 0.95, "test")
+	s.step()
+	check(not s.over and s.robots[1].weapons.size() == 2 and s.robots[1].life() > 0.0, "one life for the whole robot: nothing breaks before it is empty")
+	s._hurt(1, s.robots[1].max_hp * 0.1, "test")
+	s.step()
+	check(s.over and s.winner == 0 and s.robots[1].out, "no life left, the robot is destroyed")
 	s = duel("scie", 12.0)
-	s._hurt(1, 0, 10, "test")
-	run(s, 61.0, false)
-	check(s.over and s.cause == "temps" and s.winner == 0, "at 60 s the least damaged wins")
-
+	run(s, 200.0, false)
+	check(not s.over, "no time limit")
+	print("Teams")
+	s = Sim.new([Parts.starter(), Parts.starter()], [Parts.starter(), Parts.starter()])
+	check(s.robots.map(func(r): return r.team) == [0, 0, 1, 1], "two teams of two")
+	s._hurt(2, 9999, "test")
+	s.step()
+	check(s.robots[2].out and not s.over, "a team goes on without a destroyed robot")
+	s._hurt(0, 9999, "test")
+	s.step()
+	check(not s.over, "even without the player's")
+	s._hurt(3, 9999, "test")
+	s.step()
+	check(s.over and s.winner == 0, "the last robot of a team loses the fight")
+	s = Sim.new([Parts.starter(), Parts.starter()], Parts.starter())
+	s.robots[0].pos = Vector2(0, -8)
+	s.robots[0].torso = 0.0
+	s.robots[1].pos = Vector2(0, -3)
+	s.robots[2].pos = Vector2(0, 2)
+	run(s, 3.0)
+	check(s.robots[1].life() == 1.0 and s.robots[2].life() < 1.0, "shots go past a team mate")
 	print("Moving")
 	var dist := {}
 	for bas in Parts.BAS:
@@ -199,7 +222,7 @@ func _initialize() -> void:
 	check(dist.roues > dist.pattes and dist.pattes > dist.jambes, "wheels fastest, then insect legs, then mechanical legs %s" % dist)
 	s = Sim.new(Parts.starter(), Parts.starter())
 	var out := false
-	for i in 1800:
+	for i in 3600:
 		s.robots[0].move = Vector2.from_angle(i * 0.004)
 		s.step()
 		out = out or s.robots[0].pos.length() > Sim.ARENA
@@ -218,7 +241,20 @@ func _initialize() -> void:
 	check(times[times.size() / 2] > 7.0 and times[times.size() / 2] < 45.0, "a typical fight lasts long enough and not too long (%.0f s)" % times[times.size() / 2])
 	var f1 := fight(foes[3].robot, foes[5].robot)
 	var f2 := fight(foes[3].robot, foes[5].robot)
-	check(f1.time == f2.time and f1.winner == f2.winner and f1.robots[0].health() == f2.robots[0].health(), "no luck: the same fight twice gives the same result")
+	for i in foes.size():
+		var t := Parts.teams(i)
+		check(t.foes.size() == 5 and t.allies.size() == 4 and t.foes[0].nom == foes[i].nom, "%s leads five robots against five" % foes[i].nom)
+		var who: Array = [{"robot": foes[maxi(0, i - 1)].robot, "niveau": 0.7}] + t.allies + t.foes
+		var x := Sim.new(who.slice(0, 5).map(func(q): return q.robot), who.slice(5).map(func(q): return q.robot))
+		var bots := []
+		for k in 10:
+			bots.append(Bot.new(k, who[k].niveau))
+		while not x.over and x.time < 400.0:
+			for q in bots:
+				q.think(x)
+			x.step()
+		check(x.over, "and that fight ends (%.0f s)" % x.time)
+	check(f1.time == f2.time and f1.winner == f2.winner and f1.robots[0].life() == f2.robots[0].life(), "no luck: the same fight twice gives the same result")
 	check(fight(Parts.starter(), foes[0].robot, 0.4, foes[0].niveau).winner == 0, "the starting robot beats the first opponent")
 	print("sim test: ", "PASS" if fails == 0 else "%d FAILED" % fails)
 	quit(1 if fails else 0)
