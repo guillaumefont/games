@@ -168,7 +168,8 @@ What Guillaume asked for, mostly on a voice call:
 - Chairs, bars and people on lifts are placed once; `Resort.GOING` moves them in the shader. A MultiMesh with custom data needs
   `use_colors` too, or its vertex colours come out black in the compatibility renderer.
 - What the graphics card has to draw matters as much as script time: compare primitives and draw calls (`RenderingServer.get_rendering_info`) before
-  and after adding things. Lifts lose their people and shadows with distance (`Resort.tick`).
+  and after adding things. Lifts lose their people and shadows with distance (`Resort.tick`), stations are a few boxes
+  from 600 m (`SMALL`), chairs are gone from 1400 (`FAINT`).
 - The runs' edges are dotted lines painted by the snow shader from `paint.bin` (`tools/mountain/paint.py`, run by bake.py).
 - Never fill a MultiMesh anew every frame for something that must be seen: on Guillaume's Android phone it kept showing its
   first contents (build 1013, ground missing). `snow.gd` moves a pool of instances instead.

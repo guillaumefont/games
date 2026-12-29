@@ -168,6 +168,7 @@ void fragment() {
 		r2 = mix(texture(grain, at.yx * vec2(0.17, 0.09)).rg, texture(grain, at.yz * vec2(0.17, 0.09)).rg, faces) - 0.5;
 		layer = texture(grain, vec2(at.y * 0.031 + r1.x * 0.05, (at.x + at.z) * 0.0017)).g - 0.5;
 		rock = smoothstep(0.40, mix(0.66, 0.56, smoothstep(8.0, 60.0, dist)), gm.r + ((a3.x + r1.x) * 0.5 + a1.y * 0.35 + layer * 0.55) * mix(1.0, 0.45, smoothstep(500.0, 2200.0, dist)));
+		rock = mix(rock, smoothstep(0.38, 1.05, gm.r + layer * 0.3) * 0.9, smoothstep(2500.0, 4500.0, dist));      // from over the map: patches, no thin scribbles
 	}
 
 	float cut = 0.0;

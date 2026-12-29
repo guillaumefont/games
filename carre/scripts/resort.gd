@@ -183,9 +183,9 @@ func _lift(d: Dictionary, chair: Mesh) -> void:
 			_going(l, _plain_cabin(), way, 0.0, gap, 1, 480.0, 260.0, 3000.0)
 	else:
 		_going(l, chair, up, 0.0, gap, 1, 160.0, 0.0, PLAIN)
-		_going(l, _plain_chair(), up, 0.0, gap, 1, 480.0, PLAIN, 2600.0)
+		_going(l, _plain_chair(), up, 0.0, gap, 1, 480.0, PLAIN, FAINT)
 		_going(l, chair, back, 0.0, gap, 1, 160.0, 0.0, PLAIN)
-		_going(l, _plain_chair(), back, 0.0, gap, 1, 480.0, PLAIN, 2600.0)
+		_going(l, _plain_chair(), back, 0.0, gap, 1, 480.0, PLAIN, FAINT)
 		for k in 4:                                  # and people on some of the chairs
 			_going(l, Crowd.seated(k), up, (k * 2.0 + 1.0) * gap, gap, 9)
 	lifts.append(l)
@@ -474,7 +474,23 @@ func _station(p: Vector3, across: Vector3, low: bool, small := false, called := 
 	mi.material_override = gloss
 	mi.transform = Transform3D(Basis(across, Vector3.UP, across.cross(Vector3.UP)), p)
 	mi.add_to_group("built")
+	mi.visibility_range_end = SMALL
 	add_child(mi)
+	st = SurfaceTool.new()                     # from across the valley: its outline
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var mid := on * (from + to) * 0.5
+	box(st, Vector3(0, high + 1.2 * k, mid), Vector3(wide * 2.0, 2.4 * k, to - from - 1.0), GLASS[1])
+	box(st, Vector3(0, high + 2.9 * k, mid), Vector3(wide * 1.3, 1.2 * k, to - from - 2.6), GLASS[1])
+	for at: float in ([-1.8, 4.6] if small else [-2.7, 7.0]):
+		box(st, Vector3(0, high * 0.5 - 1.2, on * at), Vector3(1.0 * k, high + 2.4, 1.2 * k), SILVER)
+	box(st, Vector3(0, room.y * 0.5 - 0.9, 0), Vector3(room.x, room.y + 1.8, room.z), TILE, hut)
+	box(st, Vector3(0, room.y + 0.2, 0), Vector3(room.x + 0.4, 0.4, room.z + 0.4), Color(0.80, 0.85, 0.94), hut)
+	var plain := MeshInstance3D.new()
+	plain.mesh = st.commit()
+	plain.material_override = gloss
+	plain.transform = mi.transform
+	plain.visibility_range_begin = SMALL
+	add_child(plain)
 	for s: float in [-1.0, 1.0]:               # its name on the skirt
 		var name_ := Label3D.new()
 		name_.text = called.to_upper()
@@ -528,6 +544,8 @@ void fragment() {
 }
 """
 var gloss := ShaderMaterial.new()
+const SMALL := 600.0                   # a station from here on: a few boxes
+const FAINT := 1400.0                  # and from here two or three dots, not drawn
 const PLAIN := 170.0                   # m: from here a chair is three boxes
 
 const GOING := """

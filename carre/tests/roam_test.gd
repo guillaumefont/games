@@ -702,6 +702,7 @@ func _game() -> void:
 
 	# the lifts: asked for and ridden into, and off onto flat ground that the runs leave from
 	for l in ro.resort.lifts:
+		await process_frame
 		var low := INF
 		for d in int(l.length):
 			var q := l.at(d)
@@ -710,6 +711,7 @@ func _game() -> void:
 		var amid: Array = l.towers.filter(func(q: Vector3) -> bool: return not l.drag and ro.mountain.ground(q.x, q.z).b > 0.5)
 		check(amid.size() <= 4, "and its towers stand beside the runs, but for %d of %d where one follows it" % [amid.size(), l.towers.size()])
 	for l in ro.resort.lifts:
+		await process_frame                    # what waits to be shown piles up until a picture is drawn: the end took ages
 		var f := ro.resort.foot(l)
 		var up := Vector2(l.way().x, l.way().z)
 		var from := Vector2(f.x, f.z) + up * 34.0 + Vector2(l.across.x, l.across.z) * 8.0
@@ -777,7 +779,8 @@ func _game() -> void:
 	# that only steers, without being carried off by another lift on the way (Guillaume, 2026-12-28: "Can't get to la
 	# passerelle from the nearby lift")
 	for p: Dictionary in m.info.pistes:
-		var f := ro.tops.flat_at(Vector2(p.line[0][0], p.line[0][1]), 8.0)
+		await process_frame
+		var f := ro.tops.flat_at(Vector2(p.line[0][0], p.line[0][1]), 26.0)
 		if f.is_empty():
 			continue
 		var from := []
