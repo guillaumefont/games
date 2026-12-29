@@ -82,7 +82,12 @@ func line(r: Rider, here: Vector2) -> void:
 	if deep > 0.1 or slide > 0.2:
 		_new.append([a - out * wide * 0.5, b - out * wide * 0.5, (wide + 0.35) * PX, ZERO + 0.10 + 0.14 * deep])
 	# reaching back over the last piece, whose end this one's heap has just covered
-	_new.append([a - (b - a) * 0.6, b, wide * PX, ZERO - 0.10 - 0.24 * deep])
+	if r.kit != Rider.BOARD and slide < 0.4 and r.down <= 0.0:                # a pair of them
+		var apart := (b - a).orthogonal().normalized() * Snow.SKIS_APART * PX
+		for s: float in [-1.0, 1.0]:
+			_new.append([a - (b - a) * 0.6 + apart * s, b + apart * s, wide * 0.55 * PX, ZERO - 0.11 - 0.24 * deep])
+	else:
+		_new.append([a - (b - a) * 0.6, b, wide * PX, ZERO - 0.10 - 0.24 * deep])
 
 
 ## Something heavy has slid from `a` to `b` (world x, z): wide and rough.

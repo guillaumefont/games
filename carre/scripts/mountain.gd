@@ -12,7 +12,7 @@ var size := Vector2i.ZERO            # cells
 var cell := 2.0
 var low := 0.0
 var origin := Vector2.ZERO           # world place of the first cell
-const NET := 2000.0
+const NET_CELL := 16.0
 
 var height_map: Image                # 24 bits of height, 4 mm a step
 var light_map: Image                 # slope x, slope z, light thrown back by other slopes, open sky
@@ -20,10 +20,11 @@ var sun_map: Image                   # where the sun gets to, 1 m a dot: the sha
 var _areas := {}
 var ground_map: Image                # bare rock, powder, groomed, ice (over 0.9: the lake)
 var pictures := {}
+var _nets := {}                      # cell -> the stretches of net that cross it: [from, to, how hard a hit throws a rider down (m/s)]
 var firs := PackedFloat32Array()     # x, z, height
 var _h := PackedByteArray()
 var _g := PackedByteArray()
-var _stand := {}                     # cell -> what stands there: Vector3(x, z, radius), + 1000 on the radius for something solid, + NET for a net
+var _stand := {}                     # cell -> what stands there: Vector3(x, z, radius), + 1000 on the radius for something solid
 
 
 func _init() -> void:
@@ -54,14 +55,9 @@ func _init() -> void:
 	firs = FileAccess.get_file_as_bytes(DIR + "things.bin").to_float32_array()
 	for i in range(0, firs.size(), 3):
 		_put(firs[i], firs[i + 1], 0.16 + firs[i + 2] * 0.014)
-	for net: Array in info.nets:         # as good as a row of soft posts
-		for i in net.size() - 1:
-			var a := Vector2(net[i][0], net[i][1])
-			var b := Vector2(net[i + 1][0], net[i + 1][1])
-			var n := maxi(ceili(a.distance_to(b)), 1)
-			for k in n:
-				var p := a.lerp(b, (k + 0.5) / n)
-				_put(p.x, p.y, NET + 0.45)
+	info.nets = JSON.parse_string(FileAccess.get_file_as_string(DIR + "nets.json"))      # of those the bake has drawn, the ones that are needed
+	for net: Array in info.nets:
+		fence(PackedVector2Array(net.map(func(q: Array) -> Vector2: return Vector2(q[0], q[1]))), 2.2)
 
 
 static func _picture(name: String, format: int) -> Image:
@@ -129,7 +125,7 @@ func ground(x: float, z: float) -> Color:
 
 
 ## A tree, a house or a net within `r` of a point: (x, z, radius), or INF for none. What is solid has 1000 added to its
-## radius, a net `NET`.
+## radius.
 func stands(x: float, z: float, r: float) -> Vector3:
 	var c := Vector2i(floori(x / TREE_CELL), floori(z / TREE_CELL))
 	var best := Vector3.INF
@@ -141,7 +137,7 @@ func stands(x: float, z: float, r: float) -> Vector3:
 				for t: Vector3 in here:
 					var far := fmod(t.z, 1000.0) + r
 					var d := (t.x - x) * (t.x - x) + (t.y - z) * (t.y - z)
-					if d < far * far and sqrt(d) - far + r < least:      # the nearest: of a net's many posts, the one ridden into
+					if d < far * far and sqrt(d) - far + r < least:
 						least = sqrt(d) - far + r
 						best = t
 	return best
@@ -189,3 +185,63 @@ func quick(x: float, z: float) -> Vector3:
 ## Something solid people have built.
 func block(x: float, z: float, r: float) -> void:
 	_put(x, z, r)
+
+
+## Is there anything on this side of a place that a net should keep people from? Nets stand nowhere else (Guillaume,
+## 2026-12-29: "nets should not go everywhere. Only when there is a precipice or danger"): a drop too steep to ride
+## within 26 m, or bare rock within 12.
+func danger(p: Vector2, out: Vector2) -> bool:
+	for far: float in [4.0, 8.0, 12.0]:
+		if ground(p.x + out.x * far, p.y + out.y * far).r > 0.5:
+			return true
+	var from := height(p.x, p.y)
+	for far: float in [6.0, 12.0, 18.0, 26.0]:
+		var to := height(p.x + out.x * far, p.y + out.y * far)
+		var over := 6.0 if far < 20.0 else 8.0
+		if from - to > over * 0.95:
+			return true
+		from = to
+	return false
+
+
+## What a net along these places keeps of itself: where there is danger outside, and a post or two beyond. In
+## rolls of 15 to 27 m with a gap after each ("Even between net segments there can be gaps").
+func needed(net: PackedVector2Array, out: PackedVector2Array) -> Array[PackedVector2Array]:
+	var bad := []
+	for i in net.size():
+		bad.append(danger(net[i], out[i]))
+	var kept: Array[PackedVector2Array] = []
+	var one := PackedVector2Array()
+	for i in net.size() + 1:
+		if one.size() > 3 and i < net.size() - 3:
+			var long := one[0].distance_to(one[-1])
+			if long > 15.0 + 12.0 * fposmod(sin(one[0].x * 3.7 + one[0].y * 9.1) * 91.7, 1.0):
+				kept.append(one)
+				one = PackedVector2Array()
+		if i < net.size() and range(maxi(i - 2, 0), mini(i + 3, net.size())).any(func(k: int) -> bool: return bad[k]):
+			one.append(net[i])
+			continue
+		if one.size() > 3:
+			kept.append(one)
+		one = PackedVector2Array()
+	return kept
+
+
+## A net to be caught in.
+func fence(net: PackedVector2Array, hard: float) -> void:
+	for i in net.size() - 1:
+		var one := [net[i], net[i + 1], hard]
+		var a := Vector2i((net[i].min(net[i + 1]) / NET_CELL).floor())
+		var b := Vector2i((net[i].max(net[i + 1]) / NET_CELL).floor())
+		for x in range(a.x, b.x + 1):
+			for y in range(a.y, b.y + 1):
+				_nets.get_or_add(Vector2i(x, y), []).append(one)
+
+
+## The stretch of net crossed on the way from `a` to `b`, [] for none.
+func net_across(a: Vector2, b: Vector2) -> Array:
+	for p: Vector2 in [b, a]:
+		for one: Array in _nets.get(Vector2i((p / NET_CELL).floor()), []):
+			if Geometry2D.segment_intersects_segment(a, b, one[0], one[1]) != null:
+				return one
+	return []

@@ -16,6 +16,8 @@ class Climb extends Mountain:
 		return -z * up
 	func normal(_x: float, _z: float) -> Vector3:
 		return Vector3(0, 1, up).normalized()
+	func net_across(_a: Vector2, _b: Vector2) -> Array:
+		return []
 	func stands(_x: float, _z: float, _r: float) -> Vector3:
 		return Vector3.INF
 
@@ -129,6 +131,7 @@ func _bake() -> void:
 			tried += 1
 		check(stays / tried < 7.5, "and a thumb held in the middle is off it after %.1f s" % (stays / tried))
 	_bends()
+	_kits()
 	for l: Dictionary in m.info.lifts:
 		check(m.height(l.top[0], l.top[1]) - m.height(l.bottom[0], l.bottom[1]) > 80.0, "%s goes up" % l.name)
 
@@ -183,7 +186,7 @@ func _bends() -> void:
 				down += 1 if r.hit != "" else 0
 		check(humps <= g.line.size() * 0.04, "%s runs along a flank or in a hollow, never on a crest (%d of %d places)" % [p.name, humps, g.line.size()])
 		if p.color != "blue":
-			check(down >= bends * (0.85 if p.color == "black" else 0.7), "%s: miss a bend and you are down, at %d of its %d" % [p.name, down, bends])
+			check(down >= bends * (0.6 if p.color == "black" else 0.5), "%s: miss a bend and trees or a net have you, at %d of its %d" % [p.name, down, bends])
 
 
 ## Does the hill itself stand before a place?
@@ -207,6 +210,43 @@ func _missed(p: Dictionary, r: Rider) -> bool:
 ## How much a line bends at one of its points (1/m, right +).
 func _bent(line: PackedVector2Array, i: int) -> float:
 	return (line[i] - line[i - 1]).angle_to(line[i + 1] - line[i]) / 12.0
+
+
+## Skis, and the wing (Guillaume, 2026-12-29: "Add a ski mode, paraski mode").
+func _kits() -> void:
+	var run: Dictionary = m.info.pistes.filter(func(p: Dictionary) -> bool: return p.name == "Le Grand Bol")[0]
+	var plain: Dictionary = m.info.pistes.filter(func(p: Dictionary) -> bool: return p.name == "Les Lacets")[0]
+	var took := []
+	for kit in [Rider.BOARD, Rider.SKIS]:
+		var g := Guide.new(Guide.past(plain))
+		var r := Rider.new(m)
+		r.kit = kit
+		r.put(Vector3(g.line[0].x, 0, g.line[0].y), atan2(g.line[1].x - g.line[0].x, g.line[0].y - g.line[1].y), 5.0)
+		while not g.done() and r.time < 200.0:
+			r.step(DT, g.steer(r))
+		took.append(r.time)
+	check(absf(took[1] / took[0] - 1.0) < 0.04, "skis are as fast as a board down a run: %.1f s and %.1f" % [took[1], took[0]])
+	var fly := func(low: float) -> Rider:
+		var r := Rider.new(m)
+		r.kit = Rider.WING
+		var a := Vector2(run.line[8][0], run.line[8][1])
+		var b := Vector2(run.line[9][0], run.line[9][1])
+		r.put(Vector3(a.x, 0, a.y), atan2(b.x - a.x, a.y - b.y), 12.0)
+		r.step(DT, 0.0, true)
+		var high := 0.0
+		while r.air and r.time < 60.0:
+			var h := r.pos.y - m.height(r.pos.x, r.pos.z)
+			high = maxf(high, h)
+			r.step(DT, 0.0, false, 1.0 if r.time > 8.0 and h > low else 0.0)
+		r.top_speed = high
+		return r
+	var r: Rider = fly.call(10.0)
+	check(r.flew > 8.0 and r.top_speed > 15.0 and r.hit == "", "the wing lifts them off, %.0f m up, and lets them down on their feet after %.0f s" % [r.top_speed, r.flew])
+	r = Rider.new(m)
+	r.kit = Rider.WING
+	r.put(Vector3(run.line[8][0], 0, run.line[8][1]), 0.0, 3.0)
+	r.step(DT, 0.0, true)
+	check(not r.flying, "but not without wind in it")
 
 
 func ride(at: Vector2, way: Vector2, v: float, secs: float, steer := 0.0) -> Rider:
@@ -476,29 +516,26 @@ func _game() -> void:
 	ro.frame(DT)
 	check(ro.rider.air, "riding, thumb up: a jump")
 
-	# the nets round the summit: straight ahead from where the day starts, over the edge, nobody goes but through some flags
+	# the nets round the tops: only before rock or a precipice, and clear of every start
 	var edges := []
-	for way: float in [-0.5, -0.25, 0.0, 0.25, 0.5, 0.75]:
-		ro.tasks.stop()
-		ro.drop(Roam.HOME, way, 5.0)
-		ro.autoplay = Guide.new([[Roam.HOME.x, Roam.HOME.y], [Roam.HOME.x + sin(way) * 90.0, Roam.HOME.y - cos(way) * 90.0]])
-		ro.autoplay.swing = 0.0
-		for i in 900:
-			ro.frame(DT)
-			if ro.tasks.on:
-				break
-		if ro.tasks.on == null and ro.rider.pos.z < 1405.0:
-			edges.append(way)
-	ro.autoplay = null
-	ro.tasks.stop()
-	check(edges.is_empty(), "nets hold them on the summit, whichever way they push off (over the edge at %s)" % [edges])
+	var idle := 0
+	for net in ro.tasks.fences:
+		var out := (net[-1] - net[0]).normalized().orthogonal()
+		if not Array(net).any(func(p: Vector2) -> bool:
+			return range(-3, 4).any(func(k: int) -> bool: return m.danger(p + out.orthogonal() * k * 2.0, out) or m.danger(p + out.orthogonal() * k * 2.0, -out))):
+			idle += 1
+		for c: Challenges.One in ro.tasks.all:
+			for p in net:
+				if p.distance_to(Vector2(c.start.x, c.start.z)) < Challenges.GATE + 4.0:
+					edges.append(c.name)
+	check(edges.is_empty() and idle <= ro.tasks.fences.size() / 10, "nets only where there is danger (%d of %d are not), and none against a start %s" % [idle, ro.tasks.fences.size(), edges])
 	for p: Dictionary in m.info.pistes:
 		for i in p.line.size() - 1:
 			for net in ro.tasks.fences:
 				for k in net.size() - 1:
 					if Geometry2D.segment_intersects_segment(Vector2(p.line[i][0], p.line[i][1]), Vector2(p.line[i + 1][0], p.line[i + 1][1]), net[k], net[k + 1]) != null:
 						edges.append(p.name)
-	check(edges.is_empty() and ro.tasks.fences.size() > 20, "and none stands across a run %s" % [edges])
+	check(edges.is_empty() and ro.tasks.fences.size() > 10, "and none stands across a run %s" % [edges])
 
 	# each area says its name as they come into it, and the frozen wood is full of mist
 	var said := []

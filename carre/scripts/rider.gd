@@ -1,6 +1,6 @@
 class_name Rider
 extends RefCounted
-## One snowboarder loose on the mountain. No nodes, same inputs give the same run at 60 Hz.
+## One rider loose on the mountain, on a snowboard, on skis, or on skis under a small wing (`kit`). No nodes, same inputs give the same run at 60 Hz.
 ##
 ## One input, `steer` (-1 left .. +1 right), sets how far the board tips on edge. An edged board draws an arc, tighter
 ## the more it is tipped. The snow only holds so much (`HOLD`, more when the ground presses back in a hollow, less over
@@ -11,6 +11,8 @@ extends RefCounted
 ## flight, only turns the rider over and round. There is no brake: carving across the hill is what slows you.
 ## Snow is groomed, deep, scoured to ice or gone to rock; there are drops, trees, falls, skating
 ## on the flat.
+
+enum { BOARD, SKIS, WING }
 
 const G := 9.81
 const EDGE_DAMP := 0.82
@@ -25,6 +27,9 @@ const FAST := 27.0                    # no push above this
 const ABSORB := -3.6                  # g's under which the board leaves the snow with the legs pressing
 const LATE := 0.14                    # a pop this long after leaving a lip still counts (s)
 const NET_HIGH := 2.4                 # over this nets are cleared (m)
+const NET_PULL := 34.0                # how a slack net holds a rider: harder the deeper they are in it (1/s2),
+const NET_DRAG := 5.0                 # and the faster they go (1/s)
+const NET_DEEP := 1.7                 # and no further than this (m)
 const BUMP_FALL := 7.5                # m/s between two riders that knocks the hit one down
 const BODY := 0.5                     # a rider's half width when they touch (m)
 const DEEP := 0.55                    # m of soft snow where it is deepest
@@ -64,6 +69,22 @@ const PUSH_UP := 5.5                  # up a climb of 12 degrees from here
 const WAG := 0.42                    # how far the legs swing the board either way while pushing (rad)
 const STROKE := 0.30                  # a swing of the thumb this long, and back, is a push to see and to hear
 
+const SKI_QUICK := 1.35               # skis go from edge to edge faster than a board, one leg after the other,
+const SKI_HOLD := 1.06                # hold a little better,
+const SKI_TIGHT := 1.12               # draw longer arcs,
+const SKI_SKID := 0.75                # and drift less
+const WIND := 6.5                     # m/s that fill the wing: from here a lifted thumb takes off
+const TRIM := 13.5                    # m/s it flies at, left alone
+const SINK := 0.0090                  # its drag (1/m), and the part that comes with lift: about 1 m down for 3.7 on
+const SINK_LIFT := 0.0055
+const DIVE := 0.22                    # lift left with the thumb pulled all the way down: down to the snow, and fast
+const BANK := 0.95                    # rad it tips with the thumb at the side
+const EVEN_OUT := 0.55                # how much it damps its own swings (s)
+
+var kit := BOARD
+var flying := false                   # on the wing
+var bank := 0.0                       # rad, right +
+var _bend := 0.0                      # how fast the flight bends up (rad/s)
 var mountain: Mountain
 var pos := Vector3.ZERO               # on the snow's surface (or above it in the air)
 var vel := Vector3.ZERO
@@ -99,11 +120,17 @@ var landed := 0.0                     # impact m/s, in the step it happens; so a
 var released := 0.0                   # charge given back
 var popped := 0.0                     # m/s jumped up
 var netted := 0.0                     # m/s into a net
+var net := []                         # the one they hang in: [from, to, hard]
+var net_out := Vector2.ZERO           # square through it, away from the run
+var net_in := 0.0                     # and how far they have pushed it (m)
+var _net_hit := 0.0
+var _net_done := false                # it has stopped them, and springs back
 var bumped := 0.0                     # m/s into another rider
 var landed_spin := 0.0                # half turns of a landing held, for this step
 var landed_flip := 0.0                # and somersaults
 var landed_air := 0.0                 # seconds and metres of it
 var landed_far := 0.0
+var flew := 0.0                       # seconds on the wing, in the step they come down
 var landed_drop := 0.0
 var scraped := 0.0                    # over bare rock, 0 .. 1
 var sunk := 0.0                       # how deep the board rides under the surface (m)
@@ -164,18 +191,21 @@ func put(at: Vector3, way: float, v: float) -> void:
 	down = 0.0
 	_level()
 	rail = null
+	net = []
+	flying = false
+	bank = 0.0
 	_reach = 0.0
 	_sprung = 0.0
 	_can_pop = true
 
 
 func heading() -> float:
-	return dir + slip + spin + wag()
+	return dir + slip + spin + wag() + (PI if kit != BOARD and switched else 0.0)      # skis go backwards too
 
 
 ## The board swung off its way by the legs, to push along the flat (rad).
 func wag() -> float:
-	return sway * work * WAG
+	return sway * work * WAG * (1.0 if kit == BOARD else 0.3)
 
 
 ## How far the board stands across the way it goes (rad).
@@ -214,6 +244,7 @@ func step(dt: float, steer: float, pop := false, down_ := 0.0) -> void:
 	landed_spin = 0.0
 	landed_flip = 0.0
 	landed_air = 0.0
+	flew = 0.0
 	skated = 0.0
 	slid = 0.0
 	hit = ""
@@ -226,22 +257,27 @@ func step(dt: float, steer: float, pop := false, down_ := 0.0) -> void:
 		_pop()
 	if down > 0.0:
 		_tumble(dt)
+		_hang_in(dt)
 		return
 	if not air:
 		steer = _push(steer, dt)
 	_swing_legs(steer if air else _thumb, dt)
-	edge_v += ((steer - edge) * QUICK * QUICK - 2.0 * EDGE_DAMP * QUICK * edge_v) * dt
+	var quick := QUICK * (1.0 if kit == BOARD else SKI_QUICK)
+	edge_v += ((steer - edge) * quick * quick - 2.0 * EDGE_DAMP * quick * edge_v) * dt
 	edge = clampf(edge + edge_v * dt, -1.0, 1.0)
 	_was = pos
-	if air:
+	if flying:
+		_soar(steer, dt)
+	elif air:
 		_fly(dt)
 	else:
 		_ride(dt)
-	if rails and down <= 0.0:
+	if rails and down <= 0.0 and not flying:
 		var r := rails.catch(pos, vel, air)
 		if r:
 			_mount(r)
 			return
+	_meet_net(dt)
 	_meet_things()
 	top_speed = maxf(top_speed, speed)
 
@@ -263,13 +299,13 @@ func _ride(dt: float) -> void:
 
 	var tip := absf(edge)
 	# deep snow turns the board on its whole base: rounder, slower arcs that never quite let go
-	var want := signf(edge) * tip * (0.3 + 0.7 * tip) / lerpf(TIGHT, 9.5, soft) * v * v
+	var want := signf(edge) * tip * (0.3 + 0.7 * tip) / lerpf(TIGHT * (1.0 if kit == BOARD else SKI_TIGHT), 9.5, soft) * v * v
 	var gravity := pull.dot(right) * (1.0 - _climbing)
 	var ask := want - gravity * lerpf(0.4, 1.0, tip)
-	var hold := HOLD * clampf(load, 0.25, 2.2) * (1.0 - 0.18 * soft) * (1.0 - 0.52 * snow.a) * (1.0 - 0.5 * snow.r)
+	var hold := HOLD * (1.0 if kit == BOARD else SKI_HOLD) * clampf(load, 0.25, 2.2) * (1.0 - 0.18 * soft) * (1.0 - 0.52 * snow.a) * (1.0 - 0.5 * snow.r)
 	side = clampf(ask, -hold, hold)
 	var over := maxf(absf(ask) - hold, 0.0) / GRIP
-	var slide := signf(ask) * SKID * (1.0 - exp(-over * lerpf(0.8, 0.45, soft)))
+	var slide := signf(ask) * SKID * (1.0 if kit == BOARD else SKI_SKID) * (1.0 - exp(-over * lerpf(0.8, 0.45, soft)))
 	slip = lerpf(slip, slide, 1.0 - exp(-(7.0 if absf(slide) > absf(slip) else 4.5) * dt))
 	dir = wrapf(dir + (side + gravity) / v * dt, -PI, PI)
 	# come to a stop looking up or across the hill: the nose swings down it again, whatever the thumb does
@@ -280,7 +316,7 @@ func _ride(dt: float) -> void:
 		dir = lerp_angle(dir, atan2(n.x, -n.z), minf(3.0 * smoothstep(2.5, 0.5, speed) * smoothstep(0.04, 0.15, hill) * dt, 1.0) * (1.0 - _climbing))
 
 	var a := pull.dot(fwd)
-	var c := AIR - (TUCK if tip < 0.15 else 0.0)
+	var c := AIR - (TUCK if tip < 0.15 else 0.0) + (0.0012 if kit == WING else 0.0)
 	a -= (GLIDE * lerpf(1.0, 0.7, snow.a)) * G * maxf(load, 0.0) * (1.0 if speed > 0.05 else 0.0) + c * speed * speed * pace
 	# pushing snow aside: much of it until the board planes, and again when it is laid into a turn
 	a -= soft * speed * (0.050 + 0.15 * (1.0 - planing) + 0.050 * (side / GRIP) * (side / GRIP))
@@ -305,7 +341,9 @@ func _ride(dt: float) -> void:
 	var next := pos + vel * dt
 	var m := mountain.normal(next.x, next.z)
 	var push := (G * n.y - vel.dot(m - n) / dt) / G
-	if push < lerpf(LEAVE, ABSORB, press) and speed > 5.0 and _worth(next) or n.y < 0.42 and speed > 3.0:
+	# the wing carries part of them already: every roll lifts them off, unless the thumb presses them down
+	var leave := LEAVE + (0.45 * smoothstep(WIND, TRIM, speed) if kit == WING else 0.0)
+	if push < lerpf(leave, ABSORB, press) and speed > 5.0 and _worth(next) or n.y < 0.42 and speed > 3.0:
 		air = true
 		air_time = 0.0
 		takeoff = pos
@@ -315,6 +353,7 @@ func _ride(dt: float) -> void:
 		side = 0.0
 		if before.length() > 1.0:
 			vel = before.normalized() * speed
+		_take_off()
 		_reach = REACH if snow.b > 0.6 else 0.0          # on a run; a drop off it is a drop
 		_long = (KNEES + KNEES_FAST * speed) * (1.0 - 0.6 * press)
 		pos += vel * dt
@@ -444,7 +483,9 @@ func _pop() -> void:
 		thrown = edge_ > 0.35
 		_level()
 	vel += _normal * popped
-	_swallow(SPRUNG, SPRUNG_GIVE)
+	_take_off()
+	if not flying:
+		_swallow(SPRUNG, SPRUNG_GIVE)
 	_sprung = popped
 	_reach = 0.0
 	air = true
@@ -460,6 +501,40 @@ static func _whirl(v: float, ask: float, fast: float, dt: float) -> float:
 	if ask == 0.0:
 		return v * exp(-OPEN_UP * dt)
 	return lerpf(v, ask * fast, 1.0 - exp(-WIND_UP * dt))
+
+
+## Leaving the snow with wind in the wing is flying.
+func _take_off() -> void:
+	flying = kit == WING and speed > WIND
+	bank = 0.0
+	_bend = 0.0
+
+
+## On the wing: it holds them up as much as the air that streams past it, square to the way they go, and tipped over it
+## pulls them round. The thumb to a side tips it, pulled down it loses its lift and they dive for the snow; let go again
+## low down, the speed of that carries them level. Nothing flies or lands it for them.
+func _soar(steer: float, dt: float) -> void:
+	air_time += dt
+	slip = lerpf(slip, 0.0, 1.0 - exp(-4.0 * dt))
+	charge = 0.0
+	bank = lerpf(bank, steer * BANK, 1.0 - exp(-3.8 * dt))
+	var v := maxf(vel.length(), 1.0)
+	var f := vel / v
+	var right := f.cross(Vector3.UP).normalized()
+	var up := right.cross(f)
+	var cl := lerpf(1.0, DIVE, press) * pow(cos(bank), -0.8)
+	cl = clampf(cl - EVEN_OUT * _bend, 0.1, 1.7)
+	var lift := G / (TRIM * TRIM) * cl * v * v
+	var drag := (SINK + SINK_LIFT * cl * cl + 0.003 * press) * v * v
+	var was := asin(clampf(f.y, -1.0, 1.0))
+	vel += ((up * cos(bank) + right * sin(bank)) * lift - f * drag - Vector3(0, G, 0)) * dt
+	_bend = lerpf(_bend, (asin(clampf(vel.normalized().y, -1.0, 1.0)) - was) / dt, 1.0 - exp(-12.0 * dt))
+	pos += vel * dt
+	speed = vel.length()
+	if Vector2(vel.x, vel.z).length() > 0.5:
+		dir = atan2(vel.x, -vel.z)
+	load = lift / G
+	_touch()
 
 
 ## In the air the thumb no longer steers where the rider goes: it turns them round, and over.
@@ -479,10 +554,17 @@ func _fly(dt: float) -> void:
 	speed = vel.length()
 	if Vector2(vel.x, vel.z).length() > 0.5:
 		dir = atan2(vel.x, -vel.z)
+	_touch()
+
+
+## Back on the snow, if they are.
+func _touch() -> void:
 	var y := mountain.height(pos.x, pos.z)
 	if pos.y > y:
 		return
 	air = false
+	flew = air_time if flying else 0.0
+	flying = false
 	_sprung = 0.0
 	_can_pop = true
 	_normal = mountain.normal(pos.x, pos.z)
@@ -577,6 +659,7 @@ func _crash(what: String) -> void:
 	hit = what
 	down = 1.5
 	vel = (vel * 0.2).limit_length(4.0)
+	flying = false
 	speed = vel.length()
 	air = false
 	pos.y = mountain.height(pos.x, pos.z)
@@ -647,15 +730,75 @@ func rise() -> void:
 	load = 1.0
 
 
+## A net between slack posts gives: it takes the way out of them over a metre or so, then swings back to where it hung
+## and leaves them on the right side of it (Guillaume, 2026-12-29: "Make the nets soggy to be more realistic").
+func _meet_net(dt: float) -> void:
+	if not net.is_empty():
+		_hang_in(dt)
+		return
+	if pos.y - mountain.height(pos.x, pos.z) > NET_HIGH:
+		return
+	var was := Vector2(_was.x, _was.z)
+	var now := Vector2(pos.x, pos.z)
+	if now.distance_squared_to(was) > 25.0 or now == was:
+		return
+	var one := mountain.net_across(was, now)
+	if one.is_empty():
+		return
+	net = one
+	net_out = (one[1] - one[0]).normalized().orthogonal()
+	if net_out.dot(now - was) < 0.0:
+		net_out = -net_out
+	_net_hit = maxf(Vector2(vel.x, vel.z).dot(net_out), 0.0)
+	_net_done = false
+	netted = _net_hit
+	_hang_in(dt)
+
+
+func _hang_in(dt: float) -> void:
+	if net.is_empty():
+		return
+	net_in = (Vector2(pos.x, pos.z) - net[0]).dot(net_out)
+	var into := Vector2(vel.x, vel.z).dot(net_out)
+	if not _net_done:
+		var to := into - (NET_PULL * maxf(net_in, 0.0) + NET_DRAG * into) * dt
+		if net_in > NET_DEEP:
+			to = minf(to, 0.0)
+		_net_done = to <= 0.4
+		_steer_to(net_out * (to - into))
+		if _net_done and _net_hit > net[2]:
+			_crash("net")
+		return
+	# it swings back, and takes them along
+	var back := clampf(net_in * 4.0, 0.6, 2.5)
+	if into > -back:
+		_steer_to(net_out * (-back - into))
+	if down > 0.0 or speed < 3.0:
+		pos.x -= net_out.x * back * dt
+		pos.z -= net_out.y * back * dt
+		if not air:
+			pos.y = mountain.height(pos.x, pos.z)
+	if net_in < -0.3:
+		net = []
+		net_in = 0.0
+
+
+func _steer_to(by: Vector2) -> void:
+	vel.x += by.x
+	vel.z += by.y
+	speed = vel.length()
+	if speed > 0.8 and down <= 0.0:
+		dir = atan2(vel.x, -vel.z)
+
+
 func _meet_things() -> void:
 	var t := mountain.stands(pos.x, pos.z, 1.15)
 	if t == Vector3.INF or down > 0.0:
 		return
-	var net := t.z >= Mountain.NET
 	var solid := t.z >= 1000.0
 	var r := fmod(t.z, 1000.0)
 	var over := pos.y - mountain.height(t.x, t.y)
-	if over > (1.5 if net else (r * 0.9 if solid else 9.0)):
+	if over > (r * 0.9 if solid else 9.0):
 		return
 	var away := Vector2(pos.x - t.x, pos.z - t.y)
 	var far := away.length()
@@ -675,9 +818,9 @@ func _meet_things() -> void:
 	vel.x += away.x * into * 1.35
 	vel.z += away.y * into * 1.35
 	speed = vel.length()
-	if into > (2.2 if net else 4.5):
+	if into > 4.5:
 		vel *= 0.35
 		speed *= 0.35
-		_crash("net" if net else ("wall" if solid else "tree"))
+		_crash("wall" if solid else "tree")
 	elif speed > 0.3:
 		dir = atan2(vel.x, -vel.z)

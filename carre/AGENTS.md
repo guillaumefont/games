@@ -90,9 +90,9 @@ What Guillaume asked for, mostly on a voice call:
   toujours le temps de te reposer". So a run goes nearly straight down the hill, fast, in quick bends one after another. `bake.courses` makes
   that of the lines in `PISTES`: it keeps a third of the drawn swing and adds esses (`FAST`), each round a tree standing in the
   run. `roam_test` holds each run to its bends and to losing a rider whose thumb stays in the middle.
-- **Miss a bend on a hard run and you are down** (Guillaume, same day: "ça doit être ça le benchmark"): nets outside
-  every bend of the reds and blacks, trees behind them (`nets` and `rows` in `bake.py`; `Mountain.stands` has the nets as posts). `roam_test._bends` rides straight on at each: 85 % must end in a fall on a black,
-  70 % on a red. A bend that straight on does not leave the run does not count.
+- **Miss a bend on a hard run and you are down** (Guillaume, same day: "ça doit être ça le benchmark"): trees outside
+  the bends of the reds and blacks, and a net where it is dangerous. `roam_test._bends` rides straight on at each: 60 % must end in a fall on a black,
+  half on a red (it was 85 and 70 before the next rule took most nets away). A bend that straight on does not leave the run does not count.
 - **A run is never on a crest or a dam** ("à flanc de montagne, ou dans un creux"): `bake.py` keeps it under the middle of what lies to its
   left and right, and where the hill drops away faster than the run may, brings the hill up to it on one side. Tested too.
 - **Every run has a race**, 30 s to a minute, with gates as wide as the run for checkpoints (`Challenges._run`). A run over 2.6 km would get a
@@ -118,9 +118,14 @@ What Guillaume asked for, mostly on a voice call:
 - **The start is calm** (same day: "farther from the edge", "slowly crawl to the starting line"): `Roam.HOME` is at the back of the summit;
   without a thumb on a slope under `Rider.STAND` nobody moves; a held thumb crawls at `Rider.CRAWL` (twice that far from any flags) and lifting it then is no jump;
   flags by a flat are crossed at `Challenges.PUSH_OFF`, the runs in `ROLLING` at `PACE`; only who comes faster is slowed. `MARKS` are timed that way.
-- **Safety nets round the tops** (same day: "funnel the player into the slopes"): `fences.gd` works them out from the flats, the flags and the slope;
-  open only at start flags and where a run comes in. They hold a rider like the slalom nets. Nets are hung a mesh per place (`Challenges._hang_all`):
-  as one mesh for the whole mountain, the nets outside the bends were never drawn (`visibility_range_end` counts from a mesh's middle).
+- **Nets only where there is danger** (Guillaume, 2026-12-29, on nets everywhere: "Only when there is a precipice or danger"; "It won't go right against
+  the start gate. There will be a gap"; "Even between net segments there can be gaps"). `Mountain.danger` (rock within 12 m, or a drop over 45 degrees
+  within 26) and `Mountain.needed` decide for all three kinds: orange round the tops (`fences.gd`), blue in the slaloms, red outside bends (drawn by
+  `bake.py`, sifted by `tools/nets.gd` into `nets.json`). They hang slack from posts and give ("Make the nets soggy"): `Rider._meet_net` is caught by a
+  spring over about a metre, `Challenges.sag` pushes the cloth. Hung a mesh per place: as one for the whole mountain they were never drawn.
+- **Snowboard, skis, or skis and a wing** (`Rider.kit`; Guillaume, 2026-12-29: "Add a ski mode, paraski mode"), chosen on the map. Skis share the
+  board's physics with quicker edges and two tracks, and its race times (`roam_test._kits`: within 4 %). With the wing (`wing.gd`, `Rider._soar`) a lifted thumb
+  above `WIND` takes off; the thumb tips it, pulled down it dives, let go it levels out. Nothing lands it for them. No races with it.
 - Touching the map puts a marker, never the rider: they find their own way to it, run by run and lift by lift.
 - In the air one quick swipe turns the rider: sideways spins, up and down flips. A thumb put back to land must never start one (`Roam._gesture`, `Rider._whirl`). They
   never bend the flight, and **nothing helps the landing** (Guillaume): no snapping to a whole turn; one not finished is a fall.
@@ -152,8 +157,7 @@ What Guillaume asked for, mostly on a voice call:
   darker than a bank facing the sun and every roll has a violet side. Off the runs the shader draws what the wind carved; it is light
   only, never bumps to ride. Trees are a trunk and separate folded branches (`Woods._tree`), plain skirts only from 150 m.
 - Snow has to read near white in the sun with blue shade (`light()` in `snow.gd`, sun and ambient in `scenery.gd`): change one and look at
-  a run, powder, a tree's shaded side and the far valley together. Trees above about -200 m carry snow (`woods.gd`). Slalom nets stop the
-  rider (`Challenges.nets`, `Roam._side_nets`). A built line (`PARK`, `BIG_AIR`) must meet the hill at its own height at both ends.
+  a run, powder, a tree's shaded side and the far valley together. Trees above about -200 m carry snow (`woods.gd`). A built line (`PARK`, `BIG_AIR`) must meet the hill at its own height at both ends.
 - Chairs, bars and people on lifts are placed once; `Resort.GOING` moves them in the shader. A MultiMesh with custom data needs
   `use_colors` too, or its vertex colours come out black in the compatibility renderer.
 - What the graphics card has to draw matters as much as script time: compare primitives and draw calls (`RenderingServer.get_rendering_info`) before
@@ -172,7 +176,7 @@ What Guillaume asked for, mostly on a voice call:
   rider) the board presses into; `profile` is the trace's cross-section (one line on a run, a trench in deep snow). Heights are read with
   texelFetch (float textures can't be filtered on many phones), dents are half floats (they can).
 - `scripts/powder.gd`: flying snow; each puff is set once and moved by its shader.
-- `scripts/rider_body.gd` (`RiderBody`): the stance is worked out in `joints` (pure, 15 bones), the skinned body comes from
+- `scripts/rider_body.gd` (`RiderBody`): the stance is worked out in `joints`, on skis in `on_skis` (pure, 15 bones), the skinned body comes from
   `assets/rider.bin`. After a change to bone lengths or the stance's proportions, make it again: `tools/rest_pose.gd`, then
   `tools/rider_mesh.py` (its header has the commands).
 - `scenery.gd` (sky, sun, the mountains all round), `sfx.gd` (all sound is made from noise at start), `ui.gd` (fonts, buttons).

@@ -755,6 +755,8 @@ func _mark(r: Rider) -> Array:
 	var tip := smoothstep(0.08, 0.4, bite)
 	deep *= lerpf(1.0 + 0.35 * tip, 1.0, soft)
 	var half := lerpf(0.17, 0.25, soft) + 0.08 * bite * soft + 0.50 * across
+	if r.kit != Rider.BOARD:                                 # one of a pair
+		half = lerpf(0.085, 0.16, soft) + 0.06 * bite * soft + 0.55 * across
 	var heap := (0.07 + 0.17 * bite + 0.12 * slide) * lerpf(0.5, 1.0, pace) * lerpf(0.30, 1.0, soft)
 	if r.down > 0.0:             # a body rolling, not a board
 		half = 0.55
@@ -762,6 +764,9 @@ func _mark(r: Rider) -> Array:
 		slide = 0.7
 	# the board stands across its way: one end of it is further on
 	return [half, deep, heap, soft, slide, tip, out, 0.6 * cos(r.askew()) / half * signf(r.askew()) * slide]
+
+
+const SKIS_APART := 0.17              # m of each ski from the middle
 
 
 ## Presses the board in from `a` to `b`; the piece that `ends` a line narrows to nothing at `b`.
@@ -774,6 +779,18 @@ func _trench(a: Vector2, b: Vector2, r: Rider, ends := false) -> void:
 	for i in 8:
 		m[i] = now[i] if i == 6 else lerpf(m[i], now[i], 0.22)
 	_feel[r] = m
+	var lead_b: float = 0.0 if ends else m[7]
+	if ends:
+		lead = 0.0
+	if r.kit == Rider.BOARD or r.down > 0.0:
+		_stamp(a, b, m, lead, lead_b, ends)
+	else:
+		var apart := (b - a).normalized().orthogonal() * SKIS_APART
+		_stamp(a + apart, b + apart, m, lead, lead_b, ends)
+		_stamp(a - apart, b - apart, m, lead, lead_b, ends)
+
+
+func _stamp(a: Vector2, b: Vector2, m: Array, lead: float, lead_b: float, ends: bool) -> void:
 	var half: float = m[0]
 	var deep: float = m[1]
 	var heap: float = m[2]
@@ -781,9 +798,6 @@ func _trench(a: Vector2, b: Vector2, r: Rider, ends := false) -> void:
 	var slide: float = m[4]
 	var tip: float = m[5]
 	var out: float = m[6]
-	var lead_b: float = 0.0 if ends else m[7]
-	if ends:
-		lead = 0.0
 	var t := b - a
 	var len := t.length()
 	t /= len

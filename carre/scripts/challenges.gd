@@ -59,16 +59,27 @@ const NET_SHADER := """
 shader_type spatial;
 render_mode cull_disabled, unshaded, shadows_disabled;
 uniform vec3 color : source_color;
+uniform vec3 push_at;                 // where somebody hangs in it, and how far they have pushed it
+uniform vec3 push_by;
 varying float dist;
-void vertex() { dist = length((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz); }
+varying float post;
+void vertex() {
+	// COLOR: how slack it is here, and whether this is a post
+	post = COLOR.g;
+	VERTEX.x += (sin(TIME * 1.7 + UV.x * 1.3) + 0.6 * sin(TIME * 2.9 + UV.x * 2.1 + UV.y)) * 0.022 * COLOR.r;
+	vec3 off = VERTEX - push_at;
+	VERTEX += push_by * exp(-dot(off.xz, off.xz) * 0.55 - off.y * off.y * 0.25) * mix(1.0, 0.45, post);
+	dist = length((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz);
+	VERTEX += NORMAL * dist * 0.0007 * post;
+}
 void fragment() {
 	// a net close up, a tint further off; a solid band along its top
-	vec2 q = abs(fract(UV * vec2(5.0, 5.0)) - 0.5);
+	vec2 q = abs(fract(vec2(UV.x + UV.y * 1.25, UV.x - UV.y * 1.25) * 3.6) - 0.5);      // hung by a corner: diamonds
 	float mesh = smoothstep(0.38, 0.44, max(q.x, q.y));
-	float a = mix(mesh, 0.55, smoothstep(6.0, 22.0, dist)) * 0.8;
-	float post = step(abs(fract(UV.x * 0.4) - 0.5), 0.015 + 0.0004 * dist);      // every three metres
-	ALPHA = max(max(a, post), step(0.86, UV.y) * 0.95) * smoothstep(1.5, 4.0, dist);
-	ALBEDO = mix(color, color * 0.35, post);
+	float a = mix(mesh, 0.5, smoothstep(6.0, 22.0, dist)) * 0.8;
+	a = max(a, step(0.90, UV.y) * 0.95);
+	ALPHA = max(a, step(0.5, post)) * smoothstep(1.5, 4.0, dist);
+	ALBEDO = mix(color, color * 0.35, step(0.5, post));
 }
 """
 
@@ -221,6 +232,8 @@ func _brink(line: Array) -> float:
 ## The nets round the tops, see `Fences`.
 func fence(all_: Array[PackedVector2Array]) -> void:
 	fences = all_
+	for net in all_:
+		mountain.fence(net, 6.0)
 	_hang_all(fences, Color("ee6a1f"))
 
 
@@ -566,12 +579,18 @@ func _side_nets(c: One) -> void:
 				net.append(p)
 		if net.size() < 3:
 			continue
-		nets.append(net)
-		_net(st, net)
-	_hang(st, Color("2f55c8"))
+		var out := PackedVector2Array()
+		for p in net:
+			out.append((c.line[i + 1] - c.line[i]).normalized().orthogonal() * s)
+		for kept in mountain.needed(net, out):
+			nets.append(kept)
+			mountain.fence(kept, 6.0)
+			_net(st, kept)
+	if not nets.is_empty():
+		_hang(st, Color("2f55c8"))
 
 
-## The nets outside the bends of the hard runs, where no trees grow: red, and whoever ends in one is down.
+## The nets outside the bends of the hard runs, where rock or a precipice waits: red, and whoever ends in one is down.
 func _bend_nets() -> void:
 	var all_: Array[PackedVector2Array] = []
 	for l: Array in mountain.info.nets:
@@ -579,29 +598,91 @@ func _bend_nets() -> void:
 	_hang_all(all_, Color("d8432f"))
 
 
+## Netting hung on posts three metres apart, never tight: its top edge droops between them, each piece its own way, and it
+## bellies out and heaps up at the foot.
 func _net(st: SurfaceTool, net: PackedVector2Array) -> void:
-	var far := 0.0
+	const PARTS := 5
+	var long := 0.0
 	for k in net.size() - 1:
-		var a := mountain.on(net[k].x, net[k].y) - Vector3(0, 0.15, 0)
-		var b := mountain.on(net[k + 1].x, net[k + 1].y) - Vector3(0, 0.15, 0)
-		var on_ := far + a.distance_to(b)
-		for v: Array in [[a, far, 0], [b, on_, 0], [b, on_, 1], [a, far, 0], [b, on_, 1], [a, far, 1]]:
-			st.set_uv(Vector2(v[1] / 1.2, v[2]))
-			st.add_vertex(v[0] + Vector3(0, 1.5 * v[2], 0))
-		far = on_
+		long += net[k].distance_to(net[k + 1])
+	var bays := maxi(roundi(long / 3.0), 1)
+	var at := func(s: float) -> Vector2:
+		for k in net.size() - 1:
+			var piece := net[k].distance_to(net[k + 1])
+			if s <= piece or k == net.size() - 2:
+				return net[k].lerp(net[k + 1], clampf(s / maxf(piece, 0.01), 0.0, 1.0))
+			s -= piece
+		return net[0]
+	var side := (net[-1] - net[0]).normalized().orthogonal()
+	for bay in bays + 1:
+		var foot: Vector2 = at.call(long * bay / bays)
+		var p := mountain.on(foot.x, foot.y) - Vector3(0, 0.2, 0)
+		var dice := fposmod(sin(foot.x * 12.9 + foot.y * 78.2) * 437.5, 1.0)
+		var tip := p + Vector3(side.x * (dice - 0.5) * 0.35, 1.85, side.y * (dice - 0.5) * 0.35)
+		st.set_color(Color(0, 1, 0))
+		for way: Vector3 in [Vector3(-side.y, 0, side.x), Vector3(side.x, 0, side.y)]:
+			for v: Array in [[p, -1.0], [p, 1.0], [tip, 1.0], [p, -1.0], [tip, 1.0], [tip, -1.0]]:
+				st.set_uv(Vector2.ZERO)
+				st.set_normal(way * v[1])
+				st.add_vertex(v[0] + way * v[1] * 0.022)
+		if bay == bays:
+			break
+		var droop := 0.22 + 0.24 * dice
+		var belly := (0.16 + 0.26 * fposmod(dice * 7.3, 1.0)) * (1.0 if fposmod(dice * 3.1, 1.0) < 0.65 else -1.0)
+		var rows := []
+		for k in PARTS + 1:
+			var u := float(k) / PARTS
+			var slack := 4.0 * u * (1.0 - u)
+			var q: Vector2 = at.call(long * (bay + u) / bays)
+			var on_ := mountain.on(q.x, q.y)
+			var out := Vector3(side.x, 0, side.y) * belly * slack
+			rows.append([on_ + out * 0.7 + Vector3(0, 0.02, 0), on_ + out + Vector3(0, 0.66 - droop * slack * 0.7, 0), on_ + out * 0.25 + Vector3(0, 1.52 - droop * slack, 0), slack, long * (bay + u) / bays / 1.2])
+		st.set_normal(Vector3.ZERO)
+		for k in PARTS:
+			for r in 2:
+				for v: Array in [[k, r], [k + 1, r], [k + 1, r + 1], [k, r], [k + 1, r + 1], [k, r + 1]]:
+					var c: Array = rows[v[0]]
+					st.set_color(Color(c[3], 0, 0))
+					st.set_uv(Vector2(c[4], v[1] * 0.5))
+					st.add_vertex(c[v[1]])
+
+
+var _net_paint := {}                  # colour -> material
+var _pushed := Vector3.ZERO           # how far a net is pushed, and which way
+var _pushed_v := Vector3.ZERO
 
 
 func _hang(st: SurfaceTool, color: Color) -> void:
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
-	var m := ShaderMaterial.new()
-	m.shader = Shader.new()
-	m.shader.code = NET_SHADER
-	m.set_shader_parameter("color", color)
-	mi.material_override = m
+	if not _net_paint.has(color):
+		var m := ShaderMaterial.new()
+		m.shader = Shader.new()
+		m.shader.code = NET_SHADER
+		m.set_shader_parameter("color", color)
+		_net_paint[color] = m
+	mi.material_override = _net_paint[color]
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.visibility_range_end = 900.0
 	add_child(mi)
+
+
+## The netting goes with whoever hangs in it, and swings on for a moment after.
+func sag(r: Rider, dt: float) -> void:
+	if not r.net.is_empty() and r.net_in > 0.0:
+		_pushed = Vector3(r.net_out.x, 0, r.net_out.y) * (r.net_in + 0.25)
+		_pushed_v = Vector3.ZERO
+		for m: ShaderMaterial in _net_paint.values():
+			m.set_shader_parameter("push_at", Vector3(r.pos.x, r.pos.y + 0.8, r.pos.z) - Vector3(r.net_out.x, 0, r.net_out.y) * r.net_in)
+	elif _pushed != Vector3.ZERO:
+		_pushed_v += (-_pushed * 60.0 - _pushed_v * 3.0) * minf(dt, 0.03)
+		_pushed += _pushed_v * minf(dt, 0.03)
+		if _pushed.length() < 0.01 and _pushed_v.length() < 0.1:
+			_pushed = Vector3.ZERO
+	else:
+		return
+	for m: ShaderMaterial in _net_paint.values():
+		m.set_shader_parameter("push_by", _pushed)
 
 
 func _watchers(c: One) -> void:

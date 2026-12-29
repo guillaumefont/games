@@ -48,6 +48,7 @@ var _pick_name: Label
 var _pick_note: Label
 var _update: Button
 var _stance: Button
+var _kits: Array[Button] = []        # snowboard, skis, skis and a wing: what is lit is on their feet
 var _dark: ColorRect
 var _shout_t := 0.0
 var _trick_t := 0.0
@@ -178,6 +179,21 @@ func setup(r: Roam) -> void:
 	foot.alignment = BoxContainer.ALIGNMENT_CENTER
 	foot.add_theme_constant_override("separation", 14)
 	_map.add_child(foot)
+	var kits := HBoxContainer.new()
+	kits.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	kits.offset_top = -286
+	kits.offset_bottom = -214
+	kits.alignment = BoxContainer.ALIGNMENT_CENTER
+	kits.add_theme_constant_override("separation", 10)
+	_map.add_child(kits)
+	for i in 3:
+		var b := _small(["SNOWBOARD", "SKIS", "SKIS + WING"][i], true)
+		b.custom_minimum_size.x = 196
+		b.pressed.connect(func() -> void:
+			roam.game.wear(i)
+			_buttons())
+		kits.add_child(b)
+		_kits.append(b)
 	_stance = _small("", false)
 	_stance.pressed.connect(func() -> void:
 		roam.game.switch_stance()
@@ -378,7 +394,14 @@ func result(c: Challenges.One, v: float, medal: int, better: bool, why := "") ->
 
 
 func _buttons() -> void:
+	for i in _kits.size():
+		var on := i == roam.game.kit
+		for look: String in ["font_color", "font_hover_color", "font_pressed_color"]:
+			_kits[i].add_theme_color_override(look, Color.WHITE if on else UI.INK)
+		for look: String in ["normal", "hover", "pressed"]:
+			_kits[i].add_theme_stylebox_override(look, UI.box(UI.INK if on else Color(UI.PAPER, 0.92), 36))
 	_stance.text = "GOOFY" if roam.game.goofy else "REGULAR"
+	_stance.visible = roam.game.kit == Rider.BOARD
 	_update.text = roam.game.updater.label()
 	_update.visible = Updater.available()
 	var k := roam.game.keen
@@ -427,6 +450,8 @@ func refresh(dt: float) -> void:
 	var riding := roam.state == Roam.RIDE
 	_speed.visible = riding
 	_speed.text = "%d km/h" % roundi(roam.rider.speed * 3.6)
+	if roam.rider.flying:
+		_speed.text += "\n%d m up" % roundi(roam.rider.pos.y - roam.mountain.height(roam.rider.pos.x, roam.rider.pos.z))
 	var on := roam.tasks.on
 	_clock.visible = riding and on != null
 	_record.visible = _clock.visible and on.best > 0.0
@@ -453,6 +478,10 @@ func _say() -> String:
 	var r := roam.rider
 	if _slow > 0.0 and roam.learnt > 0:
 		return "Swing your thumb to push"
+	if r.kit == Rider.WING and roam.flights < 3:
+		if r.flying:
+			return "Pull down to dive, then let go to level out for the landing" if r.air_time > 2.5 else "Left and right to turn"
+		return "Lift your thumb to take off" if r.speed > Rider.WIND and not r.air else ("Get some speed to fill the wing" if r.speed > 1.0 and not r.air else "")
 	match roam.learnt:
 		0:
 			return "Put your thumb down to go"

@@ -4,6 +4,7 @@
 set -e
 T=${TMPDIR:-/tmp}
 python3 tools/mountain/paint.py
+godot --headless --path . --script tools/nets.gd
 # as many trees as there are now, or the game doesn't start
 python3 -c "import os;n=os.path.getsize('assets/mountain/things.bin');import json;t=json.load(open('assets/mountain/mountain.json'))['trees'];f='assets/mountain/tree_stand.bin'
 if os.path.getsize(f)!=3*t: open(f,'wb').write(b'\xc8'*3*t)"

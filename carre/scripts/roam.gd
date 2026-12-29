@@ -48,6 +48,7 @@ var auto_pop := false                 # and its jumps
 var pushed := 0                       # swings of the thumb that pushed them along the flat
 var learnt := 0                       # how many of the first hints are done
 var airs := 0
+var flights := 0                      # landed on their feet from
 
 var _acc := 0.0
 var _from := Vector3.ZERO
@@ -90,7 +91,6 @@ var tops := Tops.new()
 var flakes := Flakes.new()
 var birds := Birds.new()
 var _here := ""                       # the place last named
-var _net_from := Vector2.INF
 var _t := 0.0
 var _sunny := 1.0
 var _area := ""                       # the part of the mountain they are in
@@ -118,8 +118,11 @@ func setup(g: Game) -> void:
 		b.jacket_color = JACKETS[i]
 		b.board_color = BOARDS[i]
 		add_child(b)
+		if i == 1:                               # one of them is on skis
+			b.wear(Rider.SKIS)
 		friend_bodies.append(b)
 		friends.append(Rider.new(mountain))
+		friends[i].kit = friend_bodies[i].kit
 		guides.append(Guide.new())
 		_friend_from.append(Vector3.ZERO)
 	tasks = Challenges.new()
@@ -153,6 +156,13 @@ func start() -> void:
 	resting = true
 	for i in FRIENDS:
 		_send(i, true)
+
+
+func put_on(kit: int) -> void:
+	rider.kit = kit
+	rider.switched = false
+	rider.flying = false
+	body.wear(kit)
 
 
 ## Puts the rider somewhere, ready to go.
@@ -195,6 +205,7 @@ func frame(dt: float) -> void:
 				_acc -= Game.STEP
 				step()
 	draw_frame(dt)
+	tasks.sag(rider, dt)
 
 
 ## Goes dark, does it, and comes back.
@@ -214,6 +225,7 @@ func step() -> void:
 		game.powder.tick(DT)
 		return
 	_from = rider.pos
+	body.folded = false
 	var held := game.thumb_down() or autoplay != null
 	var pop := game.take_lift() or auto_pop
 	auto_pop = false
@@ -226,8 +238,7 @@ func step() -> void:
 	game._settle_thumb(DT)
 	rider.trod = 0.0 if rider.air else clampf(-game.snow.dent_at(rider.pos.x + sin(rider.dir) * 0.8, rider.pos.z - cos(rider.dir) * 0.8) / maxf(rider.depth() * 0.5, 0.03), 0.0, 1.0)
 	_to_flags(DT)
-	rider.step(DT, steer if not rider.air else 0.0, pop, game.press() if not rider.air else 0.0)
-	_side_nets()
+	rider.step(DT, steer if not rider.air or rider.flying else 0.0, pop, game.press() if not rider.air or rider.flying else 0.0)
 	if rider.rail == null:
 		game.powder.from(rider, DT)
 	_throw()
@@ -269,7 +280,7 @@ func _gesture() -> Vector2:
 	const ACROSS := 150.0                 # 15 mm on a phone
 	const ALONG := 110.0
 	var fell := game.take_drop()
-	if not rider.air:
+	if not rider.air or rider.flying:
 		_swipe_t = INF
 		_ask = Vector2.ZERO
 		return Vector2.ZERO
@@ -316,6 +327,11 @@ func _knocks() -> void:
 ## A jump that was held: what it was worth.
 func _landing() -> void:
 	airs += 1
+	if rider.flew > 0.0:
+		if rider.flew > 2.0:
+			flights += 1
+			hud.trick("Flight  %d m" % roundi(rider.landed_far), roundi(rider.landed_far * 2.0))
+		return
 	var turns := absi(int(rider.landed_spin))
 	var over := absi(int(rider.landed_flip))
 	if turns == 0 and over == 0 and not rider.thrown:
@@ -375,42 +391,6 @@ func _throw() -> void:
 					randf_range(0.10, 0.34), randf_range(0.5, 1.0), randf_range(0.0, 0.9))
 
 
-# --- nets
-
-## The nets on the outside of slalom turns hold a rider.
-func _side_nets() -> void:
-	var now := Vector2(rider.pos.x, rider.pos.z)
-	var was := _net_from
-	_net_from = now
-	if now.distance_to(was) > 5.0 or rider.down > 0.0 or rider.pos.y - mountain.height(now.x, now.y) > Rider.NET_HIGH:
-		return
-	for net: PackedVector2Array in tasks.nets + tasks.fences:
-		if net[0].distance_squared_to(now) > 3600.0:
-			continue
-		for i in net.size() - 1:
-			if Geometry2D.segment_intersects_segment(was, now, net[i], net[i + 1]) == null:
-				continue
-			var o := (net[i + 1] - net[i]).normalized().orthogonal()
-			if o.dot(now - was) < 0.0:
-				o = -o
-			_net_from = was - o * 0.1
-			rider.pos = mountain.on(_net_from.x, _net_from.y)
-			_caught(Vector3(o.x, 0, o.y))
-			return
-
-
-func _caught(out: Vector3) -> void:
-	var into := rider.vel.dot(out)
-	if into <= 0.0:
-		return
-	rider.netted = into
-	rider.vel -= out * into * 1.2
-	rider.speed = rider.vel.length()
-	rider.dir = atan2(rider.vel.x, -rider.vel.z)
-	if into > 6.0:
-		rider._crash("net")
-
-
 # --- challenges
 
 func _pace(v: float) -> void:
@@ -425,7 +405,7 @@ func _pace(v: float) -> void:
 ## Everybody goes through the flags of a challenge at the same speed, so that times can be compared (Guillaume,
 ## 2026-12-29: "normalize speed when starting a challenge"). They are eased to it over the last metres.
 func _to_flags(dt: float) -> void:
-	if tasks.on or rider.air or rider.down > 0.0 or rider.rail or rider.speed < 0.5:
+	if tasks.on or rider.kit == Rider.WING or rider.air or rider.down > 0.0 or rider.rail or rider.speed < 0.5:
 		return
 	var c := tasks.coming(rider.pos, rider.dir)
 	if c and rider.speed > c.pace:            # who comes slower takes their time up to the line
@@ -436,6 +416,8 @@ func _to_flags(dt: float) -> void:
 
 func _tasks(dt: float) -> void:
 	var c := tasks.crossed(rider.pos)
+	if rider.kit == Rider.WING:                  # who can fly over the gates doesn't race
+		c = null
 	if c and rider.down <= 0.0:
 		_pace(c.pace)
 		rider.charge = 0.0
@@ -818,13 +800,14 @@ func draw_frame(dt: float) -> void:
 	var k := clampf(_acc / Game.STEP, 0.0, 1.0)
 	var at := _from.lerp(rider.pos, k)
 	if state == RIDE or state == MAP:
-		var sink := 0.0 if rider.air else rider.sunk
+		var sink := 0.0 if rider.air else maxf(rider.sunk - (0.0 if rider.kit == Rider.BOARD else 0.05), 0.0)
 		body.goofy = game.goofy != rider.switched
 		body.visible = true
 		body.pose(rider, at - rider.normal() * sink, 0.0)
 	else:
 		body.goofy = game.goofy != rider.switched
 		body.visible = true
+		body.folded = true
 		if _boarding == GLIDE or _boarding == OFF:
 			at = rider.pos
 			body.pose(rider, at - rider.normal() * 0.03, dt)
@@ -941,7 +924,7 @@ func _camera(at: Vector3, dt: float, turn := true) -> void:
 	var cam := game.cam
 	cam.position = _cam_at + Vector3(sin(_t * 47.0), sin(_t * 61.0 + 1.0), 0) * j
 	var ahead := at + f * lerpf(4.0, 8.0, fast)
-	ahead.y = lerpf(at.y, mountain.height(ahead.x, ahead.z), 0.7) + 0.6
+	ahead.y = maxf(lerpf(at.y, mountain.height(ahead.x, ahead.z), 0.7), at.y - 9.0) + 0.6
 	_roll = lerpf(_roll, -rider.side / Rider.GRIP * 0.07, 1.0 - exp(-4.0 * dt))
 	cam.look_at(ahead)
 	cam.rotate_object_local(Vector3.BACK, _roll)

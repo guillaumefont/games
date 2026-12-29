@@ -17,6 +17,7 @@ var resort: Resort
 var keen := Keen.new()        # how finely the picture is drawn
 var roam: Roam
 var goofy := false            # the player's stance
+var kit := Rider.BOARD        # and what is on their feet
 var snow: Snow
 var scenery: Scenery
 var woods: Woods
@@ -66,6 +67,7 @@ func _ready() -> void:
 	roam.setup(self)
 	_load()
 	sfx.start()
+	roam.put_on(kit)
 	roam.start()
 	roam.draw_frame(0.0)      # the camera is in place before the first picture
 	_unveil()
@@ -93,7 +95,7 @@ func _unveil() -> void:
 func _save() -> void:
 	var f := FileAccess.open(SAVE, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"goofy": goofy, "ridden": roam.learnt, "pushed": roam.pushed, "medals": roam.tasks.pack(), "fine": keen.scale, "huts": roam.huts.pack(), "day": roam.day_at,
+		f.store_string(JSON.stringify({"goofy": goofy, "kit": kit, "ridden": roam.learnt, "pushed": roam.pushed, "flights": roam.flights, "medals": roam.tasks.pack(), "fine": keen.scale, "huts": roam.huts.pack(), "day": roam.day_at,
 			"marker": [roam.marker.x, roam.marker.z, roam.marker_name] if roam.marker != Vector3.INF else []}))
 
 
@@ -102,8 +104,10 @@ func _load() -> void:
 		var d = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
 		if d is Dictionary:
 			goofy = bool(d.get("goofy", false))
+			kit = clampi(int(d.get("kit", 0)), 0, 2)
 			roam.learnt = int(d.get("ridden", 0))
 			roam.pushed = int(d.get("pushed", 0))
+			roam.flights = int(d.get("flights", 0))
 			keen.take(float(d.get("fine", 0.0)))
 			roam.day_at = fposmod(float(d.get("day", roam.day_at)), 1.12)
 			if d.get("medals") is Dictionary:
@@ -117,6 +121,13 @@ func _load() -> void:
 ## Regular (left foot in front) or goofy (right foot).
 func switch_stance() -> void:
 	goofy = not goofy
+	_save()
+
+
+## A snowboard, skis, or skis and a wing (Guillaume, 2026-12-29: "Add a ski mode, paraski mode").
+func wear(what: int) -> void:
+	kit = what
+	roam.put_on(kit)
 	_save()
 
 
