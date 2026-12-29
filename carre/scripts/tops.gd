@@ -31,7 +31,7 @@ func setup(m: Mountain, resort: Resort) -> void:
 		_post(wood, l[0], UI.INK if l[5] == "lift" else Challenges.COLORS[l[5]], Vector2(l[1], l[2]), Vector2(l[3] - l[1], l[4] - l[2]), 5.0)
 	var people := []
 	for l in resort.lifts:
-		var at := l.top + l.way() * 12.0 + l.across * 5.0
+		var at := l.top + l.way() * 13.0 + l.across * (-14.0 if l.name == "Les Chalets" else 14.0)      # beside the way out of the lift
 		var t := Transform3D(Basis(l.across, Vector3.UP, l.across.cross(Vector3.UP)), m.on(at.x, at.z))
 		match THERE.get(l.name, ""):
 			"bar":

@@ -7,6 +7,7 @@ enum { RIDE, LIFT, MAP }
 enum { GLIDE, UP, RISE, OFF }          # on a lift: in under the roof, up on the chair, in under the roof at the top, out to the view
 
 const DAY_LASTS := 1100.0              # s of riding from dawn to dusk
+const AHEAD := 14.0                    # m past the end of a lift where they are left standing
 const HOME := Vector2(-140, 1426)     # where a day starts: on the summit, clear of the lift's roof
 const HOME_WAY := 1.35                # looking along the crest, at the first flags
 const MAP_AT := Vector3(0, -260, -190)
@@ -221,6 +222,7 @@ func step() -> void:
 	rider.scoot = held or game.keyed()
 	game._settle_thumb(DT)
 	rider.trod = 0.0 if rider.air else clampf(-game.snow.dent_at(rider.pos.x + sin(rider.dir) * 0.8, rider.pos.z - cos(rider.dir) * 0.8) / maxf(rider.depth() * 0.5, 0.03), 0.0, 1.0)
+	_to_flags(DT)
 	rider.step(DT, steer if not rider.air else 0.0, pop, game.press() if not rider.air else 0.0)
 	_side_nets()
 	if rider.rail == null:
@@ -408,9 +410,31 @@ func _caught(out: Vector3) -> void:
 
 # --- challenges
 
+func _pace(v: float) -> void:
+	rider.speed = v
+	if rider.air:
+		var flat := Vector2(rider.vel.x, rider.vel.z).normalized() * v
+		rider.vel = Vector3(flat.x, rider.vel.y, flat.y)
+	else:
+		rider.vel = Rider._along(rider.dir, rider._normal) * v
+
+
+## Everybody goes through the flags of a challenge at the same speed, so that times can be compared (Guillaume,
+## 2026-12-29: "normalize speed when starting a challenge"). They are eased to it over the last metres.
+func _to_flags(dt: float) -> void:
+	if tasks.on or rider.air or rider.down > 0.0 or rider.rail or rider.speed < 0.5:
+		return
+	var c := tasks.coming(rider.pos, rider.dir)
+	if c:
+		var left := Vector2(c.start.x - rider.pos.x, c.start.z - rider.pos.z).dot(c.way)
+		_pace(lerpf(rider.speed, Challenges.PACE[c.kind], clampf(rider.speed * dt / maxf(left, 0.1), 0.0, 1.0)))
+
+
 func _tasks(dt: float) -> void:
 	var c := tasks.crossed(rider.pos)
 	if c and rider.down <= 0.0:
+		_pace(Challenges.PACE[c.kind])
+		rider.charge = 0.0
 		tasks.begin(c)
 		hud.shout(c.name.to_upper(), c.what)
 		game.sfx.beep(true)
@@ -604,7 +628,8 @@ func _ride_lift(dt: float) -> void:
 		OFF:
 			l.pace = move_toward(l.pace, Resort.PACE, dt * 2.0)
 			_along_curve(dt)
-			if game.thumb_down() and (tapped or _lift_t > 1.2) or _lift_t >= _path_s:
+			var out := (rider.pos - l.top).dot(l.way()) > (5.0 if l.drag else 9.0)       # of the roof
+			if game.thumb_down() and out or _lift_t >= _path_s:
 				_off()
 
 
@@ -618,18 +643,20 @@ func _chair_at() -> float:
 	return _lift.gone + _chair * _lift.gap()
 
 
-## On their feet on the flat: they glide round to where the whole valley can be seen, and stop there.
+## On their feet and straight on, out from under the roof onto the flat, with the ways down to the left and to the
+## right (Guillaume, 2026-12-29: "I want to go straight to be able to choose between left and right slopes"). The thumb
+## has them as soon as they are out; without it they come to rest `AHEAD` of the lift's end.
 func _step_off() -> void:
 	var l := _lift
 	var at := _seat()
 	var way := Vector2(l.way().x, l.way().z)
-	var side := Vector2(l.across.x, l.across.z)
-	_glide(Vector2(at.x, at.z), way, Vector2(l.top.x, l.top.z) + side * 14.0 - way * 2.0, -way, 4.5, 0.8)
+	var on := Vector2(at.x, at.z)
+	_glide(on, way, on + way * (AHEAD - (on - Vector2(l.top.x, l.top.z)).dot(way)), way, 8.0, 4.0)
 	_go_on(OFF)
 	rider.put(at, atan2(way.x, -way.y), 3.0)
 	body.reset()
 	_from = rider.pos
-	_yaw = lerp_angle(rider.dir, rider.dir + PI, 0.12)
+	_yaw = rider.dir
 	_cam_at = Vector3.ZERO
 	_change_view()
 	var from := []
@@ -827,7 +854,6 @@ func draw_frame(dt: float) -> void:
 			_camera(at, dt)
 		LIFT:
 			if _boarding == OFF:
-				_yaw = lerp_angle(_yaw, atan2(-_lift.way().x, _lift.way().z), 1.0 - exp(-1.5 * dt))
 				_camera(at, dt, false)
 			elif _boarding == GLIDE:
 				_yaw = lerp_angle(_yaw, atan2(_lift.way().x, -_lift.way().z), 1.0 - exp(-2.0 * dt))

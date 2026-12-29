@@ -99,6 +99,10 @@ What Guillaume asked for, mostly on a voice call:
   whether I want to hop on"): close by, `Roam._offer` puts a button with the lift's name over the thumb's place, any finger taps it
   (`Game` reads it, so the steering thumb stays), and left alone it lets them ride past. The station's roof hides them getting on and off: keep it over `foot` as the camera sees it. Every lift ends on a flat (`FLATS`, `LINKS` in `plan.py`) from which runs leave;
   `tops.gd` puts up their posts and, at some of them only, a bar or a picnic. `roam_test` rides all of it.
+- **Off a lift they go straight on** (Guillaume, 2026-12-29: "I want to go straight to be able to choose between left and right
+  slopes"): out from under the roof the thumb has them, ways down to the left and right (`Roam._step_off`, `AHEAD`). Keep that way clear.
+- **Everybody crosses a challenge's flags at the same speed** (same day: "normalize speed when starting a challenge"): `Challenges.PACE`,
+  eased in over `EASE` metres. Change it and `MARKS` must be measured again (`tools/roam_balance.gd`) and `DRAWN` go up.
 - Touching the map puts a marker, never the rider: they find their own way to it, run by run and lift by lift.
 - In the air one quick swipe turns the rider: sideways spins, up and down flips. A thumb put back to land must never start one (`Roam._gesture`, `Rider._whirl`). They
   never bend the flight, and **nothing helps the landing** (Guillaume): no snapping to a whole turn; one not finished is a fall.

@@ -5,6 +5,8 @@ extends Node3D
 enum { RUN, AIR, PARK, GATES }
 
 const GATE := 5.5                     # half the space between the flags
+const PACE := {RUN: 14.0, GATES: 14.0, AIR: 10.0, PARK: 10.0}      # m/s through the flags, however fast they come (Guillaume, 2026-12-29)
+const EASE := 30.0                    # m before them where the rider starts to be brought to it
 const LOST := 75.0                    # this far off the run for `LOST_FOR` seconds and it is over
 const LOST_FOR := 3.0
 const MISS := 2.0                     # s added for a gate missed
@@ -18,8 +20,8 @@ const GATES_ := [Color("d9252b"), Color("1b57c9")]      # the gates, in turn
 const COLORS := {"blue": Color("2f6fe0"), "red": Color("e0453a"), "black": Color("1d2026"), "gold": Color("e58a1a"), "white": Color("7b4fd0")}
 ## Gold, silver and bronze: seconds for a run, metres or points for the others. From `tools/roam_balance.gd`.
 const MARKS := {
-	"L'Arête": [47.0, 52.0, 68.0],
-	"La Corniche": [52.5, 58.0, 75.5],
+	"L'Arête": [45.0, 50.0, 65.5],
+	"La Corniche": [50.0, 55.5, 72.0],
 	"Le Grand Bol": [50.0, 55.5, 72.0],
 	"Le Goulet": [43.0, 48.0, 62.0],
 	"Les Lacets": [57.0, 63.5, 82.5],
@@ -29,17 +31,18 @@ const MARKS := {
 	"Le Vallon du Lac": [52.5, 58.5, 75.5],
 	"Le Hameau": [46.5, 51.5, 66.5],
 	"La Forêt Blanche": [55.5, 61.5, 80.0],
-	"Le Ruisseau": [56.0, 62.0, 80.5],
+	"Le Ruisseau": [55.0, 61.0, 79.0],
 	"Le Bois Roux": [52.5, 58.5, 75.5],
-	"Les Tables": [56.0, 62.0, 80.5],
-	"La Traverse": [40.0, 44.5, 58.0],
-	"La Passerelle": [17.5, 19.5, 25.5],
+	"Les Tables": [54.5, 60.5, 78.5],
+	"La Traverse": [37.0, 41.0, 53.5],
+	"La Passerelle": [15.0, 16.5, 22.0],
 	"Big Air": [28.0, 24.0, 17.0],
 	"Snowpark": [2100.0, 1400.0, 800.0],
 }
 
 const LOW := ", le bas"               # the second challenge of a long run
-const DRAWN := 4                      # goes up when the runs are drawn anew: times from the old ones mean nothing then
+const DRAWN := 5                      # goes up when the runs are drawn anew: times from the old ones mean nothing then
+const SAME := 4                       # from here on the runs are the same, only timed otherwise (before 5, with a running start): medals stay
 
 const NET_SHADER := """
 shader_type spatial;
@@ -208,6 +211,17 @@ func crossed(p: Vector3) -> One:
 	return null
 
 
+## The flags the rider is about to go through, null for none.
+func coming(p: Vector3, dir: float) -> One:
+	var to := Vector2(sin(dir), -cos(dir))
+	for c in all:
+		var d := Vector2(c.start.x - p.x, c.start.z - p.z)
+		var far := d.dot(c.way)
+		if far > 0.0 and far < EASE and to.dot(c.way) > 0.7 and absf((d - to * (far / to.dot(c.way))).dot(c.way.orthogonal())) < GATE:
+			return c
+	return null
+
+
 func begin(c: One) -> void:
 	on = c
 	clock = 0.0
@@ -337,18 +351,22 @@ func medals() -> int:
 func pack() -> Dictionary:
 	var d := {"drawn": DRAWN}
 	for c in all:
-		if c.best > 0.0:
+		if c.best > 0.0 or c.medal >= 0:
 			d[c.name] = [c.best, c.medal, c.splits]
 	return d
 
 
 func unpack(d: Dictionary) -> void:
 	for c in all:
-		if int(d.get("drawn", 1)) != DRAWN and c.kind in [RUN, GATES]:
+		var old := int(d.get("drawn", 1)) != DRAWN
+		if old and int(d.get("drawn", 1)) < SAME and c.kind in [RUN, GATES]:
 			continue
 		if d.has(c.name) and d[c.name] is Array and d[c.name].size() >= 2:
 			c.best = float(d[c.name][0])
 			c.medal = clampi(int(d[c.name][1]), -1, 2)
+			if old:
+				c.best = 0.0
+				continue
 			if d[c.name].size() > 2 and d[c.name][2] is Array:
 				c.splits = d[c.name][2]
 

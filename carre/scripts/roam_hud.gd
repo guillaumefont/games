@@ -526,7 +526,7 @@ func _leaving() -> void:
 	if r.speed > 9.0 or roam.tops.flat_at(Vector2(r.pos.x, r.pos.z)).is_empty():
 		return
 	for p: Array in roam.tops.posts:
-		if r.pos.distance_to(p[2]) < 75.0:
+		if r.pos.distance_to(p[2]) < 95.0:
 			_from_here.append(p)
 			_toward(p[2] + Vector3(0, 3.6, 0), p[0], p[1], false)
 
@@ -535,7 +535,7 @@ func _leaving() -> void:
 func _toward(at: Vector3, text: String, color: Color, pin: bool) -> void:
 	var cam := roam.game.cam
 	var size := _signs.size
-	var room := Rect2(60, 330, size.x - 120, size.y - 330 - 560)
+	var room := Rect2(60, 330, size.x - 120, size.y - 330 - 470)
 	var there := cam.global_transform.affine_inverse() * at
 	var p := cam.unproject_position(at) if there.z < -1.0 else Vector2.INF
 	var font := UI.font(800)

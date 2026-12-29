@@ -480,6 +480,29 @@ func _game() -> void:
 	g._load()
 	check(absf(c.best - best) < 0.01 and c.medal >= 0, "and still there the next day")
 
+	# the runs are the same as before 5, but times had a running start: the medals stay, the times go
+	ro.tasks.unpack({"drawn": 4, c.name: [31.0, 1, [3.0]]})
+	check(c.medal == 1 and c.best == 0.0, "medals won before starts were evened out are kept, their times are not")
+
+	# through the flags everybody goes at one speed (Guillaume, 2026-12-29)
+	var speeds := []
+	for v: float in [2.0, 12.0, 28.0]:
+		ro.tasks.stop()
+		ro.drop(Vector2(c.start.x, c.start.z) - c.way * 45.0, atan2(c.way.x, -c.way.y), v)
+		ro.autoplay = Guide.new(line)
+		ro.autoplay.swing = 0.0
+		ro.autoplay.find(ro.rider.pos)
+		var most := 0.0
+		t = 0.0
+		while t < 30.0 and ro.tasks.on == null:
+			var had := ro.rider.speed
+			ro.step()
+			most = maxf(most, absf(ro.rider.speed - had) / DT)
+			t += DT
+		speeds.append(ro.rider.speed)
+		check(most < 30.0, "brought to it gently, at most %.0f m/s2" % most)
+	check(speeds.all(func(v: float) -> bool: return absf(v - Challenges.PACE[c.kind]) < 0.1), "started slow or fast, through the flags at %s m/s" % [speeds])
+
 	# wandering off gives it up
 	ro.again(c)
 	for i in 60:
