@@ -3,6 +3,9 @@ extends Node3D
 ## The 3D world: arena, light, camera, the robots and everything that flies. It shows a Sim, it never decides.
 
 const PUFFS := 72
+const STREAKS := 24
+const FLASH := {"fusil": 0.28, "pistolet": 0.22, "minigun": 0.22, "boulons": 0.6, "roquettes": 0.5, "canon": 0.8}
+const LASER := Color(0.35, 0.95, 1.0)
 const SMOKE := Color(0.25, 0.27, 0.32)
 
 var cam: Camera3D
@@ -18,7 +21,11 @@ var _fx: Node3D
 var _stand: Node3D
 var _look := Vector3(0, 2, 0)
 var _from := Vector3(0, 4, 9)
-var _shot_mesh: Mesh
+var _shot_meshes := {}
+var _streaks := []
+var _next_streak := 0
+var _streak_mesh: CylinderMesh
+var _beams := {}             # held beams: "robot/weapon" -> [glow, core]
 var _smoke_t := 0.0
 var _puffs := []
 var _next_puff := 0
@@ -54,6 +61,7 @@ func _ready() -> void:
 	_fx = Node3D.new()
 	add_child(_fx)
 	_make_puffs()
+	_make_streaks()
 	_marker = MeshInstance3D.new()
 	var q := QuadMesh.new()
 	q.size = Vector2(1.9, 1.9)
@@ -68,13 +76,18 @@ func _ready() -> void:
 	_marker.visible = false
 	_marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_marker)
-	var c := CapsuleMesh.new()
-	c.radius = 0.09
-	c.height = 0.7
-	c.radial_segments = 6
-	c.rings = 1
-	c.material = _flat(Color(1.0, 0.85, 0.35))
-	_shot_mesh = c
+	_shot_meshes = {"fusil": _pill(0.09, 0.7, Color(1.0, 0.85, 0.35)), "minigun": _pill(0.06, 0.6, Color(1.0, 0.72, 0.25)),
+		"pistolet": _pill(0.07, 1.5, LASER), "boulons": _pill(0.1, 0.24, Color(0.92, 0.94, 1.0)), "canon": _pill(0.3, 0.6, Color(0.16, 0.18, 0.24))}
+
+
+static func _pill(r: float, h: float, c: Color) -> Mesh:
+	var m := CapsuleMesh.new()
+	m.radius = r
+	m.height = h
+	m.radial_segments = 8
+	m.rings = 2
+	m.material = _flat(c)
+	return m
 
 
 static func _flat(c: Color) -> StandardMaterial3D:
@@ -195,6 +208,13 @@ func _clear() -> void:
 		if p.tween:
 			p.tween.kill()
 		p.node.hide()
+	for p in _streaks:
+		if p.tween:
+			p.tween.kill()
+		p.node.hide()
+	for k in _beams:
+		for n in _beams[k]:
+			n.hide()
 	_shots.clear()
 	_debris.clear()
 	_marker.visible = false
@@ -222,12 +242,36 @@ func play(events: Array) -> void:
 	for e in events:
 		match e.t:
 			"tir":
-				_puff(e.pos + e.dir * 0.7, 0.28 if e.arme == "fusil" else 0.5, Color(1, 0.8, 0.35), 0.08)
+				views[e.robot].kick(e.w)
+				var flash: float = FLASH[e.arme]
+				_puff(e.pos + e.dir * (0.5 + flash), flash, LASER if e.arme == "pistolet" else Color(1, 0.8, 0.35), 0.08)
+				if e.arme == "canon":
+					shake = maxf(shake, 0.22)
+					for i in 3:
+						_puff(e.pos + e.dir * (1.0 + i * 0.4), 0.35, Color(0.85, 0.87, 0.92, 0.6), 0.5)
+			"frappe":
+				views[e.robot].kick(e.w)
+				_puff(e.pos, 0.7, Color(1, 0.95, 0.75), 0.1)
+				shake = maxf(shake, 0.3)
+			"eclair":
+				views[e.robot].kick(e.w)
+				_bolt(e.pos, e.fin)
+			"perce":
+				views[e.robot].kick(e.w)
+				_streak(e.pos, e.fin, 0.16, Color(0.75, 1.0, 1.0), 0.18)
+				_streak(e.pos, e.fin, 0.4, Color(LASER, 0.45), 0.45)
+				_puff(e.pos, 0.7, LASER, 0.12)
+				_puff(e.fin, 0.8, LASER, 0.2)
+				shake = maxf(shake, 0.4)
+			"rayon":
+				views[e.robot].kick(e.w)
 			"touche":
 				views[e.robot].hit(e.piece)
 			"impact":
 				if e.arme == "roquettes":
 					_explosion(e.pos, 1.7)
+				elif e.arme == "canon":
+					_explosion(e.pos, 0.9)
 				elif e.touche:
 					_puff(e.pos, 0.25, Color(1, 0.9, 0.6), 0.1)
 				else:
@@ -286,6 +330,87 @@ func _make_puffs() -> void:
 		_puffs.append({"node": n, "tween": null})
 
 
+## A straight flash between two points.
+func _streak(a: Vector3, b: Vector3, r: float, c: Color, life: float) -> void:
+	var p: Dictionary = _streaks[_next_streak]
+	_next_streak = (_next_streak + 1) % STREAKS
+	if p.tween:
+		p.tween.kill()
+	_stretch(p.node, a, b, r)
+	p.node.material_override.albedo_color = c
+	p.tween = p.node.create_tween()
+	p.tween.tween_property(p.node.material_override, "albedo_color:a", 0.0, life)
+	p.tween.tween_callback(p.node.hide)
+
+
+static func _stretch(n: Node3D, a: Vector3, b: Vector3, r: float) -> void:
+	var d := b - a
+	var l := maxf(d.length(), 0.01)
+	var y := d / l
+	var x := y.cross(Vector3.RIGHT if absf(y.x) < 0.9 else Vector3.UP).normalized()
+	n.transform = Transform3D(Basis(x * r, y * l, x.cross(y) * r), (a + b) / 2)
+	n.visible = true
+
+
+## The taser: a broken line, always the same shapes in turn.
+func _bolt(a: Vector3, b: Vector3) -> void:
+	var from := a
+	for i in 5:
+		var k := (i + 1) / 5.0
+		var to := a.lerp(b, k)
+		if i < 4:
+			var q := _next_streak * 2.4
+			to += Vector3(sin(q), cos(q * 1.7), sin(q * 2.3)) * 0.35
+		_streak(from, to, 0.05, Color(0.85, 0.95, 1.0), 0.16)
+		from = to
+	_puff(b, 0.35, Color(0.7, 0.9, 1.0), 0.14)
+
+
+func _bar_node() -> MeshInstance3D:
+	var n := MeshInstance3D.new()
+	n.mesh = _streak_mesh
+	n.material_override = _flat(Color.WHITE)
+	n.material_override.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.visible = false
+	add_child(n)
+	return n
+
+
+func _make_streaks() -> void:
+	_streak_mesh = CylinderMesh.new()
+	_streak_mesh.top_radius = 1.0
+	_streak_mesh.bottom_radius = 1.0
+	_streak_mesh.height = 1.0
+	_streak_mesh.radial_segments = 8
+	_streak_mesh.rings = 1
+	for i in STREAKS:
+		_streaks.append({"node": _bar_node(), "tween": null})
+
+
+## The mega laser, drawn for as long as it is held.
+func _hold_beams(smoke: bool) -> void:
+	for i in 2:
+		for wi in sim.robots[i].weapons.size():
+			var w := sim.robots[i].weapons[wi]
+			if w.type != "mega":
+				continue
+			var key := i * 10 + wi
+			if not _beams.has(key):
+				_beams[key] = [_bar_node(), _bar_node()]
+			var on := w.beam > 0.0 and not sim.over
+			for n in _beams[key]:
+				n.visible = on
+			if on:
+				var from: Vector3 = views[i].weapons[wi].node.global_transform * Vector3(0, 0.55, 1.3)
+				var beat := 1.0 + 0.18 * sin(sim.time * 60.0)
+				_stretch(_beams[key][0], from, w.end, 0.3 * beat)
+				_stretch(_beams[key][1], from, w.end, 0.14)
+				_beams[key][0].material_override.albedo_color = Color(LASER, 0.45)
+				if smoke:
+					_puff(w.end, 0.35 * beat, Color(0.8, 1.0, 1.0, 0.9), 0.16)
+
+
 func _explosion(at: Vector3, size: float) -> void:
 	_puff(at, size * 0.55, Color(1, 0.95, 0.7), 0.14)
 	_puff(at, size * 0.8, Color(1, 0.5, 0.12, 0.85), 0.28)
@@ -322,14 +447,14 @@ func _fight(dt: float) -> void:
 				RobotView.piece("roquette", n).scale = Vector3.ONE * 1.6
 			else:
 				var b := MeshInstance3D.new()
-				b.mesh = _shot_mesh
+				b.mesh = _shot_meshes[s.type]
 				b.rotation.x = PI / 2
 				b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				n.add_child(b)
 			_shots[s.id] = n
 		n.position = s.pos
 		n.basis = Basis.looking_at(-s.vel.normalized(), Vector3.UP if absf(s.vel.normalized().y) < 0.95 else Vector3.RIGHT)
-		if smoke and s.type == "roquettes":
+		if smoke and s.type in ["roquettes", "canon"]:
 			_puff(s.pos - s.vel.normalized() * 0.7, 0.2, Color(0.9, 0.92, 0.95, 0.7), 0.45)
 	for id in _shots.keys():
 		if not seen.has(id):
@@ -348,6 +473,7 @@ func _fight(dt: float) -> void:
 			d.rot *= 0.4
 			if d.vel.length() < 1.2:
 				d.up = false
+	_hold_beams(smoke)
 	# smoke from robots in a bad way
 	if smoke:
 		for r in sim.robots:

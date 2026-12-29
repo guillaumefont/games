@@ -7,39 +7,60 @@ class_name Parts
 ##    "armes": {"corps": "", "tete": "", "bras": ["fusil", "fusil"]}}
 
 const BAS := {
-	"pattes": {"nom": "6 pattes", "info": "Tourne d’un coup, résiste bien", "poids": 4.0, "pv": 80.0, "nombre": 6,
+	"pattes": {"nom": "6 pattes", "info": "Tourne d’un coup, résiste bien", "poids": 4.0, "pv": 120.0, "nombre": 6,
 		"vitesse": 5.4, "accel": 40.0, "charge": 17.0, "hauteur": 0.6},
-	"roues": {"nom": "4 roues", "info": "Le plus rapide, mais tourne large", "poids": 5.0, "pv": 115.0, "nombre": 4,
+	"roues": {"nom": "4 roues", "info": "Le plus rapide, mais tourne large", "poids": 5.0, "pv": 170.0, "nombre": 4,
 		"vitesse": 7.4, "accel": 11.0, "charge": 24.0, "hauteur": 1.25},
-	"jambes": {"nom": "2 jambes", "info": "Lent, porte les armes lourdes", "poids": 8.0, "pv": 310.0, "nombre": 2,
+	"jambes": {"nom": "2 jambes", "info": "Lent, porte les armes lourdes", "poids": 8.0, "pv": 465.0, "nombre": 2,
 		"vitesse": 4.6, "accel": 16.0, "charge": 38.0, "hauteur": 2.1},
 }
 const CORPS := {
-	"compact": {"nom": "Compact", "info": "Solide et léger, 4 points pour les bras", "poids": 5.0, "pv": 525.0,
+	"compact": {"nom": "Compact", "info": "Solide et léger, 4 points pour les bras", "poids": 5.0, "pv": 920.0,
 		"points": 4, "bas": ["pattes", "roues"], "hauteur": 1.35, "rayon": 1.35},
-	"large": {"nom": "Large", "info": "Fragile et lourd, 6 points pour les bras", "poids": 9.0, "pv": 405.0,
+	"large": {"nom": "Large", "info": "Fragile et lourd, 6 points pour les bras", "poids": 9.0, "pv": 710.0,
 		"points": 6, "bas": ["roues", "jambes"], "hauteur": 1.65, "rayon": 1.6},
 }
 const TETES := {
-	"casque": {"nom": "Casque", "info": "Solide mais lourde", "poids": 2.0, "pv": 285.0, "rythme": 1.0},
-	"antenne": {"nom": "Antenne", "info": "Fragile, tire 15 % plus vite", "poids": 1.0, "pv": 160.0, "rythme": 1.15},
+	"casque": {"nom": "Casque", "info": "Solide mais lourde", "poids": 2.0, "pv": 500.0, "rythme": 1.0},
+	"antenne": {"nom": "Antenne", "info": "Fragile, tire 15 % plus vite", "poids": 1.0, "pv": 285.0, "rythme": 1.15},
 }
 const BRAS := {
-	"petit": {"nom": "Petit bras", "info": "Léger, armes de force 1 à 3", "poids": 1.5, "pv": 110.0, "points": 2, "force": 3},
-	"moyen": {"nom": "Bras moyen", "info": "Solide, armes de force 1 à 3", "poids": 3.0, "pv": 200.0, "points": 3, "force": 3},
-	"grand": {"nom": "Grand bras", "info": "Le plus solide, toutes les armes", "poids": 5.0, "pv": 295.0, "points": 4, "force": 5},
+	"petit": {"nom": "Petit bras", "info": "Léger, armes de force 1 à 3", "poids": 1.5, "pv": 145.0, "points": 2, "force": 3},
+	"moyen": {"nom": "Bras moyen", "info": "Solide, armes de force 1 à 3", "poids": 3.0, "pv": 260.0, "points": 3, "force": 3},
+	"grand": {"nom": "Grand bras", "info": "Le plus solide, toutes les armes", "poids": 5.0, "pv": 385.0, "points": 4, "force": 5},
 }
-## genre: "balle", "contact", "cone" or "roquette". rythme = seconds between two shots.
+## The twelve weapons Guillaume validated, weakest first.
+## genre: "balle" (a shot), "gerbe" (a spray of shots), "roquette" (a shot that explodes), "contact", "cone",
+## "arc" (instant, close), "perce" (instant, goes through) or "rayon" (a beam held for `tenue` seconds).
+## rythme = seconds between two shots; lancement = seconds to spin up; pousse and recul are speeds.
 const ARMES := {
-	"fusil": {"nom": "Fusil", "info": "Balles une par une, sans s’arrêter", "force": 1, "poids": 1.0, "genre": "balle",
-		"degats": 3.6, "rythme": 0.36, "portee": 11.0, "vitesse": 26.0},
-	"scie": {"nom": "Scie circulaire", "info": "Au contact, abîme tant qu’elle touche", "force": 2, "poids": 2.0, "genre": "contact",
-		"degats": 10.0, "rythme": 0.1, "portee": 1.6, "vitesse": 0.0},
-	"flammes": {"nom": "Lance-flammes", "info": "De près, continue de brûler", "force": 3, "poids": 3.5, "genre": "cone",
-		"degats": 2.2, "rythme": 0.1, "portee": 3.6, "vitesse": 0.0, "brulure": 7.0, "duree": 2.5},
-	"roquettes": {"nom": "Lance-roquettes", "info": "Explose, mais roquette lente", "force": 4, "poids": 6.0, "genre": "roquette",
-		"degats": 48.0, "rythme": 1.9, "portee": 15.0, "vitesse": 9.5, "souffle": 2.0},
+	"fusil": {"nom": "Fusil", "court": "Fusil", "info": "Balles une par une, sans s’arrêter", "force": 1, "poids": 1.0, "genre": "balle",
+		"degats": 5.9, "rythme": 0.36, "portee": 11.0, "vitesse": 26.0},
+	"pistolet": {"nom": "Pistolet laser", "court": "Pistolet", "info": "Petit tir précis, de très loin", "force": 1, "poids": 1.0, "genre": "balle",
+		"degats": 9.8, "rythme": 0.62, "portee": 16.0, "vitesse": 48.0},
+	"taser": {"nom": "Taser", "court": "Taser", "info": "De près, ralentit l’adversaire", "force": 1, "poids": 1.0, "genre": "arc",
+		"degats": 22.0, "rythme": 0.75, "portee": 5.0, "vitesse": 0.0, "ralentit": 0.4},
+	"scie": {"nom": "Scie circulaire", "court": "Scie", "info": "Au contact, abîme tant qu’elle touche", "force": 2, "poids": 2.0, "genre": "contact",
+		"degats": 16.0, "rythme": 0.1, "portee": 1.8, "vitesse": 0.0},
+	"pilon": {"nom": "Marteau-pilon", "court": "Pilon", "info": "Au contact, repousse l’adversaire", "force": 3, "poids": 4.0, "genre": "contact",
+		"degats": 92.0, "rythme": 0.95, "portee": 2.2, "vitesse": 0.0, "pousse": 9.0},
+	"flammes": {"nom": "Lance-flammes", "court": "Flammes", "info": "De près, continue de brûler", "force": 3, "poids": 3.5, "genre": "cone",
+		"degats": 2.6, "rythme": 0.1, "portee": 4.4, "vitesse": 0.0, "brulure": 7.0, "duree": 2.5},
+	"minigun": {"nom": "Minigun", "court": "Minigun", "info": "Rafale, après un temps de lancement", "force": 3, "poids": 4.0, "genre": "balle",
+		"degats": 1.55, "rythme": 0.08, "portee": 11.0, "vitesse": 30.0, "lancement": 0.8},
+	"boulons": {"nom": "Fusil à boulons", "court": "Boulons", "info": "Gerbe qui touche plusieurs pièces", "force": 3, "poids": 3.5, "genre": "gerbe",
+		"degats": 6.0, "rythme": 1.1, "portee": 6.0, "vitesse": 24.0},
+	"roquettes": {"nom": "Lance-roquettes", "court": "Roquettes", "info": "Explose, mais roquette lente", "force": 4, "poids": 6.0, "genre": "roquette",
+		"degats": 62.0, "rythme": 1.9, "portee": 15.0, "vitesse": 12.0, "souffle": 2.0},
+	"canon": {"nom": "Canon", "court": "Canon", "info": "Gros boulet, et gros recul", "force": 4, "poids": 7.0, "genre": "balle",
+		"degats": 52.0, "rythme": 2.2, "portee": 15.0, "vitesse": 19.0, "recul": 6.0, "pousse": 4.0},
+	"rail": {"nom": "Canon électrique", "court": "Électrique", "info": "Traverse tout, très long à recharger", "force": 5, "poids": 8.0, "genre": "perce",
+		"degats": 84.0, "rythme": 3.6, "portee": 18.0, "vitesse": 0.0, "recul": 3.0},
+	"mega": {"nom": "Méga-laser", "court": "Méga-laser", "info": "Rayon continu, ralentit celui qui tire", "force": 5, "poids": 9.0, "genre": "rayon",
+		"degats": 6.3, "rythme": 0.1, "portee": 15.0, "vitesse": 0.0, "tenue": 1.6, "repos": 2.4, "frein": 0.45},
 }
+## Weapons that only work close to the opponent.
+const PRES := ["contact", "cone", "arc", "gerbe"]
 
 
 static func points_used(b: Dictionary) -> int:
@@ -89,12 +110,12 @@ static func error(b: Dictionary) -> String:
 
 
 ## Changes the body and drops whatever no longer fits. Returns what was changed, in words.
-static func set_body(b: Dictionary, corps: String) -> String:
+static func set_body(b: Dictionary, corps: String, bas := "roues") -> String:
 	var notes := []
 	b.corps = corps
 	if not (b.bas in CORPS[corps].bas):
-		b.bas = "roues"
-		notes.append("bas remplacé par 4 roues")
+		b.bas = bas
+		notes.append("bas remplacé par %s" % BAS[bas].nom.to_lower())
 	var before: int = b.bras.size()
 	while points_used(b) > int(CORPS[corps].points):
 		b.bras.pop_back()
@@ -104,11 +125,11 @@ static func set_body(b: Dictionary, corps: String) -> String:
 	return ", ".join(notes)
 
 
-static func add_arm(b: Dictionary, type: String) -> bool:
+static func add_arm(b: Dictionary, type: String, weapon := "fusil") -> bool:
 	if points_used(b) + int(BRAS[type].points) > int(CORPS[b.corps].points):
 		return false
 	b.bras.append(type)
-	b.armes.bras.append("fusil")
+	b.armes.bras.append(weapon)
 	return true
 
 
@@ -138,6 +159,16 @@ static func speed_factor(load_: float, limit: float) -> float:
 
 static func speed(b: Dictionary) -> float:
 	return BAS[b.bas].vitesse * speed_factor(weight(b), BAS[b.bas].charge)
+
+
+## How fast the weapons fire: they share the robot's power, so each one beyond two slows them all a little.
+## Without this a robot covered in weapons ends every fight in a few seconds.
+static func rhythm(b: Dictionary) -> float:
+	return TETES[b.tete].rythme * sharing(b)
+
+
+static func sharing(b: Dictionary) -> float:
+	return 1.0 / (1.0 + 0.15 * maxi(0, weapons_of(b).size() - 2))
 
 
 ## Which arm model goes on which side, big arms first: "g" (left of the model), "d" or "h" (over the back).
@@ -178,10 +209,26 @@ static func opponents() -> Array:
 	return [
 		{"nom": "Boulon", "niveau": 0.0, "robot": make("compact", "roues", "antenne", ["petit"], ["fusil"])},
 		{"nom": "Cisaille", "niveau": 0.15, "robot": make("compact", "pattes", "antenne", ["petit", "petit"], ["scie", "fusil"])},
-		{"nom": "Braise", "niveau": 0.3, "robot": make("compact", "roues", "casque", ["moyen"], ["flammes"], "", "fusil")},
+		{"nom": "Étincelle", "niveau": 0.25, "robot": make("compact", "pattes", "antenne", ["petit", "petit"], ["taser", "pistolet"], "pistolet")},
+		{"nom": "Braise", "niveau": 0.35, "robot": make("compact", "roues", "casque", ["moyen"], ["flammes"], "", "fusil")},
 		{"nom": "Mandibule", "niveau": 0.45, "robot": make("compact", "pattes", "casque", ["petit", "petit"], ["scie", "flammes"], "scie")},
-		{"nom": "Artificier", "niveau": 0.55, "robot": make("compact", "roues", "casque", ["grand"], ["roquettes"], "", "fusil")},
-		{"nom": "Mistral", "niveau": 0.7, "robot": make("large", "roues", "antenne", ["petit", "petit", "petit"], ["fusil", "fusil", "fusil"], "fusil")},
+		{"nom": "Artificier", "niveau": 0.5, "robot": make("compact", "roues", "casque", ["grand"], ["roquettes"], "", "fusil")},
+		{"nom": "Rivet", "niveau": 0.6, "robot": make("compact", "roues", "casque", ["petit", "petit"], ["boulons", "boulons"])},
+		{"nom": "Mistral", "niveau": 0.7, "robot": make("large", "roues", "antenne", ["petit", "petit", "petit"], ["fusil", "minigun", "fusil"], "fusil")},
+		{"nom": "Enclume", "niveau": 0.75, "robot": make("compact", "roues", "casque", ["grand"], ["pilon"], "canon", "taser")},
 		{"nom": "Goliath", "niveau": 0.85, "robot": make("large", "jambes", "casque", ["grand", "petit"], ["roquettes", "flammes"], "roquettes", "fusil")},
-		{"nom": "Titan", "niveau": 1.0, "robot": make("large", "jambes", "casque", ["moyen", "moyen"], ["flammes", "scie"], "roquettes", "fusil")},
+		{"nom": "Titan", "niveau": 0.95, "robot": make("large", "jambes", "casque", ["moyen", "moyen"], ["minigun", "minigun"], "canon", "fusil")},
+		{"nom": "Zénith", "niveau": 1.0, "robot": make("large", "jambes", "casque", ["grand", "petit"], ["mega", "minigun"], "rail", "pistolet")},
 	]
+
+
+## The eight opponents of the first version, in their order: saves from it only hold a number.
+const ANCIENS := ["Boulon", "Cisaille", "Braise", "Mandibule", "Artificier", "Mistral", "Goliath", "Titan"]
+
+
+static func opponent_index(nom: String) -> int:
+	var all := opponents()
+	for i in all.size():
+		if all[i].nom == nom:
+			return i
+	return 0

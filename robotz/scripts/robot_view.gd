@@ -7,6 +7,11 @@ const LIB := preload("res://models/parts.glb")
 const HIP := Vector3(0.8, -0.3, 0.0)
 const KNEE := Vector3(0.9, -1.08, 0.1)
 
+## How far a weapon jumps back when it fires, and how fast it returns.
+const KICK := {"fusil": [0.14, 7.0], "pistolet": [0.12, 6.0], "taser": [0.05, 5.0], "scie": [0.0, 5.0], "pilon": [0.0, 2.6],
+	"flammes": [0.0, 5.0], "minigun": [0.06, 14.0], "boulons": [0.3, 4.0], "roquettes": [0.2, 4.0], "canon": [0.45, 2.6],
+	"rail": [0.4, 1.8], "mega": [0.1, 2.0]}
+
 static var _meshes := {}
 static var _glow: StandardMaterial3D
 static var _metal: StandardMaterial3D
@@ -140,9 +145,13 @@ func _weapon(type: String, parent: Node3D, at: Vector3) -> void:
 	var pivot := Node3D.new()
 	pivot.position = at
 	parent.add_child(pivot)
-	piece(type, pivot)
-	var w := {"node": pivot, "type": type, "blade": null, "fx": null}
-	if type == "scie":
+	var gun := piece(type, pivot)
+	var w := {"node": pivot, "type": type, "gun": gun, "blade": null, "fx": null, "head": null, "barrels": null, "kick": 0.0}
+	if type == "pilon":
+		w.head = piece("pilon_tete", gun)
+	elif type == "minigun":
+		w.barrels = piece("minigun_canons", gun, Vector3(0, 0.38, 0))
+	elif type == "scie":
 		w.blade = piece("lame", pivot, Vector3(0, 0.32, 0.62))
 		w.fx = _sparks()
 		w.fx.position = Vector3(0, 0.32, 1.05)
@@ -242,6 +251,14 @@ func follow(r: Sim.Robot, enemy: Sim.Robot, dt: float) -> void:
 			if local.length() > 0.3 and absf(local.normalized().y) < 0.95:
 				aim = Basis.looking_at(-local, Vector3.UP)
 		w.node.basis = w.node.basis.orthonormalized().slerp(aim.orthonormalized(), minf(1.0, dt * 14.0))
+		w.kick = maxf(0.0, w.kick - dt * KICK[w.type][1])
+		if w.head:
+			# out in a flash, back slowly
+			w.head.position.z = 0.75 * w.kick * w.kick
+		else:
+			w.gun.position.z = -float(KICK[w.type][0]) * w.kick * w.kick
+		if w.barrels:
+			w.barrels.rotation.z = wrapf(w.barrels.rotation.z + s.spin * 28.0 * dt, 0.0, TAU)
 		if w.blade:
 			w.blade.rotate_x(dt * (32.0 if on else 3.0))
 			w.fx.emitting = on and s.target >= 0
@@ -315,6 +332,10 @@ func ring(c: Color) -> void:
 	n.position.y = 0.03
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(n)
+
+
+func kick(w: int) -> void:
+	weapons[w].kick = 1.0
 
 
 func hit(i: int) -> void:

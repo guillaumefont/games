@@ -5,6 +5,7 @@ extends Node
 const SAVE := "user://robotz.json"
 
 var build := {}
+var stock := Stock.new()
 var opponent := 0
 var unlocked := 0
 var fights := 0
@@ -31,6 +32,7 @@ func _ready() -> void:
 	workshop = Workshop.new()
 	workshop.version = str(ProjectSettings.get_setting("application/config/version", ""))
 	workshop.build = build
+	workshop.stock = stock
 	workshop.opponent = opponent
 	workshop.unlocked = unlocked
 	layer.add_child(workshop)
@@ -122,26 +124,32 @@ func _process(dt: float) -> void:
 func _sounds(events: Array) -> void:
 	for e in events:
 		match e.t:
-			"tir": sfx.play(e.arme, 1.0 if e.robot == 0 else 0.88, -9.0)
+			"tir":
+				if e.arme != "minigun":
+					sfx.play(e.arme, 1.0 if e.robot == 0 else 0.88, -4.0 if e.arme == "canon" else -9.0)
+			"frappe": sfx.play("pilon", 1.0, -4.0)
+			"eclair": sfx.play("taser", 1.0, -9.0)
+			"perce": sfx.play("rail", 1.0, -4.0)
+			"rayon": sfx.play("rayon", 1.0, -8.0)
 			"touche":
-				if e.par == "fusil":
-					sfx.play("touche", 1.0, -8.0)
+				if e.par in ["fusil", "pistolet", "minigun", "boulons"]:
+					sfx.play("touche", [0.9, 1.0, 1.12][e.piece % 3], -13.0)
 			"impact":
-				if e.arme == "roquettes":
-					sfx.play("explosion", 1.1, -5.0)
+				if e.arme in ["roquettes", "canon"]:
+					sfx.play("explosion", 1.1 if e.arme == "roquettes" else 1.4, -5.0)
 			"casse": sfx.play("casse", 1.0, -3.0)
-			"chute": sfx.play("explosion", 0.8, -3.0)
-	for type in ["scie", "flammes"]:
+			"chute": sfx.play("chute", 1.0, -2.0)
+	for type in Sfx.LOOPS:
 		var on := false
 		for r in sim.robots:
 			for w in r.weapons:
-				on = on or (w.type == type and w.firing)
+				on = on or (w.type == type and (w.beam > 0.0 if type == "mega" else w.firing and (type != "minigun" or w.spin >= 1.0)))
 		sfx.loop(type, on)
 
 
 func _quiet() -> void:
-	sfx.loop("scie", false)
-	sfx.loop("flammes", false)
+	for type in Sfx.LOOPS:
+		sfx.loop(type, false)
 
 
 func _finish() -> void:
@@ -152,8 +160,11 @@ func _finish() -> void:
 	var title := ""
 	var text := ""
 	var color := Ui.GREEN
+	var loot := {}
 	if s.winner == 0:
 		title = "Gagné !"
+		loot = Stock.loot(foes[opponent].robot)
+		stock.gain(loot)
 		text = "%s est battu. " % foe if s.cause == "temps" else "Tu as cassé %s de %s. " % ["la tête" if s.cause == "tete" else "le corps", foe]
 		if opponent == foes.size() - 1:
 			text += "Tu as battu tous les adversaires !"
@@ -177,7 +188,7 @@ func _finish() -> void:
 	if piece >= 0:
 		workshop.tab = 3 if piece == 1 else 0
 	to_workshop()
-	workshop.banner(title, text, color)
+	workshop.banner(title, text, color, loot)
 	arena.views[0].blink = piece
 	_save()
 
@@ -202,17 +213,31 @@ func _notification(what: int) -> void:
 
 func _load() -> void:
 	build = Parts.starter()
+	stock.grant(build)
 	if not FileAccess.file_exists(SAVE):
 		return
 	var d = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
 	if not d is Dictionary:
 		return
-	unlocked = clampi(int(d.get("unlocked", 0)), 0, Parts.opponents().size() - 1)
-	opponent = clampi(int(d.get("opponent", 0)), 0, unlocked)
 	fights = int(d.get("fights", 0))
+	var last := Parts.opponents().size() - 1
 	var b = d.get("build")
 	if b is Dictionary and _known(b):
 		build = b
+	if d.has("stock") and d.stock is Dictionary:
+		unlocked = clampi(int(d.get("unlocked", 0)), 0, last)
+		opponent = clampi(int(d.get("opponent", 0)), 0, unlocked)
+		stock = Stock.from_dict(d.stock)
+	else:
+		# first version: every part was free and there were eight opponents. The robot stays the player's,
+		# and the opponents already beaten give their materials now.
+		var n := clampi(int(d.get("unlocked", 0)), 0, Parts.ANCIENS.size() - 1)
+		unlocked = Parts.opponent_index(Parts.ANCIENS[n])
+		opponent = unlocked
+		stock.grant(Parts.starter())
+		for i in n:
+			stock.gain(Stock.loot(Parts.opponents()[Parts.opponent_index(Parts.ANCIENS[i])].robot))
+	stock.grant(build)
 
 
 ## A saved robot from an older version may name parts that no longer exist.
@@ -233,4 +258,4 @@ static func _known(b: Dictionary) -> bool:
 func _save() -> void:
 	var f := FileAccess.open(SAVE, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"build": build, "opponent": opponent, "unlocked": unlocked, "fights": fights}))
+		f.store_string(JSON.stringify({"build": build, "opponent": opponent, "unlocked": unlocked, "fights": fights, "stock": stock.to_dict()}))

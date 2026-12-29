@@ -11,19 +11,23 @@ suggestions. The look is the "Mécha blindé" style: white, dark blue and orange
 - Arms take 2, 3 or 4 points, fixed on top of the body around the head.
 - No weapon on the legs. A weapon can hit any height, down to the ground, wherever it is mounted.
 - The robot moves all the time with a joystick on the left; a fire button with aim assist on the right.
-- Later: parts are built from materials won in fights, never bought. Mechanical legs cost much more than the rest.
+- Parts are built from materials won in fights (iron, copper, crystal), never bought. Mechanical legs cost much more
+  than the rest. The twelve weapons of `Parts.ARMES` are his validated list.
 
 ## Code
 
 - `scripts/parts.gd`: every part with its numbers, the building rules, the opponents. Balance is changed here.
+- `scripts/stock.gd`: what the player owns, prices, and what a win brings (half the materials of the beaten robot).
+  `Stock.from_dict` and `Game._load` keep older saves working: never break them.
 - `scripts/sim.gd`: the fight, without nodes and without randomness (60 steps a second). `scripts/bot.gd` drives a robot.
 - `scripts/arena.gd` shows a `Sim` (camera, shots, debris); `scripts/robot_view.gd` assembles one robot. They never decide.
 - `scripts/workshop.gd` (building screen), `scripts/hud.gd` (joystick, button, health), `scripts/game.gd` (flow, save).
 - `scripts/boot.gd`: self-update, same as Zinc. It must not use any game class.
 - `models/parts.glb` and `scripts/part_data.gd` are written by `tools/models/export.py` (needs `pip install bpy`).
-  The drawings of all twelve weapons are in `tools/models/weapons.py`; four are exported so far.
-- `tools/thumbs.gd` then `tools/icons.py`: pictures of the parts and app icons. `tools/sounds.py`: placeholder sounds.
+  The drawings of the weapons are in `tools/models/weapons.py`.
+- `tools/thumbs.gd` then `tools/icons.py`: pictures of the parts and app icons. `tools/sounds.py`: every sound, synthesised.
 - `tools/shots.gd`: screens of the real game. `tools/balance.gd`: bots fight each other and print win rates.
+  `tools/balance_armes.gd` compares the weapons, `tools/ladder.gd` plays the whole progression with materials.
 
 Vertex colours are stored as sRGB, so every material that reads them needs `vertex_color_is_srgb`.
 

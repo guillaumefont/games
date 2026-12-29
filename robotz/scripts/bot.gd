@@ -26,7 +26,7 @@ func wanted_gap(sim: Sim) -> float:
 		if not sim.robots[me].parts[w.part].alive():
 			continue
 		var s: Dictionary = Parts.ARMES[w.type]
-		if s.genre in ["contact", "cone"]:
+		if s.genre in Parts.PRES:
 			near += s.force
 			reach = maxf(reach, s.portee) if reach == 0.0 else minf(reach, s.portee)
 		else:
@@ -61,7 +61,7 @@ func _decide(sim: Sim) -> void:
 	# steps aside from a rocket
 	if level >= 0.45:
 		for s in sim.shots:
-			if s.owner != me and s.type == "roquettes":
+			if s.owner != me and s.type in ["roquettes", "canon"]:
 				var rel := r.pos - Vector2(s.pos.x, s.pos.z)
 				var v := Vector2(s.vel.x, s.vel.z).normalized()
 				if rel.length() < 7.0 and rel.dot(v) > 0.0:
