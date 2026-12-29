@@ -409,7 +409,265 @@ def table(d, j):
 	return y * high
 
 
-def halts(top, info, drawn, meets, X, Z):
+def over(top, groomed, info, drawn, X, Z):
+	"""Two runs on two levels: the lower one dug out under the upper, and what spans the cutting (info.decks): strips along the
+	upper run, each point x, z, y and the way across; `cols` are m aside and how much higher or lower it is there."""
+	info["decks"] = []
+	halves = {p["name"]: p["half"] for p in info["pistes"]}
+	def prof(l):
+		s = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(l, axis=0).T))])
+		return s, sample(nd.gaussian_filter(top, 1.5), l[:, 0], l[:, 1], P.X0, P.Z0, P.CELL)
+	for kind, up_, low_, near in P.OVER:
+		lu, ll = drawn[up_], drawn[low_]
+		d = np.hypot(lu[:, None, 0] - ll[None, :, 0], lu[:, None, 1] - ll[None, :, 1])
+		d = np.where(d.min(1, keepdims=True) < 7, d + 0.02 * np.hypot(lu[:, 0] - near[0], lu[:, 1] - near[1])[:, None], 1e9)
+		iu, il = np.unravel_index(d.argmin(), d.shape)
+		su, yu = prof(lu)
+		sl, yl = prof(ll)
+		hu, hl = halves[up_], halves[low_]
+		cu, cl = su[iu], sl[il]
+		tu = lu[min(iu + 3, len(lu) - 1)] - lu[max(iu - 3, 0)]
+		tl = ll[min(il + 3, len(ll) - 1)] - ll[max(il - 3, 0)]
+		sin_ = abs(tu[0] * tl[1] - tu[1] * tl[0]) / np.hypot(*tu) / np.hypot(*tl)
+		wide = hu + 3.0 if kind == "bridge" else 20.0        # of the deck, to each side
+		span = (hl + 7.5) / max(sin_, 0.6) + wide * np.sqrt(max(1 - sin_ ** 2, 0)) / max(sin_, 0.6)
+		far = span + 34.0
+		# the upper one goes straight over at an even grade
+		a, b = max(cu - far, 25.0), min(cu + far, su[-1] - 25.0)
+		ya, yb = [float(np.interp(v, su, yu)) for v in (a, b)]
+		even = np.where((su > a) & (su < b), ya + (yb - ya) * (su - a) / (b - a), yu)
+		even = nd.gaussian_filter1d(even, 4) + 2.6 * smooth(far + 24, span * 0.6, np.abs(su - cu))
+		dist, at, total, side = along(lu, X, Z, 70)
+		k = smooth(hu + 14, hu + 2.5, dist) * smooth(far + 30, far, np.abs(at - cu))
+		was = top
+		top = top * (1 - k) + np.interp(at, su, even) * k
+		yc = float(np.interp(cu, su, even))
+		# the lower one: as it was, only deeper, room enough under the upper edge of the deck and a little easier below it
+		flat_ = wide + 4.0
+		j_ = (sl > cl - 45) & (sl < cl + 45)
+		ga = -float(np.polyfit(sl[j_], yl[j_], 1)[0])
+		up_edge = float(np.interp(cl - flat_, sl, yl)) - yc + 6.6
+		depth = up_edge - 0.4 * ga * (np.clip(sl, cl - flat_, cl + flat_) - cl + flat_)
+		# it leaves its old height and comes back to it wherever that makes the least of a wall before, and of a shelf after it
+		def dig(up, dn):
+			return yl - np.maximum(depth, 6.6) * smooth(cl - flat_ - up, cl - flat_, sl) * smooth(cl + flat_ + dn, cl + flat_, sl)
+		before, after = (sl > cl - flat_ - 260) & (sl < cl), (sl > cl) & (sl < cl + flat_ + 260)
+		ups = [v for v in range(70, 221, 15) if v < cl - flat_ - 40] or [cl - flat_ - 40]
+		dns = [v for v in range(50, 241, 15) if v < sl[-1] - cl - flat_ - 20] or [sl[-1] - cl - flat_ - 20]
+		grade_ = lambda y__: -np.gradient(y__, sl)
+		up = min(ups, key=lambda v: grade_(dig(v, 90))[before].max() + 0.0002 * v)
+		dn = max(dns, key=lambda v: nd.gaussian_filter1d(grade_(dig(90, v)), 4)[after].min() - 0.5 * np.abs(np.gradient(nd.gaussian_filter1d(grade_(dig(90, v)), 4), sl))[after].max() - 0.0002 * v)
+		a, b = cl - flat_ - up, cl + flat_ + dn
+		under = dig(up, dn)
+		# and no lip after it that throws everybody through the air: the snow is cut where it breaks away faster than they fall
+		w = np.nonzero((sl > cl - flat_ - 30) & (sl < cl + flat_ + 200))[0]
+		x, y_ = sl[w], under[w] + 0.0075 * (sl[w] - cl) ** 2 / 2
+		hull = [0]
+		for k in range(1, len(w)):
+			while len(hull) > 1 and (y_[hull[-1]] - y_[hull[-2]]) * (x[k] - x[hull[-1]]) >= (y_[k] - y_[hull[-1]]) * (x[hull[-1]] - x[hull[-2]]):
+				hull.pop()
+			hull.append(k)
+		lower = np.interp(x, x[hull], y_[hull]) - 0.0075 * (x - cl) ** 2 / 2
+		print("  lip after it cut by", round(float((under[w] - lower).max()), 1))
+		dig_ends = x[(under[w] - lower) > 0.05]
+		if len(dig_ends):
+			b = max(b, dig_ends.max() + 14)
+		under[w] = lower
+		steps = -np.gradient(under, sl)
+		print("over", kind, up_, low_, lu[iu].round(), "crossing at", round(float(np.degrees(np.arcsin(sin_)))), "deg, span", round(float(span)), "steepest", round(float(steps[(sl > a) & (sl < b)].max()), 2),
+			"least", round(float(steps[(sl > a) & (sl < b)].min()), 2), "was", round(ga, 2), "cut", round(float((yl - under).max()), 1), "fill", round(float((under - yl).max()), 1), 'away', up, dn)
+		dist, at, total, side = along(ll, X, Z, 60)
+		w = hl + 2.0
+		near_ = smooth(wide + 26, wide + 6, np.abs(at - cl))
+		skirt = 24 - 20.0 * near_                            # walls by the bridge, slopes farther off
+		k = smooth(w + skirt, w, dist) * smooth(a - 1, a + 12, at) * smooth(b + 1, b - 12, at)
+		dug = np.interp(at, sl, under)
+		top = np.where(dist < 60, top * (1 - k) + dug * k, top)
+		g = smooth(hu + 1.5, hu - 1.0, along(lu, X, Z, 40)[0]) * (np.abs(along(lu, X, Z, 40)[1] - cu) < far)
+		groomed = np.maximum(groomed, g)
+		groomed = np.where((dist > w + 0.5) & (dist < w + 5) & (near_ > 0.5), 0.0, groomed)
+		# the strip that spans it
+		line = []
+		for s_ in np.arange(cu - span - 3.0, cu + span + 3.01, 3.0):
+			q = [np.interp(s_, su, lu[:, c]) for c in (0, 1)]
+			t = np.array([np.interp(s_ + 4, su, lu[:, c]) - np.interp(s_ - 4, su, lu[:, c]) for c in (0, 1)])
+			t /= np.hypot(*t)
+			line.append([round(float(v), 3) for v in (*q, np.interp(s_, su, even), -t[1], t[0])])
+		cols = [[-wide, 0.0], [wide, 0.0]]
+		if kind == "tunnel":                                 # the hill goes on over it: higher on the side it comes from
+			up = 1.0 if (np.array(line[len(line) // 2][3:5]) @ -tl) > 0 else -1.0
+			lean = 0.55 * max(ga, 0.2)
+			cols = [[-wide, round(-up * lean * (wide - hu), 2)], [-hu, 0.0], [hu, 0.0], [wide, round(up * lean * (wide - hu), 2)]]
+		info["decks"].append({"kind": kind, "upper": up_, "lower": low_, "line": line, "cols": cols, "half": hl, "over": hu, "deep": round(float(wide / max(sin_, 0.6)), 1),
+			"at": [round(float(v), 2) for v in (*ll[il], *(tl / np.hypot(*tl)))]})
+	for name, a, b in P.GALLERIES:
+		l, h = drawn[name], halves[name]
+		s, y = prof(l)
+		line = []
+		for s_ in np.arange(a, b + 0.1, 3.0):
+			q = np.array([np.interp(s_, s, l[:, c]) for c in (0, 1)])
+			t = np.array([np.interp(s_ + 6, s, l[:, c]) - np.interp(s_ - 6, s, l[:, c]) for c in (0, 1)])
+			t /= np.hypot(*t)
+			line.append([round(float(v), 3) for v in (*q, np.interp(s_, s, y), -t[1], t[0])])
+		sides = []
+		for sd in (-1, 1):
+			e = np.array([[q[0] + sd * q[3] * (h + 8), q[1] + sd * q[4] * (h + 8), q[2]] for q in line])
+			sides.append(float((sample(top, e[:, 0], e[:, 1], P.X0, P.Z0, P.CELL) - e[:, 2]).mean()))
+		wall = -1 if sides[0] > sides[1] else 1             # the side the hill rises on
+		cols = [[wall * (h + 8.0), 10.7], [-wall * (h + 2.6), 8.0]]
+		cols.sort()
+		mid = line[len(line) // 2]
+		print("gallery", name, "walls", [round(v, 1) for v in sides])
+		info["decks"].append({"kind": "gallery", "upper": "", "lower": name, "line": line, "cols": cols, "half": h, "over": 0, "deep": round((b - a) / 2, 1),
+			"at": [mid[0], mid[1], round(mid[4], 3), round(-mid[3], 3)]})
+	return top, groomed
+
+
+ROAD = 3.4                                                  # m, half its width
+TURNS = [(1, 0), (2, 1), (1, 1), (1, 2), (0, 1), (-1, 2), (-1, 1), (-2, 1), (-1, 0), (-2, -1), (-1, -1), (-1, -2), (0, -1), (1, -2), (1, -1), (2, -1)]
+
+
+def _route(y, cost, a, b, step, most):
+	"""The cheapest way from cell a to cell b over heights y, in steps of `step` m: a place and a heading at a time."""
+	import heapq
+	nz, nx = y.shape
+	long_ = [float(np.hypot(*t)) for t in TURNS]
+	best, came = {}, {}
+	heap = [(0.0, (a[0], a[1], h)) for h in range(16)]
+	best.update({s[1]: 0.0 for s in heap})
+	while heap:
+		c, at = heapq.heappop(heap)
+		if c > best[at]:
+			continue
+		i, j, h = at
+		if abs(i - b[0]) + abs(j - b[1]) <= 1:
+			way = [at]
+			while way[-1] in came:
+				way.append(came[way[-1]])
+			return [(q[0], q[1]) for q in way[::-1]]
+		for o in (-2, -1, 0, 1, 2):
+			k = (h + o) % 16
+			u, v = i + TURNS[k][0], j + TURNS[k][1]
+			if not (1 <= u < nx - 1 and 1 <= v < nz - 1) or cost[v, u] > 900:
+				continue
+			d = long_[k] * step
+			g = abs(y[v, u] - y[j, i]) / d
+			new = c + d * (1.0 + cost[v, u] + (150.0 * (g - most) if g > most else 0.0)) + 5.0 * o * o
+			to = (u, v, k)
+			if new < best.get(to, 1e18):
+				best[to] = new
+				came[to] = at
+				heapq.heappush(heap, (new + 1.0 * step * np.hypot(u - b[0], v - b[1]) * 0.0, to))
+	return []
+
+
+def road(top, groomed, info, lake, X, Z):
+	"""The roads: benches cut along the hill, and what they do where they meet a run (info.roads)."""
+	info["roads"] = []
+	off = np.full(top.shape, 99.0)                   # m from the nearest road
+	step = 14.0
+	xs, zs = np.arange(P.X0 + 8, P.X0 + P.NX * P.CELL - 8, step), np.arange(P.Z0 + 8, P.Z0 + P.NZ * P.CELL - 8, step)
+	GX, GZ = np.meshgrid(xs, zs)
+	get = lambda a, o=1: sample(a, GX, GZ, P.X0, P.Z0, P.CELL, o)
+	soft = nd.gaussian_filter(top, 4)
+	y = get(soft)
+	gz, gx = np.gradient(soft, P.CELL)
+	steep = get(np.hypot(gx, gz))
+	on_run = get(groomed)
+	near_run = get(nd.gaussian_filter(groomed, 7))
+	keep = np.zeros(GX.shape)
+	for h in info["huts"]:
+		keep = np.maximum(keep, np.hypot(GX - h["at"][0], GZ - h["at"][1]) < 20)
+	for x, z, *_ in info["chalets"]:
+		keep = np.maximum(keep, np.hypot(GX - x, GZ - z) < 16)
+	for d in info["decks"]:
+		keep = np.maximum(keep, np.hypot(GX - d["at"][0], GZ - d["at"][1]) < 95)
+	for _, a, b in P.LIFTS + P.DRAGS:
+		for q in (a, b):
+			keep = np.maximum(keep, np.hypot(GX - q[0], GZ - q[1]) < 45)
+	for x, z, a_, b_, _ in info["lips"]:             # nor where somebody comes down out of the air
+		for t in (-8, 4, 16, 28):
+			keep = np.maximum(keep, np.hypot(GX - x - a_ * t, GZ - z - b_ * t) < 12)
+	for name, by in P.ROADS:
+		cost = 1.6 * np.maximum(steep - 0.25, 0) + 6.0 * np.maximum(steep - 0.75, 0) + 2.5 * smooth(0.02, 0.4, near_run) + 14.0 * on_run * (0.4 + steep) + 1000.0 * (keep > 0) + 1000.0 * (get(lake) > 0.1)
+		for old in info["roads"]:                    # not back along another one
+			cost += 3.0 * smooth(40, 15, along([q[:2] for q in old["line"]], GX, GZ, 60)[0])
+		cells = [(int(round((x - xs[0]) / step)), int(round((z - zs[0]) / step))) for x, z in by]
+		for c in cells:
+			cost[max(c[1] - 2, 0):c[1] + 3, max(c[0] - 2, 0):c[0] + 3] = np.minimum(cost[max(c[1] - 2, 0):c[1] + 3, max(c[0] - 2, 0):c[0] + 3], 1.0)
+		way = []
+		for a, b in zip(cells, cells[1:]):
+			leg = _route(y, cost, way[-1] if way else a, b, step, 0.17)
+			way += leg[1:] if way else leg
+		if len(way) < 4:
+			print("no way for", name)
+			continue
+		l = np.array([(xs[i], zs[j]) for i, j in way], float)
+		for _ in range(2):                           # its corners rounded
+			l[1:-1] = 0.25 * l[:-2] + 0.5 * l[1:-1] + 0.25 * l[2:]
+		l = np.array(P._curve([tuple(q) for q in l], 6))
+		s = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(l, axis=0).T))])
+		t = np.linspace(0, s[-1], int(s[-1] / 3.0) + 1)
+		l = np.stack([np.interp(t, s, l[:, c]) for c in (0, 1)], 1)
+		s = t
+		here = lambda a: sample(a, l[:, 0], l[:, 1], P.X0, P.Z0, P.CELL)
+		hill = here(soft)
+		run = here(groomed) > 0.5
+		# where it meets a run
+		kind = np.zeros(len(s))                      # 1: straight across it, 2: under it
+		meets = []
+		i = 0
+		while i < len(s):
+			if run[i]:
+				j = i
+				while j + 1 < len(s) and run[j + 1:j + 5].any():
+					j += 1
+				m = (i + j) // 2
+				if i > 4 and j < len(s) - 5 and s[j] - s[i] < 90:
+					easy = float(here(np.hypot(gx, gz))[i:j + 1].mean()) < 0.55
+					kind[i:j + 1] = 1 if easy else 2
+					meets.append((i, j, 1 if easy else 2))
+				i = j + 1
+			i += 1
+		pin = np.full(len(s), np.nan)
+		for i, j, k in meets:
+			if k == 1:
+				pin[i:j + 1] = hill[i:j + 1]
+			else:
+				pin[max(i - 2, 0):j + 3] = here(top)[i:j + 1].min() - 6.6
+		most = 0.20
+		y_ = np.where(np.isnan(pin), hill, pin)
+		lo, hi = np.where(np.isnan(pin), -1e9, pin), np.where(np.isnan(pin), 1e9, pin)
+		d_ = np.diff(s) * most
+		for _ in range(2):                           # within what a pin allows, then even
+			for a in range(1, len(s)):
+				lo[a], hi[a] = max(lo[a], lo[a - 1] - d_[a - 1]), min(hi[a], hi[a - 1] + d_[a - 1])
+			for a in range(len(s) - 2, -1, -1):
+				lo[a], hi[a] = max(lo[a], lo[a + 1] - d_[a]), min(hi[a], hi[a + 1] + d_[a])
+		up, dn = y_.copy(), y_.copy()
+		for a in range(1, len(s)):
+			up[a], dn[a] = min(up[a], up[a - 1] + d_[a - 1]), max(dn[a], dn[a - 1] - d_[a - 1])
+		for a in range(len(s) - 2, -1, -1):
+			up[a], dn[a] = min(up[a], up[a + 1] + d_[a]), max(dn[a], dn[a + 1] - d_[a])
+		y_ = np.clip(nd.gaussian_filter1d(0.5 * (up + dn), 3), np.minimum(lo, hi), np.maximum(lo, hi))
+		tunnel = kind == 2
+		far = nd.distance_transform_edt(~tunnel) * 3.0 if tunnel.any() else np.full(len(s), 999.0)
+		dist, at, total, side = along(l, X, Z, 30)
+		put = np.interp(at, s, y_)
+		on_ = np.interp(at, s, (~tunnel).astype(float)) > 0.6
+		across = np.interp(at, s, (kind == 1).astype(float))
+		skirt = np.interp(at, s, np.where(far < 40, 5.0, 11.0))
+		k = smooth(ROAD + 1.0 + skirt, ROAD + 1.0, dist) * on_ * (dist < 29) * (1 - 0.45 * np.clip(across, 0, 1))
+		k *= smooth(0.7, 0.15, nd.gaussian_filter(groomed, 1.2)) * (1 - np.clip(across * 1.5, 0, 1)) + np.clip(across * 1.5, 0, 1)
+		top = top * (1 - k) + put * k
+		off = np.minimum(off, np.where(on_, dist, 99.0))
+		info["roads"].append({"name": name, "line": [[round(float(v), 2) for v in (a, b, c)] + [int(k_)] for (a, b), c, k_ in zip(l, y_, kind)]})
+		print("road", name, "worst at", l[np.abs(hill - y_).argmax()].round(), round(s[-1]), "m, up", round(float(np.abs(np.diff(y_)).sum())), "meets", [(int(s[i]), "across" if k == 1 else "under", [int(v) for v in l[(i + j) // 2]]) for i, j, k in meets], "steepest", round(float((np.abs(np.diff(y_)) / np.diff(s)).max()), 2),
+			"dug", round(float((hill - y_)[~tunnel].max()), 1), "filled", round(float((y_ - hill).max()), 1))
+	return top, off
+
+
+def halts(top, off_road, info, drawn, meets, X, Z):
 	"""Level places right beside the runs, where the hill lies easy: small restaurants (into info.huts) and picnic places (info.tables)."""
 	lines = [np.array(p["line"], float) for p in info["pistes"]]
 	flats = [(np.array(f["line"], float), f["half"]) for f in info["flats"]]
@@ -445,6 +703,8 @@ def halts(top, info, drawn, meets, X, Z):
 					if np.abs(lie).max() > (8.5 if r > 10 else 6.5):
 						continue
 					if any(off(q, o) < info["pistes"][j]["half"] + r + (1.5 if j == k else 7) for j, o in enumerate(lines)):
+						continue
+					if sample(off_road, [q[0]], [q[1]], P.X0, P.Z0, P.CELL)[0] < r + 9 or any(np.hypot(q[0] - d_["at"][0], q[1] - d_["at"][1]) < 75 for d_ in info["decks"]):
 						continue
 					if any(off(q, f) < h_ + r + 16 for f, h_ in flats) or any(off(q, o) < r + 9 for o, _ in ropes):
 						continue
@@ -1050,6 +1310,9 @@ def main():
 			for i in range(last - 1, max(last - 110, first), -1):
 				y[i] = np.clip(y[i], y[i + 1] + 0.05 * (s[i + 1] - s[i]), y[i + 1] + most[i] * (s[i + 1] - s[i]))
 		y[first:] = nd.gaussian_filter1d(y, 1.6, mode="nearest")[first:]
+		if kind != "path":                           # nowhere so level that they come to a stop
+			for i in range(max(first, 30), last - 30):
+				y[i] = min(y[i], y[i - 1] - 0.065 * (s[i] - s[i - 1]))
 		drops_ = np.zeros(n, bool)
 		for t, flat__, steep__, high__, dip__ in breaks.get(name, []):
 			y, end__ = broken(s, y, t, flat__, steep__, high__, dip__)
@@ -1325,7 +1588,9 @@ def main():
 		k = smooth(6.0, 2.5, dist)
 		top = top * (1 - k) + (nd.gaussian_filter(top, 5) - 0.12) * k
 		groomed = np.maximum(groomed, smooth(3.6, 2.2, dist))
-	top, stops = halts(top, info, drawn, meets, X, Z)
+	top, groomed = over(top, groomed, info, drawn, X, Z)
+	top, off_road = road(top, groomed, info, lake, X, Z)
+	top, stops = halts(top, off_road, info, drawn, meets, X, Z)
 	# what stands beside the runs
 	print("built")
 	built = groomed
@@ -1335,6 +1600,10 @@ def main():
 		room = np.minimum(room, np.maximum(np.hypot(X - x, Z - z) - 46, 0))
 	for name, (x, z), turn in P.HUTS:
 		room = np.minimum(room, np.maximum(np.hypot(X - x, Z - z) - 26, 0))
+	room = np.minimum(room, np.maximum(off_road - 8, 0))
+	for d_ in info["decks"]:
+		reach_ = max(abs(c_[0]) for c_ in d_["cols"]) + 3
+		room = np.minimum(room, np.maximum(along([q[:2] for q in d_["line"]], X, Z, reach_ + 30)[0] - reach_, 0))
 	for x, z, r in stops:
 		room = np.minimum(room, np.maximum(np.hypot(X - x, Z - z) - r - 4, 0))
 	for name, a, b in P.LIFTS + P.DRAGS:
@@ -1401,6 +1670,10 @@ def main():
 					at = on + out_ * (p["half"] * (1 + WIDER[p["color"]]) + 2.0 + 2.8 * row + rng.uniform(-0.3, 0.6)) + a * 1.5 * row
 					if float(sample(room, [at[0]], [at[1]], P.X0, P.Z0, P.CELL)[0]) > 0.6:
 						rows.append((at[0], at[1], row))
+				if p["color"] == "black":            # and behind the gaps of that row a second one: nobody slips through there
+					at = on + out_ * (p["half"] * (1 + WIDER[p["color"]]) + 8.0) + a * 1.2
+					if float(sample(room, [at[0]], [at[1]], P.X0, P.Z0, P.CELL)[0]) > 0.6:
+						rows.append((at[0], at[1], 2))
 	# and in the run itself, one in the middle of every quick bend: a tree, a small one where they hardly grow. Straight on
 	# is into it
 	islands = []
@@ -1515,6 +1788,10 @@ def main():
 	for name, (x, z), turn in P.HUTS:
 		huts_clear *= smooth(16, 26, np.hypot(X - x, Z - z))
 		wood *= smooth(20, 34, np.hypot(X - x, Z - z))
+	wood *= smooth(6, 12, off_road)
+	for d_ in info["decks"]:
+		reach_ = max(abs(c_[0]) for c_ in d_["cols"])
+		wood *= smooth(reach_ + 1, reach_ + 6, along([q[:2] for q in d_["line"]], X, Z, reach_ + 8)[0])
 	for x, z, r in stops:
 		huts_clear *= smooth(r, r + 8, np.hypot(X - x, Z - z))
 		wood *= smooth(r + 1, r + 7, np.hypot(X - x, Z - z))
@@ -1523,6 +1800,7 @@ def main():
 	for x, z in clumps:                          # only the clump's own trees between the two ways
 		wood *= smooth(18, 30, np.hypot(X - x, (Z - z) * 0.6))
 	wood *= smooth(1.0, 1.5, np.hypot((X - vx) / 1.3, Z - vz) / vr) * smooth(1.0, 1.5, np.hypot((X - hx) / 1.5, Z - hz_) / hr)
+	wood *= smooth(0.10, 0.0, nd.maximum_filter(lake, 3))      # none on the ice, nor in a brook
 	trees = []
 	cell = 5.2
 	gxs, gzs = np.meshgrid(np.arange(P.X0 + 8, P.X0 + P.NX * P.CELL - 8, cell), np.arange(P.Z0 + 8, P.Z0 + P.NZ * P.CELL - 8, cell))

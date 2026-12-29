@@ -21,9 +21,13 @@ uniform vec3 to_sun;
 uniform sampler2D lit_map : filter_linear, repeat_disable;
 uniform vec4 m_rect;                  // where the mountain begins, 1 / its size
 varying vec3 tone;
+varying vec3 at;                      // and COLOR.b: groomed and ridden, a bridge's deck; UV there is across and along it (m)
+varying float deck;
 SUMS
 void vertex() {
 	vec3 c = to_light(vec3(0.83, 0.835, 0.85));
+	at = VERTEX;
+	deck = COLOR.b;
 	vec4 lm = textureLod(lit_map, (VERTEX.xz - m_rect.xy) * m_rect.zw, 0.0);
 	float open = 0.98 * 1.25 * lm.a * COLOR.g * clamp(0.36 + 0.74 * dot(NORMAL, vec3(0.45, 0.80, 0.40)), 0.30, 1.12);
 	float l = clamp((dot(NORMAL, to_sun) + 0.03) * 1.12, 0.0, 1.0);
@@ -32,7 +36,14 @@ void vertex() {
 	tone = both(mix(c * shade_light * open + to_light(vec3(0.83, 0.835, 0.85) * sun_thrown * lm.b * 0.8), mist.rgb, air), c * sun_light * l * COLOR.r * 0.84 * (1.0 - air));
 }
 void fragment() {
-	ALBEDO = tone;
+	float comb_at = dot(at.xz, vec2(0.966, 0.259)) / 0.13;
+	float worn = 0.055 * (0.5 + 0.5 * sin(comb_at * 6.2832)) * (1.0 - smoothstep(0.08, 0.30, fwidth(comb_at)));
+	for (int i = 0; i < 4; i++) {         // where others have gone over it
+		float k = float(i);
+		float d = abs(UV.x - (k - 1.5) * 3.1 - (1.4 + 0.5 * k) * sin(UV.y * (0.10 + 0.017 * k) + k * 2.3));
+		worn += 0.05 * (1.0 - smoothstep(0.03, 0.10 + fwidth(UV.x), d));
+	}
+	ALBEDO = tone * mix(vec3(1.0), vec3(1.0 - worn * 1.2, 1.0 - worn, 1.0 - worn * 0.5), deck);
 	FOG = vec4(0.0);
 }
 """

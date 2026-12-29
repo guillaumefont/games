@@ -244,3 +244,14 @@ What Guillaume asked for, mostly on a voice call:
 picnic places (`info.tables`). `scripts/huts.gd` draws the restaurants (`_cabane`), `scripts/picnics.gd` the tables with people eating, and
 the racks of skis there, at every restaurant and at the foot of every lift. Everything of one place is one mesh. `tests/roam_test.gd` (bake)
 checks that they lie level and off every run.
+
+## Two levels: bridges, tunnels, galleries, roads
+- `plan.OVER` names the run above, the run below and the place; `bake.over` digs the lower one out (never less than 6.6 m under the deck) and writes
+  the deck down (`info.decks`: a strip of points with the way across, `cols` m aside and their height). `plan.GALLERIES` puts a roof over a run.
+  The height map is always the ground: the deck is known only to `Mountain.deck_at`. `Mountain.level` says how high whoever asks is, and
+  `height`, `normal` and `ground` answer with the deck for those up on it. Each `Rider.step` sets it; set it back to `Mountain.LOW` for anything else.
+- `scripts/spans.gd` draws them. The rail holds riders on (`Rider._keep_on_deck`). `Mountain.under` brings the camera down behind a rider before they
+  go under one, and keeps it there till it is out itself.
+- `plan.ROADS` names the places a road goes by; `bake.road` finds the way with its hairpins (grade, side slope, runs and lips all cost), cuts the bench
+  and marks where it crosses a run (1) or goes in a tunnel under it (2). `paint.py` paints the tarmac (alpha 1 in `paint.bin`), `scripts/roads.gd` has the
+  cars, which stop for whoever comes near a crossing, the barriers and the tunnel mouths.

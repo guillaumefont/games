@@ -67,6 +67,12 @@ func _clear(q: Vector2, by: float) -> bool:
 	for l: Dictionary in m.info.lifts:
 		if minf(q.distance_to(Vector2(l.bottom[0], l.bottom[1])), q.distance_to(Vector2(l.top[0], l.top[1]))) < 30.0 + by:
 			return false
+	for r: Dictionary in m.info.get("roads", []):
+		for p: Array in r.line:
+			if absf(p[0] - q.x) < 7.0 and absf(p[1] - q.y) < 7.0:
+				return false
+	if m.deck_over(q.x, q.y):
+		return false
 	for h: Dictionary in m.info.huts:
 		if q.distance_to(Vector2(h.at[0], h.at[1])) < 24.0:
 			return false
@@ -139,11 +145,27 @@ func _slow() -> Array:
 					var x: Variant = Geometry2D.segment_intersects_segment(lines[a][i], lines[a][i + 1], lines[b][j], lines[b][j + 1])
 					if x != null:
 						var on: float = d + lines[a][i].distance_to(x)
-						if on > 150.0 and on < long - 60.0 and gone > 50.0 and gone < _long(b) - 60.0 and on > last + 200.0:
+						if on > 150.0 and on < long - 60.0 and gone > 50.0 and gone < _long(b) - 60.0 and on > last + 200.0 \
+								and not m.info.get("decks", []).any(func(e: Dictionary) -> bool: return Vector2(e.at[0], e.at[1]).distance_to(x) < 45.0):
 							last = on
 							_slow_at(a, on, out)
 					gone += lines[b][j].distance_to(lines[b][j + 1])
 				d += step
+	for r: Dictionary in m.info.get("roads", []):          # and before every road
+		for i in range(1, r.line.size()):
+			if r.line[i][3] != 1 or r.line[i - 1][3] == 1:
+				continue
+			var x := Vector2(r.line[i][0], r.line[i][1])
+			for k in lines.size():
+				if _off(lines[k], x) < m.info.pistes[k].half + 3.0:
+					var on := 0.0
+					var best := INF
+					for s in range(0, int(_long(k)), 4):
+						if _at(k, s)[0].distance_to(x) < best:
+							best = _at(k, s)[0].distance_to(x)
+							on = s
+					if on > 110.0:
+						_slow_at(k, on, out)
 	return out
 
 

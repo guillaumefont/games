@@ -99,6 +99,9 @@ var last_run := ""                      # the run ridden last
 var sluff := Sluff.new()
 var huts := Huts.new()
 var picnics := Picnics.new()
+var spans := Spans.new()
+var roads := Roads.new()
+var _low := 0.0                       # how far down the camera has come to follow under a bridge
 var cornices := Cornices.new()
 var furniture := Furniture.new()
 var tops := Tops.new()
@@ -156,6 +159,10 @@ func setup(g: Game) -> void:
 	add_child(cornices)
 	cornices.setup(mountain)
 	cornices.look.set_shader_parameter("lit_map", game.snow.mats[0].get_shader_parameter("lit_map"))
+	add_child(spans)
+	spans.setup(mountain, cornices.look)
+	add_child(roads)
+	roads.setup(mountain)
 	add_child(tops)
 	tops.setup(mountain, resort, tasks.all)
 	tasks.fence(Fences.new(mountain, tasks, tops).nets)
@@ -279,6 +286,7 @@ func step() -> void:
 	if (rider.speed > 0.3 or rider.air) and rider.rail == null:
 		game.snow.press(rider)
 	_friends(DT)
+	mountain.level = rider.pos.y
 	game.sfx.ride(rider, DT, true)
 	if rider.skated != 0.0 and autoplay == null:
 		pushed += 1
@@ -339,6 +347,10 @@ func _gesture() -> Vector2:
 
 
 func _knocks() -> void:
+	if rider.down <= 0.0 and rider.rail == null:
+		var car := roads.hit(rider.pos)
+		if car != Vector3.INF:
+			rider.run_into(car)
 	if rider.landed > 2.0:
 		_shake = maxf(_shake, clampf(rider.landed / 11.0, 0.0, 1.0))
 		game._vibrate(int(12 + rider.landed * 3.0))
@@ -745,6 +757,7 @@ func _hold_bar(at: Vector3) -> void:
 	_own_bar.set_shader_parameter("towed", 1.0)
 	_own_bar.set_shader_parameter("own", Vector3(-to.dot(_lift.across), to.y, to.dot(way)))
 	body.grip = Geometry3D.get_closest_point_to_segment(at + n * 1.2 + on * 0.25, foot, top)      # chest high
+	body.pole = [foot, top]
 
 
 ## The camera goes over from how it looks now to how it is about to.
@@ -932,10 +945,19 @@ func _where() -> void:
 	var name_ := ""
 	if g.b > 0.7:
 		var p := Vector2(rider.pos.x, rider.pos.z)
+		var best := 14.0
 		for run: Dictionary in mountain.info.pistes:
-			for q in run.line:
-				if absf(q[0] - p.x) < 14.0 and absf(q[1] - p.y) < 14.0:
+			for i in run.line.size() - 1:
+				var a := Vector2(run.line[i][0], run.line[i][1])
+				if absf(a.x - p.x) > 28.0 or absf(a.y - p.y) > 28.0:
+					continue
+				var off := Geometry2D.get_closest_point_to_segment(p, a, Vector2(run.line[i + 1][0], run.line[i + 1][1])).distance_to(p)
+				if off < best:                   # where two meet, the one whose middle is nearer
+					best = off
 					name_ = run.name
+	var over := mountain.deck_over(rider.pos.x, rider.pos.z)
+	if over:                                    # which of the two they are on
+		name_ = over[0].upper if rider.pos.y > mountain.deck_at(rider.pos.x, rider.pos.z) - 3.0 else over[0].lower
 	if name_ != "":
 		last_run = name_
 	if name_ != "" and name_ != _here:
@@ -1038,6 +1060,9 @@ func draw_frame(dt: float) -> void:
 	resort.tick(dt, game.cam.position)
 	if state != MAP:
 		traffic.tick(dt, at, game.cam)
+		roads.tick(dt, at, friends.map(func(f: Rider) -> Vector3: return f.pos) + traffic.places(), game.cam)
+		mountain.level = rider.pos.y
+	spans.tick(rider.pos, Scenery.SUN)
 	_pass_time(dt)
 	hud.refresh(dt)
 
@@ -1086,10 +1111,14 @@ func _camera(at: Vector3, dt: float, turn := true) -> void:
 	# as far behind them at any speed (Guillaume, 2026-12-29: "I'm too close though", then "I want the camera back all the time")
 	_back = lerpf(_back, BACK + high * 0.5, 1.0 - exp(-1.6 * dt))
 	var up := lerpf(21.0, 15.5, _down) - 13.0 * _uphill + high * 0.35
+	_low = lerpf(_low, mountain.under(rider.pos), 1.0 - exp(-7.0 * dt)) if dt > 0.0 else _low
 	var spot := at - f * _back
 	spot.y = maxf(at.y + up, mountain.height(spot.x, spot.z) + 4.2)
 	var mid := at.lerp(spot, 0.5)
 	spot.y = maxf(spot.y, 2.0 * (mountain.height(mid.x, mid.z) + 2.0) - at.y)      # nothing in between
+	mountain.level = Mountain.LOW
+	spot.y = lerpf(spot.y, maxf(mountain.height(spot.x, spot.z) + 2.7, at.y + 1.6), _low)
+	mountain.level = rider.pos.y
 	if _cam_at == Vector3.ZERO:
 		_cam_at = spot
 	_cam_at.x = spot.x

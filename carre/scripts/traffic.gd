@@ -89,7 +89,7 @@ func _send(o: One, p: Vector3, cam: Camera3D) -> bool:
 	var at := maxi(r[1].bsearch(s) - 1, 0)
 	var place: Vector2 = _spot(r, at, s, o.lane)[0]
 	var off := place.distance_to(Vector2(p.x, p.z))
-	if off > LEFT - 150.0 or off < 25.0 or cam and seen(_mountain.on(place.x, place.y), cam):
+	if off > LEFT - 150.0 or off < 25.0 or cam and seen(_mountain.on(place.x, place.y), cam, 2.5):
 		return false
 	o.run = r[0]
 	o.ends = r[1]
@@ -99,21 +99,22 @@ func _send(o: One, p: Vector3, cam: Camera3D) -> bool:
 	return true
 
 
-## Could anybody make out a skier who stands there? Not from very far, behind the camera or behind a hill.
-func seen(p: Vector3, cam: Camera3D) -> bool:
+## Could anybody make out a skier who stands there? Not from very far, behind the camera or behind a hill. With more to
+## `spare` also not in the next moment, when the camera has turned a little or come over the hill.
+func seen(p: Vector3, cam: Camera3D, spare := 1.0) -> bool:
 	var eye := cam.global_position
 	var far := eye.distance_to(p)
-	if far > SEEN:
+	if far > SEEN + (spare - 1.0) * 30.0:
 		return false
 	if far < 60.0:
 		return true
-	if not cam.is_position_in_frustum(p) and not cam.is_position_in_frustum(p + (eye - p).normalized() * 12.0 + cam.global_basis.x * 8.0) \
-			and not cam.is_position_in_frustum(p - cam.global_basis.x * 8.0):
+	if not cam.is_position_in_frustum(p) and not cam.is_position_in_frustum(p + (eye - p).normalized() * 12.0 + cam.global_basis.x * 8.0 * spare) \
+			and not cam.is_position_in_frustum(p - cam.global_basis.x * 8.0 * spare):
 		return false
 	var head := p + Vector3(0, 2.2, 0)
 	for k in range(1, 40):
 		var q := head.lerp(eye, k / 40.0)
-		if _mountain.quick(q.x, q.z).y > q.y + 1.0:
+		if _mountain.quick(q.x, q.z).y > q.y + spare:
 			return false
 	return true
 
@@ -138,8 +139,14 @@ func _near(r: Array, p: Vector3) -> float:
 	return best
 
 
+## Where they all are.
+func places() -> Array:
+	return _all.filter(func(o: One) -> bool: return not o.run.is_empty()).map(func(o: One) -> Vector3: return o.node.position)
+
+
 func tick(dt: float, me: Vector3, cam: Camera3D) -> void:
 	_turn = (_turn + 1) % MANY
+	var level := _mountain.level
 	for i in MANY:
 		var o := _all[i]
 		if o.run.is_empty():
@@ -156,7 +163,7 @@ func tick(dt: float, me: Vector3, cam: Camera3D) -> void:
 		var side: Vector2 = here[1].orthogonal()
 		var p: Vector2 = here[0] + side * o.away
 		var off := Vector2(me.x, me.z) - p
-		if i == _turn and (going < 0.3 or off.length_squared() > LEFT * LEFT) and not seen(o.node.position, cam):
+		if i == _turn and (going < 0.3 or off.length_squared() > LEFT * LEFT) and not seen(o.node.position, cam, 2.5):
 			o.run = {}
 			o.node.visible = false
 			continue
@@ -171,9 +178,16 @@ func tick(dt: float, me: Vector3, cam: Camera3D) -> void:
 		o.yaw = yaw
 		o.lean = lerpf(o.lean, clampf(turn * going * 0.09, -0.6, 0.6), 1.0 - exp(-6.0 * dt))
 		var q := _mountain.quick(p.x, p.y)
+		var over := _mountain.deck_over(p.x, p.y)
+		if over and over[0].upper == o.run.name:           # on the bridge, not under it
+			q = Vector3(0, _mountain.deck_at(p.x, p.y), 0)
+			_mountain.level = q.y
+		else:
+			_mountain.level = Mountain.LOW
 		var up := Vector3(-q.x, 1.0, -q.z).normalized()
 		var f := Vector3(way.x, 0, way.y)
 		f = (f - up * f.dot(up)).normalized()
 		var t := Basis(up.cross(f), up, f) * Basis(Vector3.BACK, -o.lean)
 		o.node.transform = Transform3D(t, Vector3(p.x, _mountain.height(p.x, p.y) if off.length_squared() < 10000.0 else q.y, p.y))
 		o.node.visible = true
+	_mountain.level = level

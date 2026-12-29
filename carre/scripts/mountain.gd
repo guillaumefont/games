@@ -18,6 +18,11 @@ var height_map: Image                # 24 bits of height, 4 mm a step
 var light_map: Image                 # slope x, slope z, light thrown back by other slopes, open sky
 var sun_map: Image                   # where the sun gets to, 1 m a dot: the shadows of hills, trees and houses
 var _areas := {}
+## How high whoever asks is, where one run goes over another (`Spans`): up on the deck its height is what counts, below it the
+## ground's. Set before each rider's step; LOW, the ground, for everything else.
+var level := LOW
+const LOW := -1.0e9
+var _decks := {}                      # cell -> [deck, segment] for each stretch of a deck over it
 var ground_map: Image                # bare rock, powder, groomed, ice (over 0.9: the lake)
 var pictures := {}
 var _nets := {}                      # cell -> the stretches of net that cross it: [from, to, how hard a hit throws a rider down (m/s)]
@@ -52,6 +57,13 @@ func _init() -> void:
 	_h = height_map.get_data()
 	_h.append(0)                     # so the last cell can be read as 32 bits
 	_g = ground_map.get_data()
+	for d: Dictionary in info.get("decks", []):
+		var wide: float = maxf(absf(d.cols[0][0]), absf(d.cols[-1][0]))
+		for i in d.line.size() - 1:
+			var a := Vector2(d.line[i][0], d.line[i][1])
+			for x in range(floori((a.x - wide - 4.0) / NET_CELL), floori((a.x + wide + 4.0) / NET_CELL) + 1):
+				for y in range(floori((a.y - wide - 4.0) / NET_CELL), floori((a.y + wide + 4.0) / NET_CELL) + 1):
+					_decks.get_or_add(Vector2i(x, y), []).append([d, i])
 	firs = FileAccess.get_file_as_bytes(DIR + "things.bin").to_float32_array()
 	for i in range(0, firs.size(), 3):
 		_put(firs[i], firs[i + 1], 0.16 + firs[i + 2] * 0.014)
@@ -110,7 +122,61 @@ func sunny(x: float, z: float) -> float:
 
 
 func height(x: float, z: float) -> float:
+	if level > LOW:
+		var y := deck_at(x, z)
+		if level > y - 3.5:                  # (never true of NAN)
+			return y
 	return _wide(x, z)
+
+
+## The deck over a place: [it, how far along (its points), how far aside (m)], or [] for none.
+func deck_over(x: float, z: float) -> Array:
+	var here = _decks.get(Vector2i(floori(x / NET_CELL), floori(z / NET_CELL)))
+	if here:
+		for e: Array in here:
+			var a: Array = e[0].line[e[1]]
+			var b: Array = e[0].line[e[1] + 1]
+			var dx: float = b[0] - a[0]
+			var dz: float = b[1] - a[1]
+			var t: float = ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz)
+			if t < -0.12 or t > 1.12 or t < 0.0 and e[1] == 0 or t > 1.0 and e[1] == e[0].line.size() - 2:
+				continue
+			var aside: float = (x - a[0] - dx * t) * lerpf(a[3], b[3], t) + (z - a[1] - dz * t) * lerpf(a[4], b[4], t)
+			if aside >= e[0].cols[0][0] and aside <= e[0].cols[-1][0]:
+				return [e[0], e[1] + t, aside]
+	return []
+
+
+## Its height there, NAN where there is none.
+func deck_at(x: float, z: float) -> float:
+	var on_ := deck_over(x, z)
+	if on_.is_empty():
+		return NAN
+	var d: Dictionary = on_[0]
+	var i := mini(int(on_[1]), d.line.size() - 2)
+	var y: float = lerpf(d.line[i][2], d.line[i + 1][2], on_[1] - i)
+	for k in d.cols.size() - 1:
+		if on_[2] <= d.cols[k + 1][0] or k == d.cols.size() - 2:
+			return y + lerpf(d.cols[k][1], d.cols[k + 1][1], (on_[2] - d.cols[k][0]) / (d.cols[k + 1][0] - d.cols[k][0]))
+	return y
+
+
+## 0 .. 1: how much somebody at `p` is under one of them, or about to be, coming down the run below: for the camera, which has to come
+## down before they are out of its sight and stay there till it is out itself.
+func under(p: Vector3) -> float:
+	var most := 0.0
+	for d: Dictionary in info.get("decks", []):
+		var x: float = p.x - d.at[0]
+		var z: float = p.z - d.at[1]
+		var on_: float = x * d.at[2] + z * d.at[3]
+		var deep: float = d.deep
+		if absf(on_) > deep + 70.0 or absf(x * d.at[3] - z * d.at[2]) > d.half + 8.0:
+			continue
+		var roof: float = d.line[d.line.size() / 2][2]
+		if p.y > roof - 2.0 + 0.6 * maxf(-on_, 0.0):          # up on it, or in the air over it
+			continue
+		most = maxf(most, smoothstep(-deep - 48.0, -deep - 10.0, on_) * smoothstep(deep + 56.0, deep + 28.0, on_))
+	return most
 
 
 func normal(x: float, z: float) -> Vector3:
@@ -120,6 +186,8 @@ func normal(x: float, z: float) -> Vector3:
 
 ## What the snow is here: x bare rock, y powder, z groomed, w ice; 0 .. 1 each.
 func ground(x: float, z: float) -> Color:
+	if level > LOW and level > deck_at(x, z) - 3.5:
+		return Color(0, 0, 1, 0)
 	var i := clampi(roundi((x - origin.x) / cell), 0, size.x - 1)
 	var j := clampi(roundi((z - origin.y) / cell), 0, size.y - 1)
 	var k := (j * size.x + i) * 4

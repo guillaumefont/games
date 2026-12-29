@@ -165,6 +165,7 @@ var _lay := Transform3D.IDENTITY      # how they lay, against the place they are
 var _lay_bones: Array[Transform3D] = []
 var _over := 0.0             # and how far over they were (rad)
 var grip := Vector3.INF       # the drag lift's pole, where a hand holds it: for the next `pose`
+var pole := [Vector3.ZERO, Vector3.ZERO]      # and that pole's two ends
 var _held := Vector3.INF      # the same, in the rig
 var _pace := 0.0              # 0 slow .. 1 fast: how wide and low they ride
 var _seated := false          # on a chair
@@ -442,6 +443,9 @@ func pose(r: Rider, at: Vector3, dt: float) -> void:
 		n = flat.cross(way).normalized().lerp(r.mountain.normal(on.x, on.z), 1.0 - 0.6 * smoothstep(0.3, 1.6, over)).normalized()
 		if r.flying:                          # hanging under it, swung a little by what it does
 			n = flat.cross(way).normalized().lerp(Vector3.UP, 0.6).normalized()
+	if grip.is_finite():                      # towed across a slope they stand on their edges and stay upright, or the pole is out of reach
+		var aside := Vector3(cos(r.heading()), 0, sin(r.heading()))
+		n = (n - aside * n.dot(aside) * 0.75).normalized()
 	_soar = move_toward(_soar, 1.0 if r.flying else 0.0, dt * 3.0)
 	_up = _up.lerp(n, 1.0 - exp(-(5.0 if r.air else 16.0) * dt)).normalized()
 	var h := r.heading()
@@ -706,6 +710,8 @@ func _on_bar(j: Dictionary) -> void:
 	if not _held.is_finite():
 		return
 	var shoulder: Vector3 = j.upper_f.origin
+	if _held.distance_to(shoulder) > UPPER_ARM + FOREARM - 0.03:      # chest high is too far off: where the pole is nearest
+		_held = Geometry3D.get_closest_point_to_segment(shoulder, _bones.to_local(pole[0]), _bones.to_local(pole[1]))
 	var hand := shoulder + (_held - shoulder).limit_length(UPPER_ARM + FOREARM - 0.01)
 	var back := Vector3(0.5, -0.8, -0.4)
 	var elbow := _ik(shoulder, hand, UPPER_ARM, FOREARM, back)

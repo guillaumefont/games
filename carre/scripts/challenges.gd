@@ -30,7 +30,7 @@ const MARKS := {
 	"Le Goulet": [51.0, 56.5, 74.0],
 	"Les Lacets": [60.0, 66.0, 87.0],
 	"Le Glacier": [50.5, 56.0, 73.0],
-	"Le Couloir": [35.0, 38.5, 51.0],
+	"Le Couloir": [36.0, 39.5, 52.5],
 	"Combe Noire": [49.5, 54.5, 72.0],
 	"Le Vallon du Lac": [56.0, 62.0, 81.0],
 	"Le Hameau": [51.5, 57.0, 74.5],
@@ -52,13 +52,18 @@ const MARKS := {
 	"La Passerelle": [35.0, 38.5, 51.0],
 	"Le Grand Vol": [69.0, 76.0, 98.0],
 	"Le Vol du Sommet": [60.0, 66.0, 86.0],
+	"Les Marmottes": [44.0, 48.5, 63.5],
+	"La Combe d'Or": [27.5, 30.5, 40.0],
+	"Le Raccourci": [21.5, 24.0, 31.5],
+	"Les Chamois": [52.0, 57.0, 75.0],
+	"Les Granges": [36.5, 40.0, 53.0],
 	"Big Air": [40.0, 32.0, 18.0],
 	"Snowpark": [2100.0, 1400.0, 800.0],
 	"La Ligne": [2100.0, 1400.0, 800.0],
 }
 
 const LOW := ", le bas"               # the second challenge of a long run
-const DRAWN := 11                      # goes up when the runs are drawn anew: times from the old ones mean nothing then
+const DRAWN := 12                      # goes up when the runs are drawn anew: times from the old ones mean nothing then
 const SAME := 4                       # from here on the runs are the same, only timed otherwise (before 6, from further down): medals stay
 
 const NET_SHADER := """

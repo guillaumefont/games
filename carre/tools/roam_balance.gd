@@ -47,7 +47,7 @@ func _challenges() -> void:
 		var out := []
 		for swing: float in [0.5, 2.0, 3.5]:
 			for hop in ([false, true] if c.more() else [false]):
-				var back := Vector2(c.start.x, c.start.z) - c.way * 14.0
+				var back := Vector2(c.start.x, c.start.z) - c.way * (11.0 if c.name == "Les Séracs" else 14.0)      # that one starts right under its rim
 				ro.drop(back, atan2(c.way.x, -c.way.y), 3.0)
 				var way := [[back.x, back.y]]
 				if c.kind == Challenges.GATES:           # from gate to gate; swing does nothing much here

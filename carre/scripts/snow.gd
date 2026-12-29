@@ -235,7 +235,11 @@ void fragment() {
 	snow = mix(snow, vec3(0.93, 0.93, 0.93), heap * 0.8);
 	// the dotted lines along the runs, wider far off so they are still seen
 	vec4 line = texture(paint, muv);
-	if (line.r > 0.01 && dist < 1600.0) {
+	if (line.a > 0.9 && line.r > 0.01) {      // a road: wet tarmac, snow left between the wheels and at its edges; skied white where a run goes over it
+		float in_ = (line.r - 0.5) * 8.0 + a3.x * 0.9;
+		float worn = smoothstep(-0.35, 0.45, in_) * (1.0 - 0.45 * smoothstep(2.7, 3.3, in_));
+		snow = mix(snow, mix(vec3(0.27, 0.285, 0.32), vec3(0.36, 0.375, 0.41), clamp(0.5 + a4.x, 0.0, 1.0)), worn * mix(0.88, 0.42, groomed) * (1.0 - heap));
+	} else if (line.r > 0.01 && dist < 1600.0 && min(abs(line.a - 0.2), min(abs(line.a - 0.5), abs(line.a - 0.8))) < 0.05) {
 		float off = (line.r - 0.5) * 8.0;
 		float half_w = 0.035 + dist * 0.0008;
 		float soft_w = 0.07 + dist * 0.0010;

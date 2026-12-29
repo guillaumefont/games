@@ -8,6 +8,7 @@ from PIL import Image
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "assets", "mountain")
 DOTS = 12.0            # m from one to the next
+ROAD = 3.4             # m, half the width of a road
 GAP = 2 * np.pi / 3     # between two dots, also when the snow shader doubles them close by
 INK = {"blue": 0.2, "red": 0.5, "black": 0.8}
 
@@ -62,6 +63,26 @@ def paint():
 		over = mine > inside
 		inside[over] = mine[over]
 		turn[over] = GAP
+	# the roads, where no run lies: their own "colour", and how far inside the edge; no dots
+	for r in m.get("roads", []):
+		l = np.array([q[:2] for q in r["line"] if True], float)
+		for (a, b), k in zip(zip(l[:-1], l[1:]), r["line"]):
+			if k[3] == 2:
+				continue
+			lo, hi = np.minimum(a, b) - 9, np.maximum(a, b) + 9
+			i0, i1 = [int(np.clip((v - m["x0"]) / c, 0, nx)) for v in (lo[0], hi[0])]
+			j0, j1 = [int(np.clip((v - m["z0"]) / c, 0, nz)) for v in (lo[1], hi[1])]
+			if i0 >= i1 or j0 >= j1:
+				continue
+			z, x = np.mgrid[j0:j1, i0:i1] * c
+			x, z = x + m["x0"] - a[0], z + m["z0"] - a[1]
+			u = b - a
+			t = np.clip((x * u[0] + z * u[1]) / (u @ u), 0, 1)
+			w = np.s_[j0:j1, i0:i1]
+			mine = np.clip(ROAD - np.hypot(x - t * u[0], z - t * u[1]), -4, 4)
+			take = (mine > -4) & ((inside[w] <= -4) | (ink[w] == 1.0) & (mine > inside[w]) | (k[3] == 1) & (mine > -1.0))
+			inside[w] = np.where(take, mine, inside[w])
+			ink[w] = np.where(take, 1.0, ink[w])
 	b = lambda a: np.clip(np.round(a * 255), 0, 255).astype(np.uint8)
 	a = np.stack([b(inside / 8 + 0.5), b(np.cos(turn) * 0.5 + 0.5), b(np.sin(turn) * 0.5 + 0.5), b(ink)], 2)
 	a[inside <= -4] = 0

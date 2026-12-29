@@ -65,7 +65,8 @@ func _initialize() -> void:
 
 func _bake() -> void:
 	print("the bake")
-	check(m.info.pistes.size() == 29 and m.info.lifts.size() == 14, "%d runs, %d lifts" % [m.info.pistes.size(), m.info.lifts.size()])
+	check(m.info.pistes.size() == 34 and m.info.lifts.size() == 14, "%d runs, %d lifts" % [m.info.pistes.size(), m.info.lifts.size()])
+	m.level = Mountain.LOW
 	for p: Dictionary in m.info.pistes:
 		var up := 0.0
 		var blocked := 0
@@ -74,9 +75,10 @@ func _bake() -> void:
 		for i in range(1, p.line.size()):
 			var a: Array = past[i - 1]
 			var b: Array = past[i]
-			up = maxf(up, m.height(b[0], b[1]) - m.height(a[0], a[1]))
+			up = maxf(up, _lies(p, b[0], b[1]) - _lies(p, a[0], a[1]))
 			blocked += 1 if m.stands(b[0], b[1], 4.0) != Vector3.INF else 0
-			bare += 1 if m.ground(b[0], b[1]).r > 0.4 else 0
+			var over := m.deck_over(b[0], b[1])
+			bare += 1 if m.ground(b[0], b[1]).r > 0.4 and not (over and over[0].upper == p.name) else 0
 		check(up < 2.0 and blocked == 0 and bare == 0, "%s goes down, with nothing standing on it (%.1f m up at most, %d trees, %d rocks)" % [p.name, up, blocked, bare])
 		# no ripples: over any three metres of its middle it bends little, but at what is built on it
 		var rough := 0
@@ -87,7 +89,7 @@ func _bake() -> void:
 				continue
 			if p.isles.any(func(c: float) -> bool: return absf(c - i * 12.0) < 48.0):      # the rock in its middle
 				continue
-			rough += 1 if absf(m.height(q.x + w.x * 3.0, q.y + w.y * 3.0) + m.height(q.x - w.x * 3.0, q.y - w.y * 3.0) - 2.0 * m.height(q.x, q.y)) > 0.55 else 0
+			rough += 1 if absf(_lies(p, q.x + w.x * 3.0, q.y + w.y * 3.0) + _lies(p, q.x - w.x * 3.0, q.y - w.y * 3.0) - 2.0 * _lies(p, q.x, q.y)) > 0.55 else 0
 		if p.kind == "cross":                    # its banks and rolls are what it is made of
 			check(rough <= 6, "Le Cross has rolls (%d places), not a washboard" % rough)
 			continue
@@ -120,7 +122,7 @@ func _bake() -> void:
 			long += a.distance_to(b)
 			if i > 5 and i < p.line.size() - 12:
 				var e := Vector2(p.line[i + 5][0], p.line[i + 5][1])
-				flat = minf(flat, (m.height(b.x, b.y) - m.height(e.x, e.y)) / b.distance_to(e))
+				flat = minf(flat, (_lies(p, b.x, b.y) - _lies(p, e.x, e.y)) / b.distance_to(e))
 		check(rad_to_deg(bent) / long > (0.27 if p.kind != "wing" else 0.09) and flat > 0.03, "%s bends %d degrees in 100 m, and never lies flatter than %d%%" % [p.name, roundi(rad_to_deg(bent) / long * 100.0), roundi(flat * 100.0)])
 		var stays := 0.0
 		var tried := 0
@@ -192,6 +194,61 @@ func _hill() -> void:
 		if e.kind == "cornice":
 			check(fall > 1.6 and stone < 0.3, "a cornice by %s: %.1f m sheer, of snow (%.1f)" % [e.run, fall, stone])
 	check(breaks >= 8 and isles >= 4 and kinds.cornice > 250.0 and kinds.band > 180.0, "%d breaks, %d rocks in the way, %d m of cornices, %d m of rock bands" % [breaks, isles, kinds.cornice, kinds.band])
+	# one run over another: room under it, the upper one level with the snow at both ends, and whoever is up on it stays up
+	var decks: Array = m.info.get("decks", [])
+	for d: Dictionary in decks:
+		m.level = Mountain.LOW
+		var free := INF
+		for x in range(-int(d.half) + 2, int(d.half) - 1, 2):
+			for y in range(-int(d.deep) + 1, int(d.deep), 2):
+				var q := Vector2(d.at[0], d.at[1]) + Vector2(d.at[2], d.at[3]) * y + Vector2(-d.at[3], d.at[2]) * x
+				var roof := m.deck_at(q.x, q.y)
+				if not is_nan(roof):
+					free = minf(free, roof - m.height(q.x, q.y))
+		var a: Array = d.line[0]
+		var b: Array = d.line[-1]
+		var step := maxf(absf(a[2] - m.height(a[0], a[1])), absf(b[2] - m.height(b[0], b[1])))
+		check(free > 5.4 and (step < 0.6 or d.kind == "gallery"), "%s over %s by a %s: %.1f m free under it, a step of %.2f m onto it" % [d.upper, d.lower, d.kind, free, step])
+		for p: Dictionary in m.info.pistes.filter(func(q: Dictionary) -> bool: return q.name in [d.upper, d.lower]):
+			var g := Guide.new(Guide.past(p))
+			var k := 0
+			for i in p.line.size():
+				if Vector2(p.line[i][0] - d.at[0], p.line[i][1] - d.at[1]).length() < Vector2(p.line[k][0] - d.at[0], p.line[k][1] - d.at[1]).length():
+					k = i
+			k = maxi(k - 9, 0)
+			g = Guide.new(g.line.slice(k))
+			var r := Rider.new(m)
+			var way := g.line[1] - g.line[0]
+			r.put(Vector3(g.line[0].x, 0, g.line[0].y), atan2(way.x, -way.y), 9.0)
+			var over := 0
+			var under := 0
+			var fell := 0
+			while r.time < 14.0 and not g.done():
+				r.step(1.0 / 60.0, g.steer(r))
+				fell += 1 if r.hit != "" else 0
+				var roof := m.deck_at(r.pos.x, r.pos.z)
+				if not is_nan(roof):
+					over += 1 if r.pos.y > roof - 0.5 else 0
+					under += 1 if r.pos.y < roof - 3.0 else 0
+			check(fell == 0 and (over > 15 and under == 0 if p.name == d.upper else under > 15 and over == 0), "down %s %s %s (%d steps over, %d under, %d falls)" % [p.name, "over" if p.name == d.upper else "under", d.lower if p.name == d.upper else d.kind, over, under, fell])
+	m.level = Mountain.LOW
+	check(decks.size() >= 5, "%d places where one run goes over another" % decks.size())
+	var across := 0
+	for r: Dictionary in m.info.get("roads", []):
+		var steep := 0.0
+		var was := 0
+		var off := 0.0
+		for i in r.line.size():
+			var q: Array = r.line[i]
+			if i:
+				steep = maxf(steep, absf(q[2] - r.line[i - 1][2]) / 3.0)
+			if q[3] == 1 and was != 1:
+				across += 1
+			was = q[3]
+			if range(-12, 13).all(func(k: int) -> bool: return r.line[clampi(i + k, 0, r.line.size() - 1)][3] == 0):
+				off = maxf(off, absf(q[2] - m.height(q[0], q[1])))
+		check(steep < 0.27 and off < 4.0, "%s: %d%% at the steepest, %.1f m off the ground at most" % [r.name, roundi(steep * 100.0), off])
+	check(across >= 5, "roads cross runs %d times" % across)
 	# where people stop: right beside a run, never on one, on ground that lies level
 	var small: Array = m.info.huts.filter(func(h: Dictionary) -> bool: return h.get("small", false))
 	var tables: Array = m.info.get("tables", [])
@@ -259,6 +316,10 @@ func _stood() -> void:
 	for i in range(0, mini(was.size(), w.all_stood.size()), 37):
 		off = maxf(off, absf(was[i] - w.all_stood[i]))
 	check(was.size() == w.all_stood.size() and off < 0.01, "%d trees stand as they were written down, %.3f off at most (tools/stands.gd)" % [was.size() / Woods.FLOATS, off])
+	var wet := 0
+	for i in range(0, m.firs.size(), 3):
+		wet += 1 if Vector2((m.firs[i] - m.info.lake[0]) / m.info.lake[2], (m.firs[i + 1] - m.info.lake[1]) / m.info.lake[3]).length() < 1.0 else 0
+	check(wet == 0, "none of them on the frozen lake (%d)" % wet)
 	w.free()
 
 
@@ -270,7 +331,9 @@ func _bends() -> void:
 		var humps := 0
 		for i in range(6, g.line.size() - 8):
 			var way := (g.line[i + 1] - g.line[i - 1]).normalized()
-			var y := m.height(g.line[i].x, g.line[i].y)
+			var y := _lies(p, g.line[i].x, g.line[i].y)
+			if m.info.get("decks", []).any(func(d: Dictionary) -> bool: return d.upper == p.name and Vector2(d.at[0], d.at[1]).distance_to(g.line[i]) < 45.0):
+				continue                         # on a bridge, or just before it
 			var high := [0.0, 0.0]
 			for sd in 2:
 				for d: float in [12.0, 20.0, 30.0]:
@@ -297,6 +360,12 @@ func _bends() -> void:
 		check(humps <= g.line.size() * 0.04, "%s runs along a flank or in a hollow, never on a crest (%d of %d places)" % [p.name, humps, g.line.size()])
 		if p.color != "blue":
 			check(down >= bends * (0.6 if p.color == "black" else 0.5), "%s: miss a bend and trees or a net have you, at %d of its %d" % [p.name, down, bends])
+
+
+## How high a run lies there: on the bridge, where it goes over another.
+func _lies(p: Dictionary, x: float, z: float) -> float:
+	var over := m.deck_over(x, z)
+	return m.deck_at(x, z) if over and over[0].upper == p.name else m._wide(x, z)
 
 
 ## Does the hill itself stand before a place?
@@ -369,8 +438,8 @@ func _climb() -> void:
 			var r := Rider.new(m)
 			r.kit = kit
 			r.scoot = true
-			var a := Vector2(p.line[45][0], p.line[45][1])
-			var b := Vector2(p.line[44][0], p.line[44][1])
+			var a := Vector2(p.line[58][0], p.line[58][1])
+			var b := Vector2(p.line[57][0], p.line[57][1])
 			r.put(Vector3(a.x, 0, a.y), atan2(b.x - a.x, a.y - b.y), 1.0)
 			var from := r.pos.y
 			while r.time < 20.0:

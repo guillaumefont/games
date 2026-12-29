@@ -129,6 +129,13 @@ RUNS = [
 	("Le Hameau", "red", 10, "hamlet", [(944, -1146), (1090, -1180), (1230, -1300), (1370, -1310), (1500, -1420), (1480, -1570), (1620, -1670), (1760, -1700), (1884, -1850)], 22, "J", "H"),
 	("Le Schuss", "red", 13, "giant", [(1347, -222), (1310, -390), (1235, -560), (1330, -720), (1290, -890), (1420, -1030), (1380, -1190), (1410, -1330)], 24, "@La Dent", "@Le Hameau"),
 	("Le Sous-Bois", "blue", 11, "woods", [(908, -1156), (900, -1330), (1040, -1420), (1200, -1450), (1370, -1545), (1492, -1500), (1620, -1520), (1740, -1590), (1830, -1720), (1930, -1830)], 22, "J", "H"),
+	# side by side with the others and above and below them (Guillaume, 2026-12-29: "I want the station to be more dense: slopes side by
+	# side, one above the other")
+	("Les Marmottes", "red", 9, "kickers", [(-1146, 545), (-1212, 425), (-1206, 300), (-1258, 170), (-1238, 30), (-1276, -110), (-1240, -230), (-1290, -330), (-1356, -400)], 16, "K", "@La Corniche"),
+	("La Combe d'Or", "red", 9, "pitches", [(-935, 850), (-845, 745), (-880, 610), (-790, 500), (-838, 380), (-752, 290), (-690, 196)], 16, "@L'Arête", "M"),
+	("Le Raccourci", "red", 9, "kickers", [(-560, 710), (-505, 610), (-560, 510), (-500, 420), (-560, 320), (-600, 190)], 12, "@Le Grand Bol", "M"),
+	("Les Chamois", "red", 9, "pitches", [(742, 1105), (790, 985), (735, 880), (800, 770), (745, 660), (770, 540), (694, 420)], 18, "@Le Glacier", "@La Haute Route"),
+	("Les Granges", "blue", 11, "kickers", [(1200, -1450), (1235, -1590), (1360, -1660), (1470, -1770), (1610, -1800), (1740, -1890), (1872, -1866)], 18, "@Le Sous-Bois", "H"),
 	("La Traverse", "blue", 9, "path", [(-130, 575), (-250, 470, 190), (-380, 450), (-490, 330), (-585, 172)], 0, "@Les Lacets", "M"),
 	# with the wing on: ordinary runs down the snow, wide, with ramps to fly from (Guillaume, 2026-12-29: "the para ski should be a
 	# 'normal' slope descent, but jumps are much higher. The slope should have ramps")
@@ -329,6 +336,29 @@ HUTS = [
 	("Bergerie des Praz", (1290, -1400), 0.6),
 ]
 
+# where one run goes over another, on two levels (Guillaume, 2026-12-29: "one above the other, bridges, tunnels"): what it is, the
+# run above, the run below, near which place. `bake.over` digs the lower one down and writes down what spans it (info.decks).
+#   bridge: a deck as wide as the run        tunnel: a mound of snow over it, long enough to be dark inside
+OVER = [
+	("bridge", "Le Balcon", "Les Tables", (130, 60)),
+	("tunnel", "Le Balcon", "Les Lacets", (-190, 20)),
+	("bridge", "Les Tables", "Le Couloir", (343, 640)),
+	("bridge", "Le Grand Blanc", "La Dent", (1692, -801)),
+	("tunnel", "Le Grand Blanc", "Le Torrent", (1976, -1254)),
+]
+
+# galleries: a roof from the wall above a run to pillars on its open side, where it goes under a loaded slope. Run, from, to (m along)
+GALLERIES = [("La Corniche", 456, 542)]
+
+# the roads (Guillaume, 2026-12-29: "slopes crossing roads"): by which places they go. `bake.road` finds the way there, with its
+# hairpins, never steeper than a bus gets up, and how it meets the runs: where a run is easy it goes straight across it, elsewhere in a tunnel under it
+ROADS = [
+	("Route du Village", [(-150, -2290), (-300, -1010)]),
+	("Route des Praz", [(-150, -2200), (900, -2150), (1850, -1960)]),
+	("Route de la Bergerie", [(1835, -1935), (1305, -1478), (1660, -1440), (2230, -1240)]),
+	("Route de la Forêt", [(-545, -905), (-900, -1180), (-1010, -900)]),
+]
+
 # what else there is to stop at, right beside the runs (Guillaume, 2026-12-29: "restaurants in the side of the slopes, picnic tables
 # with skiers on it"); `bake.halts` finds the places: small restaurants, and how many places with picnic tables
 CABANES = ["La Crêperie", "Chez Fine", "Le Bivouac", "La Marmotte", "La Buvette", "Le Trappeur", "La Tartine", "L'Étape", "La Cabane aux Gaufres", "Le Grand Bol"]
@@ -382,7 +412,7 @@ ISLES = [("Le Schuss", 790, 6.5), ("Les Séracs", 640, 6.0), ("Le Grand Blanc", 
 # snow and left what it took on the lee side. Down along the top, and off it to either side: name, its line, how high, how far its feet reach
 CRESTS = [
 	("La Grande Crête", [(668, 880), (690, 812), (656, 758), (627, 702), (609, 640), (591, 579), (564, 521), (550, 470)], 29, 58),
-	("La Crête du Milieu", [(190, 980), (176, 934), (176, 870), (175, 806), (157, 746), (123, 692), (95, 634), (98, 571), (106, 520)], 18, 44),
+	("La Crête du Milieu", [(190, 980), (176, 934), (176, 870), (175, 806), (157, 746), (123, 692), (95, 634), (98, 571), (106, 520)], 21, 44),
 	("La Crête des Bois", [(-1205, 40), (-1199, -18), (-1187, -81), (-1158, -138), (-1125, -193), (-1090, -236)], 15, 40),
 ]
 # where a run crosses a flank it leans with it: run, from, to, how much

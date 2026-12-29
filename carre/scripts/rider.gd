@@ -184,6 +184,7 @@ static func _along(angle: float, n: Vector3) -> Vector3:
 
 ## Stands the rider on the snow, looking along `way`.
 func put(at: Vector3, way: float, v: float) -> void:
+	mountain.level = at.y if at.y != 0.0 else Mountain.LOW
 	pos = mountain.on(at.x, at.z)
 	dir = way
 	_normal = mountain.normal(pos.x, pos.z)
@@ -286,6 +287,7 @@ func step(dt: float, steer: float, pop := false, down_ := 0.0) -> void:
 	slid = 0.0
 	hit = ""
 	time += dt
+	mountain.level = pos.y
 	snow = mountain.ground(pos.x, pos.z)
 	if rail:
 		_grind(dt, steer, pop)
@@ -316,6 +318,7 @@ func step(dt: float, steer: float, pop := false, down_ := 0.0) -> void:
 			return
 	_meet_net(dt)
 	_meet_things()
+	_keep_on_deck()
 	top_speed = maxf(top_speed, speed)
 
 
@@ -734,6 +737,14 @@ func _crash(what: String) -> void:
 	charge = 0.0
 
 
+## Something with a mass of its own in the way: down, and off to the side of it.
+func run_into(at: Vector3) -> void:
+	var away := pos - at
+	away.y = 0.0
+	vel = away.normalized() * minf(speed, 5.0)
+	_crash("car")
+
+
 ## Shoulder to shoulder: two riders are pushed apart and trade part of the speed between them.
 static func meet(a: Rider, b: Rider) -> void:
 	if a.down > 0.0 or b.down > 0.0 or absf(a.pos.y - b.pos.y) > 1.3:
@@ -865,6 +876,28 @@ func _hang_in(dt: float) -> void:
 	if net_in < -0.3:
 		net = []
 		net_in = 0.0
+
+
+## The rail along a bridge: nobody goes over its edge.
+func _keep_on_deck() -> void:
+	var on_ := mountain.deck_over(pos.x, pos.z)
+	if on_.is_empty() or mountain.height(pos.x, pos.z) - mountain._wide(pos.x, pos.z) < 1.5 or pos.y - mountain.height(pos.x, pos.z) > 1.8:
+		return
+	var d: Dictionary = on_[0]
+	var edge_: float = (d.cols[-1][0] if on_[2] > 0.0 else -d.cols[0][0]) - 1.0
+	var past: float = absf(on_[2]) - edge_
+	if past <= 0.0:
+		return
+	var q: Array = d.line[mini(int(on_[1]), d.line.size() - 1)]
+	var out := Vector2(q[3], q[4]) * signf(on_[2])
+	pos.x -= out.x * past
+	pos.z -= out.y * past
+	var into := maxf(vel.x * out.x + vel.z * out.y, 0.0)
+	if into > 0.0:
+		netted = into
+		_steer_to(-out * into * 1.1)
+	if not air:
+		pos.y = mountain.height(pos.x, pos.z)
 
 
 func _steer_to(by: Vector2) -> void:
