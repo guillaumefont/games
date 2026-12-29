@@ -23,28 +23,28 @@ const GATES_ := [Color("d9252b"), Color("1b57c9")]      # the gates, in turn
 const COLORS := {"blue": Color("2f6fe0"), "red": Color("e0453a"), "black": Color("1d2026"), "gold": Color("e58a1a"), "white": Color("7b4fd0")}
 ## Gold, silver and bronze: seconds for a run, metres or points for the others. From `tools/roam_balance.gd`.
 const MARKS := {
-	"L'Arête": [51.5, 57.0, 74.5],
-	"La Corniche": [57.0, 63.5, 82.5],
-	"Le Grand Bol": [52.5, 58.5, 76.0],
-	"Le Goulet": [45.5, 50.5, 65.5],
-	"Les Lacets": [60.5, 67.0, 87.5],
-	"Le Glacier": [57.5, 64.0, 83.0],
-	"Le Couloir": [51.5, 57.0, 74.5],
-	"Combe Noire": [43.5, 48.5, 63.0],
-	"Le Vallon du Lac": [56.0, 62.0, 81.0],
-	"Le Hameau": [50.0, 55.5, 72.0],
-	"La Forêt Blanche": [57.0, 63.5, 82.5],
-	"Le Ruisseau": [58.0, 64.5, 84.0],
-	"Le Bois Roux": [54.0, 60.0, 78.0],
-	"Les Tables": [57.0, 63.5, 82.5],
-	"La Traverse": [45.0, 50.0, 65.0],
-	"La Passerelle": [16.5, 18.5, 24.0],
+	"L'Arête": [53.0, 58.5, 76.5],
+	"La Corniche": [59.5, 66.0, 86.5],
+	"Le Grand Bol": [54.0, 60.0, 78.5],
+	"Le Goulet": [46.0, 51.0, 67.0],
+	"Les Lacets": [61.0, 67.5, 88.5],
+	"Le Glacier": [59.0, 65.0, 85.0],
+	"Le Couloir": [52.0, 57.5, 75.0],
+	"Combe Noire": [44.0, 48.5, 63.5],
+	"Le Vallon du Lac": [57.0, 63.0, 82.5],
+	"Le Hameau": [50.5, 55.5, 73.0],
+	"La Forêt Blanche": [58.0, 64.0, 84.0],
+	"Le Ruisseau": [59.0, 65.5, 85.5],
+	"Le Bois Roux": [55.5, 61.5, 80.0],
+	"Les Tables": [57.0, 63.0, 82.5],
+	"La Traverse": [46.5, 51.0, 67.0],
+	"La Passerelle": [16.5, 18.0, 23.5],
 	"Big Air": [28.0, 24.0, 17.0],
 	"Snowpark": [2100.0, 1400.0, 800.0],
 }
 
 const LOW := ", le bas"               # the second challenge of a long run
-const DRAWN := 6                      # goes up when the runs are drawn anew: times from the old ones mean nothing then
+const DRAWN := 7                      # goes up when the runs are drawn anew: times from the old ones mean nothing then
 const SAME := 4                       # from here on the runs are the same, only timed otherwise (before 6, from further down): medals stay
 
 const NET_SHADER := """
@@ -57,9 +57,10 @@ void fragment() {
 	// a net close up, a tint further off; a solid band along its top
 	vec2 q = abs(fract(UV * vec2(5.0, 5.0)) - 0.5);
 	float mesh = smoothstep(0.38, 0.44, max(q.x, q.y));
-	float a = mix(mesh, 0.42, smoothstep(6.0, 22.0, dist)) * 0.8;
-	ALPHA = max(a, step(0.86, UV.y) * 0.95) * smoothstep(1.5, 4.0, dist);
-	ALBEDO = color;
+	float a = mix(mesh, 0.55, smoothstep(6.0, 22.0, dist)) * 0.8;
+	float post = step(abs(fract(UV.x * 0.4) - 0.5), 0.015 + 0.0004 * dist);      // every three metres
+	ALPHA = max(max(a, post), step(0.86, UV.y) * 0.95) * smoothstep(1.5, 4.0, dist);
+	ALBEDO = mix(color, color * 0.35, post);
 }
 """
 
@@ -93,6 +94,7 @@ var gate := 0                         # the next one
 var missed := 0
 var passed := 0                       # +1 or -1 in the step a gate was made or missed
 var gaps: Array[float] = []           # against the best, at each gate so far: minus is ahead
+var fences: Array[PackedVector2Array] = []    # round the tops of the lifts
 var nets: Array[PackedVector2Array] = []      # along the outside of slalom turns
 var _splits := []
 var _next: MeshInstance3D             # the light over the flags of the gate that comes next
@@ -204,6 +206,29 @@ func _brink(line: Array) -> float:
 	while d < 90.0 and not _room(line, d):
 		d += 1.0
 	return d
+
+
+## The nets round the tops, see `Fences`.
+func fence(all_: Array[PackedVector2Array]) -> void:
+	fences = all_
+	_hang_all(fences, Color("ee6a1f"))
+
+
+## A mesh for each place, not one for the whole mountain: how far off it is counts from its middle, and one mesh of all
+## the nets was too far to be drawn from anywhere.
+func _hang_all(all_: Array[PackedVector2Array], color: Color) -> void:
+	var st: SurfaceTool = null
+	var first := Vector2.INF
+	for net in all_:
+		if st == null or first.distance_to(net[0]) > 150.0:
+			if st:
+				_hang(st, color)
+			st = SurfaceTool.new()
+			st.begin(Mesh.PRIMITIVE_TRIANGLES)
+			first = net[0]
+		_net(st, net)
+	if st:
+		_hang(st, color)
 
 
 ## Are there start flags close by?
@@ -537,11 +562,10 @@ func _side_nets(c: One) -> void:
 
 ## The nets outside the bends of the hard runs, where no trees grow: red, and whoever ends in one is down.
 func _bend_nets() -> void:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var all_: Array[PackedVector2Array] = []
 	for l: Array in mountain.info.nets:
-		_net(st, PackedVector2Array(l.map(func(q: Array) -> Vector2: return Vector2(q[0], q[1]))))
-	_hang(st, Color("d8432f"))
+		all_.append(PackedVector2Array(l.map(func(q: Array) -> Vector2: return Vector2(q[0], q[1]))))
+	_hang_all(all_, Color("d8432f"))
 
 
 func _net(st: SurfaceTool, net: PackedVector2Array) -> void:

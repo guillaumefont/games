@@ -447,6 +447,30 @@ func _game() -> void:
 	ro.frame(DT)
 	check(ro.rider.air, "riding, thumb up: a jump")
 
+	# the nets round the summit: straight ahead from where the day starts, over the edge, nobody goes but through some flags
+	var edges := []
+	for way: float in [-0.5, -0.25, 0.0, 0.25, 0.5, 0.75]:
+		ro.tasks.stop()
+		ro.drop(Roam.HOME, way, 5.0)
+		ro.autoplay = Guide.new([[Roam.HOME.x, Roam.HOME.y], [Roam.HOME.x + sin(way) * 90.0, Roam.HOME.y - cos(way) * 90.0]])
+		ro.autoplay.swing = 0.0
+		for i in 900:
+			ro.frame(DT)
+			if ro.tasks.on:
+				break
+		if ro.tasks.on == null and ro.rider.pos.z < 1405.0:
+			edges.append(way)
+	ro.autoplay = null
+	ro.tasks.stop()
+	check(edges.is_empty(), "nets hold them on the summit, whichever way they push off (over the edge at %s)" % [edges])
+	for p: Dictionary in m.info.pistes:
+		for i in p.line.size() - 1:
+			for net in ro.tasks.fences:
+				for k in net.size() - 1:
+					if Geometry2D.segment_intersects_segment(Vector2(p.line[i][0], p.line[i][1]), Vector2(p.line[i + 1][0], p.line[i + 1][1]), net[k], net[k + 1]) != null:
+						edges.append(p.name)
+	check(edges.is_empty() and ro.tasks.fences.size() > 20, "and none stands across a run %s" % [edges])
+
 	# each area says its name as they come into it, and the frozen wood is full of mist
 	var said := []
 	for a: Dictionary in m.info.areas:

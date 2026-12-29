@@ -106,6 +106,12 @@ What Guillaume asked for, mostly on a voice call:
   clear of the stations (`_room`), two runs that leave together side by side (`_beside`). Gates keep their places on the run (`FIRST`).
 - **Everybody crosses a challenge's flags at the same speed** (same day: "normalize speed when starting a challenge"): `Challenges.PACE`,
   eased in over `EASE` metres. Change it and `MARKS` must be measured again (`tools/roam_balance.gd`) and `DRAWN` go up.
+- **The start is calm** (same day: "farther from the edge", "slowly crawl to the starting line"): `Roam.HOME` is at the back of the summit;
+  without a thumb on a slope under `Rider.STAND` nobody moves; a held thumb crawls at `Rider.CRAWL` (twice that far from any flags) and lifting it then is no jump;
+  flags by a flat are crossed at `Challenges.PUSH_OFF`, the runs in `ROLLING` at `PACE`; only who comes faster is slowed. `MARKS` are timed that way.
+- **Safety nets round the tops** (same day: "funnel the player into the slopes"): `fences.gd` works them out from the flats, the flags and the slope;
+  open only at start flags and where a run comes in. They hold a rider like the slalom nets. Nets are hung a mesh per place (`Challenges._hang_all`):
+  as one mesh for the whole mountain, the nets outside the bends were never drawn (`visibility_range_end` counts from a mesh's middle).
 - Touching the map puts a marker, never the rider: they find their own way to it, run by run and lift by lift.
 - In the air one quick swipe turns the rider: sideways spins, up and down flips. A thumb put back to land must never start one (`Roam._gesture`, `Rider._whirl`). They
   never bend the flight, and **nothing helps the landing** (Guillaume): no snapping to a whole turn; one not finished is a fall.

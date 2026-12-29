@@ -129,6 +129,7 @@ func setup(g: Game) -> void:
 	huts.setup(mountain)
 	add_child(tops)
 	tops.setup(mountain, resort, tasks.all)
+	tasks.fence(Fences.new(mountain, tasks, tops).nets)
 	_beam = _light_beam()
 	add_child(_beam)
 	add_child(flakes)
@@ -382,7 +383,7 @@ func _side_nets() -> void:
 	_net_from = now
 	if now.distance_to(was) > 5.0 or rider.down > 0.0 or rider.pos.y - mountain.height(now.x, now.y) > Rider.NET_HIGH:
 		return
-	for net in tasks.nets:
+	for net: PackedVector2Array in tasks.nets + tasks.fences:
 		if net[0].distance_squared_to(now) > 3600.0:
 			continue
 		for i in net.size() - 1:
