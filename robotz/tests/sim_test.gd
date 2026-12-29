@@ -44,6 +44,10 @@ func lost(s: Sim, id: String) -> float:
 	return n
 
 
+func foes_() -> Array:
+	return Parts.opponents()
+
+
 func _initialize() -> void:
 	print("Building rules")
 	var b := Parts.starter()
@@ -60,6 +64,7 @@ func _initialize() -> void:
 	check(not Parts.weapon_fits("roquettes", "petit") and Parts.weapon_fits("roquettes", "grand") and Parts.weapon_fits("roquettes", "corps"), "rockets need a big arm or the body")
 	check(not Parts.weapon_fits("flammes", "tete") and Parts.weapon_fits("scie", "tete"), "the head holds strength 1 and 2 only")
 	check(Parts.error(Parts.make("compact", "roues", "antenne", [], [])) != "", "a robot needs a weapon")
+	check(Parts.sharing(Parts.starter()) == 1.0 and Parts.sharing(Parts.opponents()[-1].robot) < 0.8, "weapons beyond two slow each other down")
 	for o in Parts.opponents():
 		check(Parts.error(o.robot) == "" and Parts.weight(o.robot) <= Parts.BAS[o.robot.bas].charge * 1.1, "%s follows the rules" % o.nom)
 	for c in Parts.CORPS:
@@ -71,6 +76,21 @@ func _initialize() -> void:
 			for i in combo.size():
 				ok = ok and PartData.PORTS.has(Parts.arm_model(x, i))
 			check(ok, "%s with %s has a model for each arm" % [c, "+".join(combo)])
+
+	print("Materials")
+	check(Stock.cost("bas_jambes").fer == 20 and Stock.cost("bas_jambes").fer > 2 * Stock.cost("bas_roues").fer, "mechanical legs cost much more than the other bottoms")
+	check([2, 3, 4] == ["petit", "moyen", "grand"].map(func(x): return Stock.cost("bras_" + x).cuivre), "an arm costs one copper per attachment point")
+	for w in Parts.ARMES:
+		check(Stock.cost("arme_" + w).cristal == Parts.ARMES[w].force, "%s costs its strength in crystal" % w)
+	var st := Stock.new()
+	st.grant(Parts.starter())
+	check(st.owned("bras_petit") == 2 and st.free_of("bras_petit", Parts.starter()) == 0, "the first robot is owned")
+	check(not st.build_part("bas_roues") and st.owned("bas_roues") == 0, "nothing is built without materials")
+	st.gain(Stock.loot(foes_()[0].robot))
+	check([st.fer, st.cuivre, st.cristal] == [6, 1, 2], "a win brings half the materials of the opponent's own parts")
+	st.gain({"fer": 6})
+	check(st.build_part("bas_roues") and st.fer == 4, "building uses them")
+	check(Stock.from_dict(JSON.parse_string(JSON.stringify(st.to_dict()))).to_dict() == st.to_dict(), "the stock survives a save")
 
 	print("Aiming")
 	for w in Parts.ARMES:
@@ -86,6 +106,39 @@ func _initialize() -> void:
 	check(s.robots[1].health() == 1.0, "nothing fires without the button")
 	run(s, 3.0)
 	check(lost(s, "corps") > 0.0 and lost(s, "tete") == 0.0, "from the front, the body")
+	s = duel("taser", 6.5)
+	s.robots[1].move = Vector2(1, 0)
+	run(s, 0.6)
+	check(s.robots[1].slow > 0.0 and s.robots[1].vel.length() < s.robots[1].top_speed * 0.6, "the taser slows the opponent")
+	s = duel("pilon", 4.0)
+	run(s, 0.5)
+	check(s.gap() > 2.0, "the hammer pushes the opponent away")
+	s = duel("canon", 9.0)
+	run(s, 0.5)
+	check(s.robots[0].pos.y < -0.3, "the cannon pushes its own robot back")
+	s = duel("minigun", 9.0)
+	run(s, 0.7)
+	check(s.shots.is_empty(), "the minigun spins up first")
+	run(s, 1.0)
+	check(s.shots.size() >= 2 and lost(s, "corps") > 0.0, "then it fires in bursts")
+	s = duel("boulons", 5.5)
+	run(s, 0.8)
+	check(s.robots[1].parts.filter(func(p): return p.hp < p.max_hp).size() >= 2, "one spray of bolts hits several parts")
+	s = duel("rail", 9.0, PI / 2)
+	run(s, 0.3)
+	check(s.robots[1].parts.filter(func(p): return p.hp < p.max_hp).size() >= 2 and s.robots[0].weapons[0].cd > 3.0, "the rail gun goes through several parts, then reloads for long")
+	s = duel("mega", 9.0)
+	s.robots[0].move = Vector2(0, -1)
+	run(s, 1.0)
+	check(s.robots[0].weapons[0].beam > 0.0 and s.robots[0].vel.length() < s.robots[0].top_speed * 0.6, "the mega laser holds its beam and slows its own robot")
+	run(s, 1.5)
+	check(s.robots[0].weapons[0].beam == 0.0, "then it has to rest")
+	s = duel("rail", 9.0)
+	s.robots[0].pos = Sim.PILLARS[1] + Vector2(0, -2.2)
+	s.robots[1].pos = Sim.PILLARS[1] + Vector2(0, 3.0)
+	s.robots[1].fallen = true
+	run(s, 1.0)
+	check(s.robots[1].health() == 1.0, "a pillar stops the rail gun")
 	s = duel("fusil", 7.0, PI / 2)
 	run(s, 3.0)
 	check(lost(s, "bras") > 0.0 and lost(s, "corps") == 0.0, "from the side, the arm")
@@ -162,7 +215,7 @@ func _initialize() -> void:
 		times.append(x.time)
 		check(x.over, "%s against %s ends (%.0f s)" % [foes[i].nom, foes[(i + 3) % foes.size()].nom, x.time])
 	times.sort()
-	check(times[4] > 7.0 and times[4] < 45.0, "a typical fight lasts long enough and not too long (%.0f s)" % times[4])
+	check(times[times.size() / 2] > 7.0 and times[times.size() / 2] < 45.0, "a typical fight lasts long enough and not too long (%.0f s)" % times[times.size() / 2])
 	var f1 := fight(foes[3].robot, foes[5].robot)
 	var f2 := fight(foes[3].robot, foes[5].robot)
 	check(f1.time == f2.time and f1.winner == f2.winner and f1.robots[0].health() == f2.robots[0].health(), "no luck: the same fight twice gives the same result")

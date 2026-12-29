@@ -30,12 +30,14 @@ func _initialize() -> void:
 	vp.add_child(cam)
 	var shots := {"corps_compact": ["corps_compact"], "corps_large": ["corps_large"], "tete_casque": ["tete_casque"], "tete_antenne": ["tete_antenne"],
 		"bras_petit": ["bras_large_petit_g"], "bras_moyen": ["bras_large_moyen_g"], "bras_grand": ["bras_large_grand_g"],
-		"arme_fusil": ["fusil"], "arme_scie": ["scie", "lame"], "arme_flammes": ["flammes"], "arme_roquettes": ["roquettes"]}
+		"arme_fusil": ["fusil"], "arme_scie": ["scie", "lame"], "arme_flammes": ["flammes"], "arme_roquettes": ["roquettes"],
+		"arme_pistolet": ["pistolet"], "arme_taser": ["taser"], "arme_pilon": ["pilon", "pilon_tete"], "arme_minigun": ["minigun", "minigun_canons"],
+		"arme_boulons": ["boulons"], "arme_canon": ["canon"], "arme_rail": ["rail"], "arme_mega": ["mega"]}
 	for k in shots:
 		var n := Node3D.new()
 		vp.add_child(n)
 		for m in shots[k]:
-			RobotView.piece(m, n, Vector3(0, 0.32, 0.62) if m == "lame" else Vector3.ZERO)
+			RobotView.piece(m, n, {"lame": Vector3(0, 0.32, 0.62), "minigun_canons": Vector3(0, 0.38, 0)}.get(m, Vector3.ZERO))
 		n.rotation.y = -0.95 if k.begins_with("arme") else 0.5
 		await snap(vp, cam, n, "res://icons/pieces/%s.png" % k, 256, 1.04)
 	for b in Parts.BAS:

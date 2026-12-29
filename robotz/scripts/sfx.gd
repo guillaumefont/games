@@ -1,8 +1,10 @@
 class_name Sfx
 extends Node
-## Plays the short sounds, and the two loops (saw, flames) while a weapon works.
+## Plays the short sounds, and the loops while a weapon works.
 
-const NAMES := ["fusil", "roquettes", "explosion", "touche", "casse", "scie", "flammes", "clic", "pose", "gagne", "perdu"]
+const NAMES := ["fusil", "pistolet", "taser", "pilon", "boulons", "roquettes", "canon", "rail", "rayon", "explosion", "touche", "casse",
+	"chute", "clic", "pose", "construit", "non", "bip", "depart", "gagne", "perdu"]
+const LOOPS := {"scie": -14.0, "flammes": -14.0, "minigun": -12.0, "mega": -13.0}
 var _streams := {}
 var _pool: Array[AudioStreamPlayer] = []
 var _loops := {}
@@ -11,19 +13,19 @@ var _last := {}
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	for n in NAMES:
+	for n in NAMES + LOOPS.keys():
 		_streams[n] = load("res://sounds/%s.wav" % n)
-	for i in 10:
+	for i in 14:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		_pool.append(p)
-	for n in ["scie", "flammes"]:
+	for n in LOOPS:
 		var s: AudioStreamWAV = _streams[n].duplicate()
 		s.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		s.loop_end = s.data.size() / 2
 		var p := AudioStreamPlayer.new()
 		p.stream = s
-		p.volume_db = -14.0
+		p.volume_db = LOOPS[n]
 		add_child(p)
 		_loops[n] = p
 

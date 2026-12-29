@@ -5,7 +5,8 @@ computer's robots. For phones, landscape, in Godot 4.7. The game's text is in Fr
 
 Play: https://guillaumefont.github.io/games/robotz/ (Android APK: `robotz.apk` there; it updates itself).
 
-This is the first prototype: every part is available at once, four weapons out of the twelve planned, eight opponents.
+Twelve weapons and twelve opponents. A win brings half the materials of the beaten robot (iron, copper, crystal), and the
+workshop builds new parts with them. Parts are never lost.
 
 ## Controls
 
@@ -23,6 +24,7 @@ This is the first prototype: every part is available at once, four weapons out o
 - Where you stand decides what you hit: the body from the front (the legs for close weapons), the arm from its side,
   the head from behind.
 - Every part has its own strength and comes off when it breaks. A robot that lost half of its bottom falls and crawls.
+- Weapons share the robot's power: each one beyond two slows them all down a little.
 - You lose when your head or body breaks. After 60 seconds the least damaged robot wins. No luck anywhere.
 
 See `AGENTS.md` for how the code is laid out.

@@ -142,6 +142,17 @@ part('scie', lambda k: w.scie(s, k), lambda i, _: not 4 <= i <= 18)
 part('lame', lambda k: w.scie(s, k), lambda i, _: 4 <= i <= 18, BLADE)
 part('flammes', lambda k: w.flammes(s, k), lambda i, m: m != s.fire.name and m != s.M['yel'].name)
 part('roquettes', lambda k: w.roquettes(s, k))
+part('pistolet', lambda k: w.pistolet(s, k))
+part('taser', lambda k: w.taser(s, k))
+part('boulons', lambda k: w.boulons(s, k))
+part('canon', lambda k: w.canon(s, k))
+part('rail', lambda k: w.rail(s, k))
+part('mega', lambda k: w.mega(s, k))
+# moving pieces are apart: the hammer slides forward, the barrels turn round their axis
+part('pilon', lambda k: w.pilon(s, k), lambda i, _: not (i == 4 or i >= 9))
+part('pilon_tete', lambda k: w.pilon(s, k), lambda i, _: i == 4 or i >= 9)
+part('minigun', lambda k: w.minigun(s, k), lambda i, _: not 5 <= i <= 12)
+part('minigun_canons', lambda k: w.minigun(s, k), lambda i, _: 5 <= i <= 12, (0, 0, .38))
 part('roquette', lambda k: (k.cyl((0, .3, 0), (0, -.15, 0), .1, s.M['main'], n=8), k.cyl((0, -.15, 0), (0, -.42, 0), .1, s.M['red'], r1=.012, n=8),
                             k.cyl((0, .3, 0), (0, .36, 0), .07, s.M['pin'], n=8), k.beam((0, .32, 0), (0, .1, 0), .2, .015, s.M['blue']), k.beam((0, .32, 0), (0, .1, 0), .015, .2, s.M['blue'])))
 

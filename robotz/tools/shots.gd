@@ -30,17 +30,27 @@ func _initialize() -> void:
 		g.workshop.refresh()
 		await wait(0.2)
 		await snap("atelier%d" % i)
+	g.stock.gain({"fer": 12, "cuivre": 3, "cristal": 5})
+	g.stock.pieces["arme_scie"] = 1
+	g.workshop._seen = "roquettes"
+	g.workshop.refresh()
+	await wait(0.2)
+	await snap("atelier_armes")
 	var big := Parts.make("large", "jambes", "casque", ["grand", "petit"], ["roquettes", "flammes"], "scie", "fusil")
+	g.stock.grant(big)
 	g.build = big
 	g.workshop.build = big
 	g.workshop.refresh()
 	g.arena.show_robot(big)
 	await wait(1.0)
 	await snap("atelier_large")
-	for j in [[big, 7], [Parts.starter(), 1]]:
+	var foes := Parts.opponents()
+	var gun := Parts.make("large", "jambes", "antenne", ["grand", "petit"], ["canon", "minigun"], "rail", "pistolet")
+	for j in [[big, foes.size() - 1], [gun, 8], [Parts.starter(), 1]]:
 		g.build = j[0]
 		g.workshop.build = j[0]
 		g.workshop.opponent = j[1]
+		g.stock.grant(j[0])
 		g.start_fight()
 		var me := Bot.new(0, 0.9)
 		var n := 0
@@ -51,8 +61,9 @@ func _initialize() -> void:
 			g.hud._stick = 0
 			g.hud._home = g.hud._stick_rest()
 			g.hud._fire = 0 if g.sim.robots[0].fire else -1
-			if g.sim.time > next and n < 6:
-				next += 2.0
+			var show := g.sim.events.any(func(e): return e.t in ["perce", "eclair", "frappe"])
+			if (g.sim.time > next or show) and n < 6:
+				next = g.sim.time + 1.7
 				n += 1
 				await snap("combat%d_%d" % [j[1], n])
 			await process_frame
