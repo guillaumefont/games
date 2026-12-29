@@ -27,6 +27,8 @@ suggestions. The look is the "Mécha blindé" style: white, dark blue and orange
   The drawings of the weapons are in `tools/models/weapons.py`.
 - `tools/thumbs.gd` then `tools/icons.py`: pictures of the parts and app icons. `tools/sounds.py`: every sound, synthesised.
 - `tools/shots.gd`: screens of the real game. `tools/balance.gd`: bots fight each other and print win rates.
+  `tools/floor.py` draws `textures/sol.png`, one quarter of the arena floor.
+  Stronger weapons should win more: about 70 % for forces 4 and 5, 50 % for force 3, 30 % for 1 and 2.
   `tools/balance_armes.gd` compares the weapons, `tools/ladder.gd` plays the whole progression with materials.
 
 Vertex colours are stored as sRGB, so every material that reads them needs `vertex_color_is_srgb`.
