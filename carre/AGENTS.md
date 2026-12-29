@@ -238,3 +238,9 @@ What Guillaume asked for, mostly on a voice call:
 `update_test.gd`. Tools: see "The mountain".
 - A lift that was asked for takes the rider within `Resort.BOARD` of its foot. Keep feet well off the way between a lift's top and the runs that leave from there;
   `roam_test` rides every such way.
+
+## Places to stop beside the runs
+`bake.halts` finds level places right beside the runs and evens them: small restaurants (`info.huts` with `small`, names in `plan.CABANES`) and
+picnic places (`info.tables`). `scripts/huts.gd` draws the restaurants (`_cabane`), `scripts/picnics.gd` the tables with people eating, and
+the racks of skis there, at every restaurant and at the foot of every lift. Everything of one place is one mesh. `tests/roam_test.gd` (bake)
+checks that they lie level and off every run.

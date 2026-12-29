@@ -553,7 +553,7 @@ func _draw_signs() -> void:
 	for l in roam.resort.lifts:
 		_sign(l.bottom + Vector3(0, 10, 0), l.title() + "  ▲", Color("f4f7fa"), 420.0)
 	for h in roam.huts.all:
-		_sign(h.at + Vector3(0, 11, 0), h.name, HUT, 260.0)
+		_sign(h.at + Vector3(0, 11, 0), h.name, HUT, 130.0 if h.small else 260.0)
 	if roam.marker != Vector3.INF:
 		var far := roam.rider.pos.distance_to(roam.marker)
 		_toward(roam.marker + Vector3(0, 6, 0), "%s  %s" % [roam.marker_name, "%.1f km" % (far / 1000.0) if far > 950.0 else "%d m" % (roundi(far / 10.0) * 10)],
@@ -671,6 +671,8 @@ func _spots() -> Array:
 	for l in roam.resort.lifts:
 		out.append([l, l.bottom.lerp(l.top, 0.62), l.name, UI.INK])
 	for h in roam.huts.all:
+		if h.small and roam.map_zoom < 1.6:
+			continue
 		out.append([h, h.at, h.name, HUT])
 	return out
 

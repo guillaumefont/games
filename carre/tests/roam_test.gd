@@ -192,6 +192,17 @@ func _hill() -> void:
 		if e.kind == "cornice":
 			check(fall > 1.6 and stone < 0.3, "a cornice by %s: %.1f m sheer, of snow (%.1f)" % [e.run, fall, stone])
 	check(breaks >= 8 and isles >= 4 and kinds.cornice > 250.0 and kinds.band > 180.0, "%d breaks, %d rocks in the way, %d m of cornices, %d m of rock bands" % [breaks, isles, kinds.cornice, kinds.band])
+	# where people stop: right beside a run, never on one, on ground that lies level
+	var small: Array = m.info.huts.filter(func(h: Dictionary) -> bool: return h.get("small", false))
+	var tables: Array = m.info.get("tables", [])
+	for at: Array in small.map(func(h: Dictionary) -> Array: return [h.at[0], h.at[1], 12.0, h.name]) + tables.map(func(q: Array) -> Array: return [q[0], q[1], 7.5, "a picnic place"]):
+		var least := INF
+		for p: Dictionary in m.info.pistes:
+			for q: Array in p.line:
+				least = minf(least, Vector2(q[0] - at[0], q[1] - at[1]).length() - p.half)
+		var steep := m.normal(at[0], at[1]).y
+		check(least > at[2] and least < at[2] + 9.0 and steep > 0.98, "%s at %d, %d is %.0f m beside a run, level (%.2f)" % [at[3], at[0], at[1], least, steep])
+	check(small.size() >= 6 and tables.size() >= 12, "%d small restaurants and %d picnic places beside the runs" % [small.size(), tables.size()])
 	# what is put up along the runs stands beside them, and leaves the way open
 	var all: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Mountain.DIR + "furniture.json"))
 	var on := 0

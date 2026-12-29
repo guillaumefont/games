@@ -329,6 +329,11 @@ HUTS = [
 	("Bergerie des Praz", (1290, -1400), 0.6),
 ]
 
+# what else there is to stop at, right beside the runs (Guillaume, 2026-12-29: "restaurants in the side of the slopes, picnic tables
+# with skiers on it"); `bake.halts` finds the places: small restaurants, and how many places with picnic tables
+CABANES = ["La Crêperie", "Chez Fine", "Le Bivouac", "La Marmotte", "La Buvette", "Le Trappeur", "La Tartine", "L'Étape", "La Cabane aux Gaufres", "Le Grand Bol"]
+PICNICS = 20
+
 # along PARK, JUMP line: [m from its start, height, up, table, down]
 PARK = [(262, -981), (-90, -1010)]   # the line of the jumps
 JUMPS = [[26, 1.9, 10, 7, 24], [108, 2.4, 12, 9, 30], [194, 2.8, 13, 11, 34], [278, 1.6, 11, 4, 26]]

@@ -98,6 +98,7 @@ var _look_round := 0
 var last_run := ""                      # the run ridden last
 var sluff := Sluff.new()
 var huts := Huts.new()
+var picnics := Picnics.new()
 var cornices := Cornices.new()
 var furniture := Furniture.new()
 var tops := Tops.new()
@@ -148,6 +149,8 @@ func setup(g: Game) -> void:
 	tasks.setup(mountain)
 	add_child(huts)
 	huts.setup(mountain)
+	add_child(picnics)
+	picnics.setup(mountain, resort)
 	add_child(furniture)
 	furniture.setup(mountain, resort)
 	add_child(cornices)

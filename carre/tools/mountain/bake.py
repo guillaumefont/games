@@ -409,6 +409,74 @@ def table(d, j):
 	return y * high
 
 
+def halts(top, info, drawn, meets, X, Z):
+	"""Level places right beside the runs, where the hill lies easy: small restaurants (into info.huts) and picnic places (info.tables)."""
+	lines = [np.array(p["line"], float) for p in info["pistes"]]
+	flats = [(np.array(f["line"], float), f["half"]) for f in info["flats"]]
+	ropes = [(np.array([a, b], float), 0.0) for _, a, b in P.LIFTS + P.DRAGS]
+	taken = [(np.array(h["at"], float), 90.0) for h in info["huts"]] + [(np.array(c[:2], float), 24.0) for c in info["chalets"]]
+	def off(q, l):
+		a, b = l[:-1], l[1:]
+		u = np.clip(((q - a) * (b - a)).sum(1) / np.maximum(((b - a) ** 2).sum(1), 1e-6), 0, 1)
+		return float(np.hypot(*(q - a - u[:, None] * (b - a)).T).min())
+	ring = np.array([[r_ * np.cos(t), r_ * np.sin(t)] for r_ in (0.5, 1.0, 1.5) for t in np.arange(12) * np.pi / 6])
+	found = []
+	for r, easy in ((12.0, 0.33), (7.5, 0.38)):
+		these = []
+		for k, p in enumerate(info["pistes"]):
+			if p["kind"] in ("wing", "cross") or r > 10 and p["color"] == "black":
+				continue
+			l = lines[k]
+			d = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(l, axis=0).T))])
+			y = sample(top, l[:, 0], l[:, 1], P.X0, P.Z0, P.CELL)
+			for i in range(3, len(l) - 3):
+				if d[i] < 110 or d[-1] - d[i] < 90:
+					continue
+				way = l[i + 2] - l[i - 2]
+				long_ = np.hypot(*way)
+				way /= long_
+				steep = (y[i - 2] - y[i + 2]) / long_
+				if steep > easy or steep < 0.04:
+					continue
+				for sd in (-1, 1):
+					out = np.array([-way[1], way[0]]) * sd
+					q = l[i] + out * (p["half"] + r + 2.5)
+					lie = sample(top, q[0] + ring[:, 0] * r, q[1] + ring[:, 1] * r, P.X0, P.Z0, P.CELL) - y[i]
+					if np.abs(lie).max() > (8.5 if r > 10 else 6.5):
+						continue
+					if any(off(q, o) < info["pistes"][j]["half"] + r + (1.5 if j == k else 7) for j, o in enumerate(lines)):
+						continue
+					if any(off(q, f) < h_ + r + 16 for f, h_ in flats) or any(off(q, o) < r + 9 for o, _ in ropes):
+						continue
+					if any(np.hypot(*(q - m[:2])) < 60 for m in np.array([np.array(m_)[:2] for m_ in meets], float).reshape(-1, 2)):
+						continue
+					these.append((float(np.abs(lie).max() + 14 * abs(steep)), k, q, out, way, float(y[i]), float(steep)))
+		these.sort(key=lambda c: c[0])
+		had, n = {}, 0
+		for bad, k, q, out, way, y0, steep in these:
+			if n >= (len(P.CABANES) if r > 10 else P.PICNICS):
+				break
+			if had.get(k, 0) >= (1 if r > 10 else 2) or any(np.hypot(*(q - o)) < g + r + (60 if r > 10 else 0) for o, g in taken):
+				continue
+			had[k] = had.get(k, 0) + 1
+			taken.append((q, 95.0))
+			turn = round(float(np.arctan2(-out[0], out[1])), 3)
+			at = [round(float(v), 1) for v in q]
+			if r > 10:
+				info["huts"].append({"name": P.CABANES[n], "at": at, "turn": turn, "small": True})
+			else:
+				info.setdefault("tables", []).append([*at, turn])
+			n += 1
+			dx, dz = X - q[0], Z - q[1]
+			dist = np.hypot(dx, dz)
+			lane = dx * -out[0] + dz * -out[1]             # towards the run: it comes in level there, with a bank before and after
+			k_ = smooth(r + 13, r, dist) * smooth(r + 2.5, r - 3.0, lane)
+			top = top * (1 - k_) + (y0 + 0.1 - 0.05 * (dx * way[0] + dz * way[1])) * k_
+			found.append((float(q[0]), float(q[1]), r))
+		print("beside the runs:", len(these), "possible,", n, "places of", r, "m")
+	return top, found
+
+
 def along(line, X, Z, reach):
 	"""Distance along and across (right +) a polyline, for the cells within reach."""
 	p = np.array(line, float)
@@ -1193,7 +1261,7 @@ def main():
 				i = int(np.searchsorted(s, t))
 				a = way[i]
 				q = l[i] + np.array([np.cos(a), np.sin(a)]) * wide_ * side_ * (1 - 0.7 * smooth(0.004, 0.018, abs(turn[i])))       # the bend is work enough
-				if all(abs(t - c_) > 46 for c_, _ in isles):      # a rock leaves the choice of side: no gate just before or behind it
+				if all(abs(t - c_) > 52 for c_, _ in isles):      # a rock leaves the choice of side: no gate just before or behind it
 					gates.append([round(float(v), 2) for v in (q[0], q[1], np.sin(a), -np.cos(a))])
 					side_ = -side_
 				t += step
@@ -1257,6 +1325,7 @@ def main():
 		k = smooth(6.0, 2.5, dist)
 		top = top * (1 - k) + (nd.gaussian_filter(top, 5) - 0.12) * k
 		groomed = np.maximum(groomed, smooth(3.6, 2.2, dist))
+	top, stops = halts(top, info, drawn, meets, X, Z)
 	# what stands beside the runs
 	print("built")
 	built = groomed
@@ -1266,6 +1335,8 @@ def main():
 		room = np.minimum(room, np.maximum(np.hypot(X - x, Z - z) - 46, 0))
 	for name, (x, z), turn in P.HUTS:
 		room = np.minimum(room, np.maximum(np.hypot(X - x, Z - z) - 26, 0))
+	for x, z, r in stops:
+		room = np.minimum(room, np.maximum(np.hypot(X - x, Z - z) - r - 4, 0))
 	for name, a, b in P.LIFTS + P.DRAGS:
 		room = np.minimum(room, np.maximum(along([a, b], X, Z, 30)[0] - 5, 0))
 	room = np.minimum(room, np.maximum((np.hypot((X - vx) / 1.3, Z - vz) - vr) * 0.5, 0))
@@ -1444,6 +1515,9 @@ def main():
 	for name, (x, z), turn in P.HUTS:
 		huts_clear *= smooth(16, 26, np.hypot(X - x, Z - z))
 		wood *= smooth(20, 34, np.hypot(X - x, Z - z))
+	for x, z, r in stops:
+		huts_clear *= smooth(r, r + 8, np.hypot(X - x, Z - z))
+		wood *= smooth(r + 1, r + 7, np.hypot(X - x, Z - z))
 	for x, z, *_ in info["chalets"]:
 		wood *= smooth(8, 14, np.hypot(X - x, Z - z))
 	for x, z in clumps:                          # only the clump's own trees between the two ways
@@ -1484,7 +1558,7 @@ def main():
 		w = np.s_[max(j - n, 0):j + n + 1, max(i - n, 0):i + n + 1]
 		d = np.hypot(x1[w] - x, z1[w] - z) / (t * 0.19 + 0.25)
 		crown[w] = np.maximum(crown[w], t * np.clip(1.0 - d * 0.92, 0, 1) * (d < 1.0))
-	for x, z, turn, size_, tall_ in [(*c, 7.4) for c in info["chalets"]] + [(x, z, t, 1.5, 9.0) for _, (x, z), t in P.HUTS]:
+	for x, z, turn, size_, tall_ in [(*c, 7.4) for c in info["chalets"]] + [(x, z, t, 1.5, 9.0) for _, (x, z), t in P.HUTS] + [(h_["at"][0] - 5.6 * np.sin(h_["turn"]), h_["at"][1] + 5.6 * np.cos(h_["turn"]), h_["turn"], 0.75, 5.4) for h_ in info["huts"] if h_.get("small")]:
 		i, j = int(round(x - P.X0)), int(round(z - P.Z0))
 		w = np.s_[max(j - 12, 0):j + 13, max(i - 12, 0):i + 13]
 		u, v = (x1[w] - x) * np.cos(turn) + (z1[w] - z) * np.sin(turn), (x1[w] - x) * np.sin(turn) - (z1[w] - z) * np.cos(turn)
