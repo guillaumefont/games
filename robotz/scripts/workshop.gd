@@ -38,10 +38,10 @@ var version := ""
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_IGNORE
-	var title := Ui.label("ROBOTZ", 40, Ui.NAVY, true)
+	var title := Ui.label("ROBOTZ", 40, Ui.WHITE, true)
 	title.position = Vector2(36, 22)
 	add_child(title)
-	var v := Ui.label(version, 15, Color(Ui.NAVY, 0.6))
+	var v := Ui.label(version, 15, Color(Ui.WHITE, 0.5))
 	v.position = Vector2(38, 70)
 	add_child(v)
 	var pp := PanelContainer.new()
@@ -51,6 +51,12 @@ func _ready() -> void:
 	_purse = CostRow.make({"fer": 0, "cuivre": 0, "cristal": 0}, 24)
 	pp.add_child(_purse)
 	add_child(pp)
+	var son := Ui.button("", 17, Color(Ui.NAVY, 0.92))
+	son.name = "son"
+	son.position = Vector2(500, 22)
+	son.custom_minimum_size = Vector2(90, 60)
+	son.pressed.connect(func(): Sfx.set_mute(not Sfx.muted); refresh(); said.emit("clic"); changed.emit([]))
+	add_child(son)
 	_make_panel()
 	_make_foe()
 	_banner = PanelContainer.new()
@@ -179,6 +185,7 @@ func banner(title: String, text: String, color: Color, loot := {}) -> void:
 
 
 func refresh() -> void:
+	get_node("son").text = "Son\ncoupé" if Sfx.muted else "Son\nactivé"
 	for i in _tabs.size():
 		Ui.paint(_tabs[i], Ui.CYAN if i == tab else Ui.CARD, Ui.NAVY if i == tab else Ui.WHITE)
 	for c in _body.get_children():

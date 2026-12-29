@@ -21,6 +21,10 @@ var _knob := Vector2.ZERO
 var _seen := [{}, {}]            # shown health, eased towards the real one
 var _pause: Button
 var _menu: Control
+var _mute: Button
+var hurt := 0.0                  # red edges, after a hit
+var tapped := false              # a touch once the fight is over: go on
+var _news := []                  # [text, good for the player, seconds left]
 var _big := ""
 var _big_t := 0.0
 
@@ -39,9 +43,11 @@ func _ready() -> void:
 	_menu.visible = false
 	add_child(_menu)
 	var v := VBoxContainer.new()
-	Ui.place(v, PRESET_CENTER, -180, -130, 180, 130)
+	Ui.place(v, PRESET_CENTER, -180, -175, 180, 175)
 	v.add_theme_constant_override("separation", 16)
 	_menu.add_child(v)
+	_mute = Ui.button("", 24)
+	_mute.pressed.connect(func(): Sfx.set_mute(not Sfx.muted); _show_mute(); said.emit("clic"))
 	var t := Ui.label("Pause", 40, Ui.WHITE, true)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(t)
@@ -49,7 +55,8 @@ func _ready() -> void:
 	go.pressed.connect(func(): pause(false))
 	var out := Ui.button("Retour au montage", 24)
 	out.pressed.connect(func(): pause(false); quit.emit())
-	for b in [go, out]:
+	_show_mute()
+	for b in [go, _mute, out]:
 		b.custom_minimum_size.y = 72
 		v.add_child(b)
 
@@ -59,8 +66,15 @@ func start(s: Sim, a: String, b: String, first: bool) -> void:
 	names = [a, b]
 	help = first
 	_seen = [{}, {}]
+	_news.clear()
+	hurt = 0.0
+	tapped = false
 	release()
 	pause(false)
+
+
+func _show_mute() -> void:
+	_mute.text = "Son coupé" if Sfx.muted else "Son activé"
 
 
 func release() -> void:
@@ -83,6 +97,12 @@ func say(text: String, time := 1.0) -> void:
 	_big_t = time
 
 
+## One line under the clock.
+func tell(text: String, good: bool) -> void:
+	_news.push_front([text, good, 1.6])
+	_news.resize(mini(_news.size(), 3))
+
+
 func _stick_rest() -> Vector2:
 	return Vector2(170, size.y - 165)
 
@@ -96,6 +116,7 @@ func _input(e: InputEvent) -> void:
 		return
 	if e is InputEventScreenTouch:
 		if e.pressed:
+			tapped = true
 			if e.position.y < 140 and absf(e.position.x - size.x / 2) < 80:
 				return
 			if e.position.x < size.x * 0.5 and _stick < 0:
@@ -140,6 +161,10 @@ func _process(dt: float) -> void:
 	fire = _fire >= 0 or Input.is_physical_key_pressed(KEY_SPACE)
 	if not paused:
 		_big_t = maxf(0.0, _big_t - dt)
+		hurt = maxf(0.0, hurt - dt * 2.2)
+		for n in _news:
+			n[2] -= dt
+		_news = _news.filter(func(n): return n[2] > 0.0)
 	for i in 2:
 		for k in ["tete", "corps", "bas"]:
 			var v := _share(i, k)
@@ -171,14 +196,24 @@ func _bar(r: Rect2, v: float, ghost: float, c: Color, flip: bool) -> void:
 func _draw() -> void:
 	if sim == null:
 		return
+	if hurt > 0.02:
+		_edges(Color(1.0, 0.18, 0.08, 0.5 * hurt))
 	for i in 2:
 		_robot(i)
+	for i in _news.size():
+		var a := minf(1.0, _news[i][2] * 3.0)
+		var at := Vector2(0, 172 + i * 34)
+		draw_string_outline(Ui.bold(), at, _news[i][0], HORIZONTAL_ALIGNMENT_CENTER, size.x, 27, 10, Color(Ui.NAVY, a))
+		_text(at, _news[i][0], 27, Color(Ui.GREEN if _news[i][1] else Ui.ORANGE, a), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	var left := ceili(Sim.TIME_LIMIT - sim.time)
 	var box := StyleBoxFlat.new()
 	box.bg_color = Color(Ui.NAVY, 0.88)
 	box.set_corner_radius_all(14)
 	draw_style_box(box, Rect2(size.x / 2 - 48, 14, 96, 54))
 	_text(Vector2(size.x / 2 - 48, 53), str(left), 34, Ui.ORANGE if left <= 10 else Ui.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 96)
+	if sim.over:
+		_result()
+		return
 	# joystick
 	var base := _home if _stick >= 0 else _stick_rest()
 	draw_circle(base, STICK_R, Color(Ui.NAVY, 0.35), true, -1, true)
@@ -189,13 +224,57 @@ func _draw() -> void:
 	draw_circle(f, FIRE_R * (0.92 if fire else 1.0), Color(Ui.ORANGE, 1.0 if fire else 0.9), true, -1, true)
 	draw_circle(f, FIRE_R * (0.92 if fire else 1.0), Color(1, 1, 1, 0.9), false, 4, true)
 	_text(f + Vector2(-FIRE_R, 13), "TIR", 36, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, FIRE_R * 2)
+	_loads(f)
 	if help and sim.time < 9.0:
 		_tip(Vector2(_stick_rest().x, size.y - 292), "Glisse pour bouger")
-		_tip(Vector2(f.x, size.y - 270), "Garde appuyé pour tirer")
+		_tip(Vector2(f.x, size.y - 278), "Garde appuyé pour tirer")
 	if _big_t > 0.0:
 		var a := minf(1.0, _big_t * 3.0)
 		draw_string_outline(Ui.bold(), Vector2(0, size.y * 0.42), _big, HORIZONTAL_ALIGNMENT_CENTER, size.x, 84, 18, Color(Ui.NAVY, a))
 		_text(Vector2(0, size.y * 0.42), _big, 84, Color(1, 1, 1, a), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+
+
+func _edges(c: Color) -> void:
+	var o := Color(c, 0.0)
+	var d := 110.0
+	var w := size.x
+	var h := size.y
+	for q in [[Vector2.ZERO, Vector2(w, 0), Vector2(w, d), Vector2(0, d)], [Vector2(0, h), Vector2(w, h), Vector2(w, h - d), Vector2(0, h - d)],
+			[Vector2.ZERO, Vector2(0, h), Vector2(d, h), Vector2(d, 0)], [Vector2(w, 0), Vector2(w, h), Vector2(w - d, h), Vector2(w - d, 0)]]:
+		draw_polygon(PackedVector2Array(q), PackedColorArray([c, c, o, o]))
+
+
+## Around the fire button, one arc per weapon: it fills while the weapon reloads or spins up.
+func _loads(at: Vector2) -> void:
+	var r := sim.robots[0]
+	var n := r.weapons.size()
+	for i in n:
+		var w := r.weapons[i]
+		var spec: Dictionary = Parts.ARMES[w.type]
+		var full := 1.0
+		if w.beam > 0.0:
+			full = w.beam / float(spec.tenue)
+		elif spec.has("lancement"):
+			full = w.spin
+		elif spec.rythme >= 0.7 or spec.genre == "rayon":
+			full = 1.0 - clampf(w.cd / float(spec.get("repos", spec.rythme)), 0.0, 1.0)
+		var span := TAU / n - (0.12 if n > 1 else 0.0)
+		var from := -PI / 2 + TAU * i / n + 0.06
+		draw_arc(at, FIRE_R + 13, from, from + span, 24, Color(Ui.NAVY, 0.6), 9, true)
+		if not r.parts[w.part].alive():
+			continue
+		draw_arc(at, FIRE_R + 13, from, from + maxf(0.02, span * full), 24, Ui.CYAN if full >= 1.0 or w.beam > 0.0 else Color(Ui.WHITE, 0.8), 6, true)
+
+
+## End of the fight: the controls go away and leave the winner on screen.
+func _result() -> void:
+	if _big_t <= 0.0:
+		return
+	var y := size.y * 0.86
+	draw_string_outline(Ui.bold(), Vector2(0, y), _big, HORIZONTAL_ALIGNMENT_CENTER, size.x, 92, 22, Ui.NAVY)
+	_text(Vector2(0, y), _big, 92, [Ui.GREEN, Ui.ORANGE, Ui.WHITE][sim.winner], HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	if _big_t < 1.7:
+		_text(Vector2(0, y + 44), "Touche pour continuer", 22, Color(Ui.WHITE, 0.8), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 
 
 func _tip(c: Vector2, s: String) -> void:

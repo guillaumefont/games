@@ -18,6 +18,7 @@ var bot: Bot
 var _acc := 0.0
 var _end := 0.0
 var _count := 0.0
+var _stop := 0.0          # the fight holds its breath when a part breaks
 var _turn: ColorRect
 
 
@@ -82,7 +83,8 @@ func start_fight() -> void:
 	_acc = 0.0
 	_end = 0.0
 	_count = 1.0
-	sfx.play("pose")
+	_stop = 0.0
+	sfx.play("bip")
 
 
 func _process(dt: float) -> void:
@@ -98,11 +100,15 @@ func _process(dt: float) -> void:
 		_count -= dt
 		if _count <= 0.0:
 			hud.say("Combat !", 0.7)
+			sfx.play("depart")
 		return
 	if sim.over:
 		_end += dt
-		if _end > 2.2:
+		if _end > 3.4 or _end > 1.7 and hud.tapped:
 			_finish()
+		return
+	if _stop > 0.0:
+		_stop -= dt
 		return
 	_acc = minf(_acc + dt, 0.1)
 	while _acc >= Sim.DT and not sim.over:
@@ -113,12 +119,41 @@ func _process(dt: float) -> void:
 		sim.step()
 	arena.play(sim.events)
 	_sounds(sim.events)
+	_feel(sim.events)
 	sim.events.clear()
 	if sim.over:
 		_quiet()
-		hud.say(["Gagné !", "Perdu", "Égalité"][sim.winner], 2.4)
+		sfx.loop("foule", true)
+		hud.tapped = false
+		hud.say(["Gagné !", "Perdu", "Égalité"][sim.winner], 3.4)
 		sfx.play("explosion", 0.7, -2.0)
 		sfx.play("gagne" if sim.winner == 0 else "perdu")
+		sfx.play("clameur", 1.0, -8.0)
+
+
+## Short freeze, vibration and message when something big happens.
+func _feel(events: Array) -> void:
+	var names := {"bras": "bras", "bas": Parts.BAS[sim.robots[0].build.bas].piece}
+	for e in events:
+		match e.t:
+			"touche":
+				if e.robot == 0:
+					hud.hurt = clampf(hud.hurt + e.degats / 70.0, 0.0, 1.0)
+					if e.degats >= 30.0:
+						Input.vibrate_handheld(35)
+			"casse":
+				_stop = 0.07
+				Input.vibrate_handheld(70)
+				var id: String = sim.robots[e.robot].parts[e.piece].id
+				if id == "bas":
+					names.bas = Parts.BAS[sim.robots[e.robot].build.bas].piece
+				if id in ["corps", "tete"]:
+					continue   # the fight is over, the result says it
+				var what: String = names[id]
+				hud.tell("%s %s !" % [what.capitalize(), "arrachée" if id == "bas" else "arraché"], e.robot == 1)
+			"chute":
+				_stop = 0.12
+				hud.tell("Il tombe !" if e.robot == 1 else "Ton robot tombe !", e.robot == 1)
 
 
 func _sounds(events: Array) -> void:
@@ -137,10 +172,12 @@ func _sounds(events: Array) -> void:
 			"impact":
 				if e.arme in ["roquettes", "canon"]:
 					sfx.play("explosion", 1.1 if e.arme == "roquettes" else 1.4, -5.0)
-			"casse": sfx.play("casse", 1.0, -3.0)
+			"casse":
+				sfx.play("clameur", 1.1, -16.0)
+				sfx.play("casse", [0.92, 1.0, 1.1][e.piece % 3], -3.0)
 			"chute": sfx.play("chute", 1.0, -2.0)
 	for type in Sfx.LOOPS:
-		var on := false
+		var on: bool = type == "foule"
 		for r in sim.robots:
 			for w in r.weapons:
 				on = on or (w.type == type and (w.beam > 0.0 if type == "mega" else w.firing and (type != "minigun" or w.spin >= 1.0)))
@@ -220,6 +257,7 @@ func _load() -> void:
 	if not d is Dictionary:
 		return
 	fights = int(d.get("fights", 0))
+	Sfx.set_mute(d.get("muet", false) == true)
 	var last := Parts.opponents().size() - 1
 	var b = d.get("build")
 	if b is Dictionary and _known(b):
@@ -258,4 +296,4 @@ static func _known(b: Dictionary) -> bool:
 func _save() -> void:
 	var f := FileAccess.open(SAVE, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"build": build, "opponent": opponent, "unlocked": unlocked, "fights": fights, "stock": stock.to_dict()}))
+		f.store_string(JSON.stringify({"build": build, "opponent": opponent, "unlocked": unlocked, "fights": fights, "stock": stock.to_dict(), "muet": Sfx.muted}))
