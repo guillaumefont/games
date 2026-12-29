@@ -1,7 +1,7 @@
 # Carre
 
-A whole mountain to roam on a snowboard, with one thumb: 1,400 m from the summit to the village, 3 by 4 km, sixteen runs fanned out round the village,
-seven chairlifts and a drag lift, five restaurants, and everything between them. Portrait, Godot 4.7, Android and web. Working title ("prendre de la carre":
+A whole mountain to roam on a snowboard, on skis or on skis with a small wing, with one thumb: 1,100 m from the summit to the village, 4 by 4 km: a cirque with the village in it, and a peak to ride down on every side. 25 runs,
+eight chairlifts, two télécabines and three téléskis, seven restaurants, and everything between them. Portrait, Godot 4.7, Android and web. Working title ("prendre de la carre":
 to get on edge).
 
 ## The mountain
@@ -17,7 +17,7 @@ to get on edge).
 - Runs go down to the lifts. Ride into one and it takes you up; tap to skip the ride. At the top you choose among the runs that
   leave from there. On the flat, swing your thumb from side to side to push yourself along, or up a gentle climb.
 - MAP shows the mountain from across the valley: tap a place to put a marker there, then find your way to it by runs and lifts.
-- Riding between two flags starts a challenge: a timed race with gates on every run, Big Air and Snowpark, for bronze, silver
+- Riding between two flags starts a challenge: a timed race with gates on every run, Big Air, Snowpark and the jump line, and a cross race against three others, for bronze, silver
   and gold.
 
 Keyboard: arrows (or A/D) steer, Down (or S) presses, Space jumps, M opens the map.

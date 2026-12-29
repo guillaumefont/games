@@ -57,7 +57,7 @@ vec3 both(vec3 low, vec3 high) {
 """
 const OTHERS := 2.6                    # the sun is this much stronger on what the engine lights itself, to match
 
-const SUN := Vector3(-0.84, 0.47, -0.27)      # towards the sun: low, ahead on the left; bake.py has the same
+const SUN := Vector3(-0.70, 0.53, -0.50)      # towards the sun: low, ahead on the left going down to the south; bake.py has the same
 
 var air: Environment
 var _mist := 0.0

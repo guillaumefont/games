@@ -2,10 +2,10 @@ class_name Challenges
 extends Node3D
 ## What there is to do on the mountain. Each one is a pair of flags to ride through.
 
-enum { RUN, AIR, PARK, GATES }
+enum { RUN, AIR, PARK, GATES, CROSS }
 
 const GATE := 5.5                     # half the space between the flags
-const PACE := {RUN: 7.0, GATES: 7.0, AIR: 10.0, PARK: 10.0}      # m/s through the flags, however fast they come (Guillaume, 2026-12-29)
+const PACE := {RUN: 7.0, GATES: 7.0, AIR: 10.0, PARK: 10.0, CROSS: 7.0}      # m/s through the flags, however fast they come (Guillaume, 2026-12-29)
 const PUSH_OFF := 3.0                 # and where they stand at the edge of a flat, to be crawled up to
 const ROLLING := ["Les Tables", "La Passerelle", "La Traverse"]      # the runs whose flags are come to riding, not from a standstill
 const EASE := 30.0                    # m before them where the rider starts to be brought to it
@@ -23,36 +23,37 @@ const GATES_ := [Color("d9252b"), Color("1b57c9")]      # the gates, in turn
 const COLORS := {"blue": Color("2f6fe0"), "red": Color("e0453a"), "black": Color("1d2026"), "gold": Color("e58a1a"), "white": Color("7b4fd0")}
 ## Gold, silver and bronze: seconds for a run, metres or points for the others. From `tools/roam_balance.gd`.
 const MARKS := {
-	"L'Arête": [53.0, 58.5, 76.5],
+	"L'Arête": [52.5, 58.0, 76.0],
 	"La Corniche": [59.5, 66.0, 86.5],
-	"Le Grand Bol": [54.0, 60.0, 78.5],
-	"Le Goulet": [46.0, 51.0, 67.0],
+	"Le Grand Bol": [53.0, 58.5, 77.0],
+	"Le Goulet": [53.5, 59.0, 77.5],
 	"Les Lacets": [61.0, 67.5, 88.5],
-	"Le Glacier": [59.0, 65.0, 85.0],
-	"Le Couloir": [52.0, 57.5, 75.0],
-	"Combe Noire": [44.0, 48.5, 63.5],
+	"Le Glacier": [52.0, 57.5, 75.5],
+	"Le Couloir": [51.5, 57.0, 74.5],
+	"Combe Noire": [51.0, 56.5, 74.0],
 	"Le Vallon du Lac": [57.0, 63.0, 82.5],
-	"Le Hameau": [50.5, 55.5, 73.0],
-	"La Forêt Blanche": [58.0, 64.0, 84.0],
-	"Le Ruisseau": [59.0, 65.5, 85.5],
-	"Le Bois Roux": [55.5, 61.5, 80.0],
-	"Les Tables": [57.0, 63.0, 82.5],
-	"La Traverse": [46.5, 51.0, 67.0],
-	"Le Grand Blanc": [56.5, 62.5, 81.5],
-	"La Dent": [51.0, 56.5, 73.5],
-	"Les Séracs": [58.0, 64.0, 84.0],
-	"La Haute Route": [44.5, 49.5, 64.5],
-	"Le Passage": [53.5, 59.0, 77.5],
-	"Le Sous-Bois": [61.5, 68.0, 89.0],
-	"Le Schuss": [56.5, 62.5, 81.5],
-	"Le Torrent": [56.0, 62.0, 81.0],
-	"La Passerelle": [16.5, 18.0, 23.5],
-	"Big Air": [28.0, 24.0, 17.0],
+	"Le Hameau": [49.5, 54.5, 72.0],
+	"La Forêt Blanche": [48.0, 53.0, 69.5],
+	"Le Ruisseau": [37.0, 41.0, 53.5],
+	"Le Bois Roux": [57.0, 63.0, 82.5],
+	"Les Tables": [55.5, 61.5, 80.5],
+	"La Traverse": [28.5, 31.5, 41.5],
+	"Le Grand Blanc": [57.0, 63.0, 82.5],
+	"La Dent": [51.0, 56.5, 74.0],
+	"Les Séracs": [48.5, 53.5, 70.5],
+	"La Haute Route": [51.5, 57.0, 74.5],
+	"Le Passage": [43.5, 48.0, 63.0],
+	"Le Sous-Bois": [52.5, 58.0, 76.0],
+	"Le Schuss": [57.5, 63.5, 83.5],
+	"Le Torrent": [51.5, 57.0, 74.5],
+	"La Passerelle": [36.0, 40.0, 52.0],
+	"Big Air": [40.0, 32.0, 18.0],
 	"Snowpark": [2100.0, 1400.0, 800.0],
+	"La Ligne": [2100.0, 1400.0, 800.0],
 }
 
 const LOW := ", le bas"               # the second challenge of a long run
-const DRAWN := 7                      # goes up when the runs are drawn anew: times from the old ones mean nothing then
+const DRAWN := 8                      # goes up when the runs are drawn anew: times from the old ones mean nothing then
 const SAME := 4                       # from here on the runs are the same, only timed otherwise (before 6, from further down): medals stay
 
 const NET_SHADER := """
@@ -115,6 +116,7 @@ var passed := 0                       # +1 or -1 in the step a gate was made or 
 var gaps: Array[float] = []           # against the best, at each gate so far: minus is ahead
 var fences: Array[PackedVector2Array] = []    # round the tops of the lifts
 var nets: Array[PackedVector2Array] = []      # along the outside of slalom turns
+var place := 0                        # in a cross race, 1 .. 4: `Roam` keeps it
 var _splits := []
 var _next: MeshInstance3D             # the light over the flags of the gate that comes next
 var _guide: Guide
@@ -128,15 +130,22 @@ func setup(m: Mountain) -> void:
 		if MARKS.has(p.name + LOW):              # a long run has two, one after the other
 			_run(p, 70.0, p.name)
 			_run(p, 70.0 + LONG[p.color] + 60.0, p.name + LOW)
+		elif p.kind == "cross":
+			_run(p, _brink(p.line), p.name)
 		elif MARKS.has(p.name):
-			_run(p, 158.0 if p.kind == "slalom" else _brink(p.line), p.name)      # where the slalom's slope begins
+			_run(p, _brink(p.line), p.name)
 	var air: Dictionary = m.info.big_air
 	var a := Vector2(air.line[0][0], air.line[0][1])
-	_add("Big Air", AIR, "gold", a + Vector2(0, 8), Vector2(0, -1), "One jump, for distance")
+	_add("Big Air", AIR, "gold", a - _downhill(air.line) * 8.0, _downhill(air.line), "One jump, for distance")
 	var park: Dictionary = m.info.park
 	a = Vector2(park.line[0][0], park.line[0][1])
-	var c := _add("Snowpark", PARK, "gold", a + Vector2(0, 4), Vector2(0, -1), "Air and spins count")
+	var c := _add("Snowpark", PARK, "gold", a - _downhill(park.line) * 4.0, _downhill(park.line), "Air and spins count")
 	c.line = PackedVector2Array([a, Vector2(park.line[1][0], park.line[1][1])])
+	_ends(c)
+	var row: Dictionary = m.info.line
+	a = Vector2(row.line[0][0], row.line[0][1])
+	c = _add("La Ligne", PARK, "gold", a - _downhill(row.line) * 4.0, _downhill(row.line), "Four tables, each bigger than the last")
+	c.line = PackedVector2Array([a, Vector2(row.line[1][0], row.line[1][1])])
 	_ends(c)
 	for one in all:
 		_flags(one)
@@ -162,9 +171,9 @@ func setup(m: Mountain) -> void:
 ## checkpoints").
 func _run(p: Dictionary, from: float, name_: String) -> void:
 	var gated: bool = p.has("gates")
-	var c := _add(name_, GATES if gated else RUN, p.color, _along(p.line, from) + _beside(p, from), Vector2.ZERO,
+	var c := _add(name_, GATES if gated else (CROSS if p.kind == "cross" else RUN), p.color, _along(p.line, from) + _beside(p, from), Vector2.ZERO,
 		"Through every gate" if gated else ({"jumps": "Fly the tables, fast", "walls": "Miss a bend and you are down", "path": "Push for all you are worth",
-			"ledge": "Fast, and nothing beside you", "pipe": "Up the walls and down again", "hamlet": "Between the chalets, over the roofs", "stream": "Over the frozen falls"}.get(p.kind, "Fast, bend after bend")))
+			"ledge": "Fast, and nothing beside you", "pipe": "Up the walls and down again", "hamlet": "Between the chalets, over the roofs", "stream": "Over the frozen falls", "cross": "Four at the gate, first one down wins"}.get(p.kind, "Fast, bend after bend")))
 	for q in p.line:
 		c.line.append(Vector2(q[0], q[1]))
 	var i := 0
@@ -172,7 +181,7 @@ func _run(p: Dictionary, from: float, name_: String) -> void:
 		i += 1
 	c.line = c.line.slice(i, -4 if p.kind == "path" else -6)
 	if gated:
-		c.gates = p.gates.slice(0, int(LONG[p.color] / (27.0 if p.kind == "slalom" else 46.0)))      # they stand that far apart
+		c.gates = p.gates.slice(0, int(LONG[p.color] / (33.0 if p.kind == "slalom" else 52.0)))      # they stand that far apart
 		if c.gates.size() < p.gates.size():      # home a little after the last
 			var last := Vector2(c.gates[-1][0], c.gates[-1][1])
 			var k := 0
@@ -200,7 +209,7 @@ func _add(name_: String, kind: int, color: String, at: Vector2, way: Vector2, wh
 	c.name = name_
 	c.kind = kind
 	c.pace = PACE[kind]
-	if kind in [RUN, GATES] and not name_ in ROLLING:
+	if kind in [RUN, GATES, CROSS] and not name_ in ROLLING:
 		c.pace = PUSH_OFF
 	c.color = color
 	c.start = mountain.on(at.x, at.y)
@@ -456,9 +465,11 @@ func progress() -> float:
 
 ## The metal for a result, -1 for none, and whether it is a new best. Keeps both.
 func settle(c: One, result: float) -> Array:
-	var marks: Array = MARKS[c.name]
+	var marks: Array = MARKS.get(c.name, [])
 	var medal := -1
-	for i in 3:
+	if c.kind == CROSS:                       # who comes in first has the gold
+		medal = place - 1 if place <= 3 else -1
+	for i in marks.size():
 		if result >= marks[i] if c.more() else result <= marks[i]:
 			medal = i
 			break
@@ -722,7 +733,7 @@ func _lip_flags() -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var i: Dictionary = mountain.info
-	for l: Array in [[i.park.line, i.park.jumps, 8.0], [i.big_air.line, [i.big_air.jump], 9.0]]:
+	for l: Array in [[i.park.line, i.park.jumps, 8.0], [i.line.line, i.line.jumps, 8.0], [i.big_air.line, [i.big_air.jump], 9.0]]:
 		var a := Vector2(l[0][0][0], l[0][0][1])
 		var way := (Vector2(l[0][1][0], l[0][1][1]) - a).normalized()
 		for j: Array in l[1]:
@@ -739,6 +750,10 @@ func _lip_flags() -> void:
 	m.emission_energy_multiplier = 0.3
 	mi.material_override = m
 	add_child(mi)
+
+static func _downhill(line: Array) -> Vector2:
+	return (Vector2(line[1][0], line[1][1]) - Vector2(line[0][0], line[0][1])).normalized()
+
 
 
 func _flags(c: One) -> void:

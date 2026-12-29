@@ -3,7 +3,7 @@ extends Node3D
 ## The map's mountain: cut out of its range like a model on a table, with the rock to be seen along the cut.
 ## The snow, the trees and the runs are the real ones; only what lies outside `BOX` goes away.
 
-const BOX := Rect2(-1408, -1920, 3840, 3584)      # whole blocks of forest, so no tree stands on air
+const BOX := Rect2(-1536, -2176, 3968, 3840)      # whole blocks of forest, so no tree stands on air
 const ALL := Rect2(-1e6, -1e6, 2e6, 2e6)
 const FOOT := -930.0
 const STEP := 16.0

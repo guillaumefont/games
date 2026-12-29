@@ -1,6 +1,6 @@
 class_name Mountain
 extends RefCounted
-## The whole mountain: a 3 x 4 km tile you can ride anywhere, 1400 m from the summit to the village,
+## The whole mountain: a 4 x 4 km tile you can ride anywhere, 1100 m from the summit to the village,
 ## drawn by hand in `tools/mountain/plan.py` and worked on by water, wind
 ## and snow in `tools/mountain/bake.py`; this class reads what came out (`assets/mountain/`).
 
@@ -189,10 +189,13 @@ func block(x: float, z: float, r: float) -> void:
 
 ## Is there anything on this side of a place that a net should keep people from? Nets stand nowhere else (Guillaume,
 ## 2026-12-29: "nets should not go everywhere. Only when there is a precipice or danger"): a drop too steep to ride
-## within 26 m, or bare rock within 12.
+## within 26 m, bare rock within 12, or crevasses within 24.
 func danger(p: Vector2, out: Vector2) -> bool:
 	for far: float in [4.0, 8.0, 12.0]:
 		if ground(p.x + out.x * far, p.y + out.y * far).r > 0.5:
+			return true
+	for far: float in [12.0, 18.0, 24.0]:
+		if ground(p.x + out.x * far, p.y + out.y * far).a > 0.3 and _area_at(p + out * far) != null and _area_at(p + out * far).kind == "ice":
 			return true
 	var from := height(p.x, p.y)
 	for far: float in [6.0, 12.0, 18.0, 26.0]:

@@ -20,6 +20,7 @@ class Lift:
 	var length := 0.0
 	var across := Vector3.RIGHT
 	var drag := false                 # towed over the snow, not carried
+	var cabin := false                # a télécabine
 	var gone := 0.0                   # m the cable has run
 	var pace := PACE                  # and how fast it goes: `Roam` slows it to get on and off
 	var peopled := true
@@ -31,13 +32,21 @@ class Lift:
 		return 1.7 if drag else 2.6
 
 	func gap() -> float:
-		return 15.0 if drag else GAP
+		return 15.0 if drag else (GAP * 2.0 if cabin else GAP)
+
+	## Its name as people say it.
+	func title() -> String:
+		if not cabin:
+			return name
+		return "Télécabine " + ("de la " + name.substr(3) if name.begins_with("La ") else "des " + name.substr(4))
 
 	func way() -> Vector3:
 		return Vector3(top.x - bottom.x, 0, top.z - bottom.z).normalized()
 
 	## Who sits on the chair (or holds the bar) that is `n` gaps ahead of the cable's mark: which of Crowd's, or -1.
 	func taken(n: int) -> int:
+		if cabin:                     # nobody can see in
+			return -1
 		var k := posmod(n, 6 if drag else 9)
 		return (k - 1) / 2 if k % 2 == 1 and k < 8 else -1
 
@@ -66,8 +75,8 @@ func setup(m: Mountain) -> void:
 	for l in m.info.lifts:
 		_lift(l, chair)
 	_lips()
-	_village(mountain.info.village, 5, 44, -1722.0, true)
-	_village(mountain.info.hamlet, 9, 24, -1712.0, false)
+	_village(mountain.info.village, 5, 44, mountain.info.village[1] - 22.0, true)
+	_village(mountain.info.hamlet, 9, 24, mountain.info.hamlet[1] + 26.0, false)
 	_hamlet()
 	_queues()
 
@@ -95,6 +104,7 @@ func _lift(d: Dictionary, chair: Mesh) -> void:
 	var l := Lift.new()
 	l.name = d.name
 	l.drag = d.has("drag")
+	l.cabin = d.has("cabin")
 	var high := 10.5 if not l.drag else 6.2
 	var head := 3.3 if not l.drag else 4.6             # low enough at both ends to sit down on
 	var most := 13 if not l.drag else 6
@@ -152,8 +162,8 @@ func _lift(d: Dictionary, chair: Mesh) -> void:
 		l.far.append(l.far[-1] + l.line[i].distance_to(l.line[i - 1]))
 	l.length = l.far[-1]
 	_cable(l)
-	_station(l.bottom, l.across, true, l.drag, l.name)
-	_station(l.top, l.across, false, l.drag, l.name)
+	_station(l.bottom, l.across, true, l.drag, l.title())
+	_station(l.top, l.across, false, l.drag, l.title())
 	var up := func(d: float) -> Vector3: return l.at(d) + l.across * l.wide()
 	var back := func(d: float) -> Vector3: return l.at(l.length - d) - l.across * l.wide()
 	var gap := l.gap()
@@ -167,6 +177,10 @@ func _lift(d: Dictionary, chair: Mesh) -> void:
 			_going(l, _bar(true), up, (k * 2.0 + 1.0) * gap, gap, 6)
 		for k in 3:
 			_going(l, Crowd.person(k, true), snow, (k * 2.0 + 1.0) * gap, gap, 6)
+	elif l.cabin:
+		for way: Callable in [up, back]:
+			_going(l, _cabin(), way, 0.0, gap, 1, 160.0, 0.0, 260.0)
+			_going(l, _plain_cabin(), way, 0.0, gap, 1, 480.0, 260.0, 3000.0)
 	else:
 		_going(l, chair, up, 0.0, gap, 1, 160.0, 0.0, PLAIN)
 		_going(l, _plain_chair(), up, 0.0, gap, 1, 480.0, PLAIN, 2600.0)
@@ -247,6 +261,75 @@ static func _chair() -> ArrayMesh:
 		var x := (i - 1.5) * 0.52
 		box(st, Vector3(x, -2.71, 0.12), Vector3(0.48, 0.11, 0.55), seat)
 		box(st, Vector3(x, -2.33, -0.18), Vector3(0.48, 0.64, 0.09), seat)
+	return st.commit()
+
+
+const POD := Color("d8402f")
+
+## A cabin for eight hanging from (0, 0, 0), looking along +z: a rounded pod of dark glass over a red belly, skis in the rack
+## on its door (Guillaume, 2026-12-29: "télécabines"). The glass is the stations': it shines, and nobody sees in.
+static func _cabin() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var steel := Color("aeb8c0")
+	box(st, Vector3(0, -0.06, 0), Vector3(0.22, 0.28, 0.80), Color("6c7882"))
+	box(st, Vector3(0, -0.45, 0), Vector3(0.13, 0.72, 0.16), steel)
+	box(st, Vector3(0, -0.82, 0), Vector3(1.3, 0.09, 0.16), steel)
+	const GLASS := Color(0.055, 0.08, 0.105, 0.0)
+	# rings from the roof down: height, half its width, half its length, what lies under it
+	var rings := [[-0.84, 0.50, 0.55, Color("c9d0d6")], [-0.93, 0.84, 0.96, Color("c9d0d6")], [-1.04, 0.97, 1.12, GLASS], [-1.55, 1.05, 1.22, GLASS], [-2.05, 1.08, 1.26, Color("e9edf0")],
+		[-2.12, 1.08, 1.26, POD], [-2.62, 1.02, 1.18, POD], [-2.84, 0.86, 1.00, Color("2a3037")], [-2.90, 0.70, 0.84, Color("2a3037")]]
+	const ROUND := 5                       # points to a corner
+	var ring := func(r: Array) -> Array:
+		var out := []
+		for q in 4:
+			var c := Vector2([1, -1, -1, 1][q], [1, 1, -1, -1][q])
+			for k in ROUND:
+				var a := PI * 0.5 * (q + float(k) / (ROUND - 1))
+				var soft: float = 0.34
+				out.append(Vector3(c.x * (r[1] - soft) + cos(a) * soft, r[0], c.y * (r[2] - soft) + sin(a) * soft))
+		return out
+	for i in rings.size() - 1:
+		var a: Array = ring.call(rings[i])
+		var b: Array = ring.call(rings[i + 1])
+		var lean: float = (rings[i + 1][1] - rings[i][1]) / maxf(rings[i][0] - rings[i + 1][0], 0.01)
+		for k in a.size():
+			var n := (k + 1) % a.size()
+			var c: Color = rings[i][3]
+			var corner := k % ROUND != ROUND - 1
+			if c.a < 0.5 and corner and k % ROUND in [1, 2]:
+				c = Color("30363d")            # the posts between its panes
+			for v: Array in [[a, k], [b, n], [a, n], [a, k], [b, k], [b, n]]:
+				var p: Vector3 = v[0][v[1]]
+				var turn := int(v[1])
+				var angle := PI * 0.5 * (turn / ROUND + float(turn % ROUND) / (ROUND - 1))
+				var out := Vector3(cos(angle), lean, sin(angle)).normalized()
+				st.set_color(c)
+				st.set_normal(out)
+				st.add_vertex(p)
+	for r: Array in [rings[0], rings[-1]]:       # its roof and its floor
+		var up: bool = r == rings[0]
+		var a: Array = ring.call(r)
+		for k in range(1, a.size() - 1):
+			for v: int in ([0, k, k + 1] if up else [0, k + 1, k]):
+				st.set_color(r[3])
+				st.set_normal(Vector3.UP if up else Vector3.DOWN)
+				st.add_vertex(a[v])
+	for s: float in [-1.0, 1.0]:           # the rack, and what is in it
+		box(st, Vector3(s * 1.13, -2.45, 0), Vector3(0.10, 0.34, 1.1), Color("30363d"))
+		for k in 3:
+			box(st, Vector3(s * 1.17, -1.92, -0.34 + 0.3 * k), Vector3(0.05, 1.45, 0.11), [Color("2f74c8"), Color("f0b02e"), Color("3aa38c")][k])
+	return st.commit()
+
+
+## The same from further off.
+static func _plain_cabin() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	box(st, Vector3(0, -0.4, 0), Vector3(0.14, 0.9, 0.14), Color("aeb8c0"))
+	box(st, Vector3(0, -0.92, 0), Vector3(1.8, 0.16, 2.1), Color("c9d0d6"))
+	box(st, Vector3(0, -1.54, 0), Vector3(2.1, 1.08, 2.45), Color("26333f"))
+	box(st, Vector3(0, -2.48, 0), Vector3(2.1, 0.80, 2.45), POD)
 	return st.commit()
 
 
@@ -465,6 +548,14 @@ void fragment() {
 	ROUGHNESS = 0.8;
 	SPECULAR = 0.2;
 	EMISSION = COLOR.rgb * vec3(0.05, 0.055, 0.07);
+	if (COLOR.a < 0.5) {                 // a cabin's glass: the sky in it, and the snow
+		vec3 r = (INV_VIEW_MATRIX * vec4(reflect(-VIEW, NORMAL), 0.0)).xyz;
+		vec3 c = mix(vec3(0.50, 0.62, 0.78), vec3(0.12, 0.27, 0.55), smoothstep(0.02, 0.7, r.y));
+		c = mix(c, vec3(0.55, 0.62, 0.72), smoothstep(0.02, -0.15, r.y));
+		float glance = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+		EMISSION = COLOR.rgb + c * (0.14 + 0.5 * glance * glance);
+		ALBEDO = vec3(0.0);
+	}
 }
 """
 static var _going_shader: Shader
@@ -768,7 +859,7 @@ func _village(v: Array, dice: int, most: int, edge: float, church: bool) -> void
 	var woods := [Color("7a4a2b"), Color("8d5a35"), Color("5f3b26"), Color("9a6a42")]
 	for i in 900:
 		var a := rng.randf_range(0.0, TAU)
-		var p: Vector2 = mid + Vector2(cos(a) * 1.75, sin(a)) * v[2] * sqrt(rng.randf()) + Vector2(0, -25)
+		var p: Vector2 = mid + Vector2(cos(a) * 1.35, sin(a)) * v[2] * sqrt(rng.randf()) + Vector2(0, -25)
 		var clear := absf(p.x - mid.x) > 26.0                       # the street up to the lifts
 		clear = clear and p.y < edge and mountain.ground(p.x, p.y).b < 0.1
 		for l in lifts:

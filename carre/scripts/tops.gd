@@ -5,11 +5,11 @@ extends Node3D
 ## sur une table de pique-nique, tu peux avoir un bar, tu peux avoir rien du tout").
 
 const THERE := {"Télésiège du Village": "bar", "Le Sommet": "picnic", "Les Chalets": "bar", "Les Lames": "picnic", "La Dent Blanche": "picnic", "Les Praz": "bar"}
-const PLACES := {"Télésiège du Village": "L'Épaule", "Téléski du Parc": "Snowpark"}
+const PLACES := {"Télésiège du Village": "L'Épaule", "Téléski du Parc": "Snowpark", "Téléski du Cross": "Le Cross", "Téléski du Tremplin": "Big Air"}
 const WOOD := Color("8a5733")
 const PLANK := Color("b98a5c")
-const LINKS := [["Snowpark", 72, -29, 120, -34, "gold"], ["Snowpark", 307, -66, 304, -84, "gold"],
-		["Le Passage", 1346, -238, 1400, -248, "blue"]]      # through the col to the east valley
+const LINKS := [["Big Air", -1141, 543, -1136, 430, "gold"], ["Le Cross", -966, -218, -985, -290, "red"], ["Big Air", -1118, 240, -1092, 222, "gold"],
+		["Snowpark", 285, -979, 262, -981, "gold"], ["La Ligne", 284, -1003, 262, -1015, "gold"]]
 
 var mountain: Mountain
 var posts := []                       # [name, colour, place]: what leaves from where
@@ -21,7 +21,7 @@ func setup(m: Mountain, resort: Resort, races: Array[Challenges.One]) -> void:
 	wood.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for p: Dictionary in m.info.pistes:
 		var line: Array = p.line
-		var f := flat_at(Vector2(line[0][0], line[0][1]), 8.0)
+		var f := flat_at(Vector2(line[0][0], line[0][1]), 26.0)
 		if f.is_empty():
 			continue
 		var i := 1

@@ -51,8 +51,15 @@ func _challenges() -> void:
 				ro.drop(back, atan2(c.way.x, -c.way.y), 3.0)
 				var way := [[back.x, back.y]]
 				if c.kind == Challenges.GATES:           # from gate to gate; swing does nothing much here
-					for q in c.gates:
-						way.append([q[0], q[1]])
+					for q in c.line:                        # down the run to the first one, then a little round the outside of each
+						if q.distance_to(Vector2(c.gates[0][0], c.gates[0][1])) < 20.0:
+							break
+						way.append([q.x, q.y])
+					for i in c.gates.size():
+						var at := Vector2(c.gates[i][0], c.gates[i][1])
+						if i > 0 and i < c.gates.size() - 1:
+							at += (at - (Vector2(c.gates[i - 1][0], c.gates[i - 1][1]) + Vector2(c.gates[i + 1][0], c.gates[i + 1][1])) / 2.0).limit_length(6.0) * 0.3
+						way.append([at.x, at.y])
 					way.append([c.line[-1].x, c.line[-1].y])
 				else:
 					var past := []                        # round the clumps in the middle of the run

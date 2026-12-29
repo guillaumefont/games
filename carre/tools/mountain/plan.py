@@ -1,207 +1,266 @@
-"""The mountain as drawn by hand. Metres; x right, y up, z towards the top; (0, 0, 0) is just under the shoulder.
+"""The mountain as drawn by hand. Metres; x right, y up, z towards the top.
 
 Lines are lists of (x, z, y). `bake.py` stretches a surface over them, lets water and wind work
 on it, then lays the snow and what people built.
+
+The shape (Guillaume, 2026-12-29: "more like a real mountain, not laid out flat one slope along the other. Either a cirque,
+around a mount, probably a bit of both"): a cirque with the village in the middle of its floor, and runs coming down to it from
+the west, the north and the east; and in the east a peak by itself, the Dent Blanche, with runs down every side of it: to
+the village, to the lake behind it in the north, and round its far side to Les Praz.
 """
+import math
 
 # the playable tile
 X0, Z0 = -1536, -2300
 CELL = 2.0
 NX, NZ = 2048, 2048            # to x 2560, z 1796 (the shadows at 1 m make a picture of 4096 x 4096: no phone takes a larger one for sure)
 
-SUMMIT = (-170, 1475, 770)
+SUMMIT = (-380, 1215, 770)
+VILLAGE = (-330, -800, 190)        # x, z, radius of the flat ground
+HAMLET = (1990, -1900, 110)        # Les Praz, at the south-eastern foot of the peak
+LAKE = (1905, 905, 74, 56, 98.0)  # frozen lake: x, z, radius x, radius z, level
 
-# A horseshoe open towards the village (Guillaume, 2026-12-28: "fanned out like a real ski station", not everything in
-# parallel): two arms and the crest between them, ribs coming down off it like the sticks of a fan, a hollow between
-# each two of them for the runs, and all the hollows meeting at the bottom.
-RIDGES = [
-	# the crest, from the end of the west arm over the summit and the needle to the end of the east arm
-	[(-1450, -1700, -330), (-1430, -1200, -120), (-1420, -700, 130), (-1385, -200, 278), (-1250, 350, 420), (-1000, 890, 548), (-620, 1260, 665), (-170, 1475, 770),
-		(300, 1370, 650), (700, 1220, 715), (1075, 860, 580), (1300, 330, 450), (1385, -60, 345), (1402, -246, 281), (1420, -420, 262), (1430, -750, 120), (1430, -1250, -130), (1450, -1700, -340)],
-	# the central spur, with a col in it for the traverse, down to the shoulder
-	[(-170, 1475, 770), (-190, 1050, 545), (-170, 740, 345), (-140, 590, 252), (-110, 380, 215), (-60, 150, 150), (-50, -10, 116)],
-	# either side of the red wood
-	[(-95, -20, 116), (-150, -300, 20), (-175, -600, -108), (-160, -900, -240), (-125, -1200, -380), (-65, -1450, -512)],
-	[(100, -50, 112), (185, -300, 20), (205, -600, -108), (190, -900, -248), (150, -1200, -390), (75, -1450, -515)],
-	# either side of the goulet
-	[(-1000, 890, 548), (-910, 560, 400), (-830, 250, 270), (-710, -50, 120), (-660, -400, -30), (-620, -700, -160), (-560, -1000, -300), (-450, -1250, -425)],
-	[(-745, 985, 560), (-640, 720, 420), (-560, 400, 270), (-505, 130, 130)],
-	# either side of the couloir
-	[(560, 1265, 680), (450, 920, 505), (400, 600, 330), (385, 330, 180)],
-	[(800, 1130, 670), (680, 800, 500), (610, 470, 320), (545, 170, 140)],
-	# between Combe Noire and the lake, and down between the woods
-	[(1075, 860, 580), (985, 600, 440), (870, 300, 300), (780, 0, 170), (700, -430, 0), (660, -750, -130), (560, -1000, -270), (430, -1230, -400)],
-	# the east valley (Guillaume, 2026-12-29: "agrandis la carte"): its crest from the needle over the Dent Blanche, the
-	# highest of all, and down its far side; and two ribs under the peak, with a plateau half way down
-	[(700, 1220, 715), (860, 1330, 700), (1050, 1440, 760), (1400, 1560, 880), (1745, 1500, 985), (2060, 1330, 890), (2290, 960, 740), (2400, 480, 600), (2425, -50, 440), (2430, -600, 240), (2425, -1150, 0), (2440, -1700, -320)],
-	[(1745, 1500, 985), (1712, 1180, 770), (1690, 850, 580), (1690, 500, 420), (1725, 200, 290), (1785, -40, 185)],
-	[(1880, 1430, 940), (1990, 1100, 760), (2015, 800, 590), (2010, 480, 420), (1985, 180, 270), (1950, -60, 165)],
-	[(1862, -560, 50), (1822, -800, -40), (1808, -1000, -150), (1835, -1250, -300), (1880, -1500, -470)],
-	[(1640, -500, 62), (1622, -800, -20), (1612, -1000, -130), (1655, -1240, -285), (1765, -1480, -445)],
-	[(1960, -560, 50), (2050, -800, -40), (2095, -1000, -150), (2060, -1250, -300), (1990, -1500, -470)],
-	# behind and around: the next mountains
-	[(-170, 1475, 770), (-400, 2300, 600), (-900, 3200, 900), (-1500, 4200, 1300)],
-	[(1745, 1500, 985), (2150, 2250, 800), (2900, 2900, 1250), (4200, 3300, 900)],
-	[(-1000, 890, 548), (-2400, 1500, 780), (-3800, 1700, 1150), (-5200, 1200, 800)],
-	[(-6000, -4200, 500), (-4300, -4600, 850), (-2600, -5000, 520), (-900, -5300, 900), (700, -5000, 620), (2300, -5200, 1050), (4400, -4500, 700), (6000, -4300, 900)],
-	[(-900, -5300, 900), (-700, -4300, 250), (-600, -3700, -250)],
-	[(2300, -5200, 1050), (1900, -4300, 380), (1500, -3700, -150)],
-	[(-4300, -4600, 850), (-3600, -3800, 200)],
-	[(4200, 3300, 900), (4600, 1200, 1000), (4300, -800, 750), (4700, -2600, 700)],
-	[(4300, -800, 750), (3750, -1200, 200)],
-	[(-5200, 1200, 800), (-5000, -800, 950), (-5300, -2600, 600)],
-	[(-5000, -800, 950), (-3700, -1000, 260)],
-]
 
-VALLEYS = [
-	# the great bowl, and the stream under it
-	[(-440, 1120, 500), (-410, 820, 320), (-360, 520, 185), (-400, 200, 85), (-500, -150, 6), (-485, -400, -88), (-420, -650, -190), (-380, -900, -290), (-280, -1150, -390), (-200, -1400, -495), (-100, -1640, -588)],
-	# the goulet
-	[(-920, 800, 475), (-790, 500, 325), (-690, 230, 195), (-590, 0, 75), (-500, -150, 6)],
-	# the wild combe under the ledge
-	[(-1070, 660, 425), (-1060, 320, 240), (-1040, -100, 60), (-1000, -400, -60), (-950, -700, -180), (-820, -950, -290), (-620, -1200, -400), (-400, -1420, -500), (-150, -1640, -588)],
-	# the glacier
-	[(200, 1270, 590), (280, 1000, 435), (240, 680, 280), (250, 380, 155), (370, 70, 55), (460, -120, 15), (500, -400, -105), (480, -650, -210), (420, -850, -295), (330, -1080, -390), (240, -1350, -495), (120, -1640, -588)],
-	# the couloir
-	[(672, 1130, 642), (645, 1050, 588), (605, 940, 495), (565, 830, 400), (510, 530, 235), (470, 220, 95), (460, -120, 15)],
-	# combe noire
-	[(960, 760, 470), (840, 480, 295), (715, 230, 160), (580, 0, 48), (460, -120, 15)],
-	# the lake in its hollow, and the valley under it
-	[(1110, 660, 385), (1040, 430, 260), (960, 230, 205), (985, 90, 175), (990, -100, 75), (960, -350, -30), (910, -650, -150), (890, -900, -255), (760, -1060, -325), (580, -1230, -405), (380, -1430, -500), (140, -1640, -588)],
-	# the red wood's hollow
-	[(10, -100, 88), (10, -300, 0), (30, -600, -135), (10, -900, -270), (30, -1200, -405), (5, -1450, -530), (0, -1640, -590)],
-	# the cirque under the crest, and the three hollows of the east valley, down to the plateau
-	[(1180, 1080, 640), (1330, 900, 560), (1450, 700, 440), (1520, 480, 335), (1580, 250, 245), (1670, -50, 140), (1790, -330, 64)],
-	[(1682, 1410, 885), (1655, 1320, 832), (1590, 1100, 665), (1555, 880, 520), (1560, 640, 405), (1580, 250, 245)],
-	[(1810, 1310, 800), (1850, 1000, 600), (1855, 650, 415), (1850, 300, 250), (1862, -50, 130), (1880, -330, 63)],
-	[(2070, 1130, 690), (2180, 800, 500), (2210, 450, 340), (2140, 100, 200), (2040, -180, 115), (1970, -360, 64)],
-	# and from there to its houses
-	[(1820, -500, 50), (1745, -720, -60), (1715, -960, -180), (1748, -1200, -320), (1820, -1460, -475), (1900, -1640, -580)],
-	[(1475, -330, 212), (1530, -560, 88), (1518, -800, -45), (1545, -1050, -195), (1610, -1300, -345), (1745, -1520, -500), (1880, -1650, -585)],
-	[(1905, -500, 50), (1932, -760, -80), (1915, -1050, -230), (1930, -1350, -410), (1950, -1640, -583)],
-	[(1990, -490, 50), (2150, -710, -60), (2262, -960, -180), (2200, -1210, -320), (2070, -1460, -475), (2000, -1640, -582)],
-	# the main valley, running west to east past the village
-	[(-6200, -2700, -420), (-3600, -2600, -520), (-1900, -2300, -585), (-900, -2050, -606), (-200, -1960, -613), (500, -2000, -619), (1400, -2060, -624), (2200, -2060, -632), (3300, -2500, -660), (6200, -2500, -720)],
-	[(-3300, 200, 0), (-2700, -900, -260), (-2400, -2100, -560)],
-	[(3300, 1200, 250), (3200, -200, -80), (3050, -1500, -430), (2950, -2300, -652)],
-	[(-1800, 2300, 250), (-3200, 2900, 100), (-5800, 3800, 0)],
-	[(700, 3200, 150), (900, 4400, 0), (1000, 5900, -100)],
-]
+def _round(a, far=172.0):
+	"""A place at the edge of the village, `a` degrees round from north, east +: runs and lifts come in all the way round."""
+	return (round(VILLAGE[0] + math.sin(math.radians(a)) * far * 1.08, 1), round(VILLAGE[1] + math.cos(math.radians(a)) * far, 1))
 
-# frozen lake: x, z, radius x, radius z, level
-LAKE = (950, 235, 78, 58, 205.0)
 
-# flat groomed ground where lifts start and end: centre line (x, z, y; None: as high as the hill is there), half width.
-# You ski in to a lift and come off it onto a place with a view, and the runs leave from its edge.
-FLATS = [
-	([(-36, -14, 110.4), (20, -24, 111.0), (55, -26, 110.2)], 21),          # the shoulder: Village's top, Le Sommet
-	([(-58, -34, 109.7), (-110, -26, 106.6), (-168, -14, 102.8)], 13),       # and the way down off it to La Passerelle
-	([(-222, 1440, 745.0), (-130, 1430, 742.0)], 19),                        # the summit
-	([(-985, 850, 522.0), (-945, 836, 520.0)], 17),                          # Le Col's top
-	([(-530, -148, 6.5), (-476, -160, 5.0)], 18),                            # its foot
-	([(-1322, -186, 236.0), (-1284, -196, 234.0)], 17),                      # Le Belvédère's top, the end of the ledge
-	([(664, 1172, 664.0), (700, 1160, 662.0)], 17),                          # L'Aiguille's top
-	([(1032, 812, 548.0), (1072, 802, 546.0)], 17),                          # Les Lames' top
-	([(424, -120, 14.5), (512, -128, 13.0)], 19),                              # the foot of both
-	([(1296, -246, 278.0), (1336, -252, 280.0)], 17),                        # Les Chalets' top
-	([(1728, 1490, 962.0), (1778, 1478, 960.0)], 19),                        # the Dent Blanche
-	([(1834, -418, 62.0), (1960, -430, 59.0)], 21),                          # the plateau of Les Praz, half way down the east valley
-	([(346, -50, 41.6), (306, -62, 41.0), (304, -77, 39.4)], 11),                              # over the snowpark
-	([(346, -622, None), (302, -620, None)], 13),                            # and under it
-]
+def _sway(way, wide, leg=100.0, first=1):
+	"""A run's middle line made to swing across the hill, leg after leg, `wide` m to either side."""
+	d = [0.0]
+	for a, b in zip(way, way[1:]):
+		d.append(d[-1] + math.hypot(b[0] - a[0], b[1] - a[1]))
+	n = max(int(d[-1] / leg), 2)
+	out = [tuple(way[0][:2])]
+	for k in range(1, n):
+		s = d[-1] * k / n
+		i = max(j for j in range(len(d) - 1) if d[j] <= s)
+		t = (s - d[i]) / (d[i + 1] - d[i])
+		x, z = [way[i][c] + (way[i + 1][c] - way[i][c]) * t for c in (0, 1)]
+		# across: from a while before to a while after
+		a, b = [_at(way, d, min(max(s + o, 0), d[-1])) for o in (-90, 90)]
+		l = math.hypot(b[0] - a[0], b[1] - a[1])
+		w = wide * first * (-1) ** k * min(1.0, k / 1.5, (n - k) / 1.5)
+		out.append((round(x + (b[1] - a[1]) / l * w, 1), round(z - (b[0] - a[0]) / l * w, 1)))
+	return out + [tuple(way[-1][:2])]
 
-# groomed ways between two places, no run of their own: line (x, z, y; None: as the hill), half width
-LINKS = [
-	([(1336, -252, 280.0), (1372, -250, 280.6), (1408, -250, 279.0)], 12),   # through the col to the east valley
-	([(66, -28, 109.8), (190, -40, 96.0), (310, -58, 41.2)], 9),             # from the shoulder to the snowpark
-]
 
-# groomed runs: name, colour, half width, centre line (heights come from the snow itself, smoothed), what is
-# built on it. Later ones fit themselves to earlier ones where they cross. No moguls and no ripples on any of
-# them (Guillaume, 2026-12-27): smooth snow, and kickers to fly off. And none of them goes straight down
-# (Guillaume, 2026-12-28): "what makes a slope interesting is the bends", crossing the flank of the hill, and the
-# trees. `bake.courses` keeps the way each line goes but pulls it nearly straight
-# down the hill and gives it quick bends round things that stand in it. Never draw one along a crest or a rib: a
-# flank or a hollow (Guillaume, same day). A point with a third number is a corner, rounded to that radius (m): the hairpins of the black runs, too tight
-# to take at full speed. So every line here swings across the hill, leg after leg, and `bake.py` keeps to it.
+def _at(way, d, s):
+	i = max(j for j in range(len(d) - 1) if d[j] <= s)
+	t = (s - d[i]) / (d[i + 1] - d[i])
+	return [way[i][c] + (way[i + 1][c] - way[i][c]) * t for c in (0, 1)]
+
+
+def _curve(p, n=6):
+	"""Rounded through its points."""
+	q = [tuple(2 * a - b for a, b in zip(p[0], p[1]))] + [tuple(a) for a in p] + [tuple(2 * a - b for a, b in zip(p[-1], p[-2]))]
+	out = []
+	for k in range(1, len(q) - 2):
+		for i in range(n):
+			t = i / n
+			out.append(tuple(0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - e) * t * t + (3 * b - a - 3 * c + e) * t ** 3) for a, b, c, e in zip(*q[k - 1:k + 3])))
+	return out + [tuple(p[-1])]
+
+
+# where lifts end and runs begin
+S = (-380, 1190)               # Le Sommet, at the head of the cirque
+K = (-1150, 560)               # Le Col, in its north-west
+W = (-1395, -690)              # Le Belvédère, on its west wall
+A = (430, 1050)                # L'Aiguille, in its north-east
+P_ = (1270, -40)               # the Dent Blanche
+J = (900, -1130)               # Les Chalets, on the peak's south-west shoulder
+M = (-640, 170)                # L'Épaule, half way up the cirque
+B = (1600, 1110)               # the lake
+V, H = VILLAGE, HAMLET
+HIGH = {"S": 745.0, "K": 505.0, "W": 120.0, "A": 600.0, "P": 760.0, "J": 215.0, "M": 70.0, "V": -380.0, "B": 110.0, "H": -430.0}
+
+# groomed runs: name, colour, half width, what is built on it, its middle line drawn by hand, how far it swings to either
+# side, and the heights it goes from and to. The hollow it lies in is made along it (`VALLEYS`), and a rib between it and
+# its neighbour (`RIBS`): never along a crest (Guillaume, 2026-12-28). `bake.courses` then pulls it nearly straight down the hill
+# and gives it quick bends round things that stand in it. No moguls and no ripples (Guillaume, 2026-12-27).
 #   kickers: one now and then, narrower than the run      jumps: tabletops, one after another
 #   slalom, giant: smooth, with gates                     walls: as steep as it gets wherever it points down the hill
 #   pitches: ledge, jump, steep pitch                       path: an even grade, dug out
 #   ledge: cut into a flank, a wall of snow above it and a precipice below          pipe: a U, its sides to ride up
 #   woods: parts round clumps of trees and meets again      stream: over a frozen brook and its falls
 #   hamlet: between chalets, with roofs to jump off
-PISTES = [
-	("L'Arête", "red", 9, [(-222, 1440), (-300, 1375), (-370, 1300), (-480, 1262), (-560, 1190), (-660, 1150), (-730, 1060), (-800, 990), (-880, 910), (-958, 842)], "ledge"),
-	("La Corniche", "blue", 10, [(-985, 850), (-1060, 780), (-1080, 690), (-1150, 610), (-1160, 510), (-1215, 420), (-1205, 310), (-1260, 220), (-1255, 110), (-1310, 10), (-1300, -90), (-1310, -186)], "ledge"),
-	("Le Grand Bol", "red", 9, [(-190, 1438), (-260, 1340), (-330, 1240), (-440, 1170), (-510, 1080), (-450, 990), (-350, 920), (-330, 830), (-420, 750), (-430, 660), (-340, 580), (-320, 490), (-410, 400), (-420, 310), (-370, 210), (-420, 110), (-470, 10), (-455, -80), (-490, -156)], "pitches"),
-	("Le Goulet", "red", 11, [(-958, 842), (-900, 770), (-890, 680), (-810, 610), (-840, 510), (-740, 440), (-760, 340), (-680, 270), (-700, 170), (-610, 110), (-620, 10), (-530, -50), (-515, -150)], "pipe"),
-	("Le Glacier", "blue", 11, [(-134, 1430), (-20, 1390), (120, 1330), (250, 1260), (330, 1160), (270, 1060), (230, 960), (310, 870), (300, 770), (210, 690), (200, 590), (290, 500), (290, 400), (220, 310), (270, 200), (370, 120), (370, 20), (430, -60), (446, -122)], "jumps"),
-	("La Traverse", "blue", 9, [(-352, 700), (-270, 655), (-170, 615), (-60, 575), (60, 530), (160, 500), (262, 455)], "path"),
-	("Les Lacets", "blue", 13, [(-140, 1432), (-60, 1370), (20, 1290), (90, 1220), (30, 1140), (-60, 1080), (-70, 1000), (30, 940), (120, 870), (90, 780), (-10, 720), (-40, 640), (40, 570), (110, 490), (70, 400), (-10, 340), (-10, 250), (70, 180), (60, 80), (30, -20)], "giant"),
-	("Le Couloir", "black", 8, [(676, 1168), (640, 1080), (650, 990), (560, 900), (590, 800), (510, 700), (555, 590), (480, 490), (525, 380), (450, 280), (500, 170), (440, 70), (490, -30), (464, -122)], "walls"),
-	("Combe Noire", "black", 8, [(1050, 808), (970, 750), (960, 660), (850, 600), (870, 490), (760, 430), (790, 320), (680, 260), (710, 160), (590, 100), (610, 0), (520, -50), (494, -126)], "walls"),
-	("Le Vallon du Lac", "blue", 11, [(1062, 804), (1140, 730), (1110, 630), (1170, 530), (1110, 420), (1140, 310), (1080, 200), (1110, 90), (1020, 0), (1050, -110), (960, -210), (1000, -320), (910, -430), (950, -540), (870, -640), (920, -760), (880, -870), (900, -985)], "kickers"),
-	("Le Hameau", "red", 10, [(1310, -248), (1230, -330), (1260, -430), (1170, -510), (1190, -620), (1090, -700), (1100, -800), (990, -870), (940, -960), (830, -1000), (780, -1100), (660, -1130), (610, -1230), (490, -1270), (430, -1380), (320, -1420), (250, -1530), (150, -1580), (130, -1684)], "hamlet"),
-	("La Forêt Blanche", "blue", 11, [(-1300, -190), (-1220, -270), (-1230, -370), (-1130, -440), (-1130, -550), (-1030, -620), (-1040, -730), (-930, -800), (-920, -910), (-800, -960), (-760, -1070), (-640, -1100), (-580, -1210), (-460, -1240), (-410, -1350), (-300, -1400), (-250, -1510), (-150, -1570), (-134, -1684)], "woods"),
-	("Le Ruisseau", "blue", 11, [(-500, -156), (-540, -260), (-460, -350), (-500, -450), (-420, -530), (-450, -640), (-370, -720), (-420, -820), (-340, -910), (-360, -1010), (-270, -1080), (-280, -1190), (-190, -1270), (-220, -1370), (-130, -1450), (-140, -1560), (-90, -1684)], "stream"),
-	("Le Bois Roux", "red", 8, [(30, -24), (50, -110), (-30, -200), (50, -300), (-30, -390), (70, -480), (-10, -580), (70, -680), (-30, -780), (50, -880), (-30, -980), (60, -1080), (-10, -1180), (60, -1280), (-30, -1380), (30, -1480), (-20, -1580), (0, -1684)], "pitches"),
-	("Les Tables", "blue", 11, [(480, -126), (540, -220), (460, -310), (530, -410), (450, -500), (520, -600), (430, -690), (450, -800), (350, -880), (370, -990), (270, -1070), (300, -1180), (210, -1270), (230, -1380), (130, -1470), (130, -1580), (92, -1682)], "jumps"),
-	# the east valley
-	("Le Grand Blanc", "blue", 13, [(1728, 1490), (1684, 1420), (1642, 1320), (1668, 1220), (1580, 1130), (1530, 1020), (1600, 930), (1560, 830), (1490, 740), (1560, 640), (1600, 540), (1530, 440), (1540, 340), (1620, 250), (1610, 150), (1680, 60), (1670, -50), (1740, -140), (1760, -250), (1826, -330), (1846, -414)], "jumps"),
-	("La Dent", "black", 8, [(1760, 1484), (1800, 1390), (1850, 1290), (1810, 1190), (1880, 1090), (1830, 990), (1885, 890), (1825, 790), (1890, 690), (1830, 590), (1880, 490), (1825, 390), (1880, 290), (1830, 190), (1885, 90), (1840, -10), (1890, -110), (1850, -210), (1895, -310), (1890, -420)], "walls"),
-	("Les Séracs", "red", 10, [(1776, 1478), (1870, 1400), (1960, 1330), (2040, 1240), (2060, 1130), (2140, 1040), (2120, 930), (2200, 840), (2160, 730), (2235, 640), (2180, 540), (2230, 440), (2150, 350), (2180, 240), (2100, 160), (2130, 50), (2050, -40), (2070, -150), (1995, -240), (2000, -340), (1950, -424)], "pitches"),
-	("La Haute Route", "red", 9, [(1730, 1492), (1640, 1470), (1540, 1440), (1450, 1370), (1380, 1280), (1290, 1220), (1240, 1130), (1200, 1040), (1170, 950), (1130, 870), (1072, 806)], "ledge"),
-	("Le Passage", "blue", 11, [(1404, -248), (1470, -330), (1455, -430), (1545, -520), (1500, -620), (1560, -710), (1485, -800), (1560, -900), (1505, -1000), (1590, -1090), (1560, -1190), (1650, -1270), (1650, -1370), (1750, -1440), (1780, -1540), (1870, -1600), (1890, -1684)], "kickers"),
-	("Le Sous-Bois", "blue", 11, [(1862, -434), (1812, -520), (1745, -600), (1770, -700), (1700, -780), (1755, -880), (1685, -960), (1755, -1050), (1715, -1160), (1785, -1240), (1760, -1340), (1840, -1420), (1830, -1530), (1905, -1600), (1922, -1684)], "woods"),
-	("Le Schuss", "red", 13, [(1912, -424), (1900, -530), (1950, -620), (1900, -730), (1960, -830), (1890, -930), (1950, -1030), (1890, -1130), (1955, -1230), (1900, -1330), (1960, -1430), (1920, -1540), (1955, -1684)], "giant"),
-	("Le Torrent", "red", 10, [(1954, -430), (2010, -530), (2110, -600), (2120, -710), (2230, -790), (2215, -900), (2300, -1000), (2210, -1090), (2220, -1200), (2110, -1290), (2100, -1390), (2030, -1480), (2030, -1590), (1990, -1684)], "stream"),
-	("La Passerelle", "blue", 13, [(-4, -33), (-58, -34), (-110, -26), (-168, -14), (-220, -30), (-270, -80), (-340, -80), (-390, -130), (-478, -160)], "slalom"),
+#   cross: wide turns built up into banks, and between them rolls and tables from edge to edge (Guillaume, 2026-12-29: "cross
+#   runs"), drawn as it is to be: nothing stands in it
+RUNS = [
+	# the cirque, from the west round to the east
+	("La Corniche", "blue", 10, "ledge", [(-1176, 540), (-1290, 380), (-1345, 180), (-1365, -40), (-1400, -260), (-1395, -480), (-1400, -665)], 34, "KW"),
+	("La Forêt Blanche", "blue", 11, "woods", [(-1384, -710), (-1310, -850), (-1150, -950), (-960, -940), (-800, -1000), (-650, -930), _round(-92)], 46, "WV"),
+	("Le Goulet", "red", 11, "pipe", [(-1122, 562), (-1010, 410), (-960, 190), (-840, -30), (-720, -230), (-590, -420), (-500, -580), _round(-34)], 42, "KV"),
+	("Le Ruisseau", "blue", 11, "stream", [(-650, 150), (-690, -10), (-620, -190), (-520, -340), (-440, -500), _round(-19)], 44, "MV"),
+	("La Passerelle", "blue", 13, "slalom", [(-620, 152), (-520, 10), (-470, -160), (-390, -330), (-370, -490), _round(-8)], 34, "MV"),
+	("L'Arête", "red", 9, "ledge", [(-405, 1196), (-560, 1130), (-700, 1020), (-840, 890), (-960, 760), (-1060, 640), (-1130, 580)], 30, "SK"),
+	("Le Grand Bol", "red", 9, "pitches", [(-404, 1180), (-445, 1000), (-430, 800), (-330, 600), (-300, 400), (-330, 180), (-300, -60), (-270, -300), _round(3)], 44, "SV"),
+	("Les Lacets", "blue", 13, "giant", [(-362, 1176), (-250, 1030), (-150, 860), (-130, 660), (-60, 470), (-90, 250), (-130, 30), (-160, -220), (-200, -440), _round(13)], 62, "SV"),
+	("Le Couloir", "black", 8, "walls", [(406, 1042), (322, 870), (290, 680), (200, 480), (150, 280), (60, 70), (-20, -140), (-90, -360), _round(23)], 40, "AV"),
+	("Les Tables", "blue", 11, "jumps", [(446, 1034), (504, 850), (480, 650), (400, 440), (360, 240), (250, 40), (160, -170), (60, -380), _round(42)], 48, "AV"),
+	("La Haute Route", "red", 9, "kickers", [(1254, -21), (1140, 130), (1000, 260), (850, 330), (700, 300), (570, 180), (440, 20), (330, -160), (190, -350), _round(51)], 36, "PV"),
+	("Combe Noire", "black", 8, "walls", [(1246, -42), (1080, -62), (900, -145), (720, -230), (540, -330), (360, -420), (180, -540), _round(61)], 38, "PV"),
+	("Le Bois Roux", "red", 8, "pitches", [(1256, -62), (1125, -230), (950, -330), (760, -420), (580, -540), (380, -630), (180, -690), _round(72)], 40, "PV"),
+	("Le Passage", "blue", 11, "kickers", [(886, -1112), (735, -1035), (560, -960), (400, -900), (220, -850), (40, -860), _round(90)], 44, "JV"),
+	# the north side of the peak, and of the cirque
+	("Le Glacier", "blue", 11, "jumps", [(452, 1062), (620, 1130), (800, 1080), (980, 1130), (1170, 1080), (1360, 1130), (1572, 1112)], 44, "AB"),
+	("Les Séracs", "red", 10, "pitches", [(1267, -16), (1240, 160), (1310, 350), (1330, 550), (1420, 740), (1480, 930), (1586, 1088)], 44, "PB"),
+	("Le Vallon du Lac", "blue", 11, "kickers", [(1290, -26), (1450, 90), (1610, 230), (1720, 420), (1790, 620), (1800, 820), (1750, 980), (1624, 1096)], 48, "PB"),
+	# and its far side
+	("Le Grand Blanc", "blue", 13, "jumps", [(1296, -42), (1480, -60), (1700, -30), (1910, -110), (2080, -270), (2190, -480), (2240, -720), (2250, -960), (2230, -1200), (2170, -1430), (2090, -1640), (2050, -1832)], 48, "PH"),
+	("Le Torrent", "red", 10, "stream", [(1290, -58), (1450, -190), (1620, -280), (1770, -410), (1880, -590), (1950, -800), (1980, -1020), (2010, -1240), (2040, -1450), (2020, -1650), (2020, -1830)], 44, "PH"),
+	("La Dent", "black", 8, "walls", [(1283, -64), (1380, -235), (1480, -420), (1570, -620), (1660, -820), (1740, -1020), (1820, -1230), (1890, -1430), (1940, -1640), (1976, -1828)], 40, "PH"),
+	("Le Schuss", "red", 13, "giant", [(1265, -68), (1235, -260), (1290, -470), (1340, -680), (1430, -880), (1520, -1080), (1630, -1270), (1740, -1460), (1850, -1650), (1944, -1826)], 50, "PH"),
+	("Le Hameau", "red", 10, "hamlet", [(924, -1128), (1085, -1195), (1240, -1320), (1400, -1430), (1560, -1570), (1720, -1700), (1914, -1830)], 42, "JH"),
+	("Le Sous-Bois", "blue", 11, "woods", [(908, -1156), (975, -1330), (1090, -1500), (1250, -1640), (1440, -1750), (1650, -1810), (1884, -1850)], 44, "JH"),
+	("La Traverse", "blue", 9, "path", [(-112, 580), (-220, 500), (-340, 420), (-450, 330), (-540, 240), (-616, 186)], 0, ""),
+	("Le Cross", "red", 10, "cross", [(-994, -369), (-927, -386), (-865, -411), (-845, -497), (-801, -549), (-711, -532), (-648, -556), (-629, -644), (-582, -690), (-509, -699)], 0, ""),
+]
+PISTES = [(n, c, w, _sway(_curve(l, 4), wide, first=1 if i % 2 else -1) if wide else l, kind) for i, (n, c, w, kind, l, wide, _) in enumerate(RUNS)]
+
+
+def _fall(t):
+	"""How much of its height is left `t` of the way down: steep at the top, easier at the foot, as ice leaves a cirque."""
+	return 0.83 * (1 - t) + 0.17 * (1 - t) ** 2.4
+
+
+def _heights(way, a, b):
+	l = _curve(way)
+	d = [0.0]
+	for p, q in zip(l, l[1:]):
+		d.append(d[-1] + math.hypot(q[0] - p[0], q[1] - p[1]))
+	return [(x, z, b + (a - b) * _fall(s / d[-1]), s / d[-1]) for (x, z), s in zip(l, d)]
+
+
+LAID = {n: _heights(l, HIGH[ab[0]], HIGH[ab[1]]) for n, _, _, _, l, _, ab in RUNS if ab}
+
+# the hollow every run lies in; those along a crest have none
+VALLEYS = [[(x, z, y - 9 * math.sin(math.pi * t)) for x, z, y, t in l if (0.18 if n == "La Haute Route" else 0.035) < t][::3] for n, l in LAID.items() if n not in ("La Corniche", "L'Arête", "Le Glacier")]
+VALLEYS += [
+	[(-330, -960, -384), (-290, -1250, -418), (-210, -1600, -458), (-120, -2000, -500), (-60, -2350, -540), (0, -2750, -622)],      # the way out of the cirque
+	[(1660, 1120, 106), (1780, 1010, 101), (1905, 905, 96), (2110, 850, 60), (2290, 700, 0), (2400, 400, -80), (2440, 0, -170), (2440, -500, -260), (2400, -1000, -335), (2320, -1500, -395), (2160, -1860, -432), (2060, -2100, -470), (2000, -2400, -540), (1950, -2780, -628)],     # round the back of the peak
+	[(450, 1062, 598), (620, 1130, 470), (800, 1080, 360), (980, 1130, 280), (1170, 1080, 210), (1360, 1130, 155), (1572, 1112, 110)],
+	# the main valley, running west to east past the mouth of the cirque
+	[(-6200, -2900, -420), (-3600, -2950, -520), (-1900, -2850, -585), (-900, -2780, -606), (-200, -2760, -613), (500, -2780, -619), (1400, -2800, -624), (2200, -2800, -632), (3300, -2900, -660), (6200, -2700, -720)],
+	[(-3300, 200, 0), (-2700, -900, -260), (-2400, -2100, -500), (-2300, -2850, -575)],
+	[(3300, 1200, 250), (3300, -200, -80), (3150, -1500, -430), (3050, -2850, -652)],
+	[(-1800, 2300, 250), (-3200, 2900, 100), (-5800, 3800, 0)],
+	[(700, 3200, 150), (900, 4400, 0), (1000, 5900, -100)],
+]
+
+
+def _rib(a, b, high, t0=0.10, t1=0.80):
+	"""Between two runs that go down side by side: higher than both, dying out towards the foot."""
+	p, q, out = LAID[a], LAID[b], []
+	for t in [t0 + (t1 - t0) * k / 9 for k in range(10)]:
+		u, v = [min(l, key=lambda r: abs(r[3] - t)) for l in (p, q)]
+		if math.hypot(u[0] - v[0], u[1] - v[1]) > 85:
+			out.append(((u[0] + v[0]) / 2, (u[1] + v[1]) / 2, (u[2] + v[2]) / 2 + high * math.sin(math.pi * min(1.0, 0.25 + 0.75 * (t - t0) / (t1 - t0) )) ** 0.7))
+	return out
+
+
+RIDGES = [
+	# the cirque's crest, from its south-western foot over the Belvédère, the Col, the summit and the Aiguille to the pass before the peak
+	[(-900, -2500, -500), (-1010, -2150, -330), (-1180, -1750, -110), (-1330, -1300, 30), (-1430, -950, 105), (-1445, -690, 140), (-1462, -400, 225), (-1435, -40, 335), (-1405, 200, 415), (-1320, 440, 492), (-1185, 590, 520), (-1040, 760, 575), (-820, 985, 660), (-600, 1160, 725), SUMMIT, (-120, 1230, 690), (170, 1190, 610), (430, 1085, 628), (640, 900, 520), (800, 690, 440), (930, 480, 455), (1070, 260, 560), (1190, 90, 700), (1270, -40, 780)],
+	# the peak's south-west ridge, over the shoulder down to the mouth of the cirque
+	[(1270, -40, 780), (1185, -330, 610), (1090, -620, 450), (985, -900, 300), (905, -1130, 222), (800, -1380, 100), (660, -1650, -70), (520, -1950, -260), (400, -2300, -430), (360, -2550, -560)],
+	# behind and around: the next mountains
+	[(-380, 1215, 770), (-480, 1700, 560), (-600, 2300, 640), (-900, 3200, 900), (-1500, 4200, 1300)],
+	[(170, 1190, 610), (520, 1450, 560), (950, 1620, 620), (1450, 1690, 700), (1900, 1600, 640), (2300, 1330, 560), (2560, 900, 420), (2740, 300, 330), (2800, -400, 190), (2780, -1100, 20), (2700, -1800, -220), (2600, -2400, -480)],
+	[(1450, 1690, 700), (2150, 2250, 800), (2900, 2900, 1250), (4200, 3300, 900)],
+	[(-1185, 590, 520), (-1700, 800, 520), (-2400, 1500, 780), (-3800, 1700, 1150), (-5200, 1200, 800)],
+	[(-6000, -4200, 500), (-4300, -4600, 850), (-2600, -5000, 520), (-900, -5300, 900), (700, -5000, 620), (2300, -5200, 1050), (4400, -4500, 700), (6000, -4300, 900)],
+	[(-900, -5300, 900), (-700, -4500, 250), (-600, -3900, -250)],
+	[(2300, -5200, 1050), (1900, -4500, 380), (1500, -3900, -150)],
+	[(-4300, -4600, 850), (-3600, -3900, 200)],
+	[(4200, 3300, 900), (4600, 1200, 1000), (4300, -800, 750), (4700, -2600, 700)],
+	[(4300, -800, 750), (3750, -1200, 200)],
+	[(-5200, 1200, 800), (-5000, -800, 950), (-5300, -2600, 600)],
+	[(-5000, -800, 950), (-3700, -1000, 260)],
+]
+RIBS = [("La Forêt Blanche", "Le Goulet", 30, 0.25, 0.75), ("Le Goulet", "Le Grand Bol", 60, 0.12, 0.42), ("Le Goulet", "Le Ruisseau", 34, 0.55, 0.85), ("La Passerelle", "Le Grand Bol", 26, 0.55, 0.85), ("Le Ruisseau", "La Passerelle", 20, 0.3, 0.8),
+	("Le Grand Bol", "Les Lacets", 46, 0.12, 0.8), ("Les Lacets", "Le Couloir", 58, 0.10, 0.82), ("Le Couloir", "Les Tables", 46, 0.12, 0.8), ("Les Tables", "La Haute Route", 40, 0.5, 0.85),
+	("La Haute Route", "Combe Noire", 50, 0.18, 0.82), ("Combe Noire", "Le Bois Roux", 44, 0.12, 0.8), ("Le Bois Roux", "Le Passage", 44, 0.45, 0.85),
+	("Les Séracs", "Le Vallon du Lac", 52, 0.14, 0.8), ("Le Vallon du Lac", "Le Grand Blanc", 60, 0.12, 0.36), ("Le Grand Blanc", "Le Torrent", 44, 0.14, 0.86), ("Le Torrent", "La Dent", 40, 0.14, 0.84),
+	("La Dent", "Le Schuss", 44, 0.14, 0.84), ("Le Schuss", "Le Hameau", 40, 0.62, 0.86), ("Le Hameau", "Le Sous-Bois", 34, 0.2, 0.8)]
+RIDGES += [r for r in (_rib(*r) for r in RIBS) if len(r) > 2]
+
+# flat groomed ground where lifts start and end: centre line (x, z, y; None: as high as the hill is there), half width.
+# You ski in to a lift and come off it onto a place with a view, and the runs leave from its edge.
+FLATS = [
+	([(-410, 1204, 745.0), (-348, 1196, 743.0)], 19),                       # the summit
+	([(-1166, 572, 505.0), (-1130, 556, 503.5)], 18),                       # the Col
+	([(-1412, -676, 120.0), (-1380, -696, 118.5)], 17),                     # the Belvédère
+	([(412, 1052, 601.0), (450, 1052, 600.0)], 18),                         # the Aiguille
+	([(1256, -40, 760.0), (1284, -42, 760.0)], 31),                         # the Dent Blanche
+	([(886, -1126, 215.0), (916, -1138, 214.0)], 25),                       # the shoulder of Les Chalets
+	([(-656, 172, 70.0), (-618, 172, 69.0)], 18),                           # L'Épaule
+	([(1588, 1112, 109.0), (1628, 1118, 107.5)], 19),                       # by the lake
+	([(332, -960, None), (300, -974, None), (286, -992, None)], 12),       # over the park and the jump line
+	([(-998, -362, None), (-1034, -424, None), (-1050, -424, None)], 14),                       # over the cross
+	([(-1138, 240, None), (-1096, 236, None)], 13),                           # over the big jump, and under it
+	([(-960, -214, 74.0), (-992, -204, 74.5)], 12),
+]
+
+# groomed ways between two places, no run of their own: line (x, z, y; None: as the hill), half width
+LINKS = [
+	([(-1140, 552, 503.0), (-1136, 430, None), (-1126, 330, None), (-1112, 236, None)], 8),          # from the Col to the big jump,
+	([(-966, -218, None), (-985, -290, None), (-997, -358, None)], 8),                              # and from under it to the cross
 ]
 
 # parts of the mountain with a character of their own: name, kind, middle line, how far it reaches (m).
 #   ice: blue crevasses beside the runs                  gorge: walls of rock on both sides of the run in it
 #   larch: rust-coloured trees                          frost: every tree white, mist between them
 AREAS = [
-	("Le Glacier", "ice", [(280, 1220), (290, 1000), (240, 720), (250, 480)], 150),
-	("Le Couloir", "gorge", [(650, 1060), (570, 840), (510, 540), (475, 260), (470, 40)], 95),
-	("Le Bois Roux", "larch", [(10, -140), (20, -600), (10, -1000)], 230),
-	("Les Séracs", "ice", [(2050, 1180), (2160, 880), (2200, 560)], 140),
-	("La Forêt Blanche", "frost", [(-1170, -420), (-1000, -700), (-780, -1000), (-520, -1220)], 230),
+	("Le Glacier", "ice", [(620, 1120), (900, 1100), (1200, 1100)], 140),
+	("Le Couloir", "gorge", [(350, 900), (290, 680), (200, 480), (150, 280), (90, 130)], 95),
+	("Le Bois Roux", "larch", [(860, -380), (580, -540), (250, -670)], 190),
+	("Les Séracs", "ice", [(1310, 350), (1330, 550), (1430, 760)], 140),
+	("La Forêt Blanche", "frost", [(-1220, -900), (-960, -950), (-700, -950)], 200),
 ]
 
 # lifts: name, bottom, top
 LIFTS = [
-	("Télésiège du Village", (0, -1690), (20, -30)),
-	("Le Sommet", (-34, 1), (-176, 1434)),
-	("Le Belvédère", (-120, -1690), (-1304, -192)),
-	("Les Chalets", (120, -1690), (1318, -250)),
-	("Le Col", (-506, -154), (-966, 842)),
-	("L'Aiguille", (438, -122), (684, 1164)),
-	("Les Lames", (498, -128), (1047, 798)),
-	("Les Praz", (1950, -1690), (1932, -428)),
-	("La Dent Blanche", (1856, -414), (1750, 1484)),
+	("Télésiège du Village", _round(-26), (-638, 160)),
+	("Le Sommet", _round(-2), (-380, 1192)),
+	("Le Belvédère", _round(-72), (-1390, -688)),
+	("Les Chalets", _round(81), (882, -1124)),
+	("Le Col", _round(-43), (-1150, 555)),
+	("L'Aiguille", _round(32), (428, 1046)),
+	("Les Lames", _round(66), (1242, -57)),
+	("Le Lac", (1604, 1108), (1279, -12)),
+	("Les Praz", (1900, -1842), (922, -1146)),
+	("La Dent Blanche", (1960, -1828), (1275, -73)),
 ]
 
 # drag lifts: the same, but the riders stay on the snow, on a groomed track of their own
 DRAGS = [
-	("Téléski du Parc", (346, -620), (346, -54)),
+	("Téléski du Parc", (-60, -930), (318, -958)),
+	("Téléski du Cross", (-566, -770), (-1034, -436)),
+	("Téléski du Tremplin", (-994, -196), (-1130, 226)),
 ]
+
+# which of the lifts have cabins, not chairs (Guillaume, 2026-12-29: "télécabines")
+CABINS = ["Les Chalets", "La Dent Blanche"]
 
 # mountain restaurants: name, place, which way the terrace looks (rad, 0 towards -z, right +)
 HUTS = [
-	("Refuge de l'Arête", (-290, 1290), 0.2),
-	("Chalet du Bol", (-250, 860), -0.6),
-	("Auberge du Lac", (1030, 330), -0.8),
-	("La Table des Mélèzes", (110, -390), -0.4),
-	("La Cabane Blanche", (-880, -760), 0.5),
-	("Refuge de la Dent", (1690, 1130), 0.3),
-	("Bergerie des Praz", (1790, -470), 0.0),
+	("Refuge de l'Arête", (-520, 1085), 0.2),
+	("Chalet du Bol", (-215, 560), 0.0),
+	("Auberge du Lac", (1800, 960), 0.8),
+	("La Table des Mélèzes", (470, -480), -0.9),
+	("La Cabane Blanche", (-880, -870), 1.2),
+	("Refuge de la Dent", (1560, -290), 1.2),
+	("Bergerie des Praz", (1300, -1550), 0.6),
 ]
 
-VILLAGE = (0, -1760, 150)          # x, z, radius of the flat ground
-HAMLET = (1955, -1750, 105)        # Les Praz, at the foot of the east valley
-PARK = [(304, -90), (304, -550)]   # the line of the jumps, straight down
-# along PARK: [m from its start, height, up, table, down]
-JUMPS = [[50, 2.0, 11, 8, 26], [150, 2.6, 13, 11, 32], [262, 3.2, 15, 14, 38], [372, 1.6, 11, 4, 28]]
-BIG_AIR = [(-1050, 700), (-1050, 264)]  # one kicker, alone, for distance
-BIG_JUMP = [160, 7.0, 22, 9, 88]
+# along PARK, JUMP line: [m from its start, height, up, table, down]
+PARK = [(262, -981), (-90, -1010)]   # the line of the jumps
+JUMPS = [[26, 1.9, 10, 7, 24], [108, 2.4, 12, 9, 30], [194, 2.8, 13, 11, 34], [278, 1.6, 11, 4, 26]]
+# the jump line: beside the park, each one bigger than the last (Guillaume, 2026-12-29: "jump runs")
+LINE = [(262, -1015), (-190, -1060)]
+BENDS = {"line": 212, "air": 276, "park": 292}              # m down each of the three, where its hill starts to bend out onto the flat
+LINE_JUMPS = [[36, 1.7, 8, 4, 26], [118, 2.6, 11, 6, 34], [202, 3.5, 13, 9, 44], [300, 4.6, 16, 13, 56]]
+BIG_AIR = [(-1092, 222), (-962, -196)]  # one kicker, alone, for distance
+BIG_JUMP = [150, 7.0, 22, 9, 88]

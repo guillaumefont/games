@@ -26,7 +26,7 @@ What Guillaume asked for, mostly on a voice call:
 
 ## The mountain
 
-- Coordinates: +x right, down the hill is -z, y 0 just under the shoulder where the lifts from the village and to the summit meet; heading and turns are positive to the right.
+- Coordinates: +x right when looking down -z, y 0 about half way up; the village at (-330, -800), the summit at (-380, 1214). The map looks from the south, so +x is on its left; heading and turns are positive to the right.
 - `tools/mountain/plan.py` is the drawing: ridges, valleys, runs, lifts, jumps, in metres. `tools/mountain/bake.py` (needs numpy, scipy,
   numba, pillow) stretches a surface over it, erodes it, lays cliffs, lets snow fall, blow and slide, grooms the runs, plants
   the trees and works out the light. `python3 tools/mountain/bake.py --fast` is for a look, `--keep` reuses the
@@ -41,14 +41,21 @@ What Guillaume asked for, mostly on a voice call:
 - A frame has to be cheap in GDScript: a phone takes about five times as long as a desktop. The dent map goes to the graphics card in
   32-cell tiles, only those that changed; `look` chooses blocks again only after the camera has moved; `keen.gd` draws with fewer dots
   when frames come late (its fps shows on the map).
-- **The runs fan out** (Guillaume, 2026-12-28: not "everything in parallel", "fanned out like a real ski station", "more intricate"): a
-  horseshoe of crests, ribs like the sticks of a fan, a hollow between each two, all of it meeting at the village. Each run has something no
-  other has, by its kind in `PISTES`: `ledge` (cut into a wall, a precipice beside it and no net there), `pipe` (a U to ride up), `woods` (parts round
-  clumps of trees, `CLUMPS`: always between two gates; whoever rides its line must use `Guide.past`), `stream` (a frozen brook, sheer falls),
-  `hamlet` (chalets both sides, roofs to jump off: `Resort._hamlet`), `walls` in the gorge of rock.
-- **Two valleys since 2026-12-29** (Guillaume: "agrandit la carte"): the horseshoe in the west, and over its east crest the valley of La Dent
-  Blanche (985 m, the highest) with the plateau and the hamlet of Les Praz; La Haute Route and Le Passage join them. The west must not move when
-  the east is drawn anew: `tools/mountain/west.npz` holds how erosion left it, and `bake.py` blends that in. To change the west, make that file again.
+- **A cirque and a peak** (Guillaume, 2026-12-29: "Make the map layout more like a real mountain, not laid out flat one slope along the other. Either
+  a cirque, around a mount, probably a bit or both"; on 2026-12-28 already: "fanned out like a real ski station", not "everything in parallel"): the
+  village lies on the floor of a cirque, runs come down to it from the west, the north and the east, and lifts go up all round it (`_round` in
+  `plan.py`); in the east stands a peak by itself, La Dent Blanche, with runs down every side: to the village, to the lake behind it, round its far
+  side to Les Praz. Nothing may take it for granted that down the hill is -z. In `plan.py` `RUNS` holds each run's middle line; the hollow it lies in and
+  the ribs between neighbours (`RIBS`) are worked out from there, steep at the top and easier at the foot (`_fall`). So to move a run, move its line.
+- Each run has something no other has, by its kind: `ledge` (cut into a wall, a precipice beside it and no net there; only along a
+  crest, where the hill falls no more than the ledge does), `pipe` (a U to ride up), `woods` (parts round clumps of trees, `CLUMPS`: always between two gates;
+  whoever rides its line must use `Guide.past`), `stream` (a frozen brook, sheer falls), `hamlet` (chalets both sides, roofs to jump off:
+  `Resort._hamlet`), `walls` in the gorge of rock, `cross` (banks, rolls and tables from edge to edge, no trees in it).
+- **The cross** (Guillaume, 2026-12-29: "cross runs"; it is wanted again): `Challenges.CROSS`. The three friends line up in bibs when the player comes near
+  (`Roam._at_the_gate`), go when the player crosses the flags, and `_race` holds them within reach (`HANDY`, how good each is). Medal = place.
+- **La Ligne** (same day: "jump runs"): four tables, each bigger than the last, beside the snowpark, scored like it. `BENDS`: where the ground of the
+  three jump lines begins to bend out onto the flat they end on; without it the end was a wall.
+- **Télécabines** (same day): a lift in `CABINS` has cabins, `Resort.Lift.cabin`; the rider is inside and not drawn.
 - **What a crest hides is not drawn** (`scripts/horizon.gd`): a thread looks how high the ground stands round the camera, one ray a degree;
   snow blocks, woods, and whatever stands in `Horizon.watch`'s roots ask it. Whatever moves by itself needs the meta `moves`. None on the web, none on the map.
   `Woods.look` goes round the blocks a few a frame, far ones four together: all at once was a hitch of 5 ms.
@@ -78,7 +85,7 @@ What Guillaume asked for, mostly on a voice call:
   bounces; times 4, `GLOW` in `snow.gd`) and the open sky. **The sun itself casts no shadow at run time** (Guillaume, 2026-12-28,
   at 30 fps: "remove cloud shadows, bake landscape shadows", "we can do without the lift shadows as well"): with a shadow on, the phones'
   renderer draws all the snow a second time. What moves is in a small picture from the sun (`figure.gd`), and `RiderBody.shine`
-  puts the rider in the shade. The sun stands still; `Scenery.day` only changes its colour, and that of the light thrown back.
+  puts the rider in the shade. The sun stands still, in the south-west (`Scenery.SUN`, the same as `SUN` in `bake.py`), or the peak's whole west side would be in the dark; `Scenery.day` only changes its colour, and that of the light thrown back.
 - **Snow and trees work out their own light** (`Scenery.SUMS`, `Scenery.shine`), unshaded: the sky's light and the sun's are added as the
   screen shows them, as the old shadow pass did, so the colours stayed. `Snow` is one shader cut four ways (`FINE, EDGE, MIDDLE, DISTANT`):
   put a new detail behind the cut that can show it. `Keen` lowers the resolution all the way before it gives up: a phone shows 60 or 30.

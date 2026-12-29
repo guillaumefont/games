@@ -290,7 +290,7 @@ func _show_hop(riding: bool) -> void:
 	if l == null:
 		return
 	var yes := roam.wanted == l
-	_hop.text = "Getting on" if yes else "↑ " + l.name
+	_hop.text = "Getting on" if yes else "↑ " + l.title()
 	if _hop_look != int(yes):
 		_hop_look = int(yes)
 		var bg := Color("2f9e5b") if yes else Color(UI.PAPER, 0.95)
@@ -370,6 +370,9 @@ func fallen() -> void:
 	_card.visible = true
 
 
+const PLACES := ["1st", "2nd", "3rd", "4th"]
+
+
 func result(c: Challenges.One, v: float, medal: int, better: bool, why := "") -> void:
 	_task = c
 	_card_name.text = c.name
@@ -383,6 +386,10 @@ func result(c: Challenges.One, v: float, medal: int, better: bool, why := "") ->
 		_card_result.text = why
 		_card_result.add_theme_font_size_override("font_size", 52)
 		_card_note.text = "Best " + worth(c, c.best) if c.best > 0.0 else c.what
+	elif c.kind == Challenges.CROSS:
+		_card_result.text = PLACES[roam.tasks.place - 1]
+		_card_result.add_theme_font_size_override("font_size", 80)
+		_card_note.text = worth(c, v) + (", a new best" if better else ".  Best " + worth(c, c.best))
 	else:
 		_card_result.text = worth(c, v)
 		_card_result.add_theme_font_size_override("font_size", 80)
@@ -454,9 +461,9 @@ func refresh(dt: float) -> void:
 		_speed.text += "\n%d m up" % roundi(roam.rider.pos.y - roam.mountain.height(roam.rider.pos.x, roam.rider.pos.z))
 	var on := roam.tasks.on
 	_clock.visible = riding and on != null
-	_record.visible = _clock.visible and on.best > 0.0
+	_record.visible = _clock.visible and (on.best > 0.0 or on.kind == Challenges.CROSS)
 	if _record.visible:
-		_record.text = "Best  " + worth(on, on.best)
+		_record.text = "Best  " + worth(on, on.best) if on.kind != Challenges.CROSS else PLACES[roam.tasks.place - 1]
 	_map_button.visible = roam.state != Roam.LIFT
 	if on:
 		_map_button.text = "STOP"
@@ -538,7 +545,7 @@ func _draw_signs() -> void:
 			continue
 		_sign(c.start + Vector3(0, 7.5, 0), c.name, Challenges.COLORS[c.color], 420.0, c.medal)
 	for l in roam.resort.lifts:
-		_sign(l.bottom + Vector3(0, 10, 0), l.name + "  ▲", Color("f4f7fa"), 420.0)
+		_sign(l.bottom + Vector3(0, 10, 0), l.title() + "  ▲", Color("f4f7fa"), 420.0)
 	for h in roam.huts.all:
 		_sign(h.at + Vector3(0, 11, 0), h.name, HUT, 260.0)
 	if roam.marker != Vector3.INF:
@@ -754,6 +761,12 @@ func _icon(s: Array, p: Vector2) -> void:
 		_map.draw_circle(p + Vector2(0, -27), 8.5, Challenges.MEDALS[c.medal], true, -1.0, true)
 		_map.draw_arc(p + Vector2(0, -27), 5.5, 0.0, TAU, 16, Color(1, 1, 1, 0.6), 1.5, true)
 	match c.kind:
+		Challenges.CROSS:                                    # over the rolls
+			var wave := PackedVector2Array()
+			for i in 25:
+				wave.append(p + Vector2(i - 12, 4.0 - 7.0 * absf(sin(i * PI / 12.0))))
+			_map.draw_polyline(wave, white, 3.0, true)
+			_map.draw_circle(p + Vector2(-1, -9), 3.5, white, true, -1.0, true)
 		Challenges.RUN:                                      # a flag
 			_map.draw_line(p + Vector2(-5, 11), p + Vector2(-5, -11), white, 3.0, true)
 			_map.draw_colored_polygon(PackedVector2Array([p + Vector2(-4, -11), p + Vector2(10, -6), p + Vector2(-4, 0)]), white)
@@ -795,7 +808,7 @@ func _place_names(runs: Array) -> void:
 	# what has no line is named level, beside its icon, where there is room
 	if close:
 		for s in _spots():
-			if s[0] is Resort.Lift or s[0] is Challenges.One and s[0].kind in [Challenges.RUN, Challenges.GATES] \
+			if s[0] is Resort.Lift or s[0] is Challenges.One and s[0].kind in [Challenges.RUN, Challenges.GATES, Challenges.CROSS] \
 					or s[0] is Huts.Hut and roam.map_zoom < 2.4:
 				continue
 			var small := size - 4

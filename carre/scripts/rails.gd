@@ -4,8 +4,8 @@ extends Node3D
 ## by itself; so does one that lands on top. `Rider._grind` does the sliding.
 
 ## m down the park, m aside (right +), length, height, half the width, kind
-const PLAN := [[104, -4.6, 13, 0.45, 0.34, "Box"], [106, 4.6, 14, 0.55, 0.10, "Rail"], [212, 4.6, 18, 0.45, 0.34, "Box"],
-	[216, -4.6, 13, 0.6, 0.10, "Rail"], [331, -4.4, 24, 0.45, 0.34, "Box"], [336, 4.6, 16, 0.65, 0.10, "Rail"]]
+const PLAN := [[76, -4.6, 13, 0.45, 0.34, "Box"], [78, 4.6, 14, 0.55, 0.10, "Rail"], [163, 4.6, 18, 0.45, 0.34, "Box"],
+	[166, -4.6, 13, 0.6, 0.10, "Rail"], [253, -4.4, 20, 0.45, 0.34, "Box"], [255, 4.6, 16, 0.65, 0.10, "Rail"]]
 
 class One:
 	var name := ""

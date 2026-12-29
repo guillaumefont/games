@@ -160,11 +160,13 @@ void fragment() {
 	vec2 r2 = vec2(0.0);
 	float layer = 0.0;
 	float rock = 0.0;
+	float faces = 0.0;
 	if (gm.r > 0.03) {
-		vec2 wall = vec2(at.x * 0.8 + at.z * 0.6, at.y);
-		r1 = texture(grain, wall * vec2(0.021, 0.047)).rg - 0.5;
-		r2 = texture(grain, wall.yx * vec2(0.17, 0.09)).rg - 0.5;
-		layer = texture(grain, vec2(at.y * 0.031 + r1.x * 0.05, wall.x * 0.0021)).g - 0.5;
+		// looked at square on, from the south or from the east, so nothing is smeared along the face
+		faces = smoothstep(0.36, 0.64, abs(g.x) / (abs(g.x) + abs(g.y) + 0.001));
+		r1 = mix(texture(grain, at.xy * vec2(0.021, 0.047)).rg, texture(grain, at.zy * vec2(0.021, 0.047)).rg, faces) - 0.5;
+		r2 = mix(texture(grain, at.yx * vec2(0.17, 0.09)).rg, texture(grain, at.yz * vec2(0.17, 0.09)).rg, faces) - 0.5;
+		layer = texture(grain, vec2(at.y * 0.031 + r1.x * 0.05, (at.x + at.z) * 0.0017)).g - 0.5;
 		rock = smoothstep(0.40, mix(0.66, 0.56, smoothstep(8.0, 60.0, dist)), gm.r + ((a3.x + r1.x) * 0.5 + a1.y * 0.35 + layer * 0.55) * mix(1.0, 0.45, smoothstep(500.0, 2200.0, dist)));
 	}
 
@@ -246,14 +248,19 @@ void fragment() {
 	float crack = smoothstep(0.20, 0.0, abs(a3.x * 1.0 + a1.y * 0.12)) * 0.5;
 	vec3 pond = mix(vec3(0.33, 0.50, 0.62), vec3(0.62, 0.74, 0.82), crack);
 	snow = mix(snow, pond, lake * smoothstep(-0.16, 0.10, a3.y + a4.x * 1.4) * (1.0 - heap));
-	vec3 stone = mix(vec3(0.235, 0.215, 0.215), vec3(0.42, 0.375, 0.34), clamp(0.5 + layer * 1.6 + r2.x * 0.8, 0.0, 1.0));
-	stone = mix(stone, vec3(0.52, 0.42, 0.32), smoothstep(0.03, 0.22, r1.y) * 0.5);        // rust where water runs
-	stone = mix(stone, vec3(0.27, 0.29, 0.34), smoothstep(0.02, 0.2, -r1.y) * 0.6);        // cold grey in between
-	stone *= 1.0 - 0.45 * smoothstep(0.07, 0.0, abs(layer + r2.y * 0.10)) * (1.0 - smoothstep(300.0, 1200.0, dist));  // the dark line between two beds
-	if (rock > 0.0 && dist < 70.0) {       // close by, cracks and grit
-		vec2 r3 = texture(grain, at.xz * vec2(0.83, 0.61) + r1).rg - 0.5;
-		float crackle = smoothstep(0.10, 0.0, abs(r2.y + r3.x * 0.35));
-		stone *= 1.0 + (r3.y * 1.5 - crackle * 0.45) * (1.0 - smoothstep(25.0, 70.0, dist));
+	vec3 stone = mix(vec3(0.255, 0.245, 0.25), vec3(0.385, 0.36, 0.345), clamp(0.5 + layer * 1.6 + r2.x * 0.3, 0.0, 1.0));
+	stone = mix(stone, vec3(0.52, 0.42, 0.32), smoothstep(0.03, 0.22, r1.y) * 0.10);       // rust where water runs
+	stone = mix(stone, vec3(0.27, 0.29, 0.34), smoothstep(0.02, 0.2, -r1.y) * 0.45);       // cold grey in between
+	stone *= 1.0 - 0.45 * smoothstep(0.07, 0.0, abs(layer + r2.y * 0.10)) * smoothstep(30.0, 110.0, dist) * (1.0 - smoothstep(300.0, 1200.0, dist));  // the dark line between two beds
+	if (rock > 0.0) {       // close by: blocks, and chips on them; from further away buttresses and gullies
+		// lit from the upper left, as if they stood out: what is higher than its neighbour towards the sun is light
+		vec2 p3 = mix(at.xy, at.zy, step(0.5, faces)) * vec2(1.0, 0.7);
+		float close = 1.0 - smoothstep(40.0, 90.0, dist);
+		float block = texture(grain, p3 * 0.075).r - texture(grain, p3 * 0.075 + vec2(-0.010, 0.022)).r;
+		vec2 p4 = p3 * (dist < 90.0 ? vec2(0.31) : vec2(0.021, 0.011));
+		float chip = texture(grain, p4).g - texture(grain, p4 + vec2(-0.012, 0.024)).g;
+		float much = dist < 90.0 ? 0.9 * close : 2.2 * smoothstep(90.0, 170.0, dist) * (1.0 - smoothstep(900.0, 2000.0, dist));
+		stone *= 1.0 + clamp(block * 2.0 * close + chip * much, -0.45, 0.4);
 	}
 	// across the valley a wood is dark ground between the trees
 	if (dist > 500.0) {

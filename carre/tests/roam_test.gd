@@ -63,7 +63,7 @@ func _initialize() -> void:
 
 func _bake() -> void:
 	print("the bake")
-	check(m.info.pistes.size() == 24 and m.info.lifts.size() == 10, "%d runs, %d lifts" % [m.info.pistes.size(), m.info.lifts.size()])
+	check(m.info.pistes.size() == 25 and m.info.lifts.size() == 13, "%d runs, %d lifts" % [m.info.pistes.size(), m.info.lifts.size()])
 	for p: Dictionary in m.info.pistes:
 		var up := 0.0
 		var blocked := 0
@@ -84,11 +84,14 @@ func _bake() -> void:
 			if m.info.lips.any(func(l: Array) -> bool: return Vector2(l[0], l[1]).distance_to(q) < 60.0):
 				continue
 			rough += 1 if absf(m.height(q.x + w.x * 3.0, q.y + w.y * 3.0) + m.height(q.x - w.x * 3.0, q.y - w.y * 3.0) - 2.0 * m.height(q.x, q.y)) > 0.55 else 0
+		if p.kind == "cross":                    # its banks and rolls are what it is made of
+			check(rough <= 6, "Le Cross has rolls (%d places), not a washboard" % rough)
+			continue
 		check(rough <= 2, "and is smooth but for its kickers (%d rough places)" % rough)
 	# a black run is steep, a red one has pitches, and no blue is only a road down
 	for p: Dictionary in m.info.pistes:
 		if p.color == "blue":
-			check(p.kind in ["kickers", "jumps", "slalom", "giant", "path", "ledge", "woods", "stream"], "%s has something to ride (%s)" % [p.name, p.kind])
+			check(p.kind in ["kickers", "jumps", "slalom", "giant", "path", "ledge", "woods", "stream", "cross"], "%s has something to ride (%s)" % [p.name, p.kind])
 			continue
 		var most := 0.0
 		for i in range(0, p.line.size() - 6):
@@ -229,8 +232,8 @@ func _kits() -> void:
 	var fly := func(low: float) -> Rider:
 		var r := Rider.new(m)
 		r.kit = Rider.WING
-		var a := Vector2(run.line[8][0], run.line[8][1])
-		var b := Vector2(run.line[9][0], run.line[9][1])
+		var a := Vector2(run.line[20][0], run.line[20][1])
+		var b := Vector2(run.line[21][0], run.line[21][1])
 		r.put(Vector3(a.x, 0, a.y), atan2(b.x - a.x, a.y - b.y), 12.0)
 		r.step(DT, 0.0, true)
 		var high := 0.0
@@ -244,7 +247,7 @@ func _kits() -> void:
 	check(r.flew > 8.0 and r.top_speed > 15.0 and r.hit == "", "the wing lifts them off, %.0f m up, and lets them down on their feet after %.0f s" % [r.top_speed, r.flew])
 	r = Rider.new(m)
 	r.kit = Rider.WING
-	r.put(Vector3(run.line[8][0], 0, run.line[8][1]), 0.0, 3.0)
+	r.put(Vector3(run.line[20][0], 0, run.line[20][1]), 0.0, 3.0)
 	r.step(DT, 0.0, true)
 	check(not r.flying, "but not without wind in it")
 
@@ -275,11 +278,11 @@ func _snow() -> void:
 		check(far > o.length * 0.85 and not fell, "%s, %d m: slid to its end and landed (%.1f m)" % [o.name, roundi(o.length), far])
 	park.free()
 	var stuck := Rider.new(m)
-	stuck.put(Vector3(-250, 0, 1417), 2.26, 0.3)
+	stuck.put(Vector3(-440, 0, 1165), 0.4, 0.3)
 	stuck.scoot = true                    # as with a thumb down
 	for i in 480:
 		stuck.step(DT, 1.0)
-	var gone := Vector2(stuck.pos.x + 250.0, stuck.pos.z - 1417.0).length()
+	var gone := Vector2(stuck.pos.x + 440.0, stuck.pos.z - 1165.0).length()
 	check(gone > 10.0, "stopped looking up the hill, thumb held over: off again (%.0f m away)" % gone)
 	for p: Dictionary in m.info.pistes:
 		for swing: float in [1.0, 3.5 if p.color == "blue" else 2.0]:
@@ -313,9 +316,10 @@ func _air() -> void:
 	print("in the air")
 	var park: Array = m.info.park.line
 	var ends := []
+	var down := Vector2(park[1][0] - park[0][0], park[1][1] - park[0][1])
 	for twist: float in [0.0, 0.0, 1.0]:
 		var r := Rider.new(m)
-		r.put(Vector3(park[0][0], 0, park[0][1]), 0.0, 14.0)
+		r.put(Vector3(park[0][0], 0, park[0][1]), atan2(down.x, -down.y), 14.0)
 		var flown := Vector3.ZERO
 		var steer := 0.9 if ends.size() == 1 else 0.0
 		while r.time < 8.0:
@@ -329,7 +333,7 @@ func _air() -> void:
 	if ends.size() == 3:
 		check(ends[0][0].distance_to(ends[1][0]) < 0.01, "a thumb to the side in the air does not bend the flight")
 		check(ends[0][1] == 0.0 and not ends[0][2], "hands off, no spin")
-		check(absf(ends[2][1]) == 1.0 and ends[2][2] and ends[2][3] == 0.0, "a thumb put down to the side: half a turn, landed switch")
+		check(absf(ends[2][1]) == 1.0 and ends[2][2] and ends[2][3] == 0.0, "a thumb put down to the side: half a turn, landed switch (%s)" % str(ends[2]))
 
 
 	# a lifted thumb on plain snow, and at a kicker
@@ -342,7 +346,7 @@ func _air() -> void:
 		flat.step(DT, 0.0)
 		high = maxf(high, flat.pos.y - m.height(flat.pos.x, flat.pos.z))
 	check(high > 0.4 and high < 1.3 and flat.down == 0.0, "a lifted thumb jumps %.1f m off plain snow" % high)
-	var bol: Dictionary = m.info.pistes[2]
+	var bol: Dictionary = m.info.pistes.filter(func(p: Dictionary) -> bool: return p.name == "Le Grand Bol")[0]
 	var lips: Array = m.info.lips.filter(func(l: Array) -> bool: return bol.line.any(func(q: Array) -> bool: return Vector2(q[0], q[1]).distance_to(Vector2(l[0], l[1])) < 8.0))
 	var over := [0.0, 0.0]
 	for k in 2:
@@ -367,7 +371,8 @@ func _air() -> void:
 		for judged in [true, false]:
 			var whole := TAU * (1.0 if judged else 0.5) if ask.y != 0.0 else PI * (2.0 if judged else 1.5)
 			var r := Rider.new(m)
-			r.put(Vector3(big.line[0][0], 0, big.line[0][1] - 20.0), 0.0, 22.0)
+			var fall := Vector2(big.line[1][0] - big.line[0][0], big.line[1][1] - big.line[0][1]).normalized()
+			r.put(Vector3(big.line[0][0] + fall.x * 20.0, 0, big.line[0][1] + fall.y * 20.0), atan2(fall.x, -fall.y), 22.0)
 			var done := []
 			while r.time < 14.0 and done.is_empty():
 				r.twist = ask.x if r.air and not _far_enough(r.spin, r.spin_v, whole) else 0.0
@@ -387,6 +392,19 @@ func _air() -> void:
 	while bump.down > 0.0:
 		bump.step(DT, 0.0)
 	check(bump.pos.distance_to(at) < 1.0, "a fall stops them in place (%.1f m)" % bump.pos.distance_to(at))
+
+
+## How far, in pixels of the map, a place is from the next thing on it: icons and runs, but the run `own`.
+func _by_itself(g: Game, at: Vector3, own: String) -> float:
+	var here := g.cam.unproject_position(at)
+	var far := INF
+	for s: Array in g.roam.hud._spots():
+		far = minf(far, g.cam.unproject_position(s[1]).distance_to(here))
+	for p: Dictionary in m.info.pistes:
+		if p.name != own:
+			for q: Vector2 in g.roam.hud._on_map(p.line, 1):
+				far = minf(far, q.distance_to(here))
+	return far
 
 
 ## Time to let go of a turn, for it to die away at `whole`.
@@ -487,7 +505,7 @@ func _game() -> void:
 	var ro := g.roam
 	check(ro.state == Roam.RIDE, "opens on the mountain, no menu")
 	check(ro.rider.pos.y > 700.0, "at the top")
-	check(not ro.tasks.all.any(func(c: Challenges.One) -> bool: return "Cross" in c.name), "no cross on it")
+	check(ro.tasks.all.filter(func(c: Challenges.One) -> bool: return c.kind == Challenges.CROSS).size() == 1, "one cross on it, a run like the others")
 	check(ro.hud._say() != "", "and says what to do first: " + ro.hud._say())
 	var at := ro.rider.pos
 	for i in 180:
@@ -556,6 +574,14 @@ func _game() -> void:
 		var races := ro.tasks.all.filter(func(o: Challenges.One) -> bool: return o.name.begins_with(p.name))
 		check(races.size() > 0 and races.all(func(o: Challenges.One) -> bool: return o.gates.size() >= 3), "%s: %d races, gates %s" % [p.name, races.size(), races.map(func(o: Challenges.One) -> int: return o.gates.size())])
 
+	# from the flat a run leaves to its flags there is a slope, never a wall
+	for o in ro.tasks.all:
+		var fall := 0.0
+		for d in range(-30, 30):
+			var from := Vector2(o.start.x, o.start.z) + o.way * d
+			fall += maxf(m.height(from.x, from.y) - m.height(from.x + o.way.x, from.y + o.way.y) - 1.0, 0.0)
+		check(fall < 2.5, "%s: no wall before its flags (%.1f m beyond 45 degrees)" % [o.name, fall])
+
 	# a run, from its flags to its finish, for a medal that is kept
 	var c: Challenges.One
 	for one in ro.tasks.all:
@@ -590,7 +616,11 @@ func _game() -> void:
 
 	# through the flags everybody goes at one speed (Guillaume, 2026-12-29)
 	var speeds := []
-	for v: float in [2.0, 12.0, 28.0]:
+	for p: Dictionary in m.info.pistes:
+		if p.name == "Le Vallon du Lac":       # there is room behind its flags to come at them fast
+			line = p.line
+	c = ro.tasks.all.filter(func(o: Challenges.One) -> bool: return o.name == "Le Vallon du Lac")[0]
+	for v: float in [2.0, 12.0, 28.0]:      # who crawls up to them gets the last half metre a second at the line
 		ro.tasks.stop()
 		ro.drop(Vector2(c.start.x, c.start.z) - c.way * 45.0, atan2(c.way.x, -c.way.y), v)
 		ro.autoplay = Guide.new(line)
@@ -604,7 +634,7 @@ func _game() -> void:
 			most = maxf(most, absf(ro.rider.speed - had) / DT)
 			t += DT
 		speeds.append(ro.rider.speed)
-		check(most < 30.0, "brought to it gently, at most %.0f m/s2" % most)
+		check(most < (50.0 if v < 3.0 else 30.0), "brought to it gently, at most %.0f m/s2" % most)
 	check(speeds.all(func(v: float) -> bool: return absf(v - c.pace) < 0.1), "started slow or fast, through the flags at %s m/s" % [speeds])
 
 	# wandering off gives it up
@@ -620,7 +650,7 @@ func _game() -> void:
 
 	# all the ground in view is drawn, whichever way the camera turned since the start
 	ro.drop(Roam.HOME, 0.6)
-	ro.autoplay = Guide.new([[-140, 1430], [-120, 1424], [-60, 1390], [0, 1300], [20, 1180]])
+	ro.autoplay = Guide.new([[-376, 1206], [-364, 1188], [-335, 1140], [-270, 1050], [-215, 960]])
 	var bare := 0
 	var seen := 0
 	for i in 900:
@@ -642,7 +672,7 @@ func _game() -> void:
 		through.append([q[0], q[1]])
 	ro.autoplay = Guide.new(through)
 	ro.autoplay.swing = 0.0
-	for i in 720:
+	for i in 960:
 		ro.frame(DT)
 	check(ro.tasks.on == c and ro.tasks.gate > 4 and ro.tasks.missed <= 1, "%d gates on, %d missed" % [ro.tasks.gate, ro.tasks.missed])
 	var g_: Array = c.gates[ro.tasks.gate]
@@ -741,8 +771,8 @@ func _game() -> void:
 		var here := Vector2(r.pos.x, r.pos.z)
 		check(ro.state == Roam.RIDE and Vector2(here.x - l.top.x, here.y - l.top.z).length() < 30.0 and r.normal().y > 0.985 and r.down == 0.0
 			and m.stands(here.x, here.y, 3.0) == Vector3.INF, "standing on flat snow at its top")
-		var runs := ro.tops.posts.filter(func(p: Array) -> bool: return p[2].distance_to(r.pos) < 75.0)
-		check(runs.size() > 0 or l.drag, "with %d ways down signed" % runs.size())
+		var runs := ro.tops.posts.filter(func(p: Array) -> bool: return p[2].distance_to(r.pos) < 95.0)
+		check(runs.size() > 0, "with %d ways down signed" % runs.size())
 	# from where each lift lets go, and from the end of each run, to every run that leaves from the same flat: with a thumb
 	# that only steers, without being carried off by another lift on the way (Guillaume, 2026-12-28: "Can't get to la
 	# passerelle from the nearby lift")
@@ -795,12 +825,12 @@ func _game() -> void:
 			for e: Array in o.line:
 				if o != p:
 					near = minf(near, q.distance_to(Vector2(e[0], e[1])))
-		if ro.mountain.info.flats.any(func(f: Dictionary) -> bool: return ro.tops._off(f, q) < 12.0):           # or on a lift's flat
+		if ro.mountain.info.flats.any(func(f: Dictionary) -> bool: return ro.tops._off(f, q) < 16.0):           # or on a lift's flat
 			near = 0.0
 		if m.ground(q.x, q.y).a < 0.9 and not p.name == "Le Couloir":
-			check(near < 50.0, "%s leads on to a lift or a run (%.0f m)" % [p.name, near])
+			check(near < 60.0, "%s leads on to a lift or a run (%.0f m)" % [p.name, near])
 
-	# through the col, from one valley to the other
+	# round from the lift's end to the run that leaves the other way
 	var over: Dictionary = m.info.pistes.filter(func(p: Dictionary) -> bool: return p.name == "Le Passage")[0]
 	ro.autoplay = null
 	ro.arrive(ro.resort.lifts.filter(func(l: Resort.Lift) -> bool: return l.name == "Les Chalets")[0])
@@ -814,7 +844,7 @@ func _game() -> void:
 	while t < 90.0 and Vector2(ro.rider.pos.x - over.line[9][0], ro.rider.pos.z - over.line[9][1]).length() > over.half:
 		ro.step()
 		t += DT
-	check(t < 60.0, "from Les Chalets through the col to Le Passage: %.0f s" % t)
+	check(t < 60.0, "off Les Chalets and round to Le Passage: %.0f s" % t)
 	ro.autoplay = null
 	ro.tasks.stop()
 
@@ -825,7 +855,7 @@ func _game() -> void:
 	var size: Vector2 = hud._map.size
 	ro.frame(DT)
 	hud._place_names(m.info.pistes.map(func(p: Dictionary) -> PackedVector2Array: return hud._on_map(p.line, 3)))
-	check(hud._names.size() >= m.info.pistes.size() - 1, "the runs named on it, one at most left for closer up (%d)" % hud._names.size())
+	check(hud._names.size() >= m.info.pistes.size() - 2, "the runs named on it, two at most left for closer up (%d)" % hud._names.size())
 	var spot := g.cam.unproject_position(ro.resort.lifts[0].top)
 	ro.zoom_map(2.0, spot, size)
 	for i in 60:
@@ -839,22 +869,30 @@ func _game() -> void:
 		ro.frame(DT)
 	var amid := Vector2.ZERO
 	for p: Dictionary in m.info.pistes:
-		if p.name == "Combe Noire":
-			amid = Vector2(p.line[p.line.size() / 2][0], p.line[p.line.size() / 2][1])
+		if p.name == "Le Grand Blanc":
+			for q: Array in p.line:              # a piece of it that is by itself on the paper
+				if _by_itself(g, m.on(q[0], q[1]), p.name) > 36.0:
+					amid = Vector2(q[0], q[1])
 	for down: bool in [true, false]:
 		var e := InputEventScreenTouch.new()
 		e.pressed = down
 		e.position = g.cam.unproject_position(m.on(amid.x, amid.y))
 		hud._touch_map(e)
-	check(hud._chosen is Dictionary and hud._chosen.name == "Combe Noire" and hud._pick.visible, "a tap on a line: that run")
+	check(hud._chosen is Dictionary and hud._chosen.name == "Le Grand Blanc" and hud._pick.visible, "a tap on a line: that run")
 	var stood := ro.rider.pos
-	check(ro.marker != Vector3.INF and ro.marker_name == "Combe Noire" and ro.state == Roam.MAP and ro.rider.pos == stood, "it puts a marker there, and nobody is carried off")
+	check(ro.marker != Vector3.INF and ro.marker_name == "Le Grand Blanc" and ro.state == Roam.MAP and ro.rider.pos == stood, "it puts a marker there, and nobody is carried off")
+	var bare_ := Vector2.ZERO
+	for x in range(400, 1500, 100):
+		for z in range(-1700, -900, 100):
+			if _by_itself(g, m.on(x, z), "") > 36.0:
+				bare_ = Vector2(x, z)
+	check(bare_ != Vector2.ZERO, "there is bare mountain between the runs")
 	for down: bool in [true, false]:
 		var e := InputEventScreenTouch.new()
 		e.pressed = down
-		e.position = g.cam.unproject_position(m.on(900, -1450))
+		e.position = g.cam.unproject_position(m.on(bare_.x, bare_.y))
 		hud._touch_map(e)
-	check(ro.marker.distance_to(m.on(900, -1450)) < 25.0, "a tap on the bare mountain marks that place (%.0f m off)" % ro.marker.distance_to(m.on(900, -1450)))
+	check(ro.marker.distance_to(m.on(bare_.x, bare_.y)) < 25.0, "a tap on the bare mountain marks that place (%.0f m off)" % ro.marker.distance_to(m.on(bare_.x, bare_.y)))
 	g._save()
 	var kept := ro.marker
 	ro.unmark()

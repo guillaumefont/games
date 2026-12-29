@@ -8,11 +8,11 @@ enum { GLIDE, UP, RISE, OFF }          # on a lift: in under the roof, up on the
 
 const DAY_LASTS := 1100.0              # s of riding from dawn to dusk
 const AHEAD := 14.0                    # m past the end of a lift where they are left standing
-const HOME := Vector2(-158, 1450)     # where a day starts: at the back of the summit, well away from every edge, so that
-const HOME_WAY := 0.0                 # the four runs are ahead, two to each side, to choose from (Guillaume, 2026-12-29)
-const MAP_AT := Vector3(512, -260, -150)
+const HOME := Vector2(-380, 1214)     # where a day starts: at the back of the summit, well away from every edge, so that
+const HOME_WAY := 0.0                 # the runs are ahead and to each side, to choose from (Guillaume, 2026-12-29)
+const MAP_AT := Vector3(448, -260, -330)
 const MAP_FROM := MAP_AT + Vector3(-240, 5440, -4360)
-const MAP_VIEW := 0.635               # tan of half the map's field of view, all of it in sight
+const MAP_VIEW := 0.66               # tan of half the map's field of view, all of it in sight
 const MAP_ZOOM := 4.0
 const SAFE := 60.0                    # the edge of the world is this far from the edge of the map
 const FRIENDS := 3
@@ -69,6 +69,9 @@ var wanted: Resort.Lift               # and have asked to be taken up by
 var _lift_t := 0.0                    # since the step of the ride under way began
 var _shone := []                        # the light the shaders have been told of
 var _boarding := GLIDE
+var _seats: Mesh
+var _cabins: Mesh
+var _waiting: Challenges.One           # the cross whose others stand at the gate, or race down it
 var _own := MeshInstance3D.new()       # the chair they sit on: the others are gone before the very end of the cable
 var _chair := 0                       # which one it is: gaps ahead of the cable's mark
 var _path := []                       # gliding in and out: [from, to, tangent, tangent], in x and z
@@ -103,7 +106,9 @@ func setup(g: Game) -> void:
 	game = g
 	mountain = g.mountain
 	resort = g.resort
-	_own.mesh = Resort._chair()
+	_seats = Resort._chair()
+	_cabins = Resort._cabin()
+	_own.mesh = _seats
 	_own.material_override = Resort._painted()
 	_own.visible = false
 	_own.layers |= Figure.LAYER
@@ -180,6 +185,7 @@ func drop(at: Vector2, way: float, v := 0.0) -> void:
 	game.powder.clear()
 	sluff.clear()
 	hud.no_card()
+	_waiting = null
 	tasks._last = rider.pos
 
 
@@ -422,6 +428,8 @@ func _tasks(dt: float) -> void:
 		_pace(c.pace)
 		rider.charge = 0.0
 		tasks.begin(c)
+		if c.kind == Challenges.CROSS:
+			_off_they_go(c)
 		hud.shout(c.name.to_upper(), c.what)
 		game.sfx.beep(true)
 	if tasks.on == null:
@@ -520,6 +528,8 @@ func board(l: Resort.Lift) -> void:
 	offered = null
 	wanted = null
 	_lift = l
+	_own.mesh = _cabins if l.cabin else _seats
+	_own.material_override = resort.gloss
 	_boarding = GLIDE
 	_lift_t = 0.0
 	if rider.air:
@@ -590,7 +600,7 @@ func _ride_lift(dt: float) -> void:
 			l.pace = SIT_PACE + 2.0 * maxf(_chair_far - SIT_PACE * _chair_in, 0.0) * to_go / (_chair_in * _chair_in)
 			if d >= Resort.LOAD - 0.35:
 				_go_on(UP)
-				hud.shout(l.name, "")
+				hud.shout(l.title(), "")
 				game.sfx.thump(0.35, 1.8)
 				game._vibrate(20)
 		UP:
@@ -677,7 +687,7 @@ func _seat() -> Vector3:
 	var p := _lift.at(clampf(_chair_at() - (Resort.TOW if _lift.drag else 0.0), 0.0, _lift.length)) + _lift.across * _lift.wide()
 	if _lift.drag:
 		return mountain.on(p.x, p.z)
-	return p + _lift.across * 0.76           # by the side bar, on the side the camera is on
+	return p + _lift.across * (0.0 if _lift.cabin else 0.76)           # by the side bar, on the side the camera is on
 
 
 ## The camera goes over from how it looks now to how it is about to.
@@ -726,9 +736,17 @@ func _send(i: int, anywhere := false) -> void:
 
 func _friends(dt: float) -> void:
 	_odd = not _odd
+	_at_the_gate()
 	for i in FRIENDS:
 		var f := friends[i]
 		_friend_from[i] = f.pos
+		if _waiting:
+			if tasks.on == _waiting:
+				_race(i, dt)
+			else:
+				f.speed = 0.0
+				friend_bodies[i].pose(f, f.pos, dt)
+			continue
 		var far := f.pos.distance_to(rider.pos)
 		if far > 330.0 or guides[i].done():
 			if far > 90.0:
@@ -743,6 +761,82 @@ func _friends(dt: float) -> void:
 			friend_bodies[i].pose(f, f.pos, dt)
 			if (i % 2 == 0) == _odd:
 				game.snow.press(f, rider)
+
+
+# --- the cross: three others wait at its gate, and race whoever goes through it (Guillaume, 2026-12-29: "cross runs")
+
+const LANES := [-4.0, -1.9, 4.0]      # m to the side of the middle of the gate, 0 and 2 are for the player
+const HANDY := [1.55, 2.1, 2.9]       # how well each of them goes: times the drag
+
+
+## They line up once the player comes near, and go back to their day when they are gone.
+func _at_the_gate() -> void:
+	if tasks.on:
+		if _waiting and tasks.on != _waiting:
+			_waiting = null
+		return
+	var here: Challenges.One = null
+	if rider.kit != Rider.WING:
+		for c in tasks.all:
+			if c.kind == Challenges.CROSS and c.start.distance_to(rider.pos) < (80.0 if _waiting == null else 130.0):
+				here = c
+	if here == _waiting:
+		return
+	_waiting = here
+	for i in FRIENDS:
+		if here == null:
+			_send(i)
+			continue
+		var at: Vector2 = Vector2(here.start.x, here.start.z) + here.way.orthogonal() * -LANES[i] - here.way * 0.8
+		friends[i].put(Vector3(at.x, 0, at.y), atan2(here.way.x, -here.way.y), 0.0)
+		_friend_from[i] = friends[i].pos
+		friend_bodies[i].reset()
+
+
+func _off_they_go(c: Challenges.One) -> void:
+	_waiting = c
+	tasks.place = 4
+	for i in FRIENDS:
+		var f := friends[i]
+		f.speed = c.pace
+		f.pace = HANDY[i]
+		f.time = 0.0
+		guides[i].line = c.line
+		guides[i].at = 0
+		guides[i].swing = 0.6 + 0.9 * i
+
+
+## One step of one of them. Far ahead they take it a little easier, far behind they hurry: it stays a race.
+func _race(i: int, dt: float) -> void:
+	var f := friends[i]
+	var g := guides[i]
+	if g.done():
+		f.speed = move_toward(f.speed, 0.0, 6.0 * dt)
+		if f.speed > 0.0:
+			f.step(dt, 0.0)
+	else:
+		var lead := _how_far(g, f.pos) - _how_far(tasks._guide, rider.pos)
+		f.pace = HANDY[i] * clampf(1.0 + lead * 0.008, 0.80, 1.5)
+		f.step(dt, g.steer(f))
+	Rider.meet(rider, f)
+	for k in i:
+		Rider.meet(friends[k], f)
+	var far := f.pos.distance_to(rider.pos)
+	if far < 160.0:
+		game.powder.from(f, dt, 0.35)
+		friend_bodies[i].pose(f, f.pos, dt)
+		if (i % 2 == 0) == _odd and far < 60.0:
+			game.snow.press(f, rider)
+	if i == 0:
+		tasks.place = 1
+	if _how_far(g, f.pos) > _how_far(tasks._guide, rider.pos):
+		tasks.place += 1
+
+
+static func _how_far(g: Guide, p: Vector3) -> float:
+	var a := g.line[g.at]
+	var b := g.line[mini(g.at + 1, g.line.size() - 1)]
+	return g.at * 12.0 + (Vector2(p.x, p.z) - a).dot((b - a).normalized())
 
 
 # --- names of places, and the first minutes
@@ -819,6 +913,7 @@ func draw_frame(dt: float) -> void:
 			game.snow.press(rider)
 		else:
 			at = _seat()
+			body.visible = not _lift.cabin        # its glass lets nobody see in
 			body.sit(at - Vector3(0, 2.66, 0), _lift.way(), dt)
 			rider.pos = Vector3(at.x, at.y - 3.12, at.z)
 	_own.visible = state == LIFT and not _lift.drag and _boarding in [UP, RISE]
@@ -987,8 +1082,7 @@ func _over_the_map(dt: float) -> void:
 	var ease_ := 1.0 - exp(-16.0 * dt)
 	_zoom_now = lerpf(_zoom_now, map_zoom, ease_)
 	_off_now = _off_now.lerp(map_off, ease_)
-	cam.rotation.y -= atan(_off_now.x)
-	cam.rotation.x += atan(_off_now.y)
+	cam.look_at(cam.position + cam.basis * Vector3(_off_now.x, _off_now.y, -1.0))
 	cam.fov = rad_to_deg(2.0 * atan(MAP_VIEW / _zoom_now))
 
 
@@ -1004,7 +1098,9 @@ func zoom_map(times: float, at: Vector2, size: Vector2) -> void:
 	var before := map_zoom
 	map_zoom = clampf(map_zoom * times, 1.0, MAP_ZOOM)
 	var from := at - size * 0.5
-	map_off += Vector2(from.x, -from.y) * 2.0 * MAP_VIEW / size.y * (1.0 / before - 1.0 / map_zoom)
+	var tan_ := Vector2(from.x, -from.y) * 2.0 * MAP_VIEW / size.y          # the camera turns, so it is angles that add up
+	for k in 2:
+		map_off[k] = tan(atan(map_off[k]) + atan(tan_[k] / before) - atan(tan_[k] / map_zoom))
 	_keep_map(size)
 
 
