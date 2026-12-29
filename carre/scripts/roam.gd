@@ -16,6 +16,7 @@ const MAP_VIEW := 0.64               # tan of half the map's field of view, all 
 const MAP_ZOOM := 4.0
 const SAFE := 60.0                    # the edge of the world is this far from the edge of the map
 const FRIENDS := 3
+const BACK := 25.0                    # m from the rider back to the camera
 const JACKETS := [Color("2f6fe0"), Color("2f9e57"), Color("d8459b")]
 const BOARDS := [Color("f7f2e4"), Color("e0523a"), Color("3a4dbb")]
 const THERE := 16.0                   # m from the marker that is there
@@ -60,7 +61,7 @@ var _next_send := 0.0
 var _next_look := 0.0
 var _yaw := 0.0
 var _cam_at := Vector3.ZERO
-var _back := 15.0
+var _back := BACK
 var _shake := 0.0
 var _roll := 0.0
 var _swipe := Vector2.ZERO            # where the thumb came down in this air
@@ -1079,9 +1080,9 @@ func _camera(at: Vector3, dt: float, turn := true) -> void:
 		_yaw = lerp_angle(_yaw, want, 1.0 - exp(-(1.6 + 1.2 * fast) * dt)) if _cam_at != Vector3.ZERO else want
 	var f := Vector3(sin(_yaw), 0, -cos(_yaw))
 	var high := clampf(rider.pos.y - mountain.height(rider.pos.x, rider.pos.z), 0.0, 14.0)
-	# and it falls back behind them (Guillaume, later that day: "It feels faster yes. I'm too close though")
-	_back = lerpf(_back, lerpf(17.0, 19.5, _down) + 2.5 * fast + high * 0.5, 1.0 - exp(-1.6 * dt))
-	var up := lerpf(21.0, 14.5, _down) - 13.0 * _uphill + high * 0.35
+	# as far behind them at any speed (Guillaume, 2026-12-29: "I'm too close though", then "I want the camera back all the time")
+	_back = lerpf(_back, BACK + high * 0.5, 1.0 - exp(-1.6 * dt))
+	var up := lerpf(21.0, 15.5, _down) - 13.0 * _uphill + high * 0.35
 	var spot := at - f * _back
 	spot.y = maxf(at.y + up, mountain.height(spot.x, spot.z) + 4.2)
 	var mid := at.lerp(spot, 0.5)

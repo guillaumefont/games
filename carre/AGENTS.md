@@ -176,7 +176,7 @@ What Guillaume asked for, mostly on a voice call:
 - **Others on the mountain** (`Traffic`, and the three friends in `Roam._send`) come and go only where the camera can't see it (`Traffic.seen`; Guillaume, 2026-12-29: "I don't
   want other skiers to appear randomly on the slopes"), stop at the foot of a run, and stay off slaloms, races, blacks and the steepest reds (`Traffic.hard`).
 - **Speed is felt by the camera coming down** (Guillaume, 2026-12-29: "50kph feels like 30kph, 100kph feels like 70kph"; `Roam._down`): lower and
-  wider the faster they go, and further back (closer was "too close"), as it was when slow. No streaks.
+  wider the faster they go, but always equally far back (`BACK`: closer was "too close", and Guillaume wants it "back all the time"), as it was when slow. No streaks.
 - On the flat any movement of the thumb from side to side is speed at once (`Rider._push`), with the picture of a swinging thumb over the place
   where theirs is (`RoamHud._draw_push`). **It climbs anything that is not rock** (Guillaume, 2026-12-29: "crawl up the mountain even
   if it's a lot of" work): `_climbing` keeps the hill from pulling or turning them, `steps` is how much they walk (skis in a V, the board crosswise), about 50 m
