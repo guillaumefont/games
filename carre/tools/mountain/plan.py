@@ -90,6 +90,7 @@ HIGH = {"E": 90.0, "S": 745.0, "K": 505.0, "W": 120.0, "A": 600.0, "P": 760.0, "
 #   ledge: cut into a flank, a wall of snow above it and a precipice below          pipe: a U, its sides to ride up
 #   woods: parts round clumps of trees and meets again      stream: over a frozen brook and its falls
 #   hamlet: between chalets, with roofs to jump off
+#   wing: wide and smooth, a big ramp wherever it is straight, each higher than the last
 #   cross: wide turns built up into banks, and between them rolls and tables from edge to edge (Guillaume, 2026-12-29: "cross
 #   runs"), drawn as it is to be: nothing stands in it
 #
@@ -128,10 +129,14 @@ RUNS = [
 	("Le Hameau", "red", 10, "hamlet", [(944, -1146), (1090, -1180), (1230, -1300), (1370, -1310), (1500, -1420), (1480, -1570), (1620, -1670), (1760, -1700), (1884, -1850)], 22, "J", "H"),
 	("Le Schuss", "red", 13, "giant", [(1347, -222), (1310, -390), (1235, -560), (1330, -720), (1290, -890), (1420, -1030), (1380, -1190), (1410, -1330)], 24, "@La Dent", "@Le Hameau"),
 	("Le Sous-Bois", "blue", 11, "woods", [(908, -1156), (900, -1330), (1040, -1420), (1200, -1450), (1370, -1545), (1492, -1500), (1620, -1520), (1740, -1590), (1830, -1720), (1930, -1830)], 22, "J", "H"),
-	("La Traverse", "blue", 9, "path", [(-130, 575), (-250, 470), (-380, 450), (-490, 330), (-585, 172)], 0, "@Les Lacets", "M"),
+	("La Traverse", "blue", 9, "path", [(-130, 575), (-250, 470, 190), (-380, 450), (-490, 330), (-585, 172)], 0, "@Les Lacets", "M"),
+	# with the wing on: ordinary runs down the snow, wide, with ramps to fly from (Guillaume, 2026-12-29: "the para ski should be a
+	# 'normal' slope descent, but jumps are much higher. The slope should have ramps")
+	("Le Vol du Sommet", "red", 14, "wing", [(-372, 1176), (-345, 1080), (-215, 975), (-150, 880), (-270, 790), (-345, 700), (-330, 600), (-240, 520), (-250, 468), (-225, 400), (-300, 300), (-390, 200), (-350, 90), (-430, -20), (-415, -120), (-438, -158)], 0, "S", "@La Passerelle"),
+	("Le Grand Vol", "red", 14, "wing", [(1852, -20), (1885, 60), (1935, 180), (1965, 300), (1930, 480), (1955, 650), (1890, 820), (1775, 980), (1632, 1104)], 0, "@Le Grand Blanc", "B"),
 	("Le Cross", "red", 10, "cross", [(-994, -369), (-927, -386), (-868, -422), (-864, -505), (-900, -585), (-852, -652), (-762, -640), (-700, -588), (-640, -616), (-622, -682), (-562, -716), (-509, -702)], 0, "", ""),
 ]
-PISTES = [(n, c, w, _sway(_curve([q[:2] for q in l], 4), wide, i) if wide else l, kind) for i, (n, c, w, kind, l, wide, _, _) in enumerate(RUNS)]
+PISTES = [(n, c, w, _sway(_curve([q[:2] for q in l], 4), wide, i) if wide else [q[:2] for q in l], kind) for i, (n, c, w, kind, l, wide, _, _) in enumerate(RUNS)]
 
 
 def _fall(t):
@@ -178,7 +183,7 @@ def _lay():
 		at = sorted(pins)
 		pick = random.Random(k * 101 + 5)
 		waves = [(pick.uniform(170, 420), pick.uniform(0, 6.3), pick.uniform(0.10, 0.24)) for _ in range(3)]
-		steep = lambda s: (1.25 - 0.55 * smooth_(0, 0.55, s / d[-1])) * (1 + sum(v * math.sin(6.283 * s / u + o) for u, o, v in waves))
+		steep = lambda s: 1.0 if kind == "wing" else (1.25 - 0.55 * smooth_(0, 0.55, s / d[-1])) * (1 + sum(v * math.sin(6.283 * s / u + o) for u, o, v in waves))
 		ys = []
 		for s in d:
 			i = max([j for j in range(len(at) - 1) if at[j] <= s])
@@ -205,7 +210,6 @@ LAID = _lay()
 # the hollow every run lies in; those along a crest have none
 VALLEYS = [[(x, z, y - 9 * math.sin(math.pi * t)) for x, z, y, t in l if 0.035 < t][::3] for n, l in LAID.items() if n not in ("La Corniche", "L'Arête", "La Traverse", "Le Balcon")]
 VALLEYS += [
-	[(1880, 420, 262), (1950, 540, 212), (1965, 650, 172), (1945, 760, 135), (1918, 850, 104)],      # down to the lake at the slope a wing glides at
 	[(-330, -960, -384), (-290, -1250, -418), (-210, -1600, -458), (-120, -2000, -500), (-60, -2350, -540), (0, -2750, -622)],      # the way out of the cirque
 	[(1660, 1120, 106), (1780, 1010, 101), (1905, 905, 96), (2110, 850, 60), (2290, 700, 0), (2400, 400, -80), (2440, 0, -170), (2440, -500, -260), (2400, -1000, -335), (2320, -1500, -395), (2160, -1860, -432), (2060, -2100, -470), (2000, -2400, -540), (1950, -2780, -628)],     # round the back of the peak
 	# the main valley, running west to east past the mouth of the cirque
@@ -315,7 +319,7 @@ CABINS = ["Les Chalets", "La Dent Blanche"]
 # mountain restaurants: name, place, which way the terrace looks (rad, 0 towards -z, right +)
 HUTS = [
 	("Refuge de l'Arête", (-600, 990), 0.2),
-	("Chalet du Bol", (-345, 625), 0.0),
+	("Chalet du Bol", (-402, 640), 0.0),
 	("Auberge du Lac", (1630, 930), 0.8),
 	("La Table des Mélèzes", (535, -475), -0.9),
 	("La Cabane Blanche", (-880, -870), 1.2),

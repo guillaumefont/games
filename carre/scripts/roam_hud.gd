@@ -26,7 +26,7 @@ const HUT := Color("c9772b")
 const ABOUT := {"kickers": "Kickers to fly off", "jumps": "Tabletops, one after another", "walls": "As steep as it gets",
 	"slalom": "Tight slalom gates", "giant": "Giant slalom gates", "pitches": "Steep pitches, a jump into each", "path": "Across the hill",
 	"ledge": "A ledge cut into the wall, nothing beside it", "pipe": "A gully with walls to ride up", "woods": "It parts round the trees and meets again",
-	"stream": "Down a frozen stream and its falls", "hamlet": "Between the chalets, and off their roofs"}
+	"wing": "With the wing: ramps, and long high jumps", "stream": "Down a frozen stream and its falls", "hamlet": "Between the chalets, and off their roofs"}
 
 var _card: PanelContainer
 var _card_name: Label
@@ -329,7 +329,7 @@ static func worth(c: Challenges.One, v: float) -> String:
 	match c.kind:
 		Challenges.AIR:
 			return "%.1f m" % v
-		Challenges.PARK, Challenges.FLY:
+		Challenges.PARK:
 			return "%d" % roundi(v)
 	return clock(v)
 
@@ -378,8 +378,6 @@ func result(c: Challenges.One, v: float, medal: int, better: bool, why := "") ->
 	_card_name.text = c.name
 	_card_name.visible = true
 	_choose("Try again from the flags", func() -> void: roam.again(c), "Keep riding from here", func() -> void: roam.get_up())
-	if c.kind == Challenges.FLY:                  # far from any run
-		_choose("Try again from the flags", func() -> void: roam.again(c), "Back to the nearest lift", func() -> void: roam.cut(func() -> void: roam._to_lift()))
 	_card_t = 9.0
 	_fell = false
 	_shout_t = 0.0
@@ -466,13 +464,10 @@ func refresh(dt: float) -> void:
 	_record.visible = _clock.visible and (on.best > 0.0 or on.kind == Challenges.CROSS)
 	if _record.visible:
 		_record.text = "Best  " + worth(on, on.best) if on.kind != Challenges.CROSS else PLACES[roam.tasks.place - 1]
-	if on and on.kind == Challenges.FLY and roam.tasks.low > 0.0:       # what each metre is worth down there
-		_record.visible = riding
-		_record.text = "x %.1f" % roam.tasks.low
 	_map_button.visible = roam.state != Roam.LIFT
 	if on:
 		_map_button.text = "STOP"
-		_clock.text = "%d" % roundi(roam.tasks.score) if on.kind in [Challenges.PARK, Challenges.FLY] else clock(roam.tasks.clock).left(-1)
+		_clock.text = "%d" % roundi(roam.tasks.score) if on.kind == Challenges.PARK else clock(roam.tasks.clock).left(-1)
 		if on.kind == Challenges.AIR:
 			_clock.text = "%d m" % roundi(Vector2(roam.rider.pos.x - roam.rider.takeoff.x, roam.rider.pos.z - roam.rider.takeoff.z).length()) if roam.rider.air else "Jump!"
 	elif riding:
@@ -490,10 +485,12 @@ func _say() -> String:
 	var r := roam.rider
 	if _slow > 0.0 and roam.learnt > 0:
 		return "Swing your thumb to push"
+	if roam.learnt > 2 and not r.air and r.down <= 0.0 and r.steps < 0.2 and r.speed < 5.0 and r.normal().y < 0.975 and Rider._along(r.dir, r.normal()).y > 0.06:
+		return "Swing your thumb left and right to climb"
 	if r.kit == Rider.WING and roam.flights < 3:
 		if r.flying:
-			return "Pull down to dive, then let go to level out for the landing" if r.air_time > 2.5 else "Left and right to turn"
-		return "Lift your thumb to take off" if r.speed > Rider.WIND and not r.air else ("Get some speed to fill the wing" if r.speed > 1.0 and not r.air else "")
+			return "Pull down to land sooner"
+		return "Lift your thumb on a ramp and the wing carries you" if r.speed > Rider.WIND and not r.air else ("Get some speed to fill the wing" if r.speed > 1.0 and not r.air else "")
 	match roam.learnt:
 		0:
 			return "Put your thumb down to go"
@@ -543,9 +540,6 @@ func _draw_signs() -> void:
 			_sign(roam.mountain.on(g[0], g[1]) + Vector3(0, 4.9, 0), "%d" % (t.on.gates.size() - t.gate), Challenges.GATES_[t.gate % 2], 260.0)
 		if roam.tasks.on and roam.tasks._arch.visible:
 			_sign(roam.tasks.on.finish + Vector3(0, 10, 0), "FINISH", Color("e0523a"), 900.0)
-		if t.on and t.on.kind == Challenges.FLY and roam.state == Roam.RIDE:
-			var left := roam.rider.pos.distance_to(t.on.finish)
-			_toward(t.on.finish + Vector3(0, 6, 0), "TARGET  %d m" % (roundi(left / 10.0) * 10), Challenges.FLAG, true)
 		return
 	_leaving()
 	for c in roam.tasks.all:
@@ -706,11 +700,6 @@ func _draw_map() -> void:
 	for n: Array in _names:
 		_name(n)
 	var small := _icon_size()
-	if _chosen is Challenges.One and _chosen.kind == Challenges.FLY:        # from where to where it flies
-		var to := cam.unproject_position(_chosen.finish)
-		_map.draw_dashed_line(cam.unproject_position(_chosen.start), to, Challenges.GOLD, 5.0 * fat, 14.0, true, true)
-		for ring: Array in [[17.0, Color.WHITE], [13.0, Challenges.FLAG], [8.0, Color.WHITE], [4.0, Challenges.FLAG]]:
-			_map.draw_circle(to, ring[0] * fat, ring[1], true, -1.0, true)
 	for s in _spots():
 		_map.draw_set_transform(cam.unproject_position(s[1]), 0.0, Vector2.ONE * small)
 		_icon(s, Vector2.ZERO)
@@ -826,7 +815,7 @@ func _place_names(runs: Array) -> void:
 	# what has no line is named level, beside its icon, where there is room
 	if close:
 		for s in _spots():
-			if s[0] is Resort.Lift or s[0] is Challenges.One and s[0].kind in [Challenges.RUN, Challenges.GATES, Challenges.CROSS] \
+			if s[0] is Resort.Lift or s[0] is Challenges.One and s[0].kind in [Challenges.RUN, Challenges.GATES, Challenges.CROSS, Challenges.FLY] \
 					or s[0] is Huts.Hut and roam.map_zoom < 2.4:
 				continue
 			var small := size - 4

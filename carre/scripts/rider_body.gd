@@ -445,6 +445,7 @@ func pose(r: Rider, at: Vector3, dt: float) -> void:
 	_soar = move_toward(_soar, 1.0 if r.flying else 0.0, dt * 3.0)
 	_up = _up.lerp(n, 1.0 - exp(-(5.0 if r.air else 16.0) * dt)).normalized()
 	var h := r.heading()
+	at += _up * absf(r.sway) * 0.13 * r.steps                      # a step up at each swing of the legs
 	var fwd := Vector3(sin(h), 0, -cos(h))
 	fwd = (fwd - _up * fwd.dot(_up)).normalized()
 	var right := fwd.cross(_up).normalized()     # x = -right, so +z looks along the board

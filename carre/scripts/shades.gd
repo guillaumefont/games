@@ -169,8 +169,8 @@ func _setup() -> void:
 	_black.fill(Color(0, 0, 0, DARK))
 	var s := Scenery.SUN
 	_x = -Vector2(s.x, s.z) / s.y
-	for t in Woods.TREES[0][0]:
-		_skirts.append(Woods._skirt(t, Woods.TREES[0][0], Woods.TREES[0][1]))
+	for t in Woods.TIERS:
+		_skirts.append(Woods._skirt(t, Woods.TIERS, Woods.SIDES))
 	for i in range(0, _m.firs.size(), 3):
 		var k := Vector2i(((Vector2(_m.firs[i], _m.firs[i + 1]) - _m.origin) / SQUARE).floor())
 		if not _by.has(k):

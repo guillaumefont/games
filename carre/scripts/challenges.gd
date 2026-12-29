@@ -5,7 +5,7 @@ extends Node3D
 enum { RUN, AIR, PARK, GATES, CROSS, FLY }
 
 const GATE := 5.5                     # half the space between the flags
-const PACE := {RUN: 7.0, GATES: 7.0, AIR: 10.0, PARK: 10.0, CROSS: 7.0, FLY: 3.0}      # m/s through the flags, however fast they come (Guillaume, 2026-12-29)
+const PACE := {RUN: 7.0, GATES: 7.0, AIR: 10.0, PARK: 10.0, CROSS: 7.0, FLY: 7.0}      # m/s through the flags, however fast they come (Guillaume, 2026-12-29)
 const PUSH_OFF := 3.0                 # and where they stand at the edge of a flat, to be crawled up to
 const ROLLING := ["Les Tables", "La Passerelle", "La Traverse", "La Haute Route", "Les Séracs", "Le Torrent", "Le Schuss"]      # the runs whose flags are come to riding, not from a standstill
 const EASE := 30.0                    # m before them where the rider starts to be brought to it
@@ -15,12 +15,6 @@ const MISS := 2.0                     # s added for a gate missed
 const FIRST := 6                      # the point of a run where the first may stand
 const EVERY := 8                      # points of a run's line (12 m each) from one gate to the next
 const LONG := {"blue": 1250.0, "red": 1200.0, "black": 1200.0}      # m of a run that one challenge takes: about a minute
-const LOW_AIR := 9.0                  # m over the snow: under it a flight scores, the lower the more
-const RINGS := [[7.0, 1000], [16.0, 500], [30.0, 200]]      # of the target: how far out, and what landing within is worth
-# the wing's own runs (Guillaume, 2026-12-29: "Ski vs surf is a menu toggle but wing is a type of run"): name, flags, which way
-# through them (degrees from +x), and the middle of the target: on the Lac des Praz, in the meadow of the village; and where the nets
-# beside a run leave a gap for those who skim over it
-const FLIGHTS := [["Le Grand Vol", Vector2(1293, -12), 60.0, Vector2(1905, 905), [Vector2(1774, 497)]], ["Le Vol du Sommet", Vector2(-319, 1200), 330.0, Vector2(-330, -755), []]]
 const FLAG := Color("e4572e")
 const GOLD := Color("f3bf3a")
 const MEDALS := [Color("f3bf3a"), Color("c7d0d8"), Color("c98a55")]
@@ -56,13 +50,15 @@ const MARKS := {
 	"La Balade": [29.0, 32.0, 42.0],
 	"Le Balcon": [39.5, 43.5, 57.5],
 	"La Passerelle": [35.0, 38.5, 51.0],
-	"Le Grand Vol": [2200.0, 1400.0, 700.0], "Le Vol du Sommet": [2300.0, 1400.0, 700.0], "Big Air": [40.0, 32.0, 18.0],
+	"Le Grand Vol": [69.0, 76.0, 98.0],
+	"Le Vol du Sommet": [60.0, 66.0, 86.0],
+	"Big Air": [40.0, 32.0, 18.0],
 	"Snowpark": [2100.0, 1400.0, 800.0],
 	"La Ligne": [2100.0, 1400.0, 800.0],
 }
 
 const LOW := ", le bas"               # the second challenge of a long run
-const DRAWN := 9                      # goes up when the runs are drawn anew: times from the old ones mean nothing then
+const DRAWN := 10                      # goes up when the runs are drawn anew: times from the old ones mean nothing then
 const SAME := 4                       # from here on the runs are the same, only timed otherwise (before 6, from further down): medals stay
 
 const NET_SHADER := """
@@ -111,7 +107,7 @@ class One:
 	var half := 0.0                   # half the space between their poles
 
 	func more() -> bool:              # is more better?
-		return kind == AIR or kind == PARK or kind == FLY
+		return kind == AIR or kind == PARK
 
 var mountain: Mountain
 var all: Array[One] = []
@@ -125,8 +121,6 @@ var passed := 0                       # +1 or -1 in the step a gate was made or 
 var gaps: Array[float] = []           # against the best, at each gate so far: minus is ahead
 var fences: Array[PackedVector2Array] = []    # round the tops of the lifts
 var nets: Array[PackedVector2Array] = []      # along the outside of slalom turns
-var low := 0.0                        # points a metre while they skim the snow
-var bonus := 0                        # what the landing on the target was worth
 var place := 0                        # in a cross race, 1 .. 4: `Roam` keeps it
 var _splits := []
 var _next: MeshInstance3D             # the light over the flags of the gate that comes next
@@ -161,10 +155,6 @@ func setup(m: Mountain) -> void:
 	c = _add("La Ligne", PARK, "gold", a - _downhill(row.line) * 4.0, _downhill(row.line), "Four tables, each bigger than the last")
 	c.line = PackedVector2Array([a, Vector2(row.line[1][0], row.line[1][1])])
 	_ends(c)
-	for f: Array in FLIGHTS:
-		c = _add(f[0], FLY, "gold", f[1], Vector2.from_angle(deg_to_rad(f[2])), "The wing opens: fly low for points, land on the target")
-		c.finish = m.on(f[3].x, f[3].y)
-		_target(c)
 	for one in all:
 		_flags(one)
 	for one in all:
@@ -189,9 +179,9 @@ func setup(m: Mountain) -> void:
 ## checkpoints").
 func _run(p: Dictionary, from: float, name_: String) -> void:
 	var gated: bool = p.has("gates")
-	var c := _add(name_, GATES if gated else (CROSS if p.kind == "cross" else RUN), p.color, _along(p.line, from) + _beside(p, from), Vector2.ZERO,
+	var c := _add(name_, GATES if gated else (CROSS if p.kind == "cross" else (FLY if p.kind == "wing" else RUN)), p.color, _along(p.line, from) + _beside(p, from), Vector2.ZERO,
 		"Through every gate" if gated else ({"jumps": "Fly the tables, fast", "walls": "Miss a bend and you are down", "path": "Push for all you are worth",
-			"ledge": "Fast, and nothing beside you", "pipe": "Up the walls and down again", "hamlet": "Between the chalets, over the roofs", "stream": "Over the frozen falls", "cross": "Four at the gate, first one down wins"}.get(p.kind, "Fast, bend after bend")))
+			"ledge": "Fast, and nothing beside you", "pipe": "Up the walls and down again", "hamlet": "Between the chalets, over the roofs", "stream": "Over the frozen falls", "wing": "The wing opens: fly off every ramp", "cross": "Four at the gate, first one down wins"}.get(p.kind, "Fast, bend after bend")))
 	for q in p.line:
 		c.line.append(Vector2(q[0], q[1]))
 	var i := 0
@@ -242,7 +232,7 @@ func _add(name_: String, kind: int, color: String, at: Vector2, way: Vector2, wh
 	c.name = name_
 	c.kind = kind
 	c.pace = PACE[kind]
-	if kind in [RUN, GATES, CROSS] and not name_ in ROLLING:
+	if kind in [RUN, GATES, CROSS, FLY] and not name_ in ROLLING:
 		c.pace = PUSH_OFF
 	c.color = color
 	c.start = mountain.on(at.x, at.y)
@@ -395,8 +385,6 @@ func begin(c: One) -> void:
 	on = c
 	clock = 0.0
 	score = 0.0
-	low = 0.0
-	bonus = 0
 	away = 0.0
 	gate = 0
 	missed = 0
@@ -416,25 +404,6 @@ func stop() -> void:
 	on = null
 	_arch.visible = false
 	_next.visible = false
-
-
-## A step of a flight: points for every metre flown close to the snow, up to four of them. True once they are down on the
-## target, or have slid to its middle.
-func fly(r: Rider) -> bool:
-	low = 0.0
-	var far := Vector2(r.pos.x - on.finish.x, r.pos.z - on.finish.z).length()
-	if r.flying:
-		var h := r.pos.y - mountain.height(r.pos.x, r.pos.z)
-		low = 1.0 + 3.0 * clampf(1.0 - (h - 1.0) / (LOW_AIR - 1.0), 0.0, 1.0) if h < LOW_AIR else 0.0
-		score += low * r.speed / 60.0
-		return false
-	if r.flew > 1.0 and r.down <= 0.0:
-		for ring: Array in RINGS:
-			if far <= ring[0]:
-				bonus = ring[1]
-				score += bonus
-				return true
-	return not r.air and r.down <= 0.0 and far < RINGS[0][0]
 
 
 ## Home?
@@ -850,48 +819,6 @@ func _flags(c: One) -> void:
 	m.emission_energy_multiplier = 0.18
 	mi.material_override = m
 	root.add_child(mi)
-
-
-## Where a flight ends: rings of cloth pegged on the snow, streamers round them, and a windsock.
-func _target(c: One) -> void:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var white := Color("f7f4ec")
-	var from := 0.0
-	for i in RINGS.size():
-		var to: float = RINGS[i][0]
-		for band: Array in ([[0.0, 2.0, white], [2.0, to, FLAG]] if i == 0 else [[from, to - (to - from) * 0.45, white], [to - (to - from) * 0.45, to, FLAG]]):
-			_ring(st, c.finish, band[0], band[1], band[2])
-		from = to
-	for k in 12:
-		var q := Vector2(c.finish.x, c.finish.z) + Vector2.from_angle(k * TAU / 12.0) * (from + 1.5)
-		var p := mountain.on(q.x, q.y)
-		Resort.box(st, p + Vector3(0, 1.4, 0), Vector3(0.09, 3.4, 0.09), Color("e9edf2"))
-		_feather(st, Transform3D(Basis.IDENTITY, p + Vector3(0, 0.3, 0)), FLAG if k % 2 else GOLD)
-	var mi := MeshInstance3D.new()
-	mi.mesh = st.commit()
-	var m := Resort._painted()
-	m.emission_enabled = true
-	m.emission = Color.WHITE
-	m.emission_energy_multiplier = 0.0
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mi.material_override = m
-	mi.visibility_range_end = 1500.0
-	add_child(mi)
-
-
-func _ring(st: SurfaceTool, mid: Vector3, a: float, b: float, color: Color) -> void:
-	st.set_normal(Vector3.UP)
-	for k in 96:
-		var p := []
-		for q: Array in [[a, k], [b, k], [b, k + 1], [a, k + 1]]:
-			var d := Vector2.from_angle(q[1] * TAU / 96.0) * float(q[0])
-			p.append(mountain.on(mid.x + d.x, mid.z + d.y) + Vector3(0, 0.12, 0))
-		for i: int in [0, 1, 2, 0, 2, 3]:
-			var there := Vector2(p[i].x, p[i].z)
-			var seam := 0.94 if k % 8 == 0 else 1.0
-			st.set_color((color * seam).lerp(color * Color(0.52, 0.58, 0.80) * seam, 1.0 - mountain.sunny(there.x, there.y)))      # in the shade of the hills with the snow round it
-			st.add_vertex(p[i])
 
 
 func _finish_arch() -> Node3D:

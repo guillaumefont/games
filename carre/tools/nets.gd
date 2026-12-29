@@ -99,10 +99,7 @@ func _clear(m: Mountain, tasks: Challenges, there: Dictionary, r: Dictionary, p:
 		return false
 	for c in tasks.all:
 		var off := p - Vector2(c.start.x, c.start.z)
-		if off.length() < 60.0 and absf(off.dot(c.way)) < 12.0 + (28.0 if c.kind == Challenges.FLY and off.dot(c.way) > 0.0 else 0.0) and absf(off.dot(c.way.orthogonal())) < Challenges.GATE + Fences.GAP:
-			return false
-	for f: Array in Challenges.FLIGHTS:
-		if f[4].any(func(q: Vector2) -> bool: return q.distance_to(p) < 20.0):
+		if off.length() < 60.0 and absf(off.dot(c.way)) < 12.0 and absf(off.dot(c.way.orthogonal())) < Challenges.GATE + Fences.GAP:
 			return false
 	for i in r.line.size() - 1:              # nor on its own next bend
 		if Geometry2D.get_closest_point_to_segment(p, Vector2(r.line[i][0], r.line[i][1]), Vector2(r.line[i + 1][0], r.line[i + 1][1])).distance_to(p) < r.half + 1.0:

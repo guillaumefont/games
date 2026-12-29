@@ -7,8 +7,8 @@ extends SceneTree
 
 func _initialize() -> void:
 	var f := FileAccess.open(OS.get_cmdline_user_args()[0], FileAccess.WRITE)
-	for t in Woods.TREES:
-		var a := Woods._tree(t[0], t[1], t[2]).surface_get_arrays(0)
+	for t in Woods.SHAPES:
+		var a := Woods._tree(t).surface_get_arrays(0)
 		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 		var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
 		f.store_32(v.size())

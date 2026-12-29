@@ -55,9 +55,10 @@ What Guillaume asked for, mostly on a voice call:
   A point's third number pins its height. Lifts go up in stages, over L'Épaule and Le Plan. At a crossing `Challenges._on_another` keeps gates, nets
   and flags off the other run, and `tops.gd` puts a signpost where a run leaves another one.
 - **The wing is a type of run, not a kit** (Guillaume, 2026-12-29: "Ski vs surf is a menu toggle but wing is a type of run"): the map only switches between
-  snowboard and skis. `Challenges.FLIGHTS` are the wing's runs: crossing their flags puts it on (`Roam._tasks`, whatever is on their feet), and once the
-  run is over and they stand on the snow they have their own kit back. Points for flying low (`fly`), a target to land on, nothing for a fall.
-  `tools/pilot.gd` flies them, `tools/fly_balance.gd` measures them. A new one needs a start clear of stations, runs and dips.
+  snowboard and skis. The runs of the kind "wing" in `plan.py` put it on at their flags, whatever is on their feet (`Roam._tasks`), and
+  take it off again below. **They are ordinary descents with ramps** (Guillaume, same day: "the para ski should be a 'normal' slope descent,
+  but jumps are much higher. The slope should have ramps"), against the clock through gates like the others: never bring back long flights, targets or points.
+  Such a run needs room: 1 km or more at less than 35 degrees with straights for the ramps, or it comes down on a dam or in a hole.
 - Each run has something no other has, by its kind: `ledge` (cut into a wall, a precipice beside it and no net there; only along a
   crest, where the hill falls no more than the ledge does), `pipe` (a U to ride up), `woods` (parts round clumps of trees, `CLUMPS`: always between two gates;
   whoever rides its line must use `Guide.past`), `stream` (a frozen brook, sheer falls), `hamlet` (chalets both sides, roofs to jump off:
@@ -90,7 +91,9 @@ What Guillaume asked for, mostly on a voice call:
   main thread only hands over one finished square a frame. No threads on the web: it keeps the bake.
 - **The forest is thinned** (`tools/mountain/thin.py`, called by `bake.py`; Guillaume, same day, at 15 fps: "we don't need that many
   trees"): only deep in the woods, the edges of runs keep theirs. `Woods.look` picks each block's mesh by distance; only the trees by the
-  camera can fade (`discard` is dear on phones). Far chairs are three boxes (`Resort.PLAIN`). Phones draw with 2x smoothing (`Keen`).
+  camera can fade (`discard` is dear on phones). **No tree may be seen to change** (Guillaume, 2026-12-29: "I see tree transitions all the
+  time it's distracting"): each shape lies inside the finer one and the shader slides its corners there with distance (`MELT`), light and paint too, all of it
+  before the mesh is swapped (`NEAR`, `MID`). A new shape needs corners that land exactly on corners of the plainer one. Far chairs are three boxes (`Resort.PLAIN`). Phones draw with 2x smoothing (`Keen`).
 - **The light of the landscape is baked** (Guillaume, same day: "I want the landscape shadows to be baked, including gi for quality"):
   `sun.bin` (1 m) holds the shadows of hills, trees and houses, `light.bin` what slopes throw back onto each other (`all_light`, three
   bounces; times 4, `GLOW` in `snow.gd`) and the open sky. **The sun itself casts no shadow at run time** (Guillaume, 2026-12-28,
@@ -143,8 +146,8 @@ What Guillaume asked for, mostly on a voice call:
   same tool wherever the ground breaks away beside them (`Mountain.abyss`; same day: "From the start there are none on the right of the ruisseau"). They hang slack from posts and give ("Make the nets soggy", then "less uniform": `Challenges._net`): `Rider._meet_net` is caught by a
   spring over about a metre, `Challenges.sag` pushes the cloth. Hung a mesh per place: as one for the whole mountain they were never drawn.
 - **Snowboard or skis** (`Rider.kit`; Guillaume, 2026-12-29: "Add a ski mode, paraski mode"), chosen on the map; the wing comes with its runs. Skis share the
-  board's physics with quicker edges and two tracks, and its race times (`roam_test._kits`: within 4 %). With the wing (`wing.gd`, `Rider._soar`) a lifted thumb
-  above `WIND` takes off; the thumb tips it, pulled down it dives, let go it levels out. Nothing lands it for them. No races with it.
+  board's physics with quicker edges and two tracks, and its race times (`roam_test._kits`: within 4 %). With the wing (`wing.gd`, `Rider._soar`) they
+  ride as on skis, but a jump is carried (`WING_HOLD`): the thumb pulls it to a side, pulled down it ends sooner.
 - **Falls** (Guillaume, 2026-12-29: "When landing wrong I want a real animation, rolling in the snow, losing skis etc"): after a bad landing `Rider._tumble`
   rolls them on over at most 11 m (`ROLL_*`), in whole turns that end flat; `RiderBody._roll`, `_flail`, `_let_go` draw it. Skis and poles come off, a
   snowboard stays strapped on. Against a tree or a net they still stop where they are.
@@ -158,8 +161,12 @@ What Guillaume asked for, mostly on a voice call:
   never bend the flight, and **nothing helps the landing** (Guillaume): no snapping to a whole turn; one not finished is a fall.
 - Jumps are of real size: a kicker ridden over is about half a second (`Rider.KNEES`), with the thumb lifted 1.2 to 1.6 s and 20 to 35 m
   (`_swallow`). A fall stops the rider where they fell.
+- **Speed is felt by the camera coming down** (Guillaume, 2026-12-29: "50kph feels like 30kph, 100kph feels like 70kph"; `Roam._down`): lower, closer and
+  wider the faster they go, as it was when slow. No streaks.
 - On the flat any movement of the thumb from side to side is speed at once (`Rider._push`), with the picture of a swinging thumb over the place
-  where theirs is (`RoamHud._draw_push`). It also climbs, to about 12 degrees: meanwhile the hill does not turn the board (`_climbing`). Two well placed swings used to be needed and the hint came too late: Guillaume never found it.
+  where theirs is (`RoamHud._draw_push`). **It climbs anything that is not rock** (Guillaume, 2026-12-29: "crawl up the mountain even
+  if it's a lot of" work): `_climbing` keeps the hill from pulling or turning them, `steps` is how much they walk (skis in a V, the board crosswise), about 50 m
+  of height a minute, and a thumb that lies still is a rest. Two well placed swings used to be needed and the hint came too late: Guillaume never found it.
   The movement (`Rider._swing_legs`, drawn by `RiderBody.joints`' `twist` and `work`) follows the thumb through a spring: legs swing the board, the chest
   stays, and nothing jumps (a snap of the board under a frozen body looked "weird" to Guillaume). A resting thumb shuffles: no gliding without moving.
 - Gates are real race gates (Guillaume, 2026-12-28: "realistic ones"; `Challenges._panels`): a short and a tall pole with a triangle of cloth

@@ -45,10 +45,12 @@ var autoplay: Guide                   # tests and tools
 var auto_pop := false                 # and its jumps
 
 # what the day has brought, for the HUD
-var _still := 0.0                     # s they have stood still on the way to the target
 var pushed := 0                       # swings of the thumb that pushed them along the flat
 var learnt := 0                       # how many of the first hints are done
 var airs := 0
+var _uphill := 0.0
+var _down := 0.0                      # how far the camera has come down with the speed
+var _high := 0.0                      # m over the snow at most, on the wing
 var flights := 0                      # landed on their feet from
 
 var _acc := 0.0
@@ -252,6 +254,7 @@ func step() -> void:
 	game._settle_thumb(DT)
 	rider.trod = 0.0 if rider.air else clampf(-game.snow.dent_at(rider.pos.x + sin(rider.dir) * 0.8, rider.pos.z - cos(rider.dir) * 0.8) / maxf(rider.depth() * 0.5, 0.03), 0.0, 1.0)
 	_to_flags(DT)
+	rider.chest = 1.0 if game.goofy == rider.switched else -1.0
 	rider.step(DT, steer if not rider.air or rider.flying else 0.0, pop, press if not rider.air or rider.flying else 0.0)
 	if rider.rail == null:
 		game.powder.from(rider, DT)
@@ -348,8 +351,8 @@ func _landing() -> void:
 	if rider.flew > 0.0:
 		if rider.flew > 2.0:
 			flights += 1
-			if tasks.on == null or tasks.on.kind != Challenges.FLY:       # there it is the metres low down that count
-				hud.trick("Flight  %d m" % roundi(rider.landed_far), roundi(rider.landed_far * 2.0))
+			hud.trick("%d m far, %d m up" % [roundi(rider.landed_far), roundi(_high)])
+		_high = 0.0
 		return
 	var turns := absi(int(rider.landed_spin))
 	var over := absi(int(rider.landed_flip))
@@ -398,6 +401,7 @@ func _throw() -> void:
 	# the air under the wing lifts loose snow when they skim over it
 	if rider.flying:
 		var up := rider.pos.y - mountain.height(rider.pos.x, rider.pos.z)
+		_high = maxf(_high, up)
 		if up < 3.0 and randf() < 0.6 * (1.0 - up / 3.0):
 			p.burst(rider.pos - Vector3(0, up - 0.2, 0) - rider.vel * 0.05, rider.vel * 0.45 + Vector3(0, 0.8, 0), 3, 1.1, 0.35, 1.1, 0.7)
 	# a hard turn on a steep face sends the loose snow running
@@ -465,28 +469,12 @@ func _tasks(dt: float) -> void:
 	elif tasks.passed < 0:
 		hud.trick("Missed: +%d s" % roundi(Challenges.MISS))
 		game._vibrate(60)
-	if on.kind == Challenges.FLY:
-		_flight(on)
-	elif home:
+	if home:
 		_finished(tasks.score if on.kind == Challenges.PARK else tasks.clock)
 	elif tasks.lost():
 		_failed("Off the run")
 	elif on.kind == Challenges.AIR and (tasks.clock > 25.0 or rider.hit != ""):
 		_failed("No jump" if rider.hit == "" else "You fell")
-
-
-## The flight down to the target: over with a fall, with the landing on it, or when they have come to a stop somewhere else.
-func _flight(on: Challenges.One) -> void:
-	if tasks.fly(rider):
-		if tasks.bonus > 0:
-			hud.trick("On the target", tasks.bonus)
-		_finished(tasks.score)
-	elif rider.hit != "":
-		_failed("You fell")
-	else:
-		_still = _still + 1.0 / 60.0 if rider.speed < 0.5 and not rider.air and tasks.clock > 4.0 and rider.pos.distance_to(on.start) > 60.0 else 0.0
-		if _still > 2.0 or tasks.clock > 180.0:
-			_failed("Short of the target")
 
 
 func _finished(result: float) -> void:
@@ -1052,6 +1040,10 @@ func _pass_time(dt: float) -> void:
 ## the mountain: the slope ahead is what you play with.
 func _camera(at: Vector3, dt: float, turn := true) -> void:
 	var fast := smoothstep(5.0, 25.0, rider.speed)
+	# down closer to the snow with the speed, and wider: what rushes past is what speed is felt by. From where it stays at
+	# rest 50 km/h looked like 30 (Guillaume, 2026-12-29: "50kph feels like 30kph, 100kph feels like 70kph")
+	_down = lerpf(_down, smoothstep(4.0, 17.0, rider.speed), 1.0 - exp(-1.2 * dt))
+	_uphill = lerpf(_uphill, rider.steps, 1.0 - exp(-1.5 * dt))          # on the way up low behind them, to see where it goes
 	var n := mountain.normal(rider.pos.x + sin(rider.dir) * 8.0, rider.pos.z - cos(rider.dir) * 8.0)
 	var steep := Vector2(n.x, n.z).length()
 	var fall := atan2(n.x, -n.z)
@@ -1060,8 +1052,8 @@ func _camera(at: Vector3, dt: float, turn := true) -> void:
 		_yaw = lerp_angle(_yaw, want, 1.0 - exp(-(1.6 + 1.2 * fast) * dt)) if _cam_at != Vector3.ZERO else want
 	var f := Vector3(sin(_yaw), 0, -cos(_yaw))
 	var high := clampf(rider.pos.y - mountain.height(rider.pos.x, rider.pos.z), 0.0, 14.0)
-	_back = lerpf(_back, lerpf(17.0, 16.5, fast) + high * 0.5, 1.0 - exp(-2.5 * dt))
-	var up := lerpf(21.0, 21.5, fast) + high * 0.35
+	_back = lerpf(_back, lerpf(17.0, 13.5, _down) + high * 0.5, 1.0 - exp(-2.5 * dt))
+	var up := lerpf(21.0, 13.0, _down) - 13.0 * _uphill + high * 0.35
 	var spot := at - f * _back
 	spot.y = maxf(at.y + up, mountain.height(spot.x, spot.z) + 4.2)
 	var mid := at.lerp(spot, 0.5)
@@ -1075,12 +1067,12 @@ func _camera(at: Vector3, dt: float, turn := true) -> void:
 	var j := (0.016 * fast * fast + 0.05 * rider.scraped) * (0.0 if rider.air else 1.0) + 0.18 * _shake * _shake
 	var cam := game.cam
 	cam.position = _cam_at + Vector3(sin(_t * 47.0), sin(_t * 61.0 + 1.0), 0) * j
-	var ahead := at + f * lerpf(4.0, 8.0, fast)
+	var ahead := at + f * (lerpf(4.0, 8.0, fast) + 2.0 * _down)
 	ahead.y = maxf(lerpf(at.y, mountain.height(ahead.x, ahead.z), 0.7), at.y - 9.0) + 0.6
 	_roll = lerpf(_roll, -rider.side / Rider.GRIP * 0.07, 1.0 - exp(-4.0 * dt))
 	cam.look_at(ahead)
 	cam.rotate_object_local(Vector3.BACK, _roll)
-	cam.fov = lerpf(cam.fov, lerpf(62.0, 77.0, fast), 1.0 - exp(-4.0 * dt))
+	cam.fov = lerpf(cam.fov, lerpf(62.0, 74.0, _down) + 10.0 * smoothstep(14.0, 30.0, rider.speed), 1.0 - exp(-4.0 * dt))
 
 
 ## Drifting round in front of the chair to look back over the valley, and at the top from high behind: the roof they go

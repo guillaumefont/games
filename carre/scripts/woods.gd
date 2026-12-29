@@ -7,13 +7,20 @@ extends Node3D
 
 const BLOCK := 128.0
 const SPLIT := 260.0                  # m to the middle of a block: closer, its quarters are drawn each by itself
-const NEAR := 55.0                    # m to a quarter: snow and needles each on their own panels
-const MID := 420.0                    # plain skirts, then a single one
+const NEAR := 62.0                    # m over the ground to a quarter: snow and needles each on their own panels
+const MID := 340.0                    # and to a block: plain skirts, then a single one
 const TOGETHER := 800.0               # m to the middle of four blocks: from there on they are one
 const STOOD := Mountain.DIR + "stood.bin"
 const FLOATS := 20                    # a tree in a MultiMesh
 
-const TREES := [[5, 8, true], [4, 6, false], [1, 4, false]]              # skirts, sides, snow on panels of its own
+# No tree is ever seen to change (Guillaume, 2026-12-29: "I see tree transitions all the time it's distracting"): each corner of
+# a finer shape knows where it is on the plainer one, with what paint and what light, and slides there with the distance. By
+# the time the shapes are swapped they look the same. Every third tree shrinks away meanwhile, the others grow wider.
+const SHAPES := 3                     # fine: five skirts of eight panels; plain: of four; far: one of four
+const TIERS := 5
+const SIDES := 8
+const MELT := [[24.0, 55.0], [150.0, 318.0]]      # m from the camera, over the ground, where the first two do that
+const WIDER := 1.25
 
 const LEAF := [Color("2f6450"), Color("9c6238"), Color("7fa0ac")]       # spruce, larch, frosted
 const SNOWY := [0.0, -0.45, 0.55]     # more or less snow than most
@@ -27,18 +34,34 @@ uniform vec3 shade_light = vec3(0.4);
 uniform vec4 mist;
 LIGHT_SUMSvarying vec3 tone;
 void vertex() {
-	// UV: how dark the needles are here, how much snow lies on them; the instance has their colour and its place's light
-	float snowed = clamp(UV.y + INSTANCE_CUSTOM.a * step(0.01, UV.y), 0.0, 1.0);
-	vec3 k = to_light(mix(INSTANCE_CUSTOM.rgb * UV.x, vec3(0.86, 0.90, 0.96), snowed) * COLOR.a);
+	// CUSTOM2: this corner's place on the next plainer shape, and which shape this is; UV2: its paint there; the light of both
+	// in one number each
+	vec4 light = fract(CUSTOM0 / 256.0) * 256.0 / 255.0;
+	vec4 other = fract(CUSTOM1 / 256.0) * 256.0 / 255.0;
+	vec2 uv = UV;
+	bool spare = COLOR.a < 0.0;
+	if (CUSTOM2.w < 1.5) {
+		vec2 off = MODEL_MATRIX[3].xz - CAMERA_POSITION_WORLD.xz;
+		vec2 span = CUSTOM2.w < 0.5 ? vec2(MELT0) : vec2(MELT1);
+		float melt = smoothstep(span.x, span.y, length(off));
+		VERTEX = mix(VERTEX, CUSTOM2.xyz, melt);
+		uv = mix(UV, UV2, melt);
+		light = mix(light, floor(CUSTOM0 / 256.0) / 255.0, melt);
+		other = mix(other, floor(CUSTOM1 / 256.0) / 255.0, melt);
+		if (CUSTOM2.w > 0.5) { VERTEX *= spare ? vec3(1.0 - melt) : vec3(mix(1.0, WIDER, melt), 1.0, mix(1.0, WIDER, melt)); }
+	}
+	// uv: how dark the needles are here, how much snow lies on them; the instance has their colour and its place's light
+	float snowed = clamp(uv.y + INSTANCE_CUSTOM.a * step(0.01, uv.y), 0.0, 1.0);
+	vec3 k = to_light(mix(INSTANCE_CUSTOM.rgb * uv.x, vec3(0.86, 0.90, 0.96), snowed) * abs(COLOR.a));
 	// The light is baked (tools/mountain/trees.py): the sun on this corner by how the tree is turned to it, the sky and
 	// the snow it sees; and for the tree (COLOR), the sun at its foot, the sun at its top, how open the sky is round it.
 	vec2 turn = normalize(vec2(dot(MODEL_MATRIX[0].xz, to_sun.xz) / dot(MODEL_MATRIX[0].xyz, MODEL_MATRIX[0].xyz), dot(MODEL_MATRIX[2].xz, to_sun.xz) / dot(MODEL_MATRIX[2].xyz, MODEL_MATRIX[2].xyz)));
-	vec4 w = CUSTOM0 * 2.0 - 1.0;
-	float lit = clamp(CUSTOM0.x + w.y * turn.x + w.z * turn.y + w.w * (turn.x * turn.x - turn.y * turn.y) + (CUSTOM1.x * 4.0 - 2.0) * turn.x * turn.y, 0.0, 1.0);
+	vec4 w = light * 2.0 - 1.0;
+	float lit = clamp(light.x + w.y * turn.x + w.z * turn.y + w.w * (turn.x * turn.x - turn.y * turn.y) + (other.x * 4.0 - 2.0) * turn.x * turn.y, 0.0, 1.0);
 	lit *= mix(COLOR.r, COLOR.g, smoothstep(0.1, 0.85, VERTEX.y));
 	float open = mix(COLOR.b, 1.0, 0.7 * VERTEX.y * VERTEX.y);
-	float sky = CUSTOM1.y * open;
-	vec3 snow = (shade_light * 0.7 + sun_light * 0.42 * COLOR.r) * (CUSTOM1.z * open);
+	float sky = other.y * open;
+	vec3 snow = (shade_light * 0.7 + sun_light * 0.42 * COLOR.r) * (other.z * open);
 	vec3 soft = shade_light * sky * 1.8 + snow * 0.65;
 	soft += (shade_light * 0.26 + sun_light * 0.08 * COLOR.g) * k;       // from branch to branch
 	float air = 1.0 - exp(-length((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz) * mist.a);
@@ -98,18 +121,22 @@ class Block:
 
 
 func setup(m: Mountain) -> void:
-	var code := WOOD.replace("LIGHT_SUMS", Scenery.SUMS)
+	var code := WOOD.replace("LIGHT_SUMS", Scenery.SUMS).replace("WIDER", str(WIDER)).replace("MELT0", "%.1f, %.1f" % MELT[0]).replace("MELT1", "%.1f, %.1f" % MELT[1])
 	for k in 2:
 		mats[k].shader = Shader.new()
 		mats[k].shader.code = "#define %s\n%s" % [["PLAIN", "CLOSE"][k], code]
 	_light = FileAccess.get_file_as_bytes(Mountain.DIR + "tree_stand.bin")
 	var baked := FileAccess.get_file_as_bytes(Mountain.DIR + "tree_light.bin")
 	var shapes: Array[Mesh] = []
-	for t: Array in TREES:
-		var tree := _tree(t[0], t[1], t[2])
-		var n := tree.surface_get_array_len(0) * 8
-		shapes.append(_lit(tree, baked.slice(0, n)))
+	var trees_: Array[ArrayMesh] = []
+	var lights: Array[PackedByteArray] = []
+	for t in SHAPES:
+		trees_.append(_tree(t))
+		var n := trees_[t].surface_get_array_len(0) * 8
+		lights.append(baked.slice(0, n))
 		baked = baked.slice(n)
+	for t in SHAPES:
+		shapes.append(_lit(t, trees_, lights))
 	var blocks := {}
 	var f := m.firs
 	for i in range(0, f.size(), 3):
@@ -146,6 +173,8 @@ func setup(m: Mountain) -> void:
 			b.top = maxf(b.top, m.height(f[i], f[i + 1]) + f[i + 2])
 		var trees := stood.slice(gone, gone + list.size() * FLOATS)
 		gone += trees.size()
+		for i in range(FLOATS + 15, trees.size(), FLOATS * 3):      # the ones that are not there from far off
+			trees[i] = -trees[i]
 		b.mid_ = _show(_same(trees, shapes[1], 0, list.size()), b.mid, _wood)
 		b.far = _show(_some(trees, list.size(), shapes[2]), b.mid, _wood)
 		var from := 0
@@ -208,7 +237,8 @@ func look(eye: Vector3, horizon: Horizon = null) -> void:
 
 func _dress(b: Block, eye: Vector3, horizon: Horizon) -> void:
 	var off := b.mid.distance_to(eye)
-	var shape := FAR if off >= MID else (WHOLE if off >= SPLIT else QUARTERS)
+	var over := Vector2(maxf(absf(b.mid.x - eye.x) - BLOCK * 0.5, 0.0), maxf(absf(b.mid.z - eye.z) - BLOCK * 0.5, 0.0)).length()
+	var shape := FAR if over >= MID else (WHOLE if off >= SPLIT else QUARTERS)
 	if not _box.has_point(Vector2(b.mid.x, b.mid.z)) or (_box == ALL and b.four.mid.distance_to(eye) >= TOGETHER) or (horizon and off > 150.0 and horizon.hides(b.mid.x - BLOCK * 0.5, b.mid.z - BLOCK * 0.5, BLOCK, b.top)):
 		shape = NONE
 	if shape != b.shape:
@@ -227,7 +257,7 @@ func _dress(b: Block, eye: Vector3, horizon: Horizon) -> void:
 	var p := Vector2(eye.x, eye.z)
 	for q in b.quarters:
 		var beside := p.distance_to(p.clamp(q.box.position, q.box.end))
-		var near := Vector2(beside, eye.y - q.high).length() < NEAR
+		var near := beside < NEAR
 		q.near.visible = near
 		q.mid_.visible = not near
 		if near:
@@ -258,18 +288,46 @@ func only(box: Rect2) -> void:
 	look(_eye)
 
 
-## The same shape with its baked light, 8 bytes a corner.
-static func _lit(tree: ArrayMesh, light: PackedByteArray) -> ArrayMesh:
-	var a := tree.surface_get_arrays(0)
-	var one := PackedFloat32Array()             # (as bytes only the first of the four gets to the shader)
-	var two := PackedFloat32Array()
-	for i in light.size():
-		(one if i % 8 < 4 else two).append(light[i] / 255.0)
-	a[Mesh.ARRAY_CUSTOM0] = one
-	a[Mesh.ARRAY_CUSTOM1] = two
+## A shape with its baked light, 8 bytes a corner, and that of the next plainer one, where each corner is on that.
+static func _lit(t: int, trees: Array[ArrayMesh], lights: Array[PackedByteArray]) -> ArrayMesh:
+	var a := trees[t].surface_get_arrays(0)
+	var light := lights[t]
+	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var uv: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]
+	var uv2 := uv.duplicate()
+	var bytes: Array[PackedFloat32Array] = [PackedFloat32Array(), PackedFloat32Array()]      # (as bytes only the first of the four gets to the shader)
+	var to := PackedFloat32Array()
+	var next := trees[t + 1].surface_get_arrays(0) if t < SHAPES - 1 else []
+	var melts: Array = trees[t].get_meta("melts")
+	for i in v.size():
+		var place := v[i]
+		var there: Array = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+		for k in 8:
+			there[k] = float(light[i * 8 + k]) if light.size() > i * 8 + k else 128.0
+		var here := there.duplicate()
+		var on: Variant = melts[i]
+		if on is Vector3:                         # out of sight inside it
+			place = on
+		elif on is Array:                         # [corner of the other, how much of it] ...
+			place = Vector3.ZERO
+			uv2[i] = Vector2.ZERO
+			there.fill(0.0)
+			for w: Array in on:
+				place += next[Mesh.ARRAY_VERTEX][w[0]] * w[1]
+				uv2[i] += next[Mesh.ARRAY_TEX_UV][w[0]] * w[1]
+				for k in 8:
+					there[k] += float(lights[t + 1][w[0] * 8 + k] if lights[t + 1].size() > w[0] * 8 + k else 128) * w[1]
+		for k in 8:
+			bytes[k / 4].append(here[k] + 256.0 * roundf(there[k]))
+		to.append_array([place.x, place.y, place.z, float(t)])
+	a[Mesh.ARRAY_CUSTOM0] = bytes[0]
+	a[Mesh.ARRAY_CUSTOM1] = bytes[1]
+	a[Mesh.ARRAY_CUSTOM2] = to
+	a[Mesh.ARRAY_TEX_UV2] = uv2
 	a[Mesh.ARRAY_NORMAL] = null
 	var out := ArrayMesh.new()
-	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT | Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT | Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT
+		| Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM2_SHIFT)
 	return out
 
 
@@ -319,7 +377,7 @@ func _some(all: PackedFloat32Array, many: int, mesh: Mesh) -> MultiMesh:
 		if not all.is_empty():
 			var one := all.slice(k * FLOATS, (k + 1) * FLOATS)
 			for c: int in [0, 2, 4, 6, 8, 10]:
-				one[c] *= 1.25
+				one[c] *= WIDER
 			out.append_array(one)
 	var mm := _same(all, mesh, 0, 0)
 	mm.instance_count = n
@@ -361,42 +419,92 @@ static func _skirt(t: int, tiers: int, sides: int) -> Array[Vector3]:
 	return hem
 
 
-## A conifer 1 m tall: skirts of `sides` flat panels meeting at folds, each flaring out past the one above it, the points
-## of its hem low and high in turn. Close by (`fine`) snow has panels of its own; from further off it is a gradient.
-static func _tree(tiers: int, sides: int, fine: bool) -> ArrayMesh:
+## A conifer 1 m tall. The finest (0): skirts of eight flat panels meeting at folds, each flaring out past the one above it, the points
+## of its hem low and high in turn, and snow on panels of its own. Plainer (1): only the low points, snow is a gradient. From
+## afar (2): one skirt. In the meta "melts", for every corner, where it goes on the next plainer one: [[corner, how much], ...],
+## or a place inside it.
+static func _tree(shape: int) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var face := func(p: Array, tones: Array, away: Vector3) -> void:
+	var melts := []
+	var face := func(p: Array, tones: Array, away: Vector3, to: Array) -> void:
 		var n: Vector3 = ((p[2] as Vector3) - p[0]).cross((p[1] as Vector3) - p[0]).normalized()
 		var turned := n.dot(away) < 0.0
 		for k: int in ([0, 2, 1] if turned else [0, 1, 2]):
 			st.set_uv(tones[k])
 			st.set_normal(-n if turned else n)
 			st.add_vertex(p[k])
-	if fine:
+			melts.append(to[k])
+	var rim := Vector2(0.95, 0.20)
+	if shape == 2:
+		var hem := _cone()
+		for k in 4:
+			face.call([hem[k], hem[(k + 1) % 4], Vector3(0, 1, 0)], [rim, rim, Vector2(1.0, 0.60)], hem[k] + hem[(k + 1) % 4], [null, null, null])
+	if shape == 0:
 		for i in 4:
 			var p := Vector3(cos(TAU * i / 4.0), 0, sin(TAU * i / 4.0)) * 0.022
 			var q := Vector3(cos(TAU * (i + 1) / 4.0), 0, sin(TAU * (i + 1) / 4.0)) * 0.022
-			face.call([p + Vector3(0, -0.06, 0), q + Vector3(0, -0.06, 0), Vector3(0, 0.4, 0)], [Vector2(0.55, 0), Vector2(0.55, 0), Vector2(0.55, 0)], p + q)
-	for t in tiers:
-		var f := float(t) / maxi(tiers - 1, 1)
-		var hem := _skirt(t, tiers, sides)
+			var in_ := Vector3(0, 0.3, 0)
+			face.call([p + Vector3(0, -0.06, 0), q + Vector3(0, -0.06, 0), Vector3(0, 0.4, 0)], [Vector2(0.55, 0), Vector2(0.55, 0), Vector2(0.55, 0)], p + q, [in_, in_, in_])
+	# which corner of the plainer one is the first, the second and the tip of panel k of skirt t
+	var on := func(t: int, k: int) -> Array:
+		return _corners(shape + 1, t, k)
+	for t in (TIERS if shape < 2 else 0):
+		var f := float(t) / (TIERS - 1)
+		var hem := _skirt(t, TIERS, SIDES)
 		var tip: Vector3 = hem.pop_back()
 		var dark := Vector2(0.84 + 0.22 * f, 0.0)
-		for k in sides:
+		for k in range(0, SIDES, 1 if shape == 0 else 2):
 			var a := hem[k]
-			var b := hem[(k + 1) % sides]
+			var b := hem[(k + (1 if shape == 0 else 2)) % SIDES]
 			var out := a + b - Vector3(0, a.y + b.y, 0) + Vector3(0, 0.05, 0)
-			if fine:
+			if shape == 0:
 				# the snow's edge follows the hem, further down on one side of each fold
 				var c := a.lerp(tip, 0.26 if k % 2 == 0 else 0.12)
 				var d := b.lerp(tip, 0.12 if k % 2 == 0 else 0.26)
 				var white := Vector2(1.0, 0.82)
-				face.call([a, b, d], [dark, dark, dark], out)
-				face.call([a, d, c], [dark, dark, dark], out)
-				face.call([c, d, tip], [white, white, white], out)
-				face.call([b, a, Vector3(0, _low(t, tiers) * 0.88 + tip.y * 0.12, 0)], [Vector2(0.45, 0), Vector2(0.45, 0), Vector2(0.45, 0)], Vector3.DOWN)
+				var to: Array = on.call(t, k / 2)
+				# (each on a corner, none between two: light and paint are only the same there. The fold between two panels
+				# goes over to the second)
+				var a_ := [[to[0 if k % 2 == 0 else 1], 1.0]]
+				var b_ := [[to[1], 1.0]]
+				var tip_ := [[to[2], 1.0]]
+				face.call([a, b, d], [dark, dark, dark], out, [a_, b_, b_])
+				face.call([a, d, c], [dark, dark, dark], out, [a_, b_, a_])
+				face.call([c, d, tip], [white, white, white], out, [a_, b_, tip_])
+				var under := Vector3(0, _low(t, TIERS) * 0.88 + tip.y * 0.12, 0)
+				face.call([b, a, under], [Vector2(0.45, 0), Vector2(0.45, 0), Vector2(0.45, 0)], Vector3.DOWN, [b_, a_, a_])
 			else:
-				var rim := Vector2(0.95, 0.20)
-				face.call([a, b, tip], [rim, rim, Vector2(1.0, 0.85 if tiers > 1 else 0.60)], out)
-	return st.commit()
+				var to := []
+				if t == 0:
+					to = on.call(0, k / 2).map(func(i: int) -> Array: return [[i, 1.0]])
+				else:                                 # the skirts above the first go inside
+					for q: Vector3 in [a, b]:
+						to.append(Vector3(q.x, 0, q.z).normalized() * 0.07 * (1.0 - q.y) + Vector3(0, q.y, 0))
+					to.append(Vector3(0, tip.y * 0.96, 0))
+				face.call([a, b, tip], [rim, rim, Vector2(1.0, 0.85)], out, to)
+	var mesh := st.commit()
+	mesh.set_meta("melts", melts)
+	return mesh
+
+
+## The hem of the one skirt a tree has from afar.
+static func _cone() -> Array[Vector3]:
+	var hem: Array[Vector3] = []
+	var low := _skirt(0, TIERS, SIDES)
+	for k in 4:
+		var q := low[k * 2]
+		hem.append(Vector3(q.x, 0, q.z).normalized() * 0.175 + Vector3(0, 0.10, 0))
+	return hem
+
+
+## Where panel k of skirt t of a plain shape has its first point, its second and its tip among the mesh's corners.
+static func _corners(shape: int, t: int, k: int) -> Array[int]:
+	var hem := _cone() if shape == 2 else _skirt(t, TIERS, SIDES)
+	var a := hem[k] if shape == 2 else hem[k * 2]
+	var b := hem[(k + 1) % 4] if shape == 2 else hem[(k * 2 + 2) % SIDES]
+	var tip := Vector3(0, 1, 0) if shape == 2 else hem[SIDES]
+	var n := (tip - a).cross(b - a)
+	var first := (t * 4 + k) * 3
+	var turned := n.dot(a + b - Vector3(0, a.y + b.y, 0) + (Vector3(0, 0.05, 0) if shape == 1 else Vector3(0, a.y + b.y, 0))) < 0.0
+	return [first, first + (2 if turned else 1), first + (1 if turned else 2)]

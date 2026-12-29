@@ -16,6 +16,8 @@ class Climb extends Mountain:
 		return -z * up
 	func normal(_x: float, _z: float) -> Vector3:
 		return Vector3(0, 1, up).normalized()
+	func ground(_x: float, _z: float) -> Color:      # a groomed run
+		return Color(0, 0, 1, 0)
 	func net_across(_a: Vector2, _b: Vector2) -> Array:
 		return []
 	func stands(_x: float, _z: float, _r: float) -> Vector3:
@@ -63,7 +65,7 @@ func _initialize() -> void:
 
 func _bake() -> void:
 	print("the bake")
-	check(m.info.pistes.size() == 27 and m.info.lifts.size() == 14, "%d runs, %d lifts" % [m.info.pistes.size(), m.info.lifts.size()])
+	check(m.info.pistes.size() == 29 and m.info.lifts.size() == 14, "%d runs, %d lifts" % [m.info.pistes.size(), m.info.lifts.size()])
 	for p: Dictionary in m.info.pistes:
 		var up := 0.0
 		var blocked := 0
@@ -91,7 +93,7 @@ func _bake() -> void:
 	# a black run is steep, a red one has pitches, and no blue is only a road down
 	for p: Dictionary in m.info.pistes:
 		if p.color == "blue":
-			check(p.kind in ["kickers", "jumps", "slalom", "giant", "path", "ledge", "woods", "stream", "cross"], "%s has something to ride (%s)" % [p.name, p.kind])
+			check(p.kind in ["kickers", "jumps", "slalom", "giant", "path", "ledge", "woods", "stream", "cross", "wing"], "%s has something to ride (%s)" % [p.name, p.kind])
 			continue
 		var most := 0.0
 		for i in range(0, p.line.size() - 6):
@@ -100,7 +102,8 @@ func _bake() -> void:
 			most = maxf(most, (m.height(a[0], a[1]) - m.height(b[0], b[1])) / Vector2(a[0], a[1]).distance_to(Vector2(b[0], b[1])))
 		check(most > (0.7 if p.color == "black" else 0.4), "%s: %d%% over 70 m" % [p.name, roundi(most * 100.0)])
 	# none of them goes straight down (Guillaume, 2026-12-28): it is the bends that make a run. A thumb left in the
-	# middle is off it again and again; and there is nowhere they come to a stop
+	# middle is off it again and again; and there is nowhere they come to a stop. Those of the wing are straighter: a ramp
+	# and 90 m of flight need room
 	for p: Dictionary in m.info.pistes:
 		if p.kind == "path":
 			continue
@@ -116,7 +119,7 @@ func _bake() -> void:
 			if i > 5 and i < p.line.size() - 12:
 				var e := Vector2(p.line[i + 5][0], p.line[i + 5][1])
 				flat = minf(flat, (m.height(b.x, b.y) - m.height(e.x, e.y)) / b.distance_to(e))
-		check(rad_to_deg(bent) / long > 0.27 and flat > 0.03, "%s bends %d degrees in 100 m, and never lies flatter than %d%%" % [p.name, roundi(rad_to_deg(bent) / long * 100.0), roundi(flat * 100.0)])
+		check(rad_to_deg(bent) / long > (0.27 if p.kind != "wing" else 0.09) and flat > 0.03, "%s bends %d degrees in 100 m, and never lies flatter than %d%%" % [p.name, roundi(rad_to_deg(bent) / long * 100.0), roundi(flat * 100.0)])
 		var stays := 0.0
 		var tried := 0
 		for i in range(6, p.line.size() - 20, 6):
@@ -132,7 +135,7 @@ func _bake() -> void:
 					break
 			stays += r.time
 			tried += 1
-		check(stays / tried < 7.5, "and a thumb held in the middle is off it after %.1f s" % (stays / tried))
+		check(stays / tried < (7.5 if p.kind != "wing" else 12.0), "and a thumb held in the middle is off it after %.1f s" % (stays / tried))
 	_bends()
 	_kits()
 	for l: Dictionary in m.info.lifts:
@@ -229,27 +232,57 @@ func _kits() -> void:
 			r.step(DT, g.steer(r))
 		took.append(r.time)
 	check(absf(took[1] / took[0] - 1.0) < 0.04, "skis are as fast as a board down a run: %.1f s and %.1f" % [took[1], took[0]])
-	var fly := func(low: float) -> Rider:
+	# the wing rides like skis and jumps far higher (Guillaume, 2026-12-29: "a 'normal' slope descent, but jumps are much higher")
+	var jump := func(kit: int) -> Rider:
 		var r := Rider.new(m)
-		r.kit = Rider.WING
+		r.kit = kit
 		var a := Vector2(run.line[20][0], run.line[20][1])
 		var b := Vector2(run.line[21][0], run.line[21][1])
-		r.put(Vector3(a.x, 0, a.y), atan2(b.x - a.x, a.y - b.y), 12.0)
+		r.put(Vector3(a.x, 0, a.y), atan2(b.x - a.x, a.y - b.y), 15.0)
 		r.step(DT, 0.0, true)
 		var high := 0.0
-		while r.air and r.time < 180.0:
-			var h := r.pos.y - m.height(r.pos.x, r.pos.z)
-			high = maxf(high, h)
-			r.step(DT, 0.0, false, 1.0 if r.time > 8.0 and h > low else 0.0)
+		while r.air and r.time < 60.0:
+			high = maxf(high, r.pos.y - m.height(r.pos.x, r.pos.z))
+			r.step(DT, 0.0)
 		r.top_speed = high
 		return r
-	var r: Rider = fly.call(4.0)
-	check(r.flew > 8.0 and r.top_speed > 15.0 and r.hit == "", "the wing lifts them off, %.0f m up, and lets them down on their feet after %.0f s" % [r.top_speed, r.flew])
-	r = Rider.new(m)
-	r.kit = Rider.WING
-	r.put(Vector3(run.line[20][0], 0, run.line[20][1]), 0.0, 3.0)
-	r.step(DT, 0.0, true)
-	check(not r.flying, "but not without wind in it")
+	var on_skis: Rider = jump.call(Rider.SKIS)
+	var under: Rider = jump.call(Rider.WING)
+	check(under.top_speed > 2.5 * on_skis.top_speed and under.flew > 1.5 and under.flew < 8.0 and under.hit == "", "a jump under the wing is %.1f m high and lasts %.1f s, one on skis %.1f m" % [under.top_speed, under.flew, on_skis.top_speed])
+	var slow := Rider.new(m)
+	slow.kit = Rider.WING
+	slow.put(Vector3(run.line[20][0], 0, run.line[20][1]), 0.0, 3.0)
+	slow.step(DT, 0.0, true)
+	check(not slow.flying, "but not without wind in it")
+	_climb()
+
+
+## Up the mountain on foot (Guillaume, 2026-12-29: "I would like to be able to crawl up the mountain even if it's a lot of work").
+func _climb() -> void:
+	for name_: String in ["Les Tables", "Le Grand Bol", "Le Couloir"]:
+		var p: Dictionary = m.info.pistes.filter(func(q: Dictionary) -> bool: return q.name == name_)[0]
+		for kit: int in [Rider.BOARD, Rider.SKIS]:
+			var r := Rider.new(m)
+			r.kit = kit
+			r.scoot = true
+			var a := Vector2(p.line[45][0], p.line[45][1])
+			var b := Vector2(p.line[44][0], p.line[44][1])
+			r.put(Vector3(a.x, 0, a.y), atan2(b.x - a.x, a.y - b.y), 1.0)
+			var from := r.pos.y
+			while r.time < 20.0:
+				r.step(DT, clampf(1.4 * sin(r.time * TAU * 1.4) + 1.2 * angle_difference(r.dir, atan2(b.x - a.x, a.y - b.y)), -0.9, 0.9))
+			var up := r.pos.y - from
+			var at := r.pos
+			while r.time < 22.0:                     # catching their breath, thumb down
+				r.step(DT, 0.0)
+			var back := at.y - r.pos.y
+			check(up > 8.0 and up < 30.0 and back < 0.5, "%s climbed %s: %.0f m up in 20 s, and not back down in a rest (%.1f m)" % [name_, ["on a board", "on skis"][kit], up, back])
+			r.step(DT, 1.0)
+			var g := Guide.new(p.line)
+			g.find(r.pos)
+			while r.time < 34.0:                     # and turned round, down the run again
+				r.step(DT, 0.9 if Rider._along(r.dir, r.normal()).y > -0.05 else g.steer(r))
+			check(r.pos.y < at.y - 10.0, "and down again")
 
 
 func ride(at: Vector2, way: Vector2, v: float, secs: float, steer := 0.0) -> Rider:
@@ -349,8 +382,6 @@ func _air() -> void:
 				back = absf(angle_difference(r.heading() - r.slip, r.dir))
 				if falls:
 					r._crash("landing")
-			elif was > 0.0 and r.air:
-				break
 			if was > 0.0 and r.time > was + (4.0 if falls else 1.8):
 				break
 		check(back > 3.0 and absf(angle_difference(r.heading() - r.slip, r.dir)) < 0.2 and not r.switched, "half a turn on skis%s: backwards, and %.1f s later looking ahead again (%.2f rad off)" % [", and a fall" if falls else "", r.time - was, absf(angle_difference(r.heading() - r.slip, r.dir))])
@@ -487,9 +518,10 @@ func _things() -> void:
 			pushes += 1 if s.skated != 0.0 else 0
 		check(jerk < 0.12 and swung > 0.1, "the legs swing the board %.2f rad and it never jumps (%.2f in a step)" % [swung, jerk])
 		check(s.speed > swing[3] and pushes >= 7 and absf(s.dir) < 0.6, "thumb swung %.1f about %.1f on the flat: %.1f m/s in 3 s, %d pushes, %.1f rad off" % [swing[0], swing[1], s.speed, pushes, s.dir])
-	# and up a gentle climb, on their line; not up a real slope
+	# and up a climb, on their line, slower the steeper it is; not up a wall
 	var hill := Climb.new()
-	for deg: float in [6.0, 11.0, 17.0]:
+	var was_ := 99.0
+	for deg: float in [6.0, 11.0, 17.0, 30.0, 52.0]:
 		hill.up = tan(deg_to_rad(deg))
 		var c_ := Rider.new(hill)
 		c_.put(Vector3.ZERO, 0.2, 1.0)
@@ -498,8 +530,11 @@ func _things() -> void:
 			c_.step(DT, 0.7 * sin(TAU * 1.5 * i * DT))
 		if deg < 15.0:
 			check(c_.pos.y > 4.0 and c_.speed > 3.0 and absf(c_.dir) < 0.9, "pushing up %d degrees: %.0f m higher in 8 s, at %.1f m/s" % [roundi(deg), c_.pos.y, c_.speed])
+		elif deg < 50.0:
+			check(c_.pos.y > 4.0 and c_.speed > 0.6 and c_.speed < was_ and absf(c_.dir) < 0.9, "climbing %d degrees: %.0f m higher in 8 s, at %.1f m/s" % [roundi(deg), c_.pos.y, c_.speed])
 		else:
 			check(c_.pos.y < 1.0, "but not up %d degrees" % roundi(deg))
+		was_ = c_.speed
 	s.put(Vector3(m.info.lake[0], 0, m.info.lake[1]), 0.0, 0.0)
 	s.time = 0.0
 	s.scoot = true
@@ -728,7 +763,7 @@ func _game() -> void:
 	# whatever is on their feet, no other flags do, and it is folded away once the run is over
 	var flights: Array = ro.tasks.all.filter(func(o: Challenges.One) -> bool: return o.kind == Challenges.FLY)
 	var fly: Challenges.One = flights[0]
-	check(flights.size() == Challenges.FLIGHTS.size() and ro.hud._kits.size() == 2, "%d runs for the wing, and only snowboard or skis to choose on the map" % flights.size())
+	check(flights.size() == 2 and ro.hud._kits.size() == 2, "%d runs for the wing, and only snowboard or skis to choose on the map" % flights.size())
 	var starts := func(o: Challenges.One, kit: int) -> int:
 		ro.tasks.stop()
 		g.wear(kit)
@@ -747,28 +782,36 @@ func _game() -> void:
 	ro.tasks.stop()
 	ro.autoplay = null
 	t = 0.0
-	while t < 200.0 and ro.rider.kit == Rider.WING:
+	while t < 60.0 and ro.rider.kit == Rider.WING:
 		ro.step()
 		t += DT
-	check(ro.rider.kit == Rider.BOARD and not ro.rider.air, "given up in the air: down on the wing, and then it is their own board again")
-	for how: Array in [["round", 3.0], ["valley", 20.0]]:      # along the snow, and down on the target much too fast
+	check(ro.rider.kit == Rider.BOARD and not ro.rider.air, "given up: it is their own board again")
+	# down each of them, off every ramp
+	for o: Challenges.One in flights:
 		ro.tasks.stop()
-		ro.drop(Vector2(fly.start.x, fly.start.z) - fly.way * 3.0, atan2(fly.way.x, -fly.way.y), 3.0)
-		ro.autoplay = preload("res://tools/pilot.gd").new(m, fly, how[0], how[1])
+		ro.drop(Vector2(o.start.x, o.start.z) - o.way * 3.0, atan2(o.way.x, -o.way.y), 3.0)
+		ro.autoplay = Guide.new([])
+		ro.autoplay.line = o.line
+		ro.autoplay.swing = 0.0
 		began = false
 		t = 0.0
-		fly.best = 0.0
-		fly.medal = -1
-		var hurt := false
+		o.best = 0.0
+		o.medal = -1
+		var hurt := ""
+		var jumps := []
 		while t < 150.0 and not (began and ro.tasks.on == null):
+			var on_ramp: bool = not ro.rider.air and ro.rider.lip() > 0.35 and m.info.lips.any(func(l: Array) -> bool: return Vector2(l[0] - ro.rider.pos.x, l[1] - ro.rider.pos.z).length() < 5.0)
+			ro.autoplay.pop = on_ramp
 			ro.step()
 			t += DT
-			began = began or ro.tasks.on == fly
-			hurt = hurt or ro.rider.hit != ""
-		if how[0] == "round":
-			check(began and not hurt and ro.tasks.bonus > 0 and fly.best > 1400.0 and fly.medal >= 0, "flown low to the target: %d points, %d of them for the landing" % [roundi(fly.best), ro.tasks.bonus])
-		else:
-			check(began and hurt and fly.best == 0.0, "who comes down too hard has nothing")
+			began = began or ro.tasks.on == o
+			if ro.rider.hit != "":
+				hurt = ro.rider.hit
+			if ro.rider.flew > 1.5:
+				jumps.append(roundi(ro.rider.landed_far))
+		check(began and hurt == "" and jumps.size() >= 3 and jumps.max() > 60 and o.best > 0.0, "%s in %.1f s, jumps of %s m %s" % [o.name, o.best, jumps, hurt])
+		o.best = 0.0
+		o.medal = -1
 	fly.best = 0.0
 	fly.medal = -1
 	ro.tasks.stop()

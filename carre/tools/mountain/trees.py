@@ -3,7 +3,7 @@
 	godot --headless --path . --script tools/trees.gd -- /tmp/trees.bin
 	python3 tools/mountain/trees.py /tmp/trees.bin
 
-tree_light.bin: for each corner of the three meshes (`Woods.TREES`), 8 bytes. The sun on it depends on how the tree is
+tree_light.bin: for each corner of the three meshes (`Woods._tree`), 8 bytes. The sun on it depends on how the tree is
 turned: a0 + a1 cos + b1 sin + a2 cos 2 + b2 sin 2 of the sun's bearing from the tree (5 bytes), then how much of the sky
 it sees, how much of the snow, and nothing. Branches throw shade on those below.
 tree_stand.bin: for each tree 3 bytes: the sun at its foot, the sun at its top (the mountain's shade and its

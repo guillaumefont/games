@@ -540,7 +540,7 @@ def courses():
 		l = swing(pts)
 		drawn[name] = l
 		stand[name] = []
-		if kind in ("path", "cross"):
+		if kind in ("path", "cross", "wing"):
 			made[name] = l
 			continue
 		keep, long, wide, many, rest = FAST[color]
@@ -623,7 +623,7 @@ def main():
 	rough += near_ridge * alt * (ridged(wx, wz, 190, 77, 4) - 0.4) * 62
 	h = h + rough * (0.10 + 0.90 * calm)
 	quiet = np.ones(h.shape, bool)               # not where the jumps are built, nor on the ways to them
-	for l in (P.PARK, P.LINE, P.BIG_AIR, *[q for q, _ in P.LINKS], *[(a, b) for _, a, b in P.DRAGS], [q[:2] for q in P.RUNS[-1][4]]):
+	for l in (P.PARK, P.LINE, P.BIG_AIR, *[q for q, _ in P.LINKS], *[(a, b) for _, a, b in P.DRAGS], *[[q[:2] for q in r[4]] for r in P.RUNS if r[3] in ("cross", "wing")]):
 		g = np.zeros(h.shape); r_ = np.zeros(h.shape, bool); draw(g, r_, [(*q[:2], 0.0) for q in l], x4, z4, 4.0); quiet &= ~r_
 	away = np.minimum(away, nd.distance_transform_edt(quiet) * 4.0)
 	b = nd.gaussian_filter(h, 1.5)[::4, ::4].copy()
@@ -823,8 +823,8 @@ def main():
 		# out of the flat it starts on, not steeper than its colour for the first of it and never up; and down onto
 		# the one it ends on
 		most = {"blue": 0.54, "red": 0.7, "black": 0.86}[color] + {"blue": 0.14, "red": 0.15, "black": 0.2}[color] * smooth(90, 200, np.minimum(s, s[-1] - s))
-		if kind == "cross":
-			most = np.minimum(most, 0.62)            # its rolls and banks are the work, not the steepness
+		if kind in ("cross", "wing"):
+			most = np.minimum(most, 0.62 if kind == "cross" else 0.70)            # its rolls and banks are the work, not the steepness
 		n = len(y)
 		on_flat = sample(np.where(np.isfinite(flat), flat, 999.0), l[:, 0], l[:, 1], P.X0, P.Z0, P.CELL) < 0
 		off = np.flatnonzero(~on_flat)
@@ -865,6 +865,16 @@ def main():
 		slack = nd.gaussian_filter1d(-np.gradient(y, s), 6) < 0.15
 		kicks = []                                   # m along, m aside, height, up, flat, down, half width
 		mark = 120.0 if kind in ("kickers", "jumps") else 1e9
+		if kind == "wing":                           # a ramp to fly from every time there is room to come down again
+			t = 130.0
+			while t < s[-1] - 190:
+				i = int(np.searchsorted(s, t))
+				if busy[i - 4:i + 25].any() or slack[i:i + 9].any() or np.abs(turn[i - 4:i + 9]).max() > 0.011:
+					t += 8
+					continue
+				kicks.append([t, 0.0, min(2.6 + 0.4 * len(kicks), 4.2), 18, 5, 46, half * 0.62])
+				t += 225
+			print(name, round(s[-1]), "m, ramps", [round(k_[0]) for k_ in kicks], "busy", [int(v) for v in s[busy]][::10])
 		while mark < s[-1] - 130:
 			near = np.abs(s - mark) < 34
 			t = s[near][np.argmin(bend[near])]

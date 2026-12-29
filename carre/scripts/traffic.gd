@@ -29,6 +29,8 @@ func setup(m: Mountain) -> void:
 	_mountain = m
 	_rng.seed = 21
 	for p: Dictionary in m.info.pistes:
+		if p.kind == "wing":                # its ramps are for those who have one
+			continue
 		var far := PackedFloat32Array([0.0])
 		for i in p.line.size() - 1:
 			far.append(far[-1] + Vector2(p.line[i][0], p.line[i][1]).distance_to(Vector2(p.line[i + 1][0], p.line[i + 1][1])))
