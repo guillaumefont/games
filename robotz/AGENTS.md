@@ -27,6 +27,11 @@ suggestions. The look is the "Mécha blindé" style: white, dark blue and orange
 
 Vertex colours are stored as sRGB, so every material that reads them needs `vertex_color_is_srgb`.
 
+On 2026-12-29 Guillaume's phone drew one glowing surface as huge cyan bands across the arena. It could not be reproduced
+on a computer, where every transform and index is sound, so the cause is only suspected to be the phone's graphics driver.
+As a precaution `parts.glb` is imported without mesh compression, levels of detail or shadow meshes, and the puffs of smoke
+come from a fixed pool instead of a new mesh each. Keep it so unless a phone shows it is not needed.
+
 ## Tests
 
 ```

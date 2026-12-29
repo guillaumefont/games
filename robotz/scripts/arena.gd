@@ -2,6 +2,7 @@ class_name Arena
 extends Node3D
 ## The 3D world: arena, light, camera, the robots and everything that flies. It shows a Sim, it never decides.
 
+const PUFFS := 72
 const SMOKE := Color(0.25, 0.27, 0.32)
 
 var cam: Camera3D
@@ -19,6 +20,8 @@ var _look := Vector3(0, 2, 0)
 var _from := Vector3(0, 4, 9)
 var _shot_mesh: Mesh
 var _smoke_t := 0.0
+var _puffs := []
+var _next_puff := 0
 
 
 func _ready() -> void:
@@ -50,6 +53,7 @@ func _ready() -> void:
 	_ground()
 	_fx = Node3D.new()
 	add_child(_fx)
+	_make_puffs()
 	_marker = MeshInstance3D.new()
 	var q := QuadMesh.new()
 	q.size = Vector2(1.9, 1.9)
@@ -187,6 +191,10 @@ func _clear() -> void:
 	views.clear()
 	for n in _fx.get_children():
 		n.queue_free()
+	for p in _puffs:
+		if p.tween:
+			p.tween.kill()
+		p.node.hide()
 	_shots.clear()
 	_debris.clear()
 	_marker.visible = false
@@ -243,24 +251,39 @@ func _break(who: int, i: int) -> void:
 	shake = maxf(shake, 0.3)
 
 
+## Puffs come from a fixed pool: making and freeing a mesh for each one, dozens a second, is a load phone
+## graphics drivers handle badly.
 func _puff(at: Vector3, r: float, c: Color, life: float) -> void:
-	var n := MeshInstance3D.new()
+	var p: Dictionary = _puffs[_next_puff]
+	_next_puff = (_next_puff + 1) % _puffs.size()
+	if p.tween:
+		p.tween.kill()
+	var n: MeshInstance3D = p.node
+	n.material_override.albedo_color = c
+	n.position = at
+	n.scale = Vector3.ONE * r
+	n.visible = true
+	p.tween = n.create_tween().set_parallel()
+	p.tween.tween_property(n, "scale", Vector3.ONE * r * 1.7, life)
+	p.tween.tween_property(n.material_override, "albedo_color:a", 0.0, life)
+	p.tween.chain().tween_callback(n.hide)
+
+
+func _make_puffs() -> void:
 	var m := SphereMesh.new()
-	m.radius = r
-	m.height = r * 2
+	m.radius = 1.0
+	m.height = 2.0
 	m.radial_segments = 10
 	m.rings = 5
-	var mat := _flat(c)
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.material = mat
-	n.mesh = m
-	n.position = at
-	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_fx.add_child(n)
-	var t := n.create_tween().set_parallel()
-	t.tween_property(n, "scale", Vector3.ONE * 1.7, life)
-	t.tween_property(mat, "albedo_color:a", 0.0, life)
-	t.chain().tween_callback(n.queue_free)
+	for i in PUFFS:
+		var n := MeshInstance3D.new()
+		n.mesh = m
+		n.material_override = _flat(Color.WHITE)
+		n.material_override.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		n.visible = false
+		add_child(n)
+		_puffs.append({"node": n, "tween": null})
 
 
 func _explosion(at: Vector3, size: float) -> void:
