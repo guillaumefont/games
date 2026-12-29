@@ -8,14 +8,14 @@ import json, os, sys
 import numpy as np
 from numba import njit, prange
 from scipy import ndimage as nd
-from PIL import Image
+from PIL import Image, ImageDraw
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import plan as P
 
 ROOT = os.path.join(HERE, "..", "..")
-OUT = os.path.join(ROOT, "assets", "mountain")
+OUT = os.environ.get("BAKE_OUT", os.path.join(ROOT, "assets", "mountain"))
 TMP = os.environ.get("BAKE_TMP", "/tmp/mountain")
 os.makedirs(OUT, exist_ok=True)
 os.makedirs(TMP, exist_ok=True)
@@ -541,6 +541,7 @@ def main():
 	for _, a, b in P.LIFTS:
 		built *= flat_at(*a, 25, 90) * flat_at(*b, 25, 80)
 	built *= flat_at(P.VILLAGE[0], P.VILLAGE[1], P.VILLAGE[2], P.VILLAGE[2] + 160)
+	built *= flat_at(P.HAMLET[0], P.HAMLET[1], P.HAMLET[2], P.HAMLET[2] + 140)
 	calm *= built
 	alt = smooth(-250, 420, h)
 	wx = X + 60 * fbm(X, Z, 420, 3)
@@ -549,14 +550,24 @@ def main():
 	rough += near_ridge * alt * (ridged(wx, wz, 190, 77, 4) - 0.4) * 62
 	h = h + rough * (0.10 + 0.90 * calm)
 	h0 = h.copy()
+	# the horseshoe stays as it was carved when the east valley was added: its runs are known, and timed
+	west = np.load(os.path.join(HERE, "west.npz"))["carved"].astype(float) / 32 if os.path.exists(os.path.join(HERE, "west.npz")) else None
 	kept = TMP + "/carved.npy"                   # --keep: the last carving again, when only later steps changed
 	if "--keep" in sys.argv and os.path.exists(kept):
 		h = np.load(kept)
 	else:
-		erode(h, 40000 if fast else 700000, 3, 3, 0.34, np.clip(calm + 0.1, 0, 1))
+		erode(h, 40000 if fast else 930000, 3, 3, 0.34, np.clip(calm + 0.1, 0, 1))
 		slide(h, np.full(h.shape, 30.0) * calm, 4.0, 1.15, 40, 0.25)
 		h = h0 + np.clip(h - h0, -28, 14)
 		np.save(kept, h)
+	if west is not None:
+		edge = np.array([(-1700, 1900), (740, 1900), (740, 1290), (1090, 912), (1312, 380), (1372, 0), (1346, -250), (1400, -700), (1400, -2500), (-1700, -2500)], float)
+		im = Image.new("1", (n4x, n4z)); ImageDraw.Draw(im).polygon([((x - x4) / 4, (z - z4) / 4) for x, z in edge], fill=1)
+		im = np.array(im)
+		d = (nd.distance_transform_edt(~im) - nd.distance_transform_edt(im)) * 4.0
+		w = np.where(np.arange(n4x) < west.shape[1], 1.0, 0.0)[None] * smooth(70, -10, d)
+		old = np.pad(west, ((0, 0), (0, n4x - west.shape[1])))
+		h = h * (1 - w) + old * w
 	print("carved", (h - h0).min(), (h - h0).max())
 
 	# --- 2 m: cliffs, small rock
@@ -629,6 +640,9 @@ def main():
 	k = smooth(vr * 1.9, vr * 0.8, d)
 	base = np.median(top[d < vr])
 	top = top * (1 - k) + (base + (Z - vz) * 0.045 + 0.5 * fbm(X, Z, 90, 91, 2)) * k
+	hx, hz_, hr = P.HAMLET
+	k = smooth(hr * 1.9, hr * 0.8, np.hypot((X - hx) / 1.5, Z - hz_))
+	top = top * (1 - k) + (np.median(top[np.hypot(X - hx, Z - hz_) < hr]) + (Z - hz_) * 0.045 + 0.5 * fbm(X, Z, 90, 91, 2)) * k
 	def level(line, soft):
 		"""The heights along a flat or a link: as drawn, or as the hill is."""
 		q = np.array([(a, b) for a, b, c in line], float)
@@ -905,13 +919,14 @@ def main():
 	room = np.minimum(room, np.maximum((np.hypot((X - vx) / 1.7, Z - vz) - vr) * 0.5, 0))
 	for x, z, *_ in info["chalets"]:
 		room = np.minimum(room, np.maximum(np.hypot(X - x, Z - z) - 9, 0))
+	room = np.minimum(room, np.maximum((np.hypot((X - hx) / 1.5, Z - hz_) - hr) * 0.5, 0))
 	room = np.where(lake > 0, 0, room)
 	lake = np.maximum(lake, 0.94 * brook)
 	info["areas"], crack, area = [], np.zeros(h.shape), {}
 	for name, kind, l, reach in P.AREAS:
 		info["areas"].append({"name": name, "kind": kind, "line": l, "reach": reach})
 		far_ = along(l, X, Z, reach + 60)[0]
-		area[kind] = smooth(reach + 20, reach - 40, far_)
+		area[kind] = np.maximum(area.get(kind, 0.0), smooth(reach + 20, reach - 40, far_))
 	guards, rows, info["nets"] = [], [], []
 	line_ = 150 + 55 * fbm(X, Z, 420, 121, 2)              # the tree line
 	def tree_line(x, z):                         # how far under it a place lies (m)
@@ -1042,10 +1057,10 @@ def main():
 		wood *= smooth(8, 14, np.hypot(X - x, Z - z))
 	for x, z in clumps:                          # only the clump's own trees between the two ways
 		wood *= smooth(18, 30, np.hypot(X - x, (Z - z) * 0.6))
-	wood *= smooth(1.0, 1.5, np.hypot((X - vx) / 1.7, Z - vz) / vr)
+	wood *= smooth(1.0, 1.5, np.hypot((X - vx) / 1.7, Z - vz) / vr) * smooth(1.0, 1.5, np.hypot((X - hx) / 1.5, Z - hz_) / hr)
 	trees = []
 	cell = 5.2
-	gxs, gzs = np.meshgrid(np.arange(P.X0 + 8, -P.X0 - 8, cell), np.arange(P.Z0 + 8, P.Z0 + P.NZ * P.CELL - 8, cell))
+	gxs, gzs = np.meshgrid(np.arange(P.X0 + 8, P.X0 + P.NX * P.CELL - 8, cell), np.arange(P.Z0 + 8, P.Z0 + P.NZ * P.CELL - 8, cell))
 	tx = gxs.ravel() + rng.uniform(-2.2, 2.2, gxs.size)
 	tz = gzs.ravel() + rng.uniform(-2.2, 2.2, gxs.size)
 	keep = rng.random(tx.size) < sample(wood, tx, tz, P.X0, P.Z0, P.CELL) ** 1.3 * 0.72
@@ -1089,7 +1104,7 @@ def main():
 
 	# --- the far country: 32 m, with this mountain's real shape inside
 	rough = (ridged(bx + 200 * fbm(bx, bz, 1500, 3), bz, 1700, 21) - 0.45) * 330 + (ridged(bx, bz, 520, 23, 3) - 0.45) * 60
-	d_in = np.maximum(np.abs(bx) - 1536, np.maximum(P.Z0 - bz, bz - (P.Z0 + P.NZ * P.CELL)))
+	d_in = np.maximum(np.maximum(P.X0 - bx, bx - (P.X0 + P.NX * P.CELL)), np.maximum(P.Z0 - bz, bz - (P.Z0 + P.NZ * P.CELL)))
 	away = smooth(40, 900, d_in)
 	valley = smooth(-560, -300, big)
 	mine = sample(nd.gaussian_filter(top, 5), bx, bz, P.X0, P.Z0, P.CELL)
@@ -1107,6 +1122,14 @@ def webp(name, a):
 	Image.fromarray(a).save(os.path.join(OUT, name), "WEBP", lossless=True, quality=100, method=1 if "--fast" in sys.argv else 6, exact=True)
 
 
+def bounds(top, out):
+	"""Of every 32 m block its lowest and highest, to know what the camera can see."""
+	n = int(32 / P.CELL)
+	pad = np.pad(top, ((0, 1), (0, 1)), mode="edge")
+	lo = np.stack([np.stack([[f(pad[j:j + n + 1, i:i + n + 1]) for f in (np.min, np.max)] for i in range(0, P.NX, n)]) for j in range(0, P.NZ, n)])
+	lo.astype("<f4").tofile(os.path.join(out, "bounds.bin"))
+
+
 def save(top, gx, gz, bounce, sky, shadow, bare, powder, groomed, icy, lake, wood, tx, tz, tall, fy, fsun, info, sun):
 	low = float(np.floor(top.min())) - 2
 	q = np.round((top - low) * 256).astype(np.uint32)      # 4 mm steps in 24 bits
@@ -1116,11 +1139,7 @@ def save(top, gx, gz, bounce, sky, shadow, bare, powder, groomed, icy, lake, woo
 	webp("light.bin", np.stack([enc(gx), enc(gz), b(bounce * 4), b(sky * 0.8)], 2))
 	webp("sun.bin", (np.clip(np.round(shadow * 24), 0, 24) * 255 / 24).round().astype(np.uint8))      # 1 m; few steps, the picture blends them
 	webp("ground.bin", np.stack([b(bare), b(powder), b(groomed), b(np.maximum(icy * 0.8, lake))], 2))
-	# lowest and highest of every 32 m block, to know what the camera can see
-	n = int(32 / P.CELL)
-	pad = np.pad(top, ((0, 1), (0, 1)), mode="edge")
-	lo = np.stack([np.stack([[f(pad[j:j + n + 1, i:i + n + 1]) for f in (np.min, np.max)] for i in range(0, P.NX, n)]) for j in range(0, P.NZ, n)])
-	lo.astype("<f4").tofile(os.path.join(OUT, "bounds.bin"))
+	bounds(top, OUT)
 	np.stack([tx, tz, tall], 1).astype("<f4").tofile(os.path.join(OUT, "things.bin"))
 	gz, gx = np.gradient(fy, FARC)
 	x, z = grid(*FAR0, FARC, FARN, FARN)
@@ -1137,7 +1156,7 @@ def save(top, gx, gz, bounce, sky, shadow, bare, powder, groomed, icy, lake, woo
 		"far": {"x0": FAR0[0], "z0": FAR0[1], "n": FARN, "cell": FARC},
 		"lifts": [{"name": n, "bottom": [a[0], a[1]], "top": [b_[0], b_[1]]} for n, a, b_ in P.LIFTS]
 			+ [{"name": n, "bottom": list(a), "top": list(b_), "drag": True} for n, a, b_ in P.DRAGS],
-		"village": list(P.VILLAGE), "park": {"line": P.PARK, "jumps": P.JUMPS}, "big_air": {"line": P.BIG_AIR, "jump": P.BIG_JUMP},
+		"village": list(P.VILLAGE), "hamlet": list(P.HAMLET), "park": {"line": P.PARK, "jumps": P.JUMPS}, "big_air": {"line": P.BIG_AIR, "jump": P.BIG_JUMP},
 		"lake": list(P.LAKE), "summit": list(P.SUMMIT), "sun": [float(v) for v in SUN]})
 	json.dump(info, open(os.path.join(OUT, "mountain.json"), "w"), ensure_ascii=False, separators=(",", ":"))
 	np.savez(TMP + "/out.npz", top=top, sun=sun, sky=sky, bare=bare, powder=powder, groomed=groomed, wood=wood, tx=tx, tz=tz)

@@ -9,6 +9,7 @@ const BLOCK := 128.0
 const SPLIT := 260.0                  # m to the middle of a block: closer, its quarters are drawn each by itself
 const NEAR := 55.0                    # m to a quarter: snow and needles each on their own panels
 const MID := 420.0                    # plain skirts, then a single one
+const TOGETHER := 800.0               # m to the middle of four blocks: from there on they are one
 const FLOATS := 20                    # a tree in a MultiMesh
 
 const TREES := [[5, 8, true], [4, 6, false], [1, 4, false]]              # skirts, sides, snow on panels of its own
@@ -58,7 +59,12 @@ var _wood := ShaderMaterial.new()     # the same without holes: the phone can th
 var mats: Array[ShaderMaterial] = [_wood, _close]
 var _light: PackedByteArray           # of where each tree stands
 var _blocks: Array[Block] = []
+enum {NONE, QUARTERS, WHOLE, FAR}
 var _eye := Vector3.INF
+var _from := Vector3.INF              # where the camera was when this round began
+var _next := 0                        # the block whose turn it is
+var _fours: Array[Four] = []
+var _split: Array[Block] = []         # those close by, never left waiting
 var _box := ALL
 var _box_was := ALL
 
@@ -70,8 +76,19 @@ class Quarter:
 	var near: MultiMeshInstance3D
 	var mid_: MultiMeshInstance3D
 
+## Four blocks together, for when they are far away: a quarter of the draw calls.
+class Four:
+	var mid := Vector3.ZERO
+	var top := -1e9
+	var all := PackedFloat32Array()
+	var many := 0
+	var far: MultiMeshInstance3D
+
 class Block:
+	var four: Four
 	var mid: Vector3
+	var shape := NONE
+	var top := -1e9                    # of its highest tree
 	var mid_: MultiMeshInstance3D
 	var far: MultiMeshInstance3D
 	var quarters: Array[Quarter] = []
@@ -103,6 +120,8 @@ func setup(m: Mountain) -> void:
 		var list := PackedInt32Array()
 		for quarter: PackedInt32Array in blocks[k]:
 			list.append_array(quarter)
+		for i in list:
+			b.top = maxf(b.top, m.height(f[i], f[i + 1]) + f[i + 2])
 		var all := _stand(m, list, b.mid, shapes[1])
 		b.mid_ = _show(all, b.mid, _wood)
 		var trees := all.buffer                 # (nothing in it without a screen)
@@ -119,33 +138,78 @@ func setup(m: Mountain) -> void:
 				b.quarters.append(here)
 			from += n
 		_blocks.append(b)
+	var fours := {}
+	for b in _blocks:
+		var k := Vector2i((Vector2(b.mid.x, b.mid.z) / (BLOCK * 2.0)).floor())
+		if not fours.has(k):
+			fours[k] = Four.new()
+			fours[k].mid = m.on((k.x + 0.5) * BLOCK * 2.0, (k.y + 0.5) * BLOCK * 2.0)
+			_fours.append(fours[k])
+		b.four = fours[k]
+		b.four.top = maxf(b.four.top, b.top)
+		b.four.many += b.far.multimesh.instance_count
+		var trees := b.far.multimesh.buffer
+		var by := b.mid - b.four.mid
+		for i in range(0, trees.size(), FLOATS):
+			trees[i + 3] += by.x
+			trees[i + 7] += by.y
+			trees[i + 11] += by.z
+		b.four.all.append_array(trees)
+	for a in _fours:
+		a.far = _show(_same(a.all, shapes[2], 0, a.many), a.mid, _wood)
+		a.all.clear()
 	look(Vector3.ZERO)
 
 
 ## Which shape every tree has from here. A block close by is drawn in four quarters, each as fine as it needs; only a
 ## quarter the camera is about to touch wears the paint with holes in it, for with that one the phone has to work out every
 ## tree behind every other.
-func look(eye: Vector3) -> void:
-	if eye.distance_squared_to(_eye) < 25.0 and _box == _box_was:
-		return
+func look(eye: Vector3, horizon: Horizon = null) -> void:
+	var all := _box != _box_was or eye.distance_squared_to(_eye) > 1600.0      # somewhere else altogether
+	if all or eye.distance_squared_to(_from) > 25.0 or (horizon and horizon.fresh):
+		_from = eye
+		_next = 0
+		for b in _split.duplicate():
+			_dress(b, eye, horizon)
 	_eye = eye
 	_box_was = _box
-	for b in _blocks:
-		var off := b.mid.distance_to(eye)
-		var there := _box.has_point(Vector2(b.mid.x, b.mid.z))
-		var split := there and off < SPLIT
-		b.mid_.visible = there and not split and off < MID
-		b.far.visible = there and not split and off >= MID
-		for q in b.quarters:
-			var d := 1e9
-			if split:
-				var p := Vector2(eye.x, eye.z)
-				d = Vector2(p.distance_to(p.clamp(q.box.position, q.box.end)), eye.y - q.high).length()
-			q.near.visible = d < NEAR
-			q.mid_.visible = split and d >= NEAR
-			if split:
-				var close := d < 60.0 and Vector2(eye.x, eye.z).distance_to(Vector2(eye.x, eye.z).clamp(q.box.position, q.box.end)) < 22.0
-				q.near.material_override = _close if close else _wood
+	if _next == 0:
+		for a in _fours:
+			a.far.visible = _box == ALL and a.mid.distance_to(eye) >= TOGETHER \
+				and not (horizon and horizon.hides(a.mid.x - BLOCK, a.mid.z - BLOCK, BLOCK * 2.0, a.top))
+	# the rest a few at a time: all of them at once is a hitch on a phone
+	var last := _blocks.size() if all else mini(_next + 48, _blocks.size())
+	while _next < last:
+		_dress(_blocks[_next], eye, horizon)
+		_next += 1
+
+
+func _dress(b: Block, eye: Vector3, horizon: Horizon) -> void:
+	var off := b.mid.distance_to(eye)
+	var shape := FAR if off >= MID else (WHOLE if off >= SPLIT else QUARTERS)
+	if not _box.has_point(Vector2(b.mid.x, b.mid.z)) or (_box == ALL and b.four.mid.distance_to(eye) >= TOGETHER) or (horizon and off > 150.0 and horizon.hides(b.mid.x - BLOCK * 0.5, b.mid.z - BLOCK * 0.5, BLOCK, b.top)):
+		shape = NONE
+	if shape != b.shape:
+		b.mid_.visible = shape == WHOLE
+		b.far.visible = shape == FAR
+		if b.shape == QUARTERS:
+			_split.erase(b)
+			for q in b.quarters:
+				q.near.visible = false
+				q.mid_.visible = false
+		elif shape == QUARTERS:
+			_split.append(b)
+		b.shape = shape
+	if shape != QUARTERS:
+		return
+	var p := Vector2(eye.x, eye.z)
+	for q in b.quarters:
+		var beside := p.distance_to(p.clamp(q.box.position, q.box.end))
+		var near := Vector2(beside, eye.y - q.high).length() < NEAR
+		q.near.visible = near
+		q.mid_.visible = not near
+		if near:
+			q.near.material_override = _close if beside < 22.0 else _wood
 
 
 ## What grows at a place: 0 spruce, 1 larch, 2 frosted.

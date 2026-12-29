@@ -144,6 +144,7 @@ void fragment() {
 	vec2 e2 = lm.rg * 2.0 - 1.0;
 	vec2 g = e2 / max(1.0 - abs(e2), 0.08);
 	float steep = length(g);
+	g *= 1.35;                            // the light makes more of every hollow than there is
 	float near_by = 1.0 - smoothstep(12.0, 75.0, dist);
 	vec2 a1 = texture(grain, at.xz * vec2(0.075, 0.10)).rg - 0.5;
 #ifdef DISTANT
@@ -246,7 +247,9 @@ void fragment() {
 	vec3 pond = mix(vec3(0.33, 0.50, 0.62), vec3(0.62, 0.74, 0.82), crack);
 	snow = mix(snow, pond, lake * smoothstep(-0.16, 0.10, a3.y + a4.x * 1.4) * (1.0 - heap));
 	vec3 stone = mix(vec3(0.235, 0.215, 0.215), vec3(0.42, 0.375, 0.34), clamp(0.5 + layer * 1.6 + r2.x * 0.8, 0.0, 1.0));
-	stone = mix(stone, vec3(0.50, 0.42, 0.33), smoothstep(0.05, 0.3, r1.y) * 0.35);
+	stone = mix(stone, vec3(0.52, 0.42, 0.32), smoothstep(0.03, 0.22, r1.y) * 0.5);        // rust where water runs
+	stone = mix(stone, vec3(0.27, 0.29, 0.34), smoothstep(0.02, 0.2, -r1.y) * 0.6);        // cold grey in between
+	stone *= 1.0 - 0.45 * smoothstep(0.07, 0.0, abs(layer + r2.y * 0.10)) * (1.0 - smoothstep(300.0, 1200.0, dist));  // the dark line between two beds
 	if (rock > 0.0 && dist < 70.0) {       // close by, cracks and grit
 		vec2 r3 = texture(grain, at.xz * vec2(0.83, 0.61) + r1).rg - 0.5;
 		float crackle = smoothstep(0.10, 0.0, abs(r2.y + r3.x * 0.35));
@@ -320,6 +323,7 @@ const TIP := 0.8                       # a line in the snow starts and ends in a
 
 var mountain: Mountain
 var trail: Trail
+var horizon: Horizon                    # what the ridges hide
 var _mesh: ArrayMesh
 var _pool: Array[RID] = []             # one instance per block on screen, reused from frame to frame
 var _holds: Array[Vector3] = []        # where each of them stands: x, size of a cell, z
@@ -354,6 +358,7 @@ var _lumps := FastNoiseLite.new()
 
 func setup(m: Mountain) -> void:
 	mountain = m
+	horizon = Horizon.new(m)
 	_lumps.seed = 3
 	_lumps.frequency = 0.9
 	trail = Trail.new()
@@ -442,6 +447,7 @@ func _make_blocks() -> void:
 
 func _exit_tree() -> void:
 	shades.close()
+	horizon.close()
 	for r in _pool:
 		RenderingServer.free_rid(r)
 	_pool.clear()
@@ -454,7 +460,7 @@ func _exit_tree() -> void:
 func look(cam: Camera3D) -> void:
 	var at := cam.global_position
 	var face := cam.global_basis.z
-	if _shown > 0 and at.distance_squared_to(_eye) < 9.0 and face.dot(_face) > 0.9985 and absf(cam.fov - _fov) < 1.5 \
+	if _shown > 0 and not horizon.fresh and at.distance_squared_to(_eye) < 9.0 and face.dot(_face) > 0.9985 and absf(cam.fov - _fov) < 1.5 \
 			and cam.global_basis.x.dot(_side) > 0.9985:
 		return
 	_eye = at
@@ -507,6 +513,8 @@ func _choose(level: int, i: int, j: int) -> void:
 		var n := p.normal
 		if n.x * (x if n.x > 0.0 else x + s) + n.y * (y.x if n.y > 0.0 else y.y) + n.z * (z if n.z > 0.0 else z + s) > p.d:
 			return
+	if level < LEVELS - 1 and horizon.hides(x, z, s, y.y):
+		return
 	if level > 0:
 		var dx := maxf(maxf(x - _from.x, _from.x - x - s), 0.0)
 		var dz := maxf(maxf(z - _from.y, _from.y - z - s), 0.0)

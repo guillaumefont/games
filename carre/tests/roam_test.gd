@@ -43,19 +43,24 @@ func _initialize() -> void:
 		print("roam_test: the game does not compile")
 		quit(1)
 		return
-	_bake()
-	_snow()
-	_air()
-	_things()
-	await _game()
+	# parts by name, to run them side by side: -- bake, snow (with airs and things), game
+	var parts := OS.get_cmdline_user_args()
+	m = Mountain.new()
+	if parts.is_empty() or "bake" in parts:
+		_bake()
+	if parts.is_empty() or "snow" in parts:
+		_snow()
+		_air()
+		_things()
+	if parts.is_empty() or "game" in parts:
+		await _game()
 	print("roam_test: ", "PASS" if fails == 0 else "%d FAILED" % fails)
 	quit(fails)
 
 
 func _bake() -> void:
 	print("the bake")
-	m = Mountain.new()
-	check(m.info.pistes.size() == 16 and m.info.lifts.size() == 8, "sixteen runs, eight lifts")
+	check(m.info.pistes.size() == 24 and m.info.lifts.size() == 10, "%d runs, %d lifts" % [m.info.pistes.size(), m.info.lifts.size()])
 	for p: Dictionary in m.info.pistes:
 		var up := 0.0
 		var blocked := 0
@@ -164,6 +169,15 @@ func _bends() -> void:
 		check(humps <= g.line.size() * 0.04, "%s runs along a flank or in a hollow, never on a crest (%d of %d places)" % [p.name, humps, g.line.size()])
 		if p.color != "blue":
 			check(down >= bends * (0.85 if p.color == "black" else 0.7), "%s: miss a bend and you are down, at %d of its %d" % [p.name, down, bends])
+
+
+## Does the hill itself stand before a place?
+func _behind(eye: Vector3, at: Vector3) -> bool:
+	for i in range(1, 200):
+		var p := eye.lerp(at, i / 200.0)
+		if m.height(p.x, p.z) > p.y:
+			return true
+	return false
 
 
 ## Is the rider passing one of a slalom's gates on the outside?
@@ -564,7 +578,7 @@ func _game() -> void:
 				for x in range(int(m.origin.x) + 20, int(m.origin.x) + m.size.x * 2, 48):
 					if g.cam.is_position_in_frustum(m.on(x, z)):
 						seen += 1
-						bare += 0 if g.snow.covers(x, z) else 1
+						bare += 0 if g.snow.covers(x, z) or _behind(g.cam.global_position, m.on(x, z)) else 1
 	check(seen > 1000 and bare == 0, "no hole in the mountain (%d of %d places bare)" % [bare, seen])
 
 	# a slalom, gate by gate, and one of them missed
@@ -681,7 +695,7 @@ func _game() -> void:
 	# that only steers, without being carried off by another lift on the way (Guillaume, 2026-12-28: "Can't get to la
 	# passerelle from the nearby lift")
 	for p: Dictionary in m.info.pistes:
-		var f := ro.tops.flat_at(Vector2(p.line[0][0], p.line[0][1]))
+		var f := ro.tops.flat_at(Vector2(p.line[0][0], p.line[0][1]), 8.0)
 		if f.is_empty():
 			continue
 		var from := []
@@ -733,6 +747,24 @@ func _game() -> void:
 			near = 0.0
 		if m.ground(q.x, q.y).a < 0.9 and not p.name == "Le Couloir":
 			check(near < 50.0, "%s leads on to a lift or a run (%.0f m)" % [p.name, near])
+
+	# through the col, from one valley to the other
+	var over: Dictionary = m.info.pistes.filter(func(p: Dictionary) -> bool: return p.name == "Le Passage")[0]
+	ro.autoplay = null
+	ro.arrive(ro.resort.lifts.filter(func(l: Resort.Lift) -> bool: return l.name == "Les Chalets")[0])
+	while ro.state != Roam.RIDE:
+		ro.frame(DT)
+	var across := [[ro.rider.pos.x, ro.rider.pos.z]]
+	across.append_array(over.line.slice(0, 14))
+	ro.autoplay = Guide.new(across)
+	ro.autoplay.swing = 0.0
+	t = 0.0
+	while t < 90.0 and Vector2(ro.rider.pos.x - over.line[9][0], ro.rider.pos.z - over.line[9][1]).length() > over.half:
+		ro.step()
+		t += DT
+	check(t < 60.0, "from Les Chalets through the col to Le Passage: %.0f s" % t)
+	ro.autoplay = null
+	ro.tasks.stop()
 
 	# the map
 	ro.open_map()

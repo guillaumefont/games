@@ -66,7 +66,8 @@ func setup(m: Mountain) -> void:
 	for l in m.info.lifts:
 		_lift(l, chair)
 	_lips()
-	_village()
+	_village(mountain.info.village, 5, 44, -1722.0, true)
+	_village(mountain.info.hamlet, 9, 24, -1712.0, false)
 	_hamlet()
 	_queues()
 
@@ -607,13 +608,32 @@ func _hamlet() -> void:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var woods := [Color("7a4a2b"), Color("8d5a35"), Color("5f3b26"), Color("9a6a42")]
 	var i := 0
-	for c: Array in mountain.info.chalets:
+	var here := Vector2.INF
+	for c: Array in mountain.info.chalets:        # a mesh for every few of them, so that only those in sight are drawn
+		if here != Vector2.INF and here.distance_to(Vector2(c[0], c[1])) > 130.0:
+			_houses(st)
+			st = SurfaceTool.new()
+			st.begin(Mesh.PRIMITIVE_TRIANGLES)
+			here = Vector2.INF
+		if here == Vector2.INF:
+			here = Vector2(c[0], c[1])
 		var at := mountain.on(c[0], c[1])
 		var t := Transform3D(Basis(Vector3.UP, -c[2] + PI), at - Vector3(0, 1.4, 0))
 		house(st, t, Vector3(7.4, 5.4, 8.6) * c[3], woods[i % 4], Color("d9d2c6"))
 		mountain.block(c[0], c[1], 1000.0 + 3.6 * c[3])
 		i += 1
+	_houses(st)
+	st = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	here = Vector2.INF
 	for l: Array in mountain.info.roofs:
+		if here != Vector2.INF and here.distance_to(Vector2(l[0], l[1])) > 200.0:
+			_houses(st)
+			st = SurfaceTool.new()
+			st.begin(Mesh.PRIMITIVE_TRIANGLES)
+			here = Vector2.INF
+		if here == Vector2.INF:
+			here = Vector2(l[0], l[1])
 		var way := Vector2(l[2], l[3])
 		var lip := mountain.on(l[0], l[1])
 		var low := mountain.height(l[0] + way.x * 5.0, l[1] + way.y * 5.0)
@@ -646,7 +666,14 @@ func _hamlet() -> void:
 		box(st, Vector3(l[4] + 1.0, 0.4, 4.0), Vector3(1.0, 4.4, 1.0), Color("b9aca0"), t)
 		box(st, Vector3(l[4] + 1.0, 2.7, 4.0), Vector3(1.3, 0.3, 1.3), Color(0.94, 0.96, 1.0), t)
 		mountain.block(at.x, at.z, 1000.6)
+	_houses(st)
+	st = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_ice(st)
+	_houses(st)
+
+
+func _houses(st: SurfaceTool) -> void:
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
 	mi.material_override = _painted()
@@ -729,12 +756,11 @@ func _lips() -> void:
 
 # --- the village
 
-func _village() -> void:
+func _village(v: Array, dice: int, most: int, edge: float, church: bool) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 5
-	var v: Array = mountain.info.village
+	rng.seed = dice
 	var mid := Vector2(v[0], v[1])
 	var taken: Array[Vector2] = []
 	var woods := [Color("7a4a2b"), Color("8d5a35"), Color("5f3b26"), Color("9a6a42")]
@@ -742,18 +768,21 @@ func _village() -> void:
 		var a := rng.randf_range(0.0, TAU)
 		var p: Vector2 = mid + Vector2(cos(a) * 1.75, sin(a)) * v[2] * sqrt(rng.randf()) + Vector2(0, -25)
 		var clear := absf(p.x - mid.x) > 26.0                       # the street up to the lifts
-		clear = clear and p.y < -1722.0 and mountain.ground(p.x, p.y).b < 0.1
+		clear = clear and p.y < edge and mountain.ground(p.x, p.y).b < 0.1
 		for l in lifts:
 			clear = clear and Vector2(l.bottom.x, l.bottom.z).distance_to(p) > 34.0
 		for q in taken:
 			clear = clear and q.distance_to(p) > 21.0
-		if not clear or taken.size() >= 44:
+		if not clear or taken.size() >= most:
 			continue
 		taken.append(p)
 		var big := rng.randf_range(0.85, 1.35)
 		var turn := snappedf(rng.randf_range(-0.6, 0.6), 0.15) + (PI if rng.randf() < 0.5 else 0.0)
 		var at := mountain.on(p.x, p.y) - Vector3(0, 1.2, 0)
 		house(st, Transform3D(Basis(Vector3.UP, turn), at), Vector3(8.5, 5.6, 10.0) * big, woods[i % 4], Color("e9e2d4"))
+	if not church:
+		_houses(st)
+		return
 	# the church at the end of the street
 	var c := mountain.on(mid.x + 4.0, mid.y - 95.0) - Vector3(0, 1.0, 0)
 	house(st, Transform3D(Basis.IDENTITY, c), Vector3(9, 7, 17), Color("ddd5c6"), Color("ddd5c6"))

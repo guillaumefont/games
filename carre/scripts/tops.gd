@@ -4,11 +4,12 @@ extends Node3D
 ## them something to sit at; at others there is only the mountain (Guillaume, 2026-12-27: "tu peux avoir 3 personnes
 ## sur une table de pique-nique, tu peux avoir un bar, tu peux avoir rien du tout").
 
-const THERE := {"Télésiège du Village": "bar", "Le Sommet": "picnic", "Les Chalets": "bar", "Les Lames": "picnic"}
+const THERE := {"Télésiège du Village": "bar", "Le Sommet": "picnic", "Les Chalets": "bar", "Les Lames": "picnic", "La Dent Blanche": "picnic", "Les Praz": "bar"}
 const PLACES := {"Télésiège du Village": "L'Épaule", "Téléski du Parc": "Snowpark"}
 const WOOD := Color("8a5733")
 const PLANK := Color("b98a5c")
-const LINKS := [["Snowpark", 72, -29, 120, -34, "gold"], ["Snowpark", 307, -66, 304, -84, "gold"]]
+const LINKS := [["Snowpark", 72, -29, 120, -34, "gold"], ["Snowpark", 307, -66, 304, -84, "gold"],
+		["Le Passage", 1346, -238, 1400, -248, "blue"]]      # through the col to the east valley
 
 var mountain: Mountain
 var posts := []                       # [name, colour, place]: what leaves from where
@@ -20,7 +21,7 @@ func setup(m: Mountain, resort: Resort, races: Array[Challenges.One]) -> void:
 	wood.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for p: Dictionary in m.info.pistes:
 		var line: Array = p.line
-		var f := flat_at(Vector2(line[0][0], line[0][1]))
+		var f := flat_at(Vector2(line[0][0], line[0][1]), 8.0)
 		if f.is_empty():
 			continue
 		var i := 1
@@ -69,10 +70,10 @@ func _off(f: Dictionary, p: Vector2) -> float:
 	return best
 
 
-## The flat a place is on, {} for none.
-func flat_at(p: Vector2) -> Dictionary:
+## The flat a place is on, or `by` metres beside, {} for none.
+func flat_at(p: Vector2, by := 0.0) -> Dictionary:
 	for f: Dictionary in mountain.info.flats:
-		if _off(f, p) < 0.0:
+		if _off(f, p) < by:
 			return f
 	return {}
 

@@ -10,9 +10,9 @@ const DAY_LASTS := 1100.0              # s of riding from dawn to dusk
 const AHEAD := 14.0                    # m past the end of a lift where they are left standing
 const HOME := Vector2(-158, 1450)     # where a day starts: at the back of the summit, well away from every edge, so that
 const HOME_WAY := 0.0                 # the four runs are ahead, two to each side, to choose from (Guillaume, 2026-12-29)
-const MAP_AT := Vector3(0, -260, -190)
-const MAP_FROM := MAP_AT + Vector3(-240, 4640, -5060)
-const MAP_VIEW := 0.455               # tan of half the map's field of view, all of it in sight
+const MAP_AT := Vector3(512, -260, -150)
+const MAP_FROM := MAP_AT + Vector3(-240, 5440, -4360)
+const MAP_VIEW := 0.635               # tan of half the map's field of view, all of it in sight
 const MAP_ZOOM := 4.0
 const SAFE := 60.0                    # the edge of the world is this far from the edge of the map
 const FRIENDS := 3
@@ -144,6 +144,7 @@ func setup(g: Game) -> void:
 	hud = RoamHud.new()
 	add_child(hud)
 	hud.setup(self)
+	game.snow.horizon.watch([resort, huts, tops, tasks])
 
 
 ## The day starts on the summit, nothing in the way.
@@ -221,7 +222,7 @@ func step() -> void:
 	rider.twist = turn.x
 	rider.tumble = turn.y
 	rider.scoot = held or game.keyed()
-	rider.crawl = Rider.CRAWL if tasks.near(rider.pos, 60.0) else 2.0 * Rider.CRAWL
+	rider.crawl = Rider.CRAWL if tasks.near(rider.pos, 45.0) or Vector2(rider.pos.x, rider.pos.z).distance_to(HOME) < 60.0 else 2.0 * Rider.CRAWL
 	game._settle_thumb(DT)
 	rider.trod = 0.0 if rider.air else clampf(-game.snow.dent_at(rider.pos.x + sin(rider.dir) * 0.8, rider.pos.z - cos(rider.dir) * 0.8) / maxf(rider.depth() * 0.5, 0.03), 0.0, 1.0)
 	_to_flags(DT)
@@ -429,7 +430,8 @@ func _to_flags(dt: float) -> void:
 	var c := tasks.coming(rider.pos, rider.dir)
 	if c and rider.speed > c.pace:            # who comes slower takes their time up to the line
 		var left := Vector2(c.start.x - rider.pos.x, c.start.z - rider.pos.z).dot(c.way)
-		_pace(lerpf(rider.speed, c.pace, clampf(rider.speed * dt / maxf(left - 2.0, 0.1), 0.0, 1.0)))
+		# as hard all the way: what it takes to be at that speed a step before the flags
+		_pace(maxf(rider.speed - (rider.speed * rider.speed - c.pace * c.pace) / (2.0 * maxf(left - 1.0, 0.1)) * dt, c.pace))
 
 
 func _tasks(dt: float) -> void:
@@ -871,8 +873,15 @@ func draw_frame(dt: float) -> void:
 	game.snow.ahead = Vector2(sin(_yaw), -cos(_yaw))
 	game.snow.figure.on = state != MAP
 	game.snow.draw(at, dt)
+	var hidden := game.snow.horizon
+	if state == MAP:                          # from up there nothing hides anything
+		hidden.from = Vector3.INF
+		hidden.fresh = false
+	else:
+		hidden.look(game.cam.global_position, -game.cam.global_basis.z)
 	game.snow.look(game.cam)
-	game.woods.look(game.cam.global_position)
+	game.woods.look(game.cam.global_position, hidden)
+	hidden.sweep()
 	resort.tick(dt, game.cam.position)
 	if state != MAP:
 		traffic.tick(dt, at)

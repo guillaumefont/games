@@ -14,14 +14,14 @@ float wave(float x) { float i = floor(x); float f = fract(x); f = f * f * (3.0 -
 void sky() {
 	vec3 d = EYEDIR;
 	float up = d.y;
-	vec3 c = mix(low * 1.04, high, pow(clamp(up * 1.5, 0.0, 1.0), 0.6));
+	vec3 c = mix(low * 1.04, high, pow(clamp(up * 4.5, 0.0, 1.0), 0.8));
 	float s = max(dot(d, sun_dir), 0.0);
 	c += glow * (pow(s, 9.0) * 0.26 + pow(s, 900.0) * 3.0);
 	// thin high cloud, and haze low down where the far country ends
 	vec2 p = d.xz / max(up + 0.12, 0.05);
 	float cl = wave(p.x * 0.9 + 3.0 + wave(p.y * 1.7) * 1.6) * 0.6 + wave(p.y * 2.6 - p.x * 1.1) * 0.4;
 	c = mix(c, mix(low, vec3(1.0), 0.6), smoothstep(0.52, 0.95, cl) * 0.38 * smoothstep(0.02, 0.3, up));
-	c = mix(low, c, smoothstep(-0.02, 0.16, up));
+	c = mix(low, c, smoothstep(-0.03, 0.07, up));
 	if (table) {          // behind the map's model: plain paper, lighter where the light falls
 		c = mix(vec3(0.70, 0.78, 0.88), vec3(0.87, 0.91, 0.96), smoothstep(0.0, 1.0, SCREEN_UV.y));
 	}
@@ -32,11 +32,11 @@ const FOG := 0.00066
 ## The day, from first light to dusk: the sun's colour and strength, the shade's, the haze the valley sinks into
 ## and the top of the sky. Where the sun stands never changes (the long shadows are baked), only what it is like.
 const DAY := [
-	{"sun": Color(1.0, 0.85, 0.60), "power": 0.74, "shade": Color(0.60, 0.71, 1.0), "fill": 0.77, "haze": Color(0.90, 0.82, 0.83), "high": Color(0.46, 0.55, 0.78)},
-	{"sun": Color(1.0, 0.88, 0.64), "power": 0.70, "shade": Color(0.65, 0.73, 1.0), "fill": 0.77, "haze": Color(0.86, 0.87, 0.91), "high": Color(0.30, 0.49, 0.77)},
-	{"sun": Color(1.0, 0.92, 0.72), "power": 0.70, "shade": Color(0.67, 0.75, 1.0), "fill": 0.77, "haze": Color(0.81, 0.88, 0.95), "high": Color(0.24, 0.46, 0.77)},
-	{"sun": Color(1.0, 0.80, 0.52), "power": 0.75, "shade": Color(0.65, 0.72, 1.0), "fill": 0.73, "haze": Color(0.94, 0.88, 0.80), "high": Color(0.42, 0.54, 0.74)},
-	{"sun": Color(1.0, 0.82, 0.58), "power": 0.73, "shade": Color(0.57, 0.68, 1.0), "fill": 0.72, "haze": Color(0.86, 0.76, 0.81), "high": Color(0.36, 0.42, 0.68)},
+	{"sun": Color(1.0, 0.85, 0.60), "power": 0.74, "shade": Color(0.67, 0.77, 1.0), "fill": 0.69, "haze": Color(0.82, 0.79, 0.85), "high": Color(0.46, 0.55, 0.78)},
+	{"sun": Color(1.0, 0.88, 0.64), "power": 0.70, "shade": Color(0.72, 0.79, 1.0), "fill": 0.69, "haze": Color(0.78, 0.84, 0.93), "high": Color(0.30, 0.49, 0.77)},
+	{"sun": Color(1.0, 0.92, 0.72), "power": 0.70, "shade": Color(0.74, 0.81, 1.0), "fill": 0.69, "haze": Color(0.73, 0.85, 0.97), "high": Color(0.24, 0.46, 0.77)},
+	{"sun": Color(1.0, 0.80, 0.52), "power": 0.75, "shade": Color(0.72, 0.78, 1.0), "fill": 0.65, "haze": Color(0.86, 0.85, 0.82), "high": Color(0.42, 0.54, 0.74)},
+	{"sun": Color(1.0, 0.82, 0.58), "power": 0.73, "shade": Color(0.64, 0.74, 1.0), "fill": 0.65, "haze": Color(0.78, 0.73, 0.83), "high": Color(0.36, 0.42, 0.68)},
 ]
 ## For the shaders of snow and trees, which work out their own light. The sky's light and the sun's are added as the screen
 ## shows them, not as light: that is how the phones' renderer added the sun while it still cast shadows in a pass
@@ -49,7 +49,10 @@ vec3 to_light(vec3 c) {
 	return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878);
 }
 vec3 both(vec3 low, vec3 high) {
-	return min(to_screen(low) + to_screen(high), vec3(1.0));
+	vec3 s = to_screen(low) + to_screen(high);
+	// like film: the brightest tones close up instead of running into plain white, and keep their colour
+	float m = max(max(s.r, s.g), max(s.b, 0.001));
+	return s * (m < 0.80 ? 1.0 : (0.80 + 0.18 * (1.0 - exp((0.80 - m) / 0.18))) / m);
 }
 """
 const OTHERS := 2.6                    # the sun is this much stronger on what the engine lights itself, to match

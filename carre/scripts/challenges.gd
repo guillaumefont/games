@@ -38,6 +38,14 @@ const MARKS := {
 	"Le Bois Roux": [55.5, 61.5, 80.0],
 	"Les Tables": [57.0, 63.0, 82.5],
 	"La Traverse": [46.5, 51.0, 67.0],
+	"Le Grand Blanc": [56.5, 62.5, 81.5],
+	"La Dent": [51.0, 56.5, 73.5],
+	"Les Séracs": [58.0, 64.0, 84.0],
+	"La Haute Route": [44.5, 49.5, 64.5],
+	"Le Passage": [53.5, 59.0, 77.5],
+	"Le Sous-Bois": [61.5, 68.0, 89.0],
+	"Le Schuss": [56.5, 62.5, 81.5],
+	"Le Torrent": [56.0, 62.0, 81.0],
 	"La Passerelle": [16.5, 18.0, 23.5],
 	"Big Air": [28.0, 24.0, 17.0],
 	"Snowpark": [2100.0, 1400.0, 800.0],
@@ -134,6 +142,8 @@ func setup(m: Mountain) -> void:
 	add_child(_next)
 	_arch = _finish_arch()
 	_arch.visible = false
+	_next.set_meta("moves", true)
+	_arch.set_meta("moves", true)
 
 
 ## The race down a run from `from` m on: between slalom gates where it has them, else through gates as wide as the run
@@ -517,21 +527,22 @@ func _panels(c: One) -> void:
 			m.emission = color
 			m.emission_energy_multiplier = part[1]        # the sun comes through it
 			mi.material_override = m
+			mi.visibility_range_end = 1100.0        # (to the middle of the run) from further off they are dots, and there are hundreds
 			add_child(mi)
 
 
 ## A stretched cloth between four corners (inner low, inner high, outer high, outer low), a white band across it, and
 ## bellied a little by the wind.
 static func _cloth(st: SurfaceTool, at: Array, back: Vector3, right: bool, color: Color, band: Color) -> void:
-	const N := 6
-	const M := 6
+	const N := 4
+	const ROWS := [0.0, 0.5, 0.667, 1.0]       # the band is the middle one
 	var place := func(u: float, v: float) -> Vector3:
 		return at[0].lerp(at[3], u).lerp(at[1].lerp(at[2], u), v) + back * (0.16 * sin(u * PI) * sin(v * PI))
 	for i in N:
-		for j in M:
-			st.set_color(band if j == M / 2 else color)
+		for j in 3:
+			st.set_color(band if j == 1 else color)
 			st.set_normal(back)
-			var q := [place.call(float(i) / N, float(j) / M), place.call((i + 1.0) / N, float(j) / M), place.call((i + 1.0) / N, (j + 1.0) / M), place.call(float(i) / N, (j + 1.0) / M)]
+			var q := [place.call(float(i) / N, ROWS[j]), place.call((i + 1.0) / N, ROWS[j]), place.call((i + 1.0) / N, ROWS[j + 1]), place.call(float(i) / N, ROWS[j + 1])]
 			for n in [0, 1, 2, 0, 2, 3] if right else [0, 2, 1, 0, 3, 2]:
 				st.add_vertex(q[n])
 

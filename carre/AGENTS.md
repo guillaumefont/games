@@ -30,7 +30,7 @@ What Guillaume asked for, mostly on a voice call:
 - `tools/mountain/plan.py` is the drawing: ridges, valleys, runs, lifts, jumps, in metres. `tools/mountain/bake.py` (needs numpy, scipy,
   numba, pillow) stretches a surface over it, erodes it, lays cliffs, lets snow fall, blow and slide, grooms the runs, plants
   the trees and works out the light. `python3 tools/mountain/bake.py --fast` is for a look, `--keep` reuses the
-  last erosion (when neither ridges, valleys nor flats of `plan.py` moved), no flags (7 min) is what gets committed: `assets/mountain/*.bin` (lossless WebP and raw) and `mountain.json`.
+  last erosion (when neither ridges, valleys nor flats of `plan.py` moved), no flags (12 min) is what gets committed: `assets/mountain/*.bin` (lossless WebP and raw) and `mountain.json`.
   After a bake run `roam_test`, then `tools/roam_balance.gd`, and set `Challenges.MARKS` from it.
 - `scripts/mountain.gd` (`Mountain`): height, normal, ground (rock, powder, groomed, ice), what stands where. Physics and
   shader read the same quadratic spline; keep `Mountain._wide` and `wide()` in `snow.gd` the same.
@@ -46,6 +46,12 @@ What Guillaume asked for, mostly on a voice call:
   other has, by its kind in `PISTES`: `ledge` (cut into a wall, a precipice beside it and no net there), `pipe` (a U to ride up), `woods` (parts round
   clumps of trees, `CLUMPS`: always between two gates; whoever rides its line must use `Guide.past`), `stream` (a frozen brook, sheer falls),
   `hamlet` (chalets both sides, roofs to jump off: `Resort._hamlet`), `walls` in the gorge of rock.
+- **Two valleys since 2026-12-29** (Guillaume: "agrandit la carte"): the horseshoe in the west, and over its east crest the valley of La Dent
+  Blanche (985 m, the highest) with the plateau and the hamlet of Les Praz; La Haute Route and Le Passage join them. The west must not move when
+  the east is drawn anew: `tools/mountain/west.npz` holds how erosion left it, and `bake.py` blends that in. To change the west, make that file again.
+- **What a crest hides is not drawn** (`scripts/horizon.gd`): a thread looks how high the ground stands round the camera, one ray a degree;
+  snow blocks, woods, and whatever stands in `Horizon.watch`'s roots ask it. Whatever moves by itself needs the meta `moves`. None on the web, none on the map.
+  `Woods.look` goes round the blocks a few a frame, far ones four together: all at once was a hitch of 5 ms.
 - **No loose rocks, no round heaps of snow** (Guillaume, 2026-12-28: "it's the blueish blobs that I want gone", "not realistic"). The mountain's own
   rock faces stay, and may be bolder here and there.
 - **Buildings, chairs and trees have their light baked too** (Guillaume, 2026-12-28: "ski lift gondolas should not cast shadows, but
@@ -54,7 +60,8 @@ What Guillaume asked for, mostly on a voice call:
   `tools/buildings.gd` and `tools/trees.gd` (write what stands: everything in the group `built`, every tree), then `tools/mountain/shadows.py`
   (`sun.bin` at 1 m everywhere; `sun_fine.bin` and `sun_where.bin` at 0.5 m in squares of 32 m along the runs and round the buildings,
   Guillaume, 2026-12-29: "précalculés à 50cm puis amélioration incrémentale") and `tools/mountain/trees.py` (`tree_light.bin`: sun, sky and snow on each corner of a tree, whichever
-  way it is turned; `tree_stand.bin`: sun at the foot and the top of each tree, open sky round it). Run `tools/buildings.gd` under xvfb with
+  way it is turned; `tree_stand.bin`: sun at the foot and the top of each tree, open sky round it).
+  `bash tools/mountain/light.sh` does all that. Run `tools/buildings.gd` under xvfb with
   opengl3: headless, MultiMeshes (the people standing about) have no places. Whatever moves (riders,
   the others, chairs) is on `Figure.LAYER`: one picture from the sun, 80 m across, that the snow shader looks into. Cut-outs laid on
   the snow as meshes of their own never showed on Guillaume's phone (builds 1043 to 1048), though they did here.
@@ -139,7 +146,7 @@ What Guillaume asked for, mostly on a voice call:
 - The mountains all round are a backdrop: their light is baked into one picture (`far_light.bin`), the shader looks at it once a pixel, and
   they are coarse but where they touch the mountain (Guillaume, 2026-12-28: "less detailed for performance"). `Flakes` and `Birds` are placed once and
   moved by their shaders.
-- Snow must never burn out: in Grand Mountain Adventure's stills nothing is over 245 and sunlit snow is about 215, so a flat stays a step
+- Snow must never burn out (`both` in `Scenery.SUMS` closes up the brightest tones; the snow shader lights slopes 1.35 times steeper than they are): in Grand Mountain Adventure's stills nothing is over 245 and sunlit snow is about 215, so a flat stays a step
   darker than a bank facing the sun and every roll has a violet side. Off the runs the shader draws what the wind carved; it is light
   only, never bumps to ride. Trees are a trunk and separate folded branches (`Woods._tree`), plain skirts only from 150 m.
 - Snow has to read near white in the sun with blue shade (`light()` in `snow.gd`, sun and ambient in `scenery.gd`): change one and look at
@@ -172,7 +179,7 @@ What Guillaume asked for, mostly on a voice call:
 
 ## Tests and tools
 
-`tests/roam_test.gd` (the mountain: every run and lift ridden, snow, airs, challenges), `game_test.gd` (the scene under touches),
+`tests/roam_test.gd` (the mountain: every run and lift ridden, snow, airs, challenges; in parts to run side by side: `-- bake`, `-- snow`, `-- game`), `game_test.gd` (the scene under touches),
 `update_test.gd`. Tools: see "The mountain".
 - A lift that was asked for takes the rider within `Resort.BOARD` of its foot. Keep feet well off the way between a lift's top and the runs that leave from there;
   `roam_test` rides every such way.

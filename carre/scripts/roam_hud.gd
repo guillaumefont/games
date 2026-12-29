@@ -526,7 +526,7 @@ func _leaving() -> void:
 	if r.speed > 9.0 or roam.tops.flat_at(Vector2(r.pos.x, r.pos.z)).is_empty():
 		return
 	for p: Array in roam.tops.posts:
-		if r.pos.distance_to(p[2]) < 95.0:
+		if r.pos.distance_to(p[2]) < 115.0:
 			_from_here.append(p)
 			_toward(p[2] + Vector3(0, 3.6, 0), p[0], p[1], false)
 
@@ -661,8 +661,11 @@ func _draw_map() -> void:
 		_place_names(runs)
 	for n: Array in _names:
 		_name(n)
+	var small := _icon_size()
 	for s in _spots():
-		_icon(s, cam.unproject_position(s[1]))
+		_map.draw_set_transform(cam.unproject_position(s[1]), 0.0, Vector2.ONE * small)
+		_icon(s, Vector2.ZERO)
+	_map.draw_set_transform(Vector2.ZERO)
 	if roam.marker != Vector3.INF:
 		_pin(_map, cam.unproject_position(roam.marker), 1.35)
 	var me := cam.unproject_position(roam.rider.pos)
@@ -684,6 +687,11 @@ func _draw_map() -> void:
 	n = "%d of %d restaurants" % [roam.huts.seen(), roam.huts.all.size()]
 	_map.draw_string_outline(font, Vector2(36, top + 36), n, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, 8, Color(UI.INK, 0.8))
 	_map.draw_string(font, Vector2(36, top + 36), n, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color.WHITE)
+
+
+## Smaller while the whole mountain is in sight: there are many.
+func _icon_size() -> float:
+	return lerpf(0.72, 1.0, smoothstep(1.0, 1.8, roam._zoom_now))
 
 
 ## A lift: its cable from foot to top. The badge in the middle is one of the `_spots`.
@@ -748,11 +756,12 @@ func _place_names(runs: Array) -> void:
 				taken[Vector2i(pts[i].lerp(pts[i + 1], float(k) / far) / CELL)] = 1.0
 	for s in _spots():
 		var at := Vector2i(cam.unproject_position(s[1]) / CELL)
-		for x in range(-2, 3):
-			for y in range(-2, 3):
+		var wide := 1 if roam.map_zoom < 1.3 else 2
+		for x in range(-wide, wide + 1):
+			for y in range(-wide, wide + 1):
 				taken[at + Vector2i(x, y)] = 3.0
 	var close := roam.map_zoom > 1.6
-	var size := 22 if not close else 28
+	var size := 19 if roam.map_zoom < 1.3 else (22 if not close else 28)
 	var todo := []
 	# what has no line is named level, beside its icon, where there is room
 	if close:
@@ -901,7 +910,7 @@ func _touch_map(e: InputEvent) -> void:
 ## for the player to find the way, run by run and lift by lift.
 func _tap_map(at: Vector2) -> void:
 	var cam := roam.game.cam
-	var best := 36.0
+	var best := 36.0 * _icon_size()
 	var got = null
 	var there := Vector3.INF
 	for s in _spots():
