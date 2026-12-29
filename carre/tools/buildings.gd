@@ -1,5 +1,5 @@
 extends SceneTree
-## Writes the triangles of everything built (group "built") to the file given: tools/mountain/buildings.py bakes their shadows.
+## Writes the triangles of everything built (group "built") to the file given: tools/mountain/shadows.py bakes their shadows.
 
 func _initialize() -> void:
 	var g: Game = load("res://scenes/main.tscn").instantiate()

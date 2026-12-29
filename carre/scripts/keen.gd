@@ -28,6 +28,7 @@ func setup(v: Viewport) -> void:
 	_phone = OS.has_feature("mobile") or OS.has_feature("web")
 	if not _phone:
 		return
+	_view.msaa_3d = Viewport.MSAA_2X      # with four, a phone works out every dot on an edge again, and a forest is all edges
 	if DisplayServer.screen_get_refresh_rate() > 75.0:
 		Engine.max_fps = 60          # even frames, and a phone that stays cool
 	var size := Vector2(DisplayServer.window_get_size())

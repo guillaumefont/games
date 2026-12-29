@@ -5,7 +5,7 @@ extends Node3D
 const PACE := 5.0                     # the cable (m/s)
 const GAP := 26.0                     # between two chairs
 const TOW := 2.2                       # a drag lift's rider trails this far behind their bar
-const BOARD := 13.0                   # ride this close to where the chairs pick people up to get on
+const BOARD := 16.0                   # ride this close to where the chairs pick people up to get on
 const LOAD := 5.0                     # m up the cable to that place
 const LEAVE := 7.0                    # and before its end where they stand up
 const COLORS := {"blue": Color("2f6fe0"), "red": Color("e0453a"), "black": Color("1d2026")}
@@ -62,7 +62,6 @@ func setup(m: Mountain) -> void:
 	mountain = m
 	gloss.shader = Shader.new()
 	gloss.shader.code = GLOSS
-	cast.code = (CAST % (CUT * 0.4)).replace("LIGHT_SUMS", Scenery.SUMS)
 	var chair := _chair()
 	for l in m.info.lifts:
 		_lift(l, chair)
@@ -168,8 +167,10 @@ func _lift(d: Dictionary, chair: Mesh) -> void:
 		for k in 3:
 			_going(l, Crowd.person(k, true), snow, (k * 2.0 + 1.0) * gap, gap, 6)
 	else:
-		_going(l, chair, up, 0.0, gap, 1, true)
-		_going(l, chair, back, 0.0, gap, 1, true)
+		_going(l, chair, up, 0.0, gap, 1, 160.0, 0.0, PLAIN, true)
+		_going(l, _plain_chair(), up, 0.0, gap, 1, 480.0, PLAIN, 2600.0)
+		_going(l, chair, back, 0.0, gap, 1, 160.0, 0.0, PLAIN, true)
+		_going(l, _plain_chair(), back, 0.0, gap, 1, 480.0, PLAIN, 2600.0)
 		for k in 4:                                  # and people on some of the chairs
 			_going(l, Crowd.seated(k), up, (k * 2.0 + 1.0) * gap, gap, 9)
 	lifts.append(l)
@@ -443,6 +444,7 @@ void fragment() {
 }
 """
 var gloss := ShaderMaterial.new()
+const PLAIN := 170.0                   # m: from here a chair is three boxes
 
 const GOING := """
 shader_type spatial;
@@ -469,160 +471,82 @@ static var _going_shader: Shader
 
 ## Things that go along `path` (m -> place) for ever, `step` gaps apart. Their places are given once, for `step`
 ## times as many as are seen, and the shader moves each on to the next: nothing is sent to the graphics card but the time.
-func _going(l: Lift, mesh: Mesh, path: Callable, from: float, gap: float, step: int, shadow := false) -> void:
+func _going(l: Lift, mesh: Mesh, path: Callable, from: float, gap: float, step: int, piece := 320.0, near := 0.0, far := 420.0, shadow := false) -> void:
 	if _going_shader == null:
 		_going_shader = Shader.new()
 		_going_shader.code = GOING
 	for part in step:                    # one gap further each time a gap has gone by
-		var places := []
+		var pieces := {}
 		var d := fposmod(from + part * gap, step * gap)
 		while d + gap < l.length:
-			places.append(d)
+			var k := int(d / piece)
+			if not pieces.has(k):
+				pieces[k] = []
+			pieces[k].append(d)
 			d += step * gap
-		if places.is_empty():
+		if pieces.is_empty():
 			continue
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_colors = true                 # without it the meshes' own colours come out black
-		mm.use_custom_data = true
-		mm.mesh = mesh
-		mm.instance_count = places.size()
-		for i in places.size():
-			var a: Vector3 = path.call(places[i])
-			var b: Vector3 = path.call(places[i] + gap)
-			var m: Vector3 = path.call(places[i] + gap * 0.5)
-			var way := Vector3(b.x - a.x, 0, b.z - a.z).normalized()
-			mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP.cross(way), Vector3.UP, way), a))
-			mm.set_instance_color(i, Color.WHITE)
-			mm.set_instance_custom_data(i, Color(b.x - a.x, b.y - a.y, b.z - a.z, m.y - (a.y + b.y) * 0.5))
 		var mat := ShaderMaterial.new()
 		mat.shader = _going_shader
 		mat.set_shader_parameter("gap", gap)
 		mat.set_meta("part", part)
 		mat.set_meta("parts", step)
-		var mi := MultiMeshInstance3D.new()
-		mi.multimesh = mm
-		mi.material_override = mat
-		mi.custom_aabb = AABB(l.bottom, Vector3.ZERO).expand(l.top).grow(60.0)
-		mi.visible = part == 0
-		add_child(mi)
-		mat.set_meta("node", mi)
-		if shadow:
-			_shadows(l, mesh, mi)
+		var nodes := []
+		var thrown: ShaderMaterial = null
+		for k: int in pieces:
+			var places: Array = pieces[k]
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.use_colors = true                 # without it the meshes' own colours come out black
+			mm.use_custom_data = true
+			mm.mesh = mesh
+			mm.instance_count = places.size()
+			var box_ := AABB(path.call(places[0]), Vector3.ZERO)
+			for i in places.size():
+				var a: Vector3 = path.call(places[i])
+				var b: Vector3 = path.call(places[i] + gap)
+				var m: Vector3 = path.call(places[i] + gap * 0.5)
+				box_ = box_.expand(a).expand(b)
+				var way := Vector3(b.x - a.x, 0, b.z - a.z).normalized()
+				mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP.cross(way), Vector3.UP, way), a))
+				mm.set_instance_color(i, Color.WHITE)
+				mm.set_instance_custom_data(i, Color(b.x - a.x, b.y - a.y, b.z - a.z, m.y - (a.y + b.y) * 0.5))
+			var mi := MultiMeshInstance3D.new()
+			mi.multimesh = mm
+			mi.material_override = mat
+			mi.custom_aabb = box_.grow(6.0)
+			mi.visibility_range_begin = near
+			mi.visibility_range_end = far
+			mi.visible = part == 0
+			add_child(mi)
+			nodes.append(mi)
+			if shadow:
+				thrown = _shadows(l, mesh, mi, thrown)
+		mat.set_meta("nodes", nodes)
 		l.moving.append(mat)
+
+
+## A chair from further off: a hanger, a seat and a back.
+static func _plain_chair() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	box(st, Vector3(0, -0.85, -0.22), Vector3(0.14, 1.7, 0.14), Color("aeb8c0"))
+	box(st, Vector3(0, -2.71, 0.12), Vector3(2.1, 0.13, 0.55), Color("26405f"))
+	box(st, Vector3(0, -2.2, -0.2), Vector3(2.1, 0.95, 0.09), Color("26405f"))
+	return st.commit()
 
 
 ## The chairs' shadows on the snow (Guillaume, 2026-12-28: "it's a bit weird without it"), without the sun casting any: a
 ## flat cut-out of a chair as the sun sees it goes along with each one, laid on the snow where the sun's ray through the
 ## chair comes down. The shader finds that place and darkens what is there. Only for lifts close by.
-const CAST := """
-shader_type spatial;
-render_mode unshaded, blend_mul, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
-uniform float along;
-uniform float gap;
-uniform highp sampler2D hmap : filter_nearest, repeat_disable;
-uniform sampler2D sun_map : filter_linear, repeat_disable;
-uniform highp vec2 m_origin;
-uniform vec2 m_size;
-uniform float m_low;
-uniform vec3 to_sun;
-uniform sampler2D cut_out : filter_linear_mipmap, repeat_disable;
-uniform vec3 flat_x;             // the cut-out's own plane: sideways, and up, both square to the sun
-uniform vec3 flat_y;
-uniform vec3 sun_light;
-uniform vec3 shade_light;
-varying float much;
-LIGHT_SUMS
-highp float mh(ivec2 i) {
-	vec3 b = texelFetch(hmap, clamp(i, ivec2(0), ivec2(m_size) - 1), 0).rgb * 255.0;
-	return dot(floor(b + 0.5), vec3(0.00390625, 1.0, 256.0));
-}
-highp float snow(highp vec2 p) {                 // as in Snow: a quadratic spline over its 2 m cells
-	highp vec2 f = clamp((p - m_origin) * 0.5, vec2(1.0), m_size - 2.51);
-	ivec2 i = ivec2(f + 0.5);
-	f -= vec2(i);
-	highp vec2 a = 0.5 * (0.5 - f) * (0.5 - f);
-	highp vec2 c = 0.5 * (0.5 + f) * (0.5 + f);
-	highp vec2 b = 1.0 - a - c;
-	highp float y0 = mh(i + ivec2(-1, -1)) * a.x + mh(i + ivec2(0, -1)) * b.x + mh(i + ivec2(1, -1)) * c.x;
-	highp float y1 = mh(i + ivec2(-1, 0)) * a.x + mh(i) * b.x + mh(i + ivec2(1, 0)) * c.x;
-	highp float y2 = mh(i + ivec2(-1, 1)) * a.x + mh(i + ivec2(0, 1)) * b.x + mh(i + ivec2(1, 1)) * c.x;
-	return m_low + y0 * a.y + y1 * b.y + y2 * c.y;
-}
-void vertex() {
-	float k = along / gap;
-	highp vec3 at = MODEL_MATRIX[3].xyz + INSTANCE_CUSTOM.xyz * k + vec3(0.0, INSTANCE_CUSTOM.w * (1.0 - abs(2.0 * k - 1.0)), 0.0);
-	float off = distance(at, CAMERA_POSITION_WORLD);
-	much = 0.0;
-	highp vec3 w = vec3(0.0, -9000.0, 0.0);
-	if (off < 150.0) {
-		// down the sun's ray, first in long steps, then between the last two
-		highp vec3 p = at - vec3(0.0, 2.2, 0.0);
-		float far = 0.0;
-		float step_ = 3.0;
-		float over = p.y - snow(p.xz);
-		for (int i = 0; i < 16; i++) {
-			highp vec3 q = p - to_sun * (far + step_);
-			float now = q.y - m_low - mh(ivec2((q.xz - m_origin) * 0.5 + 0.5));
-			if (now <= 0.0) {
-				far += step_ * clamp(over / max(over - now, 0.01), 0.0, 1.0);
-				break;
-			}
-			over = now;
-			far += step_;
-		}
-		highp vec3 mid = p - to_sun * far;
-		mid.y = snow(mid.xz);
-		vec3 n = normalize(vec3(mid.y - snow(mid.xz + vec2(1.0, 0.0)), 1.0, mid.y - snow(mid.xz + vec2(0.0, 1.0))));
-		highp vec3 v = at + flat_x * VERTEX.x + flat_y * (VERTEX.z - %.2f);
-		w = v - to_sun * (dot(v - mid, n) / max(dot(to_sun, n), 0.12));
-		w.y = snow(w.xz) + 0.07;
-		w += normalize(CAMERA_POSITION_WORLD - w) * 0.25;       // clear of the snow's fine shape
-		vec2 uv = ((mid.xz - m_origin) * 0.5 + 0.5) / m_size;
-		much = textureLod(sun_map, uv, 0.0).r * smoothstep(150.0, 110.0, off) * smoothstep(0.12, 0.3, dot(to_sun, n)) * step(far, 47.0);
-	}
-	VERTEX = (inverse(MODEL_MATRIX) * vec4(w, 1.0)).xyz;
-}
-void fragment() {
-	// what is left of the light on snow without the sun
-	vec3 low = to_screen(shade_light * 0.62);
-	vec3 rest = low / min(low + to_screen(sun_light * 0.42), vec3(1.0));
-	ALBEDO = mix(vec3(1.0), rest, much * 0.9 * texture(cut_out, UV).r);
-}
-"""
-var cast := Shader.new()
 var casts: Array[ShaderMaterial] = []
 
 
-## A chair going `way` as the sun sees it, its edges softened: how dark, over a square CUT m wide.
-const CUT := 4.8
-func _cut_out(chair: Mesh, way: Vector3) -> ImageTexture:
-	var s := Scenery.SUN.normalized()
-	var x := Vector3.UP.cross(s).normalized()
-	var y := s.cross(x)
-	var turn := Basis(Vector3.UP.cross(way), Vector3.UP, way)
-	const N := 96
-	var im := Image.create_empty(N, N, false, Image.FORMAT_R8)
-	var f := chair.get_faces()
-	for i in range(0, f.size(), 3):
-		var p: Array[Vector2] = []
-		for k in 3:
-			var v: Vector3 = turn * f[i + k]
-			p.append((Vector2(v.dot(x), v.dot(y)) / CUT + Vector2(0.5, 0.9)) * N)
-		var lo := p[0].min(p[1]).min(p[2]).floor()
-		var hi := p[0].max(p[1]).max(p[2]).ceil()
-		for b in range(maxi(int(lo.y), 2), mini(int(hi.y) + 1, N - 2)):
-			for a in range(maxi(int(lo.x), 2), mini(int(hi.x) + 1, N - 2)):
-				if Geometry2D.point_is_inside_triangle(Vector2(a + 0.5, b + 0.5), p[0], p[1], p[2]):
-					im.set_pixel(a, b, Color.WHITE)
-	im.resize(N / 2, N / 2, Image.INTERPOLATE_BILINEAR)
-	im.resize(N, N, Image.INTERPOLATE_CUBIC)
-	im.generate_mipmaps()
-	return ImageTexture.create_from_image(im)
+const CUT := 4.8                       # m the picture of a chair is wide
 
 
 ## Lays one under every chair of `l`: `from` is what draws the chairs themselves.
-func _shadows(l: Lift, chair: Mesh, from: MultiMeshInstance3D) -> void:
+func _shadows(l: Lift, chair: Mesh, from: MultiMeshInstance3D, mat: ShaderMaterial) -> ShaderMaterial:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_custom_data = true
@@ -635,23 +559,21 @@ func _shadows(l: Lift, chair: Mesh, from: MultiMeshInstance3D) -> void:
 	for i in mm.instance_count:
 		mm.set_instance_transform(i, from.multimesh.get_instance_transform(i))
 		mm.set_instance_custom_data(i, from.multimesh.get_instance_custom_data(i))
-	var mat := ShaderMaterial.new()
-	mat.shader = cast
-	mat.set_shader_parameter("gap", l.gap())
-	mat.set_shader_parameter("cut_out", _cut_out(chair, from.multimesh.get_instance_transform(0).basis.z))
-	var s := Scenery.SUN.normalized()
-	var x := Vector3.UP.cross(s).normalized()
-	mat.set_shader_parameter("flat_x", x)
-	mat.set_shader_parameter("flat_y", s.cross(x))
-	casts.append(mat)
+	if mat == null:
+		mat = Cast.paint("CHAIR", CUT * 0.4)
+		mat.set_shader_parameter("gap", l.gap())
+		mat.set_shader_parameter("cut_out", Cast.picture([[chair, from.multimesh.get_instance_transform(0).basis.z]], CUT, 0.9))
+		casts.append(mat)
 	var mi := MultiMeshInstance3D.new()
 	mi.multimesh = mm
 	mi.material_override = mat
 	mi.custom_aabb = from.custom_aabb.grow(40.0)
+	mi.visibility_range_end = 270.0
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.visible = false
 	add_child(mi)
 	l.shadows.append(mi)
+	return mat
 
 
 func tick(dt: float, eye: Vector3) -> void:
@@ -673,9 +595,10 @@ func tick(dt: float, eye: Vector3) -> void:
 		for mat in l.moving:
 			var parts: int = mat.get_meta("parts")
 			var now: bool = posmod(int(gone / gap), parts) == mat.get_meta("part") and (peopled or parts == 1)
-			var node: Node3D = mat.get_meta("node")
-			if node.visible != now:
-				node.visible = now
+			var nodes: Array = mat.get_meta("nodes")
+			if nodes[0].visible != now:
+				for node: Node3D in nodes:
+					node.visible = now
 			if now:
 				mat.set_shader_parameter("along", fposmod(gone, gap))
 				mat.set_shader_parameter("without", without)
@@ -700,13 +623,10 @@ func foot(l: Lift) -> Vector3:
 	return mountain.on(p.x, p.z)
 
 
-## The lift the rider has come to. At any speed: there is no brake, so there is no riding in too fast.
-func at_foot(p: Vector3) -> Lift:
-	for l in lifts:
-		var f := foot(l)
-		if Vector2(p.x - f.x, p.z - f.z).length() < BOARD:
-			return l
-	return null
+## How far from where `l` picks people up. At any speed: there is no brake, so there is no riding in too fast.
+func off_foot(l: Lift, p: Vector3) -> float:
+	var f := foot(l)
+	return Vector2(p.x - f.x, p.z - f.z).length()
 
 
 ## People waiting at the bottom of every lift, and a few at the top getting ready.

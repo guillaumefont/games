@@ -543,7 +543,7 @@ func _game() -> void:
 	ro.hud._ways[0].pressed.emit()
 	check(ro.rider.down == 0.0 and not ro.hud._card.visible, "up at once")
 
-	# the lifts: ridden into, never a button, and off onto flat ground that the runs leave from
+	# the lifts: asked for and ridden into, and off onto flat ground that the runs leave from
 	for l in ro.resort.lifts:
 		var low := INF
 		for d in int(l.length):
@@ -561,8 +561,26 @@ func _game() -> void:
 		ro.autoplay = Guide.new([[from.x, from.y], [f.x, f.z], [f.x - up.x * 30.0, f.z - up.y * 30.0]])
 		ro.autoplay.swing = 0.0
 		t = 0.0
+		var shown_ := false
+		while t < 6.0 and ro.state == Roam.RIDE:         # left alone, it never takes anybody (Guillaume, 2026-12-29)
+			ro.frame(DT)
+			shown_ = shown_ or ro.offered == l and ro.hud._hop.visible
+			t += DT
+		check(shown_ and ro.state == Roam.RIDE, "%s is offered, and lets them ride past" % l.name)
+		ro.drop(from, atan2(f.x - from.x, from.y - f.z), fast)
+		ro.autoplay.find(ro.rider.pos)
+		t = 0.0
 		while t < 20.0 and ro.state == Roam.RIDE:
 			ro.frame(DT)
+			if ro.offered == l and ro.wanted == null:
+				var tap := InputEventScreenTouch.new()
+				tap.index = 1
+				tap.position = ro.hud._hop.get_global_rect().get_center()
+				tap.pressed = true
+				g._unhandled_input(tap)
+				tap.pressed = false
+				g._unhandled_input(tap)
+				check(ro.wanted == l and not g.thumb_down() and not g._lifted, "a tap asks for it, and is no jump")
 			t += DT
 		ro.autoplay = null
 		var steps := []

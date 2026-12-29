@@ -24,6 +24,8 @@ uniform sampler2D lit_map : filter_linear_mipmap_anisotropic, repeat_disable;   
 uniform sampler2D sun_map : filter_linear_mipmap, repeat_disable;                  // the shadows of hills, trees and houses, 1 m
 uniform sampler2D sun_fine : filter_linear, repeat_disable;       // the same at 0.5 m along the runs: squares of 32 m, in a sheet
 uniform sampler2D sun_where : filter_nearest, repeat_disable;     // where in the sheet each square is, 0 for none
+uniform sampler2DArray shades : filter_linear, repeat_disable;     // and finer yet, worked out as they ride (`Shades`)
+uniform sampler2D shades_in : filter_nearest, repeat_enable;      // how far each of its squares has come in
 uniform vec3 sun_light = vec3(0.7);
 uniform vec3 shade_light = vec3(0.4);
 uniform vec3 sun_thrown = vec3(0.7);  // what the slopes throw back of it
@@ -40,6 +42,7 @@ uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
 uniform sampler2D woods : filter_linear, repeat_disable;     // where forest stands, 32 m
 uniform vec3 woods_at;
 uniform highp vec2 rider;
+uniform highp vec2 shades_at;          // the corner in the middle of those squares, counted in squares
 uniform highp vec2 eye;
 uniform highp vec4 near;            // the fine mesh's corner and size
 uniform float span;
@@ -258,7 +261,13 @@ void fragment() {
 	// the shadows, the open sky and the light one slope throws on another were worked out beforehand
 	float sunny = texture(sun_map, muv).r;
 #ifndef DISTANT
-	float finer = 1.0 - smoothstep(110.0, 170.0, dist);
+	highp vec2 near_sq = (at.xz - m_origin) / 16.0;
+	vec2 span_off = abs(near_sq - shades_at);
+	float finest = 0.0;
+	if (max(span_off.x, span_off.y) < 4.0) {
+		finest = texelFetch(shades_in, ivec2(floor(mod(near_sq, 8.0))), 0).r * (1.0 - smoothstep(48.0, 62.0, length(near_sq - shades_at) * 16.0));
+	}
+	float finer = finest > 0.999 ? 0.0 : 1.0 - smoothstep(110.0, 170.0, dist);
 	if (finer > 0.0) {
 		highp vec2 sq = (at.xz - m_origin) / 32.0;
 		vec2 id = floor(texelFetch(sun_where, ivec2(floor(sq)), 0).rg * 255.0 + 0.5);
@@ -267,6 +276,10 @@ void fragment() {
 			vec2 place = vec2(mod(no, 62.0), floor(no / 62.0 + 0.001));
 			sunny = mix(sunny, textureLod(sun_fine, (place * 66.0 + 1.0 + fract(sq) * 64.0) / vec2(textureSize(sun_fine, 0)), 0.0).r, finer);
 		}
+	}
+	if (finest > 0.0) {
+		vec2 q = floor(mod(near_sq, 8.0));
+		sunny = mix(sunny, textureLod(shades, vec3((fract(near_sq) * 160.0 + 1.0) / 162.0, q.y * 8.0 + q.x), 0.0).r, finest);
 	}
 #endif
 	sunny *= (1.0 - 0.45 * rock * smoothstep(0.1, -0.25, r2.y + r1.y));
@@ -321,6 +334,7 @@ enum {FINE, EDGE, MIDDLE, DISTANT}
 var mats: Array[ShaderMaterial] = []
 var _worn: Array[int] = []             # which of them each block in the pool has on
 var _hole := Rect2()
+var shades: Shades                     # the trees' shadows, finer
 var figure: Figure                     # the rider's shadow
 var _near: MeshInstance3D
 var _dents: Image                      # the map, with a rim that repeats the other side
@@ -361,6 +375,7 @@ func setup(m: Mountain) -> void:
 		"sun_fine": ImageTexture.create_from_image(Mountain._picture("sun_fine", Image.FORMAT_R8)),
 		"sun_where": ImageTexture.create_from_image(Image.create_from_data(m.size.x / 16, m.size.y / 16, false, Image.FORMAT_RG8, FileAccess.get_file_as_bytes(Mountain.DIR + "sun_where.bin"))),
 		"paint": ImageTexture.create_from_image(Mountain._picture("paint", Image.FORMAT_RGBA8))}
+	shades = Shades.new(m)
 	figure = Figure.new()
 	add_child(figure)
 	for cut: String in ["FINE", "EDGE", "MIDDLE", "DISTANT"]:
@@ -422,6 +437,7 @@ func _make_blocks() -> void:
 
 
 func _exit_tree() -> void:
+	shades.close()
 	for r in _pool:
 		RenderingServer.free_rid(r)
 	_pool.clear()
@@ -544,6 +560,7 @@ func _material(sh: Shader, maps: Dictionary) -> ShaderMaterial:
 	m.set_shader_parameter("span", SPAN)
 	m.set_shader_parameter("cell", CELL)
 	m.set_shader_parameter("figure", figure.get_texture())
+	shades.dress(m)
 	return m
 
 
@@ -829,14 +846,22 @@ func _trench(a: Vector2, b: Vector2, r: Rider, ends := false) -> void:
 	_dirty = true
 
 
+## For what lies on the snow (`Cast`): its shape, and where it is in the shade already.
+func lend(mat: ShaderMaterial) -> void:
+	for n: String in ["hmap", "sun_map", "m_origin", "m_size", "m_low"]:
+		mat.set_shader_parameter(n, mats[0].get_shader_parameter(n))
+
+
 ## Once per drawn frame.
-func draw(at: Vector3) -> void:
+func draw(at: Vector3, dt := 0.016) -> void:
+	shades.follow(Vector2(at.x, at.z), ahead, dt)
 	var c := Vector2(snappedf(at.x + ahead.x * NEAR_AHEAD, 2.0), snappedf(at.z + ahead.y * NEAR_AHEAD, 2.0))
 	trail.draw_new(Vector2(at.x, at.z))
 	_near.position = Vector3(c.x, 0, c.y)
 	var rect := Vector4(c.x - NEAR.x * 0.5, c.y - NEAR.y * 0.5, NEAR.x, NEAR.y)
 	for m in mats:
 		m.set_shader_parameter("near", rect)
+		m.set_shader_parameter("shades_at", Vector2(shades._mid))
 		m.set_shader_parameter("rider", Vector2(at.x, at.z))
 	figure.follow(at, mats[FINE])
 	var hole := Rect2(rect.x, rect.y, rect.z, rect.w)

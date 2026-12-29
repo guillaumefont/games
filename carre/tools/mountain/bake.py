@@ -1059,6 +1059,8 @@ def main():
 	high = smooth(-500, 170, ty)
 	tall = (13.5 - 7.0 * high) * rng.uniform(0.62, 1.25, tx.size) * young
 	print("trees", tx.size)
+	from thin import thin
+	tx, tz, tall = thin(np.stack([tx, tz, tall], 1), info["pistes"]).T
 	# --- light
 	flat_ = np.hypot(SUN[0], SUN[2])
 	sun = sun_seen(top.astype(np.float64), P.CELL, SUN[0] / flat_, SUN[2] / flat_, SUN[1] / flat_, 0.05)

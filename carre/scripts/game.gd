@@ -49,9 +49,8 @@ func _ready() -> void:
 	resort = Resort.new()
 	add_child(resort)
 	resort.setup(mountain)
-	for mat in resort.casts:                 # their shadows lie on the snow: they need its shape
-		for n in ["hmap", "sun_map", "m_origin", "m_size", "m_low"]:
-			mat.set_shader_parameter(n, snow.mats[0].get_shader_parameter(n))
+	for mat in resort.casts:
+		snow.lend(mat)
 	powder = Powder.new()
 	add_child(powder)
 	sfx = Sfx.new()
@@ -127,14 +126,16 @@ func switch_stance() -> void:
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
-		if e.pressed:
+		if e.pressed and roam and roam.hud.on_hop(e.position):
+			roam.hop_on()                     # any finger will do, and the one that steers goes on steering
+		elif e.pressed:
 			_touches[e.index] = e.position
 			_rest = e.position.y
 			_order.erase(e.index)
 			_order.append(e.index)
 			_dropped = true
 			touched = e.position
-		else:
+		elif _touches.has(e.index):
 			_touches.erase(e.index)
 			_order.erase(e.index)
 			if _order.is_empty():

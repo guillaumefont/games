@@ -6,9 +6,10 @@ extends Node3D
 ## 128 m block of forest is one draw call. Lit at the corners only: no light, no shadow, nothing a pixel has to work out.
 
 const BLOCK := 128.0
-const NEAR := 120.0                   # snow and needles each on their own panels
-const MID := 560.0                    # plain skirts, then a single one
-const END := 6500.0
+const SPLIT := 260.0                  # m to the middle of a block: closer, its quarters are drawn each by itself
+const NEAR := 55.0                    # m to a quarter: snow and needles each on their own panels
+const MID := 420.0                    # plain skirts, then a single one
+const FLOATS := 20                    # a tree in a MultiMesh
 
 const TREES := [[5, 8, true], [4, 6, false], [1, 4, false]]              # skirts, sides, snow on panels of its own
 
@@ -56,7 +57,24 @@ var _close := ShaderMaterial.new()
 var _wood := ShaderMaterial.new()     # the same without holes: the phone can then skip what stands behind
 var mats: Array[ShaderMaterial] = [_wood, _close]
 var _light: PackedByteArray           # of where each tree stands
-var _hidden: Array[Node3D] = []
+var _blocks: Array[Block] = []
+var _eye := Vector3.INF
+var _box := ALL
+var _box_was := ALL
+
+const ALL := Rect2(-1e6, -1e6, 2e6, 2e6)
+
+class Quarter:
+	var box: Rect2
+	var high := 0.0
+	var near: MultiMeshInstance3D
+	var mid_: MultiMeshInstance3D
+
+class Block:
+	var mid: Vector3
+	var mid_: MultiMeshInstance3D
+	var far: MultiMeshInstance3D
+	var quarters: Array[Quarter] = []
 
 
 func setup(m: Mountain) -> void:
@@ -77,15 +95,57 @@ func setup(m: Mountain) -> void:
 	for i in range(0, f.size(), 3):
 		var k := Vector2i(floori(f[i] / BLOCK), floori(f[i + 1] / BLOCK))
 		if not blocks.has(k):
-			blocks[k] = [PackedInt32Array(), PackedInt32Array()]
-		blocks[k][0].append(i)
-		blocks[k][1].append(kind(m, f[i], f[i + 1]))
+			blocks[k] = [PackedInt32Array(), PackedInt32Array(), PackedInt32Array(), PackedInt32Array()]
+		blocks[k][int(fposmod(f[i], BLOCK) >= BLOCK * 0.5) + 2 * int(fposmod(f[i + 1], BLOCK) >= BLOCK * 0.5)].append(i)
 	for k: Vector2i in blocks:
-		var mid := m.on((k.x + 0.5) * BLOCK, (k.y + 0.5) * BLOCK)
-		var first := _stand(m, blocks[k][0], blocks[k][1], mid, shapes[0])
-		_show(first, mid, _close, 0.0, NEAR)
-		_show(_same(first, shapes[1]), mid, _wood, NEAR, MID)
-		_show(_same(first, shapes[2]), mid, _wood, MID, END)
+		var b := Block.new()
+		b.mid = m.on((k.x + 0.5) * BLOCK, (k.y + 0.5) * BLOCK)
+		var list := PackedInt32Array()
+		for quarter: PackedInt32Array in blocks[k]:
+			list.append_array(quarter)
+		var all := _stand(m, list, b.mid, shapes[1])
+		b.mid_ = _show(all, b.mid, _wood)
+		var trees := all.buffer                 # (nothing in it without a screen)
+		b.far = _show(_some(trees, list.size(), shapes[2]), b.mid, _wood)
+		var from := 0
+		for q in 4:
+			var n: int = blocks[k][q].size()
+			if n > 0:
+				var here := Quarter.new()
+				here.box = Rect2(Vector2(k) * BLOCK + Vector2(q % 2, q / 2) * BLOCK * 0.5, Vector2.ONE * BLOCK * 0.5)
+				here.high = m.height(here.box.get_center().x, here.box.get_center().y)
+				here.near = _show(_same(trees, shapes[0], from, n), b.mid, _wood)
+				here.mid_ = _show(_same(trees, shapes[1], from, n), b.mid, _wood)
+				b.quarters.append(here)
+			from += n
+		_blocks.append(b)
+	look(Vector3.ZERO)
+
+
+## Which shape every tree has from here. A block close by is drawn in four quarters, each as fine as it needs; only a
+## quarter the camera is about to touch wears the paint with holes in it, for with that one the phone has to work out every
+## tree behind every other.
+func look(eye: Vector3) -> void:
+	if eye.distance_squared_to(_eye) < 25.0 and _box == _box_was:
+		return
+	_eye = eye
+	_box_was = _box
+	for b in _blocks:
+		var off := b.mid.distance_to(eye)
+		var there := _box.has_point(Vector2(b.mid.x, b.mid.z))
+		var split := there and off < SPLIT
+		b.mid_.visible = there and not split and off < MID
+		b.far.visible = there and not split and off >= MID
+		for q in b.quarters:
+			var d := 1e9
+			if split:
+				var p := Vector2(eye.x, eye.z)
+				d = Vector2(p.distance_to(p.clamp(q.box.position, q.box.end)), eye.y - q.high).length()
+			q.near.visible = d < NEAR
+			q.mid_.visible = split and d >= NEAR
+			if split:
+				var close := d < 60.0 and Vector2(eye.x, eye.z).distance_to(Vector2(eye.x, eye.z).clamp(q.box.position, q.box.end)) < 22.0
+				q.near.material_override = _close if close else _wood
 
 
 ## What grows at a place: 0 spruce, 1 larch, 2 frosted.
@@ -108,13 +168,8 @@ static func place(m: Mountain, x: float, z: float, tall: float, sort: int) -> Tr
 
 ## Shows only what stands in `box`.
 func only(box: Rect2) -> void:
-	for n in _hidden:
-		n.visible = true
-	_hidden.clear()
-	for n: Node3D in get_children():
-		if not box.has_point(Vector2(n.position.x, n.position.z)):
-			n.visible = false
-			_hidden.append(n)
+	_box = box
+	look(_eye)
 
 
 ## The same shape with its baked light, 8 bytes a corner.
@@ -132,7 +187,7 @@ static func _lit(tree: ArrayMesh, light: PackedByteArray) -> ArrayMesh:
 	return out
 
 
-func _stand(m: Mountain, list: PackedInt32Array, kinds: PackedInt32Array, mid: Vector3, mesh: Mesh) -> MultiMesh:
+func _stand(m: Mountain, list: PackedInt32Array, mid: Vector3, mesh: Mesh) -> MultiMesh:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
@@ -143,37 +198,80 @@ func _stand(m: Mountain, list: PackedInt32Array, kinds: PackedInt32Array, mid: V
 		var x := m.firs[list[k]]
 		var z := m.firs[list[k] + 1]
 		var tall := m.firs[list[k] + 2]
-		var at := place(m, x, z, tall, kinds[k])
+		var sort := kind(m, x, z)
+		var at := place(m, x, z, tall, sort)
 		mm.set_instance_transform(k, Transform3D(at.basis, at.origin - mid))
 		var i := list[k]                      # (three bytes a tree, as `firs` has three numbers)
 		mm.set_instance_color(k, Color(_light[i] / 255.0, _light[i + 1] / 255.0, _light[i + 2] / 255.0, 0.93 + 0.07 * sin(z * 1.7)))
-		var leaf: Color = LEAF[kinds[k]]
-		mm.set_instance_custom_data(k, Color(leaf.r, leaf.g, leaf.b, SNOWY[kinds[k]] + 0.12 * sin(x * 9.0)))
+		var leaf: Color = LEAF[sort]
+		mm.set_instance_custom_data(k, Color(leaf.r, leaf.g, leaf.b, SNOWY[sort] + 0.12 * sin(x * 9.0)))
 	return mm
 
 
-## The same trees drawn with another mesh.
-func _same(a: MultiMesh, mesh: Mesh) -> MultiMesh:
+## `n` of the same trees, drawn with another mesh.
+func _same(trees: PackedFloat32Array, mesh: Mesh, from: int, n: int) -> MultiMesh:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
 	mm.use_custom_data = true
 	mm.mesh = mesh
-	mm.instance_count = a.instance_count
-	if not a.buffer.is_empty():             # (nothing in it without a screen)
-		mm.buffer = a.buffer
+	mm.instance_count = n
+	if not trees.is_empty() and n > 0:
+		mm.buffer = trees.slice(from * FLOATS, (from + n) * FLOATS)
 	return mm
 
 
-func _show(mm: MultiMesh, mid: Vector3, mat: Material, from: float, to: float) -> void:
+## From across the valley two trees in three do, each a little wider: a phone pays dearly for trees of two dots.
+func _some(all: PackedFloat32Array, many: int, mesh: Mesh) -> MultiMesh:
+	var out := PackedFloat32Array()
+	var n := 0
+	for k in many:
+		if k % 3 == 1:
+			continue
+		n += 1
+		if not all.is_empty():
+			var one := all.slice(k * FLOATS, (k + 1) * FLOATS)
+			for c: int in [0, 2, 4, 6, 8, 10]:
+				one[c] *= 1.25
+			out.append_array(one)
+	var mm := _same(all, mesh, 0, 0)
+	mm.instance_count = n
+	if not out.is_empty():
+		mm.buffer = out
+	return mm
+
+
+func _show(mm: MultiMesh, mid: Vector3, mat: Material) -> MultiMeshInstance3D:
 	var mi := MultiMeshInstance3D.new()
 	mi.multimesh = mm
 	mi.material_override = mat
 	mi.position = mid
-	mi.visibility_range_begin = from
-	mi.visibility_range_end = to
+	mi.visible = false
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF          # theirs are in the light map
 	add_child(mi)
+	return mi
+
+
+## Where a tree's skirt starts.
+static func _low(t: int, tiers: int) -> float:
+	return 0.12 + 0.66 * pow(float(t) / maxi(tiers - 1, 1), 0.92) if tiers > 1 else 0.10
+
+
+## The points of a skirt's hem, and its tip last.
+static func _skirt(t: int, tiers: int, sides: int) -> Array[Vector3]:
+	var f := float(t) / maxi(tiers - 1, 1)
+	var last := t == tiers - 1
+	var y := _low(t, tiers)
+	var top := 1.0 if last else y + 0.36 - 0.08 * f
+	var r := lerpf(0.21, 0.065, pow(f, 0.9)) if tiers > 1 else 0.16
+	var tall := top - y
+	var hem: Array[Vector3] = []
+	for k in sides:
+		var a := TAU * (k + 0.5 * (t % 2)) / sides + 0.22 * sin(t * 4.1 + k * 2.7)
+		var wave := (-0.16 if k % 2 == 0 else 0.14 + 0.05 * sin(k * 5.3 + t * 2.1)) * tall if tiers > 1 else 0.0
+		hem.append(Vector3(cos(a), 0, sin(a)) * r * (1.12 if k % 2 == 0 else 0.86) + Vector3(0, y + wave, 0))
+	hem.append(Vector3(0, top, 0))
+	return hem
 
 
 ## A conifer 1 m tall: skirts of `sides` flat panels meeting at folds, each flaring out past the one above it, the points
@@ -195,17 +293,8 @@ static func _tree(tiers: int, sides: int, fine: bool) -> ArrayMesh:
 			face.call([p + Vector3(0, -0.06, 0), q + Vector3(0, -0.06, 0), Vector3(0, 0.4, 0)], [Vector2(0.55, 0), Vector2(0.55, 0), Vector2(0.55, 0)], p + q)
 	for t in tiers:
 		var f := float(t) / maxi(tiers - 1, 1)
-		var last := t == tiers - 1
-		var y := 0.12 + 0.66 * pow(f, 0.92) if tiers > 1 else 0.10
-		var top := 1.0 if last else y + 0.36 - 0.08 * f
-		var r := lerpf(0.21, 0.065, pow(f, 0.9)) if tiers > 1 else 0.16
-		var tall := top - y
-		var hem: Array[Vector3] = []
-		for k in sides:
-			var a := TAU * (k + 0.5 * (t % 2)) / sides + 0.22 * sin(t * 4.1 + k * 2.7)
-			var wave := (-0.16 if k % 2 == 0 else 0.14 + 0.05 * sin(k * 5.3 + t * 2.1)) * tall if tiers > 1 else 0.0
-			hem.append(Vector3(cos(a), 0, sin(a)) * r * (1.12 if k % 2 == 0 else 0.86) + Vector3(0, y + wave, 0))
-		var tip := Vector3(0, top, 0)
+		var hem := _skirt(t, tiers, sides)
+		var tip: Vector3 = hem.pop_back()
 		var dark := Vector2(0.84 + 0.22 * f, 0.0)
 		for k in sides:
 			var a := hem[k]
@@ -219,7 +308,7 @@ static func _tree(tiers: int, sides: int, fine: bool) -> ArrayMesh:
 				face.call([a, b, d], [dark, dark, dark], out)
 				face.call([a, d, c], [dark, dark, dark], out)
 				face.call([c, d, tip], [white, white, white], out)
-				face.call([b, a, Vector3(0, y + tall * 0.12, 0)], [Vector2(0.45, 0), Vector2(0.45, 0), Vector2(0.45, 0)], Vector3.DOWN)
+				face.call([b, a, Vector3(0, _low(t, tiers) * 0.88 + tip.y * 0.12, 0)], [Vector2(0.45, 0), Vector2(0.45, 0), Vector2(0.45, 0)], Vector3.DOWN)
 			else:
 				var rim := Vector2(0.95, 0.20)
 				face.call([a, b, tip], [rim, rim, Vector2(1.0, 0.85 if tiers > 1 else 0.60)], out)

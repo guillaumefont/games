@@ -54,8 +54,15 @@ What Guillaume asked for, mostly on a voice call:
   `tools/buildings.gd` and `tools/trees.gd` (write what stands: everything in the group `built`, every tree), then `tools/mountain/shadows.py`
   (`sun.bin` at 1 m everywhere; `sun_fine.bin` and `sun_where.bin` at 0.5 m in squares of 32 m along the runs and round the buildings,
   Guillaume, 2026-12-29: "précalculés à 50cm puis amélioration incrémentale") and `tools/mountain/trees.py` (`tree_light.bin`: sun, sky and snow on each corner of a tree, whichever
-  way it is turned; `tree_stand.bin`: sun at the foot and the top of each tree, open sky round it). Chairs: `Resort.CAST` lays a cut-out of the
+  way it is turned; `tree_stand.bin`: sun at the foot and the top of each tree, open sky round it). Run `tools/buildings.gd` under xvfb with
+  opengl3: headless, MultiMeshes (the people standing about) have no places. Chairs and the other riders: `Cast` lays a cut-out of the
   chair on the snow, for lifts within 150 m; no shadow pass.
+- **Shadows get finer as they ride** (`Shades`, same day: "sur une tâche de fond"): a thread works out squares of 16 m at 10 cm round
+  the rider, from the trees' shapes, `hills.bin` and `built.bin` (both written by `shadows.py`); they fade in over the 50 cm bake. The
+  main thread only hands over one finished square a frame. No threads on the web: it keeps the bake.
+- **The forest is thinned** (`tools/mountain/thin.py`, called by `bake.py`; Guillaume, same day, at 15 fps: "we don't need that many
+  trees"): only deep in the woods, the edges of runs keep theirs. `Woods.look` picks each block's mesh by distance; only the trees by the
+  camera can fade (`discard` is dear on phones). Far chairs are three boxes (`Resort.PLAIN`). Phones draw with 2x smoothing (`Keen`).
 - **The light of the landscape is baked** (Guillaume, same day: "I want the landscape shadows to be baked, including gi for quality"):
   `sun.bin` (1 m) holds the shadows of hills, trees and houses, `light.bin` what slopes throw back onto each other (`all_light`, three
   bounces; times 4, `GLOW` in `snow.gd`) and the open sky. **The sun itself casts no shadow at run time** (Guillaume, 2026-12-28,
@@ -88,7 +95,9 @@ What Guillaume asked for, mostly on a voice call:
   earlier ones where they cross. Slalom gates are in `mountain.json` (`Challenges._poles`, a missed one costs 2 s); restaurants in `huts.gd`.
   After a bake: `tests/roam_test.gd` rides every run, `tools/roam_balance.gd -- "Name"` times it for `Challenges.MARKS`.
 - **Runs lead into lifts, lifts lead onto flats.** A run ends at a lift's foot or on another run; `Roam.board` takes the rider when they ski
-  into it (no button) through GLIDE, UP, RISE, OFF. The station's roof hides them getting on and off: keep it over `foot` as the camera sees it. Every lift ends on a flat (`FLATS`, `LINKS` in `plan.py`) from which runs leave;
+  into it through GLIDE, UP, RISE, OFF, once they asked for it (Guillaume, 2026-12-29: "I want to be able to choose
+  whether I want to hop on"): close by, `Roam._offer` puts a button with the lift's name over the thumb's place, any finger taps it
+  (`Game` reads it, so the steering thumb stays), and left alone it lets them ride past. The station's roof hides them getting on and off: keep it over `foot` as the camera sees it. Every lift ends on a flat (`FLATS`, `LINKS` in `plan.py`) from which runs leave;
   `tops.gd` puts up their posts and, at some of them only, a bar or a picnic. `roam_test` rides all of it.
 - Touching the map puts a marker, never the rider: they find their own way to it, run by run and lift by lift.
 - In the air one quick swipe turns the rider: sideways spins, up and down flips. A thumb put back to land must never start one (`Roam._gesture`, `Rider._whirl`). They
@@ -152,5 +161,5 @@ What Guillaume asked for, mostly on a voice call:
 
 `tests/roam_test.gd` (the mountain: every run and lift ridden, snow, airs, challenges), `game_test.gd` (the scene under touches),
 `update_test.gd`. Tools: see "The mountain".
-- A lift takes whoever comes within 13 m of its foot. Keep feet well off the way between a lift's top and the runs that leave from there;
+- A lift that was asked for takes the rider within `Resort.BOARD` of its foot. Keep feet well off the way between a lift's top and the runs that leave from there;
   `roam_test` rides every such way.

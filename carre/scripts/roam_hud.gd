@@ -12,6 +12,8 @@ var _trick: Label
 var _trick_what: Label
 var _place: Label
 var _hint: Label
+var _hop: Button                      # the lift close by: `Game` reads the taps on it, so that a second finger can
+var _hop_look := -1
 var _clock: Label
 var _record: Label                   # the best, under the clock
 var _gap: Label                      # ahead or behind it at the last gate
@@ -109,6 +111,16 @@ func setup(r: Roam) -> void:
 	_hint.anchor_bottom = 1.0
 	_hint.offset_top = -400
 	_hint.offset_bottom = -340
+	_hop = UI.button("")
+	_hop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hop.focus_mode = Control.FOCUS_NONE
+	_hop.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_hop.offset_left = -190
+	_hop.offset_right = 190
+	_hop.offset_top = -440
+	_hop.offset_bottom = -344
+	_hop.visible = false
+	_root.add_child(_hop)
 
 
 	_card = _panel()
@@ -249,6 +261,25 @@ static func _small(text: String, primary: bool) -> Button:
 	b.add_theme_font_size_override("font_size", 24)
 	b.focus_mode = Control.FOCUS_NONE
 	return b
+
+
+## Is this place on the glass the offer of a lift? A thumb's breadth round it counts too.
+func on_hop(at: Vector2) -> bool:
+	return _hop.visible and _hop.get_global_rect().grow(18.0).has_point(at)
+
+
+func _show_hop(riding: bool) -> void:
+	var l := roam.offered if riding else null
+	_hop.visible = l != null
+	if l == null:
+		return
+	var yes := roam.wanted == l
+	_hop.text = "Getting on" if yes else "↑ " + l.name
+	if _hop_look != int(yes):
+		_hop_look = int(yes)
+		var bg := Color("2f9e5b") if yes else Color(UI.PAPER, 0.95)
+		_hop.add_theme_stylebox_override("normal", UI.box(bg, 48))
+		_hop.add_theme_color_override("font_color", Color.WHITE if yes else UI.INK)
 
 
 func shout(what: String, under: String) -> void:
@@ -409,7 +440,8 @@ func refresh(dt: float) -> void:
 			_clock.text = "%d m" % roundi(Vector2(roam.rider.pos.x - roam.rider.takeoff.x, roam.rider.pos.z - roam.rider.takeoff.z).length()) if roam.rider.air else "Jump!"
 	elif riding:
 		_map_button.text = "MAP"
-	_hint.text = _say() if riding and not _card.visible else ""
+	_show_hop(riding)
+	_hint.text = _say() if riding and not _hop.visible and not _card.visible else ""
 	_creeping(dt)
 	_signs.queue_redraw()
 	_rail.queue_redraw()

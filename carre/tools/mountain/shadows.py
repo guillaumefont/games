@@ -1,16 +1,18 @@
 """Bakes the sun's shadows: hills, every tree in its real shape, and everything built (houses, lift stations, pylons).
 
-	godot --headless --path . --script tools/buildings.gd -- /tmp/built.bin
+	godot --path . --script tools/buildings.gd -- /tmp/built.bin        (with a screen or xvfb-run: headless, crowds have no places)
 	godot --headless --path . --script tools/trees.gd -- /tmp/trees.bin /tmp/stands.bin
 	python3 tools/mountain/shadows.py /tmp/built.bin /tmp/trees.bin /tmp/stands.bin
 
 sun.bin: the whole mountain at 1 m. sun_fine.bin: the snow along the runs and round the buildings again at 0.5 m
 (Guillaume, 2026-12-29: "précalculés à 50cm"), squares of 32 m with a rim of one dot, one after the other in a sheet;
-sun_where.bin: which place in the sheet each square of the mountain has, plus one, 0 for none (two bytes, low one first).
+For the finer squares the phone works out itself (`Shades`, 16 m at 10 cm): hills.bin (4 m), red, the hills' shadows alone, green and
+blue at the first dot of a square, which place it has in built.bin plus one; and built.bin, what the buildings throw on
+those: where each picture starts and the last ends (four bytes each), then the pictures. sun_where.bin: which place in the sheet each square of the mountain has, plus one, 0 for none (two bytes, low one first).
 
 Each triangle is laid on the snow along the sun's way and painted there, 8 dots to a metre. Run it after bake.py, and
 after moving or adding anything that stands."""
-import json, os, sys
+import io, json, os, sys
 import numpy as np
 import scipy.ndimage as nd
 from numba import njit, prange
@@ -98,7 +100,7 @@ def paint(tris, which, x0, z0, n, per):
 
 
 @njit(cache=True)
-def sort(tris, nx, nz, rim):
+def sort(tris, nx, nz, rim, wide=SQUARE):
 	"""Which triangles touch each square: counted, then listed."""
 	count = np.zeros(nx * nz + 1, np.int64)
 	for go in range(2):
@@ -108,8 +110,8 @@ def sort(tris, nx, nz, rim):
 			at = count.copy()
 		for q in range(len(tris)):
 			t = tris[q]
-			i0, i1 = max(int((min(t[0], t[2], t[4]) - X0 - rim) // SQUARE), 0), min(int((max(t[0], t[2], t[4]) - X0 + rim) // SQUARE), nx - 1)
-			j0, j1 = max(int((min(t[1], t[3], t[5]) - Z0 - rim) // SQUARE), 0), min(int((max(t[1], t[3], t[5]) - Z0 + rim) // SQUARE), nz - 1)
+			i0, i1 = max(int((min(t[0], t[2], t[4]) - X0 - rim) // wide), 0), min(int((max(t[0], t[2], t[4]) - X0 + rim) // wide), nx - 1)
+			j0, j1 = max(int((min(t[1], t[3], t[5]) - Z0 - rim) // wide), 0), min(int((max(t[1], t[3], t[5]) - Z0 + rim) // wide), nz - 1)
 			for j in range(j0, j1 + 1):
 				for i in range(i0, i1 + 1):
 					if go:
@@ -143,6 +145,27 @@ if __name__ == "__main__":
 	count, where = sort(tris, nx, nz, RIM)
 	print(len(tris), "triangles laid")
 	hills = smooth(0.12, 0.88, nd.gaussian_filter(sun_seen(h, 2.0, S[0], S[2], S[1], 0.05), 1.1))
+
+	four = hills.reshape(h.shape[0] // 2, 2, h.shape[1] // 2, 2).mean((1, 3))     # a dot's middle is 1 m past its first corner
+	hills_ = np.zeros((*four.shape, 3), np.uint8)
+	hills_[:, :, 0] = (four * 255).round()
+	sheet = []
+	mx, mz = nx * 2, nz * 2
+	c2, w2 = sort(houses, mx, mz, 0.2, 16)
+	for k in np.flatnonzero(np.diff(c2)):
+		x0, z0 = X0 + k % mx * 16, Z0 + k // mx * 16
+		dark = paint(houses, w2[c2[k]:c2[k + 1]], x0 - 0.1, z0 - 0.1, 162, 10)
+		if dark.any():
+			f = io.BytesIO()
+			Image.fromarray(np.dstack([np.zeros((162, 162, 3), np.uint8), dark * 255])).save(f, "WEBP", lossless=True, quality=100, method=6)
+			sheet.append(f.getvalue())
+			hills_[k // mx * 4, k % mx * 4, 1:] = len(sheet) % 256, len(sheet) // 256
+	ends = np.cumsum([4 * (len(sheet) + 1)] + [len(s) for s in sheet]).astype("<u4")
+	open(os.path.join(DIR, "built.bin"), "wb").write(ends.tobytes() + b"".join(sheet))
+	save("hills.bin", hills_)
+	print(len(sheet), "squares with buildings;", *("%s %d" % (f, os.path.getsize(os.path.join(DIR, f))) for f in ("hills.bin", "built.bin")))
+	if "--hills" in sys.argv:
+		sys.exit()
 
 	# the snow somebody rides past close by
 	wanted = np.zeros((nz, nx), bool)

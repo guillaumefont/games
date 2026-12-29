@@ -62,6 +62,8 @@ var _ask := Vector2.ZERO              # the turn it asked for, until it is lifte
 var _was_up := true
 var _trick := 0.0                     # points of the last landing
 var _lift: Resort.Lift
+var offered: Resort.Lift              # the one they are close to
+var wanted: Resort.Lift               # and have asked to be taken up by
 var _lift_t := 0.0                    # since the step of the ride under way began
 var _shone := []                        # the light the shaders have been told of
 var _boarding := GLIDE
@@ -134,6 +136,7 @@ func setup(g: Game) -> void:
 	rider.rails = rails
 	add_child(traffic)
 	traffic.setup(mountain)
+	game.snow.lend(traffic.cast.material_override)
 	add_child(cutout)
 	cutout.setup(mountain)
 	hud = RoamHud.new()
@@ -243,9 +246,9 @@ func step() -> void:
 		hut.been = true
 		hud.shout(hut.name, "%s on the terrace.  %d of %d places visited" % [hut.warm, huts.seen(), huts.all.size()])
 		game._save()
-	var l := resort.at_foot(rider.pos)
-	if l and tasks.on == null and rider.down <= 0.0 and not rider.air and _fade == 0.0:
-		board(l)
+	_offer()
+	if wanted and not rider.air and _fade == 0.0 and resort.off_foot(wanted, rider.pos) < Resort.BOARD:
+		board(wanted)
 	elif not mountain.inside(rider.pos.x, rider.pos.z, SAFE):
 		hud.shout("END OF THE MAP", "Back to the lift")
 		cut(func() -> void: _to_lift())
@@ -474,10 +477,39 @@ func again(c: Challenges.One) -> void:
 
 # --- lifts
 
+## The lift they are coming up to is theirs to take or to leave (Guillaume, 2026-12-29: "I want to be able to choose
+## whether I want to hop on"). Close to its station the screen offers it by name. Asked for, it takes them as they ride in
+## under the roof; left alone, they ride on past, and it never carries anybody off.
+func _offer() -> void:
+	var was := offered
+	offered = null
+	if tasks.on == null and rider.down <= 0.0:
+		var near := INF
+		for l in resort.lifts:
+			var d := resort.off_foot(l, rider.pos)
+			var to := resort.foot(l) - rider.pos
+			var ahead := Vector2(to.x, to.z).normalized().dot(Vector2(sin(rider.dir), -cos(rider.dir)))
+			var from := clampf(rider.speed * 2.5, 24.0, 60.0) + (6.0 if l == was else 0.0)
+			if d < near and (d < Resort.BOARD + 5.0 or d < from and ahead > 0.6 or l == wanted and d < from):
+				near = d
+				offered = l
+	if wanted != offered:
+		wanted = null
+
+
+## A tap on the offer: yes, and a second one: no, after all.
+func hop_on() -> void:
+	if offered:
+		wanted = null if wanted == offered else offered
+		game._vibrate(18, 0.6)
+
+
 ## In under the station's roof, where the next empty chair comes along just as they get there. What goes on
 ## in there nobody sees: they come out on the chair (Guillaume, 2026-12-28: no neat animation of sitting down).
 func board(l: Resort.Lift) -> void:
 	state = LIFT
+	offered = null
+	wanted = null
 	_lift = l
 	_boarding = GLIDE
 	_lift_t = 0.0
@@ -788,6 +820,8 @@ func draw_frame(dt: float) -> void:
 		b.visible = state == RIDE and f.pos.distance_to(rider.pos) < 260.0
 		if b.visible:
 			b.pose(f, _friend_from[i].lerp(f.pos, k) - f.normal() * (0.0 if f.air else f.sunk), 0.0)
+		# close to the player the friends are in the same picture as they are (`Figure`)
+		traffic.cast.put(Traffic.MANY + i, f.pos, PI - f.dir, smoothstep(8.5, 10.0, f.pos.distance_to(rider.pos)) if b.visible else 0.0)
 	match state:
 		RIDE:
 			_camera(at, dt)
@@ -811,8 +845,9 @@ func draw_frame(dt: float) -> void:
 			game.cam.global_basis = Basis(fwd.cross(to).normalized(), off) * game.cam.global_basis
 	game.snow.ahead = Vector2(sin(_yaw), -cos(_yaw))
 	game.snow.figure.on = state == RIDE or (state == LIFT and _boarding in [GLIDE, OFF])
-	game.snow.draw(at)
+	game.snow.draw(at, dt)
 	game.snow.look(game.cam)
+	game.woods.look(game.cam.global_position)
 	resort.tick(dt, game.cam.position)
 	if state != MAP:
 		traffic.tick(dt, at)
@@ -833,7 +868,7 @@ func _pass_time(dt: float) -> void:
 	var now := [game.scenery.hour, snappedf(game.scenery.air.fog_density, 0.000002)]
 	if now != _shone:                       # the hour's light changes slowly: no need to send it every frame
 		_shone = now
-		for m: ShaderMaterial in game.snow.mats + game.woods.mats + [resort.gloss] + resort.casts:
+		for m: ShaderMaterial in game.snow.mats + game.woods.mats + [resort.gloss] + resort.casts + [traffic.cast.material_override]:
 			game.scenery.shine(m)
 	_sunny = lerpf(_sunny, lit, 1.0 - exp(-6.0 * dt))
 	body.shine(_sunny)
