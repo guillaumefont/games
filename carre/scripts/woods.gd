@@ -78,19 +78,32 @@ func setup(m: Mountain) -> void:
 		var k := Vector2i(floori(f[i] / BLOCK), floori(f[i + 1] / BLOCK))
 		if not blocks.has(k):
 			blocks[k] = [PackedInt32Array(), PackedInt32Array()]
-		var here = m.area(f[i], f[i + 1])
-		var kind_: String = here.kind if here else ""
-		var rusty := fposmod(sin(f[i] * 12.99 + f[i + 1] * 78.2) * 437.5, 1.0) < (0.72 if kind_ == "larch" else 0.10) + 0.30 * smoothstep(-0.2, 0.5, sin(f[i] * 0.011) * cos(f[i + 1] * 0.013))
-		# higher up, snow has frozen onto the branches
-		var white := fposmod(sin(f[i] * 4.7 + f[i + 1] * 31.9) * 91.7, 1.0) < smoothstep(-330.0, -90.0, (400.0 if kind_ == "frost" else (-600.0 if kind_ == "larch" else m.height(f[i], f[i + 1]))) + 60.0 * sin(f[i] * 0.013) * sin(f[i + 1] * 0.017))
 		blocks[k][0].append(i)
-		blocks[k][1].append(2 if white else (1 if rusty else 0))
+		blocks[k][1].append(kind(m, f[i], f[i + 1]))
 	for k: Vector2i in blocks:
 		var mid := m.on((k.x + 0.5) * BLOCK, (k.y + 0.5) * BLOCK)
 		var first := _stand(m, blocks[k][0], blocks[k][1], mid, shapes[0])
 		_show(first, mid, _close, 0.0, NEAR)
 		_show(_same(first, shapes[1]), mid, _wood, NEAR, MID)
 		_show(_same(first, shapes[2]), mid, _wood, MID, END)
+
+
+## What grows at a place: 0 spruce, 1 larch, 2 frosted.
+static func kind(m: Mountain, x: float, z: float) -> int:
+	var here = m.area(x, z)
+	var kind_: String = here.kind if here else ""
+	var rusty := fposmod(sin(x * 12.99 + z * 78.2) * 437.5, 1.0) < (0.72 if kind_ == "larch" else 0.10) + 0.30 * smoothstep(-0.2, 0.5, sin(x * 0.011) * cos(z * 0.013))
+	# higher up, snow has frozen onto the branches
+	var white := fposmod(sin(x * 4.7 + z * 31.9) * 91.7, 1.0) < smoothstep(-330.0, -90.0, (400.0 if kind_ == "frost" else (-600.0 if kind_ == "larch" else m.height(x, z))) + 60.0 * sin(x * 0.013) * sin(z * 0.017))
+	return 2 if white else (1 if rusty else 0)
+
+
+## How the tree that is `tall` stands there: no two turned or leaning alike.
+static func place(m: Mountain, x: float, z: float, tall: float, sort: int) -> Transform3D:
+	var wide := tall * (1.0 + 0.22 * sin(x * 3.1)) * (0.78 if sort == 1 else 1.0)
+	var b := Basis(Vector3.UP, x * 7.0).scaled(Vector3(wide, tall, wide))
+	b = Basis(Vector3(sin(z * 5.0), 0, cos(x * 5.0)).normalized(), 0.05 * sin(x + z)) * b
+	return Transform3D(b, Vector3(x, m.height(x, z) - 0.1, z))
 
 
 ## Shows only what stands in `box`.
@@ -130,10 +143,8 @@ func _stand(m: Mountain, list: PackedInt32Array, kinds: PackedInt32Array, mid: V
 		var x := m.firs[list[k]]
 		var z := m.firs[list[k] + 1]
 		var tall := m.firs[list[k] + 2]
-		var wide := tall * (1.0 + 0.22 * sin(x * 3.1)) * (0.78 if kinds[k] == 1 else 1.0)
-		var b := Basis(Vector3.UP, x * 7.0).scaled(Vector3(wide, tall, wide))
-		b = Basis(Vector3(sin(z * 5.0), 0, cos(x * 5.0)).normalized(), 0.05 * sin(x + z)) * b
-		mm.set_instance_transform(k, Transform3D(b, Vector3(x, m.height(x, z) - 0.1, z) - mid))
+		var at := place(m, x, z, tall, kinds[k])
+		mm.set_instance_transform(k, Transform3D(at.basis, at.origin - mid))
 		var i := list[k]                      # (three bytes a tree, as `firs` has three numbers)
 		mm.set_instance_color(k, Color(_light[i] / 255.0, _light[i + 1] / 255.0, _light[i + 2] / 255.0, 0.93 + 0.07 * sin(z * 1.7)))
 		var leaf: Color = LEAF[kinds[k]]

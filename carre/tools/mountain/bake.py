@@ -1143,6 +1143,7 @@ def save(top, gx, gz, bounce, sky, shadow, bare, powder, groomed, icy, lake, woo
 		print(f, os.path.getsize(os.path.join(OUT, f)))
 
 
-main()
-import paint
-paint.paint()
+if __name__ == "__main__":
+	main()
+	import paint
+	paint.paint()

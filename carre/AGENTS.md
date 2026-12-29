@@ -50,9 +50,10 @@ What Guillaume asked for, mostly on a voice call:
   rock faces stay, and may be bolder here and there.
 - **Buildings, chairs and trees have their light baked too** (Guillaume, 2026-12-28: "ski lift gondolas should not cast shadows, but
   buildings and other houses should", then "consider gondola shadows ... it's a bit weird without it", "new trees should be improved with
-  pre baked lighting as well"). After `bake.py`, and after moving a building or changing a tree's shape, run both:
-  `tools/buildings.gd` (writes the triangles of everything in the group `built`) then `tools/mountain/buildings.py` (adds their shadows
-  to `sun.bin`); `tools/trees.gd` then `tools/mountain/trees.py` (`tree_light.bin`: sun, sky and snow on each corner of a tree, whichever
+  pre baked lighting as well"). After `bake.py`, and after moving a building or changing a tree's shape, run them all:
+  `tools/buildings.gd` and `tools/trees.gd` (write what stands: everything in the group `built`, every tree), then `tools/mountain/shadows.py`
+  (`sun.bin` at 1 m everywhere; `sun_fine.bin` and `sun_where.bin` at 0.5 m in squares of 32 m along the runs and round the buildings,
+  Guillaume, 2026-12-29: "précalculés à 50cm puis amélioration incrémentale") and `tools/mountain/trees.py` (`tree_light.bin`: sun, sky and snow on each corner of a tree, whichever
   way it is turned; `tree_stand.bin`: sun at the foot and the top of each tree, open sky round it). Chairs: `Resort.CAST` lays a cut-out of the
   chair on the snow, for lifts within 150 m; no shadow pass.
 - **The light of the landscape is baked** (Guillaume, same day: "I want the landscape shadows to be baked, including gi for quality"):

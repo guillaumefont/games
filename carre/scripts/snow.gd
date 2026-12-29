@@ -22,6 +22,8 @@ render_mode cull_back, unshaded, shadows_disabled;
 uniform highp sampler2D hmap : filter_nearest, repeat_disable;        // the mountain's height, 24 bits
 uniform sampler2D lit_map : filter_linear_mipmap_anisotropic, repeat_disable;     // slopes, light off other slopes, sky
 uniform sampler2D sun_map : filter_linear_mipmap, repeat_disable;                  // the shadows of hills, trees and houses, 1 m
+uniform sampler2D sun_fine : filter_linear, repeat_disable;       // the same at 0.5 m along the runs: squares of 32 m, in a sheet
+uniform sampler2D sun_where : filter_nearest, repeat_disable;     // where in the sheet each square is, 0 for none
 uniform vec3 sun_light = vec3(0.7);
 uniform vec3 shade_light = vec3(0.4);
 uniform vec3 sun_thrown = vec3(0.7);  // what the slopes throw back of it
@@ -254,7 +256,20 @@ void fragment() {
 	}
 	vec3 c = mix(snow, stone, rock);
 	// the shadows, the open sky and the light one slope throws on another were worked out beforehand
-	float sunny = texture(sun_map, muv).r * (1.0 - 0.45 * rock * smoothstep(0.1, -0.25, r2.y + r1.y));
+	float sunny = texture(sun_map, muv).r;
+#ifndef DISTANT
+	float finer = 1.0 - smoothstep(110.0, 170.0, dist);
+	if (finer > 0.0) {
+		highp vec2 sq = (at.xz - m_origin) / 32.0;
+		vec2 id = floor(texelFetch(sun_where, ivec2(floor(sq)), 0).rg * 255.0 + 0.5);
+		float no = id.x + id.y * 256.0 - 1.0;
+		if (no >= 0.0) {
+			vec2 place = vec2(mod(no, 62.0), floor(no / 62.0 + 0.001));
+			sunny = mix(sunny, textureLod(sun_fine, (place * 66.0 + 1.0 + fract(sq) * 64.0) / vec2(textureSize(sun_fine, 0)), 0.0).r, finer);
+		}
+	}
+#endif
+	sunny *= (1.0 - 0.45 * rock * smoothstep(0.1, -0.25, r2.y + r1.y));
 #ifdef FINE
 	highp vec3 from = at - figure_at;
 	vec2 fuv = vec2(dot(from, figure_x), -dot(from, figure_y)) + 0.5;
@@ -343,6 +358,8 @@ func setup(m: Mountain) -> void:
 	gr.generate_mipmaps()
 	var maps := {"hmap": ImageTexture.create_from_image(m.height_map),
 		"lit_map": ImageTexture.create_from_image(lit), "ground_map": ImageTexture.create_from_image(gr), "sun_map": ImageTexture.create_from_image(shade),
+		"sun_fine": ImageTexture.create_from_image(Mountain._picture("sun_fine", Image.FORMAT_R8)),
+		"sun_where": ImageTexture.create_from_image(Image.create_from_data(m.size.x / 16, m.size.y / 16, false, Image.FORMAT_RG8, FileAccess.get_file_as_bytes(Mountain.DIR + "sun_where.bin"))),
 		"paint": ImageTexture.create_from_image(Mountain._picture("paint", Image.FORMAT_RGBA8))}
 	figure = Figure.new()
 	add_child(figure)
