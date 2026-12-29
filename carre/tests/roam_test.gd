@@ -385,13 +385,13 @@ func _air() -> void:
 				check(done.size() == 3 and done[2] == "" and signf(done[0]) == ask.y and signf(done[1]) == ask.x, "let go in time, landed " + way)
 			else:
 				check(done.size() == 3 and done[2] == "landing", "let go half way, a fall " + way)
-	# falling fast on a steep run: they stay where they fell
+	# riding into something on a steep run: they stay where they fell (a landing gone wrong rolls on: `_falls`)
 	var bump := ride(Vector2(m.info.pistes[1].line[70][0], m.info.pistes[1].line[70][1]), Vector2(0, -1), 20.0, 0.1)
-	bump._crash("landing")
+	bump._crash("tree")
 	var at := bump.pos
 	while bump.down > 0.0:
 		bump.step(DT, 0.0)
-	check(bump.pos.distance_to(at) < 1.0, "a fall stops them in place (%.1f m)" % bump.pos.distance_to(at))
+	check(bump.pos.distance_to(at) < 1.0, "riding into something stops them in place (%.1f m)" % bump.pos.distance_to(at))
 
 
 ## How far, in pixels of the map, a place is from the next thing on it: icons and runs, but the run `own`.
@@ -493,6 +493,36 @@ func _things() -> void:
 	s.scoot = false
 	check(least < -0.1 and most > 0.1, "with a thumb that only rests they shuffle along (%.2f .. %.2f rad), never a statue that slides" % [least, most])
 
+func _falls() -> void:
+	# a landing gone wrong: over and over down the slope, flat in the end, up again; skis off and back on
+	var steep: Array = m.info.pistes.filter(func(p: Dictionary) -> bool: return p.name == "Le Grand Bol")[0].line
+	for v: float in [6.0, 14.0, 26.0]:
+		var r := Rider.new(m)
+		r.kit = Rider.SKIS
+		r.put(Vector3(steep[24][0], 0, steep[24][1]), atan2(steep[25][0] - steep[24][0], steep[24][1] - steep[25][1]), v)
+		var b := RiderBody.new()
+		root.add_child(b)
+		b.wear(Rider.SKIS)
+		b.pose(r, r.pos, DT)
+		r._crash("landing")
+		var from := r.pos
+		var off := 0
+		var last := 0.0
+		while r.down > 0.0 and r.time < 12.0:
+			last = r.roll
+			b.pose(r, r.pos, DT)
+			off = maxi(off, b._lost.size())
+			r.step(DT, 0.0)
+		var turns := (last - PI * 0.5) / TAU
+		check(r.time < 4.0 and turns > 0.9 and absf(turns - roundf(turns)) < 0.02 and r.pos.distance_to(from) < 14.0, "thrown at %.0f m/s: %.0f times over, %.0f m down, up after %.1f s" % [v, turns, r.pos.distance_to(from), r.time])
+		check(off == (4 if v > Rider.SHED else 0), "skis and poles off: %d" % off)
+		for i in 60:
+			r.step(DT, 0.0)
+			b.pose(r, r.pos, DT)
+		check(b._lost.is_empty() and b._skis.all(func(k: MeshInstance3D) -> bool: return not k.top_level and k.global_position.distance_to(r.pos) < 1.2), "and on again")
+		b.queue_free()
+
+
 func _game() -> void:
 	print("the day out")
 	var save := "user://roam_test_was.json"
@@ -502,6 +532,7 @@ func _game() -> void:
 	g = load("res://scenes/main.tscn").instantiate()
 	root.add_child(g)
 	await process_frame
+	_falls()
 	g.set_process(false)
 	var ro := g.roam
 	check(ro.state == Roam.RIDE, "opens on the mountain, no menu")
@@ -555,6 +586,41 @@ func _game() -> void:
 					if Geometry2D.segment_intersects_segment(Vector2(p.line[i][0], p.line[i][1]), Vector2(p.line[i + 1][0], p.line[i + 1][1]), net[k], net[k + 1]) != null:
 						edges.append(p.name)
 	check(edges.is_empty() and ro.tasks.fences.size() > 10, "and none stands across a run %s" % [edges])
+
+	# the edges of the runs: a net wherever the ground breaks away beside one, gaps and all (Guillaume, 2026-12-29: "From the
+	# start there are none on the right of the ruisseau"), and none anywhere on a run or against a start
+	var all_nets := []
+	for l: Array in m.info.nets:
+		all_nets.append(PackedVector2Array(l.map(func(q: Array) -> Vector2: return Vector2(q[0], q[1]))))
+	var held := {}
+	for net: PackedVector2Array in all_nets + ro.tasks.fences + ro.tasks.nets:
+		for q in net:
+			held[Vector2i((q / 9.0).floor())] = true
+			for c: Challenges.One in ro.tasks.all:
+				if q.distance_to(Vector2(c.start.x, c.start.z)) < Challenges.GATE + 4.0:
+					edges.append(c.name)
+			for p: Dictionary in m.info.pistes:
+				for i in p.line.size() - 1:
+					var a := Vector2(p.line[i][0], p.line[i][1])
+					if a.distance_squared_to(q) < 900.0 and Geometry2D.get_closest_point_to_segment(q, a, Vector2(p.line[i + 1][0], p.line[i + 1][1])).distance_to(q) < p.half:
+						edges.append(p.name)
+	check(edges.is_empty(), "no net on a run or against a start %s" % [edges])
+	for p: Dictionary in m.info.pistes:
+		var open_ := 0
+		var deep := 0
+		for i in range(3, p.line.size() - 3):
+			var way := (Vector2(p.line[i + 1][0], p.line[i + 1][1]) - Vector2(p.line[i - 1][0], p.line[i - 1][1])).normalized()
+			for s: float in [-1.0, 1.0]:
+				var q: Vector2 = Vector2(p.line[i][0], p.line[i][1]) + way.orthogonal() * s * (p.half + 2.2)
+				if not m.abyss(q, way.orthogonal() * s) or ro.tasks._on_another(p.name, q, 6.0) or ro.tasks.near(m.on(q.x, q.y), 30.0):
+					continue
+				deep += 1
+				var near := false
+				for x in range(-1, 2):
+					for y in range(-1, 2):
+						near = near or held.has(Vector2i((q / 9.0).floor()) + Vector2i(x, y))
+				open_ += 0 if near else 1
+		check(open_ <= 2 + deep * 0.12, "%s: %d places where the ground breaks away beside it, %d of them without a net" % [p.name, deep, open_])
 
 	# each area says its name as they come into it, and the frozen wood is full of mist
 	var said := []

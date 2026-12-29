@@ -18,8 +18,9 @@ const LONG := {"blue": 1250.0, "red": 1200.0, "black": 1200.0}      # m of a run
 const LOW_AIR := 9.0                  # m over the snow: under it a flight scores, the lower the more
 const RINGS := [[7.0, 1000], [16.0, 500], [30.0, 200]]      # of the target: how far out, and what landing within is worth
 # the wing's own runs (Guillaume, 2026-12-29: "Ski vs surf is a menu toggle but wing is a type of run"): name, flags, which way
-# through them (degrees from +x), and the middle of the target: on the Lac des Praz, and in the meadow of the village
-const FLIGHTS := [["Le Grand Vol", Vector2(1293, -12), 60.0, Vector2(1905, 905)], ["Le Vol du Sommet", Vector2(-319, 1200), 330.0, Vector2(-330, -755)]]
+# through them (degrees from +x), and the middle of the target: on the Lac des Praz, in the meadow of the village; and where the nets
+# beside a run leave a gap for those who skim over it
+const FLIGHTS := [["Le Grand Vol", Vector2(1293, -12), 60.0, Vector2(1905, 905), [Vector2(1774, 497)]], ["Le Vol du Sommet", Vector2(-319, 1200), 330.0, Vector2(-330, -755), []]]
 const FLAG := Color("e4572e")
 const GOLD := Color("f3bf3a")
 const MEDALS := [Color("f3bf3a"), Color("c7d0d8"), Color("c98a55")]
@@ -662,14 +663,14 @@ func _bend_nets() -> void:
 	_hang_all(all_, Color("d8432f"))
 
 
-## Netting hung on posts three metres apart, never tight: its top edge droops between them, each piece its own way, and it
-## bellies out and heaps up at the foot.
+## Netting hung on posts, no two stretches alike (Guillaume, 2026-12-29: "I want net sagging to be less uniform"): posts
+## stand closer or further apart and lean, at some the cloth has slid down; here it is still nearly tight, there it hangs
+## to the knee, lowest nearer to one of its posts, and it bellies out one way or the other and heaps up at the foot.
 func _net(st: SurfaceTool, net: PackedVector2Array) -> void:
-	const PARTS := 5
+	const PARTS := 6
 	var long := 0.0
 	for k in net.size() - 1:
 		long += net[k].distance_to(net[k + 1])
-	var bays := maxi(roundi(long / 3.0), 1)
 	var at := func(s: float) -> Vector2:
 		for k in net.size() - 1:
 			var piece := net[k].distance_to(net[k + 1])
@@ -678,29 +679,49 @@ func _net(st: SurfaceTool, net: PackedVector2Array) -> void:
 			s -= piece
 		return net[0]
 	var side := (net[-1] - net[0]).normalized().orthogonal()
-	for bay in bays + 1:
-		var foot: Vector2 = at.call(long * bay / bays)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(net[0].round())
+	var tired := rng.randf()                  # how long this piece has hung there
+	var posts := [0.0]
+	while long - posts[-1] > 5.2:
+		posts.append(posts[-1] + rng.randf_range(2.1, 4.4))
+	posts.append(long)
+	var hung := []                            # at each post: how high the cloth is tied, and how the post leans
+	for i in posts.size():
+		var slid := rng.randf() < 0.12 + 0.20 * tired and i > 0 and i < posts.size() - 1
+		hung.append([rng.randf_range(0.75, 1.15) if slid else rng.randf_range(1.42, 1.62), Vector2(rng.randfn(0.0, 0.10), rng.randfn(0.0, 0.14)).limit_length(0.34)])
+	for bay in posts.size():
+		var foot: Vector2 = at.call(posts[bay])
 		var p := mountain.on(foot.x, foot.y) - Vector3(0, 0.2, 0)
-		var dice := fposmod(sin(foot.x * 12.9 + foot.y * 78.2) * 437.5, 1.0)
-		var tip := p + Vector3(side.x * (dice - 0.5) * 0.35, 1.85, side.y * (dice - 0.5) * 0.35)
+		var lean: Vector2 = hung[bay][1]
+		var tip := p + Vector3(side.x * lean.y - side.y * lean.x, 1.85 + 0.12 * lean.x, side.y * lean.y + side.x * lean.x)
 		st.set_color(Color(0, 1, 0))
 		for way: Vector3 in [Vector3(-side.y, 0, side.x), Vector3(side.x, 0, side.y)]:
 			for v: Array in [[p, -1.0], [p, 1.0], [tip, 1.0], [p, -1.0], [tip, 1.0], [tip, -1.0]]:
 				st.set_uv(Vector2.ZERO)
 				st.set_normal(way * v[1])
 				st.add_vertex(v[0] + way * v[1] * 0.022)
-		if bay == bays:
+		if bay == posts.size() - 1:
 			break
-		var droop := 0.22 + 0.24 * dice
-		var belly := (0.16 + 0.26 * fposmod(dice * 7.3, 1.0)) * (1.0 if fposmod(dice * 3.1, 1.0) < 0.65 else -1.0)
+		var wide: float = posts[bay + 1] - posts[bay]
+		var droop := (0.04 + 1.0 * pow(rng.randf(), 1.6 - 0.8 * tired)) * clampf(wide / 3.2, 0.6, 1.25)
+		var low := rng.randf_range(0.28, 0.72)                 # where along it hangs lowest
+		var belly := rng.randf_range(0.05, 0.50) * (1.0 if rng.randf() < 0.65 else -1.0)
+		var foot_out := rng.randf_range(0.2, 1.0)
 		var rows := []
 		for k in PARTS + 1:
 			var u := float(k) / PARTS
-			var slack := 4.0 * u * (1.0 - u)
-			var q: Vector2 = at.call(long * (bay + u) / bays)
+			var v := u / low * 0.5 if u < low else 0.5 + (u - low) / (1.0 - low) * 0.5
+			var slack := 4.0 * v * (1.0 - v)
+			var s: float = posts[bay] + wide * u
+			var q: Vector2 = at.call(s)
 			var on_ := mountain.on(q.x, q.y)
+			var tied := lerpf(hung[bay][0], hung[bay + 1][0], u)
+			var tilt: Vector2 = hung[bay][1].lerp(hung[bay + 1][1], u)
 			var out := Vector3(side.x, 0, side.y) * belly * slack
-			rows.append([on_ + out * 0.7 + Vector3(0, 0.02, 0), on_ + out + Vector3(0, 0.66 - droop * slack * 0.7, 0), on_ + out * 0.25 + Vector3(0, 1.52 - droop * slack, 0), slack, long * (bay + u) / bays / 1.2])
+			var over := Vector3(side.x, 0, side.y) * tilt.y * tied / 1.65 + Vector3(-side.y, 0, side.x) * tilt.x * tied / 1.65
+			var top := maxf(tied - droop * slack, 0.34)
+			rows.append([on_ + out * foot_out + Vector3(0, 0.02, 0), on_ + over * 0.45 + out + Vector3(0, top * 0.44, 0), on_ + over + out * 0.25 + Vector3(0, top, 0), slack, s / 1.2])
 		st.set_normal(Vector3.ZERO)
 		for k in PARTS:
 			for r in 2:

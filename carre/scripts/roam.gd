@@ -327,6 +327,10 @@ func _knocks() -> void:
 		if tasks.on and tasks.on.kind == Challenges.PARK:
 			tasks.score = maxf(tasks.score - 200.0, 0.0)
 		hud.fallen()
+	if rider.thud > 1.0:                                 # over once more
+		game.sfx.thump(0.35 + 0.05 * rider.thud, 1.25)
+		game._vibrate(int(10 + rider.thud * 4.0))
+		_shake = maxf(_shake, rider.thud * 0.05)
 	if rider.landed_air > 0.55 and rider.down <= 0.0:
 		_landing()
 	if rider.slid > 1.0:
@@ -384,6 +388,8 @@ func _throw() -> void:
 		p.burst(rider.pos + Vector3(0, 3.0, 0), Vector3(0, -1.0, 0), 70, 1.6, 0.6, 1.8, 0.85)
 	elif rider.hit != "":
 		p.burst(rider.pos + Vector3(0, 0.4, 0), rider.vel * 0.5 + Vector3(0, 2.0, 0), 50, 2.4, 0.6, 1.4, 0.85)
+	if rider.thud > 1.0:
+		p.burst(rider.pos + Vector3(0, 0.3, 0), rider.vel * 0.5 + Vector3(0, 1.4, 0), 12, 2.4, 0.3, 0.8, 0.8)
 	# the air under the wing lifts loose snow when they skim over it
 	if rider.flying:
 		var up := rider.pos.y - mountain.height(rider.pos.x, rider.pos.z)

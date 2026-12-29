@@ -157,6 +157,12 @@ var _up := Vector3.UP
 var _lean := 0.0
 var _crouch := 0.0
 var _fell := 0.0             # s since a fall
+var _falls := 0              # the last fall it knows of
+var _lost := []               # skis and poles that have come off: [mesh, place, turning, speed (m/s), spin (rad/s), at rest]
+var _worn: Array[Transform3D] = [Transform3D(), Transform3D(), Transform3D(), Transform3D()]      # where they belong: skis, poles
+var _rising := 1.0            # 0 lying .. 1 on their feet again
+var _lay := Transform3D.IDENTITY      # how they lay, against the place they are at
+var _lay_bones: Array[Transform3D] = []
 var _over := 0.0             # and how far over they were (rad)
 var _seated := false          # on a chair
 var _t := 0.0
@@ -203,6 +209,7 @@ func _ready() -> void:
 
 ## A snowboard, skis, or skis and a wing.
 func wear(what: int) -> void:
+	_pick_up()
 	kit = what
 	_posed = null
 	if what != Rider.BOARD and _skis.is_empty():
@@ -408,6 +415,8 @@ func reset() -> void:
 	_fell = 0.0
 	_over = 0.0
 	_soar = 0.0
+	_rising = 1.0
+	_pick_up()
 	if _wing:
 		_wing.full = 0.0
 
@@ -483,9 +492,23 @@ func pose(r: Rider, at: Vector3, dt: float) -> void:
 			want_c = 1.0                                    # tucked up small to come round
 	want_c = clampf(want_c + _squash * 0.6, 0.0, 1.1)
 	_crouch = lerpf(_crouch, want_c, 1.0 - exp(-(16.0 if _squash > 0.0 or _spring > 0.0 or _work > 0.1 else 7.0) * dt))
+	if r.falls != _falls:
+		_falls = r.falls
+		if r.down > 0.0 and r.shed and kit != Rider.BOARD:
+			_let_go(r)
+	if not _lost.is_empty():
+		if r.down > 0.0:
+			_slide_on(r.mountain, dt)
+		elif _rising >= 1.0:
+			_pick_up()
 	if r.down > 0.0:
-		_fell += dt             # over in a moment, then still
-		var k := smoothstep(0.0, 0.28, _fell)
+		_fell += dt
+		if r.rolling:
+			_roll(r, at)
+			_keep_lying(at)
+			_mat.set_shader_parameter("flutter", clampf(r.speed / 9.0, 0.0, 1.2))
+			return
+		var k := smoothstep(0.0, 0.28, _fell)             # over in a moment, then still
 		_rig.rotation = Vector3(0.25, 0.5, 1.3) * k
 		_rig.position.y = 0.3 * k
 	else:
@@ -494,12 +517,144 @@ func pose(r: Rider, at: Vector3, dt: float) -> void:
 		_rig.position.y = (HALF_BOARD if kit == Rider.BOARD else 0.05) * absf(sin(_lean))     # it stands on its edge
 	if _wing and kit == Rider.WING:
 		_wing.pose(r, _lean, _rig.transform * (_bones.get_bone_pose(BONES.find("torso")) * Vector3(0, 0.46, 0)), folded, dt)
+	if r.down > 0.0:
+		_keep_lying(at)
+	elif _rising < 1.0:
+		_rising = minf(_rising + dt / 0.55, 1.0)
+		var k := smoothstep(0.0, 1.0, _rising)
+		global_transform = Transform3D(_lay.basis, at + _lay.origin).interpolate_with(global_transform * _rig.transform, k)
+		_rig.transform = Transform3D.IDENTITY
 	if dt <= 0.0 and _posed == goofy:                # only moved on between two steps: the same pose
 		return
 	_posed = goofy
 	_mat.set_shader_parameter("flutter", clampf(r.speed / 25.0, 0.0, 1.2))
 	_mat.set_shader_parameter("flip", -1.0 if goofy and kit == Rider.BOARD else 1.0)
 	_joints(clampf(r.speed / 20.0, 0.0, 1.0) if not r.air else 0.4)
+	if r.down <= 0.0:
+		for i in _lost.size():               # and step into the bindings as they stand up
+			_lost[i][0].global_transform = Transform3D(_lost[i][2], _lost[i][1]).interpolate_with(_sides.global_transform * _worn[i], smoothstep(0.25, 1.0, _rising))
+	if _rising < 1.0 and r.down <= 0.0 and _lay_bones.size() == BONES.size():
+		for i in BONES.size():
+			_bones.set_bone_pose(i, _lay_bones[i].interpolate_with(_bones.get_bone_pose(i), smoothstep(0.0, 1.0, _rising)))
+
+
+# --- a fall
+
+func _keep_lying(at: Vector3) -> void:
+	_rising = 0.0
+	var now := global_transform * _rig.transform
+	_lay = Transform3D(now.basis, now.origin - at)
+	_lay_bones.clear()
+	for i in BONES.size():
+		_lay_bones.append(_bones.get_bone_pose(i))
+
+
+## Head over heels down the slope and round their own length as well, arms and legs flying, and flat on the snow in the end.
+func _roll(r: Rider, at: Vector3) -> void:
+	var n := r.normal()
+	var way := (r.vel if r.speed > 0.3 else Vector3(sin(r.dir), 0, -cos(r.dir)))
+	way = (way - n * way.dot(n)).normalized()
+	var across := way.cross(n).normalized()
+	var whole := r.roll / maxf(r._roll_all, 0.01)              # 0 .. 1 of all their rolling
+	var odd := 1.0 if r.falls % 2 == 0 else -1.0
+	var b := Basis(-across, n, way)                            # upright, looking down the slope
+	b = Basis(across, -r.roll) * b                             # over forwards
+	b = b * Basis(Vector3.UP, odd * PI * smoothstep(0.15, 1.0, whole))            # and round themselves: on their back at last
+	b = Basis(n, odd * (0.35 * sin(r.roll * 0.9) + 0.9 * smoothstep(0.5, 1.0, whole))) * b      # it never goes straight
+	var curl := smoothstep(0.0, 0.12, whole) * (1.0 - smoothstep(0.80, 1.0, whole))
+	var high := lerpf(0.20, 0.42, curl) + 0.5 * absf(cos(r.roll)) * (1.0 - curl) + r.hop
+	_rig.transform = Transform3D.IDENTITY
+	var mid := Vector3(0, 0.62, 0)
+	global_transform = Transform3D(b, at + n * high - b * mid)
+	_sides.scale.x = -1.0 if goofy and kit == Rider.BOARD else 1.0
+	var j := joints(lerpf(0.45, 0.95, curl), 0.25 * sin(r.roll) * curl, 0.0) if kit == Rider.BOARD else on_skis(lerpf(0.4, 0.9, curl), 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+	_flail(j, r.roll, curl)
+	for i in BONES.size():
+		_bones.set_bone_pose(i, j[BONES[i]])
+	_posed = null
+	if _lost.is_empty():
+		_with(j)
+
+
+## Arms thrown about, and the legs too once nothing holds them together. `at` is how far they have rolled, `much` 1 in the
+## middle of it; at the end they stay as they fell.
+func _flail(j: Dictionary, at: float, much: float) -> void:
+	var tb: Basis = j.torso.basis
+	for i in 2:
+		var o := 1.0 if i == 0 else -1.0
+		var n: String = ["f", "b"][i]
+		var shoulder: Vector3 = j["upper_" + n].origin
+		var hand := shoulder + tb * Vector3(o * (0.40 + 0.08 * sin(at * 1.3 + i)), 0.16 + 0.34 * sin(at * 1.7 + 2.1 * i), 0.16 + 0.26 * cos(at * 1.4 + 1.3 * i))
+		hand = shoulder + (hand - shoulder).limit_length(UPPER_ARM + FOREARM - 0.01)
+		var back := tb * Vector3(o * 0.3, -0.6, -0.7)
+		var elbow := _ik(shoulder, hand, UPPER_ARM, FOREARM, back)
+		j["upper_" + n] = _limb(shoulder, elbow, -back)
+		j["fore_" + n] = _limb(elbow, hand, -back)
+		j["hand_" + n] = Transform3D(j["fore_" + n].basis, hand)
+		if kit == Rider.BOARD or _lost.is_empty():
+			continue
+		var pb: Basis = j.pelvis.basis
+		var hip: Vector3 = j["thigh_" + n].origin
+		var swing := sin(at * 1.5 + 2.6 * i)
+		var foot := hip + pb * Vector3(o * (0.14 + 0.10 * much), -0.70 + 0.16 * much * cos(at * 1.9 + i), 0.12 + 0.34 * swing * lerpf(0.5, 1.0, much))
+		foot = hip + (foot - hip).limit_length(THIGH + SHIN - 0.01)
+		var out := pb * Vector3(o * 0.25, 0.0, 1.0)
+		var knee := _ik(hip, foot, THIGH, SHIN, out)
+		j["thigh_" + n] = _limb(hip, knee, out)
+		j["shin_" + n] = _limb(knee, foot, out)
+		var toe := pb * Basis(Vector3.RIGHT, 0.5 + 0.3 * swing)
+		j["foot_" + n] = Transform3D(toe, foot)
+
+
+## The bindings open: each ski and each pole goes its own way.
+func _let_go(r: Rider) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = r.falls * 97 + seat
+	var way := r.vel if r.vel.length() > 0.5 else Vector3(sin(r.dir), 0, -cos(r.dir))
+	for mi: MeshInstance3D in _skis + _poles:
+		var from := mi.global_transform
+		mi.top_level = true
+		mi.global_transform = from.orthonormalized()
+		var ski := mi in _skis
+		var aside := way.cross(Vector3.UP).normalized() * rng.randf_range(-2.6, 2.6)
+		_lost.append([mi, from.origin, from.basis.orthonormalized(), way * rng.randf_range(0.55, 1.15) + aside + Vector3(0, rng.randf_range(1.8, 4.2), 0),
+			Vector3(rng.randf_range(-7, 7), rng.randf_range(-5, 5), rng.randf_range(-7, 7)), false, ski])
+
+
+## They fly, turn over, drop flat into the snow and slide a little; a ski further than a pole.
+func _slide_on(m: Mountain, dt: float) -> void:
+	for l: Array in _lost:
+		var at: Vector3 = l[1]
+		if not l[5]:
+			var v: Vector3 = l[3]
+			var ground := m.height(at.x, at.z) + 0.05
+			if at.y > ground + 0.02:
+				v.y -= Rider.G * dt
+				var spin: Vector3 = l[4]
+				l[2] = (Basis(spin.normalized(), spin.length() * dt) * l[2]).orthonormalized()
+			else:
+				var n := m.normal(at.x, at.z)
+				v -= n * minf(v.dot(n), 0.0) * 1.25                      # it hardly bounces
+				v = v.move_toward(Vector3.ZERO, (5.0 if l[6] else 11.0) * dt)
+				# flat on the snow, pointing the way it did
+				var on: Vector3 = l[2].z if l[6] else l[2].y
+				on = (on - n * on.dot(n)).normalized()
+				var flat := Basis(n.cross(on), n, on) if l[6] else Basis(on.cross(n), on, n)
+				l[2] = l[2].slerp(flat.orthonormalized(), 1.0 - exp(-14.0 * dt)).orthonormalized()
+				l[5] = v.length() < 0.15
+			at += v * dt
+			at.y = maxf(at.y, m.height(at.x, at.z) + 0.05)
+			l[1] = at
+			l[3] = v
+		l[0].global_transform = Transform3D(l[2], at)
+
+
+## Back on: once they stand, everything is where it belongs.
+func _pick_up() -> void:
+	for l: Array in _lost:
+		l[0].top_level = false
+	_lost.clear()
+	_posed = null
 
 
 ## Sitting on a chairlift at `seat_`, facing the `way` it goes.
@@ -540,11 +695,14 @@ func _with(j: Dictionary) -> void:
 		return
 	for i in 2:
 		var foot: Transform3D = j[["foot_f", "foot_b"][i]]
-		_skis[i].transform = foot * Transform3D(Basis.IDENTITY, Vector3(0, -ANKLE_Y, 0))
+		_worn[i] = foot * Transform3D(Basis.IDENTITY, Vector3(0, -ANKLE_Y, 0))
 		var hand: Transform3D = j[["hand_f", "hand_b"][i]]
 		var up: Vector3 = -(j[["pole_f", "pole_b"][i]] as Vector3).normalized()
 		var x := up.cross(Vector3.BACK).normalized()
-		_poles[i].transform = Transform3D(Basis(x, up, x.cross(up)), hand.origin)
+		_worn[i + 2] = Transform3D(Basis(x, up, x.cross(up)), hand.origin)
+		if _lost.is_empty():
+			_skis[i].transform = _worn[i]
+			_poles[i].transform = _worn[i + 2]
 
 
 ## Where a joint is, in the world.

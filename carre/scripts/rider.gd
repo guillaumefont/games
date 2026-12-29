@@ -54,6 +54,10 @@ const OPEN_UP := 4.5                  # and dies away once let go, arms and legs
 const OFF := 0.85                     # rad out of line across the snow a landing forgives: about 50 degrees
 const OVER := 0.60                    # and head over heels, about 35
 const STILL := 0.05                   # each rad/s left of a turn at touchdown counts as this many rad more
+const ROLL_STOP := 4.6                # and one that rolls down through it
+const ROLL_KEEP := 0.62               # of their speed a rider thrown by a landing goes on rolling with, at most ROLL_FAST
+const ROLL_FAST := 10.0
+const SHED := 7.0                     # m/s at a fall that open the bindings of skis
 const STOP := 25.0                    # m/s2 that a body lying in the snow stops at
 const LEAVE := -0.12                  # g's under which the board leaves the snow: a rider out here lets it fly
 const SEEN := 0.18                    # m of air it has to be worth, a quarter of a second on
@@ -189,6 +193,8 @@ func put(at: Vector3, way: float, v: float) -> void:
 	air = false
 	air_time = 0.0
 	down = 0.0
+	rolling = false
+	shed = false
 	_level()
 	rail = null
 	net = []
@@ -654,11 +660,35 @@ var scoot := false                    # a thumb is down: the rider wants to get 
 
 # --- what goes wrong
 
-## Down where they fell (Guillaume, 2026-12-27: "the surfer should stop in place").
+var falls := 0                        # so far: whoever draws them knows a new one by it
+var rolling := false                  # thrown by a landing: over and over down the slope, not down on the spot
+var roll := 0.0                       # rad they have rolled forward, a few whole turns and a quarter when they lie still
+var hop := 0.0                        # m the body is off the snow while it does
+var shed := false                     # their skis have come off
+var thud := 0.0                       # how hard they hit the snow in this step, rolling
+var _roll_all := 0.0
+var _roll_from := 0.0                 # m/s they began it with
+
+## Down. Against a tree, a net or somebody they stop where they are (Guillaume, 2026-12-27: "the surfer should stop in
+## place"); a landing that goes wrong throws them head over heels down the slope (2026-12-29: "When landing wrong I want a
+## real animation, rolling in the snow, losing skis etc").
 func _crash(what: String) -> void:
 	hit = what
-	down = 1.5
-	vel = (vel * 0.2).limit_length(4.0)
+	falls += 1
+	var fast := speed
+	shed = fast > SHED
+	rolling = what == "landing" and fast > 4.0
+	roll = 0.0
+	hop = 0.0
+	if rolling:
+		vel = vel.normalized() * clampf(fast * ROLL_KEEP, 3.0, ROLL_FAST)
+		_roll_from = vel.length()
+		var far := _roll_from * _roll_from / (2.0 * ROLL_STOP)
+		_roll_all = TAU * clampi(roundi(far / 3.4), 1, 3) + PI * 0.5
+		down = _roll_from / ROLL_STOP + 1.1
+	else:
+		down = 1.5
+		vel = (vel * 0.2).limit_length(4.0)
 	flying = false
 	speed = vel.length()
 	air = false
@@ -701,16 +731,31 @@ func _pushed(n: Vector3, gap: float, into: float, fall: bool) -> void:
 	dir = atan2(vel.x, -vel.z)
 
 
-## Down: the body digs in and lies still, on any slope.
+## Down: the body digs in and lies still, on any slope; or it rolls, slower and slower, until something holds it.
 func _tumble(dt: float) -> void:
+	_was = pos
 	vel -= _normal * vel.dot(_normal)
-	vel = vel.move_toward(Vector3.ZERO, STOP * dt)
+	vel = vel.move_toward(Vector3.ZERO, (ROLL_STOP if rolling else STOP) * dt)
+	if rolling and vel != Vector3.ZERO:
+		var on := pos + vel * dt
+		var way := vel.normalized()
+		if mountain.stands(on.x + way.x * 0.5, on.z + way.z * 0.5, BODY) != Vector3.INF or not mountain.net_across(Vector2(pos.x, pos.z), Vector2(on.x + way.x * 0.6, on.z + way.z * 0.6)).is_empty():
+			vel = Vector3.ZERO
 	speed = vel.length()
 	pos += vel * dt
 	pos.y = mountain.height(pos.x, pos.z)
 	_normal = mountain.normal(pos.x, pos.z)
 	if speed > 0.5:
 		dir = atan2(vel.x, -vel.z)
+	thud = 0.0
+	if rolling:
+		# round by round with the way they make; stopped short, they still come down flat
+		var left := speed * speed / (_roll_from * _roll_from)
+		var was := roll
+		roll = move_toward(roll, _roll_all * (1.0 - left) if speed > 0.0 else (ceilf((roll - PI * 0.5) / TAU) * TAU + PI * 0.5), 13.0 * dt)
+		hop = absf(sin(roll)) * 0.62 * sqrt(left) if speed > 0.0 else move_toward(hop, 0.0, 3.0 * dt)
+		if floorf(roll / PI) > floorf(was / PI):
+			thud = speed
 	down -= dt
 	if down <= 0.0:
 		rise()
@@ -719,6 +764,8 @@ func _tumble(dt: float) -> void:
 ## Up again, looking down the slope.
 func rise() -> void:
 	down = 0.0
+	rolling = false
+	hop = 0.0
 	slip = 0.0
 	var fall := Vector2(_normal.x, _normal.z)
 	if fall.length() > 0.05:

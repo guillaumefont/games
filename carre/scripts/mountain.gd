@@ -55,9 +55,11 @@ func _init() -> void:
 	firs = FileAccess.get_file_as_bytes(DIR + "things.bin").to_float32_array()
 	for i in range(0, firs.size(), 3):
 		_put(firs[i], firs[i + 1], 0.16 + firs[i + 2] * 0.014)
-	info.nets = JSON.parse_string(FileAccess.get_file_as_string(DIR + "nets.json"))      # of those the bake has drawn, the ones that are needed
-	for net: Array in info.nets:
-		fence(PackedVector2Array(net.map(func(q: Array) -> Vector2: return Vector2(q[0], q[1]))), 2.2)
+	var hung: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(DIR + "nets.json"))      # see tools/nets.gd
+	info.nets = hung.bends + hung.edges
+	for kind: Array in [[hung.bends, 2.2], [hung.edges, 5.0]]:       # who misses a bend is down; along an edge a brush with it is not a fall
+		for net: Array in kind[0]:
+			fence(PackedVector2Array(net.map(func(q: Array) -> Vector2: return Vector2(q[0], q[1]))), kind[1])
 
 
 static func _picture(name: String, format: int) -> Image:
@@ -207,12 +209,29 @@ func danger(p: Vector2, out: Vector2) -> bool:
 	return false
 
 
+## Does the ground break away on this side of a place, out of sight and too steep to ride? The edges of all runs have a
+## net there, whatever their colour (Guillaume, 2026-12-29: "From the start there are none on the right of the ruisseau").
+func abyss(p: Vector2, out: Vector2) -> bool:
+	var h := []
+	for k in 13:                             # every 3 m, 36 m out
+		h.append(height(p.x + out.x * k * 3.0, p.y + out.y * k * 3.0) - height(p.x, p.y))
+	for k in 9:
+		if h[k] > 2.0:                       # a bank in between holds them
+			return false
+		if h[k] - h[k + 2] > 8.4 and h[k + 4] < -15.0:                   # 55 degrees, and on down
+			return true
+		var q := p + out * k * 3.0
+		if k > 0 and k < 6 and h[k] < -1.5 and h[k + 3] < h[k] - 7.0 and ground(q.x, q.y).r > 0.5:       # or down over rock
+			return true
+	return false
+
+
 ## What a net along these places keeps of itself: where there is danger outside, and a post or two beyond. In
 ## rolls of 15 to 27 m with a gap after each ("Even between net segments there can be gaps").
-func needed(net: PackedVector2Array, out: PackedVector2Array) -> Array[PackedVector2Array]:
+func needed(net: PackedVector2Array, out: PackedVector2Array, only_abyss := false) -> Array[PackedVector2Array]:
 	var bad := []
 	for i in net.size():
-		bad.append(danger(net[i], out[i]))
+		bad.append(abyss(net[i], out[i]) if only_abyss else danger(net[i], out[i]))
 	var kept: Array[PackedVector2Array] = []
 	var one := PackedVector2Array()
 	for i in net.size() + 1:

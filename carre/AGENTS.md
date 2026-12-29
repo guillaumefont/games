@@ -139,11 +139,15 @@ What Guillaume asked for, mostly on a voice call:
 - **Nets only where there is danger** (Guillaume, 2026-12-29, on nets everywhere: "Only when there is a precipice or danger"; "It won't go right against
   the start gate. There will be a gap"; "Even between net segments there can be gaps"). `Mountain.danger` (rock within 12 m, or a drop over 45 degrees
   within 26) and `Mountain.needed` decide for all three kinds: orange round the tops (`fences.gd`), blue in the slaloms, red outside bends (drawn by
-  `bake.py`, sifted by `tools/nets.gd` into `nets.json`). They hang slack from posts and give ("Make the nets soggy"): `Rider._meet_net` is caught by a
+  `bake.py`, sifted by `tools/nets.gd` into `nets.json`). The edges of all runs, blue ones too, get nets from the
+  same tool wherever the ground breaks away beside them (`Mountain.abyss`; same day: "From the start there are none on the right of the ruisseau"). They hang slack from posts and give ("Make the nets soggy", then "less uniform": `Challenges._net`): `Rider._meet_net` is caught by a
   spring over about a metre, `Challenges.sag` pushes the cloth. Hung a mesh per place: as one for the whole mountain they were never drawn.
 - **Snowboard or skis** (`Rider.kit`; Guillaume, 2026-12-29: "Add a ski mode, paraski mode"), chosen on the map; the wing comes with its runs. Skis share the
   board's physics with quicker edges and two tracks, and its race times (`roam_test._kits`: within 4 %). With the wing (`wing.gd`, `Rider._soar`) a lifted thumb
   above `WIND` takes off; the thumb tips it, pulled down it dives, let go it levels out. Nothing lands it for them. No races with it.
+- **Falls** (Guillaume, 2026-12-29: "When landing wrong I want a real animation, rolling in the snow, losing skis etc"): after a bad landing `Rider._tumble`
+  rolls them on over at most 11 m (`ROLL_*`), in whole turns that end flat; `RiderBody._roll`, `_flail`, `_let_go` draw it. Skis and poles come off, a
+  snowboard stays strapped on. Against a tree or a net they still stop where they are.
 - Touching the map puts a marker, never the rider: they find their own way to it, run by run and lift by lift.
 - In the air one quick swipe turns the rider: sideways spins, up and down flips. A thumb put back to land must never start one (`Roam._gesture`, `Rider._whirl`). They
   never bend the flight, and **nothing helps the landing** (Guillaume): no snapping to a whole turn; one not finished is a fall.

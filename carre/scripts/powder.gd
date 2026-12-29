@@ -138,7 +138,8 @@ func from(r: Rider, dt: float, much := 1.0) -> void:
 	if r.down > 0.0 and r.speed < 1.0:
 		return
 	if r.down > 0.0:
-		burst(r.pos + n * 0.4, r.vel * 0.6 + n * 1.5, 2, 1.8, 0.6, 1.2, 0.9)
+		if randf() < (0.35 if r.rolling else 1.0):       # not so much that it hides them
+			burst(r.pos + n * 0.2 - r.vel * 0.08, r.vel * 0.45 + n * 1.2, 2, 1.5, 0.35, 0.9, 0.7)
 		return
 	var pace := smoothstep(3.0, 20.0, r.speed)
 	var bite := clampf(absf(r.side) / Rider.GRIP, 0.0, 1.3)

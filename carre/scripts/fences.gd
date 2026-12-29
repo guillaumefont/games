@@ -12,7 +12,7 @@ var mountain: Mountain
 var tasks: Challenges
 var tops: Tops
 var nets: Array[PackedVector2Array] = []
-var _runs := []                       # the stretches of other runs near this flat: [from, to, half]
+var _runs := []                       # the stretches of the runs near this flat, its own too: [from, to, half]
 
 
 func _init(m: Mountain, t: Challenges, at: Tops) -> void:
@@ -47,8 +47,6 @@ func _round(f: Dictionary, gates: Array) -> void:
 	room = room.grow(40.0)
 	_runs.clear()
 	for r: Dictionary in mountain.info.pistes:
-		if gates.any(func(c: Challenges.One) -> bool: return c.name == r.name):
-			continue
 		for i in r.line.size() - 1:
 			var a := Vector2(r.line[i][0], r.line[i][1])
 			if room.has_point(a):
