@@ -170,11 +170,19 @@ func _initialize() -> void:
 	while g._count > 0.0:
 		await process_frame
 	g.sim._hurt(0, 1, 99999, "test")
-	for i in 400:
+	await frames(20)
+	touch(Vector2(600, 400), true)
+	touch(Vector2(600, 400), false)
+	for i in 110:
 		await process_frame
 		if g.sim == null:
 			break
 	check(g.workshop.tab == 3 and g.arena.views[0].blink == 1 and g.unlocked == 1, "a defeat points at the part that broke")
+
+	check(g.sim == null, "a touch skips the end of the fight")
+	await tap(g.workshop.get_node("son"))
+	check(Sfx.muted and AudioServer.is_bus_mute(0), "the sound can be turned off")
+	await tap(g.workshop.get_node("son"))
 
 	print("Saved robot")
 	var saved: Dictionary = g.build.duplicate(true)

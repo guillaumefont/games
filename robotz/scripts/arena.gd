@@ -6,6 +6,7 @@ const PUFFS := 72
 const STREAKS := 24
 const FLASH := {"fusil": 0.28, "pistolet": 0.22, "minigun": 0.22, "boulons": 0.6, "roquettes": 0.5, "canon": 0.8}
 const LASER := Color(0.35, 0.95, 1.0)
+const SKY := Color("1b2745")
 const SMOKE := Color(0.25, 0.27, 0.32)
 
 var cam: Camera3D
@@ -27,6 +28,11 @@ var _next_streak := 0
 var _streak_mesh: CylinderMesh
 var _beams := {}             # held beams: "robot/weapon" -> [glow, core]
 var _smoke_t := 0.0
+var _crowd := []
+var _cheer := 0.0            # the crowd jumps
+var _wreck := []             # parts of the loser still to blow up, last ones first
+var _wreck_t := 0.0
+var _over := 0.0
 var _puffs := []
 var _next_puff := 0
 
@@ -34,21 +40,21 @@ var _next_puff := 0
 func _ready() -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("8fa3bd")
+	env.background_color = SKY
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("c3d2ea")
-	env.ambient_light_energy = 0.5
+	env.ambient_light_energy = 0.62
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	env.fog_enabled = true
-	env.fog_light_color = Color("8fa3bd")
-	env.fog_density = 0.006
+	env.fog_light_color = SKY
+	env.fog_density = 0.009
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-52, 38, 0)
 	sun.light_color = Color(1, 0.95, 0.88)
-	sun.light_energy = 0.75
+	sun.light_energy = 0.68
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 55.0
@@ -148,27 +154,10 @@ func _ring(r: float, w: float, y: float, c: Color) -> void:
 
 
 func _ground() -> void:
-	_slab(70, 1, -1.2, Color("7286a3"), 32)
-	_slab(Sim.ARENA + 1.6, 1.4, -0.02, Color("4b5a75"))
-	_slab(Sim.ARENA + 0.4, 0.5, 0.0, Color("7f91ad"))
-	_ring(4.0, 0.05, 0.01, Color("9fb2cd"))
-	_ring(9.4, 0.04, 0.01, Color("93a7c4"))
-	_ring(Sim.ARENA - 0.2, 0.07, 0.02, Color("22c4dd"))
-	# joints between the floor plates
-	var bars := MultiMesh.new()
-	bars.transform_format = MultiMesh.TRANSFORM_3D
-	var box := BoxMesh.new()
-	box.size = Vector3(0.06, 0.01, 9.2)
-	box.material = _flat(Color("93a7c4"))
-	bars.mesh = box
-	bars.instance_count = 12
-	for i in 12:
-		var a := TAU * i / 12.0 + PI / 12
-		bars.set_instance_transform(i, Transform3D(Basis(Vector3.UP, a), Vector3(sin(a), 0, cos(a)) * 8.9 + Vector3(0, 0.005, 0)))
-	var bn := MultiMeshInstance3D.new()
-	bn.multimesh = bars
-	bn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(bn)
+	_slab(70, 1, -1.2, Color("1c2844"), 32)
+	_slab(Sim.ARENA + 1.6, 1.4, -0.02, Color("2b3956"))
+	_floor()
+	_stands()
 	var shared := RobotView.paint()
 	for p in Sim.PILLARS:
 		RobotView.piece("pilier", self, Vector3(p.x, 0, p.y), shared)
@@ -182,6 +171,120 @@ func _ground() -> void:
 			w.scale.y = 0.45
 	_stand = Node3D.new()
 	add_child(_stand)
+
+
+## The floor disc. textures/sol.png is one quarter of it (tools/floor.py), mirrored on the other three.
+func _floor() -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var r := Sim.ARENA + 0.4
+	var seg := 64
+	for i in seg:
+		for a in [-1.0, TAU * i / seg, TAU * (i + 1) / seg]:
+			var v := Vector3.ZERO if a < 0.0 else Vector3(sin(a), 0, cos(a)) * r
+			st.set_normal(Vector3.UP)
+			st.set_uv(Vector2(absf(v.x), absf(v.z)) / r)
+			st.add_vertex(v)
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = preload("res://textures/sol.png")
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	m.texture_repeat = false
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.roughness = 0.9
+	st.set_material(m)
+	var n := MeshInstance3D.new()
+	n.mesh = st.commit()
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(n)
+
+
+## Tiers around the arena, with a crowd that jumps when something breaks, and light masts.
+func _stands() -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(-1)
+	var tiers := 5
+	var line := [Vector2(17.0, -1.0), Vector2(17.0, 0.9)]
+	for t in tiers:
+		var y := 0.9 + t * 0.85
+		line.append(Vector2(18.5 + t * 1.5, y))
+		line.append(Vector2(18.5 + t * 1.5, y + 0.85))
+	var seg := 48
+	for i in seg:
+		var a := Basis(Vector3.UP, TAU * i / seg)
+		var b := Basis(Vector3.UP, TAU * (i + 1) / seg)
+		for k in line.size() - 1:
+			var p := Vector3(0, line[k].y, line[k].x)
+			var q := Vector3(0, line[k + 1].y, line[k + 1].x)
+			for v in [a * p, a * q, b * p, b * p, a * q, b * q]:
+				st.add_vertex(v)
+	st.generate_normals()
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color("34446a")
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.roughness = 0.95
+	st.set_material(m)
+	var n := MeshInstance3D.new()
+	n.mesh = st.commit()
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var tints := [Color("e8edf6"), Color("ff7a30"), Color("4a6fb0"), Color("9fb2cd"), Color("2fd3ea"), Color("5b6a88")]
+	# one spectator: shoulders and a head
+	var man := SurfaceTool.new()
+	for part in [[Vector3(0.62, 0.6, 0.42), 0.3], [Vector3(0.34, 0.34, 0.34), 0.8]]:
+		var bx := BoxMesh.new()
+		bx.size = part[0]
+		man.append_from(bx, 0, Transform3D(Basis.IDENTITY, Vector3(0, part[1], 0)))
+	var bm := StandardMaterial3D.new()
+	bm.vertex_color_use_as_albedo = true
+	bm.vertex_color_is_srgb = true
+	bm.roughness = 1.0
+	man.set_material(bm)
+	var body := man.commit()
+	var seats := []
+	for t in tiers:
+		var r := 17.8 + t * 1.5
+		var n_ := int(TAU * r / 1.0)
+		for i in n_:
+			if rng.randf() < 0.72:
+				var a := TAU * i / n_ + rng.randf_range(-0.008, 0.008)
+				seats.append(Transform3D(Basis(Vector3.UP, a), Vector3(sin(a) * r, 0.9 + t * 0.85, cos(a) * r)))
+	for g in 3:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = body
+		mm.instance_count = (seats.size() - g + 2) / 3
+		for i in mm.instance_count:
+			mm.set_instance_transform(i, seats[i * 3 + g])
+			mm.set_instance_color(i, tints[rng.randi() % tints.size()].darkened(rng.randf_range(0.15, 0.5)))
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+		_crowd.append(mi)
+	var lamp := _flat(Color(1.0, 0.97, 0.88))
+	var pole := StandardMaterial3D.new()
+	pole.albedo_color = Color("22304f")
+	for i in 6:
+		var a := TAU * (i + 0.5) / 6.0
+		var mast := Node3D.new()
+		mast.position = Vector3(sin(a), 0, cos(a)) * 26.0
+		mast.rotation.y = a + PI
+		add_child(mast)
+		for part in [[Vector3(0.5, 12, 0.5), Vector3(0, 5, 0), pole], [Vector3(4.4, 1.9, 0.4), Vector3(0, 11.5, 0), pole],
+				[Vector3(1.1, 0.6, 0.1), Vector3(-1.35, 11.95, 0.25), lamp], [Vector3(1.1, 0.6, 0.1), Vector3(0, 11.95, 0.25), lamp], [Vector3(1.1, 0.6, 0.1), Vector3(1.35, 11.95, 0.25), lamp],
+				[Vector3(1.1, 0.6, 0.1), Vector3(-1.35, 11.1, 0.25), lamp], [Vector3(1.1, 0.6, 0.1), Vector3(0, 11.1, 0.25), lamp], [Vector3(1.1, 0.6, 0.1), Vector3(1.35, 11.1, 0.25), lamp]]:
+			var bx := BoxMesh.new()
+			bx.size = part[0]
+			bx.material = part[2]
+			var mn := MeshInstance3D.new()
+			mn.mesh = bx
+			mn.position = part[1]
+			mn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mast.add_child(mn)
 
 
 # ---------------------------------------------------------------- workshop
@@ -226,6 +329,8 @@ func start(s: Sim) -> void:
 	_clear()
 	sim = s
 	in_fight = true
+	_over = 0.0
+	_wreck.clear()
 	for r in s.robots:
 		var v := RobotView.new()
 		add_child(v)
@@ -278,6 +383,13 @@ func play(events: Array) -> void:
 					_puff(e.pos, 0.2, Color(0.8, 0.85, 0.9), 0.15)
 			"casse":
 				_break(e.robot, e.piece)
+				_cheer = 1.0
+			"fin":
+				_cheer = 3.0
+				if sim.cause != "temps":
+					for i in 2:
+						if not sim.robots[i].body().alive() or not sim.robots[i].head().alive():
+							_blow_up(i)
 			"chute":
 				shake = 0.45
 				for i in 6:
@@ -297,6 +409,15 @@ func _break(who: int, i: int) -> void:
 
 ## Puffs come from a fixed pool: making and freeing a mesh for each one, dozens a second, is a load phone
 ## graphics drivers handle badly.
+## The loser comes apart: arms and legs one after the other, then the head, then the body.
+func _blow_up(who: int) -> void:
+	var order := range(2, views[who].parts.size())
+	for i in [0, 1] + order:
+		if not views[who].parts[i].gone:
+			_wreck.append([who, i])
+	_wreck_t = 0.25
+
+
 func _puff(at: Vector3, r: float, c: Color, life: float) -> void:
 	var p: Dictionary = _puffs[_next_puff]
 	_next_puff = (_next_puff + 1) % _puffs.size()
@@ -422,6 +543,10 @@ func _explosion(at: Vector3, size: float) -> void:
 
 func _process(dt: float) -> void:
 	shake = maxf(0.0, shake - dt * 1.2)
+	_cheer = maxf(0.0, _cheer - dt)
+	for i in _crowd.size():
+		var beat := Time.get_ticks_msec() * (0.0105 + 0.001 * i) + i * 2.1
+		_crowd[i].position.y = absf(sin(beat)) * (0.06 + 0.5 * minf(1.0, _cheer))
 	if in_fight and sim:
 		_fight(dt)
 	elif views.size() > 0:
@@ -430,6 +555,15 @@ func _process(dt: float) -> void:
 
 
 func _fight(dt: float) -> void:
+	if sim.over:
+		_over += dt
+		_wreck_t -= dt
+		if _wreck_t <= 0.0 and not _wreck.is_empty():
+			var w: Array = _wreck.pop_back()
+			_break(w[0], w[1])
+			_wreck_t = 0.11 if _wreck.size() > 1 else 0.3
+			if _wreck.is_empty():
+				_explosion(views[w[0]].position + Vector3(0, 1.0, 0), 2.4)
 	for i in 2:
 		views[i].follow(sim.robots[i], sim.robots[1 - i], dt)
 	var seen := {}
@@ -503,6 +637,15 @@ func _camera(dt: float) -> void:
 		var need := maxf(d.x / aspect * 1.25, d.y * 1.15)
 		var dist := clampf(13.5 + need * 0.95, 17.0, 32.0)
 		# a little above the middle, so the far robot stays below the health bars
+		if sim.over and _over > 0.9 and sim.winner >= 0:
+			# comes closer to the winner and turns round it
+			var w := sim.robots[sim.winner]
+			var turn := w.torso - 0.35 + 0.3 * (_over - 0.9)   # its face first
+			_look = _look.lerp(Vector3(w.pos.x, 2.0, w.pos.y), 1.0 - exp(-dt * 3.0))
+			_from = _from.lerp(Vector3(w.pos.x, 0, w.pos.y) + Vector3(sin(turn) * 9.5, 5.0, cos(turn) * 9.5), 1.0 - exp(-dt * 3.0))
+			cam.position = _from
+			cam.look_at(_look)
+			return
 		look = Vector3(mid.x, 1.2, mid.y - dist * 0.055)
 		from = look + Vector3(0, 0.8, 0.62).normalized() * dist
 	else:
@@ -510,11 +653,11 @@ func _camera(dt: float) -> void:
 		var h := 2.6
 		if views.size() > 0:
 			h = (Parts.BAS[views[0].build.bas].hauteur + Parts.CORPS[views[0].build.corps].hauteur) * 0.62 + 0.5
-		var dist := 10.5
+		var dist := 11.4
 		var half := dist * tan(deg_to_rad(cam.fov / 2)) * aspect
 		var shift := half * (580.0 / size.x)
-		look = Vector3(shift, h, 0)
-		from = Vector3(shift, h + 3.0, dist)
+		look = Vector3(shift, h - 0.55, 0)
+		from = Vector3(shift, h + 2.2, dist)
 	var k := 1.0 - exp(-dt * 5.0)
 	_look = _look.lerp(look, k)
 	_from = _from.lerp(from, k)

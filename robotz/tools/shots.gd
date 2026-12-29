@@ -69,6 +69,8 @@ func _initialize() -> void:
 			await process_frame
 		await wait(0.6)
 		await snap("fin%d" % j[1])
-		await wait(2.5)
+		await wait(1.6)
+		await snap("fin%d_b" % j[1])
+		await wait(2.0)
 		await snap("retour%d" % j[1])
 	quit()

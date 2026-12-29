@@ -7,11 +7,11 @@ class_name Parts
 ##    "armes": {"corps": "", "tete": "", "bras": ["fusil", "fusil"]}}
 
 const BAS := {
-	"pattes": {"nom": "6 pattes", "info": "Tourne d’un coup, résiste bien", "poids": 4.0, "pv": 120.0, "nombre": 6,
+	"pattes": {"nom": "6 pattes", "piece": "patte", "info": "Tourne d’un coup, résiste bien", "poids": 4.0, "pv": 120.0, "nombre": 6,
 		"vitesse": 5.4, "accel": 40.0, "charge": 17.0, "hauteur": 0.6},
-	"roues": {"nom": "4 roues", "info": "Le plus rapide, mais tourne large", "poids": 5.0, "pv": 170.0, "nombre": 4,
+	"roues": {"nom": "4 roues", "piece": "roue", "info": "Le plus rapide, mais tourne large", "poids": 5.0, "pv": 170.0, "nombre": 4,
 		"vitesse": 7.4, "accel": 11.0, "charge": 24.0, "hauteur": 1.25},
-	"jambes": {"nom": "2 jambes", "info": "Lent, porte les armes lourdes", "poids": 8.0, "pv": 465.0, "nombre": 2,
+	"jambes": {"nom": "2 jambes", "piece": "jambe", "info": "Lent, porte les armes lourdes", "poids": 8.0, "pv": 465.0, "nombre": 2,
 		"vitesse": 4.6, "accel": 16.0, "charge": 38.0, "hauteur": 2.1},
 }
 const CORPS := {

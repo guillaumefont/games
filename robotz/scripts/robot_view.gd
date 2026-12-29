@@ -117,12 +117,12 @@ func setup(b: Dictionary) -> void:
 				var hip := piece("cuisse_" + s, bottom, HIP * Vector3(m, 1, 1), p.paint)
 				var knee := piece("tibia_" + s, hip, (KNEE - HIP) * Vector3(m, 1, 1), p.paint)
 				p.nodes.append(hip)
-				_legs.append({"node": hip, "knee": knee, "rest": hip.position})
+				_legs.append({"node": hip, "knee": knee, "rest": hip.position, "part": p})
 			"roues":
 				var at := Sim.bottom_at("roues", i)
 				var g := piece("garde_boue", bottom, Vector3(at.x, -0.7, at.z), p.paint)
 				p.nodes.append(g)
-				_legs.append({"node": g, "wheel": piece("roue", g, Vector3.ZERO, p.paint), "rest": g.position})
+				_legs.append({"node": g, "wheel": piece("roue", g, Vector3.ZERO, p.paint), "rest": g.position, "part": p})
 			"pattes":
 				var a := TAU * (i + 0.5) / 6.0
 				var pivot := Node3D.new()
@@ -130,7 +130,7 @@ func setup(b: Dictionary) -> void:
 				pivot.rotation.y = a
 				var leg := piece("patte", pivot, Vector3(0, -0.18, 0.93), p.paint)
 				p.nodes.append(leg)
-				_legs.append({"node": leg, "pivot": pivot, "a": a, "rest": leg.position})
+				_legs.append({"node": leg, "pivot": pivot, "a": a, "rest": leg.position, "part": p})
 
 
 func _part() -> Dictionary:
@@ -242,9 +242,11 @@ func follow(r: Sim.Robot, enemy: Sim.Robot, dt: float) -> void:
 	for i in weapons.size():
 		var w: Dictionary = weapons[i]
 		var s := r.weapons[i]
-		var on: bool = s.firing and r.parts[s.part].alive()
+		if parts[s.part].gone:
+			continue
+		var on: bool = s.firing and r.parts[s.part].alive() and not r.beaten
 		var aim := Basis.IDENTITY
-		if s.target >= 0 and r.fire:
+		if s.target >= 0 and r.fire and not r.beaten:
 			var from: Vector3 = w.node.global_position + Vector3(0, 0.3, 0)
 			var to := enemy.world(enemy.parts[s.target]) - from
 			var local: Vector3 = w.node.get_parent().global_basis.orthonormalized().inverse() * to
@@ -272,8 +274,8 @@ func _walk(fwd: float, dist: float, _dt: float) -> void:
 	var bob := 0.0
 	for i in _legs.size():
 		var l: Dictionary = _legs[i]
-		if not is_instance_valid(l.node):
-			continue
+		if l.part.gone or not is_instance_valid(l.node):
+			continue   # a broken leg belongs to the debris now
 		match build.bas:
 			"jambes":
 				var s := sin(_phase + (0.0 if i == 0 else PI)) * go * signf(fwd + 0.0001)

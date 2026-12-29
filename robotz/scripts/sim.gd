@@ -47,6 +47,7 @@ class Robot:
 	var move := Vector2.ZERO  # input, length 0..1
 	var fire := false         # input
 	var fallen := false
+	var beaten := false       # the fight is over: it stops firing
 	var stun := 0.0
 	var slow := 0.0           # seconds left, after a taser
 	var slow_to := 1.0
@@ -563,4 +564,6 @@ func _check_end() -> void:
 		var d := robots[0].health() - robots[1].health()
 		winner = -1 if absf(d) < 0.001 else (0 if d > 0.0 else 1)
 	if over:
+		for r in robots:
+			r.beaten = true
 		events.append({"t": "fin"})
