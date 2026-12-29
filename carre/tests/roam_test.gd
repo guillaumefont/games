@@ -63,7 +63,7 @@ func _initialize() -> void:
 
 func _bake() -> void:
 	print("the bake")
-	check(m.info.pistes.size() == 25 and m.info.lifts.size() == 13, "%d runs, %d lifts" % [m.info.pistes.size(), m.info.lifts.size()])
+	check(m.info.pistes.size() == 27 and m.info.lifts.size() == 14, "%d runs, %d lifts" % [m.info.pistes.size(), m.info.lifts.size()])
 	for p: Dictionary in m.info.pistes:
 		var up := 0.0
 		var blocked := 0
@@ -237,13 +237,13 @@ func _kits() -> void:
 		r.put(Vector3(a.x, 0, a.y), atan2(b.x - a.x, a.y - b.y), 12.0)
 		r.step(DT, 0.0, true)
 		var high := 0.0
-		while r.air and r.time < 60.0:
+		while r.air and r.time < 180.0:
 			var h := r.pos.y - m.height(r.pos.x, r.pos.z)
 			high = maxf(high, h)
 			r.step(DT, 0.0, false, 1.0 if r.time > 8.0 and h > low else 0.0)
 		r.top_speed = high
 		return r
-	var r: Rider = fly.call(10.0)
+	var r: Rider = fly.call(4.0)
 	check(r.flew > 8.0 and r.top_speed > 15.0 and r.hit == "", "the wing lifts them off, %.0f m up, and lets them down on their feet after %.0f s" % [r.top_speed, r.flew])
 	r = Rider.new(m)
 	r.kit = Rider.WING
@@ -424,11 +424,12 @@ func _things() -> void:
 	# the picture of old tracks grows in strips narrower than a piece of track: each must bring the ends that reach into it
 	var old := OldLines.new()
 	old.setup(m)
-	var strip := Rect2(m.info.pistes[0].line[40][0] - 30.0, m.info.pistes[0].line[40][1], 60.0, 0.8)
 	var reach := [0]
-	old.reveal(strip, func(a: Vector2, b: Vector2, _w: float, _t: float) -> void:
-		if not strip.has_point(a) and strip.has_point(b):
-			reach[0] += 1)
+	for i in [30, 40, 50, 60]:
+		var strip := Rect2(m.info.pistes[0].line[i][0] - 30.0, m.info.pistes[0].line[i][1], 60.0, 0.8)
+		old.reveal(strip, func(a: Vector2, b: Vector2, _w: float, _t: float) -> void:
+			if not strip.has_point(a) and strip.has_point(b):
+				reach[0] += 1)
 	check(reach[0] > 0, "a strip of old tracks holds the pieces that end in it (%d)" % reach[0])
 	var hit := false
 	for i in range(0, m.firs.size(), 3 * 211):
@@ -637,20 +638,33 @@ func _game() -> void:
 		check(most < (50.0 if v < 3.0 else 30.0), "brought to it gently, at most %.0f m/s2" % most)
 	check(speeds.all(func(v: float) -> bool: return absf(v - c.pace) < 0.1), "started slow or fast, through the flags at %s m/s" % [speeds])
 
-	# the wing's own challenge: nobody else starts it, and the wing starts nothing else
-	var fly: Challenges.One = ro.tasks.all.filter(func(o: Challenges.One) -> bool: return o.kind == Challenges.FLY)[0]
-	var starts := func(o: Challenges.One, kit: int) -> bool:
+	# the wing's own runs (Guillaume, 2026-12-29: "Ski vs surf is a menu toggle but wing is a type of run"): its flags open it,
+	# whatever is on their feet, no other flags do, and it is folded away once the run is over
+	var flights: Array = ro.tasks.all.filter(func(o: Challenges.One) -> bool: return o.kind == Challenges.FLY)
+	var fly: Challenges.One = flights[0]
+	check(flights.size() == Challenges.FLIGHTS.size() and ro.hud._kits.size() == 2, "%d runs for the wing, and only snowboard or skis to choose on the map" % flights.size())
+	var starts := func(o: Challenges.One, kit: int) -> int:
 		ro.tasks.stop()
+		g.wear(kit)
 		ro.put_on(kit)
 		ro.drop(Vector2(o.start.x, o.start.z) - o.way * 3.0, atan2(o.way.x, -o.way.y), 3.0)
 		ro.autoplay = Guide.new([[o.start.x, o.start.z], [o.start.x + o.way.x * 60.0, o.start.z + o.way.y * 60.0]])
 		ro.autoplay.swing = 0.0
 		for i in 150:
 			ro.step()
-		return ro.tasks.on == o
-	check(not starts.call(fly, Rider.BOARD) and starts.call(fly, Rider.WING) and not starts.call(c, Rider.WING) and starts.call(c, Rider.BOARD),
-		"%s is for the wing, and only that" % fly.name)
-	ro.put_on(Rider.WING)
+		return ro.rider.kit if ro.tasks.on == o else -1
+	for kit: int in [Rider.BOARD, Rider.SKIS]:
+		for o: Challenges.One in flights:
+			check(starts.call(o, kit) == Rider.WING, "%s opens the wing" % o.name)
+		check(starts.call(c, kit) == kit, "%s does not" % c.name)
+	starts.call(fly, Rider.BOARD)
+	ro.tasks.stop()
+	ro.autoplay = null
+	t = 0.0
+	while t < 200.0 and ro.rider.kit == Rider.WING:
+		ro.step()
+		t += DT
+	check(ro.rider.kit == Rider.BOARD and not ro.rider.air, "given up in the air: down on the wing, and then it is their own board again")
 	for how: Array in [["round", 3.0], ["valley", 20.0]]:      # along the snow, and down on the target much too fast
 		ro.tasks.stop()
 		ro.drop(Vector2(fly.start.x, fly.start.z) - fly.way * 3.0, atan2(fly.way.x, -fly.way.y), 3.0)
@@ -671,6 +685,7 @@ func _game() -> void:
 			check(began and hurt and fly.best == 0.0, "who comes down too hard has nothing")
 	fly.best = 0.0
 	fly.medal = -1
+	ro.tasks.stop()
 	ro.put_on(Rider.BOARD)
 
 	# wandering off gives it up
@@ -704,6 +719,10 @@ func _game() -> void:
 	check(c.kind == Challenges.GATES and c.gates.size() > 8, "La Passerelle has %d gates" % c.gates.size())
 	ro.drop(Vector2(c.start.x, c.start.z) - c.way * 12.0, atan2(c.way.x, -c.way.y), 6.0)
 	var through := []
+	for q in c.line:                         # down the run to the first of them
+		if q.distance_to(Vector2(c.gates[0][0], c.gates[0][1])) < 20.0:
+			break
+		through.append([q.x, q.y])
 	for q: Array in c.gates:
 		through.append([q[0], q[1]])
 	ro.autoplay = Guide.new(through)

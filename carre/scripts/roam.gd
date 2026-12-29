@@ -423,22 +423,22 @@ func _to_flags(dt: float) -> void:
 	if tasks.on or rider.air or rider.down > 0.0 or rider.rail or rider.speed < 0.5:
 		return
 	var c := tasks.coming(rider.pos, rider.dir)
-	if c and (rider.kit == Rider.WING) == (c.kind == Challenges.FLY) and rider.speed > c.pace:            # who comes slower takes their time up to the line
+	if c and rider.speed > c.pace:            # who comes slower takes their time up to the line
 		var left := Vector2(c.start.x - rider.pos.x, c.start.z - rider.pos.z).dot(c.way)
 		# as hard all the way: what it takes to be at that speed a step before the flags
 		_pace(maxf(rider.speed - (rider.speed * rider.speed - c.pace * c.pace) / (2.0 * maxf(left - 1.0, 0.1)) * dt, c.pace))
 
 
 func _tasks(dt: float) -> void:
+	if rider.kit == Rider.WING and tasks.on == null and not rider.air and rider.down <= 0.0:      # the flight is over: back on their own
+		put_on(game.kit)
 	var c := tasks.crossed(rider.pos)
-	if c and (rider.kit == Rider.WING) != (c.kind == Challenges.FLY):      # who can fly over the gates doesn't race
-		if c.kind == Challenges.FLY and tasks.on == null:
-			hud.shout(c.name.to_upper(), "For the wing: put it on, on the map")
-		c = null
 	if c and rider.down <= 0.0:
 		_pace(c.pace)
 		rider.charge = 0.0
 		tasks.begin(c)
+		if (rider.kit == Rider.WING) != (c.kind == Challenges.FLY):
+			put_on(Rider.WING if c.kind == Challenges.FLY else game.kit)
 		if c.kind == Challenges.CROSS:
 			_off_they_go(c)
 		hud.shout(c.name.to_upper(), c.what)
@@ -803,10 +803,9 @@ func _at_the_gate() -> void:
 			_waiting = null
 		return
 	var here: Challenges.One = null
-	if rider.kit != Rider.WING:
-		for c in tasks.all:
-			if c.kind == Challenges.CROSS and c.start.distance_to(rider.pos) < (80.0 if _waiting == null else 130.0):
-				here = c
+	for c in tasks.all:
+		if c.kind == Challenges.CROSS and c.start.distance_to(rider.pos) < (80.0 if _waiting == null else 130.0):
+			here = c
 	if here == _waiting:
 		return
 	_waiting = here

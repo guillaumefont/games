@@ -10,8 +10,8 @@ func _initialize() -> void:
 	var t := Challenges.new()
 	root.add_child(t)
 	t.setup(m)
-	var c: Challenges.One = t.all.filter(func(o: Challenges.One) -> bool: return o.kind == Challenges.FLY)[0]
 	for way: String in Pilot.WAYS:
+		var c: Challenges.One = t.all.filter(func(o: Challenges.One) -> bool: return o.name == ("Le Vol du Sommet" if way.begins_with("summit") else "Le Grand Vol"))[0]
 		for low: float in [40.0, 20.0, 12.0, 6.0, 4.0, 3.0, 2.0, 1.2]:
 			print("%-7s %4.1f m  %s" % [way, low, flight(m, t, c, Pilot.new(m, c, way, low))])
 	quit()

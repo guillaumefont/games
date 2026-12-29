@@ -22,7 +22,12 @@ func setup(m: Mountain, resort: Resort, races: Array[Challenges.One]) -> void:
 	for p: Dictionary in m.info.pistes:
 		var line: Array = p.line
 		var f := flat_at(Vector2(line[0][0], line[0][1]), 26.0)
-		if f.is_empty():
+		if f.is_empty():                     # it leaves another run half way down: a post by its flags, on its far side from that run
+			for c in races:
+				if c.name == p.name and not name_on_post(p.name):
+					var from := Vector2(c.start.x, c.start.z)
+					var up := Vector2(line[0][0], line[0][1]) - from
+					_post(wood, p.name, Resort.COLORS[p.color], from, c.way, 8.5 if up.dot(c.way.orthogonal()) > 0.0 else -8.5)
 			continue
 		var i := 1
 		while i < line.size() - 2 and _off(f, Vector2(line[i][0], line[i][1])) < -3.0:
@@ -59,6 +64,10 @@ func setup(m: Mountain, resort: Resort, races: Array[Challenges.One]) -> void:
 	mi.material_override = paint
 	add_child(mi)
 	add_child(Crowd.standing(people))
+
+
+func name_on_post(name_: String) -> bool:
+	return posts.any(func(p: Array) -> bool: return p[0] == name_)
 
 
 func _off(f: Dictionary, p: Vector2) -> float:

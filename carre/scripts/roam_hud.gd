@@ -48,7 +48,7 @@ var _pick_name: Label
 var _pick_note: Label
 var _update: Button
 var _stance: Button
-var _kits: Array[Button] = []        # snowboard, skis, skis and a wing: what is lit is on their feet
+var _kits: Array[Button] = []        # snowboard or skis: what is lit is on their feet
 var _dark: ColorRect
 var _shout_t := 0.0
 var _trick_t := 0.0
@@ -186,8 +186,8 @@ func setup(r: Roam) -> void:
 	kits.alignment = BoxContainer.ALIGNMENT_CENTER
 	kits.add_theme_constant_override("separation", 10)
 	_map.add_child(kits)
-	for i in 3:
-		var b := _small(["SNOWBOARD", "SKIS", "SKIS + WING"][i], true)
+	for i in 2:
+		var b := _small(["SNOWBOARD", "SKIS"][i], true)
 		b.custom_minimum_size.x = 196
 		b.pressed.connect(func() -> void:
 			roam.game.wear(i)
@@ -859,42 +859,55 @@ func _place_names(runs: Array) -> void:
 				var q: Vector3 = l.bottom.lerp(l.top, i / 40.0)
 				line.append([q.x, q.z])
 			todo.append([l.name, UI.INK, size - 4, line])
+	# the short ones choose first, they have the least room to do it in; what fits nowhere tries again a little smaller
+	todo.sort_custom(func(a: Array, b: Array) -> bool: return a[3].size() < b[3].size())
 	for job: Array in todo:
-		var w := font.get_string_size(job[0], HORIZONTAL_ALIGNMENT_LEFT, -1, job[2]).x
-		var pts := _on_map(job[3], 1)
-		var best := INF
-		var pick := []
-		for t in range(1, 20):
-			var mid := int(t / 20.0 * (pts.size() - 1))
-			# the stretch of line as long as the name
-			var a := mid
-			var b := mid
-			while pts[a].distance_to(pts[b]) < w and (a > 0 or b < pts.size() - 1):
-				a = maxi(a - 1, 0)
-				b = mini(b + 1, pts.size() - 1)
-			if a == b:
-				continue
-			for side: float in [-1.0, 1.0, -1.7, 1.7, -2.6, 2.6]:
-				var way := _upright(pts[b] - pts[a])
-				var at: Vector2 = (pts[a] + pts[b]) * 0.5 + way.orthogonal() * side * (job[2] * 0.5 + 9.0)
-				var bad := absf(side) + absf(t - 10) * 0.03 + absf(way.y) * 0.6
-				for i in 9:
-					for h: float in [-0.35, 0.35]:
-						var q: Vector2 = at + way * w * (i / 8.0 - 0.5) + way.orthogonal() * h * job[2]
-						bad += taken.get(Vector2i(q / CELL), 0.0)
-						if q.x < 12.0 or q.x > _map.size.x - 12.0 or q.y < 190.0 or q.y > _map.size.y - 130.0:
-							bad += 2.0
-				if bad < best:
-					best = bad
-					pick = [a, b, side, at, way]
-		if pick.is_empty() or best > (26.0 if not close else 9.0):
+		for i in 3:
+			if _place_name(job, taken, close):
+				break
+			job[2] -= 2
+
+
+## Writes one name beside its line, if there is a place for it.
+func _place_name(job: Array, taken: Dictionary, close: bool) -> bool:
+	const CELL := 14.0
+	var font := UI.font(800)
+	var w := font.get_string_size(job[0], HORIZONTAL_ALIGNMENT_LEFT, -1, job[2]).x
+	var pts := _on_map(job[3], 1)
+	var best := INF
+	var pick := []
+	for t in range(1, 20):
+		var mid := int(t / 20.0 * (pts.size() - 1))
+		# the stretch of line as long as the name
+		var a := mid
+		var b := mid
+		while pts[a].distance_to(pts[b]) < w and (a > 0 or b < pts.size() - 1):
+			a = maxi(a - 1, 0)
+			b = mini(b + 1, pts.size() - 1)
+		if a == b:
 			continue
-		for i in 13:
-			for h: float in [-0.5, 0.0, 0.5]:
-				taken[Vector2i((pick[3] + pick[4] * w * (i / 12.0 - 0.5) + pick[4].orthogonal() * h * job[2]) / CELL)] = 3.0
-		var from: Array = job[3][pick[0]]
-		var to: Array = job[3][pick[1]]
-		_names.append([job[0], job[1], job[2], roam.mountain.on(from[0], from[1]), roam.mountain.on(to[0], to[1]), pick[2]])
+		for side: float in [-1.0, 1.0, -1.7, 1.7, -2.6, 2.6]:
+			var way := _upright(pts[b] - pts[a])
+			var at: Vector2 = (pts[a] + pts[b]) * 0.5 + way.orthogonal() * side * (job[2] * 0.5 + 9.0)
+			var bad := absf(side) + absf(t - 10) * 0.03 + absf(way.y) * 0.6
+			for i in 9:
+				for h: float in [-0.35, 0.35]:
+					var q: Vector2 = at + way * w * (i / 8.0 - 0.5) + way.orthogonal() * h * job[2]
+					bad += taken.get(Vector2i(q / CELL), 0.0)
+					if q.x < 12.0 or q.x > _map.size.x - 12.0 or q.y < 190.0 or q.y > _map.size.y - 130.0:
+						bad += 2.0
+			if bad < best:
+				best = bad
+				pick = [a, b, side, at, way]
+	if pick.is_empty() or best > (9.0 if close else 26.0 + maxf(18.0 - job[2], 0.0) * 6.0):
+		return false
+	for i in 13:
+		for h: float in [-0.5, 0.0, 0.5]:
+			taken[Vector2i((pick[3] + pick[4] * w * (i / 12.0 - 0.5) + pick[4].orthogonal() * h * job[2]) / CELL)] = 3.0
+	var from: Array = job[3][pick[0]]
+	var to: Array = job[3][pick[1]]
+	_names.append([job[0], job[1], job[2], roam.mountain.on(from[0], from[1]), roam.mountain.on(to[0], to[1]), pick[2]])
+	return true
 
 
 static func _upright(way: Vector2) -> Vector2:
@@ -1011,7 +1024,7 @@ func _tap_map(at: Vector2) -> void:
 	elif got[0] is Resort.Lift:
 		_pick_note.text = "Lift, %d m up" % roundi(got[0].top.y - got[0].bottom.y)
 	else:
-		_pick_note.text = got[0].what + (".  Put the wing on for it" if got[0].kind == Challenges.FLY and roam.rider.kit != Rider.WING else "") + (".  Best " + worth(got[0], got[0].best) if got[0].best > 0.0 else "")
+		_pick_note.text = got[0].what + (".  Best " + worth(got[0], got[0].best) if got[0].best > 0.0 else "")
 
 
 ## The place on the mountain under a point of the map, INF for none.

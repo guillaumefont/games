@@ -7,7 +7,7 @@ enum { RUN, AIR, PARK, GATES, CROSS, FLY }
 const GATE := 5.5                     # half the space between the flags
 const PACE := {RUN: 7.0, GATES: 7.0, AIR: 10.0, PARK: 10.0, CROSS: 7.0, FLY: 3.0}      # m/s through the flags, however fast they come (Guillaume, 2026-12-29)
 const PUSH_OFF := 3.0                 # and where they stand at the edge of a flat, to be crawled up to
-const ROLLING := ["Les Tables", "La Passerelle", "La Traverse"]      # the runs whose flags are come to riding, not from a standstill
+const ROLLING := ["Les Tables", "La Passerelle", "La Traverse", "La Haute Route", "Les Séracs", "Le Torrent", "Le Schuss"]      # the runs whose flags are come to riding, not from a standstill
 const EASE := 30.0                    # m before them where the rider starts to be brought to it
 const LOST := 75.0                    # this far off the run for `LOST_FOR` seconds and it is over
 const LOST_FOR := 3.0
@@ -17,8 +17,9 @@ const EVERY := 8                      # points of a run's line (12 m each) from 
 const LONG := {"blue": 1250.0, "red": 1200.0, "black": 1200.0}      # m of a run that one challenge takes: about a minute
 const LOW_AIR := 9.0                  # m over the snow: under it a flight scores, the lower the more
 const RINGS := [[7.0, 1000], [16.0, 500], [30.0, 200]]      # of the target: how far out, and what landing within is worth
-const TARGET := Vector2(1905, 905)     # in the middle of the Lac des Praz
-const FLY_WAY := 60.0                 # degrees from +x
+# the wing's own runs (Guillaume, 2026-12-29: "Ski vs surf is a menu toggle but wing is a type of run"): name, flags, which way
+# through them (degrees from +x), and the middle of the target: on the Lac des Praz, and in the meadow of the village
+const FLIGHTS := [["Le Grand Vol", Vector2(1293, -12), 60.0, Vector2(1905, 905)], ["Le Vol du Sommet", Vector2(-319, 1200), 330.0, Vector2(-330, -755)]]
 const FLAG := Color("e4572e")
 const GOLD := Color("f3bf3a")
 const MEDALS := [Color("f3bf3a"), Color("c7d0d8"), Color("c98a55")]
@@ -28,37 +29,39 @@ const GATES_ := [Color("d9252b"), Color("1b57c9")]      # the gates, in turn
 const COLORS := {"blue": Color("2f6fe0"), "red": Color("e0453a"), "black": Color("1d2026"), "gold": Color("e58a1a"), "white": Color("7b4fd0")}
 ## Gold, silver and bronze: seconds for a run, metres or points for the others. From `tools/roam_balance.gd`.
 const MARKS := {
-	"L'Arête": [52.5, 58.0, 76.0],
-	"La Corniche": [59.5, 66.0, 86.5],
-	"Le Grand Bol": [53.0, 58.5, 77.0],
-	"Le Goulet": [53.5, 59.0, 77.5],
-	"Les Lacets": [61.0, 67.5, 88.5],
-	"Le Glacier": [52.0, 57.5, 75.5],
-	"Le Couloir": [51.5, 57.0, 74.5],
-	"Combe Noire": [51.0, 56.5, 74.0],
-	"Le Vallon du Lac": [57.0, 63.0, 82.5],
-	"Le Hameau": [49.5, 54.5, 72.0],
-	"La Forêt Blanche": [48.0, 53.0, 69.5],
-	"Le Ruisseau": [37.0, 41.0, 53.5],
-	"Le Bois Roux": [57.0, 63.0, 82.5],
-	"Les Tables": [55.5, 61.5, 80.5],
-	"La Traverse": [28.5, 31.5, 41.5],
-	"Le Grand Blanc": [57.0, 63.0, 82.5],
-	"La Dent": [51.0, 56.5, 74.0],
-	"Les Séracs": [48.5, 53.5, 70.5],
-	"La Haute Route": [51.5, 57.0, 74.5],
-	"Le Passage": [43.5, 48.0, 63.0],
-	"Le Sous-Bois": [52.5, 58.0, 76.0],
-	"Le Schuss": [57.5, 63.5, 83.5],
-	"Le Torrent": [51.5, 57.0, 74.5],
-	"La Passerelle": [36.0, 40.0, 52.0],
-	"Le Grand Vol": [2200.0, 1400.0, 700.0], "Big Air": [40.0, 32.0, 18.0],
+	"L'Arête": [55.5, 61.5, 80.5],
+	"La Corniche": [66.5, 73.5, 96.5],
+	"Le Grand Bol": [41.5, 46.0, 60.0],
+	"Le Goulet": [51.0, 56.5, 74.0],
+	"Les Lacets": [55.5, 61.5, 80.5],
+	"Le Glacier": [50.5, 56.0, 73.0],
+	"Le Couloir": [35.0, 38.5, 51.0],
+	"Combe Noire": [49.5, 54.5, 72.0],
+	"Le Vallon du Lac": [56.0, 62.0, 81.0],
+	"Le Hameau": [51.5, 57.0, 74.5],
+	"La Forêt Blanche": [53.0, 58.5, 77.0],
+	"Le Ruisseau": [36.5, 40.5, 53.0],
+	"Le Bois Roux": [47.5, 52.5, 69.0],
+	"Les Tables": [53.5, 59.0, 77.5],
+	"La Traverse": [30.5, 33.5, 44.0],
+	"Le Grand Blanc": [60.0, 66.5, 87.0],
+	"La Dent": [49.5, 54.5, 72.0],
+	"Les Séracs": [51.0, 56.5, 74.0],
+	"La Haute Route": [45.0, 49.5, 65.0],
+	"Le Passage": [44.5, 49.0, 64.5],
+	"Le Sous-Bois": [57.0, 63.0, 82.5],
+	"Le Schuss": [46.0, 51.0, 66.5],
+	"Le Torrent": [50.0, 55.0, 72.5],
+	"La Balade": [29.0, 32.0, 42.0],
+	"Le Balcon": [39.5, 43.5, 57.5],
+	"La Passerelle": [35.0, 38.5, 51.0],
+	"Le Grand Vol": [2200.0, 1400.0, 700.0], "Le Vol du Sommet": [2300.0, 1400.0, 700.0], "Big Air": [40.0, 32.0, 18.0],
 	"Snowpark": [2100.0, 1400.0, 800.0],
 	"La Ligne": [2100.0, 1400.0, 800.0],
 }
 
 const LOW := ", le bas"               # the second challenge of a long run
-const DRAWN := 8                      # goes up when the runs are drawn anew: times from the old ones mean nothing then
+const DRAWN := 9                      # goes up when the runs are drawn anew: times from the old ones mean nothing then
 const SAME := 4                       # from here on the runs are the same, only timed otherwise (before 6, from further down): medals stay
 
 const NET_SHADER := """
@@ -140,7 +143,10 @@ func setup(m: Mountain) -> void:
 		elif p.kind == "cross":
 			_run(p, _brink(p.line), p.name)
 		elif MARKS.has(p.name):
-			_run(p, _brink(p.line), p.name)
+			var d := _brink(p.line)
+			while _on_another(p.name, _along(p.line, d), GATE + 1.0) and d < 120.0:      # it leaves another run: past that one's edge
+				d += 2.0
+			_run(p, d, p.name)
 	var air: Dictionary = m.info.big_air
 	var a := Vector2(air.line[0][0], air.line[0][1])
 	_add("Big Air", AIR, "gold", a - _downhill(air.line) * 8.0, _downhill(air.line), "One jump, for distance")
@@ -154,9 +160,10 @@ func setup(m: Mountain) -> void:
 	c = _add("La Ligne", PARK, "gold", a - _downhill(row.line) * 4.0, _downhill(row.line), "Four tables, each bigger than the last")
 	c.line = PackedVector2Array([a, Vector2(row.line[1][0], row.line[1][1])])
 	_ends(c)
-	c = _add("Le Grand Vol", FLY, "gold", Vector2(1293, -12), Vector2.from_angle(deg_to_rad(FLY_WAY)), "Fly low for points, land on the target")
-	c.finish = m.on(TARGET.x, TARGET.y)
-	_target(c)
+	for f: Array in FLIGHTS:
+		c = _add(f[0], FLY, "gold", f[1], Vector2.from_angle(deg_to_rad(f[2])), "The wing opens: fly low for points, land on the target")
+		c.finish = m.on(f[3].x, f[3].y)
+		_target(c)
 	for one in all:
 		_flags(one)
 	for one in all:
@@ -199,6 +206,7 @@ func _run(p: Dictionary, from: float, name_: String) -> void:
 				k = j if c.line[j].distance_to(last) < c.line[k].distance_to(last) else k
 			c.line = c.line.slice(0, k + 4)
 		c.half = 4.2 if p.kind == "slalom" else 6.0
+		c.gates = c.gates.filter(func(g: Array) -> bool: return not _on_another(p.name, Vector2(g[0], g[1]), c.half + SIDE[0] + 3.0))
 		_panels(c)
 	else:
 		c.line = c.line.slice(0, int(LONG[p.color] / 12.0) + maxi(FIRST - i, 0))
@@ -209,9 +217,23 @@ func _run(p: Dictionary, from: float, name_: String) -> void:
 			k0 += EVERY
 		for k in range(k0, c.line.size() - 4, EVERY):
 			var way := (c.line[k + 1] - c.line[k - 1]).normalized()
+			if _on_another(p.name, c.line[k], c.half + SIDE[1] + 2.0):
+				continue
 			c.gates.append([c.line[k].x, c.line[k].y, way.x, way.y])
 		_panels(c)
 	_ends(c)
+
+
+## Would something `wide` m to either side of this place stand on another run, where one crosses this one or leaves it?
+func _on_another(name_: String, at: Vector2, wide: float) -> bool:
+	for o: Dictionary in mountain.info.pistes:
+		if o.name == name_:
+			continue
+		for i in range(0, o.line.size() - 1):
+			var a := Vector2(o.line[i][0], o.line[i][1])
+			if a.distance_squared_to(at) < 3600.0 and Geometry2D.get_closest_point_to_segment(at, a, Vector2(o.line[i + 1][0], o.line[i + 1][1])).distance_to(at) < wide + o.half:
+				return true
+	return false
 
 
 func _add(name_: String, kind: int, color: String, at: Vector2, way: Vector2, what: String) -> One:
@@ -617,7 +639,7 @@ func _side_nets(c: One) -> void:
 		var net := PackedVector2Array()
 		for k in range(maxi(i - 2, 1), mini(i + 4, c.line.size() - 1)):
 			var p: Vector2 = c.line[k] + (c.line[k + 1] - c.line[k - 1]).normalized().orthogonal() * s * (run.half + 0.7)
-			if mountain.ground(p.x, p.y).r < 0.3 and (net.is_empty() or net[-1].distance_to(p) > 1.5):
+			if mountain.ground(p.x, p.y).r < 0.3 and not _on_another(c.name, p, 3.0) and (net.is_empty() or net[-1].distance_to(p) > 1.5):
 				net.append(p)
 		if net.size() < 3:
 			continue

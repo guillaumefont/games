@@ -104,7 +104,7 @@ func _load() -> void:
 		var d = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
 		if d is Dictionary:
 			goofy = bool(d.get("goofy", false))
-			kit = clampi(int(d.get("kit", 0)), 0, 2)
+			kit = clampi(int(d.get("kit", 0)), Rider.BOARD, Rider.SKIS)       # (the wing was a third one in builds 1055 to 1057)
 			roam.learnt = int(d.get("ridden", 0))
 			roam.pushed = int(d.get("pushed", 0))
 			roam.flights = int(d.get("flights", 0))
@@ -124,10 +124,11 @@ func switch_stance() -> void:
 	_save()
 
 
-## A snowboard, skis, or skis and a wing (Guillaume, 2026-12-29: "Add a ski mode, paraski mode").
+## A snowboard or skis (Guillaume, 2026-12-29: "Ski vs surf is a menu toggle but wing is a type of run").
 func wear(what: int) -> void:
 	kit = what
-	roam.put_on(kit)
+	if roam.rider.kit != Rider.WING:                 # that one they keep until they are down
+		roam.put_on(kit)
 	_save()
 
 

@@ -46,7 +46,18 @@ What Guillaume asked for, mostly on a voice call:
   village lies on the floor of a cirque, runs come down to it from the west, the north and the east, and lifts go up all round it (`_round` in
   `plan.py`); in the east stands a peak by itself, La Dent Blanche, with runs down every side: to the village, to the lake behind it, round its far
   side to Les Praz. Nothing may take it for granted that down the hill is -z. In `plan.py` `RUNS` holds each run's middle line; the hollow it lies in and
-  the ribs between neighbours (`RIBS`) are worked out from there, steep at the top and easier at the foot (`_fall`). So to move a run, move its line.
+  the ground on both sides are worked out from there. So to move a run, move its line.
+- **Nothing regular** (Guillaume, 2026-12-29: "Your shape is too regular. Put a bit of natural randomness in the mix... Get inspiration from real station
+  layouts", "cross slopes, staggered slopes etc"; drawn after the piste maps of Méribel and Valloire): crests are jagged and run out into spurs of
+  every length, `brooks` in `bake.py` digs branching gullies (kept off the runs, the park and the jumps), rock lies in folded bands. Runs wander by
+  `_sway` and `esses`, never at one rhythm; they begin and end at different heights, on a hub (letter) or on another run (`"@Other run"`), and cross.
+  Where two meet they must be equally high: `_cross` and `_lay` work that out (`LAID`), `meets` in `bake.py` evens the snow and keeps jumps away.
+  A point's third number pins its height. Lifts go up in stages, over L'Épaule and Le Plan. At a crossing `Challenges._on_another` keeps gates, nets
+  and flags off the other run, and `tops.gd` puts a signpost where a run leaves another one.
+- **The wing is a type of run, not a kit** (Guillaume, 2026-12-29: "Ski vs surf is a menu toggle but wing is a type of run"): the map only switches between
+  snowboard and skis. `Challenges.FLIGHTS` are the wing's runs: crossing their flags puts it on (`Roam._tasks`, whatever is on their feet), and once the
+  run is over and they stand on the snow they have their own kit back. Points for flying low (`fly`), a target to land on, nothing for a fall.
+  `tools/pilot.gd` flies them, `tools/fly_balance.gd` measures them. A new one needs a start clear of stations, runs and dips.
 - Each run has something no other has, by its kind: `ledge` (cut into a wall, a precipice beside it and no net there; only along a
   crest, where the hill falls no more than the ledge does), `pipe` (a U to ride up), `woods` (parts round clumps of trees, `CLUMPS`: always between two gates;
   whoever rides its line must use `Guide.past`), `stream` (a frozen brook, sheer falls), `hamlet` (chalets both sides, roofs to jump off:
@@ -130,7 +141,7 @@ What Guillaume asked for, mostly on a voice call:
   within 26) and `Mountain.needed` decide for all three kinds: orange round the tops (`fences.gd`), blue in the slaloms, red outside bends (drawn by
   `bake.py`, sifted by `tools/nets.gd` into `nets.json`). They hang slack from posts and give ("Make the nets soggy"): `Rider._meet_net` is caught by a
   spring over about a metre, `Challenges.sag` pushes the cloth. Hung a mesh per place: as one for the whole mountain they were never drawn.
-- **Snowboard, skis, or skis and a wing** (`Rider.kit`; Guillaume, 2026-12-29: "Add a ski mode, paraski mode"), chosen on the map. Skis share the
+- **Snowboard or skis** (`Rider.kit`; Guillaume, 2026-12-29: "Add a ski mode, paraski mode"), chosen on the map; the wing comes with its runs. Skis share the
   board's physics with quicker edges and two tracks, and its race times (`roam_test._kits`: within 4 %). With the wing (`wing.gd`, `Rider._soar`) a lifted thumb
   above `WIND` takes off; the thumb tips it, pulled down it dives, let go it levels out. Nothing lands it for them. No races with it.
 - Touching the map puts a marker, never the rider: they find their own way to it, run by run and lift by lift.
