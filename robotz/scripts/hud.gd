@@ -198,6 +198,10 @@ func _draw() -> void:
 		return
 	if hurt > 0.02:
 		_edges(Color(1.0, 0.18, 0.08, 0.5 * hurt))
+	_pause.visible = not paused and not sim.over
+	if sim.over and _big_t < 2.6:
+		_result()
+		return
 	for i in 2:
 		_robot(i)
 	for i in _news.size():

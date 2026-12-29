@@ -17,7 +17,7 @@ const BAS := {
 const CORPS := {
 	"compact": {"nom": "Compact", "info": "Solide et léger, 4 points pour les bras", "poids": 5.0, "pv": 920.0,
 		"points": 4, "bas": ["pattes", "roues"], "hauteur": 1.35, "rayon": 1.35},
-	"large": {"nom": "Large", "info": "Fragile et lourd, 6 points pour les bras", "poids": 9.0, "pv": 710.0,
+	"large": {"nom": "Large", "info": "Fragile et lourd, 6 points pour les bras", "poids": 9.0, "pv": 830.0,
 		"points": 6, "bas": ["roues", "jambes"], "hauteur": 1.65, "rayon": 1.6},
 }
 const TETES := {
@@ -35,29 +35,29 @@ const BRAS := {
 ## rythme = seconds between two shots; lancement = seconds to spin up; pousse and recul are speeds.
 const ARMES := {
 	"fusil": {"nom": "Fusil", "court": "Fusil", "info": "Balles une par une, sans s’arrêter", "force": 1, "poids": 1.0, "genre": "balle",
-		"degats": 5.9, "rythme": 0.36, "portee": 11.0, "vitesse": 26.0},
+		"degats": 6.5, "rythme": 0.36, "portee": 11.0, "vitesse": 26.0},
 	"pistolet": {"nom": "Pistolet laser", "court": "Pistolet", "info": "Petit tir précis, de très loin", "force": 1, "poids": 1.0, "genre": "balle",
-		"degats": 9.8, "rythme": 0.62, "portee": 16.0, "vitesse": 48.0},
+		"degats": 10.6, "rythme": 0.62, "portee": 16.0, "vitesse": 48.0},
 	"taser": {"nom": "Taser", "court": "Taser", "info": "De près, ralentit l’adversaire", "force": 1, "poids": 1.0, "genre": "arc",
-		"degats": 22.0, "rythme": 0.75, "portee": 5.0, "vitesse": 0.0, "ralentit": 0.4},
+		"degats": 24.0, "rythme": 0.75, "portee": 5.0, "vitesse": 0.0, "ralentit": 0.4},
 	"scie": {"nom": "Scie circulaire", "court": "Scie", "info": "Au contact, abîme tant qu’elle touche", "force": 2, "poids": 2.0, "genre": "contact",
-		"degats": 16.0, "rythme": 0.1, "portee": 1.8, "vitesse": 0.0},
+		"degats": 19.0, "rythme": 0.1, "portee": 1.8, "vitesse": 0.0},
 	"pilon": {"nom": "Marteau-pilon", "court": "Pilon", "info": "Au contact, repousse l’adversaire", "force": 3, "poids": 4.0, "genre": "contact",
 		"degats": 92.0, "rythme": 0.95, "portee": 2.2, "vitesse": 0.0, "pousse": 9.0},
 	"flammes": {"nom": "Lance-flammes", "court": "Flammes", "info": "De près, continue de brûler", "force": 3, "poids": 3.5, "genre": "cone",
 		"degats": 2.6, "rythme": 0.1, "portee": 4.4, "vitesse": 0.0, "brulure": 7.0, "duree": 2.5},
 	"minigun": {"nom": "Minigun", "court": "Minigun", "info": "Rafale, après un temps de lancement", "force": 3, "poids": 4.0, "genre": "balle",
-		"degats": 1.55, "rythme": 0.08, "portee": 11.0, "vitesse": 30.0, "lancement": 0.8},
+		"degats": 1.75, "rythme": 0.08, "portee": 11.0, "vitesse": 30.0, "lancement": 0.8},
 	"boulons": {"nom": "Fusil à boulons", "court": "Boulons", "info": "Gerbe qui touche plusieurs pièces", "force": 3, "poids": 3.5, "genre": "gerbe",
 		"degats": 6.0, "rythme": 1.1, "portee": 6.0, "vitesse": 24.0},
 	"roquettes": {"nom": "Lance-roquettes", "court": "Roquettes", "info": "Explose, mais roquette lente", "force": 4, "poids": 6.0, "genre": "roquette",
-		"degats": 62.0, "rythme": 1.9, "portee": 15.0, "vitesse": 12.0, "souffle": 2.0},
+		"degats": 57.0, "rythme": 1.9, "portee": 15.0, "vitesse": 12.0, "souffle": 2.0},
 	"canon": {"nom": "Canon", "court": "Canon", "info": "Gros boulet, et gros recul", "force": 4, "poids": 7.0, "genre": "balle",
 		"degats": 52.0, "rythme": 2.2, "portee": 15.0, "vitesse": 19.0, "recul": 6.0, "pousse": 4.0},
 	"rail": {"nom": "Canon électrique", "court": "Électrique", "info": "Traverse tout, très long à recharger", "force": 5, "poids": 8.0, "genre": "perce",
-		"degats": 84.0, "rythme": 3.6, "portee": 18.0, "vitesse": 0.0, "recul": 3.0},
+		"degats": 79.0, "rythme": 3.6, "portee": 18.0, "vitesse": 0.0, "recul": 3.0},
 	"mega": {"nom": "Méga-laser", "court": "Méga-laser", "info": "Rayon continu, ralentit celui qui tire", "force": 5, "poids": 9.0, "genre": "rayon",
-		"degats": 6.3, "rythme": 0.1, "portee": 15.0, "vitesse": 0.0, "tenue": 1.6, "repos": 2.4, "frein": 0.45},
+		"degats": 5.7, "rythme": 0.1, "portee": 15.0, "vitesse": 0.0, "tenue": 1.6, "repos": 2.4, "frein": 0.45},
 }
 ## Weapons that only work close to the opponent.
 const PRES := ["contact", "cone", "arc", "gerbe"]
@@ -168,7 +168,7 @@ static func rhythm(b: Dictionary) -> float:
 
 
 static func sharing(b: Dictionary) -> float:
-	return 1.0 / (1.0 + 0.15 * maxi(0, weapons_of(b).size() - 2))
+	return 1.0 / (1.0 + 0.2 * maxi(0, weapons_of(b).size() - 2))
 
 
 ## Which arm model goes on which side, big arms first: "g" (left of the model), "d" or "h" (over the back).

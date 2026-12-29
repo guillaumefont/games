@@ -158,7 +158,9 @@ func _ground() -> void:
 	_slab(Sim.ARENA + 1.6, 1.4, -0.02, Color("2b3956"))
 	_floor()
 	_stands()
+	# greyer than the robots, which must be the brightest things on the floor
 	var shared := RobotView.paint()
+	shared.albedo_color = Color(0.6, 0.67, 0.8)
 	for p in Sim.PILLARS:
 		RobotView.piece("pilier", self, Vector3(p.x, 0, p.y), shared)
 	var count := 30
@@ -608,8 +610,8 @@ func _fight(dt: float) -> void:
 			if d.vel.length() < 1.2:
 				d.up = false
 	_hold_beams(smoke)
-	# smoke from robots in a bad way
-	if smoke:
+	# smoke from robots in a bad way, but none in front of the last close view
+	if smoke and not sim.over:
 		for r in sim.robots:
 			if r.body().hp < r.body().max_hp * 0.35 and fmod(sim.time, 0.3) < 0.08:
 				_puff(r.world(r.body()) + Vector3(0, 0.8, 0), 0.4, Color(SMOKE, 0.5), 0.9)
@@ -622,6 +624,18 @@ func _fight(dt: float) -> void:
 				_marker.position = e.world(e.parts[w.target])
 				_marker.scale = Vector3.ONE * (1.0 + 0.08 * sin(sim.time * 12.0))
 				break
+
+
+## Where the last view of the winner is taken from: 9.5 m away, or nearer the middle when that is outside
+## the arena, and above a pillar rather than in it.
+func _clear_view(at: Vector2, turn: float) -> Vector3:
+	var p := at + Vector2(sin(turn), cos(turn)) * 9.5
+	p = p.limit_length(Sim.ARENA - 1.0)
+	var up := 5.0
+	for q in Sim.PILLARS:
+		var c := Geometry2D.get_closest_point_to_segment(q, at, p)
+		up = maxf(up, lerpf(8.0, 5.0, clampf(c.distance_to(q) - Sim.PILLAR_R, 0.0, 1.5) / 1.5))
+	return Vector3(p.x, up, p.y)
 
 
 func _camera(dt: float) -> void:
@@ -642,7 +656,7 @@ func _camera(dt: float) -> void:
 			var w := sim.robots[sim.winner]
 			var turn := w.torso - 0.35 + 0.3 * (_over - 0.9)   # its face first
 			_look = _look.lerp(Vector3(w.pos.x, 2.0, w.pos.y), 1.0 - exp(-dt * 3.0))
-			_from = _from.lerp(Vector3(w.pos.x, 0, w.pos.y) + Vector3(sin(turn) * 9.5, 5.0, cos(turn) * 9.5), 1.0 - exp(-dt * 3.0))
+			_from = _from.lerp(_clear_view(w.pos, turn), 1.0 - exp(-dt * 3.0))
 			cam.position = _from
 			cam.look_at(_look)
 			return
