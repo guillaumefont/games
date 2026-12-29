@@ -48,6 +48,19 @@ func find(id: String) -> Control:
 	return g.workshop.find_child(id, true, false)
 
 
+## Parts whose transform is broken, or that are far bigger than any part can be.
+func misshapen(n: Node) -> Array:
+	var out := []
+	if n is Node3D:
+		var t: Transform3D = n.global_transform
+		var s := t.basis.get_scale().abs()
+		if not t.is_finite() or maxf(s.x, maxf(s.y, s.z)) > 1.8 or t.origin.length() > 40.0:
+			out.append("%s %s" % [n.name, t])
+	for c in n.get_children():
+		out.append_array(misshapen(c))
+	return out
+
+
 func _initialize() -> void:
 	DirAccess.remove_absolute(Game.SAVE)
 	g = load("res://scenes/main.tscn").instantiate()
@@ -55,6 +68,15 @@ func _initialize() -> void:
 	await frames(2)
 	root.size = Vector2i(1600, 720)
 	await frames(5)
+	print("Models")
+	var packed := []
+	for id in RobotView._meshes:
+		var m: ArrayMesh = RobotView._meshes[id]
+		for i in m.get_surface_count():
+			var raw := RenderingServer.mesh_get_surface(m.get_rid(), i)
+			if m.surface_get_format(i) & Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES or not raw.get("lods", []).is_empty() or m.shadow_mesh:
+				packed.append(id)
+	check(RobotView._meshes.size() > 20 and packed.is_empty(), "models are stored plain, see AGENTS.md %s" % [packed])
 	print("Workshop")
 	check(g.workshop.visible and Parts.error(g.build) == "", "the game opens on the workshop with a valid robot")
 	await tap(find("corps_large"))
@@ -151,6 +173,7 @@ func _initialize() -> void:
 		g.start_fight()
 		g._count = 0.0
 		var me := Bot.new(0, 1.0)
+		var bad := []
 		for n in 3000:
 			if g.sim == null or g.sim.over:
 				break
@@ -161,7 +184,11 @@ func _initialize() -> void:
 			g.arena.play(g.sim.events)
 			g.sim.events.clear()
 			await process_frame
+			if bad.is_empty():
+				for v in g.arena.views + [g.arena._fx]:
+					bad.append_array(misshapen(v))
 		check(g.sim != null and g.sim.over, "%s: whole fight shown" % Parts.opponents()[i].nom)
+		check(bad.is_empty(), "%s: no misshapen part %s" % [Parts.opponents()[i].nom, bad])
 		g.to_workshop()
 	DirAccess.remove_absolute(Game.SAVE)
 	print("play test: ", "PASS" if fails == 0 else "%d FAILED" % fails)
