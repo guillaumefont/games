@@ -47,21 +47,25 @@ func _initialize() -> void:
 			var time := 0.0
 			for n in all.size() + 1:
 				var b: Dictionary = all[n] if n < all.size() else Parts.starter()
-				if n % 6 != i % 6 and n < all.size() and i > 1:
+				if n % 30 != i % 30 and n < all.size() and i > 1:
 					continue   # one robot in six is enough
 				var after := afford(st, b)
 				if after == null:
 					continue
 				tried += 1
-				var s := Sim.new(b, foes[i].robot)
-				var bots := [Bot.new(0, level), Bot.new(1, foes[i].niveau)]
+				var teams := Parts.teams(i)
+				var robot := func(x): return x.robot
+				var s := Sim.new([b] + teams.allies.map(robot), teams.foes.map(robot))
+				var bots := [Bot.new(0, level)]
+				for o in teams.allies + teams.foes:
+					bots.append(Bot.new(bots.size(), o.niveau))
 				while not s.over:
 					for x in bots: x.think(s)
 					s.step()
 					s.events.clear()
 				time += s.time
 				if s.winner == 0:
-					wins.append([s.robots[0].health(), b, after])
+					wins.append([s.robots[0].life(), b, after])
 			if not wins.is_empty() or again > 7:
 				print("%-10s %3d of %3d robots win, %d extra fights, %2.0f s on average" % [foes[i].nom, wins.size(), tried, again, time / tried])
 				total += 1 + again

@@ -10,6 +10,7 @@ func snap(n: String) -> void:
 		await process_frame
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png("%s/%s.png" % [out, n])
+	print("DC ", n, " ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), " tri ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
 	RenderingServer.render_loop_enabled = false
 
 func wait(s: float) -> void:
@@ -56,14 +57,18 @@ func _initialize() -> void:
 		var n := 0
 		var next := 1.0
 		while g.sim and not g.sim.over:
+			var r := g.sim.robots[0]
 			me.think(g.sim)
-			g.hud.move = g.sim.robots[0].move
+			g.hud.move = r.move
 			g.hud._stick = 0
 			g.hud._home = g.hud._stick_rest()
-			g.hud._fire = 0 if g.sim.robots[0].fire else -1
+			g.hud._aim = 1 if r.aim != Vector2.ZERO else -1
+			g.hud._aim_home = g.hud._aim_rest()
+			g.hud._aim_knob = g.hud._aim_home + r.aim.limit_length(1.0) * Hud.STICK_R
+			g.hud._pressed = {2: {"b": -1 if n % 2 else 0, "from": Vector2.ZERO, "at": Vector2.ZERO}} if r.fire else {}
 			var show := g.sim.events.any(func(e): return e.t in ["perce", "eclair", "frappe"])
-			if (g.sim.time > next or show) and n < 6:
-				next = g.sim.time + 1.7
+			if (g.sim.time > next or show and g.sim.time > next - 4.0) and n < 6:
+				next = g.sim.time + 6.0
 				n += 1
 				await snap("combat%d_%d" % [j[1], n])
 			await process_frame

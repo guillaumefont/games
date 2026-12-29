@@ -48,3 +48,27 @@ for _ in range(170):
 a = np.asarray(im, float) * (1 + g[..., None] + rng.normal(0, .012, (N, N, 1))) + np.asarray(s, float)[..., None] * .16
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
 Image.fromarray(np.clip(a, 0, 255).astype('u1')).save(OUT, optimize=True)
+
+# plates around the middle disc: 2 x 2 plates that repeat, laid in rings by the game
+def save(im, name, n, grain=.012):
+    im = im.resize(n, Image.LANCZOS)
+    a = np.asarray(im, float) * (1 + rng.normal(0, grain, (n[1], n[0], 1)))
+    Image.fromarray(np.clip(a, 0, 255).astype('u1')).save(os.path.join(os.path.dirname(OUT), name), optimize=True)
+M = 1536; H = M // 2; Q = M / 11                      # 11 m a side
+im = Image.new('RGB', (M, M), SEAM); d = ImageDraw.Draw(im)
+for i in range(2):
+    for j in range(2):
+        x, y, e = i * H, j * H, int(.04 * Q)
+        d.rectangle([x + e, y + e, x + H - e, y + H - e], fill=shade(STEEL, (.95, 1.03, 1.06, .98)[i * 2 + j]))
+        e = int(.24 * Q); d.rectangle([x + e, y + e, x + H - e, y + H - e], outline=shade(STEEL, 1.14), width=int(.03 * Q))
+        for u in (.4, 5.1):
+            for v in (.4, 5.1):
+                q = .06 * Q; d.ellipse([x + u * Q - q, y + v * Q - q, x + u * Q + q, y + v * Q + q], fill=SEAM)
+        for _ in range(9):
+            u, v = rng.uniform(.6, 4.4, 2) * Q; a = rng.uniform(0, math.pi); l = rng.uniform(.1, .7) * Q
+            d.line([x + u, y + v, x + u + l * math.cos(a), y + v + l * math.sin(a)], fill=shade(STEEL, 1.12), width=3)
+save(im, 'plaques.png', (512, 512))
+# hazard band along the wall, repeats sideways
+im = Image.new('RGB', (384, 384), DARK); d = ImageDraw.Draw(im)
+for k in (-384, 0, 384): d.polygon([(k, 384), (k + 192, 384), (k + 384 , 0), (k + 192, 0)], fill=ORANGE)
+save(im, 'bande.png', (64, 64))

@@ -14,6 +14,9 @@ const BAS := {
 	"jambes": {"nom": "2 jambes", "piece": "jambe", "info": "Lent, porte les armes lourdes", "poids": 8.0, "pv": 465.0, "nombre": 2,
 		"vitesse": 4.6, "accel": 16.0, "charge": 38.0, "hauteur": 2.1},
 }
+## Share of the parts' strength that counts in a fight: it sets how long fights last.
+const LIFE := 0.6
+
 const CORPS := {
 	"compact": {"nom": "Compact", "info": "Solide et léger, 4 points pour les bras", "poids": 5.0, "pv": 920.0,
 		"points": 4, "bas": ["pattes", "roues"], "hauteur": 1.35, "rayon": 1.35},
@@ -157,6 +160,14 @@ static func speed_factor(load_: float, limit: float) -> float:
 	return maxf(0.3, 0.7 - (r - 1.0) * 1.2)
 
 
+## Life of a robot: one number for all of its parts.
+static func solidity(b: Dictionary) -> float:
+	var n: float = CORPS[b.corps].pv + TETES[b.tete].pv + BAS[b.bas].pv * BAS[b.bas].nombre
+	for a in b.bras:
+		n += BRAS[a].pv
+	return roundf(n * LIFE)
+
+
 static func speed(b: Dictionary) -> float:
 	return BAS[b.bas].vitesse * speed_factor(weight(b), BAS[b.bas].charge)
 
@@ -220,6 +231,22 @@ static func opponents() -> Array:
 		{"nom": "Titan", "niveau": 0.95, "robot": make("large", "jambes", "casque", ["moyen", "moyen"], ["minigun", "minigun"], "canon", "fusil")},
 		{"nom": "Zénith", "niveau": 1.0, "robot": make("large", "jambes", "casque", ["grand", "petit"], ["mega", "minigun"], "rail", "pistolet")},
 	]
+
+
+## Fight number i, five against five: opponent i leads every other robot below it, the player's team gets the
+## ones between them. In the first fights, small rifle robots fill the teams.
+static func teams(i: int) -> Dictionary:
+	var all := opponents()
+	var out := {"foes": [], "allies": []}
+	var spares := {"foes": ["Vis", "Écrou", "Rondelle", "Clou"], "allies": ["Pince", "Ressort", "Piston", "Levier"]}
+	for t in out:
+		for n in (5 if t == "foes" else 4):
+			var k := i - n * 2 - (1 if t == "allies" else 0)
+			if k >= 0:
+				out[t].append(all[k])
+			else:
+				out[t].append({"nom": spares[t].pop_front(), "niveau": 0.0 if t == "foes" else 0.3, "robot": make("compact", "pattes", "antenne", ["petit"], ["fusil"])})
+	return out
 
 
 ## The eight opponents of the first version, in their order: saves from it only hold a number.

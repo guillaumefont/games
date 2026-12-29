@@ -6,6 +6,7 @@ const PUFFS := 72
 const STREAKS := 24
 const FLASH := {"fusil": 0.28, "pistolet": 0.22, "minigun": 0.22, "boulons": 0.6, "roquettes": 0.5, "canon": 0.8}
 const LASER := Color(0.35, 0.95, 1.0)
+const LEAD := Color(0.66, 0.65, 0.66)   # Guillaume wants shots in their real colour: grey bullets, grey rockets
 const SKY := Color("1b2745")
 const SMOKE := Color(0.25, 0.27, 0.32)
 
@@ -16,13 +17,18 @@ var shake := 0.0
 var in_fight := false
 var spin := 0.4              # workshop: angle of the robot, dragged by the player
 var _shots := {}
+var _old_paint := []
 var _debris := []
 var _marker: MeshInstance3D
+var _aim_line: MeshInstance3D
+var aiming := false          # the player holds the aim stick
+var watch := 0               # team mate to look at once the player is out
 var _fx: Node3D
 var _stand: Node3D
 var _look := Vector3(0, 2, 0)
 var _from := Vector3(0, 4, 9)
 var _shot_meshes := {}
+var _rocket_paint: StandardMaterial3D
 var _streaks := []
 var _next_streak := 0
 var _streak_mesh: CylinderMesh
@@ -30,9 +36,9 @@ var _beams := {}             # held beams: "robot/weapon" -> [glow, core]
 var _smoke_t := 0.0
 var _crowd := []
 var _cheer := 0.0            # the crowd jumps
-var _wreck := []             # parts of the loser still to blow up, last ones first
-var _wreck_t := 0.0
+var _wreck := []             # destroyed robots with parts still to blow up, last ones first
 var _over := 0.0
+var _ahead := Vector2.ZERO
 var _puffs := []
 var _next_puff := 0
 
@@ -47,7 +53,7 @@ func _ready() -> void:
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	env.fog_enabled = true
 	env.fog_light_color = SKY
-	env.fog_density = 0.009
+	env.fog_density = 0.006
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -82,7 +88,11 @@ func _ready() -> void:
 	_marker.visible = false
 	_marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_marker)
-	_shot_meshes = {"fusil": _pill(0.09, 0.7, Color(1.0, 0.85, 0.35)), "minigun": _pill(0.06, 0.6, Color(1.0, 0.72, 0.25)),
+	_make_aim_line()
+	_rocket_paint = StandardMaterial3D.new()
+	_rocket_paint.albedo_color = Color(0.56, 0.58, 0.61)
+	_rocket_paint.roughness = 0.5
+	_shot_meshes = {"fusil": _pill(0.09, 0.5, LEAD), "minigun": _pill(0.07, 0.42, LEAD),
 		"pistolet": _pill(0.07, 1.5, LASER), "boulons": _pill(0.1, 0.24, Color(0.92, 0.94, 1.0)), "canon": _pill(0.3, 0.6, Color(0.16, 0.18, 0.24))}
 
 
@@ -154,36 +164,86 @@ func _ring(r: float, w: float, y: float, c: Color) -> void:
 
 
 func _ground() -> void:
-	_slab(70, 1, -1.2, Color("1c2844"), 32)
+	_slab(110, 1, -1.2, Color("1c2844"), 32)
 	_slab(Sim.ARENA + 1.6, 1.4, -0.02, Color("2b3956"))
 	_floor()
 	_stands()
 	# greyer than the robots, which must be the brightest things on the floor
 	var shared := RobotView.paint()
 	shared.albedo_color = Color(0.6, 0.67, 0.8)
+	var at := []
 	for p in Sim.PILLARS:
-		RobotView.piece("pilier", self, Vector3(p.x, 0, p.y), shared)
-	var count := 30
+		at.append(Transform3D(Basis.IDENTITY, Vector3(p.x, 0, p.y)))
+	_many("pilier", at, shared)
+	at = []
+	var count := roundi(30.0 * (Sim.ARENA + 0.75) / 14.75)
 	for i in count:
 		var a := TAU * i / count
-		var w := RobotView.piece("mur", self, Vector3(sin(a), 0, cos(a)) * (Sim.ARENA + 0.75), shared)
-		w.rotation.y = a + PI
 		# the walls in front of the camera would hide the robots
-		if cos(a) > 0.35:
-			w.scale.y = 0.45
+		var b := Basis(Vector3.UP, a + PI).scaled_local(Vector3(1, 0.45 if cos(a) > 0.35 else 1.0, 1))
+		at.append(Transform3D(b, Vector3(sin(a), 0, cos(a)) * (Sim.ARENA + 0.75)))
+	_many("mur", at, shared)
 	_stand = Node3D.new()
 	add_child(_stand)
 
 
-## The floor disc. textures/sol.png is one quarter of it (tools/floor.py), mirrored on the other three.
+## The same model in many places, in one draw call for each of its materials.
+func _many(id: String, at: Array, paint: StandardMaterial3D) -> void:
+	var one := RobotView.piece(id, self, Vector3.ZERO, paint)
+	var mesh: ArrayMesh = one.mesh.duplicate()
+	for i in mesh.get_surface_count():
+		mesh.surface_set_material(i, one.get_surface_override_material(i))
+	one.free()
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = at.size()
+	for i in at.size():
+		mm.set_instance_transform(i, at[i])
+	var n := MultiMeshInstance3D.new()
+	n.multimesh = mm
+	add_child(n)
+
+
+## A flat ring of floor whose texture goes round it `turns` times.
+func _floor_ring(r0: float, r1: float, turns: int, tex: Texture2D, high := 1.0) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var seg := 128
+	for i in seg:
+		for q in [[r0, 0], [r1, 0], [r0, 1], [r0, 1], [r1, 0], [r1, 1]]:
+			var k: float = float(i + q[1]) / seg
+			st.set_normal(Vector3.UP)
+			st.set_uv(Vector2(k * turns, 0.0 if q[0] == r0 else high))
+			st.add_vertex(Vector3(sin(TAU * k), 0, cos(TAU * k)) * q[0])
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = tex
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.roughness = 0.9
+	st.set_material(m)
+	var n := MeshInstance3D.new()
+	n.mesh = st.commit()
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(n)
+
+
+## The floor: a middle disc, rings of plates and a hazard band along the wall. textures/sol.png is one quarter of it (tools/floor.py), mirrored on the other three.
 func _floor() -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var r := Sim.ARENA + 0.4
+	var plates := preload("res://textures/plaques.png")
+	_floor_ring(13.8, 19.3, 9, plates, 0.5)
+	_floor_ring(19.3, 24.8, 12, plates, 0.5)
+	_floor_ring(24.8, 30.3, 15, plates, 0.5)
+	_floor_ring(30.3, Sim.ARENA - 0.75, 18, plates, 0.5)
+	_floor_ring(Sim.ARENA - 0.75, Sim.ARENA + 0.4, 200, preload("res://textures/bande.png"))
+	_ring(24.8, 0.07, 0.02, Color("28d6ee"))
+	var r := 14.4       # half the side of the texture, in metres
 	var seg := 64
 	for i in seg:
 		for a in [-1.0, TAU * i / seg, TAU * (i + 1) / seg]:
-			var v := Vector3.ZERO if a < 0.0 else Vector3(sin(a), 0, cos(a)) * r
+			var v := Vector3.ZERO if a < 0.0 else Vector3(sin(a), 0, cos(a)) * 13.8
 			st.set_normal(Vector3.UP)
 			st.set_uv(Vector2(absf(v.x), absf(v.z)) / r)
 			st.add_vertex(v)
@@ -206,12 +266,13 @@ func _stands() -> void:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_smooth_group(-1)
 	var tiers := 5
-	var line := [Vector2(17.0, -1.0), Vector2(17.0, 0.9)]
+	var edge := Sim.ARENA + 3.0
+	var line := [Vector2(edge, -1.0), Vector2(edge, 0.9)]
 	for t in tiers:
 		var y := 0.9 + t * 0.85
-		line.append(Vector2(18.5 + t * 1.5, y))
-		line.append(Vector2(18.5 + t * 1.5, y + 0.85))
-	var seg := 48
+		line.append(Vector2(edge + 1.5 + t * 1.5, y))
+		line.append(Vector2(edge + 1.5 + t * 1.5, y + 0.85))
+	var seg := 72
 	for i in seg:
 		var a := Basis(Vector3.UP, TAU * i / seg)
 		var b := Basis(Vector3.UP, TAU * (i + 1) / seg)
@@ -247,10 +308,10 @@ func _stands() -> void:
 	var body := man.commit()
 	var seats := []
 	for t in tiers:
-		var r := 17.8 + t * 1.5
-		var n_ := int(TAU * r / 1.0)
+		var r := edge + 0.8 + t * 1.5
+		var n_ := int(TAU * r / 1.15)
 		for i in n_:
-			if rng.randf() < 0.72:
+			if rng.randf() < 0.66:
 				var a := TAU * i / n_ + rng.randf_range(-0.008, 0.008)
 				seats.append(Transform3D(Basis(Vector3.UP, a), Vector3(sin(a) * r, 0.9 + t * 0.85, cos(a) * r)))
 	for g in 3:
@@ -270,10 +331,10 @@ func _stands() -> void:
 	var lamp := _flat(Color(1.0, 0.97, 0.88))
 	var pole := StandardMaterial3D.new()
 	pole.albedo_color = Color("22304f")
-	for i in 6:
-		var a := TAU * (i + 0.5) / 6.0
+	for i in 10:
+		var a := TAU * (i + 0.5) / 10.0
 		var mast := Node3D.new()
-		mast.position = Vector3(sin(a), 0, cos(a)) * 26.0
+		mast.position = Vector3(sin(a), 0, cos(a)) * (Sim.ARENA + 12.0)
 		mast.rotation.y = a + PI
 		add_child(mast)
 		for part in [[Vector3(0.5, 12, 0.5), Vector3(0, 5, 0), pole], [Vector3(4.4, 1.9, 0.4), Vector3(0, 11.5, 0), pole],
@@ -296,6 +357,7 @@ func show_robot(b: Dictionary, dropped := []) -> void:
 	sim = null
 	_clear()
 	var v := RobotView.new()
+	v.own_paint = true
 	add_child(v)
 	v.setup(b)
 	views.append(v)
@@ -304,7 +366,10 @@ func show_robot(b: Dictionary, dropped := []) -> void:
 
 
 func _clear() -> void:
+	# the materials outlive their robot by one turn: freed with it, they leave the renderer with a missing material
+	_old_paint.clear()
 	for v in views:
+		_old_paint.append([v.skin, v.parts.map(func(p): return p.paint)])
 		v.queue_free()
 	views.clear()
 	for n in _fx.get_children():
@@ -323,6 +388,7 @@ func _clear() -> void:
 	_shots.clear()
 	_debris.clear()
 	_marker.visible = false
+	_aim_line.visible = false
 
 
 # ---------------------------------------------------------------- fight
@@ -332,16 +398,18 @@ func start(s: Sim) -> void:
 	sim = s
 	in_fight = true
 	_over = 0.0
+	_ahead = Vector2.ZERO
+	watch = 0
 	_wreck.clear()
 	for r in s.robots:
 		var v := RobotView.new()
 		add_child(v)
 		v.setup(r.build)
-		if views.size() == 1:
-			v.armour = Color(0.86, 0.45, 0.4)   # the opponent's plates are red
-		v.ring(Color("22e6ff") if views.is_empty() else Color("ff4a2a"))
+		# the opponents' plates are red, the team mates' blue
+		v.armour = Color.WHITE if r.id == 0 else Color(0.55, 0.78, 1.0) if r.team == 0 else Color(0.86, 0.45, 0.4)
+		v.ring(Color("22e6ff") if r.id == 0 else Color("3f8cff") if r.team == 0 else Color("ff4a2a"))
 		views.append(v)
-		v.follow(r, r, 0.001)
+		v.follow(r, s, 0.001)
 
 
 ## Shows the events of the last steps; Game plays the sounds from the same list.
@@ -351,15 +419,15 @@ func play(events: Array) -> void:
 			"tir":
 				views[e.robot].kick(e.w)
 				var flash: float = FLASH[e.arme]
-				_puff(e.pos + e.dir * (0.5 + flash), flash, LASER if e.arme == "pistolet" else Color(1, 0.8, 0.35), 0.08)
+				_puff(e.pos + e.dir * (0.5 + flash), flash, LASER if e.arme == "pistolet" else Color(0.95, 0.95, 0.93, 0.85), 0.07)
 				if e.arme == "canon":
-					shake = maxf(shake, 0.22)
+					_quake(e.pos, 0.22)
 					for i in 3:
 						_puff(e.pos + e.dir * (1.0 + i * 0.4), 0.35, Color(0.85, 0.87, 0.92, 0.6), 0.5)
 			"frappe":
 				views[e.robot].kick(e.w)
 				_puff(e.pos, 0.7, Color(1, 0.95, 0.75), 0.1)
-				shake = maxf(shake, 0.3)
+				_quake(e.pos, 0.3)
 			"eclair":
 				views[e.robot].kick(e.w)
 				_bolt(e.pos, e.fin)
@@ -369,34 +437,25 @@ func play(events: Array) -> void:
 				_streak(e.pos, e.fin, 0.4, Color(LASER, 0.45), 0.45)
 				_puff(e.pos, 0.7, LASER, 0.12)
 				_puff(e.fin, 0.8, LASER, 0.2)
-				shake = maxf(shake, 0.4)
+				_quake(e.pos, 0.4)
 			"rayon":
 				views[e.robot].kick(e.w)
 			"touche":
-				views[e.robot].hit(e.piece)
+				views[e.robot].hit()
 			"impact":
 				if e.arme == "roquettes":
 					_explosion(e.pos, 1.7)
 				elif e.arme == "canon":
 					_explosion(e.pos, 0.9)
 				elif e.touche:
-					_puff(e.pos, 0.25, Color(1, 0.9, 0.6), 0.1)
+					_puff(e.pos, 0.25, Color(0.95, 0.95, 0.95), 0.1)
 				else:
 					_puff(e.pos, 0.2, Color(0.8, 0.85, 0.9), 0.15)
-			"casse":
-				_break(e.robot, e.piece)
-				_cheer = 1.0
+			"mort":
+				_cheer = maxf(_cheer, 1.6)
+				_blow_up(e.robot)
 			"fin":
 				_cheer = 3.0
-				if sim.cause != "temps":
-					for i in 2:
-						if not sim.robots[i].body().alive() or not sim.robots[i].head().alive():
-							_blow_up(i)
-			"chute":
-				shake = 0.45
-				for i in 6:
-					var a := TAU * i / 6.0
-					_puff(views[e.robot].position + Vector3(sin(a) * 1.5, 0.3, cos(a) * 1.5), 0.6, Color(0.75, 0.8, 0.87), 0.5)
 
 
 func _break(who: int, i: int) -> void:
@@ -404,22 +463,23 @@ func _break(who: int, i: int) -> void:
 	for n in nodes:
 		var out: Vector3 = n.global_position - views[who].position
 		out.y = 0
-		_debris.append({"node": n, "vel": out.normalized() * 3.5 + Vector3(0, 6.5, 0), "rot": Vector3(3.1, 1.3, -2.4), "up": true})
+		_debris.append({"life": 5.0, "node": n, "vel": out.normalized() * 3.5 + Vector3(0, 6.5, 0), "rot": Vector3(3.1, 1.3, -2.4), "up": true})
 		_explosion(n.global_position, 1.0)
-	shake = maxf(shake, 0.3)
+	_quake(views[who].position, 0.3)
+
+
+## A destroyed robot comes apart: arms and legs one after the other, then the head, then the body.
+func _blow_up(who: int) -> void:
+	var left := []
+	for i in [0, 1] + range(2, views[who].parts.size()):
+		if not views[who].parts[i].gone:
+			left.append(i)
+	_wreck.append({"who": who, "left": left, "t": 0.25})
+	views[who].out()
 
 
 ## Puffs come from a fixed pool: making and freeing a mesh for each one, dozens a second, is a load phone
 ## graphics drivers handle badly.
-## The loser comes apart: arms and legs one after the other, then the head, then the body.
-func _blow_up(who: int) -> void:
-	var order := range(2, views[who].parts.size())
-	for i in [0, 1] + order:
-		if not views[who].parts[i].gone:
-			_wreck.append([who, i])
-	_wreck_t = 0.25
-
-
 func _puff(at: Vector3, r: float, c: Color, life: float) -> void:
 	var p: Dictionary = _puffs[_next_puff]
 	_next_puff = (_next_puff + 1) % _puffs.size()
@@ -513,7 +573,7 @@ func _make_streaks() -> void:
 
 ## The mega laser, drawn for as long as it is held.
 func _hold_beams(smoke: bool) -> void:
-	for i in 2:
+	for i in sim.robots.size():
 		for wi in sim.robots[i].weapons.size():
 			var w := sim.robots[i].weapons[wi]
 			if w.type != "mega":
@@ -540,7 +600,12 @@ func _explosion(at: Vector3, size: float) -> void:
 	for i in 5:
 		var a := TAU * i / 5.0
 		_puff(at + Vector3(sin(a), 0.35, cos(a)) * size * 0.5, size * 0.38, Color(0.28, 0.3, 0.36, 0.7), 0.55)
-	shake = maxf(shake, 0.16 * size)
+	_quake(at, 0.16 * size)
+
+
+## Shakes the screen, less for what happens far from where it looks.
+func _quake(at: Vector3, k: float) -> void:
+	shake = maxf(shake, k * clampf(1.4 - _look.distance_to(at) / 16.0, 0.0, 1.0))
 
 
 func _process(dt: float) -> void:
@@ -559,15 +624,15 @@ func _process(dt: float) -> void:
 func _fight(dt: float) -> void:
 	if sim.over:
 		_over += dt
-		_wreck_t -= dt
-		if _wreck_t <= 0.0 and not _wreck.is_empty():
-			var w: Array = _wreck.pop_back()
-			_break(w[0], w[1])
-			_wreck_t = 0.11 if _wreck.size() > 1 else 0.3
-			if _wreck.is_empty():
-				_explosion(views[w[0]].position + Vector3(0, 1.0, 0), 2.4)
-	for i in 2:
-		views[i].follow(sim.robots[i], sim.robots[1 - i], dt)
+	for w in _wreck:
+		w.t -= dt
+		if w.t <= 0.0 and not w.left.is_empty():
+			_break(w.who, w.left.pop_back())
+			w.t = 0.06 if w.left.size() > 1 else 0.2
+			if w.left.is_empty():
+				_explosion(views[w.who].position + Vector3(0, 1.0, 0), 2.4)
+	for i in views.size():
+		views[i].follow(sim.robots[i], sim, dt)
 	var seen := {}
 	_smoke_t += dt
 	var smoke := _smoke_t > 0.045
@@ -580,7 +645,9 @@ func _fight(dt: float) -> void:
 			n = Node3D.new()
 			_fx.add_child(n)
 			if s.type == "roquettes":
-				RobotView.piece("roquette", n).scale = Vector3.ONE * 1.6
+				var grey := RobotView.piece("roquette", n)
+				grey.scale = Vector3.ONE * 1.6
+				grey.material_override = _rocket_paint
 			else:
 				var b := MeshInstance3D.new()
 				b.mesh = _shot_meshes[s.type]
@@ -596,7 +663,15 @@ func _fight(dt: float) -> void:
 		if not seen.has(id):
 			_shots[id].queue_free()
 			_shots.erase(id)
+	_debris = _debris.filter(func(d): return d.life > 0.0)
 	for d in _debris:
+		# wrecks sink into the floor after a while: ten robots leave many parts
+		d.life -= dt
+		if d.life < 0.6:
+			d.node.position.y -= dt * 2.0
+			if d.life <= 0.0:
+				d.node.queue_free()
+			continue
 		if not d.up:
 			continue
 		d.vel.y -= 18.0 * dt
@@ -613,17 +688,61 @@ func _fight(dt: float) -> void:
 	# smoke from robots in a bad way, but none in front of the last close view
 	if smoke and not sim.over:
 		for r in sim.robots:
-			if r.body().hp < r.body().max_hp * 0.35 and fmod(sim.time, 0.3) < 0.08:
-				_puff(r.world(r.body()) + Vector3(0, 0.8, 0), 0.4, Color(SMOKE, 0.5), 0.9)
+			if not r.out and r.life() < 0.35 and fmod(sim.time, 0.3) < 0.08:
+				_puff(r.heart() + Vector3(0, 0.8, 0), 0.4, Color(SMOKE, 0.5), 0.9)
 	_marker.visible = false
-	if not sim.over:
-		for w in sim.robots[0].weapons:
-			if w.target >= 0:
-				_marker.visible = true
-				var e := sim.robots[1]
-				_marker.position = e.world(e.parts[w.target])
-				_marker.scale = Vector3.ONE * (1.0 + 0.08 * sin(sim.time * 12.0))
-				break
+	_aim_line.visible = false
+	var me := sim.robots[0]
+	if sim.over or me.out:
+		return
+	var reach := 0.0
+	for i in me.weapons.size():
+		var w := me.weapons[i]
+		if (me.fire and not me.chosen >> i & 1):
+			continue
+		reach = maxf(reach, Parts.ARMES[w.type].portee)
+		if w.foe >= 0 and not _marker.visible:
+			_marker.visible = true
+			var e := sim.robots[w.foe]
+			_marker.position = e.heart()
+			_marker.scale = Vector3.ONE * (1.0 + 0.08 * sin(sim.time * 12.0))
+	if aiming and reach > 0.0:
+		_aim_line.visible = true
+		_aim_line.position = Vector3(me.pos.x, 0.06, me.pos.y)
+		_aim_line.rotation.y = me.torso
+		_aim_line.scale = Vector3(1, 1, me.r + reach)
+		_aim_line.material_override.albedo_color = Color("ff6a1f") if me.fire else Color("22e6ff")
+
+
+## Who the camera follows: the player's robot, then a team mate still up once it is destroyed.
+func watched() -> int:
+	if sim.over and sim.winner >= 0 and (sim.robots[0].out or sim.winner != 0):
+		for r in sim.robots:
+			if r.team == sim.winner and not r.out:
+				return r.id
+	if not sim.robots[0].out or sim.over:
+		return 0
+	var mates := sim.robots.filter(func(r): return r.team == 0 and not r.out)
+	return mates[watch % mates.size()].id if not mates.is_empty() else 0
+
+
+## The way the player aims, on the ground: a strip that fades out at the end of the reach.
+func _make_aim_line() -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for q in [[-0.09, 0.0, 0.0], [0.09, 0.0, 0.0], [-0.22, 1.0, 0.7], [-0.22, 1.0, 0.7], [0.09, 0.0, 0.0], [0.22, 1.0, 0.7]]:
+		st.set_color(Color(1, 1, 1, 0.55 - q[2] * 0.55))
+		st.add_vertex(Vector3(q[0], 0, q[1]))
+	_aim_line = MeshInstance3D.new()
+	_aim_line.mesh = st.commit()
+	var m := _flat(Color.WHITE)
+	m.vertex_color_use_as_albedo = true
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_aim_line.material_override = m
+	_aim_line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_aim_line.visible = false
+	add_child(_aim_line)
 
 
 ## Where the last view of the winner is taken from: 9.5 m away, or nearer the middle when that is outside
@@ -644,23 +763,23 @@ func _camera(dt: float) -> void:
 	var look: Vector3
 	var from: Vector3
 	if in_fight and sim:
-		var a := sim.robots[0].pos
-		var b := sim.robots[1].pos
-		var mid := a.lerp(b, 0.45)
-		var d := (a - b).abs()
-		var need := maxf(d.x / aspect * 1.25, d.y * 1.15)
-		var dist := clampf(13.5 + need * 0.95, 17.0, 32.0)
+		var r := sim.robots[watched()]
+		# looks ahead, where the robot aims or shoots
+		var ahead := r.aim.limit_length(1.0) * 4.5 if r.aim.length() > 0.1 else r.vel * 0.5
+		_ahead = _ahead.lerp(ahead, 1.0 - exp(-dt * 2.5))
+		var mid := r.pos + _ahead
+		var dist := 28.0
 		# a little above the middle, so the far robot stays below the health bars
 		if sim.over and _over > 0.9 and sim.winner >= 0:
 			# comes closer to the winner and turns round it
-			var w := sim.robots[sim.winner]
+			var w := r
 			var turn := w.torso - 0.35 + 0.3 * (_over - 0.9)   # its face first
 			_look = _look.lerp(Vector3(w.pos.x, 2.0, w.pos.y), 1.0 - exp(-dt * 3.0))
 			_from = _from.lerp(_clear_view(w.pos, turn), 1.0 - exp(-dt * 3.0))
 			cam.position = _from
 			cam.look_at(_look)
 			return
-		look = Vector3(mid.x, 1.2, mid.y - dist * 0.055)
+		look = Vector3(mid.x, 1.2, mid.y + dist * 0.02)
 		from = look + Vector3(0, 0.8, 0.62).normalized() * dist
 	else:
 		# the robot stands in the free space left of the panel

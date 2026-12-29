@@ -10,21 +10,21 @@ workshop builds new parts with them. Parts are never lost.
 
 ## Controls
 
-- Thumb on the **left half**: joystick, the robot moves all the time.
-- **TIR** button on the right: hold it, every weapon in range fires at its own pace. While it is held the robot turns
-  to face the opponent; the white mark shows the part the aim assist chose.
-- Keys: WASD / ZQSD / arrows and Space.
+- **Left thumb**: joystick, the robot moves all the time.
+- **Right thumb**: joystick to aim. Around it, **TIRER** fires every weapon and one button for each kind of weapon fires
+  only that one. Nothing ever fires by itself. Sliding from a fire button aims too, and the last aim holds for a moment.
+- Keys: WASD / ZQSD to move, arrows to aim, Space for TIRER, 1 to 9 for each weapon.
 
 ## Rules
 
+- Five robots against five, in a wide arena with pillars for cover. No time limit: a team loses when its five robots are
+  destroyed. The computer plays the other nine.
+- One life for each robot, shown over it. No part breaks before the end.
+- Shots go through team mates. A light aim assist corrects a shot that is a few degrees off. No luck anywhere.
 - Compact body: 6 insect legs or 4 wheels, 4 arm points. Large body: 4 wheels or 2 mechanical legs, 6 arm points.
 - Small, medium and big arms take 2, 3 and 4 points. One weapon per arm, one on the body, one on the head, none on the legs.
 - Weapon strength 1-2 fits anywhere, 3 needs the body or an arm, 4-5 the body or a big arm. Wherever it sits, a weapon
   reaches every height.
-- Where you stand decides what you hit: the body from the front (the legs for close weapons), the arm from its side,
-  the head from behind.
-- Every part has its own strength and comes off when it breaks. A robot that lost half of its bottom falls and crawls.
 - Weapons share the robot's power: each one beyond two slows them all down a little.
-- You lose when your head or body breaks. After 60 seconds the least damaged robot wins. No luck anywhere.
 
 See `AGENTS.md` for how the code is laid out.

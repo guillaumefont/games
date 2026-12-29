@@ -15,17 +15,20 @@ const KICK := {"fusil": [0.14, 7.0], "pistolet": [0.12, 6.0], "taser": [0.05, 5.
 static var _meshes := {}
 static var _glow: StandardMaterial3D
 static var _metal: StandardMaterial3D
-static var _flash: StandardMaterial3D
+static var _plain: StandardMaterial3D
 
 var build := {}
-var parts := []          # same order as Sim.Robot.parts: {"nodes": [Node3D], "paint": material, "flash": float}
+var parts := []          # same order as the build: body, head, arms, bottoms. {"nodes": [Node3D], "paint": material, "gone": bool}
+var _ring: MeshInstance3D
 var weapons := []        # same order as Sim.Robot.weapons: {"node", "type", "blade", "fx"}
 var bottom: Node3D
 var torso: Node3D
 var _legs := []
 var _phase := 0.0
 var _height := 1.0
-var _drop := 0.0
+var _hit := 0.0
+var skin: StandardMaterial3D    # one for the whole robot
+var own_paint := false          # workshop: one for each part, so that one can blink
 var _last := Vector3.ZERO
 var armour := Color.WHITE  # tint of the painted plates
 var blink := -1          # part shown blinking in the workshop
@@ -47,10 +50,7 @@ static func mesh(id: String) -> Mesh:
 		_metal.vertex_color_is_srgb = true
 		_metal.metallic = 0.2
 		_metal.roughness = 0.4
-		_flash = StandardMaterial3D.new()
-		_flash.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_flash.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_flash.albedo_color = Color(1, 1, 1, 0.6)
+		_plain = paint()
 	return _meshes[id]
 
 
@@ -69,7 +69,7 @@ static func piece(id: String, parent: Node3D, at := Vector3.ZERO, p: StandardMat
 	n.position = at
 	for i in n.mesh.get_surface_count():
 		var name_ := n.mesh.surface_get_material(i).resource_name
-		n.set_surface_override_material(i, _glow if name_ == "glow" else _metal if name_ == "metal" else (p if p else paint()))
+		n.set_surface_override_material(i, _glow if name_ == "glow" else _metal if name_ == "metal" else (p if p else _plain))
 	parent.add_child(n)
 	return n
 
@@ -78,10 +78,11 @@ func setup(b: Dictionary) -> void:
 	for c in get_children():
 		c.queue_free()
 	build = b.duplicate(true)
+	skin = paint()
+	skin.emission = Color(0.28, 0.28, 0.28)
 	parts.clear()
 	weapons.clear()
 	_legs.clear()
-	_drop = 0.0
 	bottom = Node3D.new()
 	torso = Node3D.new()
 	add_child(bottom)
@@ -134,7 +135,7 @@ func setup(b: Dictionary) -> void:
 
 
 func _part() -> Dictionary:
-	var p := {"nodes": [], "paint": paint(), "flash": 0.0, "gone": false}
+	var p := {"nodes": [], "paint": paint() if own_paint else skin, "gone": false}
 	parts.append(p)
 	return p
 
@@ -224,31 +225,26 @@ static func _sparks() -> CPUParticles3D:
 
 
 ## Moves the model to a robot of the fight.
-func follow(r: Sim.Robot, enemy: Sim.Robot, dt: float) -> void:
+func follow(r: Sim.Robot, sim: Sim, dt: float) -> void:
+	if r.out:
+		return   # its parts belong to the debris now
 	var now := Vector3(r.pos.x, 0, r.pos.y)
 	var travel := now - _last if _last != Vector3.ZERO else Vector3.ZERO
 	_last = now
 	position = now
 	bottom.rotation.y = r.heading
 	torso.rotation.y = r.torso
-	var drop: float = Parts.BAS[r.build.bas].hauteur - r.base_h()
-	_drop = move_toward(_drop, drop, dt * 7.0)
 	var fwd := travel.dot(Vector3(sin(r.heading), 0, cos(r.heading)))
 	_walk(fwd, travel.length(), dt)
-	var tilt := 0.13 if r.fallen else 0.0
-	torso.rotation.z = move_toward(torso.rotation.z, tilt, dt)
-	for i in parts.size():
-		_tint(parts[i], r.parts[i], dt)
+	_tint(r, dt)
 	for i in weapons.size():
 		var w: Dictionary = weapons[i]
 		var s := r.weapons[i]
-		if parts[s.part].gone:
-			continue
-		var on: bool = s.firing and r.parts[s.part].alive() and not r.beaten
+		var on: bool = s.firing and not r.beaten
 		var aim := Basis.IDENTITY
-		if s.target >= 0 and r.fire and not r.beaten:
+		if s.foe >= 0 and r.fire and not r.beaten:
 			var from: Vector3 = w.node.global_position + Vector3(0, 0.3, 0)
-			var to := enemy.world(enemy.parts[s.target]) - from
+			var to := sim.robots[s.foe].heart() - from
 			var local: Vector3 = w.node.get_parent().global_basis.orthonormalized().inverse() * to
 			if local.length() > 0.3 and absf(local.normalized().y) < 0.95:
 				aim = Basis.looking_at(-local, Vector3.UP)
@@ -263,7 +259,7 @@ func follow(r: Sim.Robot, enemy: Sim.Robot, dt: float) -> void:
 			w.barrels.rotation.z = wrapf(w.barrels.rotation.z + s.spin * 28.0 * dt, 0.0, TAU)
 		if w.blade:
 			w.blade.rotate_x(dt * (32.0 if on else 3.0))
-			w.fx.emitting = on and s.target >= 0
+			w.fx.emitting = on and s.foe >= 0
 		elif w.fx:
 			w.fx.emitting = on
 
@@ -279,41 +275,29 @@ func _walk(fwd: float, dist: float, _dt: float) -> void:
 		match build.bas:
 			"jambes":
 				var s := sin(_phase + (0.0 if i == 0 else PI)) * go * signf(fwd + 0.0001)
-				var sit := _drop / 1.85
-				l.node.rotation.x = -s * 0.45 - sit * 1.35
-				l.knee.rotation.x = maxf(0.0, cos(_phase + (0.0 if i == 0 else PI))) * 0.5 * go + sit * 0.2
+				l.node.rotation.x = -s * 0.45
+				l.knee.rotation.x = maxf(0.0, cos(_phase + (0.0 if i == 0 else PI))) * 0.5 * go
 				bob = absf(cos(_phase)) * 0.09 * go
 			"roues":
 				l.wheel.rotate_x(fwd / 0.53)
-				l.node.position = l.rest + Vector3(0, _drop, 0)
 			"pattes":
 				var t := _phase + (PI if i % 2 else 0.0)
 				l.pivot.rotation.y = l.a + sin(t) * 0.22 * go
-				l.node.rotation.x = -maxf(0.0, cos(t)) * 0.3 * go - _drop * 0.9
-				l.node.position = l.rest + Vector3(0, _drop * 0.4, 0)
+				l.node.rotation.x = -maxf(0.0, cos(t)) * 0.3 * go
+				l.node.position = l.rest
 				bob = absf(sin(_phase)) * 0.04 * go
-	bottom.position.y = _height - _drop
-	torso.position.y = _height - _drop + bob
+	bottom.position.y = _height
+	torso.position.y = _height + bob
 
 
-func _tint(v: Dictionary, p: Sim.Part, dt: float) -> void:
-	if v.gone:
-		return
-	var wear := 1.0 - clampf(p.hp / p.max_hp, 0.0, 1.0)
-	var c := armour.lerp(armour * Color(0.42, 0.36, 0.34), wear * 0.85)
-	if p.burn > 0.0:
-		c = c.lerp(Color(1.0, 0.45, 0.15), 0.35 + 0.15 * sin(p.burn * 30.0))
-	v.paint.albedo_color = c
-	v.flash = maxf(0.0, v.flash - dt)
-	for n in v.nodes:
-		_overlay(n, _flash if v.flash > 0.0 else null)
-
-
-func _overlay(n: Node, m: Material) -> void:
-	if n is MeshInstance3D and n.material_overlay != m:
-		n.material_overlay = m
-		for c in n.get_children():
-			_overlay(c, m)
+## Darker as its life goes, orange while it burns, bright for an instant when it is hit.
+func _tint(r: Sim.Robot, dt: float) -> void:
+	var c := armour.lerp(armour * Color(0.42, 0.36, 0.34), (1.0 - r.life()) * 0.8)
+	if r.burn > 0.0:
+		c = c.lerp(Color(1.0, 0.45, 0.15), 0.35 + 0.15 * sin(r.burn * 30.0))
+	_hit = maxf(0.0, _hit - dt)
+	skin.albedo_color = c
+	skin.emission_enabled = _hit > 0.0
 
 
 ## Coloured circle on the ground, to tell the robots apart at a glance.
@@ -334,15 +318,23 @@ func ring(c: Color) -> void:
 	n.position.y = 0.03
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(n)
+	_ring = n
+
+
+## Destroyed: the circle goes, the parts fly off one by one.
+func out() -> void:
+	if _ring:
+		_ring.hide()
+	bottom.get_child(0).hide()
 
 
 func kick(w: int) -> void:
 	weapons[w].kick = 1.0
 
 
-func hit(i: int) -> void:
-	if not parts[i].gone and parts[i].flash <= 0.0:
-		parts[i].flash = 0.07
+func hit() -> void:
+	if _hit <= -0.0:
+		_hit = 0.07
 
 
 ## Takes a broken part off the robot and returns its nodes, now children of `to`.
@@ -352,7 +344,6 @@ func detach(i: int, to: Node3D) -> Array:
 		return []
 	p.gone = true
 	for n in p.nodes:
-		_overlay(n, null)
 		for f in n.find_children("*", "CPUParticles3D", true, false):
 			f.emitting = false
 		n.reparent(to)
