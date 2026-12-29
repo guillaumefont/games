@@ -8,8 +8,8 @@ enum { GLIDE, UP, RISE, OFF }          # on a lift: in under the roof, up on the
 
 const DAY_LASTS := 1100.0              # s of riding from dawn to dusk
 const AHEAD := 14.0                    # m past the end of a lift where they are left standing
-const HOME := Vector2(-140, 1426)     # where a day starts: on the summit, clear of the lift's roof
-const HOME_WAY := 1.35                # looking along the crest, at the first flags
+const HOME := Vector2(-158, 1450)     # where a day starts: at the back of the summit, well away from every edge, so that
+const HOME_WAY := 0.0                 # the four runs are ahead, two to each side, to choose from (Guillaume, 2026-12-29)
 const MAP_AT := Vector3(0, -260, -190)
 const MAP_FROM := MAP_AT + Vector3(-240, 4640, -5060)
 const MAP_VIEW := 0.455               # tan of half the map's field of view, all of it in sight
@@ -220,6 +220,7 @@ func step() -> void:
 	rider.twist = turn.x
 	rider.tumble = turn.y
 	rider.scoot = held or game.keyed()
+	rider.crawl = Rider.CRAWL if tasks.near(rider.pos, 60.0) else 2.0 * Rider.CRAWL
 	game._settle_thumb(DT)
 	rider.trod = 0.0 if rider.air else clampf(-game.snow.dent_at(rider.pos.x + sin(rider.dir) * 0.8, rider.pos.z - cos(rider.dir) * 0.8) / maxf(rider.depth() * 0.5, 0.03), 0.0, 1.0)
 	_to_flags(DT)
@@ -425,15 +426,15 @@ func _to_flags(dt: float) -> void:
 	if tasks.on or rider.air or rider.down > 0.0 or rider.rail or rider.speed < 0.5:
 		return
 	var c := tasks.coming(rider.pos, rider.dir)
-	if c:
+	if c and rider.speed > c.pace:            # who comes slower takes their time up to the line
 		var left := Vector2(c.start.x - rider.pos.x, c.start.z - rider.pos.z).dot(c.way)
-		_pace(lerpf(rider.speed, Challenges.PACE[c.kind], clampf(rider.speed * dt / maxf(left, 0.1), 0.0, 1.0)))
+		_pace(lerpf(rider.speed, c.pace, clampf(rider.speed * dt / maxf(left - 2.0, 0.1), 0.0, 1.0)))
 
 
 func _tasks(dt: float) -> void:
 	var c := tasks.crossed(rider.pos)
 	if c and rider.down <= 0.0:
-		_pace(Challenges.PACE[c.kind])
+		_pace(c.pace)
 		rider.charge = 0.0
 		tasks.begin(c)
 		hud.shout(c.name.to_upper(), c.what)

@@ -6,6 +6,8 @@ enum { RUN, AIR, PARK, GATES }
 
 const GATE := 5.5                     # half the space between the flags
 const PACE := {RUN: 7.0, GATES: 7.0, AIR: 10.0, PARK: 10.0}      # m/s through the flags, however fast they come (Guillaume, 2026-12-29)
+const PUSH_OFF := 3.0                 # and where they stand at the edge of a flat, to be crawled up to
+const ROLLING := ["Les Tables", "La Passerelle", "La Traverse"]      # the runs whose flags are come to riding, not from a standstill
 const EASE := 30.0                    # m before them where the rider starts to be brought to it
 const LOST := 75.0                    # this far off the run for `LOST_FOR` seconds and it is over
 const LOST_FOR := 3.0
@@ -75,6 +77,7 @@ class One:
 	var medal := -1                   # 0 gold .. 2 bronze
 	var what := ""                    # in a few words
 	var gates := []                   # [x, z, way x, way z] of each, down the hill
+	var pace := 7.0                   # m/s through the flags
 	var half := 0.0                   # half the space between their poles
 
 	func more() -> bool:              # is more better?
@@ -173,6 +176,9 @@ func _add(name_: String, kind: int, color: String, at: Vector2, way: Vector2, wh
 	var c := One.new()
 	c.name = name_
 	c.kind = kind
+	c.pace = PACE[kind]
+	if kind in [RUN, GATES] and not name_ in ROLLING:
+		c.pace = PUSH_OFF
 	c.color = color
 	c.start = mountain.on(at.x, at.y)
 	c.way = way
@@ -198,6 +204,11 @@ func _brink(line: Array) -> float:
 	while d < 90.0 and not _room(line, d):
 		d += 1.0
 	return d
+
+
+## Are there start flags close by?
+func near(pos: Vector3, far: float) -> bool:
+	return all.any(func(c: One) -> bool: return c.start.distance_squared_to(pos) < far * far)
 
 
 ## Is there room for a pair of flags there, clear of the lifts' stations?

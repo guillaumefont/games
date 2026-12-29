@@ -15,6 +15,7 @@ extends RefCounted
 const G := 9.81
 const EDGE_DAMP := 0.82
 const GRIP := 14.5                    # m/s2 of sideways push that counts as a full turn
+const STAND := 0.10                   # slope on which they can stand still
 const GLIDE := 0.034                  # snow friction
 const AIR := 0.0040                   # air drag
 const TUCK := 0.0007                  # less of it with hands off
@@ -56,6 +57,7 @@ const HOLD := 17.5                    # and what the snow holds of it (m/s2)
 const QUICK := 10.0                   # and how fast it rolls over
 const SKID := 0.62                    # rad a board drifts at most: a full thumb still carves
 const PUSH := 1.5                     # m/s that the thumb's way from the middle to one side gives where it is flat
+const CRAWL := 2.2                    # m/s that a thumb only held makes there (Guillaume, 2026-12-29: "take my time and slowly crawl")
 const PUSH_HARD := 9.0                # and the most of it in a second
 const PUSH_MAX := 12.0                # it gives nothing any more from here (m/s)
 const PUSH_UP := 5.5                  # up a climb of 12 degrees from here
@@ -220,7 +222,7 @@ func step(dt: float, steer: float, pop := false, down_ := 0.0) -> void:
 	if rail:
 		_grind(dt, steer, pop)
 		return
-	if pop:
+	if pop and (speed > crawl + 0.4 or air or Vector2(_normal.x, _normal.z).length() > STAND):       # a crawl is stopped, not jumped out of
 		_pop()
 	if down > 0.0:
 		_tumble(dt)
@@ -272,7 +274,9 @@ func _ride(dt: float) -> void:
 	dir = wrapf(dir + (side + gravity) / v * dt, -PI, PI)
 	# come to a stop looking up or across the hill: the nose swings down it again, whatever the thumb does
 	var hill := Vector2(n.x, n.z).length()
-	if speed < 2.5 and hill > 0.04:
+	if not scoot and speed < crawl + 0.4 and hill < STAND:
+		speed = move_toward(speed, 0.0, 2.5 * dt)           # no thumb, no slope to speak of: they stand where they are
+	elif speed < 2.5 and hill > 0.04:
 		dir = lerp_angle(dir, atan2(n.x, -n.z), minf(3.0 * smoothstep(2.5, 0.5, speed) * smoothstep(0.04, 0.15, hill) * dt, 1.0) * (1.0 - _climbing))
 
 	var a := pull.dot(fwd)
@@ -283,7 +287,8 @@ func _ride(dt: float) -> void:
 	a -= SLIDE * lerpf(1.0, 1.25, soft) * (1.0 - 0.45 * snow.a) * sin(absf(slip)) * minf(speed / 6.0, 1.0)
 	scraped = smoothstep(0.45, 0.8, snow.r) * minf(speed / 6.0, 1.0)
 	a -= 5.5 * scraped
-	speed = maxf(speed + a * dt, 0.0)
+	if scoot or speed > 0.05 or hill >= STAND:
+		speed = maxf(speed + a * dt, 0.0)
 
 	var clean := 1.0 - smoothstep(0.08, 0.3, absf(slip))
 	if tip > 0.22:
@@ -540,8 +545,8 @@ func _push(steer: float, dt: float) -> float:
 		skated = _swing
 		pushing = minf(pushing + 0.75, 1.0)
 	_shuffle = scoot and speed < 4.3 and flat > 0.5
-	if scoot and speed < 4.0:
-		speed += 3.4 * flat * dt
+	if scoot and speed < crawl:
+		speed = minf(speed + 3.4 * flat * dt, crawl)
 	return lerpf(steer, _even * 0.6, smoothstep(0.2, 0.7, pushing) * flat)
 
 
@@ -561,6 +566,7 @@ func _swing_legs(thumb: float, dt: float) -> void:
 var _sway_v := 0.0
 var _step := 0.0                      # where in the shuffle they are (rad)
 var _shuffle := false
+var crawl := CRAWL                    # faster on the way from one place to another, see `Roam`
 var scoot := false                    # a thumb is down: the rider wants to get going
 
 

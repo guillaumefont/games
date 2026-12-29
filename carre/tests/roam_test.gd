@@ -428,10 +428,24 @@ func _game() -> void:
 	touch(w * 0.5, true)
 	for i in 240:
 		ro.frame(DT)
-	check(ro.rider.speed > 3.0, "thumb down: off it goes (%.0f km/h)" % (ro.rider.speed * 3.6))
+	check(absf(ro.rider.speed - Rider.CRAWL) < 0.3, "thumb down: a slow crawl (%.0f km/h)" % (ro.rider.speed * 3.6))
 	touch(w * 0.5, false)
 	ro.frame(DT)
-	check(ro.rider.air, "thumb up: a jump")
+	check(not ro.rider.air, "thumb up: no jump out of a crawl")
+	for i in 180:
+		ro.frame(DT)
+	at = ro.rider.pos
+	for i in 60:
+		ro.frame(DT)
+	check(ro.rider.pos == at, "but standing still again")
+	var red: Challenges.One = ro.tasks.all.filter(func(o: Challenges.One) -> bool: return o.name == "Le Bois Roux")[0]
+	ro.drop(red.line[8], atan2(red.line[9].x - red.line[8].x, red.line[8].y - red.line[9].y), 10.0)
+	touch(w * 0.5, true)
+	for i in 20:
+		ro.frame(DT)
+	touch(w * 0.5, false)
+	ro.frame(DT)
+	check(ro.rider.air, "riding, thumb up: a jump")
 
 	# each area says its name as they come into it, and the frozen wood is full of mist
 	var said := []
@@ -501,7 +515,7 @@ func _game() -> void:
 			t += DT
 		speeds.append(ro.rider.speed)
 		check(most < 30.0, "brought to it gently, at most %.0f m/s2" % most)
-	check(speeds.all(func(v: float) -> bool: return absf(v - Challenges.PACE[c.kind]) < 0.1), "started slow or fast, through the flags at %s m/s" % [speeds])
+	check(speeds.all(func(v: float) -> bool: return absf(v - c.pace) < 0.1), "started slow or fast, through the flags at %s m/s" % [speeds])
 
 	# wandering off gives it up
 	ro.again(c)
@@ -671,12 +685,12 @@ func _game() -> void:
 			ro.autoplay.swing = 0.0
 			t = 0.0
 			var on := false
-			while t < 40.0 and ro.state == Roam.RIDE and not on:
+			while t < 60.0 and ro.state == Roam.RIDE and not on:
 				ro.step()
 				for q: Array in p.line.slice(out + 2, out + 12):
 					on = on or Vector2(ro.rider.pos.x, ro.rider.pos.z).distance_to(Vector2(q[0], q[1])) < p.half
 				t += DT
-			check(on and t < 26.0, "from %s to %s: %s" % [a[0], p.name, "%.0f s" % t if ro.state == Roam.RIDE else "taken up %s" % ro._lift.name])
+			check(on and t < 45.0, "from %s to %s: %s" % [a[0], p.name, "%.0f s" % t if ro.state == Roam.RIDE else "taken up %s" % ro._lift.name])
 			ro.state = Roam.RIDE
 	ro.autoplay = null
 	ro._cam_mix = 0.0                                # (the camera was on its way over from the last lift)
