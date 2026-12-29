@@ -2,149 +2,276 @@ class_name Parts
 ## The parts of a robot, their numbers and the building rules. No node here: the workshop, the fight and
 ## the tests all read this file.
 ##
-## A build is a Dictionary:
-##   {"corps": "compact", "bas": "pattes", "tete": "antenne", "bras": ["petit", "petit"],
-##    "armes": {"corps": "", "tete": "", "bras": ["fusil", "fusil"]}}
+## A build is a Dictionary, "" where nothing is mounted yet:
+##   {"bas": "pattes", "corps": "petit", "tete": "antenne", "bras": ["petit", ""],
+##    "armes": {"torse": ["fusil", ""], "tete": "", "bras": [[], []]}}
+## Places have a name: "bas", "corps", "tete", "bras_0", "bras_1" for parts, "torse_0", "arme_tete",
+## "main_0_1" (second weapon of the first arm) for weapons. Arm 0 is on the -X side.
 
 const BAS := {
 	"pattes": {"nom": "6 pattes", "piece": "patte", "info": "Tourne d’un coup, résiste bien", "poids": 4.0, "pv": 120.0, "nombre": 6,
-		"vitesse": 5.4, "accel": 40.0, "charge": 17.0, "hauteur": 0.6},
+		"vitesse": 5.4, "accel": 40.0, "charge": 19.0, "hauteur": 0.6},
 	"roues": {"nom": "4 roues", "piece": "roue", "info": "Le plus rapide, mais tourne large", "poids": 5.0, "pv": 170.0, "nombre": 4,
-		"vitesse": 7.4, "accel": 11.0, "charge": 24.0, "hauteur": 1.25},
+		"vitesse": 7.4, "accel": 11.0, "charge": 30.0, "hauteur": 1.25},
 	"jambes": {"nom": "2 jambes", "piece": "jambe", "info": "Lent, porte les armes lourdes", "poids": 8.0, "pv": 465.0, "nombre": 2,
-		"vitesse": 4.6, "accel": 16.0, "charge": 38.0, "hauteur": 2.1},
+		"vitesse": 4.6, "accel": 16.0, "charge": 46.0, "hauteur": 2.1},
 }
 ## Share of the parts' strength that counts in a fight: it sets how long fights last.
 const LIFE := 0.6
 
+## Guillaume's three bodies: they come bare. `bras` is the biggest arm it takes on each side, `armes` the weapons
+## on the torso. The bottoms of the medium one are Claude's choice.
 const CORPS := {
-	"compact": {"nom": "Compact", "info": "Solide et léger, 4 points pour les bras", "poids": 5.0, "pv": 920.0,
-		"points": 4, "bas": ["pattes", "roues"], "hauteur": 1.35, "rayon": 1.35},
-	"large": {"nom": "Large", "info": "Fragile et lourd, 6 points pour les bras", "poids": 9.0, "pv": 830.0,
-		"points": 6, "bas": ["roues", "jambes"], "hauteur": 1.65, "rayon": 1.6},
+	"petit": {"nom": "Petit corps", "info": "2 petits bras, 2 armes sur le torse", "poids": 4.0, "pv": 900.0,
+		"bras": 1, "armes": 2, "bas": ["pattes", "roues"], "hauteur": 1.22, "rayon": 1.25},
+	"moyen": {"nom": "Corps moyen", "info": "2 bras moyens, 3 armes sur le torse", "poids": 6.5, "pv": 1250.0,
+		"bras": 2, "armes": 3, "bas": ["pattes", "roues", "jambes"], "hauteur": 1.45, "rayon": 1.4},
+	"grand": {"nom": "Grand corps", "info": "2 gros bras, 4 armes sur le torse", "poids": 10.0, "pv": 1650.0,
+		"bras": 3, "armes": 4, "bas": ["roues", "jambes"], "hauteur": 1.75, "rayon": 1.65},
 }
 const TETES := {
 	"casque": {"nom": "Casque", "info": "Solide mais lourde", "poids": 2.0, "pv": 500.0, "rythme": 1.0},
 	"antenne": {"nom": "Antenne", "info": "Fragile, tire 15 % plus vite", "poids": 1.0, "pv": 285.0, "rythme": 1.15},
 }
+## Every arm has a fist. The bigger it is, the harder it hits, the more weapons it holds and the more room it takes.
 const BRAS := {
-	"petit": {"nom": "Petit bras", "info": "Léger, armes de force 1 à 3", "poids": 1.5, "pv": 145.0, "points": 2, "force": 3},
-	"moyen": {"nom": "Bras moyen", "info": "Solide, armes de force 1 à 3", "poids": 3.0, "pv": 260.0, "points": 3, "force": 3},
-	"grand": {"nom": "Grand bras", "info": "Le plus solide, toutes les armes", "poids": 5.0, "pv": 385.0, "points": 4, "force": 5},
+	"petit": {"nom": "Petit bras", "info": "Un poing, pas de place pour une arme", "poids": 1.5, "pv": 150.0, "taille": 1, "armes": 0},
+	"moyen": {"nom": "Bras moyen", "info": "Tape plus fort, porte 1 arme", "poids": 3.0, "pv": 280.0, "taille": 2, "armes": 1},
+	"grand": {"nom": "Gros bras", "info": "Tape très fort, porte 2 armes", "poids": 5.0, "pv": 450.0, "taille": 3, "armes": 2},
 }
-## The twelve weapons Guillaume validated, weakest first.
-## genre: "balle" (a shot), "gerbe" (a spray of shots), "roquette" (a shot that explodes), "contact", "cone",
+## The fists, as weapons that come with the arms. They have their own button.
+const POINGS := {
+	"poing_petit": {"nom": "Poing", "force": 1, "poids": 0.0, "genre": "contact", "degats": 18.0, "rythme": 0.8, "portee": 2.0, "vitesse": 0.0, "pousse": 2.0},
+	"poing_moyen": {"nom": "Poing", "force": 2, "poids": 0.0, "genre": "contact", "degats": 32.0, "rythme": 0.8, "portee": 2.2, "vitesse": 0.0, "pousse": 4.0},
+	"poing_grand": {"nom": "Poing", "force": 3, "poids": 0.0, "genre": "contact", "degats": 55.0, "rythme": 0.85, "portee": 2.5, "vitesse": 0.0, "pousse": 7.0},
+}
+## Weapons in the order they unlock: the first one at the start, then one for each new team
+## beaten: the one its leader carries.
+const ORDRE := ["fusil", "pistolet", "scie", "taser", "flammes", "mitraillette", "roquettes", "pilon", "minigun", "canon", "rail", "mega"]
+## The twelve weapons Guillaume validated, weakest first. The submachine gun replaced the bolt gun (2026-12-29).
+## genre: "balle" (a shot), "roquette" (a shot that explodes), "contact", "cone",
 ## "arc" (instant, close), "perce" (instant, goes through) or "rayon" (a beam held for `tenue` seconds).
 ## rythme = seconds between two shots; lancement = seconds to spin up; pousse and recul are speeds.
 const ARMES := {
 	"fusil": {"nom": "Fusil", "court": "Fusil", "info": "Balles une par une, sans s’arrêter", "force": 1, "poids": 1.0, "genre": "balle",
-		"degats": 6.5, "rythme": 0.36, "portee": 11.0, "vitesse": 26.0},
+		"degats": 5.6, "rythme": 0.36, "portee": 11.0, "vitesse": 26.0},
 	"pistolet": {"nom": "Pistolet laser", "court": "Pistolet", "info": "Petit tir précis, de très loin", "force": 1, "poids": 1.0, "genre": "balle",
-		"degats": 10.6, "rythme": 0.62, "portee": 16.0, "vitesse": 48.0},
+		"degats": 9.8, "rythme": 0.62, "portee": 16.0, "vitesse": 48.0},
 	"taser": {"nom": "Taser", "court": "Taser", "info": "De près, ralentit l’adversaire", "force": 1, "poids": 1.0, "genre": "arc",
-		"degats": 24.0, "rythme": 0.75, "portee": 5.0, "vitesse": 0.0, "ralentit": 0.4},
+		"degats": 12.5, "rythme": 0.75, "portee": 5.0, "vitesse": 0.0, "ralentit": 0.4},
 	"scie": {"nom": "Scie circulaire", "court": "Scie", "info": "Au contact, abîme tant qu’elle touche", "force": 2, "poids": 2.0, "genre": "contact",
-		"degats": 19.0, "rythme": 0.1, "portee": 1.8, "vitesse": 0.0},
+		"degats": 31, "rythme": 0.1, "portee": 1.8, "vitesse": 0.0},
+	"mitraillette": {"nom": "Mitraillette", "court": "Mitraill.", "info": "Rafale rapide, de près", "force": 2, "poids": 2.0, "genre": "balle",
+		"degats": 1.9, "rythme": 0.1, "portee": 8.0, "vitesse": 30.0, "ecart": 0.05},
 	"pilon": {"nom": "Marteau-pilon", "court": "Pilon", "info": "Au contact, repousse l’adversaire", "force": 3, "poids": 4.0, "genre": "contact",
-		"degats": 92.0, "rythme": 0.95, "portee": 2.2, "vitesse": 0.0, "pousse": 9.0},
+		"degats": 160, "rythme": 0.95, "portee": 2.2, "vitesse": 0.0, "pousse": 9.0},
 	"flammes": {"nom": "Lance-flammes", "court": "Flammes", "info": "De près, continue de brûler", "force": 3, "poids": 3.5, "genre": "cone",
-		"degats": 2.6, "rythme": 0.1, "portee": 4.4, "vitesse": 0.0, "brulure": 7.0, "duree": 2.5},
+		"degats": 3.0, "rythme": 0.1, "portee": 4.4, "vitesse": 0.0, "brulure": 7.0, "duree": 2.5},
 	"minigun": {"nom": "Minigun", "court": "Minigun", "info": "Rafale, après un temps de lancement", "force": 3, "poids": 4.0, "genre": "balle",
-		"degats": 1.75, "rythme": 0.08, "portee": 11.0, "vitesse": 30.0, "lancement": 0.8},
-	"boulons": {"nom": "Fusil à boulons", "court": "Boulons", "info": "Gerbe qui touche plusieurs pièces", "force": 3, "poids": 3.5, "genre": "gerbe",
-		"degats": 6.0, "rythme": 1.1, "portee": 6.0, "vitesse": 24.0},
+		"degats": 2.1, "rythme": 0.08, "portee": 11.0, "vitesse": 30.0, "lancement": 0.8},
 	"roquettes": {"nom": "Lance-roquettes", "court": "Roquettes", "info": "Explose, mais roquette lente", "force": 4, "poids": 6.0, "genre": "roquette",
-		"degats": 57.0, "rythme": 1.9, "portee": 15.0, "vitesse": 12.0, "souffle": 2.0},
+		"degats": 81, "rythme": 1.9, "portee": 15.0, "vitesse": 15, "souffle": 2.0},
 	"canon": {"nom": "Canon", "court": "Canon", "info": "Gros boulet, et gros recul", "force": 4, "poids": 7.0, "genre": "balle",
-		"degats": 52.0, "rythme": 2.2, "portee": 15.0, "vitesse": 19.0, "recul": 6.0, "pousse": 4.0},
+		"degats": 58, "rythme": 2.2, "portee": 15.0, "vitesse": 19.0, "recul": 6.0, "pousse": 4.0},
 	"rail": {"nom": "Canon électrique", "court": "Électrique", "info": "Traverse tout, très long à recharger", "force": 5, "poids": 8.0, "genre": "perce",
-		"degats": 79.0, "rythme": 3.6, "portee": 18.0, "vitesse": 0.0, "recul": 3.0},
+		"degats": 90, "rythme": 3.6, "portee": 18.0, "vitesse": 0.0, "recul": 3.0},
 	"mega": {"nom": "Méga-laser", "court": "Méga-laser", "info": "Rayon continu, ralentit celui qui tire", "force": 5, "poids": 9.0, "genre": "rayon",
-		"degats": 5.7, "rythme": 0.1, "portee": 15.0, "vitesse": 0.0, "tenue": 1.6, "repos": 2.4, "frein": 0.45},
+		"degats": 7.2, "rythme": 0.1, "portee": 15.0, "vitesse": 0.0, "tenue": 1.6, "repos": 2.4, "frein": 0.45},
 }
 ## Weapons that only work close to the opponent.
-const PRES := ["contact", "cone", "arc", "gerbe"]
+const PRES := ["contact", "cone", "arc"]
 
 
-static func points_used(b: Dictionary) -> int:
-	var n := 0
-	for a in b.bras:
-		n += int(BRAS[a].points)
-	return n
+static func spec(type: String) -> Dictionary:
+	return POINGS[type] if POINGS.has(type) else ARMES[type]
 
 
-## The strongest weapon a place can hold. place: "corps", "tete" or an arm type.
-static func max_force(place: String) -> int:
-	if place == "corps":
-		return 5
-	if place == "tete":
-		return 2
-	return int(BRAS[place].force)
+static func is_fist(type: String) -> bool:
+	return POINGS.has(type)
 
 
-static func weapon_fits(weapon: String, place: String) -> bool:
-	return weapon == "" or int(ARMES[weapon].force) <= max_force(place)
+# ---------------------------------------------------------------- places
 
-
-static func weapons_of(b: Dictionary) -> Array:
+## Every place for a weapon on this robot, filled or not.
+static func weapon_places(b: Dictionary) -> Array:
 	var out := []
-	for w in [b.armes.corps, b.armes.tete] + b.armes.bras:
-		if w != "":
-			out.append(w)
+	if b.corps == "":
+		return out
+	for i in int(CORPS[b.corps].armes):
+		out.append("torse_%d" % i)
+	if b.tete != "":
+		out.append("arme_tete")
+	for i in 2:
+		if b.bras[i] != "":
+			for k in int(BRAS[b.bras[i]].armes):
+				out.append("main_%d_%d" % [i, k])
 	return out
 
 
-## Why a build breaks the rules, or "" when it is fine.
-static func error(b: Dictionary) -> String:
-	if not (b.bas in CORPS[b.corps].bas):
-		return "Ce bas ne va pas sous ce corps."
-	if points_used(b) > int(CORPS[b.corps].points):
-		return "Pas assez de points de fixation pour ces bras."
-	if b.armes.bras.size() != b.bras.size():
-		return "Une arme par bras."
-	if not weapon_fits(b.armes.corps, "corps") or not weapon_fits(b.armes.tete, "tete"):
-		return "Cette arme est trop forte pour cet endroit."
-	for i in b.bras.size():
-		if not weapon_fits(b.armes.bras[i], b.bras[i]):
-			return "Cette arme demande un grand bras."
-	if weapons_of(b).is_empty():
-		return "Il faut au moins une arme."
+## What is at a place: a part or a weapon, "" when empty.
+static func at(b: Dictionary, place: String) -> String:
+	var n := place.split("_")
+	match n[0]:
+		"bas", "corps", "tete":
+			return b[place]
+		"bras":
+			return b.bras[int(n[1])]
+		"torse":
+			return b.armes.torse[int(n[1])]
+		"arme":
+			return b.armes.tete
+	return b.armes.bras[int(n[1])][int(n[2])]
+
+
+## Puts something at a place without checking the rules, and keeps the lists of places the right length.
+static func put(b: Dictionary, place: String, what: String) -> void:
+	var n := place.split("_")
+	match n[0]:
+		"bas", "corps", "tete":
+			b[place] = what
+		"bras":
+			b.bras[int(n[1])] = what
+		"torse":
+			b.armes.torse[int(n[1])] = what
+		"arme":
+			b.armes.tete = what
+		"main":
+			b.armes.bras[int(n[1])][int(n[2])] = what
+	_tidy(b)
+
+
+static func _tidy(b: Dictionary) -> void:
+	if b.bas == "":
+		b.corps = ""
+	if b.corps == "":
+		b.tete = ""
+		b.bras = ["", ""]
+	if b.tete == "":
+		b.armes.tete = ""
+	for i in 2:
+		if b.corps != "" and b.bras[i] != "" and int(BRAS[b.bras[i]].taille) > int(CORPS[b.corps].bras):
+			b.bras[i] = ""
+		_fit(b.armes.bras[i], 0 if b.bras[i] == "" else int(BRAS[b.bras[i]].armes))
+	_fit(b.armes.torse, 0 if b.corps == "" else int(CORPS[b.corps].armes))
+
+
+static func _fit(a: Array, n: int) -> void:
+	while a.size() < n:
+		a.append("")
+	a.resize(n)
+
+
+## Where a part of the stock can go now. key: "bas_roues", "arme_scie"... Empty when nowhere: see why_not().
+static func places_for(b: Dictionary, key: String) -> Array:
+	var kind := key.get_slice("_", 0)
+	if kind == "arme":
+		return weapon_places(b)
+	if why_not(b, key) != "":
+		return []
+	return ["bras_0", "bras_1"] if kind == "bras" else [kind]
+
+
+static func why_not(b: Dictionary, key: String) -> String:
+	var name_ := key.get_slice("_", 1)
+	match key.get_slice("_", 0):
+		"bas":
+			if b.corps != "" and not name_ in CORPS[b.corps].bas:
+				return "Le %s ne va pas sur %s." % [CORPS[b.corps].nom.to_lower(), BAS[name_].nom.to_lower()]
+		"corps":
+			if b.bas == "":
+				return "Pose d’abord des pattes, des roues ou des jambes."
+			if not b.bas in CORPS[name_].bas:
+				return "Le %s ne va pas sur %s." % [CORPS[name_].nom.to_lower(), BAS[b.bas].nom.to_lower()]
+		"tete":
+			if b.corps == "":
+				return "Pose d’abord un corps."
+		"bras":
+			if b.corps == "":
+				return "Pose d’abord un corps."
+			if int(BRAS[name_].taille) > int(CORPS[b.corps].bras):
+				return "Ce bras est trop gros pour le %s." % CORPS[b.corps].nom.to_lower()
+		"arme":
+			if b.corps == "":
+				return "Pose d’abord un corps."
 	return ""
 
 
-## Changes the body and drops whatever no longer fits. Returns what was changed, in words.
-static func set_body(b: Dictionary, corps: String, bas := "roues") -> String:
-	var notes := []
-	b.corps = corps
-	if not (b.bas in CORPS[corps].bas):
-		b.bas = bas
-		notes.append("bas remplacé par %s" % BAS[bas].nom.to_lower())
-	var before: int = b.bras.size()
-	while points_used(b) > int(CORPS[corps].points):
-		b.bras.pop_back()
-		b.armes.bras.pop_back()
-	if b.bras.size() < before:
-		notes.append("bras en trop retirés")
-	return ", ".join(notes)
+## Middle of a place, from the robot's centre on the ground, before it turns.
+static func spot(b: Dictionary, place: String) -> Vector3:
+	var h := base_height(b)
+	var n := place.split("_")
+	var tall: float = CORPS[b.corps].hauteur if b.corps != "" else 1.2
+	match n[0]:
+		"bas":
+			return Vector3(0, h * 0.45, 0)
+		"corps":
+			return Vector3(0, h + tall * 0.55, 0)
+		"tete":
+			return Vector3(0, h + tall + 0.5, 0)
+		"bras":
+			return Vector3(0, h, 0) + shoulder(b, int(n[1])) + Vector3((-0.3 if n[1] == "0" else 0.3), -0.4, 0.2)
+	return Vector3(0, h, 0) + port(b, place)
 
 
-static func add_arm(b: Dictionary, type: String, weapon := "fusil") -> bool:
-	if points_used(b) + int(BRAS[type].points) > int(CORPS[b.corps].points):
-		return false
-	b.bras.append(type)
-	b.armes.bras.append(weapon)
-	return true
+static func base_height(b: Dictionary) -> float:
+	return BAS[b.bas].hauteur if b.bas != "" else 0.6
 
 
-static func remove_arm(b: Dictionary, i: int) -> void:
-	b.bras.remove_at(i)
-	b.armes.bras.remove_at(i)
+static func shoulder(b: Dictionary, i: int) -> Vector3:
+	var p: Vector3 = PartData.PORTS["epaule_" + b.corps]
+	return p * Vector3(-1 if i == 0 else 1, 1, 1)
+
+
+## The weapon socket of a place, from the centre of the underside of the body.
+static func port(b: Dictionary, place: String) -> Vector3:
+	var n := place.split("_")
+	match n[0]:
+		"torse":
+			return PartData.PORTS["torse_%s_%s" % [b.corps, n[1]]]
+		"arme":
+			return PartData.PORTS["cou_" + b.corps] + PartData.PORTS["support_tete_" + b.tete]
+	return shoulder(b, int(n[1])) + arm_port(b, int(n[1]), int(n[2]))
+
+
+## The same from the shoulder.
+static func arm_port(b: Dictionary, i: int, k: int) -> Vector3:
+	var p: Vector3 = PartData.PORTS["bras_%s_%d" % [b.bras[i], k]]
+	return p * Vector3(-1 if i == 0 else 1, 1, 1)
+
+
+## The weapons mounted, without the fists.
+static func weapons_of(b: Dictionary) -> Array:
+	return weapon_places(b).map(func(p): return at(b, p)).filter(func(w): return w != "")
+
+
+## Why this robot cannot fight yet, or "" when it can.
+static func error(b: Dictionary) -> String:
+	for p in ["bas", "corps", "tete"]:
+		if b[p] == "":
+			return {"bas": "Commence par des pattes ou des roues.", "corps": "Il manque un corps.", "tete": "Il manque une tête."}[p]
+	if not b.bas in CORPS[b.corps].bas:
+		return "Ce bas ne va pas sous ce corps."
+	for i in 2:
+		if b.bras[i] != "" and int(BRAS[b.bras[i]].taille) > int(CORPS[b.corps].bras):
+			return "Ce bras est trop gros pour ce corps."
+		if b.armes.bras[i].size() != (0 if b.bras[i] == "" else int(BRAS[b.bras[i]].armes)):
+			return "Trop d’armes sur ce bras."
+	if b.armes.torse.size() != int(CORPS[b.corps].armes):
+		return "Trop d’armes sur ce torse."
+	if weapons_of(b).is_empty() and b.bras == ["", ""]:
+		return "Il faut au moins un bras ou une arme."
+	return ""
 
 
 static func weight(b: Dictionary) -> float:
-	var p: float = CORPS[b.corps].poids + TETES[b.tete].poids
+	var p := 0.0
+	if b.corps != "":
+		p += CORPS[b.corps].poids
+	if b.tete != "":
+		p += TETES[b.tete].poids
 	for a in b.bras:
-		p += BRAS[a].poids
+		if a != "":
+			p += BRAS[a].poids
 	for w in weapons_of(b):
 		p += ARMES[w].poids
 	return p
@@ -162,14 +289,21 @@ static func speed_factor(load_: float, limit: float) -> float:
 
 ## Life of a robot: one number for all of its parts.
 static func solidity(b: Dictionary) -> float:
-	var n: float = CORPS[b.corps].pv + TETES[b.tete].pv + BAS[b.bas].pv * BAS[b.bas].nombre
+	var n := 0.0
+	if b.bas != "":
+		n += BAS[b.bas].pv * BAS[b.bas].nombre
+	if b.corps != "":
+		n += CORPS[b.corps].pv
+	if b.tete != "":
+		n += TETES[b.tete].pv
 	for a in b.bras:
-		n += BRAS[a].pv
+		if a != "":
+			n += BRAS[a].pv
 	return roundf(n * LIFE)
 
 
 static func speed(b: Dictionary) -> float:
-	return BAS[b.bas].vitesse * speed_factor(weight(b), BAS[b.bas].charge)
+	return 0.0 if b.bas == "" else BAS[b.bas].vitesse * speed_factor(weight(b), BAS[b.bas].charge)
 
 
 ## How fast the weapons fire: they share the robot's power, so each one beyond two slows them all a little.
@@ -182,54 +316,38 @@ static func sharing(b: Dictionary) -> float:
 	return 1.0 / (1.0 + 0.2 * maxi(0, weapons_of(b).size() - 2))
 
 
-## Which arm model goes on which side, big arms first: "g" (left of the model), "d" or "h" (over the back).
-static func arm_sides(b: Dictionary) -> Array:
-	var order := range(b.bras.size())
-	order.sort_custom(func(i, j):
-		var pi: int = BRAS[b.bras[i]].points
-		var pj: int = BRAS[b.bras[j]].points
-		return pi > pj or (pi == pj and i < j))
-	var out := []
-	out.resize(b.bras.size())
-	for n in order.size():
-		out[order[n]] = ["g", "d", "h"][n]
-	return out
+## torse: weapons of the torso; armes: weapons of each arm, [[left], [right]].
+static func make(corps: String, bas: String, tete: String, bras := ["", ""], torse := [], armes := [[], []], sur_tete := "") -> Dictionary:
+	var b := {"corps": corps, "bas": bas, "tete": tete, "bras": bras.duplicate(),
+		"armes": {"torse": torse.duplicate(), "tete": sur_tete, "bras": armes.duplicate(true)}}
+	_tidy(b)
+	return b
 
 
-## Where the weapon of an arm sits, from the centre of the top of the body.
-static func arm_model(b: Dictionary, i: int) -> String:
-	return "bras_%s_%s_%s" % [b.corps, b.bras[i], arm_sides(b)[i]]
+static func empty() -> Dictionary:
+	return make("", "", "")
 
 
-static func body_mount(b: Dictionary) -> String:
-	var w: String = b.armes.corps
-	return "" if w == "" else ("support_haut_" if int(ARMES[w].force) >= 4 else "support_avant_") + b.corps
-
-
-static func make(corps: String, bas: String, tete: String, bras: Array, armes: Array, sur_corps := "", sur_tete := "") -> Dictionary:
-	return {"corps": corps, "bas": bas, "tete": tete, "bras": bras.duplicate(),
-		"armes": {"corps": sur_corps, "tete": sur_tete, "bras": armes.duplicate()}}
-
-
+## What the materials of the start are for: the simplest robot that can fight.
 static func starter() -> Dictionary:
-	return make("compact", "pattes", "antenne", ["petit", "petit"], ["fusil", "fusil"])
+	return make("petit", "pattes", "antenne", ["petit", "petit"], ["fusil", "fusil"])
 
 
 ## The computer's robots, from easiest to hardest. niveau goes from 0 (slow to react) to 1.
 static func opponents() -> Array:
 	return [
-		{"nom": "Boulon", "niveau": 0.0, "robot": make("compact", "roues", "antenne", ["petit"], ["fusil"])},
-		{"nom": "Cisaille", "niveau": 0.15, "robot": make("compact", "pattes", "antenne", ["petit", "petit"], ["scie", "fusil"])},
-		{"nom": "Étincelle", "niveau": 0.25, "robot": make("compact", "pattes", "antenne", ["petit", "petit"], ["taser", "pistolet"], "pistolet")},
-		{"nom": "Braise", "niveau": 0.35, "robot": make("compact", "roues", "casque", ["moyen"], ["flammes"], "", "fusil")},
-		{"nom": "Mandibule", "niveau": 0.45, "robot": make("compact", "pattes", "casque", ["petit", "petit"], ["scie", "flammes"], "scie")},
-		{"nom": "Artificier", "niveau": 0.5, "robot": make("compact", "roues", "casque", ["grand"], ["roquettes"], "", "fusil")},
-		{"nom": "Rivet", "niveau": 0.6, "robot": make("compact", "roues", "casque", ["petit", "petit"], ["boulons", "boulons"])},
-		{"nom": "Mistral", "niveau": 0.7, "robot": make("large", "roues", "antenne", ["petit", "petit", "petit"], ["fusil", "minigun", "fusil"], "fusil")},
-		{"nom": "Enclume", "niveau": 0.75, "robot": make("compact", "roues", "casque", ["grand"], ["pilon"], "canon", "taser")},
-		{"nom": "Goliath", "niveau": 0.85, "robot": make("large", "jambes", "casque", ["grand", "petit"], ["roquettes", "flammes"], "roquettes", "fusil")},
-		{"nom": "Titan", "niveau": 0.95, "robot": make("large", "jambes", "casque", ["moyen", "moyen"], ["minigun", "minigun"], "canon", "fusil")},
-		{"nom": "Zénith", "niveau": 1.0, "robot": make("large", "jambes", "casque", ["grand", "petit"], ["mega", "minigun"], "rail", "pistolet")},
+		{"nom": "Boulon", "niveau": 0.0, "robot": make("petit", "roues", "antenne", ["petit", "petit"], ["pistolet"])},
+		{"nom": "Cisaille", "niveau": 0.15, "robot": make("petit", "pattes", "antenne", ["petit", "petit"], ["scie", "fusil"])},
+		{"nom": "Étincelle", "niveau": 0.25, "robot": make("petit", "pattes", "antenne", ["petit", "petit"], ["taser", "pistolet"], [[], []], "pistolet")},
+		{"nom": "Braise", "niveau": 0.35, "robot": make("moyen", "roues", "casque", ["moyen", "petit"], ["flammes", "fusil"], [["fusil"], []])},
+		{"nom": "Mandibule", "niveau": 0.45, "robot": make("moyen", "pattes", "casque", ["moyen", "moyen"], ["scie"], [["scie"], ["mitraillette"]])},
+		{"nom": "Artificier", "niveau": 0.5, "robot": make("moyen", "roues", "casque", ["moyen", "moyen"], ["", "", "roquettes"], [["fusil"], ["fusil"]])},
+		{"nom": "Rivet", "niveau": 0.6, "robot": make("moyen", "roues", "casque", ["moyen", "moyen"], ["mitraillette", "pilon"], [["mitraillette"], ["pistolet"]])},
+		{"nom": "Mistral", "niveau": 0.7, "robot": make("moyen", "jambes", "antenne", ["moyen", "moyen"], ["", "", "minigun"], [["minigun"], ["fusil"]], "fusil")},
+		{"nom": "Enclume", "niveau": 0.75, "robot": make("grand", "roues", "casque", ["grand", "moyen"], ["", "", "canon"], [["pilon", ""], ["taser"]])},
+		{"nom": "Goliath", "niveau": 0.85, "robot": make("grand", "jambes", "casque", ["grand", "grand"], ["flammes", "", "rail"], [["mitraillette", ""], ["fusil", ""]])},
+		{"nom": "Titan", "niveau": 0.95, "robot": make("grand", "jambes", "casque", ["grand", "grand"], ["", "", "mega"], [["mitraillette", ""], ["minigun", ""]])},
+		{"nom": "Zénith", "niveau": 1.0, "robot": make("grand", "jambes", "casque", ["grand", "grand"], ["", "", "mega", "rail"], [["pistolet", ""], ["minigun", ""]])},
 	]
 
 
@@ -243,9 +361,12 @@ static func teams(i: int) -> Dictionary:
 		for n in (5 if t == "foes" else 4):
 			var k := i - n * 2 - (1 if t == "allies" else 0)
 			if k >= 0:
+				# team mates are a little slower than when they are opponents: the player has to make the difference
+				if t == "allies":
+					all[k].niveau = maxf(0.2, all[k].niveau - 0.15)
 				out[t].append(all[k])
 			else:
-				out[t].append({"nom": spares[t].pop_front(), "niveau": 0.0 if t == "foes" else 0.3, "robot": make("compact", "pattes", "antenne", ["petit"], ["fusil"])})
+				out[t].append({"nom": spares[t].pop_front(), "niveau": 0.0 if t == "foes" else 0.3, "robot": make("petit", "pattes", "antenne", ["petit", "petit"], ["fusil"])})
 	return out
 
 

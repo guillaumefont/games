@@ -1,6 +1,6 @@
 extends SceneTree
 ## Pictures of the parts for the workshop cards, and the app icons. Needs a display:
-##   xvfb-run -a godot --path . --rendering-method gl_compatibility --script tools/thumbs.gd
+##   xvfb-run -a godot --path . --rendering-method gl_compatibility --fixed-fps 60 --script tools/thumbs.gd
 
 func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute("res://icons/pieces")
@@ -28,26 +28,27 @@ func _initialize() -> void:
 	var cam := Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 	vp.add_child(cam)
-	var shots := {"corps_compact": ["corps_compact"], "corps_large": ["corps_large"], "tete_casque": ["tete_casque"], "tete_antenne": ["tete_antenne"],
-		"bras_petit": ["bras_large_petit_g"], "bras_moyen": ["bras_large_moyen_g"], "bras_grand": ["bras_large_grand_g"],
+	var shots := {"corps_petit": ["corps_petit"], "corps_moyen": ["corps_moyen"], "corps_grand": ["corps_grand"],
+		"tete_casque": ["tete_casque"], "tete_antenne": ["tete_antenne"], "bras_petit": ["bras_petit_d", "avant_petit_d"],
+		"bras_moyen": ["bras_moyen_d", "avant_moyen_d"], "bras_grand": ["bras_grand_d", "avant_grand_d"],
 		"arme_fusil": ["fusil"], "arme_scie": ["scie", "lame"], "arme_flammes": ["flammes"], "arme_roquettes": ["roquettes"],
 		"arme_pistolet": ["pistolet"], "arme_taser": ["taser"], "arme_pilon": ["pilon", "pilon_tete"], "arme_minigun": ["minigun", "minigun_canons"],
-		"arme_boulons": ["boulons"], "arme_canon": ["canon"], "arme_rail": ["rail"], "arme_mega": ["mega"]}
+		"arme_mitraillette": ["mitraillette"], "arme_canon": ["canon"], "arme_rail": ["rail"], "arme_mega": ["mega"]}
 	for k in shots:
 		var n := Node3D.new()
 		vp.add_child(n)
 		for m in shots[k]:
 			RobotView.piece(m, n, {"lame": Vector3(0, 0.32, 0.62), "minigun_canons": Vector3(0, 0.38, 0)}.get(m, Vector3.ZERO))
 		n.rotation.y = -0.95 if k.begins_with("arme") else 0.5
-		await snap(vp, cam, n, "res://icons/pieces/%s.png" % k, 256, 1.04)
+		await snap(vp, cam, n, "res://icons/pieces/%s.png" % k, 256, 1.04 if k.begins_with("arme") or k.begins_with("tete") else {"petit": 1.5, "moyen": 1.25}.get(k.get_slice("_", 1), 1.04))
 	for b in Parts.BAS:
 		var v := RobotView.new()
 		vp.add_child(v)
-		v.setup(Parts.make("compact", b, "antenne", [], []))
+		v.setup(Parts.make("grand" if b == "jambes" else "petit", b, "antenne"))
 		v.torso.free()
 		v.rotation.y = 0.5
 		await snap(vp, cam, v, "res://icons/pieces/bas_%s.png" % b, 256, 1.04)
-	var hero := Parts.make("compact", "pattes", "antenne", ["petit", "petit"], ["fusil", "scie"])
+	var hero := Parts.make("moyen", "pattes", "antenne", ["moyen", "moyen"], ["", ""], [["mitraillette"], ["scie"]])
 	for job in [["res://icons/fg.png", 432, 1.75], ["res://icons/solo.png", 512, 1.12]]:
 		var v := RobotView.new()
 		vp.add_child(v)

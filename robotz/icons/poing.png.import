@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cec051uxk2i46"
-path="res://.godot/imported/corps_large.png-e04ed38b281f09e09068b42d194705dd.ctex"
+uid="uid://6rymq3abq7tx"
+path="res://.godot/imported/poing.png-e559e52d0585741bd6e61bb6a1e96830.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://icons/pieces/corps_large.png"
-dest_files=["res://.godot/imported/corps_large.png-e04ed38b281f09e09068b42d194705dd.ctex"]
+source_file="res://icons/poing.png"
+dest_files=["res://.godot/imported/poing.png-e559e52d0585741bd6e61bb6a1e96830.ctex"]
 
 [params]
 

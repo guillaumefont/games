@@ -9,7 +9,7 @@ const KNEE := Vector3(0.9, -1.08, 0.1)
 
 ## How far a weapon jumps back when it fires, and how fast it returns.
 const KICK := {"fusil": [0.14, 7.0], "pistolet": [0.12, 6.0], "taser": [0.05, 5.0], "scie": [0.0, 5.0], "pilon": [0.0, 2.6],
-	"flammes": [0.0, 5.0], "minigun": [0.06, 14.0], "boulons": [0.3, 4.0], "roquettes": [0.2, 4.0], "canon": [0.45, 2.6],
+	"flammes": [0.0, 5.0], "minigun": [0.06, 14.0], "mitraillette": [0.07, 12.0], "roquettes": [0.2, 4.0], "canon": [0.45, 2.6],
 	"rail": [0.4, 1.8], "mega": [0.1, 2.0]}
 
 static var _meshes := {}
@@ -24,6 +24,7 @@ var weapons := []        # same order as Sim.Robot.weapons: {"node", "type", "bl
 var bottom: Node3D
 var torso: Node3D
 var _legs := []
+var _arms := [null, null]       # the forearms, they shoot forward to punch
 var _phase := 0.0
 var _height := 1.0
 var _hit := 0.0
@@ -31,7 +32,6 @@ var skin: StandardMaterial3D    # one for the whole robot
 var own_paint := false          # workshop: one for each part, so that one can blink
 var _last := Vector3.ZERO
 var armour := Color.WHITE  # tint of the painted plates
-var blink := -1          # part shown blinking in the workshop
 
 
 static func mesh(id: String) -> Mesh:
@@ -67,6 +67,7 @@ static func piece(id: String, parent: Node3D, at := Vector3.ZERO, p: StandardMat
 	var n := MeshInstance3D.new()
 	n.mesh = mesh(id)
 	n.position = at
+	n.set_meta("id", id)
 	for i in n.mesh.get_surface_count():
 		var name_ := n.mesh.surface_get_material(i).resource_name
 		n.set_surface_override_material(i, _glow if name_ == "glow" else _metal if name_ == "metal" else (p if p else _plain))
@@ -87,30 +88,64 @@ func setup(b: Dictionary) -> void:
 	torso = Node3D.new()
 	add_child(bottom)
 	add_child(torso)
-	_height = Parts.BAS[b.bas].hauteur
+	_height = Parts.base_height(b)
 	bottom.position.y = _height
 	torso.position.y = _height
-	var h: float = Parts.CORPS[b.corps].hauteur
-	var body := _part()
+	_arms = [null, null]
+	if b.corps != "":
+		_make_top(b)
+	if b.bas != "":
+		_make_bottom(b)
+	if not own_paint:
+		# ten robots in a fight: what hides under the body or against it does without a shadow, phones draw much less
+		for n in find_children("*", "MeshInstance3D", true, false):
+			if String(n.get_meta("id", "")).get_slice("_", 0) in ["avant", "roue", "base", "support", "tibia"]:
+				n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func _make_top(b: Dictionary) -> void:
+	var body := _part("corps")
 	body.nodes.append(piece("corps_" + b.corps, torso, Vector3.ZERO, body.paint))
-	var head := _part()
-	var deck := Vector3(0, h + 0.03, 0)
-	head.nodes.append(piece("tete_" + b.tete, torso, deck, head.paint))
-	for i in b.bras.size():
-		var p := _part()
-		var model := Parts.arm_model(b, i)
-		var n := piece(model, torso, deck, p.paint)
-		p.nodes.append(n)
-		_weapon(b.armes.bras[i], n, PartData.PORTS[model])
-	var mount := Parts.body_mount(b)
-	if mount != "":
-		_weapon(b.armes.corps, piece(mount, body.nodes[0], Vector3.ZERO, body.paint), PartData.PORTS[mount])
-	if b.armes.tete != "":
-		var m: String = "support_tete_" + b.tete
-		_weapon(b.armes.tete, piece(m, head.nodes[0], Vector3.ZERO, head.paint), PartData.PORTS[m])
-	piece("base_" + b.bas, bottom)
+	var head: Dictionary
+	if b.tete != "":
+		head = _part("tete")
+		head.nodes.append(piece("tete_" + b.tete, torso, PartData.PORTS["cou_" + b.corps], head.paint))
+	for i in 2:
+		if b.bras[i] == "":
+			continue
+		var p := _part("bras_%d" % i)
+		var side: String = "_g" if i == 0 else "_d"
+		var arm := piece("bras_" + b.bras[i] + side, torso, Parts.shoulder(b, i), p.paint)
+		_arms[i] = piece("avant_" + b.bras[i] + side, arm, Vector3.ZERO, p.paint)
+		p.nodes.append(arm)
+	# the same order as in the fight: the weapons, then the fists
+	for place: String in Parts.weapon_places(b):
+		var w := Parts.at(b, place)
+		if w == "":
+			continue
+		var n: PackedStringArray = place.split("_")
+		if n[0] == "torse":
+			_weapon(w, body.nodes[0], Parts.port(b, place))
+		elif n[0] == "arme":
+			var m: String = "support_tete_" + b.tete
+			_weapon(w, piece(m, head.nodes[0], Vector3.ZERO, head.paint), PartData.PORTS[m])
+		else:
+			# the first weapon of a big arm sits on the shoulder, the others on the forearm
+			var i := int(n[1])
+			var on: Node3D = _arms[i].get_parent() if b.bras[i] == "grand" and n[2] == "0" else _arms[i]
+			_weapon(w, on, Parts.arm_port(b, i, int(n[2])))
+		weapons[-1].place = place
+	for i in 2:
+		if b.bras[i] != "":
+			weapons.append({"node": _arms[i], "type": "poing_" + b.bras[i], "kick": 0.0})
+
+
+func _make_bottom(b: Dictionary) -> void:
+	var base := piece("base_" + b.bas, bottom)
 	for i in int(Parts.BAS[b.bas].nombre):
-		var p := _part()
+		var p := _part("bas")
+		if i == 0 and own_paint:
+			p.nodes.append(base)
 		match b.bas:
 			"jambes":
 				var s := "d" if i == 0 else "g"
@@ -134,8 +169,8 @@ func setup(b: Dictionary) -> void:
 				_legs.append({"node": leg, "pivot": pivot, "a": a, "rest": leg.position, "part": p})
 
 
-func _part() -> Dictionary:
-	var p := {"nodes": [], "paint": paint() if own_paint else skin, "gone": false}
+func _part(place: String) -> Dictionary:
+	var p := {"place": place, "nodes": [], "paint": paint() if own_paint else skin, "gone": false}
 	parts.append(p)
 	return p
 
@@ -161,6 +196,9 @@ func _weapon(type: String, parent: Node3D, at: Vector3) -> void:
 		w.fx = _flames()
 		w.fx.position = Vector3(0, 0.3, 1.0)
 		pivot.add_child(w.fx)
+	# weapons are many and small: without their shadows a fight of ten robots draws a third less
+	for n in pivot.find_children("*", "MeshInstance3D", true, false):
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	weapons.append(w)
 
 
@@ -240,6 +278,11 @@ func follow(r: Sim.Robot, sim: Sim, dt: float) -> void:
 	for i in weapons.size():
 		var w: Dictionary = weapons[i]
 		var s := r.weapons[i]
+		if Parts.is_fist(w.type):
+			# out in a flash, back slowly
+			w.kick = maxf(0.0, w.kick - dt * 3.2)
+			w.node.position.z = 0.95 * w.kick * w.kick
+			continue
 		var on: bool = s.firing and not r.beaten
 		var aim := Basis.IDENTITY
 		if s.foe >= 0 and r.fire and not r.beaten:
@@ -332,6 +375,18 @@ func kick(w: int) -> void:
 	weapons[w].kick = 1.0
 
 
+## The parts at a place of the build: what drops in, or what the finger lifts.
+func parts_at(place: String) -> Array:
+	return range(parts.size()).filter(func(i): return parts[i].place == place)
+
+
+func weapon_at(place: String) -> Node3D:
+	for w in weapons:
+		if w.get("place", "") == place:
+			return w.node
+	return null
+
+
 func hit() -> void:
 	if _hit <= -0.0:
 		_hit = 0.07
@@ -350,17 +405,20 @@ func detach(i: int, to: Node3D) -> Array:
 	return p.nodes
 
 
-## Workshop: blinks one part, and drops a new part in from above.
-func _process(_dt: float) -> void:
-	if blink >= 0 and blink < parts.size():
-		var k := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.008)
-		parts[blink].paint.albedo_color = Color.WHITE.lerp(Color(1.0, 0.35, 0.1), k)
+## Workshop: a new part drops in from above, a weapon pops up.
+func drop_in(place: String) -> void:
+	var gun := weapon_at(place)
+	if gun:
+		gun.scale = Vector3.ONE * 0.3
+		create_tween().tween_property(gun, "scale", Vector3.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	for i in parts_at(place):
+		_fall(i, 0.0)
 
 
-func drop_in(i: int, delay := 0.0) -> void:
+func _fall(i: int, delay: float) -> void:
 	for n in parts[i].nodes:
 		var y: float = n.position.y
-		n.position.y = y + 2.2
+		n.position.y = y + 1.6
 		n.visible = false
 		var t := create_tween()
 		t.tween_interval(delay + 0.001)

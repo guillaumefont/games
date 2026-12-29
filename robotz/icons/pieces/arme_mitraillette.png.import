@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://fd3gcbkgvdyo"
-path="res://.godot/imported/arme_boulons.png-2ceb6ecc7c5ab7c9374fbe456124cf03.ctex"
+uid="uid://cky56x8jn2ps8"
+path="res://.godot/imported/arme_mitraillette.png-334429e6014b5f20306b2ef98c7b4dc8.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://icons/pieces/arme_boulons.png"
-dest_files=["res://.godot/imported/arme_boulons.png-2ceb6ecc7c5ab7c9374fbe456124cf03.ctex"]
+source_file="res://icons/pieces/arme_mitraillette.png"
+dest_files=["res://.godot/imported/arme_mitraillette.png-334429e6014b5f20306b2ef98c7b4dc8.ctex"]
 
 [params]
 

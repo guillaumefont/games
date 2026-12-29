@@ -2,7 +2,7 @@ class_name Sfx
 extends Node
 ## Plays the short sounds, and the loops while a weapon works.
 
-const NAMES := ["fusil", "pistolet", "taser", "pilon", "boulons", "roquettes", "canon", "rail", "rayon", "explosion", "touche", "casse",
+const NAMES := ["fusil", "pistolet", "taser", "pilon", "mitraillette", "poing", "vent", "roquettes", "canon", "rail", "rayon", "explosion", "touche", "casse",
 	"chute", "clic", "pose", "construit", "non", "bip", "depart", "gagne", "perdu", "clameur"]
 const LOOPS := {"scie": -14.0, "flammes": -14.0, "minigun": -12.0, "mega": -13.0, "foule": -20.0}
 static var muted := false

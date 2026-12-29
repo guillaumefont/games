@@ -1,7 +1,7 @@
 class_name Hud
 extends Control
 ## Fight screen. Left thumb: joystick to move. Right thumb: joystick to aim, and around it the
-## buttons that fire: TIRER for every weapon, and one for each kind of weapon. Nothing ever fires by itself.
+## buttons that fire: TIRER for every weapon, one for each kind of weapon, and a fist to punch. Nothing ever fires by itself.
 ## Sliding the thumb from a fire button aims too, and the last aim holds for a moment, so one thumb is enough.
 
 signal quit
@@ -10,7 +10,9 @@ signal said(sound: String)
 const STICK_R := 92.0
 const ALL_R := 57.0        # the button that fires everything
 const HOLD := 2.5          # seconds the aim holds after the thumb leaves
+const FIST_ICON := preload("res://icons/poing.png")
 const BTN_R := 41.0
+const FIST := -2           # its button, apart from TIRER
 
 var sim: Sim
 var move := Vector2.ZERO
@@ -28,7 +30,9 @@ var _knob := Vector2.ZERO
 var _aim_home := Vector2.ZERO
 var _aim_knob := Vector2.ZERO
 var _groups := []                # one for each button: {"type", "of": indices of the robot's weapons}
-var _pressed := {}               # finger -> {"b": button, -1 for all, "from", "at"}
+var _guns := 0                   # one bit for each weapon
+var _fists := 0                  # and for each fist
+var _pressed := {}               # finger -> {"b": button, -1 for TIRER, "from", "at"}
 var _held := 0.0
 var _icons := {}
 var _seen := {}                  # robot -> shown life, eased towards the real one
@@ -80,8 +84,14 @@ func start(s: Sim, who: Array, first: bool) -> void:
 	help = first
 	_seen = {}
 	_groups.clear()
+	_guns = 0
+	_fists = 0
 	for i in s.robots[0].weapons.size():
 		var type := s.robots[0].weapons[i].type
+		if Parts.is_fist(type):
+			_fists |= 1 << i
+			continue
+		_guns |= 1 << i
 		var known := _groups.filter(func(g): return g.type == type)
 		if known.is_empty():
 			_groups.append({"type": type, "of": [i]})
@@ -140,6 +150,8 @@ func _aim_rest() -> Vector2:
 ## Centre of a fire button: -1 is TIRER, then the weapons on a ring around the aim stick and on a second one.
 func button_at(i: int) -> Vector2:
 	var c := _aim_rest()
+	if i == FIST:
+		return c + Vector2(-322, 92)
 	if i < 0:
 		return c + Vector2(-212, 62)
 	if i < 4:
@@ -148,14 +160,14 @@ func button_at(i: int) -> Vector2:
 
 
 func _down(i: int) -> bool:
-	return _pressed.values().any(func(q): return q.b == i) or Input.is_physical_key_pressed(KEY_SPACE if i < 0 else KEY_1 + i)
+	return _pressed.values().any(func(q): return q.b == i) or Input.is_physical_key_pressed(KEY_F if i == FIST else KEY_SPACE if i < 0 else KEY_1 + i)
 
 
 ## One bit for each weapon that fires now.
 func chosen() -> int:
-	if _down(-1):
-		return -1
-	var bits := 0
+	var bits := _guns if _down(-1) else 0
+	if _down(FIST):
+		bits |= _fists
 	for i in _groups.size():
 		if _down(i):
 			for w in _groups[i].of:
@@ -165,7 +177,9 @@ func chosen() -> int:
 
 ## A touch on the right half: a fire button, or else the aim stick.
 func _press_right(at: Vector2, index: int) -> void:
-	for i in range(-1, _groups.size()):
+	for i in range(FIST, _groups.size()):
+		if i == FIST and _fists == 0 or i == -1 and _guns == 0:
+			continue
 		if at.distance_to(button_at(i)) < (ALL_R if i < 0 else BTN_R) + 7:
 			_pressed[index] = {"b": i, "from": at, "at": at}
 			return
@@ -311,25 +325,48 @@ func _draw() -> void:
 	for a in 4:
 		var q := Vector2.from_angle(a * PI / 2)
 		draw_line(k + q * 10, k + q * 23, Ui.ORANGE, 4, true)
+	if _fists:
+		_fist()
 	var all := button_at(-1)
 	var on := _down(-1)
-	draw_circle(all, ALL_R * (0.93 if on else 1.0), Color(Ui.ORANGE, 1.0 if on else 0.9), true, -1, true)
-	draw_circle(all, ALL_R * (0.93 if on else 1.0), Color.WHITE, false, 5 if on else 3, true)
-	_text(all + Vector2(-ALL_R, 9), "TIRER", 25, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, ALL_R * 2)
+	if _guns:
+		_all(all, on)
 	for i in _groups.size():
 		_button(i)
 	if help and sim.time < 15.0:
+		var low := Vector2(button_at(FIST).x - 170, size.y - 26)
 		_tip(Vector2(_stick_rest().x, size.y - 292), "Glisse pour bouger")
 		if sim.time < 5.0:
 			_tip(c + Vector2(0, 142), "Glisse ici pour viser")
-		elif sim.time < 10.0:
-			_tip(all + Vector2(-150, -70), "Tire avec toutes tes armes")
-		else:
+		elif sim.time < 9.0 and _guns:
+			_tip(low, "TIRER : toutes tes armes")
+		elif sim.time < 12.0 and _guns:
 			_tip(button_at(0) + Vector2(-150, -56), "Tire avec une seule arme")
+		elif _fists:
+			_tip(low, "Poing : tape de près")
 	if _big_t > 0.0:
 		var a := minf(1.0, _big_t * 3.0)
 		draw_string_outline(Ui.bold(), Vector2(0, size.y * 0.42), _big, HORIZONTAL_ALIGNMENT_CENTER, size.x, 84, 18, Color(Ui.NAVY, a))
 		_text(Vector2(0, size.y * 0.42), _big, 84, Color(1, 1, 1, a), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+
+
+func _all(all: Vector2, on: bool) -> void:
+	draw_circle(all, ALL_R * (0.93 if on else 1.0), Color(Ui.ORANGE, 1.0 if on else 0.9), true, -1, true)
+	draw_circle(all, ALL_R * (0.93 if on else 1.0), Color.WHITE, false, 5 if on else 3, true)
+	_text(all + Vector2(-ALL_R, 9), "TIRER", 25, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, ALL_R * 2)
+
+
+## The fists: a smaller button, with an arc that fills until the next blow.
+func _fist() -> void:
+	var at := button_at(FIST)
+	draw_circle(at, BTN_R, Ui.ORANGE if _down(FIST) else Color(Ui.NAVY, 0.6), true, -1, true)
+	draw_texture_rect(FIST_ICON, Rect2(at - Vector2(26, 26), Vector2(52, 52)), false)
+	draw_circle(at, BTN_R, Color(Ui.SOFT, 0.35), false, 4, true)
+	var full := 0.0
+	for w in sim.robots[0].weapons:
+		if Parts.is_fist(w.type):
+			full = maxf(full, 1.0 - clampf(w.cd / float(Parts.spec(w.type).rythme), 0.0, 1.0))
+	draw_arc(at, BTN_R, -PI / 2, -PI / 2 + maxf(0.02, TAU * full), 40, Ui.CYAN if full >= 1.0 else Ui.WHITE, 5, true)
 
 
 func _edges(c: Color) -> void:

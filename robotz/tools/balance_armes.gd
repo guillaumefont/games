@@ -7,10 +7,10 @@ func _initialize() -> void:
 	var W := Parts.ARMES.keys()
 	var args := OS.get_cmdline_user_args()
 	var hosts := [
-		func(w): return Parts.make("compact", "roues", "casque", ["grand"], [w]),
-		func(w): return Parts.make("compact", "pattes", "casque", ["grand"], [w]),
-		func(w): return Parts.make("large", "jambes", "casque", ["grand", "petit"], [w, "fusil"], w),
-		func(w): return Parts.make("large", "roues", "antenne", ["grand", "petit"], [w, "fusil"])]
+		func(w): return Parts.make("petit", "roues", "casque", ["", ""], [w]),
+		func(w): return Parts.make("petit", "pattes", "casque", ["", ""], [w, w]),
+		func(w): return Parts.make("grand", "jambes", "casque", ["", ""], [w, "fusil", w]),
+		func(w): return Parts.make("moyen", "roues", "antenne", ["", ""], [w, "fusil"])]
 	for i in W.size():
 		for j in range(i + 1, W.size()):
 			for h in hosts.size():

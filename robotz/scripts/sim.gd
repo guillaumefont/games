@@ -111,12 +111,12 @@ func _robot(b: Dictionary, pos: Vector2, facing: float) -> Robot:
 	r.max_hp = Parts.solidity(b)
 	r.hp = r.max_hp
 	r.top = bas.hauteur + h + 0.9
-	for i in b.bras.size():
-		_weapon(r, b.armes.bras[i], PartData.PORTS[Parts.arm_model(b, i)] + Vector3(0, h + 0.03, 0))
-	if b.armes.corps != "":
-		_weapon(r, b.armes.corps, PartData.PORTS[Parts.body_mount(b)])
-	if b.armes.tete != "":
-		_weapon(r, b.armes.tete, PartData.PORTS["support_tete_" + b.tete] + Vector3(0, h + 0.03, 0))
+	for place in Parts.weapon_places(b):
+		if Parts.at(b, place) != "":
+			_weapon(r, Parts.at(b, place), Parts.port(b, place) + Vector3(0, 0.3, 0))
+	for i in 2:
+		if b.bras[i] != "":
+			_weapon(r, "poing_" + b.bras[i], Parts.shoulder(b, i) + Vector3(0, -0.6, 0.6))
 	return r
 
 
@@ -132,11 +132,9 @@ static func bottom_at(bas: String, i: int) -> Vector3:
 
 
 func _weapon(r: Robot, type: String, at: Vector3) -> void:
-	if type == "":
-		return
 	var w := Weapon.new()
 	w.type = type
-	w.at = at + Vector3(0, 0.3, 0)
+	w.at = at
 	w.cd = 0.15 * r.weapons.size()   # so the guns do not all fire on the same frame
 	r.weapons.append(w)
 
@@ -272,8 +270,8 @@ func _shoot(i: int) -> void:
 	r.brake = 1.0
 	for wi in r.weapons.size():
 		var w := r.weapons[wi]
-		var spec: Dictionary = Parts.ARMES[w.type]
-		w.cd = maxf(0.0, w.cd - DT * r.rate)
+		var spec: Dictionary = Parts.spec(w.type)
+		w.cd = maxf(0.0, w.cd - DT * (1.0 if Parts.is_fist(w.type) else r.rate))
 		w.firing = false
 		w.foe = -1
 		var fire := r.fire and bool(r.chosen >> wi & 1)
@@ -293,9 +291,16 @@ func _shoot(i: int) -> void:
 		match spec.genre:
 			"contact":
 				# the hammer waits for something to hit, the saw just turns
-				if not in_reach and spec.has("pousse"):
+				if not in_reach and (w.type == "pilon" or Parts.is_fist(w.type) and r.chosen == -1):
 					continue
 				w.cd += spec.rythme
+				if Parts.is_fist(w.type):
+					# one fist after the other
+					for o in r.weapons:
+						if o != w and Parts.is_fist(o.type):
+							o.cd = maxf(o.cd, float(spec.rythme) * 0.5)
+					if not in_reach:
+						events.append({"t": "poing", "robot": i, "w": wi})
 				if in_reach:
 					if spec.has("pousse"):
 						events.append({"t": "frappe", "robot": i, "arme": w.type, "w": wi, "pos": e.heart()})
@@ -323,13 +328,13 @@ func _shoot(i: int) -> void:
 				w.cd += spec.repos + spec.tenue
 				w.beam = spec.tenue
 				events.append({"t": "rayon", "robot": i, "arme": w.type, "w": wi, "pos": r.muzzle(w)})
-			"gerbe":
-				w.cd += spec.rythme
-				for n in 7:
-					_launch(i, w, wi, spec, (n - 3) * 0.085, [0.0, 0.05, -0.04][n % 3])
 			_:
 				w.cd += spec.rythme
-				_launch(i, w, wi, spec)
+				var side := 0.0
+				if spec.has("ecart"):
+					# always the same little pattern, there is no luck
+					side = float(spec.ecart) * [0.0, 1.0, -0.6, 0.5, -1.0][_next % 5]
+				_launch(i, w, wi, spec, side)
 		if spec.has("recul"):
 			r.push -= dir(r.torso) * float(spec.recul)
 
@@ -344,7 +349,7 @@ func _line(i: int, w: Weapon) -> Vector3:
 
 
 func _ahead(r: Robot, w: Weapon) -> Vector3:
-	var reach: float = Parts.ARMES[w.type].portee
+	var reach: float = Parts.spec(w.type).portee
 	return Vector3(sin(r.torso) * reach, minf(0.0, 1.6 - r.muzzle(w).y), cos(r.torso) * reach).normalized()
 
 
@@ -399,8 +404,8 @@ func _beam(i: int, w: Weapon, _wi: int, spec: Dictionary) -> void:
 		_hurt(on[0].id, spec.degats, w.type, i)
 
 
-## side and up turn the shot away from its target, for a spray.
-func _launch(i: int, w: Weapon, wi: int, spec: Dictionary, side := 0.0, up := 0.0) -> void:
+## side turns the shot away from its target (radians).
+func _launch(i: int, w: Weapon, wi: int, spec: Dictionary, side := 0.0) -> void:
 	var r := robots[i]
 	var s := Shot.new()
 	s.owner = i
@@ -417,12 +422,11 @@ func _launch(i: int, w: Weapon, wi: int, spec: Dictionary, side := 0.0, up := 0.
 		at += Vector3(e.vel.x, 0, e.vel.y) * lead
 		d = (at - s.pos).normalized()
 	if side != 0.0:
-		d = (d.rotated(Vector3.UP, side) + Vector3(0, up, 0)).normalized()
+		d = d.rotated(Vector3.UP, side)
 	s.vel = d * spec.vitesse
-	s.life = (float(spec.portee) + (5.0 if side == 0.0 and spec.genre != "gerbe" else 2.5)) / float(spec.vitesse)
+	s.life = (float(spec.portee) + (2.0 if spec.has("ecart") else 5.0)) / float(spec.vitesse)
 	shots.append(s)
-	if side == 0.0:
-		events.append({"t": "tir", "robot": i, "arme": w.type, "w": wi, "pos": s.pos, "dir": d})
+	events.append({"t": "tir", "robot": i, "arme": w.type, "w": wi, "pos": s.pos, "dir": d})
 
 
 func _fly() -> void:
@@ -447,7 +451,7 @@ func _fly() -> void:
 		if not stop:
 			kept.append(s)
 			continue
-		var spec: Dictionary = Parts.ARMES[s.type]
+		var spec: Dictionary = Parts.spec(s.type)
 		if e:
 			_hurt(e.id, spec.degats, s.type, s.owner)
 			if spec.has("pousse"):
