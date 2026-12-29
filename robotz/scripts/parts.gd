@@ -78,6 +78,14 @@ const ARMES := {
 	"mega": {"nom": "Méga-laser", "court": "Méga-laser", "info": "Rayon continu, ralentit celui qui tire", "force": 5, "poids": 9.0, "genre": "rayon",
 		"degats": 7.2, "rythme": 0.1, "portee": 15.0, "vitesse": 0.0, "tenue": 1.6, "repos": 2.4, "frein": 0.45},
 }
+## Decorations Guillaume chose on images (2026-12-29). They weigh nothing and change nothing in a fight. One of each on a robot.
+## `sur` is what has to be on the robot first.
+const DECOS := {
+	"epaulieres": {"nom": "Épaulières", "info": "Grosses plaques sur les épaules", "sur": "bras"},
+	"ailes": {"nom": "Ailes", "info": "Deux grandes ailes dans le dos", "sur": "corps"},
+	"cornes": {"nom": "Cornes", "info": "De chaque côté de la tête", "sur": "tete"},
+	"pointes": {"nom": "Pointes", "info": "Sur les bras, les poings, la tête et les roues", "sur": "corps"},
+}
 ## Weapons that only work close to the opponent.
 const PRES := ["contact", "cone", "arc"]
 
@@ -120,6 +128,8 @@ static func at(b: Dictionary, place: String) -> String:
 			return b.armes.torse[int(n[1])]
 		"arme":
 			return b.armes.tete
+		"deco":
+			return n[1] if n[1] in b.deco else ""
 	return b.armes.bras[int(n[1])][int(n[2])]
 
 
@@ -135,6 +145,10 @@ static func put(b: Dictionary, place: String, what: String) -> void:
 			b.armes.torse[int(n[1])] = what
 		"arme":
 			b.armes.tete = what
+		"deco":
+			b.deco.erase(n[1])
+			if what != "":
+				b.deco.append(what)
 		"main":
 			b.armes.bras[int(n[1])][int(n[2])] = what
 	_tidy(b)
@@ -152,7 +166,14 @@ static func _tidy(b: Dictionary) -> void:
 		if b.corps != "" and b.bras[i] != "" and int(BRAS[b.bras[i]].taille) > int(CORPS[b.corps].bras):
 			b.bras[i] = ""
 		_fit(b.armes.bras[i], 0 if b.bras[i] == "" else int(BRAS[b.bras[i]].armes))
+	b.deco = b.deco.filter(func(d): return _holds(b, d))
 	_fit(b.armes.torse, 0 if b.corps == "" else int(CORPS[b.corps].armes))
+
+
+## True when the robot has what a decoration goes on.
+static func _holds(b: Dictionary, deco: String) -> bool:
+	var on: String = DECOS[deco].sur
+	return b.bras != ["", ""] if on == "bras" else b[on] != ""
 
 
 static func _fit(a: Array, n: int) -> void:
@@ -168,7 +189,7 @@ static func places_for(b: Dictionary, key: String) -> Array:
 		return weapon_places(b)
 	if why_not(b, key) != "":
 		return []
-	return ["bras_0", "bras_1"] if kind == "bras" else [kind]
+	return ["bras_0", "bras_1"] if kind == "bras" else [key] if kind == "deco" else [kind]
 
 
 static func why_not(b: Dictionary, key: String) -> String:
@@ -193,6 +214,9 @@ static func why_not(b: Dictionary, key: String) -> String:
 		"arme":
 			if b.corps == "":
 				return "Pose d’abord un corps."
+		"deco":
+			if not _holds(b, name_):
+				return {"bras": "Pose d’abord un bras.", "corps": "Pose d’abord un corps.", "tete": "Pose d’abord une tête."}[DECOS[name_].sur]
 	return ""
 
 
@@ -210,6 +234,16 @@ static func spot(b: Dictionary, place: String) -> Vector3:
 			return Vector3(0, h + tall + 0.5, 0)
 		"bras":
 			return Vector3(0, h, 0) + shoulder(b, int(n[1])) + Vector3((-0.3 if n[1] == "0" else 0.3), -0.4, 0.2)
+		"deco":
+			var wide: float = CORPS[b.corps].rayon if b.corps != "" else 1.25
+			match n[1]:
+				"ailes":
+					return Vector3(wide * 1.15, h + tall + 0.9, -wide)
+				"cornes":
+					return Vector3(-0.95, h + tall + 0.95, 0)
+				"epaulieres":
+					return Vector3(0, h + 0.35, 0) + shoulder(b, 0 if b.bras[0] != "" else 1)
+			return Vector3(0, h + tall * 0.75, wide * 0.8)
 	return Vector3(0, h, 0) + port(b, place)
 
 
@@ -317,9 +351,9 @@ static func sharing(b: Dictionary) -> float:
 
 
 ## torse: weapons of the torso; armes: weapons of each arm, [[left], [right]].
-static func make(corps: String, bas: String, tete: String, bras := ["", ""], torse := [], armes := [[], []], sur_tete := "") -> Dictionary:
+static func make(corps: String, bas: String, tete: String, bras := ["", ""], torse := [], armes := [[], []], sur_tete := "", deco := []) -> Dictionary:
 	var b := {"corps": corps, "bas": bas, "tete": tete, "bras": bras.duplicate(),
-		"armes": {"torse": torse.duplicate(), "tete": sur_tete, "bras": armes.duplicate(true)}}
+		"armes": {"torse": torse.duplicate(), "tete": sur_tete, "bras": armes.duplicate(true)}, "deco": deco.duplicate()}
 	_tidy(b)
 	return b
 
@@ -340,14 +374,14 @@ static func opponents() -> Array:
 		{"nom": "Cisaille", "niveau": 0.15, "robot": make("petit", "pattes", "antenne", ["petit", "petit"], ["scie", "fusil"])},
 		{"nom": "Étincelle", "niveau": 0.25, "robot": make("petit", "pattes", "antenne", ["petit", "petit"], ["taser", "pistolet"], [[], []], "pistolet")},
 		{"nom": "Braise", "niveau": 0.35, "robot": make("moyen", "roues", "casque", ["moyen", "petit"], ["flammes", "fusil"], [["fusil"], []])},
-		{"nom": "Mandibule", "niveau": 0.45, "robot": make("moyen", "pattes", "casque", ["moyen", "moyen"], ["scie"], [["scie"], ["mitraillette"]])},
+		{"nom": "Mandibule", "niveau": 0.45, "robot": make("moyen", "pattes", "casque", ["moyen", "moyen"], ["scie"], [["scie"], ["mitraillette"]], "", ["cornes"])},
 		{"nom": "Artificier", "niveau": 0.5, "robot": make("moyen", "roues", "casque", ["moyen", "moyen"], ["", "", "roquettes"], [["fusil"], ["fusil"]])},
 		{"nom": "Rivet", "niveau": 0.6, "robot": make("moyen", "roues", "casque", ["moyen", "moyen"], ["mitraillette", "pilon"], [["mitraillette"], ["pistolet"]])},
 		{"nom": "Mistral", "niveau": 0.7, "robot": make("moyen", "jambes", "antenne", ["moyen", "moyen"], ["", "", "minigun"], [["minigun"], ["fusil"]], "fusil")},
 		{"nom": "Enclume", "niveau": 0.75, "robot": make("grand", "roues", "casque", ["grand", "moyen"], ["", "", "canon"], [["pilon", ""], ["taser"]])},
-		{"nom": "Goliath", "niveau": 0.85, "robot": make("grand", "jambes", "casque", ["grand", "grand"], ["flammes", "", "rail"], [["mitraillette", ""], ["fusil", ""]])},
-		{"nom": "Titan", "niveau": 0.95, "robot": make("grand", "jambes", "casque", ["grand", "grand"], ["", "", "mega"], [["mitraillette", ""], ["minigun", ""]])},
-		{"nom": "Zénith", "niveau": 1.0, "robot": make("grand", "jambes", "casque", ["grand", "grand"], ["", "", "mega", "rail"], [["pistolet", ""], ["minigun", ""]])},
+		{"nom": "Goliath", "niveau": 0.85, "robot": make("grand", "jambes", "casque", ["grand", "grand"], ["flammes", "", "rail"], [["mitraillette", ""], ["fusil", ""]], "", ["epaulieres"])},
+		{"nom": "Titan", "niveau": 0.95, "robot": make("grand", "jambes", "casque", ["grand", "grand"], ["", "", "mega"], [["mitraillette", ""], ["minigun", ""]], "", ["epaulieres", "pointes"])},
+		{"nom": "Zénith", "niveau": 1.0, "robot": make("grand", "jambes", "casque", ["grand", "grand"], ["", "", "mega", "rail"], [["pistolet", ""], ["minigun", ""]], "", ["ailes", "cornes"])},
 	]
 
 

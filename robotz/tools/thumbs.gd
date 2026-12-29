@@ -48,6 +48,16 @@ func _initialize() -> void:
 		v.torso.free()
 		v.rotation.y = 0.5
 		await snap(vp, cam, v, "res://icons/pieces/bas_%s.png" % b, 256, 1.04)
+	for d in Parts.DECOS:
+		var v := RobotView.new()
+		vp.add_child(v)
+		v.setup(Parts.make("moyen", "roues", "casque", ["moyen", "moyen"], [], [[], []], "", [d]))
+		# only the decoration stays visible, on one side when it is small
+		for n in v.find_children("*", "MeshInstance3D", true, false):
+			if not String(n.get_meta("id", "")) in ["ailes_moyen", "cornes", "pointes_bras_moyen_d", "epauliere_moyen_d"]:
+				n.mesh = null
+		v.rotation.y = 0.5
+		await snap(vp, cam, v, "res://icons/pieces/deco_%s.png" % d, 256, 1.04)
 	var hero := Parts.make("moyen", "pattes", "antenne", ["moyen", "moyen"], ["", ""], [["mitraillette"], ["scie"]])
 	for job in [["res://icons/fg.png", 432, 1.75], ["res://icons/solo.png", 512, 1.12]]:
 		var v := RobotView.new()
@@ -59,7 +69,7 @@ func _initialize() -> void:
 
 
 func bounds(n: Node, to: Transform3D, pts: PackedVector3Array) -> void:
-	if n is MeshInstance3D:
+	if n is MeshInstance3D and n.mesh:
 		var a: AABB = n.get_aabb()
 		for i in 8:
 			pts.append(to * n.global_transform * a.get_endpoint(i))

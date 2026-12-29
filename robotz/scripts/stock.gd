@@ -9,6 +9,7 @@ const MATIERES := ["fer", "cuivre", "cristal"]
 const FER := {"bas_pattes": 6, "bas_roues": 8, "bas_jambes": 20, "corps_petit": 4, "corps_moyen": 8, "corps_grand": 14}
 const CUIVRE := {"petit": 2, "moyen": 4, "grand": 7}
 const TETE := 2
+const DECOS := {"epaulieres": {"fer": 4}, "ailes": {"cuivre": 3}, "cornes": {"cuivre": 2}, "pointes": {"fer": 3}}
 ## Nothing is given: these materials are just enough for a first simple robot, on legs or on wheels
 ## (validated 2026-12-29).
 const DEPART := {"fer": 12, "cuivre": 4, "cristal": 4}
@@ -31,6 +32,8 @@ static func cost(key: String) -> Dictionary:
 		return {"cuivre": CUIVRE[name_]}
 	if key.begins_with("tete_"):
 		return {"cristal": TETE}
+	if key.begins_with("deco_"):
+		return DECOS[name_]
 	return {"cristal": int(Parts.ARMES[name_].force)}
 
 
@@ -45,13 +48,17 @@ static func parts_of(b: Dictionary) -> Array:
 			out.append("bras_" + a)
 	for w in Parts.weapons_of(b):
 		out.append("arme_" + w)
+	for d in b.deco:
+		out.append("deco_" + d)
 	return out
 
 
-## What beating a robot brings: half the materials of its own parts, rounded up.
+## What beating a robot brings: half the materials of its own parts, rounded up. Decorations do not count.
 static func loot(b: Dictionary) -> Dictionary:
 	var out := {"fer": 0, "cuivre": 0, "cristal": 0}
 	for k in parts_of(b):
+		if k.begins_with("deco_"):
+			continue
 		var c := cost(k)
 		for m in c:
 			out[m] += c[m]
@@ -62,7 +69,7 @@ static func loot(b: Dictionary) -> Dictionary:
 
 static func exists(key: String) -> bool:
 	var n := key.get_slice("_", 1)
-	return {"corps": Parts.CORPS, "bas": Parts.BAS, "tete": Parts.TETES, "bras": Parts.BRAS, "arme": Parts.ARMES}.get(key.get_slice("_", 0), {}).has(n)
+	return {"corps": Parts.CORPS, "bas": Parts.BAS, "tete": Parts.TETES, "bras": Parts.BRAS, "arme": Parts.ARMES, "deco": Parts.DECOS}.get(key.get_slice("_", 0), {}).has(n)
 
 
 func owned(key: String) -> int:

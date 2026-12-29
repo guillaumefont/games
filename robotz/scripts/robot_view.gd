@@ -96,10 +96,12 @@ func setup(b: Dictionary) -> void:
 		_make_top(b)
 	if b.bas != "":
 		_make_bottom(b)
+	for d in b.deco:
+		_decorate(b, d)
 	if not own_paint:
 		# ten robots in a fight: what hides under the body or against it does without a shadow, phones draw much less
 		for n in find_children("*", "MeshInstance3D", true, false):
-			if String(n.get_meta("id", "")).get_slice("_", 0) in ["avant", "roue", "base", "support", "tibia"]:
+			if String(n.get_meta("id", "")).get_slice("_", 0) in ["avant", "roue", "base", "support", "tibia", "ailes", "cornes", "pointes", "epauliere"]:
 				n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
@@ -167,6 +169,49 @@ func _make_bottom(b: Dictionary) -> void:
 				var leg := piece("patte", pivot, Vector3(0, -0.18, 0.93), p.paint)
 				p.nodes.append(leg)
 				_legs.append({"node": leg, "pivot": pivot, "a": a, "rest": leg.position, "part": p})
+
+
+## Decorations hang on the part they belong to, so they move, punch and fly off with it.
+func _decorate(b: Dictionary, d: String) -> void:
+	var p := _part("deco_" + d)
+	var add := func(id: String, on: Node3D, at := Vector3.ZERO) -> void:
+		p.nodes.append(piece(id, on, at, p.paint))
+	var body: Node3D = _node_of("corps")
+	var head: Node3D = _node_of("tete")
+	# the antenna is a smaller head, and its ears are lower
+	var ear := Vector3(0, 0.64, 0) if b.tete == "casque" else Vector3(0, 0.36, 0)
+	match d:
+		"ailes":
+			add.call("ailes_" + b.corps, body)
+		"cornes":
+			add.call("cornes", head, ear)
+		"epaulieres":
+			for i in 2:
+				if b.bras[i] != "":
+					add.call("epauliere_%s_%s" % [b.bras[i], "g" if i == 0 else "d"], _arms[i].get_parent())
+		"pointes":
+			for i in 2:
+				if b.bras[i] == "":
+					continue
+				var id := "%s_%s" % [b.bras[i], "g" if i == 0 else "d"]
+				# further out when a plate covers the shoulder
+				var out_ := Vector3(-0.2 if i == 0 else 0.2, 0.12, 0) if "epaulieres" in b.deco else Vector3.ZERO
+				add.call("pointes_bras_" + id, _arms[i].get_parent(), out_)
+				add.call("pointes_poing_" + id, _arms[i])
+			if head and b.armes.tete == "":
+				add.call("pointes_tete", head, Vector3(0, 0.93 if b.tete == "casque" else 0.62, 0))
+			for i in _legs.size():
+				if b.bas == "roues":
+					add.call("pointes_roue_" + ("d" if Sim.bottom_at("roues", i).x > 0 else "g"), _legs[i].node)
+				elif b.bas == "jambes":
+					add.call("pointes_roue_" + ("d" if i == 0 else "g"), _legs[i].node, Vector3(-0.12 if i == 0 else 0.12, -0.3, 0))
+
+
+func _node_of(place: String) -> Node3D:
+	for p in parts:
+		if p.place == place:
+			return p.nodes[0]
+	return null
 
 
 func _part(place: String) -> Dictionary:

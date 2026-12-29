@@ -159,6 +159,61 @@ for h, z in (('casque', 1.0), ('antenne', .64)):
     part('support_tete_' + h, lambda k: (k.box((0, .05, z), (.3, .34, .1), s.M['dark'], prof=cham(.25)), s.port(k, (0, .05, z + .05))))
     ports['support_tete_' + h] = V((0, .05, z + .07))
 
+# ---- decorations Guillaume chose on the images of 2026-12-29: shoulder plates, wings, horns, spikes. No effect in a fight
+def plate(k, g, name):
+    """Over the shoulder block. On the big arm it stays low and open: a weapon sits on top of that shoulder."""
+    M = s.M; q = lambda x, y, z: V(((.85 * x + .1) * g, .85 * y * g, (.85 * z + .07) * g)); f = .85 * g
+    secs = [(0, .42, .56), (.45, .44, .55), (1, .2, .34)] if name != 'grand' else [(0, .42, .56), (.6, .45, .56), (1, .38, .48)]
+    top = .62 if name != 'grand' else .24
+    k.loft(q(.1, 0, .02), q(.1 + (.14 if name != 'grand' else .03), 0, top), [(t, a * f, b * f) for t, a, b in secs], w.P, M['main'])
+    k.loft(q(.14, 0, -.05), q(.165, 0, .09), [(0, .5 * f, .63 * f), (1, .48 * f, .61 * f)], w.P, M['red'])
+    k.loft(q(.46, 0, .1), q(.68, 0, .7), [(0, .1 * f, .38 * f), (.5, .11 * f, .32 * f), (1, .03 * f, .1 * f)], w.P, M['blue'])
+    k.cyl(q(.1, -.5, .2), q(.1, -.6, .2), .1 * f, M['pin'], n=6)
+
+
+def spike(k, a, b, r):
+    a, b = V(a), V(b)
+    k.cyl(a, a.lerp(b, .22), r * 1.25, s.M['dark'], n=6); k.cyl(a.lerp(b, .15), b, r, s.M['steel'], r1=.006, n=6)
+
+
+def wings(k, name):
+    M, (rx, ry, h, g) = s.M, BODY[name]; g = g ** .7; z0 = .5 * h
+    for m in (1, -1):
+        q = k.at((0, 0, 0), m)
+        q.box((.62 * g, ry * .93, z0 + .12), (.4 * g, .34 * g, .5 * g), M['dark'], prof=cham(.25)); q.cyl((.62 * g, ry + .08, z0 + .15), (.62 * g, ry + .16 * g, z0 + .15), .12 * g, M['pin'], n=6)
+
+        def sheet(L, mat, y, d=.05):
+            n = len(L)
+            q.mesh([V((a * g, ry + (y - 1.12 + (b - 1.1) * .16 + o) * g, z0 + (b - 1.1) * g)) for o in (-d, d) for a, b in L],
+                   [tuple(range(n)), tuple(range(n, 2 * n))] + [(i, (i + 1) % n, (i + 1) % n + n, i + n) for i in range(n)], mat, .015)
+        sheet([(.6, 1.0), (.95, 1.0), (1.72, 1.95), (2.2, 3.1), (1.62, 2.72), (1.02, 1.95), (.6, 1.35)], M['blue'], 1.2)
+        sheet([(1.62, 1.83), (1.78, 1.93), (2.3, 3.2), (2.02, 3.06)], M['red'], 1.2, .075)
+        sheet([(.72, 1.42), (.8, 1.4), (1.55, 2.45), (1.52, 2.55)], M['pin'], 1.2, .07)
+        sheet([(.7, .95), (1.0, .9), (1.75, 1.35), (2.15, 1.85), (1.6, 1.68), (.95, 1.3)], M['main'], 1.32)
+
+
+def horns(k):
+    """From the middle of the ear, at the height of the horns' base."""
+    M = s.M
+    for m in (1, -1):
+        q = k.at((0, 0, 0), m)
+        q.cyl((.4, .05, -.02), (.6, .05, 0), .17, M['dark'], n=8); q.cyl((.58, .05, 0), (.66, .05, .02), .15, M['pin'], n=8)
+        pts = [V((.55, .05, 0)), V((.9, 0, .06)), V((1.14, -.08, .32)), V((1.2, -.2, .68)), V((1.06, -.34, 1.04))]; rs = [.17, .155, .12, .075, .012]
+        for i in range(4): q.cap(pts[i], pts[i + 1], rs[i], M['main'] if i < 2 else M['red'], r1=rs[i + 1], n=10)
+        d = (pts[3] - pts[2]).normalized(); q.cyl(pts[2] - d * .04, pts[2] + d * .05, .135, M['dark'], n=10)
+
+
+for b in BODY: part('ailes_' + b, lambda k: wings(k, b))
+part('cornes', horns)
+part('pointes_tete', lambda k: [spike(k, (0, y * 1.1, -.04), (0, y * 1.7, .45 - abs(y) * .4), .075) for y in (.0, .24, -.22)])
+for side, m in (('d', 1), ('g', -1)):
+    part('pointes_roue_' + side, lambda k: spike(k.at((0, 0, 0), m), (.36, 0, 0), (.8, 0, 0), .11))
+    for a, g in ARM.items():
+        part('epauliere_%s_%s' % (a, side), lambda k: plate(k.at((0, 0, 0), m), g, a))
+        part('pointes_bras_%s_%s' % (a, side), lambda k: [spike(k.at((0, 0, 0), m), V(p) * g, V(q) * g, r * g) for p, q, r in
+             [((.36, -.14, .1), (.78, -.22, .42), .09), ((.36, .16, .08), (.76, .28, .36), .09)] + ([((.2, 0, .2), (.26, 0, .66), .1)] if a != 'grand' else [((.42, 0, -.04), (.86, 0, .0), .09)])])
+        part('pointes_poing_%s_%s' % (a, side), lambda k: [spike(k.at((0, 0, 0), m), V((.28 - .165 + i * .11, -.97, -.54)) * g, V((.28 - .165 + i * .11, -1.24, -.52)) * g, .045 * g) for i in range(4)])
+
 # ---- weapons (origin at the port)
 BLADE = (0, -.62, .32)
 part('fusil', lambda k: w.fusil(s, k))
